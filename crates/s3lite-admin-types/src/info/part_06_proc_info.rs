@@ -13,27 +13,27 @@ use std::collections::HashSet;
 #[serde(default)]
 pub struct ProcTimesStat {
     #[serde(rename = "cpu")]
-    pub CPU: String,
+    pub cpu: String,
     #[serde(rename = "user")]
-    pub User: f64,
+    pub user: f64,
     #[serde(rename = "system")]
-    pub System: f64,
+    pub system: f64,
     #[serde(rename = "idle")]
-    pub Idle: f64,
+    pub idle: f64,
     #[serde(rename = "nice")]
-    pub Nice: f64,
+    pub nice: f64,
     #[serde(rename = "iowait")]
-    pub Iowait: f64,
+    pub iowait: f64,
     #[serde(rename = "irq")]
-    pub Irq: f64,
+    pub irq: f64,
     #[serde(rename = "softirq")]
-    pub Softirq: f64,
+    pub softirq: f64,
     #[serde(rename = "steal")]
-    pub Steal: f64,
+    pub steal: f64,
     #[serde(rename = "guest")]
-    pub Guest: f64,
+    pub guest: f64,
     #[serde(rename = "guestNice")]
-    pub GuestNice: f64,
+    pub guest_nice: f64,
 }
 
 /// process.IOCountersStat
@@ -41,13 +41,13 @@ pub struct ProcTimesStat {
 #[serde(default)]
 pub struct IOCountersStat {
     #[serde(rename = "readCount")]
-    pub ReadCount: u64,
+    pub read_count: u64,
     #[serde(rename = "writeCount")]
-    pub WriteCount: u64,
+    pub write_count: u64,
     #[serde(rename = "readBytes")]
-    pub ReadBytes: u64,
+    pub read_bytes: u64,
     #[serde(rename = "writeBytes")]
-    pub WriteBytes: u64,
+    pub write_bytes: u64,
 }
 
 /// process.MemoryInfoStat
@@ -55,19 +55,19 @@ pub struct IOCountersStat {
 #[serde(default)]
 pub struct MemoryInfoStat {
     #[serde(rename = "rss")]
-    pub RSS: u64,
+    pub rss: u64,
     #[serde(rename = "vms")]
-    pub VMS: u64,
+    pub vms: u64,
     #[serde(rename = "hwm")]
-    pub HWM: u64,
+    pub hwm: u64,
     #[serde(rename = "data")]
-    pub Data: u64,
+    pub data: u64,
     #[serde(rename = "stack")]
-    pub Stack: u64,
+    pub stack: u64,
     #[serde(rename = "locked")]
-    pub Locked: u64,
+    pub locked: u64,
     #[serde(rename = "swap")]
-    pub Swap: u64,
+    pub swap: u64,
 }
 
 /// process.MemoryMapsStat
@@ -75,27 +75,27 @@ pub struct MemoryInfoStat {
 #[serde(default)]
 pub struct MemoryMapsStat {
     #[serde(rename = "path")]
-    pub Path: String,
+    pub path: String,
     #[serde(rename = "rss")]
-    pub Rss: u64,
+    pub rss: u64,
     #[serde(rename = "size")]
-    pub Size: u64,
+    pub size: u64,
     #[serde(rename = "pss")]
-    pub Pss: u64,
+    pub pss: u64,
     #[serde(rename = "sharedClean")]
-    pub SharedClean: u64,
+    pub shared_clean: u64,
     #[serde(rename = "sharedDirty")]
-    pub SharedDirty: u64,
+    pub shared_dirty: u64,
     #[serde(rename = "privateClean")]
-    pub PrivateClean: u64,
+    pub private_clean: u64,
     #[serde(rename = "privateDirty")]
-    pub PrivateDirty: u64,
+    pub private_dirty: u64,
     #[serde(rename = "referenced")]
-    pub Referenced: u64,
+    pub referenced: u64,
     #[serde(rename = "anonymous")]
-    pub Anonymous: u64,
+    pub anonymous: u64,
     #[serde(rename = "swap")]
-    pub Swap: u64,
+    pub swap: u64,
 }
 
 /// process.NumCtxSwitchesStat
@@ -103,9 +103,9 @@ pub struct MemoryMapsStat {
 #[serde(default)]
 pub struct NumCtxSwitchesStat {
     #[serde(rename = "voluntary")]
-    pub Voluntary: i64,
+    pub voluntary: i64,
     #[serde(rename = "involuntary")]
-    pub Involuntary: i64,
+    pub involuntary: i64,
 }
 
 /// process.PageFaultsStat
@@ -113,13 +113,13 @@ pub struct NumCtxSwitchesStat {
 #[serde(default)]
 pub struct PageFaultsStat {
     #[serde(rename = "minorFaults")]
-    pub MinorFaults: u64,
+    pub minor_faults: u64,
     #[serde(rename = "majorFaults")]
-    pub MajorFaults: u64,
+    pub major_faults: u64,
     #[serde(rename = "childMinorFaults")]
-    pub ChildMinorFaults: u64,
+    pub child_minor_faults: u64,
     #[serde(rename = "childMajorFaults")]
-    pub ChildMajorFaults: u64,
+    pub child_major_faults: u64,
 }
 
 fn proc_path(pid: i32, file: &str) -> String {
@@ -161,16 +161,16 @@ fn proc_times(pid: i32) -> Res<ProcTimesStat> {
     let f = proc_stat(pid)?;
     let ct = clock_ticks();
     Ok(ProcTimesStat {
-        CPU: "cpu".to_string(),
-        User: stat_u64(&f, 14) as f64 / ct,
-        System: stat_u64(&f, 15) as f64 / ct,
-        Iowait: stat_u64(&f, 42) as f64 / ct,
+        cpu: "cpu".to_string(),
+        user: stat_u64(&f, 14) as f64 / ct,
+        system: stat_u64(&f, 15) as f64 / ct,
+        iowait: stat_u64(&f, 42) as f64 / ct,
         ..Default::default()
     })
 }
 
 fn times_total(t: &ProcTimesStat) -> f64 {
-    t.User + t.System + t.Idle + t.Nice + t.Iowait + t.Irq + t.Softirq + t.Steal
+    t.user + t.system + t.idle + t.nice + t.iowait + t.irq + t.softirq + t.steal
 }
 
 /// create time in milliseconds since the epoch, whole seconds like gopsutil.
@@ -236,10 +236,10 @@ fn io_counters(pid: i32) -> Res<IOCountersStat> {
         let Some((k, v)) = l.split_once(':') else { continue };
         let v: u64 = v.trim().parse().unwrap_or(0);
         match k {
-            "syscr" => io.ReadCount = v,
-            "syscw" => io.WriteCount = v,
-            "read_bytes" => io.ReadBytes = v,
-            "write_bytes" => io.WriteBytes = v,
+            "syscr" => io.read_count = v,
+            "syscw" => io.write_count = v,
+            "read_bytes" => io.read_bytes = v,
+            "write_bytes" => io.write_bytes = v,
             _ => {}
         }
     }
@@ -256,7 +256,7 @@ fn memory_info(pid: i32) -> Res<MemoryInfoStat> {
     let t = read_proc(pid, "statm")?;
     let f: Vec<u64> = t.split(' ').take(2).map(|s| s.trim().parse().unwrap_or(0)).collect();
     let ps = page_size();
-    Ok(MemoryInfoStat { VMS: f[0] * ps, RSS: f.get(1).copied().unwrap_or(0) * ps, ..Default::default() })
+    Ok(MemoryInfoStat { vms: f[0] * ps, rss: f.get(1).copied().unwrap_or(0) * ps, ..Default::default() })
 }
 
 /// MemoryMaps(grouped = true): the sums of smaps_rollup (smaps when the rollup does not exist), in kB.
@@ -267,16 +267,16 @@ fn memory_maps(pid: i32) -> Res<Vec<MemoryMapsStat>> {
         let Some((k, v)) = l.split_once(':') else { continue };
         let v: u64 = v.trim().trim_end_matches("kB").trim().parse().unwrap_or(0);
         match k {
-            "Size" => m.Size += v,
-            "Rss" => m.Rss += v,
-            "Pss" => m.Pss += v,
-            "Shared_Clean" => m.SharedClean += v,
-            "Shared_Dirty" => m.SharedDirty += v,
-            "Private_Clean" => m.PrivateClean += v,
-            "Private_Dirty" => m.PrivateDirty += v,
-            "Referenced" => m.Referenced += v,
-            "Anonymous" => m.Anonymous += v,
-            "Swap" => m.Swap += v,
+            "Size" => m.size += v,
+            "Rss" => m.rss += v,
+            "Pss" => m.pss += v,
+            "Shared_Clean" => m.shared_clean += v,
+            "Shared_Dirty" => m.shared_dirty += v,
+            "Private_Clean" => m.private_clean += v,
+            "Private_Dirty" => m.private_dirty += v,
+            "Referenced" => m.referenced += v,
+            "Anonymous" => m.anonymous += v,
+            "Swap" => m.swap += v,
             _ => {}
         }
     }
@@ -291,7 +291,7 @@ fn mem_total() -> u64 {
 }
 
 fn memory_percent(pid: i32) -> Res<f32> {
-    let rss = memory_info(pid)?.RSS;
+    let rss = memory_info(pid)?.rss;
     Ok((100.0 * rss as f64 / mem_total() as f64) as f32)
 }
 
@@ -325,77 +325,77 @@ fn user_name(uid: i32) -> String {
 fn fill_proc_identity(pid: i32, p: &mut ProcInfo) -> Res<()> {
     let stat = proc_stat(pid)?;
     // Background: not the foreground process group of its terminal (pgrp != tpgid)
-    p.IsBackground = stat_u64(&stat, 5) != stat_u64(&stat, 8);
-    p.CPUPercent = cpu_percent(pid)?;
-    p.ChildrenPIDs = children_of(pid);
-    p.CmdLine = read_proc(pid, "cmdline")?.split('\0').filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    p.NumConnections = num_connections(pid) as i64;
-    p.CreateTime = create_time(pid)?;
+    p.is_background = stat_u64(&stat, 5) != stat_u64(&stat, 8);
+    p.cpu_percent = cpu_percent(pid)?;
+    p.children_pi_ds = children_of(pid);
+    p.cmd_line = read_proc(pid, "cmdline")?.split('\0').filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    p.num_connections = num_connections(pid) as i64;
+    p.create_time = create_time(pid)?;
     let cwd = proc_path(pid, "cwd");
-    p.Cwd = std::fs::read_link(&cwd).map_err(|e| go_io_err("readlink", &cwd, &e))?.to_string_lossy().to_string();
+    p.cwd = std::fs::read_link(&cwd).map_err(|e| go_io_err("readlink", &cwd, &e))?.to_string_lossy().to_string();
     let exe = proc_path(pid, "exe");
-    p.ExecPath = std::fs::read_link(&exe).map_err(|e| go_io_err("readlink", &exe, &e))?.to_string_lossy().to_string();
+    p.exec_path = std::fs::read_link(&exe).map_err(|e| go_io_err("readlink", &exe, &e))?.to_string_lossy().to_string();
     Ok(())
 }
 
 fn fill_proc_resources(pid: i32, p: &mut ProcInfo) -> Res<()> {
     let st = status_map(pid)?;
-    p.GIDs = parse_ids(st.get("Gid"));
-    p.IOCounters = io_counters(pid)?;
-    p.IsRunning = std::path::Path::new(&proc_path(pid, "stat")).exists();
-    p.MemInfo = memory_info(pid)?;
-    p.MemMaps = memory_maps(pid)?;
-    p.MemPercent = memory_percent(pid)?;
-    p.Name = st.get("Name").cloned().unwrap_or_default();
+    p.gi_ds = parse_ids(st.get("Gid"));
+    p.io_counters = io_counters(pid)?;
+    p.is_running = std::path::Path::new(&proc_path(pid, "stat")).exists();
+    p.mem_info = memory_info(pid)?;
+    p.mem_maps = memory_maps(pid)?;
+    p.mem_percent = memory_percent(pid)?;
+    p.name = st.get("Name").cloned().unwrap_or_default();
     Ok(())
 }
 
 fn fill_proc_counters(pid: i32, p: &mut ProcInfo) -> Res<()> {
     let st = status_map(pid)?;
     let stat = proc_stat(pid)?;
-    p.Nice = stat_u64(&stat, 18) as i32;
-    p.NumCtxSwitches = NumCtxSwitchesStat {
-        Voluntary: st.get("voluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0),
-        Involuntary: st.get("nonvoluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0),
+    p.nice = stat_u64(&stat, 18) as i32;
+    p.num_ctx_switches = NumCtxSwitchesStat {
+        voluntary: st.get("voluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0),
+        involuntary: st.get("nonvoluntary_ctxt_switches").and_then(|v| v.parse().ok()).unwrap_or(0),
     };
-    p.NumFDs = std::fs::read_dir(proc_path(pid, "fd")).map(|d| d.count() as i32).unwrap_or(0);
-    p.NumThreads = st.get("Threads").and_then(|v| v.parse().ok()).unwrap_or(0);
-    p.PageFaults = PageFaultsStat {
-        MinorFaults: stat_u64(&stat, 10),
-        MajorFaults: stat_u64(&stat, 12),
-        ChildMinorFaults: stat_u64(&stat, 11),
-        ChildMajorFaults: stat_u64(&stat, 13),
+    p.num_f_ds = std::fs::read_dir(proc_path(pid, "fd")).map(|d| d.count() as i32).unwrap_or(0);
+    p.num_threads = st.get("Threads").and_then(|v| v.parse().ok()).unwrap_or(0);
+    p.page_faults = PageFaultsStat {
+        minor_faults: stat_u64(&stat, 10),
+        major_faults: stat_u64(&stat, 12),
+        child_minor_faults: stat_u64(&stat, 11),
+        child_major_faults: stat_u64(&stat, 13),
     };
-    p.PPID = stat_u64(&stat, 4) as i32;
-    p.Status = status_name(st.get("State").map(std::string::String::as_str).unwrap_or(""));
-    p.TGID = st.get("Tgid").and_then(|v| v.parse().ok()).unwrap_or(0);
+    p.ppid = stat_u64(&stat, 4) as i32;
+    p.status = status_name(st.get("State").map(std::string::String::as_str).unwrap_or(""));
+    p.tgid = st.get("Tgid").and_then(|v| v.parse().ok()).unwrap_or(0);
     Ok(())
 }
 
 fn fill_proc_owner(pid: i32, p: &mut ProcInfo) -> Res<()> {
-    p.Times = proc_times(pid)?;
+    p.times = proc_times(pid)?;
     let st = status_map(pid)?;
-    p.UIDs = parse_ids(st.get("Uid"));
+    p.ui_ds = parse_ids(st.get("Uid"));
     // in some environments the user name cannot be found: not an error
-    p.Username = p.UIDs.first().map(|u| user_name(*u)).unwrap_or_else(|| "<non-root>".to_string());
+    p.username = p.ui_ds.first().map(|u| user_name(*u)).unwrap_or_else(|| "<non-root>".to_string());
     Ok(())
 }
 
 /// GetProcInfo returns current s3.lite process information.
-pub async fn GetProcInfo<C: ?Sized>(_ctx: &C, addr: &str) -> ProcInfo {
+pub async fn get_proc_info<C: ?Sized>(_ctx: &C, addr: &str) -> ProcInfo {
     proc_info(addr)
 }
 
 fn proc_info(addr: &str) -> ProcInfo {
     let pid = std::process::id() as i32;
     let mut p = ProcInfo::default();
-    p.NodeCommon.Addr = addr.to_string();
-    p.PID = pid;
+    p.node_common.addr = addr.to_string();
+    p.pid = pid;
     let steps: [fn(i32, &mut ProcInfo) -> Res<()>; 4] =
         [fill_proc_identity, fill_proc_resources, fill_proc_counters, fill_proc_owner];
     for step in steps {
         if let Err(e) = step(pid, &mut p) {
-            p.NodeCommon.Error = e;
+            p.node_common.error = e;
             return p;
         }
     }

@@ -8,62 +8,62 @@ use object_store::gcp::GoogleCloudStorageBuilder;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub struct warmBackendGCS {
+pub struct WarmBackendGCS {
     pub tier: CloudTier,
 }
 
 
 #[async_trait]
-impl WarmBackend for warmBackendGCS {
-    async fn PutWithMeta(&self, key: &str, data: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
+impl WarmBackend for WarmBackendGCS {
+    async fn put_with_meta(&self, key: &str, data: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<RemoteVersionID> {
         // FIXME: add support for remote version ID in GCS remote tier and remove this.
         // Currently it's a no-op.
         self.tier.put(key, data, length, meta).await?;
-        Ok(remoteVersionID(String::new()))
+        Ok(RemoteVersionID(String::new()))
     }
 
-    async fn Put(&self, key: &str, data: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<remoteVersionID> {
-        self.PutWithMeta(key, data, length, HashMap::new()).await
+    async fn put(&self, key: &str, data: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
+        self.put_with_meta(key, data, length, HashMap::new()).await
     }
 
-    async fn Get(&self, key: &str, _rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
-        self.tier.get(key, opts.startOffset, opts.length).await
+    async fn get_value(&self, key: &str, _rv: RemoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        self.tier.get(key, opts.start_offset, opts.length).await
     }
 
-    async fn Remove(&self, key: &str, _rv: remoteVersionID) -> Result<()> {
+    async fn remove_entries(&self, key: &str, _rv: RemoteVersionID) -> Result<()> {
         self.tier.remove(key).await
     }
 
-    async fn InUse(&self) -> Result<bool> {
-        self.tier.inUse().await
+    async fn in_use(&self) -> Result<bool> {
+        self.tier.in_use().await
     }
 }
 
-pub(crate) async fn newWarmBackendGCS(conf: admin_types::TierGCS, tier: &str) -> Result<warmBackendGCS> {
+pub(crate) async fn new_warm_backend_gcs(conf: admin_types::TierGCS, tier: &str) -> Result<WarmBackendGCS> {
     // Validation code
-    if conf.Creds.is_empty() {
+    if conf.creds.is_empty() {
         return Err(anyhow::anyhow!("empty credentials unsupported"));
     }
 
-    if conf.Bucket.is_empty() {
+    if conf.bucket.is_empty() {
         return Err(anyhow::anyhow!("no bucket name was provided"));
     }
 
-    let credsJSON = String::from_utf8(conf.GetCredentialJSON()?)?;
-    let agent = format!("gcs-tier-{tier}/{ReleaseTag}");
-    let options = tierClientOptions().with_user_agent(object_store::HeaderValue::from_str(&agent)?);
+    let creds_json = String::from_utf8(conf.get_credential_json()?)?;
+    let agent = format!("gcs-tier-{tier}/{RELEASE_TAG}");
+    let options = tier_client_options().with_user_agent(object_store::HeaderValue::from_str(&agent)?);
     let store = GoogleCloudStorageBuilder::new()
-        .with_bucket_name(conf.Bucket.clone())
-        .with_service_account_key(credsJSON)
-        .with_retry(tierRetryConfig())
+        .with_bucket_name(conf.bucket.clone())
+        .with_service_account_key(creds_json)
+        .with_retry(tier_retry_config())
         .with_client_options(options)
         .build()?;
-    Ok(warmBackendGCS {
+    Ok(WarmBackendGCS {
         tier: CloudTier {
             store: Arc::new(store),
-            Bucket: conf.Bucket.clone(),
-            Prefix: conf.Prefix.clone(),
-            StorageClass: conf.StorageClass,
+            bucket: conf.bucket.clone(),
+            prefix: conf.prefix.clone(),
+            storage_class: conf.storage_class,
         },
     })
 }

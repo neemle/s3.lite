@@ -5,7 +5,7 @@ use crate::prelude::*;
 use crate::pkg::wildcard; // pkg/wildcard
 
 // NewPattern - create new pattern for prefix/suffix.
-pub fn NewPattern(prefix: &str, suffix: &str) -> String {
+pub fn new_pattern(prefix: &str, suffix: &str) -> String {
     let mut prefix = prefix.to_string();
     let mut suffix = suffix.to_string();
     let mut pattern = String::new();
@@ -56,15 +56,15 @@ impl Rules {
     }
 
     // Add - adds pattern and target ID.
-    pub fn Add(&mut self, pattern: &str, targetID: TargetID) {
+    pub fn add_entry(&mut self, pattern: &str, target_id: TargetID) {
         let cur = self.0.get(pattern).cloned().unwrap_or_default();
-        self.0.insert(pattern.to_string(), NewTargetIDSet(&[targetID]).Union(&cur));
+        self.0.insert(pattern.to_string(), new_target_id_set(&[target_id]).union(&cur));
     }
 
     // MatchSimple - returns true one of the matching object name in rules.
-    pub fn MatchSimple(&self, objectName: &str) -> bool {
+    pub fn match_simple(&self, object_name: &str) -> bool {
         for pattern in self.0.keys() {
-            if wildcard::MatchSimple(pattern, objectName) {
+            if wildcard::match_simple(pattern, object_name) {
                 return true;
             }
         }
@@ -72,48 +72,48 @@ impl Rules {
     }
 
     // Match - returns TargetIDSet matching object name in rules.
-    pub fn Match(&self, objectName: &str) -> TargetIDSet {
-        let mut targetIDs = NewTargetIDSet(&[]);
+    pub fn match_(&self, object_name: &str) -> TargetIDSet {
+        let mut target_i_ds = new_target_id_set(&[]);
 
-        for (pattern, targetIDSet) in self.0.iter() {
-            if wildcard::MatchSimple(pattern, objectName) {
-                targetIDs = targetIDs.Union(targetIDSet);
+        for (pattern, target_id_set) in self.0.iter() {
+            if wildcard::match_simple(pattern, object_name) {
+                target_i_ds = target_i_ds.union(target_id_set);
             }
         }
 
-        targetIDs
+        target_i_ds
     }
 
     // Clone - returns copy of this rules.
-    pub fn Clone(&self) -> Rules {
-        let mut rulesCopy = Rules::new();
+    pub fn duplicate(&self) -> Rules {
+        let mut rules_copy = Rules::new();
 
-        for (pattern, targetIDSet) in self.0.iter() {
-            rulesCopy.0.insert(pattern.clone(), targetIDSet.Clone());
+        for (pattern, target_id_set) in self.0.iter() {
+            rules_copy.0.insert(pattern.clone(), target_id_set.duplicate());
         }
 
-        rulesCopy
+        rules_copy
     }
 
     // Union - returns union with given rules as new rules.
-    pub fn Union(&self, rules2: &Rules) -> Rules {
-        let mut nrules = self.Clone();
+    pub fn union(&self, rules2: &Rules) -> Rules {
+        let mut nrules = self.duplicate();
 
-        for (pattern, targetIDSet) in rules2.0.iter() {
+        for (pattern, target_id_set) in rules2.0.iter() {
             let cur = nrules.0.get(pattern).cloned().unwrap_or_default();
-            nrules.0.insert(pattern.clone(), cur.Union(targetIDSet));
+            nrules.0.insert(pattern.clone(), cur.union(target_id_set));
         }
 
         nrules
     }
 
     // Difference - returns difference with given rules as new rules.
-    pub fn Difference(&self, rules2: &Rules) -> Rules {
+    pub fn difference(&self, rules2: &Rules) -> Rules {
         let mut nrules = Rules::new();
 
-        for (pattern, targetIDSet) in self.0.iter() {
+        for (pattern, target_id_set) in self.0.iter() {
             let other = rules2.0.get(pattern).cloned().unwrap_or_default();
-            let nv = targetIDSet.Difference(&other);
+            let nv = target_id_set.difference(&other);
             if nv.len() > 0 {
                 nrules.0.insert(pattern.clone(), nv);
             }

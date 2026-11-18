@@ -219,9 +219,9 @@ async fn dispatch_missing(req: Request) -> Response {
 async fn dispatch(State(group): State<Arc<Group>>, params: RawPathParams, req: Request) -> Response {
     let query = decoded_query(req.uri());
     let head = RouteReq { method: req.method(), uri: req.uri(), headers: req.headers() };
-    let mut methodMismatch = false;
+    let mut method_mismatch = false;
     for e in &group.entries {
-        methodMismatch |= !e.methods.contains(req.method());
+        method_mismatch |= !e.methods.contains(req.method());
         let Some(mut vars) = e.matches_head(&head, &query) else { continue };
         vars.extend(params.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         if let Some(native) = &e.native {
@@ -232,16 +232,16 @@ async fn dispatch(State(group): State<Arc<Group>>, params: RawPathParams, req: R
             };
         }
     }
-    missing_reply(methodMismatch, &req)
+    missing_reply(method_mismatch, &req)
 }
 
 /// The JSON error of a request no route serves: 405 when the path is served for other methods, else 404.
-fn missing_reply(methodMismatch: bool, req: &Request) -> Response {
-    let (code, description, status) = if methodMismatch {
+fn missing_reply(method_mismatch: bool, req: &Request) -> Response {
+    let (code, description, status) = if method_mismatch {
         ("MethodNotAllowed", "The specified method is not allowed against this resource.", 405)
     } else {
         ("NotFound", "The requested API does not exist.", 404)
     };
-    let err = APIError { Code: code.to_string(), Description: description.to_string(), HTTPStatusCode: status, ..Default::default() };
+    let err = APIError { code: code.to_string(), description: description.to_string(), http_status_code: status, ..Default::default() };
     super::json_error(&s3lite_ctx::Ctx::background(), err, req.uri().path())
 }

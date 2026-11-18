@@ -18,15 +18,15 @@ fn eq<T: serde::Serialize>(name: &str, v: &T) {
     assert_eq!(serde_json::to_string(v).unwrap(), want(name), "case {name}");
 }
 
-fn madeStatus() -> SRStatusInfo {
+fn made_status() -> SRStatusInfo {
     SRStatusInfo {
-        Sites: GoMap::make(),
-        StatsSummary: GoMap::make(),
-        BucketStats: GoMap::make(),
-        PolicyStats: GoMap::make(),
-        UserStats: GoMap::make(),
-        GroupStats: GoMap::make(),
-        ILMExpiryStats: GoMap::make(),
+        sites: GoMap::make(),
+        stats_summary: GoMap::make(),
+        bucket_stats: GoMap::make(),
+        policy_stats: GoMap::make(),
+        user_stats: GoMap::make(),
+        group_stats: GoMap::make(),
+        ilm_expiry_stats: GoMap::make(),
         ..Default::default()
     }
 }
@@ -34,35 +34,35 @@ fn madeStatus() -> SRStatusInfo {
 #[test]
 fn status_info_nil_and_made_maps() {
     eq("status_zero", &SRStatusInfo::default());
-    eq("status_made", &madeStatus());
+    eq("status_made", &made_status());
     // the handler sends a nil ILMExpiryStats when no site replicates ILM expiry
-    let mut s = madeStatus();
-    s.ILMExpiryStats = GoMap::nil();
+    let mut s = made_status();
+    s.ilm_expiry_stats = GoMap::nil();
     eq("status_nil_ilm", &s);
 }
 
 #[test]
 fn status_info_with_data() {
     // as in the Go fixture: only Sites, StatsSummary and BucketStats are made, the other maps stay nil
-    let mut s = SRStatusInfo { Enabled: true, MaxBuckets: 2, Sites: GoMap::make(), StatsSummary: GoMap::make(), BucketStats: GoMap::make(), ..Default::default() };
-    s.Sites.insert(
+    let mut s = SRStatusInfo { enabled: true, max_buckets: 2, sites: GoMap::make(), stats_summary: GoMap::make(), bucket_stats: GoMap::make(), ..Default::default() };
+    s.sites.insert(
         "d1".into(),
         PeerInfo {
-            Endpoint: "http://a:9000".into(),
-            Name: "a".into(),
-            DeploymentID: "d1".into(),
-            SyncState: s3lite_admin_types::SyncEnabled,
-            ReplicateILMExpiry: true,
+            endpoint: "http://a:9000".into(),
+            name: "a".into(),
+            deployment_id: "d1".into(),
+            sync_state: s3lite_admin_types::SYNC_ENABLED,
+            replicate_ilm_expiry: true,
             ..Default::default()
         },
     );
-    s.StatsSummary.insert("d1".into(), SRSiteSummary { ReplicatedBuckets: 1, TotalBucketsCount: 2, ..Default::default() });
-    let st = SRBucketStatsSummary { DeploymentID: "d1".into(), HasBucket: true, TagMismatch: true, ..Default::default() };
-    s.BucketStats.insert("b".into(), [("d1".to_string(), st)].into_iter().collect());
-    s.Metrics = SRMetricsSummary { Uptime: 9, ..Default::default() };
-    s.Metrics.Metrics.insert(
+    s.stats_summary.insert("d1".into(), SRSiteSummary { replicated_buckets: 1, total_buckets_count: 2, ..Default::default() });
+    let st = SRBucketStatsSummary { deployment_id: "d1".into(), has_bucket: true, tag_mismatch: true, ..Default::default() };
+    s.bucket_stats.insert("b".into(), [("d1".to_string(), st)].into_iter().collect());
+    s.metrics = SRMetricsSummary { uptime: 9, ..Default::default() };
+    s.metrics.metrics.insert(
         "d1".into(),
-        SRMetric { DeploymentID: "d1".into(), Endpoint: "http://a:9000".into(), Online: true, ReplicatedSize: 5, ..Default::default() },
+        SRMetric { deployment_id: "d1".into(), endpoint: "http://a:9000".into(), online: true, replicated_size: 5, ..Default::default() },
     );
     eq("status_full", &s);
 }
@@ -71,13 +71,13 @@ fn status_info_with_data() {
 fn meta_info_nil_and_made_maps() {
     eq("info_zero", &SRInfo::default());
     let made = SRInfo {
-        Buckets: GoMap::make(),
-        Policies: GoMap::make(),
-        UserPolicies: GoMap::make(),
-        UserInfoMap: GoMap::make(),
-        GroupDescMap: GoMap::make(),
-        GroupPolicies: GoMap::make(),
-        ILMExpiryRules: GoMap::make(),
+        buckets: GoMap::make(),
+        policies: GoMap::make(),
+        user_policies: GoMap::make(),
+        user_info_map: GoMap::make(),
+        group_desc_map: GoMap::make(),
+        group_policies: GoMap::make(),
+        ilm_expiry_rules: GoMap::make(),
         ..Default::default()
     };
     eq("info_made", &made);
@@ -114,7 +114,7 @@ fn go_map_distinguishes_nil_from_empty_and_sorts_keys() {
 #[test]
 fn remove_request_accepts_a_nil_site_list() {
     let r: s3lite_admin_types::SRRemoveReq = serde_json::from_str(r#"{"requestingDepID":"","sites":null,"all":true}"#).unwrap();
-    assert!(r.RemoveAll && r.SiteNames.is_empty());
+    assert!(r.remove_all && r.site_names.is_empty());
     let r: s3lite_admin_types::SRRemoveReq = serde_json::from_str(r#"{"requestingDepID":"d","sites":["a","b"],"all":false}"#).unwrap();
-    assert_eq!(r.SiteNames, ["a", "b"]);
+    assert_eq!(r.site_names, ["a", "b"]);
 }

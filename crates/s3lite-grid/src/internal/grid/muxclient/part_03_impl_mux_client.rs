@@ -5,16 +5,16 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use super::*;
 
-impl muxClient {
+impl MuxClient {
 
-    pub(super) async fn handleTwowayRequestsLoop(&self, errResp: &ChanTx<Response>, requests: &mut mpsc::Receiver<Vec<u8>>) {
-        let mut pingTimer = self.startPingTimer();
+    pub(super) async fn handle_twoway_requests_loop(&self, err_resp: &ChanTx<Response>, requests: &mut mpsc::Receiver<Vec<u8>>) {
+        let mut ping_timer = self.start_ping_timer();
 
         // Listen for client messages.
-        if !self.forwardRequests(errResp, requests, &mut pingTimer).await {
+        if !self.forward_requests(err_resp, requests, &mut ping_timer).await {
             // Drain requests.
             while let Ok(r) = requests.try_recv() {
-                PutByteBuffer(r);
+                put_byte_buffer(r);
             }
             return;
         }
@@ -23,11 +23,11 @@ impl muxClient {
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
-                    self.closeOnCancelLogged(errResp);
+                    self.close_on_cancel_logged(err_resp);
                     return;
                 }
-                _ = tickOpt(&mut pingTimer) => {
-                    if !self.doPing(errResp) {
+                _ = tick_opt(&mut ping_timer) => {
+                    if !self.do_ping(err_resp) {
                         return;
                     }
                 }
@@ -36,29 +36,29 @@ impl muxClient {
     }
 
     // Sends the requests of the client to the server until they end (true, EOF sent) or the stream failed (false).
-    async fn forwardRequests(
+    async fn forward_requests(
         &self,
-        errResp: &ChanTx<Response>,
+        err_resp: &ChanTx<Response>,
         requests: &mut mpsc::Receiver<Vec<u8>>,
-        pingTimer: &mut Option<tokio::time::Interval>,
+        ping_timer: &mut Option<tokio::time::Interval>,
     ) -> bool {
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
-                    self.closeOnCancelLogged(errResp);
+                    self.close_on_cancel_logged(err_resp);
                     return false;
                 }
-                _ = tickOpt(&mut *pingTimer) => {
-                    if !self.doPing(errResp) {
+                _ = tick_opt(&mut *ping_timer) => {
+                    if !self.do_ping(err_resp) {
                         return false;
                     }
                 }
                 req = requests.recv() => {
                     let Some(req) = req else {
-                        self.sendRequestsEof(errResp);
+                        self.send_requests_eof(err_resp);
                         return true;
                     };
-                    if !self.sendRequest(errResp, req, pingTimer).await {
+                    if !self.send_request(err_resp, req, ping_timer).await {
                         return false;
                     }
                 }
@@ -66,88 +66,88 @@ impl muxClient {
         }
     }
 
-    fn closeOnCancelLogged(&self, errResp: &ChanTx<Response>) {
-        if debugPrint {
-            println!("Client sending disconnect to mux {}", self.MuxID.load(Ordering::SeqCst));
+    fn close_on_cancel_logged(&self, err_resp: &ChanTx<Response>) {
+        if DEBUG_PRINT {
+            println!("Client sending disconnect to mux {}", self.mux_id.load(Ordering::SeqCst));
         }
-        self.closeOnCancel(errResp);
+        self.close_on_cancel(err_resp);
     }
 
-    fn closeOnCancel(&self, errResp: &ChanTx<Response>) {
+    fn close_on_cancel(&self, err_resp: &ChanTx<Response>) {
         let cause = self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"));
-        self.addErrorNonBlockingClose(errResp, cause);
+        self.add_error_non_blocking_close(err_resp, cause);
     }
 
     // Done send EOF
-    fn sendRequestsEof(&self, errResp: &ChanTx<Response>) {
-        if debugPrint {
-            println!("Client done, sending EOF to mux {}", self.MuxID.load(Ordering::SeqCst));
+    fn send_requests_eof(&self, err_resp: &ChanTx<Response>) {
+        if DEBUG_PRINT {
+            println!("Client done, sending EOF to mux {}", self.mux_id.load(Ordering::SeqCst));
         }
-        let mut msg = message {
-            Op: OpMuxClientMsg,
-            MuxID: self.MuxID.load(Ordering::SeqCst),
-            Flags: FlagEOF,
+        let mut msg = Message {
+            op: OP_MUX_CLIENT_MSG,
+            mux_id: self.mux_id.load(Ordering::SeqCst),
+            flags: FLAG_EOF,
             ..Default::default()
         };
-        msg.setZeroPayloadFlag();
+        msg.set_zero_payload_flag();
         let err = self.send(msg);
         if let Err(err) = err {
-            self.addErrorNonBlockingClose(errResp, err);
+            self.add_error_non_blocking_close(err_resp, err);
         }
     }
 
     // Sends one request message once a send token is available; false when the stream failed.
-    async fn sendRequest(
+    async fn send_request(
         &self,
-        errResp: &ChanTx<Response>,
+        err_resp: &ChanTx<Response>,
         req: Vec<u8>,
-        pingTimer: &mut Option<tokio::time::Interval>,
+        ping_timer: &mut Option<tokio::time::Interval>,
     ) -> bool {
-        if !self.acquireSendToken(errResp, pingTimer).await {
+        if !self.acquire_send_token(err_resp, ping_timer).await {
             return false;
         }
-        let mut msg = message {
-            Op: OpMuxClientMsg,
-            MuxID: self.MuxID.load(Ordering::SeqCst),
-            Seq: 1,
-            Payload: Some(req),
+        let mut msg = Message {
+            op: OP_MUX_CLIENT_MSG,
+            mux_id: self.mux_id.load(Ordering::SeqCst),
+            seq: 1,
+            payload: Some(req),
             ..Default::default()
         };
-        msg.setZeroPayloadFlag();
-        let payload = msg.Payload.clone();
+        msg.set_zero_payload_flag();
+        let payload = msg.payload.clone();
         let err = self.send(msg);
         if let Some(p) = payload {
-            PutByteBuffer(p);
+            put_byte_buffer(p);
         }
         let Err(err) = err else {
             return true;
         };
-        self.addErrorNonBlockingClose(errResp, err);
+        self.add_error_non_blocking_close(err_resp, err);
         false
     }
 
     // Grab a send token; false when the stream failed while waiting for it.
-    async fn acquireSendToken(
+    async fn acquire_send_token(
         &self,
-        errResp: &ChanTx<Response>,
-        pingTimer: &mut Option<tokio::time::Interval>,
+        err_resp: &ChanTx<Response>,
+        ping_timer: &mut Option<tokio::time::Interval>,
     ) -> bool {
-        let outBlock = self.outBlock.lock().clone();
+        let out_block = self.out_block.lock().clone();
         loop {
             // sendReq:
             tokio::select! {
                 _ = self.ctx.cancelled() => {
-                    self.closeOnCancel(errResp);
+                    self.close_on_cancel(err_resp);
                     return false;
                 }
-                _ = tickOpt(&mut *pingTimer) => {
-                    if !self.doPing(errResp) {
+                _ = tick_opt(&mut *ping_timer) => {
+                    if !self.do_ping(err_resp) {
                         return false;
                     }
                     continue; // goto sendReq
                 }
                 p = async {
-                    match &outBlock {
+                    match &out_block {
                         Some(ob) => ob.sem.acquire().await.map(tokio::sync::SemaphorePermit::forget).ok(),
                         None => futures::future::pending::<Option<()>>().await,
                     }
@@ -160,16 +160,16 @@ impl muxClient {
     }
 
     // checkSeq will check if sequence number is correct and increment it by 1.
-    pub(crate) fn checkSeq(&self, seq: u32) -> bool {
-        let recv = self.RecvSeq.load(Ordering::SeqCst);
+    pub(crate) fn check_seq(&self, seq: u32) -> bool {
+        let recv = self.recv_seq.load(Ordering::SeqCst);
         if seq != recv {
-            if debugPrint {
-                println!("MuxID: {} client, expected sequence {}, got {}", self.MuxID.load(Ordering::SeqCst), recv, seq);
+            if DEBUG_PRINT {
+                println!("MuxID: {} client, expected sequence {}, got {}", self.mux_id.load(Ordering::SeqCst), recv, seq);
             }
-            self.addResponse(Response { Err: Some(MuxProtoError::IncorrectSequence.to_string().into_err()), Msg: None });
+            self.add_response(Response { err: Some(MuxProtoError::IncorrectSequence.to_string().into_err()), msg: None });
             return false;
         }
-        self.RecvSeq.store(recv + 1, Ordering::SeqCst);
+        self.recv_seq.store(recv + 1, Ordering::SeqCst);
         true
     }
 
@@ -177,43 +177,43 @@ impl muxClient {
     // may never block.
     // Should return whether the next call would block.
     pub fn response(&self, seq: u32, mut r: Response) {
-        if debugReqs {
-            println!("{} {} RESP", self.MuxID.load(Ordering::SeqCst), self.parent.String());
+        if DEBUG_REQS {
+            println!("{} {} RESP", self.mux_id.load(Ordering::SeqCst), self.parent.string());
         }
-        if debugPrint {
-            println!("mux {}: got msg seqid {}, payload length: {}, err:{:?}", self.MuxID.load(Ordering::SeqCst), seq, r.Msg.as_ref().map(std::vec::Vec::len).unwrap_or(0), r.Err);
+        if DEBUG_PRINT {
+            println!("mux {}: got msg seqid {}, payload length: {}, err:{:?}", self.mux_id.load(Ordering::SeqCst), seq, r.msg.as_ref().map(std::vec::Vec::len).unwrap_or(0), r.err);
         }
-        if !self.checkSeq(seq) {
-            if debugReqs {
-                println!("{} {} CHECKSEQ FAIL {} {}", self.MuxID.load(Ordering::SeqCst), self.parent.String(), self.RecvSeq.load(Ordering::SeqCst), seq);
+        if !self.check_seq(seq) {
+            if DEBUG_REQS {
+                println!("{} {} CHECKSEQ FAIL {} {}", self.mux_id.load(Ordering::SeqCst), self.parent.string(), self.recv_seq.load(Ordering::SeqCst), seq);
             }
-            if let Some(m) = r.Msg.take() {
-                PutByteBuffer(m);
+            if let Some(m) = r.msg.take() {
+                put_byte_buffer(m);
             }
-            r.Msg = None;
-            r.Err = Some(MuxProtoError::IncorrectSequence.to_string().into_err());
-            self.addResponse(r);
+            r.msg = None;
+            r.err = Some(MuxProtoError::IncorrectSequence.to_string().into_err());
+            self.add_response(r);
             return;
         }
-        self.LastPong.store(unix_nano_now(), Ordering::SeqCst);
+        self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
         // keep the payload to recycle it if the response could not be delivered
-        let _ok = self.addResponse(r);
+        let _ok = self.add_response(r);
         // (Go: if !ok { PutByteBuffer(r.Msg) }; payload ownership moved into addResponse)
     }
 
     // error is a message from the server to disconnect.
     pub fn error(&self, err: RemoteErr) {
-        if debugPrint {
-            println!("mux {}: got remote err:{}", self.MuxID.load(Ordering::SeqCst), err.0);
+        if DEBUG_PRINT {
+            println!("mux {}: got remote err:{}", self.mux_id.load(Ordering::SeqCst), err.0);
         }
-        self.addResponse(Response { Err: Some(Error::from(err)), Msg: None });
+        self.add_response(Response { err: Some(Error::from(err)), msg: None });
     }
 
     pub(crate) fn ack(&self, seq: u32) {
-        if !self.checkSeq(seq) {
+        if !self.check_seq(seq) {
             return;
         }
-        let ob = self.outBlock.lock().clone();
+        let ob = self.out_block.lock().clone();
         if self.acked.load(Ordering::SeqCst) || ob.is_none() {
             return;
         }
@@ -223,48 +223,48 @@ impl muxClient {
         self.acked.store(true, Ordering::SeqCst);
     }
 
-    pub(crate) fn unblockSend(&self, seq: u32) {
-        if !self.checkSeq(seq) {
+    pub(crate) fn unblock_send(&self, seq: u32) {
+        if !self.check_seq(seq) {
             return;
         }
-        let ob = self.outBlock.lock().clone();
+        let ob = self.out_block.lock().clone();
         match ob {
             Some(ob) if ob.sem.available_permits() < ob.cap => {
                 ob.sem.add_permits(1);
             }
             _ => {
-                gridLogIf(&self.ctx, anyhow!("output unblocked overflow"));
+                grid_log_if(&self.ctx, anyhow!("output unblocked overflow"));
             }
         }
     }
 
-    pub fn pong(&self, msg: pongMsg) {
-        if msg.NotFound || msg.Err.is_some() {
+    pub fn pong(&self, msg: PongMsg) {
+        if msg.not_found || msg.err.is_some() {
             let mut err = anyhow!("remote terminated call");
-            if let Some(e) = &msg.Err {
+            if let Some(e) = &msg.err {
                 err = anyhow!("remove pong failed: {e:?}");
             }
-            self.addResponse(Response { Err: Some(err), Msg: None });
+            self.add_response(Response { err: Some(err), msg: None });
             return;
         }
-        self.LastPong.store(unix_nano_now(), Ordering::SeqCst);
+        self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
     }
 
     // addResponse will add a response to the response channel.
     // This function will never block
-    pub(crate) fn addResponse(&self, r: Response) -> bool {
-        let mut st = self.respMu.lock();
+    pub(crate) fn add_response(&self, r: Response) -> bool {
+        let mut st = self.resp_mu.lock();
         if st.closed {
             return false;
         }
-        let hasErr = r.Err.is_some();
-        let sent = match &st.respWait {
+        let has_err = r.err.is_some();
+        let sent = match &st.resp_wait {
             Some(tx) => tx.try_send(r),
             None => Err(r),
         };
         if sent.is_ok() {
-            if hasErr {
-                self.closeDueToError(&mut st);
+            if has_err {
+                self.close_due_to_error(&mut st);
             }
             return true;
         }
@@ -273,42 +273,42 @@ impl muxClient {
             return false;
         }
         let err = anyhow!("INTERNAL ERROR: Response was blocked");
-        gridLogIf(&self.ctx, err);
-        self.closeLocked(&mut st);
+        grid_log_if(&self.ctx, err);
+        self.close_locked(&mut st);
         false
     }
 
-    fn closeDueToError(&self, st: &mut muxClientResp) {
-        if debugPrint {
-            println!("Closing mux {} due to error", self.MuxID.load(Ordering::SeqCst));
+    fn close_due_to_error(&self, st: &mut MuxClientResp) {
+        if DEBUG_PRINT {
+            println!("Closing mux {} due to error", self.mux_id.load(Ordering::SeqCst));
         }
-        self.closeLocked(st);
+        self.close_locked(st);
     }
 
     pub fn close(&self) {
-        if debugPrint {
-            println!("closing outgoing mux {}", self.MuxID.load(Ordering::SeqCst));
+        if DEBUG_PRINT {
+            println!("closing outgoing mux {}", self.mux_id.load(Ordering::SeqCst));
         }
-        let mut st = match self.respMu.try_lock() {
+        let mut st = match self.resp_mu.try_lock() {
             Some(g) => g,
             None => {
                 // Cancel before locking - will unblock any pending sends.
-                self.cancelFn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
+                self.cancel_fn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
                 // Wait for senders to release.
-                self.respMu.lock()
+                self.resp_mu.lock()
             }
         };
 
-        self.closeLocked(&mut st);
+        self.close_locked(&mut st);
     }
 
-    pub(crate) fn closeLocked(&self, st: &mut muxClientResp) {
+    pub(crate) fn close_locked(&self, st: &mut MuxClientResp) {
         if st.closed {
             return;
         }
         // We hold the lock, so nobody can modify m.respWait while we're closing.
-        if let Some(tx) = st.respWait.take() {
-            tx.Close(); // xioutil.SafeClose(m.respWait)
+        if let Some(tx) = st.resp_wait.take() {
+            tx.close(); // xioutil.SafeClose(m.respWait)
         }
         st.closed = true;
     }

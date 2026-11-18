@@ -1,11 +1,11 @@
 //! IAM storage port. Replaces Go `IAMStorageAPI` and `iamStorageWatcher` (cmd/iam-store.go).
-pub use s3lite_types::reloc::iam::iamStorageWatcher;
-use crate::cmd::iam_cache::iamCache;
+pub use s3lite_types::reloc::iam::IamStorageWatcher;
+use crate::cmd::iam_cache::IamCache;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use s3lite_etcd::cmd::options;
+use s3lite_etcd::cmd::Options;
 use s3lite_types::reloc::iam::{
-    iamRevisionIndex, iamWatchEvent, GroupInfo, IAMUserType, MappedPolicyMap, PolicyDoc, UserIdentity, UsersSysType,
+    IamRevisionIndex, IamWatchEvent, GroupInfo, IAMUserType, MappedPolicyMap, PolicyDoc, UserIdentity, UsersSysType,
 };
 use std::any::Any;
 
@@ -13,8 +13,8 @@ use std::any::Any;
 #[derive(Clone, Copy, Debug)]
 pub struct MappedPolicyKey<'a> {
     pub name: &'a str,
-    pub userType: IAMUserType,
-    pub isGroup: bool,
+    pub user_type: IAMUserType,
+    pub is_group: bool,
 }
 
 // IAMStorageAPI defines an interface for the IAM persistence layer
@@ -28,64 +28,64 @@ pub trait IAMStorageAPI: Send + Sync {
     // hand out the iamCache while the lock is held; here the lock owns the
     // cache and IAMStoreSys::lock()/rlock() return guards that release it on
     // drop. The cache can be written to only through the write guard.
-    fn cacheLock(&self) -> &Arc<parking_lot::RwLock<iamCache>>;
-    fn getUsersSysType(&self) -> UsersSysType;
-    async fn loadPolicyDoc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()>;
-    async fn loadPolicyDocWithRetry(
+    fn cache_lock(&self) -> &Arc<parking_lot::RwLock<IamCache>>;
+    fn get_users_sys_type(&self) -> UsersSysType;
+    async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()>;
+    async fn load_policy_doc_with_retry(
         &self,
         ctx: &Ctx,
         policy: &str,
         m: &mut HashMap<String, PolicyDoc>,
         retries: i64,
     ) -> Result<()>;
-    async fn loadPolicyDocs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()>;
-    async fn loadUser(
+    async fn load_policy_docs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()>;
+    async fn load_user(
         &self,
         ctx: &Ctx,
         user: &str,
-        userType: IAMUserType,
+        user_type: IAMUserType,
         m: &mut HashMap<String, UserIdentity>,
     ) -> Result<()>;
-    async fn loadSecretKey(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> Result<String>;
-    async fn loadUsers(
+    async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String>;
+    async fn load_users(
         &self,
         ctx: &Ctx,
-        userType: IAMUserType,
+        user_type: IAMUserType,
         m: &mut HashMap<String, UserIdentity>,
     ) -> Result<()>;
-    async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
-    async fn loadGroups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
-    async fn loadMappedPolicy(
+    async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
+    async fn load_groups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()>;
+    async fn load_mapped_policy(
         &self,
         ctx: &Ctx,
         key: MappedPolicyKey<'_>,
         m: &MappedPolicyMap,
     ) -> Result<()>;
-    async fn loadMappedPolicyWithRetry(
+    async fn load_mapped_policy_with_retry(
         &self,
         ctx: &Ctx,
         key: MappedPolicyKey<'_>,
         m: &MappedPolicyMap,
         retries: i64,
     ) -> Result<()>;
-    async fn loadMappedPolicies(
+    async fn load_mapped_policies(
         &self,
         ctx: &Ctx,
-        userType: IAMUserType,
-        isGroup: bool,
+        user_type: IAMUserType,
+        is_group: bool,
         m: &MappedPolicyMap,
     ) -> Result<()>;
-    async fn saveIAMConfig(
+    async fn save_iam_config(
         &self,
         ctx: &Ctx,
         item: &(dyn Any + Send + Sync),
         path: &str,
-        opts: Vec<options>,
+        opts: Vec<Options>,
     ) -> Result<()>;
-    async fn loadIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()>;
-    async fn deleteIAMConfig(&self, ctx: &Ctx, path: &str) -> Result<()>;
-    async fn listIAMConfigPaths(&self, ctx: &Ctx) -> Result<Vec<String>>;
-    fn revisionIndex(&self) -> Arc<iamRevisionIndex>;
+    async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()>;
+    async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()>;
+    async fn list_iam_config_paths(&self, ctx: &Ctx) -> Result<Vec<String>>;
+    fn revision_index(&self) -> Arc<IamRevisionIndex>;
     // as_watcher stands in for Go's `.(iamStorageWatcher)` type assertion (only the etcd store watches).
     fn as_watcher(self: Arc<Self>) -> Option<Arc<dyn IamConfigWatcher>> {
         None
@@ -96,5 +96,5 @@ pub trait IAMStorageAPI: Send + Sync {
 // config under `keyPath` until `ctx` ends. It takes the store by `Arc` because the watch spawns a task that outlives the
 // call; only the etcd store implements it.
 pub trait IamConfigWatcher: Send + Sync {
-    fn watch(self: Arc<Self>, ctx: &Ctx, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent>;
+    fn watch(self: Arc<Self>, ctx: &Ctx, key_path: &str) -> tokio::sync::mpsc::Receiver<IamWatchEvent>;
 }

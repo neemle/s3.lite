@@ -3,24 +3,24 @@ use super::super::*;
 use crate::domain::kernel::pathx;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use super::super::metacache::metacache;
+use super::super::metacache::Metacache;
 use crate::internal::grid;
 use futures::future::BoxFuture;
 
-pub(crate) fn renameAllBucketMetacache(host: RootXlStorageHost, epPath: &str, sys: &SysDirs) -> Result<()> {
+pub(crate) fn rename_all_bucket_metacache(host: RootXlStorageHost, ep_path: &str, sys: &SysDirs) -> Result<()> {
     // Rename all previous `.minio.sys/buckets/<bucketname>/.metacache` to
     // to `.minio.sys/tmp/` for deletion.
-    readDirFn(&host, &pathJoin(&[epPath, sys.meta(), bucketMetaPrefix]), |name: String, typ: FileMode| -> Result<()> {
+    read_dir_fn(&host, &path_join(&[ep_path, sys.meta(), BUCKET_META_PREFIX]), |name: String, typ: FileMode| -> Result<()> {
         let name = name.as_str();
         if typ == FileMode::DIR {
-            let tmpMetacacheOld = pathx::join(&[epPath, sys.trash(), &mustGetUUID()]);
-            if let Err(err) = renameAll(&host, &pathJoin(&[epPath, sys.meta(), &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath)
+            let tmp_metacache_old = pathx::join(&[ep_path, sys.trash(), &must_get_uuid()]);
+            if let Err(err) = rename_all(&host, &path_join(&[ep_path, sys.meta(), &metacache_prefix_for_id(name, SLASH_PATH_SEPARATOR)]), &tmp_metacache_old, ep_path)
                 && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(anyhow!(
                         "unable to rename ({} -> {}) {}",
-                        pathJoin(&[epPath, &(sys.meta().to_string() + &metacachePrefixForID(sys.meta(), slashSeparator))]),
-                        tmpMetacacheOld,
-                        osErrToFileErr(err).map_or_else(|| "<nil>".to_string(), |e| e.to_string())
+                        path_join(&[ep_path, &(sys.meta().to_string() + &metacache_prefix_for_id(sys.meta(), SLASH_PATH_SEPARATOR))]),
+                        tmp_metacache_old,
+                        os_err_to_file_err(err).map_or_else(|| "<nil>".to_string(), |e| e.to_string())
                     ));
                 }
         }
@@ -28,7 +28,7 @@ pub(crate) fn renameAllBucketMetacache(host: RootXlStorageHost, epPath: &str, sy
     })
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // listPath will return the requested entries.
     // If no more entries are in the listing io.EOF is returned,
     // otherwise nil or an unexpected error is returned.
@@ -38,60 +38,60 @@ impl erasureServerPools {
     // List ID always derived from the Marker.
     // NOTE: Go returns (entries, err) where entries accompany io.EOF; kept as a tuple.
     // TODO(port): receiver is &Arc<Self> because background tasks keep using the pools.
-    pub async fn listPath(self: &Arc<Self>, ctx: &Ctx, o: &mut listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
+    pub async fn list_path(self: &Arc<Self>, ctx: &Ctx, o: &mut ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
         let z = self;
-        let mut entries = metaCacheEntriesSorted::default();
+        let mut entries = MetaCacheEntriesSorted::default();
         let mut err: Option<Error>;
-        if let Err(e) = checkListObjsArgs(ctx, z.sys(), &o.Bucket, &o.Prefix, &o.Marker) {
+        if let Err(e) = check_list_objs_args(ctx, z.sys(), &o.bucket, &o.prefix, &o.marker) {
             return (entries, Some(e));
         }
 
         // Marker points to before the prefix, just ignore it.
-        if o.Marker < o.Prefix {
-            o.Marker = String::new();
+        if o.marker < o.prefix {
+            o.marker = String::new();
         }
 
         // Marker is set validate pre-condition.
-        if !o.Marker.is_empty() && !o.Prefix.is_empty() {
+        if !o.marker.is_empty() && !o.prefix.is_empty() {
             // Marker not common with prefix is not implemented. Send an empty response
-            if !HasPrefix(&o.Marker, &o.Prefix) {
-                return (entries, Some(z.listPathShortcutEOF(ctx, &o.Bucket).await));
+            if !has_prefix(&o.marker, &o.prefix) {
+                return (entries, Some(z.list_path_shortcut_eof(ctx, &o.bucket).await));
             }
         }
 
         // With max keys of zero we have reached eof, return right here.
-        if o.Limit == 0 {
-            return (entries, Some(z.listPathShortcutEOF(ctx, &o.Bucket).await));
+        if o.limit == 0 {
+            return (entries, Some(z.list_path_shortcut_eof(ctx, &o.bucket).await));
         }
 
         // For delimiter and prefix as '/' we do not list anything at all
         // along // with the prefix. On a flat namespace with 'prefix'
         // as '/' we don't have any entries, since all the keys are
         // of form 'keyName/...'
-        if o.Prefix.starts_with(SlashSeparator) {
-            return (entries, Some(z.listPathShortcutEOF(ctx, &o.Bucket).await));
+        if o.prefix.starts_with(SLASH_SEPARATOR) {
+            return (entries, Some(z.list_path_shortcut_eof(ctx, &o.bucket).await));
         }
 
         // If delimiter is slashSeparator we must return directories of
         // the non-recursive scan unless explicitly requested.
-        o.IncludeDirectories = o.Separator == slashSeparator;
-        if (o.Separator == slashSeparator || o.Separator.is_empty()) && !o.Recursive {
-            o.Recursive = o.Separator != slashSeparator;
-            o.Separator = slashSeparator.to_string();
+        o.include_directories = o.separator == SLASH_PATH_SEPARATOR;
+        if (o.separator == SLASH_PATH_SEPARATOR || o.separator.is_empty()) && !o.recursive {
+            o.recursive = o.separator != SLASH_PATH_SEPARATOR;
+            o.separator = SLASH_PATH_SEPARATOR.to_string();
         } else {
             // Default is recursive, if delimiter is set then list non recursive.
-            o.Recursive = true;
+            o.recursive = true;
         }
 
         // Decode and get the optional list id from the marker.
-        o.parseMarker();
-        if o.BaseDir.is_empty() {
-            o.BaseDir = baseDirFromPrefix(&o.Prefix);
+        o.parse_marker();
+        if o.base_dir.is_empty() {
+            o.base_dir = base_dir_from_prefix(&o.prefix);
         }
-        o.Transient = o.Transient || isReservedOrInvalidBucket(&o.Bucket, false, z.sys());
-        o.SetFilter();
-        if o.Transient {
-            o.Create = false;
+        o.transient = o.transient || is_reserved_or_invalid_bucket(&o.bucket, false, z.sys());
+        o.set_filter();
+        if o.transient {
+            o.create = false;
         }
 
         // We have 2 cases:
@@ -100,19 +100,19 @@ impl erasureServerPools {
         // 3) Returning, with ID, stream from list.
         //
         // If we don't have a list id we must ask the server if it has a cache or create a new.
-        if !o.ID.is_empty() && !o.Transient {
+        if !o.id.is_empty() && !o.transient {
             // Create or ping with handout...
-            let rpc = z.deps.notify.notification_sys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]));
-            let mut c: Option<metacache> = None;
+            let rpc = z.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&o.bucket, &o.prefix]));
+            let mut c: Option<Metacache> = None;
             err = None;
             match &rpc {
                 None => {
-                    let resp = z.deps.metacache.getBucket(ctx, &o.Bucket).await.findCache(o.clone());
+                    let resp = z.deps.metacache.get_bucket(ctx, &o.bucket).await.find_cache(o.clone());
                     c = Some(resp);
                 }
                 Some(rpc) => {
                     let rctx = ctx.with_timeout(Duration::from_secs(5));
-                    match peerRESTClient::GetMetacacheListing(rpc.as_ref(), &rctx, o.clone()).await {
+                    match PeerRESTClient::get_metacache_listing(rpc.as_ref(), &rctx, o.clone()).await {
                         Ok(v) => {
                             c = Some(v);
                         }
@@ -129,51 +129,51 @@ impl erasureServerPools {
                     // request canceled, no entries to return
                     return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                 }
-                if !(s3lite_ctx::is_deadline_exceeded(&e) || IsErr(&e, &[&*grid::ErrDisconnected])) {
+                if !(s3lite_ctx::is_deadline_exceeded(&e) || is_err(&e, &[&*grid::ERR_DISCONNECTED])) {
                     // Report error once per bucket, but continue listing.x
-                    storageLogOnceIf(ctx, Some(&e), &format!("GetMetacacheListing:{}", o.Bucket), &[]);
+                    storage_log_once_if(ctx, Some(&e), &format!("GetMetacacheListing:{}", o.bucket), &[]);
                 }
-                o.Transient = true;
-                o.Create = false;
-                o.ID = mustGetUUID();
+                o.transient = true;
+                o.create = false;
+                o.id = must_get_uuid();
             } else {
                 let c = c.unwrap();
-                if c.fileNotFound {
+                if c.file_not_found {
                     // No cache found, no entries found.
                     return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                 }
-                if c.status == scanStateError || c.status == scanStateNone {
-                    o.ID = String::new();
-                    o.Create = false;
+                if c.status == SCAN_STATE_ERROR || c.status == SCAN_STATE_NONE {
+                    o.id = String::new();
+                    o.create = false;
                     o.debugln(&[&"scan status", &c.status, &" - waiting a roundtrip to create"]);
                 } else {
                     // Continue listing
-                    o.ID = c.id.clone();
+                    o.id = c.id.clone();
                     let ctx2 = ctx.clone();
-                    let rpc2 = metacachePeer(rpc.clone(), &z.deps.metacache);
+                    let rpc2 = metacache_peer(rpc.clone(), &z.deps.metacache);
                     let host = z.deps.metacache.host();
                     tokio::spawn(async move {
-                        c.keepAlive(&ctx2, rpc2, host).await;
+                        c.keep_alive(&ctx2, rpc2, host).await;
                     });
                 }
             }
         }
 
-        if !o.ID.is_empty() && !o.Transient {
+        if !o.id.is_empty() && !o.transient {
             // We have an existing list ID, continue streaming.
             let lerr: Option<Error>;
-            if o.Create {
+            if o.create {
                 o.debugln(&[&"Creating", &*o]);
-                let (e, er) = z.listAndSave(ctx, o).await;
+                let (e, er) = z.list_and_save(ctx, o).await;
                 entries = e;
                 lerr = er;
                 if lerr.is_none() || lerr.as_ref().is_some_and(s3lite_errkit::is_stream_end) {
                     return (entries, lerr);
                 }
                 entries.truncate(0);
-            } else if (o.pool as usize) < z.serverPools.len() && (o.set as usize) < z.serverPools[o.pool as usize].sets.len() {
+            } else if (o.pool as usize) < z.server_pools.len() && (o.set as usize) < z.server_pools[o.pool as usize].sets.len() {
                 o.debugln(&[&"Resuming", &*o]);
-                let (e, er) = z.serverPools[o.pool as usize].sets[o.set as usize].streamMetadataParts(ctx, o.clone()).await;
+                let (e, er) = z.server_pools[o.pool as usize].sets[o.set as usize].stream_metadata_parts(ctx, o.clone()).await;
                 entries = e;
                 lerr = er;
                 entries.reuse = true; // We read from stream and are not sharing results.
@@ -193,64 +193,64 @@ impl erasureServerPools {
                 return (entries, lerr);
             }
             entries.truncate(0);
-            let rpc = z.deps.notify.notification_sys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix]));
+            let rpc = z.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&o.bucket, &o.prefix]));
             let o2 = o.clone();
             tokio::spawn(async move {
                 if let Some(rpc) = rpc {
-                    let ctx = GlobalContext.with_timeout(Duration::from_secs(5));
-                    if let Ok(mut c) = peerRESTClient::GetMetacacheListing(rpc.as_ref(), &ctx, o2).await {
+                    let ctx = GLOBAL_CONTEXT.with_timeout(Duration::from_secs(5));
+                    if let Ok(mut c) = PeerRESTClient::get_metacache_listing(rpc.as_ref(), &ctx, o2).await {
                         c.error = "no longer used".to_string();
-                        c.status = scanStateError;
-                        let _ = peerRESTClient::UpdateMetacacheListing(rpc.as_ref(), &ctx, c).await;
+                        c.status = SCAN_STATE_ERROR;
+                        let _ = PeerRESTClient::update_metacache_listing(rpc.as_ref(), &ctx, c).await;
                     }
                     ctx.cancel();
                 }
             });
-            o.ID = String::new();
+            o.id = String::new();
         }
 
-        if contextCanceled(ctx) {
+        if context_canceled(ctx) {
             return (entries, ctx.err().map(Into::into));
         }
         // Do listing in-place.
         // Create output for our results.
         // Create filter for results.
         o.debugln(&[&"Raw List", &*o]);
-        let (filterTx, filterRx) = tokio::sync::mpsc::channel::<metaCacheEntry>(o.Limit as usize);
-        let listCtx = ctx.child();
-        let filteredResults = o.gatherResults(&listCtx, filterRx);
+        let (filter_tx, filter_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(o.limit as usize);
+        let list_ctx = ctx.child();
+        let filtered_results = o.gather_results(&list_ctx, filter_rx);
 
         let mut o3 = o.clone();
-        let listFut = async {
-            if o3.Lifecycle.is_none() {
+        let list_fut = async {
+            if o3.lifecycle.is_none() {
                 // No filtering ahead, ask drives to stop
                 // listing exactly at a specific limit.
-                o3.StopDiskAtLimit = true;
+                o3.stop_disk_at_limit = true;
             }
-            let listErr = z.listMerged(&listCtx, o3.clone(), filterTx).await;
-            o3.debugln(&[&"listMerged returned with", &format!("{:?}", listErr.as_ref().err())]);
-            listErr
+            let list_err = z.list_merged(&list_ctx, o3.clone(), filter_tx).await;
+            o3.debugln(&[&"listMerged returned with", &format!("{:?}", list_err.as_ref().err())]);
+            list_err
         };
-        let gatherFut = async {
-            let r = filteredResults().await;
-            listCtx.cancel();
+        let gather_fut = async {
+            let r = filtered_results().await;
+            list_ctx.cancel();
             r
         };
-        let (listErr, (e2, err2)) = tokio::join!(listFut, gatherFut);
+        let (list_err, (e2, err2)) = tokio::join!(list_fut, gather_fut);
         entries = e2;
         err = err2;
-        if let Err(le) = listErr
+        if let Err(le) = list_err
             && !s3lite_ctx::is_canceled(&le) {
                 return (entries, Some(le));
             }
         entries.reuse = true;
-        let truncated = entries.len() as i64 > o.Limit as i64 || err.is_none();
-        entries.truncate(o.Limit as usize);
-        if !o.Transient && truncated {
-            if o.ID.is_empty() {
-                entries.listID = mustGetUUID();
+        let truncated = entries.len() as i64 > o.limit as i64 || err.is_none();
+        entries.truncate(o.limit as usize);
+        if !o.transient && truncated {
+            if o.id.is_empty() {
+                entries.list_id = must_get_uuid();
             } else {
-                entries.listID = o.ID.clone();
+                entries.list_id = o.id.clone();
             }
         }
         if !truncated {
@@ -262,8 +262,8 @@ impl erasureServerPools {
     // listPathShortcutEOF verifies bucket existence for shortcuts that return
     // without consulting the storage layer. Keep this check out of the normal
     // listing path since GetBucketInfo fans out to peers and disks.
-    pub(crate) async fn listPathShortcutEOF(&self, ctx: &Ctx, bucket: &str) -> Error {
-        if let Err(err) = self.GetBucketInfo(ctx, bucket, BucketOptions::default()).await {
+    pub(crate) async fn list_path_shortcut_eof(&self, ctx: &Ctx, bucket: &str) -> Error {
+        if let Err(err) = self.get_bucket_info(ctx, bucket, BucketOptions::default()).await {
             return err;
         }
         anyhow::Error::new(s3lite_errkit::StreamEnd)
@@ -277,41 +277,41 @@ impl erasureServerPools {
     // first set too, in that order, while nodes of those releases may run. It can
     // drop that lock only behind a version boundary that keeps such nodes out.
     // The returned func is the unlock callback.
-    pub(crate) async fn listingRLock(&self, ctx: &Ctx, bucket: &str, object: &str, source: &Arc<erasureObjects>) -> Result<(LockContext, Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>)> {
-        let firstSet = self.serverPools[0].sets[0].clone();
-        let first = self.NewNSLock(bucket, object);
-        let firstCtx = first.GetRLock(ctx, &self.deps.listing_operation_timeout).await?;
-        if !self.SinglePool() || Arc::ptr_eq(source, &firstSet) || (!source.nsMutex.isDistErasure && Arc::ptr_eq(&source.nsMutex, &firstSet.nsMutex)) {
-            let fc = firstCtx.clone();
-            return Ok((firstCtx, Box::new(move || Box::pin(async move { first.RUnlock(fc) }))));
+    pub(crate) async fn listing_r_lock(&self, ctx: &Ctx, bucket: &str, object: &str, source: &Arc<ErasureObjects>) -> Result<(LockContext, Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>)> {
+        let first_set = self.server_pools[0].sets[0].clone();
+        let first = self.new_ns_lock(bucket, object);
+        let first_ctx = first.get_r_lock(ctx, &self.deps.listing_operation_timeout).await?;
+        if !self.single_pool() || Arc::ptr_eq(source, &first_set) || (!source.ns_mutex.is_dist_erasure && Arc::ptr_eq(&source.ns_mutex, &first_set.ns_mutex)) {
+            let fc = first_ctx.clone();
+            return Ok((first_ctx, Box::new(move || Box::pin(async move { first.r_unlock(fc) }))));
         }
         // Shared nsMutex pointers do not prove shared distributed locker sets.
-        let second = source.NewNSLock(bucket, object);
-        let secondCtx = match second.GetRLock(&firstCtx.Context(), &self.deps.listing_operation_timeout).await {
+        let second = source.new_ns_lock(bucket, object);
+        let second_ctx = match second.get_r_lock(&first_ctx.context(), &self.deps.listing_operation_timeout).await {
             Ok(c) => c,
             Err(err) => {
-                first.RUnlock(firstCtx);
+                first.r_unlock(first_ctx);
                 return Err(err);
             }
         };
-        let sc = secondCtx.clone();
-        Ok((secondCtx, Box::new(move || Box::pin(async move {
-            second.RUnlock(sc);
-            first.RUnlock(firstCtx);
+        let sc = second_ctx.clone();
+        Ok((second_ctx, Box::new(move || Box::pin(async move {
+            second.r_unlock(sc);
+            first.r_unlock(first_ctx);
         }))))
     }
 
     // resolveListingGroup recovers a complete same-name group, never a private
     // per-set contribution. A strictly absent source requires current reads from
     // every pool, since another pool's earlier walk may predate a migration copy.
-    pub(crate) async fn resolveListingGroup(&self, ctx: &Ctx, bucket: &str, group: Vec<metaCacheEntry>) -> Result<Option<metaCacheEntry>> {
+    pub(crate) async fn resolve_listing_group(&self, ctx: &Ctx, bucket: &str, group: Vec<MetaCacheEntry>) -> Result<Option<MetaCacheEntry>> {
         let mut group = group;
-        let result = self.resolveListingGroup_inner(ctx, bucket, &mut group).await;
+        let result = self.resolve_listing_group_inner(ctx, bucket, &mut group).await;
         // Recovery consumes this group. Return reusable walk buffers only after
         // their contents have been copied into the newly encoded result.
         for entry in group.iter_mut() {
             if entry.reusable {
-                metaDataPoolPut(std::mem::take(&mut entry.metadata));
+                meta_data_pool_put(std::mem::take(&mut entry.metadata));
             }
         }
         result

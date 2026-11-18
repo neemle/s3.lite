@@ -4,40 +4,40 @@ use crate::prelude::*;
 use base64::Engine;
 
 // ParseWithClaims - parse the token string, valid methods.
-pub fn ParseWithClaims(
-    tokenStr: &str,
+pub fn parse_with_claims(
+    token_str: &str,
     claims: &mut MapClaims,
     fn_: Option<&dyn Fn(&MapClaims) -> Result<Vec<u8>>>,
 ) -> Result<()> {
     // Key lookup function has to be provided.
     let Some(fn_) = fn_ else {
         // keyFunc was not provided, return error.
-        return Err(anyhow::Error::new(jwtgo::NewValidationError(
+        return Err(anyhow::Error::new(jwtgo::new_validation_error(
             "no Keyfunc was provided.",
-            jwtgo::ValidationErrorUnverifiable,
+            jwtgo::VALIDATION_ERROR_UNVERIFIABLE,
         )));
     };
 
-    let (mut bufp, mut tokenBuf) = borrow_hasher_bufs();
-    let res = verify_map_claims_token(tokenStr, claims, fn_, &mut bufp, &mut tokenBuf);
-    let pool = base64BufPool.get().unwrap();
-    pool.Put(bufp);
-    pool.Put(tokenBuf);
+    let (mut bufp, mut token_buf) = borrow_hasher_bufs();
+    let res = verify_map_claims_token(token_str, claims, fn_, &mut bufp, &mut token_buf);
+    let pool = BASE64_BUF_POOL.get().unwrap();
+    pool.put(bufp);
+    pool.put(token_buf);
     res
 }
 
 /// verify_map_claims_token - parses the token into `claims`, checks its HMAC signature and validates the claims.
 fn verify_map_claims_token(
-    tokenStr: &str,
+    token_str: &str,
     claims: &mut MapClaims,
     fn_: &dyn Fn(&MapClaims) -> Result<Vec<u8>>,
     bufp: &mut [u8],
-    tokenBuf: &mut [u8],
+    token_buf: &mut [u8],
 ) -> Result<()> {
-    let token = truncated_token(tokenStr, tokenBuf);
-    let signer = ParseUnverifiedMapClaims(&token, claims, bufp)?;
+    let token = truncated_token(token_str, token_buf);
+    let signer = parse_unverified_map_claims(&token, claims, bufp)?;
     let [signing_input, signature] = split_signature(&token)?;
-    let n = base64DecodeBytes(signature, bufp)?;
+    let n = base64_decode_bytes(signature, bufp)?;
     resolve_access_key(claims)?;
 
     // Lookup key from claims, claims may not be valid and may return
@@ -47,33 +47,33 @@ fn verify_map_claims_token(
 
     // Signature is valid, lets validate the claims for
     // other fields such as expiry etc.
-    claims.Valid()
+    claims.valid()
 }
 
 /// resolve_access_key - takes the access key from the "accessKey" claim, falling back to "sub".
 fn resolve_access_key(claims: &mut MapClaims) -> Result<()> {
-    let (v, ok) = claims.Lookup("accessKey");
-    claims.AccessKey = v;
+    let (v, ok) = claims.lookup("accessKey");
+    claims.access_key = v;
     if ok {
         return Ok(());
     }
-    let (v, ok) = claims.Lookup("sub");
-    claims.AccessKey = v;
+    let (v, ok) = claims.lookup("sub");
+    claims.access_key = v;
     if ok {
         return Ok(());
     }
-    Err(anyhow::Error::new(jwtgo::NewValidationError(
+    Err(anyhow::Error::new(jwtgo::new_validation_error(
         "accessKey/sub missing",
-        jwtgo::ValidationErrorClaimsInvalid,
+        jwtgo::VALIDATION_ERROR_CLAIMS_INVALID,
     )))
 }
 
 /// truncated_token - copies the token into the pooled buffer (truncated to its size) and returns it.
-pub(super) fn truncated_token(tokenStr: &str, tokenBuf: &mut [u8]) -> Vec<u8> {
-    let src = tokenStr.as_bytes();
-    let n = std::cmp::min(src.len(), base64BufferSize);
-    tokenBuf[..n].copy_from_slice(&src[..n]);
-    tokenBuf[..n].to_vec()
+pub(super) fn truncated_token(token_str: &str, token_buf: &mut [u8]) -> Vec<u8> {
+    let src = token_str.as_bytes();
+    let n = std::cmp::min(src.len(), BASE64_BUFFER_SIZE);
+    token_buf[..n].copy_from_slice(&src[..n]);
+    token_buf[..n].to_vec()
 }
 
 /// hmac_matches - `sig` is the HMAC (hash `M`) of `signing_input` under `key`, compared in constant time.
@@ -89,7 +89,7 @@ fn hmac_matches<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], signing_input:
 
 /// verify_hmac - checks that `sig` is the HMAC of `signing_input` under `key`.
 pub(super) fn verify_hmac(signer: &SigningMethodHMAC, key: &[u8], signing_input: &[u8], sig: &[u8]) -> Result<()> {
-    let valid = match signer.Hash {
+    let valid = match signer.hash {
         CryptoHash::SHA256 => hmac_matches::<hmac::Hmac<sha2::Sha256>>(key, signing_input, sig),
         CryptoHash::SHA384 => hmac_matches::<hmac::Hmac<sha2::Sha384>>(key, signing_input, sig),
         CryptoHash::SHA512 => hmac_matches::<hmac::Hmac<sha2::Sha512>>(key, signing_input, sig),
@@ -97,15 +97,15 @@ pub(super) fn verify_hmac(signer: &SigningMethodHMAC, key: &[u8], signing_input:
     if valid {
         Ok(())
     } else {
-        Err(jwtgo::ErrSignatureInvalid())
+        Err(jwtgo::err_signature_invalid())
     }
 }
 
 /// malformed_token - wraps a decoding error into a "malformed" validation error.
 pub(super) fn malformed_token<E: std::fmt::Display>(err: E) -> anyhow::Error {
     anyhow::Error::new(jwtgo::ValidationError {
-        Inner: Some(err.to_string()),
-        Errors: jwtgo::ValidationErrorMalformed,
+        inner: Some(err.to_string()),
+        errors: jwtgo::VALIDATION_ERROR_MALFORMED,
         text: String::new(),
     })
 }
@@ -115,7 +115,7 @@ pub(super) fn split_token(token: &[u8]) -> Result<[&[u8]; 3]> {
     let mut segments = token.split(|&c| c == b'.');
     match (segments.next(), segments.next(), segments.next(), segments.next()) {
         (Some(header), Some(payload), Some(signature), None) => Ok([header, payload, signature]),
-        _ => Err(jwtgo::ErrSignatureInvalid()),
+        _ => Err(jwtgo::err_signature_invalid()),
     }
 }
 
@@ -130,30 +130,30 @@ pub(super) fn split_signature(token: &[u8]) -> Result<[&[u8]; 2]> {
 pub(super) fn decode_unverified_parts<'a>(token: &[u8], buf: &'a mut [u8]) -> Result<(Vec<u8>, &'a [u8])> {
     let [header, payload, _] = split_token(token)?;
 
-    let n = base64DecodeBytes(header, buf).map_err(malformed_token)?;
-    let (headerDec, buf) = buf.split_at_mut(n);
-    let (alg, _, _) = jsonparser::Get(headerDec, "alg").map_err(malformed_token)?;
-    let n = base64DecodeBytes(payload, buf).map_err(malformed_token)?;
+    let n = base64_decode_bytes(header, buf).map_err(malformed_token)?;
+    let (header_dec, buf) = buf.split_at_mut(n);
+    let (alg, _, _) = jsonparser::get_value(header_dec, "alg").map_err(malformed_token)?;
+    let n = base64_decode_bytes(payload, buf).map_err(malformed_token)?;
     Ok((alg, &buf[..n]))
 }
 
 /// find_signer - the HMAC signing method registered under the algorithm name `alg`.
 pub(super) fn find_signer(alg: &[u8]) -> Result<&'static SigningMethodHMAC> {
     ensure_init();
-    for signer in hmacSigners.get().unwrap().iter() {
-        if alg == signer.Name.as_bytes() {
+    for signer in HMAC_SIGNERS.get().unwrap().iter() {
+        if alg == signer.name.as_bytes() {
             return Ok(signer);
         }
     }
 
-    Err(anyhow::Error::new(jwtgo::NewValidationError(
+    Err(anyhow::Error::new(jwtgo::new_validation_error(
         &format!("signing method ({}) is unavailable.", String::from_utf8_lossy(alg)),
-        jwtgo::ValidationErrorUnverifiable,
+        jwtgo::VALIDATION_ERROR_UNVERIFIABLE,
     )))
 }
 
 // base64DecodeBytes returns the bytes represented by the base64 string s.
-pub fn base64DecodeBytes(b: &[u8], buf: &mut [u8]) -> Result<usize> {
+pub fn base64_decode_bytes(b: &[u8], buf: &mut [u8]) -> Result<usize> {
     // base64.RawURLEncoding.Decode(buf, b)
     let dec = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(b)?;
     if dec.len() > buf.len() {
@@ -169,12 +169,12 @@ pub fn base64DecodeBytes(b: &[u8], buf: &mut [u8]) -> Result<usize> {
 // ever useful in cases where you know the signature is valid (because it has
 // been checked previously in the stack) and you want to extract values from
 // it.
-pub fn ParseUnverifiedMapClaims(
+pub fn parse_unverified_map_claims(
     token: &[u8],
     claims: &mut MapClaims,
     buf: &mut [u8],
 ) -> Result<&'static SigningMethodHMAC> {
     let (alg, payload) = decode_unverified_parts(token, buf)?;
-    claims.MapClaims = serde_json::from_slice::<jwtgo::MapClaims>(payload).map_err(malformed_token)?;
+    claims.map_claims = serde_json::from_slice::<jwtgo::MapClaims>(payload).map_err(malformed_token)?;
     find_signer(&alg)
 }

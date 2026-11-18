@@ -11,13 +11,13 @@ fn record(err: anyhow::Error) {
 
 #[test]
 fn unexpected_part_digest_lengths_reach_the_installed_hook_once() {
-    let mut c = Checksum { Type: ChecksumCRC32 | ChecksumMultipart | ChecksumIncludesMultipart, Raw: vec![0; 4], Encoded: "AAAAAA==".into(), WantParts: 1 };
-    c.AppendTo(vec![], Some(&[1, 2, 3])); // before the hook: stderr fallback, nothing recorded
+    let mut c = Checksum { type_: CHECKSUM_CRC32 | CHECKSUM_MULTIPART | CHECKSUM_INCLUDES_MULTIPART, raw: vec![0; 4], encoded: "AAAAAA==".into(), want_parts: 1 };
+    c.append_to(vec![], Some(&[1, 2, 3])); // before the hook: stderr fallback, nothing recorded
     assert!(SEEN.lock().unwrap().is_empty());
 
-    assert!(SetLogIfHook(record), "the first installation wins");
-    assert!(!SetLogIfHook(|_| {}), "a second one is refused");
-    c.AppendTo(vec![], Some(&[1, 2, 3]));
+    assert!(set_log_if_hook(record), "the first installation wins");
+    assert!(!set_log_if_hook(|_| {}), "a second one is refused");
+    c.append_to(vec![], Some(&[1, 2, 3]));
     let seen = SEEN.lock().unwrap();
     assert_eq!(seen.len(), 1);
     assert!(seen[0].contains("Unexpected checksum length: 3"), "{}", seen[0]);

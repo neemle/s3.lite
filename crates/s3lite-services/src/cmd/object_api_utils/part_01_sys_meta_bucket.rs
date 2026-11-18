@@ -5,30 +5,30 @@ use super::*;
 
 // Multipart meta prefix (moved down into s3lite-types `reloc::misc`: the local drive creates these volumes).
 // The system directory and the volume names derived from it are `SysDirs` (kernel `sysdirs`).
-pub use s3lite_types::reloc::misc::mpartMetaPrefix;
+pub use s3lite_types::reloc::misc::MPART_META_PREFIX;
 
 // DNS separator (period), used for bucket name validation.
-pub(crate) const dnsDelimiter: &str = ".";
+pub(crate) const DNS_DELIMITER: &str = ".";
 // On compressed files bigger than this;
-pub(crate) const compReadAheadSize: i64 = 100 << 20;
+pub(crate) const COMP_READ_AHEAD_SIZE: i64 = 100 << 20;
 // Read this many buffers ahead.
-pub(crate) const compReadAheadBuffers: usize = 5;
+pub(crate) const COMP_READ_AHEAD_BUFFERS: usize = 5;
 // Size of each buffer.
-pub(crate) const compReadAheadBufSize: usize = 1 << 20;
+pub(crate) const COMP_READ_AHEAD_BUF_SIZE: usize = 1 << 20;
 // Pad Encrypted+Compressed files to a multiple of this.
-pub const compPadEncrypted: usize = 256;
+pub const COMP_PAD_ENCRYPTED: usize = 256;
 // Disable compressed file indices below this size
-pub const compMinIndexSize: i64 = 8 << 20;
+pub const COMP_MIN_INDEX_SIZE: i64 = 8 << 20;
 
 // getkeyeparator - returns the separator to be used for
 // persisting on drive.
-pub fn getKeySeparator() -> String {
+pub fn get_key_separator() -> String {
     ":".to_string()
 }
 
 // IsValidBucketOrSysName is IsValidBucketName with the special case of the system directory of the deployment.
-pub(crate) fn IsValidBucketOrSysName(sys: &SysDirs, bucket: &str) -> bool {
-    sys.is_meta_bucket(bucket) || IsValidBucketName(bucket)
+pub(crate) fn is_valid_bucket_or_sys_name(sys: &SysDirs, bucket: &str) -> bool {
+    sys.is_meta_bucket(bucket) || is_valid_bucket_name(bucket)
 }
 
 // IsValidBucketName verifies that a bucket name is in accordance with
@@ -38,14 +38,14 @@ pub(crate) fn IsValidBucketOrSysName(sys: &SysDirs, bucket: &str) -> bool {
 // letters, decimal digits and hyphens, but must not begin or end with
 // a hyphen. See:
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/BucketRestrictions.html
-pub fn IsValidBucketName(bucket: &str) -> bool {
+pub fn is_valid_bucket_name(bucket: &str) -> bool {
     if bucket.len() < 3 || bucket.len() > 63 {
         return false;
     }
 
     // Split on dot and check each piece conforms to rules.
-    let mut allNumbers = true;
-    let pieces: Vec<&str> = bucket.split(dnsDelimiter).collect();
+    let mut all_numbers = true;
+    let pieces: Vec<&str> = bucket.split(DNS_DELIMITER).collect();
     for piece in pieces.iter() {
         let piece = piece.as_bytes();
         if piece.is_empty() || piece[0] == b'-' || piece[piece.len() - 1] == b'-' {
@@ -56,12 +56,12 @@ pub fn IsValidBucketName(bucket: &str) -> bool {
         // Now only need to check if each piece is a valid
         // 'label' in AWS terminology and if the bucket looks
         // like an IP address.
-        let mut isNotNumber = false;
+        let mut is_not_number = false;
         for i in 0..piece.len() {
             if (piece[i] >= b'a' && piece[i] <= b'z') || piece[i] == b'-' {
                 // Found a non-digit character, so
                 // this piece is not a number.
-                isNotNumber = true;
+                is_not_number = true;
             } else if piece[i] >= b'0' && piece[i] <= b'9' {
                 // Nothing to do.
             } else {
@@ -69,27 +69,27 @@ pub fn IsValidBucketName(bucket: &str) -> bool {
                 return false;
             }
         }
-        allNumbers = allNumbers && !isNotNumber;
+        all_numbers = all_numbers && !is_not_number;
     }
     // Does the bucket name look like an IP address?
-    pieces.len() != 4 || !allNumbers
+    pieces.len() != 4 || !all_numbers
 }
 
 // checkObjectNameForLengthAndSlash -check for the validity of object name length and prefis as slash
-pub(crate) fn checkObjectNameForLengthAndSlash(bucket: &str, object: &str) -> Result<()> {
+pub(crate) fn check_object_name_for_length_and_slash(bucket: &str, object: &str) -> Result<()> {
     // Check for the length of object name
     if object.len() > 1024 {
         return Err(ObjectNameTooLong {
-            Bucket: bucket.to_string(),
-            Object: object.to_string(), ..Default::default()
+            bucket: bucket.to_string(),
+            object: object.to_string(), ..Default::default()
         }
         .into());
     }
     // Check for slash as prefix in object name
-    if HasPrefix(object, SlashSeparator) {
+    if has_prefix(object, SLASH_SEPARATOR) {
         return Err(ObjectNamePrefixAsSlash {
-            Bucket: bucket.to_string(),
-            Object: object.to_string(), ..Default::default()
+            bucket: bucket.to_string(),
+            object: object.to_string(), ..Default::default()
         }
         .into());
     }
@@ -97,20 +97,20 @@ pub(crate) fn checkObjectNameForLengthAndSlash(bucket: &str, object: &str) -> Re
 }
 
 // SlashSeparator / SlashSeparatorChar - slash separator (moved down into the kernel for s3lite-rpc-proto).
-pub use crate::domain::kernel::objnames::{SlashSeparator, SlashSeparatorChar};
+pub use crate::domain::kernel::objnames::{SLASH_SEPARATOR, SLASH_SEPARATOR_CHAR};
 
 // Object-name helpers (moved down into the kernel `objnames`, W3 relocation R2).
-pub use crate::domain::kernel::objnames::{HasSuffix, IsValidObjectName, IsValidObjectPrefix};
+pub use crate::domain::kernel::objnames::{has_suffix, is_valid_object_name, is_valid_object_prefix};
 
 // retainSlash - retains slash from a path (moved down into the kernel `objnames`).
-pub use crate::domain::kernel::objnames::retainSlash;
+pub use crate::domain::kernel::objnames::retain_slash;
 
 // pathsJoinPrefix - like pathJoin retains trailing SlashSeparator
 // for all elements, prepends them with 'prefix' respectively.
-pub(crate) fn pathsJoinPrefix(prefix: &str, elem: &[&str]) -> Vec<String> {
+pub(crate) fn paths_join_prefix(prefix: &str, elem: &[&str]) -> Vec<String> {
     let mut paths: Vec<String> = vec![String::new(); elem.len()];
     for (i, e) in elem.iter().enumerate() {
-        paths[i] = pathJoin(&[prefix, e]);
+        paths[i] = path_join(&[prefix, e]);
     }
     paths
 }
@@ -134,24 +134,24 @@ pub fn concat(ss: &[&str]) -> String {
     unsafe { String::from_utf8_unchecked(b) }
 }
 
-pub use s3lite_kernel::domain::kernel::pathjoin::{hasSuffixByte, pathJoin, pathNeedsClean};
+pub use s3lite_kernel::domain::kernel::pathjoin::{has_suffix_byte, path_join, path_needs_clean};
 
 // Create an s3 compatible MD5sum for complete multipart transaction.
-pub(crate) fn getCompleteMultipartMD5(parts: &[CompletePart]) -> String {
-    let mut finalMD5Bytes: Vec<u8> = Vec::new();
+pub(crate) fn get_complete_multipart_md5(parts: &[CompletePart]) -> String {
+    let mut final_md5_bytes: Vec<u8> = Vec::new();
     for part in parts.iter() {
-        match hex::decode(canonicalizeETag(&part.ETag)) {
+        match hex::decode(canonicalize_e_tag(&part.e_tag)) {
             Err(_) => {
-                finalMD5Bytes.extend_from_slice(part.ETag.as_bytes());
+                final_md5_bytes.extend_from_slice(part.e_tag.as_bytes());
             }
-            Ok(md5Bytes) => {
-                finalMD5Bytes.extend_from_slice(&md5Bytes);
+            Ok(md5_bytes) => {
+                final_md5_bytes.extend_from_slice(&md5_bytes);
             }
         }
     }
-    let s3MD5 = format!("{}-{}", getMD5Hash(&finalMD5Bytes), parts.len());
-    s3MD5
+    let s3_md5 = format!("{}-{}", get_md5_hash(&final_md5_bytes), parts.len());
+    s3_md5
 }
 
-pub use s3lite_types::reloc::misc::{cleanMetadata, removeStandardStorageClass, rollbackIDKey};
-pub use s3lite_types::reloc::misc::{mustGetUUID, mustGetUUIDBytes};
+pub use s3lite_types::reloc::misc::{clean_metadata, remove_standard_storage_class, ROLLBACK_ID_KEY};
+pub use s3lite_types::reloc::misc::{must_get_uuid, must_get_uuid_bytes};

@@ -54,12 +54,12 @@ impl Default for LockContext {
 
 impl LockContext {
     /// Context returns lock context
-    pub fn Context(&self) -> Ctx {
+    pub fn context(&self) -> Ctx {
         self.ctx.clone()
     }
 
     /// Cancel function calls cancel() function
-    pub fn Cancel(&self) {
+    pub fn cancel(&self) {
         if let Some(cancel) = &self.cancel {
             cancel();
         }

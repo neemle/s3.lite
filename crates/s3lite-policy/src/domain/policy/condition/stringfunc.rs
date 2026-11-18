@@ -8,9 +8,9 @@ use crate::domain::kernel::set::StringSet;
 /// here an empty list means no replacement).
 pub fn substitute(v: &str, values: &HashMap<String, Vec<String>>) -> String {
     let mut v = v.to_string();
-    for key in CommonKeys.iter() {
-        if let Some(first) = values.get(&key.Name()).and_then(|r| r.first()).filter(|f| !f.is_empty()) {
-            v = v.replace(&key.VarName(), first);
+    for key in COMMON_KEYS.iter() {
+        if let Some(first) = values.get(&key.name()).and_then(|r| r.first()).filter(|f| !f.is_empty()) {
+            v = v.replace(&key.var_name(), first);
         }
     }
     v
@@ -32,7 +32,7 @@ pub struct StringFunc {
     pub n: Name,
     pub k: Key,
     pub values: StringSet,
-    pub ignoreCase: bool,
+    pub ignore_case: bool,
     pub base64: bool,
     pub negate: bool,
     pub like: bool,
@@ -40,25 +40,25 @@ pub struct StringFunc {
 
 impl StringFunc {
     fn eval_set(&self, values: &HashMap<String, Vec<String>>) -> bool {
-        let mut rvalues = StringSet(getValuesByKey(values, &self.k).into_iter().collect());
-        let mut fvalues = self.values.ApplyFunc(|v| substitute(v, values));
-        if self.ignoreCase {
-            rvalues = rvalues.ApplyFunc(go_to_lower);
-            fvalues = fvalues.ApplyFunc(go_to_lower);
+        let mut rvalues = StringSet(get_values_by_key(values, &self.k).into_iter().collect());
+        let mut fvalues = self.values.apply_func(|v| substitute(v, values));
+        if self.ignore_case {
+            rvalues = rvalues.apply_func(go_to_lower);
+            fvalues = fvalues.apply_func(go_to_lower);
         }
-        let ivalues = rvalues.Intersection(&fvalues);
-        if self.n.qualifier == forAllValues {
-            return rvalues.IsEmpty() || rvalues.Equals(&ivalues);
+        let ivalues = rvalues.intersection(&fvalues);
+        if self.n.qualifier == FOR_ALL_VALUES {
+            return rvalues.is_blank() || rvalues.equals(&ivalues);
         }
-        !ivalues.IsEmpty()
+        !ivalues.is_blank()
     }
 
     fn eval_like(&self, values: &HashMap<String, Vec<String>>) -> bool {
-        let rvalues = getValuesByKey(values, &self.k);
-        let fvalues = self.values.ApplyFunc(|v| substitute(v, values));
-        let all = self.n.qualifier == forAllValues;
+        let rvalues = get_values_by_key(values, &self.k);
+        let fvalues = self.values.apply_func(|v| substitute(v, values));
+        let all = self.n.qualifier == FOR_ALL_VALUES;
         for v in rvalues.iter() {
-            let matched = !fvalues.FuncMatch(wildcard::Match, v).IsEmpty();
+            let matched = !fvalues.func_match(wildcard::match_, v).is_blank();
             if let Some(result) = like_decision(all, matched) {
                 return result;
             }
@@ -76,23 +76,23 @@ impl StringFunc {
     }
 
     /// String - string representation (equality and statement hashing use it).
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let quoted: Vec<String> = self.values.0.iter().map(|v| go_quote(v)).collect();
         format!("{}:{}:[{}]", self.n, self.k, quoted.join(" "))
     }
 
     /// toMap - map representation of this function.
-    pub fn toMap(&self) -> HashMap<Key, ValueSet> {
+    pub fn to_map(&self) -> HashMap<Key, ValueSet> {
         let mut m = HashMap::new();
-        if !self.k.IsValid() {
+        if !self.k.is_valid() {
             return m;
         }
-        let mut values = NewValueSet(std::iter::empty());
+        let mut values = new_value_set(std::iter::empty());
         for value in self.values.0.iter() {
             if self.base64 {
-                values.Add(NewStringValue(&base64::engine::general_purpose::STANDARD.encode(value.as_bytes())));
+                values.add_entry(new_string_value(&base64::engine::general_purpose::STANDARD.encode(value.as_bytes())));
             } else {
-                values.Add(NewStringValue(value));
+                values.add_entry(new_string_value(value));
             }
         }
         m.insert(self.k.clone(), values);
@@ -100,7 +100,7 @@ impl StringFunc {
     }
 }
 
-fn valuesToStringSlice(n: &str, values: &ValueSet) -> std::result::Result<Vec<String>, String> {
+fn values_to_string_slice(n: &str, values: &ValueSet) -> std::result::Result<Vec<String>, String> {
     let mut out = Vec::new();
     for value in values.0.iter() {
         match value {
@@ -116,38 +116,38 @@ fn invalid_value(s: &str, key: &KeyName, n: &str) -> String {
 }
 
 fn validate_copy_source(n: &str, s: &str) -> std::result::Result<(), String> {
-    let (bucket, object) = path2BucketAndObject(s);
+    let (bucket, object) = path2_bucket_and_object(s);
     if object == "" {
-        return Err(invalid_value(s, &S3XAmzCopySource, n));
+        return Err(invalid_value(s, &S3_X_AMZ_COPY_SOURCE, n));
     }
     check_valid_bucket_name(&bucket)
 }
 
 fn validate_exact_values(n: &str, key: &Key, s: &str) -> std::result::Result<(), String> {
-    let bad = if key.Is(S3XAmzServerSideEncryptionCustomerAlgorithm) {
-        (s != "AES256").then_some(S3XAmzServerSideEncryptionCustomerAlgorithm)
-    } else if key.Is(S3XAmzServerSideEncryption) {
-        (s != "AES256" && s != "aws:kms").then_some(S3XAmzServerSideEncryption)
-    } else if key.Is(S3XAmzMetadataDirective) {
-        (s != "COPY" && s != "REPLACE").then_some(S3XAmzMetadataDirective)
+    let bad = if key.is(S3_X_AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM) {
+        (s != "AES256").then_some(S3_X_AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM)
+    } else if key.is(S3_X_AMZ_SERVER_SIDE_ENCRYPTION) {
+        (s != "AES256" && s != "aws:kms").then_some(S3_X_AMZ_SERVER_SIDE_ENCRYPTION)
+    } else if key.is(S3_X_AMZ_METADATA_DIRECTIVE) {
+        (s != "COPY" && s != "REPLACE").then_some(S3_X_AMZ_METADATA_DIRECTIVE)
     } else {
         None
     };
     if let Some(k) = bad {
         return Err(invalid_value(s, &k, n));
     }
-    if key.Is(S3XAmzContentSha256) && s == "" {
-        return Err(format!("invalid empty value for '{}' for {} condition", S3XAmzContentSha256, n));
+    if key.is(S3_X_AMZ_CONTENT_SHA256) && s == "" {
+        return Err(format!("invalid empty value for '{}' for {} condition", S3_X_AMZ_CONTENT_SHA256, n));
     }
     Ok(())
 }
 
-fn validateStringValues(n: &str, key: &Key, values: &StringSet) -> std::result::Result<(), String> {
+fn validate_string_values(n: &str, key: &Key, values: &StringSet) -> std::result::Result<(), String> {
     for s in values.0.iter() {
-        if key.Is(S3XAmzCopySource) {
+        if key.is(S3_X_AMZ_COPY_SOURCE) {
             validate_copy_source(n, s)?;
         }
-        if n == stringLike || n == stringNotLike {
+        if n == STRING_LIKE || n == STRING_NOT_LIKE {
             continue;
         }
         validate_exact_values(n, key, s)?;
@@ -158,83 +158,83 @@ fn validateStringValues(n: &str, key: &Key, values: &StringSet) -> std::result::
 /// Flags - how a string condition compares: ignoring case, over base64 decoded values, negating the result.
 #[derive(Clone, Copy)]
 struct Flags {
-    ignoreCase: bool,
+    ignore_case: bool,
     base64: bool,
     negate: bool,
 }
 
-const EQ: Flags = Flags { ignoreCase: false, base64: false, negate: false };
-const NE: Flags = Flags { ignoreCase: false, base64: false, negate: true };
-const EQ_IGNORE_CASE: Flags = Flags { ignoreCase: true, base64: false, negate: false };
-const NE_IGNORE_CASE: Flags = Flags { ignoreCase: true, base64: false, negate: true };
-const BINARY: Flags = Flags { ignoreCase: false, base64: true, negate: false };
+const EQ: Flags = Flags { ignore_case: false, base64: false, negate: false };
+const NE: Flags = Flags { ignore_case: false, base64: false, negate: true };
+const EQ_IGNORE_CASE: Flags = Flags { ignore_case: true, base64: false, negate: false };
+const NE_IGNORE_CASE: Flags = Flags { ignore_case: true, base64: false, negate: true };
+const BINARY: Flags = Flags { ignore_case: false, base64: true, negate: false };
 
-fn newStringFunc(n: &str, key: Key, values: &ValueSet, qualifier: &str, flags: Flags) -> std::result::Result<StringFunc, String> {
-    let valueStrings = valuesToStringSlice(n, values)?;
-    let sset = StringSet(valueStrings.into_iter().collect());
-    validateStringValues(n, &key, &sset)?;
-    if qualifier != "" && !Qualifiers.contains(&qualifier) {
-        return Err(format!("set qualifier must be {} or {}", forAllValues, forAllValues));
+fn new_string_func(n: &str, key: Key, values: &ValueSet, qualifier: &str, flags: Flags) -> std::result::Result<StringFunc, String> {
+    let value_strings = values_to_string_slice(n, values)?;
+    let sset = StringSet(value_strings.into_iter().collect());
+    validate_string_values(n, &key, &sset)?;
+    if qualifier != "" && !QUALIFIERS.contains(&qualifier) {
+        return Err(format!("set qualifier must be {} or {}", FOR_ALL_VALUES, FOR_ALL_VALUES));
     }
     Ok(StringFunc {
         n: Name { name: n.to_string(), qualifier: qualifier.to_string() },
         k: key,
         values: sset,
-        ignoreCase: flags.ignoreCase,
+        ignore_case: flags.ignore_case,
         base64: flags.base64,
         negate: flags.negate,
-        like: n == stringLike || n == stringNotLike,
+        like: n == STRING_LIKE || n == STRING_NOT_LIKE,
     })
 }
 
 fn string_values(values: &[String]) -> ValueSet {
-    NewValueSet(values.iter().map(|v| Value::Str(v.clone())))
+    new_value_set(values.iter().map(|v| Value::Str(v.clone())))
 }
 
 /// newStringEqualsFunc - returns new StringEquals function.
-pub fn newStringEqualsFunc(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
-    newStringFunc(stringEquals, key, values, qualifier, EQ).map(Function::Str)
+pub fn parse_string_equals_func(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
+    new_string_func(STRING_EQUALS, key, values, qualifier, EQ).map(Function::Str)
 }
 
 /// newStringNotEqualsFunc - returns new StringNotEquals function.
-pub fn newStringNotEqualsFunc(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
-    newStringFunc(stringNotEquals, key, values, qualifier, NE).map(Function::Str)
+pub fn parse_string_not_equals_func(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
+    new_string_func(STRING_NOT_EQUALS, key, values, qualifier, NE).map(Function::Str)
 }
 
 /// newStringEqualsIgnoreCaseFunc - returns new StringEqualsIgnoreCase function.
-pub fn newStringEqualsIgnoreCaseFunc(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
-    newStringFunc(stringEqualsIgnoreCase, key, values, qualifier, EQ_IGNORE_CASE).map(Function::Str)
+pub fn parse_string_equals_ignore_case_func(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
+    new_string_func(STRING_EQUALS_IGNORE_CASE, key, values, qualifier, EQ_IGNORE_CASE).map(Function::Str)
 }
 
 /// newStringNotEqualsIgnoreCaseFunc - returns new StringNotEqualsIgnoreCase function.
-pub fn newStringNotEqualsIgnoreCaseFunc(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
-    newStringFunc(stringNotEqualsIgnoreCase, key, values, qualifier, NE_IGNORE_CASE).map(Function::Str)
+pub fn parse_string_not_equals_ignore_case_func(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
+    new_string_func(STRING_NOT_EQUALS_IGNORE_CASE, key, values, qualifier, NE_IGNORE_CASE).map(Function::Str)
 }
 
 /// newStringLikeFunc - returns new StringLike function.
-pub fn newStringLikeFunc(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
-    newStringFunc(stringLike, key, values, qualifier, EQ).map(Function::Str)
+pub fn parse_string_like_func(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
+    new_string_func(STRING_LIKE, key, values, qualifier, EQ).map(Function::Str)
 }
 
 /// newStringNotLikeFunc - returns new StringNotLike function.
-pub fn newStringNotLikeFunc(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
-    newStringFunc(stringNotLike, key, values, qualifier, NE).map(Function::Str)
+pub fn parse_string_not_like_func(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
+    new_string_func(STRING_NOT_LIKE, key, values, qualifier, NE).map(Function::Str)
 }
 
 /// newBinaryEqualsFunc - returns new BinaryEquals function.
-pub fn newBinaryEqualsFunc(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
-    let valueStrings = valuesToStringSlice(binaryEquals, values)?;
-    NewBinaryEqualsFunc(qualifier, key, &valueStrings)
+pub fn parse_binary_equals_func(key: Key, values: &ValueSet, qualifier: &str) -> std::result::Result<Function, String> {
+    let value_strings = values_to_string_slice(BINARY_EQUALS, values)?;
+    new_binary_equals_func(qualifier, key, &value_strings)
 }
 
 /// NewBinaryEqualsFunc - returns new BinaryEquals function.
-pub fn NewBinaryEqualsFunc(qualifier: &str, key: Key, values: &[String]) -> std::result::Result<Function, String> {
-    let mut vset = NewValueSet(std::iter::empty());
+pub fn new_binary_equals_func(qualifier: &str, key: Key, values: &[String]) -> std::result::Result<Function, String> {
+    let mut vset = new_value_set(std::iter::empty());
     for value in values {
         let data = go_base64_decode(value).map_err(|n| format!("illegal base64 data at input byte {}", n))?;
-        vset.Add(Value::Str(go_string_from_bytes(&data)));
+        vset.add_entry(Value::Str(go_string_from_bytes(&data)));
     }
-    newStringFunc(binaryEquals, key, &vset, qualifier, BINARY).map(Function::Str)
+    new_string_func(BINARY_EQUALS, key, &vset, qualifier, BINARY).map(Function::Str)
 }
 
 macro_rules! string_ctor {
@@ -248,33 +248,33 @@ macro_rules! string_ctor {
 
 string_ctor!(
     /// NewStringEqualsFunc - returns new StringEquals function.
-    NewStringEqualsFunc,
-    newStringEqualsFunc
+    new_string_equals_func,
+    parse_string_equals_func
 );
 string_ctor!(
     /// NewStringNotEqualsFunc - returns new StringNotEquals function.
-    NewStringNotEqualsFunc,
-    newStringNotEqualsFunc
+    new_string_not_equals_func,
+    parse_string_not_equals_func
 );
 string_ctor!(
     /// NewStringEqualsIgnoreCaseFunc - returns new StringEqualsIgnoreCase function.
-    NewStringEqualsIgnoreCaseFunc,
-    newStringEqualsIgnoreCaseFunc
+    new_string_equals_ignore_case_func,
+    parse_string_equals_ignore_case_func
 );
 string_ctor!(
     /// NewStringNotEqualsIgnoreCaseFunc - returns new StringNotEqualsIgnoreCase function.
-    NewStringNotEqualsIgnoreCaseFunc,
-    newStringNotEqualsIgnoreCaseFunc
+    new_string_not_equals_ignore_case_func,
+    parse_string_not_equals_ignore_case_func
 );
 string_ctor!(
     /// NewStringLikeFunc - returns new StringLike function.
-    NewStringLikeFunc,
-    newStringLikeFunc
+    new_string_like_func,
+    parse_string_like_func
 );
 string_ctor!(
     /// NewStringNotLikeFunc - returns new StringNotLike function.
-    NewStringNotLikeFunc,
-    newStringNotLikeFunc
+    new_string_not_like_func,
+    parse_string_not_like_func
 );
 
 /// go_base64_decode - base64.StdEncoding.DecodeString; the error is the CorruptInputError offset.
@@ -378,32 +378,32 @@ fn decode_quantum(src: &[u8], si: usize, out: &mut Vec<u8>) -> std::result::Resu
 }
 
 /// check_valid_bucket_name - s3utils.CheckValidBucketName of S3 client (the error is its message).
-pub fn check_valid_bucket_name(bucketName: &str) -> std::result::Result<(), String> {
+pub fn check_valid_bucket_name(bucket_name: &str) -> std::result::Result<(), String> {
     static VALID: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9][A-Za-z0-9.\-_:]{1,61}[A-Za-z0-9]$").unwrap());
     static IP: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^([0-9]+\.){3}[0-9]+$").unwrap());
-    if bucketName.trim() == "" {
+    if bucket_name.trim() == "" {
         return Err("Bucket name cannot be empty".to_string());
     }
-    if bucketName.contains('/') || bucketName.contains('\\') {
+    if bucket_name.contains('/') || bucket_name.contains('\\') {
         return Err("Bucket name cannot contain path separators".to_string());
     }
-    if bucketName == "." || bucketName == ".." {
+    if bucket_name == "." || bucket_name == ".." {
         return Err("Bucket name cannot be a relative path element".to_string());
     }
-    if bucketName.len() < 3 {
+    if bucket_name.len() < 3 {
         return Err("Bucket name cannot be shorter than 3 characters".to_string());
     }
-    if bucketName.len() > 63 {
+    if bucket_name.len() > 63 {
         return Err("Bucket name cannot be longer than 63 characters".to_string());
     }
-    if IP.is_match(bucketName) {
+    if IP.is_match(bucket_name) {
         return Err("Bucket name cannot be an ip address".to_string());
     }
-    if bucketName.contains("..") || bucketName.contains(".-") || bucketName.contains("-.") {
+    if bucket_name.contains("..") || bucket_name.contains(".-") || bucket_name.contains("-.") {
         return Err("Bucket name contains invalid characters".to_string());
     }
-    if !VALID.is_match(bucketName) {
+    if !VALID.is_match(bucket_name) {
         return Err("Bucket name contains invalid characters".to_string());
     }
     Ok(())

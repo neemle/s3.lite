@@ -28,12 +28,12 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use hmac::{Hmac, Mac};
 use sha2::Sha256; // TODO(port): Go uses internal/hash/sha256 (SIMD wrapper); plain sha2 here
-use super::conn::conn;
+use super::conn::Conn;
 use crate::kms_go::kms as kmsgo; // TODO(port): kms-go/kms
 use crate::internal::admin_types;
 
 // sioutil.Random(n)
-fn sioutil_Random(n: usize) -> Result<Vec<u8>> {
+fn sioutil_random(n: usize) -> Result<Vec<u8>> {
     let mut b = vec![0u8; n];
     rand::rngs::SysRng.try_fill_bytes(&mut b).expect("operating system randomness");
     Ok(b)
@@ -41,73 +41,73 @@ fn sioutil_Random(n: usize) -> Result<Vec<u8>> {
 
 // ParseSecretKey parses s as <key-id>:<base64> and returns a
 // KMS that uses s as builtin single key as KMS implementation.
-pub fn ParseSecretKey(s: &str) -> Result<Box<KMS>> {
+pub fn parse_secret_key(s: &str) -> Result<Box<KMS>> {
     let v: Vec<&str> = s.splitn(2, ':').collect();
     if v.len() != 2 {
         return Err(anyhow!("kms: invalid secret key format"));
     }
 
-    let (keyID, b64Key) = (v[0], v[1]);
-    let key = base64::engine::general_purpose::STANDARD.decode(b64Key)?;
-    NewBuiltin(keyID, &key)
+    let (key_id, b64_key) = (v[0], v[1]);
+    let key = base64::engine::general_purpose::STANDARD.decode(b64_key)?;
+    new_builtin(key_id, &key)
 }
 
 // NewBuiltin returns a single-key KMS that derives new DEKs from the
 // given key.
-pub fn NewBuiltin(keyID: &str, key: &[u8]) -> Result<Box<KMS>> {
+pub fn new_builtin(key_id: &str, key: &[u8]) -> Result<Box<KMS>> {
     if key.len() != 32 {
         return Err(anyhow!("kms: invalid key length {}", key.len()));
     }
     Ok(Box::new(KMS {
-        Type: Builtin,
-        DefaultKey: keyID.to_string(),
-        conn: Box::new(secretKey {
-            keyID: keyID.to_string(),
+        type_: BUILTIN,
+        default_key: key_id.to_string(),
+        conn: Box::new(SecretKey {
+            key_id: key_id.to_string(),
             key: key.to_vec(),
         }),
-        reqOK: AtomicU64::new(0),
-        reqErr: AtomicU64::new(0),
-        reqFail: AtomicU64::new(0),
-        latencyBuckets: defaultLatencyBuckets.clone(),
-        latency: (0..defaultLatencyBuckets.len()).map(|_| AtomicU64::new(0)).collect(),
+        req_ok: AtomicU64::new(0),
+        req_err: AtomicU64::new(0),
+        req_fail: AtomicU64::new(0),
+        latency_buckets: DEFAULT_LATENCY_BUCKETS.clone(),
+        latency: (0..DEFAULT_LATENCY_BUCKETS.len()).map(|_| AtomicU64::new(0)).collect(),
     }))
 }
 
 // secretKey is a KMS implementation that derives new DEKs
 // from a single key.
 #[derive(Clone)]
-pub struct secretKey {
-    pub keyID: String,
+pub struct SecretKey {
+    pub key_id: String,
     pub key: Vec<u8>,
 }
 
 // NOTE: context.Context parameters are dropped (see PORTING.md).
 #[async_trait::async_trait]
-impl conn for secretKey {
+impl Conn for SecretKey {
     // Version returns the version of the builtin KMS.
-    async fn Version(&self) -> Result<String> {
+    async fn version(&self) -> Result<String> {
         Ok("v1".to_string())
     }
 
     // APIs returns an error since the builtin KMS does not provide a list of APIs.
-    async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>> {
-        Err(ErrNotSupported.into())
+    async fn ap_is(&self) -> Result<Vec<admin_types::KMSAPI>> {
+        Err(ERR_NOT_SUPPORTED.into())
     }
 
     // Status returns a set of endpoints and their KMS status. Since, the builtin KMS is not
     // external it returns "127.0.0.1: online".
-    async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
+    async fn status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
         let mut m = HashMap::new();
-        m.insert("127.0.0.1".to_string(), admin_types::ItemOnline);
+        m.insert("127.0.0.1".to_string(), admin_types::ITEM_ONLINE);
         Ok(m)
     }
 
     // ListKeys returns a list of keys with metadata. The builtin KMS consists of just a single key.
-    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+    async fn list_keys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let s = self;
-        if s.keyID.starts_with(&req.Prefix) && s.keyID.starts_with(&req.ContinueAt) {
+        if s.key_id.starts_with(&req.prefix) && s.key_id.starts_with(&req.continue_at) {
             return Ok((
-                vec![admin_types::KMSKeyInfo { Name: s.keyID.clone(), ..Default::default() }],
+                vec![admin_types::KMSKeyInfo { name: s.key_id.clone(), ..Default::default() }],
                 String::new(),
             ));
         }
@@ -116,12 +116,12 @@ impl conn for secretKey {
 
     // CreateKey returns ErrKeyExists unless req.Name is equal to the secretKey name.
     // The builtin KMS does not support creating multiple keys.
-    async fn CreateKey(&self, req: &CreateKeyRequest) -> Result<()> {
+    async fn create_key(&self, req: &CreateKeyRequest) -> Result<()> {
         let s = self;
-        if req.Name != s.keyID {
-            return Err(ErrNotSupported.into());
+        if req.name != s.key_id {
+            return Err(ERR_NOT_SUPPORTED.into());
         }
-        Err(ErrKeyExists.into())
+        Err(ERR_KEY_EXISTS.into())
     }
 
     // GenerateKey decrypts req.Ciphertext. The key name req.Name must match the key
@@ -129,15 +129,15 @@ impl conn for secretKey {
     //
     // The returned DEK is encrypted using AES-GCM and the ciphertext format is compatible
     // with KES and MinKMS.
-    async fn GenerateKey(&self, req: &GenerateKeyRequest) -> Result<DEK> {
+    async fn generate_key(&self, req: &GenerateKeyRequest) -> Result<DEK> {
         let s = self;
-        if req.Name != s.keyID {
-            return Err(ErrKeyNotFound.into());
+        if req.name != s.key_id {
+            return Err(ERR_KEY_NOT_FOUND.into());
         }
-        let associatedData = req.AssociatedData.MarshalText()?;
+        let associated_data = req.associated_data.marshal_text()?;
 
-        const randSize: usize = 28;
-        let random = sioutil_Random(randSize)?;
+        const RAND_SIZE: usize = 28;
+        let random = sioutil_random(RAND_SIZE)?;
         let (iv, nonce) = (&random[..16], &random[16..]);
 
         let mut prf = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&s.key)?;
@@ -146,16 +146,16 @@ impl conn for secretKey {
 
         let aead = Aes256Gcm::new_from_slice(&key).map_err(anyhow::Error::new)?;
 
-        let plaintext = sioutil_Random(32)?;
+        let plaintext = sioutil_random(32)?;
         let mut ciphertext = aead
-            .encrypt(&Nonce::try_from(nonce).map_err(anyhow::Error::new)?, Payload { msg: &plaintext, aad: &associatedData })
+            .encrypt(&Nonce::try_from(nonce).map_err(anyhow::Error::new)?, Payload { msg: &plaintext, aad: &associated_data })
             .map_err(|e| anyhow!("{}", e))?; // aes_gcm::Error does not implement std::error::Error
         ciphertext.extend_from_slice(&random);
         Ok(DEK {
-            KeyID: req.Name.clone(),
-            Version: 0,
-            Plaintext: plaintext,
-            Ciphertext: ciphertext,
+            key_id: req.name.clone(),
+            version: 0,
+            plaintext: plaintext,
+            ciphertext: ciphertext,
         })
     }
 
@@ -164,41 +164,41 @@ impl conn for secretKey {
     //
     // Decrypt supports decryption of binary-encoded ciphertexts, as produced by KES
     // and MinKMS, and legacy JSON formatted ciphertexts.
-    async fn Decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
+    async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
         let s = self;
-        if req.Name != s.keyID {
-            return Err(ErrKeyNotFound.into());
+        if req.name != s.key_id {
+            return Err(ERR_KEY_NOT_FOUND.into());
         }
 
-        const randSize: usize = 28;
-        let (ciphertext, keyType) = parseCiphertext(&req.Ciphertext);
-        if ciphertext.len() < randSize {
+        const RAND_SIZE: usize = 28;
+        let (ciphertext, key_type) = parse_ciphertext(&req.ciphertext);
+        if ciphertext.len() < RAND_SIZE {
             // A stored data key without its IV/nonce trailer cannot be authentic (the slicing below would panic).
-            return Err(ErrDecrypt.into());
+            return Err(ERR_DECRYPT.into());
         }
         let (ciphertext, random) = (
-            &ciphertext[..ciphertext.len() - randSize],
-            &ciphertext[ciphertext.len() - randSize..],
+            &ciphertext[..ciphertext.len() - RAND_SIZE],
+            &ciphertext[ciphertext.len() - RAND_SIZE..],
         );
         let (iv, nonce) = (&random[..16], &random[16..]);
 
-        let associatedData = req.AssociatedData.MarshalText().unwrap_or_default();
+        let associated_data = req.associated_data.marshal_text().unwrap_or_default();
 
-        let parts = SealedParts { iv, nonce, ciphertext, aad: &associatedData };
-        if keyType == kmsgo::AES256 {
-            decryptAes256Gcm(&s.key, &parts)
-        } else if keyType == kmsgo::ChaCha20 {
-            decryptChaCha20Poly1305(&s.key, &parts)
+        let parts = SealedParts { iv, nonce, ciphertext, aad: &associated_data };
+        if key_type == kmsgo::AES256 {
+            decrypt_aes256_gcm(&s.key, &parts)
+        } else if key_type == kmsgo::CHA_CHA20 {
+            decrypt_cha_cha20_poly1305(&s.key, &parts)
         } else {
-            Err(ErrDecrypt.into())
+            Err(ERR_DECRYPT.into())
         }
     }
 
     // MAC generate hmac for the request
-    async fn MAC(&self, req: &MACRequest) -> Result<Vec<u8>> {
+    async fn mac(&self, req: &MACRequest) -> Result<Vec<u8>> {
         let s = self;
         let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&s.key)?;
-        mac.update(&req.Message);
+        mac.update(&req.message);
         Ok(mac.finalize().into_bytes().to_vec())
     }
 }
@@ -212,32 +212,32 @@ struct SealedParts<'a> {
 }
 
 // decryptAes256Gcm opens the data key sealed with AES-256-GCM under an HMAC-SHA-256 derived key.
-fn decryptAes256Gcm(key: &[u8], p: &SealedParts) -> Result<Vec<u8>> {
+fn decrypt_aes256_gcm(key: &[u8], p: &SealedParts) -> Result<Vec<u8>> {
     let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key)?;
     mac.update(p.iv);
-    let sealingKey = mac.finalize().into_bytes().to_vec();
+    let sealing_key = mac.finalize().into_bytes().to_vec();
 
-    let aead = Aes256Gcm::new_from_slice(&sealingKey).map_err(anyhow::Error::new)?;
+    let aead = Aes256Gcm::new_from_slice(&sealing_key).map_err(anyhow::Error::new)?;
     match aead.decrypt(&Nonce::try_from(p.nonce).map_err(anyhow::Error::new)?, Payload { msg: p.ciphertext, aad: p.aad }) {
         Ok(plain) => Ok(plain),
-        Err(_) => Err(ErrDecrypt.into()),
+        Err(_) => Err(ERR_DECRYPT.into()),
     }
 }
 
 // decryptChaCha20Poly1305 opens the data key sealed with ChaCha20-Poly1305 under an HChaCha20 derived key.
-fn decryptChaCha20Poly1305(key: &[u8], p: &SealedParts) -> Result<Vec<u8>> {
+fn decrypt_cha_cha20_poly1305(key: &[u8], p: &SealedParts) -> Result<Vec<u8>> {
     use chacha20poly1305::{ChaCha20Poly1305, KeyInit as _};
     // chacha20.HChaCha20(s.key, iv)
-    let hKey = chacha20poly1305::aead::array::Array::try_from(key).map_err(anyhow::Error::new)?;
-    let hIv = chacha20poly1305::aead::array::Array::try_from(p.iv).map_err(anyhow::Error::new)?;
-    let sealingKey = chacha20::hchacha::<chacha20::R20>(&hKey, &hIv);
-    let aead = ChaCha20Poly1305::new_from_slice(sealingKey.as_slice()).map_err(anyhow::Error::new)?;
+    let h_key = chacha20poly1305::aead::array::Array::try_from(key).map_err(anyhow::Error::new)?;
+    let h_iv = chacha20poly1305::aead::array::Array::try_from(p.iv).map_err(anyhow::Error::new)?;
+    let sealing_key = chacha20::hchacha::<chacha20::R20>(&h_key, &h_iv);
+    let aead = ChaCha20Poly1305::new_from_slice(sealing_key.as_slice()).map_err(anyhow::Error::new)?;
     match aead.decrypt(
         &chacha20poly1305::Nonce::try_from(p.nonce).map_err(anyhow::Error::new)?,
         Payload { msg: p.ciphertext, aad: p.aad },
     ) {
         Ok(plain) => Ok(plain),
-        Err(_) => Err(ErrDecrypt.into()),
+        Err(_) => Err(ERR_DECRYPT.into()),
     }
 }
 
@@ -247,15 +247,15 @@ fn decryptChaCha20Poly1305(key: &[u8], p: &SealedParts) -> Result<Vec<u8>> {
 // Previous implementations of the secretKey produced a structured
 // ciphertext. parseCiphertext converts all previously generated
 // formats into the expected format.
-pub(crate) fn parseCiphertext(b: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) {
+pub(crate) fn parse_ciphertext(b: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) {
     if b.len() == 0 {
         return (b.to_vec(), kmsgo::AES256);
     }
 
     if b[0] == b'{' && b[b.len() - 1] == b'}' {
         // JSON object
-        let mut c = ciphertext::default();
-        if let Err(_err) = c.UnmarshalJSON(b) {
+        let mut c = Ciphertext::default();
+        if let Err(_err) = c.unmarshal_json(b) {
             // It may happen that a random ciphertext starts with '{' and ends with '}'.
             // In such a case, parsing will fail but we must not return an error. Instead
             // we return the ciphertext as it is.
@@ -263,10 +263,10 @@ pub(crate) fn parseCiphertext(b: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) {
         }
 
         let mut b: Vec<u8> = Vec::new();
-        b.extend_from_slice(&c.Bytes);
-        b.extend_from_slice(&c.IV);
-        b.extend_from_slice(&c.Nonce);
-        return (b, c.Algorithm);
+        b.extend_from_slice(&c.bytes);
+        b.extend_from_slice(&c.iv);
+        b.extend_from_slice(&c.nonce);
+        return (b, c.algorithm);
     }
     (b.to_vec(), kmsgo::AES256)
 }
@@ -275,12 +275,12 @@ pub(crate) fn parseCiphertext(b: &[u8]) -> (Vec<u8>, kmsgo::SecretKeyType) {
 // bytes and all relevant information to decrypt these
 // bytes again with a cryptographic key.
 #[derive(Clone, Default)]
-pub struct ciphertext {
-    pub(crate) Algorithm: kmsgo::SecretKeyType,
-    pub ID: String,
-    pub IV: Vec<u8>,
-    pub Nonce: Vec<u8>,
-    pub Bytes: Vec<u8>,
+pub struct Ciphertext {
+    pub(crate) algorithm: kmsgo::SecretKeyType,
+    pub id: String,
+    pub iv: Vec<u8>,
+    pub nonce: Vec<u8>,
+    pub bytes: Vec<u8>,
 }
 
 mod b64vec {
@@ -298,27 +298,28 @@ mod b64vec {
     }
 }
 
-const IVSize: usize = 16;
-const NonceSize: usize = 12;
+const IV_SIZE: usize = 16;
+const NONCE_SIZE: usize = 12;
 
 const AES256GCM: &str = "AES-256-GCM-HMAC-SHA-256";
 const CHACHA20POLY1305: &str = "ChaCha20Poly1305";
 
 #[derive(Deserialize, Default)]
-struct ciphertextJSON {
+#[serde(rename = "ciphertextJSON")]
+struct CiphertextJSON {
     #[serde(rename = "aead", default)]
-    Algorithm: String,
+    algorithm: String,
     #[serde(rename = "id", default)]
-    ID: String,
+    id: String,
     #[serde(rename = "iv", default, deserialize_with = "b64vec::deserialize")]
-    IV: Vec<u8>,
+    iv: Vec<u8>,
     #[serde(rename = "nonce", default, deserialize_with = "b64vec::deserialize")]
-    Nonce: Vec<u8>,
+    nonce: Vec<u8>,
     #[serde(rename = "bytes", default, deserialize_with = "b64vec::deserialize")]
-    Bytes: Vec<u8>,
+    bytes: Vec<u8>,
 }
 
-impl ciphertext {
+impl Ciphertext {
     // UnmarshalJSON parses the given text as JSON-encoded
     // ciphertext.
     //
@@ -326,22 +327,22 @@ impl ciphertext {
     // of existing ciphertext. In the past, ciphertexts were
     // JSON-encoded. Now, ciphertexts are binary-encoded.
     // Therefore, there is no MarshalJSON implementation.
-    pub fn UnmarshalJSON(&mut self, text: &[u8]) -> Result<()> {
-        let value: ciphertextJSON = match serde_json::from_slice(text) {
+    pub fn unmarshal_json(&mut self, text: &[u8]) -> Result<()> {
+        let value: CiphertextJSON = match serde_json::from_slice(text) {
             Ok(v) => v,
-            Err(_) => return Err(ErrDecrypt.into()),
+            Err(_) => return Err(ERR_DECRYPT.into()),
         };
 
-        let known = value.Algorithm == AES256GCM || value.Algorithm == CHACHA20POLY1305;
-        if !known || value.IV.len() != IVSize || value.Nonce.len() != NonceSize {
-            return Err(ErrDecrypt.into());
+        let known = value.algorithm == AES256GCM || value.algorithm == CHACHA20POLY1305;
+        if !known || value.iv.len() != IV_SIZE || value.nonce.len() != NONCE_SIZE {
+            return Err(ERR_DECRYPT.into());
         }
 
-        self.Algorithm = if value.Algorithm == AES256GCM { kmsgo::AES256 } else { kmsgo::ChaCha20 };
-        self.ID = value.ID;
-        self.IV = value.IV;
-        self.Nonce = value.Nonce;
-        self.Bytes = value.Bytes;
+        self.algorithm = if value.algorithm == AES256GCM { kmsgo::AES256 } else { kmsgo::CHA_CHA20 };
+        self.id = value.id;
+        self.iv = value.iv;
+        self.nonce = value.nonce;
+        self.bytes = value.bytes;
         Ok(())
     }
 }

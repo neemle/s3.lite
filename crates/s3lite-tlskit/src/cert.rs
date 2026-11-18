@@ -7,8 +7,8 @@ use rustls::RootCertStore;
 /// A certificate chain (DER, leaf first) with its private key (PKCS#8, PKCS#1 or SEC1 DER).
 #[derive(Default)]
 pub struct TlsCertificate {
-    pub Certificate: Vec<CertificateDer<'static>>,
-    pub PrivateKey: Option<PrivateKeyDer<'static>>,
+    pub certificate: Vec<CertificateDer<'static>>,
+    pub private_key: Option<PrivateKeyDer<'static>>,
 }
 
 impl TlsCertificate {
@@ -21,7 +21,7 @@ impl TlsCertificate {
             return Err(anyhow!("tls: failed to find any certificate PEM data in certificate input"));
         }
         let key = PrivateKeyDer::from_pem_slice(key_pem).map_err(|e| anyhow!("tls: failed to parse private key PEM data: {e}"))?;
-        Ok(TlsCertificate { Certificate: chain, PrivateKey: Some(key) })
+        Ok(TlsCertificate { certificate: chain, private_key: Some(key) })
     }
 
 }

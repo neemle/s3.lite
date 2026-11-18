@@ -5,137 +5,137 @@ use std::collections::BTreeSet;
 
 #[test]
 fn s3_action_validity_and_wildcards() {
-    assert!(GetObjectAction.IsValid());
-    assert!(AllActions.IsValid());
-    assert!(Action("s3:Get*").IsValid(), "a pattern that matches a supported action is valid");
-    assert!(Action("s3:?etObject").IsValid());
-    assert!(!Action("s3:Bogus").IsValid());
-    assert!(!Action("").IsValid());
-    assert!(!Action("admin:Heal").IsValid());
+    assert!(GET_OBJECT_ACTION.is_valid());
+    assert!(ALL_ACTIONS.is_valid());
+    assert!(Action("s3:Get*").is_valid(), "a pattern that matches a supported action is valid");
+    assert!(Action("s3:?etObject").is_valid());
+    assert!(!Action("s3:Bogus").is_valid());
+    assert!(!Action("").is_valid());
+    assert!(!Action("admin:Heal").is_valid());
 }
 
 #[test]
 fn action_match_is_a_wildcard_match_of_the_pattern() {
-    assert!(Action("s3:Get*").Match(GetObjectAction));
-    assert!(AllActions.Match(PutObjectAction));
-    assert!(!Action("s3:Get*").Match(PutObjectAction));
-    assert!(Action("s3:GetObject").Match(GetObjectAction));
-    assert!(AdminAction("admin:*").Match(HealAdminAction));
-    assert!(!AdminAction("admin:Heal").Match(ConfigUpdateAdminAction));
+    assert!(Action("s3:Get*").match_(GET_OBJECT_ACTION));
+    assert!(ALL_ACTIONS.match_(PUT_OBJECT_ACTION));
+    assert!(!Action("s3:Get*").match_(PUT_OBJECT_ACTION));
+    assert!(Action("s3:GetObject").match_(GET_OBJECT_ACTION));
+    assert!(AdminAction("admin:*").match_(HEAL_ADMIN_ACTION));
+    assert!(!AdminAction("admin:Heal").match_(CONFIG_UPDATE_ADMIN_ACTION));
 }
 
 #[test]
 fn admin_action_validity_follows_the_prefix_rule() {
-    assert!(HealAdminAction.IsValid());
-    assert!(AllAdminActions.IsValid());
-    assert!(AdminAction("admin:Hea*").IsValid());
-    assert!(AdminAction("admin:Heal*").IsValid(), "head longer than the prefix");
-    assert!(AdminAction("*").IsValid(), "an empty head can still match");
-    assert!(AdminAction("adm*").IsValid(), "a head shorter than the prefix");
-    assert!(!AdminAction("admin:Bogus").IsValid());
-    assert!(!AdminAction("admin:Bogus*").IsValid());
-    assert!(!AdminAction("s3:*").IsValid());
-    assert!(!AdminAction("x*").IsValid());
-    assert!(!AdminAction("").IsValid());
+    assert!(HEAL_ADMIN_ACTION.is_valid());
+    assert!(ALL_ADMIN_ACTIONS.is_valid());
+    assert!(AdminAction("admin:Hea*").is_valid());
+    assert!(AdminAction("admin:Heal*").is_valid(), "head longer than the prefix");
+    assert!(AdminAction("*").is_valid(), "an empty head can still match");
+    assert!(AdminAction("adm*").is_valid(), "a head shorter than the prefix");
+    assert!(!AdminAction("admin:Bogus").is_valid());
+    assert!(!AdminAction("admin:Bogus*").is_valid());
+    assert!(!AdminAction("s3:*").is_valid());
+    assert!(!AdminAction("x*").is_valid());
+    assert!(!AdminAction("").is_valid());
 }
 
 #[test]
 fn admin_has_resource_only_for_bucket_scoped_actions() {
-    assert!(HealAdminAction.HasResource());
-    assert!(AdminAction("admin:SetBucketQuota").HasResource());
-    assert!(AllAdminActions.HasResource(), "the admin wildcard covers the bucket scoped actions");
-    assert!(AdminAction("admin:Hea?").HasResource());
-    assert!(!ConfigUpdateAdminAction.HasResource());
-    assert!(!AdminAction("admin:Conf*").HasResource());
-    assert!(!AdminAction("admin:NoSuch").HasResource());
+    assert!(HEAL_ADMIN_ACTION.has_resource());
+    assert!(AdminAction("admin:SetBucketQuota").has_resource());
+    assert!(ALL_ADMIN_ACTIONS.has_resource(), "the admin wildcard covers the bucket scoped actions");
+    assert!(AdminAction("admin:Hea?").has_resource());
+    assert!(!CONFIG_UPDATE_ADMIN_ACTION.has_resource());
+    assert!(!AdminAction("admin:Conf*").has_resource());
+    assert!(!AdminAction("admin:NoSuch").has_resource());
 }
 
 #[test]
 fn kms_sts_table_and_vectors_validity() {
-    assert!(KMSActionIsValid("kms:CreateKey"));
-    assert!(KMSActionIsValid("kms:*"));
-    assert!(!KMSActionIsValid("kms:Bogus"));
-    assert!(STSAction(AssumeRoleAction).IsValid());
-    assert!(!STSAction(GetObjectAction).IsValid());
-    assert!(TableAction(Action("s3tables:CreateTable")).IsValid());
-    assert!(!TableAction(GetObjectAction).IsValid());
-    assert!(VectorsAction(Action("s3vectors:PutVectors")).IsValid());
-    assert!(!VectorsAction(GetObjectAction).IsValid());
+    assert!(kms_action_is_valid("kms:CreateKey"));
+    assert!(kms_action_is_valid("kms:*"));
+    assert!(!kms_action_is_valid("kms:Bogus"));
+    assert!(STSAction(ASSUME_ROLE_ACTION).is_valid());
+    assert!(!STSAction(GET_OBJECT_ACTION).is_valid());
+    assert!(TableAction(Action("s3tables:CreateTable")).is_valid());
+    assert!(!TableAction(GET_OBJECT_ACTION).is_valid());
+    assert!(VectorsAction(Action("s3vectors:PutVectors")).is_valid());
+    assert!(!VectorsAction(GET_OBJECT_ACTION).is_valid());
 }
 
 #[test]
 fn condition_key_maps_per_action() {
-    let get = IAMActionConditionKeyMap.Lookup(GetObjectAction);
-    assert!(get.Match(&AWSSourceIP.ToKey()), "common keys apply to every action");
-    assert!(get.Match(&S3VersionID.ToKey()), "GetObject takes the version id");
-    assert!(!get.Match(&S3Prefix.ToKey()), "prefix is a listing key");
-    let list = IAMActionConditionKeyMap.Lookup(ListBucketAction);
-    assert!(list.Match(&S3Prefix.ToKey()));
-    let all = IAMActionConditionKeyMap.Lookup(AllActions);
-    assert!(all.Match(&S3Prefix.ToKey()) && all.Match(&S3VersionID.ToKey()) && all.Match(&AWSSourceIP.ToKey()));
+    let get = IAM_ACTION_CONDITION_KEY_MAP.lookup(GET_OBJECT_ACTION);
+    assert!(get.match_(&AWS_SOURCE_IP.to_key()), "common keys apply to every action");
+    assert!(get.match_(&S3_VERSION_ID.to_key()), "GetObject takes the version id");
+    assert!(!get.match_(&S3_PREFIX.to_key()), "prefix is a listing key");
+    let list = IAM_ACTION_CONDITION_KEY_MAP.lookup(LIST_BUCKET_ACTION);
+    assert!(list.match_(&S3_PREFIX.to_key()));
+    let all = IAM_ACTION_CONDITION_KEY_MAP.lookup(ALL_ACTIONS);
+    assert!(all.match_(&S3_PREFIX.to_key()) && all.match_(&S3_VERSION_ID.to_key()) && all.match_(&AWS_SOURCE_IP.to_key()));
     // a pattern action picks up every entry it matches
-    let wild = IAMActionConditionKeyMap.Lookup(Action("s3:List*"));
-    assert!(wild.Match(&S3Prefix.ToKey()));
+    let wild = IAM_ACTION_CONDITION_KEY_MAP.lookup(Action("s3:List*"));
+    assert!(wild.match_(&S3_PREFIX.to_key()));
     // an unknown action only has the common keys
-    let unknown = IAMActionConditionKeyMap.Lookup(Action("zzz:Nothing"));
-    assert!(unknown.Match(&AWSSourceIP.ToKey()));
-    assert!(!unknown.Match(&S3Prefix.ToKey()));
+    let unknown = IAM_ACTION_CONDITION_KEY_MAP.lookup(Action("zzz:Nothing"));
+    assert!(unknown.match_(&AWS_SOURCE_IP.to_key()));
+    assert!(!unknown.match_(&S3_PREFIX.to_key()));
 }
 
 #[test]
 fn per_namespace_key_lookups() {
-    assert!(!admin_action_keys("admin:Heal").IsEmpty());
-    assert!(admin_action_keys("admin:Heal").Match(&AWSSourceIP.ToKey()));
-    assert!(admin_action_keys("admin:Nothing").IsEmpty());
-    assert!(!sts_action_keys("sts:AssumeRole").IsEmpty());
-    assert!(sts_action_keys("sts:Nothing").IsEmpty());
+    assert!(!admin_action_keys("admin:Heal").is_blank());
+    assert!(admin_action_keys("admin:Heal").match_(&AWS_SOURCE_IP.to_key()));
+    assert!(admin_action_keys("admin:Nothing").is_blank());
+    assert!(!sts_action_keys("sts:AssumeRole").is_blank());
+    assert!(sts_action_keys("sts:Nothing").is_blank());
     let table = table_action_keys(Action("s3tables:CreateTable"));
-    assert!(table.Match(&S3TablesTableName.ToKey()));
-    assert!(table_action_keys(Action("s3tables:Nothing")).IsEmpty());
+    assert!(table.match_(&S3_TABLES_TABLE_NAME.to_key()));
+    assert!(table_action_keys(Action("s3tables:Nothing")).is_blank());
     let vectors = vectors_action_keys(Action("s3vectors:PutVectors"));
-    assert!(vectors.Match(&AWSSourceIP.ToKey()));
-    assert!(vectors_action_keys(Action("s3vectors:Nothing")).IsEmpty());
-    assert!(VectorsActionConditionKeyMap.contains_key(&Action("s3vectors:PutVectors")));
+    assert!(vectors.match_(&AWS_SOURCE_IP.to_key()));
+    assert!(vectors_action_keys(Action("s3vectors:Nothing")).is_blank());
+    assert!(VECTORS_ACTION_CONDITION_KEY_MAP.contains_key(&Action("s3vectors:PutVectors")));
     let map = ActionConditionKeyMap::default();
-    assert!(map.Lookup(GetObjectAction).Match(&AWSSourceIP.ToKey()), "an empty map still yields the common keys");
+    assert!(map.lookup(GET_OBJECT_ACTION).match_(&AWS_SOURCE_IP.to_key()), "an empty map still yields the common keys");
 }
 
 #[test]
 fn action_set_operations() {
     let mut set = ActionSet::default();
-    assert!(set.is_empty() && set.IsEmpty());
-    set.Add(GetObjectAction);
-    set.Add(PutObjectAction);
+    assert!(set.is_empty() && set.is_blank());
+    set.add_entry(GET_OBJECT_ACTION);
+    set.add_entry(PUT_OBJECT_ACTION);
     assert!(!set.is_empty());
-    assert!(set.Contains(GetObjectAction));
-    assert!(!set.Contains(DeleteObjectAction));
-    assert_eq!(set.String(), "[s3:GetObject s3:PutObject]");
-    assert_eq!(set.ToSlice(), vec![GetObjectAction, PutObjectAction]);
-    assert_eq!(set.Clone(), set);
+    assert!(set.includes(GET_OBJECT_ACTION));
+    assert!(!set.includes(DELETE_OBJECT_ACTION));
+    assert_eq!(set.string(), "[s3:GetObject s3:PutObject]");
+    assert_eq!(set.to_slice(), vec![GET_OBJECT_ACTION, PUT_OBJECT_ACTION]);
+    assert_eq!(set.duplicate(), set);
 
-    let other = NewActionSet([PutObjectAction, DeleteObjectAction]);
-    assert_eq!(set.Intersection(&other), NewActionSet(PutObjectAction));
-    assert!(!set.Equals(&other));
-    assert!(set.Equals(&NewActionSet([PutObjectAction, GetObjectAction])));
+    let other = new_action_set([PUT_OBJECT_ACTION, DELETE_OBJECT_ACTION]);
+    assert_eq!(set.intersection(&other), new_action_set(PUT_OBJECT_ACTION));
+    assert!(!set.equals(&other));
+    assert!(set.equals(&new_action_set([PUT_OBJECT_ACTION, GET_OBJECT_ACTION])));
 
     let by_ref: Vec<Action> = (&set).into_iter().copied().collect();
-    assert_eq!(by_ref, vec![GetObjectAction, PutObjectAction]);
+    assert_eq!(by_ref, vec![GET_OBJECT_ACTION, PUT_OBJECT_ACTION]);
     let owned: BTreeSet<Action> = set.clone().into_iter().collect();
     assert_eq!(owned.len(), 2);
-    set.remove(&GetObjectAction); // DerefMut to the BTreeSet
+    set.remove(&GET_OBJECT_ACTION); // DerefMut to the BTreeSet
     assert_eq!(set.len(), 1);
 }
 
 #[test]
 fn action_set_match_uses_wildcards_and_implicit_actions() {
-    assert!(NewActionSet(Action("s3:Get*")).Match(GetObjectAction));
-    assert!(!NewActionSet(Action("s3:Get*")).Match(PutObjectAction));
-    assert!(NewActionSet(AllActions).Match(DeleteObjectAction));
+    assert!(new_action_set(Action("s3:Get*")).match_(GET_OBJECT_ACTION));
+    assert!(!new_action_set(Action("s3:Get*")).match_(PUT_OBJECT_ACTION));
+    assert!(new_action_set(ALL_ACTIONS).match_(DELETE_OBJECT_ACTION));
     // s3:GetObjectVersion implicitly allows s3:GetObject
-    assert!(NewActionSet(GetObjectVersionAction).Match(GetObjectAction));
-    assert!(!NewActionSet(GetObjectAction).Match(GetObjectVersionAction), "implicit grants are one way");
+    assert!(new_action_set(GET_OBJECT_VERSION_ACTION).match_(GET_OBJECT_ACTION));
+    assert!(!new_action_set(GET_OBJECT_ACTION).match_(GET_OBJECT_VERSION_ACTION), "implicit grants are one way");
     // s3tables:* implicitly allows the data path actions
-    assert!(NewActionSet(AllS3TablesActions).Match(PutObjectAction));
-    assert!(NewActionSet(Action("s3tables:CreateWarehouse")).Match(Action("s3tables:CreateTableBucket")));
-    assert!(!ActionSet::default().Match(GetObjectAction));
+    assert!(new_action_set(ALL_S3_TABLES_ACTIONS).match_(PUT_OBJECT_ACTION));
+    assert!(new_action_set(Action("s3tables:CreateWarehouse")).match_(Action("s3tables:CreateTableBucket")));
+    assert!(!ActionSet::default().match_(GET_OBJECT_ACTION));
 }

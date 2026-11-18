@@ -8,120 +8,120 @@ use crate::admin_types;
 use super::*;
 
 impl SiteReplicationSys {
-    pub(crate) async fn healBucketILMExpiry(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
-        let empty: HashMap<String, srBucketStatsSummary> = HashMap::new();
-        let bs = info.BucketStats.get(bucket).unwrap_or(&empty);
+    pub(crate) async fn heal_bucket_ilm_expiry(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+        let empty: HashMap<String, SrBucketStatsSummary> = HashMap::new();
+        let bs = info.bucket_stats.get(bucket).unwrap_or(&empty);
 
-        let (state, ok) = self.stateSnapshot();
+        let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
 
-        let mut latestID = String::new();
-        let mut lastUpdate = Timestamp::default();
-        let mut latestExpLCConfig: Option<String> = None;
+        let mut latest_id = String::new();
+        let mut last_update = Timestamp::default();
+        let mut latest_exp_lc_config: Option<String> = None;
 
-        for (dID, ss) in bs.iter() {
-            if timeIsZero(&lastUpdate) {
-                lastUpdate = ss.meta.ExpiryLCConfigUpdatedAt;
-                latestID = dID.clone();
-                latestExpLCConfig = ss.meta.ExpiryLCConfig.clone();
+        for (d_id, ss) in bs.iter() {
+            if time_is_zero(&last_update) {
+                last_update = ss.meta.expiry_lc_config_updated_at;
+                latest_id = d_id.clone();
+                latest_exp_lc_config = ss.meta.expiry_lc_config.clone();
             }
             // avoid considering just created buckets as latest. Perhaps this site
             // just joined cluster replication and yet to be sync'd
-            if ss.meta.CreatedAt == ss.meta.ExpiryLCConfigUpdatedAt {
+            if ss.meta.created_at == ss.meta.expiry_lc_config_updated_at {
                 continue;
             }
-            if ss.meta.ExpiryLCConfigUpdatedAt > lastUpdate {
-                lastUpdate = ss.meta.ExpiryLCConfigUpdatedAt;
-                latestID = dID.clone();
-                latestExpLCConfig = ss.meta.ExpiryLCConfig.clone();
+            if ss.meta.expiry_lc_config_updated_at > last_update {
+                last_update = ss.meta.expiry_lc_config_updated_at;
+                latest_id = d_id.clone();
+                latest_exp_lc_config = ss.meta.expiry_lc_config.clone();
             }
         }
-        let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
-        if let Some(l) = &latestExpLCConfig {
+        let latest_peer_name = info.sites.get(&latest_id).map_or_default(|p| p.name.clone());
+        if let Some(l) = &latest_exp_lc_config {
             base64::engine::general_purpose::STANDARD.decode(l)?;
         }
 
-        for (dID, bStatus) in bs.iter() {
-            if let (Some(latest), Some(cur)) = (&latestExpLCConfig, &bStatus.meta.ExpiryLCConfig)
+        for (d_id, b_status) in bs.iter() {
+            if let (Some(latest), Some(cur)) = (&latest_exp_lc_config, &b_status.meta.expiry_lc_config)
                 && latest.to_lowercase() == cur.to_lowercase()
             {
                 continue;
             }
 
-            if *dID == self.deployment_id() {
+            if *d_id == self.deployment_id() {
                 // Merge and persist atomically under metadata.lock so a concurrent
                 // lifecycle transition change is not lost (issue #105). The merged
                 // blob is recomputed from the locked current document here rather
                 // than from an earlier unlocked read.
-                if let Err(err) = self.deps().buckets.bucket_metadata_sys.UpdateExpiryLCConfig(&GlobalContext, bucket, latestExpLCConfig.as_deref(), lastUpdate).await {
-                    replLogIf(&GlobalContext, anyhow!("Unable to heal bucket ILM expiry data from peer site {latestPeerName} : {err}"), &[]);
+                if let Err(err) = self.deps().buckets.bucket_metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, latest_exp_lc_config.as_deref(), last_update).await {
+                    repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal bucket ILM expiry data from peer site {latest_peer_name} : {err}"), &[]);
                 }
                 continue;
             }
 
-            let siteClient = match state.getSiteClient(self.deps(), dID) {
+            let site_client = match state.get_site_client(self.deps(), d_id) {
                 Ok(c) => c,
-                Err(err) => return Err(wrapSRErr(err).into()),
+                Err(err) => return Err(wrap_sr_err(err).into()),
             };
-            let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
-            if let Err(err) = siteClient
+            let peer_name = info.sites.get(d_id).map_or_default(|p| p.name.clone());
+            if let Err(err) = site_client
                 .replicate_bucket_meta(admin_types::SRBucketMeta {
-                    Type: admin_types::SRBucketMetaLCConfig.to_string(),
-                    Bucket: bucket.to_string(),
-                    ExpiryLCConfig: latestExpLCConfig.clone(),
-                    UpdatedAt: lastUpdate,
+                    type_: admin_types::SR_BUCKET_META_LC_CONFIG.to_string(),
+                    bucket: bucket.to_string(),
+                    expiry_lc_config: latest_exp_lc_config.clone(),
+                    updated_at: last_update,
                     ..Default::default()
                 })
                 .await
-                && let Err(e) = state.annotatePeerErr(
-                    &peerName,
-                    replicateBucketMetadata,
-                    Err(anyhow!("Unable to heal bucket ILM expiry data for peer {peerName} from peer {latestPeerName} : {err}")),
+                && let Err(e) = state.annotate_peer_err(
+                    &peer_name,
+                    REPLICATE_BUCKET_METADATA,
+                    Err(anyhow!("Unable to heal bucket ILM expiry data for peer {peer_name} from peer {latest_peer_name} : {err}")),
                 ) {
-                    replLogIf(&GlobalContext, e, &[]);
+                    repl_log_if(&GLOBAL_CONTEXT, e, &[]);
                 }
         }
         Ok(())
     }
 
-    pub(crate) async fn healTagMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
-        self.healBucketConfig(&GlobalContext, bucket, bucketTaggingConfig, info).await
+    pub(crate) async fn heal_tag_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+        self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_TAGGING_CONFIG, info).await
     }
 
-    pub(crate) async fn healBucketPolicies(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
-        self.healBucketConfig(&GlobalContext, bucket, bucketPolicyConfig, info).await
+    pub(crate) async fn heal_bucket_policies(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+        self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_POLICY_CONFIG, info).await
     }
 
-    pub(crate) async fn healBucketQuotaConfig(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
-        self.healBucketConfig(&GlobalContext, bucket, bucketQuotaConfigFile, info).await
+    pub(crate) async fn heal_bucket_quota_config(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+        self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_QUOTA_CONFIG_FILE, info).await
     }
 
-    pub(crate) async fn healVersioningMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
-        self.healBucketConfig(&GlobalContext, bucket, bucketVersioningConfig, info).await
+    pub(crate) async fn heal_versioning_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+        self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_VERSIONING_CONFIG, info).await
     }
 
-    pub(crate) async fn healSSEMetadata(&self, _objAPI: &Arc<dyn ObjectLayer>, bucket: &str, info: &srStatusInfo) -> Result<()> {
-        self.healBucketConfig(&GlobalContext, bucket, bucketSSEConfig, info).await
+    pub(crate) async fn heal_sse_metadata(&self, _obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo) -> Result<()> {
+        self.heal_bucket_config(&GLOBAL_CONTEXT, bucket, BUCKET_SSE_CONFIG, info).await
     }
 }
 
-pub(crate) fn latestCORSConfig(bs: &HashMap<String, srBucketStatsSummary>) -> (String, corsReplicationState, bool) {
-    let mut latestID = String::new();
-    let mut latest = corsReplicationState::default();
+pub(crate) fn latest_cors_config(bs: &HashMap<String, SrBucketStatsSummary>) -> (String, CorsReplicationState, bool) {
+    let mut latest_id = String::new();
+    let mut latest = CorsReplicationState::default();
     let mut ok = false;
-    for (dID, status) in bs.iter() {
-        let Ok(state) = corsReplicationStateFromInfo(&status.meta.SRBucketInfo) else { continue };
-        if state.kind == corsReplicationBaseline {
+    for (d_id, status) in bs.iter() {
+        let Ok(state) = cors_replication_state_from_info(&status.meta.sr_bucket_info) else { continue };
+        if state.kind == CORS_REPLICATION_BASELINE {
             continue;
         }
-        let cmp = compareCORSReplicationStates(&latest, &state);
-        if !ok || cmp < 0 || (cmp == 0 && *dID > latestID) {
-            latestID = dID.clone();
+        let cmp = compare_cors_replication_states(&latest, &state);
+        if !ok || cmp < 0 || (cmp == 0 && *d_id > latest_id) {
+            latest_id = d_id.clone();
             latest = state;
             ok = true;
         }
     }
-    (latestID, latest, ok)
+    (latest_id, latest, ok)
 }

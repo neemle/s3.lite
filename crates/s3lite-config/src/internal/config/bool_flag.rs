@@ -8,7 +8,7 @@ pub struct BoolFlag(pub bool);
 
 impl BoolFlag {
     /// String - returns string of BoolFlag.
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         if self.0 {
             return "on".to_string();
         }
@@ -17,18 +17,18 @@ impl BoolFlag {
     }
 
     /// MarshalJSON - converts BoolFlag into JSON data.
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.String())?)
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.string())?)
     }
 
     /// UnmarshalJSON - parses given data into BoolFlag.
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         let s: String = serde_json::from_slice(data)?;
         if s == "" {
             // Empty string is treated as valid.
             *self = BoolFlag(true);
         } else {
-            let b = ParseBoolFlag(&s)?;
+            let b = parse_bool_flag(&s)?;
             *self = b;
         }
 
@@ -38,13 +38,13 @@ impl BoolFlag {
 
 impl std::fmt::Display for BoolFlag {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 impl Serialize for BoolFlag {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.String())
+        s.serialize_str(&self.string())
     }
 }
 
@@ -55,12 +55,12 @@ impl<'de> Deserialize<'de> for BoolFlag {
             // Empty string is treated as valid.
             return Ok(BoolFlag(true));
         }
-        ParseBoolFlag(&s).map_err(serde::de::Error::custom)
+        parse_bool_flag(&s).map_err(serde::de::Error::custom)
     }
 }
 
 /// FormatBool prints stringified version of boolean.
-pub fn FormatBool(b: bool) -> String {
+pub fn format_bool(b: bool) -> String {
     if b {
         return "on".to_string();
     }
@@ -70,7 +70,7 @@ pub fn FormatBool(b: bool) -> String {
 /// ParseBool returns the boolean value represented by the string.
 /// It accepts 1, t, T, TRUE, true, True, 0, f, F, FALSE, false, False.
 /// Any other value returns an error.
-pub fn ParseBool(str: &str) -> Result<bool> {
+pub fn parse_bool(str: &str) -> Result<bool> {
     match str {
         "1" | "t" | "T" | "true" | "TRUE" | "True" | "on" | "ON" | "On" => return Ok(true),
         "0" | "f" | "F" | "false" | "FALSE" | "False" | "off" | "OFF" | "Off" => return Ok(false),
@@ -87,7 +87,7 @@ pub fn ParseBool(str: &str) -> Result<bool> {
 }
 
 /// ParseBoolFlag - parses string into BoolFlag.
-pub fn ParseBoolFlag(s: &str) -> Result<BoolFlag> {
-    let b = ParseBool(s)?;
+pub fn parse_bool_flag(s: &str) -> Result<BoolFlag> {
+    let b = parse_bool(s)?;
     Ok(BoolFlag(b))
 }

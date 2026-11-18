@@ -8,73 +8,73 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::dsync;
 use super::*;
 
-impl localLocker {
-    pub fn DupLockMap(&self) -> localLockMap {
-        let mut st = self.getMutex();
+impl LocalLocker {
+    pub fn dup_lock_map(&self) -> LocalLockMap {
+        let mut st = self.get_mutex();
 
-        let mut lockCopy: HashMap<String, Vec<lockRequesterInfo>> = HashMap::with_capacity(st.lockMap.len());
-        let keys: Vec<String> = st.lockMap.keys().cloned().collect();
+        let mut lock_copy: HashMap<String, Vec<LockRequesterInfo>> = HashMap::with_capacity(st.lock_map.len());
+        let keys: Vec<String> = st.lock_map.keys().cloned().collect();
         for k in keys {
-            let v = st.lockMap.get(&k).unwrap().clone();
+            let v = st.lock_map.get(&k).unwrap().clone();
             if v.is_empty() {
-                st.lockMap.remove(&k);
+                st.lock_map.remove(&k);
                 continue;
             }
-            lockCopy.insert(k, v);
+            lock_copy.insert(k, v);
         }
-        lockCopy
+        lock_copy
     }
 
-    pub fn Close(&self) -> Result<()> {
+    pub fn close(&self) -> Result<()> {
         Ok(())
     }
 
     // IsOnline - local locker is always online.
-    pub fn IsOnline(&self) -> bool {
+    pub fn is_online(&self) -> bool {
         true
     }
 
     // IsLocal - local locker returns true.
-    pub fn IsLocal(&self) -> bool {
+    pub fn is_local(&self) -> bool {
         true
     }
 
-    pub async fn ForceUnlock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+    pub async fn force_unlock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
 
-        let mut st = self.getMutex();
+        let mut st = self.get_mutex();
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
-        if args.UID.is_empty() {
-            for resource in args.Resources.iter() {
-                let lris = match st.lockMap.get(resource) {
+        if args.uid.is_empty() {
+            for resource in args.resources.iter() {
+                let lris = match st.lock_map.get(resource) {
                     Some(lris) => lris.clone(),
                     None => continue,
                 };
                 // Collect uids, so we don't mutate while we delete
                 let mut uids: Vec<String> = Vec::with_capacity(lris.len());
                 for lri in lris.iter() {
-                    uids.push(lri.UID.clone());
+                    uids.push(lri.uid.clone());
                 }
 
                 // Delete collected uids:
                 for uid in uids.iter() {
-                    let lris = st.lockMap.get(resource).cloned();
+                    let lris = st.lock_map.get(resource).cloned();
                     let Some(mut lris) = lris else {
                         // Just to be safe, delete uuids.
-                        for idx in 0..maxDeleteList {
-                            let mapID = formatUUID(uid, idx);
-                            if !st.lockUID.contains_key(&mapID) {
+                        for idx in 0..MAX_DELETE_LIST {
+                            let map_id = format_uuid(uid, idx);
+                            if !st.lock_uid.contains_key(&map_id) {
                                 break;
                             }
-                            st.lockUID.remove(&mapID);
+                            st.lock_uid.remove(&map_id);
                         }
                         continue;
                     };
-                    self.removeEntry(&mut st, resource, &dsync::LockArgs { UID: uid.clone(), ..Default::default() }, &mut lris);
+                    self.remove_entry(&mut st, resource, &dsync::LockArgs { uid: uid.clone(), ..Default::default() }, &mut lris);
                 }
             }
             return Ok(true);
@@ -82,55 +82,55 @@ impl localLocker {
 
         let mut idx: i64 = 0;
         loop {
-            let mapID = formatUUID(&args.UID, idx);
-            let resource = match st.lockUID.get(&mapID) {
+            let map_id = format_uuid(&args.uid, idx);
+            let resource = match st.lock_uid.get(&map_id) {
                 Some(resource) => resource.clone(),
                 None => return Ok(idx > 0),
             };
-            let mut lris = match st.lockMap.get(&resource) {
+            let mut lris = match st.lock_map.get(&resource) {
                 Some(lris) => lris.clone(),
                 None => {
                     // Unexpected  inconsistency, delete.
-                    st.lockUID.remove(&mapID);
+                    st.lock_uid.remove(&map_id);
                     idx += 1;
                     continue;
                 }
             };
-            self.removeEntry(&mut st, &resource, &dsync::LockArgs { UID: args.UID.clone(), ..Default::default() }, &mut lris);
+            self.remove_entry(&mut st, &resource, &dsync::LockArgs { uid: args.uid.clone(), ..Default::default() }, &mut lris);
             idx += 1;
         }
     }
 
-    pub async fn Refresh(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+    pub async fn refresh(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
 
-        let mut st = self.getMutex();
+        let mut st = self.get_mutex();
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
 
         // Check whether uid is still active.
-        let mut resource = match st.lockUID.get(&formatUUID(&args.UID, 0)) {
+        let mut resource = match st.lock_uid.get(&format_uuid(&args.uid, 0)) {
             Some(resource) => resource.clone(),
             None => return Ok(false),
         };
         let mut idx: i64 = 0;
         loop {
-            let Some(lris) = st.lockMap.get_mut(&resource) else {
+            let Some(lris) = st.lock_map.get_mut(&resource) else {
                 // Inconsistent. Delete UID.
-                st.lockUID.remove(&formatUUID(&args.UID, idx));
+                st.lock_uid.remove(&format_uuid(&args.uid, idx));
                 return Ok(idx > 0);
             };
-            let now = UTCNow();
+            let now = utc_now();
             for i in 0..lris.len() {
-                if lris[i].UID == args.UID {
-                    lris[i].TimeLastRefresh = now.timestamp_nanos_opt().unwrap_or(0);
+                if lris[i].uid == args.uid {
+                    lris[i].time_last_refresh = now.timestamp_nanos_opt().unwrap_or(0);
                 }
             }
             idx += 1;
-            resource = match st.lockUID.get(&formatUUID(&args.UID, idx)) {
+            resource = match st.lock_uid.get(&format_uuid(&args.uid, idx)) {
                 Some(resource) => resource.clone(),
                 None => {
                     // No more resources for UID, but we did update at least one.
@@ -142,14 +142,14 @@ impl localLocker {
 
     // Similar to removeEntry but only removes an entry only if the lock entry exists in map.
     // Caller must hold 'l.mutex' lock.
-    pub fn expireOldLocks(&self, interval: Duration) {
-        let mut st = self.getMutex();
+    pub fn expire_old_locks(&self, interval: Duration) {
+        let mut st = self.get_mutex();
 
         let mut readers: i32 = 0;
         let mut writers: i32 = 0;
-        let keys: Vec<String> = st.lockMap.keys().cloned().collect();
+        let keys: Vec<String> = st.lock_map.keys().cloned().collect();
         for k in keys {
-            let mut lris = match st.lockMap.get(&k) {
+            let mut lris = match st.lock_map.get(&k) {
                 Some(lris) => lris.clone(),
                 None => continue,
             };
@@ -158,12 +158,12 @@ impl localLocker {
             while i < lris.len() {
                 let lri = lris[i].clone();
                 // time.Since(time.Unix(0, lri.TimeLastRefresh)) > interval
-                let since = UTCNow().timestamp_nanos_opt().unwrap_or(0) - lri.TimeLastRefresh;
+                let since = utc_now().timestamp_nanos_opt().unwrap_or(0) - lri.time_last_refresh;
                 if since > interval.as_nanos() as i64 {
-                    st.lockUID.remove(&formatUUID(&lri.UID, lri.idx));
+                    st.lock_uid.remove(&format_uuid(&lri.uid, lri.idx));
                     if lris.len() == 1 {
                         // Remove the write lock.
-                        st.lockMap.remove(&lri.Name);
+                        st.lock_map.remove(&lri.name);
                         modified = false;
                         break;
                     }
@@ -172,7 +172,7 @@ impl localLocker {
                     lris.remove(i);
                     // Check same i
                 } else {
-                    if lri.Writer {
+                    if lri.writer {
                         writers += 1;
                     } else {
                         readers += 1;
@@ -182,62 +182,62 @@ impl localLocker {
                 }
             }
             if modified {
-                st.lockMap.insert(k, lris);
+                st.lock_map.insert(k, lris);
             }
         }
         let t = Timestamp::now();
-        *self.lastCleanup.lock() = Some(t);
+        *self.last_cleanup.lock() = Some(t);
         self.readers.store(readers, Ordering::SeqCst);
         self.writers.store(writers, Ordering::SeqCst);
     }
 }
 
 #[async_trait::async_trait]
-impl dsync::NetLocker for localLocker {
-    async fn RLock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        localLocker::RLock(self, ctx, args).await
+impl dsync::NetLocker for LocalLocker {
+    async fn r_lock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        LocalLocker::r_lock(self, ctx, args).await
     }
-    async fn Lock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        localLocker::Lock(self, ctx, args).await
+    async fn lock_exclusive(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        LocalLocker::lock_exclusive(self, ctx, args).await
     }
-    async fn RUnlock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        localLocker::RUnlock(self, ctx, args).await
+    async fn r_unlock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        LocalLocker::r_unlock(self, ctx, args).await
     }
-    async fn Unlock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        localLocker::Unlock(self, ctx, args).await
+    async fn unlock_exclusive(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        LocalLocker::unlock_exclusive(self, ctx, args).await
     }
-    async fn Refresh(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        localLocker::Refresh(self, ctx, args).await
+    async fn refresh(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        LocalLocker::refresh(self, ctx, args).await
     }
-    async fn ForceUnlock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        localLocker::ForceUnlock(self, ctx, args).await
+    async fn force_unlock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        LocalLocker::force_unlock(self, ctx, args).await
     }
-    fn String(&self) -> String {
-        localLocker::String(self)
+    fn string(&self) -> String {
+        LocalLocker::string(self)
     }
-    fn Close(&self) -> Result<()> {
-        localLocker::Close(self)
+    fn close(&self) -> Result<()> {
+        LocalLocker::close(self)
     }
-    fn IsOnline(&self) -> bool {
-        localLocker::IsOnline(self)
+    fn is_online(&self) -> bool {
+        LocalLocker::is_online(self)
     }
-    fn IsLocal(&self) -> bool {
-        localLocker::IsLocal(self)
+    fn is_local(&self) -> bool {
+        LocalLocker::is_local(self)
     }
 }
 
-pub fn newLocker(app: &'static AppState) -> localLocker {
-    localLocker {
-        mutex: PLMutex::new(localLockerState {
-            lockMap: HashMap::with_capacity(1000),
-            lockUID: HashMap::with_capacity(1000),
-            listingWaiters: 0,
+pub fn new_locker(app: &'static AppState) -> LocalLocker {
+    LocalLocker {
+        mutex: PLMutex::new(LocalLockerState {
+            lock_map: HashMap::with_capacity(1000),
+            lock_uid: HashMap::with_capacity(1000),
+            listing_waiters: 0,
         }),
-        waitMutex: AtomicI32::new(0),
+        wait_mutex: AtomicI32::new(0),
         readers: AtomicI32::new(0),
         writers: AtomicI32::new(0),
-        lastCleanup: PLMutex::new(None),
-        locksOverloaded: AtomicI64::new(0),
+        last_cleanup: PLMutex::new(None),
+        locks_overloaded: AtomicI64::new(0),
         app,
     }
 }

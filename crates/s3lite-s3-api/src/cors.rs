@@ -9,7 +9,7 @@ use axum::extract::{Extension, Request};
 use axum::middleware::Next;
 use axum::response::Response;
 use http::{header, HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
-use s3lite_kernel::domain::kernel::wildcard::MatchSimple;
+use s3lite_kernel::domain::kernel::wildcard::match_simple;
 use s3lite_services::cmd::{AppState, ConfigError};
 use s3lite_services::internal::bucket::cors::Config;
 use std::sync::Arc;
@@ -62,7 +62,7 @@ fn rules_of(state: &AppState, bucket: &str) -> Rules {
     if bucket.is_empty() || sys.is_none() {
         return Rules::Global;
     }
-    match sys.as_ref().map(|s| s.GetResidentCorsConfig(bucket)) {
+    match sys.as_ref().map(|s| s.get_resident_cors_config(bucket)) {
         Some(Ok((cfg, _))) => Rules::Bucket(cfg),
         Some(Err(err)) if s3lite_errkit::has(&err, &ConfigError::NotFound) => Rules::Global,
         _ => Rules::Unavailable,
@@ -95,9 +95,9 @@ async fn serve_with_rules(cfg: &Config, origin: &str, req: Request, next: Next) 
     let actual = req.method().as_str().to_string();
     let mut resp = strip_cors(next.run(req).await);
     vary(resp.headers_mut(), &[header::ORIGIN]);
-    if let (Some(rule), allowed, true) = cfg.MatchRule(origin, &actual) {
+    if let (Some(rule), allowed, true) = cfg.match_rule(origin, &actual) {
         origin_headers(resp.headers_mut(), &allowed, origin);
-        expose(resp.headers_mut(), &rule.ExposeHeaders);
+        expose(resp.headers_mut(), &rule.expose_headers);
     }
     resp
 }
@@ -107,19 +107,19 @@ fn preflight(cfg: &Config, origin: &str, method: &str, req_headers: &HeaderMap) 
     let wanted = req_headers.get(header::ACCESS_CONTROL_REQUEST_HEADERS).and_then(|v| v.to_str().ok()).unwrap_or("");
     let mut resp = Response::new(Body::empty());
     vary(resp.headers_mut(), &[header::ORIGIN, header::ACCESS_CONTROL_REQUEST_METHOD, header::ACCESS_CONTROL_REQUEST_HEADERS]);
-    let (rule, allowed, headers, max_age, ok) = cfg.MatchPreflight(origin, method, &split_and_trim(wanted));
+    let (rule, allowed, headers, max_age, ok) = cfg.match_preflight(origin, method, &split_and_trim(wanted));
     let (true, Some(rule)) = (ok, rule) else {
         *resp.status_mut() = StatusCode::FORBIDDEN;
         return resp;
     };
     let h = resp.headers_mut();
     origin_headers(h, &allowed, origin);
-    set(h, header::ACCESS_CONTROL_ALLOW_METHODS, &rule.AllowedMethods.join(", "));
+    set(h, header::ACCESS_CONTROL_ALLOW_METHODS, &rule.allowed_methods.join(", "));
     let headers = headers.unwrap_or_default();
     if !headers.is_empty() {
         set(h, header::ACCESS_CONTROL_ALLOW_HEADERS, &headers.join(", "));
     }
-    expose(h, &rule.ExposeHeaders);
+    expose(h, &rule.expose_headers);
     if let Some(age) = max_age {
         set(h, header::ACCESS_CONTROL_MAX_AGE, &age.to_string());
     }
@@ -208,5 +208,5 @@ pub(crate) fn global_layer(state: &'static AppState) -> CorsLayer {
 }
 
 fn origin_allowed(state: &AppState, origin: &str) -> bool {
-    state.cfg.api_config.getCorsAllowOrigins().iter().any(|pattern| MatchSimple(pattern, origin))
+    state.cfg.api_config.get_cors_allow_origins().iter().any(|pattern| match_simple(pattern, origin))
 }

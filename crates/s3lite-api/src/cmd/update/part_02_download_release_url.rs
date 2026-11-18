@@ -10,15 +10,15 @@ use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use super::*;
 
-pub(crate) async fn downloadReleaseURL(app: &'static AppState, u: &url::URL, timeout: Duration, mode: &str) -> Result<String> {
-    let client = getUpdateTransport(app, timeout);
-    let req = match client.get(u.String()).header("User-Agent", getUserAgent(mode)).build() {
+pub(crate) async fn download_release_url(app: &'static AppState, u: &url::URL, timeout: Duration, mode: &str) -> Result<String> {
+    let client = get_update_transport(app, timeout);
+    let req = match client.get(u.string()).header("User-Agent", get_user_agent(mode)).build() {
         Ok(req) => req,
         Err(err) => {
             return Err(Error::new(AdminError {
-                Code: AdminUpdateUnexpectedFailure.to_string(),
-                Message: err.to_string(),
-                StatusCode: 500, // http.StatusInternalServerError
+                code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
+                message: err.to_string(),
+                status_code: 500, // http.StatusInternalServerError
             }));
         }
     };
@@ -27,17 +27,17 @@ pub(crate) async fn downloadReleaseURL(app: &'static AppState, u: &url::URL, tim
         Ok(resp) => resp,
         Err(err) => {
             let err: Error = err.into();
-            if xnet::IsNetworkOrHostDown(&err, false) {
+            if xnet::is_network_or_host_down(&err, false) {
                 return Err(Error::new(AdminError {
-                    Code: AdminUpdateURLNotReachable.to_string(),
-                    Message: err.to_string(),
-                    StatusCode: 503, // http.StatusServiceUnavailable
+                    code: ADMIN_UPDATE_URL_NOT_REACHABLE.to_string(),
+                    message: err.to_string(),
+                    status_code: 503, // http.StatusServiceUnavailable
                 }));
             }
             return Err(Error::new(AdminError {
-                Code: AdminUpdateUnexpectedFailure.to_string(),
-                Message: err.to_string(),
-                StatusCode: 500,
+                code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
+                message: err.to_string(),
+                status_code: 500,
             }));
         }
     };
@@ -46,37 +46,37 @@ pub(crate) async fn downloadReleaseURL(app: &'static AppState, u: &url::URL, tim
 
     if resp.status().as_u16() != 200 {
         return Err(Error::new(AdminError {
-            Code: AdminUpdateUnexpectedFailure.to_string(),
-            Message: format!("Error downloading URL {}. Response: {}", u.String(), resp.status()),
-            StatusCode: resp.status().as_u16() as i32,
+            code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
+            message: format!("Error downloading URL {}. Response: {}", u.string(), resp.status()),
+            status_code: resp.status().as_u16() as i32,
         }));
     }
 
-    let contentBytes = match resp.bytes().await {
+    let content_bytes = match resp.bytes().await {
         Ok(b) => b,
         Err(err) => {
             return Err(Error::new(AdminError {
-                Code: AdminUpdateUnexpectedFailure.to_string(),
-                Message: format!("Error reading response. {}", err),
-                StatusCode: 500,
+                code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
+                message: format!("Error reading response. {}", err),
+                status_code: 500,
             }));
         }
     };
 
-    Ok(String::from_utf8_lossy(&contentBytes).to_string())
+    Ok(String::from_utf8_lossy(&content_bytes).to_string())
 }
 
-pub(crate) fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<Timestamp> {
+pub(crate) fn release_info_to_release_time(release_info: &str) -> Result<Timestamp> {
     // Split release of style s3c.RELEASE.2019-08-21T19-40-07Z.<hotfix>
-    let nfields: Vec<&str> = releaseInfo.splitn(2, ".").collect();
+    let nfields: Vec<&str> = release_info.splitn(2, ".").collect();
     if nfields.len() != 2 {
-        return Err(anyhow!("Unknown release information `{}`", releaseInfo));
+        return Err(anyhow!("Unknown release information `{}`", release_info));
     }
     if nfields[0] != "s3.lite" {
-        return Err(anyhow!("Unknown release `{}`", releaseInfo));
+        return Err(anyhow!("Unknown release `{}`", release_info));
     }
 
-    match releaseTagToReleaseTime(nfields[1]) {
+    match release_tag_to_release_time(nfields[1]) {
         Ok(t) => Ok(t),
         Err(err) => Err(anyhow!("Unknown release tag format. {}", err)),
     }
@@ -90,7 +90,7 @@ pub(crate) fn releaseInfoToReleaseTime(releaseInfo: &str) -> Result<Timestamp> {
 // fbe246edbd382902db9a4035df7dce8cb441357d s3c.RELEASE.2016-10-07T01-16-39Z.<hotfix_optional>
 //
 // The second word must be `s3.lite.` appended to a standard release tag.
-pub(crate) fn parseReleaseData(data: &str) -> Result<(Vec<u8>, Timestamp, String)> {
+pub(crate) fn parse_release_data(data: &str) -> Result<(Vec<u8>, Timestamp, String)> {
     // defer: wrap any error in an AdminError
     let inner = || -> Result<(Vec<u8>, Timestamp, String)> {
         let fields: Vec<&str> = data.split_whitespace().collect();
@@ -98,23 +98,23 @@ pub(crate) fn parseReleaseData(data: &str) -> Result<(Vec<u8>, Timestamp, String
             return Err(anyhow!("Unknown release data `{}`", data));
         }
 
-        let sha256Sum = hex::decode(fields[0])?;
+        let sha256_sum = hex::decode(fields[0])?;
 
-        let releaseInfo = fields[1].to_string();
+        let release_info = fields[1].to_string();
 
-        let releaseTime = releaseInfoToReleaseTime(&releaseInfo)?;
-        Ok((sha256Sum, releaseTime, releaseInfo))
+        let release_time = release_info_to_release_time(&release_info)?;
+        Ok((sha256_sum, release_time, release_info))
     };
     inner().map_err(|err| {
         Error::new(AdminError {
-            Code: AdminUpdateUnexpectedFailure.to_string(),
-            Message: err.to_string(),
-            StatusCode: 500,
+            code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
+            message: err.to_string(),
+            status_code: 500,
         })
     })
 }
 
-pub(crate) fn getUpdateTransport(app: &'static AppState, timeout: Duration) -> reqwest::Client {
+pub(crate) fn get_update_transport(app: &'static AppState, timeout: Duration) -> reqwest::Client {
     // TODO(port): xhttp.NewInternodeDialContext(timeout, globalTCPOptions), TLS client session cache,
     // ExpectContinueTimeout; only the portable subset is mapped onto reqwest.
     let mut b = reqwest::Client::builder()
@@ -134,37 +134,37 @@ pub(crate) fn getUpdateTransport(app: &'static AppState, timeout: Duration) -> r
 }
 
 // returns the response; its body is the Go io.ReadCloser
-pub(crate) async fn getUpdateReaderFromURL(u: &url::URL, transport: reqwest::Client, mode: &str) -> Result<reqwest::Response> {
+pub(crate) async fn get_update_reader_from_url(u: &url::URL, transport: reqwest::Client, mode: &str) -> Result<reqwest::Response> {
     let clnt = transport;
-    let req = match clnt.get(u.String()).build() {
+    let req = match clnt.get(u.string()).build() {
         Ok(req) => req,
         Err(err) => {
             return Err(Error::new(AdminError {
-                Code: AdminUpdateUnexpectedFailure.to_string(),
-                Message: err.to_string(),
-                StatusCode: 500,
+                code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
+                message: err.to_string(),
+                status_code: 500,
             }));
         }
     };
 
     let mut req = req;
-    req.headers_mut().insert("User-Agent", getUserAgent(mode).parse().unwrap());
+    req.headers_mut().insert("User-Agent", get_user_agent(mode).parse().unwrap());
 
     let resp = match clnt.execute(req).await {
         Ok(resp) => resp,
         Err(err) => {
             let err: Error = err.into();
-            if xnet::IsNetworkOrHostDown(&err, false) {
+            if xnet::is_network_or_host_down(&err, false) {
                 return Err(Error::new(AdminError {
-                    Code: AdminUpdateURLNotReachable.to_string(),
-                    Message: err.to_string(),
-                    StatusCode: 503,
+                    code: ADMIN_UPDATE_URL_NOT_REACHABLE.to_string(),
+                    message: err.to_string(),
+                    status_code: 503,
                 }));
             }
             return Err(Error::new(AdminError {
-                Code: AdminUpdateUnexpectedFailure.to_string(),
-                Message: err.to_string(),
-                StatusCode: 500,
+                code: ADMIN_UPDATE_UNEXPECTED_FAILURE.to_string(),
+                message: err.to_string(),
+                status_code: 500,
             }));
         }
     };
@@ -172,13 +172,13 @@ pub(crate) async fn getUpdateReaderFromURL(u: &url::URL, transport: reqwest::Cli
 }
 
 // Function to get the reader from an architecture
-pub(crate) async fn downloadBinary(app: &'static AppState, u: &url::URL, mode: &str) -> Result<(Vec<u8>, Vec<u8>)> {
-    let transport = getUpdateTransport(app, Duration::from_secs(30));
+pub(crate) async fn download_binary(app: &'static AppState, u: &url::URL, mode: &str) -> Result<(Vec<u8>, Vec<u8>)> {
+    let transport = get_update_transport(app, Duration::from_secs(30));
     let reader: reqwest::Response;
-    if u.Scheme == "https" || u.Scheme == "http" {
-        reader = getUpdateReaderFromURL(u, transport, mode).await?;
+    if u.scheme == "https" || u.scheme == "http" {
+        reader = get_update_reader_from_url(u, transport, mode).await?;
     } else {
-        return Err(anyhow!("unsupported protocol scheme: {}", u.Scheme));
+        return Err(anyhow!("unsupported protocol scheme: {}", u.scheme));
     }
     // defer xhttp.DrainBody(reader)
 
@@ -190,10 +190,10 @@ pub(crate) async fn downloadBinary(app: &'static AppState, u: &url::URL, mode: &
 
 // s3.lite has no in-place update trust root. The environment key remains
 // recognized by inherited code but cannot re-enable the disabled updater.
-pub(crate) const defaultMinisignPubkey: &str = "";
+pub(crate) const DEFAULT_MINISIGN_PUBKEY: &str = "";
 
-pub(crate) async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8], &str), mode: impl AsRef<str>, reader: impl Read + Send) -> Result<()> {
-    let (sha256Sum, releaseInfo) = expected;
+pub(crate) async fn verify_binary(app: &'static AppState, u: &url::URL, expected: (&[u8], &str), mode: impl AsRef<str>, reader: impl Read + Send) -> Result<()> {
+    let (sha256_sum, release_info) = expected;
     let _mode: &str = mode.as_ref();
     if app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
@@ -202,44 +202,44 @@ pub(crate) async fn verifyBinary(app: &'static AppState, u: &url::URL, expected:
         return Err(anyhow!("update already in progress"));
     }
     // defer updateInProgress.Store(0)
-    let _guard = scopeGuardStore0(&app.life);
+    let _guard = scope_guard_store0(&app.life);
 
     let mut u = u.clone();
-    let transport = getUpdateTransport(app, Duration::from_secs(30));
+    let transport = get_update_transport(app, Duration::from_secs(30));
 
-    if let Err(err) = checkBinaryPermissions() {
+    if let Err(err) = check_binary_permissions() {
         return Err(Error::new(AdminError {
-            Code: AdminUpdateApplyFailure.to_string(),
-            Message: format!("server update failed with: {}, do not restart the servers yet", err),
-            StatusCode: 500,
+            code: ADMIN_UPDATE_APPLY_FAILURE.to_string(),
+            message: format!("server update failed with: {}, do not restart the servers yet", err),
+            status_code: 500,
         }));
     }
 
-    let minisignPubkey = env::Get(envMinisignPubKey, defaultMinisignPubkey);
+    let minisign_pubkey = env::get_value(ENV_MINISIGN_PUB_KEY, DEFAULT_MINISIGN_PUBKEY);
     let mut signature: Option<Vec<u8>> = None;
-    if minisignPubkey != "" {
-        u.Path = pathx::dir(&u.Path) + slashSeparator + releaseInfo + ".minisig";
-        match downloadSignature(&transport, &u.String()).await {
+    if minisign_pubkey != "" {
+        u.path = pathx::dir(&u.path) + SLASH_PATH_SEPARATOR + release_info + ".minisig";
+        match download_signature(&transport, &u.string()).await {
             Ok(sig) => signature = Some(sig),
             Err(err) => {
                 return Err(Error::new(AdminError {
-                    Code: AdminUpdateApplyFailure.to_string(),
-                    Message: format!("signature loading failed for {} with {}", u.String(), err),
-                    StatusCode: 500,
+                    code: ADMIN_UPDATE_APPLY_FAILURE.to_string(),
+                    message: format!("signature loading failed for {} with {}", u.string(), err),
+                    status_code: 500,
                 }));
             }
         }
     }
 
-    let verify = signature.as_deref().map(|sig| (minisignPubkey.as_str(), sig));
-    if let Err(err) = stageBinary(reader, sha256Sum, verify) {
-        if let Some(denied) = binaryIoError(&err) {
+    let verify = signature.as_deref().map(|sig| (minisign_pubkey.as_str(), sig));
+    if let Err(err) = stage_binary(reader, sha256_sum, verify) {
+        if let Some(denied) = binary_io_error(&err) {
             return Err(denied);
         }
         return Err(Error::new(AdminError {
-            Code: AdminUpdateApplyFailure.to_string(),
-            Message: err.to_string(),
-            StatusCode: 500,
+            code: ADMIN_UPDATE_APPLY_FAILURE.to_string(),
+            message: err.to_string(),
+            status_code: 500,
         }));
     }
 
@@ -248,28 +248,28 @@ pub(crate) async fn verifyBinary(app: &'static AppState, u: &url::URL, expected:
 
 // binaryIoError is the 403 answer for a file system failure while the binary is replaced (the selfupdate errors
 // carry the bare io error, so the directory is the one of the running binary).
-fn binaryIoError(err: &Error) -> Option<Error> {
-    let ioErr = err.chain().find_map(|e| e.downcast_ref::<std::io::Error>())?;
+fn binary_io_error(err: &Error) -> Option<Error> {
+    let io_err = err.chain().find_map(|e| e.downcast_ref::<std::io::Error>())?;
     let dir = std::env::current_exe().map(|p| pathx::dir(&p.to_string_lossy())).unwrap_or_default();
     Some(Error::new(AdminError {
-        Code: AdminUpdateApplyFailure.to_string(),
-        Message: format!("Unable to update the binary at {}: {}", dir, ioErr),
-        StatusCode: 403, // http.StatusForbidden
+        code: ADMIN_UPDATE_APPLY_FAILURE.to_string(),
+        message: format!("Unable to update the binary at {}: {}", dir, io_err),
+        status_code: 403, // http.StatusForbidden
     }))
 }
 
 // defer updateInProgress.Store(0)
-pub(super) struct scopeGuardStore0Guard(&'static LifeState);
-pub(super) fn scopeGuardStore0(life: &'static LifeState) -> scopeGuardStore0Guard {
-    scopeGuardStore0Guard(life)
+pub(super) struct ScopeGuardStore0Guard(&'static LifeState);
+pub(super) fn scope_guard_store0(life: &'static LifeState) -> ScopeGuardStore0Guard {
+    ScopeGuardStore0Guard(life)
 }
-impl Drop for scopeGuardStore0Guard {
+impl Drop for ScopeGuardStore0Guard {
     fn drop(&mut self) {
         self.0.update_in_progress.store(0, Ordering::SeqCst);
     }
 }
 
-pub(crate) fn commitBinary(app: &'static AppState) -> Result<()> {
+pub(crate) fn commit_binary(app: &'static AppState) -> Result<()> {
     if app.rt.inplace_update_disabled.load(Ordering::SeqCst) {
         return Err(anyhow::Error::new(UpdateError::InplaceDisabled));
     }
@@ -277,16 +277,16 @@ pub(crate) fn commitBinary(app: &'static AppState) -> Result<()> {
         return Err(anyhow!("update already in progress"));
     }
     // defer updateInProgress.Store(0)
-    let _guard = scopeGuardStore0(&app.life);
+    let _guard = scope_guard_store0(&app.life);
 
-    if let Err(err) = commitStagedBinary() {
-        if let Some(denied) = binaryIoError(&err) {
+    if let Err(err) = commit_staged_binary() {
+        if let Some(denied) = binary_io_error(&err) {
             return Err(denied);
         }
         return Err(Error::new(AdminError {
-            Code: AdminUpdateApplyFailure.to_string(),
-            Message: err.to_string(),
-            StatusCode: 500,
+            code: ADMIN_UPDATE_APPLY_FAILURE.to_string(),
+            message: err.to_string(),
+            status_code: 500,
         }));
     }
 

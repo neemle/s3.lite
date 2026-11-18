@@ -7,14 +7,14 @@ use parking_lot::Mutex as PMutex;
 use tokio::sync::mpsc;
 use super::*;
 
-impl muxServer {
+impl MuxServer {
     /// Go `m.cancel()` (context.CancelFunc field).
     pub fn cancel(&self) {
         (self.cancel).cancel();
     }
 
     // handleInbound sends unblocks when we have delivered the message to the handler.
-    pub(crate) async fn handleInbound(&self, c: Arc<Connection>, mut inbound: mpsc::Receiver<Vec<u8>>, handlerIn: mpsc::Sender<Vec<u8>>) {
+    pub(crate) async fn handle_inbound(&self, c: Arc<Connection>, mut inbound: mpsc::Receiver<Vec<u8>>, handler_in: mpsc::Sender<Vec<u8>>) {
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
@@ -26,9 +26,9 @@ impl muxServer {
                         _ = self.ctx.cancelled() => {
                             return;
                         }
-                        r = handlerIn.send(inb) => {
+                        r = handler_in.send(inb) => {
                             if r.is_err() { return; }
-                            self.send(message { Op: OpUnblockClMux, MuxID: self.ID, Flags: c.baseFlags, ..Default::default() });
+                            self.send(Message { op: OP_UNBLOCK_CL_MUX, mux_id: self.id, flags: c.base_flags, ..Default::default() });
                         }
                     }
                 }
@@ -37,16 +37,16 @@ impl muxServer {
     }
 
     // sendResponses will send responses to the client.
-    pub(crate) async fn sendResponses(
+    pub(crate) async fn send_responses(
         &self,
-        mut toSend: mpsc::Receiver<Vec<u8>>,
-        handlerErr: Arc<PMutex<Option<RemoteErr>>>,
-        mut outBlock: mpsc::Receiver<()>,
+        mut to_send: mpsc::Receiver<Vec<u8>>,
+        handler_err: Arc<PMutex<Option<RemoteErr>>>,
+        mut out_block: mpsc::Receiver<()>,
     ) {
         loop {
             // Process outgoing message.
             let payload = tokio::select! {
-                p = toSend.recv() => p,
+                p = to_send.recv() => p,
                 _ = self.ctx.cancelled() => {
                     return;
                 }
@@ -55,76 +55,76 @@ impl muxServer {
                 _ = self.ctx.cancelled() => {
                     return;
                 }
-                _ = outBlock.recv() => {}
+                _ = out_block.recv() => {}
             }
-            let mut msg = message {
-                MuxID: self.ID,
-                Op: OpMuxServerMsg,
-                Flags: self.BaseFlags,
+            let mut msg = Message {
+                mux_id: self.id,
+                op: OP_MUX_SERVER_MSG,
+                flags: self.base_flags,
                 ..Default::default()
             };
             let Some(payload) = payload else {
-                self.sendEof(msg, &handlerErr);
+                self.send_eof(msg, &handler_err);
                 return;
             };
-            msg.Payload = Some(payload);
-            msg.setZeroPayloadFlag();
+            msg.payload = Some(payload);
+            msg.set_zero_payload_flag();
             self.send(msg);
         }
     }
 
     // The handler is done: tell the client, with the error of the handler if it failed.
-    fn sendEof(&self, mut msg: message, handlerErr: &PMutex<Option<RemoteErr>>) {
-        let hErr = handlerErr.lock().clone();
-        if debugPrint {
-            println!("muxServer: Mux {} send EOF {:?}", self.ID, hErr);
+    fn send_eof(&self, mut msg: Message, handler_err: &PMutex<Option<RemoteErr>>) {
+        let h_err = handler_err.lock().clone();
+        if DEBUG_PRINT {
+            println!("muxServer: Mux {} send EOF {:?}", self.id, h_err);
         }
-        msg.Flags |= FlagEOF;
-        if let Some(hErr) = hErr {
-            msg.Flags |= FlagPayloadIsErr;
-            msg.Payload = Some(hErr.0.as_bytes().to_vec());
+        msg.flags |= FLAG_EOF;
+        if let Some(h_err) = h_err {
+            msg.flags |= FLAG_PAYLOAD_IS_ERR;
+            msg.payload = Some(h_err.0.as_bytes().to_vec());
         }
-        msg.setZeroPayloadFlag();
+        msg.set_zero_payload_flag();
         self.send(msg);
     }
 
     // handleRequests will handle the requests from the client and call the handler function.
-    pub(crate) async fn handleRequests(
+    pub(crate) async fn handle_requests(
         &self,
-        msg: message,
+        msg: Message,
         send: mpsc::Sender<Vec<u8>>,
         handler: StreamHandler,
-        handlerIn: Option<mpsc::Receiver<Vec<u8>>>,
+        handler_in: Option<mpsc::Receiver<Vec<u8>>>,
     ) -> Option<RemoteErr> {
         let start = std::time::Instant::now();
         // TODO(port): Go recover() of handler panic; use catch_unwind on the future if needed.
         let res = {
             use futures::FutureExt;
-            let payload = msg.Payload.clone().unwrap_or_default();
-            let call = (handler.Handle)(self.ctx.clone(), payload, handlerIn, send);
+            let payload = msg.payload.clone().unwrap_or_default();
+            let call = (handler.handle)(self.ctx.clone(), payload, handler_in, send);
             std::panic::AssertUnwindSafe(call).catch_unwind().await
         };
-        let handlerErr = match res {
+        let handler_err = match res {
             // handlerErr is guarded by 'send' channel.
             Ok(e) => e,
             Err(r) => {
-                let r = panicText(r.as_ref());
-                gridLogIf(&self.ctx.clone(), anyhow!("grid handler ({:?}) panic: {}", msg.Handler, r));
+                let r = panic_text(r.as_ref());
+                grid_log_if(&self.ctx.clone(), anyhow!("grid handler ({:?}) panic: {}", msg.handler, r));
                 Some(RemoteErr(format!("handler panic: {r}")))
             }
         };
-        if debugPrint {
-            println!("Mux {} Handler took {:?}", self.ID, start.elapsed());
+        if DEBUG_PRINT {
+            println!("Mux {} Handler took {:?}", self.id, start.elapsed());
         }
-        if debugPrint {
-            println!("muxServer: Mux {} Returned with {:?}", self.ID, handlerErr);
+        if DEBUG_PRINT {
+            println!("muxServer: Mux {} Returned with {:?}", self.id, handler_err);
         }
-        handlerErr
+        handler_err
     }
 
     // checkRemoteAlive will check if the remote is alive.
-    pub(crate) async fn checkRemoteAlive(&self) {
-        let mut t = tokio::time::interval(self.clientPingInterval);
+    pub(crate) async fn check_remote_alive(&self) {
+        let mut t = tokio::time::interval(self.client_ping_interval);
         t.tick().await;
         loop {
             tokio::select! {
@@ -132,10 +132,10 @@ impl muxServer {
                     return;
                 }
                 _ = t.tick() => {
-                    let lp = self.LastPing.load(Ordering::SeqCst);
+                    let lp = self.last_ping.load(Ordering::SeqCst);
                     let last = Duration::from_secs((Timestamp::now().timestamp() - lp).max(0) as u64);
-                    if last > 4 * self.clientPingInterval {
-                        gridLogIf(&self.ctx.clone(), anyhow!("canceling remote connection {} not seen for {:?}", self.parent.String(), last));
+                    if last > 4 * self.client_ping_interval {
+                        grid_log_if(&self.ctx.clone(), anyhow!("canceling remote connection {} not seen for {:?}", self.parent.string(), last));
                         self.close();
                         return;
                     }
@@ -145,46 +145,46 @@ impl muxServer {
     }
 
     // checkSeq will check if sequence number is correct and increment it by 1.
-    pub(crate) fn checkSeq(&self, seq: u32) -> bool {
-        let cur = *self.RecvSeq.lock();
+    pub(crate) fn check_seq(&self, seq: u32) -> bool {
+        let cur = *self.recv_seq.lock();
         if seq != cur {
-            if debugPrint {
+            if DEBUG_PRINT {
                 println!("expected sequence {cur}, got {seq}");
             }
             self.disconnect(&format!("receive sequence number mismatch. want {cur}, got {seq}"), false);
             return false;
         }
-        *self.RecvSeq.lock() += 1;
+        *self.recv_seq.lock() += 1;
         true
     }
 
-    pub fn message(&self, msg: message) {
-        if debugPrint {
-            println!("muxServer: received message {}, length {}", msg.Seq, msg.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0));
+    pub fn message(&self, msg: Message) {
+        if DEBUG_PRINT {
+            println!("muxServer: received message {}, length {}", msg.seq, msg.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0));
         }
-        if !self.checkSeq(msg.Seq) {
+        if !self.check_seq(msg.seq) {
             return;
         }
         // m.recvMu.Lock() / defer m.recvMu.Unlock()
         // TODO(port): recvMu is a non-reentrant guard here; disconnect(locked=true) unlock/relock is emulated by dropping the guard.
-        let mut guard = Some(self.recvMu.lock());
+        let mut guard = Some(self.recv_mu.lock());
         if self.inbound_cap == 0 {
             self.disconnect_locked("did not expect inbound message", &mut guard);
             return;
         }
         // Note, on EOF no value can be sent.
-        if msg.Flags & FlagEOF != Flags(0) {
-            self.closeInbound(&msg);
+        if msg.flags & FLAG_EOF != Flags(0) {
+            self.close_inbound(&msg);
             return;
         }
 
         if self.ctx.is_cancelled() {
             return;
         }
-        match self.forwardInbound(&msg) {
+        match self.forward_inbound(&msg) {
             Some(Ok(())) => {
-                if debugPrint {
-                    println!("muxServer: Sent seq {} to handler", msg.Seq);
+                if DEBUG_PRINT {
+                    println!("muxServer: Sent seq {} to handler", msg.seq);
                 }
             }
             _ => {
@@ -194,9 +194,9 @@ impl muxServer {
     }
 
     // The client sent EOF: no more inbound data.
-    fn closeInbound(&self, msg: &message) {
-        if msg.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
-            gridLogIf(&self.ctx.clone(), anyhow!("muxServer: EOF message with payload"));
+    fn close_inbound(&self, msg: &Message) {
+        if msg.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) > 0 {
+            grid_log_if(&self.ctx.clone(), anyhow!("muxServer: EOF message with payload"));
         }
         let mut inb = self.inbound.lock();
         if inb.is_some() {
@@ -205,60 +205,60 @@ impl muxServer {
     }
 
     // Hands the payload to the handler without blocking; None when the inbound channel is closed.
-    fn forwardInbound(&self, msg: &message) -> Option<std::result::Result<(), mpsc::error::TrySendError<Vec<u8>>>> {
+    fn forward_inbound(&self, msg: &Message) -> Option<std::result::Result<(), mpsc::error::TrySendError<Vec<u8>>>> {
         let inb = self.inbound.lock();
-        inb.as_ref().map(|tx| tx.try_send(msg.Payload.clone().unwrap_or_default()))
+        inb.as_ref().map(|tx| tx.try_send(msg.payload.clone().unwrap_or_default()))
     }
 
-    pub(crate) fn unblockSend(&self, seq: u32) {
-        if !self.checkSeq(seq) {
+    pub(crate) fn unblock_send(&self, seq: u32) {
+        if !self.check_seq(seq) {
             return;
         }
-        let _g = self.recvMu.lock();
-        let ob = self.outBlock.lock();
+        let _g = self.recv_mu.lock();
+        let ob = self.out_block.lock();
         match ob.as_ref() {
             None => {
                 // Closed
             }
             Some(tx) => {
                 if tx.try_send(()).is_err() {
-                    gridLogIf(&self.ctx.clone(), anyhow!("output unblocked overflow"));
+                    grid_log_if(&self.ctx.clone(), anyhow!("output unblocked overflow"));
                 }
             }
         }
     }
 
-    pub fn ping(&self, seq: u32) -> pongMsg {
-        if !self.checkSeq(seq) {
-            let msg = format!("receive sequence number mismatch. want {}, got {}", *self.RecvSeq.lock(), seq);
-            return pongMsg { Err: Some(msg), ..Default::default() };
+    pub fn ping(&self, seq: u32) -> PongMsg {
+        if !self.check_seq(seq) {
+            let msg = format!("receive sequence number mismatch. want {}, got {}", *self.recv_seq.lock(), seq);
+            return PongMsg { err: Some(msg), ..Default::default() };
         }
         if self.ctx.is_cancelled() {
             // TODO(port): context.Cause(m.ctx).Error()
             let err = "context canceled".to_string();
-            return pongMsg { Err: Some(err), ..Default::default() };
+            return PongMsg { err: Some(err), ..Default::default() };
         }
-        self.LastPing.store(Timestamp::now().timestamp(), Ordering::SeqCst);
-        pongMsg::default()
+        self.last_ping.store(Timestamp::now().timestamp(), Ordering::SeqCst);
+        PongMsg::default()
     }
 
     // disconnect will disconnect the mux.
     // m.recvMu must be locked when calling this function.
     pub fn disconnect(&self, msg: &str, _locked: bool) {
-        if debugPrint {
-            println!("Mux {} disconnecting. Reason: {}", self.ID, msg);
+        if DEBUG_PRINT {
+            println!("Mux {} disconnecting. Reason: {}", self.id, msg);
         }
         if msg != "" {
-            self.send(message { Op: OpMuxServerMsg, MuxID: self.ID, Flags: FlagPayloadIsErr | FlagEOF, Payload: Some(msg.as_bytes().to_vec()), ..Default::default() });
+            self.send(Message { op: OP_MUX_SERVER_MSG, mux_id: self.id, flags: FLAG_PAYLOAD_IS_ERR | FLAG_EOF, payload: Some(msg.as_bytes().to_vec()), ..Default::default() });
         } else {
-            self.send(message { Op: OpDisconnectClientMux, MuxID: self.ID, ..Default::default() });
+            self.send(Message { op: OP_DISCONNECT_CLIENT_MUX, mux_id: self.id, ..Default::default() });
         }
         // Unlock, since we are calling deleteMux, which will call close - which will lock recvMu.
         // (locked is handled by disconnect_locked in Rust, as guards are RAII)
         // deleteMux is async (it queues the disconnect message); run it detached.
         let parent = self.parent.clone();
-        let id = self.ID;
-        tokio::spawn(async move { parent.deleteMux(true, id).await });
+        let id = self.id;
+        tokio::spawn(async move { parent.delete_mux(true, id).await });
     }
 
     // Rust helper for disconnect(msg, true): unlock, call deleteMux, relock.
@@ -267,24 +267,24 @@ impl muxServer {
         *guard = None;
         self.disconnect(msg, false);
         // defer m.recvMu.Lock()
-        *guard = Some(self.recvMu.lock());
+        *guard = Some(self.recv_mu.lock());
     }
 
-    pub fn send(&self, mut msg: message) {
+    pub fn send(&self, mut msg: Message) {
         // m.sendMu.Lock() / defer m.sendMu.Unlock()
-        let mut seq = self.SendSeq.lock();
-        msg.MuxID = self.ID;
-        msg.Seq = *seq;
+        let mut seq = self.send_seq.lock();
+        msg.mux_id = self.id;
+        msg.seq = *seq;
         *seq += 1;
-        if debugPrint {
-            println!("Mux {}, Sending {:?}", self.ID, msg);
+        if DEBUG_PRINT {
+            println!("Mux {}, Sending {:?}", self.id, msg);
         }
-        gridLogIf(&self.ctx.clone(), self.parent.queueMsgSync(msg));
+        grid_log_if(&self.ctx.clone(), self.parent.queue_msg_sync(msg));
     }
 
     pub fn close(&self) {
         (self.cancel).cancel();
-        let _g = self.recvMu.lock();
+        let _g = self.recv_mu.lock();
 
         {
             let mut inb = self.inbound.lock();
@@ -294,7 +294,7 @@ impl muxServer {
         }
 
         {
-            let mut ob = self.outBlock.lock();
+            let mut ob = self.out_block.lock();
             if ob.is_some() {
                 *ob = None; // xioutil.SafeClose(m.outBlock)
             }

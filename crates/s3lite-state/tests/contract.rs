@@ -118,13 +118,13 @@ fn readers_see_whole_values_while_a_writer_replaces() {
 #[test]
 fn atomic_pointer_loads_what_was_stored() {
     let p: AtomicPointer<String> = AtomicPointer::new();
-    assert!(p.IsNil());
+    assert!(p.is_nil());
     assert!(p.try_load().unwrap_err().service.contains("String"));
-    let payload = catch_unwind(AssertUnwindSafe(|| p.Load())).unwrap_err();
+    let payload = catch_unwind(AssertUnwindSafe(|| p.load())).unwrap_err();
     assert!(NotInitialized::from_payload(payload.as_ref()).is_some());
-    p.Store("x".to_string());
-    assert!(!p.IsNil());
-    assert_eq!(p.Load().as_str(), "x");
+    p.store("x".to_string());
+    assert!(!p.is_nil());
+    assert_eq!(p.load().as_str(), "x");
 }
 
 state_struct! {

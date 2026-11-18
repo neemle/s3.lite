@@ -153,7 +153,7 @@ fn load<K: Serialize + DeserializeOwned + Default>(field_json: &str) -> Result<(
     let file = dir.join(format!("case{}.json", N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     std::fs::write(&file, format!(r#"{{"version":"1","f":{field_json}}}"#)).unwrap();
     let mut h: Holder<K> = Holder::default();
-    quick::LoadConfig(&file.to_string_lossy(), &NoEtcd::None, &mut h).map(|_| ()).map_err(|e| e.to_string())
+    quick::load_config(&file.to_string_lossy(), &NoEtcd::None, &mut h).map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn wants(err: Result<(), String>, go_type: &str) {
@@ -216,7 +216,7 @@ fn numbers_out_of_range_are_type_errors() {
         let f = dir.join("c.json");
         std::fs::write(&f, r#"{"version":"1","f":300}"#).unwrap();
         let mut h: Holder<i8> = Holder::default();
-        quick::LoadConfig(&f.to_string_lossy(), &NoEtcd::None, &mut h).map(|_| ()).map_err(|e| e.to_string())
+        quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut h).map(|_| ()).map_err(|e| e.to_string())
     };
     wants(h, "int8");
 }
@@ -338,7 +338,7 @@ fn field_names_match_case_insensitively_and_duplicates_merge() {
     let f = dir.join("c.json");
     std::fs::write(&f, r#"{"version":"1","NAME":"x","name":"y","INNER":{"a":1},"inner":{"b":2},"N":3,"n":4}"#).unwrap();
     let mut v = Names::default();
-    quick::LoadConfig(&f.to_string_lossy(), &NoEtcd::None, &mut v).unwrap();
+    quick::load_config(&f.to_string_lossy(), &NoEtcd::None, &mut v).unwrap();
     assert_eq!(v.version, "1");
     assert_eq!(v.n, 4, "the later duplicate replaces a scalar");
     assert_eq!(v.inner.len(), 2, "objects merge");

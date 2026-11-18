@@ -81,10 +81,10 @@ async fn resolve(host: &str, timeout: Duration) -> Result<Vec<String>> {
 }
 
 /// The process-wide caching DNS resolver (5 s lookup timeout).
-pub static globalDNSCache: LazyLock<Arc<DnsCache>> = LazyLock::new(|| Arc::new(DnsCache::new(Duration::from_secs(5))));
+pub static GLOBAL_DNS_CACHE: LazyLock<Arc<DnsCache>> = LazyLock::new(|| Arc::new(DnsCache::new(Duration::from_secs(5))));
 
 // To4 - returns the 4 byte form of an IPv4 (or IPv4-mapped) address.
-pub fn ipTo4(ip: &IpAddr) -> Option<[u8; 4]> {
+pub fn ip_to4(ip: &IpAddr) -> Option<[u8; 4]> {
     match ip {
         IpAddr::V4(v4) => Some(v4.octets()),
         IpAddr::V6(v6) => v6.to_ipv4_mapped().map(|v| v.octets()),
@@ -98,7 +98,7 @@ pub fn ipTo4(ip: &IpAddr) -> Option<[u8; 4]> {
 /// first ip on the list. Subsequently this list helps us print
 /// a user friendly message with appropriate values.
 /// Last byte of the address (IPv4 or IPv6): the sort key of `sortIPs`.
-fn lastOctet(ip: &IpAddr) -> u8 {
+fn last_octet(ip: &IpAddr) -> u8 {
     match ip {
         IpAddr::V4(v4) => v4.octets()[3],
         IpAddr::V6(v6) => v6.octets()[15],
@@ -106,7 +106,7 @@ fn lastOctet(ip: &IpAddr) -> u8 {
 }
 
 /// sort.Slice less function of `sortIPs`: descending by last octet, loopback last.
-fn ipLess(a: &IpAddr, b: &IpAddr) -> bool {
+fn ip_less(a: &IpAddr, b: &IpAddr) -> bool {
     // This case is needed when all ips in the list
     // have same last octets, Following just ensures that
     // 127.0.0.1 is moved to the end of the list.
@@ -116,45 +116,45 @@ fn ipLess(a: &IpAddr, b: &IpAddr) -> bool {
     if b.is_loopback() {
         return true;
     }
-    lastOctet(a) > lastOctet(b)
+    last_octet(a) > last_octet(b)
 }
 
-fn ipOrdering(a: &IpAddr, b: &IpAddr) -> std::cmp::Ordering {
-    if ipLess(a, b) {
+fn ip_ordering(a: &IpAddr, b: &IpAddr) -> std::cmp::Ordering {
+    if ip_less(a, b) {
         std::cmp::Ordering::Less
-    } else if ipLess(b, a) {
+    } else if ip_less(b, a) {
         std::cmp::Ordering::Greater
     } else {
         std::cmp::Ordering::Equal
     }
 }
 
-pub fn sortIPs(ipList: Vec<String>) -> Vec<String> {
-    if ipList.len() == 1 {
-        return ipList;
+pub fn sort_i_ps(ip_list: Vec<String>) -> Vec<String> {
+    if ip_list.len() == 1 {
+        return ip_list;
     }
 
-    let mut ipV4s: Vec<IpAddr> = Vec::new();
-    let mut nonIPs: Vec<String> = Vec::new();
-    for ip in &ipList {
+    let mut ip_v4s: Vec<IpAddr> = Vec::new();
+    let mut non_i_ps: Vec<String> = Vec::new();
+    for ip in &ip_list {
         match ip.parse::<IpAddr>() {
-            Ok(nip) => ipV4s.push(nip),
-            Err(_) => nonIPs.push(ip.clone()),
+            Ok(nip) => ip_v4s.push(nip),
+            Err(_) => non_i_ps.push(ip.clone()),
         }
     }
 
-    ipV4s.sort_by(ipOrdering);
+    ip_v4s.sort_by(ip_ordering);
 
-    let mut out = nonIPs;
-    out.extend(ipV4s.iter().map(|ip| ip.to_string()));
+    let mut out = non_i_ps;
+    out.extend(ip_v4s.iter().map(|ip| ip.to_string()));
     out
 }
 
 /// isHostIP - helper for validating if the provided arg is an ip address.
-pub fn isHostIP(ipAddress: &str) -> bool {
-    let mut host = match net::split_host_port(ipAddress) {
+pub fn is_host_ip(ip_address: &str) -> bool {
+    let mut host = match net::split_host_port(ip_address) {
         Ok((host, _)) => host.to_string(),
-        Err(_) => ipAddress.to_string(),
+        Err(_) => ip_address.to_string(),
     };
     // Strip off IPv6 zone information.
     if let Some(i) = host.find('%') {
@@ -165,7 +165,7 @@ pub fn isHostIP(ipAddress: &str) -> bool {
 
 // isDomainName reports whether s is a usable DNS name the way miekg/dns IsDomainName is liberal about it: only
 // the label lengths (1..=63 bytes) and the packed length (at most 256 bytes) are checked; "." is the root.
-pub fn isDomainName(s: &str) -> bool {
+pub fn is_domain_name(s: &str) -> bool {
     let name = s.strip_suffix('.').unwrap_or(s);
     if name.is_empty() {
         return true;
@@ -207,30 +207,30 @@ mod tests {
 
     #[test]
     fn is_host_ip_accepts_literals_with_port_and_zone() {
-        assert!(isHostIP("127.0.0.1"));
-        assert!(isHostIP("127.0.0.1:9000"));
-        assert!(isHostIP("::1"));
-        assert!(isHostIP("[fe80::1%eth0]:9000"));
-        assert!(!isHostIP("localhost"));
-        assert!(!isHostIP("example.com:9000"));
+        assert!(is_host_ip("127.0.0.1"));
+        assert!(is_host_ip("127.0.0.1:9000"));
+        assert!(is_host_ip("::1"));
+        assert!(is_host_ip("[fe80::1%eth0]:9000"));
+        assert!(!is_host_ip("localhost"));
+        assert!(!is_host_ip("example.com:9000"));
     }
 
     #[test]
     fn sort_ips_prefers_higher_last_octet_and_puts_loopback_last() {
-        let got = sortIPs(vec!["127.0.0.1".into(), "192.168.1.5".into(), "10.0.0.20".into()]);
+        let got = sort_i_ps(vec!["127.0.0.1".into(), "192.168.1.5".into(), "10.0.0.20".into()]);
         assert_eq!(got, vec!["10.0.0.20", "192.168.1.5", "127.0.0.1"]);
-        assert_eq!(sortIPs(vec!["only".into()]), vec!["only"]);
+        assert_eq!(sort_i_ps(vec!["only".into()]), vec!["only"]);
     }
 
     #[test]
     fn sort_ips_keeps_non_ip_entries_first() {
-        let got = sortIPs(vec!["10.0.0.1".into(), "node-a".into(), "10.0.0.9".into()]);
+        let got = sort_i_ps(vec!["10.0.0.1".into(), "node-a".into(), "10.0.0.9".into()]);
         assert_eq!(got, vec!["node-a", "10.0.0.9", "10.0.0.1"]);
     }
 
     #[test]
     fn sort_ips_orders_native_ipv6_addresses_by_last_byte_instead_of_panicking() {
-        let got = sortIPs(vec!["2001:db8::1".into(), "2001:db8::2".into(), "::1".into()]);
+        let got = sort_i_ps(vec!["2001:db8::1".into(), "2001:db8::2".into(), "::1".into()]);
         assert_eq!(got, vec!["2001:db8::2", "2001:db8::1", "::1"]);
     }
 }

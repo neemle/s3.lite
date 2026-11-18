@@ -8,14 +8,14 @@ use s3lite_ctx::Ctx;
 // The tier name is part of the identity: configuring a new backend under a
 // different name must not make an old free record point at it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct tierRemoteTuple {
-    pub Tier: String,
-    pub Object: String,
-    pub VersionID: String,
+pub(crate) struct TierRemoteTuple {
+    pub tier: String,
+    pub object: String,
+    pub version_id: String,
 }
 
-impl tierRemoteTuple {
-    pub fn equal(&self, other: &tierRemoteTuple) -> bool {
+impl TierRemoteTuple {
+    pub fn equal(&self, other: &TierRemoteTuple) -> bool {
         self == other
     }
 }
@@ -24,36 +24,36 @@ impl tierRemoteTuple {
 // tuple. Cleanup must not delete the same version ID on another drive where
 // it may name a different tuple.
 #[derive(Clone)]
-pub(crate) struct tierFreeRecord {
+pub(crate) struct TierFreeRecord {
     pub disk: Arc<dyn StorageAPI>,
     pub info: FileInfo,
-    pub Tuple: tierRemoteTuple,
+    pub tuple: TierRemoteTuple,
 }
 
 #[derive(Default)]
-pub(crate) struct tierHistory {
-    pub liveTuples: Vec<tierRemoteTuple>,
-    pub free: Vec<tierFreeRecord>,
+pub(crate) struct TierHistory {
+    pub live_tuples: Vec<TierRemoteTuple>,
+    pub free: Vec<TierFreeRecord>,
 }
 
-pub(crate) fn tierOwnershipUnavailable(bucket: &str, object: &str, err: Error) -> Error {
+pub(crate) fn tier_ownership_unavailable(bucket: &str, object: &str, err: Error) -> Error {
     // TODO(port): Go wraps both errTierOwnershipUnavailable and InsufficientReadQuorum with %w
     anyhow!(
         "{} for {}/{}: {}: {}",
         TierOwnershipError::TierOwnershipUnavailable,
         bucket,
-        decodeDirObject(object),
+        decode_dir_object(object),
         err,
         InsufficientReadQuorum {
-            Bucket: bucket.to_string(),
-            Object: decodeDirObject(object),
-            Err: Some(anyhow::Error::new(ErasureError::ReadQuorum).into()),
-            Type: RQInconsistentMeta,
+            bucket: bucket.to_string(),
+            object: decode_dir_object(object),
+            err: Some(anyhow::Error::new(ErasureError::ReadQuorum).into()),
+            type_: RQ_INCONSISTENT_META,
         }
     )
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // tierOwnership reads every drive in every pool and retains the transition
     // evidence of every metadata revision. It deliberately does not use
     // objectVersions or lifecycleEventsAllPools: those APIs merge duplicate
@@ -64,21 +64,21 @@ impl erasureServerPools {
     // reference or an unreadable drive prevents remote deletion. Matching free
     // records are returned so the caller can remove only the records that name
     // this exact remote tuple.
-    pub(crate) async fn tierOwnership(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<(bool, Vec<tierFreeRecord>)> {
+    pub(crate) async fn tier_ownership(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: TierRemoteTuple) -> Result<(bool, Vec<TierFreeRecord>)> {
         let mut live = false;
-        let mut free: Vec<tierFreeRecord> = Vec::new();
-        let history = self.readTierHistory(ctx, bucket, object).await?;
+        let mut free: Vec<TierFreeRecord> = Vec::new();
+        let history = self.read_tier_history(ctx, bucket, object).await?;
         for record in &history.free {
-            if record.Tuple.equal(&tuple) {
+            if record.tuple.equal(&tuple) {
                 free.push(record.clone());
             }
         }
-        for liveTuple in &history.liveTuples {
+        for live_tuple in &history.live_tuples {
             // Incomplete transition fields cannot prove that this is a different
             // remote object. Keep the cleanup record until they are resolved.
-            if (liveTuple.Tier.is_empty() || liveTuple.Tier == tuple.Tier)
-                && (liveTuple.Object.is_empty() || liveTuple.Object == tuple.Object)
-                && (liveTuple.VersionID.is_empty() || tuple.VersionID.is_empty() || liveTuple.VersionID == tuple.VersionID)
+            if (live_tuple.tier.is_empty() || live_tuple.tier == tuple.tier)
+                && (live_tuple.object.is_empty() || live_tuple.object == tuple.object)
+                && (live_tuple.version_id.is_empty() || tuple.version_id.is_empty() || live_tuple.version_id == tuple.version_id)
             {
                 live = true;
                 break;
@@ -90,19 +90,19 @@ impl erasureServerPools {
     // readTierHistory is the full per-drive metadata scan used by both remote
     // cleanup and delete-all. It keeps every live tuple so a hidden older version
     // or a minority-drive revision cannot be discarded by a winner merge.
-    pub(crate) async fn readTierHistory(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<tierHistory> {
-        let mut history = tierHistory::default();
-        if self.serverPools.is_empty() {
-            return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
+    pub(crate) async fn read_tier_history(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<TierHistory> {
+        let mut history = TierHistory::default();
+        if self.server_pools.is_empty() {
+            return Err(tier_ownership_unavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
         }
 
-        for p in self.serverPools.iter() {
-            let set = p.getHashedSet(object);
-            let disks = set.getDisks().clone();
+        for p in self.server_pools.iter() {
+            let set = p.get_hashed_set(object);
+            let disks = set.get_disks().clone();
             if disks.is_empty() {
-                return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
+                return Err(tier_ownership_unavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
             }
-            let (raws, mut errs) = readAllRawFileInfo(&disks, bucket, object, false).await;
+            let (raws, mut errs) = read_all_raw_file_info(&disks, bucket, object, false).await;
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
@@ -113,34 +113,34 @@ impl erasureServerPools {
                         continue;
                     }
                     Some(err) => {
-                        return Err(tierOwnershipUnavailable(bucket, object, err));
+                        return Err(tier_ownership_unavailable(bucket, object, err));
                     }
                 }
 
-                let mut xl = xlMetaV2::default();
-                if let Err(err) = xl.LoadOrConvert(raws[drive].Buf.as_deref().unwrap_or_default()) {
-                    return Err(tierOwnershipUnavailable(bucket, object, err));
+                let mut xl = XlMetaV2::default();
+                if let Err(err) = xl.load_or_convert(raws[drive].buf.as_deref().unwrap_or_default()) {
+                    return Err(tier_ownership_unavailable(bucket, object, err));
                 }
-                let versions = match xl.ListVersions(bucket, object, false) {
+                let versions = match xl.list_versions(bucket, object, false) {
                     Ok(v) => v,
-                    Err(err) => return Err(tierOwnershipUnavailable(bucket, object, err)),
+                    Err(err) => return Err(tier_ownership_unavailable(bucket, object, err)),
                 };
                 for fi in versions {
-                    let got = tierRemoteTuple {
-                        Tier: fi.TransitionTier.clone(),
-                        Object: fi.TransitionedObjName.clone(),
-                        VersionID: fi.TransitionVersionID.clone(),
+                    let got = TierRemoteTuple {
+                        tier: fi.transition_tier.clone(),
+                        object: fi.transitioned_obj_name.clone(),
+                        version_id: fi.transition_version_id.clone(),
                     };
-                    if fi.TierFreeVersion() {
-                        history.free.push(tierFreeRecord {
+                    if fi.tier_free_version() {
+                        history.free.push(TierFreeRecord {
                             disk: disks[drive].clone().unwrap(),
                             info: fi,
-                            Tuple: got,
+                            tuple: got,
                         });
                         continue;
                     }
-                    if tierRefusesDeleteAll(false, &fi.TransitionStatus, &fi.TransitionTier, &fi.TransitionedObjName) {
-                        history.liveTuples.push(got);
+                    if tier_refuses_delete_all(false, &fi.transition_status, &fi.transition_tier, &fi.transitioned_obj_name) {
+                        history.live_tuples.push(got);
                     }
                 }
             }
@@ -153,20 +153,20 @@ impl erasureServerPools {
     // free-record cleanup. A failed remote delete leaves every matching record as
     // the durable retry point. A remote not-found is successful and still allows
     // record cleanup.
-    pub(crate) async fn deleteTierTuple(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
-        let object = encodeDirObject(object);
-        let lk = self.NewObjectNSLock(bucket, &object);
-        let lkctx = lk.GetLock(ctx, &self.deps.delete_operation_timeout).await?;
-        let ctx = lkctx.Context();
-        let res = self.deleteTierTupleLocked(&ctx, bucket, &object, tuple).await;
-        lk.Unlock(lkctx); // defer lk.Unlock(lkctx)
+    pub(crate) async fn delete_tier_tuple(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: TierRemoteTuple) -> Result<()> {
+        let object = encode_dir_object(object);
+        let lk = self.new_object_ns_lock(bucket, &object);
+        let lkctx = lk.get_lock(ctx, &self.deps.delete_operation_timeout).await?;
+        let ctx = lkctx.context();
+        let res = self.delete_tier_tuple_locked(&ctx, bucket, &object, tuple).await;
+        lk.unlock_exclusive(lkctx); // defer lk.Unlock(lkctx)
         res
     }
 
     // deleteTierTupleLocked is the same sequence for callers that already hold
     // the object's writer lock, such as a delete-all purge.
-    pub(crate) async fn deleteTierTupleLocked(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: tierRemoteTuple) -> Result<()> {
-        let (live, records) = self.tierOwnership(ctx, bucket, object, tuple.clone()).await?;
+    pub(crate) async fn delete_tier_tuple_locked(&self, ctx: &Ctx, bucket: &str, object: &str, tuple: TierRemoteTuple) -> Result<()> {
+        let (live, records) = self.tier_ownership(ctx, bucket, object, tuple.clone()).await?;
         if live {
             return Err(anyhow::Error::new(TierOwnershipError::TierStillReferenced));
         }
@@ -175,24 +175,24 @@ impl erasureServerPools {
             // it must not delete a remote object after the free record is gone.
             return Ok(());
         }
-        if tuple.Tier.is_empty() || tuple.Object.is_empty() {
-            return Err(tierOwnershipUnavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
+        if tuple.tier.is_empty() || tuple.object.is_empty() {
+            return Err(tier_ownership_unavailable(bucket, object, anyhow::Error::new(TierOwnershipError::TierOwnershipUnavailable)));
         }
-        deleteTierRemote(self.deps.tiers, ctx, tuple.clone()).await?;
+        delete_tier_remote(self.deps.tiers, ctx, tuple.clone()).await?;
 
         // Only the captured drives may lose these records. The storage operation
         // also checks the free marker and tuple, so a stale cleanup cannot remove
         // a different revision with the same local version ID.
         for record in &records {
             let mut fi = FileInfo {
-                VersionID: record.info.VersionID.clone(),
-                TransitionTier: tuple.Tier.clone(),
-                TransitionedObjName: tuple.Object.clone(),
-                TransitionVersionID: tuple.VersionID.clone(),
+                version_id: record.info.version_id.clone(),
+                transition_tier: tuple.tier.clone(),
+                transitioned_obj_name: tuple.object.clone(),
+                transition_version_id: tuple.version_id.clone(),
                 ..Default::default()
             };
-            fi.SetTierFreeVersion();
-            let err = record.disk.DeleteVersion(ctx, StoragePath::new(bucket.to_string(), object.to_string()), fi, DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions::default() }).await;
+            fi.set_tier_free_version();
+            let err = record.disk.delete_version(ctx, StoragePath::new(bucket.to_string(), object.to_string()), fi, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await;
             if let Err(err) = err
                 && !s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) {
                     return Err(err);
@@ -202,11 +202,11 @@ impl erasureServerPools {
     }
 }
 
-pub(crate) async fn deleteTierRemote(tiers: &TiersState, ctx: &Ctx, tuple: tierRemoteTuple) -> Result<()> {
-    let err = deleteObjectFromRemoteTier(tiers, ctx, &tuple.Object, &tuple.VersionID, &tuple.Tier).await;
+pub(crate) async fn delete_tier_remote(tiers: &TiersState, ctx: &Ctx, tuple: TierRemoteTuple) -> Result<()> {
+    let err = delete_object_from_remote_tier(tiers, ctx, &tuple.object, &tuple.version_id, &tuple.tier).await;
     match err {
         Ok(()) => Ok(()),
-        Err(err) if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) => Ok(()),
+        Err(err) if is_err_object_not_found(&err) || is_err_version_not_found(&err) => Ok(()),
         Err(err) => Err(err),
     }
 }

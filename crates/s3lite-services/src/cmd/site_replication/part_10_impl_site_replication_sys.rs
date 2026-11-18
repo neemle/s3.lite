@@ -14,45 +14,45 @@ use super::*;
 
 impl SiteReplicationSys {
     /// RemovePeerCluster - removes one or more clusters from site replication configuration.
-    pub async fn RemovePeerCluster(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<admin_types::ReplicateRemoveStatus> {
+    pub async fn remove_peer_cluster(&self, repl: &ReplState, object_api: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<admin_types::ReplicateRemoveStatus> {
         // NOTE: Go returns (st, err) where both may be set; here a returned Err drops the status.
-        if !self.isEnabled() {
-            return Err(errSRNotEnabled.clone().into());
+        if !self.is_enabled() {
+            return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
-        let info = match self.GetClusterInfo().await {
+        let info = match self.get_cluster_info().await {
             Ok(i) => i,
-            Err(err) => return Err(errSRBackendIssue(err)),
+            Err(err) => return Err(err_sr_backend_issue(err)),
         };
-        let mut peerMap: HashMap<String, admin_types::PeerInfo> = HashMap::new();
-        let mut peerByID: HashMap<String, admin_types::PeerInfo> = HashMap::with_capacity(info.Sites.len());
-        let mut rmvEndpoints: Vec<String> = Vec::new();
-        let mut siteNames = rreq.SiteNames.clone();
-        let mut updatedPeers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
+        let mut peer_map: HashMap<String, admin_types::PeerInfo> = HashMap::new();
+        let mut peer_by_id: HashMap<String, admin_types::PeerInfo> = HashMap::with_capacity(info.sites.len());
+        let mut rmv_endpoints: Vec<String> = Vec::new();
+        let mut site_names = rreq.site_names.clone();
+        let mut updated_peers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
 
-        for pi in info.Sites.iter() {
-            updatedPeers.insert(pi.DeploymentID.clone(), pi.clone());
-            peerByID.insert(pi.DeploymentID.clone(), pi.clone());
-            peerMap.insert(pi.Name.clone(), pi.clone());
-            if rreq.RemoveAll {
-                siteNames.push(pi.Name.clone());
+        for pi in info.sites.iter() {
+            updated_peers.insert(pi.deployment_id.clone(), pi.clone());
+            peer_by_id.insert(pi.deployment_id.clone(), pi.clone());
+            peer_map.insert(pi.name.clone(), pi.clone());
+            if rreq.remove_all {
+                site_names.push(pi.name.clone());
             }
         }
-        for s in siteNames.iter() {
-            let Some(pinfo) = peerMap.get(s) else {
-                return Err(errSRConfigMissingError(anyhow::Error::new(SrConfigError::MissingConfig)));
+        for s in site_names.iter() {
+            let Some(pinfo) = peer_map.get(s) else {
+                return Err(err_sr_config_missing_error(anyhow::Error::new(SrConfigError::MissingConfig)));
             };
-            rmvEndpoints.push(pinfo.Endpoint.clone());
-            updatedPeers.remove(&pinfo.DeploymentID);
+            rmv_endpoints.push(pinfo.endpoint.clone());
+            updated_peers.remove(&pinfo.deployment_id);
         }
-        let mut errs: HashMap<String, Result<()>> = HashMap::with_capacity(info.Sites.len());
+        let mut errs: HashMap<String, Result<()>> = HashMap::with_capacity(info.sites.len());
 
         let mut wg = Vec::new();
-        for v in info.Sites.iter() {
-            if v.DeploymentID == self.deployment_id() {
-                let rmvEndpoints = &rmvEndpoints;
+        for v in info.sites.iter() {
+            if v.deployment_id == self.deployment_id() {
+                let rmv_endpoints = &rmv_endpoints;
                 wg.push(
                     async move {
-                        let err = self.RemoveRemoteTargetsForEndpoint(repl, objectAPI, rmvEndpoints, false).await;
+                        let err = self.remove_remote_targets_for_endpoint(repl, object_api, rmv_endpoints, false).await;
                         Some((self.deployment_id(), err))
                     }
                     .boxed(),
@@ -63,21 +63,21 @@ impl SiteReplicationSys {
             wg.push(
                 async move {
                     let pi = v;
-                    let siteClient = match self.getSiteClient(&pi.DeploymentID).await {
+                    let site_client = match self.get_site_client(&pi.deployment_id).await {
                         Ok(c) => c,
                         Err(err) => {
-                            return Some((pi.DeploymentID.clone(), Err(errSRPeerResp(anyhow!("unable to create site client for {}: {}", pi.Name, err)))));
+                            return Some((pi.deployment_id.clone(), Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", pi.name, err)))));
                         }
                     };
                     // set the requesting site's deploymentID for verification of peer request
                     let mut req = rreq.clone();
-                    req.RequestingDepID = self.deployment_id();
-                    if let Err(err) = siteClient.remove_peer(&req).await {
+                    req.requesting_dep_id = self.deployment_id();
+                    if let Err(err) = site_client.remove_peer(&req).await {
                         if s3lite_errkit::has(&err, &SrConfigError::MissingConfig) {
                             // ignore if peer is already removed.
                             return None;
                         }
-                        return Some((pi.DeploymentID.clone(), Err(errSRPeerResp(anyhow!("unable to update peer {}: {}", pi.Name, err)))));
+                        return Some((pi.deployment_id.clone(), Err(err_sr_peer_resp(anyhow!("unable to update peer {}: {}", pi.name, err)))));
                     }
                     None
                 }
@@ -88,188 +88,188 @@ impl SiteReplicationSys {
             errs.insert(k, e);
         }
 
-        let mut errdID = String::new();
-        let selfTgtsDeleted = errs.get(&self.deployment_id()).is_none_or(|e| e.is_ok()); // true if all remote targets and replication config cleared successfully on local cluster
+        let mut errd_id = String::new();
+        let self_tgts_deleted = errs.get(&self.deployment_id()).is_none_or(|e| e.is_ok()); // true if all remote targets and replication config cleared successfully on local cluster
 
-        for (dID, err) in errs.iter() {
+        for (d_id, err) in errs.iter() {
             if let Err(err) = err {
-                if !rreq.RemoveAll && !selfTgtsDeleted {
+                if !rreq.remove_all && !self_tgts_deleted {
                     // TODO(port): Go also returns the partial status alongside this error
-                    return Err(errSRPeerResp(anyhow!("unable to update peer {}: {}", peerByID[dID].Name, err)));
+                    return Err(err_sr_peer_resp(anyhow!("unable to update peer {}: {}", peer_by_id[d_id].name, err)));
                 }
-                errdID = dID.clone();
+                errd_id = d_id.clone();
             }
         }
 
         // force local config to be cleared even if peers failed since the remote targets are deleted
         // by now from the replication config and user intended to forcibly clear all site replication
-        if rreq.RemoveAll {
-            if let Err(err) = self.removeFromDisk().await {
+        if rreq.remove_all {
+            if let Err(err) = self.remove_from_disk().await {
                 return Ok(admin_types::ReplicateRemoveStatus {
-                    Status: admin_types::ReplicateRemoveStatusPartial.to_string(),
-                    ErrDetail: format!("unable to remove cluster-replication state on local: {err}"),
+                    status: admin_types::REPLICATE_REMOVE_STATUS_PARTIAL.to_string(),
+                    err_detail: format!("unable to remove cluster-replication state on local: {err}"),
                     ..Default::default()
                 });
             }
-            if !errdID.is_empty() {
-                let err = &errs[&errdID];
+            if !errd_id.is_empty() {
+                let err = &errs[&errd_id];
                 return Ok(admin_types::ReplicateRemoveStatus {
-                    Status: admin_types::ReplicateRemoveStatusPartial.to_string(),
-                    ErrDetail: err.as_ref().err().map_or_default(std::string::ToString::to_string),
+                    status: admin_types::REPLICATE_REMOVE_STATUS_PARTIAL.to_string(),
+                    err_detail: err.as_ref().err().map_or_default(std::string::ToString::to_string),
                     ..Default::default()
                 });
             }
             return Ok(admin_types::ReplicateRemoveStatus {
-                Status: admin_types::ReplicateRemoveStatusSuccess.to_string(),
+                status: admin_types::REPLICATE_REMOVE_STATUS_SUCCESS.to_string(),
                 ..Default::default()
             });
         }
 
         // Update cluster state
-        let mut state = srState::default();
-        if updatedPeers.len() > 1 {
-            state = srState {
-                Name: info.Name.clone(),
-                Peers: updatedPeers,
-                ServiceAccountAccessKey: info.ServiceAccountAccessKey.clone(),
+        let mut state = SrState::default();
+        if updated_peers.len() > 1 {
+            state = SrState {
+                name: info.name.clone(),
+                peers: updated_peers,
+                service_account_access_key: info.service_account_access_key.clone(),
                 ..Default::default()
             };
         }
-        self.saveToDisk(state).await?;
+        self.save_to_disk(state).await?;
 
         let mut st = admin_types::ReplicateRemoveStatus {
-            Status: admin_types::ReplicateRemoveStatusSuccess.to_string(),
+            status: admin_types::REPLICATE_REMOVE_STATUS_SUCCESS.to_string(),
             ..Default::default()
         };
-        if let Some(Err(e)) = errs.get(&errdID) {
-            st.Status = admin_types::ReplicateRemoveStatusPartial.to_string();
-            st.ErrDetail = e.to_string();
+        if let Some(Err(e)) = errs.get(&errd_id) {
+            st.status = admin_types::REPLICATE_REMOVE_STATUS_PARTIAL.to_string();
+            st.err_detail = e.to_string();
         }
         Ok(st)
     }
 
     /// InternalRemoveReq - sends an unlink request to peer cluster to remove one or more sites
     /// from the site replication configuration.
-    pub async fn InternalRemoveReq(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<()> {
-        let (snapshot, ok) = self.stateSnapshot();
+    pub async fn internal_remove_req(&self, repl: &ReplState, object_api: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<()> {
+        let (snapshot, ok) = self.state_snapshot();
         if !ok {
-            return Err(errSRNotEnabled.clone().into());
+            return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
-        if !rreq.RequestingDepID.is_empty() {
+        if !rreq.requesting_dep_id.is_empty() {
             // validate if requesting site is still part of site replication
-            let mut foundRequestor = false;
-            for p in snapshot.Peers.values() {
-                if p.DeploymentID == rreq.RequestingDepID {
-                    foundRequestor = true;
+            let mut found_requestor = false;
+            for p in snapshot.peers.values() {
+                if p.deployment_id == rreq.requesting_dep_id {
+                    found_requestor = true;
                     break;
                 }
             }
-            if !foundRequestor {
-                return Err(errSRRequestorNotFound.clone().into());
+            if !found_requestor {
+                return Err(ERR_SR_REQUESTOR_NOT_FOUND.clone().into());
             }
         }
 
-        let mut ourName = String::new();
-        let mut peerMap: HashMap<String, admin_types::PeerInfo> = HashMap::new();
-        let mut updatedPeers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
-        let mut siteNames = rreq.SiteNames.clone();
+        let mut our_name = String::new();
+        let mut peer_map: HashMap<String, admin_types::PeerInfo> = HashMap::new();
+        let mut updated_peers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
+        let mut site_names = rreq.site_names.clone();
 
-        for p in snapshot.Peers.values() {
-            peerMap.insert(p.Name.clone(), p.clone());
-            if p.DeploymentID == self.deployment_id() {
-                ourName = p.Name.clone();
+        for p in snapshot.peers.values() {
+            peer_map.insert(p.name.clone(), p.clone());
+            if p.deployment_id == self.deployment_id() {
+                our_name = p.name.clone();
             }
-            updatedPeers.insert(p.DeploymentID.clone(), p.clone());
-            if rreq.RemoveAll {
-                siteNames.push(p.Name.clone());
+            updated_peers.insert(p.deployment_id.clone(), p.clone());
+            if rreq.remove_all {
+                site_names.push(p.name.clone());
             }
         }
-        let mut rmvEndpoints: Vec<String> = Vec::new();
-        let mut unlinkSelf = false;
+        let mut rmv_endpoints: Vec<String> = Vec::new();
+        let mut unlink_self = false;
 
-        for s in siteNames.iter() {
-            let Some(info) = peerMap.get(s) else { return Err(anyhow::Error::new(SrConfigError::MissingConfig)) };
-            if info.DeploymentID == self.deployment_id() {
-                unlinkSelf = true;
+        for s in site_names.iter() {
+            let Some(info) = peer_map.get(s) else { return Err(anyhow::Error::new(SrConfigError::MissingConfig)) };
+            if info.deployment_id == self.deployment_id() {
+                unlink_self = true;
                 continue;
             }
-            updatedPeers.remove(&info.DeploymentID);
-            rmvEndpoints.push(info.Endpoint.clone());
+            updated_peers.remove(&info.deployment_id);
+            rmv_endpoints.push(info.endpoint.clone());
         }
-        self.RemoveRemoteTargetsForEndpoint(repl, objectAPI, &rmvEndpoints, unlinkSelf).await?;
-        let mut state = srState::default();
-        if !unlinkSelf {
-            state = srState {
-                Name: snapshot.Name.clone(),
-                Peers: updatedPeers,
-                ServiceAccountAccessKey: snapshot.ServiceAccountAccessKey.clone(),
+        self.remove_remote_targets_for_endpoint(repl, object_api, &rmv_endpoints, unlink_self).await?;
+        let mut state = SrState::default();
+        if !unlink_self {
+            state = SrState {
+                name: snapshot.name.clone(),
+                peers: updated_peers,
+                service_account_access_key: snapshot.service_account_access_key.clone(),
                 ..Default::default()
             };
         }
 
-        if let Err(err) = self.saveToDisk(state).await {
-            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")));
+        if let Err(err) = self.save_to_disk(state).await {
+            return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {our_name}: {err}")));
         }
         Ok(())
     }
 
     /// RemoveRemoteTargetsForEndpoint removes replication targets corresponding to endpoint
-    pub(crate) async fn RemoveRemoteTargetsForEndpoint(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, endpoints: &[String], unlinkSelf: bool) -> Result<()> {
-        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", admin_types::ReplicationService.as_ref());
+    pub(crate) async fn remove_remote_targets_for_endpoint(&self, repl: &ReplState, object_api: &Arc<dyn ObjectLayer>, endpoints: &[String], unlink_self: bool) -> Result<()> {
+        let targets = repl.bucket_target_sys.list_targets(&GLOBAL_CONTEXT, "", admin_types::REPLICATION_SERVICE.as_ref());
         let mut m: HashMap<String, admin_types::BucketTarget> = HashMap::new();
         for t in targets.iter() {
             for endpoint in endpoints.iter() {
                 let ep = url::Url::parse(endpoint).unwrap();
-                if t.Endpoint == urlHost(&ep) && t.Secure == (ep.scheme() == "https") && t.Type == admin_types::ReplicationService {
-                    m.insert(t.Arn.clone(), t.clone());
+                if t.endpoint == url_host(&ep) && t.secure == (ep.scheme() == "https") && t.type_ == admin_types::REPLICATION_SERVICE {
+                    m.insert(t.arn.clone(), t.clone());
                 }
             }
             // all remote targets from self are to be delinked
-            if unlinkSelf {
-                m.insert(t.Arn.clone(), t.clone());
+            if unlink_self {
+                m.insert(t.arn.clone(), t.clone());
             }
         }
-        let buckets = match objectAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await {
+        let buckets = match object_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await {
             Ok(b) => b,
-            Err(err) => return Err(errSRBackendIssue(err)),
+            Err(err) => return Err(err_sr_backend_issue(err)),
         };
 
         for b in buckets.iter() {
-            let (mut config, _) = match self.deps().buckets.bucket_metadata_sys.GetReplicationConfig(&GlobalContext, &b.Name).await {
+            let (mut config, _) = match self.deps().buckets.bucket_metadata_sys.get_replication_config(&GLOBAL_CONTEXT, &b.name).await {
                 Ok((c, t)) => ((*c).clone(), t),
                 Err(err) => {
                     if let Some(e) = s3lite_errkit::find::<_, BucketReplicationConfigNotFound>(&err)
-                        && e.Bucket == b.Name {
+                        && e.bucket == b.name {
                             continue;
                         }
                     return Err(err);
                 }
             };
-            let mut nRules: Vec<sreplication::Rule> = Vec::new();
-            for r in config.Rules.iter() {
-                if !m.contains_key(&r.Destination.Bucket) {
-                    nRules.push(r.clone());
+            let mut n_rules: Vec<sreplication::Rule> = Vec::new();
+            for r in config.rules.iter() {
+                if !m.contains_key(&r.destination.bucket) {
+                    n_rules.push(r.clone());
                 }
             }
-            if !nRules.is_empty() {
-                config.Rules = nRules;
-                let configData = xml_Marshal(&config)?;
-                self.deps().buckets.bucket_metadata_sys.Update(&GlobalContext, &b.Name, bucketReplicationConfig, configData).await?;
+            if !n_rules.is_empty() {
+                config.rules = n_rules;
+                let config_data = xml_marshal(&config)?;
+                self.deps().buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, &b.name, BUCKET_REPLICATION_CONFIG, config_data).await?;
             } else {
-                self.deps().buckets.bucket_metadata_sys.Delete(&GlobalContext, &b.Name, bucketReplicationConfig).await?;
+                self.deps().buckets.bucket_metadata_sys.delete(&GLOBAL_CONTEXT, &b.name, BUCKET_REPLICATION_CONFIG).await?;
             }
         }
         for (arn, t) in m.iter() {
-            if let Err(err) = repl.bucket_target_sys.RemoveTarget(&GlobalContext, &t.SourceBucket, arn).await {
+            if let Err(err) = repl.bucket_target_sys.remove_target(&GLOBAL_CONTEXT, &t.source_bucket, arn).await {
                 if let Some(e) = s3lite_errkit::find::<_, BucketRemoteTargetNotFound>(&err)
-                    && e.Bucket == t.SourceBucket {
+                    && e.bucket == t.source_bucket {
                         continue;
                     }
                 return Err(err);
             }
-            let targets = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &t.SourceBucket)?;
-            let tgtBytes = serde_json::to_vec(&targets)?;
-            self.deps().buckets.bucket_metadata_sys.Update(&GlobalContext, &t.SourceBucket, bucketTargetsFile, tgtBytes).await?;
+            let targets = repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &t.source_bucket)?;
+            let tgt_bytes = serde_json::to_vec(&targets)?;
+            self.deps().buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, &t.source_bucket, BUCKET_TARGETS_FILE, tgt_bytes).await?;
         }
         Ok(())
     }
@@ -277,84 +277,84 @@ impl SiteReplicationSys {
 
 // Other helpers
 
-pub(crate) fn getSiteClient(deps: SrDeps, endpoint: &str, accessKey: &str, secretKey: &str) -> Result<SiteClient> {
-    let epURL = url::Url::parse(endpoint)?;
-    if deps.repl.bucket_target_sys.isOffline(&epURL) {
+pub(crate) fn get_site_client(deps: SrDeps, endpoint: &str, access_key: &str, secret_key: &str) -> Result<SiteClient> {
+    let ep_url = url::Url::parse(endpoint)?;
+    if deps.repl.bucket_target_sys.is_offline(&ep_url) {
         return Err(RemoteTargetConnectionErr {
-            Endpoint: epURL.to_string(),
-            Err: Some(anyhow!("remote target is offline for endpoint {epURL}").into()), ..Default::default()
+            endpoint: ep_url.to_string(),
+            err: Some(anyhow!("remote target is offline for endpoint {ep_url}").into()), ..Default::default()
         }
         .into());
     }
-    SiteClient::dial(deps, epURL.scheme(), &urlHost(&epURL), accessKey, secretKey)
+    SiteClient::dial(deps, ep_url.scheme(), &url_host(&ep_url), access_key, secret_key)
 }
 
-pub(crate) fn getS3Client(repl: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
-    let ep = url::Url::parse(&pc.Endpoint)?;
-    if repl.bucket_target_sys.isOffline(&ep) {
+pub(crate) fn get_s3_client(repl: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
+    let ep = url::Url::parse(&pc.endpoint)?;
+    if repl.bucket_target_sys.is_offline(&ep) {
         return Err(RemoteTargetConnectionErr {
-            Endpoint: ep.to_string(),
-            Err: Some(anyhow!("remote target is offline for endpoint {ep}").into()), ..Default::default()
+            endpoint: ep.to_string(),
+            err: Some(anyhow!("remote target is offline for endpoint {ep}").into()), ..Default::default()
         }
         .into());
     }
 
-    s3_client::New(
-        &urlHost(&ep),
+    s3_client::new(
+        &url_host(&ep),
         s3_client::Options {
-            Creds: credentials::NewStaticV4(&pc.AccessKey, &pc.SecretKey, ""),
-            Secure: ep.scheme() == "https",
-            Transport: (), // TODO(compile): admin_types Options.Transport is Arc<reqwest::Client>; the global is a dyn net_http::RoundTripper
+            creds: credentials::new_static_v4(&pc.access_key, &pc.secret_key, ""),
+            secure: ep.scheme() == "https",
+            transport: (), // TODO(compile): admin_types Options.Transport is Arc<reqwest::Client>; the global is a dyn net_http::RoundTripper
             ..Default::default()
         },
     )
 }
 
-pub(crate) fn getPriorityHelper(replicationConfig: &replication::Config) -> i32 {
-    let mut maxPrio = 0;
-    for rule in replicationConfig.Rules.iter() {
-        if rule.Priority > maxPrio {
-            maxPrio = rule.Priority;
+pub(crate) fn get_priority_helper(replication_config: &replication::Config) -> i32 {
+    let mut max_prio = 0;
+    for rule in replication_config.rules.iter() {
+        if rule.priority > max_prio {
+            max_prio = rule.priority;
         }
     }
 
     // leave some gaps in priority numbers for flexibility
-    maxPrio + 10
+    max_prio + 10
 }
 
 /// returns a slice with site names participating in site replciation but unspecified while adding
 /// a new site.
-pub(crate) fn getMissingSiteNames(oldDeps: &set::StringSet, newDeps: &set::StringSet, currSites: &[admin_types::PeerInfo]) -> Vec<String> {
-    let diff = oldDeps.Difference(newDeps);
-    let mut diffSlc: Vec<String> = Vec::new();
-    for v in currSites.iter() {
-        if diff.Contains(&v.DeploymentID) {
-            diffSlc.push(v.Name.clone());
+pub(crate) fn get_missing_site_names(old_deps: &set::StringSet, new_deps: &set::StringSet, curr_sites: &[admin_types::PeerInfo]) -> Vec<String> {
+    let diff = old_deps.difference(new_deps);
+    let mut diff_slc: Vec<String> = Vec::new();
+    for v in curr_sites.iter() {
+        if diff.includes(&v.deployment_id) {
+            diff_slc.push(v.name.clone());
         }
     }
-    diffSlc
+    diff_slc
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srBucketMetaInfo {
-    pub SRBucketInfo: admin_types::SRBucketInfo,
-    pub DeploymentID: String,
+pub(crate) struct SrBucketMetaInfo {
+    pub sr_bucket_info: admin_types::SRBucketInfo,
+    pub deployment_id: String,
 }
-impl std::ops::Deref for srBucketMetaInfo {
+impl std::ops::Deref for SrBucketMetaInfo {
     type Target = admin_types::SRBucketInfo;
     fn deref(&self) -> &Self::Target {
-        &self.SRBucketInfo
+        &self.sr_bucket_info
     }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srPolicy {
-    pub SRIAMPolicy: admin_types::SRIAMPolicy,
-    pub DeploymentID: String,
+pub(crate) struct SrPolicy {
+    pub sriam_policy: admin_types::SRIAMPolicy,
+    pub deployment_id: String,
 }
-impl std::ops::Deref for srPolicy {
+impl std::ops::Deref for SrPolicy {
     type Target = admin_types::SRIAMPolicy;
     fn deref(&self) -> &Self::Target {
-        &self.SRIAMPolicy
+        &self.sriam_policy
     }
 }

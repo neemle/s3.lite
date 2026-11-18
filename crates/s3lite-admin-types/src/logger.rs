@@ -16,36 +16,36 @@ pub struct LogMask(pub u64);
 
 // madmin-go api-log.go: LogMaskSrv = 1 << iota, then one bit per level, LogMaskAll = (1 << iota) - 1 (iota = 7
 // there).
-pub const LogMaskSrv: LogMask = LogMask(1 << 0); // Deprecated Jan 2024
-pub const LogMaskApplication: LogMask = LogMask(1 << 1); // Deprecated Jan 2024
-pub const LogMaskFatal: LogMask = LogMask(1 << 2);
-pub const LogMaskWarning: LogMask = LogMask(1 << 3);
-pub const LogMaskError: LogMask = LogMask(1 << 4);
-pub const LogMaskEvent: LogMask = LogMask(1 << 5);
-pub const LogMaskInfo: LogMask = LogMask(1 << 6);
-pub const LogMaskAll: LogMask = LogMask((1 << 7) - 1);
+pub const LOG_MASK_SRV: LogMask = LogMask(1 << 0); // Deprecated Jan 2024
+pub const LOG_MASK_APPLICATION: LogMask = LogMask(1 << 1); // Deprecated Jan 2024
+pub const LOG_MASK_FATAL: LogMask = LogMask(1 << 2);
+pub const LOG_MASK_WARNING: LogMask = LogMask(1 << 3);
+pub const LOG_MASK_ERROR: LogMask = LogMask(1 << 4);
+pub const LOG_MASK_EVENT: LogMask = LogMask(1 << 5);
+pub const LOG_MASK_INFO: LogMask = LogMask(1 << 6);
+pub const LOG_MASK_ALL: LogMask = LogMask((1 << 7) - 1);
 
 impl LogMask {
     /// Contains returns whether all bits in `other` are present in m.
-    pub fn Contains(&self, other: LogMask) -> bool {
+    pub fn includes(&self, other: LogMask) -> bool {
         self.0 & other.0 == other.0
     }
 
     /// Mask returns the mask as uint64.
-    pub fn Mask(&self) -> u64 {
+    pub fn mask(&self) -> u64 {
         self.0
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let mut v: Vec<&str> = Vec::new();
-        if self.0 & LogMaskSrv.0 != 0 {
+        if self.0 & LOG_MASK_SRV.0 != 0 {
             v.push("minio");
         }
-        if self.0 & LogMaskApplication.0 != 0 {
+        if self.0 & LOG_MASK_APPLICATION.0 != 0 {
             v.push("application");
         }
-        let levels = [(LogMaskFatal, "fatal"), (LogMaskWarning, "warning"), (LogMaskError, "error")];
-        for (m, n) in levels.into_iter().chain([(LogMaskEvent, "event"), (LogMaskInfo, "info")]) {
+        let levels = [(LOG_MASK_FATAL, "fatal"), (LOG_MASK_WARNING, "warning"), (LOG_MASK_ERROR, "error")];
+        for (m, n) in levels.into_iter().chain([(LOG_MASK_EVENT, "event"), (LOG_MASK_INFO, "info")]) {
             if self.0 & m.0 != 0 {
                 v.push(n);
             }
@@ -56,7 +56,7 @@ impl LogMask {
 
 impl std::fmt::Display for LogMask {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -78,7 +78,7 @@ impl PartialEq<u64> for LogMask {
 }
 
 impl crate::internal::pubsub::Maskable for LogMask {
-    fn Mask(&self) -> u64 {
+    fn mask(&self) -> u64 {
         self.0
     }
 }
@@ -88,33 +88,33 @@ impl crate::internal::pubsub::Maskable for LogMask {
 #[serde(transparent)]
 pub struct LogKind(pub String);
 
-pub const LogKindSrv: &str = "MINIO";
-pub const LogKindApplication: &str = "APPLICATION";
-pub const LogKindAll: &str = "ALL";
+pub const LOG_KIND_SRV: &str = "MINIO";
+pub const LOG_KIND_APPLICATION: &str = "APPLICATION";
+pub const LOG_KIND_ALL: &str = "ALL";
 
 // Log levels (kinds of individual log entries).
-pub const LogKindFatal: &str = "FATAL";
-pub const LogKindWarning: &str = "WARNING";
-pub const LogKindError: &str = "ERROR";
-pub const LogKindEvent: &str = "EVENT";
-pub const LogKindInfo: &str = "INFO";
+pub const LOG_KIND_FATAL: &str = "FATAL";
+pub const LOG_KIND_WARNING: &str = "WARNING";
+pub const LOG_KIND_ERROR: &str = "ERROR";
+pub const LOG_KIND_EVENT: &str = "EVENT";
+pub const LOG_KIND_INFO: &str = "INFO";
 
 impl LogKind {
     /// LogMask returns the mask based on the kind; any other kind (also LogKindAll) is LogMaskAll.
-    pub fn LogMask(&self) -> LogMask {
+    pub fn log_mask(&self) -> LogMask {
         match self.0.as_str() {
-            LogKindSrv => LogMaskSrv,
-            LogKindApplication => LogMaskApplication,
-            LogKindFatal => LogMaskFatal,
-            LogKindWarning => LogMaskWarning,
-            LogKindError => LogMaskError,
-            LogKindEvent => LogMaskEvent,
-            LogKindInfo => LogMaskInfo,
-            _ => LogMaskAll,
+            LOG_KIND_SRV => LOG_MASK_SRV,
+            LOG_KIND_APPLICATION => LOG_MASK_APPLICATION,
+            LOG_KIND_FATAL => LOG_MASK_FATAL,
+            LOG_KIND_WARNING => LOG_MASK_WARNING,
+            LOG_KIND_ERROR => LOG_MASK_ERROR,
+            LOG_KIND_EVENT => LOG_MASK_EVENT,
+            LOG_KIND_INFO => LOG_MASK_INFO,
+            _ => LOG_MASK_ALL,
         }
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.clone()
     }
 }
@@ -144,9 +144,9 @@ pub mod log {
     #[serde(default)]
     pub struct ObjectVersion {
         #[serde(rename = "objectName")]
-        pub ObjectName: String,
+        pub object_name: String,
         #[serde(rename = "versionId", skip_serializing_if = "String::is_empty")]
-        pub VersionID: String,
+        pub version_id: String,
     }
 
     /// Args - defines the arguments for the API.
@@ -154,13 +154,13 @@ pub mod log {
     #[serde(default)]
     pub struct Args {
         #[serde(rename = "bucket", skip_serializing_if = "String::is_empty")]
-        pub Bucket: String,
+        pub bucket: String,
         #[serde(rename = "object", skip_serializing_if = "String::is_empty")]
-        pub Object: String,
+        pub object: String,
         #[serde(rename = "versionId", skip_serializing_if = "String::is_empty")]
-        pub VersionID: String,
+        pub version_id: String,
         #[serde(rename = "objects", skip_serializing_if = "Vec::is_empty")]
-        pub Objects: Vec<ObjectVersion>,
+        pub objects: Vec<ObjectVersion>,
     }
 
     /// Trace - defines the trace.
@@ -168,11 +168,11 @@ pub mod log {
     #[serde(default)]
     pub struct Trace {
         #[serde(rename = "message", skip_serializing_if = "String::is_empty")]
-        pub Message: String,
+        pub message: String,
         #[serde(rename = "source", skip_serializing_if = "Vec::is_empty")]
-        pub Source: Vec<String>,
+        pub source: Vec<String>,
         #[serde(rename = "variables", skip_serializing_if = "HashMap::is_empty")]
-        pub Variables: HashMap<String, serde_json::Value>,
+        pub variables: HashMap<String, serde_json::Value>,
     }
 
     /// API - defines the api type and its args.
@@ -180,9 +180,9 @@ pub mod log {
     #[serde(default)]
     pub struct API {
         #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
-        pub Name: String,
+        pub name: String,
         #[serde(rename = "args", skip_serializing_if = "Option::is_none")]
-        pub Args: Option<Args>,
+        pub args: Option<Args>,
     }
 
     /// Entry - defines fields and values of each log entry.
@@ -190,52 +190,52 @@ pub mod log {
     #[serde(default)]
     pub struct Entry {
         #[serde(rename = "site", skip_serializing_if = "String::is_empty")]
-        pub Site: String,
+        pub site: String,
         #[serde(rename = "deploymentid", skip_serializing_if = "String::is_empty")]
-        pub DeploymentID: String,
+        pub deployment_id: String,
         #[serde(rename = "level")]
-        pub Level: String,
+        pub level: String,
         #[serde(rename = "errKind", skip_serializing_if = "String::is_empty")]
-        pub LogKind: String,
+        pub log_kind: String,
         #[serde(rename = "time")]
-        pub Time: Timestamp,
+        pub time: Timestamp,
         #[serde(rename = "api", skip_serializing_if = "Option::is_none")]
-        pub API: Option<API>,
+        pub api: Option<API>,
         #[serde(rename = "remotehost", skip_serializing_if = "String::is_empty")]
-        pub RemoteHost: String,
+        pub remote_host: String,
         #[serde(rename = "host", skip_serializing_if = "String::is_empty")]
-        pub Host: String,
+        pub host: String,
         #[serde(rename = "requestHost", skip_serializing_if = "String::is_empty")]
-        pub RequestHost: String,
+        pub request_host: String,
         #[serde(rename = "requestNode", skip_serializing_if = "String::is_empty")]
-        pub RequestNode: String,
+        pub request_node: String,
         #[serde(rename = "requestID", skip_serializing_if = "String::is_empty")]
-        pub RequestID: String,
+        pub request_id: String,
         #[serde(rename = "userAgent", skip_serializing_if = "String::is_empty")]
-        pub UserAgent: String,
+        pub user_agent: String,
         #[serde(rename = "message", skip_serializing_if = "String::is_empty")]
-        pub Message: String,
+        pub message: String,
         #[serde(rename = "error", skip_serializing_if = "Option::is_none")]
-        pub Trace: Option<Trace>,
+        pub trace: Option<Trace>,
     }
 
     impl Default for Entry {
         fn default() -> Self {
             Entry {
-                Site: String::new(),
-                RequestHost: String::new(),
-                RequestNode: String::new(),
-                DeploymentID: String::new(),
-                Level: String::new(),
-                LogKind: String::new(),
-                Time: Timestamp::default(),
-                API: None,
-                RemoteHost: String::new(),
-                Host: String::new(),
-                RequestID: String::new(),
-                UserAgent: String::new(),
-                Message: String::new(),
-                Trace: None,
+                site: String::new(),
+                request_host: String::new(),
+                request_node: String::new(),
+                deployment_id: String::new(),
+                level: String::new(),
+                log_kind: String::new(),
+                time: Timestamp::default(),
+                api: None,
+                remote_host: String::new(),
+                host: String::new(),
+                request_id: String::new(),
+                user_agent: String::new(),
+                message: String::new(),
+                trace: None,
             }
         }
     }
@@ -245,32 +245,32 @@ pub mod log {
     #[serde(default)]
     pub struct Info {
         #[serde(flatten)]
-        pub Entry: Entry,
+        pub entry: Entry,
         #[serde(rename = "ConsoleMsg")]
-        pub ConsoleMsg: String,
+        pub console_msg: String,
         // no omitempty: `"node":""` is written for a single node deployment
         #[serde(rename = "node")]
-        pub NodeName: String,
+        pub node_name: String,
     }
 
     impl Info {
         /// Mask returns the mask based on the error level.
-        pub fn Mask(&self) -> u64 {
-            LogKind(self.Entry.Level.clone()).LogMask().Mask()
+        pub fn mask(&self) -> u64 {
+            LogKind(self.entry.level.clone()).log_mask().mask()
         }
 
         /// SendLog returns true if log pertains to node specified in args.
-        pub fn SendLog(&self, node: &str, logKind: LogMask) -> bool {
-            if logKind.Contains(LogKind(self.Entry.Level.clone()).LogMask()) {
-                return node.is_empty() || (self.NodeName.eq_ignore_ascii_case(node) && !self.Entry.Time.is_zero());
+        pub fn send_log(&self, node: &str, log_kind: LogMask) -> bool {
+            if log_kind.includes(LogKind(self.entry.level.clone()).log_mask()) {
+                return node.is_empty() || (self.node_name.eq_ignore_ascii_case(node) && !self.entry.time.is_zero());
             }
             false
         }
     }
 
     impl crate::internal::pubsub::Maskable for Info {
-        fn Mask(&self) -> u64 {
-            Info::Mask(self)
+        fn mask(&self) -> u64 {
+            Info::mask(self)
         }
     }
 }
@@ -289,9 +289,9 @@ pub mod audit {
     #[serde(default)]
     pub struct ObjectVersion {
         #[serde(rename = "objectName")]
-        pub ObjectName: String,
+        pub object_name: String,
         #[serde(rename = "versionId", skip_serializing_if = "String::is_empty")]
-        pub VersionID: String,
+        pub version_id: String,
     }
 
     /// EntryAPI is the anonymous `API` struct of Entry.
@@ -299,31 +299,31 @@ pub mod audit {
     #[serde(default)]
     pub struct EntryAPI {
         #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
-        pub Name: String,
+        pub name: String,
         #[serde(rename = "bucket", skip_serializing_if = "String::is_empty")]
-        pub Bucket: String,
+        pub bucket: String,
         #[serde(rename = "object", skip_serializing_if = "String::is_empty")]
-        pub Object: String,
+        pub object: String,
         #[serde(rename = "objects", skip_serializing_if = "Vec::is_empty")]
-        pub Objects: Vec<ObjectVersion>,
+        pub objects: Vec<ObjectVersion>,
         #[serde(rename = "status", skip_serializing_if = "String::is_empty")]
-        pub Status: String,
+        pub status: String,
         #[serde(rename = "statusCode", skip_serializing_if = "is_zero_i32")]
-        pub StatusCode: i32,
+        pub status_code: i32,
         #[serde(rename = "rx")]
-        pub InputBytes: i64,
+        pub input_bytes: i64,
         #[serde(rename = "tx")]
-        pub OutputBytes: i64,
+        pub output_bytes: i64,
         #[serde(rename = "txHeaders", skip_serializing_if = "is_zero_i64")]
-        pub HeaderBytes: i64,
+        pub header_bytes: i64,
         #[serde(rename = "timeToFirstByte", skip_serializing_if = "String::is_empty")]
-        pub TimeToFirstByte: String,
+        pub time_to_first_byte: String,
         #[serde(rename = "timeToFirstByteInNS", skip_serializing_if = "String::is_empty")]
-        pub TimeToFirstByteInNS: String,
+        pub time_to_first_byte_in_ns: String,
         #[serde(rename = "timeToResponse", skip_serializing_if = "String::is_empty")]
-        pub TimeToResponse: String,
+        pub time_to_response: String,
         #[serde(rename = "timeToResponseInNS", skip_serializing_if = "String::is_empty")]
-        pub TimeToResponseInNS: String,
+        pub time_to_response_in_ns: String,
     }
 
     fn is_zero_i32(v: &i32) -> bool {
@@ -338,75 +338,75 @@ pub mod audit {
     #[serde(default)]
     pub struct Entry {
         #[serde(rename = "version")]
-        pub Version: String,
+        pub version: String,
         #[serde(rename = "deploymentid", skip_serializing_if = "String::is_empty")]
-        pub DeploymentID: String,
+        pub deployment_id: String,
         #[serde(rename = "siteName", skip_serializing_if = "String::is_empty")]
-        pub SiteName: String,
+        pub site_name: String,
         #[serde(rename = "time")]
-        pub Time: Timestamp,
+        pub time: Timestamp,
         #[serde(rename = "event")]
-        pub Event: String,
+        pub event: String,
         // Class of audit message - S3, admin ops, bucket management
         #[serde(rename = "type", skip_serializing_if = "String::is_empty")]
-        pub Type: String,
+        pub type_: String,
         // Trigger: "incoming" / "internal" / ...
         #[serde(rename = "trigger")]
-        pub Trigger: String,
+        pub trigger: String,
         #[serde(rename = "api")]
-        pub API: EntryAPI,
+        pub api: EntryAPI,
         #[serde(rename = "remotehost", skip_serializing_if = "String::is_empty")]
-        pub RemoteHost: String,
+        pub remote_host: String,
         #[serde(rename = "requestID", skip_serializing_if = "String::is_empty")]
-        pub RequestID: String,
+        pub request_id: String,
         #[serde(rename = "userAgent", skip_serializing_if = "String::is_empty")]
-        pub UserAgent: String,
+        pub user_agent: String,
         #[serde(rename = "requestPath", skip_serializing_if = "String::is_empty")]
-        pub ReqPath: String,
+        pub req_path: String,
         #[serde(rename = "requestHost", skip_serializing_if = "String::is_empty")]
-        pub ReqHost: String,
+        pub req_host: String,
         #[serde(rename = "requestClaims", skip_serializing_if = "HashMap::is_empty")]
-        pub ReqClaims: HashMap<String, serde_json::Value>,
+        pub req_claims: HashMap<String, serde_json::Value>,
         #[serde(rename = "requestQuery", skip_serializing_if = "HashMap::is_empty")]
-        pub ReqQuery: HashMap<String, String>,
+        pub req_query: HashMap<String, String>,
         #[serde(rename = "requestHeader", skip_serializing_if = "HashMap::is_empty")]
-        pub ReqHeader: HashMap<String, String>,
+        pub req_header: HashMap<String, String>,
         #[serde(rename = "responseHeader", skip_serializing_if = "HashMap::is_empty")]
-        pub RespHeader: HashMap<String, String>,
+        pub resp_header: HashMap<String, String>,
         #[serde(rename = "tags", skip_serializing_if = "HashMap::is_empty")]
-        pub Tags: HashMap<String, serde_json::Value>,
+        pub tags: HashMap<String, serde_json::Value>,
         #[serde(rename = "accessKey", skip_serializing_if = "String::is_empty")]
-        pub AccessKey: String,
+        pub access_key: String,
         #[serde(rename = "parentUser", skip_serializing_if = "String::is_empty")]
-        pub ParentUser: String,
+        pub parent_user: String,
         #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-        pub Error: String,
+        pub error: String,
     }
 
     impl Default for Entry {
         fn default() -> Self {
             Entry {
-                Version: String::new(),
-                DeploymentID: String::new(),
-                SiteName: String::new(),
-                Time: Timestamp::default(),
-                Event: String::new(),
-                Type: String::new(),
-                Trigger: String::new(),
-                API: EntryAPI::default(),
-                RemoteHost: String::new(),
-                RequestID: String::new(),
-                UserAgent: String::new(),
-                ReqPath: String::new(),
-                ReqHost: String::new(),
-                ReqClaims: HashMap::new(),
-                ReqQuery: HashMap::new(),
-                ReqHeader: HashMap::new(),
-                RespHeader: HashMap::new(),
-                Tags: HashMap::new(),
-                AccessKey: String::new(),
-                ParentUser: String::new(),
-                Error: String::new(),
+                version: String::new(),
+                deployment_id: String::new(),
+                site_name: String::new(),
+                time: Timestamp::default(),
+                event: String::new(),
+                type_: String::new(),
+                trigger: String::new(),
+                api: EntryAPI::default(),
+                remote_host: String::new(),
+                request_id: String::new(),
+                user_agent: String::new(),
+                req_path: String::new(),
+                req_host: String::new(),
+                req_claims: HashMap::new(),
+                req_query: HashMap::new(),
+                req_header: HashMap::new(),
+                resp_header: HashMap::new(),
+                tags: HashMap::new(),
+                access_key: String::new(),
+                parent_user: String::new(),
+                error: String::new(),
             }
         }
     }

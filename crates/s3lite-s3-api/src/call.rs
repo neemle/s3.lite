@@ -4,9 +4,9 @@
 //! operation that authenticates by itself (POST object) fills in the identity in between.
 use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::miscutil::UTCNow;
-use s3lite_kernel::domain::kernel::objnames::{path2BucketObject, sysReservedBucket};
-use s3lite_services::cmd::{getResource, mustGetRequestID, AppState, ReqHead};
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
+use s3lite_kernel::domain::kernel::objnames::{path2_bucket_object, SYS_RESERVED_BUCKET};
+use s3lite_services::cmd::{get_resource, must_get_request_id, AppState, ReqHead};
 use s3lite_time::Timestamp;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
@@ -31,9 +31,9 @@ pub(crate) struct Call {
 impl Call {
     pub(crate) fn begin(state: &'static AppState, req: &axum::extract::Request) -> Call {
         let head = Arc::new(head_of(req.method(), req.uri(), req.headers(), &conn_of(req.extensions())));
-        let started = UTCNow();
+        let started = utc_now();
         Call {
-            id: mustGetRequestID(started),
+            id: must_get_request_id(started),
             started,
             clock: Instant::now(),
             state,
@@ -64,7 +64,7 @@ impl Call {
         if let Some(p) = self.prepared.get() {
             return p.ctx.clone();
         }
-        let path = self.head.url.Path.trim_start_matches('/');
+        let path = self.head.url.path.trim_start_matches('/');
         let (bucket, object) = path.split_once('/').unwrap_or((path, ""));
         new_ctx(self.state, "Unknown", (bucket, object), &self.head, Some(self.id.clone()))
     }
@@ -77,9 +77,9 @@ impl Call {
     /// The bucket and the object the request names (path style, or virtual-host style under one of the configured domains).
     pub(crate) fn target(&self) -> (String, String) {
         let domains = self.state.rt.domain_names.read().clone();
-        let path = &self.head.url.Path;
-        let resource = getResource(path, &self.head.host, &domains).unwrap_or_else(|_| path.clone());
-        path2BucketObject(&resource)
+        let path = &self.head.url.path;
+        let resource = get_resource(path, &self.head.host, &domains).unwrap_or_else(|_| path.clone());
+        path2_bucket_object(&resource)
     }
 
     /// The bucket the request names.
@@ -95,13 +95,13 @@ impl Call {
 
 /// The per-bucket statistics count a request of an existing bucket (the check of `collectAPIStats`).
 fn counts_for_bucket(state: &AppState, bucket: &str) -> bool {
-    if bucket.is_empty() || bucket == sysReservedBucket {
+    if bucket.is_empty() || bucket == SYS_RESERVED_BUCKET {
         return false;
     }
     let sys = state.buckets.bucket_metadata_sys.read();
     let Some(sys) = sys.as_ref() else { return false };
-    let (meta, err) = sys.Get(bucket);
-    err.is_ok() && meta.Created.timestamp() > -62_135_596_800
+    let (meta, err) = sys.get_value(bucket);
+    err.is_ok() && meta.created.timestamp() > -62_135_596_800
 }
 
 /// What the layers of the front hand around: the call of the request.

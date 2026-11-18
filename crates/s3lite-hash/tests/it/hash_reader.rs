@@ -4,40 +4,40 @@ use s3lite_hash::internal::hash::{self, BadDigest, Options, SHA256Mismatch, Size
 use std::io::Read;
 
 fn reader(data: &[u8], size: i64, md5: &str, sha: &str) -> anyhow::Result<hash::Reader> {
-    hash::NewReader(&ctx(), src(data), size, md5, sha, size)
+    hash::new_reader(&ctx(), src(data), size, md5, sha, size)
 }
 
 #[test]
 fn computes_etag_and_passes_the_content_through() {
     let mut r = reader(DIGITS, 9, "", "").unwrap();
     assert_eq!(read_all(&mut r).unwrap(), DIGITS);
-    assert_eq!(r.ETag().String(), DIGITS_MD5);
-    assert_eq!(r.MD5Current(), hex::decode(DIGITS_MD5).unwrap());
-    assert_eq!((r.Size(), r.ActualSize()), (9, 9));
+    assert_eq!(r.e_tag().string(), DIGITS_MD5);
+    assert_eq!(r.md5_current(), hex::decode(DIGITS_MD5).unwrap());
+    assert_eq!((r.size(), r.actual_size()), (9, 9));
 }
 
 #[test]
 fn unknown_size_is_minus_one_and_still_hashes() {
-    let mut r = hash::NewReader(&ctx(), src(DIGITS), -1, "", "", -1).unwrap();
+    let mut r = hash::new_reader(&ctx(), src(DIGITS), -1, "", "", -1).unwrap();
     assert_eq!(read_all(&mut r).unwrap(), DIGITS);
-    assert_eq!(r.ETag().String(), DIGITS_MD5);
-    assert_eq!((r.Size(), r.ActualSize()), (-1, -1));
+    assert_eq!(r.e_tag().string(), DIGITS_MD5);
+    assert_eq!((r.size(), r.actual_size()), (-1, -1));
 }
 
 #[test]
 fn empty_content_hashes_to_the_well_known_empty_digests() {
     let mut r = reader(b"", 0, EMPTY_MD5, EMPTY_SHA256).unwrap();
     assert!(read_all(&mut r).unwrap().is_empty());
-    assert_eq!(r.ETag().String(), EMPTY_MD5);
-    assert_eq!(r.SHA256HexString(), EMPTY_SHA256);
+    assert_eq!(r.e_tag().string(), EMPTY_MD5);
+    assert_eq!(r.sha256_hex_string(), EMPTY_SHA256);
 }
 
 #[test]
 fn expected_md5_and_sha256_are_verified_at_eof() {
     let mut r = reader(b"abc", 3, "900150983cd24fb0d6963f7d28e17f72", ABC_SHA256).unwrap();
     assert_eq!(read_all(&mut r).unwrap(), b"abc");
-    assert_eq!(r.SHA256HexString(), ABC_SHA256);
-    assert_eq!(r.SHA256(), hex::decode(ABC_SHA256).unwrap());
+    assert_eq!(r.sha256_hex_string(), ABC_SHA256);
+    assert_eq!(r.sha256(), hex::decode(ABC_SHA256).unwrap());
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn md5_mismatch_reports_both_digests() {
     let mut r = reader(DIGITS, 9, HELLO_MD5, "").unwrap();
     let err = read_all(&mut r).expect_err("content differs");
     let bad = cause::<BadDigest>(&err).expect("BadDigest");
-    assert_eq!((bad.ExpectedMD5.as_str(), bad.CalculatedMD5.as_str()), (HELLO_MD5, DIGITS_MD5));
+    assert_eq!((bad.expected_md5.as_str(), bad.calculated_md5.as_str()), (HELLO_MD5, DIGITS_MD5));
 }
 
 #[test]
@@ -53,9 +53,9 @@ fn sha256_mismatch_reports_both_digests() {
     let mut r = reader(DIGITS, 9, "", ABC_SHA256).unwrap();
     let err = read_all(&mut r).expect_err("content differs");
     let bad = cause::<SHA256Mismatch>(&err).expect("SHA256Mismatch");
-    assert_eq!(bad.ExpectedSHA256, ABC_SHA256);
-    assert_eq!(bad.CalculatedSHA256.len(), 64);
-    assert_ne!(bad.CalculatedSHA256, ABC_SHA256);
+    assert_eq!(bad.expected_sha256, ABC_SHA256);
+    assert_eq!(bad.calculated_sha256.len(), 64);
+    assert_ne!(bad.calculated_sha256, ABC_SHA256);
 }
 
 #[test]
@@ -70,9 +70,9 @@ fn truncated_stream_fails_md5_and_sha256_verification() {
 #[test]
 fn invalid_hex_references_are_rejected_up_front() {
     let md5 = reader(DIGITS, 9, "not-hex", "").map(|_| ()).unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, BadDigest>(&md5).unwrap().ExpectedMD5, "not-hex");
+    assert_eq!(s3lite_errkit::find::<_, BadDigest>(&md5).unwrap().expected_md5, "not-hex");
     let sha = reader(DIGITS, 9, "", "zz").map(|_| ()).unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, SHA256Mismatch>(&sha).unwrap().ExpectedSHA256, "zz");
+    assert_eq!(s3lite_errkit::find::<_, SHA256Mismatch>(&sha).unwrap().expected_sha256, "zz");
 }
 
 #[test]
@@ -85,41 +85,41 @@ fn content_longer_than_the_declared_size_is_an_error() {
 #[test]
 fn expected_min_and_max_are_enforced_at_eof() {
     let r = reader(DIGITS, -1, "", "").unwrap();
-    r.SetExpectedMin(10);
+    r.set_expected_min(10);
     let err = read_all(&mut &r).expect_err("9 bytes < 10");
     let e = cause::<SizeTooSmall>(&err).expect("SizeTooSmall");
-    assert_eq!((e.Want, e.Got), (10, 9));
+    assert_eq!((e.want, e.got), (10, 9));
 
     let r = reader(DIGITS, -1, "", "").unwrap();
-    r.SetExpectedMax(5);
+    r.set_expected_max(5);
     let err = read_all(&mut &r).expect_err("9 bytes > 5");
     let e = cause::<SizeTooLarge>(&err).expect("SizeTooLarge");
-    assert_eq!((e.Want, e.Got), (5, 9));
+    assert_eq!((e.want, e.got), (5, 9));
 }
 
 #[test]
 fn expected_limits_inside_the_range_pass() {
     let r = reader(DIGITS, -1, "", "").unwrap();
-    r.SetExpectedMin(9);
-    r.SetExpectedMax(9);
+    r.set_expected_min(9);
+    r.set_expected_max(9);
     assert_eq!(read_all(&mut &r).unwrap(), DIGITS);
 }
 
 #[test]
 fn disabling_md5_keeps_the_declared_digest_and_computes_none() {
-    let opts = Options { MD5Hex: HELLO_MD5.to_string(), Size: 9, ActualSize: 9, DisableMD5: true, ..Default::default() };
-    let mut r = hash::NewReaderWithOpts(&ctx(), src(DIGITS), opts).unwrap();
+    let opts = Options { md5_hex: HELLO_MD5.to_string(), size: 9, actual_size: 9, disable_md5: true, ..Default::default() };
+    let mut r = hash::new_reader_with_opts(&ctx(), src(DIGITS), opts).unwrap();
     assert_eq!(read_all(&mut r).unwrap(), DIGITS, "no verification, the content passes");
-    assert!(r.ETag().0.is_empty(), "no md5 was computed");
-    assert_eq!(r.MD5Current(), hex::decode(HELLO_MD5).unwrap(), "the declared value is reported");
+    assert!(r.e_tag().0.is_empty(), "no md5 was computed");
+    assert_eq!(r.md5_current(), hex::decode(HELLO_MD5).unwrap(), "the declared value is reported");
 }
 
 #[test]
 fn forced_md5_is_reported_as_the_etag() {
-    let opts = Options { Size: 9, ActualSize: 9, ForceMD5: hex::decode(HELLO_MD5).unwrap(), ..Default::default() };
-    let mut r = hash::NewReaderWithOpts(&ctx(), src(DIGITS), opts).unwrap();
+    let opts = Options { size: 9, actual_size: 9, force_md5: hex::decode(HELLO_MD5).unwrap(), ..Default::default() };
+    let mut r = hash::new_reader_with_opts(&ctx(), src(DIGITS), opts).unwrap();
     assert_eq!(read_all(&mut r).unwrap(), DIGITS);
-    assert_eq!(r.ETag().String(), HELLO_MD5);
+    assert_eq!(r.e_tag().string(), HELLO_MD5);
 }
 
 #[test]
@@ -135,7 +135,7 @@ fn close_is_idempotent_and_an_arc_handle_reads_the_same_state() {
     let io = hash::ArcReaderIo(r.clone());
     let mut io = io;
     assert_eq!(read_all(&mut io).unwrap(), DIGITS);
-    assert_eq!(r.ETag().String(), DIGITS_MD5);
-    r.Close().unwrap();
-    r.Close().unwrap();
+    assert_eq!(r.e_tag().string(), DIGITS_MD5);
+    r.close().unwrap();
+    r.close().unwrap();
 }

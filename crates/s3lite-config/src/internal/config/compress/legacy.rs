@@ -4,36 +4,36 @@ use super::*;
 use crate::internal::config;
 
 // Legacy envs.
-pub(crate) const EnvCompress: &str = "S3LITE_COMPRESS";
-pub(crate) const EnvCompressMimeTypesLegacy1: &str = "S3LITE_COMPRESS_MIMETYPES";
+pub(crate) const ENV_COMPRESS: &str = "S3LITE_COMPRESS";
+pub(crate) const ENV_COMPRESS_MIME_TYPES_LEGACY1: &str = "S3LITE_COMPRESS_MIMETYPES";
 
 // These envs were wrong but we supported them for a long time
 // so keep them here to support existing deployments.
-pub(crate) const EnvCompressEnableLegacy: &str = "S3LITE_COMPRESS_ENABLE";
-pub(crate) const EnvCompressAllowEncryptionLegacy: &str = "S3LITE_COMPRESS_ALLOW_ENCRYPTION";
-pub(crate) const EnvCompressExtensionsLegacy: &str = "S3LITE_COMPRESS_EXTENSIONS";
-pub(crate) const EnvCompressMimeTypesLegacy2: &str = "S3LITE_COMPRESS_MIME_TYPES";
+pub(crate) const ENV_COMPRESS_ENABLE_LEGACY: &str = "S3LITE_COMPRESS_ENABLE";
+pub(crate) const ENV_COMPRESS_ALLOW_ENCRYPTION_LEGACY: &str = "S3LITE_COMPRESS_ALLOW_ENCRYPTION";
+pub(crate) const ENV_COMPRESS_EXTENSIONS_LEGACY: &str = "S3LITE_COMPRESS_EXTENSIONS";
+pub(crate) const ENV_COMPRESS_MIME_TYPES_LEGACY2: &str = "S3LITE_COMPRESS_MIME_TYPES";
 
 // SetCompressionConfig - One time migration code needed, for migrating from older config to new for Compression.
-pub fn SetCompressionConfig(s: &mut config::Config, cfg: Config) {
-    if !cfg.Enabled {
+pub fn set_compression_config(s: &mut config::Config, cfg: Config) {
+    if !cfg.enabled {
         // No need to save disabled settings in new config.
         return;
     }
-    s.entry(config::CompressionSubSys.to_string()).or_default().insert(config::Default.to_string(), config::KVS(vec![
+    s.entry(config::COMPRESSION_SUB_SYS.to_string()).or_default().insert(config::DEFAULT.to_string(), config::KVS(vec![
         config::KV {
-            Key: config::Enable.to_string(),
-            Value: config::EnableOn.to_string(),
+            key: config::ENABLE.to_string(),
+            value: config::ENABLE_ON.to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: Extensions.to_string(),
-            Value: cfg.Extensions.join(config::ValueSeparator),
+            key: EXTENSIONS.to_string(),
+            value: cfg.extensions.join(config::VALUE_SEPARATOR),
             ..Default::default()
         },
         config::KV {
-            Key: MimeTypes.to_string(),
-            Value: cfg.MimeTypes.join(config::ValueSeparator),
+            key: MIME_TYPES.to_string(),
+            value: cfg.mime_types.join(config::VALUE_SEPARATOR),
             ..Default::default()
         },
     ]));

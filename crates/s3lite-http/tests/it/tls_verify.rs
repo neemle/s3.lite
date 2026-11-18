@@ -4,7 +4,7 @@
 //! `grid: <local> re-connecting to <remote>: <text> (<type>) Sleeping <d> (3)`.
 //! Certificates (tests/fixtures/go_tls, EC P-256): ca1 signs valid / expired (2020) / san (other.example); ca2 signs ca2leaf.
 use rustls::pki_types::{pem::PemObject as _, CertificateDer, PrivateKeyDer};
-use s3lite_http::internal::http::{acceptTls, goErrType, goTlsConnectError, RootsClientConfig};
+use s3lite_http::internal::http::{accept_tls, go_err_type, go_tls_connect_error, roots_client_config};
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -35,8 +35,8 @@ async fn handshake(srv: Arc<rustls::ServerConfig>, host: &str, ca: &[u8]) -> any
         let _ = acceptor.accept(s).await;
     });
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).unwrap();
-    let cfg = Arc::new(RootsClientConfig(roots(ca)));
-    let r = tokio_rustls::TlsConnector::from(cfg).connect(name, c).await.map(|_| ()).map_err(goTlsConnectError);
+    let cfg = Arc::new(roots_client_config(roots(ca)));
+    let r = tokio_rustls::TlsConnector::from(cfg).connect(name, c).await.map(|_| ()).map_err(go_tls_connect_error);
     task.abort();
     r
 }
@@ -56,7 +56,7 @@ async fn valid_certificate_is_accepted() {
 async fn certificate_of_another_ca_is_an_unknown_authority() {
     let e = handshake(leaf!("ca2leaf"), "node2", CA1).await.unwrap_err();
     assert_eq!(e.to_string(), "tls: failed to verify certificate: x509: certificate signed by unknown authority");
-    assert_eq!(goErrType(&e), "*tls.CertificateVerificationError");
+    assert_eq!(go_err_type(&e), "*tls.CertificateVerificationError");
 }
 
 #[tokio::test]
@@ -87,17 +87,17 @@ async fn tls_client_against_a_plain_http_server() {
         let _ = s.shutdown().await;
     });
     let name = rustls::pki_types::ServerName::try_from("node2".to_string()).unwrap();
-    let cfg = Arc::new(RootsClientConfig(roots(CA1)));
-    let e = tokio_rustls::TlsConnector::from(cfg).connect(name, c).await.map(|_| ()).map_err(goTlsConnectError).unwrap_err();
+    let cfg = Arc::new(roots_client_config(roots(CA1)));
+    let e = tokio_rustls::TlsConnector::from(cfg).connect(name, c).await.map(|_| ()).map_err(go_tls_connect_error).unwrap_err();
     assert_eq!(e.to_string(), "tls: first record does not look like a TLS handshake");
-    assert_eq!(goErrType(&e), "tls.RecordHeaderError");
+    assert_eq!(go_err_type(&e), "tls.RecordHeaderError");
 }
 
 #[tokio::test]
 async fn plain_http_request_on_a_tls_port_gets_the_net_http_answer() {
     let (mut c, s) = tokio::io::duplex(16 << 10);
     c.write_all(b"GET /minio/health/live HTTP/1.1\r\nHost: node2\r\n\r\n").await.unwrap();
-    assert!(acceptTls(Box::new(s)).await.is_err());
+    assert!(accept_tls(Box::new(s)).await.is_err());
     let mut answer = String::new();
     c.read_to_string(&mut answer).await.unwrap();
     assert_eq!(answer, "HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n");
@@ -107,11 +107,11 @@ async fn plain_http_request_on_a_tls_port_gets_the_net_http_answer() {
 async fn tls_client_hello_is_accepted_after_the_peek() {
     let (c, s) = tokio::io::duplex(16 << 10);
     let name = rustls::pki_types::ServerName::try_from("node2".to_string()).unwrap();
-    let cfg = Arc::new(RootsClientConfig(roots(CA1)));
+    let cfg = Arc::new(roots_client_config(roots(CA1)));
     let client = tokio::spawn(async move {
         let _ = tokio_rustls::TlsConnector::from(cfg).connect(name, c).await;
     });
-    let start = acceptTls(Box::new(s)).await.unwrap();
+    let start = accept_tls(Box::new(s)).await.unwrap();
     assert_eq!(start.client_hello().server_name(), Some("node2"));
     client.abort();
 }

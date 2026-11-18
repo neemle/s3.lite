@@ -27,49 +27,51 @@ use std::path::Path;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // Redis constants
-pub const RedisFormat: &str = "format";
-pub const RedisAddress: &str = "address";
-pub const RedisPassword: &str = "password";
-pub const RedisUser: &str = "user";
-pub const RedisKey: &str = "key";
-pub const RedisQueueDir: &str = "queue_dir";
-pub const RedisQueueLimit: &str = "queue_limit";
+pub const REDIS_FORMAT: &str = "format";
+pub const REDIS_ADDRESS: &str = "address";
+pub const REDIS_PASSWORD: &str = "password";
+pub const REDIS_USER: &str = "user";
+pub const REDIS_KEY: &str = "key";
+pub const REDIS_QUEUE_DIR: &str = "queue_dir";
+pub const REDIS_QUEUE_LIMIT: &str = "queue_limit";
 
-pub const EnvRedisEnable: &str = "S3LITE_NOTIFY_REDIS_ENABLE";
-pub const EnvRedisFormat: &str = "S3LITE_NOTIFY_REDIS_FORMAT";
-pub const EnvRedisAddress: &str = "S3LITE_NOTIFY_REDIS_ADDRESS";
-pub const EnvRedisPassword: &str = "S3LITE_NOTIFY_REDIS_PASSWORD";
-pub const EnvRedisUser: &str = "S3LITE_NOTIFY_REDIS_USER";
-pub const EnvRedisKey: &str = "S3LITE_NOTIFY_REDIS_KEY";
-pub const EnvRedisQueueDir: &str = "S3LITE_NOTIFY_REDIS_QUEUE_DIR";
-pub const EnvRedisQueueLimit: &str = "S3LITE_NOTIFY_REDIS_QUEUE_LIMIT";
+pub const ENV_REDIS_ENABLE: &str = "S3LITE_NOTIFY_REDIS_ENABLE";
+pub const ENV_REDIS_FORMAT: &str = "S3LITE_NOTIFY_REDIS_FORMAT";
+pub const ENV_REDIS_ADDRESS: &str = "S3LITE_NOTIFY_REDIS_ADDRESS";
+pub const ENV_REDIS_PASSWORD: &str = "S3LITE_NOTIFY_REDIS_PASSWORD";
+pub const ENV_REDIS_USER: &str = "S3LITE_NOTIFY_REDIS_USER";
+pub const ENV_REDIS_KEY: &str = "S3LITE_NOTIFY_REDIS_KEY";
+pub const ENV_REDIS_QUEUE_DIR: &str = "S3LITE_NOTIFY_REDIS_QUEUE_DIR";
+pub const ENV_REDIS_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_REDIS_QUEUE_LIMIT";
 
 // RedisArgs - Redis target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct RedisArgs {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "format")]
-    pub Format: String,
+    pub format: String,
     #[serde(rename = "address")]
-    pub Addr: crate::pkg::net::Host,
+    pub addr: crate::pkg::net::Host,
     #[serde(rename = "password")]
-    pub Password: String,
+    pub password: String,
     #[serde(rename = "user")]
-    pub User: String,
+    pub user: String,
     #[serde(rename = "key")]
-    pub Key: String,
+    pub key: String,
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
     #[serde(rename = "queueLimit")]
-    pub QueueLimit: u64,
+    pub queue_limit: u64,
 }
 
 // RedisAccessEvent holds event log data and timestamp
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct RedisAccessEvent {
-    pub Event: Vec<event::Event>,
-    pub EventTime: String,
+    #[serde(rename = "Event")]
+    pub event: Vec<event::Event>,
+    #[serde(rename = "EventTime")]
+    pub event_time: String,
 }
 
 // TODO(port): redigo redis.Conn / redis.Pool -> `redis` crate; thin aliases kept so the structure matches.
@@ -79,55 +81,55 @@ pub type RedisConn = ::redis::Connection;
 // redigo redis.Pool: a small idle-connection pool (MaxIdle / IdleTimeout / Dial / TestOnBorrow).
 #[cfg(feature = "redis")]
 pub struct RedisPool {
-    pub MaxIdle: i32,
-    pub IdleTimeout: Duration,
-    pub Dial: Box<dyn Fn() -> Result<RedisConn> + Send + Sync>,
-    pub TestOnBorrow: Box<dyn Fn(&mut RedisConn, SystemTime) -> Result<()> + Send + Sync>,
+    pub max_idle: i32,
+    pub idle_timeout: Duration,
+    pub dial: Box<dyn Fn() -> Result<RedisConn> + Send + Sync>,
+    pub test_on_borrow: Box<dyn Fn(&mut RedisConn, SystemTime) -> Result<()> + Send + Sync>,
     idle: std::sync::Mutex<Vec<(RedisConn, SystemTime)>>,
     closed: std::sync::atomic::AtomicBool,
 }
 
 #[cfg(feature = "redis")]
 impl RedisPool {
-    pub fn New(
-        maxIdle: i32,
-        idleTimeout: Duration,
+    pub fn new(
+        max_idle: i32,
+        idle_timeout: Duration,
         dial: Box<dyn Fn() -> Result<RedisConn> + Send + Sync>,
-        testOnBorrow: Box<dyn Fn(&mut RedisConn, SystemTime) -> Result<()> + Send + Sync>,
+        test_on_borrow: Box<dyn Fn(&mut RedisConn, SystemTime) -> Result<()> + Send + Sync>,
     ) -> RedisPool {
-        RedisPool { MaxIdle: maxIdle, IdleTimeout: idleTimeout, Dial: dial, TestOnBorrow: testOnBorrow, idle: Default::default(), closed: Default::default() }
+        RedisPool { max_idle: max_idle, idle_timeout: idle_timeout, dial: dial, test_on_borrow: test_on_borrow, idle: Default::default(), closed: Default::default() }
     }
 
     // Get - returns an idle (health-checked) connection or dials a new one.  Unlike redigo, which hands out a
     // connection that reports the dial error on first use, a dial error is returned right away.
-    pub fn Get(&self) -> Result<RedisConn> {
+    pub fn get_value(&self) -> Result<RedisConn> {
         if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(anyhow!("redigo: get on closed pool"));
         }
         loop {
             let cand = self.idle.lock().unwrap().pop();
-            let Some((mut conn, lastUsed)) = cand else { return (self.Dial)() };
-            if self.IdleTimeout > Duration::ZERO && lastUsed + self.IdleTimeout < SystemTime::now() {
+            let Some((mut conn, last_used)) = cand else { return (self.dial)() };
+            if self.idle_timeout > Duration::ZERO && last_used + self.idle_timeout < SystemTime::now() {
                 continue; // stale, dropped (closed)
             }
-            if (self.TestOnBorrow)(&mut conn, lastUsed).is_ok() {
+            if (self.test_on_borrow)(&mut conn, last_used).is_ok() {
                 return Ok(conn);
             }
         }
     }
 
     // Put - returns a healthy connection to the pool (redigo conn.Close() on a pooled connection).
-    pub fn Put(&self, conn: RedisConn) {
+    pub fn put(&self, conn: RedisConn) {
         if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
             return;
         }
         let mut idle = self.idle.lock().unwrap();
-        if (idle.len() as i32) < self.MaxIdle {
+        if (idle.len() as i32) < self.max_idle {
             idle.push((conn, SystemTime::now()));
         }
     }
 
-    pub fn Close(&self) -> Result<()> {
+    pub fn close(&self) -> Result<()> {
         self.closed.store(true, std::sync::atomic::Ordering::SeqCst);
         self.idle.lock().unwrap().clear();
         Ok(())
@@ -136,24 +138,24 @@ impl RedisPool {
 
 impl RedisArgs {
     // Validate RedisArgs fields
-    pub fn Validate(&self) -> Result<()> {
-        if !self.Enable {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.enable {
             return Ok(());
         }
 
-        if self.Format != "" {
-            let f = self.Format.to_lowercase();
-            if f != event::NamespaceFormat && f != event::AccessFormat {
+        if self.format != "" {
+            let f = self.format.to_lowercase();
+            if f != event::NAMESPACE_FORMAT && f != event::ACCESS_FORMAT {
                 return Err(anyhow!("unrecognized format"));
             }
         }
 
-        if self.Key == "" {
+        if self.key == "" {
             return Err(anyhow!("empty key"));
         }
 
-        if self.QueueDir != ""
-            && !Path::new(&self.QueueDir).is_absolute() {
+        if self.queue_dir != ""
+            && !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
 
@@ -161,17 +163,17 @@ impl RedisArgs {
     }
 #[cfg(feature = "redis")]
 
-    pub fn validateFormat(&self, c: &mut RedisConn) -> Result<()> {
-        let typeAvailable: String = ::redis::cmd("TYPE").arg(&self.Key).query(c)?;
+    pub fn validate_format(&self, c: &mut RedisConn) -> Result<()> {
+        let type_available: String = ::redis::cmd("TYPE").arg(&self.key).query(c)?;
 
-        if typeAvailable != "none" {
-            let mut expectedType = "hash";
-            if self.Format == event::AccessFormat {
-                expectedType = "list";
+        if type_available != "none" {
+            let mut expected_type = "hash";
+            if self.format == event::ACCESS_FORMAT {
+                expected_type = "list";
             }
 
-            if typeAvailable != expectedType {
-                return Err(anyhow!("expected type {expectedType} does not match with available type {typeAvailable}"));
+            if type_available != expected_type {
+                return Err(anyhow!("expected type {expected_type} does not match with available type {type_available}"));
             }
         }
 
@@ -182,151 +184,151 @@ impl RedisArgs {
 // RedisTarget - Redis target.
 #[cfg(feature = "redis")]
 pub struct RedisTarget {
-    pub initOnce: once::Init,
+    pub init_once: once::Init,
 
     pub id: event::TargetID,
     pub args: RedisArgs,
     pub pool: Option<Arc<RedisPool>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub firstPing: std::sync::atomic::AtomicBool,
-    pub loggerOnce: logger::LogOnce,
-    pub quitCh: tokio_util::sync::CancellationToken,
+    pub first_ping: std::sync::atomic::AtomicBool,
+    pub logger_once: logger::LogOnce,
+    pub quit_ch: tokio_util::sync::CancellationToken,
 }
 
 #[cfg(feature = "redis")]
 impl RedisTarget {
     // ID - returns target ID.
-    pub fn ID(&self) -> event::TargetID {
+    pub fn id(&self) -> event::TargetID {
         self.id.clone()
     }
 
     // Name - returns the Name of the target.
-    pub fn Name(&self) -> String {
-        self.ID().String()
+    pub fn name(&self) -> String {
+        self.id().string()
     }
 
     // Store returns any underlying store if set.
-    pub fn Store(&self) -> Option<&dyn store::Store<event::Event>> {
+    pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
         self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
     }
 
     // IsActive - Return true if target is up and active
-    pub fn IsActive(&self) -> Result<bool> {
+    pub fn is_active(&self) -> Result<bool> {
         self.init()?;
-        self.isActive()
+        self.check_active()
     }
 
-    pub fn isActive(&self) -> Result<bool> {
-        let mut conn = self.pool.as_ref().unwrap().Get()?;
+    pub fn check_active(&self) -> Result<bool> {
+        let mut conn = self.pool.as_ref().unwrap().get_value()?;
         // defer conn.Close() -> Drop
 
-        notConnectedIfRefused(pingRedis(&mut conn))?;
-        self.pool.as_ref().unwrap().Put(conn);
+        not_connected_if_refused(ping_redis(&mut conn))?;
+        self.pool.as_ref().unwrap().put(conn);
         Ok(true)
     }
 
     // Save - saves the events to the store if questore is configured, which will be replayed when the redis connection is active.
-    pub fn Save(&self, eventData: event::Event) -> Result<()> {
+    pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(st) = &self.store {
-            st.Put(eventData)?;
+            st.put(event_data)?;
             return Ok(());
         }
         self.init()?;
-        self.isActive()?;
-        self.send(eventData)
+        self.check_active()?;
+        self.send(event_data)
     }
 
     // send - sends an event to the redis.
-    pub fn send(&self, eventData: event::Event) -> Result<()> {
-        let mut conn = self.pool.as_ref().unwrap().Get()?;
+    pub fn send(&self, event_data: event::Event) -> Result<()> {
+        let mut conn = self.pool.as_ref().unwrap().get_value()?;
 
-        if self.args.Format == event::NamespaceFormat {
-            self.sendNamespace(&mut conn, &eventData)?;
+        if self.args.format == event::NAMESPACE_FORMAT {
+            self.send_namespace(&mut conn, &event_data)?;
         }
 
-        if self.args.Format == event::AccessFormat {
-            let data = serde_json::to_vec(&vec![RedisAccessEvent { Event: vec![eventData.clone()], EventTime: eventData.EventTime }])?;
-            ::redis::cmd("RPUSH").arg(&self.args.Key).arg(data).query::<()>(&mut conn)?;
+        if self.args.format == event::ACCESS_FORMAT {
+            let data = serde_json::to_vec(&vec![RedisAccessEvent { event: vec![event_data.clone()], event_time: event_data.event_time }])?;
+            ::redis::cmd("RPUSH").arg(&self.args.key).arg(data).query::<()>(&mut conn)?;
         }
 
-        self.pool.as_ref().unwrap().Put(conn);
+        self.pool.as_ref().unwrap().put(conn);
         Ok(())
     }
 
     // The namespace format: a hash of the objects, the removal of an object deletes its field.
-    fn sendNamespace(&self, conn: &mut RedisConn, eventData: &event::Event) -> Result<()> {
-        let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
-        let key = format!("{}{}{}", eventData.S3.Bucket.Name, "/", objectName);
+    fn send_namespace(&self, conn: &mut RedisConn, event_data: &event::Event) -> Result<()> {
+        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
+        let key = format!("{}{}{}", event_data.s3.bucket.name, "/", object_name);
 
-        if eventData.EventName == event::ObjectRemovedDelete {
-            ::redis::cmd("HDEL").arg(&self.args.Key).arg(&key).query::<()>(conn)?;
+        if event_data.event_name == event::OBJECT_REMOVED_DELETE {
+            ::redis::cmd("HDEL").arg(&self.args.key).arg(&key).query::<()>(conn)?;
             return Ok(());
         }
-        let data = serde_json::to_vec(&RedisRecords { Records: vec![eventData.clone()] })?;
+        let data = serde_json::to_vec(&RedisRecords { records: vec![event_data.clone()] })?;
 
-        ::redis::cmd("HSET").arg(&self.args.Key).arg(&key).arg(data).query::<()>(conn)?;
+        ::redis::cmd("HSET").arg(&self.args.key).arg(&key).arg(data).query::<()>(conn)?;
         Ok(())
     }
 
     // SendFromStore - reads an event from store and sends it to redis.
-    pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
+    pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         self.init()?;
 
-        let mut conn = self.pool.as_ref().unwrap().Get()?;
+        let mut conn = self.pool.as_ref().unwrap().get_value()?;
 
-        notConnectedIfRefused(pingRedis(&mut conn))?;
+        not_connected_if_refused(ping_redis(&mut conn))?;
 
-        if !self.firstPing.load(std::sync::atomic::Ordering::SeqCst) {
-            notConnectedIfRefused(self.args.validateFormat(&mut conn))?;
-            self.firstPing.store(true, std::sync::atomic::Ordering::SeqCst);
+        if !self.first_ping.load(std::sync::atomic::Ordering::SeqCst) {
+            not_connected_if_refused(self.args.validate_format(&mut conn))?;
+            self.first_ping.store(true, std::sync::atomic::Ordering::SeqCst);
         }
 
         let queue = self.store.as_ref().unwrap();
-        let eventData = match queue.Get(&key) {
+        let event_data = match queue.get_value(&key) {
             Ok(v) => v,
             // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
             // Such events will not exist and would've been already been sent successfully.
-            Err(eErr) if crate::pkg::os::IsNotExist(&eErr) => return Ok(()),
-            Err(eErr) => return Err(eErr),
+            Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
+            Err(e_err) => return Err(e_err),
         };
 
-        notConnectedIfRefused(self.send(eventData))?;
+        not_connected_if_refused(self.send(event_data))?;
 
         // Delete the event from store.
-        queue.Del(&key)
+        queue.delete_key(&key)
     }
 
     // Close - releases the resources used by the pool.
-    pub fn Close(&self) -> Result<()> {
-        let _ = self.quitCh.cancel(); // close(target.quitCh)
+    pub fn close(&self) -> Result<()> {
+        let _ = self.quit_ch.cancel(); // close(target.quitCh)
         if let Some(pool) = &self.pool {
-            return pool.Close();
+            return pool.close();
         }
         Ok(())
     }
 
     pub fn init(&self) -> Result<()> {
-        self.initOnce.Do(|| self.initRedis())
+        self.init_once.execute(|| self.init_redis())
     }
 
-    pub fn initRedis(&self) -> Result<()> {
-        let mut conn = self.pool.as_ref().unwrap().Get()?;
+    pub fn init_redis(&self) -> Result<()> {
+        let mut conn = self.pool.as_ref().unwrap().get_value()?;
 
-        if let Err(pingErr) = pingRedis(&mut conn) {
-            if !crate::pkg::net::IsConnRefusedErr(&pingErr) && !crate::pkg::net::IsConnResetErr(&pingErr) {
-                (self.loggerOnce)(&Ctx::background(), Some(&pingErr), &self.ID().String(), &[]);
+        if let Err(ping_err) = ping_redis(&mut conn) {
+            if !crate::pkg::net::is_conn_refused_err(&ping_err) && !crate::pkg::net::is_conn_reset_err(&ping_err) {
+                (self.logger_once)(&Ctx::background(), Some(&ping_err), &self.id().string(), &[]);
             }
-            return Err(pingErr);
+            return Err(ping_err);
         }
 
-        if let Err(err) = self.args.validateFormat(&mut conn) {
-            (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
+        if let Err(err) = self.args.validate_format(&mut conn) {
+            (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
             return Err(err);
         }
 
-        self.firstPing.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.first_ping.store(true, std::sync::atomic::Ordering::SeqCst);
 
-        let yes = self.isActive()?;
+        let yes = self.check_active()?;
         if !yes {
             return Err(store::StoreError::NotConnected.into());
         }
@@ -337,34 +339,34 @@ impl RedisTarget {
 
 // NewRedisTarget - creates new Redis target.
 #[cfg(feature = "redis")]
-pub fn NewRedisTarget(id: &str, args: RedisArgs, loggerOnce: logger::LogOnce) -> Result<Arc<RedisTarget>> {
-    let queueStore = openRedisQueueStore(id, &args)?;
+pub fn new_redis_target(id: &str, args: RedisArgs, logger_once: logger::LogOnce) -> Result<Arc<RedisTarget>> {
+    let queue_store = open_redis_queue_store(id, &args)?;
 
     let args2 = args.clone();
-    let pool = RedisPool::New(
+    let pool = RedisPool::new(
         3,
         Duration::from_mins(2),
-        Box::new(move || dialRedis(&args2)),
+        Box::new(move || dial_redis(&args2)),
         Box::new(|c: &mut RedisConn, _t: SystemTime| {
             ::redis::cmd("PING").query::<()>(c)?;
             Ok(())
         }),
     );
 
-    let quitCh = tokio_util::sync::CancellationToken::new();
+    let quit_ch = tokio_util::sync::CancellationToken::new();
     let target = Arc::new(RedisTarget {
-        initOnce: Default::default(),
-        id: event::TargetID { ID: id.to_string(), Name: "redis".to_string() },
+        init_once: Default::default(),
+        id: event::TargetID { id: id.to_string(), name: "redis".to_string() },
         args,
         pool: Some(Arc::new(pool)),
-        store: queueStore,
-        firstPing: std::sync::atomic::AtomicBool::new(false),
-        loggerOnce,
-        quitCh,
+        store: queue_store,
+        first_ping: std::sync::atomic::AtomicBool::new(false),
+        logger_once,
+        quit_ch,
     });
 
     if target.store.is_some() {
-        store::StreamItems(target.store.clone().unwrap(), target.clone(), target.quitCh.clone(), target.loggerOnce.clone());
+        store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());
     }
 
     Ok(target)
@@ -372,13 +374,13 @@ pub fn NewRedisTarget(id: &str, args: RedisArgs, loggerOnce: logger::LogOnce) ->
 
 // The queue store of the target; None when no queue dir is configured.
 #[cfg(feature = "redis")]
-fn openRedisQueueStore(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
-    if args.QueueDir.is_empty() {
+fn open_redis_queue_store(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
+    if args.queue_dir.is_empty() {
         return Ok(None);
     }
-    let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-redis-", id));
-    let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-    if let Err(err) = qs.Open() {
+    let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-redis-", id));
+    let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
+    if let Err(err) = qs.open() {
         return Err(anyhow!("unable to initialize the queue store of Redis `{id}`: {err}"));
     }
     Ok(Some(Arc::new(qs)))
@@ -386,12 +388,12 @@ fn openRedisQueueStore(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn stor
 
 // A new authenticated connection to the server.
 #[cfg(feature = "redis")]
-fn dialRedis(args: &RedisArgs) -> Result<RedisConn> {
+fn dial_redis(args: &RedisArgs) -> Result<RedisConn> {
     // TODO(port): redis.Dial("tcp", addr)
-    let client = ::redis::Client::open(format!("redis://{}", args.Addr.String()))?;
+    let client = ::redis::Client::open(format!("redis://{}", args.addr.string()))?;
     let mut conn = client.get_connection()?;
 
-    redisAuth(args, &mut conn)?;
+    redis_auth(args, &mut conn)?;
 
     // Must be done after AUTH
     ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(&mut conn)?;
@@ -400,43 +402,44 @@ fn dialRedis(args: &RedisArgs) -> Result<RedisConn> {
 }
 
 #[cfg(feature = "redis")]
-fn redisAuth(args: &RedisArgs, conn: &mut RedisConn) -> Result<()> {
-    if args.Password.is_empty() {
+fn redis_auth(args: &RedisArgs, conn: &mut RedisConn) -> Result<()> {
+    if args.password.is_empty() {
         return Ok(());
     }
     let mut auth = ::redis::cmd("AUTH");
-    if !args.User.is_empty() {
-        auth.arg(&args.User);
+    if !args.user.is_empty() {
+        auth.arg(&args.user);
     }
-    auth.arg(&args.Password).query::<()>(conn)?;
+    auth.arg(&args.password).query::<()>(conn)?;
     Ok(())
 }
 
 #[cfg(feature = "redis")]
-fn pingRedis(conn: &mut RedisConn) -> Result<()> {
+fn ping_redis(conn: &mut RedisConn) -> Result<()> {
     ::redis::cmd("PING").query::<()>(conn)?;
     Ok(())
 }
 
 // A refused connection means the target is offline.
 #[cfg(feature = "redis")]
-fn notConnectedIfRefused<T>(r: Result<T>) -> Result<T> {
-    r.map_err(|e| if crate::pkg::net::IsConnRefusedErr(&e) { store::StoreError::NotConnected.into() } else { e })
+fn not_connected_if_refused<T>(r: Result<T>) -> Result<T> {
+    r.map_err(|e| if crate::pkg::net::is_conn_refused_err(&e) { store::StoreError::NotConnected.into() } else { e })
 }
 
 #[cfg(feature = "redis")]
 #[derive(Serialize)]
 struct RedisRecords {
-    Records: Vec<event::Event>,
+    #[serde(rename = "Records")]
+    records: Vec<event::Event>,
 }
 
 #[cfg(feature = "redis")]
 impl store::Target for RedisTarget {
-    fn Name(&self) -> String {
-        RedisTarget::Name(self)
+    fn name(&self) -> String {
+        RedisTarget::name(self)
     }
-    fn SendFromStore(&self, key: store::Key) -> Result<()> {
-        RedisTarget::SendFromStore(self, key)
+    fn send_from_store(&self, key: store::Key) -> Result<()> {
+        RedisTarget::send_from_store(self, key)
     }
 }
 
@@ -447,18 +450,18 @@ mod pool_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     // A mock Redis server that answers every command with +PONG.
-    fn mockRedis() -> u16 {
+    fn mock_redis() -> u16 {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for s in l.incoming().map_while(std::result::Result::ok) {
-                std::thread::spawn(move || answerPong(s));
+                std::thread::spawn(move || answer_pong(s));
             }
         });
         port
     }
 
-    fn answerPong(mut s: std::net::TcpStream) {
+    fn answer_pong(mut s: std::net::TcpStream) {
         let mut b = [0u8; 1024];
         while let Ok(n) = s.read(&mut b) {
             let cmds = b[..n].iter().filter(|c| **c == 42).count().max(1);
@@ -469,11 +472,11 @@ mod pool_tests {
     }
 
     #[test]
-    fn poolReusesConnections() {
-        let port = mockRedis();
+    fn pool_reuses_connections() {
+        let port = mock_redis();
         let dials = Arc::new(AtomicUsize::new(0));
         let d = dials.clone();
-        let pool = RedisPool::New(
+        let pool = RedisPool::new(
             1,
             Duration::from_mins(1),
             Box::new(move || {
@@ -485,13 +488,13 @@ mod pool_tests {
                 Ok(())
             }),
         );
-        let c = pool.Get().unwrap();
-        pool.Put(c);
-        let mut c = pool.Get().unwrap(); // idle connection, health-checked with PING
+        let c = pool.get_value().unwrap();
+        pool.put(c);
+        let mut c = pool.get_value().unwrap(); // idle connection, health-checked with PING
         ::redis::cmd("PING").query::<()>(&mut c).unwrap();
         assert_eq!(dials.load(Ordering::SeqCst), 1);
-        pool.Put(c);
-        pool.Close().unwrap();
-        assert!(pool.Get().is_err());
+        pool.put(c);
+        pool.close().unwrap();
+        assert!(pool.get_value().is_err());
     }
 }

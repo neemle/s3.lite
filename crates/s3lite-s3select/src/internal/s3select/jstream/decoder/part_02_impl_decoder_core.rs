@@ -15,32 +15,32 @@ enum StringState {
     Done,
 }
 
-impl decoderCore {
+impl DecoderCore {
     /// Decode parses the JSON-encoded data and returns an interface value
     pub fn decode(&mut self) {
         // defer close(d.metaCh): the Sender is dropped together with the core
-        self.skipSpaces();
+        self.skip_spaces();
         while self.remaining() > 0 {
-            let (_, err) = self.emitAny();
-            self.posShared.store(self.pos, Ordering::SeqCst);
+            let (_, err) = self.emit_any();
+            self.pos_shared.store(self.pos, Ordering::SeqCst);
             if let Some(err) = err {
                 *self.err.lock() = Some(s3lite_errkit::Shared::new(err));
                 break;
             }
-            self.skipSpaces();
+            self.skip_spaces();
         }
-        self.posShared.store(self.pos, Ordering::SeqCst);
+        self.pos_shared.store(self.pos, Ordering::SeqCst);
     }
 
-    pub(crate) fn emitAny(&mut self) -> (serde_json::Value, Option<Error>) {
+    pub(crate) fn emit_any(&mut self) -> (serde_json::Value, Option<Error>) {
         if self.pos >= self.end.load(Ordering::SeqCst) {
-            return (serde_json::Value::Null, Some(self.mkError(ErrUnexpectedEOF, None)));
+            return (serde_json::Value::Null, Some(self.mk_error(ERR_UNEXPECTED_EOF, None)));
         }
         let (i, t, err) = self.any();
-        if self.willEmit() {
-            let _ = self.metaCh.send(Box::new(MetaValue {
-                Value: i.clone(),
-                ValueType: t,
+        if self.will_emit() {
+            let _ = self.meta_ch.send(Box::new(MetaValue {
+                value: i.clone(),
+                value_type: t,
             }));
         }
         (i, err)
@@ -48,11 +48,11 @@ impl decoderCore {
 
     /// return whether, at the current depth, the value being decoded will
     /// be emitted to stream
-    pub(crate) fn willEmit(&self) -> bool {
-        if self.emitRecursive {
-            return self.depth >= self.emitDepth;
+    pub(crate) fn will_emit(&self) -> bool {
+        if self.emit_recursive {
+            return self.depth >= self.emit_depth;
         }
-        self.depth == self.emitDepth
+        self.depth == self.emit_depth
     }
 
     /// any used to decode any valid JSON value, and returns an
@@ -61,58 +61,58 @@ impl decoderCore {
         match self.cur() {
             b'"' => {
                 let (i, err) = self.string();
-                (serde_json::Value::String(i), String, err)
+                (serde_json::Value::String(i), STRING, err)
             }
             b'0'..=b'9' => {
                 let (i, err) = self.number();
-                (numValue(i), Number, err)
+                (num_value(i), NUMBER, err)
             }
-            b'-' => self.negativeNumber(),
-            b'f' => self.literal(b"alse", serde_json::Value::Bool(false), Boolean, "in literal false"),
-            b't' => self.literal(b"rue", serde_json::Value::Bool(true), Boolean, "in literal true"),
-            b'n' => self.literal(b"ull", serde_json::Value::Null, Null, "in literal null"),
+            b'-' => self.negative_number(),
+            b'f' => self.literal(b"alse", serde_json::Value::Bool(false), BOOLEAN, "in literal false"),
+            b't' => self.literal(b"rue", serde_json::Value::Bool(true), BOOLEAN, "in literal true"),
+            b'n' => self.literal(b"ull", serde_json::Value::Null, NULL, "in literal null"),
             b'[' => {
                 let (i, err) = self.array();
-                (serde_json::Value::Array(i), Array, err)
+                (serde_json::Value::Array(i), ARRAY, err)
             }
-            b'{' => self.objectValue(),
-            _ => (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some("looking for beginning of value")))),
+            b'{' => self.object_value(),
+            _ => (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some("looking for beginning of value")))),
         }
     }
 
     // a number after reading `-`
-    fn negativeNumber(&mut self) -> AnyValue {
+    fn negative_number(&mut self) -> AnyValue {
         let c = self.next();
         if !c.is_ascii_digit() {
-            return (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some("in negative numeric literal"))));
+            return (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some("in negative numeric literal"))));
         }
         let (n, err) = self.number();
         if let Some(err) = err {
-            return (serde_json::Value::Null, Unknown, Some(err));
+            return (serde_json::Value::Null, UNKNOWN, Some(err));
         }
-        (numValue(-n), Number, None)
+        (num_value(-n), NUMBER, None)
     }
 
     // the literal `true` / `false` / `null`: its first byte was read, `rest` are the bytes that must follow
     fn literal(&mut self, rest: &[u8], value: serde_json::Value, t: ValueType, what: &str) -> AnyValue {
         if self.remaining() < rest.len() as i64 {
-            return (serde_json::Value::Null, Unknown, Some(self.mkError(ErrUnexpectedEOF, None)));
+            return (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_UNEXPECTED_EOF, None)));
         }
         //nolint:gocritic
         if rest.iter().all(|&b| self.next() == b) {
             return (value, t, None);
         }
-        (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some(what))))
+        (serde_json::Value::Null, UNKNOWN, Some(self.mk_error(ERR_SYNTAX, Some(what))))
     }
 
     // an object, kept in key order when the decoder decodes objects as KVS
-    fn objectValue(&mut self) -> AnyValue {
-        if self.objectAsKVS {
-            let (o, e) = self.objectOrdered();
-            return (kvsToValue(o), Object, e);
+    fn object_value(&mut self) -> AnyValue {
+        if self.object_as_kvs {
+            let (o, e) = self.object_ordered();
+            return (kvs_to_value(o), OBJECT, e);
         }
         let (o, e) = self.object();
-        (o.map_or(serde_json::Value::Null, serde_json::Value::Object), Object, e)
+        (o.map_or(serde_json::Value::Null, serde_json::Value::Object), OBJECT, e)
     }
 
     /// string called by `any` or `object`(for map keys) after reading `"`
@@ -124,9 +124,9 @@ impl decoderCore {
         let mut st = StringState::Scan;
         loop {
             let step = match st {
-                StringState::Scan => self.scanStringChar(&mut c),
-                StringState::ScanEsc => self.scanStringEscape(&mut c),
-                StringState::ScanU => self.scanStringUnicode(&mut c),
+                StringState::Scan => self.scan_string_char(&mut c),
+                StringState::ScanEsc => self.scan_string_escape(&mut c),
+                StringState::ScanU => self.scan_string_unicode(&mut c),
                 StringState::Done => {
                     return (crate::internal::s3select::rawbytes::bytes_to_string(self.scratch.bytes()), None);
                 }
@@ -139,7 +139,7 @@ impl decoderCore {
     }
 
     // scan: one ordinary character of a string
-    fn scanStringChar(&mut self, c: &mut u8) -> Result<StringState> {
+    fn scan_string_char(&mut self, c: &mut u8) -> Result<StringState> {
         if *c == b'"' {
             return Ok(StringState::Done);
         }
@@ -148,19 +148,19 @@ impl decoderCore {
             return Ok(StringState::ScanEsc);
         }
         if *c < 0x20 {
-            return Err(self.mkError(ErrSyntax, Some("in string literal")));
+            return Err(self.mk_error(ERR_SYNTAX, Some("in string literal")));
         }
         // Coerce to well-formed UTF-8.
         self.scratch.add(*c);
         if self.remaining() == 0 {
-            return Err(self.mkError(ErrSyntax, Some("in string literal")));
+            return Err(self.mk_error(ERR_SYNTAX, Some("in string literal")));
         }
         *c = self.next();
         Ok(StringState::Scan)
     }
 
     // scan_esc: the character after a backslash
-    fn scanStringEscape(&mut self, c: &mut u8) -> Result<StringState> {
+    fn scan_string_escape(&mut self, c: &mut u8) -> Result<StringState> {
         match *c {
             b'"' | b'\\' | b'/' | b'\'' => self.scratch.add(*c),
             b'u' => return Ok(StringState::ScanU),
@@ -169,38 +169,38 @@ impl decoderCore {
             b'n' => self.scratch.add(b'\n'),
             b'r' => self.scratch.add(b'\r'),
             b't' => self.scratch.add(b'\t'),
-            _ => return Err(self.mkError(ErrSyntax, Some("in string escape code"))),
+            _ => return Err(self.mk_error(ERR_SYNTAX, Some("in string escape code"))),
         }
         *c = self.next();
         Ok(StringState::Scan)
     }
 
     // scan_u: the four hex digits of a \u escape, joined with a following \u escape when they form a surrogate pair
-    fn scanStringUnicode(&mut self, c: &mut u8) -> Result<StringState> {
+    fn scan_string_unicode(&mut self, c: &mut u8) -> Result<StringState> {
         let r = self.u4();
         if r < 0 {
-            return Err(self.mkError(ErrSyntax, Some("in unicode escape sequence")));
+            return Err(self.mk_error(ERR_SYNTAX, Some("in unicode escape sequence")));
         }
 
         // check for proceeding surrogate pair
         *c = self.next();
         if !(0xd800..0xe000).contains(&r) || *c != b'\\' {
-            self.scratch.addRune(r);
+            self.scratch.add_rune(r);
             return Ok(StringState::Scan);
         }
         *c = self.next();
         if *c != b'u' {
-            self.scratch.addRune(r);
+            self.scratch.add_rune(r);
             return Ok(StringState::ScanEsc);
         }
 
         let r2 = self.u4();
         if r2 < 0 {
-            return Err(self.mkError(ErrSyntax, Some("in unicode escape sequence")));
+            return Err(self.mk_error(ERR_SYNTAX, Some("in unicode escape sequence")));
         }
 
         // write surrogate pair
-        self.scratch.addRune(utf16DecodeRune(r, r2));
+        self.scratch.add_rune(utf16_decode_rune(r, r2));
         *c = self.next();
         Ok(StringState::Scan)
     }
@@ -230,14 +230,14 @@ impl decoderCore {
         self.scratch.reset();
 
         let mut c = self.cur();
-        let mut n = self.numberDigits(&mut c);
-        let isFloat = match self.numberFloatParts(&mut c) {
-            Ok(isFloat) => isFloat,
+        let mut n = self.number_digits(&mut c);
+        let is_float = match self.number_float_parts(&mut c) {
+            Ok(is_float) => is_float,
             Err(err) => return (0.0, Some(err)),
         };
 
-        if isFloat {
-            match self.scratchFloat() {
+        if is_float {
+            match self.scratch_float() {
                 Ok(v) => n = v,
                 Err(err) => return (0.0, Some(err)),
             }
@@ -248,7 +248,7 @@ impl decoderCore {
     }
 
     // the leading digits of a number (without a fraction or an exponent); returns their integer value
-    fn numberDigits(&mut self, c: &mut u8) -> f64 {
+    fn number_digits(&mut self, c: &mut u8) -> f64 {
         let mut n: f64 = 0.0;
         if *c == b'0' {
             self.scratch.add(*c);
@@ -264,37 +264,37 @@ impl decoderCore {
     }
 
     // the optional fraction and exponent of a number; whether there was one of them
-    fn numberFloatParts(&mut self, c: &mut u8) -> Result<bool> {
-        let mut isFloat = false;
+    fn number_float_parts(&mut self, c: &mut u8) -> Result<bool> {
+        let mut is_float = false;
         // . followed by 1 or more digits
         if *c == b'.' {
-            isFloat = true;
-            self.numberFraction(c)?;
+            is_float = true;
+            self.number_fraction(c)?;
         }
 
         // e or E followed by an optional - or + and
         // 1 or more digits.
         if *c == b'e' || *c == b'E' {
-            isFloat = true;
-            self.numberExponent(c)?;
+            is_float = true;
+            self.number_exponent(c)?;
         }
-        Ok(isFloat)
+        Ok(is_float)
     }
 
     // `.` and the digits after it
-    fn numberFraction(&mut self, c: &mut u8) -> Result<()> {
+    fn number_fraction(&mut self, c: &mut u8) -> Result<()> {
         self.scratch.add(*c);
 
         // first char following must be digit
         *c = self.next();
         if !c.is_ascii_digit() {
-            return Err(self.mkError(ErrSyntax, Some("after decimal point in numeric literal")));
+            return Err(self.mk_error(ERR_SYNTAX, Some("after decimal point in numeric literal")));
         }
         self.scratch.add(*c);
 
         loop {
             if self.remaining() == 0 {
-                return Err(self.mkError(ErrUnexpectedEOF, None));
+                return Err(self.mk_error(ERR_UNEXPECTED_EOF, None));
             }
             *c = self.next();
             if !c.is_ascii_digit() {
@@ -305,7 +305,7 @@ impl decoderCore {
     }
 
     // `e` / `E`, an optional sign and the digits of the exponent
-    fn numberExponent(&mut self, c: &mut u8) -> Result<()> {
+    fn number_exponent(&mut self, c: &mut u8) -> Result<()> {
         self.scratch.add(*c);
 
         *c = self.next();
@@ -313,7 +313,7 @@ impl decoderCore {
             self.scratch.add(*c);
             *c = self.next();
             if !c.is_ascii_digit() {
-                return Err(self.mkError(ErrSyntax, Some("in exponent of numeric literal")));
+                return Err(self.mk_error(ERR_SYNTAX, Some("in exponent of numeric literal")));
             }
             self.scratch.add(*c);
         }
@@ -327,7 +327,7 @@ impl decoderCore {
     }
 
     // the number collected in the scratch buffer, parsed as a float
-    fn scratchFloat(&self) -> Result<f64> {
+    fn scratch_float(&self) -> Result<f64> {
         let sn = std::string::String::from_utf8_lossy(self.scratch.bytes()).into_owned();
         sn.parse::<f64>().map_err(Error::new)
     }
@@ -335,43 +335,43 @@ impl decoderCore {
     /// array accept valid JSON array value
     pub fn array(&mut self) -> (Vec<serde_json::Value>, Option<Error>) {
         self.depth += 1;
-        if self.maxDepth > 0 && self.depth > self.maxDepth {
-            return (Vec::new(), Some(Error::new(ErrMaxDepth)));
+        if self.max_depth > 0 && self.depth > self.max_depth {
+            return (Vec::new(), Some(Error::new(ERR_MAX_DEPTH)));
         }
 
         let mut array: Vec<serde_json::Value> = Vec::new();
-        let err = self.arrayElements(&mut array);
+        let err = self.array_elements(&mut array);
 
         self.depth -= 1;
         (array, err)
     }
 
     // the elements of an array up to the closing `]`; the error that stopped decoding, if any
-    fn arrayElements(&mut self, array: &mut Vec<serde_json::Value>) -> Option<Error> {
+    fn array_elements(&mut self, array: &mut Vec<serde_json::Value>) -> Option<Error> {
         // look ahead for ] - if the array is empty.
-        if self.skipSpaces() == b']' {
+        if self.skip_spaces() == b']' {
             return None;
         }
 
         loop {
             // scan:
-            let (v, e) = self.emitAny();
+            let (v, e) = self.emit_any();
             if e.is_some() {
                 return e;
             }
 
-            if self.depth > self.emitDepth {
+            if self.depth > self.emit_depth {
                 // skip alloc for array if it won't be emitted
                 array.push(v);
             }
 
             // next token must be ',' or ']'
-            match self.skipSpaces() {
+            match self.skip_spaces() {
                 b',' => {
-                    self.skipSpaces();
+                    self.skip_spaces();
                 }
                 b']' => return None,
-                _ => return Some(self.mkError(ErrSyntax, Some("after array element"))),
+                _ => return Some(self.mk_error(ERR_SYNTAX, Some("after array element"))),
             }
         }
     }

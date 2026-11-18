@@ -13,17 +13,17 @@ fn _unused_stringer_check() {
     // _ = x[healingMetricCheckAbandonedParts-2]
 }
 
-pub(crate) const _healingMetric_name: &str = "BucketObjectCheckAbandonedParts";
+pub(crate) const _HEALING_METRIC_NAME: &str = "BucketObjectCheckAbandonedParts";
 
-pub(crate) const _healingMetric_index: [u8; 4] = [0, 6, 12, 31];
+pub(crate) const _HEALING_METRIC_INDEX: [u8; 4] = [0, 6, 12, 31];
 
 // func (i healingMetric) String() string
 // NOTE(port): healingMetric is defined in erasure-healing.go; assumed to be Copy and castable `as i64`.
-pub(crate) fn healingMetric_String(i: healingMetric) -> String {
+pub(crate) fn healing_metric_string(i: HealingMetric) -> String {
     let i = i as i64;
     let idx = (i - 0) as i64;
-    if i < 0 || idx >= (_healingMetric_index.len() as i64) - 1 {
+    if i < 0 || idx >= (_HEALING_METRIC_INDEX.len() as i64) - 1 {
         return "healingMetric(".to_string() + &i.to_string() + ")";
     }
-    _healingMetric_name[(_healingMetric_index[idx as usize] as usize)..(_healingMetric_index[(idx + 1) as usize] as usize)].to_string()
+    _HEALING_METRIC_NAME[(_HEALING_METRIC_INDEX[idx as usize] as usize)..(_HEALING_METRIC_INDEX[(idx + 1) as usize] as usize)].to_string()
 }

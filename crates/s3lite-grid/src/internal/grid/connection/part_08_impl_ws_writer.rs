@@ -2,66 +2,66 @@
 use crate::prelude::*;
 use super::*;
 
-impl wsWriter {
+impl WsWriter {
     // writeMessage writes a message to w without allocations.
-    pub fn writeMessage(&mut self, w: &mut Vec<u8>, s: ws::State, op: ws::OpCode, p: &mut [u8]) -> Result<()> {
+    pub fn write_message(&mut self, w: &mut Vec<u8>, s: ws::State, op: ws::OpCode, p: &mut [u8]) -> Result<()> {
         let fin = true;
         let frame: ws::Frame;
-        if s.ClientSide() {
+        if s.client_side() {
             // We do not need to copy the payload, since we own it.
             let payload = p;
 
-            let f = ws::NewFrame(op, fin, payload);
-            frame = ws::MaskFrameInPlace(f);
+            let f = ws::new_frame(op, fin, payload);
+            frame = ws::mask_frame_in_place(f);
         } else {
-            frame = ws::NewFrame(op, fin, p);
+            frame = ws::new_frame(op, fin, p);
         }
 
-        self.writeFrame(w, frame)
+        self.write_frame(w, frame)
     }
 
     // writeFrame writes frame binary representation into w.
-    pub(crate) fn writeFrame(&mut self, w: &mut Vec<u8>, f: ws::Frame) -> Result<()> {
-        const bit0: u8 = 0x80;
+    pub(crate) fn write_frame(&mut self, w: &mut Vec<u8>, f: ws::Frame) -> Result<()> {
+        const BIT0: u8 = 0x80;
 
         let bts = &mut self.tmp[..];
         bts.fill(0); // (Go keeps tmp between calls; header bytes are always fully re-assigned below)
-        if f.Header.Fin {
-            bts[0] |= bit0;
+        if f.header.fin {
+            bts[0] |= BIT0;
         }
-        bts[0] |= f.Header.Rsv << 4;
-        bts[0] |= f.Header.OpCode.0;
+        bts[0] |= f.header.rsv << 4;
+        bts[0] |= f.header.op_code.0;
 
-        let mut n = encodeFrameLength(bts, f.Header.Length)?;
+        let mut n = encode_frame_length(bts, f.header.length)?;
 
-        if f.Header.Masked {
-            bts[1] |= bit0;
-            bts[n..n + 4].copy_from_slice(&f.Header.Mask);
+        if f.header.masked {
+            bts[1] |= BIT0;
+            bts[n..n + 4].copy_from_slice(&f.header.mask);
             n += 4;
         }
 
         w.extend_from_slice(&bts[..n]);
 
-        w.extend_from_slice(f.Payload);
+        w.extend_from_slice(f.payload);
         Ok(())
     }
 }
 
 // Writes the payload length into the frame header `bts`; returns the header size so far.
 #[inline]
-fn encodeFrameLength(bts: &mut [u8], length: i64) -> Result<usize> {
-    const len7: i64 = 125;
-    const len16: i64 = u16::MAX as i64;
-    const len64: i64 = i64::MAX;
+fn encode_frame_length(bts: &mut [u8], length: i64) -> Result<usize> {
+    const LEN7: i64 = 125;
+    const LEN16: i64 = u16::MAX as i64;
+    const LEN64: i64 = i64::MAX;
 
-    if length <= len7 {
+    if length <= LEN7 {
         bts[1] = length as u8;
         Ok(2)
-    } else if length <= len16 {
+    } else if length <= LEN16 {
         bts[1] = 126;
         bts[2..4].copy_from_slice(&(length as u16).to_be_bytes());
         Ok(4)
-    } else if length <= len64 {
+    } else if length <= LEN64 {
         bts[1] = 127;
         bts[2..10].copy_from_slice(&(length as u64).to_be_bytes());
         Ok(10)
@@ -72,6 +72,6 @@ fn encodeFrameLength(bts: &mut [u8], length: i64) -> Result<usize> {
 
 impl std::fmt::Display for Connection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }

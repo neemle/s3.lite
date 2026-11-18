@@ -9,11 +9,11 @@ use crate::internal::logger;
 use s3lite_ctx::Ctx;
 use crate::pkg::policy;
 
-pub fn addExpirationToCondValues(exp: &Option<Timestamp>, condValues: &mut HashMap<String, Vec<String>>) -> Result<()> {
+pub fn add_expiration_to_cond_values(exp: &Option<Timestamp>, cond_values: &mut HashMap<String, Vec<String>>) -> Result<()> {
     match exp {
         None => return Ok(()),
         Some(e) => {
-            if time_IsZero(e) || *e == *timeSentinel {
+            if timestamp_is_zero(e) || *e == *TIME_SENTINEL {
                 return Ok(());
             }
         }
@@ -22,28 +22,28 @@ pub fn addExpirationToCondValues(exp: &Option<Timestamp>, condValues: &mut HashM
     if dur <= chrono::Duration::zero() {
         return Err(anyhow!("unsupported expiration time"));
     }
-    condValues.insert("DurationSeconds".to_string(), vec![dur.num_seconds().to_string()]);
+    cond_values.insert("DurationSeconds".to_string(), vec![dur.num_seconds().to_string()]);
     Ok(())
 }
 
 // hasActiveSessionPolicy follows the same credential dispatch as IAMSys.IsAllowed.
 // Expiring service accounts also satisfy IsTemp and are evaluated as STS there.
 // Callers use this only after authorization under built-in IAM.
-pub(crate) fn hasActiveSessionPolicy(cred: &auth::Credentials) -> bool {
+pub(crate) fn has_active_session_policy(cred: &auth::Credentials) -> bool {
     let args = policy::Args {
-        Claims: cred.Claims.clone(),
+        claims: cred.claims.clone(),
         ..Default::default()
     };
-    if cred.IsTemp() {
-        let (hasSP, _) = isAllowedBySessionPolicy(&args);
-        return hasSP;
+    if cred.is_temp() {
+        let (has_sp, _) = is_allowed_by_session_policy(&args);
+        return has_sp;
     }
-    if cred.IsServiceAccount() {
-        if cred.Claims.get(&iamPolicyClaimNameSA()) == Some(&serde_json::Value::from(inheritedPolicyType)) {
+    if cred.is_service_account() {
+        if cred.claims.get(&iam_policy_claim_name_sa()) == Some(&serde_json::Value::from(INHERITED_POLICY_TYPE)) {
             return false;
         }
-        let (hasSP, _) = isAllowedBySessionPolicyForServiceAccount(&args);
-        return hasSP;
+        let (has_sp, _) = is_allowed_by_session_policy_for_service_account(&args);
+        return has_sp;
     }
     false
 }
@@ -51,44 +51,44 @@ pub(crate) fn hasActiveSessionPolicy(cred: &auth::Credentials) -> bool {
 // canManageRootCredentials is an additional guard after built-in IAM authorization.
 // The signature's owner flag is insufficient: historical empty session policies
 // clear it even though the service account still inherits root's permissions.
-pub(crate) fn canManageRootCredentials(iam: &IamState, cred: &auth::Credentials) -> bool {
-    cred.AccessKey == iam.active_cred.read().AccessKey
-        || (cred.ParentUser == iam.active_cred.read().AccessKey && cred.AccessKey != siteReplicatorSvcAcc && !hasActiveSessionPolicy(cred))
+pub(crate) fn can_manage_root_credentials(iam: &IamState, cred: &auth::Credentials) -> bool {
+    cred.access_key == iam.active_cred.read().access_key
+        || (cred.parent_user == iam.active_cred.read().access_key && cred.access_key != SITE_REPLICATOR_SVC_ACC && !has_active_session_policy(cred))
 }
 
 // isAllowedServiceAccountAction preserves regular users' self inspection and
 // cleanup even without a policy attachment, while enforcing explicit denies.
 // Derived credentials and external authorization plugins use full IAM evaluation.
-pub(crate) async fn isAllowedServiceAccountAction(iam: &IamState, cred: &auth::Credentials, args: policy::Args) -> bool {
-    if args.DenyOnly && !args.IsOwner && !cred.IsTemp() && !cred.IsServiceAccount() && iam.authz_plugin().is_none() {
-        let policies = match iam.iam_sys.PolicyDBGet(&args.AccountName, &args.Groups).await {
+pub(crate) async fn is_allowed_service_account_action(iam: &IamState, cred: &auth::Credentials, args: policy::Args) -> bool {
+    if args.deny_only && !args.is_owner && !cred.is_temp() && !cred.is_service_account() && iam.authz_plugin().is_none() {
+        let policies = match iam.iam_sys.policy_db_get(&args.account_name, &args.groups).await {
             Ok(v) => v,
             Err(_) => return false,
         };
-        let combined = match iam.iam_sys.GetCombinedPolicy(&policies).await {
+        let combined = match iam.iam_sys.get_combined_policy(&policies).await {
             Ok(v) => v,
             Err(err) => {
-                iamLogIf(&GlobalContext, &err, &[]);
+                iam_log_if(&GLOBAL_CONTEXT, &err, &[]);
                 return false;
             }
         };
-        return combined.IsAllowed(&args);
+        return combined.is_allowed(&args);
     }
-    iam.iam_sys.IsAllowed(args).await
+    iam.iam_sys.is_allowed(args).await
 }
 
 /// The object layer of the server, or the reply that says that the server is not ready.
-pub(crate) fn objectLayerOf(c: &AdminCall) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
-    c.app.infra.object_layer().filter(|_| c.app.notify.notification_sys.is_some()).ok_or_else(|| c.fail(ErrServerNotInitialized))
+pub(crate) fn object_layer_of(c: &AdminCall) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
+    c.app.infra.object_layer().filter(|_| c.app.notify.notification_sys.is_some()).ok_or_else(|| c.fail(ERR_SERVER_NOT_INITIALIZED))
 }
 
 /// The error reply for any error of a call: `.map_err(failWith(&c))`.
-pub fn failWith<E: Into<Error>>(c: &AdminCall) -> impl Fn(E) -> AdminErr + '_ {
+pub fn fail_with<E: Into<Error>>(c: &AdminCall) -> impl Fn(E) -> AdminErr + '_ {
     move |err| c.fail_err(&err.into())
 }
 
 /// The JSON encoding of a value and a newline: what `json.NewEncoder(w).Encode(v)` writes.
-pub fn jsonLine<T: Serialize>(v: &T) -> Result<Vec<u8>> {
+pub fn encode_json_line<T: Serialize>(v: &T) -> Result<Vec<u8>> {
     let mut b = serde_json::to_vec(v)?;
     b.push(b'\n');
     Ok(b)
@@ -96,14 +96,14 @@ pub fn jsonLine<T: Serialize>(v: &T) -> Result<Vec<u8>> {
 
 // setReqInfoPolicyName will set the given policyName as a tag on the context's request info,
 // so that it appears in audit logs.
-pub(crate) fn setReqInfoPolicyName(ctx: &Ctx, policyName: &str) {
-    let reqInfo = logger::GetReqInfo(ctx);
-    reqInfo.SetTags("policyName", policyName);
+pub(crate) fn set_req_info_policy_name(ctx: &Ctx, policy_name: &str) {
+    let req_info = logger::get_req_info(ctx);
+    req_info.set_tags("policyName", policy_name);
 }
 
 // ---- local stand-ins for Go std helpers used above (private to this file) ----
 
-pub(super) fn json_MarshalIndent<T: Serialize>(v: &T, _prefix: &str, indent: &str) -> Result<Vec<u8>> {
+pub(super) fn json_marshal_indent<T: Serialize>(v: &T, _prefix: &str, indent: &str) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     let f = serde_json::ser::PrettyFormatter::with_indent(indent.as_bytes());
     let mut ser = serde_json::Serializer::with_formatter(&mut buf, f);
@@ -111,27 +111,27 @@ pub(super) fn json_MarshalIndent<T: Serialize>(v: &T, _prefix: &str, indent: &st
     Ok(buf)
 }
 
-pub(super) fn io_ReadAll<R: Read>(mut rd: R) -> Result<Vec<u8>> {
+pub(super) fn io_read_all<R: Read>(mut rd: R) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     rd.read_to_end(&mut buf)?;
     Ok(buf)
 }
 
 
-pub(super) fn bytes_TrimSpace(b: &[u8]) -> Vec<u8> {
+pub(super) fn trim_space_bytes(b: &[u8]) -> Vec<u8> {
     b.trim_ascii().to_vec()
 }
 
-pub(super) fn utf8_ValidString(_s: &str) -> bool {
+pub(super) fn utf8_valid_string(_s: &str) -> bool {
     true
 }
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 // errors.Is(err, os.ErrNotExist)
-pub(super) fn os_ErrNotExist_Is(err: &Error) -> bool {
+pub(super) fn os_err_not_exist_is(err: &Error) -> bool {
     s3lite_errkit::find::<_, std::io::Error>(&err).map(|e| e.kind() == std::io::ErrorKind::NotFound).unwrap_or(false)
 }

@@ -11,81 +11,81 @@ use crate::pkg::sync::errgroup;
 // `errFoo()`; `errors.Is(a, b)` -> `s3lite_errkit::has(&a, &b)`; variadic `pathJoin(a, b)` -> `pathJoin(&[a, b])`;
 // variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
 // (zero value == s3lite_time::Timestamp::default()).
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
-pub(super) fn time_Since(t: &Timestamp) -> Duration {
+pub(super) fn time_since(t: &Timestamp) -> Duration {
     (Timestamp::now() - *t).to_std().unwrap_or_default()
 }
 
-pub(crate) const multipartMetaBucket: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "multipart-v1-bucket");
-pub(crate) const multipartMetaObject: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "multipart-v1-object");
+pub(crate) const MULTIPART_META_BUCKET: &str = const_format::concatcp!(RESERVED_METADATA_PREFIX_LOWER, "multipart-v1-bucket");
+pub(crate) const MULTIPART_META_OBJECT: &str = const_format::concatcp!(RESERVED_METADATA_PREFIX_LOWER, "multipart-v1-object");
 
 // ponytail: keep scan concurrency fixed until the multipart-list benchmark
 // establishes a better adaptive limit.
-pub(crate) const multipartMetadataScanConcurrency: usize = 4;
+pub(crate) const MULTIPART_METADATA_SCAN_CONCURRENCY: usize = 4;
 
-impl erasureObjects {
-    pub(crate) fn getUploadIDDir(&self, bucket: &str, object: &str, uploadID: &str) -> String {
-        let mut uploadUUID = uploadID.to_string();
-        let uploadBytes = RawURLEncoding.decode(uploadID);
-        if let Ok(uploadBytes) = uploadBytes {
-            let s = String::from_utf8_lossy(&uploadBytes).to_string();
+impl ErasureObjects {
+    pub(crate) fn get_upload_id_dir(&self, bucket: &str, object: &str, upload_id: &str) -> String {
+        let mut upload_uuid = upload_id.to_string();
+        let upload_bytes = RawURLEncoding.decode(upload_id);
+        if let Ok(upload_bytes) = upload_bytes {
+            let s = String::from_utf8_lossy(&upload_bytes).to_string();
             let slc: Vec<&str> = s.splitn(2, '.').collect();
             if slc.len() == 2 {
-                uploadUUID = slc[1].to_string();
+                upload_uuid = slc[1].to_string();
             }
         }
-        pathJoin(&[&self.getMultipartSHADir(bucket, object), &uploadUUID])
+        path_join(&[&self.get_multipart_sha_dir(bucket, object), &upload_uuid])
     }
 
-    pub(crate) fn getMultipartSHADir(&self, bucket: &str, object: &str) -> String {
-        getSHA256Hash(pathJoin(&[bucket, object]).as_bytes())
+    pub(crate) fn get_multipart_sha_dir(&self, bucket: &str, object: &str) -> String {
+        get_sha256_hash(path_join(&[bucket, object]).as_bytes())
     }
 
     // checkUploadIDExists - verify if a given uploadID exists and is valid.
-    pub(crate) async fn checkUploadIDExists(&self, bucket: &str, object: &str, uploadID: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
+    pub(crate) async fn check_upload_id_exists(&self, bucket: &str, object: &str, upload_id: &str, write: bool) -> Result<(FileInfo, Vec<FileInfo>)> {
         // defer: map StorageError::FileNotFound -> PeerError::UploadIDNotFound
         let res: Result<(FileInfo, Vec<FileInfo>)> = async {
-            let uploadIDPath = self.getUploadIDDir(bucket, object, uploadID);
+            let upload_id_path = self.get_upload_id_dir(bucket, object, upload_id);
 
-            let storageDisks = self.getDisks();
+            let storage_disks = self.get_disks();
 
             // Read metadata associated with the object from all disks.
-            let (partsMetadata, mut errs) = readAllFileInfo(&GlobalContext, &storageDisks, bucket, self.sys().multipart(),
-                &uploadIDPath, "", false, false).await;
+            let (parts_metadata, mut errs) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, bucket, self.sys().multipart(),
+                &upload_id_path, "", false, false).await;
 
-            let (readQuorum, writeQuorum) = objectQuorumFromMeta(&GlobalContext, &partsMetadata, &mut errs, self.defaultParityCount as i64)?;
+            let (read_quorum, write_quorum) = object_quorum_from_meta(&GLOBAL_CONTEXT, &parts_metadata, &mut errs, self.default_parity_count as i64)?;
 
-            if readQuorum < 0 {
+            if read_quorum < 0 {
                 return Err(anyhow::Error::new(ErasureError::ReadQuorum));
             }
 
-            if writeQuorum < 0 {
+            if write_quorum < 0 {
                 return Err(anyhow::Error::new(ErasureError::WriteQuorum));
             }
 
-            let mut quorum = readQuorum;
+            let mut quorum = read_quorum;
             if write {
-                quorum = writeQuorum;
+                quorum = write_quorum;
             }
 
             // List all online disks.
-            let (_, modTime, etag) = listOnlineDisks(&storageDisks, &partsMetadata, &errs, quorum);
+            let (_, mod_time, etag) = list_online_disks(&storage_disks, &parts_metadata, &errs, quorum);
 
             let err = if write {
-                reduceWriteQuorumErrs(&GlobalContext, &mut errs, &objectOpIgnoredErrs, writeQuorum)
+                reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &OBJECT_OP_IGNORED_ERRS, write_quorum)
             } else {
-                reduceReadQuorumErrs(&GlobalContext, &mut errs, &objectOpIgnoredErrs, readQuorum)
+                reduce_read_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &OBJECT_OP_IGNORED_ERRS, read_quorum)
             };
             if let Some(err) = err {
                 return Err(err);
             }
 
             // Pick one from the first valid metadata.
-            let fi = pickValidFileInfo(&GlobalContext, &partsMetadata, modTime, &etag, quorum)?;
-            Ok((fi, partsMetadata))
+            let fi = pick_valid_file_info(&GLOBAL_CONTEXT, &parts_metadata, mod_time, &etag, quorum)?;
+            Ok((fi, parts_metadata))
         }.await;
         match res {
             Err(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => Err(anyhow::Error::new(PeerError::UploadIDNotFound)),
@@ -95,47 +95,47 @@ impl erasureObjects {
 
     // cleanupMultipartPath removes all extraneous files and parts from the multipart folder, this is used per CompleteMultipart.
     // do not use this function outside of completeMultipartUpload()
-    pub(crate) async fn cleanupMultipartPath(&self, paths: &[String]) {
-        let storageDisks = self.getDisks();
+    pub(crate) async fn cleanup_multipart_path(&self, paths: &[String]) {
+        let storage_disks = self.get_disks();
 
-        let g = errgroup::WithNErrs(storageDisks.len());
-        for (index, disk) in storageDisks.iter().enumerate() {
+        let g = errgroup::with_n_errs(storage_disks.len());
+        for (index, disk) in storage_disks.iter().enumerate() {
             if disk.is_none() {
                 continue;
             }
             let disk = disk.clone().unwrap();
             let paths = paths.to_vec();
             let sys = self.sys().clone();
-            g.Go(async move {
-                let _ = disk.DeleteBulk(&GlobalContext, sys.multipart().to_string(), paths).await;
+            g.go(async move {
+                let _ = disk.delete_bulk(&GLOBAL_CONTEXT, sys.multipart().to_string(), paths).await;
                 Ok(())
             }, index);
         }
-        g.Wait().await;
+        g.wait().await;
     }
 
     // Clean-up the old multipart uploads. Should be run in a Go routine.
-    pub(crate) async fn cleanupStaleUploads(&self) {
+    pub(crate) async fn cleanup_stale_uploads(&self) {
         // run multiple cleanup's local to this server.
         let mut wg = Vec::new();
-        for disk in self.getLocalDisks() {
+        for disk in self.get_local_disks() {
             wg.push(async move {
-                self.cleanupStaleUploadsOnDisk(disk).await;
+                self.cleanup_stale_uploads_on_disk(disk).await;
             });
         }
         futures::future::join_all(wg).await;
     }
 
-    pub async fn deleteAll(&self, bucket: &str, prefix: &str) {
+    pub async fn delete_all(&self, bucket: &str, prefix: &str) {
         let mut wg = Vec::new();
-        for disk in self.getDisks() {
+        for disk in self.get_disks() {
             let Some(disk) = disk else {
                 continue;
             };
             wg.push(async move {
-                let _ = disk.Delete(&GlobalContext, bucket.to_string(), prefix.to_string(), DeleteOptions {
-                    Recursive: true,
-                    Immediate: false,
+                let _ = disk.delete(&GLOBAL_CONTEXT, bucket.to_string(), prefix.to_string(), DeleteOptions {
+                    recursive: true,
+                    immediate: false,
                     ..Default::default()
                 }).await;
             });
@@ -148,11 +148,11 @@ impl erasureObjects {
 // On-disk directory names are of the form <UUID>x<UnixNano>.
 // Parse the native format first: plaintext UUIDs can also be valid Base64.
 // Preserve the previous encoded-format parser for compatibility.
-pub(crate) fn extractModTimeFromUploadIDDir(uploadIDDir: &str) -> Timestamp {
-    if let Some(modTime) = multipartUploadTime(uploadIDDir) {
-        return modTime;
+pub(crate) fn extract_mod_time_from_upload_id_dir(upload_id_dir: &str) -> Timestamp {
+    if let Some(mod_time) = multipart_upload_time(upload_id_dir) {
+        return mod_time;
     }
-    if let Ok(b64) = RawURLEncoding.decode(uploadIDDir) {
+    if let Ok(b64) = RawURLEncoding.decode(upload_id_dir) {
         let s = String::from_utf8_lossy(&b64).to_string();
         let split: Vec<&str> = s.split('x').collect();
         if split.len() == 2
@@ -163,90 +163,90 @@ pub(crate) fn extractModTimeFromUploadIDDir(uploadIDDir: &str) -> Timestamp {
     Timestamp::default()
 }
 
-impl erasureObjects {
+impl ErasureObjects {
     // Remove the old multipart uploads on the given disk.
-    pub(crate) async fn cleanupStaleUploadsOnDisk(&self, disk: Arc<dyn StorageAPI>) {
-        let drivePath = disk.Endpoint().Path.clone();
+    pub(crate) async fn cleanup_stale_uploads_on_disk(&self, disk: Arc<dyn StorageAPI>) {
+        let drive_path = disk.endpoint().path.clone();
         let sleeper = self.deps.scanner.delete_multipart_cleanup_sleeper.clone();
         let xl = self.deps.xl.clone();
         let cfg = self.deps.cfg;
 
         // readDirFn's filter is synchronous: list the entries first, then run the (async) deadline workers.
-        for shaDir in readDirNames(&*xl, &pathJoin(&[&drivePath, self.sys().multipart()])) {
-            let mut hasSkippedUploads = false;
-            for uploadIDDir in readDirNames(&*xl, &pathJoin(&[&drivePath, self.sys().multipart(), &shaDir])) {
-                let uploadIDPath = pathJoin(&[&shaDir, &uploadIDDir]);
-                let mut modTime = extractModTimeFromUploadIDDir(&uploadIDDir);
+        for sha_dir in read_dir_names(&*xl, &path_join(&[&drive_path, self.sys().multipart()])) {
+            let mut has_skipped_uploads = false;
+            for upload_id_dir in read_dir_names(&*xl, &path_join(&[&drive_path, self.sys().multipart(), &sha_dir])) {
+                let upload_id_path = path_join(&[&sha_dir, &upload_id_dir]);
+                let mut mod_time = extract_mod_time_from_upload_id_dir(&upload_id_dir);
                 // Fallback for older uploads without time in the ID.
-                if time_IsZero(&modTime) {
-                    let wait = sleeper.Timer(&GlobalContext);
-                    let fi = match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(self.sys().multipart().to_string(), uploadIDPath.clone()), versionID: String::new() }, ReadOptions::default()).await {
+                if timestamp_is_zero(&mod_time) {
+                    let wait = sleeper.timer(&GLOBAL_CONTEXT);
+                    let fi = match disk.read_version(&GLOBAL_CONTEXT, VersionLoc { origvolume: String::new(), path: StoragePath::new(self.sys().multipart().to_string(), upload_id_path.clone()), version_id: String::new() }, ReadOptions::default()).await {
                         Ok(fi) => fi,
                         Err(_err) => {
-                            hasSkippedUploads = true;
+                            has_skipped_uploads = true;
                             continue;
                         }
                     };
-                    modTime = fi.ModTime;
+                    mod_time = fi.mod_time;
                     wait.await;
                 }
-                if time_Since(&modTime) < cfg.api_config.getStaleUploadsExpiry() {
-                    hasSkippedUploads = true;
+                if time_since(&mod_time) < cfg.api_config.get_stale_uploads_expiry() {
+                    has_skipped_uploads = true;
                     continue;
                 }
-                let w = xioutil::NewDeadlineWorker(xl.drive_max_timeout());
-                let drivePath = drivePath.clone();
+                let w = xioutil::new_deadline_worker(xl.drive_max_timeout());
+                let drive_path = drive_path.clone();
                 let sleeper = sleeper.clone();
                 let xl = xl.clone();
                 let sys = self.sys().clone();
-                let _ = w.Run(move || -> Result<()> {
-                    let wait = sleeper.Timer(&GlobalContext);
-                    let pathUUID = mustGetUUID();
-                    let targetPath = pathJoin(&[&drivePath, sys.trash(), &pathUUID]);
-                    let _ = renameAll(&*xl, &pathJoin(&[&drivePath, sys.multipart(), &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, sys.meta()]));
+                let _ = w.run(move || -> Result<()> {
+                    let wait = sleeper.timer(&GLOBAL_CONTEXT);
+                    let path_uuid = must_get_uuid();
+                    let target_path = path_join(&[&drive_path, sys.trash(), &path_uuid]);
+                    let _ = rename_all(&*xl, &path_join(&[&drive_path, sys.multipart(), &upload_id_path]), &target_path, &path_join(&[&drive_path, sys.meta()]));
                     s3lite_rt::block_on(wait);
                     Ok(())
                 }).await;
             }
-            if hasSkippedUploads {
+            if has_skipped_uploads {
                 continue;
             }
-            let w = xioutil::NewDeadlineWorker(xl.drive_max_timeout());
-            let drivePath = drivePath.clone();
+            let w = xioutil::new_deadline_worker(xl.drive_max_timeout());
+            let drive_path = drive_path.clone();
             let sleeper = sleeper.clone();
             let xl = xl.clone();
             let sys = self.sys().clone();
-            let _ = w.Run(move || -> Result<()> {
-                let wait = sleeper.Timer(&GlobalContext);
+            let _ = w.run(move || -> Result<()> {
+                let wait = sleeper.timer(&GLOBAL_CONTEXT);
                 // Removing an upload updates the parent's mtime. Remove the parent
                 // immediately if it is empty; other uploads keep it in place.
-                let _ = Remove(&*xl, &pathJoin(&[&drivePath, sys.multipart(), &shaDir]));
+                let _ = remove_entries(&*xl, &path_join(&[&drive_path, sys.multipart(), &sha_dir]));
                 s3lite_rt::block_on(wait);
                 Ok(())
             }).await;
         }
 
-        for tmpDir in readDirNames(&*xl, &pathJoin(&[&drivePath, self.sys().tmp()])) {
-            if tmpDir.starts_with(".trash") {
+        for tmp_dir in read_dir_names(&*xl, &path_join(&[&drive_path, self.sys().tmp()])) {
+            if tmp_dir.starts_with(".trash") {
                 // do not remove .trash/ here, it has its own routines
                 continue;
             }
-            let vi = match disk.StatVol(&GlobalContext, pathJoin(&[self.sys().tmp(), &tmpDir])).await {
+            let vi = match disk.stat_vol(&GLOBAL_CONTEXT, path_join(&[self.sys().tmp(), &tmp_dir])).await {
                 Ok(vi) => vi,
                 Err(_err) => continue,
             };
-            let w = xioutil::NewDeadlineWorker(xl.drive_max_timeout());
-            let drivePath = drivePath.clone();
+            let w = xioutil::new_deadline_worker(xl.drive_max_timeout());
+            let drive_path = drive_path.clone();
             let sleeper = sleeper.clone();
             let xl = xl.clone();
             let sys = self.sys().clone();
-            let _ = w.Run(move || -> Result<()> {
-                let wait = sleeper.Timer(&GlobalContext);
-                if time_Since(&vi.Created) > cfg.api_config.getStaleUploadsExpiry() {
-                    let pathUUID = mustGetUUID();
-                    let targetPath = pathJoin(&[&drivePath, sys.trash(), &pathUUID]);
+            let _ = w.run(move || -> Result<()> {
+                let wait = sleeper.timer(&GLOBAL_CONTEXT);
+                if time_since(&vi.created) > cfg.api_config.get_stale_uploads_expiry() {
+                    let path_uuid = must_get_uuid();
+                    let target_path = path_join(&[&drive_path, sys.trash(), &path_uuid]);
 
-                    let _ = renameAll(&*xl, &pathJoin(&[&drivePath, sys.tmp(), &tmpDir]), &targetPath, &pathJoin(&[&drivePath, sys.meta()]));
+                    let _ = rename_all(&*xl, &path_join(&[&drive_path, sys.tmp(), &tmp_dir]), &target_path, &path_join(&[&drive_path, sys.meta()]));
                 }
                 s3lite_rt::block_on(wait);
                 Ok(())
@@ -256,32 +256,32 @@ impl erasureObjects {
 }
 
 // readDirNames lists the entries of dirPath (Go: readDirFn(dirPath, func(name string, typ os.FileMode) error)).
-fn readDirNames(host: &dyn XlStorageHost, dirPath: &str) -> Vec<String> {
+fn read_dir_names(host: &dyn XlStorageHost, dir_path: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    let _ = readDirFn(host, dirPath, |name: String, _typ: FileMode| -> Result<()> {
+    let _ = read_dir_fn(host, dir_path, |name: String, _typ: FileMode| -> Result<()> {
         names.push(name);
         Ok(())
     });
     names
 }
 
-pub(crate) fn multipartUploadInfo(deploymentID: &str, bucket: &str, object: &str, uploadUUID: &str, fallback: Timestamp) -> MultipartInfo {
+pub(crate) fn multipart_upload_info(deployment_id: &str, bucket: &str, object: &str, upload_uuid: &str, fallback: Timestamp) -> MultipartInfo {
     let mut initiated = fallback;
-    if let Some(parsed) = multipartUploadTime(uploadUUID) {
+    if let Some(parsed) = multipart_upload_time(upload_uuid) {
         initiated = parsed;
     }
     MultipartInfo {
-        Bucket: bucket.to_string(),
-        Object: object.to_string(),
-        UploadID: RawURLEncoding.encode(format!("{}.{}", deploymentID, uploadUUID).as_bytes()),
-        Initiated: initiated,
+        bucket: bucket.to_string(),
+        object: object.to_string(),
+        upload_id: RawURLEncoding.encode(format!("{}.{}", deployment_id, upload_uuid).as_bytes()),
+        initiated: initiated,
         ..Default::default()
     }
 }
 
-pub use s3lite_types::reloc::erasure::{multipartMarkerTime, multipartUploadTime};
+pub use s3lite_types::reloc::erasure::{multipart_marker_time, multipart_upload_time};
 
-pub(crate) struct multipartListEntry {
+pub(crate) struct MultipartListEntry {
     pub upload: Option<MultipartInfo>,
-    pub commonPrefix: String,
+    pub common_prefix: String,
 }

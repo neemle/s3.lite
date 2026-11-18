@@ -15,11 +15,11 @@ impl Endpoints {
 }
 
 // unifyLocalityPerHost - an endpoint is local when any endpoint of the same host was found local.
-fn unifyLocalityPerHost(endpoints: &mut [Endpoint]) {
-    let localHosts: HashSet<String> =
-        endpoints.iter().filter(|ep| ep.IsLocal).map(|ep| ep.URL.Host.clone()).collect();
+fn unify_locality_per_host(endpoints: &mut [Endpoint]) {
+    let local_hosts: HashSet<String> =
+        endpoints.iter().filter(|ep| ep.is_local).map(|ep| ep.url.host.clone()).collect();
     for ep in endpoints.iter_mut() {
-        ep.IsLocal = localHosts.contains(&ep.URL.Host);
+        ep.is_local = local_hosts.contains(&ep.url.host);
     }
 }
 
@@ -27,31 +27,31 @@ fn unifyLocalityPerHost(endpoints: &mut [Endpoint]) {
 struct LocalityResolver<'a, 'e> {
     srv: &'a EndpointCtx<'e>,
     // Mark the starting time
-    startTime: Timestamp,
-    tickPeriod: Duration,
-    nextTick: std::time::Instant,
-    epsResolved: usize,
-    foundLocal: bool,
+    start_time: Timestamp,
+    tick_period: Duration,
+    next_tick: std::time::Instant,
+    eps_resolved: usize,
+    found_local: bool,
 }
 
 impl<'a, 'e> LocalityResolver<'a, 'e> {
-    fn new(srv: &'a EndpointCtx<'e>, tickPeriod: Duration) -> Self {
+    fn new(srv: &'a EndpointCtx<'e>, tick_period: Duration) -> Self {
         Self {
             srv,
-            startTime: Timestamp::now(),
-            tickPeriod,
-            nextTick: std::time::Instant::now() + tickPeriod,
-            epsResolved: 0,
-            foundLocal: false,
+            start_time: Timestamp::now(),
+            tick_period,
+            next_tick: std::time::Instant::now() + tick_period,
+            eps_resolved: 0,
+            found_local: false,
         }
     }
 
     // failIfInterrupted - retry infinitely on Kubernetes and Docker swarm, unless interrupted.
     // This is needed as the remote hosts are sometime
     // not available immediately.
-    fn failIfInterrupted(&self) -> Result<()> {
+    fn fail_if_interrupted(&self) -> Result<()> {
         // select { case <-globalOSSignalCh: ... default: ... }
-        if (self.srv.osSignalPending)() {
+        if (self.srv.os_signal_pending)() {
             // TODO(port): non-blocking receive from globalOSSignalCh
             return Err(anyhow!("The endpoint resolution got interrupted"));
         }
@@ -60,15 +60,15 @@ impl<'a, 'e> LocalityResolver<'a, 'e> {
 
     // waitForTickUnlessLocalFound - wait for the tick, if the there exist a local endpoint in discovery.
     // Non docker/kubernetes environment we do not need to wait.
-    fn waitForTickUnlessLocalFound(&mut self) {
-        if self.foundLocal || !self.srv.orchestrated {
+    fn wait_for_tick_unless_local_found(&mut self) {
+        if self.found_local || !self.srv.orchestrated {
             return;
         }
         let now = std::time::Instant::now();
-        if self.nextTick > now {
-            std::thread::sleep(self.nextTick - now); // <-keepAliveTicker.C
+        if self.next_tick > now {
+            std::thread::sleep(self.next_tick - now); // <-keepAliveTicker.C
         }
-        self.nextTick = std::time::Instant::now() + self.tickPeriod;
+        self.next_tick = std::time::Instant::now() + self.tick_period;
     }
 
     // resolve - tries to find out whether the endpoint is local and records the answer on it.
@@ -76,70 +76,70 @@ impl<'a, 'e> LocalityResolver<'a, 'e> {
     fn resolve(
         &mut self,
         endpoint: &mut Endpoint,
-        assumeLocal: bool,
-        wrapError: fn(&Endpoint, Error) -> Error,
+        assume_local: bool,
+        wrap_error: fn(&Endpoint, Error) -> Error,
     ) -> Result<bool> {
-        let found = if assumeLocal { Some(true) } else { self.lookupIsLocal(endpoint, wrapError)? };
-        let Some(isLocal) = found else {
+        let found = if assume_local { Some(true) } else { self.lookup_is_local(endpoint, wrap_error)? };
+        let Some(is_local) = found else {
             return Ok(false);
         };
-        endpoint.IsLocal = isLocal;
-        self.epsResolved += 1;
-        self.foundLocal |= isLocal;
+        endpoint.is_local = is_local;
+        self.eps_resolved += 1;
+        self.found_local |= is_local;
         Ok(true)
     }
 
     // lookupIsLocal - resolves the endpoint host; None when it cannot be resolved yet.
-    fn lookupIsLocal(&self, endpoint: &Endpoint, wrapError: fn(&Endpoint, Error) -> Error) -> Result<Option<bool>> {
-        let hostname = endpoint.URL.Hostname();
+    fn lookup_is_local(&self, endpoint: &Endpoint, wrap_error: fn(&Endpoint, Error) -> Error) -> Result<Option<bool>> {
+        let hostname = endpoint.url.hostname();
         // Log the message to console about the host resolving
-        let reqInfo = logger::ReqInfo::default();
-        reqInfo.AppendTags("host", &hostname);
+        let req_info = logger::ReqInfo::default();
+        req_info.append_tags("host", &hostname);
 
-        if self.srv.orchestrated && hostResolveToLocalhost(endpoint) {
+        if self.srv.orchestrated && host_resolve_to_localhost(endpoint) {
             let err = anyhow!(
                 "{} resolves to localhost in a containerized deployment, waiting for it to resolve to a valid IP",
                 hostname
             );
-            self.logSlowResolve(reqInfo, &err, &hostname);
+            self.log_slow_resolve(req_info, &err, &hostname);
             return Ok(None);
         }
 
         // return err if not Docker or Kubernetes
         // We use IsDocker() to check for Docker environment
         // We use IsKubernetes() to check for Kubernetes environment
-        match isLocalHost(&hostname, &endpoint.URL.Port(), &self.srv.srvPort) {
-            Ok(isLocal) => Ok(Some(isLocal)),
+        match is_local_host(&hostname, &endpoint.url.port(), &self.srv.srv_port) {
+            Ok(is_local) => Ok(Some(is_local)),
             Err(err) if !self.srv.orchestrated => Err(err),
             Err(err) => {
-                self.logSlowResolve(reqInfo, &wrapError(endpoint, err), &hostname);
+                self.log_slow_resolve(req_info, &wrap_error(endpoint, err), &hostname);
                 Ok(None)
             }
         }
     }
 
     // logSlowResolve - log error only if more than a second has elapsed
-    fn logSlowResolve(&self, reqInfo: logger::ReqInfo, err: &Error, hostname: &str) {
-        let timeElapsed = Timestamp::now() - self.startTime;
-        if timeElapsed > chrono::Duration::seconds(1) {
-            let elapsed = units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed");
-            reqInfo.AppendTags("elapsedTime", &elapsed);
-            let ctx = logger::SetReqInfo(&GlobalContext, reqInfo);
-            bootLogOnceIf(&ctx, Some(err), hostname, &[logger::ErrorKind]);
+    fn log_slow_resolve(&self, req_info: logger::ReqInfo, err: &Error, hostname: &str) {
+        let time_elapsed = Timestamp::now() - self.start_time;
+        if time_elapsed > chrono::Duration::seconds(1) {
+            let elapsed = units::duration_text(time_elapsed.to_std().unwrap_or_default(), "elapsed");
+            req_info.append_tags("elapsedTime", &elapsed);
+            let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
+            boot_log_once_if(&ctx, Some(err), hostname, &[logger::ERROR_KIND]);
         }
     }
 }
 
 // NewEndpoints - returns new endpoint list based on input args.
-pub(crate) fn NewEndpoints(args: &[String]) -> Result<Endpoints> {
+pub(crate) fn new_endpoints(args: &[String]) -> Result<Endpoints> {
     let mut endpoints = Endpoints::default();
-    let mut endpointType: EndpointType = 0;
+    let mut endpoint_type: EndpointType = 0;
     let mut scheme = String::new();
 
-    let mut uniqueArgs = set::NewStringSet();
+    let mut unique_args = set::new_string_set();
     // Loop through args and adds to endpoint list.
     for (i, arg) in args.iter().enumerate() {
-        let endpoint = match NewEndpoint(arg) {
+        let endpoint = match new_endpoint(arg) {
             Ok(e) => e,
             Err(err) => return Err(anyhow!("'{}': {}", arg, err.to_string())),
         };
@@ -147,19 +147,19 @@ pub(crate) fn NewEndpoints(args: &[String]) -> Result<Endpoints> {
         // All endpoints have to be same type and scheme if applicable.
         //nolint:gocritic
         if i == 0 {
-            endpointType = endpoint.Type();
-            scheme = endpoint.URL.Scheme.clone();
-        } else if endpoint.Type() != endpointType {
+            endpoint_type = endpoint.type_();
+            scheme = endpoint.url.scheme.clone();
+        } else if endpoint.type_() != endpoint_type {
             return Err(anyhow!("mixed style endpoints are not supported"));
-        } else if endpoint.URL.Scheme != scheme {
+        } else if endpoint.url.scheme != scheme {
             return Err(anyhow!("mixed scheme is not supported"));
         }
 
-        let arg = endpoint.String();
-        if uniqueArgs.Contains(&arg) {
+        let arg = endpoint.string();
+        if unique_args.includes(&arg) {
             return Err(anyhow!("duplicate endpoints found"));
         }
-        uniqueArgs.Add(arg);
+        unique_args.add_entry(arg);
         endpoints.push(endpoint);
     }
 
@@ -167,15 +167,15 @@ pub(crate) fn NewEndpoints(args: &[String]) -> Result<Endpoints> {
 }
 
 // Checks if there are any cross device mounts.
-pub(crate) fn checkCrossDeviceMounts(endpoints: &Endpoints) -> Result<()> {
-    let mut absPaths: Vec<String> = Vec::new();
+pub(crate) fn check_cross_device_mounts(endpoints: &Endpoints) -> Result<()> {
+    let mut abs_paths: Vec<String> = Vec::new();
     for endpoint in endpoints.iter() {
-        if endpoint.IsLocal {
-            let absPath = pathx::abs(&endpoint.URL.Path)?;
-            absPaths.push(absPath);
+        if endpoint.is_local {
+            let abs_path = pathx::abs(&endpoint.url.path)?;
+            abs_paths.push(abs_path);
         }
     }
-    mountinfo::CheckCrossDevice(&absPaths)
+    mountinfo::check_cross_device(&abs_paths)
 }
 
 // PoolEndpointList is a temporary type to holds the list of endpoints
@@ -196,24 +196,24 @@ impl DerefMut for PoolEndpointList {
 
 impl PoolEndpointList {
     // UpdateIsLocal - resolves all hosts and discovers which are local
-    pub(crate) fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
-        let epCount: usize = self.iter().map(|endpoints| endpoints.len()).sum();
+    pub(crate) fn update_is_local(&mut self, srv: &EndpointCtx) -> Result<()> {
+        let ep_count: usize = self.iter().map(|endpoints| endpoints.len()).sum();
 
         // map[Endpoint]bool: in Go the key includes the *url.URL pointer, i.e. it identifies
         // one endpoint instance; keyed here by its (pool, endpoint) position.
-        let mut resolvedList: HashSet<(usize, usize)> = HashSet::new();
+        let mut resolved_list: HashSet<(usize, usize)> = HashSet::new();
 
         // keepAliveTicker := time.NewTicker(1 * time.Second)
         let mut resolver = LocalityResolver::new(srv, Duration::from_secs(1));
-        while !resolver.foundLocal && (resolver.epsResolved != epCount) {
+        while !resolver.found_local && (resolver.eps_resolved != ep_count) {
             // Break if the local endpoint is found already Or all the endpoints are resolved.
-            resolver.failIfInterrupted()?;
+            resolver.fail_if_interrupted()?;
             for i in 0..self.len() {
-                self.resolvePool(i, &mut resolver, &mut resolvedList)?;
+                self.resolve_pool(i, &mut resolver, &mut resolved_list)?;
 
                 // Wait for the tick, if the there exist a local endpoint in discovery.
                 // Non docker/kubernetes environment we do not need to wait.
-                resolver.waitForTickUnlessLocalFound();
+                resolver.wait_for_tick_unless_local_found();
             }
         }
 
@@ -228,28 +228,28 @@ impl PoolEndpointList {
         // is true and it works in all scenarios and it is safe to assume
         // for a given host.
         for endpoints in self.iter_mut() {
-            unifyLocalityPerHost(endpoints);
+            unify_locality_per_host(endpoints);
         }
 
         Ok(())
     }
 
     // resolvePool - one resolution pass over the not yet resolved endpoints of pool `i`.
-    fn resolvePool(
+    fn resolve_pool(
         &mut self,
         i: usize,
         resolver: &mut LocalityResolver,
-        resolvedList: &mut HashSet<(usize, usize)>,
+        resolved_list: &mut HashSet<(usize, usize)>,
     ) -> Result<()> {
         for j in 0..self[i].len() {
-            if resolvedList.contains(&(i, j)) {
+            if resolved_list.contains(&(i, j)) {
                 // Continue if host is already resolved.
                 continue;
             }
 
-            let assumeLocal = isAssumedLocalPoolEndpoint(resolver.srv, &self[i][j]);
-            if resolver.resolve(&mut self[i][j], assumeLocal, wrapUnableToResolveDNS)? {
-                resolvedList.insert((i, j));
+            let assume_local = is_assumed_local_pool_endpoint(resolver.srv, &self[i][j]);
+            if resolver.resolve(&mut self[i][j], assume_local, wrap_unable_to_resolve_dns)? {
+                resolved_list.insert((i, j));
             }
         }
         Ok(())
@@ -257,20 +257,20 @@ impl PoolEndpointList {
 }
 
 // wrapUnableToResolveDNS - the error logged while a pool endpoint host does not resolve yet.
-fn wrapUnableToResolveDNS(endpoint: &Endpoint, err: Error) -> Error {
-    anyhow!("Unable to resolve DNS for {}: {}", endpoint.String(), err)
+fn wrap_unable_to_resolve_dns(endpoint: &Endpoint, err: Error) -> Error {
+    anyhow!("Unable to resolve DNS for {}: {}", endpoint.string(), err)
 }
 
 // isAssumedLocalPoolEndpoint - endpoints without a host (paths) and the explicitly configured
 // local server of an orchestrated deployment are local without any DNS lookup.
-fn isAssumedLocalPoolEndpoint(srv: &EndpointCtx, endpoint: &Endpoint) -> bool {
-    endpoint.URL.Host == "" || (srv.orchestrated && env::Get("_S3LITE_SERVER_LOCAL", "") == endpoint.URL.Host)
+fn is_assumed_local_pool_endpoint(srv: &EndpointCtx, endpoint: &Endpoint) -> bool {
+    endpoint.url.host == "" || (srv.orchestrated && env::get_value("_S3LITE_SERVER_LOCAL", "") == endpoint.url.host)
 }
 
-pub(crate) fn isEmptyLayout(poolsLayout: &[poolDisksLayout]) -> bool {
-    poolsLayout.len() == 0 || poolsLayout[0].layout.len() == 0 || poolsLayout[0].layout[0].len() == 0 || poolsLayout[0].layout[0][0].len() == 0
+pub(crate) fn is_empty_layout(pools_layout: &[PoolDisksLayout]) -> bool {
+    pools_layout.len() == 0 || pools_layout[0].layout.len() == 0 || pools_layout[0].layout[0].len() == 0 || pools_layout[0].layout[0][0].len() == 0
 }
 
-pub(crate) fn isSingleDriveLayout(poolsLayout: &[poolDisksLayout]) -> bool {
-    poolsLayout.len() == 1 && poolsLayout[0].layout.len() == 1 && poolsLayout[0].layout[0].len() == 1
+pub(crate) fn is_single_drive_layout(pools_layout: &[PoolDisksLayout]) -> bool {
+    pools_layout.len() == 1 && pools_layout[0].layout.len() == 1 && pools_layout[0].layout[0].len() == 1
 }

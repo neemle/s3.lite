@@ -21,7 +21,7 @@ impl Init {
     // Do is similar to sync.Once.Do - makes one successful
     // call to the function. ie, it invokes the function
     // if it is not successful yet.
-    pub fn Do<F: FnOnce() -> Result<()>>(&self, f: F) -> Result<()> {
+    pub fn execute<F: FnOnce() -> Result<()>>(&self, f: F) -> Result<()> {
         if self.done.load(Ordering::SeqCst) == 0 {
             return self.do_(f);
         }
@@ -39,18 +39,18 @@ impl Init {
     }
 
     // DoWithContext is similar to Do except that it accepts a context as an argument to be passed.
-    pub async fn DoWithContext<F, Fut>(&self, ctx: CancellationToken, f: F) -> Result<()>
+    pub async fn do_with_context<F, Fut>(&self, ctx: CancellationToken, f: F) -> Result<()>
     where
         F: FnOnce(CancellationToken) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,
     {
         if self.done.load(Ordering::SeqCst) == 0 {
-            return self.doWithContext(ctx, f).await;
+            return self.execute_with_context(ctx, f).await;
         }
         Ok(())
     }
 
-    async fn doWithContext<F, Fut>(&self, ctx: CancellationToken, f: F) -> Result<()>
+    async fn execute_with_context<F, Fut>(&self, ctx: CancellationToken, f: F) -> Result<()>
     where
         F: FnOnce(CancellationToken) -> Fut,
         Fut: std::future::Future<Output = Result<()>>,

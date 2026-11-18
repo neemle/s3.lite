@@ -12,14 +12,14 @@ use super::*;
 impl IAMSys {
 
     // ListGroups - lists groups.
-    pub async fn ListGroups(&self, ctx: &Ctx) -> Result<Vec<String>> {
-        if !self.Initialized() {
+    pub async fn list_groups(&self, ctx: &Ctx) -> Result<Vec<String>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                self.store().ListGroups(ctx).await
+            _ = self.config_loaded.cancelled() => {
+                self.store().list_groups(ctx).await
             }
             _ = ctx.cancelled() => {
                 Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
@@ -30,207 +30,207 @@ impl IAMSys {
     // PolicyDBSet - sets a policy for a user or group in the PolicyDB. This does
     // not validate if the user/group exists - that is the responsibility of the
     // caller.
-    pub async fn PolicyDBSet(&self, ctx: &Ctx, name: &str, policy: &str, userType: IAMUserType, isGroup: bool) -> Result<Timestamp> {
-        if !self.Initialized() {
+    pub async fn policy_db_set(&self, ctx: &Ctx, name: &str, policy: &str, user_type: IAMUserType, is_group: bool) -> Result<Timestamp> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let updatedAt = self.store().PolicyDBSet(ctx, name, policy, userType, isGroup).await?;
+        let updated_at = self.store().policy_db_set(ctx, name, policy, user_type, is_group).await?;
 
         // Notify all other s3.lite peers to reload policy
-        if !self.HasWatcher() {
-            for nerr in self.auth.notify.notification_sys.LoadPolicyMapping(ctx, name, userType, isGroup).await.iter() {
-                if let Some(e) = &nerr.Err {
-                    logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
-                    iamLogIf(ctx, Some(e), &[]);
+        if !self.has_watcher() {
+            for nerr in self.auth.notify.notification_sys.load_policy_mapping(ctx, name, user_type, is_group).await.iter() {
+                if let Some(e) = &nerr.err {
+                    logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
+                    iam_log_if(ctx, Some(e), &[]);
                 }
             }
         }
 
-        Ok(updatedAt)
+        Ok(updated_at)
     }
 
     // PolicyDBUpdateBuiltin - adds or removes policies from a user or a group
     // verified to be an internal IDP user.
-    pub async fn PolicyDBUpdateBuiltin(&self, ctx: &Ctx, isAttach: bool,
+    pub async fn policy_db_update_builtin(&self, ctx: &Ctx, is_attach: bool,
         r: admin_types::PolicyAssociationReq,
     ) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
-        if !self.Initialized() {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let mut userOrGroup = r.User.clone();
-        let mut isGroup = false;
-        if userOrGroup.is_empty() {
-            isGroup = true;
-            userOrGroup = r.Group.clone();
+        let mut user_or_group = r.user.clone();
+        let mut is_group = false;
+        if user_or_group.is_empty() {
+            is_group = true;
+            user_or_group = r.group.clone();
         }
 
-        if isGroup {
-            self.GetGroupDescription(&userOrGroup).await?;
+        if is_group {
+            self.get_group_description(&user_or_group).await?;
         } else {
-            let mut isTemp = false;
-            match self.IsTempUser(&userOrGroup) {
-                Ok((t, _)) => isTemp = t,
+            let mut is_temp = false;
+            match self.is_temp_user(&user_or_group) {
+                Ok((t, _)) => is_temp = t,
                 Err(err) => {
                     if err.to_string() != IamError::NoSuchUser.to_string() {
                         return Err(err);
                     }
                 }
             }
-            if isTemp {
+            if is_temp {
                 return Err(IamError::IAMActionNotAllowed.into());
             }
 
             // When the user is root credential you are not allowed to
             // add policies for root user.
-            if userOrGroup == self.auth.iam.active_cred.read().AccessKey {
+            if user_or_group == self.auth.iam.active_cred.read().access_key {
                 return Err(IamError::IAMActionNotAllowed.into());
             }
 
             // Validate that user exists.
-            let (_, userExists) = self.GetUser(ctx, &userOrGroup).await;
-            if !userExists {
+            let (_, user_exists) = self.get_user(ctx, &user_or_group).await;
+            if !user_exists {
                 return Err(IamError::NoSuchUser.into());
             }
         }
 
-        let (updatedAt, addedOrRemoved, effectivePolicies) = self.store().PolicyDBUpdate(ctx, &userOrGroup, isGroup,
-            regUser, r.Policies.clone(), isAttach).await?;
+        let (updated_at, added_or_removed, effective_policies) = self.store().policy_db_update(ctx, &user_or_group, is_group,
+            REG_USER, r.policies.clone(), is_attach).await?;
 
         // Notify all other s3.lite peers to reload policy
-        if !self.HasWatcher() {
-            for nerr in self.auth.notify.notification_sys.LoadPolicyMapping(ctx, &userOrGroup, regUser, isGroup).await.iter() {
-                if let Some(e) = &nerr.Err {
-                    logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
-                    iamLogIf(ctx, Some(e), &[]);
+        if !self.has_watcher() {
+            for nerr in self.auth.notify.notification_sys.load_policy_mapping(ctx, &user_or_group, REG_USER, is_group).await.iter() {
+                if let Some(e) = &nerr.err {
+                    logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
+                    iam_log_if(ctx, Some(e), &[]);
                 }
             }
         }
 
-        let e = self.auth.repl.site_replication_sys.IAMChangeHook(admin_types::SRIAMItem {
-            Type: admin_types::SRIAMItemPolicyMapping.into(),
-            PolicyMapping: Some(admin_types::SRPolicyMapping {
-                UserOrGroup: userOrGroup.clone(),
-                UserType: regUser as i32,
-                IsGroup: isGroup,
-                Policy: effectivePolicies.join(","),
+        let e = self.auth.repl.site_replication_sys.iam_change_hook(admin_types::SRIAMItem {
+            type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.into(),
+            policy_mapping: Some(admin_types::SRPolicyMapping {
+                user_or_group: user_or_group.clone(),
+                user_type: REG_USER as i32,
+                is_group: is_group,
+                policy: effective_policies.join(","),
                 ..Default::default()
             }),
-            UpdatedAt: updatedAt,
+            updated_at: updated_at,
             ..Default::default()
         }).await;
-        replLogIf(ctx, e.err().as_ref(), &[]);
+        repl_log_if(ctx, e.err().as_ref(), &[]);
 
-        Ok((updatedAt, addedOrRemoved, effectivePolicies))
+        Ok((updated_at, added_or_removed, effective_policies))
     }
 
     // PolicyDBUpdateLDAP - adds or removes policies from a user or a group verified
     // to be in the LDAP directory.
-    pub async fn PolicyDBUpdateLDAP(&self, ctx: &Ctx, isAttach: bool,
+    pub async fn policy_db_update_ldap(&self, ctx: &Ctx, is_attach: bool,
         r: admin_types::PolicyAssociationReq,
     ) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
-        if !self.Initialized() {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
         let dn: String;
-        let isGroup: bool;
-        if !r.User.is_empty() {
-            let dnResult = match self.LDAPConfig.read().GetValidatedDNForUsername(&r.User) {
+        let is_group: bool;
+        if !r.user.is_empty() {
+            let dn_result = match self.ldap_config.read().get_validated_dn_for_username(&r.user) {
                 Ok(v) => v,
                 Err(err) => {
-                    iamLogIf(ctx, Some(&err), &[]);
+                    iam_log_if(ctx, Some(&err), &[]);
                     return Err(err);
                 }
             };
-            match dnResult {
+            match dn_result {
                 None => {
                     // dn not found - still attempt to detach if provided user is a DN.
-                    if !isAttach && self.LDAPConfig.read().IsLDAPUserDN(&r.User) {
-                        dn = self.LDAPConfig.read().QuickNormalizeDN(&r.User);
+                    if !is_attach && self.ldap_config.read().is_ldap_user_dn(&r.user) {
+                        dn = self.ldap_config.read().quick_normalize_dn(&r.user);
                     } else {
                         return Err(IamError::NoSuchUser.into());
                     }
                 }
-                Some(dnResult) => {
-                    dn = dnResult.NormDN;
+                Some(dn_result) => {
+                    dn = dn_result.norm_dn;
                 }
             }
-            isGroup = false;
+            is_group = false;
         } else {
-            let (dnResult, underBaseDN) = match self.LDAPConfig.read().GetValidatedGroupDN(None, &r.Group) {
+            let (dn_result, under_base_dn) = match self.ldap_config.read().get_validated_group_dn(None, &r.group) {
                 Ok(v) => v,
                 Err(err) => {
-                    iamLogIf(ctx, Some(&err), &[]);
+                    iam_log_if(ctx, Some(&err), &[]);
                     return Err(err);
                 }
             };
-            match dnResult {
-                Some(dnResult) if underBaseDN => {
+            match dn_result {
+                Some(dn_result) if under_base_dn => {
                     // We use the group DN returned by the LDAP server (this may not
                     // equal the input group name, but we assume it is canonical).
-                    dn = dnResult.NormDN;
+                    dn = dn_result.norm_dn;
                 }
                 _ => {
-                    if !isAttach {
-                        dn = self.LDAPConfig.read().QuickNormalizeDN(&r.Group);
+                    if !is_attach {
+                        dn = self.ldap_config.read().quick_normalize_dn(&r.group);
                     } else {
                         return Err(IamError::NoSuchGroup.into());
                     }
                 }
             }
-            isGroup = true;
+            is_group = true;
         }
 
         // Backward compatibility in detaching non-normalized DNs.
-        if !isAttach {
-            let oldDN = if isGroup { r.Group.clone() } else { r.User.clone() };
-            if oldDN != dn {
-                let _ = self.store().PolicyDBUpdate(ctx, &oldDN, isGroup, stsUser, r.Policies.clone(), isAttach).await;
+        if !is_attach {
+            let old_dn = if is_group { r.group.clone() } else { r.user.clone() };
+            if old_dn != dn {
+                let _ = self.store().policy_db_update(ctx, &old_dn, is_group, STS_USER, r.policies.clone(), is_attach).await;
             }
         }
 
-        let userType = stsUser;
-        let (updatedAt, addedOrRemoved, effectivePolicies) = self.store().PolicyDBUpdate(
-            ctx, &dn, isGroup, userType, r.Policies.clone(), isAttach).await?;
+        let user_type = STS_USER;
+        let (updated_at, added_or_removed, effective_policies) = self.store().policy_db_update(
+            ctx, &dn, is_group, user_type, r.policies.clone(), is_attach).await?;
 
         // Notify all other s3.lite peers to reload policy
-        if !self.HasWatcher() {
-            for nerr in self.auth.notify.notification_sys.LoadPolicyMapping(ctx, &dn, userType, isGroup).await.iter() {
-                if let Some(e) = &nerr.Err {
-                    logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
-                    iamLogIf(ctx, Some(e), &[]);
+        if !self.has_watcher() {
+            for nerr in self.auth.notify.notification_sys.load_policy_mapping(ctx, &dn, user_type, is_group).await.iter() {
+                if let Some(e) = &nerr.err {
+                    logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
+                    iam_log_if(ctx, Some(e), &[]);
                 }
             }
         }
 
-        let e = self.auth.repl.site_replication_sys.IAMChangeHook(admin_types::SRIAMItem {
-            Type: admin_types::SRIAMItemPolicyMapping.into(),
-            PolicyMapping: Some(admin_types::SRPolicyMapping {
-                UserOrGroup: dn.clone(),
-                UserType: userType as i32,
-                IsGroup: isGroup,
-                Policy: effectivePolicies.join(","),
+        let e = self.auth.repl.site_replication_sys.iam_change_hook(admin_types::SRIAMItem {
+            type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.into(),
+            policy_mapping: Some(admin_types::SRPolicyMapping {
+                user_or_group: dn.clone(),
+                user_type: user_type as i32,
+                is_group: is_group,
+                policy: effective_policies.join(","),
                 ..Default::default()
             }),
-            UpdatedAt: updatedAt,
+            updated_at: updated_at,
             ..Default::default()
         }).await;
-        replLogIf(ctx, e.err().as_ref(), &[]);
+        repl_log_if(ctx, e.err().as_ref(), &[]);
 
-        Ok((updatedAt, addedOrRemoved, effectivePolicies))
+        Ok((updated_at, added_or_removed, effective_policies))
     }
 
     // PolicyDBGet - gets policy set on a user or group. If a list of groups is
     // given, policies associated with them are included as well.
-    pub async fn PolicyDBGet(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
-        if !self.Initialized() {
+    pub async fn policy_db_get(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        self.store().PolicyDBGet(name, groups).await
+        self.store().policy_db_get(name, groups).await
     }
 }
 
-pub static sessionPolicyNameExtracted: LazyLock<String> = LazyLock::new(|| format!("{}{}", policy::SessionPolicyName, "-extracted"));
+pub static SESSION_POLICY_NAME_EXTRACTED: LazyLock<String> = LazyLock::new(|| format!("{}{}", policy::SESSION_POLICY_NAME, "-extracted"));

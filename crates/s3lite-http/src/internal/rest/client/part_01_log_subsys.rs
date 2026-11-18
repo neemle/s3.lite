@@ -23,14 +23,14 @@ use crate::internal::ioutil::{IoCloser, IoReadCloser};
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub const logSubsys: &str = "internodes";
+pub const LOG_SUBSYS: &str = "internodes";
 
 /// DefaultTimeout - default REST timeout is 10 seconds.
-pub const DefaultTimeout: Duration = Duration::from_secs(10);
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub const offline: i32 = 0;
-pub const online: i32 = 1;
-pub const closed: i32 = 2;
+pub const OFFLINE: i32 = 0;
+pub const ONLINE: i32 = 1;
+pub const CLOSED: i32 = 2;
 
 // ---- stand-ins for Go net/http types used by this package ----
 
@@ -44,7 +44,7 @@ impl<R: Read> Read for NopCloser<R> {
 }
 
 impl<R> IoCloser for NopCloser<R> {
-    fn Close(&mut self) -> Result<()> {
+    fn close(&mut self) -> Result<()> {
         Ok(())
     }
 }
@@ -59,7 +59,7 @@ impl Read for NoBody {
 }
 
 impl IoCloser for NoBody {
-    fn Close(&mut self) -> Result<()> {
+    fn close(&mut self) -> Result<()> {
         Ok(())
     }
 }
@@ -75,16 +75,16 @@ pub enum RequestBody {
 
 /// http.Request
 pub struct HttpRequest {
-    pub Method: String,
-    pub URL: url::Url,
-    pub Proto: String,
-    pub ProtoMajor: i32,
-    pub ProtoMinor: i32,
-    pub Header: http::HeaderMap,
-    pub Body: Option<Box<dyn IoReadCloser + Send>>,
-    pub GetBody: Option<Arc<dyn Fn() -> Result<Box<dyn IoReadCloser + Send>> + Send + Sync>>,
-    pub ContentLength: i64,
-    pub Host: String,
+    pub method: String,
+    pub url: url::Url,
+    pub proto: String,
+    pub proto_major: i32,
+    pub proto_minor: i32,
+    pub header: http::HeaderMap,
+    pub body: Option<Box<dyn IoReadCloser + Send>>,
+    pub get_body: Option<Arc<dyn Fn() -> Result<Box<dyn IoReadCloser + Send>> + Send + Sync>>,
+    pub content_length: i64,
+    pub host: String,
     pub ctx: CancellationToken,
     pub deadline: Option<std::time::Instant>,
     pub(crate) trace: Option<Arc<ClientTrace>>,
@@ -92,70 +92,70 @@ pub struct HttpRequest {
 
 impl HttpRequest {
 
-    pub fn Context(&self) -> &CancellationToken {
+    pub fn context(&self) -> &CancellationToken {
         &self.ctx
     }
 }
 
 /// http.Response
 pub struct HttpResponse {
-    pub Status: String,
-    pub StatusCode: u16,
-    pub Header: http::HeaderMap,
-    pub Body: Box<dyn IoReadCloser + Send>,
+    pub status: String,
+    pub status_code: u16,
+    pub header: http::HeaderMap,
+    pub body: Box<dyn IoReadCloser + Send>,
 }
 
 /// http.RoundTripper
 #[async_trait::async_trait]
 pub trait RoundTripper: Send + Sync {
-    async fn RoundTrip(&self, req: HttpRequest) -> Result<HttpResponse>;
+    async fn round_trip(&self, req: HttpRequest) -> Result<HttpResponse>;
 }
 
 /// http.Client
 pub(crate) struct HttpClient {
-    pub Transport: Arc<dyn RoundTripper>,
+    pub transport: Arc<dyn RoundTripper>,
 }
 
 impl HttpClient {
-    pub async fn Do(&self, req: HttpRequest) -> Result<HttpResponse> {
-        self.Transport.RoundTrip(req).await
+    pub async fn execute(&self, req: HttpRequest) -> Result<HttpResponse> {
+        self.transport.round_trip(req).await
     }
 }
 
 // http.StatusXXX
-pub(super) const StatusOK: u16 = 200;
-pub(super) const StatusNoContent: u16 = 204;
-pub(super) const StatusPartialContent: u16 = 206;
-pub(super) const StatusPreconditionFailed: u16 = 412;
+pub(super) const STATUS_OK: u16 = 200;
+pub(super) const STATUS_NO_CONTENT: u16 = 204;
+pub(super) const STATUS_PARTIAL_CONTENT: u16 = 206;
+pub(super) const STATUS_PRECONDITION_FAILED: u16 = 412;
 
 /// NetworkError - error type in case of errors related to http/transport
 /// for ex. connection refused, connection reset, dns resolution failure etc.
 /// All errors returned by storage-rest-server (ex StorageError::FileNotFound, StorageError::DiskNotFound) are not considered to be network errors.
 #[derive(Debug)]
 pub struct NetworkError {
-    pub Err: Error,
+    pub err: Error,
 }
 
 impl NetworkError {
-    pub fn Error(&self) -> String {
-        self.Err.to_string()
+    pub fn error(&self) -> String {
+        self.err.to_string()
     }
 
     /// Unwrap returns the error wrapped in NetworkError.
-    pub fn Unwrap(&self) -> &Error {
-        &self.Err
+    pub fn unwrap(&self) -> &Error {
+        &self.err
     }
 }
 
 impl std::fmt::Display for NetworkError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Err)
+        write!(f, "{}", self.err)
     }
 }
 
 impl std::error::Error for NetworkError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(self.Err.as_ref())
+        Some(self.err.as_ref())
     }
 }
 
@@ -163,64 +163,64 @@ impl std::error::Error for NetworkError {
 pub struct Client {
     pub connected: AtomicI32, // ref: https://golang.org/pkg/sync/atomic/#pkg-note-BUG
     // _ int32: For 64 bits alignment
-    pub lastConn: AtomicI64,
+    pub last_conn: AtomicI64,
 
     /// HealthCheckFn is the function set to test for health.
     /// If not set the client will not keep track of health.
     /// Calling this returns true or false if the target
     /// is online or offline.
-    pub HealthCheckFn: Option<Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync>>,
+    pub health_check_fn: Option<Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync>>,
 
     /// HealthCheckRetryUnit will be used to calculate the exponential
     /// backoff when trying to reconnect to an offline node
-    pub HealthCheckReconnectUnit: Duration,
+    pub health_check_reconnect_unit: Duration,
 
     /// HealthCheckTimeout determines timeout for each call.
-    pub HealthCheckTimeout: Duration,
+    pub health_check_timeout: Duration,
 
     /// MaxErrResponseSize is the maximum expected response size.
     /// Should only be modified before any calls are made.
-    pub MaxErrResponseSize: i64,
+    pub max_err_response_size: i64,
 
     /// Avoid metrics update if set to true
-    pub NoMetrics: bool,
+    pub no_metrics: bool,
 
     /// TraceOutput will print debug information on non-200 calls if set.
-    pub TraceOutput: Option<parking_lot::Mutex<Box<dyn Write + Send>>>, // Debug trace output
+    pub trace_output: Option<parking_lot::Mutex<Box<dyn Write + Send>>>, // Debug trace output
 
-    pub(crate) httpClient: HttpClient,
+    pub(crate) http_client: HttpClient,
     pub url: url::Url,
     pub auth: Option<Arc<dyn Fn() -> String + Send + Sync>>,
 
-    pub RWMutex: parking_lot::RwLock<()>, // mutex for lastErr
-    pub lastErr: parking_lot::Mutex<Option<String>>, // text of the last error: LastError only prints it
-    pub lastErrTime: parking_lot::Mutex<SystemTime>,
+    pub rw_mutex: parking_lot::RwLock<()>, // mutex for lastErr
+    pub last_err: parking_lot::Mutex<Option<String>>, // text of the last error: LastError only prints it
+    pub last_err_time: parking_lot::Mutex<SystemTime>,
 }
 
 #[derive(Debug, Clone)]
-pub struct restError(pub String);
+pub struct RestError(pub String);
 
-impl restError {
-    pub fn Error(&self) -> String {
+impl RestError {
+    pub fn error(&self) -> String {
         self.0.clone()
     }
 
-    pub fn Timeout(&self) -> bool {
+    pub fn timeout(&self) -> bool {
         true
     }
 }
 
-impl std::fmt::Display for restError {
+impl std::fmt::Display for RestError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
     }
 }
 
-impl std::error::Error for restError {}
+impl std::error::Error for RestError {}
 
 /// Given a string of the form "host", "host:port", or "[ipv6::address]:port",
 /// return true if the string includes a port.
-pub fn hasPort(s: &str) -> bool {
+pub fn has_port(s: &str) -> bool {
     let a: i64 = s.rfind(':').map(|v| v as i64).unwrap_or(-1);
     let b: i64 = s.rfind(']').map(|v| v as i64).unwrap_or(-1);
     a > b
@@ -228,15 +228,15 @@ pub fn hasPort(s: &str) -> bool {
 
 /// removeEmptyPort strips the empty port in ":port" to ""
 /// as mandated by RFC 3986 Section 6.2.3.
-pub fn removeEmptyPort(host: &str) -> String {
-    if hasPort(host) {
+pub fn remove_empty_port(host: &str) -> String {
+    if has_port(host) {
         return host.strip_suffix(':').unwrap_or(host).to_string();
     }
     host.to_string()
 }
 
 /// path.Join(a, b) - joins and Cleans.
-pub(super) fn path_Join(elem: &[&str]) -> String {
+pub(super) fn path_join(elem: &[&str]) -> String {
     let joined: Vec<&str> = elem.iter().copied().filter(|e| !e.is_empty()).collect();
     if joined.is_empty() {
         return String::new();
@@ -271,7 +271,7 @@ pub(super) fn path_Join(elem: &[&str]) -> String {
 }
 
 /// url.Values.Encode()
-pub(super) fn urlValuesEncode(values: &HashMap<String, Vec<String>>) -> String {
+pub(super) fn url_values_encode(values: &HashMap<String, Vec<String>>) -> String {
     if values.is_empty() {
         return String::new();
     }
@@ -286,7 +286,7 @@ pub(super) fn urlValuesEncode(values: &HashMap<String, Vec<String>>) -> String {
     ser.finish()
 }
 
-pub(super) fn unixNano(t: SystemTime) -> i64 {
+pub(super) fn unix_nano(t: SystemTime) -> i64 {
     match t.duration_since(std::time::UNIX_EPOCH) {
         Ok(d) => d.as_nanos() as i64,
         Err(e) => -(e.duration().as_nanos() as i64),
@@ -295,63 +295,63 @@ pub(super) fn unixNano(t: SystemTime) -> i64 {
 
 impl Client {
     /// Go `c.HealthCheckFn()` (func field).
-    pub async fn HealthCheckFn(&self) -> bool {
-        match &self.HealthCheckFn {
+    pub async fn health_check_fn(&self) -> bool {
+        match &self.health_check_fn {
             Some(f) => f().await,
             None => false,
         }
     }
 
     /// Copied from http.NewRequest but implemented to ensure we reuse `url.URL` instance.
-    pub fn newRequest(&self, ctx: &CancellationToken, method: &str, u: url::Url, body: Option<RequestBody>) -> Result<HttpRequest> {
+    pub fn new_request(&self, ctx: &CancellationToken, method: &str, u: url::Url, body: Option<RequestBody>) -> Result<HttpRequest> {
         let host = u.host_str().map(|h| match u.port() {
             Some(p) => format!("{}:{}", h, p),
             None => h.to_string(),
         }).unwrap_or_default();
         let mut req = HttpRequest {
-            Method: method.to_string(),
-            URL: u,
-            Proto: "HTTP/1.1".to_string(),
-            ProtoMajor: 1,
-            ProtoMinor: 1,
-            Header: http::HeaderMap::new(),
-            Body: None,
-            GetBody: None,
-            ContentLength: 0,
-            Host: host,
+            method: method.to_string(),
+            url: u,
+            proto: "HTTP/1.1".to_string(),
+            proto_major: 1,
+            proto_minor: 1,
+            header: http::HeaderMap::new(),
+            body: None,
+            get_body: None,
+            content_length: 0,
+            host: host,
             ctx: ctx.clone(),
             deadline: None,
             trace: None,
         };
-        let hasBody = body.is_some();
+        let has_body = body.is_some();
         match body {
             None => {}
             Some(RequestBody::Buffer(buf)) => {
-                req.Body = Some(Box::new(NopCloser(std::io::Cursor::new(buf.clone()))));
-                req.ContentLength = buf.len() as i64;
-                req.GetBody = Some(Arc::new(move || {
+                req.body = Some(Box::new(NopCloser(std::io::Cursor::new(buf.clone()))));
+                req.content_length = buf.len() as i64;
+                req.get_body = Some(Arc::new(move || {
                     let r = std::io::Cursor::new(buf.clone());
                     Ok(Box::new(NopCloser(r)) as Box<dyn IoReadCloser + Send>)
                 }));
             }
             Some(RequestBody::BytesReader(snapshot)) => {
-                req.Body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
-                req.ContentLength = snapshot.len() as i64;
-                req.GetBody = Some(Arc::new(move || {
+                req.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
+                req.content_length = snapshot.len() as i64;
+                req.get_body = Some(Arc::new(move || {
                     let r = std::io::Cursor::new(snapshot.clone());
                     Ok(Box::new(NopCloser(r)) as Box<dyn IoReadCloser + Send>)
                 }));
             }
             Some(RequestBody::StringsReader(snapshot)) => {
-                req.Body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
-                req.ContentLength = snapshot.len() as i64;
-                req.GetBody = Some(Arc::new(move || {
+                req.body = Some(Box::new(NopCloser(std::io::Cursor::new(snapshot.clone()))));
+                req.content_length = snapshot.len() as i64;
+                req.get_body = Some(Arc::new(move || {
                     let r = std::io::Cursor::new(snapshot.clone());
                     Ok(Box::new(NopCloser(r)) as Box<dyn IoReadCloser + Send>)
                 }));
             }
             Some(RequestBody::Reader(rc)) => {
-                req.Body = Some(rc);
+                req.body = Some(rc);
                 // This is where we'd set it to -1 (at least
                 // if body != NoBody) to mean unknown, but
                 // that broke people during the Go 1.8 testing
@@ -359,7 +359,7 @@ impl Client {
                 // guess. Maybe retry later. See Issue 18117.
             }
         }
-        if hasBody {
+        if has_body {
             // For client requests, Request.ContentLength of 0
             // means either actually 0, or unknown. The only way
             // to explicitly say that the ContentLength is zero is
@@ -368,16 +368,16 @@ impl Client {
             // so we use a well-known ReadCloser variable instead
             // and have the http package also treat that sentinel
             // variable to mean explicitly zero.
-            if req.GetBody.is_some() && req.ContentLength == 0 {
-                req.Body = Some(Box::new(NoBody));
-                req.GetBody = Some(Arc::new(|| Ok(Box::new(NoBody) as Box<dyn IoReadCloser + Send>)));
+            if req.get_body.is_some() && req.content_length == 0 {
+                req.body = Some(Box::new(NoBody));
+                req.get_body = Some(Arc::new(|| Ok(Box::new(NoBody) as Box<dyn IoReadCloser + Send>)));
             }
         }
 
         if let Some(auth) = &self.auth {
-            req.Header.insert("Authorization", format!("Bearer {}", auth()).parse()?);
+            req.header.insert("Authorization", format!("Bearer {}", auth()).parse()?);
         }
-        req.Header.insert("X-Minio-Time", unixNano(SystemTime::now()).to_string().parse()?);
+        req.header.insert("X-Minio-Time", unix_nano(SystemTime::now()).to_string().parse()?);
 
         // TODO(port): ctx.Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt) -> req.Header.Set(xhttp.AmzRequestID, tc.AmzReqID)
 

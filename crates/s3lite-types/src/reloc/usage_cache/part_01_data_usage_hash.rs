@@ -16,109 +16,115 @@ use super::*;
 
 // dataUsageHash is the hash type used.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct dataUsageHash(pub String);
+#[serde(rename = "dataUsageHash")]
+pub struct DataUsageHash(pub String);
 
 // sizeHistogramV1 is size histogram V1, which has fewer intervals esp. between
 // 1024B and 1MiB.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct sizeHistogramV1(pub [u64; dataUsageBucketLenV1]);
+#[serde(rename = "sizeHistogramV1")]
+pub(crate) struct SizeHistogramV1(pub [u64; DATA_USAGE_BUCKET_LEN_V1]);
 
 // sizeHistogram is a size histogram.
 // TODO(port): serde only supports arrays up to 32 elements; check dataUsageBucketLen
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct sizeHistogram(pub [u64; dataUsageBucketLen]);
+#[serde(rename = "sizeHistogram")]
+pub struct SizeHistogram(pub [u64; DATA_USAGE_BUCKET_LEN]);
 
 // versionsHistogram is a histogram of number of versions in an object.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct versionsHistogram(pub [u64; dataUsageVersionLen]);
+#[serde(rename = "versionsHistogram")]
+pub struct VersionsHistogram(pub [u64; DATA_USAGE_VERSION_LEN]);
 
-impl Default for sizeHistogramV1 {
+impl Default for SizeHistogramV1 {
     fn default() -> Self {
-        sizeHistogramV1([0u64; dataUsageBucketLenV1])
+        SizeHistogramV1([0u64; DATA_USAGE_BUCKET_LEN_V1])
     }
 }
-impl Default for sizeHistogram {
+impl Default for SizeHistogram {
     fn default() -> Self {
-        sizeHistogram([0u64; dataUsageBucketLen])
+        SizeHistogram([0u64; DATA_USAGE_BUCKET_LEN])
     }
 }
-impl Default for versionsHistogram {
+impl Default for VersionsHistogram {
     fn default() -> Self {
-        versionsHistogram([0u64; dataUsageVersionLen])
+        VersionsHistogram([0u64; DATA_USAGE_VERSION_LEN])
     }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageEntry {
+#[serde(rename = "dataUsageEntry")]
+pub struct DataUsageEntry {
     #[serde(rename = "ch", default)]
-    pub Children: dataUsageHashMap,
+    pub children: DataUsageHashMap,
     // These fields do no include any children.
     #[serde(rename = "sz", default)]
-    pub Size: i64,
+    pub size: i64,
     #[serde(rename = "os", default)]
-    pub Objects: u64,
+    pub objects: u64,
     #[serde(rename = "vs", default)]
-    pub Versions: u64, // Versions that are not delete markers.
+    pub versions: u64, // Versions that are not delete markers.
     #[serde(rename = "dms", default)]
-    pub DeleteMarkers: u64,
+    pub delete_markers: u64,
     #[serde(rename = "szs", default)]
-    pub ObjSizes: sizeHistogram,
+    pub obj_sizes: SizeHistogram,
     #[serde(rename = "vh", default)]
-    pub ObjVersions: versionsHistogram,
+    pub obj_versions: VersionsHistogram,
     #[serde(rename = "ats", default, skip_serializing_if = "Option::is_none")]
-    pub AllTierStats: Option<Box<allTierStats>>,
+    pub all_tier_stats: Option<Box<AllTierStats>>,
     #[serde(rename = "c", default)]
-    pub Compacted: bool,
+    pub compacted: bool,
 }
 
 // allTierStats is a collection of per-tier stats across all configured remote
 // tiers.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct allTierStats {
+#[serde(rename = "allTierStats")]
+pub struct AllTierStats {
     #[serde(rename = "ts", alias = "Tiers", default)]
-    pub Tiers: HashMap<String, tierStats>,
+    pub tiers: HashMap<String, TierStats>,
 }
 
-pub fn newAllTierStats() -> Box<allTierStats> {
-    Box::new(allTierStats {
-        Tiers: HashMap::new(),
+pub fn new_all_tier_stats() -> Box<AllTierStats> {
+    Box::new(AllTierStats {
+        tiers: HashMap::new(),
     })
 }
 
-impl allTierStats {
-    pub fn addSizes(&mut self, tiers: &HashMap<String, tierStats>) {
+impl AllTierStats {
+    pub fn add_sizes(&mut self, tiers: &HashMap<String, TierStats>) {
         for (tier, st) in tiers.iter() {
-            let cur = self.Tiers.get(tier).cloned().unwrap_or_default();
-            self.Tiers.insert(tier.clone(), cur.add(st.clone()));
+            let cur = self.tiers.get(tier).cloned().unwrap_or_default();
+            self.tiers.insert(tier.clone(), cur.add(st.clone()));
         }
     }
 
-    pub fn merge(&mut self, other: &allTierStats) {
-        for (tier, st) in other.Tiers.iter() {
-            let cur = self.Tiers.get(tier).cloned().unwrap_or_default();
-            self.Tiers.insert(tier.clone(), cur.add(st.clone()));
+    pub fn merge(&mut self, other: &AllTierStats) {
+        for (tier, st) in other.tiers.iter() {
+            let cur = self.tiers.get(tier).cloned().unwrap_or_default();
+            self.tiers.insert(tier.clone(), cur.add(st.clone()));
         }
     }
 
     // clone: nil receiver handled by callers via Option
-    pub fn clone_(&self) -> Box<allTierStats> {
+    pub fn clone_(&self) -> Box<AllTierStats> {
         let mut dst = self.clone();
-        dst.Tiers = HashMap::with_capacity(self.Tiers.len());
-        for (k, v) in self.Tiers.iter() {
-            dst.Tiers.insert(k.clone(), v.clone());
+        dst.tiers = HashMap::with_capacity(self.tiers.len());
+        for (k, v) in self.tiers.iter() {
+            dst.tiers.insert(k.clone(), v.clone());
         }
         Box::new(dst)
     }
 
-    pub fn populateStats(&self, stats: &mut HashMap<String, admin_types::TierStats>) {
+    pub fn populate_stats(&self, stats: &mut HashMap<String, admin_types::TierStats>) {
         // Update stats for tiers as they become available.
-        for (tier, st) in self.Tiers.iter() {
+        for (tier, st) in self.tiers.iter() {
             stats.insert(
                 tier.clone(),
                 admin_types::TierStats {
-                    TotalSize: st.TotalSize,
-                    NumVersions: st.NumVersions as _,
-                    NumObjects: st.NumObjects as _,
+                    total_size: st.total_size,
+                    num_versions: st.num_versions as _,
+                    num_objects: st.num_objects as _,
                     ..Default::default()
                 },
             );
@@ -128,21 +134,22 @@ impl allTierStats {
 
 // tierStats holds per-tier stats of a remote tier.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct tierStats {
+#[serde(rename = "tierStats")]
+pub struct TierStats {
     #[serde(rename = "ts", alias = "TotalSize", default)]
-    pub TotalSize: u64,
+    pub total_size: u64,
     #[serde(rename = "nv", alias = "NumVersions", default)]
-    pub NumVersions: i64,
+    pub num_versions: i64,
     #[serde(rename = "no", alias = "NumObjects", default)]
-    pub NumObjects: i64,
+    pub num_objects: i64,
 }
 
-impl tierStats {
-    pub fn add(&self, u: tierStats) -> tierStats {
-        tierStats {
-            TotalSize: self.TotalSize + u.TotalSize,
-            NumVersions: self.NumVersions + u.NumVersions,
-            NumObjects: self.NumObjects + u.NumObjects,
+impl TierStats {
+    pub fn add(&self, u: TierStats) -> TierStats {
+        TierStats {
+            total_size: self.total_size + u.total_size,
+            num_versions: self.num_versions + u.num_versions,
+            num_objects: self.num_objects + u.num_objects,
         }
     }
 }
@@ -152,86 +159,119 @@ impl tierStats {
 
 //msgp:tuple dataUsageEntryV2
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageEntryV2 {
+#[serde(rename = "dataUsageEntryV2")]
+pub struct DataUsageEntryV2 {
     // These fields do no include any children.
-    pub Size: i64,
-    pub Objects: u64,
-    pub ObjSizes: sizeHistogram,
-    pub Children: dataUsageHashMap,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "Objects")]
+    pub objects: u64,
+    #[serde(rename = "ObjSizes")]
+    pub obj_sizes: SizeHistogram,
+    #[serde(rename = "Children")]
+    pub children: DataUsageHashMap,
 }
 
 //msgp:tuple dataUsageEntryV3
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct dataUsageEntryV3 {
+#[serde(rename = "dataUsageEntryV3")]
+pub(crate) struct DataUsageEntryV3 {
     // These fields do no include any children.
-    pub Size: i64,
-    pub Objects: u64,
-    pub ObjSizes: sizeHistogram,
-    pub Children: dataUsageHashMap,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "Objects")]
+    pub objects: u64,
+    #[serde(rename = "ObjSizes")]
+    pub obj_sizes: SizeHistogram,
+    #[serde(rename = "Children")]
+    pub children: DataUsageHashMap,
 }
 
 //msgp:tuple dataUsageEntryV4
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageEntryV4 {
-    pub Children: dataUsageHashMap,
+#[serde(rename = "dataUsageEntryV4")]
+pub struct DataUsageEntryV4 {
+    #[serde(rename = "Children")]
+    pub children: DataUsageHashMap,
     // These fields do no include any children.
-    pub Size: i64,
-    pub Objects: u64,
-    pub ObjSizes: sizeHistogram,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "Objects")]
+    pub objects: u64,
+    #[serde(rename = "ObjSizes")]
+    pub obj_sizes: SizeHistogram,
 }
 
 //msgp:tuple dataUsageEntryV5
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct dataUsageEntryV5 {
-    pub Children: dataUsageHashMap,
+#[serde(rename = "dataUsageEntryV5")]
+pub(crate) struct DataUsageEntryV5 {
+    #[serde(rename = "Children")]
+    pub children: DataUsageHashMap,
     // These fields do no include any children.
-    pub Size: i64,
-    pub Objects: u64,
-    pub Versions: u64, // Versions that are not delete markers.
-    pub ObjSizes: sizeHistogram,
-    pub Compacted: bool,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "Objects")]
+    pub objects: u64,
+    #[serde(rename = "Versions")]
+    pub versions: u64, // Versions that are not delete markers.
+    #[serde(rename = "ObjSizes")]
+    pub obj_sizes: SizeHistogram,
+    #[serde(rename = "Compacted")]
+    pub compacted: bool,
 }
 
 //msgp:tuple dataUsageEntryV6
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct dataUsageEntryV6 {
-    pub Children: dataUsageHashMap,
+#[serde(rename = "dataUsageEntryV6")]
+pub(crate) struct DataUsageEntryV6 {
+    #[serde(rename = "Children")]
+    pub children: DataUsageHashMap,
     // These fields do no include any children.
-    pub Size: i64,
-    pub Objects: u64,
-    pub Versions: u64, // Versions that are not delete markers.
-    pub ObjSizes: sizeHistogram,
-    pub Compacted: bool,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "Objects")]
+    pub objects: u64,
+    #[serde(rename = "Versions")]
+    pub versions: u64, // Versions that are not delete markers.
+    #[serde(rename = "ObjSizes")]
+    pub obj_sizes: SizeHistogram,
+    #[serde(rename = "Compacted")]
+    pub compacted: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct dataUsageEntryV7 {
+#[serde(rename = "dataUsageEntryV7")]
+pub(crate) struct DataUsageEntryV7 {
     #[serde(rename = "ch", default)]
-    pub Children: dataUsageHashMap,
+    pub children: DataUsageHashMap,
     // These fields do no include any children.
     #[serde(rename = "sz", default)]
-    pub Size: i64,
+    pub size: i64,
     #[serde(rename = "os", default)]
-    pub Objects: u64,
+    pub objects: u64,
     #[serde(rename = "vs", default)]
-    pub Versions: u64, // Versions that are not delete markers.
+    pub versions: u64, // Versions that are not delete markers.
     #[serde(rename = "dms", default)]
-    pub DeleteMarkers: u64,
+    pub delete_markers: u64,
     #[serde(rename = "szs", default)]
-    pub ObjSizes: sizeHistogramV1,
+    pub obj_sizes: SizeHistogramV1,
     #[serde(rename = "vh", default)]
-    pub ObjVersions: versionsHistogram,
+    pub obj_versions: VersionsHistogram,
     #[serde(rename = "ats", default, skip_serializing_if = "Option::is_none")]
-    pub AllTierStats: Option<Box<allTierStats>>,
+    pub all_tier_stats: Option<Box<AllTierStats>>,
     #[serde(rename = "c", default)]
-    pub Compacted: bool,
+    pub compacted: bool,
 }
 
 // dataUsageCache contains a cache of data usage entries latest version.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageCache {
-    pub Info: dataUsageCacheInfo,
-    pub Cache: HashMap<String, dataUsageEntry>,
+#[serde(rename = "dataUsageCache")]
+pub struct DataUsageCache {
+    #[serde(rename = "Info")]
+    pub info: DataUsageCacheInfo,
+    #[serde(rename = "Cache")]
+    pub cache: HashMap<String, DataUsageEntry>,
 }
 
 //msgp:encode ignore dataUsageCacheV2 dataUsageCacheV3 dataUsageCacheV4 dataUsageCacheV5 dataUsageCacheV6 dataUsageCacheV7
@@ -239,120 +279,143 @@ pub struct dataUsageCache {
 
 // dataUsageCacheV2 contains a cache of data usage entries version 2.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageCacheV2 {
-    pub Info: dataUsageCacheInfo,
-    pub Cache: HashMap<String, dataUsageEntryV2>,
+#[serde(rename = "dataUsageCacheV2")]
+pub struct DataUsageCacheV2 {
+    #[serde(rename = "Info")]
+    pub info: DataUsageCacheInfo,
+    #[serde(rename = "Cache")]
+    pub cache: HashMap<String, DataUsageEntryV2>,
 }
 
 // dataUsageCacheV3 contains a cache of data usage entries version 3.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct dataUsageCacheV3 {
-    pub Info: dataUsageCacheInfo,
-    pub Cache: HashMap<String, dataUsageEntryV3>,
+#[serde(rename = "dataUsageCacheV3")]
+pub(crate) struct DataUsageCacheV3 {
+    #[serde(rename = "Info")]
+    pub info: DataUsageCacheInfo,
+    #[serde(rename = "Cache")]
+    pub cache: HashMap<String, DataUsageEntryV3>,
 }
 
 // dataUsageCacheV4 contains a cache of data usage entries version 4.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct dataUsageCacheV4 {
-    pub Info: dataUsageCacheInfo,
-    pub Cache: HashMap<String, dataUsageEntryV4>,
+#[serde(rename = "dataUsageCacheV4")]
+pub(crate) struct DataUsageCacheV4 {
+    #[serde(rename = "Info")]
+    pub info: DataUsageCacheInfo,
+    #[serde(rename = "Cache")]
+    pub cache: HashMap<String, DataUsageEntryV4>,
 }
 
 // dataUsageCacheV5 contains a cache of data usage entries version 5.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct dataUsageCacheV5 {
-    pub Info: dataUsageCacheInfo,
-    pub Cache: HashMap<String, dataUsageEntryV5>,
+#[serde(rename = "dataUsageCacheV5")]
+pub(crate) struct DataUsageCacheV5 {
+    #[serde(rename = "Info")]
+    pub info: DataUsageCacheInfo,
+    #[serde(rename = "Cache")]
+    pub cache: HashMap<String, DataUsageEntryV5>,
 }
 
 // dataUsageCacheV6 contains a cache of data usage entries version 6.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct dataUsageCacheV6 {
-    pub Info: dataUsageCacheInfo,
-    pub Cache: HashMap<String, dataUsageEntryV6>,
+#[serde(rename = "dataUsageCacheV6")]
+pub(crate) struct DataUsageCacheV6 {
+    #[serde(rename = "Info")]
+    pub info: DataUsageCacheInfo,
+    #[serde(rename = "Cache")]
+    pub cache: HashMap<String, DataUsageEntryV6>,
 }
 
 // dataUsageCacheV7 contains a cache of data usage entries version 7.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageCacheV7 {
-    pub Info: dataUsageCacheInfo,
-    pub(crate) Cache: HashMap<String, dataUsageEntryV7>,
+#[serde(rename = "dataUsageCacheV7")]
+pub struct DataUsageCacheV7 {
+    #[serde(rename = "Info")]
+    pub info: DataUsageCacheInfo,
+    #[serde(rename = "Cache")]
+    pub(crate) cache: HashMap<String, DataUsageEntryV7>,
 }
 
 //msgp:ignore dataUsageEntryInfo
 #[derive(Debug, Clone, Default)]
-pub struct dataUsageEntryInfo {
-    pub Name: String,
-    pub Parent: String,
-    pub Entry: dataUsageEntry,
+pub struct DataUsageEntryInfo {
+    pub name: String,
+    pub parent: String,
+    pub entry: DataUsageEntry,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageCacheInfo {
+#[serde(rename = "dataUsageCacheInfo")]
+pub struct DataUsageCacheInfo {
     // Name of the bucket. Also root element.
-    pub Name: String,
-    pub NextCycle: u32,
-    pub LastUpdate: Timestamp,
+    #[serde(rename = "Name")]
+    pub name: String,
+    #[serde(rename = "NextCycle")]
+    pub next_cycle: u32,
+    #[serde(rename = "LastUpdate")]
+    pub last_update: Timestamp,
     // indicates if the disk is being healed and scanner
     // should skip healing the disk
-    pub SkipHealing: bool,
+    #[serde(rename = "SkipHealing")]
+    pub skip_healing: bool,
 
     // Active lifecycle, if any on the bucket
     #[serde(skip)]
-    pub lifeCycle: Option<Arc<lifecycle::Lifecycle>>,
+    pub life_cycle: Option<Arc<lifecycle::Lifecycle>>,
 
     // optional updates channel.
     // If set updates will be sent regularly to this channel.
     // Will not be closed when returned.
     #[serde(skip)]
-    pub updates: Option<mpsc::Sender<dataUsageEntry>>,
+    pub updates: Option<mpsc::Sender<DataUsageEntry>>,
     #[serde(skip)]
-    pub replication: replicationConfig,
+    pub replication: ReplicationConfig,
 }
 
-impl dataUsageEntry {
-    pub fn addSizes(&mut self, summary: &sizeSummary) {
+impl DataUsageEntry {
+    pub fn add_sizes(&mut self, summary: &SizeSummary) {
         let e = self;
-        e.Size += summary.totalSize;
-        e.Versions += summary.versions;
-        e.DeleteMarkers += summary.deleteMarkers;
-        e.ObjSizes.add(summary.totalSize);
-        e.ObjVersions.add(summary.versions);
+        e.size += summary.total_size;
+        e.versions += summary.versions;
+        e.delete_markers += summary.delete_markers;
+        e.obj_sizes.add(summary.total_size);
+        e.obj_versions.add(summary.versions);
 
         if summary.tiers.len() != 0 {
-            if e.AllTierStats.is_none() {
-                e.AllTierStats = Some(newAllTierStats());
+            if e.all_tier_stats.is_none() {
+                e.all_tier_stats = Some(new_all_tier_stats());
             }
-            e.AllTierStats.as_mut().unwrap().addSizes(&summary.tiers);
+            e.all_tier_stats.as_mut().unwrap().add_sizes(&summary.tiers);
         }
     }
 
     // merge other data usage entry into this, excluding children.
-    pub fn merge(&mut self, other: dataUsageEntry) {
+    pub fn merge(&mut self, other: DataUsageEntry) {
         let e = self;
-        e.Objects += other.Objects;
-        e.Versions += other.Versions;
-        e.DeleteMarkers += other.DeleteMarkers;
-        e.Size += other.Size;
+        e.objects += other.objects;
+        e.versions += other.versions;
+        e.delete_markers += other.delete_markers;
+        e.size += other.size;
 
-        for (i, v) in other.ObjSizes.0.iter().enumerate() {
-            e.ObjSizes.0[i] += *v;
+        for (i, v) in other.obj_sizes.0.iter().enumerate() {
+            e.obj_sizes.0[i] += *v;
         }
 
-        for (i, v) in other.ObjVersions.0.iter().enumerate() {
-            e.ObjVersions.0[i] += *v;
+        for (i, v) in other.obj_versions.0.iter().enumerate() {
+            e.obj_versions.0[i] += *v;
         }
 
-        if other.AllTierStats.as_ref().is_some_and(|s| s.Tiers.len() != 0) {
-            if e.AllTierStats.is_none() {
-                e.AllTierStats = Some(newAllTierStats());
+        if other.all_tier_stats.as_ref().is_some_and(|s| s.tiers.len() != 0) {
+            if e.all_tier_stats.is_none() {
+                e.all_tier_stats = Some(new_all_tier_stats());
             }
-            e.AllTierStats.as_mut().unwrap().merge(other.AllTierStats.as_ref().unwrap());
+            e.all_tier_stats.as_mut().unwrap().merge(other.all_tier_stats.as_ref().unwrap());
         }
     }
 }
 
-impl dataUsageHash {
+impl DataUsageHash {
     // mod returns true if the hash mod cycles == cycle.
     // If cycles is 0 false is always returned.
     // If cycles is 1 true is always returned (as expected).
@@ -368,7 +431,7 @@ impl dataUsageHash {
     // This is out of sync with mod.
     // If cycles is 0 false is always returned.
     // If cycles is 1 true is always returned (as expected).
-    pub fn modAlt(&self, cycle: u32, cycles: u32) -> bool {
+    pub fn mod_alt(&self, cycle: u32, cycles: u32) -> bool {
         if cycles <= 1 {
             return cycles == 1;
         }

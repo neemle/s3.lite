@@ -2,10 +2,10 @@
 //! 127.0.0.1 whose certificates come from the manager, with clients built by `NewClientConfig`.
 use rustls::pki_types::{pem::PemObject as _, CertificateDer};
 use crate::common::{app, parse_reply, reply};
-use s3lite_config::internal::config::LoadX509KeyPair;
+use s3lite_config::internal::config::load_x509_key_pair;
 use s3lite_ctx::Ctx;
 use s3lite_tlskit::ServerTlsConfig;
-use s3lite_http::internal::http::{self as xhttp, NewClientConfig, TlsConfig};
+use s3lite_http::internal::http::{self as xhttp, new_client_config, TlsConfig};
 use s3lite_http::pkg::certs::{self, ClientHelloInfo, Manager};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -50,32 +50,32 @@ fn pem_der(pem: &[u8]) -> Vec<u8> {
 }
 
 fn hello(sni: &str) -> ClientHelloInfo {
-    ClientHelloInfo { ServerName: sni.into(), LocalAddr: String::new() }
+    ClientHelloInfo { server_name: sni.into(), local_addr: String::new() }
 }
 
 fn manager(dir: &Dir) -> Manager {
     let (c, k) = (dir.put("a.crt", VALID_CRT), dir.put("a.key", VALID_KEY));
-    certs::NewManager(&Ctx::background(), &c, &k, LoadX509KeyPair).unwrap()
+    certs::new_manager(&Ctx::background(), &c, &k, load_x509_key_pair).unwrap()
 }
 
 fn leaf(m: &Manager, sni: &str) -> Vec<u8> {
-    let got = (m.GetCertificate())(&hello(sni)).unwrap();
-    got.Certificate[0].as_ref().to_vec()
+    let got = (m.get_certificate())(&hello(sni)).unwrap();
+    got.certificate[0].as_ref().to_vec()
 }
 
 #[test]
 fn a_cert_pool_takes_pem_blocks_and_ignores_junk() {
-    let mut pool = certs::NewCertPool();
-    assert_eq!(pool.Len(), 0);
-    assert!(!pool.AppendCertsFromPEM(b"not a pem"));
-    assert!(pool.AppendCertsFromPEM(CA1));
-    assert_eq!(pool.Len(), 1);
+    let mut pool = certs::new_cert_pool();
+    assert_eq!(pool.length(), 0);
+    assert!(!pool.append_certs_from_pem(b"not a pem"));
+    assert!(pool.append_certs_from_pem(CA1));
+    assert_eq!(pool.length(), 1);
     assert_eq!(pool.0[0], pem_der(CA1));
-    let mut other = certs::NewCertPool();
-    other.AppendCertsFromPEM(CA1);
-    assert!(pool.Equal(&other));
-    other.AddCert(vec![1u8, 2, 3]);
-    assert!(!pool.Equal(&other));
+    let mut other = certs::new_cert_pool();
+    other.append_certs_from_pem(CA1);
+    assert!(pool.equal(&other));
+    other.add_cert(vec![1u8, 2, 3]);
+    assert!(!pool.equal(&other));
     assert_eq!(pool.to_root_cert_store().roots.len(), 1);
 }
 
@@ -84,23 +84,23 @@ fn root_cas_from_a_file_a_directory_or_nothing() {
     let dir = Dir::new();
     let ca = pem_der(CA1);
 
-    assert!(!certs::GetRootCAs(&dir.0.join("missing").to_string_lossy()).unwrap().0.contains(&ca));
+    assert!(!certs::get_root_c_as(&dir.0.join("missing").to_string_lossy()).unwrap().0.contains(&ca));
 
     let file = dir.put("ca.pem", CA1);
-    assert!(certs::GetRootCAs(&file).unwrap().0.contains(&ca));
+    assert!(certs::get_root_c_as(&file).unwrap().0.contains(&ca));
 
     let bundle = Dir::new();
     bundle.put("one.pem", CA1);
     bundle.put("junk.txt", b"hello");
     std::fs::create_dir(bundle.0.join("sub")).unwrap();
-    assert!(certs::GetRootCAs(&bundle.path()).unwrap().0.contains(&ca), "unreadable or non-PEM entries are skipped");
+    assert!(certs::get_root_c_as(&bundle.path()).unwrap().0.contains(&ca), "unreadable or non-PEM entries are skipped");
 }
 
 #[test]
 fn a_file_without_any_certificate_is_an_error() {
     let dir = Dir::new();
     let junk = dir.put("junk.pem", b"-----BEGIN NOTHING-----\nAAAA\n-----END NOTHING-----\n");
-    let e = certs::GetRootCAs(&junk).unwrap_err();
+    let e = certs::get_root_c_as(&junk).unwrap_err();
     assert!(e.to_string().contains("does not contain a valid X.509 PEM-encoded certificate"), "{e}");
 }
 
@@ -110,7 +110,7 @@ async fn the_manager_serves_its_first_certificate_and_a_missing_file_is_an_error
     let m = manager(&dir);
     assert_eq!(leaf(&m, ""), pem_der(VALID_CRT));
     assert_eq!(leaf(&m, "anything"), pem_der(VALID_CRT), "one certificate answers every name");
-    let none = certs::NewManager(&Ctx::background(), "/no/such.crt", "/no/such.key", LoadX509KeyPair);
+    let none = certs::new_manager(&Ctx::background(), "/no/such.crt", "/no/such.key", load_x509_key_pair);
     assert!(none.is_err());
 }
 
@@ -118,13 +118,13 @@ async fn the_manager_serves_its_first_certificate_and_a_missing_file_is_an_error
 async fn with_several_certificates_the_server_name_picks_one_and_unknown_names_get_the_first() {
     let dir = Dir::new();
     let m = manager(&dir);
-    m.AddCertificate(&dir.put("b.crt", SAN_CRT), &dir.put("b.key", SAN_KEY)).unwrap();
+    m.add_certificate(&dir.put("b.crt", SAN_CRT), &dir.put("b.key", SAN_KEY)).unwrap();
     assert_eq!(leaf(&m, "other.example"), pem_der(SAN_CRT));
     assert_eq!(leaf(&m, "node2"), pem_der(VALID_CRT));
     assert_eq!(leaf(&m, "unknown.example"), pem_der(VALID_CRT));
     assert_eq!(leaf(&m, ""), pem_der(VALID_CRT));
-    let by_ip = ClientHelloInfo { ServerName: String::new(), LocalAddr: "other.example".into() };
-    assert_eq!((m.GetCertificate())(&by_ip).unwrap().Certificate[0].as_ref(), &pem_der(SAN_CRT)[..], "without SNI the local address is matched");
+    let by_ip = ClientHelloInfo { server_name: String::new(), local_addr: "other.example".into() };
+    assert_eq!((m.get_certificate())(&by_ip).unwrap().certificate[0].as_ref(), &pem_der(SAN_CRT)[..], "without SNI the local address is matched");
 }
 
 #[tokio::test]
@@ -135,12 +135,12 @@ async fn reload_picks_up_a_replaced_certificate_and_keeps_the_old_one_when_the_n
 
     dir.put("a.crt", SAN_CRT);
     dir.put("a.key", SAN_KEY);
-    m.Reload().unwrap();
+    m.reload().unwrap();
     assert_eq!(leaf(&m, ""), pem_der(SAN_CRT));
-    assert_eq!(m.GetClientCertificate().unwrap().Certificate[0].as_ref(), &pem_der(SAN_CRT)[..]);
+    assert_eq!(m.get_client_certificate().unwrap().certificate[0].as_ref(), &pem_der(SAN_CRT)[..]);
 
     dir.put("a.key", b"broken");
-    assert!(m.Reload().is_err());
+    assert!(m.reload().is_err());
     assert_eq!(leaf(&m, ""), pem_der(SAN_CRT), "a failed reload must not drop the certificate in use");
 }
 
@@ -148,7 +148,7 @@ async fn reload_picks_up_a_replaced_certificate_and_keeps_the_old_one_when_the_n
 async fn the_manager_reloads_by_itself_at_the_configured_interval() {
     let dir = Dir::new();
     let m = manager(&dir);
-    m.UpdateReloadDuration(Duration::from_millis(100));
+    m.update_reload_duration(Duration::from_millis(100));
     dir.put("a.crt", SAN_CRT);
     dir.put("a.key", SAN_KEY);
     let until = Instant::now() + Duration::from_secs(10);
@@ -163,8 +163,8 @@ async fn cancelling_the_context_stops_the_periodic_reload() {
     let dir = Dir::new();
     let (c, k) = (dir.put("a.crt", VALID_CRT), dir.put("a.key", VALID_KEY));
     let ctx = Ctx::background().child();
-    let m = certs::NewManager(&ctx, &c, &k, LoadX509KeyPair).unwrap();
-    m.UpdateReloadDuration(Duration::from_millis(100));
+    let m = certs::new_manager(&ctx, &c, &k, load_x509_key_pair).unwrap();
+    m.update_reload_duration(Duration::from_millis(100));
     ctx.cancel();
     tokio::time::sleep(Duration::from_millis(700)).await;
     dir.put("a.crt", SAN_CRT);
@@ -179,17 +179,17 @@ fn a_single_certificate_loads_through_any_loader_and_reloads_on_demand() {
     let (c, k) = (dir.put("x.crt", b"v1"), dir.put("x.key", b"k"));
     let loads = Arc::new(AtomicUsize::new(0));
     let l = loads.clone();
-    let cert = certs::NewCertificate(&c, &k, move |cf: &str, _k: &str| {
+    let cert = certs::new_certificate(&c, &k, move |cf: &str, _k: &str| {
         l.fetch_add(1, Ordering::SeqCst);
         Ok(std::fs::read_to_string(cf)?)
     })
     .unwrap();
-    assert_eq!(cert.Get(), "v1");
+    assert_eq!(cert.get_value(), "v1");
     std::fs::write(&c, b"v2").unwrap();
-    assert_eq!(cert.Get(), "v1", "nothing changes until a reload");
-    cert.Reload().unwrap();
-    assert_eq!(cert.Get(), "v2");
-    assert_eq!(*cert.GetArc(), "v2");
+    assert_eq!(cert.get_value(), "v1", "nothing changes until a reload");
+    cert.reload().unwrap();
+    assert_eq!(cert.get_value(), "v2");
+    assert_eq!(*cert.get_arc(), "v2");
     assert_eq!(loads.load(Ordering::SeqCst), 2);
 }
 
@@ -202,20 +202,20 @@ fn client_config(h2: bool) -> Arc<rustls::ClientConfig> {
     for c in CertificateDer::pem_slice_iter(CA1) {
         roots.add(c.unwrap()).unwrap();
     }
-    Arc::new(NewClientConfig(&TlsConfig { RootCAs: Some(roots), ..Default::default() }, h2).unwrap())
+    Arc::new(new_client_config(&TlsConfig { root_c_as: Some(roots), ..Default::default() }, h2).unwrap())
 }
 
 /// An HTTPS server on 127.0.0.1:<ephemeral> whose certificates come from `m`; every request is answered by `h`.
 pub async fn start_https(m: &Manager, h: axum::Router) -> std::net::SocketAddr {
-    let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".to_string()]);
-    srv.UseFallback(h).UseTLSConfig(Some(ServerTlsConfig {
-        get_certificate: Some(m.GetCertificate()),
+    let mut srv = xhttp::new_server(vec!["127.0.0.1:0".to_string()]);
+    srv.use_fallback(h).use_tls_config(Some(ServerTlsConfig {
+        get_certificate: Some(m.get_certificate()),
         alpn_protocols: vec!["http/1.1".to_string()],
         ..Default::default()
     }));
     let srv = Arc::new(srv);
-    let run = srv.Init(&Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
-    let addr = srv.listener.lock().as_ref().unwrap().Addrs()[0];
+    let run = srv.initialize(&Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let addr = srv.listener.lock().as_ref().unwrap().addrs()[0];
     tokio::spawn(async move {
         let _keep = srv.clone();
         let _ = run().await;
@@ -241,7 +241,7 @@ async fn https_get(addr: std::net::SocketAddr, host: &str) -> anyhow::Result<cra
 async fn https_is_served_with_the_certificate_the_manager_selects() {
     let dir = Dir::new();
     let m = manager(&dir);
-    m.AddCertificate(&dir.put("b.crt", SAN_CRT), &dir.put("b.key", SAN_KEY)).unwrap();
+    m.add_certificate(&dir.put("b.crt", SAN_CRT), &dir.put("b.key", SAN_KEY)).unwrap();
     let h = app(|req| async move {
         let tls = req.extensions().get::<s3lite_http::internal::http::ConnMeta>().is_some_and(|m| m.tls.is_some());
         reply(200, &format!("tls={tls}"))
@@ -264,7 +264,7 @@ async fn a_certificate_replaced_on_disk_is_served_to_new_connections_after_reloa
     assert!(https_get(addr, "other.example").await.is_err(), "the first certificate does not cover other.example");
     dir.put("a.crt", SAN_CRT);
     dir.put("a.key", SAN_KEY);
-    m.Reload().unwrap();
+    m.reload().unwrap();
     assert!(https_get(addr, "other.example").await.is_ok());
     assert!(https_get(addr, "node2").await.is_err(), "the replaced certificate no longer covers node2");
 }
@@ -274,7 +274,7 @@ async fn a_client_that_trusts_another_ca_cannot_connect() {
     let dir = Dir::new();
     let m = manager(&dir);
     let addr = start_https(&m, ok_handler("ok")).await;
-    let cfg = Arc::new(NewClientConfig(&TlsConfig { RootCAs: Some(rustls::RootCertStore::empty()), ..Default::default() }, false).unwrap());
+    let cfg = Arc::new(new_client_config(&TlsConfig { root_c_as: Some(rustls::RootCertStore::empty()), ..Default::default() }, false).unwrap());
     let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
     let name = rustls::pki_types::ServerName::try_from("node2".to_string()).unwrap();
     assert!(tokio_rustls::TlsConnector::from(cfg).connect(name, tcp).await.is_err());
@@ -282,14 +282,14 @@ async fn a_client_that_trusts_another_ca_cannot_connect() {
 
 #[test]
 fn client_configs_advertise_h2_only_when_asked() {
-    let plain = NewClientConfig(&TlsConfig { RootCAs: Some(rustls::RootCertStore::empty()), ..Default::default() }, false).unwrap();
+    let plain = new_client_config(&TlsConfig { root_c_as: Some(rustls::RootCertStore::empty()), ..Default::default() }, false).unwrap();
     assert_eq!(plain.alpn_protocols, vec![b"http/1.1".to_vec()]);
-    let h2 = NewClientConfig(&TlsConfig { RootCAs: Some(rustls::RootCertStore::empty()), ..Default::default() }, true).unwrap();
+    let h2 = new_client_config(&TlsConfig { root_c_as: Some(rustls::RootCertStore::empty()), ..Default::default() }, true).unwrap();
     assert_eq!(h2.alpn_protocols, vec![b"h2".to_vec(), b"http/1.1".to_vec()]);
 }
 
 #[test]
 fn a_server_config_needs_a_certificate_source() {
-    let e = xhttp::serverTls::new(&ServerTlsConfig::default()).err().expect("must fail");
+    let e = xhttp::ServerTls::new(&ServerTlsConfig::default()).err().expect("must fail");
     assert!(e.to_string().contains("neither certificate nor get_certificate"), "{e}");
 }

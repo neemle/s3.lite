@@ -16,9 +16,9 @@ fn an_empty_registry_has_no_drive() {
     let drives = LocalDrives::new();
     let d = open_drive("ld-empty", 0);
     assert!(drives.snapshot().is_empty());
-    assert!(!drives.contains(&d.api().Endpoint().String()));
-    assert!(drives.get(&d.api().Endpoint().String()).is_none());
-    assert!(drives.via_endpoint(&d.api().Endpoint()).is_none());
+    assert!(!drives.contains(&d.api().endpoint().string()));
+    assert!(drives.get(&d.api().endpoint().string()).is_none());
+    assert!(drives.via_endpoint(&d.api().endpoint()).is_none());
 }
 
 #[test]
@@ -26,12 +26,12 @@ fn register_without_a_set_matrix_fills_only_the_map() {
     let drives = LocalDrives::new();
     let d = open_drive("ld-map", 0);
     drives.register(pos(0, 0), &d.api(), false);
-    let key = d.api().Endpoint().String();
+    let key = d.api().endpoint().string();
     assert!(drives.contains(&key));
     assert_eq!(drives.snapshot().len(), 1);
-    assert_eq!(drives.get(&key).unwrap().Endpoint().String(), key);
+    assert_eq!(drives.get(&key).unwrap().endpoint().string(), key);
     // no set matrix: a local caller is answered from the map
-    assert_eq!(drives.via_endpoint(&d.api().Endpoint()).unwrap().Endpoint().String(), key);
+    assert_eq!(drives.via_endpoint(&d.api().endpoint()).unwrap().endpoint().string(), key);
     assert!(drives.set_drives.read().is_empty());
 }
 
@@ -47,10 +47,10 @@ fn register_in_distributed_mode_fills_the_set_matrix_and_the_matrix_answers_loca
     drives.register(pos(0, 1), &d1.api(), true);
 
     assert_eq!(drives.snapshot().len(), 2);
-    assert_eq!(drives.at(pos(0, 1)).unwrap().Endpoint().String(), d1.api().Endpoint().String());
+    assert_eq!(drives.at(pos(0, 1)).unwrap().endpoint().string(), d1.api().endpoint().string());
     // the matrix is populated: via_endpoint indexes it by the endpoint's pool / set / drive position
-    let via = drives.via_endpoint(&d1.api().Endpoint()).expect("matrix hit");
-    assert_eq!(via.Endpoint().String(), d1.api().Endpoint().String());
+    let via = drives.via_endpoint(&d1.api().endpoint()).expect("matrix hit");
+    assert_eq!(via.endpoint().string(), d1.api().endpoint().string());
 }
 
 #[test]
@@ -59,10 +59,10 @@ fn replace_map_swaps_the_whole_map() {
     let (a, b) = (open_drive("ld-replace", 0), open_drive("ld-replace", 1));
     drives.register(pos(0, 0), &a.api(), false);
     let mut m: HashMap<String, Arc<dyn StorageAPI>> = HashMap::new();
-    m.insert(b.api().Endpoint().String(), b.api());
+    m.insert(b.api().endpoint().string(), b.api());
     drives.replace_map(m);
-    assert!(!drives.contains(&a.api().Endpoint().String()));
-    assert!(drives.contains(&b.api().Endpoint().String()));
+    assert!(!drives.contains(&a.api().endpoint().string()));
+    assert!(drives.contains(&b.api().endpoint().string()));
 }
 
 #[test]
@@ -94,11 +94,11 @@ fn register_endpoint_fills_the_map_and_the_place_the_endpoint_names() {
     let drives = LocalDrives::new();
     drives.reset(&[(1, 2)]);
     let d1 = open_drive("ld-regep", 1);
-    let ep = d1.api().Endpoint();
+    let ep = d1.api().endpoint();
     drives.register_endpoint(&ep, &d1.api());
 
-    assert!(drives.contains(&ep.String()));
-    assert_eq!(drives.at(pos(0, 1)).unwrap().Endpoint().String(), ep.String(), "set 0, drive 1");
+    assert!(drives.contains(&ep.string()));
+    assert_eq!(drives.at(pos(0, 1)).unwrap().endpoint().string(), ep.string(), "set 0, drive 1");
     assert!(drives.at(pos(0, 0)).is_none(), "the other slot stays empty");
-    assert_eq!(drives.via_endpoint(&ep).unwrap().Endpoint().String(), ep.String(), "the matrix answers local callers");
+    assert_eq!(drives.via_endpoint(&ep).unwrap().endpoint().string(), ep.string(), "the matrix answers local callers");
 }

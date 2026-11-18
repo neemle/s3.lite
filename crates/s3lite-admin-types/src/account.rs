@@ -12,9 +12,9 @@ use crate::prelude::*;
 #[serde(default)]
 pub struct AccountAccess {
     #[serde(rename = "read")]
-    pub Read: bool,
+    pub read: bool,
     #[serde(rename = "write")]
-    pub Write: bool,
+    pub write: bool,
 }
 
 /// BucketDetails provides information about features currently turned-on per bucket.
@@ -22,17 +22,17 @@ pub struct AccountAccess {
 #[serde(default)]
 pub struct BucketDetails {
     #[serde(rename = "versioning")]
-    pub Versioning: bool,
+    pub versioning: bool,
     #[serde(rename = "versioningSuspended")]
-    pub VersioningSuspended: bool,
+    pub versioning_suspended: bool,
     #[serde(rename = "locking")]
-    pub Locking: bool,
+    pub locking: bool,
     #[serde(rename = "replication")]
-    pub Replication: bool,
+    pub replication: bool,
     #[serde(rename = "tags")]
-    pub Tagging: Option<Arc<crate::s3_client::pkg::tags::Tags>>,
+    pub tagging: Option<Arc<crate::s3_client::pkg::tags::Tags>>,
     #[serde(rename = "quota")]
-    pub Quota: Option<Arc<super::BucketQuota>>,
+    pub quota: Option<Arc<super::BucketQuota>>,
 }
 
 /// BucketAccessInfo represents bucket usage of a bucket, and its relevant
@@ -41,23 +41,23 @@ pub struct BucketDetails {
 #[serde(default)]
 pub struct BucketAccessInfo {
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "size")]
-    pub Size: u64,
+    pub size: u64,
     #[serde(rename = "objects")]
-    pub Objects: u64,
+    pub objects: u64,
     #[serde(rename = "objectHistogram")]
-    pub ObjectSizesHistogram: HashMap<String, u64>,
+    pub object_sizes_histogram: HashMap<String, u64>,
     #[serde(rename = "objectsVersionsHistogram")]
-    pub ObjectVersionsHistogram: HashMap<String, u64>,
+    pub object_versions_histogram: HashMap<String, u64>,
     #[serde(rename = "details")]
-    pub Details: Option<BucketDetails>,
+    pub details: Option<BucketDetails>,
     #[serde(rename = "prefixUsage", serialize_with = "ser_map_nil", deserialize_with = "de_map_nil")]
-    pub PrefixUsage: HashMap<String, u64>,
+    pub prefix_usage: HashMap<String, u64>,
     #[serde(rename = "created")]
-    pub Created: Timestamp,
+    pub created: Timestamp,
     #[serde(rename = "access")]
-    pub Access: AccountAccess,
+    pub access: AccountAccess,
 }
 
 /// AccountInfo represents the account usage info of an
@@ -66,13 +66,13 @@ pub struct BucketAccessInfo {
 #[serde(default)]
 pub struct AccountInfo {
     #[serde(rename = "AccountName")]
-    pub AccountName: String,
+    pub account_name: String,
     #[serde(rename = "Server")]
-    pub Server: super::BackendInfo,
+    pub server: super::BackendInfo,
     #[serde(rename = "Policy", with = "super::users::admin_rawjson")]
-    pub Policy: Vec<u8>, // Use iam/policy.Parse to parse the result, to be done by the caller.
+    pub policy: Vec<u8>, // Use iam/policy.Parse to parse the result, to be done by the caller.
     #[serde(rename = "Buckets")]
-    pub Buckets: Vec<BucketAccessInfo>,
+    pub buckets: Vec<BucketAccessInfo>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -84,15 +84,15 @@ pub struct AccountInfo {
 #[serde(default)]
 pub struct ServerPeerUpdateStatus {
     #[serde(rename = "host")]
-    pub Host: String,
+    pub host: String,
     #[serde(rename = "err", skip_serializing_if = "String::is_empty")]
-    pub Err: String,
+    pub err: String,
     #[serde(rename = "currentVersion")]
-    pub CurrentVersion: String,
+    pub current_version: String,
     #[serde(rename = "updatedVersion")]
-    pub UpdatedVersion: String,
+    pub updated_version: String,
     #[serde(rename = "waitingDrives", skip_serializing_if = "HashMap::is_empty")]
-    pub WaitingDrives: HashMap<String, super::DiskMetrics>,
+    pub waiting_drives: HashMap<String, super::DiskMetrics>,
 }
 
 /// ServerUpdateStatusV2 server update status (v2)
@@ -100,9 +100,9 @@ pub struct ServerPeerUpdateStatus {
 #[serde(default)]
 pub struct ServerUpdateStatusV2 {
     #[serde(rename = "dryRun")]
-    pub DryRun: bool,
+    pub dry_run: bool,
     #[serde(rename = "results", skip_serializing_if = "Vec::is_empty")]
-    pub Results: Vec<ServerPeerUpdateStatus>,
+    pub results: Vec<ServerPeerUpdateStatus>,
 }
 
 /// ServerUpdateStatus - contains the response of service update API
@@ -110,9 +110,9 @@ pub struct ServerUpdateStatusV2 {
 #[serde(default)]
 pub struct ServerUpdateStatus {
     #[serde(rename = "currentVersion")]
-    pub CurrentVersion: String,
+    pub current_version: String,
     #[serde(rename = "updatedVersion")]
-    pub UpdatedVersion: String,
+    pub updated_version: String,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -124,9 +124,9 @@ pub struct ServerUpdateStatus {
 #[serde(default)]
 pub struct MetaStatus {
     #[serde(rename = "isSet")]
-    pub IsSet: bool,
+    pub is_set: bool,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Err: String,
+    pub err: String,
 }
 
 /// BucketStatus reflects status of bucket metadata import
@@ -134,25 +134,25 @@ pub struct MetaStatus {
 #[serde(default)]
 pub struct BucketStatus {
     #[serde(rename = "olock")]
-    pub ObjectLock: MetaStatus,
+    pub object_lock: MetaStatus,
     #[serde(rename = "versioning")]
-    pub Versioning: MetaStatus,
+    pub versioning: MetaStatus,
     #[serde(rename = "policy")]
-    pub Policy: MetaStatus,
+    pub policy: MetaStatus,
     #[serde(rename = "tagging")]
-    pub Tagging: MetaStatus,
+    pub tagging: MetaStatus,
     #[serde(rename = "sse")]
-    pub SSEConfig: MetaStatus,
+    pub sse_config: MetaStatus,
     #[serde(rename = "lifecycle")]
-    pub Lifecycle: MetaStatus,
+    pub lifecycle: MetaStatus,
     #[serde(rename = "notification")]
-    pub Notification: MetaStatus,
+    pub notification: MetaStatus,
     #[serde(rename = "quota")]
-    pub Quota: MetaStatus,
+    pub quota: MetaStatus,
     #[serde(rename = "cors")]
-    pub Cors: MetaStatus,
+    pub cors: MetaStatus,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Err: String,
+    pub err: String,
 }
 
 /// BucketMetaImportErrs reports on bucket metadata import status.
@@ -160,7 +160,7 @@ pub struct BucketStatus {
 #[serde(default)]
 pub struct BucketMetaImportErrs {
     #[serde(rename = "buckets", skip_serializing_if = "HashMap::is_empty")]
-    pub Buckets: HashMap<String, BucketStatus>,
+    pub buckets: HashMap<String, BucketStatus>,
 }
 
 // Go nil map marshals as `null`; the Rust map cannot tell nil from empty (prefix usage is only filled on request).

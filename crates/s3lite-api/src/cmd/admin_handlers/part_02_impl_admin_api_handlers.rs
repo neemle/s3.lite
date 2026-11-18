@@ -9,76 +9,78 @@ use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
 
 /// The signal of a service action and the admin action that allows it; `None` for an action nobody knows.
-pub fn serviceActionSignal(action: &str) -> Option<(admin_types::ServiceAction, serviceSignal, policy::AdminAction)> {
+pub fn service_action_signal(action: &str) -> Option<(admin_types::ServiceAction, ServiceSignal, policy::AdminAction)> {
     let act = admin_types::ServiceAction::from(action);
-    let (sig, allowed) = if act == admin_types::ServiceActionRestart {
-        (serviceRestart, policy::ServiceRestartAdminAction)
-    } else if act == admin_types::ServiceActionStop {
-        (serviceStop, policy::ServiceStopAdminAction)
-    } else if act == admin_types::ServiceActionFreeze {
-        (serviceFreeze, policy::ServiceFreezeAdminAction)
-    } else if act == admin_types::ServiceActionUnfreeze {
-        (serviceUnFreeze, policy::ServiceFreezeAdminAction)
+    let (sig, allowed) = if act == admin_types::SERVICE_ACTION_RESTART {
+        (ServiceRestart, policy::SERVICE_RESTART_ADMIN_ACTION)
+    } else if act == admin_types::SERVICE_ACTION_STOP {
+        (ServiceStop, policy::SERVICE_STOP_ADMIN_ACTION)
+    } else if act == admin_types::SERVICE_ACTION_FREEZE {
+        (ServiceFreeze, policy::SERVICE_FREEZE_ADMIN_ACTION)
+    } else if act == admin_types::SERVICE_ACTION_UNFREEZE {
+        (ServiceUnFreeze, policy::SERVICE_FREEZE_ADMIN_ACTION)
     } else {
         return None;
     };
     Some((act, sig, allowed))
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     /// The action of the request (`action` variable) with its signal; an unknown action is a malformed request.
-    fn serviceRequest(&self, c: &AdminCall) -> std::result::Result<(admin_types::ServiceAction, serviceSignal, policy::AdminAction), AdminErr> {
+    fn service_request(&self, c: &AdminCall) -> std::result::Result<(admin_types::ServiceAction, ServiceSignal, policy::AdminAction), AdminErr> {
         let action = c.form("action");
-        serviceActionSignal(&action).ok_or_else(|| {
-            adminLogIf(&c.ctx, &anyhow!("Unrecognized service action {} requested", action), &[logger::ErrorKind]);
-            c.fail(ErrMalformedPOSTRequest)
+        service_action_signal(&action).ok_or_else(|| {
+            admin_log_if(&c.ctx, &anyhow!("Unrecognized service action {} requested", action), &[logger::ERROR_KIND]);
+            c.fail(ERR_MALFORMED_POST_REQUEST)
         })
     }
 
     /// Does what the signal asks of this node: freezes or unfreezes the S3 calls, or restarts/stops the process once the
     /// reply is on its way.
-    fn applyService(&self, sig: serviceSignal, dryRun: bool) {
-        if sig == serviceFreeze {
-            self.app.life.freezeServices();
-        } else if sig == serviceUnFreeze {
-            self.app.life.unfreezeServices();
-        } else if (sig == serviceRestart || sig == serviceStop) && !dryRun {
-            signalAfterReply(self.app, sig);
+    fn apply_service(&self, sig: ServiceSignal, dry_run: bool) {
+        if sig == ServiceFreeze {
+            self.app.life.freeze_services();
+        } else if sig == ServiceUnFreeze {
+            self.app.life.unfreeze_services();
+        } else if (sig == ServiceRestart || sig == ServiceStop) && !dry_run {
+            signal_after_reply(self.app, sig);
         }
     }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct servicePeerResult {
+#[serde(rename = "servicePeerResult")]
+pub struct ServicePeerResult {
     #[serde(rename = "host")]
-    pub Host: String,
+    pub host: String,
     #[serde(rename = "err", default, skip_serializing_if = "String::is_empty")]
-    pub Err: String,
+    pub err: String,
     #[serde(rename = "waitingDrives", default, skip_serializing_if = "HashMap::is_empty")]
-    pub WaitingDrives: HashMap<String, admin_types::DiskMetrics>,
+    pub waiting_drives: HashMap<String, admin_types::DiskMetrics>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct serviceResult {
+#[serde(rename = "serviceResult")]
+pub(crate) struct ServiceResult {
     #[serde(rename = "action")]
-    pub Action: admin_types::ServiceAction,
+    pub action: admin_types::ServiceAction,
     #[serde(rename = "dryRun")]
-    pub DryRun: bool,
+    pub dry_run: bool,
     #[serde(rename = "results", default, skip_serializing_if = "Vec::is_empty")]
-    pub Results: Vec<servicePeerResult>,
+    pub results: Vec<ServicePeerResult>,
 }
 
 /// The result of a peer for a restart or stop: the drives it waits for when it says so, its error otherwise.
-pub fn peerServiceResult(nerr: &NotificationPeerErr, process: bool) -> servicePeerResult {
-    let host = nerr.Host.String();
-    let waiting = nerr.Err.as_ref().filter(|_| process).and_then(|err| serde_json::from_str::<HashMap<String, admin_types::DiskMetrics>>(&err.to_string()).ok());
+pub fn peer_service_result(nerr: &NotificationPeerErr, process: bool) -> ServicePeerResult {
+    let host = nerr.host.string();
+    let waiting = nerr.err.as_ref().filter(|_| process).and_then(|err| serde_json::from_str::<HashMap<String, admin_types::DiskMetrics>>(&err.to_string()).ok());
     match waiting {
-        Some(waitingDrives) => servicePeerResult { Host: host, WaitingDrives: waitingDrives, ..Default::default() },
-        None => servicePeerResult { Host: host, Err: nerr.Err.as_ref().map(|err| err.to_string()).unwrap_or_default(), ..Default::default() },
+        Some(waiting_drives) => ServicePeerResult { host: host, waiting_drives: waiting_drives, ..Default::default() },
+        None => ServicePeerResult { host: host, err: nerr.err.as_ref().map(|err| err.to_string()).unwrap_or_default(), ..Default::default() },
     }
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // ServiceV2Handler - POST /api/v1/service/{action}
     // ----------
     // Supports following actions:
@@ -92,24 +94,24 @@ impl adminAPIHandlers {
     // a dry-run that helps skip the nodes that may have hung drives. By default
     // restart/stop will ignore the servers that are hung on drives. You can use
     // 'force' param to force restart even with hung drives if needed.
-    pub async fn ServiceV2Handler(&self, c: AdminCall) -> AdminResult {
-        let dryRun = c.form("dry-run") == "true";
-        let (act, sig, allowed) = self.serviceRequest(&c)?;
+    pub async fn service_v2_handler(&self, c: AdminCall) -> AdminResult {
+        let dry_run = c.form("dry-run") == "true";
+        let (act, sig, allowed) = self.service_request(&c)?;
         c.auth(allowed).await?;
-        let execAt = (sig == serviceRestart).then(|| Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap_or_default());
-        let process = sig == serviceRestart || sig == serviceStop;
+        let exec_at = (sig == ServiceRestart).then(|| Timestamp::now() + chrono::Duration::from_std(RESTART_UPDATE_DELAY).unwrap_or_default());
+        let process = sig == ServiceRestart || sig == ServiceStop;
         // Notify all other s3.lite peers signal service.
         let mut results = Vec::new();
         if process {
-            results.push(servicePeerResult { Host: self.localHostName(), WaitingDrives: waitingDrivesNode(&self.app.infra).await, ..Default::default() });
+            results.push(ServicePeerResult { host: self.local_host_name(), waiting_drives: waiting_drives_node(&self.app.infra).await, ..Default::default() });
         }
-        if self.distErasure() {
-            let nerrs = self.app.notify.notification_sys.SignalServiceV2(sig, dryRun, execAt).await;
-            results.extend(nerrs.iter().map(|nerr| peerServiceResult(nerr, process)));
+        if self.dist_erasure() {
+            let nerrs = self.app.notify.notification_sys.signal_service_v2(sig, dry_run, exec_at).await;
+            results.extend(nerrs.iter().map(|nerr| peer_service_result(nerr, process)));
         }
-        let resp = c.ok_json(&serviceResult { Action: act, DryRun: dryRun, Results: results });
+        let resp = c.ok_json(&ServiceResult { action: act, dry_run: dry_run, results: results });
         // Reply to the client before restarting, stopping s3.lite server.
-        self.applyService(sig, dryRun);
+        self.apply_service(sig, dry_run);
         resp
     }
 }

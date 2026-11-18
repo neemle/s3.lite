@@ -32,81 +32,81 @@ pub struct PolicySys {
 
 impl PolicySys {
     // Get returns stored bucket policy
-    pub async fn Get(&self, bucket: &str) -> Result<Arc<policy::BucketPolicy>> {
-        let (policy, _) = self.meta.GetPolicyConfig(bucket).await?;
+    pub async fn get_value(&self, bucket: &str) -> Result<Arc<policy::BucketPolicy>> {
+        let (policy, _) = self.meta.get_policy_config(bucket).await?;
         Ok(policy)
     }
 
     // IsAllowed - checks given policy args is allowed to continue the Rest API.
-    pub async fn IsAllowed(&self, args: policy::BucketPolicyArgs) -> bool {
-        match self.Get(&args.BucketName).await {
+    pub async fn is_allowed(&self, args: policy::BucketPolicyArgs) -> bool {
+        match self.get_value(&args.bucket_name).await {
             Ok(p) => {
-                p.IsAllowed(&args)
+                p.is_allowed(&args)
             }
             Err(err) => {
                 // Log unhandled errors.
                 if s3lite_errkit::find::<_, BucketPolicyNotFound>(&err).is_none() {
-                    internalLogIf(&GlobalContext, err, &[logger::WarningKind]);
+                    internal_log_if(&GLOBAL_CONTEXT, err, &[logger::WARNING_KIND]);
                 }
 
                 // As policy is not available for given bucket name, returns IsOwner i.e.
                 // operation is allowed only for owner.
-                args.IsOwner
+                args.is_owner
             }
         }
     }
 }
 
 // NewPolicySys - creates new policy system.
-pub fn NewPolicySysOver(meta: BucketMetaSlot) -> PolicySys {
+pub fn new_policy_sys_over(meta: BucketMetaSlot) -> PolicySys {
     PolicySys { meta }
 }
 
-pub fn getSTSConditionValues(form: &url::Values, _lc: &str, _cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
+pub fn get_sts_condition_values(form: &url::Values, _lc: &str, _cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
     let mut m: HashMap<String, Vec<String>> = HashMap::new();
-    let d = form.Get("DurationSeconds");
+    let d = form.get_value("DurationSeconds");
     if !d.is_empty() {
         m.insert("DurationSeconds".to_string(), vec![d]);
     }
     m
 }
 
-pub(crate) type conditionValueSource = u8;
+pub(crate) type ConditionValueSource = u8;
 
-pub(crate) const conditionValueFromHeader: conditionValueSource = 1 << 0;
-pub(crate) const conditionValueFromQuery: conditionValueSource = 1 << 1;
+pub(crate) const CONDITION_VALUE_FROM_HEADER: ConditionValueSource = 1 << 0;
+pub(crate) const CONDITION_VALUE_FROM_QUERY: ConditionValueSource = 1 << 1;
 
 // clientSuppliedConditionKeys records where each request-derived condition
 // value actually comes from. Most x-amz-* values are headers, list parameters
 // are query-only, and storage class retains the compatible query form consumed
 // by object operations.
-pub(crate) static clientSuppliedConditionKeys: LazyLock<HashMap<&'static str, conditionValueSource>> = LazyLock::new(|| {
-    let mut m: HashMap<&'static str, conditionValueSource> = HashMap::new();
-    m.insert("prefix", conditionValueFromQuery);
-    m.insert("delimiter", conditionValueFromQuery);
-    m.insert("max-keys", conditionValueFromQuery);
+pub(crate) static CLIENT_SUPPLIED_CONDITION_KEYS: LazyLock<HashMap<&'static str, ConditionValueSource>> = LazyLock::new(|| {
+    let mut m: HashMap<&'static str, ConditionValueSource> = HashMap::new();
+    m.insert("prefix", CONDITION_VALUE_FROM_QUERY);
+    m.insert("delimiter", CONDITION_VALUE_FROM_QUERY);
+    m.insert("max-keys", CONDITION_VALUE_FROM_QUERY);
     // AWS explicitly excludes the query-string form from this policy key,
     // even though s3.lite may consume it separately while verifying a presign.
-    m.insert("x-amz-content-sha256", conditionValueFromHeader);
-    m.insert("x-amz-copy-source", conditionValueFromHeader);
-    m.insert("x-amz-metadata-directive", conditionValueFromHeader);
-    m.insert("x-amz-server-side-encryption", conditionValueFromHeader);
-    m.insert("x-amz-server-side-encryption-aws-kms-key-id", conditionValueFromHeader);
-    m.insert("x-amz-server-side-encryption-customer-algorithm", conditionValueFromHeader);
-    m.insert("x-amz-storage-class", conditionValueFromHeader | conditionValueFromQuery);
+    m.insert("x-amz-content-sha256", CONDITION_VALUE_FROM_HEADER);
+    m.insert("x-amz-copy-source", CONDITION_VALUE_FROM_HEADER);
+    m.insert("x-amz-metadata-directive", CONDITION_VALUE_FROM_HEADER);
+    m.insert("x-amz-server-side-encryption", CONDITION_VALUE_FROM_HEADER);
+    m.insert("x-amz-server-side-encryption-aws-kms-key-id", CONDITION_VALUE_FROM_HEADER);
+    m.insert("x-amz-server-side-encryption-customer-algorithm", CONDITION_VALUE_FROM_HEADER);
+    m.insert("x-amz-storage-class", CONDITION_VALUE_FROM_HEADER | CONDITION_VALUE_FROM_QUERY);
     m
 });
 
-pub(crate) fn acceptsConditionValueSource(key: &str, source: conditionValueSource) -> bool {
+pub(crate) fn accepts_condition_value_source(key: &str, source: ConditionValueSource) -> bool {
     let name = key.to_lowercase();
-    let allowed = match clientSuppliedConditionKeys.get(name.as_str()) {
+    let allowed = match CLIENT_SUPPLIED_CONDITION_KEYS.get(name.as_str()) {
         Some(a) => *a,
         None => return true,
     };
     if allowed & source == 0 {
         return false;
     }
-    source != conditionValueFromQuery || key == name
+    source != CONDITION_VALUE_FROM_QUERY || key == name
 }
 
 // internalConditionKeys holds every other name a condition key can resolve to.
@@ -127,11 +127,11 @@ pub(crate) fn acceptsConditionValueSource(key: &str, source: conditionValueSourc
 //
 // aws:SourceIp is still only as trustworthy as the forwarding headers it is
 // computed from, see the note on GetSourceIPFromHeaders.
-pub(crate) static internalConditionKeys: LazyLock<HashSet<String>> = LazyLock::new(|| {
-    let mut keys: HashSet<String> = HashSet::with_capacity(2 * condition::AllSupportedKeys.len());
-    for keyName in condition::AllSupportedKeys.iter() {
-        let name = keyName.ToKey().Name();
-        if clientSuppliedConditionKeys.contains_key(name.as_str()) {
+pub(crate) static INTERNAL_CONDITION_KEYS: LazyLock<HashSet<String>> = LazyLock::new(|| {
+    let mut keys: HashSet<String> = HashSet::with_capacity(2 * condition::ALL_SUPPORTED_KEYS.len());
+    for key_name in condition::ALL_SUPPORTED_KEYS.iter() {
+        let name = key_name.to_key().name();
+        if CLIENT_SUPPLIED_CONDITION_KEYS.contains_key(name.as_str()) {
             continue;
         }
         // A condition key resolves against its exact name and falls back to the
@@ -146,13 +146,13 @@ pub(crate) static internalConditionKeys: LazyLock<HashSet<String>> = LazyLock::n
 
 // Tag conditions name one tag key each, so the variable forms are reserved by
 // prefix; the bare names come from the loop above.
-pub(crate) const internalConditionKeyPrefixes: [&str; 2] = ["ExistingObjectTag/", "RequestObjectTag/"];
+pub(crate) const INTERNAL_CONDITION_KEY_PREFIXES: [&str; 2] = ["ExistingObjectTag/", "RequestObjectTag/"];
 
-pub(crate) fn isInternalConditionKey(key: &str) -> bool {
-    if internalConditionKeys.contains(key) {
+pub(crate) fn is_internal_condition_key(key: &str) -> bool {
+    if INTERNAL_CONDITION_KEYS.contains(key) {
         return true;
     }
-    for prefix in internalConditionKeyPrefixes.iter() {
+    for prefix in INTERNAL_CONDITION_KEY_PREFIXES.iter() {
         if key.starts_with(prefix) {
             return true;
         }
@@ -160,10 +160,10 @@ pub(crate) fn isInternalConditionKey(key: &str) -> bool {
     false
 }
 
-pub fn getConditionValues(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
-    getConditionValuesWithExistingTags(iam, head, lc, cred, "")
+pub fn get_condition_values(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials) -> HashMap<String, Vec<String>> {
+    get_condition_values_with_existing_tags(iam, head, lc, cred, "")
 }
 
-pub fn getConditionValuesWithExistingTags(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials, existingTags: &str) -> HashMap<String, Vec<String>> {
-    getConditionValuesWithTags(iam, head, lc, cred, TagCtx { existing: existingTags, request: None })
+pub fn get_condition_values_with_existing_tags(iam: &IamState, head: &ReqHead, lc: &str, cred: &auth::Credentials, existing_tags: &str) -> HashMap<String, Vec<String>> {
+    get_condition_values_with_tags(iam, head, lc, cred, TagCtx { existing: existing_tags, request: None })
 }

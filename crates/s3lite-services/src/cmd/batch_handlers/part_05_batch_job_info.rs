@@ -9,80 +9,81 @@ use super::*;
 // batchJobInfo current batch replication information
 // (json:"-" fields: Version, Bucket, Object are persisted by msgpack but omitted from JSON, see batchJobInfoJSON)
 #[derive(Debug, Default, Serialize, Deserialize)]
-pub struct batchJobInfo {
+#[serde(rename = "batchJobInfo")]
+pub struct BatchJobInfo {
     #[serde(skip)] // json:"-" msg:"-"
     pub mu: Arc<parking_lot::RwLock<()>>,
 
     #[serde(rename = "Version", default)] // json:"-" msg:"v"
-    pub Version: i64,
+    pub version: i64,
     #[serde(rename = "jobID", default)] // msg:"jid"
-    pub JobID: String,
+    pub job_id: String,
     #[serde(rename = "jobType", default)] // msg:"jt"
-    pub JobType: String,
+    pub job_type: String,
     #[serde(rename = "startTime", default)] // msg:"st"
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
     #[serde(rename = "lastUpdate", default)] // msg:"lu"
-    pub LastUpdate: Timestamp,
+    pub last_update: Timestamp,
     #[serde(rename = "retryAttempts", default)] // msg:"ra"
-    pub RetryAttempts: i64,
+    pub retry_attempts: i64,
     #[serde(rename = "attempts", default)] // msg:"at"
-    pub Attempts: i64,
+    pub attempts: i64,
 
     #[serde(rename = "complete", default)] // msg:"cmp"
-    pub Complete: bool,
+    pub complete: bool,
     #[serde(rename = "failed", default)] // msg:"fld"
-    pub Failed: bool,
+    pub failed: bool,
 
     // Last bucket/object batch replicated
     #[serde(rename = "Bucket", default)] // json:"-" msg:"lbkt"
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "Object", default)] // json:"-" msg:"lobj"
-    pub Object: String,
+    pub object: String,
 
     // Verbose information
     #[serde(rename = "objects", default)] // msg:"ob"
-    pub Objects: i64,
+    pub objects: i64,
     #[serde(rename = "deleteMarkers", default)] // msg:"dm"
-    pub DeleteMarkers: i64,
+    pub delete_markers: i64,
     #[serde(rename = "objectsFailed", default)] // msg:"obf"
-    pub ObjectsFailed: i64,
+    pub objects_failed: i64,
     #[serde(rename = "deleteMarkersFailed", default)] // msg:"dmf"
-    pub DeleteMarkersFailed: i64,
+    pub delete_markers_failed: i64,
     #[serde(rename = "bytesTransferred", default)] // msg:"bt"
-    pub BytesTransferred: i64,
+    pub bytes_transferred: i64,
     #[serde(rename = "bytesFailed", default)] // msg:"bf"
-    pub BytesFailed: i64,
+    pub bytes_failed: i64,
 
     // Versions the job left in place because Object Lock protects them,
     // and keys it refused as a whole for the same reason. A job that
     // completes with them has not acted on those versions.
     #[serde(rename = "versionsSkippedLocked", default)] // msg:"vsl"
-    pub VersionsSkippedLocked: i64,
+    pub versions_skipped_locked: i64,
     #[serde(rename = "keysRefused", default)] // msg:"kr"
-    pub KeysRefused: i64,
+    pub keys_refused: i64,
 
     // FailureReason is set when the job was refused for its submitter. It
     // ends the job: a job that has one does not run again.
     #[serde(rename = "failureReason", skip_serializing_if = "String::is_empty", default)] // msg:"fr"
-    pub FailureReason: String,
+    pub failure_reason: String,
     #[serde(rename = "pausedReason", skip_serializing_if = "String::is_empty", default)] // msg:"pr"
-    pub PausedReason: String,
+    pub paused_reason: String,
 }
 
 // Go shares *batchJobInfo between goroutines; this is the same pointer in Rust.
 // TODO(port): replace with Arc<Mutex<batchJobInfo>> in the compile pass.
 #[derive(Clone, Copy)]
-pub(crate) struct batchJobInfoRef(pub *mut batchJobInfo);
-unsafe impl Send for batchJobInfoRef {}
-unsafe impl Sync for batchJobInfoRef {}
-impl batchJobInfoRef {
-    pub fn get(&self) -> &mut batchJobInfo {
+pub(crate) struct BatchJobInfoRef(pub *mut BatchJobInfo);
+unsafe impl Send for BatchJobInfoRef {}
+unsafe impl Sync for BatchJobInfoRef {}
+impl BatchJobInfoRef {
+    pub fn get(&self) -> &mut BatchJobInfo {
         unsafe { &mut *self.0 }
     }
 }
 
 // json.Marshal(ri): the json:"-" fields are left out.
-pub(crate) fn batchJobInfoJSON(ri: &batchJobInfo) -> Result<Vec<u8>> {
+pub(crate) fn batch_job_info_json(ri: &BatchJobInfo) -> Result<Vec<u8>> {
     let mut v = serde_json::to_value(ri)?;
     if let Some(m) = v.as_object_mut() {
         m.remove("Version");
@@ -92,20 +93,20 @@ pub(crate) fn batchJobInfoJSON(ri: &batchJobInfo) -> Result<Vec<u8>> {
     Ok(serde_json::to_vec(&v)?)
 }
 
-pub(crate) const batchReplName: &str = "batch-replicate.bin";
-pub(crate) const batchReplFormat: u16 = 1;
-pub(crate) const batchReplVersionV1: u16 = 1;
-pub(crate) const batchReplVersion: u16 = batchReplVersionV1;
+pub(crate) const BATCH_REPL_NAME: &str = "batch-replicate.bin";
+pub(crate) const BATCH_REPL_FORMAT: u16 = 1;
+pub(crate) const BATCH_REPL_VERSION_V1: u16 = 1;
+pub(crate) const BATCH_REPL_VERSION: u16 = BATCH_REPL_VERSION_V1;
 // The envelope rejects old decoders before they can ignore Submitter.
-pub(crate) const batchJobEnvelope: &str = "SILO-BATCH\x02";
-pub(crate) const batchAuthorizedReportVersion: u16 = 2;
-pub const batchJobPrefix: &str = "batch-jobs";
-pub const batchJobReportsPrefix: &str = "batch-jobs/reports"; // batchJobPrefix + "/reports"
+pub(crate) const BATCH_JOB_ENVELOPE: &str = "SILO-BATCH\x02";
+pub(crate) const BATCH_AUTHORIZED_REPORT_VERSION: u16 = 2;
+pub const BATCH_JOB_PREFIX: &str = "batch-jobs";
+pub const BATCH_JOB_REPORTS_PREFIX: &str = "batch-jobs/reports"; // batchJobPrefix + "/reports"
 
-pub(crate) const batchReplJobAPIVersion: &str = "v1";
-pub(crate) const batchReplJobDefaultRetries: i64 = 3;
-pub(crate) const batchReplJobDefaultRetryDelay: i64 = 1_000_000_000; // time.Second (ns)
+pub(crate) const BATCH_REPL_JOB_API_VERSION: &str = "v1";
+pub(crate) const BATCH_REPL_JOB_DEFAULT_RETRIES: i64 = 3;
+pub(crate) const BATCH_REPL_JOB_DEFAULT_RETRY_DELAY: i64 = 1_000_000_000; // time.Second (ns)
 
-pub(crate) fn getJobPath(job: &BatchJobRequest) -> String {
-    pathJoin(&[batchJobPrefix, &job.ID])
+pub(crate) fn get_job_path(job: &BatchJobRequest) -> String {
+    path_join(&[BATCH_JOB_PREFIX, &job.id])
 }

@@ -4,7 +4,7 @@ use super::*;
 
 impl Reader {
     /// Reset resets the Reader to read from r.
-    pub fn Reset<R: Read + Send + 'static>(&mut self, r: R) {
+    pub fn reset<R: Read + Send + 'static>(&mut self, r: R) {
         self.r = Box::new(r);
         self.buf.clear();
         self.pos = 0;
@@ -60,7 +60,7 @@ impl Reader {
         if empty { Err(anyhow!("EOF")) } else { Err(unexpected_eof()) }
     }
 
-    pub fn IsNil(&mut self) -> bool {
+    pub fn is_nil(&mut self) -> bool {
         loop {
             if self.pos < self.buf.len() {
                 return self.buf[self.pos] == 0xc0;
@@ -72,51 +72,51 @@ impl Reader {
         }
     }
 
-    pub fn ReadMapHeader(&mut self) -> Result<u32> {
-        self.rd(ReadMapHeaderRaw)
+    pub fn read_map_header(&mut self) -> Result<u32> {
+        self.rd(read_map_header_raw)
     }
 
-    pub fn ReadMapKey(&mut self) -> Result<Vec<u8>> {
-        self.rd(|b| ReadMapKeyZC(b).map(|(v, r)| (v.to_vec(), r)))
+    pub fn read_map_key(&mut self) -> Result<Vec<u8>> {
+        self.rd(|b| read_map_key_zc(b).map(|(v, r)| (v.to_vec(), r)))
     }
 
-    pub fn ReadString(&mut self) -> Result<String> {
-        self.rd(ReadStringBytes)
+    pub fn read_string(&mut self) -> Result<String> {
+        self.rd(read_string_bytes)
     }
 
-    pub fn ReadBytes(&mut self) -> Result<Vec<u8>> {
-        self.rd(ReadBytesBytes)
+    pub fn read_bytes(&mut self) -> Result<Vec<u8>> {
+        self.rd(read_bytes_bytes)
     }
 
-    pub fn ReadBytesHeader(&mut self) -> Result<u32> {
-        self.rd(ReadBytesHeader)
+    pub fn read_bytes_header(&mut self) -> Result<u32> {
+        self.rd(read_bytes_header)
     }
 
     /// ReadExactBytes reads a bin object into `into`, failing if the sizes differ.
-    pub fn ReadExactBytes(&mut self, into: &mut [u8]) -> Result<()> {
-        let v = self.ReadBytes()?;
+    pub fn read_exact_bytes(&mut self, into: &mut [u8]) -> Result<()> {
+        let v = self.read_bytes()?;
         if v.len() != into.len() {
-            return Err(Error::new(ArrayError { Wanted: into.len() as u32, Got: v.len() as u32 }));
+            return Err(Error::new(ArrayError { wanted: into.len() as u32, got: v.len() as u32 }));
         }
         into.copy_from_slice(&v);
         Ok(())
     }
 
-    pub fn ReadBool(&mut self) -> Result<bool> {
-        self.rd(ReadBoolBytes)
+    pub fn read_bool(&mut self) -> Result<bool> {
+        self.rd(read_bool_bytes)
     }
 
-    pub fn ReadByte(&mut self) -> Result<u8> {
-        self.rd(ReadUint8Bytes)
+    pub fn read_byte(&mut self) -> Result<u8> {
+        self.rd(read_uint8_bytes)
     }
 
     /// Skip skips over the next object, regardless of its type.
-    pub fn Skip(&mut self) -> Result<()> {
-        self.rd(|b| Skip(b).map(|r| ((), r)))
+    pub fn skip(&mut self) -> Result<()> {
+        self.rd(|b| skip(b).map(|r| ((), r)))
     }
 
     /// Read implements io.Reader on the remaining raw bytes.
-    pub fn Read(&mut self, p: &mut [u8]) -> Result<usize> {
+    pub fn read_into(&mut self, p: &mut [u8]) -> Result<usize> {
         if self.pos >= self.buf.len() && !self.more()? {
             return Ok(0);
         }
@@ -129,7 +129,7 @@ impl Reader {
 
 impl Read for Reader {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.Read(p).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+        self.read_into(p).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
     }
 }
 
@@ -144,19 +144,19 @@ pub struct Writer {
 }
 
 /// NewWriter returns a new *Writer.
-pub fn NewWriter<W: Write + Send + 'static>(w: W) -> Writer {
+pub fn new_writer<W: Write + Send + 'static>(w: W) -> Writer {
     Writer { w: Box::new(w), buf: Vec::with_capacity(4096) }
 }
 
 impl Writer {
     pub(super) fn maybe_flush(&mut self) -> Result<()> {
         if self.buf.len() >= 32 * 1024 {
-            self.Flush()?;
+            self.flush_pending()?;
         }
         Ok(())
     }
 
-    pub fn Flush(&mut self) -> Result<()> {
+    pub fn flush_pending(&mut self) -> Result<()> {
         if !self.buf.is_empty() {
             self.w.write_all(&self.buf)?;
             self.buf.clear();
@@ -165,32 +165,32 @@ impl Writer {
         Ok(())
     }
 
-    pub fn Reset<W: Write + Send + 'static>(&mut self, w: W) {
+    pub fn reset<W: Write + Send + 'static>(&mut self, w: W) {
         self.w = Box::new(w);
         self.buf.clear();
     }
 
-    pub fn Buffered(&self) -> usize {
+    pub fn buffered(&self) -> usize {
         self.buf.len()
     }
 
-    pub fn Write(&mut self, p: &[u8]) -> Result<usize> {
+    pub fn write_from(&mut self, p: &[u8]) -> Result<usize> {
         self.buf.extend_from_slice(p);
         self.maybe_flush()?;
         Ok(p.len())
     }
 
-    pub fn WriteBool(&mut self, v: bool) -> Result<()> {
-        wr!(self, AppendBool(v))
+    pub fn write_bool(&mut self, v: bool) -> Result<()> {
+        wr!(self, append_bool(v))
     }
-    pub fn WriteString(&mut self, v: &str) -> Result<()> {
-        wr!(self, AppendString(v))
+    pub fn write_string(&mut self, v: &str) -> Result<()> {
+        wr!(self, append_string(v))
     }
-    pub fn WriteBytes(&mut self, v: &[u8]) -> Result<()> {
-        wr!(self, AppendBytes(v))
+    pub fn write_bytes(&mut self, v: &[u8]) -> Result<()> {
+        wr!(self, append_bytes(v))
     }
-    pub fn WriteByte(&mut self, v: u8) -> Result<()> {
-        wr!(self, AppendUint8(v))
+    pub fn write_byte(&mut self, v: u8) -> Result<()> {
+        wr!(self, append_uint8(v))
     }
 }
 
@@ -200,21 +200,21 @@ impl Write for Writer {
         Ok(p.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
-        self.Flush().map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+        self.flush_pending().map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
     }
 }
 
 /// Encode encodes a Encodable object to an io.Writer.
-pub fn Encode<W: Write + Send + 'static, E: Encodable>(w: W, e: &E) -> Result<()> {
-    let mut wr = NewWriter(w);
-    e.EncodeMsg(&mut wr)?;
-    wr.Flush()
+pub fn encode_value<W: Write + Send + 'static, E: Encodable>(w: W, e: &E) -> Result<()> {
+    let mut wr = new_writer(w);
+    e.encode_msg(&mut wr)?;
+    wr.flush_pending()
 }
 
 /// Decode decodes a Decodable object from an io.Reader.
-pub fn Decode<R: Read + Send + 'static, D: Decodable>(r: R, d: &mut D) -> Result<()> {
-    let mut rd = NewReader(r);
-    d.DecodeMsg(&mut rd)
+pub fn decode_value<R: Read + Send + 'static, D: Decodable>(r: R, d: &mut D) -> Result<()> {
+    let mut rd = new_reader(r);
+    d.decode_msg(&mut rd)
 }
 
 #[cfg(test)]
@@ -224,32 +224,32 @@ pub(super) mod tests {
     #[test]
     fn roundtrip() {
         let mut b = Vec::new();
-        b = AppendMapHeader(b, 2);
-        b = AppendString(b, "a");
-        b = AppendInt(b, -5);
-        b = AppendString(b, "b");
-        b = AppendBytes(b, b"xyz");
-        let (n, r) = ReadMapHeaderBytes(&b).unwrap();
+        b = append_map_header(b, 2);
+        b = append_string(b, "a");
+        b = append_int(b, -5);
+        b = append_string(b, "b");
+        b = append_bytes(b, b"xyz");
+        let (n, r) = read_map_header_bytes(&b).unwrap();
         assert_eq!(n, 2);
-        let (k, r) = ReadMapKeyZC(r).unwrap();
+        let (k, r) = read_map_key_zc(r).unwrap();
         assert_eq!(k, b"a");
-        let (i, _r) = ReadIntBytes(r).unwrap();
+        let (i, _r) = read_int_bytes(r).unwrap();
         assert_eq!(i, -5);
-        assert!(Skip(&b).unwrap().is_empty());
+        assert!(skip(&b).unwrap().is_empty());
     }
 
     #[test]
     fn a_header_count_larger_than_the_remaining_bytes_is_short_bytes() {
         // 2^32-1 entries / elements with nothing behind them: callers size collections from the count
         for hdr in [&b"\xdf\xff\xff\xff\xff"[..], b"\xde\xff\xff"] {
-            assert!(ReadMapHeaderBytes(hdr).unwrap_err().is::<ShortBytes>(), "{hdr:02x?}");
+            assert!(read_map_header_bytes(hdr).unwrap_err().is::<ShortBytes>(), "{hdr:02x?}");
         }
         for hdr in [&b"\xdd\xff\xff\xff\xff"[..], b"\xdc\xff\xff"] {
-            assert!(ReadArrayHeaderBytes(hdr).unwrap_err().is::<ShortBytes>(), "{hdr:02x?}");
+            assert!(read_array_header_bytes(hdr).unwrap_err().is::<ShortBytes>(), "{hdr:02x?}");
         }
         // one byte per array element and two per map entry is exactly enough
-        assert_eq!(ReadArrayHeaderBytes(b"\x92\xc0\xc0").unwrap().0, 2);
-        assert_eq!(ReadMapHeaderBytes(b"\x81\xc0\xc0").unwrap().0, 1);
-        assert!(ReadMapHeaderBytes(b"\x81\xc0").is_err());
+        assert_eq!(read_array_header_bytes(b"\x92\xc0\xc0").unwrap().0, 2);
+        assert_eq!(read_map_header_bytes(b"\x81\xc0\xc0").unwrap().0, 1);
+        assert!(read_map_header_bytes(b"\x81\xc0").is_err());
     }
 }

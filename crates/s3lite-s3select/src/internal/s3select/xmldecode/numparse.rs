@@ -27,7 +27,7 @@ pub(super) fn quote(s: &str) -> String {
 }
 
 /// strconv.ParseBool
-pub(super) fn parseBool(s: &str) -> Result<bool> {
+pub(super) fn parse_bool(s: &str) -> Result<bool> {
     match s {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(true),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(false),
@@ -36,7 +36,7 @@ pub(super) fn parseBool(s: &str) -> Result<bool> {
 }
 
 /// strconv.ParseUint(s, 10, 64): an overflow is reported where it happens, before a bad character further on.
-pub(super) fn parseUint64(s: &str) -> Result<u64> {
+pub(super) fn parse_uint64(s: &str) -> Result<u64> {
     let syntax = || anyhow!("strconv.ParseUint: parsing {}: invalid syntax", quote(s));
     if s.is_empty() {
         return Err(syntax());

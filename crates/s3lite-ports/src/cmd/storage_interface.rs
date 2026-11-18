@@ -10,6 +10,6 @@ pub use crate::ports::storage::{
 // Go: StorageAPI embeds fmt.Stringer, so interface values format with %s/%v.
 impl std::fmt::Display for dyn StorageAPI {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }

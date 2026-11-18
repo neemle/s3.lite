@@ -12,193 +12,193 @@ use super::*;
 struct WebhookEnv {
     enable: &'static str,
     endpoint: &'static str,
-    clientCert: &'static str,
-    clientKey: &'static str,
-    queueSize: &'static str,
-    batchSize: &'static str,
-    maxRetry: &'static str,
-    retryInterval: &'static str,
-    httpTimeout: &'static str,
-    authToken: &'static str,
-    queueDir: &'static str,
+    client_cert: &'static str,
+    client_key: &'static str,
+    queue_size: &'static str,
+    batch_size: &'static str,
+    max_retry: &'static str,
+    retry_interval: &'static str,
+    http_timeout: &'static str,
+    auth_token: &'static str,
+    queue_dir: &'static str,
     // only the logger webhook has a proxy setting
     proxy: Option<&'static str>,
 }
 
 // One webhook sub-system: its name, the prefix of its target names and its ENVs.
 struct WebhookSpec {
-    subSys: &'static str,
-    namePrefix: &'static str,
+    sub_sys: &'static str,
+    name_prefix: &'static str,
     env: WebhookEnv,
 }
 
 const LOGGER_WEBHOOK: WebhookSpec = WebhookSpec {
-    subSys: config::LoggerWebhookSubSys,
-    namePrefix: loggerTargetNamePrefix,
+    sub_sys: config::LOGGER_WEBHOOK_SUB_SYS,
+    name_prefix: LOGGER_TARGET_NAME_PREFIX,
     env: WebhookEnv {
-        enable: EnvLoggerWebhookEnable,
-        endpoint: EnvLoggerWebhookEndpoint,
-        clientCert: EnvLoggerWebhookClientCert,
-        clientKey: EnvLoggerWebhookClientKey,
-        queueSize: EnvLoggerWebhookQueueSize,
-        batchSize: EnvLoggerWebhookBatchSize,
-        maxRetry: EnvLoggerWebhookMaxRetry,
-        retryInterval: EnvLoggerWebhookRetryInterval,
-        httpTimeout: EnvLoggerWebhookHTTPTimeout,
-        authToken: EnvLoggerWebhookAuthToken,
-        queueDir: EnvLoggerWebhookQueueDir,
-        proxy: Some(EnvLoggerWebhookProxy),
+        enable: ENV_LOGGER_WEBHOOK_ENABLE,
+        endpoint: ENV_LOGGER_WEBHOOK_ENDPOINT,
+        client_cert: ENV_LOGGER_WEBHOOK_CLIENT_CERT,
+        client_key: ENV_LOGGER_WEBHOOK_CLIENT_KEY,
+        queue_size: ENV_LOGGER_WEBHOOK_QUEUE_SIZE,
+        batch_size: ENV_LOGGER_WEBHOOK_BATCH_SIZE,
+        max_retry: ENV_LOGGER_WEBHOOK_MAX_RETRY,
+        retry_interval: ENV_LOGGER_WEBHOOK_RETRY_INTERVAL,
+        http_timeout: ENV_LOGGER_WEBHOOK_HTTP_TIMEOUT,
+        auth_token: ENV_LOGGER_WEBHOOK_AUTH_TOKEN,
+        queue_dir: ENV_LOGGER_WEBHOOK_QUEUE_DIR,
+        proxy: Some(ENV_LOGGER_WEBHOOK_PROXY),
     },
 };
 
 const AUDIT_WEBHOOK: WebhookSpec = WebhookSpec {
-    subSys: config::AuditWebhookSubSys,
-    namePrefix: auditTargetNamePrefix,
+    sub_sys: config::AUDIT_WEBHOOK_SUB_SYS,
+    name_prefix: AUDIT_TARGET_NAME_PREFIX,
     env: WebhookEnv {
-        enable: EnvAuditWebhookEnable,
-        endpoint: EnvAuditWebhookEndpoint,
-        clientCert: EnvAuditWebhookClientCert,
-        clientKey: EnvAuditWebhookClientKey,
-        queueSize: EnvAuditWebhookQueueSize,
-        batchSize: EnvAuditWebhookBatchSize,
-        maxRetry: EnvAuditWebhookMaxRetry,
-        retryInterval: EnvAuditWebhookRetryInterval,
-        httpTimeout: EnvAuditWebhookHTTPTimeout,
-        authToken: EnvAuditWebhookAuthToken,
-        queueDir: EnvAuditWebhookQueueDir,
+        enable: ENV_AUDIT_WEBHOOK_ENABLE,
+        endpoint: ENV_AUDIT_WEBHOOK_ENDPOINT,
+        client_cert: ENV_AUDIT_WEBHOOK_CLIENT_CERT,
+        client_key: ENV_AUDIT_WEBHOOK_CLIENT_KEY,
+        queue_size: ENV_AUDIT_WEBHOOK_QUEUE_SIZE,
+        batch_size: ENV_AUDIT_WEBHOOK_BATCH_SIZE,
+        max_retry: ENV_AUDIT_WEBHOOK_MAX_RETRY,
+        retry_interval: ENV_AUDIT_WEBHOOK_RETRY_INTERVAL,
+        http_timeout: ENV_AUDIT_WEBHOOK_HTTP_TIMEOUT,
+        auth_token: ENV_AUDIT_WEBHOOK_AUTH_TOKEN,
+        queue_dir: ENV_AUDIT_WEBHOOK_QUEUE_DIR,
         proxy: None,
     },
 };
 
-pub(crate) fn lookupLoggerWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
-    lookupWebhookTargets(scfg, &LOGGER_WEBHOOK, &DefaultLoggerWebhookKVS, &mut cfg.HTTP)?;
+pub(crate) fn lookup_logger_webhook_config(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
+    lookup_webhook_targets(scfg, &LOGGER_WEBHOOK, &DEFAULT_LOGGER_WEBHOOK_KVS, &mut cfg.http)?;
     Ok(cfg)
 }
 
-pub(crate) fn lookupAuditWebhookConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
-    lookupWebhookTargets(scfg, &AUDIT_WEBHOOK, &DefaultAuditWebhookKVS, &mut cfg.AuditWebhook)?;
+pub(crate) fn lookup_audit_webhook_config(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
+    lookup_webhook_targets(scfg, &AUDIT_WEBHOOK, &DEFAULT_AUDIT_WEBHOOK_KVS, &mut cfg.audit_webhook)?;
     Ok(cfg)
 }
 
 // lookupWebhookTargets adds the enabled targets of a webhook sub-system to `targets`.
-fn lookupWebhookTargets(
+fn lookup_webhook_targets(
     scfg: &config::Config,
     spec: &WebhookSpec,
     defaults: &KVS,
     targets: &mut HashMap<String, http::Config>,
 ) -> Result<()> {
-    let sub = scfg.get(spec.subSys).cloned().unwrap_or_default();
-    for (k, kv) in config::Merge(&sub, spec.env.enable, defaults) {
-        if targets.get(&k).is_some_and(|v| v.Enabled) {
+    let sub = scfg.get(spec.sub_sys).cloned().unwrap_or_default();
+    for (k, kv) in config::merge(&sub, spec.env.enable, defaults) {
+        if targets.get(&k).is_some_and(|v| v.enabled) {
             // This target is already enabled using the
             // legacy environment variables, ignore.
             continue;
         }
-        let mut subSysTarget = spec.subSys.to_string();
-        if k != config::Default {
-            subSysTarget = subSysTarget + config::SubSystemSeparator + &k;
+        let mut sub_sys_target = spec.sub_sys.to_string();
+        if k != config::DEFAULT {
+            sub_sys_target = sub_sys_target + config::SUB_SYSTEM_SEPARATOR + &k;
         }
-        config::CheckValidKeys(&subSysTarget, &kv, defaults, &[])?;
-        let enableCfgVal = getCfgVal(spec.env.enable, &k, &kv.Get(config::Enable));
-        if !config::ParseBool(&enableCfgVal).is_ok_and(|enable| enable) {
+        config::check_valid_keys(&sub_sys_target, &kv, defaults, &[])?;
+        let enable_cfg_val = get_cfg_val(spec.env.enable, &k, &kv.get_value(config::ENABLE));
+        if !config::parse_bool(&enable_cfg_val).is_ok_and(|enable| enable) {
             continue;
         }
-        let target = webhookTarget(&spec.env, &k, &kv)?;
-        targets.insert(k.clone(), http::Config { Name: spec.namePrefix.to_string() + &k, ..target });
+        let target = webhook_target(&spec.env, &k, &kv)?;
+        targets.insert(k.clone(), http::Config { name: spec.name_prefix.to_string() + &k, ..target });
     }
     Ok(())
 }
 
 // webhookTarget reads and validates the settings of the enabled webhook target `k` (the ENVs override the stored
 // values).
-fn webhookTarget(env: &WebhookEnv, k: &str, kv: &KVS) -> Result<http::Config> {
-    let get = |envName: &str, key: &str| getCfgVal(envName, k, &kv.Get(key));
-    let url = xnet::ParseHTTPURL(&get(env.endpoint, Endpoint))?;
-    let clientCert = get(env.clientCert, ClientCert);
-    let clientKey = get(env.clientKey, ClientKey);
-    config::EnsureCertAndKey(&clientCert, &clientKey)?;
-    let queueSize = parseQueueSize(&get(env.queueSize, QueueSize))?;
-    let batchSize = parseBatchSize(&get(env.batchSize, BatchSize))?;
-    let maxRetry = parseMaxRetry(&get(env.maxRetry, MaxRetry))?;
-    let retryInterval = parseRetryInterval(&get(env.retryInterval, RetryInterval))?;
-    let httpTimeoutVal = parseHTTPTimeout(&get(env.httpTimeout, httpTimeout))?;
+fn webhook_target(env: &WebhookEnv, k: &str, kv: &KVS) -> Result<http::Config> {
+    let get = |env_name: &str, key: &str| get_cfg_val(env_name, k, &kv.get_value(key));
+    let url = xnet::parse_httpurl(&get(env.endpoint, ENDPOINT))?;
+    let client_cert = get(env.client_cert, CLIENT_CERT);
+    let client_key = get(env.client_key, CLIENT_KEY);
+    config::ensure_cert_and_key(&client_cert, &client_key)?;
+    let queue_size = parse_queue_size(&get(env.queue_size, QUEUE_SIZE))?;
+    let batch_size = parse_batch_size(&get(env.batch_size, BATCH_SIZE))?;
+    let max_retry = parse_max_retry(&get(env.max_retry, MAX_RETRY))?;
+    let retry_interval = parse_retry_interval(&get(env.retry_interval, RETRY_INTERVAL))?;
+    let http_timeout_val = parse_http_timeout(&get(env.http_timeout, HTTP_TIMEOUT))?;
 
     Ok(http::Config {
-        HTTPTimeout: httpTimeoutVal,
-        Enabled: true,
-        Endpoint: Some(url),
-        AuthToken: get(env.authToken, AuthToken),
-        ClientCert: clientCert,
-        ClientKey: clientKey,
-        Proxy: env.proxy.map(|proxyEnv| get(proxyEnv, Proxy)).unwrap_or_default(),
-        BatchSize: batchSize as _,
-        QueueSize: queueSize as _,
-        QueueDir: get(env.queueDir, QueueDir),
-        MaxRetry: maxRetry as _,
-        RetryIntvl: retryInterval,
+        http_timeout: http_timeout_val,
+        enabled: true,
+        endpoint: Some(url),
+        auth_token: get(env.auth_token, AUTH_TOKEN),
+        client_cert: client_cert,
+        client_key: client_key,
+        proxy: env.proxy.map(|proxy_env| get(proxy_env, PROXY)).unwrap_or_default(),
+        batch_size: batch_size as _,
+        queue_size: queue_size as _,
+        queue_dir: get(env.queue_dir, QUEUE_DIR),
+        max_retry: max_retry as _,
+        retry_intvl: retry_interval,
         ..Default::default()
     })
 }
 
-fn parseQueueSize(value: &str) -> Result<isize> {
-    let queueSize: isize = value.parse()?;
-    if queueSize <= 0 {
-        return Err(errInvalidQueueSize());
+fn parse_queue_size(value: &str) -> Result<isize> {
+    let queue_size: isize = value.parse()?;
+    if queue_size <= 0 {
+        return Err(err_invalid_queue_size());
     }
-    Ok(queueSize)
+    Ok(queue_size)
 }
 
-fn parseBatchSize(value: &str) -> Result<isize> {
-    let batchSize: isize = value.parse()?;
-    if batchSize <= 0 {
-        return Err(errInvalidBatchSize());
+fn parse_batch_size(value: &str) -> Result<isize> {
+    let batch_size: isize = value.parse()?;
+    if batch_size <= 0 {
+        return Err(err_invalid_batch_size());
     }
-    Ok(batchSize)
+    Ok(batch_size)
 }
 
-fn parseMaxRetry(value: &str) -> Result<isize> {
-    let maxRetry: isize = value.parse()?;
-    if maxRetry < 0 {
+fn parse_max_retry(value: &str) -> Result<isize> {
+    let max_retry: isize = value.parse()?;
+    if max_retry < 0 {
         return Err(anyhow!("invalid {value} max_retry"));
     }
-    Ok(maxRetry)
+    Ok(max_retry)
 }
 
-fn parseRetryInterval(value: &str) -> Result<Duration> {
-    let retryInterval = parse_signed_duration(value)?;
-    if retryInterval > SignedDuration(60_000_000_000) {
+fn parse_retry_interval(value: &str) -> Result<Duration> {
+    let retry_interval = parse_signed_duration(value)?;
+    if retry_interval > SignedDuration(60_000_000_000) {
         return Err(anyhow!("maximum allowed value for retry interval is '1m': {value}"));
     }
-    Ok(retryInterval.to_std())
+    Ok(retry_interval.to_std())
 }
 
-fn parseHTTPTimeout(value: &str) -> Result<Duration> {
-    let httpTimeoutVal = parse_signed_duration(value)?;
-    if httpTimeoutVal < SignedDuration(1_000_000_000) {
-        return Err(anyhow!("minimum value allowed for http_timeout is '1s': {httpTimeoutVal}"));
+fn parse_http_timeout(value: &str) -> Result<Duration> {
+    let http_timeout_val = parse_signed_duration(value)?;
+    if http_timeout_val < SignedDuration(1_000_000_000) {
+        return Err(anyhow!("minimum value allowed for http_timeout is '1s': {http_timeout_val}"));
     }
-    Ok(httpTimeoutVal.to_std())
+    Ok(http_timeout_val.to_std())
 }
 
 // LookupConfigForSubSys - lookup logger config, override with ENVs if set, for the given sub-system
-pub fn LookupConfigForSubSys(ctx: &Ctx, scfg: &config::Config, subSys: &str) -> Result<Config> {
+pub fn lookup_config_for_sub_sys(ctx: &Ctx, scfg: &config::Config, sub_sys: &str) -> Result<Config> {
     let mut cfg = Config::default();
-    if subSys == config::LoggerWebhookSubSys {
-        cfg = lookupLegacyConfigForSubSys(ctx, config::LoggerWebhookSubSys);
-        cfg = lookupLoggerWebhookConfig(scfg, cfg)?;
-    } else if subSys == config::AuditWebhookSubSys {
-        cfg = lookupLegacyConfigForSubSys(ctx, config::AuditWebhookSubSys);
-        cfg = lookupAuditWebhookConfig(scfg, cfg)?;
-    } else if subSys == config::AuditKafkaSubSys {
-        cfg.AuditKafka = HashMap::new();
-        cfg = lookupAuditKafkaConfig(scfg, cfg)?;
+    if sub_sys == config::LOGGER_WEBHOOK_SUB_SYS {
+        cfg = lookup_legacy_config_for_sub_sys(ctx, config::LOGGER_WEBHOOK_SUB_SYS);
+        cfg = lookup_logger_webhook_config(scfg, cfg)?;
+    } else if sub_sys == config::AUDIT_WEBHOOK_SUB_SYS {
+        cfg = lookup_legacy_config_for_sub_sys(ctx, config::AUDIT_WEBHOOK_SUB_SYS);
+        cfg = lookup_audit_webhook_config(scfg, cfg)?;
+    } else if sub_sys == config::AUDIT_KAFKA_SUB_SYS {
+        cfg.audit_kafka = HashMap::new();
+        cfg = lookup_audit_kafka_config(scfg, cfg)?;
     }
     Ok(cfg)
 }
 
 // ValidateSubSysConfig - validates logger related config of given sub-system
-pub fn ValidateSubSysConfig(ctx: &Ctx, scfg: &config::Config, subSys: &str) -> Result<()> {
+pub fn validate_sub_sys_config(ctx: &Ctx, scfg: &config::Config, sub_sys: &str) -> Result<()> {
     // Lookup for legacy environment variables first
-    LookupConfigForSubSys(ctx, scfg, subSys)?;
+    lookup_config_for_sub_sys(ctx, scfg, sub_sys)?;
     Ok(())
 }

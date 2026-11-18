@@ -4,46 +4,46 @@ use super::*;
 use crate::internal::config;
 
 // Help template for compress feature.
-pub fn defaultHelpPostfix(key: &str) -> String {
-    config::DefaultHelpPostfix(&DefaultKVS, key)
+pub fn default_help_postfix(key: &str) -> String {
+    config::default_help_postfix(&DEFAULT_KVS, key)
 }
 
-pub static Help: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
+pub static HELP: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
-            Key: config::Enable.to_string(),
-            Description: "Enable or disable object compression".to_string(),
-            Type: "on|off".to_string(),
-            Optional: true,
-            Sensitive: false,
+            key: config::ENABLE.to_string(),
+            description: "Enable or disable object compression".to_string(),
+            type_: "on|off".to_string(),
+            optional: true,
+            sensitive: false,
             ..Default::default()
         },
         config::HelpKV {
-            Key: Extensions.to_string(),
-            Description: "comma separated file extensions".to_string() + &defaultHelpPostfix(Extensions),
-            Optional: true,
-            Type: "csv".to_string(),
+            key: EXTENSIONS.to_string(),
+            description: "comma separated file extensions".to_string() + &default_help_postfix(EXTENSIONS),
+            optional: true,
+            type_: "csv".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: MimeTypes.to_string(),
-            Description: "comma separated wildcard mime-types".to_string() + &defaultHelpPostfix(MimeTypes),
-            Optional: true,
-            Type: "csv".to_string(),
+            key: MIME_TYPES.to_string(),
+            description: "comma separated wildcard mime-types".to_string() + &default_help_postfix(MIME_TYPES),
+            optional: true,
+            type_: "csv".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: AllowEncrypted.to_string(),
-            Description: "enable 'encryption' along with compression".to_string(),
-            Optional: true,
-            Type: "on|off".to_string(),
+            key: ALLOW_ENCRYPTED.to_string(),
+            description: "enable 'encryption' along with compression".to_string(),
+            optional: true,
+            type_: "on|off".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: config::Comment.to_string(),
-            Description: config::DefaultComment.to_string(),
-            Optional: true,
-            Type: "sentence".to_string(),
+            key: config::COMMENT.to_string(),
+            description: config::DEFAULT_COMMENT.to_string(),
+            optional: true,
+            type_: "sentence".to_string(),
             ..Default::default()
         },
     ])

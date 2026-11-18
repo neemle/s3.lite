@@ -12,9 +12,9 @@ use xxhash_rust::xxh64::Xxh64;
 pub struct Erasure {
     // The shard coder, built on first use (a coder costs a matrix inversion table; most calls never need one).
     coder: Arc<std::sync::OnceLock<ShardCoder>>,
-    pub dataBlocks: usize,
-    pub parityBlocks: usize,
-    pub blockSize: i64,
+    pub data_blocks: usize,
+    pub parity_blocks: usize,
+    pub block_size: i64,
     // The shared pool of shard buffers (`globalBytePoolCap`) the encode and decode paths take their buffers from. The
     // object layer hands in its own (`with_pool`); a bare `NewErasure` has a small default pool of its own.
     pub pool: Arc<bpool::BytePoolCap>,
@@ -23,14 +23,14 @@ pub struct Erasure {
 // The empty coder of a heal that finds nothing to rebuild (Go: the zero `Erasure`).
 impl Default for Erasure {
     fn default() -> Self {
-        Erasure { coder: Default::default(), dataBlocks: 0, parityBlocks: 0, blockSize: 0, pool: defaultBytePool() }
+        Erasure { coder: Default::default(), data_blocks: 0, parity_blocks: 0, block_size: 0, pool: default_byte_pool() }
     }
 }
 
 // NewErasure creates a new ErasureStorage.
-pub fn NewErasure(_ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize: i64) -> Result<Erasure> {
+pub fn new_erasure(_ctx: &Ctx, data_blocks: usize, parity_blocks: usize, block_size: i64) -> Result<Erasure> {
     // Check the parameters for sanity now.
-    if dataBlocks == 0 {
+    if data_blocks == 0 {
         return Err(anyhow::Error::new(ShardError::InvShardNum));
     }
 
@@ -41,15 +41,15 @@ pub fn NewErasure(_ctx: &Ctx, dataBlocks: usize, parityBlocks: usize, blockSize:
     // e.blockSize downstream (ShardFileSize, ShardFileOffset, and the whole of
     // erasure-decode.go) as an integer divide-by-zero. Reject at the single
     // point where every Erasure value in the process is constructed.
-    if blockSize <= 0 {
+    if block_size <= 0 {
         return Err(RequestError::InvalidArgument.into());
     }
 
-    if dataBlocks + parityBlocks > 256 {
+    if data_blocks + parity_blocks > 256 {
         return Err(anyhow::Error::new(ShardError::MaxShardNum));
     }
 
-    Ok(Erasure { coder: Default::default(), dataBlocks, parityBlocks, blockSize, pool: defaultBytePool() })
+    Ok(Erasure { coder: Default::default(), data_blocks, parity_blocks, block_size, pool: default_byte_pool() })
 }
 
 impl Erasure {
@@ -60,21 +60,21 @@ impl Erasure {
     }
 
     // shard_io is what a streaming shard writer of this coder needs from the engine: the drive timeout and the pool.
-    pub fn shard_io(&self, driveTimeout: Duration) -> ShardIo {
-        ShardIo { driveTimeout, pool: self.pool.clone() }
+    pub fn shard_io(&self, drive_timeout: Duration) -> ShardIo {
+        ShardIo { drive_timeout, pool: self.pool.clone() }
     }
 
     // The shard coder of this geometry. NewErasure validated the geometry, so building it cannot fail; the empty coder of a
     // heal that finds nothing to rebuild (`Default`) never reaches a codec call.
     fn encoder(&self) -> &ShardCoder {
-        self.coder.get_or_init(|| ShardCoder::new(self.dataBlocks, self.parityBlocks).expect("erasure geometry checked by NewErasure"))
+        self.coder.get_or_init(|| ShardCoder::new(self.data_blocks, self.parity_blocks).expect("erasure geometry checked by NewErasure"))
     }
 
     // EncodeData encodes the given data and returns the erasure-coded data.
     // It returns an error if the erasure coding failed.
-    pub fn EncodeData(&self, _ctx: &Ctx, data: &[u8]) -> Result<Vec<Vec<u8>>> {
+    pub fn encode_data(&self, _ctx: &Ctx, data: &[u8]) -> Result<Vec<Vec<u8>>> {
         if data.is_empty() {
-            return Ok(vec![Vec::new(); self.dataBlocks + self.parityBlocks]);
+            return Ok(vec![Vec::new(); self.data_blocks + self.parity_blocks]);
         }
         let mut encoded = self.encoder().split(data)?;
         self.encoder().encode(&mut encoded)?;
@@ -84,14 +84,14 @@ impl Erasure {
     // DecodeDataBlocks decodes the given erasure-coded data.
     // It only decodes the data blocks but does not verify them.
     // It returns an error if the decoding failed.
-    pub fn DecodeDataBlocks(&self, data: &mut [Vec<u8>]) -> Result<()> {
-        let mut isZero = 0;
+    pub fn decode_data_blocks(&self, data: &mut [Vec<u8>]) -> Result<()> {
+        let mut is_zero = 0;
         for b in data.iter() {
             if b.is_empty() {
-                isZero += 1;
+                is_zero += 1;
             }
         }
-        if isZero == 0 || isZero == data.len() {
+        if is_zero == 0 || is_zero == data.len() {
             // If all are zero, payload is 0 bytes.
             return Ok(());
         }
@@ -100,43 +100,43 @@ impl Erasure {
 
     // DecodeDataAndParityBlocks decodes the given erasure-coded data and verifies it.
     // It returns an error if the decoding failed.
-    pub fn DecodeDataAndParityBlocks(&self, _ctx: &Ctx, data: &mut [Vec<u8>]) -> Result<()> {
+    pub fn decode_data_and_parity_blocks(&self, _ctx: &Ctx, data: &mut [Vec<u8>]) -> Result<()> {
         Ok(self.encoder().reconstruct(data)?)
     }
 
     // ShardSize - returns actual shared size from erasure blockSize.
-    pub fn ShardSize(&self) -> i64 {
-        ceilFrac(self.blockSize, self.dataBlocks as i64)
+    pub fn shard_size(&self) -> i64 {
+        ceil_frac(self.block_size, self.data_blocks as i64)
     }
 
     // ShardFileSize - returns final erasure size from original size.
-    pub fn ShardFileSize(&self, totalLength: i64) -> i64 {
-        if totalLength == 0 {
+    pub fn shard_file_size(&self, total_length: i64) -> i64 {
+        if total_length == 0 {
             return 0;
         }
-        if totalLength == -1 {
+        if total_length == -1 {
             return -1;
         }
         // NewErasure validates dataBlocks and parityBlocks but not blockSize, and
         // the values reach it from FileInfo.Erasure - i.e. from xl.meta, which a
         // peer can write. Mirrors the guard on ErasureInfo.ShardFileSize; without
         // it a zero block size is an integer divide-by-zero here instead.
-        if self.blockSize <= 0 || self.dataBlocks == 0 {
+        if self.block_size <= 0 || self.data_blocks == 0 {
             return 0;
         }
-        let numShards = totalLength / self.blockSize;
-        let lastBlockSize = totalLength % self.blockSize;
-        let lastShardSize = ceilFrac(lastBlockSize, self.dataBlocks as i64);
-        numShards * self.ShardSize() + lastShardSize
+        let num_shards = total_length / self.block_size;
+        let last_block_size = total_length % self.block_size;
+        let last_shard_size = ceil_frac(last_block_size, self.data_blocks as i64);
+        num_shards * self.shard_size() + last_shard_size
     }
 
     // ShardFileOffset - returns the effective offset where erasure reading begins.
-    pub fn ShardFileOffset(&self, startOffset: i64, length: i64, totalLength: i64) -> i64 {
-        let shardSize = self.ShardSize();
-        let shardFileSize = self.ShardFileSize(totalLength);
-        let endShard = (startOffset + length) / self.blockSize;
+    pub fn shard_file_offset(&self, start_offset: i64, length: i64, total_length: i64) -> i64 {
+        let shard_size = self.shard_size();
+        let shard_file_size = self.shard_file_size(total_length);
+        let end_shard = (start_offset + length) / self.block_size;
         
-        std::cmp::min(endShard * shardSize + shardSize, shardFileSize)
+        std::cmp::min(end_shard * shard_size + shard_size, shard_file_size)
     }
 }
 
@@ -146,35 +146,35 @@ impl Erasure {
 //
 // erasureSelfTest tries to catch any issue in the erasure implementation
 // early instead of silently corrupting data.
-pub fn erasureSelfTest() {
+pub fn erasure_self_test() {
     // Approx runtime ~1ms
-    let testConfigs = selfTestConfigs();
-    let mut got: HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> = HashMap::with_capacity(testConfigs.len());
-    let want = selfTestWant();
-    let testData: [u8; 256] = std::array::from_fn(|i| i as u8);
+    let test_configs = self_test_configs();
+    let mut got: HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> = HashMap::with_capacity(test_configs.len());
+    let want = self_test_want();
+    let test_data: [u8; 256] = std::array::from_fn(|i| i as u8);
     let mut ok = true;
-    let mut algo: ErasureAlgo = ErasureAlgo(invalidErasureAlgo.0 + 1);
-    while algo < lastErasureAlgo {
-        for conf in testConfigs.iter() {
-            ok &= selfTestConfig(algo, *conf, &testData, &want, &mut got);
+    let mut algo: ErasureAlgo = ErasureAlgo(INVALID_ERASURE_ALGO.0 + 1);
+    while algo < LAST_ERASURE_ALGO {
+        for conf in test_configs.iter() {
+            ok &= self_test_config(algo, *conf, &test_data, &want, &mut got);
         }
         algo = ErasureAlgo(algo.0 + 1);
     }
     if !ok {
-        logger::Fatal(anyhow::Error::new(SelfTestError::Failure), "Erasure Coding self test failed".to_string(), &[]);
+        logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), "Erasure Coding self test failed".to_string(), &[]);
     }
 }
 
 // The [data, parity] configurations the self test runs.
-fn selfTestConfigs() -> Vec<[u8; 2]> {
-    let mut testConfigs: Vec<[u8; 2]> = Vec::new();
+fn self_test_configs() -> Vec<[u8; 2]> {
+    let mut test_configs: Vec<[u8; 2]> = Vec::new();
     for total in 4u8..16u8 {
         for data in (total / 2)..total {
             let parity = total - data;
-            testConfigs.push([data, parity]);
+            test_configs.push([data, parity]);
         }
     }
-    testConfigs
+    test_configs
 }
 
 // Copied from output of fmt.Printf("%#v", got) at the end.
@@ -196,7 +196,7 @@ const SELF_TEST_WANT: &[([u8; 2], u64)] = &[
     ([0xc, 0x3], 0xd5ce58368ae90b13), ([0xd, 0x1], 0x9c88e2a9d1b8fff8), ([0xd, 0x2], 0xcb8460aa4cf6613), ([0xe, 0x1], 0x78a28bbaec57996e),
 ];
 
-fn selfTestWant() -> HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> {
+fn self_test_want() -> HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> {
     let mut want: HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> = HashMap::new();
     for &(k, v) in SELF_TEST_WANT {
         let mut m = HashMap::new();
@@ -206,18 +206,18 @@ fn selfTestWant() -> HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> {
     want
 }
 
-fn selfTestFail(algo: ErasureAlgo, conf: [u8; 2], err: Error) {
-    logger::Fatal(anyhow::Error::new(SelfTestError::Failure), format!("{}: error on self-test [d:{},p:{}]: {}. Unsafe to start server.
+fn self_test_fail(algo: ErasureAlgo, conf: [u8; 2], err: Error) {
+    logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), format!("{}: error on self-test [d:{},p:{}]: {}. Unsafe to start server.
 ", algo, conf[0], conf[1], err), &[]);
 }
 
-fn selfTestEncode(algo: ErasureAlgo, conf: [u8; 2], testData: &[u8]) -> (Erasure, Vec<Vec<u8>>) {
-    let e = NewErasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, blockSizeV2).unwrap_or_else(|err| {
-        selfTestFail(algo, conf, err);
+fn self_test_encode(algo: ErasureAlgo, conf: [u8; 2], test_data: &[u8]) -> (Erasure, Vec<Vec<u8>>) {
+    let e = new_erasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, BLOCK_SIZE_V2).unwrap_or_else(|err| {
+        self_test_fail(algo, conf, err);
         unreachable!()
     });
-    let encoded = e.EncodeData(&GlobalContext, testData).unwrap_or_else(|err| {
-        selfTestFail(algo, conf, err);
+    let encoded = e.encode_data(&GLOBAL_CONTEXT, test_data).unwrap_or_else(|err| {
+        self_test_fail(algo, conf, err);
         unreachable!()
     });
     (e, encoded)
@@ -225,14 +225,14 @@ fn selfTestEncode(algo: ErasureAlgo, conf: [u8; 2], testData: &[u8]) -> (Erasure
 
 // Runs one [data, parity] configuration: the encoded shards must hash to the expected value and a deleted first shard
 // must reconstruct. Returns false (after reporting) when either check fails.
-fn selfTestConfig(
+fn self_test_config(
     algo: ErasureAlgo,
     conf: [u8; 2],
-    testData: &[u8],
+    test_data: &[u8],
     want: &HashMap<[u8; 2], HashMap<ErasureAlgo, u64>>,
     got: &mut HashMap<[u8; 2], HashMap<ErasureAlgo, u64>>,
 ) -> bool {
-    let (e, mut encoded) = selfTestEncode(algo, conf, testData);
+    let (e, mut encoded) = self_test_encode(algo, conf, test_data);
     let mut hash = Xxh64::new(0);
     for (i, data) in encoded.iter().enumerate() {
         // Write index to keep track of sizes of each.
@@ -251,8 +251,8 @@ fn selfTestConfig(
     // Delete first shard and reconstruct...
     let first = encoded[0].clone();
     encoded[0] = Vec::new();
-    if let Err(err) = e.DecodeDataBlocks(&mut encoded) {
-        selfTestFail(algo, conf, err);
+    if let Err(err) = e.decode_data_blocks(&mut encoded) {
+        self_test_fail(algo, conf, err);
     }
     let (a, b) = (&first, &encoded[0]);
     if a != b {
@@ -264,8 +264,8 @@ fn selfTestConfig(
 
 /// A small pool of block-sized shard buffers for library use and tests; the object layer builds its own sized for the node
 /// (`ObjectLayerDeps::byte_pool`) and hands it to the coders it creates (`Erasure::with_pool`).
-pub fn defaultBytePool() -> Arc<bpool::BytePoolCap> {
-    Arc::new(bpool::NewBytePoolCap(256, blockSizeV2 as isize, blockSizeV2 as isize * 2))
+pub fn default_byte_pool() -> Arc<bpool::BytePoolCap> {
+    Arc::new(bpool::new_byte_pool_cap(256, BLOCK_SIZE_V2 as isize, BLOCK_SIZE_V2 as isize * 2))
 }
 
 // Start-up self test failures.

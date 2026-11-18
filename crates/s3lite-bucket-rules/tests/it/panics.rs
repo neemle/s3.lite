@@ -2,10 +2,10 @@
 //! oddly encoded input must come back as an error and never unwind. Each parser is fed the same corpus.
 use super::common::*;
 use s3lite_bucket_rules::domain::bucket_rules::{cors, replication, versioning};
-use s3lite_bucket_rules::internal::bucket::encryption::ParseBucketSSEConfig;
-use s3lite_bucket_rules::internal::bucket::lifecycle::ParseLifecycleConfig;
+use s3lite_bucket_rules::internal::bucket::encryption::parse_bucket_sse_config;
+use s3lite_bucket_rules::internal::bucket::lifecycle::parse_lifecycle_config;
 use s3lite_bucket_rules::internal::bucket::object::lock;
-use s3lite_bucket_rules::internal::event::{parseARN, parseTargetID, ParseConfig, ParseName};
+use s3lite_bucket_rules::internal::event::{parse_arn, parse_target_id, parse_config, parse_name};
 use s3lite_testkit::catch_panic;
 
 /// Malformed inputs every parser has to survive; none of them is a valid configuration for any root element.
@@ -45,50 +45,50 @@ fn assert_errors_without_panicking<T>(name: &str, parse: impl Fn(&[u8]) -> anyho
 
 #[test]
 fn lifecycle_parser_never_panics() {
-    assert_errors_without_panicking("lifecycle", |b| ParseLifecycleConfig(b));
+    assert_errors_without_panicking("lifecycle", |b| parse_lifecycle_config(b));
 }
 
 #[test]
 fn replication_parser_never_panics() {
     assert_errors_without_panicking("replication", |b| {
-        let cfg = replication::ParseConfig(&mut &*b)?;
-        anyhow::ensure!(!cfg.Rules.is_empty(), "no rule in the document");
+        let cfg = replication::parse_config(&mut &*b)?;
+        anyhow::ensure!(!cfg.rules.is_empty(), "no rule in the document");
         Ok(cfg)
     });
 }
 
 #[test]
 fn versioning_parser_never_panics() {
-    assert_errors_without_panicking("versioning", |b| versioning::ParseConfig(&mut &*b));
+    assert_errors_without_panicking("versioning", |b| versioning::parse_config(&mut &*b));
 }
 
 #[test]
 fn object_lock_parsers_never_panic() {
-    assert_errors_without_panicking("lock config", |b| lock::ParseObjectLockConfig(&mut &*b));
-    assert_errors_without_panicking("lock legal hold", |b| lock::ParseObjectLegalHold(&mut &*b));
+    assert_errors_without_panicking("lock config", |b| lock::parse_object_lock_config(&mut &*b));
+    assert_errors_without_panicking("lock legal hold", |b| lock::parse_object_legal_hold(&mut &*b));
     assert_errors_without_panicking("lock retention", |b| {
-        let r = lock::ParseObjectRetention(&mut &*b)?;
-        anyhow::ensure!(r.Mode.Valid(), "no retention in the document");
+        let r = lock::parse_object_retention(&mut &*b)?;
+        anyhow::ensure!(r.mode.valid(), "no retention in the document");
         Ok(r)
     });
 }
 
 #[test]
 fn cors_parser_never_panics() {
-    assert_errors_without_panicking("cors", |b| cors::ParseBucketCorsConfig(b));
+    assert_errors_without_panicking("cors", |b| cors::parse_bucket_cors_config(b));
 }
 
 #[test]
 fn bucket_encryption_parser_never_panics() {
-    assert_errors_without_panicking("sse", |b| ParseBucketSSEConfig(b));
+    assert_errors_without_panicking("sse", |b| parse_bucket_sse_config(b));
 }
 
 #[test]
 fn notification_parser_never_panics() {
     let targets = Targets::of(&[tid("1", "webhook")]);
     assert_errors_without_panicking("notification", |b| {
-        let cfg = ParseConfig(b, "", &targets)?;
-        anyhow::ensure!(!cfg.QueueList.is_empty(), "no queue in the document");
+        let cfg = parse_config(b, "", &targets)?;
+        anyhow::ensure!(!cfg.queue_list.is_empty(), "no queue in the document");
         Ok(cfg)
     });
 }
@@ -107,7 +107,7 @@ fn identifier_parsers_never_panic_on_hostile_strings() {
         &"a:".repeat(10_000),
     ];
     for s in hostile {
-        let outcomes = catch_panic(|| (parseARN(s).is_ok(), parseTargetID(s).is_ok(), ParseName(s).is_ok()));
+        let outcomes = catch_panic(|| (parse_arn(s).is_ok(), parse_target_id(s).is_ok(), parse_name(s).is_ok()));
         assert!(outcomes.is_ok(), "{:?}", outcomes);
     }
 }
@@ -120,11 +120,11 @@ fn reader_failures_are_errors_not_panics() {
             Err(std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset by peer"))
         }
     }
-    assert!(catch_panic(|| ParseLifecycleConfig(Broken).is_err()).unwrap());
-    assert!(catch_panic(|| replication::ParseConfig(&mut Broken).is_err()).unwrap());
-    assert!(catch_panic(|| lock::ParseObjectLockConfig(&mut Broken).is_err()).unwrap());
-    assert!(catch_panic(|| cors::ParseBucketCorsConfig(Broken).is_err()).unwrap());
-    assert!(catch_panic(|| ParseBucketSSEConfig(Broken).is_err()).unwrap());
+    assert!(catch_panic(|| parse_lifecycle_config(Broken).is_err()).unwrap());
+    assert!(catch_panic(|| replication::parse_config(&mut Broken).is_err()).unwrap());
+    assert!(catch_panic(|| lock::parse_object_lock_config(&mut Broken).is_err()).unwrap());
+    assert!(catch_panic(|| cors::parse_bucket_cors_config(Broken).is_err()).unwrap());
+    assert!(catch_panic(|| parse_bucket_sse_config(Broken).is_err()).unwrap());
 }
 
 /// A stack overflow aborts the process instead of unwinding, so this runs every parser on a small stack (the size of a
@@ -136,13 +136,13 @@ fn very_deep_documents_do_not_exhaust_the_stack() {
     let worker = std::thread::Builder::new().stack_size(1 << 20).spawn(move || {
         let b = doc.as_bytes();
         
-        ParseLifecycleConfig(b).is_err()
-            && cors::ParseBucketCorsConfig(b).is_err()
-            && ParseBucketSSEConfig(b).is_err()
-            && versioning::ParseConfig(&mut &*b).is_err()
-            && lock::ParseObjectLockConfig(&mut &*b).is_err()
-            && replication::ParseConfig(&mut &*b).map(|c| c.Rules.is_empty()).unwrap_or(true)
-            && ParseConfig(b, "", &targets).map(|c| c.QueueList.is_empty()).unwrap_or(true)
+        parse_lifecycle_config(b).is_err()
+            && cors::parse_bucket_cors_config(b).is_err()
+            && parse_bucket_sse_config(b).is_err()
+            && versioning::parse_config(&mut &*b).is_err()
+            && lock::parse_object_lock_config(&mut &*b).is_err()
+            && replication::parse_config(&mut &*b).map(|c| c.rules.is_empty()).unwrap_or(true)
+            && parse_config(b, "", &targets).map(|c| c.queue_list.is_empty()).unwrap_or(true)
     });
     assert!(worker.unwrap().join().expect("no parser may unwind"), "no parser accepts a 200000 level document");
 }

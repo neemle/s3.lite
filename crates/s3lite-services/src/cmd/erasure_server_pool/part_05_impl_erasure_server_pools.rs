@@ -5,189 +5,189 @@ use futures::future::join_all;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl erasureServerPools {
+impl ErasureServerPools {
 
     // getLatestObjectInfoWithIdx returns the objectInfo of the latest object from multiple pools (this function
     // is present in-case there were duplicate writes to both pools, this function also returns the
     // additional index where the latest object exists, that is used to start the GetObject stream.
     // NOTE: returns (ObjectInfo, int, error) like Go; the error is Option because the other values are used on error.
-    pub(crate) async fn getLatestObjectInfoWithIdx(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
-        let object = encodeDirObject(object);
-        struct result {
-            zIdx: i32,
+    pub(crate) async fn get_latest_object_info_with_idx(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, i32, Option<Error>) {
+        let object = encode_dir_object(object);
+        struct Result {
+            z_idx: i32,
             oi: ObjectInfo,
             err: Option<Error>,
         }
         let mut futs = Vec::new();
-        for (i, pool) in self.serverPools.iter().enumerate() {
+        for (i, pool) in self.server_pools.iter().enumerate() {
             let pool = pool.clone();
             let opts = opts.clone();
             let object = object.clone();
             futs.push(async move {
-                let mut r = result { zIdx: i as i32, oi: ObjectInfo::default(), err: None };
-                match pool.GetObjectInfo(ctx, bucket, &object, opts).await {
+                let mut r = Result { z_idx: i as i32, oi: ObjectInfo::default(), err: None };
+                match pool.get_object_info(ctx, bucket, &object, opts).await {
                     Ok(oi) => r.oi = oi,
                     // Go keeps the ObjectInfo returned alongside the error (delete markers)
                     Err(e) => {
-                        r.oi = objectInfoOfErr(&e).unwrap_or_default();
+                        r.oi = object_info_of_err(&e).unwrap_or_default();
                         r.err = Some(e);
                     }
                 }
                 r
             });
         }
-        let mut results: Vec<result> = join_all(futs).await;
+        let mut results: Vec<Result> = join_all(futs).await;
 
         // Sort the objInfos such that we always serve latest
         // this is a defensive change to handle any duplicate
         // content that may have been created, we always serve
         // the latest object.
         results.sort_by(|a, b| {
-            if a.oi.ModTime == b.oi.ModTime {
+            if a.oi.mod_time == b.oi.mod_time {
                 // On tiebreak, select the lowest pool index.
-                return a.zIdx.cmp(&b.zIdx);
+                return a.z_idx.cmp(&b.z_idx);
             }
-            b.oi.ModTime.cmp(&a.oi.ModTime)
+            b.oi.mod_time.cmp(&a.oi.mod_time)
         });
 
         for res in results {
             let err = res.err;
             let Some(err) = err else {
-                return (res.oi, res.zIdx, None);
+                return (res.oi, res.z_idx, None);
             };
-            if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+            if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
                 // some errors such as MethodNotAllowed for delete marker
                 // should be returned upwards.
-                return (res.oi, res.zIdx, Some(err));
+                return (res.oi, res.z_idx, Some(err));
             }
             // When its a delete marker and versionID is empty
             // we should simply return the error right away.
-            if res.oi.DeleteMarker && opts.VersionID.is_empty() {
-                return (res.oi, res.zIdx, Some(err));
+            if res.oi.delete_marker && opts.version_id.is_empty() {
+                return (res.oi, res.z_idx, Some(err));
             }
         }
 
-        let object = decodeDirObject(&object);
-        if !opts.VersionID.is_empty() {
-            return (ObjectInfo::default(), -1, Some(VersionNotFound { Bucket: bucket.to_string(), Object: object, VersionID: opts.VersionID.clone(), ..Default::default() }.into()));
+        let object = decode_dir_object(&object);
+        if !opts.version_id.is_empty() {
+            return (ObjectInfo::default(), -1, Some(VersionNotFound { bucket: bucket.to_string(), object: object, version_id: opts.version_id.clone(), ..Default::default() }.into()));
         }
-        (ObjectInfo::default(), -1, Some(ObjectNotFound { Bucket: bucket.to_string(), Object: object, ..Default::default() }.into()))
+        (ObjectInfo::default(), -1, Some(ObjectNotFound { bucket: bucket.to_string(), object: object, ..Default::default() }.into()))
     }
 
-    pub async fn GetObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
-        checkGetObjArgs(&ctx, self.sys(), bucket, object)?;
+        check_get_obj_args(&ctx, self.sys(), bucket, object)?;
 
         // This is a special call attempted first to check for SOS-API calls.
-        if let Ok(objInfo) = veeamSOSAPIHeadObject(VeeamHost { buckets: self.deps.buckets, api: self }, &ctx, ObjRef { bucket, object }, opts.clone()).await {
-            return Ok(objInfo);
+        if let Ok(obj_info) = veeam_sosapi_head_object(VeeamHost { buckets: self.deps.buckets, api: self }, &ctx, ObjRef { bucket, object }, opts.clone()).await {
+            return Ok(obj_info);
         }
 
         // reset any error to 'nil', and object info to be empty.
 
-        let object = encodeDirObject(object);
+        let object = encode_dir_object(object);
 
-        if self.SinglePool() {
-            return self.serverPools[0].GetObjectInfo(&ctx, bucket, &object, opts).await;
+        if self.single_pool() {
+            return self.server_pools[0].get_object_info(&ctx, bucket, &object, opts).await;
         }
 
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.NoLock {
-            opts.NoLock = true; // avoid taking locks at lower levels for multi-pool setups.
+        if !opts.no_lock {
+            opts.no_lock = true; // avoid taking locks at lower levels for multi-pool setups.
 
             // Lock the object before reading.
-            let lk = self.NewNSLock(bucket, &[&object]);
-            let lkctx = lk.GetRLock(&ctx, &self.deps.operation_timeout).await?;
-            ctx = lkctx.Context();
+            let lk = self.new_ns_lock(bucket, &[&object]);
+            let lkctx = lk.get_r_lock(&ctx, &self.deps.operation_timeout).await?;
+            ctx = lkctx.context();
             lock = Some((lk, lkctx)); // defer lk.RUnlock(lkctx)
         }
 
-        let (objInfo, _, err) = self.getLatestObjectInfoWithIdx(&ctx, bucket, &object, opts).await;
+        let (obj_info, _, err) = self.get_latest_object_info_with_idx(&ctx, bucket, &object, opts).await;
         if let Some((lk, lkctx)) = lock {
-            lk.RUnlock(lkctx);
+            lk.r_unlock(lkctx);
         }
         // Go returns objInfo together with err: the info rides on the error
         match err {
-            Some(e) => Err(withObjectInfo(objInfo, e)),
-            None => Ok(objInfo),
+            Some(e) => Err(with_object_info(obj_info, e)),
+            None => Ok(obj_info),
         }
     }
 
     // PutObject - writes an object to least used erasure pool.
-    pub async fn PutObject(&self, ctx: &Ctx, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn put_object(&self, ctx: &Ctx, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         // Validate put object input args.
-        checkPutObjectArgs(&ctx, self.sys(), bucket, object)?;
+        check_put_object_args(&ctx, self.sys(), bucket, object)?;
 
-        let object = encodeDirObject(object);
-        if self.SinglePool() {
-            let _ = self.getPoolIdx(&ctx, bucket, &object, data.Size()).await?;
-            return self.serverPools[0].PutObject(&ctx, bucket, &object, data, opts).await;
+        let object = encode_dir_object(object);
+        if self.single_pool() {
+            let _ = self.get_pool_idx(&ctx, bucket, &object, data.size()).await?;
+            return self.server_pools[0].put_object(&ctx, bucket, &object, data, opts).await;
         }
 
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.NoLock {
-            let lk = self.NewNSLock(bucket, &[&object]);
-            let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
-            ctx = lkctx.Context();
+        if !opts.no_lock {
+            let lk = self.new_ns_lock(bucket, &[&object]);
+            let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
+            ctx = lkctx.context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
-        opts.NoLock = true;
+        opts.no_lock = true;
 
-        let res = self.PutObject_locked(&ctx, bucket, &object, data, opts).await;
+        let res = self.put_object_locked(&ctx, bucket, &object, data, opts).await;
         if let Some((lk, lkctx)) = lock {
-            lk.Unlock(lkctx);
+            lk.unlock_exclusive(lkctx);
         }
         res
     }
 
     // body of PutObject after the (deferred) object lock was taken
-    pub(super) async fn PutObject_locked(&self, ctx: &Ctx, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(super) async fn put_object_locked(&self, ctx: &Ctx, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
         // Public write conditions compare the logical current object while the
         // pools-layer write lock is held. The destination selected by capacity may
         // be empty or stale, and draining pools can still hold the current object.
         // Replica callbacks retain their existing addressed-version semantics and
         // metadata reconciliation at the set layer.
-        if opts.CheckPrecondFn.is_some() && !opts.ReplicationRequest &&
-            !opts.ReplicaLockReconcile && !opts.DataMovement {
-            self.checkCurrentPreconditions(ctx, bucket, object, &opts).await?;
+        if opts.check_precond_fn.is_some() && !opts.replication_request &&
+            !opts.replica_lock_reconcile && !opts.data_movement {
+            self.check_current_preconditions(ctx, bucket, object, &opts).await?;
             // Do not repeat an accepted condition against the destination's copy.
-            opts.CheckPrecondFn = None;
+            opts.check_precond_fn = None;
         }
 
-        if opts.DataMovement {
-            let resolve = self.checkDataMovementCopies(ctx, bucket, object, opts.clone()).await?;
-            opts.replicaObjectInfo = Some(resolve);
+        if opts.data_movement {
+            let resolve = self.check_data_movement_copies(ctx, bucket, object, opts.clone()).await?;
+            opts.replica_object_info = Some(resolve);
         }
 
-        let idx = self.getWritePoolIdx(ctx, bucket, object, data.Size(), true).await?;
+        let idx = self.get_write_pool_idx(ctx, bucket, object, data.size(), true).await?;
 
-        if opts.DataMovement && idx == opts.SrcPoolIdx {
+        if opts.data_movement && idx == opts.src_pool_idx {
             return Err(DataMovementOverwriteErr {
-                Bucket: bucket.to_string(),
-                Object: object.to_string(),
-                VersionID: opts.VersionID.clone(),
-                Err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()),
+                bucket: bucket.to_string(),
+                object: object.to_string(),
+                version_id: opts.version_id.clone(),
+                err: Some(anyhow::Error::new(RebalanceError::SrcDstPoolSame).into()),
             }.into());
         }
 
-        if opts.ReplicaLockReconcile || opts.DataMovement {
-            opts.ReplicaLockReconcile = true;
+        if opts.replica_lock_reconcile || opts.data_movement {
+            opts.replica_lock_reconcile = true;
         }
         // Public overwrites need all pools for Object Lock. Unaddressed replica
         // callbacks retain their set-local reads unless reconciliation is needed.
-        if opts.replicaObjectInfo.is_none() && (opts.ReplicaLockReconcile || !opts.ReplicationRequest) {
-            opts.replicaObjectInfo = Some(method_value!(self.arc(), replicaObjectInfo, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
+        if opts.replica_object_info.is_none() && (opts.replica_lock_reconcile || !opts.replication_request) {
+            opts.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
         }
-        opts.replicaContentGuard = Some(method_value!(self.arc(), guardReplicaContent, (ctx, bucket, object, incoming, openIncoming), (&ctx, &bucket, &object, incoming, openIncoming)));
-        let oi = self.serverPools[idx as usize].PutObject(ctx, bucket, object, data, opts.clone()).await;
+        opts.replica_content_guard = Some(method_value!(self.arc(), guard_replica_content, (ctx, bucket, object, incoming, open_incoming), (&ctx, &bucket, &object, incoming, open_incoming)));
+        let oi = self.server_pools[idx as usize].put_object(ctx, bucket, object, data, opts.clone()).await;
         match oi {
             Ok(oi) => {
-                if opts.ReplicaLockReconcile && !opts.DataMovement {
-                    self.retireReplicaCopies(ctx, bucket, object, idx as usize, &oi).await?;
+                if opts.replica_lock_reconcile && !opts.data_movement {
+                    self.retire_replica_copies(ctx, bucket, object, idx as usize, &oi).await?;
                 }
                 Ok(oi)
             }
@@ -195,32 +195,32 @@ impl erasureServerPools {
         }
     }
 
-    pub(crate) async fn deletePrefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
-        for pool in self.serverPools.iter() {
-            pool.DeleteObject(ctx, bucket, prefix, ObjectOptions { DeletePrefix: true, ..Default::default() }).await?;
+    pub(crate) async fn delete_prefix(&self, ctx: &Ctx, bucket: &str, prefix: &str) -> Result<()> {
+        for pool in self.server_pools.iter() {
+            pool.delete_object(ctx, bucket, prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await?;
         }
         Ok(())
     }
 
-    pub async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let opts = opts;
-        let _objInfo = ObjectInfo::default();
-        checkDelObjArgs(&ctx, self.sys(), bucket, object)?;
-        if (opts.DeleteAllVersions || opts.deleteAllAuthorize.is_some())
-            && let Err(err) = opts.deleteAllInvalid() {
-                return Err(InvalidArgument { Bucket: bucket.to_string(), Object: object.to_string(), Err: Some(err.into()), ..Default::default() }.into());
+        let _obj_info = ObjectInfo::default();
+        check_del_obj_args(&ctx, self.sys(), bucket, object)?;
+        if (opts.delete_all_versions || opts.delete_all_authorize.is_some())
+            && let Err(err) = opts.delete_all_invalid() {
+                return Err(InvalidArgument { bucket: bucket.to_string(), object: object.to_string(), err: Some(err.into()), ..Default::default() }.into());
             }
         // A lifecycle expiry removes all versions of one key as a purge of all
         // versions. A prefix delete would also remove the keys under it.
-        if opts.DeletePrefix && opts.Expiration.Expire {
-            return Err(InvalidArgument { Bucket: bucket.to_string(), Object: object.to_string(), Err: Some(anyhow!("a lifecycle expiry never deletes a prefix").into()), ..Default::default() }.into());
+        if opts.delete_prefix && opts.expiration.expire {
+            return Err(InvalidArgument { bucket: bucket.to_string(), object: object.to_string(), err: Some(anyhow!("a lifecycle expiry never deletes a prefix").into()), ..Default::default() }.into());
         }
 
         let mut object = object.to_string();
-        if !opts.DeletePrefix {
+        if !opts.delete_prefix {
             // DeletePrefix handles dir object encoding differently.
-            object = encodeDirObject(&object);
+            object = encode_dir_object(&object);
         }
 
         // Serialize logical deletion with the writes and metadata updates of the
@@ -238,15 +238,15 @@ impl erasureServerPools {
         // hosts they do not exclude the deletes and copies of updated nodes, nor
         // their writes, so such a pool must not run mixed versions.
         let lk: Arc<dyn RWLocker>;
-        if opts.DeletePrefix && !opts.DeletePrefixObject {
-            lk = self.NewNSLock(bucket, &[&object]);
+        if opts.delete_prefix && !opts.delete_prefix_object {
+            lk = self.new_ns_lock(bucket, &[&object]);
         } else {
-            lk = self.NewObjectNSLock(bucket, &object);
+            lk = self.new_object_ns_lock(bucket, &object);
         }
-        let lkctx = lk.GetLock(&ctx, &self.deps.delete_operation_timeout).await?;
-        ctx = lkctx.Context();
-        let res = self.deleteObjectWithBarrier(&ctx, bucket, &object, opts).await;
-        lk.Unlock(lkctx); // defer lk.Unlock(lkctx)
+        let lkctx = lk.get_lock(&ctx, &self.deps.delete_operation_timeout).await?;
+        ctx = lkctx.context();
+        let res = self.delete_object_with_barrier(&ctx, bucket, &object, opts).await;
+        lk.unlock_exclusive(lkctx); // defer lk.Unlock(lkctx)
         res
     }
 }

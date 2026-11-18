@@ -16,34 +16,34 @@ use super::*;
 
 impl Target {
     pub fn validate(&self) -> Result<()> {
-        if self.kconfig.Brokers.is_empty() {
+        if self.kconfig.brokers.is_empty() {
             return Err(anyhow!("no broker address found"));
         }
-        for b in self.kconfig.Brokers.iter() {
-            xnet::ParseHost(&b.String())?;
+        for b in self.kconfig.brokers.iter() {
+            xnet::parse_host(&b.string())?;
         }
         Ok(())
     }
 
     // Name returns the name of the target
-    pub fn Name(&self) -> String {
+    pub fn name(&self) -> String {
         "minio-kafka-audit".to_string()
     }
 
     // Endpoint - return kafka target
-    pub fn Endpoint(&self) -> String {
+    pub fn endpoint(&self) -> String {
         "kafka".to_string()
     }
 
     // String - kafka string
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         "kafka".to_string()
     }
 
     // Stats returns the target statistics.
-    pub fn Stats(&self) -> types::TargetStats {
-        let queueLength = {
-            let g = self.logCh.read();
+    pub fn stats(&self) -> types::TargetStats {
+        let queue_length = {
+            let g = self.log_ch.read();
             match &*g {
                 Some((_, rx)) => rx.len(),
                 None => 0,
@@ -51,48 +51,48 @@ impl Target {
         };
 
         types::TargetStats {
-            TotalMessages: self.totalMessages.load(Ordering::SeqCst),
-            FailedMessages: self.failedMessages.load(Ordering::SeqCst),
-            QueueLength: queueLength as isize,
+            total_messages: self.total_messages.load(Ordering::SeqCst),
+            failed_messages: self.failed_messages.load(Ordering::SeqCst),
+            queue_length: queue_length as isize,
         }
     }
 
     // Init initialize kafka target
-    pub async fn Init(self: &Arc<Self>, ctx: &Ctx) -> Result<()> {
+    pub async fn initialize(self: &Arc<Self>, ctx: &Ctx) -> Result<()> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-        if !self.kconfig.Enabled {
+        if !self.kconfig.enabled {
             return Ok(());
         }
         self.validate()?;
-        if self.kconfig.QueueDir != "" {
+        if self.kconfig.queue_dir != "" {
             let me = self.clone();
-            self.initQueueStoreOnce.DoWithContext(ctx, move |c| async move { me.initQueueStore(c).await }).await?;
+            self.init_queue_store_once.do_with_context(ctx, move |c| async move { me.init_queue_store(c).await }).await?;
             let me = self.clone();
-            return self.initKafkaOnce.Do(move || me.init());
+            return self.init_kafka_once.execute(move || me.init());
         }
         self.init()?;
         let me = self.clone();
-        tokio::task::spawn_blocking(move || me.startKafkaLogger());
+        tokio::task::spawn_blocking(move || me.start_kafka_logger());
         Ok(())
     }
 
-    pub async fn initQueueStore(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
-        let queueDir = Path::new(&self.kconfig.QueueDir).join(self.Name()).to_string_lossy().to_string();
-        let queueStore = Arc::new(store::NewQueueStore::<Value>(&queueDir, self.kconfig.QueueSize as u64, kafkaLoggerExtension));
-        if let Err(err) = queueStore.Open() {
-            return Err(anyhow!("unable to initialize the queue store of {} webhook: {}", self.Name(), err));
+    pub async fn init_queue_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
+        let queue_dir = Path::new(&self.kconfig.queue_dir).join(self.name()).to_string_lossy().to_string();
+        let queue_store = Arc::new(store::new_queue_store::<Value>(&queue_dir, self.kconfig.queue_size as u64, KAFKA_LOGGER_EXTENSION));
+        if let Err(err) = queue_store.open() {
+            return Err(anyhow!("unable to initialize the queue store of {} webhook: {}", self.name(), err));
         }
         // ctx, cancel := context.WithCancel(ctx)
         let ctx = ctx.child_token();
-        *self.store.write() = Some(queueStore.clone());
-        *self.storeCtxCancel.lock() = Some(ctx.clone());
-        store::StreamItems(queueStore as Arc<dyn store::Store<Value>>, self.clone(), ctx, self.storeLogOnce());
+        *self.store.write() = Some(queue_store.clone());
+        *self.store_ctx_cancel.lock() = Some(ctx.clone());
+        store::stream_items(queue_store as Arc<dyn store::Store<Value>>, self.clone(), ctx, self.store_log_once());
         Ok(())
     }
 
     // storeLogOnce adapts the configured log-once callback to what the queue store streams errors into.
-    fn storeLogOnce(&self) -> crate::internal::logger::LogOnce {
-        let f = self.kconfig.LogOnce.clone();
+    fn store_log_once(&self) -> crate::internal::logger::LogOnce {
+        let f = self.kconfig.log_once.clone();
         Arc::new(move |c, e, id, _| {
             if let Some(f) = &f
                 && let Some(e) = e
@@ -103,61 +103,61 @@ impl Target {
     }
 
     // Blocking worker (Go goroutine); run it via spawn_blocking.
-    pub fn startKafkaLogger(self: &Arc<Self>) {
-        let (logCh, _tracked) = {
-            let g = self.logCh.read();
-            let logCh: Option<Receiver<Value>> = g.as_ref().map(|(_, rx)| rx.clone());
+    pub fn start_kafka_logger(self: &Arc<Self>) {
+        let (log_ch, _tracked) = {
+            let g = self.log_ch.read();
+            let log_ch: Option<Receiver<Value>> = g.as_ref().map(|(_, rx)| rx.clone());
             // We are not allowed to track when logCh is nil
-            let tracked = logCh.is_some().then(|| self.tracker.token());
-            (logCh, tracked)
+            let tracked = log_ch.is_some().then(|| self.tracker.token());
+            (log_ch, tracked)
         };
 
-        let Some(logCh) = logCh else { return };
+        let Some(log_ch) = log_ch else { return };
 
         // Create a routine which sends json logs received
         // from an internal channel.
-        for entry in logCh.iter() {
-            self.logEntry(entry);
+        for entry in log_ch.iter() {
+            self.log_entry(entry);
         }
 
     }
 
-    pub fn logEntry(&self, entry: Value) {
-        self.totalMessages.fetch_add(1, Ordering::SeqCst);
+    pub fn log_entry(&self, entry: Value) {
+        self.total_messages.fetch_add(1, Ordering::SeqCst);
         if let Err(err) = self.send(entry) {
-            self.failedMessages.fetch_add(1, Ordering::SeqCst);
-            if let Some(f) = &self.kconfig.LogOnce {
-                f(CancellationToken::new(), &err, &self.kconfig.Topic);
+            self.failed_messages.fetch_add(1, Ordering::SeqCst);
+            if let Some(f) = &self.kconfig.log_once {
+                f(CancellationToken::new(), &err, &self.kconfig.topic);
             }
         }
     }
 
     pub fn send(&self, entry: Value) -> Result<()> {
-        self.initKafkaOnce.Do(|| self.init())?;
-        let logJSON = serde_json::to_vec(&entry)?;
+        self.init_kafka_once.execute(|| self.init())?;
+        let log_json = serde_json::to_vec(&entry)?;
         let producer = self.producer.lock().clone().ok_or_else(|| anyhow!("kafka: the producer is not connected"))?;
-        let r = s3lite_rt::block_on(producer.send_unkeyed(&self.kconfig.Topic, logJSON));
-        self.status.store(if r.is_err() { statusOffline } else { statusOnline }, Ordering::SeqCst);
+        let r = s3lite_rt::block_on(producer.send_unkeyed(&self.kconfig.topic, log_json));
+        self.status.store(if r.is_err() { STATUS_OFFLINE } else { STATUS_ONLINE }, Ordering::SeqCst);
         Ok(r?)
     }
 
     // the producer settings: SASL, TLS and the dial / produce deadline of the target configuration
-    fn producerConfig(&self) -> s3lite_kafka::KafkaConfig {
+    fn producer_config(&self) -> s3lite_kafka::KafkaConfig {
         let k = &self.kconfig;
-        let mut cfg = s3lite_kafka::KafkaConfig::new(k.Brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::String).collect());
-        if k.SASL.Enable {
+        let mut cfg = s3lite_kafka::KafkaConfig::new(k.brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::string).collect());
+        if k.sasl.enable {
             cfg.sasl = Some(s3lite_kafka::SaslConfig {
-                mechanism: sasl_mechanism(&k.SASL.Mechanism),
-                username: k.SASL.User.clone(),
-                password: k.SASL.Password.clone(),
+                mechanism: sasl_mechanism(&k.sasl.mechanism),
+                username: k.sasl.user.clone(),
+                password: k.sasl.password.clone(),
             });
         }
-        if k.TLS.Enable {
+        if k.tls.enable {
             cfg.tls = Some(s3lite_kafka::TlsSettings {
-                skip_verify: k.TLS.SkipVerify,
+                skip_verify: k.tls.skip_verify,
                 root_cas_pem: None,
-                client_cert_file: k.TLS.ClientTLSCert.clone(),
-                client_key_file: k.TLS.ClientTLSKey.clone(),
+                client_cert_file: k.tls.client_tls_cert.clone(),
+                client_key_file: k.tls.client_tls_key.clone(),
             });
         }
         cfg.deadline = Duration::from_secs(10);
@@ -165,27 +165,27 @@ impl Target {
     }
 
     pub fn init(&self) -> Result<()> {
-        if self.kconfig.Version != "" {
-            validate_kafka_version(&self.kconfig.Version)?;
+        if self.kconfig.version != "" {
+            validate_kafka_version(&self.kconfig.version)?;
         }
-        let producer = s3lite_rt::block_on(s3lite_kafka::Producer::connect(&self.producerConfig()))?;
+        let producer = s3lite_rt::block_on(s3lite_kafka::Producer::connect(&self.producer_config()))?;
         *self.producer.lock() = Some(Arc::new(producer));
-        self.status.store(statusOnline, Ordering::SeqCst);
+        self.status.store(STATUS_ONLINE, Ordering::SeqCst);
         Ok(())
     }
 
-    pub fn IsOnline(&self, _ctx: CancellationToken) -> bool {
-        self.status.load(Ordering::SeqCst) == statusOnline
+    pub fn is_online(&self, _ctx: CancellationToken) -> bool {
+        self.status.load(Ordering::SeqCst) == STATUS_ONLINE
     }
 
     // Send log message 'e' to kafka target.
-    pub fn Send(&self, ctx: CancellationToken, entry: Value) -> Result<()> {
+    pub fn deliver_entry(&self, ctx: CancellationToken, entry: Value) -> Result<()> {
         if let Some(st) = self.store.read().clone() {
             // save the entry to the queue store which will be replayed to the target.
-            st.Put(entry)?;
+            st.put(entry)?;
             return Ok(());
         }
-        let g = self.logCh.read();
+        let g = self.log_ch.read();
         let Some((tx, _)) = &*g else { return Ok(()) };
 
         match tx.try_send(entry) {
@@ -198,8 +198,8 @@ impl Target {
                 }
                 // log channel is full, do not wait and return
                 // an error immediately to the caller
-                self.totalMessages.fetch_add(1, Ordering::SeqCst);
-                self.failedMessages.fetch_add(1, Ordering::SeqCst);
+                self.total_messages.fetch_add(1, Ordering::SeqCst);
+                self.failed_messages.fetch_add(1, Ordering::SeqCst);
                 return Err(anyhow!("log buffer full"));
             }
         }
@@ -207,32 +207,32 @@ impl Target {
     }
 
     // SendFromStore - reads the log from store and sends it to kafka.
-    pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
+    pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         let st = self.store.read().clone().unwrap();
-        let auditEntry = match st.Get(&key) {
+        let audit_entry = match st.get_value(&key) {
             Ok(e) => e,
             Err(err) => {
-                if isNotExist(&err) {
+                if is_not_exist(&err) {
                     return Ok(());
                 }
                 return Err(err);
             }
         };
-        self.totalMessages.fetch_add(1, Ordering::SeqCst);
-        if let Err(err) = self.send(auditEntry) {
-            self.failedMessages.fetch_add(1, Ordering::SeqCst);
+        self.total_messages.fetch_add(1, Ordering::SeqCst);
+        if let Err(err) = self.send(audit_entry) {
+            self.failed_messages.fetch_add(1, Ordering::SeqCst);
             return Err(err);
         }
         // Delete the event from store.
-        st.Del(&key)
+        st.delete_key(&key)
     }
 
     // Cancel - cancels the target
-    pub fn Cancel(&self) {
+    pub fn cancel(&self) {
         // If queuestore is configured, cancel it's context to
         // stop the replay go-routine.
         if self.store.read().is_some()
-            && let Some(c) = self.storeCtxCancel.lock().as_ref() {
+            && let Some(c) = self.store_ctx_cancel.lock().as_ref() {
                 c.cancel();
             }
 
@@ -241,7 +241,7 @@ impl Target {
         // and finish the existing ones.
         // All future ones will be discarded.
         {
-            let mut g = self.logCh.write();
+            let mut g = self.log_ch.write();
             // xioutil.SafeClose(h.logCh); h.logCh = nil
             *g = None;
         }
@@ -253,70 +253,70 @@ impl Target {
     }
 
     // Type - returns type of the target
-    pub fn Type(&self) -> types::TargetType {
-        types::TargetKafka
+    pub fn type_(&self) -> types::TargetType {
+        types::TARGET_KAFKA
     }
 }
 
 impl store::Target for Target {
-    fn Name(&self) -> String {
-        Target::Name(self)
+    fn name(&self) -> String {
+        Target::name(self)
     }
-    fn SendFromStore(&self, key: store::Key) -> Result<()> {
-        Target::SendFromStore(self, key)
+    fn send_from_store(&self, key: store::Key) -> Result<()> {
+        Target::send_from_store(self, key)
     }
 }
 
 // New initializes a new logger target which
 // sends log over http to the specified endpoint
-pub fn New(config: Config) -> Arc<Target> {
+pub fn new(config: Config) -> Arc<Target> {
     let target = Arc::new(Target {
-        status: AtomicI32::new(statusOffline),
-        totalMessages: AtomicI64::new(0),
-        failedMessages: AtomicI64::new(0),
+        status: AtomicI32::new(STATUS_OFFLINE),
+        total_messages: AtomicI64::new(0),
+        failed_messages: AtomicI64::new(0),
         tracker: TaskTracker::new(),
-        logCh: parking_lot::RwLock::new(Some(bounded::<Value>(config.QueueSize.max(0) as usize))),
+        log_ch: parking_lot::RwLock::new(Some(bounded::<Value>(config.queue_size.max(0) as usize))),
         store: parking_lot::RwLock::new(None),
-        storeCtxCancel: parking_lot::Mutex::new(None),
-        initKafkaOnce: once::Init::default(),
-        initQueueStoreOnce: once::Init::default(),
+        store_ctx_cancel: parking_lot::Mutex::new(None),
+        init_kafka_once: once::Init::default(),
+        init_queue_store_once: once::Init::default(),
         producer: parking_lot::Mutex::new(None),
         kconfig: config,
-        selfRef: std::sync::OnceLock::new(),
+        self_ref: std::sync::OnceLock::new(),
     });
-    let _ = target.selfRef.set(Arc::downgrade(&target));
+    let _ = target.self_ref.set(Arc::downgrade(&target));
     target
 }
 
 // logger::Target interface: forwards to the inherent methods above.
 #[async_trait::async_trait]
 impl crate::internal::logger::Target for Target {
-    fn String(&self) -> String {
-        Target::String(self)
+    fn string(&self) -> String {
+        Target::string(self)
     }
-    fn Endpoint(&self) -> String {
-        Target::Endpoint(self)
+    fn endpoint(&self) -> String {
+        Target::endpoint(self)
     }
-    fn Stats(&self) -> types::TargetStats {
-        Target::Stats(self)
+    fn stats(&self) -> types::TargetStats {
+        Target::stats(self)
     }
-    async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        let Some(me) = self.selfRef.get().and_then(std::sync::Weak::upgrade) else {
+    async fn initialize(&self, ctx: &Ctx) -> Result<()> {
+        let Some(me) = self.self_ref.get().and_then(std::sync::Weak::upgrade) else {
             return Err(anyhow!("target was not created by New"));
         };
-        Target::Init(&me, ctx).await
+        Target::initialize(&me, ctx).await
     }
-    fn IsOnline(&self, ctx: &Ctx) -> bool {
-        Target::IsOnline(self, ctx.to_token())
+    fn is_online(&self, ctx: &Ctx) -> bool {
+        Target::is_online(self, ctx.to_token())
     }
-    fn Cancel(&self) {
-        Target::Cancel(self)
+    fn cancel(&self) {
+        Target::cancel(self)
     }
-    fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
-        Target::Send(self, ctx.to_token(), entryToValue(entry)?)
+    fn deliver_entry(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
+        Target::deliver_entry(self, ctx.to_token(), entry_to_value(entry)?)
     }
-    fn Type(&self) -> types::TargetType {
-        Target::Type(self)
+    fn type_(&self) -> types::TargetType {
+        Target::type_(self)
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -324,7 +324,7 @@ impl crate::internal::logger::Target for Target {
 }
 
 // entryToValue converts a log entry handed to the logger Target interface into its JSON value.
-fn entryToValue(entry: &dyn std::any::Any) -> Result<Value> {
+fn entry_to_value(entry: &dyn std::any::Any) -> Result<Value> {
     if let Some(v) = entry.downcast_ref::<Value>() {
         return Ok(v.clone());
     }

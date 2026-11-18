@@ -26,7 +26,7 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> axum::response::
 }
 
 async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
-    send(adminRoutes(app), method, uri).await.status().as_u16()
+    send(admin_routes(app), method, uri).await.status().as_u16()
 }
 
 /// The JSON of a reply and its content type.
@@ -130,7 +130,7 @@ async fn the_lock_routes_need_a_distributed_setup() {
 async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
     let st = fresh(true);
     for (m, path) in ROUTES.iter().filter(|(_, path)| !checks_credentials_first(path)) {
-        let resp = send(adminRoutes(st), m, &format!("{A}{path}")).await;
+        let resp = send(admin_routes(st), m, &format!("{A}{path}")).await;
         assert!(resp.headers().contains_key("x-amz-request-id"), "{path}: standard headers");
         let (code, content_type, body) = json_of(resp).await;
         assert_eq!(code, 503, "{m} {path}");
@@ -143,7 +143,7 @@ async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
 async fn calls_without_credentials_answer_a_json_error() {
     let st = fresh(true);
     for (m, path) in ROUTES.iter().filter(|(_, path)| checks_credentials_first(path)) {
-        let (code, content_type, body) = json_of(send(adminRoutes(st), m, &format!("{A}{path}")).await).await;
+        let (code, content_type, body) = json_of(send(admin_routes(st), m, &format!("{A}{path}")).await).await;
         assert!((400..500).contains(&code), "{m} {path}: {code}");
         assert_eq!(content_type.as_deref(), Some("application/json"), "{path}");
         assert!(body["error"].as_str().is_some_and(|e| !e.contains("Server not initialized")), "{path}: {body}");
@@ -185,9 +185,9 @@ async fn failure(r: Result<axum::response::Response, AdminErr>) -> (u16, String)
 
 #[tokio::test(flavor = "multi_thread")]
 async fn unknown_service_action_is_a_malformed_request() {
-    let h = adminAPIHandlers { app: fresh(false) };
+    let h = AdminAPIHandlers { app: fresh(false) };
     for action in ["bogus", ""] {
-        let (status, body) = failure(h.ServiceV2Handler(call(h.app, "POST", &format!("{A}/service/{action}"), &[("action", action)])).await).await;
+        let (status, body) = failure(h.service_v2_handler(call(h.app, "POST", &format!("{A}/service/{action}"), &[("action", action)])).await).await;
         assert_eq!(status, 400, "{action:?}");
         let json: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert!(json["error"].is_string(), "{body}");
@@ -196,25 +196,25 @@ async fn unknown_service_action_is_a_malformed_request() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn known_service_action_checks_the_caller_first() {
-    let h = adminAPIHandlers { app: fresh(false) };
-    let (status, body) = failure(h.ServiceV2Handler(call(h.app, "POST", &format!("{A}/service/freeze"), &[("action", "freeze")])).await).await;
+    let h = AdminAPIHandlers { app: fresh(false) };
+    let (status, body) = failure(h.service_v2_handler(call(h.app, "POST", &format!("{A}/service/freeze"), &[("action", "freeze")])).await).await;
     assert_eq!(status, 503, "no object layer yet: {body}");
     assert!(!h.app.life.service_freeze.read().is_some(), "nothing was frozen");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn handlers_that_need_the_object_layer_answer_not_initialized() {
-    let h = adminAPIHandlers { app: fresh(true) };
+    let h = AdminAPIHandlers { app: fresh(true) };
     let u = |p: &str| format!("{A}{p}");
     let replies = [
-        failure(h.HealHandler(call(h.app, "POST", &u("/heal/bucket"), &[("bucket", "bucket")])).await).await,
-        failure(h.BackgroundHealStatusHandler(call(h.app, "GET", &u("/heal-status"), &[])).await).await,
-        failure(h.StorageInfoHandler(call(h.app, "GET", &u("/storage"), &[])).await).await,
-        failure(h.DataUsageInfoHandler(call(h.app, "GET", &u("/usage"), &[])).await).await,
-        failure(h.HealthInfoHandler(call(h.app, "GET", &u("/health-info?deadline=junk"), &[])).await).await,
-        failure(h.TopLocksHandler(call(h.app, "GET", &u("/locks?count=x"), &[])).await).await,
-        failure(h.ForceUnlockHandler(call(h.app, "DELETE", &u("/locks?paths=a"), &[])).await).await,
-        failure(h.ServerUpdateV2Handler(call(h.app, "POST", &u("/update?updateURL=x"), &[])).await).await,
+        failure(h.heal_handler(call(h.app, "POST", &u("/heal/bucket"), &[("bucket", "bucket")])).await).await,
+        failure(h.background_heal_status_handler(call(h.app, "GET", &u("/heal-status"), &[])).await).await,
+        failure(h.storage_info_handler(call(h.app, "GET", &u("/storage"), &[])).await).await,
+        failure(h.data_usage_info_handler(call(h.app, "GET", &u("/usage"), &[])).await).await,
+        failure(h.health_info_handler(call(h.app, "GET", &u("/health-info?deadline=junk"), &[])).await).await,
+        failure(h.top_locks_handler(call(h.app, "GET", &u("/locks?count=x"), &[])).await).await,
+        failure(h.force_unlock_handler(call(h.app, "DELETE", &u("/locks?paths=a"), &[])).await).await,
+        failure(h.server_update_v2_handler(call(h.app, "POST", &u("/update?updateURL=x"), &[])).await).await,
     ];
     for (status, body) in replies {
         assert_eq!(status, 503, "{body}");
@@ -224,13 +224,13 @@ async fn handlers_that_need_the_object_layer_answer_not_initialized() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn info_and_profiling_ask_for_credentials_without_the_object_layer() {
-    let h = adminAPIHandlers { app: fresh(true) };
+    let h = AdminAPIHandlers { app: fresh(true) };
     let u = |p: &str| format!("{A}{p}");
     let replies = [
-        failure(h.ServerInfoHandler(call(h.app, "GET", &u("/info"), &[])).await).await,
-        failure(h.StartProfilingHandler(call(h.app, "POST", &u("/profiling?profilerType=cpu"), &[])).await).await,
-        failure(h.DownloadProfilingHandler(call(h.app, "GET", &u("/profiling"), &[])).await).await,
-        failure(h.ProfileHandler(call(h.app, "POST", &u("/profile?profilerType=cpu&duration=1s"), &[])).await).await,
+        failure(h.server_info_handler(call(h.app, "GET", &u("/info"), &[])).await).await,
+        failure(h.start_profiling_handler(call(h.app, "POST", &u("/profiling?profilerType=cpu"), &[])).await).await,
+        failure(h.download_profiling_handler(call(h.app, "GET", &u("/profiling"), &[])).await).await,
+        failure(h.profile_handler(call(h.app, "POST", &u("/profile?profilerType=cpu&duration=1s"), &[])).await).await,
     ];
     for (status, body) in replies {
         assert!((400..500).contains(&status) && status != 404, "{status} {body}");
@@ -241,30 +241,30 @@ async fn info_and_profiling_ask_for_credentials_without_the_object_layer() {
 #[test]
 fn service_actions_map_to_their_signals_and_admin_actions() {
     use s3lite_api::pkg::policy;
-    let (act, sig, allowed) = serviceActionSignal("restart").unwrap();
-    assert!(act == admin_types::ServiceActionRestart && sig == serviceRestart && allowed == policy::ServiceRestartAdminAction);
-    let (_, sig, allowed) = serviceActionSignal("stop").unwrap();
-    assert!(sig == serviceStop && allowed == policy::ServiceStopAdminAction);
-    let (_, freeze, a) = serviceActionSignal("freeze").unwrap();
-    let (_, unfreeze, b) = serviceActionSignal("unfreeze").unwrap();
-    assert!(freeze == serviceFreeze && unfreeze == serviceUnFreeze, "freeze and unfreeze are two signals");
-    assert!(a == policy::ServiceFreezeAdminAction && b == a, "one admin action allows both");
-    assert!(serviceActionSignal("").is_none() && serviceActionSignal("reboot").is_none());
+    let (act, sig, allowed) = service_action_signal("restart").unwrap();
+    assert!(act == admin_types::SERVICE_ACTION_RESTART && sig == ServiceRestart && allowed == policy::SERVICE_RESTART_ADMIN_ACTION);
+    let (_, sig, allowed) = service_action_signal("stop").unwrap();
+    assert!(sig == ServiceStop && allowed == policy::SERVICE_STOP_ADMIN_ACTION);
+    let (_, freeze, a) = service_action_signal("freeze").unwrap();
+    let (_, unfreeze, b) = service_action_signal("unfreeze").unwrap();
+    assert!(freeze == ServiceFreeze && unfreeze == ServiceUnFreeze, "freeze and unfreeze are two signals");
+    assert!(a == policy::SERVICE_FREEZE_ADMIN_ACTION && b == a, "one admin action allows both");
+    assert!(service_action_signal("").is_none() && service_action_signal("reboot").is_none());
 }
 
 fn peer(err: Option<&str>) -> NotificationPeerErr {
-    NotificationPeerErr { Host: s3lite_api::pkg::net::ParseHost("node1:9000").unwrap(), Err: err.map(|e| anyhow::anyhow!("{e}")) }
+    NotificationPeerErr { host: s3lite_api::pkg::net::parse_host("node1:9000").unwrap(), err: err.map(|e| anyhow::anyhow!("{e}")) }
 }
 
 #[test]
 fn peer_service_results_carry_the_error_or_the_waiting_drives() {
-    let ok = peerServiceResult(&peer(None), true);
-    assert!(ok.Host.contains("node1") && ok.Err.is_empty() && ok.WaitingDrives.is_empty());
-    assert_eq!(peerServiceResult(&peer(Some("boom")), true).Err, "boom");
+    let ok = peer_service_result(&peer(None), true);
+    assert!(ok.host.contains("node1") && ok.err.is_empty() && ok.waiting_drives.is_empty());
+    assert_eq!(peer_service_result(&peer(Some("boom")), true).err, "boom");
     // a restart or stop answers the drives it waits for as JSON in the error; other actions carry the text
-    let waiting = peerServiceResult(&peer(Some("{}")), true);
-    assert!(waiting.Err.is_empty(), "the JSON is not an error text");
-    assert_eq!(peerServiceResult(&peer(Some("{}")), false).Err, "{}");
+    let waiting = peer_service_result(&peer(Some("{}")), true);
+    assert!(waiting.err.is_empty(), "the JSON is not an error text");
+    assert_eq!(peer_service_result(&peer(Some("{}")), false).err, "{}");
 }
 
 fn query(pairs: &[(&str, &str)]) -> impl Fn(&str) -> String {
@@ -274,47 +274,47 @@ fn query(pairs: &[(&str, &str)]) -> impl Fn(&str) -> String {
 
 #[test]
 fn metrics_query_defaults() {
-    let p = parseMetricsParams(query(&[]));
+    let p = parse_metrics_params(query(&[]));
     assert_eq!(p.interval, Duration::from_secs(1));
     assert_eq!(p.n, i64::from(i32::MAX));
-    assert_eq!(p.types.0, admin_types::MetricsAll.0);
-    assert!(!p.byDisk && !p.byHost && p.opts.hosts.is_empty() && p.opts.disks.is_empty());
+    assert_eq!(p.types.0, admin_types::METRICS_ALL.0);
+    assert!(!p.by_disk && !p.by_host && p.opts.hosts.is_empty() && p.opts.disks.is_empty());
 }
 
 #[test]
 fn metrics_query_is_read_as_given() {
-    let p = parseMetricsParams(query(&[
+    let p = parse_metrics_params(query(&[
         ("interval", "5s"), ("n", "3"), ("types", "4"), ("by-disk", "TRUE"), ("by-host", "true"),
         ("disks", "d1,,d2"), ("hosts", "h1"), ("by-jobID", "job"), ("by-depID", "dep"),
     ]));
     assert_eq!(p.interval, Duration::from_secs(5));
     assert_eq!(p.n, 3);
     assert_eq!(p.types.0, 4);
-    assert!(p.byDisk && p.byHost);
+    assert!(p.by_disk && p.by_host);
     assert_eq!(p.opts.disks, ["d1", "d2"].iter().map(|s| s.to_string()).collect());
     assert_eq!(p.opts.hosts.len(), 1);
-    assert_eq!((p.opts.jobID.as_str(), p.opts.depID.as_str()), ("job", "dep"));
+    assert_eq!((p.opts.job_id.as_str(), p.opts.dep_id.as_str()), ("job", "dep"));
 }
 
 #[test]
 fn metrics_query_ignores_what_it_cannot_use() {
-    let p = parseMetricsParams(query(&[("interval", "10ms"), ("n", "-4"), ("types", "x"), ("disks", ",d1")]));
+    let p = parse_metrics_params(query(&[("interval", "10ms"), ("n", "-4"), ("types", "x"), ("disks", ",d1")]));
     assert_eq!(p.interval, Duration::from_secs(1), "below one second");
     assert_eq!(p.n, i64::from(i32::MAX), "not positive");
-    assert_eq!(p.types.0, admin_types::MetricsAll.0, "not a number");
+    assert_eq!(p.types.0, admin_types::METRICS_ALL.0, "not a number");
     assert!(p.opts.disks.is_empty(), "a list that starts with an empty entry names nothing");
 }
 
 #[test]
 fn health_deadline_is_ten_seconds_unless_asked() {
-    assert_eq!(healthDeadline("").unwrap(), Duration::from_secs(10));
-    assert_eq!(healthDeadline("30s").unwrap(), Duration::from_secs(30));
-    assert!(healthDeadline("junk").is_err());
+    assert_eq!(health_deadline("").unwrap(), Duration::from_secs(10));
+    assert_eq!(health_deadline("30s").unwrap(), Duration::from_secs(30));
+    assert!(health_deadline("junk").is_err());
 }
 
 #[test]
 fn health_info_stream_writes_a_line_per_report_and_fills_with_a_space() {
-    let mut frames = healthInfoFrames();
+    let mut frames = health_info_frames();
     let first = frames(Frame::Item(admin_types::HealthInfo::default())).unwrap();
     assert!(first.ends_with(b"\n") && first.iter().filter(|b| **b == b'\n').count() == 1, "one line");
     assert!(serde_json::from_slice::<serde_json::Value>(&first).is_ok());
@@ -323,51 +323,51 @@ fn health_info_stream_writes_a_line_per_report_and_fills_with_a_space() {
 
 #[test]
 fn top_locks_count() {
-    assert_eq!(parseTopLocksCount("").unwrap(), 10);
-    assert_eq!(parseTopLocksCount("25").unwrap(), 25);
-    assert_eq!(parseTopLocksCount("0").unwrap(), 0);
-    assert!(parseTopLocksCount("x").is_err() && parseTopLocksCount("-1").is_err());
+    assert_eq!(parse_top_locks_count("").unwrap(), 10);
+    assert_eq!(parse_top_locks_count("25").unwrap(), 25);
+    assert_eq!(parse_top_locks_count("0").unwrap(), 0);
+    assert!(parse_top_locks_count("x").is_err() && parse_top_locks_count("-1").is_err());
 }
 
-fn lock(name: &str, uid: &str, writer: bool, quorum: i64) -> lockRequesterInfo {
-    lockRequesterInfo { Name: name.to_string(), UID: uid.to_string(), Writer: writer, Quorum: quorum, ..Default::default() }
+fn lock(name: &str, uid: &str, writer: bool, quorum: i64) -> LockRequesterInfo {
+    LockRequesterInfo { name: name.to_string(), uid: uid.to_string(), writer: writer, quorum: quorum, ..Default::default() }
 }
 
-fn peer_locks(addr: &str, locks: Vec<lockRequesterInfo>) -> Option<PeerLocks> {
-    Some(PeerLocks { Addr: addr.to_string(), Locks: HashMap::from([("bucket/object".to_string(), locks)]) })
+fn peer_locks(addr: &str, locks: Vec<LockRequesterInfo>) -> Option<PeerLocks> {
+    Some(PeerLocks { addr: addr.to_string(), locks: HashMap::from([("bucket/object".to_string(), locks)]) })
 }
 
 #[test]
 fn top_locks_join_the_servers_of_one_lock() {
     let peers = [peer_locks("a:9000", vec![lock("bucket/object", "u1", true, 2)]), None, peer_locks("b:9000", vec![lock("bucket/object", "u1", true, 2)])];
-    let entries = topLockEntries(&peers, false);
+    let entries = top_lock_entries(&peers, false);
     assert_eq!(entries.len(), 1);
     let e = entries.iter().next().unwrap();
-    assert_eq!((e.Type.as_str(), e.ID.as_str(), e.Resource.as_str()), ("WRITE", "u1", "bucket/object"));
-    assert_eq!(e.ServerList, ["a:9000", "b:9000"]);
+    assert_eq!((e.type_.as_str(), e.id.as_str(), e.resource.as_str()), ("WRITE", "u1", "bucket/object"));
+    assert_eq!(e.server_list, ["a:9000", "b:9000"]);
 }
 
 #[test]
 fn top_locks_without_quorum_are_stale() {
     let peers = [peer_locks("a:9000", vec![lock("bucket/object", "u1", false, 2)])];
-    assert_eq!(topLockEntries(&peers, false).len(), 0, "one server of two: no quorum");
-    let stale = topLockEntries(&peers, true);
+    assert_eq!(top_lock_entries(&peers, false).len(), 0, "one server of two: no quorum");
+    let stale = top_lock_entries(&peers, true);
     assert_eq!(stale.len(), 1);
-    assert_eq!(stale.iter().next().unwrap().Type, "READ");
+    assert_eq!(stale.iter().next().unwrap().type_, "READ");
 }
 
 #[test]
 fn profile_duration() {
-    assert_eq!(parseProfileDuration(""), Some(Duration::from_secs(60)));
-    assert_eq!(parseProfileDuration("5s"), Some(Duration::from_secs(5)));
-    assert_eq!(parseProfileDuration("-5s"), Some(Duration::ZERO), "a negative duration is no time");
-    assert_eq!(parseProfileDuration("soon"), None);
+    assert_eq!(parse_profile_duration(""), Some(Duration::from_secs(60)));
+    assert_eq!(parse_profile_duration("5s"), Some(Duration::from_secs(5)));
+    assert_eq!(parse_profile_duration("-5s"), Some(Duration::ZERO), "a negative duration is no time");
+    assert_eq!(parse_profile_duration("soon"), None);
 }
 
 #[test]
 fn profilers_are_a_comma_separated_list() {
-    assert_eq!(splitProfilers("cpu,mem"), ["cpu", "mem"]);
-    assert_eq!(splitProfilers("cpu"), ["cpu"]);
+    assert_eq!(split_profilers("cpu,mem"), ["cpu", "mem"]);
+    assert_eq!(split_profilers("cpu"), ["cpu"]);
 }
 
 #[test]
@@ -380,54 +380,54 @@ fn profiling_zip_buffer_hands_over_what_was_written() {
     assert!(buf.take().is_empty(), "taken once");
 }
 
-fn heal_params(uri: &str, vars: &[(&str, &str)], body: &str) -> Result<healInitParams, APIErrorCode> {
+fn heal_params(uri: &str, vars: &[(&str, &str)], body: &str) -> Result<HealInitParams, APIErrorCode> {
     let req = http::Request::builder().method("POST").uri(uri).body(Body::empty()).unwrap();
     let vars: HashMap<String, String> = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-    extractHealInitParams(&vars, &RestReq::new(req), body.as_bytes(), &s3lite_api::prelude::SysDirs::standard())
+    extract_heal_init_params(&vars, &RestReq::new(req), body.as_bytes(), &s3lite_api::prelude::SysDirs::standard())
 }
 
 #[test]
 fn heal_params_name_bucket_and_prefix() {
     let hip = heal_params("/heal/bucket/p/q", &[("bucket", "bucket"), ("prefix", "p/q")], "{}").unwrap();
-    assert_eq!((hip.bucket.as_str(), hip.objPrefix.as_str()), ("bucket", "p/q"));
-    assert!(hip.clientToken.is_empty() && !hip.forceStart && !hip.forceStop);
+    assert_eq!((hip.bucket.as_str(), hip.obj_prefix.as_str()), ("bucket", "p/q"));
+    assert!(hip.client_token.is_empty() && !hip.force_start && !hip.force_stop);
     let all = heal_params("/heal", &[], "{\"recursive\":true}").unwrap();
-    assert!(all.bucket.is_empty() && all.hs.Recursive);
+    assert!(all.bucket.is_empty() && all.hs.recursive);
 }
 
 #[test]
 fn heal_params_reject_a_bad_target() {
-    assert_eq!(heal_params("/heal", &[("prefix", "p")], "{}").err(), Some(ErrHealMissingBucket));
-    assert_eq!(heal_params("/heal/a", &[("bucket", "a")], "{}").err(), Some(ErrInvalidBucketName));
+    assert_eq!(heal_params("/heal", &[("prefix", "p")], "{}").err(), Some(ERR_HEAL_MISSING_BUCKET));
+    assert_eq!(heal_params("/heal/a", &[("bucket", "a")], "{}").err(), Some(ERR_INVALID_BUCKET_NAME));
 }
 
 #[test]
 fn heal_params_reject_conflicting_flags() {
-    assert_eq!(heal_params("/heal/b?forceStart&forceStop", &[], "{}").err(), Some(ErrInvalidRequest));
-    assert_eq!(heal_params("/heal/b?clientToken=t&forceStart", &[], "{}").err(), Some(ErrInvalidRequest));
-    assert_eq!(heal_params("/heal/b?clientToken=t&forceStop", &[], "{}").err(), Some(ErrInvalidRequest));
+    assert_eq!(heal_params("/heal/b?forceStart&forceStop", &[], "{}").err(), Some(ERR_INVALID_REQUEST));
+    assert_eq!(heal_params("/heal/b?clientToken=t&forceStart", &[], "{}").err(), Some(ERR_INVALID_REQUEST));
+    assert_eq!(heal_params("/heal/b?clientToken=t&forceStop", &[], "{}").err(), Some(ERR_INVALID_REQUEST));
     let hip = heal_params("/heal?forceStart", &[], "{}").unwrap();
-    assert!(hip.forceStart && !hip.forceStop);
+    assert!(hip.force_start && !hip.force_stop);
 }
 
 #[test]
 fn heal_params_read_the_body_only_without_a_token() {
-    assert_eq!(heal_params("/heal", &[], "").err(), Some(ErrRequestBodyParse), "the options are required");
-    assert_eq!(heal_params("/heal", &[], "{nope").err(), Some(ErrRequestBodyParse));
+    assert_eq!(heal_params("/heal", &[], "").err(), Some(ERR_REQUEST_BODY_PARSE), "the options are required");
+    assert_eq!(heal_params("/heal", &[], "{nope").err(), Some(ERR_REQUEST_BODY_PARSE));
     let hip = heal_params("/heal?clientToken=tok", &[], "{nope").unwrap();
-    assert_eq!(hip.clientToken, "tok", "the body is ignored when a token is given");
+    assert_eq!(hip.client_token, "tok", "the body is ignored when a token is given");
 }
 
 #[test]
 fn heal_reply_body() {
     let ctx = Ctx::background();
-    let ok = healResp { respBytes: b"{\"x\":1}".to_vec(), apiErr: noError.clone(), ..Default::default() };
+    let ok = HealResp { resp_bytes: b"{\"x\":1}".to_vec(), api_err: NO_ERROR.clone(), ..Default::default() };
     assert_eq!(&ok.body(&ctx, "/heal", "")[..], b"{\"x\":1}");
-    let failed = healResp { apiErr: errorCodes.ToAPIErr(ErrInvalidRequest), errBody: "stop it".to_string(), ..Default::default() };
+    let failed = HealResp { api_err: ERROR_CODES.to_api_err(ERR_INVALID_REQUEST), err_body: "stop it".to_string(), ..Default::default() };
     let text = String::from_utf8(failed.body(&ctx, "/heal/b", "").to_vec()).unwrap();
     assert!(text.contains("InvalidRequest") && text.contains("stop it") && text.contains("/heal/b"), "{text}");
-    assert_eq!(failed.error().Description, "stop it");
-    assert_eq!(healResp { apiErr: errorCodes.ToAPIErr(ErrInvalidRequest), ..Default::default() }.error().Description, errorCodes.ToAPIErr(ErrInvalidRequest).Description);
+    assert_eq!(failed.error().description, "stop it");
+    assert_eq!(HealResp { api_err: ERROR_CODES.to_api_err(ERR_INVALID_REQUEST), ..Default::default() }.error().description, ERROR_CODES.to_api_err(ERR_INVALID_REQUEST).description);
 }
 
 fn form(pairs: &[(&str, &str)]) -> impl Fn(&str) -> String {
@@ -441,25 +441,25 @@ fn speed_test_parameters_have_defaults() {
     assert_eq!((p.size, p.concurrent, p.duration), (64 << 20, 32, Duration::from_secs(10)));
     let p = ObjectSpeedParams::parse(form(&[("size", "100"), ("concurrent", "2"), ("duration", "5s"), ("bucket", " b "), ("autotune", "true")]));
     assert_eq!((p.size, p.concurrent, p.duration, p.bucket.as_str(), p.autotune), (100, 2, Duration::from_secs(5), "b", true));
-    let d = driveSpeedTestOpts(form(&[("serial", "true"), ("blocksize", "x")]));
-    assert!(d.Serial);
-    assert_eq!((d.BlockSize, d.FileSize), (4 << 20, 1 << 30), "not a number: default");
+    let d = drive_speed_test_opts(form(&[("serial", "true"), ("blocksize", "x")]));
+    assert!(d.serial);
+    assert_eq!((d.block_size, d.file_size), (4 << 20, 1 << 30), "not a number: default");
 }
 
 #[test]
 fn net_perf_duration_is_rounded_and_has_a_floor() {
-    assert_eq!(net_perf_duration("junk"), globalNetPerfMinDuration);
-    assert_eq!(net_perf_duration("0s"), globalNetPerfMinDuration);
+    assert_eq!(net_perf_duration("junk"), GLOBAL_NET_PERF_MIN_DURATION);
+    assert_eq!(net_perf_duration("0s"), GLOBAL_NET_PERF_MIN_DURATION);
     assert_eq!(net_perf_duration("20s"), Duration::from_secs(20));
 }
 
 #[test]
 fn trace_and_log_parameters() {
-    let (opts, res) = extractTraceOptions(form(&[("s3", "true"), ("internal", "true"), ("storage", "true"), ("os", "true"), ("err", "true")]));
-    assert!(res.is_ok() && opts.S3 && opts.Internal && opts.Storage && opts.OS && opts.OnlyErrors);
-    assert!(extractTraceOptions(form(&[("threshold", "nonsense")])).1.is_err(), "a bad threshold is a bad request");
-    assert_eq!(consoleLogKind(""), admin_types::LogMaskAll);
-    assert_eq!(consoleLogKind("junk"), admin_types::LogMaskAll);
+    let (opts, res) = extract_trace_options(form(&[("s3", "true"), ("internal", "true"), ("storage", "true"), ("os", "true"), ("err", "true")]));
+    assert!(res.is_ok() && opts.s3 && opts.internal && opts.storage && opts.os && opts.only_errors);
+    assert!(extract_trace_options(form(&[("threshold", "nonsense")])).1.is_err(), "a bad threshold is a bad request");
+    assert_eq!(console_log_kind(""), admin_types::LOG_MASK_ALL);
+    assert_eq!(console_log_kind("junk"), admin_types::LOG_MASK_ALL);
 }
 
 /// A call as the route table builds it, for the helpers that need one.

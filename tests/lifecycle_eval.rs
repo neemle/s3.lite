@@ -15,8 +15,8 @@ fn parse(rules: &str) -> Lifecycle {
         r#"<LifecycleConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{}</LifecycleConfiguration>"#,
         rules
     );
-    let lc = ParseLifecycleConfig(std::io::Cursor::new(xml.as_bytes())).expect("parse lifecycle xml");
-    lc.Validate(&Default::default()).expect("valid lifecycle config");
+    let lc = parse_lifecycle_config(std::io::Cursor::new(xml.as_bytes())).expect("parse lifecycle xml");
+    lc.ensure_valid(&Default::default()).expect("valid lifecycle config");
     lc
 }
 
@@ -38,30 +38,30 @@ fn versions(vs: &[V]) -> Vec<ObjectInfo> {
     let mut out: Vec<ObjectInfo> = Vec::new();
     for (i, v) in vs.iter().enumerate() {
         let mut fi = FileInfo {
-            Volume: "bkt".into(),
-            Name: v.name.into(),
-            VersionID: v.id.into(),
-            Deleted: v.delete_marker,
-            IsLatest: i == 0,
-            ModTime: days_ago(v.age_days),
-            NumVersions: vs.len() as isize,
-            Size: 3,
+            volume: "bkt".into(),
+            name: v.name.into(),
+            version_id: v.id.into(),
+            deleted: v.delete_marker,
+            is_latest: i == 0,
+            mod_time: days_ago(v.age_days),
+            num_versions: vs.len() as isize,
+            size: 3,
             ..Default::default()
         };
         if i > 0 {
-            fi.SuccessorModTime = days_ago(vs[i - 1].age_days);
+            fi.successor_mod_time = days_ago(vs[i - 1].age_days);
         }
         if v.tags != "" {
-            fi.Metadata.insert("X-Amz-Tagging".into(), v.tags.into());
+            fi.metadata.insert("X-Amz-Tagging".into(), v.tags.into());
         }
-        out.push(fi.ToObjectInfo(&s3lite_types::cmd::NoDecrypter, "bkt", v.name, true));
+        out.push(fi.to_object_info(&s3lite_types::cmd::NoDecrypter, "bkt", v.name, true));
     }
     out
 }
 
 fn eval(lc: &Lifecycle, objs: &[ObjectInfo]) -> Vec<Action> {
-    let opts: Vec<ObjectOpts> = objs.iter().map(s3lite_types::cmd::ObjectInfo::ToLifecycleOpts).collect();
-    NewEvaluator(lc.clone()).Eval(&opts).expect("eval").iter().map(|e| e.Action).collect()
+    let opts: Vec<ObjectOpts> = objs.iter().map(s3lite_types::cmd::ObjectInfo::to_lifecycle_opts).collect();
+    new_evaluator(lc.clone()).evaluate(&opts).expect("eval").iter().map(|e| e.action).collect()
 }
 
 fn single(name: &'static str, age: i64) -> Vec<ObjectInfo> {
@@ -72,72 +72,72 @@ const PREFIX_DAYS: &str = r#"<Rule><ID>a</ID><Filter><Prefix>logs/</Prefix></Fil
 
 #[test]
 fn unset_times_reach_the_lifecycle_package_as_go_zero() {
-    let o = single("other", 1)[0].ToLifecycleOpts();
-    assert!(isZeroTime(&o.RestoreExpires), "RestoreExpires {:?}", o.RestoreExpires);
-    assert!(isZeroTime(&o.SuccessorModTime), "SuccessorModTime {:?}", o.SuccessorModTime);
+    let o = single("other", 1)[0].to_lifecycle_opts();
+    assert!(is_zero_time(&o.restore_expires), "RestoreExpires {:?}", o.restore_expires);
+    assert!(is_zero_time(&o.successor_mod_time), "SuccessorModTime {:?}", o.successor_mod_time);
     // noncurrent: the successor is a real time and must be kept
     let vs = versions(&[
         V { name: "k", id: "v2", age_days: 1, delete_marker: false, tags: "" },
         V { name: "k", id: "v1", age_days: 50, delete_marker: false, tags: "" },
     ]);
-    let o = vs[1].ToLifecycleOpts();
-    assert!(!isZeroTime(&o.SuccessorModTime));
-    assert!(isZeroTime(&o.RestoreExpires));
+    let o = vs[1].to_lifecycle_opts();
+    assert!(!is_zero_time(&o.successor_mod_time));
+    assert!(is_zero_time(&o.restore_expires));
 }
 
 #[test]
 fn no_rule_applies_nothing_happens() {
     // The shape of the data-loss: fresh objects inside and outside the prefix, with and without noncurrent versions.
     let lc = parse(PREFIX_DAYS);
-    assert_eq!(eval(&lc, &single("other", 1)), vec![NoneAction]);
-    assert_eq!(eval(&lc, &single("logs/a", 1)), vec![NoneAction]);
+    assert_eq!(eval(&lc, &single("other", 1)), vec![NONE_ACTION]);
+    assert_eq!(eval(&lc, &single("logs/a", 1)), vec![NONE_ACTION]);
     let vs = versions(&[
         V { name: "other", id: "v2", age_days: 1, delete_marker: false, tags: "" },
         V { name: "other", id: "v1", age_days: 2, delete_marker: false, tags: "" },
     ]);
-    assert_eq!(eval(&lc, &vs), vec![NoneAction, NoneAction]);
+    assert_eq!(eval(&lc, &vs), vec![NONE_ACTION, NONE_ACTION]);
     // noncurrent version outside the prefix is old, but the rule is for logs/
     let vs = versions(&[
         V { name: "other", id: "v2", age_days: 100, delete_marker: false, tags: "" },
         V { name: "other", id: "v1", age_days: 200, delete_marker: false, tags: "" },
     ]);
-    assert_eq!(eval(&lc, &vs), vec![NoneAction, NoneAction]);
+    assert_eq!(eval(&lc, &vs), vec![NONE_ACTION, NONE_ACTION]);
 }
 
 #[test]
 fn prefix_filter() {
     let lc = parse(PREFIX_DAYS);
     // old enough, inside the prefix: expires; outside: untouched
-    assert_eq!(eval(&lc, &single("logs/a", 400)), vec![DeleteAction]);
-    assert_eq!(eval(&lc, &single("other", 400)), vec![NoneAction]);
+    assert_eq!(eval(&lc, &single("logs/a", 400)), vec![DELETE_ACTION]);
+    assert_eq!(eval(&lc, &single("other", 400)), vec![NONE_ACTION]);
     // deprecated Rule/Prefix works the same
     let lc = parse(r#"<Rule><ID>a</ID><Prefix>logs/</Prefix><Status>Enabled</Status><Expiration><Days>1</Days></Expiration></Rule>"#);
-    assert_eq!(eval(&lc, &single("logs/a", 5)), vec![DeleteAction]);
-    assert_eq!(eval(&lc, &single("x/a", 5)), vec![NoneAction]);
+    assert_eq!(eval(&lc, &single("logs/a", 5)), vec![DELETE_ACTION]);
+    assert_eq!(eval(&lc, &single("x/a", 5)), vec![NONE_ACTION]);
 }
 
 #[test]
 fn days_not_yet_reached() {
     let lc = parse(PREFIX_DAYS);
-    assert_eq!(eval(&lc, &single("logs/a", 364)), vec![NoneAction]);
-    assert_eq!(eval(&lc, &single("logs/a", 0)), vec![NoneAction]);
+    assert_eq!(eval(&lc, &single("logs/a", 364)), vec![NONE_ACTION]);
+    assert_eq!(eval(&lc, &single("logs/a", 0)), vec![NONE_ACTION]);
     // a far future Date never matches
     let lc = parse(r#"<Rule><ID>d</ID><Status>Enabled</Status><Filter><Prefix></Prefix></Filter><Expiration><Date>2999-01-01T00:00:00Z</Date></Expiration></Rule>"#);
-    assert_eq!(eval(&lc, &single("a", 4000)), vec![NoneAction]);
+    assert_eq!(eval(&lc, &single("a", 4000)), vec![NONE_ACTION]);
     // a Date in the past does
     let lc = parse(r#"<Rule><ID>d</ID><Status>Enabled</Status><Filter><Prefix></Prefix></Filter><Expiration><Date>2001-01-01T00:00:00Z</Date></Expiration></Rule>"#);
-    assert_eq!(eval(&lc, &single("a", 4)), vec![DeleteAction]);
+    assert_eq!(eval(&lc, &single("a", 4)), vec![DELETE_ACTION]);
 }
 
 #[test]
 fn disabled_rule() {
     let lc = parse(r#"<Rule><ID>c</ID><Status>Disabled</Status><Filter><Prefix></Prefix></Filter><Expiration><Days>1</Days></Expiration><NoncurrentVersionExpiration><NoncurrentDays>1</NoncurrentDays></NoncurrentVersionExpiration></Rule>"#);
-    assert_eq!(eval(&lc, &single("a", 100)), vec![NoneAction]);
+    assert_eq!(eval(&lc, &single("a", 100)), vec![NONE_ACTION]);
     let vs = versions(&[
         V { name: "a", id: "v2", age_days: 50, delete_marker: false, tags: "" },
         V { name: "a", id: "v1", age_days: 90, delete_marker: false, tags: "" },
     ]);
-    assert_eq!(eval(&lc, &vs), vec![NoneAction, NoneAction]);
+    assert_eq!(eval(&lc, &vs), vec![NONE_ACTION, NONE_ACTION]);
 }
 
 #[test]
@@ -148,13 +148,13 @@ fn noncurrent_days() {
         V { name: "logs/a", id: "v2", age_days: 50, delete_marker: false, tags: "" },
         V { name: "logs/a", id: "v1", age_days: 90, delete_marker: false, tags: "" },
     ]);
-    assert_eq!(eval(&lc, &vs), vec![NoneAction, DeleteVersionAction]);
+    assert_eq!(eval(&lc, &vs), vec![NONE_ACTION, DELETE_VERSION_ACTION]);
     // became noncurrent 5 days ago: stays, however old the version itself is
     let vs = versions(&[
         V { name: "logs/a", id: "v2", age_days: 5, delete_marker: false, tags: "" },
         V { name: "logs/a", id: "v1", age_days: 900, delete_marker: false, tags: "" },
     ]);
-    assert_eq!(eval(&lc, &vs), vec![NoneAction, NoneAction]);
+    assert_eq!(eval(&lc, &vs), vec![NONE_ACTION, NONE_ACTION]);
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn newer_noncurrent_versions_are_retained() {
         V { name: "a", id: "v1", age_days: 40, delete_marker: false, tags: "" },
     ]);
     // v3 and v2 are the two newest noncurrent versions: kept; v1 goes
-    assert_eq!(eval(&lc, &vs), vec![NoneAction, NoneAction, NoneAction, DeleteVersionAction]);
+    assert_eq!(eval(&lc, &vs), vec![NONE_ACTION, NONE_ACTION, NONE_ACTION, DELETE_VERSION_ACTION]);
 }
 
 #[test]
@@ -175,18 +175,18 @@ fn expired_object_delete_marker() {
     let lc = parse(r#"<Rule><ID>dm</ID><Status>Enabled</Status><Filter><Prefix>d/</Prefix></Filter><Expiration><ExpiredObjectDeleteMarker>true</ExpiredObjectDeleteMarker></Expiration></Rule>"#);
     // a lone delete marker under the prefix goes
     let lone = versions(&[V { name: "d/x", id: "m1", age_days: 1, delete_marker: true, tags: "" }]);
-    assert_eq!(eval(&lc, &lone), vec![DeleteVersionAction]);
+    assert_eq!(eval(&lc, &lone), vec![DELETE_VERSION_ACTION]);
     // outside the prefix it stays
     let lone = versions(&[V { name: "o/x", id: "m1", age_days: 1, delete_marker: true, tags: "" }]);
-    assert_eq!(eval(&lc, &lone), vec![NoneAction]);
+    assert_eq!(eval(&lc, &lone), vec![NONE_ACTION]);
     // a delete marker that still hides a version stays, and so does the version
     let both = versions(&[
         V { name: "d/x", id: "m1", age_days: 1, delete_marker: true, tags: "" },
         V { name: "d/x", id: "v1", age_days: 20, delete_marker: false, tags: "" },
     ]);
-    assert_eq!(eval(&lc, &both), vec![NoneAction, NoneAction]);
+    assert_eq!(eval(&lc, &both), vec![NONE_ACTION, NONE_ACTION]);
     // plain objects are not touched by this rule
-    assert_eq!(eval(&lc, &single("d/y", 500)), vec![NoneAction]);
+    assert_eq!(eval(&lc, &single("d/y", 500)), vec![NONE_ACTION]);
 }
 
 #[test]
@@ -195,25 +195,25 @@ fn tag_filter() {
     let tagged = versions(&[V { name: "a", id: "v1", age_days: 10, delete_marker: false, tags: "k=v" }]);
     let other_tag = versions(&[V { name: "a", id: "v1", age_days: 10, delete_marker: false, tags: "k=x" }]);
     let untagged = single("a", 10);
-    assert_eq!(eval(&lc, &tagged), vec![DeleteAction]);
-    assert_eq!(eval(&lc, &other_tag), vec![NoneAction]);
-    assert_eq!(eval(&lc, &untagged), vec![NoneAction]);
+    assert_eq!(eval(&lc, &tagged), vec![DELETE_ACTION]);
+    assert_eq!(eval(&lc, &other_tag), vec![NONE_ACTION]);
+    assert_eq!(eval(&lc, &untagged), vec![NONE_ACTION]);
     // the And form needs the prefix as well
     let lc = parse(r#"<Rule><ID>t</ID><Status>Enabled</Status><Filter><And><Prefix>p/</Prefix><Tag><Key>k</Key><Value>v</Value></Tag></And></Filter><Expiration><Days>1</Days></Expiration></Rule>"#);
     let tagged_in = versions(&[V { name: "p/a", id: "v1", age_days: 10, delete_marker: false, tags: "k=v" }]);
     let tagged_out = versions(&[V { name: "q/a", id: "v1", age_days: 10, delete_marker: false, tags: "k=v" }]);
-    assert_eq!(eval(&lc, &tagged_in), vec![DeleteAction]);
-    assert_eq!(eval(&lc, &tagged_out), vec![NoneAction]);
+    assert_eq!(eval(&lc, &tagged_in), vec![DELETE_ACTION]);
+    assert_eq!(eval(&lc, &tagged_out), vec![NONE_ACTION]);
 }
 
 #[test]
 fn restored_object_expiry_only_when_restore_expires_is_set_and_past() {
     let lc = parse(PREFIX_DAYS);
     let mut o = single("other", 1).remove(0);
-    o.RestoreExpires = Timestamp::now() - Duration::hours(1);
-    assert_eq!(eval(&lc, &[o.clone()]), vec![DeleteRestoredAction]);
-    o.RestoreExpires = Timestamp::now() + Duration::hours(1);
-    assert_eq!(eval(&lc, &[o]), vec![NoneAction]);
+    o.restore_expires = Timestamp::now() - Duration::hours(1);
+    assert_eq!(eval(&lc, &[o.clone()]), vec![DELETE_RESTORED_ACTION]);
+    o.restore_expires = Timestamp::now() + Duration::hours(1);
+    assert_eq!(eval(&lc, &[o]), vec![NONE_ACTION]);
 }
 
 #[test]
@@ -221,11 +221,11 @@ fn prediction_headers_of_the_latest_version() {
     // x-amz-expiration for a latest version is its Expiration.Days date, not a noncurrent expiry
     let lc = parse(PREFIX_DAYS);
     let o = single("logs/a", 10).remove(0);
-    let ev = lc.eval(&o.ToLifecycleOpts(), zeroTime(), 0);
-    assert_eq!(ev.Action, DeleteAction);
-    let want = ExpectedExpiryTime(o.ModTime, 365);
-    assert_eq!(ev.Due, want);
+    let ev = lc.eval(&o.to_lifecycle_opts(), zero_time(), 0);
+    assert_eq!(ev.action, DELETE_ACTION);
+    let want = expected_expiry_time(o.mod_time, 365);
+    assert_eq!(ev.due, want);
     // outside the prefix: no header at all
     let o = single("other", 10).remove(0);
-    assert_eq!(lc.eval(&o.ToLifecycleOpts(), zeroTime(), 0).Action, NoneAction);
+    assert_eq!(lc.eval(&o.to_lifecycle_opts(), zero_time(), 0).action, NONE_ACTION);
 }

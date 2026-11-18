@@ -30,35 +30,35 @@ impl Values {
     }
 
     /// Get gets the first value associated with the key ("" when there is none).
-    pub fn Get<K: AsRef<str>>(&self, key: K) -> String {
+    pub fn get_value<K: AsRef<str>>(&self, key: K) -> String {
         self.0.get(key.as_ref()).and_then(|v| v.first()).cloned().unwrap_or_default()
     }
 
     /// Set sets the key to value, replacing any existing values.
-    pub fn Set<K: AsRef<str>, V: AsRef<str>>(&mut self, key: K, value: V) {
+    pub fn set<K: AsRef<str>, V: AsRef<str>>(&mut self, key: K, value: V) {
         self.0.insert(key.as_ref().to_string(), vec![value.as_ref().to_string()]);
     }
 
     /// Add appends the value to the values of key.
-    pub fn Add<K: AsRef<str>, V: AsRef<str>>(&mut self, key: K, value: V) {
+    pub fn add_entry<K: AsRef<str>, V: AsRef<str>>(&mut self, key: K, value: V) {
         self.0.entry(key.as_ref().to_string()).or_default().push(value.as_ref().to_string());
     }
 
-    pub fn Del<K: AsRef<str>>(&mut self, key: K) {
+    pub fn delete_key<K: AsRef<str>>(&mut self, key: K) {
         self.0.remove(key.as_ref());
     }
 
-    pub fn Has<K: AsRef<str>>(&self, key: K) -> bool {
+    pub fn has<K: AsRef<str>>(&self, key: K) -> bool {
         self.0.contains_key(key.as_ref())
     }
 
     /// Values returns all values of key (Go: `v[key]`).
-    pub fn Values<K: AsRef<str>>(&self, key: K) -> Vec<String> {
+    pub fn get_all_values<K: AsRef<str>>(&self, key: K) -> Vec<String> {
         self.0.get(key.as_ref()).cloned().unwrap_or_default()
     }
 
     /// Encode encodes the values as "bar=baz&foo=quux", sorted by key (the SigV4 canonical query before the `+` fix).
-    pub fn Encode(&self) -> String {
+    pub fn encode_value(&self) -> String {
         let mut keys: Vec<&String> = self.0.keys().collect();
         keys.sort();
         let mut pairs: Vec<String> = Vec::new();
@@ -127,7 +127,7 @@ fn parse_pair(pair: &str) -> Result<(String, String), String> {
 }
 
 /// Parses the query, continuing past malformed pairs (they are skipped); returns the values and the first error.
-pub fn ParseQueryPartial(query: &str) -> (Values, Option<anyhow::Error>) {
+pub fn parse_query_partial(query: &str) -> (Values, Option<anyhow::Error>) {
     let mut m = Values::new();
     let mut first: Option<String> = None;
     for pair in query.split('&').filter(|p| !p.is_empty()) {
@@ -142,8 +142,8 @@ pub fn ParseQueryPartial(query: &str) -> (Values, Option<anyhow::Error>) {
 }
 
 /// url.ParseQuery: the values, or the first error.
-pub fn ParseQuery(query: &str) -> Result<Values> {
-    match ParseQueryPartial(query) {
+pub fn parse_query(query: &str) -> Result<Values> {
+    match parse_query_partial(query) {
         (m, None) => Ok(m),
         (_, Some(e)) => Err(e),
     }
@@ -156,16 +156,16 @@ mod tests {
     #[test]
     fn encode_is_sorted_and_s3_escaped() {
         let mut v = Values::new();
-        v.Add("z", "1");
-        v.Add("a b", "x*y");
-        v.Add("a b", "2");
-        assert_eq!(v.Encode(), "a+b=x%2Ay&a+b=2&z=1");
+        v.add_entry("z", "1");
+        v.add_entry("a b", "x*y");
+        v.add_entry("a b", "2");
+        assert_eq!(v.encode_value(), "a+b=x%2Ay&a+b=2&z=1");
     }
 
     #[test]
     fn parse_skips_bad_pairs_and_reports_the_first_error() {
-        let (v, e) = ParseQueryPartial("a=1&b=%zz&c=3;d&e");
-        assert_eq!((v.Get("a"), v.Get("b"), v.Has("c"), v.Has("e")), ("1".into(), String::new(), false, true));
+        let (v, e) = parse_query_partial("a=1&b=%zz&c=3;d&e");
+        assert_eq!((v.get_value("a"), v.get_value("b"), v.has("c"), v.has("e")), ("1".into(), String::new(), false, true));
         assert!(e.unwrap().to_string().contains("invalid URL escape"));
     }
 }

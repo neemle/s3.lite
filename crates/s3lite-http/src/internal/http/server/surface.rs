@@ -75,7 +75,7 @@ impl ConnMeta {
     }
 
     /// The facts of a request that arrived on the connection `ci`.
-    pub(super) fn of(ci: &connInfo, req_ctx: Ctx) -> ConnMeta {
+    pub(super) fn of(ci: &ConnInfo, req_ctx: Ctx) -> ConnMeta {
         ConnMeta {
             remote: ci.remote.clone(),
             tls: ci.tls.clone(),
@@ -83,7 +83,7 @@ impl ConnMeta {
             req_ctx,
             upgrade: ci.upgrade.clone(),
             h2: ci.h2,
-            error_log: ci.cfg.errorLog.clone(),
+            error_log: ci.cfg.error_log.clone(),
         }
     }
 
@@ -111,7 +111,7 @@ impl ConnMeta {
 /// discard the unread rest of the request body, so the reply reaches a client that is still sending.
 pub(super) struct ReqEnd {
     ctx: Ctx,
-    drain: Option<sharedIncoming>,
+    drain: Option<SharedIncoming>,
     count: Option<Arc<AtomicI32>>,
     // an `Expect: 100-continue` request whose body nobody asked for stays unread: draining it would make hyper answer
     // 100 Continue after the final reply
@@ -134,16 +134,16 @@ impl Drop for ReqEnd {
         if let Some(body) = self.drain.take()
             && (!self.expect100 || body.was_polled())
         {
-            tokio::spawn(drainRequestBody(body));
+            tokio::spawn(drain_request_body(body));
         }
     }
 }
 
 /// What `serve_surface` needs from the connection and the server.
 pub(super) struct SurfaceCall {
-    pub ci: Arc<connInfo>,
+    pub ci: Arc<ConnInfo>,
     pub surface: Surface,
-    pub guard: reqGuard,
+    pub guard: ReqGuard,
     pub gate: Option<SurfaceGate>,
 }
 
@@ -154,13 +154,13 @@ pub struct SurfaceGate {
     pub request_count: Arc<AtomicI32>,
 }
 
-pub(super) fn shutdown_reply(guard: reqGuard) -> hyper::Response<guardedBody> {
-    let inner: respBody = http_body_util::Full::new(bytes::Bytes::from(http_ErrServerClosed().to_string())).map_err(|never| match never {}).boxed_unsync();
+pub(super) fn shutdown_reply(guard: ReqGuard) -> hyper::Response<GuardedBody> {
+    let inner: RespBody = http_body_util::Full::new(bytes::Bytes::from(http_err_server_closed().to_string())).map_err(|never| match never {}).boxed_unsync();
     hyper::Response::builder()
         .status(hyper::StatusCode::SERVICE_UNAVAILABLE)
         .header(hyper::header::CONNECTION, "close")
         .header(hyper::header::RETRY_AFTER, "60")
-        .body(guardedBody { inner, _guard: guard, _end: Some(ReqEnd::idle()) })
+        .body(GuardedBody { inner, _guard: guard, _end: Some(ReqEnd::idle()) })
         .expect("static response")
 }
 
@@ -177,7 +177,7 @@ pub(super) fn enter_gate(gate: &Option<SurfaceGate>) -> bool {
 /// The request body for the service and the handle that drains what the service left unread. Dropping hyper's `Incoming`
 /// with unread data makes hyper close the connection, which resets it while the client is still uploading. A request
 /// without a body gets an empty one.
-fn share_body(body: hyper::body::Incoming) -> (Body, Option<sharedIncoming>) {
+fn share_body(body: hyper::body::Incoming) -> (Body, Option<SharedIncoming>) {
     if hyper::body::Body::is_end_stream(&body) {
         return (Body::empty(), None);
     }
@@ -185,8 +185,8 @@ fn share_body(body: hyper::body::Incoming) -> (Body, Option<sharedIncoming>) {
     let reader = tokio_util::io::StreamReader::new(Box::pin(stream));
     let shared = Arc::new(std::sync::Mutex::new(Box::pin(reader) as std::pin::Pin<Box<dyn tokio::io::AsyncRead + Send>>));
     let polled = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let drain = sharedIncoming(shared.clone(), polled.clone());
-    (Body::from_stream(tokio_util::io::ReaderStream::new(sharedIncoming(shared, polled))), Some(drain))
+    let drain = SharedIncoming(shared.clone(), polled.clone());
+    (Body::from_stream(tokio_util::io::ReaderStream::new(SharedIncoming(shared, polled))), Some(drain))
 }
 
 /// A request that passed the gate: its parts (with the connection facts in the extensions), the shared body and what
@@ -200,7 +200,7 @@ pub(super) struct Admitted {
 
 /// Wraps a request that passed the gate (see `enter_gate`) for a service: shared body, `ConnMeta` extension, the
 /// end-of-request guard that gives the count back.
-pub(super) fn admit(ci: &connInfo, gate: Option<SurfaceGate>, req: hyper::Request<hyper::body::Incoming>, expect100: bool) -> Admitted {
+pub(super) fn admit(ci: &ConnInfo, gate: Option<SurfaceGate>, req: hyper::Request<hyper::body::Incoming>, expect100: bool) -> Admitted {
     let (mut parts, body) = req.into_parts();
     let (body, drain) = share_body(body);
     let polled = drain.as_ref().map(|d| d.1.clone()).unwrap_or_default();
@@ -213,7 +213,7 @@ pub(super) fn admit(ci: &connInfo, gate: Option<SurfaceGate>, req: hyper::Reques
 /// A request for the front service: the connection facts in its extensions and the end-of-request guard (the body stays
 /// the one of hyper, the front service reads it itself).
 pub(super) fn admit_front(
-    ci: &connInfo,
+    ci: &ConnInfo,
     gate: Option<SurfaceGate>,
     mut req: hyper::Request<hyper::body::Incoming>,
 ) -> (hyper::Request<hyper::body::Incoming>, ReqEnd) {
@@ -223,14 +223,14 @@ pub(super) fn admit_front(
 }
 
 /// The answer of a service as a response the connection can send: the end of the request travels with its body.
-pub(super) fn guarded(resp: hyper::Response<Body>, guard: reqGuard, end: ReqEnd) -> hyper::Response<guardedBody> {
+pub(super) fn guarded(resp: hyper::Response<Body>, guard: ReqGuard, end: ReqEnd) -> hyper::Response<GuardedBody> {
     let (head, body) = resp.into_parts();
-    let inner: respBody = body.map_err(std::io::Error::other).boxed_unsync();
-    hyper::Response::from_parts(head, guardedBody { inner, _guard: guard, _end: Some(end) })
+    let inner: RespBody = body.map_err(std::io::Error::other).boxed_unsync();
+    hyper::Response::from_parts(head, GuardedBody { inner, _guard: guard, _end: Some(end) })
 }
 
 /// Serves one request on a surface.
-pub(super) async fn serve_surface(call: SurfaceCall, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
+pub(super) async fn serve_surface(call: SurfaceCall, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<GuardedBody> {
     let SurfaceCall { ci, surface, guard, gate } = call;
     if !enter_gate(&gate) {
         return shutdown_reply(guard);

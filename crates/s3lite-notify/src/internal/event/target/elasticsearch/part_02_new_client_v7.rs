@@ -4,31 +4,31 @@ use crate::internal::event;
 use crate::internal::store;
 use super::*;
 
-pub fn newClientV7(args: &ElasticsearchArgs) -> Result<esClientV7> {
+pub fn new_client_v7(args: &ElasticsearchArgs) -> Result<EsClientV7> {
     // Client options
     // Addresses: []string{args.URL.String()}, Transport: args.Transport, MaxRetries: 10
     // TODO(port): MaxRetries: 10 not mapped
-    let http = match &args.Transport {
+    let http = match &args.transport {
         Some(t) => (**t).clone(),
         None => reqwest::Client::new(),
     };
-    let mut elasticConfig = esClientV7 {
+    let mut elastic_config = EsClientV7 {
         http,
-        base: args.URL.String().trim_end_matches('/').to_string(),
+        base: args.url.string().trim_end_matches('/').to_string(),
         username: String::new(),
         password: String::new(),
     };
     // Set basic auth
-    if args.Username != "" && args.Password != "" {
-        elasticConfig.username = args.Username.clone();
-        elasticConfig.password = args.Password.clone();
+    if args.username != "" && args.password != "" {
+        elastic_config.username = args.username.clone();
+        elastic_config.password = args.password.clone();
     }
     // Create a client
-    let clientV7 = elasticConfig;
-    Ok(clientV7)
+    let client_v7 = elastic_config;
+    Ok(client_v7)
 }
 
-impl esClientV7 {
+impl EsClientV7 {
     pub(super) fn req(&self, method: reqwest::Method, path: &str, ctx: Ctx) -> reqwest::RequestBuilder {
         let mut r = self.http.request(method, format!("{}{}", self.base, path)).timeout(ctx);
         if self.username != "" {
@@ -37,49 +37,49 @@ impl esClientV7 {
         r
     }
 
-    pub fn getServerSupportStatus(&self, ctx: Ctx) -> Result<(ESSupportStatus, String)> {
-        let Ok(resp) = esBlock(async { self.req(reqwest::Method::GET, "/", ctx).send().await }) else {
+    pub fn get_server_support_status(&self, ctx: Ctx) -> Result<(ESSupportStatus, String)> {
+        let Ok(resp) = es_block(async { self.req(reqwest::Method::GET, "/", ctx).send().await }) else {
             return Err(store::StoreError::NotConnected.into());
         };
 
-        let m: HashMap<String, serde_json::Value> = match esBlock(resp.json()) {
+        let m: HashMap<String, serde_json::Value> = match es_block(resp.json()) {
             Ok(m) => m,
             Err(err) => return Err(anyhow!("unable to get ES Server version - json parse error: {err}")),
         };
 
         if let Some(v) = m.get("version").and_then(|v| v.as_object())
             && let Some(ver) = v.get("number").and_then(|v| v.as_str()) {
-                let status = getESVersionSupportStatus(ver)?;
+                let status = get_es_version_support_status(ver)?;
                 return Ok((status, ver.to_string()));
             }
         Err(anyhow!("Unable to get ES Server Version - got INFO response: {m:?}"))
     }
 }
 
-impl esClient for esClientV7 {
-    fn isAtleastV7(&self) -> bool {
+impl EsClient for EsClientV7 {
+    fn is_atleast_v7(&self) -> bool {
         true
     }
 
     // createIndex - creates the index if it does not exist.
-    fn createIndex(&self, args: &ElasticsearchArgs) -> Result<()> {
-        let res = esBlock(async { self.req(reqwest::Method::GET, &format!("/_resolve/index/{}", args.Index), Duration::from_secs(5)).send().await })?;
+    fn create_index(&self, args: &ElasticsearchArgs) -> Result<()> {
+        let res = es_block(async { self.req(reqwest::Method::GET, &format!("/_resolve/index/{}", args.index), Duration::from_secs(5)).send().await })?;
 
-        let v: HashMap<String, serde_json::Value> = match esBlock(res.json()) {
+        let v: HashMap<String, serde_json::Value> = match es_block(res.json()) {
             Ok(v) => v,
             Err(err) => return Err(anyhow!("Error parsing response body: {err}")),
         };
 
         let found = v.get("indices").and_then(|v| v.as_array()).is_some_and(|indices| {
             indices.iter().any(|index| {
-                index.as_object().and_then(|name| name.get("name")).and_then(|n| n.as_str()) == Some(args.Index.as_str())
+                index.as_object().and_then(|name| name.get("name")).and_then(|n| n.as_str()) == Some(args.index.as_str())
             })
         });
         if found {
             return Ok(());
         }
 
-        let resp = esBlock(async { self.req(reqwest::Method::PUT, &format!("/{}", args.Index), Duration::from_secs(5)).send().await })?;
+        let resp = es_block(async { self.req(reqwest::Method::PUT, &format!("/{}", args.index), Duration::from_secs(5)).send().await })?;
         if !resp.status().is_success() {
             return Err(anyhow!("Create index err: {v:?}"));
         }
@@ -87,22 +87,22 @@ impl esClient for esClientV7 {
     }
 
     fn ping(&self, ctx: Ctx, _args: &ElasticsearchArgs) -> Result<bool> {
-        let Ok(resp) = esBlock(async { self.req(reqwest::Method::HEAD, "/", ctx).send().await }) else {
+        let Ok(resp) = es_block(async { self.req(reqwest::Method::HEAD, "/", ctx).send().await }) else {
             return Err(store::StoreError::NotConnected.into());
         };
         Ok(!(resp.status().as_u16() >= 400))
     }
 
-    fn entryExists(&self, ctx: Ctx, index: &str, key: &str) -> Result<bool> {
-        let res = esBlock(async { self.req(reqwest::Method::HEAD, &format!("/{index}/_doc/{key}"), ctx).send().await })?;
+    fn entry_exists(&self, ctx: Ctx, index: &str, key: &str) -> Result<bool> {
+        let res = es_block(async { self.req(reqwest::Method::HEAD, &format!("/{index}/_doc/{key}"), ctx).send().await })?;
         Ok(!(res.status().as_u16() >= 400))
     }
 
-    fn removeEntry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()> {
-        let exists = self.entryExists(ctx, index, key);
+    fn remove_entry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()> {
+        let exists = self.entry_exists(ctx, index, key);
         match exists {
             Ok(true) => {
-                let res = esBlock(async { self.req(reqwest::Method::DELETE, &format!("/{index}/_doc/{key}"), ctx).send().await })?;
+                let res = es_block(async { self.req(reqwest::Method::DELETE, &format!("/{index}/_doc/{key}"), ctx).send().await })?;
                 if res.status().as_u16() >= 400 {
                     return Err(anyhow!("Delete err: {}", res.status()));
                 }
@@ -113,13 +113,13 @@ impl esClient for esClientV7 {
         }
     }
 
-    fn updateEntry(&self, ctx: Ctx, index: &str, key: &str, eventData: event::Event) -> Result<()> {
+    fn update_entry(&self, ctx: Ctx, index: &str, key: &str, event_data: event::Event) -> Result<()> {
         let doc = serde_json::json!({
-            "Records": vec![eventData],
+            "Records": vec![event_data],
         });
         let mut buf = serde_json::to_vec(&doc)?;
         buf.push(b'\n'); // json.Encoder.Encode appends a newline
-        let res = esBlock(async {
+        let res = es_block(async {
             self.req(reqwest::Method::PUT, &format!("/{index}/_doc/{key}"), ctx)
                 .header("Content-Type", "application/json")
                 .body(buf)
@@ -133,13 +133,13 @@ impl esClient for esClientV7 {
         Ok(())
     }
 
-    fn addEntry(&self, ctx: Ctx, index: &str, eventData: event::Event) -> Result<()> {
+    fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) -> Result<()> {
         let doc = serde_json::json!({
-            "Records": vec![eventData],
+            "Records": vec![event_data],
         });
         let mut buf = serde_json::to_vec(&doc)?;
         buf.push(b'\n'); // json.Encoder.Encode appends a newline
-        let res = esBlock(async {
+        let res = es_block(async {
             self.req(reqwest::Method::POST, &format!("/{index}/_doc"), ctx)
                 .header("Content-Type", "application/json")
                 .body(buf)

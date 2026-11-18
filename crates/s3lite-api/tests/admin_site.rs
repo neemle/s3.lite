@@ -3,7 +3,7 @@
 //! mounts it.
 use axum::body::Body;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq};
-use s3lite_api::cmd::api_v1::{actionOf, statusOf};
+use s3lite_api::cmd::api_v1::{action_of, status_of};
 use s3lite_api::cmd::*;
 use s3lite_api::admin_types;
 use tower::ServiceExt;
@@ -18,7 +18,7 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> axum::response::
 }
 
 async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
-    send(adminRoutes(app), method, uri).await.status().as_u16()
+    send(admin_routes(app), method, uri).await.status().as_u16()
 }
 
 const A: &str = "/api/v1/site-replication";
@@ -90,7 +90,7 @@ async fn the_peer_to_peer_madmin_routes_are_gone() {
 async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
     let st = fresh();
     for (m, uri) in routes() {
-        let resp = send(adminRoutes(st), m, &uri).await;
+        let resp = send(admin_routes(st), m, &uri).await;
         assert_eq!(resp.status().as_u16(), 503, "{m} {uri}");
         assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
         assert!(resp.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
@@ -126,10 +126,10 @@ async fn a_body_that_is_not_the_expected_json_is_an_invalid_request() {
 async fn the_json_of_the_operator_calls_is_plain() {
     let mut c = call(fresh(), r#"[{"name":"site1","endpoints":"http://a:9000","accessKey":"ak","secretKey":"sk"}]"#);
     let sites: Vec<admin_types::PeerSite> = json_body(&mut c).await.ok().expect("plain JSON of the sites");
-    assert_eq!((sites[0].Name.as_str(), sites[0].Endpoint.as_str(), sites[0].AccessKey.as_str()), ("site1", "http://a:9000", "ak"));
+    assert_eq!((sites[0].name.as_str(), sites[0].endpoint.as_str(), sites[0].access_key.as_str()), ("site1", "http://a:9000", "ak"));
     let mut c = call(fresh(), r#"{"requestingDepID":"","sites":null,"all":true}"#);
     let req: admin_types::SRRemoveReq = json_body(&mut c).await.ok().expect("plain JSON of the remove request");
-    assert!(req.RemoveAll && req.SiteNames.is_empty());
+    assert!(req.remove_all && req.site_names.is_empty());
 }
 
 // ---- the gRPC service of the calls between the sites, mounted on the admin router ----
@@ -140,7 +140,7 @@ async fn grpc(app: &'static AppState, path: &str, headers: &[(&str, &str)]) -> a
         req = req.header(*k, *v);
     }
     // an empty message: the flag byte and a zero length
-    adminRoutes(app).oneshot(req.body(Body::from(vec![0u8; 5])).unwrap()).await.unwrap()
+    admin_routes(app).oneshot(req.body(Body::from(vec![0u8; 5])).unwrap()).await.unwrap()
 }
 
 fn grpc_status(resp: &axum::response::Response) -> String {
@@ -178,18 +178,18 @@ async fn an_unknown_method_of_the_service_is_unimplemented() {
 fn a_call_needs_the_admin_action_the_madmin_handler_checked() {
     use s3lite_api::pkg::policy;
     use s3lite_sitepb::Perm;
-    assert!(actionOf(Perm::ServerInfo) == policy::ServerInfoAdminAction);
-    assert!(actionOf(Perm::Add) == policy::SiteReplicationAddAction);
-    assert!(actionOf(Perm::Operation) == policy::SiteReplicationOperationAction);
-    assert!(actionOf(Perm::Remove) == policy::SiteReplicationRemoveAction);
-    assert!(actionOf(Perm::Info) == policy::SiteReplicationInfoAction);
+    assert!(action_of(Perm::ServerInfo) == policy::SERVER_INFO_ADMIN_ACTION);
+    assert!(action_of(Perm::Add) == policy::SITE_REPLICATION_ADD_ACTION);
+    assert!(action_of(Perm::Operation) == policy::SITE_REPLICATION_OPERATION_ACTION);
+    assert!(action_of(Perm::Remove) == policy::SITE_REPLICATION_REMOVE_ACTION);
+    assert!(action_of(Perm::Info) == policy::SITE_REPLICATION_INFO_ACTION);
 }
 
 #[test]
 fn an_error_becomes_the_status_of_its_admin_api_class() {
-    let err = errSRInvalidRequest(anyhow::anyhow!("nothing to remove"));
-    let st = statusOf(&err);
+    let err = err_sr_invalid_request(anyhow::anyhow!("nothing to remove"));
+    let st = status_of(&err);
     assert_eq!(st.code(), tonic::Code::InvalidArgument);
     assert!(st.message().contains("nothing to remove"), "{}", st.message());
-    assert_eq!(statusOf(&anyhow::anyhow!("disk on fire")).code(), tonic::Code::Internal);
+    assert_eq!(status_of(&anyhow::anyhow!("disk on fire")).code(), tonic::Code::Internal);
 }

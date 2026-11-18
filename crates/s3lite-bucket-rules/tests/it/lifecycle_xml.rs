@@ -13,7 +13,7 @@ const TIERING: &str =
 
 fn parse(rules: &str) -> anyhow::Result<Lifecycle> {
     let doc = s3_doc("LifecycleConfiguration", rules);
-    ParseLifecycleConfig(doc.as_bytes())
+    parse_lifecycle_config(doc.as_bytes())
 }
 
 fn no_lock() -> lock::Retention {
@@ -23,10 +23,10 @@ fn no_lock() -> lock::Retention {
 #[test]
 fn marshalling_and_parsing_again_is_stable() {
     let lc = parse(&format!("{EXPIRE_LOGS}{TIERING}")).unwrap();
-    let first = lc.MarshalXMLBytes().unwrap();
-    let again = Lifecycle::UnmarshalXMLBytes(&first).unwrap();
-    assert_eq!(again.Rules.len(), 2);
-    assert_eq!(again.MarshalXMLBytes().unwrap(), first, "serialization is a fixed point");
+    let first = lc.marshal_xml_bytes().unwrap();
+    let again = Lifecycle::unmarshal_xml_bytes(&first).unwrap();
+    assert_eq!(again.rules.len(), 2);
+    assert_eq!(again.marshal_xml_bytes().unwrap(), first, "serialization is a fixed point");
     let text = String::from_utf8(first).unwrap();
     assert!(text.starts_with("<LifecycleConfiguration"), "{text}");
     assert!(text.contains("<ID>expire-logs</ID>") && text.contains("<StorageClass>GLACIER</StorageClass>"), "{text}");
@@ -35,7 +35,7 @@ fn marshalling_and_parsing_again_is_stable() {
 #[test]
 fn the_bucket_lifecycle_configuration_root_name_is_accepted_too() {
     let doc = s3_doc("BucketLifecycleConfiguration", EXPIRE_LOGS);
-    assert_eq!(ParseLifecycleConfig(doc.as_bytes()).unwrap().Rules.len(), 1);
+    assert_eq!(parse_lifecycle_config(doc.as_bytes()).unwrap().rules.len(), 1);
 }
 
 #[test]
@@ -44,8 +44,8 @@ fn rules_without_an_id_get_a_generated_one_only_in_the_with_id_parser() {
         "LifecycleConfiguration",
         "<Rule><Filter><Prefix></Prefix></Filter><Status>Enabled</Status>         <Expiration><Days>1</Days></Expiration></Rule>",
     );
-    assert_eq!(ParseLifecycleConfig(doc.as_bytes()).unwrap().Rules[0].ID, "");
-    let id = ParseLifecycleConfigWithID(doc.as_bytes()).unwrap().Rules.remove(0).ID;
+    assert_eq!(parse_lifecycle_config(doc.as_bytes()).unwrap().rules[0].id, "");
+    let id = parse_lifecycle_config_with_id(doc.as_bytes()).unwrap().rules.remove(0).id;
     assert_eq!(id.len(), 36, "a v4 uuid: {id}");
 }
 
@@ -59,7 +59,7 @@ fn validation_rejects_the_documented_invalid_configurations() {
         ("days zero", EXPIRE_LOGS.replace("<Days>30", "<Days>0"), "Days must be positive integer"),
     ];
     for (name, rules, needle) in cases {
-        let err = parse(&rules).and_then(|lc| lc.Validate(&no_lock())).expect_err(name);
+        let err = parse(&rules).and_then(|lc| lc.ensure_valid(&no_lock())).expect_err(name);
         assert!(err.to_string().contains(needle), "{name}: {err}");
     }
 }
@@ -69,22 +69,22 @@ fn a_locked_bucket_rejects_rules_that_delete_all_versions() {
     let rule = EXPIRE_LOGS
         .replace("<Days>30</Days>", "<Days>30</Days><ExpiredObjectAllVersions>true</ExpiredObjectAllVersions>");
     let lc = parse(&rule).unwrap();
-    lc.Validate(&no_lock()).unwrap();
-    let locked = lock::Retention { LockEnabled: true, ..Default::default() };
-    assert!(lc.Validate(&locked).is_err(), "all-versions expiry conflicts with object lock");
+    lc.ensure_valid(&no_lock()).unwrap();
+    let locked = lock::Retention { lock_enabled: true, ..Default::default() };
+    assert!(lc.ensure_valid(&locked).is_err(), "all-versions expiry conflicts with object lock");
 }
 
 #[test]
 fn more_than_a_thousand_rules_are_refused() {
     let many: String = (0..1001).map(|i| EXPIRE_LOGS.replace("expire-logs", &format!("r{i}"))).collect();
-    let err = parse(&many).unwrap().Validate(&no_lock()).expect_err("1001 rules");
+    let err = parse(&many).unwrap().ensure_valid(&no_lock()).expect_err("1001 rules");
     assert!(err.to_string().contains("1000"), "{err}");
 }
 
 #[test]
 fn an_expiration_date_must_sit_on_midnight_utc() {
     let ok = EXPIRE_LOGS.replace("<Days>30</Days>", "<Date>2030-01-01T00:00:00Z</Date>");
-    parse(&ok).unwrap().Validate(&no_lock()).unwrap();
+    parse(&ok).unwrap().ensure_valid(&no_lock()).unwrap();
     let bad = EXPIRE_LOGS.replace("<Days>30</Days>", "<Date>2030-01-01T10:00:00Z</Date>");
     let err = parse(&bad).expect_err("the date is checked while parsing");
     assert!(err.to_string().contains("'Date' must be at midnight GMT"), "{err}");
@@ -93,15 +93,15 @@ fn an_expiration_date_must_sit_on_midnight_utc() {
 #[test]
 fn active_rule_detection_follows_the_prefix_and_the_status() {
     let lc = parse(EXPIRE_LOGS).unwrap();
-    assert!(lc.HasActiveRules(""));
-    assert!(lc.HasActiveRules("logs/2024/"));
-    assert!(!lc.HasActiveRules("data/"));
+    assert!(lc.has_active_rules(""));
+    assert!(lc.has_active_rules("logs/2024/"));
+    assert!(!lc.has_active_rules("data/"));
     let disabled = parse(&EXPIRE_LOGS.replace("<Status>Enabled", "<Status>Disabled")).unwrap();
-    assert!(!disabled.HasActiveRules(""));
+    assert!(!disabled.has_active_rules(""));
 }
 
 #[test]
 fn the_retired_access_tier_quota_element_is_dropped_on_parse() {
     let doc = s3_doc("LifecycleConfiguration", &format!("{EXPIRE_LOGS}<AccessTierQuota><x>1</x></AccessTierQuota>"));
-    assert_eq!(ParseLifecycleConfig(doc.as_bytes()).unwrap().Rules.len(), 1);
+    assert_eq!(parse_lifecycle_config(doc.as_bytes()).unwrap().rules.len(), 1);
 }

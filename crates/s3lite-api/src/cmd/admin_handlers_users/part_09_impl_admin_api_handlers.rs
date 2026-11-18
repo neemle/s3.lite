@@ -9,156 +9,156 @@ use crate::admin_types;
 use crate::pkg::policy;
 use super::*;
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
 
     // AttachDetachPolicyBuiltin - POST /api/v1/policy-mappings/{operation}
-    pub(crate) async fn AttachDetachPolicyBuiltin(&self, mut c: AdminCall) -> AdminResult {
-        c.auth([policy::UpdatePolicyAssociationAction, policy::AttachPolicyAdminAction]).await?;
-        let isAttach = isAttachOperation(&c)?;
-        let par: admin_types::PolicyAssociationReq = c.json_body(maxEConfigJSONSize).await?;
-        par.IsValid().map_err(failWith(&c))?;
+    pub(crate) async fn attach_detach_policy_builtin(&self, mut c: AdminCall) -> AdminResult {
+        c.auth([policy::UPDATE_POLICY_ASSOCIATION_ACTION, policy::ATTACH_POLICY_ADMIN_ACTION]).await?;
+        let is_attach = is_attach_operation(&c)?;
+        let par: admin_types::PolicyAssociationReq = c.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
+        par.is_valid().map_err(fail_with(&c))?;
 
-        let (updatedAt, addedOrRemoved) = self.updateBuiltinPolicies(&c, isAttach, par).await?;
-        c.ok_json(&policyAssociationResp(isAttach, updatedAt, addedOrRemoved))
+        let (updated_at, added_or_removed) = self.update_builtin_policies(&c, is_attach, par).await?;
+        c.ok_json(&policy_association_resp(is_attach, updated_at, added_or_removed))
     }
 
     /// Attaches or detaches the policies; the names that were added or removed are tagged on the audit entry.
-    async fn updateBuiltinPolicies(&self, c: &AdminCall, isAttach: bool, par: admin_types::PolicyAssociationReq) -> std::result::Result<(Timestamp, Vec<String>), AdminErr> {
-        let (updatedAt, addedOrRemoved) = match self.app.iam.iam_sys.PolicyDBUpdateBuiltin(&c.ctx, isAttach, par).await {
-            Ok((updatedAt, addedOrRemoved, _)) => (updatedAt, addedOrRemoved),
-            Err(err) if (err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup)) && self.app.iam.iam_sys.LDAPConfig.read().Enabled() => {
+    async fn update_builtin_policies(&self, c: &AdminCall, is_attach: bool, par: admin_types::PolicyAssociationReq) -> std::result::Result<(Timestamp, Vec<String>), AdminErr> {
+        let (updated_at, added_or_removed) = match self.app.iam.iam_sys.policy_db_update_builtin(&c.ctx, is_attach, par).await {
+            Ok((updated_at, added_or_removed, _)) => (updated_at, added_or_removed),
+            Err(err) if (err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup)) && self.app.iam.iam_sys.ldap_config.read().enabled() => {
                 // When LDAP is enabled, warn user that they are using the wrong
                 // API. FIXME: error can be no such group as well - fix IamError::NoSuchUserLDAPWarn
                 return Err(c.fail_err(&anyhow::Error::new(IamError::NoSuchUserLDAPWarn)));
             }
             Err(err) => return Err(c.fail_err(&err)),
         };
-        setReqInfoPolicyName(&c.ctx, &addedOrRemoved.join(","));
-        Ok((updatedAt, addedOrRemoved))
+        set_req_info_policy_name(&c.ctx, &added_or_removed.join(","));
+        Ok((updated_at, added_or_removed))
     }
 
     // RevokeTokens - DELETE /api/v1/tokens/{userProvider}
-    pub async fn RevokeTokens(&self, c: AdminCall) -> AdminResult {
+    pub async fn revoke_tokens(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
-        let tokenRevokeType = c.form("tokenRevokeType");
-        let fullRevoke = c.form("fullRevoke") == "true";
-        let isTokenSelfRevoke = c.form("user") == "";
+        let token_revoke_type = c.form("tokenRevokeType");
+        let full_revoke = c.form("fullRevoke") == "true";
+        let is_token_self_revoke = c.form("user") == "";
         let mut user = c.form("user");
-        if !isTokenSelfRevoke {
-            user = getUserWithProviderWith(&c.auth_ctx(), &c.ctx, &c.var("userProvider"), &user, false).await.map_err(|err| c.fail_err(&err))?;
+        if !is_token_self_revoke {
+            user = get_user_with_provider_with(&c.auth_ctx(), &c.ctx, &c.var("userProvider"), &user, false).await.map_err(|err| c.fail_err(&err))?;
         }
-        if (user != "" && tokenRevokeType == "" && !fullRevoke) || (tokenRevokeType != "" && fullRevoke) {
-            return Err(c.fail(ErrInvalidRequest));
+        if (user != "" && token_revoke_type == "" && !full_revoke) || (token_revoke_type != "" && full_revoke) {
+            return Err(c.fail(ERR_INVALID_REQUEST));
         }
-        let parentUser = if cred.ParentUser != "" { cred.ParentUser.clone() } else { cred.AccessKey.clone() };
-        let isSelfTarget = isTokenSelfRevoke || user == parentUser;
-        self.checkRevokeAllowed(&c, (&cred, owner), isSelfTarget, if isSelfTarget { &parentUser } else { &user }).await?;
-        if isSelfTarget {
-            user = parentUser;
+        let parent_user = if cred.parent_user != "" { cred.parent_user.clone() } else { cred.access_key.clone() };
+        let is_self_target = is_token_self_revoke || user == parent_user;
+        self.check_revoke_allowed(&c, (&cred, owner), is_self_target, if is_self_target { &parent_user } else { &user }).await?;
+        if is_self_target {
+            user = parent_user;
         }
-        let tokenRevokeType = inferTokenRevokeType(&c, &cred, tokenRevokeType, (isTokenSelfRevoke, fullRevoke))?;
-        self.app.iam.iam_sys.RevokeTokens(&c.ctx, &user, &tokenRevokeType).await.map_err(|err| c.fail_err(&err))?;
+        let token_revoke_type = infer_token_revoke_type(&c, &cred, token_revoke_type, (is_token_self_revoke, full_revoke))?;
+        self.app.iam.iam_sys.revoke_tokens(&c.ctx, &user, &token_revoke_type).await.map_err(|err| c.fail_err(&err))?;
         c.ok()
     }
 
     /// Whether the caller may revoke the tokens of the target: the service account removal action (only the explicit
     /// denies for the caller itself), and the root credentials only for who manages them.
-    async fn checkRevokeAllowed(&self, c: &AdminCall, who: (&auth::Credentials, bool), isSelfTarget: bool, target: &str) -> std::result::Result<(), AdminErr> {
+    async fn check_revoke_allowed(&self, c: &AdminCall, who: (&auth::Credentials, bool), is_self_target: bool, target: &str) -> std::result::Result<(), AdminErr> {
         let (cred, owner) = who;
         let args = policy::Args {
-            AccountName: cred.AccessKey.clone(),
-            Groups: cred.Groups.clone(),
-            Action: policy::RemoveServiceAccountAdminAction.into(),
-            ConditionValues: getConditionValues(&self.app.iam, &c.head, "", cred),
-            IsOwner: owner,
-            Claims: cred.Claims.clone(),
-            DenyOnly: isSelfTarget,
+            account_name: cred.access_key.clone(),
+            groups: cred.groups.clone(),
+            action: policy::REMOVE_SERVICE_ACCOUNT_ADMIN_ACTION.into(),
+            condition_values: get_condition_values(&self.app.iam, &c.head, "", cred),
+            is_owner: owner,
+            claims: cred.claims.clone(),
+            deny_only: is_self_target,
             ..Default::default()
         };
-        let rootDenied = self.app.iam.authz_plugin().is_none() && target == self.app.iam.active_cred.read().AccessKey && !canManageRootCredentials(&self.app.iam, cred);
-        if rootDenied || !isAllowedServiceAccountAction(&self.app.iam, cred, args).await {
-            return Err(c.fail(ErrAccessDenied));
+        let root_denied = self.app.iam.authz_plugin().is_none() && target == self.app.iam.active_cred.read().access_key && !can_manage_root_credentials(&self.app.iam, cred);
+        if root_denied || !is_allowed_service_account_action(&self.app.iam, cred, args).await {
+            return Err(c.fail(ERR_ACCESS_DENIED));
         }
         Ok(())
     }
 
     // InfoAccessKey - GET /api/v1/access-keys/{accessKey}
-    pub(crate) async fn InfoAccessKey(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn info_access_key(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
-        let accessKey = Some(c.var("accessKey")).filter(|k| !k.is_empty()).unwrap_or_else(|| cred.AccessKey.clone());
-        let (u, ok) = self.app.iam.iam_sys.GetUser(&c.ctx, &accessKey).await;
-        let targetCred = u.Credentials.clone();
-        let requestUser = if cred.ParentUser != "" { &cred.ParentUser } else { &cred.AccessKey };
-        let isSelf = ok && targetCred.ParentUser != "" && *requestUser == targetCred.ParentUser;
+        let access_key = Some(c.var("accessKey")).filter(|k| !k.is_empty()).unwrap_or_else(|| cred.access_key.clone());
+        let (u, ok) = self.app.iam.iam_sys.get_user(&c.ctx, &access_key).await;
+        let target_cred = u.credentials.clone();
+        let request_user = if cred.parent_user != "" { &cred.parent_user } else { &cred.access_key };
+        let is_self = ok && target_cred.parent_user != "" && *request_user == target_cred.parent_user;
         let args = policy::Args {
-            AccountName: cred.AccessKey.clone(),
-            Groups: cred.Groups.clone(),
-            Action: policy::ListServiceAccountsAdminAction.into(),
-            ConditionValues: getConditionValues(&self.app.iam, &c.head, "", &cred),
-            IsOwner: owner,
-            Claims: cred.Claims.clone(),
-            DenyOnly: isSelf,
+            account_name: cred.access_key.clone(),
+            groups: cred.groups.clone(),
+            action: policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION.into(),
+            condition_values: get_condition_values(&self.app.iam, &c.head, "", &cred),
+            is_owner: owner,
+            claims: cred.claims.clone(),
+            deny_only: is_self,
             ..Default::default()
         };
-        if !isAllowedServiceAccountAction(&self.app.iam, &cred, args).await {
-            return Err(c.fail(ErrAccessDenied));
+        if !is_allowed_service_account_action(&self.app.iam, &cred, args).await {
+            return Err(c.fail(ERR_ACCESS_DENIED));
         }
         if !ok {
-            return Err(c.fail(ErrAdminNoSuchAccessKey));
+            return Err(c.fail(ERR_ADMIN_NO_SUCH_ACCESS_KEY));
         }
-        let infoResp = self.accessKeyInfo(&c, &accessKey, &targetCred).await?;
-        c.ok_json(&infoResp)
+        let info_resp = self.access_key_info(&c, &access_key, &target_cred).await?;
+        c.ok_json(&info_resp)
     }
 
     /// What is known of the access key (a temporary credential or a service account): its policy, expiration and provider.
-    async fn accessKeyInfo(&self, c: &AdminCall, accessKey: &str, targetCred: &auth::Credentials) -> std::result::Result<admin_types::InfoAccessKeyResp, AdminErr> {
-        let (userType, sessionPolicy) = self.accessKeySession(&c.ctx, accessKey, targetCred).await.map_err(|err| c.fail_err(&err))?;
+    async fn access_key_info(&self, c: &AdminCall, access_key: &str, target_cred: &auth::Credentials) -> std::result::Result<admin_types::InfoAccessKeyResp, AdminErr> {
+        let (user_type, session_policy) = self.access_key_session(&c.ctx, access_key, target_cred).await.map_err(|err| c.fail_err(&err))?;
         // if session policy is nil or empty, then it is implied policy
-        let impliedPolicy = sessionPolicy.as_ref().is_none_or(|sp| sp.Version == "" && sp.Statements.len() == 0);
-        let svcAccountPolicy = match sessionPolicy.filter(|_| !impliedPolicy) {
+        let implied_policy = session_policy.as_ref().is_none_or(|sp| sp.version == "" && sp.statements.len() == 0);
+        let svc_account_policy = match session_policy.filter(|_| !implied_policy) {
             Some(sp) => sp,
-            None => self.parentPolicy(c, targetCred).await?,
+            None => self.parent_policy(c, target_cred).await?,
         };
-        let policyJSON = json_MarshalIndent(&svcAccountPolicy, "", " ").map_err(failWith(c))?;
-        let expiration = (!time_IsZero(&targetCred.Expiration) && targetCred.Expiration != *timeSentinel).then(|| targetCred.Expiration.clone());
-        let userProvider = guessUserProvider(targetCred);
-        let mut infoResp = admin_types::InfoAccessKeyResp {
-            AccessKey: accessKey.to_string(),
-            InfoServiceAccountResp: admin_types::InfoServiceAccountResp {
-                ParentUser: targetCred.ParentUser.clone(),
-                Name: targetCred.Name.clone(),
-                Description: targetCred.Description.clone(),
-                AccountStatus: targetCred.Status.clone(),
-                ImpliedPolicy: impliedPolicy,
-                Policy: String::from_utf8_lossy(&policyJSON).to_string(),
-                Expiration: expiration,
+        let policy_json = json_marshal_indent(&svc_account_policy, "", " ").map_err(fail_with(c))?;
+        let expiration = (!timestamp_is_zero(&target_cred.expiration) && target_cred.expiration != *TIME_SENTINEL).then(|| target_cred.expiration.clone());
+        let user_provider = guess_user_provider(target_cred);
+        let mut info_resp = admin_types::InfoAccessKeyResp {
+            access_key: access_key.to_string(),
+            info_service_account_resp: admin_types::InfoServiceAccountResp {
+                parent_user: target_cred.parent_user.clone(),
+                name: target_cred.name.clone(),
+                description: target_cred.description.clone(),
+                account_status: target_cred.status.clone(),
+                implied_policy: implied_policy,
+                policy: String::from_utf8_lossy(&policy_json).to_string(),
+                expiration: expiration,
                 ..Default::default()
             },
-            UserType: userType.to_string(),
-            UserProvider: userProvider.clone(),
+            user_type: user_type.to_string(),
+            user_provider: user_provider.clone(),
             ..Default::default()
         };
-        populateProviderInfoFromClaims(&AuthCtx::of(self.app), &targetCred.Claims, &userProvider, &mut infoResp);
-        Ok(infoResp)
+        populate_provider_info_from_claims(&AuthCtx::of(self.app), &target_cred.claims, &user_provider, &mut info_resp);
+        Ok(info_resp)
     }
 
     /// The policy the access key inherits from its parent user and the groups of that.
-    async fn parentPolicy(&self, c: &AdminCall, targetCred: &auth::Credentials) -> std::result::Result<policy::Policy, AdminErr> {
+    async fn parent_policy(&self, c: &AdminCall, target_cred: &auth::Credentials) -> std::result::Result<policy::Policy, AdminErr> {
         let iam = &self.app.iam.iam_sys;
-        let policiesNames = iam.PolicyDBGet(&targetCred.ParentUser, &targetCred.Groups).await.map_err(|err| c.fail_err(&err))?;
-        iam.GetCombinedPolicy(&policiesNames).await.map_err(|err| c.fail_err(&err))
+        let policies_names = iam.policy_db_get(&target_cred.parent_user, &target_cred.groups).await.map_err(|err| c.fail_err(&err))?;
+        iam.get_combined_policy(&policies_names).await.map_err(|err| c.fail_err(&err))
     }
 
     /// The type of the access key and its session policy; any other kind of credential is no access key.
-    async fn accessKeySession(&self, ctx: &Ctx, accessKey: &str, target: &auth::Credentials) -> Result<(&'static str, Option<policy::Policy>)> {
+    async fn access_key_session(&self, ctx: &Ctx, access_key: &str, target: &auth::Credentials) -> Result<(&'static str, Option<policy::Policy>)> {
         let iam = &self.app.iam.iam_sys;
-        let noSuchKey = |err: Error, missing: IamError| if err_eq!(err, missing) { anyhow::Error::new(IamError::NoSuchAccessKey) } else { err };
-        if target.IsTemp() {
-            let (_, sp) = iam.GetTemporaryAccount(ctx, accessKey).await.map_err(|err| noSuchKey(err, IamError::NoSuchTempAccount))?;
+        let no_such_key = |err: Error, missing: IamError| if err_eq!(err, missing) { anyhow::Error::new(IamError::NoSuchAccessKey) } else { err };
+        if target.is_temp() {
+            let (_, sp) = iam.get_temporary_account(ctx, access_key).await.map_err(|err| no_such_key(err, IamError::NoSuchTempAccount))?;
             return Ok(("STS", sp));
         }
-        if target.IsServiceAccount() {
-            let (_, sp) = iam.GetServiceAccount(ctx, accessKey).await.map_err(|err| noSuchKey(err, IamError::NoSuchServiceAccount))?;
+        if target.is_service_account() {
+            let (_, sp) = iam.get_service_account(ctx, access_key).await.map_err(|err| no_such_key(err, IamError::NoSuchServiceAccount))?;
             return Ok(("Service Account", sp));
         }
         Err(anyhow::Error::new(IamError::NoSuchAccessKey))
@@ -166,55 +166,55 @@ impl adminAPIHandlers {
 }
 
 /// Whether the operation of the route attaches (`attach`) or detaches (`detach`) policies.
-pub fn isAttachOperation(c: &AdminCall) -> std::result::Result<bool, AdminErr> {
+pub fn is_attach_operation(c: &AdminCall) -> std::result::Result<bool, AdminErr> {
     match c.var("operation").as_str() {
         "attach" => Ok(true),
         "detach" => Ok(false),
-        _ => Err(c.fail(ErrAdminInvalidArgument)),
+        _ => Err(c.fail(ERR_ADMIN_INVALID_ARGUMENT)),
     }
 }
 
 /// The reply of a change of policy associations: the names that were attached or detached, and when.
-pub fn policyAssociationResp(isAttach: bool, updatedAt: Timestamp, names: Vec<String>) -> admin_types::PolicyAssociationResp {
-    let mut resp = admin_types::PolicyAssociationResp { UpdatedAt: updatedAt, ..Default::default() };
-    if isAttach {
-        resp.PoliciesAttached = names;
+pub fn policy_association_resp(is_attach: bool, updated_at: Timestamp, names: Vec<String>) -> admin_types::PolicyAssociationResp {
+    let mut resp = admin_types::PolicyAssociationResp { updated_at: updated_at, ..Default::default() };
+    if is_attach {
+        resp.policies_attached = names;
     } else {
-        resp.PoliciesDetached = names;
+        resp.policies_detached = names;
     }
     resp
 }
 
 /// The type of the tokens to revoke: the one of the request, or, for the tokens of an STS caller itself, the one its claims name.
-fn inferTokenRevokeType(c: &AdminCall, cred: &auth::Credentials, requested: String, selfRevoke: (bool, bool)) -> std::result::Result<String, AdminErr> {
-    let (isTokenSelfRevoke, fullRevoke) = selfRevoke;
-    if !isTokenSelfRevoke || !requested.is_empty() || fullRevoke {
+fn infer_token_revoke_type(c: &AdminCall, cred: &auth::Credentials, requested: String, self_revoke: (bool, bool)) -> std::result::Result<String, AdminErr> {
+    let (is_token_self_revoke, full_revoke) = self_revoke;
+    if !is_token_self_revoke || !requested.is_empty() || full_revoke {
         return Ok(requested);
     }
     // Infer token revoke type from the request if requestor is STS.
-    let inferred = cred.IsTemp().then(|| cred.Claims.get(tokenRevokeTypeClaim).and_then(|v| v.as_str()).unwrap_or_default().to_string()).unwrap_or_default();
+    let inferred = cred.is_temp().then(|| cred.claims.get(TOKEN_REVOKE_TYPE_CLAIM).and_then(|v| v.as_str()).unwrap_or_default().to_string()).unwrap_or_default();
     if inferred.is_empty() {
-        return Err(c.fail(ErrNoTokenRevokeType));
+        return Err(c.fail(ERR_NO_TOKEN_REVOKE_TYPE));
     }
     Ok(inferred)
 }
 
-pub const allPoliciesFile: &str = "policies.json";
-pub(crate) const allUsersFile: &str = "users.json";
-pub(crate) const allGroupsFile: &str = "groups.json";
-pub const allSvcAcctsFile: &str = "svcaccts.json";
-pub(crate) const userPolicyMappingsFile: &str = "user_mappings.json";
-pub(crate) const groupPolicyMappingsFile: &str = "group_mappings.json";
-pub(crate) const stsUserPolicyMappingsFile: &str = "stsuser_mappings.json";
+pub const ALL_POLICIES_FILE: &str = "policies.json";
+pub(crate) const ALL_USERS_FILE: &str = "users.json";
+pub(crate) const ALL_GROUPS_FILE: &str = "groups.json";
+pub const ALL_SVC_ACCTS_FILE: &str = "svcaccts.json";
+pub(crate) const USER_POLICY_MAPPINGS_FILE: &str = "user_mappings.json";
+pub(crate) const GROUP_POLICY_MAPPINGS_FILE: &str = "group_mappings.json";
+pub(crate) const STS_USER_POLICY_MAPPINGS_FILE: &str = "stsuser_mappings.json";
 
-pub const iamAssetsDir: &str = "iam-assets";
+pub const IAM_ASSETS_DIR: &str = "iam-assets";
 
-pub static iamExportFiles: [&str; 7] = [
-    allPoliciesFile,
-    allUsersFile,
-    allGroupsFile,
-    allSvcAcctsFile,
-    userPolicyMappingsFile,
-    groupPolicyMappingsFile,
-    stsUserPolicyMappingsFile,
+pub static IAM_EXPORT_FILES: [&str; 7] = [
+    ALL_POLICIES_FILE,
+    ALL_USERS_FILE,
+    ALL_GROUPS_FILE,
+    ALL_SVC_ACCTS_FILE,
+    USER_POLICY_MAPPINGS_FILE,
+    GROUP_POLICY_MAPPINGS_FILE,
+    STS_USER_POLICY_MAPPINGS_FILE,
 ];

@@ -9,65 +9,65 @@ use futures::FutureExt;
 use super::*;
 
 // trimIAMKey strips the config `prefix` and the trailing `suffix` (the identity file name) from `path`.
-fn trimIAMKey<'a>(path: &'a str, prefix: &str, suffix: &str) -> &'a str {
+fn trim_iam_key<'a>(path: &'a str, prefix: &str, suffix: &str) -> &'a str {
     let rest = path.strip_prefix(prefix).unwrap_or(path);
     rest.strip_suffix(suffix).unwrap_or(rest)
 }
 
-pub(crate) fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (admin_types::SRIAMItem, bool) {
+pub(crate) fn iam_deletion_item(iam: &IamState, path: &str, r: IamRevision) -> (admin_types::SRIAMItem, bool) {
     let mut r = r;
     let mut item = admin_types::SRIAMItem::default();
-    if (path.starts_with(iamConfigUsersPrefix) || path.starts_with(iamConfigGroupsPrefix)) && !r.RevokedBefore.is_zero() {
+    if (path.starts_with(IAM_CONFIG_USERS_PREFIX) || path.starts_with(IAM_CONFIG_GROUPS_PREFIX)) && !r.revoked_before.is_zero() {
         // Recreating a parent does not cancel its older revocation of derived
         // credentials. Replay this boundary even after the parent is live again.
-        r.Deleted = true;
-        r.UpdatedAt = r.RevokedBefore.clone();
-        r.UpdateDate = Timestamp::default();
+        r.deleted = true;
+        r.updated_at = r.revoked_before.clone();
+        r.update_date = Timestamp::default();
     }
-    if !r.Deleted {
+    if !r.deleted {
         return (item, false);
     }
-    item.UpdatedAt = r.timestamp();
-    if path.starts_with(iamConfigUsersPrefix) {
-        let name = trimIAMKey(path, iamConfigUsersPrefix, &format!("/{iamIdentityFile}"));
-        item.Type = admin_types::SRIAMItemIAMUser.to_string();
-        item.IAMUser = Some(admin_types::SRIAMUser { AccessKey: name.to_string(), IsDeleteReq: true, ..Default::default() });
-    } else if path.starts_with(iamConfigSTSPrefix) {
-        if !r.ExpiresAt.is_zero() && UTCNow().is_after(&r.ExpiresAt) {
+    item.updated_at = r.timestamp();
+    if path.starts_with(IAM_CONFIG_USERS_PREFIX) {
+        let name = trim_iam_key(path, IAM_CONFIG_USERS_PREFIX, &format!("/{IAM_IDENTITY_FILE}"));
+        item.type_ = admin_types::SRIAM_ITEM_IAM_USER.to_string();
+        item.iam_user = Some(admin_types::SRIAMUser { access_key: name.to_string(), is_delete_req: true, ..Default::default() });
+    } else if path.starts_with(IAM_CONFIG_STS_PREFIX) {
+        if !r.expires_at.is_zero() && utc_now().is_after(&r.expires_at) {
             return (item, false);
         }
-        item.Type = iamSTSDeleteType.to_string();
-        item.Name = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{iamIdentityFile}")).to_string();
-    } else if path.starts_with(iamConfigServiceAccountsPrefix) {
-        let name = trimIAMKey(path, iamConfigServiceAccountsPrefix, &format!("/{iamIdentityFile}"));
-        if name == siteReplicatorSvcAcc || r.Credentials.ParentUser == iam.active_cred.read().AccessKey {
+        item.type_ = IAM_STS_DELETE_TYPE.to_string();
+        item.name = trim_iam_key(path, IAM_CONFIG_STS_PREFIX, &format!("/{IAM_IDENTITY_FILE}")).to_string();
+    } else if path.starts_with(IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX) {
+        let name = trim_iam_key(path, IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX, &format!("/{IAM_IDENTITY_FILE}"));
+        if name == SITE_REPLICATOR_SVC_ACC || r.credentials.parent_user == iam.active_cred.read().access_key {
             return (item, false);
         }
-        item.Type = admin_types::SRIAMItemSvcAcc.to_string();
-        item.SvcAccChange = Some(admin_types::SRSvcAccChange { Delete: Some(admin_types::SRSvcAccDelete { AccessKey: name.to_string(), ..Default::default() }), ..Default::default() });
-    } else if path.starts_with(iamConfigGroupsPrefix) {
-        let name = trimIAMKey(path, iamConfigGroupsPrefix, &format!("/{iamGroupMembersFile}"));
-        item.Type = admin_types::SRIAMItemGroupInfo.to_string();
-        item.GroupInfo = Some(admin_types::SRGroupInfo { UpdateReq: admin_types::GroupAddRemove { Group: name.to_string(), IsRemove: true, ..Default::default() }, ..Default::default() });
-    } else if path.starts_with(iamConfigPoliciesPrefix) {
-        item.Type = admin_types::SRIAMItemPolicy.to_string();
-        item.Name = trimIAMKey(path, iamConfigPoliciesPrefix, &format!("/{iamPolicyFile}")).to_string();
-    } else if path.starts_with(iamConfigPolicyDBPrefix) {
-        let Some((prefix, name)) = path.strip_prefix(iamConfigPolicyDBPrefix).unwrap_or(path).split_once('/') else {
+        item.type_ = admin_types::SRIAM_ITEM_SVC_ACC.to_string();
+        item.svc_acc_change = Some(admin_types::SRSvcAccChange { delete: Some(admin_types::SRSvcAccDelete { access_key: name.to_string(), ..Default::default() }), ..Default::default() });
+    } else if path.starts_with(IAM_CONFIG_GROUPS_PREFIX) {
+        let name = trim_iam_key(path, IAM_CONFIG_GROUPS_PREFIX, &format!("/{IAM_GROUP_MEMBERS_FILE}"));
+        item.type_ = admin_types::SRIAM_ITEM_GROUP_INFO.to_string();
+        item.group_info = Some(admin_types::SRGroupInfo { update_req: admin_types::GroupAddRemove { group: name.to_string(), is_remove: true, ..Default::default() }, ..Default::default() });
+    } else if path.starts_with(IAM_CONFIG_POLICIES_PREFIX) {
+        item.type_ = admin_types::SRIAM_ITEM_POLICY.to_string();
+        item.name = trim_iam_key(path, IAM_CONFIG_POLICIES_PREFIX, &format!("/{IAM_POLICY_FILE}")).to_string();
+    } else if path.starts_with(IAM_CONFIG_POLICY_DB_PREFIX) {
+        let Some((prefix, name)) = path.strip_prefix(IAM_CONFIG_POLICY_DB_PREFIX).unwrap_or(path).split_once('/') else {
             return (item, false);
         };
-        let mut typ = regUser;
+        let mut typ = REG_USER;
         match prefix {
             "sts-users" => {
-                typ = stsUser;
+                typ = STS_USER;
             }
             "service-accounts" => {
-                typ = svcUser;
+                typ = SVC_USER;
             }
             _ => {}
         }
-        item.Type = admin_types::SRIAMItemPolicyMapping.to_string();
-        item.PolicyMapping = Some(admin_types::SRPolicyMapping { UserOrGroup: name.strip_suffix(".json").unwrap_or(name).to_string(), UserType: typ as i32, IsGroup: prefix == "groups", ..Default::default() });
+        item.type_ = admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string();
+        item.policy_mapping = Some(admin_types::SRPolicyMapping { user_or_group: name.strip_suffix(".json").unwrap_or(name).to_string(), user_type: typ as i32, is_group: prefix == "groups", ..Default::default() });
     } else {
         // Other config paths do not represent replicated IAM deletions.
         return (item, false);
@@ -75,38 +75,38 @@ pub(crate) fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (ad
     (item, true)
 }
 
-pub(crate) fn iamDeletionPath(item: &admin_types::SRIAMItem) -> String {
-    if item.Type == iamSTSDeleteType {
-        return getUserIdentityPath(&item.Name, stsUser);
+pub(crate) fn iam_deletion_path(item: &admin_types::SRIAMItem) -> String {
+    if item.type_ == IAM_STS_DELETE_TYPE {
+        return get_user_identity_path(&item.name, STS_USER);
     }
-    match item.Type.as_str() {
-        admin_types::SRIAMItemIAMUser => {
-            if let Some(u) = &item.IAMUser
-                && u.IsDeleteReq {
-                    return getUserIdentityPath(&u.AccessKey, regUser);
+    match item.type_.as_str() {
+        admin_types::SRIAM_ITEM_IAM_USER => {
+            if let Some(u) = &item.iam_user
+                && u.is_delete_req {
+                    return get_user_identity_path(&u.access_key, REG_USER);
                 }
         }
-        admin_types::SRIAMItemSvcAcc => {
-            if let Some(c) = &item.SvcAccChange
-                && let Some(d) = &c.Delete {
-                    return getUserIdentityPath(&d.AccessKey, svcUser);
+        admin_types::SRIAM_ITEM_SVC_ACC => {
+            if let Some(c) = &item.svc_acc_change
+                && let Some(d) = &c.delete {
+                    return get_user_identity_path(&d.access_key, SVC_USER);
                 }
         }
-        admin_types::SRIAMItemGroupInfo => {
-            if let Some(g) = &item.GroupInfo
-                && g.UpdateReq.IsRemove && g.UpdateReq.Members.is_empty() {
-                    return getGroupInfoPath(&g.UpdateReq.Group);
+        admin_types::SRIAM_ITEM_GROUP_INFO => {
+            if let Some(g) = &item.group_info
+                && g.update_req.is_remove && g.update_req.members.is_empty() {
+                    return get_group_info_path(&g.update_req.group);
                 }
         }
-        admin_types::SRIAMItemPolicy => {
-            if item.Policy.is_empty() {
-                return getPolicyDocPath(&item.Name);
+        admin_types::SRIAM_ITEM_POLICY => {
+            if item.policy.is_empty() {
+                return get_policy_doc_path(&item.name);
             }
         }
-        admin_types::SRIAMItemPolicyMapping => {
-            if let Some(p) = &item.PolicyMapping
-                && p.Policy.is_empty() {
-                    return getMappedPolicyPath(&p.UserOrGroup, IAMUserType::from(p.UserType), p.IsGroup);
+        admin_types::SRIAM_ITEM_POLICY_MAPPING => {
+            if let Some(p) = &item.policy_mapping
+                && p.policy.is_empty() {
+                    return get_mapped_policy_path(&p.user_or_group, IAMUserType::from(p.user_type), p.is_group);
                 }
         }
         _ => {}
@@ -115,59 +115,59 @@ pub(crate) fn iamDeletionPath(item: &admin_types::SRIAMItem) -> String {
 }
 
 impl SiteReplicationSys {
-    pub(crate) async fn healIAMDeletions(&self, ctx: &Ctx) -> Result<()> {
+    pub(crate) async fn heal_iam_deletions(&self, ctx: &Ctx) -> Result<()> {
         let started = Timestamp::now();
         let _err: Result<()> = Ok(());
         // TODO(port): Go uses a deferred closure to record metrics on every return; emulated by running body in an inner async block
-        let res = self.healIAMDeletions_inner(ctx).await;
-        self.iamRevisionMetrics.healDurationMillis.store(started.elapsed().as_millis() as i64, Ordering::SeqCst);
+        let res = self.heal_iam_deletions_inner(ctx).await;
+        self.iam_revision_metrics.heal_duration_millis.store(started.elapsed().as_millis() as i64, Ordering::SeqCst);
         if res.is_err() {
-            self.iamRevisionMetrics.healFailures.fetch_add(1, Ordering::SeqCst);
+            self.iam_revision_metrics.heal_failures.fetch_add(1, Ordering::SeqCst);
         } else {
-            self.iamRevisionMetrics.healLastSuccess.store(Timestamp::now().unix(), Ordering::SeqCst);
+            self.iam_revision_metrics.heal_last_success.store(Timestamp::now().unix(), Ordering::SeqCst);
         }
         res
     }
 
-    pub(super) async fn healIAMDeletions_inner(&self, _ctx: &Ctx) -> Result<()> {
+    pub(super) async fn heal_iam_deletions_inner(&self, _ctx: &Ctx) -> Result<()> {
         let deps = self.deps();
-        let _g = self.iamHealMu.lock().await;
-        let (state, ok) = self.stateSnapshot();
+        let _g = self.iam_heal_mu.lock().await;
+        let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
-        let snapshot = self.deps().iam.iam_sys.read().as_ref().unwrap().store().revisionIndex().snapshot();
+        let snapshot = self.deps().iam.iam_sys.read().as_ref().unwrap().store().revision_index().snapshot();
         let mut paths: Vec<String> = Vec::with_capacity(snapshot.len());
         for (path, _) in snapshot.iter() {
             paths.push(path.clone());
         }
         paths.sort();
-        let mut byType: HashMap<String, Vec<iamReplicationItem>> = HashMap::new();
+        let mut by_type: HashMap<String, Vec<IamReplicationItem>> = HashMap::new();
         for path in &paths {
             let r = snapshot.get(path).cloned().unwrap_or_default();
-            let (item, ok) = iamDeletionItem(self.deps().iam, path, r.clone());
+            let (item, ok) = iam_deletion_item(self.deps().iam, path, r.clone());
             if !ok {
                 continue;
             }
-            let mut out = iamReplicationItem { SRIAMItem: item.clone(), ..Default::default() };
-            if item.Type == iamSTSDeleteType {
-                out.STSExpiresAt = r.ExpiresAt.clone();
+            let mut out = IamReplicationItem { sriam_item: item.clone(), ..Default::default() };
+            if item.type_ == IAM_STS_DELETE_TYPE {
+                out.sts_expires_at = r.expires_at.clone();
             }
-            if item.Type == admin_types::SRIAMItemIAMUser && !r.Deleted {
-                out.Type = iamUserBoundaryType.to_string();
-                out.IAMUser = None;
-                out.UserRevocation = Some(iamUserBoundary { User: item.IAMUser.as_ref().unwrap().AccessKey.clone(), Before: r.RevokedBefore.clone() });
+            if item.type_ == admin_types::SRIAM_ITEM_IAM_USER && !r.deleted {
+                out.type_ = IAM_USER_BOUNDARY_TYPE.to_string();
+                out.iam_user = None;
+                out.user_revocation = Some(IamUserBoundary { user: item.iam_user.as_ref().unwrap().access_key.clone(), before: r.revoked_before.clone() });
             }
-            if item.Type == admin_types::SRIAMItemGroupInfo && !r.Deleted {
-                out.Type = iamGroupBoundaryType.to_string();
-                out.GroupInfo = None;
-                out.GroupRevocation = Some(iamGroupBoundary { Group: item.GroupInfo.as_ref().unwrap().UpdateReq.Group.clone(), Before: r.RevokedBefore.clone() });
+            if item.type_ == admin_types::SRIAM_ITEM_GROUP_INFO && !r.deleted {
+                out.type_ = IAM_GROUP_BOUNDARY_TYPE.to_string();
+                out.group_info = None;
+                out.group_revocation = Some(IamGroupBoundary { group: item.group_info.as_ref().unwrap().update_req.group.clone(), before: r.revoked_before.clone() });
             }
-            byType.entry(item.Type).or_default().push(out);
+            by_type.entry(item.type_).or_default().push(out);
         }
-        let mut items: Vec<iamReplicationItem> = Vec::new();
-        for typ in [admin_types::SRIAMItemPolicyMapping, admin_types::SRIAMItemIAMUser, admin_types::SRIAMItemSvcAcc, iamSTSDeleteType, admin_types::SRIAMItemGroupInfo, admin_types::SRIAMItemPolicy] {
-            if let Some(v) = byType.get(typ) {
+        let mut items: Vec<IamReplicationItem> = Vec::new();
+        for typ in [admin_types::SRIAM_ITEM_POLICY_MAPPING, admin_types::SRIAM_ITEM_IAM_USER, admin_types::SRIAM_ITEM_SVC_ACC, IAM_STS_DELETE_TYPE, admin_types::SRIAM_ITEM_GROUP_INFO, admin_types::SRIAM_ITEM_POLICY] {
+            if let Some(v) = by_type.get(typ) {
                 items.extend(v.iter().cloned());
             }
         }
@@ -175,145 +175,145 @@ impl SiteReplicationSys {
             return Ok(());
         }
         {
-            let mut progressMap = self.iamRevisionProgress.lock();
-            let ids: Vec<String> = progressMap.keys().cloned().collect();
+            let mut progress_map = self.iam_revision_progress.lock();
+            let ids: Vec<String> = progress_map.keys().cloned().collect();
             for id in ids {
-                if !state.Peers.contains_key(&id) {
-                    progressMap.remove(&id);
+                if !state.peers.contains_key(&id) {
+                    progress_map.remove(&id);
                 }
             }
         }
         let this = &*self;
-        let stateRef = &state;
-        let itemsRef = &items;
-        let snapshotRef = &snapshot;
-        let cerr = state.concDo(deps.repl, None, Box::new(move |id: String, _p: admin_types::PeerInfo| async move {
-            let client = stateRef.getSiteClient(deps, &id)?;
-            let (mut remote, rerr) = executeIAMRevisionRequest(&client, None).await;
+        let state_ref = &state;
+        let items_ref = &items;
+        let snapshot_ref = &snapshot;
+        let cerr = state.conc_do(deps.repl, None, Box::new(move |id: String, _p: admin_types::PeerInfo| async move {
+            let client = state_ref.get_site_client(deps, &id)?;
+            let (mut remote, rerr) = execute_iam_revision_request(&client, None).await;
             rerr?;
-            let mut progress = this.iamRevisionProgress.lock().get(&id).cloned().unwrap_or_default();
-            progress.observePeer(&remote);
-            let mut pending: Vec<iamReplicationItem> = Vec::new();
-            for item in itemsRef.iter() {
-                let (path, version) = iamReplicationMarker(item);
-                if progress.Acknowledged.get(&path) != Some(&version) {
+            let mut progress = this.iam_revision_progress.lock().get(&id).cloned().unwrap_or_default();
+            progress.observe_peer(&remote);
+            let mut pending: Vec<IamReplicationItem> = Vec::new();
+            for item in items_ref.iter() {
+                let (path, version) = iam_replication_marker(item);
+                if progress.acknowledged.get(&path) != Some(&version) {
                     pending.push(item.clone());
                 }
             }
             // Acknowledgements are only a replay optimization, never GC proof.
-            let acked: Vec<String> = progress.Acknowledged.keys().cloned().collect();
+            let acked: Vec<String> = progress.acknowledged.keys().cloned().collect();
             for path in acked {
-                if !snapshotRef.contains_key(&path) {
-                    progress.Acknowledged.remove(&path);
+                if !snapshot_ref.contains_key(&path) {
+                    progress.acknowledged.remove(&path);
                 }
             }
             let mut failures: Vec<Option<Error>> = Vec::new();
             let mut next = 0usize;
             while next < pending.len() {
-                let end = std::cmp::min(next + maxIAMRevisionBatch, pending.len());
+                let end = std::cmp::min(next + MAX_IAM_REVISION_BATCH, pending.len());
                 let batch = pending[next..end].to_vec();
-                let (r, res) = executeIAMRevisionRequest(&client, Some(&iamRevisionBatch { Version: iamRevisionProtocol, Items: batch.clone() })).await;
+                let (r, res) = execute_iam_revision_request(&client, Some(&IamRevisionBatch { version: IAM_REVISION_PROTOCOL, items: batch.clone() })).await;
                 match res {
                     Err(err) => {
-                        if s3lite_errkit::find::<_, iamRevisionBatchError>(&err).is_none() {
+                        if s3lite_errkit::find::<_, IamRevisionBatchError>(&err).is_none() {
                             failures.push(Some(err));
                             let r = s3lite_errkit::ErrorSet::join(failures);
-                            this.iamRevisionProgress.lock().insert(id.clone(), progress.clone());
+                            this.iam_revision_progress.lock().insert(id.clone(), progress.clone());
                             return r.map_or(Ok(()), Err);
                         }
                         failures.push(Some(err));
                     }
                     Ok(()) => {
                         remote = r;
-                        progress.observePeer(&remote);
+                        progress.observe_peer(&remote);
                         for item in &batch {
-                            let (path, version) = iamReplicationMarker(item);
-                            progress.Acknowledged.insert(path, version);
+                            let (path, version) = iam_replication_marker(item);
+                            progress.acknowledged.insert(path, version);
                         }
                     }
                 }
                 next = end;
             }
             let r = s3lite_errkit::ErrorSet::join(failures);
-            this.iamRevisionProgress.lock().insert(id.clone(), progress.clone());
+            this.iam_revision_progress.lock().insert(id.clone(), progress.clone());
             r.map_or(Ok(()), Err)
         }.boxed()), "IAM revision convergence").await;
-        crate::cmd::site_replication::errors_Unwrap(cerr)
+        crate::cmd::site_replication::errors_unwrap(cerr)
     }
 }
 
-pub(crate) fn iamReplicationMarker(item: &iamReplicationItem) -> (String, String) {
-    let mut path = iamDeletionPath(&item.SRIAMItem);
-    if let Some(u) = &item.UserRevocation {
-        path = getUserIdentityPath(&u.User, regUser);
+pub(crate) fn iam_replication_marker(item: &IamReplicationItem) -> (String, String) {
+    let mut path = iam_deletion_path(&item.sriam_item);
+    if let Some(u) = &item.user_revocation {
+        path = get_user_identity_path(&u.user, REG_USER);
     }
-    if let Some(g) = &item.GroupRevocation {
-        path = getGroupInfoPath(&g.Group);
+    if let Some(g) = &item.group_revocation {
+        path = get_group_info_path(&g.group);
     }
-    (path, item.Type.clone() + ":" + &item.UpdatedAt.to_rfc3339_nano())
+    (path, item.type_.clone() + ":" + &item.updated_at.to_rfc3339_nano())
 }
 
 impl IAMStoreSys {
-    pub(crate) async fn savePolicyDoc(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, policyName: &str, p: &mut PolicyDoc) -> Result<()> {
-        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getPolicyDocPath(policyName), opts: vec![] }, p).await
+    pub(crate) async fn save_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, policy_name: &str, p: &mut PolicyDoc) -> Result<()> {
+        self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_policy_doc_path(policy_name), opts: vec![] }, p).await
     }
 
-    pub(crate) async fn saveMappedPolicy(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, key: MappedPolicyKey<'_>, mp: &mut MappedPolicy, opts: Vec<options>) -> Result<()> {
-        let path = getMappedPolicyPath(key.name, key.userType, key.isGroup);
-        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &path, opts }, mp).await
+    pub(crate) async fn save_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>, mp: &mut MappedPolicy, opts: Vec<Options>) -> Result<()> {
+        let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
+        self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &path, opts }, mp).await
     }
 
-    pub(crate) async fn saveUserIdentity(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, name: &str, userType: IAMUserType, u: &mut UserIdentity, opts: Vec<options>) -> Result<()> {
-        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getUserIdentityPath(name, userType), opts }, u).await
+    pub(crate) async fn save_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, user_type: IAMUserType, u: &mut UserIdentity, opts: Vec<Options>) -> Result<()> {
+        self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_user_identity_path(name, user_type), opts }, u).await
     }
 
-    pub(crate) async fn saveGroupInfo(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, name: &str, gi: &mut GroupInfo) -> Result<()> {
-        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getGroupInfoPath(name), opts: vec![] }, gi).await
+    pub(crate) async fn save_group_info(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, gi: &mut GroupInfo) -> Result<()> {
+        self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_group_info_path(name), opts: vec![] }, gi).await
     }
 
-    pub(crate) async fn deletePolicyDoc(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, name: &str) -> Result<()> {
-        let target = iamRevisionTarget { path: &getPolicyDocPath(name), opts: vec![] };
-        self.saveIAMRevision(ctx, cache, target, &mut PolicyDoc { Version: 1, Deleted: true, ..Default::default() }).await
+    pub(crate) async fn delete_policy_doc(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str) -> Result<()> {
+        let target = IamRevisionTarget { path: &get_policy_doc_path(name), opts: vec![] };
+        self.save_iam_revision(ctx, cache, target, &mut PolicyDoc { version: 1, deleted: true, ..Default::default() }).await
     }
 
-    pub(crate) async fn deleteMappedPolicy(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, key: MappedPolicyKey<'_>) -> Result<()> {
-        let path = getMappedPolicyPath(key.name, key.userType, key.isGroup);
-        let mut deleted = MappedPolicy { Version: 1, Deleted: true, ..Default::default() };
-        self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &path, opts: vec![] }, &mut deleted).await
+    pub(crate) async fn delete_mapped_policy(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, key: MappedPolicyKey<'_>) -> Result<()> {
+        let path = get_mapped_policy_path(key.name, key.user_type, key.is_group);
+        let mut deleted = MappedPolicy { version: 1, deleted: true, ..Default::default() };
+        self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &path, opts: vec![] }, &mut deleted).await
     }
 
-    pub(crate) async fn deleteUserIdentity(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, name: &str, userType: IAMUserType) -> Result<()> {
-        let target = iamRevisionTarget { path: &getUserIdentityPath(name, userType), opts: vec![] };
-        self.saveIAMRevision(ctx, cache, target, &mut UserIdentity { Version: 1, Deleted: true, ..Default::default() }).await
+    pub(crate) async fn delete_user_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, name: &str, user_type: IAMUserType) -> Result<()> {
+        let target = IamRevisionTarget { path: &get_user_identity_path(name, user_type), opts: vec![] };
+        self.save_iam_revision(ctx, cache, target, &mut UserIdentity { version: 1, deleted: true, ..Default::default() }).await
     }
 }
 
 // Called under the identity's distributed revision lock, after verifying that
 // its immutable STS token (or early-revocation retention) has expired. Only the
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
-pub(crate) async fn expireIAMSTSConfig(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
-    let key = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{iamIdentityFile}"));
-    if let Err(err) = store.deleteIAMConfig(ctx, &getMappedPolicyPath(key, stsUser, false)).await
+pub(crate) async fn expire_iamsts_config(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
+    let key = trim_iam_key(path, IAM_CONFIG_STS_PREFIX, &format!("/{IAM_IDENTITY_FILE}"));
+    if let Err(err) = store.delete_iam_config(ctx, &get_mapped_policy_path(key, STS_USER, false)).await
         && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
             return Err(err);
         }
-    store.deleteIAMConfig(ctx, path).await
+    store.delete_iam_config(ctx, path).await
 }
 
 #[derive(Default)]
-pub(crate) struct iamExpirationCleanupState {
+pub(crate) struct IamExpirationCleanupState {
     pub failed: AtomicBool,
 }
 
-pub(crate) fn withIAMExpirationCleanup(ctx: &Ctx) -> Ctx {
-    if ctx.value::<Arc<iamExpirationCleanupState>>().is_some() {
+pub(crate) fn with_iam_expiration_cleanup(ctx: &Ctx) -> Ctx {
+    if ctx.value::<Arc<IamExpirationCleanupState>>().is_some() {
         return ctx.clone();
     }
-    ctx.with_value(Arc::new(iamExpirationCleanupState::default()))
+    ctx.with_value(Arc::new(IamExpirationCleanupState::default()))
 }
 
-pub(crate) async fn bestEffortIAMExpiration(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) {
-    let state = ctx.value::<Arc<iamExpirationCleanupState>>();
+pub(crate) async fn best_effort_iam_expiration(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) {
+    let state = ctx.value::<Arc<IamExpirationCleanupState>>();
     if ctx.err().is_some() || (state.is_some() && state.as_ref().unwrap().failed.load(Ordering::SeqCst)) {
         return;
     }
@@ -322,10 +322,10 @@ pub(crate) async fn bestEffortIAMExpiration(auth: &AuthCtx<'_>, ctx: &Ctx, store
     // Failure leaves the expired record and its existing version intact.
     // Stop optional reclamation for this load, while still loading healthy
     // users. Healthy cleanup has no per-scan quota that could build a backlog.
-    if let Err(err) = saveIAMRevision(auth, &ctx, store, iamRevisionTarget { path, opts: vec![] }, &mut iamExpireIdentity {}).await {
+    if let Err(err) = save_iam_revision(auth, &ctx, store, IamRevisionTarget { path, opts: vec![] }, &mut IamExpireIdentity {}).await {
         if let Some(state) = &state {
             state.failed.store(true, Ordering::SeqCst);
         }
-        iamLogIf(&ctx, err, &[]);
+        iam_log_if(&ctx, err, &[]);
     }
 }

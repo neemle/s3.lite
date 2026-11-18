@@ -26,29 +26,29 @@ use rand::RngExt;
 
 
 // setsDsyncLockers is encapsulated type for Close()
-pub(crate) type setsDsyncLockers = Vec<Vec<Arc<dyn dsync::NetLocker>>>;
+pub(crate) type SetsDsyncLockers = Vec<Vec<Arc<dyn dsync::NetLocker>>>;
 
 // erasureSets implements ObjectLayer combining a static list of erasure coded
 // object sets. NOTE: There is no dynamic scaling allowed or intended in
 // current design.
-pub struct erasureSets {
-    pub sets: Vec<Arc<erasureObjects>>,
+pub struct ErasureSets {
+    pub sets: Vec<Arc<ErasureObjects>>,
 
     // Reference format.
-    pub format: formatErasureV3,
+    pub format: FormatErasureV3,
 
     // erasureDisks mutex to lock erasureDisks.
-    pub erasureDisksMu: RWMutex<()>,
+    pub erasure_disks_mu: RWMutex<()>,
 
     // Re-ordered list of disks per set.
     // TODO(port): protected by erasureDisksMu in Go; interior RwLock here so &self methods can mutate
-    pub erasureDisks: RWMutex<Vec<Vec<Option<Arc<dyn StorageAPI>>>>>,
+    pub erasure_disks: RWMutex<Vec<Vec<Option<Arc<dyn StorageAPI>>>>>,
 
     // Distributed locker clients.
-    pub erasureLockers: setsDsyncLockers,
+    pub erasure_lockers: SetsDsyncLockers,
 
     // Distributed lock owner (constant per running instance).
-    pub erasureLockOwner: String,
+    pub erasure_lock_owner: String,
 
     // List of endpoints provided on the command line.
     pub endpoints: PoolEndpoints,
@@ -56,82 +56,82 @@ pub struct erasureSets {
     // String version of all the endpoints, an optimization
     // to avoid url.String() conversion taking CPU on
     // large disk setups.
-    pub endpointStrings: Vec<String>,
+    pub endpoint_strings: Vec<String>,
 
     // Total number of sets and the number of disks per set.
-    pub setCount: usize,
-    pub setDriveCount: usize,
-    pub defaultParityCount: usize,
+    pub set_count: usize,
+    pub set_drive_count: usize,
+    pub default_parity_count: usize,
 
-    pub poolIndex: usize,
+    pub pool_index: usize,
 
     // Distribution algorithm of choice.
-    pub distributionAlgo: String,
-    pub deploymentID: [u8; 16],
+    pub distribution_algo: String,
+    pub deployment_id: [u8; 16],
 
-    pub lastConnectDisksOpTime: parking_lot::Mutex<Option<Timestamp>>, // None == zero time
+    pub last_connect_disks_op_time: parking_lot::Mutex<Option<Timestamp>>, // None == zero time
 
     // The shared handles of the object layer (local drive registry, lock timeouts).
     pub deps: Arc<ObjectLayerDeps>,
 }
 
 
-impl erasureSets {
+impl ErasureSets {
     /// The system directory of this deployment.
     pub fn sys(&self) -> &SysDirs {
         &self.deps.sys
     }
 
-    pub(crate) fn getDiskMap(&self) -> HashMap<Endpoint, Arc<dyn StorageAPI>> {
+    pub(crate) fn get_disk_map(&self) -> HashMap<Endpoint, Arc<dyn StorageAPI>> {
         let s = self;
-        let mut diskMap: HashMap<Endpoint, Arc<dyn StorageAPI>> = HashMap::new();
+        let mut disk_map: HashMap<Endpoint, Arc<dyn StorageAPI>> = HashMap::new();
 
-        let _g = s.erasureDisksMu.read();
-        let erasureDisks = s.erasureDisks.read();
+        let _g = s.erasure_disks_mu.read();
+        let erasure_disks = s.erasure_disks.read();
 
-        for i in 0..s.setCount {
+        for i in 0..s.set_count {
             let mut j = 0;
-            while j < s.setDriveCount {
-                let disk = erasureDisks[i][j].clone();
+            while j < s.set_drive_count {
+                let disk = erasure_disks[i][j].clone();
                 j += 1;
                 let disk = match disk {
                     None => continue, // disk == OfflineDisk
                     Some(d) => d,
                 };
-                if !disk.IsOnline() {
+                if !disk.is_online() {
                     continue;
                 }
-                diskMap.insert(disk.Endpoint(), disk);
+                disk_map.insert(disk.endpoint(), disk);
             }
         }
-        diskMap
+        disk_map
     }
 }
 
 // Initializes a new StorageAPI from the endpoint argument, returns
 // StorageAPI and also `format` which exists on the disk.
-pub(crate) async fn connectEndpoint(endpoint: Endpoint, host: &dyn EngineHost) -> Result<(Arc<dyn StorageAPI>, formatErasureV3)> {
-    let disk = host.new_storage_api(endpoint.clone(), storageOpts {
-        cleanUp: false,
-        healthCheck: false,
+pub(crate) async fn connect_endpoint(endpoint: Endpoint, host: &dyn EngineHost) -> Result<(Arc<dyn StorageAPI>, FormatErasureV3)> {
+    let disk = host.new_storage_api(endpoint.clone(), StorageOpts {
+        clean_up: false,
+        health_check: false,
         ..Default::default()
     })?;
 
-    let format = match loadFormatErasure(&disk, false, &host.sys_dirs()).await {
+    let format = match load_format_erasure(&disk, false, &host.sys_dirs()).await {
         Ok(f) => f,
         Err(err) => {
-            let _ = disk.Close(); // Go ignores the returned error
+            let _ = disk.close(); // Go ignores the returned error
             // make sure to '%w' to wrap the error: anyhow context keeps `err` in the chain so that
             // errors::Is(err, StorageError::UnformattedDisk) (heal trigger in connectDisks) still matches.
-            let msg = format!("Drive: {} returned {}", disk.String(), err);
+            let msg = format!("Drive: {} returned {}", disk.string(), err);
             return Err(err.context(msg));
         }
     };
 
-    let _ = disk.Close(); // Go ignores the returned error
-    let disk = host.new_storage_api(endpoint, storageOpts {
-        cleanUp: true,
-        healthCheck: true,
+    let _ = disk.close(); // Go ignores the returned error
+    let disk = host.new_storage_api(endpoint, StorageOpts {
+        clean_up: true,
+        health_check: true,
         ..Default::default()
     })?;
 
@@ -142,138 +142,138 @@ pub(crate) async fn connectEndpoint(endpoint: Endpoint, host: &dyn EngineHost) -
 // format, after successful validation.
 //   - i'th position is the set index
 //   - j'th position is the disk index in the current set
-pub fn findDiskIndexByDiskID(refFormat: &formatErasureV3, diskID: &str) -> Result<(i32, i32)> {
-    if diskID.is_empty() {
+pub fn find_disk_index_by_disk_id(ref_format: &FormatErasureV3, disk_id: &str) -> Result<(i32, i32)> {
+    if disk_id.is_empty() {
         return Err(StorageError::DiskNotFound.into());
     }
-    if diskID == offlineDiskUUID {
-        return Err(anyhow!("DriveID: {diskID} is offline"));
+    if disk_id == OFFLINE_DISK_UUID {
+        return Err(anyhow!("DriveID: {disk_id} is offline"));
     }
-    for i in 0..refFormat.Erasure.Sets.len() {
+    for i in 0..ref_format.erasure.sets.len() {
         let mut j = 0;
-        while j < refFormat.Erasure.Sets[0].len() {
-            if refFormat.Erasure.Sets[i][j] == diskID {
+        while j < ref_format.erasure.sets[0].len() {
+            if ref_format.erasure.sets[i][j] == disk_id {
                 return Ok((i as i32, j as i32));
             }
             j += 1;
         }
     }
 
-    Err(anyhow!("DriveID: {diskID} not found"))
+    Err(anyhow!("DriveID: {disk_id} not found"))
 }
 
 // findDiskIndex - returns the i,j'th position of the input `format` against the reference
 // format, after successful validation.
 //   - i'th position is the set index
 //   - j'th position is the disk index in the current set
-pub fn findDiskIndex(refFormat: &formatErasureV3, format: &formatErasureV3) -> Result<(i32, i32)> {
-    formatErasureV3Check(refFormat, format)?;
+pub fn find_disk_index(ref_format: &FormatErasureV3, format: &FormatErasureV3) -> Result<(i32, i32)> {
+    format_erasure_v3_check(ref_format, format)?;
 
-    if format.Erasure.This == offlineDiskUUID {
-        return Err(anyhow!("DriveID: {} is offline", format.Erasure.This));
+    if format.erasure.this == OFFLINE_DISK_UUID {
+        return Err(anyhow!("DriveID: {} is offline", format.erasure.this));
     }
 
-    for i in 0..refFormat.Erasure.Sets.len() {
+    for i in 0..ref_format.erasure.sets.len() {
         let mut j = 0;
-        while j < refFormat.Erasure.Sets[0].len() {
-            if refFormat.Erasure.Sets[i][j] == format.Erasure.This {
+        while j < ref_format.erasure.sets[0].len() {
+            if ref_format.erasure.sets[i][j] == format.erasure.this {
                 return Ok((i as i32, j as i32));
             }
             j += 1;
         }
     }
 
-    Err(anyhow!("DriveID: {} not found", format.Erasure.This))
+    Err(anyhow!("DriveID: {} not found", format.erasure.this))
 }
 
-impl erasureSets {
+impl ErasureSets {
     // Legacy returns 'true' if distribution algo is CRCMOD
-    pub fn Legacy(&self) -> bool {
+    pub fn legacy(&self) -> bool {
         let s = self;
-        s.distributionAlgo == formatErasureVersionV2DistributionAlgoV1
+        s.distribution_algo == FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1
     }
 
     // connectDisks - attempt to connect all the endpoints, loads format
     // and re-arranges the disks in proper position.
-    pub(crate) async fn connectDisks(self: &Arc<Self>, log: bool) {
+    pub(crate) async fn connect_disks(self: &Arc<Self>, log: bool) {
         let s = self;
-        let _deferLastConnect = scopeguard::guard(s.clone(), |s| {
-            *s.lastConnectDisksOpTime.lock() = Some(Timestamp::now());
+        let _defer_last_connect = scopeguard::guard(s.clone(), |s| {
+            *s.last_connect_disks_op_time.lock() = Some(Timestamp::now());
         });
 
         let mut handles = vec![];
-        let diskMap = s.getDiskMap();
-        for endpoint in s.endpoints.Endpoints.iter() {
-            let cdisk = diskMap.get(endpoint).cloned();
+        let disk_map = s.get_disk_map();
+        for endpoint in s.endpoints.endpoints.iter() {
+            let cdisk = disk_map.get(endpoint).cloned();
             if let Some(cdisk) = &cdisk
-                && cdisk.IsOnline() {
-                    if s.lastConnectDisksOpTime.lock().is_none() {
+                && cdisk.is_online() {
+                    if s.last_connect_disks_op_time.lock().is_none() {
                         continue;
                     }
 
                     // An online-disk means its a valid disk but it may be a re-connected disk
                     // we verify that here based on LastConn(), however we make sure to avoid
                     // putting it back into the s.erasureDisks by re-placing the disk again.
-                    let (_, setIndex, _) = cdisk.GetDiskLoc();
-                    if setIndex != -1 {
+                    let (_, set_index, _) = cdisk.get_disk_loc();
+                    if set_index != -1 {
                         continue;
                     }
                 }
             if let Some(cdisk) = &cdisk {
                 // Close previous offline disk.
-                let _ = cdisk.Close(); // Go ignores the returned error
+                let _ = cdisk.close(); // Go ignores the returned error
             }
 
             let s = s.clone();
             let endpoint = endpoint.clone();
             handles.push(tokio::spawn(async move {
-                let (disk, format) = match connectEndpoint(endpoint.clone(), s.deps.engine.as_ref()).await {
+                let (disk, format) = match connect_endpoint(endpoint.clone(), s.deps.engine.as_ref()).await {
                     Ok(v) => v,
                     Err(err) => {
-                        if endpoint.IsLocal && (s3lite_errkit::has(&err, &StorageError::UnformattedDisk) || err.chain().any(|c| c.to_string() == StorageError::UnformattedDisk.to_string())) {
-                            s.deps.heal.background_heal_state.pushHealLocalDisks(&[endpoint.clone()]);
+                        if endpoint.is_local && (s3lite_errkit::has(&err, &StorageError::UnformattedDisk) || err.chain().any(|c| c.to_string() == StorageError::UnformattedDisk.to_string())) {
+                            s.deps.heal.background_heal_state.push_heal_local_disks(&[endpoint.clone()]);
                         } else if !s3lite_errkit::has(&err, &StorageError::DriveIsRoot)
                             && log {
-                                printEndpointError(s.deps.rt, &endpoint, &err, true);
+                                print_endpoint_error(s.deps.rt, &endpoint, &err, true);
                             }
                         return;
                     }
                 };
-                if disk.IsLocal() {
-                    let h = disk.Healing();
+                if disk.is_local() {
+                    let h = disk.healing();
                     if let Some(h) = h
-                        && !h.Finished {
-                            s.deps.heal.background_heal_state.pushHealLocalDisks(&[disk.Endpoint()]);
+                        && !h.finished {
+                            s.deps.heal.background_heal_state.push_heal_local_disks(&[disk.endpoint()]);
                         }
                 }
-                let _mu = s.erasureDisksMu.write();
-                let (setIndex, diskIndex) = match findDiskIndex(&s.format, &format) {
+                let _mu = s.erasure_disks_mu.write();
+                let (set_index, disk_index) = match find_disk_index(&s.format, &format) {
                     Ok(v) => (v.0 as usize, v.1 as usize),
                     Err(err) => {
-                        printEndpointError(s.deps.rt, &endpoint, &err, false);
-                        let _ = disk.Close(); // Go ignores the returned error
+                        print_endpoint_error(s.deps.rt, &endpoint, &err, false);
+                        let _ = disk.close(); // Go ignores the returned error
                         return;
                     }
                 };
 
-                let mut erasureDisks = s.erasureDisks.write();
-                if let Some(currentDisk) = erasureDisks[setIndex][diskIndex].clone() {
-                    if currentDisk.Endpoint() != disk.Endpoint() { // !reflect.DeepEqual
+                let mut erasure_disks = s.erasure_disks.write();
+                if let Some(current_disk) = erasure_disks[set_index][disk_index].clone() {
+                    if current_disk.endpoint() != disk.endpoint() { // !reflect.DeepEqual
                         let err = anyhow!("Detected unexpected drive ordering refusing to use the drive: expecting {}, found {}, refusing to use the drive",
-                            currentDisk.Endpoint(), disk.Endpoint());
-                        printEndpointError(s.deps.rt, &endpoint, &err, false);
-                        let _ = disk.Close(); // Go ignores the returned error
+                            current_disk.endpoint(), disk.endpoint());
+                        print_endpoint_error(s.deps.rt, &endpoint, &err, false);
+                        let _ = disk.close(); // Go ignores the returned error
                         return;
                     }
-                    let _ = erasureDisks[setIndex][diskIndex].as_ref().unwrap().Close(); // Go ignores the returned error
+                    let _ = erasure_disks[set_index][disk_index].as_ref().unwrap().close(); // Go ignores the returned error
                 }
 
-                disk.SetDiskID(&format.Erasure.This);
-                erasureDisks[setIndex][diskIndex] = Some(disk.clone());
+                disk.set_disk_id(&format.erasure.this);
+                erasure_disks[set_index][disk_index] = Some(disk.clone());
 
-                if disk.IsLocal() {
+                if disk.is_local() {
                     let dist = s.deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst);
-                    s.deps.drives.register(DrivePos { pool: s.poolIndex, set: setIndex, drive: diskIndex }, &disk, dist);
+                    s.deps.drives.register(DrivePos { pool: s.pool_index, set: set_index, drive: disk_index }, &disk, dist);
                 }
             }));
         }
@@ -286,16 +286,16 @@ impl erasureSets {
     // monitorAndConnectEndpoints this is a monitoring loop to keep track of disconnected
     // endpoints by reconnecting them and making sure to place them into right position in
     // the set topology, this monitoring happens at a given monitoring interval.
-    pub async fn monitorAndConnectEndpoints(self: Arc<Self>, ctx: Ctx, monitorInterval: Duration) {
+    pub async fn monitor_and_connect_endpoints(self: Arc<Self>, ctx: Ctx, monitor_interval: Duration) {
         let s = &self;
         let jitter = rand::rng().random::<f64>();
 
         tokio::time::sleep(Duration::from_secs_f64(jitter)).await;
 
         // Pre-emptively connect the disks if possible.
-        s.connectDisks(false).await;
+        s.connect_disks(false).await;
 
-        let mut monitor = Box::pin(tokio::time::sleep(monitorInterval));
+        let mut monitor = Box::pin(tokio::time::sleep(monitor_interval));
 
         loop {
             tokio::select! {
@@ -303,49 +303,49 @@ impl erasureSets {
                     return;
                 }
                 _ = &mut monitor => {
-                    if *serverDebugLog {
-                        console::Debugln("running drive monitoring");
+                    if *SERVER_DEBUG_LOG {
+                        console::debugln("running drive monitoring");
                     }
 
-                    s.connectDisks(true).await;
+                    s.connect_disks(true).await;
 
                     // Reset the timer for next interval
-                    monitor = Box::pin(tokio::time::sleep(monitorInterval));
+                    monitor = Box::pin(tokio::time::sleep(monitor_interval));
                 }
             }
         }
     }
 
-    pub fn GetLockers(self: &Arc<Self>, setIndex: usize) -> Arc<dyn Fn() -> (Vec<Arc<dyn dsync::NetLocker>>, String) + Send + Sync> {
+    pub fn get_lockers(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> (Vec<Arc<dyn dsync::NetLocker>>, String) + Send + Sync> {
         let s = self.clone();
         Arc::new(move || {
-            let lockers: Vec<Arc<dyn dsync::NetLocker>> = s.erasureLockers[setIndex].clone();
-            (lockers, s.erasureLockOwner.clone())
+            let lockers: Vec<Arc<dyn dsync::NetLocker>> = s.erasure_lockers[set_index].clone();
+            (lockers, s.erasure_lock_owner.clone())
         })
     }
 
-    pub(crate) fn GetEndpointStrings(self: &Arc<Self>, setIndex: usize) -> Arc<dyn Fn() -> Vec<String> + Send + Sync> {
+    pub(crate) fn get_endpoint_strings(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> Vec<String> + Send + Sync> {
         let s = self.clone();
         Arc::new(move || {
-            let eps: Vec<String> = s.endpointStrings[setIndex * s.setDriveCount..setIndex * s.setDriveCount + s.setDriveCount].to_vec();
+            let eps: Vec<String> = s.endpoint_strings[set_index * s.set_drive_count..set_index * s.set_drive_count + s.set_drive_count].to_vec();
             eps
         })
     }
 
-    pub fn GetEndpoints(self: &Arc<Self>, setIndex: usize) -> Arc<dyn Fn() -> Vec<Endpoint> + Send + Sync> {
+    pub fn get_endpoints(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> Vec<Endpoint> + Send + Sync> {
         let s = self.clone();
         Arc::new(move || {
-            let eps: Vec<Endpoint> = s.endpoints.Endpoints[setIndex * s.setDriveCount..setIndex * s.setDriveCount + s.setDriveCount].to_vec();
+            let eps: Vec<Endpoint> = s.endpoints.endpoints[set_index * s.set_drive_count..set_index * s.set_drive_count + s.set_drive_count].to_vec();
             eps
         })
     }
 
     // GetDisks returns a closure for a given set, which provides list of disks per set.
-    pub fn GetDisks(self: &Arc<Self>, setIndex: usize) -> Arc<dyn Fn() -> Vec<Option<Arc<dyn StorageAPI>>> + Send + Sync> {
+    pub fn get_disks(self: &Arc<Self>, set_index: usize) -> Arc<dyn Fn() -> Vec<Option<Arc<dyn StorageAPI>>> + Send + Sync> {
         let s = self.clone();
         Arc::new(move || {
-            let _g = s.erasureDisksMu.read();
-            let disks: Vec<Option<Arc<dyn StorageAPI>>> = s.erasureDisks.read()[setIndex].clone();
+            let _g = s.erasure_disks_mu.read();
+            let disks: Vec<Option<Arc<dyn StorageAPI>>> = s.erasure_disks.read()[set_index].clone();
             disks
         })
     }
@@ -353,4 +353,4 @@ impl erasureSets {
 
 // defaultMonitorConnectEndpointInterval is the interval to monitor endpoint connections.
 // Must be bigger than defaultMonitorNewDiskInterval.
-pub(crate) const defaultMonitorConnectEndpointInterval: Duration = Duration::from_secs(defaultMonitorNewDiskInterval.as_secs() + 5);
+pub(crate) const DEFAULT_MONITOR_CONNECT_ENDPOINT_INTERVAL: Duration = Duration::from_secs(DEFAULT_MONITOR_NEW_DISK_INTERVAL.as_secs() + 5);

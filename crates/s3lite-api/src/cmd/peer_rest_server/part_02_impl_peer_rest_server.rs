@@ -6,124 +6,124 @@ use crate::admin_types;
 use crate::internal::grid;
 use super::*;
 
-impl peerRESTServer {
+impl PeerRESTServer {
     // GetLocksHandler - returns list of lock from the server.
-    pub(crate) async fn GetLocksHandler(&self, _: &mut grid::MSS) -> (localLockMap, Option<grid::RemoteErr>) {
-        let res = self.app.infra.lock_server.DupLockMap();
+    pub(crate) async fn get_locks_handler(&self, _: &mut grid::MSS) -> (LocalLockMap, Option<grid::RemoteErr>) {
+        let res = self.app.infra.lock_server.dup_lock_map();
         (res, None)
     }
 
     // DeletePolicyHandler - deletes a policy on the server.
-    pub(crate) async fn DeletePolicyHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn delete_policy_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
-        let policyName = mss.Get(peerRESTPolicy);
-        if policyName == "" {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("policyName is missing"))));
+        let policy_name = mss.get_value(PEER_REST_POLICY);
+        if policy_name == "" {
+            return (np, grid::new_remote_err(Some(&anyhow!("policyName is missing"))));
         }
 
-        if let Err(err) = self.app.iam.iam_sys.DeletePolicy(&Ctx::background(), &policyName, false).await {
-            return (np, grid::NewRemoteErr(Some(&err)));
+        if let Err(err) = self.app.iam.iam_sys.delete_policy(&Ctx::background(), &policy_name, false).await {
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, nerr)
     }
 
     // LoadPolicyHandler - reloads a policy on the server.
-    pub(crate) async fn LoadPolicyHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn load_policy_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
 
-        let policyName = mss.Get(peerRESTPolicy);
-        if policyName == "" {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("policyName is missing"))));
+        let policy_name = mss.get_value(PEER_REST_POLICY);
+        if policy_name == "" {
+            return (np, grid::new_remote_err(Some(&anyhow!("policyName is missing"))));
         }
 
-        if let Err(err) = self.app.iam.iam_sys.LoadPolicy(&Ctx::background(), &*objAPI, &policyName).await {
-            return (np, grid::NewRemoteErr(Some(&err)));
+        if let Err(err) = self.app.iam.iam_sys.load_policy(&Ctx::background(), &*obj_api, &policy_name).await {
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, nerr)
     }
 
     // LoadPolicyMappingHandler - reloads a policy mapping on the server.
-    pub(crate) async fn LoadPolicyMappingHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn load_policy_mapping_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objAPI = objAPI.unwrap();
-        let userOrGroup = mss.Get(peerRESTUserOrGroup);
-        if userOrGroup == "" {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("user-or-group is missing"))));
+        let obj_api = obj_api.unwrap();
+        let user_or_group = mss.get_value(PEER_REST_USER_OR_GROUP);
+        if user_or_group == "" {
+            return (np, grid::new_remote_err(Some(&anyhow!("user-or-group is missing"))));
         }
 
-        let userType = match mss.Get(peerRESTUserType).parse::<isize>() {
+        let user_type = match mss.get_value(PEER_REST_USER_TYPE).parse::<isize>() {
             Ok(v) => v,
             Err(err) => {
-                return (np, grid::NewRemoteErr(Some(&anyhow!("user-type `{}` is invalid: {}", mss.Get(peerRESTUserType), err))));
+                return (np, grid::new_remote_err(Some(&anyhow!("user-type `{}` is invalid: {}", mss.get_value(PEER_REST_USER_TYPE), err))));
             }
         };
 
-        let isGroup = mss.Get(peerRESTIsGroup) == "true";
-        if let Err(err) = self.app.iam.iam_sys.LoadPolicyMapping(&Ctx::background(), &*objAPI, &userOrGroup, userType as IAMUserType, isGroup).await {
-            return (np, grid::NewRemoteErr(Some(&err)));
+        let is_group = mss.get_value(PEER_REST_IS_GROUP) == "true";
+        if let Err(err) = self.app.iam.iam_sys.load_policy_mapping(&Ctx::background(), &*obj_api, &user_or_group, user_type as IAMUserType, is_group).await {
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, nerr)
     }
 
     // DeleteServiceAccountHandler - deletes a service account on the server.
-    pub(crate) async fn DeleteServiceAccountHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn delete_service_account_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
-        let accessKey = mss.Get(peerRESTUser);
-        if accessKey == "" {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("service account name is missing"))));
+        let access_key = mss.get_value(PEER_REST_USER);
+        if access_key == "" {
+            return (np, grid::new_remote_err(Some(&anyhow!("service account name is missing"))));
         }
 
-        let ctx = GlobalContext.with_timeout(defaultContextTimeout);
+        let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = self.app.iam.iam_sys.LoadServiceAccount(&ctx, &accessKey).await {
-            return (np, grid::NewRemoteErr(Some(&err)));
+        if let Err(err) = self.app.iam.iam_sys.load_service_account(&ctx, &access_key).await {
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, nerr)
     }
 
     // LoadServiceAccountHandler - reloads a service account on the server.
-    pub(crate) async fn LoadServiceAccountHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn load_service_account_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
-        let accessKey = mss.Get(peerRESTUser);
-        if accessKey == "" {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("service account name is missing"))));
+        let access_key = mss.get_value(PEER_REST_USER);
+        if access_key == "" {
+            return (np, grid::new_remote_err(Some(&anyhow!("service account name is missing"))));
         }
 
-        if let Err(err) = self.app.iam.iam_sys.LoadServiceAccount(&Ctx::background(), &accessKey).await {
-            return (np, grid::NewRemoteErr(Some(&err)));
+        if let Err(err) = self.app.iam.iam_sys.load_service_account(&Ctx::background(), &access_key).await {
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, nerr)
@@ -131,181 +131,181 @@ impl peerRESTServer {
 
     // DeleteUserHandler reloads the state committed by another node. A delayed
     // notification must not delete an identity recreated since that commit.
-    pub(crate) async fn DeleteUserHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn delete_user_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
-        let accessKey = mss.Get(peerRESTUser);
-        if accessKey == "" {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("username is missing"))));
+        let access_key = mss.get_value(PEER_REST_USER);
+        if access_key == "" {
+            return (np, grid::new_remote_err(Some(&anyhow!("username is missing"))));
         }
 
-        let ctx = GlobalContext.with_timeout(defaultContextTimeout);
+        let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = self.app.iam.iam_sys.LoadUserAfterDelete(&ctx, &accessKey).await {
-            return (np, grid::NewRemoteErr(Some(&err)));
+        if let Err(err) = self.app.iam.iam_sys.load_user_after_delete(&ctx, &access_key).await {
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, nerr)
     }
 
     // LoadUserHandler - reloads a user on the server.
-    pub(crate) async fn LoadUserHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn load_user_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
 
-        let accessKey = mss.Get(peerRESTUser);
-        if accessKey == "" {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("username is missing"))));
+        let access_key = mss.get_value(PEER_REST_USER);
+        if access_key == "" {
+            return (np, grid::new_remote_err(Some(&anyhow!("username is missing"))));
         }
 
-        let temp = match crate::domain::kernel::parse::parse_bool(&mss.Get(peerRESTUserTemp)) {
+        let temp = match crate::domain::kernel::parse::parse_bool(&mss.get_value(PEER_REST_USER_TEMP)) {
             Ok(v) => v,
             Err(err) => {
-                return (np, grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
+                return (np, grid::new_remote_err(Some(&anyhow::Error::from(err))));
             }
         };
 
-        let mut userType = regUser;
+        let mut user_type = REG_USER;
         if temp {
-            userType = stsUser;
+            user_type = STS_USER;
         }
 
-        let ctx = GlobalContext.with_timeout(defaultContextTimeout);
+        let ctx = GLOBAL_CONTEXT.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
         let _defer = scopeguard::guard((), |_| ctx.cancel());
-        if let Err(err) = self.app.iam.iam_sys.LoadUser(&ctx, &*objAPI, &accessKey, userType).await {
-            return (np, grid::NewRemoteErr(Some(&err)));
+        if let Err(err) = self.app.iam.iam_sys.load_user_by_access_key(&ctx, &*obj_api, &access_key, user_type).await {
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, nerr)
     }
 
     // LoadGroupHandler - reloads group along with members list.
-    pub(crate) async fn LoadGroupHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn load_group_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
 
-        let group = mss.Get(peerRESTGroup);
+        let group = mss.get_value(PEER_REST_GROUP);
         if group == "" {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("group is missing"))));
+            return (np, grid::new_remote_err(Some(&anyhow!("group is missing"))));
         }
 
-        let err = self.app.iam.iam_sys.LoadGroup(&Ctx::background(), &*objAPI, &group).await;
+        let err = self.app.iam.iam_sys.load_group(&Ctx::background(), &*obj_api, &group).await;
         if let Err(err) = err {
-            return (np, grid::NewRemoteErr(Some(&err)));
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, nerr)
     }
 
-    pub(crate) async fn LocalStorageInfoHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::StorageInfo>, Option<grid::RemoteErr>) {
-        let objLayer = self.app.infra.object_layer();
-        if objLayer.is_none() {
-            return (adminTypesStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+    pub(crate) async fn local_storage_info_handler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::StorageInfo>, Option<grid::RemoteErr>) {
+        let obj_layer = self.app.infra.object_layer();
+        if obj_layer.is_none() {
+            return (ADMIN_TYPES_STORAGE_INFO.new_json(), grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objLayer = objLayer.unwrap();
+        let obj_layer = obj_layer.unwrap();
 
-        let metrics = match crate::domain::kernel::parse::parse_bool(&mss.Get(peerRESTMetrics)) {
+        let metrics = match crate::domain::kernel::parse::parse_bool(&mss.get_value(PEER_REST_METRICS)) {
             Ok(v) => v,
             Err(err) => {
-                return (adminTypesStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
+                return (ADMIN_TYPES_STORAGE_INFO.new_json(), grid::new_remote_err(Some(&anyhow::Error::from(err))));
             }
         };
-        let info = objLayer.LocalStorageInfo(&Ctx::background(), metrics).await;
-        (adminTypesStorageInfo.NewJSONWith(Box::new(info)), None)
+        let info = obj_layer.local_storage_info(&Ctx::background(), metrics).await;
+        (ADMIN_TYPES_STORAGE_INFO.new_json_with(Box::new(info)), None)
     }
 
     // ServerInfoHandler - returns Server Info
-    pub async fn ServerInfoHandler(&self, params: &mut grid::MSS) -> (grid::JSON<admin_types::ServerProperties>, Option<grid::RemoteErr>) {
+    pub async fn server_info_handler(&self, params: &mut grid::MSS) -> (grid::JSON<admin_types::ServerProperties>, Option<grid::RemoteErr>) {
         let host = self.app.rt.local_node_name.read().clone();
-        let metrics = match crate::domain::kernel::parse::parse_bool(&params.Get(peerRESTMetrics)) {
+        let metrics = match crate::domain::kernel::parse::parse_bool(&params.get_value(PEER_REST_METRICS)) {
             Ok(v) => v,
             Err(err) => {
-                return (adminTypesServerProperties.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
+                return (ADMIN_TYPES_SERVER_PROPERTIES.new_json(), grid::new_remote_err(Some(&anyhow::Error::from(err))));
             }
         };
-        let info = getLocalServerProperty(self.app, self.app.rt.endpoints.read().clone(), Some(host.as_str()), metrics).await;
-        (adminTypesServerProperties.NewJSONWith(Box::new(info)), None)
+        let info = get_local_server_property(self.app, self.app.rt.endpoints.read().clone(), Some(host.as_str()), metrics).await;
+        (ADMIN_TYPES_SERVER_PROPERTIES.new_json_with(Box::new(info)), None)
     }
 
     // GetCPUsHandler - returns CPU info.
-    pub(crate) async fn GetCPUsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::CPUs>, Option<grid::RemoteErr>) {
-        let info = admin_types::GetCPUs(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (adminTypesCPUs.NewJSONWith(Box::new(info)), None)
+    pub(crate) async fn get_cp_us_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::CPUs>, Option<grid::RemoteErr>) {
+        let info = admin_types::get_cp_us(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (ADMIN_TYPES_CP_US.new_json_with(Box::new(info)), None)
     }
 
     // GetNetInfoHandler - returns network information.
-    pub(crate) async fn GetNetInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::NetInfo>, Option<grid::RemoteErr>) {
-        let info = admin_types::GetNetInfo(&self.app.rt.local_node_name.read(), &self.app.infra.internode_interface.read());
-        (adminTypesNetInfo.NewJSONWith(Box::new(info)), None)
+    pub(crate) async fn get_net_info_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::NetInfo>, Option<grid::RemoteErr>) {
+        let info = admin_types::get_net_info(&self.app.rt.local_node_name.read(), &self.app.infra.internode_interface.read());
+        (ADMIN_TYPES_NET_INFO.new_json_with(Box::new(info)), None)
     }
 
     // GetPartitionsHandler - returns disk partition information.
-    pub(crate) async fn GetPartitionsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::Partitions>, Option<grid::RemoteErr>) {
-        let info = admin_types::GetPartitions(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (adminTypesPartitions.NewJSONWith(Box::new(info)), None)
+    pub(crate) async fn get_partitions_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::Partitions>, Option<grid::RemoteErr>) {
+        let info = admin_types::get_partitions(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (ADMIN_TYPES_PARTITIONS.new_json_with(Box::new(info)), None)
     }
 
     // GetOSInfoHandler - returns operating system's information.
-    pub(crate) async fn GetOSInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::OSInfo>, Option<grid::RemoteErr>) {
-        let info = admin_types::GetOSInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (adminTypesOSInfo.NewJSONWith(Box::new(info)), None)
+    pub(crate) async fn get_os_info_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::OSInfo>, Option<grid::RemoteErr>) {
+        let info = admin_types::get_os_info(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (ADMIN_TYPES_OS_INFO.new_json_with(Box::new(info)), None)
     }
 
     // GetProcInfoHandler - returns this s3.lite process information.
-    pub(crate) async fn GetProcInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::ProcInfo>, Option<grid::RemoteErr>) {
-        let info = admin_types::GetProcInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (adminTypesProcInfo.NewJSONWith(Box::new(info)), None)
+    pub(crate) async fn get_proc_info_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::ProcInfo>, Option<grid::RemoteErr>) {
+        let info = admin_types::get_proc_info(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (ADMIN_TYPES_PROC_INFO.new_json_with(Box::new(info)), None)
     }
 
     // GetMemInfoHandler - returns memory information.
-    pub(crate) async fn GetMemInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::MemInfo>, Option<grid::RemoteErr>) {
-        let info = admin_types::GetMemInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (adminTypesMemInfo.NewJSONWith(Box::new(info)), None)
+    pub(crate) async fn get_mem_info_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::MemInfo>, Option<grid::RemoteErr>) {
+        let info = admin_types::get_mem_info(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (ADMIN_TYPES_MEM_INFO.new_json_with(Box::new(info)), None)
     }
 
     // GetMetricsHandler - returns server metrics.
-    pub(crate) async fn GetMetricsHandler(&self, v: &mut grid::URLValues) -> (grid::JSON<realtimeMetrics>, Option<grid::RemoteErr>) {
-        let values = v.Values();
+    pub(crate) async fn get_metrics_handler(&self, v: &mut grid::URLValues) -> (grid::JSON<RealtimeMetrics>, Option<grid::RemoteErr>) {
+        let values = v.get_all_values();
         let types: admin_types::MetricType;
-        let t = values.Get(peerRESTMetricsTypes).parse::<u64>().unwrap_or(0);
+        let t = values.get_value(PEER_REST_METRICS_TYPES).parse::<u64>().unwrap_or(0);
         if t != 0 {
             types = admin_types::MetricType(t);
         } else {
-            types = admin_types::MetricsAll;
+            types = admin_types::METRICS_ALL;
         }
 
-        let mut diskMap: HashSet<String> = HashSet::new();
-        for disk in values.0.get(peerRESTDisk).cloned().unwrap_or_default() {
-            diskMap.insert(disk);
+        let mut disk_map: HashSet<String> = HashSet::new();
+        for disk in values.0.get(PEER_REST_DISK).cloned().unwrap_or_default() {
+            disk_map.insert(disk);
         }
 
-        let mut hostMap: HashSet<String> = HashSet::new();
-        for host in values.0.get(peerRESTHost).cloned().unwrap_or_default() {
-            hostMap.insert(host);
+        let mut host_map: HashSet<String> = HashSet::new();
+        for host in values.0.get(PEER_REST_HOST).cloned().unwrap_or_default() {
+            host_map.insert(host);
         }
 
-        let info = collectLocalMetrics(self.app, types, &collectMetricsOpts {
-            disks: diskMap,
-            hosts: hostMap,
-            jobID: values.Get(peerRESTJobID),
-            depID: values.Get(peerRESTDepID),
+        let info = collect_local_metrics(self.app, types, &CollectMetricsOpts {
+            disks: disk_map,
+            hosts: host_map,
+            job_id: values.get_value(PEER_REST_JOB_ID),
+            dep_id: values.get_value(PEER_REST_DEP_ID),
         }).await;
-        (adminTypesRealtimeMetrics.NewJSONWith(Box::new(info)), None)
+        (ADMIN_TYPES_REALTIME_METRICS.new_json_with(Box::new(info)), None)
     }
 }
 

@@ -5,15 +5,15 @@ use s3lite_ctx::Ctx;
 use crate::internal::hash;
 use super::*;
 
-impl erasureServerPools {
-    pub fn IsDecommissionRunning(&self) -> bool {
+impl ErasureServerPools {
+    pub fn is_decommission_running(&self) -> bool {
         // z.poolMetaMutex.RLock() -- poolMeta is guarded by its own lock here
-        let meta = self.poolMeta.read();
-        for pool in &meta.Pools {
-            if pool.Decommission.is_some() &&
-                !pool.Decommission.as_ref().unwrap().Complete &&
-                !pool.Decommission.as_ref().unwrap().Failed &&
-                !pool.Decommission.as_ref().unwrap().Canceled {
+        let meta = self.pool_meta.read();
+        for pool in &meta.pools {
+            if pool.decommission.is_some() &&
+                !pool.decommission.as_ref().unwrap().complete &&
+                !pool.decommission.as_ref().unwrap().failed &&
+                !pool.decommission.as_ref().unwrap().canceled {
                 return true;
             }
         }
@@ -21,119 +21,119 @@ impl erasureServerPools {
         false
     }
 
-    pub(crate) async fn decommissionObject(&self, ctx: &Ctx, idx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
-        let objInfo = gr.ObjInfo.clone();
+    pub(crate) async fn decommission_object(&self, ctx: &Ctx, idx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
+        let obj_info = gr.obj_info.clone();
 
         let err: Result<()> = async {
-            let actualSize = objInfo.GetActualSize()?;
+            let actual_size = obj_info.get_actual_size()?;
 
-            if objInfo.isMultipart() {
+            if obj_info.is_multipart() {
                 // Completion repeats this check under the object write lock.
-                self.checkDataMovementCopies(ctx, bucket, &encodeDirObject(&objInfo.Name), ObjectOptions {
-                    VersionID: objInfo.VersionID.clone(), MTime: objInfo.ModTime, SrcPoolIdx: idx as i32,
+                self.check_data_movement_copies(ctx, bucket, &encode_dir_object(&obj_info.name), ObjectOptions {
+                    version_id: obj_info.version_id.clone(), m_time: obj_info.mod_time, src_pool_idx: idx as i32,
                     ..Default::default()
                 }).await?;
-                let res = match self.NewMultipartUpload(ctx, bucket, &objInfo.Name, ObjectOptions {
-                    VersionID: objInfo.VersionID.clone(),
-                    UserDefined: migrationObjectMetadata(&objInfo),
-                    NoAuditLog: true,
-                    SrcPoolIdx: idx as i32,
-                    DataMovement: true,
+                let res = match self.new_multipart_upload(ctx, bucket, &obj_info.name, ObjectOptions {
+                    version_id: obj_info.version_id.clone(),
+                    user_defined: migration_object_metadata(&obj_info),
+                    no_audit_log: true,
+                    src_pool_idx: idx as i32,
+                    data_movement: true,
                     ..Default::default()
                 }).await {
                     Ok(res) => res,
                     Err(err) => {
-                        return Err(wrapErr(format!("decommissionObject: NewMultipartUpload() {err}"), err));
+                        return Err(wrap_err(format!("decommissionObject: NewMultipartUpload() {err}"), err));
                     }
                 };
                 // defer z.AbortMultipartUpload(ctx, bucket, objInfo.Name, res.UploadID, ObjectOptions{NoAuditLog: true})
                 let inner: Result<()> = async {
-                    let mut parts: Vec<CompletePart> = vec![CompletePart::default(); objInfo.Parts.len()];
-                    for (i, part) in objInfo.Parts.iter().enumerate() {
-                        let hr = match hash::NewReader(ctx, Box::new(rebalanceSrcReader::new(gr, part.Size)), part.Size, "", "", part.ActualSize) {
+                    let mut parts: Vec<CompletePart> = vec![CompletePart::default(); obj_info.parts.len()];
+                    for (i, part) in obj_info.parts.iter().enumerate() {
+                        let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, part.size)), part.size, "", "", part.actual_size) {
                             Ok(hr) => Arc::new(hr),
                             Err(err) => {
                                 return Err(anyhow!("decommissionObject: hash.NewReader() {err}"));
                             }
                         };
-                        let partIndex = part.Index.clone();
-                        let pi = match self.PutObjectPart(ctx, bucket, &objInfo.Name, &res.UploadID,
-                            part.Number as i32,
-                            &mut NewPutObjReader(hr),
+                        let part_index = part.index.clone();
+                        let pi = match self.put_object_part(ctx, bucket, &obj_info.name, &res.upload_id,
+                            part.number as i32,
+                            &mut new_put_obj_reader(hr),
                             ObjectOptions {
-                                PreserveETag: part.ETag.clone(), // Preserve original ETag to ensure same metadata.
-                                IndexCB: Some(Arc::new(move || {
-                                    partIndex.clone() // Preserve part Index to ensure decompression works.
+                                preserve_e_tag: part.e_tag.clone(), // Preserve original ETag to ensure same metadata.
+                                index_cb: Some(Arc::new(move || {
+                                    part_index.clone() // Preserve part Index to ensure decompression works.
                                 })),
-                                NoAuditLog: true,
+                                no_audit_log: true,
                                 ..Default::default()
                             }).await {
                             Ok(pi) => pi,
                             Err(err) => {
-                                return Err(wrapErr(format!("decommissionObject: PutObjectPart() {err}"), err));
+                                return Err(wrap_err(format!("decommissionObject: PutObjectPart() {err}"), err));
                             }
                         };
                         parts[i] = CompletePart {
-                            ETag: pi.ETag,
-                            PartNumber: pi.PartNumber,
-                            ChecksumCRC32: pi.ChecksumCRC32,
-                            ChecksumCRC32C: pi.ChecksumCRC32C,
-                            ChecksumSHA256: pi.ChecksumSHA256,
-                            ChecksumSHA1: pi.ChecksumSHA1,
+                            e_tag: pi.e_tag,
+                            part_number: pi.part_number,
+                            checksum_crc32: pi.checksum_crc32,
+                            checksum_crc32_c: pi.checksum_crc32_c,
+                            checksum_sha256: pi.checksum_sha256,
+                            checksum_sha1: pi.checksum_sha1,
                             ..Default::default()
                         };
                     }
-                    let r = self.CompleteMultipartUpload(ctx, bucket, &objInfo.Name, &res.UploadID, parts, ObjectOptions {
-                        VersionID: objInfo.VersionID.clone(),
-                        SrcPoolIdx: idx as i32,
-                        DataMovement: true,
-                        MTime: objInfo.ModTime,
-                        NoAuditLog: true,
+                    let r = self.complete_multipart_upload(ctx, bucket, &obj_info.name, &res.upload_id, parts, ObjectOptions {
+                        version_id: obj_info.version_id.clone(),
+                        src_pool_idx: idx as i32,
+                        data_movement: true,
+                        m_time: obj_info.mod_time,
+                        no_audit_log: true,
                         ..Default::default()
                     }).await;
                     match r {
-                        Err(err) => Err(wrapErr(format!("decommissionObject: CompleteMultipartUpload() {err}"), err)),
+                        Err(err) => Err(wrap_err(format!("decommissionObject: CompleteMultipartUpload() {err}"), err)),
                         Ok(_) => Ok(()),
                     }
                 }.await;
-                let _ = self.AbortMultipartUpload(ctx, bucket, &objInfo.Name, &res.UploadID, ObjectOptions { NoAuditLog: true, ..Default::default() }).await;
+                let _ = self.abort_multipart_upload(ctx, bucket, &obj_info.name, &res.upload_id, ObjectOptions { no_audit_log: true, ..Default::default() }).await;
                 return inner;
             }
 
-            let hr = match hash::NewReader(ctx, Box::new(rebalanceSrcReader::new(gr, -1)), objInfo.Size, "", "", actualSize) {
+            let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, -1)), obj_info.size, "", "", actual_size) {
                 Ok(hr) => Arc::new(hr),
                 Err(err) => {
                     return Err(anyhow!("decommissionObject: hash.NewReader() {err}"));
                 }
             };
 
-            let idx0 = objInfo.Parts[0].Index.clone();
-            let r = self.PutObject(ctx,
+            let idx0 = obj_info.parts[0].index.clone();
+            let r = self.put_object(ctx,
                 bucket,
-                &objInfo.Name,
-                &mut NewPutObjReader(hr),
+                &obj_info.name,
+                &mut new_put_obj_reader(hr),
                 ObjectOptions {
-                    DataMovement: true,
-                    SrcPoolIdx: idx as i32,
-                    VersionID: objInfo.VersionID.clone(),
-                    MTime: objInfo.ModTime,
-                    UserDefined: migrationObjectMetadata(&objInfo),
-                    PreserveETag: objInfo.ETag.clone(), // Preserve original ETag to ensure same metadata.
-                    IndexCB: Some(Arc::new(move || {
+                    data_movement: true,
+                    src_pool_idx: idx as i32,
+                    version_id: obj_info.version_id.clone(),
+                    m_time: obj_info.mod_time,
+                    user_defined: migration_object_metadata(&obj_info),
+                    preserve_e_tag: obj_info.e_tag.clone(), // Preserve original ETag to ensure same metadata.
+                    index_cb: Some(Arc::new(move || {
                         idx0.clone() // Preserve part Index to ensure decompression works.
                     })),
-                    NoAuditLog: true,
+                    no_audit_log: true,
                     ..Default::default()
                 }).await;
             match r {
-                Err(err) => Err(wrapErr(format!("decommissionObject: PutObject() {err}"), err)),
+                Err(err) => Err(wrap_err(format!("decommissionObject: PutObject() {err}"), err)),
                 Ok(_) => Ok(()),
             }
         }.await;
 
         // defer func() { gr.Close(); auditLogDecom(...) }()
-        let _ = gr.Close(); // Go ignores the returned error
-        auditLogDecom(&self.deps.rt, ctx, "DecomCopyData", &objInfo.Bucket, &objInfo.Name, &objInfo.VersionID, err.as_ref().err()).await;
+        let _ = gr.close(); // Go ignores the returned error
+        audit_log_decom(&self.deps.rt, ctx, "DecomCopyData", &obj_info.bucket, &obj_info.name, &obj_info.version_id, err.as_ref().err()).await;
         err
     }
 }
@@ -141,57 +141,57 @@ impl erasureServerPools {
 // versionsSorter sorts FileInfo slices by version.
 //
 //msgp:ignore versionsSorter
-pub(crate) struct versionsSorter<'a>(pub &'a mut Vec<FileInfo>);
+pub(crate) struct VersionsSorter<'a>(pub &'a mut Vec<FileInfo>);
 
-impl<'a> versionsSorter<'a> {
+impl<'a> VersionsSorter<'a> {
     pub fn reverse(&mut self) {
-        self.0.sort_by(|i, j| i.ModTime.cmp(&j.ModTime));
+        self.0.sort_by(|i, j| i.mod_time.cmp(&j.mod_time));
     }
 }
 
 
 // Go: fmt.Errorf("...: %w", err). The message carries the cause, and the typed cause stays reachable for errors.As/Is
 // (isDataMovementSuperseded, isErrObjectNotFound, ...): `anyhow!("{}", err)` would flatten it to a string.
-fn wrapErr(msg: String, err: Error) -> Error {
+fn wrap_err(msg: String, err: Error) -> Error {
     err.context(msg)
 }
 
-impl erasureObjects {
-    pub(crate) async fn listObjectsToDecommission(&self, ctx: &Ctx, bi: &decomBucketInfo, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
+impl ErasureObjects {
+    pub(crate) async fn list_objects_to_decommission(&self, ctx: &Ctx, bi: &DecomBucketInfo, fn_: Arc<dyn Fn(MetaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
-        let (disks, _) = set.getOnlineDisksWithHealing(false).await;
+        let (disks, _) = set.get_online_disks_with_healing(false).await;
         if disks.is_empty() {
-            return Err(anyhow!("no online drives found for set with endpoints {}", set.getEndpoints().iter().map(s3lite_types::cmd::Endpoint::String).collect::<Vec<_>>().join(",")));
+            return Err(anyhow!("no online drives found for set with endpoints {}", set.get_endpoints().iter().map(s3lite_types::cmd::Endpoint::string).collect::<Vec<_>>().join(",")));
         }
 
         // However many we ask, versions must exist on ~50%
-        let listingQuorum = set.setDriveCount.div_ceil(2) as i32;
+        let listing_quorum = set.set_drive_count.div_ceil(2) as i32;
 
         // How to resolve partial results.
-        let mut resolver = metadataResolutionParams {
-            dirQuorum: listingQuorum, // make sure to capture all quorum ratios
-            objQuorum: listingQuorum, // make sure to capture all quorum ratios
-            bucket: bi.Name.clone(),
+        let mut resolver = MetadataResolutionParams {
+            dir_quorum: listing_quorum, // make sure to capture all quorum ratios
+            obj_quorum: listing_quorum, // make sure to capture all quorum ratios
+            bucket: bi.name.clone(),
             ..Default::default()
         };
 
         let fn_agreed = fn_.clone();
         let fn_partial = fn_.clone();
         
-        listPathRaw(ctx, listPathRawOptions {
+        list_path_raw(ctx, ListPathRawOptions {
             disks: disks,
-            bucket: bi.Name.clone(),
-            path: bi.Prefix.clone(),
+            bucket: bi.name.clone(),
+            path: bi.prefix.clone(),
             recursive: true,
-            forwardTo: String::new(),
-            minDisks: listingQuorum,
-            reportNotFound: false,
+            forward_to: String::new(),
+            min_disks: listing_quorum,
+            report_not_found: false,
             // The callback blocks the lister until a worker ticket is available (Go: wk.Take() inside the callback),
             // so the walk only ends after every entry it found has been taken by a worker.
-            agreed: Some(Box::new(move |entry: metaCacheEntry| -> futures::future::BoxFuture<'static, ()> {
+            agreed: Some(Box::new(move |entry: MetaCacheEntry| -> futures::future::BoxFuture<'static, ()> {
                 fn_agreed(entry)
             })),
-            partial: Some(Box::new(move |entries: &mut metaCacheEntries, _: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> {
+            partial: Some(Box::new(move |entries: &mut MetaCacheEntries, _: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> {
                 let (entry, ok) = entries.resolve(&mut resolver);
                 if ok
                     && let Some(entry) = entry {
@@ -205,7 +205,7 @@ impl erasureObjects {
     }
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // decommissionPool moves bucket bi out of pool idx. A key below another key
     // ("k/b" under "k") is a directory inside the directory of that key, and the
     // listing does not descend into the directory of an object: a walk sees "k/b"
@@ -213,13 +213,13 @@ impl erasureServerPools {
     // source versions, so each pass moves the keys that the previous one
     // uncovered. Each repeat needs a version removed from the pool, which takes
     // no new writes, so the repeats end.
-    pub(crate) async fn decommissionPool(&self, ctx: &Ctx, idx: usize, pool: &Arc<erasureSets>, bi: &decomBucketInfo) -> Result<()> {
+    pub(crate) async fn decommission_pool(&self, ctx: &Ctx, idx: usize, pool: &Arc<ErasureSets>, bi: &DecomBucketInfo) -> Result<()> {
         loop {
-            if let Some(err) = ctx_Err(ctx) {
+            if let Some(err) = context_error(ctx) {
                 return Err(err);
             }
-            let r = self.decommissionPoolWalk(ctx, idx, pool, bi).await;
-            if let Some(err) = ctx_Err(ctx) {
+            let r = self.decommission_pool_walk(ctx, idx, pool, bi).await;
+            if let Some(err) = context_error(ctx) {
                 return Err(err);
             }
             match r {

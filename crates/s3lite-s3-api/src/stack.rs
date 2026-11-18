@@ -12,7 +12,7 @@ use axum::response::Response;
 use http::{HeaderName, HeaderValue};
 use s3lite_services::cmd::AppState;
 use s3lite_services::internal::logger;
-use s3lite_types::reloc::api_errors::{ErrInternalError, ErrServerNotInitialized};
+use s3lite_types::reloc::api_errors::{ERR_INTERNAL_ERROR, ERR_SERVER_NOT_INITIALIZED};
 use s3s::service::S3Service;
 use std::any::Any;
 use std::convert::Infallible;
@@ -91,19 +91,19 @@ fn response_of(resp: s3s::HttpResponse) -> Response {
 
 /// s3s failed in a way that has no S3 error (a broken connection while it read the body).
 fn failed(err: &s3s::HttpError) -> Response {
-    logger::Info(&format!("s3s failed: {err}"), &[]);
-    errdoc::of_code(ErrInternalError)
+    logger::info(&format!("s3s failed: {err}"), &[]);
+    errdoc::of_code(ERR_INTERNAL_ERROR)
 }
 
 /// A panic of a handler: logged with its backtrace, answered as an S3 `InternalError` (a service that is not installed
 /// yet is a 503 `ServerNotInitialized`, as in the old chain).
 fn panicked(payload: Box<dyn Any + Send>) -> Response {
     if let Some(not_ready) = s3lite_services::cmd::NotInitialized::from_payload(payload.as_ref()) {
-        logger::Info(&format!("request refused: {not_ready}"), &[]);
-        return errdoc::of_code(ErrServerNotInitialized);
+        logger::info(&format!("request refused: {not_ready}"), &[]);
+        return errdoc::of_code(ERR_SERVER_NOT_INITIALIZED);
     }
     let text = payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()));
     let stack = std::backtrace::Backtrace::force_capture();
-    logger::Error(&format!("panic: {}\n{stack}", text.unwrap_or_default()), &[]);
-    errdoc::of_code(ErrInternalError)
+    logger::error(&format!("panic: {}\n{stack}", text.unwrap_or_default()), &[]);
+    errdoc::of_code(ERR_INTERNAL_ERROR)
 }

@@ -11,23 +11,23 @@ use super::*;
 
 impl BatchJobKeyRotateV1 {
     // Start the batch key rottion job, resumes if there was a pending job via "job.ID"
-    pub async fn Start(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
-        let api: &dyn ObjectLayer = &*apiArc;
+    pub async fn start(&self, ctx: &Ctx, api_arc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
+        let api: &dyn ObjectLayer = &*api_arc;
         let r = Arc::new(self.clone());
-        let mut riBox = Box::new(batchJobInfo {
-            JobID: job.ID.clone(),
-            JobType: job.Type().to_string(),
-            StartTime: job.Started,
+        let mut ri_box = Box::new(BatchJobInfo {
+            job_id: job.id.clone(),
+            job_type: job.type_().to_string(),
+            start_time: job.started,
             ..Default::default()
         });
-        let ri = batchJobInfoRef(&mut *riBox as *mut batchJobInfo);
-        if let Err(err) = ri.get().loadOrInit(ctx, api, &job).await {
-            return Err(batchUnavailable("loading job progress", Some(err)).unwrap());
+        let ri = BatchJobInfoRef(&mut *ri_box as *mut BatchJobInfo);
+        if let Err(err) = ri.get().load_or_init(ctx, api, &job).await {
+            return Err(batch_unavailable("loading job progress", Some(err)).unwrap());
         }
-        if ri.get().Complete {
+        if ri.get().complete {
             return Ok(());
         }
-        let (done, err) = ri.get().startAuthorized(app, ctx, api, &job).await;
+        let (done, err) = ri.get().start_authorized(app, ctx, api, &job).await;
         if let Some(err) = err {
             return Err(err);
         }
@@ -35,54 +35,54 @@ impl BatchJobKeyRotateV1 {
             return Ok(());
         }
 
-        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
-        let lastObject = ri.get().Object.clone();
+        app.batch.batch_jobs_metrics.save(&job.id, ri.get());
+        let last_object = ri.get().object.clone();
 
-        let mut retryAttempts = job.KeyRotate.as_ref().unwrap().Flags.Retry.Attempts;
-        if retryAttempts <= 0 {
-            retryAttempts = batchKeyRotateJobDefaultRetries;
+        let mut retry_attempts = job.key_rotate.as_ref().unwrap().flags.retry.attempts;
+        if retry_attempts <= 0 {
+            retry_attempts = BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES;
         }
-        let mut delay = job.KeyRotate.as_ref().unwrap().Flags.Retry.Delay;
+        let mut delay = job.key_rotate.as_ref().unwrap().flags.retry.delay;
         if delay <= 0 {
-            delay = batchKeyRotateJobDefaultRetryDelay;
+            delay = BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY;
         }
 
-        let filter = r.Flags.Filter.clone();
-        let selectObj = move |info: FileInfo| -> bool {
-            if filter.OlderThan > 0 && batchRotateSinceNs(info.ModTime) < filter.OlderThan {
+        let filter = r.flags.filter.clone();
+        let select_obj = move |info: FileInfo| -> bool {
+            if filter.older_than > 0 && batch_rotate_since_ns(info.mod_time) < filter.older_than {
                 // skip all objects that are newer than specified older duration
                 return false;
             }
 
-            if filter.NewerThan > 0 && batchRotateSinceNs(info.ModTime) >= filter.NewerThan {
+            if filter.newer_than > 0 && batch_rotate_since_ns(info.mod_time) >= filter.newer_than {
                 // skip all objects that are older than specified newer duration
                 return false;
             }
 
-            if !batchRotateIsZero(&filter.CreatedAfter) && filter.CreatedAfter < info.ModTime {
+            if !batch_rotate_is_zero(&filter.created_after) && filter.created_after < info.mod_time {
                 // skip all objects that are created before the specified time.
                 return false;
             }
 
-            if !batchRotateIsZero(&filter.CreatedBefore) && filter.CreatedBefore > info.ModTime {
+            if !batch_rotate_is_zero(&filter.created_before) && filter.created_before > info.mod_time {
                 // skip all objects that are created after the specified time.
                 return false;
             }
 
-            if !filter.Tags.is_empty() {
+            if !filter.tags.is_empty() {
                 // Only parse object tags if tags filter is specified.
-                let mut tagMap: HashMap<String, String> = HashMap::new();
-                let tagStr = info.Metadata.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
-                if !tagStr.is_empty() {
-                    let Ok(t) = tags::ParseObjectTags(&tagStr) else {
+                let mut tag_map: HashMap<String, String> = HashMap::new();
+                let tag_str = info.metadata.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default();
+                if !tag_str.is_empty() {
+                    let Ok(t) = tags::parse_object_tags(&tag_str) else {
                         return false;
                     };
-                    tagMap = t.ToMap();
+                    tag_map = t.to_map();
                 }
 
-                for kv in filter.Tags.iter() {
-                    for (t, v) in tagMap.iter() {
-                        if kv.Match(&BatchJobKV { Key: t.clone(), Value: v.clone(), ..Default::default() }) {
+                for kv in filter.tags.iter() {
+                    for (t, v) in tag_map.iter() {
+                        if kv.match_(&BatchJobKV { key: t.clone(), value: v.clone(), ..Default::default() }) {
                             return true;
                         }
                     }
@@ -92,14 +92,14 @@ impl BatchJobKeyRotateV1 {
                 return false;
             }
 
-            if !filter.Metadata.is_empty() {
-                for kv in filter.Metadata.iter() {
-                    for (k, v) in info.Metadata.iter() {
-                        if !stringsHasPrefixFold(k, "x-amz-meta-") && !isStandardHeader(k) {
+            if !filter.metadata.is_empty() {
+                for kv in filter.metadata.iter() {
+                    for (k, v) in info.metadata.iter() {
+                        if !strings_has_prefix_fold(k, "x-amz-meta-") && !is_standard_header(k) {
                             continue;
                         }
                         // We only need to match x-amz-meta or standardHeaders
-                        if kv.Match(&BatchJobKV { Key: k.clone(), Value: v.clone(), ..Default::default() }) {
+                        if kv.match_(&BatchJobKV { key: k.clone(), value: v.clone(), ..Default::default() }) {
                             return true;
                         }
                     }
@@ -108,48 +108,48 @@ impl BatchJobKeyRotateV1 {
                 // None of the provided metadata filters match skip the object.
                 return false;
             }
-            if !filter.KMSKeyID.is_empty()
-                && let Some(v) = info.Metadata.get(xhttp::AmzServerSideEncryptionKmsID)
-                    && v.strip_prefix(crypto::ARNPrefix).unwrap_or(v) != filter.KMSKeyID {
+            if !filter.kms_key_id.is_empty()
+                && let Some(v) = info.metadata.get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID)
+                    && v.strip_prefix(crypto::ARN_PREFIX).unwrap_or(v) != filter.kms_key_id {
                         return false;
                     }
             true
         };
 
-        let workerSize: i64 = env::Get("_S3LITE_BATCH_KEYROTATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
+        let worker_size: i64 = env::get_value("_S3LITE_BATCH_KEYROTATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
 
         // invalid worker size.
-        let wk = Arc::new(workers::New(workerSize)?);
+        let wk = Arc::new(workers::new(worker_size)?);
 
         let ctx = ctx.child();
         // defer cancelCause.cancel_with_cause(nil) -- called before each return below
-        let cancelCause = ctx.clone();
+        let cancel_cause = ctx.clone();
         // refuse ends the job for its submitter: record why before stopping.
         let refuse = {
-            let cancelCause = cancelCause.clone();
+            let cancel_cause = cancel_cause.clone();
             Arc::new(move |err: Error| {
-                if isBatchJobUnavailable(&err) {
+                if is_batch_job_unavailable(&err) {
                     ri.get().pause(&err);
                 } else {
                     ri.get().refuse(&err);
                 }
-                cancelCause.cancel_with_cause(Some(err));
+                cancel_cause.cancel_with_cause(Some(err));
             })
         };
-        let progress = Arc::new(newBatchProgress(ri.0, r.Bucket.clone()));
+        let progress = Arc::new(new_batch_progress(ri.0, r.bucket.clone()));
 
-        let (resultsTx, mut results) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
+        let (results_tx, mut results) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
         if let Err(err) = api
-            .Walk(&ctx, BucketPrefix::new(&r.Bucket, &r.Prefix), resultsTx, WalkOptions { Marker: lastObject.clone(), Filter: Some(Arc::new(selectObj)), ..Default::default() })
+            .walk(&ctx, BucketPrefix::new(&r.bucket, &r.prefix), results_tx, WalkOptions { marker: last_object.clone(), filter: Some(Arc::new(select_obj)), ..Default::default() })
             .await
         {
-            let cause = batchListingError(err).unwrap();
-            if isBatchJobUnavailable(&cause) {
-                let res = ri.get().savePaused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
-                cancelCause.cancel_with_cause(None);
+            let cause = batch_listing_error(err).unwrap();
+            if is_batch_job_unavailable(&cause) {
+                let res = ri.get().save_paused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
+                cancel_cause.cancel_with_cause(None);
                 return res;
             }
-            cancelCause.cancel_with_cause(None);
+            cancel_cause.cancel_with_cause(None);
             return Err(cause);
         }
         let job = Arc::new(job);
@@ -159,76 +159,76 @@ impl BatchJobKeyRotateV1 {
                 // Refused or canceled: schedule nothing more.
                 continue;
             }
-            if let Some(err) = res.Err {
+            if let Some(err) = res.err {
                 failed = true;
-                batchLogIf(&ctx, Some(&err), &[]);
-                cancelCause.cancel_with_cause(batchListingError(err));
+                batch_log_if(&ctx, Some(&err), &[]);
+                cancel_cause.cancel_with_cause(batch_listing_error(err));
                 continue;
             }
-            let result = res.Item;
-            if !batchResumeAfter(&lastObject, &result.Name) {
+            let result = res.item;
+            if !batch_resume_after(&last_object, &result.name) {
                 // Completed by the run that set the cursor.
                 continue;
             }
-            let sseKMS = crypto::S3KMS.IsEncrypted(&result.UserDefined);
-            let sseS3 = crypto::S3.IsEncrypted(&result.UserDefined);
-            if !sseKMS && !sseS3 {
+            let sse_kms = crypto::S3KMS.is_encrypted(&result.user_defined);
+            let sse_s3 = crypto::S3.is_encrypted(&result.user_defined);
+            if !sse_kms && !sse_s3 {
                 // neither sse-s3 nor sse-kms disallowed
                 continue;
             }
             let seq = progress.begin();
-            wk.Take().await;
+            wk.take().await;
             let wk = wk.clone();
             let r = r.clone();
             let ctx = ctx.clone();
-            let apiArc = apiArc.clone();
+            let api_arc = api_arc.clone();
             let job = job.clone();
             let progress = progress.clone();
             let refuse = refuse.clone();
             tokio::spawn(async move {
                 // defer wk.Give() -- called at each exit below
-                let mut counts = batchCounts::default();
+                let mut counts = BatchCounts::default();
                 let mut attempts: i64 = 1;
-                while attempts <= retryAttempts {
-                    let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricKeyRotation, &job.ID, attempts);
-                    let mut err = r.KeyRotate(&ctx, &*apiArc, result.clone(), BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await.err();
+                while attempts <= retry_attempts {
+                    let stop_fn = app.batch.batch_jobs_metrics.trace(app, BATCH_JOB_METRIC_KEY_ROTATION, &job.id, attempts);
+                    let mut err = r.key_rotate(&ctx, &*api_arc, result.clone(), BatchActor { app, sub: job.submitter.as_ref().unwrap() }).await.err();
                     if let Some(e) = &err
-                        && s3lite_errkit::has(e, &errBatchRotateMoving) {
-                            err = batchUnavailable("object is being moved", err);
+                        && s3lite_errkit::has(e, &ERR_BATCH_ROTATE_MOVING) {
+                            err = batch_unavailable("object is being moved", err);
                         }
-                    stopFn(&result, err.as_ref());
+                    stop_fn(&result, err.as_ref());
                     let Some(err) = err else {
                         counts.objects = 1;
                         break;
                     };
-                    if isBatchJobStopped(&err) {
+                    if is_batch_job_stopped(&err) {
                         refuse(err);
-                        wk.Give();
+                        wk.give();
                         return;
                     }
-                    if isErrObjectLocked(&err) {
+                    if is_err_object_locked(&err) {
                         // Left as it is, not retried and not a failure.
-                        counts.versionsSkipped = 1;
+                        counts.versions_skipped = 1;
                         break;
                     }
                     if ctx.err().is_some() {
                         // Not done; a later run rotates it.
-                        wk.Give();
+                        wk.give();
                         return;
                     }
-                    batchLogIf(&ctx, Some(&err), &[]);
-                    if attempts >= retryAttempts {
-                        let auditOptions = AuditLogOptions {
-                            Event: "KeyRotate".to_string(),
-                            APIName: "StartBatchJob".to_string(),
-                            Bucket: result.Bucket.clone(),
-                            Object: result.Name.clone(),
-                            VersionID: result.VersionID.clone(),
-                            Error: err.to_string(),
+                    batch_log_if(&ctx, Some(&err), &[]);
+                    if attempts >= retry_attempts {
+                        let audit_options = AuditLogOptions {
+                            event: "KeyRotate".to_string(),
+                            api_name: "StartBatchJob".to_string(),
+                            bucket: result.bucket.clone(),
+                            object: result.name.clone(),
+                            version_id: result.version_id.clone(),
+                            error: err.to_string(),
                             ..Default::default()
                         };
-                        auditLogInternal(&app.rt, &ctx, auditOptions);
-                        counts.objectsFailed = 1;
+                        audit_log_internal(&app.rt, &ctx, audit_options);
+                        counts.objects_failed = 1;
                         break;
                     }
                     if delay > 0 {
@@ -237,21 +237,21 @@ impl BatchJobKeyRotateV1 {
                     }
                     attempts += 1;
                 }
-                progress.done(seq, result.Name.clone(), counts);
-                app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
+                progress.done(seq, result.name.clone(), counts);
+                app.batch.batch_jobs_metrics.save(&job.id, ri.get());
                 // persist in-memory state to disk after every 10secs.
-                if let Err(e) = ri.get().updateAfter(&ctx, &*apiArc, Duration::from_secs(10), &job).await {
-                    batchLogIf(&ctx, Some(&e), &[]);
+                if let Err(e) = ri.get().update_after(&ctx, &*api_arc, Duration::from_secs(10), &job).await {
+                    batch_log_if(&ctx, Some(&e), &[]);
                 }
 
-                let wait = app.batch.batch_config.read().KeyRotationWait();
+                let wait = app.batch.batch_config.read().key_rotation_wait();
                 if wait > Duration::from_secs(0) {
                     tokio::time::sleep(wait).await;
                 }
-                wk.Give();
+                wk.give();
             });
         }
-        wk.Wait().await;
+        wk.wait().await;
         let cause = ctx.cause_err();
         if !failed && cause.is_none() {
             // The walk ended: its last key is done.
@@ -259,79 +259,79 @@ impl BatchJobKeyRotateV1 {
         }
         if let Some(cause) = cause
             && !ri.get().refused() {
-                if isBatchJobUnavailable(&cause) {
-                    let res = ri.get().savePaused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
-                    cancelCause.cancel_with_cause(None);
+                if is_batch_job_unavailable(&cause) {
+                    let res = ri.get().save_paused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
+                    cancel_cause.cancel_with_cause(None);
                     return res;
                 }
                 // Stopped before the end: keep the work after the cursor pending.
-                app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
-                if let Err(e) = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await {
-                    batchLogIf(&ctx, Some(&e), &[]);
+                app.batch.batch_jobs_metrics.save(&job.id, ri.get());
+                if let Err(e) = ri.get().update_after(&GLOBAL_CONTEXT, api, Duration::from_secs(0), &job).await {
+                    batch_log_if(&ctx, Some(&e), &[]);
                 }
-                cancelCause.cancel_with_cause(None);
+                cancel_cause.cancel_with_cause(None);
                 return Err(cause);
             }
 
         if !ri.get().refused() {
             let rin = ri.get();
             let mu = rin.mu.write();
-            rin.Complete = !failed && rin.ObjectsFailed == 0;
-            rin.Failed = failed || rin.ObjectsFailed > 0;
+            rin.complete = !failed && rin.objects_failed == 0;
+            rin.failed = failed || rin.objects_failed > 0;
             drop(mu);
         }
-        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
+        app.batch.batch_jobs_metrics.save(&job.id, ri.get());
         // persist in-memory state to disk.
-        if let Err(e) = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await {
-            batchLogIf(&ctx, Some(&e), &[]);
+        if let Err(e) = ri.get().update_after(&GLOBAL_CONTEXT, api, Duration::from_secs(0), &job).await {
+            batch_log_if(&ctx, Some(&e), &[]);
         }
 
-        if let Err(err) = r.Notify(&app.repl, &GlobalContext, ri.get()).await {
-            batchLogIf(&ctx, Some(&anyhow!("unable to notify {err}")), &[]);
+        if let Err(err) = r.notify(&app.repl, &GLOBAL_CONTEXT, ri.get()).await {
+            batch_log_if(&ctx, Some(&anyhow!("unable to notify {err}")), &[]);
         }
-        cancelCause.cancel_with_cause(None);
+        cancel_cause.cancel_with_cause(None);
         Ok(())
     }
 }
 
 //msgp:ignore batchKeyRotationJobError
 #[derive(Debug, Clone, Default)]
-pub(crate) struct batchKeyRotationJobError {
-    pub Description: String,
+pub(crate) struct BatchKeyRotationJobError {
+    pub description: String,
 }
 
-impl batchKeyRotationJobError {
-    pub fn Error(&self) -> String {
-        self.Description.clone()
+impl BatchKeyRotationJobError {
+    pub fn error(&self) -> String {
+        self.description.clone()
     }
 }
 
-impl std::fmt::Display for batchKeyRotationJobError {
+impl std::fmt::Display for BatchKeyRotationJobError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
-impl std::error::Error for batchKeyRotationJobError {}
+impl std::error::Error for BatchKeyRotationJobError {}
 
 impl BatchJobKeyRotateV1 {
     // Validate validates the job definition input
-    pub async fn Validate(&self, cfg: &ConfigState, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn ensure_valid(&self, cfg: &ConfigState, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         let r = self;
         // if r == nil { return nil } -- receiver is never nil in Rust
 
-        if r.APIVersion != batchKeyRotateAPIVersion {
+        if r.api_version != BATCH_KEY_ROTATE_API_VERSION {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Bucket.is_empty() {
+        if r.bucket.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if let Err(err) = o.GetBucketInfo(ctx, &r.Bucket, BucketOptions::default()).await {
-            if isErrBucketNotFound(&err) {
-                return Err(batchKeyRotationJobError {
-                    Description: "The specified source bucket does not exist".to_string(),
+        if let Err(err) = o.get_bucket_info(ctx, &r.bucket, BucketOptions::default()).await {
+            if is_err_bucket_not_found(&err) {
+                return Err(BatchKeyRotationJobError {
+                    description: "The specified source bucket does not exist".to_string(),
                 }
                 .into());
             }
@@ -340,16 +340,16 @@ impl BatchJobKeyRotateV1 {
         if cfg.kms.is_none() {
             return Err(EncryptionError::KMSNotConfigured.into());
         }
-        r.Encryption.Validate(cfg).await?;
+        r.encryption.ensure_valid(cfg).await?;
 
-        for tag in r.Flags.Filter.Tags.iter() {
-            tag.Validate()?;
+        for tag in r.flags.filter.tags.iter() {
+            tag.ensure_valid()?;
         }
 
-        for meta in r.Flags.Filter.Metadata.iter() {
-            meta.Validate()?;
+        for meta in r.flags.filter.metadata.iter() {
+            meta.ensure_valid()?;
         }
 
-        r.Flags.Retry.Validate()
+        r.flags.retry.ensure_valid()
     }
 }

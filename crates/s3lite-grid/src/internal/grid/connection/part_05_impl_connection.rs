@@ -13,65 +13,65 @@ impl Connection {
     // It will close all active requests and streams.
     // caller *must* hold reconnectMu.
     pub async fn reconnected(self: &Arc<Self>) {
-        self.updateState(StateConnectionError);
+        self.update_state(STATE_CONNECTION_ERROR);
         self.reconnects.fetch_add(1, Ordering::SeqCst);
 
         // Drain the outQueue, so any blocked messages can be sent.
         // We keep the queue, but start draining it, if it gets full.
-        let stopDraining = CancellationToken::new();
-        let drain = tokio::spawn(drainOutQueue(self.clone(), stopDraining.clone()));
+        let stop_draining = CancellationToken::new();
+        let drain = tokio::spawn(drain_out_queue(self.clone(), stop_draining.clone()));
         // Close all active requests.
-        if debugReqs {
-            println!("{} Reconnected. Clearing outgoing.", self.String());
+        if DEBUG_REQS {
+            println!("{} Reconnected. Clearing outgoing.", self.string());
         }
-        self.outgoing.Range(|_key, client| {
+        self.outgoing.range(|_key, client| {
             client.close();
             true
         });
-        self.inStream.Range(|_key, value| {
+        self.in_stream.range(|_key, value| {
             value.close();
             true
         });
 
-        self.inStream.Clear();
-        self.outgoing.Clear();
+        self.in_stream.clear();
+        self.outgoing.clear();
 
         // Wait for existing to exit
-        self.handleMsgWg.Wait().await;
+        self.handle_msg_wg.wait().await;
 
         // defer: stop draining
-        stopDraining.cancel();
+        stop_draining.cancel();
         let _ = drain.await;
     }
 
-    pub fn updateState(&self, s: State) {
-        let _l = self.connChangeL.lock();
+    pub fn update_state(&self, s: State) {
+        let _l = self.conn_change_l.lock();
 
         // We may have reads that aren't locked, so update atomically.
-        let gotState = self.state.load(Ordering::SeqCst);
-        if gotState == StateShutdown || gotState == s {
+        let got_state = self.state.load(Ordering::SeqCst);
+        if got_state == STATE_SHUTDOWN || got_state == s {
             return;
         }
-        if s == StateConnected {
-            self.LastPong.store(unix_nano_now(), Ordering::SeqCst);
+        if s == STATE_CONNECTED {
+            self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
         }
         self.state.store(s, Ordering::SeqCst);
-        if debugPrint {
-            println!("{} updateState: {} -> {}", self.Local, gotState, s);
+        if DEBUG_PRINT {
+            println!("{} updateState: {} -> {}", self.local, got_state, s);
         }
-        self.connChange.notify_waiters();
+        self.conn_change.notify_waiters();
     }
 
     // monitorState will monitor the state of the connection and close the net.Conn if it changes.
-    pub(crate) async fn monitorState(&self, closer: ConnHandle, cancel: Ctx) {
+    pub(crate) async fn monitor_state(&self, closer: ConnHandle, cancel: Ctx) {
         loop {
-            let notified = self.connChange.notified();
+            let notified = self.conn_change.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            let newState = self.State();
-            if newState != StateConnected {
-                closer.Close();
-                cancel.cancel_with_cause(Some(errDisconnected()));
+            let new_state = self.state();
+            if new_state != STATE_CONNECTED {
+                closer.close();
+                cancel.cancel_with_cause(Some(err_disconnected()));
                 return;
             }
             // Unlock and wait for state change.
@@ -87,8 +87,8 @@ pub(crate) fn unix_nano_now() -> i64 {
 impl Connection {
     // handleMessages will handle incoming messages on conn.
     // caller *must* hold reconnectMu.
-    pub(crate) async fn handleMessages(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, closer: ConnHandle) {
-        self.updateState(StateConnected);
+    pub(crate) async fn handle_messages(self: &Arc<Self>, ctx: Ctx, conn: &mut NetConn, closer: ConnHandle) {
+        self.update_state(STATE_CONNECTED);
         let ctx = ctx.child();
         let cancel = ctx.clone();
         // defer cancel(ErrDisconnected)
@@ -99,24 +99,24 @@ impl Connection {
             let c2 = self.clone();
             let cl2 = closer.clone();
             let cancel2 = cancel.clone();
-            tokio::spawn(async move { c2.monitorState(cl2, cancel2).await })
+            tokio::spawn(async move { c2.monitor_state(cl2, cancel2).await })
         };
 
-        self.handleMsgWg.Add(2);
+        self.handle_msg_wg.add_entry(2);
         // c.reconnectMu.Unlock() (lock was taken by caller and forgotten)
         unsafe {
-            self.reconnectMu.force_unlock(parking_lot::lock_api::GuardSend::new());
+            self.reconnect_mu.force_unlock(parking_lot::lock_api::GuardSend::new());
         }
 
         // Start reader and writer
         let (rd, wr) = tokio::io::split(conn);
         let wr = Arc::new(tokio::sync::Mutex::new(wr));
-        let wrRef: ConnWriterRef<'_> = wr.clone();
+        let wr_ref: ConnWriterRef<'_> = wr.clone();
         tokio::join!(
-            self.readStream(ctx.clone(), rd, wrRef, closer.clone()),
-            self.writeStream(ctx.clone(), wr.clone(), closer.clone())
+            self.read_stream(ctx.clone(), rd, wr_ref, closer.clone()),
+            self.write_stream(ctx.clone(), wr.clone(), closer.clone())
         );
-        cancel.cancel_with_cause(Some(errDisconnected()));
+        cancel.cancel_with_cause(Some(err_disconnected()));
         mon.abort();
     }
 
@@ -124,92 +124,92 @@ impl Connection {
     // It will read messages and send them to c.handleMsg.
     // If an error occurs the cancel function will be called and conn be closed.
     // The function will block until the connection is closed or an error occurs.
-    pub(crate) async fn readStream<'a, S: tokio::io::AsyncRead + Unpin + Send>(
+    pub(crate) async fn read_stream<'a, S: tokio::io::AsyncRead + Unpin + Send>(
         self: &Arc<Self>,
         ctx: Ctx,
         conn: S,
-        ctrlW: ConnWriterRef<'a>,
+        ctrl_w: ConnWriterRef<'a>,
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
-        let r = std::panic::AssertUnwindSafe(self.readStreamLoop(ctx.clone(), conn, ctrlW, closer.clone())).catch_unwind().await;
+        let r = std::panic::AssertUnwindSafe(self.read_stream_loop(ctx.clone(), conn, ctrl_w, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = r {
-            gridLogIf(&ctx, anyhow!("handleMessages: panic recovered: {}", panicText(rec.as_ref())));
+            grid_log_if(&ctx, anyhow!("handleMessages: panic recovered: {}", panic_text(rec.as_ref())));
             // debug.PrintStack()
         }
-        ctx.cancel_with_cause(Some(errDisconnected()));
+        ctx.cancel_with_cause(Some(err_disconnected()));
         {
-            let _l = self.connChangeL.lock();
-            if self.state.compare_exchange(StateConnected, StateConnectionError, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                self.connChange.notify_waiters();
+            let _l = self.conn_change_l.lock();
+            if self.state.compare_exchange(STATE_CONNECTED, STATE_CONNECTION_ERROR, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                self.conn_change.notify_waiters();
             }
         }
-        closer.Close();
-        self.handleMsgWg.Done();
+        closer.close();
+        self.handle_msg_wg.done();
     }
 
     // readDataInto (closure in Go's readStream)
-    pub(super) async fn readDataInto<'a, S: tokio::io::AsyncRead + Unpin + Send>(&self, wsReader: &mut wsutil::Reader<'a, S>, mut dst: Vec<u8>, want: ws::OpCode) -> Result<Vec<u8>> {
+    pub(super) async fn read_data_into<'a, S: tokio::io::AsyncRead + Unpin + Send>(&self, ws_reader: &mut wsutil::Reader<'a, S>, mut dst: Vec<u8>, want: ws::OpCode) -> Result<Vec<u8>> {
         dst.truncate(0);
         loop {
-            let hdr = wsReader.NextFrame().await?;
-            if hdr.OpCode.IsControl() {
+            let hdr = ws_reader.next_frame().await?;
+            if hdr.op_code.is_control() {
                 // controlHandler(hdr, &wsReader)
-                wsReader.handleControl(hdr).await?;
+                ws_reader.handle_control(hdr).await?;
                 continue;
             }
-            if hdr.OpCode.0 & want.0 == 0 {
-                wsReader.Discard().await?;
+            if hdr.op_code.0 & want.0 == 0 {
+                ws_reader.discard().await?;
                 continue;
             }
-            if (dst.capacity() as i64) < hdr.Length + 1 {
+            if (dst.capacity() as i64) < hdr.length + 1 {
                 // Reserve only a bounded amount up front: the announced length is the peer's claim, readAllInto grows with the data.
-                dst = Vec::with_capacity(((hdr.Length + (hdr.Length >> 3)) as usize).min(ws::MaxPrealloc));
+                dst = Vec::with_capacity(((hdr.length + (hdr.length >> 3)) as usize).min(ws::MAX_PREALLOC));
             }
-            let mut length = hdr.Length;
-            if !hdr.Fin {
+            let mut length = hdr.length;
+            if !hdr.fin {
                 length = -1;
             }
             dst.truncate(0);
-            return readAllInto(dst, wsReader, length).await;
+            return read_all_into(dst, ws_reader, length).await;
         }
     }
 
-    pub(super) async fn readStreamLoop<'a, S: tokio::io::AsyncRead + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, conn: S, ctrlW: ConnWriterRef<'a>, closer: ConnHandle) {
-        let mut wsReader = wsutil::Reader::new(conn, self.side, Some(ctrlW));
+    pub(super) async fn read_stream_loop<'a, S: tokio::io::AsyncRead + Unpin + Send>(self: &Arc<Self>, ctx: Ctx, conn: S, ctrl_w: ConnWriterRef<'a>, closer: ConnHandle) {
+        let mut ws_reader = wsutil::Reader::new(conn, self.side, Some(ctrl_w));
 
         // Keep reusing the same buffer.
         let mut msg: Vec<u8> = Vec::new();
-        while self.state.load(Ordering::SeqCst) == StateConnected {
-            if msg.capacity() > readBufferSize * 4 {
+        while self.state.load(Ordering::SeqCst) == STATE_CONNECTED {
+            if msg.capacity() > READ_BUFFER_SIZE * 4 {
                 // Don't keep too much memory around.
                 msg = Vec::new();
             }
 
             let r = tokio::select! {
-                _ = closer.closeCh.cancelled() => { return; }
+                _ = closer.close_ch.cancelled() => { return; }
                 _ = ctx.cancelled() => { return; }
-                r = self.readDataInto(&mut wsReader, std::mem::take(&mut msg), ws::OpBinary) => r,
+                r = self.read_data_into(&mut ws_reader, std::mem::take(&mut msg), ws::OP_BINARY) => r,
             };
-            let Ok(read) = r.inspect_err(|err| logReadError(&ctx, err)) else {
+            let Ok(read) = r.inspect_err(|err| log_read_error(&ctx, err)) else {
                 return;
             };
             msg = read;
-            self.waitUnblocked().await;
+            self.wait_unblocked().await;
 
-            if let Some(f) = &self.incomingBytes {
+            if let Some(f) = &self.incoming_bytes {
                 f(msg.len() as i64);
             }
-            if !self.handleReceived(&ctx, &msg).await {
+            if !self.handle_received(&ctx, &msg).await {
                 return;
             }
         }
     }
 
     // Holds the reader back while the debug hook blocks incoming messages.
-    async fn waitUnblocked(&self) {
-        let block = self.connMu.lock().blockMessages.clone();
+    async fn wait_unblocked(&self) {
+        let block = self.conn_mu.lock().block_messages.clone();
         let Some(mut block) = block else {
             return;
         };
@@ -221,43 +221,43 @@ impl Connection {
     }
 
     // Parses and handles one received websocket message (merged or not); false when the read loop has to stop.
-    async fn handleReceived(self: &Arc<Self>, ctx: &Ctx, msg: &[u8]) -> bool {
+    async fn handle_received(self: &Arc<Self>, ctx: &Ctx, msg: &[u8]) -> bool {
         // Parse the received message
-        let mut m = message::default();
-        let Ok((subID, remain)) = m.parse(msg).inspect_err(|err| logUnlessNetDown(ctx, "ws parse package", err)) else {
+        let mut m = Message::default();
+        let Ok((sub_id, remain)) = m.parse(msg).inspect_err(|err| log_unless_net_down(ctx, "ws parse package", err)) else {
             return false;
         };
-        if debugPrint {
-            println!("{} Got msg: {}", self.Local, m);
+        if DEBUG_PRINT {
+            println!("{} Got msg: {}", self.local, m);
         }
-        if m.Op != OpMerged {
-            self.inMessages.fetch_add(1, Ordering::SeqCst);
-            self.handleMsg(ctx, m, subID).await;
+        if m.op != OP_MERGED {
+            self.in_messages.fetch_add(1, Ordering::SeqCst);
+            self.handle_msg(ctx, m, sub_id).await;
             return true;
         }
-        self.handleMerged(ctx, m, remain).await
+        self.handle_merged(ctx, m, remain).await
     }
 
     // Handle merged messages: m.Seq messages, each a msgp bin in `remain`.
-    async fn handleMerged(self: &Arc<Self>, ctx: &Ctx, mut m: message, mut remain: &[u8]) -> bool {
-        let messages = m.Seq as i64;
-        self.inMessages.fetch_add(messages, Ordering::SeqCst);
+    async fn handle_merged(self: &Arc<Self>, ctx: &Ctx, mut m: Message, mut remain: &[u8]) -> bool {
+        let messages = m.seq as i64;
+        self.in_messages.fetch_add(messages, Ordering::SeqCst);
         for _ in 0..messages {
-            if self.state.load(Ordering::SeqCst) != StateConnected {
+            if self.state.load(Ordering::SeqCst) != STATE_CONNECTED {
                 return false;
             }
-            let read = msgp::ReadBytesZC(remain).inspect_err(|err| logUnlessNetDown(ctx, "ws read merged", err));
+            let read = msgp::read_bytes_zc(remain).inspect_err(|err| log_unless_net_down(ctx, "ws read merged", err));
             let Ok((next, rem)) = read else {
                 return false;
             };
             remain = rem;
 
-            m.Payload = None;
-            let Ok((subID, _)) = m.parse(next).inspect_err(|err| logUnlessNetDown(ctx, "ws parse merged", err)) else {
+            m.payload = None;
+            let Ok((sub_id, _)) = m.parse(next).inspect_err(|err| log_unless_net_down(ctx, "ws parse merged", err)) else {
                 return false;
             };
             let mm = std::mem::take(&mut m);
-            self.handleMsg(ctx, mm, subID).await;
+            self.handle_msg(ctx, mm, sub_id).await;
         }
         true
     }
@@ -266,42 +266,42 @@ impl Connection {
     // It will grab messages from c.outQueue and write them to the connection.
     // If an error occurs the cancel function will be called and conn be closed.
     // The function will block until the connection is closed or an error occurs.
-    pub(crate) async fn writeStream<W: tokio::io::AsyncWrite + Unpin + Send>(
+    pub(crate) async fn write_stream<W: tokio::io::AsyncWrite + Unpin + Send>(
         self: &Arc<Self>,
         ctx: Ctx,
         conn: Arc<tokio::sync::Mutex<W>>,
         closer: ConnHandle,
     ) {
         use futures::FutureExt;
-        let r = std::panic::AssertUnwindSafe(self.writeStreamLoop(ctx.clone(), conn, closer.clone())).catch_unwind().await;
+        let r = std::panic::AssertUnwindSafe(self.write_stream_loop(ctx.clone(), conn, closer.clone())).catch_unwind().await;
         // defer
         if let Err(rec) = r {
-            gridLogIf(&ctx, anyhow!("handleMessages: panic recovered: {}", panicText(rec.as_ref())));
+            grid_log_if(&ctx, anyhow!("handleMessages: panic recovered: {}", panic_text(rec.as_ref())));
             // debug.PrintStack()
         }
-        if debugPrint {
+        if DEBUG_PRINT {
             println!("handleMessages: write goroutine exited");
         }
-        ctx.cancel_with_cause(Some(errDisconnected()));
+        ctx.cancel_with_cause(Some(err_disconnected()));
         {
-            let _l = self.connChangeL.lock();
-            if self.state.compare_exchange(StateConnected, StateConnectionError, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-                self.connChange.notify_waiters();
+            let _l = self.conn_change_l.lock();
+            if self.state.compare_exchange(STATE_CONNECTED, STATE_CONNECTION_ERROR, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                self.conn_change.notify_waiters();
             }
             self.disconnected();
         }
 
-        closer.Close();
-        self.handleMsgWg.Done();
+        closer.close();
+        self.handle_msg_wg.done();
     }
 
     // Helper to write everything in buf.
     // Return false if an error occurred and the connection is unusable.
     // Buffer will be reset empty when returning successfully.
-    pub(super) async fn writeBuffer<W: tokio::io::AsyncWrite + Unpin + Send>(&self, ctx: &Ctx, conn: &Arc<tokio::sync::Mutex<W>>, buf: &mut Vec<u8>) -> bool {
+    pub(super) async fn write_buffer<W: tokio::io::AsyncWrite + Unpin + Send>(&self, ctx: &Ctx, conn: &Arc<tokio::sync::Mutex<W>>, buf: &mut Vec<u8>) -> bool {
         // Go sets the write deadline (connWriteTimeout + 1s) at most once per second;
         // here every write is wrapped in a timeout.
-        let r = tokio::time::timeout(connWriteTimeout + Duration::from_secs(1), async {
+        let r = tokio::time::timeout(CONN_WRITE_TIMEOUT + Duration::from_secs(1), async {
             let mut w = conn.lock().await;
             w.write_all(buf).await
         })
@@ -312,12 +312,12 @@ impl Connection {
             Err(_) => Some(anyhow!("i/o timeout")),
         };
         if let Some(err) = err {
-            if !xnet::IsNetworkOrHostDown(&err, true) {
-                gridLogIf(ctx, anyhow!("ws write: {err}"));
+            if !xnet::is_network_or_host_down(&err, true) {
+                grid_log_if(ctx, anyhow!("ws write: {err}"));
             }
             return false;
         }
-        if buf.capacity() > writeBufferSize * 8 {
+        if buf.capacity() > WRITE_BUFFER_SIZE * 8 {
             // Reset buffer if it gets too big, so we don't keep it around.
             *buf = Vec::new();
         }
@@ -327,21 +327,21 @@ impl Connection {
 }
 
 // Drops the messages queued for a connection that is being reset, so blocked senders can proceed.
-async fn drainOutQueue(c: Arc<Connection>, stop: CancellationToken) {
+async fn drain_out_queue(c: Arc<Connection>, stop: CancellationToken) {
     while !stop.is_cancelled() {
-        if c.outQueueTx.capacity() > 100 {
+        if c.out_queue_tx.capacity() > 100 {
             // Queue is not full, wait a bit.
             tokio::time::sleep(Duration::from_millis(1)).await;
             continue;
         }
-        let Ok(mut rx) = c.outQueueRx.try_lock() else {
+        let Ok(mut rx) = c.out_queue_rx.try_lock() else {
             tokio::time::sleep(Duration::from_millis(1)).await;
             continue;
         };
         tokio::select! {
             v = rx.recv() => {
                 if let Some(v) = v {
-                    PutByteBuffer(v);
+                    put_byte_buffer(v);
                 }
             }
             _ = stop.cancelled() => {
@@ -352,20 +352,20 @@ async fn drainOutQueue(c: Arc<Connection>, stop: CancellationToken) {
 }
 
 // Logs a failed read of the websocket, unless the peer merely went away.
-fn logReadError(ctx: &Ctx, err: &Error) {
+fn log_read_error(ctx: &Ctx, err: &Error) {
     // The peer went away between two frames (Go: io.EOF, ignored by gridLogIfNot); tokio's read_exact
     // reports it as UnexpectedEof ("early eof").
     let closed = err.chain().any(|e| {
         s3lite_errkit::find::<_, std::io::Error>(&e)
-            .is_some_and(|io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)
+            .is_some_and(|io| wsutil::is_eof(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)
     });
-    if !closed && !xnet::IsNetworkOrHostDown(err, true) {
-        gridLogIfNot(ctx, anyhow!("ws read: {err}"), &["use of closed network connection", "EOF"]);
+    if !closed && !xnet::is_network_or_host_down(err, true) {
+        grid_log_if_not(ctx, anyhow!("ws read: {err}"), &["use of closed network connection", "EOF"]);
     }
 }
 
-fn logUnlessNetDown(ctx: &Ctx, what: &str, err: &Error) {
-    if !xnet::IsNetworkOrHostDown(err, true) {
-        gridLogIf(ctx, anyhow!("{what}: {err}"));
+fn log_unless_net_down(ctx: &Ctx, what: &str, err: &Error) {
+    if !xnet::is_network_or_host_down(err, true) {
+        grid_log_if(ctx, anyhow!("{what}: {err}"));
     }
 }

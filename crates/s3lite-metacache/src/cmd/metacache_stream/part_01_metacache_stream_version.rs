@@ -26,7 +26,7 @@ use tokio::sync::mpsc::{Receiver, Sender};
 // Streams can be assumed to be sorted in ascending order.
 // If the stream ends before a false boolean it can be assumed it was truncated.
 
-pub const metacacheStreamVersion: u8 = 2;
+pub const METACACHE_STREAM_VERSION: u8 = 2;
 
 // The stream is an S2 stream (vendor::s2, byte-compatible with klauspost/compress/s2: Go readers accept it
 // and this reader accepts Go output incl. S2-only blocks). msgp is replaced by rmp (a stand-in).
@@ -35,20 +35,20 @@ pub(super) fn mcs_eof() -> Error {
     anyhow::Error::new(s3lite_errkit::StreamEnd)
 }
 
-pub(super) fn mcs_unexpectedEOF() -> Error {
+pub(super) fn mcs_unexpected_eof() -> Error {
     anyhow::Error::new(s3lite_errkit::unexpected_eof())
 }
 
-pub(super) fn mcs_isEOF(e: &Error) -> bool {
+pub(super) fn mcs_is_eof(e: &Error) -> bool {
     s3lite_errkit::is_stream_end(e)
 }
 
 // mcs_eofToUnexpected turns io.EOF in the middle of an entry into io.ErrUnexpectedEOF.
-pub(super) fn mcs_eofToUnexpected(e: Error) -> Error {
-    if mcs_isEOF(&e) { mcs_unexpectedEOF() } else { e }
+pub(super) fn mcs_eof_to_unexpected(e: Error) -> Error {
+    if mcs_is_eof(&e) { mcs_unexpected_eof() } else { e }
 }
 
-pub(super) fn mcs_ioErr(e: &std::io::Error) -> Error {
+pub(super) fn mcs_io_err(e: &std::io::Error) -> Error {
     if e.kind() == std::io::ErrorKind::UnexpectedEof {
         mcs_eof()
     } else {
@@ -58,7 +58,7 @@ pub(super) fn mcs_ioErr(e: &std::io::Error) -> Error {
 
 pub(super) fn mcs_vre(e: rmp::decode::ValueReadError) -> Error {
     match e {
-        rmp::decode::ValueReadError::InvalidMarkerRead(ioe) | rmp::decode::ValueReadError::InvalidDataRead(ioe) => mcs_ioErr(&ioe),
+        rmp::decode::ValueReadError::InvalidMarkerRead(ioe) | rmp::decode::ValueReadError::InvalidDataRead(ioe) => mcs_io_err(&ioe),
         rmp::decode::ValueReadError::TypeMismatch(m) => anyhow!("msgp: type mismatch: {m:?}"),
     }
 }
@@ -73,13 +73,13 @@ pub(crate) type S2StreamWriter = s2::Writer;
 pub(crate) type S2StreamReader<R> = s2::ReaderSync<R>;
 
 // newS2StreamWriter is s2.NewWriter(w, s2.WriterBlockSize(blockSize), s2.WriterConcurrency(2)).
-pub(crate) fn newS2StreamWriter<W: tokio::io::AsyncWrite + Send + Unpin + 'static>(w: W, blockSize: usize) -> S2StreamWriter {
-    s2::NewWriter(w, vec![s2::WriterBlockSize(blockSize), s2::WriterConcurrency(2)])
+pub(crate) fn new_s2_stream_writer<W: tokio::io::AsyncWrite + Send + Unpin + 'static>(w: W, block_size: usize) -> S2StreamWriter {
+    s2::new_writer(w, vec![s2::writer_block_size(block_size), s2::writer_concurrency(2)])
 }
 
 // newS2StreamReader is s2.NewReader(r) over a blocking reader.
-pub(crate) fn newS2StreamReader<R: std::io::Read>(r: R) -> S2StreamReader<R> {
-    s2::NewReaderSync(r)
+pub(crate) fn new_s2_stream_reader<R: std::io::Read>(r: R) -> S2StreamReader<R> {
+    s2::new_reader_sync(r)
 }
 
 // TODO(port): Go io.Writer is mapped to an owned boxed AsyncWrite so the metacache writer task can own it.
@@ -87,9 +87,9 @@ pub type WalkDirWriter = Box<dyn tokio::io::AsyncWrite + Unpin + Send>;
 
 // bytesBufferWriter is a shared in-memory io.Writer (stand-in for bytebufferpool.ByteBuffer as writer).
 #[derive(Clone, Default)]
-pub struct bytesBufferWriter(pub Arc<std::sync::Mutex<Vec<u8>>>);
+pub struct BytesBufferWriter(pub Arc<std::sync::Mutex<Vec<u8>>>);
 
-impl tokio::io::AsyncWrite for bytesBufferWriter {
+impl tokio::io::AsyncWrite for BytesBufferWriter {
     fn poll_write(self: std::pin::Pin<&mut Self>, _cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         self.0.lock().unwrap().extend_from_slice(buf);
         std::task::Poll::Ready(Ok(buf.len()))
@@ -103,16 +103,16 @@ impl tokio::io::AsyncWrite for bytesBufferWriter {
 }
 
 // MemSink is the in-memory sink the s2 writer compresses into; drain() forwards it to the output.
-pub type MemSink = bytesBufferWriter;
+pub type MemSink = BytesBufferWriter;
 
 // metacacheWriterInner is the s2 writer + msgp writer pair (w.mw) together with the output.
-pub(crate) struct metacacheWriterInner {
+pub(crate) struct MetacacheWriterInner {
     pub enc: Option<S2StreamWriter>,
     pub sink: MemSink,
     pub out: WalkDirWriter,
 }
 
-impl metacacheWriterInner {
+impl MetacacheWriterInner {
     // drain moves compressed data produced so far to the output.
     pub(super) async fn drain(&mut self) -> Result<()> {
         let b = std::mem::take(&mut *self.sink.0.lock().unwrap());
@@ -124,29 +124,29 @@ impl metacacheWriterInner {
 
     // put encodes one msgp element and feeds it to the s2 writer.
     pub(super) async fn put(&mut self, b: &[u8]) -> Result<()> {
-        self.enc.as_mut().ok_or_else(|| anyhow!("metacacheWriter: closed"))?.Write(b).await?;
+        self.enc.as_mut().ok_or_else(|| anyhow!("metacacheWriter: closed"))?.write_from(b).await?;
         self.drain().await
     }
 
-    pub async fn WriteByte(&mut self, v: u8) -> Result<()> {
+    pub async fn write_byte(&mut self, v: u8) -> Result<()> {
         let mut b = Vec::new();
         rmp::encode::write_uint(&mut b, v as u64).map_err(mcs_vwe)?;
         self.put(&b).await
     }
 
-    pub async fn WriteBool(&mut self, v: bool) -> Result<()> {
+    pub async fn write_bool(&mut self, v: bool) -> Result<()> {
         let mut b = Vec::new();
         rmp::encode::write_bool(&mut b, v).map_err(|e| anyhow!(e.to_string()))?;
         self.put(&b).await
     }
 
-    pub async fn WriteString(&mut self, v: &str) -> Result<()> {
+    pub async fn write_string(&mut self, v: &str) -> Result<()> {
         let mut b = Vec::with_capacity(v.len() + 5);
         rmp::encode::write_str(&mut b, v).map_err(mcs_vwe)?;
         self.put(&b).await
     }
 
-    pub async fn WriteBytes(&mut self, v: &[u8]) -> Result<()> {
+    pub async fn write_bytes(&mut self, v: &[u8]) -> Result<()> {
         let mut b = Vec::with_capacity(v.len() + 5);
         rmp::encode::write_bin(&mut b, v).map_err(mcs_vwe)?;
         self.put(&b).await
@@ -154,85 +154,85 @@ impl metacacheWriterInner {
 
     // Flush (msgp.Writer.Flush) hands buffered msgp data to the s2 writer; blocks are only cut when full
     // or on close, exactly like the Go s2 writer.
-    pub async fn Flush(&mut self) -> Result<()> {
+    pub async fn flush_pending(&mut self) -> Result<()> {
         self.drain().await
     }
 
     // endStream writes the end of stream marker and flushes.
-    async fn endStream(&mut self) -> Result<()> {
-        self.WriteBool(false).await?;
-        self.Flush().await
+    async fn end_stream(&mut self) -> Result<()> {
+        self.write_bool(false).await?;
+        self.flush_pending().await
     }
 
     // closeEncoder closes the s2 writer and forwards what is left to the output.
     // Returns the first error of closing, draining and flushing the output.
-    async fn closeEncoder(&mut self) -> Option<Error> {
+    async fn close_encoder(&mut self) -> Option<Error> {
         let mut enc = self.enc.take()?;
-        let cerr = enc.Close().await.err();
+        let cerr = enc.close().await.err();
         let derr = self.drain().await.err();
         let ferr: Option<Error> = self.out.flush().await.err().map(Into::into);
         cerr.or(derr).or(ferr)
     }
 
     // writeEntry writes one entry of the stream and gives its metadata back to the pool when it is reusable.
-    async fn writeEntry(&mut self, o: metaCacheEntry, reuseBlocks: bool) -> Result<()> {
+    async fn write_entry(&mut self, o: MetaCacheEntry, reuse_blocks: bool) -> Result<()> {
         // Indicate EOS
-        self.WriteBool(true).await?;
-        self.WriteString(&o.name).await?;
-        let err = self.WriteBytes(&o.metadata).await;
-        if reuseBlocks || o.reusable {
-            metaDataPoolPut(o.metadata);
+        self.write_bool(true).await?;
+        self.write_string(&o.name).await?;
+        let err = self.write_bytes(&o.metadata).await;
+        if reuse_blocks || o.reusable {
+            meta_data_pool_put(o.metadata);
         }
         err
     }
 }
 
 // metacacheWriter provides a serializer of metacache objects.
-pub struct metacacheWriter {
-    pub streamErr: Arc<std::sync::Mutex<Option<Error>>>,
-    pub(crate) mw: Option<Arc<tokio::sync::Mutex<metacacheWriterInner>>>,
+pub struct MetacacheWriter {
+    pub stream_err: Arc<std::sync::Mutex<Option<Error>>>,
+    pub(crate) mw: Option<Arc<tokio::sync::Mutex<MetacacheWriterInner>>>,
     // creator: Some(out) while the writer has not been created yet (Go: func() error capturing out).
     pub creator: Option<WalkDirWriter>,
     // closer: true when the Go closer func is set.
     pub closer: bool,
-    pub blockSize: usize,
-    pub streamWg: Option<tokio::task::JoinHandle<()>>,
-    pub reuseBlocks: bool,
+    pub block_size: usize,
+    pub stream_wg: Option<tokio::task::JoinHandle<()>>,
+    pub reuse_blocks: bool,
 }
 
 // newMetacacheWriter will create a serializer that will write objects in given order to the output.
 // Provide a block size that affects latency. If 0 a default of 128KiB will be used.
 // Block size can be up to 4MiB.
-pub fn newMetacacheWriter(out: WalkDirWriter, blockSize: usize) -> metacacheWriter {
-    let mut blockSize = blockSize;
-    if blockSize < 8 << 10 {
-        blockSize = 128 << 10;
+pub fn new_metacache_writer(out: WalkDirWriter, block_size: usize) -> MetacacheWriter {
+    let mut block_size = block_size;
+    if block_size < 8 << 10 {
+        block_size = 128 << 10;
     }
     
-    metacacheWriter {
-        streamErr: Arc::new(std::sync::Mutex::new(None)),
+    MetacacheWriter {
+        stream_err: Arc::new(std::sync::Mutex::new(None)),
         mw: None,
         creator: Some(out),
         closer: false,
-        blockSize: blockSize,
-        streamWg: None,
-        reuseBlocks: false,
+        block_size: block_size,
+        stream_wg: None,
+        reuse_blocks: false,
     }
 }
 
-impl metacacheWriter {
+impl MetacacheWriter {
     // creator (closure in Go) creates the s2 + msgp writers and writes the stream version.
     pub(super) async fn run_creator(&mut self) -> Result<()> {
         let Some(out) = self.creator.take() else { return Ok(()) };
         let sink = MemSink::default();
-        let inner = metacacheWriterInner {
-            enc: Some(newS2StreamWriter(sink.clone(), self.blockSize)),
+        let inner = MetacacheWriterInner {
+            enc: Some(new_s2_stream_writer(sink.clone(), self.block_size)),
             sink: sink,
             out: out,
         };
         let mw = Arc::new(tokio::sync::Mutex::new(inner));
         self.mw = Some(mw.clone());
-        mw.lock().await.WriteByte(metacacheStreamVersion).await?;
+        mw.lock().await.write_byte(METACACHE_STREAM_VERSION).await?;
 
         self.closer = true;
         Ok(())
@@ -242,13 +242,13 @@ impl metacacheWriter {
     pub(super) async fn run_closer(&mut self) -> Result<()> {
         let Some(mw) = self.mw.clone() else { return Ok(()) };
         let mut g = mw.lock().await;
-        let se = self.streamErr.lock().unwrap().take();
+        let se = self.stream_err.lock().unwrap().take();
         let err = match se {
             Some(se) => Some(se),
-            None => g.endStream().await.err(),
+            None => g.end_stream().await.err(),
         };
         // defer: cerr := s2w.Close()
-        let cerr = g.closeEncoder().await;
+        let cerr = g.close_encoder().await;
         match err.or(cerr) {
             Some(e) => Err(e),
             None => Ok(()),
@@ -256,7 +256,7 @@ impl metacacheWriter {
     }
 
     // createWriter creates the writer if that did not happen yet.
-    async fn createWriter(&mut self) -> Result<()> {
+    async fn create_writer(&mut self) -> Result<()> {
         if self.creator.is_none() {
             return Ok(());
         }
@@ -274,21 +274,21 @@ impl metacacheWriter {
     // write one or more objects to the stream in order.
     // It is favorable to send as many objects as possible in a single write,
     // but no more than math.MaxUint32
-    pub async fn write(&mut self, objs: Vec<metaCacheEntry>) -> Result<()> {
+    pub async fn write(&mut self, objs: Vec<MetaCacheEntry>) -> Result<()> {
         if objs.is_empty() {
             return Ok(());
         }
-        self.createWriter().await?;
+        self.create_writer().await?;
         let mw = self.mw.clone().unwrap();
         let mut g = mw.lock().await;
         for o in objs {
-            if o.listingSet.is_some() {
+            if o.listing_set.is_some() {
                 return Err(anyhow!("metacacheWriter: unresolved listing entry"));
             }
             if o.name.is_empty() {
                 return Err(anyhow!("metacacheWriter: no name provided"));
             }
-            g.writeEntry(o, self.reuseBlocks).await?;
+            g.write_entry(o, self.reuse_blocks).await?;
         }
 
         Ok(())
@@ -297,23 +297,23 @@ impl metacacheWriter {
     // stream entries to the output.
     // The returned channel should be closed when done.
     // Any error is reported when closing the metacacheWriter.
-    pub async fn stream(&mut self) -> Result<Sender<metaCacheEntry>> {
-        self.createWriter().await?;
-        let (objs, rx) = tokio::sync::mpsc::channel::<metaCacheEntry>(100);
-        *self.streamErr.lock().unwrap() = None;
+    pub async fn stream(&mut self) -> Result<Sender<MetaCacheEntry>> {
+        self.create_writer().await?;
+        let (objs, rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(100);
+        *self.stream_err.lock().unwrap() = None;
         let mw = self.mw.clone().unwrap();
-        let streamErr = self.streamErr.clone();
-        self.streamWg = Some(tokio::spawn(streamEntries(rx, mw, streamErr, self.reuseBlocks)));
+        let stream_err = self.stream_err.clone();
+        self.stream_wg = Some(tokio::spawn(stream_entries(rx, mw, stream_err, self.reuse_blocks)));
 
         Ok(objs)
     }
 
     // Close and release resources.
-    pub async fn Close(&mut self) -> Result<()> {
+    pub async fn close(&mut self) -> Result<()> {
         if !self.closer {
             return Ok(());
         }
-        if let Some(wg) = self.streamWg.take() {
+        if let Some(wg) = self.stream_wg.take() {
             let _ = wg.await;
         }
         let err = self.run_closer().await;
@@ -323,35 +323,35 @@ impl metacacheWriter {
 
     // Reset and start writing to new writer.
     // Close must have been called before this.
-    pub fn Reset(&mut self, out: WalkDirWriter) {
-        *self.streamErr.lock().unwrap() = None;
+    pub fn reset(&mut self, out: WalkDirWriter) {
+        *self.stream_err.lock().unwrap() = None;
         self.creator = Some(out);
         // Go's Reset closer variant closes s2w after flushing; run_closer does the same.
     }
 }
 
 // streamEntries writes the entries received on rx; the first error is kept in streamErr and the rest is discarded.
-async fn streamEntries(
-    mut rx: Receiver<metaCacheEntry>,
-    mw: Arc<tokio::sync::Mutex<metacacheWriterInner>>,
-    streamErr: Arc<std::sync::Mutex<Option<Error>>>,
-    reuseBlocks: bool,
+async fn stream_entries(
+    mut rx: Receiver<MetaCacheEntry>,
+    mw: Arc<tokio::sync::Mutex<MetacacheWriterInner>>,
+    stream_err: Arc<std::sync::Mutex<Option<Error>>>,
+    reuse_blocks: bool,
 ) {
     while let Some(o) = rx.recv().await {
-        if o.listingSet.is_some() && streamErr.lock().unwrap().is_none() {
-            *streamErr.lock().unwrap() = Some(anyhow!("metacacheWriter: unresolved listing entry"));
+        if o.listing_set.is_some() && stream_err.lock().unwrap().is_none() {
+            *stream_err.lock().unwrap() = Some(anyhow!("metacacheWriter: unresolved listing entry"));
         }
-        if o.name.is_empty() || streamErr.lock().unwrap().is_some() {
+        if o.name.is_empty() || stream_err.lock().unwrap().is_some() {
             continue;
         }
         let mut g = mw.lock().await;
-        if let Err(err) = g.writeEntry(o, reuseBlocks).await {
-            *streamErr.lock().unwrap() = Some(err);
+        if let Err(err) = g.write_entry(o, reuse_blocks).await {
+            *stream_err.lock().unwrap() = Some(err);
         }
     }
 }
 
 // metacacheMsgpReader is the msgp.Reader (over an s2 reader) stand-in.
-pub(crate) struct metacacheMsgpReader {
-    pub R: S2StreamReader<Box<dyn Read + Send>>,
+pub(crate) struct MetacacheMsgpReader {
+    pub r: S2StreamReader<Box<dyn Read + Send>>,
 }

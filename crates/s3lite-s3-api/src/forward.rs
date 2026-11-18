@@ -21,17 +21,17 @@ pub(crate) async fn forward_uploads(Extension(call): Extension<SharedCall>, req:
 /// is not about an upload, or site replication is off).
 async fn remote_site(call: &Call) -> Option<(String, String)> {
     let site = &call.state.repl.site_replication_sys;
-    if !site.isEnabled() {
+    if !site.is_enabled() {
         return None;
     }
-    let upload = call.head.form().Get("uploadId");
+    let upload = call.head.form().get_value("uploadId");
     let (bucket, object) = call.target();
     if bucket.is_empty() || object.is_empty() || upload.is_empty() {
         return None;
     }
     let deployment = deployment_of(&upload)?;
-    let (peer, local) = site.getPeerForUpload(&deployment).await;
-    let endpoint = peer.EndpointURL.as_ref().filter(|_| !local)?;
+    let (peer, local) = site.get_peer_for_upload(&deployment).await;
+    let endpoint = peer.endpoint_url.as_ref().filter(|_| !local)?;
     let authority = match (endpoint.host_str(), endpoint.port()) {
         (Some(host), Some(port)) => format!("{host}:{port}"),
         (Some(host), None) => host.to_string(),
@@ -67,7 +67,7 @@ async fn forward(call: &Call, req: Request, site: &(String, String)) -> Response
     let (Ok(out), Some(forwarder)) = (out.body(bytes), call.state.infra.forwarder.read().clone()) else {
         return bad_gateway();
     };
-    let (head, body) = forwarder.ServeHTTP(out).await.into_parts();
+    let (head, body) = forwarder.serve_http(out).await.into_parts();
     let mut resp = Response::new(Body::from(body));
     *resp.status_mut() = head.status;
     *resp.headers_mut() = without_hop_headers(head.headers);

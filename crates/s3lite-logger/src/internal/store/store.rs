@@ -9,62 +9,62 @@ use tokio_util::sync::CancellationToken;
 
 // xioutil "internal/ioutil"
 
-pub const retryInterval: Duration = Duration::from_secs(3);
+pub const RETRY_INTERVAL: Duration = Duration::from_secs(3);
 
 // type logger = func(ctx context.Context, err error, id string, errKind ...any)
-pub type logger = crate::internal::logger::LogOnce;
+pub type Logger = crate::internal::logger::LogOnce;
 
 // Target - store target interface
 pub trait StoreTarget: Send + Sync {
-    fn Name(&self) -> String;
-    fn SendFromStore(&self, key: Key) -> Result<()>;
+    fn name(&self) -> String;
+    fn send_from_store(&self, key: Key) -> Result<()>;
 }
 
 pub use StoreTarget as Target;
 
 // Store - Used to persist items.
 pub trait Store<I>: Send + Sync {
-    fn Put(&self, item: I) -> Result<Key>;
-    fn PutMultiple(&self, item: Vec<I>) -> Result<Key>;
-    fn Get(&self, key: &Key) -> Result<I>;
-    fn GetMultiple(&self, key: &Key) -> Result<Vec<I>>;
-    fn GetRaw(&self, key: &Key) -> Result<Vec<u8>>;
-    fn PutRaw(&self, b: Vec<u8>) -> Result<Key>;
-    fn Len(&self) -> i32;
-    fn List(&self) -> Vec<Key>;
-    fn Del(&self, key: &Key) -> Result<()>;
-    fn Open(&self) -> Result<()>;
-    fn Delete(&self) -> Result<()>;
+    fn put(&self, item: I) -> Result<Key>;
+    fn put_multiple(&self, item: Vec<I>) -> Result<Key>;
+    fn get_value(&self, key: &Key) -> Result<I>;
+    fn get_multiple(&self, key: &Key) -> Result<Vec<I>>;
+    fn get_raw(&self, key: &Key) -> Result<Vec<u8>>;
+    fn put_raw(&self, b: Vec<u8>) -> Result<Key>;
+    fn length(&self) -> i32;
+    fn list_all(&self) -> Vec<Key>;
+    fn delete_key(&self, key: &Key) -> Result<()>;
+    fn open(&self) -> Result<()>;
+    fn delete(&self) -> Result<()>;
 }
 
 // Key denotes the key present in the store.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Key {
-    pub Name: String,
-    pub Compress: bool,
-    pub Extension: String,
-    pub ItemCount: i32,
+    pub name: String,
+    pub compress: bool,
+    pub extension: String,
+    pub item_count: i32,
 }
 
 impl Key {
     // String returns the filepath name
-    pub fn String(&self) -> String {
-        let mut keyStr = self.Name.clone();
-        if self.ItemCount > 1 {
-            keyStr = format!("{}:{}", self.ItemCount, self.Name);
+    pub fn string(&self) -> String {
+        let mut key_str = self.name.clone();
+        if self.item_count > 1 {
+            key_str = format!("{}:{}", self.item_count, self.name);
         }
-        keyStr
-            + &self.Extension
+        key_str
+            + &self.extension
             + &(|| -> String {
-                if self.Compress {
-                    return compressExt.to_string();
+                if self.compress {
+                    return COMPRESS_EXT.to_string();
                 }
                 String::new()
             })()
     }
 }
 
-pub fn getItemCount(k: &str) -> (i32, Option<Error>) {
+pub fn get_item_count(k: &str) -> (i32, Option<Error>) {
     let count = 1;
     let v: Vec<&str> = k.split(':').collect();
     if v.len() == 2 {
@@ -76,55 +76,55 @@ pub fn getItemCount(k: &str) -> (i32, Option<Error>) {
     (count, None)
 }
 
-pub fn parseKey(k: &str) -> Key {
+pub fn parse_key(k: &str) -> Key {
     let mut key = Key::default();
-    key.Name = k.to_string();
-    if k.ends_with(compressExt) {
-        key.Compress = true;
-        key.Name = key.Name.strip_suffix(compressExt).unwrap_or(&key.Name).to_string();
+    key.name = k.to_string();
+    if k.ends_with(COMPRESS_EXT) {
+        key.compress = true;
+        key.name = key.name.strip_suffix(COMPRESS_EXT).unwrap_or(&key.name).to_string();
     }
-    key.ItemCount = getItemCount(k).0;
-    if key.ItemCount > 1 {
-        let p = format!("{}:", key.ItemCount);
-        key.Name = key.Name.strip_prefix(p.as_str()).unwrap_or(&key.Name).to_string();
+    key.item_count = get_item_count(k).0;
+    if key.item_count > 1 {
+        let p = format!("{}:", key.item_count);
+        key.name = key.name.strip_prefix(p.as_str()).unwrap_or(&key.name).to_string();
     }
-    let vals: Vec<&str> = key.Name.split('.').collect();
+    let vals: Vec<&str> = key.name.split('.').collect();
     if vals.len() == 2 {
-        key.Extension = format!(".{}", vals[1]);
-        key.Name = key.Name.strip_suffix(key.Extension.as_str()).unwrap_or(&key.Name).to_string();
+        key.extension = format!(".{}", vals[1]);
+        key.name = key.name.strip_suffix(key.extension.as_str()).unwrap_or(&key.name).to_string();
     }
     key
 }
 
 // replayItems - Reads the items from the store and replays.
-pub fn replayItems<I: Send + Sync + 'static>(
+pub fn replay_items<I: Send + Sync + 'static>(
     store: Arc<dyn Store<I>>,
-    doneCh: CancellationToken,
-    _log: logger,
+    done_ch: CancellationToken,
+    _log: Logger,
     _id: String,
 ) -> mpsc::Receiver<Key> {
-    let (keyCh, rx) = mpsc::channel::<Key>(1);
+    let (key_ch, rx) = mpsc::channel::<Key>(1);
 
     tokio::spawn(async move {
         // defer xioutil.SafeClose(keyCh): keyCh sender dropped on return
 
-        let mut retryTicker = tokio::time::interval_at(tokio::time::Instant::now() + retryInterval, retryInterval);
+        let mut retry_ticker = tokio::time::interval_at(tokio::time::Instant::now() + RETRY_INTERVAL, RETRY_INTERVAL);
 
         loop {
-            for key in store.List() {
+            for key in store.list_all() {
                 tokio::select! {
-                    _ = keyCh.send(key) => {
+                    _ = key_ch.send(key) => {
                         // Get next key.
                     }
-                    _ = doneCh.cancelled() => {
+                    _ = done_ch.cancelled() => {
                         return;
                     }
                 }
             }
 
             tokio::select! {
-                _ = retryTicker.tick() => {}
-                _ = doneCh.cancelled() => {
+                _ = retry_ticker.tick() => {}
+                _ = done_ch.cancelled() => {
                     return;
                 }
             }
@@ -135,9 +135,9 @@ pub fn replayItems<I: Send + Sync + 'static>(
 }
 
 // sendKey - send := func(key Key) bool of sendItems: replays one key until it succeeds; false when done.
-async fn sendKey(target: &Arc<dyn Target>, key: Key, doneCh: &CancellationToken, logger: &logger, retryTicker: &mut tokio::time::Interval) -> bool {
+async fn send_key(target: &Arc<dyn Target>, key: Key, done_ch: &CancellationToken, logger: &Logger, retry_ticker: &mut tokio::time::Interval) -> bool {
     loop {
-        let err = target.SendFromStore(key.clone());
+        let err = target.send_from_store(key.clone());
         let err = match err {
             Ok(()) => break,
             Err(e) => e,
@@ -145,15 +145,15 @@ async fn sendKey(target: &Arc<dyn Target>, key: Key, doneCh: &CancellationToken,
 
         logger(
             &Ctx::background(),
-            Some(&anyhow!("unable to send log entry to '{}' err '{}'", target.Name(), err)),
-            &target.Name(),
+            Some(&anyhow!("unable to send log entry to '{}' err '{}'", target.name(), err)),
+            &target.name(),
             &[],
         );
 
         tokio::select! {
             // Retrying after 3secs back-off
-            _ = retryTicker.tick() => {}
-            _ = doneCh.cancelled() => {
+            _ = retry_ticker.tick() => {}
+            _ = done_ch.cancelled() => {
                 return false;
             }
         }
@@ -162,19 +162,19 @@ async fn sendKey(target: &Arc<dyn Target>, key: Key, doneCh: &CancellationToken,
 }
 
 // sendItems - Reads items from the store and re-plays.
-pub async fn sendItems(target: Arc<dyn Target>, mut keyCh: mpsc::Receiver<Key>, doneCh: CancellationToken, logger: logger) {
-    let mut retryTicker = tokio::time::interval_at(tokio::time::Instant::now() + retryInterval, retryInterval);
+pub async fn send_items(target: Arc<dyn Target>, mut key_ch: mpsc::Receiver<Key>, done_ch: CancellationToken, logger: Logger) {
+    let mut retry_ticker = tokio::time::interval_at(tokio::time::Instant::now() + RETRY_INTERVAL, RETRY_INTERVAL);
 
     loop {
         tokio::select! {
-            key = keyCh.recv() => {
+            key = key_ch.recv() => {
                 let Some(key) = key else { return };
 
-                if !sendKey(&target, key, &doneCh, &logger, &mut retryTicker).await {
+                if !send_key(&target, key, &done_ch, &logger, &mut retry_ticker).await {
                     return;
                 }
             }
-            _ = doneCh.cancelled() => {
+            _ = done_ch.cancelled() => {
                 return;
             }
         }
@@ -182,15 +182,15 @@ pub async fn sendItems(target: Arc<dyn Target>, mut keyCh: mpsc::Receiver<Key>, 
 }
 
 // StreamItems reads the keys from the store and replays the corresponding item to the target.
-pub fn StreamItems<I: Send + Sync + 'static>(
+pub fn stream_items<I: Send + Sync + 'static>(
     store: Arc<dyn Store<I>>,
     target: Arc<dyn Target>,
-    doneCh: CancellationToken,
-    logger: logger,
+    done_ch: CancellationToken,
+    logger: Logger,
 ) {
     tokio::spawn(async move {
-        let keyCh = replayItems(store, doneCh.clone(), logger.clone(), target.Name());
-        sendItems(target, keyCh, doneCh, logger).await;
+        let key_ch = replay_items(store, done_ch.clone(), logger.clone(), target.name());
+        send_items(target, key_ch, done_ch, logger).await;
     });
 }
 

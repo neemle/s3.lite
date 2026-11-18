@@ -7,70 +7,70 @@ use crate::admin_types;
 use crate::internal::config::storageclass;
 use super::*;
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // NOTE: Go returns (PoolObjInfo, []poolErrs, error) and callers use the first two values
     // even when the error is non-nil, so the error is returned as an Option in a 3-tuple.
-    pub(crate) async fn getPoolInfoExistingWithOpts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (PoolObjInfo, Vec<poolErrs>, Option<Error>) {
-        let noReadQuorumPools: Vec<poolErrs> = Vec::new();
-        let mut poolOpts: Vec<ObjectOptions> = Vec::with_capacity(self.serverPools.len());
-        for _i in 0..self.serverPools.len() {
-            poolOpts.push(opts.clone());
+    pub(crate) async fn get_pool_info_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> (PoolObjInfo, Vec<PoolErrs>, Option<Error>) {
+        let no_read_quorum_pools: Vec<PoolErrs> = Vec::new();
+        let mut pool_opts: Vec<ObjectOptions> = Vec::with_capacity(self.server_pools.len());
+        for _i in 0..self.server_pools.len() {
+            pool_opts.push(opts.clone());
         }
 
         let mut futs = Vec::new();
-        for (i, pool) in self.serverPools.iter().enumerate() {
+        for (i, pool) in self.server_pools.iter().enumerate() {
             let pool = pool.clone();
-            let mut opts = poolOpts[i].clone();
+            let mut opts = pool_opts[i].clone();
             futs.push(async move {
                 // remember the pool index, we may sort the slice original index might be lost.
                 let mut pinfo = PoolObjInfo {
-                    Index: i,
+                    index: i,
                     ..Default::default()
                 };
                 // do not remove this check as it can lead to inconsistencies
                 // for all callers of bucket replication.
-                if !opts.MetadataChg {
-                    opts.VersionID = String::new();
+                if !opts.metadata_chg {
+                    opts.version_id = String::new();
                 }
                 // Go keeps the ObjectInfo returned alongside the error: a delete marker is
                 // reported as ObjectNotFound with DeleteMarker set, which callers rely on.
-                let (oi, e) = pool.GetObjectInfoFull(ctx, bucket, object, opts).await;
-                pinfo.ObjInfo = oi;
-                pinfo.Err = e.map(s3lite_errkit::Shared::new);
+                let (oi, e) = pool.get_object_info_full(ctx, bucket, object, opts).await;
+                pinfo.obj_info = oi;
+                pinfo.err = e.map(s3lite_errkit::Shared::new);
                 pinfo
             });
         }
-        let mut poolObjInfos: Vec<PoolObjInfo> = join_all(futs).await;
+        let mut pool_obj_infos: Vec<PoolObjInfo> = join_all(futs).await;
 
         // Sort the objInfos such that we always serve latest
         // this is a defensive change to handle any duplicate
         // content that may have been created, we always serve
         // the latest object.
-        poolObjInfos.sort_by(|a, b| {
-            let mtime1 = a.ObjInfo.ModTime;
-            let mtime2 = b.ObjInfo.ModTime;
+        pool_obj_infos.sort_by(|a, b| {
+            let mtime1 = a.obj_info.mod_time;
+            let mtime2 = b.obj_info.mod_time;
             mtime2.cmp(&mtime1) // mtime1.After(mtime2) first
         });
 
-        let mut defPool = PoolObjInfo { Index: usize::MAX /* -1 */, ..Default::default() };
-        for i in 0..poolObjInfos.len() {
-            let pinfo = poolObjInfos[i].clone();
+        let mut def_pool = PoolObjInfo { index: usize::MAX /* -1 */, ..Default::default() };
+        for i in 0..pool_obj_infos.len() {
+            let pinfo = pool_obj_infos[i].clone();
             // skip all objects from suspended pools if asked by the
             // caller.
-            if opts.SkipDecommissioned && self.IsSuspended(pinfo.Index) {
+            if opts.skip_decommissioned && self.is_suspended(pinfo.index) {
                 continue;
             }
             // Skip object if it's from pools participating in a rebalance operation.
-            if opts.SkipRebalancing && self.IsPoolRebalancing(pinfo.Index) {
+            if opts.skip_rebalancing && self.is_pool_rebalancing(pinfo.index) {
                 continue;
             }
-            if pinfo.Err.is_none() {
+            if pinfo.err.is_none() {
                 // found a pool
-                let p = self.poolsWithObject(&poolObjInfos, &opts);
+                let p = self.pools_with_object(&pool_obj_infos, &opts);
                 return (pinfo, p, None);
             }
 
-            if isErrReadQuorum(pinfo.Err.as_ref().unwrap()) && !opts.MetadataChg {
+            if is_err_read_quorum(pinfo.err.as_ref().unwrap()) && !opts.metadata_chg {
                 // read quorum is returned when the object is visibly
                 // present but its unreadable, we simply ask the writes to
                 // schedule to this pool instead. If there is no quorum
@@ -79,56 +79,56 @@ impl erasureServerPools {
                 // break parity threshold, allow them to be overwritten
                 // or allow new versions to be added.
 
-                let p = self.poolsWithObject(&poolObjInfos, &opts);
+                let p = self.pools_with_object(&pool_obj_infos, &opts);
                 return (pinfo, p, None);
             }
-            defPool = pinfo.clone();
-            let perr = pinfo.Err.as_ref().unwrap();
-            if !isErrObjectNotFound(perr) && !isErrVersionNotFound(perr) {
+            def_pool = pinfo.clone();
+            let perr = pinfo.err.as_ref().unwrap();
+            if !is_err_object_not_found(perr) && !is_err_version_not_found(perr) {
                 let e = perr.error();
-                return (pinfo, noReadQuorumPools, Some(e));
+                return (pinfo, no_read_quorum_pools, Some(e));
             }
 
             // No object exists or its a delete marker,
             // check objInfo to confirm.
-            if pinfo.ObjInfo.DeleteMarker && !pinfo.ObjInfo.Name.is_empty() {
-                return (pinfo, noReadQuorumPools, None);
+            if pinfo.obj_info.delete_marker && !pinfo.obj_info.name.is_empty() {
+                return (pinfo, no_read_quorum_pools, None);
             }
         }
-        if opts.ReplicationRequest && opts.DeleteMarker && defPool.Index != usize::MAX {
+        if opts.replication_request && opts.delete_marker && def_pool.index != usize::MAX {
             // If the request is a delete marker replication request, return a default pool
             // in cases where the object does not exist.
             // This is to ensure that the delete marker is replicated to the destination.
-            return (defPool, noReadQuorumPools, None);
+            return (def_pool, no_read_quorum_pools, None);
         }
-        (PoolObjInfo::default(), noReadQuorumPools, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])))
+        (PoolObjInfo::default(), no_read_quorum_pools, Some(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])))
     }
 
     // return all pools with read quorum error or no error for an object with given opts.Note that this array is
     // returned in the order of recency of object ModTime.
-    pub(crate) fn poolsWithObject(&self, pools: &[PoolObjInfo], opts: &ObjectOptions) -> Vec<poolErrs> {
-        let mut errs: Vec<poolErrs> = Vec::new();
+    pub(crate) fn pools_with_object(&self, pools: &[PoolObjInfo], opts: &ObjectOptions) -> Vec<PoolErrs> {
+        let mut errs: Vec<PoolErrs> = Vec::new();
         for pool in pools {
-            if opts.SkipDecommissioned && self.IsSuspended(pool.Index) {
+            if opts.skip_decommissioned && self.is_suspended(pool.index) {
                 continue;
             }
             // Skip object if it's from pools participating in a rebalance operation.
-            if opts.SkipRebalancing && self.IsPoolRebalancing(pool.Index) {
+            if opts.skip_rebalancing && self.is_pool_rebalancing(pool.index) {
                 continue;
             }
-            if pool.Err.as_deref().is_none_or(isErrReadQuorum) {
-                errs.push(poolErrs { Err: pool.Err.clone(), Index: pool.Index });
+            if pool.err.as_deref().is_none_or(is_err_read_quorum) {
+                errs.push(PoolErrs { err: pool.err.clone(), index: pool.index });
             }
         }
         errs
     }
 
-    pub(crate) async fn getPoolIdxExistingWithOpts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<i32> {
-        let (pinfo, _, err) = self.getPoolInfoExistingWithOpts(ctx, bucket, object, opts).await;
+    pub(crate) async fn get_pool_idx_existing_with_opts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<i32> {
+        let (pinfo, _, err) = self.get_pool_info_existing_with_opts(ctx, bucket, object, opts).await;
         if let Some(err) = err {
             return Err(err);
         }
-        Ok(pinfo.Index as i32)
+        Ok(pinfo.index as i32)
     }
 
     // getPoolIdxExistingNoLock returns the (first) found object pool index containing an object.
@@ -136,25 +136,25 @@ impl erasureServerPools {
     // If the object does not exist ObjectNotFound error is returned.
     // If any other error is found, it is returned.
     // The check is skipped if there is only one pool, and 0, nil is always returned in that case.
-    pub(crate) async fn getPoolIdxExistingNoLock(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<i32> {
-        self.getPoolIdxExistingWithOpts(ctx, bucket, object, ObjectOptions {
-            NoLock: true,
-            SkipDecommissioned: true,
-            SkipRebalancing: true,
+    pub(crate) async fn get_pool_idx_existing_no_lock(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<i32> {
+        self.get_pool_idx_existing_with_opts(ctx, bucket, object, ObjectOptions {
+            no_lock: true,
+            skip_decommissioned: true,
+            skip_rebalancing: true,
             ..Default::default()
         }).await
     }
 
-    pub(crate) async fn getPoolIdxNoLock(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
-        let idx = match self.getPoolIdxExistingNoLock(ctx, bucket, object).await {
+    pub(crate) async fn get_pool_idx_no_lock(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
+        let idx = match self.get_pool_idx_existing_no_lock(ctx, bucket, object).await {
             Ok(i) => i,
             Err(err) => {
-                if !isErrObjectNotFound(&err) {
+                if !is_err_object_not_found(&err) {
                     return Err(err);
                 }
-                let idx = self.getAvailablePoolIdx(ctx, bucket, object, size).await;
+                let idx = self.get_available_pool_idx(ctx, bucket, object, size).await;
                 if idx < 0 {
-                    return Err(toObjectErr(anyhow::Error::new(StorageError::DiskFull), &[]));
+                    return Err(to_object_err(anyhow::Error::new(StorageError::DiskFull), &[]));
                 }
                 idx
             }
@@ -166,44 +166,44 @@ impl erasureServerPools {
     // getPoolIdx returns the found previous object and its corresponding pool idx,
     // if none are found falls back to most available space pool, this function is
     // designed to be only used by PutObject, CopyObject (newObject creation) and NewMultipartUpload.
-    pub(crate) async fn getPoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
-        self.getWritePoolIdx(ctx, bucket, object, size, false).await
+    pub(crate) async fn get_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> Result<i32> {
+        self.get_write_pool_idx(ctx, bucket, object, size, false).await
     }
 
     // getWritePoolIdx keeps the write-allocation policy when the caller already
     // holds the pools-layer object lock and must not reacquire a set read lock.
-    pub(crate) async fn getWritePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64, noLock: bool) -> Result<i32> {
-        let (pinfo, _, err) = self.getPoolInfoExistingWithOpts(ctx, bucket, object, ObjectOptions {
-            NoLock: noLock,
-            SkipDecommissioned: true,
-            SkipRebalancing: true,
+    pub(crate) async fn get_write_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64, no_lock: bool) -> Result<i32> {
+        let (pinfo, _, err) = self.get_pool_info_existing_with_opts(ctx, bucket, object, ObjectOptions {
+            no_lock: no_lock,
+            skip_decommissioned: true,
+            skip_rebalancing: true,
             ..Default::default()
         }).await;
 
         if let Some(e) = &err
-            && !isErrObjectNotFound(e) {
+            && !is_err_object_not_found(e) {
                 return Err(err.unwrap());
             }
 
-        let mut idx = pinfo.Index as i32;
-        if err.as_ref().is_some_and(isErrObjectNotFound) || pinfo.Err.is_none() {
+        let mut idx = pinfo.index as i32;
+        if err.as_ref().is_some_and(is_err_object_not_found) || pinfo.err.is_none() {
             // will generate a temp object
-            idx = self.getAvailablePoolIdx(ctx, bucket, object, size).await;
+            idx = self.get_available_pool_idx(ctx, bucket, object, size).await;
             if idx < 0 {
-                return Err(toObjectErr(anyhow::Error::new(StorageError::DiskFull), &[]));
+                return Err(to_object_err(anyhow::Error::new(StorageError::DiskFull), &[]));
             }
         }
 
         Ok(idx)
     }
 
-    pub async fn Shutdown(&self, ctx: &Ctx) -> Result<()> {
-        let futs = self.serverPools.iter().map(|p| p.Shutdown(ctx));
+    pub async fn shutdown(&self, ctx: &Ctx) -> Result<()> {
+        let futs = self.server_pools.iter().map(|p| p.shutdown(ctx));
         let errs = join_all(futs).await;
 
         for err in errs {
             if let Err(err) = err {
-                storageLogIf(ctx, Some(&err), &[]);
+                storage_log_if(ctx, Some(&err), &[]);
             }
             // let's the rest shutdown
         }
@@ -211,52 +211,52 @@ impl erasureServerPools {
     }
 
     // Legacy returns 'true' if distribution algo is CRCMOD
-    pub fn Legacy(&self) -> bool {
+    pub fn legacy(&self) -> bool {
         let mut ok = true;
-        for set in self.serverPools.iter() {
-            ok = ok && set.Legacy();
+        for set in self.server_pools.iter() {
+            ok = ok && set.legacy();
         }
         ok
     }
 
-    pub fn BackendInfo(&self) -> admin_types::BackendInfo {
+    pub fn backend_info(&self) -> admin_types::BackendInfo {
         let mut b = admin_types::BackendInfo::default();
-        b.Type = admin_types::Erasure;
+        b.type_ = admin_types::ERASURE;
 
-        let mut scParity = self.deps.cfg.storage_class.read().GetParityForSC(storageclass::STANDARD);
-        if scParity < 0 {
-            scParity = self.serverPools[0].defaultParityCount as i32;
+        let mut sc_parity = self.deps.cfg.storage_class.read().get_parity_for_sc(storageclass::STANDARD);
+        if sc_parity < 0 {
+            sc_parity = self.server_pools[0].default_parity_count as i32;
         }
-        let rrSCParity = self.deps.cfg.storage_class.read().GetParityForSC(storageclass::RRS);
+        let rr_sc_parity = self.deps.cfg.storage_class.read().get_parity_for_sc(storageclass::RRS);
 
         // Data blocks can vary per pool, but parity is same.
-        for (i, setDriveCount) in self.SetDriveCounts().into_iter().enumerate() {
-            b.StandardSCData.push(setDriveCount - scParity);
-            b.RRSCData.push(setDriveCount - rrSCParity);
-            b.DrivesPerSet.push(setDriveCount);
-            b.TotalSets.push(self.serverPools[i].setCount as i32);
+        for (i, set_drive_count) in self.set_drive_counts().into_iter().enumerate() {
+            b.standard_sc_data.push(set_drive_count - sc_parity);
+            b.rrsc_data.push(set_drive_count - rr_sc_parity);
+            b.drives_per_set.push(set_drive_count);
+            b.total_sets.push(self.server_pools[i].set_count as i32);
         }
 
-        b.StandardSCParity = scParity;
-        b.RRSCParity = rrSCParity;
+        b.standard_sc_parity = sc_parity;
+        b.rrsc_parity = rr_sc_parity;
         b
     }
 
-    pub async fn LocalStorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
-        let mut storageInfo = StorageInfo::default();
+    pub async fn local_storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
+        let mut storage_info = StorageInfo::default();
 
-        let futs = self.serverPools.iter().map(|p| p.LocalStorageInfo(ctx, metrics));
-        let storageInfos: Vec<StorageInfo> = join_all(futs).await;
+        let futs = self.server_pools.iter().map(|p| p.local_storage_info(ctx, metrics));
+        let storage_infos: Vec<StorageInfo> = join_all(futs).await;
 
-        storageInfo.Backend = self.BackendInfo();
-        for lstorageInfo in storageInfos.iter() {
-            storageInfo.Disks.extend(lstorageInfo.Disks.iter().cloned());
+        storage_info.backend = self.backend_info();
+        for lstorage_info in storage_infos.iter() {
+            storage_info.disks.extend(lstorage_info.disks.iter().cloned());
         }
 
-        storageInfo
+        storage_info
     }
 
-    pub async fn StorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
-        self.deps.notify.notification_sys.StorageInfo(ctx, self, metrics).await
+    pub async fn storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
+        self.deps.notify.notification_sys.storage_info(ctx, self, metrics).await
     }
 }

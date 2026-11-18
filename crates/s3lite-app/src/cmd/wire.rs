@@ -20,59 +20,59 @@ pub fn wire(app: App, ctx: Ctx) {
 /// Notification peer targets and the event notifier.
 fn wire_notifications(app: App) {
     // The listing cache over the host of this state.
-    metacacheOf(app);
+    metacache_of(app);
 
     // Initialize notification peer targets
-    *app.notify.notification_sys.write() = Some(Arc::new(NewNotificationSys(app.rt.endpoints.read().clone(), app)));
+    *app.notify.notification_sys.write() = Some(Arc::new(new_notification_sys(app.rt.endpoints.read().clone(), app)));
 
     // Create new notification system
     if app.notify.event_notifier.read().is_none() {
-        *app.notify.event_notifier.write() = Some(Arc::new(NewEventNotifier(&GlobalContext, app)));
+        *app.notify.event_notifier.write() = Some(Arc::new(new_event_notifier(&GLOBAL_CONTEXT, app)));
     }
 }
 
 /// The bucket metadata system.
 fn wire_bucket_metadata(app: App) {
     if app.buckets.bucket_metadata_sys.read().is_none() {
-        *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(NewBucketMetadataSys(app)));
+        *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(new_bucket_metadata_sys(app)));
     } else {
         // Reinitialize safely when testing.
-        app.buckets.bucket_metadata_sys.read().as_ref().unwrap().Reset();
+        app.buckets.bucket_metadata_sys.read().as_ref().unwrap().reset();
     }
 }
 
 /// The bucket bandwidth monitor, the config system and the IAM system.
 fn wire_cluster_systems(app: App, ctx: &Ctx) {
     // Create the bucket bandwidth monitor
-    *app.repl.bucket_monitor.write() = Some(bandwidth::NewMonitor(ctx.to_token(), totalNodeCount(&app.rt) as u64));
+    *app.repl.bucket_monitor.write() = Some(bandwidth::new_monitor(ctx.to_token(), total_node_count(&app.rt) as u64));
 
     // Create a new config system.
-    *app.cfg.config_sys.write() = Some(Arc::new(NewConfigSysWith(app)));
+    *app.cfg.config_sys.write() = Some(Arc::new(new_config_sys_with(app)));
 
     // Create new IAM system.
-    *app.iam.iam_sys.write() = Some(Arc::new(NewIAMSysWith(AuthCtx::of(app))));
+    *app.iam.iam_sys.write() = Some(Arc::new(new_iam_sys_with(AuthCtx::of(app))));
 }
 
 /// Policy, lifecycle, encryption, object lock, quota and versioning subsystems.
 fn wire_bucket_subsystems(app: App) {
     // Create new policy system.
-    *app.buckets.policy_sys.write() = Some(Arc::new(NewPolicySysOver(&app.buckets.bucket_metadata_sys)));
+    *app.buckets.policy_sys.write() = Some(Arc::new(new_policy_sys_over(&app.buckets.bucket_metadata_sys)));
 
     // Create new lifecycle system.
-    *app.ilm.lifecycle_sys.write() = Some(Arc::from(NewLifecycleSysOver(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
+    *app.ilm.lifecycle_sys.write() = Some(Arc::from(new_lifecycle_sys_over(&app.buckets.bucket_metadata_sys, &app.tele, &app.rt)));
 
     // Create new bucket encryption subsystem
-    *app.buckets.bucket_sse_config_sys.write() = Some(Arc::from(NewBucketSSEConfigSys(&app.buckets.bucket_metadata_sys)));
+    *app.buckets.bucket_sse_config_sys.write() = Some(Arc::from(new_bucket_sse_config_sys(&app.buckets.bucket_metadata_sys)));
 
     // Create new bucket object lock subsystem
-    *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(NewBucketObjectLockSysOver(&app.buckets.bucket_metadata_sys)));
+    *app.buckets.bucket_object_lock_sys.write() = Some(Arc::new(new_bucket_object_lock_sys_over(&app.buckets.bucket_metadata_sys)));
 
     // Create new bucket quota subsystem
-    *app.buckets.bucket_quota_sys.write() = Some(Arc::new(NewBucketQuotaSysOver(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone(), &app.infra)));
+    *app.buckets.bucket_quota_sys.write() = Some(Arc::new(new_bucket_quota_sys_over(&app.buckets.bucket_metadata_sys, app.buckets.bucket_storage_cache.clone(), &app.infra)));
 
     // Create new bucket versioning subsystem
     if app.buckets.bucket_versioning_sys.read().is_none() {
-        *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(NewBucketVersioningSysOver(&app.buckets.bucket_metadata_sys, &app.rt)));
+        *app.buckets.bucket_versioning_sys.write() = Some(Arc::new(new_bucket_versioning_sys_over(&app.buckets.bucket_metadata_sys, &app.rt)));
     }
 }
 
@@ -82,13 +82,13 @@ fn wire_replication_and_ilm(app: App) {
     app.repl.site_replication_sys.set_deps(SrDeps::of(app));
 
     // Create new bucket replication subsystem
-    *app.repl.bucket_target_sys.write() = Some(NewBucketTargetSys(GlobalContext.clone(), app));
+    *app.repl.bucket_target_sys.write() = Some(new_bucket_target_sys(GLOBAL_CONTEXT.clone(), app));
 
     // Create new ILM tier configuration subsystem
-    *app.tiers.tier_config_mgr.write() = Some(Arc::new(NewTierConfigMgr(app)));
+    *app.tiers.tier_config_mgr.write() = Some(Arc::new(new_tier_config_mgr(app)));
 
-    *app.ilm.transition_state.write() = Some(newTransitionState(GlobalContext.clone(), app));
-    *app.repl.site_resync_metrics.write() = Some(newSiteResyncMetrics(&app.repl, &app.infra, &GlobalContext));
+    *app.ilm.transition_state.write() = Some(new_transition_state(GLOBAL_CONTEXT.clone(), app));
+    *app.repl.site_resync_metrics.write() = Some(new_site_resync_metrics(&app.repl, &app.infra, &GLOBAL_CONTEXT));
 }
 
 #[cfg(test)]

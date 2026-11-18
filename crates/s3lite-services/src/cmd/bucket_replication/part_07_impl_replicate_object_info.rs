@@ -12,7 +12,7 @@ use super::*;
 
 #[async_trait::async_trait]
 pub trait ReplicateObjectInfoAll {
-    async fn replicateAll(&self, app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo;
+    async fn replicate_all(&self, app: &'static AppState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> ReplicatedTargetInfo;
 }
 
 #[async_trait::async_trait]
@@ -21,96 +21,96 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
     /// replicateAll replicates metadata for specified version of the object to destination bucket
     /// if the destination version is missing it automatically does fully copy as well.
     /// The source object is then updated to reflect the replication status.
-    async fn replicateAll(&self, app: &'static AppState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> replicatedTargetInfo {
+    async fn replicate_all(&self, app: &'static AppState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, tgt: &TargetClient) -> ReplicatedTargetInfo {
         let repl = &app.repl;
         let ri = self;
-        let startTime = std::time::Instant::now();
-        let bucket = ri.Bucket.clone();
-        let object = ri.Name.clone();
+        let start_time = std::time::Instant::now();
+        let bucket = ri.bucket.clone();
+        let object = ri.name.clone();
 
         // set defaults for replication action based on operation being performed - actual
         // replication action can only be determined after stat on remote. This default is
         // needed for updating replication metrics correctly when target is offline.
-        let mut rAction = replicateMetadata;
+        let mut r_action = REPLICATE_METADATA;
 
-        let mut rinfo = replicatedTargetInfo {
-            Size: ri.ActualSize,
-            Arn: tgt.ARN.clone(),
-            PrevReplicationStatus: ri.TargetReplicationStatus(&tgt.ARN),
-            ReplicationStatus: replication::Failed.clone(),
-            OpType: ri.OpType,
-            ReplicationAction: rAction,
-            endpoint: tgt.EndpointURL().Host,
-            secure: tgt.EndpointURL().Scheme == "https",
+        let mut rinfo = ReplicatedTargetInfo {
+            size: ri.actual_size,
+            arn: tgt.arn.clone(),
+            prev_replication_status: ri.target_replication_status(&tgt.arn),
+            replication_status: replication::FAILED.clone(),
+            op_type: ri.op_type,
+            replication_action: r_action,
+            endpoint: tgt.endpoint_url().host,
+            secure: tgt.endpoint_url().scheme == "https",
             ..Default::default()
         };
 
-        if repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
-            replLogOnceIf(ctx, anyhow!("remote target is offline for bucket:{} arn:{} retry:{}", bucket, tgt.ARN, ri.RetryCount), &format!("replication-target-offline-heal{}", tgt.ARN), &[]);
-            sendEventTo(app, eventArgs {
-                EventName: event::ObjectReplicationNotTracked,
-                BucketName: bucket.clone(),
-                Object: ri.ToObjectInfo(),
-                UserAgent: "Internal: [Replication]".to_string(),
-                Host: app.rt.local_node_name.read().clone(),
+        if repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
+            repl_log_once_if(ctx, anyhow!("remote target is offline for bucket:{} arn:{} retry:{}", bucket, tgt.arn, ri.retry_count), &format!("replication-target-offline-heal{}", tgt.arn), &[]);
+            send_event_to(app, EventArgs {
+                event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
+                bucket_name: bucket.clone(),
+                object: ri.to_object_info(),
+                user_agent: "Internal: [Replication]".to_string(),
+                host: app.rt.local_node_name.read().clone(),
                 ..Default::default()
             });
             return rinfo;
         }
 
-        let versioned = app.buckets.bucket_versioning_sys.PrefixEnabled(&bucket, &object).await;
-        let versionSuspended = app.buckets.bucket_versioning_sys.PrefixSuspended(&bucket, &object).await;
+        let versioned = app.buckets.bucket_versioning_sys.prefix_enabled(&bucket, &object).await;
+        let version_suspended = app.buckets.bucket_versioning_sys.prefix_suspended(&bucket, &object).await;
 
-        let mut gr = match ObjectLayer::GetObjectNInfo(&objectAPI, ctx, ObjectRef::new(&bucket, &object), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, ObjectOptions {
-                VersionID: ri.VersionID.clone(),
-                Versioned: versioned,
-                VersionSuspended: versionSuspended,
-                ReplicationRequest: true,
+        let mut gr = match ObjectLayer::get_object_n_info(&object_api, ctx, ObjectRef::new(&bucket, &object), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, ObjectOptions {
+                version_id: ri.version_id.clone(),
+                versioned: versioned,
+                version_suspended: version_suspended,
+                replication_request: true,
                 ..Default::default()
             }).await {
             Ok(gr) => gr,
             Err(err) => {
-                if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) {
-                    let objInfo = ri.ToObjectInfo();
-                    sendEventTo(app, eventArgs {
-                        EventName: event::ObjectReplicationNotTracked,
-                        BucketName: bucket.clone(),
-                        Object: objInfo.clone(),
-                        UserAgent: "Internal: [Replication]".to_string(),
-                        Host: app.rt.local_node_name.read().clone(),
+                if !is_err_version_not_found(&err) && !is_err_object_not_found(&err) {
+                    let obj_info = ri.to_object_info();
+                    send_event_to(app, EventArgs {
+                        event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
+                        bucket_name: bucket.clone(),
+                        object: obj_info.clone(),
+                        user_agent: "Internal: [Replication]".to_string(),
+                        host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
-                    replLogIf(ctx, anyhow!("unable to replicate to target {} for {}/{}({}): {}", tgt.EndpointURL(), bucket, object, objInfo.VersionID, err), &[]);
+                    repl_log_if(ctx, anyhow!("unable to replicate to target {} for {}/{}({}): {}", tgt.endpoint_url(), bucket, object, obj_info.version_id, err), &[]);
                 }
                 return rinfo;
             }
         };
         // TODO(port): Go `defer` emulated by running the body in an async block and running the deferred code after it.
-        let mut deferRegistered = false;
+        let mut defer_registered = false;
         let mut cancel: Option<Ctx> = None;
         async {
-            let objInfo = gr.ObjInfo.clone();
+            let obj_info = gr.obj_info.clone();
 
             // make sure we have the latest metadata for metrics calculation
-            rinfo.PrevReplicationStatus = objInfo.TargetReplicationStatus(&tgt.ARN);
+            rinfo.prev_replication_status = obj_info.target_replication_status(&tgt.arn);
 
             // use latest ObjectInfo to check if previous replication attempt succeeded
-            if objInfo.TargetReplicationStatus(&tgt.ARN) == *replication::Completed && !ri.ExistingObjResync.Empty() && !ri.ExistingObjResync.mustResyncTarget(&tgt.ARN) {
-                rinfo.ReplicationStatus = replication::Completed.clone();
-                rinfo.ReplicationResynced = true;
+            if obj_info.target_replication_status(&tgt.arn) == *replication::COMPLETED && !ri.existing_obj_resync.empty() && !ri.existing_obj_resync.must_resync_target(&tgt.arn) {
+                rinfo.replication_status = replication::COMPLETED.clone();
+                rinfo.replication_resynced = true;
                 return;
             }
 
-            let mut size = match objInfo.GetActualSize() {
+            let mut size = match obj_info.get_actual_size() {
                 Ok(s) => s,
                 Err(err) => {
-                    replLogIf(ctx, err, &[]);
-                    sendEventTo(app, eventArgs {
-                        EventName: event::ObjectReplicationNotTracked,
-                        BucketName: bucket.clone(),
-                        Object: objInfo.clone(),
-                        UserAgent: "Internal: [Replication]".to_string(),
-                        Host: app.rt.local_node_name.read().clone(),
+                    repl_log_if(ctx, err, &[]);
+                    send_event_to(app, EventArgs {
+                        event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
+                        bucket_name: bucket.clone(),
+                        object: obj_info.clone(),
+                        user_agent: "Internal: [Replication]".to_string(),
+                        host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
                     });
                     return;
@@ -118,65 +118,65 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
             };
 
             // Set the encrypted size for SSE-C objects
-            let isSSEC = crypto::SSEC.IsEncrypted(&objInfo.UserDefined);
-            if isSSEC {
-                size = objInfo.Size;
+            let is_ssec = crypto::SSEC.is_encrypted(&obj_info.user_defined);
+            if is_ssec {
+                size = obj_info.size;
             }
 
-            if tgt.Bucket.is_empty() {
-                replLogIf(ctx, anyhow!("unable to replicate object {}({}) to {}, target bucket is missing", objInfo.Name, objInfo.VersionID, tgt.EndpointURL()), &[]);
-                sendEventTo(app, eventArgs {
-                    EventName: event::ObjectReplicationNotTracked,
-                    BucketName: bucket.clone(),
-                    Object: objInfo.clone(),
-                    UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app.rt.local_node_name.read().clone(),
+            if tgt.bucket.is_empty() {
+                repl_log_if(ctx, anyhow!("unable to replicate object {}({}) to {}, target bucket is missing", obj_info.name, obj_info.version_id, tgt.endpoint_url()), &[]);
+                send_event_to(app, EventArgs {
+                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
+                    bucket_name: bucket.clone(),
+                    object: obj_info.clone(),
+                    user_agent: "Internal: [Replication]".to_string(),
+                    host: app.rt.local_node_name.read().clone(),
                     ..Default::default()
                 });
                 return;
             }
-            deferRegistered = true;
-            let mut sOpts = s3c::StatObjectOptions {
-                VersionID: objInfo.VersionID.clone(),
-                Internal: s3c::AdvancedGetOptions {
-                    ReplicationProxyRequest: "false".to_string(),
+            defer_registered = true;
+            let mut s_opts = s3c::StatObjectOptions {
+                version_id: obj_info.version_id.clone(),
+                internal: s3c::AdvancedGetOptions {
+                    replication_proxy_request: "false".to_string(),
                     ..Default::default()
                 },
                 ..Default::default()
             };
-            sOpts.Set(xhttp::AmzTagDirective, "ACCESS");
-            let cres = tgt.StatObject(ctx, &tgt.Bucket, &object, sOpts).await;
+            s_opts.set(xhttp::AMZ_TAG_DIRECTIVE, "ACCESS");
+            let cres = tgt.stat_object(ctx, &tgt.bucket, &object, s_opts).await;
             // TODO(port): Go `goto applyAction` is emulated by the `skipToApply` flag.
-            let mut skipToApply = false;
+            let mut skip_to_apply = false;
             match cres {
                 Ok(oi) => {
-                    rAction = replicationActionForTarget(ctx, &objInfo, &oi, ri.OpType, tgt, &tgt.Bucket, &object).await;
-                    rinfo.ReplicationStatus = replication::Completed.clone();
-                    if rAction == replicateNone {
-                        if ri.OpType == replication::ExistingObjectReplicationType &&
-                            objInfo.ModTime.timestamp() > oi.LastModified.timestamp() && objInfo.VersionID == nullVersionID {
-                            replLogIf(ctx, anyhow!("unable to replicate {}/{} (null). Newer version exists on target {}", bucket, object, tgt.EndpointURL()), &[]);
-                            sendEventTo(app, eventArgs {
-                                EventName: event::ObjectReplicationNotTracked,
-                                BucketName: bucket.clone(),
-                                Object: objInfo.clone(),
-                                UserAgent: "Internal: [Replication]".to_string(),
-                                Host: app.rt.local_node_name.read().clone(),
+                    r_action = replication_action_for_target(ctx, &obj_info, &oi, ri.op_type, tgt, &tgt.bucket, &object).await;
+                    rinfo.replication_status = replication::COMPLETED.clone();
+                    if r_action == REPLICATE_NONE {
+                        if ri.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE &&
+                            obj_info.mod_time.timestamp() > oi.last_modified.timestamp() && obj_info.version_id == NULL_VERSION_ID {
+                            repl_log_if(ctx, anyhow!("unable to replicate {}/{} (null). Newer version exists on target {}", bucket, object, tgt.endpoint_url()), &[]);
+                            send_event_to(app, EventArgs {
+                                event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
+                                bucket_name: bucket.clone(),
+                                object: obj_info.clone(),
+                                user_agent: "Internal: [Replication]".to_string(),
+                                host: app.rt.local_node_name.read().clone(),
                                 ..Default::default()
                             });
                         }
                         // object with same VersionID already exists, replication kicked off by
                         // PutObject might have completed
-                        if objInfo.TargetReplicationStatus(&tgt.ARN) == *replication::Pending ||
-                            objInfo.TargetReplicationStatus(&tgt.ARN) == *replication::Failed ||
-                            ri.OpType == replication::ExistingObjectReplicationType {
+                        if obj_info.target_replication_status(&tgt.arn) == *replication::PENDING ||
+                            obj_info.target_replication_status(&tgt.arn) == *replication::FAILED ||
+                            ri.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE {
                             // if metadata is not updated for some reason after replication, such as
                             // 503 encountered while updating metadata - make sure to set ReplicationStatus
                             // as Completed.
                             //
                             // Note: Replication Stats would have been updated despite metadata update failure.
-                            rinfo.ReplicationAction = rAction;
-                            rinfo.ReplicationStatus = replication::Completed.clone();
+                            rinfo.replication_action = r_action;
+                            rinfo.replication_status = replication::COMPLETED.clone();
                         }
                         return;
                     }
@@ -188,33 +188,33 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     // non-empty object, because the undecryptable source checksum makes the
                     // target recompute one and rewrite the data. A full retransmit is the
                     // only action that completes.
-                    if isSSEC && cerr.to_string().contains(&errorCodes.ToAPIErr(ErrSSEEncryptedObject).Description) {
-                        rAction = replicateAll;
-                        skipToApply = true; // goto applyAction
+                    if is_ssec && cerr.to_string().contains(&ERROR_CODES.to_api_err(ERR_SSE_ENCRYPTED_OBJECT).description) {
+                        r_action = REPLICATE_ALL;
+                        skip_to_apply = true; // goto applyAction
                     }
-                    if !skipToApply {
+                    if !skip_to_apply {
                         // if target returns error other than NoSuchKey, defer replication attempt
-                        if s3c::IsNetworkOrHostDown(&cerr, true) && !repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
-                            repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
+                        if s3c::is_network_or_host_down(&cerr, true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
+                            repl.bucket_target_sys.mark_offline(&tgt.endpoint_url());
                         }
 
-                        let serr = objectErrView(&cerr, &[&bucket, &object, &objInfo.VersionID]);
-                        if isErrMethodNotAllowed(&serr) {
-                            rAction = replicateAll;
-                        } else if isErrObjectNotFound(&serr) || isErrVersionNotFound(&serr) {
-                            rAction = replicateAll;
-                        } else if isErrReadQuorum(&serr) || isErrWriteQuorum(&serr) {
-                            rAction = replicateAll;
+                        let serr = object_err_view(&cerr, &[&bucket, &object, &obj_info.version_id]);
+                        if is_err_method_not_allowed(&serr) {
+                            r_action = REPLICATE_ALL;
+                        } else if is_err_object_not_found(&serr) || is_err_version_not_found(&serr) {
+                            r_action = REPLICATE_ALL;
+                        } else if is_err_read_quorum(&serr) || is_err_write_quorum(&serr) {
+                            r_action = REPLICATE_ALL;
                         } else {
-                            replLogIf(ctx, anyhow!("unable to replicate {}/{} ({}). Target ({}) returned {} error on HEAD",
-                                bucket, object, objInfo.VersionID, tgt.EndpointURL(), cerr), &[]);
-                            rinfo.Err = Some(Arc::new(cerr));
-                            sendEventTo(app, eventArgs {
-                                EventName: event::ObjectReplicationNotTracked,
-                                BucketName: bucket.clone(),
-                                Object: objInfo.clone(),
-                                UserAgent: "Internal: [Replication]".to_string(),
-                                Host: app.rt.local_node_name.read().clone(),
+                            repl_log_if(ctx, anyhow!("unable to replicate {}/{} ({}). Target ({}) returned {} error on HEAD",
+                                bucket, object, obj_info.version_id, tgt.endpoint_url(), cerr), &[]);
+                            rinfo.err = Some(Arc::new(cerr));
+                            send_event_to(app, EventArgs {
+                                event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
+                                bucket_name: bucket.clone(),
+                                object: obj_info.clone(),
+                                user_agent: "Internal: [Replication]".to_string(),
+                                host: app.rt.local_node_name.read().clone(),
                                 ..Default::default()
                             });
                             return;
@@ -223,122 +223,122 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                 }
             }
             // applyAction:
-            rinfo.ReplicationStatus = replication::Completed.clone();
-            rinfo.Size = size;
-            rinfo.ReplicationAction = rAction;
+            rinfo.replication_status = replication::COMPLETED.clone();
+            rinfo.size = size;
+            rinfo.replication_action = r_action;
             // use core client to avoid doing multipart on PUT
-            let c = s3c::Core { Client: tgt.Client.clone(), ..Default::default() };
-            if rAction != replicateAll {
+            let c = s3c::Core { client: tgt.client.clone(), ..Default::default() };
+            if r_action != REPLICATE_ALL {
                 // replicate metadata for object tagging/copy with metadata replacement
-                let srcOpts = s3c::CopySrcOptions {
-                    Bucket: tgt.Bucket.clone(),
-                    Object: object.clone(),
-                    VersionID: objInfo.VersionID.clone(),
+                let src_opts = s3c::CopySrcOptions {
+                    bucket: tgt.bucket.clone(),
+                    object: object.clone(),
+                    version_id: obj_info.version_id.clone(),
                     ..Default::default()
                 };
-                let mut dstOpts = s3c::PutObjectOptions {
-                    Internal: s3c::AdvancedPutOptions {
-                        SourceVersionID: objInfo.VersionID.clone(),
-                        ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
+                let mut dst_opts = s3c::PutObjectOptions {
+                    internal: s3c::AdvancedPutOptions {
+                        source_version_id: obj_info.version_id.clone(),
+                        replication_request: true, // always set this to distinguish between a mirroring client replication and serverside
                         ..Default::default()
                     },
                     ..Default::default()
                 };
                 // default timestamps to ModTime unless present in metadata
-                let lkMap = caseInsensitiveMap(&objInfo.UserDefined);
-                let (_, ok) = lkMap.Lookup(xhttp::AmzObjectLockLegalHold);
+                let lk_map = CaseInsensitiveMap(&obj_info.user_defined);
+                let (_, ok) = lk_map.lookup(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD);
                 if ok {
-                    dstOpts.Internal.LegalholdTimestamp = objInfo.ModTime;
+                    dst_opts.internal.legalhold_timestamp = obj_info.mod_time;
                 }
-                let (_, ok) = lkMap.Lookup(xhttp::AmzObjectLockRetainUntilDate);
+                let (_, ok) = lk_map.lookup(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
                 if ok {
-                    dstOpts.Internal.RetentionTimestamp = objInfo.ModTime;
+                    dst_opts.internal.retention_timestamp = obj_info.mod_time;
                 }
-                match replicationTaggingTimestamp(&objInfo) {
+                match replication_tagging_timestamp(&obj_info) {
                     Ok(ts) => {
-                        dstOpts.Internal.TaggingTimestamp = ts;
-                        rinfo.Err = None;
+                        dst_opts.internal.tagging_timestamp = ts;
+                        rinfo.err = None;
                     }
                     Err(e) => {
-                        rinfo.ReplicationStatus = replication::Failed.clone();
-                        replLogIf(ctx, anyhow!("invalid tagging timestamp for object {}/{}({}): {}", bucket, object, objInfo.VersionID, e), &[]);
-                        rinfo.Err = Some(Arc::new(e));
+                        rinfo.replication_status = replication::FAILED.clone();
+                        repl_log_if(ctx, anyhow!("invalid tagging timestamp for object {}/{}({}): {}", bucket, object, obj_info.version_id, e), &[]);
+                        rinfo.err = Some(Arc::new(e));
                         return;
                     }
                 }
-                let (retTmStr, ok) = lkMap.Lookup(&format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"));
+                let (ret_tm_str, ok) = lk_map.lookup(&format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}"));
                 if ok
-                    && let Ok(ondiskTimestamp) = parseRFC3339Nano(&retTmStr) {
-                        dstOpts.Internal.RetentionTimestamp = ondiskTimestamp;
+                    && let Ok(ondisk_timestamp) = parse_rfc3339_nano(&ret_tm_str) {
+                        dst_opts.internal.retention_timestamp = ondisk_timestamp;
                     }
-                let (lholdTmStr, ok) = lkMap.Lookup(&format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"));
+                let (lhold_tm_str, ok) = lk_map.lookup(&format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP}"));
                 if ok
-                    && let Ok(ondiskTimestamp) = parseRFC3339Nano(&lholdTmStr) {
-                        dstOpts.Internal.LegalholdTimestamp = ondiskTimestamp;
+                    && let Ok(ondisk_timestamp) = parse_rfc3339_nano(&lhold_tm_str) {
+                        dst_opts.internal.legalhold_timestamp = ondisk_timestamp;
                     }
-                let cerr = c.CopyObject(ctx, &tgt.Bucket, &object, &tgt.Bucket, &object, getCopyObjMetadata(&objInfo, &tgt.StorageClass), srcOpts, dstOpts).await.err();
-                rinfo.Err = cerr.map(Arc::new);
-                if let Some(e) = rinfo.Err.clone() {
-                    rinfo.ReplicationStatus = replication::Failed.clone();
-                    replLogIf(ctx, anyhow!("unable to replicate metadata for object {}/{}({}) to target {}: {}", bucket, objInfo.Name, objInfo.VersionID, tgt.EndpointURL(), e), &[]);
+                let cerr = c.copy_object(ctx, &tgt.bucket, &object, &tgt.bucket, &object, get_copy_obj_metadata(&obj_info, &tgt.storage_class), src_opts, dst_opts).await.err();
+                rinfo.err = cerr.map(Arc::new);
+                if let Some(e) = rinfo.err.clone() {
+                    rinfo.replication_status = replication::FAILED.clone();
+                    repl_log_if(ctx, anyhow!("unable to replicate metadata for object {}/{}({}) to target {}: {}", bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), e), &[]);
                 }
             } else {
-                let (putOpts, isMP) = match putReplicationOpts(&app.cfg, ctx, &tgt.StorageClass, &objInfo).await {
+                let (put_opts, is_mp) = match put_replication_opts(&app.cfg, ctx, &tgt.storage_class, &obj_info).await {
                     Ok(v) => v,
                     Err(err) => {
                         // rinfo was primed Completed above; a failure to build the write
                         // options means nothing reached the target, so mark it Failed and
                         // carry the error instead of reporting a phantom success.
-                        rinfo.ReplicationStatus = replication::Failed.clone();
-                        replLogIf(ctx, anyhow!("failed to set replicate options for object {}/{}({}) (target {}) err:{}", bucket, objInfo.Name, objInfo.VersionID, tgt.EndpointURL(), err), &[]);
-                        rinfo.Err = Some(Arc::new(err));
-                        sendEventTo(app, eventArgs {
-                            EventName: event::ObjectReplicationNotTracked,
-                            BucketName: bucket.clone(),
-                            Object: objInfo.clone(),
-                            UserAgent: "Internal: [Replication]".to_string(),
-                            Host: app.rt.local_node_name.read().clone(),
+                        rinfo.replication_status = replication::FAILED.clone();
+                        repl_log_if(ctx, anyhow!("failed to set replicate options for object {}/{}({}) (target {}) err:{}", bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), err), &[]);
+                        rinfo.err = Some(Arc::new(err));
+                        send_event_to(app, EventArgs {
+                            event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
+                            bucket_name: bucket.clone(),
+                            object: obj_info.clone(),
+                            user_agent: "Internal: [Replication]".to_string(),
+                            host: app.rt.local_node_name.read().clone(),
                             ..Default::default()
                         });
                         return;
                     }
                 };
-                let mut headerSize: usize = 0;
-                for (k, v) in putOpts.Header().iter() {
-                    headerSize += k.len() + v.len();
+                let mut header_size: usize = 0;
+                for (k, v) in put_opts.header().iter() {
+                    header_size += k.len() + v.len();
                 }
 
                 let opts = bandwidth::MonitorReaderOptions {
-                    BucketOptions: bandwidth::BucketOptions {
-                        Name: objInfo.Bucket.clone(),
-                        ReplicationARN: tgt.ARN.clone(),
+                    bucket_options: bandwidth::BucketOptions {
+                        name: obj_info.bucket.clone(),
+                        replication_arn: tgt.arn.clone(),
                         ..Default::default()
                     },
-                    HeaderSize: headerSize as isize,
+                    header_size: header_size as isize,
                     ..Default::default()
                 };
-                let mut newCtx = ctx.clone();
-                if repl.bucket_monitor.IsThrottled(&bucket, &tgt.ARN) && objInfo.Size < minLargeObjSize {
-                    let nc = ctx.with_timeout(throttleDeadline); let c_ = nc.clone();
-                    newCtx = nc;
+                let mut new_ctx = ctx.clone();
+                if repl.bucket_monitor.is_throttled(&bucket, &tgt.arn) && obj_info.size < MIN_LARGE_OBJ_SIZE {
+                    let nc = ctx.with_timeout(THROTTLE_DEADLINE); let c_ = nc.clone();
+                    new_ctx = nc;
                     cancel = Some(c_);
                 }
-                let mut r = bandwidth::NewMonitoredReader(newCtx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
+                let mut r = bandwidth::new_monitored_reader(new_ctx.to_token(), repl.bucket_monitor.as_ref().expect("nil globalBucketMonitor"), Box::new(GrAsyncRead::new(&mut gr)), opts);
                 let perr: Option<Error>;
-                if isMP {
-                    perr = replicateObjectWithMultipart(&app.cfg, ctx, &c, &tgt.Bucket, &object, &mut r, &objInfo, putOpts).await.err();
+                if is_mp {
+                    perr = replicate_object_with_multipart(&app.cfg, ctx, &c, &tgt.bucket, &object, &mut r, &obj_info, put_opts).await.err();
                 } else {
-                    perr = c.PutObject(ctx, &tgt.Bucket, &object, &mut r, size, "", "", putOpts).await.err();
+                    perr = c.put_object(ctx, &tgt.bucket, &object, &mut r, size, "", "", put_opts).await.err();
                 }
-                rinfo.Err = perr.map(Arc::new);
-                if let Some(e) = rinfo.Err.clone() {
-                    if s3c::ToErrorResponse(&e).Code != "PreconditionFailed" {
-                        rinfo.ReplicationStatus = replication::Failed.clone();
-                        replLogIf(ctx, anyhow!("unable to replicate for object {}/{}({}) to target {}: {}",
-                            bucket, objInfo.Name, objInfo.VersionID, tgt.EndpointURL(), e), &[]);
+                rinfo.err = perr.map(Arc::new);
+                if let Some(e) = rinfo.err.clone() {
+                    if s3c::to_error_response(&e).code != "PreconditionFailed" {
+                        rinfo.replication_status = replication::FAILED.clone();
+                        repl_log_if(ctx, anyhow!("unable to replicate for object {}/{}({}) to target {}: {}",
+                            bucket, obj_info.name, obj_info.version_id, tgt.endpoint_url(), e), &[]);
                     }
-                    if s3c::IsNetworkOrHostDown(&e, true) && !repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
-                        repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
+                    if s3c::is_network_or_host_down(&e, true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
+                        repl.bucket_target_sys.mark_offline(&tgt.endpoint_url());
                     }
                 }
             }
@@ -348,15 +348,15 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
         if let Some(cancel) = cancel {
             cancel.cancel();
         }
-        if deferRegistered {
-            if rinfo.ReplicationStatus == *replication::Completed && ri.OpType == replication::ExistingObjectReplicationType && !tgt.ResetID.is_empty() {
+        if defer_registered {
+            if rinfo.replication_status == *replication::COMPLETED && ri.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE && !tgt.reset_id.is_empty() {
                 // http.TimeFormat
-                rinfo.ResyncTimestamp = format!("{};{}", UTCNow().format("%a, %d %b %Y %H:%M:%S GMT"), tgt.ResetID);
-                rinfo.ReplicationResynced = true;
+                rinfo.resync_timestamp = format!("{};{}", utc_now().format("%a, %d %b %Y %H:%M:%S GMT"), tgt.reset_id);
+                rinfo.replication_resynced = true;
             }
-            rinfo.Duration = startTime.elapsed();
+            rinfo.duration = start_time.elapsed();
         }
-        let _ = gr.Close(); // Go ignores the returned error
+        let _ = gr.close(); // Go ignores the returned error
         rinfo
     }
 }

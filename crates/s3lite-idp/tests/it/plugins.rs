@@ -25,11 +25,11 @@ fn counter() -> (Arc<AtomicUsize>, CloseFn) {
 }
 
 fn authn_kv(url: &str, extra: &str) -> config::KVS {
-    let mut kv = authn::DefaultKVS.clone();
-    kv.Set("url", url);
+    let mut kv = authn::DEFAULT_KVS.clone();
+    kv.set("url", url);
     for pair in extra.split_whitespace() {
         let (k, v) = pair.split_once('=').unwrap();
-        kv.Set(k, v.trim_matches('"'));
+        kv.set(k, v.trim_matches('"'));
     }
     kv
 }
@@ -50,10 +50,10 @@ async fn authn_lookup_validates_the_endpoint_and_derives_a_stable_role_arn() {
     let url = format!("{}/auth", srv.base());
     let (closed, hook) = counter();
     let kv = authn_kv(&url, "role_policy=readwrite auth_token=tok");
-    let (args, r) = authn::LookupConfig(&kv, Some(client()), Some(hook), "us-east-1").await;
+    let (args, r) = authn::lookup_config(&kv, Some(client()), Some(hook), "us-east-1").await;
     r.unwrap();
-    assert_eq!(args.RolePolicy, "readwrite");
-    assert_eq!(args.RoleARN, arn::NewIAMRoleARN(&format!("idmp-{}", sha1_id(&url)), "us-east-1").unwrap());
+    assert_eq!(args.role_policy, "readwrite");
+    assert_eq!(args.role_arn, arn::new_iam_role_arn(&format!("idmp-{}", sha1_id(&url)), "us-east-1").unwrap());
     let probe = &srv.requests()[0];
     assert_eq!((probe.method.as_str(), probe.path()), ("POST", "/auth"));
     assert_eq!(probe.header("authorization"), Some("tok"));
@@ -61,9 +61,9 @@ async fn authn_lookup_validates_the_endpoint_and_derives_a_stable_role_arn() {
     assert_eq!(closed.load(Ordering::SeqCst), 1, "the response is handed to the close hook");
 
     // an explicit role id wins over the URL hash
-    let (args, r) = authn::LookupConfig(&authn_kv(&url, "role_policy=rw role_id=my_role-1"), Some(client()), None, "").await;
+    let (args, r) = authn::lookup_config(&authn_kv(&url, "role_policy=rw role_id=my_role-1"), Some(client()), None, "").await;
     r.unwrap();
-    assert_eq!(args.RoleARN, arn::NewIAMRoleARN("idmp-my_role-1", "").unwrap());
+    assert_eq!(args.role_arn, arn::new_iam_role_arn("idmp-my_role-1", "").unwrap());
 }
 
 #[tokio::test]
@@ -71,25 +71,25 @@ async fn authn_lookup_rejects_bad_settings() {
     let _e = clean();
     let srv = HttpServer::start(|_, _| Resp::empty(200));
     let url = srv.base();
-    let (_, r) = authn::LookupConfig(&authn_kv(&url, ""), Some(client()), None, "").await;
+    let (_, r) = authn::lookup_config(&authn_kv(&url, ""), Some(client()), None, "").await;
     assert_eq!(r.unwrap_err().to_string(), "A role policy must be specified for Identity Management Plugin");
-    let (_, r) = authn::LookupConfig(&authn_kv(&url, "role_policy=rw role_id=bad!id"), Some(client()), None, "").await;
+    let (_, r) = authn::lookup_config(&authn_kv(&url, "role_policy=rw role_id=bad!id"), Some(client()), None, "").await;
     assert!(r.unwrap_err().to_string().contains("Role ID must match"));
     // nothing configured is fine and yields empty args
-    let (args, r) = authn::LookupConfig(&cfg(&[]).kv(config::IdentityPluginSubSys, "_").clone(), None, None, "").await;
+    let (args, r) = authn::lookup_config(&cfg(&[]).kv(config::IDENTITY_PLUGIN_SUB_SYS, "_").clone(), None, None, "").await;
     r.unwrap();
-    assert!(args.URL.is_none());
+    assert!(args.url.is_none());
     // an unreachable endpoint fails the validation request
     let dead = {
         let s = HttpServer::start(|_, _| Resp::empty(200));
         s.base()
     };
-    let (_, r) = authn::LookupConfig(&authn_kv(&dead, "role_policy=rw"), Some(client()), None, "").await;
+    let (_, r) = authn::lookup_config(&authn_kv(&dead, "role_policy=rw"), Some(client()), None, "").await;
     assert!(r.is_err());
     // keys other than the plugin's are rejected
     let mut bad = authn_kv(&url, "role_policy=rw");
-    bad.Set("nonsense", "1");
-    let (_, r) = authn::LookupConfig(&bad, Some(client()), None, "").await;
+    bad.set("nonsense", "1");
+    let (_, r) = authn::lookup_config(&bad, Some(client()), None, "").await;
     assert!(r.unwrap_err().to_string().contains("nonsense"));
 }
 
@@ -99,10 +99,10 @@ async fn authn_lookup_reads_the_environment_first() {
     let url = format!("{}/env", srv.base());
     let _e = env_with(&[("S3LITE_IDENTITY_PLUGIN_URL", &url), ("S3LITE_IDENTITY_PLUGIN_ROLE_POLICY", "envpol"), ("S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN", "envtok")]);
     let kv = authn_kv("http://127.0.0.1:1/stored", "role_policy=stored");
-    let (args, r) = authn::LookupConfig(&kv, Some(client()), None, "").await;
+    let (args, r) = authn::lookup_config(&kv, Some(client()), None, "").await;
     r.unwrap();
-    assert_eq!((args.RolePolicy.as_str(), args.AuthToken.as_str()), ("envpol", "envtok"));
-    assert_eq!(args.URL.unwrap().String(), url);
+    assert_eq!((args.role_policy.as_str(), args.auth_token.as_str()), ("envpol", "envtok"));
+    assert_eq!(args.url.unwrap().string(), url);
 }
 
 struct Authn {
@@ -116,11 +116,11 @@ async fn authn_plugin(handler: impl Fn(&crate::http::Req) -> Resp + Send + Sync 
     let srv = HttpServer::start(move |_, r| handler(r));
     let url = format!("{}/authn?keep=1", srv.base());
     let kv = authn_kv(&url, &format!("role_policy=rw auth_token={token}"));
-    let (args, r) = authn::LookupConfig(&kv, Some(client()), None, "us-east-1").await;
+    let (args, r) = authn::lookup_config(&kv, Some(client()), None, "us-east-1").await;
     r.unwrap();
-    let arn = args.RoleARN.clone();
+    let arn = args.role_arn.clone();
     let stop = CancellationToken::new();
-    let plugin = authn::New(stop.clone(), args).expect("configured");
+    let plugin = authn::new(stop.clone(), args).expect("configured");
     Authn { srv, plugin, arn, stop }
 }
 
@@ -139,28 +139,28 @@ async fn authn_authenticate_sends_the_token_and_parses_success_and_failure() {
         "plugin-token",
     )
     .await;
-    let ok = a.plugin.Authenticate(a.arn.clone(), "good").await.unwrap();
-    let s = ok.Success.expect("success");
-    assert_eq!((s.User.as_str(), s.MaxValiditySeconds), ("alice", 3600));
-    assert_eq!(s.Claims["dept"], json!("eng"));
-    assert!(ok.Failure.is_none());
+    let ok = a.plugin.authenticate(a.arn.clone(), "good").await.unwrap();
+    let s = ok.success.expect("success");
+    assert_eq!((s.user.as_str(), s.max_validity_seconds), ("alice", 3600));
+    assert_eq!(s.claims["dept"], json!("eng"));
+    assert!(ok.failure.is_none());
     let sent = a.srv.requests().into_iter().find(|r| r.query("token").as_deref() == Some("good")).unwrap();
     assert_eq!(sent.method, "POST");
     assert_eq!(sent.query("keep").as_deref(), Some("1"), "existing query parameters survive");
     assert_eq!(sent.header("authorization"), Some("plugin-token"));
 
-    let denied = a.plugin.Authenticate(a.arn.clone(), "denied").await.unwrap();
-    assert_eq!(denied.Failure.unwrap().Reason, "no entry");
-    assert!(denied.Success.is_none());
+    let denied = a.plugin.authenticate(a.arn.clone(), "denied").await.unwrap();
+    assert_eq!(denied.failure.unwrap().reason, "no entry");
+    assert!(denied.success.is_none());
 
     for t in ["short", "long"] {
-        let e = a.plugin.Authenticate(a.arn.clone(), t).await.err().unwrap().to_string();
+        let e = a.plugin.authenticate(a.arn.clone(), t).await.err().unwrap().to_string();
         assert!(e.contains("invalid validity duration"), "{t}: {e}");
     }
-    let e = a.plugin.Authenticate(a.arn.clone(), "boom").await.err().unwrap().to_string();
+    let e = a.plugin.authenticate(a.arn.clone(), "boom").await.err().unwrap().to_string();
     assert_eq!(e, "Invalid status code 500 from auth plugin");
     // a 200 without a JSON body is a decode error
-    assert!(a.plugin.Authenticate(a.arn.clone(), "empty").await.is_err());
+    assert!(a.plugin.authenticate(a.arn.clone(), "empty").await.is_err());
     a.stop.cancel();
 }
 
@@ -168,11 +168,11 @@ async fn authn_authenticate_sends_the_token_and_parses_success_and_failure() {
 async fn authn_authenticate_checks_the_role_arn_and_reports_the_role_policy() {
     let _e = clean();
     let a = authn_plugin(|_| Resp::empty(200), "").await;
-    let other = arn::NewIAMRoleARN("other", "us-east-1").unwrap();
-    let e = a.plugin.Authenticate(other.clone(), "t").await.err().unwrap().to_string();
-    assert_eq!(e, format!("Invalid role ARN value: {}", other.String()));
+    let other = arn::new_iam_role_arn("other", "us-east-1").unwrap();
+    let e = a.plugin.authenticate(other.clone(), "t").await.err().unwrap().to_string();
+    assert_eq!(e, format!("Invalid role ARN value: {}", other.string()));
     assert!(a.srv.requests().len() == 1, "only the validation request reached the endpoint");
-    let info = a.plugin.GetRoleInfo();
+    let info = a.plugin.get_role_info();
     assert_eq!(info.len(), 1);
     assert_eq!(info[&a.arn], "rw");
     a.stop.cancel();
@@ -184,22 +184,22 @@ async fn authn_request_statistics_cover_the_last_whole_minute() {
     let a = authn_plugin(|_| Resp::empty(200), "").await;
     let now = Timestamp::now();
     let ago = |s: i64| Timestamp(now.0 - chrono::Duration::seconds(s));
-    let m = &a.plugin.serviceMetrics;
-    m.accumRequestRTT(ago(130), 10.0, true);
-    m.accumRequestRTT(ago(130), 30.0, true);
-    m.accumRequestRTT(ago(130), 0.0, false);
+    let m = &a.plugin.service_metrics;
+    m.accum_request_rtt(ago(130), 10.0, true);
+    m.accum_request_rtt(ago(130), 30.0, true);
+    m.accum_request_rtt(ago(130), 0.0, false);
     // nothing is "last full minute" yet
-    assert_eq!(a.plugin.Metrics().TotalRequests, 0);
+    assert_eq!(a.plugin.metrics().total_requests, 0);
     // a request in a later minute rolls the earlier minute into the report
-    m.accumRequestRTT(now.clone(), 5.0, true);
-    let r = a.plugin.Metrics();
-    assert_eq!((r.TotalRequests, r.FailedRequests), (3, 1));
-    assert!((r.AvgSuccRTTMs - 20.0).abs() < 1e-9 && (r.MaxSuccRTTMs - 30.0).abs() < 1e-9, "{} {}", r.AvgSuccRTTMs, r.MaxSuccRTTMs);
+    m.accum_request_rtt(now.clone(), 5.0, true);
+    let r = a.plugin.metrics();
+    assert_eq!((r.total_requests, r.failed_requests), (3, 1));
+    assert!((r.avg_succ_rtt_ms - 20.0).abs() < 1e-9 && (r.max_succ_rtt_ms - 30.0).abs() < 1e-9, "{} {}", r.avg_succ_rtt_ms, r.max_succ_rtt_ms);
     // a request older than the two tracked minutes is ignored
-    m.accumRequestRTT(ago(3600), 99.0, true);
-    assert_eq!(a.plugin.Metrics().TotalRequests, 3);
+    m.accum_request_rtt(ago(3600), 99.0, true);
+    assert_eq!(a.plugin.metrics().total_requests, 3);
     // connectivity timestamps: the last success is the latest successful request
-    assert!(r.LastReachableSecs < 5.0, "{}", r.LastReachableSecs);
+    assert!(r.last_reachable_secs < 5.0, "{}", r.last_reachable_secs);
     a.stop.cancel();
 }
 
@@ -208,15 +208,15 @@ async fn authn_connectivity_check_and_shutdown() {
     let _e = clean();
     let a = authn_plugin(|r| if r.method == "HEAD" { Resp::empty(200) } else { Resp::empty(200) }, "t").await;
     let ctx = CancellationToken::new();
-    assert!(a.plugin.checkConnectivity(&ctx).await);
+    assert!(a.plugin.check_connectivity(&ctx).await);
     assert!(a.srv.requests().iter().any(|r| r.method == "HEAD" && r.header("authorization") == Some("t")));
     let cancelled = CancellationToken::new();
     cancelled.cancel();
-    assert!(!a.plugin.checkConnectivity(&cancelled).await);
+    assert!(!a.plugin.check_connectivity(&cancelled).await);
 
     // the periodic health check ends when the plugin is shut down
     let p = a.plugin.clone();
-    let task = tokio::spawn(async move { p.doPeriodicHealthCheck().await });
+    let task = tokio::spawn(async move { p.do_periodic_health_check().await });
     a.stop.cancel();
     tokio::time::timeout(Duration::from_secs(5), task).await.expect("health check stops on shutdown").unwrap();
 
@@ -224,16 +224,16 @@ async fn authn_connectivity_check_and_shutdown() {
     let url = dead.srv.base();
     drop(dead.srv);
     let mut args = authn::Args::default();
-    args.URL = Some(s3lite_kernel::domain::kernel::net::ParseHTTPURL(&url).unwrap());
-    let p = authn::New(CancellationToken::new(), args).unwrap();
-    assert!(!p.checkConnectivity(&CancellationToken::new()).await, "an unreachable endpoint is reported");
+    args.url = Some(s3lite_kernel::domain::kernel::net::parse_httpurl(&url).unwrap());
+    let p = authn::new(CancellationToken::new(), args).unwrap();
+    assert!(!p.check_connectivity(&CancellationToken::new()).await, "an unreachable endpoint is reported");
 }
 
 #[test]
 fn authn_is_off_without_an_endpoint() {
     let _e = clean();
-    assert!(!authn::Enabled(&authn::DefaultKVS));
-    assert!(authn::Enabled(&authn_kv("http://x", "")));
+    assert!(!authn::enabled(&authn::DEFAULT_KVS));
+    assert!(authn::enabled(&authn_kv("http://x", "")));
 }
 
 // --------------------------------------------------------------------------------------------------------------
@@ -241,7 +241,7 @@ fn authn_is_off_without_an_endpoint() {
 // --------------------------------------------------------------------------------------------------------------
 
 fn pol_args() -> policy::Args {
-    policy::Args { AccountName: "alice".into(), BucketName: "photos".into(), IsOwner: false, ..Default::default() }
+    policy::Args { account_name: "alice".into(), bucket_name: "photos".into(), is_owner: false, ..Default::default() }
 }
 
 #[tokio::test]
@@ -260,9 +260,9 @@ async fn authz_lookup_validates_and_the_decision_formats_are_understood() {
         let url = format!("{}{path}", srv.base());
         async move {
             let s = cfg(&[&format!("policy_plugin url={url} auth_token=tok")]);
-            let args = authz::LookupConfig(&s, None).await.unwrap();
-            let p = authz::New(authz::Args { Transport: Some(client()), ..args }).expect("configured");
-            p.IsAllowed(pol_args()).await
+            let args = authz::lookup_config(&s, None).await.unwrap();
+            let p = authz::new(authz::Args { transport: Some(client()), ..args }).expect("configured");
+            p.is_allowed(pol_args()).await
         }
     };
     assert!(decide("/bool").await.unwrap());
@@ -286,15 +286,15 @@ async fn authz_lookup_needs_no_http_settings_and_honours_enable_http2() {
     let _e = clean();
     let srv = HttpServer::start(|_, _| Resp::empty(200));
     // without a URL nothing is configured
-    let args = authz::LookupConfig(&cfg(&[]), None).await.unwrap();
-    assert!(args.URL.is_none() && authz::New(args).is_none());
+    let args = authz::lookup_config(&cfg(&[]), None).await.unwrap();
+    assert!(args.url.is_none() && authz::new(args).is_none());
     let s = cfg(&[&format!("policy_plugin url={} enable_http2=on", srv.base())]);
-    let args = authz::LookupConfig(&s, None).await.unwrap();
-    assert!(args.Transport.is_some());
+    let args = authz::lookup_config(&s, None).await.unwrap();
+    assert!(args.transport.is_some());
     assert_eq!(srv.requests().len(), 1, "validated once");
     let s = cfg(&[&format!("policy_plugin url={} enable_http2=maybe", srv.base())]);
-    assert!(authz::LookupConfig(&s, None).await.is_err());
-    assert!(authz::Enabled(cfg(&[&format!("policy_plugin url={}", srv.base())]).kv(config::PolicyPluginSubSys, "_")));
+    assert!(authz::lookup_config(&s, None).await.is_err());
+    assert!(authz::enabled(cfg(&[&format!("policy_plugin url={}", srv.base())]).kv(config::POLICY_PLUGIN_SUB_SYS, "_")));
 }
 
 #[tokio::test]
@@ -309,24 +309,24 @@ async fn opa_lookup_reads_the_legacy_and_current_variables_and_decides() {
     let _e = clean();
     let (closed, hook) = counter();
     let go = |path: &str, extra: &str| {
-        let kv = cfg(&[&format!("policy_opa url={}{path} {extra}", srv.base())]).kv(config::PolicyOPASubSys, "_").clone();
+        let kv = cfg(&[&format!("policy_opa url={}{path} {extra}", srv.base())]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
         async move {
-            let args = opa::LookupConfig(&kv, Some(client()), None).await.unwrap();
-            opa::New(args).unwrap()
+            let args = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
+            opa::new(args).unwrap()
         }
     };
-    assert!(go("/allow", "auth_token=t1").await.IsAllowed(pol_args()).await.unwrap());
-    assert!(go("/authz", "").await.IsAllowed(pol_args()).await.unwrap());
-    assert!(!go("/deny", "").await.IsAllowed(pol_args()).await.unwrap());
-    assert!(go("/junk", "").await.IsAllowed(pol_args()).await.is_err());
+    assert!(go("/allow", "auth_token=t1").await.is_allowed(pol_args()).await.unwrap());
+    assert!(go("/authz", "").await.is_allowed(pol_args()).await.unwrap());
+    assert!(!go("/deny", "").await.is_allowed(pol_args()).await.unwrap());
+    assert!(go("/junk", "").await.is_allowed(pol_args()).await.is_err());
     let req = srv.requests_to("/allow").pop().unwrap();
     assert_eq!(req.header("authorization"), Some("t1"));
     let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
     assert_eq!(body["input"]["account"], json!("alice"));
     let _ = (closed, hook);
     // nothing configured: no connector
-    let none = opa::LookupConfig(cfg(&[]).kv(config::PolicyOPASubSys, "_"), None, None).await.unwrap();
-    assert!(none.URL.is_none() && opa::New(none).is_none());
+    let none = opa::lookup_config(cfg(&[]).kv(config::POLICY_OPA_SUB_SYS, "_"), None, None).await.unwrap();
+    assert!(none.url.is_none() && opa::new(none).is_none());
 }
 
 #[tokio::test]
@@ -335,25 +335,25 @@ async fn opa_environment_variables_win_and_the_legacy_ones_win_over_those() {
     let cur = format!("{}/current", srv.base());
     let old = format!("{}/legacy", srv.base());
     let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &cur), ("S3LITE_POLICY_OPA_AUTH_TOKEN", "cur-tok")]);
-    let kv = cfg(&["policy_opa url=http://127.0.0.1:1/stored"]).kv(config::PolicyOPASubSys, "_").clone();
-    let a = opa::LookupConfig(&kv, Some(client()), None).await.unwrap();
-    assert_eq!((a.URL.as_ref().unwrap().String(), a.AuthToken.as_str()), (cur.clone(), "cur-tok"));
+    let kv = cfg(&["policy_opa url=http://127.0.0.1:1/stored"]).kv(config::POLICY_OPA_SUB_SYS, "_").clone();
+    let a = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
+    assert_eq!((a.url.as_ref().unwrap().string(), a.auth_token.as_str()), (cur.clone(), "cur-tok"));
     drop(_e);
     let _e = env_with(&[("S3LITE_POLICY_OPA_URL", &cur), ("S3LITE_IAM_OPA_URL", &old), ("S3LITE_IAM_OPA_AUTHTOKEN", "old-tok")]);
-    let a = opa::LookupConfig(&kv, Some(client()), None).await.unwrap();
-    assert_eq!((a.URL.unwrap().String(), a.AuthToken.as_str()), (old, "old-tok"));
+    let a = opa::lookup_config(&kv, Some(client()), None).await.unwrap();
+    assert_eq!((a.url.unwrap().string(), a.auth_token.as_str()), (old, "old-tok"));
 }
 
 #[test]
 fn opa_legacy_settings_are_written_into_the_policy_opa_sub_system() {
     let _e = clean();
     let mut s = cfg(&[]);
-    let args = opa::Args { URL: Some(s3lite_kernel::domain::kernel::net::ParseHTTPURL("http://opa:8181/v1/data/x").unwrap()), AuthToken: "t".into(), ..Default::default() };
-    opa::SetPolicyOPAConfig(&mut s, &args);
-    let kv = s.kv(config::PolicyOPASubSys, "_");
-    assert_eq!(kv.Get("url"), "http://opa:8181/v1/data/x");
-    assert_eq!(kv.Get("auth_token"), "t");
-    assert!(opa::Enabled(kv));
+    let args = opa::Args { url: Some(s3lite_kernel::domain::kernel::net::parse_httpurl("http://opa:8181/v1/data/x").unwrap()), auth_token: "t".into(), ..Default::default() };
+    opa::set_policy_opa_config(&mut s, &args);
+    let kv = s.kv(config::POLICY_OPA_SUB_SYS, "_");
+    assert_eq!(kv.get_value("url"), "http://opa:8181/v1/data/x");
+    assert_eq!(kv.get_value("auth_token"), "t");
+    assert!(opa::enabled(kv));
 }
 
 // --------------------------------------------------------------------------------------------------------------
@@ -364,45 +364,45 @@ fn opa_legacy_settings_are_written_into_the_policy_opa_sub_system() {
 fn tls_identity_is_off_unless_the_enable_variable_is_set() {
     {
         let _e = clean();
-        let c = tls::Lookup(&tls::DefaultKVS).unwrap();
-        assert!(!c.Enabled && !c.InsecureSkipVerify);
+        let c = tls::lookup(&tls::DEFAULT_KVS).unwrap();
+        assert!(!c.enabled && !c.insecure_skip_verify);
     }
     {
         let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "on")]);
-        let c = tls::Lookup(&tls::DefaultKVS).unwrap();
-        assert!(c.Enabled && !c.InsecureSkipVerify);
+        let c = tls::lookup(&tls::DEFAULT_KVS).unwrap();
+        assert!(c.enabled && !c.insecure_skip_verify);
     }
     {
         let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "on"), ("S3LITE_IDENTITY_TLS_SKIP_VERIFY", "on")]);
-        assert!(tls::Lookup(&tls::DefaultKVS).unwrap().InsecureSkipVerify);
+        assert!(tls::lookup(&tls::DEFAULT_KVS).unwrap().insecure_skip_verify);
     }
     {
         // the stored key applies when the variable is absent
         let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "on")]);
-        let kv = cfg(&["identity_tls skip_verify=on"]).kv(config::IdentityTLSSubSys, "_").clone();
-        assert!(tls::Lookup(&kv).unwrap().InsecureSkipVerify);
+        let kv = cfg(&["identity_tls skip_verify=on"]).kv(config::IDENTITY_TLS_SUB_SYS, "_").clone();
+        assert!(tls::lookup(&kv).unwrap().insecure_skip_verify);
     }
     {
         let _e = env_with(&[("S3LITE_IDENTITY_TLS_ENABLE", "perhaps")]);
-        assert!(tls::Lookup(&tls::DefaultKVS).is_err());
+        assert!(tls::lookup(&tls::DEFAULT_KVS).is_err());
     }
 }
 
 #[test]
 fn tls_identity_expiry_is_bounded() {
     let c = tls::Config::default();
-    assert_eq!(c.GetExpiryDuration("").unwrap(), Duration::from_secs(3600));
-    assert_eq!(c.GetExpiryDuration("900").unwrap(), Duration::from_secs(900));
-    assert_eq!(c.GetExpiryDuration("31536000").unwrap(), Duration::from_secs(31_536_000));
+    assert_eq!(c.get_expiry_duration("").unwrap(), Duration::from_secs(3600));
+    assert_eq!(c.get_expiry_duration("900").unwrap(), Duration::from_secs(900));
+    assert_eq!(c.get_expiry_duration("31536000").unwrap(), Duration::from_secs(31_536_000));
     for bad in ["899", "31536001", "-1", "x"] {
-        assert!(c.GetExpiryDuration(bad).is_err(), "{bad}");
+        assert!(c.get_expiry_duration(bad).is_err(), "{bad}");
     }
 }
 
 #[test]
 fn tls_identity_rejects_unknown_keys() {
     let _e = clean();
-    let mut kv = tls::DefaultKVS.clone();
-    kv.Set("unknown", "1");
-    assert!(tls::Lookup(&kv).err().unwrap().to_string().contains("unknown"));
+    let mut kv = tls::DEFAULT_KVS.clone();
+    kv.set("unknown", "1");
+    assert!(tls::lookup(&kv).err().unwrap().to_string().contains("unknown"));
 }

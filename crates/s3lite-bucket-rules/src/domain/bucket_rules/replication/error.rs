@@ -10,14 +10,14 @@ pub struct Error {
 
 /// Errorf - formats according to a format specifier and returns
 /// the string as a value that satisfies error of type tagging.Error
-pub fn Errorf(msg: String) -> anyhow::Error {
+pub fn errorf(msg: String) -> anyhow::Error {
     // TODO(port): Go takes (format, a...); callers pass an already formatted String
     anyhow::Error::new(Error { err: Some(anyhow::anyhow!("{}", msg)) })
 }
 
 /// Rust helper: sentinel errors are `LazyLock<anyhow::Error>`; anyhow::Error is not Clone,
 /// so return a fresh copy with the same message.
-pub(crate) fn errClone(e: &impl std::fmt::Display) -> anyhow::Error {
+pub(crate) fn err_clone(e: &impl std::fmt::Display) -> anyhow::Error {
     anyhow::Error::new(Error { err: Some(anyhow::anyhow!("{}", e)) })
 }
 
@@ -30,12 +30,12 @@ impl Clone for Error {
 
 impl Error {
     /// Unwrap the internal error.
-    pub fn Unwrap(&self) -> Option<&anyhow::Error> {
+    pub fn unwrap(&self) -> Option<&anyhow::Error> {
         self.err.as_ref()
     }
 
     /// Error 'error' compatible method.
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         self.err.as_ref().map_or_else(
             || "replication: cause <nil>".to_string(),
             std::string::ToString::to_string,
@@ -45,7 +45,7 @@ impl Error {
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 

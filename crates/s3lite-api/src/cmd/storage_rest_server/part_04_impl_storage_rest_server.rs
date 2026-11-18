@@ -9,33 +9,33 @@ use s3lite_ctx::Ctx;
 use crate::internal::grid;
 use super::*;
 
-impl storageRESTServer {
+impl StorageRESTServer {
 
     // RenamePartHandler - rename a multipart part from source to destination
-    pub async fn RenamePartHandler(&self, p: Box<RenamePartHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
-        if !self.checkID(&p.DiskID) {
-            return grid::NewNPErr(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
+    pub async fn rename_part_handler(&self, p: Box<RenamePartHandlerParams>) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+        if !self.check_id(&p.disk_id) {
+            return grid::new_np_err(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
         }
-        let res = self.getStorage()
+        let res = self.get_storage()
                 .unwrap()
-                .RenamePart(
+                .rename_part(
                     &Ctx::default(),
-                    p.SrcVolume.clone(),
-                    p.SrcFilePath.clone(),
-                    p.DstVolume.clone(),
-                    p.DstFilePath.clone(),
-                    p.Meta.clone(),
-                    p.SkipParent.clone(),
+                    p.src_volume.clone(),
+                    p.src_file_path.clone(),
+                    p.dst_volume.clone(),
+                    p.dst_file_path.clone(),
+                    p.meta.clone(),
+                    p.skip_parent.clone(),
                 )
                 .await
                 .err();
-        grid::NewNPErr(res.as_ref())
+        grid::new_np_err(res.as_ref())
     }
 
 }
 
 // Go strconv.ParseBool
-pub(crate) fn strconvParseBool(s: &str) -> Result<bool> {
+pub(crate) fn strconv_parse_bool(s: &str) -> Result<bool> {
     match s {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(true),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(false),
@@ -45,12 +45,12 @@ pub(crate) fn strconvParseBool(s: &str) -> Result<bool> {
 
 // closeNotifier is itself a ReadCloser that will notify when either an error occurs or
 // the Close() function is called.
-pub(crate) struct closeNotifier {
+pub(crate) struct CloseNotifier {
     pub rc: Box<dyn AsyncRead + Unpin + Send>,
     pub done: Option<CancellationToken>,
 }
 
-impl AsyncRead for closeNotifier {
+impl AsyncRead for CloseNotifier {
     // func (c *closeNotifier) Read(p []byte) (n int, err error)
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         let before = buf.filled().len();
@@ -74,8 +74,8 @@ impl AsyncRead for closeNotifier {
     }
 }
 
-impl closeNotifier {
-    pub fn Close(&mut self) -> Result<()> {
+impl CloseNotifier {
+    pub fn close(&mut self) -> Result<()> {
         if let Some(d) = self.done.take() {
             d.cancel(); // xioutil.SafeClose(c.done)
         }
@@ -85,5 +85,5 @@ impl closeNotifier {
 
 // waitForHTTPResponse (the client-side reader of keepHTTPResponseAlive) lives in s3lite-rpc-client (cmd::storage_rest_client).
 
-impl storageRESTServer {
+impl StorageRESTServer {
 }

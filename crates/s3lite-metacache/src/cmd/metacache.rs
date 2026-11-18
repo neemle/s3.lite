@@ -7,33 +7,34 @@ use s3lite_ctx::Ctx;
 use crate::pkg::console;
 use crate::domain::kernel::pathx;
 
-pub type scanStatus = u8;
+pub type ScanStatus = u8;
 
-pub const scanStateNone: scanStatus = 0;
-pub const scanStateStarted: scanStatus = 1;
-pub const scanStateSuccess: scanStatus = 2;
-pub const scanStateError: scanStatus = 3;
+pub const SCAN_STATE_NONE: ScanStatus = 0;
+pub const SCAN_STATE_STARTED: ScanStatus = 1;
+pub const SCAN_STATE_SUCCESS: ScanStatus = 2;
+pub const SCAN_STATE_ERROR: ScanStatus = 3;
 
 // Time in which the initiator of a scan must have reported back.
-pub const metacacheMaxRunningAge: Duration = Duration::from_mins(1);
+pub const METACACHE_MAX_RUNNING_AGE: Duration = Duration::from_mins(1);
 
 // Max time between client calls before dropping an async cache listing.
-pub const metacacheMaxClientWait: Duration = Duration::from_mins(3);
+pub const METACACHE_MAX_CLIENT_WAIT: Duration = Duration::from_mins(3);
 
 // metacacheBlockSize is the number of file/directory entries to have in each block.
-pub const metacacheBlockSize: usize = 5000;
+pub const METACACHE_BLOCK_SIZE: usize = 5000;
 
 // metacacheSharePrefix controls whether prefixes on dirty paths are always shared.
 // This will make `test/a` and `test/b` share listings if they are concurrent.
 // Enabling this will make cache sharing more likely and cause less IO,
 // but may cause additional latency to some calls.
-pub const metacacheSharePrefix: bool = false;
+pub const METACACHE_SHARE_PREFIX: bool = false;
 
 //go:generate msgp -file $GOFILE -unexported
 
 // metacache contains a tracked cache entry.
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct metacache {
+#[serde(rename = "metacache")]
+pub struct Metacache {
     // do not re-arrange the struct this struct has been ordered to use less
     // space - if you do so please run https://github.com/orijtech/structslop
     // and verify if your changes are optimal.
@@ -42,9 +43,9 @@ pub struct metacache {
     #[serde(rename = "st")]
     pub started: Timestamp,
     #[serde(rename = "lh")]
-    pub lastHandout: Timestamp,
+    pub last_handout: Timestamp,
     #[serde(rename = "u")]
-    pub lastUpdate: Timestamp,
+    pub last_update: Timestamp,
     #[serde(rename = "b")]
     pub bucket: String,
     #[serde(rename = "flt")]
@@ -56,43 +57,43 @@ pub struct metacache {
     #[serde(rename = "root")]
     pub root: String,
     #[serde(rename = "fnf")]
-    pub fileNotFound: bool,
+    pub file_not_found: bool,
     #[serde(rename = "stat")]
-    pub status: scanStatus,
+    pub status: ScanStatus,
     #[serde(rename = "rec")]
     pub recursive: bool,
     #[serde(rename = "v")]
-    pub dataVersion: u8,
+    pub data_version: u8,
 }
 
-impl metacache {
+impl Metacache {
     pub fn finished(&self) -> bool {
         !self.ended.is_zero()
     }
 
     // worthKeeping indicates if the cache by itself is worth keeping.
-    pub fn worthKeeping(&self) -> bool {
+    pub fn worth_keeping(&self) -> bool {
         let cache = self;
-        if !cache.finished() && cache.lastUpdate.elapsed() > metacacheMaxRunningAge {
+        if !cache.finished() && cache.last_update.elapsed() > METACACHE_MAX_RUNNING_AGE {
             // Not finished and update for metacacheMaxRunningAge, discard it.
             return false;
-        } else if cache.finished() && cache.lastHandout.elapsed() > 5 * metacacheMaxClientWait {
+        } else if cache.finished() && cache.last_handout.elapsed() > 5 * METACACHE_MAX_CLIENT_WAIT {
             // Keep for 15 minutes after we last saw the client.
             // Since the cache is finished keeping it a bit longer doesn't hurt us.
             return false;
-        } else if cache.status == scanStateError || cache.status == scanStateNone {
+        } else if cache.status == SCAN_STATE_ERROR || cache.status == SCAN_STATE_NONE {
             // Remove failed listings after 5 minutes.
-            return cache.lastUpdate.elapsed() > Duration::from_mins(5);
+            return cache.last_update.elapsed() > Duration::from_mins(5);
         }
         true
     }
 
     // keepAlive will continuously update lastHandout until ctx is canceled.
     // rpc is the peer that owns the cache: a remote node, or the local manager (Go: nil *peerRESTClient receiver).
-    pub async fn keepAlive(self, ctx: &Ctx, rpc: MetacachePeerRef, host: Arc<dyn MetacacheHost>) {
+    pub async fn keep_alive(self, ctx: &Ctx, rpc: MetacachePeerRef, host: Arc<dyn MetacacheHost>) {
         // we intentionally operate on a copy of m, so we can update without locks.
         let mut m = self;
-        let period = metacacheMaxClientWait / 10;
+        let period = METACACHE_MAX_CLIENT_WAIT / 10;
         let mut t = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
         loop {
             tokio::select! {
@@ -101,7 +102,7 @@ impl metacache {
                     return;
                 }
                 _ = t.tick() => {
-                    if !m.refreshHandout(ctx, &rpc, &*host).await {
+                    if !m.refresh_handout(ctx, &rpc, &*host).await {
                         return;
                     }
                 }
@@ -111,26 +112,26 @@ impl metacache {
 
     // refreshHandout reports the handout to the owner of the cache and takes over its state.
     // Returns false when the scan is not running any more.
-    async fn refreshHandout(&mut self, ctx: &Ctx, rpc: &MetacachePeerRef, host: &dyn MetacacheHost) -> bool {
-        self.lastHandout = Timestamp::now();
+    async fn refresh_handout(&mut self, ctx: &Ctx, rpc: &MetacachePeerRef, host: &dyn MetacacheHost) -> bool {
+        self.last_handout = Timestamp::now();
 
-        let Ok(m2) = rpc.UpdateMetacacheListing(ctx, self.clone()).await else {
+        let Ok(m2) = rpc.update_metacache_listing(ctx, self.clone()).await else {
             if host.debug_log() {
-                console::Debugln(&["error refreshing", &self.id, &Timestamp::now().to_rfc3339_secs()]);
+                console::debugln(&["error refreshing", &self.id, &Timestamp::now().to_rfc3339_secs()]);
             }
             return true;
         };
-        if m2.status != scanStateStarted {
+        if m2.status != SCAN_STATE_STARTED {
             if host.debug_log() {
                 let state = m2.status.to_string();
                 let now = Timestamp::now().to_rfc3339_secs();
-                console::Debugln(&["returning", &self.id, "due to scan state", &state, &now]);
+                console::debugln(&["returning", &self.id, "due to scan state", &state, &now]);
             }
             return false;
         }
         *self = m2;
         if host.debug_log() {
-            console::Debugln(&["refreshed", &self.id, &Timestamp::now().to_rfc3339_secs()]);
+            console::debugln(&["refreshed", &self.id, &Timestamp::now().to_rfc3339_secs()]);
         }
         true
     }
@@ -138,70 +139,70 @@ impl metacache {
 
 // baseDirFromPrefix will return the base directory given an object path.
 // For example an object with name prefix/folder/object.ext will return `prefix/folder/`.
-pub fn baseDirFromPrefix(prefix: &str) -> String {
+pub fn base_dir_from_prefix(prefix: &str) -> String {
     let mut b = pathx::dir(prefix);
     if b == "." || b == "./" || b == "/" {
         b = String::new();
     }
-    if !prefix.contains(slashSeparator) {
+    if !prefix.contains(SLASH_PATH_SEPARATOR) {
         b = String::new();
     }
-    if !b.is_empty() && !b.ends_with(slashSeparator) {
-        b += slashSeparator;
+    if !b.is_empty() && !b.ends_with(SLASH_PATH_SEPARATOR) {
+        b += SLASH_PATH_SEPARATOR;
     }
     b
 }
 
-impl metacache {
+impl Metacache {
     // update cache with new status.
     // The updates are conditional so multiple callers can update with different states.
-    pub fn update(&mut self, update: metacache) {
-        let now = UTCNow();
-        self.lastUpdate = now;
+    pub fn update(&mut self, update: Metacache) {
+        let now = utc_now();
+        self.last_update = now;
 
-        if update.lastHandout.is_after(self.lastHandout) {
-            self.lastHandout = update.lastUpdate;
-            if self.lastHandout.is_after(now) {
-                self.lastHandout = now;
+        if update.last_handout.is_after(self.last_handout) {
+            self.last_handout = update.last_update;
+            if self.last_handout.is_after(now) {
+                self.last_handout = now;
             }
         }
-        if self.status == scanStateStarted && update.status == scanStateSuccess {
+        if self.status == SCAN_STATE_STARTED && update.status == SCAN_STATE_SUCCESS {
             self.ended = now;
         }
 
-        if self.status == scanStateStarted && update.status != scanStateStarted {
+        if self.status == SCAN_STATE_STARTED && update.status != SCAN_STATE_STARTED {
             self.status = update.status;
         }
 
-        if self.status == scanStateStarted && self.lastHandout.elapsed() > metacacheMaxClientWait {
+        if self.status == SCAN_STATE_STARTED && self.last_handout.elapsed() > METACACHE_MAX_CLIENT_WAIT {
             // Drop if client hasn't been seen for 3 minutes.
-            self.status = scanStateError;
+            self.status = SCAN_STATE_ERROR;
             self.error = "client not seen".to_string();
         }
 
         if self.error == "" && update.error != "" {
             self.error = update.error.clone();
-            self.status = scanStateError;
+            self.status = SCAN_STATE_ERROR;
             self.ended = now;
         }
-        self.fileNotFound = self.fileNotFound || update.fileNotFound;
+        self.file_not_found = self.file_not_found || update.file_not_found;
     }
 
     // delete all cache data on disks.
     pub async fn delete(&self, ctx: &Ctx, host: &dyn MetacacheHost) {
         if self.bucket == "" || self.id == "" {
-            bugLogIf(ctx, Some(&anyhow!("metacache.delete: bucket ({}) or id ({}) empty", self.bucket, self.id)), &[]);
+            bug_log_if(ctx, Some(&anyhow!("metacache.delete: bucket ({}) or id ({}) empty", self.bucket, self.id)), &[]);
             return;
         }
         match host.delete_all_support() {
             DeleteAllSupport::NoObjectLayer => {
-                internalLogIf(ctx, Some(&anyhow!("metacache.delete: no object layer")), &[]);
+                internal_log_if(ctx, Some(&anyhow!("metacache.delete: no object layer")), &[]);
             }
             DeleteAllSupport::Unsupported => {
-                bugLogIf(ctx, Some(&anyhow!("metacache.delete: expected objAPI to be 'deleteAllStorager'")), &[]);
+                bug_log_if(ctx, Some(&anyhow!("metacache.delete: expected objAPI to be 'deleteAllStorager'")), &[]);
             }
             DeleteAllSupport::Supported => {
-                host.delete_all(ctx, host.sys_dirs().meta(), &metacachePrefixForID(&self.bucket, &self.id)).await;
+                host.delete_all(ctx, host.sys_dirs().meta(), &metacache_prefix_for_id(&self.bucket, &self.id)).await;
             }
         }
     }

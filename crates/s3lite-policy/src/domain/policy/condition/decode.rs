@@ -49,7 +49,7 @@ fn decode_values(elems: &[Node], data: &[u8]) -> std::result::Result<Vec<Value>,
 /// valueset_from_node - ValueSet.UnmarshalJSON: a single value or an array of values.
 pub(crate) fn valueset_from_node(n: &Node, data: &[u8]) -> std::result::Result<ValueSet, JsonErr> {
     if let Ok(v) = value_from_node(n, data) {
-        return Ok(NewValueSet([v]));
+        return Ok(new_value_set([v]));
     }
     let K::Arr(elems) = &n.k else {
         return Err(JsonErr::type_err(n.kind(), "[]condition.Value"));
@@ -58,12 +58,12 @@ pub(crate) fn valueset_from_node(n: &Node, data: &[u8]) -> std::result::Result<V
     if values.is_empty() {
         return Err(JsonErr::msg("invalid value"));
     }
-    let mut set = NewValueSet(std::iter::empty());
+    let mut set = new_value_set(std::iter::empty());
     for v in values {
         if set.0.contains(&v) {
             return Err(JsonErr::msg(format!("duplicate value found '{}'", v)));
         }
-        set.Add(v);
+        set.add_entry(v);
     }
     Ok(set)
 }
@@ -120,10 +120,10 @@ fn decode_nm(dec: &mut Dec, n: &Node, data: &[u8]) -> Nm {
 fn build_functions(nm: Nm) -> std::result::Result<Functions, JsonErr> {
     let mut funcs = Vec::new();
     for (name_string, args) in nm {
-        let n = parseName(&name_string).map_err(JsonErr::msg)?;
+        let n = parse_name(&name_string).map_err(JsonErr::msg)?;
         for (key_string, values) in args {
-            let key = parseKey(&key_string).map_err(JsonErr::msg)?;
-            funcs.push(newFunction(&n, key, &values).map_err(JsonErr::msg)?);
+            let key = parse_key(&key_string).map_err(JsonErr::msg)?;
+            funcs.push(new_function(&n, key, &values).map_err(JsonErr::msg)?);
         }
     }
     Ok(Functions(funcs))

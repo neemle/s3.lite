@@ -6,10 +6,10 @@ use crate::errors::{from_api, from_code};
 use crate::reply::XmlDocument;
 use base64::Engine as _;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
-use s3lite_services::cmd::{bucketMetadataUpdate, bucketVersioningConfig, getReplicationConfig, replLogIf};
+use s3lite_services::cmd::{BucketMetadataUpdate, BUCKET_VERSIONING_CONFIG, get_replication_config, repl_log_if};
 use s3lite_services::internal::bucket::versioning::{ExcludedPrefix, Versioning};
-use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypeVersionConfig};
-use s3lite_types::reloc::api_errors::{APIError, ErrMalformedXML};
+use s3lite_services::admin_types::{SRBucketMeta, SR_BUCKET_META_TYPE_VERSION_CONFIG};
+use s3lite_types::reloc::api_errors::{APIError, ERR_MALFORMED_XML};
 use s3s::dto::{
     BucketVersioningStatus, ExcludedPrefix as ExcludedPrefixDto, GetBucketVersioningInput, GetBucketVersioningOutput, PutBucketVersioningInput,
     PutBucketVersioningOutput, VersioningConfiguration,
@@ -21,16 +21,16 @@ pub(crate) async fn get_bucket_versioning(
 ) -> S3Result<S3Response<GetBucketVersioningOutput>> {
     let bucket = &req.input.bucket;
     let cx = Cx::of("GetBucketVersioning", &req, bucket, "")?;
-    cx.objects.GetBucketInfo(&cx.ctx, bucket, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
-    let config = cx.state.buckets.bucket_versioning_sys.Get(bucket).await.map_err(|e| cx.fail(&e))?;
-    let status = non_empty(&config.Status).map(BucketVersioningStatus::from);
+    cx.objects.get_bucket_info(&cx.ctx, bucket, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
+    let config = cx.state.buckets.bucket_versioning_sys.get_value(bucket).await.map_err(|e| cx.fail(&e))?;
+    let status = non_empty(&config.status).map(BucketVersioningStatus::from);
     let mut response = S3Response::new(GetBucketVersioningOutput { status, ..Default::default() });
-    if config.PrefixesExcluded() {
+    if config.prefixes_excluded() {
         // The output type of s3s has no field for the prefixes the server keeps out of versioning; its input type has.
         let document = VersioningConfiguration {
-            status: non_empty(&config.Status).map(BucketVersioningStatus::from),
-            exclude_folders: config.ExcludeFolders.then_some(true),
-            excluded_prefixes: excluded_prefixes_dto(&config.ExcludedPrefixes),
+            status: non_empty(&config.status).map(BucketVersioningStatus::from),
+            exclude_folders: config.exclude_folders.then_some(true),
+            excluded_prefixes: excluded_prefixes_dto(&config.excluded_prefixes),
             ..Default::default()
         };
         response.extensions.insert(XmlDocument(versioning_document(&document).map_err(|e| cx.fail(&e))?));
@@ -57,21 +57,21 @@ fn parse(dto: &VersioningConfiguration) -> S3Result<Versioning> {
         .excluded_prefixes
         .iter()
         .flatten()
-        .map(|excluded| ExcludedPrefix { Prefix: excluded.prefix.clone().unwrap_or_default() })
+        .map(|excluded| ExcludedPrefix { prefix: excluded.prefix.clone().unwrap_or_default() })
         .collect();
     let wanted = Versioning {
-        Status: status,
-        ExcludedPrefixes: excluded_prefixes,
-        ExcludeFolders: dto.exclude_folders.unwrap_or_default(),
+        status: status,
+        excluded_prefixes: excluded_prefixes,
+        exclude_folders: dto.exclude_folders.unwrap_or_default(),
         ..Default::default()
     };
-    wanted.Validate().map_err(|_| from_code(ErrMalformedXML))?;
+    wanted.ensure_valid().map_err(|_| from_code(ERR_MALFORMED_XML))?;
     Ok(wanted)
 }
 
 /// The excluded prefixes of a stored configuration as the DTO list (absent when there are none).
 fn excluded_prefixes_dto(prefixes: &[ExcludedPrefix]) -> Option<Vec<ExcludedPrefixDto>> {
-    (!prefixes.is_empty()).then(|| prefixes.iter().map(|excluded| ExcludedPrefixDto { prefix: Some(excluded.Prefix.clone()) }).collect())
+    (!prefixes.is_empty()).then(|| prefixes.iter().map(|excluded| ExcludedPrefixDto { prefix: Some(excluded.prefix.clone()) }).collect())
 }
 
 /// The document of the configuration as s3s writes the output of GetBucketVersioning (declaration, namespace).
@@ -85,9 +85,9 @@ fn versioning_document(configuration: &VersioningConfiguration) -> anyhow::Resul
 
 fn invalid_state(description: &str) -> S3Error {
     from_api(APIError {
-        Code: "InvalidBucketState".to_string(),
-        Description: description.to_string(),
-        HTTPStatusCode: 400,
+        code: "InvalidBucketState".to_string(),
+        description: description.to_string(),
+        http_status_code: 400,
         ..Default::default()
     })
 }
@@ -95,15 +95,15 @@ fn invalid_state(description: &str) -> S3Error {
 /// Versioning cannot be suspended while site replication, an object lock configuration or a replication configuration
 /// of the bucket depend on it.
 async fn guard(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
-    if cx.state.repl.site_replication_sys.isEnabled() && !wanted.Enabled() {
+    if cx.state.repl.site_replication_sys.is_enabled() && !wanted.enabled() {
         return Err(invalid_state("Cluster replication is enabled on this site, versioning cannot be suspended on bucket."));
     }
-    let lock = cx.state.buckets.bucket_object_lock_sys.Get(bucket).await.unwrap_or_default();
-    if lock.LockEnabled && wanted.Suspended() {
+    let lock = cx.state.buckets.bucket_object_lock_sys.get_value(bucket).await.unwrap_or_default();
+    if lock.lock_enabled && wanted.suspended() {
         return Err(invalid_state("An Object Lock configuration is present on this bucket, versioning cannot be suspended."));
     }
-    let replicated = matches!(getReplicationConfig(&cx.state.buckets, &cx.ctx, bucket).await, Ok(Some(_)));
-    if replicated && wanted.Suspended() {
+    let replicated = matches!(get_replication_config(&cx.state.buckets, &cx.ctx, bucket).await, Ok(Some(_)));
+    if replicated && wanted.suspended() {
         return Err(invalid_state("A replication configuration is present on this bucket, bucket wide versioning cannot be suspended."));
     }
     Ok(())
@@ -113,15 +113,15 @@ async fn guard(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
 async fn store(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<()> {
     let updated = save_in_bucket_metadata(cx, bucket, wanted).await?;
     let meta = site_replication_meta(bucket, &updated);
-    replLogIf(&cx.ctx, cx.state.repl.site_replication_sys.BucketMetaHook(meta).await, &[]);
+    repl_log_if(&cx.ctx, cx.state.repl.site_replication_sys.bucket_meta_hook(meta).await, &[]);
     Ok(())
 }
 
 /// Writes the configuration into the metadata of the bucket and returns the parsed result.
-async fn save_in_bucket_metadata(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<bucketMetadataUpdate> {
+async fn save_in_bucket_metadata(cx: &Cx, bucket: &str, wanted: &Versioning) -> S3Result<BucketMetadataUpdate> {
     let data = s3lite_xmlio::marshal(wanted).map_err(|e| cx.fail(&e))?;
     let buckets = &cx.state.buckets.bucket_metadata_sys;
-    let (updated, failure) = buckets.updateAndParseMetadata(&cx.ctx, bucket, bucketVersioningConfig, data, false, false, None).await;
+    let (updated, failure) = buckets.update_and_parse_metadata(&cx.ctx, bucket, BUCKET_VERSIONING_CONFIG, data, false, false, None).await;
     match failure {
         Some(failure) => Err(cx.fail(&failure)),
         None => Ok(updated),
@@ -129,12 +129,12 @@ async fn save_in_bucket_metadata(cx: &Cx, bucket: &str, wanted: &Versioning) -> 
 }
 
 /// The site replication message that carries the stored versioning configuration of the bucket to the other sites.
-fn site_replication_meta(bucket: &str, updated: &bucketMetadataUpdate) -> SRBucketMeta {
+fn site_replication_meta(bucket: &str, updated: &BucketMetadataUpdate) -> SRBucketMeta {
     SRBucketMeta {
-        Type: SRBucketMetaTypeVersionConfig.to_string(),
-        Bucket: bucket.to_string(),
-        Versioning: Some(base64::engine::general_purpose::STANDARD.encode(&updated.meta.VersioningConfigXML)),
-        UpdatedAt: updated.updatedAt,
+        type_: SR_BUCKET_META_TYPE_VERSION_CONFIG.to_string(),
+        bucket: bucket.to_string(),
+        versioning: Some(base64::engine::general_purpose::STANDARD.encode(&updated.meta.versioning_config_xml)),
+        updated_at: updated.updated_at,
         ..Default::default()
     }
 }
@@ -159,20 +159,20 @@ mod tests {
     #[test]
     fn excluded_prefixes_and_folders_are_parsed_from_the_dto() {
         let parsed = parse(&configuration_with_exclusions()).unwrap();
-        assert_eq!(parsed.Status, "Enabled");
-        assert!(parsed.ExcludeFolders);
+        assert_eq!(parsed.status, "Enabled");
+        assert!(parsed.exclude_folders);
         assert_eq!(
-            parsed.ExcludedPrefixes.iter().map(|excluded| excluded.Prefix.as_str()).collect::<Vec<_>>(),
+            parsed.excluded_prefixes.iter().map(|excluded| excluded.prefix.as_str()).collect::<Vec<_>>(),
             ["tmp/", "cache/"]
         );
-        assert!(!parsed.PrefixEnabled("tmp/a"), "an excluded prefix is not versioned");
+        assert!(!parsed.prefix_enabled("tmp/a"), "an excluded prefix is not versioned");
     }
 
     #[test]
     fn excluded_prefixes_go_back_into_the_dto() {
         let dto = configuration_with_exclusions();
         let parsed = parse(&dto).unwrap();
-        assert_eq!(excluded_prefixes_dto(&parsed.ExcludedPrefixes), dto.excluded_prefixes);
+        assert_eq!(excluded_prefixes_dto(&parsed.excluded_prefixes), dto.excluded_prefixes);
         assert_eq!(excluded_prefixes_dto(&[]), None);
     }
 

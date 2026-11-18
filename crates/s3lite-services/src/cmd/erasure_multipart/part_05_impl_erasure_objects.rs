@@ -4,7 +4,7 @@ use crate::prelude::*;
 use crate::internal::hash;
 use crate::pkg::sync::errgroup;
 
-impl erasureObjects {
+impl ErasureObjects {
 
     // ListObjectParts - lists all previously uploaded parts for a given
     // object and uploadID.  Takes additional input of part-number-marker
@@ -13,48 +13,48 @@ impl erasureObjects {
     // Implements S3 compatible ListObjectParts API. The resulting
     // ListPartsInfo structure is marshaled directly into XML and
     // replied back to the client.
-    pub async fn ListObjectParts(&self, bucket: &str, object: &str, uploadID: &str, mut partNumberMarker: i32, mut maxParts: i32, opts: ObjectOptions) -> Result<ListPartsInfo> {
+    pub async fn list_object_parts(&self, bucket: &str, object: &str, upload_id: &str, mut part_number_marker: i32, mut max_parts: i32, opts: ObjectOptions) -> Result<ListPartsInfo> {
         let mut result = ListPartsInfo::default();
-        if !opts.NoAuditLog {
-            auditObjectErasureSet(&GlobalContext, "ListObjectParts", object, self);
+        if !opts.no_audit_log {
+            audit_object_erasure_set(&GLOBAL_CONTEXT, "ListObjectParts", object, self);
         }
 
-        let (fi, _) = match self.checkUploadIDExists(bucket, object, uploadID, false).await {
+        let (fi, _) = match self.check_upload_id_exists(bucket, object, upload_id, false).await {
             Ok(v) => v,
-            Err(err) => return Err(toObjectErr(err, &[bucket, object, uploadID])),
+            Err(err) => return Err(to_object_err(err, &[bucket, object, upload_id])),
         };
 
-        let uploadIDPath = self.getUploadIDDir(bucket, object, uploadID);
-        if partNumberMarker < 0 {
-            partNumberMarker = 0;
+        let upload_id_path = self.get_upload_id_dir(bucket, object, upload_id);
+        if part_number_marker < 0 {
+            part_number_marker = 0;
         }
 
         // Limit output to maxPartsList.
-        if maxParts > maxPartsList as i32 {
-            maxParts = maxPartsList as i32;
+        if max_parts > MAX_PARTS_LIST as i32 {
+            max_parts = MAX_PARTS_LIST as i32;
         }
 
         // Populate the result stub.
-        result.Bucket = bucket.to_string();
-        result.Object = object.to_string();
-        result.UploadID = uploadID.to_string();
-        result.MaxParts = maxParts;
-        result.PartNumberMarker = partNumberMarker;
-        result.UserDefined = cloneMSS(&fi.Metadata);
-        result.ChecksumAlgorithm = fi.Metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default();
-        result.ChecksumType = fi.Metadata.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default();
+        result.bucket = bucket.to_string();
+        result.object = object.to_string();
+        result.upload_id = upload_id.to_string();
+        result.max_parts = max_parts;
+        result.part_number_marker = part_number_marker;
+        result.user_defined = clone_mss(&fi.metadata);
+        result.checksum_algorithm = fi.metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default();
+        result.checksum_type = fi.metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default();
 
-        if maxParts == 0 {
+        if max_parts == 0 {
             return Ok(result);
         }
 
-        let onlineDisks = self.getDisks();
-        let readQuorum = fi.ReadQuorum(self.defaultRQuorum() as isize);
+        let online_disks = self.get_disks();
+        let read_quorum = fi.read_quorum(self.default_r_quorum() as isize);
         // Read Part info for all parts
-        let partPath = pathJoin(&[&uploadIDPath, &fi.DataDir]) + SlashSeparator;
+        let part_path = path_join(&[&upload_id_path, &fi.data_dir]) + SLASH_SEPARATOR;
 
         // List parts in quorum
-        let mut partNums = match self.listParts(&onlineDisks, &partPath, readQuorum).await {
+        let mut part_nums = match self.list_parts(&online_disks, &part_path, read_quorum).await {
             Ok(v) => v,
             Err(err) => {
                 // This means that fi.DataDir, is not yet populated so we
@@ -62,58 +62,58 @@ impl erasureObjects {
                 if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Ok(result);
                 }
-                return Err(toObjectErr(err, &[bucket, object, uploadID]));
+                return Err(to_object_err(err, &[bucket, object, upload_id]));
             }
         };
 
-        if partNums.is_empty() {
+        if part_nums.is_empty() {
             return Ok(result);
         }
 
-        let partNums64: Vec<i64> = partNums.iter().map(|&p| p as i64).collect();
-        let start = objectPartIndexNums(&partNums64, partNumberMarker as i64);
-        if partNumberMarker > 0 && start == -1 {
+        let part_nums64: Vec<i64> = part_nums.iter().map(|&p| p as i64).collect();
+        let start = object_part_index_nums(&part_nums64, part_number_marker as i64);
+        if part_number_marker > 0 && start == -1 {
             // Marker not present among what is present on the
             // server, we return an empty list.
             return Ok(result);
         }
 
-        if partNumberMarker > 0 && start != -1 {
-            if (start + 1) as usize >= partNums.len() {
+        if part_number_marker > 0 && start != -1 {
+            if (start + 1) as usize >= part_nums.len() {
                 // Marker indicates that we are the end
                 // of the list, so we simply return empty
                 return Ok(result);
             }
 
-            partNums = partNums[(start + 1) as usize..].to_vec();
+            part_nums = part_nums[(start + 1) as usize..].to_vec();
         }
 
-        result.Parts = Vec::with_capacity(partNums.len());
-        let mut partMetaPaths: Vec<String> = vec![String::new(); partNums.len()];
-        for (i, part) in partNums.iter().enumerate() {
-            partMetaPaths[i] = pathJoin(&[&partPath, &format!("part.{part}.meta")]);
+        result.parts = Vec::with_capacity(part_nums.len());
+        let mut part_meta_paths: Vec<String> = vec![String::new(); part_nums.len()];
+        for (i, part) in part_nums.iter().enumerate() {
+            part_meta_paths[i] = path_join(&[&part_path, &format!("part.{part}.meta")]);
         }
 
         // Read parts in quorum
-        let objParts = match readParts(&onlineDisks, self.sys().multipart(), &partMetaPaths,
-            &partNums, readQuorum).await {
+        let obj_parts = match read_parts(&online_disks, self.sys().multipart(), &part_meta_paths,
+            &part_nums, read_quorum).await {
             Ok(v) => v,
-            Err(err) => return Err(toObjectErr(err, &[bucket, object, uploadID])),
+            Err(err) => return Err(to_object_err(err, &[bucket, object, upload_id])),
         };
 
-        let mut count = maxParts;
-        for objPart in objParts.iter() {
-            result.Parts.push(PartInfo {
-                PartNumber: objPart.Number as i32,
-                LastModified: objPart.ModTime,
-                ETag: objPart.ETag.clone(),
-                Size: objPart.Size,
-                ActualSize: objPart.ActualSize,
-                ChecksumCRC32: objPart.Checksums.as_ref().and_then(|m| m.get("CRC32")).cloned().unwrap_or_default(),
-                ChecksumCRC32C: objPart.Checksums.as_ref().and_then(|m| m.get("CRC32C")).cloned().unwrap_or_default(),
-                ChecksumSHA1: objPart.Checksums.as_ref().and_then(|m| m.get("SHA1")).cloned().unwrap_or_default(),
-                ChecksumSHA256: objPart.Checksums.as_ref().and_then(|m| m.get("SHA256")).cloned().unwrap_or_default(),
-                ChecksumCRC64NVME: objPart.Checksums.as_ref().and_then(|m| m.get("CRC64NVME")).cloned().unwrap_or_default(),
+        let mut count = max_parts;
+        for obj_part in obj_parts.iter() {
+            result.parts.push(PartInfo {
+                part_number: obj_part.number as i32,
+                last_modified: obj_part.mod_time,
+                e_tag: obj_part.e_tag.clone(),
+                size: obj_part.size,
+                actual_size: obj_part.actual_size,
+                checksum_crc32: obj_part.checksums.as_ref().and_then(|m| m.get("CRC32")).cloned().unwrap_or_default(),
+                checksum_crc32_c: obj_part.checksums.as_ref().and_then(|m| m.get("CRC32C")).cloned().unwrap_or_default(),
+                checksum_sha1: obj_part.checksums.as_ref().and_then(|m| m.get("SHA1")).cloned().unwrap_or_default(),
+                checksum_sha256: obj_part.checksums.as_ref().and_then(|m| m.get("SHA256")).cloned().unwrap_or_default(),
+                checksum_crc64_nvme: obj_part.checksums.as_ref().and_then(|m| m.get("CRC64NVME")).cloned().unwrap_or_default(),
                 ..Default::default()
             });
             count -= 1;
@@ -122,72 +122,72 @@ impl erasureObjects {
             }
         }
 
-        if objParts.len() > result.Parts.len() {
-            result.IsTruncated = true;
+        if obj_parts.len() > result.parts.len() {
+            result.is_truncated = true;
             // Make sure to fill next part number marker if IsTruncated is true for subsequent listing.
-            result.NextPartNumberMarker = result.Parts[result.Parts.len() - 1].PartNumber;
+            result.next_part_number_marker = result.parts[result.parts.len() - 1].part_number;
         }
 
         Ok(result)
     }
 }
 
-pub(crate) async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, partMetaPaths: &Vec<String>, partNumbers: &Vec<i32>, readQuorum: isize) -> Result<Vec<ObjectPartInfo>> {
-    let g = errgroup::WithNErrs(disks.len());
+pub(crate) async fn read_parts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, part_meta_paths: &Vec<String>, part_numbers: &Vec<i32>, read_quorum: isize) -> Result<Vec<ObjectPartInfo>> {
+    let g = errgroup::with_n_errs(disks.len());
 
-    let objectPartInfos: Arc<Mutex<Vec<Vec<Option<ObjectPartInfo>>>>> = Arc::new(Mutex::new(vec![Vec::new(); disks.len()]));
+    let object_part_infos: Arc<Mutex<Vec<Vec<Option<ObjectPartInfo>>>>> = Arc::new(Mutex::new(vec![Vec::new(); disks.len()]));
     // Rename file on all underlying storage disks.
     for index in 0..disks.len() {
         let disk = disks[index].clone();
-        let objectPartInfos = objectPartInfos.clone();
+        let object_part_infos = object_part_infos.clone();
         let bucket = bucket.to_string();
-        let partMetaPaths = partMetaPaths.clone();
-        g.Go(async move {
+        let part_meta_paths = part_meta_paths.clone();
+        g.go(async move {
             let Some(disk) = disk else {
                 return Err(anyhow::Error::new(StorageError::DiskNotFound));
             };
-            let v = disk.ReadParts(&GlobalContext, bucket, partMetaPaths).await?;
-            objectPartInfos.lock().unwrap()[index] = v.into_iter().map(|o| o.map(|b| *b)).collect();
+            let v = disk.read_parts(&GLOBAL_CONTEXT, bucket, part_meta_paths).await?;
+            object_part_infos.lock().unwrap()[index] = v.into_iter().map(|o| o.map(|b| *b)).collect();
             Ok(())
         }, index);
     }
 
-    if let Some(err) = reduceReadQuorumErrs(&GlobalContext, &mut g.Wait().await, &objectOpIgnoredErrs, readQuorum as i64) {
+    if let Some(err) = reduce_read_quorum_errs(&GLOBAL_CONTEXT, &mut g.wait().await, &OBJECT_OP_IGNORED_ERRS, read_quorum as i64) {
         return Err(err);
     }
 
-    let objectPartInfos = objectPartInfos.lock().unwrap().clone();
-    let mut partInfosInQuorum: Vec<ObjectPartInfo> = vec![ObjectPartInfo::default(); partMetaPaths.len()];
-    for pidx in 0..partMetaPaths.len() {
+    let object_part_infos = object_part_infos.lock().unwrap().clone();
+    let mut part_infos_in_quorum: Vec<ObjectPartInfo> = vec![ObjectPartInfo::default(); part_meta_paths.len()];
+    for pidx in 0..part_meta_paths.len() {
         // partMetaQuorumMap uses
         //  - path/to/part.N as key to collate errors from failed drives.
         //  - part ETag to collate part metadata
-        let mut partMetaQuorumMap: HashMap<String, i32> = HashMap::with_capacity(partNumbers.len());
+        let mut part_meta_quorum_map: HashMap<String, i32> = HashMap::with_capacity(part_numbers.len());
         let mut pinfos: Vec<Option<ObjectPartInfo>> = Vec::new();
         for idx in 0..disks.len() {
-            if objectPartInfos[idx].len() != partMetaPaths.len() {
-                *partMetaQuorumMap.entry(partMetaPaths[pidx].clone()).or_insert(0) += 1;
+            if object_part_infos[idx].len() != part_meta_paths.len() {
+                *part_meta_quorum_map.entry(part_meta_paths[pidx].clone()).or_insert(0) += 1;
                 continue;
             }
 
-            let pinfo = &objectPartInfos[idx][pidx];
+            let pinfo = &object_part_infos[idx][pidx];
             if let Some(pi) = pinfo
-                && !pi.ETag.is_empty() {
+                && !pi.e_tag.is_empty() {
                     pinfos.push(pinfo.clone());
-                    *partMetaQuorumMap.entry(pi.ETag.clone()).or_insert(0) += 1;
+                    *part_meta_quorum_map.entry(pi.e_tag.clone()).or_insert(0) += 1;
                     continue;
                 }
-            *partMetaQuorumMap.entry(partMetaPaths[pidx].clone()).or_insert(0) += 1;
+            *part_meta_quorum_map.entry(part_meta_paths[pidx].clone()).or_insert(0) += 1;
         }
 
-        let mut maxQuorum: i32 = 0;
-        let mut maxETag = String::new();
-        let mut maxPartMeta = String::new();
-        for (etag, quorum) in partMetaQuorumMap.iter() {
-            if maxQuorum < *quorum {
-                maxQuorum = *quorum;
-                maxETag = etag.clone();
-                maxPartMeta = etag.clone();
+        let mut max_quorum: i32 = 0;
+        let mut max_e_tag = String::new();
+        let mut max_part_meta = String::new();
+        for (etag, quorum) in part_meta_quorum_map.iter() {
+            if max_quorum < *quorum {
+                max_quorum = *quorum;
+                max_e_tag = etag.clone();
+                max_part_meta = etag.clone();
             }
         }
         // found is a representative ObjectPartInfo which either has the maximally occurring ETag or an error.
@@ -196,42 +196,42 @@ pub(crate) async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: 
             let Some(pinfo) = pinfo else {
                 continue;
             };
-            if !maxETag.is_empty() && pinfo.ETag == maxETag {
+            if !max_e_tag.is_empty() && pinfo.e_tag == max_e_tag {
                 found = Some(pinfo.clone());
                 break;
             }
-            if pinfo.ETag.is_empty() && !maxPartMeta.is_empty() && crate::domain::kernel::pathx::base(&maxPartMeta) == format!("part.{}.meta", pinfo.Number) {
+            if pinfo.e_tag.is_empty() && !max_part_meta.is_empty() && crate::domain::kernel::pathx::base(&max_part_meta) == format!("part.{}.meta", pinfo.number) {
                 found = Some(pinfo.clone());
                 break;
             }
         }
 
         if let Some(f) = &found
-            && !f.ETag.is_empty() && (partMetaQuorumMap.get(&maxETag).cloned().unwrap_or(0) as isize) >= readQuorum {
-                partInfosInQuorum[pidx] = f.clone();
+            && !f.e_tag.is_empty() && (part_meta_quorum_map.get(&max_e_tag).cloned().unwrap_or(0) as isize) >= read_quorum {
+                part_infos_in_quorum[pidx] = f.clone();
                 continue;
             }
-        partInfosInQuorum[pidx] = ObjectPartInfo {
-            Number: partNumbers[pidx] as usize,
-            Error: InvalidPart {
-                PartNumber: partNumbers[pidx],
+        part_infos_in_quorum[pidx] = ObjectPartInfo {
+            number: part_numbers[pidx] as usize,
+            error: InvalidPart {
+                part_number: part_numbers[pidx],
                 ..Default::default()
             }.to_string(),
             ..Default::default()
         };
     }
-    Ok(partInfosInQuorum)
+    Ok(part_infos_in_quorum)
 }
 
-pub(crate) fn objPartToPartErr(part: &ObjectPartInfo) -> Error {
-    if part.Error.contains("file not found") {
-        return InvalidPart { PartNumber: part.Number as i32, ..Default::default() }.into();
+pub(crate) fn obj_part_to_part_err(part: &ObjectPartInfo) -> Error {
+    if part.error.contains("file not found") {
+        return InvalidPart { part_number: part.number as i32, ..Default::default() }.into();
     }
-    if part.Error.contains("Specified part could not be found") {
-        return InvalidPart { PartNumber: part.Number as i32, ..Default::default() }.into();
+    if part.error.contains("Specified part could not be found") {
+        return InvalidPart { part_number: part.number as i32, ..Default::default() }.into();
     }
-    if part.Error.contains(&anyhow::Error::new(ErasureError::ReadQuorum).to_string()) {
+    if part.error.contains(&anyhow::Error::new(ErasureError::ReadQuorum).to_string()) {
         return anyhow::Error::new(ErasureError::ReadQuorum);
     }
-    anyhow!("{}", part.Error)
+    anyhow!("{}", part.error)
 }

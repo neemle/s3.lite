@@ -10,12 +10,12 @@ fn in_table(t: &[(u16, u16, u16)], c: char) -> bool {
     t.iter().any(|&(lo, hi, stride)| r >= lo as u32 && r <= hi as u32 && (r - lo as u32).is_multiple_of(stride as u32))
 }
 
-pub(super) fn isNameByte(c: u8) -> bool {
+pub(super) fn is_name_byte(c: u8) -> bool {
     c.is_ascii_alphanumeric() || c == b'_' || c == b':' || c == b'.' || c == b'-'
 }
 
 /// isName: the bytes must be valid UTF-8 (a RuneError of size 1 is not a name) and follow the XML name production.
-pub(super) fn isName(s: &[u8]) -> bool {
+pub(super) fn is_name(s: &[u8]) -> bool {
     let Ok(st) = std::str::from_utf8(s) else { return false };
     let mut it = st.chars();
     match it.next() {
@@ -26,6 +26,6 @@ pub(super) fn isName(s: &[u8]) -> bool {
 }
 
 /// isInCharacterRange: the Char production of the XML specification.
-pub(super) fn isInCharacterRange(r: u32) -> bool {
+pub(super) fn is_in_character_range(r: u32) -> bool {
     r == 0x09 || r == 0x0A || r == 0x0D || (0x20..=0xD7FF).contains(&r) || (0xE000..=0xFFFD).contains(&r) || (0x10000..=0x10FFFF).contains(&r)
 }

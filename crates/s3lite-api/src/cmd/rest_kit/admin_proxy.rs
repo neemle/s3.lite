@@ -13,22 +13,22 @@ impl AdminCall {
     /// `return_err` the error of the failed proxying. `None` when the token points to this node (or to none).
     pub(crate) async fn proxy_by_token(&self, token: &str, body: Bytes, return_err: bool) -> (String, Option<Response>) {
         let pc = ProxyCtx { rt: &self.app.rt, ctx: &self.ctx };
-        let (subToken, reply) = proxyHeadByToken(&pc, &self.head, &body, token, return_err).await;
-        (subToken, reply.map(buffered_reply))
+        let (sub_token, reply) = proxy_head_by_token(&pc, &self.head, &body, token, return_err).await;
+        (sub_token, reply.map(buffered_reply))
     }
 
     /// Sends the request to the node with the index in the proxy endpoints (another node only). The reply of that node
     /// when the proxying worked.
     pub(crate) async fn proxy_by_node(&self, node: i32, return_err: bool) -> Option<Response> {
         let pc = ProxyCtx { rt: &self.app.rt, ctx: &self.ctx };
-        proxyHeadByNodeIndex(&pc, &self.head, node, return_err).await.map(buffered_reply)
+        proxy_head_by_node_index(&pc, &self.head, node, return_err).await.map(buffered_reply)
     }
 
     /// Sends the request to another node with the host name. The reply of that node when the proxying worked.
     pub(crate) async fn proxy_to_host(&self, host: &str) -> Option<Response> {
         let endpoints = self.app.rt.proxy_endpoints.read().clone();
         for (node, ep) in endpoints.iter().enumerate() {
-            if ep.Host == host && !ep.IsLocal && let Some(reply) = self.proxy_by_node(i32::try_from(node).ok()?, false).await {
+            if ep.host == host && !ep.is_local && let Some(reply) = self.proxy_by_node(i32::try_from(node).ok()?, false).await {
                 return Some(reply);
             }
         }

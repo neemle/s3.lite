@@ -9,14 +9,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Starts `app` as the fallback of `xhttp::Server` on 127.0.0.1 with an ephemeral port and returns the server and its address.
 pub async fn serve(app: axum::Router) -> (Arc<xhttp::Server>, SocketAddr) {
-    let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".to_string()]);
-    srv.UseFallback(app);
+    let mut srv = xhttp::new_server(vec!["127.0.0.1:0".to_string()]);
+    srv.use_fallback(app);
     let srv = Arc::new(srv);
-    let run = srv.Init(&Ctx::background(), |addr: &str, err: &anyhow::Error| panic!("listen {addr}: {err}")).await.unwrap();
+    let run = srv.initialize(&Ctx::background(), |addr: &str, err: &anyhow::Error| panic!("listen {addr}: {err}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
-    let addr = srv.listener.lock().as_ref().unwrap().Addrs()[0];
+    let addr = srv.listener.lock().as_ref().unwrap().addrs()[0];
     (srv, addr)
 }
 

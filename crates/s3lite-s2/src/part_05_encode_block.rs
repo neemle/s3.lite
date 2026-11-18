@@ -7,14 +7,14 @@
 // emitLiteral/emitCopy/emitRepeat byte layouts.
 
 /// Inputs shorter than this are only ever emitted as literals (Go: minNonLiteralBlockSize).
-pub(super) const minNonLiteralBlockSize: usize = 32;
+pub(super) const MIN_NON_LITERAL_BLOCK_SIZE: usize = 32;
 /// Number of trailing input bytes never used as the start of a match (Go: inputMargin).
-const inputMargin: usize = 8;
+const INPUT_MARGIN: usize = 8;
 
-const tagLiteral: u8 = 0x00;
-const tagCopy1: u8 = 0x01;
-const tagCopy2: u8 = 0x02;
-const tagCopy4: u8 = 0x03;
+const TAG_LITERAL: u8 = 0x00;
+const TAG_COPY1: u8 = 0x01;
+const TAG_COPY2: u8 = 0x02;
+const TAG_COPY4: u8 = 0x03;
 
 #[inline]
 fn load32(b: &[u8], i: usize) -> u32 {
@@ -27,71 +27,71 @@ fn load64(b: &[u8], i: usize) -> u64 {
 }
 
 // emitLiteral appends lit as literal chunk(s).
-pub(super) fn emitLiteral(dst: &mut Vec<u8>, lit: &[u8]) {
+pub(super) fn emit_literal(dst: &mut Vec<u8>, lit: &[u8]) {
     if lit.is_empty() {
         return;
     }
     let n = lit.len() - 1;
     if n < 60 {
-        dst.push((n as u8) << 2 | tagLiteral);
+        dst.push((n as u8) << 2 | TAG_LITERAL);
     } else if n < 1 << 8 {
-        dst.extend_from_slice(&[60 << 2 | tagLiteral, n as u8]);
+        dst.extend_from_slice(&[60 << 2 | TAG_LITERAL, n as u8]);
     } else if n < 1 << 16 {
-        dst.extend_from_slice(&[61 << 2 | tagLiteral, n as u8, (n >> 8) as u8]);
+        dst.extend_from_slice(&[61 << 2 | TAG_LITERAL, n as u8, (n >> 8) as u8]);
     } else if n < 1 << 24 {
-        dst.extend_from_slice(&[62 << 2 | tagLiteral, n as u8, (n >> 8) as u8, (n >> 16) as u8]);
+        dst.extend_from_slice(&[62 << 2 | TAG_LITERAL, n as u8, (n >> 8) as u8, (n >> 16) as u8]);
     } else {
-        dst.extend_from_slice(&[63 << 2 | tagLiteral, n as u8, (n >> 8) as u8, (n >> 16) as u8, (n >> 24) as u8]);
+        dst.extend_from_slice(&[63 << 2 | TAG_LITERAL, n as u8, (n >> 8) as u8, (n >> 16) as u8, (n >> 24) as u8]);
     }
     dst.extend_from_slice(lit);
 }
 
 // emitRepeat writes a repeat chunk. length must be at least 4 and < 1<<24.
-fn emitRepeat(dst: &mut Vec<u8>, offset: usize, length: usize) {
+fn emit_repeat(dst: &mut Vec<u8>, offset: usize, length: usize) {
     // Repeat offset, make length cheaper
     let mut length = length - 4;
     if length <= 4 {
-        dst.extend_from_slice(&[(length as u8) << 2 | tagCopy1, 0]);
+        dst.extend_from_slice(&[(length as u8) << 2 | TAG_COPY1, 0]);
         return;
     }
     if length < 8 && offset < 2048 {
         // Encode WITH offset
-        dst.extend_from_slice(&[((offset >> 8) as u8) << 5 | (length as u8) << 2 | tagCopy1, offset as u8]);
+        dst.extend_from_slice(&[((offset >> 8) as u8) << 5 | (length as u8) << 2 | TAG_COPY1, offset as u8]);
         return;
     }
     if length < (1 << 8) + 4 {
         length -= 4;
-        dst.extend_from_slice(&[5 << 2 | tagCopy1, 0, length as u8]);
+        dst.extend_from_slice(&[5 << 2 | TAG_COPY1, 0, length as u8]);
         return;
     }
     if length < (1 << 16) + (1 << 8) {
         length -= 1 << 8;
-        dst.extend_from_slice(&[6 << 2 | tagCopy1, 0, length as u8, (length >> 8) as u8]);
+        dst.extend_from_slice(&[6 << 2 | TAG_COPY1, 0, length as u8, (length >> 8) as u8]);
         return;
     }
-    const maxRepeat: usize = (1 << 24) - 1;
+    const MAX_REPEAT: usize = (1 << 24) - 1;
     length -= 1 << 16;
     let mut left = 0usize;
-    if length > maxRepeat {
-        left = length - maxRepeat + 4;
-        length = maxRepeat - 4;
+    if length > MAX_REPEAT {
+        left = length - MAX_REPEAT + 4;
+        length = MAX_REPEAT - 4;
     }
-    dst.extend_from_slice(&[7 << 2 | tagCopy1, 0, length as u8, (length >> 8) as u8, (length >> 16) as u8]);
+    dst.extend_from_slice(&[7 << 2 | TAG_COPY1, 0, length as u8, (length >> 8) as u8, (length >> 16) as u8]);
     if left > 0 {
-        emitRepeat(dst, offset, left);
+        emit_repeat(dst, offset, left);
     }
 }
 
 // emitCopyLongOffset writes a copy chunk for an offset of 64KiB or more (4 byte offsets).
-fn emitCopyLongOffset(dst: &mut Vec<u8>, offset: usize, length: usize) {
+fn emit_copy_long_offset(dst: &mut Vec<u8>, offset: usize, length: usize) {
     let mut length = length;
     if length > 64 {
         // Emit a length 64 copy, encoded as 5 bytes.
-        dst.extend_from_slice(&[63 << 2 | tagCopy4, offset as u8, (offset >> 8) as u8, (offset >> 16) as u8, (offset >> 24) as u8]);
+        dst.extend_from_slice(&[63 << 2 | TAG_COPY4, offset as u8, (offset >> 8) as u8, (offset >> 16) as u8, (offset >> 24) as u8]);
         length -= 64;
         if length >= 4 {
             // Emit remaining as repeats
-            emitRepeat(dst, offset, length);
+            emit_repeat(dst, offset, length);
             return;
         }
     }
@@ -99,14 +99,14 @@ fn emitCopyLongOffset(dst: &mut Vec<u8>, offset: usize, length: usize) {
         return;
     }
     // Emit a copy, offset encoded as 4 bytes.
-    dst.extend_from_slice(&[((length - 1) as u8) << 2 | tagCopy4, offset as u8, (offset >> 8) as u8, (offset >> 16) as u8, (offset >> 24) as u8]);
+    dst.extend_from_slice(&[((length - 1) as u8) << 2 | TAG_COPY4, offset as u8, (offset >> 8) as u8, (offset >> 16) as u8, (offset >> 24) as u8]);
 }
 
 // emitCopy writes a copy chunk. 1 <= offset <= u32::MAX, 4 <= length <= 1<<24.
-fn emitCopy(dst: &mut Vec<u8>, offset: usize, length: usize) {
+fn emit_copy(dst: &mut Vec<u8>, offset: usize, length: usize) {
     let mut length = length;
     if offset >= 65536 {
-        emitCopyLongOffset(dst, offset, length);
+        emit_copy_long_offset(dst, offset, length);
         return;
     }
 
@@ -114,43 +114,43 @@ fn emitCopy(dst: &mut Vec<u8>, offset: usize, length: usize) {
     if length > 64 {
         if offset < 2048 {
             // emit 8 bytes as tagCopy1, rest as repeats.
-            dst.extend_from_slice(&[((offset >> 8) as u8) << 5 | (8 - 4) << 2 | tagCopy1, offset as u8]);
+            dst.extend_from_slice(&[((offset >> 8) as u8) << 5 | (8 - 4) << 2 | TAG_COPY1, offset as u8]);
             length -= 8;
         } else {
             // Emit a length 60 copy, encoded as 3 bytes.
-            dst.extend_from_slice(&[59 << 2 | tagCopy2, offset as u8, (offset >> 8) as u8]);
+            dst.extend_from_slice(&[59 << 2 | TAG_COPY2, offset as u8, (offset >> 8) as u8]);
             length -= 60;
         }
         // Emit remaining as repeats, at least 4 bytes remain.
-        emitRepeat(dst, offset, length);
+        emit_repeat(dst, offset, length);
         return;
     }
     if length >= 12 || offset >= 2048 {
         // Emit the remaining copy, encoded as 3 bytes.
-        dst.extend_from_slice(&[((length - 1) as u8) << 2 | tagCopy2, offset as u8, (offset >> 8) as u8]);
+        dst.extend_from_slice(&[((length - 1) as u8) << 2 | TAG_COPY2, offset as u8, (offset >> 8) as u8]);
         return;
     }
     // Emit the remaining copy, encoded as 2 bytes.
-    dst.extend_from_slice(&[((offset >> 8) as u8) << 5 | ((length - 4) as u8) << 2 | tagCopy1, offset as u8]);
+    dst.extend_from_slice(&[((offset >> 8) as u8) << 5 | ((length - 4) as u8) << 2 | TAG_COPY1, offset as u8]);
 }
 
 // emitCopyNoRepeat writes a Snappy-compatible copy chunk (no repeat codes, offsets < 64KiB).
-fn emitCopyNoRepeat(dst: &mut Vec<u8>, offset: usize, length: usize) {
+fn emit_copy_no_repeat(dst: &mut Vec<u8>, offset: usize, length: usize) {
     let mut length = length;
     while length > 64 {
         // Emit a length 60 copy, encoded as 3 bytes; at least 4 bytes remain.
-        dst.extend_from_slice(&[59 << 2 | tagCopy2, offset as u8, (offset >> 8) as u8]);
+        dst.extend_from_slice(&[59 << 2 | TAG_COPY2, offset as u8, (offset >> 8) as u8]);
         length -= 60;
     }
     if length >= 12 || offset >= 2048 {
-        dst.extend_from_slice(&[((length - 1) as u8) << 2 | tagCopy2, offset as u8, (offset >> 8) as u8]);
+        dst.extend_from_slice(&[((length - 1) as u8) << 2 | TAG_COPY2, offset as u8, (offset >> 8) as u8]);
         return;
     }
-    dst.extend_from_slice(&[((offset >> 8) as u8) << 5 | ((length - 4) as u8) << 2 | tagCopy1, offset as u8]);
+    dst.extend_from_slice(&[((offset >> 8) as u8) << 5 | ((length - 4) as u8) << 2 | TAG_COPY1, offset as u8]);
 }
 
 #[inline]
-fn matchLen(src: &[u8], a: usize, b: usize) -> usize {
+fn match_len(src: &[u8], a: usize, b: usize) -> usize {
     // a < b; counts equal bytes src[a+i] == src[b+i].
     let max = src.len() - b;
     let mut n = 0usize;
@@ -226,7 +226,7 @@ impl<'a> BlockEncoder<'a> {
     #[inline]
     fn consider(&self, s: usize, c: usize, best: &mut (usize, usize)) {
         if c < s && load32(self.src, c) == load32(self.src, s) {
-            let l = matchLen(self.src, c, s);
+            let l = match_len(self.src, c, s);
             if l > best.1 + 1 || best.0 == usize::MAX {
                 *best = (c, l);
             }
@@ -241,7 +241,7 @@ impl<'a> BlockEncoder<'a> {
         let [cl, cs] = self.tbl.swap(load64(src, s), s);
         let mut best = (usize::MAX, 0usize);
         if !self.snappy && self.rep > 0 && s >= self.rep && load32(src, s) == load32(src, s - self.rep) {
-            best = (s - self.rep, matchLen(src, s - self.rep, s));
+            best = (s - self.rep, match_len(src, s - self.rep, s));
         }
         self.consider(s, cl, &mut best);
         self.consider(s, cs, &mut best);
@@ -263,13 +263,13 @@ impl<'a> BlockEncoder<'a> {
     /// Emits the literals up to `m` and the match at `m`; returns the position after the match.
     #[inline]
     fn emit(&mut self, dst: &mut Vec<u8>, m: usize, offset: usize, mlen: usize) -> usize {
-        emitLiteral(dst, &self.src[self.next_emit..m]);
+        emit_literal(dst, &self.src[self.next_emit..m]);
         if self.snappy {
-            emitCopyNoRepeat(dst, offset, mlen);
+            emit_copy_no_repeat(dst, offset, mlen);
         } else if offset == self.rep {
-            emitRepeat(dst, offset, mlen);
+            emit_repeat(dst, offset, mlen);
         } else {
-            emitCopy(dst, offset, mlen);
+            emit_copy(dst, offset, mlen);
         }
         self.rep = offset;
         self.next_emit = m + mlen;
@@ -290,14 +290,14 @@ impl<'a> BlockEncoder<'a> {
 // It returns false (leaving dst unspecified) if the block is not worth compressing, in which
 // case the caller stores it uncompressed or as literals.
 // snappy selects the Snappy-compatible subset (no repeat codes; src must be <= 64KiB).
-pub(super) fn encodeBlock(dst: &mut Vec<u8>, src: &[u8], snappy: bool) -> bool {
-    if src.len() < minNonLiteralBlockSize {
+pub(super) fn encode_block(dst: &mut Vec<u8>, src: &[u8], snappy: bool) -> bool {
+    if src.len() < MIN_NON_LITERAL_BLOCK_SIZE {
         return false;
     }
     let start = dst.len();
     let limit = src.len() - (src.len() >> 5) - 5; // output must be at most this
     let mut enc = BlockEncoder::new(src, snappy);
-    let s_limit = src.len() - inputMargin;
+    let s_limit = src.len() - INPUT_MARGIN;
     let mut s = 1usize;
     while s < s_limit {
         let (cand, mlen) = enc.candidate(s);
@@ -315,6 +315,6 @@ pub(super) fn encodeBlock(dst: &mut Vec<u8>, src: &[u8], snappy: bool) -> bool {
         }
         enc.index_match_tail(s, m, s_limit);
     }
-    emitLiteral(dst, &src[enc.next_emit..]);
+    emit_literal(dst, &src[enc.next_emit..]);
     dst.len() - start <= limit
 }

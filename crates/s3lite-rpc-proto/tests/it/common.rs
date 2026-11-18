@@ -1,26 +1,26 @@
 //! Helpers of the scanner message tests: hex codecs and the real nested payloads (`dataUsageCache`, `dataUsageEntry`).
-use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
+use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 
 /// A cache that is told apart from another by its bucket name.
-pub fn cache(name: &str) -> dataUsageCache {
-    let mut c = dataUsageCache::default();
-    c.Info.Name = name.to_string();
+pub fn cache(name: &str) -> DataUsageCache {
+    let mut c = DataUsageCache::default();
+    c.info.name = name.to_string();
     c
 }
 
 /// An entry that is told apart from another by its object count.
-pub fn entry(objects: u64) -> dataUsageEntry {
-    dataUsageEntry { Objects: objects, ..Default::default() }
+pub fn entry(objects: u64) -> DataUsageEntry {
+    DataUsageEntry { objects: objects, ..Default::default() }
 }
 
 /// The msgp bytes of a nested cache, as the real codec writes them.
-pub fn cache_hex(c: &dataUsageCache) -> String {
-    hex(&c.MarshalMsg(Vec::new()).unwrap())
+pub fn cache_hex(c: &DataUsageCache) -> String {
+    hex(&c.marshal_msg(Vec::new()).unwrap())
 }
 
 /// The msgp bytes of a nested entry, as the real codec writes them.
-pub fn entry_hex(e: &dataUsageEntry) -> String {
-    hex(&e.MarshalMsg(Vec::new()).unwrap())
+pub fn entry_hex(e: &DataUsageEntry) -> String {
+    hex(&e.marshal_msg(Vec::new()).unwrap())
 }
 
 pub fn hex(b: &[u8]) -> String {

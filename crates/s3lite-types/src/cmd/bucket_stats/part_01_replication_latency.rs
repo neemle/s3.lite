@@ -13,53 +13,56 @@ pub use crate::reloc::replication::{ReplicationLastMinute, ReplicationLastHour};
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ReplicationLatency {
     // Single & Multipart PUTs latency
-    pub UploadHistogram: LastMinuteHistogram,
+    #[serde(rename = "UploadHistogram")]
+    pub upload_histogram: LastMinuteHistogram,
 }
 
 impl ReplicationLatency {
     /// Merge two replication latency into a new one
     pub fn merge(&self, other: &ReplicationLatency) -> ReplicationLatency {
-        let mut newReplLatency = ReplicationLatency::default();
-        newReplLatency.UploadHistogram = self.UploadHistogram.Merge(other.UploadHistogram);
-        newReplLatency
+        let mut new_repl_latency = ReplicationLatency::default();
+        new_repl_latency.upload_histogram = self.upload_histogram.merge(other.upload_histogram);
+        new_repl_latency
     }
 
     /// Get upload latency of each object size range
-    pub fn getUploadLatency(&self) -> HashMap<String, u64> {
+    pub fn get_upload_latency(&self) -> HashMap<String, u64> {
         let mut ret: HashMap<String, u64> = HashMap::new();
-        let mut hist = self.UploadHistogram; // value receiver in Go: work on a copy
-        let avg = hist.GetAvgData();
+        let mut hist = self.upload_histogram; // value receiver in Go: work on a copy
+        let avg = hist.get_avg_data();
         for (k, v) in avg.iter().enumerate() {
             // Convert nanoseconds to milliseconds
-            ret.insert(sizeTagToString(k), v.avg().as_millis() as u64);
+            ret.insert(size_tag_to_string(k), v.avg().as_millis() as u64);
         }
         ret
     }
 
     /// Update replication upload latency with a new value
     pub fn update(&mut self, size: i64, duration: Duration) {
-        self.UploadHistogram.Add(size, duration);
+        self.upload_histogram.add_entry(size, duration);
     }
 }
 
 /// BucketStatsMap captures bucket statistics for all buckets
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BucketStatsMap {
-    pub Stats: HashMap<String, BucketStats>,
-    pub Timestamp: Timestamp,
+    #[serde(rename = "Stats")]
+    pub stats: HashMap<String, BucketStats>,
+    #[serde(rename = "Timestamp")]
+    pub timestamp: Timestamp,
 }
 
 /// BucketStats bucket statistics
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BucketStats {
     #[serde(rename = "uptime")]
-    pub Uptime: i64,
+    pub uptime: i64,
     #[serde(rename = "currStats")]
-    pub ReplicationStats: BucketReplicationStats, // current replication stats since cluster startup
+    pub replication_stats: BucketReplicationStats, // current replication stats since cluster startup
     #[serde(rename = "queueStats")]
-    pub QueueStats: ReplicationQueueStats, // replication queue stats
+    pub queue_stats: ReplicationQueueStats, // replication queue stats
     #[serde(rename = "proxyStats")]
-    pub ProxyStats: ProxyMetric,
+    pub proxy_stats: ProxyMetric,
 }
 
 /// BucketReplicationStats represents inline replication statistics
@@ -67,93 +70,93 @@ pub struct BucketStats {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BucketReplicationStats {
     #[serde(rename = "Stats", default, skip_serializing_if = "HashMap::is_empty")]
-    pub Stats: HashMap<String, BucketReplicationStat>,
+    pub stats: HashMap<String, BucketReplicationStat>,
     // Completed size in bytes
     #[serde(rename = "completedReplicationSize")]
-    pub ReplicatedSize: i64,
+    pub replicated_size: i64,
     // Total Replica size in bytes
     #[serde(rename = "replicaSize")]
-    pub ReplicaSize: i64,
+    pub replica_size: i64,
     // Total failed operations including metadata updates for various time frames
     #[serde(rename = "failed")]
-    pub Failed: admin_types::TimedErrStats,
+    pub failed: admin_types::TimedErrStats,
 
     // Total number of completed operations
     #[serde(rename = "replicationCount")]
-    pub ReplicatedCount: i64,
+    pub replicated_count: i64,
     // Total number of replica received
     #[serde(rename = "replicaCount")]
-    pub ReplicaCount: i64,
+    pub replica_count: i64,
 
     // in Queue stats for bucket - from qCache
     #[serde(rename = "queued")]
-    pub QStat: InQueueMetric,
+    pub q_stat: InQueueMetric,
     // Deprecated fields
     // Pending size in bytes
     #[serde(rename = "pendingReplicationSize")]
-    pub PendingSize: i64,
+    pub pending_size: i64,
     // Failed size in bytes
     #[serde(rename = "failedReplicationSize")]
-    pub FailedSize: i64,
+    pub failed_size: i64,
     // Total number of pending operations including metadata updates
     #[serde(rename = "pendingReplicationCount")]
-    pub PendingCount: i64,
+    pub pending_count: i64,
     // Total number of failed operations including metadata updates
     #[serde(rename = "failedReplicationCount")]
-    pub FailedCount: i64,
+    pub failed_count: i64,
 }
 
-pub fn newBucketReplicationStats() -> Box<BucketReplicationStats> {
+pub fn new_bucket_replication_stats() -> Box<BucketReplicationStats> {
     Box::new(BucketReplicationStats {
-        Stats: HashMap::new(),
+        stats: HashMap::new(),
         ..Default::default()
     })
 }
 
 impl BucketReplicationStats {
     /// Empty returns true if there are no target stats
-    pub fn Empty(&self) -> bool {
-        self.Stats.len() == 0 && self.ReplicaSize == 0
+    pub fn empty(&self) -> bool {
+        self.stats.len() == 0 && self.replica_size == 0
     }
 
     /// Clone creates a new BucketReplicationStats copy
-    pub fn Clone(&self) -> BucketReplicationStats {
+    pub fn duplicate(&self) -> BucketReplicationStats {
         // This is called only by replicationStats cache and already holds a
         // read lock before calling Clone()
 
         let mut c = BucketReplicationStats {
-            Stats: HashMap::new(),
-            ReplicatedSize: self.ReplicatedSize,
-            ReplicaSize: self.ReplicaSize,
-            Failed: self.Failed.clone(),
-            ReplicatedCount: self.ReplicatedCount,
-            ReplicaCount: self.ReplicaCount,
-            QStat: self.QStat.clone(),
-            PendingSize: self.PendingSize,
-            FailedSize: self.FailedSize,
-            PendingCount: self.PendingCount,
-            FailedCount: self.FailedCount,
+            stats: HashMap::new(),
+            replicated_size: self.replicated_size,
+            replica_size: self.replica_size,
+            failed: self.failed.clone(),
+            replicated_count: self.replicated_count,
+            replica_count: self.replica_count,
+            q_stat: self.q_stat.clone(),
+            pending_size: self.pending_size,
+            failed_size: self.failed_size,
+            pending_count: self.pending_count,
+            failed_count: self.failed_count,
         };
         // We need to copy the map, so we do not reference the one in `brs`.
-        c.Stats = self.Stats.iter().map(|(arn, st)| (arn.clone(), st.copyStat())).collect();
+        c.stats = self.stats.iter().map(|(arn, st)| (arn.clone(), st.copy_stat())).collect();
         c
     }
 }
 
 impl BucketReplicationStat {
     // copyStat - a deep copy of the target stat (the ErrCounts map of `Failed` is copied by its clone).
-    fn copyStat(&self) -> BucketReplicationStat {
+    fn copy_stat(&self) -> BucketReplicationStat {
         BucketReplicationStat {
-            ReplicatedSize: self.ReplicatedSize,
-            ReplicaSize: self.ReplicaSize,
-            Latency: self.Latency.clone(),
-            BandWidthLimitInBytesPerSecond: self.BandWidthLimitInBytesPerSecond,
-            CurrentBandwidthInBytesPerSecond: self.CurrentBandwidthInBytesPerSecond,
-            XferRateLrg: Box::new(self.XferRateLrg.Clone()),
-            XferRateSml: Box::new(self.XferRateSml.Clone()),
-            ReplicatedCount: self.ReplicatedCount,
-            Failed: self.Failed.clone(),
-            FailStats: self.FailStats.clone(),
+            replicated_size: self.replicated_size,
+            replica_size: self.replica_size,
+            latency: self.latency.clone(),
+            band_width_limit_in_bytes_per_second: self.band_width_limit_in_bytes_per_second,
+            current_bandwidth_in_bytes_per_second: self.current_bandwidth_in_bytes_per_second,
+            xfer_rate_lrg: Box::new(self.xfer_rate_lrg.duplicate()),
+            xfer_rate_sml: Box::new(self.xfer_rate_sml.duplicate()),
+            replicated_count: self.replicated_count,
+            failed: self.failed.clone(),
+            fail_stats: self.fail_stats.clone(),
             ..Default::default()
         }
     }
@@ -168,63 +171,63 @@ pub struct BucketReplicationStat {
     //	PendingSize int64 `json:"pendingReplicationSize"`
     // Completed size in bytes
     #[serde(rename = "completedReplicationSize")]
-    pub ReplicatedSize: i64,
+    pub replicated_size: i64,
     // Total Replica size in bytes
     #[serde(rename = "replicaSize")]
-    pub ReplicaSize: i64,
+    pub replica_size: i64,
     // Collect stats for failures
     #[serde(skip)]
-    pub FailStats: RTimedMetrics,
+    pub fail_stats: RTimedMetrics,
 
     // Total number of failed operations including metadata updates in the last minute
     #[serde(rename = "failed")]
-    pub Failed: admin_types::TimedErrStats,
+    pub failed: admin_types::TimedErrStats,
     // Total number of completed operations
     #[serde(rename = "replicationCount")]
-    pub ReplicatedCount: i64,
+    pub replicated_count: i64,
     // Replication latency information
     #[serde(rename = "replicationLatency")]
-    pub Latency: ReplicationLatency,
+    pub latency: ReplicationLatency,
     // bandwidth limit for target
     #[serde(rename = "limitInBits")]
-    pub BandWidthLimitInBytesPerSecond: i64,
+    pub band_width_limit_in_bytes_per_second: i64,
     // current bandwidth reported
     #[serde(rename = "currentBandwidth")]
-    pub CurrentBandwidthInBytesPerSecond: f64,
+    pub current_bandwidth_in_bytes_per_second: f64,
     // transfer rate for large uploads
     #[serde(skip)] // msg:"lt"
-    pub XferRateLrg: Box<XferStats>,
+    pub xfer_rate_lrg: Box<XferStats>,
     // transfer rate for small uploads
     #[serde(skip)] // msg:"st"
-    pub XferRateSml: Box<XferStats>,
+    pub xfer_rate_sml: Box<XferStats>,
 
     // Deprecated fields
     // Pending size in bytes
     #[serde(rename = "pendingReplicationSize")]
-    pub PendingSize: i64,
+    pub pending_size: i64,
     // Failed size in bytes
     #[serde(rename = "failedReplicationSize")]
-    pub FailedSize: i64,
+    pub failed_size: i64,
     // Total number of pending operations including metadata updates
     #[serde(rename = "pendingReplicationCount")]
-    pub PendingCount: i64,
+    pub pending_count: i64,
     // Total number of failed operations including metadata updates
     #[serde(rename = "failedReplicationCount")]
-    pub FailedCount: i64,
+    pub failed_count: i64,
 }
 
 impl BucketReplicationStat {
-    pub fn hasReplicationUsage(&self) -> bool {
-        self.FailStats.SinceUptime.Count > 0
-            || self.ReplicatedSize > 0
-            || self.ReplicaSize > 0
+    pub fn has_replication_usage(&self) -> bool {
+        self.fail_stats.since_uptime.count > 0
+            || self.replicated_size > 0
+            || self.replica_size > 0
     }
 
-    pub fn updateXferRate(&mut self, sz: i64, duration: Duration) {
-        if sz > minLargeObjSize {
-            self.XferRateLrg.addSize(sz, duration);
+    pub fn update_xfer_rate(&mut self, sz: i64, duration: Duration) {
+        if sz > MIN_LARGE_OBJ_SIZE {
+            self.xfer_rate_lrg.add_size(sz, duration);
         } else {
-            self.XferRateSml.addSize(sz, duration);
+            self.xfer_rate_sml.add_size(sz, duration);
         }
     }
 }
@@ -233,36 +236,36 @@ impl BucketReplicationStat {
 pub type RMetricName = String;
 
 // Large - objects larger than 128MiB
-pub const Large: &str = "Large";
+pub const LARGE: &str = "Large";
 // Small - objects smaller than 128MiB
-pub const Small: &str = "Small";
+pub const SMALL: &str = "Small";
 // Total - metric pertaining to totals
-pub const Total: &str = "Total";
+pub const TOTAL: &str = "Total";
 
 /// ReplQNodeStats holds queue stats for replication per node
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ReplQNodeStats {
     #[serde(rename = "nodeName")]
-    pub NodeName: String,
+    pub node_name: String,
     #[serde(rename = "uptime")]
-    pub Uptime: i64,
+    pub uptime: i64,
     #[serde(rename = "activeWorkers")]
-    pub ActiveWorkers: ActiveWorkerStat,
+    pub active_workers: ActiveWorkerStat,
     #[serde(rename = "transferSummary")]
-    pub XferStats: HashMap<RMetricName, XferStats>,
+    pub xfer_stats: HashMap<RMetricName, XferStats>,
     #[serde(rename = "tgtTransferStats")]
-    pub TgtXferStats: HashMap<String, HashMap<RMetricName, XferStats>>,
+    pub tgt_xfer_stats: HashMap<String, HashMap<RMetricName, XferStats>>,
     #[serde(rename = "queueStats")]
-    pub QStats: InQueueMetric,
+    pub q_stats: InQueueMetric,
     #[serde(rename = "mrfStats")]
-    pub MRFStats: ReplicationMRFStats,
+    pub mrf_stats: ReplicationMRFStats,
 }
 
 impl BucketReplicationStats {
-    pub fn hasReplicationUsage(&self) -> bool {
+    pub fn has_replication_usage(&self) -> bool {
         let b = self;
-        for (_, s) in b.Stats.iter() {
-            if s.hasReplicationUsage() {
+        for (_, s) in b.stats.iter() {
+            if s.has_replication_usage() {
                 return true;
             }
         }

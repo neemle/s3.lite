@@ -20,48 +20,48 @@ use super::*;
 //
 // Calling DecryptETag with a non-randomly generated ETag will
 // fail.
-pub fn DecryptETag(key: &crypto::ObjectKey, object: &ObjectInfo) -> Result<String> {
-    let n = object.ETag.matches('-').count();
+pub fn decrypt_e_tag(key: &crypto::ObjectKey, object: &ObjectInfo) -> Result<String> {
+    let n = object.e_tag.matches('-').count();
     if n > 0 {
         if n != 1 {
             return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
-        let i = object.ETag.find('-').unwrap();
-        if object.ETag[..i].len() != 32 {
+        let i = object.e_tag.find('-').unwrap();
+        if object.e_tag[..i].len() != 32 {
             return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
-        if hex::decode(&object.ETag[..32]).is_err() {
+        if hex::decode(&object.e_tag[..32]).is_err() {
             return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
-        if object.ETag[i + 1..].parse::<i32>().is_err() {
+        if object.e_tag[i + 1..].parse::<i32>().is_err() {
             return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
-        return Ok(object.ETag.clone());
+        return Ok(object.e_tag.clone());
     }
 
-    let etag = hex::decode(&object.ETag)?;
-    let etag = key.UnsealETag(&etag)?;
+    let etag = hex::decode(&object.e_tag)?;
+    let etag = key.unseal_e_tag(&etag)?;
     Ok(hex::encode(etag))
 }
 
 // For encrypted objects, the ETag sent by client if available
 // is stored in encrypted form in the backend. Decrypt the ETag
 // if ETag was previously encrypted.
-pub async fn getDecryptedETag(cfg: &ConfigState, headers: &::http::HeaderMap, objInfo: &ObjectInfo, copySource: bool) -> String {
+pub async fn get_decrypted_e_tag(cfg: &ConfigState, headers: &::http::HeaderMap, obj_info: &ObjectInfo, copy_source: bool) -> String {
     let mut key: [u8; 32] = [0u8; 32];
     // If ETag is contentMD5Sum return it as is.
-    if objInfo.ETag.len() == 32 {
-        return objInfo.ETag.clone();
+    if obj_info.e_tag.len() == 32 {
+        return obj_info.e_tag.clone();
     }
 
-    if crypto::IsMultiPart(&objInfo.UserDefined) {
-        return objInfo.ETag.clone();
+    if crypto::is_multi_part(&obj_info.user_defined) {
+        return obj_info.e_tag.clone();
     }
 
-    if crypto::SSECopy.IsRequested(headers) {
-        match crypto::SSECopy.ParseHTTP(headers) {
+    if crypto::SSE_COPY.is_requested(headers) {
+        match crypto::SSE_COPY.parse_http(headers) {
             Ok(k) => key = k,
-            Err(_) => return objInfo.ETag.clone(),
+            Err(_) => return obj_info.e_tag.clone(),
         }
     }
 
@@ -69,41 +69,41 @@ pub async fn getDecryptedETag(cfg: &ConfigState, headers: &::http::HeaderMap, ob
     // Since server side copy with same source and dest just replaces the ETag, we save
     // encrypted content MD5Sum as ETag for both SSE-C and SSE-KMS, we standardize the ETag
     // encryption across SSE-C and SSE-KMS, and only return last 32 bytes for SSE-C
-    if (crypto::SSEC.IsEncrypted(&objInfo.UserDefined) || crypto::S3KMS.IsEncrypted(&objInfo.UserDefined)) && !copySource {
-        return objInfo.ETag[objInfo.ETag.len().saturating_sub(32)..].to_string();
+    if (crypto::SSEC.is_encrypted(&obj_info.user_defined) || crypto::S3KMS.is_encrypted(&obj_info.user_defined)) && !copy_source {
+        return obj_info.e_tag[obj_info.e_tag.len().saturating_sub(32)..].to_string();
     }
 
-    let Ok(objectEncryptionKey) =
-        decryptObjectMetaWith(cfg, &key[..], &objInfo.Bucket, &objInfo.Name, &objInfo.UserDefined).await
+    let Ok(object_encryption_key) =
+        decrypt_object_meta_with(cfg, &key[..], &obj_info.bucket, &obj_info.name, &obj_info.user_defined).await
     else {
-        return objInfo.ETag.clone();
+        return obj_info.e_tag.clone();
     };
-    tryDecryptETag(&objectEncryptionKey, &objInfo.ETag, true)
+    try_decrypt_e_tag(&object_encryption_key, &obj_info.e_tag, true)
 }
 
 // helper to decrypt Etag given object encryption key and encrypted ETag
-pub fn tryDecryptETag(key: &[u8], encryptedETag: &str, isSSES3: bool) -> String {
+pub fn try_decrypt_e_tag(key: &[u8], encrypted_e_tag: &str, is_sses3: bool) -> String {
     // ETag for SSE-C or SSE-KMS encrypted objects need not be content MD5Sum.While encrypted
     // md5sum is stored internally, return just the last 32 bytes of hex-encoded and
     // encrypted md5sum string for SSE-C
-    if !isSSES3 {
-        return encryptedETag[encryptedETag.len() - 32..].to_string();
+    if !is_sses3 {
+        return encrypted_e_tag[encrypted_e_tag.len() - 32..].to_string();
     }
-    let mut objectKey = crypto::ObjectKey([0u8; 32]);
+    let mut object_key = crypto::ObjectKey([0u8; 32]);
     let n = std::cmp::min(32, key.len());
-    objectKey.0[..n].copy_from_slice(&key[..n]);
-    let Ok(encBytes) = hex::decode(encryptedETag) else {
-        return encryptedETag.to_string();
+    object_key.0[..n].copy_from_slice(&key[..n]);
+    let Ok(enc_bytes) = hex::decode(encrypted_e_tag) else {
+        return encrypted_e_tag.to_string();
     };
-    let Ok(etagBytes) = objectKey.UnsealETag(&encBytes) else {
-        return encryptedETag.to_string();
+    let Ok(etag_bytes) = object_key.unseal_e_tag(&enc_bytes) else {
+        return encrypted_e_tag.to_string();
     };
-    hex::encode(etagBytes)
+    hex::encode(etag_bytes)
 }
 
 pub trait ObjectInfoEncRange {
-    fn GetDecryptedRange(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>);
-    fn EncryptedSize(&self) -> i64;
+    fn get_decrypted_range(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>);
+    fn encrypted_size(&self) -> i64;
 }
 
 impl ObjectInfoEncRange for ObjectInfo {
@@ -117,48 +117,48 @@ impl ObjectInfoEncRange for ObjectInfo {
     // requested range starts, along with the DARE sequence number within
     // that part. For single part objects, the partStart will be 0.
     // Returns (encOff, encLength, skipLen, seqNumber, partStart, err)
-    fn GetDecryptedRange(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>) {
+    fn get_decrypted_range(&self, rs: Option<&HTTPRangeSpec>) -> (i64, i64, i64, u32, usize, Option<Error>) {
         let o = self;
-        let (mut encOff, mut encLength, mut skipLen, mut seqNumber, mut partStart): (i64, i64, i64, u32, usize) = (0, 0, 0, 0, 0);
-        let (_, ok) = crypto::IsEncrypted(&o.UserDefined);
+        let (mut enc_off, mut enc_length, mut skip_len, mut seq_number, mut part_start): (i64, i64, i64, u32, usize) = (0, 0, 0, 0, 0);
+        let (_, ok) = crypto::is_encrypted(&o.user_defined);
         if !ok {
             let err = anyhow!("Object is not encrypted");
-            return (encOff, encLength, skipLen, seqNumber, partStart, Some(err));
+            return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err));
         }
 
         if rs.is_none() {
             // No range, so offsets refer to the whole object.
-            return (0, o.Size, 0, 0, 0, None);
+            return (0, o.size, 0, 0, 0, None);
         }
         let rs = rs.unwrap();
 
         // Assemble slice of (decrypted) part sizes in `sizes`
         let mut sizes: Vec<i64>;
-        let decObjSize: i64; // decrypted total object size
-        if o.isMultipart() {
-            sizes = vec![0i64; o.Parts.len()];
-            let mut totalSize: i64 = 0;
-            for (i, part) in o.Parts.iter().enumerate() {
-                let Ok(partSize) = sio::DecryptedSize(part.Size as u64) else {
+        let dec_obj_size: i64; // decrypted total object size
+        if o.is_multipart() {
+            sizes = vec![0i64; o.parts.len()];
+            let mut total_size: i64 = 0;
+            for (i, part) in o.parts.iter().enumerate() {
+                let Ok(part_size) = sio::decrypted_size(part.size as u64) else {
                     let err = anyhow::Error::new(TamperError::ObjectTampered);
-                    return (encOff, encLength, skipLen, seqNumber, partStart, Some(err));
+                    return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err));
                 };
-                sizes[i] = partSize as i64;
-                totalSize += partSize as i64;
+                sizes[i] = part_size as i64;
+                total_size += part_size as i64;
             }
-            decObjSize = totalSize;
+            dec_obj_size = total_size;
         } else {
-            let Ok(partSize) = sio::DecryptedSize(o.Size as u64) else {
+            let Ok(part_size) = sio::decrypted_size(o.size as u64) else {
                 let err = anyhow::Error::new(TamperError::ObjectTampered);
-                return (encOff, encLength, skipLen, seqNumber, partStart, Some(err));
+                return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err));
             };
-            sizes = vec![partSize as i64];
-            decObjSize = sizes[0];
+            sizes = vec![part_size as i64];
+            dec_obj_size = sizes[0];
         }
 
-        let (off, length) = match Some(rs.clone()).GetOffsetLength(decObjSize) {
+        let (off, length) = match Some(rs.clone()).get_offset_length(dec_obj_size) {
             Ok(v) => v,
-            Err(err) => return (encOff, encLength, skipLen, seqNumber, partStart, Some(err)),
+            Err(err) => return (enc_off, enc_length, skip_len, seq_number, part_start, Some(err)),
         };
 
         // At this point, we have:
@@ -172,75 +172,75 @@ impl ObjectInfoEncRange for ObjectInfo {
         // These are the inputs to the rest of the algorithm below.
 
         // Locate the part containing the start of the required range
-        let mut partEnd: usize = 0;
-        let (mut cumulativeSum, mut encCumulativeSum): (i64, i64) = (0, 0);
+        let mut part_end: usize = 0;
+        let (mut cumulative_sum, mut enc_cumulative_sum): (i64, i64) = (0, 0);
         for (i, size) in sizes.iter().copied().enumerate() {
-            if off < cumulativeSum + size {
-                partStart = i;
+            if off < cumulative_sum + size {
+                part_start = i;
                 break;
             }
-            cumulativeSum += size;
-            let encPartSize = sio::EncryptedSize(size as u64).unwrap_or_default();
-            encCumulativeSum += encPartSize as i64;
+            cumulative_sum += size;
+            let enc_part_size = sio::encrypted_size(size as u64).unwrap_or_default();
+            enc_cumulative_sum += enc_part_size as i64;
         }
         // partStart is always found in the loop above,
         // because off is validated.
 
-        let sseDAREEncPackageBlockSize: i64 = SSEDAREPackageBlockSize + SSEDAREPackageMetaSize;
-        let startPkgNum = (off - cumulativeSum) / SSEDAREPackageBlockSize;
+        let sse_dare_enc_package_block_size: i64 = SSEDARE_PACKAGE_BLOCK_SIZE + SSEDARE_PACKAGE_META_SIZE;
+        let start_pkg_num = (off - cumulative_sum) / SSEDARE_PACKAGE_BLOCK_SIZE;
 
         // Now we can calculate the number of bytes to skip
-        skipLen = (off - cumulativeSum) % SSEDAREPackageBlockSize;
+        skip_len = (off - cumulative_sum) % SSEDARE_PACKAGE_BLOCK_SIZE;
 
-        encOff = encCumulativeSum + startPkgNum * sseDAREEncPackageBlockSize;
+        enc_off = enc_cumulative_sum + start_pkg_num * sse_dare_enc_package_block_size;
         // Locate the part containing the end of the required range
-        let endOffset = off + length - 1;
-        for (i1, size) in sizes[partStart..].iter().copied().enumerate() {
-            let i = partStart + i1;
-            if endOffset < cumulativeSum + size {
-                partEnd = i;
+        let end_offset = off + length - 1;
+        for (i1, size) in sizes[part_start..].iter().copied().enumerate() {
+            let i = part_start + i1;
+            if end_offset < cumulative_sum + size {
+                part_end = i;
                 break;
             }
-            cumulativeSum += size;
-            let encPartSize = sio::EncryptedSize(size as u64).unwrap_or_default();
-            encCumulativeSum += encPartSize as i64;
+            cumulative_sum += size;
+            let enc_part_size = sio::encrypted_size(size as u64).unwrap_or_default();
+            enc_cumulative_sum += enc_part_size as i64;
         }
         // partEnd is always found in the loop above, because off and
         // length are validated.
-        let endPkgNum = (endOffset - cumulativeSum) / SSEDAREPackageBlockSize;
+        let end_pkg_num = (end_offset - cumulative_sum) / SSEDARE_PACKAGE_BLOCK_SIZE;
         // Compute endEncOffset with one additional DARE package (so
         // we read the package containing the last desired byte).
-        let mut endEncOffset = encCumulativeSum + (endPkgNum + 1) * sseDAREEncPackageBlockSize;
+        let mut end_enc_offset = enc_cumulative_sum + (end_pkg_num + 1) * sse_dare_enc_package_block_size;
         // Check if the DARE package containing the end offset is a
         // full sized package (as the last package in the part may be
         // smaller)
-        let lastPartSize = sio::EncryptedSize(sizes[partEnd] as u64).unwrap_or_default();
-        if endEncOffset > encCumulativeSum + lastPartSize as i64 {
-            endEncOffset = encCumulativeSum + lastPartSize as i64;
+        let last_part_size = sio::encrypted_size(sizes[part_end] as u64).unwrap_or_default();
+        if end_enc_offset > enc_cumulative_sum + last_part_size as i64 {
+            end_enc_offset = enc_cumulative_sum + last_part_size as i64;
         }
-        encLength = endEncOffset - encOff;
+        enc_length = end_enc_offset - enc_off;
         // Set the sequence number as the starting package number of
         // the requested block
-        seqNumber = startPkgNum as u32;
-        (encOff, encLength, skipLen, seqNumber, partStart, None)
+        seq_number = start_pkg_num as u32;
+        (enc_off, enc_length, skip_len, seq_number, part_start, None)
     }
 
     // EncryptedSize returns the size of the object after encryption.
     // An encrypted object is always larger than a plain object
     // except for zero size objects.
-    fn EncryptedSize(&self) -> i64 {
+    fn encrypted_size(&self) -> i64 {
         let o = self;
-        let (size, err) = match sio::EncryptedSize(o.Size as u64) {
+        let (size, err) = match sio::encrypted_size(o.size as u64) {
             Ok(s) => (s, None),
             Err(e) => (0u64, Some(e)),
         };
         if let Some(err) = err {
             // This cannot happen since AWS S3 allows parts to be 5GB at most
             // sio max. size is 256 TB
-            let reqInfo = logger::ReqInfo::default();
-            reqInfo.AppendTags("size", &size.to_string());
-            let ctx = logger::SetReqInfo(&GlobalContext, reqInfo);
-            logger::CriticalIf(&ctx, Some(err), &[]);
+            let req_info = logger::ReqInfo::default();
+            req_info.append_tags("size", &size.to_string());
+            let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
+            logger::critical_if(&ctx, Some(err), &[]);
         }
         size as i64
     }
@@ -253,10 +253,10 @@ impl ObjectInfoEncRange for ObjectInfo {
 // decryption succeeded.
 //
 // DecryptObjectInfo also returns whether the object is encrypted or not.
-pub async fn DecryptObjectInfo(env: (&ConfigState, &Ctx), info: &mut ObjectInfo, r: Option<&ReqHead>) -> (bool, Option<Error>) {
+pub async fn decrypt_object_info(env: (&ConfigState, &Ctx), info: &mut ObjectInfo, r: Option<&ReqHead>) -> (bool, Option<Error>) {
     let (cfg, ctx) = env;
     // Directories are never encrypted.
-    if info.IsDir {
+    if info.is_dir {
         return (false, None);
     }
     if r.is_none() {
@@ -268,40 +268,40 @@ pub async fn DecryptObjectInfo(env: (&ConfigState, &Ctx), info: &mut ObjectInfo,
 
     // disallow X-Amz-Server-Side-Encryption header on HEAD and GET
     if (r.method == ::http::Method::GET || r.method == ::http::Method::HEAD)
-        && (crypto::S3.IsRequested(headers) || crypto::S3KMS.IsRequested(headers)) {
+        && (crypto::S3.is_requested(headers) || crypto::S3KMS.is_requested(headers)) {
             return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
         }
 
-    let (_, encrypted) = crypto::IsEncrypted(&info.UserDefined);
-    if !encrypted && crypto::SSEC.IsRequested(headers) && xhttp::hdr::get(&r.headers, xhttp::AmzCopySource).is_empty() {
+    let (_, encrypted) = crypto::is_encrypted(&info.user_defined);
+    if !encrypted && crypto::SSEC.is_requested(headers) && xhttp::hdr::get(&r.headers, xhttp::AMZ_COPY_SOURCE).is_empty() {
         return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
     }
 
     if encrypted {
-        if crypto::SSEC.IsEncrypted(&info.UserDefined)
-            && !crypto::SSEC.IsRequested(headers) && !crypto::SSECopy.IsRequested(headers)
-                && !isReplicaTrusted(ctx) {
+        if crypto::SSEC.is_encrypted(&info.user_defined)
+            && !crypto::SSEC.is_requested(headers) && !crypto::SSE_COPY.is_requested(headers)
+                && !is_replica_trusted(ctx) {
                     return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
                 }
 
-        if crypto::S3.IsEncrypted(&info.UserDefined) && xhttp::hdr::get(&r.headers, xhttp::AmzCopySource).is_empty()
-            && (crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers)) {
+        if crypto::S3.is_encrypted(&info.user_defined) && xhttp::hdr::get(&r.headers, xhttp::AMZ_COPY_SOURCE).is_empty()
+            && (crypto::SSEC.is_requested(headers) || crypto::SSE_COPY.is_requested(headers)) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
 
-        if crypto::S3KMS.IsEncrypted(&info.UserDefined) && xhttp::hdr::get(&r.headers, xhttp::AmzCopySource).is_empty()
-            && (crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers)) {
+        if crypto::S3KMS.is_encrypted(&info.user_defined) && xhttp::hdr::get(&r.headers, xhttp::AMZ_COPY_SOURCE).is_empty()
+            && (crypto::SSEC.is_requested(headers) || crypto::SSE_COPY.is_requested(headers)) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
 
-        let (_, err) = info.DecryptedSize();
+        let (_, err) = info.decrypted_size();
         if let Some(err) = err {
             return (encrypted, Some(err));
         }
 
-        let (_, ok) = crypto::IsEncrypted(&info.UserDefined);
-        if ok && !crypto::IsMultiPart(&info.UserDefined) {
-            info.ETag = getDecryptedETag(cfg, headers, &info.clone(), false).await;
+        let (_, ok) = crypto::is_encrypted(&info.user_defined);
+        if ok && !crypto::is_multi_part(&info.user_defined) {
+            info.e_tag = get_decrypted_e_tag(cfg, headers, &info.clone(), false).await;
         }
     }
 
@@ -309,22 +309,22 @@ pub async fn DecryptObjectInfo(env: (&ConfigState, &Ctx), info: &mut ObjectInfo,
 }
 
 // (async because decryptObjectMeta needs the KMS)
-pub(crate) type objectMetaDecryptFn = Arc<dyn Fn(String, Vec<u8>) -> futures::future::BoxFuture<'static, Result<Vec<u8>>> + Send + Sync>;
+pub(crate) type ObjectMetaDecryptFn = Arc<dyn Fn(String, Vec<u8>) -> futures::future::BoxFuture<'static, Result<Vec<u8>>> + Send + Sync>;
 
 // metadataEncrypter returns a function that will read data from input,
 // encrypt it using the provided key and return the result.
 // 0 sized inputs are passed through.
-pub fn metadataEncrypter(key: crypto::ObjectKey) -> objectMetaEncryptFn {
-    Arc::new(move |baseKey: &str, data: &[u8]| -> Vec<u8> {
+pub fn metadata_encrypter(key: crypto::ObjectKey) -> ObjectMetaEncryptFn {
+    Arc::new(move |base_key: &str, data: &[u8]| -> Vec<u8> {
         if data.is_empty() {
             return data.to_vec();
         }
         let mut buffer: Vec<u8> = Vec::new();
-        let macSum = hmacSha256(&key.0[..], baseKey.as_bytes());
-        if sio::Encrypt(&mut buffer, &mut std::io::Cursor::new(data), sio::Config { Key: macSum, ..Default::default() }).is_err() {
-            logger::CriticalIf(&Ctx::default(), Some(anyhow!("unable to encrypt using object key")), &[]);
+        let mac_sum = hmac_sha256(&key.0[..], base_key.as_bytes());
+        if sio::encrypt(&mut buffer, &mut std::io::Cursor::new(data), sio::Config { key: mac_sum, ..Default::default() }).is_err() {
+            logger::critical_if(&Ctx::default(), Some(anyhow!("unable to encrypt using object key")), &[]);
         }
         buffer
     })
 }
-pub use s3lite_ports::cmd::engine_vocab::objectMetaEncryptFn;
+pub use s3lite_ports::cmd::engine_vocab::ObjectMetaEncryptFn;

@@ -10,17 +10,17 @@ use super::*;
  // Go stdlib errors: Is
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
+pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     ctx.err().map(Into::into)
 }
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 // zero time.Time{}
-pub(super) fn time_Zero() -> Timestamp {
+pub(super) fn time_zero() -> Timestamp {
     Timestamp(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
 }
 
@@ -44,7 +44,7 @@ pub(super) fn time_Zero() -> Timestamp {
 // recheck of a set does it: the scanner queues it again once the rule
 // applies to the object.
 
-impl erasureObjects {
+impl ErasureObjects {
     // objectVersions returns the versions of object that the drives of the set
     // hold authoritatively, newest first, without free versions. It returns no
     // versions when the set does not hold the object, and an error when the
@@ -56,57 +56,57 @@ impl erasureObjects {
     // version that some drive shows without such a revision, or too many
     // unreadable drives, could hide what an expiry must not delete. Free
     // versions are tier GC records and do not count.
-    pub(crate) async fn objectVersions(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
-        let disks = self.getDisks();
-        let (rawFileInfos, errs) = readAllRawFileInfo(&disks, bucket, object, false).await;
+    pub(crate) async fn object_versions(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<FileInfo>> {
+        let disks = self.get_disks();
+        let (raw_file_infos, errs) = read_all_raw_file_info(&disks, bucket, object, false).await;
         let majority = disks.len() / 2 + 1;
 
-        let mut metas: Vec<Vec<xlMetaV2ShallowVersion>> = Vec::new();
-        let mut metaVs: Vec<u8> = Vec::new();
-        let mut metaV: u8 = 0;
+        let mut metas: Vec<Vec<XlMetaV2ShallowVersion>> = Vec::new();
+        let mut meta_vs: Vec<u8> = Vec::new();
+        let mut meta_v: u8 = 0;
         let mut unknown: usize = 0;
         let mut undecodable = false;
-        for (i, rf) in rawFileInfos.iter().enumerate() {
+        for (i, rf) in raw_file_infos.iter().enumerate() {
             if let Some(e) = &errs[i] {
                 if !s3lite_errkit::has(e, &StorageError::FileNotFound) && !s3lite_errkit::has(e, &StorageError::VolumeNotFound) {
                     unknown += 1;
                 }
                 continue;
             }
-            let mut xl = xlMetaV2::default();
-            if xl.LoadOrConvert(rf.Buf.as_deref().unwrap_or_default()).is_err() {
+            let mut xl = XlMetaV2::default();
+            if xl.load_or_convert(rf.buf.as_deref().unwrap_or_default()).is_err() {
                 unknown += 1;
                 undecodable = true;
                 continue;
             }
             metas.push(xl.versions.clone());
-            metaVs.push(xl.metaV);
-            metaV = xl.metaV;
+            meta_vs.push(xl.meta_v);
+            meta_v = xl.meta_v;
         }
         // Without an unknown drive the history is complete, also on one drive.
         if unknown > 0 && unknown >= disks.len() / 2 {
-            let err = toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]);
+            let err = to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]);
             if undecodable {
-                return Err(Error::new(undecodableHistory { ids: shallowVersionIDs(&metas), err }));
+                return Err(Error::new(UndecodableHistory { ids: shallow_version_i_ds(&metas), err }));
             }
             return Err(err);
         }
 
-        let quorumMetas: std::cell::RefCell<Vec<FileInfo>> = std::cell::RefCell::new(vec![FileInfo::default(); disks.len()]);
-        let merged = match authoritativeHistory(ctx, &metas, &metaVs, metaV, majority, &|ver: &xlMetaV2ShallowVersion, metaV: u8| -> usize {
-            self.versionReadQuorum(ctx, bucket, object, ver, metaV, &mut quorumMetas.borrow_mut())
+        let quorum_metas: std::cell::RefCell<Vec<FileInfo>> = std::cell::RefCell::new(vec![FileInfo::default(); disks.len()]);
+        let merged = match authoritative_history(ctx, &metas, &meta_vs, meta_v, majority, &|ver: &XlMetaV2ShallowVersion, meta_v: u8| -> usize {
+            self.version_read_quorum(ctx, bucket, object, ver, meta_v, &mut quorum_metas.borrow_mut())
         }) {
             Ok(m) => m,
-            Err(err) => return Err(toObjectErr(err, &[bucket, object])),
+            Err(err) => return Err(to_object_err(err, &[bucket, object])),
         };
         let Some(merged) = merged else { return Ok(Vec::new()) }; // not in this set
-        let all = match (xlMetaV2 { versions: merged, metaV, ..Default::default() }).ListVersions(bucket, object, false) {
+        let all = match (XlMetaV2 { versions: merged, meta_v, ..Default::default() }).list_versions(bucket, object, false) {
             Ok(all) => all,
-            Err(err) => return Err(toObjectErr(err, &[bucket, object])),
+            Err(err) => return Err(to_object_err(err, &[bucket, object])),
         };
         let mut versions: Vec<FileInfo> = Vec::new();
         for fi in all {
-            if !fi.TierFreeVersion() {
+            if !fi.tier_free_version() {
                 versions.push(fi);
             }
         }
@@ -122,19 +122,19 @@ impl erasureObjects {
 // rewrites it from a quorum. A purge queues one of each version before it
 // refuses the key, as deleteAllDrives does for a drive it checks.
 #[derive(Debug)]
-pub(crate) struct undecodableHistory {
+pub(crate) struct UndecodableHistory {
     pub ids: Vec<String>,
     pub err: Error,
 }
 
-impl std::fmt::Display for undecodableHistory {
+impl std::fmt::Display for UndecodableHistory {
     // func (e undecodableHistory) Error() string
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}: the metadata of a drive did not decode", self.err)
     }
 }
 
-impl std::error::Error for undecodableHistory {
+impl std::error::Error for UndecodableHistory {
     // func (e undecodableHistory) Unwrap() error { return e.err }
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(self.err.as_ref())
@@ -143,18 +143,18 @@ impl std::error::Error for undecodableHistory {
 
 // shallowVersionIDs returns the IDs of the versions in metas that are not
 // free versions, each once, nullVersionID for the null version.
-pub(crate) fn shallowVersionIDs(metas: &[Vec<xlMetaV2ShallowVersion>]) -> Vec<String> {
+pub(crate) fn shallow_version_i_ds(metas: &[Vec<XlMetaV2ShallowVersion>]) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     let mut seen: HashMap<[u8; 16], bool> = HashMap::new();
     for versions in metas {
         for ver in versions {
-            let id = ver.header.VersionID;
-            if ver.header.FreeVersion() || seen.get(&id).copied().unwrap_or(false) {
+            let id = ver.header.version_id;
+            if ver.header.free_version() || seen.get(&id).copied().unwrap_or(false) {
                 continue;
             }
             seen.insert(id, true);
             if id == [0u8; 16] {
-                ids.push(nullVersionID.to_string());
+                ids.push(NULL_VERSION_ID.to_string());
             } else {
                 ids.push(uuid::Uuid::from_bytes(id).to_string());
             }
@@ -167,43 +167,43 @@ pub(crate) fn shallowVersionIDs(metas: &[Vec<xlMetaV2ShallowVersion>]) -> Vec<St
 // digest of its metadata. The header Signature is a 32-bit fold of weak
 // hashes; two revisions can share it.
 #[derive(Clone, PartialEq, Eq, Hash, Default)]
-pub(crate) struct revisionKey {
-    pub header: xlMetaV2VersionHeader,
+pub(crate) struct RevisionKey {
+    pub header: XlMetaV2VersionHeader,
     pub digest: [u8; 32], // sha256.Size
 }
 
-pub(super) fn versionRevision_writeUint(h: &mut Sha256, n: usize) {
+pub(super) fn version_revision_write_uint(h: &mut Sha256, n: usize) {
     let b: [u8; 8] = (n as u64).to_le_bytes();
     h.update(&b);
 }
 
-pub(super) fn versionRevision_writeField(h: &mut Sha256, b: &[u8]) {
-    versionRevision_writeUint(h, b.len());
+pub(super) fn version_revision_write_field(h: &mut Sha256, b: &[u8]) {
+    version_revision_write_uint(h, b.len());
     h.update(b);
 }
 
-pub(super) fn versionRevision_section(h: &mut Sha256, name: &str, entries: usize) {
-    versionRevision_writeField(h, name.as_bytes());
-    versionRevision_writeUint(h, entries);
+pub(super) fn version_revision_section(h: &mut Sha256, name: &str, entries: usize) {
+    version_revision_write_field(h, name.as_bytes());
+    version_revision_write_uint(h, entries);
 }
 
-pub(super) fn versionRevision_writeStrings(h: &mut Sha256, name: &str, m: &HashMap<String, String>) {
-    versionRevision_section(h, name, m.len());
+pub(super) fn version_revision_write_strings(h: &mut Sha256, name: &str, m: &HashMap<String, String>) {
+    version_revision_section(h, name, m.len());
     let mut keys: Vec<&String> = m.keys().collect();
     keys.sort();
     for k in keys {
-        versionRevision_writeField(h, k.as_bytes());
-        versionRevision_writeField(h, m[k].as_bytes());
+        version_revision_write_field(h, k.as_bytes());
+        version_revision_write_field(h, m[k].as_bytes());
     }
 }
 
-pub(super) fn versionRevision_writeBytes(h: &mut Sha256, name: &str, m: &HashMap<String, Vec<u8>>) {
-    versionRevision_section(h, name, m.len());
+pub(super) fn version_revision_write_bytes(h: &mut Sha256, name: &str, m: &HashMap<String, Vec<u8>>) {
+    version_revision_section(h, name, m.len());
     let mut keys: Vec<&String> = m.keys().collect();
     keys.sort();
     for k in keys {
-        versionRevision_writeField(h, k.as_bytes());
-        versionRevision_writeField(h, &m[k]);
+        version_revision_write_field(h, k.as_bytes());
+        version_revision_write_field(h, &m[k]);
     }
 }
 
@@ -226,74 +226,74 @@ pub(super) fn versionRevision_writeBytes(h: &mut Sha256, name: &str, m: &HashMap
 // change solely because a restored copy expired before healing. The signature
 // also orders versions of one time in the merge. The signature of a legacy version is
 // over its per-shard checksums; the key has one from the digest.
-pub(crate) fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
+pub(crate) fn version_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> RevisionKey {
     let mut h = Sha256::new();
-    let mut key = revisionKey { header: ver.header.clone(), digest: [0u8; 32] };
-    let mut v = xlMetaV2Version::default();
-    if v.unmarshalV(metaV, &ver.meta).is_ok() {
+    let mut key = RevisionKey { header: ver.header.clone(), digest: [0u8; 32] };
+    let mut v = XlMetaV2Version::default();
+    if v.unmarshal_v(meta_v, &ver.meta).is_ok() {
         let mut bts: Result<Vec<u8>> = Err(anyhow::Error::new(StorageError::FileCorrupt));
-        versionRevision_section(&mut h, "type", 1);
-        versionRevision_writeField(&mut h, &[v.Type.0 as u8]);
-        if v.Type == ObjectType
-            && let Some(obj) = &v.ObjectV2
+        version_revision_section(&mut h, "type", 1);
+        version_revision_write_field(&mut h, &[v.type_.0 as u8]);
+        if v.type_ == OBJECT_TYPE
+            && let Some(obj) = &v.object_v2
         {
             let mut c = obj.clone();
-            c.ErasureIndex = 0;
-            if !c.PartETags.iter().any(|tag| !tag.is_empty()) {
-                c.PartETags = Default::default();
+            c.erasure_index = 0;
+            if !c.part_e_tags.iter().any(|tag| !tag.is_empty()) {
+                c.part_e_tags = Default::default();
             }
-            if c.PartActualSizes.is_empty() {
-                c.PartActualSizes = Default::default();
+            if c.part_actual_sizes.is_empty() {
+                c.part_actual_sizes = Default::default();
             }
-            versionRevision_writeStrings(&mut h, "user", &c.MetaUser.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
-            versionRevision_writeBytes(&mut h, "sys", &c.MetaSys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
-            c.MetaUser = Default::default();
-            c.MetaSys = Default::default();
-            bts = c.MarshalMsg(Vec::new());
-        } else if v.Type == DeleteType
-            && let Some(marker) = &v.DeleteMarker
+            version_revision_write_strings(&mut h, "user", &c.meta_user.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+            version_revision_write_bytes(&mut h, "sys", &c.meta_sys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+            c.meta_user = Default::default();
+            c.meta_sys = Default::default();
+            bts = c.marshal_msg(Vec::new());
+        } else if v.type_ == DELETE_TYPE
+            && let Some(marker) = &v.delete_marker
         {
             let mut c = marker.clone();
-            versionRevision_writeBytes(&mut h, "sys", &c.MetaSys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
-            c.MetaSys = Default::default();
-            bts = c.MarshalMsg(Vec::new());
-        } else if v.Type == LegacyType
-            && let Some(legacy) = &v.ObjectV1
+            version_revision_write_bytes(&mut h, "sys", &c.meta_sys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+            c.meta_sys = Default::default();
+            bts = c.marshal_msg(Vec::new());
+        } else if v.type_ == LEGACY_TYPE
+            && let Some(legacy) = &v.object_v1
         {
             let mut c = legacy.clone();
-            c.Erasure.Index = 0;
-            c.Erasure.Checksums = Vec::new();
-            c.Srv.Release = "".to_string();
-            versionRevision_writeStrings(&mut h, "meta", c.Meta.as_ref().unwrap_or(&HashMap::new()));
-            c.Meta = None;
+            c.erasure.index = 0;
+            c.erasure.checksums = Vec::new();
+            c.srv.release = "".to_string();
+            version_revision_write_strings(&mut h, "meta", c.meta.as_ref().unwrap_or(&HashMap::new()));
+            c.meta = None;
             // Part checksums are the only other map: one section per part.
-            versionRevision_section(&mut h, "parts", c.Parts.len());
-            for i in 0..c.Parts.len() {
-                versionRevision_writeStrings(&mut h, "part-checksums", c.Parts[i].Checksums.as_ref().unwrap_or(&HashMap::new()));
-                c.Parts[i].Checksums = None;
+            version_revision_section(&mut h, "parts", c.parts.len());
+            for i in 0..c.parts.len() {
+                version_revision_write_strings(&mut h, "part-checksums", c.parts[i].checksums.as_ref().unwrap_or(&HashMap::new()));
+                c.parts[i].checksums = None;
             }
-            bts = c.MarshalMsg(Vec::new());
+            bts = c.marshal_msg(Vec::new());
         }
         if let Ok(bts) = bts {
-            versionRevision_section(&mut h, "fields", 1);
-            versionRevision_writeField(&mut h, &bts);
+            version_revision_section(&mut h, "fields", 1);
+            version_revision_write_field(&mut h, &bts);
             key.digest.copy_from_slice(&h.clone().finalize());
-            if v.Type == LegacyType {
-                let n = key.header.Signature.len();
-                key.header.Signature.copy_from_slice(&key.digest[..n]);
-            } else if v.Type == ObjectType {
-                key.header.Signature = v.ObjectV2.as_ref().unwrap().Signature();
-                key.header.EcN = v.ObjectV2.as_ref().unwrap().ErasureN as u8;
-                key.header.EcM = v.ObjectV2.as_ref().unwrap().ErasureM as u8;
-                key.header.Flags = key.header.Flags & xlFlags(!xlFlagUsesDataDir.0);
+            if v.type_ == LEGACY_TYPE {
+                let n = key.header.signature.len();
+                key.header.signature.copy_from_slice(&key.digest[..n]);
+            } else if v.type_ == OBJECT_TYPE {
+                key.header.signature = v.object_v2.as_ref().unwrap().signature();
+                key.header.ec_n = v.object_v2.as_ref().unwrap().erasure_n as u8;
+                key.header.ec_m = v.object_v2.as_ref().unwrap().erasure_m as u8;
+                key.header.flags = key.header.flags & XlFlags(!XL_FLAG_USES_DATA_DIR.0);
             }
             return key;
         }
         h = Sha256::new(); // h.Reset()
     }
     // Undecodable metadata only matches the same bytes.
-    versionRevision_section(&mut h, "raw", 1);
-    versionRevision_writeField(&mut h, &ver.meta);
+    version_revision_section(&mut h, "raw", 1);
+    version_revision_write_field(&mut h, &ver.meta);
     key.digest.copy_from_slice(&h.clone().finalize());
     key
 }

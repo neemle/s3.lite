@@ -22,51 +22,51 @@ use crate::internal::logger::target::loggertypes as types;
 
 /// Minimal test-sink interface (the only part of Go's `testing.TB` the logger target uses).
 pub trait TB: Send + Sync {
-    fn Name(&self) -> String;
-    fn Helper(&self) {}
-    fn Logf(&self, msg: &str);
-    fn Errorf(&self, msg: &str);
-    fn Fatalf(&self, msg: &str);
+    fn name(&self) -> String;
+    fn helper(&self) {}
+    fn logf(&self, msg: &str);
+    fn errorf(&self, msg: &str);
+    fn fatalf(&self, msg: &str);
 }
 
-pub const logMessage: i32 = 0;
-pub const errorMessage: i32 = 1;
-pub const fatalMessage: i32 = 2;
+pub const LOG_MESSAGE: i32 = 0;
+pub const ERROR_MESSAGE: i32 = 1;
+pub const FATAL_MESSAGE: i32 = 2;
 
 // T is the test logger.
-pub static T: std::sync::LazyLock<Arc<testLogger>> = std::sync::LazyLock::new(|| Arc::new(testLogger::default()));
+pub static T: std::sync::LazyLock<Arc<TestLogger>> = std::sync::LazyLock::new(|| Arc::new(TestLogger::default()));
 
 // func init() — Go runs this automatically at package load; call testlogger::init() from test setup.
 pub async fn init() {
-    let _ = logger::AddSystemTarget(&Ctx::background(), T.clone()).await;
+    let _ = logger::add_system_target(&Ctx::background(), T.clone()).await;
 }
 
 #[derive(Default)]
-pub struct testLogger {
+pub struct TestLogger {
     current: parking_lot::Mutex<Option<Arc<dyn TB>>>,
     action: AtomicI32,
 }
 
-impl testLogger {
+impl TestLogger {
     // SetLogTB will set the logger to output to tb.
     // Call the returned function to disable logging.
-    pub fn SetLogTB(self: &Arc<Self>, tb: Arc<dyn TB>) -> Box<dyn FnOnce()> {
-        self.setTB(tb, logMessage)
+    pub fn set_log_tb(self: &Arc<Self>, tb: Arc<dyn TB>) -> Box<dyn FnOnce()> {
+        self.set_tb(tb, LOG_MESSAGE)
     }
 
     // SetErrorTB will set the logger to output to tb.Error.
     // Call the returned function to disable logging.
-    pub fn SetErrorTB(self: &Arc<Self>, tb: Arc<dyn TB>) -> Box<dyn FnOnce()> {
-        self.setTB(tb, errorMessage)
+    pub fn set_error_tb(self: &Arc<Self>, tb: Arc<dyn TB>) -> Box<dyn FnOnce()> {
+        self.set_tb(tb, ERROR_MESSAGE)
     }
 
     // SetFatalTB will set the logger to output to tb.Panic.
     // Call the returned function to disable logging.
-    pub fn SetFatalTB(self: &Arc<Self>, tb: Arc<dyn TB>) -> Box<dyn FnOnce()> {
-        self.setTB(tb, fatalMessage)
+    pub fn set_fatal_tb(self: &Arc<Self>, tb: Arc<dyn TB>) -> Box<dyn FnOnce()> {
+        self.set_tb(tb, FATAL_MESSAGE)
     }
 
-    fn setTB(self: &Arc<Self>, tb: Arc<dyn TB>, action: i32) -> Box<dyn FnOnce()> {
+    fn set_tb(self: &Arc<Self>, tb: Arc<dyn TB>, action: i32) -> Box<dyn FnOnce()> {
         let old = self.action.swap(action, Ordering::SeqCst);
         *self.current.lock() = Some(tb);
         let t = self.clone();
@@ -76,39 +76,39 @@ impl testLogger {
         })
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let tb = self.current.lock().clone();
         if let Some(tbb) = tb {
-            return tbb.Name();
+            return tbb.name();
         }
         String::new()
     }
 
-    pub fn Endpoint(&self) -> String {
+    pub fn endpoint(&self) -> String {
         String::new()
     }
 
-    pub fn Stats(&self) -> types::TargetStats {
+    pub fn stats(&self) -> types::TargetStats {
         types::TargetStats::default()
     }
 
-    pub async fn Init(&self, ctx: &Ctx) -> Result<()> {
+    pub async fn initialize(&self, ctx: &Ctx) -> Result<()> {
         let _ctx: tokio_util::sync::CancellationToken = ctx.to_token();
         Ok(())
     }
 
-    pub fn IsOnline(&self, _ctx: tokio_util::sync::CancellationToken) -> bool {
+    pub fn is_online(&self, _ctx: tokio_util::sync::CancellationToken) -> bool {
         self.current.lock().is_some()
     }
 
-    pub fn Cancel(&self) {
+    pub fn cancel(&self) {
         *self.current.lock() = None;
     }
 
-    pub fn Send(&self, _ctx: tokio_util::sync::CancellationToken, entry: &dyn std::any::Any) -> Result<()> {
-        let (logf, deferExit) = self.sink();
-        logf(formatEntry(entry));
-        if deferExit {
+    pub fn deliver_entry(&self, _ctx: tokio_util::sync::CancellationToken, entry: &dyn std::any::Any) -> Result<()> {
+        let (logf, defer_exit) = self.sink();
+        logf(format_entry(entry));
+        if defer_exit {
             std::process::exit(1);
         }
         Ok(())
@@ -121,61 +121,61 @@ impl testLogger {
         let action = self.action.load(Ordering::SeqCst);
         match tb {
             Some(tbb) => {
-                tbb.Helper();
-                (tbSink(tbb, action), false)
+                tbb.helper();
+                (tb_sink(tbb, action), false)
             }
-            None => (stdSink(action), action == fatalMessage),
+            None => (std_sink(action), action == FATAL_MESSAGE),
         }
     }
 
-    pub fn Type(&self) -> types::TargetType {
-        types::TargetConsole
+    pub fn type_(&self) -> types::TargetType {
+        types::TARGET_CONSOLE
     }
 }
 
 // logger::Target interface: forwards to the inherent methods above.
 #[async_trait::async_trait]
-impl crate::internal::logger::Target for testLogger {
-    fn String(&self) -> String {
-        testLogger::String(self)
+impl crate::internal::logger::Target for TestLogger {
+    fn string(&self) -> String {
+        TestLogger::string(self)
     }
-    fn Endpoint(&self) -> String {
-        testLogger::Endpoint(self)
+    fn endpoint(&self) -> String {
+        TestLogger::endpoint(self)
     }
-    fn Stats(&self) -> types::TargetStats {
-        testLogger::Stats(self)
+    fn stats(&self) -> types::TargetStats {
+        TestLogger::stats(self)
     }
-    async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        testLogger::Init(self, ctx).await
+    async fn initialize(&self, ctx: &Ctx) -> Result<()> {
+        TestLogger::initialize(self, ctx).await
     }
-    fn IsOnline(&self, ctx: &Ctx) -> bool {
-        testLogger::IsOnline(self, ctx.to_token())
+    fn is_online(&self, ctx: &Ctx) -> bool {
+        TestLogger::is_online(self, ctx.to_token())
     }
-    fn Cancel(&self) {
-        testLogger::Cancel(self)
+    fn cancel(&self) {
+        TestLogger::cancel(self)
     }
-    fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
-        testLogger::Send(self, ctx.to_token(), entry)
+    fn deliver_entry(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
+        TestLogger::deliver_entry(self, ctx.to_token(), entry)
     }
-    fn Type(&self) -> types::TargetType {
-        testLogger::Type(self)
+    fn type_(&self) -> types::TargetType {
+        TestLogger::type_(self)
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
 }
 
-fn tbSink(tbb: Arc<dyn TB>, action: i32) -> Box<dyn Fn(String)> {
+fn tb_sink(tbb: Arc<dyn TB>, action: i32) -> Box<dyn Fn(String)> {
     match action {
-        errorMessage => Box::new(move |s| tbb.Errorf(&s)),
-        fatalMessage => Box::new(move |s| tbb.Fatalf(&s)),
-        _ => Box::new(move |s| tbb.Logf(&s)),
+        ERROR_MESSAGE => Box::new(move |s| tbb.errorf(&s)),
+        FATAL_MESSAGE => Box::new(move |s| tbb.fatalf(&s)),
+        _ => Box::new(move |s| tbb.logf(&s)),
     }
 }
 
-fn stdSink(action: i32) -> Box<dyn Fn(String)> {
+fn std_sink(action: i32) -> Box<dyn Fn(String)> {
     match action {
-        errorMessage | fatalMessage => Box::new(|s| {
+        ERROR_MESSAGE | FATAL_MESSAGE => Box::new(|s| {
             let _ = writeln!(std::io::stderr(), "{s}");
         }),
         _ => Box::new(|s| {
@@ -185,14 +185,14 @@ fn stdSink(action: i32) -> Box<dyn Fn(String)> {
 }
 
 // formatEntry is the text of one log entry; its stack trace frames follow the message.
-fn formatEntry(entry: &dyn std::any::Any) -> String {
+fn format_entry(entry: &dyn std::any::Any) -> String {
     let Some(v) = entry.downcast_ref::<log::Entry>() else {
         // TODO(port): Go prints "%+v (%T)" of the dynamic value; no equivalent for &dyn Any
         return format!("{:?} ({:?})", entry, entry.type_id());
     };
-    let Some(trace) = &v.Trace else { return format!("{}: {}", v.Level, v.Message) };
-    let mut msg = format!("{}: {:?}", v.Level, trace.Message);
-    for (i, m) in trace.Source.iter().enumerate() {
+    let Some(trace) = &v.trace else { return format!("{}: {}", v.level, v.message) };
+    let mut msg = format!("{}: {:?}", v.level, trace.message);
+    for (i, m) in trace.source.iter().enumerate() {
         if i == 0 && m.contains("logger.go:") {
             continue;
         }

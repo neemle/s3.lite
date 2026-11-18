@@ -20,7 +20,7 @@ pub(crate) fn logical_cpus() -> usize {
 /// 1, 5 and 15 minute load averages.
 pub(crate) fn load_average() -> AvgStat {
     let l = sysinfo::System::load_average().unwrap_or_default();
-    AvgStat { Load1: l.one, Load5: l.five, Load15: l.fifteen }
+    AvgStat { load1: l.one, load5: l.five, load15: l.fifteen }
 }
 
 /// The CPU model the update user agent reports (first processor; counts over all processors).
@@ -42,17 +42,17 @@ pub(crate) fn cpu_times() -> Result<TimesStat> {
     let secs = |v: u64| v as f64 / tps;
     let opt = |v: Option<u64>| secs(v.unwrap_or(0));
     Ok(TimesStat {
-        CPU: "cpu-total".to_string(),
-        User: secs(total.user),
-        Nice: secs(total.nice),
-        System: secs(total.system),
-        Idle: secs(total.idle),
-        Iowait: opt(total.iowait),
-        Irq: opt(total.irq),
-        Softirq: opt(total.softirq),
-        Steal: opt(total.steal),
-        Guest: opt(total.guest),
-        GuestNice: opt(total.guest_nice),
+        cpu: "cpu-total".to_string(),
+        user: secs(total.user),
+        nice: secs(total.nice),
+        system: secs(total.system),
+        idle: secs(total.idle),
+        iowait: opt(total.iowait),
+        irq: opt(total.irq),
+        softirq: opt(total.softirq),
+        steal: opt(total.steal),
+        guest: opt(total.guest),
+        guest_nice: opt(total.guest_nice),
     })
 }
 

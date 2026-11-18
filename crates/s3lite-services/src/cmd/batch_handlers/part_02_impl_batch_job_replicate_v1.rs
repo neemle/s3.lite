@@ -15,50 +15,50 @@ impl BatchJobReplicateV1 {
     // ReplicateFromSource copies one version from the remote source to the local
     // target. A write that would replace a version protected by Object Lock
     // returns ObjectLocked and leaves it.
-    pub(crate) async fn ReplicateFromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, core: &s3c::Core, srcObjInfo: ObjectInfo, _retry: bool, who: BatchActor<'_>) -> Result<()> {
+    pub(crate) async fn replicate_from_source(&self, ctx: &Ctx, api: &dyn ObjectLayer, core: &s3c::Core, src_obj_info: ObjectInfo, _retry: bool, who: BatchActor<'_>) -> Result<()> {
         let BatchActor { app, sub } = who;
         let r = self;
-        let srcBucket = r.Source.Bucket.clone();
-        let tgtBucket = r.Target.Bucket.clone();
-        let srcObject = srcObjInfo.Name.clone();
-        let mut tgtObject = srcObjInfo.Name.clone();
-        if !r.Target.Prefix.is_empty() {
-            tgtObject = pathJoin(&[&r.Target.Prefix, &srcObjInfo.Name]);
+        let src_bucket = r.source.bucket.clone();
+        let tgt_bucket = r.target.bucket.clone();
+        let src_object = src_obj_info.name.clone();
+        let mut tgt_object = src_obj_info.name.clone();
+        if !r.target.prefix.is_empty() {
+            tgt_object = path_join(&[&r.target.prefix, &src_obj_info.name]);
         }
 
         let p = sub.principal(AuthCtx::of(app), ctx).await?;
-        let mut versionID = srcObjInfo.VersionID.clone();
-        if r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3 {
-            versionID = String::new();
+        let mut version_id = src_obj_info.version_id.clone();
+        if r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 {
+            version_id = String::new();
         }
-        if srcObjInfo.DeleteMarker {
-            let mut markerVersion = versionID.clone();
-            if markerVersion.is_empty() {
-                markerVersion = nullVersionID.to_string();
+        if src_obj_info.delete_marker {
+            let mut marker_version = version_id.clone();
+            if marker_version.is_empty() {
+                marker_version = NULL_VERSION_ID.to_string();
             }
             for req in [
-                batchAuthzRequest { action: policy::DeleteObjectAction, bucket: tgtBucket.clone(), object: tgtObject.clone(), versionID: markerVersion.clone(), tagsUnknown: true, ..Default::default() },
-                batchAuthzRequest { action: policy::DeleteObjectVersionAction, bucket: tgtBucket.clone(), object: tgtObject.clone(), versionID: markerVersion.clone(), tagsUnknown: true, ..Default::default() },
-                batchAuthzRequest { action: policy::ReplicateDeleteAction, bucket: tgtBucket.clone(), object: tgtObject.clone(), versionID: markerVersion.clone(), tagsUnknown: true, ..Default::default() },
+                BatchAuthzRequest { action: policy::DELETE_OBJECT_ACTION, bucket: tgt_bucket.clone(), object: tgt_object.clone(), version_id: marker_version.clone(), tags_unknown: true, ..Default::default() },
+                BatchAuthzRequest { action: policy::DELETE_OBJECT_VERSION_ACTION, bucket: tgt_bucket.clone(), object: tgt_object.clone(), version_id: marker_version.clone(), tags_unknown: true, ..Default::default() },
+                BatchAuthzRequest { action: policy::REPLICATE_DELETE_ACTION, bucket: tgt_bucket.clone(), object: tgt_object.clone(), version_id: marker_version.clone(), tags_unknown: true, ..Default::default() },
             ] {
                 p.authorize(req).await?;
             }
-            api.DeleteObject(
+            api.delete_object(
                 ctx,
-                &tgtBucket,
-                &tgtObject,
+                &tgt_bucket,
+                &tgt_object,
                 ObjectOptions {
-                    VersionID: versionID.clone(),
+                    version_id: version_id.clone(),
                     // Since we are preserving a delete marker, we have to make sure this is always true.
                     // regardless of the current configuration of the bucket we must preserve all versions
                     // on the pool being batch replicated from source.
-                    Versioned: true,
-                    MTime: srcObjInfo.ModTime,
-                    DeleteMarker: srcObjInfo.DeleteMarker,
-                    ReplicationRequest: true,
+                    versioned: true,
+                    m_time: src_obj_info.mod_time,
+                    delete_marker: src_obj_info.delete_marker,
+                    replication_request: true,
                     // A new marker may hide a locked version; one that would replace
                     // it is refused.
-                    RefuseLockedOverwrite: true,
+                    refuse_locked_overwrite: true,
                     ..Default::default()
                 },
             )
@@ -66,102 +66,102 @@ impl BatchJobReplicateV1 {
             return Ok(());
         }
 
-        let mut userDefined = cloneMSS(&srcObjInfo.UserDefined);
-        let (retention, legalHold) = batchPullObjectLock(&app.buckets, &tgtBucket, &mut userDefined).await?;
+        let mut user_defined = clone_mss(&src_obj_info.user_defined);
+        let (retention, legal_hold) = batch_pull_object_lock(&app.buckets, &tgt_bucket, &mut user_defined).await?;
         let mut opts = ObjectOptions {
-            VersionID: versionID.clone(),
-            Versioned: app.buckets.bucket_versioning_sys.PrefixEnabled(&tgtBucket, &tgtObject).await,
-            VersionSuspended: app.buckets.bucket_versioning_sys.PrefixSuspended(&tgtBucket, &tgtObject).await,
-            MTime: srcObjInfo.ModTime,
-            PreserveETag: srcObjInfo.ETag.clone(),
-            UserDefined: userDefined,
+            version_id: version_id.clone(),
+            versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&tgt_bucket, &tgt_object).await,
+            version_suspended: app.buckets.bucket_versioning_sys.prefix_suspended(&tgt_bucket, &tgt_object).await,
+            m_time: src_obj_info.mod_time,
+            preserve_e_tag: src_obj_info.e_tag.clone(),
+            user_defined: user_defined,
             // Checked with the commit, under the destination's write lock.
-            RefuseLockedOverwrite: true,
+            refuse_locked_overwrite: true,
             ..Default::default()
         };
-        if crypto::S3.IsEncrypted(&srcObjInfo.UserDefined) {
-            opts.ServerSideEncryption = Some(encrypt::NewSSE());
+        if crypto::S3.is_encrypted(&src_obj_info.user_defined) {
+            opts.server_side_encryption = Some(encrypt::new_sse());
         }
         // The version the write replaces or creates: the source's version ID it
         // keeps, or the null version of a destination that does not version
         // the key. A versioned destination gives a write without an ID a new one.
-        let mut writeVersion = versionID.clone();
-        if writeVersion.is_empty() && !opts.Versioned {
-            writeVersion = nullVersionID.to_string();
+        let mut write_version = version_id.clone();
+        if write_version.is_empty() && !opts.versioned {
+            write_version = NULL_VERSION_ID.to_string();
         }
-        for req in pullAuthzRequests(&tgtBucket, &tgtObject, &writeVersion, !versionID.is_empty(), &opts, retention, legalHold) {
+        for req in pull_authz_requests(&tgt_bucket, &tgt_object, &write_version, !version_id.is_empty(), &opts, retention, legal_hold) {
             p.authorize(req).await?;
         }
-        let slc: Vec<&str> = srcObjInfo.ETag.split('-').collect();
+        let slc: Vec<&str> = src_obj_info.e_tag.split('-').collect();
         if slc.len() == 2 {
-            let partsCount: i64 = slc[1].parse::<i64>()?;
-            return r.copyWithMultipartfromSource(ctx, api, core, srcObjInfo, opts, partsCount).await;
+            let parts_count: i64 = slc[1].parse::<i64>()?;
+            return r.copy_with_multipartfrom_source(ctx, api, core, src_obj_info, opts, parts_count).await;
         }
-        let mut gopts = s3c::GetObjectOptions { VersionID: srcObjInfo.VersionID.clone(), ..Default::default() };
-        gopts.SetMatchETag(&srcObjInfo.ETag)?;
-        let (rd, objInfo, _) = match core.GetObject(ctx, &srcBucket, &srcObject, gopts).await {
+        let mut gopts = s3c::GetObjectOptions { version_id: src_obj_info.version_id.clone(), ..Default::default() };
+        gopts.set_match_e_tag(&src_obj_info.e_tag)?;
+        let (rd, obj_info, _) = match core.get_object(ctx, &src_bucket, &src_object, gopts).await {
             Ok(v) => v,
-            Err(err) => return Err(ErrorRespToObjectError(err, &[&srcBucket, &srcObject, &srcObjInfo.VersionID])),
+            Err(err) => return Err(error_resp_to_object_error(err, &[&src_bucket, &src_object, &src_obj_info.version_id])),
         };
 
         let res: Result<()> = async {
-            let hr = hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(rd.clone()))), objInfo.Size, "", "", objInfo.Size)?;
-            let pReader = NewPutObjReader(Arc::new(hr));
-            api.PutObject(ctx, ObjectRef::new(&tgtBucket, &tgtObject), pReader, opts).await?;
+            let hr = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(rd.clone()))), obj_info.size, "", "", obj_info.size)?;
+            let p_reader = new_put_obj_reader(Arc::new(hr));
+            api.put_object(ctx, ObjectRef::new(&tgt_bucket, &tgt_object), p_reader, opts).await?;
             Ok(())
         }
         .await;
-        let _ = rd.Close(); // defer rd.Close()
+        let _ = rd.close(); // defer rd.Close()
         res
     }
 
-    pub(crate) async fn copyWithMultipartfromSource(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, mut opts: ObjectOptions, partsCount: i64) -> Result<()> {
+    pub(crate) async fn copy_with_multipartfrom_source(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, src_obj_info: ObjectInfo, mut opts: ObjectOptions, parts_count: i64) -> Result<()> {
         let r = self;
-        let srcBucket = r.Source.Bucket.clone();
-        let tgtBucket = r.Target.Bucket.clone();
-        let srcObject = srcObjInfo.Name.clone();
-        let mut tgtObject = srcObjInfo.Name.clone();
-        if !r.Target.Prefix.is_empty() {
-            tgtObject = pathJoin(&[&r.Target.Prefix, &srcObjInfo.Name]);
+        let src_bucket = r.source.bucket.clone();
+        let tgt_bucket = r.target.bucket.clone();
+        let src_object = src_obj_info.name.clone();
+        let mut tgt_object = src_obj_info.name.clone();
+        if !r.target.prefix.is_empty() {
+            tgt_object = path_join(&[&r.target.prefix, &src_obj_info.name]);
         }
-        if r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3 {
-            opts.VersionID = String::new();
+        if r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 {
+            opts.version_id = String::new();
         }
-        let mut uploadedParts: Vec<CompletePart> = Vec::new();
-        let res = api.NewMultipartUpload(&Ctx::background(), &tgtBucket, &tgtObject, opts.clone()).await?;
+        let mut uploaded_parts: Vec<CompletePart> = Vec::new();
+        let res = api.new_multipart_upload(&Ctx::background(), &tgt_bucket, &tgt_object, opts.clone()).await?;
 
         // readers closed on return (defer rd.Close() inside the loop)
         let mut rds: Vec<Box<dyn io::ReadCloser>> = Vec::new();
 
         let _err: Option<Error> = None;
         let body: Result<()> = async {
-            let mut pInfo: PartInfo;
+            let mut p_info: PartInfo;
 
-            for i in 0..partsCount {
-                let mut gopts = s3c::GetObjectOptions { VersionID: srcObjInfo.VersionID.clone(), PartNumber: (i + 1) as i32, ..Default::default() };
-                gopts.SetMatchETag(&srcObjInfo.ETag)?;
-                let (rd, objInfo, _) = match c.GetObject(ctx, &srcBucket, &srcObject, gopts).await {
+            for i in 0..parts_count {
+                let mut gopts = s3c::GetObjectOptions { version_id: src_obj_info.version_id.clone(), part_number: (i + 1) as i32, ..Default::default() };
+                gopts.set_match_e_tag(&src_obj_info.e_tag)?;
+                let (rd, obj_info, _) = match c.get_object(ctx, &src_bucket, &src_object, gopts).await {
                     Ok(v) => v,
-                    Err(err) => return Err(ErrorRespToObjectError(err, &[&srcBucket, &srcObject, &srcObjInfo.VersionID])),
+                    Err(err) => return Err(error_resp_to_object_error(err, &[&src_bucket, &src_object, &src_obj_info.version_id])),
                 };
-                let limited = std::io::Read::take(rd.clone(), objInfo.Size as u64);
+                let limited = std::io::Read::take(rd.clone(), obj_info.size as u64);
 
-                let hr = hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(limited))), objInfo.Size, "", "", objInfo.Size)?;
-                let pReader = NewPutObjReader(Arc::new(hr));
-                opts.PreserveETag = String::new();
-                pInfo = api.PutObjectPart(ctx, PartRef { upload: UploadRef::new(&tgtBucket, &tgtObject, &res.UploadID), partID: (i + 1) as i32 }, pReader, opts.clone()).await?;
-                if pInfo.Size != objInfo.Size {
-                    return Err(anyhow!("Part size mismatch: got {}, want {}", pInfo.Size, objInfo.Size));
+                let hr = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(limited))), obj_info.size, "", "", obj_info.size)?;
+                let p_reader = new_put_obj_reader(Arc::new(hr));
+                opts.preserve_e_tag = String::new();
+                p_info = api.put_object_part(ctx, PartRef { upload: UploadRef::new(&tgt_bucket, &tgt_object, &res.upload_id), part_id: (i + 1) as i32 }, p_reader, opts.clone()).await?;
+                if p_info.size != obj_info.size {
+                    return Err(anyhow!("Part size mismatch: got {}, want {}", p_info.size, obj_info.size));
                 }
-                uploadedParts.push(CompletePart { PartNumber: pInfo.PartNumber, ETag: pInfo.ETag.clone(), ..Default::default() });
+                uploaded_parts.push(CompletePart { part_number: p_info.part_number, e_tag: p_info.e_tag.clone(), ..Default::default() });
                 rds.push(Box::new(rd));
             }
-            api.CompleteMultipartUpload(ctx, UploadRef::new(&tgtBucket, &tgtObject, &res.UploadID), uploadedParts.clone(), opts.clone()).await?;
+            api.complete_multipart_upload(ctx, UploadRef::new(&tgt_bucket, &tgt_object, &res.upload_id), uploaded_parts.clone(), opts.clone()).await?;
             Ok(())
         }
         .await;
         for rd in rds.iter_mut() {
-            let _ = rd.Close(); // Go ignores the returned error
+            let _ = rd.close(); // Go ignores the returned error
         }
 
         // defer func() { if err != nil { ... } }()
@@ -169,19 +169,19 @@ impl BatchJobReplicateV1 {
             // block and abort remote upload upon failure.
             let mut attempts = 1;
             while attempts <= 3 {
-                let aerr = api.AbortMultipartUpload(ctx, UploadRef::new(&tgtBucket, &tgtObject, &res.UploadID), ObjectOptions::default()).await;
+                let aerr = api.abort_multipart_upload(ctx, UploadRef::new(&tgt_bucket, &tgt_object, &res.upload_id), ObjectOptions::default()).await;
                 let aerr = match aerr {
                     Ok(()) => break,
                     Err(aerr) => aerr,
                 };
-                batchLogIf(
+                batch_log_if(
                     ctx,
                     Some(&anyhow!(
                         "trying {}: Unable to cleanup failed multipart replication {} on remote {}/{}: {} - this may consume space on remote cluster",
                         units::ordinal(attempts),
-                        res.UploadID,
-                        tgtBucket,
-                        tgtObject,
+                        res.upload_id,
+                        tgt_bucket,
+                        tgt_object,
                         aerr
                     )), &[],
                 );

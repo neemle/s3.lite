@@ -16,7 +16,7 @@ use tower::ServiceExt;
 pub type Fallback = tower::util::BoxCloneSyncService<hyper::Request<Body>, hyper::Response<Body>, Infallible>;
 
 /// Boxes a tower service as the fallback.
-pub fn boxFallback<S>(service: S) -> Fallback
+pub fn box_fallback<S>(service: S) -> Fallback
 where
     S: tower::Service<hyper::Request<Body>, Response = hyper::Response<Body>, Error = Infallible> + Clone + Send + Sync + 'static,
     S::Future: Send + 'static,
@@ -25,7 +25,7 @@ where
 }
 
 /// The fallback that answers `404 page not found` to every request (the reply of Go's `http.NotFoundHandler`).
-pub fn NotFoundFallback() -> axum::Router {
+pub fn not_found_fallback() -> axum::Router {
     axum::Router::new().fallback(|| async { text_reply(hyper::StatusCode::NOT_FOUND, "404 page not found") })
 }
 
@@ -41,9 +41,9 @@ fn text_reply(status: hyper::StatusCode, msg: &str) -> hyper::Response<Body> {
 
 /// What the server needs from the connection to run the fallback for one request.
 pub(super) struct FallbackCall {
-    pub ci: Arc<connInfo>,
+    pub ci: Arc<ConnInfo>,
     pub service: Fallback,
-    pub guard: reqGuard,
+    pub guard: ReqGuard,
     pub gate: Option<SurfaceGate>,
 }
 
@@ -71,18 +71,18 @@ fn declares_body(h: &hyper::HeaderMap) -> bool {
     }
 }
 
-pub(super) fn expectation_failed(guard: reqGuard) -> hyper::Response<guardedBody> {
-    let inner: respBody = http_body_util::Empty::<bytes::Bytes>::new().map_err(|never| match never {}).boxed_unsync();
+pub(super) fn expectation_failed(guard: ReqGuard) -> hyper::Response<GuardedBody> {
+    let inner: RespBody = http_body_util::Empty::<bytes::Bytes>::new().map_err(|never| match never {}).boxed_unsync();
     hyper::Response::builder()
         .status(hyper::StatusCode::EXPECTATION_FAILED)
         .header(hyper::header::CONNECTION, "close")
         .header(hyper::header::CONTENT_LENGTH, "0")
-        .body(guardedBody { inner, _guard: guard, _end: None })
+        .body(GuardedBody { inner, _guard: guard, _end: None })
         .expect("static response")
 }
 
 // panicMessage - the text of a panic payload (`panic!("..")` carries a &str or a String).
-fn panicMessage(rec: &(dyn std::any::Any + Send)) -> String {
+fn panic_message(rec: &(dyn std::any::Any + Send)) -> String {
     match (rec.downcast_ref::<&str>(), rec.downcast_ref::<String>()) {
         (Some(s), _) => s.to_string(),
         (_, Some(s)) => s.clone(),
@@ -92,7 +92,7 @@ fn panicMessage(rec: &(dyn std::any::Any + Send)) -> String {
 
 /// What net/http does when a handler panics: the panic is logged and only this request ends, with a bare 500.
 fn recovered(meta: &ConnMeta, site: &str, rec: &(dyn std::any::Any + Send)) -> hyper::Response<Body> {
-    meta.log(&format!("http: panic serving {site}: {}", panicMessage(rec)));
+    meta.log(&format!("http: panic serving {site}: {}", panic_message(rec)));
     text_reply(hyper::StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
 }
 
@@ -108,7 +108,7 @@ async fn call_service(service: Fallback, request: hyper::Request<Body>) -> hyper
 }
 
 /// Serves one request with the fallback service.
-pub(super) async fn serve_fallback(call: FallbackCall, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
+pub(super) async fn serve_fallback(call: FallbackCall, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<GuardedBody> {
     let FallbackCall { ci, service, guard, gate } = call;
     let expect = expectation(&req);
     if expect.unsupported {

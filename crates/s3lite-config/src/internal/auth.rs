@@ -3,5 +3,5 @@
 #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
-pub(crate) const DefaultAccessKey: &str = "minioadmin";
-pub(crate) const DefaultSecretKey: &str = "minioadmin";
+pub(crate) const DEFAULT_ACCESS_KEY: &str = "minioadmin";
+pub(crate) const DEFAULT_SECRET_KEY: &str = "minioadmin";

@@ -8,131 +8,131 @@ use crate::pkg::net as xnet;
 use super::*;
 
 // GetNotifyRedis - returns a map of registered notification 'redis' targets
-pub(crate) fn GetNotifyRedis(redisKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::RedisArgs>> {
-    collectTargets(redisKVS, target::EnvRedisEnable, &DefaultRedisKVS, redisArgsFrom)
+pub(crate) fn get_notify_redis(redis_kvs: &HashMap<String, KVS>) -> Result<HashMap<String, target::RedisArgs>> {
+    collect_targets(redis_kvs, target::ENV_REDIS_ENABLE, &DEFAULT_REDIS_KVS, redis_args_from)
 }
 
-fn redisArgsFrom(e: &TargetEnv) -> Result<target::RedisArgs> {
-    let addr = xnet::ParseHost(&e.get(target::EnvRedisAddress, target::RedisAddress))?;
-    let queueLimit: i64 = e.parse(target::EnvRedisQueueLimit, target::RedisQueueLimit)?;
-    let redisArgs = target::RedisArgs {
-        Enable: true,
-        Format: e.get(target::EnvRedisFormat, target::RedisFormat),
-        Addr: addr,
-        Password: e.get(target::EnvRedisPassword, target::RedisPassword),
-        User: e.get(target::EnvRedisUser, target::RedisUser),
-        Key: e.get(target::EnvRedisKey, target::RedisKey),
-        QueueDir: e.get(target::EnvRedisQueueDir, target::RedisQueueDir),
-        QueueLimit: queueLimit as u64,
+fn redis_args_from(e: &TargetEnv) -> Result<target::RedisArgs> {
+    let addr = xnet::parse_host(&e.get(target::ENV_REDIS_ADDRESS, target::REDIS_ADDRESS))?;
+    let queue_limit: i64 = e.parse(target::ENV_REDIS_QUEUE_LIMIT, target::REDIS_QUEUE_LIMIT)?;
+    let redis_args = target::RedisArgs {
+        enable: true,
+        format: e.get(target::ENV_REDIS_FORMAT, target::REDIS_FORMAT),
+        addr: addr,
+        password: e.get(target::ENV_REDIS_PASSWORD, target::REDIS_PASSWORD),
+        user: e.get(target::ENV_REDIS_USER, target::REDIS_USER),
+        key: e.get(target::ENV_REDIS_KEY, target::REDIS_KEY),
+        queue_dir: e.get(target::ENV_REDIS_QUEUE_DIR, target::REDIS_QUEUE_DIR),
+        queue_limit: queue_limit as u64,
         ..Default::default()
     };
-    redisArgs.Validate()?;
-    Ok(redisArgs)
+    redis_args.ensure_valid()?;
+    Ok(redis_args)
 }
 
 // DefaultWebhookKVS - default KV for webhook config
-pub static DefaultWebhookKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_WEBHOOK_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::WebhookEndpoint, ""),
-        KVp(target::WebhookAuthToken, ""),
-        KVp(target::WebhookQueueLimit, "0"),
-        KVp(target::WebhookQueueDir, ""),
-        KVp(target::WebhookClientCert, ""),
-        KVp(target::WebhookClientKey, ""),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::WEBHOOK_ENDPOINT, ""),
+        k_vp(target::WEBHOOK_AUTH_TOKEN, ""),
+        k_vp(target::WEBHOOK_QUEUE_LIMIT, "0"),
+        k_vp(target::WEBHOOK_QUEUE_DIR, ""),
+        k_vp(target::WEBHOOK_CLIENT_CERT, ""),
+        k_vp(target::WEBHOOK_CLIENT_KEY, ""),
     ])
 });
 
 // GetNotifyWebhook - returns a map of registered notification 'webhook' targets
-pub fn GetNotifyWebhook(
-    webhookKVS: &HashMap<String, KVS>,
+pub fn get_notify_webhook(
+    webhook_kvs: &HashMap<String, KVS>,
     transport: Option<reqwest::Client>,
 ) -> Result<HashMap<String, target::WebhookArgs>> {
-    collectTargets(webhookKVS, target::EnvWebhookEnable, &DefaultWebhookKVS, |e| webhookArgsFrom(e, &transport))
+    collect_targets(webhook_kvs, target::ENV_WEBHOOK_ENABLE, &DEFAULT_WEBHOOK_KVS, |e| webhook_args_from(e, &transport))
 }
 
-fn webhookArgsFrom(e: &TargetEnv, transport: &Option<reqwest::Client>) -> Result<target::WebhookArgs> {
-    let url = xnet::ParseHTTPURL(&e.get(target::EnvWebhookEndpoint, target::WebhookEndpoint))?;
-    let queueLimit: i64 = e.parse(target::EnvWebhookQueueLimit, target::WebhookQueueLimit)?;
-    let webhookArgs = target::WebhookArgs {
-        Enable: true,
-        Endpoint: url,
-        Transport: transport.clone().map(Arc::new),
-        AuthToken: e.get(target::EnvWebhookAuthToken, target::WebhookAuthToken),
-        QueueDir: e.get(target::EnvWebhookQueueDir, target::WebhookQueueDir),
-        QueueLimit: queueLimit as u64,
-        ClientCert: e.get(target::EnvWebhookClientCert, target::WebhookClientCert),
-        ClientKey: e.get(target::EnvWebhookClientKey, target::WebhookClientKey),
+fn webhook_args_from(e: &TargetEnv, transport: &Option<reqwest::Client>) -> Result<target::WebhookArgs> {
+    let url = xnet::parse_httpurl(&e.get(target::ENV_WEBHOOK_ENDPOINT, target::WEBHOOK_ENDPOINT))?;
+    let queue_limit: i64 = e.parse(target::ENV_WEBHOOK_QUEUE_LIMIT, target::WEBHOOK_QUEUE_LIMIT)?;
+    let webhook_args = target::WebhookArgs {
+        enable: true,
+        endpoint: url,
+        transport: transport.clone().map(Arc::new),
+        auth_token: e.get(target::ENV_WEBHOOK_AUTH_TOKEN, target::WEBHOOK_AUTH_TOKEN),
+        queue_dir: e.get(target::ENV_WEBHOOK_QUEUE_DIR, target::WEBHOOK_QUEUE_DIR),
+        queue_limit: queue_limit as u64,
+        client_cert: e.get(target::ENV_WEBHOOK_CLIENT_CERT, target::WEBHOOK_CLIENT_CERT),
+        client_key: e.get(target::ENV_WEBHOOK_CLIENT_KEY, target::WEBHOOK_CLIENT_KEY),
         ..Default::default()
     };
-    webhookArgs.Validate()?;
-    Ok(webhookArgs)
+    webhook_args.ensure_valid()?;
+    Ok(webhook_args)
 }
 
 // DefaultESKVS - default KV config for Elasticsearch target
-pub(crate) static DefaultESKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DEFAULT_ESKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::ElasticURL, ""),
-        KVp(target::ElasticFormat, formatNamespace),
-        KVp(target::ElasticIndex, ""),
-        KVp(target::ElasticQueueDir, ""),
-        KVp(target::ElasticQueueLimit, "0"),
-        KVp(target::ElasticUsername, ""),
-        KVp(target::ElasticPassword, ""),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::ELASTIC_URL, ""),
+        k_vp(target::ELASTIC_FORMAT, FORMAT_NAMESPACE),
+        k_vp(target::ELASTIC_INDEX, ""),
+        k_vp(target::ELASTIC_QUEUE_DIR, ""),
+        k_vp(target::ELASTIC_QUEUE_LIMIT, "0"),
+        k_vp(target::ELASTIC_USERNAME, ""),
+        k_vp(target::ELASTIC_PASSWORD, ""),
     ])
 });
 
 // GetNotifyES - returns a map of registered notification 'elasticsearch' targets
-pub(crate) fn GetNotifyES(esKVS: &HashMap<String, KVS>, transport: Option<reqwest::Client>) -> Result<HashMap<String, target::ElasticsearchArgs>> {
-    collectTargets(esKVS, target::EnvElasticEnable, &DefaultESKVS, |e| esArgsFrom(e, &transport))
+pub(crate) fn get_notify_es(es_kvs: &HashMap<String, KVS>, transport: Option<reqwest::Client>) -> Result<HashMap<String, target::ElasticsearchArgs>> {
+    collect_targets(es_kvs, target::ENV_ELASTIC_ENABLE, &DEFAULT_ESKVS, |e| es_args_from(e, &transport))
 }
 
-fn esArgsFrom(e: &TargetEnv, transport: &Option<reqwest::Client>) -> Result<target::ElasticsearchArgs> {
-    let url = xnet::ParseHTTPURL(&e.get(target::EnvElasticURL, target::ElasticURL))?;
-    let queueLimit: i64 = e.parse(target::EnvElasticQueueLimit, target::ElasticQueueLimit)?;
-    let esArgs = target::ElasticsearchArgs {
-        Enable: true,
-        Format: e.get(target::EnvElasticFormat, target::ElasticFormat),
-        URL: url,
-        Index: e.get(target::EnvElasticIndex, target::ElasticIndex),
-        QueueDir: e.get(target::EnvElasticQueueDir, target::ElasticQueueDir),
-        QueueLimit: queueLimit as u64,
-        Transport: transport.clone().map(Arc::new),
-        Username: e.get(target::EnvElasticUsername, target::ElasticUsername),
-        Password: e.get(target::EnvElasticPassword, target::ElasticPassword),
+fn es_args_from(e: &TargetEnv, transport: &Option<reqwest::Client>) -> Result<target::ElasticsearchArgs> {
+    let url = xnet::parse_httpurl(&e.get(target::ENV_ELASTIC_URL, target::ELASTIC_URL))?;
+    let queue_limit: i64 = e.parse(target::ENV_ELASTIC_QUEUE_LIMIT, target::ELASTIC_QUEUE_LIMIT)?;
+    let es_args = target::ElasticsearchArgs {
+        enable: true,
+        format: e.get(target::ENV_ELASTIC_FORMAT, target::ELASTIC_FORMAT),
+        url: url,
+        index: e.get(target::ENV_ELASTIC_INDEX, target::ELASTIC_INDEX),
+        queue_dir: e.get(target::ENV_ELASTIC_QUEUE_DIR, target::ELASTIC_QUEUE_DIR),
+        queue_limit: queue_limit as u64,
+        transport: transport.clone().map(Arc::new),
+        username: e.get(target::ENV_ELASTIC_USERNAME, target::ELASTIC_USERNAME),
+        password: e.get(target::ENV_ELASTIC_PASSWORD, target::ELASTIC_PASSWORD),
         ..Default::default()
     };
-    esArgs.Validate()?;
-    Ok(esArgs)
+    es_args.ensure_valid()?;
+    Ok(es_args)
 }
 
 // DefaultAMQPKVS - default KV for AMQP config
-pub(crate) static DefaultAMQPKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DEFAULT_AMQPKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::AmqpURL, ""),
-        KVp(target::AmqpExchange, ""),
-        KVp(target::AmqpExchangeType, ""),
-        KVp(target::AmqpRoutingKey, ""),
-        KVp(target::AmqpMandatory, config::EnableOff),
-        KVp(target::AmqpImmediate, config::EnableOff),
-        KVp(target::AmqpDurable, config::EnableOff),
-        KVp(target::AmqpNoWait, config::EnableOff),
-        KVp(target::AmqpInternal, config::EnableOff),
-        KVp(target::AmqpAutoDeleted, config::EnableOff),
-        KVp(target::AmqpDeliveryMode, "0"),
-        KVp(target::AmqpPublisherConfirms, config::EnableOff),
-        KVp(target::AmqpQueueLimit, "0"),
-        KVp(target::AmqpQueueDir, ""),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::AMQP_URL, ""),
+        k_vp(target::AMQP_EXCHANGE, ""),
+        k_vp(target::AMQP_EXCHANGE_TYPE, ""),
+        k_vp(target::AMQP_ROUTING_KEY, ""),
+        k_vp(target::AMQP_MANDATORY, config::ENABLE_OFF),
+        k_vp(target::AMQP_IMMEDIATE, config::ENABLE_OFF),
+        k_vp(target::AMQP_DURABLE, config::ENABLE_OFF),
+        k_vp(target::AMQP_NO_WAIT, config::ENABLE_OFF),
+        k_vp(target::AMQP_INTERNAL, config::ENABLE_OFF),
+        k_vp(target::AMQP_AUTO_DELETED, config::ENABLE_OFF),
+        k_vp(target::AMQP_DELIVERY_MODE, "0"),
+        k_vp(target::AMQP_PUBLISHER_CONFIRMS, config::ENABLE_OFF),
+        k_vp(target::AMQP_QUEUE_LIMIT, "0"),
+        k_vp(target::AMQP_QUEUE_DIR, ""),
     ])
 });
 
 // amqp091.ParseURI stand-in.
 // TODO(port): github.com/rabbitmq/amqp091-go ParseURI -- no Rust AMQP crate mapped yet
-pub(super) fn amqp091_ParseURI(uri: &str) -> Result<target::AmqpURI> {
+pub(super) fn amqp091_parse_uri(uri: &str) -> Result<target::AmqpURI> {
     let u = url::Url::parse(uri).map_err(anyhow::Error::new)?;
-    let defaultPort = match u.scheme() {
+    let default_port = match u.scheme() {
         "amqp" => 5672,
         "amqps" => 5671,
         _ => return Err(anyhow!("AMQP scheme must be either 'amqp://' or 'amqps://'")),
@@ -142,7 +142,7 @@ pub(super) fn amqp091_ParseURI(uri: &str) -> Result<target::AmqpURI> {
         Some(h) if !h.is_empty() => h.to_string(),
         _ => "localhost".to_string(),
     };
-    let port = u.port().unwrap_or(defaultPort);
+    let port = u.port().unwrap_or(default_port);
     let mut out = format!("{}://", u.scheme());
     if !u.username().is_empty() || u.password().is_some() {
         out.push_str(u.username());
@@ -166,41 +166,41 @@ mod amqp_uri_tests {
     use super::*;
 
     #[test]
-    fn parseURI() {
-        assert_eq!(amqp091_ParseURI("amqp://guest:pw@broker/vh").unwrap(), "amqp://guest:pw@broker:5672/vh");
-        assert_eq!(amqp091_ParseURI("amqps://broker:1234").unwrap(), "amqps://broker:1234/");
-        assert!(amqp091_ParseURI("http://broker").unwrap_err().to_string().contains("scheme"));
-        assert!(amqp091_ParseURI("not a uri").is_err());
+    fn parse_uri() {
+        assert_eq!(amqp091_parse_uri("amqp://guest:pw@broker/vh").unwrap(), "amqp://guest:pw@broker:5672/vh");
+        assert_eq!(amqp091_parse_uri("amqps://broker:1234").unwrap(), "amqps://broker:1234/");
+        assert!(amqp091_parse_uri("http://broker").unwrap_err().to_string().contains("scheme"));
+        assert!(amqp091_parse_uri("not a uri").is_err());
     }
 }
 
 // GetNotifyAMQP - returns a map of registered notification 'amqp' targets
-pub fn GetNotifyAMQP(amqpKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::AMQPArgs>> {
-    collectTargets(amqpKVS, target::EnvAMQPEnable, &DefaultAMQPKVS, amqpArgsFrom)
+pub fn get_notify_amqp(amqp_kvs: &HashMap<String, KVS>) -> Result<HashMap<String, target::AMQPArgs>> {
+    collect_targets(amqp_kvs, target::ENV_AMQP_ENABLE, &DEFAULT_AMQPKVS, amqp_args_from)
 }
 
-fn amqpArgsFrom(e: &TargetEnv) -> Result<target::AMQPArgs> {
-    let url = amqp091_ParseURI(&e.get(target::EnvAMQPURL, target::AmqpURL))?;
-    let deliveryMode: i64 = e.parse(target::EnvAMQPDeliveryMode, target::AmqpDeliveryMode)?;
-    let queueLimit: u64 = e.parse(target::EnvAMQPQueueLimit, target::AmqpQueueLimit)?;
-    let amqpArgs = target::AMQPArgs {
-        Enable: true,
-        URL: url,
-        Exchange: e.get(target::EnvAMQPExchange, target::AmqpExchange),
-        RoutingKey: e.get(target::EnvAMQPRoutingKey, target::AmqpRoutingKey),
-        ExchangeType: e.get(target::EnvAMQPExchangeType, target::AmqpExchangeType),
-        DeliveryMode: deliveryMode as u8,
-        Mandatory: e.isOn(target::EnvAMQPMandatory, target::AmqpMandatory),
-        Immediate: e.isOn(target::EnvAMQPImmediate, target::AmqpImmediate),
-        Durable: e.isOn(target::EnvAMQPDurable, target::AmqpDurable),
-        Internal: e.isOn(target::EnvAMQPInternal, target::AmqpInternal),
-        NoWait: e.isOn(target::EnvAMQPNoWait, target::AmqpNoWait),
-        AutoDeleted: e.isOn(target::EnvAMQPAutoDeleted, target::AmqpAutoDeleted),
-        PublisherConfirms: e.isOn(target::EnvAMQPPublisherConfirms, target::AmqpPublisherConfirms),
-        QueueDir: e.get(target::EnvAMQPQueueDir, target::AmqpQueueDir),
-        QueueLimit: queueLimit,
+fn amqp_args_from(e: &TargetEnv) -> Result<target::AMQPArgs> {
+    let url = amqp091_parse_uri(&e.get(target::ENV_AMQPURL, target::AMQP_URL))?;
+    let delivery_mode: i64 = e.parse(target::ENV_AMQP_DELIVERY_MODE, target::AMQP_DELIVERY_MODE)?;
+    let queue_limit: u64 = e.parse(target::ENV_AMQP_QUEUE_LIMIT, target::AMQP_QUEUE_LIMIT)?;
+    let amqp_args = target::AMQPArgs {
+        enable: true,
+        url: url,
+        exchange: e.get(target::ENV_AMQP_EXCHANGE, target::AMQP_EXCHANGE),
+        routing_key: e.get(target::ENV_AMQP_ROUTING_KEY, target::AMQP_ROUTING_KEY),
+        exchange_type: e.get(target::ENV_AMQP_EXCHANGE_TYPE, target::AMQP_EXCHANGE_TYPE),
+        delivery_mode: delivery_mode as u8,
+        mandatory: e.is_on(target::ENV_AMQP_MANDATORY, target::AMQP_MANDATORY),
+        immediate: e.is_on(target::ENV_AMQP_IMMEDIATE, target::AMQP_IMMEDIATE),
+        durable: e.is_on(target::ENV_AMQP_DURABLE, target::AMQP_DURABLE),
+        internal: e.is_on(target::ENV_AMQP_INTERNAL, target::AMQP_INTERNAL),
+        no_wait: e.is_on(target::ENV_AMQP_NO_WAIT, target::AMQP_NO_WAIT),
+        auto_deleted: e.is_on(target::ENV_AMQP_AUTO_DELETED, target::AMQP_AUTO_DELETED),
+        publisher_confirms: e.is_on(target::ENV_AMQP_PUBLISHER_CONFIRMS, target::AMQP_PUBLISHER_CONFIRMS),
+        queue_dir: e.get(target::ENV_AMQP_QUEUE_DIR, target::AMQP_QUEUE_DIR),
+        queue_limit: queue_limit,
         ..Default::default()
     };
-    amqpArgs.Validate()?;
-    Ok(amqpArgs)
+    amqp_args.ensure_valid()?;
+    Ok(amqp_args)
 }

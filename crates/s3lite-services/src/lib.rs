@@ -63,7 +63,7 @@ pub mod ports;
 pub mod domain;
 
 // Go-io adapter macros: the moved stems keep their `crate::impl_io_*!` paths.
-pub use s3lite_grid::{impl_RoundTripper_inherent, impl_RoundTripper_msgp, impl_RoundTripper_serde};
+pub use s3lite_grid::{impl_round_tripper_inherent, impl_round_tripper_msgp, impl_round_tripper_serde};
 pub use s3lite_admin_types as admin_types;
 pub use s3lite_s3client as s3_client;
 pub use s3lite_sio as sio;

@@ -29,7 +29,7 @@ impl RootXlStorageHost {
 #[async_trait::async_trait]
 impl XlStorageHost for RootXlStorageHost {
     fn drive_max_timeout(&self) -> Duration {
-        self.app.cfg.drive_config.read().GetMaxTimeout()
+        self.app.cfg.drive_config.read().get_max_timeout()
     }
 
     fn local_node_name(&self) -> String {
@@ -40,7 +40,7 @@ impl XlStorageHost for RootXlStorageHost {
         (*self.app.tele.trace).clone()
     }
 
-    fn os_metrics(&self) -> &osMetrics {
+    fn os_metrics(&self) -> &OsMetrics {
         &self.app.tele.os_metrics
     }
 
@@ -52,7 +52,7 @@ impl XlStorageHost for RootXlStorageHost {
         s3lite_types::cmd::XlMetaSettings {
             meta_prefix: self.app.rt.meta_prefix(),
             version_unix: self.app.rt.version_unix.load(Ordering::SeqCst),
-            max_versions: self.app.cfg.api_config.getObjectMaxVersions(),
+            max_versions: self.app.cfg.api_config.get_object_max_versions(),
         }
     }
 
@@ -81,35 +81,35 @@ impl XlStorageHost for RootXlStorageHost {
     }
 
     fn inline_block(&self) -> i64 {
-        self.app.cfg.storage_class.read().InlineBlock()
+        self.app.cfg.storage_class.read().inline_block()
     }
 
     fn odirect_enabled(&self) -> bool {
-        self.app.cfg.api_config.odirectEnabled()
+        self.app.cfg.api_config.odirect_enabled()
     }
 
     fn get_byte_buffer(&self, cap: usize) -> Vec<u8> {
-        crate::internal::grid::GetByteBufferCap(cap)
+        crate::internal::grid::get_byte_buffer_cap(cap)
     }
 
     fn scanner_should_sleep(&self) -> bool {
         self.app.scanner.scanner_idle_mode.load(Ordering::SeqCst) == 0
     }
 
-    async fn ns_scanner(&self, disk: &Arc<xlStorage>, ctx: &Ctx, req: NsScanRequest) -> anyhow::Result<dataUsageCache> {
-        xlStorageNSScanner(self.app, disk, ctx, req).await
+    async fn ns_scanner(&self, disk: &Arc<XlStorage>, ctx: &Ctx, req: NsScanRequest) -> anyhow::Result<DataUsageCache> {
+        xl_storage_ns_scanner(self.app, disk, ctx, req).await
     }
 
-    async fn walk_dir(&self, disk: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> anyhow::Result<()> {
-        xlStorageWalkDir(disk, ctx, opts, wr).await
+    async fn walk_dir(&self, disk: &XlStorage, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> anyhow::Result<()> {
+        xl_storage_walk_dir(disk, ctx, opts, wr).await
     }
 
     fn format_migrate(&self, export: &str, _sys: &SysDirs) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
-        formatErasureMigrate(export, &RootEngineHost::of(self.app))
+        format_erasure_migrate(export, &RootEngineHost::of(self.app))
     }
 
     fn cleanup_tmp(&self, disk_path: &str, sys: &SysDirs) {
-        bgFormatErasureCleanupTmp(*self, disk_path, sys)
+        bg_format_erasure_cleanup_tmp(*self, disk_path, sys)
     }
 }
 

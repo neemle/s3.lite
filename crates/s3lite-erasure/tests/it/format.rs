@@ -2,10 +2,10 @@
 //! cross-checks between drives, migration of the old versions and hostile files.
 use crate::common::*;
 use s3lite_erasure::cmd::{
-    checkFormatErasureValue, checkFormatErasureValues, countErrs, ecDrivesNoConfig, formatErasureMigrate,
-    formatErasureV3Check, formatErasureV3ThisEmpty, formatGetBackendErasureVersion, getFormatErasureInQuorum,
-    initFormatErasure, loadFormatErasure, loadFormatErasureAll, newFormatErasureV3, quorumUnformattedDisks,
-    saveFormatErasure, shouldInitErasureDisks,
+    check_format_erasure_value, check_format_erasure_values, count_errs, ec_drives_no_config, format_erasure_migrate,
+    format_erasure_v3_check, format_erasure_v3_this_empty, format_get_backend_erasure_version, get_format_erasure_in_quorum,
+    init_format_erasure, load_format_erasure, load_format_erasure_all, new_format_erasure_v3, quorum_unformatted_disks,
+    save_format_erasure, should_init_erasure_disks,
 };
 use s3lite_testkit::catch_panic;
 use s3lite_types::cmd::StorageError as SE;
@@ -17,17 +17,17 @@ fn some(e: SE) -> Option<anyhow::Error> {
 
 #[test]
 fn a_new_format_has_unique_drive_ids_in_the_requested_layout() {
-    let f = newFormatErasureV3(2, 4);
-    assert_eq!(f.Erasure.Sets.len(), 2);
-    assert!(f.Erasure.Sets.iter().all(|s| s.len() == 4));
-    assert_eq!(f.Drives(), 8);
-    let ids: HashSet<&String> = f.Erasure.Sets.iter().flatten().collect();
+    let f = new_format_erasure_v3(2, 4);
+    assert_eq!(f.erasure.sets.len(), 2);
+    assert!(f.erasure.sets.iter().all(|s| s.len() == 4));
+    assert_eq!(f.drives(), 8);
+    let ids: HashSet<&String> = f.erasure.sets.iter().flatten().collect();
     assert_eq!(ids.len(), 8, "every drive id is unique");
-    assert_eq!(f.formatMetaV1.Format, "xl");
-    assert_eq!(f.Erasure.Version, "3");
-    assert_eq!(f.Erasure.DistributionAlgo, "SIPMOD+PARITY");
+    assert_eq!(f.format_meta_v1.format, "xl");
+    assert_eq!(f.erasure.version, "3");
+    assert_eq!(f.erasure.distribution_algo, "SIPMOD+PARITY");
     assert_eq!(
-        newFormatErasureV3(1, 1).formatMetaV1.Format,
+        new_format_erasure_v3(1, 1).format_meta_v1.format,
         "xl-single",
         "one drive per set is the single-drive layout"
     );
@@ -35,8 +35,8 @@ fn a_new_format_has_unique_drive_ids_in_the_requested_layout() {
 
 #[test]
 fn the_wire_shape_is_the_go_format_json() {
-    let mut f = newFormatErasureV3(1, 2);
-    f.Erasure.This = f.Erasure.Sets[0][1].clone();
+    let mut f = new_format_erasure_v3(1, 2);
+    f.erasure.this = f.erasure.sets[0][1].clone();
     let v: serde_json::Value = serde_json::from_slice(&serde_json::to_vec(&f).unwrap()).unwrap();
     let top: HashSet<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(top, HashSet::from(["version", "format", "id", "xl"]));
@@ -44,24 +44,24 @@ fn the_wire_shape_is_the_go_format_json() {
     let xl = v["xl"].as_object().unwrap();
     let keys: HashSet<&str> = xl.keys().map(String::as_str).collect();
     assert_eq!(keys, HashSet::from(["version", "this", "sets", "distributionAlgo"]));
-    assert_eq!(v["xl"]["this"], f.Erasure.Sets[0][1]);
+    assert_eq!(v["xl"]["this"], f.erasure.sets[0][1]);
     // and it reads back
-    let back: s3lite_erasure::cmd::formatErasureV3 = serde_json::from_value(v).unwrap();
-    assert_eq!(back.Erasure.Sets, f.Erasure.Sets);
-    assert_eq!(back.Erasure.This, f.Erasure.This);
+    let back: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_value(v).unwrap();
+    assert_eq!(back.erasure.sets, f.erasure.sets);
+    assert_eq!(back.erasure.this, f.erasure.this);
 }
 
 #[test]
 fn the_backend_version_is_read_from_the_file() {
-    let v3 = serde_json::to_vec(&newFormatErasureV3(1, 4)).unwrap();
-    assert_eq!(formatGetBackendErasureVersion(&v3).unwrap(), "3");
-    assert!(formatGetBackendErasureVersion(b"not json").is_err());
+    let v3 = serde_json::to_vec(&new_format_erasure_v3(1, 4)).unwrap();
+    assert_eq!(format_get_backend_erasure_version(&v3).unwrap(), "3");
+    assert!(format_get_backend_erasure_version(b"not json").is_err());
     assert!(
-        formatGetBackendErasureVersion(br#"{"version":"2","format":"xl","xl":{"version":"3"}}"#).is_err(),
+        format_get_backend_erasure_version(br#"{"version":"2","format":"xl","xl":{"version":"3"}}"#).is_err(),
         "outer version"
     );
     assert!(
-        formatGetBackendErasureVersion(br#"{"version":"1","format":"fs","xl":{"version":"3"}}"#).is_err(),
+        format_get_backend_erasure_version(br#"{"version":"1","format":"fs","xl":{"version":"3"}}"#).is_err(),
         "backend"
     );
 }
@@ -71,137 +71,137 @@ async fn init_writes_one_distinct_format_per_drive_and_loads_back_in_quorum() {
     let ds = open_drives("fmt", 4);
     let disks = apis(&ds);
     let errs: Vec<Option<anyhow::Error>> = (0..4).map(|_| None).collect();
-    let reference = initFormatErasure(&ctx(), &disks, 1, 4, "deploy-1", &errs, &sys())
+    let reference = init_format_erasure(&ctx(), &disks, 1, 4, "deploy-1", &errs, &sys())
         .await
         .unwrap();
-    assert_eq!(reference.Erasure.This, "", "the quorum format does not name a drive");
-    assert_eq!(reference.formatMetaV1.ID, "deploy-1");
+    assert_eq!(reference.erasure.this, "", "the quorum format does not name a drive");
+    assert_eq!(reference.format_meta_v1.id, "deploy-1");
 
-    let (formats, errs) = loadFormatErasureAll(&disks, false, &sys()).await;
+    let (formats, errs) = load_format_erasure_all(&disks, false, &sys()).await;
     assert!(errs.iter().all(Option::is_none), "{errs:?}");
     let this: HashSet<String> = formats
         .iter()
-        .map(|f| f.as_ref().unwrap().Erasure.This.clone())
+        .map(|f| f.as_ref().unwrap().erasure.this.clone())
         .collect();
     assert_eq!(this.len(), 4, "each drive knows its own id");
     for (i, f) in formats.iter().enumerate() {
         let f = f.as_ref().unwrap();
         assert_eq!(
-            f.Erasure.This, reference.Erasure.Sets[0][i],
+            f.erasure.this, reference.erasure.sets[0][i],
             "drive {i} sits at its endpoint position"
         );
-        formatErasureV3Check(&reference, f).unwrap();
-        checkFormatErasureValue(f, disks[i].as_ref()).unwrap();
+        format_erasure_v3_check(&reference, f).unwrap();
+        check_format_erasure_value(f, disks[i].as_ref()).unwrap();
     }
-    checkFormatErasureValues(&formats, &disks, 4).unwrap();
+    check_format_erasure_values(&formats, &disks, 4).unwrap();
     assert_eq!(
-        getFormatErasureInQuorum(&formats).unwrap().Erasure.Sets,
-        reference.Erasure.Sets
+        get_format_erasure_in_quorum(&formats).unwrap().erasure.sets,
+        reference.erasure.sets
     );
     // the drive took its id from the format
     assert_eq!(
-        disks[2].as_ref().unwrap().GetDiskID().unwrap(),
-        reference.Erasure.Sets[0][2]
+        disks[2].as_ref().unwrap().get_disk_id().unwrap(),
+        reference.erasure.sets[0][2]
     );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_unformatted_drive_loads_as_unformatted() {
     let d = open_drive("fmt-un", 0);
-    let r = loadFormatErasure(&d.api(), false, &sys()).await;
+    let r = load_format_erasure(&d.api(), false, &sys()).await;
     assert!(is_err(&r, &SE::UnformattedDisk), "{r:?}");
-    let (formats, errs) = loadFormatErasureAll(&[Some(d.api()), None], false, &sys()).await;
+    let (formats, errs) = load_format_erasure_all(&[Some(d.api()), None], false, &sys()).await;
     assert!(formats.iter().all(Option::is_none));
     assert!(s3lite_errkit::has(errs[0].as_ref().unwrap(), &SE::UnformattedDisk));
     assert!(
         s3lite_errkit::has(errs[1].as_ref().unwrap(), &SE::DiskNotFound),
         "an absent drive is not found"
     );
-    assert!(shouldInitErasureDisks(&[
+    assert!(should_init_erasure_disks(&[
         some(SE::UnformattedDisk),
         some(SE::UnformattedDisk)
     ]));
-    assert!(!shouldInitErasureDisks(&[some(SE::UnformattedDisk), None]));
-    assert!(quorumUnformattedDisks(&[
+    assert!(!should_init_erasure_disks(&[some(SE::UnformattedDisk), None]));
+    assert!(quorum_unformatted_disks(&[
         some(SE::UnformattedDisk),
         some(SE::UnformattedDisk),
         None
     ]));
-    assert!(!quorumUnformattedDisks(&[some(SE::UnformattedDisk), None, None, None]));
-    assert_eq!(countErrs(&[None, None, some(SE::DiskNotFound)], None), 2);
+    assert!(!quorum_unformatted_disks(&[some(SE::UnformattedDisk), None, None, None]));
+    assert_eq!(count_errs(&[None, None, some(SE::DiskNotFound)], None), 2);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn saving_needs_a_drive_and_a_format() {
     let d = open_drive("fmt-sv", 0);
-    let f = newFormatErasureV3(1, 1);
-    assert!(is_err(&saveFormatErasure(None, Some(&f), "", &LegacyHost).await, &SE::DiskNotFound));
+    let f = new_format_erasure_v3(1, 1);
+    assert!(is_err(&save_format_erasure(None, Some(&f), "", &LegacyHost).await, &SE::DiskNotFound));
     assert!(is_err(
-        &saveFormatErasure(Some(&d.api()), None, "", &LegacyHost).await,
+        &save_format_erasure(Some(&d.api()), None, "", &LegacyHost).await,
         &SE::DiskNotFound
     ));
-    let mut f = newFormatErasureV3(1, 1);
-    f.Erasure.This = f.Erasure.Sets[0][0].clone();
-    saveFormatErasure(Some(&d.api()), Some(&f), "", &LegacyHost).await.unwrap();
-    let back = loadFormatErasure(&d.api(), false, &sys()).await.unwrap();
-    assert_eq!(back.Erasure.This, f.Erasure.This);
+    let mut f = new_format_erasure_v3(1, 1);
+    f.erasure.this = f.erasure.sets[0][0].clone();
+    save_format_erasure(Some(&d.api()), Some(&f), "", &LegacyHost).await.unwrap();
+    let back = load_format_erasure(&d.api(), false, &sys()).await.unwrap();
+    assert_eq!(back.erasure.this, f.erasure.this);
     assert!(d.path(".minio.sys/format.json").exists());
 }
 
 #[test]
 fn drives_of_another_deployment_or_layout_are_refused() {
-    let a = newFormatErasureV3(1, 4);
-    let b = newFormatErasureV3(1, 4);
-    assert!(formatErasureV3Check(&a, &b).is_err(), "different drive ids");
-    let c = newFormatErasureV3(2, 2);
-    assert!(formatErasureV3Check(&a, &c).is_err(), "different set count");
+    let a = new_format_erasure_v3(1, 4);
+    let b = new_format_erasure_v3(1, 4);
+    assert!(format_erasure_v3_check(&a, &b).is_err(), "different drive ids");
+    let c = new_format_erasure_v3(2, 2);
+    assert!(format_erasure_v3_check(&a, &c).is_err(), "different set count");
 
-    let mut f = newFormatErasureV3(1, 4);
-    f.Erasure.This = f.Erasure.Sets[0][0].clone();
+    let mut f = new_format_erasure_v3(1, 4);
+    f.erasure.this = f.erasure.sets[0][0].clone();
     assert!(
-        checkFormatErasureValues(&[Some(f.clone()), None, None, None], &[None, None, None, None], 2).is_err(),
+        check_format_erasure_values(&[Some(f.clone()), None, None, None], &[None, None, None, None], 2).is_err(),
         "set size"
     );
     assert!(
-        checkFormatErasureValues(&[Some(f.clone())], &[None], 4).is_err(),
+        check_format_erasure_values(&[Some(f.clone())], &[None], 4).is_err(),
         "drive count differs from the layout"
     );
-    f.Erasure.Version = "2".to_string();
-    assert!(checkFormatErasureValue(&f, None).is_err(), "only version 3 is current");
+    f.erasure.version = "2".to_string();
+    assert!(check_format_erasure_value(&f, None).is_err(), "only version 3 is current");
 }
 
 #[test]
 fn a_format_without_sets_is_an_error_not_a_panic() {
-    let mut f = newFormatErasureV3(1, 4);
-    f.Erasure.Sets = Vec::new();
-    let r = catch_panic(|| checkFormatErasureValues(&[Some(f.clone())], &[None], 4));
+    let mut f = new_format_erasure_v3(1, 4);
+    f.erasure.sets = Vec::new();
+    let r = catch_panic(|| check_format_erasure_values(&[Some(f.clone())], &[None], 4));
     assert!(matches!(r, Ok(Err(_))), "{r:?}");
 }
 
 #[test]
 fn quorum_needs_agreement_on_the_drive_count() {
-    assert!(getFormatErasureInQuorum(&[None, None]).is_err(), "nothing readable");
-    let a = newFormatErasureV3(1, 4);
-    let b = newFormatErasureV3(1, 8);
-    let got = getFormatErasureInQuorum(&[Some(a.clone()), Some(a), Some(b), None]).unwrap();
-    assert_eq!(got.Drives(), 4);
+    assert!(get_format_erasure_in_quorum(&[None, None]).is_err(), "nothing readable");
+    let a = new_format_erasure_v3(1, 4);
+    let b = new_format_erasure_v3(1, 8);
+    let got = get_format_erasure_in_quorum(&[Some(a.clone()), Some(a), Some(b), None]).unwrap();
+    assert_eq!(got.drives(), 4);
 }
 
 #[test]
 fn the_default_parity_depends_on_the_set_size() {
-    assert_eq!(ecDrivesNoConfig(16).unwrap(), 4);
-    assert_eq!(ecDrivesNoConfig(4).unwrap(), 2);
-    assert_eq!(ecDrivesNoConfig(2).unwrap(), 1);
+    assert_eq!(ec_drives_no_config(16).unwrap(), 4);
+    assert_eq!(ec_drives_no_config(4).unwrap(), 2);
+    assert_eq!(ec_drives_no_config(2).unwrap(), 1);
 }
 
 #[test]
 fn an_empty_this_is_detected_only_for_single_set_layouts() {
-    let mut one = newFormatErasureV3(1, 2);
-    assert!(formatErasureV3ThisEmpty(&[Some(one.clone())]));
-    one.Erasure.This = one.Erasure.Sets[0][0].clone();
-    assert!(!formatErasureV3ThisEmpty(&[Some(one)]));
+    let mut one = new_format_erasure_v3(1, 2);
+    assert!(format_erasure_v3_this_empty(&[Some(one.clone())]));
+    one.erasure.this = one.erasure.sets[0][0].clone();
+    assert!(!format_erasure_v3_this_empty(&[Some(one)]));
     assert!(
-        !formatErasureV3ThisEmpty(&[Some(newFormatErasureV3(2, 2)), None]),
+        !format_erasure_v3_this_empty(&[Some(new_format_erasure_v3(2, 2)), None]),
         "multi-set layouts never lacked it"
     );
 }
@@ -233,12 +233,12 @@ fn version_one_migrates_to_the_current_layout_and_moves_the_old_multipart_area()
     std::fs::create_dir_all(dir.join(".minio.sys/multipart/abc")).unwrap();
     std::fs::write(dir.join(".minio.sys/multipart/abc/xl.meta"), b"old").unwrap();
 
-    let (data, fi) = formatErasureMigrate(dir.to_str().unwrap(), &LegacyHost).unwrap();
-    let f: s3lite_erasure::cmd::formatErasureV3 = serde_json::from_slice(&data).unwrap();
-    assert_eq!(f.Erasure.Version, "3");
-    assert_eq!(f.Erasure.This, "d-1");
-    assert_eq!(f.Erasure.Sets, vec![vec!["d-1", "d-2", "d-3", "d-4"]]);
-    assert_eq!(f.Erasure.DistributionAlgo, "CRCMOD", "the legacy distribution is kept");
+    let (data, fi) = format_erasure_migrate(dir.to_str().unwrap(), &LegacyHost).unwrap();
+    let f: s3lite_erasure::cmd::FormatErasureV3 = serde_json::from_slice(&data).unwrap();
+    assert_eq!(f.erasure.version, "3");
+    assert_eq!(f.erasure.this, "d-1");
+    assert_eq!(f.erasure.sets, vec![vec!["d-1", "d-2", "d-3", "d-4"]]);
+    assert_eq!(f.erasure.distribution_algo, "CRCMOD", "the legacy distribution is kept");
     assert!(fi.len() > 0);
     assert_eq!(
         std::fs::read(dir.join(".minio.sys/format.json")).unwrap(),
@@ -257,15 +257,15 @@ fn version_one_migrates_to_the_current_layout_and_moves_the_old_multipart_area()
 #[test]
 fn the_current_version_is_returned_untouched() {
     let dir = tmpdir("v3");
-    let mut f = newFormatErasureV3(1, 2);
-    f.Erasure.This = f.Erasure.Sets[0][0].clone();
+    let mut f = new_format_erasure_v3(1, 2);
+    f.erasure.this = f.erasure.sets[0][0].clone();
     let json = serde_json::to_string(&f).unwrap();
     write_format(&dir, &json);
     let before = std::fs::metadata(dir.join(".minio.sys/format.json"))
         .unwrap()
         .modified()
         .unwrap();
-    let (data, _) = formatErasureMigrate(dir.to_str().unwrap(), &LegacyHost).unwrap();
+    let (data, _) = format_erasure_migrate(dir.to_str().unwrap(), &LegacyHost).unwrap();
     assert_eq!(data, json.as_bytes());
     assert_eq!(
         std::fs::metadata(dir.join(".minio.sys/format.json"))
@@ -293,9 +293,9 @@ fn hostile_format_files_are_errors_not_panics() {
     ];
     for c in cases {
         write_format(&dir, c);
-        let r = catch_panic(|| formatErasureMigrate(dir.to_str().unwrap(), &LegacyHost).is_err());
+        let r = catch_panic(|| format_erasure_migrate(dir.to_str().unwrap(), &LegacyHost).is_err());
         assert!(r.is_ok(), "format.json {c:?} must not panic: {r:?}");
-        let g = catch_panic(|| formatGetBackendErasureVersion(c.as_bytes()).is_err());
+        let g = catch_panic(|| format_get_backend_erasure_version(c.as_bytes()).is_err());
         assert!(g.is_ok(), "version probe of {c:?}: {g:?}");
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -304,6 +304,6 @@ fn hostile_format_files_are_errors_not_panics() {
 #[test]
 fn migrating_a_missing_format_is_an_error() {
     let dir = tmpdir("none");
-    assert!(formatErasureMigrate(dir.to_str().unwrap(), &LegacyHost).is_err());
+    assert!(format_erasure_migrate(dir.to_str().unwrap(), &LegacyHost).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }

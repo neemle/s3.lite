@@ -8,9 +8,9 @@ use crate::admin_types;
 use crate::domain::kernel::bucketname;
 use super::*;
 
-impl erasureServerPools {
+impl ErasureServerPools {
 
-    pub async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, healScanMode: admin_types::HealScanMode) -> Result<()> {
+    pub async fn ns_scanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, want_cycle: u32, heal_scan_mode: admin_types::HealScanMode) -> Result<()> {
         // Updates must be closed before we return.
         // defer xioutil.SafeClose(updates) -- dropped on return
 
@@ -19,30 +19,30 @@ impl erasureServerPools {
         // defer cancel()
         let res = async {
             let _mu: Arc<tokio::sync::Mutex<()>> = Arc::new(tokio::sync::Mutex::new(()));
-            let firstErr: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
+            let first_err: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
 
-            let allBuckets = self.ListBuckets(&ctx, BucketOptions::default()).await?;
+            let all_buckets = self.list_buckets(&ctx, BucketOptions::default()).await?;
 
-            if allBuckets.is_empty() {
+            if all_buckets.is_empty() {
                 let _ = updates.send(DataUsageInfo::default()).await; // no buckets found update data usage to reflect latest state
                 return Ok(());
             }
-            let mut totalResults = 0;
-            for z in self.serverPools.iter() {
-                totalResults += z.sets.len();
+            let mut total_results = 0;
+            for z in self.server_pools.iter() {
+                total_results += z.sets.len();
             }
-            let results: Arc<parking_lot::Mutex<Vec<dataUsageCache>>> = Arc::new(parking_lot::Mutex::new(vec![dataUsageCache::default(); totalResults]));
+            let results: Arc<parking_lot::Mutex<Vec<DataUsageCache>>> = Arc::new(parking_lot::Mutex::new(vec![DataUsageCache::default(); total_results]));
             // Collect for each set in serverPools.
             let mut futs = Vec::new();
-            let mut resultIndex = 0usize;
-            for z in self.serverPools.iter() {
-                for erObj in z.sets.iter() {
-                    let i = resultIndex;
-                    resultIndex += 1;
-                    let (ctx, cancel, results, firstErr, allBuckets) = (ctx.clone(), cancel.clone(), results.clone(), firstErr.clone(), allBuckets.clone());
-                    let erObj = erObj.clone();
+            let mut result_index = 0usize;
+            for z in self.server_pools.iter() {
+                for er_obj in z.sets.iter() {
+                    let i = result_index;
+                    result_index += 1;
+                    let (ctx, cancel, results, first_err, all_buckets) = (ctx.clone(), cancel.clone(), results.clone(), first_err.clone(), all_buckets.clone());
+                    let er_obj = er_obj.clone();
                     futs.push(async move {
-                        let (utx, mut urx) = tokio::sync::mpsc::channel::<dataUsageCache>(1);
+                        let (utx, mut urx) = tokio::sync::mpsc::channel::<DataUsageCache>(1);
                         // Start update collector.
                         let collector = {
                             let results = results.clone();
@@ -54,10 +54,10 @@ impl erasureServerPools {
                         };
                         // Start scanner. Blocks until done.
                         let scanner = async {
-                            let err = erObj.nsScanner(&ctx, allBuckets.clone(), wantCycle, utx, healScanMode).await;
+                            let err = er_obj.ns_scanner(&ctx, all_buckets.clone(), want_cycle, utx, heal_scan_mode).await;
                             if let Err(err) = err {
-                                scannerLogIf(&ctx, Some(&err), &[]);
-                                let mut fe = firstErr.lock();
+                                scanner_log_if(&ctx, Some(&err), &[]);
+                                let mut fe = first_err.lock();
                                 if fe.is_none() {
                                     *fe = Some(err);
                                 }
@@ -69,32 +69,32 @@ impl erasureServerPools {
                     });
                 }
             }
-            let (updateCloser, mut updateCloserRx) = tokio::sync::mpsc::channel::<tokio::sync::oneshot::Sender<()>>(1);
+            let (update_closer, mut update_closer_rx) = tokio::sync::mpsc::channel::<tokio::sync::oneshot::Sender<()>>(1);
             let updater = {
-                let (ctx, results, allBuckets, updates) = (ctx.clone(), results.clone(), allBuckets.clone(), updates.clone());
+                let (ctx, results, all_buckets, updates) = (ctx.clone(), results.clone(), all_buckets.clone(), updates.clone());
                 async move {
-                    let mut updateTicker = tokio::time::interval(Duration::from_secs(30));
-                    updateTicker.tick().await;
-                    let lastUpdate = std::cell::Cell::new(Timestamp::default());
+                    let mut update_ticker = tokio::time::interval(Duration::from_secs(30));
+                    update_ticker.tick().await;
+                    let last_update = std::cell::Cell::new(Timestamp::default());
 
                     // We need to merge since we will get the same buckets from each pool.
                     // Therefore to get the exact bucket sizes we must merge before we can convert.
                     macro_rules! update {
                         () => {{
                             let snapshot = results.lock().clone();
-                            let mut allMerged = dataUsageCache { Info: dataUsageCacheInfo { Name: dataUsageRoot.to_string(), ..Default::default() }, ..Default::default() };
+                            let mut all_merged = DataUsageCache { info: DataUsageCacheInfo { name: DATA_USAGE_ROOT.to_string(), ..Default::default() }, ..Default::default() };
                             let mut incomplete = false;
                             for info in snapshot.iter() {
-                                if msgp::timeIsGoZero(&info.Info.LastUpdate) {
+                                if msgp::time_is_go_zero(&info.info.last_update) {
                                     // Not filled yet.
                                     incomplete = true;
                                     break;
                                 }
-                                allMerged.merge(info.clone());
+                                all_merged.merge(info.clone());
                             }
-                            if !incomplete && allMerged.root().is_some() && allMerged.Info.LastUpdate > lastUpdate.get() {
-                                let _ = updates.send(allMerged.dui(&allMerged.Info.Name, &allBuckets)).await;
-                                lastUpdate.set(allMerged.Info.LastUpdate);
+                            if !incomplete && all_merged.root().is_some() && all_merged.info.last_update > last_update.get() {
+                                let _ = updates.send(all_merged.dui(&all_merged.info.name, &all_buckets)).await;
+                                last_update.set(all_merged.info.last_update);
                             }
                         }};
                     }
@@ -103,14 +103,14 @@ impl erasureServerPools {
                             _ = ctx.cancelled() => {
                                 return;
                             }
-                            v = updateCloserRx.recv() => {
+                            v = update_closer_rx.recv() => {
                                 update!();
                                 if let Some(v) = v {
                                     let _ = v.send(()); // xioutil.SafeClose(v)
                                 }
                                 return;
                             }
-                            _ = updateTicker.tick() => {
+                            _ = update_ticker.tick() => {
                                 update!();
                             }
                         }
@@ -120,15 +120,15 @@ impl erasureServerPools {
 
             let waiter = async {
                 join_all(futs).await; // wg.Wait()
-                let (ch, chRx) = tokio::sync::oneshot::channel::<()>();
+                let (ch, ch_rx) = tokio::sync::oneshot::channel::<()>();
                 tokio::select! {
-                    r = updateCloser.send(ch) => {
+                    r = update_closer.send(ch) => {
                         if r.is_ok() {
-                            let _ = chRx.await;
+                            let _ = ch_rx.await;
                         }
                     }
                     _ = ctx.cancelled() => {
-                        let mut fe = firstErr.lock();
+                        let mut fe = first_err.lock();
                         if fe.is_none() {
                             *fe = Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
                         }
@@ -136,7 +136,7 @@ impl erasureServerPools {
                 }
             };
             tokio::join!(updater, waiter);
-            let fe = firstErr.lock().take();
+            let fe = first_err.lock().take();
             fe.map_or(Ok(()), Err)
         }.await;
         cancel.cancel();
@@ -146,40 +146,40 @@ impl erasureServerPools {
     // MakeBucket - creates a new bucket across all serverPools simultaneously
     // even if one of the sets fail to create buckets, we proceed all the successful
     // operations.
-    pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         // Verify if bucket is valid.
         if !self.sys().is_meta_bucket(bucket) {
             if bucketname::validate_strict(bucket).is_err() {
-                return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
+                return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
             }
 
-            if !opts.NoLock {
+            if !opts.no_lock {
                 // Lock the bucket name before creating.
-                let lk = self.NewNSLock(self.sys().tmp(), &[&format!("{bucket}.lck")]);
-                let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
+                let lk = self.new_ns_lock(self.sys().tmp(), &[&format!("{bucket}.lck")]);
+                let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
 
-                ctx = lkctx.Context();
+                ctx = lkctx.context();
                 lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
             }
         }
-        let res = self.MakeBucket_locked(&ctx, bucket, opts).await;
+        let res = self.make_bucket_locked(&ctx, bucket, opts).await;
         if let Some((lk, lkctx)) = lock {
-            lk.Unlock(lkctx);
+            lk.unlock_exclusive(lkctx);
         }
         res
     }
 
     // body of MakeBucket after the (deferred) bucket-name lock was taken
-    pub(super) async fn MakeBucket_locked(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        let objAPI: Arc<dyn ObjectLayer> = self.arc();
-        if let Err(err) = self.s3Peer.MakeBucket(ctx, bucket, opts.clone()).await {
+    pub(super) async fn make_bucket_locked(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+        let obj_api: Arc<dyn ObjectLayer> = self.arc();
+        if let Err(err) = self.s3_peer.make_bucket(ctx, bucket, opts.clone()).await {
             if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
                 // Delete created buckets, ignoring errors.
-                let _ = self.DeleteBucket(&Ctx::background(), bucket, DeleteBucketOptions {
-                    NoLock: true,
-                    NoRecreate: true,
+                let _ = self.delete_bucket(&Ctx::background(), bucket, DeleteBucketOptions {
+                    no_lock: true,
+                    no_recreate: true,
                     ..Default::default()
                 }).await;
             }
@@ -187,24 +187,24 @@ impl erasureServerPools {
         }
 
         if self.sys().is_meta_bucket(bucket) {
-            let mut meta = newBucketMetadata(bucket);
-            meta.SetCreatedAt(opts.CreatedAt);
-            if let Err(err) = meta.Save(self.deps.cfg, &Ctx::background(), &objAPI).await {
-                return Err(toObjectErr(err, &[bucket]));
+            let mut meta = new_bucket_metadata(bucket);
+            meta.set_created_at(opts.created_at);
+            if let Err(err) = meta.save(self.deps.cfg, &Ctx::background(), &obj_api).await {
+                return Err(to_object_err(err, &[bucket]));
             }
-            self.deps.buckets.bucket_metadata_sys.Set(bucket, meta);
+            self.deps.buckets.bucket_metadata_sys.set(bucket, meta);
             return Ok(());
         }
 
-        let (ctx, unlock) = match lockBucketMetadata(self.deps.app, ctx, &objAPI, bucket).await {
+        let (ctx, unlock) = match lock_bucket_metadata(self.deps.app, ctx, &obj_api, bucket).await {
             Ok(v) => v,
-            Err(err) => return Err(toObjectErr(err, &[bucket])),
+            Err(err) => return Err(to_object_err(err, &[bucket])),
         };
         let err: Result<()> = async {
             // defer unlock() -- invoked after this block
-            let mut meta = newBucketMetadata(bucket);
-            if opts.ForceCreate {
-                match loadBucketMetadataParse(self.deps.app, &ctx, &objAPI, bucket, true).await {
+            let mut meta = new_bucket_metadata(bucket);
+            if opts.force_create {
+                match load_bucket_metadata_parse(self.deps.app, &ctx, &obj_api, bucket, true).await {
                     Ok(existing) => meta = existing,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -213,98 +213,98 @@ impl erasureServerPools {
                     }
                 }
             }
-            if msgp::timeIsGoZero(&meta.Created) {
-                meta.SetCreatedAt(opts.CreatedAt);
+            if msgp::time_is_go_zero(&meta.created) {
+                meta.set_created_at(opts.created_at);
             }
-            if opts.LockEnabled {
-                enablePeerBucketVersioning(&mut meta, true)?;
-                if meta.ObjectLockConfigXML.is_empty() {
-                    meta.ObjectLockConfigXML = enabledBucketObjectLockConfig.to_vec();
-                    meta.ObjectLockConfigUpdatedAt = meta.Created;
+            if opts.lock_enabled {
+                enable_peer_bucket_versioning(&mut meta, true)?;
+                if meta.object_lock_config_xml.is_empty() {
+                    meta.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.to_vec();
+                    meta.object_lock_config_updated_at = meta.created;
                 }
             }
-            if opts.VersioningEnabled {
-                enablePeerBucketVersioning(&mut meta, opts.LockEnabled)?;
+            if opts.versioning_enabled {
+                enable_peer_bucket_versioning(&mut meta, opts.lock_enabled)?;
             }
-            meta.Save(self.deps.cfg, &bgContext(&ctx), &objAPI).await?;
-            self.deps.buckets.bucket_metadata_sys.Set(bucket, meta);
+            meta.save(self.deps.cfg, &bg_context(&ctx), &obj_api).await?;
+            self.deps.buckets.bucket_metadata_sys.set(bucket, meta);
             Ok(())
         }.await;
         unlock();
         if let Err(err) = err {
-            return Err(toObjectErr(err, &[bucket]));
+            return Err(to_object_err(err, &[bucket]));
         }
 
         // Success.
         Ok(())
     }
 
-    pub async fn GetObjectNInfo(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
+    pub async fn get_object_n_info(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
-        checkGetObjArgs(&ctx, self.sys(), bucket, object)?;
+        check_get_obj_args(&ctx, self.sys(), bucket, object)?;
 
         // This is a special call attempted first to check for SOS-API calls.
-        if let Ok(gr) = veeamSOSAPIGetObject(VeeamHost { buckets: self.deps.buckets, api: self }, &ctx, ObjRef { bucket, object }, rs, opts.clone()).await {
+        if let Ok(gr) = veeam_sosapi_get_object(VeeamHost { buckets: self.deps.buckets, api: self }, &ctx, ObjRef { bucket, object }, rs, opts.clone()).await {
             return Ok(gr);
         }
 
         // reset any error to 'nil' and any reader to be 'nil'
 
-        let object = encodeDirObject(object);
+        let object = encode_dir_object(object);
 
-        if self.SinglePool() {
-            return self.serverPools[0].GetObjectNInfo(&ctx, bucket, &object, rs, &h, opts).await;
+        if self.single_pool() {
+            return self.server_pools[0].get_object_n_info(&ctx, bucket, &object, rs, &h, opts).await;
         }
 
-        let mut unlockOnDefer = false;
-        let mut nsUnlocker: Box<dyn FnOnce() + Send> = Box::new(|| {});
+        let mut unlock_on_defer = false;
+        let mut ns_unlocker: Box<dyn FnOnce() + Send> = Box::new(|| {});
         // defer func() { if unlockOnDefer { nsUnlocker() } }() -- see the explicit calls below
 
         // Acquire lock
-        if !opts.NoLock {
-            let lock = self.NewNSLock(bucket, &[&object]);
-            let lkctx = lock.GetRLock(&ctx, &self.deps.operation_timeout).await?;
-            ctx = lkctx.Context();
+        if !opts.no_lock {
+            let lock = self.new_ns_lock(bucket, &[&object]);
+            let lkctx = lock.get_r_lock(&ctx, &self.deps.operation_timeout).await?;
+            ctx = lkctx.context();
             let lock2 = lock.clone();
-            nsUnlocker = Box::new(move || lock2.RUnlock(lkctx));
-            unlockOnDefer = true;
+            ns_unlocker = Box::new(move || lock2.r_unlock(lkctx));
+            unlock_on_defer = true;
         }
 
-        let checkPrecondFn = opts.CheckPrecondFn.take();
+        let check_precond_fn = opts.check_precond_fn.take();
         // opts.CheckPrecondFn = nil -- do not need to apply pre-conditions at lower layer.
-        opts.NoLock = true; // no locks needed at lower levels for getObjectInfo()
-        let (objInfo, zIdx, err) = self.getLatestObjectInfoWithIdx(&ctx, bucket, &object, opts.clone()).await;
+        opts.no_lock = true; // no locks needed at lower levels for getObjectInfo()
+        let (obj_info, z_idx, err) = self.get_latest_object_info_with_idx(&ctx, bucket, &object, opts.clone()).await;
         if let Some(err) = err {
-            if unlockOnDefer {
-                nsUnlocker();
+            if unlock_on_defer {
+                ns_unlocker();
             }
-            if objInfo.DeleteMarker {
-                if opts.VersionID.is_empty() {
+            if obj_info.delete_marker {
+                if opts.version_id.is_empty() {
                     // Go returns (&GetObjectReader{ObjInfo: objInfo}, err): the info rides on the error
-                    return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &object])));
+                    return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &object])));
                 }
                 // Make sure to return object info to provide extra information.
-                return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, &object])));
+                return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, &object])));
             }
             return Err(err);
         }
 
         // check preconditions before reading the stream.
-        if let Some(checkPrecondFn) = &checkPrecondFn
-            && checkPrecondFn(objInfo.clone()).await {
-                if unlockOnDefer {
-                    nsUnlocker();
+        if let Some(check_precond_fn) = &check_precond_fn
+            && check_precond_fn(obj_info.clone()).await {
+                if unlock_on_defer {
+                    ns_unlocker();
                 }
                 return Err(PreConditionFailed::default().into());
             }
 
-        opts.NoLock = true;
-        let gr = self.serverPools[zIdx as usize].GetObjectNInfo(&ctx, bucket, &object, rs, &h, opts).await;
+        opts.no_lock = true;
+        let gr = self.server_pools[z_idx as usize].get_object_n_info(&ctx, bucket, &object, rs, &h, opts).await;
         let gr = match gr {
             Err(e) => {
-                if unlockOnDefer {
-                    nsUnlocker();
+                if unlock_on_defer {
+                    ns_unlocker();
                 }
                 return Err(e);
             }
@@ -312,16 +312,16 @@ impl erasureServerPools {
         };
         let mut gr = gr;
 
-        if unlockOnDefer {
-            unlockOnDefer = gr.ObjInfo.Inlined;
+        if unlock_on_defer {
+            unlock_on_defer = gr.obj_info.inlined;
         }
 
-        if !unlockOnDefer {
-            gr.WithCleanupFuncs(vec![nsUnlocker]);
+        if !unlock_on_defer {
+            gr.with_cleanup_funcs(vec![ns_unlocker]);
             return Ok(gr);
         }
         // deferred: if unlockOnDefer { nsUnlocker() }
-        nsUnlocker();
+        ns_unlocker();
         Ok(gr)
     }
 }

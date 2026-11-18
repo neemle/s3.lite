@@ -3,29 +3,29 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-impl message {
+impl Message {
     // parse an incoming message.
-    pub fn parse<'a>(&mut self, b: &'a [u8]) -> Result<(Option<subHandlerID>, &'a [u8])> {
-        let mut sub: Option<subHandlerID> = None;
-        if self.Payload.is_none() {
-            let mut p = GetByteBuffer();
+    pub fn parse<'a>(&mut self, b: &'a [u8]) -> Result<(Option<SubHandlerID>, &'a [u8])> {
+        let mut sub: Option<SubHandlerID> = None;
+        if self.payload.is_none() {
+            let mut p = get_byte_buffer();
             p.truncate(0);
-            self.Payload = Some(p);
+            self.payload = Some(p);
         }
-        let mut h = self.UnmarshalMsg(b).map_err(|err| anyhow!("read write: {err}"))?;
-        if self.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) == 0 && self.Flags & FlagPayloadIsZero == Flags(0) {
-            if let Some(p) = self.Payload.take() {
-                PutByteBuffer(p);
+        let mut h = self.unmarshal_msg(b).map_err(|err| anyhow!("read write: {err}"))?;
+        if self.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) == 0 && self.flags & FLAG_PAYLOAD_IS_ZERO == Flags(0) {
+            if let Some(p) = self.payload.take() {
+                put_byte_buffer(p);
             }
-            self.Payload = None;
+            self.payload = None;
         }
-        if self.Flags & FlagCRCxxh3 != Flags(0) {
-            h = checkCrc(b, h)?;
+        if self.flags & FLAG_CR_CXXH3 != Flags(0) {
+            h = check_crc(b, h)?;
         }
         // Extract subroute if any.
-        if self.Flags & FlagSubroute != Flags(0) {
-            let (subID, rest) = splitSubroute(h)?;
-            sub = Some(subID);
+        if self.flags & FLAG_SUBROUTE != Flags(0) {
+            let (sub_id, rest) = split_subroute(h)?;
+            sub = Some(sub_id);
             // Add if more modifications to h is needed
             h = rest;
         }
@@ -34,140 +34,140 @@ impl message {
 
     // setZeroPayloadFlag will clear or set the FlagPayloadIsZero if
     // m.Payload is length 0, but not nil.
-    pub(crate) fn setZeroPayloadFlag(&mut self) {
-        self.Flags &= !FlagPayloadIsZero;
-        if self.Payload.as_ref().is_some_and(|p| p.is_empty()) {
-            self.Flags |= FlagPayloadIsZero;
+    pub(crate) fn set_zero_payload_flag(&mut self) {
+        self.flags &= !FLAG_PAYLOAD_IS_ZERO;
+        if self.payload.as_ref().is_some_and(|p| p.is_empty()) {
+            self.flags |= FLAG_PAYLOAD_IS_ZERO;
         }
     }
 }
 
 // msgp.Unmarshaler + Op()
-pub trait receiver: Send + Sync {
-    fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]>;
-    fn Op(&self) -> Op;
+pub trait Receiver: Send + Sync {
+    fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]>;
+    fn op(&self) -> Op;
 }
 
 // msgp.MarshalSizer + Op()
-pub trait sender: Send + Sync {
-    fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>>;
-    fn Msgsize(&self) -> usize;
-    fn Op(&self) -> Op;
+pub trait Sender: Send + Sync {
+    fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>>;
+    fn msgsize(&self) -> usize;
+    fn op(&self) -> Op;
 }
 
 #[derive(Clone, Debug)]
-pub struct connectReq {
-    pub ID: [u8; 16],
-    pub Host: String,
-    pub Time: SystemTime,
-    pub Token: String,
+pub struct ConnectReq {
+    pub id: [u8; 16],
+    pub host: String,
+    pub time: SystemTime,
+    pub token: String,
 }
 
 
-impl connectReq {
+impl ConnectReq {
     // addToken will add the token to the connect request.
-    pub(crate) fn addToken(&mut self, fn_: &AuthFn) {
-        self.Token = fn_();
+    pub(crate) fn add_token(&mut self, fn_: &AuthFn) {
+        self.token = fn_();
     }
 
-    pub fn Op(&self) -> Op {
-        OpConnect
-    }
-}
-
-#[derive(Clone, Default, Debug)]
-pub struct connectResp {
-    pub ID: [u8; 16],
-    pub Accepted: bool,
-    pub RejectedReason: String,
-}
-
-
-impl connectResp {
-    pub fn Op(&self) -> Op {
-        OpConnectResponse
+    pub fn op(&self) -> Op {
+        OP_CONNECT
     }
 }
 
 #[derive(Clone, Default, Debug)]
-pub struct muxConnectError {
-    pub Error: String,
+pub struct ConnectResp {
+    pub id: [u8; 16],
+    pub accepted: bool,
+    pub rejected_reason: String,
 }
 
 
-impl muxConnectError {
-    pub fn Op(&self) -> Op {
-        OpMuxConnectError
+impl ConnectResp {
+    pub fn op(&self) -> Op {
+        OP_CONNECT_RESPONSE
+    }
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct MuxConnectError {
+    pub error: String,
+}
+
+
+impl MuxConnectError {
+    pub fn op(&self) -> Op {
+        OP_MUX_CONNECT_ERROR
     }
 }
 
 #[derive(Clone, Debug)]
-pub struct pongMsg {
-    pub NotFound: bool,
-    pub Err: Option<String>,
-    pub T: SystemTime,
+pub struct PongMsg {
+    pub not_found: bool,
+    pub err: Option<String>,
+    pub t: SystemTime,
 }
 
 
-impl pongMsg {
-    pub fn Op(&self) -> Op {
-        OpPong
+impl PongMsg {
+    pub fn op(&self) -> Op {
+        OP_PONG
     }
 }
 
 #[derive(Clone, Debug)]
-pub struct pingMsg {
-    pub T: SystemTime,
+pub struct PingMsg {
+    pub t: SystemTime,
 }
 
 
-impl pingMsg {
-    pub fn Op(&self) -> Op {
-        OpPing
+impl PingMsg {
+    pub fn op(&self) -> Op {
+        OP_PING
     }
 }
-impl_receiver_sender!(connectReq, connectResp, muxConnectError, pongMsg, pingMsg);
+impl_receiver_sender!(ConnectReq, ConnectResp, MuxConnectError, PongMsg, PingMsg);
 
 // Go zero values: time.Time{} -> the unix epoch stand-in (std SystemTime has no Default).
-impl Default for connectReq {
+impl Default for ConnectReq {
     fn default() -> Self {
-        connectReq { ID: [0u8; 16], Host: String::new(), Time: SystemTime::UNIX_EPOCH, Token: String::new() }
+        ConnectReq { id: [0u8; 16], host: String::new(), time: SystemTime::UNIX_EPOCH, token: String::new() }
     }
 }
 
-impl Default for pongMsg {
+impl Default for PongMsg {
     fn default() -> Self {
-        pongMsg { NotFound: false, Err: None, T: SystemTime::UNIX_EPOCH }
+        PongMsg { not_found: false, err: None, t: SystemTime::UNIX_EPOCH }
     }
 }
 
-impl Default for pingMsg {
+impl Default for PingMsg {
     fn default() -> Self {
-        pingMsg { T: SystemTime::UNIX_EPOCH }
+        PingMsg { t: SystemTime::UNIX_EPOCH }
     }
 }
 
 // Verifies the trailing checksum of the message bytes `b` and returns `h` without it.
 #[inline]
-fn checkCrc<'a>(b: &[u8], h: &'a [u8]) -> Result<&'a [u8]> {
-    const hashLen: usize = 4;
-    if h.len() < hashLen {
+fn check_crc<'a>(b: &[u8], h: &'a [u8]) -> Result<&'a [u8]> {
+    const HASH_LEN: usize = 4;
+    if h.len() < HASH_LEN {
         return Err(anyhow!("want crc len 4, got {}", h.len()));
     }
-    let got = xxhash_rust::xxh3::xxh3_64(&b[..b.len() - hashLen]) as u32;
-    let want = u32::from_le_bytes(h[h.len() - hashLen..].try_into().unwrap());
+    let got = xxhash_rust::xxh3::xxh3_64(&b[..b.len() - HASH_LEN]) as u32;
+    let want = u32::from_le_bytes(h[h.len() - HASH_LEN..].try_into().unwrap());
     if got != want {
         return Err(anyhow!("crc mismatch: 0x{want:08x} (given) != 0x{got:08x} (bytes)"));
     }
-    Ok(&h[..h.len() - hashLen])
+    Ok(&h[..h.len() - HASH_LEN])
 }
 
 // Splits the trailing subroute off `h`.
 #[inline]
-fn splitSubroute(h: &[u8]) -> Result<(subHandlerID, &[u8])> {
+fn split_subroute(h: &[u8]) -> Result<(SubHandlerID, &[u8])> {
     if h.len() < 32 {
         return Err(anyhow!("want subroute len 32, got {}", h.len()));
     }
-    let subID: [u8; 32] = h[h.len() - 32..].try_into().unwrap();
-    Ok((subHandlerID(subID), &h[..h.len() - 32]))
+    let sub_id: [u8; 32] = h[h.len() - 32..].try_into().unwrap();
+    Ok((SubHandlerID(sub_id), &h[..h.len() - 32]))
 }

@@ -9,7 +9,7 @@ use crate::prelude::*;
 
 /// The user a credential acts for: its parent for derived credentials (service account, STS), else itself.
 pub fn parent_or_self(cred: &auth::Credentials) -> &str {
-    if cred.ParentUser.is_empty() { &cred.AccessKey } else { &cred.ParentUser }
+    if cred.parent_user.is_empty() { &cred.access_key } else { &cred.parent_user }
 }
 
 impl AdminCall {
@@ -27,11 +27,11 @@ impl AdminCall {
     /// the action by the request itself.
     pub async fn signed(&self) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
         if self.app.infra.object_layer().is_none() || self.app.notify.notification_sys.is_none() {
-            return Err(self.fail(ErrServerNotInitialized));
+            return Err(self.fail(ERR_SERVER_NOT_INITIALIZED));
         }
-        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth_ctx(), &self.ctx, &self.head, "").await;
-        if s3Err != ErrNone {
-            return Err(self.fail(s3Err));
+        let (cred, owner, s3_err) = validate_admin_signature_with(&self.auth_ctx(), &self.ctx, &self.head, "").await;
+        if s3_err != ERR_NONE {
+            return Err(self.fail(s3_err));
         }
         Ok((cred, owner))
     }
@@ -39,24 +39,24 @@ impl AdminCall {
     /// The policy arguments of `action` for the caller of this request (with the condition values of the request).
     pub fn args(&self, cred: &auth::Credentials, owner: bool, action: impl Into<policy::Action>) -> policy::Args {
         policy::Args {
-            AccountName: cred.AccessKey.clone(),
-            Groups: cred.Groups.clone(),
-            Action: action.into(),
-            ConditionValues: getConditionValues(&self.app.iam, &self.head, "", cred),
-            IsOwner: owner,
-            Claims: cred.Claims.clone(),
+            account_name: cred.access_key.clone(),
+            groups: cred.groups.clone(),
+            action: action.into(),
+            condition_values: get_condition_values(&self.app.iam, &self.head, "", cred),
+            is_owner: owner,
+            claims: cred.claims.clone(),
             ..Default::default()
         }
     }
 
     pub(crate) async fn is_allowed(&self, args: policy::Args) -> bool {
-        self.app.iam.iam_sys.IsAllowed(args).await
+        self.app.iam.iam_sys.is_allowed(args).await
     }
 
     /// The request body, at most `limit` bytes: a declared length above that is refused as too large.
     pub(crate) async fn body_within(&mut self, limit: usize) -> std::result::Result<bytes::Bytes, AdminErr> {
         if self.r.content_length() > i64::try_from(limit).unwrap_or(i64::MAX) {
-            return Err(self.fail(ErrAdminConfigTooLarge));
+            return Err(self.fail(ERR_ADMIN_CONFIG_TOO_LARGE));
         }
         self.body(limit).await
     }
@@ -64,11 +64,11 @@ impl AdminCall {
     /// The JSON request body, at most `limit` bytes: an unreadable one is refused as bad JSON.
     pub async fn json_body<T: serde::de::DeserializeOwned>(&mut self, limit: usize) -> std::result::Result<T, AdminErr> {
         let body = self.body_within(limit).await?;
-        serde_json::from_slice(&body).map_err(|err| self.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&Error::from(err)))))
+        serde_json::from_slice(&body).map_err(|err| self.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_CONFIG_BAD_JSON, Some(&Error::from(err)))))
     }
 
     /// Tells the site replication of an IAM change (a failure is logged, not an error of the request).
     pub(crate) async fn iam_hook(&self, item: admin_types::SRIAMItem) {
-        replLogIf(&self.ctx, self.app.repl.site_replication_sys.IAMChangeHook(item).await, &[]);
+        repl_log_if(&self.ctx, self.app.repl.site_replication_sys.iam_change_hook(item).await, &[]);
     }
 }

@@ -18,7 +18,7 @@ pub struct ScannerService {
     /// The background heal state the scanner queues heal work on (`AppState::heal`).
     pub heal: &'static HealState,
     /// The cluster-wide leader lock slot (`InfraState::leader_lock`), read when a scan run starts.
-    pub leader_lock: &'static Svc<sharedLock>,
+    pub leader_lock: &'static Svc<SharedLock>,
     /// The host of the local drives, for the directory reads of the scan.
     pub host: RootXlStorageHost,
     /// The topology and mode flags of the node (erasure mode, node name, host).
@@ -38,20 +38,20 @@ impl ScannerService {
 
     /// Sleeps `base` times the scanner sleeper factor and records the time the scanner yielded.
     pub async fn sleep(&self, ctx: &Ctx, base: Duration) {
-        if let Some(yielded) = self.scanner.scanner_sleeper.Sleep(ctx, base).await {
-            self.scanner.scanner_metrics.incTime(scannerMetricYield, yielded);
+        if let Some(yielded) = self.scanner.scanner_sleeper.sleep(ctx, base).await {
+            self.scanner.scanner_metrics.inc_time(ScannerMetricYield, yielded);
         }
     }
 
     /// Starts a scanner sleeper timer; awaiting the returned future sleeps for the time elapsed since the start and
     /// records the time the scanner yielded.
-    pub fn timer(&self, ctx: &Ctx) -> sleeperWait {
-        let wait = self.scanner.scanner_sleeper.Timer(ctx);
+    pub fn timer(&self, ctx: &Ctx) -> SleeperWait {
+        let wait = self.scanner.scanner_sleeper.timer(ctx);
         let scanner = self.scanner;
         Box::pin(async move {
             let yielded = wait.await;
             if let Some(yielded) = yielded {
-                scanner.scanner_metrics.incTime(scannerMetricYield, yielded);
+                scanner.scanner_metrics.inc_time(ScannerMetricYield, yielded);
             }
             yielded
         })

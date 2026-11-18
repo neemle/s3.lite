@@ -1,13 +1,12 @@
 //! Contract of the inbound crate through its public API: the health endpoints' paths, the legacy cross-domain policy, the
 //! copy-part range rules (S3 UploadPartCopy) and the update release-time static.
-#![allow(non_snake_case)]
 use s3lite_api::cmd::*;
 
 #[test]
 fn health_endpoint_paths_are_the_documented_ones() {
-    assert_eq!(healthCheckPath, "/health");
-    assert_eq!(healthCheckClusterPath, "/cluster");
-    assert_eq!(healthCheckClusterReadPath, "/cluster/read");
+    assert_eq!(HEALTH_CHECK_PATH, "/health");
+    assert_eq!(HEALTH_CHECK_CLUSTER_PATH, "/cluster");
+    assert_eq!(HEALTH_CHECK_CLUSTER_READ_PATH, "/cluster/read");
 }
 
 fn fresh() -> &'static AppState {

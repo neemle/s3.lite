@@ -7,7 +7,7 @@ use base64::Engine;
 use parking_lot::Mutex;
 use serde_json::Value;
 use s3lite_kernel::internal::ioutil::{IoCloser, IoReadCloser};
-use s3lite_s3select::internal::s3select::{AsSelectError, GoPanic, NewObjectReadSeekCloser, NewS3Select};
+use s3lite_s3select::internal::s3select::{as_select_error, GoPanic, new_object_read_seek_closer, new_s3_select};
 use std::io::{Cursor, Read};
 use std::sync::Arc;
 
@@ -31,7 +31,7 @@ impl Read for Mem {
 }
 
 impl IoCloser for Mem {
-    fn Close(&mut self) -> anyhow::Result<()> {
+    fn close(&mut self) -> anyhow::Result<()> {
         Ok(())
     }
 }
@@ -128,10 +128,10 @@ async fn run(object: Vec<u8>, req: &[u8]) -> Value {
         // the handler refuses an empty body before it decodes anything
         return err_result(400, "EmptyRequestBody", "Request body cannot be empty.");
     }
-    let mut sel = match NewS3Select(&mut Cursor::new(req.to_vec())) {
+    let mut sel = match new_s3_select(&mut Cursor::new(req.to_vec())) {
         Ok(s) => s,
         Err(e) => {
-            return match AsSelectError(&e) {
+            return match as_select_error(&e) {
                 Some((code, msg, status)) => err_result(status, &code, &msg),
                 // toAPIError: an *xml.SyntaxError is MalformedXML, any other error InternalError with its text
                 None if s3lite_errkit::find::<_, s3lite_xmlio::SyntaxError>(&e).is_some() => err_result(
@@ -144,23 +144,23 @@ async fn run(object: Vec<u8>, req: &[u8]) -> Value {
         }
     };
     let size = object.len() as i64;
-    let rsc = NewObjectReadSeekCloser(
+    let rsc = new_object_read_seek_closer(
         Box::new(move |off: i64| {
             let rc: Box<dyn IoReadCloser + Send> = Box::new(Mem(Cursor::new(object[off as usize..].to_vec())));
             Ok(rc)
         }),
         size,
     );
-    if let Err(e) = sel.Open(Box::new(rsc)) {
-        return match AsSelectError(&e) {
+    if let Err(e) = sel.open(Box::new(rsc)) {
+        return match as_select_error(&e) {
             Some((code, msg, status)) => err_result(status, &code, &msg),
             None => err_result(500, "InternalError", &format!("We encountered an internal error, please try again.: cause({e})")),
         };
     }
     let out = Arc::new(Mutex::new(Vec::new()));
     let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(Box::new(Collect { out: out.clone() })));
-    let r = sel.Evaluate(w).await;
-    let _ = sel.Close();
+    let r = sel.evaluate(w).await;
+    let _ = sel.close();
     if let Err(e) = r {
         assert!(s3lite_errkit::find::<_, GoPanic>(&e).is_some());
         return err_result(500, "InternalError", "We encountered an internal error, please try again.");

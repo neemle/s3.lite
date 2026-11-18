@@ -7,15 +7,15 @@ use super::*;
 impl Reader {
     /// Applies a pending `Skip` to the decoded bytes at hand.
     fn skip_decoded(&mut self) {
-        let n = std::cmp::min(self.skip.max(0) as usize, self.out.len() - self.outPos);
-        self.outPos += n;
+        let n = std::cmp::min(self.skip.max(0) as usize, self.out.len() - self.out_pos);
+        self.out_pos += n;
         self.skip -= n as i64;
     }
 
     /// The source ended: a `Skip` past the end of the stream is an error.
     fn end_of_stream(&self) -> std::io::Result<()> {
         match self.skip > 0 {
-            true => Err(std::io::Error::other(errUnexpectedEOF())),
+            true => Err(std::io::Error::other(err_unexpected_eof())),
             false => Ok(()),
         }
     }
@@ -40,7 +40,7 @@ impl Reader {
             match step.map_err(std::io::Error::other)? {
                 Step::Data(d) => {
                     self.out = d;
-                    self.outPos = 0;
+                    self.out_pos = 0;
                     return Poll::Ready(Ok(true));
                 }
                 Step::Done => return Poll::Ready(Ok(false)),
@@ -55,10 +55,10 @@ impl AsyncRead for Reader {
         let this = self.get_mut();
         while buf.remaining() > 0 {
             this.skip_decoded();
-            if this.outPos < this.out.len() {
-                let n = std::cmp::min(buf.remaining(), this.out.len() - this.outPos);
-                buf.put_slice(&this.out[this.outPos..this.outPos + n]);
-                this.outPos += n;
+            if this.out_pos < this.out.len() {
+                let n = std::cmp::min(buf.remaining(), this.out.len() - this.out_pos);
+                buf.put_slice(&this.out[this.out_pos..this.out_pos + n]);
+                this.out_pos += n;
                 return Poll::Ready(Ok(()));
             }
             if !ready!(this.poll_fill(cx))? {
@@ -74,23 +74,23 @@ pub struct ReaderSync<R: std::io::Read> {
     pub(super) r: R,
     pub(super) dec: Decoder,
     pub(super) out: Vec<u8>,
-    pub(super) outPos: usize,
+    pub(super) out_pos: usize,
     pub(super) skip: i64,
     pub(super) eof: bool,
 }
 
 // NewReaderSync returns a std::io::Read that decompresses from r, using the framing format.
-pub fn NewReaderSync<R: std::io::Read>(r: R) -> ReaderSync<R> {
-    NewReaderSyncOpts(r, Vec::new())
+pub fn new_reader_sync<R: std::io::Read>(r: R) -> ReaderSync<R> {
+    new_reader_sync_opts(r, Vec::new())
 }
 
 // NewReaderSyncOpts is NewReaderSync with reader options.
-pub fn NewReaderSyncOpts<R: std::io::Read>(r: R, opts: Vec<ReaderOption>) -> ReaderSync<R> {
-    ReaderSync { r, dec: Decoder::new(&opts), out: Vec::new(), outPos: 0, skip: 0, eof: false }
+pub fn new_reader_sync_opts<R: std::io::Read>(r: R, opts: Vec<ReaderOption>) -> ReaderSync<R> {
+    ReaderSync { r, dec: Decoder::new(&opts), out: Vec::new(), out_pos: 0, skip: 0, eof: false }
 }
 
 impl<R: std::io::Read> ReaderSync<R> {
-    pub fn Skip(&mut self, n: i64) -> Result<()> {
+    pub fn skip(&mut self, n: i64) -> Result<()> {
         if n < 0 {
             return Err(anyhow!("attempted negative skip"));
         }
@@ -102,8 +102,8 @@ impl<R: std::io::Read> ReaderSync<R> {
 impl<R: std::io::Read> ReaderSync<R> {
     /// Applies a pending `Skip` to the decoded bytes at hand.
     fn skip_decoded(&mut self) {
-        let n = std::cmp::min(self.skip.max(0) as usize, self.out.len() - self.outPos);
-        self.outPos += n;
+        let n = std::cmp::min(self.skip.max(0) as usize, self.out.len() - self.out_pos);
+        self.out_pos += n;
         self.skip -= n as i64;
     }
 
@@ -137,10 +137,10 @@ impl<R: std::io::Read> std::io::Read for ReaderSync<R> {
         let mk = |e: Error| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string());
         loop {
             self.skip_decoded();
-            if self.outPos < self.out.len() {
-                let n = std::cmp::min(p.len(), self.out.len() - self.outPos);
-                p[..n].copy_from_slice(&self.out[self.outPos..self.outPos + n]);
-                self.outPos += n;
+            if self.out_pos < self.out.len() {
+                let n = std::cmp::min(p.len(), self.out.len() - self.out_pos);
+                p[..n].copy_from_slice(&self.out[self.out_pos..self.out_pos + n]);
+                self.out_pos += n;
                 return Ok(n);
             }
             self.dec.skip = self.skip;
@@ -149,7 +149,7 @@ impl<R: std::io::Read> std::io::Read for ReaderSync<R> {
             match step.map_err(mk)? {
                 Step::Data(d) => {
                     self.out = d;
-                    self.outPos = 0;
+                    self.out_pos = 0;
                 }
                 Step::Done => return Ok(0),
                 Step::NeedMore => self.fill_next()?,

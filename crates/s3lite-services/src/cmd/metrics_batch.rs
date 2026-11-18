@@ -10,14 +10,15 @@ use crate::admin_types;
 // the struct), then the outer aggregated and by_host. serde `flatten` would write `aggregated` twice and refuse to
 // read it back.
 #[derive(Clone, Default)]
-pub struct realtimeMetrics {
-    pub RealtimeMetrics: admin_types::RealtimeMetrics,
-    pub Aggregated: realtimeMetricGroups,
-    pub ByHost: HashMap<String, realtimeMetricGroups>,
+pub struct RealtimeMetrics {
+    pub realtime_metrics: admin_types::RealtimeMetrics,
+    pub aggregated: RealtimeMetricGroups,
+    pub by_host: HashMap<String, RealtimeMetricGroups>,
 }
 
 #[derive(Serialize)]
-struct realtimeMetricsOut<'a> {
+#[serde(rename = "realtimeMetricsOut")]
+struct RealtimeMetricsOut<'a> {
     #[serde(rename = "errors", skip_serializing_if = "Vec::is_empty")]
     errors: &'a Vec<String>,
     hosts: &'a Vec<String>,
@@ -25,9 +26,9 @@ struct realtimeMetricsOut<'a> {
     by_disk: &'a HashMap<String, admin_types::DiskMetric>,
     #[serde(rename = "final")]
     final_: bool,
-    aggregated: &'a realtimeMetricGroups,
+    aggregated: &'a RealtimeMetricGroups,
     #[serde(rename = "by_host", skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_ref")]
-    by_host: &'a HashMap<String, realtimeMetricGroups>,
+    by_host: &'a HashMap<String, RealtimeMetricGroups>,
 }
 
 // encoding/json writes map keys sorted.
@@ -43,7 +44,8 @@ fn sorted_jobs<S: serde::Serializer, V: Serialize>(m: &HashMap<String, V>, s: S)
 
 // Go decodes `null` into a nil slice / map, so every member is optional here.
 #[derive(Deserialize, Default)]
-struct realtimeMetricsIn {
+#[serde(rename = "realtimeMetricsIn")]
+struct RealtimeMetricsIn {
     #[serde(default)]
     errors: Option<Vec<String>>,
     #[serde(default)]
@@ -53,118 +55,121 @@ struct realtimeMetricsIn {
     #[serde(default, rename = "final")]
     final_: Option<bool>,
     #[serde(default)]
-    aggregated: Option<realtimeMetricGroups>,
+    aggregated: Option<RealtimeMetricGroups>,
     #[serde(default)]
-    by_host: Option<HashMap<String, realtimeMetricGroups>>,
+    by_host: Option<HashMap<String, RealtimeMetricGroups>>,
 }
 
-impl Serialize for realtimeMetrics {
+impl Serialize for RealtimeMetrics {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        realtimeMetricsOut {
-            errors: &self.RealtimeMetrics.Errors,
-            hosts: &self.RealtimeMetrics.Hosts,
-            by_disk: &self.RealtimeMetrics.ByDisk,
-            final_: self.RealtimeMetrics.Final,
-            aggregated: &self.Aggregated,
-            by_host: &self.ByHost,
+        RealtimeMetricsOut {
+            errors: &self.realtime_metrics.errors,
+            hosts: &self.realtime_metrics.hosts,
+            by_disk: &self.realtime_metrics.by_disk,
+            final_: self.realtime_metrics.final_,
+            aggregated: &self.aggregated,
+            by_host: &self.by_host,
         }
         .serialize(s)
     }
 }
 
-impl<'de> Deserialize<'de> for realtimeMetrics {
+impl<'de> Deserialize<'de> for RealtimeMetrics {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let w = realtimeMetricsIn::deserialize(d)?;
-        Ok(realtimeMetrics {
-            RealtimeMetrics: admin_types::RealtimeMetrics {
-                Errors: w.errors.unwrap_or_default(),
-                Hosts: w.hosts.unwrap_or_default(),
-                ByDisk: w.by_disk.unwrap_or_default(),
-                Final: w.final_.unwrap_or_default(),
+        let w = RealtimeMetricsIn::deserialize(d)?;
+        Ok(RealtimeMetrics {
+            realtime_metrics: admin_types::RealtimeMetrics {
+                errors: w.errors.unwrap_or_default(),
+                hosts: w.hosts.unwrap_or_default(),
+                by_disk: w.by_disk.unwrap_or_default(),
+                final_: w.final_.unwrap_or_default(),
                 ..Default::default()
             },
-            Aggregated: w.aggregated.unwrap_or_default(),
-            ByHost: w.by_host.unwrap_or_default(),
+            aggregated: w.aggregated.unwrap_or_default(),
+            by_host: w.by_host.unwrap_or_default(),
         })
     }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct realtimeMetricGroups {
+#[serde(rename = "realtimeMetricGroups")]
+pub struct RealtimeMetricGroups {
     #[serde(flatten)]
-    pub Metrics: admin_types::Metrics,
+    pub metrics: admin_types::Metrics,
     #[serde(rename = "batchJobs", default, skip_serializing_if = "Option::is_none")]
-    pub(crate) BatchJobs: Option<batchJobMetricsReport>,
+    pub(crate) batch_jobs: Option<BatchJobMetricsReport>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub(crate) struct batchJobMetricsReport {
+#[serde(rename = "batchJobMetricsReport")]
+pub(crate) struct BatchJobMetricsReport {
     #[serde(rename = "collected")]
-    pub CollectedAt: Timestamp,
+    pub collected_at: Timestamp,
+    #[serde(rename = "Jobs")]
     #[serde(serialize_with = "sorted_jobs")]
-    pub Jobs: HashMap<String, batchJobStatusMetric>,
+    pub jobs: HashMap<String, BatchJobStatusMetric>,
 }
 
-impl realtimeMetrics {
-    pub fn Merge(&mut self, other: Option<&realtimeMetrics>) {
+impl RealtimeMetrics {
+    pub fn merge(&mut self, other: Option<&RealtimeMetrics>) {
         let metrics = self;
         let Some(other) = other else { return };
-        metrics.RealtimeMetrics.Merge(&other.RealtimeMetrics);
-        metrics.Aggregated.Metrics.Merge(&other.Aggregated.Metrics);
-        if other.Aggregated.BatchJobs.is_some() {
-            if metrics.Aggregated.BatchJobs.is_none() {
-                metrics.Aggregated.BatchJobs = Some(batchJobMetricsReport { Jobs: HashMap::new(), ..Default::default() });
+        metrics.realtime_metrics.merge(&other.realtime_metrics);
+        metrics.aggregated.metrics.merge(&other.aggregated.metrics);
+        if other.aggregated.batch_jobs.is_some() {
+            if metrics.aggregated.batch_jobs.is_none() {
+                metrics.aggregated.batch_jobs = Some(BatchJobMetricsReport { jobs: HashMap::new(), ..Default::default() });
             }
-            let jobs = metrics.Aggregated.BatchJobs.as_mut().unwrap();
-            let otherJobs = other.Aggregated.BatchJobs.as_ref().unwrap();
-            if otherJobs.CollectedAt.is_after(jobs.CollectedAt) {
-                jobs.CollectedAt = otherJobs.CollectedAt;
+            let jobs = metrics.aggregated.batch_jobs.as_mut().unwrap();
+            let other_jobs = other.aggregated.batch_jobs.as_ref().unwrap();
+            if other_jobs.collected_at.is_after(jobs.collected_at) {
+                jobs.collected_at = other_jobs.collected_at;
             }
-            for (id, job) in otherJobs.Jobs.iter() {
-                let replace = jobs.Jobs.get(id).is_none_or(|cur| job.JobMetric.LastUpdate >= cur.JobMetric.LastUpdate);
+            for (id, job) in other_jobs.jobs.iter() {
+                let replace = jobs.jobs.get(id).is_none_or(|cur| job.job_metric.last_update >= cur.job_metric.last_update);
                 if replace {
-                    jobs.Jobs.insert(id.clone(), job.clone());
+                    jobs.jobs.insert(id.clone(), job.clone());
                 }
             }
         }
-        if !other.ByHost.is_empty() {
+        if !other.by_host.is_empty() {
             // maps.Copy(metrics.ByHost, other.ByHost)
-            for (k, v) in other.ByHost.iter() {
-                metrics.ByHost.insert(k.clone(), v.clone());
+            for (k, v) in other.by_host.iter() {
+                metrics.by_host.insert(k.clone(), v.clone());
             }
         }
     }
 }
 
-impl realtimeMetricGroups {
+impl RealtimeMetricGroups {
     pub fn legacy(&self) -> admin_types::Metrics {
         let metrics = self;
-        let mut out = metrics.Metrics.clone();
-        if let Some(bj) = &metrics.BatchJobs {
+        let mut out = metrics.metrics.clone();
+        if let Some(bj) = &metrics.batch_jobs {
             let mut b = admin_types::BatchJobMetrics {
-                CollectedAt: bj.CollectedAt,
-                Jobs: HashMap::with_capacity(bj.Jobs.len()),
+                collected_at: bj.collected_at,
+                jobs: HashMap::with_capacity(bj.jobs.len()),
                 ..Default::default()
             };
-            for (id, job) in bj.Jobs.iter() {
-                b.Jobs.insert(id.clone(), job.JobMetric.clone());
+            for (id, job) in bj.jobs.iter() {
+                b.jobs.insert(id.clone(), job.job_metric.clone());
             }
-            out.BatchJobs = Some(b);
+            out.batch_jobs = Some(b);
         }
         out
     }
 }
 
-impl realtimeMetrics {
+impl RealtimeMetrics {
     pub fn legacy(&self) -> admin_types::RealtimeMetrics {
         let metrics = self;
-        let mut out = metrics.RealtimeMetrics.clone();
-        out.Aggregated = metrics.Aggregated.legacy();
+        let mut out = metrics.realtime_metrics.clone();
+        out.aggregated = metrics.aggregated.legacy();
         // Go: if metrics.ByHost != nil
-        if !metrics.ByHost.is_empty() {
-            out.ByHost = HashMap::with_capacity(metrics.ByHost.len());
-            for (host, groups) in metrics.ByHost.iter() {
-                out.ByHost.insert(host.clone(), groups.legacy());
+        if !metrics.by_host.is_empty() {
+            out.by_host = HashMap::with_capacity(metrics.by_host.len());
+            for (host, groups) in metrics.by_host.iter() {
+                out.by_host.insert(host.clone(), groups.legacy());
             }
         }
         out

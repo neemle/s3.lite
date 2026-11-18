@@ -5,10 +5,10 @@ use crate::prelude::*;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
 // getDataBlockLen - get length of data blocks from encoded blocks.
-pub fn getDataBlockLen(enBlocks: &[Vec<u8>], dataBlocks: usize) -> usize {
+pub fn get_data_block_len(en_blocks: &[Vec<u8>], data_blocks: usize) -> usize {
     let mut size = 0;
     // Figure out the data block length.
-    for block in &enBlocks[..dataBlocks] {
+    for block in &en_blocks[..data_blocks] {
         size += block.len();
     }
     size
@@ -16,19 +16,19 @@ pub fn getDataBlockLen(enBlocks: &[Vec<u8>], dataBlocks: usize) -> usize {
 
 // Writes all the data blocks from encoded blocks until requested
 // outSize length. Provides a way to skip bytes until the offset.
-pub async fn writeDataBlocks(dst: &mut (dyn AsyncWrite + Unpin + Send), enBlocks: &[Vec<u8>], dataBlocks: usize, mut offset: i64, length: i64) -> Result<i64> {
+pub async fn write_data_blocks(dst: &mut (dyn AsyncWrite + Unpin + Send), en_blocks: &[Vec<u8>], data_blocks: usize, mut offset: i64, length: i64) -> Result<i64> {
     // Offset and out size cannot be negative.
     if offset < 0 || length < 0 {
         return Err(StorageError::Unexpected.into());
     }
 
     // Do we have enough blocks?
-    if enBlocks.len() < dataBlocks {
+    if en_blocks.len() < data_blocks {
         return Err(anyhow::Error::new(ShardError::TooFewShards));
     }
 
     // Do we have enough data?
-    if (getDataBlockLen(enBlocks, dataBlocks) as i64) < length {
+    if (get_data_block_len(en_blocks, data_blocks) as i64) < length {
         return Err(anyhow::Error::new(ShardError::ShortData));
     }
 
@@ -36,10 +36,10 @@ pub async fn writeDataBlocks(dst: &mut (dyn AsyncWrite + Unpin + Send), enBlocks
     let mut write = length;
 
     // Counter to increment total written.
-    let mut totalWritten: i64 = 0;
+    let mut total_written: i64 = 0;
 
     // Write all data blocks to dst.
-    for block in &enBlocks[..dataBlocks] {
+    for block in &en_blocks[..data_blocks] {
         // Skip blocks until we have reached our offset.
         if offset >= block.len() as i64 {
             // Decrement offset.
@@ -59,12 +59,12 @@ pub async fn writeDataBlocks(dst: &mut (dyn AsyncWrite + Unpin + Send), enBlocks
         let n = std::cmp::min(write, block.len() as i64);
         dst.write_all(&block[..n as usize]).await?;
         write -= n;
-        totalWritten += n;
+        total_written += n;
         if write == 0 {
             break;
         }
     }
 
     // Success.
-    Ok(totalWritten)
+    Ok(total_written)
 }

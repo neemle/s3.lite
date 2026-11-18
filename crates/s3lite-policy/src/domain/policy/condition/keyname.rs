@@ -28,7 +28,7 @@ const TO_TRIM: [&str; 7] = ["aws", "jwt", "ldap", "sts", "svc", "s3", "s3tables"
 
 impl KeyName {
     /// Name - returns key name which is stripped value of prefixes "aws:", "s3:", "jwt:" and "ldap:"
-    pub fn Name(&self) -> String {
+    pub fn name(&self) -> String {
         let name: &str = &self.0;
         match name.find(':') {
             Some(i) if TO_TRIM.contains(&&name[..i]) => name[i + 1..].to_string(),
@@ -37,29 +37,29 @@ impl KeyName {
     }
 
     /// VarName - returns variable key name, such as "${aws:username}"
-    pub fn VarName(&self) -> String {
+    pub fn var_name(&self) -> String {
         format!("${{{}}}", self.0)
     }
 
     /// ToKey - creates key from name.
-    pub fn ToKey(&self) -> Key {
-        NewKey(self.clone(), "")
+    pub fn to_key(&self) -> Key {
+        new_key(self.clone(), "")
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.to_string()
     }
 
     /// IsValid - the name is one of AllSupportedKeys (keys are valid, a bare name is not checked in Go; kept as helper).
-    pub fn IsValid(&self) -> bool {
-        AllSupportedKeys.iter().any(|k| k == self)
+    pub fn is_valid(&self) -> bool {
+        ALL_SUPPORTED_KEYS.iter().any(|k| k == self)
     }
 }
 
 /// CommonKeysMap - CommonKeys as a lookup map.
-pub static CommonKeysMap: LazyLock<HashMap<KeyName, bool>> = LazyLock::new(|| {
+pub static COMMON_KEYS_MAP: LazyLock<HashMap<KeyName, bool>> = LazyLock::new(|| {
     let mut m = HashMap::new();
-    for k in CommonKeys.iter() {
+    for k in COMMON_KEYS.iter() {
         m.insert(k.clone(), true);
     }
     m
@@ -67,5 +67,5 @@ pub static CommonKeysMap: LazyLock<HashMap<KeyName, bool>> = LazyLock::new(|| {
 
 /// is_common_key - CommonKeysMap[name].
 pub(crate) fn is_common_key(name: &str) -> bool {
-    CommonKeys.iter().any(|k| k.0 == name)
+    COMMON_KEYS.iter().any(|k| k.0 == name)
 }

@@ -10,156 +10,156 @@ use s3lite_api::internal::logger;
 use s3lite_api::pkg::net as xnet;
 use super::*;
 
-pub(crate) fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
-    setServerCtxtAddrs(ctx, ctxt);
+pub(crate) fn build_server_ctxt(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> Result<()> {
+    set_server_ctxt_addrs(ctx, ctxt);
 
     let cxml = ctx.crossdomain_xml.clone();
     if cxml != "" {
         let buf = std::fs::read(&cxml)?;
-        ctxt.CrossDomainXML = String::from_utf8_lossy(&buf).to_string();
+        ctxt.cross_domain_xml = String::from_utf8_lossy(&buf).to_string();
     }
 
     // Check "no-compat" flag from command line argument.
-    ctxt.StrictS3Compat = !ctx.no_compat;
+    ctxt.strict_s3_compat = !ctx.no_compat;
 
     if let Some(dir) = &ctx.config_dir {
-        ctxt.ConfigDir = dir.clone();
-        ctxt.configDirSet = true;
+        ctxt.config_dir = dir.clone();
+        ctxt.config_dir_set = true;
     }
 
     if let Some(dir) = &ctx.certs_dir {
-        ctxt.CertsDir = dir.clone();
-        ctxt.certsDirSet = true;
+        ctxt.certs_dir = dir.clone();
+        ctxt.certs_dir_set = true;
     }
 
-    setServerCtxtMemLimit(ctx, ctxt)?;
+    set_server_ctxt_mem_limit(ctx, ctxt)?;
 
-    ctxt.Interface = ctx.interface.clone();
-    ctxt.UserTimeout = ctx.conn_user_timeout;
-    ctxt.SendBufSize = ctx.send_buf_size as isize;
-    ctxt.RecvBufSize = ctx.recv_buf_size as isize;
-    ctxt.IdleTimeout = ctx.idle_timeout;
-    ctxt.ReadHeaderTimeout = ctx.read_header_timeout;
+    ctxt.interface = ctx.interface.clone();
+    ctxt.user_timeout = ctx.conn_user_timeout;
+    ctxt.send_buf_size = ctx.send_buf_size as isize;
+    ctxt.recv_buf_size = ctx.recv_buf_size as isize;
+    ctxt.idle_timeout = ctx.idle_timeout;
+    ctxt.read_header_timeout = ctx.read_header_timeout;
 
     if !ctx.config.is_empty() {
-        mergeServerCtxtFromConfigFile(&ctx.config, ctxt)
+        merge_server_ctxt_from_config_file(&ctx.config, ctxt)
     } else {
-        mergeDisksLayoutFromArgs(&serverCmdArgs(ctx), ctxt)
+        merge_disks_layout_from_args(&server_cmd_args(ctx), ctxt)
     }
 }
 
 /// The flags of the command line that select the output mode and the listen addresses.
-fn setServerCtxtAddrs(ctx: &StartArgs, ctxt: &mut serverCtxt) {
+fn set_server_ctxt_addrs(ctx: &StartArgs, ctxt: &mut ServerCtxt) {
     // Get "json" flag from command line argument and
-    ctxt.JSON = ctx.json;
+    ctxt.json = ctx.json;
     // Get quiet flag from command line argument.
-    ctxt.Quiet = ctx.quiet;
+    ctxt.quiet = ctx.quiet;
     // Get anonymous flag from command line argument.
-    ctxt.Anonymous = ctx.anonymous;
+    ctxt.anonymous = ctx.anonymous;
     // Fetch address option
-    ctxt.Addr = ctx.address.clone();
+    ctxt.addr = ctx.address.clone();
 
     // Fetch the address of the management APIs: empty serves them on the S3 address.
-    ctxt.AdminAddr = ctx.admin_address.clone();
+    ctxt.admin_addr = ctx.admin_address.clone();
 }
 
 /// The memory limit: `--memlimit` capped by the available memory.
-fn setServerCtxtMemLimit(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
-    let memAvail = availableMemory();
+fn set_server_ctxt_mem_limit(ctx: &StartArgs, ctxt: &mut ServerCtxt) -> Result<()> {
+    let mem_avail = available_memory();
     if let Some(memlimit) = ctx.memlimit.clone() {
         let mlimit = units::parse_bytes(&memlimit)?;
-        if mlimit > memAvail {
-            logger::Info(
+        if mlimit > mem_avail {
+            logger::info(
                 "WARNING: maximum memory available (%s) smaller than specified --memlimit=%s, ignoring --memlimit value",
-                &[&units::ibytes(memAvail), &memlimit],
+                &[&units::ibytes(mem_avail), &memlimit],
             );
         }
-        ctxt.MemLimit = mlimit;
+        ctxt.mem_limit = mlimit;
     } else {
-        ctxt.MemLimit = memAvail;
+        ctxt.mem_limit = mem_avail;
     }
 
-    if memAvail < ctxt.MemLimit {
-        ctxt.MemLimit = memAvail;
+    if mem_avail < ctxt.mem_limit {
+        ctxt.mem_limit = mem_avail;
     }
     Ok(())
 }
 
-pub(crate) fn handleCommonArgs(app: App, ctxt: serverCtxt) {
-    if ctxt.JSON {
-        logger::EnableJSON();
+pub(crate) fn handle_common_args(app: App, ctxt: ServerCtxt) {
+    if ctxt.json {
+        logger::enable_json();
     }
-    if ctxt.Quiet {
-        logger::EnableQuiet();
+    if ctxt.quiet {
+        logger::enable_quiet();
     }
-    if ctxt.Anonymous {
-        logger::EnableAnonymous();
+    if ctxt.anonymous {
+        logger::enable_anonymous();
     }
 
-    let addr = ctxt.Addr.clone();
+    let addr = ctxt.addr.clone();
 
-    setServerHostPort(app, &addr);
+    set_server_host_port(app, &addr);
 
     *app.rt.srv_addr.write() = addr;
 
-    initConfigDir(app, &ctxt.ConfigDir, ctxt.configDirSet);
-    initCertsDirs(app, &ctxt.CertsDir, ctxt.certsDirSet, ctxt.configDirSet);
+    init_config_dir(app, &ctxt.config_dir, ctxt.config_dir_set);
+    init_certs_dirs(app, &ctxt.certs_dir, ctxt.certs_dir_set, ctxt.config_dir_set);
 
-    let caerr = mkdirAllIgnorePerm(&app.rt.certs_ca_dir.read().Get());
-    logger::FatalIf(caerr.as_ref().err(), "Unable to create certs CA directory at %s", &[&app.rt.certs_ca_dir.read().Get()]);
+    let caerr = mkdir_all_ignore_perm(&app.rt.certs_ca_dir.read().get_value());
+    logger::fatal_if(caerr.as_ref().err(), "Unable to create certs CA directory at %s", &[&app.rt.certs_ca_dir.read().get_value()]);
 }
 
 /// The host and the port of the S3 address; port 0 selects a free port.
-fn setServerHostPort(app: App, addr: &str) {
-    let (h, p) = mustSplitHostPort(addr);
+fn set_server_host_port(app: App, addr: &str) {
+    let (h, p) = must_split_host_port(addr);
     *app.rt.srv_host.write() = h;
     *app.rt.srv_port.write() = p;
     if *app.rt.srv_port.read() == "0" {
-        *app.rt.srv_port.write() = mustGetFreePort("Unable to get free port for S3 API on the host");
+        *app.rt.srv_port.write() = must_get_free_port("Unable to get free port for S3 API on the host");
         app.rt.dynamic_api_port.store(true, Ordering::SeqCst);
     }
 }
 
 /// A free port of the host; none stops the server with `failure`.
-fn mustGetFreePort(failure: &str) -> String {
-    match xnet::GetFreePort() {
-        Ok(p) => p.String(),
+fn must_get_free_port(failure: &str) -> String {
+    match xnet::get_free_port() {
+        Ok(p) => p.string(),
         Err(err) => {
-            logger::Fatal(&err, failure, &[]);
+            logger::log_fatal(&err, failure, &[]);
             unreachable!()
         }
     }
 }
 
 /// Set the config directory.
-fn initConfigDir(app: App, configDir: &str, configSet: bool) {
-    let r = newConfigDir(configDir, configSet, || app.rt.default_config_dir.Get());
+fn init_config_dir(app: App, config_dir: &str, config_set: bool) {
+    let r = new_config_dir(config_dir, config_set, || app.rt.default_config_dir.get_value());
     match r {
         Ok(d) => {
             *app.rt.config_dir.write() = d;
         }
         Err(err) => {
-            logger::FatalIf(Some(&err), "Unable to initialize the (deprecated) config directory", &[]);
+            logger::fatal_if(Some(&err), "Unable to initialize the (deprecated) config directory", &[]);
         }
     }
-    if !configSet {
-        app.rt.default_config_dir_warning_once.call_once(|| warnDefaultConfigDirSelection(app));
+    if !config_set {
+        app.rt.default_config_dir_warning_once.call_once(|| warn_default_config_dir_selection(app));
     }
 }
 
 /// Tells which of the s3.lite and the legacy configuration directories the default selection fell on.
-fn warnDefaultConfigDirSelection(app: App) {
-    match *defaultConfigDirSelection {
-        defaultConfigDirLegacy => {
-            logger::Info(
+fn warn_default_config_dir_selection(app: App) {
+    match *DEFAULT_CONFIG_DIR_SELECTION {
+        DefaultConfigDirLegacy => {
+            logger::info(
                 "Using legacy s3.lite configuration directory %s because %s does not exist; no files were moved",
-                &[&app.rt.default_config_dir.Get(), &std::path::Path::new(&std::path::Path::new(&app.rt.default_config_dir.Get()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()).join(defaultNativeConfigDir).to_string_lossy().to_string()],
+                &[&app.rt.default_config_dir.get_value(), &std::path::Path::new(&std::path::Path::new(&app.rt.default_config_dir.get_value()).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()).join(DEFAULT_NATIVE_CONFIG_DIR).to_string_lossy().to_string()],
             );
         }
-        defaultConfigDirAmbiguous => {
-            logger::Warning(
+        DefaultConfigDirAmbiguous => {
+            logger::warning(
                 "Both s3.lite and legacy s3.lite configuration directories exist; using %s. Set --config-dir explicitly before changing either directory",
-                &[&app.rt.default_config_dir.Get()],
+                &[&app.rt.default_config_dir.get_value()],
             );
         }
         _ => {}
@@ -167,48 +167,48 @@ fn warnDefaultConfigDirSelection(app: App) {
 }
 
 /// Set the certs and CAs directories.
-fn initCertsDirs(app: App, certsDir_: &str, certsSet: bool, configSet: bool) {
-    match newConfigDir(certsDir_, certsSet, || app.rt.default_certs_dir.Get()) {
+fn init_certs_dirs(app: App, certs_dir_: &str, certs_set: bool, config_set: bool) {
+    match new_config_dir(certs_dir_, certs_set, || app.rt.default_certs_dir.get_value()) {
         Ok(d) => {
             *app.rt.certs_dir.write() = d;
         }
         Err(err) => {
-            logger::FatalIf(Some(&err), "Unable to initialize the certs directory", &[]);
+            logger::fatal_if(Some(&err), "Unable to initialize the certs directory", &[]);
         }
     }
 
     // Remove this code when we deprecate and remove config-dir.
     // This code is to make sure we inherit from the config-dir
     // option if certs-dir is not provided.
-    if !certsSet && configSet {
-        *app.rt.certs_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.config_dir.read().Get()).join(certsDir_).to_string_lossy().to_string() });
+    if !certs_set && config_set {
+        *app.rt.certs_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.config_dir.read().get_value()).join(certs_dir_).to_string_lossy().to_string() });
     }
 
-    *app.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.certs_dir.read().Get()).join(certsCADir).to_string_lossy().to_string() });
+    *app.rt.certs_ca_dir.write() = Arc::new(ConfigDir { path: std::path::Path::new(&app.rt.certs_dir.read().get_value()).join(CERTS_CA_DIR).to_string_lossy().to_string() });
 }
 
-pub(crate) fn runDNSCache(ctx: &StartArgs) {
-    let mut dnsTTL = ctx.dns_cache_ttl;
+pub(crate) fn run_dns_cache(ctx: &StartArgs) {
+    let mut dns_ttl = ctx.dns_cache_ttl;
     // Check if we have configured a custom DNS cache TTL.
-    if dnsTTL <= Duration::ZERO {
-        if *orchestrated {
-            dnsTTL = Duration::from_secs(30);
+    if dns_ttl <= Duration::ZERO {
+        if *ORCHESTRATED {
+            dns_ttl = Duration::from_secs(30);
         } else {
-            dnsTTL = Duration::from_mins(10);
+            dns_ttl = Duration::from_mins(10);
         }
     }
 
     // Call to refresh will refresh names in cache.
-    spawn_supervised("DNS cache refresh", GlobalContext.to_token(), move || async move {
+    spawn_supervised("DNS cache refresh", GLOBAL_CONTEXT.to_token(), move || async move {
         // Baremetal setups set DNS refresh window up to dnsTTL duration.
-        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + dnsTTL, dnsTTL);
+        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + dns_ttl, dns_ttl);
         loop {
             tokio::select! {
                 _ = t.tick() => {
-                    globalDNSCache.refresh().await;
+                    GLOBAL_DNS_CACHE.refresh().await;
                 }
 
-                _ = GlobalContext.cancelled() => {
+                _ = GLOBAL_CONTEXT.cancelled() => {
                     return;
                 }
             }
@@ -217,13 +217,13 @@ pub(crate) fn runDNSCache(ctx: &StartArgs) {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct envKV {
-    pub Key: String,
-    pub Value: String,
-    pub Skip: bool,
+pub(crate) struct EnvKV {
+    pub key: String,
+    pub value: String,
+    pub skip: bool,
 }
 
-pub(crate) fn isValidEnvName(name: &str) -> bool {
+pub(crate) fn is_valid_env_name(name: &str) -> bool {
     // utf8.ValidString is always true for &str
     if name == "" {
         return false;
@@ -237,50 +237,50 @@ pub(crate) fn isValidEnvName(name: &str) -> bool {
     true
 }
 
-pub(crate) fn trimExportPrefix(envEntry: &str) -> String {
-    let rest = match envEntry.strip_prefix("export") {
+pub(crate) fn trim_export_prefix(env_entry: &str) -> String {
+    let rest = match env_entry.strip_prefix("export") {
         Some(r) if r != "" => r,
-        _ => return envEntry.to_string(),
+        _ => return env_entry.to_string(),
     };
     let trimmed = rest.trim_start_matches(|c: char| c.is_whitespace());
     if trimmed.len() == rest.len() {
-        return envEntry.to_string();
+        return env_entry.to_string();
     }
     trimmed.to_string()
 }
 
-pub(crate) fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
-    let envEntry = envEntry.trim();
+pub(crate) fn pars_env_entry(env_entry: &str) -> Result<EnvKV> {
+    let env_entry = env_entry.trim();
     // Skip all empty and commented lines
-    if envEntry == "" || envEntry.starts_with('#') {
-        return Ok(envKV {
-            Skip: true,
+    if env_entry == "" || env_entry.starts_with('#') {
+        return Ok(EnvKV {
+            skip: true,
             ..Default::default()
         });
     }
-    let envTokens: Vec<String> = trimExportPrefix(envEntry).splitn(2, config::EnvSeparator).map(std::string::ToString::to_string).collect();
-    if envTokens.len() != 2 {
+    let env_tokens: Vec<String> = trim_export_prefix(env_entry).splitn(2, config::ENV_SEPARATOR).map(std::string::ToString::to_string).collect();
+    if env_tokens.len() != 2 {
         return Err(anyhow!("missing '='"));
     }
 
-    let key = envTokens[0].trim().to_string();
-    let val = envTokens[1].trim().to_string();
-    if !isValidEnvName(&key) {
+    let key = env_tokens[0].trim().to_string();
+    let val = env_tokens[1].trim().to_string();
+    if !is_valid_env_name(&key) {
         return Err(anyhow!("invalid environment variable name {key:?}"));
     }
     if val.as_bytes().contains(&0u8) {
         return Err(anyhow!("environment variable value contains NUL"));
     }
 
-    Ok(envKV {
-        Key: key,
-        Value: unquoteEnvValue(val),
+    Ok(EnvKV {
+        key: key,
+        value: unquote_env_value(val),
         ..Default::default()
     })
 }
 
 /// Remove quotes from the value if found
-fn unquoteEnvValue(val: String) -> String {
+fn unquote_env_value(val: String) -> String {
     if val.len() >= 2 {
         let quote = val.as_bytes()[0];
         if (quote == b'"' || quote == b'\'') && val.as_bytes()[val.len() - 1] == quote {
@@ -293,23 +293,23 @@ fn unquoteEnvValue(val: String) -> String {
 /// Similar to os.Environ returns a copy of strings representing
 /// the environment values from a file, in the form "key, value".
 /// in a structured form.
-pub(crate) fn srvEnvironFromFile(envConfigFile: &str) -> Result<Vec<envKV>> {
-    let f = Open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), envConfigFile)?;
+pub(crate) fn srv_environ_from_file(env_config_file: &str) -> Result<Vec<EnvKV>> {
+    let f = open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), env_config_file)?;
     // defer f.Close()
-    let mut ekvs: Vec<envKV> = Vec::new();
+    let mut ekvs: Vec<EnvKV> = Vec::new();
     let scanner = std::io::BufReader::new(f);
-    let mut lineNo = 0;
+    let mut line_no = 0;
     for line in scanner.lines() {
         let line = match line {
             Ok(l) => l,
-            Err(err) => return Err(anyhow!("{envConfigFile}: {err}")),
+            Err(err) => return Err(anyhow!("{env_config_file}: {err}")),
         };
-        lineNo += 1;
-        let ekv = match parsEnvEntry(&line) {
+        line_no += 1;
+        let ekv = match pars_env_entry(&line) {
             Ok(e) => e,
-            Err(err) => return Err(anyhow!("{envConfigFile}:{lineNo}: {err}")),
+            Err(err) => return Err(anyhow!("{env_config_file}:{line_no}: {err}")),
         };
-        if ekv.Skip {
+        if ekv.skip {
             // Skips empty lines
             continue;
         }

@@ -10,14 +10,14 @@ use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{BucketOptions, ObjectOptions};
 use s3lite_ports::ports::object::CopySpec;
 use s3lite_services::cmd::{
-    authorizeRequestWith, canPotentiallyAllowActionWith, checkCopyObjArgs, checkGetObjArgs, copyDstOpts, copySrcOpts, isMaxObjectSize,
+    authorize_request_with, can_potentially_allow_action_with, check_copy_obj_args, check_get_obj_args, copy_dst_opts, copy_src_opts, is_max_object_size,
     AuthCtx, ObjRef,
 };
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::api_errors::{ErrAccessDenied, ErrEntityTooLarge, ErrNotImplemented};
-use s3lite_types::reloc::erasure::objectLockRequest;
+use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, ERR_NOT_IMPLEMENTED};
+use s3lite_types::reloc::erasure::ObjectLockRequest;
 use s3s::dto::{CopyObjectInput, CopyObjectOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::collections::HashMap;
@@ -83,7 +83,7 @@ impl Job {
     async fn prepare(req: &S3Request<CopyObjectInput>) -> S3Result<Job> {
         let mut w = Write::open("CopyObject", req, &req.input.bucket, &req.input.key)?;
         authorize_destination(&w).await?;
-        let src = Source::parse(&w.cx, &w.head.value(xhttp::AmzCopySource), true)?;
+        let src = Source::parse(&w.cx, &w.head.value(xhttp::AMZ_COPY_SOURCE), true)?;
         src.authorize_potential(&w.cx).await?;
         validate_request(&w)?;
         refuse_federation(&w, &src).await?;
@@ -117,19 +117,19 @@ impl Job {
     /// The source is locked for reading and a local destination for writing, together and in one order.
     async fn lock(&self) -> S3Result<Lock> {
         let (w, sys) = (&self.w, self.w.cx.objects.sys_dirs());
-        checkGetObjArgs(&w.cx.ctx, sys, &self.src.bucket, &self.src.object).map_err(|e| w.fail(&e))?;
-        let mut wanted = vec![objectLockRequest { bucket: self.src.bucket.clone(), object: self.src.object.clone(), ..Default::default() }];
-        if checkCopyObjArgs(&w.cx.ctx, sys, &w.bucket, &w.key).is_ok() {
-            wanted.push(objectLockRequest { bucket: w.bucket.clone(), object: w.key.clone(), write: true });
+        check_get_obj_args(&w.cx.ctx, sys, &self.src.bucket, &self.src.object).map_err(|e| w.fail(&e))?;
+        let mut wanted = vec![ObjectLockRequest { bucket: self.src.bucket.clone(), object: self.src.object.clone(), ..Default::default() }];
+        if check_copy_obj_args(&w.cx.ctx, sys, &w.bucket, &w.key).is_ok() {
+            wanted.push(ObjectLockRequest { bucket: w.bucket.clone(), object: w.key.clone(), write: true });
         }
-        let (locked, unlock) = w.cx.objects.lockObjects(&w.cx.ctx, &wanted).await.map_err(|e| w.fail(&e))?;
-        Ok(Lock { ctx: locked.Context(), release: Mutex::new(Some(unlock)) })
+        let (locked, unlock) = w.cx.objects.lock_objects(&w.cx.ctx, &wanted).await.map_err(|e| w.fail(&e))?;
+        Ok(Lock { ctx: locked.context(), release: Mutex::new(Some(unlock)) })
     }
 
     async fn open(&mut self, lock: &Lock) -> S3Result<Opened> {
         let mut opts = read_options(&self.src_opts, self.w.trust.replica);
-        opts.NoLock = true;
-        self.dst_opts.NoLock = true;
+        opts.no_lock = true;
+        self.dst_opts.no_lock = true;
         let opened = copy_src::open(&self.w, &self.src, &lock.ctx, ReadPlan { opts, range: None, range_err: None }).await?;
         self.info = opened.info.clone();
         Ok(opened)
@@ -139,18 +139,18 @@ impl Job {
     /// metadata changes.
     async fn admit(&mut self) -> S3Result<()> {
         if !tag_replace(&self.w.head.headers) {
-            verdict(crate::copy_state::authorize_tags(&self.w, &self.info.UserTags.clone()).await)?;
+            verdict(crate::copy_state::authorize_tags(&self.w, &self.info.user_tags.clone()).await)?;
         }
-        if isMaxObjectSize(self.info.Size) {
-            return Err(from_code(ErrEntityTooLarge));
+        if is_max_object_size(self.info.size) {
+            return Err(from_code(ERR_ENTITY_TOO_LARGE));
         }
-        self.info.metadataOnly = self.same;
-        self.class_changed = !self.class.is_empty() && self.class != self.info.StorageClass;
+        self.info.metadata_only = self.same;
+        self.class_changed = !self.class.is_empty() && self.class != self.info.storage_class;
         if self.class_changed {
-            self.info.metadataOnly = false;
+            self.info.metadata_only = false;
         }
         self.source_compression = crate::copy_pipe::compression_entries(&self.info);
-        self.actual = self.info.GetActualSize().map_err(|e| self.w.fail(&e))?;
+        self.actual = self.info.get_actual_size().map_err(|e| self.w.fail(&e))?;
         if !self.same {
             self.w.enforce_quota(self.actual).await?;
         }
@@ -160,29 +160,29 @@ impl Job {
     /// The source options as the object layer's copy sees them (a copy into a versioned bucket names the source version).
     pub(crate) fn copy_src_opts(&self) -> ObjectOptions {
         let mut opts = self.src_opts.clone();
-        if self.dst_opts.Versioned && opts.VersionID.is_empty() {
-            opts.VersionID = self.info.VersionID.clone();
+        if self.dst_opts.versioned && opts.version_id.is_empty() {
+            opts.version_id = self.info.version_id.clone();
         }
         opts
     }
 
     pub(crate) fn spec(&self, info: ObjectInfo) -> CopySpec<'_> {
         CopySpec {
-            srcBucket: &self.src.bucket,
-            srcObject: &self.src.object,
-            dstBucket: &self.w.bucket,
-            dstObject: &self.w.key,
-            srcInfo: info,
-            srcOpts: self.copy_src_opts(),
-            dstOpts: self.dst_opts.clone(),
+            src_bucket: &self.src.bucket,
+            src_object: &self.src.object,
+            dst_bucket: &self.w.bucket,
+            dst_object: &self.w.key,
+            src_info: info,
+            src_opts: self.copy_src_opts(),
+            dst_opts: self.dst_opts.clone(),
         }
     }
 
     /// Copies the object (or only its metadata); the source reader and the locks are released as soon as the write is done.
     async fn store(&self, lock: &Lock, opened: &Opened, built: Built) -> S3Result<ObjectInfo> {
         let mut info = self.info.clone();
-        info.PutObjReader = Some(std::sync::Arc::new(built.preader));
-        let result = self.w.cx.objects.CopyObject(&lock.ctx, self.spec(info)).await;
+        info.put_obj_reader = Some(std::sync::Arc::new(built.preader));
+        let result = self.w.cx.objects.copy_object(&lock.ctx, self.spec(info)).await;
         opened.reader.close();
         lock.release();
         result.map_err(|e| self.w.fail(&e))
@@ -194,13 +194,13 @@ impl Job {
 async fn authorize_destination(w: &Write) -> S3Result<()> {
     let auth = AuthCtx::of(w.state);
     if tag_replace(&w.head.headers) {
-        return verdict(authorizeRequestWith(&auth, &w.cx.ctx, &w.head, policy::PutObjectAction).await);
+        return verdict(authorize_request_with(&auth, &w.cx.ctx, &w.head, policy::PUT_OBJECT_ACTION).await);
     }
     let target = ObjRef { bucket: &w.bucket, object: &w.key };
-    if canPotentiallyAllowActionWith(&auth, &w.cx.ctx, &w.head, policy::PutObjectAction, target).await {
+    if can_potentially_allow_action_with(&auth, &w.cx.ctx, &w.head, policy::PUT_OBJECT_ACTION, target).await {
         return Ok(());
     }
-    Err(from_code(ErrAccessDenied))
+    Err(from_code(ERR_ACCESS_DENIED))
 }
 
 /// A destination bucket that lives on another deployment (bucket federation) is not served: that feature is dropped.
@@ -209,33 +209,33 @@ pub(crate) async fn refuse_federation(w: &Write, src: &Source) -> S3Result<()> {
     if src.bucket == w.bucket || cfg.dns_config.is_none() || !cfg.bucket_federation.load(Ordering::SeqCst) {
         return Ok(());
     }
-    let missing = match w.cx.objects.GetBucketInfo(&w.cx.ctx, &w.bucket, BucketOptions::default()).await {
-        Err(err) => s3lite_errkit::has(&err, &s3lite_types::cmd::BucketNotFound { Bucket: w.bucket.clone(), ..Default::default() }),
+    let missing = match w.cx.objects.get_bucket_info(&w.cx.ctx, &w.bucket, BucketOptions::default()).await {
+        Err(err) => s3lite_errkit::has(&err, &s3lite_types::cmd::BucketNotFound { bucket: w.bucket.clone(), ..Default::default() }),
         Ok(_) => false,
     };
-    if missing { Err(from_code(ErrNotImplemented)) } else { Ok(()) }
+    if missing { Err(from_code(ERR_NOT_IMPLEMENTED)) } else { Ok(()) }
 }
 
 pub(crate) async fn options(w: &Write, src: &Source) -> S3Result<(ObjectOptions, ObjectOptions)> {
-    let mut src_opts = copySrcOpts(&w.cx.ctx, &w.head, &src.bucket, &src.object).map_err(|e| w.fail(&e))?;
-    src_opts.VersionID = src.version.clone();
+    let mut src_opts = copy_src_opts(&w.cx.ctx, &w.head, &src.bucket, &src.object).map_err(|e| w.fail(&e))?;
+    src_opts.version_id = src.version.clone();
     let target = ObjRef { bucket: &w.bucket, object: &w.key };
-    let dst_opts = copyDstOpts(&w.state.buckets, &w.cx.ctx, &w.head, target, None).await.map_err(|e| w.fail(&e))?;
+    let dst_opts = copy_dst_opts(&w.state.buckets, &w.cx.ctx, &w.head, target, None).await.map_err(|e| w.fail(&e))?;
     Ok((src_opts, dst_opts))
 }
 
 /// The source is read with the version, its SSE-C key (not the destination's) and, for a trusted replica, the raw bytes.
 fn read_options(src_opts: &ObjectOptions, replica: bool) -> ObjectOptions {
     let mut opts = ObjectOptions {
-        VersionID: src_opts.VersionID.clone(),
-        Versioned: src_opts.Versioned,
-        VersionSuspended: src_opts.VersionSuspended,
-        ReplicationRequest: replica,
+        version_id: src_opts.version_id.clone(),
+        versioned: src_opts.versioned,
+        version_suspended: src_opts.version_suspended,
+        replication_request: replica,
         ..Default::default()
     };
-    let read_sse = s3lite_services::s3_client::pkg::encrypt::SSE(src_opts.ServerSideEncryption.clone());
-    if read_sse != src_opts.ServerSideEncryption {
-        opts.ServerSideEncryption = read_sse;
+    let read_sse = s3lite_services::s3_client::pkg::encrypt::sse(src_opts.server_side_encryption.clone());
+    if read_sse != src_opts.server_side_encryption {
+        opts.server_side_encryption = read_sse;
     }
     opts
 }

@@ -8,14 +8,14 @@ use crate::domain::kernel::units;
 use crate::internal::ioutil as xioutil;
 use super::*;
 
-impl xlStorage {
+impl XlStorage {
 
     // The storage error of an error of reading format.json of the drive.
-    fn formatFileErr(&self, err: Error) -> Error {
+    fn format_file_err(&self, err: Error) -> Error {
         let s = self;
         // If the disk is still not initialized.
-        let err = if osIsNotExist(&err) {
-            match Access(&*s.host, &s.drivePath) {
+        let err = if os_is_not_exist(&err) {
+            match check_access(&*s.host, &s.drive_path) {
                 // Disk is present but missing `format.json`
                 Ok(()) => return StorageError::UnformattedDisk.into(),
                 Err(e) => e,
@@ -23,114 +23,114 @@ impl xlStorage {
         } else {
             err
         };
-        if osIsNotExist(&err) {
+        if os_is_not_exist(&err) {
             return StorageError::DiskNotFound.into();
         }
-        if osIsPermission(&err) {
+        if os_is_permission(&err) {
             return StorageError::DiskAccessDenied.into();
         }
-        storageLogOnceIf(&GlobalContext, Some(&err), "check-format-json", &[]); // log unexpected errors
+        storage_log_once_if(&GLOBAL_CONTEXT, Some(&err), "check-format-json", &[]); // log unexpected errors
         StorageError::CorruptedBackend.into()
     }
 
-    pub(crate) fn checkFormatJSON(&self) -> Result<std::fs::Metadata> {
+    pub(crate) fn check_format_json(&self) -> Result<std::fs::Metadata> {
         let s = self;
-        Lstat(&*s.host, &s.formatFile).map_err(|err| s.formatFileErr(err))
+        lstat(&*s.host, &s.format_file).map_err(|err| s.format_file_err(err))
     }
 
     // The drive found at (m, n) of the format must be at the place the endpoint says.
-    fn checkDriveOrdering(&self, m: i32, n: i32) -> Result<()> {
+    fn check_drive_ordering(&self, m: i32, n: i32) -> Result<()> {
         let s = self;
         let ep = &s.endpoint;
-        if (m as i64) == ep.SetIdx && (n as i64) == ep.DiskIdx {
+        if (m as i64) == ep.set_idx && (n as i64) == ep.disk_idx {
             return Ok(());
         }
-        let cachedDiskID = s.RLock().diskID.clone();
-        storageLogOnceIf(&GlobalContext,
+        let cached_disk_id = s.r_lock().disk_id.clone();
+        storage_log_once_if(&GLOBAL_CONTEXT,
             Some(&anyhow!("unexpected drive ordering on pool: {}: found drive at (set={}, drive={}), expected at (set={}, drive={}): {}({}): {}",
-                units::ordinal(ep.PoolIdx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.SetIdx + 1), units::ordinal(ep.DiskIdx + 1),
-                s.String(), cachedDiskID, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
+                units::ordinal(ep.pool_idx + 1), units::ordinal(m + 1), units::ordinal(n + 1), units::ordinal(ep.set_idx + 1), units::ordinal(ep.disk_idx + 1),
+                s.string(), cached_disk_id, StorageError::InconsistentDisk)), "drive-order-format-json", &[]);
         Err(StorageError::InconsistentDisk.into())
     }
 
     // GetDiskID - returns the cached disk uuid
-    pub fn GetDiskID(&self) -> Result<String> {
+    pub fn get_disk_id(&self) -> Result<String> {
         let s = self;
-        let (diskID, fileInfo) = {
-            let g = s.RLock();
+        let (disk_id, file_info) = {
+            let g = s.r_lock();
             // check if we have a valid disk ID that is less than 1 seconds old.
-            if g.formatFileInfo.is_some() && g.diskID != "" && g.formatLastCheck.elapsed() <= Duration::from_secs(1) {
-                return Ok(g.diskID.clone());
+            if g.format_file_info.is_some() && g.disk_id != "" && g.format_last_check.elapsed() <= Duration::from_secs(1) {
+                return Ok(g.disk_id.clone());
             }
-            (g.diskID.clone(), g.formatFileInfo.clone())
+            (g.disk_id.clone(), g.format_file_info.clone())
         };
 
-        let fi = s.checkFormatJSON()?;
+        let fi = s.check_format_json()?;
 
-        if fileInfo.as_ref().is_some_and(|f| xioutil::SameFile(&fi, f)) && diskID != "" {
-            let mut g = s.Lock();
+        if file_info.as_ref().is_some_and(|f| xioutil::same_file(&fi, f)) && disk_id != "" {
+            let mut g = s.lock_exclusive();
             // If the file has not changed, just return the cached diskID information.
-            g.formatLastCheck = Timestamp::now();
-            return Ok(diskID);
+            g.format_last_check = Timestamp::now();
+            return Ok(disk_id);
         }
 
-        let b = std::fs::read(&s.formatFile).map_err(|e| s.formatFileErr(e.into()))?;
+        let b = std::fs::read(&s.format_file).map_err(|e| s.format_file_err(e.into()))?;
 
-        let format = parseFormatFile(&b)?;
+        let format = parse_format_file(&b)?;
 
-        let (m, n) = diskFormatIndexOf(&format, &format.Erasure.This)?;
+        let (m, n) = disk_format_index_of(&format, &format.erasure.this)?;
 
-        let diskID = format.Erasure.This.clone();
-        s.checkDriveOrdering(m, n)?;
+        let disk_id = format.erasure.this.clone();
+        s.check_drive_ordering(m, n)?;
         {
-            let mut sm = s.Lock();
-            sm.diskID = diskID.clone();
-            sm.formatLegacy = format.legacy();
-            sm.formatFileInfo = Some(Arc::new(fi));
-            sm.formatData = b;
-            sm.formatLastCheck = Timestamp::now();
+            let mut sm = s.lock_exclusive();
+            sm.disk_id = disk_id.clone();
+            sm.format_legacy = format.legacy();
+            sm.format_file_info = Some(Arc::new(fi));
+            sm.format_data = b;
+            sm.format_last_check = Timestamp::now();
         }
-        Ok(diskID)
+        Ok(disk_id)
     }
 
     // Make a volume entry.
-    pub fn SetDiskID(&self, id: impl Into<String>) {
+    pub fn set_disk_id(&self, id: impl Into<String>) {
     let _id: String = id.into();
         // NO-OP for xlStorage as it is handled either by xlStorageDiskIDCheck{} for local disks or
         // storage rest server for remote disks.
     }
 
-    pub async fn MakeVolBulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
+    pub async fn make_vol_bulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
         let s = self;
         for volume in volumes.iter() {
-            let r = s.MakeVol(ctx, volume).await;
+            let r = s.make_vol(ctx, volume).await;
             if let Err(err) = &r
                 && !s3lite_errkit::has(err, &StorageError::VolumeExists) {
                     return r;
                 }
-            diskHealthCheckOK(ctx, r.as_ref().err());
+            disk_health_check_ok(ctx, r.as_ref().err());
         }
         Ok(())
     }
 
     // Make a volume entry.
-    pub async fn MakeVol(&self, _ctx: &Ctx, volume: &str) -> Result<()> {
+    pub async fn make_vol(&self, _ctx: &Ctx, volume: &str) -> Result<()> {
         let s = self;
-        if !isValidVolname(volume) {
+        if !is_valid_volname(volume) {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
-        if let Err(err) = Access(&*s.host, &volumeDir) {
+        if let Err(err) = check_access(&*s.host, &volume_dir) {
             // Volume does not exist we proceed to create.
-            let res: Result<()> = if osIsNotExist(&err) {
+            let res: Result<()> = if os_is_not_exist(&err) {
                 // Make a volume entry, with mode 0777 mkdir honors system umask.
-                mkdirAll(&*s.host, &volumeDir, FileMode(0o777), &s.drivePath)
+                make_all_directories(&*s.host, &volume_dir, FileMode(0o777), &s.drive_path)
             } else {
                 Err(err)
             };
-            return res.map_err(makeVolErr);
+            return res.map_err(make_vol_err);
         }
 
         // Stat succeeds we return StorageError::VolumeExists.
@@ -138,14 +138,14 @@ impl xlStorage {
     }
 
     // ListVols - list volumes.
-    pub async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
+    pub async fn list_vols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
         let s = self;
-        listVols(&*s.host, ctx, &s.drivePath)
+        list_vols(&*s.host, ctx, &s.drive_path)
     }
 }
 
 // The storage error of an error of reading the volumes of a drive.
-fn listVolsErr(err: Error) -> Error {
+fn list_vols_err(err: Error) -> Error {
     if s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {
         return StorageError::DiskAccessDenied.into();
     }
@@ -156,38 +156,38 @@ fn listVolsErr(err: Error) -> Error {
 }
 
 // Parses the content of format.json of a drive.
-fn parseFormatFile(b: &[u8]) -> Result<diskFormat> {
+fn parse_format_file(b: &[u8]) -> Result<DiskFormat> {
     serde_json::from_slice(b).map_err(|err| {
-        bugLogIf(&GlobalContext, Some(&anyhow::Error::from(err)), &[]); // log unexpected errors
+        bug_log_if(&GLOBAL_CONTEXT, Some(&anyhow::Error::from(err)), &[]); // log unexpected errors
         StorageError::CorruptedFormat.into()
     })
 }
 
 // The storage error of an error of creating a volume.
-fn makeVolErr(err: Error) -> Error {
-    if osIsPermission(&err) {
+fn make_vol_err(err: Error) -> Error {
+    if os_is_permission(&err) {
         return StorageError::DiskAccessDenied.into();
     }
-    if isSysErrIO(&err) {
+    if is_sys_err_io(&err) {
         return StorageError::FaultyDisk.into();
     }
     err
 }
 
 // List all the volumes from drivePath.
-pub(crate) fn listVols(host: &dyn XlStorageHost, _ctx: &Ctx, dirPath: &str) -> Result<Vec<VolInfo>> {
-    checkPathLength(dirPath)?;
-    let entries = readDir(host, dirPath).map_err(listVolsErr)?;
-    let mut volsInfo: Vec<VolInfo> = Vec::with_capacity(entries.len());
+pub(crate) fn list_vols(host: &dyn XlStorageHost, _ctx: &Ctx, dir_path: &str) -> Result<Vec<VolInfo>> {
+    check_path_length(dir_path)?;
+    let entries = read_dir(host, dir_path).map_err(list_vols_err)?;
+    let mut vols_info: Vec<VolInfo> = Vec::with_capacity(entries.len());
     for entry in entries.iter() {
-        if !HasSuffix(entry, SlashSeparator) || !isValidVolname(&pathx::clean(entry)) {
+        if !has_suffix(entry, SLASH_SEPARATOR) || !is_valid_volname(&pathx::clean(entry)) {
             // Skip if entry is neither a directory not a valid volume name.
             continue;
         }
-        volsInfo.push(VolInfo {
-            Name: pathx::clean(entry),
+        vols_info.push(VolInfo {
+            name: pathx::clean(entry),
             ..Default::default()
         });
     }
-    Ok(volsInfo)
+    Ok(vols_info)
 }

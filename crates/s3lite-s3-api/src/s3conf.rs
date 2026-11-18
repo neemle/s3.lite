@@ -3,8 +3,8 @@
 //! s3s (`expected_region` stays unset): the old rules (`sigv4_verify::region_matches`, the lookups that sign with any region) are applied
 //! by the access hook, which knows the operation.
 use s3lite_kernel::domain::kernel::bucketname;
-use s3lite_kernel::domain::kernel::objnames::sysReservedBucket;
-use s3lite_services::cmd::globalMaxObjectSize;
+use s3lite_kernel::domain::kernel::objnames::SYS_RESERVED_BUCKET;
+use s3lite_services::cmd::GLOBAL_MAX_OBJECT_SIZE;
 use s3s::config::{S3Config, S3ConfigProvider, StaticConfigProvider};
 use s3s::host::{MultiDomain, S3Host, VirtualHost};
 use s3s::validation::NameValidation;
@@ -15,8 +15,8 @@ use std::sync::Arc;
 /// accepted.
 pub(crate) fn config() -> Arc<dyn S3ConfigProvider> {
     let mut c = S3Config::default();
-    c.put_object_max_size = Some(globalMaxObjectSize as u64);
-    c.post_object_max_file_size = globalMaxObjectSize as u64;
+    c.put_object_max_size = Some(GLOBAL_MAX_OBJECT_SIZE as u64);
+    c.post_object_max_file_size = GLOBAL_MAX_OBJECT_SIZE as u64;
     c.enable_sig_v2 = true;
     Arc::new(StaticConfigProvider::new(Arc::new(c)))
 }
@@ -43,7 +43,7 @@ impl Domains {
     pub(crate) fn of(domains: &[String]) -> Option<Domains> {
         let path_style = regex::RegexSet::new([".*"]).ok()?;
         let inner = MultiDomain::new(domains).ok()?.with_path_style_hosts(path_style);
-        let reserved = domains.iter().map(|d| format!("{sysReservedBucket}.{d}")).collect();
+        let reserved = domains.iter().map(|d| format!("{SYS_RESERVED_BUCKET}.{d}")).collect();
         Some(Domains { inner, reserved })
     }
 }
@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn the_reserved_name_of_the_server_is_path_style() {
         let d = Domains::of(&["s3.example.com".to_string()]).unwrap();
-        assert_eq!(bucket_of(&d, &format!("{sysReservedBucket}.s3.example.com")), None);
+        assert_eq!(bucket_of(&d, &format!("{SYS_RESERVED_BUCKET}.s3.example.com")), None);
     }
 
     #[test]

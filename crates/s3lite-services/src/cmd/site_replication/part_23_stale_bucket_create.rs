@@ -8,33 +8,33 @@ use std::sync::Arc;
 use super::*;
 
 /// errSRStaleBucketCreate: the create request is older than the bucket's deletion tombstone on this site.
-pub static errSRStaleBucketCreate: LazyLock<SRError> = LazyLock::new(|| SRError {
-    Cause: sr_cause(anyhow!("bucket create is older than the bucket deletion on this site")),
-    Code: ErrSiteReplicationInvalidRequest,
+pub static ERR_SR_STALE_BUCKET_CREATE: LazyLock<SRError> = LazyLock::new(|| SRError {
+    cause: sr_cause(anyhow!("bucket create is older than the bucket deletion on this site")),
+    code: ERR_SITE_REPLICATION_INVALID_REQUEST,
 });
 
 /// isStaleBucketCreate decides whether a create stamped `createdAt` lost against a deletion at `deletedAt`
 /// (a zero `deletedAt` means no tombstone). The same order as the status view: a bucket is deleted when the deletion is
 /// newer than the creation. A create without a usable timestamp (zero, or the Unix epoch sentinel a peer sends when
 /// `createdAt` does not parse) cannot prove it is newer, so it is stale whenever a tombstone exists.
-pub fn isStaleBucketCreate(createdAt: Timestamp, deletedAt: Timestamp) -> bool {
-    if timeIsZero(&deletedAt) {
+pub fn is_stale_bucket_create(created_at: Timestamp, deleted_at: Timestamp) -> bool {
+    if time_is_zero(&deleted_at) {
         return false;
     }
-    timeIsZero(&createdAt) || createdAt <= *timeSentinel || deletedAt > createdAt
+    time_is_zero(&created_at) || created_at <= *TIME_SENTINEL || deleted_at > created_at
 }
 
 /// checkBucketCreateNotStale reads the deletion tombstone of `bucket` on this site and rejects a create that predates it.
-pub(crate) async fn checkBucketCreateNotStale(objAPI: &Arc<dyn ObjectLayer>, bucket: &str, createdAt: Timestamp) -> Result<()> {
-    let opts = BucketOptions { Deleted: true, ..Default::default() };
-    let deletedAt = match objAPI.GetBucketInfo(&GlobalContext, bucket, opts).await {
-        Ok(bi) if timeIsZero(&bi.Created) => bi.Deleted,
+pub(crate) async fn check_bucket_create_not_stale(obj_api: &Arc<dyn ObjectLayer>, bucket: &str, created_at: Timestamp) -> Result<()> {
+    let opts = BucketOptions { deleted: true, ..Default::default() };
+    let deleted_at = match obj_api.get_bucket_info(&GLOBAL_CONTEXT, bucket, opts).await {
+        Ok(bi) if time_is_zero(&bi.created) => bi.deleted,
         Ok(_) => return Ok(()), // the bucket exists: the create is an idempotent update, there is nothing to resurrect
-        Err(err) if isErrBucketNotFound(&err) => return Ok(()),
+        Err(err) if is_err_bucket_not_found(&err) => return Ok(()),
         Err(err) => return Err(err),
     };
-    if isStaleBucketCreate(createdAt, deletedAt) {
-        return Err(anyhow::Error::new(errSRStaleBucketCreate.clone()));
+    if is_stale_bucket_create(created_at, deleted_at) {
+        return Err(anyhow::Error::new(ERR_SR_STALE_BUCKET_CREATE.clone()));
     }
     Ok(())
 }

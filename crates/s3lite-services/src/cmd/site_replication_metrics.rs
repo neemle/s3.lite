@@ -36,12 +36,12 @@ pub use s3lite_types::reloc::replication::{RStat, RTimedMetrics};
 #[derive(Clone)]
 pub struct SRStats {
     // Total Replica size in bytes
-    pub ReplicaSize: Arc<AtomicI64>,
+    pub replica_size: Arc<AtomicI64>,
     // Total Replica received
-    pub ReplicaCount: Arc<AtomicI64>,
-    pub M: Arc<PLRwLock<HashMap<String, SRStatus>>>, // json:"srStatusMap"
+    pub replica_count: Arc<AtomicI64>,
+    pub m: Arc<PLRwLock<HashMap<String, SRStatus>>>, // json:"srStatusMap"
 
-    pub movingAvgTicker: Duration, // Ticker for calculating moving averages (time.NewTicker(2s))
+    pub moving_avg_ticker: Duration, // Ticker for calculating moving averages (time.NewTicker(2s))
     pub lock: Arc<PLRwLock<()>>,   // mutex for srStats
 }
 
@@ -49,155 +49,155 @@ pub struct SRStats {
 #[derive(Default, Serialize, Deserialize)]
 pub struct SRStatus {
     #[serde(rename = "completedReplicationSize")]
-    pub ReplicatedSize: i64,
+    pub replicated_size: i64,
     // Total number of failed operations including metadata updates in the last minute
     #[serde(rename = "failedReplication")]
-    pub Failed: RTimedMetrics,
+    pub failed: RTimedMetrics,
     // Total number of completed operations
     #[serde(rename = "replicationCount")]
-    pub ReplicatedCount: i64,
+    pub replicated_count: i64,
     // Replication latency information
     #[serde(rename = "replicationLatency")]
-    pub Latency: ReplicationLatency,
+    pub latency: ReplicationLatency,
     // transfer rate for large uploads
     #[serde(rename = "largeTransferRate", alias = "lt")]
-    pub XferRateLrg: Option<XferStats>,
+    pub xfer_rate_lrg: Option<XferStats>,
     // transfer rate for small uploads
     #[serde(rename = "smallTransferRate", alias = "st")]
-    pub XferRateSml: Option<XferStats>,
+    pub xfer_rate_sml: Option<XferStats>,
     // Endpoint is the replication target endpoint
     #[serde(skip)]
-    pub Endpoint: String,
+    pub endpoint: String,
     // Secure is true if the replication target endpoint is secure
     #[serde(skip)]
-    pub Secure: bool,
+    pub secure: bool,
 }
 
 impl SRStats {
-    pub(crate) fn update(&self, st: &replStat, dID: &str) {
+    pub(crate) fn update(&self, st: &ReplStat, d_id: &str) {
         let sr = self;
         let _l = sr.lock.write(); // defer sr.lock.Unlock()
-        let mut m = sr.M.write();
-        if !m.contains_key(dID) {
-            m.insert(dID.to_string(), SRStatus {
-                XferRateLrg: Some(newXferStats()),
-                XferRateSml: Some(newXferStats()),
+        let mut m = sr.m.write();
+        if !m.contains_key(d_id) {
+            m.insert(d_id.to_string(), SRStatus {
+                xfer_rate_lrg: Some(new_xfer_stats()),
+                xfer_rate_sml: Some(new_xfer_stats()),
                 ..Default::default()
             });
         }
-        let srs = m.get_mut(dID).unwrap();
-        srs.Endpoint = st.Endpoint.clone();
-        srs.Secure = st.Secure;
-        if st.Completed {
-            srs.ReplicatedSize += st.TransferSize;
-            srs.ReplicatedCount += 1;
-            if st.TransferDuration > Duration::ZERO {
-                srs.Latency.update(st.TransferSize, st.TransferDuration);
-                srs.updateXferRate(st.TransferSize, st.TransferDuration);
+        let srs = m.get_mut(d_id).unwrap();
+        srs.endpoint = st.endpoint.clone();
+        srs.secure = st.secure;
+        if st.completed {
+            srs.replicated_size += st.transfer_size;
+            srs.replicated_count += 1;
+            if st.transfer_duration > Duration::ZERO {
+                srs.latency.update(st.transfer_size, st.transfer_duration);
+                srs.update_xfer_rate(st.transfer_size, st.transfer_duration);
             }
-        } else if st.Failed {
-            srs.Failed.addsize(st.TransferSize, st.Err.as_ref());
-        } else if st.Pending {
+        } else if st.failed {
+            srs.failed.addsize(st.transfer_size, st.err.as_ref());
+        } else if st.pending {
         }
     }
 
     pub fn get(&self, repl: &ReplState) -> HashMap<String, SRMetric> {
         let sr = self;
-        let epMap = repl.bucket_target_sys.read().clone().unwrap().healthStats();
+        let ep_map = repl.bucket_target_sys.read().clone().unwrap().health_stats();
 
         let _l = sr.lock.read(); // defer sr.lock.RUnlock()
-        let srM = sr.M.read();
-        let mut m: HashMap<String, SRMetric> = HashMap::with_capacity(srM.len());
-        for (dID, v) in srM.iter() {
-            let mut t = newXferStats();
+        let sr_m = sr.m.read();
+        let mut m: HashMap<String, SRMetric> = HashMap::with_capacity(sr_m.len());
+        for (d_id, v) in sr_m.iter() {
+            let mut t = new_xfer_stats();
             let mut mx: HashMap<RMetricName, XferStats> = HashMap::new();
 
-            if let Some(lrg) = &v.XferRateLrg {
-                mx.insert(Large.to_string(), lrg.Clone());
+            if let Some(lrg) = &v.xfer_rate_lrg {
+                mx.insert(LARGE.to_string(), lrg.duplicate());
                 let mm = t.merge(lrg);
                 t = mm;
             }
-            if let Some(sml) = &v.XferRateSml {
-                mx.insert(Small.to_string(), sml.Clone());
+            if let Some(sml) = &v.xfer_rate_sml {
+                mx.insert(SMALL.to_string(), sml.duplicate());
                 let mm = t.merge(sml);
                 t = mm;
             }
 
-            mx.insert(Total.to_string(), t);
+            mx.insert(TOTAL.to_string(), t);
             let mut metric = SRMetric {
-                ReplicatedSize: v.ReplicatedSize,
-                ReplicatedCount: v.ReplicatedCount,
-                DeploymentID: dID.clone(),
-                Failed: v.Failed.toMetric(),
-                XferStats: mx,
+                replicated_size: v.replicated_size,
+                replicated_count: v.replicated_count,
+                deployment_id: d_id.clone(),
+                failed: v.failed.to_metric(),
+                xfer_stats: mx,
                 ..Default::default()
             };
-            if let Some(epHealth) = epMap.get(&v.Endpoint) {
-                metric.Endpoint = epHealth.Endpoint.clone();
-                metric.TotalDowntime = epHealth.offlineDuration;
-                metric.LastOnline = epHealth.lastOnline;
-                metric.Online = epHealth.Online;
-                metric.Latency = admin_types::LatencyStat {
-                    Curr: epHealth.latency.curr,
-                    Avg: epHealth.latency.avg,
-                    Max: epHealth.latency.peak,
+            if let Some(ep_health) = ep_map.get(&v.endpoint) {
+                metric.endpoint = ep_health.endpoint.clone();
+                metric.total_downtime = ep_health.offline_duration;
+                metric.last_online = ep_health.last_online;
+                metric.online = ep_health.online;
+                metric.latency = admin_types::LatencyStat {
+                    curr: ep_health.latency.curr,
+                    avg: ep_health.latency.avg,
+                    max: ep_health.latency.peak,
                 };
             }
-            m.insert(dID.clone(), metric);
+            m.insert(d_id.clone(), metric);
         }
         m
     }
 }
 
 impl SRStatus {
-    pub fn updateXferRate(&mut self, sz: i64, duration: Duration) {
+    pub fn update_xfer_rate(&mut self, sz: i64, duration: Duration) {
         let srs = self;
-        if sz > minLargeObjSize {
-            srs.XferRateLrg.as_mut().unwrap().addSize(sz, duration);
+        if sz > MIN_LARGE_OBJ_SIZE {
+            srs.xfer_rate_lrg.as_mut().unwrap().add_size(sz, duration);
         } else {
-            srs.XferRateSml.as_mut().unwrap().addSize(sz, duration);
+            srs.xfer_rate_sml.as_mut().unwrap().add_size(sz, duration);
         }
     }
 }
 
-pub fn newSRStats() -> SRStats {
+pub fn new_sr_stats() -> SRStats {
     let s = SRStats {
-        ReplicaSize: Arc::new(AtomicI64::new(0)),
-        ReplicaCount: Arc::new(AtomicI64::new(0)),
-        M: Arc::new(PLRwLock::new(HashMap::new())),
-        movingAvgTicker: Duration::from_secs(2),
+        replica_size: Arc::new(AtomicI64::new(0)),
+        replica_count: Arc::new(AtomicI64::new(0)),
+        m: Arc::new(PLRwLock::new(HashMap::new())),
+        moving_avg_ticker: Duration::from_secs(2),
         lock: Arc::new(PLRwLock::new(())),
     };
     let t = s.clone();
-    spawn_supervised("site replication stats EWMA", GlobalContext.to_token(), move || {
+    spawn_supervised("site replication stats EWMA", GLOBAL_CONTEXT.to_token(), move || {
         let t = t.clone();
-        async move { t.trackEWMA().await }
+        async move { t.track_ewma().await }
     });
     s
 }
 
 impl SRStats {
-    pub async fn trackEWMA(&self) {
+    pub async fn track_ewma(&self) {
         let sr = self;
-        let mut ticker = tokio::time::interval(sr.movingAvgTicker);
+        let mut ticker = tokio::time::interval(sr.moving_avg_ticker);
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
-                    sr.updateMovingAvg();
+                    sr.update_moving_avg();
                 }
-                _ = GlobalContext.cancelled() => {
+                _ = GLOBAL_CONTEXT.cancelled() => {
                     return;
                 }
             }
         }
     }
 
-    pub fn updateMovingAvg(&self) {
+    pub fn update_moving_avg(&self) {
         let sr = self;
         let _l = sr.lock.write(); // defer sr.lock.Unlock()
-        for s in sr.M.read().values() {
-            s.XferRateLrg.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(Timestamp::now());
-            s.XferRateSml.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(Timestamp::now());
+        for s in sr.m.read().values() {
+            s.xfer_rate_lrg.as_ref().unwrap().measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
+            s.xfer_rate_sml.as_ref().unwrap().measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
         }
     }
 }
@@ -206,31 +206,31 @@ impl SRStats {
 #[derive(Default, Serialize, Deserialize)]
 pub struct SRMetric {
     #[serde(rename = "deploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "endpoint")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "totalDowntime")]
-    pub TotalDowntime: Duration,
+    pub total_downtime: Duration,
     #[serde(rename = "lastOnline")]
-    pub LastOnline: Timestamp,
+    pub last_online: Timestamp,
     #[serde(rename = "isOnline")]
-    pub Online: bool,
+    pub online: bool,
     #[serde(rename = "latency")]
-    pub Latency: admin_types::LatencyStat,
+    pub latency: admin_types::LatencyStat,
 
     // replication metrics across buckets roll up
     #[serde(rename = "replicatedSize")]
-    pub ReplicatedSize: i64,
+    pub replicated_size: i64,
     // Total number of completed operations
     #[serde(rename = "replicatedCount")]
-    pub ReplicatedCount: i64,
+    pub replicated_count: i64,
     // Failed captures replication errors in various time windows
 
     #[serde(rename = "failed")]
-    pub Failed: admin_types::TimedErrStats,
+    pub failed: admin_types::TimedErrStats,
 
     #[serde(rename = "transferSummary")]
-    pub XferStats: HashMap<RMetricName, XferStats>,
+    pub xfer_stats: HashMap<RMetricName, XferStats>,
 }
 
 // SRMetricsSummary captures summary of replication counts across buckets on site
@@ -239,25 +239,25 @@ pub struct SRMetric {
 pub struct SRMetricsSummary {
     // op metrics roll up
     #[serde(rename = "activeWorkers")]
-    pub ActiveWorkers: ActiveWorkerStat,
+    pub active_workers: ActiveWorkerStat,
 
     // Total Replica size in bytes
     #[serde(rename = "replicaSize")]
-    pub ReplicaSize: i64,
+    pub replica_size: i64,
 
     // Total number of replica received
     #[serde(rename = "replicaCount")]
-    pub ReplicaCount: i64,
+    pub replica_count: i64,
     // Queued operations
     #[serde(rename = "queued")]
-    pub Queued: InQueueMetric,
+    pub queued: InQueueMetric,
     // Proxy stats
     #[serde(rename = "proxied")]
-    pub Proxied: ProxyMetric,
+    pub proxied: ProxyMetric,
     // replication metrics summary for each site replication peer
     #[serde(rename = "replMetrics")]
-    pub Metrics: HashMap<String, SRMetric>,
+    pub metrics: HashMap<String, SRMetric>,
     // uptime of node being queried for site replication metrics
     #[serde(rename = "uptime")]
-    pub Uptime: i64,
+    pub uptime: i64,
 }

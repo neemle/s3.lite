@@ -4,18 +4,18 @@ use crate::prelude::*;
 use std::sync::atomic::Ordering;
 use super::*;
 
-impl decoderCore {
+impl DecoderCore {
 
     /// object accept valid JSON array value
     pub fn object(&mut self) -> (Option<serde_json::Map<std::string::String, serde_json::Value>>, Option<Error>) {
         self.depth += 1;
-        if self.maxDepth > 0 && self.depth > self.maxDepth {
-            return (None, Some(Error::new(ErrMaxDepth)));
+        if self.max_depth > 0 && self.depth > self.max_depth {
+            return (None, Some(Error::new(ERR_MAX_DEPTH)));
         }
 
         // skip allocating map if it will not be emitted
-        let mut obj = (self.depth > self.emitDepth).then(serde_json::Map::new);
-        let err = self.objectMembers(|k, v| {
+        let mut obj = (self.depth > self.emit_depth).then(serde_json::Map::new);
+        let err = self.object_members(|k, v| {
             if let Some(obj) = obj.as_mut() {
                 obj.insert(k, v);
             }
@@ -26,17 +26,17 @@ impl decoderCore {
     }
 
     /// object (ordered) accept valid JSON array value
-    pub(crate) fn objectOrdered(&mut self) -> (Option<KVS>, Option<Error>) {
+    pub(crate) fn object_ordered(&mut self) -> (Option<KVS>, Option<Error>) {
         self.depth += 1;
-        if self.maxDepth > 0 && self.depth > self.maxDepth {
-            return (None, Some(Error::new(ErrMaxDepth)));
+        if self.max_depth > 0 && self.depth > self.max_depth {
+            return (None, Some(Error::new(ERR_MAX_DEPTH)));
         }
 
         // skip allocating map if it will not be emitted
-        let mut obj = (self.depth > self.emitDepth).then(|| KVS(Vec::new()));
-        let err = self.objectMembers(|k, v| {
+        let mut obj = (self.depth > self.emit_depth).then(|| KVS(Vec::new()));
+        let err = self.object_members(|k, v| {
             if let Some(obj) = obj.as_mut() {
-                obj.0.push(KV { Key: k, Value: v });
+                obj.0.push(KV { key: k, value: v });
             }
         });
 
@@ -46,34 +46,34 @@ impl decoderCore {
 
     // the key:value pairs of an object up to the closing `}`, each handed to `insert`;
     // the error that stopped decoding, if any
-    fn objectMembers(&mut self, mut insert: impl FnMut(std::string::String, serde_json::Value)) -> Option<Error> {
+    fn object_members(&mut self, mut insert: impl FnMut(std::string::String, serde_json::Value)) -> Option<Error> {
         // if the object has no keys
-        let mut c = self.skipSpaces();
+        let mut c = self.skip_spaces();
         if c == b'}' {
             return None;
         }
 
         loop {
-            let (k, v) = match self.objectMember(c) {
+            let (k, v) = match self.object_member(c) {
                 Ok(member) => member,
                 Err(err) => return Some(err),
             };
             insert(k, v);
 
             // next token must be ',' or '}'
-            match self.skipSpaces() {
+            match self.skip_spaces() {
                 b'}' => return None,
-                b',' => c = self.skipSpaces(),
-                _ => return Some(self.mkError(ErrSyntax, Some("after object key:value pair"))),
+                b',' => c = self.skip_spaces(),
+                _ => return Some(self.mk_error(ERR_SYNTAX, Some("after object key:value pair"))),
             }
         }
     }
 
     // one key:value pair; `c` is the first character of the key
-    fn objectMember(&mut self, c: u8) -> Result<(std::string::String, serde_json::Value)> {
+    fn object_member(&mut self, c: u8) -> Result<(std::string::String, serde_json::Value)> {
         // read string key
         if c != b'"' {
-            return Err(self.mkError(ErrSyntax, Some("looking for beginning of object key string")));
+            return Err(self.mk_error(ERR_SYNTAX, Some("looking for beginning of object key string")));
         }
         let (k, e) = self.string();
         if let Some(e) = e {
@@ -81,16 +81,16 @@ impl decoderCore {
         }
 
         // read colon before value
-        if self.skipSpaces() != b':' {
-            return Err(self.mkError(ErrSyntax, Some("after object key")));
+        if self.skip_spaces() != b':' {
+            return Err(self.mk_error(ERR_SYNTAX, Some("after object key")));
         }
 
         // read value
-        self.skipSpaces();
-        let v = if self.emitKV {
-            self.emitKeyValue(&k)?
+        self.skip_spaces();
+        let v = if self.emit_kv {
+            self.emit_key_value(&k)?
         } else {
-            let (v, e) = self.emitAny();
+            let (v, e) = self.emit_any();
             if let Some(e) = e {
                 return Err(e);
             }
@@ -100,28 +100,28 @@ impl decoderCore {
     }
 
     // decodes the value of key `k` and emits the pair (KV{k, v}) when the depth asks for it
-    fn emitKeyValue(&mut self, k: &str) -> Result<serde_json::Value> {
+    fn emit_key_value(&mut self, k: &str) -> Result<serde_json::Value> {
         let (v, t, e) = self.any();
         if let Some(e) = e {
             return Err(e);
         }
-        if self.willEmit() {
-            let _ = self.metaCh.send(Box::new(MetaValue {
-                Value: serde_json::json!({"key": k, "value": v.clone()}), // KV{k, v}
-                ValueType: t,
+        if self.will_emit() {
+            let _ = self.meta_ch.send(Box::new(MetaValue {
+                value: serde_json::json!({"key": k, "value": v.clone()}), // KV{k, v}
+                value_type: t,
             }));
         }
         Ok(v)
     }
 
     /// returns the next char after white spaces
-    pub(crate) fn skipSpaces(&mut self) -> u8 {
+    pub(crate) fn skip_spaces(&mut self) -> u8 {
         while self.pos < self.end.load(Ordering::SeqCst) {
             let c = self.next();
             match c {
                 b'\n' => {
-                    self.lineStart = self.pos;
-                    self.lineNo += 1;
+                    self.line_start = self.pos;
+                    self.line_no += 1;
                     continue;
                 }
                 b' ' | b'\t' | b'\r' => continue,
@@ -132,21 +132,21 @@ impl decoderCore {
     }
 
     /// create syntax errors at current position, with optional context
-    pub(crate) fn mkError(&self, err: DecoderError, context: Option<&str>) -> Error {
+    pub(crate) fn mk_error(&self, err: DecoderError, context: Option<&str>) -> Error {
         let mut err = err;
         if let Some(context) = context {
             err.context = context.to_string();
         }
-        err.atChar = self.cur();
-        err.pos[0] = self.lineNo + 1;
-        err.pos[1] = (self.pos - self.lineStart) as isize;
-        err.readerErr = self.readerErr.lock().clone();
+        err.at_char = self.cur();
+        err.pos[0] = self.line_no + 1;
+        err.pos[1] = (self.pos - self.line_start) as isize;
+        err.reader_err = self.reader_err.lock().clone();
         Error::new(err)
     }
 }
 
 /// utf16.DecodeRune
-pub(super) fn utf16DecodeRune(r1: i32, r2: i32) -> i32 {
+pub(super) fn utf16_decode_rune(r1: i32, r2: i32) -> i32 {
     if (0xd800..0xdc00).contains(&r1) && (0xdc00..0xe000).contains(&r2) {
         return (((r1 - 0xd800) << 10) | (r2 - 0xdc00)) + 0x10000;
     }

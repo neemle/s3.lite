@@ -15,7 +15,6 @@
 //! # Contract tier
 //! Tier 2, internal Rust contract. No wire format is touched. The crate holds no process-wide state of its own and
 //! spawns nothing.
-#![allow(non_snake_case)]
 mod error;
 mod macros;
 mod pointer;

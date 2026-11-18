@@ -11,12 +11,12 @@ pub struct Duration(pub std::time::Duration);
 
 impl fmt::Debug for Duration {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 impl fmt::Display for Duration {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -33,27 +33,27 @@ impl From<Duration> for std::time::Duration {
 
 impl Duration {
     /// D returns the std Duration value.
-    pub fn D(&self) -> std::time::Duration {
+    pub fn d(&self) -> std::time::Duration {
         self.0
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         s3lite_time::duration_string(self.0)
     }
 
-    pub fn IsZero(&self) -> bool {
+    pub fn is_zero(&self) -> bool {
         self.0.is_zero()
     }
 
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.String()).unwrap_or_default())
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.string()).unwrap_or_default())
     }
 
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         let v: serde_json::Value = serde_json::from_slice(data)?;
         *self = match v {
             serde_json::Value::String(s) if s.is_empty() => *self,
-            serde_json::Value::String(s) => ParseDuration(&s)?,
+            serde_json::Value::String(s) => parse_duration(&s)?,
             serde_json::Value::Number(n) => Duration(std::time::Duration::from_nanos(n.as_u64().unwrap_or(0))),
             _ => return Err(anyhow!("invalid duration")),
         };
@@ -64,7 +64,7 @@ impl Duration {
 /// ParseDuration parses a duration string like pkg xtime: the std `time.ParseDuration` first and, when that
 /// fails, the same grammar with the additional units "d" (24h) and "w" (7d) (there is no "y" unit). The error is the one
 /// of the second parser (no "time: " prefix). std durations are unsigned, a negative result is an error.
-pub fn ParseDuration(s: &str) -> Result<Duration> {
+pub fn parse_duration(s: &str) -> Result<Duration> {
     use s3lite_time::go_syntax::{parse_duration_go, LIMIT_INT64, LIMIT_STD};
     let ns = match parse_duration_go(s, LIMIT_STD, false, "time: ") {
         Ok(ns) => ns,
@@ -78,7 +78,7 @@ pub fn ParseDuration(s: &str) -> Result<Duration> {
 
 impl serde::Serialize for Duration {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.String())
+        s.serialize_str(&self.string())
     }
 }
 
@@ -91,7 +91,7 @@ impl<'de> serde::Deserialize<'de> for Duration {
             N(u64),
         }
         match Raw::deserialize(d)? {
-            Raw::S(s) => ParseDuration(&s).map_err(serde::de::Error::custom),
+            Raw::S(s) => parse_duration(&s).map_err(serde::de::Error::custom),
             Raw::N(n) => Ok(Duration(std::time::Duration::from_nanos(n))),
         }
     }

@@ -8,22 +8,22 @@ use axum::extract::{Request, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 
-pub(crate) const prometheusMetricsPathLegacy: &str = "/prometheus/metrics";
-pub(crate) const prometheusMetricsV2ClusterPath: &str = "/v2/metrics/cluster";
-pub(crate) const prometheusMetricsV2BucketPath: &str = "/v2/metrics/bucket";
-pub(crate) const prometheusMetricsV2NodePath: &str = "/v2/metrics/node";
-pub(crate) const prometheusMetricsV2ResourcePath: &str = "/v2/metrics/resource";
+pub(crate) const PROMETHEUS_METRICS_PATH_LEGACY: &str = "/prometheus/metrics";
+pub(crate) const PROMETHEUS_METRICS_V2_CLUSTER_PATH: &str = "/v2/metrics/cluster";
+pub(crate) const PROMETHEUS_METRICS_V2_BUCKET_PATH: &str = "/v2/metrics/bucket";
+pub(crate) const PROMETHEUS_METRICS_V2_NODE_PATH: &str = "/v2/metrics/node";
+pub(crate) const PROMETHEUS_METRICS_V2_RESOURCE_PATH: &str = "/v2/metrics/resource";
 
 // Metrics v3 endpoints
-pub(crate) const metricsV3Path: &str = "/metrics/v3";
+pub(crate) const METRICS_V3_PATH: &str = "/metrics/v3";
 
 // Standard env prometheus auth type
-pub(crate) const EnvPrometheusAuthType: &str = "S3LITE_PROMETHEUS_AUTH_TYPE";
+pub(crate) const ENV_PROMETHEUS_AUTH_TYPE: &str = "S3LITE_PROMETHEUS_AUTH_TYPE";
 
-pub(crate) type prometheusAuthType = String;
+pub(crate) type PrometheusAuthType = String;
 
-pub(crate) const prometheusJWT: &str = "jwt";
-pub(crate) const prometheusPublic: &str = "public";
+pub(crate) const PROMETHEUS_JWT: &str = "jwt";
+pub(crate) const PROMETHEUS_PUBLIC: &str = "public";
 
 /// What the metrics endpoints share.
 struct MetricsState {
@@ -32,7 +32,7 @@ struct MetricsState {
     app: &'static AppState,
     /// A scrape needs a prometheus bearer token.
     auth: bool,
-    v3: metricsV3Server,
+    v3: MetricsV3Server,
 }
 
 type Metrics = State<Arc<MetricsState>>;
@@ -42,13 +42,13 @@ impl MetricsState {
         if !self.auth {
             return None;
         }
-        metricsAuthorize(&AuthCtx::of(self.app), &r.ctx, &r.head()).await.err().map(|err| json_error(&r.ctx, err, r.uri.path()))
+        metrics_authorize(&AuthCtx::of(self.app), &r.ctx, &r.head()).await.err().map(|err| json_error(&r.ctx, err, r.uri.path()))
     }
 }
 
 fn exposition(body: Vec<u8>, name: &'static str) -> Response {
     let mut resp = body.into_response();
-    set_header(&mut resp, "content-type", metricsContentType);
+    set_header(&mut resp, "content-type", METRICS_CONTENT_TYPE);
     named(name, resp)
 }
 
@@ -59,8 +59,8 @@ async fn scrape(state: &MetricsState, req: Request, source: ScrapeSource) -> Res
         return named("handler.MetricsAuth", denied);
     }
     match source.scrape().await {
-        Ok(body) => exposition(body, source.funcName),
-        Err(err) => named(source.funcName, json_error(&r.ctx, err, r.uri.path())),
+        Ok(body) => exposition(body, source.func_name),
+        Err(err) => named(source.func_name, json_error(&r.ctx, err, r.uri.path())),
     }
 }
 
@@ -69,29 +69,29 @@ async fn legacy(State(state): Metrics, req: Request) -> Response {
     if let Some(denied) = state.authorize(&r).await {
         return named("handler.MetricsAuth", denied);
     }
-    match metricsLegacyScrape() {
+    match metrics_legacy_scrape() {
         Ok(body) => exposition(body, "handler.MetricsLegacy"),
         Err(err) => named("handler.MetricsLegacy", (::http::StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response()),
     }
 }
 
 async fn cluster(State(state): Metrics, req: Request) -> Response {
-    let source = metricsServerHandler(state.tele);
+    let source = metrics_server_handler(state.tele);
     scrape(&state, req, source).await
 }
 
 async fn bucket(State(state): Metrics, req: Request) -> Response {
-    let source = metricsBucketHandler(state.tele);
+    let source = metrics_bucket_handler(state.tele);
     scrape(&state, req, source).await
 }
 
 async fn node(State(state): Metrics, req: Request) -> Response {
-    let source = metricsNodeHandler(state.tele);
+    let source = metrics_node_handler(state.tele);
     scrape(&state, req, source).await
 }
 
 async fn resource(State(state): Metrics, req: Request) -> Response {
-    let source = metricsResourceHandler(state.tele);
+    let source = metrics_resource_handler(state.tele);
     scrape(&state, req, source).await
 }
 
@@ -100,23 +100,23 @@ async fn v3(State(state): Metrics, req: Request) -> Response {
     if let Some(denied) = state.authorize(&r).await {
         return named("handler.MetricsAuth", denied);
     }
-    let comps = r.uri.path().strip_prefix(&format!("{sysReservedBucketPath}{metricsV3Path}")).unwrap_or_default().to_string();
+    let comps = r.uri.path().strip_prefix(&format!("{SYS_RESERVED_BUCKET_PATH}{METRICS_V3_PATH}")).unwrap_or_default().to_string();
     named("handler.MetricsV3", state.v3.serve(&r, &comps))
 }
 
 /// The router of the metrics endpoints.
-pub(crate) fn metricsRouter(app: &'static AppState) -> axum::Router {
-    let authType: prometheusAuthType = env::Get(EnvPrometheusAuthType, prometheusJWT).to_lowercase();
-    let state = Arc::new(MetricsState { tele: &app.tele, app, auth: authType != prometheusPublic, v3: newMetricsV3Server(app) });
-    let path = |p: &str| format!("{sysReservedBucketPath}{p}");
+pub(crate) fn metrics_router(app: &'static AppState) -> axum::Router {
+    let auth_type: PrometheusAuthType = env::get_value(ENV_PROMETHEUS_AUTH_TYPE, PROMETHEUS_JWT).to_lowercase();
+    let state = Arc::new(MetricsState { tele: &app.tele, app, auth: auth_type != PROMETHEUS_PUBLIC, v3: new_metrics_v3_server(app) });
+    let path = |p: &str| format!("{SYS_RESERVED_BUCKET_PATH}{p}");
     axum::Router::new()
-        .route(&path(prometheusMetricsPathLegacy), any(legacy))
-        .route(&path(prometheusMetricsV2ClusterPath), any(cluster))
-        .route(&path(prometheusMetricsV2BucketPath), any(bucket))
-        .route(&path(prometheusMetricsV2NodePath), any(node))
-        .route(&path(prometheusMetricsV2ResourcePath), any(resource))
+        .route(&path(PROMETHEUS_METRICS_PATH_LEGACY), any(legacy))
+        .route(&path(PROMETHEUS_METRICS_V2_CLUSTER_PATH), any(cluster))
+        .route(&path(PROMETHEUS_METRICS_V2_BUCKET_PATH), any(bucket))
+        .route(&path(PROMETHEUS_METRICS_V2_NODE_PATH), any(node))
+        .route(&path(PROMETHEUS_METRICS_V2_RESOURCE_PATH), any(resource))
         // It also accepts an optional query parameter `?list` - see the handler for details.
-        .route(&path(metricsV3Path), any(v3))
-        .route(&format!("{}/{{*rest}}", path(metricsV3Path)), any(v3))
+        .route(&path(METRICS_V3_PATH), any(v3))
+        .route(&format!("{}/{{*rest}}", path(METRICS_V3_PATH)), any(v3))
         .with_state(state)
 }

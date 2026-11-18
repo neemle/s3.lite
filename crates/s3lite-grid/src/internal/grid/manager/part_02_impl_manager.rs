@@ -6,38 +6,38 @@ use super::*;
 impl Manager {
     // Connection will return the connection for the specified host.
     // If the host does not exist nil will be returned.
-    pub fn Connection(&self, host: &str) -> Option<Arc<Connection>> {
+    pub fn connection(&self, host: &str) -> Option<Arc<Connection>> {
         self.targets.get(host).cloned()
     }
 
     // RegisterSingleHandler will register a stateless handler that serves
     // []byte -> ([]byte, error) requests.
     // subroutes are joined with "/" to a single subroute.
-    pub fn RegisterSingleHandler(&self, id: HandlerID, h: SingleHandlerFn, subroute: &[&str]) -> Result<()> {
+    pub fn register_single_handler(&self, id: HandlerID, h: SingleHandlerFn, subroute: &[&str]) -> Result<()> {
         if !id.valid() {
             return Err(anyhow::Error::new(MuxProtoError::UnknownHandler));
         }
         let s = subroute.join("/");
-        if debugPrint {
-            println!("RegisterSingleHandler:  {} subroute: {}", id.String(), s);
+        if DEBUG_PRINT {
+            println!("RegisterSingleHandler:  {} subroute: {}", id.string(), s);
         }
 
         let mut hs = self.handlers.write();
         if subroute.is_empty() {
-            if hs.hasAny(id) && !id.isTestHandler() {
-                return Err(anyhow!("handler {}: {}", id.String(), MuxProtoError::HandlerAlreadyExists));
+            if hs.has_any(id) && !id.is_test_handler() {
+                return Err(anyhow!("handler {}: {}", id.string(), MuxProtoError::HandlerAlreadyExists));
             }
 
             hs.single[id.0 as usize] = Some(h);
             return Ok(());
         }
-        let subID = makeSubHandlerID(id, &s);
-        if hs.hasSubhandler(subID) && !id.isTestHandler() {
-            return Err(anyhow!("handler {}, subroute:{}: {}", id.String(), s, MuxProtoError::HandlerAlreadyExists));
+        let sub_id = make_sub_handler_id(id, &s);
+        if hs.has_subhandler(sub_id) && !id.is_test_handler() {
+            return Err(anyhow!("handler {}, subroute:{}: {}", id.string(), s, MuxProtoError::HandlerAlreadyExists));
         }
-        hs.subSingle.insert(subID, h.clone());
+        hs.sub_single.insert(sub_id, h.clone());
         // Copy so clients can also pick it up for other subpaths.
-        hs.subSingle.insert(makeZeroSubHandlerID(id), h);
+        hs.sub_single.insert(make_zero_sub_handler_id(id), h);
         Ok(())
     }
 
@@ -59,39 +59,39 @@ impl Manager {
 
     // RegisterStreamingHandler will register a stateless handler that serves
     // two-way streaming requests.
-    pub fn RegisterStreamingHandler(&self, id: HandlerID, h: StreamHandler) -> Result<()> {
+    pub fn register_streaming_handler(&self, id: HandlerID, h: StreamHandler) -> Result<()> {
         if !id.valid() {
             return Err(anyhow::Error::new(MuxProtoError::UnknownHandler));
         }
-        if debugPrint {
-            println!("RegisterStreamingHandler: subroute: {}", h.Subroute);
+        if DEBUG_PRINT {
+            println!("RegisterStreamingHandler: subroute: {}", h.subroute);
         }
         let mut hs = self.handlers.write();
-        if h.Subroute == "" {
-            if hs.hasAny(id) && !id.isTestHandler() {
+        if h.subroute == "" {
+            if hs.has_any(id) && !id.is_test_handler() {
                 return Err(anyhow::Error::new(MuxProtoError::HandlerAlreadyExists));
             }
             hs.streams[id.0 as usize] = Some(Arc::new(h));
             return Ok(());
         }
-        let subID = makeSubHandlerID(id, &h.Subroute);
-        if hs.hasSubhandler(subID) && !id.isTestHandler() {
+        let sub_id = make_sub_handler_id(id, &h.subroute);
+        if hs.has_subhandler(sub_id) && !id.is_test_handler() {
             return Err(anyhow::Error::new(MuxProtoError::HandlerAlreadyExists));
         }
         let h = Arc::new(h);
-        hs.subStreams.insert(subID, h.clone());
+        hs.sub_streams.insert(sub_id, h.clone());
         // Copy so clients can also pick it up for other subpaths.
-        hs.subStreams.insert(makeZeroSubHandlerID(id), h);
+        hs.sub_streams.insert(make_zero_sub_handler_id(id), h);
         Ok(())
     }
 
     // HostName returns the name of the local host.
-    pub fn HostName(&self) -> String {
+    pub fn host_name(&self) -> String {
         self.local.clone()
     }
 
     // Targets returns the names of all remote targets.
-    pub fn Targets(&self) -> Vec<String> {
+    pub fn targets(&self) -> Vec<String> {
         let mut res = vec![];
         for k in self.targets.keys() {
             res.push(k.clone());
@@ -102,18 +102,18 @@ impl Manager {
     // debugMsg should *only* be used by tests.
     //
     //lint:ignore U1000 This is used by tests.
-    pub fn debugMsg(&self, d: debugMsg, args: &[DebugArg]) {
+    pub fn debug_msg(&self, d: DebugMsg, args: &[DebugArg]) {
         for c in self.targets.values() {
-            c.debugMsg(d, args);
+            c.debug_msg(d, args);
         }
     }
 
     // ConnStats returns the connection statistics for all connections.
-    pub fn ConnStats(&self) -> crate::admin_types::RPCMetrics {
+    pub fn conn_stats(&self) -> crate::admin_types::RPCMetrics {
         let mut res = crate::admin_types::RPCMetrics::default();
         for c in self.targets.values() {
-            let t = c.Stats();
-            res.Merge(&t);
+            let t = c.stats();
+            res.merge(&t);
         }
         res
     }

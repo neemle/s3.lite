@@ -38,8 +38,8 @@ fn is_v13(buf: &[u8]) -> bool {
 /// check_xl_meta decodes buf, re-marshals every version, re-computes every header (signature) and, for
 /// current-format files, re-encodes the whole container. Every comparison is on bytes.
 fn check_xl_meta(label: &str, buf: &[u8]) -> Stats {
-    let mut x = xlMetaV2::default();
-    x.Load(buf).unwrap_or_else(|e| panic!("{}: Load failed: {:#}", label, e));
+    let mut x = XlMetaV2::default();
+    x.load(buf).unwrap_or_else(|e| panic!("{}: Load failed: {:#}", label, e));
     let mut st = Stats { versions: x.versions.len(), ..Default::default() };
     if is_v13(buf) && buf.len() > 20 {
         st.header_ver = buf[13];
@@ -47,16 +47,16 @@ fn check_xl_meta(label: &str, buf: &[u8]) -> Stats {
     }
     for (i, sv) in x.versions.iter().enumerate() {
         // Decode the per-version msgp body with the 1:1 ported codec.
-        let mut v = xlMetaV2Version::default();
-        let rest = v.UnmarshalMsg(&sv.meta).unwrap_or_else(|e| panic!("{} v{}: UnmarshalMsg: {:#}", label, i, e));
+        let mut v = XlMetaV2Version::default();
+        let rest = v.unmarshal_msg(&sv.meta).unwrap_or_else(|e| panic!("{} v{}: UnmarshalMsg: {:#}", label, i, e));
         assert!(rest.is_empty(), "{} v{}: {} trailing bytes after version body", label, i, rest.len());
-        match v.Type {
-            t if t == ObjectType => st.objects += 1,
-            t if t == DeleteType => st.deletes += 1,
+        match v.type_ {
+            t if t == OBJECT_TYPE => st.objects += 1,
+            t if t == DELETE_TYPE => st.deletes += 1,
             _ => st.legacy += 1,
         }
         // (b) re-encode: byte identical to what Go wrote.
-        let again = v.MarshalMsg(Vec::new()).unwrap_or_else(|e| panic!("{} v{}: MarshalMsg: {:#}", label, i, e));
+        let again = v.marshal_msg(Vec::new()).unwrap_or_else(|e| panic!("{} v{}: MarshalMsg: {:#}", label, i, e));
         if again != sv.meta {
             // Versions written before the `v` (WrittenByVersion) key existed lack it; the current Go encoder always
             // writes `v`, so the only legitimate difference is the trailing `"v": 0` and one more map entry.
@@ -66,33 +66,33 @@ fn check_xl_meta(label: &str, buf: &[u8]) -> Stats {
         // The header carries Signature = xxh64(msgp bytes) ^ deterministic map hashes: recomputing it from the
         // decoded struct must give what Go stored (headers of format v2 predate EcN/EcM and store 0/0).
         let mut want = v.header();
-        if sv.header.EcN == 0 && sv.header.EcM == 0 {
-            want.EcN = 0;
-            want.EcM = 0;
+        if sv.header.ec_n == 0 && sv.header.ec_m == 0 {
+            want.ec_n = 0;
+            want.ec_m = 0;
         }
         assert_eq!(want, sv.header, "{} v{}: recomputed header/signature differs from the stored one", label, i);
         // And the header tuple itself must round trip.
-        let hb = sv.header.MarshalMsg(Vec::new()).unwrap();
-        let mut h2 = xlMetaV2VersionHeader::default();
-        let hrest = h2.UnmarshalMsg(&hb).unwrap();
+        let hb = sv.header.marshal_msg(Vec::new()).unwrap();
+        let mut h2 = XlMetaV2VersionHeader::default();
+        let hrest = h2.unmarshal_msg(&hb).unwrap();
         assert!(hrest.is_empty());
         assert_eq!(h2, sv.header, "{} v{}: header tuple round trip", label, i);
         // The version must convert to a FileInfo (exercises the typed accessors).
-        v.ToFileInfo("bucket", "obj", true).unwrap_or_else(|e| panic!("{} v{}: ToFileInfo: {:#}", label, i, e));
+        v.to_file_info("bucket", "obj", true).unwrap_or_else(|e| panic!("{} v{}: ToFileInfo: {:#}", label, i, e));
     }
     // The container header says which header/meta formats it carries: the current Go writer always emits header
     // format 3 (7-field tuples) and meta format 3, so only files already in that format re-encode byte for byte.
     // Older ones (header format 2 has 5 fields, no EcN/EcM) are upgraded on save, by Go as well.
     if is_v13(buf) && buf.len() > 20 && buf[13] == 3 && buf[14] == 3 {
-        let out = x.AppendTo(Vec::new()).unwrap_or_else(|e| panic!("{}: AppendTo: {:#}", label, e));
+        let out = x.append_to(Vec::new()).unwrap_or_else(|e| panic!("{}: AppendTo: {:#}", label, e));
         assert_eq!(out.len(), buf.len(), "{}: container length", label);
         assert!(out == buf, "{}: re-encoded container differs from the Go bytes", label);
         st.exact_containers += 1;
     } else {
         // Older formats are rewritten as v1.3 on save: the rewritten file must load to the same versions.
-        let out = x.AppendTo(Vec::new()).unwrap();
-        let mut y = xlMetaV2::default();
-        y.Load(&out).unwrap();
+        let out = x.append_to(Vec::new()).unwrap();
+        let mut y = XlMetaV2::default();
+        y.load(&out).unwrap();
         assert_eq!(y.versions.len(), x.versions.len(), "{}: versions after upgrade", label);
         for (a, b) in x.versions.iter().zip(y.versions.iter()) {
             assert_eq!(a.header, b.header, "{}: header after upgrade", label);
@@ -148,8 +148,8 @@ fn golden_testdata_xlmeta_decode_reencode() {
 fn golden_corrupt_xlmeta_does_not_panic() {
     // Go uses this file to prove the loader fails cleanly; the Rust loader must not panic either.
     let data = gunzip(&read(&testdata("xl.meta-corrupt.gz")));
-    let mut x = xlMetaV2::default();
-    let r = x.Load(&data);
+    let mut x = XlMetaV2::default();
+    let r = x.load(&data);
     eprintln!("corrupt xl.meta ({} bytes): Load -> {}", data.len(), match &r {
         Ok(_) => "Ok".to_string(),
         Err(e) => format!("Err({:#})", e),

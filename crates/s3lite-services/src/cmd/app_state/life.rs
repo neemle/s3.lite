@@ -20,10 +20,10 @@ s3lite_state::state_struct! {
 });
         /// Time when the server is started.
         /// Was `static globalBootTime`.
-        pub boot_time: LazyLock<SystemTime> = LazyLock::new(|| SystemTime::from(UTCNow()));
+        pub boot_time: LazyLock<SystemTime> = LazyLock::new(|| SystemTime::from(utc_now()));
         /// `_S3LITE_DRIVE_ACTIVE_MONITORING`: probe drive writability in the background (read once from the environment).
         /// Was `static globalDriveMonitoring`.
-        pub drive_monitoring: LazyLock<bool> = LazyLock::new(|| crate::pkg::env::Get("_S3LITE_DRIVE_ACTIVE_MONITORING", crate::internal::config::EnableOn) == crate::internal::config::EnableOn);
+        pub drive_monitoring: LazyLock<bool> = LazyLock::new(|| crate::pkg::env::get_value("_S3LITE_DRIVE_ACTIVE_MONITORING", crate::internal::config::ENABLE_ON) == crate::internal::config::ENABLE_ON);
         /// `_S3LITE_VEEAM_FORCE_SC` overrides the storage class returned by the backend if it is non-standard and a
         /// Veeam client is detected by its User Agent (read once from the environment).
         /// Was `static globalVeeamForceSC`.
@@ -48,9 +48,9 @@ s3lite_state::state_struct! {
         /// Was `static globalServiceFreezeMu`.
         pub service_freeze_mu: PLMutex<()> = PLMutex::new(());
         /// Was `static globalServiceSignalCh`.
-        pub service_signal_ch: LazyLock<serviceSignalCh> = LazyLock::new(|| {
+        pub service_signal_ch: LazyLock<ServiceSignalCh> = LazyLock::new(|| {
     let (tx, rx) = tokio::sync::mpsc::channel(1);
-    serviceSignalCh { tx, rx: tokio::sync::Mutex::new(rx) }
+    ServiceSignalCh { tx, rx: tokio::sync::Mutex::new(rx) }
 });
     }
 }

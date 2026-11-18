@@ -10,24 +10,24 @@ pub use s3lite_ports::cmd::warm_backend::*;
 
 /// newWarmBackend instantiates the tier type specific WarmBackend, runs
 /// checkWarmBackend on it.
-pub async fn newWarmBackend(repl: &ReplState, tier: admin_types::TierConfig, probe: bool) -> Result<Box<dyn WarmBackend>> {
-    let d: Result<Box<dyn WarmBackend>> = if tier.Type == admin_types::S3 {
-        newWarmBackendS3(repl, tier.S3.clone().unwrap(), &tier.Name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
-    } else if tier.Type == admin_types::Azure {
-        newWarmBackendAzure(tier.Azure.clone().unwrap(), &tier.Name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
-    } else if tier.Type == admin_types::GCS {
-        newWarmBackendGCS(tier.GCS.clone().unwrap(), &tier.Name).await.map(|b| Box::new(b) as Box<dyn WarmBackend>)
-    } else if tier.Type == admin_types::Srv {
-        newWarmBackendSrv(repl, tier.Srv.clone().unwrap(), &tier.Name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
+pub async fn new_warm_backend(repl: &ReplState, tier: admin_types::TierConfig, probe: bool) -> Result<Box<dyn WarmBackend>> {
+    let d: Result<Box<dyn WarmBackend>> = if tier.type_ == admin_types::S3 {
+        new_warm_backend_s3(repl, tier.s3.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
+    } else if tier.type_ == admin_types::AZURE {
+        new_warm_backend_azure(tier.azure.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
+    } else if tier.type_ == admin_types::GCS {
+        new_warm_backend_gcs(tier.gcs.clone().unwrap(), &tier.name).await.map(|b| Box::new(b) as Box<dyn WarmBackend>)
+    } else if tier.type_ == admin_types::SRV {
+        new_warm_backend_srv(repl, tier.srv.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
     } else {
-        return Err(anyhow::Error::new(errTierTypeUnsupported.clone()));
+        return Err(anyhow::Error::new(ERR_TIER_TYPE_UNSUPPORTED.clone()));
     };
-    let Ok(d) = d.inspect_err(|err| tierLogIf(&GlobalContext, err, &[])) else {
-        return Err(anyhow::Error::new(errTierInvalidConfig.clone()));
+    let Ok(d) = d.inspect_err(|err| tier_log_if(&GLOBAL_CONTEXT, err, &[])) else {
+        return Err(anyhow::Error::new(ERR_TIER_INVALID_CONFIG.clone()));
     };
 
     if probe {
-        checkWarmBackend(&*d).await?;
+        check_warm_backend(&*d).await?;
     }
 
     Ok(d)

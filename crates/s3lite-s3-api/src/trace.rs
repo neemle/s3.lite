@@ -10,13 +10,13 @@ use std::time::Duration;
 
 /// Is anybody tracing S3 calls?
 pub(crate) fn wanted(call: &Call) -> bool {
-    call.state.tele.trace.NumSubscribers(admin_types::TraceS3) > 0
+    call.state.tele.trace.num_subscribers(admin_types::TRACE_S3) > 0
 }
 
 /// Publishes the event of the request.
 pub(crate) fn publish(call: &Call, resp_headers: &HeaderMap, ended: &Ended) {
     if wanted(call) {
-        call.state.tele.trace.Publish(info(call, resp_headers, ended));
+        call.state.tele.trace.publish(info(call, resp_headers, ended));
     }
 }
 
@@ -26,21 +26,21 @@ fn info(call: &Call, resp_headers: &HeaderMap, ended: &Ended) -> admin_types::Tr
     xhttp::hdr::set(&mut req_headers, "Host", &head.host);
     let in_bytes = header_bytes(&req_headers) + ended.in_bytes as isize;
     let latency = call.clock.elapsed();
-    let path = if head.url.RawPath.is_empty() { head.url.Path.clone() } else { head.url.RawPath.clone() };
+    let path = if head.url.raw_path.is_empty() { head.url.path.clone() } else { head.url.raw_path.clone() };
     let http = admin_types::TraceHTTPStats {
-        ReqInfo: request_info(call, req_headers, &path),
-        RespInfo: response_info(resp_headers, ended),
-        CallStats: call_stats(in_bytes, ended, latency),
+        req_info: request_info(call, req_headers, &path),
+        resp_info: response_info(resp_headers, ended),
+        call_stats: call_stats(in_bytes, ended, latency),
     };
     admin_types::TraceInfo {
-        TraceType: admin_types::TraceS3,
-        FuncName: format!("s3.{}", call.api()),
-        NodeName: node_name(call),
-        Time: call.started,
-        Duration: latency,
-        Path: path,
-        Bytes: in_bytes as i64 + ended.out_bytes as i64,
-        HTTP: Some(http),
+        trace_type: admin_types::TRACE_S3,
+        func_name: format!("s3.{}", call.api()),
+        node_name: node_name(call),
+        time: call.started,
+        duration: latency,
+        path: path,
+        bytes: in_bytes as i64 + ended.out_bytes as i64,
+        http: Some(http),
         ..Default::default()
     }
 }
@@ -48,32 +48,32 @@ fn info(call: &Call, resp_headers: &HeaderMap, ended: &Ended) -> admin_types::Tr
 fn request_info(call: &Call, headers: HeaderMap, path: &str) -> admin_types::TraceRequestInfo {
     let head = &call.head;
     admin_types::TraceRequestInfo {
-        Time: call.started,
-        Proto: "HTTP/1.1".to_string(),
-        Method: head.method.to_string(),
-        RawQuery: head.url.RawQuery.clone(),
-        Client: handlers::GetSourceIP(&head.source()),
-        Headers: headers,
-        Path: path.to_string(),
+        time: call.started,
+        proto: "HTTP/1.1".to_string(),
+        method: head.method.to_string(),
+        raw_query: head.url.raw_query.clone(),
+        client: handlers::get_source_ip(&head.source()),
+        headers: headers,
+        path: path.to_string(),
         ..Default::default()
     }
 }
 
 fn response_info(headers: &HeaderMap, ended: &Ended) -> admin_types::TraceResponseInfo {
     admin_types::TraceResponseInfo {
-        Time: s3lite_time::Timestamp::now(),
-        Headers: headers.clone(),
-        StatusCode: i32::from(ended.status),
+        time: s3lite_time::Timestamp::now(),
+        headers: headers.clone(),
+        status_code: i32::from(ended.status),
         ..Default::default()
     }
 }
 
 fn call_stats(in_bytes: isize, ended: &Ended, latency: Duration) -> admin_types::TraceCallStats {
     admin_types::TraceCallStats {
-        Latency: latency,
-        InputBytes: in_bytes,
-        OutputBytes: ended.out_bytes as isize,
-        TimeToFirstByte: ended.ttfb,
+        latency: latency,
+        input_bytes: in_bytes,
+        output_bytes: ended.out_bytes as isize,
+        time_to_first_byte: ended.ttfb,
         ..Default::default()
     }
 }

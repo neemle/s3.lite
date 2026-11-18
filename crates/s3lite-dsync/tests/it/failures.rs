@@ -7,12 +7,12 @@ fn uids(v: &[&str]) -> Vec<String> {
     v.iter().map(std::string::ToString::to_string).collect()
 }
 
-fn release_target(tolerance: isize, isReadLock: bool) -> ReleaseTarget {
-    ReleaseTarget { owner: "o".to_string(), isReadLock, names: uids(&["r"]), tolerance }
+fn release_target(tolerance: isize, is_read_lock: bool) -> ReleaseTarget {
+    ReleaseTarget { owner: "o".to_string(), is_read_lock, names: uids(&["r"]), tolerance }
 }
 
 fn args(uid: &str) -> LockArgs {
-    LockArgs { UID: uid.to_string(), Resources: uids(&["r"]), Owner: "o".to_string(), ..Default::default() }
+    LockArgs { uid: uid.to_string(), resources: uids(&["r"]), owner: "o".to_string(), ..Default::default() }
 }
 
 #[tokio::test(start_paused = true)]
@@ -22,71 +22,71 @@ async fn lockers_that_error_count_as_refusals() {
     ls[1].fail("RLock");
     let ds = dsync_of(&ls);
     let w = mutex(&ds, &["r"]);
-    assert!(w.GetLock(token(), None, "w", "s", within(300)).await, "one erroring locker is tolerated");
-    w.Unlock(token());
+    assert!(w.get_lock(token(), None, "w", "s", within(300)).await, "one erroring locker is tolerated");
+    w.unlock_exclusive(token());
     settle().await;
     ls[1].fail("Lock");
-    assert!(!w.GetLock(token(), None, "w", "s", within(300)).await, "two erroring lockers are not");
+    assert!(!w.get_lock(token(), None, "w", "s", within(300)).await, "two erroring lockers are not");
     let r = mutex(&ds, &["r"]);
-    assert!(r.GetRLock(token(), None, "r", "s", within(300)).await, "read path: one erroring locker is tolerated");
+    assert!(r.get_r_lock(token(), None, "r", "s", within(300)).await, "read path: one erroring locker is tolerated");
 }
 
 #[test]
 fn quorum_predicate_counts_granted_uids() {
-    assert!(checkQuorumLocked(&uids(&["a", "", "c"]), 2));
-    assert!(!checkQuorumLocked(&uids(&["a", "", "c"]), 3));
-    assert!(checkQuorumLocked(&uids(&["", "", ""]), 0));
-    assert!(!checkQuorumLocked(&[], 1));
+    assert!(check_quorum_locked(&uids(&["a", "", "c"]), 2));
+    assert!(!check_quorum_locked(&uids(&["a", "", "c"]), 3));
+    assert!(check_quorum_locked(&uids(&["", "", ""]), 0));
+    assert!(!check_quorum_locked(&[], 1));
 }
 
 #[test]
 fn failed_unlock_predicate_is_stricter_for_an_even_split() {
     // 3 lockers, tolerance 1: more than one leftover lock is a failure
-    assert!(!checkFailedUnlocks(&uids(&["a", "", ""]), 1));
-    assert!(checkFailedUnlocks(&uids(&["a", "b", ""]), 1));
+    assert!(!check_failed_unlocks(&uids(&["a", "", ""]), 1));
+    assert!(check_failed_unlocks(&uids(&["a", "b", ""]), 1));
     // 4 lockers, tolerance 2 (exactly half): two leftovers already fail
-    assert!(!checkFailedUnlocks(&uids(&["a", "", "", ""]), 2));
-    assert!(checkFailedUnlocks(&uids(&["a", "b", "", ""]), 2));
-    assert!(!checkFailedUnlocks(&uids(&["", "", "", ""]), 2));
+    assert!(!check_failed_unlocks(&uids(&["a", "", "", ""]), 2));
+    assert!(check_failed_unlocks(&uids(&["a", "b", "", ""]), 2));
+    assert!(!check_failed_unlocks(&uids(&["", "", "", ""]), 2));
 }
 
 #[tokio::test(start_paused = true)]
 async fn release_all_clears_what_was_released_and_reports_sufficiency() {
     let ls = lockers(3);
     for l in &ls {
-        assert!(l.Lock(token(), args("u")).await.unwrap());
+        assert!(l.lock_exclusive(token(), args("u")).await.unwrap());
     }
     let ds = dsync_of(&ls);
     let s = slots(&ls);
     let mut locks = uids(&["u", "u", "u"]);
     ls[2].fail("Unlock");
-    assert!(releaseAll(&token(), &ds, &mut locks, &s, &release_target(1, false)).await, "one leftover is tolerated");
+    assert!(release_all(&token(), &ds, &mut locks, &s, &release_target(1, false)).await, "one leftover is tolerated");
     assert_eq!(locks, uids(&["", "", "u"]), "only the failed locker keeps its marker");
     ls[1].fail("Unlock");
     let mut locks = uids(&["", "u", "u"]);
-    assert!(!releaseAll(&token(), &ds, &mut locks, &s, &release_target(1, false)).await, "two leftovers are not");
+    assert!(!release_all(&token(), &ds, &mut locks, &s, &release_target(1, false)).await, "two leftovers are not");
     assert_eq!(ls.iter().map(|l| l.holders("r")).sum::<usize>(), 1, "nothing more was released");
 }
 
 #[tokio::test(start_paused = true)]
 async fn send_release_reports_each_failure_mode() {
     let l = MemLocker::new("n");
-    let ds = dsync_slots(vec![], DefaultTimeouts);
+    let ds = dsync_slots(vec![], DEFAULT_TIMEOUTS);
     let some: Slot = Some(l.clone());
     let names = uids(&["r"]);
-    assert!(!sendRelease(&token(), &ds, &None, "u", &release_target(0, false)).await, "missing locker");
-    assert!(!sendRelease(&token(), &ds, &some, "", &release_target(0, false)).await, "nothing was granted");
+    assert!(!send_release(&token(), &ds, &None, "u", &release_target(0, false)).await, "missing locker");
+    assert!(!send_release(&token(), &ds, &some, "", &release_target(0, false)).await, "nothing was granted");
     assert_eq!(l.calls("Unlock"), 0);
     l.fail("Unlock");
     l.fail("RUnlock");
-    assert!(!sendRelease(&token(), &ds, &some, "u", &release_target(0, false)).await, "Unlock error");
-    assert!(!sendRelease(&token(), &ds, &some, "u", &release_target(0, true)).await, "RUnlock error");
+    assert!(!send_release(&token(), &ds, &some, "u", &release_target(0, false)).await, "Unlock error");
+    assert!(!send_release(&token(), &ds, &some, "u", &release_target(0, true)).await, "RUnlock error");
     l.heal("Unlock");
     l.heal("RUnlock");
-    assert!(sendRelease(&token(), &ds, &some, "u", &release_target(0, false)).await, "an unknown uid is still a success");
-    assert!(sendRelease(&token(), &ds, &some, "u", &release_target(0, true)).await);
+    assert!(send_release(&token(), &ds, &some, "u", &release_target(0, false)).await, "an unknown uid is still a success");
+    assert!(send_release(&token(), &ds, &some, "u", &release_target(0, true)).await);
     let a = l.last_args("RUnlock").unwrap();
-    assert_eq!((a.UID.as_str(), a.Owner.as_str(), a.Resources.clone()), ("u", "o", names));
+    assert_eq!((a.uid.as_str(), a.owner.as_str(), a.resources.clone()), ("u", "o", names));
 }
 
 #[tokio::test(start_paused = true)]
@@ -96,7 +96,7 @@ async fn lock_resets_the_marker_array_and_fills_it_by_index() {
     let ds = dsync_of(&ls);
     let mut locks = uids(&["stale", "stale", "stale"]);
     let names = uids(&["r"]);
-    let attempt = LockAttempt { req: LockRequest { id: "u", source: "s", isReadLock: false }, tolerance: 1, quorum: 2, names: &names };
+    let attempt = LockAttempt { req: LockRequest { id: "u", source: "s", is_read_lock: false }, tolerance: 1, quorum: 2, names: &names };
     let ok = lock(&token(), &ds, &mut locks, &attempt).await;
     assert!(ok);
     assert_eq!(locks, uids(&["u", "", "u"]), "index 1 failed, the others carry the uid");
@@ -104,10 +104,10 @@ async fn lock_resets_the_marker_array_and_fills_it_by_index() {
 
 #[test]
 fn granted_is_locked_only_with_a_uid() {
-    assert!(Granted { index: 0, lockUID: "x".into() }.isLocked());
-    assert!(!Granted::default().isLocked());
-    assert!(isLocked("x"));
-    assert!(!isLocked(""));
+    assert!(Granted { index: 0, lock_uid: "x".into() }.is_locked());
+    assert!(!Granted::default().is_locked());
+    assert!(is_locked("x"));
+    assert!(!is_locked(""));
 }
 
 #[test]
@@ -115,12 +115,12 @@ fn dsync_hands_out_the_current_lockers_on_every_call() {
     let ls = lockers(2);
     let all: Arc<std::sync::Mutex<Vec<Slot>>> = Arc::new(std::sync::Mutex::new(slots(&ls)));
     let view = all.clone();
-    let ds = Dsync { GetLockers: Arc::new(move || (view.lock().unwrap().clone(), "me".to_string())), Timeouts: DefaultTimeouts };
-    assert_eq!((ds.GetLockers)().0.len(), 2);
+    let ds = Dsync { get_lockers: Arc::new(move || (view.lock().unwrap().clone(), "me".to_string())), timeouts: DEFAULT_TIMEOUTS };
+    assert_eq!((ds.get_lockers)().0.len(), 2);
     all.lock().unwrap().pop();
-    let (now, owner) = (ds.GetLockers)();
+    let (now, owner) = (ds.get_lockers)();
     assert_eq!((now.len(), owner.as_str()), (1, "me"));
-    assert_eq!(now[0].as_ref().unwrap().String(), "node-0");
-    assert!(now[0].as_ref().unwrap().IsOnline() && now[0].as_ref().unwrap().IsLocal());
-    assert!(now[0].as_ref().unwrap().Close().is_ok());
+    assert_eq!(now[0].as_ref().unwrap().string(), "node-0");
+    assert!(now[0].as_ref().unwrap().is_online() && now[0].as_ref().unwrap().is_local());
+    assert!(now[0].as_ref().unwrap().close().is_ok());
 }

@@ -29,27 +29,27 @@ use std::sync::OnceLock;
 pub mod jwtgo {
     use super::*;
 
-    pub const ValidationErrorMalformed: u32 = 1 << 0;
-    pub const ValidationErrorUnverifiable: u32 = 1 << 1;
-    pub const ValidationErrorSignatureInvalid: u32 = 1 << 2;
-    pub const ValidationErrorAudience: u32 = 1 << 3;
-    pub const ValidationErrorExpired: u32 = 1 << 4;
-    pub const ValidationErrorIssuedAt: u32 = 1 << 5;
-    pub const ValidationErrorIssuer: u32 = 1 << 6;
-    pub const ValidationErrorNotValidYet: u32 = 1 << 7;
-    pub const ValidationErrorId: u32 = 1 << 8;
-    pub const ValidationErrorClaimsInvalid: u32 = 1 << 9;
+    pub const VALIDATION_ERROR_MALFORMED: u32 = 1 << 0;
+    pub const VALIDATION_ERROR_UNVERIFIABLE: u32 = 1 << 1;
+    pub const VALIDATION_ERROR_SIGNATURE_INVALID: u32 = 1 << 2;
+    pub const VALIDATION_ERROR_AUDIENCE: u32 = 1 << 3;
+    pub const VALIDATION_ERROR_EXPIRED: u32 = 1 << 4;
+    pub const VALIDATION_ERROR_ISSUED_AT: u32 = 1 << 5;
+    pub const VALIDATION_ERROR_ISSUER: u32 = 1 << 6;
+    pub const VALIDATION_ERROR_NOT_VALID_YET: u32 = 1 << 7;
+    pub const VALIDATION_ERROR_ID: u32 = 1 << 8;
+    pub const VALIDATION_ERROR_CLAIMS_INVALID: u32 = 1 << 9;
 
     #[derive(Debug, Clone)]
     pub struct ValidationError {
-        pub Inner: Option<String>,
-        pub Errors: u32,
+        pub inner: Option<String>,
+        pub errors: u32,
         pub text: String,
     }
 
     impl std::fmt::Display for ValidationError {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            if let Some(inner) = &self.Inner {
+            if let Some(inner) = &self.inner {
                 return write!(f, "{}", inner);
             }
             if !self.text.is_empty() {
@@ -60,34 +60,34 @@ pub mod jwtgo {
     }
     impl std::error::Error for ValidationError {}
 
-    pub fn NewValidationError(errorText: &str, errorFlags: u32) -> ValidationError {
+    pub fn new_validation_error(error_text: &str, error_flags: u32) -> ValidationError {
         ValidationError {
-            Inner: None,
-            Errors: errorFlags,
-            text: errorText.to_string(),
+            inner: None,
+            errors: error_flags,
+            text: error_text.to_string(),
         }
     }
 
-    pub fn ErrSignatureInvalid() -> anyhow::Error {
+    pub fn err_signature_invalid() -> anyhow::Error {
         anyhow!("signature is invalid")
     }
 
     #[derive(Debug, Clone, Default, Serialize, Deserialize)]
     pub struct StandardClaims {
         #[serde(rename = "aud", default)]
-        pub Audience: String,
+        pub audience: String,
         #[serde(rename = "exp", default)]
-        pub ExpiresAt: i64,
+        pub expires_at: i64,
         #[serde(rename = "jti", default)]
-        pub Id: String,
+        pub id: String,
         #[serde(rename = "iat", default)]
-        pub IssuedAt: i64,
+        pub issued_at: i64,
         #[serde(rename = "iss", default)]
-        pub Issuer: String,
+        pub issuer: String,
         #[serde(rename = "nbf", default)]
-        pub NotBefore: i64,
+        pub not_before: i64,
         #[serde(rename = "sub", default)]
-        pub Subject: String,
+        pub subject: String,
     }
 
     /// unix_now - current time as Unix seconds (0 if the clock is before the epoch).
@@ -104,28 +104,28 @@ pub mod jwtgo {
             return Ok(());
         }
         // only the three time flags can be set here; the last one is the remaining case
-        let text = if errs & ValidationErrorExpired != 0 {
+        let text = if errs & VALIDATION_ERROR_EXPIRED != 0 {
             "Token is expired"
-        } else if errs & ValidationErrorIssuedAt != 0 {
+        } else if errs & VALIDATION_ERROR_ISSUED_AT != 0 {
             "Token used before issued"
         } else {
             "Token is not valid yet"
         };
-        Err(anyhow::Error::new(NewValidationError(text, errs)))
+        Err(anyhow::Error::new(new_validation_error(text, errs)))
     }
 
     impl StandardClaims {
-        pub fn Valid(&self) -> Result<()> {
+        pub fn valid(&self) -> Result<()> {
             let now = unix_now();
             let mut errs = 0u32;
-            if self.ExpiresAt != 0 && now > self.ExpiresAt {
-                errs |= ValidationErrorExpired;
+            if self.expires_at != 0 && now > self.expires_at {
+                errs |= VALIDATION_ERROR_EXPIRED;
             }
-            if self.IssuedAt != 0 && now < self.IssuedAt {
-                errs |= ValidationErrorIssuedAt;
+            if self.issued_at != 0 && now < self.issued_at {
+                errs |= VALIDATION_ERROR_ISSUED_AT;
             }
-            if self.NotBefore != 0 && now < self.NotBefore {
-                errs |= ValidationErrorNotValidYet;
+            if self.not_before != 0 && now < self.not_before {
+                errs |= VALIDATION_ERROR_NOT_VALID_YET;
             }
             validation_outcome(errs)
         }
@@ -133,18 +133,18 @@ pub mod jwtgo {
 
     pub type MapClaims = serde_json::Map<String, serde_json::Value>;
 
-    pub fn MapClaimsValid(c: &MapClaims) -> Result<()> {
+    pub fn map_claims_valid(c: &MapClaims) -> Result<()> {
         let now = unix_now();
         let claim = |key: &str| c.get(key).and_then(serde_json::Value::as_f64).map(|f| f as i64);
         let mut errs = 0u32;
         if claim("exp").is_some_and(|exp| now > exp) {
-            errs |= ValidationErrorExpired;
+            errs |= VALIDATION_ERROR_EXPIRED;
         }
         if claim("iat").is_some_and(|iat| now < iat) {
-            errs |= ValidationErrorIssuedAt;
+            errs |= VALIDATION_ERROR_ISSUED_AT;
         }
         if claim("nbf").is_some_and(|nbf| now < nbf) {
-            errs |= ValidationErrorNotValidYet;
+            errs |= VALIDATION_ERROR_NOT_VALID_YET;
         }
         validation_outcome(errs)
     }
@@ -178,7 +178,7 @@ pub mod jsonparser {
     }
 
     // value passed to callback: string contents for strings (already unescaped), raw JSON otherwise.
-    pub fn ObjectEach<F>(data: &[u8], mut callback: F) -> Result<()>
+    pub fn object_each<F>(data: &[u8], mut callback: F) -> Result<()>
     where
         F: FnMut(&[u8], &[u8], ValueType, usize) -> Result<()>,
     {
@@ -197,16 +197,16 @@ pub mod jsonparser {
         Ok(())
     }
 
-    pub fn ParseString(b: &[u8]) -> Result<String> {
+    pub fn parse_string(b: &[u8]) -> Result<String> {
         Ok(String::from_utf8(b.to_vec())?)
     }
 
-    pub fn ParseInt(b: &[u8]) -> Result<i64> {
+    pub fn parse_int(b: &[u8]) -> Result<i64> {
         let s = std::str::from_utf8(b)?;
         Ok(s.parse::<i64>()?)
     }
 
-    pub fn Get(data: &[u8], key: &str) -> Result<(Vec<u8>, ValueType, usize)> {
+    pub fn get_value(data: &[u8], key: &str) -> Result<(Vec<u8>, ValueType, usize)> {
         let v: serde_json::Value = serde_json::from_slice(data)?;
         match v.get(key) {
             None => bail!("Key path not found"),
@@ -232,22 +232,22 @@ pub(crate) enum CryptoHash {
 // SigningMethodHMAC - Implements the HMAC-SHA family of signing methods signing methods
 // Expects key type of []byte for both signing and validation
 pub struct SigningMethodHMAC {
-    pub Name: String,
-    pub(crate) Hash: CryptoHash,
+    pub name: String,
+    pub(crate) hash: CryptoHash,
 }
 
-pub static SigningMethodHS512: OnceLock<&'static SigningMethodHMAC> = OnceLock::new();
+pub static SIGNING_METHOD_HS512: OnceLock<&'static SigningMethodHMAC> = OnceLock::new();
 
-pub const base64BufferSize: usize = 64 * 1024;
+pub const BASE64_BUFFER_SIZE: usize = 64 * 1024;
 
 // TODO(port): Go uses package init(); here lazily initialised on first use.
-pub static base64BufPool: OnceLock<bpool::Pool<Box<Vec<u8>>>> = OnceLock::new();
-pub static hmacSigners: OnceLock<Vec<SigningMethodHMAC>> = OnceLock::new();
+pub static BASE64_BUF_POOL: OnceLock<bpool::Pool<Box<Vec<u8>>>> = OnceLock::new();
+pub static HMAC_SIGNERS: OnceLock<Vec<SigningMethodHMAC>> = OnceLock::new();
 
 pub fn init() {
-    let _ = base64BufPool.set(bpool::Pool {
-        New: Some(Box::new(|| {
-            let buf = vec![0u8; base64BufferSize];
+    let _ = BASE64_BUF_POOL.set(bpool::Pool {
+        new: Some(Box::new(|| {
+            let buf = vec![0u8; BASE64_BUFFER_SIZE];
             Box::new(buf)
         })),
         ..Default::default()
@@ -255,23 +255,23 @@ pub fn init() {
 
     let signers = vec![
         SigningMethodHMAC {
-            Name: "HS256".to_string(),
-            Hash: CryptoHash::SHA256,
+            name: "HS256".to_string(),
+            hash: CryptoHash::SHA256,
         },
         SigningMethodHMAC {
-            Name: "HS384".to_string(),
-            Hash: CryptoHash::SHA384,
+            name: "HS384".to_string(),
+            hash: CryptoHash::SHA384,
         },
         SigningMethodHMAC {
-            Name: "HS512".to_string(),
-            Hash: CryptoHash::SHA512,
+            name: "HS512".to_string(),
+            hash: CryptoHash::SHA512,
         },
     ];
-    let _ = hmacSigners.set(signers);
+    let _ = HMAC_SIGNERS.set(signers);
 }
 
 pub(super) fn ensure_init() {
-    if hmacSigners.get().is_none() {
+    if HMAC_SIGNERS.get().is_none() {
         init();
     }
 }

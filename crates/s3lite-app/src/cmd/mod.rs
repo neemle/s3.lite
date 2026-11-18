@@ -15,8 +15,8 @@ use s3lite_types::reloc::{
     erasure::*, hostnet::*, layout::*,
 };
 use s3lite_kernel::domain::kernel::hostaddr::*;
-use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
-use s3lite_kernel::domain::kernel::global_context::GlobalContext;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 // The application and inbound layers (the whole `cmd` namespace of s3lite-services is part of s3lite-api's).
 use s3lite_api::cmd::*;
 

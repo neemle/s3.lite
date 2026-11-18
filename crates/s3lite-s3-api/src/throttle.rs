@@ -10,8 +10,8 @@ use axum::extract::{Extension, Request};
 use axum::middleware::Next;
 use axum::response::Response;
 use http::HeaderValue;
-use s3lite_services::cmd::{globalObjectPerfUserMetadata, AppState};
-use s3lite_types::reloc::api_errors::ErrTooManyRequests;
+use s3lite_services::cmd::{GLOBAL_OBJECT_PERF_USER_METADATA, AppState};
+use s3lite_types::reloc::api_errors::ERR_TOO_MANY_REQUESTS;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::OwnedSemaphorePermit;
@@ -24,20 +24,20 @@ const REQUESTS_DEADLINE: Duration = Duration::from_secs(10);
 /// The middleware: the request counts as incoming for the statistics, then waits for the thaw and for a slot.
 pub(crate) async fn throttle(Extension(call): Extension<SharedCall>, req: Request, next: Next) -> Response {
     let state = call.state;
-    state.tele.http_stats.incS3RequestsIncoming();
-    if !req.headers().contains_key(globalObjectPerfUserMetadata) {
+    state.tele.http_stats.inc_s3_requests_incoming();
+    if !req.headers().contains_key(GLOBAL_OBJECT_PERF_USER_METADATA) {
         wait_for_thaw(state).await;
     }
-    let Some(pool) = state.cfg.api_config.getRequestsPool() else {
+    let Some(pool) = state.cfg.api_config.get_requests_pool() else {
         return next.run(req).await;
     };
-    state.tele.http_stats.addRequestsInQueue(1);
+    state.tele.http_stats.add_requests_in_queue(1);
     let waited = tokio::time::timeout(REQUESTS_DEADLINE, pool.sem.clone().acquire_owned()).await;
-    state.tele.http_stats.addRequestsInQueue(-1);
+    state.tele.http_stats.add_requests_in_queue(-1);
     let (cap, in_use) = (pool.cap(), pool.len());
     let mut resp = match waited {
         Ok(Ok(permit)) => hold_until_sent(next.run(req).await, permit),
-        _ => errdoc::reply(&call, ErrTooManyRequests, None),
+        _ => errdoc::reply(&call, ERR_TOO_MANY_REQUESTS, None),
     };
     limit_headers(&mut resp, cap, in_use);
     resp
@@ -71,11 +71,11 @@ mod tests {
     use super::*;
     use axum::body::Body;
     use http_body_util::BodyExt;
-    use s3lite_services::cmd::requestsPool;
+    use s3lite_services::cmd::RequestsPool;
 
     #[tokio::test]
     async fn the_slot_is_held_until_the_body_ended() {
-        let pool = requestsPool::new(2);
+        let pool = RequestsPool::new(2);
         let permit = pool.sem.clone().acquire_owned().await.unwrap();
         let chunks = futures::stream::iter([Ok::<_, std::io::Error>(bytes::Bytes::from("ab")), Ok(bytes::Bytes::from("cd"))]);
         let resp = hold_until_sent(Response::new(Body::from_stream(chunks)), permit);
@@ -89,7 +89,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_dropped_response_gives_the_slot_back() {
-        let pool = requestsPool::new(1);
+        let pool = RequestsPool::new(1);
         let permit = pool.sem.clone().acquire_owned().await.unwrap();
         let resp = hold_until_sent(Response::new(Body::from("x")), permit);
         assert_eq!(pool.len(), 1);

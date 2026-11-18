@@ -4,50 +4,50 @@ use s3lite_rpc_proto::cmd::*;
 
 /// (name, value in this crate, value on the wire)
 const WIRE: &[(&str, &str, &str)] = &[
-    ("storageRESTVersion", storageRESTVersion, "v63"),
-    ("storageRESTMethodHealth", storageRESTMethodHealth, "/health"),
-    ("storageRESTMethodAppendFile", storageRESTMethodAppendFile, "/afile"),
-    ("storageRESTMethodCreateFile", storageRESTMethodCreateFile, "/cfile"),
-    ("storageRESTMethodWriteAll", storageRESTMethodWriteAll, "/wall"),
-    ("storageRESTMethodReadVersion", storageRESTMethodReadVersion, "/rver"),
-    ("storageRESTMethodReadXL", storageRESTMethodReadXL, "/rxl"),
-    ("storageRESTMethodReadAll", storageRESTMethodReadAll, "/rall"),
-    ("storageRESTMethodReadFile", storageRESTMethodReadFile, "/rfile"),
-    ("storageRESTMethodReadFileStream", storageRESTMethodReadFileStream, "/rfilest"),
-    ("storageRESTMethodListDir", storageRESTMethodListDir, "/ls"),
-    ("storageRESTMethodDeleteVersions", storageRESTMethodDeleteVersions, "/dvers"),
-    ("storageRESTMethodRenameFile", storageRESTMethodRenameFile, "/rfile"),
-    ("storageRESTMethodVerifyFile", storageRESTMethodVerifyFile, "/vfile"),
-    ("storageRESTMethodStatInfoFile", storageRESTMethodStatInfoFile, "/sfile"),
-    ("storageRESTMethodCleanAbandoned", storageRESTMethodCleanAbandoned, "/cln"),
-    ("storageRESTMethodDeleteBulk", storageRESTMethodDeleteBulk, "/dblk"),
-    ("storageRESTMethodReadParts", storageRESTMethodReadParts, "/rps"),
-    ("storageRESTVolume", storageRESTVolume, "vol"),
-    ("storageRESTVolumes", storageRESTVolumes, "vols"),
-    ("storageRESTDirPath", storageRESTDirPath, "dpath"),
-    ("storageRESTFilePath", storageRESTFilePath, "fp"),
-    ("storageRESTVersionID", storageRESTVersionID, "vid"),
-    ("storageRESTHealing", storageRESTHealing, "heal"),
-    ("storageRESTTotalVersions", storageRESTTotalVersions, "tvers"),
-    ("storageRESTSrcVolume", storageRESTSrcVolume, "svol"),
-    ("storageRESTSrcPath", storageRESTSrcPath, "spath"),
-    ("storageRESTDstVolume", storageRESTDstVolume, "dvol"),
-    ("storageRESTDstPath", storageRESTDstPath, "dpath"),
-    ("storageRESTOffset", storageRESTOffset, "offset"),
-    ("storageRESTLength", storageRESTLength, "length"),
-    ("storageRESTCount", storageRESTCount, "count"),
-    ("storageRESTBitrotAlgo", storageRESTBitrotAlgo, "balg"),
-    ("storageRESTBitrotHash", storageRESTBitrotHash, "bhash"),
-    ("storageRESTDiskID", storageRESTDiskID, "did"),
-    ("storageRESTForceDelete", storageRESTForceDelete, "fdel"),
-    ("storageRESTGlob", storageRESTGlob, "glob"),
-    ("storageRESTMetrics", storageRESTMetrics, "metrics"),
-    ("storageRESTDriveQuorum", storageRESTDriveQuorum, "dquorum"),
-    ("storageRESTOrigVolume", storageRESTOrigVolume, "ovol"),
-    ("storageRESTInclFreeVersions", storageRESTInclFreeVersions, "incl-fv"),
-    ("storageRESTRange", storageRESTRange, "rng"),
-    ("storageRESTVersionPrefix", storageRESTVersionPrefix, "/v63"),
-    ("storageRESTPrefix", storageRESTPrefix, "/minio/storage"),
+    ("storageRESTVersion", STORAGE_REST_VERSION, "v63"),
+    ("storageRESTMethodHealth", STORAGE_REST_METHOD_HEALTH, "/health"),
+    ("storageRESTMethodAppendFile", STORAGE_REST_METHOD_APPEND_FILE, "/afile"),
+    ("storageRESTMethodCreateFile", STORAGE_REST_METHOD_CREATE_FILE, "/cfile"),
+    ("storageRESTMethodWriteAll", STORAGE_REST_METHOD_WRITE_ALL, "/wall"),
+    ("storageRESTMethodReadVersion", STORAGE_REST_METHOD_READ_VERSION, "/rver"),
+    ("storageRESTMethodReadXL", STORAGE_REST_METHOD_READ_XL, "/rxl"),
+    ("storageRESTMethodReadAll", STORAGE_REST_METHOD_READ_ALL, "/rall"),
+    ("storageRESTMethodReadFile", STORAGE_REST_METHOD_READ_FILE, "/rfile"),
+    ("storageRESTMethodReadFileStream", STORAGE_REST_METHOD_READ_FILE_STREAM, "/rfilest"),
+    ("storageRESTMethodListDir", STORAGE_REST_METHOD_LIST_DIR, "/ls"),
+    ("storageRESTMethodDeleteVersions", STORAGE_REST_METHOD_DELETE_VERSIONS, "/dvers"),
+    ("storageRESTMethodRenameFile", STORAGE_REST_METHOD_RENAME_FILE, "/rfile"),
+    ("storageRESTMethodVerifyFile", STORAGE_REST_METHOD_VERIFY_FILE, "/vfile"),
+    ("storageRESTMethodStatInfoFile", STORAGE_REST_METHOD_STAT_INFO_FILE, "/sfile"),
+    ("storageRESTMethodCleanAbandoned", STORAGE_REST_METHOD_CLEAN_ABANDONED, "/cln"),
+    ("storageRESTMethodDeleteBulk", STORAGE_REST_METHOD_DELETE_BULK, "/dblk"),
+    ("storageRESTMethodReadParts", STORAGE_REST_METHOD_READ_PARTS, "/rps"),
+    ("storageRESTVolume", STORAGE_REST_VOLUME, "vol"),
+    ("storageRESTVolumes", STORAGE_REST_VOLUMES, "vols"),
+    ("storageRESTDirPath", STORAGE_REST_DIR_PATH, "dpath"),
+    ("storageRESTFilePath", STORAGE_REST_FILE_PATH, "fp"),
+    ("storageRESTVersionID", STORAGE_REST_VERSION_ID, "vid"),
+    ("storageRESTHealing", STORAGE_REST_HEALING, "heal"),
+    ("storageRESTTotalVersions", STORAGE_REST_TOTAL_VERSIONS, "tvers"),
+    ("storageRESTSrcVolume", STORAGE_REST_SRC_VOLUME, "svol"),
+    ("storageRESTSrcPath", STORAGE_REST_SRC_PATH, "spath"),
+    ("storageRESTDstVolume", STORAGE_REST_DST_VOLUME, "dvol"),
+    ("storageRESTDstPath", STORAGE_REST_DST_PATH, "dpath"),
+    ("storageRESTOffset", STORAGE_REST_OFFSET, "offset"),
+    ("storageRESTLength", STORAGE_REST_LENGTH, "length"),
+    ("storageRESTCount", STORAGE_REST_COUNT, "count"),
+    ("storageRESTBitrotAlgo", STORAGE_REST_BITROT_ALGO, "balg"),
+    ("storageRESTBitrotHash", STORAGE_REST_BITROT_HASH, "bhash"),
+    ("storageRESTDiskID", STORAGE_REST_DISK_ID, "did"),
+    ("storageRESTForceDelete", STORAGE_REST_FORCE_DELETE, "fdel"),
+    ("storageRESTGlob", STORAGE_REST_GLOB, "glob"),
+    ("storageRESTMetrics", STORAGE_REST_METRICS, "metrics"),
+    ("storageRESTDriveQuorum", STORAGE_REST_DRIVE_QUORUM, "dquorum"),
+    ("storageRESTOrigVolume", STORAGE_REST_ORIG_VOLUME, "ovol"),
+    ("storageRESTInclFreeVersions", STORAGE_REST_INCL_FREE_VERSIONS, "incl-fv"),
+    ("storageRESTRange", STORAGE_REST_RANGE, "rng"),
+    ("storageRESTVersionPrefix", STORAGE_REST_VERSION_PREFIX, "/v63"),
+    ("storageRESTPrefix", STORAGE_REST_PREFIX, "/minio/storage"),
 ];
 
 fn wire_table() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
@@ -63,9 +63,9 @@ fn every_storage_constant_has_its_wire_value() {
 
 #[test]
 fn storage_version_and_prefixes_compose() {
-    assert_eq!(storageRESTVersion, "v63");
-    assert_eq!(storageRESTVersionPrefix, format!("/{storageRESTVersion}"));
-    assert_eq!(storageRESTPrefix, "/minio/storage");
+    assert_eq!(STORAGE_REST_VERSION, "v63");
+    assert_eq!(STORAGE_REST_VERSION_PREFIX, format!("/{STORAGE_REST_VERSION}"));
+    assert_eq!(STORAGE_REST_PREFIX, "/minio/storage");
 }
 
 #[test]
@@ -78,8 +78,8 @@ fn storage_route_suffixes_are_slash_prefixed() {
 #[test]
 fn storage_go_aliases_keep_sharing_values() {
     // Go reuses "/rfile" for RenameFile and ReadFile, "dpath" for DirPath and DstPath: both must keep working.
-    assert_eq!(storageRESTMethodRenameFile, storageRESTMethodReadFile);
-    assert_eq!(storageRESTDstPath, storageRESTDirPath);
+    assert_eq!(STORAGE_REST_METHOD_RENAME_FILE, STORAGE_REST_METHOD_READ_FILE);
+    assert_eq!(STORAGE_REST_DST_PATH, STORAGE_REST_DIR_PATH);
 }
 
 #[test]

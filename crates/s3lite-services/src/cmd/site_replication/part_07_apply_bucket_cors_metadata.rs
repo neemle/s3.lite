@@ -10,60 +10,60 @@ use super::*;
 /// One CORS metadata update of a bucket (one value instead of four arguments).
 pub(crate) struct CorsUpdate<'a> {
     pub bucket: &'a str,
-    pub configData: Option<Vec<u8>>,
-    pub sourceUpdatedAt: Timestamp,
+    pub config_data: Option<Vec<u8>>,
+    pub source_updated_at: Timestamp,
     pub local: bool,
 }
 
-pub(crate) async fn applyBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLayer>, upd: CorsUpdate<'_>) -> Result<Timestamp> {
-    let CorsUpdate { bucket, configData, sourceUpdatedAt, local } = upd;
-    if bucket.is_empty() || configData.as_ref().is_some_and(|v| v.is_empty()) {
+pub(crate) async fn apply_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dyn ObjectLayer>, upd: CorsUpdate<'_>) -> Result<Timestamp> {
+    let CorsUpdate { bucket, config_data, source_updated_at, local } = upd;
+    if bucket.is_empty() || config_data.as_ref().is_some_and(|v| v.is_empty()) {
         return Err(sentinel!(RequestError::InvalidArgument));
     }
-    validateCORSReplicationPayload(configData.as_deref())?;
+    validate_cors_replication_payload(config_data.as_deref())?;
 
-    let (_lockCtx, unlockFn) = lockBucketMetadata(deps.app, &GlobalContext, objectAPI, bucket).await?;
-    let mut unlock = Some(unlockFn);
+    let (_lock_ctx, unlock_fn) = lock_bucket_metadata(deps.app, &GLOBAL_CONTEXT, object_api, bucket).await?;
+    let mut unlock = Some(unlock_fn);
     let res: Result<Timestamp> = async {
         let mut meta: BucketMetadata;
         if local {
-            meta = loadBucketMetadataParse(deps.app, &GlobalContext, objectAPI, bucket, true).await?;
+            meta = load_bucket_metadata_parse(deps.app, &GLOBAL_CONTEXT, object_api, bucket, true).await?;
         } else {
-            let (m, err) = readBucketMetadata(&GlobalContext, objectAPI, bucket).await;
+            let (m, err) = read_bucket_metadata(&GLOBAL_CONTEXT, object_api, bucket).await;
             if let Some(err) = err {
                 return Err(err);
             }
             meta = m;
         }
 
-        let localState = newCORSReplicationState(&meta.CorsConfigXML, meta.CorsConfigUpdatedAt);
-        let mut updatedAt = sourceUpdatedAt;
+        let local_state = new_cors_replication_state(&meta.cors_config_xml, meta.cors_config_updated_at);
+        let mut updated_at = source_updated_at;
         if local {
-            updatedAt = localCORSUpdatedAt(&meta, UTCNow());
+            updated_at = local_cors_updated_at(&meta, utc_now());
         } else {
             // CreatedAt is the bucket-lineage floor: an event from an older
             // incarnation of the bucket must not change the current one.
-            if updatedAt < meta.Created {
-                replLogOnceIf(
-                    &GlobalContext, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", bucket, updatedAt, meta.Created),
+            if updated_at < meta.created {
+                repl_log_once_if(
+                    &GLOBAL_CONTEXT, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", bucket, updated_at, meta.created),
                     &format!("cors-event-before-bucket-creation-{bucket}"), &[],
                 );
-                return Ok(localState.updatedAt);
+                return Ok(local_state.updated_at);
             }
-            let incoming = newCORSReplicationState(configData.as_deref().unwrap_or(&[]), updatedAt);
-            if compareCORSReplicationStates(&localState, &incoming) >= 0 {
-                return Ok(localState.updatedAt);
+            let incoming = new_cors_replication_state(config_data.as_deref().unwrap_or(&[]), updated_at);
+            if compare_cors_replication_states(&local_state, &incoming) >= 0 {
+                return Ok(local_state.updated_at);
             }
         }
 
-        meta.CorsConfigXML = configData.clone().unwrap_or_default();
-        meta.CorsConfigUpdatedAt = updatedAt;
-        deps.buckets.bucket_metadata_sys.saveMetadata(&GlobalContext, objectAPI, &mut meta).await?;
+        meta.cors_config_xml = config_data.clone().unwrap_or_default();
+        meta.cors_config_updated_at = updated_at;
+        deps.buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, object_api, &mut meta).await?;
         if let Some(u) = unlock.take() {
             u();
         }
-        deps.notify.notification_sys.LoadBucketMetadata(&GlobalContext, bucket).await;
-        Ok(updatedAt)
+        deps.notify.notification_sys.load_bucket_metadata(&GLOBAL_CONTEXT, bucket).await;
+        Ok(updated_at)
     }
     .await;
     if let Some(u) = unlock.take() {
@@ -74,110 +74,110 @@ pub(crate) async fn applyBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn Ob
 
 impl SiteReplicationSys {
     /// PeerBucketCorsConfigHandler - copies/deletes CORS config to local cluster.
-    pub(crate) async fn PeerBucketCorsConfigHandler(&self, bucket: &str, corsConfig: Option<String>, updatedAt: Timestamp) -> Result<()> {
-        let Some(objectAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
+    pub(crate) async fn peer_bucket_cors_config_handler(&self, bucket: &str, cors_config: Option<String>, updated_at: Timestamp) -> Result<()> {
+        let Some(object_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
 
-        if bucket.is_empty() || timeIsZero(&updatedAt) {
-            return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());
+        if bucket.is_empty() || time_is_zero(&updated_at) {
+            return Err(wrap_sr_err(sentinel!(RequestError::InvalidArgument)).into());
         }
 
-        let configData = match decodeCORSReplicationPayload(corsConfig.as_deref()) {
+        let config_data = match decode_cors_replication_payload(cors_config.as_deref()) {
             Ok(d) => d,
-            Err(err) => return Err(wrapSRErr(err).into()),
+            Err(err) => return Err(wrap_sr_err(err).into()),
         };
-        if let Err(err) = applyBucketCORSMetadata(self.deps(), &objectAPI, CorsUpdate { bucket, configData, sourceUpdatedAt: updatedAt, local: false }).await {
-            return Err(wrapSRErr(err).into());
+        if let Err(err) = apply_bucket_cors_metadata(self.deps(), &object_api, CorsUpdate { bucket, config_data, source_updated_at: updated_at, local: false }).await {
+            return Err(wrap_sr_err(err).into());
         }
         Ok(())
     }
 
     /// PeerBucketQuotaConfigHandler - copies/deletes policy to local cluster.
-    pub(crate) async fn PeerBucketQuotaConfigHandler(&self, bucket: &str, quota: Option<admin_types::BucketQuota>, updatedAt: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_bucket_quota_config_handler(&self, bucket: &str, quota: Option<admin_types::BucketQuota>, updated_at: Timestamp) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(quota) = &quota {
             data = match serde_json::to_vec(quota) {
                 Ok(d) => d,
-                Err(err) => return Err(wrapSRErr(err).into()),
+                Err(err) => return Err(wrap_sr_err(err).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketQuotaConfigFile, data, false, false, Some(updatedAt)).await {
-            return Err(wrapSRErr(err).into());
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_QUOTA_CONFIG_FILE, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(err).into());
         }
         Ok(())
     }
 
     /// PeerBucketLCConfigHandler - copies/deletes lifecycle config to local cluster
-    pub(crate) async fn PeerBucketLCConfigHandler(&self, bucket: &str, expLCConfig: Option<String>, updatedAt: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_bucket_lc_config_handler(&self, bucket: &str, exp_lc_config: Option<String>, updated_at: Timestamp) -> Result<()> {
         // skip overwrite if local update is newer than peer update.
-        if !timeIsZero(&updatedAt)
-            && let Ok((cfg, _)) = self.deps().buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await
-                && cfg.ExpiryUpdatedAt.is_some_and(|t| t > updatedAt) {
+        if !time_is_zero(&updated_at)
+            && let Ok((cfg, _)) = self.deps().buckets.bucket_metadata_sys.get_lifecycle_config(bucket).await
+                && cfg.expiry_updated_at.is_some_and(|t| t > updated_at) {
                     return Ok(());
                 }
 
-        if let Some(expLCConfig) = &expLCConfig {
-            if let Err(err) = self.deps().buckets.bucket_metadata_sys.UpdateExpiryLCConfig(&GlobalContext, bucket, Some(expLCConfig.as_str()), updatedAt).await {
-                return Err(wrapSRErr(err).into());
+        if let Some(exp_lc_config) = &exp_lc_config {
+            if let Err(err) = self.deps().buckets.bucket_metadata_sys.update_expiry_lc_config(&GLOBAL_CONTEXT, bucket, Some(exp_lc_config.as_str()), updated_at).await {
+                return Err(wrap_sr_err(err).into());
             }
             return Ok(());
         }
 
         // Delete ILM config
-        if let Err(err) = self.deps().buckets.bucket_metadata_sys.Delete(&GlobalContext, bucket, bucketLifecycleConfig).await {
-            return Err(wrapSRErr(err).into());
+        if let Err(err) = self.deps().buckets.bucket_metadata_sys.delete(&GLOBAL_CONTEXT, bucket, BUCKET_LIFECYCLE_CONFIG).await {
+            return Err(wrap_sr_err(err).into());
         }
         Ok(())
     }
 
-    pub(crate) fn cloneState(&self) -> srState {
-        let _g = self.RLock();
+    pub(crate) fn clone_state(&self) -> SrState {
+        let _g = self.r_lock();
         let mut state = self.state.read().clone();
-        state.Peers = self.state.read().Peers.clone();
+        state.peers = self.state.read().peers.clone();
         state
     }
 
-    pub(crate) fn stateSnapshot(&self) -> (srState, bool) {
-        let _g = self.RLock();
+    pub(crate) fn state_snapshot(&self) -> (SrState, bool) {
+        let _g = self.r_lock();
         if !*self.enabled.read() {
-            return (srState::default(), false);
+            return (SrState::default(), false);
         }
         let mut state = self.state.read().clone();
-        state.Peers = self.state.read().Peers.clone();
+        state.peers = self.state.read().peers.clone();
         (state, true)
     }
 
-    pub(crate) async fn getSiteClient(&self, deploymentID: &str) -> Result<SiteClient> {
-        self.cloneState().getSiteClient(self.deps(), deploymentID)
+    pub(crate) async fn get_site_client(&self, deployment_id: &str) -> Result<SiteClient> {
+        self.clone_state().get_site_client(self.deps(), deployment_id)
     }
 
-    pub(crate) async fn getSiteClientWithEndpoint(&self, deploymentID: &str, endpoint: &str) -> Result<SiteClient> {
-        self.cloneState().getSiteClientWithEndpoint(self.deps(), deploymentID, endpoint)
+    pub(crate) async fn get_site_client_with_endpoint(&self, deployment_id: &str, endpoint: &str) -> Result<SiteClient> {
+        self.clone_state().get_site_client_with_endpoint(self.deps(), deployment_id, endpoint)
     }
 }
 
-impl srState {
-    pub(crate) fn getSiteClient(&self, deps: SrDeps, deploymentID: &str) -> Result<SiteClient> {
-        let creds = self.getPeerCreds(deps.iam)?;
+impl SrState {
+    pub(crate) fn get_site_client(&self, deps: SrDeps, deployment_id: &str) -> Result<SiteClient> {
+        let creds = self.get_peer_creds(deps.iam)?;
 
-        let Some(peer) = self.Peers.get(deploymentID) else { return Err(errSRPeerNotFound.clone().into()) };
+        let Some(peer) = self.peers.get(deployment_id) else { return Err(ERR_SR_PEER_NOT_FOUND.clone().into()) };
 
-        getSiteClient(deps, &peer.Endpoint, &creds.AccessKey, &creds.SecretKey)
+        get_site_client(deps, &peer.endpoint, &creds.access_key, &creds.secret_key)
     }
 
-    pub(crate) fn getSiteClientWithEndpoint(&self, deps: SrDeps, deploymentID: &str, endpoint: &str) -> Result<SiteClient> {
-        let creds = self.getPeerCreds(deps.iam)?;
+    pub(crate) fn get_site_client_with_endpoint(&self, deps: SrDeps, deployment_id: &str, endpoint: &str) -> Result<SiteClient> {
+        let creds = self.get_peer_creds(deps.iam)?;
 
-        if !self.Peers.contains_key(deploymentID) {
-            return Err(errSRPeerNotFound.clone().into());
+        if !self.peers.contains_key(deployment_id) {
+            return Err(ERR_SR_PEER_NOT_FOUND.clone().into());
         }
-        getSiteClient(deps, endpoint, &creds.AccessKey, &creds.SecretKey)
+        get_site_client(deps, endpoint, &creds.access_key, &creds.secret_key)
     }
 
-    pub(crate) fn getPeerCreds(&self, iam: &IamState) -> Result<auth::Credentials> {
-        let (u, ok) = iam.iam_sys.store().GetUser(&self.ServiceAccountAccessKey);
+    pub(crate) fn get_peer_creds(&self, iam: &IamState) -> Result<auth::Credentials> {
+        let (u, ok) = iam.iam_sys.store().get_user(&self.service_account_access_key);
         if !ok {
             return Err(anyhow!("site replication service account not found"));
         }
-        Ok(u.Credentials)
+        Ok(u.credentials)
     }
 }

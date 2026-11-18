@@ -4,75 +4,75 @@
 use super::*;
 use crate::prelude::*;
 
-impl batchJobSubmitter {
+impl BatchJobSubmitter {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 7);
-        o = msgp::AppendString(o, "v");
-        o = msgp::AppendInt(o, (*(&z.Version)) as i64);
-        o = msgp::AppendString(o, "t");
-        o = msgp::AppendString(o, &z.Type);
-        o = msgp::AppendString(o, "ak");
-        o = msgp::AppendString(o, &z.AccessKey);
-        o = msgp::AppendString(o, "pu");
-        o = msgp::AppendString(o, &z.ParentUser);
-        o = msgp::AppendString(o, "ua");
-        o = msgp::AppendGoTime(o, (*(&z.UpdatedAt)).clone());
-        o = msgp::AppendString(o, "rb");
-        o = msgp::AppendGoTime(o, (*(&z.RevokedBefore)).clone());
-        o = msgp::AppendString(o, "bd");
-        o = msgp::AppendBytes(o, &(&z.Binding)[..]);
+        o = msgp::append_map_header(o, 7);
+        o = msgp::append_string(o, "v");
+        o = msgp::append_int(o, (*(&z.version)) as i64);
+        o = msgp::append_string(o, "t");
+        o = msgp::append_string(o, &z.type_);
+        o = msgp::append_string(o, "ak");
+        o = msgp::append_string(o, &z.access_key);
+        o = msgp::append_string(o, "pu");
+        o = msgp::append_string(o, &z.parent_user);
+        o = msgp::append_string(o, "ua");
+        o = msgp::append_go_time(o, (*(&z.updated_at)).clone());
+        o = msgp::append_string(o, "rb");
+        o = msgp::append_go_time(o, (*(&z.revoked_before)).clone());
+        o = msgp::append_string(o, "bd");
+        o = msgp::append_bytes(o, &(&z.binding)[..]);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "v" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["Version"])?;
-                    z.Version = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Version"])?;
+                    z.version = v as _;
                     bts = r;
                 }
                 "t" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Type"])?;
-                    z.Type = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Type"])?;
+                    z.type_ = v.into();
                     bts = r;
                 }
                 "ak" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["AccessKey"])?;
-                    z.AccessKey = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["AccessKey"])?;
+                    z.access_key = v.into();
                     bts = r;
                 }
                 "pu" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["ParentUser"])?;
-                    z.ParentUser = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["ParentUser"])?;
+                    z.parent_user = v.into();
                     bts = r;
                 }
                 "ua" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["UpdatedAt"])?;
-                    z.UpdatedAt = v;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["UpdatedAt"])?;
+                    z.updated_at = v;
                     bts = r;
                 }
                 "rb" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["RevokedBefore"])?;
-                    z.RevokedBefore = v;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["RevokedBefore"])?;
+                    z.revoked_before = v;
                     bts = r;
                 }
                 "bd" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBytesBytes(bts), &["Binding"])?;
-                    z.Binding = v;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["Binding"])?;
+                    z.binding = v;
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }

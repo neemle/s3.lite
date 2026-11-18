@@ -8,7 +8,7 @@ use super::*;
 #[serde(default)]
 pub struct LDAPSpecificAccessKeyInfo {
     #[serde(rename = "username")]
-    pub Username: String,
+    pub username: String,
 }
 
 /// InfoAccessKeyResp is the response body of the info access key call
@@ -16,20 +16,20 @@ pub struct LDAPSpecificAccessKeyInfo {
 #[serde(default)]
 pub struct InfoAccessKeyResp {
     #[serde(rename = "AccessKey")]
-    pub AccessKey: String,
+    pub access_key: String,
 
     #[serde(flatten)]
-    pub InfoServiceAccountResp: InfoServiceAccountResp,
+    pub info_service_account_resp: InfoServiceAccountResp,
 
     #[serde(rename = "userType")]
-    pub UserType: String,
+    pub user_type: String,
     #[serde(rename = "userProvider")]
-    pub UserProvider: String,
+    pub user_provider: String,
 
     #[serde(rename = "ldapSpecificInfo")]
-    pub LDAPSpecificInfo: LDAPSpecificAccessKeyInfo,
+    pub ldap_specific_info: LDAPSpecificAccessKeyInfo,
     #[serde(rename = "openIDSpecificInfo")]
-    pub OpenIDSpecificInfo: OpenIDSpecificAccessKeyInfo,
+    pub open_id_specific_info: OpenIDSpecificAccessKeyInfo,
 }
 
 /// ListAccessKeysResp is the response body of the list access keys call.
@@ -37,9 +37,9 @@ pub struct InfoAccessKeyResp {
 #[serde(default)]
 pub struct ListAccessKeysResp {
     #[serde(rename = "serviceAccounts", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
-    pub ServiceAccounts: Vec<ServiceAccountInfo>,
+    pub service_accounts: Vec<ServiceAccountInfo>,
     #[serde(rename = "stsKeys", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
-    pub STSKeys: Vec<ServiceAccountInfo>,
+    pub sts_keys: Vec<ServiceAccountInfo>,
 }
 
 /// ListAccessKeysLDAPResp is the response body of the list access keys call for LDAP.
@@ -47,9 +47,9 @@ pub struct ListAccessKeysResp {
 #[serde(default)]
 pub struct ListAccessKeysLDAPResp {
     #[serde(rename = "serviceAccounts", skip_serializing_if = "Vec::is_empty")]
-    pub ServiceAccounts: Vec<ServiceAccountInfo>,
+    pub service_accounts: Vec<ServiceAccountInfo>,
     #[serde(rename = "stsKeys", skip_serializing_if = "Vec::is_empty")]
-    pub STSKeys: Vec<ServiceAccountInfo>,
+    pub sts_keys: Vec<ServiceAccountInfo>,
 }
 
 /// OpenIDUserAccessKeys contains the access keys of an OpenID user.
@@ -57,15 +57,15 @@ pub struct ListAccessKeysLDAPResp {
 #[serde(default)]
 pub struct OpenIDUserAccessKeys {
     #[serde(rename = "minioAccessKey")]
-    pub SrvAccessKey: String,
+    pub srv_access_key: String,
     #[serde(rename = "ID")]
-    pub ID: String,
+    pub id: String,
     #[serde(rename = "readableName")]
-    pub ReadableName: String,
+    pub readable_name: String,
     #[serde(rename = "serviceAccounts", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
-    pub ServiceAccounts: Vec<ServiceAccountInfo>,
+    pub service_accounts: Vec<ServiceAccountInfo>,
     #[serde(rename = "stsKeys", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
-    pub STSKeys: Vec<ServiceAccountInfo>,
+    pub sts_keys: Vec<ServiceAccountInfo>,
 }
 
 /// ListAccessKeysOpenIDResp is the response body of the list access keys call for OpenID.
@@ -73,16 +73,16 @@ pub struct OpenIDUserAccessKeys {
 #[serde(default)]
 pub struct ListAccessKeysOpenIDResp {
     #[serde(rename = "configName")]
-    pub ConfigName: String,
+    pub config_name: String,
     #[serde(rename = "users")]
-    pub Users: Vec<OpenIDUserAccessKeys>,
+    pub users: Vec<OpenIDUserAccessKeys>,
 }
 
 // Access key list types (value of the `listType` query parameter).
-pub const AccessKeyListUsersOnly: &str = "users-only";
-pub const AccessKeyListSTSOnly: &str = "sts-only";
-pub const AccessKeyListSvcaccOnly: &str = "svcacc-only";
-pub const AccessKeyListAll: &str = "all";
+pub const ACCESS_KEY_LIST_USERS_ONLY: &str = "users-only";
+pub const ACCESS_KEY_LIST_STS_ONLY: &str = "sts-only";
+pub const ACCESS_KEY_LIST_SVCACC_ONLY: &str = "svcacc-only";
+pub const ACCESS_KEY_LIST_ALL: &str = "all";
 
 // ---------------------------------------------------------------------------------------------
 // Policies
@@ -93,13 +93,13 @@ pub const AccessKeyListAll: &str = "all";
 #[serde(default)]
 pub struct PolicyInfo {
     #[serde(rename = "PolicyName")]
-    pub PolicyName: String,
+    pub policy_name: String,
     #[serde(rename = "Policy", with = "admin_rawjson")]
-    pub Policy: Vec<u8>, // json.RawMessage
+    pub policy: Vec<u8>, // json.RawMessage
     #[serde(rename = "CreateDate", serialize_with = "ser_go_time")]
-    pub CreateDate: Timestamp,
+    pub create_date: Timestamp,
     #[serde(rename = "UpdateDate", serialize_with = "ser_go_time")]
-    pub UpdateDate: Timestamp,
+    pub update_date: Timestamp,
 }
 
 /// PolicyAssociationReq - request to attach/detach policies from/to a user or group.
@@ -107,32 +107,32 @@ pub struct PolicyInfo {
 #[serde(default)]
 pub struct PolicyAssociationReq {
     #[serde(rename = "policies")]
-    pub Policies: Vec<String>,
+    pub policies: Vec<String>,
     // Exactly one of the following must be non-empty in a valid request.
     #[serde(rename = "user", skip_serializing_if = "String::is_empty")]
-    pub User: String,
+    pub user: String,
     #[serde(rename = "group", skip_serializing_if = "String::is_empty")]
-    pub Group: String,
+    pub group: String,
     // Optional config name (OpenID).
     #[serde(rename = "configName", skip_serializing_if = "String::is_empty")]
-    pub ConfigName: String,
+    pub config_name: String,
 }
 
 impl PolicyAssociationReq {
     // IsValid validates the request.
-    pub fn IsValid(&self) -> Result<()> {
-        if self.Policies.is_empty() {
+    pub fn is_valid(&self) -> Result<()> {
+        if self.policies.is_empty() {
             bail!("no policy names were given");
         }
-        for p in self.Policies.iter() {
+        for p in self.policies.iter() {
             if p == "" {
                 bail!("an empty policy name was given");
             }
         }
-        if self.User == "" && self.Group == "" {
+        if self.user == "" && self.group == "" {
             bail!("no user or group association was given");
         }
-        if self.User != "" && self.Group != "" {
+        if self.user != "" && self.group != "" {
             bail!("either a group or a user association must be given, not both");
         }
         Ok(())
@@ -144,20 +144,23 @@ impl PolicyAssociationReq {
 #[serde(default)]
 pub struct PolicyAssociationResp {
     #[serde(rename = "policiesAttached", skip_serializing_if = "Vec::is_empty")]
-    pub PoliciesAttached: Vec<String>,
+    pub policies_attached: Vec<String>,
     #[serde(rename = "policiesDetached", skip_serializing_if = "Vec::is_empty")]
-    pub PoliciesDetached: Vec<String>,
+    pub policies_detached: Vec<String>,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// PolicyEntitiesQuery - contains the filtering parameters for fetching policy entities.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PolicyEntitiesQuery {
-    pub Users: Vec<String>,
-    pub Groups: Vec<String>,
-    pub Policy: Vec<String>,
+    #[serde(rename = "Users")]
+    pub users: Vec<String>,
+    #[serde(rename = "Groups")]
+    pub groups: Vec<String>,
+    #[serde(rename = "Policy")]
+    pub policy: Vec<String>,
 }
 
 /// UserPolicyEntities - policy entities for a user.
@@ -165,11 +168,11 @@ pub struct PolicyEntitiesQuery {
 #[serde(default)]
 pub struct UserPolicyEntities {
     #[serde(rename = "user")]
-    pub User: String,
+    pub user: String,
     #[serde(rename = "policies")]
-    pub Policies: Option<Vec<String>>,
+    pub policies: Option<Vec<String>>,
     #[serde(rename = "memberOfMappings", skip_serializing_if = "Option::is_none")]
-    pub MemberOfMappings: Option<Vec<GroupPolicyEntities>>,
+    pub member_of_mappings: Option<Vec<GroupPolicyEntities>>,
 }
 
 /// GroupPolicyEntities - policy entities for a group.
@@ -177,9 +180,9 @@ pub struct UserPolicyEntities {
 #[serde(default)]
 pub struct GroupPolicyEntities {
     #[serde(rename = "group")]
-    pub Group: String,
+    pub group: String,
     #[serde(rename = "policies")]
-    pub Policies: Vec<String>,
+    pub policies: Vec<String>,
 }
 
 /// PolicyEntities - policy entities (users and groups) for a policy.
@@ -187,11 +190,11 @@ pub struct GroupPolicyEntities {
 #[serde(default)]
 pub struct PolicyEntities {
     #[serde(rename = "policy")]
-    pub Policy: String,
+    pub policy: String,
     #[serde(rename = "users", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
-    pub Users: Vec<String>,
+    pub users: Vec<String>,
     #[serde(rename = "groups", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
-    pub Groups: Vec<String>,
+    pub groups: Vec<String>,
 }
 
 /// PolicyEntitiesResult - contains response to a policy entities query.
@@ -199,13 +202,13 @@ pub struct PolicyEntities {
 #[serde(default)]
 pub struct PolicyEntitiesResult {
     #[serde(rename = "timestamp")]
-    pub Timestamp: Timestamp,
+    pub timestamp: Timestamp,
     #[serde(rename = "userMappings", skip_serializing_if = "Vec::is_empty")]
-    pub UserMappings: Vec<UserPolicyEntities>,
+    pub user_mappings: Vec<UserPolicyEntities>,
     #[serde(rename = "groupMappings", skip_serializing_if = "Vec::is_empty")]
-    pub GroupMappings: Vec<GroupPolicyEntities>,
+    pub group_mappings: Vec<GroupPolicyEntities>,
     #[serde(rename = "policyMappings", skip_serializing_if = "Vec::is_empty")]
-    pub PolicyMappings: Vec<PolicyEntities>,
+    pub policy_mappings: Vec<PolicyEntities>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -218,28 +221,28 @@ pub struct PolicyEntitiesResult {
 pub struct IAMEntities {
     // List of policy names
     #[serde(rename = "policies", skip_serializing_if = "Vec::is_empty")]
-    pub Policies: Vec<String>,
+    pub policies: Vec<String>,
     // List of user names
     #[serde(rename = "users", skip_serializing_if = "Vec::is_empty")]
-    pub Users: Vec<String>,
+    pub users: Vec<String>,
     // List of group names
     #[serde(rename = "groups", skip_serializing_if = "Vec::is_empty")]
-    pub Groups: Vec<String>,
+    pub groups: Vec<String>,
     // List of Service Account names
     #[serde(rename = "serviceAccounts", skip_serializing_if = "Vec::is_empty")]
-    pub ServiceAccounts: Vec<String>,
+    pub service_accounts: Vec<String>,
     // List of user policies, each entry in map represents list of policies
     // applicable to the user
     #[serde(rename = "userPolicies", skip_serializing_if = "Vec::is_empty")]
-    pub UserPolicies: Vec<HashMap<String, Vec<String>>>,
+    pub user_policies: Vec<HashMap<String, Vec<String>>>,
     // List of group policies, each entry in map represents list of policies
     // applicable to the group
     #[serde(rename = "groupPolicies", skip_serializing_if = "Vec::is_empty")]
-    pub GroupPolicies: Vec<HashMap<String, Vec<String>>>,
+    pub group_policies: Vec<HashMap<String, Vec<String>>>,
     // List of STS policies, each entry in map represents list of policies
     // applicable to the STS access key
     #[serde(rename = "stsPolicies", skip_serializing_if = "Vec::is_empty")]
-    pub STSPolicies: Vec<HashMap<String, Vec<String>>>,
+    pub sts_policies: Vec<HashMap<String, Vec<String>>>,
 }
 
 /// IAMErrEntities - represents errored out IAM entities while importing.
@@ -248,48 +251,48 @@ pub struct IAMEntities {
 pub struct IAMErrEntities {
     // List of policy names
     #[serde(rename = "policies", skip_serializing_if = "Vec::is_empty")]
-    pub Policies: Vec<IAMErrEntity>,
+    pub policies: Vec<IAMErrEntity>,
     // List of user names
     #[serde(rename = "users", skip_serializing_if = "Vec::is_empty")]
-    pub Users: Vec<IAMErrEntity>,
+    pub users: Vec<IAMErrEntity>,
     // List of group names
     #[serde(rename = "groups", skip_serializing_if = "Vec::is_empty")]
-    pub Groups: Vec<IAMErrEntity>,
+    pub groups: Vec<IAMErrEntity>,
     // List of Service Account names
     #[serde(rename = "serviceAccounts", skip_serializing_if = "Vec::is_empty")]
-    pub ServiceAccounts: Vec<IAMErrEntity>,
+    pub service_accounts: Vec<IAMErrEntity>,
     // List of user policies, each entry represents list of policies
     // applicable to the user
     #[serde(rename = "userPolicies", skip_serializing_if = "Vec::is_empty")]
-    pub UserPolicies: Vec<IAMErrPolicyEntity>,
+    pub user_policies: Vec<IAMErrPolicyEntity>,
     // List of group policies, each entry represents list of policies
     // applicable to the group
     #[serde(rename = "groupPolicies", skip_serializing_if = "Vec::is_empty")]
-    pub GroupPolicies: Vec<IAMErrPolicyEntity>,
+    pub group_policies: Vec<IAMErrPolicyEntity>,
     // List of STS policies, each entry represents list of policies
     // applicable to the STS access key
     #[serde(rename = "stsPolicies", skip_serializing_if = "Vec::is_empty")]
-    pub STSPolicies: Vec<IAMErrPolicyEntity>,
+    pub sts_policies: Vec<IAMErrPolicyEntity>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub(super) struct IAMErrEntityJson {
     #[serde(rename = "name")]
-    pub(super) Name: String,
+    pub(super) name: String,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub(super) Error: String,
+    pub(super) error: String,
 }
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub(super) struct IAMErrPolicyEntityJson {
     #[serde(rename = "name")]
-    pub(super) Name: String,
+    pub(super) name: String,
     #[serde(rename = "policies")]
-    pub(super) Policies: Vec<String>,
+    pub(super) policies: Vec<String>,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub(super) Error: String,
+    pub(super) error: String,
 }
 
 pub(super) fn iam_err_str(e: &Error) -> String {
@@ -299,59 +302,59 @@ pub(super) fn iam_err_str(e: &Error) -> String {
 /// IAMErrEntity - represents errored out IAM entity
 #[derive(Debug, Clone)]
 pub struct IAMErrEntity {
-    pub Name: String,
-    pub Error: s3lite_errkit::Shared,
+    pub name: String,
+    pub error: s3lite_errkit::Shared,
 }
 
 impl Default for IAMErrEntity {
     fn default() -> Self {
-        IAMErrEntity { Name: String::new(), Error: anyhow!("").into() }
+        IAMErrEntity { name: String::new(), error: anyhow!("").into() }
     }
 }
 impl PartialEq for IAMErrEntity {
     fn eq(&self, o: &Self) -> bool {
-        self.Name == o.Name && iam_err_str(&self.Error) == iam_err_str(&o.Error)
+        self.name == o.name && iam_err_str(&self.error) == iam_err_str(&o.error)
     }
 }
 impl Serialize for IAMErrEntity {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        IAMErrEntityJson { Name: self.Name.clone(), Error: iam_err_str(&self.Error) }.serialize(s)
+        IAMErrEntityJson { name: self.name.clone(), error: iam_err_str(&self.error) }.serialize(s)
     }
 }
 impl<'de> Deserialize<'de> for IAMErrEntity {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let j = IAMErrEntityJson::deserialize(d)?;
-        Ok(IAMErrEntity { Name: j.Name, Error: anyhow!("{}", j.Error).into() })
+        Ok(IAMErrEntity { name: j.name, error: anyhow!("{}", j.error).into() })
     }
 }
 
 /// IAMErrPolicyEntity - represents errored out IAM policies for an entity
 #[derive(Debug, Clone)]
 pub struct IAMErrPolicyEntity {
-    pub Name: String,
-    pub Policies: Vec<String>,
-    pub Error: s3lite_errkit::Shared,
+    pub name: String,
+    pub policies: Vec<String>,
+    pub error: s3lite_errkit::Shared,
 }
 
 impl Default for IAMErrPolicyEntity {
     fn default() -> Self {
-        IAMErrPolicyEntity { Name: String::new(), Policies: Vec::new(), Error: anyhow!("").into() }
+        IAMErrPolicyEntity { name: String::new(), policies: Vec::new(), error: anyhow!("").into() }
     }
 }
 impl PartialEq for IAMErrPolicyEntity {
     fn eq(&self, o: &Self) -> bool {
-        self.Name == o.Name && self.Policies == o.Policies && iam_err_str(&self.Error) == iam_err_str(&o.Error)
+        self.name == o.name && self.policies == o.policies && iam_err_str(&self.error) == iam_err_str(&o.error)
     }
 }
 impl Serialize for IAMErrPolicyEntity {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        IAMErrPolicyEntityJson { Name: self.Name.clone(), Policies: self.Policies.clone(), Error: iam_err_str(&self.Error) }.serialize(s)
+        IAMErrPolicyEntityJson { name: self.name.clone(), policies: self.policies.clone(), error: iam_err_str(&self.error) }.serialize(s)
     }
 }
 impl<'de> Deserialize<'de> for IAMErrPolicyEntity {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let j = IAMErrPolicyEntityJson::deserialize(d)?;
-        Ok(IAMErrPolicyEntity { Name: j.Name, Policies: j.Policies, Error: anyhow!("{}", j.Error).into() })
+        Ok(IAMErrPolicyEntity { name: j.name, policies: j.policies, error: anyhow!("{}", j.error).into() })
     }
 }
 
@@ -362,15 +365,15 @@ pub struct ImportIAMResult {
     // Skipped entries while import
     // This could be due to groups, policies etc missing for the user
     #[serde(rename = "skipped")]
-    pub Skipped: IAMEntities,
+    pub skipped: IAMEntities,
     // Removed entries - this could be due to groups, policies etc missing for the user
     #[serde(rename = "removed")]
-    pub Removed: IAMEntities,
+    pub removed: IAMEntities,
     // Newly added entries
     #[serde(rename = "added")]
-    pub Added: IAMEntities,
+    pub added: IAMEntities,
     // Failed entries while import. This would have details of the failed entities with respective errors
     #[serde(rename = "failed")]
-    pub Failed: IAMErrEntities,
+    pub failed: IAMErrEntities,
 }
 

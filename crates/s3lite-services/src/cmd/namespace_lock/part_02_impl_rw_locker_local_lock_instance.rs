@@ -6,20 +6,20 @@ use async_trait::async_trait;
 use super::*;
 
 #[async_trait]
-impl RWLocker for localLockInstance {
+impl RWLocker for LocalLockInstance {
     /// Lock - block until write lock is taken or timeout has occurred.
-    async fn GetLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext> {
+    async fn get_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
         let li = self;
-        let lockSource = getSource(2);
-        let start = UTCNow();
-        const readLock: bool = false;
+        let lock_source = get_source(2);
+        let start = utc_now();
+        const READ_LOCK: bool = false;
         let mut success: Vec<i32> = vec![0; li.paths.len()];
         for (i, path) in li.paths.iter().enumerate() {
-            if !li.ns.lock(ctx, &li.volume, path, &lockSource, &li.opsID, readLock, timeout.Timeout()).await {
-                timeout.LogFailure();
+            if !li.ns.lock(ctx, &li.volume, path, &lock_source, &li.ops_id, READ_LOCK, timeout.timeout()).await {
+                timeout.log_failure();
                 for (si, sint) in success.iter().enumerate() {
                     if *sint == 1 {
-                        li.ns.unlock(&li.volume, &li.paths[si], readLock);
+                        li.ns.unlock(&li.volume, &li.paths[si], READ_LOCK);
                     }
                 }
                 if let Some(err) = ctx.err()
@@ -30,35 +30,35 @@ impl RWLocker for localLockInstance {
             }
             success[i] = 1;
         }
-        timeout.LogSuccess((UTCNow() - start).to_std().unwrap_or_default());
+        timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
         Ok(LockContext { ctx: ctx.clone(), cancel: Some(Arc::new(|| {})) })
     }
 
     /// Unlock - block until write lock is released.
-    fn Unlock(&self, lc: LockContext) {
+    fn unlock_exclusive(&self, lc: LockContext) {
         let li = self;
         if let Some(cancel) = &lc.cancel {
             cancel();
         }
-        const readLock: bool = false;
+        const READ_LOCK: bool = false;
         for path in &li.paths {
-            li.ns.unlock(&li.volume, path, readLock);
+            li.ns.unlock(&li.volume, path, READ_LOCK);
         }
     }
 
     /// RLock - block until read lock is taken or timeout has occurred.
-    async fn GetRLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext> {
+    async fn get_r_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
         let li = self;
-        let lockSource = getSource(2);
-        let start = UTCNow();
-        const readLock: bool = true;
+        let lock_source = get_source(2);
+        let start = utc_now();
+        const READ_LOCK: bool = true;
         let mut success: Vec<i32> = vec![0; li.paths.len()];
         for (i, path) in li.paths.iter().enumerate() {
-            if !li.ns.lock(ctx, &li.volume, path, &lockSource, &li.opsID, readLock, timeout.Timeout()).await {
-                timeout.LogFailure();
+            if !li.ns.lock(ctx, &li.volume, path, &lock_source, &li.ops_id, READ_LOCK, timeout.timeout()).await {
+                timeout.log_failure();
                 for (si, sint) in success.iter().enumerate() {
                     if *sint == 1 {
-                        li.ns.unlock(&li.volume, &li.paths[si], readLock);
+                        li.ns.unlock(&li.volume, &li.paths[si], READ_LOCK);
                     }
                 }
                 if let Some(err) = ctx.err()
@@ -69,19 +69,19 @@ impl RWLocker for localLockInstance {
             }
             success[i] = 1;
         }
-        timeout.LogSuccess((UTCNow() - start).to_std().unwrap_or_default());
+        timeout.log_success((utc_now() - start).to_std().unwrap_or_default());
         Ok(LockContext { ctx: ctx.clone(), cancel: Some(Arc::new(|| {})) })
     }
 
     /// RUnlock - block until read lock is released.
-    fn RUnlock(&self, lc: LockContext) {
+    fn r_unlock(&self, lc: LockContext) {
         let li = self;
         if let Some(cancel) = &lc.cancel {
             cancel();
         }
-        const readLock: bool = true;
+        const READ_LOCK: bool = true;
         for path in &li.paths {
-            li.ns.unlock(&li.volume, path, readLock);
+            li.ns.unlock(&li.volume, path, READ_LOCK);
         }
     }
 }
@@ -89,13 +89,13 @@ impl RWLocker for localLockInstance {
 // TODO(port): runtime.Caller(n)/FuncForPC have no direct equivalent; reports the immediate
 // caller's file:line via #[track_caller] and leaves the function name empty.
 #[track_caller]
-pub fn getSource(_n: usize) -> String {
+pub fn get_source(_n: usize) -> String {
     let loc = std::panic::Location::caller();
-    let funcName = "";
+    let func_name = "";
     let filename = std::path::Path::new(loc.file())
         .file_name()
         .map_or_else(|| "<unknown>".to_string(), |f| f.to_string_lossy().to_string());
-    let lineNum = loc.line();
+    let line_num = loc.line();
 
-    format!("[{filename}:{lineNum}:{funcName}()]")
+    format!("[{filename}:{line_num}:{func_name}()]")
 }

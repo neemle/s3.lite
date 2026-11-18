@@ -13,131 +13,131 @@ use super::*;
 
 // scannerItem represents each file while walking.
 #[derive(Clone, Default)]
-pub(crate) struct scannerItem {
-    pub Path: String,
+pub(crate) struct ScannerItem {
+    pub path: String,
     pub bucket: String,     // Bucket.
     pub prefix: String,     // Only the prefix if any, does not have final object name.
-    pub objectName: String, // Only the object name without prefixes.
-    pub replication: replicationConfig,
-    pub lifeCycle: Option<Arc<lifecycle::Lifecycle>>,
-    pub heal: scannerItemHeal, // Has the object been selected for heal check?
+    pub object_name: String, // Only the object name without prefixes.
+    pub replication: ReplicationConfig,
+    pub life_cycle: Option<Arc<lifecycle::Lifecycle>>,
+    pub heal: ScannerItemHeal, // Has the object been selected for heal check?
     pub debug: bool,
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct scannerItemHeal {
+pub(crate) struct ScannerItemHeal {
     pub enabled: bool,
     pub bitrot: bool,
 }
 
-pub use s3lite_types::reloc::usage_cache::{replTargetSizeSummary, sizeSummary};
+pub use s3lite_types::reloc::usage_cache::{ReplTargetSizeSummary, SizeSummary};
 
-pub(crate) type getSizeFn = Arc<dyn Fn(scannerItem) -> Result<sizeSummary> + Send + Sync>;
+pub(crate) type GetSizeFn = Arc<dyn Fn(ScannerItem) -> Result<SizeSummary> + Send + Sync>;
 
-impl scannerItem {
+impl ScannerItem {
     // transformMetaDir will transform a directory to prefix/file.ext
-    pub(crate) fn transformMetaDir(&mut self) {
-        let split: Vec<String> = self.prefix.split(SlashSeparator).map(std::string::ToString::to_string).collect();
+    pub(crate) fn transform_meta_dir(&mut self) {
+        let split: Vec<String> = self.prefix.split(SLASH_SEPARATOR).map(std::string::ToString::to_string).collect();
         if split.len() > 1 {
             let parts: Vec<&str> = split[..split.len() - 1].iter().map(std::string::String::as_str).collect();
-            self.prefix = pathJoin(&parts);
+            self.prefix = path_join(&parts);
         } else {
             self.prefix = String::new();
         }
         // Object name is last element
-        self.objectName = split[split.len() - 1].clone();
+        self.object_name = split[split.len() - 1].clone();
     }
 }
 
-pub(crate) static applyActionsLogPrefix: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| color::Green("applyActions:"));
+pub(crate) static APPLY_ACTIONS_LOG_PREFIX: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| color::green("applyActions:"));
 
-impl scannerItem {
-    pub(crate) async fn applyHealing(&self, ctx: &Ctx, o: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {
+impl ScannerItem {
+    pub(crate) async fn apply_healing(&self, ctx: &Ctx, o: Arc<dyn ObjectLayer>, oi: ObjectInfo) -> i64 {
         let i = self;
         if i.debug {
-            if !oi.VersionID.is_empty() {
-                console::Debugf(&format!("{} heal checking: {}/{} v({})\n", *applyActionsLogPrefix, i.bucket, i.objectPath(), oi.VersionID));
+            if !oi.version_id.is_empty() {
+                console::debugf(&format!("{} heal checking: {}/{} v({})\n", *APPLY_ACTIONS_LOG_PREFIX, i.bucket, i.object_path(), oi.version_id));
             } else {
-                console::Debugf(&format!("{} heal checking: {}/{}\n", *applyActionsLogPrefix, i.bucket, i.objectPath()));
+                console::debugf(&format!("{} heal checking: {}/{}\n", *APPLY_ACTIONS_LOG_PREFIX, i.bucket, i.object_path()));
             }
         }
-        let mut scanMode = admin_types::HealNormalScan;
+        let mut scan_mode = admin_types::HEAL_NORMAL_SCAN;
         if i.heal.bitrot {
-            scanMode = admin_types::HealDeepScan;
+            scan_mode = admin_types::HEAL_DEEP_SCAN;
         }
-        let healOpts = admin_types::HealOpts {
-            Remove: healDeleteDangling,
-            ScanMode: scanMode,
+        let heal_opts = admin_types::HealOpts {
+            remove: HEAL_DELETE_DANGLING,
+            scan_mode: scan_mode,
             ..Default::default()
         };
-        let (res, _) = o.HealObject(ctx, ObjectRef::new(&i.bucket, &i.objectPath()), &oi.VersionID, healOpts).await;
-        if res.ObjectSize > 0 {
-            return res.ObjectSize as i64;
+        let (res, _) = o.heal_object(ctx, ObjectRef::new(&i.bucket, &i.object_path()), &oi.version_id, heal_opts).await;
+        if res.object_size > 0 {
+            return res.object_size as i64;
         }
         0
     }
 
-    pub(crate) fn alertExcessiveVersions(&self, svc: ScannerService, remainingVersions: usize, cumulativeSize: i64) {
+    pub(crate) fn alert_excessive_versions(&self, svc: ScannerService, remaining_versions: usize, cumulative_size: i64) {
         let i = self;
-        if remainingVersions >= svc.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
+        if remaining_versions >= svc.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as usize {
             // Notify object accessed via a GET request.
-            sendEventTo(svc.app, eventArgs {
-                EventName: event::ObjectManyVersions,
-                BucketName: i.bucket.clone(),
-                Object: ObjectInfo {
-                    Name: i.objectPath(),
+            send_event_to(svc.app, EventArgs {
+                event_name: event::OBJECT_MANY_VERSIONS,
+                bucket_name: i.bucket.clone(),
+                object: ObjectInfo {
+                    name: i.object_path(),
                     ..Default::default()
                 },
-                UserAgent: "Scanner".to_string(),
-                Host: svc.rt.local_node_name.read().clone(),
-                RespElements: HashMap::from([("x-minio-versions".to_string(), remainingVersions.to_string())]),
+                user_agent: "Scanner".to_string(),
+                host: svc.rt.local_node_name.read().clone(),
+                resp_elements: HashMap::from([("x-minio-versions".to_string(), remaining_versions.to_string())]),
                 ..Default::default()
             });
 
-            auditLogInternal(
+            audit_log_internal(
                 &svc.rt,
                 &Ctx::default(),
                 AuditLogOptions {
-                    Event: "scanner:manyversions".to_string(),
-                    APIName: "Scanner".to_string(),
-                    Bucket: i.bucket.clone(),
-                    Object: i.objectPath(),
-                    Tags: HashMap::from([("x-minio-versions".to_string(), remainingVersions.to_string())]),
+                    event: "scanner:manyversions".to_string(),
+                    api_name: "Scanner".to_string(),
+                    bucket: i.bucket.clone(),
+                    object: i.object_path(),
+                    tags: HashMap::from([("x-minio-versions".to_string(), remaining_versions.to_string())]),
                     ..Default::default()
                 },
             );
         }
 
         // Check if the cumulative size of all versions of this object is high.
-        if cumulativeSize >= svc.scanner.scanner_excess_object_versions_total_size.load(Ordering::SeqCst) {
+        if cumulative_size >= svc.scanner.scanner_excess_object_versions_total_size.load(Ordering::SeqCst) {
             // Notify object accessed via a GET request.
-            sendEventTo(svc.app, eventArgs {
-                EventName: event::ObjectLargeVersions,
-                BucketName: i.bucket.clone(),
-                Object: ObjectInfo {
-                    Name: i.objectPath(),
+            send_event_to(svc.app, EventArgs {
+                event_name: event::OBJECT_LARGE_VERSIONS,
+                bucket_name: i.bucket.clone(),
+                object: ObjectInfo {
+                    name: i.object_path(),
                     ..Default::default()
                 },
-                UserAgent: "Scanner".to_string(),
-                Host: svc.rt.local_node_name.read().clone(),
-                RespElements: HashMap::from([
-                    ("x-minio-versions-count".to_string(), remainingVersions.to_string()),
-                    ("x-minio-versions-size".to_string(), cumulativeSize.to_string()),
+                user_agent: "Scanner".to_string(),
+                host: svc.rt.local_node_name.read().clone(),
+                resp_elements: HashMap::from([
+                    ("x-minio-versions-count".to_string(), remaining_versions.to_string()),
+                    ("x-minio-versions-size".to_string(), cumulative_size.to_string()),
                 ]),
                 ..Default::default()
             });
 
-            auditLogInternal(
+            audit_log_internal(
                 &svc.rt,
                 &Ctx::default(),
                 AuditLogOptions {
-                    Event: "scanner:largeversions".to_string(),
-                    APIName: "Scanner".to_string(),
-                    Bucket: i.bucket.clone(),
-                    Object: i.objectPath(),
-                    Tags: HashMap::from([
-                        ("x-minio-versions-count".to_string(), remainingVersions.to_string()),
-                        ("x-minio-versions-size".to_string(), cumulativeSize.to_string()),
+                    event: "scanner:largeversions".to_string(),
+                    api_name: "Scanner".to_string(),
+                    bucket: i.bucket.clone(),
+                    object: i.object_path(),
+                    tags: HashMap::from([
+                        ("x-minio-versions-count".to_string(), remaining_versions.to_string()),
+                        ("x-minio-versions-size".to_string(), cumulative_size.to_string()),
                     ]),
                     ..Default::default()
                 },
@@ -146,181 +146,181 @@ impl scannerItem {
     }
 }
 
-pub(crate) type actionsAccountingFn = Arc<dyn Fn(ObjectInfo, i64, i64, &mut sizeSummary) + Send + Sync>;
+pub(crate) type ActionsAccountingFn = Arc<dyn Fn(ObjectInfo, i64, i64, &mut SizeSummary) + Send + Sync>;
 
-impl scannerItem {
+impl ScannerItem {
     // applyActions will apply lifecycle checks on to a scanned item.
     // The resulting size on disk will always be returned.
     // The metadata will be compared to consensus on the object layer before any changes are applied.
     // If no metadata is supplied, -1 is returned if no action is taken.
-    pub(crate) async fn applyActions(&self, svc: ScannerService, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, objInfos: Vec<ObjectInfo>, lr: lock::Retention, sizeS: &mut sizeSummary, fn_: Option<actionsAccountingFn>) {
+    pub(crate) async fn apply_actions(&self, svc: ScannerService, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, obj_infos: Vec<ObjectInfo>, lr: lock::Retention, size_s: &mut SizeSummary, fn_: Option<ActionsAccountingFn>) {
         let i = self;
-        if objInfos.is_empty() {
+        if obj_infos.is_empty() {
             return;
         }
 
         // healActions := func(oi ObjectInfo, actualSz int64) int64 { ... }
-        async fn healActions(i: &scannerItem, svc: ScannerService, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, sizeS: &mut sizeSummary, oi: ObjectInfo, actualSz: i64) -> i64 {
-            let mut size = actualSz;
+        async fn heal_actions(i: &ScannerItem, svc: ScannerService, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, size_s: &mut SizeSummary, oi: ObjectInfo, actual_sz: i64) -> i64 {
+            let mut size = actual_sz;
             if i.heal.enabled {
-                let done = svc.scanner.scanner_metrics.time(scannerMetricHealCheck);
-                size = i.applyHealing(ctx, objAPI.clone(), oi.clone()).await;
+                let done = svc.scanner.scanner_metrics.time(ScannerMetricHealCheck);
+                size = i.apply_healing(ctx, obj_api.clone(), oi.clone()).await;
                 done();
 
-                if healDeleteDangling {
-                    let done = svc.scanner.scanner_metrics.time(scannerMetricCleanAbandoned);
-                    let err = objAPI.CheckAbandonedParts(ctx, &i.bucket, &i.objectPath(), admin_types::HealOpts { Remove: healDeleteDangling, ..Default::default() }).await;
+                if HEAL_DELETE_DANGLING {
+                    let done = svc.scanner.scanner_metrics.time(ScannerMetricCleanAbandoned);
+                    let err = obj_api.check_abandoned_parts(ctx, &i.bucket, &i.object_path(), admin_types::HealOpts { remove: HEAL_DELETE_DANGLING, ..Default::default() }).await;
                     done();
                     if let Err(err) = err {
-                        healingLogIf(ctx, anyhow!("unable to check object {}/{} for abandoned data: {}", i.bucket, i.objectPath(), err), &[&i.objectPath()]);
+                        healing_log_if(ctx, anyhow!("unable to check object {}/{} for abandoned data: {}", i.bucket, i.object_path(), err), &[&i.object_path()]);
                     }
                 }
             }
 
             // replicate only if lifecycle rules are not applied.
-            let done = svc.scanner.scanner_metrics.time(scannerMetricCheckReplication);
-            i.healReplication(svc.app, ctx, oi.Clone(), sizeS).await;
+            let done = svc.scanner.scanner_metrics.time(ScannerMetricCheckReplication);
+            i.heal_replication(svc.app, ctx, oi.duplicate(), size_s).await;
             done();
             size
         }
 
-        let vc = match svc.app.buckets.bucket_versioning_sys.Get(&i.bucket).await {
+        let vc = match svc.app.buckets.bucket_versioning_sys.get_value(&i.bucket).await {
             Ok(vc) => vc,
             Err(err) => {
-                scannerLogOnceIf(ctx, err, &i.bucket, &[]);
+                scanner_log_once_if(ctx, err, &i.bucket, &[]);
                 return;
             }
         };
 
         // start ILM check timer
-        let done = svc.scanner.scanner_metrics.timeN(scannerMetricILM);
-        if i.lifeCycle.is_none() {
+        let done = svc.scanner.scanner_metrics.time_n(ScannerMetricILM);
+        if i.life_cycle.is_none() {
             // no ILM configured, apply healing and replication checks
-            let mut cumulativeSize: i64 = 0;
-            for oi in objInfos.iter() {
-                let actualSz = match oi.GetActualSize() {
+            let mut cumulative_size: i64 = 0;
+            for oi in obj_infos.iter() {
+                let actual_sz = match oi.get_actual_size() {
                     Ok(v) => v,
                     Err(err) => {
-                        scannerLogIf(ctx, err, &[]);
+                        scanner_log_if(ctx, err, &[]);
                         continue;
                     }
                 };
-                let size = healActions(i, svc, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
+                let size = heal_actions(i, svc, ctx, obj_api.clone(), size_s, oi.clone(), actual_sz).await;
                 if let Some(fn_) = &fn_ {
                     // call accountingfn
-                    fn_(oi.clone(), size, actualSz, sizeS);
+                    fn_(oi.clone(), size, actual_sz, size_s);
                 }
-                cumulativeSize += size;
+                cumulative_size += size;
             }
             // end ILM check timer
-            done(objInfos.len() as i32);
-            i.alertExcessiveVersions(svc, objInfos.len(), cumulativeSize);
+            done(obj_infos.len() as i32);
+            i.alert_excessive_versions(svc, obj_infos.len(), cumulative_size);
             return;
         }
-        let mut objOpts: Vec<lifecycle::ObjectOpts> = Vec::with_capacity(objInfos.len());
-        for oi in objInfos.iter() {
-            objOpts.push(oi.ToLifecycleOpts());
+        let mut obj_opts: Vec<lifecycle::ObjectOpts> = Vec::with_capacity(obj_infos.len());
+        for oi in obj_infos.iter() {
+            obj_opts.push(oi.to_lifecycle_opts());
         }
-        let evaluator = lifecycle::NewEvaluator((**i.lifeCycle.as_ref().unwrap()).clone()).WithLockRetention(Some(lr.clone())).WithReplicationConfig(i.replication.Config.clone());
-        let events = match evaluator.Eval(&objOpts) {
+        let evaluator = lifecycle::new_evaluator((**i.life_cycle.as_ref().unwrap()).clone()).with_lock_retention(Some(lr.clone())).with_replication_config(i.replication.config.clone());
+        let events = match evaluator.evaluate(&obj_opts) {
             Ok(e) => e,
             Err(err) => {
                 // This error indicates that the objOpts passed to Eval is invalid.
-                bugLogIf(ctx, err, &[&i.bucket]);
-                done(objInfos.len() as i32); // end ILM check timer
+                bug_log_if(ctx, err, &[&i.bucket]);
+                done(obj_infos.len() as i32); // end ILM check timer
                 return;
             }
         };
-        done(objInfos.len() as i32); // end ILM check timer
+        done(obj_infos.len() as i32); // end ILM check timer
 
-        let mut toDel: Vec<ObjectToDelete> = Vec::new();
-        let mut noncurrentEvents: Vec<lifecycle::Event> = Vec::new();
-        let mut cumulativeSize: i64 = 0;
-        let mut remainingVersions = objInfos.len() as i64;
-        'eventLoop: for (idx, event) in events.iter().enumerate() {
-            let oi = objInfos[idx].clone();
-            let actualSz = oi.GetActualSize();
+        let mut to_del: Vec<ObjectToDelete> = Vec::new();
+        let mut noncurrent_events: Vec<lifecycle::Event> = Vec::new();
+        let mut cumulative_size: i64 = 0;
+        let mut remaining_versions = obj_infos.len() as i64;
+        'event_loop: for (idx, event) in events.iter().enumerate() {
+            let oi = obj_infos[idx].clone();
+            let actual_sz = oi.get_actual_size();
             if i.debug
-                && let Err(e) = &actualSz {
-                    scannerLogIf(ctx, &e, &[]);
+                && let Err(e) = &actual_sz {
+                    scanner_log_if(ctx, &e, &[]);
                 }
-            let actualSz = actualSz.unwrap_or_default();
-            let mut size = actualSz;
-            match event.Action {
-                lifecycle::DeleteAllVersionsAction | lifecycle::DelMarkerDeleteAllVersionsAction => {
+            let actual_sz = actual_sz.unwrap_or_default();
+            let mut size = actual_sz;
+            match event.action {
+                lifecycle::DELETE_ALL_VERSIONS_ACTION | lifecycle::DEL_MARKER_DELETE_ALL_VERSIONS_ACTION => {
                     // An expiry of a hot latest version purges the key, which refuses
                     // a key with a version in a remote tier: do not queue it when this
                     // pool holds one. A tiered version only another pool holds is
                     // not known here; the purge decides on it. A transitioned latest
                     // version takes the transitioned expiry, as before.
-                    let refused = oi.TransitionedObject.Status.is_empty() && objInfos.iter().any(s3lite_types::cmd::ObjectInfo::deleteAllTierRefuses);
+                    let refused = oi.transitioned_object.status.is_empty() && obj_infos.iter().any(s3lite_types::cmd::ObjectInfo::delete_all_tier_refuses);
                     if refused {
-                        svc.app.ilm.ilm_incomplete.add(ilmIncompleteTierSkipped);
+                        svc.app.ilm.ilm_incomplete.add(ILM_INCOMPLETE_TIER_SKIPPED);
                     } else {
-                        remainingVersions = 0;
-                        applyExpiryRule(&svc.app.ilm, event.clone(), lcEventSrc_Scanner, oi.clone());
+                        remaining_versions = 0;
+                        apply_expiry_rule(&svc.app.ilm, event.clone(), LC_EVENT_SRC_SCANNER, oi.clone());
                     }
                     // The versions hold their space until the purge removes them,
                     // which can refuse the key or stop at its budget: account each
                     // at its size, with no other action. The alerts on many or
                     // large versions count those of a key that is not queued.
-                    for v in objInfos[idx..].iter() {
-                        let sz = v.GetActualSize().unwrap_or_default();
+                    for v in obj_infos[idx..].iter() {
+                        let sz = v.get_actual_size().unwrap_or_default();
                         if let Some(fn_) = &fn_ {
-                            fn_(v.clone(), sz, sz, sizeS);
+                            fn_(v.clone(), sz, sz, size_s);
                         }
                         if refused {
-                            cumulativeSize += sz;
+                            cumulative_size += sz;
                         }
                     }
-                    break 'eventLoop;
+                    break 'event_loop;
                 }
 
-                lifecycle::DeleteAction | lifecycle::DeleteRestoredAction | lifecycle::DeleteRestoredVersionAction => {
-                    if !vc.PrefixEnabled(&i.objectPath()) && event.Action == lifecycle::DeleteAction {
-                        remainingVersions -= 1;
+                lifecycle::DELETE_ACTION | lifecycle::DELETE_RESTORED_ACTION | lifecycle::DELETE_RESTORED_VERSION_ACTION => {
+                    if !vc.prefix_enabled(&i.object_path()) && event.action == lifecycle::DELETE_ACTION {
+                        remaining_versions -= 1;
                         size = 0;
                     }
-                    applyExpiryRule(&svc.app.ilm, event.clone(), lcEventSrc_Scanner, oi.clone());
+                    apply_expiry_rule(&svc.app.ilm, event.clone(), LC_EVENT_SRC_SCANNER, oi.clone());
                 }
 
-                lifecycle::DeleteVersionAction => {
+                lifecycle::DELETE_VERSION_ACTION => {
                     // noncurrent versions expiration
-                    remainingVersions -= 1;
+                    remaining_versions -= 1;
                     size = 0;
-                    let opts = &objOpts[idx];
-                    toDel.push(ObjectToDelete {
-                        ObjectV: ObjectV {
-                            ObjectName: opts.Name.clone(),
-                            VersionID: opts.VersionID.clone(),
+                    let opts = &obj_opts[idx];
+                    to_del.push(ObjectToDelete {
+                        object_v: ObjectV {
+                            object_name: opts.name.clone(),
+                            version_id: opts.version_id.clone(),
                             ..Default::default()
                         },
                         ..Default::default()
                     });
-                    noncurrentEvents.push(event.clone());
+                    noncurrent_events.push(event.clone());
                 }
 
-                lifecycle::TransitionAction | lifecycle::TransitionVersionAction => {
-                    applyTransitionRule(&svc.app.ilm, event.clone(), lcEventSrc_Scanner, oi.clone());
+                lifecycle::TRANSITION_ACTION | lifecycle::TRANSITION_VERSION_ACTION => {
+                    apply_transition_rule(&svc.app.ilm, event.clone(), LC_EVENT_SRC_SCANNER, oi.clone());
                 }
 
-                lifecycle::NoneAction => {
-                    size = healActions(i, svc, ctx, objAPI.clone(), sizeS, oi.clone(), actualSz).await;
+                lifecycle::NONE_ACTION => {
+                    size = heal_actions(i, svc, ctx, obj_api.clone(), size_s, oi.clone(), actual_sz).await;
                 }
                 _ => {}
             }
             // NB fn must be called for every object version except if it is
             // expired or was a dangling object.
             if let Some(fn_) = &fn_ {
-                fn_(oi.clone(), size, actualSz, sizeS);
+                fn_(oi.clone(), size, actual_sz, size_s);
             }
-            cumulativeSize += size;
+            cumulative_size += size;
         }
 
-        if !toDel.is_empty()
+        if !to_del.is_empty()
             && let Some(es) = svc.app.ilm.expiry_state.read().as_ref() {
-                es.enqueueNoncurrentVersions(&i.bucket, toDel, noncurrentEvents);
+                es.enqueue_noncurrent_versions(&i.bucket, to_del, noncurrent_events);
             }
-        i.alertExcessiveVersions(svc, remainingVersions as usize, cumulativeSize);
+        i.alert_excessive_versions(svc, remaining_versions as usize, cumulative_size);
     }
 }

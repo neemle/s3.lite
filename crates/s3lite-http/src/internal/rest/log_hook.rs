@@ -17,17 +17,17 @@ static LOG_ONCE_HOOK: std::sync::OnceLock<LogOnceFn> = std::sync::OnceLock::new(
 static LOG_EVENT_HOOK: std::sync::OnceLock<LogEventFn> = std::sync::OnceLock::new();
 
 /// Installs the "log once" sink; the first call wins and later calls return false.
-pub fn SetLogOnceHook(f: LogOnceFn) -> bool {
+pub fn set_log_once_hook(f: LogOnceFn) -> bool {
     LOG_ONCE_HOOK.set(f).is_ok()
 }
 
 /// Installs the event sink; the first call wins and later calls return false.
-pub fn SetLogEventHook(f: LogEventFn) -> bool {
+pub fn set_log_event_hook(f: LogEventFn) -> bool {
     LOG_EVENT_HOOK.set(f).is_ok()
 }
 
 /// Reports `err` once per `id` through the installed sink.
-pub fn restLogOnceIf(ctx: &Ctx, subsystem: &str, err: &Error, id: &str) {
+pub fn rest_log_once_if(ctx: &Ctx, subsystem: &str, err: &Error, id: &str) {
     match LOG_ONCE_HOOK.get() {
         Some(sink) => sink(ctx, subsystem, err, id),
         None => eprintln!("{subsystem}: {id}: {err}"),
@@ -35,15 +35,15 @@ pub fn restLogOnceIf(ctx: &Ctx, subsystem: &str, err: &Error, id: &str) {
 }
 
 /// Reports an informational line through the installed sink.
-pub fn restLogEvent(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn Display]) {
+pub fn rest_log_event(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn Display]) {
     match LOG_EVENT_HOOK.get() {
         Some(sink) => sink(ctx, subsystem, msg, args),
-        None => eprintln!("{subsystem}: {}", fillPlaceholders(msg, args)),
+        None => eprintln!("{subsystem}: {}", fill_placeholders(msg, args)),
     }
 }
 
 // fillPlaceholders replaces each `%s` of `msg` by the next argument; surplus placeholders stay as written.
-fn fillPlaceholders(msg: &str, args: &[&dyn Display]) -> String {
+fn fill_placeholders(msg: &str, args: &[&dyn Display]) -> String {
     let mut out = String::with_capacity(msg.len());
     let mut args = args.iter();
     let mut rest = msg;

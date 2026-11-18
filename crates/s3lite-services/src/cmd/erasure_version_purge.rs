@@ -4,15 +4,15 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
-impl erasureObjects {
+impl ErasureObjects {
     // confirmVersionAbsent is a read-only proof for an already-missing purge.
     // Read quorum (or a synthesized NotFound) cannot acknowledge a write. Do not
     // delete here: unreadable minority copies may carry retention we cannot check.
     // The caller holds the object lock. This function never heals or enqueues work.
-    pub(crate) async fn confirmVersionAbsent(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> (bool, Option<Error>) {
+    pub(crate) async fn confirm_version_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> (bool, Option<Error>) {
         let er = self;
-        let disks = er.getDisks();
-        let (_, errs) = readAllFileInfo(ctx, &disks, "", bucket, object, versionID, false, false).await;
+        let disks = er.get_disks();
+        let (_, errs) = read_all_file_info(ctx, &disks, "", bucket, object, version_id, false, false).await;
         let mut absent = 0;
         for err in errs.iter().flatten() {
             if s3lite_errkit::has(err, &StorageError::FileNotFound) || s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
@@ -26,21 +26,21 @@ impl erasureObjects {
     }
 
     // checkPurgeAbsent schedules recovery explicitly, outside the read-only proof.
-    pub(crate) async fn checkPurgeAbsent(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<()> {
+    pub(crate) async fn check_purge_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<()> {
         let er = self;
-        let (allAbsent, err) = er.confirmVersionAbsent(ctx, bucket, object, versionID).await;
-        if !allAbsent {
-            er.addPartial(bucket, object, versionID);
+        let (all_absent, err) = er.confirm_version_absent(ctx, bucket, object, version_id).await;
+        if !all_absent {
+            er.add_partial(bucket, object, version_id);
         }
         err.map_or(Ok(()), Err)
     }
 }
 
-impl erasureServerPools {
-    pub(crate) async fn checkPurgeAbsent(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<()> {
+impl ErasureServerPools {
+    pub(crate) async fn check_purge_absent(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<()> {
         let z = self;
-        for pool in &z.serverPools {
-            pool.getHashedSet(object).checkPurgeAbsent(ctx, bucket, object, versionID).await?;
+        for pool in &z.server_pools {
+            pool.get_hashed_set(object).check_purge_absent(ctx, bucket, object, version_id).await?;
         }
         Ok(())
     }

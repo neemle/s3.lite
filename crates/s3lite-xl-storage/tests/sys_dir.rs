@@ -2,8 +2,8 @@
 //! name `.minio.sys` opens a volume created by that server, and a volume formatted under the other name is refused instead of
 //! being formatted anew (nothing is written, moved or deleted on such a drive).
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use s3lite_types::cmd::NewEndpoint;
-use s3lite_xl_storage::cmd::{newXLStorage, osMetrics};
+use s3lite_types::cmd::new_endpoint;
+use s3lite_xl_storage::cmd::{new_xl_storage, OsMetrics};
 use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,7 +34,7 @@ impl XlStorageHost for CiOnly {
     fn trace(&self) -> TraceBus {
         self.0.trace()
     }
-    fn os_metrics(&self) -> &osMetrics {
+    fn os_metrics(&self) -> &OsMetrics {
         self.0.os_metrics()
     }
 }
@@ -43,10 +43,10 @@ fn host() -> Arc<dyn XlStorageHost> {
     Arc::new(CiOnly(DefaultXlStorageHost::new()))
 }
 
-fn open(dir: &Path, sys: &SysDirs) -> anyhow::Result<Arc<s3lite_xl_storage::cmd::xlStorage>> {
-    let mut ep = NewEndpoint(dir.to_str().unwrap()).unwrap();
-    (ep.PoolIdx, ep.SetIdx, ep.DiskIdx) = (0, 0, 0);
-    newXLStorage(ep, false, host(), sys.clone())
+fn open(dir: &Path, sys: &SysDirs) -> anyhow::Result<Arc<s3lite_xl_storage::cmd::XlStorage>> {
+    let mut ep = new_endpoint(dir.to_str().unwrap()).unwrap();
+    (ep.pool_idx, ep.set_idx, ep.disk_idx) = (0, 0, 0);
+    new_xl_storage(ep, false, host(), sys.clone())
 }
 
 fn write_format(dir: &Path, sys: &str) {
@@ -78,7 +78,7 @@ fn the_override_creates_and_reopens_a_volume_under_the_legacy_name() {
 
     write_format(&dir.0, ".minio.sys");
     let xl = open(&dir.0, &sys).unwrap();
-    assert_eq!(xl.GetDiskID().unwrap(), "disk-a", "the volume is opened with its existing format");
+    assert_eq!(xl.get_disk_id().unwrap(), "disk-a", "the volume is opened with its existing format");
     assert_eq!(std::fs::read_to_string(dir.0.join(".minio.sys/format.json")).unwrap(), FORMAT);
 }
 
@@ -98,7 +98,7 @@ fn an_existing_legacy_volume_is_refused_without_the_override_and_left_alone() {
     assert_eq!(std::fs::read(dir.0.join("photos/xl.meta")).unwrap(), b"object", "bucket data is untouched");
 
     let xl = open(&dir.0, &SysDirs::new(".minio.sys").unwrap()).expect("the override opens the volume");
-    assert_eq!(xl.GetDiskID().unwrap(), "disk-a");
+    assert_eq!(xl.get_disk_id().unwrap(), "disk-a");
 }
 
 #[test]

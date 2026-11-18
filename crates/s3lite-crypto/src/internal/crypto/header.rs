@@ -6,38 +6,38 @@ use crate::internal::http as xhttp;
 use md5::{Digest as _, Md5};
 
 // h.Get(key) (Go: http.Header.Get): the first value of the header; "" if missing (or not visible ASCII).
-pub(crate) fn headerGet(h: &http::HeaderMap, key: &str) -> String {
+pub(crate) fn header_get(h: &http::HeaderMap, key: &str) -> String {
     h.get(key).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
 }
 
 // RemoveSensitiveHeaders removes confidential encryption
 // information - e.g. the SSE-C key - from the HTTP headers.
 // It has the same semantics as RemoveSensitiveEntries.
-pub fn RemoveSensitiveHeaders(h: &mut http::HeaderMap) {
-    h.remove(xhttp::AmzServerSideEncryptionCustomerKey);
-    h.remove(xhttp::AmzServerSideEncryptionCopyCustomerKey);
-    h.remove(xhttp::AmzMetaUnencryptedContentLength);
-    h.remove(xhttp::AmzMetaUnencryptedContentMD5);
+pub fn remove_sensitive_headers(h: &mut http::HeaderMap) {
+    h.remove(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_KEY);
+    h.remove(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY);
+    h.remove(xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH);
+    h.remove(xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5);
 }
 
 // SSECopy represents AWS SSE-C for copy requests. It provides
 // functionality to handle SSE-C copy requests.
-pub static SSECopy: ssecCopy = ssecCopy {};
+pub static SSE_COPY: SsecCopy = SsecCopy {};
 
-pub struct ssecCopy {}
+pub struct SsecCopy {}
 
-impl ssecCopy {
+impl SsecCopy {
     // IsRequested returns true if the HTTP headers contains
     // at least one SSE-C copy header. Regular SSE-C headers
     // are ignored.
-    pub fn IsRequested(&self, h: &http::HeaderMap) -> bool {
-        if h.contains_key(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm) {
+    pub fn is_requested(&self, h: &http::HeaderMap) -> bool {
+        if h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM) {
             return true;
         }
-        if h.contains_key(xhttp::AmzServerSideEncryptionCopyCustomerKey) {
+        if h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY) {
             return true;
         }
-        if h.contains_key(xhttp::AmzServerSideEncryptionCopyCustomerKeyMD5) {
+        if h.contains_key(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5) {
             return true;
         }
         false
@@ -45,30 +45,30 @@ impl ssecCopy {
 
     // ParseHTTP parses the SSE-C copy headers and returns the SSE-C client key
     // on success. Regular SSE-C headers are ignored.
-    pub fn ParseHTTP(&self, h: &http::HeaderMap) -> Result<[u8; 32]> {
+    pub fn parse_http(&self, h: &http::HeaderMap) -> Result<[u8; 32]> {
         let mut key = [0u8; 32];
-        if headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm) != xhttp::AmzEncryptionAES {
+        if header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM) != xhttp::AMZ_ENCRYPTION_AES {
             return Err(anyhow::Error::new(SseError::InvalidCustomerAlgorithm).into());
         }
-        if headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerKey) == "" {
+        if header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY) == "" {
             return Err(anyhow::Error::new(SseError::MissingCustomerKey).into());
         }
-        if headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerKeyMD5) == "" {
+        if header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5) == "" {
             return Err(anyhow::Error::new(SseError::MissingCustomerKeyMD5).into());
         }
 
-        let clientKey = base64::engine::general_purpose::STANDARD.decode(headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerKey));
-        let clientKey = match clientKey {
+        let client_key = base64::engine::general_purpose::STANDARD.decode(header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY));
+        let client_key = match client_key {
             Ok(k) if k.len() == 32 => k, // The client key must be 256 bits long
             _ => return Err(anyhow::Error::new(SseError::InvalidCustomerKey).into()),
         };
-        let keyMD5 = base64::engine::general_purpose::STANDARD.decode(headerGet(h, xhttp::AmzServerSideEncryptionCopyCustomerKeyMD5));
-        let md5Sum = Md5::digest(&clientKey);
-        match keyMD5 {
-            Ok(keyMD5) if md5Sum.as_slice() == keyMD5.as_slice() => {}
+        let key_md5 = base64::engine::general_purpose::STANDARD.decode(header_get(h, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_KEY_MD5));
+        let md5_sum = Md5::digest(&client_key);
+        match key_md5 {
+            Ok(key_md5) if md5_sum.as_slice() == key_md5.as_slice() => {}
             _ => return Err(anyhow::Error::new(SseError::CustomerKeyMD5Mismatch).into()),
         }
-        key.copy_from_slice(&clientKey);
+        key.copy_from_slice(&client_key);
         Ok(key)
     }
 }

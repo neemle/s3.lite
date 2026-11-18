@@ -25,7 +25,7 @@ pub type CheckPreconditionFn = Arc<dyn Fn(ObjectInfo) -> BoxFuture<'static, bool
 pub type EvalMetadataFn = Arc<dyn Fn(ObjectInfo, Option<Error>) -> BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> + Send + Sync>;
 
 // evalMetadataFnSync adapts a purely synchronous metadata evaluation (no awaits needed) to an EvalMetadataFn.
-pub fn evalMetadataFnSync<F>(f: F) -> EvalMetadataFn
+pub fn eval_metadata_fn_sync<F>(f: F) -> EvalMetadataFn
 where
     F: Fn(&mut ObjectInfo, Option<Error>) -> (ReplicateDecision, Option<Error>) + Send + Sync + 'static,
 {
@@ -50,190 +50,202 @@ pub type GetObjectInfoFn = Arc<dyn Fn(Ctx, String, String, ObjectOptions) -> Box
 pub(crate) type WalkVersionsSortOrder = u8;
 
 // WalkVersionsSortAsc - Sort in ascending order of ModTime
-pub const WalkVersionsSortAsc: WalkVersionsSortOrder = 0;
+pub const WALK_VERSIONS_SORT_ASC: WalkVersionsSortOrder = 0;
 // WalkVersionsSortDesc - Sort in descending order of ModTime
-pub const WalkVersionsSortDesc: WalkVersionsSortOrder = 1;
+pub const WALK_VERSIONS_SORT_DESC: WalkVersionsSortOrder = 1;
 
 // ObjectOptions represents object options for ObjectLayer object operations
 #[derive(Clone, Default)]
 pub struct ObjectOptions {
-    pub ServerSideEncryption: Option<encrypt::ServerSide>,
-    pub VersionSuspended: bool, // indicates if the bucket was previously versioned but is currently suspended.
-    pub Versioned: bool,        // indicates if the bucket is versioned
-    pub VersionID: String,      // Specifies the versionID which needs to be overwritten or read
-    pub MTime: Timestamp,   // Is only set in POST/PUT operations
-    pub Expires: Timestamp, // Is only used in POST/PUT operations
+    pub server_side_encryption: Option<encrypt::ServerSide>,
+    pub version_suspended: bool, // indicates if the bucket was previously versioned but is currently suspended.
+    pub versioned: bool,        // indicates if the bucket is versioned
+    pub version_id: String,      // Specifies the versionID which needs to be overwritten or read
+    pub m_time: Timestamp,   // Is only set in POST/PUT operations
+    pub expires: Timestamp, // Is only used in POST/PUT operations
 
-    pub DeleteMarker: bool,            // Is only set in DELETE operations for delete marker replication
-    pub CheckDMReplicationReady: bool, // Is delete marker ready to be replicated - set only during HEAD
-    pub Tagging: bool,                 // Is only in GET/HEAD operations to return tagging metadata along with regular metadata and body.
-    pub TaggingCount: bool,            // GET/HEAD caller is authorized to receive object tag metadata.
+    pub delete_marker: bool,            // Is only set in DELETE operations for delete marker replication
+    pub check_dm_replication_ready: bool, // Is delete marker ready to be replicated - set only during HEAD
+    pub tagging: bool,                 // Is only in GET/HEAD operations to return tagging metadata along with regular metadata and body.
+    pub tagging_count: bool,            // GET/HEAD caller is authorized to receive object tag metadata.
 
-    pub UserDefined: HashMap<String, String>,        // only set in case of POST/PUT operations
-    pub ObjectAttributes: HashSet<String>,           // Attribute tags defined by the users for the GetObjectAttributes request
-    pub MaxParts: i32,                               // used in GetObjectAttributes. Signals how many parts we should return
-    pub PartNumberMarker: i32,                       // used in GetObjectAttributes. Signals the part number after which results should be returned
-    pub PartNumber: i32,                             // only useful in case of GetObject/HeadObject
-    pub CheckPrecondFn: Option<CheckPreconditionFn>, // only set during GetObject/HeadObject/CopyObjectPart preconditional valuation
-    pub EvalMetadataFn: Option<EvalMetadataFn>,      // only set for retention settings, meant to be used only when updating metadata in-place.
-    pub DeleteReplication: ReplicationState,         // Represents internal replication state needed for Delete replication
-    pub Transition: TransitionOptions,
-    pub Expiration: ExpirationOptions,
-    pub LifecycleAuditEvent: lcAuditEvent,
+    pub user_defined: HashMap<String, String>,        // only set in case of POST/PUT operations
+    pub object_attributes: HashSet<String>,           // Attribute tags defined by the users for the GetObjectAttributes request
+    pub max_parts: i32,                               // used in GetObjectAttributes. Signals how many parts we should return
+    pub part_number_marker: i32,                       // used in GetObjectAttributes. Signals the part number after which results should be returned
+    pub part_number: i32,                             // only useful in case of GetObject/HeadObject
+    pub check_precond_fn: Option<CheckPreconditionFn>, // only set during GetObject/HeadObject/CopyObjectPart preconditional valuation
+    pub eval_metadata_fn: Option<EvalMetadataFn>,      // only set for retention settings, meant to be used only when updating metadata in-place.
+    pub delete_replication: ReplicationState,         // Represents internal replication state needed for Delete replication
+    pub transition: TransitionOptions,
+    pub expiration: ExpirationOptions,
+    pub lifecycle_audit_event: LcAuditEvent,
 
-    pub WantChecksum: Option<hash::Checksum>, // x-amz-checksum-XXX checksum sent to PutObject/ CompleteMultipartUpload.
-    pub wantChecksumType: String,             // explicit x-amz-checksum-type value on CompleteMultipartUpload.
+    pub want_checksum: Option<hash::Checksum>, // x-amz-checksum-XXX checksum sent to PutObject/ CompleteMultipartUpload.
+    pub want_checksum_type: String,             // explicit x-amz-checksum-type value on CompleteMultipartUpload.
 
-    pub WantServerSideChecksumType: hash::ChecksumType, // if set, we compute a server-side checksum of this type
+    pub want_server_side_checksum_type: hash::ChecksumType, // if set, we compute a server-side checksum of this type
 
-    pub NoDecryption: bool,                                 // indicates if the stream must be decrypted.
-    pub PreserveETag: String,                               // preserves this etag during a PUT call.
-    pub NoLock: bool,                                       // indicates to lower layers if the caller is expecting to hold locks.
-    pub HasIfMatch: bool,                                   // indicates if the request has If-Match header
-    pub ProxyRequest: bool,                                 // only set for GET/HEAD in active-active replication scenario
-    pub ProxyHeaderSet: bool,                               // only set for GET/HEAD in active-active replication scenario
-    pub ReplicationRequest: bool,                           // true only if replication request
-    pub ReplicationSourceTaggingTimestamp: Timestamp,   // set if SrvSourceTaggingTimestamp received
-    pub ReplicationSourceLegalholdTimestamp: Timestamp, // set if SrvSourceObjectLegalholdTimestamp received
-    pub ReplicationSourceRetentionTimestamp: Timestamp, // set if SrvSourceObjectRetentionTimestamp received
-    pub ReplicaLockReconcile: bool,                         // re-order a trusted replica write against the destination version under the object write lock
-    pub DeletePrefix: bool,                                 // set true to enforce a prefix deletion, only application for DeleteObject API,
-    pub DeletePrefixObject: bool,                           // set true when object's erasure set is resolvable by object name (using getHashedSetIndex)
+    pub no_decryption: bool,                                 // indicates if the stream must be decrypted.
+    pub preserve_e_tag: String,                               // preserves this etag during a PUT call.
+    pub no_lock: bool,                                       // indicates to lower layers if the caller is expecting to hold locks.
+    pub has_if_match: bool,                                   // indicates if the request has If-Match header
+    pub proxy_request: bool,                                 // only set for GET/HEAD in active-active replication scenario
+    pub proxy_header_set: bool,                               // only set for GET/HEAD in active-active replication scenario
+    pub replication_request: bool,                           // true only if replication request
+    pub replication_source_tagging_timestamp: Timestamp,   // set if SrvSourceTaggingTimestamp received
+    pub replication_source_legalhold_timestamp: Timestamp, // set if SrvSourceObjectLegalholdTimestamp received
+    pub replication_source_retention_timestamp: Timestamp, // set if SrvSourceObjectRetentionTimestamp received
+    pub replica_lock_reconcile: bool,                         // re-order a trusted replica write against the destination version under the object write lock
+    pub delete_prefix: bool,                                 // set true to enforce a prefix deletion, only application for DeleteObject API,
+    pub delete_prefix_object: bool,                           // set true when object's erasure set is resolvable by object name (using getHashedSetIndex)
 
     // DeleteAllVersions asks DeleteObject to purge every version of exactly
     // this key by version ID, for an ILM or batch expiry of all versions;
     // see erasureServerPools.deleteAllVersions. In memory only.
-    pub DeleteAllVersions: bool,
+    pub delete_all_versions: bool,
     // DeleteAllLatest is the latest version that a batch expiry matched.
     // The purge of all versions only runs while it is still the latest.
-    pub DeleteAllLatest: Option<Arc<deleteAllMatch>>,
+    pub delete_all_latest: Option<Arc<DeleteAllMatch>>,
     // DeleteAllResult, when set, receives what a purge of all versions
     // confirmed, also when it fails part way.
-    pub DeleteAllResult: Option<Arc<parking_lot::Mutex<deleteAllResult>>>,
+    pub delete_all_result: Option<Arc<parking_lot::Mutex<DeleteAllResult>>>,
     // deleteAllAuthorize authorizes a batch purge of all versions, which
     // needs it, on every copy of every version the purge approved and every
     // revision of one that a drive holds, one of each distinct version ID
     // and tags, before it deletes any; its error refuses the key and is
     // returned. Set by batch expiration only, never from a request.
-    pub deleteAllAuthorize: Option<Arc<dyn Fn(Vec<ObjectInfo>) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>>,
+    pub delete_all_authorize: Option<Arc<dyn Fn(Vec<ObjectInfo>) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>>,
 
     // Pools-layer version resolver; the caller holds the shared object lock.
-    pub replicaObjectInfo: Option<GetObjectInfoFn>,
+    pub replica_object_info: Option<GetObjectInfoFn>,
     // Verifies protected content in every pool before a replica commits.
-    pub replicaContentGuard: Option<replicaContentGuardFn>,
+    pub replica_content_guard: Option<ReplicaContentGuardFn>,
     // Selected under the object locks, before copy encryption/compression.
-    pub copyPlan: Option<Arc<copyObjectPlan>>,
+    pub copy_plan: Option<Arc<CopyObjectPlan>>,
 
     // RefuseLockedOverwrite refuses, under the destination's write lock, a
     // write that would replace a stored version Object Lock protects: the
     // version it writes, or the version a delete marker it writes names.
     // It returns ObjectLocked. Set by batch replication pulls.
-    pub RefuseLockedOverwrite: bool,
+    pub refuse_locked_overwrite: bool,
 
-    pub Speedtest: bool, // object call specifically meant for SpeedTest code, set to 'true' when invoked by SpeedtestHandler.
+    pub speedtest: bool, // object call specifically meant for SpeedTest code, set to 'true' when invoked by SpeedtestHandler.
 
     // Use the maximum parity (N/2), used when saving server configuration files
-    pub MaxParity: bool,
+    pub max_parity: bool,
 
     // Provides a per object encryption function, allowing metadata encryption.
-    pub EncryptFn: Option<objectMetaEncryptFn>,
+    pub encrypt_fn: Option<ObjectMetaEncryptFn>,
 
     // SkipDecommissioned set to 'true' if the call requires skipping the pool being decommissioned.
     // mainly set for certain WRITE operations.
-    pub SkipDecommissioned: bool,
+    pub skip_decommissioned: bool,
     // SkipRebalancing should be set to 'true' if the call should skip pools
     // participating in a rebalance operation. Typically set for 'write' operations.
-    pub SkipRebalancing: bool,
+    pub skip_rebalancing: bool,
 
-    pub SrcPoolIdx: i32, // set by PutObject/CompleteMultipart operations due to rebalance; used to prevent rebalance src, dst pools to be the same
+    pub src_pool_idx: i32, // set by PutObject/CompleteMultipart operations due to rebalance; used to prevent rebalance src, dst pools to be the same
 
-    pub DataMovement: bool, // indicates an going decommisionning or rebalacing
+    pub data_movement: bool, // indicates an going decommisionning or rebalacing
 
-    pub PrefixEnabledFn: Option<Arc<dyn Fn(&str) -> bool + Send + Sync>>, // function which returns true if versioning is enabled on prefix
+    pub prefix_enabled_fn: Option<Arc<dyn Fn(&str) -> bool + Send + Sync>>, // function which returns true if versioning is enabled on prefix
 
     // IndexCB will return any index created but the compression.
     // Object must have been read at this point.
-    pub IndexCB: Option<Arc<dyn Fn() -> Vec<u8> + Send + Sync>>,
+    pub index_cb: Option<Arc<dyn Fn() -> Vec<u8> + Send + Sync>>,
 
     // InclFreeVersions indicates that free versions need to be included
     // when looking up a version by fi.VersionID
-    pub InclFreeVersions: bool,
+    pub incl_free_versions: bool,
     // SkipFreeVersion skips adding a free version when a tiered version is
     // being replaced. Used when expiring tiered content or retiring a copy
     // whose tier reference is still owned by another copy.
-    pub SkipFreeVersion: bool,
+    pub skip_free_version: bool,
 
-    pub MetadataChg: bool,                                   // is true if it is a metadata update operation.
-    pub EvalRetentionBypassFn: Option<EvalRetentionBypassFn>, // only set for enforcing retention bypass on DeleteObject.
+    pub metadata_chg: bool,                                   // is true if it is a metadata update operation.
+    pub eval_retention_bypass_fn: Option<EvalRetentionBypassFn>, // only set for enforcing retention bypass on DeleteObject.
 
-    pub FastGetObjInfo: bool, // Only for S3 Head/Get Object calls for now
-    pub NoAuditLog: bool,     // Only set for decom, rebalance, to avoid double audits.
+    pub fast_get_obj_info: bool, // Only for S3 Head/Get Object calls for now
+    pub no_audit_log: bool,     // Only set for decom, rebalance, to avoid double audits.
 }
 
 // WalkOptions provides filtering, marker and other Walk() specific options.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct WalkOptions {
     #[serde(skip)]
-    pub Filter: Option<Arc<dyn Fn(FileInfo) -> bool + Send + Sync>>, // return WalkFilter returns 'true/false'
-    pub Marker: String,                                              // set to skip until this object
-    pub LatestOnly: bool,                                            // returns only latest versions for all matching objects
-    pub AskDisks: String,                                            // dictates how many disks are being listed
-    pub VersionsSort: WalkVersionsSortOrder,                         // sort order for versions of the same object; default: Ascending order in ModTime
-    pub Limit: i32,                                                  // maximum number of items, 0 means no limit
+    pub filter: Option<Arc<dyn Fn(FileInfo) -> bool + Send + Sync>>, // return WalkFilter returns 'true/false'
+    #[serde(rename = "Marker")]
+    pub marker: String,                                              // set to skip until this object
+    #[serde(rename = "LatestOnly")]
+    pub latest_only: bool,                                            // returns only latest versions for all matching objects
+    #[serde(rename = "AskDisks")]
+    pub ask_disks: String,                                            // dictates how many disks are being listed
+    #[serde(rename = "VersionsSort")]
+    pub versions_sort: WalkVersionsSortOrder,                         // sort order for versions of the same object; default: Ascending order in ModTime
+    #[serde(rename = "Limit")]
+    pub limit: i32,                                                  // maximum number of items, 0 means no limit
 }
 
 // ExpirationOptions represents object options for object expiration at objectLayer.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ExpirationOptions {
-    pub Expire: bool,
+    #[serde(rename = "Expire")]
+    pub expire: bool,
     // CheckedAllPools: the expiry was checked with the versions of the
     // object in all pools (checkExpiryAllPools). A set does not check it
     // again with the versions it holds alone.
-    pub CheckedAllPools: bool,
+    #[serde(rename = "CheckedAllPools")]
+    pub checked_all_pools: bool,
     // ApprovedProtection: the Object Lock state of the version with which
     // the check approved its expiry. The set compares it with the state it
     // reads (checkedExpiryRefused). In memory only.
     #[serde(skip)]
-    pub ApprovedProtection: objectLockState,
+    pub approved_protection: ObjectLockState,
 }
 
 // TransitionOptions represents object options for transition ObjectLayer operation
 #[derive(Clone, Default)]
 pub struct TransitionOptions {
-    pub Status: String,
-    pub Tier: String,
-    pub ETag: String,
-    pub RestoreRequest: Option<Arc<RestoreObjectRequest>>,
-    pub RestoreExpiry: Timestamp,
-    pub ExpireRestored: bool,
+    pub status: String,
+    pub tier: String,
+    pub e_tag: String,
+    pub restore_request: Option<Arc<RestoreObjectRequest>>,
+    pub restore_expiry: Timestamp,
+    pub expire_restored: bool,
 
     // attempt is the native restore a call belongs to: the attempt that
     // POST marked on the version, see restoreRequest.
-    pub attempt: Option<Arc<restoreAttempt>>,
+    pub attempt: Option<Arc<RestoreAttempt>>,
     // owner is the restore lock of the version, which POST hands to the
     // worker that runs attempt, see erasureServerPools.RestoreTransitionedObject.
-    pub owner: Option<Arc<restoreOwner>>,
+    pub owner: Option<Arc<RestoreOwner>>,
     // restoreDate is the request date POST recorded with attempt.
-    pub restoreDate: String,
+    pub restore_date: String,
 }
 
 // MakeBucketOptions represents bucket options for ObjectLayer bucket operations
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct MakeBucketOptions {
-    pub LockEnabled: bool,
-    pub VersioningEnabled: bool,
-    pub ForceCreate: bool,          // Create buckets even if they are already created.
-    pub CreatedAt: Timestamp,   // only for site replication
-    pub NoLock: bool,               // does not lock the make bucket call if set to 'true'
+    #[serde(rename = "LockEnabled")]
+    pub lock_enabled: bool,
+    #[serde(rename = "VersioningEnabled")]
+    pub versioning_enabled: bool,
+    #[serde(rename = "ForceCreate")]
+    pub force_create: bool,          // Create buckets even if they are already created.
+    #[serde(rename = "CreatedAt")]
+    pub created_at: Timestamp,   // only for site replication
+    #[serde(rename = "NoLock")]
+    pub no_lock: bool,               // does not lock the make bucket call if set to 'true'
 }
 
 // DeleteBucketOptions provides options for DeleteBucket calls.
 #[derive(Clone, Default)]
 pub struct DeleteBucketOptions {
-    pub NoLock: bool,              // does not lock the delete bucket call if set to 'true'
-    pub NoRecreate: bool,          // do not recreate bucket on delete failures
-    pub Force: bool,               // Force deletion
-    pub SRDeleteOp: SRBucketDeleteOp, // only when site replication is enabled
+    pub no_lock: bool,              // does not lock the delete bucket call if set to 'true'
+    pub no_recreate: bool,          // do not recreate bucket on delete failures
+    pub force: bool,               // Force deletion
+    pub sr_delete_op: SRBucketDeleteOp, // only when site replication is enabled
 }
 
 // BucketOptions (options of ListBuckets / GetBucketInfo) moved to s3lite-types: it is a payload of the peer S3
@@ -242,65 +254,65 @@ pub use s3lite_types::cmd::bucket_options::BucketOptions;
 
 impl ObjectOptions {
     // SetReplicaStatus sets replica status and timestamp for delete operations in ObjectOptions
-    pub fn SetReplicaStatus(&mut self, st: replication::StatusType) {
+    pub fn set_replica_status(&mut self, st: replication::StatusType) {
         let o = self;
-        o.DeleteReplication.ReplicaStatus = st;
-        o.DeleteReplication.ReplicaTimeStamp = UTCNow();
+        o.delete_replication.replica_status = st;
+        o.delete_replication.replica_time_stamp = utc_now();
     }
 
     // DeleteMarkerReplicationStatus - returns replication status of delete marker from DeleteReplication state in ObjectOptions
-    pub fn DeleteMarkerReplicationStatus(&self) -> replication::StatusType {
+    pub fn delete_marker_replication_status(&self) -> replication::StatusType {
         let o = self;
-        o.DeleteReplication.CompositeReplicationStatus()
+        o.delete_replication.composite_replication_status()
     }
 
     // VersionPurgeStatus - returns version purge status from DeleteReplication state in ObjectOptions
-    pub fn VersionPurgeStatus(&self) -> VersionPurgeStatusType {
+    pub fn version_purge_status(&self) -> VersionPurgeStatusType {
         let o = self;
-        o.DeleteReplication.CompositeVersionPurgeStatus()
+        o.delete_replication.composite_version_purge_status()
     }
 
     // SetDeleteReplicationState sets the delete replication options.
-    pub fn SetDeleteReplicationState(&mut self, dsc: ReplicateDecision, _vID: &str) {
+    pub fn set_delete_replication_state(&mut self, dsc: ReplicateDecision, _v_id: &str) {
         let o = self;
-        o.DeleteReplication = ReplicationState {
-            ReplicateDecisionStr: dsc.String(),
+        o.delete_replication = ReplicationState {
+            replicate_decision_str: dsc.string(),
             ..Default::default()
         };
-        match o.VersionID.as_str() {
+        match o.version_id.as_str() {
             "" => {
-                o.DeleteReplication.ReplicationStatusInternal = dsc.PendingStatus();
-                o.DeleteReplication.Targets = replicationStatusesMap(&o.DeleteReplication.ReplicationStatusInternal);
+                o.delete_replication.replication_status_internal = dsc.pending_status();
+                o.delete_replication.targets = replication_statuses_map(&o.delete_replication.replication_status_internal);
             }
             _ => {
-                o.DeleteReplication.VersionPurgeStatusInternal = dsc.PendingStatus();
-                o.DeleteReplication.PurgeTargets = versionPurgeStatusesMap(&o.DeleteReplication.VersionPurgeStatusInternal);
+                o.delete_replication.version_purge_status_internal = dsc.pending_status();
+                o.delete_replication.purge_targets = version_purge_statuses_map(&o.delete_replication.version_purge_status_internal);
             }
         }
     }
 
     // PutReplicationState gets ReplicationState for PUT operation from ObjectOptions
-    pub fn PutReplicationState(&self) -> ReplicationState {
+    pub fn put_replication_state(&self) -> ReplicationState {
         let o = self;
         let mut r = ReplicationState::default();
-        let Some(rstatus) = o.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{ReplicationStatus}")) else {
+        let Some(rstatus) = o.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_STATUS}")) else {
             return r;
         };
-        r.ReplicationStatusInternal = rstatus.clone();
-        r.Targets = replicationStatusesMap(rstatus);
+        r.replication_status_internal = rstatus.clone();
+        r.targets = replication_statuses_map(rstatus);
         r
     }
 
     // SetEvalMetadataFn sets the metadata evaluation function
-    pub fn SetEvalMetadataFn(&mut self, f: EvalMetadataFn) {
+    pub fn set_eval_metadata_fn(&mut self, f: EvalMetadataFn) {
         let o = self;
-        o.EvalMetadataFn = Some(f);
+        o.eval_metadata_fn = Some(f);
     }
 
     // SetEvalRetentionBypassFn sets the retention bypass function
-    pub fn SetEvalRetentionBypassFn(&mut self, f: EvalRetentionBypassFn) {
+    pub fn set_eval_retention_bypass_fn(&mut self, f: EvalRetentionBypassFn) {
         let o = self;
-        o.EvalRetentionBypassFn = Some(f);
+        o.eval_retention_bypass_fn = Some(f);
     }
 }
 
@@ -317,22 +329,22 @@ pub use crate::ports::object::{
 pub struct GetObjectTarget<'a> {
     pub bucket: &'a str,
     pub object: &'a str,
-    pub startOffset: i64,
+    pub start_offset: i64,
     pub length: i64,
     pub etag: &'a str,
 }
 
-pub async fn GetObject(ctx: &Ctx, api: &dyn ObjectLayer, target: GetObjectTarget<'_>, writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send), opts: ObjectOptions) -> Result<()> {
-    let GetObjectTarget { bucket, object, startOffset, length, etag } = target;
+pub async fn get_object(ctx: &Ctx, api: &dyn ObjectLayer, target: GetObjectTarget<'_>, writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send), opts: ObjectOptions) -> Result<()> {
+    let GetObjectTarget { bucket, object, start_offset, length, etag } = target;
     let mut header = ::http::HeaderMap::new();
     if !etag.is_empty()
         && let Ok(v) = ::http::HeaderValue::from_str(etag)
     {
         header.insert(::http::header::ETAG, v);
     }
-    let Range = Some(HTTPRangeSpec { Start: startOffset, End: startOffset + length, ..Default::default() });
+    let range = Some(HTTPRangeSpec { start: start_offset, end: start_offset + length, ..Default::default() });
 
-    let mut reader = api.GetObjectNInfo(ctx, ObjectRef::new(bucket, object), ReadRequest { rs: Range, h: header }, opts).await?;
+    let mut reader = api.get_object_n_info(ctx, ObjectRef::new(bucket, object), ReadRequest { rs: range, h: header }, opts).await?;
     // defer reader.Close()
     let mut buf = vec![0u8; 32 * 1024];
     let res: Result<()> = loop {
@@ -346,7 +358,7 @@ pub async fn GetObject(ctx: &Ctx, api: &dyn ObjectLayer, target: GetObjectTarget
             Err(e) => break Err(e.into()),
         }
     };
-    let _ = reader.Close();
+    let _ = reader.close();
     res
 }
 
@@ -359,149 +371,149 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
     fn sys_dirs(&self) -> &s3lite_kernel::domain::kernel::sysdirs::SysDirs {
         (**self).sys_dirs()
     }
-    fn NewNSLock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
-        (**self).NewNSLock(bucket, objects)
+    fn new_ns_lock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
+        (**self).new_ns_lock(bucket, objects)
     }
-    fn NewObjectNSLock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
-        (**self).NewObjectNSLock(bucket, object)
+    fn new_object_ns_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
+        (**self).new_object_ns_lock(bucket, object)
     }
-    async fn lockObjects(&self, ctx: &Ctx, reqs: &[objectLockRequest]) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
-        (**self).lockObjects(ctx, reqs).await
+    async fn lock_objects(&self, ctx: &Ctx, reqs: &[ObjectLockRequest]) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+        (**self).lock_objects(ctx, reqs).await
     }
-    async fn prepareCopyObject(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<copyObjectPlan> {
-        (**self).prepareCopyObject(ctx, spec).await
+    async fn prepare_copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<CopyObjectPlan> {
+        (**self).prepare_copy_object(ctx, spec).await
     }
-    async fn Shutdown(&self, ctx: &Ctx) -> Result<()> {
-        (**self).Shutdown(ctx).await
+    async fn shutdown(&self, ctx: &Ctx) -> Result<()> {
+        (**self).shutdown(ctx).await
     }
-    async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, scanMode: admin_types::HealScanMode) -> Result<()> {
-        (**self).NSScanner(ctx, updates, wantCycle, scanMode).await
+    async fn ns_scanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, want_cycle: u32, scan_mode: admin_types::HealScanMode) -> Result<()> {
+        (**self).ns_scanner(ctx, updates, want_cycle, scan_mode).await
     }
-    fn BackendInfo(&self) -> admin_types::BackendInfo {
-        (**self).BackendInfo()
+    fn backend_info(&self) -> admin_types::BackendInfo {
+        (**self).backend_info()
     }
-    fn Legacy(&self) -> bool {
-        (**self).Legacy()
+    fn legacy(&self) -> bool {
+        (**self).legacy()
     }
-    async fn StorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
-        (**self).StorageInfo(ctx, metrics).await
+    async fn storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
+        (**self).storage_info(ctx, metrics).await
     }
-    async fn LocalStorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
-        (**self).LocalStorageInfo(ctx, metrics).await
+    async fn local_storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
+        (**self).local_storage_info(ctx, metrics).await
     }
-    async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        (**self).MakeBucket(ctx, bucket, opts).await
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+        (**self).make_bucket(ctx, bucket, opts).await
     }
-    async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        (**self).GetBucketInfo(ctx, bucket, opts).await
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+        (**self).get_bucket_info(ctx, bucket, opts).await
     }
-    async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-        (**self).ListBuckets(ctx, opts).await
+    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+        (**self).list_buckets(ctx, opts).await
     }
-    async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        (**self).DeleteBucket(ctx, bucket, opts).await
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+        (**self).delete_bucket(ctx, bucket, opts).await
     }
-    async fn ListObjects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
-        (**self).ListObjects(ctx, args).await
+    async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
+        (**self).list_objects(ctx, args).await
     }
-    async fn ListObjectsV2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
-        (**self).ListObjectsV2(ctx, args).await
+    async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
+        (**self).list_objects_v2(ctx, args).await
     }
-    async fn ListObjectVersions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
-        (**self).ListObjectVersions(ctx, args).await
+    async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
+        (**self).list_object_versions(ctx, args).await
     }
-    async fn Walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
-        (**self).Walk(ctx, scope, results, opts).await
+    async fn walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
+        (**self).walk(ctx, scope, results, opts).await
     }
-    async fn GetObjectNInfo(&self, ctx: &Ctx, obj: ObjectRef<'_>, req: ReadRequest, opts: ObjectOptions) -> Result<GetObjectReader> {
-        (**self).GetObjectNInfo(ctx, obj, req, opts).await
+    async fn get_object_n_info(&self, ctx: &Ctx, obj: ObjectRef<'_>, req: ReadRequest, opts: ObjectOptions) -> Result<GetObjectReader> {
+        (**self).get_object_n_info(ctx, obj, req, opts).await
     }
-    async fn GetObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).GetObjectInfo(ctx, bucket, object, opts).await
+    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).get_object_info(ctx, bucket, object, opts).await
     }
-    async fn PutObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).PutObject(ctx, obj, data, opts).await
+    async fn put_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object(ctx, obj, data, opts).await
     }
-    async fn CopyObject(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
-        (**self).CopyObject(ctx, spec).await
+    async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+        (**self).copy_object(ctx, spec).await
     }
-    async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).DeleteObject(ctx, bucket, object, opts).await
+    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).delete_object(ctx, bucket, object, opts).await
     }
-    async fn DeleteObjects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        (**self).DeleteObjects(ctx, bucket, objects, opts).await
+    async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+        (**self).delete_objects(ctx, bucket, objects, opts).await
     }
-    async fn TransitionObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        (**self).TransitionObject(ctx, bucket, object, opts).await
+    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+        (**self).transition_object(ctx, bucket, object, opts).await
     }
-    async fn RestoreTransitionedObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        (**self).RestoreTransitionedObject(ctx, bucket, object, opts).await
+    async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+        (**self).restore_transitioned_object(ctx, bucket, object, opts).await
     }
-    async fn restoreRequest(&self, ctx: &Ctx, obj: ObjectRef<'_>, opts: ObjectOptions, target: ObjectInfo) -> Result<restoreRequestStatus> {
-        (**self).restoreRequest(ctx, obj, opts, target).await
+    async fn restore_request(&self, ctx: &Ctx, obj: ObjectRef<'_>, opts: ObjectOptions, target: ObjectInfo) -> Result<RestoreRequestStatus> {
+        (**self).restore_request(ctx, obj, opts, target).await
     }
-    async fn ListMultipartUploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
-        (**self).ListMultipartUploads(ctx, args).await
+    async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
+        (**self).list_multipart_uploads(ctx, args).await
     }
-    async fn NewMultipartUpload(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        (**self).NewMultipartUpload(ctx, bucket, object, opts).await
+    async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
+        (**self).new_multipart_upload(ctx, bucket, object, opts).await
     }
-    async fn CopyObjectPart(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
-        (**self).CopyObjectPart(ctx, spec).await
+    async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
+        (**self).copy_object_part(ctx, spec).await
     }
-    async fn PutObjectPart(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
-        (**self).PutObjectPart(ctx, part, data, opts).await
+    async fn put_object_part(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
+        (**self).put_object_part(ctx, part, data, opts).await
     }
-    async fn GetMultipartInfo(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<MultipartInfo> {
-        (**self).GetMultipartInfo(ctx, upload, opts).await
+    async fn get_multipart_info(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<MultipartInfo> {
+        (**self).get_multipart_info(ctx, upload, opts).await
     }
-    async fn ListObjectParts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, opts: ObjectOptions) -> Result<ListPartsInfo> {
-        (**self).ListObjectParts(ctx, upload, page, opts).await
+    async fn list_object_parts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, opts: ObjectOptions) -> Result<ListPartsInfo> {
+        (**self).list_object_parts(ctx, upload, page, opts).await
     }
-    async fn AbortMultipartUpload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()> {
-        (**self).AbortMultipartUpload(ctx, upload, opts).await
+    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()> {
+        (**self).abort_multipart_upload(ctx, upload, opts).await
     }
-    async fn CompleteMultipartUpload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploadedParts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).CompleteMultipartUpload(ctx, upload, uploadedParts, opts).await
+    async fn complete_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).complete_multipart_upload(ctx, upload, uploaded_parts, opts).await
     }
-    fn GetDisks(&self, poolIdx: i32, setIdx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
-        (**self).GetDisks(poolIdx, setIdx)
+    fn get_disks(&self, pool_idx: i32, set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
+        (**self).get_disks(pool_idx, set_idx)
     }
-    fn SetDriveCounts(&self) -> Vec<i32> {
-        (**self).SetDriveCounts()
+    fn set_drive_counts(&self) -> Vec<i32> {
+        (**self).set_drive_counts()
     }
-    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<admin_types::HealResultItem> {
-        (**self).HealFormat(ctx, dryRun).await
+    async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
+        (**self).heal_format(ctx, dry_run).await
     }
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        (**self).HealBucket(ctx, bucket, opts).await
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+        (**self).heal_bucket(ctx, bucket, opts).await
     }
-    async fn HealObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
-        (**self).HealObject(ctx, obj, versionID, opts).await
+    async fn heal_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+        (**self).heal_object(ctx, obj, version_id, opts).await
     }
-    async fn HealObjects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
-        (**self).HealObjects(ctx, scope, opts, f).await
+    async fn heal_objects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
+        (**self).heal_objects(ctx, scope, opts, f).await
     }
-    async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
-        (**self).CheckAbandonedParts(ctx, bucket, object, opts).await
+    async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
+        (**self).check_abandoned_parts(ctx, bucket, object, opts).await
     }
-    async fn Health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
-        (**self).Health(ctx, opts).await
+    async fn health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
+        (**self).health(ctx, opts).await
     }
-    async fn PutObjectMetadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).PutObjectMetadata(ctx, bucket, object, opts).await
+    async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object_metadata(ctx, bucket, object, opts).await
     }
-    async fn DecomTieredObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
-        (**self).DecomTieredObject(ctx, obj, fi, opts).await
+    async fn decom_tiered_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
+        (**self).decom_tiered_object(ctx, obj, fi, opts).await
     }
-    async fn PutObjectTags(&self, ctx: &Ctx, obj: ObjectRef<'_>, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).PutObjectTags(ctx, obj, tags, opts).await
+    async fn put_object_tags(&self, ctx: &Ctx, obj: ObjectRef<'_>, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object_tags(ctx, obj, tags, opts).await
     }
-    async fn GetObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Option<tags::Tags>> {
-        (**self).GetObjectTags(ctx, bucket, object, opts).await
+    async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Option<tags::Tags>> {
+        (**self).get_object_tags(ctx, bucket, object, opts).await
     }
-    async fn DeleteObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).DeleteObjectTags(ctx, bucket, object, opts).await
+    async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).delete_object_tags(ctx, bucket, object, opts).await
     }
 }
 
@@ -513,148 +525,148 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for &T {
     fn sys_dirs(&self) -> &s3lite_kernel::domain::kernel::sysdirs::SysDirs {
         (**self).sys_dirs()
     }
-    fn NewNSLock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
-        (**self).NewNSLock(bucket, objects)
+    fn new_ns_lock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
+        (**self).new_ns_lock(bucket, objects)
     }
-    fn NewObjectNSLock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
-        (**self).NewObjectNSLock(bucket, object)
+    fn new_object_ns_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
+        (**self).new_object_ns_lock(bucket, object)
     }
-    async fn lockObjects(&self, ctx: &Ctx, reqs: &[objectLockRequest]) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
-        (**self).lockObjects(ctx, reqs).await
+    async fn lock_objects(&self, ctx: &Ctx, reqs: &[ObjectLockRequest]) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+        (**self).lock_objects(ctx, reqs).await
     }
-    async fn prepareCopyObject(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<copyObjectPlan> {
-        (**self).prepareCopyObject(ctx, spec).await
+    async fn prepare_copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<CopyObjectPlan> {
+        (**self).prepare_copy_object(ctx, spec).await
     }
-    async fn Shutdown(&self, ctx: &Ctx) -> Result<()> {
-        (**self).Shutdown(ctx).await
+    async fn shutdown(&self, ctx: &Ctx) -> Result<()> {
+        (**self).shutdown(ctx).await
     }
-    async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, scanMode: admin_types::HealScanMode) -> Result<()> {
-        (**self).NSScanner(ctx, updates, wantCycle, scanMode).await
+    async fn ns_scanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, want_cycle: u32, scan_mode: admin_types::HealScanMode) -> Result<()> {
+        (**self).ns_scanner(ctx, updates, want_cycle, scan_mode).await
     }
-    fn BackendInfo(&self) -> admin_types::BackendInfo {
-        (**self).BackendInfo()
+    fn backend_info(&self) -> admin_types::BackendInfo {
+        (**self).backend_info()
     }
-    fn Legacy(&self) -> bool {
-        (**self).Legacy()
+    fn legacy(&self) -> bool {
+        (**self).legacy()
     }
-    async fn StorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
-        (**self).StorageInfo(ctx, metrics).await
+    async fn storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
+        (**self).storage_info(ctx, metrics).await
     }
-    async fn LocalStorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
-        (**self).LocalStorageInfo(ctx, metrics).await
+    async fn local_storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
+        (**self).local_storage_info(ctx, metrics).await
     }
-    async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        (**self).MakeBucket(ctx, bucket, opts).await
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+        (**self).make_bucket(ctx, bucket, opts).await
     }
-    async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        (**self).GetBucketInfo(ctx, bucket, opts).await
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+        (**self).get_bucket_info(ctx, bucket, opts).await
     }
-    async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-        (**self).ListBuckets(ctx, opts).await
+    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+        (**self).list_buckets(ctx, opts).await
     }
-    async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        (**self).DeleteBucket(ctx, bucket, opts).await
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+        (**self).delete_bucket(ctx, bucket, opts).await
     }
-    async fn ListObjects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
-        (**self).ListObjects(ctx, args).await
+    async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
+        (**self).list_objects(ctx, args).await
     }
-    async fn ListObjectsV2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
-        (**self).ListObjectsV2(ctx, args).await
+    async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
+        (**self).list_objects_v2(ctx, args).await
     }
-    async fn ListObjectVersions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
-        (**self).ListObjectVersions(ctx, args).await
+    async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
+        (**self).list_object_versions(ctx, args).await
     }
-    async fn Walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
-        (**self).Walk(ctx, scope, results, opts).await
+    async fn walk(&self, ctx: &Ctx, scope: BucketPrefix<'_>, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
+        (**self).walk(ctx, scope, results, opts).await
     }
-    async fn GetObjectNInfo(&self, ctx: &Ctx, obj: ObjectRef<'_>, req: ReadRequest, opts: ObjectOptions) -> Result<GetObjectReader> {
-        (**self).GetObjectNInfo(ctx, obj, req, opts).await
+    async fn get_object_n_info(&self, ctx: &Ctx, obj: ObjectRef<'_>, req: ReadRequest, opts: ObjectOptions) -> Result<GetObjectReader> {
+        (**self).get_object_n_info(ctx, obj, req, opts).await
     }
-    async fn GetObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).GetObjectInfo(ctx, bucket, object, opts).await
+    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).get_object_info(ctx, bucket, object, opts).await
     }
-    async fn PutObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).PutObject(ctx, obj, data, opts).await
+    async fn put_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object(ctx, obj, data, opts).await
     }
-    async fn CopyObject(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
-        (**self).CopyObject(ctx, spec).await
+    async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+        (**self).copy_object(ctx, spec).await
     }
-    async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).DeleteObject(ctx, bucket, object, opts).await
+    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).delete_object(ctx, bucket, object, opts).await
     }
-    async fn DeleteObjects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        (**self).DeleteObjects(ctx, bucket, objects, opts).await
+    async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+        (**self).delete_objects(ctx, bucket, objects, opts).await
     }
-    async fn TransitionObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        (**self).TransitionObject(ctx, bucket, object, opts).await
+    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+        (**self).transition_object(ctx, bucket, object, opts).await
     }
-    async fn RestoreTransitionedObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
-        (**self).RestoreTransitionedObject(ctx, bucket, object, opts).await
+    async fn restore_transitioned_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+        (**self).restore_transitioned_object(ctx, bucket, object, opts).await
     }
-    async fn restoreRequest(&self, ctx: &Ctx, obj: ObjectRef<'_>, opts: ObjectOptions, target: ObjectInfo) -> Result<restoreRequestStatus> {
-        (**self).restoreRequest(ctx, obj, opts, target).await
+    async fn restore_request(&self, ctx: &Ctx, obj: ObjectRef<'_>, opts: ObjectOptions, target: ObjectInfo) -> Result<RestoreRequestStatus> {
+        (**self).restore_request(ctx, obj, opts, target).await
     }
-    async fn ListMultipartUploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
-        (**self).ListMultipartUploads(ctx, args).await
+    async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
+        (**self).list_multipart_uploads(ctx, args).await
     }
-    async fn NewMultipartUpload(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        (**self).NewMultipartUpload(ctx, bucket, object, opts).await
+    async fn new_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
+        (**self).new_multipart_upload(ctx, bucket, object, opts).await
     }
-    async fn CopyObjectPart(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
-        (**self).CopyObjectPart(ctx, spec).await
+    async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
+        (**self).copy_object_part(ctx, spec).await
     }
-    async fn PutObjectPart(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
-        (**self).PutObjectPart(ctx, part, data, opts).await
+    async fn put_object_part(&self, ctx: &Ctx, part: PartRef<'_>, data: PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
+        (**self).put_object_part(ctx, part, data, opts).await
     }
-    async fn GetMultipartInfo(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<MultipartInfo> {
-        (**self).GetMultipartInfo(ctx, upload, opts).await
+    async fn get_multipart_info(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<MultipartInfo> {
+        (**self).get_multipart_info(ctx, upload, opts).await
     }
-    async fn ListObjectParts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, opts: ObjectOptions) -> Result<ListPartsInfo> {
-        (**self).ListObjectParts(ctx, upload, page, opts).await
+    async fn list_object_parts(&self, ctx: &Ctx, upload: UploadRef<'_>, page: PartsPage, opts: ObjectOptions) -> Result<ListPartsInfo> {
+        (**self).list_object_parts(ctx, upload, page, opts).await
     }
-    async fn AbortMultipartUpload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()> {
-        (**self).AbortMultipartUpload(ctx, upload, opts).await
+    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()> {
+        (**self).abort_multipart_upload(ctx, upload, opts).await
     }
-    async fn CompleteMultipartUpload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploadedParts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).CompleteMultipartUpload(ctx, upload, uploadedParts, opts).await
+    async fn complete_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, uploaded_parts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).complete_multipart_upload(ctx, upload, uploaded_parts, opts).await
     }
-    fn GetDisks(&self, poolIdx: i32, setIdx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
-        (**self).GetDisks(poolIdx, setIdx)
+    fn get_disks(&self, pool_idx: i32, set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
+        (**self).get_disks(pool_idx, set_idx)
     }
-    fn SetDriveCounts(&self) -> Vec<i32> {
-        (**self).SetDriveCounts()
+    fn set_drive_counts(&self) -> Vec<i32> {
+        (**self).set_drive_counts()
     }
-    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<admin_types::HealResultItem> {
-        (**self).HealFormat(ctx, dryRun).await
+    async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
+        (**self).heal_format(ctx, dry_run).await
     }
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        (**self).HealBucket(ctx, bucket, opts).await
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+        (**self).heal_bucket(ctx, bucket, opts).await
     }
-    async fn HealObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
-        (**self).HealObject(ctx, obj, versionID, opts).await
+    async fn heal_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+        (**self).heal_object(ctx, obj, version_id, opts).await
     }
-    async fn HealObjects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
-        (**self).HealObjects(ctx, scope, opts, f).await
+    async fn heal_objects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
+        (**self).heal_objects(ctx, scope, opts, f).await
     }
-    async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
-        (**self).CheckAbandonedParts(ctx, bucket, object, opts).await
+    async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
+        (**self).check_abandoned_parts(ctx, bucket, object, opts).await
     }
-    async fn Health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
-        (**self).Health(ctx, opts).await
+    async fn health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
+        (**self).health(ctx, opts).await
     }
-    async fn PutObjectMetadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).PutObjectMetadata(ctx, bucket, object, opts).await
+    async fn put_object_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object_metadata(ctx, bucket, object, opts).await
     }
-    async fn DecomTieredObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
-        (**self).DecomTieredObject(ctx, obj, fi, opts).await
+    async fn decom_tiered_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, fi: FileInfo, opts: ObjectOptions) -> Result<()> {
+        (**self).decom_tiered_object(ctx, obj, fi, opts).await
     }
-    async fn PutObjectTags(&self, ctx: &Ctx, obj: ObjectRef<'_>, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).PutObjectTags(ctx, obj, tags, opts).await
+    async fn put_object_tags(&self, ctx: &Ctx, obj: ObjectRef<'_>, tags: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).put_object_tags(ctx, obj, tags, opts).await
     }
-    async fn GetObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Option<tags::Tags>> {
-        (**self).GetObjectTags(ctx, bucket, object, opts).await
+    async fn get_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Option<tags::Tags>> {
+        (**self).get_object_tags(ctx, bucket, object, opts).await
     }
-    async fn DeleteObjectTags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        (**self).DeleteObjectTags(ctx, bucket, object, opts).await
+    async fn delete_object_tags(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        (**self).delete_object_tags(ctx, bucket, object, opts).await
     }
 }

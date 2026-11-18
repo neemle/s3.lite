@@ -5,22 +5,22 @@ use ::http::Method;
 
 /// A native route handler for a method of the admin handler set (the object layer is required).
 macro_rules! n {
-    ($app:expr, $api:expr, $name:ident) => {{
+    ($app:expr, $api:expr, $name:ident, $name_label:literal) => {{
         let api = $api;
-        rest_kit::native_checked($app, concat!("adminAPIHandlers.", stringify!($name)), move |c| Box::pin(async move { api.$name(c).await }))
+        rest_kit::native_checked($app, concat!("adminAPIHandlers.", $name_label), move |c| Box::pin(async move { api.$name(c).await }))
     }};
 }
 
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
-    let adminAPI = adminAPIHandlers { app };
-    table.route(&[Method::GET], "/config").native(n!(app, adminAPI, GetConfigHandler));
-    table.route(&[Method::PUT], "/config").native(n!(app, adminAPI, SetConfigHandler));
-    table.route(&[Method::GET], "/config/kv").native(n!(app, adminAPI, GetConfigKVHandler)).queries(&["key", "{key:.*}"]);
-    table.route(&[Method::PUT], "/config/kv").native(n!(app, adminAPI, SetConfigKVHandler));
-    table.route(&[Method::DELETE], "/config/kv").native(n!(app, adminAPI, DelConfigKVHandler));
-    table.route(&[Method::GET], "/config/help").native(n!(app, adminAPI, HelpConfigKVHandler)).queries(&["subSys", "{subSys:.*}", "key", "{key:.*}"]);
-    table.route(&[Method::GET], "/config/history").native(n!(app, adminAPI, ListConfigHistoryKVHandler));
-    table.route(&[Method::PUT], "/config/history/{restoreId}").native(n!(app, adminAPI, RestoreConfigHistoryKVHandler));
-    table.route(&[Method::DELETE], "/config/history/{restoreId}").native(n!(app, adminAPI, ClearConfigHistoryKVHandler));
+    let admin_api = AdminAPIHandlers { app };
+    table.route(&[Method::GET], "/config").native(n!(app, admin_api, get_config_handler, "GetConfigHandler"));
+    table.route(&[Method::PUT], "/config").native(n!(app, admin_api, set_config_handler, "SetConfigHandler"));
+    table.route(&[Method::GET], "/config/kv").native(n!(app, admin_api, get_config_kv_handler, "GetConfigKVHandler")).queries(&["key", "{key:.*}"]);
+    table.route(&[Method::PUT], "/config/kv").native(n!(app, admin_api, set_config_kv_handler, "SetConfigKVHandler"));
+    table.route(&[Method::DELETE], "/config/kv").native(n!(app, admin_api, del_config_kv_handler, "DelConfigKVHandler"));
+    table.route(&[Method::GET], "/config/help").native(n!(app, admin_api, help_config_kv_handler, "HelpConfigKVHandler")).queries(&["subSys", "{subSys:.*}", "key", "{key:.*}"]);
+    table.route(&[Method::GET], "/config/history").native(n!(app, admin_api, list_config_history_kv_handler, "ListConfigHistoryKVHandler"));
+    table.route(&[Method::PUT], "/config/history/{restoreId}").native(n!(app, admin_api, restore_config_history_kv_handler, "RestoreConfigHistoryKVHandler"));
+    table.route(&[Method::DELETE], "/config/history/{restoreId}").native(n!(app, admin_api, clear_config_history_kv_handler, "ClearConfigHistoryKVHandler"));
 }

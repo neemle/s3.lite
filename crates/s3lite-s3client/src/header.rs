@@ -28,17 +28,17 @@ impl Header {
     }
 
     /// Add adds the key, value pair to the header (the key is canonicalized).
-    pub fn Add<K: AsRef<str>, V: AsRef<str>>(&mut self, key: K, value: V) {
+    pub fn add_entry<K: AsRef<str>, V: AsRef<str>>(&mut self, key: K, value: V) {
         self.0.entry(canonical_mime_key(key.as_ref())).or_default().push(value.as_ref().to_string());
     }
 
     /// Set sets the header entries associated with key to the single element value.
-    pub fn Set<K: AsRef<str>, V: AsRef<str>>(&mut self, key: K, value: V) {
+    pub fn set<K: AsRef<str>, V: AsRef<str>>(&mut self, key: K, value: V) {
         self.0.insert(canonical_mime_key(key.as_ref()), vec![value.as_ref().to_string()]);
     }
 
     /// Get gets the first value associated with the given key ("" if none).
-    pub fn Get<K: AsRef<str>>(&self, key: K) -> String {
+    pub fn get_value<K: AsRef<str>>(&self, key: K) -> String {
         match self.0.get(&canonical_mime_key(key.as_ref())) {
             Some(v) if !v.is_empty() => v[0].clone(),
             _ => String::new(),
@@ -46,17 +46,17 @@ impl Header {
     }
 
     /// Values returns all values associated with the given key.
-    pub fn Values<K: AsRef<str>>(&self, key: K) -> Vec<String> {
+    pub fn get_all_values<K: AsRef<str>>(&self, key: K) -> Vec<String> {
         self.0.get(&canonical_mime_key(key.as_ref())).cloned().unwrap_or_default()
     }
 
     /// Has reports whether the header has the given (canonicalized) key.
-    pub fn Has<K: AsRef<str>>(&self, key: K) -> bool {
+    pub fn has<K: AsRef<str>>(&self, key: K) -> bool {
         self.0.contains_key(&canonical_mime_key(key.as_ref()))
     }
 
     /// Del deletes the values associated with key.
-    pub fn Del<K: AsRef<str>>(&mut self, key: K) {
+    pub fn delete_key<K: AsRef<str>>(&mut self, key: K) {
         self.0.remove(&canonical_mime_key(key.as_ref()));
     }
 }

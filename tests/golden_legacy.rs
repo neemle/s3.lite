@@ -126,25 +126,25 @@ fn tuple_v5_v6(size: u64, objects: u64, versions: u64, kids: &[&str], compacted:
     cat(&[&arr(6), &children(kids), &u(size), &u(objects), &u(versions), &hist(&nonzero_hist_new()), &[if compacted { 0xc3 } else { 0xc2 }]])
 }
 
-fn load(file: &[u8]) -> dataUsageCache {
-    let mut c = dataUsageCache::default();
+fn load(file: &[u8]) -> DataUsageCache {
+    let mut c = DataUsageCache::default();
     c.deserialize(&mut &file[..]).unwrap_or_else(|e| panic!("deserialize: {e:#}"));
     c
 }
 
-fn check_common(c: &dataUsageCache) {
-    assert_eq!(c.Info.Name, "/");
-    assert_eq!(c.Info.NextCycle, 7);
-    assert!(c.Info.SkipHealing);
-    assert_eq!(c.Info.LastUpdate.timestamp(), 1_700_000_000);
-    assert_eq!(c.Cache.len(), 2);
-    let root = &c.Cache["/"];
-    assert_eq!((root.Size, root.Objects), (1000, 30));
-    assert!(root.Children.contains("b") && root.Children.len() == 1);
-    assert_eq!(root.ObjSizes.0.to_vec(), nonzero_hist_new());
-    let leaf = &c.Cache["b"];
-    assert_eq!((leaf.Size, leaf.Objects), (10, 3));
-    assert!(leaf.Children.is_empty());
+fn check_common(c: &DataUsageCache) {
+    assert_eq!(c.info.name, "/");
+    assert_eq!(c.info.next_cycle, 7);
+    assert!(c.info.skip_healing);
+    assert_eq!(c.info.last_update.timestamp(), 1_700_000_000);
+    assert_eq!(c.cache.len(), 2);
+    let root = &c.cache["/"];
+    assert_eq!((root.size, root.objects), (1000, 30));
+    assert!(root.children.contains("b") && root.children.len() == 1);
+    assert_eq!(root.obj_sizes.0.to_vec(), nonzero_hist_new());
+    let leaf = &c.cache["b"];
+    assert_eq!((leaf.size, leaf.objects), (10, 3));
+    assert!(leaf.children.is_empty());
 }
 
 #[test]
@@ -155,10 +155,10 @@ fn legacy_usage_cache_v2_v3_v4_migrate_with_computed_compaction() {
         let c = load(&file);
         check_common(&c);
         // Go: Compacted = len(Children) == 0 && key != Info.Name
-        assert!(!c.Cache["/"].Compacted, "v{ver} root");
-        assert!(c.Cache["b"].Compacted, "v{ver} leaf");
+        assert!(!c.cache["/"].compacted, "v{ver} root");
+        assert!(c.cache["b"].compacted, "v{ver} leaf");
         // no versions in these formats
-        assert_eq!(c.Cache["/"].Versions, 0);
+        assert_eq!(c.cache["/"].versions, 0);
     }
 }
 
@@ -168,9 +168,9 @@ fn legacy_usage_cache_v5_drops_versions_and_recomputes_compaction() {
     let file = zstd_file(5, &cache_bytes(tuple_v5_v6(1000, 30, 99, &["b"], true), tuple_v5_v6(10, 3, 99, &[], false)));
     let c = load(&file);
     check_common(&c);
-    assert!(!c.Cache["/"].Compacted);
-    assert!(c.Cache["b"].Compacted);
-    assert_eq!(c.Cache["/"].Versions, 0);
+    assert!(!c.cache["/"].compacted);
+    assert!(c.cache["b"].compacted);
+    assert_eq!(c.cache["/"].versions, 0);
 }
 
 #[test]
@@ -178,9 +178,9 @@ fn legacy_usage_cache_v6_keeps_versions_and_compacted() {
     let file = zstd_file(6, &cache_bytes(tuple_v5_v6(1000, 30, 99, &["b"], true), tuple_v5_v6(10, 3, 5, &[], false)));
     let c = load(&file);
     check_common(&c);
-    assert!(c.Cache["/"].Compacted);
-    assert!(!c.Cache["b"].Compacted);
-    assert_eq!((c.Cache["/"].Versions, c.Cache["b"].Versions), (99, 5));
+    assert!(c.cache["/"].compacted);
+    assert!(!c.cache["b"].compacted);
+    assert_eq!((c.cache["/"].versions, c.cache["b"].versions), (99, 5));
 }
 
 fn v7_entry(size: u64, objects: u64, versions: u64, kids: &[&str], compacted: bool, szs: &[u64]) -> Vec<u8> {
@@ -203,36 +203,36 @@ fn legacy_usage_cache_v7_merges_the_v1_histogram() {
     assert_eq!(V1_LEN, 7);
     let file = zstd_file(7, &cache_bytes(v7_entry(1000, 30, 31, &["b"], false, &[1, 2, 3, 4, 5, 6, 7]), v7_entry(10, 3, 3, &[], true, &[0; V1_LEN])));
     let c = load(&file);
-    assert_eq!(c.Cache.len(), 2);
-    let root = &c.Cache["/"];
-    assert_eq!((root.Size, root.Objects, root.Versions), (1000, 30, 31));
+    assert_eq!(c.cache.len(), 2);
+    let root = &c.cache["/"];
+    assert_eq!((root.size, root.objects, root.versions), (1000, 30, 31));
     // Go mergeV1: the intervals common to both histograms are added; the V1 interval 1024B-1MB maps to the
     // new BETWEEN_1024B_AND_1_MB slot (index 5), the four sub-intervals of the new histogram stay empty
-    assert_eq!(root.ObjSizes.0.to_vec(), vec![1, 0, 0, 0, 0, 2, 3, 4, 5, 6, 7]);
-    assert!(c.Cache["b"].Compacted && !root.Compacted);
+    assert_eq!(root.obj_sizes.0.to_vec(), vec![1, 0, 0, 0, 0, 2, 3, 4, 5, 6, 7]);
+    assert!(c.cache["b"].compacted && !root.compacted);
 }
 
 #[test]
 fn legacy_usage_cache_rejects_bad_input_without_panicking() {
     let good = zstd_file(2, &cache_bytes(tuple_v2_v3(1, 1, &["b"]), tuple_v2_v3(1, 1, &[])));
     // version 1 is deprecated, an unknown version is an error
-    let mut c = dataUsageCache::default();
+    let mut c = DataUsageCache::default();
     assert!(c.deserialize(&mut &[1u8][..]).is_err());
     assert!(c.deserialize(&mut &[99u8, 1, 2, 3][..]).is_err());
     assert!(c.deserialize(&mut &[][..]).is_err());
     // wrong tuple size / wrong histogram length are msgp ArrayErrors
     let bad = zstd_file(2, &cache_bytes(cat(&[&arr(3), &u(1), &u(1), &children(&[])]), tuple_v2_v3(1, 1, &[])));
-    assert!(dataUsageCache::default().deserialize(&mut &bad[..]).is_err());
+    assert!(DataUsageCache::default().deserialize(&mut &bad[..]).is_err());
     let bad_hist = zstd_file(2, &cache_bytes(cat(&[&arr(4), &u(1), &u(1), &hist(&[1, 2, 3]), &children(&[])]), tuple_v2_v3(1, 1, &[])));
-    assert!(dataUsageCache::default().deserialize(&mut &bad_hist[..]).is_err());
+    assert!(DataUsageCache::default().deserialize(&mut &bad_hist[..]).is_err());
     // every truncation of the good file, and every single byte flipped
     for cut in 0..good.len() {
-        let _ = dataUsageCache::default().deserialize(&mut &good[..cut][..]);
+        let _ = DataUsageCache::default().deserialize(&mut &good[..cut][..]);
     }
     for pos in 0..good.len() {
         let mut m = good.clone();
         m[pos] ^= 0xff;
-        let _ = dataUsageCache::default().deserialize(&mut &m[..]);
+        let _ = DataUsageCache::default().deserialize(&mut &m[..]);
     }
 }
 
@@ -281,101 +281,101 @@ fn container(hdr_ver: u8, meta_ver: u8, header: &[u8], body: &[u8], minor: u8) -
 #[test]
 fn xl_meta_format_3_delete_marker_loads_and_reencodes_exactly() {
     let buf = container(3, 3, &header_v3(dm_signature()), &version_body(), 3);
-    let mut x = xlMetaV2::default();
-    x.Load(&buf).unwrap_or_else(|e| panic!("Load: {e:#}"));
+    let mut x = XlMetaV2::default();
+    x.load(&buf).unwrap_or_else(|e| panic!("Load: {e:#}"));
     assert_eq!(x.versions.len(), 1);
-    assert_eq!(x.metaV, 3);
+    assert_eq!(x.meta_v, 3);
     let h = &x.versions[0].header;
-    assert_eq!(h.VersionID, VID);
-    assert_eq!(h.ModTime, MOD_NS);
-    assert_eq!(h.Signature, dm_signature());
-    assert!(h.Type == DeleteType);
-    assert_eq!((h.Flags.0, h.EcN, h.EcM), (0, 0, 0));
+    assert_eq!(h.version_id, VID);
+    assert_eq!(h.mod_time, MOD_NS);
+    assert_eq!(h.signature, dm_signature());
+    assert!(h.type_ == DELETE_TYPE);
+    assert_eq!((h.flags.0, h.ec_n, h.ec_m), (0, 0, 0));
 
     // the header computed from the decoded version equals the stored one (signature = xxh64 of the msgp bytes)
-    let mut v = xlMetaV2Version::default();
-    assert!(v.UnmarshalMsg(&x.versions[0].meta).unwrap().is_empty());
+    let mut v = XlMetaV2Version::default();
+    assert!(v.unmarshal_msg(&x.versions[0].meta).unwrap().is_empty());
     assert_eq!(v.header(), *h);
-    assert_eq!(v.MarshalMsg(Vec::new()).unwrap(), version_body());
+    assert_eq!(v.marshal_msg(Vec::new()).unwrap(), version_body());
 
     // byte exact container (bin32 meta header, uint32 CRC, no inline data)
-    assert_eq!(x.AppendTo(Vec::new()).unwrap(), buf);
+    assert_eq!(x.append_to(Vec::new()).unwrap(), buf);
 
     // and a FileInfo that says delete marker
-    let fi = getFileInfo(&buf, "bucket", "obj", "", fileInfoOpts::default()).unwrap();
-    assert!(fi.Deleted);
-    assert_eq!(fi.VersionID, "11121314-1516-1718-191a-1b1c1d1e1f20");
-    assert_eq!(fi.ModTime.timestamp(), 1_700_000_000);
-    assert_eq!(fi.ModTime.timestamp_subsec_nanos(), 123_456_789);
-    assert_eq!(fi.NumVersions, 1);
-    let fivs = getAllFileInfoVersions(&buf, "bucket", "obj", true).unwrap();
-    assert_eq!(fivs.Versions.len(), 1);
-    assert!(fivs.Versions[0].Deleted && fivs.Versions[0].IsLatest);
+    let fi = get_file_info(&buf, "bucket", "obj", "", FileInfoOpts::default()).unwrap();
+    assert!(fi.deleted);
+    assert_eq!(fi.version_id, "11121314-1516-1718-191a-1b1c1d1e1f20");
+    assert_eq!(fi.mod_time.timestamp(), 1_700_000_000);
+    assert_eq!(fi.mod_time.timestamp_subsec_nanos(), 123_456_789);
+    assert_eq!(fi.num_versions, 1);
+    let fivs = get_all_file_info_versions(&buf, "bucket", "obj", true).unwrap();
+    assert_eq!(fivs.versions.len(), 1);
+    assert!(fivs.versions[0].deleted && fivs.versions[0].is_latest);
 }
 
 #[test]
 fn xl_meta_header_formats_1_2_3() {
     // format 3: 7 fields
-    let mut h = xlMetaV2VersionHeader::default();
-    assert!(h.unmarshalV(3, &header_v3([1, 2, 3, 4])).unwrap().is_empty());
-    assert_eq!((h.VersionID, h.ModTime, h.Signature), (VID, MOD_NS, [1, 2, 3, 4]));
-    assert_eq!(h.MarshalMsg(Vec::new()).unwrap(), header_v3([1, 2, 3, 4]));
+    let mut h = XlMetaV2VersionHeader::default();
+    assert!(h.unmarshal_v(3, &header_v3([1, 2, 3, 4])).unwrap().is_empty());
+    assert_eq!((h.version_id, h.mod_time, h.signature), (VID, MOD_NS, [1, 2, 3, 4]));
+    assert_eq!(h.marshal_msg(Vec::new()).unwrap(), header_v3([1, 2, 3, 4]));
     // format 2 (5 fields, before EcN/EcM): the two are reset to 0
-    let mut h2 = xlMetaV2VersionHeader::default();
-    h2.EcN = 9;
-    h2.EcM = 8;
-    assert!(h2.unmarshalV(2, &header_v2([1, 2, 3, 4])).unwrap().is_empty());
-    assert_eq!((h2.Signature, h2.EcN, h2.EcM), ([1, 2, 3, 4], 0, 0));
+    let mut h2 = XlMetaV2VersionHeader::default();
+    h2.ec_n = 9;
+    h2.ec_m = 8;
+    assert!(h2.unmarshal_v(2, &header_v2([1, 2, 3, 4])).unwrap().is_empty());
+    assert_eq!((h2.signature, h2.ec_n, h2.ec_m), ([1, 2, 3, 4], 0, 0));
     // format 1 (4 fields, never released): no signature
-    let mut h1 = xlMetaV2VersionHeader::default();
-    h1.Signature = [9; 4];
-    assert!(h1.unmarshalV(1, &header_v1()).unwrap().is_empty());
-    assert_eq!((h1.Signature, h1.EcN, h1.EcM, h1.ModTime), ([0; 4], 0, 0, MOD_NS));
+    let mut h1 = XlMetaV2VersionHeader::default();
+    h1.signature = [9; 4];
+    assert!(h1.unmarshal_v(1, &header_v1()).unwrap().is_empty());
+    assert_eq!((h1.signature, h1.ec_n, h1.ec_m, h1.mod_time), ([0; 4], 0, 0, MOD_NS));
     // a header of the wrong size for its declared version is an ArrayError
-    assert!(xlMetaV2VersionHeader::default().unmarshalV(3, &header_v2([0; 4])).is_err());
-    assert!(xlMetaV2VersionHeader::default().unmarshalV(2, &header_v3([0; 4])).is_err());
-    assert!(xlMetaV2VersionHeader::default().unmarshalV(1, &header_v2([0; 4])).is_err());
+    assert!(XlMetaV2VersionHeader::default().unmarshal_v(3, &header_v2([0; 4])).is_err());
+    assert!(XlMetaV2VersionHeader::default().unmarshal_v(2, &header_v3([0; 4])).is_err());
+    assert!(XlMetaV2VersionHeader::default().unmarshal_v(1, &header_v2([0; 4])).is_err());
     // a header version from the future is refused
-    assert!(xlMetaV2VersionHeader::default().unmarshalV(4, &header_v3([0; 4])).is_err());
+    assert!(XlMetaV2VersionHeader::default().unmarshal_v(4, &header_v3([0; 4])).is_err());
 }
 
 #[test]
 fn xl_meta_format_2_container_loads_and_is_upgraded_on_save() {
     let sig = dm_signature();
     let buf = container(2, 2, &header_v2(sig), &version_body(), 3);
-    let mut x = xlMetaV2::default();
-    x.Load(&buf).unwrap();
-    assert_eq!(x.versions[0].header.Signature, sig);
-    assert_eq!((x.versions[0].header.EcN, x.versions[0].header.EcM), (0, 0));
-    assert_eq!(x.metaV, 2);
+    let mut x = XlMetaV2::default();
+    x.load(&buf).unwrap();
+    assert_eq!(x.versions[0].header.signature, sig);
+    assert_eq!((x.versions[0].header.ec_n, x.versions[0].header.ec_m), (0, 0));
+    assert_eq!(x.meta_v, 2);
     // saved as header 3 / meta 3 (what the current Go writer emits), same version
-    let out = x.AppendTo(Vec::new()).unwrap();
+    let out = x.append_to(Vec::new()).unwrap();
     assert_eq!(out, container(3, 3, &header_v3(sig), &version_body(), 3));
 }
 
 #[test]
 fn xl_meta_version_checks() {
     // decodeXLHeaders: header version, meta version, count
-    assert!(decodeXLHeaders(&[3, 3, 0]).is_ok());
-    assert!(decodeXLHeaders(&[4, 3, 0]).is_err(), "header version 4 is unknown");
-    assert!(decodeXLHeaders(&[3, 4, 0]).is_err(), "meta version 4 is unknown");
-    assert!(decodeXLHeaders(&[3, 3, 0xff]).is_err(), "negative count");
-    assert!(decodeXLHeaders(&[3, 3]).is_err(), "no count");
-    let (n, hv, mv, rest) = decodeXLHeaders(&[2, 1, 1, 0xc4, 0x00, 0xc4, 0x00, 0, 0]).unwrap();
+    assert!(decode_xl_headers(&[3, 3, 0]).is_ok());
+    assert!(decode_xl_headers(&[4, 3, 0]).is_err(), "header version 4 is unknown");
+    assert!(decode_xl_headers(&[3, 4, 0]).is_err(), "meta version 4 is unknown");
+    assert!(decode_xl_headers(&[3, 3, 0xff]).is_err(), "negative count");
+    assert!(decode_xl_headers(&[3, 3]).is_err(), "no count");
+    let (n, hv, mv, rest) = decode_xl_headers(&[2, 1, 1, 0xc4, 0x00, 0xc4, 0x00, 0, 0]).unwrap();
     assert_eq!((n, hv, mv, rest.len()), (1, 2, 1, 6));
     // a count that the remaining bytes cannot hold is a corrupt file (and must not allocate)
-    let e = decodeXLHeaders(&[3, 3, 0xce, 0xff, 0xff, 0xff, 0xff, 0, 0]).unwrap_err();
+    let e = decode_xl_headers(&[3, 3, 0xce, 0xff, 0xff, 0xff, 0xff, 0, 0]).unwrap_err();
     assert_eq!(e.to_string(), "file is corrupted");
 
     // container header: magic, major version
-    assert!(checkXL2V1(b"XL2 \x01\x00\x03\x00payload").is_ok());
-    let (payload, major, minor) = checkXL2V1(b"XL2 1   payload").unwrap();
+    assert!(check_xl2_v1(b"XL2 \x01\x00\x03\x00payload").is_ok());
+    let (payload, major, minor) = check_xl2_v1(b"XL2 1   payload").unwrap();
     assert_eq!((major, minor, payload), (1, 0, &b"payload"[..]));
-    assert!(checkXL2V1(b"XL2 \x02\x00\x00\x00payload").is_err(), "major 2 is a breaking change");
-    assert!(checkXL2V1(b"XL3 \x01\x00\x03\x00payload").is_err());
-    assert!(checkXL2V1(b"XL2 \x01\x00\x03\x00").is_err(), "no payload");
+    assert!(check_xl2_v1(b"XL2 \x02\x00\x00\x00payload").is_err(), "major 2 is a breaking change");
+    assert!(check_xl2_v1(b"XL3 \x01\x00\x03\x00payload").is_err());
+    assert!(check_xl2_v1(b"XL2 \x01\x00\x03\x00").is_err(), "no payload");
     // minor versions newer than the writer knows are not rejected by the header check (informational)
-    assert!(checkXL2V1(b"XL2 \x01\x00\x09\x00payload").is_ok());
+    assert!(check_xl2_v1(b"XL2 \x01\x00\x09\x00payload").is_ok());
 }
 
 #[test]
@@ -384,10 +384,10 @@ fn xl_meta_huge_version_count_is_a_corrupt_file() {
     let meta = cat(&[&u(3), &u(3), &[0xce, 0xff, 0xff, 0xff, 0xff]]);
     let crc = xxhash_rust::xxh64::xxh64(&meta, 0) as u32;
     let buf = cat(&[b"XL2 ", &[1, 0, 3, 0], &[0xc6], &(meta.len() as u32).to_be_bytes(), &meta, &[0xce], &crc.to_be_bytes()]);
-    let mut x = xlMetaV2::default();
-    let e = x.Load(&buf).unwrap_err();
+    let mut x = XlMetaV2::default();
+    let e = x.load(&buf).unwrap_err();
     assert_eq!(e.to_string(), "file is corrupted");
-    let e = getFileInfo(&buf, "b", "o", "", fileInfoOpts::default()).unwrap_err();
+    let e = get_file_info(&buf, "b", "o", "", FileInfoOpts::default()).unwrap_err();
     assert_eq!(e.to_string(), "file is corrupted");
 }
 
@@ -395,16 +395,16 @@ fn xl_meta_huge_version_count_is_a_corrupt_file() {
 fn xl_meta_damage_never_panics() {
     let good = container(3, 3, &header_v3(dm_signature()), &version_body(), 3);
     for cut in 0..good.len() {
-        let _ = xlMetaV2::default().Load(&good[..cut]);
-        let _ = getFileInfo(&good[..cut], "b", "o", "", fileInfoOpts::default());
+        let _ = XlMetaV2::default().load(&good[..cut]);
+        let _ = get_file_info(&good[..cut], "b", "o", "", FileInfoOpts::default());
     }
     for pos in 0..good.len() {
         for v in [0x00u8, 0xff, 0xc0, 0xdd, 0xc6] {
             let mut m = good.clone();
             m[pos] = v;
-            let _ = xlMetaV2::default().Load(&m);
-            let _ = getFileInfo(&m, "b", "o", "", fileInfoOpts::default());
-            let _ = getAllFileInfoVersions(&m, "b", "o", true);
+            let _ = XlMetaV2::default().load(&m);
+            let _ = get_file_info(&m, "b", "o", "", FileInfoOpts::default());
+            let _ = get_all_file_info_versions(&m, "b", "o", true);
         }
     }
 }
@@ -413,33 +413,33 @@ fn xl_meta_damage_never_panics() {
 fn legacy_xl_json_converts_to_a_legacy_version() {
     // the pre-xl.meta (xl.json, "format":"xl") object: JSON of xlMetaV1Object
     let json = br#"{"version":"1.0.1","format":"xl","stat":{"size":3,"modTime":"2020-05-01T10:00:00.5Z"},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":10485760,"index":1,"distribution":[1,2,3,4],"checksum":[{"name":"part.1","algorithm":"highwayhash256S","hash":"00ff"}]},"minio":{"release":"DEVELOPMENT.GOGET"},"meta":{"etag":"abc","content-type":"text/plain"},"parts":[{"number":1,"name":"part.1","etag":"","size":3,"actualSize":3}]}"#;
-    let mut x = xlMetaV2::default();
-    x.LoadOrConvert(json).unwrap_or_else(|e| panic!("LoadOrConvert: {e:#}"));
+    let mut x = XlMetaV2::default();
+    x.load_or_convert(json).unwrap_or_else(|e| panic!("LoadOrConvert: {e:#}"));
     assert_eq!(x.versions.len(), 1);
-    assert!(x.versions[0].header.Type == LegacyType);
-    let fi = getFileInfo(json, "bucket", "obj", "", fileInfoOpts::default()).unwrap();
-    assert_eq!(fi.Size, 3);
-    assert_eq!(fi.Name, "obj");
-    assert!(!fi.Deleted);
-    assert_eq!(fi.Erasure.DataBlocks, 2);
-    assert_eq!(fi.Erasure.ParityBlocks, 2);
-    assert_eq!(fi.Metadata.get("etag").map(std::string::String::as_str), Some("abc"));
+    assert!(x.versions[0].header.type_ == LEGACY_TYPE);
+    let fi = get_file_info(json, "bucket", "obj", "", FileInfoOpts::default()).unwrap();
+    assert_eq!(fi.size, 3);
+    assert_eq!(fi.name, "obj");
+    assert!(!fi.deleted);
+    assert_eq!(fi.erasure.data_blocks, 2);
+    assert_eq!(fi.erasure.parity_blocks, 2);
+    assert_eq!(fi.metadata.get("etag").map(std::string::String::as_str), Some("abc"));
     // converted container survives a save/load round trip
-    let out = x.AppendTo(Vec::new()).unwrap();
-    let mut y = xlMetaV2::default();
-    y.Load(&out).unwrap();
+    let out = x.append_to(Vec::new()).unwrap();
+    let mut y = XlMetaV2::default();
+    y.load(&out).unwrap();
     assert_eq!(y.versions.len(), 1);
-    assert!(y.versions[0].header.Type == LegacyType);
+    assert!(y.versions[0].header.type_ == LEGACY_TYPE);
     assert_eq!(y.versions[0].header, x.versions[0].header);
     // the same object with every key Go writes (stat.name/dir/mode, parts[].modTime, no `meta`): older files lack
     // some keys, newer ones carry all of them, both load
     let json_full = br#"{"version":"1.0.1","format":"xl","stat":{"size":3,"modTime":"2020-05-01T10:00:00.5Z","name":"","dir":false,"mode":0},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":10485760,"index":1,"distribution":[1,2,3,4]},"minio":{"release":"DEVELOPMENT.GOGET"},"parts":[{"number":1,"size":3,"actualSize":3,"modTime":"0001-01-01T00:00:00Z"}]}"#;
-    let mut z = xlMetaV2::default();
-    z.LoadOrConvert(json_full).unwrap_or_else(|e| panic!("LoadOrConvert (full keys): {e:#}"));
+    let mut z = XlMetaV2::default();
+    z.load_or_convert(json_full).unwrap_or_else(|e| panic!("LoadOrConvert (full keys): {e:#}"));
     assert_eq!(z.versions.len(), 1);
     // JSON that is not an xl.json is a corrupt file for the drive, not a panic
-    let e = xlMetaV2::default().LoadOrConvert(b"{ not json").unwrap_err();
+    let e = XlMetaV2::default().load_or_convert(b"{ not json").unwrap_err();
     assert_eq!(e.to_string(), "file is corrupted");
-    let e = xlMetaV2::default().LoadOrConvert(b"").unwrap_err();
+    let e = XlMetaV2::default().load_or_convert(b"").unwrap_err();
     let _ = e;
 }

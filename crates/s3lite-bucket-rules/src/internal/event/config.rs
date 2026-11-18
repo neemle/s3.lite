@@ -6,10 +6,10 @@ use crate::prelude::*;
 use std::collections::HashSet as StringSet; // stands in for S3 client set.StringSet
 
 // ValidateFilterRuleValue - checks if given value is filter rule value or not.
-pub fn ValidateFilterRuleValue(value: &str) -> Result<()> {
+pub fn validate_filter_rule_value(value: &str) -> Result<()> {
     for segment in value.split('/') {
         if segment == "." || segment == ".." {
-            return Err(ErrInvalidFilterValue { FilterValue: value.to_string() }.into());
+            return Err(ErrInvalidFilterValue { filter_value: value.to_string() }.into());
         }
     }
 
@@ -18,27 +18,27 @@ pub fn ValidateFilterRuleValue(value: &str) -> Result<()> {
         return Ok(());
     }
 
-    Err(ErrInvalidFilterValue { FilterValue: value.to_string() }.into())
+    Err(ErrInvalidFilterValue { filter_value: value.to_string() }.into())
 }
 
 // FilterRule - represents elements inside <FilterRule>...</FilterRule>
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilterRule {
     #[serde(rename = "Name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "Value")]
-    pub Value: String,
+    pub value: String,
 }
 
 impl FilterRule {
-    pub fn isEmpty(&self) -> bool {
-        self.Name == "" && self.Value == ""
+    pub fn is_empty(&self) -> bool {
+        self.name == "" && self.value == ""
     }
 
     // MarshalXML implements a custom marshaller to support `omitempty` feature.
     // TODO(port): Go takes (*xml.Encoder, xml.StartElement); here returns the encoded element as a string (None when empty).
-    pub fn MarshalXML(&self, start: &str) -> Result<Option<String>> {
-        if self.isEmpty() {
+    pub fn marshal_xml(&self, start: &str) -> Result<Option<String>> {
+        if self.is_empty() {
             return Ok(None);
         }
         // type filterRuleWrapper FilterRule
@@ -47,16 +47,16 @@ impl FilterRule {
 
     // UnmarshalXML - decodes XML data.
     // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the element's XML text.
-    pub fn UnmarshalXML(&mut self, xml: &str) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, xml: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type filterRule FilterRule
         let rule: FilterRule = quick_xml::de::from_str(xml)?;
 
-        if rule.Name != "prefix" && rule.Name != "suffix" {
-            return Err(ErrInvalidFilterName { FilterName: rule.Name }.into());
+        if rule.name != "prefix" && rule.name != "suffix" {
+            return Err(ErrInvalidFilterName { filter_name: rule.name }.into());
         }
 
-        ValidateFilterRuleValue(&self.Value)?;
+        validate_filter_rule_value(&self.value)?;
 
         *self = rule;
 
@@ -68,19 +68,19 @@ impl FilterRule {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct FilterRuleList {
     #[serde(rename = "FilterRule", default, skip_serializing_if = "Vec::is_empty")]
-    pub Rules: Vec<FilterRule>,
+    pub rules: Vec<FilterRule>,
 }
 
 impl FilterRuleList {
 
     // FilterRuleList must have only one prefix and/or suffix.
-    fn checkUniqueNames(&self) -> Result<()> {
-        let mut nameSet: StringSet<String> = StringSet::new();
-        for rule in self.Rules.iter() {
-            if nameSet.insert(rule.Name.clone()) {
+    fn check_unique_names(&self) -> Result<()> {
+        let mut name_set: StringSet<String> = StringSet::new();
+        for rule in self.rules.iter() {
+            if name_set.insert(rule.name.clone()) {
                 continue;
             }
-            return Err(match rule.Name.as_str() {
+            return Err(match rule.name.as_str() {
                 "prefix" => ErrFilterNamePrefix {}.into(),
                 _ => ErrFilterNameSuffix {}.into(),
             });
@@ -88,28 +88,28 @@ impl FilterRuleList {
         Ok(())
     }
 
-    pub fn isEmpty(&self) -> bool {
-        self.Rules.len() == 0
+    pub fn is_empty(&self) -> bool {
+        self.rules.len() == 0
     }
 
     // Pattern - returns pattern using prefix and suffix values.
-    pub fn Pattern(&self) -> String {
+    pub fn pattern(&self) -> String {
         let mut prefix = String::new();
         let mut suffix = String::new();
 
-        for rule in self.Rules.iter() {
-            match rule.Name.as_str() {
+        for rule in self.rules.iter() {
+            match rule.name.as_str() {
                 "prefix" => {
-                    prefix = rule.Value.clone();
+                    prefix = rule.value.clone();
                 }
                 "suffix" => {
-                    suffix = rule.Value.clone();
+                    suffix = rule.value.clone();
                 }
                 _ => {}
             }
         }
 
-        NewPattern(&prefix, &suffix)
+        new_pattern(&prefix, &suffix)
     }
 }
 
@@ -117,14 +117,14 @@ impl FilterRuleList {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct S3Key {
     #[serde(rename = "S3Key", default)]
-    pub(crate) RuleList: FilterRuleList,
+    pub(crate) rule_list: FilterRuleList,
 }
 
 impl S3Key {
     // MarshalXML implements a custom marshaller to support `omitempty` feature.
     // TODO(port): Go takes (*xml.Encoder, xml.StartElement); here returns the encoded element as a string (None when empty).
-    pub fn MarshalXML(&self, start: &str) -> Result<Option<String>> {
-        if self.RuleList.isEmpty() {
+    pub fn marshal_xml(&self, start: &str) -> Result<Option<String>> {
+        if self.rule_list.is_empty() {
             return Ok(None);
         }
         // type s3KeyWrapper S3Key
@@ -135,136 +135,140 @@ impl S3Key {
 // common - represents common elements inside <QueueConfiguration>, <CloudFunctionConfiguration>
 // and <TopicConfiguration>
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct common {
+#[serde(rename = "common")]
+pub struct Common {
     #[serde(rename = "Id", default)]
-    pub ID: String,
-    #[serde(rename = "Filter", default, skip_serializing_if = "S3Key_isEmpty")]
-    pub Filter: S3Key,
+    pub id: String,
+    #[serde(rename = "Filter", default, skip_serializing_if = "s3_key_is_empty")]
+    pub filter: S3Key,
     #[serde(rename = "Event", default)]
-    pub Events: Vec<Name>,
+    pub events: Vec<Name>,
 }
 
 // S3Key.MarshalXML writes nothing for an empty rule list, so the <Filter> element is omitted.
-fn S3Key_isEmpty(k: &S3Key) -> bool {
-    k.RuleList.isEmpty()
+fn s3_key_is_empty(k: &S3Key) -> bool {
+    k.rule_list.is_empty()
 }
 
 // Queue - represents elements inside <QueueConfiguration>
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Queue {
     #[serde(flatten)]
-    pub common: common,
+    pub common: Common,
     #[serde(rename = "Queue", default)]
-    pub ARN: ARN,
+    pub arn: ARN,
 }
 
 // quick-xml cannot deserialize through `#[serde(flatten)]` (lists and nested elements fail), so the embedded
 // `common` struct of Go is read through this flat mirror.
 #[derive(Deserialize)]
-struct queueXML {
+#[serde(rename = "queueXML")]
+struct QueueXML {
     #[serde(rename = "Id", default)]
-    ID: String,
+    id: String,
     #[serde(rename = "Filter", default)]
-    Filter: S3Key,
+    filter: S3Key,
     #[serde(rename = "Event", default)]
-    Events: Vec<Name>,
+    events: Vec<Name>,
     #[serde(rename = "Queue", default)]
-    ARN: ARN,
+    arn: ARN,
 }
 
 impl<'de> Deserialize<'de> for Queue {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let q = queueXML::deserialize(d)?;
-        Ok(Queue { common: common { ID: q.ID, Filter: q.Filter, Events: q.Events }, ARN: q.ARN })
+        let q = QueueXML::deserialize(d)?;
+        Ok(Queue { common: Common { id: q.id, filter: q.filter, events: q.events }, arn: q.arn })
     }
 }
 
 impl Queue {
     // UnmarshalXML - decodes XML data.
     // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the element's XML text.
-    pub fn UnmarshalXML(&mut self, xml: &str) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, xml: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type queue Queue
-        let parsedQueue: Queue = quick_xml::de::from_str(xml)?;
+        let parsed_queue: Queue = quick_xml::de::from_str(xml)?;
 
-        parsedQueue.checkEvents()?;
+        parsed_queue.check_events()?;
 
-        *self = parsedQueue;
+        *self = parsed_queue;
 
         Ok(())
     }
 
     // The queue must name at least one event, each at most once.
-    fn checkEvents(&self) -> Result<()> {
-        if self.common.Events.is_empty() {
+    fn check_events(&self) -> Result<()> {
+        if self.common.events.is_empty() {
             return Err(anyhow!("missing event name(s)"));
         }
 
-        let mut eventStringSet: StringSet<String> = StringSet::new();
-        for eventName in self.common.Events.iter() {
-            if !eventStringSet.insert(eventName.String()) {
-                return Err(ErrDuplicateEventName { EventName: eventName.clone() }.into());
+        let mut event_string_set: StringSet<String> = StringSet::new();
+        for event_name in self.common.events.iter() {
+            if !event_string_set.insert(event_name.string()) {
+                return Err(ErrDuplicateEventName { event_name: event_name.clone() }.into());
             }
         }
         Ok(())
     }
 
     // The checks Go runs on the nested elements while decoding a queue, in document order.
-    fn validateElements(&self) -> Result<()> {
-        let filterRules = &self.common.Filter.RuleList;
-        for rule in filterRules.Rules.iter() {
-            if rule.Name != "prefix" && rule.Name != "suffix" {
-                return Err(ErrInvalidFilterName { FilterName: rule.Name.clone() }.into());
+    fn validate_elements(&self) -> Result<()> {
+        let filter_rules = &self.common.filter.rule_list;
+        for rule in filter_rules.rules.iter() {
+            if rule.name != "prefix" && rule.name != "suffix" {
+                return Err(ErrInvalidFilterName { filter_name: rule.name.clone() }.into());
             }
         }
-        filterRules.checkUniqueNames()?;
-        self.checkEvents()
+        filter_rules.check_unique_names()?;
+        self.check_events()
     }
 
     // Validate - checks whether queue has valid values or not.
-    pub fn Validate<L: TargetLookup + ?Sized>(&self, region: &str, targetList: &L) -> Result<()> {
-        if self.ARN.region == "" {
-            if !targetList.Exists(&self.ARN.TargetID) {
-                return Err(ErrARNNotFound { ARN: self.ARN.clone() }.into());
+    pub fn ensure_valid<L: TargetLookup + ?Sized>(&self, region: &str, target_list: &L) -> Result<()> {
+        if self.arn.region == "" {
+            if !target_list.exists(&self.arn.target_id) {
+                return Err(ErrARNNotFound { arn: self.arn.clone() }.into());
             }
             return Ok(());
         }
 
-        if region != "" && self.ARN.region != region {
-            return Err(ErrUnknownRegion { Region: self.ARN.region.clone() }.into());
+        if region != "" && self.arn.region != region {
+            return Err(ErrUnknownRegion { region: self.arn.region.clone() }.into());
         }
 
-        if !targetList.Exists(&self.ARN.TargetID) {
-            return Err(ErrARNNotFound { ARN: self.ARN.clone() }.into());
+        if !target_list.exists(&self.arn.target_id) {
+            return Err(ErrARNNotFound { arn: self.arn.clone() }.into());
         }
 
         Ok(())
     }
 
     // SetRegion - sets region value to queue's ARN.
-    pub fn SetRegion(&mut self, region: &str) {
-        self.ARN.region = region.to_string();
+    pub fn set_region(&mut self, region: &str) {
+        self.arn.region = region.to_string();
     }
 
     // ToRulesMap - converts Queue to RulesMap
-    pub fn ToRulesMap(&self) -> RulesMap {
-        let pattern = self.common.Filter.RuleList.Pattern();
-        NewRulesMap(&self.common.Events, &pattern, self.ARN.TargetID.clone())
+    pub fn to_rules_map(&self) -> RulesMap {
+        let pattern = self.common.filter.rule_list.pattern();
+        new_rules_map(&self.common.events, &pattern, self.arn.target_id.clone())
     }
 }
 
 // Unused.  Available for completion.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct lambda {
+#[serde(rename = "lambda")]
+pub struct Lambda {
     #[serde(rename = "CloudFunction")]
-    pub ARN: String,
+    pub arn: String,
 }
 
 // Unused. Available for completion.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct topic {
+#[serde(rename = "topic")]
+pub struct Topic {
     #[serde(rename = "Topic")]
-    pub ARN: String,
+    pub arn: String,
 }
 
 // Config - notification configuration described in
@@ -273,32 +277,32 @@ pub struct topic {
 #[serde(rename = "NotificationConfiguration")]
 pub struct Config {
     #[serde(rename = "@xmlns", default, skip_serializing_if = "String::is_empty")]
-    pub XMLNS: String,
+    pub xmlns: String,
     // XMLName xml.Name `xml:"NotificationConfiguration"` -- the serde rename above
     #[serde(skip)]
-    pub XMLName: String,
+    pub xml_name: String,
     #[serde(rename = "QueueConfiguration", default, skip_serializing_if = "Vec::is_empty")]
-    pub QueueList: Vec<Queue>,
+    pub queue_list: Vec<Queue>,
     #[serde(rename = "CloudFunctionConfiguration", default, skip_serializing_if = "Vec::is_empty")]
-    pub LambdaList: Vec<lambda>,
+    pub lambda_list: Vec<Lambda>,
     #[serde(rename = "TopicConfiguration", default, skip_serializing_if = "Vec::is_empty")]
-    pub TopicList: Vec<topic>,
+    pub topic_list: Vec<Topic>,
 }
 
 // Whether `later` repeats `first`; the region is ignored when `first` has none (server region not set).
-fn isDuplicateQueue(first: &Queue, later: &Queue) -> bool {
+fn is_duplicate_queue(first: &Queue, later: &Queue) -> bool {
     let mut later = later.clone();
     // Removes the region from ARN if server region is not set
-    if later.ARN.region != "" && first.ARN.region == "" {
-        later.ARN.region = String::new();
+    if later.arn.region != "" && first.arn.region == "" {
+        later.arn.region = String::new();
     }
     *first == later
 }
 
-fn checkDuplicateQueues(queues: &[Queue]) -> Result<()> {
+fn check_duplicate_queues(queues: &[Queue]) -> Result<()> {
     for (i, q1) in queues.iter().enumerate() {
-        if queues[i + 1..].iter().any(|q2| isDuplicateQueue(q1, q2)) {
-            return Err(ErrDuplicateQueueConfiguration { Queue: q1.clone() }.into());
+        if queues[i + 1..].iter().any(|q2| is_duplicate_queue(q1, q2)) {
+            return Err(ErrDuplicateQueueConfiguration { queue: q1.clone() }.into());
         }
     }
     Ok(())
@@ -307,70 +311,70 @@ fn checkDuplicateQueues(queues: &[Queue]) -> Result<()> {
 impl Config {
     // UnmarshalXML - decodes XML data.
     // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the element's XML text.
-    pub fn UnmarshalXML(&mut self, xml: &str) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, xml: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
         // type config Config
-        let parsedConfig: Config = quick_xml::de::from_str(xml)?;
+        let parsed_config: Config = quick_xml::de::from_str(xml)?;
 
         // Go validates nested elements while decoding (FilterRule, FilterRuleList and Queue UnmarshalXML), in document order.
-        for q in parsedConfig.QueueList.iter() {
-            q.validateElements()?;
+        for q in parsed_config.queue_list.iter() {
+            q.validate_elements()?;
         }
 
         // Empty queue list means user wants to delete the notification configuration.
-        checkDuplicateQueues(&parsedConfig.QueueList)?;
+        check_duplicate_queues(&parsed_config.queue_list)?;
 
-        if parsedConfig.LambdaList.len() > 0 || parsedConfig.TopicList.len() > 0 {
+        if parsed_config.lambda_list.len() > 0 || parsed_config.topic_list.len() > 0 {
             return Err(ErrUnsupportedConfiguration {}.into());
         }
 
-        *self = parsedConfig;
+        *self = parsed_config;
 
         Ok(())
     }
 
     // Validate - checks whether config has valid values or not.
-    pub fn Validate<L: TargetLookup + ?Sized>(&self, region: &str, targetList: &L) -> Result<()> {
-        for queue in self.QueueList.iter() {
-            queue.Validate(region, targetList)?;
+    pub fn ensure_valid<L: TargetLookup + ?Sized>(&self, region: &str, target_list: &L) -> Result<()> {
+        for queue in self.queue_list.iter() {
+            queue.ensure_valid(region, target_list)?;
         }
 
         Ok(())
     }
 
     // SetRegion - sets region to all queue configuration.
-    pub fn SetRegion(&mut self, region: &str) {
-        for i in 0..self.QueueList.len() {
-            self.QueueList[i].SetRegion(region);
+    pub fn set_region(&mut self, region: &str) {
+        for i in 0..self.queue_list.len() {
+            self.queue_list[i].set_region(region);
         }
     }
 
     // ToRulesMap - converts all queue configuration to RulesMap.
-    pub fn ToRulesMap(&self) -> RulesMap {
-        let mut rulesMap: RulesMap = RulesMap::new();
+    pub fn to_rules_map(&self) -> RulesMap {
+        let mut rules_map: RulesMap = RulesMap::new();
 
-        for queue in self.QueueList.iter() {
-            rulesMap.Add(queue.ToRulesMap());
+        for queue in self.queue_list.iter() {
+            rules_map.add_entry(queue.to_rules_map());
         }
 
-        rulesMap
+        rules_map
     }
 }
 
 // ParseConfig - parses data in reader to notification configuration.
-pub fn ParseConfig<R: std::io::Read, L: TargetLookup + ?Sized>(mut reader: R, region: &str, targetList: &L) -> Result<Config> {
+pub fn parse_config<R: std::io::Read, L: TargetLookup + ?Sized>(mut reader: R, region: &str, target_list: &L) -> Result<Config> {
     let mut config: Config = Config::default();
 
     let mut buf = String::new();
     reader.read_to_string(&mut buf)?;
-    config.UnmarshalXML(&buf)?;
+    config.unmarshal_xml(&buf)?;
 
-    config.Validate(region, targetList)?;
+    config.ensure_valid(region, target_list)?;
 
-    config.SetRegion(region);
+    config.set_region(region);
     // If xml namespace is empty, set a default value before returning.
-    if config.XMLNS == "" {
-        config.XMLNS = "http://s3.amazonaws.com/doc/2006-03-01/".to_string();
+    if config.xmlns == "" {
+        config.xmlns = "http://s3.amazonaws.com/doc/2006-03-01/".to_string();
     }
     Ok(config)
 }

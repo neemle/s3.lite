@@ -10,7 +10,6 @@
 //!
 //! Own code is limited to what no crate offers: the small data types above and the field summary (x509-parser hands
 //! out raw structures); the handshake, the PEM grammar and the chain building are rustls / rustls-pki-types / webpki.
-#![allow(non_snake_case)]
 
 pub mod cert;
 pub mod ciphers;
@@ -18,7 +17,7 @@ pub mod config;
 pub mod peer;
 
 pub use cert::{root_store_from_der, TlsCertificate};
-pub use ciphers::{TLSCiphers, TLSCiphersBackwardCompatible};
+pub use ciphers::{tls_ciphers, tls_ciphers_backward_compatible};
 pub use config::{
     ClientAuth, ClientHelloInfo, GetCertificateFunc, GetClientCertificateFunc, ServerTlsConfig, TlsConfig, TlsVersion,
 };

@@ -5,7 +5,7 @@
 //! the binds that run inline occupy both workers and the probe cannot tick at all, the binds that run through
 //! `ldapOffRuntime` leave the workers free and the probe keeps ticking.
 use parking_lot::RwLock;
-use s3lite_api::cmd::ldapOffRuntime;
+use s3lite_api::cmd::ldap_off_runtime;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::Duration;
@@ -61,7 +61,7 @@ async fn control_binding_inline_stalls_the_runtime() {
         .map(|_| {
             let (started, release) = (started.clone(), release.clone());
             tokio::spawn(async move {
-                let _enabled = cfg.read().Enabled();
+                let _enabled = cfg.read().enabled();
                 started.wait();
                 release.wait();
             })
@@ -93,7 +93,7 @@ async fn slow_binds_do_not_stall_other_tasks_of_the_runtime() {
     let binds: Vec<_> = (0..binds_in_flight)
         .map(|_| {
             let (started, release) = (started.clone(), release.clone());
-            tokio::spawn(ldapOffRuntime(cfg, move |_c| {
+            tokio::spawn(ldap_off_runtime(cfg, move |_c| {
                 started.wait();
                 release.wait();
                 Ok(())
@@ -115,10 +115,10 @@ async fn slow_binds_do_not_stall_other_tasks_of_the_runtime() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_bind_result_and_the_read_lock_reach_the_closure() {
     let cfg = directory();
-    let v = ldapOffRuntime(cfg, |c| Ok(c.Enabled())).await.expect("bind");
+    let v = ldap_off_runtime(cfg, |c| Ok(c.enabled())).await.expect("bind");
     assert!(!v);
-    let err = ldapOffRuntime(cfg, |_c| -> anyhow::Result<()> { Err(anyhow::anyhow!("auth failed")) }).await.unwrap_err();
+    let err = ldap_off_runtime(cfg, |_c| -> anyhow::Result<()> { Err(anyhow::anyhow!("auth failed")) }).await.unwrap_err();
     assert_eq!(err.to_string(), "auth failed");
-    let panicked = ldapOffRuntime(cfg, |_c| -> anyhow::Result<()> { panic!("directory driver bug") }).await.unwrap_err();
+    let panicked = ldap_off_runtime(cfg, |_c| -> anyhow::Result<()> { panic!("directory driver bug") }).await.unwrap_err();
     assert!(panicked.to_string().contains("LDAP task failed"), "{panicked}");
 }

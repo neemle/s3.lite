@@ -10,24 +10,24 @@ pub struct BucketSSEConfigSys {
 }
 
 // NewBucketSSEConfigSys - Creates the bucket encryption configuration system over the bucket metadata system.
-pub fn NewBucketSSEConfigSys(meta: BucketMetaSlot) -> Box<BucketSSEConfigSys> {
+pub fn new_bucket_sse_config_sys(meta: BucketMetaSlot) -> Box<BucketSSEConfigSys> {
     Box::new(BucketSSEConfigSys { meta })
 }
 
 impl BucketSSEConfigSys {
     // Get - gets bucket encryption config for the given bucket.
-    pub async fn Get(&self, bucket: &str) -> Result<Option<sse::BucketSSEConfig>> {
-        let (sseCfg, _) = self.meta.GetSSEConfig(bucket).await?;
-        Ok(Some((*sseCfg).clone()))
+    pub async fn get_value(&self, bucket: &str) -> Result<Option<sse::BucketSSEConfig>> {
+        let (sse_cfg, _) = self.meta.get_sse_config(bucket).await?;
+        Ok(Some((*sse_cfg).clone()))
     }
 }
 
 // validateBucketSSEConfig parses bucket encryption configuration and validates if it is supported by s3.lite.
-pub fn validateBucketSSEConfig(r: &mut dyn std::io::Read) -> Result<sse::BucketSSEConfig> {
-    let encConfig = sse::ParseBucketSSEConfig(r)?;
+pub fn validate_bucket_sse_config(r: &mut dyn std::io::Read) -> Result<sse::BucketSSEConfig> {
+    let enc_config = sse::parse_bucket_sse_config(r)?;
 
-    if encConfig.Rules.len() == 1 {
-        return Ok(encConfig);
+    if enc_config.rules.len() == 1 {
+        return Ok(enc_config);
     }
 
     Err(anyhow!("Unsupported bucket encryption configuration"))

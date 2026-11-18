@@ -4,98 +4,98 @@ use super::*;
 use uuid::Uuid;
 use crate::internal::bucket::lifecycle;
 
-pub(crate) const freeVersion: &str = "free-version";
+pub(crate) const FREE_VERSION: &str = "free-version";
 
-impl xlMetaV2Object {
+impl XlMetaV2Object {
     // InitFreeVersion creates a free-version to track the tiered-content of j. If j has
     // no tiered content, it returns false.
-    pub(crate) fn InitFreeVersion(&self, fi: FileInfo, version_unix: u64) -> (xlMetaV2Version, bool) {
+    pub(crate) fn init_free_version(&self, fi: FileInfo, version_unix: u64) -> (XlMetaV2Version, bool) {
         let j = self;
-        if fi.SkipTierFreeVersion() {
-            return (xlMetaV2Version::default(), false);
+        if fi.skip_tier_free_version() {
+            return (XlMetaV2Version::default(), false);
         }
         let transition_complete = j
-            .MetaSys
-            .get(&format!("{}{}", ReservedMetadataPrefixLower, TransitionStatus))
-            .is_some_and(|status| status.as_slice() == lifecycle::TransitionComplete.as_bytes());
+            .meta_sys
+            .get(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITION_STATUS))
+            .is_some_and(|status| status.as_slice() == lifecycle::TRANSITION_COMPLETE.as_bytes());
         if !transition_complete {
-            return (xlMetaV2Version::default(), false);
+            return (XlMetaV2Version::default(), false);
         }
-        let vID = match Uuid::parse_str(&fi.TierFreeVersionID()) {
+        let v_id = match Uuid::parse_str(&fi.tier_free_version_id()) {
             Ok(v) => v,
-            Err(err) => panic!("Invalid Tier Object delete marker versionId {} {}", fi.TierFreeVersionID(), err),
+            Err(err) => panic!("Invalid Tier Object delete marker versionId {} {}", fi.tier_free_version_id(), err),
         };
-        let mut freeEntry = xlMetaV2Version { Type: DeleteType, WrittenByVersion: version_unix, ..Default::default() };
-        freeEntry.DeleteMarker = Some(Box::new(xlMetaV2DeleteMarker {
-            VersionID: *vID.as_bytes(),
-            ModTime: j.ModTime, // fi.ModTime may be empty
-            MetaSys: msgp::Nilable::make(),
+        let mut free_entry = XlMetaV2Version { type_: DELETE_TYPE, written_by_version: version_unix, ..Default::default() };
+        free_entry.delete_marker = Some(Box::new(XlMetaV2DeleteMarker {
+            version_id: *v_id.as_bytes(),
+            mod_time: j.mod_time, // fi.ModTime may be empty
+            meta_sys: msgp::Nilable::make(),
             ..Default::default()
         }));
-        j.copy_tier_keys_to_free_entry(&mut freeEntry);
-        (freeEntry, true)
+        j.copy_tier_keys_to_free_entry(&mut free_entry);
+        (free_entry, true)
     }
 
     /// Marks the free-version delete marker and carries over the tier bookkeeping keys of this object.
-    fn copy_tier_keys_to_free_entry(&self, freeEntry: &mut xlMetaV2Version) {
-        let marker_sys = &mut freeEntry.DeleteMarker.as_mut().unwrap().MetaSys;
-        marker_sys.insert(format!("{}{}", ReservedMetadataPrefixLower, freeVersion), Vec::new());
-        let tierKey = format!("{}{}", ReservedMetadataPrefixLower, TransitionTier);
-        let tierObjKey = format!("{}{}", ReservedMetadataPrefixLower, TransitionedObjectName);
-        let tierObjVIDKey = format!("{}{}", ReservedMetadataPrefixLower, TransitionedVersionID);
-        for (k, v) in self.MetaSys.iter() {
-            if *k == tierKey || *k == tierObjKey || *k == tierObjVIDKey {
+    fn copy_tier_keys_to_free_entry(&self, free_entry: &mut XlMetaV2Version) {
+        let marker_sys = &mut free_entry.delete_marker.as_mut().unwrap().meta_sys;
+        marker_sys.insert(format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, FREE_VERSION), Vec::new());
+        let tier_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITION_TIER);
+        let tier_obj_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITIONED_OBJECT_NAME);
+        let tier_obj_vid_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITIONED_VERSION_ID);
+        for (k, v) in self.meta_sys.iter() {
+            if *k == tier_key || *k == tier_obj_key || *k == tier_obj_vid_key {
                 marker_sys.insert(k.clone(), v.clone());
             }
         }
     }
 }
 
-impl xlMetaV2DeleteMarker {
+impl XlMetaV2DeleteMarker {
     // FreeVersion returns true if j represents a free-version, false otherwise.
-    pub fn FreeVersion(&self) -> bool {
+    pub fn free_version(&self) -> bool {
         let j = self;
-        sysHas(&j.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, freeVersion))
+        sys_has(&j.meta_sys, &format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, FREE_VERSION))
     }
 }
 
-impl xlMetaV2Version {
+impl XlMetaV2Version {
     // FreeVersion returns true if j represents a free-version, false otherwise.
-    pub fn FreeVersion(&self) -> bool {
+    pub fn free_version(&self) -> bool {
         let j = self;
-        if j.Type == DeleteType {
-            return j.DeleteMarker.as_ref().unwrap().FreeVersion();
+        if j.type_ == DELETE_TYPE {
+            return j.delete_marker.as_ref().unwrap().free_version();
         }
         false
     }
 }
 
-impl xlMetaV2 {
+impl XlMetaV2 {
     // AddFreeVersion adds a free-version if needed for fi.VersionID version.
     // Free-version will be added if fi.VersionID has transitioned.
-    pub fn AddFreeVersion(&mut self, fi: FileInfo) -> Result<()> {
+    pub fn add_free_version(&mut self, fi: FileInfo) -> Result<()> {
         let x = self;
         let mut uv: Uuid = Uuid::nil();
-        match fi.VersionID.as_str() {
-            "" | nullVersionID => {}
+        match fi.version_id.as_str() {
+            "" | NULL_VERSION_ID => {}
             _ => {
-                uv = Uuid::parse_str(&fi.VersionID)?;
+                uv = Uuid::parse_str(&fi.version_id)?;
             }
         }
 
         for i in 0..x.versions.len() {
             let version = &x.versions[i];
-            if version.header.VersionID != *uv.as_bytes() || version.header.Type != ObjectType {
+            if version.header.version_id != *uv.as_bytes() || version.header.type_ != OBJECT_TYPE {
                 continue;
             }
             // if uv has tiered content we add a
             // free-version to track it for asynchronous
             // deletion via scanner.
-            let ver = x.getIdx(i as isize)?;
+            let ver = x.get_idx(i as isize)?;
 
-            let (freeVer, toFree) = ver.ObjectV2.as_ref().unwrap().InitFreeVersion(fi, x.settings.version_unix);
-            if toFree {
-                return x.addVersion(freeVer);
+            let (free_ver, to_free) = ver.object_v2.as_ref().unwrap().init_free_version(fi, x.settings.version_unix);
+            if to_free {
+                return x.insert_version(free_ver);
             }
             return Ok(());
         }

@@ -22,24 +22,24 @@ use crate::internal::grid;
 // it may still be running an older restore.
 
 // nativeRestoreCapability is the native restore protocol this server speaks.
-pub(crate) const nativeRestoreCapability: &str = "2";
+pub(crate) const NATIVE_RESTORE_CAPABILITY: &str = "2";
 
-pub(crate) const peerRESTRestoreCapability: &str = "restore";
+pub(crate) const PEER_REST_RESTORE_CAPABILITY: &str = "restore";
 // restoreCapabilityTTL bounds how long a positive answer is reused while
 // no server reconnected.
-pub(crate) const restoreCapabilityTTL: Duration = Duration::from_secs(10);
+pub(crate) const RESTORE_CAPABILITY_TTL: Duration = Duration::from_secs(10);
 // restoreCapabilityTimeout bounds the question to each server.
-pub(crate) const restoreCapabilityTimeout: Duration = Duration::from_secs(5);
+pub(crate) const RESTORE_CAPABILITY_TIMEOUT: Duration = Duration::from_secs(5);
 
 // nativeRestoreUnreachableError is errNativeRestorePeerUnreachable naming
 // the server.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct nativeRestoreUnreachableError {
+pub(crate) struct NativeRestoreUnreachableError {
     pub server: String,
 }
 
-impl nativeRestoreUnreachableError {
-    pub fn Error(&self) -> String {
+impl NativeRestoreUnreachableError {
+    pub fn error(&self) -> String {
         let e = self;
         let mut server = "a server of the cluster".to_string();
         if !e.server.is_empty() {
@@ -50,88 +50,88 @@ impl nativeRestoreUnreachableError {
 
 }
 
-impl std::fmt::Display for nativeRestoreUnreachableError {
+impl std::fmt::Display for NativeRestoreUnreachableError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
-impl std::error::Error for nativeRestoreUnreachableError {}
+impl std::error::Error for NativeRestoreUnreachableError {}
 
 // restoreCapabilityHandler answers the question on this server.
-pub fn restoreCapabilityHandler(_: &mut grid::MSS) -> (grid::MSS, Option<grid::RemoteErr>) {
-    (grid::NewMSSWith(HashMap::from([(peerRESTRestoreCapability.to_string(), nativeRestoreCapability.to_string())])), None)
+pub fn restore_capability_handler(_: &mut grid::MSS) -> (grid::MSS, Option<grid::RemoteErr>) {
+    (grid::new_mss_with(HashMap::from([(PEER_REST_RESTORE_CAPABILITY.to_string(), NATIVE_RESTORE_CAPABILITY.to_string())])), None)
 }
 
 // restoreCapabilityPeer is another server of the cluster.
 #[async_trait]
-pub trait restoreCapabilityPeer: Send + Sync {
+pub trait RestoreCapabilityPeer: Send + Sync {
     // restoreServer names the server, for messages; empty when unknown.
-    fn restoreServer(&self) -> String;
+    fn restore_server(&self) -> String;
     // restoreConnection identifies the current connection to the server; it
     // changes when the server reconnects, as a restarted one does. ok is
     // false when the server is not connected.
-    fn restoreConnection(&self) -> (String, bool);
-    async fn restoreCapability(&self, ctx: &Ctx) -> Result<String>;
+    fn restore_connection(&self) -> (String, bool);
+    async fn restore_capability(&self, ctx: &Ctx) -> Result<String>;
 }
 
-pub(crate) struct restorePeerClient {
-    pub peerRESTClient: Option<Arc<peerRESTClient>>,
+pub(crate) struct RestorePeerClient {
+    pub peer_rest_client: Option<Arc<PeerRESTClient>>,
 }
 
 #[async_trait]
-impl restoreCapabilityPeer for restorePeerClient {
-    fn restoreServer(&self) -> String {
+impl RestoreCapabilityPeer for RestorePeerClient {
+    fn restore_server(&self) -> String {
         let c = self;
-        c.peerRESTClient.as_ref().map_or_default(|p| p.host.String())
+        c.peer_rest_client.as_ref().map_or_default(|p| p.host.string())
     }
 
-    fn restoreConnection(&self) -> (String, bool) {
+    fn restore_connection(&self) -> (String, bool) {
         let c = self;
-        let Some(p) = &c.peerRESTClient else { return (String::new(), false) };
-        let conn = (p.gridConn)();
+        let Some(p) = &c.peer_rest_client else { return (String::new(), false) };
+        let conn = (p.grid_conn)();
         let Some(conn) = conn else { return (String::new(), false) };
-        let st = conn.Stats();
-        if st.Connected == 0 {
+        let st = conn.stats();
+        if st.connected == 0 {
             return (String::new(), false);
         }
         // Keys are compared by the position of their server.
-        let nanos = st.LastConnectTime.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
-        (format!("{}/{}", nanos, st.ReconnectCount), true)
+        let nanos = st.last_connect_time.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
+        (format!("{}/{}", nanos, st.reconnect_count), true)
     }
 
-    async fn restoreCapability(&self, ctx: &Ctx) -> Result<String> {
+    async fn restore_capability(&self, ctx: &Ctx) -> Result<String> {
         let c = self;
-        let p = c.peerRESTClient.as_ref().unwrap();
-        let conn = (p.gridConn)();
+        let p = c.peer_rest_client.as_ref().unwrap();
+        let conn = (p.grid_conn)();
         let Some(conn) = conn else { return Err(anyhow::Error::new(PeerOfflineError::PeerOffline)) };
-        let resp = restoreCapabilityRPC
-            .Call(
+        let resp = RESTORE_CAPABILITY_RPC
+            .call(
                 grid::Ctx::from(ctx.to_token().clone()),
                 Some(&*conn as &dyn grid::Requester),
-                grid::NewMSS(),
+                grid::new_mss(),
             )
             .await?;
-        Ok(resp.Get(peerRESTRestoreCapability))
+        Ok(resp.get_value(PEER_REST_RESTORE_CAPABILITY))
     }
 }
 
 // restoreCapabilityGate decides whether native restore may run, caching a
 // positive answer for restoreCapabilityTTL while the connections to all
 // servers stay the same. A negative answer is not cached.
-pub(crate) struct restoreCapabilityGate {
-    pub peers: Box<dyn Fn(&NotifyState) -> Vec<Arc<dyn restoreCapabilityPeer>> + Send + Sync>,
+pub(crate) struct RestoreCapabilityGate {
+    pub peers: Box<dyn Fn(&NotifyState) -> Vec<Arc<dyn RestoreCapabilityPeer>> + Send + Sync>,
 
     pub turn: tokio::sync::Semaphore, // one check at a time (chan struct{} of capacity 1)
     pub state: parking_lot::Mutex<(Option<std::time::Instant>, Vec<String>)>, // checked, keys
 }
 
 
-pub(crate) fn notificationRestorePeers(notify: &NotifyState) -> Vec<Arc<dyn restoreCapabilityPeer>> {
+pub(crate) fn notification_restore_peers(notify: &NotifyState) -> Vec<Arc<dyn RestoreCapabilityPeer>> {
     let Some(sys) = notify.notification_sys.as_ref() else { return Vec::new() };
-    let mut peers: Vec<Arc<dyn restoreCapabilityPeer>> = Vec::with_capacity(sys.peerClients.len());
-    for client in sys.peerClients.iter() {
-        peers.push(Arc::new(restorePeerClient { peerRESTClient: client.clone() }));
+    let mut peers: Vec<Arc<dyn RestoreCapabilityPeer>> = Vec::with_capacity(sys.peer_clients.len());
+    for client in sys.peer_clients.iter() {
+        peers.push(Arc::new(RestorePeerClient { peer_rest_client: client.clone() }));
     }
     peers
 }
@@ -139,15 +139,15 @@ pub(crate) fn notificationRestorePeers(notify: &NotifyState) -> Vec<Arc<dyn rest
 // nativeRestoreAvailable returns an error that wraps
 // errNativeRestoreUnavailable, and says why, unless every other server of
 // the cluster supports native restore.
-pub async fn nativeRestoreAvailable(ilm: &IlmState, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
+pub async fn native_restore_available(ilm: &IlmState, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
     ilm.restore_capability.check(notify, ctx).await
 }
 
-impl restoreCapabilityGate {
+impl RestoreCapabilityGate {
     pub async fn check(&self, notify: &NotifyState, ctx: &Ctx) -> Result<()> {
         let g = self;
         // One deadline covers the wait for another check and the questions.
-        let ctx = ctx.with_timeout(restoreCapabilityTimeout); let cancel = ctx.clone();
+        let ctx = ctx.with_timeout(RESTORE_CAPABILITY_TIMEOUT); let cancel = ctx.clone();
         // defer cancel()
         let ended = |_ctx: &Ctx| -> Error { anyhow!("{}: {}", NativeRestoreError::NativeRestoreUnavailable, "context deadline exceeded") };
         let _permit = tokio::select! {
@@ -164,9 +164,9 @@ impl restoreCapabilityGate {
         let connections = || -> Result<Vec<String>> {
             let mut keys: Vec<String> = vec![String::new(); peers.len()];
             for (i, p) in peers.iter().enumerate() {
-                let (key, ok) = p.restoreConnection();
+                let (key, ok) = p.restore_connection();
                 if !ok {
-                    return Err(nativeRestoreUnreachableError { server: p.restoreServer() }.into());
+                    return Err(NativeRestoreUnreachableError { server: p.restore_server() }.into());
                 }
                 keys[i] = key;
             }
@@ -187,7 +187,7 @@ impl restoreCapabilityGate {
         {
             let st = g.state.lock();
             if let Some(checked) = st.0
-                && checked.elapsed() < restoreCapabilityTTL && keys == st.1 {
+                && checked.elapsed() < RESTORE_CAPABILITY_TTL && keys == st.1 {
                     cancel.cancel();
                     return Ok(());
                 }
@@ -200,8 +200,8 @@ impl restoreCapabilityGate {
             let ctx = ctx.clone();
             let answers = answers.clone();
             wg.push(tokio::spawn(async move {
-                let version = p.restoreCapability(&ctx).await;
-                answers.lock()[i] = version.is_ok_and(|v| v == nativeRestoreCapability);
+                let version = p.restore_capability(&ctx).await;
+                answers.lock()[i] = version.is_ok_and(|v| v == NATIVE_RESTORE_CAPABILITY);
             }));
         }
         for h in wg {

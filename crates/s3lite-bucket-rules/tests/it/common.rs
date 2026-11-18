@@ -10,7 +10,7 @@ pub fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> Timestamp {
 }
 
 pub fn tid(id: &str, name: &str) -> TargetID {
-    TargetID { ID: id.to_string(), Name: name.to_string() }
+    TargetID { id: id.to_string(), name: name.to_string() }
 }
 
 /// The notify layer's target list, reduced to the one question the rules crate asks.
@@ -23,7 +23,7 @@ impl Targets {
 }
 
 impl TargetLookup for Targets {
-    fn Exists(&self, id: &TargetID) -> bool {
+    fn exists(&self, id: &TargetID) -> bool {
         self.0.contains(id)
     }
 }

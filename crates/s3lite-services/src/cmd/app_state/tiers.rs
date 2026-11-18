@@ -12,9 +12,9 @@ s3lite_state::state_struct! {
         /// Was `static globalTierConfigMgr`.
         pub tier_config_mgr: Svc<TierConfigMgr> = Svc::new();
         /// Was `static globalTierMetrics`.
-        pub tier_metrics: LazyLock<tierMetrics> = LazyLock::new(|| tierMetrics {
-    RWMutex: PLRwLock::new(()),
-    requestsCount: PLRwLock::new(HashMap::new()),
+        pub tier_metrics: LazyLock<TierMetrics> = LazyLock::new(|| TierMetrics {
+    rw_mutex: PLRwLock::new(()),
+    requests_count: PLRwLock::new(HashMap::new()),
     histogram: prom::HistogramVec::new(
         prom::HistogramOpts::new("tier_ttlb_seconds", "Time taken by requests served by warm tier")
             .buckets(vec![0.01, 0.1, 1.0, 2.0, 5.0, 10.0, 60.0, 5.0 * 60.0, 15.0 * 60.0, 30.0 * 60.0]),

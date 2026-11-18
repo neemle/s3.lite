@@ -6,12 +6,12 @@ use crate::internal::color;
 use x509_parser::prelude::*;
 
 // Extra ASN1 OIDs that we may need to handle
-pub static oidEmailAddress: [u64; 7] = [1, 2, 840, 113549, 1, 9, 1];
+pub static OID_EMAIL_ADDRESS: [u64; 7] = [1, 2, 840, 113549, 1, 9, 1];
 
 /// printName prints the fields of a distinguished name, which include such
 /// things as its common name and locality.
 /// TODO(port): Go takes []pkix.AttributeTypeAndValue; here the parsed X509Name is used.
-pub fn printName(names: &X509Name, buf: &mut String) -> Vec<String> {
+pub fn print_name(names: &X509Name, buf: &mut String) -> Vec<String> {
     let mut values: Vec<String> = Vec::new();
     for name in names.iter_attributes() {
         let oid: Vec<u64> = name.attr_type().iter().map(std::iter::Iterator::collect::<Vec<u64>>).unwrap_or_default();
@@ -26,7 +26,7 @@ pub fn printName(names: &X509Name, buf: &mut String) -> Vec<String> {
                 11 => values.push(format!("OU={}", value)),
                 _ => values.push(format!("UnknownOID={}", name.attr_type().to_id_string())),
             }
-        } else if oid == oidEmailAddress.to_vec() {
+        } else if oid == OID_EMAIL_ADDRESS.to_vec() {
             values.push(format!("emailAddress={}", value));
         } else {
             values.push(format!("UnknownOID={}", name.attr_type().to_id_string()));
@@ -46,34 +46,34 @@ pub fn printName(names: &X509Name, buf: &mut String) -> Vec<String> {
 /// of the certificate cert. The format is similar to the OpenSSL
 /// way of printing certificates (not identical).
 /// `cert` is the DER encoding of the certificate (see ParsePublicCertFile).
-pub fn CertificateText(cert: &[u8]) -> String {
+pub fn certificate_text(cert: &[u8]) -> String {
     let mut buf = String::new();
 
     let Ok((_, cert)) = x509_parser::parse_x509_certificate(cert) else {
         return buf;
     };
 
-    buf.push_str(&color::Blue("\nCertificate:\n"));
+    buf.push_str(&color::blue("\nCertificate:\n"));
     // x509.UnknownSignatureAlgorithm check
     // TODO(port): cert.SignatureAlgorithm printed by Go name (e.g. SHA256-RSA); OID string used here
-    let sigAlg = cert.signature_algorithm.algorithm.to_id_string();
-    if sigAlg != "" {
-        buf.push_str(&(color::Blue(&format!("{:4}Signature Algorithm: ", "")) + &color::Bold(&format!("{}\n", sigAlg))));
+    let sig_alg = cert.signature_algorithm.algorithm.to_id_string();
+    if sig_alg != "" {
+        buf.push_str(&(color::blue(&format!("{:4}Signature Algorithm: ", "")) + &color::bold(&format!("{}\n", sig_alg))));
     }
 
     // Issuer information
-    buf.push_str(&color::Blue(&format!("{:4}Issuer: ", "")));
-    printName(cert.issuer(), &mut buf);
+    buf.push_str(&color::blue(&format!("{:4}Issuer: ", "")));
+    print_name(cert.issuer(), &mut buf);
 
     // Validity information
-    buf.push_str(&color::Blue(&format!("{:4}Validity\n", "")));
-    let fmtTime = |t: ASN1Time| -> String {
+    buf.push_str(&color::blue(&format!("{:4}Validity\n", "")));
+    let fmt_time = |t: ASN1Time| -> String {
         // http.TimeFormat
         let dt = chrono::DateTime::<chrono::Utc>::from_timestamp(t.timestamp(), 0).unwrap_or_default();
         dt.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
     };
-    buf.push_str(&color::Bold(&format!("{:8}Not Before: {}\n", "", fmtTime(cert.validity().not_before))));
-    buf.push_str(&color::Bold(&format!("{:8}Not After : {}\n", "", fmtTime(cert.validity().not_after))));
+    buf.push_str(&color::bold(&format!("{:8}Not Before: {}\n", "", fmt_time(cert.validity().not_before))));
+    buf.push_str(&color::bold(&format!("{:8}Not After : {}\n", "", fmt_time(cert.validity().not_after))));
 
     buf
 }

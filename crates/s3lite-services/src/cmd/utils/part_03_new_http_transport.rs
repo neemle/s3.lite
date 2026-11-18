@@ -20,42 +20,42 @@ use super::*;
 
 
 // Default values for dial timeout
-pub const defaultDialTimeout: Duration = Duration::from_secs(5);
+pub const DEFAULT_DIAL_TIMEOUT: Duration = Duration::from_secs(5);
 
 // NewHTTPTransportWithTimeout allows setting a timeout.
-pub fn NewHTTPTransportWithTimeout(rt: &RuntimeState, timeout: Duration) -> xhttp::Transport {
+pub fn new_http_transport_with_timeout(rt: &RuntimeState, timeout: Duration) -> xhttp::Transport {
     xhttp::ConnSettings {
-        DialTimeout: defaultDialTimeout,
-        CipherSuites: crypto::TLSCiphersBackwardCompatible(),
-        EnableHTTP2: false,
-        ..connSettingsOf(rt)
+        dial_timeout: DEFAULT_DIAL_TIMEOUT,
+        cipher_suites: crypto::tls_ciphers_backward_compatible(),
+        enable_http2: false,
+        ..conn_settings_of(rt)
     }
-    .NewHTTPTransportWithTimeout(timeout)
+    .new_http_transport_with_timeout(timeout)
 }
 
 // NewRemoteTargetHTTPTransport returns a new http configuration
 // used while communicating with the remote replication targets.
-pub fn NewRemoteTargetHTTPTransport(rt: &RuntimeState, insecure: bool) -> Box<dyn Fn() -> Arc<xhttp::Transport> + Send + Sync> {
+pub fn new_remote_target_http_transport(rt: &RuntimeState, insecure: bool) -> Box<dyn Fn() -> Arc<xhttp::Transport> + Send + Sync> {
     xhttp::ConnSettings {
-        CipherSuites: crypto::TLSCiphersBackwardCompatible(),
-        EnableHTTP2: false,
-        ..connSettingsOf(rt)
+        cipher_suites: crypto::tls_ciphers_backward_compatible(),
+        enable_http2: false,
+        ..conn_settings_of(rt)
     }
-    .NewRemoteTargetHTTPTransport(insecure)
+    .new_remote_target_http_transport(insecure)
 }
 
 
 // pathClean is like path.Clean but does not return "." for empty inputs, instead returns "empty" as is
 // (moved down into the kernel `objnames`).
-pub use crate::domain::kernel::objnames::pathClean;
+pub use crate::domain::kernel::objnames::path_clean;
 
-pub fn trimLeadingSlash(ep: &str) -> String {
+pub fn trim_leading_slash(ep: &str) -> String {
     let mut ep = ep.to_string();
     if !ep.is_empty() && ep.as_bytes()[0] == b'/' {
         // Path ends with '/' preserve it
         if ep.as_bytes()[ep.len() - 1] == b'/' && ep.len() > 1 {
             ep = pathx::clean(&ep);
-            ep += slashSeparator;
+            ep += SLASH_PATH_SEPARATOR;
         } else {
             ep = pathx::clean(&ep);
         }
@@ -68,65 +68,65 @@ pub fn trimLeadingSlash(ep: &str) -> String {
 // depending on input, additionally also handles situations such as
 // `//` are normalized as `/`, also removes any `/` prefix before
 // returning.
-pub(crate) fn unescapeGeneric(p: &str, escapeFn: impl Fn(&str) -> Result<String>) -> Result<String> {
-    let ep = escapeFn(p)?;
-    Ok(trimLeadingSlash(&ep))
+pub(crate) fn unescape_generic(p: &str, escape_fn: impl Fn(&str) -> Result<String>) -> Result<String> {
+    let ep = escape_fn(p)?;
+    Ok(trim_leading_slash(&ep))
 }
 
 // similar to unescapeGeneric but never returns any error if the unescaping
 // fails, returns the input as is in such occasion, not meant to be
 // used where strict validation is expected.
-pub(crate) fn likelyUnescapeGeneric(p: &str, escapeFn: impl Fn(&str) -> Result<String>) -> String {
-    match unescapeGeneric(p, escapeFn) {
+pub(crate) fn likely_unescape_generic(p: &str, escape_fn: impl Fn(&str) -> Result<String>) -> String {
+    match unescape_generic(p, escape_fn) {
         Ok(ep) => ep,
         Err(_err) => p.to_string(),
     }
 }
 
-pub fn updateReqContext(ctx: &Ctx, objects: &[ObjectV]) -> Ctx {
+pub fn update_req_context(ctx: &Ctx, objects: &[ObjectV]) -> Ctx {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    let req = logger::GetReqInfo(ctx);
+    let req = logger::get_req_info(ctx);
     if let Some(req) = req {
         // TODO(port): Go mutates req under req.Lock() and re-sets it; ReqInfo is immutable behind an Arc here, so clone-and-replace.
         let mut req = (*req).clone();
-        req.Objects = Vec::with_capacity(objects.len());
+        req.objects = Vec::with_capacity(objects.len());
         for ov in objects.iter() {
-            req.Objects.push(logger::ObjectVersion {
-                ObjectName: ov.ObjectName.clone(),
-                VersionID: ov.VersionID.clone(),
+            req.objects.push(logger::ObjectVersion {
+                object_name: ov.object_name.clone(),
+                version_id: ov.version_id.clone(),
             });
         }
-        return logger::SetReqInfo(ctx, Arc::new(req));
+        return logger::set_req_info(ctx, Arc::new(req));
     }
     ctx.clone()
 }
 
 // Returns context with ReqInfo details set in the context: the request info of a call of the head with the route variables
 // (`bucket`, `object`); `api` is the name of the API, `reqID` the id of the request.
-pub fn newContext(app: &AppState, base: &Ctx, head: &ReqHead, vars: &HashMap<String, String>, call: (&str, &str)) -> Ctx {
-    let (api, reqID) = call;
+pub fn new_context(app: &AppState, base: &Ctx, head: &ReqHead, vars: &HashMap<String, String>, call: (&str, &str)) -> Ctx {
+    let (api, req_id) = call;
     let bucket = vars.get("bucket").cloned().unwrap_or_default();
-    let object = likelyUnescapeGeneric(&vars.get("object").cloned().unwrap_or_default(), url::PathUnescape);
-    let reqInfo = logger::ReqInfo {
-        DeploymentID: app.rt.deployment_id(),
-        RequestID: reqID.to_string(),
-        RemoteHost: handlers::GetSourceIP(&head.source()),
-        Host: getHostName(&app.rt, &head.host),
-        SiteRegion: app.cfg.site.read().Region(),
-        UserAgent: head.value("User-Agent"),
-        API: api.to_string(),
-        BucketName: bucket.into(),
-        ObjectName: object.into(),
-        VersionID: head.form().Get(xhttp::VersionID).trim().to_string().into(),
+    let object = likely_unescape_generic(&vars.get("object").cloned().unwrap_or_default(), url::path_unescape);
+    let req_info = logger::ReqInfo {
+        deployment_id: app.rt.deployment_id(),
+        request_id: req_id.to_string(),
+        remote_host: handlers::get_source_ip(&head.source()),
+        host: get_host_name(&app.rt, &head.host),
+        site_region: app.cfg.site.read().region(),
+        user_agent: head.value("User-Agent"),
+        api: api.to_string(),
+        bucket_name: bucket.into(),
+        object_name: object.into(),
+        version_id: head.form().get_value(xhttp::VERSION_ID).trim().to_string().into(),
         ..Default::default()
     };
 
-    logger::SetReqInfo(base, Arc::new(reqInfo))
+    logger::set_req_info(base, Arc::new(req_info))
 }
 
 // Suffix returns the longest common suffix of the provided strings
-pub fn lcpSuffix(strs: &[String]) -> String {
+pub fn lcp_suffix(strs: &[String]) -> String {
     lcp(strs, false)
 }
 
@@ -176,95 +176,95 @@ pub(crate) fn lcp(strs: &[String], pre: bool) -> String {
 }
 
 // Returns the mode in which s3.lite is running
-pub fn getSrvMode(rt: &RuntimeState) -> String {
+pub fn get_srv_mode(rt: &RuntimeState) -> String {
     use std::sync::atomic::Ordering::SeqCst;
     if rt.is_dist_erasure.load(SeqCst) {
-        globalSrvModeDistErasure.to_string()
+        GLOBAL_SRV_MODE_DIST_ERASURE.to_string()
     } else if rt.is_erasure.load(SeqCst) {
-        globalSrvModeErasure.to_string()
+        GLOBAL_SRV_MODE_ERASURE.to_string()
     } else if rt.is_erasure_sd.load(SeqCst) {
-        globalSrvModeErasureSD.to_string()
+        GLOBAL_SRV_MODE_ERASURE_SD.to_string()
     } else {
-        globalSrvModeFS.to_string()
+        GLOBAL_SRV_MODE_FS.to_string()
     }
 }
 
-pub fn iamPolicyClaimNameSA() -> String {
+pub fn iam_policy_claim_name_sa() -> String {
     "sa-policy".to_string()
 }
 
 // Helper method to return total number of nodes in cluster
-pub fn totalNodeCount(rt: &RuntimeState) -> usize {
-    let mut totalNodesCount = rt.endpoints.read().Hostnames().len();
-    if totalNodesCount == 0 {
-        totalNodesCount = 1; // For standalone erasure coding
+pub fn total_node_count(rt: &RuntimeState) -> usize {
+    let mut total_nodes_count = rt.endpoints.read().hostnames().len();
+    if total_nodes_count == 0 {
+        total_nodes_count = 1; // For standalone erasure coding
     }
-    totalNodesCount
+    total_nodes_count
 }
 
 // AuditLogOptions takes options for audit logging subsystem activity
 #[derive(Debug, Clone, Default)]
 pub struct AuditLogOptions {
-    pub Event: String,
-    pub APIName: String,
-    pub Status: String,
-    pub Bucket: String,
-    pub Object: String,
-    pub VersionID: String,
-    pub Error: String,
-    pub Tags: HashMap<String, String>,
+    pub event: String,
+    pub api_name: String,
+    pub status: String,
+    pub bucket: String,
+    pub object: String,
+    pub version_id: String,
+    pub error: String,
+    pub tags: HashMap<String, String>,
 }
 
 // sends audit logs for internal subsystem activity
-pub fn auditLogInternal(rt: &RuntimeState, ctx: &Ctx, mut opts: AuditLogOptions) {
+pub fn audit_log_internal(rt: &RuntimeState, ctx: &Ctx, mut opts: AuditLogOptions) {
     let ctx = ctx.clone();
     let ctx = &ctx;
-    if logger::AuditTargets().is_empty() {
+    if logger::audit_targets().is_empty() {
         return;
     }
 
-    let mut entry = audit::NewEntry(&rt.deployment_id());
-    entry.Trigger = opts.Event.clone();
-    entry.Event = opts.Event.clone();
-    entry.Error = opts.Error.clone();
-    entry.API.Name = opts.APIName.clone();
-    entry.API.Bucket = opts.Bucket.clone();
-    entry.API.Objects = vec![xaudit::ObjectVersion { ObjectName: opts.Object.clone(), VersionID: opts.VersionID.clone() }];
-    entry.API.Status = opts.Status.clone();
-    entry.Tags = HashMap::with_capacity(opts.Tags.len());
-    for (k, v) in opts.Tags.iter() {
-        entry.Tags.insert(k.clone(), serde_json::Value::String(v.clone()));
+    let mut entry = audit::new_entry(&rt.deployment_id());
+    entry.trigger = opts.event.clone();
+    entry.event = opts.event.clone();
+    entry.error = opts.error.clone();
+    entry.api.name = opts.api_name.clone();
+    entry.api.bucket = opts.bucket.clone();
+    entry.api.objects = vec![xaudit::ObjectVersion { object_name: opts.object.clone(), version_id: opts.version_id.clone() }];
+    entry.api.status = opts.status.clone();
+    entry.tags = HashMap::with_capacity(opts.tags.len());
+    for (k, v) in opts.tags.iter() {
+        entry.tags.insert(k.clone(), serde_json::Value::String(v.clone()));
     }
 
     // Merge tag information if found - this is currently needed for tags
     // set during decommissioning.
-    if let Some(reqInfo) = logger::GetReqInfo(ctx) {
-        reqInfo.PopulateTagsMap(Some(&mut opts.Tags));
+    if let Some(req_info) = logger::get_req_info(ctx) {
+        req_info.populate_tags_map(Some(&mut opts.tags));
     }
-    let ctx = logger::SetAuditEntry(ctx, Arc::new(entry));
-    logger::AuditLog(&ctx);
+    let ctx = logger::set_audit_entry(ctx, Arc::new(entry));
+    logger::audit_log(&ctx);
 }
 
-pub fn newTLSConfig(getCert: Option<certs::GetCertificateFunc>) -> Option<ServerTlsConfig> {
-    let getCert = getCert?;
+pub fn new_tls_config(get_cert: Option<certs::GetCertificateFunc>) -> Option<ServerTlsConfig> {
+    let get_cert = get_cert?;
 
-    let mut tlsConfig = ServerTlsConfig {
+    let mut tls_config = ServerTlsConfig {
         min_version: TlsVersion::Tls12,
         alpn_protocols: vec!["http/1.1".to_string(), "h2".to_string()],
-        get_certificate: Some(getCert),
+        get_certificate: Some(get_cert),
         ..Default::default()
     };
 
-    let tlsClientIdentity = env::Get(xtls::EnvIdentityTLSEnabled, "") == config::EnableOn;
-    if tlsClientIdentity {
-        tlsConfig.client_auth = ClientAuth::Request;
+    let tls_client_identity = env::get_value(xtls::ENV_IDENTITY_TLS_ENABLED, "") == config::ENABLE_ON;
+    if tls_client_identity {
+        tls_config.client_auth = ClientAuth::Request;
     }
 
-    let secureCiphers = env::Get(api::EnvAPISecureCiphers, config::EnableOn) == config::EnableOn;
-    if secureCiphers {
-        tlsConfig.cipher_suites = crypto::TLSCiphers();
+    let secure_ciphers = env::get_value(api::ENV_API_SECURE_CIPHERS, config::ENABLE_ON) == config::ENABLE_ON;
+    if secure_ciphers {
+        tls_config.cipher_suites = crypto::tls_ciphers();
     } else {
-        tlsConfig.cipher_suites = crypto::TLSCiphersBackwardCompatible();
+        tls_config.cipher_suites = crypto::tls_ciphers_backward_compatible();
     }
-    Some(tlsConfig)
+    Some(tls_config)
 }

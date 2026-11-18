@@ -6,8 +6,8 @@ use axum::body::Body;
 use axum::response::Response;
 use http::{header, HeaderValue, StatusCode};
 use hyper::body::Body as _;
-use s3lite_services::cmd::errorCodeMapExt;
-use s3lite_types::reloc::api_errors::{errorCodes, APIErrorCode};
+use s3lite_services::cmd::ErrorCodeMapExt;
+use s3lite_types::reloc::api_errors::{ERROR_CODES, APIErrorCode};
 
 /// Error documents are small; a body that may be larger is not one of s3s (and is left alone).
 const DOCUMENT_LIMIT: u64 = 64 << 10;
@@ -23,13 +23,13 @@ pub(crate) fn of_code(code: APIErrorCode) -> Response {
 }
 
 fn code_document(code: APIErrorCode, note: Option<&str>, identity: &str) -> Response {
-    let err = errorCodes.ToAPIErr(code);
+    let err = ERROR_CODES.to_api_err(code);
     let message = match note {
-        Some(note) => format!("{} ({note})", err.Description),
-        None => err.Description.clone(),
+        Some(note) => format!("{} ({note})", err.description),
+        None => err.description.clone(),
     };
-    let status = StatusCode::from_u16(err.HTTPStatusCode as u16).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    xml_response(status, &err.Code, &message, identity)
+    let status = StatusCode::from_u16(err.http_status_code as u16).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    xml_response(status, &err.code, &message, identity)
 }
 
 fn xml_response(status: StatusCode, code: &str, message: &str, identity: &str) -> Response {
@@ -47,7 +47,7 @@ fn xml_response(status: StatusCode, code: &str, message: &str, identity: &str) -
 /// The `Resource`, `RequestId` and `HostId` elements a document of the call lacks.
 fn identity(call: &Call, have: &str) -> String {
     let host_id = call.state.rt.local_node_name_hex.read().clone();
-    identity_elements(have, (&call.head.url.Path, &call.id, &host_id))
+    identity_elements(have, (&call.head.url.path, &call.id, &host_id))
 }
 
 /// The elements for resource, request id and host id (an empty host id is left out) that the document `have` does not

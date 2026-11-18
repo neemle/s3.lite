@@ -9,38 +9,38 @@ use std::sync::LazyLock;
 /// value represents the entire byte range of an object.
 #[derive(Clone, Default)]
 pub struct WarmBackendGetOpts {
-    pub startOffset: i64,
+    pub start_offset: i64,
     pub length: i64,
 }
 
 pub use crate::ports::tier::WarmBackend;
 
 // error returned when remote tier bucket is not found
-pub static errTierBucketNotFound: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierBucketNotFound".to_string(),
-    Message: "Remote tier bucket not found".to_string(),
-    StatusCode: 400,
+pub static ERR_TIER_BUCKET_NOT_FOUND: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+    code: "XMinioAdminTierBucketNotFound".to_string(),
+    message: "Remote tier bucket not found".to_string(),
+    status_code: 400,
 });
 // error returned when remote tier credentials are invalid.
-pub static errTierInvalidCredentials: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierInvalidCredentials".to_string(),
-    Message: "Invalid remote tier credentials".to_string(),
-    StatusCode: 400,
+pub static ERR_TIER_INVALID_CREDENTIALS: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+    code: "XMinioAdminTierInvalidCredentials".to_string(),
+    message: "Invalid remote tier credentials".to_string(),
+    status_code: 400,
 });
 
-pub const probeObject: &str = "probeobject";
+pub const PROBE_OBJECT: &str = "probeobject";
 
 /// checkWarmBackend checks if tier config credentials have sufficient privileges
 /// to perform all operations defined in the WarmBackend interface.
 ///
 /// The probe object is removed again whenever the put succeeded, also when the get fails (upstream leaves it behind
 /// on the tier in that case). The removal after a failed get is best effort: the error of the get is the one reported.
-pub async fn checkWarmBackend(w: &dyn WarmBackend) -> Result<()> {
-    let remoteVersionIDv = match w.Put(probeObject, Box::new(std::io::Cursor::new(b"s3.lite!".to_vec())), 5).await {
+pub async fn check_warm_backend(w: &dyn WarmBackend) -> Result<()> {
+    let remote_version_i_dv = match w.put(PROBE_OBJECT, Box::new(std::io::Cursor::new(b"s3.lite!".to_vec())), 5).await {
         Ok(v) => v,
-        Err(err) => return Err(probeError(err, tierPut)),
+        Err(err) => return Err(probe_error(err, TIER_PUT)),
     };
-    match w.Get(probeObject, remoteVersionID(String::new()), WarmBackendGetOpts::default()).await {
+    match w.get_value(PROBE_OBJECT, RemoteVersionID(String::new()), WarmBackendGetOpts::default()).await {
         Ok(mut r) => {
             // xhttp.DrainBody(r): discard remaining bytes, then drop (close).
             let _ = tokio::io::copy(&mut r, &mut tokio::io::sink()).await;
@@ -48,94 +48,94 @@ pub async fn checkWarmBackend(w: &dyn WarmBackend) -> Result<()> {
         Err(err) => {
             if s3lite_errkit::find::<_, BackendDown>(&err).is_none() {
                 // The put went through: do not leave the probe object on the tier.
-                let _ = w.Remove(probeObject, remoteVersionIDv).await;
+                let _ = w.remove_entries(PROBE_OBJECT, remote_version_i_dv).await;
             }
-            return Err(probeGetError(err));
+            return Err(probe_get_error(err));
         }
     }
-    match w.Remove(probeObject, remoteVersionIDv).await {
+    match w.remove_entries(PROBE_OBJECT, remote_version_i_dv).await {
         Ok(()) => Ok(()),
-        Err(err) => Err(probeError(err, tierDelete)),
+        Err(err) => Err(probe_error(err, TIER_DELETE)),
     }
 }
 
 // probeError maps a failed probe operation: a down backend is reported as is, anything else as missing privileges.
-fn probeError(err: anyhow::Error, op: tierOp) -> anyhow::Error {
+fn probe_error(err: anyhow::Error, op: TierOp) -> anyhow::Error {
     if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
         return err;
     }
-    anyhow::Error::new(tierPermErr { Op: op, Err: err })
+    anyhow::Error::new(TierPermErr { op: op, err: err })
 }
 
 // probeGetError is probeError for the get, which also tells a missing bucket and bad credentials apart.
-fn probeGetError(err: anyhow::Error) -> anyhow::Error {
+fn probe_get_error(err: anyhow::Error) -> anyhow::Error {
     if s3lite_errkit::find::<_, BackendDown>(&err).is_some() {
         err
-    } else if isErrBucketNotFound(&err) {
-        anyhow::Error::new(errTierBucketNotFound.clone())
-    } else if isErrSignatureDoesNotMatch(&err) {
-        anyhow::Error::new(errTierInvalidCredentials.clone())
+    } else if is_err_bucket_not_found(&err) {
+        anyhow::Error::new(ERR_TIER_BUCKET_NOT_FOUND.clone())
+    } else if is_err_signature_does_not_match(&err) {
+        anyhow::Error::new(ERR_TIER_INVALID_CREDENTIALS.clone())
     } else {
-        anyhow::Error::new(tierPermErr { Op: tierGet, Err: err })
+        anyhow::Error::new(TierPermErr { op: TIER_GET, err: err })
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct tierOp(pub u8);
+pub struct TierOp(pub u8);
 
 // _ tierOp = iota
-pub const tierGet: tierOp = tierOp(1);
-pub const tierPut: tierOp = tierOp(2);
-pub const tierDelete: tierOp = tierOp(3);
+pub const TIER_GET: TierOp = TierOp(1);
+pub const TIER_PUT: TierOp = TierOp(2);
+pub const TIER_DELETE: TierOp = TierOp(3);
 
-impl tierOp {
-    pub fn String(&self) -> String {
+impl TierOp {
+    pub fn string(&self) -> String {
         match *self {
-            tierGet => return "GET".to_string(),
-            tierPut => return "PUT".to_string(),
-            tierDelete => return "DELETE".to_string(),
+            TIER_GET => return "GET".to_string(),
+            TIER_PUT => return "PUT".to_string(),
+            TIER_DELETE => return "DELETE".to_string(),
             _ => {}
         }
         "UNKNOWN".to_string()
     }
 }
 
-impl std::fmt::Display for tierOp {
+impl std::fmt::Display for TierOp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 #[derive(Debug)]
-pub struct tierPermErr {
-    pub Op: tierOp,
-    pub Err: anyhow::Error,
+pub struct TierPermErr {
+    pub op: TierOp,
+    pub err: anyhow::Error,
 }
 
-impl tierPermErr {
-    pub fn Error(&self) -> String {
-        format!("failed to perform {}: {}", self.Op, self.Err)
+impl TierPermErr {
+    pub fn error(&self) -> String {
+        format!("failed to perform {}: {}", self.op, self.err)
     }
 }
 
-impl std::fmt::Display for tierPermErr {
+impl std::fmt::Display for TierPermErr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
-impl std::error::Error for tierPermErr {}
+impl std::error::Error for TierPermErr {}
 
-pub fn errIsTierPermError(err: &anyhow::Error) -> bool {
-    err.chain().any(|e| s3lite_errkit::find::<_, tierPermErr>(&e).is_some())
+pub fn err_is_tier_perm_error(err: &anyhow::Error) -> bool {
+    err.chain().any(|e| s3lite_errkit::find::<_, TierPermErr>(&e).is_some())
 }
 
 /// remoteVersionID represents the version id of an object in the remote tier.
 /// Its usage is remote tier cloud implementation specific.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct remoteVersionID(pub String);
+pub struct RemoteVersionID(pub String);
 
-impl std::fmt::Display for remoteVersionID {
+impl std::fmt::Display for RemoteVersionID {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)
     }

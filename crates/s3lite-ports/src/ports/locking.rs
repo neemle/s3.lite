@@ -1,7 +1,7 @@
 //! Locking ports. Replace Go `dsync.NetLocker` (internal/dsync/rpc-client-interface.go) and `RWLocker`
 //! (cmd/namespace-lock.go).
 pub use s3lite_types::reloc::locking::NsObjects;
-use s3lite_kernel::domain::kernel::dynamic_timeouts::dynamicTimeout;
+use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
 use s3lite_types::reloc::locking::LockContext;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
@@ -13,8 +13,8 @@ pub use s3lite_dsync::NetLocker;
 /// RWLocker - locker interface to introduce GetRLock, RUnlock.
 #[async_trait]
 pub trait RWLocker: Send + Sync {
-    async fn GetLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext>;
-    fn Unlock(&self, lkCtx: LockContext);
-    async fn GetRLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext>;
-    fn RUnlock(&self, lkCtx: LockContext);
+    async fn get_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext>;
+    fn unlock_exclusive(&self, lk_ctx: LockContext);
+    async fn get_r_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext>;
+    fn r_unlock(&self, lk_ctx: LockContext);
 }

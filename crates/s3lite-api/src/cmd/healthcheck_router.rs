@@ -5,33 +5,33 @@ use axum::extract::{Request, State};
 use axum::response::Response;
 use axum::routing::get;
 
-pub const healthCheckPath: &str = "/health";
-pub const healthCheckClusterPath: &str = "/cluster";
-pub const healthCheckClusterReadPath: &str = "/cluster/read";
+pub const HEALTH_CHECK_PATH: &str = "/health";
+pub const HEALTH_CHECK_CLUSTER_PATH: &str = "/cluster";
+pub const HEALTH_CHECK_CLUSTER_READ_PATH: &str = "/cluster/read";
 
 async fn cluster(State(app): State<&'static AppState>, req: Request) -> Response {
-    ClusterCheckHandler(app, RestReq::new(req)).await
+    cluster_check_handler(app, RestReq::new(req)).await
 }
 
 async fn cluster_read(State(app): State<&'static AppState>, req: Request) -> Response {
-    ClusterReadCheckHandler(app, RestReq::new(req)).await
+    cluster_read_check_handler(app, RestReq::new(req)).await
 }
 
 async fn readiness(State(app): State<&'static AppState>, req: Request) -> Response {
-    ReadinessCheckHandler(app, RestReq::new(req)).await
+    readiness_check_handler(app, RestReq::new(req)).await
 }
 
 async fn liveness(State(app): State<&'static AppState>, req: Request) -> Response {
-    LivenessCheckHandler(app, RestReq::new(req)).await
+    liveness_check_handler(app, RestReq::new(req)).await
 }
 
 /// The router of the health endpoints (HEAD is answered by the GET handlers, which look at the method).
-pub fn healthCheckRouter(app: &'static AppState) -> axum::Router {
-    let path = |p: &str| format!("{healthCheckPathPrefix}{p}");
+pub fn health_check_router(app: &'static AppState) -> axum::Router {
+    let path = |p: &str| format!("{HEALTH_CHECK_PATH_PREFIX}{p}");
     axum::Router::new()
-        .route(&path(healthCheckClusterPath), get(cluster))
-        .route(&path(healthCheckClusterReadPath), get(cluster_read))
-        .route(&path(healthCheckReadinessPath), get(readiness))
-        .route(&path(healthCheckLivenessPath), get(liveness))
+        .route(&path(HEALTH_CHECK_CLUSTER_PATH), get(cluster))
+        .route(&path(HEALTH_CHECK_CLUSTER_READ_PATH), get(cluster_read))
+        .route(&path(HEALTH_CHECK_READINESS_PATH), get(readiness))
+        .route(&path(HEALTH_CHECK_LIVENESS_PATH), get(liveness))
         .with_state(app)
 }

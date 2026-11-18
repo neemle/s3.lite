@@ -10,16 +10,16 @@ use std::path::PathBuf;
 // TODO(port): assumes s2::Encode(&[u8]) -> Vec<u8> and s2::Decode(&[u8]) -> Result<Vec<u8>> (dst arg dropped).
 use s3lite_s2 as s2;
 
-pub(crate) const defaultLimit: u64 = 100000; // Default store limit.
-pub(crate) const defaultExt: &str = ".unknown";
-pub(crate) const compressExt: &str = ".snappy";
+pub(crate) const DEFAULT_LIMIT: u64 = 100000; // Default store limit.
+pub(crate) const DEFAULT_EXT: &str = ".unknown";
+pub(crate) const COMPRESS_EXT: &str = ".snappy";
 
 // errLimitExceeded error is sent when the maximum limit is reached.
 // (errors.New("the maximum store limit reached"))
-pub const errLimitExceeded: &str = "the maximum store limit reached";
+pub const ERR_LIMIT_EXCEEDED: &str = "the maximum store limit reached";
 
 // os.IsNotExist
-fn isNotExist(err: &Error) -> bool {
+fn is_not_exist(err: &Error) -> bool {
     s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
@@ -27,13 +27,13 @@ fn isNotExist(err: &Error) -> bool {
 pub struct QueueStore<I> {
     // sync.RWMutex embedded in Go; here it wraps the entries map it protects.
     entries: parking_lot::RwLock<HashMap<String, i64>>, // key -> modtime as unix nano
-    entryLimit: u64,
+    entry_limit: u64,
     directory: String,
-    fileExt: String,
+    file_ext: String,
     _marker: std::marker::PhantomData<fn() -> I>,
 }
 
-fn unixNano(t: SystemTime) -> i64 {
+fn unix_nano(t: SystemTime) -> i64 {
     match t.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(d) => d.as_nanos() as i64,
         Err(e) => -(e.duration().as_nanos() as i64),
@@ -41,19 +41,19 @@ fn unixNano(t: SystemTime) -> i64 {
 }
 
 // NewQueueStore - Creates an instance for QueueStore.
-pub fn NewQueueStore<I>(directory: &str, mut limit: u64, mut ext: &str) -> QueueStore<I> {
+pub fn new_queue_store<I>(directory: &str, mut limit: u64, mut ext: &str) -> QueueStore<I> {
     if limit == 0 {
-        limit = defaultLimit;
+        limit = DEFAULT_LIMIT;
     }
 
     if ext == "" {
-        ext = defaultExt;
+        ext = DEFAULT_EXT;
     }
 
     QueueStore {
         directory: directory.to_string(),
-        entryLimit: limit,
-        fileExt: ext.to_string(),
+        entry_limit: limit,
+        file_ext: ext.to_string(),
         entries: parking_lot::RwLock::new(HashMap::with_capacity(limit as usize)),
         _marker: std::marker::PhantomData,
     }
@@ -61,7 +61,7 @@ pub fn NewQueueStore<I>(directory: &str, mut limit: u64, mut ext: &str) -> Queue
 
 impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
     // multiWrite - writes an item to the directory.
-    pub(crate) fn multiWrite(&self, entries: &mut HashMap<String, i64>, key: Key, items: &Vec<I>) -> Result<()> {
+    pub(crate) fn multi_write(&self, entries: &mut HashMap<String, i64>, key: Key, items: &Vec<I>) -> Result<()> {
         let mut buf: Vec<u8> = Vec::new(); // bytebufferpool.Get()
 
         // enc := jsoniter.ConfigCompatibleWithStandardLibrary.NewEncoder(buf)
@@ -71,10 +71,10 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
             buf.push(b'\n');
         }
 
-        let path = PathBuf::from(&self.directory).join(key.String());
+        let path = PathBuf::from(&self.directory).join(key.string());
         // TODO(port): file mode 0o770
-        let err = if key.Compress {
-            std::fs::write(&path, s2::Encode(&buf))
+        let err = if key.compress {
+            std::fs::write(&path, s2::encode_value(&buf))
         } else {
             std::fs::write(&path, &buf)
         };
@@ -83,7 +83,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
         err?;
 
         // Increment the item count.
-        entries.insert(key.String(), unixNano(SystemTime::now()));
+        entries.insert(key.string(), unix_nano(SystemTime::now()));
 
         Ok(())
     }
@@ -91,33 +91,33 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
     // write - writes an item to the directory.
     pub fn write(&self, entries: &mut HashMap<String, i64>, key: Key, item: &I) -> Result<()> {
         // Marshals the item.
-        let eventData = serde_json::to_vec(item)?;
-        self.writeBytes(entries, key, &eventData)
+        let event_data = serde_json::to_vec(item)?;
+        self.write_bytes(entries, key, &event_data)
     }
 
     // writeBytes - writes bytes to the directory.
-    pub fn writeBytes(&self, entries: &mut HashMap<String, i64>, key: Key, b: &[u8]) -> Result<()> {
-        let path = PathBuf::from(&self.directory).join(key.String());
+    pub fn write_bytes(&self, entries: &mut HashMap<String, i64>, key: Key, b: &[u8]) -> Result<()> {
+        let path = PathBuf::from(&self.directory).join(key.string());
 
         // TODO(port): file mode 0o770
-        let err = if key.Compress {
-            std::fs::write(&path, s2::Encode(b))
+        let err = if key.compress {
+            std::fs::write(&path, s2::encode_value(b))
         } else {
             std::fs::write(&path, b)
         };
 
         err?;
         // Increment the item count.
-        entries.insert(key.String(), unixNano(SystemTime::now()));
+        entries.insert(key.string(), unix_nano(SystemTime::now()));
         Ok(())
     }
 
     // lockless call
     pub fn del(&self, entries: &mut HashMap<String, i64>, key: Key) -> Result<()> {
-        let err = std::fs::remove_file(PathBuf::from(&self.directory).join(key.String()));
+        let err = std::fs::remove_file(PathBuf::from(&self.directory).join(key.string()));
 
         // Delete as entry no matter the result
-        entries.remove(&key.String());
+        entries.remove(&key.string());
 
         err.map_err(|e| anyhow!(e))
     }
@@ -156,7 +156,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> QueueStore<I> {
 
 impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
     // Open - Creates the directory if not present.
-    fn Open(&self) -> Result<()> {
+    fn open(&self) -> Result<()> {
         let mut entries = self.entries.write();
 
         // TODO(port): os.MkdirAll mode 0o770
@@ -171,7 +171,7 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
             if let Ok(fi) = file.metadata() {
                 entries.insert(
                     file.file_name().to_string_lossy().to_string(),
-                    unixNano(fi.modified().unwrap_or(SystemTime::UNIX_EPOCH)),
+                    unix_nano(fi.modified().unwrap_or(SystemTime::UNIX_EPOCH)),
                 );
             }
         }
@@ -180,41 +180,41 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
     }
 
     // Delete - Remove the store directory from disk
-    fn Delete(&self) -> Result<()> {
+    fn delete(&self) -> Result<()> {
         Ok(std::fs::remove_dir(&self.directory)?)
     }
 
     // PutMultiple - puts an item to the store.
-    fn PutMultiple(&self, items: Vec<I>) -> Result<Key> {
+    fn put_multiple(&self, items: Vec<I>) -> Result<Key> {
         // Generate a new UUID for the key.
         let uid = uuid::Uuid::new_v4();
 
         let mut entries = self.entries.write();
-        if entries.len() as u64 >= self.entryLimit {
-            return Err(anyhow!(errLimitExceeded));
+        if entries.len() as u64 >= self.entry_limit {
+            return Err(anyhow!(ERR_LIMIT_EXCEEDED));
         }
         let key = Key {
-            Name: uid.to_string(),
-            ItemCount: items.len() as i32,
-            Compress: true,
-            Extension: self.fileExt.clone(),
+            name: uid.to_string(),
+            item_count: items.len() as i32,
+            compress: true,
+            extension: self.file_ext.clone(),
         };
-        self.multiWrite(&mut entries, key.clone(), &items)?;
+        self.multi_write(&mut entries, key.clone(), &items)?;
         Ok(key)
     }
 
     // Put - puts an item to the store.
-    fn Put(&self, item: I) -> Result<Key> {
+    fn put(&self, item: I) -> Result<Key> {
         let mut entries = self.entries.write();
-        if entries.len() as u64 >= self.entryLimit {
-            return Err(anyhow!(errLimitExceeded));
+        if entries.len() as u64 >= self.entry_limit {
+            return Err(anyhow!(ERR_LIMIT_EXCEEDED));
         }
         // Generate a new UUID for the key.
         let uid = uuid::Uuid::new_v4();
         let key = Key {
-            Name: uid.to_string(),
-            Extension: self.fileExt.clone(),
-            ItemCount: 1,
+            name: uid.to_string(),
+            extension: self.file_ext.clone(),
+            item_count: 1,
             ..Default::default()
         };
         self.write(&mut entries, key.clone(), &item)?;
@@ -222,35 +222,35 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
     }
 
     // PutRaw - puts the raw bytes to the store
-    fn PutRaw(&self, b: Vec<u8>) -> Result<Key> {
+    fn put_raw(&self, b: Vec<u8>) -> Result<Key> {
         let mut entries = self.entries.write();
-        if entries.len() as u64 >= self.entryLimit {
-            return Err(anyhow!(errLimitExceeded));
+        if entries.len() as u64 >= self.entry_limit {
+            return Err(anyhow!(ERR_LIMIT_EXCEEDED));
         }
         // Generate a new UUID for the key.
         let uid = uuid::Uuid::new_v4();
         let key = Key {
-            Name: uid.to_string(),
-            Extension: self.fileExt.clone(),
+            name: uid.to_string(),
+            extension: self.file_ext.clone(),
             ..Default::default()
         };
-        self.writeBytes(&mut entries, key.clone(), &b)?;
+        self.write_bytes(&mut entries, key.clone(), &b)?;
         Ok(key)
     }
 
     // GetRaw - gets an item from the store.
-    fn GetRaw(&self, key: &Key) -> Result<Vec<u8>> {
+    fn get_raw(&self, key: &Key) -> Result<Vec<u8>> {
         let guard = self.entries.read();
 
         let res: Result<Vec<u8>> = (|| {
-            let raw = std::fs::read(PathBuf::from(&self.directory).join(key.String()))?;
+            let raw = std::fs::read(PathBuf::from(&self.directory).join(key.string()))?;
 
             if raw.is_empty() {
                 return Err(anyhow!(std::io::Error::from(std::io::ErrorKind::NotFound)));
             }
 
-            if key.Compress {
-                return s2::Decode(&raw);
+            if key.compress {
+                return s2::decode_value(&raw);
             }
 
             Ok(raw)
@@ -259,22 +259,22 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
         // defer: RUnlock, then on error remove the entry
         drop(guard);
         if let Err(err) = &res
-            && !isNotExist(err) {
+            && !is_not_exist(err) {
                 // Upon error we remove the entry.
-                let _ = self.Del(key);
+                let _ = self.delete_key(key);
             }
         res
     }
 
     // Get - gets an item from the store.
-    fn Get(&self, key: &Key) -> Result<I> {
+    fn get_value(&self, key: &Key) -> Result<I> {
         // a file without any value (e.g. only blanks) is an error, Go would index out of range here
-        self.GetMultiple(key)?.into_iter().next().ok_or_else(|| anyhow!("no item in store entry {}", key.String()))
+        self.get_multiple(key)?.into_iter().next().ok_or_else(|| anyhow!("no item in store entry {}", key.string()))
     }
 
     // GetMultiple will read the multi payload file and fetch the items
-    fn GetMultiple(&self, key: &Key) -> Result<Vec<I>> {
-        let raw = self.GetRaw(key)?;
+    fn get_multiple(&self, key: &Key) -> Result<Vec<I>> {
+        let raw = self.get_raw(key)?;
 
         let mut items: Vec<I> = Vec::new();
         let decoder = serde_json::Deserializer::from_slice(&raw).into_iter::<I>();
@@ -287,33 +287,33 @@ impl<I: Serialize + DeserializeOwned + Send + Sync> Store<I> for QueueStore<I> {
     }
 
     // Del - Deletes an entry from the store.
-    fn Del(&self, key: &Key) -> Result<()> {
+    fn delete_key(&self, key: &Key) -> Result<()> {
         let mut entries = self.entries.write();
         self.del(&mut entries, key.clone())
     }
 
     // Len returns the entry count.
-    fn Len(&self) -> i32 {
+    fn length(&self) -> i32 {
         let entries = self.entries.read();
         let l = entries.len();
         l as i32
     }
 
     // List - lists all files registered in the store.
-    fn List(&self) -> Vec<Key> {
-        let entriesMap = self.entries.read();
+    fn list_all(&self) -> Vec<Key> {
+        let entries_map = self.entries.read();
 
-        let mut entries: Vec<String> = Vec::with_capacity(entriesMap.len());
-        for entry in entriesMap.keys() {
+        let mut entries: Vec<String> = Vec::with_capacity(entries_map.len());
+        for entry in entries_map.keys() {
             entries.push(entry.clone());
         }
 
         // Sort entries...
-        entries.sort_by(|a, b| entriesMap[a].cmp(&entriesMap[b]));
+        entries.sort_by(|a, b| entries_map[a].cmp(&entries_map[b]));
 
         let mut keys: Vec<Key> = Vec::new();
         for i in 0..entries.len() {
-            keys.push(parseKey(&entries[i]));
+            keys.push(parse_key(&entries[i]));
         }
 
         keys

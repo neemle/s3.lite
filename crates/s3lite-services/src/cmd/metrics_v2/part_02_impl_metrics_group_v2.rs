@@ -11,61 +11,61 @@ use super::*;
 impl MetricsGroupV2 {
     // RegisterRead register the metrics populator function to be used
     // to populate new values upon cache invalidation.
-    pub(crate) fn RegisterRead<F, Fut>(&mut self, app: &'static AppState, read: F)
+    pub(crate) fn register_read<F, Fut>(&mut self, app: &'static AppState, read: F)
     where
         F: Fn(Ctx) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Vec<MetricV2>> + Send + 'static,
     {
         let read = Arc::new(read);
-        let metricsGroupOpts = self.metricsGroupOpts;
-        self.metricsCache = Some(cachevalue::NewFromFunc(self.cacheInterval,
-            cachevalue::Opts { ReturnLastGood: true, ..Default::default() },
+        let metrics_group_opts = self.metrics_group_opts;
+        self.metrics_cache = Some(cachevalue::new_from_func(self.cache_interval,
+            cachevalue::Opts { return_last_good: true, ..Default::default() },
             Arc::new(move || -> Result<Vec<MetricV2>> {
                 let read = read.clone();
                 {
-                    if metricsGroupOpts.dependGlobalObjectAPI {
-                        let objLayer = app.infra.object_layer();
+                    if metrics_group_opts.depend_global_object_api {
+                        let obj_layer = app.infra.object_layer();
                         // Service not initialized yet
-                        if objLayer.is_none() {
+                        if obj_layer.is_none() {
                             return Ok(vec![]);
                         }
                     }
-                    if metricsGroupOpts.dependGlobalAuthNPlugin
+                    if metrics_group_opts.depend_global_auth_n_plugin
                         && app.iam.auth_n_plugin.read().is_none() {
                             return Ok(vec![]);
                         }
-                    if metricsGroupOpts.dependGlobalSiteReplicationSys
-                        && !app.repl.site_replication_sys.isEnabled() {
+                    if metrics_group_opts.depend_global_site_replication_sys
+                        && !app.repl.site_replication_sys.is_enabled() {
                             return Ok(vec![]);
                         }
-                    if metricsGroupOpts.dependGlobalNotificationSys
+                    if metrics_group_opts.depend_global_notification_sys
                         && app.notify.notification_sys.read().is_none() {
                             return Ok(vec![]);
                         }
-                    if metricsGroupOpts.dependGlobalKMS
+                    if metrics_group_opts.depend_global_kms
                         && app.cfg.kms.read().is_none() {
                             return Ok(vec![]);
                         }
-                    if metricsGroupOpts.dependGlobalIAMSys
+                    if metrics_group_opts.depend_global_iam_sys
                         && app.iam.iam_sys.read().is_none() {
                             return Ok(vec![]);
                         }
-                    if metricsGroupOpts.dependGlobalLockServer
+                    if metrics_group_opts.depend_global_lock_server
                         && app.infra.lock_server.read().is_none() {
                             return Ok(vec![]);
                         }
-                    if metricsGroupOpts.dependGlobalIsDistErasure
+                    if metrics_group_opts.depend_global_is_dist_erasure
                         && !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
                             return Ok(vec![]);
                         }
-                    if metricsGroupOpts.dependGlobalBackgroundHealState {
+                    if metrics_group_opts.depend_global_background_heal_state {
                         // TODO(port): globalBackgroundHealState is a non-nilable Arc in Rust
                     }
-                    if metricsGroupOpts.dependBucketTargetSys
+                    if metrics_group_opts.depend_bucket_target_sys
                         && app.repl.bucket_target_sys.read().is_none() {
                             return Ok(vec![]);
                         }
-                    Ok(s3lite_rt::block_on(read(GlobalContext.clone())))
+                    Ok(s3lite_rt::block_on(read(GLOBAL_CONTEXT.clone())))
                 }
             }),
         ));
@@ -74,8 +74,8 @@ impl MetricsGroupV2 {
     // Get - returns cached value always upton the configured TTL,
     // once the TTL expires "read()" registered function is called
     // to return the new values and updated.
-    pub async fn Get(&self) -> Vec<MetricV2> {
-        let m = self.metricsCache.as_ref().unwrap().Get().unwrap_or_default();
+    pub async fn get_value(&self) -> Vec<MetricV2> {
+        let m = self.metrics_cache.as_ref().unwrap().get_value().unwrap_or_default();
         if m.is_empty() {
             return vec![];
         }
@@ -91,267 +91,267 @@ impl MetricsGroupV2 {
 impl MetricV2 {
     pub fn clone_(&self) -> MetricV2 {
         let mut metric = MetricV2 {
-            Description: self.Description.clone(),
-            Value: self.Value,
-            HistogramBucketLabel: self.HistogramBucketLabel.clone(),
-            StaticLabels: HashMap::with_capacity(self.StaticLabels.len()),
-            VariableLabels: HashMap::with_capacity(self.VariableLabels.len()),
-            Histogram: HashMap::with_capacity(self.Histogram.len()),
+            description: self.description.clone(),
+            value: self.value,
+            histogram_bucket_label: self.histogram_bucket_label.clone(),
+            static_labels: HashMap::with_capacity(self.static_labels.len()),
+            variable_labels: HashMap::with_capacity(self.variable_labels.len()),
+            histogram: HashMap::with_capacity(self.histogram.len()),
         };
-        metric.StaticLabels.extend(self.StaticLabels.iter().map(|(k, v)| (k.clone(), v.clone())));
-        metric.VariableLabels.extend(self.VariableLabels.iter().map(|(k, v)| (k.clone(), v.clone())));
-        metric.Histogram.extend(self.Histogram.iter().map(|(k, v)| (k.clone(), *v)));
+        metric.static_labels.extend(self.static_labels.iter().map(|(k, v)| (k.clone(), v.clone())));
+        metric.variable_labels.extend(self.variable_labels.iter().map(|(k, v)| (k.clone(), v.clone())));
+        metric.histogram.extend(self.histogram.iter().map(|(k, v)| (k.clone(), *v)));
         metric
     }
 }
 
 
-pub(crate) fn getClusterBucketsTotalMD() -> MetricDescription {
+pub(crate) fn get_cluster_buckets_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: bucketsSubsystem,
-        Name: totalMetric,
-        Help: "Total number of buckets in the cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: BUCKETS_SUBSYSTEM,
+        name: TOTAL_METRIC,
+        help: "Total number of buckets in the cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterCapacityTotalBytesMD() -> MetricDescription {
+pub(crate) fn get_cluster_capacity_total_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: capacityRawSubsystem,
-        Name: totalBytes,
-        Help: "Total capacity online in the cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: CAPACITY_RAW_SUBSYSTEM,
+        name: TOTAL_BYTES,
+        help: "Total capacity online in the cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterCapacityFreeBytesMD() -> MetricDescription {
+pub(crate) fn get_cluster_capacity_free_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: capacityRawSubsystem,
-        Name: freeBytes,
-        Help: "Total free capacity online in the cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: CAPACITY_RAW_SUBSYSTEM,
+        name: FREE_BYTES,
+        help: "Total free capacity online in the cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterCapacityUsageBytesMD() -> MetricDescription {
+pub(crate) fn get_cluster_capacity_usage_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: capacityUsableSubsystem,
-        Name: totalBytes,
-        Help: "Total usable capacity online in the cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: CAPACITY_USABLE_SUBSYSTEM,
+        name: TOTAL_BYTES,
+        help: "Total usable capacity online in the cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterCapacityUsageFreeBytesMD() -> MetricDescription {
+pub(crate) fn get_cluster_capacity_usage_free_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: capacityUsableSubsystem,
-        Name: freeBytes,
-        Help: "Total free usable capacity online in the cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: CAPACITY_USABLE_SUBSYSTEM,
+        name: FREE_BYTES,
+        help: "Total free usable capacity online in the cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeDriveAPILatencyMD() -> MetricDescription {
+pub(crate) fn get_node_drive_api_latency_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: latencyMicroSec,
-        Help: "Average last minute latency in µs for drive API storage operations".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: LATENCY_MICRO_SEC,
+        help: "Average last minute latency in µs for drive API storage operations".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeDriveUsedBytesMD() -> MetricDescription {
+pub(crate) fn get_node_drive_used_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: usedBytes,
-        Help: "Total storage used on a drive".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: USED_BYTES,
+        help: "Total storage used on a drive".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeDriveTimeoutErrorsMD() -> MetricDescription {
+pub(crate) fn get_node_drive_timeout_errors_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: Cow::Borrowed("errors_timeout"),
-        Help: "Total number of drive timeout errors since server uptime".to_string(),
-        Type: counterMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: Cow::Borrowed("errors_timeout"),
+        help: "Total number of drive timeout errors since server uptime".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getNodeDriveIOErrorsMD() -> MetricDescription {
+pub(crate) fn get_node_drive_io_errors_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: Cow::Borrowed("errors_ioerror"),
-        Help: "Total number of drive I/O errors since server uptime".to_string(),
-        Type: counterMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: Cow::Borrowed("errors_ioerror"),
+        help: "Total number of drive I/O errors since server uptime".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getNodeDriveAvailabilityErrorsMD() -> MetricDescription {
+pub(crate) fn get_node_drive_availability_errors_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: Cow::Borrowed("errors_availability"),
-        Help: "Total number of drive I/O errors, timeouts since server uptime".to_string(),
-        Type: counterMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: Cow::Borrowed("errors_availability"),
+        help: "Total number of drive I/O errors, timeouts since server uptime".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getNodeDriveWaitingIOMD() -> MetricDescription {
+pub(crate) fn get_node_drive_waiting_iomd() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: Cow::Borrowed("io_waiting"),
-        Help: "Total number I/O operations waiting on drive".to_string(),
-        Type: counterMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: Cow::Borrowed("io_waiting"),
+        help: "Total number I/O operations waiting on drive".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getNodeDriveFreeBytesMD() -> MetricDescription {
+pub(crate) fn get_node_drive_free_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: freeBytes,
-        Help: "Total storage available on a drive".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: FREE_BYTES,
+        help: "Total storage available on a drive".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterDrivesOfflineTotalMD() -> MetricDescription {
+pub(crate) fn get_cluster_drives_offline_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: offlineTotal,
-        Help: "Total drives offline in this cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: OFFLINE_TOTAL,
+        help: "Total drives offline in this cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterDrivesOnlineTotalMD() -> MetricDescription {
+pub(crate) fn get_cluster_drives_online_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: onlineTotal,
-        Help: "Total drives online in this cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: ONLINE_TOTAL,
+        help: "Total drives online in this cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterDrivesTotalMD() -> MetricDescription {
+pub(crate) fn get_cluster_drives_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: totalMetric,
-        Help: "Total drives in this cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: TOTAL_METRIC,
+        help: "Total drives in this cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeDrivesOfflineTotalMD() -> MetricDescription {
+pub(crate) fn get_node_drives_offline_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: offlineTotal,
-        Help: "Total drives offline in this node".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: OFFLINE_TOTAL,
+        help: "Total drives offline in this node".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeDrivesOnlineTotalMD() -> MetricDescription {
+pub(crate) fn get_node_drives_online_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: onlineTotal,
-        Help: "Total drives online in this node".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: ONLINE_TOTAL,
+        help: "Total drives online in this node".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeDrivesTotalMD() -> MetricDescription {
+pub(crate) fn get_node_drives_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: totalMetric,
-        Help: "Total drives in this node".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: TOTAL_METRIC,
+        help: "Total drives in this node".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeStandardParityMD() -> MetricDescription {
+pub(crate) fn get_node_standard_parity_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: storageClassSubsystem,
-        Name: Cow::Borrowed("standard_parity"),
-        Help: "standard storage class parity".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: STORAGE_CLASS_SUBSYSTEM,
+        name: Cow::Borrowed("standard_parity"),
+        help: "standard storage class parity".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeRRSParityMD() -> MetricDescription {
+pub(crate) fn get_node_rrs_parity_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: storageClassSubsystem,
-        Name: Cow::Borrowed("rrs_parity"),
-        Help: "reduced redundancy storage class parity".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: STORAGE_CLASS_SUBSYSTEM,
+        name: Cow::Borrowed("rrs_parity"),
+        help: "reduced redundancy storage class parity".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeDrivesFreeInodesMD() -> MetricDescription {
+pub(crate) fn get_node_drives_free_inodes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: freeInodes,
-        Help: "Free inodes on a drive".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: FREE_INODES,
+        help: "Free inodes on a drive".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getNodeDriveTotalBytesMD() -> MetricDescription {
+pub(crate) fn get_node_drive_total_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: driveSubsystem,
-        Name: totalBytes,
-        Help: "Total storage on a drive".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: DRIVE_SUBSYSTEM,
+        name: TOTAL_BYTES,
+        help: "Total storage on a drive".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getUsageLastScanActivityMD() -> MetricDescription {
+pub(crate) fn get_usage_last_scan_activity_md() -> MetricDescription {
     MetricDescription {
-        Namespace: srvMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: lastActivityTime,
-        Help: "Time elapsed (in nano seconds) since last scan activity".to_string(),
-        Type: gaugeMetric,
+        namespace: SRV_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: LAST_ACTIVITY_TIME,
+        help: "Time elapsed (in nano seconds) since last scan activity".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketUsageLastScanActivityMD() -> MetricDescription {
+pub(crate) fn get_bucket_usage_last_scan_activity_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: lastActivityTime,
-        Help: "Time elapsed (in nano seconds) since last scan activity".to_string(),
-        Type: gaugeMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: LAST_ACTIVITY_TIME,
+        help: "Time elapsed (in nano seconds) since last scan activity".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketUsageQuotaTotalBytesMD() -> MetricDescription {
+pub(crate) fn get_bucket_usage_quota_total_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: quotaSubsystem,
-        Name: totalBytes,
-        Help: "Total bucket quota size in bytes".to_string(),
-        Type: gaugeMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: QUOTA_SUBSYSTEM,
+        name: TOTAL_BYTES,
+        help: "Total bucket quota size in bytes".to_string(),
+        type_: GAUGE_METRIC,
     }
 }

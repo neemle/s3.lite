@@ -62,7 +62,7 @@ fn resourceset_from_node(node: &Node) -> JR<ResourceSet> {
     for s in stringset_from_node(node) {
         // strings are unique here (stringset_from_node) and every resource prints as exactly one string, so a
         // resource cannot repeat
-        rs.Add(ParseResource(&s).map_err(|e| JsonErr::msg(e.to_string()))?);
+        rs.add_entry(parse_resource(&s).map_err(|e| JsonErr::msg(e.to_string()))?);
     }
     Ok(rs)
 }
@@ -81,7 +81,7 @@ fn decode_principal(node: &Node) -> JR<Principal> {
         let mut dec = Dec::new("subPrincipal", true);
         let mut p = Principal::default();
         decode_object(&mut dec, entries, &["AWS"], |_, _, v| {
-            p.AWS = set::CreateStringSet(stringset_from_node(v));
+            p.aws = set::create_string_set(stringset_from_node(v));
         });
         return dec.finish(p);
     }
@@ -93,7 +93,7 @@ fn decode_principal(node: &Node) -> JR<Principal> {
     if s != "*" {
         return Err(JsonErr::msg(format!("invalid principal '{}'", s)));
     }
-    Ok(NewPrincipal("*"))
+    Ok(new_principal("*"))
 }
 
 const STATEMENT_FIELDS: [&str; 7] = ["Sid", "Effect", "Action", "NotAction", "Resource", "NotResource", "Condition"];
@@ -101,13 +101,13 @@ const STATEMENT_FIELDS: [&str; 7] = ["Sid", "Effect", "Action", "NotAction", "Re
 /// decode_statement_field - one member of a Statement object.
 fn decode_statement_field(dec: &mut Dec, st: &mut Statement, i: usize, v: &Node, data: &[u8]) {
     match i {
-        0 => st.SID = dec_string(dec, v, "policy.ID").map_or_else(|| st.SID.clone(), ID),
-        1 => st.Effect = dec_string(dec, v, "policy.Effect").map_or(st.Effect, |s| Effect(intern(&s))),
-        2 => st.Actions = actionset_from_node(v),
-        3 => st.NotActions = actionset_from_node(v),
-        4 => st.Resources = method_result(dec, resourceset_from_node(v)),
-        5 => st.NotResources = method_result(dec, resourceset_from_node(v)),
-        _ => st.Conditions = method_result(dec, condition::functions_from_node(v, data)),
+        0 => st.sid = dec_string(dec, v, "policy.ID").map_or_else(|| st.sid.clone(), ID),
+        1 => st.effect = dec_string(dec, v, "policy.Effect").map_or(st.effect, |s| Effect(intern(&s))),
+        2 => st.actions = actionset_from_node(v),
+        3 => st.not_actions = actionset_from_node(v),
+        4 => st.resources = method_result(dec, resourceset_from_node(v)),
+        5 => st.not_resources = method_result(dec, resourceset_from_node(v)),
+        _ => st.conditions = method_result(dec, condition::functions_from_node(v, data)),
     }
 }
 
@@ -161,8 +161,8 @@ pub(super) fn decode_policy(dec: &mut Dec, node: &Node, data: &[u8]) -> Policy {
     match &node.k {
         K::Null => {}
         K::Obj(entries) => decode_object(dec, entries, &POLICY_FIELDS, |dec, i, v| {
-            if !decode_head(dec, &mut p.ID, &mut p.Version, i, v) {
-                p.Statements = decode_slice(dec, v, "[]policy.Statement", |d, e| decode_statement(d, e, data));
+            if !decode_head(dec, &mut p.id, &mut p.version, i, v) {
+                p.statements = decode_slice(dec, v, "[]policy.Statement", |d, e| decode_statement(d, e, data));
             }
         }),
         _ => dec.type_err(node.kind(), "policy.subPolicy"),
@@ -175,7 +175,7 @@ pub(super) fn policy_from_node(node: &Node, data: &[u8]) -> std::result::Result<
     let mut dec = Dec::new("subPolicy", false);
     let p = decode_policy(&mut dec, node, data);
     let mut p = dec.finish(p).map_err(|e| e.text())?;
-    p.dropDuplicateStatements();
+    p.remove_duplicate_statements();
     Ok(p)
 }
 
@@ -189,14 +189,14 @@ const BP_STATEMENT_FIELDS: [&str; 8] = ["Sid", "Effect", "Principal", "Action", 
 
 fn decode_bp_statement_field(dec: &mut Dec, st: &mut BPStatement, i: usize, v: &Node, data: &[u8]) {
     match i {
-        0 => st.SID = dec_string(dec, v, "policy.ID").map_or_else(|| st.SID.clone(), ID),
-        1 => st.Effect = dec_string(dec, v, "policy.Effect").map_or(st.Effect, |s| Effect(intern(&s))),
-        2 => st.Principal = method_result(dec, decode_principal(v)),
-        3 => st.Actions = actionset_from_node(v),
-        4 => st.NotActions = actionset_from_node(v),
-        5 => st.Resources = method_result(dec, resourceset_from_node(v)),
-        6 => st.NotResources = method_result(dec, resourceset_from_node(v)),
-        _ => st.Conditions = method_result(dec, condition::functions_from_node(v, data)),
+        0 => st.sid = dec_string(dec, v, "policy.ID").map_or_else(|| st.sid.clone(), ID),
+        1 => st.effect = dec_string(dec, v, "policy.Effect").map_or(st.effect, |s| Effect(intern(&s))),
+        2 => st.principal = method_result(dec, decode_principal(v)),
+        3 => st.actions = actionset_from_node(v),
+        4 => st.not_actions = actionset_from_node(v),
+        5 => st.resources = method_result(dec, resourceset_from_node(v)),
+        6 => st.not_resources = method_result(dec, resourceset_from_node(v)),
+        _ => st.conditions = method_result(dec, condition::functions_from_node(v, data)),
     }
 }
 
@@ -218,8 +218,8 @@ pub(super) fn decode_bucket_policy(dec: &mut Dec, node: &Node, data: &[u8]) -> B
     match &node.k {
         K::Null => {}
         K::Obj(entries) => decode_object(dec, entries, &POLICY_FIELDS, |dec, i, v| {
-            if !decode_head(dec, &mut p.ID, &mut p.Version, i, v) {
-                p.Statements = decode_slice(dec, v, "[]policy.BPStatement", |d, e| decode_bp_statement(d, e, data));
+            if !decode_head(dec, &mut p.id, &mut p.version, i, v) {
+                p.statements = decode_slice(dec, v, "[]policy.BPStatement", |d, e| decode_bp_statement(d, e, data));
             }
         }),
         _ => dec.type_err(node.kind(), "policy.subPolicy"),
@@ -232,8 +232,8 @@ pub(super) fn bucket_policy_from_node(node: &Node, data: &[u8]) -> std::result::
     let mut dec = Dec::new("subPolicy", false);
     let p = decode_bucket_policy(&mut dec, node, data);
     let mut p = dec.finish(p).map_err(|e| e.text())?;
-    p.isValid().map_err(|e| e.to_string())?;
-    p.dropDuplicateStatements();
+    p.is_valid().map_err(|e| e.to_string())?;
+    p.remove_duplicate_statements();
     Ok(p)
 }
 
@@ -292,7 +292,7 @@ impl<'de> serde::Deserialize<'de> for ResourceSet {
 impl<'de> serde::Deserialize<'de> for Resource {
     fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Resource, D::Error> {
         let s = String::deserialize(d)?;
-        ParseResource(&s).map_err(|e| serde::de::Error::custom(e.to_string()))
+        parse_resource(&s).map_err(|e| serde::de::Error::custom(e.to_string()))
     }
 }
 

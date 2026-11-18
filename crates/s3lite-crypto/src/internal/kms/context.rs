@@ -61,23 +61,23 @@ impl Context {
     // MarshalText sorts the context keys and writes the sorted
     // key-value pairs as canonical JSON object. The sort order
     // is based on the un-escaped keys. It never returns an error.
-    pub fn MarshalText(&self) -> Result<Vec<u8>> {
+    pub fn marshal_text(&self) -> Result<Vec<u8>> {
         let c = &self.0;
         // Pre-allocate a buffer - 128 bytes is an arbitrary
         // heuristic value that seems like a good starting size.
         let mut b: Vec<u8> = Vec::with_capacity(128);
-        let mut sortedKeys: Vec<&String> = c.keys().collect();
-        sortedKeys.sort();
+        let mut sorted_keys: Vec<&String> = c.keys().collect();
+        sorted_keys.sort();
 
         b.push(b'{');
-        for (i, k) in sortedKeys.iter().enumerate() {
+        for (i, k) in sorted_keys.iter().enumerate() {
             if i > 0 {
                 b.push(b',');
             }
             b.push(b'"');
-            escapeStringJSON(&mut b, k);
+            escape_string_json(&mut b, k);
             b.extend_from_slice(b"\":\"");
-            escapeStringJSON(&mut b, &c[*k]);
+            escape_string_json(&mut b, &c[*k]);
             b.push(b'"');
         }
         b.push(b'}');
@@ -87,18 +87,18 @@ impl Context {
 
 // Adapted from Go stdlib.
 
-pub(crate) static hexTable: &str = "0123456789abcdef";
+pub(crate) static HEX_TABLE: &str = "0123456789abcdef";
 
 // flushPending writes the pending unescaped run s[start..end] to dst.
-fn flushPending(dst: &mut Vec<u8>, s: &str, start: usize, end: usize) {
+fn flush_pending(dst: &mut Vec<u8>, s: &str, start: usize, end: usize) {
     if start < end {
         dst.extend_from_slice(s[start..end].as_bytes());
     }
 }
 
 // pushAsciiEscape writes the escape sequence for an ASCII byte that is not HTML-safe.
-fn pushAsciiEscape(dst: &mut Vec<u8>, b: u8) {
-    let hex = hexTable.as_bytes();
+fn push_ascii_escape(dst: &mut Vec<u8>, b: u8) {
+    let hex = HEX_TABLE.as_bytes();
     dst.push(b'\\');
     match b {
         b'\\' | b'"' => dst.push(b),
@@ -127,7 +127,7 @@ fn pushAsciiEscape(dst: &mut Vec<u8>, b: u8) {
 // and can lead to security holes there. It is valid JSON to
 // escape them, so we do so unconditionally.
 // See http://timelessrepo.com/json-isnt-a-javascript-subset for discussion.
-fn specialRuneEscape(c: char, size: usize) -> Option<&'static [u8]> {
+fn special_rune_escape(c: char, size: usize) -> Option<&'static [u8]> {
     match c {
         '\u{FFFD}' if size == 1 => Some(b"\\ufffd"),
         '\u{2028}' => Some(b"\\u2028"),
@@ -137,16 +137,16 @@ fn specialRuneEscape(c: char, size: usize) -> Option<&'static [u8]> {
 }
 
 // escapeStringJSON will escape a string for JSON and write it to dst.
-pub(crate) fn escapeStringJSON(dst: &mut Vec<u8>, s: &str) {
+pub(crate) fn escape_string_json(dst: &mut Vec<u8>, s: &str) {
     let sb = s.as_bytes();
     let mut start = 0usize;
     let mut i = 0usize;
     while i < s.len() {
         let b = sb[i];
         if b < 0x80 {
-            if !htmlSafeSet[b as usize] {
-                flushPending(dst, s, start, i);
-                pushAsciiEscape(dst, b);
+            if !HTML_SAFE_SET[b as usize] {
+                flush_pending(dst, s, start, i);
+                push_ascii_escape(dst, b);
                 start = i + 1;
             }
             i += 1;
@@ -155,14 +155,14 @@ pub(crate) fn escapeStringJSON(dst: &mut Vec<u8>, s: &str) {
         // utf8.DecodeRuneInString(s[i:])
         let c = s[i..].chars().next().unwrap();
         let size = c.len_utf8();
-        if let Some(esc) = specialRuneEscape(c, size) {
-            flushPending(dst, s, start, i);
+        if let Some(esc) = special_rune_escape(c, size) {
+            flush_pending(dst, s, start, i);
             dst.extend_from_slice(esc);
             start = i + size;
         }
         i += size;
     }
-    flushPending(dst, s, start, s.len());
+    flush_pending(dst, s, start, s.len());
 }
 
 // htmlSafeSet holds the value true if the ASCII character with the given
@@ -172,7 +172,7 @@ pub(crate) fn escapeStringJSON(dst: &mut Vec<u8>, s: &str) {
 // All values are true except for the ASCII control characters (0-31), the
 // double quote ("), the backslash character ("\"), HTML opening and closing
 // tags ("<" and ">"), and the ampersand ("&").
-pub(crate) static htmlSafeSet: [bool; 128] = {
+pub(crate) static HTML_SAFE_SET: [bool; 128] = {
     let mut a = [false; 128];
     // ' ' (0x20) through '~' (0x7e), and '\u007f' are true ...
     let mut i = 0x20;

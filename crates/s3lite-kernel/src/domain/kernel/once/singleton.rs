@@ -11,21 +11,21 @@ pub struct Singleton<T> {
 }
 
 // NewSingleton creates a new unset singleton.
-pub fn NewSingleton<T>() -> Singleton<T> {
+pub fn new_singleton<T>() -> Singleton<T> {
     let (tx, _rx) = tokio::sync::watch::channel(false);
     Singleton { set: tx, v: parking_lot::Mutex::new(None) }
 }
 
 impl<T> Singleton<T> {
     // Get will return the singleton value.
-    pub async fn Get(&self) -> Option<Arc<T>> {
+    pub async fn get_value(&self) -> Option<Arc<T>> {
         let mut rx = self.set.subscribe();
         let _ = rx.wait_for(|b| *b).await; // <-s.set
         self.v.lock().clone()
     }
 
     // GetNonBlocking will return the singleton value or nil if not set yet.
-    pub fn GetNonBlocking(&self) -> Option<Arc<T>> {
+    pub fn get_non_blocking(&self) -> Option<Arc<T>> {
         if *self.set.borrow() {
             self.v.lock().clone()
         } else {
@@ -34,13 +34,13 @@ impl<T> Singleton<T> {
     }
 
     // IsSet will return whether the singleton has been set.
-    pub fn IsSet(&self) -> bool {
+    pub fn is_set(&self) -> bool {
         *self.set.borrow()
     }
 
     // Set the value and unblock all Get requests.
     // This may only be called once, a second call will panic.
-    pub fn Set(&self, v: Option<Arc<T>>) {
+    pub fn set(&self, v: Option<Arc<T>>) {
         *self.v.lock() = v;
         // close(s.set) panics when closed twice
         if *self.set.borrow() {

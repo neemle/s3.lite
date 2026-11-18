@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 // IsEventError - checks whether given error is event error or not.
-pub fn IsEventError(err: &Error) -> bool {
+pub fn is_event_error(err: &Error) -> bool {
     err.downcast_ref::<ErrInvalidFilterName>().is_some()
         || err.downcast_ref::<ErrFilterNamePrefix>().is_some()
         || err.downcast_ref::<ErrFilterNameSuffix>().is_some()
@@ -21,17 +21,17 @@ pub fn IsEventError(err: &Error) -> bool {
 // ErrInvalidFilterName - invalid filter name error.
 #[derive(Debug, Clone, Default)]
 pub struct ErrInvalidFilterName {
-    pub FilterName: String,
+    pub filter_name: String,
 }
 
 impl ErrInvalidFilterName {
-    pub fn Error(&self) -> String {
-        format!("invalid filter name '{}'", self.FilterName)
+    pub fn error(&self) -> String {
+        format!("invalid filter name '{}'", self.filter_name)
     }
 }
 impl std::fmt::Display for ErrInvalidFilterName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrInvalidFilterName {}
@@ -41,13 +41,13 @@ impl std::error::Error for ErrInvalidFilterName {}
 pub struct ErrFilterNamePrefix {}
 
 impl ErrFilterNamePrefix {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "more than one prefix in filter rule".to_string()
     }
 }
 impl std::fmt::Display for ErrFilterNamePrefix {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrFilterNamePrefix {}
@@ -57,13 +57,13 @@ impl std::error::Error for ErrFilterNamePrefix {}
 pub struct ErrFilterNameSuffix {}
 
 impl ErrFilterNameSuffix {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "more than one suffix in filter rule".to_string()
     }
 }
 impl std::fmt::Display for ErrFilterNameSuffix {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrFilterNameSuffix {}
@@ -71,17 +71,17 @@ impl std::error::Error for ErrFilterNameSuffix {}
 // ErrInvalidFilterValue - invalid filter value error.
 #[derive(Debug, Clone, Default)]
 pub struct ErrInvalidFilterValue {
-    pub FilterValue: String,
+    pub filter_value: String,
 }
 
 impl ErrInvalidFilterValue {
-    pub fn Error(&self) -> String {
-        format!("invalid filter value '{}'", self.FilterValue)
+    pub fn error(&self) -> String {
+        format!("invalid filter value '{}'", self.filter_value)
     }
 }
 impl std::fmt::Display for ErrInvalidFilterValue {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrInvalidFilterValue {}
@@ -89,17 +89,17 @@ impl std::error::Error for ErrInvalidFilterValue {}
 // ErrDuplicateEventName - duplicate event name error.
 #[derive(Debug, Clone)]
 pub struct ErrDuplicateEventName {
-    pub EventName: Name,
+    pub event_name: Name,
 }
 
 impl ErrDuplicateEventName {
-    pub fn Error(&self) -> String {
-        format!("duplicate event name '{}' found", self.EventName)
+    pub fn error(&self) -> String {
+        format!("duplicate event name '{}' found", self.event_name)
     }
 }
 impl std::fmt::Display for ErrDuplicateEventName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrDuplicateEventName {}
@@ -109,13 +109,13 @@ impl std::error::Error for ErrDuplicateEventName {}
 pub struct ErrUnsupportedConfiguration {}
 
 impl ErrUnsupportedConfiguration {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "topic or cloud function configuration is not supported".to_string()
     }
 }
 impl std::fmt::Display for ErrUnsupportedConfiguration {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrUnsupportedConfiguration {}
@@ -123,14 +123,14 @@ impl std::error::Error for ErrUnsupportedConfiguration {}
 // ErrDuplicateQueueConfiguration - duplicate queue configuration error.
 #[derive(Debug, Clone)]
 pub struct ErrDuplicateQueueConfiguration {
-    pub Queue: Queue,
+    pub queue: Queue,
 }
 
 impl ErrDuplicateQueueConfiguration {
-    pub fn Error(&self) -> String {
-        let message: String = match quick_xml::se::to_string_with_root("QueueConfiguration", &self.Queue) {
+    pub fn error(&self) -> String {
+        let message: String = match quick_xml::se::to_string_with_root("QueueConfiguration", &self.queue) {
             Err(_xerr) => {
-                format!("{:?}", self.Queue)
+                format!("{:?}", self.queue)
             }
             Ok(data) => data,
         };
@@ -140,7 +140,7 @@ impl ErrDuplicateQueueConfiguration {
 }
 impl std::fmt::Display for ErrDuplicateQueueConfiguration {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrDuplicateQueueConfiguration {}
@@ -148,17 +148,17 @@ impl std::error::Error for ErrDuplicateQueueConfiguration {}
 // ErrUnknownRegion - unknown region error.
 #[derive(Debug, Clone, Default)]
 pub struct ErrUnknownRegion {
-    pub Region: String,
+    pub region: String,
 }
 
 impl ErrUnknownRegion {
-    pub fn Error(&self) -> String {
-        format!("unknown region '{}'", self.Region)
+    pub fn error(&self) -> String {
+        format!("unknown region '{}'", self.region)
     }
 }
 impl std::fmt::Display for ErrUnknownRegion {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrUnknownRegion {}
@@ -166,17 +166,17 @@ impl std::error::Error for ErrUnknownRegion {}
 // ErrARNNotFound - ARN not found error.
 #[derive(Debug, Clone)]
 pub struct ErrARNNotFound {
-    pub ARN: ARN,
+    pub arn: ARN,
 }
 
 impl ErrARNNotFound {
-    pub fn Error(&self) -> String {
-        format!("ARN '{}' not found", self.ARN)
+    pub fn error(&self) -> String {
+        format!("ARN '{}' not found", self.arn)
     }
 }
 impl std::fmt::Display for ErrARNNotFound {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrARNNotFound {}
@@ -184,17 +184,17 @@ impl std::error::Error for ErrARNNotFound {}
 // ErrInvalidARN - invalid ARN error.
 #[derive(Debug, Clone, Default)]
 pub struct ErrInvalidARN {
-    pub ARN: String,
+    pub arn: String,
 }
 
 impl ErrInvalidARN {
-    pub fn Error(&self) -> String {
-        format!("invalid ARN '{}'", self.ARN)
+    pub fn error(&self) -> String {
+        format!("invalid ARN '{}'", self.arn)
     }
 }
 impl std::fmt::Display for ErrInvalidARN {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrInvalidARN {}
@@ -202,17 +202,17 @@ impl std::error::Error for ErrInvalidARN {}
 // ErrInvalidEventName - invalid event name error.
 #[derive(Debug, Clone, Default)]
 pub struct ErrInvalidEventName {
-    pub Name: String,
+    pub name: String,
 }
 
 impl ErrInvalidEventName {
-    pub fn Error(&self) -> String {
-        format!("invalid event name '{}'", self.Name)
+    pub fn error(&self) -> String {
+        format!("invalid event name '{}'", self.name)
     }
 }
 impl std::fmt::Display for ErrInvalidEventName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 impl std::error::Error for ErrInvalidEventName {}

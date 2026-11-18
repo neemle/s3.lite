@@ -57,7 +57,7 @@ async fn boot_configuration(app: App, server: &StartArgs, handles: &RootHandles)
     init_console_logger(app, server, handles).await;
     handle_env_and_args(app, server).await;
     run_self_tests(app).await;
-    bootstrapTrace(app, "handleKMSConfig", handleKMSConfig(app)).await;
+    bootstrap_trace(app, "handleKMSConfig", handle_kms_config(app)).await;
     init_root_credentials(app).await;
     first_start_spec(app)
 }
@@ -66,10 +66,10 @@ async fn boot_configuration(app: App, server: &StartArgs, handles: &RootHandles)
 async fn boot_listener(app: App, warnings: &Warnings) {
     init_subsystems(app).await;
     check_tls_consistency(app);
-    let getCert = app.rt.tls_certs.read().clone().map(|tlsCerts| tlsCerts.GetCertificate());
+    let get_cert = app.rt.tls_certs.read().clone().map(|tls_certs| tls_certs.get_certificate());
     prepare_host(app, warnings).await;
     init_grids(app).await;
-    configure_server(app, getCert).await;
+    configure_server(app, get_cert).await;
     verify_system_config(app).await;
     freeze_for_sync_boot(app).await;
 }
@@ -78,19 +78,19 @@ impl AppRunner {
     /// Stages S15-S21; returns when a termination signal arrives.
     pub async fn run(self) {
         let AppRunner { app, warnings, env_bootstrap } = self;
-        let newObject = new_object_layer(app).await;
+        let new_object = new_object_layer(app).await;
         set_node_names_hex(app);
-        wait_for_quorum(app, &newObject).await;
-        let err = init_server_config(app, &newObject, &warnings).await;
+        wait_for_quorum(app, &new_object).await;
+        let err = init_server_config(app, &new_object, &warnings).await;
         warn_default_credentials(app, &warnings);
-        spawn_iam(app, newObject.clone(), env_bootstrap);
-        spawn_background_init(app, newObject.clone(), warnings, err);
+        spawn_iam(app, new_object.clone(), env_bootstrap);
+        spawn_background_init(app, new_object.clone(), warnings, err);
         init_server_client(app).await;
-        spawn_supervised("resource metrics collection", GlobalContext.to_token(), move || async move {
-            bootstrapTrace(app, "startResourceMetricsCollection", async { startResourceMetricsCollection(app).await }).await
+        spawn_supervised("resource metrics collection", GLOBAL_CONTEXT.to_token(), move || async move {
+            bootstrap_trace(app, "startResourceMetricsCollection", async { start_resource_metrics_collection(app).await }).await
         });
         // Add User-Agent to differentiate the requests.
-        app.rt.srv_client.read().as_ref().unwrap().SetAppInfo("s3lite-perf-test", ReleaseTag);
+        app.rt.srv_client.read().as_ref().unwrap().set_app_info("s3lite-perf-test", RELEASE_TAG);
         print_debug_environment();
         let _ = crate::cmd::signals::sd_notify::notify(&[crate::cmd::signals::sd_notify::NotifyState::Ready]);
         let _ = app.life.os_signal_ch.1.lock().await.recv().await;
@@ -103,7 +103,7 @@ impl AppRunner {
 fn start_signals(app: App, handles: &RootHandles) {
     tokio::spawn(listen_os_signals(app));
     let handles = handles.clone();
-    spawn_supervised("signal handler", GlobalContext.to_token(), move || handleSignals(app, handles.clone()));
+    spawn_supervised("signal handler", GLOBAL_CONTEXT.to_token(), move || handle_signals(app, handles.clone()));
 }
 
 async fn listen_os_signals(app: App) {
@@ -132,7 +132,7 @@ async fn exit_on_sighup() {
     let mut sighup = signal(SignalKind::hangup()).unwrap();
     // With TLS certificates loaded, certs.Manager.ReloadOnSignal(SIGHUP) takes the signal: reload, no exit.
     while sighup.recv().await.is_some() {
-        if !s3lite_api::pkg::certs::sighupReloadsCerts() {
+        if !s3lite_api::pkg::certs::sighup_reloads_certs() {
             std::process::exit(128 + 1);
         }
     }
@@ -140,26 +140,26 @@ async fn exit_on_sighup() {
 
 /// S1: the console logger (log rotation output) and its system target.
 async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) {
-    bootstrapTrace(app, "newConsoleLogger", async {
-        let output = initializeLogRotate(ctx);
+    bootstrap_trace(app, "newConsoleLogger", async {
+        let output = initialize_log_rotate(ctx);
         match &output {
             Ok(output) => {
-                *logger::Output.lock() = Box::new(WriteCloserWriter(output.clone()));
-                *app.tele.console_sys.write() = Some(NewConsoleLogger(&GlobalContext, Box::new(WriteCloserWriter(output.clone()))));
+                *logger::OUTPUT.lock() = Box::new(WriteCloserWriter(output.clone()));
+                *app.tele.console_sys.write() = Some(new_console_logger(&GLOBAL_CONTEXT, Box::new(WriteCloserWriter(output.clone()))));
                 handles.set_logger_output(Some(output.clone()));
             }
             Err(_) => {
-                *logger::Output.lock() = Box::new(std::io::stderr());
-                *app.tele.console_sys.write() = Some(NewConsoleLogger(&GlobalContext, Box::new(std::io::stderr())));
+                *logger::OUTPUT.lock() = Box::new(std::io::stderr());
+                *app.tele.console_sys.write() = Some(new_console_logger(&GLOBAL_CONTEXT, Box::new(std::io::stderr())));
             }
         }
-        let _ = logger::AddSystemTarget(&GlobalContext, app.tele.console_sys.read().clone().unwrap()).await;
+        let _ = logger::add_system_target(&GLOBAL_CONTEXT, app.tele.console_sys.read().clone().unwrap()).await;
 
         // Set node name, only set for distributed setup.
-        app.tele.console_sys.read().as_ref().unwrap().SetNodeName(&app.rt);
+        app.tele.console_sys.read().as_ref().unwrap().set_node_name(&app.rt);
         if let Err(err) = &output {
             // We can only log here since we need globalConsoleSys initialized
-            logger::Fatal(err, "invalid --logrorate-dir option", &[]);
+            logger::log_fatal(err, "invalid --logrorate-dir option", &[]);
         }
     }).await;
 }
@@ -168,56 +168,56 @@ async fn init_console_logger(app: App, ctx: &StartArgs, handles: &RootHandles) {
 /// and the DNS cache.
 async fn handle_env_and_args(app: App, ctx: &StartArgs) {
     // Always load ENV variables from files first.
-    let fileKeys = loadEnvVarsFromFiles();
-    warnLegacyEnvNames(&fileKeys);
+    let file_keys = load_env_vars_from_files();
+    warn_legacy_env_names(&file_keys);
     // Handle early server environment vars
-    serverHandleEarlyEnvVars(app);
+    server_handle_early_env_vars(app);
 
     // Handle all server command args and build the disks layout
-    bootstrapTrace(app, "serverHandleCmdArgs", async {
-        let err = buildServerCtxt(ctx, &mut app.rt.server_ctxt.write());
-        logger::FatalIf(err.as_ref().err(), "Unable to prepare the list of endpoints", &[]);
+    bootstrap_trace(app, "serverHandleCmdArgs", async {
+        let err = build_server_ctxt(ctx, &mut app.rt.server_ctxt.write());
+        logger::fatal_if(err.as_ref().err(), "Unable to prepare the list of endpoints", &[]);
 
-        serverHandleCmdArgs(app, app.rt.server_ctxt.read().clone());
+        server_handle_cmd_args(app, app.rt.server_ctxt.read().clone());
     }).await;
 
     // DNS cache subsystem to reduce outgoing DNS requests
-    runDNSCache(ctx);
+    run_dns_cache(ctx);
     // Handle all server environment vars.
-    serverHandleEnvVars(app).await;
+    server_handle_env_vars(app).await;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- S5-S9
 
 /// S5: self-tests of the bitrot, erasure and compression implementations.
 async fn run_self_tests(app: App) {
-    bootstrapTrace(app, "selftests", async {
-        bitrotSelfTest();
-        erasureSelfTest();
-        compressSelfTest().await;
+    bootstrap_trace(app, "selftests", async {
+        bitrot_self_test();
+        erasure_self_test();
+        compress_self_test().await;
     }).await;
 }
 
 /// S7: the root credentials from the environment (or generated), and the internode token derived from them.
 async fn init_root_credentials(app: App) {
-    bootstrapTrace(app, "rootCredentials", async {
-        let mut cred = loadRootCredentials(app);
-        if !cred.IsValid() && (env::Get(api::EnvAPIRootAccess, config::EnableOn) == config::EnableOff) {
+    bootstrap_trace(app, "rootCredentials", async {
+        let mut cred = load_root_credentials(app);
+        if !cred.is_valid() && (env::get_value(api::ENV_API_ROOT_ACCESS, config::ENABLE_ON) == config::ENABLE_OFF) {
             // Generate KMS based credentials if root access is disabled
             // and no ENV is set.
-            cred = autoGenerateRootCredentials(app).await;
+            cred = auto_generate_root_credentials(app).await;
         }
 
-        if !cred.IsValid() {
-            cred = auth::DefaultCredentials();
+        if !cred.is_valid() {
+            cred = auth::default_credentials();
         }
 
-        match authenticateNode(&cred.AccessKey, &cred.SecretKey) {
+        match authenticate_node(&cred.access_key, &cred.secret_key) {
             Ok(tok) => {
                 *app.iam.node_auth_token.write() = tok;
             }
             Err(err) => {
-                logger::Fatal(&err, "Unable to generate internode credentials", &[]);
+                logger::log_fatal(&err, "Unable to generate internode credentials", &[]);
             }
         }
 
@@ -228,18 +228,18 @@ async fn init_root_credentials(app: App) {
 /// First-start bootstrap (DOS-81): validate S3LITE_DEFAULT_BUCKETS / S3LITE_DEFAULT_ACCESS_KEY / _SECRET_KEY now so a bad
 /// value fails the startup, and hold S3 requests until the buckets and the key exist (released by `run`).
 fn first_start_spec(app: App) -> Option<BootstrapSpec> {
-    let spec = s3lite_services::first_start::server::spec_from_process_env(&app.iam.active_cred.read().AccessKey);
+    let spec = s3lite_services::first_start::server::spec_from_process_env(&app.iam.active_cred.read().access_key);
     if spec.is_some() {
-        app.life.freezeServices();
+        app.life.freeze_services();
     }
     spec
 }
 
 /// S8-S9: the help registry and the service shells (`wire`).
 async fn init_subsystems(app: App) {
-    bootstrapTrace(app, "initHelp", async { initHelp(&app.rt); }).await;
-    bootstrapTrace(app, "initAllSubsystems", async {
-        wire(app, GlobalContext.clone());
+    bootstrap_trace(app, "initHelp", async { init_help(&app.rt); }).await;
+    bootstrap_trace(app, "initAllSubsystems", async {
+        wire(app, GLOBAL_CONTEXT.clone());
     }).await;
 }
 
@@ -250,120 +250,120 @@ fn check_tls_consistency(app: App) {
     if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
         return;
     }
-    let https = app.rt.endpoints.read().HTTPS();
+    let https = app.rt.endpoints.read().https();
     let tls = app.rt.is_tls.load(Ordering::SeqCst);
     if https && !tls {
-        logger::Fatal(&Error::from(config::ErrNoCertsAndHTTPSEndpoints(None)), "Unable to start the server", &[]);
+        logger::log_fatal(&Error::from(config::err_no_certs_and_https_endpoints(None)), "Unable to start the server", &[]);
     }
     if !https && tls {
-        logger::Fatal(&Error::from(config::ErrCertsAndHTTPEndpoints(None)), "Unable to start the server", &[]);
+        logger::log_fatal(&Error::from(config::err_certs_and_http_endpoints(None)), "Unable to start the server", &[]);
     }
 }
 
 /// S10: system resource limits and the warnings about the host (kernel, processors).
 async fn prepare_host(app: App, warnings: &Warnings) {
     // Set system resources to maximum.
-    bootstrapTrace(app, "setMaxResources", async {
-        let _ = setMaxResources(&app.rt.server_ctxt.read());
+    bootstrap_trace(app, "setMaxResources", async {
+        let _ = set_max_resources(&app.rt.server_ctxt.read());
     }).await;
 
     // Verify kernel release and version.
-    if oldLinux() {
-        warnings.lock().push(color::YellowBold("Detected a Linux kernel older than 4.0; s3.lite recommends kernel 4.x or newer to avoid known performance problems"));
+    if old_linux() {
+        warnings.lock().push(color::yellow_bold("Detected a Linux kernel older than 4.0; s3.lite recommends kernel 4.x or newer to avoid known performance problems"));
     }
 
     // runtime.GOMAXPROCS(0) / runtime.NumCPU()
-    let cpuProcs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
-    let maxProcs = cpuProcs;
-    if maxProcs < cpuProcs {
-        warnings.lock().push(color::YellowBold(&format!("Detected GOMAXPROCS({maxProcs}) < NumCPU({cpuProcs}); provide all processors to s3.lite for optimal performance")));
+    let cpu_procs = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1);
+    let max_procs = cpu_procs;
+    if max_procs < cpu_procs {
+        warnings.lock().push(color::yellow_bold(&format!("Detected GOMAXPROCS({max_procs}) < NumCPU({cpu_procs}); provide all processors to s3.lite for optimal performance")));
     }
 }
 
 /// S11: the internode grid and the lock grid.
 async fn init_grids(app: App) {
-    bootstrapTrace(app, "initGrid", async {
-        logger::FatalIf(initGlobalGrid(app, &GlobalContext, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server grid RPC services", &[]);
+    bootstrap_trace(app, "initGrid", async {
+        logger::fatal_if(init_global_grid(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server grid RPC services", &[]);
     }).await;
-    bootstrapTrace(app, "initLockGrid", async {
-        logger::FatalIf(initGlobalLockGrid(app, &GlobalContext, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server lock grid RPC services", &[]);
+    bootstrap_trace(app, "initLockGrid", async {
+        logger::fatal_if(init_global_lock_grid(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read()).await.err().as_ref(), "Unable to configure server lock grid RPC services", &[]);
     }).await;
 }
 
 /// S12: the router, the grid start gates and the HTTP(S) listener.
-async fn configure_server(app: App, getCert: Option<certs::GetCertificateFunc>) {
-    bootstrapTrace(app, "configureServer", async {
+async fn configure_server(app: App, get_cert: Option<certs::GetCertificateFunc>) {
+    bootstrap_trace(app, "configureServer", async {
         // The surfaces first: they register the internode handlers on the grids before the grids start.
-        let (mut surfaces, management) = configureSurfaces(app, app.rt.endpoints.read().clone());
+        let (mut surfaces, management) = configure_surfaces(app, app.rt.endpoints.read().clone());
         // The management APIs share the S3 listener unless they got an address of their own.
-        let adminAddr = app.rt.server_ctxt.read().AdminAddr.clone();
-        let adminServer = (!adminAddr.is_empty()).then(|| Arc::new(new_admin_server(app, adminAddr, management.clone(), getCert.clone())));
-        if adminServer.is_none() {
+        let admin_addr = app.rt.server_ctxt.read().admin_addr.clone();
+        let admin_server = (!admin_addr.is_empty()).then(|| Arc::new(new_admin_server(app, admin_addr, management.clone(), get_cert.clone())));
+        if admin_server.is_none() {
             surfaces.extend(management);
         }
         // Allow grid to start after registering all services.
         app.infra.grid_start.cancel(); // close(globalGridStart)
         app.infra.lock_grid_start.cancel(); // close(globalLockGridStart)
 
-        let httpServer = Arc::new(new_http_server(app, surfaces, getCert, true));
-        tokio::spawn(serve_http(app, httpServer.clone()));
-        setHTTPServer(app, Some(httpServer));
-        if let Some(adminServer) = adminServer {
-            tokio::spawn(serve_http(app, adminServer));
+        let http_server = Arc::new(new_http_server(app, surfaces, get_cert, true));
+        tokio::spawn(serve_http(app, http_server.clone()));
+        set_http_server(app, Some(http_server));
+        if let Some(admin_server) = admin_server {
+            tokio::spawn(serve_http(app, admin_server));
         }
     }).await;
 }
 
 /// The listener of the management APIs (admin, KMS) when they have an address of their own: no S3 on it.
-fn new_admin_server(app: App, addr: String, surfaces: Vec<xhttp::Surface>, getCert: Option<certs::GetCertificateFunc>) -> xhttp::Server {
-    let mut server = new_http_server(app, surfaces, getCert, false);
-    server.Addrs = vec![addr];
+fn new_admin_server(app: App, addr: String, surfaces: Vec<xhttp::Surface>, get_cert: Option<certs::GetCertificateFunc>) -> xhttp::Server {
+    let mut server = new_http_server(app, surfaces, get_cert, false);
+    server.addrs = vec![addr];
     server
 }
 
 /// The HTTP/1 listener preserves absolute header deadlines and renews the body read/write idle limits, so transfers may
 /// outlast IdleTimeout.
-fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, getCert: Option<certs::GetCertificateFunc>, s3: bool) -> xhttp::Server {
-    let mut httpServer = xhttp::NewServer(getServerListenAddrs(app));
-    let idleTimeout = app.rt.server_ctxt.read().IdleTimeout;
-    let readHeaderTimeout = app.rt.server_ctxt.read().ReadHeaderTimeout;
-    httpServer
-        .UseFallback(xhttp::NotFoundFallback())
-        .UseSurfaces(surfaces)
-        .UseTLSConfig(newTLSConfig(getCert))
-        .UseIdleTimeout(idleTimeout)
-        .UseReadTimeout(idleTimeout)
-        .UseWriteTimeout(idleTimeout)
-        .UseReadHeaderTimeout(readHeaderTimeout)
-        .UseBaseContext(&GlobalContext.clone())
-        .UseCustomLogger(Arc::new(|_: &str| {})) // Turn-off random logging by Go stdlib: log.New(io.Discard, "", 0)
-        .UseTCPOptions(app.rt.tcp_options.read().clone());
+fn new_http_server(app: App, surfaces: Vec<xhttp::Surface>, get_cert: Option<certs::GetCertificateFunc>, s3: bool) -> xhttp::Server {
+    let mut http_server = xhttp::new_server(get_server_listen_addrs(app));
+    let idle_timeout = app.rt.server_ctxt.read().idle_timeout;
+    let read_header_timeout = app.rt.server_ctxt.read().read_header_timeout;
+    http_server
+        .use_fallback(xhttp::not_found_fallback())
+        .use_surfaces(surfaces)
+        .use_tls_config(new_tls_config(get_cert))
+        .use_idle_timeout(idle_timeout)
+        .use_read_timeout(idle_timeout)
+        .use_write_timeout(idle_timeout)
+        .use_read_header_timeout(read_header_timeout)
+        .use_base_context(&GLOBAL_CONTEXT.clone())
+        .use_custom_logger(Arc::new(|_: &str| {})) // Turn-off random logging by Go stdlib: log.New(io.Discard, "", 0)
+        .use_tcp_options(app.rt.tcp_options.read().clone());
 
-    httpServer.TCPOptions.Trace = Some(Arc::new(move |msg: &str| bootstrapTraceMsg(app, msg)));
+    http_server.tcp_options.trace = Some(Arc::new(move |msg: &str| bootstrap_trace_msg(app, msg)));
     if s3 {
-        install_s3s_front(app, &mut httpServer);
+        install_s3s_front(app, &mut http_server);
     }
-    httpServer
+    http_server
 }
 
 /// The S3 surface is answered by the s3s service: it takes every request that no surface claimed.
-fn install_s3s_front(app: App, httpServer: &mut xhttp::Server) {
-    httpServer.UseFrontService(s3lite_s3_api::front(app));
+fn install_s3s_front(app: App, http_server: &mut xhttp::Server) {
+    http_server.use_front_service(s3lite_s3_api::front(app));
 }
 
 /// Serves until the listener ends; a listener error is sent to the signal handler, which shuts the process down.
-async fn serve_http(app: App, httpServer: Arc<xhttp::Server>) {
-    let serveFn = httpServer.Init(&GlobalContext, |listenAddr: &str, err: &Error| {
-        bootLogIf(&GlobalContext, Some(&anyhow!("Unable to listen on `{listenAddr}`: {err}")), &[]);
+async fn serve_http(app: App, http_server: Arc<xhttp::Server>) {
+    let serve_fn = http_server.initialize(&GLOBAL_CONTEXT, |listen_addr: &str, err: &Error| {
+        boot_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("Unable to listen on `{listen_addr}`: {err}")), &[]);
     }).await;
-    let serveFn = match serveFn {
+    let serve_fn = match serve_fn {
         Ok(f) => f,
         Err(err) => {
             let _ = app.life.http_server_error_ch.0.send(err);
             return;
         }
     };
-    if let Err(e) = serveFn().await {
+    if let Err(e) = serve_fn().await {
         let _ = app.life.http_server_error_ch.0.send(e);
     }
 }
@@ -373,9 +373,9 @@ async fn verify_system_config(app: App) {
     if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
         return;
     }
-    bootstrapTrace(app, "verifying system configuration", async {
-        if let Err(err) = verifyServerSystemConfig(app, &GlobalContext, &app.rt.endpoints.read(), app.infra.grid.load_full().as_ref().unwrap()).await {
-            logger::Fatal(&err, "Unable to start the server", &[]);
+    bootstrap_trace(app, "verifying system configuration", async {
+        if let Err(err) = verify_server_system_config(app, &GLOBAL_CONTEXT, &app.rt.endpoints.read(), app.infra.grid.load_full().as_ref().unwrap()).await {
+            logger::log_fatal(&err, "Unable to start the server", &[]);
         }
     }).await;
 }
@@ -383,7 +383,7 @@ async fn verify_system_config(app: App) {
 /// S14: freeze the services until the bucket notification subsystem gets initialized (S3LITE_SYNC_BOOT).
 async fn freeze_for_sync_boot(app: App) {
     if app.rt.enable_sync_boot.load(Ordering::SeqCst) {
-        bootstrapTrace(app, "freezeServices", async { app.life.freezeServices(); }).await;
+        bootstrap_trace(app, "freezeServices", async { app.life.freeze_services(); }).await;
     }
 }
 
@@ -391,11 +391,11 @@ async fn freeze_for_sync_boot(app: App) {
 
 /// S15: the object layer over the configured endpoints (fatal on error).
 async fn new_object_layer(app: App) -> Obj {
-    bootstrapTrace(app, "newObjectLayer", async {
-        match newObjectLayer(app, &GlobalContext, app.rt.endpoints.read().clone()).await {
+    bootstrap_trace(app, "newObjectLayer", async {
+        match create_object_layer(app, &GLOBAL_CONTEXT, app.rt.endpoints.read().clone()).await {
             Ok(o) => o,
             Err(err) => {
-                logFatalErrs(&err, &Endpoint::default(), true);
+                log_fatal_errs(&err, &Endpoint::default(), true);
                 unreachable!()
             }
         }
@@ -405,45 +405,45 @@ async fn new_object_layer(app: App) -> Obj {
 /// S16: the hashed node names (deployment id known now).
 fn set_node_names_hex(app: App) {
     for n in app.rt.nodes.read().iter() {
-        let mut nodeName = n.Host.clone();
-        if n.IsLocal {
-            nodeName = app.rt.local_node_name.read().clone();
+        let mut node_name = n.host.clone();
+        if n.is_local {
+            node_name = app.rt.local_node_name.read().clone();
         }
-        let nodeNameSum = Sha256::digest((nodeName + &app.rt.deployment_id()).as_bytes());
-        app.rt.node_names_hex.write().insert(hex::encode(nodeNameSum), ());
+        let node_name_sum = Sha256::digest((node_name + &app.rt.deployment_id()).as_bytes());
+        app.rt.node_names_hex.write().insert(hex::encode(node_name_sum), ());
     }
 }
 
 /// S17: wait until the object layer reports read quorum.
-async fn wait_for_quorum(app: App, newObject: &Obj) {
-    bootstrapTrace(app, "waitForQuorum", async {
-        let mut result = newObject.Health(&Ctx::background(), HealthOptions { NoLogging: true, ..Default::default() }).await;
-        while !result.HealthyRead {
-            if *debugNoExit {
-                logger::Info("Not waiting for quorum since we are debugging.. possible cause unhealthy sets", &[]);
-                logger::Info(&result.String(), &[]);
+async fn wait_for_quorum(app: App, new_object: &Obj) {
+    bootstrap_trace(app, "waitForQuorum", async {
+        let mut result = new_object.health(&Ctx::background(), HealthOptions { no_logging: true, ..Default::default() }).await;
+        while !result.healthy_read {
+            if *DEBUG_NO_EXIT {
+                logger::info("Not waiting for quorum since we are debugging.. possible cause unhealthy sets", &[]);
+                logger::info(&result.string(), &[]);
                 break;
             }
             let d = Duration::from_secs_f64(rand::random::<f64>());
-            logger::Info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{d:?}")]);
-            logger::Info(&result.String(), &[]);
+            logger::info("Waiting for quorum READ healthcheck to succeed retrying in %s.. possible cause unhealthy sets", &[&format!("{d:?}")]);
+            logger::info(&result.string(), &[]);
             tokio::time::sleep(d).await;
-            result = newObject.Health(&Ctx::background(), HealthOptions { NoLogging: true, ..Default::default() }).await;
+            result = new_object.health(&Ctx::background(), HealthOptions { no_logging: true, ..Default::default() }).await;
         }
     }).await;
 }
 
 /// S18: load the server configuration from the object layer; a retriable failure is returned for the startup banner.
-async fn init_server_config(app: App, newObject: &Obj, warnings: &Warnings) -> Option<Error> {
-    let err = bootstrapTrace(app, "initServerConfig", async {
+async fn init_server_config(app: App, new_object: &Obj, warnings: &Warnings) -> Option<Error> {
+    let err = bootstrap_trace(app, "initServerConfig", async {
         let mut err: Option<Error> = None;
-        if let Err(e) = initServerConfig(app, GlobalContext.clone(), newObject.clone()).await {
+        if let Err(e) = initialize_server_config(app, GLOBAL_CONTEXT.clone(), new_object.clone()).await {
             err = Some(config_init_failure(e));
         }
         err
     }).await;
-    if !app.rt.server_ctxt.read().StrictS3Compat {
-        warnings.lock().push(color::YellowBold("Strict AWS S3 compatible incoming PUT, POST content payload validation is turned off, caution is advised do not use in production"));
+    if !app.rt.server_ctxt.read().strict_s3_compat {
+        warnings.lock().push(color::yellow_bold("Strict AWS S3 compatible incoming PUT, POST content payload validation is turned off, caution is advised do not use in production"));
     }
     err
 }
@@ -452,73 +452,73 @@ async fn init_server_config(app: App, newObject: &Obj, warnings: &Warnings) -> O
 fn config_init_failure(e: Error) -> Error {
     // For any config error, we don't need to drop into safe-mode
     // instead its a user error and should be fixed by user.
-    if fatalServerConfigError(&e) {
-        logger::FatalIf(Some(&e), "Unable to initialize the server", &[]);
+    if fatal_server_config_error(&e) {
+        logger::fatal_if(Some(&e), "Unable to initialize the server", &[]);
     }
 
     // If context was canceled
-    if logger::errors_Is_msg(&e, "context canceled") {
-        logger::FatalIf(Some(&e), "Server startup canceled upon user request", &[]);
+    if logger::errors_is_msg(&e, "context canceled") {
+        logger::fatal_if(Some(&e), "Server startup canceled upon user request", &[]);
     }
 
-    bootLogIf(&GlobalContext, Some(&e), &[]);
+    boot_log_if(&GLOBAL_CONTEXT, Some(&e), &[]);
     e
 }
 
 fn warn_default_credentials(app: App, warnings: &Warnings) {
-    if app.iam.active_cred.read().Equal(&auth::DefaultCredentials()) {
+    if app.iam.active_cred.read().equal(&auth::default_credentials()) {
         let msg = format!("Detected default credentials '{}', we recommend that you change these values with 'S3LITE_ROOT_USER' and 'S3LITE_ROOT_PASSWORD' environment variables",
             app.iam.active_cred.read());
-        warnings.lock().push(color::YellowBold(&msg));
+        warnings.lock().push(color::yellow_bold(&msg));
     }
 }
 
 // --------------------------------------------------------------------------------------------------------------- S19-S21
 
 /// S19: users, credentials and policies in the background right after the config has initialized.
-fn spawn_iam(app: App, newObject: Obj, env_bootstrap: Option<BootstrapSpec>) {
+fn spawn_iam(app: App, new_object: Obj, env_bootstrap: Option<BootstrapSpec>) {
     tokio::spawn(async move {
-        init_iam(app, &newObject, env_bootstrap).await;
+        init_iam(app, &new_object, env_bootstrap).await;
     });
 }
 
-async fn init_iam(app: App, newObject: &Obj, env_bootstrap: Option<BootstrapSpec>) {
-    bootstrapTrace(app, "globalIAMSys.Init", async {
-        let iamSys = app.iam.iam_sys.read().clone().unwrap();
-        let etcdCli = app.cfg.etcd_client.read().clone();
-        iamSys.Init(&GlobalContext, newObject.clone(), etcdCli, globalRefreshIAMInterval).await;
+async fn init_iam(app: App, new_object: &Obj, env_bootstrap: Option<BootstrapSpec>) {
+    bootstrap_trace(app, "globalIAMSys.Init", async {
+        let iam_sys = app.iam.iam_sys.read().clone().unwrap();
+        let etcd_cli = app.cfg.etcd_client.read().clone();
+        iam_sys.initialize(&GLOBAL_CONTEXT, new_object.clone(), etcd_cli, GLOBAL_REFRESH_IAM_INTERVAL).await;
     }).await;
 
     // Apply the first-start bootstrap (DOS-81) once IAM is initialised, then release the held S3 requests.
     if let Some(spec) = env_bootstrap {
-        bootstrapTrace(app, "envBootstrap", async {
-            let iamSys = app.iam.iam_sys.read().clone().unwrap();
+        bootstrap_trace(app, "envBootstrap", async {
+            let iam_sys = app.iam.iam_sys.read().clone().unwrap();
             let env = s3lite_services::first_start::server::BootstrapEnv::of(app);
-            s3lite_services::first_start::server::run_server_bootstrap(&spec, newObject.clone(), iamSys, env).await;
+            s3lite_services::first_start::server::run_server_bootstrap(&spec, new_object.clone(), iam_sys, env).await;
         }).await;
-        app.life.unfreezeServices();
+        app.life.unfreeze_services();
     }
 }
 
 /// S20: scanner, replication, ILM, tiers, bucket metadata, site replication, batch jobs; then the startup banner.
-fn spawn_background_init(app: App, newObject: Obj, warnings: Warnings, err: Option<Error>) {
+fn spawn_background_init(app: App, new_object: Obj, warnings: Warnings, err: Option<Error>) {
     tokio::spawn(async move {
-        let syncBootWarning = sync_boot_warning_timer(app, &warnings);
-        init_background_services(app, &newObject).await;
-        let buckets = list_buckets_for_init(app, &newObject).await;
-        init_bucket_services(app, &newObject, &buckets).await;
-        init_batch_jobs(app, &newObject).await;
+        let sync_boot_warning = sync_boot_warning_timer(app, &warnings);
+        init_background_services(app, &new_object).await;
+        let buckets = list_buckets_for_init(app, &new_object).await;
+        init_bucket_services(app, &new_object, &buckets).await;
+        init_batch_jobs(app, &new_object).await;
 
         // Prints the formatted startup message, if err is not nil then it prints additional information as well.
-        printStartupMessage(app, getAPIEndpoints(app), err);
-        print_warnings(app, &newObject, &warnings);
+        print_startup_message(app, get_api_endpoints(app), err);
+        print_warnings(app, &new_object, &warnings);
 
         // deferred (reverse order): t.Stop(); bootstrapTrace(app, "unfreezeServices", unfreezeServices)
-        if let Some(t) = syncBootWarning {
+        if let Some(t) = sync_boot_warning {
             t.abort();
         }
         if app.rt.enable_sync_boot.load(Ordering::SeqCst) {
-            bootstrapTrace(app, "unfreezeServices", async { app.life.unfreezeServices(); }).await;
+            bootstrap_trace(app, "unfreezeServices", async { app.life.unfreeze_services(); }).await;
         }
     });
 }
@@ -532,165 +532,165 @@ fn sync_boot_warning_timer(app: App, warnings: &Warnings) -> Option<tokio::task:
     Some(tokio::spawn(async move {
         tokio::time::sleep(Duration::from_mins(5)).await;
         warnings.lock().push(
-            color::YellowBold("- Initializing the config subsystem is taking longer than 5 minutes. Please remove 'S3LITE_SYNC_BOOT=on' to not freeze the APIs"));
+            color::yellow_bold("- Initializing the config subsystem is taking longer than 5 minutes. Please remove 'S3LITE_SYNC_BOOT=on' to not freeze the APIs"));
     }))
 }
 
 /// Data scanner, background replication, the ILM worker pool, transition state and tier configuration.
-async fn init_background_services(app: App, newObject: &Obj) {
-    bootstrapTrace(app, "initDataScanner", async {
-        let v = env::Get("_S3LITE_SCANNER", config::EnableOn);
-        if v == config::EnableOn {
-            initDataScanner(ScannerService::of(app), GlobalContext.clone(), newObject.clone());
+async fn init_background_services(app: App, new_object: &Obj) {
+    bootstrap_trace(app, "initDataScanner", async {
+        let v = env::get_value("_S3LITE_SCANNER", config::ENABLE_ON);
+        if v == config::ENABLE_ON {
+            init_data_scanner(ScannerService::of(app), GLOBAL_CONTEXT.clone(), new_object.clone());
         }
     }).await;
 
-    bootstrapTrace(app, "initBackgroundReplication", async {
-        initBackgroundReplication(app, GlobalContext.clone(), newObject.clone());
+    bootstrap_trace(app, "initBackgroundReplication", async {
+        init_background_replication(app, GLOBAL_CONTEXT.clone(), new_object.clone());
     }).await;
 
-    bootstrapTrace(app, "initBackgroundExpiry", async {
-        initBackgroundExpiry(app, GlobalContext.clone(), newObject.clone());
+    bootstrap_trace(app, "initBackgroundExpiry", async {
+        init_background_expiry(app, GLOBAL_CONTEXT.clone(), new_object.clone());
     }).await;
 
-    bootstrapTrace(app, "globalTransitionState.Init", async {
-        app.ilm.transition_state.read().clone().unwrap().Init(newObject.clone());
+    bootstrap_trace(app, "globalTransitionState.Init", async {
+        app.ilm.transition_state.read().clone().unwrap().initialize(new_object.clone());
     }).await;
 
-    spawn_tier_config_init(app, newObject.clone());
+    spawn_tier_config_init(app, new_object.clone());
 }
 
 /// Initialize the transition tier configuration manager (in the background).
-fn spawn_tier_config_init(app: App, newObject: Obj) {
+fn spawn_tier_config_init(app: App, new_object: Obj) {
     tokio::spawn(async move {
-        bootstrapTrace(app, "globalTierConfigMgr.Init", async {
+        bootstrap_trace(app, "globalTierConfigMgr.Init", async {
             let mgr = app.tiers.tier_config_mgr.read().clone().unwrap();
-            if let Err(err) = mgr.Init(&GlobalContext, newObject.clone()).await {
-                bootLogIf(&GlobalContext, Some(&err), &[]);
+            if let Err(err) = mgr.initialize(&GLOBAL_CONTEXT, new_object.clone()).await {
+                boot_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
             }
         }).await;
     });
 }
 
 /// Initialize the bucket notification targets, then list the buckets for the bucket-bound services.
-async fn list_buckets_for_init(app: App, newObject: &Obj) -> Vec<String> {
-    bootstrapTrace(app, "initBucketTargets", async {
-        let eventNotifier = app.notify.event_notifier.read().clone().unwrap();
-        let r = eventNotifier.InitBucketTargets(&GlobalContext, Some(newObject.clone())).await;
-        bootLogIf(&GlobalContext, r.as_ref().err(), &[]);
+async fn list_buckets_for_init(app: App, new_object: &Obj) -> Vec<String> {
+    bootstrap_trace(app, "initBucketTargets", async {
+        let event_notifier = app.notify.event_notifier.read().clone().unwrap();
+        let r = event_notifier.init_bucket_targets(&GLOBAL_CONTEXT, Some(new_object.clone())).await;
+        boot_log_if(&GLOBAL_CONTEXT, r.as_ref().err(), &[]);
     }).await;
 
     // List buckets to initialize bucket metadata sub-sys.
-    bootstrapTrace(app, "listBuckets", list_bucket_names(newObject)).await
+    bootstrap_trace(app, "listBuckets", list_bucket_names(new_object)).await
 }
 
 /// The bucket names, retrying while the listing fails with a retriable error (an other error leaves the list empty).
-async fn list_bucket_names(newObject: &Obj) -> Vec<String> {
+async fn list_bucket_names(new_object: &Obj) -> Vec<String> {
     loop {
-        let bucketsList = match newObject.ListBuckets(&GlobalContext, BucketOptions { NoMetadata: true, ..Default::default() }).await {
+        let buckets_list = match new_object.list_buckets(&GLOBAL_CONTEXT, BucketOptions { no_metadata: true, ..Default::default() }).await {
             Ok(b) => b,
             Err(err) => {
-                if configRetriableErrors(Some(&err)) {
-                    logger::Info("Waiting for list buckets to succeed to initialize buckets.. possible cause (%v)", &[&err]);
+                if config_retriable_errors(Some(&err)) {
+                    logger::info("Waiting for list buckets to succeed to initialize buckets.. possible cause (%v)", &[&err]);
                     tokio::time::sleep(Duration::from_secs_f64(rand::random::<f64>())).await;
                     continue;
                 }
-                bootLogIf(&GlobalContext, Some(&err.context("Unable to list buckets to initialize bucket metadata sub-system")), &[]);
+                boot_log_if(&GLOBAL_CONTEXT, Some(&err.context("Unable to list buckets to initialize bucket metadata sub-system")), &[]);
                 Vec::new()
             }
         };
 
-        return bucketsList.iter().map(|b| b.Name.clone()).collect();
+        return buckets_list.iter().map(|b| b.name.clone()).collect();
     }
 }
 
 /// Bucket metadata, replication resync, site replication and the federator backend (all need the bucket list).
-async fn init_bucket_services(app: App, newObject: &Obj, buckets: &[String]) {
+async fn init_bucket_services(app: App, new_object: &Obj, buckets: &[String]) {
     // Initialize bucket metadata sub-system.
-    bootstrapTrace(app, "globalBucketMetadataSys.Init", async {
-        let bucketMetadataSys = app.buckets.bucket_metadata_sys.read().clone().unwrap();
-        let _ = bucketMetadataSys.Init(&GlobalContext, buckets.to_vec(), Some(newObject.clone())).await; // Go ignores the returned error
+    bootstrap_trace(app, "globalBucketMetadataSys.Init", async {
+        let bucket_metadata_sys = app.buckets.bucket_metadata_sys.read().clone().unwrap();
+        let _ = bucket_metadata_sys.initialize(&GLOBAL_CONTEXT, buckets.to_vec(), Some(new_object.clone())).await; // Go ignores the returned error
     }).await;
 
     // initialize replication resync state.
-    bootstrapTrace(app, "initResync", async {
-        let _ = app.repl.replication_pool.Get().await.unwrap().initResync(&GlobalContext, buckets.to_vec(), Some(newObject.clone()));
+    bootstrap_trace(app, "initResync", async {
+        let _ = app.repl.replication_pool.get_value().await.unwrap().init_resync(&GLOBAL_CONTEXT, buckets.to_vec(), Some(new_object.clone()));
     }).await;
 
     // Initialize site replication manager after bucket metadata
-    bootstrapTrace(app, "globalSiteReplicationSys.Init", async {
-        let _ = Arc::clone(&app.repl.site_replication_sys).Init(&GlobalContext, newObject.clone()).await;
+    bootstrap_trace(app, "globalSiteReplicationSys.Init", async {
+        let _ = Arc::clone(&app.repl.site_replication_sys).initialize(&GLOBAL_CONTEXT, new_object.clone()).await;
     }).await;
 
     // Populate existing buckets to the etcd backend
     if app.cfg.dns_config.read().is_some() {
         // Background this operation.
-        bootstrapTrace(app, "go initFederatorBackend", async {
+        bootstrap_trace(app, "go initFederatorBackend", async {
             let buckets = buckets.to_vec();
-            let newObject = newObject.clone();
-            tokio::spawn(async move { initFederatorBackend(app, buckets, newObject).await });
+            let new_object = new_object.clone();
+            tokio::spawn(async move { init_federator_backend(app, buckets, new_object).await });
         }).await;
     }
 }
 
 /// Initialize the batch job pool and its metrics.
-async fn init_batch_jobs(app: App, newObject: &Obj) {
-    bootstrapTrace(app, "newBatchJobPool", async {
-        app.batch.batch_job_pool.store(Some(newBatchJobPool(GlobalContext.clone(), newObject.clone(), 100, app)));
+async fn init_batch_jobs(app: App, new_object: &Obj) {
+    bootstrap_trace(app, "newBatchJobPool", async {
+        app.batch.batch_job_pool.store(Some(new_batch_job_pool(GLOBAL_CONTEXT.clone(), new_object.clone(), 100, app)));
         *app.batch.batch_jobs_metrics.metrics.write() = HashMap::new(); // globalBatchJobsMetrics = batchJobMetrics{metrics: make(map[string]*batchJobInfo)}
         {
-            let newObject = newObject.clone();
-            tokio::spawn(async move { app.batch.batch_jobs_metrics.init(&GlobalContext, &*newObject).await });
+            let new_object = new_object.clone();
+            tokio::spawn(async move { app.batch.batch_jobs_metrics.init(&GLOBAL_CONTEXT, &*new_object).await });
         }
-        spawn_supervised("batch job metrics purge", GlobalContext.to_token(), move || async move {
-            app.batch.batch_jobs_metrics.purgeJobMetrics(&app.infra).await
+        spawn_supervised("batch job metrics purge", GLOBAL_CONTEXT.to_token(), move || async move {
+            app.batch.batch_jobs_metrics.purge_job_metrics(&app.infra).await
         });
     }).await;
 }
 
 /// The warnings collected during boot, printed at the end of the startup banner so they are more noticeable.
-fn print_warnings(app: App, newObject: &Obj, warnings: &Warnings) {
-    if newObject.BackendInfo().StandardSCParity == 0 && !app.rt.is_erasure_sd.load(Ordering::SeqCst) {
-        warnings.lock().push(color::YellowBold("The standard parity is set to 0. This can lead to data loss."));
+fn print_warnings(app: App, new_object: &Obj, warnings: &Warnings) {
+    if new_object.backend_info().standard_sc_parity == 0 && !app.rt.is_erasure_sd.load(Ordering::SeqCst) {
+        warnings.lock().push(color::yellow_bold("The standard parity is set to 0. This can lead to data loss."));
     }
 
     for warn in warnings.lock().iter() {
-        logger::Warning(warn, &[]);
+        logger::warning(warn, &[]);
     }
 }
 
 /// S21: the internal S3 client of the server (signed with the root credentials, over the remote-target transport).
 async fn init_server_client(app: App) {
-    let mut region = app.cfg.site.read().Region();
+    let mut region = app.cfg.site.read().region();
     if region == "" {
         region = "us-east-1".to_string();
     }
-    bootstrapTrace(app, "globalSrvClient", async {
-        let r = s3c::New(&app.rt.local_node_name.read(), s3c::Options {
-            Creds: credentials::NewStaticV4(&app.iam.active_cred.read().AccessKey, &app.iam.active_cred.read().SecretKey, ""),
-            Secure: app.rt.is_tls.load(Ordering::SeqCst),
-            Transport: app.repl.remote_target_transport.read().clone(),
-            Region: region.clone(),
-            MaxRetries: s3c::NoRetries,
+    bootstrap_trace(app, "globalSrvClient", async {
+        let r = s3c::new(&app.rt.local_node_name.read(), s3c::Options {
+            creds: credentials::new_static_v4(&app.iam.active_cred.read().access_key, &app.iam.active_cred.read().secret_key, ""),
+            secure: app.rt.is_tls.load(Ordering::SeqCst),
+            transport: app.repl.remote_target_transport.read().clone(),
+            region: region.clone(),
+            max_retries: s3c::NO_RETRIES,
             ..Default::default()
         });
-        logger::FatalIf(r.as_ref().err(), "Unable to initialize the internal S3 client", &[]);
+        logger::fatal_if(r.as_ref().err(), "Unable to initialize the internal S3 client", &[]);
         *app.rt.srv_client.write() = r.ok().map(Arc::new);
     }).await;
 }
 
 /// With the server debug log on, print the environment (credentials excluded).
 fn print_debug_environment() {
-    if !*serverDebugLog {
+    if !*SERVER_DEBUG_LOG {
         return;
     }
     println!("== DEBUG Mode enabled ==");
     println!("Currently set environment settings:");
     let ks = vec![
-        config::EnvAccessKey,
-        config::EnvSecretKey,
-        config::EnvRootUser,
-        config::EnvRootPassword,
+        config::ENV_ACCESS_KEY,
+        config::ENV_SECRET_KEY,
+        config::ENV_ROOT_USER,
+        config::ENV_ROOT_PASSWORD,
     ];
     for (k, v) in std::env::vars() {
         // Do not print sensitive creds in debug, under whichever spelling they are set.

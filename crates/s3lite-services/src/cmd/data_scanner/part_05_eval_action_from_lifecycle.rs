@@ -9,39 +9,39 @@ use crate::internal::event;
 use crate::pkg::console;
 use super::*;
 
-pub async fn evalActionFromLifecycle(ctx: &Ctx, lc: lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, obj: ObjectInfo) -> lifecycle::Event {
-    let event = lc.Eval(&obj.ToLifecycleOpts());
-    if *serverDebugLog {
-        console::Debugf(&format!("{} lifecycle: Secondary scan: {:?}\n", *applyActionsLogPrefix, event.Action));
+pub async fn eval_action_from_lifecycle(ctx: &Ctx, lc: lifecycle::Lifecycle, lr: lock::Retention, rcfg: Option<&replication::Config>, obj: ObjectInfo) -> lifecycle::Event {
+    let event = lc.evaluate(&obj.to_lifecycle_opts());
+    if *SERVER_DEBUG_LOG {
+        console::debugf(&format!("{} lifecycle: Secondary scan: {:?}\n", *APPLY_ACTIONS_LOG_PREFIX, event.action));
     }
 
-    match event.Action {
-        lifecycle::DeleteAllVersionsAction | lifecycle::DelMarkerDeleteAllVersionsAction => {
+    match event.action {
+        lifecycle::DELETE_ALL_VERSIONS_ACTION | lifecycle::DEL_MARKER_DELETE_ALL_VERSIONS_ACTION => {
             // Skip if bucket has object locking enabled; To prevent the
             // possibility of violating an object retention on one of the
             // noncurrent versions of this object.
-            if lr.LockEnabled {
-                return lifecycle::Event { Action: lifecycle::NoneAction, ..Default::default() };
+            if lr.lock_enabled {
+                return lifecycle::Event { action: lifecycle::NONE_ACTION, ..Default::default() };
             }
         }
 
-        lifecycle::DeleteVersionAction | lifecycle::DeleteRestoredVersionAction => {
+        lifecycle::DELETE_VERSION_ACTION | lifecycle::DELETE_RESTORED_VERSION_ACTION => {
             // Defensive code, should never happen
-            if obj.VersionID.is_empty() {
-                return lifecycle::Event { Action: lifecycle::NoneAction, ..Default::default() };
+            if obj.version_id.is_empty() {
+                return lifecycle::Event { action: lifecycle::NONE_ACTION, ..Default::default() };
             }
-            if lr.LockEnabled && enforceRetentionForDeletion(ctx, &obj) {
-                if *serverDebugLog {
-                    if !obj.VersionID.is_empty() {
-                        console::Debugf(&format!("{} lifecycle: {} v({}) is locked, not deleting\n", *applyActionsLogPrefix, obj.Name, obj.VersionID));
+            if lr.lock_enabled && enforce_retention_for_deletion(ctx, &obj) {
+                if *SERVER_DEBUG_LOG {
+                    if !obj.version_id.is_empty() {
+                        console::debugf(&format!("{} lifecycle: {} v({}) is locked, not deleting\n", *APPLY_ACTIONS_LOG_PREFIX, obj.name, obj.version_id));
                     } else {
-                        console::Debugf(&format!("{} lifecycle: {} is locked, not deleting\n", *applyActionsLogPrefix, obj.Name));
+                        console::debugf(&format!("{} lifecycle: {} is locked, not deleting\n", *APPLY_ACTIONS_LOG_PREFIX, obj.name));
                     }
                 }
-                return lifecycle::Event { Action: lifecycle::NoneAction, ..Default::default() };
+                return lifecycle::Event { action: lifecycle::NONE_ACTION, ..Default::default() };
             }
-            if rcfg.is_some() && !obj.VersionPurgeStatus.Empty() && rcfg.unwrap().HasActiveRules(&obj.Name, true) {
-                return lifecycle::Event { Action: lifecycle::NoneAction, ..Default::default() };
+            if rcfg.is_some() && !obj.version_purge_status.empty() && rcfg.unwrap().has_active_rules(&obj.name, true) {
+                return lifecycle::Event { action: lifecycle::NONE_ACTION, ..Default::default() };
             }
         }
         _ => {}
@@ -52,118 +52,118 @@ pub async fn evalActionFromLifecycle(ctx: &Ctx, lc: lifecycle::Lifecycle, lr: lo
 
 // ilmTraceAdapter adapts LifecycleSys.trace's callback (metadata: Option<map>) to the
 // metadata-by-value callback reportILMExpiryNotDone takes.
-fn ilmTraceAdapter<'a>(traceFn: &'a (dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync)) -> impl Fn(&str, HashMap<String, String>, Option<&Error>) + 'a {
-    move |event: &str, metadata: HashMap<String, String>, err: Option<&Error>| traceFn(event, Some(metadata), err)
+fn ilm_trace_adapter<'a>(trace_fn: &'a (dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync)) -> impl Fn(&str, HashMap<String, String>, Option<&Error>) + 'a {
+    move |event: &str, metadata: HashMap<String, String>, err: Option<&Error>| trace_fn(event, Some(metadata), err)
 }
 
-pub(crate) fn applyTransitionRule(ilm: &IlmState, event: lifecycle::Event, src: lcEventSrc, obj: ObjectInfo) -> bool {
-    if obj.DeleteMarker || obj.IsDir {
+pub(crate) fn apply_transition_rule(ilm: &IlmState, event: lifecycle::Event, src: LcEventSrc, obj: ObjectInfo) -> bool {
+    if obj.delete_marker || obj.is_dir {
         return false;
     }
     if let Some(ts) = ilm.transition_state.read().as_ref() {
-        ts.queueTransitionTask(obj, event, src);
+        ts.queue_transition_task(obj, event, src);
     }
     true
 }
 
-pub(crate) async fn applyExpiryOnTransitionedObject(app: &'static AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
+pub(crate) async fn apply_expiry_on_transitioned_object(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: LcAuditEvent) -> bool {
     let mut obj = obj;
-    let (lcEvent, src) = (lae.Event.clone(), lae.source);
-    let timeILM = app.scanner.scanner_metrics.timeILM(lcEvent.Action);
-    if let Err(err) = expireTransitionedObject(app, ctx, objLayer, &mut obj, lae).await {
-        reportILMExpiryNotDone(app, ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*app.ilm.lifecycle_sys.trace(obj.clone())));
+    let (lc_event, src) = (lae.event.clone(), lae.source);
+    let time_ilm = app.scanner.scanner_metrics.time_ilm(lc_event.action);
+    if let Err(err) = expire_transitioned_object(app, ctx, obj_layer, &mut obj, lae).await {
+        report_ilm_expiry_not_done(app, ctx, &obj, lc_event.clone(), src, Some(&err), &format!("transition-expiry{}", obj.name), &ilm_trace_adapter(&*app.ilm.lifecycle_sys.trace(obj.clone())));
         return false;
     }
-    timeILM(1);
+    time_ilm(1);
 
     // Notification already sent in *expireTransitionedObject*, just return 'true' here.
     true
 }
 
-pub(crate) async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &Ctx, objLayer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: lcAuditEvent) -> bool {
-    let (lcEvent, src) = (lae.Event.clone(), lae.source);
-    let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app.ilm.lifecycle_sys.trace(obj.clone()));
+pub(crate) async fn apply_expiry_on_non_transitioned_objects(app: &'static AppState, ctx: &Ctx, obj_layer: Arc<dyn ObjectLayer>, obj: ObjectInfo, lae: LcAuditEvent) -> bool {
+    let (lc_event, src) = (lae.event.clone(), lae.source);
+    let trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app.ilm.lifecycle_sys.trace(obj.clone()));
     let mut opts = ObjectOptions {
-        Expiration: ExpirationOptions { Expire: true, ..Default::default() },
+        expiration: ExpirationOptions { expire: true, ..Default::default() },
         ..Default::default()
     };
 
-    if lcEvent.Action.DeleteVersioned() {
-        opts.VersionID = obj.VersionID.clone();
+    if lc_event.action.delete_versioned() {
+        opts.version_id = obj.version_id.clone();
     }
 
-    opts.Versioned = app.buckets.bucket_versioning_sys.PrefixEnabled(&obj.Bucket, &obj.Name).await;
-    opts.VersionSuspended = app.buckets.bucket_versioning_sys.PrefixSuspended(&obj.Bucket, &obj.Name).await;
+    opts.versioned = app.buckets.bucket_versioning_sys.prefix_enabled(&obj.bucket, &obj.name).await;
+    opts.version_suspended = app.buckets.bucket_versioning_sys.prefix_suspended(&obj.bucket, &obj.name).await;
 
     // Purge every version of exactly this key, by version ID and under the
     // object lock, after the pools approved it on the versions they hold;
     // see erasureServerPools.deleteAllVersions.
-    let purge = Arc::new(parking_lot::Mutex::new(deleteAllResult::default()));
-    if lcEvent.Action.DeleteAll() {
+    let purge = Arc::new(parking_lot::Mutex::new(DeleteAllResult::default()));
+    if lc_event.action.delete_all() {
         opts = ObjectOptions {
-            Expiration: ExpirationOptions { Expire: true, ..Default::default() },
-            DeleteAllVersions: true,
-            DeleteAllResult: Some(purge.clone()),
+            expiration: ExpirationOptions { expire: true, ..Default::default() },
+            delete_all_versions: true,
+            delete_all_result: Some(purge.clone()),
             ..Default::default()
         };
     } else {
         // The targets must see an expiry delete (marker or noncurrent purge) like any other delete.
-        withILMExpiryReplication(app, ctx, &mut opts, &obj.Bucket, &encodeDirObject(&obj.Name));
+        with_ilm_expiry_replication(app, ctx, &mut opts, &obj.bucket, &encode_dir_object(&obj.name));
     }
 
-    let timeILM = app.scanner.scanner_metrics.timeILM(lcEvent.Action);
+    let time_ilm = app.scanner.scanner_metrics.time_ilm(lc_event.action);
 
     // The Go function uses a deferred closure reading the named result `ok`;
     // the body is run as an inner async block and the defer is applied afterwards.
     let ok: bool = async {
         let mut dobj: ObjectInfo;
-        let (dres, err) = match ObjectLayer::DeleteObject(&objLayer, ctx, &obj.Bucket, &encodeDirObject(&obj.Name), opts.clone()).await {
+        let (dres, err) = match ObjectLayer::delete_object(&obj_layer, ctx, &obj.bucket, &encode_dir_object(&obj.name), opts.clone()).await {
             Ok(oi) => (Some(oi), None),
             Err(err) => (None, Some(err)),
         };
-        if lcEvent.Action.DeleteAll() && (err.is_some() || purge.lock().Removed == 0) {
+        if lc_event.action.delete_all() && (err.is_some() || purge.lock().removed == 0) {
             let p = purge.lock().clone();
-            return deleteAllNotCompleted(app, ctx, obj.clone(), lcEvent.clone(), src, p, err, traceFn.clone()).await;
+            return delete_all_not_completed(app, ctx, obj.clone(), lc_event.clone(), src, p, err, trace_fn.clone()).await;
         }
         if let Some(err) = err {
             // Assume it is still there, unless it is gone already.
-            if !reportILMExpiryNotDone(app, ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("non-transition-expiry{}", obj.Name), &ilmTraceAdapter(&*traceFn)) {
-                traceFn(ILMExpiry, None, None);
+            if !report_ilm_expiry_not_done(app, ctx, &obj, lc_event.clone(), src, Some(&err), &format!("non-transition-expiry{}", obj.name), &ilm_trace_adapter(&*trace_fn)) {
+                trace_fn(ILM_EXPIRY, None, None);
             }
             return false;
         }
         dobj = dres.unwrap();
-        scheduleILMExpiryReplication(app, ctx, objLayer.clone(), &obj, &dobj);
-        if dobj.Name.is_empty() {
+        schedule_ilm_expiry_replication(app, ctx, obj_layer.clone(), &obj, &dobj);
+        if dobj.name.is_empty() {
             dobj = obj.clone();
         }
 
-        let mut tags = newLifecycleAuditEvent(src, lcEvent.clone()).Tags();
-        tags.insert("version-id".to_string(), dobj.VersionID.clone());
-        if lcEvent.Action.DeleteAll() {
-            tags.insert(ilmVersionsRemoved.to_string(), purge.lock().Removed.to_string());
+        let mut tags = new_lifecycle_audit_event(src, lc_event.clone()).tags();
+        tags.insert("version-id".to_string(), dobj.version_id.clone());
+        if lc_event.action.delete_all() {
+            tags.insert(ILM_VERSIONS_REMOVED.to_string(), purge.lock().removed.to_string());
         }
 
         // Send audit for the lifecycle delete operation
-        auditLogLifecycle(&app.rt, ctx, dobj.clone(), (ILMExpiry, tags), traceFn.clone());
+        audit_log_lifecycle(&app.rt, ctx, dobj.clone(), (ILM_EXPIRY, tags), trace_fn.clone());
 
-        let mut eventName = ilmExpiryEventName(&opts.VersionID, &dobj);
-        match lcEvent.Action {
-            lifecycle::DeleteAllVersionsAction => {
-                eventName = event::ObjectRemovedDeleteAllVersions;
+        let mut event_name = ilm_expiry_event_name(&opts.version_id, &dobj);
+        match lc_event.action {
+            lifecycle::DELETE_ALL_VERSIONS_ACTION => {
+                event_name = event::OBJECT_REMOVED_DELETE_ALL_VERSIONS;
             }
-            lifecycle::DelMarkerDeleteAllVersionsAction => {
-                eventName = event::ILMDelMarkerExpirationDelete;
+            lifecycle::DEL_MARKER_DELETE_ALL_VERSIONS_ACTION => {
+                event_name = event::ILM_DEL_MARKER_EXPIRATION_DELETE;
             }
             _ => {}
         }
         // Notify object deleted event.
-        sendEventTo(app, eventArgs {
-            EventName: eventName,
-            BucketName: dobj.Bucket.clone(),
-            Object: dobj,
-            UserAgent: "Internal: [ILM-Expiry]".to_string(),
-            Host: app.rt.local_node_name.read().clone(),
+        send_event_to(app, EventArgs {
+            event_name: event_name,
+            bucket_name: dobj.bucket.clone(),
+            object: dobj,
+            user_agent: "Internal: [ILM-Expiry]".to_string(),
+            host: app.rt.local_node_name.read().clone(),
             ..Default::default()
         });
 
@@ -173,12 +173,12 @@ pub(crate) async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, 
 
     // defer func() { if !ok { return }; ... }()
     if ok
-        && lcEvent.Action != lifecycle::NoneAction {
-            let mut numVersions: u64 = 1;
-            if lcEvent.Action.DeleteAll() {
-                numVersions = purge.lock().Removed as u64;
+        && lc_event.action != lifecycle::NONE_ACTION {
+            let mut num_versions: u64 = 1;
+            if lc_event.action.delete_all() {
+                num_versions = purge.lock().removed as u64;
             }
-            timeILM(numVersions);
+            time_ilm(num_versions);
         }
     ok
 }
@@ -186,8 +186,8 @@ pub(crate) async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, 
 // ilmVersionsRemoved is the audit tag with the number of versions that an
 // expiry of all versions removed; ilmPartial marks one that began to delete
 // and did not finish.
-pub(crate) const ilmVersionsRemoved: &str = "ilm-versions-removed";
-pub(crate) const ilmPartial: &str = "ilm-partial";
+pub(crate) const ILM_VERSIONS_REMOVED: &str = "ilm-versions-removed";
+pub(crate) const ILM_PARTIAL: &str = "ilm-partial";
 
 // deleteAllNotCompleted reports an expiry of all versions of obj that did
 // not remove them all. A purge that had nothing to remove, or that failed
@@ -198,161 +198,161 @@ pub(crate) const ilmPartial: &str = "ilm-partial";
 // Each is counted and traced with its reason, as reportILMExpiryNotDone
 // reports other expiries. A refusal because a version is in a remote tier is
 // also logged, since it lasts until such versions can be purged.
-pub(crate) async fn deleteAllNotCompleted(
+pub(crate) async fn delete_all_not_completed(
     app: &AppState,
     ctx: &Ctx,
     obj: ObjectInfo,
-    lcEvent: lifecycle::Event,
-    src: lcEventSrc,
-    purge: deleteAllResult,
+    lc_event: lifecycle::Event,
+    src: LcEventSrc,
+    purge: DeleteAllResult,
     err: Option<Error>,
-    traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>,
+    trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>,
 ) -> bool {
-    let logID = format!("non-transition-expiry{}", obj.Name);
+    let log_id = format!("non-transition-expiry{}", obj.name);
     if err.is_none() {
         // there was nothing to remove
-        traceFn(ILMExpiry, None, None);
+        trace_fn(ILM_EXPIRY, None, None);
         return false;
     }
     let err = err.unwrap();
-    if purge.Started {
-        let (reason, _) = ilmExpiryNotDone(Some(&err));
+    if purge.started {
+        let (reason, _) = ilm_expiry_not_done(Some(&err));
         app.ilm.ilm_incomplete.add(&reason);
-        let mut tags = newLifecycleAuditEvent(src, lcEvent).Tags();
-        tags.insert("version-id".to_string(), purge.Latest.VersionID.clone());
-        tags.insert(ilmVersionsRemoved.to_string(), purge.Removed.to_string());
-        tags.insert(ilmPartial.to_string(), "true".to_string());
+        let mut tags = new_lifecycle_audit_event(src, lc_event).tags();
+        tags.insert("version-id".to_string(), purge.latest.version_id.clone());
+        tags.insert(ILM_VERSIONS_REMOVED.to_string(), purge.removed.to_string());
+        tags.insert(ILM_PARTIAL.to_string(), "true".to_string());
         tags.insert("ilm-incomplete-reason".to_string(), reason.clone());
-        auditLogInternal(
+        audit_log_internal(
             &app.rt,
             &ctx.clone(),
             AuditLogOptions {
-                Event: ILMExpiry.to_string(),
-                APIName: "ILMExpiry".to_string(),
-                Bucket: obj.Bucket.clone(),
-                Object: obj.Name.clone(),
-                VersionID: purge.Latest.VersionID.clone(),
-                Error: err.to_string(),
-                Tags: tags.clone(),
+                event: ILM_EXPIRY.to_string(),
+                api_name: "ILMExpiry".to_string(),
+                bucket: obj.bucket.clone(),
+                object: obj.name.clone(),
+                version_id: purge.latest.version_id.clone(),
+                error: err.to_string(),
+                tags: tags.clone(),
                 ..Default::default()
             },
         );
         let mut trace = tags.clone();
         trace.insert("result".to_string(), "partial".to_string());
         trace.insert("reason".to_string(), reason);
-        traceFn(ILMExpiry, Some(trace), Some(&err));
+        trace_fn(ILM_EXPIRY, Some(trace), Some(&err));
         if s3lite_errkit::has(&err, &DeleteAllError::DeleteAllBudget) {
             return false; // a long history; the next expiry continues
         }
         // Assume it is still there.
-        ilmLogOnceIf(ctx, anyhow!("ILM expiry of all versions of {}/{} stopped after it removed {}: {}", obj.Bucket, obj.Name, purge.Removed, err), &logID, &[]);
+        ilm_log_once_if(ctx, anyhow!("ILM expiry of all versions of {}/{} stopped after it removed {}: {}", obj.bucket, obj.name, purge.removed, err), &log_id, &[]);
         return false;
     } else if s3lite_errkit::has(&err, &DeleteAllError::DeleteAllTiered) {
         // Kept until tiered versions can be purged; see deleteAllVersions.
-        ilmLogOnceIf(ctx, anyhow!("ILM expiry of all versions of {}/{} refused: a version is in a remote tier, and a purge of all versions does not remove tiered versions yet", obj.Bucket, obj.Name), &logID, &[]);
+        ilm_log_once_if(ctx, anyhow!("ILM expiry of all versions of {}/{} refused: a version is in a remote tier, and a purge of all versions does not remove tiered versions yet", obj.bucket, obj.name), &log_id, &[]);
     }
-    if !reportILMExpiryNotDone(app, ctx, &obj, lcEvent, src, Some(&err), &logID, &ilmTraceAdapter(&*traceFn)) {
-        traceFn(ILMExpiry, None, None); // gone already
+    if !report_ilm_expiry_not_done(app, ctx, &obj, lc_event, src, Some(&err), &log_id, &ilm_trace_adapter(&*trace_fn)) {
+        trace_fn(ILM_EXPIRY, None, None); // gone already
     }
     false
 }
 
 // Apply object, object version, restored object or restored object version action on the given object
-pub fn applyExpiryRule(ilm: &IlmState, event: lifecycle::Event, src: lcEventSrc, obj: ObjectInfo) {
+pub fn apply_expiry_rule(ilm: &IlmState, event: lifecycle::Event, src: LcEventSrc, obj: ObjectInfo) {
     if let Some(es) = ilm.expiry_state.read().as_ref() {
-        es.enqueueByDays(obj, event, src);
+        es.enqueue_by_days(obj, event, src);
     }
 }
 
-impl scannerItem {
+impl ScannerItem {
     // objectPath returns the prefix and object name.
-    pub fn objectPath(&self) -> String {
-        pathJoin(&[&self.prefix, &self.objectName])
+    pub fn object_path(&self) -> String {
+        path_join(&[&self.prefix, &self.object_name])
     }
 
     // healReplication will heal a scanned item that has failed replication.
-    pub(crate) async fn healReplication(&self, app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, sizeS: &mut sizeSummary) {
+    pub(crate) async fn heal_replication(&self, app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, size_s: &mut SizeSummary) {
         let i = self;
-        if oi.VersionID.is_empty() {
+        if oi.version_id.is_empty() {
             return;
         }
-        if i.replication.Config.is_none() {
+        if i.replication.config.is_none() {
             return;
         }
-        let roi = queueReplicationHeal(app, ctx, oi.clone(), i.replication.clone(), 0).await;
-        if oi.DeleteMarker || !oi.VersionPurgeStatus.Empty() {
+        let roi = enqueue_replication_heal(app, ctx, oi.clone(), i.replication.clone(), 0).await;
+        if oi.delete_marker || !oi.version_purge_status.empty() {
             return;
         }
 
-        if sizeS.replTargetStats.is_empty() && !roi.TargetStatuses.is_empty() {
-            sizeS.replTargetStats = HashMap::new();
+        if size_s.repl_target_stats.is_empty() && !roi.target_statuses.is_empty() {
+            size_s.repl_target_stats = HashMap::new();
         }
 
-        for (arn, tgtStatus) in roi.TargetStatuses.iter() {
-            let mut tgtSizeS = sizeS.replTargetStats.get(arn).cloned().unwrap_or_default();
+        for (arn, tgt_status) in roi.target_statuses.iter() {
+            let mut tgt_size_s = size_s.repl_target_stats.get(arn).cloned().unwrap_or_default();
             {
-                if *tgtStatus == *replication::Pending {
-                    tgtSizeS.pendingCount += 1;
-                    tgtSizeS.pendingSize += oi.Size;
-                    sizeS.pendingCount += 1;
-                    sizeS.pendingSize += oi.Size;
+                if *tgt_status == *replication::PENDING {
+                    tgt_size_s.pending_count += 1;
+                    tgt_size_s.pending_size += oi.size;
+                    size_s.pending_count += 1;
+                    size_s.pending_size += oi.size;
                 }
-                else if *tgtStatus == *replication::Failed {
-                    tgtSizeS.failedSize += oi.Size;
-                    tgtSizeS.failedCount += 1;
-                    sizeS.failedSize += oi.Size;
-                    sizeS.failedCount += 1;
+                else if *tgt_status == *replication::FAILED {
+                    tgt_size_s.failed_size += oi.size;
+                    tgt_size_s.failed_count += 1;
+                    size_s.failed_size += oi.size;
+                    size_s.failed_count += 1;
                 }
-                else if *tgtStatus == *replication::Completed || *tgtStatus == *replication::CompletedLegacy {
-                    tgtSizeS.replicatedSize += oi.Size;
-                    tgtSizeS.replicatedCount += 1;
-                    sizeS.replicatedSize += oi.Size;
-                    sizeS.replicatedCount += 1;
+                else if *tgt_status == *replication::COMPLETED || *tgt_status == *replication::COMPLETED_LEGACY {
+                    tgt_size_s.replicated_size += oi.size;
+                    tgt_size_s.replicated_count += 1;
+                    size_s.replicated_size += oi.size;
+                    size_s.replicated_count += 1;
                 }
             }
-            sizeS.replTargetStats.insert(arn.clone(), tgtSizeS);
+            size_s.repl_target_stats.insert(arn.clone(), tgt_size_s);
         }
 
-        if oi.ReplicationStatus == *replication::Replica {
-            sizeS.replicaSize += oi.Size;
-            sizeS.replicaCount += 1;
+        if oi.replication_status == *replication::REPLICA {
+            size_s.replica_size += oi.size;
+            size_s.replica_count += 1;
         }
     }
 }
 
-pub struct dynamicSleeper {
-    pub(crate) mu: parking_lot::RwLock<dynamicSleeperInner>,
+pub struct DynamicSleeper {
+    pub(crate) mu: parking_lot::RwLock<DynamicSleeperInner>,
 
     // isScanner should be set when this is used by the scanner
     // to record metrics.
-    pub isScanner: bool,
+    pub is_scanner: bool,
 }
 
-pub(crate) struct dynamicSleeperInner {
+pub(crate) struct DynamicSleeperInner {
     // Sleep factor
     pub factor: f64,
 
     // maximum sleep cap,
     // set to <= 0 to disable.
-    pub maxSleep: Duration,
+    pub max_sleep: Duration,
 
     // Don't sleep at all, if time taken is below this value.
     // This is to avoid too small costly sleeps.
-    pub minSleep: Duration,
+    pub min_sleep: Duration,
 
     // cycle will be closed
     pub cycle: Arc<tokio::sync::Notify>,
 }
 
 // newDynamicSleeper
-pub fn newDynamicSleeper(factor: f64, maxWait: Duration, isScanner: bool) -> Arc<dynamicSleeper> {
-    Arc::new(dynamicSleeper {
-        mu: parking_lot::RwLock::new(dynamicSleeperInner {
+pub fn new_dynamic_sleeper(factor: f64, max_wait: Duration, is_scanner: bool) -> Arc<DynamicSleeper> {
+    Arc::new(DynamicSleeper {
+        mu: parking_lot::RwLock::new(DynamicSleeperInner {
             factor: factor,
             cycle: Arc::new(tokio::sync::Notify::new()),
-            maxSleep: maxWait,
-            minSleep: Duration::from_micros(100),
+            max_sleep: max_wait,
+            min_sleep: Duration::from_micros(100),
         }),
-        isScanner: isScanner,
+        is_scanner: is_scanner,
     })
 }

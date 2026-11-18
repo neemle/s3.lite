@@ -16,86 +16,91 @@ use super::*;
 
 
 // Represents Erasure backend.
-pub(crate) const formatBackendErasure: &str = "xl";
+pub(crate) const FORMAT_BACKEND_ERASURE: &str = "xl";
 
 // Represents Erasure backend - single drive
-pub(crate) const formatBackendErasureSingle: &str = "xl-single";
+pub(crate) const FORMAT_BACKEND_ERASURE_SINGLE: &str = "xl-single";
 
 // formatErasureV1.Erasure.Version - version '1'.
-pub(crate) const formatErasureVersionV1: &str = "1";
+pub(crate) const FORMAT_ERASURE_VERSION_V1: &str = "1";
 
 // formatErasureV2.Erasure.Version - version '2'.
-pub(crate) const formatErasureVersionV2: &str = "2";
+pub(crate) const FORMAT_ERASURE_VERSION_V2: &str = "2";
 
 // formatErasureV3.Erasure.Version - version '3'.
-pub(crate) const formatErasureVersionV3: &str = "3";
+pub(crate) const FORMAT_ERASURE_VERSION_V3: &str = "3";
 
 // Distribution algorithm used, legacy
-pub const formatErasureVersionV2DistributionAlgoV1: &str = "CRCMOD";
+pub const FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1: &str = "CRCMOD";
 
 // Distributed algorithm used, with N/2 default parity
-pub const formatErasureVersionV3DistributionAlgoV2: &str = "SIPMOD";
+pub const FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V2: &str = "SIPMOD";
 
 // Distributed algorithm used, with EC:4 default parity
-pub const formatErasureVersionV3DistributionAlgoV3: &str = "SIPMOD+PARITY";
+pub const FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3: &str = "SIPMOD+PARITY";
 
 // Offline disk UUID represents an offline disk.
-pub const offlineDiskUUID: &str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+pub const OFFLINE_DISK_UUID: &str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 
 // anonymous struct { Version string `json:"version"` }
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct formatErasureVersionDetect_Erasure {
+#[serde(rename = "formatErasureVersionDetect_Erasure")]
+pub(crate) struct FormatErasureVersionDetectErasure {
     #[serde(rename = "version", default)]
-    pub Version: String,
+    pub version: String,
 }
 
 // Used to detect the version of "xl" format.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct formatErasureVersionDetect {
+#[serde(rename = "formatErasureVersionDetect")]
+pub(crate) struct FormatErasureVersionDetect {
     #[serde(rename = "xl", default)]
-    pub Erasure: formatErasureVersionDetect_Erasure,
+    pub erasure: FormatErasureVersionDetectErasure,
 }
 
 // anonymous Erasure struct of formatErasureV1
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct formatErasureV1_Erasure {
+#[serde(rename = "formatErasureV1_Erasure")]
+pub(crate) struct FormatErasureV1Erasure {
     #[serde(rename = "version", default)]
-    pub Version: String, // Version of 'xl' format.
+    pub version: String, // Version of 'xl' format.
     #[serde(rename = "drive", default)]
-    pub Disk: String, // Disk field carries assigned disk uuid.
+    pub disk: String, // Disk field carries assigned disk uuid.
     // JBOD field carries the input disk order generated the first
     // time when fresh disks were supplied.
     #[serde(rename = "jbod", default)]
-    pub JBOD: Vec<String>,
+    pub jbod: Vec<String>,
 }
 
 // Represents the V1 backend disk structure version
 // under `.minio.sys` and actual data namespace.
 // formatErasureV1 - structure holds format config version '1'.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct formatErasureV1 {
+#[serde(rename = "formatErasureV1")]
+pub(crate) struct FormatErasureV1 {
     #[serde(flatten)]
-    pub formatMetaV1: formatMetaV1,
+    pub format_meta_v1: FormatMetaV1,
     #[serde(rename = "xl", default)]
-    pub Erasure: formatErasureV1_Erasure, // Erasure field holds xl format.
+    pub erasure: FormatErasureV1Erasure, // Erasure field holds xl format.
 }
 
 // anonymous Erasure struct of formatErasureV2 / formatErasureV3
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct formatErasureV2_Erasure {
+#[serde(rename = "formatErasureV2_Erasure")]
+pub struct FormatErasureV2Erasure {
     #[serde(rename = "version", default)]
-    pub Version: String, // Version of 'xl' format.
+    pub version: String, // Version of 'xl' format.
     #[serde(rename = "this", default)]
-    pub This: String, // This field carries assigned disk uuid.
+    pub this: String, // This field carries assigned disk uuid.
     // Sets field carries the input disk order generated the first
     // time when fresh disks were supplied, it is a two dimensional
     // array second dimension represents list of disks used per set.
     #[serde(rename = "sets", default)]
-    pub Sets: Vec<Vec<String>>,
+    pub sets: Vec<Vec<String>>,
     // Distribution algorithm represents the hashing algorithm
     // to pick the right set index for an object.
     #[serde(rename = "distributionAlgo", default)]
-    pub DistributionAlgo: String,
+    pub distribution_algo: String,
 }
 
 // Represents the V2 backend disk structure version
@@ -104,46 +109,48 @@ pub struct formatErasureV2_Erasure {
 // The V2 format to support "large bucket" support where a bucket
 // can span multiple erasure sets.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct formatErasureV2 {
+#[serde(rename = "formatErasureV2")]
+pub struct FormatErasureV2 {
     #[serde(flatten)]
-    pub formatMetaV1: formatMetaV1,
+    pub format_meta_v1: FormatMetaV1,
     #[serde(rename = "xl", default)]
-    pub Erasure: formatErasureV2_Erasure,
+    pub erasure: FormatErasureV2Erasure,
 }
 
-pub(crate) type formatErasureV3_Erasure = formatErasureV2_Erasure;
+pub(crate) type FormatErasureV3Erasure = FormatErasureV2Erasure;
 
 // formatErasureV3 struct is same as formatErasureV2 struct except that formatErasureV3.Erasure.Version is "3" indicating
 // the simplified multipart backend which is a flat hierarchy now.
 // In .minio.sys/multipart we have:
 // sha256(bucket/object)/uploadID/[xl.meta, part.1, part.2 ....]
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct formatErasureV3 {
+#[serde(rename = "formatErasureV3")]
+pub struct FormatErasureV3 {
     #[serde(flatten)]
-    pub formatMetaV1: formatMetaV1,
+    pub format_meta_v1: FormatMetaV1,
     #[serde(rename = "xl", default)]
-    pub Erasure: formatErasureV3_Erasure,
+    pub erasure: FormatErasureV3Erasure,
     #[serde(skip)]
-    pub Info: DiskInfo,
+    pub info: DiskInfo,
 }
 
-impl formatErasureV3 {
-    pub fn Drives(&self) -> usize {
+impl FormatErasureV3 {
+    pub fn drives(&self) -> usize {
         let f = self;
         let mut drives = 0;
-        for set in &f.Erasure.Sets {
+        for set in &f.erasure.sets {
             drives += set.len();
         }
         drives
     }
 
-    pub fn Clone(&self) -> formatErasureV3 {
+    pub fn duplicate(&self) -> FormatErasureV3 {
         let f = self;
         let b = match gojson::to_vec(f) {
             Ok(b) => b,
             Err(err) => panic!("{}", err),
         };
-        let dst: formatErasureV3 = match gojson::from_slice(&b) {
+        let dst: FormatErasureV3 = match gojson::from_slice(&b) {
             Ok(d) => d,
             Err(err) => panic!("{}", err),
         };
@@ -152,22 +159,22 @@ impl formatErasureV3 {
 }
 
 // Returns formatErasure.Erasure.Version
-pub fn newFormatErasureV3(numSets: usize, setLen: usize) -> formatErasureV3 {
-    let mut format = formatErasureV3::default();
-    format.formatMetaV1.Version = formatMetaVersionV1.to_string();
-    format.formatMetaV1.Format = formatBackendErasure.to_string();
-    if setLen == 1 {
-        format.formatMetaV1.Format = formatBackendErasureSingle.to_string();
+pub fn new_format_erasure_v3(num_sets: usize, set_len: usize) -> FormatErasureV3 {
+    let mut format = FormatErasureV3::default();
+    format.format_meta_v1.version = FORMAT_META_VERSION_V1.to_string();
+    format.format_meta_v1.format = FORMAT_BACKEND_ERASURE.to_string();
+    if set_len == 1 {
+        format.format_meta_v1.format = FORMAT_BACKEND_ERASURE_SINGLE.to_string();
     }
-    format.formatMetaV1.ID = mustGetUUID();
-    format.Erasure.Version = formatErasureVersionV3.to_string();
-    format.Erasure.DistributionAlgo = formatErasureVersionV3DistributionAlgoV3.to_string();
-    format.Erasure.Sets = vec![vec![]; numSets];
+    format.format_meta_v1.id = must_get_uuid();
+    format.erasure.version = FORMAT_ERASURE_VERSION_V3.to_string();
+    format.erasure.distribution_algo = FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3.to_string();
+    format.erasure.sets = vec![vec![]; num_sets];
 
-    for i in 0..numSets {
-        format.Erasure.Sets[i] = vec![String::new(); setLen];
-        for j in 0..setLen {
-            format.Erasure.Sets[i][j] = mustGetUUID();
+    for i in 0..num_sets {
+        format.erasure.sets[i] = vec![String::new(); set_len];
+        for j in 0..set_len {
+            format.erasure.sets[i][j] = must_get_uuid();
         }
     }
     format
@@ -175,116 +182,116 @@ pub fn newFormatErasureV3(numSets: usize, setLen: usize) -> formatErasureV3 {
 
 // Returns format Erasure version after reading `format.json`, returns
 // successfully the version only if the backend is Erasure.
-pub fn formatGetBackendErasureVersion(b: &[u8]) -> Result<String> {
-    let meta: formatMetaV1 = gojson::from_slice(b)?;
-    if meta.Version != formatMetaVersionV1 {
-        return Err(anyhow!("format.Version expected: {}, got: {}", formatMetaVersionV1, meta.Version));
+pub fn format_get_backend_erasure_version(b: &[u8]) -> Result<String> {
+    let meta: FormatMetaV1 = gojson::from_slice(b)?;
+    if meta.version != FORMAT_META_VERSION_V1 {
+        return Err(anyhow!("format.Version expected: {}, got: {}", FORMAT_META_VERSION_V1, meta.version));
     }
-    if meta.Format != formatBackendErasure && meta.Format != formatBackendErasureSingle {
-        return Err(anyhow!("found backend type {}, expected {} or {} - to migrate to a supported backend visit https://s3.lite/docs/operations/deployments/baremetal-migrate-fs-gateway/", meta.Format, formatBackendErasure, formatBackendErasureSingle));
+    if meta.format != FORMAT_BACKEND_ERASURE && meta.format != FORMAT_BACKEND_ERASURE_SINGLE {
+        return Err(anyhow!("found backend type {}, expected {} or {} - to migrate to a supported backend visit https://s3.lite/docs/operations/deployments/baremetal-migrate-fs-gateway/", meta.format, FORMAT_BACKEND_ERASURE, FORMAT_BACKEND_ERASURE_SINGLE));
     }
     // Erasure backend found, proceed to detect version.
-    let format: formatErasureVersionDetect = gojson::from_slice(b)?;
-    Ok(format.Erasure.Version)
+    let format: FormatErasureVersionDetect = gojson::from_slice(b)?;
+    Ok(format.erasure.version)
 }
 
 // Migrates all previous versions to latest version of `format.json`,
 // this code calls migration in sequence, such as V1 is migrated to V2
 // first before it V2 migrates to V3.n
-pub fn formatErasureMigrate(export: &str, host: &dyn EngineHost) -> Result<(Vec<u8>, std::fs::Metadata)> {
-    let formatPath = pathJoin(&[export, host.sys_dirs().meta(), formatConfigFile]);
-    let (mut formatData, formatFi) = xioutil::ReadFileWithFileInfo(&formatPath)?;
+pub fn format_erasure_migrate(export: &str, host: &dyn EngineHost) -> Result<(Vec<u8>, std::fs::Metadata)> {
+    let format_path = path_join(&[export, host.sys_dirs().meta(), FORMAT_CONFIG_FILE]);
+    let (mut format_data, format_fi) = xioutil::read_file_with_file_info(&format_path)?;
 
-    let mut version = match formatGetBackendErasureVersion(&formatData) {
+    let mut version = match format_get_backend_erasure_version(&format_data) {
         Ok(v) => v,
         Err(err) => return Err(anyhow!("Drive {export}: {err}")),
     };
 
-    let migrate = |formatPath: &str, formatData: Vec<u8>| -> Result<(Vec<u8>, std::fs::Metadata)> {
-        std::fs::write(formatPath, &formatData)?; // os.WriteFile(formatPath, formatData, 0o666)
-        let formatFi = std::fs::symlink_metadata(formatPath)?; // os.Lstat
-        Ok((formatData, formatFi))
+    let migrate = |format_path: &str, format_data: Vec<u8>| -> Result<(Vec<u8>, std::fs::Metadata)> {
+        std::fs::write(format_path, &format_data)?; // os.WriteFile(formatPath, formatData, 0o666)
+        let format_fi = std::fs::symlink_metadata(format_path)?; // os.Lstat
+        Ok((format_data, format_fi))
     };
 
     // switch version { case V1: ...; fallthrough; case V2: ...; case V3: ... }
-    if version == formatErasureVersionV1 {
-        formatData = match formatErasureMigrateV1ToV2(&formatData, &version) {
+    if version == FORMAT_ERASURE_VERSION_V1 {
+        format_data = match format_erasure_migrate_v1_to_v2(&format_data, &version) {
             Ok(d) => d,
             Err(err) => return Err(anyhow!("Drive {export}: {err}")),
         };
         // Migrate successful v1 => v2, proceed to v2 => v3
-        version = formatErasureVersionV2.to_string();
+        version = FORMAT_ERASURE_VERSION_V2.to_string();
         // fallthrough
     }
-    if version == formatErasureVersionV2 {
-        formatData = match formatErasureMigrateV2ToV3(&formatData, export, &version, host) {
+    if version == FORMAT_ERASURE_VERSION_V2 {
+        format_data = match format_erasure_migrate_v2_to_v3(&format_data, export, &version, host) {
             Ok(d) => d,
             Err(err) => return Err(anyhow!("Drive {export}: {err}")),
         };
         // Migrate successful v2 => v3, v3 is latest
         // version = formatXLVersionV3
-        return migrate(&formatPath, formatData);
-    } else if version == formatErasureVersionV3 {
+        return migrate(&format_path, format_data);
+    } else if version == FORMAT_ERASURE_VERSION_V3 {
         // v3 is the latest version, return.
-        return Ok((formatData, formatFi));
+        return Ok((format_data, format_fi));
     }
     Err(anyhow!("Disk {export}: unknown format version {version}"))
 }
 
 // Migrates version V1 of format.json to version V2 of format.json,
 // migration fails upon any error.
-pub fn formatErasureMigrateV1ToV2(data: &[u8], version: &str) -> Result<Vec<u8>> {
-    if version != formatErasureVersionV1 {
-        return Err(anyhow!("format version expected {formatErasureVersionV1}, found {version}"));
+pub fn format_erasure_migrate_v1_to_v2(data: &[u8], version: &str) -> Result<Vec<u8>> {
+    if version != FORMAT_ERASURE_VERSION_V1 {
+        return Err(anyhow!("format version expected {FORMAT_ERASURE_VERSION_V1}, found {version}"));
     }
 
-    let formatV1: formatErasureV1 = gojson::from_slice(data)?;
+    let format_v1: FormatErasureV1 = gojson::from_slice(data)?;
 
-    let mut formatV2 = formatErasureV2::default();
-    formatV2.formatMetaV1.Version = formatMetaVersionV1.to_string();
-    formatV2.formatMetaV1.Format = formatBackendErasure.to_string();
-    formatV2.Erasure.Version = formatErasureVersionV2.to_string();
-    formatV2.Erasure.DistributionAlgo = formatErasureVersionV2DistributionAlgoV1.to_string();
-    formatV2.Erasure.This = formatV1.Erasure.Disk.clone();
-    formatV2.Erasure.Sets = vec![vec![]; 1];
-    formatV2.Erasure.Sets[0] = vec![String::new(); formatV1.Erasure.JBOD.len()];
-    formatV2.Erasure.Sets[0].clone_from_slice(&formatV1.Erasure.JBOD); // copy
+    let mut format_v2 = FormatErasureV2::default();
+    format_v2.format_meta_v1.version = FORMAT_META_VERSION_V1.to_string();
+    format_v2.format_meta_v1.format = FORMAT_BACKEND_ERASURE.to_string();
+    format_v2.erasure.version = FORMAT_ERASURE_VERSION_V2.to_string();
+    format_v2.erasure.distribution_algo = FORMAT_ERASURE_VERSION_V2_DISTRIBUTION_ALGO_V1.to_string();
+    format_v2.erasure.this = format_v1.erasure.disk.clone();
+    format_v2.erasure.sets = vec![vec![]; 1];
+    format_v2.erasure.sets[0] = vec![String::new(); format_v1.erasure.jbod.len()];
+    format_v2.erasure.sets[0].clone_from_slice(&format_v1.erasure.jbod); // copy
 
-    Ok(gojson::to_vec(&formatV2)?)
+    Ok(gojson::to_vec(&format_v2)?)
 }
 
 // Migrates V2 for format.json to V3 (Flat hierarchy for multipart)
-pub(crate) fn formatErasureMigrateV2ToV3(data: &[u8], export: &str, version: &str, host: &dyn EngineHost) -> Result<Vec<u8>> {
-    if version != formatErasureVersionV2 {
-        return Err(anyhow!("format version expected {formatErasureVersionV2}, found {version}"));
+pub(crate) fn format_erasure_migrate_v2_to_v3(data: &[u8], export: &str, version: &str, host: &dyn EngineHost) -> Result<Vec<u8>> {
+    if version != FORMAT_ERASURE_VERSION_V2 {
+        return Err(anyhow!("format version expected {FORMAT_ERASURE_VERSION_V2}, found {version}"));
     }
 
-    let formatV2: formatErasureV2 = gojson::from_slice(data)?;
+    let format_v2: FormatErasureV2 = gojson::from_slice(data)?;
 
     let sys = host.sys_dirs();
-    let tmpOld = pathJoin(&[export, sys.trash(), &mustGetUUID()]);
-    if let Err(err) = host.rename_all(&pathJoin(&[export, sys.multipart()]),
-        &tmpOld, export)
+    let tmp_old = path_join(&[export, sys.trash(), &must_get_uuid()]);
+    if let Err(err) = host.rename_all(&path_join(&[export, sys.multipart()]),
+        &tmp_old, export)
         && err.to_string() != StorageError::FileNotFound.to_string() {
-            bootLogIf(&GlobalContext, &anyhow!("unable to rename ({} -> {}) {}, drive may be faulty please investigate",
-                pathJoin(&[export, sys.multipart()]),
-                tmpOld,
-                osErrToFileErr(err).map(|e| e.to_string()).unwrap_or_default()), &[]);
+            boot_log_if(&GLOBAL_CONTEXT, &anyhow!("unable to rename ({} -> {}) {}, drive may be faulty please investigate",
+                path_join(&[export, sys.multipart()]),
+                tmp_old,
+                os_err_to_file_err(err).map(|e| e.to_string()).unwrap_or_default()), &[]);
         }
 
     // format-V2 struct is exactly same as format-V1 except that version is "3"
     // which indicates the simplified multipart backend.
-    let mut formatV3 = formatErasureV3::default();
-    formatV3.formatMetaV1.Version = formatV2.formatMetaV1.Version.clone();
-    formatV3.formatMetaV1.Format = formatV2.formatMetaV1.Format.clone();
-    formatV3.Erasure = formatV2.Erasure;
-    formatV3.Erasure.Version = formatErasureVersionV3.to_string();
+    let mut format_v3 = FormatErasureV3::default();
+    format_v3.format_meta_v1.version = format_v2.format_meta_v1.version.clone();
+    format_v3.format_meta_v1.format = format_v2.format_meta_v1.format.clone();
+    format_v3.erasure = format_v2.erasure;
+    format_v3.erasure.version = FORMAT_ERASURE_VERSION_V3.to_string();
 
-    Ok(gojson::to_vec(&formatV3)?)
+    Ok(gojson::to_vec(&format_v3)?)
 }
 
 // countErrs - count a specific error.
-pub fn countErrs(errs: &[Option<Error>], err: Option<&dyn s3lite_errkit::ErrMatch>) -> usize {
+pub fn count_errs(errs: &[Option<Error>], err: Option<&dyn s3lite_errkit::ErrMatch>) -> usize {
     let mut i = 0;
     for err1 in errs {
         // err1 == err || errors.Is(err1, err)
@@ -301,32 +308,32 @@ pub fn countErrs(errs: &[Option<Error>], err: Option<&dyn s3lite_errkit::ErrMatc
 }
 
 // Does all errors indicate we need to initialize all disks?.
-pub fn shouldInitErasureDisks(errs: &[Option<Error>]) -> bool {
-    countErrs(errs, Some(&StorageError::UnformattedDisk)) == errs.len()
+pub fn should_init_erasure_disks(errs: &[Option<Error>]) -> bool {
+    count_errs(errs, Some(&StorageError::UnformattedDisk)) == errs.len()
 }
 
 // Check if unformatted disks are equal to 50%+1 of all the drives.
-pub fn quorumUnformattedDisks(errs: &[Option<Error>]) -> bool {
-    countErrs(errs, Some(&StorageError::UnformattedDisk)) >= (errs.len() / 2) + 1
+pub fn quorum_unformatted_disks(errs: &[Option<Error>]) -> bool {
+    count_errs(errs, Some(&StorageError::UnformattedDisk)) >= (errs.len() / 2) + 1
 }
 
 // loadFormatErasureAll - load all format config from all input disks in parallel.
-pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], heal: bool, sys: &SysDirs) -> (Vec<Option<formatErasureV3>>, Vec<Option<Error>>) {
+pub async fn load_format_erasure_all(storage_disks: &[Option<Arc<dyn StorageAPI>>], heal: bool, sys: &SysDirs) -> (Vec<Option<FormatErasureV3>>, Vec<Option<Error>>) {
     // Load format from each disk in parallel
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
-    let futs = (0..storageDisks.len()).map(|index| {
-        let disk = storageDisks[index].clone();
+    let futs = (0..storage_disks.len()).map(|index| {
+        let disk = storage_disks[index].clone();
         let sys = sys.clone();
         async move {
             let Some(disk) = disk else { return (None, Some(StorageError::DiskNotFound.into())) };
-            let format = match loadFormatErasure(&disk, heal, &sys).await {
+            let format = match load_format_erasure(&disk, heal, &sys).await {
                 Ok(f) => f,
                 Err(err) => return (None, Some(err)),
             };
             if !heal {
                 // If no healing required, make the disks valid and
                 // online.
-                disk.SetDiskID(&format.Erasure.This);
+                disk.set_disk_id(&format.erasure.this);
             }
             (Some(format), None)
         }
@@ -334,8 +341,8 @@ pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], 
     let res = futures::future::join_all(futs).await;
 
     // Initialize format configs.
-    let mut formats: Vec<Option<formatErasureV3>> = Vec::with_capacity(storageDisks.len());
-    let mut errs: Vec<Option<Error>> = Vec::with_capacity(storageDisks.len());
+    let mut formats: Vec<Option<FormatErasureV3>> = Vec::with_capacity(storage_disks.len());
+    let mut errs: Vec<Option<Error>> = Vec::with_capacity(storage_disks.len());
     for (f, e) in res {
         formats.push(f);
         errs.push(e);
@@ -347,18 +354,18 @@ pub async fn loadFormatErasureAll(storageDisks: &[Option<Arc<dyn StorageAPI>>], 
 
 // saveFormatErasure writes `format.json` to the drive; with a healID it also persists the healing tracker of the drive
 // through the host (the heal service owns the tracker store).
-pub async fn saveFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&formatErasureV3>, healID: &str, host: &dyn EngineHost) -> Result<()> {
-    writeFormatErasure(disk, format, &host.sys_dirs()).await?;
-    if healID != "" {
+pub async fn save_format_erasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&FormatErasureV3>, heal_id: &str, host: &dyn EngineHost) -> Result<()> {
+    write_format_erasure(disk, format, &host.sys_dirs()).await?;
+    if heal_id != "" {
         let ctx = Ctx::background();
-        let mut ht = initHealingTracker(disk.unwrap().clone(), healID, &host.sys_dirs());
+        let mut ht = init_healing_tracker(disk.unwrap().clone(), heal_id, &host.sys_dirs());
         return host.save_healing_tracker(&ctx, &mut ht).await;
     }
     Ok(())
 }
 
 // writeFormatErasure marshals the format, writes it to a unique file of the drive and renames it to `format.json`.
-pub(crate) async fn writeFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&formatErasureV3>, sys: &SysDirs) -> Result<()> {
+pub(crate) async fn write_format_erasure(disk: Option<&Arc<dyn StorageAPI>>, format: Option<&FormatErasureV3>, sys: &SysDirs) -> Result<()> {
     if disk.is_none() || format.is_none() {
         return Err(StorageError::DiskNotFound.into());
     }
@@ -366,21 +373,21 @@ pub(crate) async fn writeFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, forma
     let format = format.unwrap();
 
     // Marshal and write to disk.
-    let formatData = gojson::to_vec(format)?;
+    let format_data = gojson::to_vec(format)?;
 
-    let tmpFormat = mustGetUUID();
+    let tmp_format = must_get_uuid();
 
     // Purge any existing temporary file, okay to ignore errors here.
-    let _deferDelete = {
+    let _defer_delete = {
         let disk = disk.clone();
-        let tmpFormat = tmpFormat.clone();
-        let sysMeta = sys.meta().to_string();
+        let tmp_format = tmp_format.clone();
+        let sys_meta = sys.meta().to_string();
         scopeguard::guard((), move |_| {
             // TODO(port): defer disk.Delete(...) is async; spawned best-effort
             tokio::spawn(async move {
-                let _ = disk.Delete(&Ctx::background(), sysMeta, tmpFormat.to_string(), DeleteOptions {
-                    Recursive: false,
-                    Immediate: false,
+                let _ = disk.delete(&Ctx::background(), sys_meta, tmp_format.to_string(), DeleteOptions {
+                    recursive: false,
+                    immediate: false,
                     ..Default::default()
                 }).await;
             });
@@ -388,11 +395,11 @@ pub(crate) async fn writeFormatErasure(disk: Option<&Arc<dyn StorageAPI>>, forma
     };
 
     // write to unique file.
-    disk.WriteAll(&Ctx::background(), sys.meta().to_string(), tmpFormat.to_string(), formatData.clone()).await?;
+    disk.write_all(&Ctx::background(), sys.meta().to_string(), tmp_format.to_string(), format_data.clone()).await?;
 
     // Rename file `uuid.json` --> `format.json`.
-    disk.RenameFile(&Ctx::background(), RenameMove { src: StoragePath::new(sys.meta().to_string(), tmpFormat.to_string()), dst: StoragePath::new(sys.meta().to_string(), formatConfigFile.to_string()) }).await?;
+    disk.rename_file(&Ctx::background(), RenameMove { src: StoragePath::new(sys.meta().to_string(), tmp_format.to_string()), dst: StoragePath::new(sys.meta().to_string(), FORMAT_CONFIG_FILE.to_string()) }).await?;
 
-    disk.SetDiskID(&format.Erasure.This);
+    disk.set_disk_id(&format.erasure.this);
     Ok(())
 }

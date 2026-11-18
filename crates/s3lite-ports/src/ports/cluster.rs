@@ -12,17 +12,16 @@ use s3lite_types::cmd::BucketInfo;
 /// One node's side of the bucket operations. `SetPools` / `GetPools` record which pools (by index) the node serves, so
 /// that the fan-out can compute a quorum per pool.
 #[async_trait]
-pub trait peerS3Client: Send + Sync {
-    async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem>;
-    async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
-    async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()>;
-    async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;
+pub trait PeerS3Client: Send + Sync {
+    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem>;
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()>;
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;
 
-    fn GetHost(&self) -> String;
-    fn SetPools(&self, p: Vec<i64>);
-    fn GetPools(&self) -> Vec<i64>;
+    fn get_host(&self) -> String;
+    fn set_pools(&self, p: Vec<i64>);
+    fn get_pools(&self) -> Vec<i64>;
 }
 
-/// Port-side name of [`peerS3Client`].
-pub use self::peerS3Client as PeerS3Client;
+

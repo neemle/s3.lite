@@ -7,18 +7,18 @@ use std::any::Any;
 // ---------------------------------------------------------------------------------------------
 // Errors
 
-pub const ValidationErrorMalformed: u32 = 1 << 0; // Token is malformed
-pub const ValidationErrorUnverifiable: u32 = 1 << 1; // Token could not be verified because of signing problems
-pub const ValidationErrorSignatureInvalid: u32 = 1 << 2; // Signature validation failed
+pub const VALIDATION_ERROR_MALFORMED: u32 = 1 << 0; // Token is malformed
+pub const VALIDATION_ERROR_UNVERIFIABLE: u32 = 1 << 1; // Token could not be verified because of signing problems
+pub const VALIDATION_ERROR_SIGNATURE_INVALID: u32 = 1 << 2; // Signature validation failed
 
 // Standard Claim validation errors
-pub const ValidationErrorAudience: u32 = 1 << 3; // AUD validation failed
-pub const ValidationErrorExpired: u32 = 1 << 4; // EXP validation failed
-pub const ValidationErrorIssuedAt: u32 = 1 << 5; // IAT validation failed
-pub const ValidationErrorIssuer: u32 = 1 << 6; // ISS validation failed
-pub const ValidationErrorNotValidYet: u32 = 1 << 7; // NBF validation failed
-pub const ValidationErrorId: u32 = 1 << 8; // JTI validation failed
-pub const ValidationErrorClaimsInvalid: u32 = 1 << 9; // Generic claims validation error
+pub const VALIDATION_ERROR_AUDIENCE: u32 = 1 << 3; // AUD validation failed
+pub const VALIDATION_ERROR_EXPIRED: u32 = 1 << 4; // EXP validation failed
+pub const VALIDATION_ERROR_ISSUED_AT: u32 = 1 << 5; // IAT validation failed
+pub const VALIDATION_ERROR_ISSUER: u32 = 1 << 6; // ISS validation failed
+pub const VALIDATION_ERROR_NOT_VALID_YET: u32 = 1 << 7; // NBF validation failed
+pub const VALIDATION_ERROR_ID: u32 = 1 << 8; // JTI validation failed
+pub const VALIDATION_ERROR_CLAIMS_INVALID: u32 = 1 << 9; // Generic claims validation error
 
 /// Simple string error used for the package level error variables.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,28 +31,28 @@ impl std::fmt::Display for JwtError {
 }
 impl std::error::Error for JwtError {}
 
-pub const ErrInvalidKey: JwtError = JwtError("key is invalid");
-pub const ErrInvalidKeyType: JwtError = JwtError("key is of invalid type");
-pub const ErrHashUnavailable: JwtError = JwtError("the requested hash function is unavailable");
-pub const ErrSignatureInvalid: JwtError = JwtError("signature is invalid");
-pub const ErrECDSAVerification: JwtError = JwtError("crypto/ecdsa: verification error");
-pub const ErrTokenExpired: JwtError = JwtError("token is expired");
+pub const ERR_INVALID_KEY: JwtError = JwtError("key is invalid");
+pub const ERR_INVALID_KEY_TYPE: JwtError = JwtError("key is of invalid type");
+pub const ERR_HASH_UNAVAILABLE: JwtError = JwtError("the requested hash function is unavailable");
+pub const ERR_SIGNATURE_INVALID: JwtError = JwtError("signature is invalid");
+pub const ERR_ECDSA_VERIFICATION: JwtError = JwtError("crypto/ecdsa: verification error");
+pub const ERR_TOKEN_EXPIRED: JwtError = JwtError("token is expired");
 
 /// A ValidationError is returned for the jwt parsing/validation failures.
 #[derive(Debug)]
 pub struct ValidationError {
     /// The error from the key function / signature check / claims validation (Go: Inner).
-    pub Inner: Option<anyhow::Error>,
+    pub inner: Option<anyhow::Error>,
     /// Bit field of ValidationError* flags.
-    pub Errors: u32,
+    pub errors: u32,
     pub text: String,
 }
 
 impl Default for ValidationError {
     fn default() -> Self {
         ValidationError {
-            Inner: None,
-            Errors: 0,
+            inner: None,
+            errors: 0,
             text: String::new(),
         }
     }
@@ -60,8 +60,8 @@ impl Default for ValidationError {
 
 impl ValidationError {
     /// Error is the implementation of the err interface.
-    pub fn Error(&self) -> String {
-        match &self.Inner {
+    pub fn error(&self) -> String {
+        match &self.inner {
             Some(inner) => inner.to_string(),
             None => {
                 if self.text != "" {
@@ -74,34 +74,34 @@ impl ValidationError {
     }
 
     /// Is checks if this ValidationError is of the supplied error (flag set).
-    pub fn Is(&self, flags: u32) -> bool {
-        self.Errors & flags != 0
+    pub fn is(&self, flags: u32) -> bool {
+        self.errors & flags != 0
     }
 
     /// valid reports whether no flags are set.
     pub fn valid(&self) -> bool {
-        self.Errors == 0
+        self.errors == 0
     }
 }
 
 impl std::fmt::Display for ValidationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.Error())
+        f.write_str(&self.error())
     }
 }
 impl std::error::Error for ValidationError {}
 
 /// NewValidationError is a helper for constructing a ValidationError with a string error message
-pub fn NewValidationError(errorText: &str, errorFlags: u32) -> ValidationError {
+pub fn new_validation_error(error_text: &str, error_flags: u32) -> ValidationError {
     ValidationError {
-        Inner: None,
-        Errors: errorFlags,
-        text: errorText.to_string(),
+        inner: None,
+        errors: error_flags,
+        text: error_text.to_string(),
     }
 }
 
-pub(super) fn vErr(text: &str, flags: u32) -> anyhow::Error {
-    anyhow::Error::new(NewValidationError(text, flags))
+pub(super) fn v_err(text: &str, flags: u32) -> anyhow::Error {
+    anyhow::Error::new(new_validation_error(text, flags))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -122,12 +122,12 @@ pub mod crypto {
 
     impl Hash {
         /// Available reports whether the given hash function is linked into the binary.
-        pub fn Available(&self) -> bool {
+        pub fn available(&self) -> bool {
             matches!(self.0, 1..=7)
         }
 
         /// Size returns the length, in bytes, of a digest resulting from the given hash function.
-        pub fn Size(&self) -> usize {
+        pub fn size(&self) -> usize {
             match self.0 {
                 1 => 20,
                 2 | 5 => 32,
@@ -138,7 +138,7 @@ pub mod crypto {
         }
 
         /// Sum hashes data.
-        pub fn Sum(&self, data: &[u8]) -> Option<Vec<u8>> {
+        pub fn sum(&self, data: &[u8]) -> Option<Vec<u8>> {
             use sha2::Digest;
             match self.0 {
                 1 => {
@@ -224,7 +224,7 @@ impl IntoKey for Box<dyn Any + Send + Sync> {
     }
 }
 
-pub(super) fn hmacKey(key: &dyn Any) -> Option<&[u8]> {
+pub(super) fn hmac_key(key: &dyn Any) -> Option<&[u8]> {
     if let Some(k) = key.downcast_ref::<Vec<u8>>() {
         return Some(k.as_slice());
     }
@@ -246,18 +246,18 @@ pub(super) fn hmacKey(key: &dyn Any) -> Option<&[u8]> {
 /// SigningMethod can be used add new methods for signing or verifying tokens.
 pub trait SigningMethod: Send + Sync {
     /// Verify returns nil if signature is valid. `signature` is the base64url encoded third segment.
-    fn Verify(&self, signingString: &str, signature: &str, key: &dyn Any) -> Result<()>;
+    fn verify(&self, signing_string: &str, signature: &str, key: &dyn Any) -> Result<()>;
     /// Sign returns the base64url encoded signature.
-    fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String>;
+    fn sign(&self, signing_string: &str, key: &dyn Any) -> Result<String>;
     /// Alg returns the alg identifier for this method (example: 'HS256').
-    fn Alg(&self) -> String;
+    fn alg(&self) -> String;
     /// Clones the method into an Arc (Go: interface values are shared).
     fn clone_arc(&self) -> Arc<dyn SigningMethod>;
 }
 
 pub(super) type SigningMethodFn = Box<dyn Fn() -> Arc<dyn SigningMethod> + Send + Sync>;
 
-pub(super) static signingMethods: LazyLock<parking_lot::RwLock<HashMap<String, SigningMethodFn>>> = LazyLock::new(|| {
+pub(super) static SIGNING_METHODS: LazyLock<parking_lot::RwLock<HashMap<String, SigningMethodFn>>> = LazyLock::new(|| {
     let mut m: HashMap<String, SigningMethodFn> = HashMap::new();
     for (name, hash) in [
         ("HS256", crypto::SHA256),
@@ -268,8 +268,8 @@ pub(super) static signingMethods: LazyLock<parking_lot::RwLock<HashMap<String, S
             name.to_string(),
             Box::new(move || {
                 Arc::new(SigningMethodHMAC {
-                    Name: name.to_string(),
-                    Hash: hash,
+                    name: name.to_string(),
+                    hash: hash,
                 }) as Arc<dyn SigningMethod>
             }),
         );
@@ -283,8 +283,8 @@ pub(super) static signingMethods: LazyLock<parking_lot::RwLock<HashMap<String, S
             name.to_string(),
             Box::new(move || {
                 Arc::new(SigningMethodRSA {
-                    Name: name.to_string(),
-                    Hash: hash,
+                    name: name.to_string(),
+                    hash: hash,
                 }) as Arc<dyn SigningMethod>
             }),
         );
@@ -298,10 +298,10 @@ pub(super) static signingMethods: LazyLock<parking_lot::RwLock<HashMap<String, S
             name.to_string(),
             Box::new(move || {
                 Arc::new(SigningMethodECDSA {
-                    Name: name.to_string(),
-                    Hash: hash,
-                    KeySize: ks,
-                    CurveBits: cb,
+                    name: name.to_string(),
+                    hash: hash,
+                    key_size: ks,
+                    curve_bits: cb,
                 }) as Arc<dyn SigningMethod>
             }),
         );
@@ -312,18 +312,18 @@ pub(super) static signingMethods: LazyLock<parking_lot::RwLock<HashMap<String, S
 
 /// RegisterSigningMethod registers the "alg" name and a factory function for signing method.
 /// This is typically done during init() in the method's implementation
-pub fn RegisterSigningMethod(alg: &str, f: SigningMethodFn) {
-    signingMethods.write().insert(alg.to_string(), f);
+pub fn register_signing_method(alg: &str, f: SigningMethodFn) {
+    SIGNING_METHODS.write().insert(alg.to_string(), f);
 }
 
 /// GetSigningMethod retrieves a signing method from an "alg" string
-pub fn GetSigningMethod(alg: &str) -> Option<Arc<dyn SigningMethod>> {
-    signingMethods.read().get(alg).map(|f| f())
+pub fn get_signing_method(alg: &str) -> Option<Arc<dyn SigningMethod>> {
+    SIGNING_METHODS.read().get(alg).map(|f| f())
 }
 
 /// GetAlgorithms returns a list of registered "alg" names
-pub fn GetAlgorithms() -> Vec<String> {
-    let mut v: Vec<String> = signingMethods.read().keys().cloned().collect();
+pub fn get_algorithms() -> Vec<String> {
+    let mut v: Vec<String> = SIGNING_METHODS.read().keys().cloned().collect();
     v.sort();
     v
 }
@@ -334,13 +334,13 @@ pub fn GetAlgorithms() -> Vec<String> {
 /// Expects key type of []byte for both signing and validation
 #[derive(Debug, Clone)]
 pub struct SigningMethodHMAC {
-    pub Name: String,
-    pub Hash: crypto::Hash,
+    pub name: String,
+    pub hash: crypto::Hash,
 }
 
-pub static SigningMethodHS512: LazyLock<SigningMethodHMAC> = LazyLock::new(|| SigningMethodHMAC {
-    Name: "HS512".to_string(),
-    Hash: crypto::SHA512,
+pub static SIGNING_METHOD_HS512: LazyLock<SigningMethodHMAC> = LazyLock::new(|| SigningMethodHMAC {
+    name: "HS512".to_string(),
+    hash: crypto::SHA512,
 });
 
 /// mac_of - the HMAC of `data` under `key` with the MAC type `M`.
@@ -351,55 +351,55 @@ fn mac_of<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], data: &[u8]) -> Vec<
     m.finalize().into_bytes().to_vec()
 }
 
-pub(super) fn hmacSum(hash: crypto::Hash, key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
+pub(super) fn hmac_sum(hash: crypto::Hash, key: &[u8], data: &[u8]) -> Result<Vec<u8>> {
     use hmac::Hmac;
     match hash {
         crypto::SHA256 => Ok(mac_of::<Hmac<sha2::Sha256>>(key, data)),
         crypto::SHA384 => Ok(mac_of::<Hmac<sha2::Sha384>>(key, data)),
         crypto::SHA512 => Ok(mac_of::<Hmac<sha2::Sha512>>(key, data)),
-        _ => Err(anyhow::Error::new(ErrHashUnavailable)),
+        _ => Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE)),
     }
 }
 
 impl SigningMethodHMAC {
-    pub fn Alg(&self) -> String {
-        self.Name.clone()
+    pub fn alg(&self) -> String {
+        self.name.clone()
     }
 }
 
 impl SigningMethod for SigningMethodHMAC {
-    fn Verify(&self, signingString: &str, signature: &str, key: &dyn Any) -> Result<()> {
-        let Some(keyBytes) = hmacKey(key) else {
-            return Err(anyhow::Error::new(ErrInvalidKeyType));
+    fn verify(&self, signing_string: &str, signature: &str, key: &dyn Any) -> Result<()> {
+        let Some(key_bytes) = hmac_key(key) else {
+            return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
         // Decode signature, for comparison
-        let sig = DecodeSegment(signature)?;
+        let sig = decode_segment(signature)?;
         // Can we use the specified hashing method?
-        if !self.Hash.Available() {
-            return Err(anyhow::Error::new(ErrHashUnavailable));
+        if !self.hash.available() {
+            return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
         }
-        let expected = hmacSum(self.Hash, keyBytes, signingString.as_bytes())?;
+        let expected = hmac_sum(self.hash, key_bytes, signing_string.as_bytes())?;
         use subtle::ConstantTimeEq;
         if sig.len() == expected.len() && bool::from(sig.ct_eq(&expected)) {
             Ok(())
         } else {
-            Err(anyhow::Error::new(ErrSignatureInvalid))
+            Err(anyhow::Error::new(ERR_SIGNATURE_INVALID))
         }
     }
 
-    fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
-        let Some(keyBytes) = hmacKey(key) else {
-            return Err(anyhow::Error::new(ErrInvalidKeyType));
+    fn sign(&self, signing_string: &str, key: &dyn Any) -> Result<String> {
+        let Some(key_bytes) = hmac_key(key) else {
+            return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
-        if !self.Hash.Available() {
-            return Err(anyhow::Error::new(ErrHashUnavailable));
+        if !self.hash.available() {
+            return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
         }
-        let sum = hmacSum(self.Hash, keyBytes, signingString.as_bytes())?;
-        Ok(EncodeSegment(&sum))
+        let sum = hmac_sum(self.hash, key_bytes, signing_string.as_bytes())?;
+        Ok(encode_segment(&sum))
     }
 
-    fn Alg(&self) -> String {
-        self.Name.clone()
+    fn alg(&self) -> String {
+        self.name.clone()
     }
 
     fn clone_arc(&self) -> Arc<dyn SigningMethod> {
@@ -413,26 +413,26 @@ impl SigningMethod for SigningMethodHMAC {
 /// Expects *rsa.PrivateKey for signing and *rsa.PublicKey for validation
 #[derive(Debug, Clone)]
 pub struct SigningMethodRSA {
-    pub Name: String,
-    pub Hash: crypto::Hash,
+    pub name: String,
+    pub hash: crypto::Hash,
 }
 
 
-pub(super) const digestInfoSHA256: [u8; 19] = [
+pub(super) const DIGEST_INFO_SHA256: [u8; 19] = [
     0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
 ];
-pub(super) const digestInfoSHA384: [u8; 19] = [
+pub(super) const DIGEST_INFO_SHA384: [u8; 19] = [
     0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02, 0x05, 0x00, 0x04, 0x30,
 ];
-pub(super) const digestInfoSHA3_256: [u8; 19] = [
+pub(super) const DIGEST_INFO_SHA3_256: [u8; 19] = [
     0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x08, 0x05, 0x00, 0x04, 0x20,
 ];
-pub(super) const digestInfoSHA3_384: [u8; 19] = [
+pub(super) const DIGEST_INFO_SHA3_384: [u8; 19] = [
     0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x09, 0x05, 0x00, 0x04, 0x30,
 ];
-pub(super) const digestInfoSHA3_512: [u8; 19] = [
+pub(super) const DIGEST_INFO_SHA3_512: [u8; 19] = [
     0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x0a, 0x05, 0x00, 0x04, 0x40,
 ];
-pub(super) const digestInfoSHA512: [u8; 19] = [
+pub(super) const DIGEST_INFO_SHA512: [u8; 19] = [
     0x30, 0x51, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03, 0x05, 0x00, 0x04, 0x40,
 ];

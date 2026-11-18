@@ -7,54 +7,54 @@ use crate::prelude::*;
 
 impl JSONPath {
     // String - returns the JSONPath representation
-    pub fn String(&self) -> String {
-        if self.pathString.borrow().is_empty() {
-            let mut parts: Vec<String> = vec![String::new(); self.PathExpr.len() + 1];
-            parts[0] = self.BaseKey.as_ref().unwrap().String();
-            for (i, pe) in self.PathExpr.iter().enumerate() {
-                parts[i + 1] = pe.String();
+    pub fn string(&self) -> String {
+        if self.path_string.borrow().is_empty() {
+            let mut parts: Vec<String> = vec![String::new(); self.path_expr.len() + 1];
+            parts[0] = self.base_key.as_ref().unwrap().string();
+            for (i, pe) in self.path_expr.iter().enumerate() {
+                parts[i + 1] = pe.string();
             }
-            *self.pathString.borrow_mut() = parts.join("");
+            *self.path_string.borrow_mut() = parts.join("");
         }
-        self.pathString.borrow().clone()
+        self.path_string.borrow().clone()
     }
 
     // StripTableAlias removes a table alias from the path. The result is also
     // cached for repeated lookups during SQL query evaluation.
-    pub(crate) fn StripTableAlias(&self, tableAlias: &str) -> Vec<Arc<JSONPathElement>> {
-        if *self.strippedTableAlias.borrow() == tableAlias {
-            return self.strippedPathExpr.borrow().clone();
+    pub(crate) fn strip_table_alias(&self, table_alias: &str) -> Vec<Arc<JSONPathElement>> {
+        if *self.stripped_table_alias.borrow() == table_alias {
+            return self.stripped_path_expr.borrow().clone();
         }
 
-        let hasTableAlias = self.BaseKey.as_ref().unwrap().String() == tableAlias
-            || self.BaseKey.as_ref().unwrap().String().to_lowercase() == baseTableName.to_lowercase();
-        let pathExpr: Vec<Arc<JSONPathElement>>;
-        if hasTableAlias {
-            pathExpr = self.PathExpr.clone();
+        let has_table_alias = self.base_key.as_ref().unwrap().string() == table_alias
+            || self.base_key.as_ref().unwrap().string().to_lowercase() == BASE_TABLE_NAME.to_lowercase();
+        let path_expr: Vec<Arc<JSONPathElement>>;
+        if has_table_alias {
+            path_expr = self.path_expr.clone();
         } else {
-            let mut pe: Vec<Arc<JSONPathElement>> = Vec::with_capacity(self.PathExpr.len() + 1);
+            let mut pe: Vec<Arc<JSONPathElement>> = Vec::with_capacity(self.path_expr.len() + 1);
             pe.push(Arc::new(JSONPathElement {
-                Key: Some(Box::new(ObjectKey { ID: self.BaseKey.clone(), ..Default::default() })),
+                key: Some(Box::new(ObjectKey { id: self.base_key.clone(), ..Default::default() })),
                 ..Default::default()
             }));
-            pe.extend(self.PathExpr.iter().cloned());
-            pathExpr = pe;
+            pe.extend(self.path_expr.iter().cloned());
+            path_expr = pe;
         }
-        *self.strippedTableAlias.borrow_mut() = tableAlias.to_string();
-        *self.strippedPathExpr.borrow_mut() = pathExpr;
-        self.strippedPathExpr.borrow().clone()
+        *self.stripped_table_alias.borrow_mut() = table_alias.to_string();
+        *self.stripped_path_expr.borrow_mut() = path_expr;
+        self.stripped_path_expr.borrow().clone()
     }
 }
 
 impl JSONPathElement {
-    pub fn String(&self) -> String {
-        if self.Key.is_some() {
-            return self.Key.as_ref().unwrap().String();
-        } else if self.Index.is_some() {
-            return format!("[{}]", self.Index.unwrap());
-        } else if self.ObjectWildcard {
+    pub fn string(&self) -> String {
+        if self.key.is_some() {
+            return self.key.as_ref().unwrap().string();
+        } else if self.index.is_some() {
+            return format!("[{}]", self.index.unwrap());
+        } else if self.object_wildcard {
             return ".*".to_string();
-        } else if self.ArrayWildcard {
+        } else if self.array_wildcard {
             return "[*]".to_string();
         }
         String::new()
@@ -63,58 +63,58 @@ impl JSONPathElement {
 
 impl Identifier {
     // String removes double quotes in quoted identifiers
-    pub fn String(&self) -> String {
-        if self.Unquoted.is_some() {
-            return self.Unquoted.as_ref().unwrap().clone();
+    pub fn string(&self) -> String {
+        if self.unquoted.is_some() {
+            return self.unquoted.as_ref().unwrap().clone();
         }
-        self.Quoted.as_ref().unwrap().0.clone()
+        self.quoted.as_ref().unwrap().0.clone()
     }
 }
 
 impl ObjectKey {
-    pub fn String(&self) -> String {
-        if self.Lit.is_some() {
-            return format!("['{}']", self.Lit.as_ref().unwrap().0);
+    pub fn string(&self) -> String {
+        if self.lit.is_some() {
+            return format!("['{}']", self.lit.as_ref().unwrap().0);
         }
-        format!(".{}", self.ID.as_ref().unwrap().String())
+        format!(".{}", self.id.as_ref().unwrap().string())
     }
 
-    pub(crate) fn keyString(&self) -> String {
-        if self.Lit.is_some() {
-            return self.Lit.as_ref().unwrap().0.clone();
+    pub(crate) fn key_string(&self) -> String {
+        if self.lit.is_some() {
+            return self.lit.as_ref().unwrap().0.clone();
         }
-        self.ID.as_ref().unwrap().String()
+        self.id.as_ref().unwrap().string()
     }
 }
 
 // getLastKeypathComponent checks if the given expression is a path
 // expression, and if so extracts the last dot separated component of
 // the path. Otherwise it returns false.
-pub(crate) fn getLastKeypathComponent(e: &Expression) -> (String, bool) {
-    if e.And.len() > 1
-        || e.And[0].Condition.len() > 1
-        || e.And[0].Condition[0].Not.is_some()
-        || e.And[0].Condition[0].Operand.as_ref().unwrap().ConditionRHS.is_some()
+pub(crate) fn get_last_keypath_component(e: &Expression) -> (String, bool) {
+    if e.and.len() > 1
+        || e.and[0].condition.len() > 1
+        || e.and[0].condition[0].not.is_some()
+        || e.and[0].condition[0].operand.as_ref().unwrap().condition_rhs.is_some()
     {
         return (String::new(), false);
     }
 
-    let operand = e.And[0].Condition[0].Operand.as_ref().unwrap().Operand.as_ref().unwrap();
-    if !operand.Right.is_empty()
-        || !operand.Left.as_ref().unwrap().Right.is_empty()
-        || operand.Left.as_ref().unwrap().Left.as_ref().unwrap().Negated.is_some()
-        || operand.Left.as_ref().unwrap().Left.as_ref().unwrap().Primary.as_ref().unwrap().JPathExpr.is_none()
+    let operand = e.and[0].condition[0].operand.as_ref().unwrap().operand.as_ref().unwrap();
+    if !operand.right.is_empty()
+        || !operand.left.as_ref().unwrap().right.is_empty()
+        || operand.left.as_ref().unwrap().left.as_ref().unwrap().negated.is_some()
+        || operand.left.as_ref().unwrap().left.as_ref().unwrap().primary.as_ref().unwrap().j_path_expr.is_none()
     {
         return (String::new(), false);
     }
 
     // Check if path expression ends in a key
-    let jpath = operand.Left.as_ref().unwrap().Left.as_ref().unwrap().Primary.as_ref().unwrap().JPathExpr.as_ref().unwrap();
-    let n = jpath.PathExpr.len();
-    if n > 0 && jpath.PathExpr[n - 1].Key.is_none() {
+    let jpath = operand.left.as_ref().unwrap().left.as_ref().unwrap().primary.as_ref().unwrap().j_path_expr.as_ref().unwrap();
+    let n = jpath.path_expr.len();
+    if n > 0 && jpath.path_expr[n - 1].key.is_none() {
         return (String::new(), false);
     }
-    let mut ps = jpath.String();
+    let mut ps = jpath.string();
     if let Some(idx) = ps.rfind('.') {
         // Get last part of path string.
         ps = ps[idx + 1..].to_string();
@@ -125,7 +125,7 @@ pub(crate) fn getLastKeypathComponent(e: &Expression) -> (String, bool) {
 impl TableExpression {
     // HasKeypath returns if the from clause has a key path -
     // e.g. S3object[*].id
-    pub(crate) fn HasKeypath(&self) -> bool {
-        self.Table.as_ref().unwrap().PathExpr.len() > 1
+    pub(crate) fn has_keypath(&self) -> bool {
+        self.table.as_ref().unwrap().path_expr.len() > 1
     }
 }

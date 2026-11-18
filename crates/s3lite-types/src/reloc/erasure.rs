@@ -4,16 +4,16 @@ use s3lite_time::Timestamp;
 use crate::prelude::*;
 use digest::DynDigest;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use s3lite_kernel::domain::kernel::global_context::GlobalContext;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_logger::internal::logger;
 use crate::reloc::replication::{
-    equals, replicationStatusesMap, versionPurgeStatusesMap, ReplicaStatus, ReplicaTimestamp, ReplicationReset,
-    ReplicationState, ReplicationStatus, ReplicationTimestamp,
+    equals, replication_statuses_map, version_purge_statuses_map, REPLICA_STATUS, REPLICA_TIMESTAMP, REPLICATION_RESET,
+    ReplicationState, REPLICATION_STATUS, REPLICATION_TIMESTAMP,
 };
-use crate::reloc::reserved::{ReservedMetadataPrefix, ReservedMetadataPrefixLower};
-use crate::cmd::storage_datatypes::{checkPartDiskNotFound, checkPartFileCorrupt, checkPartFileNotFound, checkPartSuccess, checkPartUnknown, checkPartVolumeNotFound};
+use crate::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
+use crate::cmd::storage_datatypes::{CHECK_PART_DISK_NOT_FOUND, CHECK_PART_FILE_CORRUPT, CHECK_PART_FILE_NOT_FOUND, CHECK_PART_SUCCESS, CHECK_PART_UNKNOWN, CHECK_PART_VOLUME_NOT_FOUND};
 use crate::cmd::storage_errors::StorageError;
-use s3lite_kernel::domain::kernel::miscutil::{ceilFrac, unwrapAll};
+use s3lite_kernel::domain::kernel::miscutil::{ceil_frac, unwrap_all};
 use s3lite_kernel::internal::ioutil as xioutil;
 use const_format::concatcp;
 use s3lite_bucket_rules::internal::bucket::replication;
@@ -22,26 +22,26 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
 use chrono::{TimeZone, Utc};
 use std::sync::LazyLock;
 use s3lite_msgp as msgp;
-use super::msgp_read::{readField, readMapFields};
+use super::msgp_read::{read_field, read_map_fields};
 use s3lite_admin_types as admin_types;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub const tierFVID: &str = "tier-free-versionID";
-pub const tierFVMarker: &str = "tier-free-marker";
-pub const tierSkipFVID: &str = "tier-skip-fvid";
+pub const TIER_FVID: &str = "tier-free-versionID";
+pub const TIER_FV_MARKER: &str = "tier-free-marker";
+pub const TIER_SKIP_FVID: &str = "tier-skip-fvid";
 
-pub const erasureAlgorithm: &str = "rs-vandermonde";
+pub const ERASURE_ALGORITHM: &str = "rs-vandermonde";
 
-pub static timeSentinel1970: LazyLock<Timestamp> = LazyLock::new(|| Timestamp::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
+pub static TIME_SENTINEL1970: LazyLock<Timestamp> = LazyLock::new(|| Timestamp::from_unix(0, 1).unwrap_or_default()); // 1970 used for special cases when xlmeta.version == 0
 
 // hashOrder - hashes input key to return consistent
 // hashed integer slice. Returned integer order is salted
 // with an input key. This results in consistent order.
 // NOTE: collisions are fine, we are not looking for uniqueness
 // in the slices returned.
-pub fn hashOrder(key: &str, cardinality: i64) -> Vec<usize> {
+pub fn hash_order(key: &str, cardinality: i64) -> Vec<usize> {
     if cardinality <= 0 {
         // Returns an empty int slice for cardinality < 0.
         return Vec::new();
@@ -49,9 +49,9 @@ pub fn hashOrder(key: &str, cardinality: i64) -> Vec<usize> {
 
     let cardinality = cardinality as usize;
     let mut nums: Vec<usize> = vec![0; cardinality];
-    let keyCrc = crc32fast::hash(key.as_bytes()); // crc32.Checksum(.., crc32.IEEETable)
+    let key_crc = crc32fast::hash(key.as_bytes()); // crc32.Checksum(.., crc32.IEEETable)
 
-    let start = (keyCrc % (cardinality as u32)) as usize;
+    let start = (key_crc % (cardinality as u32)) as usize;
     for i in 1..=cardinality {
         nums[i - 1] = 1 + ((start + i) % cardinality);
     }
@@ -60,7 +60,7 @@ pub fn hashOrder(key: &str, cardinality: i64) -> Vec<usize> {
 
 // objectLockRequest is one object lock that lockObjects takes.
 #[derive(Clone, Default)]
-pub struct objectLockRequest {
+pub struct ObjectLockRequest {
     pub bucket: String,
     pub object: String,
     pub write: bool,
@@ -69,23 +69,23 @@ pub struct objectLockRequest {
 // HealthOptions takes input options to return specific information
 #[derive(Clone, Debug, Default)]
 pub struct HealthOptions {
-    pub Maintenance: bool,
-    pub DeploymentType: String,
-    pub NoLogging: bool,
+    pub maintenance: bool,
+    pub deployment_type: String,
+    pub no_logging: bool,
 }
 
 // anonymous struct element type of HealthResult.ESHealth
 #[derive(Clone, Debug, Default)]
-pub struct HealthResult_ESHealth {
-    pub Maintenance: bool,
-    pub PoolID: i32,
-    pub SetID: i32,
-    pub Healthy: bool,
-    pub HealthyRead: bool,
-    pub HealthyDrives: i32,
-    pub HealingDrives: i32,
-    pub ReadQuorum: i32,
-    pub WriteQuorum: i32,
+pub struct HealthResultESHealth {
+    pub maintenance: bool,
+    pub pool_id: i32,
+    pub set_id: i32,
+    pub healthy: bool,
+    pub healthy_read: bool,
+    pub healthy_drives: i32,
+    pub healing_drives: i32,
+    pub read_quorum: i32,
+    pub write_quorum: i32,
 }
 
 // HealthResult returns the current state of the system, also
@@ -93,25 +93,25 @@ pub struct HealthResult_ESHealth {
 // was queried
 #[derive(Clone, Debug, Default)]
 pub struct HealthResult {
-    pub Healthy: bool,
-    pub HealthyRead: bool,
-    pub HealingDrives: i32,
-    pub ESHealth: Vec<HealthResult_ESHealth>,
-    pub WriteQuorum: i32,
-    pub ReadQuorum: i32,
-    pub UsingDefaults: bool,
+    pub healthy: bool,
+    pub healthy_read: bool,
+    pub healing_drives: i32,
+    pub es_health: Vec<HealthResultESHealth>,
+    pub write_quorum: i32,
+    pub read_quorum: i32,
+    pub using_defaults: bool,
 }
 
 impl HealthResult {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let mut str = String::new();
-        for (i, es) in self.ESHealth.iter().enumerate() {
+        for (i, es) in self.es_health.iter().enumerate() {
             str.push_str("(Pool: ");
-            str.push_str(&es.PoolID.to_string());
+            str.push_str(&es.pool_id.to_string());
             str.push_str(" Set: ");
-            str.push_str(&es.SetID.to_string());
+            str.push_str(&es.set_id.to_string());
             str.push_str(" Healthy: ");
-            str.push_str(&es.Healthy.to_string());
+            str.push_str(&es.healthy.to_string());
             if i == 0 {
                 str.push_str(")");
             } else {
@@ -128,142 +128,150 @@ pub type HealObjectFn = Arc<dyn Fn(String, String, String, admin_types::HealScan
 // copyObjectPlan fixes placement before a caller prepares encrypted or compressed
 // bytes. A reference can only be made in the pool holding the source version.
 #[derive(Clone, Debug, Default)]
-pub struct copyObjectPlan {
-    pub poolIdx: i32,
+pub struct CopyObjectPlan {
+    pub pool_idx: i32,
     pub rewrite: bool,
 }
 
 // multipartUploadTime is shared by stored records and continuation markers.
 // The time is part of the immutable upload ID, so a removed marker still
 // identifies the same ordering boundary.
-pub fn multipartUploadTime(uploadUUID: &str) -> Option<Timestamp> {
-    if uploadUUID.len() < 38 || uploadUUID.as_bytes()[36] != b'x' {
+pub fn multipart_upload_time(upload_uuid: &str) -> Option<Timestamp> {
+    if upload_uuid.len() < 38 || upload_uuid.as_bytes()[36] != b'x' {
         return None;
     }
-    if !uploadUUID.is_char_boundary(36) || !uploadUUID.is_char_boundary(37) {
+    if !upload_uuid.is_char_boundary(36) || !upload_uuid.is_char_boundary(37) {
         return None;
     }
-    if uuid::Uuid::parse_str(&uploadUUID[..36]).is_err() {
+    if uuid::Uuid::parse_str(&upload_uuid[..36]).is_err() {
         return None;
     }
-    let ns = uploadUUID[37..].parse::<i64>().ok()?;
-    if ns <= 0 || ns.to_string() != uploadUUID[37..] {
+    let ns = upload_uuid[37..].parse::<i64>().ok()?;
+    if ns <= 0 || ns.to_string() != upload_uuid[37..] {
         return None;
     }
     Some(Timestamp(Utc.timestamp_nanos(ns)))
 }
 
-pub fn multipartMarkerTime(uploadID: &str) -> Option<Timestamp> {
-    let b = RawURLEncoding.decode(uploadID).ok()?;
+pub fn multipart_marker_time(upload_id: &str) -> Option<Timestamp> {
+    let b = RawURLEncoding.decode(upload_id).ok()?;
     let s = String::from_utf8_lossy(&b).to_string();
-    let (_, uploadUUID) = s.split_once('.')?;
-    multipartUploadTime(uploadUUID)
+    let (_, upload_uuid) = s.split_once('.')?;
+    multipart_upload_time(upload_uuid)
 }
 
 // WalkDirOptions provides options for WalkDir operations.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct WalkDirOptions {
     // Bucket to scanner
-    pub Bucket: String,
+    #[serde(rename = "Bucket")]
+    pub bucket: String,
 
     // Directory inside the bucket.
-    pub BaseDir: String,
+    #[serde(rename = "BaseDir")]
+    pub base_dir: String,
 
     // Do a full recursive scan.
-    pub Recursive: bool,
+    #[serde(rename = "Recursive")]
+    pub recursive: bool,
 
     // ReportNotFound will return StorageError::FileNotFound if all disks reports the BaseDir cannot be found.
-    pub ReportNotFound: bool,
+    #[serde(rename = "ReportNotFound")]
+    pub report_not_found: bool,
 
     // FilterPrefix will only return results with given prefix within folder.
     // Should never contain a slash.
-    pub FilterPrefix: String,
+    #[serde(rename = "FilterPrefix")]
+    pub filter_prefix: String,
 
     // ForwardTo will forward to the given object path.
-    pub ForwardTo: String,
+    #[serde(rename = "ForwardTo")]
+    pub forward_to: String,
 
     // Limit the number of returned objects if > 0.
-    pub Limit: i32,
+    #[serde(rename = "Limit")]
+    pub limit: i32,
 
     // DiskID contains the disk ID of the disk.
     // Leave empty to not check disk ID.
-    pub DiskID: String,
+    #[serde(rename = "DiskID")]
+    pub disk_id: String,
 }
 
 impl WalkDirOptions {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 8);
-        o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, &z.Bucket);
-        o = msgp::AppendString(o, "BaseDir");
-        o = msgp::AppendString(o, &z.BaseDir);
-        o = msgp::AppendString(o, "Recursive");
-        o = msgp::AppendBool(o, *(&z.Recursive));
-        o = msgp::AppendString(o, "ReportNotFound");
-        o = msgp::AppendBool(o, *(&z.ReportNotFound));
-        o = msgp::AppendString(o, "FilterPrefix");
-        o = msgp::AppendString(o, &z.FilterPrefix);
-        o = msgp::AppendString(o, "ForwardTo");
-        o = msgp::AppendString(o, &z.ForwardTo);
-        o = msgp::AppendString(o, "Limit");
-        o = msgp::AppendInt(o, (*(&z.Limit)) as i64);
-        o = msgp::AppendString(o, "DiskID");
-        o = msgp::AppendString(o, &z.DiskID);
+        o = msgp::append_map_header(o, 8);
+        o = msgp::append_string(o, "Bucket");
+        o = msgp::append_string(o, &z.bucket);
+        o = msgp::append_string(o, "BaseDir");
+        o = msgp::append_string(o, &z.base_dir);
+        o = msgp::append_string(o, "Recursive");
+        o = msgp::append_bool(o, *(&z.recursive));
+        o = msgp::append_string(o, "ReportNotFound");
+        o = msgp::append_bool(o, *(&z.report_not_found));
+        o = msgp::append_string(o, "FilterPrefix");
+        o = msgp::append_string(o, &z.filter_prefix);
+        o = msgp::append_string(o, "ForwardTo");
+        o = msgp::append_string(o, &z.forward_to);
+        o = msgp::append_string(o, "Limit");
+        o = msgp::append_int(o, (*(&z.limit)) as i64);
+        o = msgp::append_string(o, "DiskID");
+        o = msgp::append_string(o, &z.disk_id);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        readMapFields(bts, |field, bts| match field {
-            "Bucket" => readField(bts, &["Bucket"], msgp::ReadStringBytes, |v| z.Bucket = v.into()),
-            "BaseDir" => readField(bts, &["BaseDir"], msgp::ReadStringBytes, |v| z.BaseDir = v.into()),
-            "Recursive" => readField(bts, &["Recursive"], msgp::ReadBoolBytes, |v| z.Recursive = v),
-            "ReportNotFound" => readField(bts, &["ReportNotFound"], msgp::ReadBoolBytes, |v| z.ReportNotFound = v),
-            "FilterPrefix" => readField(bts, &["FilterPrefix"], msgp::ReadStringBytes, |v| z.FilterPrefix = v.into()),
-            "ForwardTo" => readField(bts, &["ForwardTo"], msgp::ReadStringBytes, |v| z.ForwardTo = v.into()),
-            "Limit" => readField(bts, &["Limit"], msgp::ReadIntBytes, |v| z.Limit = v as _),
-            "DiskID" => readField(bts, &["DiskID"], msgp::ReadStringBytes, |v| z.DiskID = v.into()),
-            _ => msgp::Wrap(msgp::Skip(bts), &[]),
+        read_map_fields(bts, |field, bts| match field {
+            "Bucket" => read_field(bts, &["Bucket"], msgp::read_string_bytes, |v| z.bucket = v.into()),
+            "BaseDir" => read_field(bts, &["BaseDir"], msgp::read_string_bytes, |v| z.base_dir = v.into()),
+            "Recursive" => read_field(bts, &["Recursive"], msgp::read_bool_bytes, |v| z.recursive = v),
+            "ReportNotFound" => read_field(bts, &["ReportNotFound"], msgp::read_bool_bytes, |v| z.report_not_found = v),
+            "FilterPrefix" => read_field(bts, &["FilterPrefix"], msgp::read_string_bytes, |v| z.filter_prefix = v.into()),
+            "ForwardTo" => read_field(bts, &["ForwardTo"], msgp::read_string_bytes, |v| z.forward_to = v.into()),
+            "Limit" => read_field(bts, &["Limit"], msgp::read_int_bytes, |v| z.limit = v as _),
+            "DiskID" => read_field(bts, &["DiskID"], msgp::read_string_bytes, |v| z.disk_id = v.into()),
+            _ => msgp::wrap(msgp::skip(bts), &[]),
         })
     }
 }
 
-pub static xSrvHealing: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefix, "healing"));
-pub static xSrvDataMov: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefix, "data-mov"));
+pub static X_SRV_HEALING: LazyLock<String> = LazyLock::new(|| format!("{}{}", RESERVED_METADATA_PREFIX, "healing"));
+pub static X_SRV_DATA_MOV: LazyLock<String> = LazyLock::new(|| format!("{}{}", RESERVED_METADATA_PREFIX, "data-mov"));
 
 // getInternalReplicationState fetches internal replication state from the map m
-pub fn getInternalReplicationState(m: &HashMap<String, String>) -> ReplicationState {
+pub fn parse_internal_replication_state(m: &HashMap<String, String>) -> ReplicationState {
     let mut d = ReplicationState::default();
     for (k, v) in m.iter() {
-        if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)]) {
-            d.ReplicaTimeStamp = amztime::ParseReplicationTS(v).unwrap_or_default();
-        } else if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp)]) {
-            d.ReplicaTimeStamp = amztime::ParseReplicationTS(v).unwrap_or_default();
-        } else if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus)]) {
-            d.ReplicaStatus = replication::StatusType(v.clone());
-        } else if equals(k, &[&format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus)]) {
-            d.ReplicationStatusInternal = v.clone();
-            d.Targets = replicationStatusesMap(v);
-        } else if equals(k, &[VersionPurgeStatusKey]) {
-            d.VersionPurgeStatusInternal = v.clone();
-            d.PurgeTargets = versionPurgeStatusesMap(v);
-        } else if k.starts_with(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)) {
-            let arn = k.strip_prefix(&format!("{}-", format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset))).unwrap_or(k);
-            d.ResetStatusesMap.insert(arn.to_string(), v.clone());
+        if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP)]) {
+            d.replica_time_stamp = amztime::parse_replication_ts(v).unwrap_or_default();
+        } else if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_TIMESTAMP)]) {
+            d.replica_time_stamp = amztime::parse_replication_ts(v).unwrap_or_default();
+        } else if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_STATUS)]) {
+            d.replica_status = replication::StatusType(v.clone());
+        } else if equals(k, &[&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_STATUS)]) {
+            d.replication_status_internal = v.clone();
+            d.targets = replication_statuses_map(v);
+        } else if equals(k, &[VERSION_PURGE_STATUS_KEY]) {
+            d.version_purge_status_internal = v.clone();
+            d.purge_targets = version_purge_statuses_map(v);
+        } else if k.starts_with(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET)) {
+            let arn = k.strip_prefix(&format!("{}-", format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET))).unwrap_or(k);
+            d.reset_statuses_map.insert(arn.to_string(), v.clone());
         }
     }
     d
 }
 
 // VersionPurgeStatusKey denotes purge status in metadata
-pub const VersionPurgeStatusKey: &str = concatcp!(ReservedMetadataPrefixLower, "purgestatus");
+pub const VERSION_PURGE_STATUS_KEY: &str = concatcp!(RESERVED_METADATA_PREFIX_LOWER, "purgestatus");
 
 // magic HH-256 key as HH-256 hash of the first 100 decimals of π as utf-8 string with a zero key.
-pub static magicHighwayHash256Key: &[u8] = b"\x4b\xe7\x34\xfa\x8e\x23\x8a\xcd\x26\x3e\x83\xe6\xbb\x96\x85\x52\x04\x0f\x93\x5d\xa3\x9f\x44\x14\x97\xe0\x9d\x13\x22\xde\x36\xa0";
+pub static MAGIC_HIGHWAY_HASH256_KEY: &[u8] = b"\x4b\xe7\x34\xfa\x8e\x23\x8a\xcd\x26\x3e\x83\xe6\xbb\x96\x85\x52\x04\x0f\x93\x5d\xa3\x9f\x44\x14\x97\xe0\x9d\x13\x22\xde\x36\xa0";
 
 /// HighwayHash-256 keyed with `magicHighwayHash256Key`; the sum is the four little endian u64 words
 /// (the on-disk bitrot contract, pinned by `bitrotSelfTest`).
@@ -275,7 +283,7 @@ struct HighwayBitrot {
 impl HighwayBitrot {
     fn new() -> Self {
         let mut words = [0u64; 4];
-        for (w, chunk) in words.iter_mut().zip(magicHighwayHash256Key.chunks_exact(8)) {
+        for (w, chunk) in words.iter_mut().zip(MAGIC_HIGHWAY_HASH256_KEY.chunks_exact(8)) {
             *w = u64::from_le_bytes(chunk.try_into().unwrap());
         }
         HighwayBitrot { h: highway::HighwayHasher::new(highway::Key(words)) }
@@ -315,89 +323,89 @@ impl DynDigest for HighwayBitrot {
 /// block size is only needed by the bitrot self test.
 pub struct BitrotHash {
     digest: Box<dyn DynDigest + Send>,
-    blockSize: usize,
+    block_size: usize,
 }
 
 impl BitrotHash {
-    fn new(digest: Box<dyn DynDigest + Send>, blockSize: usize) -> Self {
-        BitrotHash { digest, blockSize }
+    fn new(digest: Box<dyn DynDigest + Send>, block_size: usize) -> Self {
+        BitrotHash { digest, block_size }
     }
 
     /// Write adds more data to the running hash. It never fails.
-    pub fn Write(&mut self, p: &[u8]) -> Result<usize> {
+    pub fn write_from(&mut self, p: &[u8]) -> Result<usize> {
         self.digest.update(p);
         Ok(p.len())
     }
 
     /// Sum appends the current hash to b and returns the resulting slice.
-    pub fn Sum(&self, b: &[u8]) -> Vec<u8> {
+    pub fn sum(&self, b: &[u8]) -> Vec<u8> {
         let mut out = b.to_vec();
         out.extend_from_slice(&self.digest.box_clone().finalize());
         out
     }
 
-    pub fn Reset(&mut self) {
+    pub fn reset(&mut self) {
         self.digest.reset();
     }
 
-    pub fn Size(&self) -> usize {
+    pub fn size(&self) -> usize {
         self.digest.output_size()
     }
 
-    pub fn BlockSize(&self) -> usize {
-        self.blockSize
+    pub fn block_size(&self) -> usize {
+        self.block_size
     }
 }
 
 // The hash absorbs everything written to it (`std::io::copy(&mut src, &mut hash)`).
 impl std::io::Write for BitrotHash {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        BitrotHash::Write(self, p).map_err(std::io::Error::other)
+        BitrotHash::write_from(self, p).map_err(std::io::Error::other)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
 }
 
-pub static bitrotAlgorithms: LazyLock<HashMap<BitrotAlgorithm, &'static str>> = LazyLock::new(|| {
+pub static BITROT_ALGORITHMS: LazyLock<HashMap<BitrotAlgorithm, &'static str>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     m.insert(SHA256, "sha256");
-    m.insert(BLAKE2b512, "blake2b");
-    m.insert(HighwayHash256, "highwayhash256");
-    m.insert(HighwayHash256S, "highwayhash256S");
+    m.insert(BLAKE2B512, "blake2b");
+    m.insert(HIGHWAY_HASH256, "highwayhash256");
+    m.insert(HIGHWAY_HASH256_S, "highwayhash256S");
     m
 });
 
 impl BitrotAlgorithm {
     // New returns a new hash.Hash calculating the given bitrot algorithm.
-    pub fn New(&self) -> BitrotHash {
+    pub fn new(&self) -> BitrotHash {
         let a = *self;
         if a == SHA256 {
             BitrotHash::new(Box::new(sha2::Sha256::default()), 64)
-        } else if a == BLAKE2b512 {
+        } else if a == BLAKE2B512 {
             BitrotHash::new(Box::new(blake2::Blake2b512::default()), 128)
-        } else if a == HighwayHash256 {
+        } else if a == HIGHWAY_HASH256 {
             BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
-        } else if a == HighwayHash256S {
+        } else if a == HIGHWAY_HASH256_S {
             BitrotHash::new(Box::new(HighwayBitrot::new()), 32)
         } else {
-            logger::CriticalIf(&GlobalContext, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
+            logger::critical_if(&GLOBAL_CONTEXT, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
             unreachable!() // Go returns nil here
         }
     }
 
     // Available reports whether the given algorithm is available.
-    pub fn Available(&self) -> bool {
-        bitrotAlgorithms.contains_key(self)
+    pub fn available(&self) -> bool {
+        BITROT_ALGORITHMS.contains_key(self)
     }
 
     // String returns the string identifier for a given bitrot algorithm.
     // If the algorithm is not supported String panics.
-    pub fn String(&self) -> String {
-        match bitrotAlgorithms.get(self) {
+    pub fn string(&self) -> String {
+        match BITROT_ALGORITHMS.get(self) {
             Some(name) => name.to_string(),
             None => {
-                logger::CriticalIf(&GlobalContext, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
+                logger::critical_if(&GLOBAL_CONTEXT, Some(anyhow!("Unsupported bitrot algorithm")), &[]);
                 String::new()
             }
         }
@@ -406,12 +414,12 @@ impl BitrotAlgorithm {
 
 impl std::fmt::Display for BitrotAlgorithm {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 // NewBitrotVerifier returns a new BitrotVerifier implementing the given algorithm.
-pub fn NewBitrotVerifier(algorithm: BitrotAlgorithm, checksum: Vec<u8>) -> BitrotVerifier {
+pub fn new_bitrot_verifier(algorithm: BitrotAlgorithm, checksum: Vec<u8>) -> BitrotVerifier {
     BitrotVerifier { algorithm: algorithm, sum: checksum }
 }
 
@@ -425,9 +433,9 @@ pub struct BitrotVerifier {
 // BitrotAlgorithmFromString returns a bitrot algorithm from the given string representation.
 // It returns 0 if the string representation does not match any supported algorithm.
 // The zero value of a bitrot algorithm is never supported.
-pub fn BitrotAlgorithmFromString(s: &str) -> BitrotAlgorithm {
+pub fn bitrot_algorithm_from_string(s: &str) -> BitrotAlgorithm {
     let a = BitrotAlgorithm::default();
-    for (alg, name) in bitrotAlgorithms.iter() {
+    for (alg, name) in BITROT_ALGORITHMS.iter() {
         if *name == s {
             return *alg;
         }
@@ -442,22 +450,22 @@ pub struct BitrotAlgorithm(pub u32);
 // SHA256 represents the SHA-256 hash function
 pub const SHA256: BitrotAlgorithm = BitrotAlgorithm(1 + 0);
 // HighwayHash256 represents the HighwayHash-256 hash function
-pub const HighwayHash256: BitrotAlgorithm = BitrotAlgorithm(1 + 1);
+pub const HIGHWAY_HASH256: BitrotAlgorithm = BitrotAlgorithm(1 + 1);
 // HighwayHash256S represents the Streaming HighwayHash-256 hash function
-pub const HighwayHash256S: BitrotAlgorithm = BitrotAlgorithm(1 + 2);
+pub const HIGHWAY_HASH256_S: BitrotAlgorithm = BitrotAlgorithm(1 + 2);
 // BLAKE2b512 represents the BLAKE2b-512 hash function
-pub const BLAKE2b512: BitrotAlgorithm = BitrotAlgorithm(1 + 3);
+pub const BLAKE2B512: BitrotAlgorithm = BitrotAlgorithm(1 + 3);
 
 // DefaultBitrotAlgorithm is the default algorithm used for bitrot protection.
-pub const DefaultBitrotAlgorithm: BitrotAlgorithm = HighwayHash256S;
+pub const DEFAULT_BITROT_ALGORITHM: BitrotAlgorithm = HIGHWAY_HASH256_S;
 
 impl BitrotAlgorithm {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        Ok(msgp::AppendUint(b, self.0 as u64))
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+        Ok(msgp::append_uint(b, self.0 as u64))
     }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (v, rest) = msgp::Wrap(msgp::ReadUintBytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let (v, rest) = msgp::wrap(msgp::read_uint_bytes(bts), &[])?;
         self.0 = v as u32;
         Ok(rest)
     }
@@ -466,21 +474,21 @@ impl BitrotAlgorithm {
 // ---- bitrot verification (moved from cmd::bitrot: the local drive's VerifyFile / CheckParts call it) ----
 
 // Returns the size of the file with bitrot protection
-pub fn bitrotShardFileSize(size: i64, shardSize: i64, algo: BitrotAlgorithm) -> i64 {
-    if algo != HighwayHash256S {
+pub fn bitrot_shard_file_size(size: i64, shard_size: i64, algo: BitrotAlgorithm) -> i64 {
+    if algo != HIGHWAY_HASH256_S {
         return size;
     }
-    ceilFrac(size, shardSize) * (algo.New().Size() as i64) + size
+    ceil_frac(size, shard_size) * (algo.new().size() as i64) + size
 }
 
 // hashStream feeds everything `r` yields into `h`: the number of bytes read.
-async fn hashStream<R: AsyncRead + Unpin + ?Sized>(h: &mut BitrotHash, r: &mut R, buf: &mut [u8]) -> std::io::Result<i64> {
+async fn hash_stream<R: AsyncRead + Unpin + ?Sized>(h: &mut BitrotHash, r: &mut R, buf: &mut [u8]) -> std::io::Result<i64> {
     let mut total: i64 = 0;
     loop {
         match r.read(buf).await? {
             0 => return Ok(total),
             n => {
-                let _ = h.Write(&buf[..n]); // a hash never fails to absorb bytes
+                let _ = h.write_from(&buf[..n]); // a hash never fails to absorb bytes
                 total += n as i64;
             }
         }
@@ -490,83 +498,83 @@ async fn hashStream<R: AsyncRead + Unpin + ?Sized>(h: &mut BitrotHash, r: &mut R
 // BitrotStreamSpec describes the stream `bitrotVerify` checks: the expected file size, the part and shard sizes it
 // was written with and the algorithm.
 pub struct BitrotStreamSpec {
-    pub wantSize: i64,
-    pub partSize: i64,
-    pub shardSize: i64,
+    pub want_size: i64,
+    pub part_size: i64,
+    pub shard_size: i64,
     pub algo: BitrotAlgorithm,
 }
 
 // bitrotVerify a single stream of data.
-pub async fn bitrotVerify<R: AsyncRead + Unpin + ?Sized>(r: &mut R, spec: BitrotStreamSpec, want: &[u8]) -> Result<()> {
-    if spec.algo != HighwayHash256S {
-        return bitrotVerifyWholeFile(r, spec.algo, spec.wantSize, want).await;
+pub async fn bitrot_verify<R: AsyncRead + Unpin + ?Sized>(r: &mut R, spec: BitrotStreamSpec, want: &[u8]) -> Result<()> {
+    if spec.algo != HIGHWAY_HASH256_S {
+        return bitrot_verify_whole_file(r, spec.algo, spec.want_size, want).await;
     }
 
-    let mut h = spec.algo.New();
-    let left = spec.wantSize;
+    let mut h = spec.algo.new();
+    let left = spec.want_size;
 
     // Calculate the size of the bitrot file and compare
     // it with the actual file size.
-    if left != bitrotShardFileSize(spec.partSize, spec.shardSize, spec.algo) {
+    if left != bitrot_shard_file_size(spec.part_size, spec.shard_size, spec.algo) {
         return Err(StorageError::FileCorrupt.into());
     }
 
-    let mut bufp = xioutil::ODirectPoolSmall.Get();
+    let mut bufp = xioutil::O_DIRECT_POOL_SMALL.get_value();
     // defer xioutil.ODirectPoolSmall.Put(bufp)
-    let res = bitrotVerifyShards(r, &mut h, &mut bufp, left, spec.shardSize).await;
-    xioutil::ODirectPoolSmall.Put(bufp);
+    let res = bitrot_verify_shards(r, &mut h, &mut bufp, left, spec.shard_size).await;
+    xioutil::O_DIRECT_POOL_SMALL.put(bufp);
     res
 }
 
 // bitrotVerifyWholeFile verifies a stream of a whole-file algorithm: one hash over all `wantSize` bytes.
-async fn bitrotVerifyWholeFile<R: AsyncRead + Unpin + ?Sized>(
+async fn bitrot_verify_whole_file<R: AsyncRead + Unpin + ?Sized>(
     r: &mut R,
     algo: BitrotAlgorithm,
-    wantSize: i64,
+    want_size: i64,
     want: &[u8],
 ) -> Result<()> {
-    let mut h = algo.New();
-    match hashStream(&mut h, r, &mut vec![0u8; 32 * 1024]).await {
-        Ok(n) if n == wantSize => {}
+    let mut h = algo.new();
+    match hash_stream(&mut h, r, &mut vec![0u8; 32 * 1024]).await {
+        Ok(n) if n == want_size => {}
         _ => {
             // Premature failure in reading the object, file is corrupt.
             return Err(StorageError::FileCorrupt.into());
         }
     }
-    if h.Sum(&[]) != want {
+    if h.sum(&[]) != want {
         return Err(StorageError::FileCorrupt.into());
     }
     Ok(())
 }
 
 // bitrotVerifyShards verifies a streaming-bitrot stream: every shard is preceded by its hash.
-async fn bitrotVerifyShards<R: AsyncRead + Unpin + ?Sized>(
+async fn bitrot_verify_shards<R: AsyncRead + Unpin + ?Sized>(
     r: &mut R,
     h: &mut BitrotHash,
     bufp: &mut [u8],
     mut left: i64,
-    mut shardSize: i64,
+    mut shard_size: i64,
 ) -> Result<()> {
-    let mut hashBuf = vec![0u8; h.Size()];
+    let mut hash_buf = vec![0u8; h.size()];
     while left > 0 {
         // Read expected hash...
-        h.Reset();
+        h.reset();
         // Read's failing for an object of the right size means the file is corrupt.
-        r.read_exact(&mut hashBuf).await?;
-        let n = hashBuf.len();
+        r.read_exact(&mut hash_buf).await?;
+        let n = hash_buf.len();
         // Subtract hash length..
         left -= n as i64;
-        if left < shardSize {
-            shardSize = left;
+        if left < shard_size {
+            shard_size = left;
         }
 
-        let Ok(read) = hashStream(h, &mut (&mut *r).take(shardSize.max(0) as u64), bufp).await else {
+        let Ok(read) = hash_stream(h, &mut (&mut *r).take(shard_size.max(0) as u64), bufp).await else {
             // Read's failed for object with right size, at different offsets.
             return Err(StorageError::FileCorrupt.into());
         };
 
         left -= read;
-        if h.Sum(&[]) != hashBuf[..n] {
+        if h.sum(&[]) != hash_buf[..n] {
             return Err(StorageError::FileCorrupt.into());
         }
     }
@@ -574,22 +582,22 @@ async fn bitrotVerifyShards<R: AsyncRead + Unpin + ?Sized>(
 }
 
 // Convert verify or check parts returned error to integer representation
-pub fn convPartErrToInt(err: Option<&Error>) -> i32 {
-    let err = err.map(unwrapAll);
+pub fn conv_part_err_to_int(err: Option<&Error>) -> i32 {
+    let err = err.map(unwrap_all);
     match err {
-        None => checkPartSuccess,
+        None => CHECK_PART_SUCCESS,
         Some(err) => {
             let s = err.to_string();
             if s == StorageError::FileNotFound.to_string() || s == StorageError::FileVersionNotFound.to_string() {
-                checkPartFileNotFound
+                CHECK_PART_FILE_NOT_FOUND
             } else if s == StorageError::FileCorrupt.to_string() {
-                checkPartFileCorrupt
+                CHECK_PART_FILE_CORRUPT
             } else if s == StorageError::VolumeNotFound.to_string() {
-                checkPartVolumeNotFound
+                CHECK_PART_VOLUME_NOT_FOUND
             } else if s == StorageError::DiskNotFound.to_string() {
-                checkPartDiskNotFound
+                CHECK_PART_DISK_NOT_FOUND
             } else {
-                checkPartUnknown
+                CHECK_PART_UNKNOWN
             }
         }
     }

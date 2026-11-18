@@ -3,31 +3,31 @@
 use crate::prelude::*;
 
 /// Predefined errors
-pub(crate) const ErrSyntax: DecoderError = DecoderError { msg: "invalid character", context: String::new(), pos: [0, 0], atChar: 0, readerErr: None };
-pub(crate) const ErrUnexpectedEOF: DecoderError = DecoderError { msg: "unexpected end of JSON input", context: String::new(), pos: [0, 0], atChar: 0, readerErr: None };
-pub(crate) const ErrMaxDepth: DecoderError = DecoderError { msg: "maximum recursion depth exceeded", context: String::new(), pos: [0, 0], atChar: 0, readerErr: None };
+pub(crate) const ERR_SYNTAX: DecoderError = DecoderError { msg: "invalid character", context: String::new(), pos: [0, 0], at_char: 0, reader_err: None };
+pub(crate) const ERR_UNEXPECTED_EOF: DecoderError = DecoderError { msg: "unexpected end of JSON input", context: String::new(), pos: [0, 0], at_char: 0, reader_err: None };
+pub(crate) const ERR_MAX_DEPTH: DecoderError = DecoderError { msg: "maximum recursion depth exceeded", context: String::new(), pos: [0, 0], at_char: 0, reader_err: None };
 
 /// line number, byte offset where error occurred
-pub(crate) type errPos = [isize; 2];
+pub(crate) type ErrPos = [isize; 2];
 
 /// DecoderError contains a detailed decoding error.
 #[derive(Debug, Clone)]
 pub(crate) struct DecoderError {
     pub msg: &'static str,   // description of error
     pub context: String,     // additional error context
-    pub pos: errPos,
-    pub atChar: u8,
-    pub readerErr: Option<std::sync::Arc<Error>>, // underlying reader error, if any
+    pub pos: ErrPos,
+    pub at_char: u8,
+    pub reader_err: Option<std::sync::Arc<Error>>, // underlying reader error, if any
 }
 
 impl DecoderError {
 
     /// Error returns a string representation of the error.
-    pub fn Error(&self) -> String {
-        let loc = format!("{} [{},{}]", quoteChar(self.atChar), self.pos[0], self.pos[1]);
+    pub fn error(&self) -> String {
+        let loc = format!("{} [{},{}]", quote_char(self.at_char), self.pos[0], self.pos[1]);
         let mut s = format!("{} {}: {}", self.msg, self.context, loc);
-        if let Some(readerErr) = &self.readerErr {
-            s += &("\nreader error: ".to_string() + &readerErr.to_string());
+        if let Some(reader_err) = &self.reader_err {
+            s += &("\nreader error: ".to_string() + &reader_err.to_string());
         }
         s
     }
@@ -35,14 +35,14 @@ impl DecoderError {
 
 impl std::fmt::Display for DecoderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
 impl std::error::Error for DecoderError {}
 
 /// quoteChar formats c as a quoted character literal
-pub(crate) fn quoteChar(c: u8) -> String {
+pub(crate) fn quote_char(c: u8) -> String {
     // special cases - different from quoted strings
     if c == b'\'' {
         return "'\\''".to_string();
@@ -53,12 +53,12 @@ pub(crate) fn quoteChar(c: u8) -> String {
 
     // use quoted string with different quotation marks
     // strconv.Quote(string(c)): string(byte) is the rune U+00XX
-    let s = strconvQuote(c);
+    let s = strconv_quote(c);
     format!("'{}'", &s[1..s.len() - 1])
 }
 
 /// strconv.Quote for a single rune in the Latin-1 range
-fn strconvQuote(c: u8) -> String {
+fn strconv_quote(c: u8) -> String {
     let body = match c {
         0x07 => "\\a".to_string(),
         0x08 => "\\b".to_string(),

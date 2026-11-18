@@ -16,36 +16,36 @@ use super::*;
 
 impl IAMSys {
     /// Starts the watcher of the IAM config changes (iamStorageWatcher); supervised, a panic restarts the watch.
-    pub(crate) fn startIAMWatcher(self: &Arc<Self>, ctx: &Ctx) {
-        let watcher = self.store().IAMStorageAPI.clone().as_watcher();
+    pub(crate) fn start_iam_watcher(self: &Arc<Self>, ctx: &Ctx) {
+        let watcher = self.store().iam_storage_api.clone().as_watcher();
         let Some(watcher) = watcher else { return };
         let (sys, ctx) = (self.clone(), ctx.clone());
         spawn_supervised("IAM config watcher", ctx.to_token(), move || {
             let (sys, ctx, watcher) = (sys.clone(), ctx.clone(), watcher.clone());
-            async move { sys.watchIAMConfig(&ctx, watcher).await }
+            async move { sys.watch_iam_config(&ctx, watcher).await }
         });
     }
 
-    async fn watchIAMConfig(&self, ctx: &Ctx, watcher: Arc<dyn IamConfigWatcher>) {
-        let mut ch = watcher.watch(ctx, iamConfigPrefix);
+    async fn watch_iam_config(&self, ctx: &Ctx, watcher: Arc<dyn IamConfigWatcher>) {
+        let mut ch = watcher.watch(ctx, IAM_CONFIG_PREFIX);
         while let Some(event) = ch.recv().await {
-            if let Err(err) = self.loadWatchedEvent(ctx, event).await {
+            if let Err(err) = self.load_watched_event(ctx, event).await {
                 // we simply log errors
-                iamLogIf(ctx, Some(&anyhow!("Failure in loading watch event: {err}")), &[logger::WarningKind]);
+                iam_log_if(ctx, Some(&anyhow!("Failure in loading watch event: {err}")), &[logger::WARNING_KIND]);
             }
         }
     }
 
     /// Starts the periodic IAM refresh, supervised: a panic restarts the loop.
-    pub(crate) fn startIAMRefresh(self: &Arc<Self>, ctx: &Ctx, refreshInterval: Duration) {
+    pub(crate) fn start_iam_refresh(self: &Arc<Self>, ctx: &Ctx, refresh_interval: Duration) {
         let (sys, c) = (self.clone(), ctx.clone());
         spawn_supervised("IAM periodic refresh", ctx.to_token(), move || {
             let (sys, c) = (sys.clone(), c.clone());
-            async move { sys.periodicRoutines(&c, refreshInterval).await }
+            async move { sys.periodic_routines(&c, refresh_interval).await }
         });
     }
 
-    pub(crate) async fn periodicRoutines(self: &Arc<Self>, ctx: &Ctx, baseInterval: Duration) {
+    pub(crate) async fn periodic_routines(self: &Arc<Self>, ctx: &Ctx, base_interval: Duration) {
 
         use rand::SeedableRng;
         let mut r = rand::rngs::StdRng::seed_from_u64(SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64);
@@ -59,46 +59,46 @@ impl IAMSys {
         //    - if baseInterval=10s, then 5s <= waitInterval() < 15s
         //
         //    - if baseInterval=10m, then 5m <= waitInterval() < 15m
-        let mut waitInterval = move || -> Duration {
+        let mut wait_interval = move || -> Duration {
             // Calculate a random value such that 0 <= value < baseInterval
-            let randAmt = Duration::from_secs_f64(r.random::<f64>() * baseInterval.as_secs_f64());
-            baseInterval / 2 + randAmt
+            let rand_amt = Duration::from_secs_f64(r.random::<f64>() * base_interval.as_secs_f64());
+            base_interval / 2 + rand_amt
         };
 
-        let mut timer = Box::pin(tokio::time::sleep(waitInterval()));
+        let mut timer = Box::pin(tokio::time::sleep(wait_interval()));
 
-        let mut lastPurgeHour: i64 = -1;
+        let mut last_purge_hour: i64 = -1;
         loop {
             tokio::select! {
                 _ = &mut timer => {
                     // Load all IAM items (except STS creds) periodically.
-                    let refreshStart = std::time::Instant::now();
-                    let refreshStartWall: Timestamp = Timestamp::now();
-                    match self.Load(ctx, false).await { Err(err) => {
-                        iamLogIf(ctx, Some(&anyhow!("Failure in periodic refresh for IAM (duration: {:?}): {}", refreshStart.elapsed(), err)), &[logger::WarningKind]);
+                    let refresh_start = std::time::Instant::now();
+                    let refresh_start_wall: Timestamp = Timestamp::now();
+                    match self.load(ctx, false).await { Err(err) => {
+                        iam_log_if(ctx, Some(&anyhow!("Failure in periodic refresh for IAM (duration: {:?}): {}", refresh_start.elapsed(), err)), &[logger::WARNING_KIND]);
                     } _ => {
-                        let took = refreshStart.elapsed().as_secs_f64();
-                        if took > maxDurationSecondsForLog {
+                        let took = refresh_start.elapsed().as_secs_f64();
+                        if took > MAX_DURATION_SECONDS_FOR_LOG {
                             // Log if we took a lot of time to load.
-                            logger::Info("IAM refresh took (duration: %.2fs)", &[&format!("{took:.2}")]);
+                            logger::info("IAM refresh took (duration: %.2fs)", &[&format!("{took:.2}")]);
                         }
                     }}
 
                     // Run purge routines once in each hour.
-                    if refreshStartWall.hour() as i64 != lastPurgeHour {
-                        lastPurgeHour = refreshStartWall.hour() as i64;
+                    if refresh_start_wall.hour() as i64 != last_purge_hour {
+                        last_purge_hour = refresh_start_wall.hour() as i64;
                         // Poll and remove accounts for those users who were removed
                         // from LDAP/OpenID.
-                        if self.LDAPConfig.read().Enabled() {
-                            self.purgeExpiredCredentialsForLDAP(ctx).await;
-                            self.updateGroupMembershipsForLDAP(ctx).await;
+                        if self.ldap_config.read().enabled() {
+                            self.purge_expired_credentials_for_ldap(ctx).await;
+                            self.update_group_memberships_for_ldap(ctx).await;
                         }
-                        if self.OpenIDConfig.read().ProviderEnabled() {
-                            self.purgeExpiredCredentialsForExternalSSO(ctx).await;
+                        if self.open_id_config.read().provider_enabled() {
+                            self.purge_expired_credentials_for_external_sso(ctx).await;
                         }
                     }
 
-                    timer.as_mut().reset(tokio::time::Instant::now() + waitInterval());
+                    timer.as_mut().reset(tokio::time::Instant::now() + wait_interval());
                 }
                 _ = ctx.cancelled() => {
                     return;
@@ -108,128 +108,128 @@ impl IAMSys {
     }
 
     // Prints IAM role ARNs.
-    pub(crate) fn printIAMRoles(&self) {
-        if self.rolesMap.read().is_empty() {
+    pub(crate) fn print_iam_roles(&self) {
+        if self.roles_map.read().is_empty() {
             return;
         }
         let mut arns: Vec<String> = Vec::new();
-        for arn in self.rolesMap.read().keys() {
-            arns.push(arn.String());
+        for arn in self.roles_map.read().keys() {
+            arns.push(arn.string());
         }
         arns.sort();
         let mut msgs: Vec<String> = Vec::with_capacity(arns.len());
         for arn in arns.iter() {
-            msgs.push(color::Bold(arn));
+            msgs.push(color::bold(arn));
         }
 
-        logger::Info(&format!("{} {}", color::Blue("IAM Roles:"), msgs.join(" ")), &[]);
+        logger::info(&format!("{} {}", color::blue("IAM Roles:"), msgs.join(" ")), &[]);
     }
 
     // HasWatcher - returns if the IAM system has a watcher to be notified of
     // changes.
-    pub(crate) fn HasWatcher(&self) -> bool {
-        self.store().HasWatcher()
+    pub(crate) fn has_watcher(&self) -> bool {
+        self.store().has_watcher()
     }
 
-    pub(crate) async fn loadWatchedEvent(&self, ctx: &Ctx, event: iamWatchEvent) -> Result<()> {
-        let usersPrefix = event.keyPath.starts_with(iamConfigUsersPrefix);
-        let groupsPrefix = event.keyPath.starts_with(iamConfigGroupsPrefix);
-        let stsPrefix = event.keyPath.starts_with(iamConfigSTSPrefix);
-        let svcPrefix = event.keyPath.starts_with(iamConfigServiceAccountsPrefix);
-        let policyPrefix = event.keyPath.starts_with(iamConfigPoliciesPrefix);
-        let policyDBUsersPrefix = event.keyPath.starts_with(iamConfigPolicyDBUsersPrefix);
-        let policyDBSTSUsersPrefix = event.keyPath.starts_with(iamConfigPolicyDBSTSUsersPrefix);
-        let policyDBGroupsPrefix = event.keyPath.starts_with(iamConfigPolicyDBGroupsPrefix);
+    pub(crate) async fn load_watched_event(&self, ctx: &Ctx, event: IamWatchEvent) -> Result<()> {
+        let users_prefix = event.key_path.starts_with(IAM_CONFIG_USERS_PREFIX);
+        let groups_prefix = event.key_path.starts_with(IAM_CONFIG_GROUPS_PREFIX);
+        let sts_prefix = event.key_path.starts_with(IAM_CONFIG_STS_PREFIX);
+        let svc_prefix = event.key_path.starts_with(IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX);
+        let policy_prefix = event.key_path.starts_with(IAM_CONFIG_POLICIES_PREFIX);
+        let policy_db_users_prefix = event.key_path.starts_with(IAM_CONFIG_POLICY_DB_USERS_PREFIX);
+        let policy_dbsts_users_prefix = event.key_path.starts_with(IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX);
+        let policy_db_groups_prefix = event.key_path.starts_with(IAM_CONFIG_POLICY_DB_GROUPS_PREFIX);
 
-        let ctx = ctx.with_timeout(defaultContextTimeout); let cancel = ctx.clone();
+        let ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT); let cancel = ctx.clone();
         let _cancel = scopeguard::guard((), |_| cancel.cancel());
         let ctx = &ctx;
 
         let mut err: Result<()> = Ok(());
-        if usersPrefix {
-            let accessKey = pathx::dir(event.keyPath.strip_prefix(iamConfigUsersPrefix).unwrap_or(&event.keyPath));
-            err = self.store().UserNotificationHandler(ctx, &accessKey, regUser).await;
-        } else if stsPrefix {
-            let accessKey = pathx::dir(event.keyPath.strip_prefix(iamConfigSTSPrefix).unwrap_or(&event.keyPath));
-            err = self.store().UserNotificationHandler(ctx, &accessKey, stsUser).await;
-        } else if svcPrefix {
-            let accessKey = pathx::dir(event.keyPath.strip_prefix(iamConfigServiceAccountsPrefix).unwrap_or(&event.keyPath));
-            err = self.store().UserNotificationHandler(ctx, &accessKey, svcUser).await;
-        } else if groupsPrefix {
-            let group = pathx::dir(event.keyPath.strip_prefix(iamConfigGroupsPrefix).unwrap_or(&event.keyPath));
-            err = self.store().GroupNotificationHandler(ctx, &group).await;
-        } else if policyPrefix {
-            let policyName = pathx::dir(event.keyPath.strip_prefix(iamConfigPoliciesPrefix).unwrap_or(&event.keyPath));
-            err = self.store().PolicyNotificationHandler(ctx, &policyName).await;
-        } else if policyDBUsersPrefix {
-            let policyMapFile = event.keyPath.strip_prefix(iamConfigPolicyDBUsersPrefix).unwrap_or(&event.keyPath);
-            let user = policyMapFile.strip_suffix(".json").unwrap_or(policyMapFile);
-            err = self.store().PolicyMappingNotificationHandler(ctx, user, false, regUser).await;
-        } else if policyDBSTSUsersPrefix {
-            let policyMapFile = event.keyPath.strip_prefix(iamConfigPolicyDBSTSUsersPrefix).unwrap_or(&event.keyPath);
-            let user = policyMapFile.strip_suffix(".json").unwrap_or(policyMapFile);
-            err = self.store().PolicyMappingNotificationHandler(ctx, user, false, stsUser).await;
-        } else if policyDBGroupsPrefix {
-            let policyMapFile = event.keyPath.strip_prefix(iamConfigPolicyDBGroupsPrefix).unwrap_or(&event.keyPath);
-            let user = policyMapFile.strip_suffix(".json").unwrap_or(policyMapFile);
-            err = self.store().PolicyMappingNotificationHandler(ctx, user, true, regUser).await;
+        if users_prefix {
+            let access_key = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_USERS_PREFIX).unwrap_or(&event.key_path));
+            err = self.store().user_notification_handler(ctx, &access_key, REG_USER).await;
+        } else if sts_prefix {
+            let access_key = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_STS_PREFIX).unwrap_or(&event.key_path));
+            err = self.store().user_notification_handler(ctx, &access_key, STS_USER).await;
+        } else if svc_prefix {
+            let access_key = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX).unwrap_or(&event.key_path));
+            err = self.store().user_notification_handler(ctx, &access_key, SVC_USER).await;
+        } else if groups_prefix {
+            let group = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_GROUPS_PREFIX).unwrap_or(&event.key_path));
+            err = self.store().group_notification_handler(ctx, &group).await;
+        } else if policy_prefix {
+            let policy_name = pathx::dir(event.key_path.strip_prefix(IAM_CONFIG_POLICIES_PREFIX).unwrap_or(&event.key_path));
+            err = self.store().policy_notification_handler(ctx, &policy_name).await;
+        } else if policy_db_users_prefix {
+            let policy_map_file = event.key_path.strip_prefix(IAM_CONFIG_POLICY_DB_USERS_PREFIX).unwrap_or(&event.key_path);
+            let user = policy_map_file.strip_suffix(".json").unwrap_or(policy_map_file);
+            err = self.store().policy_mapping_notification_handler(ctx, user, false, REG_USER).await;
+        } else if policy_dbsts_users_prefix {
+            let policy_map_file = event.key_path.strip_prefix(IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX).unwrap_or(&event.key_path);
+            let user = policy_map_file.strip_suffix(".json").unwrap_or(policy_map_file);
+            err = self.store().policy_mapping_notification_handler(ctx, user, false, STS_USER).await;
+        } else if policy_db_groups_prefix {
+            let policy_map_file = event.key_path.strip_prefix(IAM_CONFIG_POLICY_DB_GROUPS_PREFIX).unwrap_or(&event.key_path);
+            let user = policy_map_file.strip_suffix(".json").unwrap_or(policy_map_file);
+            err = self.store().policy_mapping_notification_handler(ctx, user, true, REG_USER).await;
         }
         err
     }
 
     // GetRolePolicy - returns policies associated with a role ARN.
-    pub fn GetRolePolicy(&self, arnStr: &str) -> Result<(arn::ARN, String)> {
-        let roleArn = match arn::Parse(arnStr) {
+    pub fn get_role_policy(&self, arn_str: &str) -> Result<(arn::ARN, String)> {
+        let role_arn = match arn::parse_text(arn_str) {
             Ok(a) => a,
             Err(err) => return Err(anyhow!("RoleARN parse err: {err}")),
         };
-        let rolePolicy = match self.rolesMap.read().get(&roleArn) {
+        let role_policy = match self.roles_map.read().get(&role_arn) {
             Some(p) => p.clone(),
-            None => return Err(anyhow!("RoleARN {arnStr} is not defined.")),
+            None => return Err(anyhow!("RoleARN {arn_str} is not defined.")),
         };
-        Ok((roleArn, rolePolicy))
+        Ok((role_arn, role_policy))
     }
 
     // DeletePolicy - deletes a canned policy from backend. `notifyPeers` is true
     // whenever this is called via the API. It is false when called via a
     // notification from another peer. This is to avoid infinite loops.
-    pub async fn DeletePolicy(&self, ctx: &Ctx, policyName: &str, notifyPeers: bool) -> Result<()> {
-        if !self.Initialized() {
+    pub async fn delete_policy(&self, ctx: &Ctx, policy_name: &str, notify_peers: bool) -> Result<()> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let (_, replicated) = iamReplicationTime(ctx);
-        if !replicated && notifyPeers {
-            for v in policy::DefaultPolicies.iter() {
-                if v.Name == policyName {
+        let (_, replicated) = iam_replication_time(ctx);
+        if !replicated && notify_peers {
+            for v in policy::DEFAULT_POLICIES.iter() {
+                if v.name == policy_name {
                     let err: Result<()>;
-                    let iamStore = self.store();
-                    if let Some(objectStore) = iamStore.IAMStorageAPI.as_any().downcast_ref::<IAMObjectStore>() {
-                        err = checkConfig(ctx, objectStore.objAPI.as_ref().unwrap().as_ref(), &getPolicyDocPath(policyName)).await;
+                    let iam_store = self.store();
+                    if let Some(object_store) = iam_store.iam_storage_api.as_any().downcast_ref::<IAMObjectStore>() {
+                        err = check_config(ctx, object_store.obj_api.as_ref().unwrap().as_ref(), &get_policy_doc_path(policy_name)).await;
                     } else {
-                        let mut r = iamRevision::default();
-                        err = self.store().loadIAMConfig(ctx, &mut r, &getPolicyDocPath(policyName)).await;
+                        let mut r = IamRevision::default();
+                        err = self.store().load_iam_config(ctx, &mut r, &get_policy_doc_path(policy_name)).await;
                     }
                     if let Err(e) = &err
                         && s3lite_errkit::has(e, &ConfigError::NotFound) {
-                            return Err(anyhow!("inbuilt policy `{policyName}` not allowed to be deleted"));
+                            return Err(anyhow!("inbuilt policy `{policy_name}` not allowed to be deleted"));
                         }
                     err?;
                 }
             }
         }
 
-        self.store().DeletePolicy(ctx, policyName, !notifyPeers).await?;
+        self.store().delete_policy(ctx, policy_name, !notify_peers).await?;
 
-        if !notifyPeers || self.HasWatcher() {
+        if !notify_peers || self.has_watcher() {
             return Ok(());
         }
 
         // Notify all other s3.lite peers to delete policy
-        for nerr in self.auth.notify.notification_sys.DeletePolicy(ctx, policyName).await.iter() {
-            if let Some(e) = &nerr.Err {
-                logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
-                iamLogIf(ctx, Some(e), &[]);
+        for nerr in self.auth.notify.notification_sys.delete_policy(ctx, policy_name).await.iter() {
+            if let Some(e) = &nerr.err {
+                logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
+                iam_log_if(ctx, Some(e), &[]);
             }
         }
 
@@ -237,117 +237,117 @@ impl IAMSys {
     }
 
     // InfoPolicy - returns the policy definition with some metadata.
-    pub fn InfoPolicy(&self, policyName: &str) -> Result<admin_types::PolicyInfo> {
-        if !self.Initialized() {
+    pub fn info_policy(&self, policy_name: &str) -> Result<admin_types::PolicyInfo> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let d = self.store().GetPolicyDoc(policyName)?;
+        let d = self.store().get_policy_doc(policy_name)?;
 
-        let pdata = serde_json::to_vec(&d.Policy)?;
+        let pdata = serde_json::to_vec(&d.policy)?;
 
         Ok(admin_types::PolicyInfo {
-            PolicyName: policyName.to_string(),
-            Policy: pdata,
-            CreateDate: d.CreateDate,
-            UpdateDate: d.UpdateDate,
+            policy_name: policy_name.to_string(),
+            policy: pdata,
+            create_date: d.create_date,
+            update_date: d.update_date,
         })
     }
 
     // ListPolicies - lists all canned policies.
-    pub async fn ListPolicies(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, policy::Policy>> {
-        if !self.Initialized() {
+    pub async fn list_policies(&self, ctx: &Ctx, bucket_name: &str) -> Result<HashMap<String, policy::Policy>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        self.store().ListPolicies(ctx, bucketName).await
+        self.store().list_policies(ctx, bucket_name).await
     }
 
     // ListPolicyDocs - lists all canned policy docs.
-    pub(crate) async fn ListPolicyDocs(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
-        if !self.Initialized() {
+    pub(crate) async fn list_policy_docs(&self, ctx: &Ctx, bucket_name: &str) -> Result<HashMap<String, PolicyDoc>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        self.store().ListPolicyDocs(ctx, bucketName).await
+        self.store().list_policy_docs(ctx, bucket_name).await
     }
 
     // SetPolicy - sets a new named policy.
-    pub async fn SetPolicy(&self, ctx: &Ctx, policyName: &str, p: policy::Policy) -> Result<Timestamp> {
-        if !self.Initialized() {
+    pub async fn set_policy(&self, ctx: &Ctx, policy_name: &str, p: policy::Policy) -> Result<Timestamp> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let updatedAt = self.store().SetPolicy(ctx, policyName, p).await?;
+        let updated_at = self.store().set_policy(ctx, policy_name, p).await?;
 
-        if !self.HasWatcher() {
+        if !self.has_watcher() {
             // Notify all other s3.lite peers to reload policy
-            for nerr in self.auth.notify.notification_sys.LoadPolicy(ctx, policyName).await.iter() {
-                if let Some(e) = &nerr.Err {
-                    logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
-                    iamLogIf(ctx, Some(e), &[]);
+            for nerr in self.auth.notify.notification_sys.load_policy(ctx, policy_name).await.iter() {
+                if let Some(e) = &nerr.err {
+                    logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
+                    iam_log_if(ctx, Some(e), &[]);
                 }
             }
         }
-        Ok(updatedAt)
+        Ok(updated_at)
     }
 
     // RevokeTokens - revokes all STS tokens, or those of specified type, for a user
     // If `tokenRevokeType` is empty, all tokens are revoked.
-    pub async fn RevokeTokens(&self, ctx: &Ctx, accessKey: &str, tokenRevokeType: &str) -> Result<()> {
-        if !self.Initialized() {
+    pub async fn revoke_tokens(&self, ctx: &Ctx, access_key: &str, token_revoke_type: &str) -> Result<()> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
         // TODO(compile): store.RevokeTokens returns Result<Vec<String>>, so the committed keys of a partially failed revocation are not available.
-        let (keys, err) = match self.store().RevokeTokens(ctx, accessKey, tokenRevokeType).await {
+        let (keys, err) = match self.store().revoke_tokens(ctx, access_key, token_revoke_type).await {
             Ok(keys) => (keys, None),
             Err(e) => (Vec::new(), Some(e)),
         };
         // Publish every committed tombstone even if another token failed to save.
         for key in keys.iter() {
-            self.notifyForUser(ctx, key, true).await;
+            self.notify_for_user(ctx, key, true).await;
             // Offline peers recover this same record through IAM deletion healing.
-            let e = self.auth.repl.site_replication_sys.IAMChangeHook(admin_types::SRIAMItem { Type: iamSTSDeleteType.to_string(), Name: key.to_string(), ..Default::default() }).await;
-            iamLogIf(ctx, e.err().as_ref(), &[]);
+            let e = self.auth.repl.site_replication_sys.iam_change_hook(admin_types::SRIAMItem { type_: IAM_STS_DELETE_TYPE.to_string(), name: key.to_string(), ..Default::default() }).await;
+            iam_log_if(ctx, e.err().as_ref(), &[]);
         }
         err.map_or(Ok(()), Err)
     }
 
     // DeleteUser - delete user (only for long-term users not STS users).
-    pub async fn DeleteUser(&self, ctx: &Ctx, accessKey: &str, notifyPeers: bool) -> Result<()> {
-        if !self.Initialized() {
+    pub async fn delete_user(&self, ctx: &Ctx, access_key: &str, notify_peers: bool) -> Result<()> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let err = self.store().DeleteUser(ctx, accessKey, regUser).await;
-        let mut hasCleanupErr = false;
+        let err = self.store().delete_user(ctx, access_key, REG_USER).await;
+        let mut has_cleanup_err = false;
         let mut retained = match &err {
             Err(e) => s3lite_errkit::has(e, &IamRevisionError::RevocationRetained),
             Ok(_) => false,
         };
         if let Err(e) = &err {
-            if let Some(c) = s3lite_errkit::find::<_, iamCommittedCleanupError>(&e) {
-                hasCleanupErr = true;
+            if let Some(c) = s3lite_errkit::find::<_, IamCommittedCleanupError>(&e) {
+                has_cleanup_err = true;
                 retained = c.retained;
             } else if !retained {
                 return err;
             }
         }
         // Publish the committed state even when dependent cleanup must be retried.
-        if notifyPeers && !self.HasWatcher() {
+        if notify_peers && !self.has_watcher() {
             if retained {
-                self.notifyForUser(ctx, accessKey, false).await;
+                self.notify_for_user(ctx, access_key, false).await;
             } else {
-                for nerr in self.auth.notify.notification_sys.DeleteUser(ctx, accessKey).await.iter() {
-                    if let Some(e) = &nerr.Err {
-                        logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
-                        iamLogIf(ctx, Some(e), &[]);
+                for nerr in self.auth.notify.notification_sys.delete_user(ctx, access_key).await.iter() {
+                    if let Some(e) = &nerr.err {
+                        logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
+                        iam_log_if(ctx, Some(e), &[]);
                     }
                 }
             }
         }
-        if hasCleanupErr {
+        if has_cleanup_err {
             return err;
         }
         Ok(())
@@ -356,22 +356,22 @@ impl IAMSys {
     // CurrentPolicies - returns comma separated policy string, from
     // an input policy after validating if there are any current
     // policies which exist on s3.lite corresponding to the input.
-    pub async fn CurrentPolicies(&self, policyName: &str) -> Result<String> {
-        if !self.Initialized() {
+    pub async fn current_policies(&self, policy_name: &str) -> Result<String> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let (policies, _) = self.store().MergePolicies(policyName).await?;
+        let (policies, _) = self.store().merge_all_policies(policy_name).await?;
         Ok(policies)
     }
 
-    pub(crate) async fn notifyForUser(&self, ctx: &Ctx, accessKey: &str, isTemp: bool) {
+    pub(crate) async fn notify_for_user(&self, ctx: &Ctx, access_key: &str, is_temp: bool) {
         // Notify all other s3.lite peers to reload user.
-        if !self.HasWatcher() {
-            for nerr in self.auth.notify.notification_sys.LoadUser(ctx, accessKey, isTemp).await.iter() {
-                if let Some(e) = &nerr.Err {
-                    logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
-                    iamLogIf(ctx, Some(e), &[]);
+        if !self.has_watcher() {
+            for nerr in self.auth.notify.notification_sys.load_user_by_access_key(ctx, access_key, is_temp).await.iter() {
+                if let Some(e) = &nerr.err {
+                    logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
+                    iam_log_if(ctx, Some(e), &[]);
                 }
             }
         }

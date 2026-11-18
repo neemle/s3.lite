@@ -17,20 +17,20 @@ use crate::admin_types;
 
 // getUserWithProvider - returns the appropriate internal username based on the user provider.
 // if validate is true, an error is returned if the user does not exist.
-pub async fn getUserWithProviderWith(auth: &AuthCtx<'_>, ctx: &Ctx, userProvider: &str, user: &str, validate: bool) -> Result<String> {
-    if userProvider == admin_types::BuiltinProvider {
+pub async fn get_user_with_provider_with(auth: &AuthCtx<'_>, ctx: &Ctx, user_provider: &str, user: &str, validate: bool) -> Result<String> {
+    if user_provider == admin_types::BUILTIN_PROVIDER {
         if validate {
-            let (_, ok) = auth.iam.iam_sys.GetUser(ctx, user).await;
+            let (_, ok) = auth.iam.iam_sys.get_user(ctx, user).await;
             if !ok {
                 return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
         }
         Ok(user.to_string())
-    } else if userProvider == admin_types::LDAPProvider {
-        if auth.iam.iam_sys.GetUsersSysType() != LDAPUsersSysType {
+    } else if user_provider == admin_types::LDAP_PROVIDER {
+        if auth.iam.iam_sys.get_users_sys_type() != LDAP_USERS_SYS_TYPE {
             return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
         }
-        let (res, mut err) = match auth.iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(user) {
+        let (res, mut err) = match auth.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(user) {
             Ok(res) => (res, None),
             Err(e) => (None, Some(e)),
         };
@@ -41,94 +41,94 @@ pub async fn getUserWithProviderWith(auth: &AuthCtx<'_>, ctx: &Ctx, userProvider
             if validate {
                 return Err(err);
             }
-            if !auth.iam.iam_sys.LDAPConfig.read().ParsesAsDN(user) {
+            if !auth.iam.iam_sys.ldap_config.read().parses_as_dn(user) {
                 return Err(anyhow::Error::new(IamError::NoSuchUser));
             }
         }
-        Ok(res.unwrap().NormDN)
+        Ok(res.unwrap().norm_dn)
     } else {
         Err(anyhow::Error::new(IamError::IAMActionNotAllowed))
     }
 }
 
 // guessUserProvider - guesses the user provider based on the access key and claims.
-pub fn guessUserProvider(credentials: &auth::Credentials) -> String {
-    if !credentials.IsServiceAccount() && !credentials.IsTemp() {
-        return admin_types::BuiltinProvider.to_string(); // regular users are always internal
+pub fn guess_user_provider(credentials: &auth::Credentials) -> String {
+    if !credentials.is_service_account() && !credentials.is_temp() {
+        return admin_types::BUILTIN_PROVIDER.to_string(); // regular users are always internal
     }
 
-    let claims = &credentials.Claims;
-    if claims.contains_key(ldapUser) {
-        return admin_types::LDAPProvider.to_string(); // ldap users
+    let claims = &credentials.claims;
+    if claims.contains_key(LDAP_USER) {
+        return admin_types::LDAP_PROVIDER.to_string(); // ldap users
     }
 
-    if claims.contains_key(subClaim) {
+    if claims.contains_key(SUB_CLAIM) {
         // strings.Cut(credentials.ParentUser, getKeySeparator())
-        if let Some((providerPrefix, _)) = credentials.ParentUser.split_once(getKeySeparator().as_str()) {
-            return providerPrefix.to_string(); // this is true for certificate and custom providers
+        if let Some((provider_prefix, _)) = credentials.parent_user.split_once(get_key_separator().as_str()) {
+            return provider_prefix.to_string(); // this is true for certificate and custom providers
         }
-        return admin_types::OpenIDProvider.to_string(); // openid users are already hashed, so no separator
+        return admin_types::OPEN_ID_PROVIDER.to_string(); // openid users are already hashed, so no separator
     }
 
-    admin_types::BuiltinProvider.to_string() // default to internal
+    admin_types::BUILTIN_PROVIDER.to_string() // default to internal
 }
 
 // getProviderInfoFromClaims - returns the provider info from the claims.
-pub fn populateProviderInfoFromClaims(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>, provider: &str, resp: &mut admin_types::InfoAccessKeyResp) {
-    resp.UserProvider = provider.to_string();
-    if provider == admin_types::LDAPProvider {
-        resp.LDAPSpecificInfo = getLDAPInfoFromClaims(claims);
-    } else if provider == admin_types::OpenIDProvider {
-        resp.OpenIDSpecificInfo = getOpenIDInfoFromClaimsWith(auth, claims);
+pub fn populate_provider_info_from_claims(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>, provider: &str, resp: &mut admin_types::InfoAccessKeyResp) {
+    resp.user_provider = provider.to_string();
+    if provider == admin_types::LDAP_PROVIDER {
+        resp.ldap_specific_info = get_ldap_info_from_claims(claims);
+    } else if provider == admin_types::OPEN_ID_PROVIDER {
+        resp.open_id_specific_info = get_open_id_info_from_claims_with(auth, claims);
     }
 }
 
-pub(crate) fn getOpenIDCfgNameFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
-    let roleArn = claims.get(roleArnClaim);
+pub(crate) fn get_open_id_cfg_name_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
+    let role_arn = claims.get(ROLE_ARN_CLAIM);
 
     let s = auth.cfg.server_config.read().clone().unwrap_or_default();
-    let configs = match auth.iam.iam_sys.OpenIDConfig.read().GetConfigList(&s) {
+    let configs = match auth.iam.iam_sys.open_id_config.read().get_config_list(&s) {
         Ok(c) => c,
         Err(_err) => return (String::new(), false),
     };
     for cfg in configs.iter() {
-        if roleArn.and_then(|v| v.as_str()) == Some(cfg.RoleARN.as_str()) {
-            return (cfg.Name.clone(), true);
+        if role_arn.and_then(|v| v.as_str()) == Some(cfg.role_arn.as_str()) {
+            return (cfg.name.clone(), true);
         }
     }
     (String::new(), false)
 }
 
-pub(crate) fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
+pub(crate) fn get_open_id_info_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
     let mut info = admin_types::OpenIDSpecificAccessKeyInfo::default();
 
-    let (cfgName, ok) = getOpenIDCfgNameFromClaimsWith(auth, claims);
+    let (cfg_name, ok) = get_open_id_cfg_name_from_claims_with(auth, claims);
     if !ok {
         return info;
     }
 
-    info.ConfigName = cfgName.clone();
-    let displayNameClaim = auth.iam.iam_sys.OpenIDConfig.read().GetUserReadableClaim(&cfgName);
-    if !displayNameClaim.is_empty() {
-        let name = claims.get(&displayNameClaim).and_then(|v| v.as_str()).unwrap_or("").to_string();
-        info.DisplayName = name;
-        info.DisplayNameClaim = displayNameClaim;
+    info.config_name = cfg_name.clone();
+    let display_name_claim = auth.iam.iam_sys.open_id_config.read().get_user_readable_claim(&cfg_name);
+    if !display_name_claim.is_empty() {
+        let name = claims.get(&display_name_claim).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        info.display_name = name;
+        info.display_name_claim = display_name_claim;
     }
-    let idClaim = auth.iam.iam_sys.OpenIDConfig.read().GetUserIDClaim(&cfgName);
-    if !idClaim.is_empty() {
-        let id = claims.get(&idClaim).and_then(|v| v.as_str()).unwrap_or("").to_string();
-        info.UserID = id;
-        info.UserIDClaim = idClaim;
+    let id_claim = auth.iam.iam_sys.open_id_config.read().get_user_id_claim(&cfg_name);
+    if !id_claim.is_empty() {
+        let id = claims.get(&id_claim).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        info.user_id = id;
+        info.user_id_claim = id_claim;
     }
 
     info
 }
 
-pub(crate) fn getLDAPInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> admin_types::LDAPSpecificAccessKeyInfo {
+pub(crate) fn get_ldap_info_from_claims(claims: &HashMap<String, serde_json::Value>) -> admin_types::LDAPSpecificAccessKeyInfo {
     let mut info = admin_types::LDAPSpecificAccessKeyInfo::default();
 
-    if let Some(name) = claims.get(ldapUser).and_then(|v| v.as_str()) {
-        info.Username = name.to_string();
+    if let Some(name) = claims.get(LDAP_USER).and_then(|v| v.as_str()) {
+        info.username = name.to_string();
     }
 
     info

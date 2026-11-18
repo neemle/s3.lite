@@ -12,7 +12,7 @@ pub struct Node {
 
 impl Node {
     /// newNode create a new trie node.
-    pub fn newNode() -> Node {
+    pub fn new_node() -> Node {
         Node { exists: false, value: String::new(), child: BTreeMap::new() }
     }
 }
@@ -25,16 +25,16 @@ pub struct Trie {
 }
 
 /// NewTrie create a new trie.
-pub fn NewTrie() -> Trie {
-    Trie { root: Node::newNode(), size: 0 }
+pub fn new_trie() -> Trie {
+    Trie { root: Node::new_node(), size: 0 }
 }
 
 impl Trie {
     /// Insert insert a key.
-    pub fn Insert(&mut self, key: &str) {
+    pub fn insert(&mut self, key: &str) {
         let mut curr = &mut self.root;
         for v in key.chars() {
-            curr = curr.child.entry(v).or_insert_with(Node::newNode);
+            curr = curr.child.entry(v).or_insert_with(Node::new_node);
         }
         if !curr.exists {
             // increment when new rune child is added.
@@ -46,24 +46,24 @@ impl Trie {
     }
 
     /// PrefixMatch - prefix match.
-    pub fn PrefixMatch(&self, key: &str) -> Vec<String> {
-        self.findNode(key).map_or_else(Vec::new, |node| self.Walk(node))
+    pub fn prefix_match(&self, key: &str) -> Vec<String> {
+        self.find_node(key).map_or_else(Vec::new, |node| self.walk(node))
     }
 
     /// Walk the tree.
-    pub fn Walk(&self, root: &Node) -> Vec<String> {
+    pub fn walk(&self, root: &Node) -> Vec<String> {
         let mut ret: Vec<String> = Vec::new();
         if root.exists {
             ret.push(root.value.clone());
         }
         for v in root.child.values() {
-            ret.extend(self.Walk(v));
+            ret.extend(self.walk(v));
         }
         ret
     }
 
     /// find nodes corresponding to key.
-    pub fn findNode(&self, key: &str) -> Option<&Node> {
+    pub fn find_node(&self, key: &str) -> Option<&Node> {
         let mut node = &self.root;
         for v in key.chars() {
             {
@@ -75,12 +75,12 @@ impl Trie {
     }
 
     /// Root returns the root node.
-    pub fn Root(&self) -> &Node {
+    pub fn root(&self) -> &Node {
         &self.root
     }
 
     /// Size returns the number of keys in the tree.
-    pub fn Size(&self) -> usize {
+    pub fn size(&self) -> usize {
         self.size
     }
 }

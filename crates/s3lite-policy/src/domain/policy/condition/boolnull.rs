@@ -20,7 +20,7 @@ pub struct BooleanFunc {
 impl BooleanFunc {
     /// evaluate - the first value of the key has to be exactly the stored text.
     pub fn evaluate(&self, values: &HashMap<String, Vec<String>>) -> bool {
-        let rvalues = getValuesByKey(values, &self.k);
+        let rvalues = get_values_by_key(values, &self.k);
         if rvalues.is_empty() {
             return false;
         }
@@ -28,24 +28,24 @@ impl BooleanFunc {
     }
 
     /// String - string representation.
-    pub fn String(&self) -> String {
-        format!("{}:{}:{}", boolean, self.k, self.value)
+    pub fn string(&self) -> String {
+        format!("{}:{}:{}", BOOLEAN, self.k, self.value)
     }
 
     /// toMap - map representation of this function.
-    pub fn toMap(&self) -> HashMap<Key, ValueSet> {
+    pub fn to_map(&self) -> HashMap<Key, ValueSet> {
         let mut m = HashMap::new();
-        if self.k.IsValid() {
-            m.insert(self.k.clone(), NewValueSet([Value::Str(self.value.clone())]));
+        if self.k.is_valid() {
+            m.insert(self.k.clone(), new_value_set([Value::Str(self.value.clone())]));
         }
         m
     }
 }
 
 /// newBooleanFunc - returns new Bool function.
-pub fn newBooleanFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    if !key.Is(AWSSecureTransport) {
-        return Err(format!("only {} key is allowed for {} condition", AWSSecureTransport, boolean));
+pub fn new_boolean_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+    if !key.is(AWS_SECURE_TRANSPORT) {
+        return Err(format!("only {} key is allowed for {} condition", AWS_SECURE_TRANSPORT, BOOLEAN));
     }
     if values.len() != 1 {
         return Err("only one value is allowed for boolean condition".to_string());
@@ -60,12 +60,12 @@ pub fn newBooleanFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Res
         }
         Value::Int(_) => return Err("value must be a boolean for boolean condition".to_string()),
     }
-    Ok(Function::Bool(BooleanFunc { k: key, value: value.String() }))
+    Ok(Function::Bool(BooleanFunc { k: key, value: value.string() }))
 }
 
 /// NewBoolFunc - returns new Bool function.
-pub fn NewBoolFunc(key: Key, value: bool) -> std::result::Result<Function, String> {
-    newBooleanFunc(key, &NewValueSet([NewBoolValue(value)]), "")
+pub fn new_bool_func(key: Key, value: bool) -> std::result::Result<Function, String> {
+    new_boolean_func(key, &new_value_set([new_bool_value(value)]), "")
 }
 
 /// NullFunc - Null condition function. It checks whether the key is not present in the given values.
@@ -78,7 +78,7 @@ pub struct NullFunc {
 impl NullFunc {
     /// evaluate - Null:true holds when the key has no values, Null:false when it has some.
     pub fn evaluate(&self, values: &HashMap<String, Vec<String>>) -> bool {
-        let rvalues = getValuesByKey(values, &self.k);
+        let rvalues = get_values_by_key(values, &self.k);
         if self.value {
             return rvalues.is_empty();
         }
@@ -86,22 +86,22 @@ impl NullFunc {
     }
 
     /// String - string representation.
-    pub fn String(&self) -> String {
-        format!("{}:{}:{}", null, self.k, self.value)
+    pub fn string(&self) -> String {
+        format!("{}:{}:{}", NULL, self.k, self.value)
     }
 
     /// toMap - map representation of this function.
-    pub fn toMap(&self) -> HashMap<Key, ValueSet> {
+    pub fn to_map(&self) -> HashMap<Key, ValueSet> {
         let mut m = HashMap::new();
-        if self.k.IsValid() {
-            m.insert(self.k.clone(), NewValueSet([Value::Bool(self.value)]));
+        if self.k.is_valid() {
+            m.insert(self.k.clone(), new_value_set([Value::Bool(self.value)]));
         }
         m
     }
 }
 
 /// newNullFunc - returns new Null function.
-pub fn newNullFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+pub fn new_null_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
     if values.len() != 1 {
         return Err("only one value is allowed for Null condition".to_string());
     }

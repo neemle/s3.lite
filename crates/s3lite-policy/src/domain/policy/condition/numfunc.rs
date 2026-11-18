@@ -19,7 +19,7 @@ pub struct NumericFunc {
     pub k: Key,
     pub value: i64,
     pub c: Cond,
-    pub ifExists: bool,
+    pub if_exists: bool,
 }
 
 /// go_atoi - strconv.Atoi with Go's error text.
@@ -35,9 +35,9 @@ pub fn go_atoi(s: &str) -> std::result::Result<i64, String> {
 impl NumericFunc {
     /// evaluate - compares the first value of the key with the number.
     pub fn evaluate(&self, values: &HashMap<String, Vec<String>>) -> bool {
-        let rvalues = getValuesByKey(values, &self.k);
+        let rvalues = get_values_by_key(values, &self.k);
         if rvalues.is_empty() {
-            return self.ifExists;
+            return self.if_exists;
         }
         let Ok(rv) = go_atoi(&rvalues[0]) else {
             return false;
@@ -53,21 +53,21 @@ impl NumericFunc {
     }
 
     /// String - string representation.
-    pub fn String(&self) -> String {
-        format!("{}:{}:{}:{}", self.n, self.ifExists, self.k, self.value)
+    pub fn string(&self) -> String {
+        format!("{}:{}:{}:{}", self.n, self.if_exists, self.k, self.value)
     }
 
     /// toMap - map representation of this function.
-    pub fn toMap(&self) -> HashMap<Key, ValueSet> {
+    pub fn to_map(&self) -> HashMap<Key, ValueSet> {
         let mut m = HashMap::new();
-        if self.k.IsValid() {
-            m.insert(self.k.clone(), NewValueSet([Value::Int(self.value)]));
+        if self.k.is_valid() {
+            m.insert(self.k.clone(), new_value_set([Value::Int(self.value)]));
         }
         m
     }
 }
 
-fn valueToInt(n: &str, values: &ValueSet) -> std::result::Result<i64, String> {
+fn value_to_int(n: &str, values: &ValueSet) -> std::result::Result<i64, String> {
     if values.len() != 1 {
         return Err(format!("only one value is allowed for {} condition", n));
     }
@@ -79,43 +79,43 @@ fn valueToInt(n: &str, values: &ValueSet) -> std::result::Result<i64, String> {
     }
 }
 
-fn newNumericFunc(n: &str, ifExists: bool, key: Key, values: &ValueSet, cond: Cond) -> std::result::Result<Function, String> {
-    let v = valueToInt(n, values)?;
-    Ok(Function::Numeric(NumericFunc { n: Name::plain(n), k: key, value: v, c: cond, ifExists }))
+fn new_numeric_func(n: &str, if_exists: bool, key: Key, values: &ValueSet, cond: Cond) -> std::result::Result<Function, String> {
+    let v = value_to_int(n, values)?;
+    Ok(Function::Numeric(NumericFunc { n: Name::plain(n), k: key, value: v, c: cond, if_exists }))
 }
 
 /// newNumericEqualsFunc - returns new NumericEquals function.
-pub fn newNumericEqualsFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    newNumericFunc(numericEquals, false, key, values, Cond::Equals)
+pub fn new_numeric_equals_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+    new_numeric_func(NUMERIC_EQUALS, false, key, values, Cond::Equals)
 }
 
 /// newNumericNotEqualsFunc - returns new NumericNotEquals function.
-pub fn newNumericNotEqualsFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    newNumericFunc(numericNotEquals, false, key, values, Cond::NotEquals)
+pub fn new_numeric_not_equals_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+    new_numeric_func(NUMERIC_NOT_EQUALS, false, key, values, Cond::NotEquals)
 }
 
 /// newNumericGreaterThanFunc - returns new NumericGreaterThan function.
-pub fn newNumericGreaterThanFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    newNumericFunc(numericGreaterThan, false, key, values, Cond::GreaterThan)
+pub fn new_numeric_greater_than_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+    new_numeric_func(NUMERIC_GREATER_THAN, false, key, values, Cond::GreaterThan)
 }
 
 /// newNumericGreaterThanIfExistsFunc - returns new NumericGreaterThanIfExists function.
-pub fn newNumericGreaterThanIfExistsFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    newNumericFunc(numericGreaterThanIfExists, true, key, values, Cond::GreaterThan)
+pub fn new_numeric_greater_than_if_exists_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+    new_numeric_func(NUMERIC_GREATER_THAN_IF_EXISTS, true, key, values, Cond::GreaterThan)
 }
 
 /// newNumericGreaterThanEqualsFunc - returns new NumericGreaterThanEquals function.
-pub fn newNumericGreaterThanEqualsFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    newNumericFunc(numericGreaterThanEquals, false, key, values, Cond::GreaterThanEquals)
+pub fn new_numeric_greater_than_equals_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+    new_numeric_func(NUMERIC_GREATER_THAN_EQUALS, false, key, values, Cond::GreaterThanEquals)
 }
 
 /// newNumericLessThanFunc - returns new NumericLessThan function.
-pub fn newNumericLessThanFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    newNumericFunc(numericLessThan, false, key, values, Cond::LessThan)
+pub fn new_numeric_less_than_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+    new_numeric_func(NUMERIC_LESS_THAN, false, key, values, Cond::LessThan)
 }
 
 /// newNumericLessThanEqualsFunc - returns new NumericLessThanEquals function.
-pub fn newNumericLessThanEqualsFunc(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    newNumericFunc(numericLessThanEquals, false, key, values, Cond::LessThanEquals)
+pub fn new_numeric_less_than_equals_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
+    new_numeric_func(NUMERIC_LESS_THAN_EQUALS, false, key, values, Cond::LessThanEquals)
 }
 

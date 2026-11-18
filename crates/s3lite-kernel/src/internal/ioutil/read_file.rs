@@ -6,17 +6,17 @@ use std::io::Read;
 
 
 // OpenFileDirectIO allows overriding default function.
-pub use s3lite_sysio::disk::OpenFileDirectIO;
+pub use s3lite_sysio::disk::open_file_direct_io;
 
 // OsOpen allows overriding default function.
 // os.Open
-pub fn OsOpen(name: &str) -> std::io::Result<std::fs::File> {
+pub fn os_open(name: &str) -> std::io::Result<std::fs::File> {
     std::fs::File::open(name)
 }
 
 // OsOpenFile allows overriding default function.
 // os.OpenFile(name, flag, perm)
-pub fn OsOpenFile(name: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::File> {
+pub fn os_open_file(name: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     let acc = flag & libc::O_ACCMODE;
     let mut o = std::fs::OpenOptions::new();
@@ -31,8 +31,8 @@ pub fn OsOpenFile(name: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::
 // A successful call returns err == nil, not err == EOF.
 // Because ReadFile reads the whole file, it does not treat an EOF from Read
 // as an error to be reported.
-pub fn ReadFileWithFileInfo(name: &str) -> Result<(Vec<u8>, std::fs::Metadata)> {
-    let mut f = OsOpenFile(name, readMode, 0o666)?;
+pub fn read_file_with_file_info(name: &str) -> Result<(Vec<u8>, std::fs::Metadata)> {
+    let mut f = os_open_file(name, READ_MODE, 0o666)?;
     // defer f.Close() -- closed on drop
 
     let st = f.metadata()?;
@@ -46,10 +46,10 @@ pub fn ReadFileWithFileInfo(name: &str) -> Result<(Vec<u8>, std::fs::Metadata)> 
 // as an error to be reported.
 //
 // passes NOATIME flag for reads to avoid atime updates.
-pub fn ReadFile(name: &str) -> Result<Vec<u8>> {
+pub fn read_file(name: &str) -> Result<Vec<u8>> {
     // Don't wrap with un-needed buffer.
     // Don't use os.ReadFile, since it doesn't pass NO_ATIME when present.
-    let mut f = OsOpenFile(name, readMode, 0o666)?;
+    let mut f = os_open_file(name, READ_MODE, 0o666)?;
     // defer f.Close() -- closed on drop
     let size = f.metadata().ok().map(|st| st.len());
     read_open(&mut f, size)

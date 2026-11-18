@@ -3,45 +3,45 @@ use super::*;
 use crate::prelude::*;
 
 /// url.Parse (Go semantics, without "viaRequest").
-pub fn ParseGoURL(rawURL: &str) -> Result<URL> {
+pub fn parse_go_url(raw_url: &str) -> Result<URL> {
     // Cut off #frag
-    let (u, frag) = match rawURL.split_once('#') {
+    let (u, frag) = match raw_url.split_once('#') {
         Some((u, f)) => (u, f),
-        None => (rawURL, ""),
+        None => (raw_url, ""),
     };
-    let mut url = parseGoURLNoFrag(u).map_err(|e| anyhow!("parse {:?}: {}", u, e))?;
+    let mut url = parse_go_url_no_frag(u).map_err(|e| anyhow!("parse {:?}: {}", u, e))?;
     if frag.is_empty() {
         return Ok(url);
     }
-    match super::super::url::PathUnescape(frag) {
+    match super::super::url::path_unescape(frag) {
         Ok(f) => {
-            url.Fragment = f;
-            if escapeFragment(&url.Fragment) != frag {
-                url.RawFragment = frag.to_string();
+            url.fragment = f;
+            if escape_fragment(&url.fragment) != frag {
+                url.raw_fragment = frag.to_string();
             }
         }
-        Err(e) => return Err(anyhow!("parse {:?}: {}", rawURL, e)),
+        Err(e) => return Err(anyhow!("parse {:?}: {}", raw_url, e)),
     }
     Ok(url)
 }
 
-pub(super) fn parseGoURLNoFrag(rawURL: &str) -> Result<URL> {
-    if hasCTLByte(rawURL) {
+pub(super) fn parse_go_url_no_frag(raw_url: &str) -> Result<URL> {
+    if has_ctl_byte(raw_url) {
         return Err(anyhow!("net/url: invalid control character in URL"));
     }
     let mut url = URL::default();
-    if rawURL == "*" {
-        url.Path = "*".to_string();
+    if raw_url == "*" {
+        url.path = "*".to_string();
         return Ok(url);
     }
     // Split off possible leading "http:", "mailto:", etc.
-    let (scheme, mut rest) = getScheme(rawURL)?;
-    url.Scheme = scheme.to_lowercase();
-    splitQuery(&mut url, &mut rest);
+    let (scheme, mut rest) = get_scheme(raw_url)?;
+    url.scheme = scheme.to_lowercase();
+    split_query(&mut url, &mut rest);
     if !rest.starts_with('/') {
-        if !url.Scheme.is_empty() {
+        if !url.scheme.is_empty() {
             // We consider rootless paths per RFC 3986 as opaque.
-            url.Opaque = rest;
+            url.opaque = rest;
             return Ok(url);
         }
         // Avoid confusion with malformed schemes, like cache_object:foo/bar.
@@ -50,98 +50,98 @@ pub(super) fn parseGoURLNoFrag(rawURL: &str) -> Result<URL> {
             return Err(anyhow!("first path segment in URL cannot contain colon"));
         }
     }
-    splitAuthority(&mut url, &mut rest)?;
+    split_authority(&mut url, &mut rest)?;
     // Set Path and, optionally, RawPath.
-    let path = super::super::url::PathUnescape(&rest)?;
-    url.Path = path;
-    if escapeBytes(&url.Path, shouldEscapePath) != rest {
-        url.RawPath = rest;
+    let path = super::super::url::path_unescape(&rest)?;
+    url.path = path;
+    if escape_bytes(&url.path, should_escape_path) != rest {
+        url.raw_path = rest;
     }
     Ok(url)
 }
 
 /// splitQuery - moves the "?query" part of `rest` into the URL.
-fn splitQuery(url: &mut URL, rest: &mut String) {
+fn split_query(url: &mut URL, rest: &mut String) {
     if rest.ends_with('?') && rest.matches('?').count() == 1 {
-        url.ForceQuery = true;
+        url.force_query = true;
         rest.pop();
     } else if let Some((r, q)) = rest.clone().split_once('?') {
         *rest = r.to_string();
-        url.RawQuery = q.to_string();
+        url.raw_query = q.to_string();
     }
 }
 
 /// splitAuthority - moves a leading "//authority" of `rest` into the URL (User, Host).
-fn splitAuthority(url: &mut URL, rest: &mut String) -> Result<()> {
-    if (!url.Scheme.is_empty() || !rest.starts_with("///")) && rest.starts_with("//") {
+fn split_authority(url: &mut URL, rest: &mut String) -> Result<()> {
+    if (!url.scheme.is_empty() || !rest.starts_with("///")) && rest.starts_with("//") {
         let mut authority = rest[2..].to_string();
         *rest = String::new();
         if let Some(i) = authority.find('/') {
             *rest = authority[i..].to_string();
             authority = authority[..i].to_string();
         }
-        let (user, host) = parseAuthority(&authority)?;
-        url.User = user;
-        url.Host = host;
-    } else if !url.Scheme.is_empty() && rest.starts_with('/') {
+        let (user, host) = parse_authority(&authority)?;
+        url.user = user;
+        url.host = host;
+    } else if !url.scheme.is_empty() && rest.starts_with('/') {
         // OmitHost is set to true when rawURL has an empty host (authority).
-        url.OmitHost = true;
+        url.omit_host = true;
     }
     Ok(())
 }
 
 /// ParseURL - parses string into URL.
-pub fn ParseURL(s: &str) -> Result<URL> {
-    let mut uu = ParseGoURL(s)?;
-    if uu.Hostname().is_empty() {
-        if !uu.Scheme.is_empty() {
+pub fn parse_url(s: &str) -> Result<URL> {
+    let mut uu = parse_go_url(s)?;
+    if uu.hostname().is_empty() {
+        if !uu.scheme.is_empty() {
             return Err(anyhow!("scheme appears with empty host"));
         }
     } else {
-        let mut portStr = uu.Port();
-        if portStr.is_empty() {
-            match uu.Scheme.as_str() {
-                "http" => portStr = "80".to_string(),
-                "https" => portStr = "443".to_string(),
+        let mut port_str = uu.port();
+        if port_str.is_empty() {
+            match uu.scheme.as_str() {
+                "http" => port_str = "80".to_string(),
+                "https" => port_str = "443".to_string(),
                 _ => {}
             }
         }
-        ParseHost(&JoinHostPort(&uu.Hostname(), &portStr))?;
+        parse_host(&join_host_and_port(&uu.hostname(), &port_str))?;
     }
     // Clean path in the URL.
     // Note: path.Clean() is used on purpose, the URL path is always slash separated.
-    if !uu.Path.is_empty() {
-        uu.Path = pathClean(&uu.Path);
+    if !uu.path.is_empty() {
+        uu.path = path_clean(&uu.path);
     }
     // path.Clean removes the trailing '/' and converts '//' to '/'.
-    if s.ends_with('/') && !uu.Path.ends_with('/') {
-        uu.Path.push('/');
+    if s.ends_with('/') && !uu.path.ends_with('/') {
+        uu.path.push('/');
     }
     Ok(uu)
 }
 
 /// ParseHTTPURL - parses a string into HTTP URL, string is expected to be of form http:// or https://
-pub fn ParseHTTPURL(s: &str) -> Result<URL> {
-    let u = ParseURL(s)?;
-    match u.Scheme.as_str() {
+pub fn parse_httpurl(s: &str) -> Result<URL> {
+    let u = parse_url(s)?;
+    match u.scheme.as_str() {
         "http" | "https" => {}
-        _ => return Err(anyhow!("unexpected scheme found {}", u.Scheme)),
+        _ => return Err(anyhow!("unexpected scheme found {}", u.scheme)),
     }
     Ok(u)
 }
 
 /// IsNetworkError / IsHostDown helpers ----------------------------------------------------------------
 
-pub(super) fn ioErrorOf<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a std::io::Error> {
+pub(super) fn io_error_of<'a>(cause: &'a (dyn std::error::Error + 'static)) -> Option<&'a std::io::Error> {
     s3lite_errkit::find::<_, std::io::Error>(cause)
 }
 
-pub(super) fn errChain(err: &Error) -> Vec<String> {
+pub(super) fn err_chain(err: &Error) -> Vec<String> {
     err.chain().map(std::string::ToString::to_string).collect()
 }
 
-pub(super) fn containsAny(err: &Error, needles: &[&str]) -> bool {
-    for s in errChain(err) {
+pub(super) fn contains_any(err: &Error, needles: &[&str]) -> bool {
+    for s in err_chain(err) {
         let l = s.to_lowercase();
         for n in needles {
             if l.contains(n) {
@@ -153,70 +153,70 @@ pub(super) fn containsAny(err: &Error, needles: &[&str]) -> bool {
 }
 
 /// IsConnRefusedErr - returns true if error is connection refused.
-pub fn IsConnRefusedErr(err: &Error) -> bool {
+pub fn is_conn_refused_err(err: &Error) -> bool {
     for cause in err.chain() {
-        if let Some(e) = ioErrorOf(cause)
+        if let Some(e) = io_error_of(cause)
             && (e.kind() == std::io::ErrorKind::ConnectionRefused
                 || matches!(e.raw_os_error(), Some(111 | 10061 | 61)))
             {
                 return true;
             }
     }
-    containsAny(err, &["connection refused", "actively refused"])
+    contains_any(err, &["connection refused", "actively refused"])
 }
 
 /// IsConnResetErr - returns true if error is connection reset.
-pub fn IsConnResetErr(err: &Error) -> bool {
+pub fn is_conn_reset_err(err: &Error) -> bool {
     for cause in err.chain() {
-        if let Some(e) = ioErrorOf(cause)
+        if let Some(e) = io_error_of(cause)
             && (e.kind() == std::io::ErrorKind::ConnectionReset
                 || matches!(e.raw_os_error(), Some(104 | 10054 | 54)))
             {
                 return true;
             }
     }
-    containsAny(err, &["connection reset by peer", "forcibly closed by the remote host"])
+    contains_any(err, &["connection reset by peer", "forcibly closed by the remote host"])
 }
 
-pub(super) fn isTimeoutErr(err: &Error) -> bool {
+pub(super) fn is_timeout_err(err: &Error) -> bool {
     // (io TimedOut and reqwest timeouts are decided earlier, in causeNetworkVerdict)
     if err.chain().any(|cause| s3lite_errkit::find::<_, tokio::time::error::Elapsed>(&cause).is_some()) {
         return true;
     }
-    containsAny(
+    contains_any(
         err,
         &["deadline exceeded", "i/o timeout", "timed out", "tls handshake timeout"],
     )
 }
 
-pub(super) fn isCanceledErr(err: &Error) -> bool {
-    containsAny(err, &["context canceled", "operation canceled", "request canceled"])
+pub(super) fn is_canceled_err(err: &Error) -> bool {
+    contains_any(err, &["context canceled", "operation canceled", "request canceled"])
 }
 
 /// IsNetworkOrHostDown - if there was a network error or if the host is down.
 /// expectTimeouts indicates that *context* timeouts are expected and does not
 /// indicate a downed host. Other timeouts still indicate a downed host.
-pub fn IsNetworkOrHostDown(err: &Error, expectTimeouts: bool) -> bool {
-    if isCanceledErr(err) {
+pub fn is_network_or_host_down(err: &Error, expect_timeouts: bool) -> bool {
+    if is_canceled_err(err) {
         return false;
     }
     // We need to figure if the error either a timeout or a non-temporary error.
     for cause in err.chain() {
-        if let Some(verdict) = causeNetworkVerdict(cause, expectTimeouts) {
+        if let Some(verdict) = cause_network_verdict(cause, expect_timeouts) {
             return verdict;
         }
     }
     // A context deadline exceeded, when timeouts are expected, is not a downed host.
-    if isTimeoutErr(err) {
+    if is_timeout_err(err) {
         // "i/o timeout" and TLS handshake timeouts indicate network trouble;
         // pure context deadlines are expected timeouts.
-        if containsAny(err, &["i/o timeout", "tls handshake timeout", "connection timed out"]) {
+        if contains_any(err, &["i/o timeout", "tls handshake timeout", "connection timed out"]) {
             return true;
         }
-        return !expectTimeouts;
+        return !expect_timeouts;
     }
     // Fallback to other mechanisms.
-    containsAny(err, FALLBACK_NETWORK_DOWN_ERRORS)
+    contains_any(err, FALLBACK_NETWORK_DOWN_ERRORS)
 }
 
 const FALLBACK_NETWORK_DOWN_ERRORS: &[&str] = &[
@@ -237,8 +237,8 @@ const FALLBACK_NETWORK_DOWN_ERRORS: &[&str] = &[
 ];
 
 /// causeNetworkVerdict - Some(is host down) when one error of the chain decides it, None to keep looking.
-fn causeNetworkVerdict(cause: &(dyn std::error::Error + 'static), expectTimeouts: bool) -> Option<bool> {
-    if let Some(e) = ioErrorOf(cause) {
+fn cause_network_verdict(cause: &(dyn std::error::Error + 'static), expect_timeouts: bool) -> Option<bool> {
+    if let Some(e) = io_error_of(cause) {
         use std::io::ErrorKind as K;
         match e.kind() {
             K::ConnectionRefused
@@ -250,7 +250,7 @@ fn causeNetworkVerdict(cause: &(dyn std::error::Error + 'static), expectTimeouts
             | K::HostUnreachable
             | K::NetworkUnreachable
             | K::NetworkDown => return Some(true),
-            K::TimedOut => return Some(!expectTimeouts),
+            K::TimedOut => return Some(!expect_timeouts),
             _ => {}
         }
     }
@@ -259,13 +259,13 @@ fn causeNetworkVerdict(cause: &(dyn std::error::Error + 'static), expectTimeouts
         return Some(true);
     }
     if e.is_timeout() {
-        return Some(!expectTimeouts);
+        return Some(!expect_timeouts);
     }
     None
 }
 
 // path.Clean: purely lexical shortest equivalent path.
-fn pathClean(p: &str) -> String {
+fn path_clean(p: &str) -> String {
     let rooted = p.starts_with('/');
     let mut out: Vec<&str> = Vec::new();
     for seg in p.split('/') {

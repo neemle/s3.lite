@@ -6,20 +6,20 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-fn time_IsZero(t: &Timestamp) -> bool {
+fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 // counterMap type adds GetValueWithQuorum method to a map[T]int used to count occurrences of values of type T.
-pub(crate) type counterMap<T> = HashMap<T, i64>;
+pub(crate) type CounterMap<T> = HashMap<T, i64>;
 
-pub trait counterMapExt<T> {
-    fn GetValueWithQuorum(&self, quorum: i64) -> (T, bool);
+pub trait CounterMapExt<T> {
+    fn get_value_with_quorum(&self, quorum: i64) -> (T, bool);
 }
 
-impl<T: Clone + Default + std::hash::Hash + Eq> counterMapExt<T> for counterMap<T> {
+impl<T: Clone + Default + std::hash::Hash + Eq> CounterMapExt<T> for CounterMap<T> {
     // GetValueWithQuorum returns the first key which occurs >= quorum number of times.
-    fn GetValueWithQuorum(&self, quorum: i64) -> (T, bool) {
+    fn get_value_with_quorum(&self, quorum: i64) -> (T, bool) {
         let zero: T = T::default();
         for (x, count) in self.iter() {
             if *count >= quorum {
@@ -33,28 +33,28 @@ impl<T: Clone + Default + std::hash::Hash + Eq> counterMapExt<T> for counterMap<
 // figure out the most commonVersions across disk that satisfies
 // the 'writeQuorum' this function returns "" if quorum cannot
 // be achieved and disks have too many inconsistent versions.
-pub fn reduceCommonVersions(diskVersions: &[Vec<u8>], writeQuorum: i64) -> Vec<u8> {
+pub fn reduce_common_versions(disk_versions: &[Vec<u8>], write_quorum: i64) -> Vec<u8> {
     let be_u64 = |b: &[u8]| -> u64 { u64::from_be_bytes(b[..8].try_into().unwrap()) }; // binary.BigEndian.Uint64
-    let mut diskVersionsCount: HashMap<u64, i64> = HashMap::new();
-    for versions in diskVersions {
+    let mut disk_versions_count: HashMap<u64, i64> = HashMap::new();
+    for versions in disk_versions {
         if !versions.is_empty() {
-            *diskVersionsCount.entry(be_u64(versions)).or_insert(0) += 1;
+            *disk_versions_count.entry(be_u64(versions)).or_insert(0) += 1;
         }
     }
 
-    let mut commonVersions: u64 = 0;
-    let mut maxCnt: i64 = 0;
-    for (versions, count) in diskVersionsCount.iter() {
-        if maxCnt < *count {
-            maxCnt = *count;
-            commonVersions = *versions;
+    let mut common_versions: u64 = 0;
+    let mut max_cnt: i64 = 0;
+    for (versions, count) in disk_versions_count.iter() {
+        if max_cnt < *count {
+            max_cnt = *count;
+            common_versions = *versions;
         }
     }
 
-    if maxCnt >= writeQuorum {
-        for versions in diskVersions {
+    if max_cnt >= write_quorum {
+        for versions in disk_versions {
             // (Go indexes without a length check and would panic on a drive that returned no versions)
-            if versions.len() >= 8 && be_u64(versions) == commonVersions {
+            if versions.len() >= 8 && be_u64(versions) == common_versions {
                 return versions.clone();
             }
         }
@@ -66,23 +66,23 @@ pub fn reduceCommonVersions(diskVersions: &[Vec<u8>], writeQuorum: i64) -> Vec<u
 // figure out the most commonVersions across disk that satisfies
 // the 'writeQuorum' this function returns '0' if quorum cannot
 // be achieved and disks have too many inconsistent versions.
-pub fn reduceCommonDataDir(dataDirs: &[String], writeQuorum: i64) -> String {
-    let mut dataDir = String::new();
-    let mut dataDirsCount: HashMap<String, i64> = HashMap::new();
-    for ddir in dataDirs {
-        *dataDirsCount.entry(ddir.clone()).or_insert(0) += 1;
+pub fn reduce_common_data_dir(data_dirs: &[String], write_quorum: i64) -> String {
+    let mut data_dir = String::new();
+    let mut data_dirs_count: HashMap<String, i64> = HashMap::new();
+    for ddir in data_dirs {
+        *data_dirs_count.entry(ddir.clone()).or_insert(0) += 1;
     }
 
-    let mut maxCnt: i64 = 0;
-    for (ddir, count) in dataDirsCount.iter() {
-        if maxCnt < *count {
-            maxCnt = *count;
-            dataDir = ddir.clone();
+    let mut max_cnt: i64 = 0;
+    for (ddir, count) in data_dirs_count.iter() {
+        if max_cnt < *count {
+            max_cnt = *count;
+            data_dir = ddir.clone();
         }
     }
 
-    if maxCnt >= writeQuorum {
-        return dataDir;
+    if max_cnt >= write_quorum {
+        return data_dir;
     }
 
     String::new()
@@ -103,12 +103,12 @@ enum Voted {
 }
 
 // map[error]int, keyed by the error's identity (its message), insertion ordered
-fn tallyErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> Vec<(Option<String>, Voted, i64)> {
+fn tally_errs(errs: &[Option<Error>], ignored_errs: &[&dyn s3lite_errkit::ErrMatch]) -> Vec<(Option<String>, Voted, i64)> {
     let mut counts: Vec<(Option<String>, Voted, i64)> = Vec::new();
     for (i, err) in errs.iter().enumerate() {
         let (key, voted) = match err {
             None => (None, Voted::Nil),
-            Some(e) if IsErrIgnored(e, ignoredErrs) => continue,
+            Some(e) if is_err_ignored(e, ignored_errs) => continue,
             // Errors due to context cancellation may be wrapped - group them by context.Canceled.
             Some(e) if s3lite_ctx::is_canceled(e) => (Some(s3lite_ctx::CtxError::Canceled.to_string()), Voted::Canceled),
             Some(e) => (Some(e.to_string()), Voted::Slot(i)),
@@ -122,76 +122,76 @@ fn tallyErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch
 }
 
 // The returned error is a copy of one of the errors in `errs`: that failure moves behind a `Shared` which stays in `errs`.
-pub fn reduceErrs(errs: &mut [Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> (i64, Option<Error>) {
-    let mut maxVoted = Voted::Nil;
-    let mut maxCnt: i64 = 0;
-    for (_, voted, count) in tallyErrs(errs, ignoredErrs) {
-        if maxCnt < count {
-            maxCnt = count;
-            maxVoted = voted;
+pub fn reduce_errs(errs: &mut [Option<Error>], ignored_errs: &[&dyn s3lite_errkit::ErrMatch]) -> (i64, Option<Error>) {
+    let mut max_voted = Voted::Nil;
+    let mut max_cnt: i64 = 0;
+    for (_, voted, count) in tally_errs(errs, ignored_errs) {
+        if max_cnt < count {
+            max_cnt = count;
+            max_voted = voted;
         // Prefer `nil` over other error values with the same
         // number of occurrences.
-        } else if maxCnt == count && matches!(voted, Voted::Nil) {
-            maxVoted = voted;
+        } else if max_cnt == count && matches!(voted, Voted::Nil) {
+            max_voted = voted;
         }
     }
-    let maxErr = match maxVoted {
+    let max_err = match max_voted {
         Voted::Nil => None,
         Voted::Canceled => Some(anyhow!(s3lite_ctx::CtxError::Canceled.to_string())),
         Voted::Slot(i) => s3lite_errkit::share_slot(&mut errs[i]),
     };
-    (maxCnt, maxErr)
+    (max_cnt, max_err)
 }
 
 // reduceQuorumErrs behaves like reduceErrs by only for returning
 // values of maximally occurring errors validated against a generic
 // quorum number that can be read or write quorum depending on usage.
-pub(crate) fn reduceQuorumErrs(ctx: &Ctx, errs: &mut [Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], quorum: i64, quorumErr: ErasureError) -> Option<Error> {
-    if contextCanceled(ctx) {
+pub(crate) fn reduce_quorum_errs(ctx: &Ctx, errs: &mut [Option<Error>], ignored_errs: &[&dyn s3lite_errkit::ErrMatch], quorum: i64, quorum_err: ErasureError) -> Option<Error> {
+    if context_canceled(ctx) {
         return Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
     }
-    let (maxCount, maxErr) = reduceErrs(errs, ignoredErrs);
-    if maxCount >= quorum {
-        return maxErr;
+    let (max_count, max_err) = reduce_errs(errs, ignored_errs);
+    if max_count >= quorum {
+        return max_err;
     }
-    Some(Error::new(quorumErr))
+    Some(Error::new(quorum_err))
 }
 
 // reduceReadQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against readQuorum.
-pub fn reduceReadQuorumErrs(ctx: &Ctx, errs: &mut [Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], readQuorum: i64) -> Option<Error> {
-    reduceQuorumErrs(ctx, errs, ignoredErrs, readQuorum, ErasureError::ReadQuorum)
+pub fn reduce_read_quorum_errs(ctx: &Ctx, errs: &mut [Option<Error>], ignored_errs: &[&dyn s3lite_errkit::ErrMatch], read_quorum: i64) -> Option<Error> {
+    reduce_quorum_errs(ctx, errs, ignored_errs, read_quorum, ErasureError::ReadQuorum)
 }
 
 // reduceWriteQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against writeQuorum.
-pub fn reduceWriteQuorumErrs(ctx: &Ctx, errs: &mut [Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], writeQuorum: i64) -> Option<Error> {
-    reduceQuorumErrs(ctx, errs, ignoredErrs, writeQuorum, ErasureError::WriteQuorum)
+pub fn reduce_write_quorum_errs(ctx: &Ctx, errs: &mut [Option<Error>], ignored_errs: &[&dyn s3lite_errkit::ErrMatch], write_quorum: i64) -> Option<Error> {
+    reduce_quorum_errs(ctx, errs, ignored_errs, write_quorum, ErasureError::WriteQuorum)
 }
 
 // Similar to 'len(slice)' but returns the actual elements count
 // skipping the unallocated elements.
-pub fn diskCount(disks: &[Option<Arc<dyn StorageAPI>>]) -> usize {
-    let mut diskCount = 0;
+pub fn disk_count(disks: &[Option<Arc<dyn StorageAPI>>]) -> usize {
+    let mut disk_count = 0;
     for disk in disks {
         if disk.is_none() {
             continue;
         }
-        diskCount += 1;
+        disk_count += 1;
     }
-    diskCount
+    disk_count
 }
 
-pub use s3lite_types::reloc::erasure::hashOrder;
+pub use s3lite_types::reloc::erasure::hash_order;
 
 // Reads all `xl.meta` metadata as a FileInfo slice.
 // Returns error slice indicating the failed metadata reads.
-pub async fn readAllFileInfo(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, object: &str, versionID: &str, readData: bool, healing: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
-    let mut metadataArray: Vec<FileInfo> = vec![FileInfo::default(); disks.len()];
+pub async fn read_all_file_info(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, object: &str, version_id: &str, read_data: bool, healing: bool) -> (Vec<FileInfo>, Vec<Option<Error>>) {
+    let mut metadata_array: Vec<FileInfo> = vec![FileInfo::default(); disks.len()];
 
     let opts = ReadOptions {
-        ReadData: readData,
-        Healing: healing,
+        read_data: read_data,
+        healing: healing,
         ..Default::default()
     };
 
@@ -204,7 +204,7 @@ pub async fn readAllFileInfo(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], o
             if disks[index].is_none() {
                 return (FileInfo::default(), Some(StorageError::DiskNotFound.into()));
             }
-            match disks[index].as_ref().unwrap().ReadVersion(ctx, VersionLoc { origvolume: origbucket.to_string(), path: StoragePath::new(bucket.to_string(), object.to_string()), versionID: versionID.to_string() }, opts).await {
+            match disks[index].as_ref().unwrap().read_version(ctx, VersionLoc { origvolume: origbucket.to_string(), path: StoragePath::new(bucket.to_string(), object.to_string()), version_id: version_id.to_string() }, opts).await {
                 Ok(fi) => (fi, None),
                 Err(err) => (FileInfo::default(), Some(err)),
             }
@@ -212,23 +212,23 @@ pub async fn readAllFileInfo(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], o
     }
     let mut errs: Vec<Option<Error>> = Vec::with_capacity(disks.len());
     for (index, (fi, err)) in futures::future::join_all(futs).await.into_iter().enumerate() {
-        metadataArray[index] = fi;
+        metadata_array[index] = fi;
         errs.push(err);
     }
 
-    (metadataArray, errs) // g.Wait()
+    (metadata_array, errs) // g.Wait()
 }
 
 // shuffleDisksAndPartsMetadataByIndex this function should be always used by GetObjectNInfo()
 // and CompleteMultipartUpload code path, it is not meant to be used with PutObject,
 // NewMultipartUpload metadata shuffling.
-pub fn shuffleDisksAndPartsMetadataByIndex(disks: &[Option<Arc<dyn StorageAPI>>], metaArr: &[FileInfo], fi: &FileInfo) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<FileInfo>) {
-    let mut shuffledDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
-    let mut shuffledPartsMetadata: Vec<FileInfo> = vec![FileInfo::default(); disks.len()];
-    let distribution = &fi.Erasure.Distribution;
+pub fn shuffle_disks_and_parts_metadata_by_index(disks: &[Option<Arc<dyn StorageAPI>>], meta_arr: &[FileInfo], fi: &FileInfo) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<FileInfo>) {
+    let mut shuffled_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
+    let mut shuffled_parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); disks.len()];
+    let distribution = &fi.erasure.distribution;
 
     let mut inconsistent = 0;
-    for (i, meta) in metaArr.iter().enumerate() {
+    for (i, meta) in meta_arr.iter().enumerate() {
         if disks[i].is_none() {
             // Assuming offline drives as inconsistent,
             // to be safe and fallback to original
@@ -236,145 +236,145 @@ pub fn shuffleDisksAndPartsMetadataByIndex(disks: &[Option<Arc<dyn StorageAPI>>]
             inconsistent += 1;
             continue;
         }
-        if !meta.IsValid() {
+        if !meta.is_valid() {
             inconsistent += 1;
             continue;
         }
-        if meta.XLV1 != fi.XLV1 {
+        if meta.xlv1 != fi.xlv1 {
             inconsistent += 1;
             continue;
         }
         // check if erasure distribution order matches the index
         // position if this is not correct we discard the disk
         // and move to collect others
-        if distribution[i] != meta.Erasure.Index {
+        if distribution[i] != meta.erasure.index {
             inconsistent += 1; // keep track of inconsistent entries
             continue;
         }
-        shuffledDisks[meta.Erasure.Index - 1] = disks[i].clone();
-        shuffledPartsMetadata[meta.Erasure.Index - 1] = metaArr[i].clone();
+        shuffled_disks[meta.erasure.index - 1] = disks[i].clone();
+        shuffled_parts_metadata[meta.erasure.index - 1] = meta_arr[i].clone();
     }
 
     // Inconsistent meta info is with in the limit of
     // expected quorum, proceed with EcIndex based
     // disk order.
-    if inconsistent < fi.Erasure.ParityBlocks {
-        return (shuffledDisks, shuffledPartsMetadata);
+    if inconsistent < fi.erasure.parity_blocks {
+        return (shuffled_disks, shuffled_parts_metadata);
     }
 
     // fall back to original distribution based order.
-    shuffleDisksAndPartsMetadata(disks, metaArr, fi)
+    shuffle_disks_and_parts_metadata(disks, meta_arr, fi)
 }
 
 // Return shuffled partsMetadata depending on fi.Distribution.
 // additional validation is attempted and invalid metadata is
 // automatically skipped only when fi.ModTime is non-zero
 // indicating that this is called during read-phase
-pub fn shuffleDisksAndPartsMetadata(disks: &[Option<Arc<dyn StorageAPI>>], partsMetadata: &[FileInfo], fi: &FileInfo) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<FileInfo>) {
-    let mut shuffledDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
-    let mut shuffledPartsMetadata: Vec<FileInfo> = vec![FileInfo::default(); partsMetadata.len()];
-    let distribution = &fi.Erasure.Distribution;
+pub fn shuffle_disks_and_parts_metadata(disks: &[Option<Arc<dyn StorageAPI>>], parts_metadata: &[FileInfo], fi: &FileInfo) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<FileInfo>) {
+    let mut shuffled_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
+    let mut shuffled_parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); parts_metadata.len()];
+    let distribution = &fi.erasure.distribution;
 
-    let init = time_IsZero(&fi.ModTime);
+    let init = timestamp_is_zero(&fi.mod_time);
     // Shuffle slice xl metadata for expected distribution.
-    for index in 0..partsMetadata.len() {
+    for index in 0..parts_metadata.len() {
         if disks[index].is_none() {
             continue;
         }
-        if !init && !partsMetadata[index].IsValid() {
+        if !init && !parts_metadata[index].is_valid() {
             // Check for parts metadata validity for only
             // fi.ModTime is not empty - ModTime is always set,
             // if object was ever written previously.
             continue;
         }
-        if !init && fi.XLV1 != partsMetadata[index].XLV1 {
+        if !init && fi.xlv1 != parts_metadata[index].xlv1 {
             continue;
         }
-        let blockIndex = distribution[index];
-        shuffledPartsMetadata[blockIndex - 1] = partsMetadata[index].clone();
-        shuffledDisks[blockIndex - 1] = disks[index].clone();
+        let block_index = distribution[index];
+        shuffled_parts_metadata[block_index - 1] = parts_metadata[index].clone();
+        shuffled_disks[block_index - 1] = disks[index].clone();
     }
-    (shuffledDisks, shuffledPartsMetadata)
+    (shuffled_disks, shuffled_parts_metadata)
 }
 
-pub fn shuffleWithDist<T: Clone + Default>(input: &[T], distribution: &[usize]) -> Vec<T> {
+pub fn shuffle_with_dist<T: Clone + Default>(input: &[T], distribution: &[usize]) -> Vec<T> {
     if distribution.is_empty() {
         return input.to_vec();
     }
     let mut shuffled: Vec<T> = vec![T::default(); input.len()];
     for index in 0..input.len() {
-        let blockIndex = distribution[index];
-        shuffled[blockIndex - 1] = input[index].clone();
+        let block_index = distribution[index];
+        shuffled[block_index - 1] = input[index].clone();
     }
     shuffled
 }
 
 // Return shuffled partsMetadata depending on distribution.
-pub fn shufflePartsMetadata(partsMetadata: &[FileInfo], distribution: &[usize]) -> Vec<FileInfo> {
-    shuffleWithDist::<FileInfo>(partsMetadata, distribution)
+pub fn shuffle_parts_metadata(parts_metadata: &[FileInfo], distribution: &[usize]) -> Vec<FileInfo> {
+    shuffle_with_dist::<FileInfo>(parts_metadata, distribution)
 }
 
 // shuffleCheckParts - shuffle CheckParts slice depending on the
 // erasure distribution.
-pub fn shuffleCheckParts(parts: &[i32], distribution: &[usize]) -> Vec<i32> {
-    shuffleWithDist::<i32>(parts, distribution)
+pub fn shuffle_check_parts(parts: &[i32], distribution: &[usize]) -> Vec<i32> {
+    shuffle_with_dist::<i32>(parts, distribution)
 }
 
 // shuffleDisks - shuffle input disks slice depending on the
 // erasure distribution. Return shuffled slice of disks with
 // their expected distribution.
-pub fn shuffleDisks(disks: &[Option<Arc<dyn StorageAPI>>], distribution: &[usize]) -> Vec<Option<Arc<dyn StorageAPI>>> {
-    shuffleWithDist::<Option<Arc<dyn StorageAPI>>>(disks, distribution)
+pub fn shuffle_disks(disks: &[Option<Arc<dyn StorageAPI>>], distribution: &[usize]) -> Vec<Option<Arc<dyn StorageAPI>>> {
+    shuffle_with_dist::<Option<Arc<dyn StorageAPI>>>(disks, distribution)
 }
 
 // evalDisks - returns a new slice of disks where nil is set if
 // the corresponding error in errs slice is not nil
-pub fn evalDisks(disks: &[Option<Arc<dyn StorageAPI>>], errs: &[Option<Error>]) -> Vec<Option<Arc<dyn StorageAPI>>> {
+pub fn eval_disks(disks: &[Option<Arc<dyn StorageAPI>>], errs: &[Option<Error>]) -> Vec<Option<Arc<dyn StorageAPI>>> {
     if errs.len() != disks.len() {
-        bugLogIf(&GlobalContext, anyhow!("unexpected drives/errors slice length"), &[]);
+        bug_log_if(&GLOBAL_CONTEXT, anyhow!("unexpected drives/errors slice length"), &[]);
         return Vec::new();
     }
-    let mut newDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
+    let mut new_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
     for index in 0..errs.len() {
         if errs[index].is_none() {
-            newDisks[index] = disks[index].clone();
+            new_disks[index] = disks[index].clone();
         } else {
-            newDisks[index] = None;
+            new_disks[index] = None;
         }
     }
-    newDisks
+    new_disks
 }
 
 // calculatePartSizeFromIdx calculates the part size according to input index.
 // returns error if totalSize is -1, partSize is 0, partIndex is 0.
-pub fn calculatePartSizeFromIdx(_ctx: &Ctx, totalSize: i64, partSize: i64, partIndex: i64) -> Result<i64> {
-    let mut currPartSize: i64 = 0;
-    if totalSize < -1 {
+pub fn calculate_part_size_from_idx(_ctx: &Ctx, total_size: i64, part_size: i64, part_index: i64) -> Result<i64> {
+    let mut curr_part_size: i64 = 0;
+    if total_size < -1 {
         return Err(RequestError::InvalidArgument.into());
     }
-    if partSize == 0 {
+    if part_size == 0 {
         return Err(anyhow::Error::new(PartIndexError::PartSizeZero));
     }
-    if partIndex < 1 {
+    if part_index < 1 {
         return Err(anyhow::Error::new(PartIndexError::PartSizeIndex));
     }
-    if totalSize == -1 {
+    if total_size == -1 {
         return Ok(-1);
     }
-    if totalSize > 0 {
+    if total_size > 0 {
         // Compute the total count of parts
-        let partsCount = totalSize / partSize + 1;
+        let parts_count = total_size / part_size + 1;
         // Return the part's size
-        if partIndex < partsCount {
-            currPartSize = partSize;
-        } else if partIndex == partsCount {
+        if part_index < parts_count {
+            curr_part_size = part_size;
+        } else if part_index == parts_count {
             // Size of last part
-            currPartSize = totalSize % partSize;
+            curr_part_size = total_size % part_size;
         } else {
-            currPartSize = 0;
+            curr_part_size = 0;
         }
     }
-    Ok(currPartSize)
+    Ok(curr_part_size)
 }
 
 // list all errors which can be ignored in object operations.
@@ -386,9 +386,9 @@ impl std::ops::Deref for IgnoredErrsList {
     }
 }
 
-pub static objectOpIgnoredErrs: std::sync::LazyLock<IgnoredErrsList> = std::sync::LazyLock::new(|| {
+pub static OBJECT_OP_IGNORED_ERRS: std::sync::LazyLock<IgnoredErrsList> = std::sync::LazyLock::new(|| {
     let extra = [StorageError::DiskAccessDenied, StorageError::UnformattedDisk, StorageError::DiskOngoingReq];
-    let v = baseIgnoredErrs.iter().chain(extra.iter()).map(|e| &*Box::leak(Box::new(*e)) as &'static dyn s3lite_errkit::ErrMatch);
+    let v = BASE_IGNORED_ERRS.iter().chain(extra.iter()).map(|e| &*Box::leak(Box::new(*e)) as &'static dyn s3lite_errkit::ErrMatch);
     IgnoredErrsList(v.collect())
 });
 

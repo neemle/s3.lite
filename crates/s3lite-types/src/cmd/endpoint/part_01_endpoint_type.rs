@@ -11,160 +11,160 @@ use super::*;
 pub(crate) type EndpointType = i64;
 
 // PathEndpointType - path style endpoint type enum.
-pub const PathEndpointType: EndpointType = 1;
+pub const PATH_ENDPOINT_TYPE: EndpointType = 1;
 
 // URLEndpointType - URL style endpoint type enum.
-pub const URLEndpointType: EndpointType = 2;
+pub const URL_ENDPOINT_TYPE: EndpointType = 2;
 
 // ProxyEndpoint - endpoint used for proxy redirects
 // See proxyRequest() for details.
 #[derive(Clone)]
 pub struct ProxyEndpoint {
-    pub Endpoint: Endpoint, // embedded
-    pub Transport: Option<Arc<dyn RoundTripper>>,
+    pub endpoint: Endpoint, // embedded
+    pub transport: Option<Arc<dyn RoundTripper>>,
 }
 
 impl Deref for ProxyEndpoint {
     type Target = Endpoint;
     fn deref(&self) -> &Endpoint {
-        &self.Endpoint
+        &self.endpoint
     }
 }
 impl DerefMut for ProxyEndpoint {
     fn deref_mut(&mut self) -> &mut Endpoint {
-        &mut self.Endpoint
+        &mut self.endpoint
     }
 }
 
 // Node holds information about a node in this cluster
 #[derive(Clone, Default)]
 pub struct Node {
-    pub URL: url::URL, // embedded *url.URL
-    pub Pools: Vec<i64>,
-    pub IsLocal: bool,
-    pub GridHost: String,
+    pub url: url::URL, // embedded *url.URL
+    pub pools: Vec<i64>,
+    pub is_local: bool,
+    pub grid_host: String,
 }
 
 impl Deref for Node {
     type Target = url::URL;
     fn deref(&self) -> &url::URL {
-        &self.URL
+        &self.url
     }
 }
 impl DerefMut for Node {
     fn deref_mut(&mut self) -> &mut url::URL {
-        &mut self.URL
+        &mut self.url
     }
 }
 
 impl std::fmt::Display for Endpoint {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }
 
 // Endpoint - any type of endpoint.
 #[derive(Clone, Default, PartialEq, Eq, Hash, Debug)]
 pub struct Endpoint {
-    pub URL: url::URL, // embedded *url.URL
-    pub IsLocal: bool,
+    pub url: url::URL, // embedded *url.URL
+    pub is_local: bool,
 
-    pub PoolIdx: i64,
-    pub SetIdx: i64,
-    pub DiskIdx: i64,
+    pub pool_idx: i64,
+    pub set_idx: i64,
+    pub disk_idx: i64,
 }
 
 impl Deref for Endpoint {
     type Target = url::URL;
     fn deref(&self) -> &url::URL {
-        &self.URL
+        &self.url
     }
 }
 impl DerefMut for Endpoint {
     fn deref_mut(&mut self) -> &mut url::URL {
-        &mut self.URL
+        &mut self.url
     }
 }
 
 impl Endpoint {
     // Equal returns true if endpoint == ep
-    pub fn Equal(&self, ep: &Endpoint) -> bool {
-        if self.IsLocal == ep.IsLocal && self.PoolIdx == ep.PoolIdx && self.SetIdx == ep.SetIdx && self.DiskIdx == ep.DiskIdx
-            && self.URL.Path == ep.URL.Path && self.URL.Host == ep.URL.Host {
+    pub fn equal(&self, ep: &Endpoint) -> bool {
+        if self.is_local == ep.is_local && self.pool_idx == ep.pool_idx && self.set_idx == ep.set_idx && self.disk_idx == ep.disk_idx
+            && self.url.path == ep.url.path && self.url.host == ep.url.host {
                 return true;
             }
         false
     }
 
-    pub fn String(&self) -> String {
-        if self.URL.Host == "" {
-            return self.URL.Path.clone();
+    pub fn string(&self) -> String {
+        if self.url.host == "" {
+            return self.url.path.clone();
         }
 
-        self.URL.String()
+        self.url.string()
     }
 
     // Type - returns type of endpoint.
-    pub fn Type(&self) -> EndpointType {
-        if self.URL.Host == "" {
-            return PathEndpointType;
+    pub fn type_(&self) -> EndpointType {
+        if self.url.host == "" {
+            return PATH_ENDPOINT_TYPE;
         }
 
-        URLEndpointType
+        URL_ENDPOINT_TYPE
     }
 
     // HTTPS - returns true if secure for URLEndpointType.
-    pub fn HTTPS(&self) -> bool {
-        self.URL.Scheme == "https"
+    pub fn https(&self) -> bool {
+        self.url.scheme == "https"
     }
 
     // GridHost returns the host to be used for grid connections.
-    pub fn GridHost(&self) -> String {
-        format!("{}://{}", self.URL.Scheme, self.URL.Host)
+    pub fn grid_host(&self) -> String {
+        format!("{}://{}", self.url.scheme, self.url.host)
     }
 
     // UpdateIsLocal - resolves the host and updates if it is local or not.
-    pub(crate) fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
-        if self.URL.Host != "" {
-            self.IsLocal = isLocalHost(&self.URL.Hostname(), &self.URL.Port(), &srv.srvPort)?;
+    pub(crate) fn update_is_local(&mut self, srv: &EndpointCtx) -> Result<()> {
+        if self.url.host != "" {
+            self.is_local = is_local_host(&self.url.hostname(), &self.url.port(), &srv.srv_port)?;
         }
         Ok(())
     }
 
     // SetPoolIndex sets a specific pool number to this node
-    pub(crate) fn SetPoolIndex(&mut self, i: i64) {
-        self.PoolIdx = i;
+    pub(crate) fn set_pool_index(&mut self, i: i64) {
+        self.pool_idx = i;
     }
 
     // SetSetIndex sets a specific set number to this node
-    pub(crate) fn SetSetIndex(&mut self, i: i64) {
-        self.SetIdx = i;
+    pub(crate) fn set_set_index(&mut self, i: i64) {
+        self.set_idx = i;
     }
 
     // SetDiskIndex sets a specific disk number to this node
-    pub(crate) fn SetDiskIndex(&mut self, i: i64) {
-        self.DiskIdx = i;
+    pub(crate) fn set_disk_index(&mut self, i: i64) {
+        self.disk_idx = i;
     }
 }
 
-pub fn isValidURLEndpoint(u: &url::URL) -> bool {
+pub fn is_valid_url_endpoint(u: &url::URL) -> bool {
     // URL style of endpoint.
     // Valid URL style endpoint is
     // - Scheme field must contain "http" or "https"
     // - All field should be empty except Host and Path.
     
-    (u.Scheme == "http" || u.Scheme == "https") &&
-        u.User.is_none() && u.Opaque == "" && !u.ForceQuery &&
-        u.RawQuery == "" && u.Fragment == ""
+    (u.scheme == "http" || u.scheme == "https") &&
+        u.user.is_none() && u.opaque == "" && !u.force_query &&
+        u.raw_query == "" && u.fragment == ""
 }
 
 // isEmptyEndpointPath - check whether given path is empty or a root.
-fn isEmptyEndpointPath(path: &str) -> bool {
-    path == "" || path == SlashSeparator || path == "\\"
+fn is_empty_endpoint_path(path: &str) -> bool {
+    path == "" || path == SLASH_SEPARATOR || path == "\\"
 }
 
 // validateEndpointPort - the port of a URL style endpoint must be a number in 1..=65535.
-fn validateEndpointPort(port: &str) -> Result<()> {
+fn validate_endpoint_port(port: &str) -> Result<()> {
     let Ok(p) = port.parse::<isize>() else {
         return Err(anyhow!("invalid URL endpoint format: invalid port number"));
     };
@@ -175,16 +175,16 @@ fn validateEndpointPort(port: &str) -> Result<()> {
 }
 
 // endpointHostName - extracts the host name (without port and IPv6 zone) of a URL style endpoint.
-fn endpointHostName(urlHost: &str) -> Result<String> {
-    let mut host = match net::split_host_port(urlHost) {
+fn endpoint_host_name(url_host: &str) -> Result<String> {
+    let mut host = match net::split_host_port(url_host) {
         Err(err) => {
             if !err.to_string().contains("missing port in address") {
                 return Err(anyhow!("invalid URL endpoint format: {}", err));
             }
-            urlHost.to_string()
+            url_host.to_string()
         }
         Ok((h, port)) => {
-            validateEndpointPort(&port)?;
+            validate_endpoint_port(&port)?;
             h.to_string()
         }
     };
@@ -195,56 +195,56 @@ fn endpointHostName(urlHost: &str) -> Result<String> {
 }
 
 // parseURLStyleEndpoint - validates a URL style endpoint and normalizes its path.
-fn parseURLStyleEndpoint(mut u: url::URL) -> Result<url::URL> {
+fn parse_url_style_endpoint(mut u: url::URL) -> Result<url::URL> {
     // URL style of endpoint.
     // Valid URL style endpoint is
     // - Scheme field must contain "http" or "https"
     // - All field should be empty except Host and Path.
-    if !isValidURLEndpoint(&u) {
+    if !is_valid_url_endpoint(&u) {
         return Err(anyhow!("invalid URL endpoint format"));
     }
 
-    if endpointHostName(&u.Host)? == "" {
+    if endpoint_host_name(&u.host)? == "" {
         return Err(anyhow!("invalid URL endpoint format: empty host name"));
     }
 
     // As this is path in the URL, we should use path package, not filepath package.
-    u.Path = pathx::clean(&u.Path);
-    if isEmptyEndpointPath(&u.Path) {
+    u.path = pathx::clean(&u.path);
+    if is_empty_endpoint_path(&u.path) {
         return Err(anyhow!("empty or root path is not supported in URL endpoint"));
     }
     Ok(u)
 }
 
 // parsePathStyleEndpoint - builds a local path style endpoint URL from an argument.
-fn parsePathStyleEndpoint(arg: &str) -> Result<url::URL> {
+fn parse_path_style_endpoint(arg: &str) -> Result<url::URL> {
     // Only check if the arg is an ip address and ask for scheme since its absent.
     // localhost, example.com, any FQDN cannot be disambiguated from a regular file path such as
     // /mnt/export1. So we go ahead and start s3.lite in FS mode in these cases.
-    if isHostIP(arg) {
+    if is_host_ip(arg) {
         return Err(anyhow!("invalid URL endpoint format: missing scheme http or https"));
     }
-    let absArg = pathx::abs(arg).map_err(|err| anyhow!("absolute path failed {}", err))?;
-    Ok(url::URL { Path: pathx::clean(&absArg), ..Default::default() })
+    let abs_arg = pathx::abs(arg).map_err(|err| anyhow!("absolute path failed {}", err))?;
+    Ok(url::URL { path: pathx::clean(&abs_arg), ..Default::default() })
 }
 
 // NewEndpoint - returns new endpoint based on given arguments.
-pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
-    if isEmptyEndpointPath(arg) {
+pub fn new_endpoint(arg: &str) -> Result<Endpoint> {
+    if is_empty_endpoint_path(arg) {
         return Err(anyhow!("empty or root endpoint is not supported"));
     }
 
-    let (u, isLocal) = match url::Parse(arg) {
-        Ok(parsed) if parsed.Host != "" => (parseURLStyleEndpoint(parsed)?, false),
-        _ => (parsePathStyleEndpoint(arg)?, true),
+    let (u, is_local) = match url::parse_text(arg) {
+        Ok(parsed) if parsed.host != "" => (parse_url_style_endpoint(parsed)?, false),
+        _ => (parse_path_style_endpoint(arg)?, true),
     };
 
     Ok(Endpoint {
-        URL: u,
-        IsLocal: isLocal,
-        PoolIdx: -1,
-        SetIdx: -1,
-        DiskIdx: -1,
+        url: u,
+        is_local: is_local,
+        pool_idx: -1,
+        set_idx: -1,
+        disk_idx: -1,
     })
 }
 
@@ -253,12 +253,12 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
 #[derive(Clone, Default)]
 pub struct PoolEndpoints {
     // indicates if endpoints are provided in non-ellipses style
-    pub Legacy: bool,
-    pub SetCount: usize,
-    pub DrivesPerSet: usize,
-    pub Endpoints: Endpoints,
-    pub CmdLine: String,
-    pub Platform: String,
+    pub legacy: bool,
+    pub set_count: usize,
+    pub drives_per_set: usize,
+    pub endpoints: Endpoints,
+    pub cmd_line: String,
+    pub platform: String,
 }
 
 // EndpointServerPools - list of list of endpoints

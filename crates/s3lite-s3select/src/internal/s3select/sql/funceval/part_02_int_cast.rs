@@ -3,10 +3,10 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-pub(crate) fn intCast(v: &Value) -> Result<i64> {
+pub(crate) fn int_cast(v: &Value) -> Result<i64> {
     // This conversion truncates floating point numbers to
     // integer.
-    let strToInt = |s: &str| -> Option<i64> {
+    let str_to_int = |s: &str| -> Option<i64> {
         if let Ok(i) = s.parse::<i64>() {
             return Some(i);
         }
@@ -27,9 +27,9 @@ pub(crate) fn intCast(v: &Value) -> Result<i64> {
             // needed.
             // String might contain trimming spaces, which
             // needs to be trimmed.
-            match strToInt(x.trim()) {
+            match str_to_int(x.trim()) {
                 Some(res) => Ok(res),
-                None => Err(errCastFailure("could not parse as int")),
+                None => Err(err_cast_failure("could not parse as int")),
             }
         }
         ValueData::Bytes(x) => {
@@ -37,35 +37,35 @@ pub(crate) fn intCast(v: &Value) -> Result<i64> {
             // needed.
             // String might contain trimming spaces, which
             // needs to be trimmed.
-            match strToInt(String::from_utf8_lossy(x).trim()) {
+            match str_to_int(String::from_utf8_lossy(x).trim()) {
                 Some(res) => Ok(res),
-                None => Err(errCastFailure("could not parse as int")),
+                None => Err(err_cast_failure("could not parse as int")),
             }
         }
 
-        _ => Err(errUnsupportedCast(&v.GetTypeString(), castInt)),
+        _ => Err(err_unsupported_cast(&v.get_type_string(), CAST_INT)),
     }
 }
 
-pub(crate) fn floatCast(v: &Value) -> Result<f64> {
+pub(crate) fn float_cast(v: &Value) -> Result<f64> {
     match &v.value {
         ValueData::Float64(x) => Ok(*x),
         ValueData::Int64(x) => Ok(*x as f64),
         ValueData::String(x) => match x.trim().parse::<f64>() {
             Ok(f) => Ok(f),
-            Err(_) => Err(errCastFailure("could not parse as float")),
+            Err(_) => Err(err_cast_failure("could not parse as float")),
         },
         ValueData::Bytes(x) => match String::from_utf8_lossy(x).trim().parse::<f64>() {
             Ok(f) => Ok(f),
-            Err(_) => Err(errCastFailure("could not parse as float")),
+            Err(_) => Err(err_cast_failure("could not parse as float")),
         },
-        _ => Err(errUnsupportedCast(&v.GetTypeString(), castFloat)),
+        _ => Err(err_unsupported_cast(&v.get_type_string(), CAST_FLOAT)),
     }
 }
 
-pub(crate) fn stringCast(v: &Value) -> Result<String> {
+pub(crate) fn string_cast(v: &Value) -> Result<String> {
     match &v.value {
-        ValueData::Float64(x) => return Ok(formatFloatG(*x)),
+        ValueData::Float64(x) => return Ok(format_float_g(*x)),
         ValueData::Int64(x) => return Ok(format!("{x}")),
         ValueData::String(x) => return Ok(x.clone()),
         ValueData::Bytes(x) => return Ok(String::from_utf8_lossy(x).into_owned()),
@@ -77,30 +77,30 @@ pub(crate) fn stringCast(v: &Value) -> Result<String> {
         _ => {}
     }
     // This does not happen
-    Err(errCastFailure(&format!("cannot cast {} to string type", v.GetTypeString())))
+    Err(err_cast_failure(&format!("cannot cast {} to string type", v.get_type_string())))
 }
 
-pub(crate) fn timestampCast(v: &Value) -> Result<Time> {
+pub(crate) fn timestamp_cast(v: &Value) -> Result<Time> {
     match &v.value {
-        ValueData::String(x) => parseSQLTimestamp(x),
-        ValueData::Bytes(x) => parseSQLTimestamp(&String::from_utf8_lossy(x)),
+        ValueData::String(x) => parse_sql_timestamp(x),
+        ValueData::Bytes(x) => parse_sql_timestamp(&String::from_utf8_lossy(x)),
         ValueData::Time(x) => Ok(*x),
-        _ => Err(errCastFailure(&format!("cannot cast {} to Timestamp type", v.GetTypeString()))),
+        _ => Err(err_cast_failure(&format!("cannot cast {} to Timestamp type", v.get_type_string()))),
     }
 }
 
-pub(crate) fn boolCast(v: &Value) -> Result<bool> {
-    let sToB = |s: &str| -> Result<bool> {
+pub(crate) fn bool_cast(v: &Value) -> Result<bool> {
+    let s_to_b = |s: &str| -> Result<bool> {
         match s {
             "true" => Ok(true),
             "false" => Ok(false),
-            _ => Err(errCastFailure("cannot cast to Bool")),
+            _ => Err(err_cast_failure("cannot cast to Bool")),
         }
     };
     match &v.value {
         ValueData::Bool(x) => Ok(*x),
-        ValueData::String(x) => sToB(&x.to_lowercase()),
-        ValueData::Bytes(x) => sToB(&String::from_utf8_lossy(x).to_lowercase()),
-        _ => Err(errCastFailure("cannot cast %v to Bool")),
+        ValueData::String(x) => s_to_b(&x.to_lowercase()),
+        ValueData::Bytes(x) => s_to_b(&String::from_utf8_lossy(x).to_lowercase()),
+        _ => Err(err_cast_failure("cannot cast %v to Bool")),
     }
 }

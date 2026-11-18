@@ -2,7 +2,7 @@
 //! event-stream the engine writes.
 use parking_lot::Mutex;
 use s3lite_kernel::internal::ioutil::{IoCloser, IoReadCloser};
-use s3lite_s3select::internal::s3select::{AsSelectError, NewObjectReadSeekCloser, NewS3Select};
+use s3lite_s3select::internal::s3select::{as_select_error, new_object_read_seek_closer, new_s3_select};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 use std::sync::Arc;
@@ -27,7 +27,7 @@ impl Read for Mem {
 }
 
 impl IoCloser for Mem {
-    fn Close(&mut self) -> anyhow::Result<()> {
+    fn close(&mut self) -> anyhow::Result<()> {
         Ok(())
     }
 }
@@ -105,7 +105,7 @@ fn summarize(stream: &[u8]) -> Outcome {
 
 fn object_reader(object: Vec<u8>) -> NewReader {
     let size = object.len() as i64;
-    NewObjectReadSeekCloser(
+    new_object_read_seek_closer(
         Box::new(move |off: i64| {
             let rc: Box<dyn IoReadCloser + Send> = Box::new(Mem(Cursor::new(object[off as usize..].to_vec())));
             Ok(rc)
@@ -118,24 +118,24 @@ type NewReader = s3lite_s3select::internal::s3select::ObjectReadSeekCloser;
 
 /// Runs one request over `object`. A rejected request (decode, validation or `Open`) is `request_error`.
 pub async fn run(object: &[u8], req: &str) -> Outcome {
-    let mut sel = match NewS3Select(&mut Cursor::new(req.as_bytes().to_vec())) {
+    let mut sel = match new_s3_select(&mut Cursor::new(req.as_bytes().to_vec())) {
         Ok(s) => s,
         Err(e) => return rejected(&e),
     };
-    if let Err(e) = sel.Open(Box::new(object_reader(object.to_vec()))) {
+    if let Err(e) = sel.open(Box::new(object_reader(object.to_vec()))) {
         return rejected(&e);
     }
     let out = Arc::new(Mutex::new(Vec::new()));
     let w: Arc<Mutex<Box<dyn std::io::Write + Send>>> = Arc::new(Mutex::new(Box::new(Collect { out: out.clone() })));
-    let r = sel.Evaluate(w).await;
-    let _ = sel.Close();
+    let r = sel.evaluate(w).await;
+    let _ = sel.close();
     assert!(r.is_ok(), "Evaluate reports errors in the stream, not as Err: {:?}", r.err());
     let bytes = out.lock().clone();
     summarize(&bytes)
 }
 
 fn rejected(e: &anyhow::Error) -> Outcome {
-    let (code, msg) = match AsSelectError(e) {
+    let (code, msg) = match as_select_error(e) {
         Some((code, msg, _)) => (code, msg),
         None => ("?".to_string(), e.to_string()),
     };

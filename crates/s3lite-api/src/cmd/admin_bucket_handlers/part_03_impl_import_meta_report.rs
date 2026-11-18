@@ -4,45 +4,45 @@ use crate::prelude::*;
 use crate::admin_types;
 use super::*;
 
-impl importMetaReport {
-    pub fn SetStatus(&mut self, bucket: &str, fname: &str, err: Option<&Error>) {
-        let mut st = self.Buckets.get(bucket).cloned().unwrap_or_default();
-        let mut errMsg = String::new();
+impl ImportMetaReport {
+    pub fn set_status(&mut self, bucket: &str, fname: &str, err: Option<&Error>) {
+        let mut st = self.buckets.get(bucket).cloned().unwrap_or_default();
+        let mut err_msg = String::new();
         if let Some(err) = err {
-            errMsg = err.to_string();
+            err_msg = err.to_string();
         }
         match fname {
-            bucketPolicyConfig => {
-                st.Policy = admin_types::MetaStatus { IsSet: true, Err: errMsg };
+            BUCKET_POLICY_CONFIG => {
+                st.policy = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
-            bucketNotificationConfig => {
-                st.Notification = admin_types::MetaStatus { IsSet: true, Err: errMsg };
+            BUCKET_NOTIFICATION_CONFIG => {
+                st.notification = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
-            bucketLifecycleConfig => {
-                st.Lifecycle = admin_types::MetaStatus { IsSet: true, Err: errMsg };
+            BUCKET_LIFECYCLE_CONFIG => {
+                st.lifecycle = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
-            bucketSSEConfig => {
-                st.SSEConfig = admin_types::MetaStatus { IsSet: true, Err: errMsg };
+            BUCKET_SSE_CONFIG => {
+                st.sse_config = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
-            bucketTaggingConfig => {
-                st.Tagging = admin_types::MetaStatus { IsSet: true, Err: errMsg };
+            BUCKET_TAGGING_CONFIG => {
+                st.tagging = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
-            bucketQuotaConfigFile => {
-                st.Quota = admin_types::MetaStatus { IsSet: true, Err: errMsg };
+            BUCKET_QUOTA_CONFIG_FILE => {
+                st.quota = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
-            bucketCorsConfig => {
-                st.Cors = admin_types::MetaStatus { IsSet: true, Err: errMsg };
+            BUCKET_CORS_CONFIG => {
+                st.cors = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
-            objectLockConfig => {
-                st.ObjectLock = admin_types::MetaStatus { IsSet: true, Err: errMsg };
+            OBJECT_LOCK_CONFIG => {
+                st.object_lock = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
-            bucketVersioningConfig => {
-                st.Versioning = admin_types::MetaStatus { IsSet: true, Err: errMsg };
+            BUCKET_VERSIONING_CONFIG => {
+                st.versioning = admin_types::MetaStatus { is_set: true, err: err_msg };
             }
             _ => {
-                st.Err = errMsg;
+                st.err = err_msg;
             }
         }
-        self.Buckets.insert(bucket.to_string(), st);
+        self.buckets.insert(bucket.to_string(), st);
     }
 }

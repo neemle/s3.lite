@@ -2,12 +2,12 @@
 use super::super::*;
 use crate::prelude::*;
 
-pub(crate) fn errArithMismatchedTypes() -> Error { anyhow!("cannot perform arithmetic on mismatched types") }
-pub(crate) fn errArithInvalidOperator() -> Error { anyhow!("invalid arithmetic operator") }
-pub(crate) fn errArithDivideByZero() -> Error { anyhow!("cannot divide by 0") }
+pub(crate) fn err_arith_mismatched_types() -> Error { anyhow!("cannot perform arithmetic on mismatched types") }
+pub(crate) fn err_arith_invalid_operator() -> Error { anyhow!("invalid arithmetic operator") }
+pub(crate) fn err_arith_divide_by_zero() -> Error { anyhow!("cannot divide by 0") }
 
-pub(crate) fn errCmpMismatchedTypes() -> Error { anyhow!("cannot compare values of different types") }
-pub(crate) fn errCmpInvalidBoolOperator() -> Error { anyhow!("invalid comparison operator for boolean arguments") }
+pub(crate) fn err_cmp_mismatched_types() -> Error { anyhow!("cannot compare values of different types") }
+pub(crate) fn err_cmp_invalid_bool_operator() -> Error { anyhow!("invalid comparison operator for boolean arguments") }
 
 // The dynamic payload of a Value (Go: `value any`, restricted to the types below).
 #[derive(Debug, Clone, PartialEq)]
@@ -46,7 +46,7 @@ impl Default for Value {
 pub struct Missing {}
 
 // formatFloatSpecial formats NaN, the infinities and the zeros; None for every other float.
-fn formatFloatSpecial(f: f64) -> Option<String> {
+fn format_float_special(f: f64) -> Option<String> {
     if f.is_nan() {
         Some("NaN".to_string())
     } else if f.is_infinite() {
@@ -59,7 +59,7 @@ fn formatFloatSpecial(f: f64) -> Option<String> {
 }
 
 // formatFloatExp formats the shortest decimal digits as d.ddde+XX.
-fn formatFloatExp(digits: &str, exp: i32) -> String {
+fn format_float_exp(digits: &str, exp: i32) -> String {
     let mut out = String::from(&digits[0..1]);
     if digits.len() > 1 {
         out.push('.');
@@ -72,7 +72,7 @@ fn formatFloatExp(digits: &str, exp: i32) -> String {
 }
 
 // formatFloatLarge formats the digits of a number >= 1 without an exponent.
-fn formatFloatLarge(digits: &str, exp: i32) -> String {
+fn format_float_large(digits: &str, exp: i32) -> String {
     let ip = (exp + 1) as usize;
     if digits.len() <= ip {
         return format!("{digits}{}", "0".repeat(ip - digits.len()));
@@ -81,13 +81,13 @@ fn formatFloatLarge(digits: &str, exp: i32) -> String {
 }
 
 // formatFloatSmall formats the digits of a number < 1 without an exponent.
-fn formatFloatSmall(digits: &str, exp: i32) -> String {
+fn format_float_small(digits: &str, exp: i32) -> String {
     format!("0.{}{digits}", "0".repeat((-exp - 1) as usize))
 }
 
 // formatFloatG emulates strconv.FormatFloat(f, 'g', -1, 64) (also what fmt's %v uses for float64).
-pub(crate) fn formatFloatG(f: f64) -> String {
-    if let Some(special) = formatFloatSpecial(f) {
+pub(crate) fn format_float_g(f: f64) -> String {
+    if let Some(special) = format_float_special(f) {
         return special;
     }
     let s = format!("{:e}", f.abs());
@@ -96,37 +96,37 @@ pub(crate) fn formatFloatG(f: f64) -> String {
     let digits: String = mant.chars().filter(|c| *c != '.').collect();
     let eprec = 6;
     let body = if exp < -4 || exp >= eprec {
-        formatFloatExp(&digits, exp)
+        format_float_exp(&digits, exp)
     } else if exp >= 0 {
-        formatFloatLarge(&digits, exp)
+        format_float_large(&digits, exp)
     } else {
-        formatFloatSmall(&digits, exp)
+        format_float_small(&digits, exp)
     };
     if f < 0.0 { format!("-{body}") } else { body }
 }
 
 // marshalArrayJSON marshals the elements as a JSON array.
-fn marshalArrayJSON(a: &[Value]) -> Result<Vec<u8>> {
+fn marshal_array_json(a: &[Value]) -> Result<Vec<u8>> {
     let mut out = vec![b'['];
     for (i, e) in a.iter().enumerate() {
         if i > 0 {
             out.push(b',');
         }
-        out.extend(e.MarshalJSON()?);
+        out.extend(e.marshal_json()?);
     }
     out.push(b']');
     Ok(out)
 }
 
-fn reprArray(x: &[Value]) -> String {
-    let items: Vec<String> = x.iter().map(Value::Repr).collect();
+fn repr_array(x: &[Value]) -> String {
+    let items: Vec<String> = x.iter().map(Value::repr).collect();
     format!("[{}]:ARRAY", items.join(","))
 }
 
 impl Value {
     // MarshalJSON provides json marshaling of values.
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        if let Some(b) = self.ToBytes() {
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+        if let Some(b) = self.to_bytes() {
             return Ok(b);
         }
         // json.Marshal(v.value)
@@ -135,22 +135,22 @@ impl Value {
             ValueData::Bool(b) => Ok(serde_json::to_vec(b)?),
             ValueData::String(s) => {
                 let mut out = Vec::new();
-                crate::internal::s3select::jstream::goMarshalString(s, &mut out);
+                crate::internal::s3select::jstream::go_marshal_string(s, &mut out);
                 Ok(out)
             }
             ValueData::Int64(i) => Ok(serde_json::to_vec(i)?),
             // json.Marshal refuses NaN and the infinities
             ValueData::Float64(f) if !f.is_finite() => Err(anyhow!("json: unsupported value: {}", if f.is_nan() { "NaN" } else if *f > 0.0 { "+Inf" } else { "-Inf" })),
-            ValueData::Float64(f) => Ok(crate::internal::s3select::json::jsonFloat(*f).into_bytes()),
+            ValueData::Float64(f) => Ok(crate::internal::s3select::json::json_float(*f).into_bytes()),
             ValueData::Time(t) => Ok(serde_json::to_vec(&t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true))?),
             ValueData::Bytes(b) => Ok(b.clone()),
-            ValueData::Array(a) => marshalArrayJSON(a),
+            ValueData::Array(a) => marshal_array_json(a),
             ValueData::Missing => Ok(b"{}".to_vec()),
         }
     }
 
     // GetTypeString returns a string representation for vType
-    pub(crate) fn GetTypeString(&self) -> String {
+    pub(crate) fn get_type_string(&self) -> String {
         match &self.value {
             ValueData::Nil => "NULL".to_string(),
             ValueData::Bool(_) => "BOOL".to_string(),
@@ -165,62 +165,62 @@ impl Value {
     }
 
     // Repr returns a string representation of value.
-    pub fn Repr(&self) -> String {
+    pub fn repr(&self) -> String {
         match &self.value {
             ValueData::Nil => ":NULL".to_string(),
-            ValueData::Bool(x) => format!("{}:{}", x, self.GetTypeString()),
-            ValueData::Int64(x) => format!("{}:{}", x, self.GetTypeString()),
-            ValueData::Float64(x) => format!("{}:{}", formatFloatG(*x), self.GetTypeString()),
+            ValueData::Bool(x) => format!("{}:{}", x, self.get_type_string()),
+            ValueData::Int64(x) => format!("{}:{}", x, self.get_type_string()),
+            ValueData::Float64(x) => format!("{}:{}", format_float_g(*x), self.get_type_string()),
             ValueData::Time(x) => format!("{x}:TIMESTAMP"),
-            ValueData::String(x) => format!("\"{}\":{}", x, self.GetTypeString()),
+            ValueData::String(x) => format!("\"{}\":{}", x, self.get_type_string()),
             ValueData::Bytes(x) => format!("\"{}\":BYTES", String::from_utf8_lossy(x)),
-            ValueData::Array(x) => reprArray(x),
+            ValueData::Array(x) => repr_array(x),
             ValueData::Missing => ":MISSING".to_string(),
         }
     }
 }
 
 // FromFloat creates a Value from a number
-pub(crate) fn FromFloat(f: f64) -> Box<Value> {
+pub(crate) fn from_float(f: f64) -> Box<Value> {
     Box::new(Value { value: ValueData::Float64(f) })
 }
 
 // FromInt creates a Value from an int
-pub(crate) fn FromInt(f: i64) -> Box<Value> {
+pub(crate) fn from_int(f: i64) -> Box<Value> {
     Box::new(Value { value: ValueData::Int64(f) })
 }
 
 // FromString creates a Value from a string
-pub(crate) fn FromString(str: &str) -> Box<Value> {
+pub(crate) fn from_string(str: &str) -> Box<Value> {
     Box::new(Value { value: ValueData::String(str.to_string()) })
 }
 
 // FromBool creates a Value from a bool
-pub(crate) fn FromBool(b: bool) -> Box<Value> {
+pub(crate) fn from_bool(b: bool) -> Box<Value> {
     Box::new(Value { value: ValueData::Bool(b) })
 }
 
 // FromTimestamp creates a Value from a timestamp
-pub(crate) fn FromTimestamp(t: Time) -> Box<Value> {
+pub(crate) fn from_timestamp(t: Time) -> Box<Value> {
     Box::new(Value { value: ValueData::Time(t) })
 }
 
 // FromNull creates a Value with Null value
-pub(crate) fn FromNull() -> Box<Value> {
+pub(crate) fn from_null() -> Box<Value> {
     Box::new(Value { value: ValueData::Nil })
 }
 
 // FromMissing creates a Value with Missing value
-pub(crate) fn FromMissing() -> Box<Value> {
+pub(crate) fn from_missing() -> Box<Value> {
     Box::new(Value { value: ValueData::Missing })
 }
 
 // FromBytes creates a Value from a []byte
-pub(crate) fn FromBytes(b: Vec<u8>) -> Box<Value> {
+pub(crate) fn from_bytes(b: Vec<u8>) -> Box<Value> {
     Box::new(Value { value: ValueData::Bytes(b) })
 }
 
 // FromArray creates a Value from an array of values.
-pub(crate) fn FromArray(a: Vec<Value>) -> Box<Value> {
+pub(crate) fn from_array(a: Vec<Value>) -> Box<Value> {
     Box::new(Value { value: ValueData::Array(a) })
 }

@@ -7,78 +7,78 @@ use crate::internal::dsync;
 use std::sync::LazyLock;
 
 // list all errors that can be ignore in a bucket operation.
-pub(crate) static bucketOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
-    let mut v: Vec<StorageError> = baseIgnoredErrs.to_vec();
+pub(crate) static BUCKET_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
+    let mut v: Vec<StorageError> = BASE_IGNORED_ERRS.to_vec();
     v.push(StorageError::DiskAccessDenied);
     v.push(StorageError::UnformattedDisk);
     v
 });
 
 // list all errors that can be ignored in a bucket metadata operation.
-pub(crate) static bucketMetadataOpIgnoredErrs: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
-    let mut v: Vec<StorageError> = bucketOpIgnoredErrs.clone();
+pub(crate) static BUCKET_METADATA_OP_IGNORED_ERRS: LazyLock<Vec<StorageError>> = LazyLock::new(|| {
+    let mut v: Vec<StorageError> = BUCKET_OP_IGNORED_ERRS.clone();
     v.push(StorageError::VolumeNotFound);
     v
 });
 
 // OfflineDisk represents an unavailable disk.
-pub static OfflineDisk: Option<Arc<dyn StorageAPI>> = None; // zero value is nil
+pub static OFFLINE_DISK: Option<Arc<dyn StorageAPI>> = None; // zero value is nil
 
 // erasureObjects - Implements ER object layer.
 #[derive(Clone)]
-pub struct erasureObjects {
-    pub setDriveCount: usize,
-    pub defaultParityCount: usize,
+pub struct ErasureObjects {
+    pub set_drive_count: usize,
+    pub default_parity_count: usize,
 
-    pub setIndex: usize,
-    pub poolIndex: usize,
+    pub set_index: usize,
+    pub pool_index: usize,
 
     // getDisks returns list of storageAPIs.
-    pub getDisks: Arc<dyn Fn() -> Vec<Option<Arc<dyn StorageAPI>>> + Send + Sync>,
+    pub get_disks: Arc<dyn Fn() -> Vec<Option<Arc<dyn StorageAPI>>> + Send + Sync>,
 
     // getLockers returns list of remote and local lockers.
-    pub getLockers: Arc<dyn Fn() -> (Vec<Arc<dyn dsync::NetLocker>>, String) + Send + Sync>,
+    pub get_lockers: Arc<dyn Fn() -> (Vec<Arc<dyn dsync::NetLocker>>, String) + Send + Sync>,
 
     // getEndpoints returns list of endpoint belonging this set.
     // some may be local and some remote.
-    pub getEndpoints: Arc<dyn Fn() -> Vec<Endpoint> + Send + Sync>,
+    pub get_endpoints: Arc<dyn Fn() -> Vec<Endpoint> + Send + Sync>,
 
     // getEndpoints returns list of endpoint strings belonging this set.
     // some may be local and some remote.
-    pub getEndpointStrings: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
+    pub get_endpoint_strings: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
 
     // Locker mutex map.
-    pub nsMutex: Arc<nsLockMap>,
+    pub ns_mutex: Arc<NsLockMap>,
 
     // The shared handles of the object layer (local drive registry, lock timeouts, shard buffer pool).
     pub deps: Arc<ObjectLayerDeps>,
 }
 
-impl erasureObjects {
+impl ErasureObjects {
     /// The system directory of this deployment.
     pub fn sys(&self) -> &SysDirs {
         &self.deps.sys
     }
 
     // The getXxx fields are Go func fields; call sites use `er.getDisks()` as well as `(er.getDisks)()`.
-    pub fn getDisks(&self) -> Vec<Option<Arc<dyn StorageAPI>>> {
-        (self.getDisks)()
+    pub fn get_disks(&self) -> Vec<Option<Arc<dyn StorageAPI>>> {
+        (self.get_disks)()
     }
-    pub fn getLockers(&self) -> (Vec<Arc<dyn dsync::NetLocker>>, String) {
-        (self.getLockers)()
+    pub fn get_lockers(&self) -> (Vec<Arc<dyn dsync::NetLocker>>, String) {
+        (self.get_lockers)()
     }
-    pub fn getEndpoints(&self) -> Vec<Endpoint> {
-        (self.getEndpoints)()
+    pub fn get_endpoints(&self) -> Vec<Endpoint> {
+        (self.get_endpoints)()
     }
-    pub fn getEndpointStrings(&self) -> Vec<String> {
-        (self.getEndpointStrings)()
+    pub fn get_endpoint_strings(&self) -> Vec<String> {
+        (self.get_endpoint_strings)()
     }
 
     // NewNSLock - initialize a new namespace RWLocker instance.
-    pub fn NewNSLock(&self, bucket: &str, objects: impl crate::cmd::namespace_lock::NsObjects) -> Arc<dyn RWLocker> {
+    pub fn new_ns_lock(&self, bucket: &str, objects: impl crate::cmd::namespace_lock::NsObjects) -> Arc<dyn RWLocker> {
         let er = self;
-        let gl = er.getLockers.clone();
-        er.nsMutex.NewNSLock(
+        let gl = er.get_lockers.clone();
+        er.ns_mutex.new_ns_lock(
             Arc::new(move || {
                 let (lockers, owner) = gl();
                 (lockers.into_iter().map(Some).collect(), owner)
@@ -89,116 +89,116 @@ impl erasureObjects {
     }
 
     // Shutdown function for object storage interface.
-    pub async fn Shutdown(&self, _ctx: &Ctx) -> Result<()> {
+    pub async fn shutdown(&self, _ctx: &Ctx) -> Result<()> {
         let er = self;
         // Add any object layer shutdown activities here.
-        closeStorageDisks(&(er.getDisks)());
+        close_storage_disks(&(er.get_disks)());
         Ok(())
     }
 
     // defaultWQuorum write quorum based on setDriveCount and defaultParityCount
-    pub(crate) fn defaultWQuorum(&self) -> usize {
+    pub(crate) fn default_w_quorum(&self) -> usize {
         let er = self;
-        let dataCount = er.setDriveCount - er.defaultParityCount;
-        if dataCount == er.defaultParityCount {
-            return dataCount + 1;
+        let data_count = er.set_drive_count - er.default_parity_count;
+        if data_count == er.default_parity_count {
+            return data_count + 1;
         }
-        dataCount
+        data_count
     }
 
     // defaultRQuorum read quorum based on setDriveCount and defaultParityCount
-    pub(crate) fn defaultRQuorum(&self) -> usize {
+    pub(crate) fn default_r_quorum(&self) -> usize {
         let er = self;
-        er.setDriveCount - er.defaultParityCount
+        er.set_drive_count - er.default_parity_count
     }
 }
 
-pub(crate) fn diskErrToDriveState(err: Option<&Error>) -> String {
+pub(crate) fn disk_err_to_drive_state(err: Option<&Error>) -> String {
     let state: String;
     match err {
         Some(e) if s3lite_errkit::has(e, &StorageError::DiskNotFound) || s3lite_ctx::is_deadline_exceeded(e) => {
-            state = admin_types::DriveStateOffline.to_string();
+            state = admin_types::DRIVE_STATE_OFFLINE.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::CorruptedFormat) || s3lite_errkit::has(e, &StorageError::CorruptedBackend) => {
-            state = admin_types::DriveStateCorrupt.to_string();
+            state = admin_types::DRIVE_STATE_CORRUPT.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::UnformattedDisk) => {
-            state = admin_types::DriveStateUnformatted.to_string();
+            state = admin_types::DRIVE_STATE_UNFORMATTED.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::DiskAccessDenied) => {
-            state = admin_types::DriveStatePermission.to_string();
+            state = admin_types::DRIVE_STATE_PERMISSION.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::FaultyDisk) => {
-            state = admin_types::DriveStateFaulty.to_string();
+            state = admin_types::DRIVE_STATE_FAULTY.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::DriveIsRoot) => {
-            state = admin_types::DriveStateRootMount.to_string();
+            state = admin_types::DRIVE_STATE_ROOT_MOUNT.to_string();
         }
         None => {
-            state = admin_types::DriveStateOk.to_string();
+            state = admin_types::DRIVE_STATE_OK.to_string();
         }
         Some(e) => {
-            state = format!("{} (cause: {})", admin_types::DriveStateUnknown, e);
+            state = format!("{} (cause: {})", admin_types::DRIVE_STATE_UNKNOWN, e);
         }
     }
 
     state
 }
 
-pub fn getOnlineOfflineDisksStats(disksInfo: &[admin_types::Disk]) -> (admin_types::BackendDisks, admin_types::BackendDisks) {
-    let mut onlineDisks: admin_types::BackendDisks = admin_types::BackendDisks::default();
-    let mut offlineDisks: admin_types::BackendDisks = admin_types::BackendDisks::default();
+pub fn get_online_offline_disks_stats(disks_info: &[admin_types::Disk]) -> (admin_types::BackendDisks, admin_types::BackendDisks) {
+    let mut online_disks: admin_types::BackendDisks = admin_types::BackendDisks::default();
+    let mut offline_disks: admin_types::BackendDisks = admin_types::BackendDisks::default();
 
-    for disk in disksInfo {
-        let ep = disk.Endpoint.clone();
-        if !offlineDisks.contains_key(&ep) {
-            offlineDisks.insert(ep.clone(), 0);
+    for disk in disks_info {
+        let ep = disk.endpoint.clone();
+        if !offline_disks.contains_key(&ep) {
+            offline_disks.insert(ep.clone(), 0);
         }
-        if !onlineDisks.contains_key(&ep) {
-            onlineDisks.insert(ep, 0);
+        if !online_disks.contains_key(&ep) {
+            online_disks.insert(ep, 0);
         }
     }
 
     // Wait for the routines.
-    for disk in disksInfo {
-        let ep = disk.Endpoint.clone();
-        let state = &disk.State;
-        if state != admin_types::DriveStateOk && state != admin_types::DriveStateUnformatted {
-            *offlineDisks.get_mut(&ep).unwrap() += 1;
+    for disk in disks_info {
+        let ep = disk.endpoint.clone();
+        let state = &disk.state;
+        if state != admin_types::DRIVE_STATE_OK && state != admin_types::DRIVE_STATE_UNFORMATTED {
+            *offline_disks.get_mut(&ep).unwrap() += 1;
             continue;
         }
-        *onlineDisks.get_mut(&ep).unwrap() += 1;
+        *online_disks.get_mut(&ep).unwrap() += 1;
     }
 
-    let mut rootDiskCount = 0;
-    for di in disksInfo {
-        if di.RootDisk {
-            rootDiskCount += 1;
+    let mut root_disk_count = 0;
+    for di in disks_info {
+        if di.root_disk {
+            root_disk_count += 1;
         }
     }
 
     // Count offline disks as well to ensure consistent
     // reportability of offline drives on local setups.
-    if disksInfo.len() == (rootDiskCount + offlineDisks.Sum() as usize) {
+    if disks_info.len() == (root_disk_count + offline_disks.sum() as usize) {
         // Success.
-        return (onlineDisks, offlineDisks);
+        return (online_disks, offline_disks);
     }
 
     // Root disk should be considered offline
-    for i in 0..disksInfo.len() {
-        let ep = disksInfo[i].Endpoint.clone();
-        if disksInfo[i].RootDisk {
-            *offlineDisks.get_mut(&ep).unwrap() += 1;
-            *onlineDisks.get_mut(&ep).unwrap() -= 1;
+    for i in 0..disks_info.len() {
+        let ep = disks_info[i].endpoint.clone();
+        if disks_info[i].root_disk {
+            *offline_disks.get_mut(&ep).unwrap() += 1;
+            *online_disks.get_mut(&ep).unwrap() -= 1;
         }
     }
 
-    (onlineDisks, offlineDisks)
+    (online_disks, offline_disks)
 }
 
 // getDisksInfo - fetch disks info across all other storage API.
-pub(crate) async fn getDisksInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> Vec<admin_types::Disk> {
-    let mut disksInfo: Vec<admin_types::Disk> = vec![admin_types::Disk::default(); disks.len()];
+pub(crate) async fn get_disks_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> Vec<admin_types::Disk> {
+    let mut disks_info: Vec<admin_types::Disk> = vec![admin_types::Disk::default(); disks.len()];
 
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..disks.len()).map(|index| {
@@ -206,79 +206,79 @@ pub(crate) async fn getDisksInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoint
         let endpoint = endpoints[index].clone();
         async move {
             let mut di = admin_types::Disk {
-                Endpoint: endpoint.String(),
-                PoolIndex: endpoint.PoolIdx,
-                SetIndex: endpoint.SetIdx,
-                DiskIndex: endpoint.DiskIdx,
-                Local: endpoint.IsLocal,
+                endpoint: endpoint.string(),
+                pool_index: endpoint.pool_idx,
+                set_index: endpoint.set_idx,
+                disk_index: endpoint.disk_idx,
+                local: endpoint.is_local,
                 ..Default::default()
             };
             if disk.is_none() { // disks[index] == OfflineDisk
-                di.State = diskErrToDriveState(Some(&StorageError::DiskNotFound.into()));
+                di.state = disk_err_to_drive_state(Some(&StorageError::DiskNotFound.into()));
                 return di;
             }
             let disk = disk.unwrap();
-            let (info, err) = match disk.DiskInfo(&Ctx::background(), DiskInfoOptions { Metrics: metrics, ..Default::default() }).await {
+            let (info, err) = match disk.disk_info(&Ctx::background(), DiskInfoOptions { metrics: metrics, ..Default::default() }).await {
                 Ok(info) => (info, None),
                 Err(err) => (DiskInfo::default(), Some(err)),
             };
-            di.DrivePath = info.MountPath.clone();
-            di.TotalSpace = info.Total;
-            di.UsedSpace = info.Used;
-            di.AvailableSpace = info.Free;
-            di.UUID = info.ID.clone();
-            di.Major = info.Major;
-            di.Minor = info.Minor;
-            di.RootDisk = info.RootDisk;
-            di.Healing = info.Healing;
-            di.Scanning = info.Scanning;
-            di.State = diskErrToDriveState(err.as_ref());
-            di.FreeInodes = info.FreeInodes;
-            di.UsedInodes = info.UsedInodes;
-            if let Some(hi) = disk.Healing() {
-                let hd = hi.toHealingDisk();
-                di.HealInfo = Some(hd);
+            di.drive_path = info.mount_path.clone();
+            di.total_space = info.total;
+            di.used_space = info.used;
+            di.available_space = info.free;
+            di.uuid = info.id.clone();
+            di.major = info.major;
+            di.minor = info.minor;
+            di.root_disk = info.root_disk;
+            di.healing = info.healing;
+            di.scanning = info.scanning;
+            di.state = disk_err_to_drive_state(err.as_ref());
+            di.free_inodes = info.free_inodes;
+            di.used_inodes = info.used_inodes;
+            if let Some(hi) = disk.healing() {
+                let hd = hi.to_healing_disk();
+                di.heal_info = Some(hd);
             }
-            di.Metrics = Some(admin_types::DiskMetrics {
-                LastMinute: HashMap::with_capacity(info.Metrics.LastMinute.len()),
-                APICalls: HashMap::with_capacity(info.Metrics.APICalls.len()),
-                TotalErrorsAvailability: info.Metrics.TotalErrorsAvailability,
-                TotalErrorsTimeout: info.Metrics.TotalErrorsTimeout,
-                TotalWaiting: info.Metrics.TotalWaiting,
+            di.metrics = Some(admin_types::DiskMetrics {
+                last_minute: HashMap::with_capacity(info.metrics.last_minute.len()),
+                api_calls: HashMap::with_capacity(info.metrics.api_calls.len()),
+                total_errors_availability: info.metrics.total_errors_availability,
+                total_errors_timeout: info.metrics.total_errors_timeout,
+                total_waiting: info.metrics.total_waiting,
                 ..Default::default()
             });
-            for (k, v) in &info.Metrics.LastMinute {
-                if v.N > 0 {
-                    di.Metrics.as_mut().unwrap().LastMinute.insert(k.clone(), v.asTimedAction());
+            for (k, v) in &info.metrics.last_minute {
+                if v.n > 0 {
+                    di.metrics.as_mut().unwrap().last_minute.insert(k.clone(), v.as_timed_action());
                 }
             }
-            di.Metrics.as_mut().unwrap().APICalls.extend(info.Metrics.APICalls.iter().map(|(k, v)| (k.clone(), *v))); // maps.Copy
-            if info.Total > 0 {
-                di.Utilization = (info.Used / info.Total * 100) as f64;
+            di.metrics.as_mut().unwrap().api_calls.extend(info.metrics.api_calls.iter().map(|(k, v)| (k.clone(), *v))); // maps.Copy
+            if info.total > 0 {
+                di.utilization = (info.used / info.total * 100) as f64;
             }
             di
         }
     });
     let results = futures::future::join_all(futs).await;
     for (index, di) in results.into_iter().enumerate() {
-        disksInfo[index] = di;
+        disks_info[index] = di;
     }
 
-    disksInfo
+    disks_info
 }
 
 // Get an aggregated storage info across all disks.
-pub(crate) async fn getStorageInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> StorageInfo {
-    let mut disksInfo = getDisksInfo(disks, endpoints, metrics).await;
+pub(crate) async fn get_storage_info(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> StorageInfo {
+    let mut disks_info = get_disks_info(disks, endpoints, metrics).await;
 
     // Sort so that the first element is the smallest.
-    disksInfo.sort_by(|a, b| a.TotalSpace.cmp(&b.TotalSpace));
+    disks_info.sort_by(|a, b| a.total_space.cmp(&b.total_space));
 
-    let mut storageInfo = StorageInfo {
-        Disks: disksInfo,
+    let mut storage_info = StorageInfo {
+        disks: disks_info,
         ..Default::default()
     };
 
-    storageInfo.Backend.Type = admin_types::Erasure;
-    storageInfo
+    storage_info.backend.type_ = admin_types::ERASURE;
+    storage_info
 }

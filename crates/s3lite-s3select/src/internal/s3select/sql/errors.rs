@@ -3,102 +3,102 @@
 use crate::prelude::*;
 
 #[derive(Debug)]
-pub struct s3Error {
+pub struct S3Error {
     pub code: String,
     pub message: String,
-    pub statusCode: i32,
+    pub status_code: i32,
     pub cause: Option<Error>,
 }
 
-impl s3Error {
-    pub fn Cause(&self) -> Option<&Error> {
+impl S3Error {
+    pub fn underlying_cause(&self) -> Option<&Error> {
         self.cause.as_ref()
     }
 
-    pub fn ErrorCode(&self) -> String {
+    pub fn error_code(&self) -> String {
         self.code.clone()
     }
 
-    pub fn ErrorMessage(&self) -> String {
+    pub fn error_message(&self) -> String {
         self.message.clone()
     }
 
-    pub fn HTTPStatusCode(&self) -> i32 {
-        self.statusCode
+    pub fn http_status_code(&self) -> i32 {
+        self.status_code
     }
 
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         self.message.clone()
     }
 }
 
-impl std::fmt::Display for s3Error {
+impl std::fmt::Display for S3Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.message)
     }
 }
 
-impl std::error::Error for s3Error {}
+impl std::error::Error for S3Error {}
 
-pub(crate) fn errInvalidDataType(err: Error) -> s3Error {
-    s3Error {
+pub(crate) fn err_invalid_data_type(err: Error) -> S3Error {
+    S3Error {
         code: "InvalidDataType".to_string(),
         message: "The SQL expression contains an invalid data type.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: Some(err),
     }
 }
 
-pub(crate) fn errIncorrectSQLFunctionArgumentType(err: Error) -> s3Error {
-    s3Error {
+pub(crate) fn err_incorrect_sql_function_argument_type(err: Error) -> S3Error {
+    S3Error {
         code: "IncorrectSqlFunctionArgumentType".to_string(),
         message: "Incorrect type of arguments in function call.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: Some(err),
     }
 }
 
-pub(crate) fn errLikeInvalidInputs(err: Error) -> s3Error {
-    s3Error {
+pub(crate) fn err_like_invalid_inputs(err: Error) -> S3Error {
+    S3Error {
         code: "LikeInvalidInputs".to_string(),
         message: "Invalid argument given to the LIKE clause in the SQL expression.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: Some(err),
     }
 }
 
-pub(crate) fn errQueryParseFailure(err: Error) -> s3Error {
-    s3Error {
+pub(crate) fn err_query_parse_failure(err: Error) -> S3Error {
+    S3Error {
         code: "ParseSelectFailure".to_string(),
         message: err.to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: Some(err),
     }
 }
 
-pub(crate) fn errQueryAnalysisFailure(err: Error) -> s3Error {
-    s3Error {
+pub(crate) fn err_query_analysis_failure(err: Error) -> S3Error {
+    S3Error {
         code: "InvalidQuery".to_string(),
         message: err.to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: Some(err),
     }
 }
 
-pub(crate) fn errBadTableName(err: Error) -> s3Error {
-    s3Error {
+pub(crate) fn err_bad_table_name(err: Error) -> S3Error {
+    S3Error {
         code: "BadTableName".to_string(),
         message: format!("The table name is not supported: {err}"),
-        statusCode: 400,
+        status_code: 400,
         cause: Some(err),
     }
 }
 
-pub(crate) fn errDataSource(err: Error) -> s3Error {
-    s3Error {
+pub(crate) fn err_data_source(err: Error) -> S3Error {
+    S3Error {
         code: "DataSourcePathUnsupported".to_string(),
         message: format!("Data source: {err}"),
-        statusCode: 400,
+        status_code: 400,
         cause: Some(err),
     }
 }

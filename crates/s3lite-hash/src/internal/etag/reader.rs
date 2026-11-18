@@ -14,57 +14,57 @@ pub type IoReader = Box<dyn AsyncRead + Send + Unpin>;
 
 // Tagger is the interface that wraps the basic ETag method.
 pub trait Tagger {
-    fn ETag(&self) -> ETag;
+    fn e_tag(&self) -> ETag;
 }
 
 // hash.Hash (the subset used here)
 pub trait Hash: Send {
-    fn Write(&mut self, p: &[u8]) -> usize;
-    fn Sum(&self, b: Vec<u8>) -> Vec<u8>;
-    fn Reset(&mut self);
-    fn Size(&self) -> usize;
-    fn BlockSize(&self) -> usize;
+    fn write_from(&mut self, p: &[u8]) -> usize;
+    fn sum(&self, b: Vec<u8>) -> Vec<u8>;
+    fn reset(&mut self);
+    fn size(&self) -> usize;
+    fn block_size(&self) -> usize;
 }
 
 // crypto/md5 as hash.Hash
 impl Hash for md5::Md5 {
-    fn Write(&mut self, p: &[u8]) -> usize {
+    fn write_from(&mut self, p: &[u8]) -> usize {
         self.update(p);
         p.len()
     }
-    fn Sum(&self, b: Vec<u8>) -> Vec<u8> {
+    fn sum(&self, b: Vec<u8>) -> Vec<u8> {
         let mut b = b;
         b.extend_from_slice(&self.clone().finalize());
         b
     }
-    fn Reset(&mut self) {
+    fn reset(&mut self) {
         Digest::reset(self);
     }
-    fn Size(&self) -> usize {
+    fn size(&self) -> usize {
         16
     }
-    fn BlockSize(&self) -> usize {
+    fn block_size(&self) -> usize {
         64
     }
 }
 
-pub struct wrapReader {
-    pub Reader: IoReader,
-    pub Tagger: Option<Arc<dyn Tagger + Send + Sync>>,
+pub struct WrapReader {
+    pub reader: IoReader,
+    pub tagger: Option<Arc<dyn Tagger + Send + Sync>>,
 }
 
 // var _ Tagger = wrapReader{} // compiler check
 
 // ETag returns the ETag of the underlying Tagger.
-impl Tagger for wrapReader {
-    fn ETag(&self) -> ETag {
-        self.Tagger.as_ref().map_or_else(|| ETag(Vec::new()), |t| t.ETag())
+impl Tagger for WrapReader {
+    fn e_tag(&self) -> ETag {
+        self.tagger.as_ref().map_or_else(|| ETag(Vec::new()), |t| t.e_tag())
     }
 }
 
-impl AsyncRead for wrapReader {
+impl AsyncRead for WrapReader {
     fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.get_mut().Reader).poll_read(cx, buf)
+        Pin::new(&mut self.get_mut().reader).poll_read(cx, buf)
     }
 }
 
@@ -89,16 +89,16 @@ impl AsyncRead for wrapReader {
 //	// the ETag computed over the content.
 //	reader := etag.Wrap(encryptedContent, content)
 // TODO(port): Go does `content.(Tagger)` on an io.Reader; Rust cannot downcast, so the caller passes the Tagger (if any) explicitly.
-pub fn Wrap(wrapped: IoReader, content: Option<Arc<dyn Tagger + Send + Sync>>) -> wrapReader {
+pub fn wrap(wrapped: IoReader, content: Option<Arc<dyn Tagger + Send + Sync>>) -> WrapReader {
     if let Some(t) = content {
-        return wrapReader {
-            Reader: wrapped,
-            Tagger: Some(t),
+        return WrapReader {
+            reader: wrapped,
+            tagger: Some(t),
         };
     }
-    wrapReader {
-        Reader: wrapped,
-        Tagger: None,
+    WrapReader {
+        reader: wrapped,
+        tagger: None,
     }
 }
 
@@ -119,7 +119,7 @@ pub struct Reader {
     md5: Box<dyn Hash>,
     checksum: ETag,
 
-    readN: i64,
+    read_n: i64,
 }
 
 // NewReader returns a new Reader that computes the
@@ -128,22 +128,22 @@ pub struct Reader {
 // If the provided etag is not nil the returned
 // Reader compares the etag with the computed
 // MD5 sum once the r returns io.EOF.
-pub fn NewReader(_ctx: CancellationToken, r: IoReader, etag: ETag, forceMD5: &[u8]) -> Reader {
+pub fn new_reader(_ctx: CancellationToken, r: IoReader, etag: ETag, force_md5: &[u8]) -> Reader {
     // TODO(port): `if er, ok := r.(*Reader); ok { if er.readN == 0 && Equal(etag, er.checksum) { return er } }`
     // needs a downcast of the boxed reader; skipped (pure optimization).
-    if forceMD5.len() != 0 {
+    if force_md5.len() != 0 {
         return Reader {
             src: r,
-            md5: Box::new(NewUUIDHash(forceMD5.to_vec())),
+            md5: Box::new(new_uuid_hash(force_md5.to_vec())),
             checksum: etag,
-            readN: 0,
+            read_n: 0,
         };
     }
     Reader {
         src: r,
         md5: Box::new(md5::Md5::new()),
         checksum: etag,
-        readN: 0,
+        read_n: 0,
     }
 }
 
@@ -156,12 +156,12 @@ impl AsyncRead for Reader {
         let rem = buf.remaining();
         std::task::ready!(Pin::new(&mut r.src).poll_read(cx, buf))?;
         let n = buf.filled().len() - before;
-        r.readN += n as i64;
-        r.md5.Write(&buf.filled()[before..]);
+        r.read_n += n as i64;
+        r.md5.write_from(&buf.filled()[before..]);
 
         // io.EOF: zero bytes read into a non-empty buffer
         if n == 0 && rem > 0 && r.checksum.len() != 0 {
-            r.verifyChecksum()?;
+            r.verify_checksum()?;
         }
         Poll::Ready(Ok(()))
     }
@@ -169,16 +169,16 @@ impl AsyncRead for Reader {
 
 impl Reader {
     // verifyChecksum compares the ETag of all content read so far with the expected checksum.
-    fn verifyChecksum(&self) -> std::io::Result<()> {
-        let etag = self.ETag();
-        if Equal(&etag, &self.checksum) {
+    fn verify_checksum(&self) -> std::io::Result<()> {
+        let etag = self.e_tag();
+        if equal(&etag, &self.checksum) {
             return Ok(());
         }
         Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             VerifyError {
-                Expected: self.checksum.clone(),
-                Computed: etag,
+                expected: self.checksum.clone(),
+                computed: etag,
             },
         ))
     }
@@ -189,8 +189,8 @@ impl Reader {
 // checksum. Therefore, calling ETag multiple
 // times may return different results.
 impl Tagger for Reader {
-    fn ETag(&self) -> ETag {
-        let sum = self.md5.Sum(Vec::new());
+    fn e_tag(&self) -> ETag {
+        let sum = self.md5.sum(Vec::new());
         ETag(sum)
     }
 }
@@ -200,23 +200,23 @@ impl Tagger for Reader {
 // ETag.
 #[derive(Debug, Clone)]
 pub struct VerifyError {
-    pub Expected: ETag,
-    pub Computed: ETag,
+    pub expected: ETag,
+    pub computed: ETag,
 }
 
 impl VerifyError {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         format!(
             "etag: expected ETag {:?} does not match computed ETag {:?}",
-            self.Expected.String(),
-            self.Computed.String()
+            self.expected.string(),
+            self.computed.string()
         )
     }
 }
 
 impl std::fmt::Display for VerifyError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
@@ -233,17 +233,17 @@ pub struct UUIDHash {
 // Size -  implement hash.Hash Size
 // BlockSize -  implement hash.Hash BlockSize
 impl Hash for UUIDHash {
-    fn Write(&mut self, p: &[u8]) -> usize {
+    fn write_from(&mut self, p: &[u8]) -> usize {
         p.len()
     }
-    fn Sum(&self, _b: Vec<u8>) -> Vec<u8> {
+    fn sum(&self, _b: Vec<u8>) -> Vec<u8> {
         self.uuid.clone()
     }
-    fn Reset(&mut self) {}
-    fn Size(&self) -> usize {
+    fn reset(&mut self) {}
+    fn size(&self) -> usize {
         self.uuid.len()
     }
-    fn BlockSize(&self) -> usize {
+    fn block_size(&self) -> usize {
         64 // md5.BlockSize
     }
 }
@@ -251,7 +251,7 @@ impl Hash for UUIDHash {
 // var _ hash.Hash = &UUIDHash{}
 
 // NewUUIDHash - new UUIDHash
-pub fn NewUUIDHash(uuid: Vec<u8>) -> UUIDHash {
+pub fn new_uuid_hash(uuid: Vec<u8>) -> UUIDHash {
     UUIDHash { uuid }
 }
 

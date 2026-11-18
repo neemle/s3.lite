@@ -12,99 +12,99 @@ use s3lite_urlkit as url;
 use s3lite_rpc_client::gob;
 use tokio::sync::mpsc;
 use s3lite_time::Timestamp;
-use super::metacache::metacache;
+use super::metacache::Metacache;
 
 pub use s3lite_rpc_client::cmd::peer_rest_client::*;
 
 #[expect(async_fn_in_trait, reason = "only implemented by peerRESTClient and never used as a trait object")]
-pub trait peerRESTClientRoot {
+pub trait PeerRESTClientRoot {
     // GetLocks - fetch older locks for a remote node.
-    async fn GetLocks(&self, ctx: &grid::Ctx) -> Result<HashMap<String, Vec<lockRequesterInfo>>>;
+    async fn get_locks(&self, ctx: &grid::Ctx) -> Result<HashMap<String, Vec<LockRequesterInfo>>>;
     // GetMetrics - fetch metrics from a remote node.
-    async fn GetMetrics(&self, ctx: &grid::Ctx, t: admin_types::MetricType, opts: collectMetricsOpts) -> Result<realtimeMetrics>;
+    async fn get_metrics(&self, ctx: &grid::Ctx, t: admin_types::MetricType, opts: CollectMetricsOpts) -> Result<RealtimeMetrics>;
     // GetSRMetrics loads site replication metrics, optionally for a specific bucket
-    async fn GetSRMetrics(&self, ctx: &grid::Ctx) -> Result<SRMetricsSummary>;
+    async fn get_sr_metrics(&self, ctx: &grid::Ctx) -> Result<SRMetricsSummary>;
     // SignalService - sends signal to peer nodes.
-    async fn SignalService(&self, sig: serviceSignal, subSys: &str, dryRun: bool, execAt: Option<&Timestamp>) -> Result<()>;
+    async fn signal_service(&self, sig: ServiceSignal, sub_sys: &str, dry_run: bool, exec_at: Option<&Timestamp>) -> Result<()>;
     // GetMetacacheListing - get a new or existing metacache.
     // client is None for the local node (Go: nil receiver).
-    async fn GetMetacacheListing(client: &peerRESTClient, ctx: &grid::Ctx, o: listPathOptions) -> Result<metacache>;
+    async fn get_metacache_listing(client: &PeerRESTClient, ctx: &grid::Ctx, o: ListPathOptions) -> Result<Metacache>;
     // UpdateMetacacheListing - update an existing metacache it will unconditionally be updated to the new state.
     // client is None for the local node (Go: nil receiver).
-    async fn UpdateMetacacheListing(client: &peerRESTClient, ctx: &grid::Ctx, m: metacache) -> Result<metacache>;
-    async fn GetResourceMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
-    async fn GetPeerMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
-    async fn GetPeerBucketMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
-    async fn SpeedTest(&self, ctx: &grid::Ctx, opts: speedTestOpts) -> Result<SpeedTestResult>;
-    async fn GetLastDayTierStats(&self, ctx: &grid::Ctx) -> Result<DailyAllTierStats>;
+    async fn update_metacache_listing(client: &PeerRESTClient, ctx: &grid::Ctx, m: Metacache) -> Result<Metacache>;
+    async fn get_resource_metrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
+    async fn get_peer_metrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
+    async fn get_peer_bucket_metrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>>;
+    async fn speed_test(&self, ctx: &grid::Ctx, opts: SpeedTestOpts) -> Result<SpeedTestResult>;
+    async fn get_last_day_tier_stats(&self, ctx: &grid::Ctx) -> Result<DailyAllTierStats>;
 }
 
-impl peerRESTClientRoot for peerRESTClient {
+impl PeerRESTClientRoot for PeerRESTClient {
     // GetLocks - fetch older locks for a remote node.
-    async fn GetLocks(&self, ctx: &grid::Ctx) -> Result<HashMap<String, Vec<lockRequesterInfo>>> {
-        let conn = (self.gridConn)();
-        let resp = getLocksRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
+    async fn get_locks(&self, ctx: &grid::Ctx) -> Result<HashMap<String, Vec<LockRequesterInfo>>> {
+        let conn = (self.grid_conn)();
+        let resp = GET_LOCKS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
         Ok(resp)
     }
 
     // GetMetrics - fetch metrics from a remote node.
-    async fn GetMetrics(&self, ctx: &grid::Ctx, t: admin_types::MetricType, opts: collectMetricsOpts) -> Result<realtimeMetrics> {
+    async fn get_metrics(&self, ctx: &grid::Ctx, t: admin_types::MetricType, opts: CollectMetricsOpts) -> Result<RealtimeMetrics> {
         let mut values = url::Values::default();
-        values.Set(peerRESTMetricsTypes, (t.0 as u64).to_string());
+        values.set(PEER_REST_METRICS_TYPES, (t.0 as u64).to_string());
         for disk in opts.disks.iter() {
-            values.Add(peerRESTDisk, disk);
+            values.add_entry(PEER_REST_DISK, disk);
         }
         for host in opts.hosts.iter() {
-            values.Add(peerRESTHost, host);
+            values.add_entry(PEER_REST_HOST, host);
         }
-        values.Set(peerRESTJobID, &opts.jobID);
-        values.Set(peerRESTDepID, &opts.depID);
-        let conn = (self.gridConn)();
-        let v = getMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewURLValuesWith(values.0.clone())).await?;
-        Ok(v.ValueOrZero())
+        values.set(PEER_REST_JOB_ID, &opts.job_id);
+        values.set(PEER_REST_DEP_ID, &opts.dep_id);
+        let conn = (self.grid_conn)();
+        let v = GET_METRICS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_url_values_with(values.0.clone())).await?;
+        Ok(v.value_or_zero())
     }
 
     // GetSRMetrics loads site replication metrics, optionally for a specific bucket
-    async fn GetSRMetrics(&self, ctx: &grid::Ctx) -> Result<SRMetricsSummary> {
-        let conn = (self.gridConn)();
-        let resp = getSRMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
+    async fn get_sr_metrics(&self, ctx: &grid::Ctx) -> Result<SRMetricsSummary> {
+        let conn = (self.grid_conn)();
+        let resp = GET_SR_METRICS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
         Ok(resp)
     }
 
     // SignalService - sends signal to peer nodes.
-    async fn SignalService(&self, sig: serviceSignal, subSys: &str, dryRun: bool, execAt: Option<&Timestamp>) -> Result<()> {
-        let mut values = grid::NewMSS();
-        values.Set(peerRESTSignal, &(sig as isize).to_string());
-        values.Set(peerRESTDryRun, &dryRun.to_string());
-        values.Set(peerRESTSubSys, subSys);
-        if let Some(execAt) = execAt {
-            values.Set(peerRESTExecAt, &execAt.to_rfc3339_nano());
+    async fn signal_service(&self, sig: ServiceSignal, sub_sys: &str, dry_run: bool, exec_at: Option<&Timestamp>) -> Result<()> {
+        let mut values = grid::new_mss();
+        values.set(PEER_REST_SIGNAL, &(sig as isize).to_string());
+        values.set(PEER_REST_DRY_RUN, &dry_run.to_string());
+        values.set(PEER_REST_SUB_SYS, sub_sys);
+        if let Some(exec_at) = exec_at {
+            values.set(PEER_REST_EXEC_AT, &exec_at.to_rfc3339_nano());
         }
-        let conn = (self.gridConn)();
-        signalServiceRPC.Call(grid::Ctx::default(), asRequester(&conn), values).await?;
+        let conn = (self.grid_conn)();
+        SIGNAL_SERVICE_RPC.call(grid::Ctx::default(), as_requester(&conn), values).await?;
         Ok(())
     }
 
     // GetMetacacheListing - get a new or existing metacache.
     // The local node is answered by its metacache manager (`metacacheManager::local_peer`), not here.
-    async fn GetMetacacheListing(client: &peerRESTClient, ctx: &grid::Ctx, o: listPathOptions) -> Result<metacache> {
-        let conn = (client.gridConn)();
-        getMetacacheListingRPC.Call(ctx.clone(), asRequester(&conn), o).await
+    async fn get_metacache_listing(client: &PeerRESTClient, ctx: &grid::Ctx, o: ListPathOptions) -> Result<Metacache> {
+        let conn = (client.grid_conn)();
+        GET_METACACHE_LISTING_RPC.call(ctx.clone(), as_requester(&conn), o).await
     }
 
     // UpdateMetacacheListing - update an existing metacache it will unconditionally be updated to the new state.
     // The local node is answered by its metacache manager (`metacacheManager::local_peer`), not here.
-    async fn UpdateMetacacheListing(client: &peerRESTClient, ctx: &grid::Ctx, m: metacache) -> Result<metacache> {
-        let conn = (client.gridConn)();
-        let resp = updateMetacacheListingRPC.Call(ctx.clone(), asRequester(&conn), m).await?;
+    async fn update_metacache_listing(client: &PeerRESTClient, ctx: &grid::Ctx, m: Metacache) -> Result<Metacache> {
+        let conn = (client.grid_conn)();
+        let resp = UPDATE_METACACHE_LISTING_RPC.call(ctx.clone(), as_requester(&conn), m).await?;
         Ok(resp)
     }
 
-    async fn GetResourceMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
-        let conn = (self.gridConn)();
-        let mut resp = getResourceMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
+    async fn get_resource_metrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
+        let conn = (self.grid_conn)();
+        let mut resp = GET_RESOURCE_METRICS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
         let (ch, rx) = mpsc::channel::<MetricV2>(1);
-        let items: Vec<MetricV2> = std::mem::take(resp.Value());
+        let items: Vec<MetricV2> = std::mem::take(resp.value());
         let ctx = ctx.clone();
         tokio::spawn(async move {
             // defer close(ch): ch dropped on exit
@@ -124,11 +124,11 @@ impl peerRESTClientRoot for peerRESTClient {
         Ok(rx)
     }
 
-    async fn GetPeerMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
-        let conn = (self.gridConn)();
-        let mut resp = getPeerMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
+    async fn get_peer_metrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
+        let conn = (self.grid_conn)();
+        let mut resp = GET_PEER_METRICS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
         let (ch, rx) = mpsc::channel::<MetricV2>(1);
-        let items: Vec<MetricV2> = std::mem::take(resp.Value());
+        let items: Vec<MetricV2> = std::mem::take(resp.value());
         let ctx = ctx.clone();
         tokio::spawn(async move {
             // defer close(ch): ch dropped on exit
@@ -148,11 +148,11 @@ impl peerRESTClientRoot for peerRESTClient {
         Ok(rx)
     }
 
-    async fn GetPeerBucketMetrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
-        let conn = (self.gridConn)();
-        let mut resp = getPeerBucketMetricsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
+    async fn get_peer_bucket_metrics(&self, ctx: &grid::Ctx) -> Result<mpsc::Receiver<MetricV2>> {
+        let conn = (self.grid_conn)();
+        let mut resp = GET_PEER_BUCKET_METRICS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
         let (ch, rx) = mpsc::channel::<MetricV2>(1);
-        let items: Vec<MetricV2> = std::mem::take(resp.Value());
+        let items: Vec<MetricV2> = std::mem::take(resp.value());
         let ctx = ctx.clone();
         tokio::spawn(async move {
             // defer close(ch): ch dropped on exit
@@ -172,39 +172,39 @@ impl peerRESTClientRoot for peerRESTClient {
         Ok(rx)
     }
 
-    async fn SpeedTest(&self, _ctx: &grid::Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
+    async fn speed_test(&self, _ctx: &grid::Ctx, opts: SpeedTestOpts) -> Result<SpeedTestResult> {
         let mut values = url::Values::default();
-        values.Set(peerRESTSize, opts.objectSize.to_string());
-        values.Set(peerRESTConcurrent, opts.concurrency.to_string());
-        values.Set(peerRESTDuration, s3lite_time::duration_string(opts.duration));
-        values.Set(peerRESTStorageClass, &opts.storageClass);
-        values.Set(peerRESTBucket, &opts.bucketName);
-        values.Set(peerRESTEnableSha256, opts.enableSha256.to_string());
-        values.Set(peerRESTEnableMultipart, opts.enableMultipart.to_string());
-        values.Set(peerRESTAccessKey, &opts.creds.AccessKey);
+        values.set(PEER_REST_SIZE, opts.object_size.to_string());
+        values.set(PEER_REST_CONCURRENT, opts.concurrency.to_string());
+        values.set(PEER_REST_DURATION, s3lite_time::duration_string(opts.duration));
+        values.set(PEER_REST_STORAGE_CLASS, &opts.storage_class);
+        values.set(PEER_REST_BUCKET, &opts.bucket_name);
+        values.set(PEER_REST_ENABLE_SHA256, opts.enable_sha256.to_string());
+        values.set(PEER_REST_ENABLE_MULTIPART, opts.enable_multipart.to_string());
+        values.set(PEER_REST_ACCESS_KEY, &opts.creds.access_key);
 
-        let mut respBody = self.callWithContext(&grid::Ctx::default(), peerRESTMethodSpeedTest, Some(values), None, -1).await?;
-        let waitReader = peerWaitForHTTPResponse(&mut respBody).await;
-        let waitReader = match waitReader {
+        let mut resp_body = self.call_with_context(&grid::Ctx::default(), PEER_REST_METHOD_SPEED_TEST, Some(values), None, -1).await?;
+        let wait_reader = peer_wait_for_http_response(&mut resp_body).await;
+        let wait_reader = match wait_reader {
             Ok(r) => r,
             Err(err) => {
-                xhttp::DrainBody(Some(respBody as Box<dyn xioutil::IoReadCloser>));
+                xhttp::drain_body(Some(resp_body as Box<dyn xioutil::IoReadCloser>));
                 return Err(err);
             }
         };
 
-        let result = gob::NewDecoder(std::io::Cursor::new(waitReader)).Decode::<SpeedTestResult>();
-        xhttp::DrainBody(Some(respBody as Box<dyn xioutil::IoReadCloser>));
+        let result = gob::new_decoder(std::io::Cursor::new(wait_reader)).decode_value::<SpeedTestResult>();
+        xhttp::drain_body(Some(resp_body as Box<dyn xioutil::IoReadCloser>));
         let result = result?;
-        if !result.Error.is_empty() {
-            return Err(anyhow!("{}", result.Error));
+        if !result.error.is_empty() {
+            return Err(anyhow!("{}", result.error));
         }
         Ok(result)
     }
 
-    async fn GetLastDayTierStats(&self, ctx: &grid::Ctx) -> Result<DailyAllTierStats> {
-        let conn = (self.gridConn)();
-        let resp = getLastDayTierStatsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
+    async fn get_last_day_tier_stats(&self, ctx: &grid::Ctx) -> Result<DailyAllTierStats> {
+        let conn = (self.grid_conn)();
+        let resp = GET_LAST_DAY_TIER_STATS_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss()).await?;
         Ok(resp)
     }
 }

@@ -9,70 +9,70 @@ use crate::admin_types;
 pub use s3lite_types::cmd::data_usage_utils::*;
 
 pub trait DataUsageInfoTiers {
-    fn tierStats(&self, tiers: &TiersState) -> Vec<admin_types::TierInfo>;
-    fn tierMetrics(&self) -> Vec<MetricV2>;
+    fn tier_stats(&self, tiers: &TiersState) -> Vec<admin_types::TierInfo>;
+    fn tier_metrics(&self) -> Vec<MetricV2>;
 }
 
 impl DataUsageInfoTiers for DataUsageInfo {
-    fn tierStats(&self, tiers: &TiersState) -> Vec<admin_types::TierInfo> {
-        if self.TierStats.is_none() {
+    fn tier_stats(&self, tiers: &TiersState) -> Vec<admin_types::TierInfo> {
+        if self.tier_stats.is_none() {
             return Vec::new(); // nil
         }
 
-        if tiers.tier_config_mgr.Empty() {
+        if tiers.tier_config_mgr.empty() {
             return Vec::new(); // nil
         }
 
         let mut ts: HashMap<String, admin_types::TierStats> = HashMap::new();
-        self.TierStats.as_ref().unwrap().populateStats(&mut ts);
+        self.tier_stats.as_ref().unwrap().populate_stats(&mut ts);
 
         let mut infos: Vec<admin_types::TierInfo> = Vec::with_capacity(ts.len());
         for (tier, stats) in ts.iter() {
             infos.push(admin_types::TierInfo {
-                Name: tier.clone(),
-                Type: tiers.tier_config_mgr.TierType(tier),
-                Stats: stats.clone(), ..Default::default()
+                name: tier.clone(),
+                type_: tiers.tier_config_mgr.tier_type(tier),
+                stats: stats.clone(), ..Default::default()
             });
         }
 
         infos.sort_by(|a, b| {
             // sort.Slice less(i, j) translated to an Ordering
-            if a.Type == "internal" {
+            if a.type_ == "internal" {
                 return std::cmp::Ordering::Less;
             }
-            if b.Type == "internal" {
+            if b.type_ == "internal" {
                 return std::cmp::Ordering::Greater;
             }
-            a.Name.cmp(&b.Name)
+            a.name.cmp(&b.name)
         });
         infos
     }
 
-    fn tierMetrics(&self) -> Vec<MetricV2> {
+    fn tier_metrics(&self) -> Vec<MetricV2> {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        if self.TierStats.is_none() {
+        if self.tier_stats.is_none() {
             return Vec::new(); // nil
         }
         // e.g minio_cluster_ilm_transitioned_bytes{tier="S3TIER-1"}=136314880
         //     minio_cluster_ilm_transitioned_objects{tier="S3TIER-1"}=1
         //     minio_cluster_ilm_transitioned_versions{tier="S3TIER-1"}=3
-        for (tier, st) in self.TierStats.as_ref().unwrap().Tiers.iter() {
+        for (tier, st) in self.tier_stats.as_ref().unwrap().tiers.iter() {
             metrics.push(MetricV2 {
-                Description: getClusterTransitionedBytesMD(),
-                Value: st.TotalSize as f64,
-                VariableLabels: HashMap::from([("tier".to_string(), tier.clone())]),
+                description: get_cluster_transitioned_bytes_md(),
+                value: st.total_size as f64,
+                variable_labels: HashMap::from([("tier".to_string(), tier.clone())]),
                 ..Default::default()
             });
             metrics.push(MetricV2 {
-                Description: getClusterTransitionedObjectsMD(),
-                Value: st.NumObjects as f64,
-                VariableLabels: HashMap::from([("tier".to_string(), tier.clone())]),
+                description: get_cluster_transitioned_objects_md(),
+                value: st.num_objects as f64,
+                variable_labels: HashMap::from([("tier".to_string(), tier.clone())]),
                 ..Default::default()
             });
             metrics.push(MetricV2 {
-                Description: getClusterTransitionedVersionsMD(),
-                Value: st.NumVersions as f64,
-                VariableLabels: HashMap::from([("tier".to_string(), tier.clone())]),
+                description: get_cluster_transitioned_versions_md(),
+                value: st.num_versions as f64,
+                variable_labels: HashMap::from([("tier".to_string(), tier.clone())]),
                 ..Default::default()
             });
         }

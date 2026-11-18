@@ -8,12 +8,12 @@ use super::super::go_ldap as goldap;
 // DN helpers
 // ---------------------------------------------------------------------------------------------
 
-pub(super) const dnDelimiter: &str = ";";
-pub(super) const attrDelimiter: &str = ",";
+pub(super) const DN_DELIMITER: &str = ";";
+pub(super) const ATTR_DELIMITER: &str = ",";
 
 /// noAttrsSpec should be used in an LDAP search when no attributes are requested to be fetched. Ref:
 /// https://www.rfc-editor.org/rfc/rfc4511#section-4.5.1.8
-pub(super) fn noAttrsSpec() -> Vec<String> {
+pub(super) fn no_attrs_spec() -> Vec<String> {
     vec!["1.1".to_string()]
 }
 
@@ -22,49 +22,49 @@ pub(super) fn noAttrsSpec() -> Vec<String> {
 #[derive(Clone, Debug, Default)]
 pub struct DNSearchResult {
     /// Normalized DN of the user.
-    pub NormDN: String,
+    pub norm_dn: String,
     /// Actual DN of the user.
-    pub ActualDN: String,
+    pub actual_dn: String,
     /// Attributes of the user.
-    pub Attributes: HashMap<String, Vec<String>>,
+    pub attributes: HashMap<String, Vec<String>>,
 }
 
 /// BaseDNInfo contains information about a base DN.
 #[derive(Clone, Debug, Default)]
 pub struct BaseDNInfo {
     /// User provided base DN.
-    pub Original: String,
+    pub original: String,
     /// DN string returned by the LDAP server. This value is used as the canonical form of the DN.
-    pub ServerDN: String,
+    pub server_dn: String,
     /// Parsed DN (from `ServerDN` value, not `Original`; in offline validation from `Original`).
-    pub Parsed: goldap::DN,
+    pub parsed: goldap::DN,
 }
 
 /// NormalizeDN normalizes the DN. The ldap library here mainly lowercases the attribute type names in the DN.
-pub fn NormalizeDN(dn: &str) -> Result<String> {
-    match goldap::ParseDN(dn) {
-        Ok(parsedDN) => Ok(parsedDN.String()),
+pub fn normalize_dn(dn: &str) -> Result<String> {
+    match goldap::parse_dn(dn) {
+        Ok(parsed_dn) => Ok(parsed_dn.string()),
         Err(err) => Err(anyhow!("DN ({}) parse failure: {}", dn, err)),
     }
 }
 
 // stripLeadingAndTrailingSpaces: strings.Trim(inVal, " ") that keeps an escaped trailing space.
-fn stripLeadingAndTrailingSpaces(inVal: &str) -> String {
-    let mut noSpaces = inVal.trim_matches(' ').to_string();
+fn strip_leading_and_trailing_spaces(in_val: &str) -> String {
+    let mut no_spaces = in_val.trim_matches(' ').to_string();
     // Re-add the trailing space if it was an escaped space
-    if noSpaces.ends_with('\\') && inVal.ends_with(' ') {
-        noSpaces.push(' ');
+    if no_spaces.ends_with('\\') && in_val.ends_with(' ') {
+        no_spaces.push(' ');
     }
-    noSpaces
+    no_spaces
 }
 
 /// pushRune - the UTF-8 bytes of `c` go to the builder.
-fn pushRune(c: char, builder: &mut Vec<u8>) {
+fn push_rune(c: char, builder: &mut Vec<u8>) {
     let mut buf = [0u8; 4];
     builder.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
 }
 
-fn hexDigit(b: u8) -> Option<u8> {
+fn hex_digit(b: u8) -> Option<u8> {
     match b {
         b'0'..=b'9' => Some(b - b'0'),
         b'a'..=b'f' => Some(b - b'a' + 10),
@@ -74,21 +74,21 @@ fn hexDigit(b: u8) -> Option<u8> {
 }
 
 // decodeEscape - the escape sequence at s[i] (a backslash) goes to the builder, returns the number of runes it took.
-fn decodeEscape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
+fn decode_escape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
     // If the escape character is the last character, it's a corrupted escaped character
     if i + 1 >= s.len() {
         let all: String = s.iter().collect();
-        return Err(goldap::NewError(34, format!("got corrupted escaped character: '{}'", all)));
+        return Err(goldap::new_error(34, format!("got corrupted escaped character: '{}'", all)));
     }
     // If the escaped character is a special character, just add it to the builder and continue
     if matches!(s[i + 1], ' ' | '"' | '#' | '+' | ',' | ';' | '<' | '=' | '>' | '\\') {
-        pushRune(s[i + 1], builder);
+        push_rune(s[i + 1], builder);
         return Ok(2);
     }
     // If the escaped character is not a special character, it should be a hex-encoded character of the form \XX
     // if it's not at least two characters long, it's a corrupted escaped character
     if i + 2 >= s.len() {
-        return Err(goldap::NewError(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", s[i + 1])));
+        return Err(goldap::new_error(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", s[i + 1])));
     }
     // Get the runes for the two characters after the escape character and convert them to a byte slice
     let xx: String = s[i + 1..i + 3].iter().collect();
@@ -96,13 +96,13 @@ fn decodeEscape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
     // If the two runes are not hex characters and result in more than two bytes when converted to a byte slice,
     // it's a corrupted escaped character
     if xx.len() != 2 {
-        return Err(goldap::NewError(34, format!("unable to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx))));
+        return Err(goldap::new_error(34, format!("unable to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx))));
     }
     // Decode the hex-encoded character and add it to the builder
-    let (Some(a), Some(b)) = (hexDigit(xx[0]), hexDigit(xx[1])) else {
+    let (Some(a), Some(b)) = (hex_digit(xx[0]), hex_digit(xx[1])) else {
         // hex.InvalidByteError: "encoding/hex: invalid byte: %#U" of the first invalid byte.
-        let bad = if hexDigit(xx[0]).is_none() { xx[0] } else { xx[1] };
-        return Err(goldap::NewError(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", fmtSharpU(bad))));
+        let bad = if hex_digit(xx[0]).is_none() { xx[0] } else { xx[1] };
+        return Err(goldap::new_error(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", fmt_sharp_u(bad))));
     };
     builder.push(a << 4 | b);
     Ok(3)
@@ -110,16 +110,16 @@ fn decodeEscape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
 
 /// DecodeDN - remove leading and trailing spaces from the attribute type and value and unescape any escaped
 /// characters in these fields (pulled from the go-ldap library by pkg).
-pub fn DecodeDN(str_: &str) -> Result<String> {
-    let s: Vec<char> = stripLeadingAndTrailingSpaces(str_).chars().collect();
+pub fn decode_dn(str_: &str) -> Result<String> {
+    let s: Vec<char> = strip_leading_and_trailing_spaces(str_).chars().collect();
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
     while i < s.len() {
         if s[i] == '\\' {
-            i += decodeEscape(&s, i, &mut builder)?;
+            i += decode_escape(&s, i, &mut builder)?;
         } else {
             // If the character is not an escape character, just add it to the builder and continue
-            pushRune(s[i], &mut builder);
+            push_rune(s[i], &mut builder);
             i += 1;
         }
     }
@@ -128,7 +128,7 @@ pub fn DecodeDN(str_: &str) -> Result<String> {
 }
 
 // fmt's %#U of a byte value: "U+0067 'g'" (the character is only shown when printable).
-fn fmtSharpU(b: u8) -> String {
+fn fmt_sharp_u(b: u8) -> String {
     let c = b as char;
     if (0x20..0x7f).contains(&b) {
         format!("U+{:04X} '{}'", b, c)
@@ -140,48 +140,48 @@ fn fmtSharpU(b: u8) -> String {
 /// LookupDN looks a given DN and returns its normalized form along with any requested attributes. It only performs
 /// a base object search to check if the DN exists. If the DN does not exist on the server, it returns a None result
 /// and no error.
-pub fn LookupDN(conn: &mut goldap::Conn, dn: &str, attrs: &[String]) -> Result<Option<DNSearchResult>> {
-    let attrsToFetch = if attrs.len() > 0 { attrs.to_vec() } else { noAttrsSpec() };
+pub fn lookup_dn(conn: &mut goldap::Conn, dn: &str, attrs: &[String]) -> Result<Option<DNSearchResult>> {
+    let attrs_to_fetch = if attrs.len() > 0 { attrs.to_vec() } else { no_attrs_spec() };
 
     // Check if the DN is valid.
-    let searchRequest = goldap::SearchRequest {
-        BaseDN: dn.to_string(),
-        Scope: goldap::ScopeBaseObject,
-        Filter: "(objectClass=*)".to_string(),
-        Attributes: attrsToFetch,
+    let search_request = goldap::SearchRequest {
+        base_dn: dn.to_string(),
+        scope: goldap::SCOPE_BASE_OBJECT,
+        filter: "(objectClass=*)".to_string(),
+        attributes: attrs_to_fetch,
         ..Default::default()
     };
 
     // This search should return at most one result as it is a base object search.
-    let searchResult = match conn.Search(&searchRequest) {
+    let search_result = match conn.search_entries(&search_request) {
         Ok(r) => r,
         Err(err) => {
             // For a search, if the base DN does not exist, we get a 32 error code.
             // Ref: https://ldap.com/ldap-result-code-reference/
             //
             // Return no DN and nil error.
-            if goldap::IsErrorWithCode(&err, goldap::LDAPResultNoSuchObject) {
+            if goldap::is_error_with_code(&err, goldap::LDAP_RESULT_NO_SUCH_OBJECT) {
                 return Ok(None);
             }
             return Err(anyhow!("ldap client: {}", err));
         }
     };
 
-    if searchResult.Entries.len() != 1 {
+    if search_result.entries.len() != 1 {
         return Err(anyhow!("multiple DNs found for {} - this should not happen for a base object search", dn));
     }
 
-    dnSearchResultOf(&searchResult.Entries[0]).map(Some)
+    dn_search_result_of(&search_result.entries[0]).map(Some)
 }
 
 // dnSearchResultOf - the normalized DN and the attributes of a search result entry.
-pub(super) fn dnSearchResultOf(entry: &goldap::Entry) -> Result<DNSearchResult> {
-    let normDN = NormalizeDN(&entry.DN)?;
-    let mut attrs: HashMap<String, Vec<String>> = HashMap::with_capacity(entry.Attributes.len());
-    for attr in entry.Attributes.iter() {
-        attrs.insert(attr.Name.clone(), attr.Values.clone());
+pub(super) fn dn_search_result_of(entry: &goldap::Entry) -> Result<DNSearchResult> {
+    let norm_dn = normalize_dn(&entry.dn)?;
+    let mut attrs: HashMap<String, Vec<String>> = HashMap::with_capacity(entry.attributes.len());
+    for attr in entry.attributes.iter() {
+        attrs.insert(attr.name.clone(), attr.values.clone());
     }
-    Ok(DNSearchResult { NormDN: normDN, ActualDN: entry.DN.clone(), Attributes: attrs })
+    Ok(DNSearchResult { norm_dn: norm_dn, actual_dn: entry.dn.clone(), attributes: attrs })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -192,14 +192,14 @@ pub(super) fn dnSearchResultOf(entry: &goldap::Entry) -> Result<DNSearchResult> 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ResultKind(pub &'static str);
 
-pub const ConfigOk: ResultKind = ResultKind("Config OK");
-pub const ConnectivityError: ResultKind = ResultKind("LDAP Server Connection Error");
-pub const ConnectionParamMisconfigured: ResultKind = ResultKind("LDAP Server Connection Parameters Misconfigured");
-pub const LookupBindError: ResultKind = ResultKind("LDAP Lookup Bind Error");
-pub const UserSearchParamsMisconfigured: ResultKind = ResultKind("User Search Parameters Misconfigured");
-pub const GroupSearchParamsMisconfigured: ResultKind = ResultKind("Group Search Parameters Misconfigured");
-pub const UserDNLookupError: ResultKind = ResultKind("User DN Lookup Error");
-pub const GroupMembershipsLookupError: ResultKind = ResultKind("Group Memberships Lookup Error");
+pub const CONFIG_OK: ResultKind = ResultKind("Config OK");
+pub const CONNECTIVITY_ERROR: ResultKind = ResultKind("LDAP Server Connection Error");
+pub const CONNECTION_PARAM_MISCONFIGURED: ResultKind = ResultKind("LDAP Server Connection Parameters Misconfigured");
+pub const LOOKUP_BIND_ERROR: ResultKind = ResultKind("LDAP Lookup Bind Error");
+pub const USER_SEARCH_PARAMS_MISCONFIGURED: ResultKind = ResultKind("User Search Parameters Misconfigured");
+pub const GROUP_SEARCH_PARAMS_MISCONFIGURED: ResultKind = ResultKind("Group Search Parameters Misconfigured");
+pub const USER_DN_LOOKUP_ERROR: ResultKind = ResultKind("User DN Lookup Error");
+pub const GROUP_MEMBERSHIPS_LOOKUP_ERROR: ResultKind = ResultKind("Group Memberships Lookup Error");
 
 impl Default for ResultKind {
     fn default() -> ResultKind {
@@ -211,49 +211,49 @@ impl Default for ResultKind {
 /// display (it can contain escaped newlines `\n`).
 #[derive(Clone, Debug, Default)]
 pub struct Validation {
-    pub Result: ResultKind,
-    pub Detail: String,
-    pub Suggestion: String,
-    pub ErrCause: Option<String>,
+    pub result: ResultKind,
+    pub detail: String,
+    pub suggestion: String,
+    pub err_cause: Option<String>,
 }
 
 impl Validation {
     pub(super) fn of(result: ResultKind, detail: impl Into<String>, suggestion: impl Into<String>) -> Validation {
-        Validation { Result: result, Detail: detail.into(), Suggestion: suggestion.into(), ErrCause: None }
+        Validation { result: result, detail: detail.into(), suggestion: suggestion.into(), err_cause: None }
     }
 
     /// Error instance for Validation.
-    pub fn Error(&self) -> String {
-        if self.Result == ConfigOk {
+    pub fn error(&self) -> String {
+        if self.result == CONFIG_OK {
             return String::new();
         }
-        format!("{}: {}", self.Result.0, self.Detail)
+        format!("{}: {}", self.result.0, self.detail)
     }
 
     /// FormatError returns detailed validation error information.
-    pub fn FormatError(&self) -> String {
-        if self.Result == ConfigOk {
+    pub fn format_error(&self) -> String {
+        if self.result == CONFIG_OK {
             return String::new();
         }
-        let mut messages = vec![format!("Result: {}", self.Result.0), format!("Detail: {}", self.Detail)];
-        if self.Suggestion != "" {
-            messages.push(format!("Suggestion: {}", self.Suggestion));
+        let mut messages = vec![format!("Result: {}", self.result.0), format!("Detail: {}", self.detail)];
+        if self.suggestion != "" {
+            messages.push(format!("Suggestion: {}", self.suggestion));
         }
-        if let Some(cause) = &self.ErrCause {
+        if let Some(cause) = &self.err_cause {
             messages.push(format!("Due to: {}", cause));
         }
         messages.join("\n")
     }
 
     /// IsOk - returns if the validation succeeded.
-    pub fn IsOk(&self) -> bool {
-        self.Result == ConfigOk
+    pub fn is_ok(&self) -> bool {
+        self.result == CONFIG_OK
     }
 }
 
 impl fmt::Display for Validation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
@@ -262,9 +262,9 @@ impl std::error::Error for Validation {}
 /// UserLookupResult returns the DN found for the test user and their group memberships.
 #[derive(Clone, Debug, Default)]
 pub struct UserLookupResult {
-    pub DN: String,
-    pub DNAttributes: HashMap<String, Vec<String>>,
-    pub GroupDNMemberships: Vec<String>,
+    pub dn: String,
+    pub dn_attributes: HashMap<String, Vec<String>>,
+    pub group_dn_memberships: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -274,22 +274,22 @@ pub struct UserLookupResult {
 /// TlsConfig - TLS settings for the LDAP connection (subset of crypto/tls.Config).
 #[derive(Clone, Debug, Default)]
 pub struct TlsConfig {
-    pub ServerName: String,
-    pub MinVersion: u16,
-    pub NextProtos: Vec<String>,
-    pub ClientSessionCache: i32,
-    pub CipherSuites: Vec<u16>,
-    pub RootCAs: Option<Arc<rustls::RootCertStore>>,
-    pub InsecureSkipVerify: bool,
+    pub server_name: String,
+    pub min_version: u16,
+    pub next_protos: Vec<String>,
+    pub client_session_cache: i32,
+    pub cipher_suites: Vec<u16>,
+    pub root_c_as: Option<Arc<rustls::RootCertStore>>,
+    pub insecure_skip_verify: bool,
 }
 
 impl TlsConfig {
     /// ToRustls - builds the rustls client configuration.
     // TODO(port): CipherSuites / MinVersion / session cache / ALPN are not mapped; InsecureSkipVerify is passed
     // to the dialer as `DialOpt::InsecureSkipVerify` instead of being handled here.
-    pub fn ToRustls(&self) -> Result<Arc<rustls::ClientConfig>> {
+    pub fn to_rustls(&self) -> Result<Arc<rustls::ClientConfig>> {
         let roots: rustls::RootCertStore =
-            self.RootCAs.as_ref().map_or_else(rustls::RootCertStore::empty, |r| (**r).clone());
+            self.root_c_as.as_ref().map_or_else(rustls::RootCertStore::empty, |r| (**r).clone());
         let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).with_safe_default_protocol_versions()?.with_root_certificates(roots).with_no_client_auth();
         Ok(Arc::new(cfg))
     }
@@ -298,34 +298,34 @@ impl TlsConfig {
 /// Config contains configuration to connect to an LDAP server.
 #[derive(Clone, Debug, Default)]
 pub struct Config {
-    pub Enabled: bool,
+    pub enabled: bool,
 
     // E.g. "ldap.s3.lite.io:636"
-    pub ServerAddr: String,
-    pub SRVRecordName: String,
-    pub ServerInsecure: bool, // allows plain text connection to LDAP server
-    pub ServerStartTLS: bool, // allows using StartTLS connection to LDAP server
-    pub TLS: Option<TlsConfig>, // TLS client config
-    pub Resolver: Option<super::dns_srv::DnsConf>, // resolver of the SRV lookup (None: the system one, /etc/resolv.conf)
+    pub server_addr: String,
+    pub srv_record_name: String,
+    pub server_insecure: bool, // allows plain text connection to LDAP server
+    pub server_start_tls: bool, // allows using StartTLS connection to LDAP server
+    pub tls: Option<TlsConfig>, // TLS client config
+    pub resolver: Option<super::dns_srv::DnsConf>, // resolver of the SRV lookup (None: the system one, /etc/resolv.conf)
 
     // Lookup bind LDAP service account
-    pub LookupBindDN: String,
-    pub LookupBindPassword: String,
+    pub lookup_bind_dn: String,
+    pub lookup_bind_password: String,
 
     // User DN search parameters
-    pub UserDNSearchBaseDistName: String,
+    pub user_dn_search_base_dist_name: String,
     // this is a computed value from UserDNSearchBaseDistName
-    pub userDNSearchBaseDistNames: Vec<BaseDNInfo>,
-    pub UserDNSearchFilter: String,
+    pub user_dn_search_base_dist_names: Vec<BaseDNInfo>,
+    pub user_dn_search_filter: String,
 
     // Additional attributes to fetch from the user DN search.
-    pub UserDNAttributes: String,
+    pub user_dn_attributes: String,
     // this is a computed value from UserDNAttributes
-    pub userDNAttributesList: Vec<String>,
+    pub user_dn_attributes_list: Vec<String>,
 
     // Group search parameters
-    pub GroupSearchBaseDistName: String,
+    pub group_search_base_dist_name: String,
     // this is a computed value from GroupSearchBaseDistName
-    pub groupSearchBaseDistNames: Vec<BaseDNInfo>,
-    pub GroupSearchFilter: String,
+    pub group_search_base_dist_names: Vec<BaseDNInfo>,
+    pub group_search_filter: String,
 }

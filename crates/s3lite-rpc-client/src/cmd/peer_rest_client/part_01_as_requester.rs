@@ -15,66 +15,66 @@ use crate::pkg::net as xnet;
  // encoding/json
 
 // grid::Connection as the Requester / Streamer the grid handlers take (nil connection => None).
-pub fn asRequester(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Requester> {
+pub fn as_requester(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Requester> {
     conn.as_ref().map(|c| &**c as &dyn grid::Requester)
 }
 
-pub(crate) fn asStreamer(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Streamer> {
+pub(crate) fn as_streamer(conn: &Option<Arc<grid::Connection>>) -> Option<&dyn grid::Streamer> {
     conn.as_ref().map(|c| &**c as &dyn grid::Streamer)
 }
 
 // rest::RoundTripper over a reqwest client (the internode transport): the impl lives next to the trait, in s3lite-http.
 
 // client to talk to peer Nodes.
-pub struct peerRESTClient {
+pub struct PeerRESTClient {
     pub host: xnet::Host,
-    pub restClient: Arc<rest::Client>,
-    pub gridHost: String,
+    pub rest_client: Arc<rest::Client>,
+    pub grid_host: String,
     // Function that returns the grid connection for this peer when initialized.
     // Will return nil if the grid connection is not initialized yet.
-    pub gridConn: Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync>,
+    pub grid_conn: Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync>,
 }
 
 // The health probe of a peer: the health call of a separate client (to avoid recursive calls), cut off after `timeout`.
-fn peerHealthCheck(
-    restURL: &::url::Url,
+fn peer_health_check(
+    rest_url: &::url::Url,
     host: &dyn RpcClientHost,
     timeout: std::time::Duration,
 ) -> Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync> {
-    let mut healthClient = rest::NewClient(restURL, internodeTransport(host), Some(Arc::from(host.cached_auth_token())));
-    healthClient.NoMetrics = true;
-    let healthClient = Arc::new(healthClient);
+    let mut health_client = rest::new_client(rest_url, internode_transport(host), Some(Arc::from(host.cached_auth_token())));
+    health_client.no_metrics = true;
+    let health_client = Arc::new(health_client);
     Arc::new(move || -> futures::future::BoxFuture<'static, bool> {
-        let hc = healthClient.clone();
+        let hc = health_client.clone();
         Box::pin(async move {
             let ctx = Ctx::background().with_timeout(timeout);
             let _defer = scopeguard::guard((), |_| ctx.cancel());
-            let (respBody, err) = match hc.Call(&ctx.to_token(), peerRESTMethodHealth, &HashMap::new(), None, -1).await {
+            let (resp_body, err) = match hc.call(&ctx.to_token(), PEER_REST_METHOD_HEALTH, &HashMap::new(), None, -1).await {
                 Ok(b) => (Some(b), None),
                 Err(e) => (None, Some(e)),
             };
-            xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
-            !isNetworkError(err.as_ref())
+            xhttp::drain_body(resp_body.map(|b| b as Box<dyn xioutil::IoReadCloser>));
+            !is_network_error(err.as_ref())
         })
     })
 }
 
 // The grid connection of a peer, looked up on first use: when the peer client is created the grid connection is likely
 // not yet initialized (nil until then).
-fn lazyGridConn(peerStr: String, gridHost: String, host: Arc<dyn RpcClientHost>) -> Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync> {
+fn lazy_grid_conn(peer_str: String, grid_host: String, host: Arc<dyn RpcClientHost>) -> Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync> {
     let cached: arc_swap::ArcSwapOption<grid::Connection> = arc_swap::ArcSwapOption::const_empty();
     Box::new(move || {
-        if gridHost == "" {
-            bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost is empty for peer {peerStr}")), &[&(peerStr.clone() + ":gridHost")]);
+        if grid_host == "" {
+            bug_log_if(&Ctx::background(), Some(&anyhow!("gridHost is empty for peer {peer_str}")), &[&(peer_str.clone() + ":gridHost")]);
             return None;
         }
         let gc = cached.load_full();
         if gc.is_some() {
             return gc;
         }
-        let gc = host.grid()?.Connection(&gridHost);
+        let gc = host.grid()?.connection(&grid_host);
         if gc.is_none() {
-            bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost {gridHost:?} not found for peer {peerStr}")), &[&(peerStr.clone() + ":gridHost")]);
+            bug_log_if(&Ctx::background(), Some(&anyhow!("gridHost {grid_host:?} not found for peer {peer_str}")), &[&(peer_str.clone() + ":gridHost")]);
             return None;
         }
         cached.store(gc.clone());
@@ -83,24 +83,24 @@ fn lazyGridConn(peerStr: String, gridHost: String, host: Arc<dyn RpcClientHost>)
 }
 
 // Returns a peer rest client.
-pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str, host: Arc<dyn RpcClientHost>) -> peerRESTClient {
+pub fn new_peer_rest_client(peer: &xnet::Host, grid_host: &str, host: Arc<dyn RpcClientHost>) -> PeerRESTClient {
     let scheme = if host.is_tls() { "https" } else { "http" };
-    let serverURL = url::URL {
-        Scheme: scheme.to_string(),
-        Host: peer.String(),
-        Path: peerRESTPath.to_string(),
+    let server_url = url::URL {
+        scheme: scheme.to_string(),
+        host: peer.string(),
+        path: PEER_REST_PATH.to_string(),
         ..Default::default()
     };
 
-    let restURL = ::url::Url::parse(&serverURL.String()).expect("valid peer URL");
-    let mut restClient = rest::NewClient(&restURL, internodeTransport(host.as_ref()), Some(Arc::from(host.cached_auth_token())));
+    let rest_url = ::url::Url::parse(&server_url.string()).expect("valid peer URL");
+    let mut rest_client = rest::new_client(&rest_url, internode_transport(host.as_ref()), Some(Arc::from(host.cached_auth_token())));
     // Construct a new health function.
-    restClient.HealthCheckFn = Some(peerHealthCheck(&restURL, host.as_ref(), restClient.HealthCheckTimeout));
-    peerRESTClient {
+    rest_client.health_check_fn = Some(peer_health_check(&rest_url, host.as_ref(), rest_client.health_check_timeout));
+    PeerRESTClient {
         host: peer.clone(),
-        restClient: Arc::new(restClient),
-        gridHost: gridHost.to_string(),
-        gridConn: lazyGridConn(peer.String(), gridHost.to_string(), host),
+        rest_client: Arc::new(rest_client),
+        grid_host: grid_host.to_string(),
+        grid_conn: lazy_grid_conn(peer.string(), grid_host.to_string(), host),
     }
 }
 

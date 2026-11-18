@@ -6,22 +6,22 @@ use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger;
 
 /// defaultContextTimeout - timeout of one etcd request (Go `cmd/iam-etcd-store.go`).
-pub const defaultContextTimeout: Duration = Duration::from_secs(30);
+pub const DEFAULT_CONTEXT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// options - key options of a save (Go `cmd/iam-store.go`).
 #[derive(Default, Clone)]
-pub struct options {
+pub struct Options {
     pub ttl: i64, // expiry in seconds
 }
 
 /// etcdLogIf - logs `err` under the subsystem "etcd" (Go `cmd/logging.go`).
-pub fn etcdLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, logger::Subsys::ETCD, err, errKind);
+pub fn etcd_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, logger::Subsys::ETCD, err, err_kind);
 }
 
 /// etcdLogOnceIf - like `etcdLogIf`, once per (id, error) pair.
-pub fn etcdLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    logger::SubsysLogOnceIf(ctx, logger::Subsys::ETCD, err, id, errKind);
+pub fn etcd_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    logger::subsys_log_once_if(ctx, logger::Subsys::ETCD, err, id, err_kind);
 }
 
 // ConfigError - failures of the config store (object layer or etcd).

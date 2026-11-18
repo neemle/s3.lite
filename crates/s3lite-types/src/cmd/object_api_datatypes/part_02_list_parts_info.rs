@@ -8,50 +8,62 @@ use super::*;
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ListPartsInfo {
     // Name of the bucket.
-    pub Bucket: String,
+    #[serde(rename = "Bucket")]
+    pub bucket: String,
 
     // Name of the object.
-    pub Object: String,
+    #[serde(rename = "Object")]
+    pub object: String,
 
     // Upload ID identifying the multipart upload whose parts are being listed.
-    pub UploadID: String,
+    #[serde(rename = "UploadID")]
+    pub upload_id: String,
 
     // The class of storage used to store the object.
-    pub StorageClass: String,
+    #[serde(rename = "StorageClass")]
+    pub storage_class: String,
 
     // Part number after which listing begins.
-    pub PartNumberMarker: i32,
+    #[serde(rename = "PartNumberMarker")]
+    pub part_number_marker: i32,
 
     // When a list is truncated, this element specifies the last part in the list,
     // as well as the value to use for the part-number-marker request parameter
     // in a subsequent request.
-    pub NextPartNumberMarker: i32,
+    #[serde(rename = "NextPartNumberMarker")]
+    pub next_part_number_marker: i32,
 
     // Maximum number of parts that were allowed in the response.
-    pub MaxParts: i32,
+    #[serde(rename = "MaxParts")]
+    pub max_parts: i32,
 
     // Indicates whether the returned list of parts is truncated.
-    pub IsTruncated: bool,
+    #[serde(rename = "IsTruncated")]
+    pub is_truncated: bool,
 
     // List of all parts.
-    pub Parts: Vec<PartInfo>,
+    #[serde(rename = "Parts")]
+    pub parts: Vec<PartInfo>,
 
     // Any metadata set during InitMultipartUpload, including encryption headers.
-    pub UserDefined: HashMap<String, String>,
+    #[serde(rename = "UserDefined")]
+    pub user_defined: HashMap<String, String>,
 
     // ChecksumAlgorithm if set
-    pub ChecksumAlgorithm: String,
+    #[serde(rename = "ChecksumAlgorithm")]
+    pub checksum_algorithm: String,
 
     // ChecksumType if set
-    pub ChecksumType: String,
+    #[serde(rename = "ChecksumType")]
+    pub checksum_type: String,
 }
 
 impl ListMultipartsInfo {
     // Lookup - returns if uploadID is valid
-    pub fn Lookup(&self, uploadID: &str) -> bool {
+    pub fn lookup(&self, upload_id: &str) -> bool {
         let lm = self;
-        for upload in lm.Uploads.iter() {
-            if upload.UploadID == uploadID {
+        for upload in lm.uploads.iter() {
+            if upload.upload_id == upload_id {
                 return true;
             }
         }
@@ -64,76 +76,97 @@ impl ListMultipartsInfo {
 pub struct ListMultipartsInfo {
     // Together with upload-id-marker, this parameter specifies the multipart upload
     // after which listing should begin.
-    pub KeyMarker: String,
+    #[serde(rename = "KeyMarker")]
+    pub key_marker: String,
 
     // Together with key-marker, specifies the multipart upload after which listing
     // should begin. If key-marker is not specified, the upload-id-marker parameter
     // is ignored.
-    pub UploadIDMarker: String,
+    #[serde(rename = "UploadIDMarker")]
+    pub upload_id_marker: String,
 
     // When a list is truncated, this element specifies the value that should be
     // used for the key-marker request parameter in a subsequent request.
-    pub NextKeyMarker: String,
+    #[serde(rename = "NextKeyMarker")]
+    pub next_key_marker: String,
 
     // When a list is truncated, this element specifies the value that should be
     // used for the upload-id-marker request parameter in a subsequent request.
-    pub NextUploadIDMarker: String,
+    #[serde(rename = "NextUploadIDMarker")]
+    pub next_upload_id_marker: String,
 
     // Maximum number of multipart uploads that could have been included in the
     // response.
-    pub MaxUploads: i32,
+    #[serde(rename = "MaxUploads")]
+    pub max_uploads: i32,
 
     // Indicates whether the returned list of multipart uploads is truncated. A
     // value of true indicates that the list was truncated. The list can be truncated
     // if the number of multipart uploads exceeds the limit allowed or specified
     // by max uploads.
-    pub IsTruncated: bool,
+    #[serde(rename = "IsTruncated")]
+    pub is_truncated: bool,
 
     // List of all pending uploads.
-    pub Uploads: Vec<MultipartInfo>,
+    #[serde(rename = "Uploads")]
+    pub uploads: Vec<MultipartInfo>,
 
     // When a prefix is provided in the request, The result contains only keys
     // starting with the specified prefix.
-    pub Prefix: String,
+    #[serde(rename = "Prefix")]
+    pub prefix: String,
 
     // A character used to truncate the object prefixes.
     // NOTE: only supported delimiter is '/'.
-    pub Delimiter: String,
+    #[serde(rename = "Delimiter")]
+    pub delimiter: String,
 
     // CommonPrefixes contains all (if there are any) keys between Prefix and the
     // next occurrence of the string specified by delimiter.
-    pub CommonPrefixes: Vec<String>,
+    #[serde(rename = "CommonPrefixes")]
+    pub common_prefixes: Vec<String>,
 
-    pub EncodingType: String, // Not supported yet.
+    #[serde(rename = "EncodingType")]
+    pub encoding_type: String, // Not supported yet.
 }
 
 // TransitionedObject transitioned object tier and status.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct TransitionedObject {
-    pub Name: String,
-    pub VersionID: String,
-    pub Tier: String,
-    pub FreeVersion: bool,
-    pub Status: String,
+    #[serde(rename = "Name")]
+    pub name: String,
+    #[serde(rename = "VersionID")]
+    pub version_id: String,
+    #[serde(rename = "Tier")]
+    pub tier: String,
+    #[serde(rename = "FreeVersion")]
+    pub free_version: bool,
+    #[serde(rename = "Status")]
+    pub status: String,
 }
 
 // DeletedObjectInfo - container for list objects versions deleted objects.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct DeletedObjectInfo {
     // Name of the bucket.
-    pub Bucket: String,
+    #[serde(rename = "Bucket")]
+    pub bucket: String,
 
     // Name of the object.
-    pub Name: String,
+    #[serde(rename = "Name")]
+    pub name: String,
 
     // Date and time when the object was last modified.
-    pub ModTime: Timestamp,
+    #[serde(rename = "ModTime")]
+    pub mod_time: Timestamp,
 
     // Version ID of this object.
-    pub VersionID: String,
+    #[serde(rename = "VersionID")]
+    pub version_id: String,
 
     // Indicates the deleted marker is latest
-    pub IsLatest: bool,
+    #[serde(rename = "IsLatest")]
+    pub is_latest: bool,
 }
 
 // ListObjectVersionsInfo - container for list objects versions.
@@ -143,7 +176,8 @@ pub struct ListObjectVersionsInfo {
     // value of true indicates that the list was truncated. The list can be truncated
     // if the number of objects exceeds the limit allowed or specified
     // by max keys.
-    pub IsTruncated: bool,
+    #[serde(rename = "IsTruncated")]
+    pub is_truncated: bool,
 
     // When response is truncated (the IsTruncated element value in the response is true),
     // you can use the key name in this field as marker in the subsequent
@@ -151,16 +185,20 @@ pub struct ListObjectVersionsInfo {
     //
     // NOTE: AWS S3 returns NextMarker only if you have delimiter request parameter specified,
     //       s3.lite always returns NextMarker.
-    pub NextMarker: String,
+    #[serde(rename = "NextMarker")]
+    pub next_marker: String,
 
     // NextVersionIDMarker may be set of IsTruncated is true
-    pub NextVersionIDMarker: String,
+    #[serde(rename = "NextVersionIDMarker")]
+    pub next_version_id_marker: String,
 
     // List of objects info for this request.
-    pub Objects: Vec<ObjectInfo>,
+    #[serde(rename = "Objects")]
+    pub objects: Vec<ObjectInfo>,
 
     // List of prefixes for this request.
-    pub Prefixes: Vec<String>,
+    #[serde(rename = "Prefixes")]
+    pub prefixes: Vec<String>,
 }
 
 // ListObjectsInfo - container for list objects.
@@ -170,7 +208,8 @@ pub struct ListObjectsInfo {
     // value of true indicates that the list was truncated. The list can be truncated
     // if the number of objects exceeds the limit allowed or specified
     // by max keys.
-    pub IsTruncated: bool,
+    #[serde(rename = "IsTruncated")]
+    pub is_truncated: bool,
 
     // When response is truncated (the IsTruncated element value in the response is true),
     // you can use the key name in this field as marker in the subsequent
@@ -178,13 +217,16 @@ pub struct ListObjectsInfo {
     //
     // NOTE: AWS S3 returns NextMarker only if you have delimiter request parameter specified,
     //       s3.lite always returns NextMarker.
-    pub NextMarker: String,
+    #[serde(rename = "NextMarker")]
+    pub next_marker: String,
 
     // List of objects info for this request.
-    pub Objects: Vec<ObjectInfo>,
+    #[serde(rename = "Objects")]
+    pub objects: Vec<ObjectInfo>,
 
     // List of prefixes for this request.
-    pub Prefixes: Vec<String>,
+    #[serde(rename = "Prefixes")]
+    pub prefixes: Vec<String>,
 }
 
 // ListObjectsV2Info - container for list objects version 2.
@@ -194,7 +236,8 @@ pub struct ListObjectsV2Info {
     // value of true indicates that the list was truncated. The list can be truncated
     // if the number of objects exceeds the limit allowed or specified
     // by max keys.
-    pub IsTruncated: bool,
+    #[serde(rename = "IsTruncated")]
+    pub is_truncated: bool,
 
     // When response is truncated (the IsTruncated element value in the response
     // is true), you can use the key name in this field as marker in the subsequent
@@ -202,14 +245,18 @@ pub struct ListObjectsV2Info {
     //
     // NOTE: This element is returned only if you have delimiter request parameter
     // specified.
-    pub ContinuationToken: String,
-    pub NextContinuationToken: String,
+    #[serde(rename = "ContinuationToken")]
+    pub continuation_token: String,
+    #[serde(rename = "NextContinuationToken")]
+    pub next_continuation_token: String,
 
     // List of objects info for this request.
-    pub Objects: Vec<ObjectInfo>,
+    #[serde(rename = "Objects")]
+    pub objects: Vec<ObjectInfo>,
 
     // List of prefixes for this request.
-    pub Prefixes: Vec<String>,
+    #[serde(rename = "Prefixes")]
+    pub prefixes: Vec<String>,
 }
 
 // PartInfo - represents individual part metadata.
@@ -217,26 +264,36 @@ pub struct ListObjectsV2Info {
 pub struct PartInfo {
     // Part number that identifies the part. This is a positive integer between
     // 1 and 10,000.
-    pub PartNumber: i32,
+    #[serde(rename = "PartNumber")]
+    pub part_number: i32,
 
     // Date and time at which the part was uploaded.
-    pub LastModified: Timestamp,
+    #[serde(rename = "LastModified")]
+    pub last_modified: Timestamp,
 
     // Entity tag returned when the part was initially uploaded.
-    pub ETag: String,
+    #[serde(rename = "ETag")]
+    pub e_tag: String,
 
     // Size in bytes of the part.
-    pub Size: i64,
+    #[serde(rename = "Size")]
+    pub size: i64,
 
     // Real size of the object uploaded by client.
-    pub ActualSize: i64,
+    #[serde(rename = "ActualSize")]
+    pub actual_size: i64,
 
     // Checksum values
-    pub ChecksumCRC32: String,
-    pub ChecksumCRC32C: String,
-    pub ChecksumSHA1: String,
-    pub ChecksumSHA256: String,
-    pub ChecksumCRC64NVME: String,
+    #[serde(rename = "ChecksumCRC32")]
+    pub checksum_crc32: String,
+    #[serde(rename = "ChecksumCRC32C")]
+    pub checksum_crc32_c: String,
+    #[serde(rename = "ChecksumSHA1")]
+    pub checksum_sha1: String,
+    #[serde(rename = "ChecksumSHA256")]
+    pub checksum_sha256: String,
+    #[serde(rename = "ChecksumCRC64NVME")]
+    pub checksum_crc64_nvme: String,
 }
 
 // CompletePart - represents the part that was completed, this is sent by the client
@@ -247,19 +304,27 @@ pub struct PartInfo {
 pub struct CompletePart {
     // Part number identifying the part. This is a positive integer between 1 and
     // 10,000
-    pub PartNumber: i32,
+    #[serde(rename = "PartNumber")]
+    pub part_number: i32,
 
     // Entity tag returned when the part was uploaded.
-    pub ETag: String,
+    #[serde(rename = "ETag")]
+    pub e_tag: String,
 
-    pub Size: i64,
+    #[serde(rename = "Size")]
+    pub size: i64,
 
     // Checksum values. Optional.
-    pub ChecksumCRC32: String,
-    pub ChecksumCRC32C: String,
-    pub ChecksumSHA1: String,
-    pub ChecksumSHA256: String,
-    pub ChecksumCRC64NVME: String,
+    #[serde(rename = "ChecksumCRC32")]
+    pub checksum_crc32: String,
+    #[serde(rename = "ChecksumCRC32C")]
+    pub checksum_crc32_c: String,
+    #[serde(rename = "ChecksumSHA1")]
+    pub checksum_sha1: String,
+    #[serde(rename = "ChecksumSHA256")]
+    pub checksum_sha256: String,
+    #[serde(rename = "ChecksumCRC64NVME")]
+    pub checksum_crc64_nvme: String,
 }
 
 // CompleteMultipartUpload - represents list of parts which are completed, this is sent by the
@@ -267,29 +332,38 @@ pub struct CompletePart {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct CompleteMultipartUpload {
     #[serde(rename = "Part", default)]
-    pub Parts: Vec<CompletePart>,
+    pub parts: Vec<CompletePart>,
 }
 
 // NewMultipartUploadResult contains information about a newly created multipart upload.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct NewMultipartUploadResult {
-    pub UploadID: String,
-    pub ChecksumAlgo: String,
-    pub ChecksumType: String,
+    #[serde(rename = "UploadID")]
+    pub upload_id: String,
+    #[serde(rename = "ChecksumAlgo")]
+    pub checksum_algo: String,
+    #[serde(rename = "ChecksumType")]
+    pub checksum_type: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct getObjectAttributesResponse {
+#[serde(rename = "getObjectAttributesResponse")]
+pub struct GetObjectAttributesResponse {
+    #[serde(rename = "ETag")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ETag: String,
+    pub e_tag: String,
+    #[serde(rename = "Checksum")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub Checksum: Option<objectAttributesChecksum>,
+    pub checksum: Option<ObjectAttributesChecksum>,
+    #[serde(rename = "ObjectParts")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ObjectParts: Option<objectAttributesParts>,
+    pub object_parts: Option<ObjectAttributesParts>,
+    #[serde(rename = "StorageClass")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub StorageClass: String,
+    pub storage_class: String,
+    #[serde(rename = "ObjectSize")]
     #[serde(default, skip_serializing_if = "is_zero_i64")]
-    pub ObjectSize: i64,
+    pub object_size: i64,
 }
 
 // xml `,omitempty` on an int64
@@ -298,44 +372,65 @@ pub(super) fn is_zero_i64(v: &i64) -> bool {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct objectAttributesChecksum {
+#[serde(rename = "objectAttributesChecksum")]
+pub struct ObjectAttributesChecksum {
+    #[serde(rename = "ChecksumCRC32")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumCRC32: String,
+    pub checksum_crc32: String,
+    #[serde(rename = "ChecksumCRC32C")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumCRC32C: String,
+    pub checksum_crc32_c: String,
+    #[serde(rename = "ChecksumSHA1")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumSHA1: String,
+    pub checksum_sha1: String,
+    #[serde(rename = "ChecksumSHA256")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumSHA256: String,
+    pub checksum_sha256: String,
+    #[serde(rename = "ChecksumCRC64NVME")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumCRC64NVME: String,
+    pub checksum_crc64_nvme: String,
+    #[serde(rename = "ChecksumType")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumType: String,
+    pub checksum_type: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct objectAttributesParts {
-    pub IsTruncated: bool,
-    pub MaxParts: i32,
-    pub NextPartNumberMarker: i32,
-    pub PartNumberMarker: i32,
-    pub PartsCount: i32,
+#[serde(rename = "objectAttributesParts")]
+pub struct ObjectAttributesParts {
+    #[serde(rename = "IsTruncated")]
+    pub is_truncated: bool,
+    #[serde(rename = "MaxParts")]
+    pub max_parts: i32,
+    #[serde(rename = "NextPartNumberMarker")]
+    pub next_part_number_marker: i32,
+    #[serde(rename = "PartNumberMarker")]
+    pub part_number_marker: i32,
+    #[serde(rename = "PartsCount")]
+    pub parts_count: i32,
     #[serde(rename = "Part")]
-    pub Parts: Vec<Box<objectAttributesPart>>,
+    pub parts: Vec<Box<ObjectAttributesPart>>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct objectAttributesPart {
-    pub PartNumber: i32,
-    pub Size: i64,
+#[serde(rename = "objectAttributesPart")]
+pub struct ObjectAttributesPart {
+    #[serde(rename = "PartNumber")]
+    pub part_number: i32,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "ChecksumCRC32")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumCRC32: String,
+    pub checksum_crc32: String,
+    #[serde(rename = "ChecksumCRC32C")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumCRC32C: String,
+    pub checksum_crc32_c: String,
+    #[serde(rename = "ChecksumSHA1")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumSHA1: String,
+    pub checksum_sha1: String,
+    #[serde(rename = "ChecksumSHA256")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumSHA256: String,
+    pub checksum_sha256: String,
+    #[serde(rename = "ChecksumCRC64NVME")]
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumCRC64NVME: String,
+    pub checksum_crc64_nvme: String,
 }

@@ -15,92 +15,95 @@ use chrono::{TimeZone, Timelike, Utc};
 use crate::admin_types;
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-fn time_IsZero(t: &Timestamp) -> bool {
+fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 // zero time.Time{}
-fn time_Zero() -> Timestamp {
+fn time_zero() -> Timestamp {
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 //go:generate msgp -file=$GOFILE -unexported
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct lastDayTierStats {
-    pub Bins: [tierStats; 24],
-    pub UpdatedAt: Timestamp,
+#[serde(rename = "lastDayTierStats")]
+pub struct LastDayTierStats {
+    #[serde(rename = "Bins")]
+    pub bins: [TierStats; 24],
+    #[serde(rename = "UpdatedAt")]
+    pub updated_at: Timestamp,
 }
 
-impl Default for lastDayTierStats {
+impl Default for LastDayTierStats {
     fn default() -> Self {
-        lastDayTierStats {
-            Bins: std::array::from_fn(|_| tierStats::default()),
-            UpdatedAt: time_Zero(),
+        LastDayTierStats {
+            bins: std::array::from_fn(|_| TierStats::default()),
+            updated_at: time_zero(),
         }
     }
 }
 
-impl lastDayTierStats {
-    pub(crate) fn addStats(&mut self, ts: tierStats) {
+impl LastDayTierStats {
+    pub(crate) fn add_stats(&mut self, ts: TierStats) {
         let now = Timestamp::now();
-        self.forwardTo(now);
+        self.forward_to(now);
 
-        let nowIdx = now.hour() as usize;
-        self.Bins[nowIdx] = self.Bins[nowIdx].add(ts);
+        let now_idx = now.hour() as usize;
+        self.bins[now_idx] = self.bins[now_idx].add(ts);
     }
 
     // forwardTo moves time to t, clearing entries between last update and t.
-    pub fn forwardTo(&mut self, mut t: Timestamp) {
-        if time_IsZero(&t) {
+    pub fn forward_to(&mut self, mut t: Timestamp) {
+        if timestamp_is_zero(&t) {
             t = Timestamp::now();
         }
 
-        let since = (t - self.UpdatedAt).num_milliseconds() as f64 / 3_600_000.0; // t.Sub(l.UpdatedAt).Hours()
+        let since = (t - self.updated_at).num_milliseconds() as f64 / 3_600_000.0; // t.Sub(l.UpdatedAt).Hours()
         // within the hour since l.UpdatedAt
         if since < 1.0 {
             return;
         }
 
-        let (idx, mut lastIdx) = (t.hour() as usize, self.UpdatedAt.hour() as usize);
+        let (idx, mut last_idx) = (t.hour() as usize, self.updated_at.hour() as usize);
 
-        self.UpdatedAt = t; // update to the latest time index
+        self.updated_at = t; // update to the latest time index
 
         if since >= 24.0 {
-            self.Bins = std::array::from_fn(|_| tierStats::default());
+            self.bins = std::array::from_fn(|_| TierStats::default());
             return;
         }
 
-        while lastIdx != idx {
-            lastIdx = (lastIdx + 1) % 24;
-            self.Bins[lastIdx] = tierStats::default();
+        while last_idx != idx {
+            last_idx = (last_idx + 1) % 24;
+            self.bins[last_idx] = TierStats::default();
         }
     }
 
-    pub fn clone(&self) -> lastDayTierStats {
-        let mut clone = lastDayTierStats {
-            UpdatedAt: self.UpdatedAt,
+    pub fn clone(&self) -> LastDayTierStats {
+        let mut clone = LastDayTierStats {
+            updated_at: self.updated_at,
             ..Default::default()
         };
-        clone.Bins.clone_from_slice(&self.Bins[..]);
+        clone.bins.clone_from_slice(&self.bins[..]);
         clone
     }
 
-    pub fn merge(&self, m: lastDayTierStats) -> lastDayTierStats {
-        let mut merged = lastDayTierStats::default();
+    pub fn merge(&self, m: LastDayTierStats) -> LastDayTierStats {
+        let mut merged = LastDayTierStats::default();
         let mut cl = self.clone();
         let mut cm = m.clone();
 
-        if cl.UpdatedAt > cm.UpdatedAt {
-            cm.forwardTo(cl.UpdatedAt);
-            merged.UpdatedAt = cl.UpdatedAt;
+        if cl.updated_at > cm.updated_at {
+            cm.forward_to(cl.updated_at);
+            merged.updated_at = cl.updated_at;
         } else {
-            cl.forwardTo(cm.UpdatedAt);
-            merged.UpdatedAt = cm.UpdatedAt;
+            cl.forward_to(cm.updated_at);
+            merged.updated_at = cm.updated_at;
         }
 
-        for i in 0..cl.Bins.len() {
-            merged.Bins[i] = cl.Bins[i].add(cm.Bins[i].clone());
+        for i in 0..cl.bins.len() {
+            merged.bins[i] = cl.bins[i].add(cm.bins[i].clone());
         }
 
         merged
@@ -109,10 +112,10 @@ impl lastDayTierStats {
 
 // DailyAllTierStats is used to aggregate last day tier stats across s3.lite servers
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct DailyAllTierStats(pub HashMap<String, lastDayTierStats>);
+pub struct DailyAllTierStats(pub HashMap<String, LastDayTierStats>);
 
 impl std::ops::Deref for DailyAllTierStats {
-    type Target = HashMap<String, lastDayTierStats>;
+    type Target = HashMap<String, LastDayTierStats>;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
@@ -132,18 +135,18 @@ impl DailyAllTierStats {
         }
     }
 
-    pub fn addToTierInfo(&self, mut tierInfos: Vec<admin_types::TierInfo>) -> Vec<admin_types::TierInfo> {
-        for i in 0..tierInfos.len() {
-            let Some(lst) = self.0.get(&tierInfos[i].Name) else { continue };
-            for (hr, st) in lst.Bins.iter().enumerate() {
-                tierInfos[i].DailyStats.Bins[hr] = admin_types::TierStats {
-                    TotalSize: st.TotalSize,
-                    NumVersions: st.NumVersions,
-                    NumObjects: st.NumObjects,
+    pub fn add_to_tier_info(&self, mut tier_infos: Vec<admin_types::TierInfo>) -> Vec<admin_types::TierInfo> {
+        for i in 0..tier_infos.len() {
+            let Some(lst) = self.0.get(&tier_infos[i].name) else { continue };
+            for (hr, st) in lst.bins.iter().enumerate() {
+                tier_infos[i].daily_stats.bins[hr] = admin_types::TierStats {
+                    total_size: st.total_size,
+                    num_versions: st.num_versions,
+                    num_objects: st.num_objects,
                 };
             }
-            tierInfos[i].DailyStats.UpdatedAt = lst.UpdatedAt;
+            tier_infos[i].daily_stats.updated_at = lst.updated_at;
         }
-        tierInfos
+        tier_infos
     }
 }

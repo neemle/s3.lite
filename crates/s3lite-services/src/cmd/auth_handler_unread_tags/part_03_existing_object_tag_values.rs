@@ -6,12 +6,12 @@ use super::*;
 
 // existingObjectTagValues looks for values of tag tagKey, or its absence,
 // under which the functions that test the condition key key evaluate to want.
-pub(crate) fn existingObjectTagValues(key: &str, tagKey: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
+pub(crate) fn existing_object_tag_values(key: &str, tag_key: &str, tests: &condition::Functions, values: &mut HashMap<String, Vec<String>>, want: bool) -> Vec<HashMap<String, String>> {
     scopeguard::defer! { /* delete(values, key) */ }
     values.remove(key);
     let mut candidates: Vec<HashMap<String, String>> = Vec::new();
     let result = (|| -> Vec<HashMap<String, String>> {
-        if tests.Evaluate(values) == want {
+        if tests.evaluate(values) == want {
             candidates.push(HashMap::new());
         }
         // The functions keep their values unexported; JSON exposes them.
@@ -19,18 +19,18 @@ pub(crate) fn existingObjectTagValues(key: &str, tagKey: &str, tests: &condition
             Ok(b) => b,
             Err(_err) => return candidates.clone(),
         };
-        let byName: HashMap<String, HashMap<String, condition::ValueSet>> = match serde_json::from_slice(&buf) {
+        let by_name: HashMap<String, HashMap<String, condition::ValueSet>> = match serde_json::from_slice(&buf) {
             Ok(b) => b,
             Err(_err) => return candidates.clone(),
         };
         let mut tried: Vec<String> = Vec::new();
-        for (name, byKey) in byName.iter() {
+        for (name, by_key) in by_name.iter() {
             if name == "Null" {
                 continue; // its operand says whether the tag is there, not a value
             }
-            for (_, valueSet) in byKey.iter() {
-                for v in valueSet.ToSlice().iter() {
-                    let s = substituteConditionVariables(&v.String(), values);
+            for (_, value_set) in by_key.iter() {
+                for v in value_set.to_slice().iter() {
+                    let s = substitute_condition_variables(&v.string(), values);
                     tried.push(s.clone());
                     tried.push(s.replace("*", "").replace("?", "_"));
                 }
@@ -42,19 +42,19 @@ pub(crate) fn existingObjectTagValues(key: &str, tagKey: &str, tests: &condition
         tried.push("_".to_string());
         for v in tried.iter() {
             let mut m = HashMap::new();
-            m.insert(tagKey.to_string(), v.clone());
-            if let Err(_err) = tags::MapToObjectTags(&m) {
+            m.insert(tag_key.to_string(), v.clone());
+            if let Err(_err) = tags::map_to_object_tags(&m) {
                 continue;
             }
             values.insert(key.to_string(), vec![v.clone()]);
-            if tests.Evaluate(values) == want {
+            if tests.evaluate(values) == want {
                 candidates.push(m);
-                if candidates.len() == maxExistingTagCandidates {
+                if candidates.len() == MAX_EXISTING_TAG_CANDIDATES {
                     break;
                 }
             }
         }
-        uniqueExistingObjectTagMaps(candidates.clone())
+        unique_existing_object_tag_maps(candidates.clone())
     })();
     values.remove(key);
     result
@@ -63,12 +63,12 @@ pub(crate) fn existingObjectTagValues(key: &str, tagKey: &str, tests: &condition
 // substituteConditionVariables resolves the policy variables in v from the
 // condition values as the policy engine does for the values of a condition;
 // pkg keeps its own function for this unexported.
-pub(crate) fn substituteConditionVariables(v: &str, values: &HashMap<String, Vec<String>>) -> String {
+pub(crate) fn substitute_condition_variables(v: &str, values: &HashMap<String, Vec<String>>) -> String {
     let mut v = v.to_string();
-    for key in condition::CommonKeys.iter() {
-        if let Some(rvalues) = values.get(&key.Name())
+    for key in condition::COMMON_KEYS.iter() {
+        if let Some(rvalues) = values.get(&key.name())
             && !rvalues.is_empty() && !rvalues[0].is_empty() {
-                v = v.replace(&key.VarName(), &rvalues[0]);
+                v = v.replace(&key.var_name(), &rvalues[0]);
             }
     }
     v

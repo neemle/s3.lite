@@ -11,39 +11,39 @@ use s3lite_promkit as prom;
 // Per-bucket metrics endpoints always start with /bucket and the bucket name is
 // appended to the path. e.g. if the collector path is /bucket/api, the endpoint
 // for the bucket "mybucket" would be /minio/metrics/v3/bucket/api/mybucket
-pub(crate) const apiRequestsCollectorPath: collectorPath = collectorPath("/api/requests");
+pub(crate) const API_REQUESTS_COLLECTOR_PATH: CollectorPath = CollectorPath("/api/requests");
 
-pub(crate) const bucketAPICollectorPath: collectorPath = collectorPath("/bucket/api");
-pub(crate) const bucketReplicationCollectorPath: collectorPath = collectorPath("/bucket/replication");
+pub(crate) const BUCKET_API_COLLECTOR_PATH: CollectorPath = CollectorPath("/bucket/api");
+pub(crate) const BUCKET_REPLICATION_COLLECTOR_PATH: CollectorPath = CollectorPath("/bucket/replication");
 
-pub(crate) const systemNetworkInternodeCollectorPath: collectorPath = collectorPath("/system/network/internode");
-pub(crate) const systemDriveCollectorPath: collectorPath = collectorPath("/system/drive");
-pub(crate) const systemMemoryCollectorPath: collectorPath = collectorPath("/system/memory");
-pub(crate) const systemCPUCollectorPath: collectorPath = collectorPath("/system/cpu");
-pub(crate) const systemProcessCollectorPath: collectorPath = collectorPath("/system/process");
+pub(crate) const SYSTEM_NETWORK_INTERNODE_COLLECTOR_PATH: CollectorPath = CollectorPath("/system/network/internode");
+pub(crate) const SYSTEM_DRIVE_COLLECTOR_PATH: CollectorPath = CollectorPath("/system/drive");
+pub(crate) const SYSTEM_MEMORY_COLLECTOR_PATH: CollectorPath = CollectorPath("/system/memory");
+pub(crate) const SYSTEM_CPU_COLLECTOR_PATH: CollectorPath = CollectorPath("/system/cpu");
+pub(crate) const SYSTEM_PROCESS_COLLECTOR_PATH: CollectorPath = CollectorPath("/system/process");
 
-pub(crate) const clusterHealthCollectorPath: collectorPath = collectorPath("/cluster/health");
-pub(crate) const clusterUsageObjectsCollectorPath: collectorPath = collectorPath("/cluster/usage/objects");
-pub(crate) const clusterUsageBucketsCollectorPath: collectorPath = collectorPath("/cluster/usage/buckets");
-pub(crate) const clusterErasureSetCollectorPath: collectorPath = collectorPath("/cluster/erasure-set");
-pub(crate) const clusterIAMCollectorPath: collectorPath = collectorPath("/cluster/iam");
-pub(crate) const clusterConfigCollectorPath: collectorPath = collectorPath("/cluster/config");
+pub(crate) const CLUSTER_HEALTH_COLLECTOR_PATH: CollectorPath = CollectorPath("/cluster/health");
+pub(crate) const CLUSTER_USAGE_OBJECTS_COLLECTOR_PATH: CollectorPath = CollectorPath("/cluster/usage/objects");
+pub(crate) const CLUSTER_USAGE_BUCKETS_COLLECTOR_PATH: CollectorPath = CollectorPath("/cluster/usage/buckets");
+pub(crate) const CLUSTER_ERASURE_SET_COLLECTOR_PATH: CollectorPath = CollectorPath("/cluster/erasure-set");
+pub(crate) const CLUSTER_IAM_COLLECTOR_PATH: CollectorPath = CollectorPath("/cluster/iam");
+pub(crate) const CLUSTER_CONFIG_COLLECTOR_PATH: CollectorPath = CollectorPath("/cluster/config");
 
-pub(crate) const ilmCollectorPath: collectorPath = collectorPath("/ilm");
-pub(crate) const auditCollectorPath: collectorPath = collectorPath("/audit");
-pub(crate) const loggerWebhookCollectorPath: collectorPath = collectorPath("/logger/webhook");
-pub(crate) const replicationCollectorPath: collectorPath = collectorPath("/replication");
-pub(crate) const notificationCollectorPath: collectorPath = collectorPath("/notification");
-pub(crate) const scannerCollectorPath: collectorPath = collectorPath("/scanner");
+pub(crate) const ILM_COLLECTOR_PATH: CollectorPath = CollectorPath("/ilm");
+pub(crate) const AUDIT_COLLECTOR_PATH: CollectorPath = CollectorPath("/audit");
+pub(crate) const LOGGER_WEBHOOK_COLLECTOR_PATH: CollectorPath = CollectorPath("/logger/webhook");
+pub(crate) const REPLICATION_COLLECTOR_PATH: CollectorPath = CollectorPath("/replication");
+pub(crate) const NOTIFICATION_COLLECTOR_PATH: CollectorPath = CollectorPath("/notification");
+pub(crate) const SCANNER_COLLECTOR_PATH: CollectorPath = CollectorPath("/scanner");
 
-pub(crate) const clusterBasePath: &str = "/cluster";
+pub(crate) const CLUSTER_BASE_PATH: &str = "/cluster";
 
-pub struct metricsV3Collection {
-    pub mgMap: HashMap<collectorPath, Arc<MetricsGroup>>,
-    pub bucketMGMap: HashMap<collectorPath, Arc<MetricsGroup>>,
+pub struct MetricsV3Collection {
+    pub mg_map: HashMap<CollectorPath, Arc<MetricsGroup>>,
+    pub bucket_mg_map: HashMap<CollectorPath, Arc<MetricsGroup>>,
 
     // Gatherers for non-bucket MetricsGroup's
-    pub mgGatherers: HashMap<collectorPath, Arc<prom::Registry>>,
+    pub mg_gatherers: HashMap<CollectorPath, Arc<prom::Registry>>,
 
-    pub collectorPaths: Vec<collectorPath>,
+    pub collector_paths: Vec<CollectorPath>,
 }

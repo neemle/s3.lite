@@ -10,37 +10,37 @@ use super::super::rest_kit::{AdminCall, AdminResult, RestReq};
 use super::*;
 
 /// The largest body of a heal call (the heal options) the server reads.
-pub(crate) const maxHealBodySize: usize = 1 << 20;
+pub(crate) const MAX_HEAL_BODY_SIZE: usize = 1 << 20;
 
 /// The bucket and the prefix a heal call names must be valid; a prefix needs its bucket.
-fn checkHealTarget(bucket: &str, objPrefix: &str, sys: &SysDirs) -> std::result::Result<(), APIErrorCode> {
+fn check_heal_target(bucket: &str, obj_prefix: &str, sys: &SysDirs) -> std::result::Result<(), APIErrorCode> {
     if bucket.is_empty() {
-        if !objPrefix.is_empty() {
+        if !obj_prefix.is_empty() {
             // Bucket is required if object-prefix is given
-            return Err(ErrHealMissingBucket);
+            return Err(ERR_HEAL_MISSING_BUCKET);
         }
-    } else if isReservedOrInvalidBucket(bucket, false, sys) {
-        return Err(ErrInvalidBucketName);
+    } else if is_reserved_or_invalid_bucket(bucket, false, sys) {
+        return Err(ERR_INVALID_BUCKET_NAME);
     }
     // empty prefix is valid.
-    if !IsValidObjectPrefix(objPrefix) {
-        return Err(ErrInvalidObjectName);
+    if !is_valid_object_prefix(obj_prefix) {
+        return Err(ERR_INVALID_OBJECT_NAME);
     }
     Ok(())
 }
 
 // extractHealInitParams - Validates params for heal init API: the route variables, the query and the body (the heal
 // options, which are ignored when a client token is given).
-pub fn extractHealInitParams(vars: &HashMap<String, String>, r: &RestReq, body: &[u8], sys: &SysDirs) -> std::result::Result<healInitParams, APIErrorCode> {
-    let bucket = vars.get(mgmtBucket).cloned().unwrap_or_default();
-    let objPrefix = vars.get(mgmtPrefix).cloned().unwrap_or_default();
-    checkHealTarget(&bucket, &objPrefix, sys)?;
-    let mut hip = healInitParams {
+pub fn extract_heal_init_params(vars: &HashMap<String, String>, r: &RestReq, body: &[u8], sys: &SysDirs) -> std::result::Result<HealInitParams, APIErrorCode> {
+    let bucket = vars.get(MGMT_BUCKET).cloned().unwrap_or_default();
+    let obj_prefix = vars.get(MGMT_PREFIX).cloned().unwrap_or_default();
+    check_heal_target(&bucket, &obj_prefix, sys)?;
+    let mut hip = HealInitParams {
         bucket,
-        objPrefix,
-        clientToken: r.form(mgmtClientToken),
-        forceStart: r.has_form(mgmtForceStart),
-        forceStop: r.has_form(mgmtForceStop),
+        obj_prefix,
+        client_token: r.form(MGMT_CLIENT_TOKEN),
+        force_start: r.has_form(MGMT_FORCE_START),
+        force_stop: r.has_form(MGMT_FORCE_STOP),
         ..Default::default()
     };
     // Invalid request conditions:
@@ -49,48 +49,48 @@ pub fn extractHealInitParams(vars: &HashMap<String, String>, r: &RestReq, body: 
     //   request; If clientToken is provided, request can only be
     //   to continue receiving logs, so it cannot be start or
     //   stop;
-    if (hip.forceStart && hip.forceStop) || (!hip.clientToken.is_empty() && (hip.forceStart || hip.forceStop)) {
-        return Err(ErrInvalidRequest);
+    if (hip.force_start && hip.force_stop) || (!hip.client_token.is_empty() && (hip.force_start || hip.force_stop)) {
+        return Err(ERR_INVALID_REQUEST);
     }
     // ignore body if clientToken is provided
-    if hip.clientToken.is_empty() {
+    if hip.client_token.is_empty() {
         hip.hs = serde_json::from_slice::<admin_types::HealOpts>(body).map_err(|jerr| {
-            adminLogIf(&GlobalContext, &anyhow::Error::from(jerr), &[logger::ErrorKind]);
-            ErrRequestBodyParse
+            admin_log_if(&GLOBAL_CONTEXT, &anyhow::Error::from(jerr), &[logger::ERROR_KIND]);
+            ERR_REQUEST_BODY_PARSE
         })?;
     }
     Ok(hip)
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct healResp {
-    pub respBytes: Vec<u8>,
-    pub apiErr: APIError,
-    pub errBody: String,
+pub struct HealResp {
+    pub resp_bytes: Vec<u8>,
+    pub api_err: APIError,
+    pub err_body: String,
 }
 
-impl healResp {
+impl HealResp {
     /// The error of the reply: the API error, with the message of the heal when it has one.
     pub fn error(&self) -> APIError {
-        let mut err = self.apiErr.clone();
-        if !self.errBody.is_empty() {
-            err.Description = self.errBody.clone();
+        let mut err = self.api_err.clone();
+        if !self.err_body.is_empty() {
+            err.description = self.err_body.clone();
         }
         err
     }
 
     /// The body of the reply once the answer is on its way: the heal status, or the JSON of the error.
-    pub fn body(&self, ctx: &Ctx, path: &str, deploymentID: &str) -> Bytes {
-        if self.apiErr == *noError {
-            return Bytes::from(self.respBytes.clone());
+    pub fn body(&self, ctx: &Ctx, path: &str, deployment_id: &str) -> Bytes {
+        if self.api_err == *NO_ERROR {
+            return Bytes::from(self.resp_bytes.clone());
         }
-        Bytes::from(encodeResponseJSON(&getAPIErrorResponse(ctx, self.error(), path, "", deploymentID)))
+        Bytes::from(encode_response_json(&get_api_error_response(ctx, self.error(), path, "", deployment_id)))
     }
 }
 
 /// The reply of a heal call while the heal still runs: filler bytes every ten seconds, then the result of the heal.
 struct HealStream {
-    rx: mpsc::Receiver<healResp>,
+    rx: mpsc::Receiver<HealResp>,
     ticker: tokio::time::Interval,
     ctx: Ctx,
     path: String,
@@ -120,60 +120,60 @@ impl HealStream {
     }
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     /// The reply to a heal call that names no token while a heal runs on the path: the token of the running heal.
-    fn runningHeal(&self, c: &AdminCall, hip: &healInitParams, healPath: &str) -> Option<AdminResult> {
-        if !hip.clientToken.is_empty() || hip.forceStart || hip.forceStop {
+    fn running_heal(&self, c: &AdminCall, hip: &HealInitParams, heal_path: &str) -> Option<AdminResult> {
+        if !hip.client_token.is_empty() || hip.force_start || hip.force_stop {
             return None;
         }
-        let (nh, _) = self.app.heal.all_heal_state.getHealSequence(healPath);
-        let nh = nh.filter(|nh| !nh.hasEnded() && !nh.mutex.read().currentStatus.Items.is_empty())?;
-        let mut clientToken = nh.clientToken.clone();
-        if self.distErasure() {
-            clientToken = format!("{}{}{}", nh.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&self.app.rt.proxy_endpoints.read()));
+        let (nh, _) = self.app.heal.all_heal_state.get_heal_sequence(heal_path);
+        let nh = nh.filter(|nh| !nh.has_ended() && !nh.mutex.read().current_status.items.is_empty())?;
+        let mut client_token = nh.client_token.clone();
+        if self.dist_erasure() {
+            client_token = format!("{}{}{}", nh.client_token, get_key_separator(), get_proxy_endpoint_local_index(&self.app.rt.proxy_endpoints.read()));
         }
         // Client token not specified but a heal sequence exists on a path, send the token back to client.
-        Some(c.ok_json(&admin_types::HealStartSuccess { ClientToken: clientToken, ClientAddress: nh.clientAddress.clone(), StartTime: nh.startTime, ..Default::default() }))
+        Some(c.ok_json(&admin_types::HealStartSuccess { client_token: client_token, client_address: nh.client_address.clone(), start_time: nh.start_time, ..Default::default() }))
     }
 
     /// The reply to a heal call with a client token: the status records of the running heal.
-    fn healStatus(&self, c: &AdminCall, hip: &healInitParams, healPath: &str) -> Option<AdminResult> {
-        if hip.clientToken.is_empty() || hip.forceStart || hip.forceStop {
+    fn heal_status(&self, c: &AdminCall, hip: &HealInitParams, heal_path: &str) -> Option<AdminResult> {
+        if hip.client_token.is_empty() || hip.force_start || hip.force_stop {
             return None;
         }
         // Since clientToken is given, fetch heal status from running heal sequence.
-        let (respBytes, errCode) = self.app.heal.all_heal_state.PopHealStatusJSON(healPath, &hip.clientToken);
-        Some(if errCode != ErrNone { Err(c.fail(errCode)) } else { c.ok_bytes(respBytes) })
+        let (resp_bytes, err_code) = self.app.heal.all_heal_state.pop_heal_status_json(heal_path, &hip.client_token);
+        Some(if err_code != ERR_NONE { Err(c.fail(err_code)) } else { c.ok_bytes(resp_bytes) })
     }
 
     /// Starts (or stops) the heal in the background; the result arrives on the channel. Starting can take long when it
     /// force-starts, which is why the caller keeps the connection alive.
-    fn startHeal(&self, c: &AdminCall, hip: healInitParams, objectAPI: Arc<dyn ObjectLayer>) -> mpsc::Receiver<healResp> {
-        let (respTx, respCh) = mpsc::channel::<healResp>(1);
-        let (app, healPath) = (self.app, pathJoin(&[&hip.bucket, &hip.objPrefix]));
-        if hip.forceStop {
+    fn start_heal(&self, c: &AdminCall, hip: HealInitParams, object_api: Arc<dyn ObjectLayer>) -> mpsc::Receiver<HealResp> {
+        let (resp_tx, resp_ch) = mpsc::channel::<HealResp>(1);
+        let (app, heal_path) = (self.app, path_join(&[&hip.bucket, &hip.obj_prefix]));
+        if hip.force_stop {
             tokio::spawn(async move {
-                let (respBytes, apiErr) = app.heal.all_heal_state.stopHealSequence(&app.rt, &healPath).await;
-                let _ = respTx.send(healResp { respBytes, apiErr, ..Default::default() }).await;
+                let (resp_bytes, api_err) = app.heal.all_heal_state.stop_heal_sequence(&app.rt, &heal_path).await;
+                let _ = resp_tx.send(HealResp { resp_bytes, api_err, ..Default::default() }).await;
             });
-        } else if hip.clientToken.is_empty() {
+        } else if hip.client_token.is_empty() {
             let source = c.head.source_ip();
-            let nh = newHealSequence(app, GlobalContext.clone(), &hip.bucket, &hip.objPrefix, &source, hip.hs.clone(), hip.forceStart);
+            let nh = new_heal_sequence(app, GLOBAL_CONTEXT.clone(), &hip.bucket, &hip.obj_prefix, &source, hip.hs.clone(), hip.force_start);
             tokio::spawn(async move {
-                let (respBytes, apiErr, errBody) = app.heal.all_heal_state.LaunchNewHealSequence(&app.rt, nh, objectAPI).await;
-                let _ = respTx.send(healResp { respBytes, apiErr, errBody }).await;
+                let (resp_bytes, api_err, err_body) = app.heal.all_heal_state.launch_new_heal_sequence(&app.rt, nh, object_api).await;
+                let _ = resp_tx.send(HealResp { resp_bytes, api_err, err_body }).await;
             });
         }
-        respCh
+        resp_ch
     }
 
     /// Waits for the result of the heal start: the reply when it comes within ten seconds, a stream of filler bytes that
     /// ends with it otherwise.
-    async fn healReply(&self, c: &AdminCall, mut rx: mpsc::Receiver<healResp>) -> AdminResult {
+    async fn heal_reply(&self, c: &AdminCall, mut rx: mpsc::Receiver<HealResp>) -> AdminResult {
         let mut ticker = tokio::time::interval(Duration::from_secs(10));
         ticker.tick().await; // Go's ticker first fires after one interval
         tokio::select! {
-            () = c.ctx.cancelled() => Err(c.fail(ErrClientDisconnected)),
+            () = c.ctx.cancelled() => Err(c.fail(ERR_CLIENT_DISCONNECTED)),
             _ = ticker.tick() => {
                 // Start writing response to client: 200 OK, as an event stream
                 let state = HealStream { rx, ticker, ctx: c.ctx.clone(), path: c.r.uri.path().to_string(), deployment_id: c.app.rt.deployment_id(), first: true, done: false };
@@ -186,7 +186,7 @@ impl adminAPIHandlers {
             }
             hr = rx.recv() => match hr {
                 None => c.ok(),
-                Some(hr) if hr.apiErr == *noError => c.ok_bytes(hr.respBytes),
+                Some(hr) if hr.api_err == *NO_ERROR => c.ok_bytes(hr.resp_bytes),
                 Some(hr) => Err(c.fail_api(hr.error())),
             },
         }
@@ -205,53 +205,53 @@ impl adminAPIHandlers {
     // an error is returned with information about the running heal
     // sequence. However, if the force-start flag is provided, the server
     // aborts the running heal sequence and starts a new one.
-    pub async fn HealHandler(&self, mut c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::HealAdminAction).await?;
-        let body = c.body(maxHealBodySize).await?;
-        let mut hip = extractHealInitParams(&c.vars, &c.r, &body, objectAPI.sys_dirs()).map_err(|code| c.fail(code))?;
+    pub async fn heal_handler(&self, mut c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::HEAL_ADMIN_ACTION).await?;
+        let body = c.body(MAX_HEAL_BODY_SIZE).await?;
+        let mut hip = extract_heal_init_params(&c.vars, &c.r, &body, object_api.sys_dirs()).map_err(|code| c.fail(code))?;
         // Analyze the heal token and route the request accordingly
-        let (token, proxied) = c.proxy_by_token(&hip.clientToken, body, false).await;
+        let (token, proxied) = c.proxy_by_token(&hip.client_token, body, false).await;
         if let Some(resp) = proxied {
             return Ok(resp);
         }
         // if request was not successful, try this server locally if token is not found the call will fail anyways. if
         // token is empty try this server to generate a new token.
-        hip.clientToken = token;
-        let healPath = pathJoin(&[&hip.bucket, &hip.objPrefix]);
-        if let Some(reply) = self.runningHeal(&c, &hip, &healPath).or_else(|| self.healStatus(&c, &hip, &healPath)) {
+        hip.client_token = token;
+        let heal_path = path_join(&[&hip.bucket, &hip.obj_prefix]);
+        if let Some(reply) = self.running_heal(&c, &hip, &heal_path).or_else(|| self.heal_status(&c, &hip, &heal_path)) {
             return reply;
         }
-        let respCh = self.startHeal(&c, hip, objectAPI);
+        let resp_ch = self.start_heal(&c, hip, object_api);
         // Due to the force-starting functionality, the Launch call can take a long time - to keep the connection alive, we
         // start sending whitespace
-        self.healReply(&c, respCh).await
+        self.heal_reply(&c, resp_ch).await
     }
 }
 
 // getAggregatedBackgroundHealState returns the heal state of disks.
 // If no ObjectLayer is provided no set status is returned.
-pub(crate) async fn getAggregatedBackgroundHealState(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, Result<()>) {
+pub(crate) async fn get_aggregated_background_heal_state(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, Result<()>) {
     // Get local heal status first
-    let (mut bgHealStates, ok) = getLocalBackgroundHealStatus(&app.heal, &app.infra.drives, &app.rt, ctx, o).await;
+    let (mut bg_heal_states, ok) = get_local_background_heal_status(&app.heal, &app.infra.drives, &app.rt, ctx, o).await;
     if !ok {
-        return (bgHealStates, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
+        return (bg_heal_states, Err(anyhow::Error::new(PeerError::ServerNotInitialized)));
     }
 
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         // Get heal status from other peers
-        let (peersHealStates, nerrs) = app.notify.notification_sys.BackgroundHealStatus(ctx).await;
-        let mut errCount = 0;
+        let (peers_heal_states, nerrs) = app.notify.notification_sys.background_heal_status(ctx).await;
+        let mut err_count = 0;
         for nerr in nerrs.iter() {
-            if let Some(e) = &nerr.Err {
-                adminLogIf(ctx, e, &[]);
-                errCount += 1;
+            if let Some(e) = &nerr.err {
+                admin_log_if(ctx, e, &[]);
+                err_count += 1;
             }
         }
-        if errCount == nerrs.len() {
+        if err_count == nerrs.len() {
             return (admin_types::BgHealState::default(), Err(anyhow!("all remote servers failed to report heal status, cluster is unhealthy")));
         }
-        bgHealStates.Merge(&peersHealStates);
+        bg_heal_states.merge(&peers_heal_states);
     }
 
-    (bgHealStates, Ok(()))
+    (bg_heal_states, Ok(()))
 }

@@ -2,370 +2,370 @@
 use std::borrow::Cow;
 use super::*;
 
-pub(crate) fn getBucketTrafficReceivedBytes() -> MetricDescription {
+pub(crate) fn get_bucket_traffic_received_bytes() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: trafficSubsystem,
-        Name: receivedBytes,
-        Help: "Total number of S3 bytes received for this bucket".to_string(),
-        Type: gaugeMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: TRAFFIC_SUBSYSTEM,
+        name: RECEIVED_BYTES,
+        help: "Total number of S3 bytes received for this bucket".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketTrafficSentBytes() -> MetricDescription {
+pub(crate) fn get_bucket_traffic_sent_bytes() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: trafficSubsystem,
-        Name: sentBytes,
-        Help: "Total number of S3 bytes sent for this bucket".to_string(),
-        Type: gaugeMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: TRAFFIC_SUBSYSTEM,
+        name: SENT_BYTES,
+        help: "Total number of S3 bytes sent for this bucket".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketUsageTotalBytesMD() -> MetricDescription {
+pub(crate) fn get_bucket_usage_total_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: totalBytes,
-        Help: "Total bucket size in bytes".to_string(),
-        Type: gaugeMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: TOTAL_BYTES,
+        help: "Total bucket size in bytes".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterUsageTotalBytesMD() -> MetricDescription {
+pub(crate) fn get_cluster_usage_total_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: totalBytes,
-        Help: "Total cluster usage in bytes".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: TOTAL_BYTES,
+        help: "Total cluster usage in bytes".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterUsageObjectsTotalMD() -> MetricDescription {
+pub(crate) fn get_cluster_usage_objects_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: objectTotal,
-        Help: "Total number of objects in a cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: OBJECT_TOTAL,
+        help: "Total number of objects in a cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterUsageVersionsTotalMD() -> MetricDescription {
+pub(crate) fn get_cluster_usage_versions_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: versionTotal,
-        Help: "Total number of versions (includes delete marker) in a cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: VERSION_TOTAL,
+        help: "Total number of versions (includes delete marker) in a cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterUsageDeleteMarkersTotalMD() -> MetricDescription {
+pub(crate) fn get_cluster_usage_delete_markers_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: deleteMarkerTotal,
-        Help: "Total number of delete markers in a cluster".to_string(),
-        Type: gaugeMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: DELETE_MARKER_TOTAL,
+        help: "Total number of delete markers in a cluster".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketUsageObjectsTotalMD() -> MetricDescription {
+pub(crate) fn get_bucket_usage_objects_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: objectTotal,
-        Help: "Total number of objects".to_string(),
-        Type: gaugeMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: OBJECT_TOTAL,
+        help: "Total number of objects".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketUsageVersionsTotalMD() -> MetricDescription {
+pub(crate) fn get_bucket_usage_versions_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: versionTotal,
-        Help: "Total number of versions (includes delete marker)".to_string(),
-        Type: gaugeMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: VERSION_TOTAL,
+        help: "Total number of versions (includes delete marker)".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketUsageDeleteMarkersTotalMD() -> MetricDescription {
+pub(crate) fn get_bucket_usage_delete_markers_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: usageSubsystem,
-        Name: deleteMarkerTotal,
-        Help: "Total number of delete markers".to_string(),
-        Type: gaugeMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: USAGE_SUBSYSTEM,
+        name: DELETE_MARKER_TOTAL,
+        help: "Total number of delete markers".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterObjectDistributionMD() -> MetricDescription {
+pub(crate) fn get_cluster_object_distribution_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: objectsSubsystem,
-        Name: sizeDistribution,
-        Help: "Distribution of object sizes across a cluster".to_string(),
-        Type: histogramMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: OBJECTS_SUBSYSTEM,
+        name: SIZE_DISTRIBUTION,
+        help: "Distribution of object sizes across a cluster".to_string(),
+        type_: HISTOGRAM_METRIC,
     }
 }
 
-pub(crate) fn getClusterObjectVersionsMD() -> MetricDescription {
+pub(crate) fn get_cluster_object_versions_md() -> MetricDescription {
     MetricDescription {
-        Namespace: clusterMetricNamespace,
-        Subsystem: objectsSubsystem,
-        Name: versionDistribution,
-        Help: "Distribution of object versions across a cluster".to_string(),
-        Type: histogramMetric,
+        namespace: CLUSTER_METRIC_NAMESPACE,
+        subsystem: OBJECTS_SUBSYSTEM,
+        name: VERSION_DISTRIBUTION,
+        help: "Distribution of object versions across a cluster".to_string(),
+        type_: HISTOGRAM_METRIC,
     }
 }
 
-pub(crate) fn getClusterRepLinkLatencyCurrMD() -> MetricDescription {
+pub(crate) fn get_cluster_rep_link_latency_curr_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: currLinkLatency,
-        Help: "Replication current link latency in milliseconds".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: CURR_LINK_LATENCY,
+        help: "Replication current link latency in milliseconds".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterRepLinkOnlineMD() -> MetricDescription {
+pub(crate) fn get_cluster_rep_link_online_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: linkOnline,
-        Help: "Reports whether replication link is online (1) or offline(0)".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: LINK_ONLINE,
+        help: "Reports whether replication link is online (1) or offline(0)".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterRepLinkCurrOfflineDurationMD() -> MetricDescription {
+pub(crate) fn get_cluster_rep_link_curr_offline_duration_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: linkOfflineDuration,
-        Help: "Duration of replication link being offline in seconds since last offline event".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: LINK_OFFLINE_DURATION,
+        help: "Duration of replication link being offline in seconds since last offline event".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterRepLinkTotalOfflineDurationMD() -> MetricDescription {
+pub(crate) fn get_cluster_rep_link_total_offline_duration_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: linkDowntimeTotalDuration,
-        Help: "Total downtime of replication link in seconds since server uptime".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: LINK_DOWNTIME_TOTAL_DURATION,
+        help: "Total downtime of replication link in seconds since server uptime".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketRepLatencyMD() -> MetricDescription {
+pub(crate) fn get_bucket_rep_latency_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: latencyMilliSec,
-        Help: "Replication latency in milliseconds".to_string(),
-        Type: histogramMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: LATENCY_MILLI_SEC,
+        help: "Replication latency in milliseconds".to_string(),
+        type_: HISTOGRAM_METRIC,
     }
 }
 
-pub(crate) fn getRepFailedBytesLastMinuteMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_rep_failed_bytes_last_minute_md(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: lastMinFailedBytes,
-        Help: "Total number of bytes failed at least once to replicate in the last full minute".to_string(),
-        Type: gaugeMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: LAST_MIN_FAILED_BYTES,
+        help: "Total number of bytes failed at least once to replicate in the last full minute".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getRepFailedOperationsLastMinuteMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_rep_failed_operations_last_minute_md(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: lastMinFailedCount,
-        Help: "Total number of objects which failed replication in the last full minute".to_string(),
-        Type: gaugeMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: LAST_MIN_FAILED_COUNT,
+        help: "Total number of objects which failed replication in the last full minute".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getRepFailedBytesLastHourMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_rep_failed_bytes_last_hour_md(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: lastHourFailedBytes,
-        Help: "Total number of bytes failed at least once to replicate in the last hour".to_string(),
-        Type: gaugeMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: LAST_HOUR_FAILED_BYTES,
+        help: "Total number of bytes failed at least once to replicate in the last hour".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getRepFailedOperationsLastHourMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_rep_failed_operations_last_hour_md(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: lastHourFailedCount,
-        Help: "Total number of objects which failed replication in the last hour".to_string(),
-        Type: gaugeMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: LAST_HOUR_FAILED_COUNT,
+        help: "Total number of objects which failed replication in the last hour".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getRepFailedBytesTotalMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_rep_failed_bytes_total_md(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: totalFailedBytes,
-        Help: "Total number of bytes failed at least once to replicate since server uptime".to_string(),
-        Type: counterMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: TOTAL_FAILED_BYTES,
+        help: "Total number of bytes failed at least once to replicate since server uptime".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getRepFailedOperationsTotalMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_rep_failed_operations_total_md(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: totalFailedCount,
-        Help: "Total number of objects which failed replication since server uptime".to_string(),
-        Type: counterMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: TOTAL_FAILED_COUNT,
+        help: "Total number of objects which failed replication since server uptime".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getRepSentBytesMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_rep_sent_bytes_md(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: sentBytes,
-        Help: "Total number of bytes replicated to the target".to_string(),
-        Type: counterMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: SENT_BYTES,
+        help: "Total number of bytes replicated to the target".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getRepSentOperationsMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_rep_sent_operations_md(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: sentCount,
-        Help: "Total number of objects replicated to the target".to_string(),
-        Type: gaugeMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: SENT_COUNT,
+        help: "Total number of objects replicated to the target".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getRepReceivedBytesMD(namespace: MetricNamespace) -> MetricDescription {
-    let mut helpText = "Total number of bytes replicated to this bucket from another source bucket".to_string();
-    if namespace == clusterMetricNamespace {
-        helpText = "Total number of bytes replicated to this cluster from site replication peer".to_string();
+pub(crate) fn get_rep_received_bytes_md(namespace: MetricNamespace) -> MetricDescription {
+    let mut help_text = "Total number of bytes replicated to this bucket from another source bucket".to_string();
+    if namespace == CLUSTER_METRIC_NAMESPACE {
+        help_text = "Total number of bytes replicated to this cluster from site replication peer".to_string();
     }
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: receivedBytes,
-        Help: helpText,
-        Type: counterMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: RECEIVED_BYTES,
+        help: help_text,
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getRepReceivedOperationsMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_rep_received_operations_md(namespace: MetricNamespace) -> MetricDescription {
     let mut help = "Total number of objects received by this cluster".to_string();
-    if namespace == bucketMetricNamespace {
+    if namespace == BUCKET_METRIC_NAMESPACE {
         help = "Total number of objects received by this bucket from another source bucket".to_string();
     }
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: receivedCount,
-        Help: help,
-        Type: gaugeMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: RECEIVED_COUNT,
+        help: help,
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterReplMRFFailedOperationsMD() -> MetricDescription {
+pub(crate) fn get_cluster_repl_mrf_failed_operations_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: recentBacklogCount,
-        Help: "Total number of objects seen in replication backlog in the last 5 minutes".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: RECENT_BACKLOG_COUNT,
+        help: "Total number of objects seen in replication backlog in the last 5 minutes".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterReplMRFDroppedOperationsMD() -> MetricDescription {
+pub(crate) fn get_cluster_repl_mrf_dropped_operations_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: Cow::Borrowed("mrf_dropped_operations_total"),
-        Help: "Total number of replication MRF entries dropped since server start; entries may refer to the same object".to_string(),
-        Type: counterMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: Cow::Borrowed("mrf_dropped_operations_total"),
+        help: "Total number of replication MRF entries dropped since server start; entries may refer to the same object".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getClusterReplMRFDroppedBytesMD() -> MetricDescription {
+pub(crate) fn get_cluster_repl_mrf_dropped_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: Cow::Borrowed("mrf_dropped_bytes_total"),
-        Help: "Total known bytes of replication MRF entries dropped since server start; delete entries count as zero bytes".to_string(),
-        Type: counterMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: Cow::Borrowed("mrf_dropped_bytes_total"),
+        help: "Total known bytes of replication MRF entries dropped since server start; delete entries count as zero bytes".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getClusterRepCredentialErrorsMD(namespace: MetricNamespace) -> MetricDescription {
+pub(crate) fn get_cluster_rep_credential_errors_md(namespace: MetricNamespace) -> MetricDescription {
     MetricDescription {
-        Namespace: namespace,
-        Subsystem: replicationSubsystem,
-        Name: credentialErrors,
-        Help: "Total number of replication credential errors since server uptime".to_string(),
-        Type: counterMetric,
+        namespace: namespace,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: CREDENTIAL_ERRORS,
+        help: "Total number of replication credential errors since server uptime".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getClusterReplCurrQueuedOperationsMD() -> MetricDescription {
+pub(crate) fn get_cluster_repl_curr_queued_operations_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: currInQueueCount,
-        Help: "Total number of objects queued for replication in the last full minute".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: CURR_IN_QUEUE_COUNT,
+        help: "Total number of objects queued for replication in the last full minute".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterReplCurrQueuedBytesMD() -> MetricDescription {
+pub(crate) fn get_cluster_repl_curr_queued_bytes_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: currInQueueBytes,
-        Help: "Total number of bytes queued for replication in the last full minute".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: CURR_IN_QUEUE_BYTES,
+        help: "Total number of bytes queued for replication in the last full minute".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterReplActiveWorkersCountMD() -> MetricDescription {
+pub(crate) fn get_cluster_repl_active_workers_count_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: currActiveWorkers,
-        Help: "Total number of active replication workers".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: CURR_ACTIVE_WORKERS,
+        help: "Total number of active replication workers".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterReplAvgActiveWorkersCountMD() -> MetricDescription {
+pub(crate) fn get_cluster_repl_avg_active_workers_count_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: avgActiveWorkers,
-        Help: "Average number of active replication workers".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: AVG_ACTIVE_WORKERS,
+        help: "Average number of active replication workers".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getClusterReplMaxActiveWorkersCountMD() -> MetricDescription {
+pub(crate) fn get_cluster_repl_max_active_workers_count_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: replicationSubsystem,
-        Name: maxActiveWorkers,
-        Help: "Maximum number of active replication workers seen since server uptime".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: REPLICATION_SUBSYSTEM,
+        name: MAX_ACTIVE_WORKERS,
+        help: "Maximum number of active replication workers seen since server uptime".to_string(),
+        type_: GAUGE_METRIC,
     }
 }

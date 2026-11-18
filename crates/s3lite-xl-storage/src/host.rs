@@ -20,14 +20,14 @@
 //! disk threshold `0`, active monitoring as the `_S3LITE_DRIVE_ACTIVE_MONITORING` variable says (on by default), the
 //! default inline block, no O_DIRECT, a plain heap buffer, a throttled scanner, a scanner and a walker that report
 //! "not installed", a `format.json` that is read as it is (no migration) and no temporary-area cleanup.
-use crate::cmd::{osMetrics, xlStorage};
+use crate::cmd::{OsMetrics, XlStorage};
 use crate::prelude::*;
 use s3lite_config::internal::config::{drive, storageclass};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::pubsub::{self, PubSub};
 use s3lite_admin_types as admin_types;
 use s3lite_types::reloc::erasure::WalkDirOptions;
-use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
+use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 use tokio::sync::mpsc;
 
 /// The trace bus type (`globalTrace`).
@@ -36,13 +36,13 @@ pub type TraceBus = Arc<PubSub<admin_types::TraceInfo, admin_types::TraceType>>;
 /// One data-scanner run over a drive (what the root's scanner hook receives).
 pub struct NsScanRequest {
     /// The usage cache of the bucket being scanned.
-    pub cache: dataUsageCache,
+    pub cache: DataUsageCache,
     /// Receives the entries found while scanning (closed by the scanner when it returns).
-    pub updates: Option<mpsc::Sender<dataUsageEntry>>,
+    pub updates: Option<mpsc::Sender<DataUsageEntry>>,
     /// Normal or deep (bitrot) scan.
-    pub scanMode: admin_types::HealScanMode,
+    pub scan_mode: admin_types::HealScanMode,
     /// Whether the scanner should sleep between folders.
-    pub weSleep: Arc<dyn Fn() -> bool + Send + Sync>,
+    pub we_sleep: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 /// The sink a directory walk streams its entries to (`WalkDirWriter`).
@@ -65,7 +65,7 @@ pub trait XlStorageHost: Send + Sync + 'static {
     }
     /// `globalDriveConfig.GetMaxTimeout()`: the per-call drive operation timeout.
     fn drive_max_timeout(&self) -> Duration {
-        drive::Config::default().GetMaxTimeout()
+        drive::Config::default().get_max_timeout()
     }
     /// `globalLocalNodeName`: the name of this node as shown in traces and logs.
     fn local_node_name(&self) -> String {
@@ -74,7 +74,7 @@ pub trait XlStorageHost: Send + Sync + 'static {
     /// `globalTrace`: the trace bus drive and OS calls publish to.
     fn trace(&self) -> TraceBus;
     /// `globalOSMetrics`: the counters of the OS calls of every drive of the node.
-    fn os_metrics(&self) -> &osMetrics;
+    fn os_metrics(&self) -> &OsMetrics;
     /// `globalIsTesting`: running inside a test.
     fn is_testing(&self) -> bool {
         false
@@ -97,11 +97,11 @@ pub trait XlStorageHost: Send + Sync + 'static {
     }
     /// `globalDriveMonitoring`: actively probe drive writability in the background.
     fn drive_active_monitoring(&self) -> bool {
-        s3lite_kernel::pkg::env::Get("_S3LITE_DRIVE_ACTIVE_MONITORING", "on") == "on"
+        s3lite_kernel::pkg::env::get_value("_S3LITE_DRIVE_ACTIVE_MONITORING", "on") == "on"
     }
     /// `globalStorageClass.InlineBlock()`: objects up to this size are stored inline in xl.meta.
     fn inline_block(&self) -> i64 {
-        storageclass::Config::default().InlineBlock()
+        storageclass::Config::default().inline_block()
     }
     /// `globalAPIConfig.odirectEnabled()`: use O_DIRECT for reads and writes where the drive supports it.
     fn odirect_enabled(&self) -> bool {
@@ -112,8 +112,8 @@ pub trait XlStorageHost: Send + Sync + 'static {
         Vec::with_capacity(cap)
     }
     /// Engine hook: runs the data scanner over `disk`. Without an installed scanner the call fails.
-    async fn ns_scanner(&self, _disk: &Arc<xlStorage>, _ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
-        crate::support::closeUpdates(req.updates);
+    async fn ns_scanner(&self, _disk: &Arc<XlStorage>, _ctx: &Ctx, req: NsScanRequest) -> Result<DataUsageCache> {
+        crate::support::close_updates(req.updates);
         Err(anyhow!("data scanner is not installed"))
     }
     /// `scannerIdleMode`: whether the scanner should sleep between folders (throttled mode).
@@ -122,14 +122,14 @@ pub trait XlStorageHost: Send + Sync + 'static {
     }
     /// Engine hook: streams the sorted listing entries below `opts.BaseDir` of `disk` to `wr` (the metacache walker).
     /// Without an installed walker the call fails.
-    async fn walk_dir(&self, _disk: &xlStorage, _ctx: &Ctx, _opts: WalkDirOptions, _wr: WalkDirWriter) -> Result<()> {
+    async fn walk_dir(&self, _disk: &XlStorage, _ctx: &Ctx, _opts: WalkDirOptions, _wr: WalkDirWriter) -> Result<()> {
         Err(anyhow!("directory walker is not installed"))
     }
     /// Engine hook: migrates the `format.json` below `export` to the current version and returns its bytes and file
     /// info.
     /// The default reads the file as it is.
     fn format_migrate(&self, export: &str, sys: &SysDirs) -> Result<(Vec<u8>, std::fs::Metadata)> {
-        crate::support::readFormatFile(export, sys)
+        crate::support::read_format_file(export, sys)
     }
     /// Engine hook: moves the temporary area of the drive at `disk_path` aside on start-up (default: nothing).
     fn cleanup_tmp(&self, _disk_path: &str, _sys: &SysDirs) {}
@@ -138,12 +138,12 @@ pub trait XlStorageHost: Send + Sync + 'static {
 /// The host of library use and tests: the pre-start defaults, with a trace bus and OS counters of its own.
 pub struct DefaultXlStorageHost {
     trace: TraceBus,
-    os_metrics: osMetrics,
+    os_metrics: OsMetrics,
 }
 
 impl DefaultXlStorageHost {
     pub fn new() -> Self {
-        Self { trace: pubsub::New::<admin_types::TraceInfo, admin_types::TraceType>(8), os_metrics: osMetrics::default() }
+        Self { trace: pubsub::new::<admin_types::TraceInfo, admin_types::TraceType>(8), os_metrics: OsMetrics::default() }
     }
 }
 
@@ -158,7 +158,7 @@ impl XlStorageHost for DefaultXlStorageHost {
         self.trace.clone()
     }
 
-    fn os_metrics(&self) -> &osMetrics {
+    fn os_metrics(&self) -> &OsMetrics {
         &self.os_metrics
     }
 }

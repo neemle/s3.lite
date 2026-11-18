@@ -14,55 +14,55 @@ use super::*;
 // time, the addressed version and the stored tags. Keys a request takes from
 // itself are provided only when the job sets them (see batchAuthzRequest
 // values); every other key is request context the job does not have.
-pub(crate) static batchServerConditionKeys: LazyLock<HashMap<String, bool>> = LazyLock::new(|| {
+pub(crate) static BATCH_SERVER_CONDITION_KEYS: LazyLock<HashMap<String, bool>> = LazyLock::new(|| {
     let mut m = HashMap::new();
-    m.insert(condition::AWSCurrentTime.ToKey().String(), true);
-    m.insert(condition::AWSEpochTime.ToKey().String(), true);
-    m.insert(condition::AWSPrincipalType.ToKey().String(), true);
-    m.insert(condition::AWSUserID.ToKey().String(), true);
-    m.insert(condition::AWSUsername.ToKey().String(), true);
-    m.insert(condition::AWSGroups.ToKey().String(), true);
-    m.insert(condition::S3VersionID.ToKey().String(), true);
-    m.insert(condition::ExistingObjectTag.ToKey().String(), true);
+    m.insert(condition::AWS_CURRENT_TIME.to_key().string(), true);
+    m.insert(condition::AWS_EPOCH_TIME.to_key().string(), true);
+    m.insert(condition::AWS_PRINCIPAL_TYPE.to_key().string(), true);
+    m.insert(condition::AWS_USER_ID.to_key().string(), true);
+    m.insert(condition::AWS_USERNAME.to_key().string(), true);
+    m.insert(condition::AWS_GROUPS.to_key().string(), true);
+    m.insert(condition::S3_VERSION_ID.to_key().string(), true);
+    m.insert(condition::EXISTING_OBJECT_TAG.to_key().string(), true);
     m
 });
 
 // Request keys a job may supply, by the name they have in condition values.
-pub(crate) static batchRequestConditionKeys: LazyLock<HashMap<String, condition::KeyName>> = LazyLock::new(|| {
+pub(crate) static BATCH_REQUEST_CONDITION_KEYS: LazyLock<HashMap<String, condition::KeyName>> = LazyLock::new(|| {
     let mut m = HashMap::new();
-    m.insert(condition::S3Prefix.Name(), condition::S3Prefix);
-    m.insert(condition::S3XAmzServerSideEncryption.Name(), condition::S3XAmzServerSideEncryption);
-    m.insert(condition::S3XAmzServerSideEncryptionAwsKmsKeyID.Name(), condition::S3XAmzServerSideEncryptionAwsKmsKeyID);
-    m.insert(condition::S3ObjectLockMode.Name(), condition::S3ObjectLockMode);
-    m.insert(condition::S3ObjectLockRetainUntilDate.Name(), condition::S3ObjectLockRetainUntilDate);
-    m.insert(condition::S3ObjectLockLegalHold.Name(), condition::S3ObjectLockLegalHold);
-    m.insert(condition::RequestObjectTagKeys.Name(), condition::RequestObjectTagKeys);
+    m.insert(condition::S3_PREFIX.name(), condition::S3_PREFIX);
+    m.insert(condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION.name(), condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION);
+    m.insert(condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION_AWS_KMS_KEY_ID.name(), condition::S3_X_AMZ_SERVER_SIDE_ENCRYPTION_AWS_KMS_KEY_ID);
+    m.insert(condition::S3_OBJECT_LOCK_MODE.name(), condition::S3_OBJECT_LOCK_MODE);
+    m.insert(condition::S3_OBJECT_LOCK_RETAIN_UNTIL_DATE.name(), condition::S3_OBJECT_LOCK_RETAIN_UNTIL_DATE);
+    m.insert(condition::S3_OBJECT_LOCK_LEGAL_HOLD.name(), condition::S3_OBJECT_LOCK_LEGAL_HOLD);
+    m.insert(condition::REQUEST_OBJECT_TAG_KEYS.name(), condition::REQUEST_OBJECT_TAG_KEYS);
     m
 });
 
-impl batchAuthzRequest {
+impl BatchAuthzRequest {
     // suppliedConditionKeys returns the condition keys whose values req provides.
-    pub(crate) fn suppliedConditionKeys(&self) -> HashMap<String, bool> {
-        let mut supplied: HashMap<String, bool> = HashMap::with_capacity(batchServerConditionKeys.len() + self.values.len());
-        for (k, _) in batchServerConditionKeys.iter() {
+    pub(crate) fn supplied_condition_keys(&self) -> HashMap<String, bool> {
+        let mut supplied: HashMap<String, bool> = HashMap::with_capacity(BATCH_SERVER_CONDITION_KEYS.len() + self.values.len());
+        for (k, _) in BATCH_SERVER_CONDITION_KEYS.iter() {
             supplied.insert(k.clone(), true);
         }
-        if self.tagsUnknown {
-            supplied.remove(&condition::ExistingObjectTag.ToKey().String());
+        if self.tags_unknown {
+            supplied.remove(&condition::EXISTING_OBJECT_TAG.to_key().string());
         }
         for (name, _) in self.values.iter() {
-            if let Some(key) = batchRequestConditionKeys.get(name) {
-                supplied.insert(key.ToKey().String(), true);
+            if let Some(key) = BATCH_REQUEST_CONDITION_KEYS.get(name) {
+                supplied.insert(key.to_key().string(), true);
             }
-            if name.starts_with(&(condition::RequestObjectTag.Name() + "/")) {
-                supplied.insert(condition::RequestObjectTag.ToKey().String(), true);
+            if name.starts_with(&(condition::REQUEST_OBJECT_TAG.name() + "/")) {
+                supplied.insert(condition::REQUEST_OBJECT_TAG.to_key().string(), true);
             }
         }
         supplied
     }
 }
 
-pub(crate) fn batchKeySupplied(supplied: &HashMap<String, bool>, name: &str) -> bool {
+pub(crate) fn batch_key_supplied(supplied: &HashMap<String, bool>, name: &str) -> bool {
     let mut name = name;
     if let Some(i) = name.find('/') {
         name = &name[..i];
@@ -74,33 +74,33 @@ pub(crate) fn batchKeySupplied(supplied: &HashMap<String, bool>, name: &str) -> 
     supplied.get(name).copied().unwrap_or(false)
 }
 
-impl batchJobPrincipal {
+impl BatchJobPrincipal {
     // authCtx is what this principal is evaluated against.
-    pub fn authCtx(&self) -> AuthCtx<'static> {
+    pub fn auth_ctx(&self) -> AuthCtx<'static> {
         self.auth.expect("a batch principal is built with the auth context it is evaluated against")
     }
 
     // conditionValues are the values a request with the same identity would
     // carry, without any value taken from the request itself.
-    pub fn conditionValues(&self, req: &batchAuthzRequest) -> HashMap<String, Vec<String>> {
-        let now = UTCNow();
-        let mut username = self.accessKey.clone();
+    pub fn condition_values(&self, req: &BatchAuthzRequest) -> HashMap<String, Vec<String>> {
+        let now = utc_now();
+        let mut username = self.access_key.clone();
         if self.temp || self.service {
-            username = self.parentUser.clone();
+            username = self.parent_user.clone();
         }
-        let mut principalType = "User";
+        let mut principal_type = "User";
         if !self.claims.is_empty() {
-            principalType = "AssumedRole";
+            principal_type = "AssumedRole";
         }
-        if username == self.authCtx().iam.active_cred.read().AccessKey {
-            principalType = "Account";
+        if username == self.auth_ctx().iam.active_cred.read().access_key {
+            principal_type = "Account";
         }
         // Identity and time, then the claims over them, as a request has them
         // (an LDAP session's short username replaces its parent DN).
         let mut values: HashMap<String, Vec<String>> = HashMap::new();
         values.insert("CurrentTime".to_string(), vec![now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)]);
         values.insert("EpochTime".to_string(), vec![now.timestamp().to_string()]);
-        values.insert("principaltype".to_string(), vec![principalType.to_string()]);
+        values.insert("principaltype".to_string(), vec![principal_type.to_string()]);
         values.insert("userid".to_string(), vec![username.clone()]);
         values.insert("username".to_string(), vec![username]);
         for (k, v) in self.claims.iter() {
@@ -119,24 +119,24 @@ impl batchJobPrincipal {
             }
         }
         // For an authorization plugin: this is a batch job, not a request.
-        values.insert("authType".to_string(), vec![batchAuthzMarker.to_string()]);
-        if !req.versionID.is_empty() {
-            values.insert("versionid".to_string(), vec![req.versionID.clone()]);
+        values.insert("authType".to_string(), vec![BATCH_AUTHZ_MARKER.to_string()]);
+        if !req.version_id.is_empty() {
+            values.insert("versionid".to_string(), vec![req.version_id.clone()]);
         }
         if !req.tags.is_empty()
-            && let Ok(t) = tags::ParseObjectTags(&req.tags) {
-                for (k, v) in t.ToMap().iter() {
-                    values.insert(pathJoin(&["ExistingObjectTag", k]), vec![v.clone()]);
+            && let Ok(t) = tags::parse_object_tags(&req.tags) {
+                for (k, v) in t.to_map().iter() {
+                    values.insert(path_join(&["ExistingObjectTag", k]), vec![v.clone()]);
                 }
             }
         for (k, v) in req.values.iter() {
             values.insert(k.clone(), v.clone());
         }
-        if let Some(grpsVal) = self.claims.get("groups")
-            && let Some(grpsIs) = grpsVal.as_array() {
+        if let Some(grps_val) = self.claims.get("groups")
+            && let Some(grps_is) = grps_val.as_array() {
                 let mut grps: Vec<String> = Vec::new();
-                for gI in grpsIs.iter() {
-                    if let Some(g) = gI.as_str() {
+                for g_i in grps_is.iter() {
+                    if let Some(g) = g_i.as_str() {
                         grps.push(g.to_string());
                     }
                 }
@@ -151,105 +151,105 @@ impl batchJobPrincipal {
     }
 
     // authorize evaluates one action of the job as its submitter.
-    pub async fn authorize(&self, req: batchAuthzRequest) -> Result<()> {
+    pub async fn authorize(&self, req: BatchAuthzRequest) -> Result<()> {
         let args = policy::Args {
-            AccountName: self.accessKey.clone(),
-            Groups: self.groups.clone(),
-            Action: req.action,
-            BucketName: req.bucket.clone(),
-            ObjectName: req.object.clone(),
-            ConditionValues: self.conditionValues(&req),
-            IsOwner: self.owner,
-            Claims: self.claims.clone(),
+            account_name: self.access_key.clone(),
+            groups: self.groups.clone(),
+            action: req.action,
+            bucket_name: req.bucket.clone(),
+            object_name: req.object.clone(),
+            condition_values: self.condition_values(&req),
+            is_owner: self.owner,
+            claims: self.claims.clone(),
             ..Default::default()
         };
-        self.authorizeArgs(args, Some(&req)).await
+        self.authorize_args(args, Some(&req)).await
     }
 
     // authorizeArgs uses the same policy snapshot for request-context checks and
     // the decision. No boolean IAM evaluator re-reads and silently drops policies.
-    pub(crate) async fn authorizeArgs(&self, mut args: policy::Args, req: Option<&batchAuthzRequest>) -> Result<()> {
-        let mut denied = batchJobAuthzError { reason: format!("the batch job submitter is not allowed {}", args.Action) };
+    pub(crate) async fn authorize_args(&self, mut args: policy::Args, req: Option<&BatchAuthzRequest>) -> Result<()> {
+        let mut denied = BatchJobAuthzError { reason: format!("the batch job submitter is not allowed {}", args.action) };
         if let Some(req) = req {
-            denied.reason = batchDeniedReason(req);
+            denied.reason = batch_denied_reason(req);
         }
-        let ctx = self.ctx.clone().unwrap_or_else(|| GlobalContext.clone());
-        let auth = self.authCtx();
+        let ctx = self.ctx.clone().unwrap_or_else(|| GLOBAL_CONTEXT.clone());
+        let auth = self.auth_ctx();
         let plugin = auth.iam.authz_plugin();
-        let mut snap: Option<batchPolicySnapshot> = None;
-        if plugin.is_none() && !args.IsOwner {
-            snap = Some(auth.iam.iam_sys.store().batchSnapshot(&ctx).await);
+        let mut snap: Option<BatchPolicySnapshot> = None;
+        if plugin.is_none() && !args.is_owner {
+            snap = Some(auth.iam.iam_sys.store().batch_snapshot(&ctx).await);
         }
-        let (mut mapped, mut session) = match auth.iam.iam_sys.batchLocalPolicies(self, &args, plugin.is_none(), snap.as_ref()).await {
+        let (mut mapped, mut session) = match auth.iam.iam_sys.batch_local_policies(self, &args, plugin.is_none(), snap.as_ref()).await {
             Ok(r) => r,
             Err(err) => {
                 let is = |target: &Error| err.chain().any(|e| e.to_string() == target.to_string());
                 if is(&IamError::NoSuchPolicy.into()) || is(&AuthTokenError::Authentication.into()) || is(&IamError::NoSuchUser.into()) || is(&IamError::NoSuchGroup.into()) {
                     return Err(denied.into());
                 }
-                return Err(batchUnavailable("IAM policy lookup", Some(err)).unwrap());
+                return Err(batch_unavailable("IAM policy lookup", Some(err)).unwrap());
             }
         };
         // sessionNarrowed: the session policy lost an Allow below, so the
         // narrowed policy decides in its place.
-        let mut sessionNarrowed = false;
+        let mut session_narrowed = false;
         if let Some(req) = req {
-            let supplied = req.suppliedConditionKeys();
+            let supplied = req.supplied_condition_keys();
             let mut refuse: bool;
-            (mapped, _, refuse) = batchContextFree(mapped, &args, &supplied);
+            (mapped, _, refuse) = batch_context_free(mapped, &args, &supplied);
             if !refuse {
-                (session, sessionNarrowed, refuse) = batchContextFree(session, &args, &supplied);
+                (session, session_narrowed, refuse) = batch_context_free(session, &args, &supplied);
             }
             if refuse {
-                return Err(batchJobAuthzError { reason: format!("{}: a policy statement depends on request context that a batch job does not have", denied.reason) }.into());
+                return Err(BatchJobAuthzError { reason: format!("{}: a policy statement depends on request context that a batch job does not have", denied.reason) }.into());
             }
         }
-        let sessionDenies = || -> bool {
-            let (has, mut allowed) = self.sessionPolicyDecision(&args);
-            if has && allowed && sessionNarrowed {
+        let session_denies = || -> bool {
+            let (has, mut allowed) = self.session_policy_decision(&args);
+            if has && allowed && session_narrowed {
                 // As sessionPolicyDecision evaluates it, without its dropped
                 // Allows. This can only turn an allow into a deny.
-                let mut spArgs = args.clone();
-                spArgs.IsOwner = false;
-                spArgs.DenyOnly = false;
-                allowed = session.as_ref().unwrap().IsAllowed(&spArgs);
+                let mut sp_args = args.clone();
+                sp_args.is_owner = false;
+                sp_args.deny_only = false;
+                allowed = session.as_ref().unwrap().is_allowed(&sp_args);
             }
             has && !allowed
         };
         if let Some(plugin) = plugin {
-            let ok = match plugin.IsAllowedContext(ctx.to_token(), args.clone()).await {
+            let ok = match plugin.is_allowed_context(ctx.to_token(), args.clone()).await {
                 Ok(ok) => ok,
-                Err(err) => return Err(batchUnavailable("authorization plugin", Some(err)).unwrap()),
+                Err(err) => return Err(batch_unavailable("authorization plugin", Some(err)).unwrap()),
             };
             if !ok {
                 return Err(denied.into());
             }
             // The plugin does not see a session policy; it only limits further.
-            if sessionDenies() {
+            if session_denies() {
                 return Err(denied.into());
             }
             return Ok(());
         }
-        if args.IsOwner {
+        if args.is_owner {
             return Ok(());
         }
         if self.service {
-            if self.claims.get(parentClaim).and_then(|v| v.as_str()) != Some(self.parentUser.as_str()) {
+            if self.claims.get(PARENT_CLAIM).and_then(|v| v.as_str()) != Some(self.parent_user.as_str()) {
                 return Err(denied.into());
             }
-            if self.claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()).is_none() {
+            if self.claims.get(&iam_policy_claim_name_sa()).and_then(|v| v.as_str()).is_none() {
                 return Err(denied.into());
             }
         }
-        if sessionDenies() {
+        if session_denies() {
             return Err(denied.into());
         }
-        let ownerDerived = (self.temp || self.service) && self.parentUser == auth.iam.active_cred.read().AccessKey;
-        if !ownerDerived {
+        let owner_derived = (self.temp || self.service) && self.parent_user == auth.iam.active_cred.read().access_key;
+        if !owner_derived {
             if self.service {
-                args.AccountName = self.parentUser.clone();
+                args.account_name = self.parent_user.clone();
             }
-            if mapped.as_ref().is_none_or(|m| !m.IsAllowed(&args)) {
+            if mapped.as_ref().is_none_or(|m| !m.is_allowed(&args)) {
                 return Err(denied.into());
             }
         }
@@ -258,14 +258,14 @@ impl batchJobPrincipal {
 
     // sessionPolicyDecision evaluates the session policy the way IsAllowed would
     // for this credential.
-    pub(crate) fn sessionPolicyDecision(&self, args: &policy::Args) -> (bool, bool) {
+    pub(crate) fn session_policy_decision(&self, args: &policy::Args) -> (bool, bool) {
         if self.temp {
-            return isAllowedBySessionPolicy(args);
+            return is_allowed_by_session_policy(args);
         } else if self.service {
-            if self.claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()) == Some(inheritedPolicyType) {
+            if self.claims.get(&iam_policy_claim_name_sa()).and_then(|v| v.as_str()) == Some(INHERITED_POLICY_TYPE) {
                 return (false, false);
             }
-            return isAllowedBySessionPolicyForServiceAccount(args);
+            return is_allowed_by_session_policy_for_service_account(args);
         }
         (false, false)
     }
@@ -280,23 +280,23 @@ impl batchJobPrincipal {
 // only narrow the decision. Dropping a Deny that needs the context could
 // allow what a request with that context would not, so refuse reports one,
 // and the job refuses the action.
-pub(crate) fn batchContextFree(pol: Option<policy::Policy>, args: &policy::Args, supplied: &HashMap<String, bool>) -> (Option<policy::Policy>, bool, bool) {
+pub(crate) fn batch_context_free(pol: Option<policy::Policy>, args: &policy::Args, supplied: &HashMap<String, bool>) -> (Option<policy::Policy>, bool, bool) {
     let Some(pol) = pol else { return (None, false, false) };
     let mut dropped = false;
     let mut kept: Vec<policy::Statement> = Vec::new();
-    for (i, st) in pol.Statements.iter().enumerate() {
-        if !batchStatementNeedsRequest(st, args, supplied) {
+    for (i, st) in pol.statements.iter().enumerate() {
+        if !batch_statement_needs_request(st, args, supplied) {
             if dropped {
                 kept.push(st.clone());
             }
             continue;
         }
-        if st.Effect != policy::Allow {
+        if st.effect != policy::ALLOW {
             return (Some(pol), false, true);
         }
         if !dropped {
-            kept = Vec::with_capacity(pol.Statements.len() - 1);
-            kept.extend_from_slice(&pol.Statements[..i]);
+            kept = Vec::with_capacity(pol.statements.len() - 1);
+            kept.extend_from_slice(&pol.statements[..i]);
             dropped = true;
         }
     }
@@ -305,23 +305,23 @@ pub(crate) fn batchContextFree(pol: Option<policy::Policy>, args: &policy::Args,
     }
     // A new policy: pol's statement index refers to pol's own statements, and
     // pol may be a cached policy document.
-    (Some(policy::Policy { ID: pol.ID.clone(), Version: pol.Version.clone(), Statements: kept, ..Default::default() }), true, false)
+    (Some(policy::Policy { id: pol.id.clone(), version: pol.version.clone(), statements: kept, ..Default::default() }), true, false)
 }
 
-pub(crate) fn batchDeniedReason(req: &batchAuthzRequest) -> String {
+pub(crate) fn batch_denied_reason(req: &BatchAuthzRequest) -> String {
     let mut resource = req.bucket.clone();
     if !req.object.is_empty() {
-        resource = pathJoin(&[&req.bucket, &req.object]);
+        resource = path_join(&[&req.bucket, &req.object]);
     }
-    if !req.versionID.is_empty() {
-        resource += &(" (versionId ".to_string() + &req.versionID + ")");
+    if !req.version_id.is_empty() {
+        resource += &(" (versionId ".to_string() + &req.version_id + ")");
     }
     format!("the batch job submitter is not allowed {} on {}", req.action, resource)
 }
 
 // batchIAMLoadTimeout bounds one storage read of a lazy IAM load during
 // batch authorization, as MergePolicies bounds a policy document load.
-pub(crate) const batchIAMLoadTimeout: Duration = Duration::from_secs(5);
+pub(crate) const BATCH_IAM_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 
 // batchPolicySnapshot reads the mappings and policy documents of a submitter
 // at one cache revision while cached authentication and authorization
@@ -339,27 +339,27 @@ pub(crate) const batchIAMLoadTimeout: Duration = Duration::from_secs(5);
 // loaded mappings, which the request path stores under the read lock as well.
 //
 //msgp:ignore batchPolicySnapshot
-pub struct batchPolicySnapshot {
-    pub IAMStoreSys: Arc<IAMStoreSys>,
+pub struct BatchPolicySnapshot {
+    pub iam_store_sys: Arc<IAMStoreSys>,
     pub ctx: Ctx,
     // Dropped (released) before the writer mutex, as Go's runlock then writeMu.Unlock.
-    pub cache: parking_lot::lock_api::ArcRwLockReadGuard<parking_lot::RawRwLock, iamCache>,
-    pub _writeMu: tokio::sync::OwnedMutexGuard<()>,
+    pub cache: parking_lot::lock_api::ArcRwLockReadGuard<parking_lot::RawRwLock, IamCache>,
+    pub _write_mu: tokio::sync::OwnedMutexGuard<()>,
 }
 
-impl std::ops::Deref for batchPolicySnapshot {
+impl std::ops::Deref for BatchPolicySnapshot {
     type Target = IAMStoreSys;
     fn deref(&self) -> &IAMStoreSys {
-        &self.IAMStoreSys
+        &self.iam_store_sys
     }
 }
 
 impl IAMStoreSys {
     // batchSnapshot takes the snapshot (writeMu, then the cache read lock, which is not what
     // IAMStoreSys.lock takes); it is released when it is dropped.
-    pub(crate) async fn batchSnapshot(self: &Arc<Self>, ctx: &Ctx) -> batchPolicySnapshot {
-        let writeMu = self.writeMu.clone().lock_owned().await;
-        let cache = self.IAMStorageAPI.cacheLock().read_arc();
-        batchPolicySnapshot { IAMStoreSys: self.clone(), ctx: ctx.clone(), cache, _writeMu: writeMu }
+    pub(crate) async fn batch_snapshot(self: &Arc<Self>, ctx: &Ctx) -> BatchPolicySnapshot {
+        let write_mu = self.write_mu.clone().lock_owned().await;
+        let cache = self.iam_storage_api.cache_lock().read_arc();
+        BatchPolicySnapshot { iam_store_sys: self.clone(), ctx: ctx.clone(), cache, _write_mu: write_mu }
     }
 }

@@ -23,13 +23,13 @@ s3lite_state::state_struct! {
         /// globalAPIConfig controls S3 API requests throttling,
         /// healthCheck readiness deadlines and cors settings.
         /// Was `static globalAPIConfig`.
-        pub api_config: LazyLock<apiConfig> = LazyLock::new(|| {
+        pub api_config: LazyLock<ApiConfig> = LazyLock::new(|| {
     // globalAPIConfig = apiConfig{listQuorum: "strict", rootAccess: true}
-    let c = apiConfig::default();
+    let c = ApiConfig::default();
     {
         let mut g = c.mu.write();
-        g.listQuorum = "strict".to_string();
-        g.rootAccess = true;
+        g.list_quorum = "strict".to_string();
+        g.root_access = true;
     }
     c
 });

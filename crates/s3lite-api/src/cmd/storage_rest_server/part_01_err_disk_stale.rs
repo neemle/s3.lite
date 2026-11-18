@@ -21,16 +21,16 @@ use crate::internal::jwt as xjwt;
 // request - a large bound simply moves the exhaustion threshold rather than
 // removing it. 1 MiB matches the common erasure block size, so the ordinary
 // append still completes in one allocation.
-pub(crate) const maxAppendFilePrealloc: i64 = 1 << 20;
+pub(crate) const MAX_APPEND_FILE_PREALLOC: i64 = 1 << 20;
 
 // maxReadFileLength caps ReadFileHandler's buffer. ReadFile serves the legacy
 // whole-file bitrot reader, whose length is ShardFileOffset over a single part,
 // and an S3 part is at most 5 GiB -- so no legitimate call can ask for more.
-pub const maxReadFileLength: i64 = 5 << 30;
+pub const MAX_READ_FILE_LENGTH: i64 = 5 << 30;
 
 // To abstract a disk over network.
 #[derive(Clone)]
-pub struct storageRESTServer {
+pub struct StorageRESTServer {
     pub endpoint: Endpoint,
     // the drives of this node (the drive of `endpoint` is looked up per request: it may come up later)
     pub drives: Arc<LocalDrives>,
@@ -44,9 +44,9 @@ pub struct storageRESTServer {
 // The typed handler definitions (storage*RPC) live in s3lite-rpc-client (cmd::storage_rest_client::part_00_handlers).
 
 
-impl storageRESTServer {
-    pub fn getStorage(&self) -> Option<guardedStorage> {
-        let st = getStorageViaEndpoint(&self.drives, &self.endpoint);
+impl StorageRESTServer {
+    pub fn get_storage(&self) -> Option<GuardedStorage> {
+        let st = get_storage_via_endpoint(&self.drives, &self.endpoint);
         let st = match st {
             None => {
                 // Must stay an untyped nil. IsAuthValid and checkID compare the result
@@ -60,22 +60,22 @@ impl storageRESTServer {
         };
         // Reject traversal in paths carried by request bodies and grid RPC frames,
         // neither of which the global HTTP middleware can see. See guardedStorage.
-        Some(guardedStorage { StorageAPI: st, meta: self.meta })
+        Some(GuardedStorage { storage_api: st, meta: self.meta })
     }
 
 }
 
 // DefaultSkewTime - skew time is 15 minutes between s3.lite peers.
-pub(crate) const DefaultSkewTime: Duration = Duration::from_secs(15 * 60);
+pub(crate) const DEFAULT_SKEW_TIME: Duration = Duration::from_secs(15 * 60);
 
 // validateStorageRequestToken will validate the token against the provided audience.
-pub(crate) fn validateStorageRequestToken(iam: &IamState, token: &str) -> Result<()> {
-    let mut claims = xjwt::NewStandardClaims();
-    if let Err(_) = xjwt::ParseWithStandardClaims(token, &mut claims, Some(iam.active_cred.read().SecretKey.as_bytes())) {
+pub(crate) fn validate_storage_request_token(iam: &IamState, token: &str) -> Result<()> {
+    let mut claims = xjwt::new_standard_claims();
+    if let Err(_) = xjwt::parse_with_standard_claims(token, &mut claims, Some(iam.active_cred.read().secret_key.as_bytes())) {
         return Err(AuthTokenError::Authentication.into());
     }
 
-    let owner = claims.AccessKey == iam.active_cred.read().AccessKey || claims.StandardClaims.Subject == iam.active_cred.read().AccessKey;
+    let owner = claims.access_key == iam.active_cred.read().access_key || claims.standard_claims.subject == iam.active_cred.read().access_key;
     if !owner {
         return Err(AuthTokenError::Authentication.into());
     }

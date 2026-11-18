@@ -6,42 +6,42 @@ use const_format::concatcp;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 use s3lite_policy::domain::policy;
 use s3lite_s3client::pkg::set;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 // `cmd::config::sysConfigPrefix` (not part of this crate yet): the config prefix inside the meta bucket.
-const sysConfigPrefix: &str = "config";
+const SYS_CONFIG_PREFIX: &str = "config";
 
 // cmd::UTCNow: the current time in UTC.
-fn UTCNow() -> Timestamp {
+fn utc_now() -> Timestamp {
     Timestamp::now()
 }
 
 #[derive(Default, Clone)]
-pub struct iamWatchEvent {
-    pub isCreated: bool, // !isCreated implies a delete event.
-    pub keyPath: String,
+pub struct IamWatchEvent {
+    pub is_created: bool, // !isCreated implies a delete event.
+    pub key_path: String,
 }
 
-pub fn getGroupInfoPath(group: &str) -> String {
-    pathJoin(&[iamConfigGroupsPrefix, group, iamGroupMembersFile])
+pub fn get_group_info_path(group: &str) -> String {
+    path_join(&[IAM_CONFIG_GROUPS_PREFIX, group, IAM_GROUP_MEMBERS_FILE])
 }
 
-pub fn getPolicyDocPath(name: &str) -> String {
-    pathJoin(&[iamConfigPoliciesPrefix, name, iamPolicyFile])
+pub fn get_policy_doc_path(name: &str) -> String {
+    path_join(&[IAM_CONFIG_POLICIES_PREFIX, name, IAM_POLICY_FILE])
 }
 
-pub fn getMappedPolicyPath(name: &str, userType: IAMUserType, isGroup: bool) -> String {
-    if isGroup {
-        return pathJoin(&[iamConfigPolicyDBGroupsPrefix, &(name.to_string() + ".json")]);
+pub fn get_mapped_policy_path(name: &str, user_type: IAMUserType, is_group: bool) -> String {
+    if is_group {
+        return path_join(&[IAM_CONFIG_POLICY_DB_GROUPS_PREFIX, &(name.to_string() + ".json")]);
     }
-    match userType {
-        svcUser => pathJoin(&[iamConfigPolicyDBServiceAccountsPrefix, &(name.to_string() + ".json")]),
-        stsUser => pathJoin(&[iamConfigPolicyDBSTSUsersPrefix, &(name.to_string() + ".json")]),
-        _ => pathJoin(&[iamConfigPolicyDBUsersPrefix, &(name.to_string() + ".json")]),
+    match user_type {
+        SVC_USER => path_join(&[IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX, &(name.to_string() + ".json")]),
+        STS_USER => path_join(&[IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX, &(name.to_string() + ".json")]),
+        _ => path_join(&[IAM_CONFIG_POLICY_DB_USERS_PREFIX, &(name.to_string() + ".json")]),
     }
 }
 
@@ -81,57 +81,57 @@ fn go_null_vec<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Ve
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct UserIdentity {
     #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
-    pub Deleted: bool,
+    pub deleted: bool,
     #[serde(rename = "revokedBefore", default, with = "s3lite_time::go_json")]
-    pub RevokedBefore: Timestamp,
+    pub revoked_before: Timestamp,
     #[serde(rename = "expiresAt", default, with = "s3lite_time::go_json")]
-    pub ExpiresAt: Timestamp,
+    pub expires_at: Timestamp,
     #[serde(rename = "version", default)]
-    pub Version: i64,
+    pub version: i64,
     #[serde(rename = "credentials", default)]
-    pub Credentials: auth::Credentials,
+    pub credentials: auth::Credentials,
     #[serde(rename = "updatedAt", default, with = "s3lite_time::go_json")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
-pub fn newUserIdentity(cred: auth::Credentials) -> UserIdentity {
-    UserIdentity { Version: 1, Credentials: cred, UpdatedAt: UTCNow(), ..Default::default() }
+pub fn new_user_identity(cred: auth::Credentials) -> UserIdentity {
+    UserIdentity { version: 1, credentials: cred, updated_at: utc_now(), ..Default::default() }
 }
 
 // GroupInfo contains info about a group
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct GroupInfo {
     #[serde(rename = "revokedBefore", default, with = "s3lite_time::go_json")]
-    pub RevokedBefore: Timestamp,
+    pub revoked_before: Timestamp,
     #[serde(rename = "memberGrants", default, skip_serializing_if = "HashMap::is_empty", with = "go_time_map")]
-    pub MemberGrants: HashMap<String, Timestamp>,
+    pub member_grants: HashMap<String, Timestamp>,
     #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
-    pub Deleted: bool,
+    pub deleted: bool,
     #[serde(rename = "version", default)]
-    pub Version: i64,
+    pub version: i64,
     #[serde(rename = "status", default)]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "members", default, deserialize_with = "go_null_vec")]
-    pub Members: Vec<String>,
+    pub members: Vec<String>,
     #[serde(rename = "updatedAt", default, with = "s3lite_time::go_json")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
-pub fn newGroupInfo(members: Vec<String>) -> GroupInfo {
-    GroupInfo { Version: 1, Status: statusEnabled.to_string(), Members: members, UpdatedAt: UTCNow(), ..Default::default() }
+pub fn new_group_info(members: Vec<String>) -> GroupInfo {
+    GroupInfo { version: 1, status: STATUS_ENABLED.to_string(), members: members, updated_at: utc_now(), ..Default::default() }
 }
 
 // MappedPolicy represents a policy name mapped to a user or group
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct MappedPolicy {
     #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
-    pub Deleted: bool,
+    pub deleted: bool,
     #[serde(rename = "version", default)]
-    pub Version: i64,
+    pub version: i64,
     #[serde(rename = "policy", default)]
-    pub Policies: String,
+    pub policies: String,
     #[serde(rename = "updatedAt", default, with = "s3lite_time::go_json")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 // The concurrent map of the policy names mapped to users, STS accounts or groups.
@@ -144,15 +144,15 @@ pub fn snapshot<K: Clone + Eq + std::hash::Hash, V: Clone>(m: &dashmap::DashMap<
 }
 
 // mappedPoliciesToMap copies the map of mapped policies to a regular map.
-pub fn mappedPoliciesToMap(m: &MappedPolicyMap) -> HashMap<String, MappedPolicy> {
+pub fn mapped_policies_to_map(m: &MappedPolicyMap) -> HashMap<String, MappedPolicy> {
     snapshot(m).into_iter().collect()
 }
 
 impl MappedPolicy {
     // converts a mapped policy into a slice of distinct policies
-    pub fn toSlice(&self) -> Vec<String> {
+    pub fn to_slice(&self) -> Vec<String> {
         let mut policies: Vec<String> = Vec::new();
-        for policy in self.Policies.split(',') {
+        for policy in self.policies.split(',') {
             if policy.trim() == "" {
                 continue;
             }
@@ -161,62 +161,62 @@ impl MappedPolicy {
         policies
     }
 
-    pub fn policySet(&self) -> set::StringSet {
-        set::CreateStringSet(self.toSlice())
+    pub fn policy_set(&self) -> set::StringSet {
+        set::create_string_set(self.to_slice())
     }
 }
 
-pub fn newMappedPolicy(policy: &str) -> MappedPolicy {
-    MappedPolicy { Version: 1, Policies: policy.to_string(), UpdatedAt: UTCNow(), ..Default::default() }
+pub fn new_mapped_policy(policy: &str) -> MappedPolicy {
+    MappedPolicy { version: 1, policies: policy.to_string(), updated_at: utc_now(), ..Default::default() }
 }
 
 // PolicyDoc represents an IAM policy with some metadata.
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct PolicyDoc {
     #[serde(rename = "deleted", default, skip_serializing_if = "std::ops::Not::not")]
-    pub Deleted: bool,
+    pub deleted: bool,
     #[serde(rename = "Version", default, skip_serializing_if = "iam_store_is_zero")] // json:",omitempty"
-    pub Version: i64,
+    pub version: i64,
     #[serde(rename = "Policy", default)]
-    pub Policy: policy::Policy,
+    pub policy: policy::Policy,
     #[serde(rename = "CreateDate", default, with = "s3lite_time::go_json")]
-    pub CreateDate: Timestamp,
+    pub create_date: Timestamp,
     #[serde(rename = "UpdateDate", default, with = "s3lite_time::go_json")]
-    pub UpdateDate: Timestamp,
+    pub update_date: Timestamp,
 }
 
 pub(super) fn iam_store_is_zero(v: &i64) -> bool {
     *v == 0
 }
 
-pub fn newPolicyDoc(p: policy::Policy) -> PolicyDoc {
-    let now = UTCNow().round(std::time::Duration::from_millis(1));
+pub fn new_policy_doc(p: policy::Policy) -> PolicyDoc {
+    let now = utc_now().round(std::time::Duration::from_millis(1));
     PolicyDoc {
-        Version: 1,
-        Policy: p,
-        CreateDate: now.clone(),
-        UpdateDate: now,
+        version: 1,
+        policy: p,
+        create_date: now.clone(),
+        update_date: now,
         ..Default::default()
     }
 }
 
 // defaultPolicyDoc - used to wrap a default policy as PolicyDoc.
-pub fn defaultPolicyDoc(p: policy::Policy) -> PolicyDoc {
+pub fn default_policy_doc(p: policy::Policy) -> PolicyDoc {
     PolicyDoc {
-        Version: 1,
-        Policy: p,
+        version: 1,
+        policy: p,
         ..Default::default()
     }
 }
 
 impl PolicyDoc {
     pub fn update(&mut self, p: policy::Policy) {
-        let now = UTCNow().round(std::time::Duration::from_millis(1));
-        self.UpdateDate = now.clone();
-        if self.CreateDate.is_zero() {
-            self.CreateDate = now;
+        let now = utc_now().round(std::time::Duration::from_millis(1));
+        self.update_date = now.clone();
+        if self.create_date.is_zero() {
+            self.create_date = now;
         }
-        self.Policy = p;
+        self.policy = p;
     }
 
     // parseJSON parses both the old and the new format for storing policy
@@ -225,7 +225,7 @@ impl PolicyDoc {
     // The on-disk format of policy definitions has changed (around early 12/2021)
     // from policy.Policy to PolicyDoc. To avoid a migration, loading supports
     // both the old and the new formats.
-    pub fn parseJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn parse_json(&mut self, data: &[u8]) -> Result<()> {
         // json := jsoniter.ConfigCompatibleWithStandardLibrary
         let mut doc = PolicyDoc::default();
         match serde_json::from_slice::<PolicyDoc>(data) {
@@ -236,10 +236,10 @@ impl PolicyDoc {
                         return Err(err.into());
                     }
                     Ok(p) => {
-                        doc.Policy = p;
+                        doc.policy = p;
                     }
                 }
-                self.Policy = doc.Policy;
+                self.policy = doc.policy;
                 Ok(())
             }
             Ok(d) => {
@@ -250,63 +250,63 @@ impl PolicyDoc {
     }
 }
 
-pub fn getUserIdentityPath(user: &str, userType: IAMUserType) -> String {
+pub fn get_user_identity_path(user: &str, user_type: IAMUserType) -> String {
     
-    let basePath: &str = match userType {
-        svcUser => {
-            iamConfigServiceAccountsPrefix
+    let base_path: &str = match user_type {
+        SVC_USER => {
+            IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX
         }
-        stsUser => {
-            iamConfigSTSPrefix
+        STS_USER => {
+            IAM_CONFIG_STS_PREFIX
         }
         _ => {
-            iamConfigUsersPrefix
+            IAM_CONFIG_USERS_PREFIX
         }
     };
-    pathJoin(&[basePath, user, iamIdentityFile])
+    path_join(&[base_path, user, IAM_IDENTITY_FILE])
 }
 
 // IAM configuration directory.
-pub const iamConfigPrefix: &str = concatcp!(sysConfigPrefix, "/iam");
+pub const IAM_CONFIG_PREFIX: &str = concatcp!(SYS_CONFIG_PREFIX, "/iam");
 
 // IAM users directory.
-pub const iamConfigUsersPrefix: &str = concatcp!(iamConfigPrefix, "/users/");
+pub const IAM_CONFIG_USERS_PREFIX: &str = concatcp!(IAM_CONFIG_PREFIX, "/users/");
 
 // IAM service accounts directory.
-pub const iamConfigServiceAccountsPrefix: &str = concatcp!(iamConfigPrefix, "/service-accounts/");
+pub const IAM_CONFIG_SERVICE_ACCOUNTS_PREFIX: &str = concatcp!(IAM_CONFIG_PREFIX, "/service-accounts/");
 
 // IAM groups directory.
-pub const iamConfigGroupsPrefix: &str = concatcp!(iamConfigPrefix, "/groups/");
+pub const IAM_CONFIG_GROUPS_PREFIX: &str = concatcp!(IAM_CONFIG_PREFIX, "/groups/");
 
 // IAM policies directory.
-pub const iamConfigPoliciesPrefix: &str = concatcp!(iamConfigPrefix, "/policies/");
+pub const IAM_CONFIG_POLICIES_PREFIX: &str = concatcp!(IAM_CONFIG_PREFIX, "/policies/");
 
 // IAM sts directory.
-pub const iamConfigSTSPrefix: &str = concatcp!(iamConfigPrefix, "/sts/");
+pub const IAM_CONFIG_STS_PREFIX: &str = concatcp!(IAM_CONFIG_PREFIX, "/sts/");
 
 // IAM Policy DB prefixes.
-pub const iamConfigPolicyDBPrefix: &str = concatcp!(iamConfigPrefix, "/policydb/");
-pub const iamConfigPolicyDBUsersPrefix: &str = concatcp!(iamConfigPolicyDBPrefix, "users/");
-pub const iamConfigPolicyDBSTSUsersPrefix: &str = concatcp!(iamConfigPolicyDBPrefix, "sts-users/");
-pub const iamConfigPolicyDBServiceAccountsPrefix: &str = concatcp!(iamConfigPolicyDBPrefix, "service-accounts/");
-pub const iamConfigPolicyDBGroupsPrefix: &str = concatcp!(iamConfigPolicyDBPrefix, "groups/");
+pub const IAM_CONFIG_POLICY_DB_PREFIX: &str = concatcp!(IAM_CONFIG_PREFIX, "/policydb/");
+pub const IAM_CONFIG_POLICY_DB_USERS_PREFIX: &str = concatcp!(IAM_CONFIG_POLICY_DB_PREFIX, "users/");
+pub const IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX: &str = concatcp!(IAM_CONFIG_POLICY_DB_PREFIX, "sts-users/");
+pub const IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX: &str = concatcp!(IAM_CONFIG_POLICY_DB_PREFIX, "service-accounts/");
+pub const IAM_CONFIG_POLICY_DB_GROUPS_PREFIX: &str = concatcp!(IAM_CONFIG_POLICY_DB_PREFIX, "groups/");
 
 // IAM identity file which captures identity credentials.
-pub const iamIdentityFile: &str = "identity.json";
+pub const IAM_IDENTITY_FILE: &str = "identity.json";
 
 // IAM policy file which provides policies for each users.
-pub const iamPolicyFile: &str = "policy.json";
+pub const IAM_POLICY_FILE: &str = "policy.json";
 
 // IAM group members file
-pub const iamGroupMembersFile: &str = "members.json";
+pub const IAM_GROUP_MEMBERS_FILE: &str = "members.json";
 
 // IAMUserType represents a user type inside s3.lite server
 pub type IAMUserType = i64;
 
-pub const unknownIAMUserType: IAMUserType = -1;
-pub const regUser: IAMUserType = 0;
-pub const stsUser: IAMUserType = 1;
-pub const svcUser: IAMUserType = 2;
+pub const UNKNOWN_IAM_USER_TYPE: IAMUserType = -1;
+pub const REG_USER: IAMUserType = 0;
+pub const STS_USER: IAMUserType = 1;
+pub const SVC_USER: IAMUserType = 2;
 
 // UsersSysType - defines the type of users and groups system that is
 // active on the server.
@@ -314,19 +314,19 @@ pub type UsersSysType = String;
 
 // Types of users configured in the server.
 // This mode uses the internal users system in s3.lite.
-pub const SrvUsersSysType: &str = "MinIOUsersSys";
+pub const SRV_USERS_SYS_TYPE: &str = "MinIOUsersSys";
 
 // This mode uses users and groups from a configured LDAP
 // server.
-pub const LDAPUsersSysType: &str = "LDAPUsersSys";
+pub const LDAP_USERS_SYS_TYPE: &str = "LDAPUsersSys";
 
-pub const statusEnabled: &str = "enabled";
-pub const statusDisabled: &str = "disabled";
+pub const STATUS_ENABLED: &str = "enabled";
+pub const STATUS_DISABLED: &str = "disabled";
 
 // iamStorageWatcher is implemented by `IAMStorageAPI` implementers that
 // additionally support watching storage for changes.
-pub trait iamStorageWatcher {
-    fn watch(&self, ctx: &Ctx, keyPath: &str) -> tokio::sync::mpsc::Receiver<iamWatchEvent>;
+pub trait IamStorageWatcher {
+    fn watch(&self, ctx: &Ctx, key_path: &str) -> tokio::sync::mpsc::Receiver<IamWatchEvent>;
 }
 
 // Deletions occupy the original IAM config path. They contain no secret or
@@ -335,64 +335,65 @@ pub trait iamStorageWatcher {
 // can be offline indefinitely.
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(default)] // records of other kinds carry only some of these fields
-pub struct iamRevision {
+#[serde(rename = "iamRevision")]
+pub struct IamRevision {
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
     #[serde(rename = "UpdateDate")]
-    pub UpdateDate: Timestamp,
+    pub update_date: Timestamp,
     #[serde(rename = "deleted")]
-    pub Deleted: bool,
+    pub deleted: bool,
     #[serde(rename = "revokedBefore")]
-    pub RevokedBefore: Timestamp,
+    pub revoked_before: Timestamp,
     #[serde(rename = "expiresAt", skip_serializing_if = "s3lite_time::Timestamp::is_zero")] // omitempty
-    pub ExpiresAt: Timestamp,
+    pub expires_at: Timestamp,
     #[serde(rename = "credentials")]
-    pub Credentials: auth::Credentials,
+    pub credentials: auth::Credentials,
 }
 
-impl iamRevision {
+impl IamRevision {
     pub fn timestamp(&self) -> Timestamp {
-        if self.UpdateDate.is_after(self.UpdatedAt) {
-            return self.UpdateDate.clone();
+        if self.update_date.is_after(self.updated_at) {
+            return self.update_date.clone();
         }
-        self.UpdatedAt.clone()
+        self.updated_at.clone()
     }
 }
 
-impl iamRevisionIndex {
-    pub fn parentRevision(&self, user: &str) -> iamRevision {
+impl IamRevisionIndex {
+    pub fn parent_revision(&self, user: &str) -> IamRevision {
         // if idx == nil { return iamRevision{} } -- receiver is never nil in Rust
         let st = self.mu.read();
         let p = st.parents.get(user).cloned().unwrap_or_default();
         drop(st);
-        iamRevision { Deleted: p.deleted, RevokedBefore: p.before, ..Default::default() }
+        IamRevision { deleted: p.deleted, revoked_before: p.before, ..Default::default() }
     }
 }
 
-pub fn iamMappingParentPath(path: &str) -> String {
-    let t = path.strip_prefix(iamConfigPolicyDBPrefix).unwrap_or(path);
+pub fn iam_mapping_parent_path(path: &str) -> String {
+    let t = path.strip_prefix(IAM_CONFIG_POLICY_DB_PREFIX).unwrap_or(path);
     // strings.Cut(t, "/")
     let Some((kind, name)) = t.split_once('/') else {
         return String::new();
     };
     let name = name.strip_suffix(".json").unwrap_or(name);
     match kind {
-        "users" | "sts-users" => return getUserIdentityPath(name, regUser),
-        "service-accounts" => return getUserIdentityPath(name, svcUser),
-        "groups" => return getGroupInfoPath(name),
+        "users" | "sts-users" => return get_user_identity_path(name, REG_USER),
+        "service-accounts" => return get_user_identity_path(name, SVC_USER),
+        "groups" => return get_group_info_path(name),
         _ => {}
     }
     String::new()
 }
 
-impl iamRevisionIndex {
-    pub fn mappingAllowed(&self, path: &str, mp: &MappedPolicy) -> bool {
+impl IamRevisionIndex {
+    pub fn mapping_allowed(&self, path: &str, mp: &MappedPolicy) -> bool {
         let idx = self;
-        if mp.Deleted || idx.get(path).Deleted {
+        if mp.deleted || idx.get(path).deleted {
             return false;
         }
-        let r = idx.get(&iamMappingParentPath(path));
-        !r.Deleted && (r.RevokedBefore.is_zero() || mp.UpdatedAt.is_after(r.RevokedBefore))
+        let r = idx.get(&iam_mapping_parent_path(path));
+        !r.deleted && (r.revoked_before.is_zero() || mp.updated_at.is_after(r.revoked_before))
     }
 }
 
@@ -402,70 +403,70 @@ impl iamRevisionIndex {
 // It is an optimization of the durable records, never a reason to delete them.
 // The index contains no secrets or grants.
 #[derive(Debug, Clone, Default)]
-pub struct iamParentRevision {
+pub struct IamParentRevision {
     pub deleted: bool,
     pub before: Timestamp,
 }
 
 // NOTE(port): fields guarded by `mu` live in iamRevisionIndexState.
 #[derive(Default)]
-pub struct iamRevisionIndexState {
-    pub items: HashMap<String, iamRevision>,
-    pub parents: HashMap<String, iamParentRevision>,
+pub struct IamRevisionIndexState {
+    pub items: HashMap<String, IamRevision>,
+    pub parents: HashMap<String, IamParentRevision>,
     pub floors: HashMap<String, Timestamp>,
     pub generation: u64,
 }
 
 #[derive(Default)]
-pub struct iamRevisionIndex {
-    pub mu: PLRwLock<iamRevisionIndexState>,
+pub struct IamRevisionIndex {
+    pub mu: PLRwLock<IamRevisionIndexState>,
 }
 
-impl iamRevisionIndex {
+impl IamRevisionIndex {
     pub fn observe(&self, path: &str, data: &[u8]) {
         let idx = self;
-        if !path.starts_with(&format!("{}/", iamConfigPrefix)) {
+        if !path.starts_with(&format!("{}/", IAM_CONFIG_PREFIX)) {
             return;
         }
-        let mut r: iamRevision = match serde_json::from_slice(data) {
+        let mut r: IamRevision = match serde_json::from_slice(data) {
             Ok(r) => r,
             Err(_) => return, // The caller reports malformed data using its normal decoder.
         };
-        r.Credentials = auth::Credentials { ParentUser: r.Credentials.ParentUser.clone(), Expiration: r.Credentials.Expiration.clone(), ..Default::default() };
+        r.credentials = auth::Credentials { parent_user: r.credentials.parent_user.clone(), expiration: r.credentials.expiration.clone(), ..Default::default() };
         let mut st = idx.mu.write();
         // NOTE(port): Go defers the `parents` update (runs at function exit, before Unlock) when path is under
         // iamConfigUsersPrefix; here the body runs in observeLocked and the deferred part runs right after it.
-        Self::observeLocked(&mut st, path, r);
-        if path.starts_with(iamConfigUsersPrefix) {
+        Self::observe_locked(&mut st, path, r);
+        if path.starts_with(IAM_CONFIG_USERS_PREFIX) {
             // Keep a compact name-keyed view for the authentication hot path;
             // constructing a config path on every S3 request allocates needlessly.
-            let t = path.strip_prefix(iamConfigUsersPrefix).unwrap_or(path);
-            let name = t.strip_suffix(&format!("/{}", iamIdentityFile)).unwrap_or(t).to_string();
+            let t = path.strip_prefix(IAM_CONFIG_USERS_PREFIX).unwrap_or(path);
+            let name = t.strip_suffix(&format!("/{}", IAM_IDENTITY_FILE)).unwrap_or(t).to_string();
             if let Some(current) = st.items.get(path).cloned() {
-                st.parents.insert(name, iamParentRevision { deleted: current.Deleted, before: current.RevokedBefore.clone() });
+                st.parents.insert(name, IamParentRevision { deleted: current.deleted, before: current.revoked_before.clone() });
             } else {
                 st.parents.remove(&name);
             }
         }
     }
 
-    fn observeLocked(st: &mut iamRevisionIndexState, path: &str, mut r: iamRevision) {
+    fn observe_locked(st: &mut IamRevisionIndexState, path: &str, mut r: IamRevision) {
         if let Some(floor) = st.floors.get(path)
             && r.timestamp().is_before(floor) {
                 return;
             }
         if let Some(previous) = st.items.get(path)
-            && !Self::mergeWithPrevious(previous, &mut r) {
+            && !Self::merge_with_previous(previous, &mut r) {
                 return;
             }
-        if r.Deleted && !r.ExpiresAt.is_zero() && UTCNow().is_after(r.ExpiresAt) {
+        if r.deleted && !r.expires_at.is_zero() && utc_now().is_after(r.expires_at) {
             if st.items.remove(path).is_some() {
                 st.generation += 1;
             }
             st.floors.remove(path);
             return;
         }
-        if !r.Deleted && r.RevokedBefore.is_zero() {
+        if !r.deleted && r.revoked_before.is_zero() {
             Self::untrack(st, path, &r);
             return;
         }
@@ -476,22 +477,22 @@ impl iamRevisionIndex {
 
     // mergeWithPrevious folds the tracked `previous` revision into the observation `r`; false when `r` is stale or
     // changes nothing.
-    fn mergeWithPrevious(previous: &iamRevision, r: &mut iamRevision) -> bool {
+    fn merge_with_previous(previous: &IamRevision, r: &mut IamRevision) -> bool {
         // A concurrent read that began before a write must not roll it back.
-        if previous.timestamp().is_after(r.timestamp()) || (previous.Deleted && !r.Deleted && !r.timestamp().is_after(previous.timestamp())) {
+        if previous.timestamp().is_after(r.timestamp()) || (previous.deleted && !r.deleted && !r.timestamp().is_after(previous.timestamp())) {
             return false;
         }
-        if previous.RevokedBefore.is_after(r.RevokedBefore) {
-            r.RevokedBefore = previous.RevokedBefore.clone();
+        if previous.revoked_before.is_after(r.revoked_before) {
+            r.revoked_before = previous.revoked_before.clone();
         }
-        !(previous.timestamp().is_equal(r.timestamp()) && previous.Deleted == r.Deleted && previous.RevokedBefore.is_equal(r.RevokedBefore))
+        !(previous.timestamp().is_equal(r.timestamp()) && previous.deleted == r.deleted && previous.revoked_before.is_equal(r.revoked_before))
     }
 
     // untrack drops the entry of a live, never revoked item; a floor remembers how fresh the observation was.
-    fn untrack(st: &mut iamRevisionIndexState, path: &str, r: &iamRevision) {
+    fn untrack(st: &mut IamRevisionIndexState, path: &str, r: &IamRevision) {
         let tracked = st.items.contains_key(path);
-        let hasFloor = st.floors.contains_key(path);
-        if tracked || hasFloor {
+        let has_floor = st.floors.contains_key(path);
+        if tracked || has_floor {
             st.floors.insert(path.to_string(), r.timestamp());
         }
         if tracked {
@@ -500,18 +501,18 @@ impl iamRevisionIndex {
         }
     }
 
-    pub fn get(&self, path: &str) -> iamRevision {
+    pub fn get(&self, path: &str) -> IamRevision {
         // if idx == nil { return iamRevision{} } -- receiver is never nil in Rust
         let st = self.mu.read();
         st.items.get(path).cloned().unwrap_or_default()
     }
 
-    pub fn snapshot(&self) -> HashMap<String, iamRevision> {
+    pub fn snapshot(&self) -> HashMap<String, IamRevision> {
         let mut st = self.mu.write();
         let paths: Vec<String> = st.items.keys().cloned().collect();
         for path in paths {
             let r = st.items.get(&path).unwrap();
-            if r.Deleted && !r.ExpiresAt.is_zero() && UTCNow().is_after(r.ExpiresAt) {
+            if r.deleted && !r.expires_at.is_zero() && utc_now().is_after(r.expires_at) {
                 st.items.remove(&path);
                 st.floors.remove(&path);
                 st.generation += 1;
@@ -539,9 +540,9 @@ impl iamRevisionIndex {
             st.generation += 1;
         }
         st.floors.remove(path);
-        if path.starts_with(iamConfigUsersPrefix) {
-            let t = path.strip_prefix(iamConfigUsersPrefix).unwrap_or(path);
-            let name = t.strip_suffix(&format!("/{}", iamIdentityFile)).unwrap_or(t);
+        if path.starts_with(IAM_CONFIG_USERS_PREFIX) {
+            let t = path.strip_prefix(IAM_CONFIG_USERS_PREFIX).unwrap_or(path);
+            let name = t.strip_suffix(&format!("/{}", IAM_IDENTITY_FILE)).unwrap_or(t);
             st.parents.remove(name);
         }
     }
@@ -549,9 +550,9 @@ impl iamRevisionIndex {
 
 // JWT / LDAP claim keys of the credentials the IAM system issues (the STS handlers and the admin handlers
 // build claims with these names; moved down from cmd::sts_handlers).
-pub const expClaim: &str = "exp";
-pub const ldapUser: &str = "ldapUser"; // this is a key name for a normalized DN value
-pub const ldapActualUser: &str = "ldapActualUser"; // this is a key name for the actual DN value
-pub const ldapUserN: &str = "ldapUsername"; // this is a key name for the short/login username
+pub const EXP_CLAIM: &str = "exp";
+pub const LDAP_USER: &str = "ldapUser"; // this is a key name for a normalized DN value
+pub const LDAP_ACTUAL_USER: &str = "ldapActualUser"; // this is a key name for the actual DN value
+pub const LDAP_USER_N: &str = "ldapUsername"; // this is a key name for the short/login username
 // Claim key-prefix for LDAP attributes
-pub const ldapAttribPrefix: &str = "ldapAttrib_";
+pub const LDAP_ATTRIB_PREFIX: &str = "ldapAttrib_";

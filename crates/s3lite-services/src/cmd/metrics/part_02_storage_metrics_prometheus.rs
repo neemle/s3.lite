@@ -8,150 +8,150 @@ use super::*;
 
 // collects storage metrics for s3.lite server in Prometheus specific format
 // and sends to given channel
-pub(crate) fn storageMetricsPrometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
-    let objLayer = app.infra.object_layer();
+pub(crate) fn storage_metrics_prometheus(app: &AppState, out: &mut Vec<prom::Sample>) {
+    let obj_layer = app.infra.object_layer();
     // Service not initialized yet
-    let Some(objLayer) = objLayer else { return };
+    let Some(obj_layer) = obj_layer else { return };
 
-    let server = s3lite_rt::block_on(getLocalServerProperty(
+    let server = s3lite_rt::block_on(get_local_server_property(
         app,
         app.rt.endpoints.read().clone(),
         Some(app.rt.local_node_name.read().as_str()),
         true,
     ));
 
-    let (onlineDisks, offlineDisks) = getOnlineOfflineDisksStats(&server.Disks);
-    let totalDisks = offlineDisks.Merge(&onlineDisks);
+    let (online_disks, offline_disks) = get_online_offline_disks_stats(&server.disks);
+    let total_disks = offline_disks.merge(&online_disks);
 
     // Report total capacity
-    out.push(constMetric(
-        srvNamespace, "capacity_raw", "total",
+    out.push(const_metric(
+        SRV_NAMESPACE, "capacity_raw", "total",
         "Total capacity online in current s3.lite server instance",
         &[],
         prom::Kind::Gauge,
-        GetTotalCapacity(&server.Disks) as f64,
+        get_total_capacity(&server.disks) as f64,
         &[],
     ));
 
     // Report total capacity free
-    out.push(constMetric(
-        srvNamespace, "capacity_raw_free", "total",
+    out.push(const_metric(
+        SRV_NAMESPACE, "capacity_raw_free", "total",
         "Total free capacity online in current s3.lite server instance",
         &[],
         prom::Kind::Gauge,
-        GetTotalCapacityFree(&server.Disks) as f64,
+        get_total_capacity_free(&server.disks) as f64,
         &[],
     ));
 
-    let sinfo = s3lite_rt::block_on(objLayer.StorageInfo(&GlobalContext, true));
+    let sinfo = s3lite_rt::block_on(obj_layer.storage_info(&GLOBAL_CONTEXT, true));
 
     // Report total usable capacity
-    out.push(constMetric(
-        srvNamespace, "capacity_usable", "total",
+    out.push(const_metric(
+        SRV_NAMESPACE, "capacity_usable", "total",
         "Total usable capacity online in current s3.lite server instance",
         &[],
         prom::Kind::Gauge,
-        GetTotalUsableCapacity(&server.Disks, &sinfo) as f64,
+        get_total_usable_capacity(&server.disks, &sinfo) as f64,
         &[],
     ));
 
     // Report total usable capacity free
-    out.push(constMetric(
-        srvNamespace, "capacity_usable_free", "total",
+    out.push(const_metric(
+        SRV_NAMESPACE, "capacity_usable_free", "total",
         "Total free usable capacity online in current s3.lite server instance",
         &[],
         prom::Kind::Gauge,
-        GetTotalUsableCapacityFree(&server.Disks, &sinfo) as f64,
+        get_total_usable_capacity_free(&server.disks, &sinfo) as f64,
         &[],
     ));
 
     // s3.lite Offline Disks per node
-    out.push(constMetric(
-        srvNamespace, "disks", "offline",
+    out.push(const_metric(
+        SRV_NAMESPACE, "disks", "offline",
         "Total number of offline drives in current s3.lite server instance",
         &[],
         prom::Kind::Gauge,
-        offlineDisks.Sum() as f64,
+        offline_disks.sum() as f64,
         &[],
     ));
 
     // s3.lite Total Disks per node
-    out.push(constMetric(
-        srvNamespace, "drives", "total",
+    out.push(const_metric(
+        SRV_NAMESPACE, "drives", "total",
         "Total number of drives for current s3.lite server instance",
         &[],
         prom::Kind::Gauge,
-        totalDisks.Sum() as f64,
+        total_disks.sum() as f64,
         &[],
     ));
 
-    for disk in &server.Disks {
+    for disk in &server.disks {
         // Total disk usage by the disk
-        out.push(constMetric(
-            diskNamespace, "storage", "used",
+        out.push(const_metric(
+            DISK_NAMESPACE, "storage", "used",
             "Total disk storage used on the drive",
             &["disk"],
             prom::Kind::Gauge,
-            disk.UsedSpace as f64,
-            &[&disk.DrivePath],
+            disk.used_space as f64,
+            &[&disk.drive_path],
         ));
 
         // Total available space in the disk
-        out.push(constMetric(
-            diskNamespace, "storage", "available",
+        out.push(const_metric(
+            DISK_NAMESPACE, "storage", "available",
             "Total available space left on the drive",
             &["disk"],
             prom::Kind::Gauge,
-            disk.AvailableSpace as f64,
-            &[&disk.DrivePath],
+            disk.available_space as f64,
+            &[&disk.drive_path],
         ));
 
         // Total storage space of the disk
-        out.push(constMetric(
-            diskNamespace, "storage", "total",
+        out.push(const_metric(
+            DISK_NAMESPACE, "storage", "total",
             "Total space on the drive",
             &["disk"],
             prom::Kind::Gauge,
-            disk.TotalSpace as f64,
-            &[&disk.DrivePath],
+            disk.total_space as f64,
+            &[&disk.drive_path],
         ));
     }
 }
 
 /// The legacy endpoint serves the default registry: init_metrics registered the server collector, the request duration
 /// histogram and the version info there, the registry adds the process collector.
-pub fn metricsLegacyScrape() -> Result<Vec<u8>> {
+pub fn metrics_legacy_scrape() -> Result<Vec<u8>> {
     let mfs = s3lite_rt::blocking(|| prom::prometheus::default_registry().gather());
     Ok(prom::encode_text(&mfs)?)
 }
 
 /// The content type of the Prometheus text exposition.
-pub const metricsContentType: &str = prom::TEXT_CONTENT_TYPE;
+pub const METRICS_CONTENT_TYPE: &str = prom::TEXT_CONTENT_TYPE;
 
 /// Whether the request carries a bearer token that a metrics scrape may use: the token must be a prometheus token of
 /// a user that IAM allows to scrape. The error is the answer to give.
-pub async fn metricsAuthorize(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead) -> std::result::Result<(), APIError> {
-    let denied = || toAdminAPIErr(ctx, anyhow::Error::new(AuthTokenError::Authentication));
-    let (claims, groups, owner) = metricsRequestAuthenticateWith(auth, ctx, r).await.map_err(|_| denied())?;
-    let Some(claims) = claims.filter(|c| crate::cmd::jwt::issuer_is(&c.MapClaims, "prometheus")) else {
+pub async fn metrics_authorize(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead) -> std::result::Result<(), APIError> {
+    let denied = || to_admin_api_err(ctx, anyhow::Error::new(AuthTokenError::Authentication));
+    let (claims, groups, owner) = metrics_request_authenticate_with(auth, ctx, r).await.map_err(|_| denied())?;
+    let Some(claims) = claims.filter(|c| crate::cmd::jwt::issuer_is(&c.map_claims, "prometheus")) else {
         return Err(denied());
     };
     let cred = auth::Credentials {
-        AccessKey: claims.AccessKey.clone(),
-        Claims: claims.Map().into_iter().collect(),
-        Groups: groups,
+        access_key: claims.access_key.clone(),
+        claims: claims.map().into_iter().collect(),
+        groups: groups,
         ..Default::default()
     };
     // For authenticated users apply IAM policy.
     let allowed = auth.iam
         .iam_sys
-        .IsAllowed(policy::Args {
-            AccountName: cred.AccessKey.clone(),
-            Groups: cred.Groups.clone(),
-            Action: policy::Action::from(policy::PrometheusAdminAction),
-            ConditionValues: getConditionValues(auth.iam, r, "", &cred),
-            IsOwner: owner,
-            Claims: cred.Claims.clone(),
+        .is_allowed(policy::Args {
+            account_name: cred.access_key.clone(),
+            groups: cred.groups.clone(),
+            action: policy::Action::from(policy::PROMETHEUS_ADMIN_ACTION),
+            condition_values: get_condition_values(auth.iam, r, "", &cred),
+            is_owner: owner,
+            claims: cred.claims.clone(),
             ..Default::default()
         })
         .await;

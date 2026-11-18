@@ -7,24 +7,24 @@ use crate::internal::bpool;
 use super::*;
 
 #[macro_export]
-macro_rules! impl_RoundTripper_inherent {
+macro_rules! impl_round_tripper_inherent {
     ($($t:ty),* $(,)?) => {$(
         impl $crate::internal::grid::RoundTripper for $t {
-            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> $crate::__private::Result<&'a [u8]> { <$t>::UnmarshalMsg(self, b) }
-            fn MarshalMsg(&self, b: Vec<u8>) -> $crate::__private::Result<Vec<u8>> { <$t>::MarshalMsg(self, b) }
-            fn Msgsize(&self) -> usize { <$t>::Msgsize(self) }
+            fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> $crate::__private::Result<&'a [u8]> { <$t>::unmarshal_msg(self, b) }
+            fn marshal_msg(&self, b: Vec<u8>) -> $crate::__private::Result<Vec<u8>> { <$t>::marshal_msg(self, b) }
+            fn msgsize(&self) -> usize { <$t>::msgsize(self) }
             fn as_recycler(&mut self) -> Option<&mut dyn $crate::internal::grid::Recycler> { Some(self) }
         }
     )*};
 }
 
 #[macro_export]
-macro_rules! impl_RoundTripper_serde {
+macro_rules! impl_round_tripper_serde {
     ($($t:ty),* $(,)?) => {$(
         impl $crate::internal::grid::RoundTripper for $t {
-            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> $crate::__private::Result<&'a [u8]> { $crate::internal::grid::rt_serde_unmarshal(self, b) }
-            fn MarshalMsg(&self, b: Vec<u8>) -> $crate::__private::Result<Vec<u8>> { $crate::internal::grid::rt_serde_marshal(self, b) }
-            fn Msgsize(&self) -> usize { $crate::internal::grid::rt_serde_size(self) }
+            fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> $crate::__private::Result<&'a [u8]> { $crate::internal::grid::rt_serde_unmarshal(self, b) }
+            fn marshal_msg(&self, b: Vec<u8>) -> $crate::__private::Result<Vec<u8>> { $crate::internal::grid::rt_serde_marshal(self, b) }
+            fn msgsize(&self) -> usize { $crate::internal::grid::rt_serde_size(self) }
         }
     )*};
 }
@@ -35,7 +35,7 @@ macro_rules! impl_RoundTripper_serde {
 // call Recycle() when the object is no longer needed.
 // The recycler should handle nil pointers.
 pub trait Recycler {
-    fn Recycle(&mut self);
+    fn recycle(&mut self);
 }
 
 // MSS is a map[string]string that can be serialized.
@@ -46,7 +46,7 @@ pub struct MSS(pub Option<HashMap<String, String>>);
 
 impl MSS {
     // Get returns the value for the given key.
-    pub fn Get(&self, key: &str) -> String {
+    pub fn get_value(&self, key: &str) -> String {
         // TODO(port): Go handles a nil *MSS receiver; callers use Option<&MSS> if needed.
         match &self.0 {
             None => String::new(),
@@ -55,23 +55,23 @@ impl MSS {
     }
 
     // Set a key, value pair.
-    pub fn Set(&mut self, key: &str, value: &str) {
+    pub fn set(&mut self, key: &str, value: &str) {
         if self.0.is_none() {
-            self.0 = Some(mssPool.Get());
+            self.0 = Some(MSS_POOL.get_value());
         }
         self.0.as_mut().unwrap().insert(key.to_string(), value.to_string());
     }
 
     // UnmarshalMsg deserializes m from the provided byte slice and returns the
     // remainder of bytes.
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let mut bts = bts;
-        if msgp_IsNil(bts) {
+        if msgp_is_nil(bts) {
             bts = &bts[1..];
             self.0 = None;
             return Ok(bts);
         }
-        let (mut zb0002, rest) = msgp_ReadMapHeaderBytes(bts).map_err(|e| anyhow!("Values: {e}"))?;
+        let (mut zb0002, rest) = msgp_read_map_header_bytes(bts).map_err(|e| anyhow!("Values: {e}"))?;
         bts = rest;
         let mut dst = match self.0.take() {
             None => HashMap::with_capacity(zb0002 as usize),
@@ -84,9 +84,9 @@ impl MSS {
         };
         while zb0002 > 0 {
             zb0002 -= 1;
-            let (za0001, rest) = msgp_ReadStringBytes(bts).map_err(|e| anyhow!("Values: {e}"))?;
+            let (za0001, rest) = msgp_read_string_bytes(bts).map_err(|e| anyhow!("Values: {e}"))?;
             bts = rest;
-            let (za0002, rest) = msgp_ReadStringBytes(bts).map_err(|e| anyhow!("Values/{za0001}: {e}"))?;
+            let (za0002, rest) = msgp_read_string_bytes(bts).map_err(|e| anyhow!("Values/{za0001}: {e}"))?;
             bts = rest;
             dst.insert(za0001, za0002);
         }
@@ -95,35 +95,35 @@ impl MSS {
     }
 
     // MarshalMsg appends the bytes representation of b to the provided byte slice.
-    pub fn MarshalMsg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let Some(m) = &self.0 else { return Ok(msgp_AppendNil(bytes)) };
-        let mut o = msgp_AppendMapHeader(bytes, m.len() as u32);
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+        let Some(m) = &self.0 else { return Ok(msgp_append_nil(bytes)) };
+        let mut o = msgp_append_map_header(bytes, m.len() as u32);
         for (za0001, za0002) in m.iter() {
-            o = msgp_AppendString(o, za0001);
-            o = msgp_AppendString(o, za0002);
+            o = msgp_append_string(o, za0001);
+            o = msgp_append_string(o, za0002);
         }
         Ok(o)
     }
 
     // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message.
-    pub fn Msgsize(&self) -> usize {
-        let Some(m) = &self.0 else { return msgp_NilSize };
-        let mut s = msgp_MapHeaderSize;
+    pub fn msgsize(&self) -> usize {
+        let Some(m) = &self.0 else { return MSGP_NIL_SIZE };
+        let mut s = MSGP_MAP_HEADER_SIZE;
         for (za0001, za0002) in m.iter() {
-            s += msgp_StringPrefixSize + za0001.len() + msgp_StringPrefixSize + za0002.len();
+            s += MSGP_STRING_PREFIX_SIZE + za0001.len() + MSGP_STRING_PREFIX_SIZE + za0002.len();
         }
         s
     }
 
     // Recycle the underlying map.
-    pub fn Recycle(&mut self) {
+    pub fn recycle(&mut self) {
         if let Some(m) = self.0.take() {
-            mssPool.Put(m);
+            MSS_POOL.put(m);
         }
     }
 
     // ToQuery constructs a URL query string from the MSS, including "?" if there are any keys.
-    pub fn ToQuery(&self) -> String {
+    pub fn to_query(&self) -> String {
         let Some(m) = &self.0 else { return String::new() };
         if m.is_empty() {
             return String::new();
@@ -137,11 +137,11 @@ impl MSS {
         keys.sort();
         for k in keys {
             let v = &m[k];
-            let keyEscaped = url_QueryEscape(k);
+            let key_escaped = url_QueryEscape(k);
             if buf.len() > 1 {
                 buf.push('&');
             }
-            buf.push_str(&keyEscaped);
+            buf.push_str(&key_escaped);
             buf.push('=');
             buf.push_str(&url_QueryEscape(v));
         }
@@ -150,52 +150,52 @@ impl MSS {
 }
 
 impl Recycler for MSS {
-    fn Recycle(&mut self) {
-        MSS::Recycle(self)
+    fn recycle(&mut self) {
+        MSS::recycle(self)
     }
 }
 
 // NewMSS returns a new MSS.
-pub fn NewMSS() -> MSS {
-    let mut m = mssPool.Get();
+pub fn new_mss() -> MSS {
+    let mut m = MSS_POOL.get_value();
     m.clear();
     MSS(Some(m))
 }
 
 // NewMSSWith returns a new MSS with the given map.
-pub fn NewMSSWith(m: HashMap<String, String>) -> MSS {
+pub fn new_mss_with(m: HashMap<String, String>) -> MSS {
     MSS(Some(m))
 }
 
 // TODO(port): assumes bpool::Pool::<T>::new(fn() -> T) with Get()/Put(T)
-pub(crate) static mssPool: LazyLock<bpool::Pool<HashMap<String, String>>> = LazyLock::new(|| {
-    bpool::Pool { New: Some(Box::new(|| HashMap::with_capacity(5))), ..Default::default() }
+pub(crate) static MSS_POOL: LazyLock<bpool::Pool<HashMap<String, String>>> = LazyLock::new(|| {
+    bpool::Pool { new: Some(Box::new(|| HashMap::with_capacity(5))), ..Default::default() }
 });
 
 // NewBytes returns a new Bytes.
 // A slice is preallocated.
-pub fn NewBytes() -> Bytes {
-    let mut v = GetByteBuffer();
+pub fn new_bytes() -> Bytes {
+    let mut v = get_byte_buffer();
     v.truncate(0);
     Bytes(Some(v))
 }
 
 // NewBytesCap returns an empty Bytes with the given capacity.
-pub(crate) fn NewBytesCap(size: usize) -> Bytes {
-    Bytes(Some(GetByteBufferCap(size)))
+pub(crate) fn new_bytes_cap(size: usize) -> Bytes {
+    Bytes(Some(get_byte_buffer_cap(size)))
 }
 
 // NewBytesWith returns a new Bytes with the provided content.
 // When sent as a parameter, the caller gives up ownership of the byte slice.
 // When returned as response, the handler also gives up ownership of the byte slice.
-pub fn NewBytesWith(b: Vec<u8>) -> Bytes {
+pub fn new_bytes_with(b: Vec<u8>) -> Bytes {
     Bytes(Some(b))
 }
 
 // NewBytesWithCopyOf returns a new byte slice with a copy of the provided content.
-pub fn NewBytesWithCopyOf(b: Option<&[u8]>) -> Bytes {
+pub fn new_bytes_with_copy_of(b: Option<&[u8]>) -> Bytes {
     let Some(b) = b else { return Bytes(None) };
-    let mut bb = NewBytesCap(b.len());
+    let mut bb = new_bytes_cap(b.len());
     bb.0.as_mut().unwrap().extend_from_slice(b);
     bb
 }
@@ -208,18 +208,18 @@ pub struct Bytes(pub Option<Vec<u8>>);
 impl Bytes {
     // UnmarshalMsg deserializes b from the provided byte slice and returns the
     // remainder of bytes.
-    pub fn UnmarshalMsg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        if let Ok(bytes) = msgp_ReadNilBytes(bytes) {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        if let Ok(bytes) = msgp_read_nil_bytes(bytes) {
             if let Some(v) = self.0.take() {
-                PutByteBuffer(v);
+                put_byte_buffer(v);
             }
             self.0 = None;
             return Ok(bytes);
         }
-        let (val, bytes) = msgp_ReadBytesZC(bytes)?;
+        let (val, bytes) = msgp_read_bytes_zc(bytes)?;
         let mut b = match self.0.take() {
             Some(b) if b.capacity() >= val.len() => b,
-            cur => Self::replacementBuffer(cur, val.len()),
+            cur => Self::replacement_buffer(cur, val.len()),
         };
         b.clear();
         b.extend_from_slice(val);
@@ -228,44 +228,44 @@ impl Bytes {
     }
 
     // A buffer for `n` bytes to replace `cur`, which is too small.
-    fn replacementBuffer(cur: Option<Vec<u8>>, n: usize) -> Vec<u8> {
-        if cur.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) == 0 && n <= maxBufferSize {
-            return GetByteBufferCap(n);
+    fn replacement_buffer(cur: Option<Vec<u8>>, n: usize) -> Vec<u8> {
+        if cur.as_ref().map(std::vec::Vec::capacity).unwrap_or(0) == 0 && n <= MAX_BUFFER_SIZE {
+            return get_byte_buffer_cap(n);
         }
         if let Some(c) = cur {
-            PutByteBuffer(c);
+            put_byte_buffer(c);
         }
         Vec::with_capacity(n)
     }
 
     // MarshalMsg appends the bytes representation of b to the provided byte slice.
-    pub fn MarshalMsg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         match &self.0 {
-            None => Ok(msgp_AppendNil(bytes)),
-            Some(b) => Ok(msgp_AppendBytes(bytes, b)),
+            None => Ok(msgp_append_nil(bytes)),
+            Some(b) => Ok(msgp_append_bytes(bytes, b)),
         }
     }
 
     // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message.
-    pub fn Msgsize(&self) -> usize {
+    pub fn msgsize(&self) -> usize {
         match &self.0 {
-            None => msgp_NilSize,
-            Some(b) => msgp_ArrayHeaderSize + b.len(),
+            None => MSGP_NIL_SIZE,
+            Some(b) => MSGP_ARRAY_HEADER_SIZE + b.len(),
         }
     }
 
     // Recycle puts the Bytes back into the pool.
-    pub fn Recycle(&mut self) {
+    pub fn recycle(&mut self) {
         if let Some(mut b) = self.0.take() {
             b.truncate(0);
-            PutByteBuffer(b);
+            put_byte_buffer(b);
         }
     }
 }
 
 impl Recycler for Bytes {
-    fn Recycle(&mut self) {
-        Bytes::Recycle(self)
+    fn recycle(&mut self) {
+        Bytes::recycle(self)
     }
 }
 
@@ -274,17 +274,17 @@ impl Recycler for Bytes {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct URLValues(pub Option<HashMap<String, Vec<String>>>);
 
-pub(crate) static urlValuesPool: LazyLock<bpool::Pool<HashMap<String, Vec<String>>>> = LazyLock::new(|| {
-    bpool::Pool { New: Some(Box::new(|| HashMap::with_capacity(10))), ..Default::default() }
+pub(crate) static URL_VALUES_POOL: LazyLock<bpool::Pool<HashMap<String, Vec<String>>>> = LazyLock::new(|| {
+    bpool::Pool { new: Some(Box::new(|| HashMap::with_capacity(10))), ..Default::default() }
 });
 
 // NewURLValues returns a new URLValues.
-pub fn NewURLValues() -> URLValues {
-    URLValues(Some(urlValuesPool.Get()))
+pub fn new_url_values() -> URLValues {
+    URLValues(Some(URL_VALUES_POOL.get_value()))
 }
 
 // NewURLValuesWith returns a new URLValues with the provided content.
-pub fn NewURLValuesWith(values: HashMap<String, Vec<String>>) -> URLValues {
+pub fn new_url_values_with(values: HashMap<String, Vec<String>>) -> URLValues {
     URLValues(Some(values))
 }
 
@@ -292,7 +292,7 @@ impl URLValues {
     // Values returns the url.Values.
     // If u is nil, an empty url.Values is returned.
     // The values are a shallow copy of the underlying map.
-    pub fn Values(&self) -> url_Values {
+    pub fn get_all_values(&self) -> url_Values {
         match &self.0 {
             None => url_Values::default(),
             Some(m) => url_Values(m.clone()),
@@ -300,37 +300,37 @@ impl URLValues {
     }
 
     // Recycle the underlying map.
-    pub fn Recycle(&mut self) {
+    pub fn recycle(&mut self) {
         if let Some(mut val) = self.0.take() {
             val.clear();
-            urlValuesPool.Put(val);
+            URL_VALUES_POOL.put(val);
         }
     }
 
     // MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let empty = HashMap::new();
         let u = self.0.as_ref().unwrap_or(&empty);
         let mut o = b;
-        o.reserve(self.Msgsize());
-        o = msgp_AppendMapHeader(o, u.len() as u32);
+        o.reserve(self.msgsize());
+        o = msgp_append_map_header(o, u.len() as u32);
         for (zb0006, zb0007) in u.iter() {
-            o = msgp_AppendString(o, zb0006);
-            o = msgp_AppendArrayHeader(o, zb0007.len() as u32);
+            o = msgp_append_string(o, zb0006);
+            o = msgp_append_array_header(o, zb0007.len() as u32);
             for zb0008 in 0..zb0007.len() {
-                o = msgp_AppendString(o, &zb0007[zb0008]);
+                o = msgp_append_string(o, &zb0007[zb0008]);
             }
         }
         Ok(o)
     }
 
     // UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let mut bts = bts;
-        let (mut zb0004, rest) = msgp_ReadMapHeaderBytes(bts)?;
+        let (mut zb0004, rest) = msgp_read_map_header_bytes(bts)?;
         bts = rest;
         if self.0.is_none() {
-            self.0 = Some(urlValuesPool.Get());
+            self.0 = Some(URL_VALUES_POOL.get_value());
         }
         let u = self.0.as_mut().unwrap();
         if !u.is_empty() {
@@ -339,13 +339,13 @@ impl URLValues {
 
         while zb0004 > 0 {
             zb0004 -= 1;
-            let (zb0001, rest) = msgp_ReadStringBytes(bts)?;
+            let (zb0001, rest) = msgp_read_string_bytes(bts)?;
             bts = rest;
-            let (zb0005, rest) = msgp_ReadArrayHeaderBytes(bts).map_err(|e| anyhow!("{zb0001}: {e}"))?;
+            let (zb0005, rest) = msgp_read_array_header_bytes(bts).map_err(|e| anyhow!("{zb0001}: {e}"))?;
             bts = rest;
             let mut zb0002: Vec<String> = Vec::with_capacity(zb0005 as usize);
             for zb0003 in 0..zb0005 as usize {
-                let (s, rest) = msgp_ReadStringBytes(bts).map_err(|e| anyhow!("{zb0001}/{zb0003}: {e}"))?;
+                let (s, rest) = msgp_read_string_bytes(bts).map_err(|e| anyhow!("{zb0001}/{zb0003}: {e}"))?;
                 bts = rest;
                 zb0002.push(s);
             }
@@ -355,12 +355,12 @@ impl URLValues {
     }
 
     // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
-    pub fn Msgsize(&self) -> usize {
-        let mut s = msgp_MapHeaderSize;
+    pub fn msgsize(&self) -> usize {
+        let mut s = MSGP_MAP_HEADER_SIZE;
         if let Some(u) = &self.0 {
             for (zb0006, zb0007) in u.iter() {
-                s += msgp_StringPrefixSize + zb0006.len() + msgp_ArrayHeaderSize;
-                s += zb0007.iter().map(|zb0008| msgp_StringPrefixSize + zb0008.len()).sum::<usize>();
+                s += MSGP_STRING_PREFIX_SIZE + zb0006.len() + MSGP_ARRAY_HEADER_SIZE;
+                s += zb0007.iter().map(|zb0008| MSGP_STRING_PREFIX_SIZE + zb0008.len()).sum::<usize>();
             }
         }
         s
@@ -368,13 +368,13 @@ impl URLValues {
 }
 
 impl Recycler for URLValues {
-    fn Recycle(&mut self) {
-        URLValues::Recycle(self)
+    fn recycle(&mut self) {
+        URLValues::recycle(self)
     }
 }
 
 // JSONPool is a pool for JSON objects that unmarshal into T.
 pub struct JSONPool<T> {
     pub pool: PMutex<Vec<Box<T>>>, // sync.Pool
-    pub emptySz: usize,
+    pub empty_sz: usize,
 }

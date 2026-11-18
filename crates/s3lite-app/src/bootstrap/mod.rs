@@ -43,14 +43,14 @@ fn install_process_hooks() {
 
 /// The lower crates sit below the logger: hand each the sink it reports through.
 fn install_log_sinks(app: App) {
-    s3lite_rt::supervisor::set_log_sink(|msg| internal::logger::Error("%s", &[&msg]));
+    s3lite_rt::supervisor::set_log_sink(|msg| internal::logger::error("%s", &[&msg]));
     // s3lite-config cannot see the logger (it sits above it): hand it the "log once" sink.
     internal::config::install_hooks();
     // s3lite-http sits below the logger: hand its REST client the "log once" and event sinks.
-    s3lite_http::internal::rest::SetLogOnceHook(|ctx, subsystem, err, id| internal::logger::LogOnceIf(ctx, subsystem, err, id, &[]));
-    s3lite_http::internal::rest::SetLogEventHook(internal::logger::Event);
+    s3lite_http::internal::rest::set_log_once_hook(|ctx, subsystem, err, id| internal::logger::log_once_if(ctx, subsystem, err, id, &[]));
+    s3lite_http::internal::rest::set_log_event_hook(internal::logger::event);
     // s3lite-hash sits at the logger's rank: hand it the sink for its internal errors.
-    internal::hash::SetLogIfHook(|err| internal::logger::Error("%s", &[&format!("hash: {err:#}")]));
+    internal::hash::set_log_if_hook(|err| internal::logger::error("%s", &[&format!("hash: {err:#}")]));
     // s3lite-logger cannot see the HTTP layer: hand it the deployment ID, source IP and response statistics readers.
     internal::logger::install_hooks(&app.rt);
 }
@@ -66,30 +66,30 @@ fn run_package_inits(app: App) {
 /// internal/* packages (dependency order).
 fn init_internal_packages() {
     internal::jwt::init(); // internal/jwt/parser.go
-    let _ = &*internal::dsync::lockRetryMinInterval; // internal/dsync/drwmutex.go
-    let _ = &*internal::dsync::dsyncLog;
+    let _ = &*internal::dsync::LOCK_RETRY_MIN_INTERVAL; // internal/dsync/drwmutex.go
+    let _ = &*internal::dsync::DSYNC_LOG;
     internal::grid::init_handlers(); // internal/grid/handlers.go
     internal::handlers::init(); // internal/handlers/proxy.go
     internal::config::identity::openid::ecdsa_sha3_contrib::init(); // ecdsa-sha3_contrib.go
     internal::config::identity::openid::rsa_sha3_contrib::init(); // rsa-sha3_contrib.go
-    let _ = &*internal::s3select::parquetSupport; // internal/s3select/select.go
+    let _ = &*internal::s3select::PARQUET_SUPPORT; // internal/s3select/select.go
 }
 
 /// cmd package: init() of each file, in filename order.
 fn init_cmd_files(app: App) {
-    use s3lite_services::cmd::compressOpts;
-    use s3lite_types::cmd::xlVersionCurrent;
-    use s3lite_types::reloc::usage_cache::hashPathCutSet;
-    use s3lite_xl_storage::cmd::alignedBuf;
+    use s3lite_services::cmd::COMPRESS_OPTS;
+    use s3lite_types::cmd::XL_VERSION_CURRENT;
+    use s3lite_types::reloc::usage_cache::HASH_PATH_CUT_SET;
+    use s3lite_xl_storage::cmd::ALIGNED_BUF;
     use s3lite_services::cmd::{metrics, metrics_resource, metrics_v2};
     crate::cmd::common_main::init(app); // common-main.go
-    let _ = &*hashPathCutSet; // data-usage-cache.go
+    let _ = &*HASH_PATH_CUT_SET; // data-usage-cache.go
     // metacache-set.go: gob.Register -- not applicable in Rust.
     metrics_resource::init_metrics_resource(app); // metrics-resource.go
     metrics_v2::init_metrics_v2(app); // metrics-v2.go
     metrics::init_metrics(app); // metrics.go
-    let _ = &*compressOpts; // object-api-utils.go
+    let _ = &*COMPRESS_OPTS; // object-api-utils.go
     s3lite_xl_storage::cmd::os_instrumented::init(); // os-instrumented.go
-    let _ = &*xlVersionCurrent; // xl-storage-format-v2.go
-    let _ = &*alignedBuf; // xl-storage.go
+    let _ = &*XL_VERSION_CURRENT; // xl-storage-format-v2.go
+    let _ = &*ALIGNED_BUF; // xl-storage.go
 }

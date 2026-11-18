@@ -7,127 +7,127 @@ use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 
-pub(crate) const dummyRoleARN: &str = "dummy-internal";
+pub(crate) const DUMMY_ROLE_ARN: &str = "dummy-internal";
 
 type Failable<T> = std::result::Result<T, AdminErr>;
 
 /// The users of the access key lists, per config name.
 type OpenIDUsers = HashMap<String, HashMap<String, admin_types::OpenIDUserAccessKeys>>;
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // ListAccessKeysOpenIDBulk - GET /api/v1/openid/access-keys?listType=...[&configName=...|&allConfigs=true][&users=...|&all=true]
-    pub(crate) async fn ListAccessKeysOpenIDBulk(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn list_access_keys_open_id_bulk(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
-        if !self.app.iam.iam_sys.OpenIDConfig.read().Enabled {
-            return Err(c.fail(ErrAdminOpenIDNotEnabled));
+        if !self.app.iam.iam_sys.open_id_config.read().enabled {
+            return Err(c.fail(ERR_ADMIN_OPEN_ID_NOT_ENABLED));
         }
-        let userList = self.openidRequestedUsers(&c, &cred, owner).await?;
-        let kinds = accessKeyListKinds(&c.form("listType")).ok_or_else(|| c.fail_api(errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&anyhow!("invalid list type")))))?;
-        let allConfigs = c.form("allConfigs") == "true";
-        let cfgName = Some(c.form("configName")).filter(|n| !n.is_empty()).unwrap_or_else(|| admin_types::Default.to_string());
-        let (roleArnMap, mut cfgToUsersMap) = self.openidTargets(&c, allConfigs, &cfgName)?;
-        let accessKeys = c.or_fail(self.app.iam.iam_sys.ListAllAccessKeys(&c.ctx).await)?;
+        let user_list = self.openid_requested_users(&c, &cred, owner).await?;
+        let kinds = access_key_list_kinds(&c.form("listType")).ok_or_else(|| c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&anyhow!("invalid list type")))))?;
+        let all_configs = c.form("allConfigs") == "true";
+        let cfg_name = Some(c.form("configName")).filter(|n| !n.is_empty()).unwrap_or_else(|| admin_types::DEFAULT.to_string());
+        let (role_arn_map, mut cfg_to_users_map) = self.openid_targets(&c, all_configs, &cfg_name)?;
+        let access_keys = c.or_fail(self.app.iam.iam_sys.list_all_access_keys(&c.ctx).await)?;
         // skip the keys that are not of the type we want
-        for accessKey in accessKeys.iter().filter(|k| if k.IsServiceAccount() { kinds.1 } else { kinds.0 }) {
-            if let Some(matchingCfgName) = openidConfigOf(&self.app.iam.iam_sys, accessKey, &roleArnMap) {
-                self.addOpenIDKey(&mut cfgToUsersMap, &matchingCfgName, accessKey, &userList);
+        for access_key in access_keys.iter().filter(|k| if k.is_service_account() { kinds.1 } else { kinds.0 }) {
+            if let Some(matching_cfg_name) = openid_config_of(&self.app.iam.iam_sys, access_key, &role_arn_map) {
+                self.add_open_id_key(&mut cfg_to_users_map, &matching_cfg_name, access_key, &user_list);
             }
         }
-        c.ok_json(&openidResponse(cfgToUsersMap))
+        c.ok_json(&openid_response(cfg_to_users_map))
     }
 
     /// The users the request lists the keys of (the caller alone without any), after the checks of what the caller may list.
-    async fn openidRequestedUsers(&self, c: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<Vec<String>> {
-        let mut userList = c.r.form_values("users");
-        let isAll = c.form("all") == "true";
+    async fn openid_requested_users(&self, c: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<Vec<String>> {
+        let mut user_list = c.r.form_values("users");
+        let is_all = c.form("all") == "true";
         // This should be checked on client side, so return generic error
-        if isAll && !userList.is_empty() {
-            return Err(c.fail(ErrInvalidRequest));
+        if is_all && !user_list.is_empty() {
+            return Err(c.fail(ERR_INVALID_REQUEST));
         }
-        let mut selfOnly = !isAll && userList.is_empty();
-        if isAll {
+        let mut self_only = !is_all && user_list.is_empty();
+        if is_all {
             // Empty user list and not self, list access keys for all users
-            if !c.is_allowed(c.args(cred, owner, policy::ListUsersAdminAction)).await {
-                return Err(c.fail(ErrAccessDenied));
+            if !c.is_allowed(c.args(cred, owner, policy::LIST_USERS_ADMIN_ACTION)).await {
+                return Err(c.fail(ERR_ACCESS_DENIED));
             }
-        } else if userList.len() == 1 && userList[0] == cred.ParentUser {
-            selfOnly = true;
+        } else if user_list.len() == 1 && user_list[0] == cred.parent_user {
+            self_only = true;
         }
-        let mut args = c.args(cred, owner, policy::ListServiceAccountsAdminAction);
-        args.DenyOnly = selfOnly;
+        let mut args = c.args(cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
+        args.deny_only = self_only;
         if !c.is_allowed(args).await {
-            return Err(c.fail(ErrAccessDenied));
+            return Err(c.fail(ERR_ACCESS_DENIED));
         }
-        if selfOnly && userList.is_empty() {
-            userList.push(parent_or_self(cred).to_string());
+        if self_only && user_list.is_empty() {
+            user_list.push(parent_or_self(cred).to_string());
         }
-        Ok(userList)
+        Ok(user_list)
     }
 
     /// The role ARN (the dummy one for a claim-based provider) to the name of each config asked for, and the empty user lists.
-    fn openidTargets(&self, c: &AdminCall, allConfigs: bool, cfgName: &str) -> Failable<(HashMap<String, String>, OpenIDUsers)> {
+    fn openid_targets(&self, c: &AdminCall, all_configs: bool, cfg_name: &str) -> Failable<(HashMap<String, String>, OpenIDUsers)> {
         let s = self.app.cfg.server_config.read().clone().unwrap_or_default();
-        let configs = c.or_fail(self.app.iam.iam_sys.OpenIDConfig.read().GetConfigList(&s))?;
-        let mut roleArnMap = HashMap::new();
-        let mut cfgToUsersMap = HashMap::new();
-        for config in configs.iter().filter(|config| allConfigs || cfgName == config.Name) {
-            let arn = Some(config.RoleARN.clone()).filter(|arn| !arn.is_empty()).unwrap_or_else(|| dummyRoleARN.to_string());
-            roleArnMap.insert(arn, config.Name.clone());
-            cfgToUsersMap.insert(config.Name.clone(), HashMap::new());
+        let configs = c.or_fail(self.app.iam.iam_sys.open_id_config.read().get_config_list(&s))?;
+        let mut role_arn_map = HashMap::new();
+        let mut cfg_to_users_map = HashMap::new();
+        for config in configs.iter().filter(|config| all_configs || cfg_name == config.name) {
+            let arn = Some(config.role_arn.clone()).filter(|arn| !arn.is_empty()).unwrap_or_else(|| DUMMY_ROLE_ARN.to_string());
+            role_arn_map.insert(arn, config.name.clone());
+            cfg_to_users_map.insert(config.name.clone(), HashMap::new());
         }
-        if roleArnMap.is_empty() {
-            return Err(c.fail(ErrAdminNoSuchConfigTarget));
+        if role_arn_map.is_empty() {
+            return Err(c.fail(ERR_ADMIN_NO_SUCH_CONFIG_TARGET));
         }
-        Ok((roleArnMap, cfgToUsersMap))
+        Ok((role_arn_map, cfg_to_users_map))
     }
 
     /// Adds the access key to its user of the config, unless the request names other users.
-    fn addOpenIDKey(&self, cfgToUsersMap: &mut OpenIDUsers, cfgName: &str, accessKey: &auth::Credentials, userList: &[String]) {
-        let openid = self.app.iam.iam_sys.OpenIDConfig.read();
-        let claim = |name: String| if name.is_empty() { String::new() } else { accessKey.Claims.get(&name).and_then(|v| v.as_str()).unwrap_or_default().to_string() };
-        let id = claim(openid.GetUserIDClaim(cfgName));
-        if !userList.is_empty() && !userList.contains(&accessKey.ParentUser) && !userList.contains(&id) {
+    fn add_open_id_key(&self, cfg_to_users_map: &mut OpenIDUsers, cfg_name: &str, access_key: &auth::Credentials, user_list: &[String]) {
+        let openid = self.app.iam.iam_sys.open_id_config.read();
+        let claim = |name: String| if name.is_empty() { String::new() } else { access_key.claims.get(&name).and_then(|v| v.as_str()).unwrap_or_default().to_string() };
+        let id = claim(openid.get_user_id_claim(cfg_name));
+        if !user_list.is_empty() && !user_list.contains(&access_key.parent_user) && !user_list.contains(&id) {
             return; // skip if not in the user list
         }
-        let user = cfgToUsersMap.entry(cfgName.to_string()).or_default().entry(accessKey.ParentUser.clone()).or_insert_with(|| admin_types::OpenIDUserAccessKeys {
-            SrvAccessKey: accessKey.ParentUser.clone(),
-            ID: id.clone(),
-            ReadableName: claim(openid.GetUserReadableClaim(cfgName)),
+        let user = cfg_to_users_map.entry(cfg_name.to_string()).or_default().entry(access_key.parent_user.clone()).or_insert_with(|| admin_types::OpenIDUserAccessKeys {
+            srv_access_key: access_key.parent_user.clone(),
+            id: id.clone(),
+            readable_name: claim(openid.get_user_readable_claim(cfg_name)),
             ..Default::default()
         });
-        let info = accessKeyInfo(accessKey);
-        if accessKey.IsServiceAccount() {
-            user.ServiceAccounts.push(info);
+        let info = access_key_info(access_key);
+        if access_key.is_service_account() {
+            user.service_accounts.push(info);
         } else {
-            user.STSKeys.push(info);
+            user.sts_keys.push(info);
         }
     }
 }
 
 /// The name of the config an access key belongs to: OpenID access keys have a sub claim, and a role ARN or a policy claim
 /// (claim-based providers are under the dummy ARN).
-fn openidConfigOf(iam: &IAMSys, accessKey: &auth::Credentials, roleArnMap: &HashMap<String, String>) -> Option<String> {
-    if !accessKey.Claims.contains_key(subClaim) {
+fn openid_config_of(iam: &IAMSys, access_key: &auth::Credentials, role_arn_map: &HashMap<String, String>) -> Option<String> {
+    if !access_key.claims.contains_key(SUB_CLAIM) {
         return None;
     }
-    let arn = match accessKey.Claims.get(roleArnClaim).and_then(|v| v.as_str()) {
+    let arn = match access_key.claims.get(ROLE_ARN_CLAIM).and_then(|v| v.as_str()) {
         Some(arn) => arn.to_string(),
-        None if accessKey.Claims.contains_key(&iam.iamPolicyClaimNameOpenID()) => dummyRoleARN.to_string(),
+        None if access_key.claims.contains_key(&iam.iam_policy_claim_name_open_id()) => DUMMY_ROLE_ARN.to_string(),
         None => return None,
     };
-    roleArnMap.get(&arn).cloned()
+    role_arn_map.get(&arn).cloned()
 }
 
 /// The configs with their users, both sorted by name.
-fn openidResponse(cfgToUsersMap: OpenIDUsers) -> Vec<admin_types::ListAccessKeysOpenIDResp> {
-    let mut resp: Vec<_> = cfgToUsersMap
+fn openid_response(cfg_to_users_map: OpenIDUsers) -> Vec<admin_types::ListAccessKeysOpenIDResp> {
+    let mut resp: Vec<_> = cfg_to_users_map
         .into_iter()
-        .map(|(ConfigName, usersMap)| {
-            let mut Users: Vec<_> = usersMap.into_values().collect();
-            Users.sort_by(|a, b| a.SrvAccessKey.cmp(&b.SrvAccessKey));
-            admin_types::ListAccessKeysOpenIDResp { ConfigName, Users }
+        .map(|(config_name, users_map)| {
+            let mut users: Vec<_> = users_map.into_values().collect();
+            users.sort_by(|a, b| a.srv_access_key.cmp(&b.srv_access_key));
+            admin_types::ListAccessKeysOpenIDResp { config_name, users }
         })
         .collect();
-    resp.sort_by(|a, b| a.ConfigName.cmp(&b.ConfigName));
+    resp.sort_by(|a, b| a.config_name.cmp(&b.config_name));
     resp
 }

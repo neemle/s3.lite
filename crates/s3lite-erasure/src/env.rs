@@ -20,7 +20,7 @@ use s3lite_types::cmd::*;
 pub trait EngineHost: Send + Sync + 'static {
     /// `globalDriveConfig.GetMaxTimeout()`: the per-call drive operation timeout.
     fn drive_max_timeout(&self) -> Duration {
-        drive::Config::default().GetMaxTimeout()
+        drive::Config::default().get_max_timeout()
     }
     /// The system directory of this deployment (`.s3lite.sys` unless `S3LITE_SYS_DIR` says otherwise); the default is
     /// the standard name.
@@ -42,24 +42,24 @@ pub trait EngineHost: Send + Sync + 'static {
     /// Engine hook (`healingTracker.save`): persists the healing tracker of a freshly formatted drive (and publishes
     /// it to the background heal state). The tracker store belongs to the heal service, so the default host
     /// fails the save.
-    async fn save_healing_tracker(&self, _ctx: &Ctx, _tracker: &mut healingTracker) -> Result<()> {
+    async fn save_healing_tracker(&self, _ctx: &Ctx, _tracker: &mut HealingTracker) -> Result<()> {
         Err(anyhow!("healing tracker store is not installed"))
     }
     /// Engine hook (`newStorageAPI`): opens the drive behind `endpoint`, the local drive (`xlStorage` plus the disk-id
     /// wrapper) or the remote one (grid storage client). The engine cannot link either adapter (sibling crates), so
     /// the root builds the drive. The default host cannot open a drive.
-    fn new_storage_api(&self, _endpoint: Endpoint, _opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
+    fn new_storage_api(&self, _endpoint: Endpoint, _opts: StorageOpts) -> Result<Arc<dyn StorageAPI>> {
         Err(anyhow!("storage adapters are not installed"))
     }
 }
 
 /// Options of [`EngineHost::new_storage_api`] (`storageOpts`).
 #[derive(Clone, Debug, Default)]
-pub struct storageOpts {
+pub struct StorageOpts {
     /// Clear the temporary area of a local drive on open.
-    pub cleanUp: bool,
+    pub clean_up: bool,
     /// Run the background health check of the drive.
-    pub healthCheck: bool,
+    pub health_check: bool,
 }
 
 /// The host of a library user or a test: every method is the pre-start default.

@@ -6,82 +6,82 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub(crate) const healthDrivesOfflineCount: &str = "drives_offline_count";
-pub(crate) const healthDrivesOnlineCount: &str = "drives_online_count";
-pub(crate) const healthDrivesCount: &str = "drives_count";
+pub(crate) const HEALTH_DRIVES_OFFLINE_COUNT: &str = "drives_offline_count";
+pub(crate) const HEALTH_DRIVES_ONLINE_COUNT: &str = "drives_online_count";
+pub(crate) const HEALTH_DRIVES_COUNT: &str = "drives_count";
 
-pub(crate) static healthDrivesOfflineCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(healthDrivesOfflineCount, "Count of offline drives in the cluster", &[])
+pub(crate) static HEALTH_DRIVES_OFFLINE_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(HEALTH_DRIVES_OFFLINE_COUNT, "Count of offline drives in the cluster", &[])
 });
-pub(crate) static healthDrivesOnlineCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(healthDrivesOnlineCount, "Count of online drives in the cluster", &[])
+pub(crate) static HEALTH_DRIVES_ONLINE_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(HEALTH_DRIVES_ONLINE_COUNT, "Count of online drives in the cluster", &[])
 });
-pub(crate) static healthDrivesCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(healthDrivesCount, "Count of all drives in the cluster", &[])
+pub(crate) static HEALTH_DRIVES_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(HEALTH_DRIVES_COUNT, "Count of all drives in the cluster", &[])
 });
 
 /// loadClusterHealthDriveMetrics - `MetricsLoaderFn` for cluster storage drive metrics
 /// such as online, offline and total drives.
-pub(crate) fn loadClusterHealthDriveMetrics(_ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    let clusterDriveMetrics = c.clusterDriveMetrics.Get().unwrap_or_default();
+pub(crate) fn load_cluster_health_drive_metrics(_ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
+    let cluster_drive_metrics = c.cluster_drive_metrics.get_value().unwrap_or_default();
 
-    m.Set(healthDrivesOfflineCount, clusterDriveMetrics.offlineDrives as f64, &[]);
-    m.Set(healthDrivesOnlineCount, clusterDriveMetrics.onlineDrives as f64, &[]);
-    m.Set(healthDrivesCount, clusterDriveMetrics.totalDrives as f64, &[]);
+    m.set(HEALTH_DRIVES_OFFLINE_COUNT, cluster_drive_metrics.offline_drives as f64, &[]);
+    m.set(HEALTH_DRIVES_ONLINE_COUNT, cluster_drive_metrics.online_drives as f64, &[]);
+    m.set(HEALTH_DRIVES_COUNT, cluster_drive_metrics.total_drives as f64, &[]);
 
     Ok(())
 }
 
-pub(crate) const healthNodesOfflineCount: &str = "nodes_offline_count";
-pub(crate) const healthNodesOnlineCount: &str = "nodes_online_count";
+pub(crate) const HEALTH_NODES_OFFLINE_COUNT: &str = "nodes_offline_count";
+pub(crate) const HEALTH_NODES_ONLINE_COUNT: &str = "nodes_online_count";
 
-pub(crate) static healthNodesOfflineCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(healthNodesOfflineCount, "Count of offline nodes in the cluster", &[])
+pub(crate) static HEALTH_NODES_OFFLINE_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(HEALTH_NODES_OFFLINE_COUNT, "Count of offline nodes in the cluster", &[])
 });
-pub(crate) static healthNodesOnlineCountMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(healthNodesOnlineCount, "Count of online nodes in the cluster", &[])
+pub(crate) static HEALTH_NODES_ONLINE_COUNT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(HEALTH_NODES_ONLINE_COUNT, "Count of online nodes in the cluster", &[])
 });
 
 /// loadClusterHealthNodeMetrics - `MetricsLoaderFn` for cluster health node
 /// metrics.
-pub(crate) fn loadClusterHealthNodeMetrics(_ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    let nodesUpDown = c.nodesUpDown.Get().unwrap_or_default();
+pub(crate) fn load_cluster_health_node_metrics(_ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
+    let nodes_up_down = c.nodes_up_down.get_value().unwrap_or_default();
 
-    m.Set(healthNodesOfflineCount, nodesUpDown.Offline as f64, &[]);
-    m.Set(healthNodesOnlineCount, nodesUpDown.Online as f64, &[]);
+    m.set(HEALTH_NODES_OFFLINE_COUNT, nodes_up_down.offline as f64, &[]);
+    m.set(HEALTH_NODES_ONLINE_COUNT, nodes_up_down.online as f64, &[]);
 
     Ok(())
 }
 
-pub(crate) const healthCapacityRawTotalBytes: &str = "capacity_raw_total_bytes";
-pub(crate) const healthCapacityRawFreeBytes: &str = "capacity_raw_free_bytes";
-pub(crate) const healthCapacityUsableTotalBytes: &str = "capacity_usable_total_bytes";
-pub(crate) const healthCapacityUsableFreeBytes: &str = "capacity_usable_free_bytes";
+pub(crate) const HEALTH_CAPACITY_RAW_TOTAL_BYTES: &str = "capacity_raw_total_bytes";
+pub(crate) const HEALTH_CAPACITY_RAW_FREE_BYTES: &str = "capacity_raw_free_bytes";
+pub(crate) const HEALTH_CAPACITY_USABLE_TOTAL_BYTES: &str = "capacity_usable_total_bytes";
+pub(crate) const HEALTH_CAPACITY_USABLE_FREE_BYTES: &str = "capacity_usable_free_bytes";
 
-pub(crate) static healthCapacityRawTotalBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(healthCapacityRawTotalBytes, "Total cluster raw storage capacity in bytes", &[])
+pub(crate) static HEALTH_CAPACITY_RAW_TOTAL_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(HEALTH_CAPACITY_RAW_TOTAL_BYTES, "Total cluster raw storage capacity in bytes", &[])
 });
-pub(crate) static healthCapacityRawFreeBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(healthCapacityRawFreeBytes, "Total cluster raw storage free in bytes", &[])
+pub(crate) static HEALTH_CAPACITY_RAW_FREE_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(HEALTH_CAPACITY_RAW_FREE_BYTES, "Total cluster raw storage free in bytes", &[])
 });
-pub(crate) static healthCapacityUsableTotalBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(healthCapacityUsableTotalBytes, "Total cluster usable storage capacity in bytes", &[])
+pub(crate) static HEALTH_CAPACITY_USABLE_TOTAL_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(HEALTH_CAPACITY_USABLE_TOTAL_BYTES, "Total cluster usable storage capacity in bytes", &[])
 });
-pub(crate) static healthCapacityUsableFreeBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(healthCapacityUsableFreeBytes, "Total cluster usable storage free in bytes", &[])
+pub(crate) static HEALTH_CAPACITY_USABLE_FREE_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(HEALTH_CAPACITY_USABLE_FREE_BYTES, "Total cluster usable storage free in bytes", &[])
 });
 
 /// loadClusterHealthCapacityMetrics - `MetricsLoaderFn` for cluster storage
 /// capacity metrics.
-pub(crate) fn loadClusterHealthCapacityMetrics(_ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    let clusterDriveMetrics = c.clusterDriveMetrics.Get().unwrap_or_default();
+pub(crate) fn load_cluster_health_capacity_metrics(_ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
+    let cluster_drive_metrics = c.cluster_drive_metrics.get_value().unwrap_or_default();
 
-    let storageInfo = clusterDriveMetrics.storageInfo;
+    let storage_info = cluster_drive_metrics.storage_info;
 
-    m.Set(healthCapacityRawTotalBytes, GetTotalCapacity(&storageInfo.Disks) as f64, &[]);
-    m.Set(healthCapacityRawFreeBytes, GetTotalCapacityFree(&storageInfo.Disks) as f64, &[]);
-    m.Set(healthCapacityUsableTotalBytes, GetTotalUsableCapacity(&storageInfo.Disks, &storageInfo) as f64, &[]);
-    m.Set(healthCapacityUsableFreeBytes, GetTotalUsableCapacityFree(&storageInfo.Disks, &storageInfo) as f64, &[]);
+    m.set(HEALTH_CAPACITY_RAW_TOTAL_BYTES, get_total_capacity(&storage_info.disks) as f64, &[]);
+    m.set(HEALTH_CAPACITY_RAW_FREE_BYTES, get_total_capacity_free(&storage_info.disks) as f64, &[]);
+    m.set(HEALTH_CAPACITY_USABLE_TOTAL_BYTES, get_total_usable_capacity(&storage_info.disks, &storage_info) as f64, &[]);
+    m.set(HEALTH_CAPACITY_USABLE_FREE_BYTES, get_total_usable_capacity_free(&storage_info.disks, &storage_info) as f64, &[]);
 
     Ok(())
 }

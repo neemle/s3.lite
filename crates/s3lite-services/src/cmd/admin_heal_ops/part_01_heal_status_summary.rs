@@ -9,110 +9,111 @@ use parking_lot::RwLock as RWMutex;
 use super::*;
 
 // healStatusSummary - overall short summary of a healing sequence
-pub(crate) type healStatusSummary = String;
+pub(crate) type HealStatusSummary = String;
 
 // healStatusSummary constants
-pub(crate) const healNotStartedStatus: &str = "not started";
-pub(crate) const healRunningStatus: &str = "running";
-pub(crate) const healStoppedStatus: &str = "stopped";
-pub(crate) const healFinishedStatus: &str = "finished";
+pub(crate) const HEAL_NOT_STARTED_STATUS: &str = "not started";
+pub(crate) const HEAL_RUNNING_STATUS: &str = "running";
+pub(crate) const HEAL_STOPPED_STATUS: &str = "stopped";
+pub(crate) const HEAL_FINISHED_STATUS: &str = "finished";
 
 // a heal sequence with this many un-consumed heal result
 // items blocks until heal-status consumption resumes or is
 // aborted due to timeout.
-pub(crate) const maxUnconsumedHealResultItems: usize = 1000;
+pub(crate) const MAX_UNCONSUMED_HEAL_RESULT_ITEMS: usize = 1000;
 
 // if no heal-results are consumed (via the heal-status API)
 // for this timeout duration, the heal sequence is aborted.
-pub(crate) const healUnconsumedTimeout: Duration = Duration::from_secs(24 * 60 * 60);
+pub(crate) const HEAL_UNCONSUMED_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
 
 // time-duration to keep heal sequence state after it
 // completes.
-pub(crate) const keepHealSeqStateDuration: Duration = Duration::from_secs(60 * 10);
+pub(crate) const KEEP_HEAL_SEQ_STATE_DURATION: Duration = Duration::from_secs(60 * 10);
 
 // nopHeal is a no operating healing action to
 // wait for the current healing operation to finish
-pub(crate) const nopHeal: &str = "";
+pub(crate) const NOP_HEAL: &str = "";
 
-pub(crate) fn errFnHealFromAPIErr(ctx: &Ctx, err: Error) -> Error {
-    let apiErr = toAdminAPIErr(ctx, err);
-    anyhow!("Heal internal error: {}: {}", apiErr.Code, apiErr.Description)
+pub(crate) fn err_fn_heal_from_api_err(ctx: &Ctx, err: Error) -> Error {
+    let api_err = to_admin_api_err(ctx, err);
+    anyhow!("Heal internal error: {}: {}", api_err.code, api_err.description)
 }
 
 // TODO(port): errors.Is -- sentinel errors are compared by message (see PORTING.md)
-pub(super) fn errors_Is_(err: &Error, target: &Error) -> bool {
+pub(super) fn errors_is_(err: &Error, target: &Error) -> bool {
     err.to_string() == target.to_string()
 }
 
 // healSequenceStatus - accumulated status of the heal sequence
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct healSequenceStatus {
+#[serde(rename = "healSequenceStatus")]
+pub struct HealSequenceStatus {
     // summary and detail for failures
     #[serde(rename = "Summary")]
-    pub Summary: healStatusSummary,
+    pub summary: HealStatusSummary,
     #[serde(rename = "Detail", default, skip_serializing_if = "String::is_empty")]
-    pub FailureDetail: String,
+    pub failure_detail: String,
     #[serde(rename = "StartTime")]
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
 
     // settings for the heal sequence
     #[serde(rename = "Settings")]
-    pub HealSettings: admin_types::HealOpts,
+    pub heal_settings: admin_types::HealOpts,
 
     // slice of available heal result records
     #[serde(rename = "Items")]
-    pub Items: Vec<admin_types::HealResultItem>,
+    pub items: Vec<admin_types::HealResultItem>,
 }
 
 // structure to hold state of all heal sequences in server memory
-pub struct allHealState {
+pub struct AllHealState {
     // Go embeds a sync.RWMutex next to the fields; the guarded fields are folded into the lock here.
-    pub(crate) RWMutex: RWMutex<allHealStateData>,
+    pub(crate) rw_mutex: RWMutex<AllHealStateData>,
 }
 
 // state guarded by the embedded sync.RWMutex of allHealState
-pub(crate) struct allHealStateData {
+pub(crate) struct AllHealStateData {
     // map of heal path to heal sequence
-    pub healSeqMap: HashMap<String, Arc<healSequence>>, // Indexed by endpoint
+    pub heal_seq_map: HashMap<String, Arc<HealSequence>>, // Indexed by endpoint
     // keep track of the healing status of disks in the memory
     //   false: the disk needs to be healed but no healing routine is started
     //    true: the disk is currently healing
-    pub healLocalDisks: HashMap<Endpoint, bool>,
-    pub healStatus: HashMap<String, healingTracker>, // Indexed by disk ID
+    pub heal_local_disks: HashMap<Endpoint, bool>,
+    pub heal_status: HashMap<String, HealingTracker>, // Indexed by disk ID
 }
 
 // newHealState - initialize global heal state management
-pub(crate) fn newHealState(ctx: Ctx, cleanup: bool) -> Arc<allHealState> {
-    let hstate = Arc::new(allHealState {
-        RWMutex: RWMutex::new(allHealStateData {
-            healSeqMap: HashMap::new(),
-            healLocalDisks: HashMap::new(),
-            healStatus: HashMap::new(),
+pub(crate) fn new_heal_state(ctx: Ctx, cleanup: bool) -> Arc<AllHealState> {
+    let hstate = Arc::new(AllHealState {
+        rw_mutex: RWMutex::new(AllHealStateData {
+            heal_seq_map: HashMap::new(),
+            heal_local_disks: HashMap::new(),
+            heal_status: HashMap::new(),
         }),
     });
     if cleanup {
         let (hs, token) = (hstate.clone(), ctx.to_token());
         spawn_supervised("heal sequences cleanup", token, move || {
             let (hs, ctx) = (hs.clone(), ctx.clone());
-            async move { hs.periodicHealSeqsClean(ctx).await }
+            async move { hs.periodic_heal_seqs_clean(ctx).await }
         });
     }
     hstate
 }
 
-impl allHealState {
-    pub(crate) fn popHealLocalDisks(&self, healLocalDisks: &[Endpoint]) {
-        let mut ahs = self.RWMutex.write();
+impl AllHealState {
+    pub(crate) fn pop_heal_local_disks(&self, heal_local_disks: &[Endpoint]) {
+        let mut ahs = self.rw_mutex.write();
 
-        for ep in healLocalDisks {
-            ahs.healLocalDisks.remove(ep);
+        for ep in heal_local_disks {
+            ahs.heal_local_disks.remove(ep);
         }
-        let ids: Vec<String> = ahs.healStatus.keys().cloned().collect();
+        let ids: Vec<String> = ahs.heal_status.keys().cloned().collect();
         for id in ids {
-            let disk = &ahs.healStatus[&id];
-            for ep in healLocalDisks {
-                if disk.Endpoint == ep.String() {
-                    ahs.healStatus.remove(&id);
+            let disk = &ahs.heal_status[&id];
+            for ep in heal_local_disks {
+                if disk.endpoint == ep.string() {
+                    ahs.heal_status.remove(&id);
                     break;
                 }
             }
@@ -120,27 +121,27 @@ impl allHealState {
     }
 
     // updateHealStatus will update the heal status.
-    pub(crate) fn updateHealStatus(&self, tracker: &healingTracker) {
-        let mut ahs = self.RWMutex.write();
+    pub(crate) fn update_heal_status(&self, tracker: &HealingTracker) {
+        let mut ahs = self.rw_mutex.write();
 
         let _rg = tracker.mu.read();
         let mut t = tracker.clone();
-        t.QueuedBuckets = tracker.QueuedBuckets.clone();
-        t.HealedBuckets = tracker.HealedBuckets.clone();
-        ahs.healStatus.insert(tracker.ID.clone(), t);
+        t.queued_buckets = tracker.queued_buckets.clone();
+        t.healed_buckets = tracker.healed_buckets.clone();
+        ahs.heal_status.insert(tracker.id.clone(), t);
     }
 }
 
 // Sort by zone, set and disk index
-pub(crate) fn sortDisks(disks: &mut Vec<admin_types::Disk>) {
+pub(crate) fn sort_disks(disks: &mut Vec<admin_types::Disk>) {
     disks.sort_by(|a, b| {
-        if a.PoolIndex != b.PoolIndex {
-            return a.PoolIndex.cmp(&b.PoolIndex);
+        if a.pool_index != b.pool_index {
+            return a.pool_index.cmp(&b.pool_index);
         }
-        if a.SetIndex != b.SetIndex {
-            return a.SetIndex.cmp(&b.SetIndex);
+        if a.set_index != b.set_index {
+            return a.set_index.cmp(&b.set_index);
         }
-        a.DiskIndex.cmp(&b.DiskIndex)
+        a.disk_index.cmp(&b.disk_index)
     });
 }
 

@@ -5,97 +5,97 @@ use crate::prelude::*;
 use crate::internal::logger;
 use crate::pkg::sync::errgroup;
 
-impl erasureObjects {
+impl ErasureObjects {
 
-    pub(crate) async fn getObjectWithFileInfo(&self, bucket: &str, object: &str, startOffset: i64, mut length: i64, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), fi: &FileInfo, metaArr: Vec<FileInfo>, onlineDisks: Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
+    pub(crate) async fn get_object_with_file_info(&self, bucket: &str, object: &str, start_offset: i64, mut length: i64, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), fi: &FileInfo, meta_arr: Vec<FileInfo>, online_disks: Vec<Option<Arc<dyn StorageAPI>>>) -> Result<()> {
         // Reorder online disks based on erasure distribution order.
         // Reorder parts metadata based on erasure distribution order.
-        let (onlineDisks, metaArr) = shuffleDisksAndPartsMetadataByIndex(&onlineDisks, &metaArr, fi);
+        let (online_disks, meta_arr) = shuffle_disks_and_parts_metadata_by_index(&online_disks, &meta_arr, fi);
 
         // For negative length read everything.
         if length < 0 {
-            length = fi.Size - startOffset;
+            length = fi.size - start_offset;
         }
 
         // Reply back invalid range if the input offset and length fall out of range.
-        if startOffset > fi.Size || startOffset + length > fi.Size {
-            return Err(InvalidRange { OffsetBegin: startOffset, OffsetEnd: length, ResourceSize: fi.Size }.into());
+        if start_offset > fi.size || start_offset + length > fi.size {
+            return Err(InvalidRange { offset_begin: start_offset, offset_end: length, resource_size: fi.size }.into());
         }
 
         // Get start part index and offset.
-        let Ok((mut partIndex, mut partOffset)) = fi.ObjectToPartOffset(&GlobalContext, startOffset) else {
+        let Ok((mut part_index, mut part_offset)) = fi.object_to_part_offset(&GLOBAL_CONTEXT, start_offset) else {
             return Err(InvalidRange {
-                OffsetBegin: startOffset,
-                OffsetEnd: length,
-                ResourceSize: fi.Size,
+                offset_begin: start_offset,
+                offset_end: length,
+                resource_size: fi.size,
             }
             .into());
         };
 
         // Calculate endOffset according to length
-        let mut endOffset = startOffset;
+        let mut end_offset = start_offset;
         if length > 0 {
-            endOffset += length - 1;
+            end_offset += length - 1;
         }
 
         // Get last part index to read given length.
-        let Ok((lastPartIndex, _)) = fi.ObjectToPartOffset(&GlobalContext, endOffset) else {
+        let Ok((last_part_index, _)) = fi.object_to_part_offset(&GLOBAL_CONTEXT, end_offset) else {
             return Err(InvalidRange {
-                OffsetBegin: startOffset,
-                OffsetEnd: length,
-                ResourceSize: fi.Size,
+                offset_begin: start_offset,
+                offset_end: length,
+                resource_size: fi.size,
             }
             .into());
         };
 
-        let mut totalBytesRead: i64 = 0;
-        let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
+        let mut total_bytes_read: i64 = 0;
+        let erasure = match new_erasure(&GLOBAL_CONTEXT, fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
             Ok(e) => e,
-            Err(err) => return Err(toObjectErr(err, &[bucket, object])),
+            Err(err) => return Err(to_object_err(err, &[bucket, object])),
         };
 
-        let healOnce = std::sync::Once::new();
+        let heal_once = std::sync::Once::new();
 
-        while partIndex <= lastPartIndex {
-            if length == totalBytesRead {
+        while part_index <= last_part_index {
+            if length == total_bytes_read {
                 break;
             }
 
-            let partNumber = fi.Parts[partIndex as usize].Number;
+            let part_number = fi.parts[part_index as usize].number;
 
             // Save the current part name and size.
-            let partSize = fi.Parts[partIndex as usize].Size;
+            let part_size = fi.parts[part_index as usize].size;
 
-            let mut partLength = partSize - partOffset;
+            let mut part_length = part_size - part_offset;
             // partLength should be adjusted so that we don't write more data than what was requested.
-            if partLength > (length - totalBytesRead) {
-                partLength = length - totalBytesRead;
+            if part_length > (length - total_bytes_read) {
+                part_length = length - total_bytes_read;
             }
 
-            let tillOffset = erasure.ShardFileOffset(partOffset, partLength, partSize);
+            let till_offset = erasure.shard_file_offset(part_offset, part_length, part_size);
             // Get the checksums of the current part.
-            let mut readers: Vec<Option<ReaderAtShared>> = (0..onlineDisks.len()).map(|_| None).collect();
-            let mut prefer: Vec<bool> = vec![false; onlineDisks.len()];
-            for (index, disk) in onlineDisks.iter().enumerate() {
+            let mut readers: Vec<Option<ReaderAtShared>> = (0..online_disks.len()).map(|_| None).collect();
+            let mut prefer: Vec<bool> = vec![false; online_disks.len()];
+            for (index, disk) in online_disks.iter().enumerate() {
                 let Some(disk) = disk else { // disk == OfflineDisk
                     continue;
                 };
-                if !metaArr[index].IsValid() {
+                if !meta_arr[index].is_valid() {
                     continue;
                 }
-                if !metaArr[index].Erasure.Equal(&fi.Erasure) {
+                if !meta_arr[index].erasure.equal(&fi.erasure) {
                     continue;
                 }
-                let checksumInfo = metaArr[index].Erasure.GetChecksumInfo(partNumber as i64);
-                let partPath = pathJoin(&[object, &metaArr[index].DataDir, &format!("part.{partNumber}")]);
-                readers[index] = Some(Arc::new(tokio::sync::Mutex::new(newBitrotReader(disk.clone(), metaArr[index].Data.clone().unwrap_or_default(), bucket, &partPath, tillOffset,
-                    checksumInfo.Algorithm, checksumInfo.Hash, erasure.ShardSize()))));
+                let checksum_info = meta_arr[index].erasure.get_checksum_info(part_number as i64);
+                let part_path = path_join(&[object, &meta_arr[index].data_dir, &format!("part.{part_number}")]);
+                readers[index] = Some(Arc::new(tokio::sync::Mutex::new(new_bitrot_reader(disk.clone(), meta_arr[index].data.clone().unwrap_or_default(), bucket, &part_path, till_offset,
+                    checksum_info.algorithm, checksum_info.hash, erasure.shard_size()))));
 
                 // Prefer local disks
-                prefer[index] = disk.Hostname() == "";
+                prefer[index] = disk.hostname() == "";
             }
 
-            let (written, derr) = erasure.Decode(&GlobalContext, writer, readers.clone(), partOffset, partLength, partSize, &prefer).await;
+            let (written, derr) = erasure.decode_value(&GLOBAL_CONTEXT, writer, readers.clone(), part_offset, part_length, part_size, &prefer).await;
             // Note: we should not be defer'ing the following closeBitrotReaders() call as
             // we are inside a for loop i.e if we use defer, we would accumulate a lot of open files by the time
             // we return from this function.
@@ -109,19 +109,19 @@ impl erasureObjects {
                 // by the client, but we still see an error - this would mean
                 // that we have some parts or data blocks missing or corrupted
                 // - attempt a heal to successfully heal them for future calls.
-                if written == partLength {
+                if written == part_length {
                     let e = err.as_ref().unwrap();
                     if s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt) {
-                        let bitrotScan = s3lite_errkit::has(e, &StorageError::FileCorrupt);
-                        healOnce.call_once(|| {
-                            self.deps.heal.addPartialOp(PartialOperation {
-                                Bucket: bucket.to_string(),
-                                Object: object.to_string(),
-                                VersionID: fi.VersionID.clone(),
-                                Queued: Timestamp::now(),
-                                SetIndex: self.setIndex as isize,
-                                PoolIndex: self.poolIndex as isize,
-                                BitrotScan: bitrotScan,
+                        let bitrot_scan = s3lite_errkit::has(e, &StorageError::FileCorrupt);
+                        heal_once.call_once(|| {
+                            self.deps.heal.add_partial_op(PartialOperation {
+                                bucket: bucket.to_string(),
+                                object: object.to_string(),
+                                version_id: fi.version_id.clone(),
+                                queued: Timestamp::now(),
+                                set_index: self.set_index as isize,
+                                pool_index: self.pool_index as isize,
+                                bitrot_scan: bitrot_scan,
                                 ..Default::default()
                             });
                         });
@@ -133,73 +133,73 @@ impl erasureObjects {
                     }
                 }
                 if let Some(err) = err {
-                    return Err(toObjectErr(err, &[bucket, object]));
+                    return Err(to_object_err(err, &[bucket, object]));
                 }
             }
             // Track total bytes read from disk and written to the client.
-            totalBytesRead += partLength;
+            total_bytes_read += part_length;
             // partOffset will be valid only for the first part, hence reset it to 0 for
             // the remaining parts.
-            partOffset = 0;
+            part_offset = 0;
 
-            partIndex += 1;
+            part_index += 1;
         } // End of read all parts loop.
         // Return success.
         Ok(())
     }
 
     // GetObjectInfo - reads object metadata and replies back ObjectInfo.
-    pub async fn GetObjectInfo(&self, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        let (objInfo, err) = self.GetObjectInfoFull(bucket, object, opts).await;
+    pub async fn get_object_info(&self, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        let (obj_info, err) = self.get_object_info_full(bucket, object, opts).await;
         match err {
-            Some(e) => Err(withObjectInfo(objInfo, e)), // Go returns (objInfo, err)
-            None => Ok(objInfo),
+            Some(e) => Err(with_object_info(obj_info, e)), // Go returns (objInfo, err)
+            None => Ok(obj_info),
         }
     }
 
     // GetObjectInfoFull - like Go's GetObjectInfo, returns the ObjectInfo together with the error.
-    pub(crate) async fn GetObjectInfoFull(&self, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, Option<Error>) {
-        if !opts.NoAuditLog {
-            auditObjectErasureSet(&GlobalContext, "GetObjectInfo", object, self);
+    pub(crate) async fn get_object_info_full(&self, bucket: &str, object: &str, opts: ObjectOptions) -> (ObjectInfo, Option<Error>) {
+        if !opts.no_audit_log {
+            audit_object_erasure_set(&GLOBAL_CONTEXT, "GetObjectInfo", object, self);
         }
 
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.NoLock {
+        if !opts.no_lock {
             // Lock the object before reading.
-            let lk = self.NewNSLock(bucket, object);
-            let lkctx = match lk.GetRLock(&GlobalContext, &self.deps.operation_timeout).await {
+            let lk = self.new_ns_lock(bucket, object);
+            let lkctx = match lk.get_r_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await {
                 Ok(c) => c,
                 Err(e) => return (ObjectInfo::default(), Some(e)),
             };
             held = Some((lk, lkctx)); // defer lk.RUnlock(lkctx)
         }
 
-        let res = self.getObjectInfoFull(bucket, object, &opts).await;
+        let res = self.read_object_info_with_error(bucket, object, &opts).await;
         if let Some((lk, lkctx)) = held {
-            lk.RUnlock(lkctx);
+            lk.r_unlock(lkctx);
         }
         res
     }
 }
 
-pub(crate) fn auditDanglingObjectDeletion(rt: &RuntimeState, bucket: &str, object: &str, versionID: &str, tags: &HashMap<String, String>) {
-    if logger::AuditTargets().is_empty() {
+pub(crate) fn audit_dangling_object_deletion(rt: &RuntimeState, bucket: &str, object: &str, version_id: &str, tags: &HashMap<String, String>) {
+    if logger::audit_targets().is_empty() {
         return;
     }
 
     let opts = AuditLogOptions {
-        Event: "DeleteDanglingObject".to_string(),
-        Bucket: bucket.to_string(),
-        Object: object.to_string(),
-        VersionID: versionID.to_string(),
-        Tags: tags.clone(),
+        event: "DeleteDanglingObject".to_string(),
+        bucket: bucket.to_string(),
+        object: object.to_string(),
+        version_id: version_id.to_string(),
+        tags: tags.clone(),
         ..Default::default()
     };
 
-    auditLogInternal(rt, &GlobalContext, opts);
+    audit_log_internal(rt, &GLOBAL_CONTEXT, opts);
 }
 
-pub(crate) fn joinErrs(errs: &Vec<Option<Error>>) -> String {
+pub(crate) fn join_errs(errs: &Vec<Option<Error>>) -> String {
     let mut s = String::new();
     for i in 0..errs.len() {
         if !s.is_empty() {
@@ -213,32 +213,32 @@ pub(crate) fn joinErrs(errs: &Vec<Option<Error>>) -> String {
     s
 }
 
-impl erasureObjects {
-    pub(crate) async fn deleteIfDangling(&self, bucket: &str, object: &str, metaArr: &Vec<FileInfo>, errs: &Vec<Option<Error>>, dataErrsByPart: Option<&HashMap<i32, Vec<i32>>>, opts: &ObjectOptions) -> Result<FileInfo> {
+impl ErasureObjects {
+    pub(crate) async fn delete_if_dangling(&self, bucket: &str, object: &str, meta_arr: &Vec<FileInfo>, errs: &Vec<Option<Error>>, data_errs_by_part: Option<&HashMap<i32, Vec<i32>>>, opts: &ObjectOptions) -> Result<FileInfo> {
         // Restore and restored-copy cleanup must preserve the version on read
         // failure, including lookups and failure cleanup that reread metadata.
-        if opts.Transition.ExpireRestored || opts.Transition.RestoreRequest.is_some() {
+        if opts.transition.expire_restored || opts.transition.restore_request.is_some() {
             return Err(anyhow::Error::new(ErasureError::ReadQuorum));
         }
-        let dataErrsUsize: HashMap<usize, Vec<i32>> = dataErrsByPart.map_or_default(|d| d.iter().map(|(k, v)| (*k as usize, v.clone())).collect());
-        let (m, ok) = isObjectDangling(metaArr, errs, &dataErrsUsize);
+        let data_errs_usize: HashMap<usize, Vec<i32>> = data_errs_by_part.map_or_default(|d| d.iter().map(|(k, v)| (*k as usize, v.clone())).collect());
+        let (m, ok) = is_object_dangling(meta_arr, errs, &data_errs_usize);
         if !ok {
             // We only come here if we cannot figure out if the object
             // can be deleted safely, in such a scenario return ReadQuorum error.
             return Err(anyhow::Error::new(ErasureError::ReadQuorum));
         }
         let mut tags: HashMap<String, String> = HashMap::with_capacity(16);
-        tags.insert("set".to_string(), self.setIndex.to_string());
-        tags.insert("pool".to_string(), self.poolIndex.to_string());
-        tags.insert("merrs".to_string(), joinErrs(errs));
-        tags.insert("derrs".to_string(), format!("{dataErrsByPart:?}"));
-        if m.IsValid() {
-            tags.insert("sz".to_string(), m.Size.to_string());
-            tags.insert("mt".to_string(), m.ModTime.to_iso8601_basic());
-            tags.insert("d:p".to_string(), format!("{}:{}", m.Erasure.DataBlocks, m.Erasure.ParityBlocks));
+        tags.insert("set".to_string(), self.set_index.to_string());
+        tags.insert("pool".to_string(), self.pool_index.to_string());
+        tags.insert("merrs".to_string(), join_errs(errs));
+        tags.insert("derrs".to_string(), format!("{data_errs_by_part:?}"));
+        if m.is_valid() {
+            tags.insert("sz".to_string(), m.size.to_string());
+            tags.insert("mt".to_string(), m.mod_time.to_iso8601_basic());
+            tags.insert("d:p".to_string(), format!("{}:{}", m.erasure.data_blocks, m.erasure.parity_blocks));
         } else {
             tags.insert("invalid".to_string(), "1".to_string());
-            tags.insert("d:p".to_string(), format!("{}:{}", self.setDriveCount - self.defaultParityCount, self.defaultParityCount));
+            tags.insert("d:p".to_string(), format!("{}:{}", self.set_drive_count - self.default_parity_count, self.default_parity_count));
         }
 
         // count the number of offline disks
@@ -247,9 +247,9 @@ impl erasureObjects {
             let mut found = false;
             if errs[i].as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::DiskNotFound)) {
                 found = true;
-            } else if let Some(d) = dataErrsByPart {
+            } else if let Some(d) = data_errs_by_part {
                 for (p, _) in d.iter() {
-                    if d[p][i] == checkPartDiskNotFound {
+                    if d[p][i] == CHECK_PART_DISK_NOT_FOUND {
                         found = true;
                         break;
                     }
@@ -272,67 +272,67 @@ impl erasureObjects {
         // defer auditDanglingObjectDeletion(...) is emulated at the end of the function (tags is mutated below).
 
         let mut fi = FileInfo {
-            VersionID: m.VersionID.clone(),
+            version_id: m.version_id.clone(),
             ..Default::default()
         };
-        if !opts.VersionID.is_empty() {
-            fi.VersionID = opts.VersionID.clone();
+        if !opts.version_id.is_empty() {
+            fi.version_id = opts.version_id.clone();
         }
-        fi.SetTierFreeVersionID(&mustGetUUID());
-        let disks = self.getDisks();
-        let g = errgroup::WithNErrs(disks.len());
+        fi.set_tier_free_version_id(&must_get_uuid());
+        let disks = self.get_disks();
+        let g = errgroup::with_n_errs(disks.len());
         for index in 0..disks.len() {
             let disk = disks[index].clone();
             let (bucket, object, fi) = (bucket.to_string(), object.to_string(), fi.clone());
-            g.Go(async move {
+            g.go(async move {
                 let Some(disk) = disk else {
                     return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
-                disk.DeleteVersion(&GlobalContext, StoragePath::new(bucket, object), fi, DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions::default() }).await
+                disk.delete_version(&GLOBAL_CONTEXT, StoragePath::new(bucket, object), fi, DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions::default() }).await
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
-            let errStr: String;
+        for (index, err) in g.wait().await.iter().enumerate() {
+            let err_str: String;
             if let Some(err) = err {
-                errStr = err.to_string();
+                err_str = err.to_string();
             } else {
-                errStr = "<nil>".to_string();
+                err_str = "<nil>".to_string();
             }
-            tags.insert(format!("ddisk-{index}"), errStr);
+            tags.insert(format!("ddisk-{index}"), err_str);
         }
 
-        auditDanglingObjectDeletion(&self.deps.rt, bucket, object, &m.VersionID, &tags);
+        audit_dangling_object_deletion(&self.deps.rt, bucket, object, &m.version_id, &tags);
         Ok(m)
     }
 }
 
-pub(crate) fn fileInfoFromRaw(ri: &RawFileInfo, bucket: &str, object: &str, readData: bool, inclFreeVers: bool) -> Result<FileInfo> {
-    getFileInfo(ri.Buf.as_deref().unwrap_or(&[]), bucket, object, "", fileInfoOpts {
-        Data: readData,
-        InclFreeVersions: inclFreeVers,
+pub(crate) fn file_info_from_raw(ri: &RawFileInfo, bucket: &str, object: &str, read_data: bool, incl_free_vers: bool) -> Result<FileInfo> {
+    get_file_info(ri.buf.as_deref().unwrap_or(&[]), bucket, object, "", FileInfoOpts {
+        data: read_data,
+        incl_free_versions: incl_free_vers,
         ..Default::default()
     })
 }
 
-pub(crate) async fn readAllRawFileInfo(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, readData: bool) -> (Vec<RawFileInfo>, Vec<Option<Error>>) {
-    let rawFileInfos: Arc<Mutex<Vec<RawFileInfo>>> = Arc::new(Mutex::new(vec![RawFileInfo::default(); disks.len()]));
-    let g = errgroup::WithNErrs(disks.len());
+pub(crate) async fn read_all_raw_file_info(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, object: &str, read_data: bool) -> (Vec<RawFileInfo>, Vec<Option<Error>>) {
+    let raw_file_infos: Arc<Mutex<Vec<RawFileInfo>>> = Arc::new(Mutex::new(vec![RawFileInfo::default(); disks.len()]));
+    let g = errgroup::with_n_errs(disks.len());
     for index in 0..disks.len() {
         let disk = disks[index].clone();
-        let rawFileInfos = rawFileInfos.clone();
+        let raw_file_infos = raw_file_infos.clone();
         let (bucket, object) = (bucket.to_string(), object.to_string());
-        g.Go(async move {
+        g.go(async move {
             let Some(disk) = disk else {
                 return Err(anyhow::Error::new(StorageError::DiskNotFound));
             };
-            let rf = disk.ReadXL(&GlobalContext, bucket, object, readData).await?;
-            rawFileInfos.lock().unwrap()[index] = rf;
+            let rf = disk.read_xl(&GLOBAL_CONTEXT, bucket, object, read_data).await?;
+            raw_file_infos.lock().unwrap()[index] = rf;
             Ok(())
         }, index);
     }
 
-    let errs = g.Wait().await;
-    let rawFileInfos = rawFileInfos.lock().unwrap().clone();
-    (rawFileInfos, errs)
+    let errs = g.wait().await;
+    let raw_file_infos = raw_file_infos.lock().unwrap().clone();
+    (raw_file_infos, errs)
 }

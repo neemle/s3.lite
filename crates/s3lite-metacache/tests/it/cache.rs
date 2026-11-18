@@ -1,7 +1,7 @@
 //! Cache lifecycle: status transitions of one cache entry, retention rules, the per-bucket index (find, update, cleanup,
 //! delete), the process manager (buckets, trash) and the remote state check. Disk deletes go through the fake env.
 use super::common::*;
-use s3lite_metacache::cmd::metacache::metacache;
+use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_metacache::cmd::*;
 use s3lite_metacache::MetacachePeerRef;
 use std::sync::atomic::Ordering;
@@ -13,16 +13,16 @@ fn ago(secs: i64) -> s3lite_time::Timestamp {
     s3lite_time::Timestamp::from_secs_nanos(now - secs, 0)
 }
 
-fn started(id: &str, bucket: &str) -> metacache {
+fn started(id: &str, bucket: &str) -> Metacache {
     env();
-    metacache {
+    Metacache {
         id: id.to_string(),
         bucket: bucket.to_string(),
-        status: scanStateStarted,
+        status: SCAN_STATE_STARTED,
         started: ago(0),
-        lastHandout: ago(0),
-        lastUpdate: ago(0),
-        dataVersion: metacacheStreamVersion,
+        last_handout: ago(0),
+        last_update: ago(0),
+        data_version: METACACHE_STREAM_VERSION,
         ..Default::default()
     }
 }
@@ -35,12 +35,12 @@ fn deleted_for(bucket: &str) -> Vec<String> {
 #[test]
 fn the_scan_constants_keep_their_values() {
     env();
-    assert_eq!((scanStateNone, scanStateStarted, scanStateSuccess, scanStateError), (0, 1, 2, 3));
-    assert_eq!(metacacheMaxRunningAge, Duration::from_mins(1));
-    assert_eq!(metacacheMaxClientWait, Duration::from_secs(180));
-    assert_eq!(metacacheBlockSize, 5000);
-    assert_eq!(metacacheMaxEntries, 5000);
-    assert!(!metacacheSharePrefix);
+    assert_eq!((SCAN_STATE_NONE, SCAN_STATE_STARTED, SCAN_STATE_SUCCESS, SCAN_STATE_ERROR), (0, 1, 2, 3));
+    assert_eq!(METACACHE_MAX_RUNNING_AGE, Duration::from_mins(1));
+    assert_eq!(METACACHE_MAX_CLIENT_WAIT, Duration::from_secs(180));
+    assert_eq!(METACACHE_BLOCK_SIZE, 5000);
+    assert_eq!(METACACHE_MAX_ENTRIES, 5000);
+    assert!(!METACACHE_SHARE_PREFIX);
 }
 
 #[test]
@@ -49,9 +49,9 @@ fn a_started_cache_that_receives_success_ends() {
     let mut c = started("i", "b");
     assert!(!c.finished());
     let mut u = started("i", "b");
-    u.status = scanStateSuccess;
+    u.status = SCAN_STATE_SUCCESS;
     c.update(u);
-    assert_eq!(c.status, scanStateSuccess);
+    assert_eq!(c.status, SCAN_STATE_SUCCESS);
     assert!(c.finished(), "the end time is set when a running scan succeeds");
 }
 
@@ -59,12 +59,12 @@ fn a_started_cache_that_receives_success_ends() {
 fn an_update_cannot_reopen_a_finished_scan() {
     env();
     let mut c = started("i", "b");
-    c.status = scanStateSuccess;
+    c.status = SCAN_STATE_SUCCESS;
     c.ended = ago(5);
     let mut u = started("i", "b");
-    u.status = scanStateStarted;
+    u.status = SCAN_STATE_STARTED;
     c.update(u);
-    assert_eq!(c.status, scanStateSuccess, "only a started scan takes over a new status");
+    assert_eq!(c.status, SCAN_STATE_SUCCESS, "only a started scan takes over a new status");
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn the_first_error_is_kept_and_turns_the_scan_into_an_error() {
     u.error = "disk gone".to_string();
     c.update(u);
     assert_eq!(c.error, "disk gone");
-    assert_eq!(c.status, scanStateError);
+    assert_eq!(c.status, SCAN_STATE_ERROR);
     assert!(c.finished(), "an errored scan has ended");
 
     let mut u2 = started("i", "b");
@@ -89,20 +89,20 @@ fn an_error_status_from_the_owner_is_taken_over() {
     env();
     let mut c = started("i", "b");
     let mut u = started("i", "b");
-    u.status = scanStateError;
+    u.status = SCAN_STATE_ERROR;
     c.update(u);
-    assert_eq!(c.status, scanStateError);
+    assert_eq!(c.status, SCAN_STATE_ERROR);
 }
 
 #[test]
 fn a_client_that_was_not_seen_for_three_minutes_drops_the_scan() {
     env();
     let mut c = started("i", "b");
-    c.lastHandout = ago(4 * 60);
+    c.last_handout = ago(4 * 60);
     let mut u = started("i", "b");
-    u.lastHandout = ago(5 * 60); // not newer than ours: the hand-out time stays
+    u.last_handout = ago(5 * 60); // not newer than ours: the hand-out time stays
     c.update(u);
-    assert_eq!(c.status, scanStateError);
+    assert_eq!(c.status, SCAN_STATE_ERROR);
     assert_eq!(c.error, "client not seen");
 }
 
@@ -110,20 +110,20 @@ fn a_client_that_was_not_seen_for_three_minutes_drops_the_scan() {
 fn the_hand_out_time_moves_forward_but_never_past_now() {
     env();
     let mut c = started("i", "b");
-    c.lastHandout = ago(100);
+    c.last_handout = ago(100);
     let mut u = started("i", "b");
-    u.lastHandout = ago(10);
-    u.lastUpdate = ago(10);
+    u.last_handout = ago(10);
+    u.last_update = ago(10);
     c.update(u);
-    assert!(c.lastHandout.is_after(ago(30)), "moved to the newer hand-out (its last update time)");
+    assert!(c.last_handout.is_after(ago(30)), "moved to the newer hand-out (its last update time)");
 
     let mut c = started("i", "b");
-    c.lastHandout = ago(10);
+    c.last_handout = ago(10);
     let mut u = started("i", "b");
-    u.lastHandout = ago(100);
-    u.lastUpdate = ago(100);
+    u.last_handout = ago(100);
+    u.last_update = ago(100);
     c.update(u);
-    assert!(!c.lastHandout.is_before(ago(30)), "an older hand-out never moves it back");
+    assert!(!c.last_handout.is_before(ago(30)), "an older hand-out never moves it back");
 }
 
 #[test]
@@ -131,87 +131,87 @@ fn file_not_found_is_sticky() {
     env();
     let mut c = started("i", "b");
     let mut u = started("i", "b");
-    u.fileNotFound = true;
+    u.file_not_found = true;
     c.update(u);
-    assert!(c.fileNotFound);
+    assert!(c.file_not_found);
     c.update(started("i", "b"));
-    assert!(c.fileNotFound);
+    assert!(c.file_not_found);
 }
 
 #[test]
 fn retention_follows_age_state_and_the_pinned_error_rule() {
     env();
-    let keep = |c: &metacache| c.worthKeeping();
+    let keep = |c: &Metacache| c.worth_keeping();
 
     // a running scan that has not reported for over a minute is dropped
     let mut stale = started("i", "b");
-    stale.lastUpdate = ago(2 * 60);
+    stale.last_update = ago(2 * 60);
     assert!(!keep(&stale));
     // a running scan that reported lately is kept
     assert!(keep(&started("i", "b")));
 
     // a finished cache is kept for 15 minutes after its last hand-out
     let mut done = started("i", "b");
-    done.status = scanStateSuccess;
+    done.status = SCAN_STATE_SUCCESS;
     done.ended = ago(10);
-    done.lastHandout = ago(14 * 60);
+    done.last_handout = ago(14 * 60);
     assert!(keep(&done));
-    done.lastHandout = ago(16 * 60);
+    done.last_handout = ago(16 * 60);
     assert!(!keep(&done));
 
     // pinned (same in Go): the "remove failed listings after 5 minutes" rule is inverted. A finished failed cache that was
     // updated within five minutes is dropped at once, and one older than five minutes is kept.
     let mut failed = started("i", "b");
-    failed.status = scanStateError;
+    failed.status = SCAN_STATE_ERROR;
     failed.ended = ago(1);
-    failed.lastUpdate = ago(10);
+    failed.last_update = ago(10);
     assert!(!keep(&failed), "a fresh failure is not worth keeping");
-    failed.lastUpdate = ago(6 * 60);
+    failed.last_update = ago(6 * 60);
     assert!(keep(&failed), "an old failure is kept");
     let mut none = failed;
-    none.status = scanStateNone;
+    none.status = SCAN_STATE_NONE;
     assert!(keep(&none));
 }
 
 #[tokio::test]
 async fn find_cache_returns_a_status_none_cache_unless_asked_to_create() {
     env();
-    let b = newBucketMetacache("fc-a", false, host()).await;
+    let b = new_bucket_metacache("fc-a", false, host()).await;
     let mut o = opts("fc-a");
-    o.ID = "id1".to_string();
-    let c = b.findCache(o.clone());
-    assert_eq!((c.id.as_str(), c.status), ("id1", scanStateNone));
+    o.id = "id1".to_string();
+    let c = b.find_cache(o.clone());
+    assert_eq!((c.id.as_str(), c.status), ("id1", SCAN_STATE_NONE));
     assert!(b.mu.read().caches.is_empty(), "nothing is stored");
 
-    o.Create = true;
-    o.BaseDir = "dir/".to_string();
-    let created = b.findCache(o.clone());
-    assert_eq!(created.status, scanStateStarted);
+    o.create = true;
+    o.base_dir = "dir/".to_string();
+    let created = b.find_cache(o.clone());
+    assert_eq!(created.status, SCAN_STATE_STARTED);
     assert_eq!(created.root, "dir/");
     {
         let g = b.mu.read();
         assert!(g.caches.contains_key("id1"));
-        assert_eq!(g.cachesRoot.get("dir/").map(std::vec::Vec::as_slice), Some(&["id1".to_string()][..]));
+        assert_eq!(g.caches_root.get("dir/").map(std::vec::Vec::as_slice), Some(&["id1".to_string()][..]));
         assert!(g.updated, "the index is dirty");
     }
 
     // an existing id is returned as is, with its hand-out time refreshed
-    let before = b.mu.read().caches["id1"].lastHandout;
-    o.Create = false;
-    let again = b.findCache(o);
-    assert_eq!(again.status, scanStateStarted);
-    assert!(!again.lastHandout.is_before(before));
-    assert_eq!(b.mu.read().cachesRoot["dir/"].len(), 1, "no second root entry");
+    let before = b.mu.read().caches["id1"].last_handout;
+    o.create = false;
+    let again = b.find_cache(o);
+    assert_eq!(again.status, SCAN_STATE_STARTED);
+    assert!(!again.last_handout.is_before(before));
+    assert_eq!(b.mu.read().caches_root["dir/"].len(), 1, "no second root entry");
 }
 
 #[tokio::test]
 async fn find_cache_for_another_bucket_returns_an_empty_cache() {
     env();
-    let b = newBucketMetacache("fc-b", false, host()).await;
+    let b = new_bucket_metacache("fc-b", false, host()).await;
     let mut o = opts("other-bucket");
-    o.ID = "x".to_string();
-    o.Create = true;
-    let c = b.findCache(o);
+    o.id = "x".to_string();
+    o.create = true;
+    let c = b.find_cache(o);
     assert_eq!(c.id, "");
     assert!(b.mu.read().caches.is_empty());
 }
@@ -219,94 +219,94 @@ async fn find_cache_for_another_bucket_returns_an_empty_cache() {
 #[tokio::test]
 async fn update_cache_entry_merges_into_a_known_cache_and_refuses_an_unknown_one() {
     env();
-    let b = newBucketMetacache("uc", false, host()).await;
+    let b = new_bucket_metacache("uc", false, host()).await;
     let mut o = opts("uc");
-    o.ID = "i1".to_string();
-    o.Create = true;
-    b.findCache(o);
+    o.id = "i1".to_string();
+    o.create = true;
+    b.find_cache(o);
     let mut u = started("i1", "uc");
-    u.status = scanStateSuccess;
-    let merged = b.updateCacheEntry(u).unwrap();
-    assert_eq!(merged.status, scanStateSuccess);
-    assert_eq!(b.mu.read().caches["i1"].status, scanStateSuccess, "stored");
+    u.status = SCAN_STATE_SUCCESS;
+    let merged = b.update_cache_entry(u).unwrap();
+    assert_eq!(merged.status, SCAN_STATE_SUCCESS);
+    assert_eq!(b.mu.read().caches["i1"].status, SCAN_STATE_SUCCESS, "stored");
 
-    let e = b.updateCacheEntry(started("unknown", "uc")).err().expect("unknown cache");
+    let e = b.update_cache_entry(started("unknown", "uc")).err().expect("unknown cache");
     assert!(format!("{e:#}").to_lowercase().contains("not found"), "{e:#}");
 }
 
 #[tokio::test]
 async fn clone_caches_returns_copies_that_do_not_alias_the_index() {
     env();
-    let b = newBucketMetacache("cl", false, host()).await;
+    let b = new_bucket_metacache("cl", false, host()).await;
     let mut o = opts("cl");
-    o.ID = "i".to_string();
-    o.Create = true;
-    o.BaseDir = "r/".to_string();
-    b.findCache(o);
-    let (mut caches, mut roots) = b.cloneCaches();
+    o.id = "i".to_string();
+    o.create = true;
+    o.base_dir = "r/".to_string();
+    b.find_cache(o);
+    let (mut caches, mut roots) = b.clone_caches();
     caches.clear();
     roots.clear();
     assert_eq!(b.mu.read().caches.len(), 1);
-    assert_eq!(b.mu.read().cachesRoot.len(), 1);
+    assert_eq!(b.mu.read().caches_root.len(), 1);
 }
 
 #[tokio::test]
 async fn delete_cache_forgets_the_cache_and_deletes_its_blocks() {
     env();
-    let b = newBucketMetacache("dc", false, host()).await;
+    let b = new_bucket_metacache("dc", false, host()).await;
     let mut o = opts("dc");
-    o.ID = "gone".to_string();
-    o.Create = true;
-    o.BaseDir = "r/".to_string();
-    b.findCache(o);
-    b.deleteCache("gone").await;
+    o.id = "gone".to_string();
+    o.create = true;
+    o.base_dir = "r/".to_string();
+    b.find_cache(o);
+    b.delete_cache("gone").await;
     {
         let g = b.mu.read();
         assert!(g.caches.is_empty());
-        assert!(g.cachesRoot["r/"].is_empty(), "the root index no longer lists it");
+        assert!(g.caches_root["r/"].is_empty(), "the root index no longer lists it");
     }
-    assert_eq!(deleted_for("dc"), [metacachePrefixForID("dc", "gone")]);
+    assert_eq!(deleted_for("dc"), [metacache_prefix_for_id("dc", "gone")]);
 
     let n = deleted_for("dc").len();
-    b.deleteCache("never-existed").await;
+    b.delete_cache("never-existed").await;
     assert_eq!(deleted_for("dc").len(), n, "an unknown id deletes nothing");
 }
 
 #[tokio::test]
 async fn delete_all_empties_the_index_and_deletes_the_bucket_cache_prefix() {
     env();
-    let b = newBucketMetacache("da", false, host()).await;
+    let b = new_bucket_metacache("da", false, host()).await;
     for id in ["a", "b"] {
         let mut o = opts("da");
-        o.ID = id.to_string();
-        o.Create = true;
-        b.findCache(o);
+        o.id = id.to_string();
+        o.create = true;
+        b.find_cache(o);
     }
-    b.deleteAll().await;
+    b.delete_all().await;
     assert!(b.mu.read().caches.is_empty());
-    assert!(b.mu.read().cachesRoot.is_empty());
+    assert!(b.mu.read().caches_root.is_empty());
     assert!(b.mu.read().updated);
-    assert_eq!(deleted_for("da"), [metacachePrefixForID("da", "/")]);
+    assert_eq!(deleted_for("da"), [metacache_prefix_for_id("da", "/")]);
 }
 
 #[tokio::test]
 async fn a_new_bucket_index_with_cleanup_wipes_the_old_blocks() {
     env();
-    newBucketMetacache("nb-wipe", true, host()).await;
-    assert_eq!(deleted_for("nb-wipe"), [metacachePrefixForID("nb-wipe", "/")]);
-    newBucketMetacache("nb-keep", false, host()).await;
+    new_bucket_metacache("nb-wipe", true, host()).await;
+    assert_eq!(deleted_for("nb-wipe"), [metacache_prefix_for_id("nb-wipe", "/")]);
+    new_bucket_metacache("nb-keep", false, host()).await;
     assert!(deleted_for("nb-keep").is_empty());
 }
 
 #[tokio::test]
 async fn cleanup_removes_caches_that_are_not_worth_keeping_or_do_not_belong() {
     env();
-    let b = newBucketMetacache("cu", false, host()).await;
+    let b = new_bucket_metacache("cu", false, host()).await;
     {
         let mut g = b.mu.write();
         g.caches.insert("fresh".to_string(), started("fresh", "cu"));
         let mut stale = started("stale", "cu");
-        stale.lastUpdate = ago(5 * 60);
+        stale.last_update = ago(5 * 60);
         g.caches.insert("stale".to_string(), stale);
         g.caches.insert("key".to_string(), started("other-id", "cu"));
         g.caches.insert("foreign".to_string(), started("foreign", "cu-foreign"));
@@ -324,20 +324,20 @@ async fn cleanup_above_the_entry_limit_drops_the_newest_of_the_idle_caches_pinne
     env();
     // pinned (same in Go): the list is sorted oldest first and the tail past the limit is examined, so the entries that are
     // removed are the MOST recently handed out ones among those idle for over three minutes, and the oldest are kept.
-    let b = newBucketMetacache("lim", false, host()).await;
-    let total = metacacheMaxEntries + 2;
+    let b = new_bucket_metacache("lim", false, host()).await;
+    let total = METACACHE_MAX_ENTRIES + 2;
     {
         let mut g = b.mu.write();
         for i in 0..total {
             let id = format!("c{i:05}");
             let mut c = started(&id, "lim");
-            c.lastHandout = ago(10 * 60 - i as i64 / 100); // all idle > 3 min; larger i = more recent
+            c.last_handout = ago(10 * 60 - i as i64 / 100); // all idle > 3 min; larger i = more recent
             g.caches.insert(id, c);
         }
     }
     b.cleanup().await;
     let left = b.mu.read().caches.len();
-    assert_eq!(left, metacacheMaxEntries as usize);
+    assert_eq!(left, METACACHE_MAX_ENTRIES as usize);
     assert!(b.mu.read().caches.contains_key("c00000"), "the oldest hand-out is kept");
     assert!(!b.mu.read().caches.contains_key(&format!("c{:05}", total - 1)), "the newest hand-out is removed");
     assert!(!b.mu.read().caches.contains_key(&format!("c{:05}", total - 2)));
@@ -347,12 +347,12 @@ async fn cleanup_above_the_entry_limit_drops_the_newest_of_the_idle_caches_pinne
 async fn the_manager_hands_out_one_index_per_bucket_and_wipes_old_blocks_once() {
     env();
     let m = manager().clone();
-    let a = m.getBucket(&ctx(), "mg-one").await;
-    let a2 = m.getBucket(&ctx(), "mg-one").await;
+    let a = m.get_bucket(&ctx(), "mg-one").await;
+    let a2 = m.get_bucket(&ctx(), "mg-one").await;
     assert!(Arc::ptr_eq(&a, &a2));
     assert_eq!(a.bucket, "mg-one");
-    assert_eq!(deleted_for("mg-one"), [metacachePrefixForID("mg-one", "/")], "cleanup ran when the index was created, not on the second get");
-    let b = m.getBucket(&ctx(), "mg-two").await;
+    assert_eq!(deleted_for("mg-one"), [metacache_prefix_for_id("mg-one", "/")], "cleanup ran when the index was created, not on the second get");
+    let b = m.get_bucket(&ctx(), "mg-two").await;
     assert!(!Arc::ptr_eq(&a, &b));
 }
 
@@ -360,49 +360,49 @@ async fn the_manager_hands_out_one_index_per_bucket_and_wipes_old_blocks_once() 
 async fn the_manager_routes_updates_to_the_bucket_and_refuses_unknown_buckets() {
     env();
     let m = manager().clone();
-    let e = m.updateCacheEntry(started("x", "mg-unknown")).await.err().expect("unknown bucket");
+    let e = m.update_cache_entry(started("x", "mg-unknown")).await.err().expect("unknown bucket");
     assert!(format!("{e:#}").to_lowercase().contains("not found"), "{e:#}");
 
-    let b = m.getBucket(&ctx(), "mg-upd").await;
+    let b = m.get_bucket(&ctx(), "mg-upd").await;
     let mut o = opts("mg-upd");
-    o.ID = "u1".to_string();
-    o.Create = true;
-    b.findCache(o);
+    o.id = "u1".to_string();
+    o.create = true;
+    b.find_cache(o);
     let mut u = started("u1", "mg-upd");
-    u.status = scanStateSuccess;
-    assert_eq!(m.updateCacheEntry(u).await.unwrap().status, scanStateSuccess);
+    u.status = SCAN_STATE_SUCCESS;
+    assert_eq!(m.update_cache_entry(u).await.unwrap().status, SCAN_STATE_SUCCESS);
 }
 
 #[tokio::test]
 async fn deleting_a_bucket_cache_trashes_recent_caches_and_deletes_old_ones() {
     env();
     let m = manager().clone();
-    let b = m.getBucket(&ctx(), "mg-del").await;
+    let b = m.get_bucket(&ctx(), "mg-del").await;
     {
         let mut g = b.mu.write();
         g.caches.insert("recent".to_string(), started("recent", "mg-del"));
         let mut old = started("old", "mg-del");
-        old.lastUpdate = ago(5 * 60);
+        old.last_update = ago(5 * 60);
         g.caches.insert("old".to_string(), old);
     }
-    m.deleteBucketCache("mg-del").await;
+    m.delete_bucket_cache("mg-del").await;
 
     // the bucket is gone from the manager, the recent cache answers from the trash with the bucket-deleted error
-    let trashed = m.updateCacheEntry(started("recent", "mg-del")).await.unwrap();
-    assert_eq!(trashed.status, scanStateError);
+    let trashed = m.update_cache_entry(started("recent", "mg-del")).await.unwrap();
+    assert_eq!(trashed.status, SCAN_STATE_ERROR);
     assert_eq!(trashed.error, "Bucket deleted");
-    assert!(m.updateCacheEntry(started("old", "mg-del")).await.is_err(), "the old cache was deleted, not trashed");
-    assert!(deleted_for("mg-del").contains(&metacachePrefixForID("mg-del", "old")));
-    assert!(!deleted_for("mg-del").contains(&metacachePrefixForID("mg-del", "recent")));
+    assert!(m.update_cache_entry(started("old", "mg-del")).await.is_err(), "the old cache was deleted, not trashed");
+    assert!(deleted_for("mg-del").contains(&metacache_prefix_for_id("mg-del", "old")));
+    assert!(!deleted_for("mg-del").contains(&metacache_prefix_for_id("mg-del", "recent")));
 
     // deleting a bucket that has no index is a no-op
-    m.deleteBucketCache("mg-never").await;
+    m.delete_bucket_cache("mg-never").await;
 }
 
-async fn peer_state_case(c: metacache, peer: Option<Arc<FakePeer>>) -> (anyhow::Result<()>, Option<metacache>) {
+async fn peer_state_case(c: Metacache, peer: Option<Arc<FakePeer>>) -> (anyhow::Result<()>, Option<Metacache>) {
     env();
     let mut o = opts(&c.bucket);
-    o.ID = c.id.clone();
+    o.id = c.id.clone();
     let rpc: MetacachePeerRef = match peer.clone() {
         Some(p) => p,
         None => manager().local_peer(),
@@ -410,7 +410,7 @@ async fn peer_state_case(c: metacache, peer: Option<Arc<FakePeer>>) -> (anyhow::
     if let Some(p) = &peer {
         *p.answer.lock().unwrap() = Some(c.clone());
     }
-    let r = o.checkMetacacheState(&ctx(), &rpc).await;
+    let r = o.check_metacache_state(&ctx(), &rpc).await;
     let sent = peer.and_then(|p| p.updates.lock().unwrap().last().cloned());
     (r, sent)
 }
@@ -420,12 +420,12 @@ async fn the_state_check_of_a_remote_cache_follows_its_status() {
     env();
     // never started or file not found
     let mut none = started("s1", "st");
-    none.status = scanStateNone;
+    none.status = SCAN_STATE_NONE;
     let (r, sent) = peer_state_case(none, Some(Arc::new(FakePeer::default()))).await;
     assert!(r.unwrap_err().to_string().to_lowercase().contains("not found"));
     assert!(sent.is_none());
     let mut nf = started("s2", "st");
-    nf.fileNotFound = true;
+    nf.file_not_found = true;
     assert!(peer_state_case(nf, Some(Arc::new(FakePeer::default()))).await.0.is_err());
 
     // running and reported lately: fine
@@ -434,23 +434,23 @@ async fn the_state_check_of_a_remote_cache_follows_its_status() {
 
     // running but silent for over a minute: the check fails and marks the cache as failed on its owner
     let mut stale = started("s4", "st");
-    stale.lastUpdate = ago(2 * 60);
+    stale.last_update = ago(2 * 60);
     let (r, sent) = peer_state_case(stale, Some(Arc::new(FakePeer::default()))).await;
     let err = r.unwrap_err().to_string();
     assert!(err.contains("timeout: list s4 not updated"), "{}", err);
     let sent = sent.expect("the failure is reported to the owner");
-    assert_eq!((sent.status, sent.error.as_str()), (scanStateError, "timeout: list s4 not updated"));
+    assert_eq!((sent.status, sent.error.as_str()), (SCAN_STATE_ERROR, "timeout: list s4 not updated"));
 
     // a failed listing with a message
     let mut failed = started("s5", "st");
-    failed.status = scanStateError;
+    failed.status = SCAN_STATE_ERROR;
     failed.error = "boom".to_string();
     let (r, _) = peer_state_case(failed, Some(Arc::new(FakePeer::default()))).await;
     assert_eq!(r.unwrap_err().to_string(), "async cache listing failed with: boom");
 
     // an error status without a message is not a failure of this check
     let mut quiet = started("s6", "st");
-    quiet.status = scanStateError;
+    quiet.status = SCAN_STATE_ERROR;
     assert!(peer_state_case(quiet, Some(Arc::new(FakePeer::default()))).await.0.is_ok());
 }
 
@@ -472,45 +472,45 @@ async fn the_state_check_passes_a_peer_failure_through_and_asks_for_the_cache_by
 async fn the_state_check_of_a_local_cache_reads_and_updates_the_local_manager() {
     env();
     let m = manager().clone();
-    let b = m.getBucket(&ctx(), "st-local").await;
+    let b = m.get_bucket(&ctx(), "st-local").await;
     let mut o = opts("st-local");
-    o.ID = "l1".to_string();
-    o.Create = true;
-    b.findCache(o.clone());
+    o.id = "l1".to_string();
+    o.create = true;
+    b.find_cache(o.clone());
     let none: MetacachePeerRef = manager().local_peer();
-    o.checkMetacacheState(&ctx(), &none).await.expect("a running cache is fine");
+    o.check_metacache_state(&ctx(), &none).await.expect("a running cache is fine");
 
     // unknown id: the lookup answers a status-none cache
     let mut unknown = opts("st-local");
-    unknown.ID = "nope".to_string();
-    assert!(unknown.checkMetacacheState(&ctx(), &none).await.is_err());
+    unknown.id = "nope".to_string();
+    assert!(unknown.check_metacache_state(&ctx(), &none).await.is_err());
 
     // silent for over a minute: error, and the local cache is marked failed
-    b.mu.write().caches.get_mut("l1").unwrap().lastUpdate = ago(2 * 60);
-    let e = o.checkMetacacheState(&ctx(), &none).await.unwrap_err();
+    b.mu.write().caches.get_mut("l1").unwrap().last_update = ago(2 * 60);
+    let e = o.check_metacache_state(&ctx(), &none).await.unwrap_err();
     assert!(e.to_string().contains("timeout: list l1 not updated"));
     let c = b.mu.read().caches["l1"].clone();
-    assert_eq!((c.status, c.error.as_str()), (scanStateError, "timeout: list l1 not updated"));
+    assert_eq!((c.status, c.error.as_str()), (SCAN_STATE_ERROR, "timeout: list l1 not updated"));
 }
 
 #[tokio::test]
 async fn updating_the_listing_goes_to_the_peer_or_the_local_manager() {
     env();
     let m = manager().clone();
-    let b = m.getBucket(&ctx(), "ul").await;
+    let b = m.get_bucket(&ctx(), "ul").await;
     let mut o = opts("ul");
-    o.ID = "u1".to_string();
-    o.Create = true;
-    b.findCache(o.clone());
+    o.id = "u1".to_string();
+    o.create = true;
+    b.find_cache(o.clone());
 
     let none: MetacachePeerRef = manager().local_peer();
     let mut done = started("u1", "ul");
-    done.status = scanStateSuccess;
-    assert_eq!(o.updateMetacacheListing(done.clone(), &none).await.unwrap().status, scanStateSuccess);
+    done.status = SCAN_STATE_SUCCESS;
+    assert_eq!(o.update_metacache_listing(done.clone(), &none).await.unwrap().status, SCAN_STATE_SUCCESS);
 
     let p = Arc::new(FakePeer::default());
     let rpc: MetacachePeerRef = p.clone();
-    o.updateMetacacheListing(done, &rpc).await.unwrap();
+    o.update_metacache_listing(done, &rpc).await.unwrap();
     assert_eq!(p.updates.lock().unwrap().len(), 1);
 }
 
@@ -522,7 +522,7 @@ async fn keep_alive_refreshes_the_hand_out_every_period_until_the_owner_stops_th
     let cx = ctx().child();
     let c = started("k1", "ka");
     let cx2 = cx.clone();
-    let task = tokio::spawn(async move { c.keepAlive(&cx2, rpc, host()).await });
+    let task = tokio::spawn(async move { c.keep_alive(&cx2, rpc, host()).await });
 
     // the period is a tenth of the client wait: 18 s
     tokio::time::sleep(Duration::from_secs(17)).await;
@@ -534,7 +534,7 @@ async fn keep_alive_refreshes_the_hand_out_every_period_until_the_owner_stops_th
 
     // the owner reports the scan as finished: the loop ends by itself
     let mut done = started("k1", "ka");
-    done.status = scanStateSuccess;
+    done.status = SCAN_STATE_SUCCESS;
     *p.answer.lock().unwrap() = Some(done);
     tokio::time::sleep(Duration::from_secs(18)).await;
     task.await.expect("keepAlive returned after the scan ended");
@@ -549,7 +549,7 @@ async fn keep_alive_stops_when_the_request_is_done_and_survives_peer_errors() {
     let rpc: MetacachePeerRef = p.clone();
     let cx = ctx().child();
     let cx2 = cx.clone();
-    let task = tokio::spawn(async move { started("k2", "ka").keepAlive(&cx2, rpc, host()).await });
+    let task = tokio::spawn(async move { started("k2", "ka").keep_alive(&cx2, rpc, host()).await });
     tokio::time::sleep(Duration::from_mins(1)).await;
     assert!(!task.is_finished(), "errors from the owner do not end the loop");
     cx.cancel();

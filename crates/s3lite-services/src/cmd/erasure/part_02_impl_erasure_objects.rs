@@ -10,32 +10,32 @@ use rand::RngExt;
 use tokio::sync::mpsc;
 use super::*;
 
-impl erasureObjects {
+impl ErasureObjects {
     // StorageInfo - returns underlying storage statistics.
-    pub async fn StorageInfo(&self, _ctx: &Ctx) -> StorageInfo {
+    pub async fn storage_info(&self, _ctx: &Ctx) -> StorageInfo {
         let er = self;
-        let disks = (er.getDisks)();
-        let endpoints = (er.getEndpoints)();
-        getStorageInfo(&disks, &endpoints, true).await
+        let disks = (er.get_disks)();
+        let endpoints = (er.get_endpoints)();
+        get_storage_info(&disks, &endpoints, true).await
     }
 
     // LocalStorageInfo - returns underlying local storage statistics.
-    pub async fn LocalStorageInfo(&self, _ctx: &Ctx, metrics: bool) -> StorageInfo {
+    pub async fn local_storage_info(&self, _ctx: &Ctx, metrics: bool) -> StorageInfo {
         let er = self;
-        let disks = (er.getDisks)();
-        let endpoints = (er.getEndpoints)();
+        let disks = (er.get_disks)();
+        let endpoints = (er.get_endpoints)();
 
-        let mut localDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
-        let mut localEndpoints: Vec<Endpoint> = vec![];
+        let mut local_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
+        let mut local_endpoints: Vec<Endpoint> = vec![];
 
         for (i, endpoint) in endpoints.iter().enumerate() {
-            if endpoint.IsLocal {
-                localDisks.push(disks[i].clone());
-                localEndpoints.push(endpoint.clone());
+            if endpoint.is_local {
+                local_disks.push(disks[i].clone());
+                local_endpoints.push(endpoint.clone());
             }
         }
 
-        getStorageInfo(&localDisks, &localEndpoints, metrics).await
+        get_storage_info(&local_disks, &local_endpoints, metrics).await
     }
 
     // getOnlineDisksWithHealingAndInfo - returns online disks and overall healing status.
@@ -43,13 +43,13 @@ impl erasureObjects {
     // - Non-scanning disks
     // - Non-healing disks
     // - Healing disks (if inclHealing is true)
-    pub(crate) async fn getOnlineDisksWithHealingAndInfo(&self, inclHealing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>, i32) {
+    pub(crate) async fn get_online_disks_with_healing_and_info(&self, incl_healing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>, i32) {
         let er = self;
-        let mut newDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
-        let mut newInfos: Vec<DiskInfo> = vec![];
+        let mut new_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
+        let mut new_infos: Vec<DiskInfo> = vec![];
         let mut healing: i32 = 0;
 
-        let disks = (er.getDisks)();
+        let disks = (er.get_disks)();
         let mut infos: Vec<DiskInfo> = vec![DiskInfo::default(); disks.len()];
         let mut perm: Vec<usize> = (0..disks.len()).collect();
         perm.shuffle(&mut rand::rng());
@@ -59,16 +59,16 @@ impl erasureObjects {
             handles.push(tokio::spawn(async move {
                 let mut info = DiskInfo::default();
                 let Some(disk) = disk else {
-                    info.Error = StorageError::DiskNotFound.to_string();
+                    info.error = StorageError::DiskNotFound.to_string();
                     return (i, info);
                 };
 
-                match disk.DiskInfo(&Ctx::background(), DiskInfoOptions::default()).await {
+                match disk.disk_info(&Ctx::background(), DiskInfoOptions::default()).await {
                     Ok(di) => { info = di; }
                     Err(err) => {
                         // - Do not consume disks which are not reachable
                         //   unformatted or simply not accessible for some reason.
-                        info.Error = err.to_string();
+                        info.error = err.to_string();
                     }
                 }
                 (i, info)
@@ -80,59 +80,59 @@ impl erasureObjects {
             }
         }
 
-        let mut scanningDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
-        let mut healingDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
-        let mut scanningInfos: Vec<DiskInfo> = vec![];
-        let mut healingInfos: Vec<DiskInfo> = vec![];
+        let mut scanning_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
+        let mut healing_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![];
+        let mut scanning_infos: Vec<DiskInfo> = vec![];
+        let mut healing_infos: Vec<DiskInfo> = vec![];
 
         for (i, info) in infos.iter().enumerate() {
             // Check if one of the drives in the set is being healed.
             // this information is used by scanner to skip healing
             // this erasure set while it calculates the usage.
-            if !info.Error.is_empty() || disks[i].is_none() {
+            if !info.error.is_empty() || disks[i].is_none() {
                 continue;
             }
-            if info.Healing {
+            if info.healing {
                 healing += 1;
-                if inclHealing {
-                    healingDisks.push(disks[i].clone());
-                    healingInfos.push(infos[i].clone());
+                if incl_healing {
+                    healing_disks.push(disks[i].clone());
+                    healing_infos.push(infos[i].clone());
                 }
                 continue;
             }
 
-            if !info.Scanning {
-                newDisks.push(disks[i].clone());
-                newInfos.push(infos[i].clone());
+            if !info.scanning {
+                new_disks.push(disks[i].clone());
+                new_infos.push(infos[i].clone());
             } else {
-                scanningDisks.push(disks[i].clone());
-                scanningInfos.push(infos[i].clone());
+                scanning_disks.push(disks[i].clone());
+                scanning_infos.push(infos[i].clone());
             }
         }
 
         // Prefer non-scanning disks over disks which are currently being scanned.
-        newDisks.extend(scanningDisks);
-        newInfos.extend(scanningInfos);
+        new_disks.extend(scanning_disks);
+        new_infos.extend(scanning_infos);
 
         // Then add healing disks.
-        newDisks.extend(healingDisks);
-        newInfos.extend(healingInfos);
+        new_disks.extend(healing_disks);
+        new_infos.extend(healing_infos);
 
-        (newDisks, newInfos, healing)
+        (new_disks, new_infos, healing)
     }
 
-    pub(crate) async fn getOnlineDisksWithHealing(&self, inclHealing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, bool) {
+    pub(crate) async fn get_online_disks_with_healing(&self, incl_healing: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, bool) {
         let er = self;
-        let (newDisks, _, healing) = er.getOnlineDisksWithHealingAndInfo(inclHealing).await;
-        (newDisks, healing > 0)
+        let (new_disks, _, healing) = er.get_online_disks_with_healing_and_info(incl_healing).await;
+        (new_disks, healing > 0)
     }
 
     // Clean-up previously deleted objects. from .minio.sys/tmp/.trash/
-    pub(crate) async fn cleanupDeletedObjects(&self, ctx: &Ctx) {
+    pub(crate) async fn cleanup_deleted_objects(&self, ctx: &Ctx) {
         let er = self;
         let mut handles = vec![];
-        for disk in er.getLocalDisks() {
-            handles.push(tokio::spawn(cleanupDeletedOnDisk(ctx.clone(), er.deps.xl.clone(), er.deps.scanner.delete_cleanup_sleeper.clone(), disk, er.sys().clone())));
+        for disk in er.get_local_disks() {
+            handles.push(tokio::spawn(cleanup_deleted_on_disk(ctx.clone(), er.deps.xl.clone(), er.deps.scanner.delete_cleanup_sleeper.clone(), disk, er.sys().clone())));
         }
         for h in handles {
             let _ = h.await;
@@ -141,36 +141,36 @@ impl erasureObjects {
 
     // nsScanner will start scanning buckets and send updated totals as they are traversed.
     // Updates are sent on a regular basis and the caller *must* consume them.
-    pub(crate) async fn nsScanner(&self, ctx: &Ctx, buckets: Vec<BucketInfo>, wantCycle: u32, updates: mpsc::Sender<dataUsageCache>, healScanMode: admin_types::HealScanMode) -> Result<()> {
+    pub(crate) async fn ns_scanner(&self, ctx: &Ctx, buckets: Vec<BucketInfo>, want_cycle: u32, updates: mpsc::Sender<DataUsageCache>, heal_scan_mode: admin_types::HealScanMode) -> Result<()> {
         let er = self;
         if buckets.is_empty() {
             return Ok(());
         }
 
         // Collect disks we can use.
-        let (mut disks, healing) = er.getOnlineDisksWithHealing(false).await;
+        let (mut disks, healing) = er.get_online_disks_with_healing(false).await;
         if disks.is_empty() {
-            scannerLogIf(ctx, &anyhow!("data-scanner: all drives are offline or being healed, skipping scanner cycle"), &[]);
+            scanner_log_if(ctx, &anyhow!("data-scanner: all drives are offline or being healed, skipping scanner cycle"), &[]);
             return Ok(());
         }
 
         // Load bucket totals
-        let mut oldCache = dataUsageCache::default();
-        oldCache.load(&ctx.to_token(), Arc::new(er.clone()), dataUsageCacheName).await?;
+        let mut old_cache = DataUsageCache::default();
+        old_cache.load(&ctx.to_token(), Arc::new(er.clone()), DATA_USAGE_CACHE_NAME).await?;
 
         // New cache..
-        let mut cache = dataUsageCache {
-            Info: dataUsageCacheInfo {
-                Name: dataUsageRoot.to_string(),
-                NextCycle: oldCache.Info.NextCycle,
+        let mut cache = DataUsageCache {
+            info: DataUsageCacheInfo {
+                name: DATA_USAGE_ROOT.to_string(),
+                next_cycle: old_cache.info.next_cycle,
                 ..Default::default()
             },
-            Cache: HashMap::with_capacity(oldCache.Cache.len()),
+            cache: HashMap::with_capacity(old_cache.cache.len()),
             ..Default::default()
         };
 
         // Put all buckets into channel.
-        let (bucketCh_tx, bucketCh_rx) = mpsc::channel::<BucketInfo>(buckets.len());
+        let (bucket_ch_tx, bucket_ch_rx) = mpsc::channel::<BucketInfo>(buckets.len());
 
         // Shuffle buckets to ensure total randomness of buckets, being scanned.
         // Otherwise same set of buckets get scanned across erasure sets always.
@@ -182,60 +182,60 @@ impl erasureObjects {
         // Add new buckets first
         for idx in &permutes {
             let b = &buckets[*idx];
-            if oldCache.find(&b.Name).is_none() {
-                let _ = bucketCh_tx.send(b.clone()).await; // Go ignores the returned error
+            if old_cache.find(&b.name).is_none() {
+                let _ = bucket_ch_tx.send(b.clone()).await; // Go ignores the returned error
             }
         }
         for idx in &permutes {
             let b = &buckets[*idx];
-            if let Some(e) = oldCache.find(&b.Name) {
-                cache.replace(&b.Name, dataUsageRoot, e.clone());
-                let _ = bucketCh_tx.send(b.clone()).await; // Go ignores the returned error
+            if let Some(e) = old_cache.find(&b.name) {
+                cache.replace(&b.name, DATA_USAGE_ROOT, e.clone());
+                let _ = bucket_ch_tx.send(b.clone()).await; // Go ignores the returned error
             }
         }
-        drop(bucketCh_tx); // xioutil.SafeClose(bucketCh)
-        let bucketCh_rx = Arc::new(tokio::sync::Mutex::new(bucketCh_rx));
+        drop(bucket_ch_tx); // xioutil.SafeClose(bucketCh)
+        let bucket_ch_rx = Arc::new(tokio::sync::Mutex::new(bucket_ch_rx));
 
-        let (bucketResults_tx, mut bucketResults_rx) = mpsc::channel::<dataUsageEntryInfo>(disks.len());
+        let (bucket_results_tx, mut bucket_results_rx) = mpsc::channel::<DataUsageEntryInfo>(disks.len());
 
         // Start async collector/saver.
         // This goroutine owns the cache.
         let saver = {
             let ctx = ctx.clone();
             let scanner = er.deps.scanner;
-            let er: Arc<dyn objectIO> = Arc::new(er.clone());
+            let er: Arc<dyn ObjectIO> = Arc::new(er.clone());
             let updates = updates.clone();
             tokio::spawn(async move {
                 let mut cache = cache;
                 // Add jitter to the update time so multiple sets don't sync up.
-                let updateTime = Duration::from_secs(30) + Duration::from_secs_f64(10.0 * rand::rng().random::<f64>());
-                let mut t = tokio::time::interval_at(tokio::time::Instant::now() + updateTime, updateTime);
-                let mut lastSave: Option<Timestamp> = None;
+                let update_time = Duration::from_secs(30) + Duration::from_secs_f64(10.0 * rand::rng().random::<f64>());
+                let mut t = tokio::time::interval_at(tokio::time::Instant::now() + update_time, update_time);
+                let mut last_save: Option<Timestamp> = None;
 
                 loop {
                     tokio::select! {
                         _ = t.tick() => {
-                            if Some(cache.Info.LastUpdate) == lastSave {
+                            if Some(cache.info.last_update) == last_save {
                                 continue;
                             }
-                            scannerLogOnceIf(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), dataUsageCacheName).await.err().as_ref(), "nsscanner-cache-update", &[]);
+                            scanner_log_once_if(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), DATA_USAGE_CACHE_NAME).await.err().as_ref(), "nsscanner-cache-update", &[]);
                             let _ = updates.send(cache.clone()).await; // Go ignores the returned error
 
-                            lastSave = Some(cache.Info.LastUpdate);
+                            last_save = Some(cache.info.last_update);
                         }
-                        v = bucketResults_rx.recv() => {
+                        v = bucket_results_rx.recv() => {
                             match v {
                                 None => {
                                     // Save final state...
-                                    cache.Info.NextCycle = wantCycle;
-                                    cache.Info.LastUpdate = Timestamp::now();
-                                    scannerLogOnceIf(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), dataUsageCacheName).await.err().as_ref(), "nsscanner-channel-closed", &[]);
+                                    cache.info.next_cycle = want_cycle;
+                                    cache.info.last_update = Timestamp::now();
+                                    scanner_log_once_if(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), DATA_USAGE_CACHE_NAME).await.err().as_ref(), "nsscanner-channel-closed", &[]);
                                     let _ = updates.send(cache.clone()).await; // Go ignores the returned error
                                     return;
                                 }
                                 Some(v) => {
-                                    cache.replace(&v.Name, &v.Parent, v.Entry);
-                                    cache.Info.LastUpdate = Timestamp::now();
+                                    cache.replace(&v.name, &v.parent, v.entry);
+                                    cache.info.last_update = Timestamp::now();
                                 }
                             }
                         }
@@ -246,9 +246,9 @@ impl erasureObjects {
 
         // Restrict parallelism for disk usage scanner
         // upto GOMAXPROCS if GOMAXPROCS is < len(disks)
-        let maxProcs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-        if maxProcs < disks.len() {
-            disks.truncate(maxProcs);
+        let max_procs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        if max_procs < disks.len() {
+            disks.truncate(max_procs);
         }
 
         // Start one scanner per disk
@@ -258,14 +258,14 @@ impl erasureObjects {
             let disk = disks[i].clone();
             let ctx = ctx.clone();
             let scanner = er.deps.scanner;
-            let er: Arc<dyn objectIO> = Arc::new(er.clone());
-            let bucketCh_rx = bucketCh_rx.clone();
-            let bucketResults_tx = bucketResults_tx.clone();
+            let er: Arc<dyn ObjectIO> = Arc::new(er.clone());
+            let bucket_ch_rx = bucket_ch_rx.clone();
+            let bucket_results_tx = bucket_results_tx.clone();
             handles.push(tokio::spawn(async move {
                 let disk = disk.unwrap();
 
                 loop {
-                    let Some(bucket) = bucketCh_rx.lock().await.recv().await else {
+                    let Some(bucket) = bucket_ch_rx.lock().await.recv().await else {
                         break;
                     };
                     if ctx.err().is_some() {
@@ -273,53 +273,53 @@ impl erasureObjects {
                     }
 
                     // Load cache for bucket
-                    let cacheName = pathJoin(&[&bucket.Name, dataUsageCacheName]);
-                    let mut cache = dataUsageCache::default();
-                    scannerLogIf(&ctx, cache.load(&ctx.to_token(), er.clone(), &cacheName).await.err().as_ref(), &[]);
-                    if cache.Info.Name.is_empty() {
-                        cache.Info.Name = bucket.Name.clone();
+                    let cache_name = path_join(&[&bucket.name, DATA_USAGE_CACHE_NAME]);
+                    let mut cache = DataUsageCache::default();
+                    scanner_log_if(&ctx, cache.load(&ctx.to_token(), er.clone(), &cache_name).await.err().as_ref(), &[]);
+                    if cache.info.name.is_empty() {
+                        cache.info.name = bucket.name.clone();
                     }
-                    cache.Info.SkipHealing = healing;
-                    cache.Info.NextCycle = wantCycle;
-                    if cache.Info.Name != bucket.Name {
-                        cache.Info = dataUsageCacheInfo {
-                            Name: bucket.Name.clone(),
-                            LastUpdate: Timestamp::default(),
-                            NextCycle: wantCycle,
+                    cache.info.skip_healing = healing;
+                    cache.info.next_cycle = want_cycle;
+                    if cache.info.name != bucket.name {
+                        cache.info = DataUsageCacheInfo {
+                            name: bucket.name.clone(),
+                            last_update: Timestamp::default(),
+                            next_cycle: want_cycle,
                             ..Default::default()
                         };
                     }
                     // Collect updates.
-                    let (updates_tx, mut updates_rx) = mpsc::channel::<dataUsageEntry>(1);
+                    let (updates_tx, mut updates_rx) = mpsc::channel::<DataUsageEntry>(1);
                     let collector = {
-                        let name = cache.Info.Name.clone();
+                        let name = cache.info.name.clone();
                         let ctx = ctx.clone();
-                        let bucketResults_tx = bucketResults_tx.clone();
+                        let bucket_results_tx = bucket_results_tx.clone();
                         tokio::spawn(async move {
                             while let Some(update) = updates_rx.recv().await {
                                 tokio::select! {
                                     _ = ctx.cancelled() => {}
-                                    _ = bucketResults_tx.send(dataUsageEntryInfo {
-                                        Name: name.clone(),
-                                        Parent: dataUsageRoot.to_string(),
-                                        Entry: update,
+                                    _ = bucket_results_tx.send(DataUsageEntryInfo {
+                                        name: name.clone(),
+                                        parent: DATA_USAGE_ROOT.to_string(),
+                                        entry: update,
                                     }) => {}
                                 }
                             }
                         })
                     };
                     // Calc usage
-                    let before = cache.Info.LastUpdate;
-                    let (newCache, err) = match disk.NSScanner(&ctx, cache.clone(), NSScannerOpts { updates: Some(updates_tx), scanMode: healScanMode, shouldSleep: Box::new(|| false) }).await {
+                    let before = cache.info.last_update;
+                    let (new_cache, err) = match disk.ns_scanner(&ctx, cache.clone(), NSScannerOpts { updates: Some(updates_tx), scan_mode: heal_scan_mode, should_sleep: Box::new(|| false) }).await {
                         Ok(c) => (c, None),
                         Err(e) => (cache, Some(e)),
                     };
-                    cache = newCache;
+                    cache = new_cache;
                     if let Some(err) = err {
-                        if !cache.Info.LastUpdate.is_zero() && cache.Info.LastUpdate > before {
-                            scannerLogIf(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), &cacheName).await.err().as_ref(), &[]);
+                        if !cache.info.last_update.is_zero() && cache.info.last_update > before {
+                            scanner_log_if(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), &cache_name).await.err().as_ref(), &[]);
                         } else {
-                            scannerLogIf(&ctx, Some(&err), &[]);
+                            scanner_log_if(&ctx, Some(&err), &[]);
                         }
                         // This ensures that we don't close
                         // bucketResults channel while the
@@ -331,7 +331,7 @@ impl erasureObjects {
 
                     let _ = collector.await;
                     // Flatten for upstream, but save full state.
-                    let mut root = dataUsageEntry::default();
+                    let mut root = DataUsageEntry::default();
                     if let Some(r) = cache.root() {
                         root = cache.flatten(r);
                     }
@@ -339,22 +339,22 @@ impl erasureObjects {
                         _ = ctx.cancelled() => {
                             return;
                         }
-                        _ = bucketResults_tx.send(dataUsageEntryInfo {
-                            Name: cache.Info.Name.clone(),
-                            Parent: dataUsageRoot.to_string(),
-                            Entry: root,
+                        _ = bucket_results_tx.send(DataUsageEntryInfo {
+                            name: cache.info.name.clone(),
+                            parent: DATA_USAGE_ROOT.to_string(),
+                            entry: root,
                         }) => {}
                     }
 
                     // Save cache
-                    scannerLogIf(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), &cacheName).await.err().as_ref(), &[]);
+                    scanner_log_if(&ctx, cache.save(&scanner.max_concurrent_scanner_saves, &ctx.to_token(), er.clone(), &cache_name).await.err().as_ref(), &[]);
                 }
             }));
         }
         for h in handles {
             let _ = h.await;
         }
-        drop(bucketResults_tx); // xioutil.SafeClose(bucketResults)
+        drop(bucket_results_tx); // xioutil.SafeClose(bucketResults)
         let _ = saver.await;
 
         Ok(())
@@ -363,33 +363,33 @@ impl erasureObjects {
 
 // Go: *erasureObjects is passed as an objectIO (GetObjectNInfo/PutObject), e.g. to load and save the data usage cache.
 #[async_trait::async_trait]
-impl objectIO for erasureObjects {
+impl ObjectIO for ErasureObjects {
     fn store_sys_dirs(&self) -> &SysDirs {
         self.sys()
     }
-    async fn GetObjectNInfo(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
-        erasureObjects::GetObjectNInfo(self, bucket, object, rs.as_ref(), &h, opts).await
+    async fn get_object_n_info(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
+        ErasureObjects::get_object_n_info(self, bucket, object, rs.as_ref(), &h, opts).await
     }
-    async fn PutObject(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        erasureObjects::PutObject(self, bucket, object, data, opts).await
+    async fn put_object(&self, _ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+        ErasureObjects::put_object(self, bucket, object, data, opts).await
     }
 }
 
 // cleanupDeletedOnDisk removes what the trash of one local drive holds, one entry at a time under the drive's deadline.
-async fn cleanupDeletedOnDisk(ctx: Ctx, xl: Arc<dyn XlStorageHost>, sleeper: Arc<dynamicSleeper>, disk: Arc<dyn StorageAPI>, sys: SysDirs) {
-    let drivePath = disk.Endpoint().Path.clone();
+async fn cleanup_deleted_on_disk(ctx: Ctx, xl: Arc<dyn XlStorageHost>, sleeper: Arc<DynamicSleeper>, disk: Arc<dyn StorageAPI>, sys: SysDirs) {
+    let drive_path = disk.endpoint().path.clone();
     // readDirFn's filter is synchronous: collect the entries, then run the (async) deadline workers.
     let mut ddirs: Vec<String> = Vec::new();
-    let _ = readDirFn(&*xl, &pathJoin(&[&drivePath, sys.trash()]), |ddir: String, _typ: FileMode| -> Result<()> {
+    let _ = read_dir_fn(&*xl, &path_join(&[&drive_path, sys.trash()]), |ddir: String, _typ: FileMode| -> Result<()> {
         ddirs.push(ddir);
         Ok(())
     });
     for ddir in ddirs {
-        let w = xioutil::NewDeadlineWorker(xl.drive_max_timeout());
-        let (ctx, drivePath, xl, sleeper, sys) = (ctx.clone(), drivePath.clone(), xl.clone(), sleeper.clone(), sys.clone());
-        let _ = w.Run(move || -> Result<()> {
-            let wait = sleeper.Timer(&ctx);
-            let _ = removeAll(&*xl, &pathJoin(&[&drivePath, sys.trash(), &ddir]));
+        let w = xioutil::new_deadline_worker(xl.drive_max_timeout());
+        let (ctx, drive_path, xl, sleeper, sys) = (ctx.clone(), drive_path.clone(), xl.clone(), sleeper.clone(), sys.clone());
+        let _ = w.run(move || -> Result<()> {
+            let wait = sleeper.timer(&ctx);
+            let _ = remove_directory_tree(&*xl, &path_join(&[&drive_path, sys.trash(), &ddir]));
             s3lite_rt::block_on(wait);
             Ok(())
         }).await;

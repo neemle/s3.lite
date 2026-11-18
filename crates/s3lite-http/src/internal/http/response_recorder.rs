@@ -9,95 +9,95 @@ use std::io::{Read, Write};
 // writer that records into it (Go's ResponseRecorder) shares it through `Arc`; everything is behind its own lock, which is
 // never held across a call into a writer.
 pub struct ResponseStats {
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
     st: parking_lot::Mutex<ResponseState>,
 }
 
 struct ResponseState {
-    StatusCode: u16,
+    status_code: u16,
     // Log body of 4xx or 5xx responses
-    LogErrBody: bool,
+    log_err_body: bool,
     // Log body of all responses
-    LogAllBody: bool,
+    log_all_body: bool,
 
-    ttfbHeader: Duration,
-    ttfbBody: Duration,
+    ttfb_header: Duration,
+    ttfb_body: Duration,
 
     // number of bytes written
-    bytesWritten: usize,
+    bytes_written: usize,
     // number of bytes of response headers written
-    headerBytesWritten: usize,
+    header_bytes_written: usize,
     // Internal recording buffer
     headers: Vec<u8>,
     body: Vec<u8>,
     // Indicate if headers are written in the log
-    headersLogged: bool,
+    headers_logged: bool,
 }
 
 impl ResponseStats {
     // recorded is the statistics of a reply that did not go through a recorder (the front service builds its replies as
     // values and knows status, sizes and timings once the body ended).
-    pub fn recorded(start: Timestamp, status: u16, ttfb: Duration, headerBytes: usize, bodyBytes: usize) -> ResponseStats {
+    pub fn recorded(start: Timestamp, status: u16, ttfb: Duration, header_bytes: usize, body_bytes: usize) -> ResponseStats {
         ResponseStats {
-            StartTime: start,
+            start_time: start,
             st: parking_lot::Mutex::new(ResponseState {
-                StatusCode: status,
-                LogErrBody: false,
-                LogAllBody: false,
-                ttfbHeader: ttfb,
-                ttfbBody: ttfb,
-                bytesWritten: bodyBytes,
-                headerBytesWritten: headerBytes,
+                status_code: status,
+                log_err_body: false,
+                log_all_body: false,
+                ttfb_header: ttfb,
+                ttfb_body: ttfb,
+                bytes_written: body_bytes,
+                header_bytes_written: header_bytes,
                 headers: Vec::new(),
                 body: Vec::new(),
-                headersLogged: true,
+                headers_logged: true,
             }),
         }
     }
 
     // StatusCode is the status code written so far (200 until WriteHeader).
-    pub fn StatusCode(&self) -> u16 {
-        self.st.lock().StatusCode
+    pub fn status_code(&self) -> u16 {
+        self.st.lock().status_code
     }
 
     // SetLogErrBody turns body logging of 4xx or 5xx responses on or off.
-    pub fn SetLogErrBody(&self, v: bool) {
-        self.st.lock().LogErrBody = v;
+    pub fn set_log_err_body(&self, v: bool) {
+        self.st.lock().log_err_body = v;
     }
 
     // SetLogAllBody turns body logging of all responses on or off.
-    pub fn SetLogAllBody(&self, v: bool) {
-        self.st.lock().LogAllBody = v;
+    pub fn set_log_all_body(&self, v: bool) {
+        self.st.lock().log_all_body = v;
     }
 
     // TTFB of the request - this function needs to be called
     // when the request is finished to provide accurate data
-    pub fn TTFB(&self) -> Duration {
+    pub fn ttfb(&self) -> Duration {
         let st = self.st.lock();
-        if st.ttfbBody != Duration::ZERO {
-            return st.ttfbBody;
+        if st.ttfb_body != Duration::ZERO {
+            return st.ttfb_body;
         }
-        st.ttfbHeader
+        st.ttfb_header
     }
 
     // Size - returns  the number of bytes written
-    pub fn Size(&self) -> usize {
-        self.st.lock().bytesWritten
+    pub fn size(&self) -> usize {
+        self.st.lock().bytes_written
     }
 
     // HeaderSize - returns the number of bytes of response headers written
-    pub fn HeaderSize(&self) -> usize {
-        self.st.lock().headerBytesWritten
+    pub fn header_size(&self) -> usize {
+        self.st.lock().header_bytes_written
     }
 
     // Body - Return response body. `respHeader` is the header of the response that was written (Go reads it from the
     // wrapped ResponseWriter).
-    pub fn Body(&self, respHeader: &http::HeaderMap) -> Vec<u8> {
+    pub fn body(&self, resp_header: &http::HeaderMap) -> Vec<u8> {
         let mut st = self.st.lock();
-        let isGzip = respHeader.get(http::header::CONTENT_ENCODING).is_some_and(|v| v.as_bytes() == b"gzip");
-        if isGzip {
+        let is_gzip = resp_header.get(http::header::CONTENT_ENCODING).is_some_and(|v| v.as_bytes() == b"gzip");
+        if is_gzip {
             if st.body.len() > 1 << 20 {
-                return gzippedBody.to_vec();
+                return GZIPPED_BODY.to_vec();
             }
             // gzip.NewReader(&lrw.body) consumes the buffer.
             let data = std::mem::take(&mut st.body);
@@ -108,11 +108,11 @@ impl ResponseStats {
         }
         // If there was an error response or body logging is enabled
         // then we return the body contents
-        if (st.LogErrBody && st.StatusCode >= http::StatusCode::BAD_REQUEST.as_u16()) || st.LogAllBody {
+        if (st.log_err_body && st.status_code >= http::StatusCode::BAD_REQUEST.as_u16()) || st.log_all_body {
             return st.body.clone();
         }
         // ... otherwise we return the <BLOB> place holder
-        blobBody.to_vec()
+        BLOB_BODY.to_vec()
     }
 }
 
@@ -120,54 +120,54 @@ impl ResponseStats {
     // new - the statistics of a response that has not started.
     pub fn new() -> ResponseStats {
         ResponseStats {
-            StartTime: Timestamp::now(),
+            start_time: Timestamp::now(),
             st: parking_lot::Mutex::new(ResponseState {
-                StatusCode: http::StatusCode::OK.as_u16(),
-                LogErrBody: false,
-                LogAllBody: false,
-                ttfbHeader: Duration::ZERO,
-                ttfbBody: Duration::ZERO,
-                bytesWritten: 0,
-                headerBytesWritten: 0,
+                status_code: http::StatusCode::OK.as_u16(),
+                log_err_body: false,
+                log_all_body: false,
+                ttfb_header: Duration::ZERO,
+                ttfb_body: Duration::ZERO,
+                bytes_written: 0,
+                header_bytes_written: 0,
                 headers: Vec::new(),
                 body: Vec::new(),
-                headersLogged: false,
+                headers_logged: false,
             }),
         }
     }
 
     // headers_logged - was the status written (explicitly, or by the first body write)?
     pub fn headers_logged(&self) -> bool {
-        self.st.lock().headersLogged
+        self.st.lock().headers_logged
     }
 
     // note_header - the writer was given its status and header (`fields` are the names with their values joined by
     // commas). Only the first call counts, as only the first WriteHeader goes out.
     pub fn note_header<'a>(&self, code: u16, fields: impl IntoIterator<Item = (&'a str, String)>) {
         let mut st = self.st.lock();
-        if st.headersLogged {
+        if st.headers_logged {
             return;
         }
-        st.ttfbHeader = (Timestamp::now() - self.StartTime).to_std().unwrap_or_default();
-        st.StatusCode = code;
+        st.ttfb_header = (Timestamp::now() - self.start_time).to_std().unwrap_or_default();
+        st.status_code = code;
         let mut headers = std::mem::take(&mut st.headers);
-        let n = writeHeaders(&mut headers, code, fields);
+        let n = write_headers(&mut headers, code, fields);
         st.headers = headers;
-        st.headerBytesWritten += n;
-        st.headersLogged = true;
+        st.header_bytes_written += n;
+        st.headers_logged = true;
     }
 
     // note_write - the writer was given `p` and accepted `n` bytes of it.
     pub fn note_write(&self, p: &[u8], n: usize) {
         let mut st = self.st.lock();
-        st.bytesWritten += n;
-        if st.ttfbBody == Duration::ZERO {
-            st.ttfbBody = (Timestamp::now() - self.StartTime).to_std().unwrap_or_default();
+        st.bytes_written += n;
+        if st.ttfb_body == Duration::ZERO {
+            st.ttfb_body = (Timestamp::now() - self.start_time).to_std().unwrap_or_default();
         }
-        if (st.LogErrBody && st.StatusCode >= http::StatusCode::BAD_REQUEST.as_u16()) || st.LogAllBody {
+        if (st.log_err_body && st.status_code >= http::StatusCode::BAD_REQUEST.as_u16()) || st.log_all_body {
             // If body is > 10MB, drop it.
-            if st.bytesWritten + p.len() > 10 << 20 {
-                st.LogAllBody = false;
+            if st.bytes_written + p.len() > 10 << 20 {
+                st.log_all_body = false;
                 st.body = Vec::new();
             } else {
                 // Always logging error responses.
@@ -184,12 +184,12 @@ impl Default for ResponseStats {
 }
 
 // Write the headers into the given buffer, returns the number of bytes written.
-fn writeHeaders<'a>(w: &mut dyn Write, statusCode: u16, fields: impl IntoIterator<Item = (&'a str, String)>) -> usize {
+fn write_headers<'a>(w: &mut dyn Write, status_code: u16, fields: impl IntoIterator<Item = (&'a str, String)>) -> usize {
     let mut n = 0;
     let line = format!(
         "{} {}\n",
-        statusCode,
-        http::StatusCode::from_u16(statusCode).ok().and_then(|s| s.canonical_reason()).unwrap_or("")
+        status_code,
+        http::StatusCode::from_u16(status_code).ok().and_then(|s| s.canonical_reason()).unwrap_or("")
     );
     let _ = w.write_all(line.as_bytes());
     n += line.len();
@@ -202,7 +202,7 @@ fn writeHeaders<'a>(w: &mut dyn Write, statusCode: u16, fields: impl IntoIterato
 }
 
 // blobBody returns a dummy body placeholder for blob (binary stream)
-pub static blobBody: &[u8] = b"<BLOB>";
+pub static BLOB_BODY: &[u8] = b"<BLOB>";
 
 // gzippedBody returns a dummy body placeholder for gzipped content
-pub static gzippedBody: &[u8] = b"<GZIP>";
+pub static GZIPPED_BODY: &[u8] = b"<GZIP>";

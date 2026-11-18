@@ -4,22 +4,22 @@
 
 // mountInfo - This represents a single line in /proc/mounts.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct mountInfo {
-    pub Path: String,
+pub(crate) struct MountInfo {
+    pub path: String,
 }
 
-impl mountInfo {
-    pub fn String(&self) -> String {
-        self.Path.clone()
+impl MountInfo {
+    pub fn string(&self) -> String {
+        self.path.clone()
     }
 }
 
-impl std::fmt::Display for mountInfo {
+impl std::fmt::Display for MountInfo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Path)
+        write!(f, "{}", self.path)
     }
 }
 
 // mountInfos - This represents the entire /proc/mounts.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct mountInfos(pub Vec<mountInfo>);
+pub(crate) struct MountInfos(pub Vec<MountInfo>);

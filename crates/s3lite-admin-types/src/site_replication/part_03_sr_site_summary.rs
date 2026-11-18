@@ -9,64 +9,64 @@ use crate::gomap::GoMap;
 #[serde(default)]
 pub struct SRSiteSummary {
     #[serde(rename = "ReplicatedBuckets")]
-    pub ReplicatedBuckets: i64, // count of buckets replicated across sites
+    pub replicated_buckets: i64, // count of buckets replicated across sites
     #[serde(rename = "ReplicatedTags")]
-    pub ReplicatedTags: i64, // count of buckets with tags replicated across sites
+    pub replicated_tags: i64, // count of buckets with tags replicated across sites
     #[serde(rename = "ReplicatedBucketPolicies")]
-    pub ReplicatedBucketPolicies: i64, // count of policies replicated across sites
+    pub replicated_bucket_policies: i64, // count of policies replicated across sites
     #[serde(rename = "ReplicatedIAMPolicies")]
-    pub ReplicatedIAMPolicies: i64, // count of IAM policies replicated across sites
+    pub replicated_iam_policies: i64, // count of IAM policies replicated across sites
     #[serde(rename = "ReplicatedUsers")]
-    pub ReplicatedUsers: i64, // count of users replicated across sites
+    pub replicated_users: i64, // count of users replicated across sites
     #[serde(rename = "ReplicatedGroups")]
-    pub ReplicatedGroups: i64, // count of groups replicated across sites
+    pub replicated_groups: i64, // count of groups replicated across sites
     #[serde(rename = "ReplicatedLockConfig")]
-    pub ReplicatedLockConfig: i64, // count of object lock config replicated across sites
+    pub replicated_lock_config: i64, // count of object lock config replicated across sites
     #[serde(rename = "ReplicatedSSEConfig")]
-    pub ReplicatedSSEConfig: i64, // count of SSE config replicated across sites
+    pub replicated_sse_config: i64, // count of SSE config replicated across sites
     #[serde(rename = "ReplicatedVersioningConfig")]
-    pub ReplicatedVersioningConfig: i64, // count of versioning config replicated across sites
+    pub replicated_versioning_config: i64, // count of versioning config replicated across sites
     #[serde(rename = "ReplicatedQuotaConfig")]
-    pub ReplicatedQuotaConfig: i64, // count of quota config replicated across sites
+    pub replicated_quota_config: i64, // count of quota config replicated across sites
     #[serde(rename = "ReplicatedUserPolicyMappings")]
-    pub ReplicatedUserPolicyMappings: i64, // count of user policy mappings replicated across sites
+    pub replicated_user_policy_mappings: i64, // count of user policy mappings replicated across sites
     #[serde(rename = "ReplicatedGroupPolicyMappings")]
-    pub ReplicatedGroupPolicyMappings: i64, // count of group policy mappings replicated across sites
+    pub replicated_group_policy_mappings: i64, // count of group policy mappings replicated across sites
     #[serde(rename = "ReplicatedILMExpiryRules")]
-    pub ReplicatedILMExpiryRules: i64, // count of ILM expiry rules replicated across sites
+    pub replicated_ilm_expiry_rules: i64, // count of ILM expiry rules replicated across sites
     #[serde(rename = "ReplicatedCorsConfig")]
-    pub ReplicatedCorsConfig: i64, // count of CORS config replicated across sites
+    pub replicated_cors_config: i64, // count of CORS config replicated across sites
 
     #[serde(rename = "TotalBucketsCount")]
-    pub TotalBucketsCount: i64, // total buckets on this site
+    pub total_buckets_count: i64, // total buckets on this site
     #[serde(rename = "TotalTagsCount")]
-    pub TotalTagsCount: i64, // total count of buckets with tags on this site
+    pub total_tags_count: i64, // total count of buckets with tags on this site
     #[serde(rename = "TotalBucketPoliciesCount")]
-    pub TotalBucketPoliciesCount: i64, // total count of buckets with bucket policy for this site
+    pub total_bucket_policies_count: i64, // total count of buckets with bucket policy for this site
     #[serde(rename = "TotalIAMPoliciesCount")]
-    pub TotalIAMPoliciesCount: i64, // total count of IAM policies for this site
+    pub total_iam_policies_count: i64, // total count of IAM policies for this site
     #[serde(rename = "TotalLockConfigCount")]
-    pub TotalLockConfigCount: i64, // total count of buckets with object lock config for this site
+    pub total_lock_config_count: i64, // total count of buckets with object lock config for this site
     #[serde(rename = "TotalSSEConfigCount")]
-    pub TotalSSEConfigCount: i64, // total count of buckets with SSE config
+    pub total_sse_config_count: i64, // total count of buckets with SSE config
     #[serde(rename = "TotalVersioningConfigCount")]
-    pub TotalVersioningConfigCount: i64, // total count of buckets with versioning config
+    pub total_versioning_config_count: i64, // total count of buckets with versioning config
     #[serde(rename = "TotalQuotaConfigCount")]
-    pub TotalQuotaConfigCount: i64, // total count of buckets with quota config
+    pub total_quota_config_count: i64, // total count of buckets with quota config
     #[serde(rename = "TotalUsersCount")]
-    pub TotalUsersCount: i64, // total number of users seen on this site
+    pub total_users_count: i64, // total number of users seen on this site
     #[serde(rename = "TotalGroupsCount")]
-    pub TotalGroupsCount: i64, // total number of groups seen on this site
+    pub total_groups_count: i64, // total number of groups seen on this site
     #[serde(rename = "TotalUserPolicyMappingCount")]
-    pub TotalUserPolicyMappingCount: i64, // total number of user policy mappings seen on this site
+    pub total_user_policy_mapping_count: i64, // total number of user policy mappings seen on this site
     #[serde(rename = "TotalGroupPolicyMappingCount")]
-    pub TotalGroupPolicyMappingCount: i64, // total number of group policy mappings seen on this site
+    pub total_group_policy_mapping_count: i64, // total number of group policy mappings seen on this site
     #[serde(rename = "TotalILMExpiryRulesCount")]
-    pub TotalILMExpiryRulesCount: i64, // total number of ILM expiry rules seen on this site
+    pub total_ilm_expiry_rules_count: i64, // total number of ILM expiry rules seen on this site
     #[serde(rename = "TotalCorsConfigCount")]
-    pub TotalCorsConfigCount: i64, // total number of CORS config seen on the site
+    pub total_cors_config_count: i64, // total number of CORS config seen on the site
     #[serde(rename = "APIVersion")]
-    pub APIVersion: String,
+    pub api_version: String,
 }
 
 /// SRStatusInfo returns detailed status on site replication status
@@ -74,46 +74,46 @@ pub struct SRSiteSummary {
 #[serde(default)]
 pub struct SRStatusInfo {
     #[serde(rename = "Enabled")]
-    pub Enabled: bool,
+    pub enabled: bool,
     #[serde(rename = "MaxBuckets")]
-    pub MaxBuckets: usize, // maximum buckets seen across sites
+    pub max_buckets: usize, // maximum buckets seen across sites
     #[serde(rename = "MaxUsers")]
-    pub MaxUsers: usize, // maximum users seen across sites
+    pub max_users: usize, // maximum users seen across sites
     #[serde(rename = "MaxGroups")]
-    pub MaxGroups: usize, // maximum groups seen across sites
+    pub max_groups: usize, // maximum groups seen across sites
     #[serde(rename = "MaxPolicies")]
-    pub MaxPolicies: usize, // maximum policies across sites
+    pub max_policies: usize, // maximum policies across sites
     #[serde(rename = "MaxILMExpiryRules")]
-    pub MaxILMExpiryRules: usize, // maximum ILM expiry rules across sites
+    pub max_ilm_expiry_rules: usize, // maximum ILM expiry rules across sites
     #[serde(rename = "Sites")]
-    pub Sites: GoMap<String, PeerInfo>, // deployment->sitename
+    pub sites: GoMap<String, PeerInfo>, // deployment->sitename
     #[serde(rename = "StatsSummary")]
-    pub StatsSummary: GoMap<String, SRSiteSummary>, // map of deployment id -> site stat
+    pub stats_summary: GoMap<String, SRSiteSummary>, // map of deployment id -> site stat
     // BucketStats map of bucket to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific bucket's stats are requested
     #[serde(rename = "BucketStats")]
-    pub BucketStats: GoMap<String, HashMap<String, SRBucketStatsSummary>>,
+    pub bucket_stats: GoMap<String, HashMap<String, SRBucketStatsSummary>>,
     // PolicyStats map of policy to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific bucket's stats are requested
     #[serde(rename = "PolicyStats")]
-    pub PolicyStats: GoMap<String, HashMap<String, SRPolicyStatsSummary>>,
+    pub policy_stats: GoMap<String, HashMap<String, SRPolicyStatsSummary>>,
     // UserStats map of user to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific bucket's stats are requested
     #[serde(rename = "UserStats")]
-    pub UserStats: GoMap<String, HashMap<String, SRUserStatsSummary>>,
+    pub user_stats: GoMap<String, HashMap<String, SRUserStatsSummary>>,
     // GroupStats map of group to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific bucket's stats are requested
     #[serde(rename = "GroupStats")]
-    pub GroupStats: GoMap<String, HashMap<String, SRGroupStatsSummary>>,
+    pub group_stats: GoMap<String, HashMap<String, SRGroupStatsSummary>>,
     // Metrics summary of SRMetrics
     #[serde(rename = "Metrics")]
-    pub Metrics: SRMetricsSummary,
+    pub metrics: SRMetricsSummary,
     // ILMExpiryStats map of ILM Expiry rules to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific ILM expiry rule's stats are requested
     #[serde(rename = "ILMExpiryStats")]
-    pub ILMExpiryStats: GoMap<String, HashMap<String, SRILMExpiryStatsSummary>>,
+    pub ilm_expiry_stats: GoMap<String, HashMap<String, SRILMExpiryStatsSummary>>,
     #[serde(rename = "apiVersion", skip_serializing_if = "String::is_empty")]
-    pub APIVersion: String,
+    pub api_version: String,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -125,11 +125,11 @@ pub struct SRStatusInfo {
 #[serde(default)]
 pub struct ResyncBucketStatus {
     #[serde(rename = "bucket")]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "status")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "errorDetail", skip_serializing_if = "String::is_empty")]
-    pub ErrDetail: String,
+    pub err_detail: String,
 }
 
 /// SRResyncOpStatus - status of resync operation
@@ -137,15 +137,15 @@ pub struct ResyncBucketStatus {
 #[serde(default)]
 pub struct SRResyncOpStatus {
     #[serde(rename = "op")]
-    pub OpType: String, // one of "start" or "cancel"
+    pub op_type: String, // one of "start" or "cancel"
     #[serde(rename = "id")]
-    pub ResyncID: String,
+    pub resync_id: String,
     #[serde(rename = "status")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "buckets")]
-    pub Buckets: Vec<ResyncBucketStatus>,
+    pub buckets: Vec<ResyncBucketStatus>,
     #[serde(rename = "errorDetail", skip_serializing_if = "String::is_empty")]
-    pub ErrDetail: String,
+    pub err_detail: String,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -157,15 +157,15 @@ pub struct SRResyncOpStatus {
 #[serde(default)]
 pub struct RStat {
     #[serde(rename = "count", serialize_with = "ser_go_float")]
-    pub Count: f64,
+    pub count: f64,
     #[serde(rename = "bytes")]
-    pub Bytes: i64,
+    pub bytes: i64,
 }
 
 impl RStat {
     // Add two RStat
-    pub fn Add(&self, r: RStat) -> RStat {
-        RStat { Count: self.Count + r.Count, Bytes: self.Bytes + r.Bytes }
+    pub fn add_entry(&self, r: RStat) -> RStat {
+        RStat { count: self.count + r.count, bytes: self.bytes + r.bytes }
     }
 }
 
@@ -174,15 +174,15 @@ impl RStat {
 #[serde(default)]
 pub struct TimedErrStats {
     #[serde(rename = "lastMinute")]
-    pub LastMinute: RStat,
+    pub last_minute: RStat,
     #[serde(rename = "lastHour")]
-    pub LastHour: RStat,
+    pub last_hour: RStat,
     #[serde(rename = "totals")]
-    pub Totals: RStat,
+    pub totals: RStat,
     // ErrCounts is a map of error codes to count of errors since server start - tracks
     // only AccessDenied errors for now.
     #[serde(rename = "errCounts", skip_serializing_if = "HashMap::is_empty")]
-    pub ErrCounts: HashMap<String, i32>,
+    pub err_counts: HashMap<String, i32>,
 }
 
 /// Go marshals an integral float64 as `12`, not `12.0`.
@@ -197,19 +197,19 @@ pub(crate) fn ser_go_float32<S: serde::Serializer>(v: &f32, s: S) -> std::result
 
 impl TimedErrStats {
     // Add returns a new TimedErrStats with the sum of both.
-    pub fn Add(&self, o: TimedErrStats) -> TimedErrStats {
+    pub fn add_entry(&self, o: TimedErrStats) -> TimedErrStats {
         let mut m: HashMap<String, i32> = HashMap::new();
-        for (k, v) in self.ErrCounts.iter() {
+        for (k, v) in self.err_counts.iter() {
             m.insert(k.clone(), *v);
         }
-        for (k, v) in o.ErrCounts.iter() {
+        for (k, v) in o.err_counts.iter() {
             *m.entry(k.clone()).or_insert(0) += *v;
         }
         TimedErrStats {
-            LastMinute: self.LastMinute.Add(o.LastMinute.clone()),
-            LastHour: self.LastHour.Add(o.LastHour.clone()),
-            Totals: self.Totals.Add(o.Totals),
-            ErrCounts: m,
+            last_minute: self.last_minute.add_entry(o.last_minute.clone()),
+            last_hour: self.last_hour.add_entry(o.last_hour.clone()),
+            totals: self.totals.add_entry(o.totals),
+            err_counts: m,
         }
     }
 }
@@ -219,11 +219,11 @@ impl TimedErrStats {
 #[serde(default)]
 pub struct LatencyStat {
     #[serde(rename = "curr", with = "crate::bucket_targets::admin_duration_ns")]
-    pub Curr: Duration, // current latency
+    pub curr: Duration, // current latency
     #[serde(rename = "avg", with = "crate::bucket_targets::admin_duration_ns")]
-    pub Avg: Duration, // average latency
+    pub avg: Duration, // average latency
     #[serde(rename = "max", with = "crate::bucket_targets::admin_duration_ns")]
-    pub Max: Duration, // maximum latency
+    pub max: Duration, // maximum latency
 }
 
 /// XferStats holds transfer rate info for uploads/sec
@@ -231,11 +231,11 @@ pub struct LatencyStat {
 #[serde(default)]
 pub struct XferStats {
     #[serde(rename = "avgRate", serialize_with = "ser_go_float")]
-    pub AvgRate: f64,
+    pub avg_rate: f64,
     #[serde(rename = "peakRate", serialize_with = "ser_go_float")]
-    pub PeakRate: f64,
+    pub peak_rate: f64,
     #[serde(rename = "currRate", serialize_with = "ser_go_float")]
-    pub CurrRate: f64,
+    pub curr_rate: f64,
 }
 
 /// WorkerStat has stats on number of replication workers
@@ -243,11 +243,11 @@ pub struct XferStats {
 #[serde(default)]
 pub struct WorkerStat {
     #[serde(rename = "curr")]
-    pub Curr: i32,
+    pub curr: i32,
     #[serde(rename = "avg", serialize_with = "ser_go_float32")]
-    pub Avg: f32,
+    pub avg: f32,
     #[serde(rename = "max")]
-    pub Max: i32,
+    pub max: i32,
 }
 
 /// QStat holds count and size for objects in the replication queue
@@ -255,9 +255,9 @@ pub struct WorkerStat {
 #[serde(default)]
 pub struct QStat {
     #[serde(rename = "count", serialize_with = "ser_go_float")]
-    pub Count: f64,
+    pub count: f64,
     #[serde(rename = "bytes", serialize_with = "ser_go_float")]
-    pub Bytes: f64,
+    pub bytes: f64,
 }
 
 /// InQueueMetric holds stats for objects in replication queue
@@ -265,11 +265,11 @@ pub struct QStat {
 #[serde(default)]
 pub struct InQueueMetric {
     #[serde(rename = "curr")]
-    pub Curr: QStat,
+    pub curr: QStat,
     #[serde(rename = "avg")]
-    pub Avg: QStat,
+    pub avg: QStat,
     #[serde(rename = "max")]
-    pub Max: QStat,
+    pub max: QStat,
 }
 
 /// ReplProxyMetric holds stats for replication proxying
@@ -277,41 +277,41 @@ pub struct InQueueMetric {
 #[serde(default)]
 pub struct ReplProxyMetric {
     #[serde(rename = "putTaggingProxyTotal")]
-    pub PutTagTotal: u64,
+    pub put_tag_total: u64,
     #[serde(rename = "getTaggingProxyTotal")]
-    pub GetTagTotal: u64,
+    pub get_tag_total: u64,
     #[serde(rename = "removeTaggingProxyTotal")]
-    pub RmvTagTotal: u64,
+    pub rmv_tag_total: u64,
     #[serde(rename = "getProxyTotal")]
-    pub GetTotal: u64,
+    pub get_total: u64,
     #[serde(rename = "headProxyTotal")]
-    pub HeadTotal: u64,
+    pub head_total: u64,
     #[serde(rename = "putTaggingProxyFailed")]
-    pub PutTagFailedTotal: u64,
+    pub put_tag_failed_total: u64,
     #[serde(rename = "getTaggingProxyFailed")]
-    pub GetTagFailedTotal: u64,
+    pub get_tag_failed_total: u64,
     #[serde(rename = "removeTaggingProxyFailed")]
-    pub RmvTagFailedTotal: u64,
+    pub rmv_tag_failed_total: u64,
     #[serde(rename = "getProxyFailed")]
-    pub GetFailedTotal: u64,
+    pub get_failed_total: u64,
     #[serde(rename = "headProxyFailed")]
-    pub HeadFailedTotal: u64,
+    pub head_failed_total: u64,
 }
 
 impl ReplProxyMetric {
     // Add updates proxy metrics
-    pub fn Add(&mut self, p2: ReplProxyMetric) {
+    pub fn add_entry(&mut self, p2: ReplProxyMetric) {
         let p = self;
-        p.GetTotal += p2.GetTotal;
-        p.HeadTotal += p2.HeadTotal;
-        p.GetTagTotal += p2.GetTagTotal;
-        p.PutTagTotal += p2.PutTagTotal;
-        p.RmvTagTotal += p2.RmvTagTotal;
-        p.GetFailedTotal += p2.GetFailedTotal;
-        p.HeadFailedTotal += p2.HeadFailedTotal;
-        p.GetTagFailedTotal += p2.GetTagFailedTotal;
-        p.PutTagFailedTotal += p2.PutTagFailedTotal;
-        p.RmvTagFailedTotal += p2.RmvTagFailedTotal;
+        p.get_total += p2.get_total;
+        p.head_total += p2.head_total;
+        p.get_tag_total += p2.get_tag_total;
+        p.put_tag_total += p2.put_tag_total;
+        p.rmv_tag_total += p2.rmv_tag_total;
+        p.get_failed_total += p2.get_failed_total;
+        p.head_failed_total += p2.head_failed_total;
+        p.get_tag_failed_total += p2.get_tag_failed_total;
+        p.put_tag_failed_total += p2.put_tag_failed_total;
+        p.rmv_tag_failed_total += p2.rmv_tag_failed_total;
     }
 }
 
@@ -320,36 +320,36 @@ impl ReplProxyMetric {
 #[serde(default)]
 pub struct SRMetric {
     #[serde(rename = "deploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "endpoint")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "totalDowntime", with = "crate::bucket_targets::admin_duration_ns")]
-    pub TotalDowntime: Duration,
+    pub total_downtime: Duration,
     #[serde(rename = "lastOnline")]
-    pub LastOnline: Timestamp,
+    pub last_online: Timestamp,
     #[serde(rename = "isOnline")]
-    pub Online: bool,
+    pub online: bool,
     #[serde(rename = "latency")]
-    pub Latency: LatencyStat,
+    pub latency: LatencyStat,
 
     // replication metrics across buckets roll up
     #[serde(rename = "replicatedSize")]
-    pub ReplicatedSize: i64,
+    pub replicated_size: i64,
     // Total number of completed operations
     #[serde(rename = "replicatedCount")]
-    pub ReplicatedCount: i64,
+    pub replicated_count: i64,
     // Failed captures replication errors in various time windows
     #[serde(rename = "failed")]
-    pub Failed: TimedErrStats,
+    pub failed: TimedErrStats,
 
     #[serde(rename = "transferSummary")]
-    pub XferStats: GoMap<crate::s3_client::pkg::replication::MetricName, XferStats>,
+    pub xfer_stats: GoMap<crate::s3_client::pkg::replication::MetricName, XferStats>,
     // MRFStats captures current backlog entries in the last 5 minutes
     #[serde(rename = "mrfStats")]
-    pub MRFStats: ReplMRFStats,
+    pub mrf_stats: ReplMRFStats,
     // DowntimeInfo captures the link information
     #[serde(rename = "downtimeInfo")]
-    pub DowntimeInfo: DowntimeInfo,
+    pub downtime_info: DowntimeInfo,
 }
 
 /// SRMetricsSummary captures summary of replication counts across buckets on site
@@ -359,33 +359,33 @@ pub struct SRMetric {
 pub struct SRMetricsSummary {
     // op metrics roll up
     #[serde(rename = "activeWorkers")]
-    pub ActiveWorkers: WorkerStat,
+    pub active_workers: WorkerStat,
 
     // Total Replica size in bytes
     #[serde(rename = "replicaSize")]
-    pub ReplicaSize: i64,
+    pub replica_size: i64,
 
     // Total number of replica received
     #[serde(rename = "replicaCount")]
-    pub ReplicaCount: i64,
+    pub replica_count: i64,
     // Queued operations
     #[serde(rename = "queued")]
-    pub Queued: InQueueMetric,
+    pub queued: InQueueMetric,
     // Proxy stats
     #[serde(rename = "proxied")]
-    pub Proxied: ReplProxyMetric,
+    pub proxied: ReplProxyMetric,
     // replication metrics summary for each site replication peer
     #[serde(rename = "replMetrics")]
-    pub Metrics: GoMap<String, SRMetric>,
+    pub metrics: GoMap<String, SRMetric>,
     // uptime of node being queried for site replication metrics
     #[serde(rename = "uptime")]
-    pub Uptime: i64,
+    pub uptime: i64,
     // represents the retry count
     #[serde(rename = "retries")]
-    pub Retries: Counter,
+    pub retries: Counter,
     // represents the error count
     #[serde(rename = "errors")]
-    pub Errors: Counter,
+    pub errors: Counter,
 }
 
 /// Counter denotes the counts
@@ -394,13 +394,13 @@ pub struct SRMetricsSummary {
 pub struct Counter {
     // Counted last 1hr
     #[serde(rename = "last1hr")]
-    pub Last1hr: u64,
+    pub last1hr: u64,
     // Counted last 1m
     #[serde(rename = "last1m")]
-    pub Last1m: u64,
+    pub last1m: u64,
     // Total count
     #[serde(rename = "total")]
-    pub Total: u64,
+    pub total: u64,
 }
 
 /// ReplMRFStats - replication.ReplMRFStats: current backlog entries in the last 5 minutes
@@ -408,13 +408,13 @@ pub struct Counter {
 #[serde(default)]
 pub struct ReplMRFStats {
     #[serde(rename = "failedCount_last5min")]
-    pub LastFailedCount: u64,
+    pub last_failed_count: u64,
     // Count of unreplicated entries that were dropped after MRF retry limit reached since cluster start.
     #[serde(rename = "droppedCount_since_uptime")]
-    pub TotalDroppedCount: u64,
+    pub total_dropped_count: u64,
     // Bytes of unreplicated entries that were dropped after MRF retry limit reached since cluster start.
     #[serde(rename = "droppedBytes_since_uptime")]
-    pub TotalDroppedBytes: u64,
+    pub total_dropped_bytes: u64,
 }
 
 /// DowntimeStat - replication.Stat: the aggregates of a downtime series
@@ -422,11 +422,11 @@ pub struct ReplMRFStats {
 #[serde(default)]
 pub struct DowntimeStat {
     #[serde(rename = "total")]
-    pub Total: i64,
+    pub total: i64,
     #[serde(rename = "avg")]
-    pub Avg: i64,
+    pub avg: i64,
     #[serde(rename = "max")]
-    pub Max: i64,
+    pub max: i64,
 }
 
 /// DowntimeInfo - replication.DowntimeInfo: the link information of a peer
@@ -434,7 +434,7 @@ pub struct DowntimeStat {
 #[serde(default)]
 pub struct DowntimeInfo {
     #[serde(rename = "duration")]
-    pub Duration: DowntimeStat,
+    pub duration: DowntimeStat,
     #[serde(rename = "count")]
-    pub Count: DowntimeStat,
+    pub count: DowntimeStat,
 }

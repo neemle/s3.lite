@@ -2,25 +2,25 @@
 use crate::prelude::*;
 use super::*;
 
-impl xml_Marshaler for i64 {
-    fn MarshalXML(&self, e: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
-        e.EncodeElementText(&self.to_string(), &start)
+impl XmlMarshaler for i64 {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        e.encode_element_text(&self.to_string(), &start)
     }
 }
-impl xml_Marshaler for isize {
-    fn MarshalXML(&self, e: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
-        e.EncodeElementText(&self.to_string(), &start)
+impl XmlMarshaler for isize {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        e.encode_element_text(&self.to_string(), &start)
     }
 }
-impl xml_Marshaler for bool {
-    fn MarshalXML(&self, e: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
-        e.EncodeElementText(&self.to_string(), &start)
+impl XmlMarshaler for bool {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        e.encode_element_text(&self.to_string(), &start)
     }
 }
 
 /// xml.Marshal(v) for a root element called `name`
-pub fn xml_Marshal(v: &dyn xml_Marshaler, name: &str) -> Result<String> {
-    let mut e = xml_Encoder::new();
-    v.MarshalXML(&mut e, xml_Start(name))?;
+pub fn xml_marshal(v: &dyn XmlMarshaler, name: &str) -> Result<String> {
+    let mut e = XmlEncoder::new();
+    v.marshal_xml(&mut e, xml_start(name))?;
     Ok(e.buf)
 }

@@ -4,19 +4,19 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 
-pub const defaultOperatorContextTimeout: Duration = Duration::from_secs(10);
+pub const DEFAULT_OPERATOR_CONTEXT_TIMEOUT: Duration = Duration::from_secs(10);
 
 // OperatorDNS - represents dns config for s3.lite k8s operator.
 pub struct OperatorDNS {
-    pub httpClient: reqwest::Client,
-    pub Endpoint: String,
-    pub rootCAs: Option<Arc<rustls::RootCertStore>>, // *x509.CertPool
+    pub http_client: reqwest::Client,
+    pub endpoint: String,
+    pub root_c_as: Option<Arc<rustls::RootCertStore>>, // *x509.CertPool
     pub username: String,
     pub password: String,
 }
 
 impl OperatorDNS {
-    pub(crate) fn addAuthHeader(&self, r: &mut reqwest::Request) -> Result<()> {
+    pub(crate) fn add_auth_header(&self, r: &mut reqwest::Request) -> Result<()> {
         if self.username == "" || self.password == "" {
             return Ok(());
         }
@@ -25,7 +25,7 @@ impl OperatorDNS {
         let claims = serde_json::json!({
             "exp": 15i64 * 60 * 1_000_000_000i64,
             "iss": self.username,
-            "sub": config::EnvDNSWebhook,
+            "sub": config::ENV_DNS_WEBHOOK,
         });
 
         let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS512);
@@ -39,7 +39,7 @@ impl OperatorDNS {
     }
 
     pub fn endpoint(&self, bucket: &str, del: bool) -> Result<String> {
-        let mut u = url::Url::parse(&self.Endpoint)?;
+        let mut u = url::Url::parse(&self.endpoint)?;
         // q := u.Query(); q.Add(..); u.RawQuery = q.Encode()
         // Go's Encode() sorts by key; "bucket" < "delete" so appending preserves order for the new keys.
         let mut pairs: Vec<(String, String)> = u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
@@ -53,16 +53,16 @@ impl OperatorDNS {
     // The POST request that adds (`del` false) or removes (`del` true) the DNS entry of a bucket.
     fn request(&self, bucket: &str, del: bool) -> Result<reqwest::Request> {
         let e = self.endpoint(bucket, del)?;
-        let mut req = self.httpClient.post(e).timeout(defaultOperatorContextTimeout).build()?;
-        self.addAuthHeader(&mut req)?;
+        let mut req = self.http_client.post(e).timeout(DEFAULT_OPERATOR_CONTEXT_TIMEOUT).build()?;
+        self.add_auth_header(&mut req)?;
         Ok(req)
     }
 
     // A failed Put removes the entry again; the error of that removal wins over the original one.
-    async fn undoPut(&self, bucket: &str, putErr: anyhow::Error) -> anyhow::Error {
-        match self.Delete(bucket).await {
-            Err(derr) => newError(bucket, derr),
-            Ok(()) => putErr,
+    async fn undo_put(&self, bucket: &str, put_err: anyhow::Error) -> anyhow::Error {
+        match self.delete(bucket).await {
+            Err(derr) => new_error(bucket, derr),
+            Ok(()) => put_err,
         }
     }
 }
@@ -70,16 +70,16 @@ impl OperatorDNS {
 #[async_trait::async_trait]
 impl Store for OperatorDNS {
     // Put - Adds DNS entries into operator webhook server
-    async fn Put(&self, bucket: &str) -> Result<()> {
+    async fn put(&self, bucket: &str) -> Result<()> {
         // ctx with defaultOperatorContextTimeout
-        let req = self.request(bucket, false).map_err(|err| newError(bucket, err))?;
-        let resp = match self.httpClient.execute(req).await {
+        let req = self.request(bucket, false).map_err(|err| new_error(bucket, err))?;
+        let resp = match self.http_client.execute(req).await {
             Ok(r) => r,
-            Err(err) => return Err(self.undoPut(bucket, err.into()).await),
+            Err(err) => return Err(self.undo_put(bucket, err.into()).await),
         };
 
         if resp.status() != reqwest::StatusCode::OK {
-            return Err(putStatusError(bucket, resp).await);
+            return Err(put_status_error(bucket, resp).await);
         }
         // defer xhttp.DrainBody(resp.Body)
         let _ = resp.bytes().await; // drain body
@@ -87,10 +87,10 @@ impl Store for OperatorDNS {
     }
 
     // Delete - Removes DNS entries added in Put().
-    async fn Delete(&self, bucket: &str) -> Result<()> {
+    async fn delete(&self, bucket: &str) -> Result<()> {
         // ctx with defaultOperatorContextTimeout
         let req = self.request(bucket, true)?;
-        let resp = self.httpClient.execute(req).await?;
+        let resp = self.http_client.execute(req).await?;
         let status = resp.status();
         let _ = resp.bytes().await; // drain body
         if status != reqwest::StatusCode::OK {
@@ -101,12 +101,12 @@ impl Store for OperatorDNS {
 
     // DeleteRecord - Removes a specific DNS entry
     // No Op for Operator because operator deals on with bucket entries
-    async fn DeleteRecord(&self, _record: SrvRecord) -> Result<()> {
+    async fn delete_record(&self, _record: SrvRecord) -> Result<()> {
         Err(anyhow::Error::new(DnsError::NotImplemented))
     }
 
     // Close closes the internal http client
-    async fn Close(&self) -> Result<()> {
+    async fn close(&self) -> Result<()> {
         Ok(())
     }
 
@@ -114,7 +114,7 @@ impl Store for OperatorDNS {
     // This is a No Op for Operator because, there is no intent to enforce global
     // namespace at s3.lite level with this DNS entry. The global namespace in
     // enforced by the Kubernetes Operator
-    async fn List(&self) -> Result<HashMap<String, Vec<SrvRecord>>> {
+    async fn list_all(&self) -> Result<HashMap<String, Vec<SrvRecord>>> {
         Err(anyhow::Error::new(DnsError::NotImplemented))
     }
 
@@ -122,19 +122,19 @@ impl Store for OperatorDNS {
     // This is a No Op for Operator because, there is no intent to enforce global
     // namespace at s3.lite level with this DNS entry. The global namespace in
     // enforced by the Kubernetes Operator
-    async fn Get(&self, _bucket: &str) -> Result<Vec<SrvRecord>> {
+    async fn get_value(&self, _bucket: &str) -> Result<Vec<SrvRecord>> {
         Err(anyhow::Error::new(DnsError::NotImplemented))
     }
 
     // String stringer name for this implementation of dns.Store
-    fn String(&self) -> String {
+    fn string(&self) -> String {
         "webhookDNS".to_string()
     }
 }
 
-pub fn newError(bucket: &str, err: anyhow::Error) -> anyhow::Error {
-    let e = super::Error { Bucket: bucket.to_string(), Err: err };
-    if e.Err.to_string().contains("invalid bucket name") {
+pub fn new_error(bucket: &str, err: anyhow::Error) -> anyhow::Error {
+    let e = super::Error { bucket: bucket.to_string(), err: err };
+    if e.err.to_string().contains("invalid bucket name") {
         return anyhow::Error::new(ErrInvalidBucketName(e));
     }
     anyhow::Error::new(e)
@@ -144,7 +144,7 @@ pub fn newError(bucket: &str, err: anyhow::Error) -> anyhow::Error {
 pub type OperatorOption = Box<dyn Fn(&mut OperatorDNS) + Send + Sync>;
 
 // Authentication - custom username and password for authenticating at the endpoint
-pub fn Authentication(username: String, password: String) -> OperatorOption {
+pub fn authentication(username: String, password: String) -> OperatorOption {
     Box::new(move |args: &mut OperatorDNS| {
         args.username = username.clone();
         args.password = password.clone();
@@ -152,22 +152,22 @@ pub fn Authentication(username: String, password: String) -> OperatorOption {
 }
 
 // RootCAs - add custom trust certs pool
-pub fn RootCAs(certPool: Arc<rustls::RootCertStore>) -> OperatorOption {
+pub fn root_c_as(cert_pool: Arc<rustls::RootCertStore>) -> OperatorOption {
     Box::new(move |args: &mut OperatorDNS| {
-        args.rootCAs = Some(certPool.clone());
+        args.root_c_as = Some(cert_pool.clone());
     })
 }
 
 // NewOperatorDNS - initialize a new K8S Operator DNS set/unset values.
-pub fn NewOperatorDNS(endpoint: &str, setters: Vec<OperatorOption>) -> Result<Arc<dyn Store>> {
+pub fn new_operator_dns(endpoint: &str, setters: Vec<OperatorOption>) -> Result<Arc<dyn Store>> {
     if endpoint == "" {
         return Err(anyhow!("invalid argument"));
     }
 
     let mut args = OperatorDNS {
-        httpClient: reqwest::Client::new(),
-        Endpoint: endpoint.to_string(),
-        rootCAs: None,
+        http_client: reqwest::Client::new(),
+        endpoint: endpoint.to_string(),
+        root_c_as: None,
         username: String::new(),
         password: String::new(),
     };
@@ -183,25 +183,25 @@ pub fn NewOperatorDNS(endpoint: &str, setters: Vec<OperatorOption>) -> Result<Ar
     let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(3))
         .tcp_keepalive(Duration::from_secs(5));
-    if let Some(rootCAs) = &args.rootCAs {
+    if let Some(root_c_as) = &args.root_c_as {
         // an explicit crypto provider: `ClientConfig::builder()` panics when the process has not installed one
-        let tlsCfg = s3lite_http::internal::http::RootsClientConfig((**rootCAs).clone());
-        builder = builder.use_preconfigured_tls(tlsCfg);
+        let tls_cfg = s3lite_http::internal::http::roots_client_config((**root_c_as).clone());
+        builder = builder.use_preconfigured_tls(tls_cfg);
     }
-    args.httpClient = builder.build()?;
+    args.http_client = builder.build()?;
     Ok(Arc::new(args))
 }
 
 // The error of a Put the operator answered with a status other than 200.
-async fn putStatusError(bucket: &str, resp: reqwest::Response) -> anyhow::Error {
+async fn put_status_error(bucket: &str, resp: reqwest::Response) -> anyhow::Error {
     let status = resp.status();
     // io.Copy(&errorStringBuilder, io.LimitReader(resp.Body, resp.ContentLength))
     // ContentLength == -1 => LimitReader with negative N reads nothing
     let n = resp.content_length().unwrap_or(0) as usize;
     let body = resp.bytes().await.unwrap_or_default();
-    let errorString = String::from_utf8_lossy(&body[..std::cmp::min(n, body.len())]).to_string();
+    let error_string = String::from_utf8_lossy(&body[..std::cmp::min(n, body.len())]).to_string();
     if status == reqwest::StatusCode::CONFLICT {
-        return anyhow::Error::new(ErrBucketConflict(super::Error { Bucket: bucket.to_string(), Err: anyhow!(errorString) }));
+        return anyhow::Error::new(ErrBucketConflict(super::Error { bucket: bucket.to_string(), err: anyhow!(error_string) }));
     }
-    newError(bucket, anyhow!("service create for bucket {bucket} failed with status {status}, error {errorString}"))
+    new_error(bucket, anyhow!("service create for bucket {bucket} failed with status {status}, error {error_string}"))
 }

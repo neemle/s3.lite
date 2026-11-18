@@ -47,17 +47,17 @@ use super::*;
 
 
 // Fetch the security token set by the client.
-pub(crate) fn getSessionToken(r: &ReqHead) -> String {
-    let token = xhttp::hdr::get(&r.headers, xhttp::AmzSecurityToken);
+pub(crate) fn get_session_token(r: &ReqHead) -> String {
+    let token = xhttp::hdr::get(&r.headers, xhttp::AMZ_SECURITY_TOKEN);
     if !token.is_empty() {
         return token;
     }
-    r.form().Get(xhttp::AmzSecurityToken)
+    r.form().get_value(xhttp::AMZ_SECURITY_TOKEN)
 }
 
 
 
-pub fn getClaimsFromTokenWithSecretWith(auth: &AuthCtx<'_>, token: &str, secret: &str) -> Result<xjwt::MapClaims> {
+pub fn get_claims_from_token_with_secret_with(auth: &AuthCtx<'_>, token: &str, secret: &str) -> Result<xjwt::MapClaims> {
     // JWT token for x-amz-security-token is signed with admin
     // secret key, temporary credentials become invalid if
     // server admin credentials change. This is done to ensure
@@ -66,14 +66,14 @@ pub fn getClaimsFromTokenWithSecretWith(auth: &AuthCtx<'_>, token: &str, secret:
     // hijacking the policies. We need to make sure that this is
     // based on admin credential such that token cannot be decoded
     // on the client side and is treated like an opaque value.
-    let mut claims = match auth::ExtractClaims(token, secret) {
+    let mut claims = match auth::extract_claims(token, secret) {
         Ok(c) => c,
         Err(_err) => {
             use subtle::ConstantTimeEq;
-            if secret.as_bytes().ct_eq(auth.iam.active_cred.read().SecretKey.as_bytes()).unwrap_u8() == 1 {
+            if secret.as_bytes().ct_eq(auth.iam.active_cred.read().secret_key.as_bytes()).unwrap_u8() == 1 {
                 return Err(AuthTokenError::Authentication.into());
             }
-            match auth::ExtractClaims(token, &auth.iam.active_cred.read().SecretKey) {
+            match auth::extract_claims(token, &auth.iam.active_cred.read().secret_key) {
                 Ok(c) => c,
                 Err(_err) => return Err(AuthTokenError::Authentication.into()),
             }
@@ -86,28 +86,28 @@ pub fn getClaimsFromTokenWithSecretWith(auth: &AuthCtx<'_>, token: &str, secret:
     }
 
     // Check if a session policy is set. If so, decode it here.
-    let (sp, spok) = claims.Lookup(policy::SessionPolicyName);
+    let (sp, spok) = claims.lookup(policy::SESSION_POLICY_NAME);
     if spok {
         // Looks like subpolicy is set and is a string, if set then its
         // base64 encoded, decode it. Decoding fails reject such
         // requests.
-        let spBytes = match base64::engine::general_purpose::STANDARD.decode(sp) {
+        let sp_bytes = match base64::engine::general_purpose::STANDARD.decode(sp) {
             Ok(b) => b,
             Err(err) => {
                 // Base64 decoding fails, we should log to indicate
                 // something is malforming the request sent by client.
-                authNLogIf(&GlobalContext, anyhow::Error::from(err), &[logger::ErrorKind]);
+                auth_n_log_if(&GLOBAL_CONTEXT, anyhow::Error::from(err), &[logger::ERROR_KIND]);
                 return Err(AuthTokenError::Authentication.into());
             }
         };
-        claims.MapClaims.insert(sessionPolicyNameExtracted.to_string(), serde_json::Value::String(String::from_utf8_lossy(&spBytes).to_string()));
+        claims.map_claims.insert(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::Value::String(String::from_utf8_lossy(&sp_bytes).to_string()));
     }
 
     Ok(claims)
 }
 
 // Fetch claims in the security token returned by the client.
-pub fn getClaimsFromTokenWith(auth: &AuthCtx<'_>, token: &str) -> Result<HashMap<String, serde_json::Value>> {
-    let jwtClaims = getClaimsFromTokenWithSecretWith(auth, token, &auth.iam.active_cred.read().SecretKey)?;
-    Ok(jwtClaims.Map().into_iter().collect())
+pub fn get_claims_from_token_with(auth: &AuthCtx<'_>, token: &str) -> Result<HashMap<String, serde_json::Value>> {
+    let jwt_claims = get_claims_from_token_with_secret_with(auth, token, &auth.iam.active_cred.read().secret_key)?;
+    Ok(jwt_claims.map().into_iter().collect())
 }

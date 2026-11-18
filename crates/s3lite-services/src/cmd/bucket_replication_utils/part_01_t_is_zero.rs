@@ -5,48 +5,48 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::replication;
 
-pub use s3lite_types::reloc::replication::{replStatusRegex, replicateTargetDecision, newReplicateTargetDecision, ReplicateDecision, ResyncDecision, ResyncTargetDecision, ReplicationState};
+pub use s3lite_types::reloc::replication::{REPL_STATUS_REGEX, ReplicateTargetDecision, new_replicate_target_decision, ReplicateDecision, ResyncDecision, ResyncTargetDecision, ReplicationState};
 
 //go:generate msgp -file=$GOFILE
 
 /// replicatedTargetInfo struct represents replication info on a target
 #[derive(Debug, Clone, Default)]
-pub struct replicatedTargetInfo {
-    pub Arn: String,
-    pub Size: i64,
-    pub Duration: Duration,
-    pub(crate) ReplicationAction: replicationAction, // full or metadata only
-    pub OpType: replication::Type,            // whether incoming replication, existing object, healing etc..
-    pub ReplicationStatus: replication::StatusType,
-    pub PrevReplicationStatus: replication::StatusType,
-    pub VersionPurgeStatus: VersionPurgeStatusType,
-    pub ResyncTimestamp: String,
-    pub ReplicationResynced: bool, // true only if resync attempted for this target
+pub struct ReplicatedTargetInfo {
+    pub arn: String,
+    pub size: i64,
+    pub duration: Duration,
+    pub(crate) replication_action: ReplicationAction, // full or metadata only
+    pub op_type: replication::Type,            // whether incoming replication, existing object, healing etc..
+    pub replication_status: replication::StatusType,
+    pub prev_replication_status: replication::StatusType,
+    pub version_purge_status: VersionPurgeStatusType,
+    pub resync_timestamp: String,
+    pub replication_resynced: bool, // true only if resync attempted for this target
     pub endpoint: String,
     pub secure: bool,
-    pub Err: Option<Arc<Error>>, // replication error if any
+    pub err: Option<Arc<Error>>, // replication error if any
 }
 
-impl replicatedTargetInfo {
+impl ReplicatedTargetInfo {
     /// Empty returns true for a target if arn is empty
-    pub fn Empty(&self) -> bool {
-        self.Arn.is_empty()
+    pub fn empty(&self) -> bool {
+        self.arn.is_empty()
     }
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct replicatedInfos {
-    pub ReplicationTimeStamp: Timestamp,
-    pub Targets: Vec<replicatedTargetInfo>,
+pub(crate) struct ReplicatedInfos {
+    pub replication_time_stamp: Timestamp,
+    pub targets: Vec<ReplicatedTargetInfo>,
 }
 
-impl replicatedInfos {
+impl ReplicatedInfos {
 
     /// ReplicationAttempted returns true if replication was attempted on any of the targets for the object version
     /// queued
-    pub(crate) fn ReplicationResynced(&self) -> bool {
-        for t in self.Targets.iter() {
-            if t.Empty() || !t.ReplicationResynced {
+    pub(crate) fn replication_resynced(&self) -> bool {
+        for t in self.targets.iter() {
+            if t.empty() || !t.replication_resynced {
                 continue;
             }
             return true;
@@ -54,86 +54,86 @@ impl replicatedInfos {
         false
     }
 
-    pub fn ReplicationStatusInternal(&self) -> String {
+    pub fn replication_status_internal(&self) -> String {
         let mut b = String::new();
-        for t in self.Targets.iter() {
-            if t.Empty() {
+        for t in self.targets.iter() {
+            if t.empty() {
                 continue;
             }
-            b.push_str(&format!("{}={};", t.Arn, t.ReplicationStatus.String()));
+            b.push_str(&format!("{}={};", t.arn, t.replication_status.string()));
         }
         b
     }
 
-    pub fn ReplicationStatus(&self) -> replication::StatusType {
-        if self.Targets.is_empty() {
+    pub fn replication_status(&self) -> replication::StatusType {
+        if self.targets.is_empty() {
             return replication::StatusType("".to_string());
         }
         let mut completed = 0;
-        for v in self.Targets.iter() {
-            if v.ReplicationStatus == *replication::Failed {
-                return replication::Failed.clone();
-            } else if v.ReplicationStatus == *replication::Completed {
+        for v in self.targets.iter() {
+            if v.replication_status == *replication::FAILED {
+                return replication::FAILED.clone();
+            } else if v.replication_status == *replication::COMPLETED {
                 completed += 1;
             }
         }
-        if completed == self.Targets.len() {
-            return replication::Completed.clone();
+        if completed == self.targets.len() {
+            return replication::COMPLETED.clone();
         }
-        replication::Pending.clone()
+        replication::PENDING.clone()
     }
 
-    pub fn VersionPurgeStatus(&self) -> VersionPurgeStatusType {
-        if self.Targets.is_empty() {
+    pub fn version_purge_status(&self) -> VersionPurgeStatusType {
+        if self.targets.is_empty() {
             return replication::VersionPurgeStatusType("".to_string());
         }
         let mut completed = 0;
-        for v in self.Targets.iter() {
-            if v.VersionPurgeStatus == *replication::VersionPurgeFailed {
-                return replication::VersionPurgeFailed.clone();
-            } else if v.VersionPurgeStatus == *replication::VersionPurgeComplete {
+        for v in self.targets.iter() {
+            if v.version_purge_status == *replication::VERSION_PURGE_FAILED {
+                return replication::VERSION_PURGE_FAILED.clone();
+            } else if v.version_purge_status == *replication::VERSION_PURGE_COMPLETE {
                 completed += 1;
             }
         }
-        if completed == self.Targets.len() {
-            return replication::VersionPurgeComplete.clone();
+        if completed == self.targets.len() {
+            return replication::VERSION_PURGE_COMPLETE.clone();
         }
-        replication::VersionPurgePending.clone()
+        replication::VERSION_PURGE_PENDING.clone()
     }
 
-    pub fn VersionPurgeStatusInternal(&self) -> String {
+    pub fn version_purge_status_internal(&self) -> String {
         let mut b = String::new();
-        for t in self.Targets.iter() {
-            if t.Empty() {
+        for t in self.targets.iter() {
+            if t.empty() {
                 continue;
             }
-            if t.VersionPurgeStatus.Empty() {
+            if t.version_purge_status.empty() {
                 continue;
             }
-            b.push_str(&format!("{}={};", t.Arn, t.VersionPurgeStatus));
+            b.push_str(&format!("{}={};", t.arn, t.version_purge_status));
         }
         b
     }
 
-    pub fn Action(&self) -> replicationAction {
-        for t in self.Targets.iter() {
-            if t.Empty() {
+    pub fn action(&self) -> ReplicationAction {
+        for t in self.targets.iter() {
+            if t.empty() {
                 continue;
             }
             // rely on replication action from target that actually performed replication now.
-            if t.PrevReplicationStatus != *replication::Completed {
-                return t.ReplicationAction.clone();
+            if t.prev_replication_status != *replication::COMPLETED {
+                return t.replication_action.clone();
             }
         }
-        replicateNone.clone()
+        REPLICATE_NONE.clone()
     }
 }
 
 /// parse k-v pairs of target ARN to stringified ReplicateTargetDecision delimited by ',' into a
 /// ReplicateDecision struct
-pub(crate) fn parseReplicateDecision(_ctx: &Ctx, _bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
+pub(crate) fn parse_replicate_decision(_ctx: &Ctx, _bucket: &str, s: &str) -> (ReplicateDecision, Option<Error>) {
     let mut r = ReplicateDecision {
-        targetsMap: HashMap::new(),
+        targets_map: HashMap::new(),
     };
     if s.is_empty() {
         return (r, None);
@@ -146,13 +146,13 @@ pub(crate) fn parseReplicateDecision(_ctx: &Ctx, _bucket: &str, s: &str) -> (Rep
         if slc.len() != 2 {
             return (r, Some(anyhow::Error::new(ReplicateDecisionError::InvalidFormat)));
         }
-        let tgtStr = slc[1].strip_prefix('"').unwrap_or(slc[1]);
-        let tgtStr = tgtStr.strip_suffix('"').unwrap_or(tgtStr);
-        let tgt: Vec<&str> = tgtStr.split(';').collect();
+        let tgt_str = slc[1].strip_prefix('"').unwrap_or(slc[1]);
+        let tgt_str = tgt_str.strip_suffix('"').unwrap_or(tgt_str);
+        let tgt: Vec<&str> = tgt_str.split(';').collect();
         if tgt.len() != 4 {
             return (r, Some(anyhow::Error::new(ReplicateDecisionError::InvalidFormat)));
         }
-        r.targetsMap.insert(slc[0].to_string(), replicateTargetDecision { Replicate: tgt[0] == "true", Synchronous: tgt[1] == "true", Arn: tgt[2].to_string(), ID: tgt[3].to_string() });
+        r.targets_map.insert(slc[0].to_string(), ReplicateTargetDecision { replicate: tgt[0] == "true", synchronous: tgt[1] == "true", arn: tgt[2].to_string(), id: tgt[3].to_string() });
     }
     (r, None)
 }

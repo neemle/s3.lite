@@ -4,37 +4,37 @@ use crate::prelude::*;
 use crate::admin_types;
 use super::*;
 
-impl healSequence {
+impl HealSequence {
 
     // healSrvSysMeta - heals all files under a given meta prefix, returns a function
     // which in-turn heals the respective meta directory path and any files in int.
-    pub(crate) fn healSrvSysMeta(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>, metaPrefix: &str) -> Box<dyn Fn() -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync> {
+    pub(crate) fn heal_srv_sys_meta(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>, meta_prefix: &str) -> Box<dyn Fn() -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync> {
         let h = self.clone();
-        let metaPrefix = metaPrefix.to_string();
+        let meta_prefix = meta_prefix.to_string();
         Box::new(move || {
             let h = h.clone();
-            let objAPI = objAPI.clone();
-            let metaPrefix = metaPrefix.clone();
+            let obj_api = obj_api.clone();
+            let meta_prefix = meta_prefix.clone();
             Box::pin(async move {
                 // NOTE: Healing on meta is run regardless
                 // of any bucket being selected, this is to ensure that
                 // meta are always upto date and correct.
-                h.mutex.write().settings.Recursive = true;
+                h.mutex.write().settings.recursive = true;
                 let h2 = h.clone();
-                objAPI.HealObjects(&h.ctx, BucketPrefix::new(objAPI.sys_dirs().meta(), &metaPrefix), h.settings(), Arc::new(move |bucket: String, object: String, versionID: String, _scanMode: admin_types::HealScanMode| {
+                obj_api.heal_objects(&h.ctx, BucketPrefix::new(obj_api.sys_dirs().meta(), &meta_prefix), h.settings(), Arc::new(move |bucket: String, object: String, version_id: String, _scan_mode: admin_types::HealScanMode| {
                     let h = h2.clone();
                     Box::pin(async move {
-                        if h.isQuitting() {
+                        if h.is_quitting() {
                             return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
                         }
 
                         
-                        h.queueHealTask(healSource {
+                        h.queue_heal_task(HealSource {
                             bucket: bucket,
                             object: object,
-                            versionID: versionID,
+                            version_id: version_id,
                             ..Default::default()
-                        }, admin_types::HealItemBucketMetadata).await
+                        }, admin_types::HEAL_ITEM_BUCKET_METADATA).await
                     })
                 })).await
             })
@@ -42,65 +42,65 @@ impl healSequence {
     }
 
     // healBuckets - check for all buckets heal or just particular bucket.
-    pub(crate) async fn healBuckets(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
-        if self.isQuitting() {
+    pub(crate) async fn heal_buckets(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
+        if self.is_quitting() {
             return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
         }
 
         // 1. If a bucket was specified, heal only the bucket.
         if !self.bucket.is_empty() {
-            return self.healBucket(objAPI, &self.bucket, false).await;
+            return self.heal_bucket(obj_api, &self.bucket, false).await;
         }
 
-        let mut buckets = match objAPI.ListBuckets(&self.ctx, BucketOptions::default()).await {
+        let mut buckets = match obj_api.list_buckets(&self.ctx, BucketOptions::default()).await {
             Ok(b) => b,
-            Err(err) => return Err(errFnHealFromAPIErr(&self.ctx, err)),
+            Err(err) => return Err(err_fn_heal_from_api_err(&self.ctx, err)),
         };
 
         // Heal latest buckets first.
-        buckets.sort_by(|a, b| b.Created.cmp(&a.Created));
+        buckets.sort_by(|a, b| b.created.cmp(&a.created));
 
         for bucket in buckets.iter() {
-            self.healBucket(objAPI.clone(), &bucket.Name, false).await?;
+            self.heal_bucket(obj_api.clone(), &bucket.name, false).await?;
         }
 
         Ok(())
     }
 
     // healBucket - traverses and heals given bucket
-    pub(crate) async fn healBucket(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>, bucket: &str, bucketsOnly: bool) -> Result<()> {
-        self.queueHealTask(healSource { bucket: bucket.to_string(), ..Default::default() }, admin_types::HealItemBucket).await?;
+    pub(crate) async fn heal_bucket(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>, bucket: &str, buckets_only: bool) -> Result<()> {
+        self.queue_heal_task(HealSource { bucket: bucket.to_string(), ..Default::default() }, admin_types::HEAL_ITEM_BUCKET).await?;
 
-        if bucketsOnly {
+        if buckets_only {
             return Ok(());
         }
 
         let h = self.clone();
-        if let Err(err) = objAPI.HealObjects(&self.ctx, BucketPrefix::new(bucket, &self.object), self.settings(), Arc::new(move |bucket: String, object: String, versionID: String, scanMode: admin_types::HealScanMode| {
+        if let Err(err) = obj_api.heal_objects(&self.ctx, BucketPrefix::new(bucket, &self.object), self.settings(), Arc::new(move |bucket: String, object: String, version_id: String, scan_mode: admin_types::HealScanMode| {
             let h = h.clone();
-            Box::pin(async move { h.healObject(&bucket, &object, &versionID, scanMode).await })
+            Box::pin(async move { h.perform_heal_object(&bucket, &object, &version_id, scan_mode).await })
         })).await {
-            return Err(errFnHealFromAPIErr(&self.ctx, err));
+            return Err(err_fn_heal_from_api_err(&self.ctx, err));
         }
         Ok(())
     }
 
     // healObject - heal the given object and record result
-    pub async fn healObject(&self, bucket: &str, object: &str, versionID: &str, _scanMode: admin_types::HealScanMode) -> Result<()> {
-        if self.isQuitting() {
+    pub async fn perform_heal_object(&self, bucket: &str, object: &str, version_id: &str, _scan_mode: admin_types::HealScanMode) -> Result<()> {
+        if self.is_quitting() {
             return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
         }
 
-        let err = self.queueHealTask(healSource {
+        let err = self.queue_heal_task(HealSource {
             bucket: bucket.to_string(),
             object: object.to_string(),
-            versionID: versionID.to_string(),
+            version_id: version_id.to_string(),
             opts: Some(self.settings()),
             ..Default::default()
-        }, admin_types::HealItemObject).await;
+        }, admin_types::HEAL_ITEM_OBJECT).await;
 
         // Wait and proceed if there are active requests
-        waitForLowHTTPReq(self.app).await;
+        wait_for_low_http_req(self.app).await;
 
         err
     }

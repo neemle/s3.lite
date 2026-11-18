@@ -7,7 +7,7 @@ use parking_lot::Mutex;
 use std::sync::Arc;
 
 /// The writer the logger rotates into (closed on exit).
-pub(crate) type LoggerOutput = Arc<dyn io_WriteCloser>;
+pub(crate) type LoggerOutput = Arc<dyn IoWriteCloser>;
 
 /// Shared, clonable handles of one server run. Clones see the same slots.
 #[derive(Clone, Default)]
@@ -36,7 +36,7 @@ mod tests {
         let clone = handles.clone();
         assert!(handles.logger_output().is_none());
 
-        clone.set_logger_output(Some(Arc::new(osStderr)));
+        clone.set_logger_output(Some(Arc::new(OsStderr)));
         assert!(handles.logger_output().is_some());
 
         assert!(RootHandles::default().logger_output().is_none(), "two runs do not share handles");

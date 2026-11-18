@@ -23,7 +23,7 @@ impl Drop for CancelFunc {
 }
 
 /// context.WithTimeout(parent, d). Must be called inside a tokio runtime.
-pub fn WithTimeout(parent: &CancellationToken, d: Duration) -> (CancellationToken, CancelFunc) {
+pub fn with_timeout(parent: &CancellationToken, d: Duration) -> (CancellationToken, CancelFunc) {
     let child = parent.child_token();
     let c2 = child.clone();
     tokio::spawn(async move {
@@ -38,16 +38,16 @@ pub fn WithTimeout(parent: &CancellationToken, d: Duration) -> (CancellationToke
 // Indicator if logging is enabled.
 // Check for S3LITE_DSYNC_TRACE env variable, if set logging will be enabled for failed REST operations.
 // The name is read under every spelling (`_S3LITE_`, and the legacy aliases, see s3lite_kernel::pkg::envname).
-pub static dsyncLog: LazyLock<bool> =
+pub static DSYNC_LOG: LazyLock<bool> =
     LazyLock::new(|| s3lite_kernel::pkg::envname::var("_S3LITE_DSYNC_TRACE").unwrap_or_else(|| "0".to_string()) == "1");
 
 // Retry unit interval
-pub static lockRetryMinInterval: LazyLock<Duration> =
-    LazyLock::new(|| retryIntervalFromEnv(&s3lite_kernel::pkg::envname::var("_S3LITE_LOCK_RETRY_INTERVAL").unwrap_or_default()));
+pub static LOCK_RETRY_MIN_INTERVAL: LazyLock<Duration> =
+    LazyLock::new(|| retry_interval_from_env(&s3lite_kernel::pkg::envname::var("_S3LITE_LOCK_RETRY_INTERVAL").unwrap_or_default()));
 
 // init(): lockRetryMinInterval = 250 * time.Millisecond, overridden by a millisecond count in the environment.
 // Panics (like Go's init) when the value is not an unsigned integer.
-pub fn retryIntervalFromEnv(lri: &str) -> Duration {
+pub fn retry_interval_from_env(lri: &str) -> Duration {
     if lri.is_empty() {
         return Duration::from_millis(250);
     }
@@ -57,9 +57,9 @@ pub fn retryIntervalFromEnv(lri: &str) -> Duration {
     }
 }
 
-pub static lockRetryBackOff: LazyLock<Box<dyn Fn(&mut dyn rand::Rng, u32) -> Duration + Send + Sync>> = LazyLock::new(|| {
-    backoffWait(
-        *lockRetryMinInterval,
+pub static LOCK_RETRY_BACK_OFF: LazyLock<Box<dyn Fn(&mut dyn rand::Rng, u32) -> Duration + Send + Sync>> = LazyLock::new(|| {
+    backoff_wait(
+        *LOCK_RETRY_MIN_INTERVAL,
         Duration::from_millis(100),
         Duration::from_secs(5),
     )
@@ -67,96 +67,96 @@ pub static lockRetryBackOff: LazyLock<Box<dyn Fn(&mut dyn rand::Rng, u32) -> Dur
 
 // log(format string, data ...any): callers pass an already formatted String.
 pub fn log(s: String) {
-    logTo(*dsyncLog, &mut std::io::stdout(), s);
+    log_to(*DSYNC_LOG, &mut std::io::stdout(), s);
 }
 
 // logTo writes `s` to `w` when tracing is `enabled` (console.Printf).
-pub fn logTo(enabled: bool, w: &mut dyn std::io::Write, s: String) {
+pub fn log_to(enabled: bool, w: &mut dyn std::io::Write, s: String) {
     if enabled {
         let _ = w.write_all(s.as_bytes());
     }
 }
 
 // dRWMutexAcquireTimeout - default tolerance limit to wait for lock acquisition before.
-pub const drwMutexAcquireTimeout: Duration = Duration::from_secs(1); // 1 second.
+pub const DRW_MUTEX_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(1); // 1 second.
 
 // dRWMutexRefreshTimeout - default timeout for the refresh call
-pub const drwMutexRefreshCallTimeout: Duration = Duration::from_secs(5);
+pub const DRW_MUTEX_REFRESH_CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
 // dRWMutexUnlockTimeout - default timeout for the unlock call
-pub const drwMutexUnlockCallTimeout: Duration = Duration::from_secs(30);
+pub const DRW_MUTEX_UNLOCK_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 // dRWMutexForceUnlockTimeout - default timeout for the unlock call
-pub const drwMutexForceUnlockCallTimeout: Duration = Duration::from_secs(30);
+pub const DRW_MUTEX_FORCE_UNLOCK_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 // dRWMutexRefreshInterval - default the interval between two refresh calls
-pub const drwMutexRefreshInterval: Duration = Duration::from_secs(10);
+pub const DRW_MUTEX_REFRESH_INTERVAL: Duration = Duration::from_secs(10);
 
 // 1<<63 - 1 (nanoseconds)
-pub const drwMutexInfinite: Duration = Duration::from_nanos(i64::MAX as u64);
+pub const DRW_MUTEX_INFINITE: Duration = Duration::from_nanos(i64::MAX as u64);
 
 // Timeouts are timeouts for specific operations.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Timeouts {
     // Acquire - tolerance limit to wait for lock acquisition before.
-    pub Acquire: Duration,
+    pub acquire: Duration,
 
     // RefreshCall - timeout for the refresh call
-    pub RefreshCall: Duration,
+    pub refresh_call: Duration,
 
     // UnlockCall - timeout for the unlock call
-    pub UnlockCall: Duration,
+    pub unlock_call: Duration,
 
     // ForceUnlockCall - timeout for the force unlock call
-    pub ForceUnlockCall: Duration,
+    pub force_unlock_call: Duration,
 }
 
 // DefaultTimeouts contains default timeouts.
-pub const DefaultTimeouts: Timeouts = Timeouts {
-    Acquire: drwMutexAcquireTimeout,
-    RefreshCall: drwMutexRefreshCallTimeout,
-    UnlockCall: drwMutexUnlockCallTimeout,
-    ForceUnlockCall: drwMutexForceUnlockCallTimeout,
+pub const DEFAULT_TIMEOUTS: Timeouts = Timeouts {
+    acquire: DRW_MUTEX_ACQUIRE_TIMEOUT,
+    refresh_call: DRW_MUTEX_REFRESH_CALL_TIMEOUT,
+    unlock_call: DRW_MUTEX_UNLOCK_CALL_TIMEOUT,
+    force_unlock_call: DRW_MUTEX_FORCE_UNLOCK_CALL_TIMEOUT,
 };
 
 // State protected by DRWMutex.m (Go: fields writeLocks, readLocks, cancelRefresh guarded by `m sync.Mutex`).
 pub(crate) struct DRWMutexState {
-    pub writeLocks: Vec<String>, // Array of nodes that granted a write lock
-    pub readLocks: Vec<String>,  // Array of array of nodes that granted reader locks
-    pub cancelRefresh: Option<CancellationToken>, // context.CancelFunc
+    pub write_locks: Vec<String>, // Array of nodes that granted a write lock
+    pub read_locks: Vec<String>,  // Array of array of nodes that granted reader locks
+    pub cancel_refresh: Option<CancellationToken>, // context.CancelFunc
 }
 
 // A DRWMutex is a distributed mutual exclusion lock.
 pub struct DRWMutex {
-    pub Names: Vec<String>,
-    pub(super) rng: Arc<lockedRandSource>,
+    pub names: Vec<String>,
+    pub(super) rng: Arc<LockedRandSource>,
     pub(super) m: PMutex<DRWMutexState>, // Mutex to prevent multiple simultaneous locks from this node
     pub(super) clnt: Arc<Dsync>,
-    pub(super) refreshInterval: Duration,
-    pub(super) lockRetryMinInterval: Duration,
+    pub(super) refresh_interval: Duration,
+    pub(super) lock_retry_min_interval: Duration,
 }
 
 // Granted - represents a structure of a granted lock.
 #[derive(Debug, Clone, Default)]
 pub struct Granted {
     pub index: usize,
-    pub lockUID: String, // Locked if set with UID string, unlocked if empty
+    pub lock_uid: String, // Locked if set with UID string, unlocked if empty
 }
 
 impl Granted {
-    pub fn isLocked(&self) -> bool {
-        isLocked(&self.lockUID)
+    pub fn is_locked(&self) -> bool {
+        is_locked(&self.lock_uid)
     }
 }
 
-pub fn isLocked(uid: &str) -> bool {
+pub fn is_locked(uid: &str) -> bool {
     !uid.is_empty()
 }
 
 // NewDRWMutex - initializes a new dsync RW mutex.
-pub fn NewDRWMutex(clnt: Arc<Dsync>, names: Vec<String>) -> DRWMutex {
+pub fn new_drw_mutex(clnt: Arc<Dsync>, names: Vec<String>) -> DRWMutex {
     let mut names = names;
-    let (restClnts, _) = (clnt.GetLockers)();
+    let (rest_clnts, _) = (clnt.get_lockers)();
     names.sort();
     let nanos = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -164,22 +164,22 @@ pub fn NewDRWMutex(clnt: Arc<Dsync>, names: Vec<String>) -> DRWMutex {
         .unwrap_or(0);
     DRWMutex {
         m: PMutex::new(DRWMutexState {
-            writeLocks: vec![String::new(); restClnts.len()],
-            readLocks: vec![String::new(); restClnts.len()],
-            cancelRefresh: None,
+            write_locks: vec![String::new(); rest_clnts.len()],
+            read_locks: vec![String::new(); rest_clnts.len()],
+            cancel_refresh: None,
         }),
-        Names: names,
+        names: names,
         clnt,
-        rng: Arc::new(lockedRandSource::new(nanos)),
-        refreshInterval: drwMutexRefreshInterval,
-        lockRetryMinInterval: *lockRetryMinInterval,
+        rng: Arc::new(LockedRandSource::new(nanos)),
+        refresh_interval: DRW_MUTEX_REFRESH_INTERVAL,
+        lock_retry_min_interval: *LOCK_RETRY_MIN_INTERVAL,
     }
 }
 
 // Options lock options.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
-    pub Timeout: Duration,
+    pub timeout: Duration,
     // TODO(port): Go RetryInterval is a signed Duration; `< 0` (give up after first attempt) is not representable.
-    pub RetryInterval: Duration,
+    pub retry_interval: Duration,
 }

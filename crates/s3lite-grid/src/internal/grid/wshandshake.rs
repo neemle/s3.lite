@@ -25,26 +25,26 @@ use std::collections::HashMap;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 // RFC 6455 section 1.3.
-pub(crate) const wsGUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+pub(crate) const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 // Length of a base64 encoded 16 byte nonce.
-pub const wsNonceSize: usize = 24;
+pub const WS_NONCE_SIZE: usize = 24;
 
 // Upper bound for a handshake response head (gobwas reads through a bufio.Reader and has no explicit limit; this
 // only protects against a peer that never terminates the head).
-const wsMaxHeadSize: usize = 64 << 10;
+const WS_MAX_HEAD_SIZE: usize = 64 << 10;
 
 // wsAcceptKey is the Sec-WebSocket-Accept value for the given Sec-WebSocket-Key.
-pub fn wsAcceptKey(key: &str) -> String {
+pub fn ws_accept_key(key: &str) -> String {
     use sha1::{Digest, Sha1};
     let mut h = Sha1::new();
     h.update(key.as_bytes());
-    h.update(wsGUID.as_bytes());
+    h.update(WS_GUID.as_bytes());
     base64::engine::general_purpose::STANDARD.encode(h.finalize())
 }
 
 // wsNewKey returns a fresh Sec-WebSocket-Key.
-pub fn wsNewKey() -> String {
+pub fn ws_new_key() -> String {
     let nonce: [u8; 16] = rand::random();
     base64::engine::general_purpose::STANDARD.encode(nonce)
 }
@@ -55,19 +55,19 @@ pub fn wsNewKey() -> String {
 
 // wsTarget is a parsed ws:// or wss:// URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct wsTarget {
+pub struct WsTarget {
     pub secure: bool,
     // host name or IP literal (IPv6 without brackets), used for TLS server name verification.
     pub host: String,
     // address to dial: host:port with the default port filled in.
     pub address: String,
     // value of the Host header (the authority as written in the URL).
-    pub hostHeader: String,
+    pub host_header: String,
     // path and query for the request line.
-    pub requestURI: String,
+    pub request_uri: String,
 }
 
-pub fn wsParseURL(raw: &str) -> Result<wsTarget> {
+pub fn ws_parse_url(raw: &str) -> Result<WsTarget> {
     let u = url::Url::parse(raw).map_err(|e| anyhow!("ws: invalid url {raw:?}: {e}"))?;
     let secure = match u.scheme() {
         "ws" => false,
@@ -82,29 +82,29 @@ pub fn wsParseURL(raw: &str) -> Result<wsTarget> {
     };
     let port = u.port_or_known_default().unwrap_or(if secure { 443 } else { 80 });
     let address = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
-    let hostBracketed = if host.contains(':') { format!("[{host}]") } else { host.clone() };
-    let hostHeader = match u.port() {
-        Some(p) => format!("{hostBracketed}:{p}"),
-        None => hostBracketed,
+    let host_bracketed = if host.contains(':') { format!("[{host}]") } else { host.clone() };
+    let host_header = match u.port() {
+        Some(p) => format!("{host_bracketed}:{p}"),
+        None => host_bracketed,
     };
-    let mut requestURI = u.path().to_string();
-    if requestURI.is_empty() {
-        requestURI = "/".to_string();
+    let mut request_uri = u.path().to_string();
+    if request_uri.is_empty() {
+        request_uri = "/".to_string();
     }
     if let Some(q) = u.query() {
-        requestURI.push('?');
-        requestURI.push_str(q);
+        request_uri.push('?');
+        request_uri.push_str(q);
     }
-    Ok(wsTarget { secure, host, address, hostHeader, requestURI })
+    Ok(WsTarget { secure, host, address, host_header, request_uri })
 }
 
 // wsClientRequest renders the opening handshake request.
-pub fn wsClientRequest(t: &wsTarget, key: &str, header: &[(String, String)]) -> Vec<u8> {
+pub fn ws_client_request(t: &WsTarget, key: &str, header: &[(String, String)]) -> Vec<u8> {
     let mut b = String::with_capacity(256);
     b.push_str("GET ");
-    b.push_str(&t.requestURI);
+    b.push_str(&t.request_uri);
     b.push_str(" HTTP/1.1\r\nHost: ");
-    b.push_str(&t.hostHeader);
+    b.push_str(&t.host_header);
     b.push_str("\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ");
     b.push_str(key);
     b.push_str("\r\nSec-WebSocket-Version: 13\r\n");
@@ -120,18 +120,18 @@ pub fn wsClientRequest(t: &wsTarget, key: &str, header: &[(String, String)]) -> 
 
 // wsResponseHead is a parsed HTTP response head.
 #[derive(Debug)]
-pub struct wsResponseHead {
+pub struct WsResponseHead {
     pub status: u16,
     pub header: Vec<(String, String)>,
 }
 
-impl wsResponseHead {
-    pub fn Get(&self, name: &str) -> Option<&str> {
+impl WsResponseHead {
+    pub fn get_value(&self, name: &str) -> Option<&str> {
         self.header.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
 }
 
-pub fn wsParseResponseHead(head: &[u8]) -> Result<wsResponseHead> {
+pub fn ws_parse_response_head(head: &[u8]) -> Result<WsResponseHead> {
     let text = std::str::from_utf8(head).map_err(|_| anyhow!("ws: malformed HTTP response"))?;
     let mut lines = text.split("\r\n");
     let status_line = lines.next().ok_or_else(|| anyhow!("ws: malformed HTTP response"))?;
@@ -157,29 +157,29 @@ pub fn wsParseResponseHead(head: &[u8]) -> Result<wsResponseHead> {
             None => return Err(anyhow!("ws: malformed HTTP response header")),
         }
     }
-    Ok(wsResponseHead { status, header })
+    Ok(WsResponseHead { status, header })
 }
 
 // wsHeaderHasToken reports whether a comma separated header value contains token (case insensitive).
-pub(crate) fn wsHeaderHasToken(v: &str, token: &str) -> bool {
+pub(crate) fn ws_header_has_token(v: &str, token: &str) -> bool {
     v.split(',').any(|t| t.trim().eq_ignore_ascii_case(token))
 }
 
 // wsCheckResponse validates the server's reply to the opening handshake.
-pub fn wsCheckResponse(h: &wsResponseHead, key: &str) -> Result<()> {
+pub fn ws_check_response(h: &WsResponseHead, key: &str) -> Result<()> {
     if h.status != 101 {
         return Err(anyhow!("unexpected HTTP response status: {}", h.status));
     }
-    match h.Get("Upgrade") {
+    match h.get_value("Upgrade") {
         Some(v) if v.eq_ignore_ascii_case("websocket") => {}
         _ => return Err(anyhow!("ws: bad Upgrade header in handshake response")),
     }
-    match h.Get("Connection") {
-        Some(v) if wsHeaderHasToken(v, "upgrade") => {}
+    match h.get_value("Connection") {
+        Some(v) if ws_header_has_token(v, "upgrade") => {}
         _ => return Err(anyhow!("ws: bad Connection header in handshake response")),
     }
-    match h.Get("Sec-WebSocket-Accept") {
-        Some(v) if v == wsAcceptKey(key) => {}
+    match h.get_value("Sec-WebSocket-Accept") {
+        Some(v) if v == ws_accept_key(key) => {}
         _ => return Err(anyhow!("ws: bad Sec-WebSocket-Accept in handshake response")),
     }
     Ok(())
@@ -188,9 +188,9 @@ pub fn wsCheckResponse(h: &wsResponseHead, key: &str) -> Result<()> {
 // wsClientHandshake performs the opening handshake on an established stream. The response head is read one byte at a
 // time so no byte that belongs to the first websocket frame is consumed (the server cannot send one before it has
 // seen our connect message, but a faithful reader must not depend on it).
-pub(crate) async fn wsClientHandshake<S: AsyncRead + AsyncWrite + Unpin>(s: &mut S, t: &wsTarget, header: &[(String, String)]) -> Result<()> {
-    let key = wsNewKey();
-    s.write_all(&wsClientRequest(t, &key, header)).await?;
+pub(crate) async fn ws_client_handshake<S: AsyncRead + AsyncWrite + Unpin>(s: &mut S, t: &WsTarget, header: &[(String, String)]) -> Result<()> {
+    let key = ws_new_key();
+    s.write_all(&ws_client_request(t, &key, header)).await?;
     s.flush().await?;
     let mut head: Vec<u8> = Vec::with_capacity(256);
     let mut one = [0u8; 1];
@@ -200,12 +200,12 @@ pub(crate) async fn wsClientHandshake<S: AsyncRead + AsyncWrite + Unpin>(s: &mut
         if head.len() >= 4 && &head[head.len() - 4..] == b"\r\n\r\n" {
             break;
         }
-        if head.len() > wsMaxHeadSize {
+        if head.len() > WS_MAX_HEAD_SIZE {
             return Err(anyhow!("ws: handshake response too large"));
         }
     }
-    let resp = wsParseResponseHead(&head[..head.len() - 4])?;
-    wsCheckResponse(&resp, &key)
+    let resp = ws_parse_response_head(&head[..head.len() - 4])?;
+    ws_check_response(&resp, &key)
 }
 
 // ---------------------------------------------------------------------------
@@ -214,25 +214,25 @@ pub(crate) async fn wsClientHandshake<S: AsyncRead + AsyncWrite + Unpin>(s: &mut
 
 // wsHandshakeError is a rejected upgrade: the status gobwas replies with and the headers it adds.
 #[derive(Debug, Clone)]
-pub struct wsHandshakeError {
+pub struct WsHandshakeError {
     pub status: u16,
     pub reason: &'static str,
     pub header: Vec<(String, String)>,
 }
 
-impl std::fmt::Display for wsHandshakeError {
+impl std::fmt::Display for WsHandshakeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.reason)
     }
 }
 
-impl std::error::Error for wsHandshakeError {}
+impl std::error::Error for WsHandshakeError {}
 
-fn wsReject(status: u16, reason: &'static str) -> wsHandshakeError {
-    wsHandshakeError { status, reason, header: vec![] }
+fn ws_reject(status: u16, reason: &'static str) -> WsHandshakeError {
+    WsHandshakeError { status, reason, header: vec![] }
 }
 
-fn wsHeaderGet<'a>(h: &'a HashMap<String, String>, name: &str) -> Option<&'a str> {
+fn ws_header_get<'a>(h: &'a HashMap<String, String>, name: &str) -> Option<&'a str> {
     if let Some(v) = h.get(name) {
         return Some(v.as_str());
     }
@@ -241,41 +241,41 @@ fn wsHeaderGet<'a>(h: &'a HashMap<String, String>, name: &str) -> Option<&'a str
 
 // wsServerHandshake checks an upgrade request the way gobwas `HTTPUpgrader.Upgrade` does (same checks, same order,
 // same status codes) and returns the Sec-WebSocket-Accept value on success.
-pub fn wsServerHandshake(method: &str, protoMajor: i32, protoMinor: i32, host: &str, header: &HashMap<String, String>) -> std::result::Result<String, wsHandshakeError> {
+pub fn ws_server_handshake(method: &str, proto_major: i32, proto_minor: i32, host: &str, header: &HashMap<String, String>) -> std::result::Result<String, WsHandshakeError> {
     if method != "GET" {
-        return Err(wsReject(405, "handshake error: bad HTTP request method"));
+        return Err(ws_reject(405, "handshake error: bad HTTP request method"));
     }
-    if protoMajor < 1 || (protoMajor == 1 && protoMinor < 1) {
-        return Err(wsReject(400, "handshake error: bad HTTP protocol version"));
+    if proto_major < 1 || (proto_major == 1 && proto_minor < 1) {
+        return Err(ws_reject(400, "handshake error: bad HTTP protocol version"));
     }
-    if host.is_empty() && wsHeaderGet(header, "Host").unwrap_or("").is_empty() {
-        return Err(wsReject(400, "handshake error: bad \"Host\" header"));
+    if host.is_empty() && ws_header_get(header, "Host").unwrap_or("").is_empty() {
+        return Err(ws_reject(400, "handshake error: bad \"Host\" header"));
     }
-    match wsHeaderGet(header, "Upgrade") {
+    match ws_header_get(header, "Upgrade") {
         Some(v) if v.eq_ignore_ascii_case("websocket") => {}
-        _ => return Err(wsReject(400, "handshake error: bad \"Upgrade\" header")),
+        _ => return Err(ws_reject(400, "handshake error: bad \"Upgrade\" header")),
     }
-    match wsHeaderGet(header, "Connection") {
-        Some(v) if wsHeaderHasToken(v, "upgrade") => {}
-        _ => return Err(wsReject(400, "handshake error: bad \"Connection\" header")),
+    match ws_header_get(header, "Connection") {
+        Some(v) if ws_header_has_token(v, "upgrade") => {}
+        _ => return Err(ws_reject(400, "handshake error: bad \"Connection\" header")),
     }
-    let key = match wsHeaderGet(header, "Sec-WebSocket-Key") {
-        Some(k) if k.len() == wsNonceSize => k,
-        _ => return Err(wsReject(400, "handshake error: bad \"Sec-WebSocket-Key\" header")),
+    let key = match ws_header_get(header, "Sec-WebSocket-Key") {
+        Some(k) if k.len() == WS_NONCE_SIZE => k,
+        _ => return Err(ws_reject(400, "handshake error: bad \"Sec-WebSocket-Key\" header")),
     };
-    match wsHeaderGet(header, "Sec-WebSocket-Version") {
+    match ws_header_get(header, "Sec-WebSocket-Version") {
         Some("13") => {}
         _ => {
-            let mut e = wsReject(426, "handshake error: unsupported protocol version");
+            let mut e = ws_reject(426, "handshake error: unsupported protocol version");
             e.header.push(("Sec-WebSocket-Version".to_string(), "13".to_string()));
             return Err(e);
         }
     }
-    Ok(wsAcceptKey(key))
+    Ok(ws_accept_key(key))
 }
 
 // wsServerResponseHeaders are the headers of the 101 reply.
-pub fn wsServerResponseHeaders(accept: &str) -> Vec<(String, String)> {
+pub fn ws_server_response_headers(accept: &str) -> Vec<(String, String)> {
     vec![
         ("Upgrade".to_string(), "websocket".to_string()),
         ("Connection".to_string(), "Upgrade".to_string()),

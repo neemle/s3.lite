@@ -11,7 +11,7 @@ use crate::internal::logger;
 use super::*;
 
 impl SiteReplicationSys {
-    pub(crate) async fn startHealRoutine(self: Arc<Self>, repl: &ReplState, ctx: tokio_util::sync::CancellationToken, objAPI: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn start_heal_routine(self: Arc<Self>, repl: &ReplState, ctx: tokio_util::sync::CancellationToken, obj_api: Arc<dyn ObjectLayer>) {
         while !ctx.is_cancelled() {
             let leadership: LockContext;
             // TODO(port): globalLeaderLock.lockContext is a Go channel of LockContext
@@ -19,53 +19,53 @@ impl SiteReplicationSys {
                 _ = ctx.cancelled() => {
                     return;
                 }
-                l = async { self.deps().infra.leader_lock.lockContextRx.lock().await.recv().await } => {
+                l = async { self.deps().infra.leader_lock.lock_context_rx.lock().await.recv().await } => {
                     match l {
                         Some(l) => leadership = l,
                         None => return,
                     }
                 }
             }
-            if leadership.Context().is_cancelled() {
+            if leadership.context().is_cancelled() {
                 continue;
             }
-            let leaderCtx = mergeContext(&leadership.Context(), &Ctx::from(&ctx));
-    let cancel = leaderCtx.clone();
-            self.healWithLeadership(repl, &leaderCtx, objAPI.clone()).await;
+            let leader_ctx = merge_context(&leadership.context(), &Ctx::from(&ctx));
+    let cancel = leader_ctx.clone();
+            self.heal_with_leadership(repl, &leader_ctx, obj_api.clone()).await;
             cancel.cancel();
             // Quorum loss cancels a leadership lease, not the subsystem. Wait
             // for a new lease so revocations can still reach offline sites.
         }
     }
 
-    pub(crate) async fn healWithLeadership(&self, repl: &ReplState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn heal_with_leadership(&self, repl: &ReplState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-        let mut healTimer = Box::pin(tokio::time::sleep(siteHealTimeInterval));
+        let mut heal_timer = Box::pin(tokio::time::sleep(SITE_HEAL_TIME_INTERVAL));
 
-        let maxRefreshDurationSecondsForLog: f64 = 10.0; // 10 seconds..
+        let max_refresh_duration_seconds_for_log: f64 = 10.0; // 10 seconds..
 
         loop {
             tokio::select! {
-                _ = &mut healTimer => {
+                _ = &mut heal_timer => {
                     let enabled = {
-                        let _g = self.RLock();
+                        let _g = self.r_lock();
                         *self.enabled.read()
                     };
                     if enabled {
-                        let refreshStart = std::time::Instant::now();
-                        let _ = self.healIAMSystem(repl, &objAPI).await; // heal IAM system first
-                        let _ = self.healBuckets(&objAPI).await;   // heal buckets subsequently
+                        let refresh_start = std::time::Instant::now();
+                        let _ = self.heal_iam_system(repl, &obj_api).await; // heal IAM system first
+                        let _ = self.heal_buckets(&obj_api).await;   // heal buckets subsequently
 
-                        let took = refreshStart.elapsed().as_secs_f64();
-                        if took > maxRefreshDurationSecondsForLog {
+                        let took = refresh_start.elapsed().as_secs_f64();
+                        if took > max_refresh_duration_seconds_for_log {
                             // Log if we took a lot of time.
-                            logger::Info(&format!("Site replication healing refresh took {took:.2}s"), &[]);
+                            logger::info(&format!("Site replication healing refresh took {took:.2}s"), &[]);
                         }
 
                         // wait for 200 millisecond, if we are experience lot of I/O
-                        waitForLowIO(num_cpus::get() as i64, Duration::from_millis(200), || currentHTTPIO(self.deps().app)).await;
+                        wait_for_low_io(num_cpus::get() as i64, Duration::from_millis(200), || current_httpio(self.deps().app)).await;
                     }
-                    healTimer.as_mut().reset(tokio::time::Instant::now() + siteHealTimeInterval);
+                    heal_timer.as_mut().reset(tokio::time::Instant::now() + SITE_HEAL_TIME_INTERVAL);
                 }
 
                 _ = ctx.cancelled() => {
@@ -77,228 +77,228 @@ impl SiteReplicationSys {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srBucketStatsSummary {
-    pub SRBucketStatsSummary: admin_types::SRBucketStatsSummary,
-    pub meta: srBucketMetaInfo,
+pub(crate) struct SrBucketStatsSummary {
+    pub sr_bucket_stats_summary: admin_types::SRBucketStatsSummary,
+    pub meta: SrBucketMetaInfo,
 }
-impl std::ops::Deref for srBucketStatsSummary {
+impl std::ops::Deref for SrBucketStatsSummary {
     type Target = admin_types::SRBucketStatsSummary;
     fn deref(&self) -> &Self::Target {
-        &self.SRBucketStatsSummary
+        &self.sr_bucket_stats_summary
     }
 }
-impl std::ops::DerefMut for srBucketStatsSummary {
+impl std::ops::DerefMut for SrBucketStatsSummary {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.SRBucketStatsSummary
+        &mut self.sr_bucket_stats_summary
     }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srPolicyStatsSummary {
-    pub SRPolicyStatsSummary: admin_types::SRPolicyStatsSummary,
-    pub policy: srPolicy,
+pub(crate) struct SrPolicyStatsSummary {
+    pub sr_policy_stats_summary: admin_types::SRPolicyStatsSummary,
+    pub policy: SrPolicy,
 }
-impl std::ops::Deref for srPolicyStatsSummary {
+impl std::ops::Deref for SrPolicyStatsSummary {
     type Target = admin_types::SRPolicyStatsSummary;
     fn deref(&self) -> &Self::Target {
-        &self.SRPolicyStatsSummary
+        &self.sr_policy_stats_summary
     }
 }
-impl std::ops::DerefMut for srPolicyStatsSummary {
+impl std::ops::DerefMut for SrPolicyStatsSummary {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.SRPolicyStatsSummary
+        &mut self.sr_policy_stats_summary
     }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srUserStatsSummary {
-    pub SRUserStatsSummary: admin_types::SRUserStatsSummary,
-    pub userInfo: srUserInfo,
-    pub userPolicy: srPolicyMapping,
+pub(crate) struct SrUserStatsSummary {
+    pub sr_user_stats_summary: admin_types::SRUserStatsSummary,
+    pub user_info: SrUserInfo,
+    pub user_policy: SrPolicyMapping,
 }
-impl std::ops::Deref for srUserStatsSummary {
+impl std::ops::Deref for SrUserStatsSummary {
     type Target = admin_types::SRUserStatsSummary;
     fn deref(&self) -> &Self::Target {
-        &self.SRUserStatsSummary
+        &self.sr_user_stats_summary
     }
 }
-impl std::ops::DerefMut for srUserStatsSummary {
+impl std::ops::DerefMut for SrUserStatsSummary {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.SRUserStatsSummary
+        &mut self.sr_user_stats_summary
     }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srGroupStatsSummary {
-    pub SRGroupStatsSummary: admin_types::SRGroupStatsSummary,
-    pub groupDesc: srGroupDesc,
-    pub groupPolicy: srPolicyMapping,
+pub(crate) struct SrGroupStatsSummary {
+    pub sr_group_stats_summary: admin_types::SRGroupStatsSummary,
+    pub group_desc: SrGroupDesc,
+    pub group_policy: SrPolicyMapping,
 }
-impl std::ops::Deref for srGroupStatsSummary {
+impl std::ops::Deref for SrGroupStatsSummary {
     type Target = admin_types::SRGroupStatsSummary;
     fn deref(&self) -> &Self::Target {
-        &self.SRGroupStatsSummary
+        &self.sr_group_stats_summary
     }
 }
-impl std::ops::DerefMut for srGroupStatsSummary {
+impl std::ops::DerefMut for SrGroupStatsSummary {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.SRGroupStatsSummary
+        &mut self.sr_group_stats_summary
     }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srILMExpiryRuleStatsSummary {
-    pub SRILMExpiryStatsSummary: admin_types::SRILMExpiryStatsSummary,
+pub(crate) struct SrILMExpiryRuleStatsSummary {
+    pub srilm_expiry_stats_summary: admin_types::SRILMExpiryStatsSummary,
 }
-impl std::ops::Deref for srILMExpiryRuleStatsSummary {
+impl std::ops::Deref for SrILMExpiryRuleStatsSummary {
     type Target = admin_types::SRILMExpiryStatsSummary;
     fn deref(&self) -> &Self::Target {
-        &self.SRILMExpiryStatsSummary
+        &self.srilm_expiry_stats_summary
     }
 }
-impl std::ops::DerefMut for srILMExpiryRuleStatsSummary {
+impl std::ops::DerefMut for SrILMExpiryRuleStatsSummary {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.SRILMExpiryStatsSummary
+        &mut self.srilm_expiry_stats_summary
     }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srStatusInfo {
+pub(crate) struct SrStatusInfo {
     // SRStatusInfo returns detailed status on site replication status
-    pub Enabled: bool,
-    pub MaxBuckets: usize,        // maximum buckets seen across sites
-    pub MaxUsers: usize,          // maximum users seen across sites
-    pub MaxGroups: usize,         // maximum groups seen across sites
-    pub MaxPolicies: usize,       // maximum policies across sites
-    pub MaxILMExpiryRules: usize, // maximum ILM expiry rules across sites
-    pub Sites: HashMap<String, admin_types::PeerInfo>, // deployment->sitename
-    pub StatsSummary: HashMap<String, admin_types::SRSiteSummary>, // map of deployment id -> site stat
+    pub enabled: bool,
+    pub max_buckets: usize,        // maximum buckets seen across sites
+    pub max_users: usize,          // maximum users seen across sites
+    pub max_groups: usize,         // maximum groups seen across sites
+    pub max_policies: usize,       // maximum policies across sites
+    pub max_ilm_expiry_rules: usize, // maximum ILM expiry rules across sites
+    pub sites: HashMap<String, admin_types::PeerInfo>, // deployment->sitename
+    pub stats_summary: HashMap<String, admin_types::SRSiteSummary>, // map of deployment id -> site stat
     // BucketStats map of bucket to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific bucket's stats are requested
-    pub BucketStats: HashMap<String, HashMap<String, srBucketStatsSummary>>,
+    pub bucket_stats: HashMap<String, HashMap<String, SrBucketStatsSummary>>,
     // PolicyStats map of policy to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific bucket's stats are requested
-    pub PolicyStats: HashMap<String, HashMap<String, srPolicyStatsSummary>>,
+    pub policy_stats: HashMap<String, HashMap<String, SrPolicyStatsSummary>>,
     // UserStats map of user to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific bucket's stats are requested
-    pub UserStats: HashMap<String, HashMap<String, srUserStatsSummary>>,
+    pub user_stats: HashMap<String, HashMap<String, SrUserStatsSummary>>,
     // GroupStats map of group to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific bucket's stats are requested
-    pub GroupStats: HashMap<String, HashMap<String, srGroupStatsSummary>>,
+    pub group_stats: HashMap<String, HashMap<String, SrGroupStatsSummary>>,
     // ILMExpiryRulesStats map of ILM expiry rules to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific ILM expiry rule's stats are requested
-    pub ILMExpiryRulesStats: HashMap<String, HashMap<String, srILMExpiryRuleStatsSummary>>,
+    pub ilm_expiry_rules_stats: HashMap<String, HashMap<String, SrILMExpiryRuleStatsSummary>>,
     // PeerStates map of site replication sites to their site replication states
-    pub PeerStates: HashMap<String, admin_types::SRStateInfo>,
-    pub Metrics: admin_types::SRMetricsSummary,
-    pub UpdatedAt: Timestamp,
+    pub peer_states: HashMap<String, admin_types::SRStateInfo>,
+    pub metrics: admin_types::SRMetricsSummary,
+    pub updated_at: Timestamp,
 }
 
-pub fn getSRBucketDeleteOp(isSiteReplicated: bool) -> SRBucketDeleteOp {
-    if !isSiteReplicated {
-        return NoOp;
+pub fn get_sr_bucket_delete_op(is_site_replicated: bool) -> SRBucketDeleteOp {
+    if !is_site_replicated {
+        return NO_OP;
     }
-    MarkDelete
+    MARK_DELETE
 }
 
 impl SiteReplicationSys {
-    pub(crate) async fn healILMExpiryConfig(&self, _objAPI: &Arc<dyn ObjectLayer>, info: &srStatusInfo) -> Result<()> {
-        let (state, ok) = self.stateSnapshot();
+    pub(crate) async fn heal_ilm_expiry_config(&self, _obj_api: &Arc<dyn ObjectLayer>, info: &SrStatusInfo) -> Result<()> {
+        let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
-        let mut latestID = String::new();
-        let mut lastUpdate = Timestamp::default();
-        let mut latestPeers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
+        let mut latest_id = String::new();
+        let mut last_update = Timestamp::default();
+        let mut latest_peers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
 
-        for (dID, ps) in info.PeerStates.iter() {
-            if timeIsZero(&lastUpdate) {
-                lastUpdate = ps.UpdatedAt;
-                latestID = dID.clone();
-                latestPeers = ps.Peers.clone().into_iter().collect();
+        for (d_id, ps) in info.peer_states.iter() {
+            if time_is_zero(&last_update) {
+                last_update = ps.updated_at;
+                latest_id = d_id.clone();
+                latest_peers = ps.peers.clone().into_iter().collect();
             }
-            if ps.UpdatedAt > lastUpdate {
-                lastUpdate = ps.UpdatedAt;
-                latestID = dID.clone();
-                latestPeers = ps.Peers.clone().into_iter().collect();
+            if ps.updated_at > last_update {
+                last_update = ps.updated_at;
+                latest_id = d_id.clone();
+                latest_peers = ps.peers.clone().into_iter().collect();
             }
         }
-        let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
+        let latest_peer_name = info.sites.get(&latest_id).map_or_default(|p| p.name.clone());
 
-        for (dID, ps) in info.PeerStates.iter() {
+        for (d_id, ps) in info.peer_states.iter() {
             // If latest peers ILM expiry flags are equal to current peer, no need to heal
-            let mut flagEqual = true;
-            for (id, peer) in latestPeers.iter() {
-                if ps.Peers.get(id).is_some_and(|p| p.ReplicateILMExpiry) != peer.ReplicateILMExpiry {
-                    flagEqual = false;
+            let mut flag_equal = true;
+            for (id, peer) in latest_peers.iter() {
+                if ps.peers.get(id).is_some_and(|p| p.replicate_ilm_expiry) != peer.replicate_ilm_expiry {
+                    flag_equal = false;
                     break;
                 }
             }
-            if flagEqual {
+            if flag_equal {
                 continue;
             }
 
             // Dont apply the self state to self
-            if *dID == self.deployment_id() {
+            if *d_id == self.deployment_id() {
                 continue;
             }
 
             // Send details to other sites for healing
-            let siteClient = match state.getSiteClient(self.deps(), dID) {
+            let site_client = match state.get_site_client(self.deps(), d_id) {
                 Ok(c) => c,
-                Err(err) => return Err(wrapSRErr(err).into()),
+                Err(err) => return Err(wrap_sr_err(err).into()),
             };
-            if let Err(err) = siteClient.edit_state(&admin_types::SRStateEditReq { Peers: latestPeers.clone(), UpdatedAt: lastUpdate }).await
-                && let Err(e) = state.annotatePeerErr(
-                    &ps.Name,
-                    siteReplicationEdit,
-                    Err(anyhow!("Unable to heal site replication state for peer {} from peer {} : {}", ps.Name, latestPeerName, err)),
+            if let Err(err) = site_client.edit_state(&admin_types::SRStateEditReq { peers: latest_peers.clone(), updated_at: last_update }).await
+                && let Err(e) = state.annotate_peer_err(
+                    &ps.name,
+                    SITE_REPLICATION_EDIT,
+                    Err(anyhow!("Unable to heal site replication state for peer {} from peer {} : {}", ps.name, latest_peer_name, err)),
                 ) {
-                    replLogIf(&GlobalContext, e, &[]);
+                    repl_log_if(&GLOBAL_CONTEXT, e, &[]);
                 }
         }
         Ok(())
     }
 
-    pub(crate) async fn healBuckets(&self, objAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn heal_buckets(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let repl = &self.deps().repl;
-        let buckets = self.listBuckets().await?;
-        let mut ilmExpiryCfgHealed = false;
-        let opts = validateReplicationDestinationOptions { CheckReady: true, ..Default::default() };
+        let buckets = self.list_buckets().await?;
+        let mut ilm_expiry_cfg_healed = false;
+        let opts = ValidateReplicationDestinationOptions { check_ready: true, ..Default::default() };
         for bi in buckets.iter() {
-            let bucket = bi.Name.clone();
+            let bucket = bi.name.clone();
             let info = self
-                .siteReplicationStatus(repl,
-                    objAPI,
+                .compute_site_replication_status(repl,
+                    obj_api,
                     admin_types::SRStatusOptions {
-                        Entity: admin_types::SRBucketEntity,
-                        EntityValue: bucket.clone(),
-                        ShowDeleted: true,
-                        ILMExpiryRules: true,
-                        PeerState: true,
+                        entity: admin_types::SR_BUCKET_ENTITY,
+                        entity_value: bucket.clone(),
+                        show_deleted: true,
+                        ilm_expiry_rules: true,
+                        peer_state: true,
                         ..Default::default()
                     },
                 )
                 .await?;
 
-            let _ = self.healBucket(objAPI, &bucket, &info).await; // Go ignores the returned error
+            let _ = self.heal_bucket(obj_api, &bucket, &info).await; // Go ignores the returned error
 
-            if timeIsZero(&bi.Deleted) || (!timeIsZero(&bi.Created) && bi.Deleted < bi.Created) {
-                let _ = self.healVersioningMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.healOLockConfigMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.healSSEMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.healCORSMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.healBucketReplicationConfig(objAPI, &bucket, &info, &opts).await; // Go ignores the returned error
-                let _ = self.healBucketPolicies(objAPI, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.healTagMetadata(objAPI, &bucket, &info).await; // Go ignores the returned error
-                let _ = self.healBucketQuotaConfig(objAPI, &bucket, &info).await; // Go ignores the returned error
-                if !ilmExpiryCfgHealed {
-                    let _ = self.healILMExpiryConfig(objAPI, &info).await; // Go ignores the returned error
-                    ilmExpiryCfgHealed = true;
+            if time_is_zero(&bi.deleted) || (!time_is_zero(&bi.created) && bi.deleted < bi.created) {
+                let _ = self.heal_versioning_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.heal_o_lock_config_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.heal_sse_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.heal_cors_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.heal_bucket_replication_config(obj_api, &bucket, &info, &opts).await; // Go ignores the returned error
+                let _ = self.heal_bucket_policies(obj_api, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.heal_tag_metadata(obj_api, &bucket, &info).await; // Go ignores the returned error
+                let _ = self.heal_bucket_quota_config(obj_api, &bucket, &info).await; // Go ignores the returned error
+                if !ilm_expiry_cfg_healed {
+                    let _ = self.heal_ilm_expiry_config(obj_api, &info).await; // Go ignores the returned error
+                    ilm_expiry_cfg_healed = true;
                 }
-                let (state, ok) = self.stateSnapshot();
-                if ok && ilmExpiryReplicationEnabled(&state.Peers) {
-                    let _ = self.healBucketILMExpiry(objAPI, &bucket, &info).await; // Go ignores the returned error
+                let (state, ok) = self.state_snapshot();
+                if ok && ilm_expiry_replication_enabled(&state.peers) {
+                    let _ = self.heal_bucket_ilm_expiry(obj_api, &bucket, &info).await; // Go ignores the returned error
                 }
             }
             // Notification and ILM are site specific settings.
@@ -306,4 +306,4 @@ impl SiteReplicationSys {
         Ok(())
     }
 }
-pub use s3lite_ports::cmd::engine_vocab::{MarkDelete, NoOp, Purge, SRBucketDeleteOp};
+pub use s3lite_ports::cmd::engine_vocab::{MARK_DELETE, NO_OP, PURGE, SRBucketDeleteOp};

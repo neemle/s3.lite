@@ -7,7 +7,7 @@ use bytes::Bytes;
 use md5::{Digest, Md5};
 use s3lite_http::internal::http as xhttp;
 use s3lite_services::internal::hash;
-use s3lite_types::reloc::api_errors::{ErrBadDigest, ErrMissingContentMD5};
+use s3lite_types::reloc::api_errors::{ERR_BAD_DIGEST, ERR_MISSING_CONTENT_MD5};
 use s3s::{S3Request, S3Result};
 
 /// The request body as the client sent it (set by the front for a plain, not aws-chunked body of a bounded size).
@@ -27,10 +27,10 @@ enum Promise {
 /// (otherwise `BadDigest`).
 pub(crate) fn require<T>(cx: &Cx, req: &S3Request<T>) -> S3Result<()> {
     match promise(cx) {
-        Promise::Missing => Err(cx.deny(ErrMissingContentMD5)),
+        Promise::Missing => Err(cx.deny(ERR_MISSING_CONTENT_MD5)),
         Promise::Trailing => Ok(()),
         Promise::Digest(hasher, want) => match req.extensions.get::<RawBody>() {
-            Some(raw) if !matches(hasher, &want, &raw.0) => Err(cx.deny(ErrBadDigest)),
+            Some(raw) if !matches(hasher, &want, &raw.0) => Err(cx.deny(ERR_BAD_DIGEST)),
             _ => Ok(()),
         },
     }
@@ -38,23 +38,23 @@ pub(crate) fn require<T>(cx: &Cx, req: &S3Request<T>) -> S3Result<()> {
 
 fn promise(cx: &Cx) -> Promise {
     let map = &cx.head.headers;
-    let md5 = xhttp::hdr::get(map, xhttp::ContentMD5);
+    let md5 = xhttp::hdr::get(map, xhttp::CONTENT_MD5);
     if !md5.is_empty() {
         let decoded = base64::engine::general_purpose::STANDARD.decode(&md5);
         return decoded.map_or(Promise::Missing, |want| Promise::Digest(Box::new(Md5::new()), want));
     }
-    let Ok(Some(cs)) = hash::GetContentChecksum(map) else {
+    let Ok(Some(cs)) = hash::get_content_checksum(map) else {
         return Promise::Missing;
     };
-    if !cs.Type.IsSet() {
+    if !cs.type_.is_set() {
         return Promise::Missing;
     }
-    if !cs.Valid() || cs.Type.Trailing() {
+    if !cs.valid() || cs.type_.trailing() {
         return Promise::Trailing;
     }
-    cs.Type
-        .Hasher()
-        .map_or(Promise::Trailing, |hasher| Promise::Digest(hasher, cs.Raw.clone()))
+    cs.type_
+        .hasher()
+        .map_or(Promise::Trailing, |hasher| Promise::Digest(hasher, cs.raw.clone()))
 }
 
 fn matches(mut hasher: Hasher, want: &[u8], body: &[u8]) -> bool {

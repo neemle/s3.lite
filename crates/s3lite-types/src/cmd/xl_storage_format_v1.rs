@@ -7,29 +7,29 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 // XL constants.
 // XL metadata file carries per object metadata.
-pub const xlStorageFormatFileV1: &str = "xl.json";
+pub const XL_STORAGE_FORMAT_FILE_V1: &str = "xl.json";
 
-impl xlMetaV1Object {
+impl XlMetaV1Object {
     /// Valid - tells us if the format is sane by validating
     /// format version and erasure coding information.
     pub fn valid(&self) -> bool {
         let m = self;
-        isXLMetaFormatValid(&m.Version, &m.Format) &&
-            isXLMetaErasureInfoValid(m.Erasure.DataBlocks, m.Erasure.ParityBlocks)
+        is_xl_meta_format_valid(&m.version, &m.format) &&
+            is_xl_meta_erasure_info_valid(m.erasure.data_blocks, m.erasure.parity_blocks)
     }
 }
 
 /// Verifies if the backend format metadata is sane by validating
 /// the version string and format style.
-pub(crate) fn isXLMetaFormatValid(version: &str, format: &str) -> bool {
-    (version == xlMetaVersion101 ||
-        version == xlMetaVersion100) &&
-        format == xlMetaFormat
+pub(crate) fn is_xl_meta_format_valid(version: &str, format: &str) -> bool {
+    (version == XL_META_VERSION101 ||
+        version == XL_META_VERSION100) &&
+        format == XL_META_FORMAT
 }
 
 /// Verifies if the backend format metadata is sane by validating
 /// the ErasureInfo, i.e. data and parity blocks.
-pub(crate) fn isXLMetaErasureInfoValid(data: usize, parity: usize) -> bool {
+pub(crate) fn is_xl_meta_erasure_info_valid(data: usize, parity: usize) -> bool {
     (data >= parity) && (data > 0)
 }
 
@@ -41,40 +41,42 @@ pub(crate) fn isXLMetaErasureInfoValid(data: usize, parity: usize) -> bool {
 // Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct xlMetaV1ObjectSrv {
+#[serde(rename = "xlMetaV1ObjectSrv")]
+pub struct XlMetaV1ObjectSrv {
     #[serde(rename = "release")]
-    pub Release: String,
+    pub release: String,
 }
 
 /// A xlMetaV1Object represents `xl.meta` metadata header.
 // Go's json.Unmarshal leaves a missing key at its zero value (older xl.json files lack some keys)
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct xlMetaV1Object {
+#[serde(rename = "xlMetaV1Object")]
+pub struct XlMetaV1Object {
     #[serde(rename = "version")]
-    pub Version: String, // Version of the current `xl.meta`.
+    pub version: String, // Version of the current `xl.meta`.
     #[serde(rename = "format")]
-    pub Format: String, // Format of the current `xl.meta`.
+    pub format: String, // Format of the current `xl.meta`.
     #[serde(rename = "stat")]
-    pub Stat: StatInfo, // Stat of the current object `xl.meta`.
+    pub stat: StatInfo, // Stat of the current object `xl.meta`.
     // Erasure coded info for the current object `xl.meta`.
     #[serde(rename = "erasure")]
-    pub Erasure: ErasureInfo,
+    pub erasure: ErasureInfo,
     // s3.lite release tag for current object `xl.meta`.
     #[serde(rename = "minio")]
-    pub Srv: xlMetaV1ObjectSrv,
+    pub srv: XlMetaV1ObjectSrv,
     // Metadata map for current object `xl.meta`.
     #[serde(rename = "meta", default, skip_serializing_if = "Option::is_none")]
-    pub Meta: Option<HashMap<String, String>>,
+    pub meta: Option<HashMap<String, String>>,
     // Captures all the individual object `xl.meta`.
     #[serde(rename = "parts", default, skip_serializing_if = "Vec::is_empty")]
-    pub Parts: Vec<ObjectPartInfo>,
+    pub parts: Vec<ObjectPartInfo>,
 
     // Dummy values used for legacy use cases.
     #[serde(rename = "versionId", default, skip_serializing_if = "String::is_empty")]
-    pub VersionID: String,
+    pub version_id: String,
     #[serde(rename = "dataDir", default, skip_serializing_if = "String::is_empty")]
-    pub DataDir: String, // always points to "legacy"
+    pub data_dir: String, // always points to "legacy"
 }
 
 /// StatInfo - carries stat information of the object.
@@ -83,15 +85,15 @@ pub struct xlMetaV1Object {
 #[serde(default)]
 pub struct StatInfo {
     #[serde(rename = "size")]
-    pub Size: i64, // Size of the object `xl.meta`.
+    pub size: i64, // Size of the object `xl.meta`.
     #[serde(rename = "modTime")]
-    pub ModTime: Timestamp, // ModTime of the object `xl.meta`.
+    pub mod_time: Timestamp, // ModTime of the object `xl.meta`.
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "dir")]
-    pub Dir: bool,
+    pub dir: bool,
     #[serde(rename = "mode")]
-    pub Mode: u32,
+    pub mode: u32,
 }
 
 /// ErasureInfo holds erasure coding and bitrot related information.
@@ -101,25 +103,25 @@ pub struct StatInfo {
 pub struct ErasureInfo {
     // Algorithm is the string representation of erasure-coding-algorithm
     #[serde(rename = "algorithm")]
-    pub Algorithm: String,
+    pub algorithm: String,
     // DataBlocks is the number of data blocks for erasure-coding
     #[serde(rename = "data")]
-    pub DataBlocks: usize,
+    pub data_blocks: usize,
     // ParityBlocks is the number of parity blocks for erasure-coding
     #[serde(rename = "parity")]
-    pub ParityBlocks: usize,
+    pub parity_blocks: usize,
     // BlockSize is the size of one erasure-coded block
     #[serde(rename = "blockSize")]
-    pub BlockSize: i64,
+    pub block_size: i64,
     // Index is the index of the current disk
     #[serde(rename = "index")]
-    pub Index: usize,
+    pub index: usize,
     // Distribution is the distribution of the data and parity blocks
     #[serde(rename = "distribution")]
-    pub Distribution: Vec<usize>,
+    pub distribution: Vec<usize>,
     // Checksums holds all bitrot checksums of all erasure encoded blocks
     #[serde(rename = "checksum", default, skip_serializing_if = "Vec::is_empty")]
-    pub Checksums: Vec<ChecksumInfo>,
+    pub checksums: Vec<ChecksumInfo>,
 }
 
 impl ErasureInfo {
@@ -131,25 +133,25 @@ impl ErasureInfo {
     /// - block size is different
     /// - distribution array size is different
     /// - distribution indexes are different
-    pub fn Equal(&self, nei: &ErasureInfo) -> bool {
+    pub fn equal(&self, nei: &ErasureInfo) -> bool {
         let ei = self;
-        if ei.Algorithm != nei.Algorithm {
+        if ei.algorithm != nei.algorithm {
             return false;
         }
-        if ei.DataBlocks != nei.DataBlocks {
+        if ei.data_blocks != nei.data_blocks {
             return false;
         }
-        if ei.ParityBlocks != nei.ParityBlocks {
+        if ei.parity_blocks != nei.parity_blocks {
             return false;
         }
-        if ei.BlockSize != nei.BlockSize {
+        if ei.block_size != nei.block_size {
             return false;
         }
-        if ei.Distribution.len() != nei.Distribution.len() {
+        if ei.distribution.len() != nei.distribution.len() {
             return false;
         }
-        for (i, ecindex) in ei.Distribution.iter().enumerate() {
-            if *ecindex != nei.Distribution[i] {
+        for (i, ecindex) in ei.distribution.iter().enumerate() {
+            if *ecindex != nei.distribution[i] {
                 return false;
             }
         }
@@ -157,7 +159,7 @@ impl ErasureInfo {
     }
 }
 
-pub use crate::reloc::erasure::{BitrotAlgorithm, DefaultBitrotAlgorithm, BLAKE2b512, HighwayHash256, HighwayHash256S, SHA256};
+pub use crate::reloc::erasure::{BitrotAlgorithm, DEFAULT_BITROT_ALGORITHM, BLAKE2B512, HIGHWAY_HASH256, HIGHWAY_HASH256_S, SHA256};
 
 /// ObjectPartInfo Info of each part kept in the multipart metadata
 /// file after CompleteMultipartUpload() is called.
@@ -167,79 +169,80 @@ pub use crate::reloc::erasure::{BitrotAlgorithm, DefaultBitrotAlgorithm, BLAKE2b
 pub struct ObjectPartInfo {
     // msg:"e"
     #[serde(rename = "etag", alias = "e", default, skip_serializing_if = "String::is_empty")]
-    pub ETag: String,
+    pub e_tag: String,
     // msg:"n"
     #[serde(rename = "number", alias = "n")]
-    pub Number: usize,
+    pub number: usize,
     // msg:"s"
     #[serde(rename = "size", alias = "s")]
-    pub Size: i64, // Size of the part on the disk.
+    pub size: i64, // Size of the part on the disk.
     // msg:"as"
     #[serde(rename = "actualSize", alias = "as")]
-    pub ActualSize: i64, // Original size of the part without compression or encryption bytes.
+    pub actual_size: i64, // Original size of the part without compression or encryption bytes.
     // msg:"mt"
     #[serde(rename = "modTime", alias = "mt")]
-    pub ModTime: Timestamp, // Date and time at which the part was uploaded.
+    pub mod_time: Timestamp, // Date and time at which the part was uploaded.
     // msg:"i,omitempty"
     #[serde(rename = "index", alias = "i", default, skip_serializing_if = "Vec::is_empty")]
-    pub Index: Vec<u8>,
+    pub index: Vec<u8>,
     // msg:"crc,omitempty"
     #[serde(rename = "crc", default, skip_serializing_if = "Option::is_none")]
-    pub Checksums: Option<HashMap<String, String>>, // Content Checksums
+    pub checksums: Option<HashMap<String, String>>, // Content Checksums
     // msg:"err,omitempty"
     #[serde(rename = "error", alias = "err", default, skip_serializing_if = "String::is_empty")]
-    pub Error: String, // only set while reading part meta from drive.
+    pub error: String, // only set while reading part meta from drive.
 }
 
 /// ChecksumInfo - carries checksums of individual scattered parts per disk.
 #[derive(Clone, Debug, Default)]
 pub struct ChecksumInfo {
-    pub PartNumber: usize,
-    pub Algorithm: BitrotAlgorithm,
-    pub Hash: Vec<u8>,
+    pub part_number: usize,
+    pub algorithm: BitrotAlgorithm,
+    pub hash: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub(crate) struct checksumInfoJSON {
+#[serde(rename = "checksumInfoJSON")]
+pub(crate) struct ChecksumInfoJSON {
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "algorithm")]
-    pub Algorithm: String,
+    pub algorithm: String,
     #[serde(rename = "hash", default, skip_serializing_if = "String::is_empty")]
-    pub Hash: String,
+    pub hash: String,
 }
 
 impl ChecksumInfo {
     /// MarshalJSON marshals the ChecksumInfo struct
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
         let c = self;
-        let info = checksumInfoJSON {
-            Name: format!("part.{}", c.PartNumber),
-            Algorithm: c.Algorithm.String(),
-            Hash: hex::encode(&c.Hash),
+        let info = ChecksumInfoJSON {
+            name: format!("part.{}", c.part_number),
+            algorithm: c.algorithm.string(),
+            hash: hex::encode(&c.hash),
         };
         Ok(serde_json::to_vec(&info)?)
     }
 
     /// UnmarshalJSON - custom checksum info unmarshaller
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         let c = self;
-        let info: checksumInfoJSON = serde_json::from_slice(data)?;
-        let sum = hex::decode(&info.Hash)?;
-        c.Algorithm = BitrotAlgorithmFromString(&info.Algorithm);
-        c.Hash = sum;
+        let info: ChecksumInfoJSON = serde_json::from_slice(data)?;
+        let sum = hex::decode(&info.hash)?;
+        c.algorithm = bitrot_algorithm_from_string(&info.algorithm);
+        c.hash = sum;
         // fmt.Sscanf(info.Name, "part.%d", &c.PartNumber)
-        match info.Name.strip_prefix("part.") {
+        match info.name.strip_prefix("part.") {
             Some(n) => {
-                c.PartNumber = n.parse::<usize>()?;
+                c.part_number = n.parse::<usize>()?;
             }
             None => {
                 return Err(anyhow::anyhow!("input does not match format"));
             }
         }
 
-        if !c.Algorithm.Available() {
-            internalLogIf(&GlobalContext, Error::from(StorageError::BitrotHashAlgoInvalid), &[]);
+        if !c.algorithm.available() {
+            internal_log_if(&GLOBAL_CONTEXT, Error::from(StorageError::BitrotHashAlgoInvalid), &[]);
             return Err(StorageError::BitrotHashAlgoInvalid.into());
         }
         Ok(())
@@ -248,10 +251,10 @@ impl ChecksumInfo {
 
 impl Serialize for ChecksumInfo {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let info = checksumInfoJSON {
-            Name: format!("part.{}", self.PartNumber),
-            Algorithm: self.Algorithm.String(),
-            Hash: hex::encode(&self.Hash),
+        let info = ChecksumInfoJSON {
+            name: format!("part.{}", self.part_number),
+            algorithm: self.algorithm.string(),
+            hash: hex::encode(&self.hash),
         };
         info.serialize(serializer)
     }
@@ -259,36 +262,36 @@ impl Serialize for ChecksumInfo {
 
 impl<'de> Deserialize<'de> for ChecksumInfo {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let info = checksumInfoJSON::deserialize(deserializer)?;
+        let info = ChecksumInfoJSON::deserialize(deserializer)?;
         let mut c = ChecksumInfo::default();
         let data = serde_json::to_vec(&info).map_err(serde::de::Error::custom)?;
-        c.UnmarshalJSON(&data).map_err(|e| serde::de::Error::custom(e.to_string()))?;
+        c.unmarshal_json(&data).map_err(|e| serde::de::Error::custom(e.to_string()))?;
         Ok(c)
     }
 }
 
 // constant and shouldn't be changed.
-pub const legacyDataDir: &str = "legacy";
+pub const LEGACY_DATA_DIR: &str = "legacy";
 
-impl xlMetaV1Object {
-    pub fn ToFileInfo(&self, volume: &str, path: &str) -> Result<FileInfo> {
+impl XlMetaV1Object {
+    pub fn to_file_info(&self, volume: &str, path: &str) -> Result<FileInfo> {
         let m = self;
         if !m.valid() {
             return Err(StorageError::FileCorrupt.into());
         }
 
         let fi = FileInfo {
-            Volume: volume.to_string(),
-            Name: path.to_string(),
-            ModTime: m.Stat.ModTime.clone(),
-            Size: m.Stat.Size,
-            Metadata: m.logical_meta(),
-            Parts: m.Parts.clone(),
-            Erasure: m.Erasure.clone(),
-            VersionID: m.VersionID.clone(),
-            DataDir: m.DataDir.clone(),
-            XLV1: true,
-            NumVersions: 1,
+            volume: volume.to_string(),
+            name: path.to_string(),
+            mod_time: m.stat.mod_time.clone(),
+            size: m.stat.size,
+            metadata: m.logical_meta(),
+            parts: m.parts.clone(),
+            erasure: m.erasure.clone(),
+            version_id: m.version_id.clone(),
+            data_dir: m.data_dir.clone(),
+            xlv1: true,
+            num_versions: 1,
             ..Default::default()
         };
 
@@ -296,19 +299,19 @@ impl xlMetaV1Object {
     }
 
     /// Signature will return a signature that is expected to be the same across all disks.
-    pub fn Signature(&self) -> [u8; 4] {
+    pub fn signature(&self) -> [u8; 4] {
         let m = self;
         // Shallow copy
         let mut c = m.clone();
         // Zero unimportant fields
-        c.Erasure.Index = 0;
-        c.Srv.Release = String::new();
-        let mut crc = hashDeterministicString(c.Meta.iter().flatten());
-        c.Meta = None;
+        c.erasure.index = 0;
+        c.srv.release = String::new();
+        let mut crc = hash_deterministic_string(c.meta.iter().flatten());
+        c.meta = None;
 
-        if let Ok(bts) = c.MarshalMsg(metaDataPoolGet()) {
+        if let Ok(bts) = c.marshal_msg(meta_data_pool_get()) {
             crc ^= xxhash_rust::xxh64::xxh64(&bts, 0);
-            metaDataPoolPut(bts);
+            meta_data_pool_put(bts);
         }
 
         // Combine upper and lower part
@@ -319,10 +322,10 @@ impl xlMetaV1Object {
 
 // XL metadata constants.
 // XL meta version.
-pub(crate) const xlMetaVersion101: &str = "1.0.1";
+pub(crate) const XL_META_VERSION101: &str = "1.0.1";
 
 // XL meta version.
-pub(crate) const xlMetaVersion100: &str = "1.0.0";
+pub(crate) const XL_META_VERSION100: &str = "1.0.0";
 
 // XL meta format string.
-pub(crate) const xlMetaFormat: &str = "xl";
+pub(crate) const XL_META_FORMAT: &str = "xl";

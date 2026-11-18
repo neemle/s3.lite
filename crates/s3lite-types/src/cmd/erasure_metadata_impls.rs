@@ -20,56 +20,56 @@ pub struct ObjectInfoTarget<'a> {
     pub object: &'a str,
     pub versioned: bool,
     // the SSE-C customer key, empty when the caller does not hold it
-    pub ssecKey: &'a [u8],
+    pub ssec_key: &'a [u8],
 }
 
 impl FileInfo {
     // AddObjectPart - add a new object part in order.
-    pub fn AddObjectPart(&mut self, partNumber: i64, partETag: &str, partSize: i64, actualSize: i64, modTime: Timestamp, idx: Vec<u8>, checksums: HashMap<String, String>) {
-        self.AddObjectPartInfo(ObjectPartInfo {
-            Number: partNumber as usize,
-            ETag: partETag.to_string(),
-            Size: partSize,
-            ActualSize: actualSize,
-            ModTime: modTime,
-            Index: idx,
-            Checksums: if checksums.is_empty() { None } else { Some(checksums) },
+    pub fn add_object_part(&mut self, part_number: i64, part_e_tag: &str, part_size: i64, actual_size: i64, mod_time: Timestamp, idx: Vec<u8>, checksums: HashMap<String, String>) {
+        self.add_object_part_info(ObjectPartInfo {
+            number: part_number as usize,
+            e_tag: part_e_tag.to_string(),
+            size: part_size,
+            actual_size: actual_size,
+            mod_time: mod_time,
+            index: idx,
+            checksums: if checksums.is_empty() { None } else { Some(checksums) },
             ..Default::default()
         });
     }
 
     // AddObjectPartInfo - add a new object part in order, a part with the same number is replaced.
-    pub(crate) fn AddObjectPartInfo(&mut self, partInfo: ObjectPartInfo) {
+    pub(crate) fn add_object_part_info(&mut self, part_info: ObjectPartInfo) {
         // Update part info if it already exists.
-        if let Some(existing) = self.Parts.iter_mut().find(|p| p.Number == partInfo.Number) {
-            *existing = partInfo;
+        if let Some(existing) = self.parts.iter_mut().find(|p| p.number == part_info.number) {
+            *existing = part_info;
             return;
         }
 
         // Proceed to include new part info.
-        self.Parts.push(partInfo);
+        self.parts.push(part_info);
 
         // Parts in FileInfo should be in sorted order by part number.
-        self.Parts.sort_by(|a, b| a.Number.cmp(&b.Number));
+        self.parts.sort_by(|a, b| a.number.cmp(&b.number));
     }
 
     // ObjectToPartOffset - translate offset of an object to offset of its individual part.
-    pub fn ObjectToPartOffset(&self, ctx: &Ctx, offset: i64) -> Result<(usize, i64)> {
+    pub fn object_to_part_offset(&self, ctx: &Ctx, offset: i64) -> Result<(usize, i64)> {
         if offset == 0 {
             // Special case - if offset is 0, then partIndex and partOffset are always 0.
             return Ok((0, 0));
         }
-        let mut partOffset = offset;
+        let mut part_offset = offset;
         // Seek until object offset maps to a particular part offset.
-        for (i, part) in self.Parts.iter().enumerate() {
+        for (i, part) in self.parts.iter().enumerate() {
             // Offset is smaller than size we have reached the proper part offset.
-            if partOffset < part.Size {
-                return Ok((i, partOffset));
+            if part_offset < part.size {
+                return Ok((i, part_offset));
             }
             // Continue to towards the next part.
-            partOffset -= part.Size;
+            part_offset -= part.size;
         }
-        internalLogIf(ctx, Error::from(InvalidRange::default()), &[]);
+        internal_log_if(ctx, Error::from(InvalidRange::default()), &[]);
         // Offset beyond the size of the object return InvalidRange.
         Err(InvalidRange::default().into())
     }
@@ -87,9 +87,9 @@ impl FileInfo {
     //
     // Note this holds even when the erasure parameters are entirely valid, so
     // FileInfo.IsValid() - the check healing itself trusts - does not catch it.
-    pub fn HasNegativePartSize(&self) -> bool {
-        for p in self.Parts.iter() {
-            if p.Size < 0 {
+    pub fn has_negative_part_size(&self) -> bool {
+        for p in self.parts.iter() {
+            if p.size < 0 {
                 return true;
             }
         }
@@ -97,154 +97,154 @@ impl FileInfo {
     }
 
     // IsValid - tells if erasure info fields are valid.
-    pub fn IsValid(&self) -> bool {
-        if self.Deleted {
+    pub fn is_valid(&self) -> bool {
+        if self.deleted {
             // Delete marker has no data, no need to check
             // for erasure coding information
             return true;
         }
-        let dataBlocks = self.Erasure.DataBlocks;
-        let parityBlocks = self.Erasure.ParityBlocks;
-        let correctIndexes = self.Erasure.Index > 0 &&
-            self.Erasure.Index <= dataBlocks + parityBlocks &&
-            self.Erasure.Distribution.len() == (dataBlocks + parityBlocks);
-        (dataBlocks >= parityBlocks) &&
-            (dataBlocks > 0) &&
-            correctIndexes
+        let data_blocks = self.erasure.data_blocks;
+        let parity_blocks = self.erasure.parity_blocks;
+        let correct_indexes = self.erasure.index > 0 &&
+            self.erasure.index <= data_blocks + parity_blocks &&
+            self.erasure.distribution.len() == (data_blocks + parity_blocks);
+        (data_blocks >= parity_blocks) &&
+            (data_blocks > 0) &&
+            correct_indexes
     }
 
     // ToObjectInfo - Converts metadata to object info; `dec` opens the sealed part checksums of an encrypted object. An
     // SSE-C object keeps its part checksums sealed (the customer key is not known here): use `ToObjectInfoFor` when
     // the caller has it, or `decryptPartsChecksums(headers)`.
-    pub fn ToObjectInfo(&self, dec: &dyn MetaDecrypter, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
-        self.ToObjectInfoFor(&ObjectInfoTarget { dec, bucket, object, versioned, ssecKey: &[] })
+    pub fn to_object_info(&self, dec: &dyn MetaDecrypter, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
+        self.to_object_info_for(&ObjectInfoTarget { dec, bucket, object, versioned, ssec_key: &[] })
     }
 
     // ToObjectInfoFor is ToObjectInfo for a caller that holds the SSE-C customer key (`target.ssecKey`): the part
     // checksums of an SSE-C object are decrypted with it instead of being dropped.
-    pub fn ToObjectInfoFor(&self, target: &ObjectInfoTarget<'_>) -> ObjectInfo {
+    pub fn to_object_info_for(&self, target: &ObjectInfoTarget<'_>) -> ObjectInfo {
         let fi = self;
-        let object = decodeDirObject(target.object);
-        let mut objInfo = fi.baseObjectInfo(target.bucket, &object, target.versioned);
+        let object = decode_dir_object(target.object);
+        let mut obj_info = fi.base_object_info(target.bucket, &object, target.versioned);
 
-        if let Some(exp) = fi.Metadata.get("expires")
-            && let Ok(t) = amztime::ParseHeader(exp) {
-                objInfo.Expires = Timestamp(t.with_timezone(&Utc));
+        if let Some(exp) = fi.metadata.get("expires")
+            && let Ok(t) = amztime::parse_header(exp) {
+                obj_info.expires = Timestamp(t.with_timezone(&Utc));
             }
 
         // Extract etag from metadata.
-        objInfo.ETag = extractETag(&fi.Metadata);
+        obj_info.e_tag = extract_e_tag(&fi.metadata);
 
         // Add user tags to the object info
-        let tags = fi.metadataValue(xhttp::AmzObjectTagging);
+        let tags = fi.metadata_value(xhttp::AMZ_OBJECT_TAGGING);
         if tags.len() != 0 {
-            objInfo.UserTags = tags;
+            obj_info.user_tags = tags;
         }
 
-        fi.fillReplicationInfo(&mut objInfo);
+        fi.fill_replication_info(&mut obj_info);
 
-        objInfo.TransitionedObject = TransitionedObject {
-            Name: fi.TransitionedObjName.clone(),
-            VersionID: fi.TransitionVersionID.clone(),
-            Status: fi.TransitionStatus.clone(),
-            FreeVersion: fi.TierFreeVersion(),
-            Tier: fi.TransitionTier.clone(),
+        obj_info.transitioned_object = TransitionedObject {
+            name: fi.transitioned_obj_name.clone(),
+            version_id: fi.transition_version_id.clone(),
+            status: fi.transition_status.clone(),
+            free_version: fi.tier_free_version(),
+            tier: fi.transition_tier.clone(),
         };
 
         // etag/md5Sum has already been extracted. We need to
         // remove to avoid it from appearing as part of
         // response headers. e.g, X-Minio-* or X-Amz-*.
         // Tags have also been extracted, we remove that as well.
-        objInfo.UserDefined = cleanMetadata(fi.Metadata.clone());
+        obj_info.user_defined = clean_metadata(fi.metadata.clone());
 
         // All the parts per object.
-        objInfo.Parts = fi.Parts.clone();
+        obj_info.parts = fi.parts.clone();
 
-        objInfo.StorageClass = fi.objectStorageClass();
+        obj_info.storage_class = fi.object_storage_class();
 
-        fi.fillRestoreStatus(&mut objInfo);
-        objInfo.Checksum = fi.Checksum.clone().unwrap_or_default();
-        objInfo.decryptStoredPartsChecksumsWith(target.dec, target.ssecKey);
-        objInfo.Inlined = fi.InlineData();
+        fi.fill_restore_status(&mut obj_info);
+        obj_info.checksum = fi.checksum.clone().unwrap_or_default();
+        obj_info.decrypt_stored_parts_checksums_with(target.dec, target.ssec_key);
+        obj_info.inlined = fi.inline_data();
         // Success.
-        objInfo
+        obj_info
     }
 
     // metadataValue - the metadata value of key `k`, empty when it is not set.
-    fn metadataValue(&self, k: &str) -> String {
-        self.Metadata.get(k).cloned().unwrap_or_default()
+    fn metadata_value(&self, k: &str) -> String {
+        self.metadata.get(k).cloned().unwrap_or_default()
     }
 
     // baseObjectInfo - the object info fields that are copied straight from the file info.
-    fn baseObjectInfo(&self, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
+    fn base_object_info(&self, bucket: &str, object: &str, versioned: bool) -> ObjectInfo {
         let fi = self;
-        let mut versionID = fi.VersionID.clone();
-        if versioned && versionID == "" {
-            versionID = nullVersionID.to_string();
+        let mut version_id = fi.version_id.clone();
+        if versioned && version_id == "" {
+            version_id = NULL_VERSION_ID.to_string();
         }
 
         ObjectInfo {
-            IsDir: HasSuffix(object, SlashSeparator),
-            Bucket: bucket.to_string(),
-            Name: object.to_string(),
-            ParityBlocks: fi.Erasure.ParityBlocks as i32,
-            DataBlocks: fi.Erasure.DataBlocks as i32,
-            VersionID: versionID,
-            IsLatest: fi.IsLatest,
-            DeleteMarker: fi.Deleted,
-            Size: fi.Size,
-            ModTime: fi.ModTime.clone(),
-            Legacy: fi.XLV1,
-            ContentType: fi.metadataValue("content-type"),
-            ContentEncoding: fi.metadataValue("content-encoding"),
-            NumVersions: fi.NumVersions as i32,
-            SuccessorModTime: fi.SuccessorModTime.clone(),
-            CacheControl: fi.metadataValue("cache-control"),
+            is_dir: has_suffix(object, SLASH_SEPARATOR),
+            bucket: bucket.to_string(),
+            name: object.to_string(),
+            parity_blocks: fi.erasure.parity_blocks as i32,
+            data_blocks: fi.erasure.data_blocks as i32,
+            version_id: version_id,
+            is_latest: fi.is_latest,
+            delete_marker: fi.deleted,
+            size: fi.size,
+            mod_time: fi.mod_time.clone(),
+            legacy: fi.xlv1,
+            content_type: fi.metadata_value("content-type"),
+            content_encoding: fi.metadata_value("content-encoding"),
+            num_versions: fi.num_versions as i32,
+            successor_mod_time: fi.successor_mod_time.clone(),
+            cache_control: fi.metadata_value("cache-control"),
             ..Default::default()
         }
     }
 
     // fillReplicationInfo - adds the replication and version purge status to the object info.
-    fn fillReplicationInfo(&self, objInfo: &mut ObjectInfo) {
+    fn fill_replication_info(&self, obj_info: &mut ObjectInfo) {
         let fi = self;
-        objInfo.ReplicationStatusInternal = fi.ReplicationState.ReplicationStatusInternal.clone();
-        objInfo.VersionPurgeStatusInternal = fi.ReplicationState.VersionPurgeStatusInternal.clone();
-        objInfo.ReplicationStatus = fi.ReplicationStatus();
+        obj_info.replication_status_internal = fi.replication_state.replication_status_internal.clone();
+        obj_info.version_purge_status_internal = fi.replication_state.version_purge_status_internal.clone();
+        obj_info.replication_status = fi.replication_status();
         // overlay x-amx-replication-status if present for replicas
-        if objInfo.ReplicationStatus.Empty()
-            && let Some(st) = fi.Metadata.get(xhttp::AmzBucketReplicationStatus)
-            && *st == replication::Replica.to_string() {
-                objInfo.ReplicationStatus = replication::StatusType(st.clone());
+        if obj_info.replication_status.empty()
+            && let Some(st) = fi.metadata.get(xhttp::AMZ_BUCKET_REPLICATION_STATUS)
+            && *st == replication::REPLICA.to_string() {
+                obj_info.replication_status = replication::StatusType(st.clone());
             }
-        objInfo.VersionPurgeStatus = fi.VersionPurgeStatus();
+        obj_info.version_purge_status = fi.version_purge_status();
     }
 
     // fillRestoreStatus - set restore status for transitioned object
-    fn fillRestoreStatus(&self, objInfo: &mut ObjectInfo) {
-        if let Some(restoreHdr) = self.Metadata.get(xhttp::AmzRestore)
-            && let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr) {
-                objInfo.RestoreOngoing = restoreStatus.Ongoing();
-                objInfo.RestoreExpires = restoreStatus.Expiry().0;
+    fn fill_restore_status(&self, obj_info: &mut ObjectInfo) {
+        if let Some(restore_hdr) = self.metadata.get(xhttp::AMZ_RESTORE)
+            && let Ok(restore_status) = parse_restore_obj_status(restore_hdr) {
+                obj_info.restore_ongoing = restore_status.ongoing();
+                obj_info.restore_expires = restore_status.expiry().0;
             }
     }
 
     // objectStorageClass - the storage class: the transition tier, else the stored one, else the default.
-    fn objectStorageClass(&self) -> String {
-        if self.TransitionTier != "" {
-            self.TransitionTier.clone()
-        } else if let Some(sc) = self.Metadata.get(xhttp::AmzStorageClass) {
+    fn object_storage_class(&self) -> String {
+        if self.transition_tier != "" {
+            self.transition_tier.clone()
+        } else if let Some(sc) = self.metadata.get(xhttp::AMZ_STORAGE_CLASS) {
             sc.clone()
         } else {
-            globalSrvDefaultStorageClass.to_string()
+            GLOBAL_SRV_DEFAULT_STORAGE_CLASS.to_string()
         }
     }
 
     // TransitionInfoEquals returns true if transition related information are equal, false otherwise.
-    pub(crate) fn TransitionInfoEquals(&self, ofi: &FileInfo) -> bool {
-        if self.TransitionStatus != ofi.TransitionStatus ||
-            self.TransitionTier != ofi.TransitionTier ||
-            self.TransitionedObjName != ofi.TransitionedObjName ||
-            self.TransitionVersionID != ofi.TransitionVersionID {
+    pub(crate) fn transition_info_equals(&self, ofi: &FileInfo) -> bool {
+        if self.transition_status != ofi.transition_status ||
+            self.transition_tier != ofi.transition_tier ||
+            self.transitioned_obj_name != ofi.transitioned_obj_name ||
+            self.transition_version_id != ofi.transition_version_id {
             return false;
         }
         true
@@ -254,22 +254,22 @@ impl FileInfo {
 
 impl ErasureInfo {
     // GetChecksumInfo - get checksum of a part.
-    pub fn GetChecksumInfo(&self, partNumber: i64) -> ChecksumInfo {
-        for sum in self.Checksums.iter() {
-            if sum.PartNumber as i64 == partNumber {
+    pub fn get_checksum_info(&self, part_number: i64) -> ChecksumInfo {
+        for sum in self.checksums.iter() {
+            if sum.part_number as i64 == part_number {
                 // Return the checksum
                 return sum.clone();
             }
         }
-        ChecksumInfo { Algorithm: DefaultBitrotAlgorithm, ..Default::default() }
+        ChecksumInfo { algorithm: DEFAULT_BITROT_ALGORITHM, ..Default::default() }
     }
 
     // ShardFileSize - returns final erasure size from original size.
-    pub fn ShardFileSize(&self, totalLength: i64) -> i64 {
-        if totalLength == 0 {
+    pub fn shard_file_size(&self, total_length: i64) -> i64 {
+        if total_length == 0 {
             return 0;
         }
-        if totalLength == -1 {
+        if total_length == -1 {
             return -1;
         }
         // ErasureInfo can arrive zero-valued from an untrusted internode payload:
@@ -277,18 +277,18 @@ impl ErasureInfo {
         // A zero BlockSize would panic with an integer divide-by-zero, and
         // CheckParts evaluates this inside xioutil.WithDeadline - a bare goroutine
         // whose panic no recover() can reach, taking the whole process down.
-        if self.BlockSize <= 0 || self.DataBlocks <= 0 {
+        if self.block_size <= 0 || self.data_blocks <= 0 {
             return 0;
         }
-        let numShards = totalLength / self.BlockSize;
-        let lastBlockSize = totalLength % self.BlockSize;
-        let lastShardSize = ceilFrac(lastBlockSize, self.DataBlocks as i64);
-        numShards * self.ShardSize() + lastShardSize
+        let num_shards = total_length / self.block_size;
+        let last_block_size = total_length % self.block_size;
+        let last_shard_size = ceil_frac(last_block_size, self.data_blocks as i64);
+        num_shards * self.shard_size() + last_shard_size
     }
 
     // ShardSize - returns actual shared size from erasure blockSize.
-    pub fn ShardSize(&self) -> i64 {
-        ceilFrac(self.BlockSize, self.DataBlocks as i64)
+    pub fn shard_size(&self) -> i64 {
+        ceil_frac(self.block_size, self.data_blocks as i64)
     }
 }
 
@@ -296,63 +296,63 @@ impl FileInfo {
     // SetTierFreeVersionID sets free-version's versionID. This method is used by
     // object layer to pass down a versionID to set for a free-version that may be
     // created.
-    pub fn SetTierFreeVersionID(&mut self, versionID: &str) {
-        self.Metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, tierFVID), versionID.to_string());
+    pub fn set_tier_free_version_id(&mut self, version_id: &str) {
+        self.metadata.insert(format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FVID), version_id.to_string());
     }
 
     // TierFreeVersionID returns the free-version's version id.
-    pub fn TierFreeVersionID(&self) -> String {
-        self.Metadata.get(&format!("{}{}", ReservedMetadataPrefixLower, tierFVID)).cloned().unwrap_or_default()
+    pub fn tier_free_version_id(&self) -> String {
+        self.metadata.get(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FVID)).cloned().unwrap_or_default()
     }
 
     // SetTierFreeVersion sets fi as a free-version. This method is used by
     // lower layers to indicate a free-version.
-    pub fn SetTierFreeVersion(&mut self) {
-        self.Metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, tierFVMarker), String::new());
+    pub fn set_tier_free_version(&mut self) {
+        self.metadata.insert(format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FV_MARKER), String::new());
     }
 
     // SetSkipTierFreeVersion indicates to skip adding a tier free version id.
     // Note: Used only when expiring tiered objects and the remote content has
     // already been scheduled for deletion
-    pub fn SetSkipTierFreeVersion(&mut self) {
-        self.Metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, tierSkipFVID), String::new());
+    pub fn set_skip_tier_free_version(&mut self) {
+        self.metadata.insert(format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_SKIP_FVID), String::new());
     }
 
     // SkipTierFreeVersion returns true if set, false otherwise.
     // See SetSkipTierVersion for its purpose.
-    pub(crate) fn SkipTierFreeVersion(&self) -> bool {
-        self.Metadata.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, tierSkipFVID))
+    pub(crate) fn skip_tier_free_version(&self) -> bool {
+        self.metadata.contains_key(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_SKIP_FVID))
     }
 
     // TierFreeVersion returns true if version is a free-version.
-    pub fn TierFreeVersion(&self) -> bool {
-        self.Metadata.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, tierFVMarker))
+    pub fn tier_free_version(&self) -> bool {
+        self.metadata.contains_key(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FV_MARKER))
     }
 
     // IsRestoreObjReq returns true if fi corresponds to a RestoreObject request.
-    pub fn IsRestoreObjReq(&self) -> bool {
-        if let Some(restoreHdr) = self.Metadata.get(xhttp::AmzRestore)
-            && let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr)
-                && !restoreStatus.Ongoing() {
+    pub fn is_restore_obj_req(&self) -> bool {
+        if let Some(restore_hdr) = self.metadata.get(xhttp::AMZ_RESTORE)
+            && let Ok(restore_status) = parse_restore_obj_status(restore_hdr)
+                && !restore_status.ongoing() {
                     return true;
                 }
         false
     }
 
     // VersionPurgeStatus returns overall version purge status for this object version across targets
-    pub fn VersionPurgeStatus(&self) -> VersionPurgeStatusType {
-        self.ReplicationState.CompositeVersionPurgeStatus()
+    pub fn version_purge_status(&self) -> VersionPurgeStatusType {
+        self.replication_state.composite_version_purge_status()
     }
 
     // ReplicationStatus returns overall version replication status for this object version across targets
-    pub fn ReplicationStatus(&self) -> replication::StatusType {
-        self.ReplicationState.CompositeReplicationStatus()
+    pub fn replication_status(&self) -> replication::StatusType {
+        self.replication_state.composite_replication_status()
     }
 
     // DeleteMarkerReplicationStatus returns overall replication status for this delete marker version across targets
-    pub fn DeleteMarkerReplicationStatus(&self) -> replication::StatusType {
-        if self.Deleted {
-            return self.ReplicationState.CompositeReplicationStatus();
+    pub fn delete_marker_replication_status(&self) -> replication::StatusType {
+        if self.deleted {
+            return self.replication_state.composite_replication_status();
         }
         replication::StatusType(String::new())
     }
@@ -361,43 +361,43 @@ impl FileInfo {
 impl FileInfo {
     // SetHealing marks object (version) as being healed.
     // Note: this is to be used only from healObject
-    pub fn SetHealing(&mut self) {
-        self.Metadata.insert(xSrvHealing.clone(), "true".to_string());
+    pub fn set_healing(&mut self) {
+        self.metadata.insert(X_SRV_HEALING.clone(), "true".to_string());
     }
 
     // Healing returns true if object is being healed (i.e fi is being passed down
     // from healObject)
-    pub fn Healing(&self) -> bool {
-        self.Metadata.contains_key(&*xSrvHealing)
+    pub fn healing(&self) -> bool {
+        self.metadata.contains_key(&*X_SRV_HEALING)
     }
 
     // SetDataMov marks object (version) as being currently
     // in movement, such as decommissioning or rebalance.
-    pub fn SetDataMov(&mut self) {
-        self.Metadata.insert(xSrvDataMov.clone(), "true".to_string());
+    pub fn set_data_mov(&mut self) {
+        self.metadata.insert(X_SRV_DATA_MOV.clone(), "true".to_string());
     }
 
     // DataMov returns true if object is being in movement
-    pub(crate) fn DataMov(&self) -> bool {
-        self.Metadata.contains_key(&*xSrvDataMov)
+    pub(crate) fn data_mov(&self) -> bool {
+        self.metadata.contains_key(&*X_SRV_DATA_MOV)
     }
 }
 
 impl FileInfo {
     // IsRemote returns true if this object version's contents are in its remote
     // tier.
-    pub fn IsRemote(&self) -> bool {
-        if self.TransitionStatus != lifecycle::TransitionComplete {
+    pub fn is_remote(&self) -> bool {
+        if self.transition_status != lifecycle::TRANSITION_COMPLETE {
             return false;
         }
-        !isRestoredObjectOnDisk(&self.Metadata)
+        !is_restored_object_on_disk(&self.metadata)
     }
 }
 
 impl FileInfo {
     // deleteAllTierRefuses: see tierRefusesDeleteAll.
-    pub fn deleteAllTierRefuses(&self) -> bool {
-        tierRefusesDeleteAll(self.TierFreeVersion(), &self.TransitionStatus, &self.TransitionTier, &self.TransitionedObjName)
+    pub fn delete_all_tier_refuses(&self) -> bool {
+        tier_refuses_delete_all(self.tier_free_version(), &self.transition_status, &self.transition_tier, &self.transitioned_obj_name)
     }
 }
 
@@ -405,7 +405,7 @@ impl FileInfo {
 // fields makes the purge refuse its key: any version that is not a free
 // version and is transitioned, being transitioned, or restored. A free
 // version only records a remote object for the tier cleanup.
-pub fn tierRefusesDeleteAll(isFreeVersion: bool, status: &str, tier: &str, remote: &str) -> bool {
-    !isFreeVersion && (status != "" || tier != "" || remote != "")
+pub fn tier_refuses_delete_all(is_free_version: bool, status: &str, tier: &str, remote: &str) -> bool {
+    !is_free_version && (status != "" || tier != "" || remote != "")
 }
 

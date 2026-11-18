@@ -13,18 +13,18 @@ use super::*;
 
 
 /// What the metrics stream is asked for (the query of `/metrics`).
-pub struct metricsParams {
+pub struct MetricsParams {
     pub interval: Duration,
     /// The number of reports to send.
     pub n: i64,
     pub types: admin_types::MetricType,
-    pub byDisk: bool,
-    pub byHost: bool,
-    pub opts: collectMetricsOpts,
+    pub by_disk: bool,
+    pub by_host: bool,
+    pub opts: CollectMetricsOpts,
 }
 
 /// The non-empty entries of a comma separated list (none when the list starts with an empty entry).
-fn commaSet(list: &str) -> HashSet<String> {
+fn comma_set(list: &str) -> HashSet<String> {
     if list.starts_with(',') {
         return HashSet::new();
     }
@@ -32,21 +32,21 @@ fn commaSet(list: &str) -> HashSet<String> {
 }
 
 /// Reads the query of the metrics call; `form` answers the value of a query parameter ("" when absent).
-pub fn parseMetricsParams(form: impl Fn(&str) -> String) -> metricsParams {
-    const defaultMetricsInterval: Duration = Duration::from_secs(1);
-    let interval = s3lite_time::parse_duration(&form("interval")).ok().filter(|i| *i >= Duration::from_secs(1)).unwrap_or(defaultMetricsInterval);
+pub fn parse_metrics_params(form: impl Fn(&str) -> String) -> MetricsParams {
+    const DEFAULT_METRICS_INTERVAL: Duration = Duration::from_secs(1);
+    let interval = s3lite_time::parse_duration(&form("interval")).ok().filter(|i| *i >= Duration::from_secs(1)).unwrap_or(DEFAULT_METRICS_INTERVAL);
     let n = form("n").parse::<i64>().ok().filter(|n| *n > 0).unwrap_or(i64::from(i32::MAX));
     let types = match form("types").parse::<u64>().unwrap_or(0) {
-        0 => admin_types::MetricsAll,
+        0 => admin_types::METRICS_ALL,
         t => admin_types::MetricType(t),
     };
-    let opts = collectMetricsOpts { hosts: commaSet(&form("hosts")), disks: commaSet(&form("disks")), jobID: form("by-jobID"), depID: form("by-depID") };
-    metricsParams {
+    let opts = CollectMetricsOpts { hosts: comma_set(&form("hosts")), disks: comma_set(&form("disks")), job_id: form("by-jobID"), dep_id: form("by-depID") };
+    MetricsParams {
         interval,
         n,
         types,
-        byDisk: form("by-disk").eq_ignore_ascii_case("true"),
-        byHost: form("by-host").eq_ignore_ascii_case("true"),
+        by_disk: form("by-disk").eq_ignore_ascii_case("true"),
+        by_host: form("by-host").eq_ignore_ascii_case("true"),
         opts,
     }
 }
@@ -55,7 +55,7 @@ pub fn parseMetricsParams(form: impl Fn(&str) -> String) -> metricsParams {
 struct MetricsStream {
     app: &'static AppState,
     ctx: Ctx,
-    p: metricsParams,
+    p: MetricsParams,
     ticker: tokio::time::Interval,
     left: i64,
     first: bool,
@@ -63,22 +63,22 @@ struct MetricsStream {
 
 impl MetricsStream {
     /// Collects one report from this node and the others.
-    async fn report(&self) -> realtimeMetrics {
-        let mut m = realtimeMetrics::default();
-        let mLocal = collectLocalMetrics(self.app, self.p.types.clone(), &self.p.opts).await;
-        m.Merge(Some(&mLocal));
+    async fn report(&self) -> RealtimeMetrics {
+        let mut m = RealtimeMetrics::default();
+        let m_local = collect_local_metrics(self.app, self.p.types.clone(), &self.p.opts).await;
+        m.merge(Some(&m_local));
         // Allow half the interval for collecting remote...
         let cctx = self.ctx.with_timeout(self.p.interval / 2);
-        let mRemote = collectRemoteMetrics(self.app, &cctx, self.p.types.clone(), &self.p.opts).await;
+        let m_remote = collect_remote_metrics(self.app, &cctx, self.p.types.clone(), &self.p.opts).await;
         cctx.cancel();
-        m.Merge(Some(&mRemote));
-        if !self.p.byHost {
-            m.ByHost = Default::default();
+        m.merge(Some(&m_remote));
+        if !self.p.by_host {
+            m.by_host = Default::default();
         }
-        if !self.p.byDisk {
-            m.RealtimeMetrics.ByDisk = Default::default();
+        if !self.p.by_disk {
+            m.realtime_metrics.by_disk = Default::default();
         }
-        m.RealtimeMetrics.Final = self.left <= 1;
+        m.realtime_metrics.final_ = self.left <= 1;
         m
     }
 
@@ -100,111 +100,111 @@ impl MetricsStream {
     }
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // StorageInfoHandler - GET /api/v1/storage
     // ----------
     // Get server information
-    pub async fn StorageInfoHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::StorageInfoAdminAction).await?;
-        let mut storageInfo = objectAPI.StorageInfo(&c.ctx, true).await;
+    pub async fn storage_info_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::STORAGE_INFO_ADMIN_ACTION).await?;
+        let mut storage_info = object_api.storage_info(&c.ctx, true).await;
         // Collect any disk healing.
-        let (healing, _) = getAggregatedBackgroundHealState(self.app, &c.ctx, None).await;
-        let healDisks: HashSet<String> = healing.HealDisks.iter().cloned().collect();
+        let (healing, _) = get_aggregated_background_heal_state(self.app, &c.ctx, None).await;
+        let heal_disks: HashSet<String> = healing.heal_disks.iter().cloned().collect();
         // find all disks which belong to each respective endpoints
-        for disk in storageInfo.Disks.iter_mut().filter(|disk| healDisks.contains(&disk.Endpoint)) {
-            disk.Healing = true;
+        for disk in storage_info.disks.iter_mut().filter(|disk| heal_disks.contains(&disk.endpoint)) {
+            disk.healing = true;
         }
         // Reply with storage information (across nodes in a distributed setup) as json.
-        c.ok_json(&storageInfo)
+        c.ok_json(&storage_info)
     }
 
     // MetricsHandler - GET /api/v1/metrics
     // ----------
     // Get realtime server metrics
-    pub(crate) async fn MetricsHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ServerInfoAdminAction).await?;
-        let p = parseMetricsParams(|key| c.form(key));
+    pub(crate) async fn metrics_handler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::SERVER_INFO_ADMIN_ACTION).await?;
+        let p = parse_metrics_params(|key| c.form(key));
         let mut ticker = tokio::time::interval(p.interval);
         ticker.tick().await; // Go's ticker first fires after one interval
         let state = MetricsStream { app: self.app, ctx: c.ctx.clone(), left: p.n, p, ticker, first: true };
         let stream = futures::stream::unfold(state, MetricsStream::next);
         let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
-        super::super::rest_kit::set_header(&mut resp, "content-type", &mimeJSON.to_string());
+        super::super::rest_kit::set_header(&mut resp, "content-type", &MIME_JSON.to_string());
         Ok(resp)
     }
 
     // DataUsageInfoHandler - GET /api/v1/usage?capacity={true}
     // ----------
     // Get server/cluster data usage info
-    pub async fn DataUsageInfoHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::DataUsageInfoAdminAction).await?;
-        let mut dataUsageInfo = loadDataUsageFromBackend(&c.ctx.to_token(), objectAPI.clone()).await.map_err(|err| c.fail_err(&err))?;
+    pub async fn data_usage_info_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::DATA_USAGE_INFO_ADMIN_ACTION).await?;
+        let mut data_usage_info = load_data_usage_from_backend(&c.ctx.to_token(), object_api.clone()).await.map_err(|err| c.fail_err(&err))?;
         // Get capacity info when asked.
         if c.form("capacity") == "true" {
-            let sinfo = objectAPI.StorageInfo(&c.ctx, false).await;
-            dataUsageInfo.TotalCapacity = GetTotalUsableCapacity(&sinfo.Disks, &sinfo);
-            dataUsageInfo.TotalFreeCapacity = GetTotalUsableCapacityFree(&sinfo.Disks, &sinfo);
-            if dataUsageInfo.TotalCapacity > dataUsageInfo.TotalFreeCapacity {
-                dataUsageInfo.TotalUsedCapacity = dataUsageInfo.TotalCapacity - dataUsageInfo.TotalFreeCapacity;
+            let sinfo = object_api.storage_info(&c.ctx, false).await;
+            data_usage_info.total_capacity = get_total_usable_capacity(&sinfo.disks, &sinfo);
+            data_usage_info.total_free_capacity = get_total_usable_capacity_free(&sinfo.disks, &sinfo);
+            if data_usage_info.total_capacity > data_usage_info.total_free_capacity {
+                data_usage_info.total_used_capacity = data_usage_info.total_capacity - data_usage_info.total_free_capacity;
             }
         }
-        c.ok_json(&dataUsageInfo)
+        c.ok_json(&data_usage_info)
     }
 }
 
-pub(crate) fn lriToLockEntry(l: &lockRequesterInfo, now: Timestamp, resource: &str, server: &str) -> admin_types::LockEntry {
-    let t = DateTime::<Utc>::from_timestamp_nanos(l.Timestamp);
+pub(crate) fn lri_to_lock_entry(l: &LockRequesterInfo, now: Timestamp, resource: &str, server: &str) -> admin_types::LockEntry {
+    let t = DateTime::<Utc>::from_timestamp_nanos(l.timestamp);
     let mut entry = admin_types::LockEntry {
-        Timestamp: Timestamp(t),
-        Elapsed: (now - t).to_std().unwrap_or_default(),
-        Resource: resource.to_string(),
-        ServerList: vec![server.to_string()],
-        Source: l.Source.clone(),
-        Owner: l.Owner.clone(),
-        ID: l.UID.clone(),
-        Quorum: l.Quorum,
+        timestamp: Timestamp(t),
+        elapsed: (now - t).to_std().unwrap_or_default(),
+        resource: resource.to_string(),
+        server_list: vec![server.to_string()],
+        source: l.source.clone(),
+        owner: l.owner.clone(),
+        id: l.uid.clone(),
+        quorum: l.quorum,
         ..Default::default()
     };
-    if l.Writer {
-        entry.Type = "WRITE".to_string();
+    if l.writer {
+        entry.type_ = "WRITE".to_string();
     } else {
-        entry.Type = "READ".to_string();
+        entry.type_ = "READ".to_string();
     }
     entry
 }
 
-pub fn topLockEntries(peerLocks: &[Option<PeerLocks>], stale: bool) -> admin_types::LockEntries {
+pub fn top_lock_entries(peer_locks: &[Option<PeerLocks>], stale: bool) -> admin_types::LockEntries {
     let now = Timestamp::now();
-    let mut entryMap: HashMap<String, admin_types::LockEntry> = HashMap::new();
-    let toEntry = |lri: &lockRequesterInfo| -> String {
-        format!("{}/{}", lri.Name, lri.UID)
+    let mut entry_map: HashMap<String, admin_types::LockEntry> = HashMap::new();
+    let to_entry = |lri: &LockRequesterInfo| -> String {
+        format!("{}/{}", lri.name, lri.uid)
     };
-    for peerLock in peerLocks.iter() {
-        let peerLock = match peerLock {
+    for peer_lock in peer_locks.iter() {
+        let peer_lock = match peer_lock {
             None => continue,
             Some(p) => p,
         };
-        for (k, v) in peerLock.Locks.iter() {
-            for lockReqInfo in v.iter() {
-                if let Some(val) = entryMap.get_mut(&toEntry(lockReqInfo)) {
-                    val.ServerList.push(peerLock.Addr.clone());
+        for (k, v) in peer_lock.locks.iter() {
+            for lock_req_info in v.iter() {
+                if let Some(val) = entry_map.get_mut(&to_entry(lock_req_info)) {
+                    val.server_list.push(peer_lock.addr.clone());
                 } else {
-                    entryMap.insert(toEntry(lockReqInfo), lriToLockEntry(lockReqInfo, now, k, &peerLock.Addr));
+                    entry_map.insert(to_entry(lock_req_info), lri_to_lock_entry(lock_req_info, now, k, &peer_lock.addr));
                 }
             }
         }
     }
-    let mut lockEntries: admin_types::LockEntries = Default::default();
-    for (_, v) in entryMap.iter() {
+    let mut lock_entries: admin_types::LockEntries = Default::default();
+    for (_, v) in entry_map.iter() {
         if stale {
-            lockEntries.push(v.clone());
+            lock_entries.push(v.clone());
             continue;
         }
-        if v.ServerList.len() as i64 >= v.Quorum as i64 {
-            lockEntries.push(v.clone());
+        if v.server_list.len() as i64 >= v.quorum as i64 {
+            lock_entries.push(v.clone());
         }
     }
-    lockEntries.sort(); // sort.Sort(lockEntries)
-    lockEntries
+    lock_entries.sort(); // sort.Sort(lockEntries)
+    lock_entries
 }
 

@@ -9,27 +9,27 @@ use super::*;
 
 // Pass the stored tag value explicitly: ObjectInfo.UserDefined excludes it,
 // whereas FileInfo.Metadata retains the raw storage key.
-pub fn reconcileStoredObjectTags(metadata: &mut HashMap<String, String>, storedTags: &str, storedTimestamp: impl AsRef<str>) {
-    let storedTimestamp: &str = storedTimestamp.as_ref();
-    let key = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
-    let Ok(stamp) = time_ParseRFC3339Nano(storedTimestamp) else {
+pub fn reconcile_stored_object_tags(metadata: &mut HashMap<String, String>, stored_tags: &str, stored_timestamp: impl AsRef<str>) {
+    let stored_timestamp: &str = stored_timestamp.as_ref();
+    let key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
+    let Ok(stamp) = time_parse_rfc3339_nano(stored_timestamp) else {
         return;
     };
-    let incoming = time_ParseRFC3339Nano(metadata.get(&key).map_or("", std::string::String::as_str));
+    let incoming = time_parse_rfc3339_nano(metadata.get(&key).map_or("", std::string::String::as_str));
     if incoming.is_err() || !(stamp < *incoming.as_ref().unwrap()) {
-        metadata.insert(key, storedTimestamp.to_string());
-        metadata.insert(xhttp::AmzObjectTagging.to_string(), storedTags.to_string());
+        metadata.insert(key, stored_timestamp.to_string());
+        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), stored_tags.to_string());
     }
 }
 
 // Local metadata mutations must advance the revision they overwrite, even when
 // a request's clock or lock acquisition order is behind the stored revision.
 // Replica writes use reconcileStoredObjectTags instead of minting a revision.
-pub fn monotonicMetadataTimestamp(incoming: &str, stored: &str) -> String {
-    let Ok(requested) = time_ParseRFC3339Nano(incoming) else {
+pub fn monotonic_metadata_timestamp(incoming: &str, stored: &str) -> String {
+    let Ok(requested) = time_parse_rfc3339_nano(incoming) else {
         return incoming.to_string();
     };
-    let current = time_ParseRFC3339Nano(stored);
+    let current = time_parse_rfc3339_nano(stored);
     if current.is_err() || requested > *current.as_ref().unwrap() {
         return incoming.to_string();
     }
@@ -38,52 +38,52 @@ pub fn monotonicMetadataTimestamp(incoming: &str, stored: &str) -> String {
 
 // A restored version still owns its tier reference even while IsRemote is
 // false. Only the last copy of a reference may schedule its contents for GC.
-pub(crate) fn sharesTierObject(oi: &ObjectInfo, copies: &[PoolObjInfo]) -> bool {
-    let r#ref = &oi.TransitionedObject;
-    if r#ref.Status != lifecycle::TransitionComplete {
+pub(crate) fn shares_tier_object(oi: &ObjectInfo, copies: &[PoolObjInfo]) -> bool {
+    let r#ref = &oi.transitioned_object;
+    if r#ref.status != lifecycle::TRANSITION_COMPLETE {
         return false;
     }
     for copy in copies {
-        let other = &copy.ObjInfo.TransitionedObject;
-        if other.Status == lifecycle::TransitionComplete && r#ref.Tier == other.Tier && r#ref.Name == other.Name && r#ref.VersionID == other.VersionID {
+        let other = &copy.obj_info.transitioned_object;
+        if other.status == lifecycle::TRANSITION_COMPLETE && r#ref.tier == other.tier && r#ref.name == other.name && r#ref.version_id == other.version_id {
             return true;
         }
     }
     false
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // retireReplicaCopies runs only after committing a replacement. Failures are
     // returned to the caller, so a stale copy cannot be hidden behind a successful
     // response. Data movement owns its source cleanup and does not use this helper.
-    pub(crate) async fn retireReplicaCopies(&self, ctx: &Ctx, bucket: &str, object: &str, keep: usize, oi: &ObjectInfo) -> Result<()> {
-        let mut versionID = oi.VersionID.clone();
-        if versionID.is_empty() {
-            versionID = nullVersionID.to_string();
+    pub(crate) async fn retire_replica_copies(&self, ctx: &Ctx, bucket: &str, object: &str, keep: usize, oi: &ObjectInfo) -> Result<()> {
+        let mut version_id = oi.version_id.clone();
+        if version_id.is_empty() {
+            version_id = NULL_VERSION_ID.to_string();
         }
-        let copies = self.objectPoolInfos(ctx, bucket, object, ObjectOptions { VersionID: versionID.clone(), ..Default::default() }).await?;
+        let copies = self.object_pool_infos(ctx, bucket, object, ObjectOptions { version_id: version_id.clone(), ..Default::default() }).await?;
         let mut retained: Vec<PoolObjInfo> = Vec::new();
         for copy in &copies {
-            if copy.Index == keep {
+            if copy.index == keep {
                 retained = vec![copy.clone()];
                 break;
             }
         }
         if retained.is_empty() {
-            return Err(Error::new(VersionNotFound { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: versionID.clone(), ..Default::default() }));
+            return Err(Error::new(VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: version_id.clone(), ..Default::default() }));
         }
         for (i, copy) in copies.iter().enumerate() {
-            if copy.Index == keep {
+            if copy.index == keep {
                 continue;
             }
-            let r = self.serverPools[copy.Index].DeleteObject(ctx, bucket, object,
+            let r = self.server_pools[copy.index].delete_object(ctx, bucket, object,
                 ObjectOptions {
-                    VersionID: versionID.clone(), NoLock: true, NoAuditLog: true,
-                    SkipFreeVersion: sharesTierObject(&copy.ObjInfo, &retained) || sharesTierObject(&copy.ObjInfo, &copies[i + 1..]),
+                    version_id: version_id.clone(), no_lock: true, no_audit_log: true,
+                    skip_free_version: shares_tier_object(&copy.obj_info, &retained) || shares_tier_object(&copy.obj_info, &copies[i + 1..]),
                     ..Default::default()
                 }).await;
             if let Err(err) = r
-                && !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+                && !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
                     return Err(err);
                 }
         }
@@ -92,112 +92,112 @@ impl erasureServerPools {
 
     // deleteObjectReconciled evaluates any condition once against the logical
     // version, then removes all its copies under the same lock as pooled writers.
-    pub(crate) async fn deleteObjectReconciled(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(crate) async fn delete_object_reconciled(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
-        let copies = match self.objectPoolInfos(ctx, bucket, object, opts.clone()).await {
+        let copies = match self.object_pool_infos(ctx, bucket, object, opts.clone()).await {
             Ok(copies) => copies,
             Err(err) => {
-                if opts.isVersionPurge() && (isErrObjectNotFound(&err) || isErrVersionNotFound(&err)) {
-                    self.checkPurgeAbsent(ctx, bucket, object, &opts.VersionID).await?;
+                if opts.is_version_purge() && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
+                    self.check_purge_absent(ctx, bucket, object, &opts.version_id).await?;
                 }
                 return Err(err);
             }
         };
         let primary = copies[0].clone();
-        if let Some(f) = &opts.CheckPrecondFn
-            && (f)(primary.ObjInfo.clone()).await {
+        if let Some(f) = &opts.check_precond_fn
+            && (f)(primary.obj_info.clone()).await {
                 return Err(Error::new(PreConditionFailed {}));
             }
-        opts.CheckPrecondFn = None;
-        opts.NoLock = true;
-        if opts.EvalRetentionBypassFn.is_some() || opts.EvalMetadataFn.is_some() {
-            let mut logical = primary.ObjInfo.clone();
+        opts.check_precond_fn = None;
+        opts.no_lock = true;
+        if opts.eval_retention_bypass_fn.is_some() || opts.eval_metadata_fn.is_some() {
+            let mut logical = primary.obj_info.clone();
             let mut gerr: Option<Error> = None;
-            if logical.DeleteMarker {
+            if logical.delete_marker {
                 // Markers can be deleted by version ID. Match the set layer's
                 // callback inputs instead of rejecting them as metadata updates.
-                gerr = Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
-                if opts.VersionID.is_empty() || opts.DeleteMarker {
-                    gerr = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
+                gerr = Some(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
+                if opts.version_id.is_empty() || opts.delete_marker {
+                    gerr = Some(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                 }
-            } else if !opts.VersionID.is_empty() {
+            } else if !opts.version_id.is_empty() {
                 // An addressed version already resolved every copy above.
-                logical = mergedPoolObjectInfo(&copies);
-            } else if !opts.Versioned && !opts.DeleteMarker {
+                logical = merged_pool_object_info(&copies);
+            } else if !opts.versioned && !opts.delete_marker {
                 // An unqualified delete when versioning is not active for this key
                 // removes or replaces the null version in every pool that holds one,
                 // even if a newer non-null version is current for reads.
-                let mut nullOpts = opts.clone();
-                nullOpts.VersionID = nullVersionID.to_string();
-                match self.objectPoolInfos(ctx, bucket, object, nullOpts).await {
-                    Ok(nullCopies) => {
-                        if nullCopies[0].ObjInfo.DeleteMarker {
-                            gerr = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
-                            logical = nullCopies[0].ObjInfo.clone();
+                let mut null_opts = opts.clone();
+                null_opts.version_id = NULL_VERSION_ID.to_string();
+                match self.object_pool_infos(ctx, bucket, object, null_opts).await {
+                    Ok(null_copies) => {
+                        if null_copies[0].obj_info.delete_marker {
+                            gerr = Some(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
+                            logical = null_copies[0].obj_info.clone();
                         } else {
-                            logical = mergedPoolObjectInfo(&nullCopies);
+                            logical = merged_pool_object_info(&null_copies);
                         }
                     }
                     Err(err) => {
-                        if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
-                            gerr = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
+                        if is_err_object_not_found(&err) || is_err_version_not_found(&err) {
+                            gerr = Some(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object]));
                         } else {
                             return Err(err);
                         }
                     }
                 }
             } else {
-                let versions = self.metadataPoolInfos(ctx, bucket, object, opts.clone()).await?;
-                logical = mergedPoolObjectInfo(&versions);
+                let versions = self.metadata_pool_infos(ctx, bucket, object, opts.clone()).await?;
+                logical = merged_pool_object_info(&versions);
             }
             // Keep the retention gate first. These callbacks independently evaluate
             // the logical version and run once before any deletion; the handler only
             // sweeps metadata's transition state after a successful delete.
             // Both callbacks may be handed the same failure.
             let gerr = gerr.map(s3lite_errkit::Shared::new);
-            match opts.EvalRetentionBypassFn.clone() { Some(f) => {
+            match opts.eval_retention_bypass_fn.clone() { Some(f) => {
                 (f)(logical.clone(), gerr.as_ref().map(s3lite_errkit::Shared::error)).await?;
-                opts.EvalRetentionBypassFn = None;
-                if !opts.Versioned && !opts.DeleteMarker && opts.VersionID.is_empty() {
-                    opts.RefuseLockedOverwrite = false;
+                opts.eval_retention_bypass_fn = None;
+                if !opts.versioned && !opts.delete_marker && opts.version_id.is_empty() {
+                    opts.refuse_locked_overwrite = false;
                 }
-            } _ => if opts.RefuseLockedOverwrite && !opts.Versioned && !opts.DeleteMarker && opts.VersionID.is_empty() {
-                refuseLockedMarkerOverwrite(ctx, bucket, object, nullVersionID, &logical, gerr.as_ref())?;
-                opts.RefuseLockedOverwrite = false;
+            } _ => if opts.refuse_locked_overwrite && !opts.versioned && !opts.delete_marker && opts.version_id.is_empty() {
+                refuse_locked_marker_overwrite(ctx, bucket, object, NULL_VERSION_ID, &logical, gerr.as_ref())?;
+                opts.refuse_locked_overwrite = false;
             }}
-            if let Some(f) = &opts.EvalMetadataFn {
+            if let Some(f) = &opts.eval_metadata_fn {
                 let (_, decision, err) = (f)(std::mem::take(&mut logical), gerr.as_ref().map(s3lite_errkit::Shared::error)).await;
                 if let Some(err) = err {
                     return Err(err);
                 }
-                if decision.ReplicateAny() {
-                    let vid = opts.VersionID.clone();
-                    opts.SetDeleteReplicationState(decision, &vid);
+                if decision.replicate_any() {
+                    let vid = opts.version_id.clone();
+                    opts.set_delete_replication_state(decision, &vid);
                 }
-                opts.EvalMetadataFn = None;
+                opts.eval_metadata_fn = None;
             }
         }
-        if opts.isVersionPurge() {
+        if opts.is_version_purge() {
             // A missing pool may have only read-quorum absence. Verify every pool
             // omitted by lookup before mutating the known copies.
-            for (i, pool) in self.serverPools.iter().enumerate() {
+            for (i, pool) in self.server_pools.iter().enumerate() {
                 let mut found = false;
                 for copy in &copies {
-                    found = found || copy.Index == i;
+                    found = found || copy.index == i;
                 }
                 if !found {
-                    pool.getHashedSet(object).checkPurgeAbsent(ctx, bucket, object, &opts.VersionID).await?;
+                    pool.get_hashed_set(object).check_purge_absent(ctx, bucket, object, &opts.version_id).await?;
                 }
             }
         }
-        if opts.VersionID.is_empty() && (opts.Versioned || opts.VersionSuspended) {
+        if opts.version_id.is_empty() && (opts.versioned || opts.version_suspended) {
             // A single new delete marker hides the current version. Older versions
             // remain history and must not be removed by an unqualified DELETE.
-            let r = self.serverPools[primary.Index].DeleteObject(ctx, bucket, object, opts.clone()).await;
+            let r = self.server_pools[primary.index].delete_object(ctx, bucket, object, opts.clone()).await;
             // TODO(port): Go sets Name/replicationDecision even when err != nil
             return r.map(|mut oi| {
-                oi.Name = decodeDirObject(object);
-                oi.replicationDecision = opts.DeleteReplication.ReplicateDecisionStr.clone();
+                oi.name = decode_dir_object(object);
+                oi.replication_decision = opts.delete_replication.replicate_decision_str.clone();
                 oi
             });
         }
@@ -206,19 +206,19 @@ impl erasureServerPools {
         // deletion that would expose an older copy.
         for i in 1..copies.len() {
             let candidate = &copies[i];
-            let mut deleteOpts = opts.clone();
-            deleteOpts.SkipFreeVersion = opts.SkipFreeVersion || sharesTierObject(&candidate.ObjInfo, &copies[..1]) || sharesTierObject(&candidate.ObjInfo, &copies[i + 1..]);
-            let r = self.serverPools[candidate.Index].DeleteObject(ctx, bucket, object, deleteOpts).await;
+            let mut delete_opts = opts.clone();
+            delete_opts.skip_free_version = opts.skip_free_version || shares_tier_object(&candidate.obj_info, &copies[..1]) || shares_tier_object(&candidate.obj_info, &copies[i + 1..]);
+            let r = self.server_pools[candidate.index].delete_object(ctx, bucket, object, delete_opts).await;
             if let Err(err) = r
-                && !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+                && !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
                     return Err(err);
                 }
         }
-        let r = self.serverPools[primary.Index].DeleteObject(ctx, bucket, object, opts.clone()).await;
+        let r = self.server_pools[primary.index].delete_object(ctx, bucket, object, opts.clone()).await;
         // TODO(port): Go sets Name/replicationDecision even when err != nil
         r.map(|mut oi| {
-            oi.Name = decodeDirObject(object);
-            oi.replicationDecision = opts.DeleteReplication.ReplicateDecisionStr.clone();
+            oi.name = decode_dir_object(object);
+            oi.replication_decision = opts.delete_replication.replicate_decision_str.clone();
             oi
         })
     }
@@ -228,7 +228,7 @@ impl erasureServerPools {
     // pools-layer write locks and separates marker creation from this batch.
     // approved holds the Object Lock state each checked ILM expiry was approved
     // with, see ExpirationOptions.ApprovedProtection.
-    pub(crate) async fn deleteObjectsReconciled(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], approved: &[objectLockState], opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+    pub(crate) async fn delete_objects_reconciled(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], approved: &[ObjectLockState], opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
         let mut deleted: Vec<DeletedObject> = vec![DeletedObject::default(); objects.len()];
         let mut errs: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
         let mut primary: Vec<i64> = vec![0; objects.len()];
@@ -238,32 +238,32 @@ impl erasureServerPools {
             // Preserve the full request identity even if lookup or cleanup fails.
             // The HTTP handler includes replication state in its response-index key.
             deleted[i] = DeletedObject {
-                ObjectName: obj.ObjectName.clone(),
-                VersionID: obj.VersionID.clone(),
-                ReplicationState: obj.ReplicationState(),
+                object_name: obj.object_name.clone(),
+                version_id: obj.version_id.clone(),
+                replication_state: obj.replication_state(),
                 ..Default::default()
             };
             primary[i] = -1;
         }
         // Owned (index, name, version) tuples: a closure borrowing `&ObjectToDelete` makes the stream's FnMut
         // higher-ranked over the item lifetime, which rustc cannot prove for the enclosing Send future.
-        let lookupKeys: Vec<(usize, String, String)> = objects.iter().enumerate().map(|(i, obj)| (i, obj.ObjectName.clone(), obj.VersionID.clone())).collect();
-        let lookups: Vec<(usize, i64, bool, Option<Error>)> = futures::stream::iter(lookupKeys.into_iter().map(|(i, objName, objVersionID)| async move {
+        let lookup_keys: Vec<(usize, String, String)> = objects.iter().enumerate().map(|(i, obj)| (i, obj.object_name.clone(), obj.version_id.clone())).collect();
+        let lookups: Vec<(usize, i64, bool, Option<Error>)> = futures::stream::iter(lookup_keys.into_iter().map(|(i, obj_name, obj_version_id)| async move {
             let mut primary_i: i64 = -1;
             let mut tiered_i = false;
             let mut err_i: Option<Error> = None;
-            match self.objectPoolInfos(ctx, bucket, &objName, ObjectOptions { VersionID: objVersionID.clone(), NoAuditLog: true, ..Default::default() }).await {
+            match self.object_pool_infos(ctx, bucket, &obj_name, ObjectOptions { version_id: obj_version_id.clone(), no_audit_log: true, ..Default::default() }).await {
                 Ok(copies) => {
-                    primary_i = copies[0].Index as i64;
+                    primary_i = copies[0].index as i64;
                     for copy in &copies {
-                        tiered_i = tiered_i || copy.ObjInfo.TransitionedObject.Status == lifecycle::TransitionComplete;
+                        tiered_i = tiered_i || copy.obj_info.transitioned_object.status == lifecycle::TRANSITION_COMPLETE;
                     }
                 }
                 Err(err) => {
-                    if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+                    if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
                         let mut err = err;
-                        if isErrReadQuorum(&err) {
-                            err = Error::new(InsufficientWriteQuorum { Bucket: bucket.to_string(), Object: decodeDirObject(&objName), ..Default::default() });
+                        if is_err_read_quorum(&err) {
+                            err = Error::new(InsufficientWriteQuorum { bucket: bucket.to_string(), object: decode_dir_object(&obj_name), ..Default::default() });
                         }
                         err_i = Some(err);
                     }
@@ -277,19 +277,19 @@ impl erasureServerPools {
             errs[i] = err_i;
         }
 
-        struct poolBatch {
+        struct PoolBatch {
             objects: Vec<ObjectToDelete>,
             indices: Vec<usize>,
             deleted: Vec<DeletedObject>,
             errs: Vec<Option<Error>>,
         }
         for phase in 0..2 {
-            let mut batches: Vec<poolBatch> = (0..self.serverPools.len()).map(|_| poolBatch { objects: Vec::new(), indices: Vec::new(), deleted: Vec::new(), errs: Vec::new() }).collect();
+            let mut batches: Vec<PoolBatch> = (0..self.server_pools.len()).map(|_| PoolBatch { objects: Vec::new(), indices: Vec::new(), deleted: Vec::new(), errs: Vec::new() }).collect();
             for (i, obj) in objects.iter().enumerate() {
                 if errs[i].is_some() || tiered[i] {
                     continue;
                 }
-                for p in 0..self.serverPools.len() {
+                for p in 0..self.server_pools.len() {
                     if (p as i64 == primary[i]) != (phase == 1) {
                         continue;
                     }
@@ -301,11 +301,11 @@ impl erasureServerPools {
             // concurrently. Include apparently absent pools in cleanup: read-quorum
             // absence is not proof that an offline drive holds no remaining copy.
             // TODO(port): Go uses errgroup.WithNErrs + group.Go; emulated with join_all
-            let results: Vec<(usize, Vec<DeletedObject>, Vec<Option<Error>>)> = futures::future::join_all(self.serverPools.iter().enumerate().filter(|(p, _)| !batches[*p].objects.is_empty()).map(|(p, pool)| {
+            let results: Vec<(usize, Vec<DeletedObject>, Vec<Option<Error>>)> = futures::future::join_all(self.server_pools.iter().enumerate().filter(|(p, _)| !batches[*p].objects.is_empty()).map(|(p, pool)| {
                 let objs = &batches[p].objects;
                 let opts = opts.clone();
                 async move {
-                    let (d, e) = pool.DeleteObjects(ctx, bucket, objs.clone(), opts).await;
+                    let (d, e) = pool.delete_objects(ctx, bucket, objs.clone(), opts).await;
                     (p, d, e)
                 }
             })).await;
@@ -335,29 +335,29 @@ impl erasureServerPools {
             if !tiered[i] || errs[i].is_some() {
                 continue;
             }
-            let mut deleteOpts = opts.clone();
-            deleteOpts.VersionID = obj.VersionID.clone();
-            deleteOpts.NoLock = true;
+            let mut delete_opts = opts.clone();
+            delete_opts.version_id = obj.version_id.clone();
+            delete_opts.no_lock = true;
             // DeleteObjects already checked ordinary ILM UUID/explicit null
             // versions against all pools. Empty IDs and user deletes have no such
             // authorization; restored-copy expiry uses the single-object path.
-            deleteOpts.Expiration.CheckedAllPools = opts.Expiration.Expire && !obj.VersionID.is_empty();
-            if deleteOpts.Expiration.CheckedAllPools {
-                deleteOpts.Expiration.ApprovedProtection = approved[i].clone();
+            delete_opts.expiration.checked_all_pools = opts.expiration.expire && !obj.version_id.is_empty();
+            if delete_opts.expiration.checked_all_pools {
+                delete_opts.expiration.approved_protection = approved[i].clone();
             }
-            deleteOpts.DeleteReplication = obj.ReplicationState();
-            if let Some(f) = &opts.PrefixEnabledFn {
-                deleteOpts.Versioned = (f)(&obj.ObjectName);
+            delete_opts.delete_replication = obj.replication_state();
+            if let Some(f) = &opts.prefix_enabled_fn {
+                delete_opts.versioned = (f)(&obj.object_name);
             }
-            let r = self.deleteObjectReconciled(ctx, bucket, &obj.ObjectName, deleteOpts).await;
+            let r = self.delete_object_reconciled(ctx, bucket, &obj.object_name, delete_opts).await;
             if let Err(err) = &r
                 && s3lite_errkit::has(err, &LifecycleError::LifecycleNotApplicable) {
                     // A later lifecycle rejection did not commit a local purge. Do
                     // not let the worker replicate the request's pending decision.
-                    deleted[i].ReplicationState = ReplicationState::default();
+                    deleted[i].replication_state = ReplicationState::default();
                 }
             match r {
-                Err(err) if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) => {
+                Err(err) if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) => {
                     errs[i] = Some(err);
                 }
                 _ => {

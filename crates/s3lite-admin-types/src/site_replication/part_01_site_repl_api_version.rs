@@ -12,11 +12,11 @@ str_newtype!(
     SyncStatus
 );
 
-pub const SyncEnabled: SyncStatus = SyncStatus::from_static("enable");
+pub const SYNC_ENABLED: SyncStatus = SyncStatus::from_static("enable");
 
 impl SyncStatus {
     // Empty returns true if no sync status was set.
-    pub fn Empty(&self) -> bool {
+    pub fn empty(&self) -> bool {
         self.0.is_empty()
     }
 }
@@ -27,11 +27,11 @@ str_newtype!(
 );
 
 // BktOp values
-pub const MakeWithVersioningBktOp: BktOp = BktOp::from_static("make-with-versioning");
-pub const ConfigureReplBktOp: BktOp = BktOp::from_static("configure-replication");
-pub const DeleteBucketBktOp: BktOp = BktOp::from_static("delete-bucket");
-pub const ForceDeleteBucketBktOp: BktOp = BktOp::from_static("force-delete-bucket");
-pub const PurgeDeletedBucketOp: BktOp = BktOp::from_static("purge-deleted-bucket");
+pub const MAKE_WITH_VERSIONING_BKT_OP: BktOp = BktOp::from_static("make-with-versioning");
+pub const CONFIGURE_REPL_BKT_OP: BktOp = BktOp::from_static("configure-replication");
+pub const DELETE_BUCKET_BKT_OP: BktOp = BktOp::from_static("delete-bucket");
+pub const FORCE_DELETE_BUCKET_BKT_OP: BktOp = BktOp::from_static("force-delete-bucket");
+pub const PURGE_DELETED_BUCKET_OP: BktOp = BktOp::from_static("purge-deleted-bucket");
 
 str_newtype!(
     /// SiteResyncOp is a type of operation that can be requested for site resync.
@@ -39,8 +39,8 @@ str_newtype!(
 );
 
 // Supported site resync operations
-pub const SiteResyncStart: SiteResyncOp = SiteResyncOp::from_static("start");
-pub const SiteResyncCancel: SiteResyncOp = SiteResyncOp::from_static("cancel");
+pub const SITE_RESYNC_START: SiteResyncOp = SiteResyncOp::from_static("start");
+pub const SITE_RESYNC_CANCEL: SiteResyncOp = SiteResyncOp::from_static("cancel");
 
 str_newtype!(
     /// SREntityType specifies type of entity in site replication
@@ -48,47 +48,47 @@ str_newtype!(
 );
 
 // Valid values for SREntityType
-pub const SRBucketEntity: SREntityType = SREntityType::from_static("bucket");
-pub const SRPolicyEntity: SREntityType = SREntityType::from_static("policy");
-pub const SRUserEntity: SREntityType = SREntityType::from_static("user");
-pub const SRGroupEntity: SREntityType = SREntityType::from_static("group");
-pub const SRILMExpiryRuleEntity: SREntityType = SREntityType::from_static("ilm-expiry-rule");
+pub const SR_BUCKET_ENTITY: SREntityType = SREntityType::from_static("bucket");
+pub const SR_POLICY_ENTITY: SREntityType = SREntityType::from_static("policy");
+pub const SR_USER_ENTITY: SREntityType = SREntityType::from_static("user");
+pub const SR_GROUP_ENTITY: SREntityType = SREntityType::from_static("group");
+pub const SRILM_EXPIRY_RULE_ENTITY: SREntityType = SREntityType::from_static("ilm-expiry-rule");
 
 // GetSREntityType returns the SREntityType for a key
-pub fn GetSREntityType(name: &str) -> SREntityType {
+pub fn get_sr_entity_type(name: &str) -> SREntityType {
     match name {
-        "bucket" => SRBucketEntity,
-        "user" => SRUserEntity,
-        "policy" => SRPolicyEntity,
-        "group" => SRGroupEntity,
-        "ilm-expiry-rule" => SRILMExpiryRuleEntity,
+        "bucket" => SR_BUCKET_ENTITY,
+        "user" => SR_USER_ENTITY,
+        "policy" => SR_POLICY_ENTITY,
+        "group" => SR_GROUP_ENTITY,
+        "ilm-expiry-rule" => SRILM_EXPIRY_RULE_ENTITY,
         _ => SREntityType::default(),
     }
 }
 
 // SRBucketMeta.Type values
-pub const SRBucketMetaTypePolicy: &str = "policy";
-pub const SRBucketMetaTypeTags: &str = "tags";
-pub const SRBucketMetaTypeVersionConfig: &str = "version-config";
-pub const SRBucketMetaTypeObjectLockConfig: &str = "object-lock-config";
-pub const SRBucketMetaTypeSSEConfig: &str = "sse-config";
-pub const SRBucketMetaTypeQuotaConfig: &str = "quota-config";
-pub const SRBucketMetaTypeCorsConfig: &str = "cors-config";
-pub const SRBucketMetaLCConfig: &str = "lc-config";
+pub const SR_BUCKET_META_TYPE_POLICY: &str = "policy";
+pub const SR_BUCKET_META_TYPE_TAGS: &str = "tags";
+pub const SR_BUCKET_META_TYPE_VERSION_CONFIG: &str = "version-config";
+pub const SR_BUCKET_META_TYPE_OBJECT_LOCK_CONFIG: &str = "object-lock-config";
+pub const SR_BUCKET_META_TYPE_SSE_CONFIG: &str = "sse-config";
+pub const SR_BUCKET_META_TYPE_QUOTA_CONFIG: &str = "quota-config";
+pub const SR_BUCKET_META_TYPE_CORS_CONFIG: &str = "cors-config";
+pub const SR_BUCKET_META_LC_CONFIG: &str = "lc-config";
 
 // SRIAMItem.Type values
-pub const SRIAMItemPolicy: &str = "policy";
-pub const SRIAMItemPolicyMapping: &str = "policy-mapping";
-pub const SRIAMItemGroupInfo: &str = "group-info";
-pub const SRIAMItemSvcAcc: &str = "service-account";
-pub const SRIAMItemSTSAcc: &str = "sts-account";
-pub const SRIAMItemIAMUser: &str = "iam-user";
+pub const SRIAM_ITEM_POLICY: &str = "policy";
+pub const SRIAM_ITEM_POLICY_MAPPING: &str = "policy-mapping";
+pub const SRIAM_ITEM_GROUP_INFO: &str = "group-info";
+pub const SRIAM_ITEM_SVC_ACC: &str = "service-account";
+pub const SRIAM_ITEM_STS_ACC: &str = "sts-account";
+pub const SRIAM_ITEM_IAM_USER: &str = "iam-user";
 
 // Replicate*Status values
-pub const ReplicateAddStatusSuccess: &str = "Requested sites were configured for replication successfully.";
-pub const ReplicateAddStatusPartial: &str = "Some sites could not be configured for replication.";
-pub const ReplicateRemoveStatusSuccess: &str = "Requested site(s) were removed from cluster replication successfully.";
-pub const ReplicateRemoveStatusPartial: &str = "Some site(s) could not be removed from cluster replication configuration.";
+pub const REPLICATE_ADD_STATUS_SUCCESS: &str = "Requested sites were configured for replication successfully.";
+pub const REPLICATE_ADD_STATUS_PARTIAL: &str = "Some sites could not be configured for replication.";
+pub const REPLICATE_REMOVE_STATUS_SUCCESS: &str = "Requested site(s) were removed from cluster replication successfully.";
+pub const REPLICATE_REMOVE_STATUS_PARTIAL: &str = "Some site(s) could not be removed from cluster replication configuration.";
 
 // ---------------------------------------------------------------------------------------------
 // Peers
@@ -99,13 +99,13 @@ pub const ReplicateRemoveStatusPartial: &str = "Some site(s) could not be remove
 #[serde(default)]
 pub struct PeerSite {
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "endpoints")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "accessKey")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "secretKey")]
-    pub SecretKey: String,
+    pub secret_key: String,
 }
 
 /// BucketBandwidth has default bandwidth limit per bucket in bytes/sec
@@ -113,11 +113,11 @@ pub struct PeerSite {
 #[serde(default)]
 pub struct BucketBandwidth {
     #[serde(rename = "bandwidthLimitPerBucket")]
-    pub Limit: u64,
+    pub limit: u64,
     #[serde(rename = "set")]
-    pub IsSet: bool,
+    pub is_set: bool,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// PeerInfo - contains some properties of a cluster peer.
@@ -125,19 +125,19 @@ pub struct BucketBandwidth {
 #[serde(default)]
 pub struct PeerInfo {
     #[serde(rename = "endpoint")]
-    pub Endpoint: String,
+    pub endpoint: String,
     // Name is local only and not sent to other peers.
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     // Only enabled in "admin info"
     #[serde(rename = "deploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "sync")]
-    pub SyncState: SyncStatus, // whether to enable| disable synchronous replication
+    pub sync_state: SyncStatus, // whether to enable| disable synchronous replication
     #[serde(rename = "defaultbandwidth")]
-    pub DefaultBandwidth: BucketBandwidth, // bandwidth limit per bucket in bytes/sec
+    pub default_bandwidth: BucketBandwidth, // bandwidth limit per bucket in bytes/sec
     #[serde(rename = "replicate-ilm-expiry")]
-    pub ReplicateILMExpiry: bool,
+    pub replicate_ilm_expiry: bool,
 }
 
 /// SiteReplicationInfo - contains cluster replication information.
@@ -145,13 +145,13 @@ pub struct PeerInfo {
 #[serde(default)]
 pub struct SiteReplicationInfo {
     #[serde(rename = "enabled")]
-    pub Enabled: bool,
+    pub enabled: bool,
     #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "sites", skip_serializing_if = "Vec::is_empty")]
-    pub Sites: Vec<PeerInfo>,
+    pub sites: Vec<PeerInfo>,
     #[serde(rename = "serviceAccountAccessKey", skip_serializing_if = "String::is_empty")]
-    pub ServiceAccountAccessKey: String,
+    pub service_account_access_key: String,
 }
 
 /// SRAddOptions holds SR Add options
@@ -159,7 +159,7 @@ pub struct SiteReplicationInfo {
 #[serde(default)]
 pub struct SRAddOptions {
     #[serde(rename = "ReplicateILMExpiry")]
-    pub ReplicateILMExpiry: bool,
+    pub replicate_ilm_expiry: bool,
 }
 
 /// SREditOptions holds SR Edit options
@@ -167,9 +167,9 @@ pub struct SRAddOptions {
 #[serde(default)]
 pub struct SREditOptions {
     #[serde(rename = "DisableILMExpiryReplication")]
-    pub DisableILMExpiryReplication: bool,
+    pub disable_ilm_expiry_replication: bool,
     #[serde(rename = "EnableILMExpiryReplication")]
-    pub EnableILMExpiryReplication: bool,
+    pub enable_ilm_expiry_replication: bool,
 }
 
 /// SRPeerJoinReq - arg body for SRPeerJoin
@@ -177,16 +177,16 @@ pub struct SREditOptions {
 #[serde(default)]
 pub struct SRPeerJoinReq {
     #[serde(rename = "svcAcctAccessKey")]
-    pub SvcAcctAccessKey: String,
+    pub svc_acct_access_key: String,
     #[serde(rename = "svcAcctSecretKey")]
-    pub SvcAcctSecretKey: String,
+    pub svc_acct_secret_key: String,
     #[serde(rename = "svcAcctParent")]
-    pub SvcAcctParent: String,
+    pub svc_acct_parent: String,
 
     #[serde(rename = "peers")]
-    pub Peers: HashMap<String, PeerInfo>,
+    pub peers: HashMap<String, PeerInfo>,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// SRRemoveReq - arg body for SRRemoveReq
@@ -194,12 +194,12 @@ pub struct SRPeerJoinReq {
 #[serde(default)]
 pub struct SRRemoveReq {
     #[serde(rename = "requestingDepID")]
-    pub RequestingDepID: String,
+    pub requesting_dep_id: String,
     // Go: a nil []string, which is what a remove-all request sends, encodes as `null`.
     #[serde(rename = "sites", deserialize_with = "crate::gomap::vec_null_ok")]
-    pub SiteNames: Vec<String>,
+    pub site_names: Vec<String>,
     #[serde(rename = "all")]
-    pub RemoveAll: bool, // true if all sites are to be removed.
+    pub remove_all: bool, // true if all sites are to be removed.
 }
 
 /// SRStateEditReq - arg body for SRStateEditReq
@@ -207,9 +207,9 @@ pub struct SRRemoveReq {
 #[serde(default)]
 pub struct SRStateEditReq {
     #[serde(rename = "peers")]
-    pub Peers: HashMap<String, PeerInfo>,
+    pub peers: HashMap<String, PeerInfo>,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// SRStateInfo - returns the site replication state configured on the local cluster.
@@ -217,13 +217,13 @@ pub struct SRStateEditReq {
 #[serde(default)]
 pub struct SRStateInfo {
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "peers")]
-    pub Peers: crate::gomap::GoMap<String, PeerInfo>,
+    pub peers: crate::gomap::GoMap<String, PeerInfo>,
     #[serde(rename = "updatedAt")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
     #[serde(rename = "apiVersion", skip_serializing_if = "String::is_empty")]
-    pub APIVersion: String,
+    pub api_version: String,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -235,13 +235,13 @@ pub struct SRStateInfo {
 #[serde(default)]
 pub struct ReplicateAddStatus {
     #[serde(rename = "success")]
-    pub Success: bool,
+    pub success: bool,
     #[serde(rename = "status")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "errorDetail", skip_serializing_if = "String::is_empty")]
-    pub ErrDetail: String,
+    pub err_detail: String,
     #[serde(rename = "initialSyncErrorMessage", skip_serializing_if = "String::is_empty")]
-    pub InitialSyncErrorMessage: String,
+    pub initial_sync_error_message: String,
 }
 
 /// ReplicateRemoveStatus - returns status of unlink request.
@@ -249,9 +249,9 @@ pub struct ReplicateAddStatus {
 #[serde(default)]
 pub struct ReplicateRemoveStatus {
     #[serde(rename = "status")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "errorDetail", skip_serializing_if = "String::is_empty")]
-    pub ErrDetail: String,
+    pub err_detail: String,
 }
 
 /// ReplicateEditStatus - returns status of edit request.
@@ -259,11 +259,11 @@ pub struct ReplicateRemoveStatus {
 #[serde(default)]
 pub struct ReplicateEditStatus {
     #[serde(rename = "success")]
-    pub Success: bool,
+    pub success: bool,
     #[serde(rename = "status")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "errorDetail", skip_serializing_if = "String::is_empty")]
-    pub ErrDetail: String,
+    pub err_detail: String,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -275,59 +275,59 @@ pub struct ReplicateEditStatus {
 #[serde(default)]
 pub struct SRBucketMeta {
     #[serde(rename = "type")]
-    pub Type: String,
+    pub type_: String,
     #[serde(rename = "bucket")]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "policy", with = "admin_rawjson", skip_serializing_if = "Vec::is_empty")]
-    pub Policy: Vec<u8>, // json.RawMessage
+    pub policy: Vec<u8>, // json.RawMessage
 
     // Since versioning config does not have a json representation, we use
     // xml byte presentation directly.
     #[serde(rename = "versioningConfig", skip_serializing_if = "Option::is_none")]
-    pub Versioning: Option<String>,
+    pub versioning: Option<String>,
 
     // Since tags does not have a json representation, we use its xml byte
     // representation directly.
     #[serde(rename = "tags", skip_serializing_if = "Option::is_none")]
-    pub Tags: Option<String>,
+    pub tags: Option<String>,
 
     // Since object lock does not have a json representation, we use its xml
     // byte representation.
     #[serde(rename = "objectLockConfig", skip_serializing_if = "Option::is_none")]
-    pub ObjectLockConfig: Option<String>,
+    pub object_lock_config: Option<String>,
 
     // Since SSE config does not have a json representation, we use its xml
     // byte respresentation.
     #[serde(rename = "sseConfig", skip_serializing_if = "Option::is_none")]
-    pub SSEConfig: Option<String>,
+    pub sse_config: Option<String>,
 
     // Quota config is represented in json
     #[serde(rename = "quota", with = "admin_rawjson", skip_serializing_if = "Vec::is_empty")]
-    pub Quota: Vec<u8>, // json.RawMessage
+    pub quota: Vec<u8>, // json.RawMessage
 
     // Since lifecycle expiry config does not have a json representation, we use its xml
     // byte respresentation.
     #[serde(rename = "expLCConfig", skip_serializing_if = "Option::is_none")]
-    pub ExpiryLCConfig: Option<String>,
+    pub expiry_lc_config: Option<String>,
 
     // Since CORS config does not have a json representation, we use its xml
     // byte representation.
     #[serde(rename = "cors", skip_serializing_if = "Option::is_none")]
-    pub Cors: Option<String>,
+    pub cors: Option<String>,
 
     // Replication config (xml) - only used when reporting bucket info.
     #[serde(rename = "replicationConfig", skip_serializing_if = "Option::is_none")]
-    pub ReplicationConfig: Option<String>,
+    pub replication_config: Option<String>,
 
     #[serde(rename = "location", skip_serializing_if = "String::is_empty")]
-    pub Location: String,
+    pub location: String,
 
     #[serde(rename = "createdAt", serialize_with = "ser_go_time")]
-    pub CreatedAt: Timestamp,
+    pub created_at: Timestamp,
 
     // Time at which the entity was updated
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// SRBucketInfo - returns all the bucket metadata available for bucket
@@ -335,50 +335,50 @@ pub struct SRBucketMeta {
 #[serde(default)]
 pub struct SRBucketInfo {
     #[serde(rename = "bucket")]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "policy", with = "admin_rawjson", skip_serializing_if = "Vec::is_empty")]
-    pub Policy: Vec<u8>, // json.RawMessage
+    pub policy: Vec<u8>, // json.RawMessage
     #[serde(rename = "versioningConfig", skip_serializing_if = "Option::is_none")]
-    pub Versioning: Option<String>,
+    pub versioning: Option<String>,
     #[serde(rename = "tags", skip_serializing_if = "Option::is_none")]
-    pub Tags: Option<String>,
+    pub tags: Option<String>,
     #[serde(rename = "objectLockConfig", skip_serializing_if = "Option::is_none")]
-    pub ObjectLockConfig: Option<String>,
+    pub object_lock_config: Option<String>,
     #[serde(rename = "sseConfig", skip_serializing_if = "Option::is_none")]
-    pub SSEConfig: Option<String>,
+    pub sse_config: Option<String>,
     #[serde(rename = "replicationConfig", skip_serializing_if = "Option::is_none")]
-    pub ReplicationConfig: Option<String>,
+    pub replication_config: Option<String>,
     #[serde(rename = "quotaConfig", skip_serializing_if = "Option::is_none")]
-    pub QuotaConfig: Option<String>,
+    pub quota_config: Option<String>,
     #[serde(rename = "expLCConfig", skip_serializing_if = "Option::is_none")]
-    pub ExpiryLCConfig: Option<String>,
+    pub expiry_lc_config: Option<String>,
     #[serde(rename = "corsConfig", skip_serializing_if = "Option::is_none")]
-    pub CorsConfig: Option<String>,
+    pub cors_config: Option<String>,
 
     #[serde(rename = "policyTimestamp", serialize_with = "ser_go_time")]
-    pub PolicyUpdatedAt: Timestamp,
+    pub policy_updated_at: Timestamp,
     #[serde(rename = "tagTimestamp", serialize_with = "ser_go_time")]
-    pub TagConfigUpdatedAt: Timestamp,
+    pub tag_config_updated_at: Timestamp,
     #[serde(rename = "olockTimestamp", serialize_with = "ser_go_time")]
-    pub ObjectLockConfigUpdatedAt: Timestamp,
+    pub object_lock_config_updated_at: Timestamp,
     #[serde(rename = "sseTimestamp", serialize_with = "ser_go_time")]
-    pub SSEConfigUpdatedAt: Timestamp,
+    pub sse_config_updated_at: Timestamp,
     #[serde(rename = "versioningTimestamp", serialize_with = "ser_go_time")]
-    pub VersioningConfigUpdatedAt: Timestamp,
+    pub versioning_config_updated_at: Timestamp,
     #[serde(rename = "replicationConfigTimestamp", serialize_with = "ser_go_time")]
-    pub ReplicationConfigUpdatedAt: Timestamp,
+    pub replication_config_updated_at: Timestamp,
     #[serde(rename = "quotaTimestamp", serialize_with = "ser_go_time")]
-    pub QuotaConfigUpdatedAt: Timestamp,
+    pub quota_config_updated_at: Timestamp,
     #[serde(rename = "expLCTimestamp", serialize_with = "ser_go_time")]
-    pub ExpiryLCConfigUpdatedAt: Timestamp,
+    pub expiry_lc_config_updated_at: Timestamp,
     #[serde(rename = "corsTimestamp", serialize_with = "ser_go_time")]
-    pub CorsConfigUpdatedAt: Timestamp,
+    pub cors_config_updated_at: Timestamp,
 
     #[serde(rename = "bucketTimestamp", serialize_with = "ser_go_time")]
-    pub CreatedAt: Timestamp,
+    pub created_at: Timestamp,
     #[serde(rename = "bucketDeletedTimestamp", serialize_with = "ser_go_time")]
-    pub DeletedAt: Timestamp,
+    pub deleted_at: Timestamp,
 
     #[serde(rename = "location", skip_serializing_if = "String::is_empty")]
-    pub Location: String,
+    pub location: String,
 }

@@ -323,23 +323,23 @@ class Gen:
             cast = INT_BITS[go]
             return '%so = msgp::%s(o, (*%s) as %s);\n' % (pad, APP_FN[go], e, cast)
         if go == 'string':
-            return '%so = msgp::AppendString(o, %s);\n' % (pad, e)
+            return '%so = msgp::append_string(o, %s);\n' % (pad, e)
         if go == 'bool':
-            return '%so = msgp::AppendBool(o, *%s);\n' % (pad, e)
+            return '%so = msgp::append_bool(o, *%s);\n' % (pad, e)
         if go == 'float64':
-            return '%so = msgp::AppendFloat64(o, *%s as f64);\n' % (pad, e)
+            return '%so = msgp::append_float64(o, *%s as f64);\n' % (pad, e)
         if go == 'float32':
-            return '%so = msgp::AppendFloat32(o, *%s as f32);\n' % (pad, e)
+            return '%so = msgp::append_float32(o, *%s as f32);\n' % (pad, e)
         if go == 'time.Time':
-            return '%so = msgp::AppendGoTime(o, (*%s).clone());\n' % (pad, e)
+            return '%so = msgp::append_go_time(o, (*%s).clone());\n' % (pad, e)
         if go in ('time.Duration', 'xtime.Duration'):
             if rs.endswith('xtime::Duration') or rs == 'Duration' and False:
-                return '%so = msgp::AppendDuration(o, (*%s).0.as_nanos() as i64);\n' % (pad, e)
+                return '%so = msgp::append_duration(o, (*%s).0.as_nanos() as i64);\n' % (pad, e)
             if rs in ('Duration', 'std::time::Duration'):
-                return '%so = msgp::AppendDuration(o, (*%s).as_nanos() as i64);\n' % (pad, e)
-            return '%so = msgp::AppendDuration(o, *%s as i64);\n' % (pad, e)
+                return '%so = msgp::append_duration(o, (*%s).as_nanos() as i64);\n' % (pad, e)
+            return '%so = msgp::append_duration(o, *%s as i64);\n' % (pad, e)
         if go == '[]byte' or re.match(r'^\[[\w.]+\]byte$', go):
-            return '%so = msgp::AppendBytes(o, &%s[..]);\n' % (pad, e)
+            return '%so = msgp::append_bytes(o, &%s[..]);\n' % (pad, e)
         if go.startswith('*'):
             base, args = split_generic(rs)
             if base == 'Box':
@@ -349,7 +349,7 @@ class Gen:
             inner_rs = args[0]
             x = self.tmp()
             body = self.enc(go[1:], self.unbox(inner_rs), x, ind + 4)
-            return ('%smatch %s.as_ref() {\n%s    None => { o = msgp::AppendNil(o); }\n%s    Some(%s) => {\n%s%s    }\n%s}\n'
+            return ('%smatch %s.as_ref() {\n%s    None => { o = msgp::append_nil(o); }\n%s    Some(%s) => {\n%s%s    }\n%s}\n'
                     % (pad, e, pad, pad, x, body, pad, pad))
         if go.startswith('[]'):
             base, args = split_generic(rs)
@@ -360,7 +360,7 @@ class Gen:
                 inner = split_generic(inner)[1][0]
             x = self.tmp()
             body = self.enc(go[2:], inner, x, ind + 4)
-            return ('%so = msgp::AppendArrayHeader(o, %s.len() as u32);\n%sfor %s in %s.iter() {\n%s%s}\n'
+            return ('%so = msgp::append_array_header(o, %s.len() as u32);\n%sfor %s in %s.iter() {\n%s%s}\n'
                     % (pad, e, pad, x, e, body, pad))
         m = re.match(r'^\[([\w.]+)\](.+)$', go)
         if m:
@@ -370,7 +370,7 @@ class Gen:
             else:
                 raise Manual('array with Rust type %s' % rs)
             body = self.enc(m.group(2), inner, x, ind + 4)
-            return ('%so = msgp::AppendArrayHeader(o, %s.len() as u32);\n%sfor %s in %s.iter() {\n%s%s}\n'
+            return ('%so = msgp::append_array_header(o, %s.len() as u32);\n%sfor %s in %s.iter() {\n%s%s}\n'
                     % (pad, e, pad, x, e, body, pad))
         m = re.match(r'^map\[(.+?)\]struct\{\}$', go)
         if m:
@@ -379,7 +379,7 @@ class Gen:
                 raise Manual('set with Rust type %s' % rs)
             k = self.tmp()
             kb = self.enc(m.group(1), args[0], k, ind + 4)
-            return ('%so = msgp::AppendMapHeader(o, %s.len() as u32);\n%sfor %s in %s.iter() {\n%s%s    o.push(0x80);\n%s}\n'
+            return ('%so = msgp::append_map_header(o, %s.len() as u32);\n%sfor %s in %s.iter() {\n%s%s    o.push(0x80);\n%s}\n'
                     % (pad, e, pad, k, e, kb, pad, pad))
         m = re.match(r'^map\[(.+?)\](.+)$', go)
         if m:
@@ -389,13 +389,13 @@ class Gen:
             k, v = self.tmp(), self.tmp()
             kb = self.enc(m.group(1), args[0], k, ind + 4)
             vb = self.enc(m.group(2), args[1], v, ind + 4)
-            return ('%so = msgp::AppendMapHeader(o, %s.len() as u32);\n%sfor (%s, %s) in %s.iter() {\n%s%s%s}\n'
+            return ('%so = msgp::append_map_header(o, %s.len() as u32);\n%sfor (%s, %s) in %s.iter() {\n%s%s%s}\n'
                     % (pad, e, pad, k, v, e, kb, vb, pad))
         if go in FOREIGN_NEWTYPE:
             return self.enc(FOREIGN_NEWTYPE[go], FOREIGN_INNER[go], '(&(%s).0)' % e, ind)
         if go in CUSTOM_STRSET:
             x = self.tmp()
-            return ('%so = msgp::AppendArrayHeader(o, %s.len() as u32);\n%sfor %s in %s.iter() {\n%s    o = msgp::AppendString(o, %s);\n%s}\n'
+            return ('%so = msgp::append_array_header(o, %s.len() as u32);\n%sfor %s in %s.iter() {\n%s    o = msgp::append_string(o, %s);\n%s}\n'
                     % (pad, e, pad, x, e, pad, x, pad))
         if re.match(r'^[\w.]+$', go):
             u = self.underlying(go, rs)
@@ -403,7 +403,7 @@ class Gen:
                 return self.enc(u, rs, e, ind)
             if go.startswith('admin_types.') or go.startswith('xtime.'):
                 raise Manual('external type %s (codec lives in a library not present in go-src)' % go)
-            return '%so = msgp::Wrap(%s.MarshalMsg(o), &[])?;\n' % (pad, e)
+            return '%so = msgp::wrap(%s.marshal_msg(o), &[])?;\n' % (pad, e)
         raise Manual('cannot encode Go type %s' % go)
 
     def underlying(self, go, rs):
@@ -432,29 +432,29 @@ class Gen:
         pad = ' ' * ind
         c = ctx
         if go in INT_BITS:
-            return '%slet (v, r) = msgp::Wrap(msgp::%s(bts), &[%s])?;\n%s%s = v as _;\n%sbts = r;\n' % (pad, READ_FN[go], c, pad, t, pad)
+            return '%slet (v, r) = msgp::wrap(msgp::%s(bts), &[%s])?;\n%s%s = v as _;\n%sbts = r;\n' % (pad, READ_FN[go], c, pad, t, pad)
         if go == 'string':
-            return '%slet (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &[%s])?;\n%s%s = v.into();\n%sbts = r;\n' % (pad, c, pad, t, pad)
+            return '%slet (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &[%s])?;\n%s%s = v.into();\n%sbts = r;\n' % (pad, c, pad, t, pad)
         if go == 'bool':
-            return '%slet (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &[%s])?;\n%s%s = v;\n%sbts = r;\n' % (pad, c, pad, t, pad)
+            return '%slet (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &[%s])?;\n%s%s = v;\n%sbts = r;\n' % (pad, c, pad, t, pad)
         if go in ('float64', 'float32'):
             fn = 'ReadFloat64Bytes' if go == 'float64' else 'ReadFloat32Bytes'
-            return '%slet (v, r) = msgp::Wrap(msgp::%s(bts), &[%s])?;\n%s%s = v as _;\n%sbts = r;\n' % (pad, fn, c, pad, t, pad)
+            return '%slet (v, r) = msgp::wrap(msgp::%s(bts), &[%s])?;\n%s%s = v as _;\n%sbts = r;\n' % (pad, fn, c, pad, t, pad)
         if go == 'time.Time':
-            return '%slet (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &[%s])?;\n%s%s = v;\n%sbts = r;\n' % (pad, c, pad, t, pad)
+            return '%slet (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &[%s])?;\n%s%s = v;\n%sbts = r;\n' % (pad, c, pad, t, pad)
         if go in ('time.Duration', 'xtime.Duration'):
             if rs.endswith('xtime::Duration'):
-                return ('%slet (v, r) = msgp::Wrap(msgp::ReadDurationBytes(bts), &[%s])?;\n%s%s.0 = std::time::Duration::from_nanos(v.max(0) as u64);\n%sbts = r;\n'
+                return ('%slet (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &[%s])?;\n%s%s.0 = std::time::Duration::from_nanos(v.max(0) as u64);\n%sbts = r;\n'
                         % (pad, c, pad, t, pad))
             if rs in ('Duration', 'std::time::Duration'):
                 conv = 'std::time::Duration::from_nanos(v.max(0) as u64)'
             else:
                 conv = 'v as _'
-            return '%slet (v, r) = msgp::Wrap(msgp::ReadDurationBytes(bts), &[%s])?;\n%s%s = %s;\n%sbts = r;\n' % (pad, c, pad, t, conv, pad)
+            return '%slet (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &[%s])?;\n%s%s = %s;\n%sbts = r;\n' % (pad, c, pad, t, conv, pad)
         if go == '[]byte':
-            return '%slet (v, r) = msgp::Wrap(msgp::ReadBytesBytes(bts), &[%s])?;\n%s%s = v;\n%sbts = r;\n' % (pad, c, pad, t, pad)
+            return '%slet (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &[%s])?;\n%s%s = v;\n%sbts = r;\n' % (pad, c, pad, t, pad)
         if re.match(r'^\[[\w.]+\]byte$', go):
-            return '%sbts = msgp::Wrap(msgp::ReadExactBytes(bts, &mut %s[..]), &[%s])?;\n' % (pad, t, c)
+            return '%sbts = msgp::wrap(msgp::read_exact_bytes(bts, &mut %s[..]), &[%s])?;\n' % (pad, t, c)
         if go.startswith('*'):
             base, args = split_generic(rs)
             if base == 'Box':
@@ -472,7 +472,7 @@ class Gen:
             body = self.dec(go[1:], inner, x, c, ind + 4)
             some = 'Some(%s::new(%s))' % (wrapfn, x) if boxed else 'Some(%s)' % x
             dfn = {'Box': 'opt_box_default', 'Arc': 'opt_arc_default'}.get(ib, 'opt_default')
-            return ('%sif msgp::IsNil(bts) {\n%s    bts = msgp::ReadNilBytes(bts)?;\n%s    %s = None;\n%s} else {\n'
+            return ('%sif msgp::is_nil(bts) {\n%s    bts = msgp::read_nil_bytes(bts)?;\n%s    %s = None;\n%s} else {\n'
                     '%s    let mut %s = msgp::%s(&%s);\n%s%s    %s = %s;\n%s}\n'
                     % (pad, pad, pad, t, pad, pad, x, dfn, t, body, pad, t, some, pad))
         if go.startswith('[]'):
@@ -482,7 +482,7 @@ class Gen:
             inner = args[0]
             x, vs, vi = self.tmp(), self.tmp(), self.tmp()
             body = self.dec(go[2:], inner, x, c + ', &%s.to_string()' % vi, ind + 8)
-            return ('%s{\n%s    let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[%s])?;\n%s    bts = r;\n'
+            return ('%s{\n%s    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &[%s])?;\n%s    bts = r;\n'
                     '%s    let mut %s = std::mem::take(&mut %s);\n%s    %s.clear();\n'
                     '%s    for %s in 0..n {\n%s        let mut %s = msgp::vec_default(&%s);\n%s%s        %s.push(%s);\n%s    }\n'
                     '%s    %s = %s;\n%s}\n'
@@ -494,8 +494,8 @@ class Gen:
             inner = rs[1:rs.rindex(';')].strip()
             vi = self.tmp()
             body = self.dec(m.group(2), inner, '%s[%s as usize]' % (t, vi), c + ', &%s.to_string()' % vi, ind + 8)
-            return ('%s{\n%s    let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[%s])?;\n%s    bts = r;\n'
-                    '%s    if n as usize != %s.len() {\n%s        return Err(Error::new(msgp::ArrayError { Wanted: %s.len() as u32, Got: n }));\n%s    }\n'
+            return ('%s{\n%s    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &[%s])?;\n%s    bts = r;\n'
+                    '%s    if n as usize != %s.len() {\n%s        return Err(Error::new(msgp::array_error { Wanted: %s.len() as u32, Got: n }));\n%s    }\n'
                     '%s    for %s in 0..n {\n%s%s    }\n%s}\n'
                     % (pad, pad, c, pad, pad, t, pad, t, pad, pad, vi, body, pad, pad))
         m = re.match(r'^map\[(.+?)\]struct\{\}$', go)
@@ -505,9 +505,9 @@ class Gen:
                 raise Manual('set with Rust type %s' % rs)
             zk, zm = self.tmp(), self.tmp()
             kb = self.dec(m.group(1), args[0], zk, c, ind + 8)
-            return ('%s{\n%s    let (n, r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[%s])?;\n%s    bts = r;\n'
+            return ('%s{\n%s    let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bts), &[%s])?;\n%s    bts = r;\n'
                     '%s    let mut %s = std::mem::take(&mut %s);\n%s    %s.clear();\n%s    for _ in 0..n {\n%s        let mut %s = msgp::KeyDefault::key_default(&%s);\n%s'
-                    '%s        bts = msgp::Wrap(msgp::Skip(bts), &[%s])?;\n%s        %s.insert(%s);\n%s    }\n%s    %s = %s;\n%s}\n'
+                    '%s        bts = msgp::wrap(msgp::skip(bts), &[%s])?;\n%s        %s.insert(%s);\n%s    }\n%s    %s = %s;\n%s}\n'
                     % (pad, pad, c, pad, pad, zm, t, pad, zm, pad, pad, zk, zm, kb, pad, c, pad, zm, zk, pad, pad, t, zm, pad))
         m = re.match(r'^map\[(.+?)\](.+)$', go)
         if m:
@@ -517,7 +517,7 @@ class Gen:
             zk, zv, zm = self.tmp(), self.tmp(), self.tmp()
             kb = self.dec(m.group(1), args[0], zk, c, ind + 8)
             vb = self.dec(m.group(2), args[1], zv, c, ind + 8)
-            return ('%s{\n%s    let (n, r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[%s])?;\n%s    bts = r;\n'
+            return ('%s{\n%s    let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bts), &[%s])?;\n%s    bts = r;\n'
                     '%s    let mut %s = std::mem::take(&mut %s);\n%s    %s.clear();\n%s    for _ in 0..n {\n%s        let mut %s = msgp::KeyDefault::key_default(&%s);\n%s'
                     '%s        let mut %s = msgp::ValDefault::val_default(&%s);\n%s%s        %s.insert(%s, %s);\n%s    }\n%s    %s = %s;\n%s}\n'
                     % (pad, pad, c, pad, pad, zm, t, pad, zm, pad, pad, zk, zm, kb, pad, zv, zm, vb, pad, zm, zk, zv, pad, pad, t, zm, pad))
@@ -525,9 +525,9 @@ class Gen:
             return self.dec(FOREIGN_NEWTYPE[go], FOREIGN_INNER[go], '%s.0' % t, ctx, ind)
         if go in CUSTOM_STRSET:
             zm = self.tmp()
-            return ('%s{\n%s    let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[%s])?;\n%s    bts = r;\n'
+            return ('%s{\n%s    let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &[%s])?;\n%s    bts = r;\n'
                     '%s    let mut %s = std::mem::take(&mut %s);\n%s    %s.clear();\n%s    for _ in 0..n {\n'
-                    '%s        let (k, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &[%s])?;\n%s        %s.insert(k);\n%s        bts = r;\n%s    }\n%s    %s = %s;\n%s}\n'
+                    '%s        let (k, r) = msgp::wrap(msgp::read_string_bytes(bts), &[%s])?;\n%s        %s.insert(k);\n%s        bts = r;\n%s    }\n%s    %s = %s;\n%s}\n'
                     % (pad, pad, c, pad, pad, zm, t, pad, zm, pad, pad, c, pad, zm, pad, pad, pad, t, zm, pad))
         if re.match(r'^[\w.]+$', go):
             u = self.underlying(go, rs)
@@ -535,7 +535,7 @@ class Gen:
                 return self.dec(u, rs, t, ctx, ind)
             if go.startswith('admin_types.') or go.startswith('xtime.'):
                 raise Manual('external type %s (codec lives in a library not present in go-src)' % go)
-            return '%sbts = msgp::Wrap(%s.UnmarshalMsg(bts), &[%s])?;\n' % (pad, t, c)
+            return '%sbts = msgp::wrap(%s.unmarshal_msg(bts), &[%s])?;\n' % (pad, t, c)
         raise Manual('cannot decode Go type %s' % go)
 
     # ---- struct
@@ -561,10 +561,10 @@ class Gen:
         out.append('impl %s {\n' % t.name)
         # --- MarshalMsg
         out.append('    /// MarshalMsg implements msgp.Marshaler\n')
-        out.append('    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {\n        let z = self;\n        let mut o = b;\n')
+        out.append('    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {\n        let z = self;\n        let mut o = b;\n')
         self.n = 0
         if t.tuple_mode:
-            out.append('        o = msgp::AppendArrayHeader(o, %d);\n' % len(fields))
+            out.append('        o = msgp::append_array_header(o, %d);\n' % len(fields))
             for f in fields:
                 out.append(self.field_enc(f, rust, 8))
         else:
@@ -574,9 +574,9 @@ class Gen:
                 for f in omit:
                     out.append('        let omit%s = %s;\n        if omit%s {\n            zb0001Len -= 1;\n        }\n' % (
                         f.name, self.omit_cond(f, rust['fields'][f.name]), f.name))
-                out.append('        o = msgp::AppendMapHeader(o, zb0001Len);\n')
+                out.append('        o = msgp::append_map_header(o, zb0001Len);\n')
             else:
-                out.append('        o = msgp::AppendMapHeader(o, %d);\n' % len(fields))
+                out.append('        o = msgp::append_map_header(o, %d);\n' % len(fields))
             for f in fields:
                 if f.omitempty:
                     out.append('        if !omit%s {\n' % f.name)
@@ -587,28 +587,28 @@ class Gen:
         out.append('        Ok(o)\n    }\n\n')
         # --- UnmarshalMsg
         out.append('    /// UnmarshalMsg implements msgp.Unmarshaler\n')
-        out.append('    pub fn UnmarshalMsg<\'a>(&mut self, bts: &\'a [u8]) -> Result<&\'a [u8]> {\n        let z = self;\n')
+        out.append('    pub fn unmarshal_msg<\'a>(&mut self, bts: &\'a [u8]) -> Result<&\'a [u8]> {\n        let z = self;\n')
         if t.tuple_mode:
-            out.append('        let (zb0001, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;\n')
-            out.append('        if zb0001 != %d {\n            return Err(Error::new(msgp::ArrayError { Wanted: %d, Got: zb0001 }));\n        }\n' % (len(fields), len(fields)))
+            out.append('        let (zb0001, mut bts) = msgp::wrap(msgp::read_array_header_bytes(bts), &[])?;\n')
+            out.append('        if zb0001 != %d {\n            return Err(Error::new(msgp::array_error { Wanted: %d, Got: zb0001 }));\n        }\n' % (len(fields), len(fields)))
             for f in fields:
                 out.append(self.field_dec(f, rust, 8))
             out.append('        Ok(bts)\n    }\n}\n')
         else:
-            out.append('        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;\n')
+            out.append('        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;\n')
             om = [f for f in fields if f.omitempty]
             if om:
                 out.append('        let mut zb0001Mask: u32 = 0;\n')
             out.append('        while zb0001 > 0 {\n            zb0001 -= 1;\n')
-            out.append('            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;\n            bts = rest;\n')
-            out.append('            match msgp::UnsafeString(field) {\n')
+            out.append('            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;\n            bts = rest;\n')
+            out.append('            match msgp::unsafe_string(field) {\n')
             for f in fields:
                 out.append('                "%s" => {\n' % f.msg)
                 out.append(self.field_dec(f, rust, 20))
                 if f.omitempty:
                     out.append('                    zb0001Mask |= 0x%x;\n' % (1 << om.index(f)))
                 out.append('                }\n')
-            out.append('                _ => {\n                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;\n                }\n            }\n        }\n')
+            out.append('                _ => {\n                    bts = msgp::wrap(msgp::skip(bts), &[])?;\n                }\n            }\n        }\n')
             if om and self.clearomitted:
                 out.append('        // Clear omitted fields.\n')
                 for i, f in enumerate(om):
@@ -619,11 +619,11 @@ class Gen:
     def empty_enc(self, go, pad):
         go = go.strip()
         if go.startswith('[]byte') or go == '[]byte':
-            return '%so = msgp::AppendBytes(o, &[]);\n' % pad
+            return '%so = msgp::append_bytes(o, &[]);\n' % pad
         if go.startswith('[]'):
-            return '%so = msgp::AppendArrayHeader(o, 0);\n' % pad
+            return '%so = msgp::append_array_header(o, 0);\n' % pad
         if go.startswith('map['):
-            return '%so = msgp::AppendMapHeader(o, 0);\n' % pad
+            return '%so = msgp::append_map_header(o, 0);\n' % pad
         raise Manual('Option<..> Rust field for Go type %s' % go)
 
     def opt_inner(self, f, rs):
@@ -637,19 +637,19 @@ class Gen:
         pad = ' ' * ind
         s = ''
         if key:
-            s += '%so = msgp::AppendString(o, "%s");\n' % (pad, f.msg)
+            s += '%so = msgp::append_string(o, "%s");\n' % (pad, f.msg)
         oi = self.opt_inner(f, rs)
         if oi is not None:
             x = self.tmp()
             some = self.enc(f.typ, self.unbox(oi), x, ind + 4)
             if f.allownil:
-                none = '%s    o = msgp::AppendNil(o);\n' % pad
+                none = '%s    o = msgp::append_nil(o);\n' % pad
             else:
                 none = self.empty_enc(f.typ, pad + '    ')
             return s + '%smatch z.%s.as_ref() {\n%s    None => {\n%s%s    }\n%s    Some(%s) => {\n%s%s    }\n%s}\n' % (
                 pad, f.name, pad, none, pad, pad, x, some, pad, pad)
         if f.allownil:
-            s += '%sif z.%s.is_empty() {\n%s    o = msgp::AppendNil(o);\n%s} else {\n' % (pad, f.name, pad, pad)
+            s += '%sif z.%s.is_empty() {\n%s    o = msgp::append_nil(o);\n%s} else {\n' % (pad, f.name, pad, pad)
             s += self.enc(f.typ, rs, '(&z.%s)' % f.name, ind + 4) + '%s}\n' % pad
         else:
             s += self.enc(f.typ, rs, '(&z.%s)' % f.name, ind)
@@ -668,12 +668,12 @@ class Gen:
             wrap = 'Some(%s::new(%s))' % (ob, x) if oi != inner else 'Some(%s)' % x
             dfn = {'Box': 'opt_box_default', 'Arc': 'opt_arc_default'}.get(ob, 'opt_default') if oi != inner else 'opt_default'
             if f.allownil:
-                return ('%sif msgp::IsNil(bts) {\n%s    bts = &bts[1..];\n%s    z.%s = None;\n%s} else {\n%s    let mut %s = msgp::%s(&z.%s);\n%s%s    z.%s = %s;\n%s}\n'
+                return ('%sif msgp::is_nil(bts) {\n%s    bts = &bts[1..];\n%s    z.%s = None;\n%s} else {\n%s    let mut %s = msgp::%s(&z.%s);\n%s%s    z.%s = %s;\n%s}\n'
                         % (pad, pad, pad, f.name, pad, pad, x, dfn, f.name, body, pad, f.name, wrap, pad))
             return ('%s{\n%s    let mut %s = msgp::%s(&z.%s);\n%s%s    z.%s = %s;\n%s}\n'
                     % (pad, pad, x, dfn, f.name, body, pad, f.name, wrap, pad))
         if f.allownil:
-            return ('%sif msgp::IsNil(bts) {\n%s    bts = &bts[1..];\n%s    z.%s = Default::default();\n%s} else {\n%s%s}\n'
+            return ('%sif msgp::is_nil(bts) {\n%s    bts = &bts[1..];\n%s    z.%s = Default::default();\n%s} else {\n%s%s}\n'
                     % (pad, pad, pad, f.name, pad, self.dec(f.typ, rs, 'z.%s' % f.name, ctx, ind + 4), pad))
         return self.dec(f.typ, rs, 'z.%s' % f.name, ctx, ind)
 
@@ -682,10 +682,10 @@ class Gen:
         out = ['impl %s {\n' % t.name]
         if rust['kind'] != 'newtype':
             raise Manual('Rust type for scalar %s is %s' % (t.name, rust['kind']))
-        out.append('    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {\n        let mut o = b;\n')
+        out.append('    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {\n        let mut o = b;\n')
         out.append(self.enc(under, rust['inner'], '(&self.0)', 8))
         out.append('        Ok(o)\n    }\n\n')
-        out.append('    pub fn UnmarshalMsg<\'a>(&mut self, bts: &\'a [u8]) -> Result<&\'a [u8]> {\n        let mut bts = bts;\n')
+        out.append('    pub fn unmarshal_msg<\'a>(&mut self, bts: &\'a [u8]) -> Result<&\'a [u8]> {\n        let mut bts = bts;\n')
         out.append(self.dec(under, rust['inner'], 'self.0', '"%s"' % t.name, 8))
         out.append('        Ok(bts)\n    }\n}\n')
         return ''.join(out)

@@ -18,7 +18,7 @@ pub fn bytes_reply(b: impl Into<Bytes>) -> Response {
 /// A 200 reply with the gob encoding of `v`.
 pub fn gob_reply<T: serde::Serialize>(v: &T) -> Result<Response, PeerErr> {
     let mut buf = Vec::new();
-    s3lite_rpc_client::gob::NewEncoder(&mut buf).Encode(v)?;
+    s3lite_rpc_client::gob::new_encoder(&mut buf).encode_value(v)?;
     Ok(bytes_reply(buf))
 }
 
@@ -39,7 +39,7 @@ impl<E: Into<anyhow::Error>> From<E> for StorageErr {
 impl StorageErr {
     pub fn status(&self) -> StatusCode {
         use super::super::{AuthTokenError as A, StorageError as S};
-        let err = unwrapAll(&self.0);
+        let err = unwrap_all(&self.0);
         let es = err.to_string();
         let is = |e: &dyn std::fmt::Display| es == e.to_string();
         if is(&S::DiskStale) {
@@ -59,7 +59,7 @@ impl StorageErr {
 impl IntoResponse for StorageErr {
     fn into_response(self) -> Response {
         let status = self.status();
-        text_reply(status, unwrapAll(&self.0).to_string())
+        text_reply(status, unwrap_all(&self.0).to_string())
     }
 }
 
@@ -93,9 +93,9 @@ pub fn set_header(resp: &mut Response, name: &str, value: &str) {
 /// The error reply of the non-S3 endpoints: the status of the error and the body `{"error":"<message>"}`. The S3 endpoints
 /// answer in XML, administration does not.
 pub fn json_error(_ctx: &s3lite_ctx::Ctx, err: APIError, _resource: &str) -> Response {
-    let status = u16::try_from(err.HTTPStatusCode).ok().filter(|s| (100..=999).contains(s)).unwrap_or(500);
+    let status = u16::try_from(err.http_status_code).ok().filter(|s| (100..=999).contains(s)).unwrap_or(500);
     let retry = status == 503 || status == 429;
-    let body = serde_json::json!({ "error": err.Description }).to_string();
+    let body = serde_json::json!({ "error": err.description }).to_string();
     let mut resp = (StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), body).into_response();
     set_header(&mut resp, "content-type", "application/json");
     if retry {

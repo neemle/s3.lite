@@ -8,8 +8,8 @@ use std::io::Read;
 // This means the source *will* be overread unless EOF is returned prior.
 // The underlying implementation is a *HardLimitedReader.
 // This will ensure that at most n bytes are returned and EOF is reached.
-pub fn HardLimitReader(r: Box<dyn Read + Send>, n: i64) -> Box<dyn Read + Send> {
-    Box::new(HardLimitedReader { R: r, N: n })
+pub fn hard_limit_reader(r: Box<dyn Read + Send>, n: i64) -> Box<dyn Read + Send> {
+    Box::new(HardLimitedReader { r: r, n: n })
 }
 
 // A HardLimitedReader reads from R but limits the amount of
@@ -17,18 +17,18 @@ pub fn HardLimitReader(r: Box<dyn Read + Send>, n: i64) -> Box<dyn Read + Send> 
 // updates N to reflect the new amount remaining.
 // Read returns EOF when N <= 0 or when the underlying R returns EOF.
 pub(crate) struct HardLimitedReader {
-    pub R: Box<dyn Read + Send>, // underlying reader
-    pub N: i64,                  // max bytes remaining
+    pub r: Box<dyn Read + Send>, // underlying reader
+    pub n: i64,                  // max bytes remaining
 }
 
 impl HardLimitedReader {
-    pub fn Read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        if self.N < 0 {
+    pub fn read_into(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+        if self.n < 0 {
             return Err(std::io::Error::other(HardLimitError::Overread));
         }
-        let n = self.R.read(p)?;
-        self.N -= n as i64;
-        if self.N < 0 {
+        let n = self.r.read(p)?;
+        self.n -= n as i64;
+        if self.n < 0 {
             return Err(std::io::Error::other(HardLimitError::Overread));
         }
         Ok(n)
@@ -37,7 +37,7 @@ impl HardLimitedReader {
 
 impl Read for HardLimitedReader {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.Read(p)
+        self.read_into(p)
     }
 }
 

@@ -5,9 +5,9 @@ use s3lite_tlskit::{root_store_from_der, TlsCertificate};
 #[test]
 fn a_pem_chain_and_key_load() {
     let c = TlsCertificate::from_pem(&fixture("valid.crt"), &fixture("valid.key")).unwrap();
-    assert_eq!(c.Certificate.len(), 1);
-    assert_eq!(c.Certificate[0].as_ref(), der("valid.crt").as_slice());
-    assert!(c.PrivateKey.is_some());
+    assert_eq!(c.certificate.len(), 1);
+    assert_eq!(c.certificate[0].as_ref(), der("valid.crt").as_slice());
+    assert!(c.private_key.is_some());
 }
 
 #[test]
@@ -15,8 +15,8 @@ fn a_chain_file_keeps_every_certificate_in_order() {
     let mut chain = fixture("client.pem");
     chain.extend(fixture("inter.pem"));
     let c = TlsCertificate::from_pem(&chain, &fixture("client.key")).unwrap();
-    assert_eq!(c.Certificate.len(), 2);
-    assert_eq!(c.Certificate[1].as_ref(), der("inter.pem").as_slice());
+    assert_eq!(c.certificate.len(), 2);
+    assert_eq!(c.certificate[1].as_ref(), der("inter.pem").as_slice());
 }
 
 #[test]

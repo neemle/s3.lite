@@ -6,80 +6,80 @@ use crate::prelude::*;
 
 impl PartialOperation {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 8);
-        o = msgp::AppendString(o, "Bucket");
-        o = msgp::AppendString(o, &z.Bucket);
-        o = msgp::AppendString(o, "Object");
-        o = msgp::AppendString(o, &z.Object);
-        o = msgp::AppendString(o, "VersionID");
-        o = msgp::AppendString(o, &z.VersionID);
-        o = msgp::AppendString(o, "Versions");
-        o = msgp::AppendBytes(o, &(&z.Versions)[..]);
-        o = msgp::AppendString(o, "SetIndex");
-        o = msgp::AppendInt(o, (*(&z.SetIndex)) as i64);
-        o = msgp::AppendString(o, "PoolIndex");
-        o = msgp::AppendInt(o, (*(&z.PoolIndex)) as i64);
-        o = msgp::AppendString(o, "Queued");
-        o = msgp::AppendGoTime(o, (*(&z.Queued)).clone());
-        o = msgp::AppendString(o, "BitrotScan");
-        o = msgp::AppendBool(o, *(&z.BitrotScan));
+        o = msgp::append_map_header(o, 8);
+        o = msgp::append_string(o, "Bucket");
+        o = msgp::append_string(o, &z.bucket);
+        o = msgp::append_string(o, "Object");
+        o = msgp::append_string(o, &z.object);
+        o = msgp::append_string(o, "VersionID");
+        o = msgp::append_string(o, &z.version_id);
+        o = msgp::append_string(o, "Versions");
+        o = msgp::append_bytes(o, &(&z.versions)[..]);
+        o = msgp::append_string(o, "SetIndex");
+        o = msgp::append_int(o, (*(&z.set_index)) as i64);
+        o = msgp::append_string(o, "PoolIndex");
+        o = msgp::append_int(o, (*(&z.pool_index)) as i64);
+        o = msgp::append_string(o, "Queued");
+        o = msgp::append_go_time(o, (*(&z.queued)).clone());
+        o = msgp::append_string(o, "BitrotScan");
+        o = msgp::append_bool(o, *(&z.bitrot_scan));
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "Bucket" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Bucket"])?;
-                    z.Bucket = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
+                    z.bucket = v.into();
                     bts = r;
                 }
                 "Object" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Object"])?;
-                    z.Object = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Object"])?;
+                    z.object = v.into();
                     bts = r;
                 }
                 "VersionID" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["VersionID"])?;
-                    z.VersionID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["VersionID"])?;
+                    z.version_id = v.into();
                     bts = r;
                 }
                 "Versions" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBytesBytes(bts), &["Versions"])?;
-                    z.Versions = v;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["Versions"])?;
+                    z.versions = v;
                     bts = r;
                 }
                 "SetIndex" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["SetIndex"])?;
-                    z.SetIndex = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["SetIndex"])?;
+                    z.set_index = v as _;
                     bts = r;
                 }
                 "PoolIndex" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["PoolIndex"])?;
-                    z.PoolIndex = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["PoolIndex"])?;
+                    z.pool_index = v as _;
                     bts = r;
                 }
                 "Queued" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["Queued"])?;
-                    z.Queued = v;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["Queued"])?;
+                    z.queued = v;
                     bts = r;
                 }
                 "BitrotScan" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["BitrotScan"])?;
-                    z.BitrotScan = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["BitrotScan"])?;
+                    z.bitrot_scan = v;
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }

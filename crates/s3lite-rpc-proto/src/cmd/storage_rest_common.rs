@@ -3,75 +3,77 @@
 use super::*;
 
 use const_format::concatcp;
-use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
+use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 use serde::{Deserialize, Serialize};
 
 //go:generate msgp -file $GOFILE -unexported
 
-pub const storageRESTVersion: &str = "v63"; // Introduce RenamePart and ReadParts API
-pub const storageRESTVersionPrefix: &str = concatcp!(SlashSeparator, storageRESTVersion);
-pub const storageRESTPrefix: &str = concatcp!(sysReservedBucketPath, "/storage");
+pub const STORAGE_REST_VERSION: &str = "v63"; // Introduce RenamePart and ReadParts API
+pub const STORAGE_REST_VERSION_PREFIX: &str = concatcp!(SLASH_SEPARATOR, STORAGE_REST_VERSION);
+pub const STORAGE_REST_PREFIX: &str = concatcp!(SYS_RESERVED_BUCKET_PATH, "/storage");
 
-pub const storageRESTMethodHealth: &str = "/health";
+pub const STORAGE_REST_METHOD_HEALTH: &str = "/health";
 
-pub const storageRESTMethodAppendFile: &str = "/afile";
-pub const storageRESTMethodCreateFile: &str = "/cfile";
-pub const storageRESTMethodWriteAll: &str = "/wall";
-pub const storageRESTMethodReadVersion: &str = "/rver";
-pub const storageRESTMethodReadXL: &str = "/rxl";
-pub const storageRESTMethodReadAll: &str = "/rall";
-pub const storageRESTMethodReadFile: &str = "/rfile";
-pub const storageRESTMethodReadFileStream: &str = "/rfilest";
-pub const storageRESTMethodListDir: &str = "/ls";
-pub const storageRESTMethodDeleteVersions: &str = "/dvers";
-pub const storageRESTMethodRenameFile: &str = "/rfile";
-pub const storageRESTMethodVerifyFile: &str = "/vfile";
-pub const storageRESTMethodStatInfoFile: &str = "/sfile";
-pub const storageRESTMethodCleanAbandoned: &str = "/cln";
-pub const storageRESTMethodDeleteBulk: &str = "/dblk";
-pub const storageRESTMethodReadParts: &str = "/rps";
+pub const STORAGE_REST_METHOD_APPEND_FILE: &str = "/afile";
+pub const STORAGE_REST_METHOD_CREATE_FILE: &str = "/cfile";
+pub const STORAGE_REST_METHOD_WRITE_ALL: &str = "/wall";
+pub const STORAGE_REST_METHOD_READ_VERSION: &str = "/rver";
+pub const STORAGE_REST_METHOD_READ_XL: &str = "/rxl";
+pub const STORAGE_REST_METHOD_READ_ALL: &str = "/rall";
+pub const STORAGE_REST_METHOD_READ_FILE: &str = "/rfile";
+pub const STORAGE_REST_METHOD_READ_FILE_STREAM: &str = "/rfilest";
+pub const STORAGE_REST_METHOD_LIST_DIR: &str = "/ls";
+pub const STORAGE_REST_METHOD_DELETE_VERSIONS: &str = "/dvers";
+pub const STORAGE_REST_METHOD_RENAME_FILE: &str = "/rfile";
+pub const STORAGE_REST_METHOD_VERIFY_FILE: &str = "/vfile";
+pub const STORAGE_REST_METHOD_STAT_INFO_FILE: &str = "/sfile";
+pub const STORAGE_REST_METHOD_CLEAN_ABANDONED: &str = "/cln";
+pub const STORAGE_REST_METHOD_DELETE_BULK: &str = "/dblk";
+pub const STORAGE_REST_METHOD_READ_PARTS: &str = "/rps";
 
-pub const storageRESTVolume: &str = "vol";
-pub const storageRESTVolumes: &str = "vols";
-pub const storageRESTDirPath: &str = "dpath";
-pub const storageRESTFilePath: &str = "fp";
-pub const storageRESTVersionID: &str = "vid";
-pub const storageRESTHealing: &str = "heal";
-pub const storageRESTTotalVersions: &str = "tvers";
-pub const storageRESTSrcVolume: &str = "svol";
-pub const storageRESTSrcPath: &str = "spath";
-pub const storageRESTDstVolume: &str = "dvol";
-pub const storageRESTDstPath: &str = "dpath";
-pub const storageRESTOffset: &str = "offset";
-pub const storageRESTLength: &str = "length";
-pub const storageRESTCount: &str = "count";
-pub const storageRESTBitrotAlgo: &str = "balg";
-pub const storageRESTBitrotHash: &str = "bhash";
-pub const storageRESTDiskID: &str = "did";
-pub const storageRESTForceDelete: &str = "fdel";
-pub const storageRESTGlob: &str = "glob";
-pub const storageRESTMetrics: &str = "metrics";
-pub const storageRESTDriveQuorum: &str = "dquorum";
-pub const storageRESTOrigVolume: &str = "ovol";
-pub const storageRESTInclFreeVersions: &str = "incl-fv";
-pub const storageRESTRange: &str = "rng";
+pub const STORAGE_REST_VOLUME: &str = "vol";
+pub const STORAGE_REST_VOLUMES: &str = "vols";
+pub const STORAGE_REST_DIR_PATH: &str = "dpath";
+pub const STORAGE_REST_FILE_PATH: &str = "fp";
+pub const STORAGE_REST_VERSION_ID: &str = "vid";
+pub const STORAGE_REST_HEALING: &str = "heal";
+pub const STORAGE_REST_TOTAL_VERSIONS: &str = "tvers";
+pub const STORAGE_REST_SRC_VOLUME: &str = "svol";
+pub const STORAGE_REST_SRC_PATH: &str = "spath";
+pub const STORAGE_REST_DST_VOLUME: &str = "dvol";
+pub const STORAGE_REST_DST_PATH: &str = "dpath";
+pub const STORAGE_REST_OFFSET: &str = "offset";
+pub const STORAGE_REST_LENGTH: &str = "length";
+pub const STORAGE_REST_COUNT: &str = "count";
+pub const STORAGE_REST_BITROT_ALGO: &str = "balg";
+pub const STORAGE_REST_BITROT_HASH: &str = "bhash";
+pub const STORAGE_REST_DISK_ID: &str = "did";
+pub const STORAGE_REST_FORCE_DELETE: &str = "fdel";
+pub const STORAGE_REST_GLOB: &str = "glob";
+pub const STORAGE_REST_METRICS: &str = "metrics";
+pub const STORAGE_REST_DRIVE_QUORUM: &str = "dquorum";
+pub const STORAGE_REST_ORIG_VOLUME: &str = "ovol";
+pub const STORAGE_REST_INCL_FREE_VERSIONS: &str = "incl-fv";
+pub const STORAGE_REST_RANGE: &str = "rng";
 
 /// nsScannerOptions: request of the NSScanner stream (map of 3: `id`, `m`, `c`; `c` is the nested `dataUsageCache`).
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct nsScannerOptions {
+#[serde(rename = "nsScannerOptions")]
+pub struct NsScannerOptions {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "m")]
-    pub ScanMode: isize,
+    pub scan_mode: isize,
     #[serde(rename = "c")]
-    pub Cache: Option<Box<dataUsageCache>>,
+    pub cache: Option<Box<DataUsageCache>>,
 }
 
 /// nsScannerResp: one message of the NSScanner response stream (map of 2: `u` = `dataUsageEntry`, `f` = `dataUsageCache`).
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct nsScannerResp {
+#[serde(rename = "nsScannerResp")]
+pub struct NsScannerResp {
     #[serde(rename = "u")]
-    pub Update: Option<Box<dataUsageEntry>>,
+    pub update: Option<Box<DataUsageEntry>>,
     #[serde(rename = "f")]
-    pub Final: Option<Box<dataUsageCache>>,
+    pub final_: Option<Box<DataUsageCache>>,
 }

@@ -13,25 +13,25 @@ use crate::internal::bucket::replication;
 
 
 // clone of an error value (anyhow::Error is not Clone)
-pub(super) fn cloneErr<E: std::fmt::Display>(e: &Option<E>) -> Option<Error> {
+pub(super) fn clone_err<E: std::fmt::Display>(e: &Option<E>) -> Option<Error> {
     e.as_ref().map(|e| anyhow!("{e}"))
 }
 
 // replicationMRFCounters are the live (atomically updated, Go: atomic.AddUint64) counters behind
 // ReplicationMRFStats; Snapshot() returns the plain-value view.
 #[derive(Default)]
-pub(crate) struct replicationMRFCounters {
-    pub LastFailedCount: AtomicU64,
-    pub TotalDroppedCount: AtomicU64,
-    pub TotalDroppedBytes: AtomicU64,
+pub(crate) struct ReplicationMRFCounters {
+    pub last_failed_count: AtomicU64,
+    pub total_dropped_count: AtomicU64,
+    pub total_dropped_bytes: AtomicU64,
 }
 
-impl replicationMRFCounters {
-    pub fn Snapshot(&self) -> ReplicationMRFStats {
+impl ReplicationMRFCounters {
+    pub fn snapshot(&self) -> ReplicationMRFStats {
         ReplicationMRFStats {
-            LastFailedCount: self.LastFailedCount.load(Ordering::SeqCst),
-            TotalDroppedCount: self.TotalDroppedCount.load(Ordering::SeqCst),
-            TotalDroppedBytes: self.TotalDroppedBytes.load(Ordering::SeqCst),
+            last_failed_count: self.last_failed_count.load(Ordering::SeqCst),
+            total_dropped_count: self.total_dropped_count.load(Ordering::SeqCst),
+            total_dropped_bytes: self.total_dropped_bytes.load(Ordering::SeqCst),
         }
     }
 }
@@ -46,75 +46,75 @@ pub struct ReplicationStats {
     pub app: &'static AppState,
     // map of site deployment ID to site replication status
     // for site replication - maintain stats at global level
-    pub srStats: Arc<SRStats>,
+    pub sr_stats: Arc<SRStats>,
     // active worker stats
     pub workers: Mutex<ActiveWorkerStat>,
     // queue stats cache
-    pub(crate) qCache: queueCache,
+    pub(crate) q_cache: QueueCache,
 
-    pub(crate) pCache: proxyStatsCache,
+    pub(crate) p_cache: ProxyStatsCache,
     // mrf backlog stats
-    pub(crate) mrfStats: replicationMRFCounters,
+    pub(crate) mrf_stats: ReplicationMRFCounters,
     // for bucket replication, continue to use existing cache
-    pub Cache: (), // see RWMutex
-    pub mostRecentStats: (), // see mostRecentStatsMu
-    pub RWMutex: RWMutex<HashMap<String, BucketReplicationStats>>, // mutex for Cache
-    pub mostRecentStatsMu: Mutex<BucketStatsMap>, // mutex for mostRecentStats
+    pub cache: (), // see RWMutex
+    pub most_recent_stats: (), // see mostRecentStatsMu
+    pub rw_mutex: RWMutex<HashMap<String, BucketReplicationStats>>, // mutex for Cache
+    pub most_recent_stats_mu: Mutex<BucketStatsMap>, // mutex for mostRecentStats
 
     pub wlock: RWMutex<()>, // mutex for active workers
 
-    pub movingAvgTicker: tokio::sync::Mutex<tokio::time::Interval>, // Ticker for calculating moving averages
-    pub wTimer: tokio::sync::Mutex<tokio::time::Interval>, // ticker for calculating active workers
-    pub qTimer: tokio::sync::Mutex<tokio::time::Interval>, // ticker for calculating queue stats
+    pub moving_avg_ticker: tokio::sync::Mutex<tokio::time::Interval>, // Ticker for calculating moving averages
+    pub w_timer: tokio::sync::Mutex<tokio::time::Interval>, // ticker for calculating active workers
+    pub q_timer: tokio::sync::Mutex<tokio::time::Interval>, // ticker for calculating queue stats
 }
 
 impl ReplicationStats {
-    pub async fn trackEWMA(&self) {
+    pub async fn track_ewma(&self) {
         let r = self;
         loop {
-            let mut ticker = r.movingAvgTicker.lock().await;
+            let mut ticker = r.moving_avg_ticker.lock().await;
             tokio::select! {
                 _ = ticker.tick() => {
-                    r.updateMovingAvg();
+                    r.update_moving_avg();
                 }
-                _ = GlobalContext.cancelled() => {
+                _ = GLOBAL_CONTEXT.cancelled() => {
                     return;
                 }
             }
         }
     }
 
-    pub fn updateMovingAvg(&self) {
+    pub fn update_moving_avg(&self) {
         let r = self;
-        let cache = r.RWMutex.read();
+        let cache = r.rw_mutex.read();
         for (_, s) in cache.iter() {
-            for (_, st) in s.Stats.iter() {
-                st.XferRateLrg.measure.as_ref().unwrap().updateExponentialMovingAverage(Timestamp::now());
-                st.XferRateSml.measure.as_ref().unwrap().updateExponentialMovingAverage(Timestamp::now());
+            for (_, st) in s.stats.iter() {
+                st.xfer_rate_lrg.measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
+                st.xfer_rate_sml.measure.as_ref().unwrap().update_exponential_moving_average(Timestamp::now());
             }
         }
         drop(cache);
     }
 
     // ActiveWorkers returns worker stats
-    pub fn ActiveWorkers(&self) -> ActiveWorkerStat {
+    pub fn active_workers(&self) -> ActiveWorkerStat {
         let r = self;
         // if r == nil { return ActiveWorkerStat{} }
         let _g = r.wlock.read();
         let w = r.workers.lock().get();
         ActiveWorkerStat {
-            Curr: w.Curr,
-            Max: w.Max,
-            Avg: w.Avg,
+            curr: w.curr,
+            max: w.max,
+            avg: w.avg,
             ..Default::default()
         }
     }
 
-    pub(crate) async fn collectWorkerMetrics(&self, ctx: &Ctx) {
+    pub(crate) async fn collect_worker_metrics(&self, ctx: &Ctx) {
         let r = self;
         // if r == nil { return }
         loop {
-            let mut timer = r.wTimer.lock().await;
+            let mut timer = r.w_timer.lock().await;
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
@@ -127,241 +127,241 @@ impl ReplicationStats {
         }
     }
 
-    pub(crate) async fn collectQueueMetrics(&self, ctx: &Ctx) {
+    pub(crate) async fn collect_queue_metrics(&self, ctx: &Ctx) {
         let r = self;
         // if r == nil { return }
 
         loop {
-            let mut timer = r.qTimer.lock().await;
+            let mut timer = r.q_timer.lock().await;
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
                 _ = timer.tick() => {
-                    r.qCache.update();
+                    r.q_cache.update();
                 }
             }
         }
     }
 
     // Delete deletes in-memory replication statistics for a bucket.
-    pub fn Delete(&self, bucket: &str) {
+    pub fn delete(&self, bucket: &str) {
         let r = self;
         // if r == nil { return }
 
-        let mut cache = r.RWMutex.write();
+        let mut cache = r.rw_mutex.write();
         cache.remove(bucket);
     }
 
     // UpdateReplicaStat updates in-memory replica statistics with new values.
-    pub fn UpdateReplicaStat(&self, bucket: &str, n: i64) {
+    pub fn update_replica_stat(&self, bucket: &str, n: i64) {
         let r = self;
         // if r == nil { return }
 
-        let mut cache = r.RWMutex.write();
-        let bs = cache.entry(bucket.to_string()).or_insert_with(|| *newBucketReplicationStats());
-        bs.ReplicaSize += n;
-        bs.ReplicaCount += 1;
-        r.srUpdateReplicaStat(n);
+        let mut cache = r.rw_mutex.write();
+        let bs = cache.entry(bucket.to_string()).or_insert_with(|| *new_bucket_replication_stats());
+        bs.replica_size += n;
+        bs.replica_count += 1;
+        r.sr_update_replica_stat(n);
     }
 
-    pub(crate) fn srUpdateReplicaStat(&self, sz: i64) {
+    pub(crate) fn sr_update_replica_stat(&self, sz: i64) {
         let r = self;
         // if r == nil { return }
-        r.srStats.ReplicaSize.fetch_add(sz, Ordering::SeqCst);
-        r.srStats.ReplicaCount.fetch_add(1, Ordering::SeqCst);
+        r.sr_stats.replica_size.fetch_add(sz, Ordering::SeqCst);
+        r.sr_stats.replica_count.fetch_add(1, Ordering::SeqCst);
     }
 
-    pub(crate) async fn srUpdate(&self, sr: replStat) {
+    pub(crate) async fn sr_update(&self, sr: ReplStat) {
         let r = self;
-        if let Ok(dID) = r.app.repl.site_replication_sys.getDeplIDForEndpoint(&sr.endpoint()) {
-            r.srStats.update(&sr, &dID);
+        if let Ok(d_id) = r.app.repl.site_replication_sys.get_depl_id_for_endpoint(&sr.endpoint()) {
+            r.sr_stats.update(&sr, &d_id);
         }
     }
 
     // Update updates in-memory replication statistics with new values.
-    pub(crate) async fn Update(&self, bucket: &str, ri: &replicatedTargetInfo, status: replication::StatusType, prevStatus: replication::StatusType) {
+    pub(crate) async fn update(&self, bucket: &str, ri: &ReplicatedTargetInfo, status: replication::StatusType, prev_status: replication::StatusType) {
         let r = self;
         // if r == nil { return }
-        let mut rs = replStat::default();
-        if status == *replication::Pending {
-            if ri.OpType.IsDataReplication() && prevStatus != status {
-                rs.set(&ri.Arn, ri.Size, Duration::ZERO, status, ri.OpType, &ri.endpoint, ri.secure, cloneErr(&ri.Err));
+        let mut rs = ReplStat::default();
+        if status == *replication::PENDING {
+            if ri.op_type.is_data_replication() && prev_status != status {
+                rs.set(&ri.arn, ri.size, Duration::ZERO, status, ri.op_type, &ri.endpoint, ri.secure, clone_err(&ri.err));
             }
-        } else if status == *replication::Completed {
-            if ri.OpType.IsDataReplication() {
-                rs.set(&ri.Arn, ri.Size, ri.Duration, status, ri.OpType, &ri.endpoint, ri.secure, cloneErr(&ri.Err));
+        } else if status == *replication::COMPLETED {
+            if ri.op_type.is_data_replication() {
+                rs.set(&ri.arn, ri.size, ri.duration, status, ri.op_type, &ri.endpoint, ri.secure, clone_err(&ri.err));
             }
-        } else if status == *replication::Failed {
-            if ri.OpType.IsDataReplication() && prevStatus == *replication::Pending {
-                rs.set(&ri.Arn, ri.Size, ri.Duration, status, ri.OpType, &ri.endpoint, ri.secure, cloneErr(&ri.Err));
+        } else if status == *replication::FAILED {
+            if ri.op_type.is_data_replication() && prev_status == *replication::PENDING {
+                rs.set(&ri.arn, ri.size, ri.duration, status, ri.op_type, &ri.endpoint, ri.secure, clone_err(&ri.err));
             }
-        } else if status == *replication::Replica
-            && ri.OpType == replication::ObjectReplicationType {
-                rs.set(&ri.Arn, ri.Size, Duration::ZERO, status, ri.OpType, "", false, cloneErr(&ri.Err));
+        } else if status == *replication::REPLICA
+            && ri.op_type == replication::OBJECT_REPLICATION_TYPE {
+                rs.set(&ri.arn, ri.size, Duration::ZERO, status, ri.op_type, "", false, clone_err(&ri.err));
             }
 
         // update site-replication in-memory stats
-        if rs.Completed || rs.Failed {
-            r.srUpdate(rs.clone()).await;
+        if rs.completed || rs.failed {
+            r.sr_update(rs.clone()).await;
         }
 
-        let mut cache = r.RWMutex.write();
+        let mut cache = r.rw_mutex.write();
 
         // update bucket replication in-memory stats
-        let bs = cache.entry(bucket.to_string()).or_insert_with(|| *newBucketReplicationStats());
-        let b = bs.Stats.entry(ri.Arn.clone()).or_insert_with(|| BucketReplicationStat {
-            XferRateLrg: Box::new(newXferStats()),
-            XferRateSml: Box::new(newXferStats()),
+        let bs = cache.entry(bucket.to_string()).or_insert_with(|| *new_bucket_replication_stats());
+        let b = bs.stats.entry(ri.arn.clone()).or_insert_with(|| BucketReplicationStat {
+            xfer_rate_lrg: Box::new(new_xfer_stats()),
+            xfer_rate_sml: Box::new(new_xfer_stats()),
             ..Default::default()
         });
 
-        if rs.Completed {
-            b.ReplicatedSize += rs.TransferSize;
-            b.ReplicatedCount += 1;
-            if rs.TransferDuration > Duration::ZERO {
-                b.Latency.update(rs.TransferSize, rs.TransferDuration);
-                b.updateXferRate(rs.TransferSize, rs.TransferDuration);
+        if rs.completed {
+            b.replicated_size += rs.transfer_size;
+            b.replicated_count += 1;
+            if rs.transfer_duration > Duration::ZERO {
+                b.latency.update(rs.transfer_size, rs.transfer_duration);
+                b.update_xfer_rate(rs.transfer_size, rs.transfer_duration);
             }
-        } else if rs.Failed {
-            b.FailStats.addsize(rs.TransferSize, rs.Err.as_ref());
-        } else if rs.Pending {
+        } else if rs.failed {
+            b.fail_stats.addsize(rs.transfer_size, rs.err.as_ref());
+        } else if rs.pending {
         }
     }
 }
 
 #[derive(Default)]
-pub(crate) struct replStat {
-    pub Arn: String,
-    pub Completed: bool,
-    pub Pending: bool,
-    pub Failed: bool,
-    pub opType: replication::Type,
+pub(crate) struct ReplStat {
+    pub arn: String,
+    pub completed: bool,
+    pub pending: bool,
+    pub failed: bool,
+    pub op_type: replication::Type,
     // transfer size
-    pub TransferSize: i64,
+    pub transfer_size: i64,
     // transfer duration
-    pub TransferDuration: Duration,
-    pub Endpoint: String,
-    pub Secure: bool,
-    pub Err: Option<Error>,
+    pub transfer_duration: Duration,
+    pub endpoint: String,
+    pub secure: bool,
+    pub err: Option<Error>,
 }
 
-impl Clone for replStat {
+impl Clone for ReplStat {
     fn clone(&self) -> Self {
-        replStat {
-            Arn: self.Arn.clone(),
-            Completed: self.Completed,
-            Pending: self.Pending,
-            Failed: self.Failed,
-            opType: self.opType,
-            TransferSize: self.TransferSize,
-            TransferDuration: self.TransferDuration,
-            Endpoint: self.Endpoint.clone(),
-            Secure: self.Secure,
-            Err: cloneErr(&self.Err),
+        ReplStat {
+            arn: self.arn.clone(),
+            completed: self.completed,
+            pending: self.pending,
+            failed: self.failed,
+            op_type: self.op_type,
+            transfer_size: self.transfer_size,
+            transfer_duration: self.transfer_duration,
+            endpoint: self.endpoint.clone(),
+            secure: self.secure,
+            err: clone_err(&self.err),
         }
     }
 }
 
-impl replStat {
+impl ReplStat {
     pub fn endpoint(&self) -> String {
         let rs = self;
         let mut scheme = "http";
-        if rs.Secure {
+        if rs.secure {
             scheme = "https";
         }
-        scheme.to_string() + "://" + &rs.Endpoint
+        scheme.to_string() + "://" + &rs.endpoint
     }
 
-    pub fn set(&mut self, arn: &str, n: i64, duration: Duration, status: replication::StatusType, opType: replication::Type, endpoint: &str, secure: bool, err: Option<Error>) {
+    pub fn set(&mut self, arn: &str, n: i64, duration: Duration, status: replication::StatusType, op_type: replication::Type, endpoint: &str, secure: bool, err: Option<Error>) {
         let rs = self;
-        rs.Endpoint = endpoint.to_string();
-        rs.Secure = secure;
-        rs.TransferSize = n;
-        rs.Arn = arn.to_string();
-        rs.TransferDuration = duration;
-        rs.opType = opType;
-        if status == *replication::Completed {
-            rs.Completed = true;
-        } else if status == *replication::Pending {
-            rs.Pending = true;
-        } else if status == *replication::Failed {
-            rs.Failed = true;
-            rs.Err = err;
+        rs.endpoint = endpoint.to_string();
+        rs.secure = secure;
+        rs.transfer_size = n;
+        rs.arn = arn.to_string();
+        rs.transfer_duration = duration;
+        rs.op_type = op_type;
+        if status == *replication::COMPLETED {
+            rs.completed = true;
+        } else if status == *replication::PENDING {
+            rs.pending = true;
+        } else if status == *replication::FAILED {
+            rs.failed = true;
+            rs.err = err;
         }
     }
 }
 
 impl ReplicationStats {
     // GetAll returns replication metrics for all buckets at once.
-    pub fn GetAll(&self) -> HashMap<String, BucketReplicationStats> {
+    pub fn get_all(&self) -> HashMap<String, BucketReplicationStats> {
         let r = self;
         // if r == nil { return map[string]BucketReplicationStats{} }
 
-        let cache = r.RWMutex.read();
+        let cache = r.rw_mutex.read();
 
-        let mut bucketReplicationStats: HashMap<String, BucketReplicationStats> = HashMap::with_capacity(cache.len());
+        let mut bucket_replication_stats: HashMap<String, BucketReplicationStats> = HashMap::with_capacity(cache.len());
         for (k, v) in cache.iter() {
-            bucketReplicationStats.insert(k.clone(), v.Clone());
+            bucket_replication_stats.insert(k.clone(), v.duplicate());
         }
         drop(cache);
-        let keys: Vec<String> = bucketReplicationStats.keys().cloned().collect();
+        let keys: Vec<String> = bucket_replication_stats.keys().cloned().collect();
         for k in keys {
-            let mut v = bucketReplicationStats.get(&k).cloned().unwrap();
-            v.QStat = r.qCache.getBucketStats(&k);
-            bucketReplicationStats.insert(k, v);
+            let mut v = bucket_replication_stats.get(&k).cloned().unwrap();
+            v.q_stat = r.q_cache.get_bucket_stats(&k);
+            bucket_replication_stats.insert(k, v);
         }
 
-        bucketReplicationStats
+        bucket_replication_stats
     }
 
-    pub fn getSRMetricsForNode(&self) -> SRMetricsSummary {
+    pub fn get_sr_metrics_for_node(&self) -> SRMetricsSummary {
         let r = self;
         // if r == nil { return SRMetricsSummary{} }
 
         
         SRMetricsSummary {
-            Uptime: UTCNow().timestamp() - DateTime::<Utc>::from(*r.app.life.boot_time).timestamp(),
-            Queued: r.qCache.getSiteStats(),
-            ActiveWorkers: r.ActiveWorkers(),
-            Metrics: r.srStats.get(&r.app.repl),
-            Proxied: r.pCache.getSiteStats(),
-            ReplicaSize: r.srStats.ReplicaSize.load(Ordering::SeqCst),
-            ReplicaCount: r.srStats.ReplicaCount.load(Ordering::SeqCst),
+            uptime: utc_now().timestamp() - DateTime::<Utc>::from(*r.app.life.boot_time).timestamp(),
+            queued: r.q_cache.get_site_stats(),
+            active_workers: r.active_workers(),
+            metrics: r.sr_stats.get(&r.app.repl),
+            proxied: r.p_cache.get_site_stats(),
+            replica_size: r.sr_stats.replica_size.load(Ordering::SeqCst),
+            replica_count: r.sr_stats.replica_count.load(Ordering::SeqCst),
             ..Default::default()
         }
     }
 
     // Get replication metrics for a bucket from this node since this node came up.
-    pub fn Get(&self, bucket: &str) -> BucketReplicationStats {
+    pub fn get_value(&self, bucket: &str) -> BucketReplicationStats {
         let r = self;
         // if r == nil { return BucketReplicationStats{Stats: make(map[string]*BucketReplicationStat)} }
 
-        let cache = r.RWMutex.read();
+        let cache = r.rw_mutex.read();
 
         match cache.get(bucket) {
-            None => BucketReplicationStats { Stats: HashMap::new(), ..Default::default() },
-            Some(st) => st.Clone(),
+            None => BucketReplicationStats { stats: HashMap::new(), ..Default::default() },
+            Some(st) => st.duplicate(),
         }
     }
 }
 
 // NewReplicationStats initialize in-memory replication statistics
-pub(crate) fn NewReplicationStats(app: &'static AppState, ctx: &Ctx, _objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
+pub(crate) fn new_replication_stats(app: &'static AppState, ctx: &Ctx, _object_api: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
     let rs = ReplicationStats {
         app,
-        Cache: (),
-        mostRecentStats: (),
-        RWMutex: RWMutex::new(HashMap::new()),
-        mostRecentStatsMu: Mutex::new(BucketStatsMap::default()),
+        cache: (),
+        most_recent_stats: (),
+        rw_mutex: RWMutex::new(HashMap::new()),
+        most_recent_stats_mu: Mutex::new(BucketStatsMap::default()),
         wlock: RWMutex::new(()),
-        qCache: newQueueCache(),
-        pCache: newProxyStatsCache(),
-        srStats: Arc::new(newSRStats()),
-        mrfStats: replicationMRFCounters::default(),
-        movingAvgTicker: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
-        wTimer: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
-        qTimer: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
+        q_cache: new_queue_cache(),
+        p_cache: new_proxy_stats_cache(),
+        sr_stats: Arc::new(new_sr_stats()),
+        mrf_stats: ReplicationMRFCounters::default(),
+        moving_avg_ticker: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
+        w_timer: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
+        q_timer: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
 
         workers: Mutex::new(ActiveWorkerStat::default()),
     };
@@ -369,12 +369,12 @@ pub(crate) fn NewReplicationStats(app: &'static AppState, ctx: &Ctx, _objectAPI:
     let (r1, c1) = (rs.clone(), ctx.clone());
     spawn_supervised("replication worker metrics", ctx.to_token(), move || {
         let (rs, ctx) = (r1.clone(), c1.clone());
-        async move { rs.collectWorkerMetrics(&ctx).await }
+        async move { rs.collect_worker_metrics(&ctx).await }
     });
     let (r2, c2) = (rs.clone(), ctx.clone());
     spawn_supervised("replication queue metrics", ctx.to_token(), move || {
         let (rs, ctx) = (r2.clone(), c2.clone());
-        async move { rs.collectQueueMetrics(&ctx).await }
+        async move { rs.collect_queue_metrics(&ctx).await }
     });
     rs
 }

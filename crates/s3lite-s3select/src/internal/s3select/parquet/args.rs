@@ -20,14 +20,14 @@ impl<'de> Deserialize<'de> for ReaderArgs {
 
 impl ReaderArgs {
     // IsEmpty - returns whether reader args is empty or not.
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         !self.unmarshaled
     }
 
     // UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut crate::internal::s3select::xmldecode::Decoder, _start: &crate::internal::s3select::xmldecode::StartElement) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, d: &mut crate::internal::s3select::xmldecode::Decoder, _start: &crate::internal::s3select::xmldecode::StartElement) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML(): a struct without fields, every child element is skipped.
-        d.DecodeStruct(|_, _| Ok(false))?;
+        d.decode_struct(|_, _| Ok(false))?;
 
         self.unmarshaled = true;
         Ok(())

@@ -12,15 +12,15 @@ fn os_info_reads_proc_and_os_release() {
     fx.write("/etc/os-release", &os_release("ubuntu")).write("/proc/uptime", "123.45 99.0\n").write("/proc/stat", "cpu 1 2 3\nbtime 1700000000\n");
     fx.write("/proc/sys/kernel/hostname", "fixture-host\n").write("/proc/sys/kernel/osrelease", "6.1.0-test\n").write("/etc/machine-id", "abc123\n");
     fx.mkdir("/proc/1").mkdir("/proc/22").mkdir("/proc/self");
-    let o = block_on(GetOSInfo(&(), "n:9000"));
-    assert_eq!(o.NodeCommon.Addr, "n:9000");
-    let i = &o.Info;
-    assert_eq!((i.Hostname.as_str(), i.Uptime, i.BootTime, i.Procs), ("fixture-host", 123, 1_700_000_000, 2));
-    assert_eq!((i.Platform.as_str(), i.PlatformFamily.as_str(), i.PlatformVersion.as_str(), i.KernelVersion.as_str()), ("ubuntu", "debian", "12", "6.1.0-test"));
-    assert_eq!((i.OS.as_str(), i.HostID.as_str()), ("linux", "abc123"));
-    assert!(!i.KernelArch.is_empty());
+    let o = block_on(get_os_info(&(), "n:9000"));
+    assert_eq!(o.node_common.addr, "n:9000");
+    let i = &o.info;
+    assert_eq!((i.hostname.as_str(), i.uptime, i.boot_time, i.procs), ("fixture-host", 123, 1_700_000_000, 2));
+    assert_eq!((i.platform.as_str(), i.platform_family.as_str(), i.platform_version.as_str(), i.kernel_version.as_str()), ("ubuntu", "debian", "12", "6.1.0-test"));
+    assert_eq!((i.os.as_str(), i.host_id.as_str()), ("linux", "abc123"));
+    assert!(!i.kernel_arch.is_empty());
     fx.write("/sys/class/dmi/id/product_uuid", "uuid-1\n");
-    assert_eq!(block_on(GetOSInfo(&(), "n")).Info.HostID, "uuid-1");
+    assert_eq!(block_on(get_os_info(&(), "n")).info.host_id, "uuid-1");
 }
 
 #[test]
@@ -38,15 +38,15 @@ fn platform_families() {
     ];
     for (id, family) in families {
         fx.write("/etc/os-release", &os_release(id));
-        let o = block_on(GetOSInfo(&(), "n"));
-        assert_eq!((o.Info.Platform.as_str(), o.Info.PlatformFamily.as_str()), (id, family));
+        let o = block_on(get_os_info(&(), "n"));
+        assert_eq!((o.info.platform.as_str(), o.info.platform_family.as_str()), (id, family));
     }
     fx.remove("/etc/os-release");
-    let o = block_on(GetOSInfo(&(), "n"));
-    assert_eq!((o.Info.Platform.as_str(), o.Info.PlatformFamily.as_str(), o.Info.Hostname.as_str()), ("", "", ""));
+    let o = block_on(get_os_info(&(), "n"));
+    assert_eq!((o.info.platform.as_str(), o.info.platform_family.as_str(), o.info.hostname.as_str()), ("", "", ""));
     fx.write("/.dockerenv", "");
-    let o = block_on(GetOSInfo(&(), "n"));
-    assert_eq!((o.Info.VirtualizationSystem.as_str(), o.Info.VirtualizationRole.as_str()), ("docker", "guest"));
+    let o = block_on(get_os_info(&(), "n"));
+    assert_eq!((o.info.virtualization_system.as_str(), o.info.virtualization_role.as_str()), ("docker", "guest"));
 }
 
 const MEMINFO: &str = "MemTotal:       1000 kB\nMemFree:         100 kB\nMemAvailable:    400 kB\nBuffers:          50 kB\nCached:          200 kB\nSReclaimable:     30 kB\nShmem:            20 kB\nSwapTotal:       500 kB\nSwapFree:        400 kB\nGarbage line\nBroken: x kB\n";
@@ -55,30 +55,30 @@ const MEMINFO: &str = "MemTotal:       1000 kB\nMemFree:         100 kB\nMemAvai
 fn memory_info_from_proc_meminfo() {
     let fx = Fixture::new("meminfo");
     fx.write("/proc/meminfo", MEMINFO);
-    let m = block_on(GetMemInfo(&(), "n"));
-    assert!(m.NodeCommon.Error.is_empty());
-    assert_eq!((m.Total, m.Free, m.Available, m.Buffers, m.Cache, m.Shared), (1_024_000, 102_400, 409_600, 51_200, 204_800, 20_480));
-    assert_eq!((m.SwapSpaceTotal, m.SwapSpaceFree), (512_000, 409_600));
-    assert_eq!(m.Used, 1_024_000 - 102_400 - 51_200 - (204_800 + 30_720));
-    assert_eq!(m.Limit, m.Total);
+    let m = block_on(get_mem_info(&(), "n"));
+    assert!(m.node_common.error.is_empty());
+    assert_eq!((m.total, m.free, m.available, m.buffers, m.cache, m.shared), (1_024_000, 102_400, 409_600, 51_200, 204_800, 20_480));
+    assert_eq!((m.swap_space_total, m.swap_space_free), (512_000, 409_600));
+    assert_eq!(m.used, 1_024_000 - 102_400 - 51_200 - (204_800 + 30_720));
+    assert_eq!(m.limit, m.total);
     // without MemAvailable the figure is derived
     fx.write("/proc/meminfo", &MEMINFO.replace("MemAvailable:    400 kB\n", ""));
-    assert_eq!(block_on(GetMemInfo(&(), "n")).Available, 102_400 + 51_200 + 204_800 + 30_720);
+    assert_eq!(block_on(get_mem_info(&(), "n")).available, 102_400 + 51_200 + 204_800 + 30_720);
 }
 
 #[test]
 fn the_cgroup_limit_replaces_the_total_when_smaller() {
     let fx = Fixture::new("cgroup");
     fx.write("/proc/meminfo", MEMINFO).write("/sys/fs/cgroup/memory.max", "500000\n");
-    assert_eq!(block_on(GetMemInfo(&(), "n")).Limit, 500_000);
+    assert_eq!(block_on(get_mem_info(&(), "n")).limit, 500_000);
     fx.write("/sys/fs/cgroup/memory.max", "max\n");
-    assert_eq!(block_on(GetMemInfo(&(), "n")).Limit, 1_024_000);
+    assert_eq!(block_on(get_mem_info(&(), "n")).limit, 1_024_000);
     fx.write("/sys/fs/cgroup/memory.max", "99999999999\n");
-    assert_eq!(block_on(GetMemInfo(&(), "n")).Limit, 1_024_000);
+    assert_eq!(block_on(get_mem_info(&(), "n")).limit, 1_024_000);
     fx.remove("/sys/fs/cgroup/memory.max").write("/sys/fs/cgroup/memory/memory.limit_in_bytes", "4096\n");
-    assert_eq!(block_on(GetMemInfo(&(), "n")).Limit, 4096);
+    assert_eq!(block_on(get_mem_info(&(), "n")).limit, 4096);
     fx.remove("/proc/meminfo");
-    let m = block_on(GetMemInfo(&(), "n"));
-    assert!(!m.NodeCommon.Error.is_empty());
-    assert_eq!(m.Total, 0);
+    let m = block_on(get_mem_info(&(), "n"));
+    assert!(!m.node_common.error.is_empty());
+    assert_eq!(m.total, 0);
 }

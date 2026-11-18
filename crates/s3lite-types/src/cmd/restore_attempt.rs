@@ -11,82 +11,83 @@ use crate::internal::bucket::lifecycle;
 // The version that POST marks ongoing names the native restore attempt that
 // owns the marker. Clients cannot set it: requests with reserved metadata are
 // refused, and it is never extracted from headers.
-pub const restoreAttemptKey: &str = concatcp!(ReservedMetadataPrefixLower, "restore-attempt");
+pub const RESTORE_ATTEMPT_KEY: &str = concatcp!(RESERVED_METADATA_PREFIX_LOWER, "restore-attempt");
 
 // restoreTakeoverWait bounds how long a POST waits for the restore lock
 // of its version. A running restore holds it for its whole run.
-pub const restoreTakeoverWait: Duration = Duration::from_secs(2);
+pub const RESTORE_TAKEOVER_WAIT: Duration = Duration::from_secs(2);
 // restoreResetAttemptTimeout bounds the synchronous cleanup attempt made
 // after a restore fails. A caller whose context has ended must not wait for
 // another object operation to release the restore lock; the recovery loop
 // below retries the cleanup after this attempt gives up.
-pub const restoreResetAttemptTimeout: Duration = Duration::from_millis(100);
+pub const RESTORE_RESET_ATTEMPT_TIMEOUT: Duration = Duration::from_millis(100);
 // restoreCleanupTimeout bounds each status reset and convergence pass.
-pub const restoreCleanupTimeout: Duration = Duration::from_secs(60);
+pub const RESTORE_CLEANUP_TIMEOUT: Duration = Duration::from_secs(60);
 
 // restoreRecoveryDelays are the in-memory retries that clear the ongoing
 // marker of a restore that failed before it could clear the marker itself.
 // A restart loses them; a later POST then takes the marker over.
-pub static restoreRecoveryDelays: LazyLock<Vec<Duration>> = LazyLock::new(|| {
+pub static RESTORE_RECOVERY_DELAYS: LazyLock<Vec<Duration>> = LazyLock::new(|| {
     vec![Duration::ZERO, Duration::from_millis(100), Duration::from_secs(1), Duration::from_secs(5), Duration::from_secs(30), Duration::from_secs(2 * 60)]
 });
 
 // restoreResetError marks a failed restore that may have left its ongoing
 // marker behind. The pools layer hands it to recoverRestoreStatus.
 #[derive(Debug)]
-pub struct restoreResetError {
+pub struct RestoreResetError {
     pub error: Error,
 }
 
-impl restoreResetError {
-    pub fn Unwrap(&self) -> &Error {
+impl RestoreResetError {
+    pub fn unwrap(&self) -> &Error {
         &self.error
     }
 }
 
-impl std::fmt::Display for restoreResetError {
+impl std::fmt::Display for RestoreResetError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.error)
     }
 }
 
-impl std::error::Error for restoreResetError {}
+impl std::error::Error for RestoreResetError {}
 
 // restoreVersionID is the explicit version ID of a resolved restore target.
-pub fn restoreVersionID(versionID: &str) -> String {
-    if versionID == "" {
-        return nullVersionID.to_string();
+pub fn restore_version_id(version_id: &str) -> String {
+    if version_id == "" {
+        return NULL_VERSION_ID.to_string();
     }
-    versionID.to_string()
+    version_id.to_string()
 }
 
 // restoreAttempt identifies one native restore of one stored version.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct restoreAttempt {
+#[serde(rename = "restoreAttempt")]
+pub struct RestoreAttempt {
     #[serde(rename = "id")]
-    pub ID: String,
+    pub id: String,
     #[serde(rename = "v")]
-    pub VersionID: String, // "null" for the null version
+    pub version_id: String, // "null" for the null version
     #[serde(rename = "e")]
-    pub ETag: String,
+    pub e_tag: String,
     #[serde(rename = "s")]
-    pub Size: i64,
+    pub size: i64,
     #[serde(rename = "m")]
-    pub ModTime: Timestamp,
+    pub mod_time: Timestamp,
 }
 
-pub fn newRestoreAttempt(oi: &ObjectInfo) -> restoreAttempt {
-    restoreAttempt {
-        ID: mustGetUUID(),
-        VersionID: restoreVersionID(&oi.VersionID),
-        ETag: oi.ETag.clone(),
-        Size: oi.Size,
-        ModTime: oi.ModTime,
+pub fn new_restore_attempt(oi: &ObjectInfo) -> RestoreAttempt {
+    RestoreAttempt {
+        id: must_get_uuid(),
+        version_id: restore_version_id(&oi.version_id),
+        e_tag: oi.e_tag.clone(),
+        size: oi.size,
+        mod_time: oi.mod_time,
     }
 }
 
-impl restoreAttempt {
-    pub fn String(&self) -> String {
+impl RestoreAttempt {
+    pub fn string(&self) -> String {
         let a = self;
         let b = serde_json::to_vec(a).unwrap_or_default();
         String::from_utf8_lossy(&b).to_string()
@@ -96,15 +97,15 @@ impl restoreAttempt {
     // A replacement under the same version ID differs in ETag, size or ModTime.
     pub fn targets(&self, oi: &ObjectInfo) -> bool {
         let a = self;
-        !oi.DeleteMarker && restoreVersionID(&oi.VersionID) == a.VersionID &&
-            oi.ETag == a.ETag && oi.Size == a.Size && oi.ModTime == a.ModTime &&
-            oi.TransitionedObject.Status == lifecycle::TransitionComplete
+        !oi.delete_marker && restore_version_id(&oi.version_id) == a.version_id &&
+            oi.e_tag == a.e_tag && oi.size == a.size && oi.mod_time == a.mod_time &&
+            oi.transitioned_object.status == lifecycle::TRANSITION_COMPLETE
     }
 
     // owns reports whether the version is ongoing under this attempt.
     pub fn owns(&self, oi: &ObjectInfo) -> bool {
         let a = self;
-        a.targets(oi) && oi.RestoreOngoing && oi.UserDefined.get(restoreAttemptKey).cloned().unwrap_or_default() == a.ID
+        a.targets(oi) && oi.restore_ongoing && oi.user_defined.get(RESTORE_ATTEMPT_KEY).cloned().unwrap_or_default() == a.id
     }
 }
 

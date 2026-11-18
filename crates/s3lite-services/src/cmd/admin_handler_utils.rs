@@ -30,210 +30,210 @@ impl IntoAdminActions for &[policy::AdminAction] {
 
 pub use s3lite_types::reloc::usage::AdminError;
 
-pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
+pub fn to_admin_api_err(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
     let err: &Error = err.borrow();
     // (err == nil case is unrepresentable here; see toAdminAPIErrOpt)
-    let apiErr: APIError;
+    let api_err: APIError;
     if let Some(e) = s3lite_errkit::find::<_, policy::Error>(&err) {
-        apiErr = APIError {
-            Code: "XMinioMalformedIAMPolicy".to_string(),
-            Description: e.Error(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioMalformedIAMPolicy".to_string(),
+            description: e.error(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if let Some(e) = s3lite_errkit::find::<_, config::ErrConfigNotFound>(&err) {
-        apiErr = APIError {
-            Code: "XMinioConfigNotFoundError".to_string(),
-            Description: e.Error(),
-            HTTPStatusCode: http_status(::http::StatusCode::NOT_FOUND),
+        api_err = APIError {
+            code: "XMinioConfigNotFoundError".to_string(),
+            description: e.error(),
+            http_status_code: http_status(::http::StatusCode::NOT_FOUND),
             ..Default::default()
         };
     } else if let Some(e) = s3lite_errkit::find::<_, config::ErrConfigGeneric>(&err) {
-        apiErr = APIError {
-            Code: "XMinioConfigError".to_string(),
-            Description: e.Error(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioConfigError".to_string(),
+            description: e.error(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if let Some(e) = s3lite_errkit::find::<_, AdminError>(&err) {
-        apiErr = APIError {
-            Code: e.Code.clone(),
-            Description: e.Message.clone(),
-            HTTPStatusCode: e.StatusCode,
+        api_err = APIError {
+            code: e.code.clone(),
+            description: e.message.clone(),
+            http_status_code: e.status_code,
             ..Default::default()
         };
     } else if let Some(e) = s3lite_errkit::find::<_, SRError>(&err) {
-        apiErr = errorCodes.ToAPIErrWithErr(e.Code, e.Cause.as_deref());
-    } else if let Some(e) = s3lite_errkit::find::<_, decomError>(&err) {
-        apiErr = APIError {
-            Code: "XMinioDecommissionNotAllowed".to_string(),
-            Description: e.Err.clone(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = ERROR_CODES.to_api_err_with_err(e.code, e.cause.as_deref());
+    } else if let Some(e) = s3lite_errkit::find::<_, DecomError>(&err) {
+        api_err = APIError {
+            code: "XMinioDecommissionNotAllowed".to_string(),
+            description: e.err.clone(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::TooManyPolicies) {
-        apiErr = APIError {
-            Code: "XMinioAdminInvalidRequest".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioAdminInvalidRequest".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &PoolOpError::DecommissionAlreadyRunning) {
-        apiErr = APIError {
-            Code: "XMinioDecommissionNotAllowed".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioDecommissionNotAllowed".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &PoolOpError::DecommissionComplete) {
-        apiErr = APIError {
-            Code: "XMinioDecommissionNotAllowed".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioDecommissionNotAllowed".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &PoolOpError::DecommissionRebalanceAlreadyRunning) {
-        apiErr = APIError {
-            Code: "XMinioDecommissionNotAllowed".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioDecommissionNotAllowed".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &PoolOpError::RebalanceDecommissionAlreadyRunning) {
-        apiErr = APIError {
-            Code: "XMinioRebalanceNotAllowed".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioRebalanceNotAllowed".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-        apiErr = APIError {
-            Code: "XMinioConfigError".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::NOT_FOUND),
+        api_err = APIError {
+            code: "XMinioConfigError".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::NOT_FOUND),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::IAMActionNotAllowed) {
-        apiErr = APIError {
-            Code: "XMinioIAMActionNotAllowed".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::FORBIDDEN),
+        api_err = APIError {
+            code: "XMinioIAMActionNotAllowed".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::FORBIDDEN),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::IAMServiceAccountNotAllowed) {
-        apiErr = APIError {
-            Code: "XMinioIAMServiceAccountNotAllowed".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioIAMServiceAccountNotAllowed".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::IAMNotInitialized) {
-        apiErr = APIError {
-            Code: "XMinioIAMNotInitialized".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::SERVICE_UNAVAILABLE),
+        api_err = APIError {
+            code: "XMinioIAMNotInitialized".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::SERVICE_UNAVAILABLE),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::PolicyInUse) {
-        apiErr = APIError {
-            Code: "XMinioIAMPolicyInUse".to_string(),
-            Description: "The policy cannot be removed, as it is in use".to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioIAMPolicyInUse".to_string(),
+            description: "The policy cannot be removed, as it is in use".to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::SessionPolicyTooLarge) {
-        apiErr = APIError {
-            Code: "XMinioIAMServiceAccountSessionPolicyTooLarge".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioIAMServiceAccountSessionPolicyTooLarge".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
-    } else if s3lite_errkit::has(&err, &kes::ErrKeyExists) {
-        apiErr = APIError {
-            Code: "XMinioKMSKeyExists".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::CONFLICT),
+    } else if s3lite_errkit::has(&err, &kes::ERR_KEY_EXISTS) {
+        api_err = APIError {
+            code: "XMinioKMSKeyExists".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::CONFLICT),
             ..Default::default()
         };
 
     // Tier admin API errors
     } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::NameEmpty) {
-        apiErr = APIError {
-            Code: "XMinioAdminTierNameEmpty".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioAdminTierNameEmpty".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::InvalidConfig) {
-        apiErr = APIError {
-            Code: "XMinioAdminTierInvalidConfig".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioAdminTierInvalidConfig".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::InvalidConfigVersion) {
-        apiErr = APIError {
-            Code: "XMinioAdminTierInvalidConfigVersion".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioAdminTierInvalidConfigVersion".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::TypeUnsupported) {
-        apiErr = APIError {
-            Code: "XMinioAdminTierTypeUnsupported".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+        api_err = APIError {
+            code: "XMinioAdminTierTypeUnsupported".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
-    } else if errIsTierPermError(err) {
-        apiErr = APIError {
-            Code: "XMinioAdminTierInsufficientPermissions".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+    } else if err_is_tier_perm_error(err) {
+        api_err = APIError {
+            code: "XMinioAdminTierInsufficientPermissions".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
-    } else if s3lite_errkit::has(&err, &*errTierInvalidConfig) {
-        apiErr = APIError {
-            Code: "XMinioAdminTierInvalidConfig".to_string(),
-            Description: err.to_string(),
-            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
+    } else if s3lite_errkit::has(&err, &*ERR_TIER_INVALID_CONFIG) {
+        api_err = APIError {
+            code: "XMinioAdminTierInvalidConfig".to_string(),
+            description: err.to_string(),
+            http_status_code: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else {
-        apiErr = errorCodes.ToAPIErrWithErr(toAdminAPIErrCode(ctx, err), Some(err));
+        api_err = ERROR_CODES.to_api_err_with_err(to_admin_api_err_code(ctx, err), Some(err));
     }
-    apiErr
+    api_err
 }
 
 // toAdminAPIErrCode - converts ErasureError::WriteQuorum error to admin API
 // specific error.
-pub(crate) fn toAdminAPIErrCode(ctx: &Ctx, err: &Error) -> APIErrorCode {
+pub(crate) fn to_admin_api_err_code(ctx: &Ctx, err: &Error) -> APIErrorCode {
     if s3lite_errkit::has(err, &ErasureError::WriteQuorum) {
-        return ErrAdminConfigNoQuorum;
+        return ERR_ADMIN_CONFIG_NO_QUORUM;
     }
-    toAPIErrorCode(ctx, err)
+    to_api_error_code(ctx, err)
 }
 
 // wraps export error for more context
-pub fn exportError(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn export_error(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity.is_empty() {
-        return toAPIError(ctx, anyhow!("error exporting {fname} with: {err}"));
+        return to_api_error(ctx, anyhow!("error exporting {fname} with: {err}"));
     }
-    toAPIError(ctx, anyhow!("error exporting {entity} from {fname} with: {err}"))
+    to_api_error(ctx, anyhow!("error exporting {entity} from {fname} with: {err}"))
 }
 
 // wraps import error for more context
-pub fn importError(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn import_error(ctx: &Ctx, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity.is_empty() {
-        return toAPIError(ctx, anyhow!("error importing {fname} with: {err}"));
+        return to_api_error(ctx, anyhow!("error importing {fname} with: {err}"));
     }
-    toAPIError(ctx, anyhow!("error importing {entity} from {fname} with: {err}"))
+    to_api_error(ctx, anyhow!("error importing {entity} from {fname} with: {err}"))
 }
 
 // wraps import error for more context
-pub fn importErrorWithAPIErr(_ctx: &Ctx, apiErr: APIErrorCode, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
+pub fn import_error_with_api_err(_ctx: &Ctx, api_err: APIErrorCode, err: impl std::fmt::Display, fname: &str, entity: &str) -> APIError {
     if entity.is_empty() {
-        return errorCodes.ToAPIErrWithErr(apiErr, Some(&anyhow!("error importing {fname} with: {err}")));
+        return ERROR_CODES.to_api_err_with_err(api_err, Some(&anyhow!("error importing {fname} with: {err}")));
     }
-    errorCodes.ToAPIErrWithErr(apiErr, Some(&anyhow!("error importing {entity} from {fname} with: {err}")))
+    ERROR_CODES.to_api_err_with_err(api_err, Some(&anyhow!("error importing {entity} from {fname} with: {err}")))
 }

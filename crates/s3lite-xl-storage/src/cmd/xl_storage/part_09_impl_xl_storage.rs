@@ -5,35 +5,35 @@ use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use super::*;
 
-impl xlStorage {
+impl XlStorage {
 
     // CheckParts check if path has necessary parts available.
-    pub async fn CheckParts(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn check_parts(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         let s = self;
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
-        checkPathLength(&pathJoin(&[&volumeDir, path]))?;
+        check_path_length(&path_join(&[&volume_dir, path]))?;
 
         // Already-persisted metadata can carry this even though the boundary now
         // refuses it, so the check belongs here too, not only at the wire edge.
-        if fi.HasNegativePartSize() {
+        if fi.has_negative_part_size() {
             return Err(StorageError::FileCorrupt.into());
         }
 
         let mut resp = CheckPartsResp {
             // By default, all results have an unknown status
-            Results: vec![0; fi.Parts.len()],
+            results: vec![0; fi.parts.len()],
         };
 
-        for (i, part) in fi.Parts.iter().enumerate() {
-            resp.Results[i] = withDeadlineBorrowed(ctx, s.host.drive_max_timeout(), |_ctx| async {
-                Ok(s.checkPart(&PartCheck {
-                    volumeDir: &volumeDir,
+        for (i, part) in fi.parts.iter().enumerate() {
+            resp.results[i] = with_deadline_borrowed(ctx, s.host.drive_max_timeout(), |_ctx| async {
+                Ok(s.check_part(&PartCheck {
+                    volume_dir: &volume_dir,
                     path,
-                    dataDir: &fi.DataDir,
-                    partNum: part.Number as isize,
-                    expectedSize: fi.Erasure.ShardFileSize(part.Size),
-                    skipAccessCheck: s.skipAccessChecks(volume),
+                    data_dir: &fi.data_dir,
+                    part_num: part.number as isize,
+                    expected_size: fi.erasure.shard_file_size(part.size),
+                    skip_access_check: s.skip_access_checks(volume),
                 }))
             }).await?;
         }
@@ -46,21 +46,21 @@ impl xlStorage {
     // move up the tree, deleting empty parent directories until it finds one
     // with files in it. Returns nil for a non-empty directory even when
     // recursive is set to false.
-    pub(crate) async fn deleteFile(&self, basePath: &str, deletePath: &str, recursive: bool, immediate: bool) -> Result<()> {
+    pub(crate) async fn delete_file(&self, base_path: &str, delete_path: &str, recursive: bool, immediate: bool) -> Result<()> {
         let s = self;
-        if basePath == "" || deletePath == "" {
+        if base_path == "" || delete_path == "" {
             return Ok(());
         }
 
-        let bp = pathx::clean(basePath); // do not override basepath / or deletePath /
-        let dp = pathx::clean(deletePath);
+        let bp = pathx::clean(base_path); // do not override basepath / or deletePath /
+        let dp = pathx::clean(delete_path);
         if !dp.starts_with(&bp) || dp == bp {
             return Ok(());
         }
 
-        let r = if recursive { s.moveToTrash(deletePath, true, immediate).await } else { Remove(&*s.host, deletePath) };
+        let r = if recursive { s.move_to_trash(delete_path, true, immediate).await } else { remove_entries(&*s.host, delete_path) };
         if let Err(err) = r {
-            return deleteFileError(err, deletePath);
+            return delete_file_error(err, delete_path);
         }
 
         // Delete parent directory obviously not recursively. Errors for
@@ -68,7 +68,7 @@ impl xlStorage {
         // removes only an empty directory: a concurrent writer can have
         // replaced the parent with a file, for example the xl.meta of an
         // object whose name is that parent path, and it must stay.
-        let _ = Box::pin(s.deleteFile(basePath, &(pathx::dir(&pathx::clean(deletePath)) + SlashSeparator), false, false)).await;
+        let _ = Box::pin(s.delete_file(base_path, &(pathx::dir(&pathx::clean(delete_path)) + SLASH_SEPARATOR), false, false)).await;
 
         Ok(())
     }
@@ -78,50 +78,50 @@ impl xlStorage {
     // parents, if you need empty parent delete support
     // please use Delete() instead. This API is meant as
     // an optimization for Multipart operations.
-    pub async fn DeleteBulk(&self, _ctx: &Ctx, volume: &str, paths: Vec<String>) -> Result<()> {
+    pub async fn delete_bulk(&self, _ctx: &Ctx, volume: &str, paths: Vec<String>) -> Result<()> {
         let s = self;
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        s.checkVolumeAccess(volume, &volumeDir, StorageError::VolumeAccessDenied)?;
+        s.check_volume_access(volume, &volume_dir, StorageError::VolumeAccessDenied)?;
 
         for fp in paths.iter() {
             // Following code is needed so that we retain SlashSeparator suffix if any in
             // path argument.
-            let filePath = pathJoin(&[&volumeDir, fp]);
-            checkPathLength(&filePath)?;
+            let file_path = path_join(&[&volume_dir, fp]);
+            check_path_length(&file_path)?;
 
-            s.moveToTrash(&filePath, false, false).await?;
+            s.move_to_trash(&file_path, false, false).await?;
         }
 
         Ok(())
     }
 
     // Delete - delete a file at path.
-    pub async fn Delete(&self, _ctx: &Ctx, volume: &str, path: &str, deleteOpts: DeleteOptions) -> Result<()> {
+    pub async fn delete(&self, _ctx: &Ctx, volume: &str, path: &str, delete_opts: DeleteOptions) -> Result<()> {
         let s = self;
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        s.checkVolumeAccess(volume, &volumeDir, StorageError::VolumeAccessDenied)?;
+        s.check_volume_access(volume, &volume_dir, StorageError::VolumeAccessDenied)?;
 
         // Following code is needed so that we retain SlashSeparator suffix if any in
         // path argument.
-        let filePath = pathJoin(&[&volumeDir, path]);
-        checkPathLength(&filePath)?;
+        let file_path = path_join(&[&volume_dir, path]);
+        check_path_length(&file_path)?;
 
         // Delete file and delete parent directory as well if it's empty.
-        s.deleteFile(&volumeDir, &filePath, deleteOpts.Recursive, deleteOpts.Immediate).await
+        s.delete_file(&volume_dir, &file_path, delete_opts.recursive, delete_opts.immediate).await
     }
 }
 
 /// deleteFileError is the outcome of deleteFile for a failed removal: a non-empty directory or a missing file is not an
 /// error (a non-empty directory with a trailing slash means an empty prefix), anything else maps to a storage error.
-fn deleteFileError(err: Error, deletePath: &str) -> Result<()> {
-    if isSysErrNotEmpty(&err) {
+fn delete_file_error(err: Error, delete_path: &str) -> Result<()> {
+    if is_sys_err_not_empty(&err) {
         // if object is a directory, but if its not empty
         // return FileNotFound to indicate its an empty prefix.
-        if HasSuffix(deletePath, SlashSeparator) {
+        if has_suffix(delete_path, SLASH_SEPARATOR) {
             return Err(StorageError::FileNotFound.into());
         }
         // Ignore errors if the directory is not empty. The server relies on
@@ -129,21 +129,21 @@ fn deleteFileError(err: Error, deletePath: &str) -> Result<()> {
         // error on parent directories.
         return Ok(());
     }
-    if osIsNotExist(&err) || s3lite_errkit::has(&err, &StorageError::FileNotFound) {
+    if os_is_not_exist(&err) || s3lite_errkit::has(&err, &StorageError::FileNotFound) {
         return Ok(());
     }
-    if osIsPermission(&err) {
+    if os_is_permission(&err) {
         return Err(StorageError::FileAccessDenied.into());
     }
-    if isSysErrIO(&err) {
+    if is_sys_err_io(&err) {
         return Err(StorageError::FaultyDisk.into());
     }
     Err(err)
 }
 
-impl xlStorage {
+impl XlStorage {
     /// Volumes below the system directory skip the access checks.
-    pub fn skipAccessChecks(&self, volume: &str) -> bool {
+    pub fn skip_access_checks(&self, volume: &str) -> bool {
         self.sys.is_meta_bucket(volume)
     }
 }

@@ -10,35 +10,35 @@ use std::sync::LazyLock;
 
 // minBufferSize is the minimum buffer size.
 // Buffers below this is not reused.
-pub const minBufferSize: usize = 1 << 10;
+pub const MIN_BUFFER_SIZE: usize = 1 << 10;
 
 // defaultBufferSize is the default buffer allocation size.
-pub const defaultBufferSize: usize = 4 << 10;
+pub const DEFAULT_BUFFER_SIZE: usize = 4 << 10;
 
 // maxBufferSize is the maximum buffer size.
 // Buffers larger than this is not reused.
-pub const maxBufferSize: usize = 96 << 10;
+pub const MAX_BUFFER_SIZE: usize = 96 << 10;
 
 // This is the assumed size of bigger buffers and allocation size.
-pub const biggerBufMin: usize = 32 << 10;
+pub const BIGGER_BUF_MIN: usize = 32 << 10;
 
 // This is the maximum size of bigger buffers.
-pub const biggerBufMax: usize = maxBufferSize;
+pub const BIGGER_BUF_MAX: usize = MAX_BUFFER_SIZE;
 
-pub(crate) static internalByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
+pub(crate) static INTERNAL_BYTE_BUFFER: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
-        New: Some(Box::new(|| {
-            let m: Vec<u8> = Vec::with_capacity(defaultBufferSize);
+        new: Some(Box::new(|| {
+            let m: Vec<u8> = Vec::with_capacity(DEFAULT_BUFFER_SIZE);
             m
         })),
         ..Default::default()
     }
 });
 
-pub(crate) static internal32KByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
+pub(crate) static INTERNAL32_K_BYTE_BUFFER: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
-        New: Some(Box::new(|| {
-            let m: Vec<u8> = Vec::with_capacity(biggerBufMin);
+        new: Some(Box::new(|| {
+            let m: Vec<u8> = Vec::with_capacity(BIGGER_BUF_MIN);
             m
         })),
         ..Default::default()
@@ -47,41 +47,41 @@ pub(crate) static internal32KByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLo
 
 // GetByteBuffer returns a length 0 byte buffer (there is no minimum size). The Go package-level func variable that
 // could replace it is not used by any caller, so the function is the pool itself.
-pub fn GetByteBuffer() -> Vec<u8> {
-    let mut b = internalByteBuffer.Get();
+pub fn get_byte_buffer() -> Vec<u8> {
+    let mut b = INTERNAL_BYTE_BUFFER.get_value();
     b.clear();
     b
 }
 
 // GetByteBufferCap returns a length 0 byte buffer with at least the given capacity.
-pub fn GetByteBufferCap(wantSz: usize) -> Vec<u8> {
-    if wantSz < defaultBufferSize {
-        let mut b = GetByteBuffer();
+pub fn get_byte_buffer_cap(want_sz: usize) -> Vec<u8> {
+    if want_sz < DEFAULT_BUFFER_SIZE {
+        let mut b = get_byte_buffer();
         b.clear();
-        if b.capacity() >= wantSz {
+        if b.capacity() >= want_sz {
             return b;
         }
-        PutByteBuffer(b);
+        put_byte_buffer(b);
     }
-    if wantSz <= maxBufferSize {
-        let mut b = internal32KByteBuffer.Get();
-        if b.capacity() >= wantSz {
+    if want_sz <= MAX_BUFFER_SIZE {
+        let mut b = INTERNAL32_K_BYTE_BUFFER.get_value();
+        if b.capacity() >= want_sz {
             b.clear();
             return b;
         }
-        internal32KByteBuffer.Put(b);
+        INTERNAL32_K_BYTE_BUFFER.put(b);
     }
-    Vec::with_capacity(wantSz)
+    Vec::with_capacity(want_sz)
 }
 
 // PutByteBuffer is for returning byte buffers (see GetByteBuffer).
 // Buffers smaller than minBufferSize or at least biggerBufMax are dropped.
-pub fn PutByteBuffer(b: Vec<u8>) {
-    if b.capacity() >= biggerBufMin && b.capacity() < biggerBufMax {
-        internal32KByteBuffer.Put(b);
+pub fn put_byte_buffer(b: Vec<u8>) {
+    if b.capacity() >= BIGGER_BUF_MIN && b.capacity() < BIGGER_BUF_MAX {
+        INTERNAL32_K_BYTE_BUFFER.put(b);
         return;
     }
-    if b.capacity() >= minBufferSize && b.capacity() < biggerBufMin {
-        internalByteBuffer.Put(b);
+    if b.capacity() >= MIN_BUFFER_SIZE && b.capacity() < BIGGER_BUF_MIN {
+        INTERNAL_BYTE_BUFFER.put(b);
     }
 }

@@ -124,22 +124,22 @@ pub fn s3_escape(s: &str) -> String {
 }
 
 /// url.QueryUnescape.
-pub fn QueryUnescape(s: &str) -> Result<String> {
+pub fn query_unescape(s: &str) -> Result<String> {
     Ok(unescape(s, Mode::Query)?)
 }
 
 /// url.PathUnescape.
-pub fn PathUnescape(s: &str) -> Result<String> {
+pub fn path_unescape(s: &str) -> Result<String> {
     Ok(unescape(s, Mode::Segment)?)
 }
 
 /// url.QueryEscape.
-pub fn QueryEscape(s: &str) -> String {
+pub fn query_escape(s: &str) -> String {
     s3_escape(s)
 }
 
 /// url.PathEscape.
-pub fn PathEscape(s: &str) -> String {
+pub fn path_escape(s: &str) -> String {
     escape(s, Mode::Segment)
 }
 
@@ -151,15 +151,15 @@ mod tests {
     fn query_escape_matches_go() {
         assert_eq!(s3_escape("a b/c?d=e&f~g-h_i.j*"), "a+b%2Fc%3Fd%3De%26f~g-h_i.j%2A");
         assert_eq!(s3_escape("\u{e9}"), "%C3%A9");
-        assert_eq!(PathEscape("a b/c?d=e&f$+:@"), "a%20b%2Fc%3Fd=e&f$+:@");
+        assert_eq!(path_escape("a b/c?d=e&f$+:@"), "a%20b%2Fc%3Fd=e&f$+:@");
     }
 
     #[test]
     fn unescape_is_strict() {
-        assert_eq!(QueryUnescape("a%20b+c%2F").unwrap(), "a b c/");
-        assert_eq!(PathUnescape("a%20b+c%2f").unwrap(), "a b+c/");
-        assert_eq!(PathUnescape("100%").unwrap_err().to_string(), "invalid URL escape \"%\"");
-        assert_eq!(QueryUnescape("ab%g1cd").unwrap_err().to_string(), "invalid URL escape \"%g1\"");
+        assert_eq!(query_unescape("a%20b+c%2F").unwrap(), "a b c/");
+        assert_eq!(path_unescape("a%20b+c%2f").unwrap(), "a b+c/");
+        assert_eq!(path_unescape("100%").unwrap_err().to_string(), "invalid URL escape \"%\"");
+        assert_eq!(query_unescape("ab%g1cd").unwrap_err().to_string(), "invalid URL escape \"%g1\"");
         assert!(unescape("a b", Mode::Host).is_err());
     }
 }

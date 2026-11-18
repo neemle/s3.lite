@@ -11,10 +11,10 @@ use crate::internal::config::policy::plugin as polplugin;
 
 
 // Some standard object extensions which we strictly dis-allow for compression.
-pub(crate) static standardExcludeCompressExtensions: LazyLock<Vec<String>> = LazyLock::new(|| [".gz", ".bz2", ".rar", ".zip", ".7z", ".xz", ".mp4", ".mkv", ".mov", ".jpg", ".png", ".gif"].iter().map(std::string::ToString::to_string).collect());
+pub(crate) static STANDARD_EXCLUDE_COMPRESS_EXTENSIONS: LazyLock<Vec<String>> = LazyLock::new(|| [".gz", ".bz2", ".rar", ".zip", ".7z", ".xz", ".mp4", ".mkv", ".mov", ".jpg", ".png", ".gif"].iter().map(std::string::ToString::to_string).collect());
 
 // Some standard content-types which we strictly dis-allow for compression.
-pub(crate) static standardExcludeCompressContentTypes: LazyLock<Vec<String>> = LazyLock::new(|| ["video/*", "audio/*", "application/zip", "application/x-gzip", "application/x-zip-compressed", " application/x-compress", "application/x-spoon"].iter().map(std::string::ToString::to_string).collect());
+pub(crate) static STANDARD_EXCLUDE_COMPRESS_CONTENT_TYPES: LazyLock<Vec<String>> = LazyLock::new(|| ["video/*", "audio/*", "application/zip", "application/x-gzip", "application/x-zip-compressed", " application/x-compress", "application/x-spoon"].iter().map(std::string::ToString::to_string).collect());
 
 
 
@@ -26,7 +26,7 @@ pub(crate) static standardExcludeCompressContentTypes: LazyLock<Vec<String>> = L
 
 
 // The process-wide DNS cache moved down into the kernel (self-contained, no other global): s3lite-types needs it for getHostIP.
-pub use crate::domain::kernel::hostaddr::globalDNSCache;
+pub use crate::domain::kernel::hostaddr::GLOBAL_DNS_CACHE;
 
 
 
@@ -38,9 +38,9 @@ pub use crate::domain::kernel::hostaddr::globalDNSCache;
 
 
 // Used for collecting stats for netperf
-pub static globalNetPerfMinDuration: Duration = Duration::from_secs(10);
-pub static globalObjectPerfBucket: &str = "minio-perf-test-tmp-bucket";
-pub static globalObjectPerfUserMetadata: &str = "X-Amz-Meta-Minio-Object-Perf"; // Clients can set this to bypass S3 API service freeze. Used by object pref tests.
+pub static GLOBAL_NET_PERF_MIN_DURATION: Duration = Duration::from_secs(10);
+pub static GLOBAL_OBJECT_PERF_BUCKET: &str = "minio-perf-test-tmp-bucket";
+pub static GLOBAL_OBJECT_PERF_USER_METADATA: &str = "X-Amz-Meta-Minio-Object-Perf"; // Clients can set this to bypass S3 API service freeze. Used by object pref tests.
 
 
 

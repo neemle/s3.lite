@@ -3,21 +3,21 @@ use super::super::*;
 use crate::prelude::*;
 use crate::pkg::net as xnet;
 
-pub(crate) fn createHostAnonymizerForFSMode(app: &'static AppState) -> HashMap<String, String> {
-    let mut hostAnonymizer: HashMap<String, String> = HashMap::from([
+pub(crate) fn create_host_anonymizer_for_fs_mode(app: &'static AppState) -> HashMap<String, String> {
+    let mut host_anonymizer: HashMap<String, String> = HashMap::from([
         (app.rt.local_node_name.read().clone(), "server1".to_string()),
     ]);
 
-    let apiEndpoints = getAPIEndpoints(app);
-    for ep in apiEndpoints.iter() {
+    let api_endpoints = get_api_endpoints(app);
+    for ep in api_endpoints.iter() {
         if ep.len() == 0 {
             continue;
         }
-        if let Ok(url) = xnet::ParseHTTPURL(ep) {
+        if let Ok(url) = xnet::parse_httpurl(ep) {
             // In FS mode the drive names don't include the host.
             // So mapping just the host should be sufficient.
-            hostAnonymizer.insert(url.Host.clone(), "server1".to_string());
+            host_anonymizer.insert(url.host.clone(), "server1".to_string());
         }
     }
-    hostAnonymizer
+    host_anonymizer
 }

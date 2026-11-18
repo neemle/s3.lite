@@ -11,17 +11,17 @@ use base64::Engine;
 use super::*;
 
 /// Enabled returns if configURL is enabled.
-pub fn Enabled(kvs: &config::KVS) -> bool {
-    kvs.Get(ConfigURL) != ""
+pub fn enabled(kvs: &config::KVS) -> bool {
+    kvs.get_value(CONFIG_URL) != ""
 }
 
 // providerSettings - the settings of a provider as reported for site-replication related validation.
-fn providerSettings(provCfg: &providerCfg, hashedSecret: String) -> admin_types::OpenIDProviderSettings {
+fn provider_settings(prov_cfg: &ProviderCfg, hashed_secret: String) -> admin_types::OpenIDProviderSettings {
     admin_types::OpenIDProviderSettings {
-        ClaimUserinfoEnabled: provCfg.ClaimUserinfo,
-        RolePolicy: provCfg.RolePolicy.clone(),
-        ClientID: provCfg.ClientID.clone(),
-        HashedClientSecret: hashedSecret,
+        claim_userinfo_enabled: prov_cfg.claim_userinfo,
+        role_policy: prov_cfg.role_policy.clone(),
+        client_id: prov_cfg.client_id.clone(),
+        hashed_client_secret: hashed_secret,
         ..Default::default()
     }
 }
@@ -29,22 +29,22 @@ fn providerSettings(provCfg: &providerCfg, hashedSecret: String) -> admin_types:
 impl Config {
     /// GetSettings - fetches OIDC settings for site-replication related validation.
     /// NOTE that region must be populated by caller as this package does not know.
-    pub fn GetSettings(&self) -> admin_types::OpenIDSettings {
+    pub fn get_settings(&self) -> admin_types::OpenIDSettings {
         let mut res = admin_types::OpenIDSettings::default();
-        if !self.Enabled {
+        if !self.enabled {
             return res;
         }
         // h := sha256.New()  (internal/hash/sha256 -> sha2::Sha256)
         use sha2::Digest;
         let mut h = sha2::Sha256::new();
-        for (arn, provCfg) in &self.arnProviderCfgsMap {
-            h.update(provCfg.ClientSecret.as_bytes());
-            let hashedSecret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(h.finalize_reset());
-            let settings = providerSettings(provCfg, hashedSecret);
-            if *arn != *DummyRoleARN {
-                res.Roles.get_or_insert_with(HashMap::new).insert(arn.String(), settings);
+        for (arn, prov_cfg) in &self.arn_provider_cfgs_map {
+            h.update(prov_cfg.client_secret.as_bytes());
+            let hashed_secret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(h.finalize_reset());
+            let settings = provider_settings(prov_cfg, hashed_secret);
+            if *arn != *DUMMY_ROLE_ARN {
+                res.roles.get_or_insert_with(HashMap::new).insert(arn.string(), settings);
             } else {
-                res.ClaimProvider = settings;
+                res.claim_provider = settings;
             }
         }
 
@@ -53,40 +53,40 @@ impl Config {
 
     /// GetIAMPolicyClaimName - returns the policy claim name for the (at most one)
     /// provider configured without a role policy.
-    pub fn GetIAMPolicyClaimName(&self) -> String {
-        let Some(pCfg) = self.arnProviderCfgsMap.get(&*DummyRoleARN) else {
+    pub fn get_iam_policy_claim_name(&self) -> String {
+        let Some(p_cfg) = self.arn_provider_cfgs_map.get(&*DUMMY_ROLE_ARN) else {
             return String::new();
         };
-        format!("{}{}", pCfg.ClaimPrefix, pCfg.ClaimName)
+        format!("{}{}", p_cfg.claim_prefix, p_cfg.claim_name)
     }
 
     /// LookupUser lookup userid for the provider
-    pub async fn LookupUser(&self, roleArn: &str, userid: &str) -> Result<provider::User> {
+    pub async fn lookup_user(&self, role_arn: &str, userid: &str) -> Result<provider::User> {
         // Can safely ignore error here as empty or invalid ARNs will not be
         // mapped.
-        let arnVal = arn::Parse(roleArn).unwrap_or_default();
+        let arn_val = arn::parse_text(role_arn).unwrap_or_default();
         // A role without a vendor provider has no user directory to ask (Go would call a nil interface).
-        let Some((pCfg, prov)) = self.arnProviderCfgsMap.get(&arnVal).and_then(|p| p.provider.as_ref().map(|v| (p, v))) else {
+        let Some((p_cfg, prov)) = self.arn_provider_cfgs_map.get(&arn_val).and_then(|p| p.provider.as_ref().map(|v| (p, v))) else {
             // Without any specific logic for a provider, all accounts
             // are always enabled.
-            return Ok(provider::User { ID: userid.to_string(), Enabled: true, ..Default::default() });
+            return Ok(provider::User { id: userid.to_string(), enabled: true, ..Default::default() });
         };
-        match prov.LookupUser(userid).await {
+        match prov.lookup_user(userid).await {
             Ok(user) => return Ok(user),
-            Err(err) if !provider::IsErrAccessTokenExpired(&err) => return Err(err),
+            Err(err) if !provider::is_err_access_token_expired(&err) => return Err(err),
             Err(_) => {}
         }
         // err == provider.ErrAccessTokenExpired
-        prov.LoginWithClientID(&pCfg.ClientID, &pCfg.ClientSecret).await?;
-        prov.LookupUser(userid).await
+        prov.login_with_client_id(&p_cfg.client_id, &p_cfg.client_secret).await?;
+        prov.lookup_user(userid).await
     }
 
     /// ProviderEnabled returns true if any vendor specific provider is enabled.
-    pub fn ProviderEnabled(&self) -> bool {
-        if !self.Enabled {
+    pub fn provider_enabled(&self) -> bool {
+        if !self.enabled {
             return false;
         }
-        for (_, v) in &self.arnProviderCfgsMap {
+        for (_, v) in &self.arn_provider_cfgs_map {
             if v.provider.is_some() {
                 return true;
             }
@@ -96,10 +96,10 @@ impl Config {
 
     /// GetRoleInfo - returns ARN to policies map if a role policy based openID
     /// provider is configured. Otherwise returns nil.
-    pub fn GetRoleInfo(&self) -> Option<&HashMap<arn::ARN, String>> {
-        for (_, p) in &self.arnProviderCfgsMap {
-            if p.RolePolicy != "" {
-                return Some(&self.roleArnPolicyMap);
+    pub fn get_role_info(&self) -> Option<&HashMap<arn::ARN, String>> {
+        for (_, p) in &self.arn_provider_cfgs_map {
+            if p.role_policy != "" {
+                return Some(&self.role_arn_policy_map);
             }
         }
         None
@@ -107,14 +107,14 @@ impl Config {
 }
 
 /// GetDefaultExpiration - returns the expiration seconds expected.
-pub fn GetDefaultExpiration(dsecs: &str) -> Result<Duration> {
-    let timeout = env::Get(config::EnvSrvStsDuration, "");
+pub fn get_default_expiration(dsecs: &str) -> Result<Duration> {
+    let timeout = env::get_value(config::ENV_SRV_STS_DURATION, "");
     // a negative duration is below MinExpiration like zero, the range check below rejects both
     // an unparsable value falls back to time.Hour
-    let mut defaultExpiryDuration = s3lite_time::parse_signed_duration(&timeout)
+    let mut default_expiry_duration = s3lite_time::parse_signed_duration(&timeout)
         .map_or_else(|_| Duration::from_secs(3600), s3lite_time::SignedDuration::to_std);
     if timeout == "" && dsecs != "" {
-        let expirySecs: i64 = match dsecs.parse::<i64>() {
+        let expiry_secs: i64 = match dsecs.parse::<i64>() {
             Ok(v) => v,
             Err(_) => return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry)),
         };
@@ -122,35 +122,35 @@ pub fn GetDefaultExpiration(dsecs: &str) -> Result<Duration> {
         // The duration, in seconds, of the role session.
         // The value can range from 900 seconds (15 minutes)
         // up to 365 days.
-        if expirySecs < config::MinExpiration as i64 || expirySecs > config::MaxExpiration as i64 {
+        if expiry_secs < config::MIN_EXPIRATION as i64 || expiry_secs > config::MAX_EXPIRATION as i64 {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
         }
 
-        defaultExpiryDuration = Duration::from_secs(expirySecs as u64);
+        default_expiry_duration = Duration::from_secs(expiry_secs as u64);
     } else if timeout == "" && dsecs == "" {
         return Ok(Duration::from_secs(3600));
     }
 
-    if defaultExpiryDuration.as_secs_f64() < config::MinExpiration as f64 || defaultExpiryDuration.as_secs_f64() > config::MaxExpiration as f64 {
+    if default_expiry_duration.as_secs_f64() < config::MIN_EXPIRATION as f64 || default_expiry_duration.as_secs_f64() > config::MAX_EXPIRATION as f64 {
         return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
     }
 
-    Ok(defaultExpiryDuration)
+    Ok(default_expiry_duration)
 }
 
 impl Config {
     /// GetUserReadableClaim returns the human readable claim name for the given
     /// configuration name.
-    pub fn GetUserReadableClaim(&self, cfgName: &str) -> String {
-        self.ProviderCfgs.get(cfgName).map_or_else(String::new, |pCfg| pCfg.UserReadableClaim.clone())
+    pub fn get_user_readable_claim(&self, cfg_name: &str) -> String {
+        self.provider_cfgs.get(cfg_name).map_or_else(String::new, |p_cfg| p_cfg.user_readable_claim.clone())
     }
 
     /// GetUserIDClaim returns the user ID claim for the given configuration name, or "sub" if not set.
-    pub fn GetUserIDClaim(&self, cfgName: &str) -> String {
-        match self.ProviderCfgs.get(cfgName) {
-            Some(pCfg) => {
-                if pCfg.UserIDClaim != "" {
-                    return pCfg.UserIDClaim.clone();
+    pub fn get_user_id_claim(&self, cfg_name: &str) -> String {
+        match self.provider_cfgs.get(cfg_name) {
+            Some(p_cfg) => {
+                if p_cfg.user_id_claim != "" {
+                    return p_cfg.user_id_claim.clone();
                 }
                 "sub".to_string()
             }

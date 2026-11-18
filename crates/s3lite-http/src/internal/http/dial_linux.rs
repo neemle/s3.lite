@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 const TCP_FASTOPEN_CONNECT: i32 = 30;
 
 // syscall.SetsockoptInt / unix.SetsockoptInt
-pub(crate) fn syscall_SetsockoptInt(fd: i32, level: i32, opt: i32, value: i32) -> Result<()> {
+pub(crate) fn syscall_setsockopt_int(fd: i32, level: i32, opt: i32, value: i32) -> Result<()> {
     let rc = unsafe {
         libc::setsockopt(
             fd,
@@ -30,7 +30,7 @@ pub(crate) fn syscall_SetsockoptInt(fd: i32, level: i32, opt: i32, value: i32) -
 }
 
 // syscall.SetsockoptString
-pub(crate) fn syscall_SetsockoptString(fd: i32, level: i32, opt: i32, s: &str) -> Result<()> {
+pub(crate) fn syscall_setsockopt_string(fd: i32, level: i32, opt: i32, s: &str) -> Result<()> {
     let rc = unsafe {
         libc::setsockopt(
             fd,
@@ -46,7 +46,7 @@ pub(crate) fn syscall_SetsockoptString(fd: i32, level: i32, opt: i32, s: &str) -
     Ok(())
 }
 
-pub(crate) fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
+pub(crate) fn set_tcp_parameters_fn(opts: TCPOptions) -> ControlFn {
     Arc::new(move |_network: &str, address: &str, c: RawConn| -> Result<()> {
         let mut address = address.to_string();
         // c.Control(func(fdPtr uintptr) {
@@ -54,53 +54,53 @@ pub(crate) fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
             // got socket file descriptor to set parameters.
             let fd = c as i32;
 
-            let _ = syscall_SetsockoptInt(fd, libc::SOL_SOCKET, libc::SO_REUSEADDR, 1);
+            let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_REUSEADDR, 1);
 
-            let _ = syscall_SetsockoptInt(fd, libc::SOL_SOCKET, libc::SO_REUSEPORT, 1);
+            let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_REUSEPORT, 1);
 
             // Enable custom socket send/recv buffers.
-            if opts.SendBufSize > 0 {
-                let _ = syscall_SetsockoptInt(fd, libc::SOL_SOCKET, libc::SO_SNDBUF, opts.SendBufSize as i32);
+            if opts.send_buf_size > 0 {
+                let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_SNDBUF, opts.send_buf_size as i32);
             }
 
-            if opts.RecvBufSize > 0 {
-                let _ = syscall_SetsockoptInt(fd, libc::SOL_SOCKET, libc::SO_RCVBUF, opts.RecvBufSize as i32);
+            if opts.recv_buf_size > 0 {
+                let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_RCVBUF, opts.recv_buf_size as i32);
             }
 
-            if opts.NoDelay {
-                let _ = syscall_SetsockoptInt(fd, libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
-                let _ = syscall_SetsockoptInt(fd, libc::SOL_TCP, libc::TCP_CORK, 0);
+            if opts.no_delay {
+                let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_NODELAY, 1);
+                let _ = syscall_setsockopt_int(fd, libc::SOL_TCP, libc::TCP_CORK, 0);
             }
 
             // Enable TCP open
             // https://lwn.net/Articles/508865/ - 32k queue size.
-            let _ = syscall_SetsockoptInt(fd, libc::SOL_TCP, libc::TCP_FASTOPEN, 32 * 1024);
+            let _ = syscall_setsockopt_int(fd, libc::SOL_TCP, libc::TCP_FASTOPEN, 32 * 1024);
 
             // Enable TCP fast connect
             // TCPFastOpenConnect sets the underlying socket to use
             // the TCP fast open connect. This feature is supported
             // since Linux 4.11.
-            let _ = syscall_SetsockoptInt(fd, libc::IPPROTO_TCP, TCP_FASTOPEN_CONNECT, 1);
+            let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, TCP_FASTOPEN_CONNECT, 1);
 
             // Enable TCP quick ACK, John Nagle says
             // "Set TCP_QUICKACK. If you find a case where that makes things worse, let me know."
-            let _ = syscall_SetsockoptInt(fd, libc::IPPROTO_TCP, libc::TCP_QUICKACK, 1);
+            let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_QUICKACK, 1);
 
             // Enable keep-alive
             {
-                let _ = syscall_SetsockoptInt(fd, libc::SOL_SOCKET, libc::SO_KEEPALIVE, 1);
+                let _ = syscall_setsockopt_int(fd, libc::SOL_SOCKET, libc::SO_KEEPALIVE, 1);
 
                 // The time (in seconds) the connection needs to remain idle before
                 // TCP starts sending keepalive probes
-                let _ = syscall_SetsockoptInt(fd, libc::IPPROTO_TCP, libc::TCP_KEEPIDLE, 15);
+                let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_KEEPIDLE, 15);
 
                 // Number of probes.
                 // ~ cat /proc/sys/net/ipv4/tcp_keepalive_probes (defaults to 9, we reduce it to 5)
-                let _ = syscall_SetsockoptInt(fd, libc::IPPROTO_TCP, libc::TCP_KEEPCNT, 5);
+                let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_KEEPCNT, 5);
 
                 // Wait time after successful probe in seconds.
                 // ~ cat /proc/sys/net/ipv4/tcp_keepalive_intvl (defaults to 75 secs, we reduce it to 15 secs)
-                let _ = syscall_SetsockoptInt(fd, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, 15);
+                let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, 15);
             }
 
             // Set tcp user timeout in addition to the keep-alive - tcp-keepalive is not enough to close a socket
@@ -108,19 +108,19 @@ pub(crate) fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
             //    https://blog.cloudflare.com/when-tcp-sockets-refuse-to-die/
             // This is a sensitive configuration, it is better to set it to high values, > 60 secs since it can
             // affect clients reading data with a very slow pace  (disappropriate with socket buffer sizes)
-            if opts.UserTimeout > 0 {
-                let _ = syscall_SetsockoptInt(fd, libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, opts.UserTimeout as i32);
+            if opts.user_timeout > 0 {
+                let _ = syscall_setsockopt_int(fd, libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, opts.user_timeout as i32);
             }
 
-            if opts.Interface != "" {
-                if let Ok((h, _)) = net_SplitHostPort(&address) {
+            if opts.interface != "" {
+                if let Ok((h, _)) = net_split_host_port(&address) {
                     address = h;
                 }
                 // Create socket on specific vrf device.
                 // To catch all kinds of special cases this filters specifically for loopback networks.
                 if let Ok(ip) = address.parse::<std::net::IpAddr>()
                     && !ip.is_loopback() {
-                        let _ = syscall_SetsockoptString(fd, libc::SOL_SOCKET, libc::SO_BINDTODEVICE, &opts.Interface);
+                        let _ = syscall_setsockopt_string(fd, libc::SOL_SOCKET, libc::SO_BINDTODEVICE, &opts.interface);
                     }
             }
         }
@@ -133,21 +133,21 @@ pub(crate) fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
 pub type DialContext = Arc<dyn Fn(CancellationToken, String, String) -> BoxFuture<'static, Result<Conn>> + Send + Sync>;
 
 // NewInternodeDialContext setups a custom dialer for internode communication
-pub fn NewInternodeDialContext(dialTimeout: Duration, opts: TCPOptions) -> DialContext {
+pub fn new_internode_dial_context(dial_timeout: Duration, opts: TCPOptions) -> DialContext {
     Arc::new(move |ctx: CancellationToken, network: String, addr: String| {
         let opts = opts.clone();
         async move {
-            let dialer = net_Dialer {
-                Timeout: dialTimeout,
-                KeepAlive: Duration::ZERO,
-                Control: Some(setTCPParametersFn(opts.clone())),
+            let dialer = NetDialer {
+                timeout: dial_timeout,
+                keep_alive: Duration::ZERO,
+                control: Some(set_tcp_parameters_fn(opts.clone())),
             };
-            let conn = dialer.DialContext(ctx, &network, &addr).await?;
-            if let Some(DriveOPTimeout) = &opts.DriveOPTimeout {
+            let conn = dialer.dial_context(ctx, &network, &addr).await?;
+            if let Some(drive_op_timeout) = &opts.drive_op_timeout {
                 // Read deadlines are sufficient for now as per various
                 // scenarios of hung node detection, we may add Write deadlines
                 // if needed later on. (IdleConn is the async stand-in for deadlineconn.DeadlineConn.)
-                return Ok(Box::new(IdleConn::new(conn, DriveOPTimeout(), Duration::ZERO)) as Conn);
+                return Ok(Box::new(IdleConn::new(conn, drive_op_timeout(), Duration::ZERO)) as Conn);
             }
             Ok(conn)
         }

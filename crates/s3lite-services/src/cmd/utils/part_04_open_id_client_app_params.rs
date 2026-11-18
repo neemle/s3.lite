@@ -5,7 +5,7 @@ use s3lite_ctx::Ctx;
 use crate::internal::config::storageclass;
 
 // stringsHasPrefixFold tests whether the string s begins with prefix ignoring case.
-pub fn stringsHasPrefixFold(s: &str, prefix: &str) -> bool {
+pub fn strings_has_prefix_fold(s: &str, prefix: &str) -> bool {
     // Test match with case first.
     s.len() >= prefix.len()
         && (s.get(0..prefix.len()) == Some(prefix) || s.get(0..prefix.len()).is_some_and(|p| p.to_lowercase() == prefix.to_lowercase())) // strings.EqualFold
@@ -16,7 +16,7 @@ pub fn ptr<T>(a: T) -> Box<T> {
 }
 
 // sleepContext sleeps for d duration or until ctx is done.
-pub(crate) async fn sleepContext(ctx: &Ctx, d: Duration) -> Result<()> {
+pub(crate) async fn sleep_context(ctx: &Ctx, d: Duration) -> Result<()> {
     tokio::select! {
         _ = ctx.cancelled() => {
             return Err(anyhow!("context canceled")); // ctx.Err()
@@ -26,16 +26,16 @@ pub(crate) async fn sleepContext(ctx: &Ctx, d: Duration) -> Result<()> {
     Ok(())
 }
 
-pub fn filterStorageClass(life: &LifeState, ctx: &Ctx, s: &str) -> String {
+pub fn filter_storage_class(life: &LifeState, ctx: &Ctx, s: &str) -> String {
     // Veeam 14.0 and later clients are not compatible with custom storage classes.
-    if !(*life.veeam_force_sc).is_empty() && s != storageclass::STANDARD && s != storageclass::RRS && isVeeamClient(ctx) {
+    if !(*life.veeam_force_sc).is_empty() && s != storageclass::STANDARD && s != storageclass::RRS && is_veeam_client(ctx) {
         return life.veeam_force_sc.clone();
     }
     s.to_string()
 }
 
 // mapKeysSorted returns the map keys as a sorted slice.
-pub(crate) fn mapKeysSorted<K: Ord + Clone + std::hash::Hash + Eq, V>(m: &HashMap<K, V>) -> Vec<K> {
+pub(crate) fn map_keys_sorted<K: Ord + Clone + std::hash::Hash + Eq, V>(m: &HashMap<K, V>) -> Vec<K> {
     let mut res: Vec<K> = Vec::with_capacity(m.len());
     for k in m.keys() {
         res.push(k.clone());

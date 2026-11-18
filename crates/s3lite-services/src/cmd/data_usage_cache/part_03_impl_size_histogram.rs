@@ -13,11 +13,11 @@ pub use s3lite_types::reloc::usage_cache::*;
 /// Conversions of a cache to the admin usage types.
 pub trait DataUsageCacheUsage {
     fn dui(&self, path: &str, buckets: &[BucketInfo]) -> DataUsageInfo;
-    fn tiersUsageInfo(&self, buckets: &[BucketInfo]) -> Option<Box<allTierStats>>;
-    fn bucketsUsageInfo(&self, buckets: &[BucketInfo]) -> HashMap<String, BucketUsageInfo>;
+    fn tiers_usage_info(&self, buckets: &[BucketInfo]) -> Option<Box<AllTierStats>>;
+    fn buckets_usage_info(&self, buckets: &[BucketInfo]) -> HashMap<String, BucketUsageInfo>;
 }
 
-impl DataUsageCacheUsage for dataUsageCache {
+impl DataUsageCacheUsage for DataUsageCache {
     // dui converts the flattened version of the path to admin_types.DataUsageInfo.
     // As a side effect d will be flattened, use a clone if this is not ok.
     fn dui(&self, path: &str, buckets: &[BucketInfo]) -> DataUsageInfo {
@@ -30,32 +30,32 @@ impl DataUsageCacheUsage for dataUsageCache {
         let flat = self.flatten(e.clone());
         
         DataUsageInfo {
-            LastUpdate: self.Info.LastUpdate,
-            ObjectsTotalCount: flat.Objects,
-            VersionsTotalCount: flat.Versions,
-            DeleteMarkersTotalCount: flat.DeleteMarkers,
-            ObjectsTotalSize: flat.Size as u64,
-            BucketsCount: e.Children.len() as u64,
-            BucketsUsage: self.bucketsUsageInfo(buckets),
-            TierStats: self.tiersUsageInfo(buckets),
+            last_update: self.info.last_update,
+            objects_total_count: flat.objects,
+            versions_total_count: flat.versions,
+            delete_markers_total_count: flat.delete_markers,
+            objects_total_size: flat.size as u64,
+            buckets_count: e.children.len() as u64,
+            buckets_usage: self.buckets_usage_info(buckets),
+            tier_stats: self.tiers_usage_info(buckets),
             ..Default::default()
         }
     }
 
-    fn tiersUsageInfo(&self, buckets: &[BucketInfo]) -> Option<Box<allTierStats>> {
-        let mut dst = newAllTierStats();
+    fn tiers_usage_info(&self, buckets: &[BucketInfo]) -> Option<Box<AllTierStats>> {
+        let mut dst = new_all_tier_stats();
         for bucket in buckets.iter() {
-            let e = self.find(&bucket.Name);
+            let e = self.find(&bucket.name);
             if e.is_none() {
                 continue;
             }
             let flat = self.flatten(e.unwrap());
-            if flat.AllTierStats.is_none() {
+            if flat.all_tier_stats.is_none() {
                 continue;
             }
-            dst.merge(flat.AllTierStats.as_ref().unwrap());
+            dst.merge(flat.all_tier_stats.as_ref().unwrap());
         }
-        if dst.Tiers.is_empty() {
+        if dst.tiers.is_empty() {
             return None;
         }
         Some(dst)
@@ -63,58 +63,58 @@ impl DataUsageCacheUsage for dataUsageCache {
 
     // bucketsUsageInfo returns the buckets usage info as a map, with
     // key as bucket name
-    fn bucketsUsageInfo(&self, buckets: &[BucketInfo]) -> HashMap<String, BucketUsageInfo> {
+    fn buckets_usage_info(&self, buckets: &[BucketInfo]) -> HashMap<String, BucketUsageInfo> {
         let mut dst: HashMap<String, BucketUsageInfo> = HashMap::with_capacity(buckets.len());
         for bucket in buckets.iter() {
-            let e = self.find(&bucket.Name);
+            let e = self.find(&bucket.name);
             if e.is_none() {
                 continue;
             }
             let flat = self.flatten(e.unwrap());
             let bui = BucketUsageInfo {
-                Size: flat.Size as u64,
-                VersionsCount: flat.Versions,
-                ObjectsCount: flat.Objects,
-                DeleteMarkersCount: flat.DeleteMarkers,
-                ObjectSizesHistogram: flat.ObjSizes.toMap(),
-                ObjectVersionsHistogram: flat.ObjVersions.toMap(),
+                size: flat.size as u64,
+                versions_count: flat.versions,
+                objects_count: flat.objects,
+                delete_markers_count: flat.delete_markers,
+                object_sizes_histogram: flat.obj_sizes.to_map(),
+                object_versions_histogram: flat.obj_versions.to_map(),
                 ..Default::default()
             };
-            dst.insert(bucket.Name.clone(), bui);
+            dst.insert(bucket.name.clone(), bui);
         }
         dst
     }
 }
 
 #[async_trait]
-pub trait objectIO: Send + Sync {
+pub trait ObjectIO: Send + Sync {
     /// The system directory of the deployment the store belongs to.
     fn store_sys_dirs(&self) -> &SysDirs;
-    async fn GetObjectNInfo(&self, ctx: &CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader>;
-    async fn PutObject(&self, ctx: &CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo>;
+    async fn get_object_n_info(&self, ctx: &CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader>;
+    async fn put_object(&self, ctx: &CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo>;
 }
 
 /// Loading and saving a cache through an `objectIO`.
 #[async_trait]
 pub trait DataUsageCacheIO {
-    async fn load(&mut self, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()>;
-    async fn save(&self, saves: &tokio::sync::Semaphore, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()>;
+    async fn load(&mut self, ctx: &CancellationToken, store: Arc<dyn ObjectIO>, name: &str) -> Result<()>;
+    async fn save(&self, saves: &tokio::sync::Semaphore, ctx: &CancellationToken, store: Arc<dyn ObjectIO>, name: &str) -> Result<()>;
 }
 
 
 #[async_trait]
-impl DataUsageCacheIO for dataUsageCache {
+impl DataUsageCacheIO for DataUsageCache {
     // load the cache content with name from sysMetaBackgroundOpsBucket.
     // Only backend errors are returned as errors.
     // The loader is optimistic and has no locking, but tries 5 times before giving up.
     // If the object is not found, a nil error with empty data usage cache is returned.
-    async fn load(&mut self, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()> {
+    async fn load(&mut self, ctx: &CancellationToken, store: Arc<dyn ObjectIO>, name: &str) -> Result<()> {
         let d = self;
         // By default, empty data usage cache
-        *d = dataUsageCache::default();
+        *d = DataUsageCache::default();
 
         // load := func(name string, timeout time.Duration) (bool, error)
-        async fn load(d: &mut dataUsageCache, ctx: &CancellationToken, store: &Arc<dyn objectIO>, name: &str, timeout: Duration) -> Result<bool> {
+        async fn load(d: &mut DataUsageCache, ctx: &CancellationToken, store: &Arc<dyn ObjectIO>, name: &str, timeout: Duration) -> Result<bool> {
             // Abandon if more than time.Minute, so we don't hold up scanner.
             // drive timeout by default is 2 minutes, we do not need to wait longer.
             let ctx = ctx.child_token();
@@ -122,12 +122,12 @@ impl DataUsageCacheIO for dataUsageCache {
             let _cancel = scopeguard::guard((), move |_| ctx2.cancel());
             // TODO(port): context.WithTimeout -> wrap the whole body in tokio::time::timeout
             let body = async {
-                let r = store.GetObjectNInfo(&ctx, store.store_sys_dirs().meta(), &pathJoin(&[bucketMetaPrefix, name]), None, ::http::HeaderMap::new(), ObjectOptions { NoLock: true, ..Default::default() }).await;
+                let r = store.get_object_n_info(&ctx, store.store_sys_dirs().meta(), &path_join(&[BUCKET_META_PREFIX, name]), None, ::http::HeaderMap::new(), ObjectOptions { no_lock: true, ..Default::default() }).await;
                 let mut r = match r {
                     Ok(r) => r,
                     Err(err) => {
                         if s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&err).is_some() {
-                            let r = store.GetObjectNInfo(&ctx, store.store_sys_dirs().buckets(), name, None, ::http::HeaderMap::new(), ObjectOptions { NoLock: true, ..Default::default() }).await;
+                            let r = store.get_object_n_info(&ctx, store.store_sys_dirs().buckets(), name, None, ::http::HeaderMap::new(), ObjectOptions { no_lock: true, ..Default::default() }).await;
                             let mut r = match r {
                                 Ok(r) => r,
                                 Err(err) => {
@@ -140,9 +140,9 @@ impl DataUsageCacheIO for dataUsageCache {
                                     return Err(err);
                                 }
                             };
-                            let data = s3lite_rt::io::read_all(&mut r.Reader).await;
+                            let data = s3lite_rt::io::read_all(&mut r.reader).await;
                             let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
-                            let _ = r.Close(); // Go ignores the returned error
+                            let _ = r.close(); // Go ignores the returned error
                             return Ok(err.is_err());
                         }
                         if s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() || s3lite_errkit::find::<_, StorageError>(&err).is_some() {
@@ -151,9 +151,9 @@ impl DataUsageCacheIO for dataUsageCache {
                         return Err(err);
                     }
                 };
-                let data = s3lite_rt::io::read_all(&mut r.Reader).await;
+                let data = s3lite_rt::io::read_all(&mut r.reader).await;
                             let err = match data { Ok(data) => d.deserialize(&mut &data[..]), Err(e) => Err(e.into()) };
-                let _ = r.Close(); // Go ignores the returned error
+                let _ = r.close(); // Go ignores the returned error
                 Ok(err.is_err())
             };
             tokio::time::timeout(timeout, body)
@@ -167,7 +167,7 @@ impl DataUsageCacheIO for dataUsageCache {
             let retry = match load(d, ctx, &store, name, Duration::from_secs(60)).await {
                 Ok(v) => v,
                 Err(err) => {
-                    return Err(toObjectErr(err, &[store.store_sys_dirs().buckets(), name]));
+                    return Err(to_object_err(err, &[store.store_sys_dirs().buckets(), name]));
                 }
             };
             if !retry {
@@ -185,7 +185,7 @@ impl DataUsageCacheIO for dataUsageCache {
         }
 
         if retries == 5 {
-            scannerLogOnceIf(&Ctx::from(ctx), anyhow!("maximum retry reached to load the data usage cache `{name}`"), "retry-loading-data-usage-cache", &[]);
+            scanner_log_once_if(&Ctx::from(ctx), anyhow!("maximum retry reached to load the data usage cache `{name}`"), "retry-loading-data-usage-cache", &[]);
         }
 
         Ok(())
@@ -193,7 +193,7 @@ impl DataUsageCacheIO for dataUsageCache {
 
     // save the content of the cache to sysMetaBackgroundOpsBucket with the provided name.
     // Note that no locking is done when saving.
-    async fn save(&self, saves: &tokio::sync::Semaphore, ctx: &CancellationToken, store: Arc<dyn objectIO>, name: &str) -> Result<()> {
+    async fn save(&self, saves: &tokio::sync::Semaphore, ctx: &CancellationToken, store: Arc<dyn ObjectIO>, name: &str) -> Result<()> {
         let d = self;
         let _permit = tokio::select! {
             _ = ctx.cancelled() => {
@@ -205,7 +205,7 @@ impl DataUsageCacheIO for dataUsageCache {
         // bytebufferpool.Get() -> Vec<u8>
         let mut buf: Vec<u8> = Vec::new();
 
-        d.serializeTo(&mut buf)?;
+        d.serialize_to(&mut buf)?;
 
         // save := func(name string, timeout time.Duration) error
         let save = |name: String, timeout: Duration| {
@@ -216,7 +216,7 @@ impl DataUsageCacheIO for dataUsageCache {
                 // Abandon if more than a minute, so we don't hold up scanner.
                 tokio::time::timeout(
                     timeout,
-                    saveConfig(&Ctx::from(&ctx), &*store, &pathJoin(&[bucketMetaPrefix, &name]), &buf),
+                    save_config(&Ctx::from(&ctx), &*store, &path_join(&[BUCKET_META_PREFIX, &name]), &buf),
                 )
                 .await
                 .unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))

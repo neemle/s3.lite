@@ -13,39 +13,67 @@ use crate::prelude::*;
 // Devname - device name
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Info {
-    pub Total: u64,
-    pub Free: u64,
-    pub Used: u64,
-    pub Files: u64,
-    pub Ffree: u64,
-    pub FSType: String,
-    pub Major: u32,
-    pub Minor: u32,
-    pub Name: String,
-    pub Rotational: Option<bool>,
-    pub NRRequests: u64,
+    #[serde(rename = "Total")]
+    pub total: u64,
+    #[serde(rename = "Free")]
+    pub free: u64,
+    #[serde(rename = "Used")]
+    pub used: u64,
+    #[serde(rename = "Files")]
+    pub files: u64,
+    #[serde(rename = "Ffree")]
+    pub ffree: u64,
+    #[serde(rename = "FSType")]
+    pub fs_type: String,
+    #[serde(rename = "Major")]
+    pub major: u32,
+    #[serde(rename = "Minor")]
+    pub minor: u32,
+    #[serde(rename = "Name")]
+    pub name: String,
+    #[serde(rename = "Rotational")]
+    pub rotational: Option<bool>,
+    #[serde(rename = "NRRequests")]
+    pub nr_requests: u64,
 }
 
 // IOStats contains stats of a single drive
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct IOStats {
-    pub ReadIOs: u64,
-    pub ReadMerges: u64,
-    pub ReadSectors: u64,
-    pub ReadTicks: u64,
-    pub WriteIOs: u64,
-    pub WriteMerges: u64,
-    pub WriteSectors: u64,
-    pub WriteTicks: u64,
-    pub CurrentIOs: u64,
-    pub TotalTicks: u64,
-    pub ReqTicks: u64,
-    pub DiscardIOs: u64,
-    pub DiscardMerges: u64,
-    pub DiscardSectors: u64,
-    pub DiscardTicks: u64,
-    pub FlushIOs: u64,
-    pub FlushTicks: u64,
+    #[serde(rename = "ReadIOs")]
+    pub read_i_os: u64,
+    #[serde(rename = "ReadMerges")]
+    pub read_merges: u64,
+    #[serde(rename = "ReadSectors")]
+    pub read_sectors: u64,
+    #[serde(rename = "ReadTicks")]
+    pub read_ticks: u64,
+    #[serde(rename = "WriteIOs")]
+    pub write_i_os: u64,
+    #[serde(rename = "WriteMerges")]
+    pub write_merges: u64,
+    #[serde(rename = "WriteSectors")]
+    pub write_sectors: u64,
+    #[serde(rename = "WriteTicks")]
+    pub write_ticks: u64,
+    #[serde(rename = "CurrentIOs")]
+    pub current_i_os: u64,
+    #[serde(rename = "TotalTicks")]
+    pub total_ticks: u64,
+    #[serde(rename = "ReqTicks")]
+    pub req_ticks: u64,
+    #[serde(rename = "DiscardIOs")]
+    pub discard_i_os: u64,
+    #[serde(rename = "DiscardMerges")]
+    pub discard_merges: u64,
+    #[serde(rename = "DiscardSectors")]
+    pub discard_sectors: u64,
+    #[serde(rename = "DiscardTicks")]
+    pub discard_ticks: u64,
+    #[serde(rename = "FlushIOs")]
+    pub flush_i_os: u64,
+    #[serde(rename = "FlushTicks")]
+    pub flush_ticks: u64,
 }
 
 // AlignedBuf - a heap block whose start address is aligned to the O_DIRECT block size (4096, directio.AlignSize),
@@ -56,7 +84,7 @@ pub struct AlignedBuf {
     len: usize,
 }
 
-const alignedBufAlign: usize = 4096;
+const ALIGNED_BUF_ALIGN: usize = 4096;
 
 unsafe impl Send for AlignedBuf {}
 unsafe impl Sync for AlignedBuf {}
@@ -66,9 +94,9 @@ impl AlignedBuf {
     pub fn new(len: usize) -> AlignedBuf {
         if len == 0 {
             // Dangling but aligned, nothing is allocated.
-            return AlignedBuf { ptr: std::ptr::NonNull::new(alignedBufAlign as *mut u8).unwrap(), len: 0 };
+            return AlignedBuf { ptr: std::ptr::NonNull::new(ALIGNED_BUF_ALIGN as *mut u8).unwrap(), len: 0 };
         }
-        let layout = std::alloc::Layout::from_size_align(len, alignedBufAlign).expect("aligned block layout");
+        let layout = std::alloc::Layout::from_size_align(len, ALIGNED_BUF_ALIGN).expect("aligned block layout");
         let p = unsafe { std::alloc::alloc_zeroed(layout) };
         match std::ptr::NonNull::new(p) {
             Some(ptr) => AlignedBuf { ptr, len },
@@ -94,7 +122,7 @@ impl Clone for AlignedBuf {
 impl Drop for AlignedBuf {
     fn drop(&mut self) {
         if self.len > 0 {
-            unsafe { std::alloc::dealloc(self.ptr.as_ptr(), std::alloc::Layout::from_size_align_unchecked(self.len, alignedBufAlign)) };
+            unsafe { std::alloc::dealloc(self.ptr.as_ptr(), std::alloc::Layout::from_size_align_unchecked(self.len, ALIGNED_BUF_ALIGN)) };
         }
     }
 }

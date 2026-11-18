@@ -7,121 +7,121 @@ use super::super::go_ldap as goldap;
 use super::*;
 
 // dialStartTLS - dials plain, then upgrades the connection with StartTLS.
-fn dialStartTLS(ldapAddr: &str, opts: Vec<goldap::DialOpt>, tlsConfig: &TlsConfig) -> Result<goldap::Conn> {
-    let mut conn = goldap::DialURL(&format!("ldap://{}", ldapAddr), opts)?;
+fn dial_start_tls(ldap_addr: &str, opts: Vec<goldap::DialOpt>, tls_config: &TlsConfig) -> Result<goldap::Conn> {
+    let mut conn = goldap::dial_url(&format!("ldap://{}", ldap_addr), opts)?;
     // The timeout has to be armed before StartTLS, not after (see pkg).
-    conn.SetTimeout(Duration::from_secs(30));
-    if let Err(err) = conn.StartTLS(tlsConfig.ToRustls()?) {
+    conn.set_timeout(Duration::from_secs(30));
+    if let Err(err) = conn.start_tls(tls_config.to_rustls()?) {
         // A failed upgrade has to be closed here or the socket is left behind on every attempt.
-        let _ = conn.Close();
+        let _ = conn.close();
         return Err(err);
     }
     Ok(conn)
 }
 
 // addrWithDefaultPort - `addr`, with the default LDAP port "636" if it has none.
-fn addrWithDefaultPort(addr: &str) -> Result<String> {
-    match crate::domain::kernel::net::SplitHostPort(addr) {
+fn addr_with_default_port(addr: &str) -> Result<String> {
+    match crate::domain::kernel::net::split_host_and_port(addr) {
         Ok(_) => Ok(addr.to_string()),
         Err(err) if err.to_string().contains("missing port in address") => {
-            Ok(crate::domain::kernel::net::JoinHostPort(addr, "636"))
+            Ok(crate::domain::kernel::net::join_host_and_port(addr, "636"))
         }
         Err(err) => Err(err),
     }
 }
 
 // wholeSubtreeSearch - a search of the subtree below `baseDN`.
-fn wholeSubtreeSearch(baseDN: &str, filter: &str, attributes: Vec<String>) -> goldap::SearchRequest {
+fn whole_subtree_search(base_dn: &str, filter: &str, attributes: Vec<String>) -> goldap::SearchRequest {
     goldap::SearchRequest {
-        BaseDN: baseDN.to_string(),
-        Scope: goldap::ScopeWholeSubtree,
-        Filter: filter.to_string(),
-        Attributes: attributes,
+        base_dn: base_dn.to_string(),
+        scope: goldap::SCOPE_WHOLE_SUBTREE,
+        filter: filter.to_string(),
+        attributes: attributes,
         ..Default::default()
     }
 }
 
 // searchUserBase - the entries of the user DN search below one base DN.
-fn searchUserBase(conn: &mut goldap::Conn, base: &BaseDNInfo, filter: &str, attrs: &[String]) -> Result<Vec<DNSearchResult>> {
-    let searchRequest = wholeSubtreeSearch(&base.ServerDN, filter, attrs.to_vec());
-    let searchResult = conn.Search(&searchRequest).map_err(|err| {
+fn search_user_base(conn: &mut goldap::Conn, base: &BaseDNInfo, filter: &str, attrs: &[String]) -> Result<Vec<DNSearchResult>> {
+    let search_request = whole_subtree_search(&base.server_dn, filter, attrs.to_vec());
+    let search_result = conn.search_entries(&search_request).map_err(|err| {
         // For a search, if the base DN does not exist, we get a 32 error code.
         // Ref: https://ldap.com/ldap-result-code-reference/
         //
         // This situation is an error because the base DN should exist - it's existence is checked during
         // configuration validation but it is possible that the base DN was deleted after the validation.
-        if goldap::IsErrorWithCode(&err, 32) {
-            return anyhow!("base DN ({}) for user DN search does not exist: {}", searchRequest.BaseDN, err);
+        if goldap::is_error_with_code(&err, 32) {
+            return anyhow!("base DN ({}) for user DN search does not exist: {}", search_request.base_dn, err);
         }
         err
     })?;
-    searchResult.Entries.iter().map(dnSearchResultOf).collect()
+    search_result.entries.iter().map(dn_search_result_of).collect()
 }
 
 impl Config {
     /// Clone creates a copy of the config.
-    pub fn Clone(&self) -> Config {
+    pub fn duplicate(&self) -> Config {
         self.clone()
     }
 
-    fn connect(&self, ldapAddr: &str) -> Result<goldap::Conn> {
+    fn connect(&self, ldap_addr: &str) -> Result<goldap::Conn> {
         let mut opts: Vec<goldap::DialOpt> = vec![goldap::DialOpt::Timeout(Duration::from_secs(30))];
         // StartTLS wins over ServerInsecure when both are set. Both settings dial plain either way; the difference
         // is whether the connection is then upgraded.
-        let mut ldapConn = if self.ServerInsecure && !self.ServerStartTLS {
-            goldap::DialURL(&format!("ldap://{}", ldapAddr), opts)?
+        let mut ldap_conn = if self.server_insecure && !self.server_start_tls {
+            goldap::dial_url(&format!("ldap://{}", ldap_addr), opts)?
         } else {
             // We need to fix up the ServerName in the TLS config to match the host name to which we are actually
             // connecting - this may be different from the originally configured host name if this ldapAddr was
             // derived from an SRV lookup.
-            let (host, _) = crate::domain::kernel::net::SplitHostPort(ldapAddr)?;
+            let (host, _) = crate::domain::kernel::net::split_host_and_port(ldap_addr)?;
             // A Config that leaves TLS unset uses an empty tls.Config.
-            let mut tlsConfig = self.TLS.clone().unwrap_or_default();
-            tlsConfig.ServerName = host;
-            if tlsConfig.InsecureSkipVerify {
+            let mut tls_config = self.tls.clone().unwrap_or_default();
+            tls_config.server_name = host;
+            if tls_config.insecure_skip_verify {
                 opts.push(goldap::DialOpt::InsecureSkipVerify(true));
             }
-            if self.ServerStartTLS {
-                dialStartTLS(ldapAddr, opts, &tlsConfig)?
+            if self.server_start_tls {
+                dial_start_tls(ldap_addr, opts, &tls_config)?
             } else {
-                opts.push(goldap::DialOpt::TLSConfig(tlsConfig.ToRustls()?));
-                goldap::DialURL(&format!("ldaps://{}", ldapAddr), opts)?
+                opts.push(goldap::DialOpt::TLSConfig(tls_config.to_rustls()?));
+                goldap::dial_url(&format!("ldaps://{}", ldap_addr), opts)?
             }
         };
-        ldapConn.SetTimeout(Duration::from_secs(30)); // Change default timeout to 30 seconds.
-        Ok(ldapConn)
+        ldap_conn.set_timeout(Duration::from_secs(30)); // Change default timeout to 30 seconds.
+        Ok(ldap_conn)
     }
 
     /// Connect connect to ldap server.
-    pub fn Connect(&self) -> Result<goldap::Conn> {
-        if !self.Enabled {
+    pub fn open_connection(&self) -> Result<goldap::Conn> {
+        if !self.enabled {
             return Err(anyhow!("ldap is not configured"));
         }
 
-        let srvName = match self.SRVRecordName.as_str() {
-            "on" | "ldap" | "ldaps" => self.ServerAddr.clone(),
+        let srv_name = match self.srv_record_name.as_str() {
+            "on" | "ldap" | "ldaps" => self.server_addr.clone(),
             "" => String::new(),
             _ => return Err(anyhow!("invalid SRV Record Name parameter")),
         };
 
-        if srvName == "" {
+        if srv_name == "" {
             // No SRV Record lookup case.
-            return self.connect(&addrWithDefaultPort(&self.ServerAddr)?);
+            return self.connect(&addr_with_default_port(&self.server_addr)?);
         }
 
         // SRV Record lookup is enabled.
-        self.connectSRV(&srvName)
+        self.connect_srv(&srv_name)
     }
 
     // connectSRV - looks the servers up with a DNS SRV query and returns a connection to the first one that answers
-    fn connectSRV(&self, srvName: &str) -> Result<goldap::Conn> {
-        let (srvService, srvProto) = match self.SRVRecordName.as_str() {
-            "ldap" | "ldaps" => (self.SRVRecordName.as_str(), "tcp"),
+    fn connect_srv(&self, srv_name: &str) -> Result<goldap::Conn> {
+        let (srv_service, srv_proto) = match self.srv_record_name.as_str() {
+            "ldap" | "ldaps" => (self.srv_record_name.as_str(), "tcp"),
             _ => ("", ""),
         };
-        let lookup = self.Resolver.as_ref().map_or_else(
-            || super::dns_srv::LookupSRV(srvService, srvProto, srvName),
-            |conf| super::dns_srv::LookupSRVWith(conf, srvService, srvProto, srvName),
+        let lookup = self.resolver.as_ref().map_or_else(
+            || super::dns_srv::lookup_srv(srv_service, srv_proto, srv_name),
+            |conf| super::dns_srv::lookup_srv_with(conf, srv_service, srv_proto, srv_name),
         );
         let (_, addrs) = lookup
             .map_err(|err| anyhow!("DNS SRV Record lookup error: {}", err))?;
@@ -132,27 +132,27 @@ impl Config {
         for addr in &addrs {
             // SRV targets are rooted ("ldap1.example.com."); dial and verify the TLS name without the root dot, as written
             // in certificates and in the hosts file.
-            match self.connect(&format!("{}:{}", addr.Target.trim_end_matches('.'), addr.Port)) {
+            match self.connect(&format!("{}:{}", addr.target.trim_end_matches('.'), addr.port)) {
                 Ok(conn) => return Ok(conn),
                 Err(err) => errs.push(err),
             }
         }
 
         // If none of the servers could connect, we all the errors.
-        let errMsgs: Vec<String> =
-            errs.iter().enumerate().map(|(i, e)| format!("Connect err to {}:{} - {}", addrs[i].Target, addrs[i].Port, e)).collect();
-        Err(anyhow!("could not connect to any LDAP server: {}", errMsgs.join("; ")))
+        let err_msgs: Vec<String> =
+            errs.iter().enumerate().map(|(i, e)| format!("Connect err to {}:{} - {}", addrs[i].target, addrs[i].port, e)).collect();
+        Err(anyhow!("could not connect to any LDAP server: {}", err_msgs.join("; ")))
     }
 
     /// LookupBind connects to LDAP server using the bind user credentials.
-    pub fn LookupBind(&self, conn: &mut goldap::Conn) -> Result<()> {
-        let res = if self.LookupBindPassword == "" {
-            conn.UnauthenticatedBind(&self.LookupBindDN)
+    pub fn lookup_bind(&self, conn: &mut goldap::Conn) -> Result<()> {
+        let res = if self.lookup_bind_password == "" {
+            conn.unauthenticated_bind(&self.lookup_bind_dn)
         } else {
-            conn.Bind(&self.LookupBindDN, &self.LookupBindPassword)
+            conn.bind(&self.lookup_bind_dn, &self.lookup_bind_password)
         };
         if let Err(err) = res {
-            if goldap::IsErrorWithCode(&err, 49) {
+            if goldap::is_error_with_code(&err, 49) {
                 return Err(anyhow!("ldap lookup bind user invalid credentials error: {}", err));
             }
             return Err(anyhow!("ldap client: {}", err));
@@ -161,18 +161,18 @@ impl Config {
     }
 
     /// GetUserDNSearchBaseDistNames returns the user DN search base DN list.
-    pub fn GetUserDNSearchBaseDistNames(&self) -> Vec<BaseDNInfo> {
-        self.userDNSearchBaseDistNames.clone()
+    pub fn get_user_dn_search_base_dist_names(&self) -> Vec<BaseDNInfo> {
+        self.user_dn_search_base_dist_names.clone()
     }
 
     /// GetUserDNAttributesList returns the user attributes list.
-    pub fn GetUserDNAttributesList(&self) -> Vec<String> {
-        self.userDNAttributesList.clone()
+    pub fn get_user_dn_attributes_list(&self) -> Vec<String> {
+        self.user_dn_attributes_list.clone()
     }
 
     /// GetGroupSearchBaseDistNames returns the group search base DN list.
-    pub fn GetGroupSearchBaseDistNames(&self) -> Vec<BaseDNInfo> {
-        self.groupSearchBaseDistNames.clone()
+    pub fn get_group_search_base_dist_names(&self) -> Vec<BaseDNInfo> {
+        self.group_search_base_dist_names.clone()
     }
 
     /// LookupUsername searches for the DN of the user given their login username. conn is assumed to be using the
@@ -181,36 +181,36 @@ impl Config {
     /// It is required that the search return at most one result.
     ///
     /// If the user does not exist, an error is returned that starts with: "user DN not found for:"
-    pub fn LookupUsername(&self, conn: &mut goldap::Conn, username: &str) -> Result<DNSearchResult> {
-        let attrsToFetch = if self.userDNAttributesList.len() > 0 { self.userDNAttributesList.clone() } else { noAttrsSpec() };
+    pub fn lookup_username(&self, conn: &mut goldap::Conn, username: &str) -> Result<DNSearchResult> {
+        let attrs_to_fetch = if self.user_dn_attributes_list.len() > 0 { self.user_dn_attributes_list.clone() } else { no_attrs_spec() };
 
-        let filter = self.UserDNSearchFilter.replace("%s", &goldap::EscapeFilter(username));
-        let mut foundDistNames: Vec<DNSearchResult> = Vec::new();
-        for userSearchBase in self.userDNSearchBaseDistNames.iter() {
-            foundDistNames.extend(searchUserBase(conn, userSearchBase, &filter, &attrsToFetch)?);
+        let filter = self.user_dn_search_filter.replace("%s", &goldap::escape_filter(username));
+        let mut found_dist_names: Vec<DNSearchResult> = Vec::new();
+        for user_search_base in self.user_dn_search_base_dist_names.iter() {
+            found_dist_names.extend(search_user_base(conn, user_search_base, &filter, &attrs_to_fetch)?);
         }
-        if foundDistNames.len() == 0 {
+        if found_dist_names.len() == 0 {
             return Err(anyhow!("user DN not found for: {}", username));
         }
-        if foundDistNames.len() != 1 {
+        if found_dist_names.len() != 1 {
             return Err(anyhow!("multiple DNs for {} found - please fix the search filter", username));
         }
-        Ok(foundDistNames.remove(0))
+        Ok(found_dist_names.remove(0))
     }
 
     /// SearchForUserGroups finds the groups of the user.
-    pub fn SearchForUserGroups(&self, conn: &mut goldap::Conn, username: &str, bindDN: &str) -> Result<Vec<String>> {
+    pub fn search_for_user_groups(&self, conn: &mut goldap::Conn, username: &str, bind_dn: &str) -> Result<Vec<String>> {
         // User groups lookup.
         let mut groups: Vec<String> = Vec::new();
-        if self.GroupSearchFilter != "" {
-            for groupSearchBase in self.groupSearchBaseDistNames.iter() {
-                let mut filter = self.GroupSearchFilter.replace("%s", &goldap::EscapeFilter(username));
-                filter = filter.replace("%d", &goldap::EscapeFilter(bindDN));
-                let searchRequest = wholeSubtreeSearch(&groupSearchBase.ServerDN, &filter, noAttrsSpec());
+        if self.group_search_filter != "" {
+            for group_search_base in self.group_search_base_dist_names.iter() {
+                let mut filter = self.group_search_filter.replace("%s", &goldap::escape_filter(username));
+                filter = filter.replace("%d", &goldap::escape_filter(bind_dn));
+                let search_request = whole_subtree_search(&group_search_base.server_dn, &filter, no_attrs_spec());
 
-                match getGroups(conn, &searchRequest) {
-                    Ok(newGroups) => groups.extend(newGroups),
-                    Err(err) => return Err(anyhow!("error finding groups of {}: {}", bindDN, err)),
+                match get_groups(conn, &search_request) {
+                    Ok(new_groups) => groups.extend(new_groups),
+                    Err(err) => return Err(anyhow!("error finding groups of {}: {}", bind_dn, err)),
                 }
             }
         }
@@ -218,22 +218,22 @@ impl Config {
     }
 }
 
-fn getGroups(conn: &mut goldap::Conn, sreq: &goldap::SearchRequest) -> Result<Vec<String>> {
+fn get_groups(conn: &mut goldap::Conn, sreq: &goldap::SearchRequest) -> Result<Vec<String>> {
     let mut groups: Vec<String> = Vec::new();
-    let sres = match conn.Search(sreq) {
+    let sres = match conn.search_entries(sreq) {
         Ok(r) => r,
         Err(err) => {
             // For a search, if the base DN does not exist, we get a 32 error code.
             // Ref: https://ldap.com/ldap-result-code-reference/
-            if goldap::IsErrorWithCode(&err, 32) {
-                return Err(anyhow!("base DN ({}) for group search does not exist: {}", sreq.BaseDN, err));
+            if goldap::is_error_with_code(&err, 32) {
+                return Err(anyhow!("base DN ({}) for group search does not exist: {}", sreq.base_dn, err));
             }
             return Err(anyhow!("ldap client: {}", err));
         }
     };
-    for entry in sres.Entries.iter() {
+    for entry in sres.entries.iter() {
         // We only queried one attribute, so we only look up the first one.
-        groups.push(NormalizeDN(&entry.DN)?);
+        groups.push(normalize_dn(&entry.dn)?);
     }
     Ok(groups)
 }
@@ -242,10 +242,10 @@ fn getGroups(conn: &mut goldap::Conn, sreq: &goldap::SearchRequest) -> Result<Ve
 // Validation (validation.go)
 // ---------------------------------------------------------------------------------------------
 
-static validAttributeRegex: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[a-zA-Z][a-zA-Z0-9-]*$").unwrap());
+static VALID_ATTRIBUTE_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[a-zA-Z][a-zA-Z0-9-]*$").unwrap());
 
-const dummyUser: &str = "a";
-const dummyDN: &str = "uid=a,dc=min,dc=io";
+const DUMMY_USER: &str = "a";
+const DUMMY_DN: &str = "uid=a,dc=min,dc=io";
 
 const CONNECT_SUGGESTION: &str = "Check:\n    (1) server address\n    (2) TLS parameters,\n    (3) LDAP server's TLS certificate is trusted by s3.lite (when using TLS - highly recommended)\n    (4) SRV Record lookup if given, and\n    (5) LDAP service is up and reachable";
 const LOOKUP_CONNECT_SUGGESTION: &str = "Check:\n    (1) server address\n    (2) TLS parameters, and\n    (3) LDAP server's TLS certificate is trusted by s3.lite (when using TLS - highly recommended)";
@@ -253,17 +253,17 @@ const LOOKUP_BIND_SUGGESTION: &str = "Check LDAP Lookup Bind user credentials an
 
 // failure - a validation result that carries the error that caused it.
 fn failure(result: ResultKind, detail: String, err: &anyhow::Error, suggestion: &str) -> Validation {
-    Validation { Result: result, Detail: detail, ErrCause: Some(err.to_string()), Suggestion: suggestion.to_string() }
+    Validation { result: result, detail: detail, err_cause: Some(err.to_string()), suggestion: suggestion.to_string() }
 }
 
 // lookupBindFailure - the validation result of a failed bind as the lookup user.
-fn lookupBindFailure(err: &anyhow::Error) -> Validation {
-    failure(LookupBindError, format!("Error connecting as LDAP Lookup Bind user: {}", err), err, LOOKUP_BIND_SUGGESTION)
+fn lookup_bind_failure(err: &anyhow::Error) -> Validation {
+    failure(LOOKUP_BIND_ERROR, format!("Error connecting as LDAP Lookup Bind user: {}", err), err, LOOKUP_BIND_SUGGESTION)
 }
 
 // parseBaseDNs - parses the base DN list; online it is also checked against the server.
-fn parseBaseDNs(offline: bool, conn: Option<&mut goldap::Conn>, list: &[String]) -> Result<Vec<BaseDNInfo>> {
-    if offline { parseBaseDNListOffline(list) } else { validateAndParseBaseDNList(conn.unwrap(), list) }
+fn parse_base_d_ns(offline: bool, conn: Option<&mut goldap::Conn>, list: &[String]) -> Result<Vec<BaseDNInfo>> {
+    if offline { parse_base_dn_list_offline(list) } else { validate_and_parse_base_dn_list(conn.unwrap(), list) }
 }
 
 impl Config {
@@ -272,25 +272,25 @@ impl Config {
     ///
     /// This function updates the UserDNSearchBaseDistNames and GroupSearchBaseDistNames fields of the Config -
     /// however this an idempotent operation.
-    pub fn Validate(&mut self) -> Validation {
+    pub fn ensure_valid(&mut self) -> Validation {
         self.validate(false)
     }
 
     /// ValidateOffline validates the LDAP configuration without connecting to the LDAP server. It is used to
     /// validate the configuration when the server is not reachable.
-    pub fn ValidateOffline(&mut self) -> Validation {
+    pub fn validate_offline(&mut self) -> Validation {
         self.validate(true)
     }
 
     // checkConnectionParams - the address and the SRV record name must be usable.
-    fn checkConnectionParams(&self) -> Option<Validation> {
-        if self.ServerAddr == "" {
-            return Some(Validation::of(ConnectionParamMisconfigured, "Address is empty", "Set a server address."));
+    fn check_connection_params(&self) -> Option<Validation> {
+        if self.server_addr == "" {
+            return Some(Validation::of(CONNECTION_PARAM_MISCONFIGURED, "Address is empty", "Set a server address."));
         }
 
-        if self.SRVRecordName != "" && !matches!(self.SRVRecordName.as_str(), "ldap" | "ldaps" | "on") {
+        if self.srv_record_name != "" && !matches!(self.srv_record_name.as_str(), "ldap" | "ldaps" | "on") {
             return Some(Validation::of(
-                ConnectionParamMisconfigured,
+                CONNECTION_PARAM_MISCONFIGURED,
                 "SRV Record Name is invalid",
                 "If given, SRV Record Name must be one of \"ldap\", \"ldaps\" or \"on\".\n    Please refer to documentation for more details",
             ));
@@ -299,85 +299,85 @@ impl Config {
     }
 
     fn validate(&mut self, offline: bool) -> Validation {
-        if !self.Enabled {
-            return Validation { Result: ConfigOk, Detail: "Config is not enabled".to_string(), ..Default::default() };
+        if !self.enabled {
+            return Validation { result: CONFIG_OK, detail: "Config is not enabled".to_string(), ..Default::default() };
         }
-        if let Some(v) = self.checkConnectionParams() {
+        if let Some(v) = self.check_connection_params() {
             return v;
         }
 
         let mut conn: Option<goldap::Conn> = None;
         if !offline {
-            match self.Connect() {
+            match self.open_connection() {
                 Ok(c) => conn = Some(c),
                 Err(err) => {
                     let detail = format!("Could not connect to LDAP server: {}", err);
-                    return failure(ConnectivityError, detail, &err, CONNECT_SUGGESTION);
+                    return failure(CONNECTIVITY_ERROR, detail, &err, CONNECT_SUGGESTION);
                 }
             }
         }
         // defer conn.Close()
-        let res = self.validateWithConn(offline, conn.as_mut());
+        let res = self.validate_with_conn(offline, conn.as_mut());
         if let Some(c) = conn.as_mut() {
-            let _ = c.Close();
+            let _ = c.close();
         }
         res
     }
 
-    fn validateWithConn(&mut self, offline: bool, mut conn: Option<&mut goldap::Conn>) -> Validation {
-        if self.LookupBindDN == "" {
-            return Validation::of(LookupBindError, "Lookup Bind UserDN not specified", "Specify LDAP service account credentials for performing lookups.");
+    fn validate_with_conn(&mut self, offline: bool, mut conn: Option<&mut goldap::Conn>) -> Validation {
+        if self.lookup_bind_dn == "" {
+            return Validation::of(LOOKUP_BIND_ERROR, "Lookup Bind UserDN not specified", "Specify LDAP service account credentials for performing lookups.");
         }
         if !offline
-            && let Err(err) = self.LookupBind(conn.as_deref_mut().unwrap())
+            && let Err(err) = self.lookup_bind(conn.as_deref_mut().unwrap())
         {
-            return lookupBindFailure(&err);
+            return lookup_bind_failure(&err);
         }
 
         // Validate User Lookup parameters
-        if let Some(v) = self.checkUserSearch(offline, conn.as_deref_mut()) {
+        if let Some(v) = self.check_user_search(offline, conn.as_deref_mut()) {
             return v;
         }
         // If group lookup is not configured, it's ok.
-        if (self.GroupSearchBaseDistName != "" || self.GroupSearchFilter != "")
-            && let Some(v) = self.checkGroupSearch(offline, conn)
+        if (self.group_search_base_dist_name != "" || self.group_search_filter != "")
+            && let Some(v) = self.check_group_search(offline, conn)
         {
             return v;
         }
 
-        Validation { Result: ConfigOk, ..Default::default() }
+        Validation { result: CONFIG_OK, ..Default::default() }
     }
 
-    fn checkUserSearch(&mut self, offline: bool, conn: Option<&mut goldap::Conn>) -> Option<Validation> {
-        self.checkUserBaseDNs(offline, conn).or_else(|| self.checkUserAttributes()).or_else(|| self.checkUserFilter())
+    fn check_user_search(&mut self, offline: bool, conn: Option<&mut goldap::Conn>) -> Option<Validation> {
+        self.check_user_base_d_ns(offline, conn).or_else(|| self.check_user_attributes()).or_else(|| self.check_user_filter())
     }
 
-    fn checkUserBaseDNs(&mut self, offline: bool, conn: Option<&mut goldap::Conn>) -> Option<Validation> {
-        let userBaseDNList = splitAndTrim(&self.UserDNSearchBaseDistName, dnDelimiter);
-        match parseBaseDNs(offline, conn, &userBaseDNList) {
-            Ok(l) => self.userDNSearchBaseDistNames = l,
+    fn check_user_base_d_ns(&mut self, offline: bool, conn: Option<&mut goldap::Conn>) -> Option<Validation> {
+        let user_base_dn_list = split_and_trim(&self.user_dn_search_base_dist_name, DN_DELIMITER);
+        match parse_base_d_ns(offline, conn, &user_base_dn_list) {
+            Ok(l) => self.user_dn_search_base_dist_names = l,
             Err(err) => {
-                self.userDNSearchBaseDistNames = Vec::new();
+                self.user_dn_search_base_dist_names = Vec::new();
                 return Some(Validation::of(
-                    UserSearchParamsMisconfigured,
+                    USER_SEARCH_PARAMS_MISCONFIGURED,
                     format!("UserDN search base DN failed to validate/parse: {}", err),
                     "Set the UserDN search base to a valid DN - e.g. as returned by an LDAP search",
                 ));
             }
         }
-        if self.userDNSearchBaseDistNames.len() == 0 {
+        if self.user_dn_search_base_dist_names.len() == 0 {
             return Some(Validation::of(
-                UserSearchParamsMisconfigured,
+                USER_SEARCH_PARAMS_MISCONFIGURED,
                 "UserDN search base is empty",
                 "Set the UserDN search base to the DN of the directory subtree where users are present",
             ));
         }
 
         // Validate that BaseDNs represent non-overlapping subtrees.
-        let (ancestor, descendant) = checkForDNOverlaps(&self.userDNSearchBaseDistNames);
+        let (ancestor, descendant) = check_for_dn_overlaps(&self.user_dn_search_base_dist_names);
         if ancestor != "" {
             return Some(Validation::of(
-                UserSearchParamsMisconfigured,
+                USER_SEARCH_PARAMS_MISCONFIGURED,
                 format!("User Search Base DN `{}` is an ancestor of `{}`", ancestor, descendant),
                 "No two base DNs may overlap - please remove one of them",
             ));
@@ -385,83 +385,83 @@ impl Config {
         None
     }
 
-    fn checkUserAttributes(&mut self) -> Option<Validation> {
-        let userDNAttributes = splitAndTrim(&self.UserDNAttributes, attrDelimiter);
+    fn check_user_attributes(&mut self) -> Option<Validation> {
+        let user_dn_attributes = split_and_trim(&self.user_dn_attributes, ATTR_DELIMITER);
         // Check that the attributes are valid.
-        if let Err(err) = validateAttributes(&userDNAttributes) {
+        if let Err(err) = validate_attributes(&user_dn_attributes) {
             return Some(Validation::of(
-                UserSearchParamsMisconfigured,
-                format!("UserDN attributes `{}` are invalid: {}", self.UserDNAttributes, err),
+                USER_SEARCH_PARAMS_MISCONFIGURED,
+                format!("UserDN attributes `{}` are invalid: {}", self.user_dn_attributes, err),
                 "Ensure that the attribute names are valid LDAP short names of attributes (not OIDs)",
             ));
         }
-        self.userDNAttributesList = userDNAttributes;
+        self.user_dn_attributes_list = user_dn_attributes;
         None
     }
 
-    fn checkUserFilter(&self) -> Option<Validation> {
-        if self.UserDNSearchFilter == "" {
+    fn check_user_filter(&self) -> Option<Validation> {
+        if self.user_dn_search_filter == "" {
             return Some(Validation::of(
-                UserSearchParamsMisconfigured,
+                USER_SEARCH_PARAMS_MISCONFIGURED,
                 "UserDN search filter is empty",
                 "Set the UserDN search filter template:\n    Use \"%s\" - it will be replaced by the login user name and sent to the LDAP server.\n    For example: \"(uid=%s)\"",
             ));
         }
-        if self.UserDNSearchFilter.contains("%d") {
+        if self.user_dn_search_filter.contains("%d") {
             return Some(Validation::of(
-                UserSearchParamsMisconfigured,
+                USER_SEARCH_PARAMS_MISCONFIGURED,
                 "User DN search filter contains `%d`",
                 "User DN search filter is a template where \"%s\" is replaced by the login username.\n    \"%d\" is not supported here.\n    Please provide a search filter containing \"%s\"",
             ));
         }
-        if !self.UserDNSearchFilter.contains("%s") {
+        if !self.user_dn_search_filter.contains("%s") {
             return Some(Validation::of(
-                UserSearchParamsMisconfigured,
+                USER_SEARCH_PARAMS_MISCONFIGURED,
                 "User DN search filter does not contain `%s`",
                 "During login, the user's DN is looked up using the search filter template:\n    \"%s\" gets replaced by the given username - it must be used.\n    Enter an LDAP search filter containing \"%s\"",
             ));
         }
 
         // Check that the LDAP filter compiles.
-        let err = compileFilter(&self.UserDNSearchFilter).err()?;
+        let err = compile_filter_expression(&self.user_dn_search_filter).err()?;
         Some(Validation::of(
-            UserSearchParamsMisconfigured,
-            format!("User DN search filter `{}` failed to compile: {}", self.UserDNSearchFilter, err),
+            USER_SEARCH_PARAMS_MISCONFIGURED,
+            format!("User DN search filter `{}` failed to compile: {}", self.user_dn_search_filter, err),
             "Ensure that the User DN search filter is valid",
         ))
     }
 
     // checkGroupSearch - validates the group search parameters.
-    fn checkGroupSearch(&mut self, offline: bool, conn: Option<&mut goldap::Conn>) -> Option<Validation> {
-        self.checkGroupBaseDNs(offline, conn).or_else(|| self.checkGroupFilter())
+    fn check_group_search(&mut self, offline: bool, conn: Option<&mut goldap::Conn>) -> Option<Validation> {
+        self.check_group_base_d_ns(offline, conn).or_else(|| self.check_group_filter())
     }
 
-    fn checkGroupBaseDNs(&mut self, offline: bool, conn: Option<&mut goldap::Conn>) -> Option<Validation> {
-        let groupBaseDNList = splitAndTrim(&self.GroupSearchBaseDistName, dnDelimiter);
-        match parseBaseDNs(offline, conn, &groupBaseDNList) {
-            Ok(l) => self.groupSearchBaseDistNames = l,
+    fn check_group_base_d_ns(&mut self, offline: bool, conn: Option<&mut goldap::Conn>) -> Option<Validation> {
+        let group_base_dn_list = split_and_trim(&self.group_search_base_dist_name, DN_DELIMITER);
+        match parse_base_d_ns(offline, conn, &group_base_dn_list) {
+            Ok(l) => self.group_search_base_dist_names = l,
             Err(err) => {
-                self.groupSearchBaseDistNames = Vec::new();
+                self.group_search_base_dist_names = Vec::new();
                 return Some(Validation::of(
-                    GroupSearchParamsMisconfigured,
+                    GROUP_SEARCH_PARAMS_MISCONFIGURED,
                     format!("Group Search Base DN failed to parse: {}", err),
                     "Set the Group Search Base DN to a valid DN - e.g. as returned by an LDAP search",
                 ));
             }
         }
-        if self.groupSearchBaseDistNames.len() == 0 {
+        if self.group_search_base_dist_names.len() == 0 {
             return Some(Validation::of(
-                GroupSearchParamsMisconfigured,
+                GROUP_SEARCH_PARAMS_MISCONFIGURED,
                 "Group Search Base DN is required.",
                 "Since you entered a value for the Group Search Filter - enter a value for the Group Search Base DN too:\n    Enter this value as the DN of the subtree where groups will be found.",
             ));
         }
 
         // Validate that BaseDNs represent non-overlapping subtrees.
-        let (ancestor, descendant) = checkForDNOverlaps(&self.groupSearchBaseDistNames);
+        let (ancestor, descendant) = check_for_dn_overlaps(&self.group_search_base_dist_names);
         if ancestor != "" {
             return Some(Validation::of(
-                GroupSearchParamsMisconfigured,
+                GROUP_SEARCH_PARAMS_MISCONFIGURED,
                 format!("Group Search Base DN `{}` is an ancestor of `{}`", ancestor, descendant),
                 "No two base DNs may overlap - please remove one of them",
             ));
@@ -469,28 +469,28 @@ impl Config {
         None
     }
 
-    fn checkGroupFilter(&self) -> Option<Validation> {
-        if self.GroupSearchFilter == "" {
+    fn check_group_filter(&self) -> Option<Validation> {
+        if self.group_search_filter == "" {
             return Some(Validation::of(
-                GroupSearchParamsMisconfigured,
+                GROUP_SEARCH_PARAMS_MISCONFIGURED,
                 "Group Search Filter is required.",
                 "Since you entered a value for the Group Search Base DN - enter a value for the Group Search Filter too. This is a template where, before the query is sent to the server:\n    \"%s\" is replaced with the login username;\n    \"%d\" is replaced with the DN of the login user.\n    For example: \"(&(objectclass=groupOfNames)(memberUid=%s))\"",
             ));
         }
 
-        if !self.GroupSearchFilter.contains("%d") && !self.GroupSearchFilter.contains("%s") {
+        if !self.group_search_filter.contains("%d") && !self.group_search_filter.contains("%s") {
             return Some(Validation::of(
-                GroupSearchParamsMisconfigured,
+                GROUP_SEARCH_PARAMS_MISCONFIGURED,
                 "GroupSearchFilter must contain at least one of \"%s\" or \"%d\"",
                 "During group membership lookup the group search filter template is used:\n    \"%s\" gets replaced by the given username, and\n    \"%d\" gets replaced by the user's DN.\n    Either one is needed to find only groups that the user is a member of.\n    Enter an LDAP search filter template using at least one of these.",
             ));
         }
 
         // Check that the LDAP filter compiles.
-        let err = compileFilter(&self.GroupSearchFilter).err()?;
+        let err = compile_filter_expression(&self.group_search_filter).err()?;
         Some(Validation::of(
-            GroupSearchParamsMisconfigured,
-            format!("Group DN search filter `{}` failed to compile: {}", self.GroupSearchFilter, err),
+            GROUP_SEARCH_PARAMS_MISCONFIGURED,
+            format!("Group DN search filter `{}` failed to compile: {}", self.group_search_filter, err),
             "Ensure that the Group DN search filter is valid",
         ))
     }
@@ -498,100 +498,100 @@ impl Config {
     /// ValidateLookup takes a test username and performs user and group lookup (if configured) and returns the
     /// result. It is to validate the LDAP configuration. The lookup is performed without requiring the password for
     /// the test user - and so can be used to test any LDAP user intending to use s3.lite.
-    pub fn ValidateLookup(&mut self, testUsername: &str) -> (Option<UserLookupResult>, Validation) {
-        if testUsername == "" {
-            return (None, Validation::of(UserDNLookupError, "Provided username is empty", ""));
+    pub fn validate_lookup(&mut self, test_username: &str) -> (Option<UserLookupResult>, Validation) {
+        if test_username == "" {
+            return (None, Validation::of(USER_DN_LOOKUP_ERROR, "Provided username is empty", ""));
         }
 
-        let r = self.Validate();
-        if !r.IsOk() {
+        let r = self.ensure_valid();
+        if !r.is_ok() {
             return (None, r);
         }
 
-        let mut conn = match self.Connect() {
+        let mut conn = match self.open_connection() {
             Ok(c) => c,
             Err(err) => {
                 let detail = format!("Could not connect to LDAP server: {}", err);
-                return (None, failure(ConnectivityError, detail, &err, LOOKUP_CONNECT_SUGGESTION));
+                return (None, failure(CONNECTIVITY_ERROR, detail, &err, LOOKUP_CONNECT_SUGGESTION));
             }
         };
-        let out = self.validateLookupConn(&mut conn, testUsername);
-        let _ = conn.Close();
+        let out = self.validate_lookup_conn(&mut conn, test_username);
+        let _ = conn.close();
         out
     }
 
-    fn validateLookupConn(&self, conn: &mut goldap::Conn, testUsername: &str) -> (Option<UserLookupResult>, Validation) {
-        if let Err(err) = self.LookupBind(conn) {
-            return (None, lookupBindFailure(&err));
+    fn validate_lookup_conn(&self, conn: &mut goldap::Conn, test_username: &str) -> (Option<UserLookupResult>, Validation) {
+        if let Err(err) = self.lookup_bind(conn) {
+            return (None, lookup_bind_failure(&err));
         }
 
         // Lookup the given username.
-        let dnResult = match self.LookupUsername(conn, testUsername) {
+        let dn_result = match self.lookup_username(conn, test_username) {
             Ok(r) => r,
             Err(err) => {
-                let detail = format!("Got an error when looking up user ({}) DN: {}", testUsername, err);
+                let detail = format!("Got an error when looking up user ({}) DN: {}", test_username, err);
                 let suggestion = "Check if this is a temporary error and try again.\n    Perhaps there is an error in the user search filter or user search base DN.";
-                return (None, failure(UserDNLookupError, detail, &err, suggestion));
+                return (None, failure(USER_DN_LOOKUP_ERROR, detail, &err, suggestion));
             }
         };
 
         // Lookup groups.
-        let groups = match self.SearchForUserGroups(conn, testUsername, &dnResult.NormDN) {
+        let groups = match self.search_for_user_groups(conn, test_username, &dn_result.norm_dn) {
             Ok(g) => g,
             Err(err) => {
-                let detail = format!("Got an error when looking up groups for user(=>{}, dn=>{}): {}", testUsername, dnResult.NormDN, err);
+                let detail = format!("Got an error when looking up groups for user(=>{}, dn=>{}): {}", test_username, dn_result.norm_dn, err);
                 let suggestion = "Check if this is a temporary error and try again.\n    Perhaps there is an error in the group search filter or group search base DN.";
-                return (None, failure(GroupMembershipsLookupError, detail, &err, suggestion));
+                return (None, failure(GROUP_MEMBERSHIPS_LOOKUP_ERROR, detail, &err, suggestion));
             }
         };
 
         (
-            Some(UserLookupResult { DN: dnResult.NormDN, DNAttributes: dnResult.Attributes, GroupDNMemberships: groups }),
-            Validation { Result: ConfigOk, Detail: "User lookup done.".to_string(), ..Default::default() },
+            Some(UserLookupResult { dn: dn_result.norm_dn, dn_attributes: dn_result.attributes, group_dn_memberships: groups }),
+            Validation { result: CONFIG_OK, detail: "User lookup done.".to_string(), ..Default::default() },
         )
     }
 }
 
 // Splits on given delimiter, trims leading/trailing whitespace and removes empty values.
-pub(super) fn splitAndTrim(s: &str, sep: &str) -> Vec<String> {
+pub(super) fn split_and_trim(s: &str, sep: &str) -> Vec<String> {
     s.split(sep).map(|p| p.trim_matches(|c: char| c.is_whitespace()).to_string()).filter(|v| v.len() > 0).collect()
 }
 
 // Validates that the given DNs are present in the LDAP server.
-fn validateAndParseBaseDNList(conn: &mut goldap::Conn, baseDNList: &[String]) -> Result<Vec<BaseDNInfo>> {
+fn validate_and_parse_base_dn_list(conn: &mut goldap::Conn, base_dn_list: &[String]) -> Result<Vec<BaseDNInfo>> {
     let mut res: Vec<BaseDNInfo> = Vec::new();
-    for dn in baseDNList.iter() {
-        let lookupResult = match LookupDN(conn, dn, &[]) {
+    for dn in base_dn_list.iter() {
+        let lookup_result = match lookup_dn(conn, dn, &[]) {
             Ok(r) => r,
             Err(err) => return Err(anyhow!("base DN `{}` lookup failed: {}", dn, err)),
         };
-        let Some(lookupResult) = lookupResult else {
+        let Some(lookup_result) = lookup_result else {
             return Err(anyhow!("base DN `{}` not found in the LDAP server", dn));
         };
-        let serverDN = lookupResult.NormDN;
+        let server_dn = lookup_result.norm_dn;
         // NormDN is the output of ParseDN().String(), so it parses again.
-        let parsed = goldap::ParseDN(&serverDN)?;
-        res.push(BaseDNInfo { Original: dn.clone(), ServerDN: serverDN, Parsed: parsed });
+        let parsed = goldap::parse_dn(&server_dn)?;
+        res.push(BaseDNInfo { original: dn.clone(), server_dn: server_dn, parsed: parsed });
     }
     Ok(res)
 }
 
-fn parseBaseDNListOffline(baseDNList: &[String]) -> Result<Vec<BaseDNInfo>> {
+fn parse_base_dn_list_offline(base_dn_list: &[String]) -> Result<Vec<BaseDNInfo>> {
     let mut res: Vec<BaseDNInfo> = Vec::new();
-    for dn in baseDNList.iter() {
-        let parsed = match goldap::ParseDN(dn) {
+    for dn in base_dn_list.iter() {
+        let parsed = match goldap::parse_dn(dn) {
             Ok(p) => p,
             Err(err) => return Err(anyhow!("unexpectedly failed to parse DN `{}`: {}", dn, err)),
         };
-        res.push(BaseDNInfo { Original: dn.clone(), ServerDN: String::new(), Parsed: parsed });
+        res.push(BaseDNInfo { original: dn.clone(), server_dn: String::new(), parsed: parsed });
     }
     Ok(res)
 }
 
 // Validates that the given attributes are valid LDAP attribute names according to a regular expression.
-fn validateAttributes(attrs: &[String]) -> Result<()> {
+fn validate_attributes(attrs: &[String]) -> Result<()> {
     for attr in attrs.iter() {
-        if !validAttributeRegex.is_match(attr) {
+        if !VALID_ATTRIBUTE_REGEX.is_match(attr) {
             return Err(anyhow!("attribute name `{}` is invalid", attr));
         }
     }
@@ -599,23 +599,23 @@ fn validateAttributes(attrs: &[String]) -> Result<()> {
 }
 
 // checks if given DNs overlap - returns the first pair of DNs having an overlap or empty strings.
-fn checkForDNOverlaps(s: &[BaseDNInfo]) -> (String, String) {
+fn check_for_dn_overlaps(s: &[BaseDNInfo]) -> (String, String) {
     let n = s.len();
     for i in 0..n {
         for j in (i + 1)..n {
-            if s[i].Parsed.AncestorOf(&s[j].Parsed) {
-                return (s[i].Original.clone(), s[j].Original.clone());
-            } else if s[j].Parsed.AncestorOf(&s[i].Parsed) {
-                return (s[j].Original.clone(), s[i].Original.clone());
+            if s[i].parsed.ancestor_of(&s[j].parsed) {
+                return (s[i].original.clone(), s[j].original.clone());
+            } else if s[j].parsed.ancestor_of(&s[i].parsed) {
+                return (s[j].original.clone(), s[i].original.clone());
             }
         }
     }
     (String::new(), String::new())
 }
 
-fn compileFilter(s: &str) -> Result<()> {
-    let s1 = s.replace("%s", dummyUser);
-    let s2 = s1.replace("%d", dummyDN);
-    goldap::CompileFilter(&s2)?;
+fn compile_filter_expression(s: &str) -> Result<()> {
+    let s1 = s.replace("%s", DUMMY_USER);
+    let s2 = s1.replace("%d", DUMMY_DN);
+    goldap::compile_filter(&s2)?;
     Ok(())
 }

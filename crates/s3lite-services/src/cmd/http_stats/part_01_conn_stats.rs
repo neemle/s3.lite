@@ -12,260 +12,260 @@ use crate::internal::http as xhttp;
 // Count total input/output transferred bytes during
 // the server's life.
 #[derive(Debug, Default)]
-pub struct connStats {
-    pub internodeInputBytes: AtomicU64,
-    pub internodeOutputBytes: AtomicU64,
-    pub s3InputBytes: AtomicU64,
-    pub s3OutputBytes: AtomicU64,
+pub struct ConnStats {
+    pub internode_input_bytes: AtomicU64,
+    pub internode_output_bytes: AtomicU64,
+    pub s3_input_bytes: AtomicU64,
+    pub s3_output_bytes: AtomicU64,
 }
 
-impl connStats {
+impl ConnStats {
     // Increase internode total input bytes
-    pub fn incInternodeInputBytes(&self, n: i64) {
-        self.internodeInputBytes.fetch_add(n as u64, Ordering::SeqCst);
+    pub fn inc_internode_input_bytes(&self, n: i64) {
+        self.internode_input_bytes.fetch_add(n as u64, Ordering::SeqCst);
     }
 
     // Increase internode total output bytes
-    pub fn incInternodeOutputBytes(&self, n: i64) {
-        self.internodeOutputBytes.fetch_add(n as u64, Ordering::SeqCst);
+    pub fn inc_internode_output_bytes(&self, n: i64) {
+        self.internode_output_bytes.fetch_add(n as u64, Ordering::SeqCst);
     }
 
     // Return internode total input bytes
-    pub(crate) fn getInternodeInputBytes(&self) -> u64 {
-        self.internodeInputBytes.load(Ordering::SeqCst)
+    pub(crate) fn get_internode_input_bytes(&self) -> u64 {
+        self.internode_input_bytes.load(Ordering::SeqCst)
     }
 
     // Return total output bytes
-    pub(crate) fn getInternodeOutputBytes(&self) -> u64 {
-        self.internodeOutputBytes.load(Ordering::SeqCst)
+    pub(crate) fn get_internode_output_bytes(&self) -> u64 {
+        self.internode_output_bytes.load(Ordering::SeqCst)
     }
 
     // Increase S3 total input bytes
-    pub fn incS3InputBytes(&self, n: i64) {
-        self.s3InputBytes.fetch_add(n as u64, Ordering::SeqCst);
+    pub fn inc_s3_input_bytes(&self, n: i64) {
+        self.s3_input_bytes.fetch_add(n as u64, Ordering::SeqCst);
     }
 
     // Increase S3 total output bytes
-    pub fn incS3OutputBytes(&self, n: i64) {
-        self.s3OutputBytes.fetch_add(n as u64, Ordering::SeqCst);
+    pub fn inc_s3_output_bytes(&self, n: i64) {
+        self.s3_output_bytes.fetch_add(n as u64, Ordering::SeqCst);
     }
 
     // Return S3 total input bytes
-    pub(crate) fn getS3InputBytes(&self) -> u64 {
-        self.s3InputBytes.load(Ordering::SeqCst)
+    pub(crate) fn get_s3_input_bytes(&self) -> u64 {
+        self.s3_input_bytes.load(Ordering::SeqCst)
     }
 
     // Return S3 total output bytes
-    pub(crate) fn getS3OutputBytes(&self) -> u64 {
-        self.s3OutputBytes.load(Ordering::SeqCst)
+    pub(crate) fn get_s3_output_bytes(&self) -> u64 {
+        self.s3_output_bytes.load(Ordering::SeqCst)
     }
 
     // Return connection stats (total input/output bytes and total s3 input/output bytes)
-    pub(crate) fn toServerConnStats(&self) -> serverConnStats {
-        serverConnStats {
-            internodeInputBytes: self.getInternodeInputBytes(), // Traffic internode received
-            internodeOutputBytes: self.getInternodeOutputBytes(), // Traffic internode sent
-            s3InputBytes: self.getS3InputBytes(), // Traffic S3 received
-            s3OutputBytes: self.getS3OutputBytes(), // Traffic S3 sent
+    pub(crate) fn to_server_conn_stats(&self) -> ServerConnStats {
+        ServerConnStats {
+            internode_input_bytes: self.get_internode_input_bytes(), // Traffic internode received
+            internode_output_bytes: self.get_internode_output_bytes(), // Traffic internode sent
+            s3_input_bytes: self.get_s3_input_bytes(), // Traffic S3 received
+            s3_output_bytes: self.get_s3_output_bytes(), // Traffic S3 sent
             ..Default::default()
         }
     }
 }
 
 // Prepare new ConnStats structure
-pub(crate) fn newConnStats() -> Arc<connStats> {
-    Arc::new(connStats::default())
+pub(crate) fn new_conn_stats() -> Arc<ConnStats> {
+    Arc::new(ConnStats::default())
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct bucketS3RXTX {
-    pub s3InputBytes: u64,
-    pub s3OutputBytes: u64,
+pub(crate) struct BucketS3RXTX {
+    pub s3_input_bytes: u64,
+    pub s3_output_bytes: u64,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct bucketHTTPAPIStats {
-    pub currentS3Requests: Arc<HTTPAPIStats>,
-    pub totalS3Requests: Arc<HTTPAPIStats>,
-    pub totalS34xxErrors: Arc<HTTPAPIStats>,
-    pub totalS35xxErrors: Arc<HTTPAPIStats>,
-    pub totalS3Canceled: Arc<HTTPAPIStats>,
+pub struct BucketHTTPAPIStats {
+    pub current_s3_requests: Arc<HTTPAPIStats>,
+    pub total_s3_requests: Arc<HTTPAPIStats>,
+    pub total_s34xx_errors: Arc<HTTPAPIStats>,
+    pub total_s35xx_errors: Arc<HTTPAPIStats>,
+    pub total_s3_canceled: Arc<HTTPAPIStats>,
 }
 
 // NOTE(port): embedded sync.RWMutex + map -> single PLRwLock around the map.
 #[derive(Debug, Default)]
-pub struct bucketHTTPStats {
-    pub(crate) httpStats: PLRwLock<HashMap<String, bucketHTTPAPIStats>>,
+pub struct BucketHTTPStats {
+    pub(crate) http_stats: PLRwLock<HashMap<String, BucketHTTPAPIStats>>,
 }
 
-pub(crate) fn newBucketHTTPStats() -> Arc<bucketHTTPStats> {
-    Arc::new(bucketHTTPStats {
-        httpStats: PLRwLock::new(HashMap::new()),
+pub(crate) fn new_bucket_http_stats() -> Arc<BucketHTTPStats> {
+    Arc::new(BucketHTTPStats {
+        http_stats: PLRwLock::new(HashMap::new()),
     })
 }
 
-impl bucketHTTPStats {
+impl BucketHTTPStats {
     pub fn delete(&self, bucket: &str) {
-        let mut httpStats = self.httpStats.write();
+        let mut http_stats = self.http_stats.write();
 
-        httpStats.remove(bucket);
+        http_stats.remove(bucket);
     }
 
-    pub fn updateHTTPStats(&self, bucket: &str, api: &str, w: Option<&xhttp::ResponseStats>) {
+    pub fn update_http_stats(&self, bucket: &str, api: &str, w: Option<&xhttp::ResponseStats>) {
         // if bh == nil { return } -- receiver is never nil in Rust
 
         if let Some(w) = w {
             // Increment the prometheus http request response histogram with API, Bucket
-            bucketHTTPRequestsDuration.with_label_values(&[api, bucket]).observe(w.TTFB().as_secs_f64());
+            BUCKET_HTTP_REQUESTS_DURATION.with_label_values(&[api, bucket]).observe(w.ttfb().as_secs_f64());
         }
 
-        let mut httpStats = self.httpStats.write();
+        let mut http_stats = self.http_stats.write();
 
-        let hstats = match httpStats.get(bucket) {
+        let hstats = match http_stats.get(bucket) {
             Some(h) => h.clone(),
-            None => bucketHTTPAPIStats {
-                currentS3Requests: Arc::new(HTTPAPIStats::default()),
-                totalS3Requests: Arc::new(HTTPAPIStats::default()),
-                totalS3Canceled: Arc::new(HTTPAPIStats::default()),
-                totalS34xxErrors: Arc::new(HTTPAPIStats::default()),
-                totalS35xxErrors: Arc::new(HTTPAPIStats::default()),
+            None => BucketHTTPAPIStats {
+                current_s3_requests: Arc::new(HTTPAPIStats::default()),
+                total_s3_requests: Arc::new(HTTPAPIStats::default()),
+                total_s3_canceled: Arc::new(HTTPAPIStats::default()),
+                total_s34xx_errors: Arc::new(HTTPAPIStats::default()),
+                total_s35xx_errors: Arc::new(HTTPAPIStats::default()),
             },
         };
 
         let w = match w {
             None => { // when response recorder nil, this is an active request
-                hstats.currentS3Requests.Inc(api);
-                httpStats.insert(bucket.to_string(), hstats);
+                hstats.current_s3_requests.inc(api);
+                http_stats.insert(bucket.to_string(), hstats);
                 return;
             }
             Some(w) => w,
         }; // else {
-        hstats.currentS3Requests.Dec(api); // decrement this once we have the response recorder.
+        hstats.current_s3_requests.dec(api); // decrement this once we have the response recorder.
 
-        hstats.totalS3Requests.Inc(api);
-        let code = w.StatusCode() as i32;
+        hstats.total_s3_requests.inc(api);
+        let code = w.status_code() as i32;
 
         if code == 0 {
         } else if code == 499 {
             // 499 is a good error, shall be counted as canceled.
-            hstats.totalS3Canceled.Inc(api);
+            hstats.total_s3_canceled.inc(api);
         } else if code >= http_status(::http::StatusCode::BAD_REQUEST) {
             if code >= http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
-                hstats.totalS35xxErrors.Inc(api);
+                hstats.total_s35xx_errors.inc(api);
             } else {
-                hstats.totalS34xxErrors.Inc(api);
+                hstats.total_s34xx_errors.inc(api);
             }
         }
 
-        httpStats.insert(bucket.to_string(), hstats);
+        http_stats.insert(bucket.to_string(), hstats);
     }
 
-    pub fn load(&self, bucket: &str) -> bucketHTTPAPIStats {
+    pub fn load(&self, bucket: &str) -> BucketHTTPAPIStats {
         // if bh == nil { return empty } -- receiver is never nil in Rust
 
-        let httpStats = self.httpStats.read();
+        let http_stats = self.http_stats.read();
 
-        if let Some(val) = httpStats.get(bucket) {
+        if let Some(val) = http_stats.get(bucket) {
             return val.clone();
         }
 
-        bucketHTTPAPIStats {
-            currentS3Requests: Arc::new(HTTPAPIStats::default()),
-            totalS3Requests: Arc::new(HTTPAPIStats::default()),
-            totalS3Canceled: Arc::new(HTTPAPIStats::default()),
-            totalS34xxErrors: Arc::new(HTTPAPIStats::default()),
-            totalS35xxErrors: Arc::new(HTTPAPIStats::default()),
+        BucketHTTPAPIStats {
+            current_s3_requests: Arc::new(HTTPAPIStats::default()),
+            total_s3_requests: Arc::new(HTTPAPIStats::default()),
+            total_s3_canceled: Arc::new(HTTPAPIStats::default()),
+            total_s34xx_errors: Arc::new(HTTPAPIStats::default()),
+            total_s35xx_errors: Arc::new(HTTPAPIStats::default()),
         }
     }
 }
 
 #[derive(Debug, Default)]
-pub struct bucketConnStats {
-    pub(crate) stats: PLRwLock<HashMap<String, bucketS3RXTX>>,
+pub struct BucketConnStats {
+    pub(crate) stats: PLRwLock<HashMap<String, BucketS3RXTX>>,
 }
 
-pub(crate) fn newBucketConnStats() -> Arc<bucketConnStats> {
-    Arc::new(bucketConnStats {
+pub(crate) fn new_bucket_conn_stats() -> Arc<BucketConnStats> {
+    Arc::new(BucketConnStats {
         stats: PLRwLock::new(HashMap::new()),
     })
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct inOutBytes {
-    pub In: u64,
-    pub Out: u64,
+pub(crate) struct InOutBytes {
+    pub in_: u64,
+    pub out: u64,
 }
 
-impl bucketConnStats {
+impl BucketConnStats {
     // Increase S3 total input bytes for input bucket
-    pub fn incS3InputBytes(&self, bucket: &str, n: i64) {
+    pub fn inc_s3_input_bytes(&self, bucket: &str, n: i64) {
         let mut s = self.stats.write();
         match s.get_mut(bucket) {
             None => {
-                s.insert(bucket.to_string(), bucketS3RXTX {
-                    s3InputBytes: n as u64,
+                s.insert(bucket.to_string(), BucketS3RXTX {
+                    s3_input_bytes: n as u64,
                     ..Default::default()
                 });
             }
             Some(stats) => {
-                stats.s3InputBytes += n as u64;
+                stats.s3_input_bytes += n as u64;
             }
         }
     }
 
     // Increase S3 total output bytes for input bucket
-    pub fn incS3OutputBytes(&self, bucket: &str, n: i64) {
+    pub fn inc_s3_output_bytes(&self, bucket: &str, n: i64) {
         let mut s = self.stats.write();
         match s.get_mut(bucket) {
             None => {
-                s.insert(bucket.to_string(), bucketS3RXTX {
-                    s3OutputBytes: n as u64,
+                s.insert(bucket.to_string(), BucketS3RXTX {
+                    s3_output_bytes: n as u64,
                     ..Default::default()
                 });
             }
             Some(stats) => {
-                stats.s3OutputBytes += n as u64;
+                stats.s3_output_bytes += n as u64;
             }
         }
     }
 
     // Return S3 total input bytes for input bucket
-    pub(crate) fn getS3InOutBytes(&self) -> Option<HashMap<String, inOutBytes>> {
+    pub(crate) fn get_s3_in_out_bytes(&self) -> Option<HashMap<String, InOutBytes>> {
         let s = self.stats.read();
 
         if s.is_empty() {
             return None;
         }
 
-        let mut bucketStats: HashMap<String, inOutBytes> = HashMap::with_capacity(s.len());
+        let mut bucket_stats: HashMap<String, InOutBytes> = HashMap::with_capacity(s.len());
         for (k, v) in s.iter() {
-            bucketStats.insert(k.clone(), inOutBytes {
-                In: v.s3InputBytes,
-                Out: v.s3OutputBytes,
+            bucket_stats.insert(k.clone(), InOutBytes {
+                in_: v.s3_input_bytes,
+                out: v.s3_output_bytes,
             });
         }
-        Some(bucketStats)
+        Some(bucket_stats)
     }
 
     // Return S3 total input/output bytes for each
-    pub(crate) fn getBucketS3InOutBytes(&self, buckets: &[String]) -> Option<HashMap<String, inOutBytes>> {
+    pub(crate) fn get_bucket_s3_in_out_bytes(&self, buckets: &[String]) -> Option<HashMap<String, InOutBytes>> {
         let s = self.stats.read();
 
         if s.is_empty() || buckets.is_empty() {
             return None;
         }
 
-        let mut bucketStats: HashMap<String, inOutBytes> = HashMap::with_capacity(buckets.len());
+        let mut bucket_stats: HashMap<String, InOutBytes> = HashMap::with_capacity(buckets.len());
         for bucket in buckets {
             if let Some(stats) = s.get(bucket) {
-                bucketStats.insert(bucket.clone(), inOutBytes {
-                    In: stats.s3InputBytes,
-                    Out: stats.s3OutputBytes,
+                bucket_stats.insert(bucket.clone(), InOutBytes {
+                    in_: stats.s3_input_bytes,
+                    out: stats.s3_output_bytes,
                 });
             }
         }
 
-        Some(bucketStats)
+        Some(bucket_stats)
     }
 
     // delete metrics once bucket is deleted.
@@ -281,34 +281,34 @@ impl bucketConnStats {
 #[derive(Debug, Default)]
 pub struct HTTPAPIStats {
     // apiStats + embedded sync.RWMutex
-    pub apiStats: PLRwLock<HashMap<String, isize>>,
+    pub api_stats: PLRwLock<HashMap<String, isize>>,
 }
 
 impl HTTPAPIStats {
     // Inc increments the api stats counter.
-    pub fn Inc(&self, api: &str) {
+    pub fn inc(&self, api: &str) {
         // if stats == nil { return }
-        let mut apiStats = self.apiStats.write();
-        *apiStats.entry(api.to_string()).or_insert(0) += 1;
+        let mut api_stats = self.api_stats.write();
+        *api_stats.entry(api.to_string()).or_insert(0) += 1;
     }
 
     // Dec increments the api stats counter.
-    pub fn Dec(&self, api: &str) {
+    pub fn dec(&self, api: &str) {
         // if stats == nil { return }
-        let mut apiStats = self.apiStats.write();
-        if let Some(val) = apiStats.get_mut(api)
+        let mut api_stats = self.api_stats.write();
+        if let Some(val) = api_stats.get_mut(api)
             && *val > 0 {
                 *val -= 1;
             }
     }
 
     // Get returns the current counter on input API string
-    pub fn Get(&self, api: &str) -> isize {
+    pub fn get_value(&self, api: &str) -> isize {
         // if stats == nil { return 0 }
 
-        let apiStats = self.apiStats.read();
+        let api_stats = self.api_stats.read();
 
-        if let Some(val) = apiStats.get(api) {
+        if let Some(val) = api_stats.get(api) {
             return *val;
         }
 
@@ -316,20 +316,20 @@ impl HTTPAPIStats {
     }
 
     // Load returns the recorded stats.
-    pub fn Load(&self, toLower: bool) -> HashMap<String, isize> {
+    pub fn load(&self, to_lower: bool) -> HashMap<String, isize> {
         // if stats == nil { return map[string]int{} }
 
-        let stats = self.apiStats.read();
+        let stats = self.api_stats.read();
 
-        let mut apiStats: HashMap<String, isize> = HashMap::with_capacity(stats.len());
+        let mut api_stats: HashMap<String, isize> = HashMap::with_capacity(stats.len());
         for (k, v) in stats.iter() {
             let mut k = k.clone();
-            if toLower {
+            if to_lower {
                 k = k.to_lowercase();
             }
-            apiStats.insert(k, *v);
+            api_stats.insert(k, *v);
         }
-        apiStats
+        api_stats
     }
 }
 
@@ -337,17 +337,17 @@ impl HTTPAPIStats {
 // HTTP requests made by all clients
 #[derive(Debug, Default)]
 pub struct HTTPStats {
-    pub s3RequestsInQueue: AtomicI32, // ref: https://golang.org/pkg/sync/atomic/#pkg-note-BUG
+    pub s3_requests_in_queue: AtomicI32, // ref: https://golang.org/pkg/sync/atomic/#pkg-note-BUG
     pub _pad: i32, // For 64 bits alignment (Go field `_`)
-    pub s3RequestsIncoming: AtomicU64,
-    pub rejectedRequestsAuth: AtomicU64,
-    pub rejectedRequestsTime: AtomicU64,
-    pub rejectedRequestsHeader: AtomicU64,
-    pub rejectedRequestsInvalid: AtomicU64,
-    pub currentS3Requests: HTTPAPIStats,
-    pub totalS3Requests: HTTPAPIStats,
-    pub totalS3Errors: HTTPAPIStats,
-    pub totalS34xxErrors: HTTPAPIStats,
-    pub totalS35xxErrors: HTTPAPIStats,
-    pub totalS3Canceled: HTTPAPIStats,
+    pub s3_requests_incoming: AtomicU64,
+    pub rejected_requests_auth: AtomicU64,
+    pub rejected_requests_time: AtomicU64,
+    pub rejected_requests_header: AtomicU64,
+    pub rejected_requests_invalid: AtomicU64,
+    pub current_s3_requests: HTTPAPIStats,
+    pub total_s3_requests: HTTPAPIStats,
+    pub total_s3_errors: HTTPAPIStats,
+    pub total_s34xx_errors: HTTPAPIStats,
+    pub total_s35xx_errors: HTTPAPIStats,
+    pub total_s3_canceled: HTTPAPIStats,
 }

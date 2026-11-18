@@ -19,13 +19,13 @@ fn read_open_reads_the_announced_size_or_everything() {
 async fn into_result_unpacks_values_errors_and_a_dropped_sender() {
     use tokio::sync::oneshot;
     let (tx, rx) = oneshot::channel();
-    tx.send(ioret { val: Some(5u8), err: None }).ok();
+    tx.send(Ioret { val: Some(5u8), err: None }).ok();
     assert_eq!(into_result(rx.await).unwrap(), 5);
-    let (tx, rx) = oneshot::channel::<ioret<u8>>();
-    tx.send(ioret { val: None, err: Some(anyhow!("work failed")) }).ok();
+    let (tx, rx) = oneshot::channel::<Ioret<u8>>();
+    tx.send(Ioret { val: None, err: Some(anyhow!("work failed")) }).ok();
     assert_eq!(into_result(rx.await).unwrap_err().to_string(), "work failed");
     // the work task vanished (for example because its runtime was shut down) without answering
-    let (tx, rx) = oneshot::channel::<ioret<u8>>();
+    let (tx, rx) = oneshot::channel::<Ioret<u8>>();
     drop(tx);
     assert_eq!(into_result(rx.await).unwrap_err().to_string(), "work finished without a result");
 }
@@ -46,10 +46,10 @@ fn read_open_reports_read_errors_in_both_modes() {
 #[test]
 fn copy_aligned_reports_a_failing_direct_io_switch_and_skips_it_for_aligned_data() {
     let mut buf = vec![0u8; 4096];
-    let e = copyAligned(&mut Vec::new(), &mut Cursor::new(vec![1u8; 100]), &mut buf, 100, &mut || Err(anyhow!("fcntl failed"))).unwrap_err();
+    let e = copy_with_alignment(&mut Vec::new(), &mut Cursor::new(vec![1u8; 100]), &mut buf, 100, &mut || Err(anyhow!("fcntl failed"))).unwrap_err();
     assert_eq!(e.to_string(), "fcntl failed");
     let mut calls = 0;
-    let n = copyAligned(&mut Vec::new(), &mut Cursor::new(vec![1u8; 4096]), &mut buf, 4096, &mut || {
+    let n = copy_with_alignment(&mut Vec::new(), &mut Cursor::new(vec![1u8; 4096]), &mut buf, 4096, &mut || {
         calls += 1;
         Ok(())
     })

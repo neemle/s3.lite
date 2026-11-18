@@ -1,9 +1,9 @@
 //! A host handed to the engine functions is the host that answers: nothing is installed process-wide, so two hosts can
 //! live side by side in one binary (the old `set_env` kept the first one and refused every later install).
-use s3lite_erasure::cmd::{fixFormatErasureV3, initStorageDisksWithErrors, saveFormatErasure};
-use s3lite_erasure::env::{storageOpts, DefaultEngineHost, EngineHost};
+use s3lite_erasure::cmd::{fix_format_erasure_v3, init_storage_disks_with_errors, save_format_erasure};
+use s3lite_erasure::env::{StorageOpts, DefaultEngineHost, EngineHost};
 use s3lite_ports::cmd::StorageAPI;
-use s3lite_types::cmd::{Endpoint, Endpoints, NewEndpoint};
+use s3lite_types::cmd::{Endpoint, Endpoints, new_endpoint};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,14 +18,14 @@ impl EngineHost for Named {
     fn drive_max_timeout(&self) -> Duration {
         Duration::from_secs(7)
     }
-    fn new_storage_api(&self, endpoint: Endpoint, opts: storageOpts) -> anyhow::Result<Arc<dyn StorageAPI>> {
+    fn new_storage_api(&self, endpoint: Endpoint, opts: StorageOpts) -> anyhow::Result<Arc<dyn StorageAPI>> {
         self.opened.fetch_add(1, Ordering::SeqCst);
-        Err(anyhow::anyhow!("{} saw {} cleanUp={}", self.name, endpoint.String(), opts.cleanUp))
+        Err(anyhow::anyhow!("{} saw {} cleanUp={}", self.name, endpoint.string(), opts.clean_up))
     }
 }
 
 fn endpoints(n: usize) -> Endpoints {
-    let eps = (0..n).map(|i| NewEndpoint(&format!("/tmp/s3lite-er-host-{i}")).unwrap()).collect::<Vec<_>>();
+    let eps = (0..n).map(|i| new_endpoint(&format!("/tmp/s3lite-er-host-{i}")).unwrap()).collect::<Vec<_>>();
     Endpoints(eps)
 }
 
@@ -33,23 +33,23 @@ fn endpoints(n: usize) -> Endpoints {
 async fn the_drive_factory_is_the_host_that_was_passed() {
     let (a, b) = (Named { name: "first", opened: AtomicUsize::new(0) }, Named { name: "second", opened: AtomicUsize::new(0) });
     let eps = endpoints(3);
-    let opts = storageOpts { cleanUp: true, healthCheck: false };
+    let opts = StorageOpts { clean_up: true, health_check: false };
 
-    let (disks, errs) = initStorageDisksWithErrors(&eps, opts.clone(), &a).await;
+    let (disks, errs) = init_storage_disks_with_errors(&eps, opts.clone(), &a).await;
     assert!(disks.iter().all(std::option::Option::is_none));
     assert!(errs.iter().all(|e| e.as_ref().unwrap().to_string().starts_with("first saw ")), "{errs:?}");
     assert!(errs[2].as_ref().unwrap().to_string().ends_with("s3lite-er-host-2 cleanUp=true"));
     assert_eq!(a.opened.load(Ordering::SeqCst), 3);
 
     // a second host in the same process answers for itself
-    let (_, errs) = initStorageDisksWithErrors(&eps, opts, &b).await;
+    let (_, errs) = init_storage_disks_with_errors(&eps, opts, &b).await;
     assert!(errs[0].as_ref().unwrap().to_string().starts_with("second saw "));
     assert_eq!((a.opened.load(Ordering::SeqCst), b.opened.load(Ordering::SeqCst)), (3, 3));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_default_host_opens_no_drive() {
-    let (disks, errs) = initStorageDisksWithErrors(&endpoints(2), storageOpts::default(), &DefaultEngineHost).await;
+    let (disks, errs) = init_storage_disks_with_errors(&endpoints(2), StorageOpts::default(), &DefaultEngineHost).await;
     assert!(disks.iter().all(std::option::Option::is_none));
     assert!(errs.iter().all(|e| e.as_ref().unwrap().to_string().contains("not installed")));
 }
@@ -72,9 +72,9 @@ fn a_custom_host_overrides_only_what_it_implements() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_format_that_cannot_be_saved_never_reaches_the_tracker_store() {
     // the healing tracker is only persisted for a drive that was formatted: a missing drive fails first
-    let r = saveFormatErasure(None, None, "heal-id", &DefaultEngineHost).await;
+    let r = save_format_erasure(None, None, "heal-id", &DefaultEngineHost).await;
     assert!(r.is_err());
     let mut formats = vec![None];
-    let r = fixFormatErasureV3(&[None], &endpoints(1), &mut formats, &DefaultEngineHost).await;
+    let r = fix_format_erasure_v3(&[None], &endpoints(1), &mut formats, &DefaultEngineHost).await;
     assert!(r.is_ok(), "nothing to fix without a format");
 }

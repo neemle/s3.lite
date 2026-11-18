@@ -3,9 +3,9 @@
 use super::*;
 use std::path::PathBuf;
 
-use s3lite_types::cmd::{xlMetaV2, FileInfo};
-use s3lite_erasure::cmd::NewErasure;
-use s3lite_types::reloc::erasure::HighwayHash256S;
+use s3lite_types::cmd::{XlMetaV2, FileInfo};
+use s3lite_erasure::cmd::new_erasure;
+use s3lite_types::reloc::erasure::HIGHWAY_HASH256_S;
 use s3lite_ctx::Ctx;
 
 /// read_erasure_object reads the latest version of one object from its per-drive directories (each holds
@@ -18,25 +18,25 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
         if !p.exists() {
             continue;
         }
-        let mut x = xlMetaV2::default();
-        x.Load(&read(&p)).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
-        let fi = x.ToFileInfo(volume, name, "", false, true).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
+        let mut x = XlMetaV2::default();
+        x.load(&read(&p)).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
+        let fi = x.to_file_info(volume, name, "", false, true).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
         per_drive.push((d.clone(), fi));
     }
     assert!(!per_drive.is_empty(), "no xl.meta found for {volume}/{name}");
     let fi = per_drive[0].1.clone();
-    let (k, m) = (fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks);
-    let e = NewErasure(&Ctx::background(), k, m, fi.Erasure.BlockSize).unwrap();
-    let shard_size = e.ShardSize() as usize;
+    let (k, m) = (fi.erasure.data_blocks, fi.erasure.parity_blocks);
+    let e = new_erasure(&Ctx::background(), k, m, fi.erasure.block_size).unwrap();
+    let shard_size = e.shard_size() as usize;
     let mut out = Vec::new();
-    for part in fi.Parts.iter() {
+    for part in fi.parts.iter() {
         // gather the verified shard stream of this part per shard index
         let mut shards: Vec<Option<Vec<u8>>> = vec![None; k + m];
         for (dir, dfi) in per_drive.iter() {
-            if dfi.DataDir != fi.DataDir {
+            if dfi.data_dir != fi.data_dir {
                 continue;
             }
-            let f = dir.join(&fi.DataDir).join(format!("part.{}", part.Number));
+            let f = dir.join(&fi.data_dir).join(format!("part.{}", part.number));
             let Ok(raw) = std::fs::read(&f) else { continue };
             let mut data = Vec::new();
             let mut off = 0;
@@ -47,9 +47,9 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
                     break;
                 }
                 let end = (off + 32 + shard_size).min(raw.len());
-                let mut h = HighwayHash256S.New();
-                h.Write(&raw[off + 32..end]).unwrap();
-                if h.Sum(&[]) != raw[off..off + 32] {
+                let mut h = HIGHWAY_HASH256_S.new();
+                h.write_from(&raw[off + 32..end]).unwrap();
+                if h.sum(&[]) != raw[off..off + 32] {
                     ok = false;
                     break;
                 }
@@ -57,16 +57,16 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
                 off = end;
             }
             if ok {
-                shards[dfi.Erasure.Index - 1] = Some(data);
+                shards[dfi.erasure.index - 1] = Some(data);
             }
         }
         // decode block by block
-        let part_size = part.Size as usize;
-        let actual = part.Size as usize;
-        let blocks = actual.div_ceil(e.blockSize as usize);
+        let part_size = part.size as usize;
+        let actual = part.size as usize;
+        let blocks = actual.div_ceil(e.block_size as usize);
         let mut remaining = actual;
         for b in 0..blocks.max(if actual == 0 { 0 } else { 1 }) {
-            let bsz = remaining.min(e.blockSize as usize);
+            let bsz = remaining.min(e.block_size as usize);
             let this_shard = bsz.div_ceil(k);
             let mut blk: Vec<Vec<u8>> = shards
                 .iter()
@@ -77,9 +77,9 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
                 .collect();
             let have = blk.iter().filter(|x| !x.is_empty()).count();
             if have < k {
-                return Err(format!("part {} block {}: only {} of the {} needed shards are intact on the drives", part.Number, b, have, k));
+                return Err(format!("part {} block {}: only {} of the {} needed shards are intact on the drives", part.number, b, have, k));
             }
-            e.DecodeDataBlocks(&mut blk).map_err(|er| format!("RS decode part {} block {}: {:#}", part.Number, b, er))?;
+            e.decode_data_blocks(&mut blk).map_err(|er| format!("RS decode part {} block {}: {:#}", part.number, b, er))?;
             let mut joined: Vec<u8> = blk[..k].concat();
             joined.truncate(bsz);
             out.extend_from_slice(&joined);

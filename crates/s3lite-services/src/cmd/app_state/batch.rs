@@ -13,6 +13,6 @@ s3lite_state::state_struct! {
         pub batch_job_pool: LazyLock<arc_swap::ArcSwapOption<BatchJobPool>> = LazyLock::new(arc_swap::ArcSwapOption::empty);
         /// Captures all batch jobs metrics globally
         /// Was `static globalBatchJobsMetrics`.
-        pub batch_jobs_metrics: LazyLock<batchJobMetrics> = LazyLock::new(Default::default);
+        pub batch_jobs_metrics: LazyLock<BatchJobMetrics> = LazyLock::new(Default::default);
     }
 }

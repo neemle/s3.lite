@@ -9,113 +9,113 @@ use crate::prelude::*;
 type Failable<T> = std::result::Result<T, AdminErr>;
 
 /// An entry of the service account list of an LDAP user.
-fn serviceKeyInfo(svc: &auth::Credentials) -> admin_types::ServiceAccountInfo {
-    admin_types::ServiceAccountInfo { AccessKey: svc.AccessKey.clone(), Expiration: Some(svc.Expiration), Name: svc.Name.clone(), Description: svc.Description.clone(), ..Default::default() }
+fn service_key_info(svc: &auth::Credentials) -> admin_types::ServiceAccountInfo {
+    admin_types::ServiceAccountInfo { access_key: svc.access_key.clone(), expiration: Some(svc.expiration), name: svc.name.clone(), description: svc.description.clone(), ..Default::default() }
 }
 
 /// Which access keys the list of one user asks for, as (STS keys, service accounts): `sts-only`, `svcacc-only`, else both.
-pub fn ldapListKinds(listType: &str) -> (bool, bool) {
-    match listType {
+pub fn ldap_list_kinds(list_type: &str) -> (bool, bool) {
+    match list_type {
         "sts-only" => (true, false),
         "svcacc-only" => (false, true),
         _ => (true, true),
     }
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // ListAccessKeysLDAP - GET /api/v1/ldap/access-keys?userDN=...[&listType=sts-only|svcacc-only]
-    pub(crate) async fn ListAccessKeysLDAP(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn list_access_keys_ldap(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         // If listing is requested for a specific user (who is not the request sender), the action must be allowed; for the
         // request sender only an explicit deny stops it.
-        let userDN = c.form("userDN");
-        let selfOnly = userDN.is_empty() || userDN == cred.ParentUser;
-        let mut args = c.args(&cred, owner, policy::ListServiceAccountsAdminAction);
-        args.DenyOnly = selfOnly;
+        let user_dn = c.form("userDN");
+        let self_only = user_dn.is_empty() || user_dn == cred.parent_user;
+        let mut args = c.args(&cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
+        args.deny_only = self_only;
         if !c.is_allowed(args).await {
-            return Err(c.fail(ErrAccessDenied));
+            return Err(c.fail(ERR_ACCESS_DENIED));
         }
-        let userDN = if selfOnly { parent_or_self(&cred).to_string() } else { userDN };
-        let Some(dnResult) = c.or_fail(self.app.iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&userDN))? else {
+        let user_dn = if self_only { parent_or_self(&cred).to_string() } else { user_dn };
+        let Some(dn_result) = c.or_fail(self.app.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(&user_dn))? else {
             return Err(c.fail_err(&Error::new(IamError::NoSuchUser)));
         };
-        let keys = self.ldapAccessKeys(&c, &dnResult.NormDN, ldapListKinds(&c.form("listType"))).await?;
+        let keys = self.ldap_access_keys(&c, &dn_result.norm_dn, ldap_list_kinds(&c.form("listType"))).await?;
         c.ok_json(&keys)
     }
 
     // ListAccessKeysLDAPBulk - GET /api/v1/ldap/access-keys?listType=...[&userDNs=...&userDNs=...|&all=true]
-    pub(crate) async fn ListAccessKeysLDAPBulk(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn list_access_keys_ldap_bulk(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
-        let (isAll, dnList) = self.ldapBulkRequested(&c, &cred, owner).await?;
-        let users = self.ldapBulkUsers(&c, isAll, dnList).await?;
-        let kinds = accessKeyListKinds(&c.form("listType")).ok_or_else(|| c.fail_api(errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&anyhow!("invalid list type")))))?;
-        let mut accessKeyMap: HashMap<String, admin_types::ListAccessKeysLDAPResp> = HashMap::new();
-        for internalDN in users {
-            let keys = self.ldapAccessKeys(&c, &internalDN, kinds).await?;
+        let (is_all, dn_list) = self.ldap_bulk_requested(&c, &cred, owner).await?;
+        let users = self.ldap_bulk_users(&c, is_all, dn_list).await?;
+        let kinds = access_key_list_kinds(&c.form("listType")).ok_or_else(|| c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&anyhow!("invalid list type")))))?;
+        let mut access_key_map: HashMap<String, admin_types::ListAccessKeysLDAPResp> = HashMap::new();
+        for internal_dn in users {
+            let keys = self.ldap_access_keys(&c, &internal_dn, kinds).await?;
             // for one kind only, a user without a key of it is left out
-            if (kinds == (true, false) && keys.STSKeys.is_empty()) || (kinds == (false, true) && keys.ServiceAccounts.is_empty()) {
+            if (kinds == (true, false) && keys.sts_keys.is_empty()) || (kinds == (false, true) && keys.service_accounts.is_empty()) {
                 continue;
             }
-            let externalDN = self.app.iam.iam_sys.LDAPConfig.read().DecodeDN(&internalDN);
-            accessKeyMap.insert(externalDN, keys);
+            let external_dn = self.app.iam.iam_sys.ldap_config.read().decode_dn(&internal_dn);
+            access_key_map.insert(external_dn, keys);
         }
-        c.ok_json(&accessKeyMap)
+        c.ok_json(&access_key_map)
     }
 
     /// Whether the request asks for all users, and the user DNs it names (the caller alone without any), after the checks of
     /// what the caller may list.
-    async fn ldapBulkRequested(&self, c: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<(bool, Vec<String>)> {
-        let mut dnList = c.r.form_values("userDNs");
-        let isAll = c.form("all") == "true";
+    async fn ldap_bulk_requested(&self, c: &AdminCall, cred: &auth::Credentials, owner: bool) -> Failable<(bool, Vec<String>)> {
+        let mut dn_list = c.r.form_values("userDNs");
+        let is_all = c.form("all") == "true";
         // This should be checked on client side, so return generic error
-        if isAll && !dnList.is_empty() {
-            return Err(c.fail(ErrInvalidRequest));
+        if is_all && !dn_list.is_empty() {
+            return Err(c.fail(ERR_INVALID_REQUEST));
         }
-        let mut selfOnly = !isAll && dnList.is_empty();
-        if isAll {
+        let mut self_only = !is_all && dn_list.is_empty();
+        if is_all {
             // Empty DN list and not self, list access keys for all users
-            if !c.is_allowed(c.args(cred, owner, policy::ListUsersAdminAction)).await {
-                return Err(c.fail(ErrAccessDenied));
+            if !c.is_allowed(c.args(cred, owner, policy::LIST_USERS_ADMIN_ACTION)).await {
+                return Err(c.fail(ERR_ACCESS_DENIED));
             }
-        } else if let [dn] = dnList.as_slice() {
-            let found = self.app.iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(dn).ok().flatten();
-            selfOnly = *dn == cred.ParentUser || found.is_some_and(|found| found.NormDN == cred.ParentUser);
+        } else if let [dn] = dn_list.as_slice() {
+            let found = self.app.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(dn).ok().flatten();
+            self_only = *dn == cred.parent_user || found.is_some_and(|found| found.norm_dn == cred.parent_user);
         }
-        let mut args = c.args(cred, owner, policy::ListServiceAccountsAdminAction);
-        args.DenyOnly = selfOnly;
+        let mut args = c.args(cred, owner, policy::LIST_SERVICE_ACCOUNTS_ADMIN_ACTION);
+        args.deny_only = self_only;
         if !c.is_allowed(args).await {
-            return Err(c.fail(ErrAccessDenied));
+            return Err(c.fail(ERR_ACCESS_DENIED));
         }
-        if selfOnly && dnList.is_empty() {
-            dnList.push(parent_or_self(cred).to_string());
+        if self_only && dn_list.is_empty() {
+            dn_list.push(parent_or_self(cred).to_string());
         }
-        Ok((isAll, dnList))
+        Ok((is_all, dn_list))
     }
 
     /// The normalized DNs of the users to list: all LDAP users with a policy, or those of the request that exist.
-    async fn ldapBulkUsers(&self, c: &AdminCall, isAll: bool, dnList: Vec<String>) -> Failable<Vec<String>> {
+    async fn ldap_bulk_users(&self, c: &AdminCall, is_all: bool, dn_list: Vec<String>) -> Failable<Vec<String>> {
         let iam = &self.app.iam.iam_sys;
-        if isAll {
-            return Ok(c.or_fail(iam.ListLDAPUsers(&c.ctx).await)?.into_keys().collect());
+        if is_all {
+            return Ok(c.or_fail(iam.list_ldap_users(&c.ctx).await)?.into_keys().collect());
         }
         let mut users = Vec::new();
-        for dn in dnList {
-            let found = c.or_fail(iam.LDAPConfig.read().GetValidatedDNForUsername(&dn))?;
-            users.extend(found.map(|found| found.NormDN.clone()));
+        for dn in dn_list {
+            let found = c.or_fail(iam.ldap_config.read().get_validated_dn_for_username(&dn))?;
+            users.extend(found.map(|found| found.norm_dn.clone()));
         }
         Ok(users)
     }
 
     /// The STS keys and the service accounts of one LDAP user (by its normalized DN) of the kinds asked.
-    async fn ldapAccessKeys(&self, c: &AdminCall, dn: &str, kinds: (bool, bool)) -> Failable<admin_types::ListAccessKeysLDAPResp> {
-        let (listSTSKeys, listServiceAccounts) = kinds;
+    async fn ldap_access_keys(&self, c: &AdminCall, dn: &str, kinds: (bool, bool)) -> Failable<admin_types::ListAccessKeysLDAPResp> {
+        let (list_sts_keys, list_service_accounts) = kinds;
         let iam = &self.app.iam.iam_sys;
         let mut keys = admin_types::ListAccessKeysLDAPResp::default();
-        if listSTSKeys {
-            keys.STSKeys = c.or_fail(iam.ListSTSAccounts(&c.ctx, dn).await)?.iter().map(accessKeyInfo).collect();
+        if list_sts_keys {
+            keys.sts_keys = c.or_fail(iam.list_sts_accounts(&c.ctx, dn).await)?.iter().map(access_key_info).collect();
         }
-        if listServiceAccounts {
-            keys.ServiceAccounts = c.or_fail(iam.ListServiceAccounts(&c.ctx, dn).await)?.iter().map(serviceKeyInfo).collect();
+        if list_service_accounts {
+            keys.service_accounts = c.or_fail(iam.list_service_accounts(&c.ctx, dn).await)?.iter().map(service_key_info).collect();
         }
         Ok(keys)
     }

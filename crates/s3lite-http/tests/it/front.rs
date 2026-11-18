@@ -27,16 +27,16 @@ impl xhttp::FrontService for Echo {
 }
 
 async fn serve_with_front(surface_prefix: &'static str) -> (Arc<xhttp::Server>, SocketAddr) {
-    let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".to_string()]);
-    srv.UseFallback(app(|_req| async { reply(200, "fallback") }));
-    srv.UseSurfaces(vec![xhttp::Surface::new("test", &[surface_prefix], app(|_req| async { reply(200, "surface") }))]);
-    srv.UseFrontService(Arc::new(Echo));
+    let mut srv = xhttp::new_server(vec!["127.0.0.1:0".to_string()]);
+    srv.use_fallback(app(|_req| async { reply(200, "fallback") }));
+    srv.use_surfaces(vec![xhttp::Surface::new("test", &[surface_prefix], app(|_req| async { reply(200, "surface") }))]);
+    srv.use_front_service(Arc::new(Echo));
     let srv = Arc::new(srv);
-    let run = srv.Init(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let run = srv.initialize(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
-    let addr = srv.listener.lock().as_ref().unwrap().Addrs()[0];
+    let addr = srv.listener.lock().as_ref().unwrap().addrs()[0];
     (srv, addr)
 }
 
@@ -63,11 +63,11 @@ async fn a_surface_is_asked_before_the_front() {
 #[tokio::test]
 async fn a_request_of_the_front_is_counted_in_flight_and_given_back() {
     let (srv, addr) = serve_with_front("/surface/").await;
-    assert_eq!(srv.GetRequestCount(), 0);
+    assert_eq!(srv.get_request_count(), 0);
     let _ = get(addr, "/b/k").await;
     let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while srv.GetRequestCount() != 0 {
-        assert!(std::time::Instant::now() < until, "request counter leaked: {}", srv.GetRequestCount());
+    while srv.get_request_count() != 0 {
+        assert!(std::time::Instant::now() < until, "request counter leaked: {}", srv.get_request_count());
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
@@ -91,7 +91,7 @@ async fn a_server_in_shutdown_refuses_a_request_of_the_front() {
     s.write_all(b"GET /b/k HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
     let first = crate::common::read_reply(&mut s).await;
     assert_eq!(first.status, 200);
-    srv.Shutdown().unwrap();
+    srv.shutdown().unwrap();
     s.write_all(b"GET /b/k HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
     let mut buf = vec![0u8; 1024];
     let n = tokio::time::timeout(std::time::Duration::from_secs(5), s.read(&mut buf)).await.unwrap().unwrap();

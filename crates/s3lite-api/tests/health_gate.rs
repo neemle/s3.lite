@@ -17,7 +17,7 @@ fn probe(method: &str, path: &str, peer: bool) -> (u16, String) {
     if peer {
         req = req.header("x-minio-from-peer", "1");
     }
-    let resp = s3lite_rt::block_on(healthCheckRouter(fresh()).oneshot(req.body(Body::empty()).unwrap())).unwrap();
+    let resp = s3lite_rt::block_on(health_check_router(fresh()).oneshot(req.body(Body::empty()).unwrap())).unwrap();
     let status = resp.headers().get("x-minio-server-status").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
     (resp.status().as_u16(), status)
 }
@@ -34,7 +34,7 @@ fn no_object_layer_ready_and_live_flag_offline_but_answer_200() {
 #[test]
 fn no_object_layer_cluster_probes_answer_503_offline() {
     assert!(fresh().infra.object_layer().is_none());
-    assert!(checkHealth(fresh()).is_err());
+    assert!(check_health(fresh()).is_err());
     for path in ["/minio/health/cluster", "/minio/health/cluster/read"] {
         assert_eq!(probe("GET", path, false), (503, "offline".to_string()), "{path}");
     }

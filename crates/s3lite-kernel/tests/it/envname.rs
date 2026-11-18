@@ -1,11 +1,11 @@
 //! Environment names: `S3LITE_` is the primary spelling, `MINIO_` and `SILO_` are legacy aliases of the same variable.
 //! The process environment is shared, so every test holds `LockSetEnv()` and uses names of its own.
-use s3lite_kernel::pkg::env::{self, Get, IsSet, List};
+use s3lite_kernel::pkg::env::{self, get_value, is_set, list_all};
 use s3lite_kernel::pkg::envname;
 
 fn guard() -> parking_lot::MutexGuard<'static, ()> {
-    let g = env::LockSetEnv();
-    env::SetEnvOn();
+    let g = env::lock_set_env();
+    env::set_env_on();
     g
 }
 
@@ -20,19 +20,19 @@ fn the_primary_name_wins_over_the_aliases() {
     clear("ENVNAME_WIN");
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("SILO_ENVNAME_WIN", "oldest") };
-    assert_eq!(Get("S3LITE_ENVNAME_WIN", ""), "oldest", "the oldest alias is read");
+    assert_eq!(get_value("S3LITE_ENVNAME_WIN", ""), "oldest", "the oldest alias is read");
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("MINIO_ENVNAME_WIN", "upstream") };
-    assert_eq!(Get("S3LITE_ENVNAME_WIN", ""), "upstream", "MINIO_ beats SILO_");
+    assert_eq!(get_value("S3LITE_ENVNAME_WIN", ""), "upstream", "MINIO_ beats SILO_");
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("S3LITE_ENVNAME_WIN", "primary") };
-    assert_eq!(Get("S3LITE_ENVNAME_WIN", ""), "primary", "S3LITE_ beats both");
-    assert_eq!(Get("MINIO_ENVNAME_WIN", ""), "primary", "a legacy key resolves to the same variable");
+    assert_eq!(get_value("S3LITE_ENVNAME_WIN", ""), "primary", "S3LITE_ beats both");
+    assert_eq!(get_value("MINIO_ENVNAME_WIN", ""), "primary", "a legacy key resolves to the same variable");
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("S3LITE_ENVNAME_WIN", "  ") };
-    assert_eq!(Get("S3LITE_ENVNAME_WIN", ""), "upstream", "a blank primary value does not shadow an alias");
+    assert_eq!(get_value("S3LITE_ENVNAME_WIN", ""), "upstream", "a blank primary value does not shadow an alias");
     clear("ENVNAME_WIN");
-    assert!(!IsSet("S3LITE_ENVNAME_WIN"));
+    assert!(!is_set("S3LITE_ENVNAME_WIN"));
 }
 
 #[test]
@@ -41,8 +41,8 @@ fn an_alias_alone_is_enough_for_every_reader() {
     clear("ENVNAME_ALIAS");
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("MINIO_ENVNAME_ALIAS", "7") };
-    assert!(IsSet("S3LITE_ENVNAME_ALIAS"));
-    assert_eq!(env::GetInt("S3LITE_ENVNAME_ALIAS", 1).unwrap(), 7);
+    assert!(is_set("S3LITE_ENVNAME_ALIAS"));
+    assert_eq!(env::get_int("S3LITE_ENVNAME_ALIAS", 1).unwrap(), 7);
     assert_eq!(envname::var("S3LITE_ENVNAME_ALIAS").as_deref(), Some("7"));
     assert!(envname::var_os("S3LITE_ENVNAME_ALIAS").is_some());
     clear("ENVNAME_ALIAS");
@@ -63,12 +63,12 @@ fn dynamic_target_names_work_with_both_prefixes() {
     unsafe { std::env::set_var("MINIO_ENVNAME_NOTIFY_ENABLE_legacy", "on") };
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("SILO_ENVNAME_NOTIFY_ENABLE_primary", "off") };
-    let mut names = List("S3LITE_ENVNAME_NOTIFY_ENABLE_");
+    let mut names = list_all("S3LITE_ENVNAME_NOTIFY_ENABLE_");
     names.sort();
     assert_eq!(names, ["S3LITE_ENVNAME_NOTIFY_ENABLE_legacy", "S3LITE_ENVNAME_NOTIFY_ENABLE_primary"], "one entry per variable, primary spelling");
-    assert_eq!(List("MINIO_ENVNAME_NOTIFY_ENABLE_").len(), 2, "the prefix may be given in a legacy spelling");
-    assert_eq!(Get("S3LITE_ENVNAME_NOTIFY_ENABLE_legacy", ""), "on");
-    assert_eq!(Get("S3LITE_ENVNAME_NOTIFY_ENABLE_primary", ""), "on", "the primary spelling beats the SILO_ one");
+    assert_eq!(list_all("MINIO_ENVNAME_NOTIFY_ENABLE_").len(), 2, "the prefix may be given in a legacy spelling");
+    assert_eq!(get_value("S3LITE_ENVNAME_NOTIFY_ENABLE_legacy", ""), "on");
+    assert_eq!(get_value("S3LITE_ENVNAME_NOTIFY_ENABLE_primary", ""), "on", "the primary spelling beats the SILO_ one");
     clear("ENVNAME_NOTIFY_ENABLE_primary");
     clear("ENVNAME_NOTIFY_ENABLE_legacy");
 }
@@ -81,7 +81,7 @@ fn set_var_stores_the_primary_spelling_and_remove_var_clears_all() {
     unsafe { std::env::set_var("MINIO_ENVNAME_SET", "from-shell") };
     envname::set_var("MINIO_ENVNAME_SET", "from-file");
     assert_eq!(std::env::var("S3LITE_ENVNAME_SET").unwrap(), "from-file");
-    assert_eq!(Get("S3LITE_ENVNAME_SET", ""), "from-file", "what was stored wins over the inherited alias");
+    assert_eq!(get_value("S3LITE_ENVNAME_SET", ""), "from-file", "what was stored wins over the inherited alias");
     envname::remove_var("S3LITE_ENVNAME_SET");
     assert!(std::env::var_os("MINIO_ENVNAME_SET").is_none() && std::env::var_os("S3LITE_ENVNAME_SET").is_none());
 }
@@ -103,7 +103,7 @@ fn a_remote_value_is_requested_under_the_spelling_that_carries_it() {
     });
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("MINIO_ENVNAME_REMOTE", format!("env://u:p@127.0.0.1:{port}/v1/getenv")) };
-    assert_eq!(Get("S3LITE_ENVNAME_REMOTE", ""), "remote-value");
+    assert_eq!(get_value("S3LITE_ENVNAME_REMOTE", ""), "remote-value");
     let req = srv.join().unwrap();
     assert!(req.contains("key=MINIO_ENVNAME_REMOTE"), "the remote server is asked for the name the operator set: {req}");
     clear("ENVNAME_REMOTE");

@@ -51,8 +51,8 @@ impl<T: GridErr + ?Sized> GridErr for &T {
     }
 }
 
-pub fn errDisconnected() -> Error {
-    Error::from((*ErrDisconnected).clone())
+pub fn err_disconnected() -> Error {
+    Error::from((*ERR_DISCONNECTED).clone())
 }
 
 // xsync.MapOf
@@ -61,17 +61,17 @@ pub struct MapOf<K, V> {
 }
 
 impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
-    pub(crate) fn NewMapOfPresized(n: usize) -> MapOf<K, V> {
+    pub(crate) fn new_map_of_presized(n: usize) -> MapOf<K, V> {
         MapOf { m: parking_lot::RwLock::new(HashMap::with_capacity(n)) }
     }
-    pub fn Load(&self, k: &K) -> Option<V> {
+    pub fn load(&self, k: &K) -> Option<V> {
         self.m.read().get(k).cloned()
     }
-    pub fn Store(&self, k: K, v: V) {
+    pub fn store(&self, k: K, v: V) {
         self.m.write().insert(k, v);
     }
     // returns (actual, loaded)
-    pub(crate) fn LoadOrStore(&self, k: K, v: V) -> (V, bool) {
+    pub(crate) fn load_or_store(&self, k: K, v: V) -> (V, bool) {
         let mut g = self.m.write();
         if let Some(e) = g.get(&k) {
             return (e.clone(), true);
@@ -79,7 +79,7 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
         g.insert(k, v.clone());
         (v, false)
     }
-    pub(crate) fn LoadOrCompute(&self, k: K, f: impl FnOnce() -> V) -> (V, bool) {
+    pub(crate) fn load_or_compute(&self, k: K, f: impl FnOnce() -> V) -> (V, bool) {
         let mut g = self.m.write();
         if let Some(e) = g.get(&k) {
             return (e.clone(), true);
@@ -88,15 +88,15 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
         g.insert(k, v.clone());
         (v, false)
     }
-    pub(crate) fn LoadAndDelete(&self, k: &K) -> (Option<V>, bool) {
+    pub(crate) fn load_and_delete(&self, k: &K) -> (Option<V>, bool) {
         let v = self.m.write().remove(k);
         let loaded = v.is_some();
         (v, loaded)
     }
-    pub fn Delete(&self, k: &K) {
+    pub fn delete(&self, k: &K) {
         self.m.write().remove(k);
     }
-    pub fn Range(&self, mut f: impl FnMut(&K, &V) -> bool) {
+    pub fn range(&self, mut f: impl FnMut(&K, &V) -> bool) {
         let snap: Vec<(K, V)> = self.m.read().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         for (k, v) in snap.iter() {
             if !f(k, v) {
@@ -104,10 +104,10 @@ impl<K: std::hash::Hash + Eq + Clone, V: Clone> MapOf<K, V> {
             }
         }
     }
-    pub fn Clear(&self) {
+    pub fn clear(&self) {
         self.m.write().clear();
     }
-    pub fn Size(&self) -> usize {
+    pub fn size(&self) -> usize {
         self.m.read().len()
     }
 }
@@ -120,16 +120,16 @@ pub struct WaitGroup {
 }
 
 impl WaitGroup {
-    pub fn Add(&self, d: i64) {
+    pub fn add_entry(&self, d: i64) {
         let v = self.n.fetch_add(d, Ordering::SeqCst) + d;
         if v <= 0 {
             self.notify.notify_waiters();
         }
     }
-    pub fn Done(&self) {
-        self.Add(-1);
+    pub fn done(&self) {
+        self.add_entry(-1);
     }
-    pub async fn Wait(&self) {
+    pub async fn wait(&self) {
         loop {
             let notified = self.notify.notified();
             tokio::pin!(notified);
@@ -145,15 +145,15 @@ impl WaitGroup {
 // net.Conn.Close() equivalent for a connection that is owned (borrowed) by the read/write loops.
 #[derive(Clone)]
 pub(crate) struct ConnHandle {
-    pub closeCh: CancellationToken,
+    pub close_ch: CancellationToken,
 }
 
 impl ConnHandle {
     pub fn new() -> ConnHandle {
-        ConnHandle { closeCh: CancellationToken::new() }
+        ConnHandle { close_ch: CancellationToken::new() }
     }
-    pub fn Close(&self) {
-        self.closeCh.cancel();
+    pub fn close(&self) {
+        self.close_ch.cancel();
     }
 }
 
@@ -165,7 +165,7 @@ pub mod msgp {
     use super::*;
 
     // ReadBytesZC reads a msgpack bin and returns (bytes, remaining).
-    pub fn ReadBytesZC(b: &[u8]) -> Result<(&[u8], &[u8])> {
+    pub fn read_bytes_zc(b: &[u8]) -> Result<(&[u8], &[u8])> {
         if b.is_empty() {
             return Err(anyhow!("msgp: too few bytes left to read object"));
         }
@@ -197,7 +197,7 @@ pub mod msgp {
     }
 
     // AppendBytes appends a msgpack bin.
-    pub fn AppendBytes(mut b: Vec<u8>, bts: &[u8]) -> Vec<u8> {
+    pub fn append_bytes(mut b: Vec<u8>, bts: &[u8]) -> Vec<u8> {
         let sz = bts.len();
         if sz <= 0xff {
             b.push(0xc4);
@@ -220,72 +220,72 @@ pub mod ws {
 
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub struct State(pub u8);
-    pub const StateServerSide: State = State(0x1);
-    pub const StateClientSide: State = State(0x2);
+    pub const STATE_SERVER_SIDE: State = State(0x1);
+    pub const STATE_CLIENT_SIDE: State = State(0x2);
 
     impl State {
-        pub fn ServerSide(&self) -> bool {
+        pub fn server_side(&self) -> bool {
             self.0 & 0x1 != 0
         }
-        pub fn ClientSide(&self) -> bool {
+        pub fn client_side(&self) -> bool {
             self.0 & 0x2 != 0
         }
     }
 
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub struct OpCode(pub u8);
-    pub(crate) const OpContinuation: OpCode = OpCode(0x0);
-    pub const OpBinary: OpCode = OpCode(0x2);
-    pub(crate) const OpClose: OpCode = OpCode(0x8);
-    pub const OpPing: OpCode = OpCode(0x9);
-    pub const OpPong: OpCode = OpCode(0xa);
+    pub(crate) const OP_CONTINUATION: OpCode = OpCode(0x0);
+    pub const OP_BINARY: OpCode = OpCode(0x2);
+    pub(crate) const OP_CLOSE: OpCode = OpCode(0x8);
+    pub const OP_PING: OpCode = OpCode(0x9);
+    pub const OP_PONG: OpCode = OpCode(0xa);
 
     impl OpCode {
-        pub(crate) fn IsControl(&self) -> bool {
+        pub(crate) fn is_control(&self) -> bool {
             self.0 & 0x8 != 0
         }
     }
 
-    pub(crate) const MaxHeaderSize: usize = 14;
+    pub(crate) const MAX_HEADER_SIZE: usize = 14;
 
     // MaxFrameLength bounds the payload length a frame header may announce (the wire length is peer-controlled and
     // sizes buffers); no legitimate grid frame comes near it. Control frames are limited to 125 bytes (RFC 6455 5.5).
-    pub(crate) const MaxFrameLength: i64 = 1 << 30;
-    pub(crate) const MaxControlLength: i64 = 125;
+    pub(crate) const MAX_FRAME_LENGTH: i64 = 1 << 30;
+    pub(crate) const MAX_CONTROL_LENGTH: i64 = 125;
     // MaxPrealloc bounds what a reader reserves up front for an announced length; the buffer then grows with the
     // bytes that actually arrive, so a lying header cannot reserve memory by itself.
-    pub(crate) const MaxPrealloc: usize = 1 << 20;
+    pub(crate) const MAX_PREALLOC: usize = 1 << 20;
 
     #[derive(Clone, Copy, Debug)]
     pub struct Header {
-        pub Fin: bool,
-        pub Rsv: u8,
-        pub OpCode: OpCode,
-        pub Masked: bool,
-        pub Mask: [u8; 4],
-        pub Length: i64,
+        pub fin: bool,
+        pub rsv: u8,
+        pub op_code: OpCode,
+        pub masked: bool,
+        pub mask: [u8; 4],
+        pub length: i64,
     }
 
     pub struct Frame<'a> {
-        pub Header: Header,
-        pub Payload: &'a mut [u8],
+        pub header: Header,
+        pub payload: &'a mut [u8],
     }
 
     
-    pub(crate) fn NewFrame<'a>(op: OpCode, fin: bool, p: &'a mut [u8]) -> Frame<'a> {
-        Frame { Header: Header { Fin: fin, Rsv: 0, OpCode: op, Masked: false, Mask: [0; 4], Length: p.len() as i64 }, Payload: p }
+    pub(crate) fn new_frame<'a>(op: OpCode, fin: bool, p: &'a mut [u8]) -> Frame<'a> {
+        Frame { header: Header { fin: fin, rsv: 0, op_code: op, masked: false, mask: [0; 4], length: p.len() as i64 }, payload: p }
     }
 
     // MaskFrameInPlace masks frame with a random mask.
-    pub(crate) fn MaskFrameInPlace<'a>(mut f: Frame<'a>) -> Frame<'a> {
+    pub(crate) fn mask_frame_in_place<'a>(mut f: Frame<'a>) -> Frame<'a> {
         let mask: [u8; 4] = rand::random();
-        f.Header.Masked = true;
-        f.Header.Mask = mask;
-        Cipher(f.Payload, mask, 0);
+        f.header.masked = true;
+        f.header.mask = mask;
+        cipher(f.payload, mask, 0);
         f
     }
 
-    pub fn Cipher(payload: &mut [u8], mask: [u8; 4], offset: usize) {
+    pub fn cipher(payload: &mut [u8], mask: [u8; 4], offset: usize) {
         for (i, b) in payload.iter_mut().enumerate() {
             *b ^= mask[(offset + i) % 4];
         }
@@ -293,7 +293,7 @@ pub mod ws {
 
     // readLength decodes the payload length of a frame header from its 7-bit field (126/127 select the 16/64-bit forms);
     // a 64-bit length above MaxFrameLength (which includes every one with the top bit set) is refused.
-    async fn readLength<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n7: u8) -> std::io::Result<i64> {
+    async fn read_length<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n7: u8) -> std::io::Result<i64> {
         match n7 {
             126 => {
                 let mut b = [0u8; 2];
@@ -304,7 +304,7 @@ pub mod ws {
                 let mut b = [0u8; 8];
                 r.read_exact(&mut b).await?;
                 let l = u64::from_be_bytes(b);
-                if l > MaxFrameLength as u64 {
+                if l > MAX_FRAME_LENGTH as u64 {
                     return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "header length is unexpected"));
                 }
                 Ok(l as i64)
@@ -314,16 +314,16 @@ pub mod ws {
     }
 
     // ReadHeader reads a frame header from r.
-    pub async fn ReadHeader<R: tokio::io::AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Header> {
+    pub async fn read_header<R: tokio::io::AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Header> {
         let mut bts = [0u8; 2];
         r.read_exact(&mut bts).await?;
-        let mut h = Header { Fin: bts[0] & 0x80 != 0, Rsv: (bts[0] & 0x70) >> 4, OpCode: OpCode(bts[0] & 0x0f), Masked: bts[1] & 0x80 != 0, Mask: [0; 4], Length: 0 };
-        h.Length = readLength(r, bts[1] & 0x7f).await?;
-        if h.OpCode.IsControl() && h.Length > MaxControlLength {
+        let mut h = Header { fin: bts[0] & 0x80 != 0, rsv: (bts[0] & 0x70) >> 4, op_code: OpCode(bts[0] & 0x0f), masked: bts[1] & 0x80 != 0, mask: [0; 4], length: 0 };
+        h.length = read_length(r, bts[1] & 0x7f).await?;
+        if h.op_code.is_control() && h.length > MAX_CONTROL_LENGTH {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "control frame payload too large"));
         }
-        if h.Masked {
-            r.read_exact(&mut h.Mask).await?;
+        if h.masked {
+            r.read_exact(&mut h.mask).await?;
         }
         Ok(h)
     }

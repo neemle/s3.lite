@@ -4,16 +4,16 @@
 use crate::delete_multi::{failure, Batch, Slot};
 use crate::delete_scope::Scope;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_services::cmd::{isAllBucketsNotFound, newObjSweeper, DeletedObject, DeleteMarkerMTime, ObjectToDelete};
+use s3lite_services::cmd::{is_all_buckets_not_found, new_obj_sweeper, DeletedObject, DeleteMarkerMTime, ObjectToDelete};
 use s3lite_services::internal::logger;
-use s3lite_types::cmd::{isErrObjectNotFound, isErrVersionNotFound, objectInfoOfErr};
-use s3lite_types::reloc::xl_consts::nullVersionID;
+use s3lite_types::cmd::{is_err_object_not_found, is_err_version_not_found, object_info_of_err};
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_services::internal::bucket::versioning::Versioning;
 use s3s::S3Result;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The tier sweeper of each entry of the request (only for a deployment with tiers).
-pub(crate) type Sweepers = Arc<Mutex<Vec<Option<s3lite_services::cmd::objSweeper>>>>;
+pub(crate) type Sweepers = Arc<Mutex<Vec<Option<s3lite_services::cmd::ObjSweeper>>>>;
 
 /// The bucket configuration the deletes depend on.
 pub(crate) struct Rules {
@@ -28,21 +28,21 @@ pub(crate) struct Rules {
 impl Rules {
     /// The null version delete of a locked bucket that does not version the prefix: it must not replace a locked version.
     pub(crate) fn locked_null(&self, object: &ObjectToDelete) -> bool {
-        object.VersionID.is_empty() && self.locked && !self.versioning.PrefixEnabled(&object.ObjectName)
+        object.version_id.is_empty() && self.locked && !self.versioning.prefix_enabled(&object.object_name)
     }
 
     pub(crate) fn options(&self, object: &ObjectToDelete) -> ObjectOptions {
         ObjectOptions {
-            VersionID: object.VersionID.clone(),
-            Versioned: self.versioning.PrefixEnabled(&object.ObjectName),
-            VersionSuspended: self.versioning.Suspended(),
+            version_id: object.version_id.clone(),
+            versioned: self.versioning.prefix_enabled(&object.object_name),
+            version_suspended: self.versioning.suspended(),
             ..Default::default()
         }
     }
 
     /// Needs its own delete (with the callbacks), else it goes in the bulk call.
     fn single(&self, object: &ObjectToDelete) -> bool {
-        !object.VersionID.is_empty() || self.locked_null(object)
+        !object.version_id.is_empty() || self.locked_null(object)
     }
 }
 
@@ -72,29 +72,29 @@ impl Batch {
 
     /// One object with its own callbacks: the retention check and the replication decision run under the object lock.
     async fn delete_one(&self, object: &ObjectToDelete, index: usize) -> Executed {
-        if let Some(info) = logger::GetReqInfo(&self.cx.ctx) {
-            info.set_object_name(object.ObjectName.clone());
-            info.set_version_id(object.VersionID.clone());
+        if let Some(info) = logger::get_req_info(&self.cx.ctx) {
+            info.set_object_name(object.object_name.clone());
+            info.set_version_id(object.version_id.clone());
         }
         let mut opts = self.rules.options(object);
-        opts.RefuseLockedOverwrite = self.rules.locked_null(object);
+        opts.refuse_locked_overwrite = self.rules.locked_null(object);
         if self.rules.tiered {
             self.track_sweeper(index, object, &opts);
         }
-        let scope = Scope::new(&self.cx, &self.bucket, &object.ObjectName);
-        opts.SetEvalRetentionBypassFn(scope.bypass_fn(object));
-        opts.SetEvalMetadataFn(scope.batch_metadata_fn(object, &opts, (self.rules.replicate, self.sweepers.clone(), index)));
-        let outcome = self.cx.objects.DeleteObject(&self.cx.ctx, &self.bucket, &object.ObjectName, opts).await;
+        let scope = Scope::new(&self.cx, &self.bucket, &object.object_name);
+        opts.set_eval_retention_bypass_fn(scope.bypass_fn(object));
+        opts.set_eval_metadata_fn(scope.batch_metadata_fn(object, &opts, (self.rules.replicate, self.sweepers.clone(), index)));
+        let outcome = self.cx.objects.delete_object(&self.cx.ctx, &self.bucket, &object.object_name, opts).await;
         executed(object, outcome)
     }
 
     fn track_sweeper(&self, index: usize, object: &ObjectToDelete, opts: &ObjectOptions) {
-        let mut version = object.VersionID.clone();
-        if version.is_empty() && opts.VersionSuspended {
-            version = nullVersionID.to_string();
+        let mut version = object.version_id.clone();
+        if version.is_empty() && opts.version_suspended {
+            version = NULL_VERSION_ID.to_string();
         }
-        let mut sweeper = newObjSweeper(&self.bucket, &object.ObjectName);
-        sweeper.WithVersion(&version).WithVersioning(opts.Versioned, opts.VersionSuspended);
+        let mut sweeper = new_obj_sweeper(&self.bucket, &object.object_name);
+        sweeper.with_version(&version).with_versioning(opts.versioned, opts.version_suspended);
         self.sweepers.lock().unwrap_or_else(PoisonError::into_inner)[index] = Some(sweeper);
     }
 
@@ -104,12 +104,12 @@ impl Batch {
         }
         let versioning = self.rules.versioning.clone();
         let opts = ObjectOptions {
-            PrefixEnabledFn: Some(Arc::new(move |prefix: &str| versioning.PrefixEnabled(prefix))),
-            VersionSuspended: self.rules.versioning.Suspended(),
+            prefix_enabled_fn: Some(Arc::new(move |prefix: &str| versioning.prefix_enabled(prefix))),
+            version_suspended: self.rules.versioning.suspended(),
             ..Default::default()
         };
         let objects: Vec<ObjectToDelete> = bulk.iter().map(|(_, o)| o.clone()).collect();
-        let (deleted, errs) = self.cx.objects.DeleteObjects(&self.cx.ctx, &self.bucket, objects, opts).await;
+        let (deleted, errs) = self.cx.objects.delete_objects(&self.cx.ctx, &self.bucket, objects, opts).await;
         for ((pos, _), (deleted, err)) in bulk.iter().zip(deleted.into_iter().zip(errs)) {
             done[*pos] = Executed { deleted, err };
         }
@@ -119,14 +119,14 @@ impl Batch {
     /// answer of the entry; a request whose objects all name a missing bucket is that error.
     fn settle(&mut self, mut done: Vec<Executed>) -> S3Result<()> {
         let errs: Vec<Option<anyhow::Error>> = done.iter_mut().map(|e| e.err.take()).collect();
-        if isAllBucketsNotFound(&errs) {
+        if is_all_buckets_not_found(&errs) {
             let first = errs.into_iter().next().flatten().unwrap_or_else(|| anyhow::anyhow!("bucket not found"));
             return Err(self.cx.fail(&first));
         }
         for (pos, err) in errs.into_iter().enumerate() {
             let (object, first) = &self.queue[pos];
             let slot = match err {
-                Some(err) if !(isErrObjectNotFound(&err) || isErrVersionNotFound(&err)) => self.failed(object, &err),
+                Some(err) if !(is_err_object_not_found(&err) || is_err_version_not_found(&err)) => self.failed(object, &err),
                 _ => Slot::Done(self.recorded(object, std::mem::take(&mut done[pos].deleted))),
             };
             self.slots[*first] = slot;
@@ -138,14 +138,14 @@ impl Batch {
     }
 
     fn failed(&self, object: &ObjectToDelete, err: &anyhow::Error) -> Slot {
-        let api = s3lite_services::cmd::toAPIError(&self.cx.ctx, err);
+        let api = s3lite_services::cmd::to_api_error(&self.cx.ctx, err);
         Slot::Failed(failure(&api, object, None))
     }
 
     /// The replication state of the entry is the one decided before the delete (it may have changed under the lock).
     fn recorded(&self, object: &ObjectToDelete, mut deleted: DeletedObject) -> DeletedObject {
-        if self.rules.replicate && object.VersionID.is_empty() && !self.rules.locked_null(object) {
-            deleted.ReplicationState = object.ReplicationState();
+        if self.rules.replicate && object.version_id.is_empty() && !self.rules.locked_null(object) {
+            deleted.replication_state = object.replication_state();
         }
         deleted
     }
@@ -155,18 +155,18 @@ impl Batch {
 fn executed(object: &ObjectToDelete, outcome: anyhow::Result<s3lite_types::cmd::ObjectInfo>) -> Executed {
     let (oi, err) = match outcome {
         Ok(oi) => (oi, None),
-        Err(e) => (objectInfoOfErr(&e).unwrap_or_default(), Some(e)),
+        Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
     };
     let mut deleted = DeletedObject {
-        ObjectName: object.ObjectName.clone(),
-        VersionID: object.VersionID.clone(),
-        ReplicationState: oi.ReplicationState(),
+        object_name: object.object_name.clone(),
+        version_id: object.version_id.clone(),
+        replication_state: oi.replication_state(),
         ..Default::default()
     };
-    if object.VersionID.is_empty() && oi.DeleteMarker {
-        deleted.DeleteMarker = true;
-        deleted.DeleteMarkerVersionID = oi.VersionID.clone();
-        deleted.DeleteMarkerMTime = DeleteMarkerMTime { Time: Some(oi.ModTime) };
+    if object.version_id.is_empty() && oi.delete_marker {
+        deleted.delete_marker = true;
+        deleted.delete_marker_version_id = oi.version_id.clone();
+        deleted.delete_marker_m_time = DeleteMarkerMTime { time: Some(oi.mod_time) };
     }
     Executed { deleted, err }
 }

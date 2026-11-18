@@ -25,43 +25,49 @@ use std::sync::atomic::Ordering;
 // Type of service signals currently supported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[repr(i64)]
-pub enum serviceSignal {
+#[serde(rename = "serviceSignal")]
+pub enum ServiceSignal {
+    #[serde(rename = "serviceRestart")]
     #[default]
-    serviceRestart = 0, // Restarts the server.
-    serviceStop,        // Stops the server.
-    serviceReloadDynamic, // Reload dynamic config values.
-    serviceFreeze,      // Freeze all S3 API calls.
-    serviceUnFreeze,    // Un-Freeze previously frozen S3 API calls.
+    ServiceRestart = 0, // Restarts the server.
+    #[serde(rename = "serviceStop")]
+    ServiceStop,        // Stops the server.
+    #[serde(rename = "serviceReloadDynamic")]
+    ServiceReloadDynamic, // Reload dynamic config values.
+    #[serde(rename = "serviceFreeze")]
+    ServiceFreeze,      // Freeze all S3 API calls.
+    #[serde(rename = "serviceUnFreeze")]
+    ServiceUnFreeze,    // Un-Freeze previously frozen S3 API calls.
     // Add new service requests here.
 }
-pub use serviceSignal::*;
+pub use ServiceSignal::*;
 
 // Global service signal channel.
 // (Go: make(chan serviceSignal) -- unbuffered; send/recv wrapper over a tokio mpsc channel)
-pub struct serviceSignalCh {
-    pub(crate) tx: tokio::sync::mpsc::Sender<serviceSignal>,
-    pub(crate) rx: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<serviceSignal>>,
+pub struct ServiceSignalCh {
+    pub(crate) tx: tokio::sync::mpsc::Sender<ServiceSignal>,
+    pub(crate) rx: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<ServiceSignal>>,
 }
 
-impl serviceSignalCh {
-    pub async fn send(&self, s: serviceSignal) -> std::result::Result<(), tokio::sync::mpsc::error::SendError<serviceSignal>> {
+impl ServiceSignalCh {
+    pub async fn send(&self, s: ServiceSignal) -> std::result::Result<(), tokio::sync::mpsc::error::SendError<ServiceSignal>> {
         self.tx.send(s).await
     }
 
-    pub async fn recv(&self) -> Option<serviceSignal> {
+    pub async fn recv(&self) -> Option<ServiceSignal> {
         self.rx.lock().await.recv().await
     }
 }
 
 
-pub use crate::domain::kernel::global_context::{cancelGlobalContext, GlobalContext};
+pub use crate::domain::kernel::global_context::{cancel_global_context, GLOBAL_CONTEXT};
 
 // restartProcess starts a new process passing it the active fd's. It
 // doesn't fork, but starts a new process using the same environment and
 // arguments as when it was originally started. This allows for a newly
 // deployed binary to be started. It returns the pid of the newly started
 // process when successful.
-pub fn restartProcess() -> Result<()> {
+pub fn restart_process() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     // Use the original binary location. This works with symlinks such that if
     // the file it points to has been changed we will use the updated symlink.
@@ -79,7 +85,7 @@ pub fn restartProcess() -> Result<()> {
 impl LifeState {
     // freezeServices will freeze all incoming S3 API calls.
     // For each call, unfreezeServices must be called once.
-    pub fn freezeServices(&self) {
+    pub fn freeze_services(&self) {
         // Use atomics for globalServiceFreeze, so we can read without locking.
         // We need a lock since we are need the 2 atomic values to remain in sync.
         let _g = self.service_freeze_mu.lock();
@@ -94,7 +100,7 @@ impl LifeState {
 
     // unfreezeServices will unfreeze all incoming S3 API calls.
     // For each call, unfreezeServices must be called once.
-    pub fn unfreezeServices(&self) {
+    pub fn unfreeze_services(&self) {
         // We need a lock since we need the 2 atomic values to remain in sync.
         let _g = self.service_freeze_mu.lock();
         // Close when we reach 0

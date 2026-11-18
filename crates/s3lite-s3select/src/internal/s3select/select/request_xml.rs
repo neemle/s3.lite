@@ -9,63 +9,63 @@ use super::*;
 
 /// decodeRequest is `xml.NewDecoder(r).Decode(&S3Select{})` up to (and including) the checks of S3Select.UnmarshalXML
 /// that run before the semantic validation of `fromSub`.
-pub(super) fn decodeRequest(data: &[u8]) -> Result<subS3Select> {
+pub(super) fn decode_request(data: &[u8]) -> Result<SubS3Select> {
     let mut d = Decoder::new(data);
-    let start = d.FirstStart()?;
-    let mut sub = subS3Select::default();
-    d.UnmarshalInterface(|d| unmarshalSelect(d, start, &mut sub))?;
+    let start = d.first_start()?;
+    let mut sub = SubS3Select::default();
+    d.unmarshal_interface(|d| unmarshal_select(d, start, &mut sub))?;
     Ok(sub)
 }
 
 // S3Select.UnmarshalXML: the legacy root name is accepted; whatever the typed decode reports is MalformedXML unless it is
 // already an s3Error
-fn unmarshalSelect(d: &mut Decoder, mut start: StartElement, out: &mut subS3Select) -> Result<()> {
-    if start.Name.Local == legacyXMLName {
-        start.Name = Name { Space: String::new(), Local: "SelectRequest".to_string() };
+fn unmarshal_select(d: &mut Decoder, mut start: StartElement, out: &mut SubS3Select) -> Result<()> {
+    if start.name.local == LEGACY_XML_NAME {
+        start.name = Name { space: String::new(), local: "SelectRequest".to_string() };
     }
-    match decodeSelectElement(d, &start, out) {
-        Err(err) if s3lite_errkit::find::<_, s3Error>(&err).is_none() => Err(errMalformedXML(Some(err)).into()),
+    match decode_select_element(d, &start, out) {
+        Err(err) if s3lite_errkit::find::<_, S3Error>(&err).is_none() => Err(err_malformed_xml(Some(err)).into()),
         r => r,
     }
 }
 
 // d.DecodeElement(&parsedS3Select, &start): the XMLName field names the expected root element
-fn decodeSelectElement(d: &mut Decoder, start: &StartElement, out: &mut subS3Select) -> Result<()> {
-    if start.Name.Local != "SelectRequest" {
-        return Err(anyhow!("expected element type <SelectRequest> but have <{}>", start.Name.Local));
+fn decode_select_element(d: &mut Decoder, start: &StartElement, out: &mut SubS3Select) -> Result<()> {
+    if start.name.local != "SelectRequest" {
+        return Err(anyhow!("expected element type <SelectRequest> but have <{}>", start.name.local));
     }
-    d.DecodeStruct(|d, se| selectField(d, se, out))
+    d.decode_struct(|d, se| select_field(d, se, out))
 }
 
-fn selectField(d: &mut Decoder, se: &StartElement, out: &mut subS3Select) -> Result<bool> {
-    match se.Name.Local.as_str() {
-        "Expression" => out.Expression = d.DecodeString()?,
-        "ExpressionType" => out.ExpressionType = d.DecodeString()?,
-        "InputSerialization" => d.UnmarshalInterface(|d| out.Input.unmarshalTok(d))?,
-        "OutputSerialization" => d.UnmarshalInterface(|d| out.Output.unmarshalTok(d))?,
-        "RequestProgress" => d.DecodeStruct(|d, se| progressField(d, se, &mut out.Progress))?,
+fn select_field(d: &mut Decoder, se: &StartElement, out: &mut SubS3Select) -> Result<bool> {
+    match se.name.local.as_str() {
+        "Expression" => out.expression = d.decode_string()?,
+        "ExpressionType" => out.expression_type = d.decode_string()?,
+        "InputSerialization" => d.unmarshal_interface(|d| out.input.unmarshal_tok(d))?,
+        "OutputSerialization" => d.unmarshal_interface(|d| out.output.unmarshal_tok(d))?,
+        "RequestProgress" => d.decode_struct(|d, se| progress_field(d, se, &mut out.progress))?,
         "ScanRange" => {
-            let sr = out.ScanRange.get_or_insert_with(ScanRange::default);
-            d.DecodeStruct(|d, se| scanRangeField(d, se, sr))?
+            let sr = out.scan_range.get_or_insert_with(ScanRange::default);
+            d.decode_struct(|d, se| scan_range_field(d, se, sr))?
         }
         _ => return Ok(false),
     }
     Ok(true)
 }
 
-fn progressField(d: &mut Decoder, se: &StartElement, out: &mut RequestProgress) -> Result<bool> {
-    if se.Name.Local != "Enabled" {
+fn progress_field(d: &mut Decoder, se: &StartElement, out: &mut RequestProgress) -> Result<bool> {
+    if se.name.local != "Enabled" {
         return Ok(false);
     }
-    out.Enabled = d.DecodeBool()?;
+    out.enabled = d.decode_bool()?;
     Ok(true)
 }
 
 // Start and End are *uint64: a repeated element overwrites the value the first one allocated
-fn scanRangeField(d: &mut Decoder, se: &StartElement, out: &mut ScanRange) -> Result<bool> {
-    match se.Name.Local.as_str() {
-        "Start" => out.Start = Some(d.DecodeUint64()?),
-        "End" => out.End = Some(d.DecodeUint64()?),
+fn scan_range_field(d: &mut Decoder, se: &StartElement, out: &mut ScanRange) -> Result<bool> {
+    match se.name.local.as_str() {
+        "Start" => out.start = Some(d.decode_uint64()?),
+        "End" => out.end = Some(d.decode_uint64()?),
         _ => return Ok(false),
     }
     Ok(true)
@@ -73,34 +73,34 @@ fn scanRangeField(d: &mut Decoder, se: &StartElement, out: &mut ScanRange) -> Re
 
 impl CompressionType {
     /// UnmarshalXML - decodes XML data (token stream version).
-    pub(super) fn unmarshalTok(&mut self, d: &mut Decoder) -> Result<()> {
-        let s = match d.DecodeString() {
+    pub(super) fn unmarshal_tok(&mut self, d: &mut Decoder) -> Result<()> {
+        let s = match d.decode_string() {
             Ok(s) => s,
-            Err(err) => return Err(errMalformedXML(Some(err)).into()),
+            Err(err) => return Err(err_malformed_xml(Some(err)).into()),
         };
-        *self = CompressionType::fromString(&s)?;
+        *self = CompressionType::from_string(&s)?;
         Ok(())
     }
 }
 
 impl InputSerialization {
     /// UnmarshalXML - decodes XML data (token stream version).
-    pub(super) fn unmarshalTok(&mut self, d: &mut Decoder) -> Result<()> {
+    pub(super) fn unmarshal_tok(&mut self, d: &mut Decoder) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
-        let mut parsedInput = subInputSerialization::default();
-        if let Err(err) = d.DecodeStruct(|d, se| inputField(d, se, &mut parsedInput)) {
-            return Err(errMalformedXML(Some(err)).into());
+        let mut parsed_input = SubInputSerialization::default();
+        if let Err(err) = d.decode_struct(|d, se| input_field(d, se, &mut parsed_input)) {
+            return Err(err_malformed_xml(Some(err)).into());
         }
-        self.fromSub(parsedInput)
+        self.from_sub(parsed_input)
     }
 }
 
-fn inputField(d: &mut Decoder, se: &StartElement, out: &mut subInputSerialization) -> Result<bool> {
-    match se.Name.Local.as_str() {
-        "CompressionType" => d.UnmarshalInterface(|d| out.CompressionType.unmarshalTok(d))?,
-        "CSV" => d.UnmarshalInterface(|d| out.CSVArgs.UnmarshalXML(d, se))?,
-        "JSON" => d.UnmarshalInterface(|d| out.JSONArgs.UnmarshalXML(d, se))?,
-        "Parquet" => d.UnmarshalInterface(|d| out.ParquetArgs.UnmarshalXML(d, se))?,
+fn input_field(d: &mut Decoder, se: &StartElement, out: &mut SubInputSerialization) -> Result<bool> {
+    match se.name.local.as_str() {
+        "CompressionType" => d.unmarshal_interface(|d| out.compression_type.unmarshal_tok(d))?,
+        "CSV" => d.unmarshal_interface(|d| out.csv_args.unmarshal_xml(d, se))?,
+        "JSON" => d.unmarshal_interface(|d| out.json_args.unmarshal_xml(d, se))?,
+        "Parquet" => d.unmarshal_interface(|d| out.parquet_args.unmarshal_xml(d, se))?,
         _ => return Ok(false),
     }
     Ok(true)
@@ -108,20 +108,20 @@ fn inputField(d: &mut Decoder, se: &StartElement, out: &mut subInputSerializatio
 
 impl OutputSerialization {
     /// UnmarshalXML - decodes XML data (token stream version).
-    pub(super) fn unmarshalTok(&mut self, d: &mut Decoder) -> Result<()> {
+    pub(super) fn unmarshal_tok(&mut self, d: &mut Decoder) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
-        let mut parsedOutput = subOutputSerialization::default();
-        if let Err(err) = d.DecodeStruct(|d, se| outputField(d, se, &mut parsedOutput)) {
-            return Err(errMalformedXML(Some(err)).into());
+        let mut parsed_output = SubOutputSerialization::default();
+        if let Err(err) = d.decode_struct(|d, se| output_field(d, se, &mut parsed_output)) {
+            return Err(err_malformed_xml(Some(err)).into());
         }
-        self.fromSub(parsedOutput)
+        self.from_sub(parsed_output)
     }
 }
 
-fn outputField(d: &mut Decoder, se: &StartElement, out: &mut subOutputSerialization) -> Result<bool> {
-    match se.Name.Local.as_str() {
-        "CSV" => d.UnmarshalInterface(|d| out.CSVArgs.UnmarshalXML(d, se))?,
-        "JSON" => d.UnmarshalInterface(|d| out.JSONArgs.UnmarshalXML(d, se))?,
+fn output_field(d: &mut Decoder, se: &StartElement, out: &mut SubOutputSerialization) -> Result<bool> {
+    match se.name.local.as_str() {
+        "CSV" => d.unmarshal_interface(|d| out.csv_args.unmarshal_xml(d, se))?,
+        "JSON" => d.unmarshal_interface(|d| out.json_args.unmarshal_xml(d, se))?,
         _ => return Ok(false),
     }
     Ok(true)

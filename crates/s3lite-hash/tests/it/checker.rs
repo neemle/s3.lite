@@ -1,6 +1,6 @@
 //! `hash::Checker`: verifies a digest over a length-limited reader.
 use super::common::*;
-use s3lite_hash::internal::hash::{Closer, NewChecker, ReadCloser, ErrInvalidChecksum};
+use s3lite_hash::internal::hash::{Closer, new_checker, ReadCloser, ERR_INVALID_CHECKSUM};
 use std::io::{Cursor, Read};
 use std::sync::{Arc, Mutex};
 
@@ -17,7 +17,7 @@ impl Read for Source {
 }
 
 impl Closer for Source {
-    fn Close(&mut self) -> anyhow::Result<()> {
+    fn close(&mut self) -> anyhow::Result<()> {
         *self.closed.lock().unwrap() += 1;
         if self.fail_close {
             anyhow::bail!("close failed");
@@ -31,14 +31,14 @@ fn checker(data: &[u8], want_hex: &str, length: i64, fail_close: bool) -> (s3lit
     let closed = Arc::new(Mutex::new(0));
     let rc: Box<dyn ReadCloser> = Box::new(Source { data: Cursor::new(data.to_vec()), closed: closed.clone(), fail_close });
     let want = hex::decode(want_hex).unwrap();
-    (NewChecker(rc, Box::new(md5::Md5::new()), want, length), closed)
+    (new_checker(rc, Box::new(md5::Md5::new()), want, length), closed)
 }
 
 #[test]
 fn verifies_the_digest_at_end_of_stream() {
     let (mut c, closed) = checker(DIGITS, DIGITS_MD5, 9, false);
     assert_eq!(read_all(&mut c).unwrap(), DIGITS);
-    c.Close().unwrap();
+    c.close().unwrap();
     assert_eq!(*closed.lock().unwrap(), 1, "Close reaches the upstream closer once");
 }
 
@@ -47,7 +47,7 @@ fn digest_mismatch_fails_the_read_at_eof() {
     let (mut c, _) = checker(DIGITS, HELLO_MD5, 9, false);
     let err = read_all(&mut c).expect_err("wrong digest");
     assert!(cause::<s3lite_hash::internal::hash::InvalidChecksumError>(&err).is_some(), "{err}");
-    assert_eq!(err.to_string(), ErrInvalidChecksum.to_string());
+    assert_eq!(err.to_string(), ERR_INVALID_CHECKSUM.to_string());
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn truncated_stream_fails_the_digest() {
 #[test]
 fn close_without_reading_reports_the_digest_mismatch() {
     let (mut c, closed) = checker(DIGITS, DIGITS_MD5, 9, false);
-    let err = c.Close().expect_err("nothing was read, the empty digest differs");
+    let err = c.close().expect_err("nothing was read, the empty digest differs");
     assert!(s3lite_errkit::find::<_, s3lite_hash::internal::hash::InvalidChecksumError>(&err).is_some());
     assert_eq!(*closed.lock().unwrap(), 1);
 }
@@ -67,14 +67,14 @@ fn close_without_reading_reports_the_digest_mismatch() {
 #[test]
 fn close_error_of_the_upstream_wins() {
     let (mut c, _) = checker(b"", EMPTY_MD5, 0, true);
-    assert_eq!(c.Close().unwrap_err().to_string(), "close failed");
+    assert_eq!(c.close().unwrap_err().to_string(), "close failed");
 }
 
 #[test]
 fn empty_content_matches_the_empty_digest() {
     let (mut c, _) = checker(b"", EMPTY_MD5, 0, false);
     assert!(read_all(&mut c).unwrap().is_empty());
-    c.Close().unwrap();
+    c.close().unwrap();
 }
 
 #[test]

@@ -10,11 +10,11 @@ pub use s3lite_config::consts::*;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ConfigHistoryEntry {
     #[serde(rename = "restoreId", default)]
-    pub RestoreID: String,
+    pub restore_id: String,
     #[serde(rename = "createTime", default)]
-    pub CreateTime: Timestamp,
+    pub create_time: Timestamp,
     #[serde(rename = "data", default)]
-    pub Data: String,
+    pub data: String,
 }
 
 // CreateTimeFormatted returns the creation time formatted like Go's Time.Format(http.TimeFormat)-ish RFC3339.

@@ -21,11 +21,11 @@ fn ldap_dn_and_filter_match_go() {
     let mut bad = Vec::new();
     for r in fx["dn"].as_array().unwrap() {
         let s = r["dn"].as_str().unwrap();
-        let parse = match goldap::ParseDN(s) {
+        let parse = match goldap::parse_dn(s) {
             Err(e) => serde_json::json!(["err", e.to_string()]),
             Ok(d) => {
-                let rdns: Vec<Value> = d.RDNs.iter().map(|rd| serde_json::json!([rd.Attributes.iter().map(|a| vec![a.Type.clone(), a.Value.clone()]).collect::<Vec<_>>()])).collect();
-                serde_json::json!(["ok", d.String(), rdns])
+                let rdns: Vec<Value> = d.rd_ns.iter().map(|rd| serde_json::json!([rd.attributes.iter().map(|a| vec![a.type_.clone(), a.value.clone()]).collect::<Vec<_>>()])).collect();
+                serde_json::json!(["ok", d.string(), rdns])
             }
         };
         let mut want = r["parse"].clone();
@@ -35,14 +35,14 @@ fn ldap_dn_and_filter_match_go() {
         if parse != want {
             bad.push(format!("ParseDN({:?}): rust {} go {}", s, parse, r["parse"]));
         }
-        let norm = match ldap::NormalizeDN(s) {
+        let norm = match ldap::normalize_dn(s) {
             Err(e) => serde_json::json!(["err", e.to_string()]),
             Ok(n) => serde_json::json!(["ok", n]),
         };
         if norm != r["norm"] {
             bad.push(format!("NormalizeDN({:?}): rust {} go {}", s, norm, r["norm"]));
         }
-        let dec = match ldap::DecodeDN(s) {
+        let dec = match ldap::decode_dn(s) {
             Err(e) => serde_json::json!(["err", e.to_string()]),
             Ok(n) => serde_json::json!(["ok", n]),
         };
@@ -52,8 +52,8 @@ fn ldap_dn_and_filter_match_go() {
     }
     for r in fx["anc"].as_array().unwrap() {
         let (a, b) = (r[0].as_str().unwrap(), r[1].as_str().unwrap());
-        let (da, db) = (goldap::ParseDN(a).unwrap(), goldap::ParseDN(b).unwrap());
-        let got = serde_json::json!([a, b, da.AncestorOf(&db), da.AncestorOfFold(&db), da.Equal(&db), da.EqualFold(&db)]);
+        let (da, db) = (goldap::parse_dn(a).unwrap(), goldap::parse_dn(b).unwrap());
+        let got = serde_json::json!([a, b, da.ancestor_of(&db), da.ancestor_of_fold(&db), da.equal(&db), da.equal_fold(&db)]);
         if got != *r {
             bad.push(format!("AncestorOf({:?},{:?}): rust {} go {}", a, b, got, r));
         }
@@ -65,7 +65,7 @@ fn ldap_dn_and_filter_match_go() {
         if f.contains('\u{fffd}') {
             continue; // the Go input was invalid UTF-8, not representable as a Rust &str
         }
-        let got = match goldap::CompileFilter(f) {
+        let got = match goldap::compile_filter(f) {
             Err(e) => serde_json::json!([f, "err", e.to_string()]),
             Ok(_) => serde_json::json!([f, "ok"]),
         };
@@ -79,11 +79,11 @@ fn ldap_dn_and_filter_match_go() {
         if e.contains('\u{fffd}') {
             continue;
         }
-        if goldap::EscapeFilter(e) != r[1].as_str().unwrap() {
-            bad.push(format!("EscapeFilter({:?}): rust {:?} go {}", e, goldap::EscapeFilter(e), r[1]));
+        if goldap::escape_filter(e) != r[1].as_str().unwrap() {
+            bad.push(format!("EscapeFilter({:?}): rust {:?} go {}", e, goldap::escape_filter(e), r[1]));
         }
-        if goldap::EscapeDN(e) != r[2].as_str().unwrap() {
-            bad.push(format!("EscapeDN({:?}): rust {:?} go {}", e, goldap::EscapeDN(e), r[2]));
+        if goldap::escape_dn(e) != r[2].as_str().unwrap() {
+            bad.push(format!("EscapeDN({:?}): rust {:?} go {}", e, goldap::escape_dn(e), r[2]));
         }
     }
     report("ldap filter/escape", bad);

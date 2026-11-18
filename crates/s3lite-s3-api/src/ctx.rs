@@ -8,11 +8,11 @@
 use crate::errors::{from_code, from_err};
 use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::ConnMeta;
-use s3lite_kernel::domain::kernel::miscutil::UTCNow;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{authorizeRequestWith, extractReqParams, mustGetRequestID, AppState, AuthCtx, ReqHead};
+use s3lite_services::cmd::{authorize_request_with, extract_req_params, must_get_request_id, AppState, AuthCtx, ReqHead};
 use s3lite_services::pkg::policy;
-use s3lite_types::reloc::api_errors::{APIErrorCode, ErrNone, ErrServerNotInitialized};
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_NONE, ERR_SERVER_NOT_INITIALIZED};
 use s3lite_services::internal::logger;
 use s3lite_services::internal::http as xhttp;
 use s3s::{S3Request, S3Result};
@@ -44,8 +44,8 @@ impl Cx {
     /// The context of an operation: the one the access hook prepared (with the caller in its request info and the
     /// process state it resolved).
     pub(crate) fn of<T>(_api: &str, req: &S3Request<T>, _bucket: &str, _object: &str) -> S3Result<Cx> {
-        let prepared = req.extensions.get::<Prepared>().ok_or_else(|| from_code(ErrServerNotInitialized))?;
-        let objects = prepared.state.infra.object_layer().ok_or_else(|| from_code(ErrServerNotInitialized))?;
+        let prepared = req.extensions.get::<Prepared>().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
+        let objects = prepared.state.infra.object_layer().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
         Ok(Cx { ctx: prepared.ctx.clone(), head: prepared.head.clone(), objects, state: prepared.state })
     }
 
@@ -62,8 +62,8 @@ impl Cx {
     /// The caller must be allowed `action` on the bucket (the access hook of the operations that authorize inside, at the
     /// point the old handler did).
     pub(crate) async fn require(&self, action: policy::Action) -> S3Result<()> {
-        match authorizeRequestWith(&AuthCtx::of(self.state), &self.ctx, &self.head, action).await {
-            code if code == ErrNone => Ok(()),
+        match authorize_request_with(&AuthCtx::of(self.state), &self.ctx, &self.head, action).await {
+            code if code == ERR_NONE => Ok(()),
             code => Err(from_code(code)),
         }
     }
@@ -77,8 +77,8 @@ impl Cx {
 /// The request params of an event notification: the caller the access hook recorded in the request info, the region of the
 /// site and the source of the request.
 pub(crate) fn event_params(state: &AppState, ctx: &Ctx, head: &ReqHead) -> HashMap<String, String> {
-    let cred = logger::GetReqInfo(ctx).map(|info| info.Cred.get()).unwrap_or_default();
-    extractReqParams(&cred, state.cfg.site.read().Region(), head, ctx)
+    let cred = logger::get_req_info(ctx).map(|info| info.cred.get()).unwrap_or_default();
+    extract_req_params(&cred, state.cfg.site.read().region(), head, ctx)
 }
 
 /// The facts of the connection a request arrived on (peer address, TLS state), as the server put them into the request
@@ -97,17 +97,17 @@ pub(crate) fn head_of(method: &http::Method, uri: &http::Uri, headers: &http::He
 
 pub(crate) fn new_ctx(state: &AppState, api: &str, target: (&str, &str), head: &ReqHead, id: Option<String>) -> Ctx {
     let info = logger::ReqInfo {
-        DeploymentID: state.rt.deployment_id(),
-        SiteRegion: state.cfg.site.read().Region(),
-        RequestID: id.unwrap_or_else(|| mustGetRequestID(UTCNow())),
-        RemoteHost: head.remote_addr.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap_or_default(),
-        Host: head.host.clone(),
-        UserAgent: head.value("User-Agent"),
-        API: api.to_string(),
-        BucketName: target.0.to_string().into(),
-        ObjectName: target.1.to_string().into(),
-        VersionID: head.form().Get("versionId").trim().to_string().into(),
+        deployment_id: state.rt.deployment_id(),
+        site_region: state.cfg.site.read().region(),
+        request_id: id.unwrap_or_else(|| must_get_request_id(utc_now())),
+        remote_host: head.remote_addr.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap_or_default(),
+        host: head.host.clone(),
+        user_agent: head.value("User-Agent"),
+        api: api.to_string(),
+        bucket_name: target.0.to_string().into(),
+        object_name: target.1.to_string().into(),
+        version_id: head.form().get_value("versionId").trim().to_string().into(),
         ..Default::default()
     };
-    logger::SetReqInfo(&Ctx::background(), Arc::new(info))
+    logger::set_req_info(&Ctx::background(), Arc::new(info))
 }

@@ -29,207 +29,207 @@ use s3lite_s2 as s2;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub(crate) struct countUpReader {
+pub(crate) struct CountUpReader {
     pub reader: PMutex<Box<dyn Read + Send>>,
-    pub bytesRead: AtomicI64,
+    pub bytes_read: AtomicI64,
 }
 
-impl countUpReader {
-    pub fn Read(&self, p: &mut [u8]) -> std::io::Result<usize> {
+impl CountUpReader {
+    pub fn read_into(&self, p: &mut [u8]) -> std::io::Result<usize> {
         let r = self.reader.lock().read(p);
         let n = match &r {
             Ok(n) => *n,
             Err(_) => 0,
         };
-        self.bytesRead.fetch_add(n as i64, Ordering::SeqCst);
+        self.bytes_read.fetch_add(n as i64, Ordering::SeqCst);
         r
     }
 
-    pub(crate) fn BytesRead(&self) -> i64 {
-        self.bytesRead.load(Ordering::SeqCst)
+    pub(crate) fn bytes_read(&self) -> i64 {
+        self.bytes_read.load(Ordering::SeqCst)
     }
 }
 
 /// BytesRead on a possibly-nil *countUpReader
-pub(crate) fn countUpReader_BytesRead(r: &Option<Arc<countUpReader>>) -> i64 {
+pub(crate) fn count_up_reader_bytes_read(r: &Option<Arc<CountUpReader>>) -> i64 {
     match r {
         None => 0,
-        Some(r) => r.BytesRead(),
+        Some(r) => r.bytes_read(),
     }
 }
 
 /// Read adapter so an Arc<countUpReader> can be used as an io.Reader.
-pub(crate) struct countUpReaderHandle(pub Arc<countUpReader>);
+pub(crate) struct CountUpReaderHandle(pub Arc<CountUpReader>);
 
-impl Read for countUpReaderHandle {
+impl Read for CountUpReaderHandle {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.Read(p)
+        self.0.read_into(p)
     }
 }
 
-pub(crate) fn newCountUpReader(reader: Box<dyn Read + Send>) -> Arc<countUpReader> {
-    Arc::new(countUpReader {
+pub(crate) fn new_count_up_reader(reader: Box<dyn Read + Send>) -> Arc<CountUpReader> {
+    Arc::new(CountUpReader {
         reader: PMutex::new(reader),
-        bytesRead: AtomicI64::new(0),
+        bytes_read: AtomicI64::new(0),
     })
 }
 
 /// shared handle to the underlying io.ReadCloser (read through scannedReader, closed through progressReader.rc)
-pub(crate) struct sharedReadCloser(pub Arc<PMutex<Box<dyn IoReadCloser + Send>>>);
+pub(crate) struct SharedReadCloser(pub Arc<PMutex<Box<dyn IoReadCloser + Send>>>);
 
-impl Read for sharedReadCloser {
+impl Read for SharedReadCloser {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         self.0.lock().read(p)
     }
 }
 
-pub(crate) struct progressReaderState {
+pub(crate) struct ProgressReaderState {
     pub closer: Option<Box<dyn IoCloser + Send>>,
     pub closed: bool,
 }
 
-pub struct progressReader {
+pub struct ProgressReader {
     pub rc: Arc<PMutex<Box<dyn IoReadCloser + Send>>>,
-    pub(crate) scannedReader: Option<Arc<countUpReader>>,
-    pub(crate) processedReader: Option<Arc<countUpReader>>,
+    pub(crate) scanned_reader: Option<Arc<CountUpReader>>,
+    pub(crate) processed_reader: Option<Arc<CountUpReader>>,
 
     // closedMu protects closer and closed
-    pub(crate) closedMu: PMutex<progressReaderState>,
+    pub(crate) closed_mu: PMutex<ProgressReaderState>,
 }
 
-impl progressReader {
-    pub fn Read(&self, p: &mut [u8]) -> std::io::Result<usize> {
+impl ProgressReader {
+    pub fn read_into(&self, p: &mut [u8]) -> std::io::Result<usize> {
         // This ensures that Close will block until Read has completed.
         // This allows another goroutine to close the reader.
-        let st = self.closedMu.lock();
+        let st = self.closed_mu.lock();
         if st.closed {
             return Err(std::io::Error::new(std::io::ErrorKind::Other, "progressReader: read after Close"));
         }
-        self.processedReader.as_ref().unwrap().Read(p)
+        self.processed_reader.as_ref().unwrap().read_into(p)
     }
 
-    pub fn Close(&self) -> Result<()> {
-        let mut st = self.closedMu.lock();
+    pub fn close(&self) -> Result<()> {
+        let mut st = self.closed_mu.lock();
         if st.closed {
             return Ok(());
         }
         st.closed = true;
         if let Some(closer) = st.closer.as_mut() {
-            let _ = closer.Close();
+            let _ = closer.close();
         }
-        self.rc.lock().Close()
+        self.rc.lock().close()
     }
 
-    pub fn Stats(&self) -> (i64, i64) {
-        (countUpReader_BytesRead(&self.scannedReader), countUpReader_BytesRead(&self.processedReader))
+    pub fn stats(&self) -> (i64, i64) {
+        (count_up_reader_bytes_read(&self.scanned_reader), count_up_reader_bytes_read(&self.processed_reader))
     }
 }
 
 /// Read/Close adapter so an Arc<progressReader> can be handed out as an io.ReadCloser.
-pub struct progressReaderHandle(pub Arc<progressReader>);
+pub struct ProgressReaderHandle(pub Arc<ProgressReader>);
 
-impl Read for progressReaderHandle {
+impl Read for ProgressReaderHandle {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.Read(p)
+        self.0.read_into(p)
     }
 }
 
-impl IoCloser for progressReaderHandle {
-    fn Close(&mut self) -> Result<()> {
-        self.0.Close()
+impl IoCloser for ProgressReaderHandle {
+    fn close(&mut self) -> Result<()> {
+        self.0.close()
     }
 }
 
-pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: CompressionType) -> Result<Arc<progressReader>> {
+pub fn new_progress_reader(rc: Option<Box<dyn IoReadCloser + Send>>, comp_type: CompressionType) -> Result<Arc<ProgressReader>> {
     let Some(rc) = rc else { return Err(anyhow!("newProgressReader: nil reader provided")) };
     let rc = Arc::new(PMutex::new(rc));
-    let scannedReader = newCountUpReader(Box::new(sharedReadCloser(rc.clone())));
-    let mut pr = progressReader {
+    let scanned_reader = new_count_up_reader(Box::new(SharedReadCloser(rc.clone())));
+    let mut pr = ProgressReader {
         rc: rc,
-        scannedReader: Some(scannedReader.clone()),
-        processedReader: None,
-        closedMu: PMutex::new(progressReaderState { closer: None, closed: false }),
+        scanned_reader: Some(scanned_reader.clone()),
+        processed_reader: None,
+        closed_mu: PMutex::new(ProgressReaderState { closer: None, closed: false }),
     };
-    let r = decompressReader(&pr, countUpReaderHandle(scannedReader), compType)?;
-    pr.processedReader = Some(newCountUpReader(r));
+    let r = decompress_reader(&pr, CountUpReaderHandle(scanned_reader), comp_type)?;
+    pr.processed_reader = Some(new_count_up_reader(r));
 
     Ok(Arc::new(pr))
 }
 
 // the reader that decompresses `src` (a compType stream); readers that need closing register their closer on `pr`
-fn decompressReader(pr: &progressReader, src: countUpReaderHandle, compType: CompressionType) -> Result<Box<dyn Read + Send>> {
-    if compType == noneType {
+fn decompress_reader(pr: &ProgressReader, src: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {
+    if comp_type == NONE_TYPE {
         return Ok(Box::new(src));
     }
-    if compType == gzipType {
-        return gzipReader(pr, src, compType);
+    if comp_type == GZIP_TYPE {
+        return gzip_reader(pr, src, comp_type);
     }
-    if compType == bzip2Type {
-        return Ok(bzip2Reader(pr, src));
+    if comp_type == BZIP2_TYPE {
+        return Ok(bzip2_reader(pr, src));
     }
-    if compType == zstdType {
-        return zstdReader(pr, src, compType);
+    if comp_type == ZSTD_TYPE {
+        return zstd_reader(pr, src, comp_type);
     }
-    if compType == lz4Type {
+    if comp_type == LZ4_TYPE {
         return Ok(Box::new(Lz4Reader::new(src)));
     }
-    if compType == s2Type {
+    if comp_type == S2_TYPE {
         // s2.NewReader(scannedReader): decodes both S2 and Snappy framed streams.
-        return Ok(Box::new(s2::NewReaderSync(src)));
+        return Ok(Box::new(s2::new_reader_sync(src)));
     }
-    if compType == snappyType {
+    if comp_type == SNAPPY_TYPE {
         // s2.NewReader(scannedReader, s2.ReaderMaxBlockSize(64<<10))
-        return Ok(Box::new(s2::NewReaderSyncOpts(src, vec![s2::ReaderMaxBlockSize(64 << 10)])));
+        return Ok(Box::new(s2::new_reader_sync_opts(src, vec![s2::reader_max_block_size(64 << 10)])));
     }
-    Err(errInvalidCompressionFormat(Some(anyhow!("unknown compression type '{}'", compType.0))).into())
+    Err(err_invalid_compression_format(Some(anyhow!("unknown compression type '{}'", comp_type.0))).into())
 }
 
-fn gzipReader(pr: &progressReader, src: countUpReaderHandle, compType: CompressionType) -> Result<Box<dyn Read + Send>> {
+fn gzip_reader(pr: &ProgressReader, src: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {
     // gzip.NewReader (pgzip) reads the header eagerly
-    let gzr = match gzipNewReader(Box::new(src)) {
+    let gzr = match gzip_new_reader(Box::new(src)) {
         Ok(gzr) => gzr,
         Err(err) if err == CompErr::Header || err == CompErr::Checksum => {
-            return Err(errInvalidCompression(Some(err.into()), compType).into());
+            return Err(err_invalid_compression(Some(err.into()), comp_type).into());
         }
-        Err(err) => return Err(errTruncatedInput(Some(err.into())).into()),
+        Err(err) => return Err(err_truncated_input(Some(err.into())).into()),
     };
     // pr.closer = gzr  (flate2 decoders have no Close)
-    pr.closedMu.lock().closer = Some(Box::new(nopReadCloser { fn_: None }));
+    pr.closed_mu.lock().closer = Some(Box::new(NopReadCloser { fn_: None }));
     Ok(Box::new(gzr))
 }
 
-fn bzip2Reader(pr: &progressReader, src: countUpReaderHandle) -> Box<dyn Read + Send> {
+fn bzip2_reader(pr: &ProgressReader, src: CountUpReaderHandle) -> Box<dyn Read + Send> {
     let cancel = CancellationToken::new();
     // TODO(port): pbzip2.NewReader(ctx, scannedReader, DecompressionOptions(BZConcurrency, BZConcurrencyPool(bz2Limiter)))
     let r = Box::new(Bzip2Reader::new(Box::new(src)));
-    pr.closedMu.lock().closer = Some(Box::new(nopReadCloser { fn_: Some(Box::new(move || cancel.cancel())) }));
+    pr.closed_mu.lock().closer = Some(Box::new(NopReadCloser { fn_: Some(Box::new(move || cancel.cancel())) }));
     r
 }
 
-fn zstdReader(pr: &progressReader, src: countUpReaderHandle, compType: CompressionType) -> Result<Box<dyn Read + Send>> {
+fn zstd_reader(pr: &ProgressReader, src: CountUpReaderHandle, comp_type: CompressionType) -> Result<Box<dyn Read + Send>> {
     // Set a max window of 64MB. More than reasonable.
     // TODO(port): zstd.WithDecoderConcurrency(2)
     let zr = match ZstdReader::new(src) {
         Ok(zr) => zr,
-        Err(err) => return Err(errInvalidCompression(Some(err.into()), compType).into()),
+        Err(err) => return Err(err_invalid_compression(Some(err.into()), comp_type).into()),
     };
     // pr.closer = zr.IOReadCloser()
-    pr.closedMu.lock().closer = Some(Box::new(nopReadCloser { fn_: None }));
+    pr.closed_mu.lock().closer = Some(Box::new(NopReadCloser { fn_: None }));
     Ok(Box::new(zr))
 }
 
-pub(crate) struct nopReadCloser {
+pub(crate) struct NopReadCloser {
     pub fn_: Option<Box<dyn FnOnce() + Send>>,
 }
 
-impl Read for nopReadCloser {
+impl Read for NopReadCloser {
     fn read(&mut self, _p: &mut [u8]) -> std::io::Result<usize> {
         panic!("should not be called")
     }
 }
 
-impl IoCloser for nopReadCloser {
-    fn Close(&mut self) -> Result<()> {
+impl IoCloser for NopReadCloser {
+    fn close(&mut self) -> Result<()> {
         if let Some(f) = self.fn_.take() {
             f();
         }

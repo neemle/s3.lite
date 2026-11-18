@@ -4,13 +4,13 @@ use crate::ctx::Cx;
 use http::HeaderValue;
 use http::header::CONTENT_TYPE;
 use s3lite_services::cmd::{
-    bucketPolicyConfig, canonicalBucketPolicy, getConditionValues, maxBucketPolicySize, parseBucketPolicyStrictBytes,
+    BUCKET_POLICY_CONFIG, canonical_bucket_policy, get_condition_values, MAX_BUCKET_POLICY_SIZE, parse_bucket_policy_strict_bytes,
 };
 use s3lite_services::internal::auth;
-use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypePolicy};
+use s3lite_services::admin_types::{SRBucketMeta, SR_BUCKET_META_TYPE_POLICY};
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{
-    ErrMalformedXML, ErrMissingContentLength, ErrPolicyInvalidVersion, ErrPolicyTooLarge,
+    ERR_MALFORMED_XML, ERR_MISSING_CONTENT_LENGTH, ERR_POLICY_INVALID_VERSION, ERR_POLICY_TOO_LARGE,
 };
 use s3s::dto::{
     DeleteBucketPolicyInput, DeleteBucketPolicyOutput, GetBucketPolicyInput, GetBucketPolicyOutput,
@@ -27,16 +27,16 @@ pub(crate) async fn put_bucket_policy(
     let data = checked_policy(&cx, &bucket, &req.input.policy)?;
     let sys = &cx.state.buckets.bucket_metadata_sys;
     let (result, err) = sys
-        .updateAndParseMetadata(&cx.ctx, &bucket, bucketPolicyConfig, data, false, false, None)
+        .update_and_parse_metadata(&cx.ctx, &bucket, BUCKET_POLICY_CONFIG, data, false, false, None)
         .await;
     if let Some(err) = err {
         return Err(cx.fail(&err));
     }
     let meta = SRBucketMeta {
-        Type: SRBucketMetaTypePolicy.to_string(),
-        Bucket: bucket,
-        Policy: result.meta.PolicyConfigJSON.clone(),
-        UpdatedAt: result.updatedAt,
+        type_: SR_BUCKET_META_TYPE_POLICY.to_string(),
+        bucket: bucket,
+        policy: result.meta.policy_config_json.clone(),
+        updated_at: result.updated_at,
         ..Default::default()
     };
     site_hook(&cx, meta).await;
@@ -48,17 +48,17 @@ pub(crate) async fn put_bucket_policy(
 fn checked_policy(cx: &Cx, bucket: &str, document: &str) -> S3Result<Vec<u8>> {
     let size = i64::try_from(document.len()).unwrap_or(i64::MAX);
     if size <= 0 {
-        return Err(cx.deny(ErrMissingContentLength));
+        return Err(cx.deny(ERR_MISSING_CONTENT_LENGTH));
     }
-    if size > maxBucketPolicySize {
-        return Err(cx.deny(ErrPolicyTooLarge));
+    if size > MAX_BUCKET_POLICY_SIZE {
+        return Err(cx.deny(ERR_POLICY_TOO_LARGE));
     }
-    let parsed = parseBucketPolicyStrictBytes(document.as_bytes(), bucket)
-        .map_err(|e| api_error(ErrMalformedXML, Some("MalformedPolicy"), e.to_string()))?;
-    if parsed.Version.is_empty() {
-        return Err(cx.deny(ErrPolicyInvalidVersion));
+    let parsed = parse_bucket_policy_strict_bytes(document.as_bytes(), bucket)
+        .map_err(|e| api_error(ERR_MALFORMED_XML, Some("MalformedPolicy"), e.to_string()))?;
+    if parsed.version.is_empty() {
+        return Err(cx.deny(ERR_POLICY_INVALID_VERSION));
     }
-    let canonical = canonicalBucketPolicy(&parsed).map_err(|e| cx.fail(&e))?;
+    let canonical = canonical_bucket_policy(&parsed).map_err(|e| cx.fail(&e))?;
     Ok(canonical.unwrap_or_default())
 }
 
@@ -70,13 +70,13 @@ pub(crate) async fn delete_bucket_policy(
     require_bucket(&cx, &bucket).await?;
     let sys = &cx.state.buckets.bucket_metadata_sys;
     let updated_at = sys
-        .Delete(&cx.ctx, &bucket, bucketPolicyConfig)
+        .delete(&cx.ctx, &bucket, BUCKET_POLICY_CONFIG)
         .await
         .map_err(|e| cx.fail(&e))?;
     let meta = SRBucketMeta {
-        Type: SRBucketMetaTypePolicy.to_string(),
-        Bucket: bucket,
-        UpdatedAt: updated_at,
+        type_: SR_BUCKET_META_TYPE_POLICY.to_string(),
+        bucket: bucket,
+        updated_at: updated_at,
         ..Default::default()
     };
     site_hook(&cx, meta).await;
@@ -93,10 +93,10 @@ pub(crate) async fn get_bucket_policy(
         .state
         .buckets
         .policy_sys
-        .Get(&bucket)
+        .get_value(&bucket)
         .await
         .map_err(|e| cx.fail(&e))?;
-    let data = canonicalBucketPolicy(&config)
+    let data = canonical_bucket_policy(&config)
         .map_err(|e| cx.fail(&e))?
         .unwrap_or_default();
     let document = String::from_utf8(data).map_err(|e| cx.fail(&anyhow::Error::new(e)))?;
@@ -113,8 +113,8 @@ pub(crate) async fn get_bucket_policy_status(
     let bucket = req.input.bucket.clone();
     let cx = Cx::of("GetBucketPolicyStatus", &req, &bucket, "")?;
     require_bucket(&cx, &bucket).await?;
-    let readable = anonymous_may(&cx, &bucket, policy::ListBucketAction).await;
-    let writable = anonymous_may(&cx, &bucket, policy::PutObjectAction).await;
+    let readable = anonymous_may(&cx, &bucket, policy::LIST_BUCKET_ACTION).await;
+    let writable = anonymous_may(&cx, &bucket, policy::PUT_OBJECT_ACTION).await;
     let status = PolicyStatus {
         is_public: Some(readable && writable),
     };
@@ -125,11 +125,11 @@ pub(crate) async fn get_bucket_policy_status(
 
 async fn anonymous_may(cx: &Cx, bucket: &str, action: policy::Action) -> bool {
     let args = policy::BucketPolicyArgs {
-        Action: action,
-        BucketName: bucket.to_string(),
-        ConditionValues: getConditionValues(&cx.state.iam, &cx.head, "", &auth::AnonymousCredentials()),
-        IsOwner: false,
+        action: action,
+        bucket_name: bucket.to_string(),
+        condition_values: get_condition_values(&cx.state.iam, &cx.head, "", &auth::anonymous_credentials()),
+        is_owner: false,
         ..Default::default()
     };
-    cx.state.buckets.policy_sys.IsAllowed(args).await
+    cx.state.buckets.policy_sys.is_allowed(args).await
 }

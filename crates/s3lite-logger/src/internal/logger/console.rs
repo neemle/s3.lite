@@ -13,25 +13,25 @@ use crate::admin_types::logger::log;
 use crate::internal::color;
 
 // ConsoleLoggerTgt is a stringified value to represent console logging
-pub const ConsoleLoggerTgt: &str = "console+http";
+pub const CONSOLE_LOGGER_TGT: &str = "console+http";
 
 // ExitFunc is called by Fatal() class functions, by default it calls os.Exit()
-pub static ExitFunc: LazyLock<parking_lot::RwLock<Arc<dyn Fn(i32) + Send + Sync>>> =
+pub static EXIT_FUNC: LazyLock<parking_lot::RwLock<Arc<dyn Fn(i32) + Send + Sync>>> =
     LazyLock::new(|| parking_lot::RwLock::new(Arc::new(|code: i32| std::process::exit(code))));
 
 // exitProcess calls ExitFunc without holding its lock (an exit callback may replace it).
-fn exitProcess(code: i32) {
-    let exit = ExitFunc.read().clone();
+fn exit_process(code: i32) {
+    let exit = EXIT_FUNC.read().clone();
     exit(code);
 }
 
 // fmt.Fprint(Output, ...) / fmt.Fprintln(Output, ...) helpers
-pub(crate) fn Fprint(s: &str) {
-    let _ = Output.lock().write_all(s.as_bytes());
+pub(crate) fn fprint(s: &str) {
+    let _ = OUTPUT.lock().write_all(s.as_bytes());
 }
 
-pub(crate) fn Fprintln(s: &str) {
-    let mut o = Output.lock();
+pub(crate) fn fprintln(s: &str) {
+    let mut o = OUTPUT.lock();
     let _ = o.write_all(s.as_bytes());
     let _ = o.write_all(b"\n");
 }
@@ -43,12 +43,12 @@ pub trait Logger {
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]);
 }
 
-pub fn consoleLog(console: &dyn Logger, msg: &str, args: &[&dyn std::fmt::Display]) {
-    if jsonFlag.load(Ordering::SeqCst) {
+pub fn console_log(console: &dyn Logger, msg: &str, args: &[&dyn std::fmt::Display]) {
+    if JSON_FLAG.load(Ordering::SeqCst) {
         // Strip escape control characters from json message
-        let msg = ansiRE.replace_all(msg, regex::NoExpand("")).to_string();
+        let msg = ANSI_RE.replace_all(msg, regex::NoExpand("")).to_string();
         console.json(&msg, args);
-    } else if quietFlag.load(Ordering::SeqCst) {
+    } else if QUIET_FLAG.load(Ordering::SeqCst) {
         let mut args: Vec<&dyn std::fmt::Display> = args.to_vec();
         let mut msg: &str = msg;
         let orig: &str = msg;
@@ -71,7 +71,7 @@ pub fn consoleLog(console: &dyn Logger, msg: &str, args: &[&dyn std::fmt::Displa
 
 // Fatal prints only fatal error message with no stack trace
 // it will be called for input validation failures
-pub fn Fatal(err: impl AsLogErr, msg: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
+pub fn log_fatal(err: impl AsLogErr, msg: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
     let msg: &str = msg.as_ref();
     let none;
     let err = match err.as_log_err() {
@@ -87,46 +87,46 @@ pub fn Fatal(err: impl AsLogErr, msg: impl AsRef<str>, data: &[&dyn std::fmt::Di
 pub fn fatal(err: &Error, msg: &str, data: &[&dyn std::fmt::Display]) {
     let msg: String = if msg == "" {
         if !data.is_empty() {
-            fmt_Sprint(data)
+            fmt_sprint(data)
         } else {
             "a fatal error".to_string()
         }
     } else {
-        fmt_Sprintf(msg, data)
+        fmt_sprintf(msg, data)
     };
-    let f = errorFmtFunc.read().clone();
-    consoleLog(&fatalMessage, &f(&msg, err, jsonFlag.load(Ordering::SeqCst)), &[]);
+    let f = ERROR_FMT_FUNC.read().clone();
+    console_log(&FATAL_MESSAGE, &f(&msg, err, JSON_FLAG.load(Ordering::SeqCst)), &[]);
 }
 
-pub(crate) static fatalMessage: fatalMsg = fatalMsg;
+pub(crate) static FATAL_MESSAGE: FatalMsg = FatalMsg;
 
-pub(crate) struct fatalMsg;
+pub(crate) struct FatalMsg;
 
-impl Logger for fatalMsg {
+impl Logger for FatalMsg {
     fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         let message: String;
         if msg != "" {
-            message = fmt_Sprintf(msg, args);
+            message = fmt_sprintf(msg, args);
         } else {
-            message = fmt_Sprint(args);
+            message = fmt_sprint(args);
         }
-        let logJSON = serde_json::to_string(&log::Entry {
-            Level: FatalKind.to_string(),
-            Message: message.clone(),
-            Time: Timestamp::now(),
-            Trace: Some(log::Trace {
-                Message: message,
-                Source: vec![getSource(6)],
+        let log_json = serde_json::to_string(&log::Entry {
+            level: FATAL_KIND.to_string(),
+            message: message.clone(),
+            time: Timestamp::now(),
+            trace: Some(log::Trace {
+                message: message,
+                source: vec![get_source(6)],
                 ..Default::default()
             }),
             ..Default::default()
         });
-        let logJSON = match logJSON {
+        let log_json = match log_json {
             Ok(j) => j,
             Err(err) => panic!("{}", err),
         };
-        Fprintln(&logJSON);
-        exitProcess(1);
+        fprintln(&log_json);
+        exit_process(1);
     }
 
     fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
@@ -135,9 +135,9 @@ impl Logger for fatalMsg {
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         // Build the passed error message
-        let errMsg = fmt_Sprintf(msg, args);
+        let err_msg = fmt_sprintf(msg, args);
 
-        let mut tagPrinted = false;
+        let mut tag_printed = false;
 
         // Print the error message: the following code takes care
         // of splitting error text and always pretty printing the
@@ -145,7 +145,7 @@ impl Logger for fatalMsg {
         // message itself contains some colored text, we needed
         // to use some ANSI control escapes to cursor color state
         // and freely move in the screen.
-        for line in errMsg.split('\n') {
+        for line in err_msg.split('\n') {
             if line.is_empty() {
                 // No more text to print, just quit.
                 break;
@@ -153,95 +153,95 @@ impl Logger for fatalMsg {
 
             // Save the attributes of the current cursor helps
             // us save the text color of the passed error message
-            ansiSaveAttributes();
+            ansi_save_attributes();
             // Print banner with or without the log tag
-            if !tagPrinted {
-                Fprint(&logBanner);
-                tagPrinted = true;
+            if !tag_printed {
+                fprint(&LOG_BANNER);
+                tag_printed = true;
             } else {
-                Fprint(&emptyBanner);
+                fprint(&EMPTY_BANNER);
             }
             // Restore the text color of the error message
-            ansiRestoreAttributes();
-            ansiMoveRight(bannerWidth);
+            ansi_restore_attributes();
+            ansi_move_right(BANNER_WIDTH);
             // Continue  error message printing
-            Fprintln(line);
+            fprintln(line);
         }
 
         // Exit because this is a fatal error message
-        exitProcess(1);
+        exit_process(1);
     }
 }
 
-pub(crate) const logTag: &str = "FATAL";
-pub(crate) static logBanner: LazyLock<String> = LazyLock::new(|| color::BgRed(&color::FgWhite(&color::Bold(logTag))) + " ");
-pub(crate) static emptyBanner: LazyLock<String> = LazyLock::new(|| color::BgRed(&logTag.chars().map(|_| ' ').collect::<String>()) + " ");
-pub(crate) const bannerWidth: usize = logTag.len() + 1;
+pub(crate) const LOG_TAG: &str = "FATAL";
+pub(crate) static LOG_BANNER: LazyLock<String> = LazyLock::new(|| color::bg_red(&color::fg_white(&color::bold(LOG_TAG))) + " ");
+pub(crate) static EMPTY_BANNER: LazyLock<String> = LazyLock::new(|| color::bg_red(&LOG_TAG.chars().map(|_| ' ').collect::<String>()) + " ");
+pub(crate) const BANNER_WIDTH: usize = LOG_TAG.len() + 1;
 
-pub(crate) struct infoMsg;
+pub(crate) struct InfoMsg;
 
-pub(crate) static info: infoMsg = infoMsg;
+pub(crate) static INFO: InfoMsg = InfoMsg;
 
-impl Logger for infoMsg {
+impl Logger for InfoMsg {
     fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         let message: String;
         if msg != "" {
-            message = fmt_Sprintf(msg, args);
+            message = fmt_sprintf(msg, args);
         } else {
-            message = fmt_Sprint(args);
+            message = fmt_sprint(args);
         }
-        let logJSON = serde_json::to_string(&log::Entry {
-            Level: InfoKind.to_string(),
-            Message: message,
-            Time: Timestamp::now(),
+        let log_json = serde_json::to_string(&log::Entry {
+            level: INFO_KIND.to_string(),
+            message: message,
+            time: Timestamp::now(),
             ..Default::default()
         });
-        let logJSON = match logJSON {
+        let log_json = match log_json {
             Ok(j) => j,
             Err(err) => panic!("{}", err),
         };
-        Fprintln(&logJSON);
+        fprintln(&log_json);
     }
 
     fn quiet(&self, _msg: &str, _args: &[&dyn std::fmt::Display]) {}
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {
-            Fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
+            fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
-            Fprint(&fmt_Sprintf(&("INFO: ".to_string() + msg), args));
+            fprint(&fmt_sprintf(&("INFO: ".to_string() + msg), args));
         }
     }
 }
 
-pub struct errorMsg;
+pub struct ErrorMsg;
 
-pub static errorMessage: errorMsg = errorMsg;
+pub static ERROR_MESSAGE: ErrorMsg = ErrorMsg;
 
-impl Logger for errorMsg {
+impl Logger for ErrorMsg {
     fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         let message: String;
         if msg != "" {
-            message = fmt_Sprintf(msg, args);
+            message = fmt_sprintf(msg, args);
         } else {
-            message = fmt_Sprint(args);
+            message = fmt_sprint(args);
         }
-        let logJSON = serde_json::to_string(&log::Entry {
-            Level: ErrorKind.to_string(),
-            Message: message.clone(),
-            Time: Timestamp::now(),
-            Trace: Some(log::Trace {
-                Message: message,
-                Source: vec![getSource(6)],
+        let log_json = serde_json::to_string(&log::Entry {
+            level: ERROR_KIND.to_string(),
+            message: message.clone(),
+            time: Timestamp::now(),
+            trace: Some(log::Trace {
+                message: message,
+                source: vec![get_source(6)],
                 ..Default::default()
             }),
             ..Default::default()
         });
-        let logJSON = match logJSON {
+        let log_json = match log_json {
             Ok(j) => j,
             Err(err) => panic!("{}", err),
         };
-        Fprintln(&logJSON);
+        fprintln(&log_json);
     }
 
     fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
@@ -250,101 +250,101 @@ impl Logger for errorMsg {
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {
-            Fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
+            fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
-            Fprint(&fmt_Sprintf(&("ERRO: ".to_string() + msg), args));
+            fprint(&fmt_sprintf(&("ERRO: ".to_string() + msg), args));
         }
     }
 }
 
 // Error :
-pub fn Error(msg: &str, data: &[&dyn std::fmt::Display]) {
-    if DisableLog.load(Ordering::SeqCst) {
+pub fn error(msg: &str, data: &[&dyn std::fmt::Display]) {
+    if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    consoleLog(&errorMessage, msg, data);
+    console_log(&ERROR_MESSAGE, msg, data);
 }
 
 // Info :
-pub fn Info(msg: &str, data: &[&dyn std::fmt::Display]) {
-    if DisableLog.load(Ordering::SeqCst) {
+pub fn info(msg: &str, data: &[&dyn std::fmt::Display]) {
+    if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    consoleLog(&info, msg, data);
+    console_log(&INFO, msg, data);
 }
 
 // Startup :
-pub fn Startup(msg: &str, data: &[&dyn std::fmt::Display]) {
-    if DisableLog.load(Ordering::SeqCst) {
+pub fn startup(msg: &str, data: &[&dyn std::fmt::Display]) {
+    if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    consoleLog(&startup, msg, data);
+    console_log(&STARTUP, msg, data);
 }
 
-pub(crate) struct startupMsg;
+pub(crate) struct StartupMsg;
 
-pub(crate) static startup: startupMsg = startupMsg;
+pub(crate) static STARTUP: StartupMsg = StartupMsg;
 
-impl Logger for startupMsg {
+impl Logger for StartupMsg {
     fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         let message: String;
         if msg != "" {
-            message = fmt_Sprintf(msg, args);
+            message = fmt_sprintf(msg, args);
         } else {
-            message = fmt_Sprint(args);
+            message = fmt_sprint(args);
         }
-        let logJSON = serde_json::to_string(&log::Entry {
-            Level: InfoKind.to_string(),
-            Message: message,
-            Time: Timestamp::now(),
+        let log_json = serde_json::to_string(&log::Entry {
+            level: INFO_KIND.to_string(),
+            message: message,
+            time: Timestamp::now(),
             ..Default::default()
         });
-        let logJSON = match logJSON {
+        let log_json = match log_json {
             Ok(j) => j,
             Err(err) => panic!("{}", err),
         };
-        Fprintln(&logJSON);
+        fprintln(&log_json);
     }
 
     fn quiet(&self, _msg: &str, _args: &[&dyn std::fmt::Display]) {}
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {
-            Fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
+            fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
-            Fprint(&fmt_Sprintf(msg, args));
+            fprint(&fmt_sprintf(msg, args));
         }
     }
 }
 
-pub(crate) struct warningMsg;
+pub(crate) struct WarningMsg;
 
-pub(crate) static warningMessage: warningMsg = warningMsg;
+pub(crate) static WARNING_MESSAGE: WarningMsg = WarningMsg;
 
-impl Logger for warningMsg {
+impl Logger for WarningMsg {
     fn json(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         let message: String;
         if msg != "" {
-            message = fmt_Sprintf(msg, args);
+            message = fmt_sprintf(msg, args);
         } else {
-            message = fmt_Sprint(args);
+            message = fmt_sprint(args);
         }
-        let logJSON = serde_json::to_string(&log::Entry {
-            Level: WarningKind.to_string(),
-            Message: message.clone(),
-            Time: Timestamp::now(),
-            Trace: Some(log::Trace {
-                Message: message,
-                Source: vec![getSource(6)],
+        let log_json = serde_json::to_string(&log::Entry {
+            level: WARNING_KIND.to_string(),
+            message: message.clone(),
+            time: Timestamp::now(),
+            trace: Some(log::Trace {
+                message: message,
+                source: vec![get_source(6)],
                 ..Default::default()
             }),
             ..Default::default()
         });
-        let logJSON = match logJSON {
+        let log_json = match log_json {
             Ok(j) => j,
             Err(err) => panic!("{}", err),
         };
-        Fprintln(&logJSON);
+        fprintln(&log_json);
     }
 
     fn quiet(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
@@ -353,17 +353,17 @@ impl Logger for warningMsg {
 
     fn pretty(&self, msg: &str, args: &[&dyn std::fmt::Display]) {
         if msg == "" {
-            Fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
+            fprintln(&args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "));
         } else {
-            Fprint(&fmt_Sprintf(&("WARN: ".to_string() + msg), args));
+            fprint(&fmt_sprintf(&("WARN: ".to_string() + msg), args));
         }
     }
 }
 
 // Warning :
-pub fn Warning(msg: &str, data: &[&dyn std::fmt::Display]) {
-    if DisableLog.load(Ordering::SeqCst) {
+pub fn warning(msg: &str, data: &[&dyn std::fmt::Display]) {
+    if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    consoleLog(&warningMessage, msg, data);
+    console_log(&WARNING_MESSAGE, msg, data);
 }

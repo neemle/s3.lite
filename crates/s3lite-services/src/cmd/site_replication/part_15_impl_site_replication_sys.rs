@@ -10,153 +10,153 @@ use super::*;
 impl SiteReplicationSys {
 
     /// EditPeerCluster - edits replication configuration and updates peer endpoint.
-    pub async fn EditPeerCluster(&self, repl: &ReplState, peer: admin_types::PeerInfo, opts: admin_types::SREditOptions) -> Result<admin_types::ReplicateEditStatus> {
+    pub async fn edit_peer_cluster(&self, repl: &ReplState, peer: admin_types::PeerInfo, opts: admin_types::SREditOptions) -> Result<admin_types::ReplicateEditStatus> {
         let deps = self.deps();
-        let sites = match self.GetClusterInfo().await {
+        let sites = match self.get_cluster_info().await {
             Ok(s) => s,
-            Err(err) => return Err(errSRBackendIssue(err)),
+            Err(err) => return Err(err_sr_backend_issue(err)),
         };
-        if !sites.Enabled {
-            return Err(errSRNotEnabled.clone().into());
+        if !sites.enabled {
+            return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
 
         let mut found = false;
 
-        if self.deployment_id() == peer.DeploymentID && !peer.SyncState.Empty() && !peer.DefaultBandwidth.IsSet {
-            return Err(errSRInvalidRequest(anyhow!(
+        if self.deployment_id() == peer.deployment_id && !peer.sync_state.empty() && !peer.default_bandwidth.is_set {
+            return Err(err_sr_invalid_request(anyhow!(
                 "a peer cluster, rather than the local cluster (endpoint={}, deployment-id={}) needs to be specified while setting a 'sync' replication mode",
-                peer.Endpoint,
-                peer.DeploymentID
+                peer.endpoint,
+                peer.deployment_id
             )));
         }
 
-        for v in sites.Sites.iter() {
-            if peer.DeploymentID == v.DeploymentID {
+        for v in sites.sites.iter() {
+            if peer.deployment_id == v.deployment_id {
                 found = true;
-                if (!peer.SyncState.Empty() || peer.DefaultBandwidth.IsSet) && peer.Endpoint.is_empty() {
+                if (!peer.sync_state.empty() || peer.default_bandwidth.is_set) && peer.endpoint.is_empty() {
                     // peer.Endpoint may be "" if only sync state/bandwidth is being updated
                     break;
                 }
-                if peer.Endpoint == v.Endpoint && peer.SyncState.Empty() && !peer.DefaultBandwidth.IsSet {
-                    return Err(errSRInvalidRequest(anyhow!("Endpoint {} entered for deployment id {} already configured in site replication", v.Endpoint, v.DeploymentID)));
+                if peer.endpoint == v.endpoint && peer.sync_state.empty() && !peer.default_bandwidth.is_set {
+                    return Err(err_sr_invalid_request(anyhow!("Endpoint {} entered for deployment id {} already configured in site replication", v.endpoint, v.deployment_id)));
                 }
-                let siteClient = match self.getSiteClientWithEndpoint(&v.DeploymentID, &peer.Endpoint).await {
+                let site_client = match self.get_site_client_with_endpoint(&v.deployment_id, &peer.endpoint).await {
                     Ok(c) => c,
-                    Err(err) => return Err(errSRPeerResp(anyhow!("unable to create site client for {}: {}", v.Name, err))),
+                    Err(err) => return Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", v.name, err))),
                 };
                 // check if endpoint is reachable
-                let info = match siteClient.info().await {
+                let info = match site_client.info().await {
                     Ok(i) => i,
-                    Err(err) => return Err(errSRInvalidRequest(anyhow!("Endpoint {} not reachable: {}", peer.Endpoint, err))),
+                    Err(err) => return Err(err_sr_invalid_request(anyhow!("Endpoint {} not reachable: {}", peer.endpoint, err))),
                 };
-                if info.deployment_id != v.DeploymentID {
-                    return Err(errSRInvalidRequest(anyhow!("Endpoint {} does not belong to deployment expected: {} (found {}) ", peer.Endpoint, v.DeploymentID, info.deployment_id)));
+                if info.deployment_id != v.deployment_id {
+                    return Err(err_sr_invalid_request(anyhow!("Endpoint {} does not belong to deployment expected: {} (found {}) ", peer.endpoint, v.deployment_id, info.deployment_id)));
                 }
             }
         }
 
         // if disable/enable ILM expiry replication, deployment id not needed.
         // check for below error only if other options being updated (e.g. endpoint, sync, bandwidth)
-        if !opts.DisableILMExpiryReplication && !opts.EnableILMExpiryReplication && !found {
-            return Err(errSRInvalidRequest(anyhow!("{} not found in existing replicated sites", peer.DeploymentID)));
+        if !opts.disable_ilm_expiry_replication && !opts.enable_ilm_expiry_replication && !found {
+            return Err(err_sr_invalid_request(anyhow!("{} not found in existing replicated sites", peer.deployment_id)));
         }
-        let mut successMsg = "Cluster replication configuration updated successfully with:".to_string();
-        let mut state = self.cloneState();
+        let mut success_msg = "Cluster replication configuration updated successfully with:".to_string();
+        let mut state = self.clone_state();
 
         // in case of --disable-ilm-expiry-replication and --enable-ilm-expiry-replication
         // --deployment-id is not passed
-        let mut prevPeerInfo = admin_types::PeerInfo::default();
+        let mut prev_peer_info = admin_types::PeerInfo::default();
         let mut pi = admin_types::PeerInfo::default();
-        if !peer.DeploymentID.is_empty() {
-            pi = state.Peers.get(&peer.DeploymentID).cloned().unwrap_or_default();
-            prevPeerInfo = pi.clone();
-            if !peer.SyncState.Empty() {
+        if !peer.deployment_id.is_empty() {
+            pi = state.peers.get(&peer.deployment_id).cloned().unwrap_or_default();
+            prev_peer_info = pi.clone();
+            if !peer.sync_state.empty() {
                 // update replication to peer to be sync/async
-                pi.SyncState = peer.SyncState.clone();
-                successMsg = format!("{}\n- sync state {} for peer {}", successMsg, peer.SyncState, peer.Name);
+                pi.sync_state = peer.sync_state.clone();
+                success_msg = format!("{}\n- sync state {} for peer {}", success_msg, peer.sync_state, peer.name);
             }
-            if !peer.Endpoint.is_empty() {
+            if !peer.endpoint.is_empty() {
                 // `admin replicate update` requested an endpoint change
-                pi.Endpoint = peer.Endpoint.clone();
-                successMsg = format!("{}\n- endpoint {} for peer {}", successMsg, peer.Endpoint, peer.Name);
+                pi.endpoint = peer.endpoint.clone();
+                success_msg = format!("{}\n- endpoint {} for peer {}", success_msg, peer.endpoint, peer.name);
             }
 
-            if peer.DefaultBandwidth.IsSet {
-                if peer.DeploymentID == self.deployment_id() {
-                    return Err(errSRInvalidRequest(anyhow!(
+            if peer.default_bandwidth.is_set {
+                if peer.deployment_id == self.deployment_id() {
+                    return Err(err_sr_invalid_request(anyhow!(
                         "invalid deployment id specified: expecting a peer deployment-id to be specified for restricting bandwidth from {}, found self {}",
-                        peer.Name,
+                        peer.name,
                         self.deployment_id()
                     )));
                 }
-                pi.DefaultBandwidth = peer.DefaultBandwidth.clone();
-                pi.DefaultBandwidth.UpdatedAt = UTCNow();
-                successMsg = format!("{}\n- default bandwidth {:?} for peer {}", successMsg, peer.DefaultBandwidth.Limit, peer.Name);
+                pi.default_bandwidth = peer.default_bandwidth.clone();
+                pi.default_bandwidth.updated_at = utc_now();
+                success_msg = format!("{}\n- default bandwidth {:?} for peer {}", success_msg, peer.default_bandwidth.limit, peer.name);
             }
-            state.Peers.insert(peer.DeploymentID.clone(), pi.clone());
+            state.peers.insert(peer.deployment_id.clone(), pi.clone());
         }
 
         // If ILM expiry replications enabled/disabled, set accordingly
-        if opts.DisableILMExpiryReplication {
-            for pi in state.Peers.values_mut() {
-                if !pi.ReplicateILMExpiry {
+        if opts.disable_ilm_expiry_replication {
+            for pi in state.peers.values_mut() {
+                if !pi.replicate_ilm_expiry {
                     return Ok(admin_types::ReplicateEditStatus {
-                        Status: admin_types::ReplicateAddStatusPartial.to_string(),
-                        ErrDetail: "ILM expiry already set to false".to_string(),
+                        status: admin_types::REPLICATE_ADD_STATUS_PARTIAL.to_string(),
+                        err_detail: "ILM expiry already set to false".to_string(),
                         ..Default::default()
                     });
                 }
-                pi.ReplicateILMExpiry = false;
+                pi.replicate_ilm_expiry = false;
             }
-            successMsg = format!("{successMsg}\n- replicate-ilm-expiry: false");
+            success_msg = format!("{success_msg}\n- replicate-ilm-expiry: false");
         }
-        if opts.EnableILMExpiryReplication {
-            for pi in state.Peers.values_mut() {
-                if pi.ReplicateILMExpiry {
+        if opts.enable_ilm_expiry_replication {
+            for pi in state.peers.values_mut() {
+                if pi.replicate_ilm_expiry {
                     return Ok(admin_types::ReplicateEditStatus {
-                        Status: admin_types::ReplicateAddStatusPartial.to_string(),
-                        ErrDetail: "ILM expiry already set to true".to_string(),
+                        status: admin_types::REPLICATE_ADD_STATUS_PARTIAL.to_string(),
+                        err_detail: "ILM expiry already set to true".to_string(),
                         ..Default::default()
                     });
                 }
-                pi.ReplicateILMExpiry = true;
+                pi.replicate_ilm_expiry = true;
             }
-            successMsg = format!("{successMsg}\n- replicate-ilm-expiry: true");
+            success_msg = format!("{success_msg}\n- replicate-ilm-expiry: true");
         }
-        state.UpdatedAt = Timestamp::now();
+        state.updated_at = Timestamp::now();
 
-        let mut errs: HashMap<String, anyhow::Error> = HashMap::with_capacity(state.Peers.len());
+        let mut errs: HashMap<String, anyhow::Error> = HashMap::with_capacity(state.peers.len());
         let mut wg = Vec::new();
 
-        for (dID, v) in state.Peers.iter() {
-            if v.DeploymentID == self.deployment_id() {
+        for (d_id, v) in state.peers.iter() {
+            if v.deployment_id == self.deployment_id() {
                 continue;
             }
             // if individual deployment change like mode, endpoint, default bandwidth
             // send it to all sites. Else send the current node details to all sites
             // for ILM expiry flag update
-            let p: admin_types::PeerInfo = if !peer.DeploymentID.is_empty() {
+            let p: admin_types::PeerInfo = if !peer.deployment_id.is_empty() {
                 pi.clone()
             } else {
                 v.clone()
             };
             let state = &state;
             let peer = &peer;
-            let dID = dID.clone();
+            let d_id = d_id.clone();
             wg.push(async move {
                 let pi = p;
-                let mut siteClient = state.getSiteClient(deps, &dID);
-                if dID == peer.DeploymentID {
-                    siteClient = state.getSiteClientWithEndpoint(deps, &dID, &pi.Endpoint);
+                let mut site_client = state.get_site_client(deps, &d_id);
+                if d_id == peer.deployment_id {
+                    site_client = state.get_site_client_with_endpoint(deps, &d_id, &pi.endpoint);
                 }
-                let siteClient = match siteClient {
+                let site_client = match site_client {
                     Ok(c) => c,
                     Err(err) => {
-                        return Some((dID, errSRPeerResp(anyhow!("unable to create site client for {}: {}", pi.Name, err))));
+                        return Some((d_id, err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", pi.name, err))));
                     }
                 };
-                if let Err(err) = siteClient.edit_peer(&pi).await {
-                    return Some((dID, errSRPeerResp(anyhow!("unable to update peer {}: {}", pi.Name, err))));
+                if let Err(err) = site_client.edit_peer(&pi).await {
+                    return Some((d_id, err_sr_peer_resp(anyhow!("unable to update peer {}: {}", pi.name, err))));
                 }
                 None::<(String, anyhow::Error)>
             });
@@ -165,88 +165,88 @@ impl SiteReplicationSys {
         for (k, e) in futures::future::join_all(wg).await.into_iter().flatten() {
             errs.insert(k, e);
         }
-        for (dID, err) in errs.iter() {
-            replLogOnceIf(&GlobalContext, anyhow!("unable to update peer {}: {}", state.Peers[dID].Name, err), "site-relication-edit", &[]);
+        for (d_id, err) in errs.iter() {
+            repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to update peer {}: {}", state.peers[d_id].name, err), "site-relication-edit", &[]);
         }
 
         // we can now save the cluster replication configuration state.
-        if let Err(err) = self.saveToDisk(state).await {
+        if let Err(err) = self.save_to_disk(state).await {
             return Ok(admin_types::ReplicateEditStatus {
-                Status: admin_types::ReplicateAddStatusPartial.to_string(),
-                ErrDetail: format!("unable to save cluster-replication state on local: {err}"),
+                status: admin_types::REPLICATE_ADD_STATUS_PARTIAL.to_string(),
+                err_detail: format!("unable to save cluster-replication state on local: {err}"),
                 ..Default::default()
             });
         }
 
-        if !peer.DeploymentID.is_empty()
-            && let Err(err) = self.updateTargetEndpoints(repl, &prevPeerInfo, &pi).await {
+        if !peer.deployment_id.is_empty()
+            && let Err(err) = self.update_target_endpoints(repl, &prev_peer_info, &pi).await {
                 return Ok(admin_types::ReplicateEditStatus {
-                    Status: admin_types::ReplicateAddStatusPartial.to_string(),
-                    ErrDetail: format!("unable to update peer targets on local: {err}"),
+                    status: admin_types::REPLICATE_ADD_STATUS_PARTIAL.to_string(),
+                    err_detail: format!("unable to update peer targets on local: {err}"),
                     ..Default::default()
                 });
             }
 
         // set partial error message if remote site updates failed for few cases
         if !errs.is_empty() {
-            successMsg = format!("{successMsg}\n- partially failed for few remote sites as they could be down/unreachable at the moment");
+            success_msg = format!("{success_msg}\n- partially failed for few remote sites as they could be down/unreachable at the moment");
         }
         let result = admin_types::ReplicateEditStatus {
-            Success: true,
-            Status: successMsg,
+            success: true,
+            status: success_msg,
             ..Default::default()
         };
         Ok(result)
     }
 
-    pub(crate) async fn updateTargetEndpoints(&self, repl: &ReplState, prevInfo: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
-        let Some(objAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
+    pub(crate) async fn update_target_endpoints(&self, repl: &ReplState, prev_info: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
+        let Some(obj_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
 
-        let buckets = objAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await?;
+        let buckets = obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions::default()).await?;
 
-        for bucketInfo in buckets.iter() {
-            let bucket = bucketInfo.Name.clone();
-            let ep = url::Url::parse(&peer.Endpoint).unwrap();
-            let prevEp = url::Url::parse(&prevInfo.Endpoint).unwrap();
-            let Ok(targets) = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) else { continue };
-            for target in targets.Targets.iter() {
-                if target.SourceBucket == bucket
-                    && target.TargetBucket == bucket
-                    && target.Endpoint == urlHost(&prevEp)
-                    && target.Secure == (prevEp.scheme() == "https")
-                    && target.Type == admin_types::ReplicationService
+        for bucket_info in buckets.iter() {
+            let bucket = bucket_info.name.clone();
+            let ep = url::Url::parse(&peer.endpoint).unwrap();
+            let prev_ep = url::Url::parse(&prev_info.endpoint).unwrap();
+            let Ok(targets) = repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &bucket) else { continue };
+            for target in targets.targets.iter() {
+                if target.source_bucket == bucket
+                    && target.target_bucket == bucket
+                    && target.endpoint == url_host(&prev_ep)
+                    && target.secure == (prev_ep.scheme() == "https")
+                    && target.type_ == admin_types::REPLICATION_SERVICE
                 {
-                    let mut bucketTarget = target.clone();
-                    bucketTarget.Secure = ep.scheme() == "https";
-                    bucketTarget.Endpoint = urlHost(&ep);
-                    if peer.DefaultBandwidth.IsSet && target.BandwidthLimit == 0 {
-                        bucketTarget.BandwidthLimit = peer.DefaultBandwidth.Limit as i64;
+                    let mut bucket_target = target.clone();
+                    bucket_target.secure = ep.scheme() == "https";
+                    bucket_target.endpoint = url_host(&ep);
+                    if peer.default_bandwidth.is_set && target.bandwidth_limit == 0 {
+                        bucket_target.bandwidth_limit = peer.default_bandwidth.limit as i64;
                     }
-                    if !peer.SyncState.Empty() {
-                        bucketTarget.ReplicationSync = peer.SyncState == admin_types::SyncEnabled;
+                    if !peer.sync_state.empty() {
+                        bucket_target.replication_sync = peer.sync_state == admin_types::SYNC_ENABLED;
                     }
-                    if let Err(err) = repl.bucket_target_sys.SetTarget(&GlobalContext, &bucket, &bucketTarget, true).await {
-                        if let Err(e) = self.annotatePeerErr(&peer.Name, "Bucket target creation error", Err(err)) {
-                            replLogIf(&GlobalContext, e, &[]);
+                    if let Err(err) = repl.bucket_target_sys.set_target(&GLOBAL_CONTEXT, &bucket, &bucket_target, true).await {
+                        if let Err(e) = self.annotate_peer_err(&peer.name, "Bucket target creation error", Err(err)) {
+                            repl_log_if(&GLOBAL_CONTEXT, e, &[]);
                         }
                         continue;
                     }
-                    let targets = match repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
+                    let targets = match repl.bucket_target_sys.list_bucket_targets(&GLOBAL_CONTEXT, &bucket) {
                         Ok(t) => t,
                         Err(err) => {
-                            replLogIf(&GlobalContext, err, &[]);
+                            repl_log_if(&GLOBAL_CONTEXT, err, &[]);
                             continue;
                         }
                     };
-                    let tgtBytes = match serde_json::to_vec(&targets) {
+                    let tgt_bytes = match serde_json::to_vec(&targets) {
                         Ok(t) => t,
                         Err(err) => {
-                            bugLogIf(&GlobalContext, anyhow::Error::from(err), &[]);
+                            bug_log_if(&GLOBAL_CONTEXT, anyhow::Error::from(err), &[]);
                             continue;
                         }
                     };
-                    if let Err(err) = self.deps().buckets.bucket_metadata_sys.Update(&GlobalContext, &bucket, bucketTargetsFile, tgtBytes).await {
-                        replLogIf(&GlobalContext, err, &[]);
+                    if let Err(err) = self.deps().buckets.bucket_metadata_sys.update(&GLOBAL_CONTEXT, &bucket, BUCKET_TARGETS_FILE, tgt_bytes).await {
+                        repl_log_if(&GLOBAL_CONTEXT, err, &[]);
                         continue;
                     }
                 }
@@ -257,59 +257,59 @@ impl SiteReplicationSys {
 
     /// PeerEditReq - internal API handler to respond to a peer cluster's request
     /// to edit endpoint.
-    pub async fn PeerEditReq(&self, arg: admin_types::PeerInfo) -> Result<()> {
-        let mut state = self.cloneState();
-        let mut ourName = String::new();
+    pub async fn peer_edit_req(&self, arg: admin_types::PeerInfo) -> Result<()> {
+        let mut state = self.clone_state();
+        let mut our_name = String::new();
 
         // Set ReplicateILMExpiry for all peers
-        let currTime = Timestamp::now();
-        let keys: Vec<String> = state.Peers.keys().cloned().collect();
+        let curr_time = Timestamp::now();
+        let keys: Vec<String> = state.peers.keys().cloned().collect();
         for i in keys.iter() {
-            let mut p = state.Peers[i].clone();
-            if p.ReplicateILMExpiry == arg.ReplicateILMExpiry {
+            let mut p = state.peers[i].clone();
+            if p.replicate_ilm_expiry == arg.replicate_ilm_expiry {
                 // its already set due to previous edit req
                 break;
             }
-            p.ReplicateILMExpiry = arg.ReplicateILMExpiry;
-            state.UpdatedAt = currTime;
-            state.Peers.insert(i.clone(), p);
+            p.replicate_ilm_expiry = arg.replicate_ilm_expiry;
+            state.updated_at = curr_time;
+            state.peers.insert(i.clone(), p);
         }
 
         for i in keys.iter() {
-            let mut p = state.Peers[i].clone();
-            if p.DeploymentID == arg.DeploymentID {
-                p.Endpoint = arg.Endpoint.clone();
-                state.Peers.insert(arg.DeploymentID.clone(), p.clone());
+            let mut p = state.peers[i].clone();
+            if p.deployment_id == arg.deployment_id {
+                p.endpoint = arg.endpoint.clone();
+                state.peers.insert(arg.deployment_id.clone(), p.clone());
             }
-            if p.DeploymentID == self.deployment_id() {
-                ourName = p.Name;
+            if p.deployment_id == self.deployment_id() {
+                our_name = p.name;
             }
         }
-        if let Err(err) = self.saveToDisk(state).await {
-            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")));
+        if let Err(err) = self.save_to_disk(state).await {
+            return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {our_name}: {err}")));
         }
         Ok(())
     }
 
     /// PeerStateEditReq - internal API handler to respond to a peer cluster's request
     /// to edit state.
-    pub async fn PeerStateEditReq(&self, arg: admin_types::SRStateEditReq) -> Result<()> {
-        let mut state = self.cloneState();
-        if arg.UpdatedAt > state.UpdatedAt {
+    pub async fn peer_state_edit_req(&self, arg: admin_types::SRStateEditReq) -> Result<()> {
+        let mut state = self.clone_state();
+        if arg.updated_at > state.updated_at {
             // update only the ReplicateILMExpiry flag for the peers from incoming request
-            for peer in arg.Peers.values() {
-                let mut currPeer = state.Peers.get(&peer.DeploymentID).cloned().unwrap_or_default();
-                currPeer.ReplicateILMExpiry = peer.ReplicateILMExpiry;
-                state.Peers.insert(peer.DeploymentID.clone(), currPeer);
+            for peer in arg.peers.values() {
+                let mut curr_peer = state.peers.get(&peer.deployment_id).cloned().unwrap_or_default();
+                curr_peer.replicate_ilm_expiry = peer.replicate_ilm_expiry;
+                state.peers.insert(peer.deployment_id.clone(), curr_peer);
             }
-            state.UpdatedAt = arg.UpdatedAt;
-            let name = state.Name.clone();
-            if let Err(err) = self.saveToDisk(state).await {
-                return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {name}: {err}")));
+            state.updated_at = arg.updated_at;
+            let name = state.name.clone();
+            if let Err(err) = self.save_to_disk(state).await {
+                return Err(err_sr_backend_issue(anyhow!("unable to save cluster-replication state to drive on {name}: {err}")));
             }
         }
         Ok(())
     }
 }
 
-pub(crate) const siteHealTimeInterval: Duration = Duration::from_secs(30);
+pub(crate) const SITE_HEAL_TIME_INTERVAL: Duration = Duration::from_secs(30);

@@ -8,174 +8,174 @@ use super::*;
 impl<'a> Ctx<'a> {
 
     // @@ (@@)*
-    pub(super) fn p_MultOp(&mut self) -> Option<MultOp> {
-        let left = self.p_UnaryTerm()?;
+    pub(super) fn p_mult_op(&mut self) -> Option<MultOp> {
+        let left = self.p_unary_term()?;
         let mut right: Vec<Box<OpUnaryTerm>> = Vec::new();
         loop {
             let n = self.attempt(|c| {
                 let op = c.lit_any(&["*", "/", "%"])?;
-                let r = c.p_UnaryTerm()?;
-                Some(OpUnaryTerm { Op: op, Right: Some(Box::new(r)) })
+                let r = c.p_unary_term()?;
+                Some(OpUnaryTerm { op: op, right: Some(Box::new(r)) })
             });
             match n {
                 Some(f) => right.push(Box::new(f)),
                 None => break,
             }
         }
-        Some(MultOp { Left: Some(Box::new(left)), Right: right })
+        Some(MultOp { left: Some(Box::new(left)), right: right })
     }
 
     //   @@ | @@
-    pub(super) fn p_UnaryTerm(&mut self) -> Option<UnaryTerm> {
+    pub(super) fn p_unary_term(&mut self) -> Option<UnaryTerm> {
         if let Some(t) = self.attempt(|c| {
             c.lit("-")?;
-            c.p_PrimaryTerm()
+            c.p_primary_term()
         }) {
             return Some(UnaryTerm {
-                Negated: Some(Box::new(NegatedTerm { Term: Some(Box::new(t)) })),
-                Primary: None,
+                negated: Some(Box::new(NegatedTerm { term: Some(Box::new(t)) })),
+                primary: None,
             });
         }
-        let p = self.attempt(super::part_01_lexer::Ctx::p_PrimaryTerm)?;
-        Some(UnaryTerm { Negated: None, Primary: Some(Box::new(p)) })
+        let p = self.attempt(super::part_01_lexer::Ctx::p_primary_term)?;
+        Some(UnaryTerm { negated: None, primary: Some(Box::new(p)) })
     }
 
     //   @@ | @@ | @@ | "(" @@ ")" | @@
-    pub(super) fn p_PrimaryTerm(&mut self) -> Option<PrimaryTerm> {
-        if let Some(v) = self.attempt(super::part_01_lexer::Ctx::p_LitValue) {
-            return Some(PrimaryTerm { Value: Some(Box::new(v)), ..Default::default() });
+    pub(super) fn p_primary_term(&mut self) -> Option<PrimaryTerm> {
+        if let Some(v) = self.attempt(super::part_01_lexer::Ctx::p_lit_value) {
+            return Some(PrimaryTerm { value: Some(Box::new(v)), ..Default::default() });
         }
-        if let Some(j) = self.attempt(super::part_01_lexer::Ctx::p_JSONPath) {
-            return Some(PrimaryTerm { JPathExpr: Some(Box::new(j)), ..Default::default() });
+        if let Some(j) = self.attempt(super::part_01_lexer::Ctx::p_json_path) {
+            return Some(PrimaryTerm { j_path_expr: Some(Box::new(j)), ..Default::default() });
         }
         // ListExpr precedes the parenthesised sub-expression in the grammar (and subsumes it).
-        if let Some(l) = self.attempt(super::part_01_lexer::Ctx::p_ListExpr) {
-            return Some(PrimaryTerm { ListExpr: Some(Box::new(l)), ..Default::default() });
+        if let Some(l) = self.attempt(super::part_01_lexer::Ctx::p_list_expr) {
+            return Some(PrimaryTerm { list_expr: Some(Box::new(l)), ..Default::default() });
         }
         if let Some(e) = self.attempt(|c| {
             c.lit("(")?;
-            let e = c.p_Expression()?;
+            let e = c.p_expression()?;
             c.lit(")")?;
             Some(e)
         }) {
-            return Some(PrimaryTerm { SubExpression: Some(Box::new(e)), ..Default::default() });
+            return Some(PrimaryTerm { sub_expression: Some(Box::new(e)), ..Default::default() });
         }
-        let f = self.attempt(super::part_01_lexer::Ctx::p_FuncExpr)?;
-        Some(PrimaryTerm { FuncCall: Some(Box::new(f)), ..Default::default() })
+        let f = self.attempt(super::part_01_lexer::Ctx::p_func_expr)?;
+        Some(PrimaryTerm { func_call: Some(Box::new(f)), ..Default::default() })
     }
 
     // ---- functions ---------------------------------------------------------------------------
-    pub(super) fn p_FuncExpr(&mut self) -> Option<FuncExpr> {
-        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_SimpleArgFunc) {
-            return Some(FuncExpr { SFunc: Some(Box::new(f)), ..Default::default() });
+    pub(super) fn p_func_expr(&mut self) -> Option<FuncExpr> {
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_simple_arg_func) {
+            return Some(FuncExpr { s_func: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_CountFunc) {
-            return Some(FuncExpr { Count: Some(Box::new(f)), ..Default::default() });
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_count_func) {
+            return Some(FuncExpr { count: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_CastFunc) {
-            return Some(FuncExpr { Cast: Some(Box::new(f)), ..Default::default() });
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_cast_func) {
+            return Some(FuncExpr { cast: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_SubstringFunc) {
-            return Some(FuncExpr { Substring: Some(Box::new(f)), ..Default::default() });
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_substring_func) {
+            return Some(FuncExpr { substring: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_ExtractFunc) {
-            return Some(FuncExpr { Extract: Some(Box::new(f)), ..Default::default() });
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_extract_func) {
+            return Some(FuncExpr { extract: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_TrimFunc) {
-            return Some(FuncExpr { Trim: Some(Box::new(f)), ..Default::default() });
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_trim_func) {
+            return Some(FuncExpr { trim: Some(Box::new(f)), ..Default::default() });
         }
-        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_DateAddFunc) {
-            return Some(FuncExpr { DateAdd: Some(Box::new(f)), ..Default::default() });
+        if let Some(f) = self.attempt(super::part_01_lexer::Ctx::p_date_add_func) {
+            return Some(FuncExpr { date_add: Some(Box::new(f)), ..Default::default() });
         }
-        let f = self.attempt(super::part_01_lexer::Ctx::p_DateDiffFunc)?;
-        Some(FuncExpr { DateDiff: Some(Box::new(f)), ..Default::default() })
+        let f = self.attempt(super::part_01_lexer::Ctx::p_date_diff_func)?;
+        Some(FuncExpr { date_diff: Some(Box::new(f)), ..Default::default() })
     }
 
     // @( "AVG" | ... ) "(" (@@ ("," @@)*)? ")"
-    pub(super) fn p_SimpleArgFunc(&mut self) -> Option<SimpleArgFunc> {
+    pub(super) fn p_simple_arg_func(&mut self) -> Option<SimpleArgFunc> {
         let name = self.lit_any(&[
             "AVG", "MAX", "MIN", "SUM", "COALESCE", "NULLIF", "TO_STRING", "TO_TIMESTAMP", "UTCNOW",
             "CHAR_LENGTH", "CHARACTER_LENGTH", "LOWER", "UPPER",
         ])?;
         self.lit("(")?;
         let mut args: Vec<Box<Expression>> = Vec::new();
-        if let Some(first) = self.attempt(super::part_01_lexer::Ctx::p_Expression) {
+        if let Some(first) = self.attempt(super::part_01_lexer::Ctx::p_expression) {
             args.push(Box::new(first));
-            self.p_CommaExpressions(&mut args);
+            self.p_comma_expressions(&mut args);
         }
         self.lit(")")?;
-        Some(SimpleArgFunc { FunctionName: name, ArgsList: args })
+        Some(SimpleArgFunc { function_name: name, args_list: args })
     }
 
     // "COUNT" "(" ( @"*"? @@? )! ")"
-    pub(super) fn p_CountFunc(&mut self) -> Option<CountFunc> {
+    pub(super) fn p_count_func(&mut self) -> Option<CountFunc> {
         self.lit("COUNT")?;
         self.lit("(")?;
         let star = self.attempt(|c| c.lit("*")).is_some();
-        let e = self.attempt(super::part_01_lexer::Ctx::p_Expression);
+        let e = self.attempt(super::part_01_lexer::Ctx::p_expression);
         if !star && e.is_none() {
             // non-empty group required
             self.note_fail();
             return None;
         }
         self.lit(")")?;
-        Some(CountFunc { StarArg: star, ExprArg: e.map(Box::new) })
+        Some(CountFunc { star_arg: star, expr_arg: e.map(Box::new) })
     }
 
     // "CAST" "(" @@ "AS" @( "BOOL" | ... ) ")"
-    pub(super) fn p_CastFunc(&mut self) -> Option<CastFunc> {
+    pub(super) fn p_cast_func(&mut self) -> Option<CastFunc> {
         self.lit("CAST")?;
         self.lit("(")?;
-        let e = self.p_Expression()?;
+        let e = self.p_expression()?;
         self.lit("AS")?;
         let t = self.lit_any(&["BOOL", "INT", "INTEGER", "STRING", "FLOAT", "DECIMAL", "NUMERIC", "TIMESTAMP"])?;
         self.lit(")")?;
-        Some(CastFunc { Expr: Some(Box::new(e)), CastType: t })
+        Some(CastFunc { expr: Some(Box::new(e)), cast_type: t })
     }
 
     // "SUBSTRING" "(" @@ ( "FROM" @@ ("FOR" @@)? ")" | "," @@ ("," @@)? ")" )
-    pub(super) fn p_SubstringFunc(&mut self) -> Option<SubstringFunc> {
+    pub(super) fn p_substring_func(&mut self) -> Option<SubstringFunc> {
         self.lit("SUBSTRING")?;
         self.lit("(")?;
-        let expr = self.p_PrimaryTerm()?;
-        let mut f = SubstringFunc { Expr: Some(Box::new(expr)), ..Default::default() };
-        if let Some((from, for_)) = self.attempt(Self::p_SubstringFromForm) {
-            f.From = Some(Box::new(from));
-            f.For = for_.map(Box::new);
+        let expr = self.p_primary_term()?;
+        let mut f = SubstringFunc { expr: Some(Box::new(expr)), ..Default::default() };
+        if let Some((from, for_)) = self.attempt(Self::p_substring_from_form) {
+            f.from = Some(Box::new(from));
+            f.for_ = for_.map(Box::new);
             return Some(f);
         }
-        let (a2, a3) = self.attempt(Self::p_SubstringArgsForm)?;
-        f.Arg2 = Some(Box::new(a2));
-        f.Arg3 = a3.map(Box::new);
+        let (a2, a3) = self.attempt(Self::p_substring_args_form)?;
+        f.arg2 = Some(Box::new(a2));
+        f.arg3 = a3.map(Box::new);
         Some(f)
     }
 
     // "FROM" @@ ("FOR" @@)? ")"
-    fn p_SubstringFromForm(&mut self) -> Option<(Operand, Option<Operand>)> {
+    fn p_substring_from_form(&mut self) -> Option<(Operand, Option<Operand>)> {
         self.lit("FROM")?;
-        let from = self.p_Operand()?;
+        let from = self.p_operand()?;
         let for_ = self.attempt(|c| {
             c.lit("FOR")?;
-            c.p_Operand()
+            c.p_operand()
         });
         self.lit(")")?;
         Some((from, for_))
     }
 
     // "," @@ ("," @@)? ")"
-    fn p_SubstringArgsForm(&mut self) -> Option<(Operand, Option<Operand>)> {
+    fn p_substring_args_form(&mut self) -> Option<(Operand, Option<Operand>)> {
         self.lit(",")?;
-        let a2 = self.p_Operand()?;
+        let a2 = self.p_operand()?;
         let a3 = self.attempt(|c| {
             c.lit(",")?;
-            c.p_Operand()
+            c.p_operand()
         });
         self.lit(")")?;
         Some((a2, a3))
     }
 
     // "EXTRACT" "(" @( "YEAR":Timeword | ... ) "FROM" @@ ")"
-    pub(super) fn p_ExtractFunc(&mut self) -> Option<ExtractFunc> {
+    pub(super) fn p_extract_func(&mut self) -> Option<ExtractFunc> {
         self.lit("EXTRACT")?;
         self.lit("(")?;
         let tw = self.lit_any_t(
@@ -183,106 +183,106 @@ impl<'a> Ctx<'a> {
             "Timeword",
         )?;
         self.lit("FROM")?;
-        let from = self.p_PrimaryTerm()?;
+        let from = self.p_primary_term()?;
         self.lit(")")?;
-        Some(ExtractFunc { Timeword: tw, From: Some(Box::new(from)) })
+        Some(ExtractFunc { timeword: tw, from: Some(Box::new(from)) })
     }
 
     // "TRIM" "(" ( @( "LEADING" | "TRAILING" | "BOTH" ) @@? "FROM" )? @@ ")"
-    pub(super) fn p_TrimFunc(&mut self) -> Option<TrimFunc> {
+    pub(super) fn p_trim_func(&mut self) -> Option<TrimFunc> {
         self.lit("TRIM")?;
         self.lit("(")?;
         let grp = self.attempt(|c| {
             let w = c.lit_any(&["LEADING", "TRAILING", "BOTH"])?;
-            let chars = c.attempt(super::part_01_lexer::Ctx::p_PrimaryTerm);
+            let chars = c.attempt(super::part_01_lexer::Ctx::p_primary_term);
             c.lit("FROM")?;
             Some((w, chars))
         });
-        let from = self.p_PrimaryTerm()?;
+        let from = self.p_primary_term()?;
         self.lit(")")?;
-        let mut f = TrimFunc { TrimFrom: Some(Box::new(from)), ..Default::default() };
+        let mut f = TrimFunc { trim_from: Some(Box::new(from)), ..Default::default() };
         if let Some((w, chars)) = grp {
-            f.TrimWhere = Some(w);
-            f.TrimChars = chars.map(Box::new);
+            f.trim_where = Some(w);
+            f.trim_chars = chars.map(Box::new);
         }
         Some(f)
     }
 
     // "DATE_ADD" "(" @( "YEAR":Timeword | ... ) "," @@ "," @@ ")"
-    pub(super) fn p_DateAddFunc(&mut self) -> Option<DateAddFunc> {
+    pub(super) fn p_date_add_func(&mut self) -> Option<DateAddFunc> {
         self.lit("DATE_ADD")?;
         self.lit("(")?;
         let part = self.lit_any_t(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"], "Timeword")?;
         self.lit(",")?;
-        let q = self.p_Operand()?;
+        let q = self.p_operand()?;
         self.lit(",")?;
-        let ts = self.p_PrimaryTerm()?;
+        let ts = self.p_primary_term()?;
         self.lit(")")?;
-        Some(DateAddFunc { DatePart: part, Quantity: Some(Box::new(q)), Timestamp: Some(Box::new(ts)) })
+        Some(DateAddFunc { date_part: part, quantity: Some(Box::new(q)), timestamp: Some(Box::new(ts)) })
     }
 
     // "DATE_DIFF" "(" @( "YEAR":Timeword | ... ) "," @@ "," @@ ")"
-    pub(super) fn p_DateDiffFunc(&mut self) -> Option<DateDiffFunc> {
+    pub(super) fn p_date_diff_func(&mut self) -> Option<DateDiffFunc> {
         self.lit("DATE_DIFF")?;
         self.lit("(")?;
         let part = self.lit_any_t(&["YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND"], "Timeword")?;
         self.lit(",")?;
-        let t1 = self.p_PrimaryTerm()?;
+        let t1 = self.p_primary_term()?;
         self.lit(",")?;
-        let t2 = self.p_PrimaryTerm()?;
+        let t2 = self.p_primary_term()?;
         self.lit(")")?;
-        Some(DateDiffFunc { DatePart: part, Timestamp1: Some(Box::new(t1)), Timestamp2: Some(Box::new(t2)) })
+        Some(DateDiffFunc { date_part: part, timestamp1: Some(Box::new(t1)), timestamp2: Some(Box::new(t2)) })
     }
 
     // ---- literals ----------------------------------------------------------------------------
     // (  @Float | @Int | @LitString | @("TRUE" | "FALSE") | @"NULL" | @"MISSING")
-    pub(super) fn p_LitValue(&mut self) -> Option<LitValue> {
+    pub(super) fn p_lit_value(&mut self) -> Option<LitValue> {
         let mut v = LitValue::default();
         if let Some(s) = self.tok("Float") {
-            v.Float = Some(s.parse::<f64>().ok()?);
+            v.float = Some(s.parse::<f64>().ok()?);
             return Some(v);
         }
         if let Some(s) = self.tok("Int") {
-            v.Int = Some(s.parse::<f64>().ok()?);
+            v.int = Some(s.parse::<f64>().ok()?);
             return Some(v);
         }
         if let Some(s) = self.tok("LitString") {
             let mut l = LiteralString::default();
-            l.Capture(&[s]).ok()?;
-            v.String = Some(l);
+            l.capture(&[s]).ok()?;
+            v.string = Some(l);
             return Some(v);
         }
         if let Some(s) = self.lit_any(&["TRUE", "FALSE"]) {
             let mut b = Boolean::default();
-            b.Capture(&[s]).ok()?;
-            v.Boolean = Some(b);
+            b.capture(&[s]).ok()?;
+            v.boolean = Some(b);
             return Some(v);
         }
         if self.lit("NULL").is_some() {
-            v.Null = true;
+            v.null = true;
             return Some(v);
         }
         if self.lit("MISSING").is_some() {
-            v.Missing = true;
+            v.missing = true;
             return Some(v);
         }
         None
     }
 
     //   @Ident | @QuotIdent
-    pub(super) fn p_Identifier(&mut self) -> Option<Identifier> {
+    pub(super) fn p_identifier(&mut self) -> Option<Identifier> {
         if let Some(v) = self.tok("Ident") {
-            return Some(Identifier { Unquoted: Some(v), Quoted: None });
+            return Some(Identifier { unquoted: Some(v), quoted: None });
         }
         let v = self.tok("QuotIdent")?;
         let mut q = QuotedIdentifier::default();
-        q.Capture(&[v]).ok()?;
-        Some(Identifier { Unquoted: None, Quoted: Some(q) })
+        q.capture(&[v]).ok()?;
+        Some(Identifier { unquoted: None, quoted: Some(q) })
     }
 }
 
 impl Grammar for Select {
     fn parse_root(p: &mut Ctx) -> Option<Self> {
-        p.p_Select()
+        p.p_select()
     }
 }

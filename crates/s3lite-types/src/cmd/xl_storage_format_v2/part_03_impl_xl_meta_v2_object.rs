@@ -8,56 +8,56 @@ use crate::internal::config::storageclass;
 use crate::internal::http as xhttp;
 use super::*;
 
-impl xlMetaV2Object {
-    pub(crate) fn SetTransition(&mut self, fi: &FileInfo) {
+impl XlMetaV2Object {
+    pub(crate) fn set_transition(&mut self, fi: &FileInfo) {
         let j = self;
-        j.MetaSys.insert(metaTierStatus.clone(), fi.TransitionStatus.clone().into_bytes());
-        j.MetaSys.insert(metaTierObjName.clone(), fi.TransitionedObjName.clone().into_bytes());
-        j.MetaSys.insert(metaTierVersionID.clone(), fi.TransitionVersionID.clone().into_bytes());
-        j.MetaSys.insert(metaTierName.clone(), fi.TransitionTier.clone().into_bytes());
+        j.meta_sys.insert(META_TIER_STATUS.clone(), fi.transition_status.clone().into_bytes());
+        j.meta_sys.insert(META_TIER_OBJ_NAME.clone(), fi.transitioned_obj_name.clone().into_bytes());
+        j.meta_sys.insert(META_TIER_VERSION_ID.clone(), fi.transition_version_id.clone().into_bytes());
+        j.meta_sys.insert(META_TIER_NAME.clone(), fi.transition_tier.clone().into_bytes());
     }
 
-    pub(crate) fn RemoveRestoreHdrs(&mut self) {
+    pub(crate) fn remove_restore_hdrs(&mut self) {
         let j = self;
-        j.MetaUser.swap_remove(xhttp::AmzRestore);
-        j.MetaUser.swap_remove(xhttp::AmzRestoreExpiryDays);
-        j.MetaUser.swap_remove(xhttp::AmzRestoreRequestDate);
+        j.meta_user.swap_remove(xhttp::AMZ_RESTORE);
+        j.meta_user.swap_remove(xhttp::AMZ_RESTORE_EXPIRY_DAYS);
+        j.meta_user.swap_remove(xhttp::AMZ_RESTORE_REQUEST_DATE);
     }
 
     /// Signature will return a signature that is expected to be the same across all disks.
-    pub fn Signature(&self) -> [u8; 4] {
+    pub fn signature(&self) -> [u8; 4] {
         let j = self;
         // Shallow copy
         let mut c = j.clone();
         // Zero fields that will vary across disks
-        c.ErasureIndex = 0;
+        c.erasure_index = 0;
 
         // Nil 0 size allownil, so we don't differentiate between nil and 0 len.
-        let mut allEmpty = true;
-        for tag in c.PartETags.iter() {
+        let mut all_empty = true;
+        for tag in c.part_e_tags.iter() {
             if tag.len() != 0 {
-                allEmpty = false;
+                all_empty = false;
                 break;
             }
         }
-        if allEmpty {
-            c.PartETags = msgp::Nilable::nil();
+        if all_empty {
+            c.part_e_tags = msgp::Nilable::nil();
         }
-        if c.PartActualSizes.len() == 0 {
-            c.PartActualSizes = msgp::Nilable::nil();
+        if c.part_actual_sizes.len() == 0 {
+            c.part_actual_sizes = msgp::Nilable::nil();
         }
 
         // Get a 64 bit CRC
-        let mut crc = hashDeterministicString(c.MetaUser.iter());
-        crc ^= hashDeterministicBytes(c.MetaSys.iter());
+        let mut crc = hash_deterministic_string(c.meta_user.iter());
+        crc ^= hash_deterministic_bytes(c.meta_sys.iter());
 
         // Nil fields.
-        c.MetaSys = msgp::Nilable::nil();
-        c.MetaUser = msgp::Nilable::nil();
+        c.meta_sys = msgp::Nilable::nil();
+        c.meta_user = msgp::Nilable::nil();
 
-        if let Ok(bts) = c.MarshalMsg(metaDataPoolGet()) {
+        if let Ok(bts) = c.marshal_msg(meta_data_pool_get()) {
             crc ^= xxhash_rust::xxh64::xxh64(&bts, 0);
-            metaDataPoolPut(bts);
+            meta_data_pool_put(bts);
         }
 
         // Combine upper and lower part
@@ -65,183 +65,183 @@ impl xlMetaV2Object {
         tmp
     }
 
-    pub fn ToFileInfo(&self, volume: &str, path: &str, allParts: bool) -> Result<FileInfo> {
+    pub fn to_file_info(&self, volume: &str, path: &str, all_parts: bool) -> Result<FileInfo> {
         let j = self;
-        let mut versionID = String::new();
+        let mut version_id = String::new();
         let uv = [0u8; 16];
         // check if the version is not "null"
-        if j.VersionID != uv {
-            versionID = uuidString(j.VersionID);
+        if j.version_id != uv {
+            version_id = uuid_string(j.version_id);
         }
         let mut fi = FileInfo {
-            Volume: volume.to_string(),
-            Name: path.to_string(),
-            Size: j.Size,
-            ModTime: timeUnixNano(j.ModTime),
-            VersionID: versionID,
+            volume: volume.to_string(),
+            name: path.to_string(),
+            size: j.size,
+            mod_time: time_unix_nano(j.mod_time),
+            version_id: version_id,
             ..Default::default()
         };
-        if allParts {
-            j.fillParts(&mut fi);
+        if all_parts {
+            j.fill_parts(&mut fi);
         }
 
         // fi.Erasure.Checksums - is left empty since we do not have any
         // whole checksums for many years now, no need to allocate.
 
-        fi.Metadata = HashMap::with_capacity(j.MetaUser.len() + j.MetaSys.len());
-        j.copyUserMetadata(&mut fi);
-        j.copySysMetadata(&mut fi);
-        fi.ReplicationState = getInternalReplicationState(&fi.Metadata);
-        fi.Deleted = !fi.VersionPurgeStatus().Empty();
-        let replStatus = fi.ReplicationState.CompositeReplicationStatus();
-        if replStatus.to_string() != "" {
-            fi.Metadata.insert(xhttp::AmzBucketReplicationStatus.to_string(), replStatus.to_string());
+        fi.metadata = HashMap::with_capacity(j.meta_user.len() + j.meta_sys.len());
+        j.copy_user_metadata(&mut fi);
+        j.copy_sys_metadata(&mut fi);
+        fi.replication_state = parse_internal_replication_state(&fi.metadata);
+        fi.deleted = !fi.version_purge_status().empty();
+        let repl_status = fi.replication_state.composite_replication_status();
+        if repl_status.to_string() != "" {
+            fi.metadata.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS.to_string(), repl_status.to_string());
         }
-        j.fillErasure(&mut fi);
-        fi.DataDir = uuidString(j.DataDir);
-        j.fillTransition(&mut fi);
+        j.fill_erasure(&mut fi);
+        fi.data_dir = uuid_string(j.data_dir);
+        j.fill_transition(&mut fi);
         Ok(fi)
     }
 
-    fn fillParts(&self, fi: &mut FileInfo) {
+    fn fill_parts(&self, fi: &mut FileInfo) {
         let j = self;
-        fi.Parts = vec![ObjectPartInfo::default(); j.PartNumbers.len()];
-        for i in 0..fi.Parts.len() {
-            fi.Parts[i].Number = j.PartNumbers[i];
-            fi.Parts[i].Size = j.PartSizes[i];
-            if j.PartETags.len() == fi.Parts.len() {
-                fi.Parts[i].ETag = j.PartETags[i].clone();
+        fi.parts = vec![ObjectPartInfo::default(); j.part_numbers.len()];
+        for i in 0..fi.parts.len() {
+            fi.parts[i].number = j.part_numbers[i];
+            fi.parts[i].size = j.part_sizes[i];
+            if j.part_e_tags.len() == fi.parts.len() {
+                fi.parts[i].e_tag = j.part_e_tags[i].clone();
             }
-            fi.Parts[i].ActualSize = j.PartActualSizes[i];
-            if j.PartIndices.len() == fi.Parts.len() {
-                fi.Parts[i].Index = j.PartIndices[i].clone();
+            fi.parts[i].actual_size = j.part_actual_sizes[i];
+            if j.part_indices.len() == fi.parts.len() {
+                fi.parts[i].index = j.part_indices[i].clone();
             }
         }
     }
 
-    fn copyUserMetadata(&self, fi: &mut FileInfo) {
-        for (k, v) in self.MetaUser.iter() {
+    fn copy_user_metadata(&self, fi: &mut FileInfo) {
+        for (k, v) in self.meta_user.iter() {
             // https://github.com/google/security-research/security/advisories/GHSA-76wf-9vgp-pj7w
-            if equals(k, &[xhttp::AmzMetaUnencryptedContentLength, xhttp::AmzMetaUnencryptedContentMD5]) {
+            if equals(k, &[xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5]) {
                 continue;
             }
             if equals(k, &["x-amz-storage-class"]) && v == storageclass::STANDARD {
                 continue;
             }
 
-            fi.Metadata.insert(k.clone(), v.clone());
+            fi.metadata.insert(k.clone(), v.clone());
         }
     }
 
-    fn copySysMetadata(&self, fi: &mut FileInfo) {
-        let tierFVIDKey = format!("{}{}", ReservedMetadataPrefixLower, tierFVID);
-        let tierFVMarkerKey = format!("{}{}", ReservedMetadataPrefixLower, tierFVMarker);
-        for (k, v) in self.MetaSys.iter() {
+    fn copy_sys_metadata(&self, fi: &mut FileInfo) {
+        let tier_fvid_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FVID);
+        let tier_fv_marker_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FV_MARKER);
+        for (k, v) in self.meta_sys.iter() {
             // Make sure we skip free-version-id, similar to AddVersion(); tierFVID and tierFVMarker
             // are used only for creating free-version.
-            if isFreeVersionBookkeepingKey(k, &tierFVIDKey, &tierFVMarkerKey) {
+            if is_free_version_bookkeeping_key(k, &tier_fvid_key, &tier_fv_marker_key) {
                 continue;
             }
             if equals(k, &["x-amz-storage-class"]) && String::from_utf8_lossy(v) == storageclass::STANDARD {
                 continue;
             }
-            if has_internal_prefix(k) || equals(k, &[VersionPurgeStatusKey]) {
-                fi.Metadata.insert(to_logical(k).into_owned(), msgp::GoStringFromBytes(v));
+            if has_internal_prefix(k) || equals(k, &[VERSION_PURGE_STATUS_KEY]) {
+                fi.metadata.insert(to_logical(k).into_owned(), msgp::go_string_from_bytes(v));
             }
         }
     }
 
-    fn fillErasure(&self, fi: &mut FileInfo) {
+    fn fill_erasure(&self, fi: &mut FileInfo) {
         let j = self;
-        fi.Erasure.Algorithm = j.ErasureAlgorithm.String();
-        fi.Erasure.Index = j.ErasureIndex;
-        fi.Erasure.BlockSize = j.ErasureBlockSize;
-        fi.Erasure.DataBlocks = j.ErasureM;
-        fi.Erasure.ParityBlocks = j.ErasureN;
-        fi.Erasure.Distribution = j.ErasureDist.iter().map(|&d| d as usize).collect();
+        fi.erasure.algorithm = j.erasure_algorithm.string();
+        fi.erasure.index = j.erasure_index;
+        fi.erasure.block_size = j.erasure_block_size;
+        fi.erasure.data_blocks = j.erasure_m;
+        fi.erasure.parity_blocks = j.erasure_n;
+        fi.erasure.distribution = j.erasure_dist.iter().map(|&d| d as usize).collect();
     }
 
-    fn fillTransition(&self, fi: &mut FileInfo) {
-        let tierFields = [
-            (metaTierStatus.as_str(), &mut fi.TransitionStatus),
-            (metaTierObjName.as_str(), &mut fi.TransitionedObjName),
-            (metaTierVersionID.as_str(), &mut fi.TransitionVersionID),
-            (metaTierName.as_str(), &mut fi.TransitionTier),
+    fn fill_transition(&self, fi: &mut FileInfo) {
+        let tier_fields = [
+            (META_TIER_STATUS.as_str(), &mut fi.transition_status),
+            (META_TIER_OBJ_NAME.as_str(), &mut fi.transitioned_obj_name),
+            (META_TIER_VERSION_ID.as_str(), &mut fi.transition_version_id),
+            (META_TIER_NAME.as_str(), &mut fi.transition_tier),
         ];
-        for (key, field) in tierFields {
-            if let Some(v) = sysGet(&self.MetaSys, key) {
+        for (key, field) in tier_fields {
+            if let Some(v) = sys_get(&self.meta_sys, key) {
                 *field = String::from_utf8_lossy(v).to_string();
             }
         }
-        if let Some(crcs) = sysGet(&self.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, "crc"))
+        if let Some(crcs) = sys_get(&self.meta_sys, &format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "crc"))
             && crcs.len() > 0
         {
-            fi.Checksum = Some(crcs.clone());
+            fi.checksum = Some(crcs.clone());
         }
     }
 }
 
 /// Whether the system metadata key is one that is used only for creating the free-version.
-fn isFreeVersionBookkeepingKey(k: &str, tierFVIDKey: &str, tierFVMarkerKey: &str) -> bool {
-    if !hasReservedPrefixLongerEqualFold(k) {
+fn is_free_version_bookkeeping_key(k: &str, tier_fvid_key: &str, tier_fv_marker_key: &str) -> bool {
+    if !has_reserved_prefix_longer_equal_fold(k) {
         return false;
     }
     let logical = to_logical(k);
-    &*logical == tierFVIDKey || &*logical == tierFVMarkerKey
+    &*logical == tier_fvid_key || &*logical == tier_fv_marker_key
 }
 
 // Read at most this much on initial read.
-pub const metaDataReadDefault: usize = 4 << 10;
+pub const META_DATA_READ_DEFAULT: usize = 4 << 10;
 
 // Return used metadata byte slices here.
-pub(crate) static metaDataPool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| bpool::Pool {
-    New: Some(Box::new(|| Vec::with_capacity(metaDataReadDefault))),
+pub(crate) static META_DATA_POOL: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| bpool::Pool {
+    new: Some(Box::new(|| Vec::with_capacity(META_DATA_READ_DEFAULT))),
     p: parking_lot::Mutex::new(Vec::new()),
 });
 
 /// metaDataPoolGet will return a byte slice with capacity at least metaDataReadDefault.
 /// It will be length 0.
-pub fn metaDataPoolGet() -> Vec<u8> {
-    let mut b = metaDataPool.Get();
+pub fn meta_data_pool_get() -> Vec<u8> {
+    let mut b = META_DATA_POOL.get_value();
     b.clear();
     b
 }
 
 /// metaDataPoolPut will put an unused small buffer back into the pool.
-pub fn metaDataPoolPut(buf: Vec<u8>) {
-    if buf.capacity() >= metaDataReadDefault && buf.capacity() < metaDataReadDefault * 4 {
-        metaDataPool.Put(buf);
+pub fn meta_data_pool_put(buf: Vec<u8>) {
+    if buf.capacity() >= META_DATA_READ_DEFAULT && buf.capacity() < META_DATA_READ_DEFAULT * 4 {
+        META_DATA_POOL.put(buf);
     }
 }
 
 /// readXLMetaNoData will load the metadata, but skip data segments.
 /// This should only be used when data is never interesting.
 /// If data is not xlv2, it is returned in full.
-pub fn readXLMetaNoData(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<u8>> {
+pub fn read_xl_meta_no_data(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<u8>> {
     let mut initial = size;
-    let mut hasFull = true;
-    if initial > metaDataReadDefault as i64 {
-        initial = metaDataReadDefault as i64;
-        hasFull = false;
+    let mut has_full = true;
+    if initial > META_DATA_READ_DEFAULT as i64 {
+        initial = META_DATA_READ_DEFAULT as i64;
+        has_full = false;
     }
 
-    let mut buf = metaDataPoolGet();
+    let mut buf = meta_data_pool_get();
     buf.resize(initial as usize, 0);
     if let Err(err) = r.read_exact(&mut buf[..]) {
         return Err(anyhow!("readXLMetaNoData(io.ReadFull): {}", err));
     }
-    let mut rd = NoDataReader { buf, r, hasFull, size };
-    let (tmpLen, major, minor) = match checkXL2V1(&rd.buf) {
+    let mut rd = NoDataReader { buf, r, has_full, size };
+    let (tmp_len, major, minor) = match check_xl2_v1(&rd.buf) {
         Ok((tmp, major, minor)) => (tmp.len(), major, minor),
         Err(_) => {
-            rd.readMore(size)?;
+            rd.read_more(size)?;
             return Ok(rd.buf);
         }
     };
-    let tmp_off = rd.buf.len() - tmpLen;
+    let tmp_off = rd.buf.len() - tmp_len;
     match (major, minor) {
-        (1, 0) => rd.readMore(size)?,
-        (1, 1 | 2 | 3) => rd.truncateAfterMeta(tmp_off, minor)?,
+        (1, 0) => rd.read_more(size)?,
+        (1, 1 | 2 | 3) => rd.truncate_after_meta(tmp_off, minor)?,
         (1, _) => return Err(anyhow!("unknown minor metadata version")),
         _ => return Err(anyhow!("unknown major metadata version")),
     }
@@ -252,18 +252,18 @@ pub fn readXLMetaNoData(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<u8>>
 struct NoDataReader<'r> {
     buf: Vec<u8>,
     r: &'r mut dyn std::io::Read,
-    hasFull: bool,
+    has_full: bool,
     size: i64,
 }
 
 impl NoDataReader<'_> {
     /// Makes sure at least n bytes are buffered.
-    fn readMore(&mut self, n: i64) -> Result<()> {
+    fn read_more(&mut self, n: i64) -> Result<()> {
         let has = self.buf.len() as i64;
         if has >= n {
             return Ok(());
         }
-        if self.hasFull || n > self.size {
+        if self.has_full || n > self.size {
             return Err(anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)));
         }
         let extra = n - has;
@@ -284,21 +284,21 @@ impl NoDataReader<'_> {
     }
 
     /// Reads the metadata (and its CRC from v1.2 on) and truncates the buffer right behind it, dropping the data.
-    fn truncateAfterMeta(&mut self, tmp_off: usize, minor: u16) -> Result<()> {
-        let (sz, tmp2) = msgp::ReadBytesHeader(&self.buf[tmp_off..])
+    fn truncate_after_meta(&mut self, tmp_off: usize, minor: u16) -> Result<()> {
+        let (sz, tmp2) = msgp::read_bytes_header(&self.buf[tmp_off..])
             .map_err(|err| anyhow!("readXLMetaNoData(read_meta): unknown metadata version {}", err))?;
         let mut want = sz as i64 + (self.buf.len() - tmp2.len()) as i64;
 
         // v1.1 does not have CRC.
         if minor < 2 {
-            self.readMore(want)?;
+            self.read_more(want)?;
             self.buf.truncate(want as usize);
             return Ok(());
         }
 
         // CRC is variable length, so we need to truncate exactly that.
-        let wantMax = std::cmp::min(want + msgp::Uint32Size as i64, self.size);
-        self.readMore(wantMax)?;
+        let want_max = std::cmp::min(want + msgp::UINT32_SIZE as i64, self.size);
+        self.read_more(want_max)?;
 
         if (self.buf.len() as i64) < want {
             let (len, err) = (self.buf.len(), StorageError::FileCorrupt);
@@ -306,7 +306,7 @@ impl NoDataReader<'_> {
         }
 
         let tmp = &self.buf[want as usize..];
-        let (_, after) = msgp::ReadUint32Bytes(tmp)
+        let (_, after) = msgp::read_uint32_bytes(tmp)
             .map_err(|err| anyhow!("readXLMetaNoData(read_meta): unknown metadata version {}", err))?;
         want += (tmp.len() - after.len()) as i64;
 
@@ -316,16 +316,16 @@ impl NoDataReader<'_> {
 }
 
 /// decodeXLHeaders returns (versions, headerV, metaV, remaining buffer).
-pub fn decodeXLHeaders(buf: &[u8]) -> Result<(usize, u8, u8, &[u8])> {
-    let (hdrVer, buf) = msgp::ReadUint8Bytes(buf)?;
-    let (metaVer, buf) = msgp::ReadUint8Bytes(buf)?;
-    if hdrVer > xlHeaderVersion {
-        return Err(anyhow!("decodeXLHeaders: Unknown xl header version {}", hdrVer));
+pub fn decode_xl_headers(buf: &[u8]) -> Result<(usize, u8, u8, &[u8])> {
+    let (hdr_ver, buf) = msgp::read_uint8_bytes(buf)?;
+    let (meta_ver, buf) = msgp::read_uint8_bytes(buf)?;
+    if hdr_ver > XL_HEADER_VERSION {
+        return Err(anyhow!("decodeXLHeaders: Unknown xl header version {}", hdr_ver));
     }
-    if metaVer > xlMetaVersion {
-        return Err(anyhow!("decodeXLHeaders: Unknown xl meta version {}", metaVer));
+    if meta_ver > XL_META_VERSION {
+        return Err(anyhow!("decodeXLHeaders: Unknown xl meta version {}", meta_ver));
     }
-    let (versions, buf) = msgp::ReadIntBytes(buf)?;
+    let (versions, buf) = msgp::read_int_bytes(buf)?;
     if versions < 0 {
         return Err(anyhow!("decodeXLHeaders: Negative version count {}", versions));
     }
@@ -335,21 +335,21 @@ pub fn decodeXLHeaders(buf: &[u8]) -> Result<(usize, u8, u8, &[u8])> {
     if (versions as u64) > (buf.len() as u64) / 4 {
         return Err(StorageError::FileCorrupt.into());
     }
-    Ok((versions as usize, hdrVer, metaVer, buf))
+    Ok((versions as usize, hdr_ver, meta_ver, buf))
 }
 
 /// decodeVersions will decode a number of versions from a buffer
 /// and perform a callback for each version in order, newest first.
 /// Return StorageError::DoneForNow to stop processing and return nil.
 /// Any non-nil error is returned.
-pub(crate) fn decodeVersions(buf: &[u8], versions: usize, mut fn_: impl FnMut(usize, &[u8], &[u8]) -> Result<()>) -> Result<()> {
+pub(crate) fn decode_versions(buf: &[u8], versions: usize, mut fn_: impl FnMut(usize, &[u8], &[u8]) -> Result<()>) -> Result<()> {
     let mut buf = buf;
     for i in 0..versions {
-        let (tHdr, rest) = msgp::ReadBytesZC(buf)?;
+        let (t_hdr, rest) = msgp::read_bytes_zc(buf)?;
         buf = rest;
-        let (tMeta, rest) = msgp::ReadBytesZC(buf)?;
+        let (t_meta, rest) = msgp::read_bytes_zc(buf)?;
         buf = rest;
-        if let Err(err) = fn_(i, tHdr, tMeta) {
+        if let Err(err) = fn_(i, t_hdr, t_meta) {
             if err.to_string() == StorageError::DoneForNow.to_string() {
                 return Ok(());
             }
@@ -362,15 +362,15 @@ pub(crate) fn decodeVersions(buf: &[u8], versions: usize, mut fn_: impl FnMut(us
 /// isIndexedMetaV2 returns non-nil result if metadata is indexed.
 /// Returns 3x nil if not XLV2 or not indexed.
 /// If indexed and unable to parse an error will be returned.
-pub fn isIndexedMetaV2(buf: &[u8]) -> Result<(Option<xlMetaBuf>, xlMetaInlineData)> {
-    let Ok((buf, major, minor)) = checkXL2V1(buf) else {
-        return Ok((None, xlMetaInlineData::default()));
+pub fn is_indexed_meta_v2(buf: &[u8]) -> Result<(Option<XlMetaBuf>, XlMetaInlineData)> {
+    let Ok((buf, major, minor)) = check_xl2_v1(buf) else {
+        return Ok((None, XlMetaInlineData::default()));
     };
     if major != 1 || minor < 3 {
-        return Ok((None, xlMetaInlineData::default()));
+        return Ok((None, XlMetaInlineData::default()));
     }
-    let (meta, buf) = msgp::ReadBytesZC(buf)?;
-    let buf = match msgp::ReadUint32Bytes(buf) {
+    let (meta, buf) = msgp::read_bytes_zc(buf)?;
+    let buf = match msgp::read_uint32_bytes(buf) {
         Ok((crc, nbuf)) => {
             // Read metadata CRC
             let got = xxhash_rust::xxh64::xxh64(meta, 0) as u32;
@@ -385,33 +385,33 @@ pub fn isIndexedMetaV2(buf: &[u8]) -> Result<(Option<xlMetaBuf>, xlMetaInlineDat
             return Err(err);
         }
     };
-    let mut data = xlMetaInlineData(buf.to_vec());
+    let mut data = XlMetaInlineData(buf.to_vec());
     if data.validate().is_err() {
         data.repair();
     }
 
-    Ok((Some(xlMetaBuf(meta.to_vec())), data))
+    Ok((Some(XlMetaBuf(meta.to_vec())), data))
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct xlMetaV2ShallowVersion {
-    pub header: xlMetaV2VersionHeader,
+pub struct XlMetaV2ShallowVersion {
+    pub header: XlMetaV2VersionHeader,
     pub meta: Vec<u8>,
 }
 
 //msgp:ignore xlMetaV2 xlMetaV2ShallowVersion
 
 #[derive(Clone, Debug, Default)]
-pub struct xlMetaV2 {
-    pub versions: Vec<xlMetaV2ShallowVersion>,
+pub struct XlMetaV2 {
+    pub versions: Vec<XlMetaV2ShallowVersion>,
 
     // data will contain raw data if any.
     // data will be one or more versions indexed by versionID.
     // To remove all data set to nil.
-    pub data: xlMetaInlineData,
+    pub data: XlMetaInlineData,
 
     // metadata version.
-    pub metaV: u8,
+    pub meta_v: u8,
 
     // What this xl.meta writes: the prefix of internal metadata keys (versions are rewritten to it when encoded), the
     // release stamp of the versions it adds and the limit of versions per object. The drive that loads the xl.meta sets it.

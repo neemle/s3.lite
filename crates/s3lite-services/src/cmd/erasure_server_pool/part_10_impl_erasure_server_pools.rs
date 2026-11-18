@@ -4,36 +4,36 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl erasureServerPools {
+impl ErasureServerPools {
 
     // Copies a part of an object from source hashedSet to destination hashedSet.
-    pub async fn CopyObjectPart(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, destBucket: &str, destObject: &str, uploadID: &str, partID: i32, _startOffset: i64, _length: i64, srcInfo: &mut ObjectInfo, _srcOpts: ObjectOptions, dstOpts: ObjectOptions) -> Result<PartInfo> {
-        checkNewMultipartArgs(ctx, self.sys(), srcBucket, srcObject)?;
+    pub async fn copy_object_part(&self, ctx: &Ctx, src_bucket: &str, src_object: &str, dest_bucket: &str, dest_object: &str, upload_id: &str, part_id: i32, _start_offset: i64, _length: i64, src_info: &mut ObjectInfo, _src_opts: ObjectOptions, dst_opts: ObjectOptions) -> Result<PartInfo> {
+        check_new_multipart_args(ctx, self.sys(), src_bucket, src_object)?;
 
         // PutObjReader is shared (Arc) in ObjectInfo; PutObjectPart needs exclusive access.
-        let prArc = srcInfo.PutObjReader.as_mut().unwrap();
-        if Arc::get_mut(prArc).is_none() {
+        let pr_arc = src_info.put_obj_reader.as_mut().unwrap();
+        if Arc::get_mut(pr_arc).is_none() {
             // TODO(compile): shared reader; sealMD5Fn (a non-Clone Box) cannot be carried over to the private copy
-            *prArc = Arc::new(PutObjReader { Reader: prArc.Reader.clone(), rawReader: prArc.rawReader.clone(), checksumReader: prArc.checksumReader.clone(), sealMD5Fn: None });
+            *pr_arc = Arc::new(PutObjReader { reader: pr_arc.reader.clone(), raw_reader: pr_arc.raw_reader.clone(), checksum_reader: pr_arc.checksum_reader.clone(), seal_md5_fn: None });
         }
-        let prData = Arc::get_mut(prArc).unwrap();
-        self.PutObjectPart(ctx, destBucket, destObject, uploadID, partID, prData, dstOpts).await
+        let pr_data = Arc::get_mut(pr_arc).unwrap();
+        self.put_object_part(ctx, dest_bucket, dest_object, upload_id, part_id, pr_data, dst_opts).await
     }
 
     // PutObjectPart - writes part of an object to hashedSet based on the object name.
-    pub async fn PutObjectPart(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, partID: i32, data: &mut PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
-        checkPutObjectPartArgs(ctx, self.sys(), bucket, object, uploadID)?;
+    pub async fn put_object_part(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, part_id: i32, data: &mut PutObjReader, opts: ObjectOptions) -> Result<PartInfo> {
+        check_put_object_part_args(ctx, self.sys(), bucket, object, upload_id)?;
 
-        if self.SinglePool() {
-            let _ = self.getPoolIdx(ctx, bucket, object, data.Size()).await?;
-            return self.serverPools[0].PutObjectPart(ctx, bucket, object, uploadID, partID, data, opts).await;
+        if self.single_pool() {
+            let _ = self.get_pool_idx(ctx, bucket, object, data.size()).await?;
+            return self.server_pools[0].put_object_part(ctx, bucket, object, upload_id, part_id, data, opts).await;
         }
 
-        for (idx, pool) in self.serverPools.iter().enumerate() {
-            if self.IsSuspended(idx) {
+        for (idx, pool) in self.server_pools.iter().enumerate() {
+            if self.is_suspended(idx) {
                 continue;
             }
-            match pool.PutObjectPart(ctx, bucket, object, uploadID, partID, data, opts.clone()).await {
+            match pool.put_object_part(ctx, bucket, object, upload_id, part_id, data, opts.clone()).await {
                 Ok(pi) => return Ok(pi),
                 Err(err) => {
                     if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
@@ -47,33 +47,33 @@ impl erasureServerPools {
         }
 
         Err(InvalidUploadID {
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
-            UploadID: uploadID.to_string(),
+            bucket: bucket.to_string(),
+            object: object.to_string(),
+            upload_id: upload_id.to_string(),
         }.into())
     }
 
-    pub async fn GetMultipartInfo(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<MultipartInfo> {
-        checkListPartsArgs(ctx, self.sys(), bucket, object, uploadID)?;
+    pub async fn get_multipart_info(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, opts: ObjectOptions) -> Result<MultipartInfo> {
+        check_list_parts_args(ctx, self.sys(), bucket, object, upload_id)?;
 
-        let uploadIDLock = self.uploadIDNSLock(bucket, object, uploadID);
-        let lkctx = uploadIDLock.GetRLock(ctx, &self.deps.operation_timeout).await?;
-        let ctx = lkctx.Context();
-        let res = self.GetMultipartInfo_locked(&ctx, bucket, object, uploadID, opts).await;
-        uploadIDLock.RUnlock(lkctx); // defer uploadIDLock.RUnlock(lkctx)
+        let upload_id_lock = self.upload_idns_lock(bucket, object, upload_id);
+        let lkctx = upload_id_lock.get_r_lock(ctx, &self.deps.operation_timeout).await?;
+        let ctx = lkctx.context();
+        let res = self.get_multipart_info_locked(&ctx, bucket, object, upload_id, opts).await;
+        upload_id_lock.r_unlock(lkctx); // defer uploadIDLock.RUnlock(lkctx)
         res
     }
 
-    pub(super) async fn GetMultipartInfo_locked(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<MultipartInfo> {
-        if self.SinglePool() {
-            return self.serverPools[0].GetMultipartInfo(ctx, bucket, object, uploadID, opts).await;
+    pub(super) async fn get_multipart_info_locked(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, opts: ObjectOptions) -> Result<MultipartInfo> {
+        if self.single_pool() {
+            return self.server_pools[0].get_multipart_info(ctx, bucket, object, upload_id, opts).await;
         }
 
-        for (idx, pool) in self.serverPools.iter().enumerate() {
-            if self.IsSuspended(idx) {
+        for (idx, pool) in self.server_pools.iter().enumerate() {
+            if self.is_suspended(idx) {
                 continue;
             }
-            match pool.GetMultipartInfo(ctx, bucket, object, uploadID, opts.clone()).await {
+            match pool.get_multipart_info(ctx, bucket, object, upload_id, opts.clone()).await {
                 Ok(mi) => return Ok(mi),
                 Err(err) => {
                     if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
@@ -87,34 +87,34 @@ impl erasureServerPools {
         }
 
         Err(InvalidUploadID {
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
-            UploadID: uploadID.to_string(),
+            bucket: bucket.to_string(),
+            object: object.to_string(),
+            upload_id: upload_id.to_string(),
         }.into())
     }
 
     // ListObjectParts - lists all uploaded parts to an object in hashedSet.
-    pub async fn ListObjectParts(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, partNumberMarker: i32, maxParts: i32, opts: ObjectOptions) -> Result<ListPartsInfo> {
-        checkListPartsArgs(ctx, self.sys(), bucket, object, uploadID)?;
+    pub async fn list_object_parts(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, part_number_marker: i32, max_parts: i32, opts: ObjectOptions) -> Result<ListPartsInfo> {
+        check_list_parts_args(ctx, self.sys(), bucket, object, upload_id)?;
 
-        let uploadIDLock = self.uploadIDNSLock(bucket, object, uploadID);
-        let lkctx = uploadIDLock.GetRLock(ctx, &self.deps.operation_timeout).await?;
-        let ctx = lkctx.Context();
-        let res = self.ListObjectParts_locked(&ctx, bucket, object, uploadID, partNumberMarker, maxParts, opts).await;
-        uploadIDLock.RUnlock(lkctx); // defer uploadIDLock.RUnlock(lkctx)
+        let upload_id_lock = self.upload_idns_lock(bucket, object, upload_id);
+        let lkctx = upload_id_lock.get_r_lock(ctx, &self.deps.operation_timeout).await?;
+        let ctx = lkctx.context();
+        let res = self.list_object_parts_locked(&ctx, bucket, object, upload_id, part_number_marker, max_parts, opts).await;
+        upload_id_lock.r_unlock(lkctx); // defer uploadIDLock.RUnlock(lkctx)
         res
     }
 
-    pub(super) async fn ListObjectParts_locked(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, partNumberMarker: i32, maxParts: i32, opts: ObjectOptions) -> Result<ListPartsInfo> {
-        if self.SinglePool() {
-            return self.serverPools[0].ListObjectParts(ctx, bucket, object, uploadID, partNumberMarker, maxParts, opts).await;
+    pub(super) async fn list_object_parts_locked(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, part_number_marker: i32, max_parts: i32, opts: ObjectOptions) -> Result<ListPartsInfo> {
+        if self.single_pool() {
+            return self.server_pools[0].list_object_parts(ctx, bucket, object, upload_id, part_number_marker, max_parts, opts).await;
         }
 
-        for (idx, pool) in self.serverPools.iter().enumerate() {
-            if self.IsSuspended(idx) {
+        for (idx, pool) in self.server_pools.iter().enumerate() {
+            if self.is_suspended(idx) {
                 continue;
             }
-            match pool.ListObjectParts(ctx, bucket, object, uploadID, partNumberMarker, maxParts, opts.clone()).await {
+            match pool.list_object_parts(ctx, bucket, object, upload_id, part_number_marker, max_parts, opts.clone()).await {
                 Ok(result) => return Ok(result),
                 Err(err) => {
                     if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
@@ -126,39 +126,39 @@ impl erasureServerPools {
         }
 
         Err(InvalidUploadID {
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
-            UploadID: uploadID.to_string(),
+            bucket: bucket.to_string(),
+            object: object.to_string(),
+            upload_id: upload_id.to_string(),
         }.into())
     }
 
     // Aborts an in-progress multipart operation on hashedSet based on the object name.
-    pub async fn AbortMultipartUpload(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<()> {
-        checkAbortMultipartArgs(ctx, self.sys(), bucket, object, uploadID)?;
-        if let Err(err) = self.GetBucketInfo(ctx, bucket, BucketOptions::default()).await {
-            return Err(toObjectErr(err, &[bucket]));
+    pub async fn abort_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, opts: ObjectOptions) -> Result<()> {
+        check_abort_multipart_args(ctx, self.sys(), bucket, object, upload_id)?;
+        if let Err(err) = self.get_bucket_info(ctx, bucket, BucketOptions::default()).await {
+            return Err(to_object_err(err, &[bucket]));
         }
 
         // Unlock cancels the derived lock context before this notification runs.
         // Keep the request context so successful cancellation reaches peer caches.
-        let res = self.AbortMultipartUpload_locked(ctx, bucket, object, uploadID, opts).await;
+        let res = self.abort_multipart_upload_locked(ctx, bucket, object, upload_id, opts).await;
         if res.is_ok() {
-            self.mpCache.remove(uploadID);
-            self.deps.notify.notification_sys.DeleteUploadID(ctx, uploadID).await;
+            self.mp_cache.remove(upload_id);
+            self.deps.notify.notification_sys.delete_upload_id(ctx, upload_id).await;
         }
         res
     }
 
-    pub(super) async fn AbortMultipartUpload_locked(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<()> {
-        let lk = self.uploadIDNSLock(bucket, object, uploadID);
-        let lkctx = lk.GetLock(ctx, &self.deps.operation_timeout).await?;
-        let _ctx = lkctx.Context();
+    pub(super) async fn abort_multipart_upload_locked(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, opts: ObjectOptions) -> Result<()> {
+        let lk = self.upload_idns_lock(bucket, object, upload_id);
+        let lkctx = lk.get_lock(ctx, &self.deps.operation_timeout).await?;
+        let _ctx = lkctx.context();
         let res: Result<()> = async {
-            for (idx, pool) in self.serverPools.iter().enumerate() {
-                if self.IsSuspended(idx) {
+            for (idx, pool) in self.server_pools.iter().enumerate() {
+                if self.is_suspended(idx) {
                     continue;
                 }
-                match pool.getHashedSet(object).abortMultipartUpload(bucket, object, uploadID, opts.clone()).await {
+                match pool.get_hashed_set(object).perform_abort_multipart_upload(bucket, object, upload_id, opts.clone()).await {
                     // Preserve the default first-matching-pool behavior.
                     Ok(true) => return Ok(()),
                     Err(e) => return Err(e),
@@ -166,29 +166,29 @@ impl erasureServerPools {
                 }
             }
             Err(InvalidUploadID {
-                Bucket: bucket.to_string(),
-                Object: object.to_string(),
-                UploadID: uploadID.to_string(),
+                bucket: bucket.to_string(),
+                object: object.to_string(),
+                upload_id: upload_id.to_string(),
             }.into())
         }.await;
-        lk.Unlock(lkctx); // defer lk.Unlock(lkctx)
+        lk.unlock_exclusive(lkctx); // defer lk.Unlock(lkctx)
         res
     }
 
     // CompleteMultipartUpload - completes a pending multipart transaction, on hashedSet based on object name.
-    pub async fn CompleteMultipartUpload(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, uploadedParts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
-        checkCompleteMultipartArgs(ctx, self.sys(), bucket, object, uploadID)?;
+    pub async fn complete_multipart_upload(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, uploaded_parts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
+        check_complete_multipart_args(ctx, self.sys(), bucket, object, upload_id)?;
 
-        let res = self.CompleteMultipartUpload_inner(ctx, bucket, object, uploadID, uploadedParts, opts).await;
+        let res = self.complete_multipart_upload_inner(ctx, bucket, object, upload_id, uploaded_parts, opts).await;
         // defer func() { if err == nil { z.mpCache.Delete(uploadID); globalNotificationSys.DeleteUploadID(ctx, uploadID) } }()
         if res.is_ok() {
-            self.mpCache.remove(uploadID);
-            self.deps.notify.notification_sys.DeleteUploadID(ctx, uploadID).await;
+            self.mp_cache.remove(upload_id);
+            self.deps.notify.notification_sys.delete_upload_id(ctx, upload_id).await;
         }
         res
     }
 
-    pub(super) async fn CompleteMultipartUpload_inner(&self, ctx: &Ctx, bucket: &str, object: &str, uploadID: &str, uploadedParts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub(super) async fn complete_multipart_upload_inner(&self, ctx: &Ctx, bucket: &str, object: &str, upload_id: &str, uploaded_parts: Vec<CompletePart>, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         let mut locks: Vec<(Arc<dyn RWLocker>, LockContext)> = Vec::new();
@@ -196,25 +196,25 @@ impl erasureServerPools {
         // Take the object lock before the upload lock for every pool count.
         // UploadPartCopy holds its source read lock while it reads upload
         // metadata, including when the source and destination are the same key.
-        if !opts.NoLock {
-            let lk = self.NewObjectNSLock(bucket, &encodeDirObject(object));
-            let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
-            ctx = lkctx.Context();
+        if !opts.no_lock {
+            let lk = self.new_object_ns_lock(bucket, &encode_dir_object(object));
+            let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
+            ctx = lkctx.context();
             locks.push((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
-        opts.NoLock = true;
+        opts.no_lock = true;
 
-        let res = self.CompleteMultipartUpload_locked(&mut ctx, bucket, object, uploadID, uploadedParts, opts, &mut locks).await;
+        let res = self.complete_multipart_upload_locked(&mut ctx, bucket, object, upload_id, uploaded_parts, opts, &mut locks).await;
         // deferred unlocks run in LIFO order
         while let Some((lk, lkctx)) = locks.pop() {
-            lk.Unlock(lkctx);
+            lk.unlock_exclusive(lkctx);
         }
         res
     }
 
-    pub(super) async fn CompleteMultipartUpload_locked(&self, ctx: &mut Ctx, bucket: &str, object: &str, uploadID: &str, uploadedParts: Vec<CompletePart>, opts: ObjectOptions, locks: &mut Vec<(Arc<dyn RWLocker>, LockContext)>) -> Result<ObjectInfo> {
+    pub(super) async fn complete_multipart_upload_locked(&self, ctx: &mut Ctx, bucket: &str, object: &str, upload_id: &str, uploaded_parts: Vec<CompletePart>, opts: ObjectOptions, locks: &mut Vec<(Arc<dyn RWLocker>, LockContext)>) -> Result<ObjectInfo> {
         let mut opts = opts;
-        if !self.SinglePool() {
+        if !self.single_pool() {
             // A conditional completion must be evaluated against the logical
             // latest object across pools, under the object write lock held for
             // this operation. The pool hosting the upload may only hold a stale
@@ -224,13 +224,13 @@ impl erasureServerPools {
             // verified fails the request instead of passing the condition.
             // Once satisfied, the callback is cleared so the set layer does not
             // re-evaluate it against its local copy.
-            if opts.CheckPrecondFn.is_some() {
-                self.checkCurrentPreconditions(ctx, bucket, &encodeDirObject(object), &opts).await?;
-                opts.CheckPrecondFn = None;
+            if opts.check_precond_fn.is_some() {
+                self.check_current_preconditions(ctx, bucket, &encode_dir_object(object), &opts).await?;
+                opts.check_precond_fn = None;
             }
-            if opts.DataMovement {
-                let resolve = self.checkDataMovementCopies(ctx, bucket, &encodeDirObject(object), opts.clone()).await?;
-                opts.replicaObjectInfo = Some(resolve);
+            if opts.data_movement {
+                let resolve = self.check_data_movement_copies(ctx, bucket, &encode_dir_object(object), opts.clone()).await?;
+                opts.replica_object_info = Some(resolve);
             }
         }
 
@@ -239,36 +239,36 @@ impl erasureServerPools {
         // An empty upload ID would name the object lock itself, which this
         // completion holds or takes later: let the storage layer return its
         // normal missing bucket/upload error instead.
-        if !uploadID.is_empty() {
-            let uploadIDLock = self.uploadIDNSLock(bucket, object, uploadID);
-            let wlkctx = uploadIDLock.GetLock(ctx, &self.deps.operation_timeout).await?;
-            *ctx = wlkctx.Context();
-            locks.push((uploadIDLock, wlkctx)); // defer uploadIDLock.Unlock(wlkctx)
+        if !upload_id.is_empty() {
+            let upload_id_lock = self.upload_idns_lock(bucket, object, upload_id);
+            let wlkctx = upload_id_lock.get_lock(ctx, &self.deps.operation_timeout).await?;
+            *ctx = wlkctx.context();
+            locks.push((upload_id_lock, wlkctx)); // defer uploadIDLock.Unlock(wlkctx)
         }
 
-        if self.SinglePool() {
-            return self.serverPools[0].CompleteMultipartUpload(ctx, bucket, object, uploadID, uploadedParts, opts).await;
+        if self.single_pool() {
+            return self.server_pools[0].complete_multipart_upload(ctx, bucket, object, upload_id, uploaded_parts, opts).await;
         }
 
-        if opts.ReplicaLockReconcile || opts.DataMovement {
-            opts.ReplicaLockReconcile = true;
+        if opts.replica_lock_reconcile || opts.data_movement {
+            opts.replica_lock_reconcile = true;
         }
-        if opts.replicaObjectInfo.is_none() && (opts.ReplicaLockReconcile || !opts.ReplicationRequest) {
-            opts.replicaObjectInfo = Some(method_value!(self.arc(), replicaObjectInfo, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
+        if opts.replica_object_info.is_none() && (opts.replica_lock_reconcile || !opts.replication_request) {
+            opts.replica_object_info = Some(method_value!(self.arc(), replica_object_info, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
         }
 
-        opts.replicaContentGuard = Some(method_value!(self.arc(), guardReplicaContent, (ctx, bucket, object, incoming, openIncoming), (&ctx, &bucket, &object, incoming, openIncoming)));
-        for (idx, pool) in self.serverPools.iter().enumerate() {
-            if self.IsSuspended(idx) {
+        opts.replica_content_guard = Some(method_value!(self.arc(), guard_replica_content, (ctx, bucket, object, incoming, open_incoming), (&ctx, &bucket, &object, incoming, open_incoming)));
+        for (idx, pool) in self.server_pools.iter().enumerate() {
+            if self.is_suspended(idx) {
                 continue;
             }
-            match pool.CompleteMultipartUpload(ctx, bucket, object, uploadID, uploadedParts.clone(), opts.clone()).await {
+            match pool.complete_multipart_upload(ctx, bucket, object, upload_id, uploaded_parts.clone(), opts.clone()).await {
                 Ok(oi) => {
-                    let objInfo = oi;
-                    if opts.ReplicaLockReconcile && !opts.DataMovement {
-                        self.retireReplicaCopies(ctx, bucket, &encodeDirObject(object), idx as usize, &objInfo).await?;
+                    let obj_info = oi;
+                    if opts.replica_lock_reconcile && !opts.data_movement {
+                        self.retire_replica_copies(ctx, bucket, &encode_dir_object(object), idx as usize, &obj_info).await?;
                     }
-                    return Ok(objInfo);
+                    return Ok(obj_info);
                 }
                 Err(err) => {
                     if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
@@ -281,36 +281,36 @@ impl erasureServerPools {
         }
 
         Err(InvalidUploadID {
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
-            UploadID: uploadID.to_string(),
+            bucket: bucket.to_string(),
+            object: object.to_string(),
+            upload_id: upload_id.to_string(),
         }.into())
     }
 
     // GetBucketInfo - returns bucket info from one of the erasure coded serverPools.
-    pub async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        let mut bucketInfo = match self.s3Peer.GetBucketInfo(ctx, bucket, opts.clone()).await {
+    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+        let mut bucket_info = match self.s3_peer.get_bucket_info(ctx, bucket, opts.clone()).await {
             Ok(b) => b,
-            Err(err) => return Err(toObjectErr(err, &[bucket])),
+            Err(err) => return Err(to_object_err(err, &[bucket])),
         };
         // Physical existence/creation probes must not be overwritten by cached
         // metadata, which can legitimately lack Created on an unmigrated bucket.
-        if opts.NoMetadata {
-            return Ok(bucketInfo);
+        if opts.no_metadata {
+            return Ok(bucket_info);
         }
 
-        let (meta, metaErr) = self.deps.buckets.bucket_metadata_sys.Get(bucket);
-        if metaErr.is_ok() {
-            bucketInfo.Created = meta.Created;
-            bucketInfo.Versioning = meta.Versioning();
-            bucketInfo.ObjectLocking = meta.ObjectLocking();
+        let (meta, meta_err) = self.deps.buckets.bucket_metadata_sys.get_value(bucket);
+        if meta_err.is_ok() {
+            bucket_info.created = meta.created;
+            bucket_info.versioning = meta.versioning();
+            bucket_info.object_locking = meta.object_locking();
         }
-        Ok(bucketInfo)
+        Ok(bucket_info)
     }
 
     // ClearUploadID deletes given uploadID from cache
-    pub fn ClearUploadID(&self, uploadID: &str) -> Result<()> {
-        self.mpCache.remove(uploadID);
+    pub fn clear_upload_id(&self, upload_id: &str) -> Result<()> {
+        self.mp_cache.remove(upload_id);
         Ok(())
     }
 }

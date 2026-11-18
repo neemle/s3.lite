@@ -11,7 +11,7 @@ use crate::internal::grid;
 use crate::internal::logger;
 
 // context.WithTimeout(context.Background(), d): returns the ctx and a guard that cancels it when dropped (defer cancel()).
-fn context_WithTimeout(d: Duration) -> (CancellationToken, tokio_util::sync::DropGuard) {
+fn context_with_timeout(d: Duration) -> (CancellationToken, tokio_util::sync::DropGuard) {
     let ctx = CancellationToken::new();
     let t = ctx.clone();
     tokio::spawn(async move {
@@ -25,55 +25,55 @@ fn context_WithTimeout(d: Duration) -> (CancellationToken, tokio_util::sync::Dro
 }
 
 // To abstract a node over network.
-pub(crate) struct lockRESTServer {
-    pub ll: Arc<localLocker>,
+pub(crate) struct LockRESTServer {
+    pub ll: Arc<LocalLocker>,
 }
 
-impl lockRESTServer {
+impl LockRESTServer {
     // RefreshHandler - refresh the current lock
-    pub(crate) async fn RefreshHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub(crate) async fn refresh_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
-        let (ctx, _cancel) = context_WithTimeout(dsync::DefaultTimeouts.RefreshCall);
+        let (ctx, _cancel) = context_with_timeout(dsync::DEFAULT_TIMEOUTS.refresh_call);
 
-        let resp = lockRPCRefresh.NewResponse();
-        let refreshed = match self.ll.Refresh(ctx, args.clone()).await {
+        let resp = LOCK_RPC_REFRESH.new_response();
+        let refreshed = match self.ll.refresh(ctx, args.clone()).await {
             Ok(refreshed) => refreshed,
-            Err(err) => return self.makeResp(resp, Some(err)),
+            Err(err) => return self.make_resp(resp, Some(err)),
         };
         if !refreshed {
-            return self.makeResp(resp, Some(LockError::NotFound.into()));
+            return self.make_resp(resp, Some(LockError::NotFound.into()));
         }
-        self.makeResp(resp, None)
+        self.make_resp(resp, None)
     }
 
     // LockHandler - Acquires a lock.
-    pub(crate) async fn LockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub(crate) async fn lock_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
-        let (ctx, _cancel) = context_WithTimeout(dsync::DefaultTimeouts.Acquire);
-        let resp = lockRPCLock.NewResponse();
-        let r = self.ll.Lock(ctx, args.clone()).await;
+        let (ctx, _cancel) = context_with_timeout(dsync::DEFAULT_TIMEOUTS.acquire);
+        let resp = LOCK_RPC_LOCK.new_response();
+        let r = self.ll.lock_exclusive(ctx, args.clone()).await;
         if let Ok(false) = r {
-            return self.makeResp(resp, Some(LockError::Conflict.into()));
+            return self.make_resp(resp, Some(LockError::Conflict.into()));
         }
-        self.makeResp(resp, r.err())
+        self.make_resp(resp, r.err())
     }
 
     // UnlockHandler - releases the acquired lock.
-    pub(crate) async fn UnlockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
-        let resp = lockRPCUnlock.NewResponse();
-        let r = self.ll.Unlock(CancellationToken::new(), args.clone()).await;
+    pub(crate) async fn unlock_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+        let resp = LOCK_RPC_UNLOCK.new_response();
+        let r = self.ll.unlock_exclusive(CancellationToken::new(), args.clone()).await;
         // Ignore the Unlock() "reply" return value because if err == nil, "reply" is always true
         // Consequently, if err != nil, reply is always false
-        self.makeResp(resp, r.err())
+        self.make_resp(resp, r.err())
     }
 
     // RLockHandler - Acquires an RLock.
-    pub(crate) async fn RLockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+    pub(crate) async fn r_lock_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
         // Add a timeout similar to what we expect upstream.
-        let (ctx, _cancel) = context_WithTimeout(dsync::DefaultTimeouts.Acquire);
-        let resp = lockRPCRLock.NewResponse();
+        let (ctx, _cancel) = context_with_timeout(dsync::DEFAULT_TIMEOUTS.acquire);
+        let resp = LOCK_RPCR_LOCK.new_response();
         let mut err: Option<Error> = None;
-        match self.ll.RLock(ctx, args.clone()).await {
+        match self.ll.r_lock(ctx, args.clone()).await {
             Ok(success) => {
                 if !success {
                     err = Some(LockError::Conflict.into());
@@ -81,43 +81,43 @@ impl lockRESTServer {
             }
             Err(e) => err = Some(e),
         }
-        self.makeResp(resp, err)
+        self.make_resp(resp, err)
     }
 
     // RUnlockHandler - releases the acquired read lock.
-    pub(crate) async fn RUnlockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
-        let resp = lockRPCRUnlock.NewResponse();
+    pub(crate) async fn r_unlock_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+        let resp = LOCK_RPCR_UNLOCK.new_response();
 
         // Ignore the RUnlock() "reply" return value because if err == nil, "reply" is always true.
         // Consequently, if err != nil, reply is always false
-        let r = self.ll.RUnlock(CancellationToken::new(), args.clone()).await;
-        self.makeResp(resp, r.err())
+        let r = self.ll.r_unlock(CancellationToken::new(), args.clone()).await;
+        self.make_resp(resp, r.err())
     }
 
     // ForceUnlockHandler - query expired lock status.
-    pub async fn ForceUnlockHandler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
-        let resp = lockRPCForceUnlock.NewResponse();
+    pub async fn force_unlock_handler(&self, args: &mut dsync::LockArgs) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+        let resp = LOCK_RPC_FORCE_UNLOCK.new_response();
 
-        let r = self.ll.ForceUnlock(CancellationToken::new(), args.clone()).await;
-        self.makeResp(resp, r.err())
+        let r = self.ll.force_unlock(CancellationToken::new(), args.clone()).await;
+        self.make_resp(resp, r.err())
     }
 }
 
 // The static lock handlers (lockRPC*) and newLockHandler live in s3lite-rpc-client (cmd::lock_rest_client).
 
 // registerLockRESTHandlers - register lock rest router.
-pub fn registerLockRESTHandlers(app: &'static AppState, gm: &grid::Manager) {
-    let lockServer = Arc::new(lockRESTServer {
-        ll: Arc::new(newLocker(app)),
+pub fn register_lock_rest_handlers(app: &'static AppState, gm: &grid::Manager) {
+    let lock_server = Arc::new(LockRESTServer {
+        ll: Arc::new(new_locker(app)),
     });
 
     // TODO(port): grid handlers are sync closures in the Rust grid port while the localLocker methods are async;
     // bridge with block_in_place + block_on for now.
     macro_rules! reg {
         ($h:expr_2021, $m:ident) => {{
-            let ls = lockServer.clone();
-            logger::FatalIf(
-                $h.Register(gm, Arc::new(move |args: &mut dsync::LockArgs| {
+            let ls = lock_server.clone();
+            logger::fatal_if(
+                $h.register_handler(gm, Arc::new(move |args: &mut dsync::LockArgs| {
                     s3lite_rt::block_on(ls.$m(args))
                 }), &[]).err().as_ref(),
                 "unable to register handler",
@@ -125,34 +125,34 @@ pub fn registerLockRESTHandlers(app: &'static AppState, gm: &grid::Manager) {
             );
         }};
     }
-    reg!(lockRPCForceUnlock, ForceUnlockHandler);
-    reg!(lockRPCRefresh, RefreshHandler);
-    reg!(lockRPCLock, LockHandler);
-    reg!(lockRPCUnlock, UnlockHandler);
-    reg!(lockRPCRLock, RLockHandler);
-    reg!(lockRPCRUnlock, RUnlockHandler);
+    reg!(LOCK_RPC_FORCE_UNLOCK, force_unlock_handler);
+    reg!(LOCK_RPC_REFRESH, refresh_handler);
+    reg!(LOCK_RPC_LOCK, lock_handler);
+    reg!(LOCK_RPC_UNLOCK, unlock_handler);
+    reg!(LOCK_RPCR_LOCK, r_lock_handler);
+    reg!(LOCK_RPCR_UNLOCK, r_unlock_handler);
 
-    *app.infra.lock_server.write() = Some(lockServer.ll.clone());
+    *app.infra.lock_server.write() = Some(lock_server.ll.clone());
 
-    spawn_supervised("lock maintenance", GlobalContext.to_token().clone(), move || lockMaintenance(app, GlobalContext.to_token().clone()));
+    spawn_supervised("lock maintenance", GLOBAL_CONTEXT.to_token().clone(), move || lock_maintenance(app, GLOBAL_CONTEXT.to_token().clone()));
 }
 
-impl lockRESTServer {
-    pub(crate) fn makeResp(&self, _dst: dsync::LockResp, err: Option<Error>) -> (dsync::LockResp, Option<grid::RemoteErr>) {
-        let mut dst = dsync::LockResp { Code: dsync::RespOK, ..Default::default() };
+impl LockRESTServer {
+    pub(crate) fn make_resp(&self, _dst: dsync::LockResp, err: Option<Error>) -> (dsync::LockResp, Option<grid::RemoteErr>) {
+        let mut dst = dsync::LockResp { code: dsync::RESP_OK, ..Default::default() };
         match err {
             None => {}
             Some(err) => {
                 let msg = err.to_string();
                 if msg == LockError::NotInitialized.to_string() {
-                    dst.Code = dsync::RespLockNotInitialized;
+                    dst.code = dsync::RESP_LOCK_NOT_INITIALIZED;
                 } else if msg == LockError::Conflict.to_string() {
-                    dst.Code = dsync::RespLockConflict;
+                    dst.code = dsync::RESP_LOCK_CONFLICT;
                 } else if msg == LockError::NotFound.to_string() {
-                    dst.Code = dsync::RespLockNotFound;
+                    dst.code = dsync::RESP_LOCK_NOT_FOUND;
                 } else {
-                    dst.Code = dsync::RespErr;
-                    dst.Err = msg;
+                    dst.code = dsync::RESP_ERR;
+                    dst.err = msg;
                 }
             }
         }
@@ -161,20 +161,20 @@ impl lockRESTServer {
 }
 
 // Lock maintenance interval.
-pub(crate) const lockMaintenanceInterval: Duration = Duration::from_secs(60);
+pub(crate) const LOCK_MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
 
 // Lock validity duration
-pub const lockValidityDuration: Duration = Duration::from_secs(60);
+pub const LOCK_VALIDITY_DURATION: Duration = Duration::from_secs(60);
 
 // lockMaintenance loops over all locks and discards locks
 // that have not been refreshed for some time.
-pub(crate) async fn lockMaintenance(app: &'static AppState, ctx: CancellationToken) {
+pub(crate) async fn lock_maintenance(app: &'static AppState, ctx: CancellationToken) {
     if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
 
     // Initialize a new ticker with 1 minute between each ticks.
-    let mut lkTimer = Box::pin(tokio::time::sleep(lockMaintenanceInterval));
+    let mut lk_timer = Box::pin(tokio::time::sleep(LOCK_MAINTENANCE_INTERVAL));
     // Stop the timer upon returning.
 
     loop {
@@ -183,11 +183,11 @@ pub(crate) async fn lockMaintenance(app: &'static AppState, ctx: CancellationTok
             _ = ctx.cancelled() => {
                 return;
             }
-            _ = &mut lkTimer => {
-                app.infra.lock_server.read().clone().unwrap().expireOldLocks(lockValidityDuration);
+            _ = &mut lk_timer => {
+                app.infra.lock_server.read().clone().unwrap().expire_old_locks(LOCK_VALIDITY_DURATION);
 
                 // Reset the timer for next cycle.
-                lkTimer.as_mut().reset(tokio::time::Instant::now() + lockMaintenanceInterval);
+                lk_timer.as_mut().reset(tokio::time::Instant::now() + LOCK_MAINTENANCE_INTERVAL);
             }
         }
     }

@@ -10,32 +10,32 @@ use crate::prelude::*;
 #[serde(rename = "Tag")]
 pub struct Tag {
     #[serde(rename = "Key", default, skip_serializing_if = "String::is_empty")]
-    pub Key: String,
+    pub key: String,
     #[serde(rename = "Value", default, skip_serializing_if = "String::is_empty")]
-    pub Value: String,
+    pub value: String,
 }
 
 impl std::fmt::Display for Tag {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}={}", self.Key, self.Value)
+        write!(f, "{}={}", self.key, self.value)
     }
 }
 
 impl Tag {
     /// IsEmpty returns whether this tag is empty or not.
-    pub fn IsEmpty(&self) -> bool {
-        self.Key == ""
+    pub fn is_blank(&self) -> bool {
+        self.key == ""
     }
 
     /// Validate checks this tag.
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         let tag = self;
-        if tag.Key.len() == 0 || tag.Key.chars().count() > 128 {
-            return Err(errClone(&ReplicationTagError::InvalidTagKey));
+        if tag.key.len() == 0 || tag.key.chars().count() > 128 {
+            return Err(err_clone(&ReplicationTagError::InvalidTagKey));
         }
 
-        if tag.Value.chars().count() > 256 {
-            return Err(errClone(&ReplicationTagError::InvalidTagValue));
+        if tag.value.chars().count() > 256 {
+            return Err(err_clone(&ReplicationTagError::InvalidTagValue));
         }
 
         Ok(())

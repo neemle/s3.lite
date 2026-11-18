@@ -3,62 +3,62 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-impl metacacheReader {
+impl MetacacheReader {
     // filter will apply the options and return the number of objects requested by the limit.
     // Will return io.EOF if there are no more entries with the same filter.
     // The last entry can be used as a marker to resume the listing.
     // NOTE: returns (entries, err) tuple like Go; entries accompany io.EOF.
-    pub fn filter(&mut self, o: listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
+    pub fn filter(&mut self, o: ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
         let r = self;
-        let entries = metaCacheEntriesSorted::default();
+        let entries = MetaCacheEntriesSorted::default();
         // Forward to prefix, if any
-        if let Err(err) = r.forwardTo(&o.Prefix) {
+        if let Err(err) = r.forward_to(&o.prefix) {
             return (entries, Some(err));
         }
-        if o.Marker != ""
-            && let Err(err) = r.forwardTo(&o.Marker) {
+        if o.marker != ""
+            && let Err(err) = r.forward_to(&o.marker) {
                 return (entries, Some(err));
             }
-        o.debugln(&[&"forwarded to ", &o.Prefix, &"marker:", &o.Marker, &"sep:", &o.Separator]);
+        o.debugln(&[&"forwarded to ", &o.prefix, &"marker:", &o.marker, &"sep:", &o.separator]);
 
         // We should not need to filter more.
-        if o.Recursive {
+        if o.recursive {
             let filter = ReadFilter {
-                inclDeleted: o.InclDeleted,
-                inclDirs: o.IncludeDirectories,
-                inclVersions: o.Versioned,
-                prefix: &o.Prefix,
+                incl_deleted: o.incl_deleted,
+                incl_dirs: o.include_directories,
+                incl_versions: o.versioned,
+                prefix: &o.prefix,
             };
-            return r.readN(o.Limit, filter);
+            return r.read_n(o.limit, filter);
         }
-        r.filterNonRecursive(&o, entries)
+        r.filter_non_recursive(&o, entries)
     }
 
     // filterNonRecursive collects the entries directly in the listed directory, up to the limit of the options.
-    fn filterNonRecursive(
+    fn filter_non_recursive(
         &mut self,
-        o: &listPathOptions,
-        mut entries: metaCacheEntriesSorted,
-    ) -> (metaCacheEntriesSorted, Option<Error>) {
-        entries.o = metaCacheEntries(Vec::with_capacity(o.Limit.max(0) as usize));
-        let mut pastPrefix = false;
-        let res = self.readFn(|mut entry: metaCacheEntry| -> bool {
-            if o.Prefix != "" && !entry.name.starts_with(&o.Prefix) {
+        o: &ListPathOptions,
+        mut entries: MetaCacheEntriesSorted,
+    ) -> (MetaCacheEntriesSorted, Option<Error>) {
+        entries.o = MetaCacheEntries(Vec::with_capacity(o.limit.max(0) as usize));
+        let mut past_prefix = false;
+        let res = self.read_fn(|mut entry: MetaCacheEntry| -> bool {
+            if o.prefix != "" && !entry.name.starts_with(&o.prefix) {
                 // We are past the prefix, don't continue.
-                pastPrefix = true;
+                past_prefix = true;
                 return false;
             }
-            if !listsEntry(o, &mut entry) {
+            if !lists_entry(o, &mut entry) {
                 return true;
             }
             entries.o.push(entry);
-            (entries.len() as i32) < o.Limit
+            (entries.len() as i32) < o.limit
         });
-        let isEOF = match &res {
+        let is_eof = match &res {
             Err(e) => s3lite_errkit::is_stream_end(e),
             Ok(_) => false,
         };
-        if isEOF || pastPrefix || self.nextEOF() {
+        if is_eof || past_prefix || self.next_eof() {
             return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
         }
         (entries, res.err())
@@ -66,18 +66,18 @@ impl metacacheReader {
 }
 
 // listsEntry reports whether `metacacheReader::filter` lists the entry of a non-recursive listing.
-fn listsEntry(o: &listPathOptions, entry: &mut metaCacheEntry) -> bool {
-    let hiddenDir = entry.isDir() || (!o.Versioned && entry.isObjectDir() && entry.isLatestDeletemarker());
-    if !o.IncludeDirectories && hiddenDir {
+fn lists_entry(o: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
+    let hidden_dir = entry.is_dir() || (!o.versioned && entry.is_object_dir() && entry.is_latest_deletemarker());
+    if !o.include_directories && hidden_dir {
         return false;
     }
-    if !entry.isInDir(&o.Prefix, &o.Separator) {
+    if !entry.is_in_dir(&o.prefix, &o.separator) {
         return false;
     }
-    if !o.InclDeleted && entry.isObject() && entry.isLatestDeletemarker() && !entry.isObjectDir() {
+    if !o.incl_deleted && entry.is_object() && entry.is_latest_deletemarker() && !entry.is_object_dir() {
         return false;
     }
-    o.InclDeleted || !entry.isAllFreeVersions()
+    o.incl_deleted || !entry.is_all_free_versions()
 }
 
 // (streamState, the closure state of streamMetadataParts, moved to the root with the erasureObjects half of this file.)

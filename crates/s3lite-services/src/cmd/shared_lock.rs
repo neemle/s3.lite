@@ -25,19 +25,19 @@ use s3lite_ctx::Ctx;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 
-pub struct sharedLock {
+pub struct SharedLock {
     // chan LockContext (Go unbuffered channel): sender half + receiver half
-    pub lockContext: mpsc::Sender<LockContext>,
-    pub lockContextRx: Arc<tokio::sync::Mutex<mpsc::Receiver<LockContext>>>,
+    pub lock_context: mpsc::Sender<LockContext>,
+    pub lock_context_rx: Arc<tokio::sync::Mutex<mpsc::Receiver<LockContext>>>,
     // how long a try to take the leader lock may wait
-    pub timeout: Arc<dynamicTimeout>,
+    pub timeout: Arc<DynamicTimeout>,
 }
 
-impl sharedLock {
-    pub(crate) async fn backgroundRoutine(&self, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String) {
+impl SharedLock {
+    pub(crate) async fn background_routine(&self, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, lock_name: String) {
         loop {
-            let locker = objAPI.NewNSLock(objAPI.sys_dirs().meta(), &[lockName.as_str()]);
-            let Ok(lkctx) = locker.GetLock(&ctx, &self.timeout).await else { continue };
+            let locker = obj_api.new_ns_lock(obj_api.sys_dirs().meta(), &[lock_name.as_str()]);
+            let Ok(lkctx) = locker.get_lock(&ctx, &self.timeout).await else { continue };
 
             // keepLock:
             loop {
@@ -45,13 +45,13 @@ impl sharedLock {
                     _ = ctx.cancelled() => {
                         return;
                     }
-                    _ = lkctx.Context().cancelled() => {
+                    _ = lkctx.context().cancelled() => {
                         // The context of the lock is canceled, this can happen
                         // if one lock lost quorum due to cluster instability
                         // in that case, try to lock again.
                         break; // break keepLock
                     }
-                    _ = self.lockContext.send(lkctx.clone()) => {
+                    _ = self.lock_context.send(lkctx.clone()) => {
                         // Send the lock context to anyone asking for it
                     }
                 }
@@ -60,7 +60,7 @@ impl sharedLock {
     }
 }
 
-pub(crate) fn mergeContext(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
+pub(crate) fn merge_context(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
     let ctx = Ctx::background().child();
     let cancel = ctx.clone();
     {
@@ -81,25 +81,25 @@ pub(crate) fn mergeContext(ctx1: &Ctx, ctx2: &Ctx) -> Ctx {
     ctx
 }
 
-impl sharedLock {
-    pub async fn GetLock(&self, ctx: &Ctx) -> Ctx {
-        let l = self.lockContextRx.lock().await.recv().await.unwrap();
-        mergeContext(&l.Context(), ctx)
+impl SharedLock {
+    pub async fn get_lock(&self, ctx: &Ctx) -> Ctx {
+        let l = self.lock_context_rx.lock().await.recv().await.unwrap();
+        merge_context(&l.context(), ctx)
     }
 }
 
-pub(crate) fn newSharedLock(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, lockName: String, timeout: Arc<dynamicTimeout>) -> Arc<sharedLock> {
+pub(crate) fn new_shared_lock(ctx: Ctx, obj_api: Arc<dyn ObjectLayer>, lock_name: String, timeout: Arc<DynamicTimeout>) -> Arc<SharedLock> {
     let (tx, rx) = mpsc::channel::<LockContext>(1);
-    let l = Arc::new(sharedLock {
-        lockContext: tx,
-        lockContextRx: Arc::new(tokio::sync::Mutex::new(rx)),
+    let l = Arc::new(SharedLock {
+        lock_context: tx,
+        lock_context_rx: Arc::new(tokio::sync::Mutex::new(rx)),
         timeout,
     });
     {
         let l = l.clone();
         spawn_supervised("shared lock", ctx.to_token(), move || {
-            let (l, ctx, objAPI, lockName) = (l.clone(), ctx.clone(), objAPI.clone(), lockName.clone());
-            async move { l.backgroundRoutine(ctx, objAPI, lockName).await }
+            let (l, ctx, obj_api, lock_name) = (l.clone(), ctx.clone(), obj_api.clone(), lock_name.clone());
+            async move { l.background_routine(ctx, obj_api, lock_name).await }
         });
     }
 

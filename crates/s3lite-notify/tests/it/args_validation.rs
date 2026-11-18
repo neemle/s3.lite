@@ -4,11 +4,11 @@ use s3lite_kernel::domain::kernel::net as xnet;
 use s3lite_notify::internal::event::target::*;
 
 fn host(s: &str) -> xnet::Host {
-    xnet::ParseHost(s).unwrap()
+    xnet::parse_host(s).unwrap()
 }
 
 fn url(s: &str) -> xnet::URL {
-    xnet::ParseURL(s).unwrap()
+    xnet::parse_url(s).unwrap()
 }
 
 fn msg<T>(r: anyhow::Result<T>) -> String {
@@ -18,169 +18,169 @@ fn msg<T>(r: anyhow::Result<T>) -> String {
 #[test]
 fn disabled_arguments_are_never_validated() {
     // A disabled target keeps whatever junk is stored for it.
-    assert!(AMQPArgs { URL: "junk".into(), QueueDir: "relative".into(), ..Default::default() }.Validate().is_ok());
-    assert!(ElasticsearchArgs::default().Validate().is_ok());
-    assert!(KafkaArgs { QueueDir: "relative".into(), ..Default::default() }.Validate().is_ok());
-    assert!(MQTTArgs { QueueDir: "relative".into(), ..Default::default() }.Validate().is_ok());
-    assert!(MySQLArgs { QueueDir: "relative".into(), ..Default::default() }.Validate().is_ok());
-    assert!(NATSArgs::default().Validate().is_ok());
-    assert!(NSQArgs::default().Validate().is_ok());
-    assert!(PostgreSQLArgs { QueueDir: "relative".into(), ..Default::default() }.Validate().is_ok());
-    assert!(RedisArgs::default().Validate().is_ok());
-    assert!(WebhookArgs::default().Validate().is_ok());
+    assert!(AMQPArgs { url: "junk".into(), queue_dir: "relative".into(), ..Default::default() }.ensure_valid().is_ok());
+    assert!(ElasticsearchArgs::default().ensure_valid().is_ok());
+    assert!(KafkaArgs { queue_dir: "relative".into(), ..Default::default() }.ensure_valid().is_ok());
+    assert!(MQTTArgs { queue_dir: "relative".into(), ..Default::default() }.ensure_valid().is_ok());
+    assert!(MySQLArgs { queue_dir: "relative".into(), ..Default::default() }.ensure_valid().is_ok());
+    assert!(NATSArgs::default().ensure_valid().is_ok());
+    assert!(NSQArgs::default().ensure_valid().is_ok());
+    assert!(PostgreSQLArgs { queue_dir: "relative".into(), ..Default::default() }.ensure_valid().is_ok());
+    assert!(RedisArgs::default().ensure_valid().is_ok());
+    assert!(WebhookArgs::default().ensure_valid().is_ok());
 }
 
 #[test]
 fn webhook() {
-    let ok = WebhookArgs { Enable: true, Endpoint: xnet::ParseHTTPURL("http://hooks.test/x").unwrap(), ..Default::default() };
-    ok.Validate().unwrap();
-    assert_eq!(msg(WebhookArgs { Enable: true, ..Default::default() }.Validate()), "endpoint empty");
-    assert_eq!(msg(WebhookArgs { QueueDir: "rel/dir".into(), ..ok.clone() }.Validate()), "queueDir path should be absolute");
+    let ok = WebhookArgs { enable: true, endpoint: xnet::parse_httpurl("http://hooks.test/x").unwrap(), ..Default::default() };
+    ok.ensure_valid().unwrap();
+    assert_eq!(msg(WebhookArgs { enable: true, ..Default::default() }.ensure_valid()), "endpoint empty");
+    assert_eq!(msg(WebhookArgs { queue_dir: "rel/dir".into(), ..ok.clone() }.ensure_valid()), "queueDir path should be absolute");
     let abs = std::env::temp_dir().to_string_lossy().to_string();
-    WebhookArgs { QueueDir: abs, ..ok.clone() }.Validate().unwrap();
+    WebhookArgs { queue_dir: abs, ..ok.clone() }.ensure_valid().unwrap();
     let pair = "cert and key must be specified as a pair";
-    assert_eq!(msg(WebhookArgs { ClientCert: "c.pem".into(), ..ok.clone() }.Validate()), pair);
-    assert_eq!(msg(WebhookArgs { ClientKey: "k.pem".into(), ..ok.clone() }.Validate()), pair);
-    WebhookArgs { ClientCert: "c.pem".into(), ClientKey: "k.pem".into(), ..ok }.Validate().unwrap();
+    assert_eq!(msg(WebhookArgs { client_cert: "c.pem".into(), ..ok.clone() }.ensure_valid()), pair);
+    assert_eq!(msg(WebhookArgs { client_key: "k.pem".into(), ..ok.clone() }.ensure_valid()), pair);
+    WebhookArgs { client_cert: "c.pem".into(), client_key: "k.pem".into(), ..ok }.ensure_valid().unwrap();
 }
 
 #[test]
 fn amqp() {
-    let ok = AMQPArgs { Enable: true, URL: "amqp://user:pw@broker.test:5672/vhost".into(), ..Default::default() };
-    ok.Validate().unwrap();
-    assert!(AMQPArgs { URL: "this is not a url".into(), ..ok.clone() }.Validate().is_err());
-    assert!(AMQPArgs { URL: "http://broker.test/".into(), ..ok.clone() }.Validate().is_err(), "only amqp and amqps URLs are brokers");
-    assert_eq!(msg(AMQPArgs { QueueDir: "rel".into(), ..ok }.Validate()), "queueDir path should be absolute");
+    let ok = AMQPArgs { enable: true, url: "amqp://user:pw@broker.test:5672/vhost".into(), ..Default::default() };
+    ok.ensure_valid().unwrap();
+    assert!(AMQPArgs { url: "this is not a url".into(), ..ok.clone() }.ensure_valid().is_err());
+    assert!(AMQPArgs { url: "http://broker.test/".into(), ..ok.clone() }.ensure_valid().is_err(), "only amqp and amqps URLs are brokers");
+    assert_eq!(msg(AMQPArgs { queue_dir: "rel".into(), ..ok }.ensure_valid()), "queueDir path should be absolute");
 }
 
 #[test]
 fn elasticsearch() {
-    let ok = ElasticsearchArgs { Enable: true, URL: url("http://es.test:9200"), Index: "events".into(), ..Default::default() };
-    ok.Validate().unwrap();
-    assert_eq!(msg(ElasticsearchArgs { Enable: true, Index: "i".into(), ..Default::default() }.Validate()), "empty URL");
-    assert_eq!(msg(ElasticsearchArgs { Index: String::new(), ..ok.clone() }.Validate()), "empty index value");
-    assert_eq!(msg(ElasticsearchArgs { Format: "bogus".into(), ..ok.clone() }.Validate()), "format value unrecognized");
+    let ok = ElasticsearchArgs { enable: true, url: url("http://es.test:9200"), index: "events".into(), ..Default::default() };
+    ok.ensure_valid().unwrap();
+    assert_eq!(msg(ElasticsearchArgs { enable: true, index: "i".into(), ..Default::default() }.ensure_valid()), "empty URL");
+    assert_eq!(msg(ElasticsearchArgs { index: String::new(), ..ok.clone() }.ensure_valid()), "empty index value");
+    assert_eq!(msg(ElasticsearchArgs { format: "bogus".into(), ..ok.clone() }.ensure_valid()), "format value unrecognized");
     for f in ["namespace", "access", "NAMESPACE", "Access"] {
-        ElasticsearchArgs { Format: f.into(), ..ok.clone() }.Validate().unwrap_or_else(|e| panic!("format {f}: {e}"));
+        ElasticsearchArgs { format: f.into(), ..ok.clone() }.ensure_valid().unwrap_or_else(|e| panic!("format {f}: {e}"));
     }
     let pair = "username and password should be set in pairs";
-    assert_eq!(msg(ElasticsearchArgs { Username: "u".into(), ..ok.clone() }.Validate()), pair);
-    assert_eq!(msg(ElasticsearchArgs { Password: "p".into(), ..ok.clone() }.Validate()), pair);
-    ElasticsearchArgs { Username: "u".into(), Password: "p".into(), ..ok }.Validate().unwrap();
+    assert_eq!(msg(ElasticsearchArgs { username: "u".into(), ..ok.clone() }.ensure_valid()), pair);
+    assert_eq!(msg(ElasticsearchArgs { password: "p".into(), ..ok.clone() }.ensure_valid()), pair);
+    ElasticsearchArgs { username: "u".into(), password: "p".into(), ..ok }.ensure_valid().unwrap();
 }
 
 #[test]
 fn kafka() {
-    let ok = KafkaArgs { Enable: true, Brokers: vec![host("kafka1.test:9092"), host("kafka2.test:9092")], Topic: "t".into(), ..Default::default() };
-    ok.Validate().unwrap();
-    assert_eq!(msg(KafkaArgs { Brokers: vec![], ..ok.clone() }.Validate()), "no broker address found");
-    assert_eq!(msg(KafkaArgs { QueueDir: "rel".into(), ..ok.clone() }.Validate()), "queueDir path should be absolute");
-    assert!(KafkaArgs { Version: "not-a-version".into(), ..ok.clone() }.Validate().is_err());
-    KafkaArgs { Version: "2.1.0".into(), ..ok.clone() }.Validate().unwrap();
+    let ok = KafkaArgs { enable: true, brokers: vec![host("kafka1.test:9092"), host("kafka2.test:9092")], topic: "t".into(), ..Default::default() };
+    ok.ensure_valid().unwrap();
+    assert_eq!(msg(KafkaArgs { brokers: vec![], ..ok.clone() }.ensure_valid()), "no broker address found");
+    assert_eq!(msg(KafkaArgs { queue_dir: "rel".into(), ..ok.clone() }.ensure_valid()), "queueDir path should be absolute");
+    assert!(KafkaArgs { version: "not-a-version".into(), ..ok.clone() }.ensure_valid().is_err());
+    KafkaArgs { version: "2.1.0".into(), ..ok.clone() }.ensure_valid().unwrap();
     let dir = std::env::temp_dir().to_string_lossy().to_string();
-    assert_eq!(msg(KafkaArgs { BatchSize: 10, ..ok.clone() }.Validate()), "batch should be enabled only if queue dir is enabled");
-    KafkaArgs { BatchSize: 10, QueueDir: dir.clone(), ..ok.clone() }.Validate().unwrap();
-    KafkaArgs { BatchSize: 1, ..ok.clone() }.Validate().unwrap();
+    assert_eq!(msg(KafkaArgs { batch_size: 10, ..ok.clone() }.ensure_valid()), "batch should be enabled only if queue dir is enabled");
+    KafkaArgs { batch_size: 10, queue_dir: dir.clone(), ..ok.clone() }.ensure_valid().unwrap();
+    KafkaArgs { batch_size: 1, ..ok.clone() }.ensure_valid().unwrap();
     let timeout = "batch commit timeout should be set only if queue dir is enabled and batch size > 1";
-    assert_eq!(msg(KafkaArgs { BatchCommitTimeout: std::time::Duration::from_secs(1), ..ok.clone() }.Validate()), timeout);
-    assert_eq!(msg(KafkaArgs { BatchCommitTimeout: std::time::Duration::from_secs(1), QueueDir: dir.clone(), BatchSize: 1, ..ok.clone() }.Validate()), timeout);
-    KafkaArgs { BatchCommitTimeout: std::time::Duration::from_secs(1), QueueDir: dir, BatchSize: 5, ..ok }.Validate().unwrap();
+    assert_eq!(msg(KafkaArgs { batch_commit_timeout: std::time::Duration::from_secs(1), ..ok.clone() }.ensure_valid()), timeout);
+    assert_eq!(msg(KafkaArgs { batch_commit_timeout: std::time::Duration::from_secs(1), queue_dir: dir.clone(), batch_size: 1, ..ok.clone() }.ensure_valid()), timeout);
+    KafkaArgs { batch_commit_timeout: std::time::Duration::from_secs(1), queue_dir: dir, batch_size: 5, ..ok }.ensure_valid().unwrap();
 }
 
 #[test]
 fn mqtt() {
-    let ok = MQTTArgs { Enable: true, Broker: url("tcp://mqtt.test:1883"), Topic: "t".into(), ..Default::default() };
-    ok.Validate().unwrap();
+    let ok = MQTTArgs { enable: true, broker: url("tcp://mqtt.test:1883"), topic: "t".into(), ..Default::default() };
+    ok.ensure_valid().unwrap();
     for scheme in ["ws", "wss", "tcp", "ssl", "tls", "tcps"] {
-        MQTTArgs { Broker: url(&format!("{scheme}://mqtt.test:1883")), ..ok.clone() }.Validate().unwrap_or_else(|e| panic!("{scheme}: {e}"));
+        MQTTArgs { broker: url(&format!("{scheme}://mqtt.test:1883")), ..ok.clone() }.ensure_valid().unwrap_or_else(|e| panic!("{scheme}: {e}"));
     }
-    assert_eq!(msg(MQTTArgs { Broker: url("http://mqtt.test:1883"), ..ok.clone() }.Validate()), "unknown protocol in broker address");
-    assert_eq!(msg(MQTTArgs { QueueDir: "rel".into(), QoS: 1, ..ok.clone() }.Validate()), "queueDir path should be absolute");
+    assert_eq!(msg(MQTTArgs { broker: url("http://mqtt.test:1883"), ..ok.clone() }.ensure_valid()), "unknown protocol in broker address");
+    assert_eq!(msg(MQTTArgs { queue_dir: "rel".into(), qo_s: 1, ..ok.clone() }.ensure_valid()), "queueDir path should be absolute");
     let dir = std::env::temp_dir().to_string_lossy().to_string();
-    assert_eq!(msg(MQTTArgs { QueueDir: dir.clone(), QoS: 0, ..ok.clone() }.Validate()), "qos should be set to 1 or 2 if queueDir is set");
-    MQTTArgs { QueueDir: dir, QoS: 2, ..ok }.Validate().unwrap();
+    assert_eq!(msg(MQTTArgs { queue_dir: dir.clone(), qo_s: 0, ..ok.clone() }.ensure_valid()), "qos should be set to 1 or 2 if queueDir is set");
+    MQTTArgs { queue_dir: dir, qo_s: 2, ..ok }.ensure_valid().unwrap();
 }
 
 #[test]
 fn mysql() {
-    let ok = MySQLArgs { Enable: true, Table: "events".into(), Port: "3306".into(), Database: "db".into(), ..Default::default() };
-    ok.Validate().unwrap();
-    assert_eq!(msg(MySQLArgs { Table: String::new(), ..ok.clone() }.Validate()), "table unspecified");
-    assert_eq!(msg(MySQLArgs { Format: "x".into(), ..ok.clone() }.Validate()), "unrecognized format");
-    assert_eq!(msg(MySQLArgs { Port: String::new(), ..ok.clone() }.Validate()), "unspecified port");
-    assert_eq!(msg(MySQLArgs { Port: "abc".into(), ..ok.clone() }.Validate()), "invalid port");
-    assert_eq!(msg(MySQLArgs { Database: String::new(), ..ok.clone() }.Validate()), "database unspecified");
-    assert_eq!(msg(MySQLArgs { QueueDir: "rel".into(), ..ok.clone() }.Validate()), "queueDir path should be absolute");
-    assert_eq!(msg(MySQLArgs { MaxOpenConnections: -1, ..ok }.Validate()), "maxOpenConnections cannot be less than zero");
+    let ok = MySQLArgs { enable: true, table: "events".into(), port: "3306".into(), database: "db".into(), ..Default::default() };
+    ok.ensure_valid().unwrap();
+    assert_eq!(msg(MySQLArgs { table: String::new(), ..ok.clone() }.ensure_valid()), "table unspecified");
+    assert_eq!(msg(MySQLArgs { format: "x".into(), ..ok.clone() }.ensure_valid()), "unrecognized format");
+    assert_eq!(msg(MySQLArgs { port: String::new(), ..ok.clone() }.ensure_valid()), "unspecified port");
+    assert_eq!(msg(MySQLArgs { port: "abc".into(), ..ok.clone() }.ensure_valid()), "invalid port");
+    assert_eq!(msg(MySQLArgs { database: String::new(), ..ok.clone() }.ensure_valid()), "database unspecified");
+    assert_eq!(msg(MySQLArgs { queue_dir: "rel".into(), ..ok.clone() }.ensure_valid()), "queueDir path should be absolute");
+    assert_eq!(msg(MySQLArgs { max_open_connections: -1, ..ok }.ensure_valid()), "maxOpenConnections cannot be less than zero");
     // With a DSN the discrete connection fields are not needed.
-    MySQLArgs { Enable: true, Table: "events".into(), DSN: "user:pw@tcp(db.test:3306)/events".into(), ..Default::default() }.Validate().unwrap();
-    assert_eq!(msg(MySQLArgs { Enable: true, Table: "events".into(), DSN: "no-database-part".into(), ..Default::default() }.Validate()), "invalid DSN: missing the slash separating the database name");
+    MySQLArgs { enable: true, table: "events".into(), dsn: "user:pw@tcp(db.test:3306)/events".into(), ..Default::default() }.ensure_valid().unwrap();
+    assert_eq!(msg(MySQLArgs { enable: true, table: "events".into(), dsn: "no-database-part".into(), ..Default::default() }.ensure_valid()), "invalid DSN: missing the slash separating the database name");
 }
 
 #[test]
 fn nats() {
-    let ok = NATSArgs { Enable: true, Address: host("nats.test:4222"), Subject: "s".into(), ..Default::default() };
-    ok.Validate().unwrap();
-    assert_eq!(msg(NATSArgs { Enable: true, Subject: "s".into(), ..Default::default() }.Validate()), "empty address");
-    assert_eq!(msg(NATSArgs { Subject: String::new(), ..ok.clone() }.Validate()), "empty subject");
+    let ok = NATSArgs { enable: true, address: host("nats.test:4222"), subject: "s".into(), ..Default::default() };
+    ok.ensure_valid().unwrap();
+    assert_eq!(msg(NATSArgs { enable: true, subject: "s".into(), ..Default::default() }.ensure_valid()), "empty address");
+    assert_eq!(msg(NATSArgs { subject: String::new(), ..ok.clone() }.ensure_valid()), "empty subject");
     let cert = "cert and key must be specified as a pair";
-    assert_eq!(msg(NATSArgs { ClientCert: "c".into(), ..ok.clone() }.Validate()), cert);
-    assert_eq!(msg(NATSArgs { ClientKey: "k".into(), ..ok.clone() }.Validate()), cert);
+    assert_eq!(msg(NATSArgs { client_cert: "c".into(), ..ok.clone() }.ensure_valid()), cert);
+    assert_eq!(msg(NATSArgs { client_key: "k".into(), ..ok.clone() }.ensure_valid()), cert);
     let user = "username and password must be specified as a pair";
-    assert_eq!(msg(NATSArgs { Username: "u".into(), ..ok.clone() }.Validate()), user);
-    assert_eq!(msg(NATSArgs { Password: "p".into(), ..ok.clone() }.Validate()), user);
+    assert_eq!(msg(NATSArgs { username: "u".into(), ..ok.clone() }.ensure_valid()), user);
+    assert_eq!(msg(NATSArgs { password: "p".into(), ..ok.clone() }.ensure_valid()), user);
     let mut streaming = ok.clone();
-    streaming.Streaming.Enable = true;
-    assert_eq!(msg(streaming.Validate()), "empty cluster id");
-    streaming.Streaming.ClusterID = "cluster".into();
-    streaming.Validate().unwrap();
-    assert_eq!(msg(NATSArgs { QueueDir: "rel".into(), ..ok }.Validate()), "queueDir path should be absolute");
+    streaming.streaming.enable = true;
+    assert_eq!(msg(streaming.ensure_valid()), "empty cluster id");
+    streaming.streaming.cluster_id = "cluster".into();
+    streaming.ensure_valid().unwrap();
+    assert_eq!(msg(NATSArgs { queue_dir: "rel".into(), ..ok }.ensure_valid()), "queueDir path should be absolute");
 }
 
 #[test]
 fn nsq() {
-    let ok = NSQArgs { Enable: true, NSQDAddress: host("nsqd.test:4150"), Topic: "t".into(), ..Default::default() };
-    ok.Validate().unwrap();
-    assert_eq!(msg(NSQArgs { Enable: true, Topic: "t".into(), ..Default::default() }.Validate()), "empty nsqdAddress");
-    assert_eq!(msg(NSQArgs { Topic: String::new(), ..ok.clone() }.Validate()), "empty topic");
-    assert_eq!(msg(NSQArgs { QueueDir: "rel".into(), ..ok }.Validate()), "queueDir path should be absolute");
+    let ok = NSQArgs { enable: true, nsqd_address: host("nsqd.test:4150"), topic: "t".into(), ..Default::default() };
+    ok.ensure_valid().unwrap();
+    assert_eq!(msg(NSQArgs { enable: true, topic: "t".into(), ..Default::default() }.ensure_valid()), "empty nsqdAddress");
+    assert_eq!(msg(NSQArgs { topic: String::new(), ..ok.clone() }.ensure_valid()), "empty topic");
+    assert_eq!(msg(NSQArgs { queue_dir: "rel".into(), ..ok }.ensure_valid()), "queueDir path should be absolute");
 }
 
 #[test]
 fn postgresql() {
-    let ok = PostgreSQLArgs { Enable: true, Table: "events".into(), Port: "5432".into(), Database: "db".into(), ..Default::default() };
-    ok.Validate().unwrap();
-    assert_eq!(msg(PostgreSQLArgs { Table: String::new(), ..ok.clone() }.Validate()), "empty table name");
-    assert_eq!(msg(PostgreSQLArgs { Format: "x".into(), ..ok.clone() }.Validate()), "unrecognized format value");
-    assert_eq!(msg(PostgreSQLArgs { Port: String::new(), ..ok.clone() }.Validate()), "unspecified port");
-    assert_eq!(msg(PostgreSQLArgs { Port: "x".into(), ..ok.clone() }.Validate()), "invalid port");
-    assert_eq!(msg(PostgreSQLArgs { Database: String::new(), ..ok.clone() }.Validate()), "database unspecified");
-    assert_eq!(msg(PostgreSQLArgs { QueueDir: "rel".into(), ..ok.clone() }.Validate()), "queueDir path should be absolute");
-    assert_eq!(msg(PostgreSQLArgs { MaxOpenConnections: -2, ..ok }.Validate()), "maxOpenConnections cannot be less than zero");
+    let ok = PostgreSQLArgs { enable: true, table: "events".into(), port: "5432".into(), database: "db".into(), ..Default::default() };
+    ok.ensure_valid().unwrap();
+    assert_eq!(msg(PostgreSQLArgs { table: String::new(), ..ok.clone() }.ensure_valid()), "empty table name");
+    assert_eq!(msg(PostgreSQLArgs { format: "x".into(), ..ok.clone() }.ensure_valid()), "unrecognized format value");
+    assert_eq!(msg(PostgreSQLArgs { port: String::new(), ..ok.clone() }.ensure_valid()), "unspecified port");
+    assert_eq!(msg(PostgreSQLArgs { port: "x".into(), ..ok.clone() }.ensure_valid()), "invalid port");
+    assert_eq!(msg(PostgreSQLArgs { database: String::new(), ..ok.clone() }.ensure_valid()), "database unspecified");
+    assert_eq!(msg(PostgreSQLArgs { queue_dir: "rel".into(), ..ok.clone() }.ensure_valid()), "queueDir path should be absolute");
+    assert_eq!(msg(PostgreSQLArgs { max_open_connections: -2, ..ok }.ensure_valid()), "maxOpenConnections cannot be less than zero");
     // A connection string replaces the discrete fields (it is not parsed before connecting).
-    PostgreSQLArgs { Enable: true, Table: "events".into(), ConnectionString: "host=db.test dbname=x".into(), ..Default::default() }.Validate().unwrap();
+    PostgreSQLArgs { enable: true, table: "events".into(), connection_string: "host=db.test dbname=x".into(), ..Default::default() }.ensure_valid().unwrap();
 }
 
 #[test]
 fn postgresql_table_names_are_checked_as_identifiers() {
     for good in ["events", "Events1", "_t", "t$1", "\"any text, with spaces\""] {
-        validatePsqlTableName(good).unwrap_or_else(|e| panic!("{good}: {e}"));
+        validate_psql_table_name(good).unwrap_or_else(|e| panic!("{good}: {e}"));
     }
     for bad in ["", "1events", "ev ents", "events;drop table x", "my_schema.events", "ev-ents", "\"\""] {
-        assert!(validatePsqlTableName(bad).is_err(), "{bad:?} must be rejected");
+        assert!(validate_psql_table_name(bad).is_err(), "{bad:?} must be rejected");
     }
-    assert_eq!(quoteConnParam("a'b\\c"), "'a\\'b\\\\c'", "single quotes and backslashes are escaped, the value is always quoted");
-    assert_eq!(quoteConnParam("plain"), "'plain'");
+    assert_eq!(quote_conn_param("a'b\\c"), "'a\\'b\\\\c'", "single quotes and backslashes are escaped, the value is always quoted");
+    assert_eq!(quote_conn_param("plain"), "'plain'");
 }
 
 #[test]
 fn redis() {
-    let ok = RedisArgs { Enable: true, Addr: host("redis.test:6379"), Key: "events".into(), ..Default::default() };
-    ok.Validate().unwrap();
-    assert_eq!(msg(RedisArgs { Key: String::new(), ..ok.clone() }.Validate()), "empty key");
-    assert_eq!(msg(RedisArgs { Format: "x".into(), ..ok.clone() }.Validate()), "unrecognized format");
+    let ok = RedisArgs { enable: true, addr: host("redis.test:6379"), key: "events".into(), ..Default::default() };
+    ok.ensure_valid().unwrap();
+    assert_eq!(msg(RedisArgs { key: String::new(), ..ok.clone() }.ensure_valid()), "empty key");
+    assert_eq!(msg(RedisArgs { format: "x".into(), ..ok.clone() }.ensure_valid()), "unrecognized format");
     for f in ["namespace", "access", "Namespace"] {
-        RedisArgs { Format: f.into(), ..ok.clone() }.Validate().unwrap_or_else(|e| panic!("{f}: {e}"));
+        RedisArgs { format: f.into(), ..ok.clone() }.ensure_valid().unwrap_or_else(|e| panic!("{f}: {e}"));
     }
-    assert_eq!(msg(RedisArgs { QueueDir: "rel".into(), ..ok }.Validate()), "queueDir path should be absolute");
+    assert_eq!(msg(RedisArgs { queue_dir: "rel".into(), ..ok }.ensure_valid()), "queueDir path should be absolute");
 }

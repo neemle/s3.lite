@@ -43,7 +43,7 @@ def load_map():
 
 
 def is_generic(name):
-    return not name.startswith(("global", "Global"))
+    return not name.startswith(("global", "Global", "GLOBAL_"))
 
 
 def eol_of(text):

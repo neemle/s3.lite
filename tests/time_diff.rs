@@ -24,7 +24,7 @@ fn json_times(v: &serde_json::Value, out: &mut Vec<(String, String)>) {
 fn default_object_info_and_file_info_are_go_zero() {
     use s3lite_types::cmd::{FileInfo, ObjectInfo};
     let oi = ObjectInfo::default();
-    assert!(oi.ModTime.is_zero() && oi.SuccessorModTime.is_zero() && oi.RestoreExpires.is_zero() && oi.Expires.is_zero());
+    assert!(oi.mod_time.is_zero() && oi.successor_mod_time.is_zero() && oi.restore_expires.is_zero() && oi.expires.is_zero());
     let mut times = Vec::new();
     json_times(&serde_json::to_value(&oi).unwrap(), &mut times);
     assert!(!times.is_empty());
@@ -32,35 +32,35 @@ fn default_object_info_and_file_info_are_go_zero() {
         assert_eq!(v, GO_ZERO_JSON, "ObjectInfo.{}", k);
     }
     let fi = FileInfo::default();
-    assert!(fi.ModTime.is_zero() && fi.SuccessorModTime.is_zero());
-    let b = hex::encode(fi.MarshalMsg(Vec::new()).unwrap());
+    assert!(fi.mod_time.is_zero() && fi.successor_mod_time.is_zero());
+    let b = hex::encode(fi.marshal_msg(Vec::new()).unwrap());
     assert!(b.contains(GO_ZERO_MSGP) && !b.contains(EPOCH_MSGP), "FileInfo zero msgp: {}", b);
     // a FileInfo that really is at the epoch keeps it
     let mut e = FileInfo::default();
-    e.ModTime = Timestamp::from_secs_nanos(0, 0);
-    let b = hex::encode(e.MarshalMsg(Vec::new()).unwrap());
+    e.mod_time = Timestamp::from_secs_nanos(0, 0);
+    let b = hex::encode(e.marshal_msg(Vec::new()).unwrap());
     assert!(b.contains(EPOCH_MSGP), "{}", b);
     let mut back = FileInfo::default();
-    back.UnmarshalMsg(&hex::decode(&b).unwrap()).unwrap();
-    assert!(!back.ModTime.is_zero());
-    assert_eq!(back.ModTime.unix(), 0);
+    back.unmarshal_msg(&hex::decode(&b).unwrap()).unwrap();
+    assert!(!back.mod_time.is_zero());
+    assert_eq!(back.mod_time.unix(), 0);
 }
 
 #[test]
 fn default_credentials_and_rebalance_info_are_go_zero() {
-    use s3lite_api::cmd::rebalanceInfo;
+    use s3lite_api::cmd::RebalanceInfo;
     use s3lite_api::domain::auth::auth::Credentials;
     let c = Credentials::default();
-    assert!(c.Expiration.is_zero());
+    assert!(c.expiration.is_zero());
     let mut times = Vec::new();
     json_times(&serde_json::to_value(&c).unwrap(), &mut times);
     assert_eq!(times, vec![("expiration".to_string(), GO_ZERO_JSON.to_string())]);
-    let r = rebalanceInfo::default();
-    assert!(r.StartTime.is_zero() && r.EndTime.is_zero());
+    let r = RebalanceInfo::default();
+    assert!(r.start_time.is_zero() && r.end_time.is_zero());
     let mut times = Vec::new();
     json_times(&serde_json::to_value(&r).unwrap(), &mut times);
     assert_eq!(times.len(), 2);
     assert!(times.iter().all(|(_, v)| v == GO_ZERO_JSON));
-    let b = hex::encode(r.MarshalMsg(Vec::new()).unwrap());
+    let b = hex::encode(r.marshal_msg(Vec::new()).unwrap());
     assert_eq!(b.matches(GO_ZERO_MSGP).count(), 2, "{}", b);
 }

@@ -5,7 +5,7 @@ use crate::prelude::*;
 /// DamerauLevenshteinDistance calculates distance between two strings using an algorithm
 /// described in https://en.wikipedia.org/wiki/Damerau%E2%80%93Levenshtein_distance
 /// (unrestricted variant, supporting transpositions).
-pub fn DamerauLevenshteinDistance(a: &str, b: &str) -> usize {
+pub fn damerau_levenshtein_distance(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
     if a.is_empty() || b.is_empty() {
@@ -14,7 +14,7 @@ pub fn DamerauLevenshteinDistance(a: &str, b: &str) -> usize {
     let (la, lb) = (a.len(), b.len());
     // da: last row where each char was seen in a
     let mut da: HashMap<char, usize> = HashMap::new();
-    let mut d = dlMatrix(la, lb);
+    let mut d = dl_matrix(la, lb);
     for i in 1..=la {
         let mut db = 0usize;
         for j in 1..=lb {
@@ -38,7 +38,7 @@ pub fn DamerauLevenshteinDistance(a: &str, b: &str) -> usize {
 }
 
 /// dlMatrix - the (la+2) x (lb+2) distance matrix with its borders initialised.
-fn dlMatrix(la: usize, lb: usize) -> Vec<Vec<usize>> {
+fn dl_matrix(la: usize, lb: usize) -> Vec<Vec<usize>> {
     let maxdist = la + lb;
     let mut d = vec![vec![0usize; lb + 2]; la + 2];
     d[0][0] = maxdist;

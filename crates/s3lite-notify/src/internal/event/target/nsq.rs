@@ -15,63 +15,63 @@ use std::path::Path;
 /// Largest response frame accepted from an nsqd (the answer to a PUB is "OK" or a short error text).
 pub const MAX_RESPONSE_FRAME: usize = 16 << 20;
 
-pub const NSQAddress: &str = "nsqd_address";
-pub const NSQTopic: &str = "topic";
+pub const NSQ_ADDRESS: &str = "nsqd_address";
+pub const NSQ_TOPIC: &str = "topic";
 pub const NSQTLS: &str = "tls";
-pub const NSQTLSSkipVerify: &str = "tls_skip_verify";
-pub const NSQQueueDir: &str = "queue_dir";
-pub const NSQQueueLimit: &str = "queue_limit";
+pub const NSQTLS_SKIP_VERIFY: &str = "tls_skip_verify";
+pub const NSQ_QUEUE_DIR: &str = "queue_dir";
+pub const NSQ_QUEUE_LIMIT: &str = "queue_limit";
 
-pub const EnvNSQEnable: &str = "S3LITE_NOTIFY_NSQ_ENABLE";
-pub const EnvNSQAddress: &str = "S3LITE_NOTIFY_NSQ_NSQD_ADDRESS";
-pub const EnvNSQTopic: &str = "S3LITE_NOTIFY_NSQ_TOPIC";
-pub const EnvNSQTLS: &str = "S3LITE_NOTIFY_NSQ_TLS";
-pub const EnvNSQTLSSkipVerify: &str = "S3LITE_NOTIFY_NSQ_TLS_SKIP_VERIFY";
-pub const EnvNSQQueueDir: &str = "S3LITE_NOTIFY_NSQ_QUEUE_DIR";
-pub const EnvNSQQueueLimit: &str = "S3LITE_NOTIFY_NSQ_QUEUE_LIMIT";
+pub const ENV_NSQ_ENABLE: &str = "S3LITE_NOTIFY_NSQ_ENABLE";
+pub const ENV_NSQ_ADDRESS: &str = "S3LITE_NOTIFY_NSQ_NSQD_ADDRESS";
+pub const ENV_NSQ_TOPIC: &str = "S3LITE_NOTIFY_NSQ_TOPIC";
+pub const ENV_NSQTLS: &str = "S3LITE_NOTIFY_NSQ_TLS";
+pub const ENV_NSQTLS_SKIP_VERIFY: &str = "S3LITE_NOTIFY_NSQ_TLS_SKIP_VERIFY";
+pub const ENV_NSQ_QUEUE_DIR: &str = "S3LITE_NOTIFY_NSQ_QUEUE_DIR";
+pub const ENV_NSQ_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_NSQ_QUEUE_LIMIT";
 
 // anonymous struct in Go: TLS struct {...} `json:"tls"`
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NSQArgsTLS {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "skipVerify")]
-    pub SkipVerify: bool,
+    pub skip_verify: bool,
 }
 
 // NSQArgs - NSQ target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NSQArgs {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "nsqdAddress")]
-    pub NSQDAddress: xnet::Host,
+    pub nsqd_address: xnet::Host,
     #[serde(rename = "topic")]
-    pub Topic: String,
+    pub topic: String,
     #[serde(rename = "tls")]
-    pub TLS: NSQArgsTLS,
+    pub tls: NSQArgsTLS,
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
     #[serde(rename = "queueLimit")]
-    pub QueueLimit: u64,
+    pub queue_limit: u64,
 }
 
 impl NSQArgs {
     // Validate NSQArgs fields
-    pub fn Validate(&self) -> Result<()> {
-        if !self.Enable {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.enable {
             return Ok(());
         }
 
-        if self.NSQDAddress.IsEmpty() {
+        if self.nsqd_address.is_blank() {
             return Err(anyhow!("empty nsqdAddress"));
         }
 
-        if self.Topic == "" {
+        if self.topic == "" {
             return Err(anyhow!("empty topic"));
         }
-        if self.QueueDir != ""
-            && !Path::new(&self.QueueDir).is_absolute() {
+        if self.queue_dir != ""
+            && !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
 
@@ -82,8 +82,8 @@ impl NSQArgs {
 // nsq.Config (the part used here)
 #[derive(Clone, Default)]
 pub struct NSQConfig {
-    pub TlsV1: bool,
-    pub TlsConfig_InsecureSkipVerify: bool, // TlsConfig: &tls.Config{InsecureSkipVerify: ...}
+    pub tls_v1: bool,
+    pub tls_config_insecure_skip_verify: bool, // TlsConfig: &tls.Config{InsecureSkipVerify: ...}
 }
 
 // nsq.Producer
@@ -99,7 +99,7 @@ pub struct NSQProducer {
 #[cfg(feature = "nsq")]
 impl NSQProducer {
     // nsq.NewProducer(addr, config)
-    pub fn NewProducer(addr: &str, config: &NSQConfig) -> Result<NSQProducer> {
+    pub fn new_producer(addr: &str, config: &NSQConfig) -> Result<NSQProducer> {
         Ok(NSQProducer { addr: addr.to_string(), config: config.clone(), conn: std::sync::Mutex::new(None) })
     }
 
@@ -117,7 +117,7 @@ impl NSQProducer {
 
     // Ping causes the Producer to connect to it's configured nsqd (if not already
     // connected) and send a `Nop` command, returning any error that might occur.
-    pub fn Ping(&self) -> Result<()> {
+    pub fn ping(&self) -> Result<()> {
         let mut g = self.conn.lock().unwrap();
         self.connect(&mut g)?;
         let r = g.as_mut().unwrap().write_all(b"NOP\n");
@@ -130,7 +130,7 @@ impl NSQProducer {
 
     // Publish synchronously publishes a message body to the specified topic, returning
     // an error if publish failed
-    pub fn Publish(&self, topic: &str, body: &[u8]) -> Result<()> {
+    pub fn publish(&self, topic: &str, body: &[u8]) -> Result<()> {
         let mut g = self.conn.lock().unwrap();
         self.connect(&mut g)?;
         let r = (|| -> std::io::Result<Result<()>> {
@@ -144,13 +144,13 @@ impl NSQProducer {
             let mut hdr = [0u8; 8];
             c.read_exact(&mut hdr)?;
             let size = u32::from_be_bytes(hdr[0..4].try_into().unwrap()) as usize;
-            let frameType = u32::from_be_bytes(hdr[4..8].try_into().unwrap());
+            let frame_type = u32::from_be_bytes(hdr[4..8].try_into().unwrap());
             // the frame size is the server's claim: bounded, and the buffer grows only as bytes arrive
             if size > MAX_RESPONSE_FRAME {
                 return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "nsq: response frame too large"));
             }
             let data = s3lite_rt::bounded::read_exact_vec(c, size.saturating_sub(4))?;
-            if frameType == 1 {
+            if frame_type == 1 {
                 return Ok(Err(anyhow!("E_{}", String::from_utf8_lossy(&data))));
             }
             Ok(Ok(()))
@@ -165,7 +165,7 @@ impl NSQProducer {
     }
 
     // Stop initiates a graceful stop of the Producer (permanent)
-    pub fn Stop(&self) {
+    pub fn stop(&self) {
         *self.conn.lock().unwrap() = None;
     }
 }
@@ -173,53 +173,53 @@ impl NSQProducer {
 // NSQTarget - NSQ target.
 #[cfg(feature = "nsq")]
 pub struct NSQTarget {
-    pub initOnce: once::Init,
+    pub init_once: once::Init,
 
     pub id: event::TargetID,
     pub args: NSQArgs,
     pub producer: std::sync::Mutex<Option<Arc<NSQProducer>>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub config: std::sync::Mutex<Option<NSQConfig>>,
-    pub loggerOnce: logger::LogOnce,
-    pub quitCh: tokio_util::sync::CancellationToken,
+    pub logger_once: logger::LogOnce,
+    pub quit_ch: tokio_util::sync::CancellationToken,
 }
 
 #[cfg(feature = "nsq")]
 impl NSQTarget {
     // ID - returns target ID.
-    pub fn ID(&self) -> event::TargetID {
+    pub fn id(&self) -> event::TargetID {
         self.id.clone()
     }
 
     // Name - returns the Name of the target.
-    pub fn Name(&self) -> String {
-        self.ID().String()
+    pub fn name(&self) -> String {
+        self.id().string()
     }
 
     // Store returns any underlying store if set.
-    pub fn Store(&self) -> Option<&dyn store::Store<event::Event>> {
+    pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
         self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
     }
 
     // IsActive - Return true if target is up and active
-    pub fn IsActive(&self) -> Result<bool> {
+    pub fn is_active(&self) -> Result<bool> {
         self.init()?;
-        self.isActive()
+        self.check_active()
     }
 
-    pub fn isActive(&self) -> Result<bool> {
+    pub fn check_active(&self) -> Result<bool> {
         let mut pg = self.producer.lock().unwrap();
         if pg.is_none() {
             let config = self.config.lock().unwrap().clone().unwrap_or_default();
-            let producer = NSQProducer::NewProducer(&self.args.NSQDAddress.String(), &config)?;
+            let producer = NSQProducer::new_producer(&self.args.nsqd_address.string(), &config)?;
             *pg = Some(Arc::new(producer));
         }
         let producer = pg.clone().unwrap();
         drop(pg);
 
-        if let Err(err) = producer.Ping() {
+        if let Err(err) = producer.ping() {
             // To treat "connection refused" errors as errNotConnected.
-            if xnet::IsConnRefusedErr(&err) {
+            if xnet::is_conn_refused_err(&err) {
                 return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
@@ -228,96 +228,96 @@ impl NSQTarget {
     }
 
     // Save - saves the events to the store which will be replayed when the nsq connection is active.
-    pub fn Save(&self, eventData: event::Event) -> Result<()> {
+    pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(st) = &self.store {
-            st.Put(eventData)?;
+            st.put(event_data)?;
             return Ok(());
         }
 
         self.init()?;
 
-        self.isActive()?;
-        self.send(eventData)
+        self.check_active()?;
+        self.send(event_data)
     }
 
     // send - sends an event to the NSQ.
-    pub fn send(&self, eventData: event::Event) -> Result<()> {
-        let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
-        let key = eventData.S3.Bucket.Name.clone() + "/" + &objectName;
+    pub fn send(&self, event_data: event::Event) -> Result<()> {
+        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
+        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
 
-        let data = serde_json::to_vec(&event::Log { EventName: eventData.EventName, Key: key, Records: vec![eventData] })?;
+        let data = serde_json::to_vec(&event::Log { event_name: event_data.event_name, key: key, records: vec![event_data] })?;
 
         let producer = self.producer.lock().unwrap().clone().unwrap();
-        producer.Publish(&self.args.Topic, &data)
+        producer.publish(&self.args.topic, &data)
     }
 
     // SendFromStore - reads an event from store and sends it to NSQ.
-    pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
+    pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         self.init()?;
 
-        self.isActive()?;
+        self.check_active()?;
 
-        let eventData = match self.store.as_ref().unwrap().Get(&key) {
+        let event_data = match self.store.as_ref().unwrap().get_value(&key) {
             Ok(v) => v,
-            Err(eErr) => {
+            Err(e_err) => {
                 // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
                 // Such events will not exist and wouldve been already been sent successfully.
-                if crate::pkg::os::IsNotExist(&eErr) {
+                if crate::pkg::os::is_not_exist(&e_err) {
                     return Ok(());
                 }
-                return Err(eErr);
+                return Err(e_err);
             }
         };
 
-        self.send(eventData)?;
+        self.send(event_data)?;
 
         // Delete the event from store.
-        self.store.as_ref().unwrap().Del(&key)
+        self.store.as_ref().unwrap().delete_key(&key)
     }
 
     // Close - closes underneath connections to NSQD server.
-    pub fn Close(&self) -> Result<()> {
-        let _ = self.quitCh.cancel(); // close(target.quitCh)
+    pub fn close(&self) -> Result<()> {
+        let _ = self.quit_ch.cancel(); // close(target.quitCh)
         if let Some(producer) = self.producer.lock().unwrap().as_ref() {
             // this blocks until complete:
-            producer.Stop();
+            producer.stop();
         }
         Ok(())
     }
 
     pub fn init(&self) -> Result<()> {
-        self.initOnce.Do(|| self.initNSQ())
+        self.init_once.execute(|| self.init_nsq())
     }
 
-    pub fn initNSQ(&self) -> Result<()> {
+    pub fn init_nsq(&self) -> Result<()> {
         let args = &self.args;
 
         let mut config = NSQConfig::default(); // nsq.NewConfig()
-        if args.TLS.Enable {
-            config.TlsV1 = true;
-            config.TlsConfig_InsecureSkipVerify = args.TLS.SkipVerify;
+        if args.tls.enable {
+            config.tls_v1 = true;
+            config.tls_config_insecure_skip_verify = args.tls.skip_verify;
         }
         *self.config.lock().unwrap() = Some(config.clone());
 
-        let producer = match NSQProducer::NewProducer(&args.NSQDAddress.String(), &config) {
+        let producer = match NSQProducer::new_producer(&args.nsqd_address.string(), &config) {
             Ok(p) => Arc::new(p),
             Err(err) => {
-                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
+                (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
                 return Err(err);
             }
         };
         *self.producer.lock().unwrap() = Some(producer.clone());
 
-        if let Err(err) = producer.Ping() {
+        if let Err(err) = producer.ping() {
             // To treat "connection refused" errors as errNotConnected.
-            if !xnet::IsConnRefusedErr(&err) && !xnet::IsConnResetErr(&err) {
-                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
+            if !xnet::is_conn_refused_err(&err) && !xnet::is_conn_reset_err(&err) {
+                (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
             }
-            producer.Stop();
+            producer.stop();
             return Err(err);
         }
 
-        let yes = self.isActive()?;
+        let yes = self.check_active()?;
         if !yes {
             return Err(store::StoreError::NotConnected.into());
         }
@@ -328,31 +328,31 @@ impl NSQTarget {
 
 // NewNSQTarget - creates new NSQ target.
 #[cfg(feature = "nsq")]
-pub fn NewNSQTarget(id: &str, args: NSQArgs, loggerOnce: logger::LogOnce) -> Result<Arc<NSQTarget>> {
-    let mut queueStore: Option<Arc<dyn store::Store<event::Event>>> = None;
-    if args.QueueDir != "" {
-        let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-nsq-", id));
-        let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-        if let Err(err) = qs.Open() {
+pub fn new_nsq_target(id: &str, args: NSQArgs, logger_once: logger::LogOnce) -> Result<Arc<NSQTarget>> {
+    let mut queue_store: Option<Arc<dyn store::Store<event::Event>>> = None;
+    if args.queue_dir != "" {
+        let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-nsq-", id));
+        let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
+        if let Err(err) = qs.open() {
             return Err(anyhow!("unable to initialize the queue store of NSQ `{id}`: {err}"));
         }
-        queueStore = Some(Arc::new(qs));
+        queue_store = Some(Arc::new(qs));
     }
 
-    let quitCh = tokio_util::sync::CancellationToken::new();
+    let quit_ch = tokio_util::sync::CancellationToken::new();
     let target = Arc::new(NSQTarget {
-        initOnce: Default::default(),
-        id: event::TargetID { ID: id.to_string(), Name: "nsq".to_string() },
+        init_once: Default::default(),
+        id: event::TargetID { id: id.to_string(), name: "nsq".to_string() },
         args,
         producer: std::sync::Mutex::new(None),
         config: std::sync::Mutex::new(None),
-        loggerOnce,
-        store: queueStore,
-        quitCh,
+        logger_once,
+        store: queue_store,
+        quit_ch,
     });
 
     if target.store.is_some() {
-        store::StreamItems(target.store.clone().unwrap(), target.clone(), target.quitCh.clone(), target.loggerOnce.clone());
+        store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());
     }
 
     Ok(target)
@@ -360,10 +360,10 @@ pub fn NewNSQTarget(id: &str, args: NSQArgs, loggerOnce: logger::LogOnce) -> Res
 
 #[cfg(feature = "nsq")]
 impl store::Target for NSQTarget {
-    fn Name(&self) -> String {
-        NSQTarget::Name(self)
+    fn name(&self) -> String {
+        NSQTarget::name(self)
     }
-    fn SendFromStore(&self, key: store::Key) -> Result<()> {
-        NSQTarget::SendFromStore(self, key)
+    fn send_from_store(&self, key: store::Key) -> Result<()> {
+        NSQTarget::send_from_store(self, key)
     }
 }

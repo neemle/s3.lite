@@ -7,36 +7,36 @@ use super::*;
 // An "invalid array index" compiler error signifies that the constant values have changed.
 // Re-run the stringer command to generate them again.
 const _: () = {
-    assert!(NoneAction.0 == 0);
-    assert!(DeleteAction.0 == 1);
-    assert!(DeleteVersionAction.0 == 2);
-    assert!(TransitionAction.0 == 3);
-    assert!(TransitionVersionAction.0 == 4);
-    assert!(DeleteRestoredAction.0 == 5);
-    assert!(DeleteRestoredVersionAction.0 == 6);
-    assert!(DeleteAllVersionsAction.0 == 7);
-    assert!(DelMarkerDeleteAllVersionsAction.0 == 8);
-    assert!(ActionCount.0 == 9);
+    assert!(NONE_ACTION.0 == 0);
+    assert!(DELETE_ACTION.0 == 1);
+    assert!(DELETE_VERSION_ACTION.0 == 2);
+    assert!(TRANSITION_ACTION.0 == 3);
+    assert!(TRANSITION_VERSION_ACTION.0 == 4);
+    assert!(DELETE_RESTORED_ACTION.0 == 5);
+    assert!(DELETE_RESTORED_VERSION_ACTION.0 == 6);
+    assert!(DELETE_ALL_VERSIONS_ACTION.0 == 7);
+    assert!(DEL_MARKER_DELETE_ALL_VERSIONS_ACTION.0 == 8);
+    assert!(ACTION_COUNT.0 == 9);
 };
 
-pub(crate) const _Action_name: &str = "NoneActionDeleteActionDeleteVersionActionTransitionActionTransitionVersionActionDeleteRestoredActionDeleteRestoredVersionActionDeleteAllVersionsActionDelMarkerDeleteAllVersionsActionActionCount";
+pub(crate) const _ACTION_NAME: &str = "NoneActionDeleteActionDeleteVersionActionTransitionActionTransitionVersionActionDeleteRestoredActionDeleteRestoredVersionActionDeleteAllVersionsActionDelMarkerDeleteAllVersionsActionActionCount";
 
-pub(crate) const _Action_index: [u8; 11] = [0, 10, 22, 41, 57, 80, 100, 127, 150, 182, 193];
+pub(crate) const _ACTION_INDEX: [u8; 11] = [0, 10, 22, 41, 57, 80, 100, 127, 150, 182, 193];
 
 impl Action {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let i = *self;
         let idx = (i.0 - 0) as i64;
-        if i.0 < 0 || idx >= (_Action_index.len() as i64) - 1 {
+        if i.0 < 0 || idx >= (_ACTION_INDEX.len() as i64) - 1 {
             return "Action(".to_string() + &(i.0 as i64).to_string() + ")";
         }
         let idx = idx as usize;
-        _Action_name[_Action_index[idx] as usize.._Action_index[idx + 1] as usize].to_string()
+        _ACTION_NAME[_ACTION_INDEX[idx] as usize.._ACTION_INDEX[idx + 1] as usize].to_string()
     }
 }
 
 impl std::fmt::Display for Action {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }

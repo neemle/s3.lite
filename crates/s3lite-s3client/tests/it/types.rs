@@ -8,7 +8,7 @@ fn first(h: &std::collections::HashMap<String, Vec<String>>, k: &str) -> Option<
 
 #[test]
 fn put_options_default_header_is_just_the_content_type() {
-    let h = PutObjectOptions::default().Header();
+    let h = PutObjectOptions::default().header();
     assert_eq!(h.len(), 1);
     assert_eq!(first(&h, "Content-Type").unwrap(), "application/octet-stream");
 }
@@ -17,9 +17,9 @@ fn put_options_default_header_is_just_the_content_type() {
 fn user_metadata_is_prefixed_unless_it_is_a_known_header() {
     let mut o = PutObjectOptions::default();
     for k in ["Color", "x-amz-meta-already", "X-Amz-Acl", "x-amz-grant-read", "X-Amz-Server-Side-Encryption", "x-amz-server-side-encryption-aws-kms-key-id", "x-amz-storage-class", "X-Minio-Internal", "content-type", "Cache-Control", "expires", "x-amz-tagging", "x-amz-metadata-directive", "x-amz-object-lock-mode", "x-amz-object-lock-retain-until-date", "x-amz-website-redirect-location", "Content-Disposition", "content-language", "content-encoding"] {
-        o.UserMetadata.insert(k.to_string(), "v".to_string());
+        o.user_metadata.insert(k.to_string(), "v".to_string());
     }
-    let h = o.Header();
+    let h = o.header();
     assert_eq!(first(&h, "X-Amz-Meta-Color").unwrap(), "v");
     for plain in ["x-amz-meta-already", "X-Amz-Acl", "x-amz-grant-read", "X-Amz-Server-Side-Encryption", "x-amz-storage-class", "X-Minio-Internal", "Cache-Control", "expires", "x-amz-tagging", "x-amz-metadata-directive", "Content-Disposition"] {
         assert!(h.contains_key(plain), "{plain} passes through unprefixed");
@@ -31,28 +31,28 @@ fn user_metadata_is_prefixed_unless_it_is_a_known_header() {
 
 #[test]
 fn url_helpers_handle_ports_and_ipv6() {
-    let u = URL { Scheme: "https".into(), Host: "[::1]:9000".into(), Path: "/p".into(), RawQuery: "a=b".into() };
-    assert_eq!((u.Hostname().as_str(), u.Port().as_str()), ("::1", "9000"));
-    assert_eq!(u.String(), "https://[::1]:9000/p?a=b");
-    let bare = URL { Host: "example.com".into(), ..Default::default() };
-    assert_eq!((bare.Hostname().as_str(), bare.Port().as_str()), ("example.com", ""));
-    assert_eq!(bare.String(), "example.com");
-    let ipv6_no_port = URL { Host: "[::1]".into(), ..Default::default() };
-    assert_eq!((ipv6_no_port.Hostname().as_str(), ipv6_no_port.Port().as_str()), ("::1", ""));
-    let odd = URL { Host: "host:abc".into(), ..Default::default() };
-    assert_eq!((odd.Hostname().as_str(), odd.Port().as_str()), ("host:abc", ""));
+    let u = URL { scheme: "https".into(), host: "[::1]:9000".into(), path: "/p".into(), raw_query: "a=b".into() };
+    assert_eq!((u.hostname().as_str(), u.port().as_str()), ("::1", "9000"));
+    assert_eq!(u.string(), "https://[::1]:9000/p?a=b");
+    let bare = URL { host: "example.com".into(), ..Default::default() };
+    assert_eq!((bare.hostname().as_str(), bare.port().as_str()), ("example.com", ""));
+    assert_eq!(bare.string(), "example.com");
+    let ipv6_no_port = URL { host: "[::1]".into(), ..Default::default() };
+    assert_eq!((ipv6_no_port.hostname().as_str(), ipv6_no_port.port().as_str()), ("::1", ""));
+    let odd = URL { host: "host:abc".into(), ..Default::default() };
+    assert_eq!((odd.hostname().as_str(), odd.port().as_str()), ("host:abc", ""));
     // unparsable urls convert to a placeholder instead of panicking
-    assert_eq!(URL { Host: "bad host".into(), Scheme: "http".into(), ..Default::default() }.to_std_url().host_str(), Some("invalid.invalid"));
+    assert_eq!(URL { host: "bad host".into(), scheme: "http".into(), ..Default::default() }.to_std_url().host_str(), Some("invalid.invalid"));
 }
 
 #[test]
 fn error_response_is_a_std_error() {
-    let e = ErrorResponse { Code: "C".into(), Message: "m".into(), ..Default::default() };
+    let e = ErrorResponse { code: "C".into(), message: "m".into(), ..Default::default() };
     let boxed: Box<dyn std::error::Error> = Box::new(e.clone());
     assert_eq!(boxed.to_string(), "m");
-    assert_eq!(e.Error(), "m");
+    assert_eq!(e.error(), "m");
     let from_xml: ErrorResponse = quick_xml::de::from_str("<Error><Code>X</Code><Message>y</Message><RequestId>r</RequestId><HostId>h</HostId><Region>g</Region></Error>").unwrap();
-    assert_eq!((from_xml.Code.as_str(), from_xml.RequestID.as_str(), from_xml.HostID.as_str(), from_xml.Region.as_str()), ("X", "r", "h", "g"));
+    assert_eq!((from_xml.code.as_str(), from_xml.request_id.as_str(), from_xml.host_id.as_str(), from_xml.region.as_str()), ("X", "r", "h", "g"));
 }
 
 #[test]
@@ -78,6 +78,6 @@ fn xml_helpers_parse_escape_and_navigate() {
 
 #[test]
 fn a_cleared_retention_mode_is_not_valid() {
-    assert!(!RetentionMode::default().IsValid());
-    assert!(!LegalHoldStatus::default().IsValid());
+    assert!(!RetentionMode::default().is_valid());
+    assert!(!LegalHoldStatus::default().is_valid());
 }

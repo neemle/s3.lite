@@ -18,18 +18,18 @@ use rand::seq::SliceRandom;
 use tokio::sync::mpsc;
 use super::*;
 
-impl erasureObjects {
+impl ErasureObjects {
     // healErasureSet lists and heals all objects in a specific erasure set
-    pub(crate) async fn healErasureSet(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<sharedHealingTracker>) -> Result<()> {
+    pub(crate) async fn heal_erasure_set(&self, ctx: &Ctx, buckets: &[String], tracker: Arc<SharedHealingTracker>) -> Result<()> {
         let er = self;
         let _heal = self.deps.heal;
         let ilm = self.deps.ilm;
         let app = self.deps.app;
-        let Some(bgSeq) = self
+        let Some(bg_seq) = self
             .deps
             .heal
             .background_heal_state
-            .getHealSequenceByToken(bgHealingUUID)
+            .get_heal_sequence_by_token(BG_HEALING_UUID)
             .0
         else {
             return Err(anyhow!(
@@ -37,38 +37,38 @@ impl erasureObjects {
             ));
         };
 
-        let scanMode = admin_types::HealNormalScan;
+        let scan_mode = admin_types::HEAL_NORMAL_SCAN;
 
         // Make sure to copy since `buckets slice`
         // is modified in place by tracker.
-        let healBuckets: Vec<String> = buckets.to_vec();
+        let heal_buckets: Vec<String> = buckets.to_vec();
 
-        let Some(objAPI) = self.deps.app.infra.object_layer() else {
+        let Some(obj_api) = self.deps.app.infra.object_layer() else {
             return Err(PeerError::ServerNotInitialized.into());
         };
-        let mut healInPool: Arc<dyn Fn(Ctx, String, String, String, admin_types::HealOpts) -> BoxFuture<'static, Result<admin_types::HealResultItem>> + Send + Sync> = {
+        let mut heal_in_pool: Arc<dyn Fn(Ctx, String, String, String, admin_types::HealOpts) -> BoxFuture<'static, Result<admin_types::HealResultItem>> + Send + Sync> = {
             let er2 = er.clone();
-            Arc::new(move |ctx, bucket, object, versionID, opts| {
+            Arc::new(move |ctx, bucket, object, version_id, opts| {
                 let er2 = er2.clone();
                 Box::pin(async move {
-                    let (res, err) = er2.HealObject(&ctx, &bucket, &object, &versionID, opts).await;
+                    let (res, err) = er2.heal_object(&ctx, &bucket, &object, &version_id, opts).await;
                     err.map_or(Ok(res), Err)
                 })
             })
         };
         // TODO(port): objAPI.(*erasureServerPools) type assertion
-        if let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>()
-            && !z.SinglePool() {
+        if let Some(z) = obj_api.as_any().downcast_ref::<ErasureServerPools>()
+            && !z.single_pool() {
                 // erasureServerPools is not Clone: keep the owning object layer handle and downcast per call.
-                let objAPI2 = objAPI.clone();
+                let obj_api2 = obj_api.clone();
                 let er2 = er.clone();
-                healInPool = Arc::new(move |ctx, bucket, object, versionID, opts| {
-                    let objAPI2 = objAPI2.clone();
+                heal_in_pool = Arc::new(move |ctx, bucket, object, version_id, opts| {
+                    let obj_api2 = obj_api2.clone();
                     let er2 = er2.clone();
                     Box::pin(async move {
-                        match objAPI2.as_any().downcast_ref::<erasureServerPools>() {
+                        match obj_api2.as_any().downcast_ref::<ErasureServerPools>() {
                             // only the success result is used here (as in Go, where the result of a failed heal is ignored)
-                            Some(z) => match z.healObjectInPool(&ctx, &er2, &bucket, &object, &versionID, opts).await {
+                            Some(z) => match z.heal_object_in_pool(&ctx, &er2, &bucket, &object, &version_id, opts).await {
                                 (_, Some(e)) => Err(e),
                                 (res, None) => Ok(res),
                             },
@@ -78,76 +78,76 @@ impl erasureObjects {
                 });
             }
 
-        let mut started = tracker.Started();
-        if started.is_zero() || started == *timeSentinel {
-            healingLogIf(ctx, &anyhow!("unexpected tracker healing start time found: {started:?}"), &[]);
+        let mut started = tracker.started();
+        if started.is_zero() || started == *TIME_SENTINEL {
+            healing_log_if(ctx, &anyhow!("unexpected tracker healing start time found: {started:?}"), &[]);
             started = Timestamp::default();
         }
 
         // Results channel / collector are set up below.clone(); the deferred cleanups run after the body.
-        let (results, mut resultsRx) = mpsc::channel::<healEntryResult>(1000);
+        let (results, mut results_rx) = mpsc::channel::<HealEntryResult>(1000);
         let mut quitting: Option<tokio::task::JoinHandle<()>> = None;
 
         // Body of the Go function; `return` inside the async block corresponds to Go `return`.
         let body: Result<()> = async {
-            for bucket in &healBuckets {
-                if let Err(err) = bgSeq.healBucket(objAPI.clone(), bucket, true).await {
+            for bucket in &heal_buckets {
+                if let Err(err) = bg_seq.heal_bucket(obj_api.clone(), bucket, true).await {
                     // Log bucket healing error if any, we shall retry again.
-                    healingLogIf(ctx, &err, &[]);
+                    healing_log_if(ctx, &err, &[]);
                 }
             }
 
-            let info = match tracker.disk().unwrap().DiskInfo(ctx, DiskInfoOptions::default()).await {
+            let info = match tracker.disk().unwrap().disk_info(ctx, DiskInfoOptions::default()).await {
                 Ok(info) => info,
                 Err(err) => return Err(anyhow!("unable to get disk information before healing it: {err}")),
             };
 
-            let mut numHealers: u64;
+            let mut num_healers: u64;
 
-            let numCores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) as u64;
-            if info.NRRequests > numCores {
-                numHealers = numCores / 4;
+            let num_cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) as u64;
+            if info.nr_requests > num_cores {
+                num_healers = num_cores / 4;
             } else {
-                numHealers = info.NRRequests / 4;
+                num_healers = info.nr_requests / 4;
             }
-            if numHealers < 4 {
-                numHealers = 4;
+            if num_healers < 4 {
+                num_healers = 4;
             }
             // allow overriding this value as well..
-            let v = self.deps.heal.heal_config.read().GetWorkers();
+            let v = self.deps.heal.heal_config.read().get_workers();
             if v > 0 {
-                numHealers = v as u64;
+                num_healers = v as u64;
             }
 
-            healingLogEvent(ctx, &format!("Healing drive '{}' - use {} parallel workers.", tracker.disk().unwrap().String(), numHealers), &[]);
+            healing_log_event(ctx, &format!("Healing drive '{}' - use {} parallel workers.", tracker.disk().unwrap().string(), num_healers), &[]);
 
-            let jt = Arc::new(workers::New(numHealers as usize)?);
+            let jt = Arc::new(workers::new(num_healers as usize)?);
 
-            let healEntryDone = |name: String| -> healEntryResult {
-                healEntryResult {
-                    entryDone: true,
+            let heal_entry_done = |name: String| -> HealEntryResult {
+                HealEntryResult {
+                    entry_done: true,
                     name: name,
                     ..Default::default()
                 }
             };
 
-            let healEntrySuccess = |sz: u64| -> healEntryResult {
-                healEntryResult {
+            let heal_entry_success = |sz: u64| -> HealEntryResult {
+                HealEntryResult {
                     bytes: sz,
                     success: true,
                     ..Default::default()
                 }
             };
 
-            let healEntryFailure = |sz: u64| -> healEntryResult {
-                healEntryResult {
+            let heal_entry_failure = |sz: u64| -> HealEntryResult {
+                HealEntryResult {
                     bytes: sz,
                     ..Default::default()
                 }
             };
 
-            let healEntrySkipped = |sz: u64| -> healEntryResult {
-                healEntryResult {
+            let heal_entry_skipped = |sz: u64| -> HealEntryResult {
+                HealEntryResult {
                     bytes: sz,
                     skipped: true,
                     ..Default::default()
@@ -159,50 +159,50 @@ impl erasureObjects {
                 let tracker = tracker.clone();
                 let ctx = ctx.clone();
                 quitting = Some(tokio::spawn(async move {
-                    while let Some(res) = resultsRx.recv().await {
-                        if res.entryDone {
-                            tracker.setObject(&res.name);
-                            if (Timestamp::now() - tracker.getLastUpdate()).to_std().unwrap_or_default() > Duration::from_secs(60) {
-                                healingLogIf(&ctx, tracker.update(&ctx).await.err().as_ref(), &[]);
+                    while let Some(res) = results_rx.recv().await {
+                        if res.entry_done {
+                            tracker.set_object(&res.name);
+                            if (Timestamp::now() - tracker.get_last_update()).to_std().unwrap_or_default() > Duration::from_secs(60) {
+                                healing_log_if(&ctx, tracker.update(&ctx).await.err().as_ref(), &[]);
                             }
                             continue;
                         }
 
-                        tracker.updateProgress(res.success, res.skipped, res.bytes);
+                        tracker.update_progress(res.success, res.skipped, res.bytes);
                     }
 
-                    healingLogIf(&ctx, tracker.update(&ctx).await.err().as_ref(), &[]);
+                    healing_log_if(&ctx, tracker.update(&ctx).await.err().as_ref(), &[]);
                 }));
             }
 
-            let retErr: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
+            let ret_err: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
 
             // Heal all buckets with all objects
-            for bucket in &healBuckets {
-                if tracker.isHealed(bucket) {
+            for bucket in &heal_buckets {
+                if tracker.is_healed(bucket) {
                     continue;
                 }
 
-                let mut forwardTo = String::new();
+                let mut forward_to = String::new();
                 // If we resume to the same bucket, forward to last known item.
-                let b = tracker.getBucket();
+                let b = tracker.get_bucket();
                 if &b == bucket {
-                    forwardTo = tracker.getObject();
+                    forward_to = tracker.get_object();
                 }
                 if !b.is_empty() {
                     // Reset to where last bucket ended if resuming.
                     tracker.resume();
                 }
-                tracker.setObject("");
-                tracker.setBucket(bucket);
+                tracker.set_object("");
+                tracker.set_bucket(bucket);
                 // Heal current bucket again in case if it is failed
                 // in the beginning of erasure set healing
-                if let Err(err) = bgSeq.healBucket(objAPI.clone(), bucket, true).await {
+                if let Err(err) = bg_seq.heal_bucket(obj_api.clone(), bucket, true).await {
                     // Set this such that when we return this function
                     // we let the caller retry this disk again for the
                     // buckets that failed healing.
-                    healingLogIf(ctx, &err, &[]);
-                    *retErr.lock() = Some(err);
+                    healing_log_if(ctx, &err, &[]);
+                    *ret_err.lock() = Some(err);
                     continue;
                 }
 
@@ -212,66 +212,66 @@ impl erasureObjects {
                 let mut rcfg: Option<Arc<replication::Config>> = None;
 
                 if !self.sys().is_meta_bucket(bucket) {
-                    match self.deps.buckets.bucket_versioning_sys.Get(bucket).await {
+                    match self.deps.buckets.bucket_versioning_sys.get_value(bucket).await {
                         Ok(v) => { vc = Some(Arc::new(v)); }
                         Err(err) => {
-                            healingLogIf(ctx, &err, &[]);
-                            *retErr.lock() = Some(err);
+                            healing_log_if(ctx, &err, &[]);
+                            *ret_err.lock() = Some(err);
                             continue;
                         }
                     }
                     // Check if the current bucket has a configured lifecycle policy
-                    match self.deps.ilm.lifecycle_sys.Get(bucket).await {
+                    match self.deps.ilm.lifecycle_sys.get_value(bucket).await {
                         Ok(l) => { lc = Some(Arc::new(l)); }
                         Err(err) => {
-                            if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bucket.clone(), ..Default::default() }) {
-                                healingLogIf(ctx, &err, &[]);
-                                *retErr.lock() = Some(err);
+                            if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { bucket: bucket.clone(), ..Default::default() }) {
+                                healing_log_if(ctx, &err, &[]);
+                                *ret_err.lock() = Some(err);
                                 continue;
                             }
                         }
                     }
                     // Check if bucket is object locked.
-                    match self.deps.buckets.bucket_object_lock_sys.Get(bucket).await {
+                    match self.deps.buckets.bucket_object_lock_sys.get_value(bucket).await {
                         Ok(r) => { lr = r; }
                         Err(err) => {
-                            healingLogIf(ctx, &err, &[]);
-                            *retErr.lock() = Some(err);
+                            healing_log_if(ctx, &err, &[]);
+                            *ret_err.lock() = Some(err);
                             continue;
                         }
                     }
-                    match getReplicationConfig(self.deps.buckets, ctx, bucket).await {
+                    match get_replication_config(self.deps.buckets, ctx, bucket).await {
                         Ok(r) => { rcfg = r.map(Arc::new); }
                         Err(err) => {
-                            healingLogIf(ctx, &err, &[]);
-                            *retErr.lock() = Some(err);
+                            healing_log_if(ctx, &err, &[]);
+                            *ret_err.lock() = Some(err);
                             continue;
                         }
                     }
                 }
 
-                if *serverDebugLog {
-                    console::Debugf(&(color::Green("healDrive:") + &format!(" healing bucket {} content on {} erasure set\n",
-                        bucket, units::ordinal((er.setIndex + 1) as i64))));
+                if *SERVER_DEBUG_LOG {
+                    console::debugf(&(color::green("healDrive:") + &format!(" healing bucket {} content on {} erasure set\n",
+                        bucket, units::ordinal((er.set_index + 1) as i64))));
                 }
 
-                let (mut disks, _, healing) = er.getOnlineDisksWithHealingAndInfo(true).await;
+                let (mut disks, _, healing) = er.get_online_disks_with_healing_and_info(true).await;
                 let healing = healing as usize;
                 if disks.len() == healing {
                     // All drives in this erasure set were reformatted for some reasons, abort healing and mark it as successful
-                    healingLogIf(ctx, &anyhow!("all drives are in healing state, aborting.."), &[]);
+                    healing_log_if(ctx, &anyhow!("all drives are in healing state, aborting.."), &[]);
                     return Ok(());
                 }
 
                 disks.truncate(disks.len() - healing); // healing drives are always at the end of the list
 
-                if disks.len() < er.setDriveCount / 2 {
-                    return Err(anyhow!("not enough drives (found={}, healing={}, total={}) are available to heal `{}`", disks.len(), healing, er.setDriveCount, tracker.disk().unwrap().String()));
+                if disks.len() < er.set_drive_count / 2 {
+                    return Err(anyhow!("not enough drives (found={}, healing={}, total={}) are available to heal `{}`", disks.len(), healing, er.set_drive_count, tracker.disk().unwrap().string()));
                 }
 
                 disks.shuffle(&mut rand::rng());
 
-                let filterLifecycle: Arc<dyn Fn(String, String, FileInfo) -> BoxFuture<'static, bool> + Send + Sync> = {
+                let filter_lifecycle: Arc<dyn Fn(String, String, FileInfo) -> BoxFuture<'static, bool> + Send + Sync> = {
                     let lc = lc.clone();
                     let vc = vc.clone();
                     let lr = lr.clone();
@@ -287,25 +287,25 @@ impl erasureObjects {
                             if lc.is_none() {
                                 return false;
                             }
-                            let versioned = vc.is_some() && vc.as_ref().unwrap().Versioned(&object);
-                            let objInfo = fi.ToObjectInfo(&app.cfg, &bucket, &object, versioned);
+                            let versioned = vc.is_some() && vc.as_ref().unwrap().versioned(&object);
+                            let obj_info = fi.to_object_info(&app.cfg, &bucket, &object, versioned);
 
-                            let evt = evalActionFromLifecycle(&ctx, (**lc.as_ref().unwrap()).clone(), lr, rcfg.as_deref(), objInfo.clone()).await;
-                            if evt.Action.DeleteRestored() { // if restored copy has expired,delete it synchronously
-                                if let Some(objLayer) = app.infra.object_layer() {
-                                    applyExpiryOnTransitionedObject(app, &ctx, objLayer, objInfo.clone(), newLifecycleAuditEvent(lcEventSrc_Heal, evt.clone())).await;
+                            let evt = eval_action_from_lifecycle(&ctx, (**lc.as_ref().unwrap()).clone(), lr, rcfg.as_deref(), obj_info.clone()).await;
+                            if evt.action.delete_restored() { // if restored copy has expired,delete it synchronously
+                                if let Some(obj_layer) = app.infra.object_layer() {
+                                    apply_expiry_on_transitioned_object(app, &ctx, obj_layer, obj_info.clone(), new_lifecycle_audit_event(LC_EVENT_SRC_HEAL, evt.clone())).await;
                                 }
                                 false
-                            } else if evt.Action.Delete() {
+                            } else if evt.action.delete() {
                                 // Enqueue the expiry, but heal the version: the expiry is
                                 // decided again under the object lock, with the versions in
                                 // all pools and the protection it reads then, and can be
                                 // refused. A skipped version would stay without this drive
                                 // for as long as it is refused. One that is deleted later
                                 // costs one heal.
-                                let expiryState = ilm.expiry_state.read().clone();
-                                if let Some(es) = expiryState {
-                                    es.enqueueByDays(objInfo.clone(), evt.clone(), lcEventSrc_Heal);
+                                let expiry_state = ilm.expiry_state.read().clone();
+                                if let Some(es) = expiry_state {
+                                    es.enqueue_by_days(obj_info.clone(), evt.clone(), LC_EVENT_SRC_HEAL);
                                 }
                                 false
                             } else {
@@ -315,24 +315,24 @@ impl erasureObjects {
                     })
                 };
 
-                let send: Arc<dyn Fn(healEntryResult) -> BoxFuture<'static, bool> + Send + Sync> = {
+                let send: Arc<dyn Fn(HealEntryResult) -> BoxFuture<'static, bool> + Send + Sync> = {
                     let ctx = ctx.clone();
                     let results = results.clone();
-                    let bgSeq = bgSeq.clone();
-                    Arc::new(move |result: healEntryResult| {
+                    let bg_seq = bg_seq.clone();
+                    Arc::new(move |result: HealEntryResult| {
                         let ctx = ctx.clone();
                         let results = results.clone();
-                        let bgSeq = bgSeq.clone();
+                        let bg_seq = bg_seq.clone();
                         Box::pin(async move {
                             tokio::select! {
                                 _ = ctx.cancelled() => {
-                                    if !contextCanceled(&ctx) {
-                                        healingLogIf(&ctx, ctx.err().map(anyhow::Error::from).as_ref(), &[]);
+                                    if !context_canceled(&ctx) {
+                                        healing_log_if(&ctx, ctx.err().map(anyhow::Error::from).as_ref(), &[]);
                                     }
                                     false
                                 }
                                 _ = results.send(result) => {
-                                    bgSeq.countScanned(admin_types::HealItemObject);
+                                    bg_seq.count_scanned(admin_types::HEAL_ITEM_OBJECT);
                                     true
                                 }
                             }
@@ -341,32 +341,32 @@ impl erasureObjects {
                 };
 
                 // Note: updates from healEntry to tracker must be sent on results channel.
-                let healEntry: Arc<dyn Fn(String, metaCacheEntry) -> BoxFuture<'static, ()> + Send + Sync> = {
+                let heal_entry: Arc<dyn Fn(String, MetaCacheEntry) -> BoxFuture<'static, ()> + Send + Sync> = {
                     let jt = jt.clone();
                     let ctx = ctx.clone();
-                    let healInPool = healInPool.clone();
-                    let bgSeq = bgSeq.clone();
+                    let heal_in_pool = heal_in_pool.clone();
+                    let bg_seq = bg_seq.clone();
                     let send = send.clone();
-                    let filterLifecycle = filterLifecycle.clone();
+                    let filter_lifecycle = filter_lifecycle.clone();
                     let tracker = tracker.clone();
                     let sys = self.sys().clone();
-                    Arc::new(move |bucket: String, mut entry: metaCacheEntry| {
+                    Arc::new(move |bucket: String, mut entry: MetaCacheEntry| {
                         let sys = sys.clone();
                         let jt = jt.clone();
                         let ctx = ctx.clone();
-                        let healInPool = healInPool.clone();
-                        let bgSeq = bgSeq.clone();
+                        let heal_in_pool = heal_in_pool.clone();
+                        let bg_seq = bg_seq.clone();
                         let send = send.clone();
-                        let filterLifecycle = filterLifecycle.clone();
+                        let filter_lifecycle = filter_lifecycle.clone();
                         let tracker = tracker.clone();
                         Box::pin(async move {
-                            let _give = scopeguard::guard(jt.clone(), |jt| jt.Give()); // defer jt.Give()
+                            let _give = scopeguard::guard(jt.clone(), |jt| jt.give()); // defer jt.Give()
 
                             if entry.name.is_empty() && entry.metadata.is_empty() {
                                 // ignore entries that don't have metadata.
                                 return;
                             }
-                            if entry.isDir() {
+                            if entry.is_dir() {
                                 // ignore healing entry.name's with `/` suffix.
                                 return;
                             }
@@ -375,52 +375,52 @@ impl erasureObjects {
                             // no need to heal them skip, only when bucket
                             // is '.minio.sys'
                             if bucket == sys.meta() {
-                                if wildcard::Match("buckets/*/.metacache/*", &entry.name) {
+                                if wildcard::match_("buckets/*/.metacache/*", &entry.name) {
                                     return;
                                 }
-                                if wildcard::Match("tmp/.trash/*", &entry.name) {
+                                if wildcard::match_("tmp/.trash/*", &entry.name) {
                                     return;
                                 }
-                                if wildcard::Match("multipart/*", &entry.name) {
+                                if wildcard::match_("multipart/*", &entry.name) {
                                     return;
                                 }
                             }
 
                             // erasureObjects layer needs object names to be encoded
-                            let encodedEntryName = encodeDirObject(&entry.name);
+                            let encoded_entry_name = encode_dir_object(&entry.name);
 
-                            let mut result: healEntryResult;
-                            let Ok(fivs) = entry.allFileInfoVersions(&bucket) else {
-                                match healInPool(
+                            let mut result: HealEntryResult;
+                            let Ok(fivs) = entry.all_file_info_versions(&bucket) else {
+                                match heal_in_pool(
                                     ctx.clone(),
                                     bucket.clone(),
-                                    encodedEntryName.clone(),
+                                    encoded_entry_name.clone(),
                                     String::new(),
                                     admin_types::HealOpts {
-                                        ScanMode: scanMode,
-                                        Remove: healDeleteDangling,
+                                        scan_mode: scan_mode,
+                                        remove: HEAL_DELETE_DANGLING,
                                         ..Default::default()
                                     },
                                 )
                                 .await
                                 {
                                     Err(err) => {
-                                        if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
+                                        if is_err_object_not_found(&err) || is_err_version_not_found(&err) {
                                             // queueing happens across namespace, ignore
                                             // objects that are not found.
                                             return;
                                         }
-                                        result = healEntryFailure(0);
-                                        bgSeq.countFailed(admin_types::HealItemObject);
-                                        healingLogIf(
+                                        result = heal_entry_failure(0);
+                                        bg_seq.count_failed(admin_types::HEAL_ITEM_OBJECT);
+                                        healing_log_if(
                                             &ctx,
                                             &anyhow!("unable to heal object {}/{}: {}", bucket, entry.name, err),
                                             &[],
                                         );
                                     }
                                     Ok(res) => {
-                                        bgSeq.countHealed(admin_types::HealItemObject);
-                                        result = healEntrySuccess(res.ObjectSize as u64);
+                                        bg_seq.count_healed(admin_types::HEAL_ITEM_OBJECT);
+                                        result = heal_entry_success(res.object_size as u64);
                                     }
                                 }
 
@@ -428,58 +428,58 @@ impl erasureObjects {
                                 return;
                             };
 
-                            let mut versionNotFound = 0;
-                            for version in &fivs.Versions {
+                            let mut version_not_found = 0;
+                            for version in &fivs.versions {
                                 // Ignore healing a version that is uploaded after the drive
                                 // healing started. filterLifecycle only schedules the ILM
                                 // action due for the version; it reports false for every
                                 // version, also one it expires.
-                                if (!started.is_zero() && version.ModTime > started) || filterLifecycle(bucket.clone(), version.Name.clone(), version.clone()).await {
-                                    versionNotFound += 1;
-                                    if !send(healEntrySkipped(version.Size as u64)).await {
+                                if (!started.is_zero() && version.mod_time > started) || filter_lifecycle(bucket.clone(), version.name.clone(), version.clone()).await {
+                                    version_not_found += 1;
+                                    if !send(heal_entry_skipped(version.size as u64)).await {
                                         return;
                                     }
                                     continue;
                                 }
 
                                 let mut err: Option<Error> = None;
-                                match healInPool(ctx.clone(), bucket.clone(), encodedEntryName.clone(),
-                                    version.VersionID.clone(), admin_types::HealOpts {
-                                        ScanMode: scanMode,
-                                        Remove: healDeleteDangling,
+                                match heal_in_pool(ctx.clone(), bucket.clone(), encoded_entry_name.clone(),
+                                    version.version_id.clone(), admin_types::HealOpts {
+                                        scan_mode: scan_mode,
+                                        remove: HEAL_DELETE_DANGLING,
                                         ..Default::default()
                                     }).await
                                 {
                                     Err(e) => {
-                                        if isErrObjectNotFound(&e) || isErrVersionNotFound(&e) {
+                                        if is_err_object_not_found(&e) || is_err_version_not_found(&e) {
                                             // queueing happens across namespace, ignore
                                             // objects that are not found.
-                                            versionNotFound += 1;
+                                            version_not_found += 1;
                                             continue;
                                         }
                                         err = Some(e);
                                     }
                                     Ok(res) => {
                                         // Look for the healing results
-                                        if res.After.Drives[tracker.DiskIndex() as usize].State != admin_types::DriveStateOk {
-                                            err = Some(anyhow!("unexpected after heal state: {}", res.After.Drives[tracker.DiskIndex() as usize].State));
+                                        if res.after.drives[tracker.disk_index() as usize].state != admin_types::DRIVE_STATE_OK {
+                                            err = Some(anyhow!("unexpected after heal state: {}", res.after.drives[tracker.disk_index() as usize].state));
                                         }
                                     }
                                 }
 
                                 if err.is_none() {
-                                    bgSeq.countHealed(admin_types::HealItemObject);
-                                    result = healEntrySuccess(version.Size as u64);
+                                    bg_seq.count_healed(admin_types::HEAL_ITEM_OBJECT);
+                                    result = heal_entry_success(version.size as u64);
                                 } else {
                                     let err = err.unwrap();
-                                    bgSeq.countFailed(admin_types::HealItemObject);
-                                    result = healEntryFailure(version.Size as u64);
-                                    if !version.VersionID.is_empty() {
-                                        healingLogIf(&ctx, &anyhow!("unable to heal object {}/{} (version-id={}): {}",
-                                            bucket, version.Name, version.VersionID, err), &[]);
+                                    bg_seq.count_failed(admin_types::HEAL_ITEM_OBJECT);
+                                    result = heal_entry_failure(version.size as u64);
+                                    if !version.version_id.is_empty() {
+                                        healing_log_if(&ctx, &anyhow!("unable to heal object {}/{} (version-id={}): {}",
+                                            bucket, version.name, version.version_id, err), &[]);
                                     } else {
-                                        healingLogIf(&ctx, &anyhow!("unable to heal object {}/{}: {}",
-                                            bucket, version.Name, err), &[]);
+                                        healing_log_if(&ctx, &anyhow!("unable to heal object {}/{}: {}",
+                                            bucket, version.name, err), &[]);
                                     }
                                 }
 
@@ -489,60 +489,60 @@ impl erasureObjects {
                             }
 
                             // All versions resulted in 'ObjectNotFound/VersionNotFound'
-                            if versionNotFound == fivs.Versions.len() {
+                            if version_not_found == fivs.versions.len() {
                                 return;
                             }
 
-                            send(healEntryDone(entry.name.clone())).await;
+                            send(heal_entry_done(entry.name.clone())).await;
 
                             // Wait and proceed if there are active requests
-                            waitForLowHTTPReq(app).await;
+                            wait_for_low_http_req(app).await;
                         }) as BoxFuture<'static, ()>
                     })
                 };
 
                 // How to resolve partial results.
-                let resolver = Arc::new(metadataResolutionParams {
-                    dirQuorum: 1,
-                    objQuorum: 1,
+                let resolver = Arc::new(MetadataResolutionParams {
+                    dir_quorum: 1,
+                    obj_quorum: 1,
                     bucket: bucket.clone(),
                     ..Default::default()
                 });
 
                 let ndisks = disks.len();
-                let listRes = listPathRaw(ctx, listPathRawOptions {
+                let list_res = list_path_raw(ctx, ListPathRawOptions {
                     disks: disks.clone(),
                     bucket: bucket.clone(),
                     recursive: true,
-                    forwardTo: forwardTo,
-                    minDisks: 1,
-                    reportNotFound: false,
+                    forward_to: forward_to,
+                    min_disks: 1,
+                    report_not_found: false,
                     agreed: Some({
                         let jt = jt.clone();
-                        let healEntry = healEntry.clone();
+                        let heal_entry = heal_entry.clone();
                         let bucket = bucket.clone();
-                        Box::new(move |entry: metaCacheEntry| {
+                        Box::new(move |entry: MetaCacheEntry| {
                             let jt = jt.clone();
-                            let healEntry = healEntry.clone();
+                            let heal_entry = heal_entry.clone();
                             let bucket = bucket.clone();
                             Box::pin(async move {
-                                jt.Take().await;
-                                tokio::spawn(healEntry(bucket, entry));
+                                jt.take().await;
+                                tokio::spawn(heal_entry(bucket, entry));
                             }) as BoxFuture<'static, ()>
                         })
                     }),
                     partial: Some({
                         let jt = jt.clone();
-                        let healEntry = healEntry.clone();
+                        let heal_entry = heal_entry.clone();
                         let bucket = bucket.clone();
                         let _resolver = resolver.clone();
-                        Box::new(move |entries: &mut metaCacheEntries, _: &[Option<Error>]| {
+                        Box::new(move |entries: &mut MetaCacheEntries, _: &[Option<Error>]| {
                             let jt = jt.clone();
-                            let healEntry = healEntry.clone();
+                            let heal_entry = heal_entry.clone();
                             let bucket = bucket.clone();
-                            let mut resolver = metadataResolutionParams {
-                                dirQuorum: 1,
-                                objQuorum: 1,
+                            let mut resolver = MetadataResolutionParams {
+                                dir_quorum: 1,
+                                obj_quorum: 1,
                                 bucket: bucket.clone(),
                                 ..Default::default()
                             };
@@ -552,37 +552,37 @@ impl erasureObjects {
                                 _ => {
                                     // check if we can get one entry at least
                                     // proceed to heal nonetheless.
-                                    entries.firstFound().0.unwrap().clone()
+                                    entries.first_found().0.unwrap().clone()
                                 }
                             };
                             Box::pin(async move {
-                                jt.Take().await;
-                                tokio::spawn(healEntry(bucket, entry.clone()));
+                                jt.take().await;
+                                tokio::spawn(heal_entry(bucket, entry.clone()));
                             }) as BoxFuture<'static, ()>
                         })
                     }),
                     finished: Some({
-                        let retErr = retErr.clone();
+                        let ret_err = ret_err.clone();
                         Box::new(move |errs: &[Option<Error>]| {
-                            let success = countErrs(errs, None);
+                            let success = count_errs(errs, None);
                             if success < ndisks / 2 + 1 {
-                                *retErr.lock() = Some(anyhow!("one or more errors reported during listing: {}", errs.iter().flatten().map(ToString::to_string).collect::<Vec<_>>().join("
+                                *ret_err.lock() = Some(anyhow!("one or more errors reported during listing: {}", errs.iter().flatten().map(ToString::to_string).collect::<Vec<_>>().join("
 ")));
                             }
                         })
                     }),
                     ..Default::default()
                 }).await;
-                jt.Wait().await; // synchronize all the concurrent heal jobs
-                if let Err(err) = listRes {
+                jt.wait().await; // synchronize all the concurrent heal jobs
+                if let Err(err) = list_res {
                     // Set this such that when we return this function
                     // we let the caller retry this disk again for the
                     // buckets it failed to list.
-                    *retErr.lock() = Some(err);
+                    *ret_err.lock() = Some(err);
                 }
 
-                if retErr.lock().is_some() {
-                    healingLogIf(ctx, &anyhow!("listing failed with: {} on bucket: {}", retErr.lock().as_ref().unwrap(), bucket), &[]);
+                if ret_err.lock().is_some() {
+                    healing_log_if(ctx, &anyhow!("listing failed with: {} on bucket: {}", ret_err.lock().as_ref().unwrap(), bucket), &[]);
                     continue;
                 }
 
@@ -590,18 +590,18 @@ impl erasureObjects {
                 if let Some(e) = ctx.err() {
                     return Err(e.into());
                 } else {
-                    tracker.bucketDone(bucket);
-                    healingLogIf(ctx, tracker.update(ctx).await.err().as_ref(), &[]);
+                    tracker.bucket_done(bucket);
+                    healing_log_if(ctx, tracker.update(ctx).await.err().as_ref(), &[]);
                 }
             }
-            if let Some(e) = retErr.lock().take() {
+            if let Some(e) = ret_err.lock().take() {
                 return Err(e);
             }
 
             // Last sanity check
-            let queuedBuckets = tracker.QueuedBuckets();
-            if !queuedBuckets.is_empty() {
-                return Err(anyhow!("not all buckets were healed: {queuedBuckets:?}"));
+            let queued_buckets = tracker.queued_buckets();
+            if !queued_buckets.is_empty() {
+                return Err(anyhow!("not all buckets were healed: {queued_buckets:?}"));
             }
 
             Ok(())
@@ -614,9 +614,9 @@ impl erasureObjects {
         }
 
         // Final tracer update before quitting
-        tracker.setObject("");
-        tracker.setBucket("");
-        healingLogIf(ctx, tracker.update(ctx).await.err().as_ref(), &[]);
+        tracker.set_object("");
+        tracker.set_bucket("");
+        healing_log_if(ctx, tracker.update(ctx).await.err().as_ref(), &[]);
 
         body
     }

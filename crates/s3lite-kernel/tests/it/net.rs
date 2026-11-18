@@ -9,26 +9,26 @@ fn err(e: impl std::error::Error + Send + Sync + 'static) -> anyhow::Error {
 
 #[test]
 fn parse_port_accepts_numbers_and_named_schemes() {
-    assert_eq!(ParsePort("0").unwrap(), Port(0));
-    assert_eq!(ParsePort("9000").unwrap(), Port(9000));
-    assert_eq!(ParsePort("65535").unwrap(), Port(65535));
-    assert_eq!(ParsePort("http").unwrap(), Port(80));
-    assert_eq!(ParsePort("https").unwrap(), Port(443));
+    assert_eq!(parse_port("0").unwrap(), Port(0));
+    assert_eq!(parse_port("9000").unwrap(), Port(9000));
+    assert_eq!(parse_port("65535").unwrap(), Port(65535));
+    assert_eq!(parse_port("http").unwrap(), Port(80));
+    assert_eq!(parse_port("https").unwrap(), Port(443));
 }
 
 #[test]
 fn parse_port_rejects_bad_values() {
-    assert_eq!(ParsePort("65536").unwrap_err().to_string(), "port must be between 0 to 65535");
-    assert_eq!(ParsePort("-1").unwrap_err().to_string(), "port must be between 0 to 65535");
+    assert_eq!(parse_port("65536").unwrap_err().to_string(), "port must be between 0 to 65535");
+    assert_eq!(parse_port("-1").unwrap_err().to_string(), "port must be between 0 to 65535");
     for bad in ["", "abc", "80a", "ftp", "1.5"] {
-        assert_eq!(ParsePort(bad).unwrap_err().to_string(), "invalid port number", "{bad:?}");
+        assert_eq!(parse_port(bad).unwrap_err().to_string(), "invalid port number", "{bad:?}");
     }
 }
 
 #[test]
 fn port_conversions_and_display() {
     let p = Port::from(8080);
-    assert_eq!(p.String(), "8080");
+    assert_eq!(p.string(), "8080");
     assert_eq!(format!("{p}"), "8080");
     assert_eq!(u16::from(p), 8080);
     assert!(p == 8080u16);
@@ -40,13 +40,13 @@ fn port_conversions_and_display() {
 
 #[test]
 fn split_host_port_cases() {
-    let ok = |s: &str| SplitHostPort(s).unwrap();
+    let ok = |s: &str| split_host_and_port(s).unwrap();
     assert_eq!(ok("host:80"), ("host".to_string(), "80".to_string()));
     assert_eq!(ok("host:"), ("host".to_string(), String::new()));
     assert_eq!(ok(":80"), (String::new(), "80".to_string()));
     assert_eq!(ok("[::1]:9000"), ("::1".to_string(), "9000".to_string()));
     assert_eq!(ok("[fe80::1%eth0]:1"), ("fe80::1%eth0".to_string(), "1".to_string()));
-    let bad = |s: &str| SplitHostPort(s).unwrap_err().to_string();
+    let bad = |s: &str| split_host_and_port(s).unwrap_err().to_string();
     assert_eq!(bad("host"), "address host: missing port in address");
     assert_eq!(bad("a:b:c"), "address a:b:c: too many colons in address");
     assert_eq!(bad("[::1"), "address [::1: missing ']' in address");
@@ -61,35 +61,35 @@ fn split_host_port_cases() {
 
 #[test]
 fn join_host_port_brackets_ipv6() {
-    assert_eq!(JoinHostPort("host", "80"), "host:80");
-    assert_eq!(JoinHostPort("::1", "80"), "[::1]:80");
-    assert_eq!(JoinHostPort("", "80"), ":80");
+    assert_eq!(join_host_and_port("host", "80"), "host:80");
+    assert_eq!(join_host_and_port("::1", "80"), "[::1]:80");
+    assert_eq!(join_host_and_port("", "80"), ":80");
 }
 
 // ---- Host ----
 
 #[test]
 fn parse_host_variants() {
-    let h = ParseHost("example.com").unwrap();
-    assert_eq!((h.Name.as_str(), h.Port, h.IsPortSet), ("example.com", Port(0), false));
-    assert_eq!(h.String(), "example.com");
-    let h = ParseHost("example.com:9000").unwrap();
-    assert_eq!((h.Port, h.IsPortSet), (Port(9000), true));
-    assert_eq!(h.String(), "example.com:9000");
-    assert_eq!(ParseHost("[::1]:80").unwrap().String(), "[::1]:80");
-    assert_eq!(ParseHost("[::1]").unwrap().Name, "::1");
-    assert_eq!(ParseHost("10.0.0.1").unwrap().Name, "10.0.0.1");
-    assert!(ParseHost("fe80::1%eth0").is_err(), "bare ipv6 has too many colons");
-    assert_eq!(ParseHost("[fe80::1%eth0]:7").unwrap().Name, "fe80::1%eth0");
-    assert_eq!(ParseHost("host.:80").unwrap().Name, "host.", "a trailing dot is a valid FQDN");
-    assert_eq!(ParseHost(":80").unwrap().Name, "");
-    assert!(ParseHost(":80").unwrap().IsEmpty());
-    assert!(!h.IsEmpty());
+    let h = parse_host("example.com").unwrap();
+    assert_eq!((h.name.as_str(), h.port, h.is_port_set), ("example.com", Port(0), false));
+    assert_eq!(h.string(), "example.com");
+    let h = parse_host("example.com:9000").unwrap();
+    assert_eq!((h.port, h.is_port_set), (Port(9000), true));
+    assert_eq!(h.string(), "example.com:9000");
+    assert_eq!(parse_host("[::1]:80").unwrap().string(), "[::1]:80");
+    assert_eq!(parse_host("[::1]").unwrap().name, "::1");
+    assert_eq!(parse_host("10.0.0.1").unwrap().name, "10.0.0.1");
+    assert!(parse_host("fe80::1%eth0").is_err(), "bare ipv6 has too many colons");
+    assert_eq!(parse_host("[fe80::1%eth0]:7").unwrap().name, "fe80::1%eth0");
+    assert_eq!(parse_host("host.:80").unwrap().name, "host.", "a trailing dot is a valid FQDN");
+    assert_eq!(parse_host(":80").unwrap().name, "");
+    assert!(parse_host(":80").unwrap().is_blank());
+    assert!(!h.is_blank());
 }
 
 #[test]
 fn parse_host_errors() {
-    let bad = |s: &str| ParseHost(s).unwrap_err().to_string();
+    let bad = |s: &str| parse_host(s).unwrap_err().to_string();
     assert_eq!(bad(""), "invalid argument");
     assert_eq!(bad("host:99999"), "port must be between 0 to 65535");
     assert_eq!(bad("host:xyz"), "invalid port number");
@@ -106,61 +106,61 @@ fn parse_host_errors() {
 
 #[test]
 fn must_parse_host_panics_with_the_parse_error() {
-    assert_eq!(s3lite_testkit::catch_panic(|| MustParseHost("bad_host")).unwrap_err(), "invalid hostname");
+    assert_eq!(s3lite_testkit::catch_panic(|| must_parse_host("bad_host")).unwrap_err(), "invalid hostname");
 }
 
 // ---- URL parsing and printing ----
 
 #[test]
 fn parse_url_fills_default_ports_and_cleans_the_path() {
-    let u = ParseURL("http://example.com/a/./b/../c").unwrap();
-    assert_eq!(u.Scheme, "http");
-    assert_eq!(u.Host, "example.com");
-    assert_eq!(u.Path, "/a/c");
-    assert_eq!(u.Hostname(), "example.com");
-    assert_eq!(u.Port(), "");
-    assert!(u.IsAbs());
-    assert_eq!(ParseURL("https://h:8443/x/").unwrap().Path, "/x/", "trailing slash is kept");
-    assert_eq!(ParseURL("https://h:8443/x/").unwrap().Port(), "8443");
-    assert_eq!(ParseGoURL("h:9000").unwrap().Opaque, "9000", "scheme:opaque form");
-    assert_eq!(ParseGoURL("//host/p").unwrap().Host, "host");
+    let u = parse_url("http://example.com/a/./b/../c").unwrap();
+    assert_eq!(u.scheme, "http");
+    assert_eq!(u.host, "example.com");
+    assert_eq!(u.path, "/a/c");
+    assert_eq!(u.hostname(), "example.com");
+    assert_eq!(u.port(), "");
+    assert!(u.is_abs());
+    assert_eq!(parse_url("https://h:8443/x/").unwrap().path, "/x/", "trailing slash is kept");
+    assert_eq!(parse_url("https://h:8443/x/").unwrap().port(), "8443");
+    assert_eq!(parse_go_url("h:9000").unwrap().opaque, "9000", "scheme:opaque form");
+    assert_eq!(parse_go_url("//host/p").unwrap().host, "host");
     // without a scheme there is no default port to fill in, and an empty port is invalid
-    assert_eq!(ParseURL("//host/p").unwrap_err().to_string(), "invalid port number");
-    assert_eq!(ParseURL("//host:9/p").unwrap().Host, "host:9");
-    assert_eq!(ParseURL("/rel/path/../x").unwrap().Path, "/rel/x");
-    assert!(!ParseURL("/rel").unwrap().IsAbs());
+    assert_eq!(parse_url("//host/p").unwrap_err().to_string(), "invalid port number");
+    assert_eq!(parse_url("//host:9/p").unwrap().host, "host:9");
+    assert_eq!(parse_url("/rel/path/../x").unwrap().path, "/rel/x");
+    assert!(!parse_url("/rel").unwrap().is_abs());
 }
 
 #[test]
 fn parse_url_userinfo_query_and_fragment() {
-    let u = ParseURL("https://user:p%40ss@example.com:8443/p?a=1&b=2&a=3#frag%20ment").unwrap();
-    let user = u.User.clone().unwrap();
-    assert_eq!(user.Username(), "user");
-    assert_eq!(user.Password(), ("p@ss".to_string(), true));
-    assert_eq!(u.Fragment, "frag ment");
-    assert_eq!(u.RawQuery, "a=1&b=2&a=3");
-    let q = u.Query();
+    let u = parse_url("https://user:p%40ss@example.com:8443/p?a=1&b=2&a=3#frag%20ment").unwrap();
+    let user = u.user.clone().unwrap();
+    assert_eq!(user.username(), "user");
+    assert_eq!(user.password(), ("p@ss".to_string(), true));
+    assert_eq!(u.fragment, "frag ment");
+    assert_eq!(u.raw_query, "a=1&b=2&a=3");
+    let q = u.query();
     assert_eq!(q["a"], vec!["1", "3"]);
     assert_eq!(q["b"], vec!["2"]);
-    assert_eq!(u.String(), "https://user:p%40ss@example.com:8443/p?a=1&b=2&a=3#frag%20ment");
+    assert_eq!(u.string(), "https://user:p%40ss@example.com:8443/p?a=1&b=2&a=3#frag%20ment");
     // user without password
-    let u = ParseURL("http://alice@host/").unwrap();
-    assert_eq!(u.User.clone().unwrap().Password(), (String::new(), false));
-    assert_eq!(u.User.unwrap().String(), "alice");
+    let u = parse_url("http://alice@host/").unwrap();
+    assert_eq!(u.user.clone().unwrap().password(), (String::new(), false));
+    assert_eq!(u.user.unwrap().string(), "alice");
 }
 
 #[test]
 fn string_drops_default_ports_only() {
-    assert_eq!(ParseURL("http://h:80/p").unwrap().String(), "http://h/p");
-    assert_eq!(ParseURL("https://h:443/p").unwrap().String(), "https://h/p");
-    assert_eq!(ParseURL("http://h:443/p").unwrap().String(), "http://h:443/p");
-    assert_eq!(ParseURL("https://h:80/p").unwrap().String(), "https://h:80/p");
-    assert_eq!(ParseURL("http://[::1]:81/p").unwrap().String(), "http://[::1]:81/p");
+    assert_eq!(parse_url("http://h:80/p").unwrap().string(), "http://h/p");
+    assert_eq!(parse_url("https://h:443/p").unwrap().string(), "https://h/p");
+    assert_eq!(parse_url("http://h:443/p").unwrap().string(), "http://h:443/p");
+    assert_eq!(parse_url("https://h:80/p").unwrap().string(), "https://h:80/p");
+    assert_eq!(parse_url("http://[::1]:81/p").unwrap().string(), "http://[::1]:81/p");
 }
 
 #[test]
 fn parse_url_errors() {
-    let bad = |s: &str| ParseURL(s).unwrap_err().to_string();
+    let bad = |s: &str| parse_url(s).unwrap_err().to_string();
     assert_eq!(bad("http://"), "scheme appears with empty host");
     assert_eq!(bad("http:///x"), "scheme appears with empty host");
     assert!(bad("http://bad_host/").contains("invalid hostname"));
@@ -177,95 +177,95 @@ fn parse_url_errors() {
 
 #[test]
 fn parse_go_url_is_the_raw_parser() {
-    let u = ParseGoURL("*").unwrap();
-    assert_eq!(u.Path, "*");
-    assert_eq!(u.EscapedPath(), "*");
-    let u = ParseGoURL("mailto:me@example.com").unwrap();
-    assert_eq!((u.Scheme.as_str(), u.Opaque.as_str()), ("mailto", "me@example.com"));
-    assert_eq!(u.String(), "mailto:me@example.com");
-    let u = ParseGoURL("http://h/p?").unwrap();
-    assert!(u.ForceQuery);
-    assert_eq!(u.RequestURI(), "/p?");
-    assert_eq!(u.String(), "http://h/p?");
-    let u = ParseGoURL("HTTP://H/p").unwrap();
-    assert_eq!(u.Scheme, "http", "schemes are lower-cased");
-    let u = ParseGoURL("file:/etc/hosts").unwrap();
-    assert!(u.OmitHost);
-    assert_eq!(u.Path, "/etc/hosts");
-    assert_eq!(u.String(), "file:/etc/hosts");
-    let u = ParseGoURL("file:///etc/hosts").unwrap();
-    assert!(!u.OmitHost);
-    assert_eq!(u.String(), "file:///etc/hosts");
-    let err = ParseGoURL("http://h/%zz").unwrap_err().to_string();
+    let u = parse_go_url("*").unwrap();
+    assert_eq!(u.path, "*");
+    assert_eq!(u.escaped_path(), "*");
+    let u = parse_go_url("mailto:me@example.com").unwrap();
+    assert_eq!((u.scheme.as_str(), u.opaque.as_str()), ("mailto", "me@example.com"));
+    assert_eq!(u.string(), "mailto:me@example.com");
+    let u = parse_go_url("http://h/p?").unwrap();
+    assert!(u.force_query);
+    assert_eq!(u.request_uri(), "/p?");
+    assert_eq!(u.string(), "http://h/p?");
+    let u = parse_go_url("HTTP://H/p").unwrap();
+    assert_eq!(u.scheme, "http", "schemes are lower-cased");
+    let u = parse_go_url("file:/etc/hosts").unwrap();
+    assert!(u.omit_host);
+    assert_eq!(u.path, "/etc/hosts");
+    assert_eq!(u.string(), "file:/etc/hosts");
+    let u = parse_go_url("file:///etc/hosts").unwrap();
+    assert!(!u.omit_host);
+    assert_eq!(u.string(), "file:///etc/hosts");
+    let err = parse_go_url("http://h/%zz").unwrap_err().to_string();
     assert!(err.starts_with("parse \"http://h/%zz\": "), "{err}");
-    let err = ParseGoURL("http://h/#%zz").unwrap_err().to_string();
+    let err = parse_go_url("http://h/#%zz").unwrap_err().to_string();
     assert!(err.starts_with("parse \"http://h/#%zz\": "), "{err}");
 }
 
 #[test]
 fn escaped_path_keeps_a_canonical_raw_path() {
-    let u = ParseGoURL("http://h/a%2Fb/c").unwrap();
-    assert_eq!(u.Path, "/a/b/c");
-    assert_eq!(u.RawPath, "/a%2Fb/c");
-    assert_eq!(u.EscapedPath(), "/a%2Fb/c");
+    let u = parse_go_url("http://h/a%2Fb/c").unwrap();
+    assert_eq!(u.path, "/a/b/c");
+    assert_eq!(u.raw_path, "/a%2Fb/c");
+    assert_eq!(u.escaped_path(), "/a%2Fb/c");
     let mut v = u;
-    v.RawPath = "/bogus".into();
-    assert_eq!(v.EscapedPath(), "/a/b/c", "a raw path that does not decode to Path is ignored");
-    v.RawPath = String::new();
-    v.Path = "/sp ace/é".into();
-    assert_eq!(v.EscapedPath(), "/sp%20ace/%C3%A9");
-    v.RawPath = "/sp%ZZace".into();
-    assert_eq!(v.EscapedPath(), "/sp%20ace/%C3%A9");
+    v.raw_path = "/bogus".into();
+    assert_eq!(v.escaped_path(), "/a/b/c", "a raw path that does not decode to Path is ignored");
+    v.raw_path = String::new();
+    v.path = "/sp ace/é".into();
+    assert_eq!(v.escaped_path(), "/sp%20ace/%C3%A9");
+    v.raw_path = "/sp%ZZace".into();
+    assert_eq!(v.escaped_path(), "/sp%20ace/%C3%A9");
 }
 
 #[test]
 fn request_uri_forms() {
     let mut u = URL::default();
-    assert_eq!(u.RequestURI(), "/");
-    u.Path = "/a b".into();
-    u.RawQuery = "x=1".into();
-    assert_eq!(u.RequestURI(), "/a%20b?x=1");
-    let mut o = URL { Scheme: "http".into(), Opaque: "//h/p".into(), ..Default::default() };
-    assert_eq!(o.RequestURI(), "http://h/p");
-    o.Opaque = "plain".into();
-    assert_eq!(o.RequestURI(), "plain");
+    assert_eq!(u.request_uri(), "/");
+    u.path = "/a b".into();
+    u.raw_query = "x=1".into();
+    assert_eq!(u.request_uri(), "/a%20b?x=1");
+    let mut o = URL { scheme: "http".into(), opaque: "//h/p".into(), ..Default::default() };
+    assert_eq!(o.request_uri(), "http://h/p");
+    o.opaque = "plain".into();
+    assert_eq!(o.request_uri(), "plain");
 }
 
 #[test]
 fn url_string_edge_cases() {
     let empty = URL::default();
-    assert!(empty.IsEmpty());
-    assert_eq!(empty.String(), "");
-    let rel = URL { Path: "a:b/c".into(), ..Default::default() };
-    assert_eq!(rel.String(), "./a:b/c", "a colon in the first segment needs a ./ prefix");
-    let nohost_path = URL { Scheme: "x".into(), Host: "h".into(), Path: "p".into(), ..Default::default() };
-    assert_eq!(nohost_path.String(), "x://h/p", "a relative path gets a slash after the host");
-    let user_only = URL { Scheme: "x".into(), User: Some(Userinfo { username: "u".into(), password: None }), Host: "h".into(), ..Default::default() };
-    assert_eq!(user_only.String(), "x://u@h");
-    let frag = URL { Path: "/p".into(), Fragment: "a b".into(), ..Default::default() };
-    assert_eq!(frag.String(), "/p#a%20b");
-    let frag_raw = URL { Path: "/p".into(), Fragment: "a/b".into(), RawFragment: "a%2Fb".into(), ..Default::default() };
-    assert_eq!(frag_raw.String(), "/p#a%2Fb");
-    let omit = URL { Scheme: "file".into(), Path: "/etc".into(), OmitHost: true, ..Default::default() };
-    assert_eq!(omit.String(), "file:/etc");
-    let host_esc = URL { Scheme: "x".into(), Host: "a b".into(), ..Default::default() };
-    assert_eq!(host_esc.String(), "x://a%20b");
+    assert!(empty.is_blank());
+    assert_eq!(empty.string(), "");
+    let rel = URL { path: "a:b/c".into(), ..Default::default() };
+    assert_eq!(rel.string(), "./a:b/c", "a colon in the first segment needs a ./ prefix");
+    let nohost_path = URL { scheme: "x".into(), host: "h".into(), path: "p".into(), ..Default::default() };
+    assert_eq!(nohost_path.string(), "x://h/p", "a relative path gets a slash after the host");
+    let user_only = URL { scheme: "x".into(), user: Some(Userinfo { username: "u".into(), password: None }), host: "h".into(), ..Default::default() };
+    assert_eq!(user_only.string(), "x://u@h");
+    let frag = URL { path: "/p".into(), fragment: "a b".into(), ..Default::default() };
+    assert_eq!(frag.string(), "/p#a%20b");
+    let frag_raw = URL { path: "/p".into(), fragment: "a/b".into(), raw_fragment: "a%2Fb".into(), ..Default::default() };
+    assert_eq!(frag_raw.string(), "/p#a%2Fb");
+    let omit = URL { scheme: "file".into(), path: "/etc".into(), omit_host: true, ..Default::default() };
+    assert_eq!(omit.string(), "file:/etc");
+    let host_esc = URL { scheme: "x".into(), host: "a b".into(), ..Default::default() };
+    assert_eq!(host_esc.string(), "x://a%20b");
     let pw = Userinfo { username: "a b".into(), password: Some("c:d".into()) };
-    assert_eq!(pw.String(), "a%20b:c%3Ad");
-    assert_eq!(pw.Username(), "a b");
+    assert_eq!(pw.string(), "a%20b:c%3Ad");
+    assert_eq!(pw.username(), "a b");
 }
 
 #[test]
 fn parse_query_semantics() {
-    let q = ParseQuery("a=1&b&c=%20x&a=2&&d=%zz&e=1;f=2&g+h=i+j");
+    let q = parse_query("a=1&b&c=%20x&a=2&&d=%zz&e=1;f=2&g+h=i+j");
     assert_eq!(q["a"], vec!["1", "2"]);
     assert_eq!(q["b"], vec![""]);
     assert_eq!(q["c"], vec![" x"]);
     assert!(!q.contains_key("d"), "undecodable pairs are skipped");
     assert!(!q.contains_key("e") && !q.contains_key("f"), "semicolons are rejected like Go does");
     assert_eq!(q["g h"], vec!["i j"]);
-    assert!(ParseQuery("").is_empty());
-    let bad_key = ParseQuery("%zz=1&ok=2");
+    assert!(parse_query("").is_empty());
+    let bad_key = parse_query("%zz=1&ok=2");
     assert_eq!(bad_key.len(), 1);
 }
 
@@ -277,23 +277,23 @@ fn io(kind: ErrorKind) -> anyhow::Error {
 
 #[test]
 fn conn_refused_detection() {
-    assert!(IsConnRefusedErr(&io(ErrorKind::ConnectionRefused)));
-    assert!(IsConnRefusedErr(&err(IoError::from_raw_os_error(111))));
-    assert!(IsConnRefusedErr(&anyhow::anyhow!("dial tcp: Connection Refused")));
-    assert!(IsConnRefusedErr(&anyhow::anyhow!("No connection could be made because the target machine actively refused it")));
-    assert!(IsConnRefusedErr(&io(ErrorKind::Other).context("wrapped").context("refused: connection refused")));
-    assert!(!IsConnRefusedErr(&io(ErrorKind::NotFound)));
-    assert!(!IsConnRefusedErr(&anyhow::anyhow!("something else")));
+    assert!(is_conn_refused_err(&io(ErrorKind::ConnectionRefused)));
+    assert!(is_conn_refused_err(&err(IoError::from_raw_os_error(111))));
+    assert!(is_conn_refused_err(&anyhow::anyhow!("dial tcp: Connection Refused")));
+    assert!(is_conn_refused_err(&anyhow::anyhow!("No connection could be made because the target machine actively refused it")));
+    assert!(is_conn_refused_err(&io(ErrorKind::Other).context("wrapped").context("refused: connection refused")));
+    assert!(!is_conn_refused_err(&io(ErrorKind::NotFound)));
+    assert!(!is_conn_refused_err(&anyhow::anyhow!("something else")));
 }
 
 #[test]
 fn conn_reset_detection() {
-    assert!(IsConnResetErr(&io(ErrorKind::ConnectionReset)));
-    assert!(IsConnResetErr(&err(IoError::from_raw_os_error(104))));
-    assert!(IsConnResetErr(&anyhow::anyhow!("read: connection reset by peer")));
-    assert!(IsConnResetErr(&anyhow::anyhow!("An existing connection was forcibly closed by the remote host")));
-    assert!(!IsConnResetErr(&io(ErrorKind::BrokenPipe)));
-    assert!(!IsConnResetErr(&anyhow::anyhow!("nope")));
+    assert!(is_conn_reset_err(&io(ErrorKind::ConnectionReset)));
+    assert!(is_conn_reset_err(&err(IoError::from_raw_os_error(104))));
+    assert!(is_conn_reset_err(&anyhow::anyhow!("read: connection reset by peer")));
+    assert!(is_conn_reset_err(&anyhow::anyhow!("An existing connection was forcibly closed by the remote host")));
+    assert!(!is_conn_reset_err(&io(ErrorKind::BrokenPipe)));
+    assert!(!is_conn_reset_err(&anyhow::anyhow!("nope")));
 }
 
 #[test]
@@ -309,35 +309,35 @@ fn network_down_classification_by_io_kind() {
         ErrorKind::NetworkUnreachable,
         ErrorKind::NetworkDown,
     ] {
-        assert!(IsNetworkOrHostDown(&io(k), false), "{k:?}");
-        assert!(IsNetworkOrHostDown(&io(k), true), "{k:?} counts as down even when timeouts are expected");
+        assert!(is_network_or_host_down(&io(k), false), "{k:?}");
+        assert!(is_network_or_host_down(&io(k), true), "{k:?} counts as down even when timeouts are expected");
     }
-    assert!(!IsNetworkOrHostDown(&io(ErrorKind::NotFound), false));
-    assert!(!IsNetworkOrHostDown(&io(ErrorKind::PermissionDenied), true));
+    assert!(!is_network_or_host_down(&io(ErrorKind::NotFound), false));
+    assert!(!is_network_or_host_down(&io(ErrorKind::PermissionDenied), true));
 }
 
 #[test]
 fn timeouts_depend_on_expect_timeouts() {
-    assert!(IsNetworkOrHostDown(&io(ErrorKind::TimedOut), false));
-    assert!(!IsNetworkOrHostDown(&io(ErrorKind::TimedOut), true));
+    assert!(is_network_or_host_down(&io(ErrorKind::TimedOut), false));
+    assert!(!is_network_or_host_down(&io(ErrorKind::TimedOut), true));
     // textual timeouts
-    assert!(IsNetworkOrHostDown(&anyhow::anyhow!("dial tcp: i/o timeout"), true), "an i/o timeout is a network failure either way");
-    assert!(IsNetworkOrHostDown(&anyhow::anyhow!("net/http: TLS handshake timeout"), true));
-    assert!(IsNetworkOrHostDown(&anyhow::anyhow!("operation timed out"), false));
-    assert!(!IsNetworkOrHostDown(&anyhow::anyhow!("operation timed out"), true));
-    assert!(!IsNetworkOrHostDown(&anyhow::anyhow!("context deadline exceeded"), true));
-    assert!(IsNetworkOrHostDown(&anyhow::anyhow!("context deadline exceeded"), false));
+    assert!(is_network_or_host_down(&anyhow::anyhow!("dial tcp: i/o timeout"), true), "an i/o timeout is a network failure either way");
+    assert!(is_network_or_host_down(&anyhow::anyhow!("net/http: TLS handshake timeout"), true));
+    assert!(is_network_or_host_down(&anyhow::anyhow!("operation timed out"), false));
+    assert!(!is_network_or_host_down(&anyhow::anyhow!("operation timed out"), true));
+    assert!(!is_network_or_host_down(&anyhow::anyhow!("context deadline exceeded"), true));
+    assert!(is_network_or_host_down(&anyhow::anyhow!("context deadline exceeded"), false));
     // an Elapsed error from tokio::time::timeout
     let rt = tokio::runtime::Builder::new_current_thread().enable_time().start_paused(true).build().unwrap();
     let elapsed = || rt.block_on(async { tokio::time::timeout(std::time::Duration::from_millis(1), std::future::pending::<()>()).await.unwrap_err() });
-    assert!(IsNetworkOrHostDown(&err(elapsed()), false));
-    assert!(!IsNetworkOrHostDown(&err(elapsed()), true));
+    assert!(is_network_or_host_down(&err(elapsed()), false));
+    assert!(!is_network_or_host_down(&err(elapsed()), true));
 }
 
 #[test]
 fn cancellation_is_never_a_network_failure() {
     for msg in ["context canceled", "operation canceled", "request canceled", "read: connection reset by peer: context canceled"] {
-        assert!(!IsNetworkOrHostDown(&anyhow::anyhow!(msg), false), "{msg}");
+        assert!(!is_network_or_host_down(&anyhow::anyhow!(msg), false), "{msg}");
     }
 }
 
@@ -359,69 +359,69 @@ fn network_down_by_message() {
         "connection refused",
         "connection reset by peer",
     ] {
-        assert!(IsNetworkOrHostDown(&anyhow::anyhow!(msg), false), "{msg}");
+        assert!(is_network_or_host_down(&anyhow::anyhow!(msg), false), "{msg}");
     }
-    assert!(!IsNetworkOrHostDown(&anyhow::anyhow!("permission denied"), false));
+    assert!(!is_network_or_host_down(&anyhow::anyhow!("permission denied"), false));
 }
 
 #[test]
 fn canonical_raw_paths_may_contain_sub_delimiters_and_must_not_contain_unencoded_specials() {
     // sub-delims and ':' are legal in an encoded path
-    let u = ParseGoURL("http://h/a%2Fb:c;d=e,f!g(h)*'$&+@").unwrap();
-    assert_eq!(u.Path, "/a/b:c;d=e,f!g(h)*'$&+@");
-    assert_eq!(u.RawPath, "/a%2Fb:c;d=e,f!g(h)*'$&+@");
-    assert_eq!(u.EscapedPath(), "/a%2Fb:c;d=e,f!g(h)*'$&+@");
+    let u = parse_go_url("http://h/a%2Fb:c;d=e,f!g(h)*'$&+@").unwrap();
+    assert_eq!(u.path, "/a/b:c;d=e,f!g(h)*'$&+@");
+    assert_eq!(u.raw_path, "/a%2Fb:c;d=e,f!g(h)*'$&+@");
+    assert_eq!(u.escaped_path(), "/a%2Fb:c;d=e,f!g(h)*'$&+@");
     // brackets are accepted in a raw path as well (the path itself is escaped when it is printed)
     let mut v = u;
-    v.Path = "/x[1]/y".into();
-    v.RawPath = "/x[1]/y".into();
-    assert_eq!(v.EscapedPath(), "/x[1]/y");
+    v.path = "/x[1]/y".into();
+    v.raw_path = "/x[1]/y".into();
+    assert_eq!(v.escaped_path(), "/x[1]/y");
     // a raw path with a character that must be escaped is ignored
-    v.RawPath = "/x y".into();
-    v.Path = "/x y".into();
-    assert_eq!(v.EscapedPath(), "/x%20y");
+    v.raw_path = "/x y".into();
+    v.path = "/x y".into();
+    assert_eq!(v.escaped_path(), "/x%20y");
 }
 
 #[test]
 fn bad_ports_after_a_bracketed_host_are_rejected() {
-    let e = ParseGoURL("http://[::1]x/").unwrap_err().to_string();
+    let e = parse_go_url("http://[::1]x/").unwrap_err().to_string();
     assert!(e.contains("invalid port \"x\" after host"), "{e}");
-    let e = ParseGoURL("http://[::1]:8a/").unwrap_err().to_string();
+    let e = parse_go_url("http://[::1]:8a/").unwrap_err().to_string();
     assert!(e.contains("invalid port \":8a\" after host"), "{e}");
-    assert_eq!(ParseGoURL("http://[::1]:80/").unwrap().Host, "[::1]:80");
+    assert_eq!(parse_go_url("http://[::1]:80/").unwrap().host, "[::1]:80");
     // an IPv6 zone is unescaped piecewise
-    assert_eq!(ParseGoURL("http://[fe80::1%25en0]:80/").unwrap().Host, "[fe80::1%en0]:80");
+    assert_eq!(parse_go_url("http://[fe80::1%25en0]:80/").unwrap().host, "[fe80::1%en0]:80");
 }
 
 #[test]
 fn raw_fragments_are_kept_when_the_escaping_is_not_canonical() {
-    let u = ParseGoURL("http://h/p#a%2Fb").unwrap();
-    assert_eq!(u.Fragment, "a/b");
-    assert_eq!(u.RawFragment, "a%2Fb");
-    assert_eq!(u.String(), "http://h/p#a%2Fb");
-    let plain = ParseGoURL("http://h/p#abc").unwrap();
-    assert_eq!(plain.RawFragment, "");
+    let u = parse_go_url("http://h/p#a%2Fb").unwrap();
+    assert_eq!(u.fragment, "a/b");
+    assert_eq!(u.raw_fragment, "a%2Fb");
+    assert_eq!(u.string(), "http://h/p#a%2Fb");
+    let plain = parse_go_url("http://h/p#abc").unwrap();
+    assert_eq!(plain.raw_fragment, "");
 }
 
 #[test]
 fn parent_references_are_cleaned_but_never_climb_above_a_relative_root() {
-    assert_eq!(ParseURL("../../x").unwrap().Path, "../../x");
-    assert_eq!(ParseURL("a/../../x").unwrap().Path, "../x");
-    assert_eq!(ParseURL("/../x").unwrap().Path, "/x");
-    assert_eq!(ParseURL("http://h/a/b/../../../c").unwrap().Path, "/c");
+    assert_eq!(parse_url("../../x").unwrap().path, "../../x");
+    assert_eq!(parse_url("a/../../x").unwrap().path, "../x");
+    assert_eq!(parse_url("/../x").unwrap().path, "/x");
+    assert_eq!(parse_url("http://h/a/b/../../../c").unwrap().path, "/c");
 }
 
 #[test]
 fn urls_with_only_a_scheme_or_only_userinfo_print_without_an_authority_marker() {
-    assert_eq!(URL { Scheme: "x".into(), ..Default::default() }.String(), "x:");
-    let user = URL { Scheme: "x".into(), User: Some(Userinfo { username: "u".into(), password: None }), ..Default::default() };
-    assert_eq!(user.String(), "x://u@");
+    assert_eq!(URL { scheme: "x".into(), ..Default::default() }.string(), "x:");
+    let user = URL { scheme: "x".into(), user: Some(Userinfo { username: "u".into(), password: None }), ..Default::default() };
+    assert_eq!(user.string(), "x://u@");
 }
 
 #[test]
 fn escape_errors_in_userinfo_and_ipv6_zones_are_reported() {
     for bad in ["http://%zz@h/", "http://u:%zz@h/", "http://[a%zz%25b]/", "http://[a%25%zz]/"] {
-        let e = ParseGoURL(bad).unwrap_err().to_string();
+        let e = parse_go_url(bad).unwrap_err().to_string();
         assert!(e.contains("invalid URL escape"), "{bad}: {e}");
     }
 }

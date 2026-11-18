@@ -16,4 +16,4 @@ pub use req_head::*;
 pub use auth_head::*;
 pub use auth_type::*;
 
-pub use authType::*;
+pub use AuthType::*;

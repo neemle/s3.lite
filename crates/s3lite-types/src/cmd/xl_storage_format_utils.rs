@@ -14,35 +14,35 @@ use xxhash_rust::xxh3;
 /// Only healing needs the free versions among the versions. Free versions are
 /// not versions of the object, and lifecycle evaluation, listings and data
 /// movement must not count them.
-pub fn getFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, inclFreeVersions: bool) -> Result<FileInfoVersions> {
-    let mut fivs = getAllFileInfoVersions(xlMetaBuf_, volume, path_, true)?;
+pub fn get_file_info_versions(xl_meta_buf_: &[u8], volume: &str, path_: &str, incl_free_versions: bool) -> Result<FileInfoVersions> {
+    let mut fivs = get_all_file_info_versions(xl_meta_buf_, volume, path_, true)?;
 
     // If inclFreeVersions is false, partition the versions in fivs.Versions
     // such that finally fivs.Versions has
     // all the non-free versions and fivs.FreeVersions has all the free
     // versions.
     let mut n: usize = 0;
-    for idx in 0..fivs.Versions.len() {
-        let fi = fivs.Versions[idx].clone();
+    for idx in 0..fivs.versions.len() {
+        let fi = fivs.versions[idx].clone();
         // filter our tier object delete marker
-        if fi.TierFreeVersion() {
-            if !inclFreeVersions {
-                fivs.FreeVersions.push(fi);
+        if fi.tier_free_version() {
+            if !incl_free_versions {
+                fivs.free_versions.push(fi);
             }
         } else {
-            if !inclFreeVersions {
-                fivs.Versions[n] = fi;
+            if !incl_free_versions {
+                fivs.versions[n] = fi;
             }
             n += 1;
         }
     }
-    if !inclFreeVersions {
-        fivs.Versions.truncate(n);
+    if !incl_free_versions {
+        fivs.versions.truncate(n);
         relink_non_free_versions(&mut fivs);
     }
     // Update numversions
-    for i in 0..fivs.Versions.len() {
-        fivs.Versions[i].NumVersions = n as isize;
+    for i in 0..fivs.versions.len() {
+        fivs.versions[i].num_versions = n as isize;
     }
     Ok(fivs)
 }
@@ -50,15 +50,15 @@ pub fn getFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, inclFre
 /// A free version is not a version of the object. The latest version, and the successor of each other version,
 /// is among the rest.
 fn relink_non_free_versions(fivs: &mut FileInfoVersions) {
-    for i in 0..fivs.Versions.len() {
-        fivs.Versions[i].IsLatest = i == 0;
-        fivs.Versions[i].SuccessorModTime = Default::default();
+    for i in 0..fivs.versions.len() {
+        fivs.versions[i].is_latest = i == 0;
+        fivs.versions[i].successor_mod_time = Default::default();
         if i > 0 {
-            fivs.Versions[i].SuccessorModTime = fivs.Versions[i - 1].ModTime.clone();
+            fivs.versions[i].successor_mod_time = fivs.versions[i - 1].mod_time.clone();
         }
     }
-    if !fivs.Versions.is_empty() {
-        fivs.LatestModTime = fivs.Versions[0].ModTime.clone();
+    if !fivs.versions.is_empty() {
+        fivs.latest_mod_time = fivs.versions[0].mod_time.clone();
     }
 }
 
@@ -67,112 +67,112 @@ fn relink_non_free_versions(fivs: &mut FileInfoVersions) {
 /// healing take it from there), it must not take the process down. Allocation sizes are bounded where the
 /// decoders read a count; this is the net for anything else (an unwrap on a missing variant, an index out of
 /// range).
-pub(crate) fn corruptGuard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+pub(crate) fn corrupt_guard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err(StorageError::FileCorrupt.into()))
 }
 
-pub fn getAllFileInfoVersions(xlMetaBuf_: &[u8], volume: &str, path_: &str, allParts: bool) -> Result<FileInfoVersions> {
-    corruptGuard(|| getAllFileInfoVersionsUnguarded(xlMetaBuf_, volume, path_, allParts))
+pub fn get_all_file_info_versions(xl_meta_buf_: &[u8], volume: &str, path_: &str, all_parts: bool) -> Result<FileInfoVersions> {
+    corrupt_guard(|| get_all_file_info_versions_unguarded(xl_meta_buf_, volume, path_, all_parts))
 }
 
-fn getAllFileInfoVersionsUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, allParts: bool) -> Result<FileInfoVersions> {
+fn get_all_file_info_versions_unguarded(xl_meta_buf_: &[u8], volume: &str, path_: &str, all_parts: bool) -> Result<FileInfoVersions> {
     let r: Result<Vec<FileInfo>>;
 
-    let (buf, _) = isIndexedMetaV2(xlMetaBuf_)?;
+    let (buf, _) = is_indexed_meta_v2(xl_meta_buf_)?;
     if let Some(buf) = buf {
-        r = buf.ListVersions(volume, path_, allParts);
+        r = buf.list_versions(volume, path_, all_parts);
     } else {
-        let mut xlMeta = xlMetaV2::default();
-        xlMeta.LoadOrConvert(xlMetaBuf_)?;
-        r = xlMeta.ListVersions(volume, path_, allParts);
+        let mut xl_meta = XlMetaV2::default();
+        xl_meta.load_or_convert(xl_meta_buf_)?;
+        r = xl_meta.list_versions(volume, path_, all_parts);
     }
     let mut versions = r?;
     if versions.len() == 0 {
         // This special case is needed to handle len(xlMeta.versions) == 0
         versions = vec![
             FileInfo {
-                Volume: volume.to_string(),
-                Name: path_.to_string(),
-                Deleted: true,
-                IsLatest: true,
-                ModTime: timeSentinel1970.clone(),
+                volume: volume.to_string(),
+                name: path_.to_string(),
+                deleted: true,
+                is_latest: true,
+                mod_time: TIME_SENTINEL1970.clone(),
                 ..Default::default()
             },
         ];
     }
 
     Ok(FileInfoVersions {
-        Volume: volume.to_string(),
-        Name: path_.to_string(),
-        LatestModTime: versions[0].ModTime.clone(),
-        Versions: versions,
+        volume: volume.to_string(),
+        name: path_.to_string(),
+        latest_mod_time: versions[0].mod_time.clone(),
+        versions: versions,
         ..Default::default()
     })
 }
 
 #[derive(Clone, Default)]
-pub struct fileInfoOpts {
-    pub InclFreeVersions: bool,
-    pub Data: bool,
+pub struct FileInfoOpts {
+    pub incl_free_versions: bool,
+    pub data: bool,
 }
 
-pub fn getFileInfo(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID: &str, opts: fileInfoOpts) -> Result<FileInfo> {
-    corruptGuard(|| getFileInfoUnguarded(xlMetaBuf_, volume, path_, versionID, opts))
+pub fn get_file_info(xl_meta_buf_: &[u8], volume: &str, path_: &str, version_id: &str, opts: FileInfoOpts) -> Result<FileInfo> {
+    corrupt_guard(|| get_file_info_unguarded(xl_meta_buf_, volume, path_, version_id, opts))
 }
 
-fn getFileInfoUnguarded(xlMetaBuf_: &[u8], volume: &str, path_: &str, versionID: &str, opts: fileInfoOpts) -> Result<FileInfo> {
-    let (buf, data) = isIndexedMetaV2(xlMetaBuf_)?;
-    let (mut fi, inData) = if let Some(buf) = buf {
-        (file_info_from_indexed(&buf, volume, path_, versionID)?, data)
+fn get_file_info_unguarded(xl_meta_buf_: &[u8], volume: &str, path_: &str, version_id: &str, opts: FileInfoOpts) -> Result<FileInfo> {
+    let (buf, data) = is_indexed_meta_v2(xl_meta_buf_)?;
+    let (mut fi, in_data) = if let Some(buf) = buf {
+        (file_info_from_indexed(&buf, volume, path_, version_id)?, data)
     } else {
-        let mut xlMeta = xlMetaV2::default();
-        xlMeta.LoadOrConvert(xlMetaBuf_)?;
-        if xlMeta.versions.len() == 0 {
+        let mut xl_meta = XlMetaV2::default();
+        xl_meta.load_or_convert(xl_meta_buf_)?;
+        if xl_meta.versions.len() == 0 {
             // This special case is needed to handle len(xlMeta.versions) == 0
-            return Ok(no_versions_file_info(volume, path_, versionID));
+            return Ok(no_versions_file_info(volume, path_, version_id));
         }
-        let req = FileInfoRequest { volume, path: path_, versionID, inclFreeVers: opts.InclFreeVersions, allParts: true };
-        let fi = xlMeta.ToFileInfoFor(&req)?;
-        (fi, xlMeta.data.clone())
+        let req = FileInfoRequest { volume, path: path_, version_id, incl_free_vers: opts.incl_free_versions, all_parts: true };
+        let fi = xl_meta.to_file_info_for(&req)?;
+        (fi, xl_meta.data.clone())
     };
-    if !opts.Data {
+    if !opts.data {
         return Ok(fi);
     }
-    let mut versionID = fi.VersionID.clone();
-    if versionID == "" {
-        versionID = nullVersionID.to_string();
+    let mut version_id = fi.version_id.clone();
+    if version_id == "" {
+        version_id = NULL_VERSION_ID.to_string();
     }
 
-    fi.Data = inData.find(&versionID).map(<[u8]>::to_vec);
-    if fi.Data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
+    fi.data = in_data.find(&version_id).map(<[u8]>::to_vec);
+    if fi.data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
         // PR #11758 used DataDir, preserve it
         // for users who might have used master
         // branch
-        fi.Data = inData.find(&fi.DataDir).map(<[u8]>::to_vec);
+        fi.data = in_data.find(&fi.data_dir).map(<[u8]>::to_vec);
     }
     Ok(fi)
 }
 
 /// The FileInfo of an object whose xl.meta holds no versions at all.
-fn no_versions_file_info(volume: &str, path_: &str, versionID: &str) -> FileInfo {
+fn no_versions_file_info(volume: &str, path_: &str, version_id: &str) -> FileInfo {
     FileInfo {
-        Volume: volume.to_string(),
-        Name: path_.to_string(),
-        VersionID: versionID.to_string(),
-        Deleted: true,
-        IsLatest: true,
-        ModTime: timeSentinel1970.clone(),
+        volume: volume.to_string(),
+        name: path_.to_string(),
+        version_id: version_id.to_string(),
+        deleted: true,
+        is_latest: true,
+        mod_time: TIME_SENTINEL1970.clone(),
         ..Default::default()
     }
 }
 
 /// Resolves the FileInfo of an indexed xl.meta buffer; an empty version list reads as a deleted object.
-fn file_info_from_indexed(buf: &xlMetaBuf, volume: &str, path_: &str, versionID: &str) -> Result<FileInfo> {
-    match buf.ToFileInfo(volume, path_, versionID, true) {
+fn file_info_from_indexed(buf: &XlMetaBuf, volume: &str, path_: &str, version_id: &str) -> Result<FileInfo> {
+    match buf.to_file_info(volume, path_, version_id, true) {
         Ok(f) => Ok(f),
         // This special case is needed to handle len(xlMeta.versions) == 0
         Err(err) if buf.0.len() != 0 && err.to_string() == StorageError::FileNotFound.to_string() => {
-            Ok(no_versions_file_info(volume, path_, versionID))
+            Ok(no_versions_file_info(volume, path_, version_id))
         }
         Err(err) => Err(err),
     }
@@ -180,24 +180,24 @@ fn file_info_from_indexed(buf: &xlMetaBuf, volume: &str, path_: &str, versionID:
 
 /// hashDeterministicString will return a deterministic hash for the map values.
 /// Trivial collisions are avoided, but this is by no means a strong hash.
-pub(crate) fn hashDeterministicString<'a>(m: impl IntoIterator<Item = (&'a String, &'a String)>) -> u64 {
+pub(crate) fn hash_deterministic_string<'a>(m: impl IntoIterator<Item = (&'a String, &'a String)>) -> u64 {
     // Seed (random)
     let mut crc: u64 = 0xc2b40bbac11a7295;
     // Xor each value to make order independent
     for (k, v) in m {
         // Separate key and value with an individual xor with a random number.
         // Add values of each, so they cannot be trivially collided.
-        crc ^= (xxh3::xxh3_64(&msgp::GoStringToBytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(&msgp::GoStringToBytes(v)) ^ 0x8da4c8da66194257);
+        crc ^= (xxh3::xxh3_64(&msgp::go_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(&msgp::go_string_to_bytes(v)) ^ 0x8da4c8da66194257);
     }
     crc
 }
 
 /// hashDeterministicBytes will return a deterministic (weak) hash for the map values.
 /// Trivial collisions are avoided, but this is by no means a strong hash.
-pub fn hashDeterministicBytes<'a>(m: impl IntoIterator<Item = (&'a String, &'a Vec<u8>)>) -> u64 {
+pub fn hash_deterministic_bytes<'a>(m: impl IntoIterator<Item = (&'a String, &'a Vec<u8>)>) -> u64 {
     let mut crc: u64 = 0x1bbc7e1dde654743;
     for (k, v) in m {
-        crc ^= (xxh3::xxh3_64(&msgp::GoStringToBytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(v) ^ 0x8da4c8da66194257);
+        crc ^= (xxh3::xxh3_64(&msgp::go_string_to_bytes(k)) ^ 0x4ee3bbaf7ab2506b).wrapping_add(xxh3::xxh3_64(v) ^ 0x8da4c8da66194257);
     }
     crc
 }

@@ -6,149 +6,149 @@ use crate::pkg::env;
 use s3lite_time::{parse_signed_duration, SignedDuration};
 
 // API sub-system constants
-pub(crate) const apiRequestsMax: &str = "requests_max";
-pub(crate) const apiClusterDeadline: &str = "cluster_deadline";
-pub(crate) const apiCorsAllowOrigin: &str = "cors_allow_origin";
-pub(crate) const apiRemoteTransportDeadline: &str = "remote_transport_deadline";
-pub(crate) const apiListQuorum: &str = "list_quorum";
-pub(crate) const apiReplicationPriority: &str = "replication_priority";
-pub(crate) const apiReplicationMaxWorkers: &str = "replication_max_workers";
-pub(crate) const apiReplicationMaxLWorkers: &str = "replication_max_lrg_workers";
+pub(crate) const API_REQUESTS_MAX: &str = "requests_max";
+pub(crate) const API_CLUSTER_DEADLINE: &str = "cluster_deadline";
+pub(crate) const API_CORS_ALLOW_ORIGIN: &str = "cors_allow_origin";
+pub(crate) const API_REMOTE_TRANSPORT_DEADLINE: &str = "remote_transport_deadline";
+pub(crate) const API_LIST_QUORUM: &str = "list_quorum";
+pub(crate) const API_REPLICATION_PRIORITY: &str = "replication_priority";
+pub(crate) const API_REPLICATION_MAX_WORKERS: &str = "replication_max_workers";
+pub(crate) const API_REPLICATION_MAX_L_WORKERS: &str = "replication_max_lrg_workers";
 
-pub(crate) const apiTransitionWorkers: &str = "transition_workers";
-pub(crate) const apiStaleUploadsCleanupInterval: &str = "stale_uploads_cleanup_interval";
-pub(crate) const apiStaleUploadsExpiry: &str = "stale_uploads_expiry";
-pub(crate) const apiMultipartListing: &str = "multipart_listing";
-pub(crate) const apiDeleteCleanupInterval: &str = "delete_cleanup_interval";
-pub(crate) const apiDisableODirect: &str = "disable_odirect";
-pub(crate) const apiODirect: &str = "odirect";
-pub(crate) const apiGzipObjects: &str = "gzip_objects";
-pub(crate) const apiRootAccess: &str = "root_access";
-pub(crate) const apiSyncEvents: &str = "sync_events";
-pub(crate) const apiObjectMaxVersions: &str = "object_max_versions";
+pub(crate) const API_TRANSITION_WORKERS: &str = "transition_workers";
+pub(crate) const API_STALE_UPLOADS_CLEANUP_INTERVAL: &str = "stale_uploads_cleanup_interval";
+pub(crate) const API_STALE_UPLOADS_EXPIRY: &str = "stale_uploads_expiry";
+pub(crate) const API_MULTIPART_LISTING: &str = "multipart_listing";
+pub(crate) const API_DELETE_CLEANUP_INTERVAL: &str = "delete_cleanup_interval";
+pub(crate) const API_DISABLE_O_DIRECT: &str = "disable_odirect";
+pub(crate) const API_O_DIRECT: &str = "odirect";
+pub(crate) const API_GZIP_OBJECTS: &str = "gzip_objects";
+pub(crate) const API_ROOT_ACCESS: &str = "root_access";
+pub(crate) const API_SYNC_EVENTS: &str = "sync_events";
+pub(crate) const API_OBJECT_MAX_VERSIONS: &str = "object_max_versions";
 
-pub(crate) const EnvAPIRequestsMax: &str = "S3LITE_API_REQUESTS_MAX";
-pub(crate) const EnvAPIClusterDeadline: &str = "S3LITE_API_CLUSTER_DEADLINE";
-pub(crate) const EnvAPICorsAllowOrigin: &str = "S3LITE_API_CORS_ALLOW_ORIGIN";
-pub(crate) const EnvAPIRemoteTransportDeadline: &str = "S3LITE_API_REMOTE_TRANSPORT_DEADLINE";
-pub(crate) const EnvAPITransitionWorkers: &str = "S3LITE_API_TRANSITION_WORKERS";
-pub(crate) const EnvAPIListQuorum: &str = "S3LITE_API_LIST_QUORUM";
-pub const EnvAPISecureCiphers: &str = "S3LITE_API_SECURE_CIPHERS"; // default config.EnableOn
-pub(crate) const EnvAPIReplicationPriority: &str = "S3LITE_API_REPLICATION_PRIORITY";
-pub(crate) const EnvAPIReplicationMaxWorkers: &str = "S3LITE_API_REPLICATION_MAX_WORKERS";
-pub(crate) const EnvAPIReplicationMaxLWorkers: &str = "S3LITE_API_REPLICATION_MAX_LRG_WORKERS";
+pub(crate) const ENV_API_REQUESTS_MAX: &str = "S3LITE_API_REQUESTS_MAX";
+pub(crate) const ENV_API_CLUSTER_DEADLINE: &str = "S3LITE_API_CLUSTER_DEADLINE";
+pub(crate) const ENV_API_CORS_ALLOW_ORIGIN: &str = "S3LITE_API_CORS_ALLOW_ORIGIN";
+pub(crate) const ENV_API_REMOTE_TRANSPORT_DEADLINE: &str = "S3LITE_API_REMOTE_TRANSPORT_DEADLINE";
+pub(crate) const ENV_API_TRANSITION_WORKERS: &str = "S3LITE_API_TRANSITION_WORKERS";
+pub(crate) const ENV_API_LIST_QUORUM: &str = "S3LITE_API_LIST_QUORUM";
+pub const ENV_API_SECURE_CIPHERS: &str = "S3LITE_API_SECURE_CIPHERS"; // default config.EnableOn
+pub(crate) const ENV_API_REPLICATION_PRIORITY: &str = "S3LITE_API_REPLICATION_PRIORITY";
+pub(crate) const ENV_API_REPLICATION_MAX_WORKERS: &str = "S3LITE_API_REPLICATION_MAX_WORKERS";
+pub(crate) const ENV_API_REPLICATION_MAX_L_WORKERS: &str = "S3LITE_API_REPLICATION_MAX_LRG_WORKERS";
 
-pub(crate) const EnvAPIStaleUploadsCleanupInterval: &str = "S3LITE_API_STALE_UPLOADS_CLEANUP_INTERVAL";
-pub(crate) const EnvAPIStaleUploadsExpiry: &str = "S3LITE_API_STALE_UPLOADS_EXPIRY";
-pub const EnvAPIMultipartListing: &str = "S3LITE_API_MULTIPART_LISTING"; // Retired; used only for a startup warning.
-pub(crate) const EnvAPIDeleteCleanupInterval: &str = "S3LITE_API_DELETE_CLEANUP_INTERVAL";
-pub(crate) const EnvDeleteCleanupInterval: &str = "S3LITE_DELETE_CLEANUP_INTERVAL";
-pub(crate) const EnvAPIODirect: &str = "S3LITE_API_ODIRECT";
-pub(crate) const EnvAPIDisableODirect: &str = "S3LITE_API_DISABLE_ODIRECT";
-pub(crate) const EnvAPIGzipObjects: &str = "S3LITE_API_GZIP_OBJECTS";
-pub const EnvAPIRootAccess: &str = "S3LITE_API_ROOT_ACCESS"; // default config.EnableOn
-pub(crate) const EnvAPISyncEvents: &str = "S3LITE_API_SYNC_EVENTS"; // default "off"
-pub(crate) const EnvAPIObjectMaxVersions: &str = "S3LITE_API_OBJECT_MAX_VERSIONS";
-pub(crate) const EnvAPIObjectMaxVersionsLegacy: &str = "_S3LITE_OBJECT_MAX_VERSIONS";
+pub(crate) const ENV_API_STALE_UPLOADS_CLEANUP_INTERVAL: &str = "S3LITE_API_STALE_UPLOADS_CLEANUP_INTERVAL";
+pub(crate) const ENV_API_STALE_UPLOADS_EXPIRY: &str = "S3LITE_API_STALE_UPLOADS_EXPIRY";
+pub const ENV_API_MULTIPART_LISTING: &str = "S3LITE_API_MULTIPART_LISTING"; // Retired; used only for a startup warning.
+pub(crate) const ENV_API_DELETE_CLEANUP_INTERVAL: &str = "S3LITE_API_DELETE_CLEANUP_INTERVAL";
+pub(crate) const ENV_DELETE_CLEANUP_INTERVAL: &str = "S3LITE_DELETE_CLEANUP_INTERVAL";
+pub(crate) const ENV_APIO_DIRECT: &str = "S3LITE_API_ODIRECT";
+pub(crate) const ENV_API_DISABLE_O_DIRECT: &str = "S3LITE_API_DISABLE_ODIRECT";
+pub(crate) const ENV_API_GZIP_OBJECTS: &str = "S3LITE_API_GZIP_OBJECTS";
+pub const ENV_API_ROOT_ACCESS: &str = "S3LITE_API_ROOT_ACCESS"; // default config.EnableOn
+pub(crate) const ENV_API_SYNC_EVENTS: &str = "S3LITE_API_SYNC_EVENTS"; // default "off"
+pub(crate) const ENV_API_OBJECT_MAX_VERSIONS: &str = "S3LITE_API_OBJECT_MAX_VERSIONS";
+pub(crate) const ENV_API_OBJECT_MAX_VERSIONS_LEGACY: &str = "_S3LITE_OBJECT_MAX_VERSIONS";
 
 // Deprecated key and ENVs
-pub(crate) const apiReadyDeadline: &str = "ready_deadline";
-pub(crate) const apiRequestsDeadline: &str = "requests_deadline";
-pub(crate) const apiReplicationWorkers: &str = "replication_workers";
-pub(crate) const apiReplicationFailedWorkers: &str = "replication_failed_workers";
+pub(crate) const API_READY_DEADLINE: &str = "ready_deadline";
+pub(crate) const API_REQUESTS_DEADLINE: &str = "requests_deadline";
+pub(crate) const API_REPLICATION_WORKERS: &str = "replication_workers";
+pub(crate) const API_REPLICATION_FAILED_WORKERS: &str = "replication_failed_workers";
 
 // DefaultKVS - default storage class config
-pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
+pub static DEFAULT_KVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
-            Key: apiRequestsMax.to_string(),
-            Value: "0".to_string(),
+            key: API_REQUESTS_MAX.to_string(),
+            value: "0".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiClusterDeadline.to_string(),
-            Value: "10s".to_string(),
+            key: API_CLUSTER_DEADLINE.to_string(),
+            value: "10s".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiCorsAllowOrigin.to_string(),
-            Value: "*".to_string(),
+            key: API_CORS_ALLOW_ORIGIN.to_string(),
+            value: "*".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiRemoteTransportDeadline.to_string(),
-            Value: "2h".to_string(),
+            key: API_REMOTE_TRANSPORT_DEADLINE.to_string(),
+            value: "2h".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiListQuorum.to_string(),
-            Value: "strict".to_string(),
+            key: API_LIST_QUORUM.to_string(),
+            value: "strict".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiReplicationPriority.to_string(),
-            Value: "auto".to_string(),
+            key: API_REPLICATION_PRIORITY.to_string(),
+            value: "auto".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiReplicationMaxWorkers.to_string(),
-            Value: "500".to_string(),
+            key: API_REPLICATION_MAX_WORKERS.to_string(),
+            value: "500".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiReplicationMaxLWorkers.to_string(),
-            Value: "10".to_string(),
+            key: API_REPLICATION_MAX_L_WORKERS.to_string(),
+            value: "10".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiTransitionWorkers.to_string(),
-            Value: "100".to_string(),
+            key: API_TRANSITION_WORKERS.to_string(),
+            value: "100".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiStaleUploadsCleanupInterval.to_string(),
-            Value: "6h".to_string(),
+            key: API_STALE_UPLOADS_CLEANUP_INTERVAL.to_string(),
+            value: "6h".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiStaleUploadsExpiry.to_string(),
-            Value: "24h".to_string(),
+            key: API_STALE_UPLOADS_EXPIRY.to_string(),
+            value: "24h".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiDeleteCleanupInterval.to_string(),
-            Value: "5m".to_string(),
+            key: API_DELETE_CLEANUP_INTERVAL.to_string(),
+            value: "5m".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiDisableODirect.to_string(),
-            Value: String::new(),
-            HiddenIfEmpty: true,
+            key: API_DISABLE_O_DIRECT.to_string(),
+            value: String::new(),
+            hidden_if_empty: true,
             ..Default::default()
         },
         config::KV {
-            Key: apiODirect.to_string(),
-            Value: config::EnableOn.to_string(),
+            key: API_O_DIRECT.to_string(),
+            value: config::ENABLE_ON.to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiGzipObjects.to_string(),
-            Value: config::EnableOff.to_string(),
+            key: API_GZIP_OBJECTS.to_string(),
+            value: config::ENABLE_OFF.to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiRootAccess.to_string(),
-            Value: config::EnableOn.to_string(),
+            key: API_ROOT_ACCESS.to_string(),
+            value: config::ENABLE_ON.to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiSyncEvents.to_string(),
-            Value: config::EnableOff.to_string(),
+            key: API_SYNC_EVENTS.to_string(),
+            value: config::ENABLE_OFF.to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: apiObjectMaxVersions.to_string(),
-            Value: "9223372036854775807".to_string(),
+            key: API_OBJECT_MAX_VERSIONS.to_string(),
+            value: "9223372036854775807".to_string(),
             ..Default::default()
         },
     ])
@@ -159,44 +159,44 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
 #[serde(default)]
 pub struct Config {
     #[serde(rename = "requests_max")]
-    pub RequestsMax: i64,
+    pub requests_max: i64,
     #[serde(rename = "cluster_deadline")]
-    pub ClusterDeadline: SignedDuration,
+    pub cluster_deadline: SignedDuration,
     #[serde(rename = "cors_allow_origin")]
-    pub CorsAllowOrigin: Vec<String>,
+    pub cors_allow_origin: Vec<String>,
     #[serde(rename = "remote_transport_deadline")]
-    pub RemoteTransportDeadline: SignedDuration,
+    pub remote_transport_deadline: SignedDuration,
     #[serde(rename = "list_quorum")]
-    pub ListQuorum: String,
+    pub list_quorum: String,
     #[serde(rename = "replication_priority")]
-    pub ReplicationPriority: String,
+    pub replication_priority: String,
     #[serde(rename = "replication_max_workers")]
-    pub ReplicationMaxWorkers: i64,
+    pub replication_max_workers: i64,
     #[serde(rename = "replication_max_lrg_workers")]
-    pub ReplicationMaxLWorkers: i64,
+    pub replication_max_l_workers: i64,
     #[serde(rename = "transition_workers")]
-    pub TransitionWorkers: i64,
+    pub transition_workers: i64,
     #[serde(rename = "stale_uploads_cleanup_interval")]
-    pub StaleUploadsCleanupInterval: SignedDuration,
+    pub stale_uploads_cleanup_interval: SignedDuration,
     #[serde(rename = "stale_uploads_expiry")]
-    pub StaleUploadsExpiry: SignedDuration,
+    pub stale_uploads_expiry: SignedDuration,
     #[serde(rename = "delete_cleanup_interval")]
-    pub DeleteCleanupInterval: SignedDuration,
+    pub delete_cleanup_interval: SignedDuration,
     #[serde(rename = "enable_odirect")]
-    pub EnableODirect: bool,
+    pub enable_o_direct: bool,
     #[serde(rename = "gzip_objects")]
-    pub GzipObjects: bool,
+    pub gzip_objects: bool,
     #[serde(rename = "root_access")]
-    pub RootAccess: bool,
+    pub root_access: bool,
     #[serde(rename = "sync_events")]
-    pub SyncEvents: bool,
+    pub sync_events: bool,
     #[serde(rename = "object_max_versions")]
-    pub ObjectMaxVersions: i64,
+    pub object_max_versions: i64,
 }
 
 impl Config {
     // UnmarshalJSON - Validate SS and RRS parity when unmarshalling JSON.
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         // type Alias Config; aux := &struct{ *Alias }{ Alias: (*Alias)(sCfg) }
         // TODO(port): Go decodes into the existing struct (unset fields keep their values); here unset fields take Default.
         *self = serde_json::from_slice::<Config>(data)?;
@@ -205,142 +205,142 @@ impl Config {
 }
 
 /// Keys that are tolerated in a stored config but no longer have an effect.
-const deprecatedKeys: &[&str] = &[
-    apiReadyDeadline,
-    apiRequestsDeadline,
+const DEPRECATED_KEYS: &[&str] = &[
+    API_READY_DEADLINE,
+    API_REQUESTS_DEADLINE,
     "extend_list_cache_life",
-    apiReplicationWorkers,
-    apiReplicationFailedWorkers,
+    API_REPLICATION_WORKERS,
+    API_REPLICATION_FAILED_WORKERS,
     "expiry_workers",
-    apiMultipartListing, // Tolerate the retired key without changing other API settings.
+    API_MULTIPART_LISTING, // Tolerate the retired key without changing other API settings.
 ];
 
 /// The value of an env var, else the KVS value of the key (its default when unset).
-fn envParam(kvs: &config::KVS, envName: &str, key: &str) -> String {
-    env::Get(envName, &kvs.GetWithDefault(key, &DefaultKVS))
+fn env_param(kvs: &config::KVS, env_name: &str, key: &str) -> String {
+    env::get_value(env_name, &kvs.get_with_default(key, &DEFAULT_KVS))
 }
 
 /// A signed duration from the env var or the KVS.
-fn envDuration(kvs: &config::KVS, envName: &str, key: &str) -> Result<SignedDuration> {
-    Ok(parse_signed_duration(&envParam(kvs, envName, key))?)
+fn env_duration(kvs: &config::KVS, env_name: &str, key: &str) -> Result<SignedDuration> {
+    Ok(parse_signed_duration(&env_param(kvs, env_name, key))?)
 }
 
 /// A whole number from the env var or the KVS.
-fn envInt(kvs: &config::KVS, envName: &str, key: &str) -> Result<i64> {
-    Ok(envParam(kvs, envName, key).parse::<i64>()?)
+fn env_int(kvs: &config::KVS, env_name: &str, key: &str) -> Result<i64> {
+    Ok(env_param(kvs, env_name, key).parse::<i64>()?)
 }
 
 // LookupConfig - lookup api config and override with valid environment settings if any.
-pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
+pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
     let kvs: config::KVS = kvs.clone();
-    let disableODirect = env::Get(EnvAPIDisableODirect, &kvs.Get(apiDisableODirect)) == config::EnableOn;
-    let enableODirect = env::Get(EnvAPIODirect, &kvs.Get(apiODirect)) == config::EnableOn;
-    let gzipObjects = env::Get(EnvAPIGzipObjects, &kvs.Get(apiGzipObjects)) == config::EnableOn;
-    let rootAccess = env::Get(EnvAPIRootAccess, &kvs.Get(apiRootAccess)) == config::EnableOn;
+    let disable_o_direct = env::get_value(ENV_API_DISABLE_O_DIRECT, &kvs.get_value(API_DISABLE_O_DIRECT)) == config::ENABLE_ON;
+    let enable_o_direct = env::get_value(ENV_APIO_DIRECT, &kvs.get_value(API_O_DIRECT)) == config::ENABLE_ON;
+    let gzip_objects = env::get_value(ENV_API_GZIP_OBJECTS, &kvs.get_value(API_GZIP_OBJECTS)) == config::ENABLE_ON;
+    let root_access = env::get_value(ENV_API_ROOT_ACCESS, &kvs.get_value(API_ROOT_ACCESS)) == config::ENABLE_ON;
 
     let mut cfg = Config {
-        EnableODirect: enableODirect || !disableODirect,
-        GzipObjects: gzipObjects,
-        RootAccess: rootAccess,
+        enable_o_direct: enable_o_direct || !disable_o_direct,
+        gzip_objects: gzip_objects,
+        root_access: root_access,
         ..Default::default()
     };
-    cfg.CorsAllowOrigin = lookupCorsAllowOrigin(&kvs)?;
+    cfg.cors_allow_origin = lookup_cors_allow_origin(&kvs)?;
 
-    config::CheckValidKeys(config::APISubSys, &kvs, &DefaultKVS, deprecatedKeys)?;
+    config::check_valid_keys(config::API_SUB_SYS, &kvs, &DEFAULT_KVS, DEPRECATED_KEYS)?;
 
-    applyLimits(&mut cfg, &kvs)?;
-    applyReplication(&mut cfg, &kvs)?;
-    applyCleanup(&mut cfg, &kvs)?;
-    cfg.SyncEvents = env::Get(EnvAPISyncEvents, &kvs.Get(apiSyncEvents)) == config::EnableOn;
-    cfg.ObjectMaxVersions = lookupObjectMaxVersions(&kvs)?;
+    apply_limits(&mut cfg, &kvs)?;
+    apply_replication(&mut cfg, &kvs)?;
+    apply_cleanup(&mut cfg, &kvs)?;
+    cfg.sync_events = env::get_value(ENV_API_SYNC_EVENTS, &kvs.get_value(API_SYNC_EVENTS)) == config::ENABLE_ON;
+    cfg.object_max_versions = lookup_object_max_versions(&kvs)?;
 
     Ok(cfg)
 }
 
 /// The allowed CORS origins: the listed ones, or `*` when none is set.
-fn lookupCorsAllowOrigin(kvs: &config::KVS) -> Result<Vec<String>> {
-    let corsList = env::Get(EnvAPICorsAllowOrigin, &kvs.Get(apiCorsAllowOrigin));
-    if corsList == "" {
+fn lookup_cors_allow_origin(kvs: &config::KVS) -> Result<Vec<String>> {
+    let cors_list = env::get_value(ENV_API_CORS_ALLOW_ORIGIN, &kvs.get_value(API_CORS_ALLOW_ORIGIN));
+    if cors_list == "" {
         return Ok(vec!["*".to_string()]); // defaults to '*'
     }
-    let corsAllowOrigin: Vec<String> = corsList.split(',').map(std::string::ToString::to_string).collect();
-    if corsAllowOrigin.iter().any(|s| s == "") {
+    let cors_allow_origin: Vec<String> = cors_list.split(',').map(std::string::ToString::to_string).collect();
+    if cors_allow_origin.iter().any(|s| s == "") {
         return Err(anyhow!("invalid cors value"));
     }
-    Ok(corsAllowOrigin)
+    Ok(cors_allow_origin)
 }
 
 /// Request limits, deadlines and the list quorum.
-fn applyLimits(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
+fn apply_limits(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
     // Check environment variables parameters
-    let requestsMax = envInt(kvs, EnvAPIRequestsMax, apiRequestsMax)?;
-    cfg.RequestsMax = requestsMax;
-    if requestsMax < 0 {
+    let requests_max = env_int(kvs, ENV_API_REQUESTS_MAX, API_REQUESTS_MAX)?;
+    cfg.requests_max = requests_max;
+    if requests_max < 0 {
         return Err(anyhow!("invalid API max requests value"));
     }
-    cfg.ClusterDeadline = envDuration(kvs, EnvAPIClusterDeadline, apiClusterDeadline)?;
-    cfg.RemoteTransportDeadline = envDuration(kvs, EnvAPIRemoteTransportDeadline, apiRemoteTransportDeadline)?;
+    cfg.cluster_deadline = env_duration(kvs, ENV_API_CLUSTER_DEADLINE, API_CLUSTER_DEADLINE)?;
+    cfg.remote_transport_deadline = env_duration(kvs, ENV_API_REMOTE_TRANSPORT_DEADLINE, API_REMOTE_TRANSPORT_DEADLINE)?;
 
-    let listQuorum = envParam(kvs, EnvAPIListQuorum, apiListQuorum);
-    if !matches!(listQuorum.as_str(), "strict" | "optimal" | "reduced" | "disk" | "auto") {
-        return Err(anyhow!("invalid value {} for list_quorum: will default to 'strict'", listQuorum));
+    let list_quorum = env_param(kvs, ENV_API_LIST_QUORUM, API_LIST_QUORUM);
+    if !matches!(list_quorum.as_str(), "strict" | "optimal" | "reduced" | "disk" | "auto") {
+        return Err(anyhow!("invalid value {} for list_quorum: will default to 'strict'", list_quorum));
     }
-    cfg.ListQuorum = listQuorum;
+    cfg.list_quorum = list_quorum;
     Ok(())
 }
 
 /// The replication priority, the replication worker counts and the transition workers.
-fn applyReplication(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
-    let replicationPriority = envParam(kvs, EnvAPIReplicationPriority, apiReplicationPriority);
-    if !matches!(replicationPriority.as_str(), "slow" | "fast" | "auto") {
-        return Err(anyhow!("invalid value {} for replication_priority", replicationPriority));
+fn apply_replication(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
+    let replication_priority = env_param(kvs, ENV_API_REPLICATION_PRIORITY, API_REPLICATION_PRIORITY);
+    if !matches!(replication_priority.as_str(), "slow" | "fast" | "auto") {
+        return Err(anyhow!("invalid value {} for replication_priority", replication_priority));
     }
-    cfg.ReplicationPriority = replicationPriority;
-    let replicationMaxWorkers = envInt(kvs, EnvAPIReplicationMaxWorkers, apiReplicationMaxWorkers)?;
-    if replicationMaxWorkers <= 0 || replicationMaxWorkers > 500 {
-        return Err(config::ErrInvalidReplicationWorkersValue(None)
-            .Msg("Number of replication workers should be between 1 and 500")
+    cfg.replication_priority = replication_priority;
+    let replication_max_workers = env_int(kvs, ENV_API_REPLICATION_MAX_WORKERS, API_REPLICATION_MAX_WORKERS)?;
+    if replication_max_workers <= 0 || replication_max_workers > 500 {
+        return Err(config::err_invalid_replication_workers_value(None)
+            .msg("Number of replication workers should be between 1 and 500")
             .into());
     }
-    cfg.ReplicationMaxWorkers = replicationMaxWorkers;
+    cfg.replication_max_workers = replication_max_workers;
 
-    let replicationMaxLWorkers = envInt(kvs, EnvAPIReplicationMaxLWorkers, apiReplicationMaxLWorkers)?;
-    if replicationMaxLWorkers <= 0 || replicationMaxLWorkers > 10 {
-        return Err(config::ErrInvalidReplicationWorkersValue(None)
-            .Msg("Number of replication workers for transfers >=128MiB should be between 1 and 10 per node")
+    let replication_max_l_workers = env_int(kvs, ENV_API_REPLICATION_MAX_L_WORKERS, API_REPLICATION_MAX_L_WORKERS)?;
+    if replication_max_l_workers <= 0 || replication_max_l_workers > 10 {
+        return Err(config::err_invalid_replication_workers_value(None)
+            .msg("Number of replication workers for transfers >=128MiB should be between 1 and 10 per node")
             .into());
     }
-    cfg.ReplicationMaxLWorkers = replicationMaxLWorkers;
+    cfg.replication_max_l_workers = replication_max_l_workers;
 
-    cfg.TransitionWorkers = envInt(kvs, EnvAPITransitionWorkers, apiTransitionWorkers)?;
+    cfg.transition_workers = env_int(kvs, ENV_API_TRANSITION_WORKERS, API_TRANSITION_WORKERS)?;
     Ok(())
 }
 
 /// The delete cleanup and stale upload cleanup intervals.
-fn applyCleanup(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
-    let mut v = env::Get(EnvAPIDeleteCleanupInterval, &kvs.Get(apiDeleteCleanupInterval));
+fn apply_cleanup(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
+    let mut v = env::get_value(ENV_API_DELETE_CLEANUP_INTERVAL, &kvs.get_value(API_DELETE_CLEANUP_INTERVAL));
     if v == "" {
-        v = env::Get(EnvDeleteCleanupInterval, &kvs.GetWithDefault(apiDeleteCleanupInterval, &DefaultKVS));
+        v = env::get_value(ENV_DELETE_CLEANUP_INTERVAL, &kvs.get_with_default(API_DELETE_CLEANUP_INTERVAL, &DEFAULT_KVS));
     }
-    cfg.DeleteCleanupInterval = parse_signed_duration(&v)?;
-    cfg.StaleUploadsCleanupInterval =
-        envDuration(kvs, EnvAPIStaleUploadsCleanupInterval, apiStaleUploadsCleanupInterval)?;
-    cfg.StaleUploadsExpiry = envDuration(kvs, EnvAPIStaleUploadsExpiry, apiStaleUploadsExpiry)?;
+    cfg.delete_cleanup_interval = parse_signed_duration(&v)?;
+    cfg.stale_uploads_cleanup_interval =
+        env_duration(kvs, ENV_API_STALE_UPLOADS_CLEANUP_INTERVAL, API_STALE_UPLOADS_CLEANUP_INTERVAL)?;
+    cfg.stale_uploads_expiry = env_duration(kvs, ENV_API_STALE_UPLOADS_EXPIRY, API_STALE_UPLOADS_EXPIRY)?;
     Ok(())
 }
 
 /// The maximum number of versions per object (unlimited when unset).
-fn lookupObjectMaxVersions(kvs: &config::KVS) -> Result<i64> {
-    let mut maxVerStr = env::Get(EnvAPIObjectMaxVersions, "");
-    if maxVerStr == "" {
-        maxVerStr = env::Get(EnvAPIObjectMaxVersionsLegacy, &kvs.Get(apiObjectMaxVersions));
+fn lookup_object_max_versions(kvs: &config::KVS) -> Result<i64> {
+    let mut max_ver_str = env::get_value(ENV_API_OBJECT_MAX_VERSIONS, "");
+    if max_ver_str == "" {
+        max_ver_str = env::get_value(ENV_API_OBJECT_MAX_VERSIONS_LEGACY, &kvs.get_value(API_OBJECT_MAX_VERSIONS));
     }
-    if maxVerStr == "" {
+    if max_ver_str == "" {
         return Ok(i64::MAX);
     }
-    let maxVersions: i64 = maxVerStr.parse::<i64>()?;
-    if maxVersions <= 0 {
-        return Err(anyhow!("invalid object max versions value: {}", maxVersions));
+    let max_versions: i64 = max_ver_str.parse::<i64>()?;
+    if max_versions <= 0 {
+        return Err(anyhow!("invalid object max versions value: {}", max_versions));
     }
-    Ok(maxVersions)
+    Ok(max_versions)
 }

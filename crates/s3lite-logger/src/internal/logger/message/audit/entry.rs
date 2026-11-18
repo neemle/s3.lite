@@ -8,39 +8,39 @@ use crate::domain::kernel::headerkey::canonical_mime_key;
 use crate::internal::logger::AuditCall;
 
 // Header names of the response headers the audit entry reads (the http crate owns the full tables).
-const AmzRequestID: &str = "x-amz-request-id";
-const ETag: &str = "ETag";
+const AMZ_REQUEST_ID: &str = "x-amz-request-id";
+const E_TAG: &str = "ETag";
 
 // Version - represents the current version of audit log structure.
-pub const Version: &str = "1";
+pub const VERSION: &str = "1";
 
 // NewEntry - constructs an audit entry object with some fields filled
-pub fn NewEntry(deploymentID: &str) -> audit::Entry {
+pub fn new_entry(deployment_id: &str) -> audit::Entry {
     audit::Entry {
-        Version: Version.to_string(),
-        DeploymentID: deploymentID.to_string(),
-        Time: Timestamp::now(),
+        version: VERSION.to_string(),
+        deployment_id: deployment_id.to_string(),
+        time: Timestamp::now(),
         ..Default::default()
     }
 }
 
 // ToEntry - constructs an audit entry from a http request and its response
-pub fn ToEntry(
+pub fn to_entry(
     call: &AuditCall<'_>,
-    reqClaims: HashMap<String, serde_json::Value>,
-    deploymentID: &str,
+    req_claims: HashMap<String, serde_json::Value>,
+    deployment_id: &str,
 ) -> audit::Entry {
-    let mut entry = NewEntry(deploymentID);
+    let mut entry = new_entry(deployment_id);
 
-    entry.RemoteHost = call.remote_host.to_string();
-    entry.UserAgent = first_value(call.request_headers, "user-agent");
-    entry.ReqClaims = reqClaims;
-    entry.ReqHost = call.host.to_string();
-    entry.ReqPath = call.path.to_string();
-    entry.ReqQuery = query_map(call.raw_query);
-    entry.ReqHeader = header_map(call.request_headers);
-    entry.RequestID = first_value(call.response_headers, AmzRequestID);
-    entry.RespHeader = response_header_map(call.response_headers);
+    entry.remote_host = call.remote_host.to_string();
+    entry.user_agent = first_value(call.request_headers, "user-agent");
+    entry.req_claims = req_claims;
+    entry.req_host = call.host.to_string();
+    entry.req_path = call.path.to_string();
+    entry.req_query = query_map(call.raw_query);
+    entry.req_header = header_map(call.request_headers);
+    entry.request_id = first_value(call.response_headers, AMZ_REQUEST_ID);
+    entry.resp_header = response_header_map(call.response_headers);
 
     entry
 }
@@ -63,11 +63,11 @@ fn header_map(h: &http::HeaderMap) -> HashMap<String, String> {
 
 // The response headers; the server writes ETag under its exact spelling and the entry shows it without the quotes.
 fn response_header_map(h: &http::HeaderMap) -> HashMap<String, String> {
-    let mut respHeader = header_map(h);
-    if let Some(etag) = respHeader.remove(&canonical_mime_key(ETag)) {
-        respHeader.insert(ETag.to_string(), etag.trim_matches('"').to_string());
+    let mut resp_header = header_map(h);
+    if let Some(etag) = resp_header.remove(&canonical_mime_key(E_TAG)) {
+        resp_header.insert(E_TAG.to_string(), etag.trim_matches('"').to_string());
     }
-    respHeader
+    resp_header
 }
 
 // The query parameters, repeated ones joined with a comma (Go's `URL.Query()` joined by `strings.Join(v, ",")`).

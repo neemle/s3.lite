@@ -1,6 +1,5 @@
 //! The cloud tier adapter (`CloudTier`, shared by the Azure and GCS backends) against the in-memory object store:
 //! single request and multipart uploads, ranged reads, delete, the "in use" probe and the error translation.
-#![allow(non_snake_case)]
 use object_store::memory::InMemory;
 use object_store::path::Path;
 use object_store::ObjectStoreExt;
@@ -12,7 +11,7 @@ use tokio::io::AsyncReadExt;
 
 fn tier(prefix: &str) -> (CloudTier, Arc<InMemory>) {
     let mem = Arc::new(InMemory::new());
-    let t = CloudTier { store: mem.clone(), Bucket: "bkt".into(), Prefix: prefix.into(), StorageClass: String::new() };
+    let t = CloudTier { store: mem.clone(), bucket: "bkt".into(), prefix: prefix.into(), storage_class: String::new() };
     (t, mem)
 }
 
@@ -63,11 +62,11 @@ async fn ranges_are_bounded_or_open_ended() {
 #[tokio::test]
 async fn remove_and_in_use() {
     let (t, _) = tier("p");
-    assert!(!t.inUse().await.unwrap());
+    assert!(!t.in_use().await.unwrap());
     t.put("x", Box::new(std::io::Cursor::new(vec![1u8; 3])), 3, HashMap::new()).await.unwrap();
-    assert!(t.inUse().await.unwrap());
+    assert!(t.in_use().await.unwrap());
     t.remove("x").await.unwrap();
-    assert!(!t.inUse().await.unwrap());
+    assert!(!t.in_use().await.unwrap());
 }
 
 #[tokio::test]
@@ -84,6 +83,6 @@ async fn a_missing_object_is_object_not_found() {
 fn a_missing_container_is_bucket_not_found() {
     let (t, _) = tier("");
     let e = object_store::Error::Generic { store: "MicrosoftAzure", source: "status 404: ContainerNotFound".into() };
-    let err = t.toObjectError(e, "obj");
+    let err = t.to_object_error(e, "obj");
     assert!(s3lite_errkit::find::<_, BucketNotFound>(&err).is_some(), "{err:#}");
 }

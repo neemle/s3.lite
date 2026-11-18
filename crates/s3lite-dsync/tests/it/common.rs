@@ -125,11 +125,11 @@ impl MemLocker {
         let mut m = self.held.lock().unwrap();
         self.purge(&mut m);
         let free = |hs: Option<&Vec<Holder>>| hs.is_none_or(|h| if write { h.is_empty() } else { h.iter().all(|x| !x.write) });
-        if !args.Resources.iter().all(|r| free(m.get(r))) {
+        if !args.resources.iter().all(|r| free(m.get(r))) {
             return false;
         }
-        for r in &args.Resources {
-            m.entry(r.clone()).or_default().push(Holder { uid: args.UID.clone(), write, at: Instant::now() });
+        for r in &args.resources {
+            m.entry(r.clone()).or_default().push(Holder { uid: args.uid.clone(), write, at: Instant::now() });
         }
         true
     }
@@ -171,49 +171,49 @@ impl MemLocker {
 
 #[async_trait]
 impl NetLocker for MemLocker {
-    async fn RLock(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
+    async fn r_lock(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
         self.enter("RLock", &ctx, &args).await?;
         Ok(self.acquire(&args, false))
     }
 
-    async fn Lock(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
+    async fn lock_exclusive(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
         self.enter("Lock", &ctx, &args).await?;
         Ok(self.acquire(&args, true))
     }
 
-    async fn RUnlock(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
+    async fn r_unlock(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
         self.enter("RUnlock", &ctx, &args).await?;
-        Ok(self.remove(&args.UID, Some(false)))
+        Ok(self.remove(&args.uid, Some(false)))
     }
 
-    async fn Unlock(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
+    async fn unlock_exclusive(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
         self.enter("Unlock", &ctx, &args).await?;
-        Ok(self.remove(&args.UID, Some(true)))
+        Ok(self.remove(&args.uid, Some(true)))
     }
 
-    async fn Refresh(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
+    async fn refresh(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
         self.enter("Refresh", &ctx, &args).await?;
-        Ok(self.touch(&args.UID))
+        Ok(self.touch(&args.uid))
     }
 
-    async fn ForceUnlock(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
+    async fn force_unlock(&self, ctx: CancellationToken, args: LockArgs) -> anyhow::Result<bool> {
         self.enter("ForceUnlock", &ctx, &args).await?;
-        Ok(self.remove(&args.UID, None))
+        Ok(self.remove(&args.uid, None))
     }
 
-    fn String(&self) -> String {
+    fn string(&self) -> String {
         self.name.clone()
     }
 
-    fn Close(&self) -> anyhow::Result<()> {
+    fn close(&self) -> anyhow::Result<()> {
         Ok(())
     }
 
-    fn IsOnline(&self) -> bool {
+    fn is_online(&self) -> bool {
         true
     }
 
-    fn IsLocal(&self) -> bool {
+    fn is_local(&self) -> bool {
         true
     }
 }
@@ -233,19 +233,19 @@ pub fn slots(ls: &[Arc<MemLocker>]) -> Vec<Slot> {
 }
 
 pub fn dsync_slots(slots: Vec<Slot>, timeouts: Timeouts) -> Arc<Dsync> {
-    Arc::new(Dsync { GetLockers: Arc::new(move || (slots.clone(), "owner-1".to_string())), Timeouts: timeouts })
+    Arc::new(Dsync { get_lockers: Arc::new(move || (slots.clone(), "owner-1".to_string())), timeouts: timeouts })
 }
 
 pub fn dsync_of(ls: &[Arc<MemLocker>]) -> Arc<Dsync> {
-    dsync_slots(slots(ls), DefaultTimeouts)
+    dsync_slots(slots(ls), DEFAULT_TIMEOUTS)
 }
 
 pub fn mutex(ds: &Arc<Dsync>, names: &[&str]) -> DRWMutex {
-    NewDRWMutex(ds.clone(), names.iter().map(std::string::ToString::to_string).collect())
+    new_drw_mutex(ds.clone(), names.iter().map(std::string::ToString::to_string).collect())
 }
 
 pub fn within(ms: u64) -> Options {
-    Options { Timeout: Duration::from_millis(ms), RetryInterval: Duration::from_millis(50) }
+    Options { timeout: Duration::from_millis(ms), retry_interval: Duration::from_millis(50) }
 }
 
 pub fn token() -> CancellationToken {

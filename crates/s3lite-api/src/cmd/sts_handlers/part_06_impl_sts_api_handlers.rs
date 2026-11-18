@@ -7,7 +7,7 @@ use s3lite_urlkit as url;
 use super::*;
 
 /// The most intermediate CA certificates a client may send.
-const MaxIntermediateCAs: usize = 10;
+const MAX_INTERMEDIATE_C_AS: usize = 10;
 
 /// The certificates a client sent: its leaf certificates (DER and summary) and its intermediate CA certificates (DER).
 struct ClientCerts {
@@ -17,16 +17,16 @@ struct ClientCerts {
 
 /// Sorts the peer certificates in leaf and CA certificates. An unparsable certificate is ignored. Returns the number of CA
 /// certificates when it is more than the limit.
-fn sortClientCerts(peers: &[impl AsRef<[u8]>]) -> std::result::Result<ClientCerts, usize> {
+fn sort_client_certs(peers: &[impl AsRef<[u8]>]) -> std::result::Result<ClientCerts, usize> {
     let mut certs = ClientCerts { leaves: Vec::new(), intermediates: Vec::new() };
     for der in peers {
         let Ok(cert) = s3lite_tlskit::summarize(der.as_ref()) else { continue };
         if !cert.is_ca {
             certs.leaves.push((der.as_ref().to_vec(), cert));
-        } else if certs.intermediates.len() < MaxIntermediateCAs {
+        } else if certs.intermediates.len() < MAX_INTERMEDIATE_C_AS {
             certs.intermediates.push(der.as_ref().to_vec());
         } else {
-            return Err(MaxIntermediateCAs);
+            return Err(MAX_INTERMEDIATE_C_AS);
         }
     }
     Ok(certs)
@@ -34,41 +34,41 @@ fn sortClientCerts(peers: &[impl AsRef<[u8]>]) -> std::result::Result<ClientCert
 
 /// The expiry of the credentials of a certificate: the configured one, but not beyond the certificate itself (we must not
 /// issue credentials that out-live the certificate).
-pub fn certExpiry(configured: chrono::Duration, notAfter: Timestamp, now: Timestamp) -> chrono::Duration {
-    configured.min(notAfter.signed_duration_since(*now))
+pub fn cert_expiry(configured: chrono::Duration, not_after: Timestamp, now: Timestamp) -> chrono::Duration {
+    configured.min(not_after.signed_duration_since(*now))
 }
 
-impl stsAPIHandlers {
+impl StsAPIHandlers {
     /// The client certificate of the request: exactly one leaf certificate that is valid. We have to establish a TLS connection
     /// and the client must provide exactly one client certificate, otherwise we don't have a certificate to verify or the policy
     /// lookup would be ambiguous.
-    fn clientCert(&self, c: &AdminCall) -> std::result::Result<s3lite_tlskit::CertSummary, AdminErr> {
+    fn client_cert(&self, c: &AdminCall) -> std::result::Result<s3lite_tlskit::CertSummary, AdminErr> {
         let Some(tls) = &c.r.tls else {
-            return Err(c.sts_fail_msg(ErrSTSInsecureConnection, "No TLS connection attempt"));
+            return Err(c.sts_fail_msg(ERR_STS_INSECURE_CONNECTION, "No TLS connection attempt"));
         };
         // A client may send a certificate chain such that we end up with multiple peer certificates. However, we can only
         // accept a single client certificate. Otherwise, the certificate to policy mapping would be ambiguous. We filter all CA
         // certificates and only check whether the client has sent exactly one (non-CA) leaf certificate.
-        let mut certs = sortClientCerts(&tls.peer_certificates)
-            .map_err(|limit| c.sts_fail_msg(ErrSTSTooManyIntermediateCAs, format!("client certificate contains more than {limit} intermediate CAs")))?;
+        let mut certs = sort_client_certs(&tls.peer_certificates)
+            .map_err(|limit| c.sts_fail_msg(ERR_STS_TOO_MANY_INTERMEDIATE_C_AS, format!("client certificate contains more than {limit} intermediate CAs")))?;
         if certs.leaves.is_empty() {
-            return Err(c.sts_fail_msg(ErrSTSMissingParameter, "No client certificate provided"));
+            return Err(c.sts_fail_msg(ERR_STS_MISSING_PARAMETER, "No client certificate provided"));
         }
         if certs.leaves.len() > 1 {
-            return Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, "More than one client certificate provided"));
+            return Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, "More than one client certificate provided"));
         }
-        let (leafDer, certificate) = certs.leaves.remove(0);
-        self.verifyClientCert(c, &leafDer, &certs.intermediates, &certificate)?;
+        let (leaf_der, certificate) = certs.leaves.remove(0);
+        self.verify_client_cert(c, &leaf_der, &certs.intermediates, &certificate)?;
         Ok(certificate)
     }
 
     /// Verifies that the client certificate has been issued by a trusted CA (unless the configuration skips that) and that it
     /// is valid for client authentication.
-    fn verifyClientCert(&self, c: &AdminCall, leafDer: &[u8], intermediates: &[Vec<u8>], certificate: &s3lite_tlskit::CertSummary) -> std::result::Result<(), AdminErr> {
-        if !self.app.iam.iam_sys.STSTLSConfig.read().InsecureSkipVerify {
+    fn verify_client_cert(&self, c: &AdminCall, leaf_der: &[u8], intermediates: &[Vec<u8>], certificate: &s3lite_tlskit::CertSummary) -> std::result::Result<(), AdminErr> {
+        if !self.app.iam.iam_sys.ststls_config.read().insecure_skip_verify {
             let roots = self.app.rt.root_c_as.read().clone();
             let roots: &[Vec<u8>] = roots.as_deref().map(std::vec::Vec::as_slice).unwrap_or(&[]);
-            return s3lite_tlskit::verify_client_chain(roots, leafDer, intermediates).map_err(|err| c.sts_fail(ErrSTSInvalidClientCertificate, &err));
+            return s3lite_tlskit::verify_client_chain(roots, leaf_der, intermediates).map_err(|err| c.sts_fail(ERR_STS_INVALID_CLIENT_CERTIFICATE, &err));
         }
         // Technically, there is no security argument for verifying the key usage when we don't verify that the certificate has
         // been issued by a trusted CA. Any client can create a certificate with arbitrary key usage settings.
@@ -80,7 +80,7 @@ impl stsAPIHandlers {
         //
         // Basically, s3.lite is more consistent (from a client perspective) when we verify the key usage all the time.
         if !certificate.client_auth_usage {
-            return Err(c.sts_fail_msg(ErrSTSMissingParameter, "certificate is not valid for client authentication"));
+            return Err(c.sts_fail_msg(ERR_STS_MISSING_PARAMETER, "certificate is not valid for client authentication"));
         }
         Ok(())
     }
@@ -90,51 +90,51 @@ impl stsAPIHandlers {
     // and returns temp. S3 credentials to the client.
     //
     // API endpoint: https://s3.lite:9000?Action=AssumeRoleWithCertificate&Version=2011-06-15
-    pub async fn AssumeRoleWithCertificate(&self, mut c: AdminCall, claims: &mut stsClaims) -> AdminResult {
+    pub async fn assume_role_with_certificate(&self, mut c: AdminCall, claims: &mut StsClaims) -> AdminResult {
         let form = c.sts_read_form().await?;
-        if !self.app.iam.iam_sys.Initialized() {
-            return Err(c.sts_fail(ErrSTSIAMNotInitialized, &anyhow::Error::new(IamError::IAMNotInitialized)));
+        if !self.app.iam.iam_sys.initialized() {
+            return Err(c.sts_fail(ERR_STSIAM_NOT_INITIALIZED, &anyhow::Error::new(IamError::IAMNotInitialized)));
         }
-        if !self.app.iam.iam_sys.STSTLSConfig.read().Enabled {
-            return Err(c.sts_fail_msg(ErrSTSNotInitialized, "STS API 'AssumeRoleWithCertificate' is disabled"));
+        if !self.app.iam.iam_sys.ststls_config.read().enabled {
+            return Err(c.sts_fail_msg(ERR_STS_NOT_INITIALIZED, "STS API 'AssumeRoleWithCertificate' is disabled"));
         }
-        let certificate = self.clientCert(&c)?;
+        let certificate = self.client_cert(&c)?;
 
         // We map the X.509 subject common name to the policy. So, a client with the common name "foo" will be associated with
         // the policy "foo". Other mapping functions - e.g. public-key hash based mapping - are possible but not implemented.
         // Group mapping is not possible with standard X.509 certificates.
         if certificate.subject_cn == "" {
-            return Err(c.sts_fail_msg(ErrSTSMissingParameter, "certificate subject CN cannot be empty"));
+            return Err(c.sts_fail_msg(ERR_STS_MISSING_PARAMETER, "certificate subject CN cannot be empty"));
         }
-        let cred = self.certCred(&c, &form, &certificate, claims)?;
-        let policyName = certificate.subject_cn.clone();
-        let updatedAt = self.storeTempCred(&c, &cred, &policyName).await?;
+        let cred = self.cert_cred(&c, &form, &certificate, claims)?;
+        let policy_name = certificate.subject_cn.clone();
+        let updated_at = self.store_temp_cred(&c, &cred, &policy_name).await?;
         // Call hook for site replication.
-        self.replicateTempCred(&c.ctx, &cred, &policyName, updatedAt).await;
+        self.replicate_temp_cred(&c.ctx, &cred, &policy_name, updated_at).await;
 
         let mut response = AssumeRoleWithCertificateResponse::default();
-        response.Result.Credentials = cred;
-        response.Metadata.RequestID = c.request_id();
-        c.ok_xml(encodeResponse(&response))
+        response.result.credentials = cred;
+        response.metadata.request_id = c.request_id();
+        c.ok_xml(encode_response(&response))
     }
 
     /// The claims of the credentials of a client certificate and the credentials: they expire with the certificate at the
     /// latest, and their parent is the user of the subject of the certificate.
-    fn certCred(&self, c: &AdminCall, form: &url::Values, certificate: &s3lite_tlskit::CertSummary, claims: &mut stsClaims) -> std::result::Result<auth::Credentials, AdminErr> {
-        let expiryStd = self.app.iam.iam_sys.STSTLSConfig.read().GetExpiryDuration(&form.Get(stsDurationSeconds)).map_err(|err| c.sts_fail(ErrSTSMissingParameter, &err))?;
-        let expiry = certExpiry(chrono::Duration::from_std(expiryStd).unwrap_or_default(), certificate.not_after, Timestamp::now());
+    fn cert_cred(&self, c: &AdminCall, form: &url::Values, certificate: &s3lite_tlskit::CertSummary, claims: &mut StsClaims) -> std::result::Result<auth::Credentials, AdminErr> {
+        let expiry_std = self.app.iam.iam_sys.ststls_config.read().get_expiry_duration(&form.get_value(STS_DURATION_SECONDS)).map_err(|err| c.sts_fail(ERR_STS_MISSING_PARAMETER, &err))?;
+        let expiry = cert_expiry(chrono::Duration::from_std(expiry_std).unwrap_or_default(), certificate.not_after, Timestamp::now());
 
         // Associate any service accounts to the certificate CN
-        let parentUser = "tls".to_string() + &getKeySeparator() + &certificate.subject_cn;
-        claims.insert(expClaim.to_string(), serde_json::json!((UTCNow() + expiry).timestamp()));
-        claims.insert(subClaim.to_string(), serde_json::json!(certificate.subject_cn));
-        claims.insert(audClaim.to_string(), serde_json::json!(certificate.subject_orgs));
-        claims.insert(issClaim.to_string(), serde_json::json!(certificate.issuer_cn));
-        claims.insert(parentClaim.to_string(), serde_json::json!(parentUser));
-        claims.populateRevokeType(form);
+        let parent_user = "tls".to_string() + &get_key_separator() + &certificate.subject_cn;
+        claims.insert(EXP_CLAIM.to_string(), serde_json::json!((utc_now() + expiry).timestamp()));
+        claims.insert(SUB_CLAIM.to_string(), serde_json::json!(certificate.subject_cn));
+        claims.insert(AUD_CLAIM.to_string(), serde_json::json!(certificate.subject_orgs));
+        claims.insert(ISS_CLAIM.to_string(), serde_json::json!(certificate.issuer_cn));
+        claims.insert(PARENT_CLAIM.to_string(), serde_json::json!(parent_user));
+        claims.populate_revoke_type(form);
 
-        let mut cred = self.newTempCred(c, claims)?;
-        cred.ParentUser = parentUser;
+        let mut cred = self.new_temp_cred(c, claims)?;
+        cred.parent_user = parent_user;
         Ok(cred)
     }
 }

@@ -4,11 +4,11 @@ use async_trait::async_trait;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ctx::Ctx;
 use s3lite_admin_types as admin_types;
-use s3lite_types::cmd::{NewEndpoint, StorageError};
+use s3lite_types::cmd::{new_endpoint, StorageError};
 use s3lite_types::reloc::erasure::WalkDirOptions;
-use s3lite_types::reloc::usage_cache::dataUsageCache;
-use s3lite_xl_storage::cmd::newXLStorage;
-use s3lite_xl_storage::cmd::osMetrics;
+use s3lite_types::reloc::usage_cache::DataUsageCache;
+use s3lite_xl_storage::cmd::new_xl_storage;
+use s3lite_xl_storage::cmd::OsMetrics;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, NsScanRequest, TraceBus, XlStorageHost};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -22,7 +22,7 @@ impl XlStorageHost for CiOnly {
     fn trace(&self) -> TraceBus {
         self.0.trace()
     }
-    fn os_metrics(&self) -> &osMetrics {
+    fn os_metrics(&self) -> &OsMetrics {
         self.0.os_metrics()
     }
 }
@@ -45,17 +45,17 @@ fn drive_dir(tag: &str) -> TmpDir {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_a_scanner_the_scan_fails_and_the_drive_stays_balanced() {
     let dir = drive_dir("scan");
-    let xl = newXLStorage(NewEndpoint(dir.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let xl = new_xl_storage(new_endpoint(dir.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
     let (tx, mut rx) = tokio::sync::mpsc::channel(1);
-    let cache = dataUsageCache::default();
+    let cache = DataUsageCache::default();
     let r = xl
-        .NSScanner(
+        .ns_scanner(
             &Ctx::background(),
             NsScanRequest {
                 cache,
                 updates: Some(tx),
-                scanMode: admin_types::HealScanMode::default(),
-                weSleep: Arc::new(|| false),
+                scan_mode: admin_types::HealScanMode::default(),
+                we_sleep: Arc::new(|| false),
             },
         )
         .await;
@@ -68,9 +68,9 @@ async fn without_a_scanner_the_scan_fails_and_the_drive_stays_balanced() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_a_walker_the_walk_fails() {
     let dir = drive_dir("walk");
-    let xl = newXLStorage(NewEndpoint(dir.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let xl = new_xl_storage(new_endpoint(dir.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
     let err = xl
-        .WalkDir(
+        .walk_dir(
             &Ctx::background(),
             WalkDirOptions::default(),
             Box::new(tokio::io::sink()),
@@ -89,10 +89,10 @@ async fn the_default_migration_reads_format_json_as_it_is() {
         r#""xl":{"version":"3","this":"disk-a","sets":[["disk-a"]],"distributionAlgo":"SIPMOD+PARITY"}}"#
     );
     std::fs::write(dir.0.join(".minio.sys/format.json"), format).unwrap();
-    let mut ep = NewEndpoint(dir.0.to_str().unwrap()).unwrap();
-    (ep.PoolIdx, ep.SetIdx, ep.DiskIdx) = (0, 0, 0);
-    let xl = newXLStorage(ep, false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
-    assert_eq!(xl.GetDiskID().unwrap(), "disk-a");
+    let mut ep = new_endpoint(dir.0.to_str().unwrap()).unwrap();
+    (ep.pool_idx, ep.set_idx, ep.disk_idx) = (0, 0, 0);
+    let xl = new_xl_storage(ep, false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    assert_eq!(xl.get_disk_id().unwrap(), "disk-a");
     assert_eq!(
         std::fs::read_to_string(dir.0.join(".minio.sys/format.json")).unwrap(),
         format,
@@ -103,7 +103,7 @@ async fn the_default_migration_reads_format_json_as_it_is() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_default_migration_of_a_drive_without_format_json_opens_unformatted() {
     let dir = drive_dir("noformat");
-    let xl = newXLStorage(NewEndpoint(dir.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
-    let err = xl.GetDiskID().unwrap_err();
+    let xl = new_xl_storage(new_endpoint(dir.0.to_str().unwrap()).unwrap(), false, ci_only(), SysDirs::new(".minio.sys").unwrap()).unwrap();
+    let err = xl.get_disk_id().unwrap_err();
     assert!(s3lite_errkit::has(&err, &StorageError::UnformattedDisk), "{err:#}");
 }

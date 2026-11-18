@@ -16,7 +16,7 @@ pub fn hdr(pairs: &[(&str, &str)]) -> HeaderMap {
 
 /// A static-key KMS with the default key `my-key`.
 pub fn builtin() -> Box<KMS> {
-    kms::NewBuiltin("my-key", &[7u8; 32]).expect("32 byte key")
+    kms::new_builtin("my-key", &[7u8; 32]).expect("32 byte key")
 }
 
 pub fn meta(pairs: &[(&str, &str)]) -> HashMap<String, String> {
@@ -54,8 +54,8 @@ fn clear() {
 
 /// Takes the environment lock, switches the env lookup on, clears the KMS variables and sets `pairs`.
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {
-    let guard = s3lite_kernel::pkg::env::LockSetEnv();
-    s3lite_kernel::pkg::env::SetEnvOn();
+    let guard = s3lite_kernel::pkg::env::lock_set_env();
+    s3lite_kernel::pkg::env::set_env_on();
     clear();
     for (k, v) in pairs {
         // FIXME: Audit that the environment access only happens in single-threaded code.

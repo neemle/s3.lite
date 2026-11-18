@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use s3lite_kernel::internal::ioutil::IoCloser;
-use s3lite_s3select::internal::s3select::{newProgressReader, progressReaderHandle, s2Type, snappyType, CompressionType};
+use s3lite_s3select::internal::s3select::{new_progress_reader, ProgressReaderHandle, S2_TYPE, SNAPPY_TYPE, CompressionType};
 
 struct Mem(Cursor<Vec<u8>>);
 
@@ -19,7 +19,7 @@ impl Read for Mem {
 }
 
 impl IoCloser for Mem {
-    fn Close(&mut self) -> anyhow::Result<()> {
+    fn close(&mut self) -> anyhow::Result<()> {
         Ok(())
     }
 }
@@ -40,12 +40,12 @@ fn sha(b: &[u8]) -> String {
 /// Decodes `file` through the S3 Select progress reader; returns (plain, scanned bytes, processed bytes).
 fn decode(file: &str, t: CompressionType) -> std::io::Result<(Vec<u8>, i64, i64)> {
     let raw = std::fs::read(dir().join(file)).unwrap();
-    let rawLen = raw.len() as i64;
-    let pr = newProgressReader(Some(Box::new(Mem(Cursor::new(raw)))), t).expect("newProgressReader");
+    let raw_len = raw.len() as i64;
+    let pr = new_progress_reader(Some(Box::new(Mem(Cursor::new(raw)))), t).expect("newProgressReader");
     let mut out = Vec::new();
-    progressReaderHandle(pr.clone()).read_to_end(&mut out)?;
-    let (scanned, processed) = pr.Stats();
-    assert_eq!(scanned, rawLen, "{file}: every compressed byte is accounted as scanned");
+    ProgressReaderHandle(pr.clone()).read_to_end(&mut out)?;
+    let (scanned, processed) = pr.stats();
+    assert_eq!(scanned, raw_len, "{file}: every compressed byte is accounted as scanned");
     Ok((out, scanned, processed))
 }
 
@@ -54,7 +54,7 @@ fn s2_type_reads_go_s2_streams() {
     let mut n = 0;
     for c in manifest().iter().filter(|c| c["kind"] == "s2stream") {
         let (name, file) = (c["name"].as_str().unwrap(), c["file"].as_str().unwrap());
-        let (plain, _, processed) = decode(file, s2Type).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let (plain, _, processed) = decode(file, S2_TYPE).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(sha(&plain), c["sha256"].as_str().unwrap(), "{name}");
         assert_eq!(processed, plain.len() as i64, "{name}: processed counts decompressed bytes");
         n += 1;
@@ -67,7 +67,7 @@ fn s2_type_reads_go_snappy_streams() {
     // Go's s2.NewReader decodes the snappy framing too.
     for c in manifest().iter().filter(|c| c["kind"] == "snappystream") {
         let name = c["name"].as_str().unwrap();
-        let (plain, _, _) = decode(c["file"].as_str().unwrap(), s2Type).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let (plain, _, _) = decode(c["file"].as_str().unwrap(), S2_TYPE).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(sha(&plain), c["sha256"].as_str().unwrap(), "{name}");
     }
 }
@@ -77,7 +77,7 @@ fn snappy_type_reads_go_snappy_streams() {
     let mut n = 0;
     for c in manifest().iter().filter(|c| c["kind"] == "snappystream") {
         let name = c["name"].as_str().unwrap();
-        let (plain, _, _) = decode(c["file"].as_str().unwrap(), snappyType).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let (plain, _, _) = decode(c["file"].as_str().unwrap(), SNAPPY_TYPE).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(sha(&plain), c["sha256"].as_str().unwrap(), "{name}");
         n += 1;
     }
@@ -88,7 +88,7 @@ fn snappy_type_reads_go_snappy_streams() {
 fn snappy_type_reads_s2_snappycompat_streams_within_64k_blocks() {
     // WriterSnappyCompat output is a snappy stream; blocks are <= 64KiB for the small inputs.
     let c = manifest().into_iter().find(|c| c["name"] == "text100k_snappycompat").expect("text100k_snappycompat");
-    let (plain, _, _) = decode(c["file"].as_str().unwrap(), snappyType).unwrap();
+    let (plain, _, _) = decode(c["file"].as_str().unwrap(), SNAPPY_TYPE).unwrap();
     assert_eq!(sha(&plain), c["sha256"].as_str().unwrap());
 }
 
@@ -99,7 +99,7 @@ fn s2_type_rejects_corrupt_stream() {
     let mut raw = std::fs::read(dir().join(c["file"].as_str().unwrap())).unwrap();
     let at = raw.len() / 2;
     raw[at] ^= 0xff;
-    let pr = newProgressReader(Some(Box::new(Mem(Cursor::new(raw)))), s2Type).unwrap();
+    let pr = new_progress_reader(Some(Box::new(Mem(Cursor::new(raw)))), S2_TYPE).unwrap();
     let mut out = Vec::new();
-    assert!(progressReaderHandle(pr).read_to_end(&mut out).is_err());
+    assert!(ProgressReaderHandle(pr).read_to_end(&mut out).is_err());
 }

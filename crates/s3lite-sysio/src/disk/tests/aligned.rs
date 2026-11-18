@@ -21,7 +21,7 @@ fn block_is_zeroed_and_aligned() {
 
 #[test]
 fn block_is_writable_through_deref_mut() {
-    let mut b = AlignedBlock(8192);
+    let mut b = aligned_block(8192);
     b[0] = 1;
     b[8191] = 2;
     b[100..104].copy_from_slice(&[9, 8, 7, 6]);

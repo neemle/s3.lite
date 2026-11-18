@@ -14,10 +14,10 @@ use s3lite_types::reloc::{
 use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
-use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 use crate::host::{DefaultMetacacheHost, DeleteAllSupport, MetacacheHost};
-use s3lite_kernel::domain::kernel::global_context::GlobalContext;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use support::*;
 use crate::peer::MetacachePeerRef;
 

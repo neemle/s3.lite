@@ -24,24 +24,24 @@ fn time_format_and_parse_match_go() {
             // "zero" value, so a real 1970-01-01T00:00:00Z formats/IsZero like Go's year-1 zero time.
             continue;
         }
-        let t = gotime::Unix(sec, nsec);
+        let t = gotime::unix(sec, nsec);
         for (i, l) in layouts.iter().enumerate() {
-            let got = t.Format(l);
+            let got = t.format(l);
             let want = row[2 + i].as_str().unwrap();
             if got != want {
                 bad.push(format!("Unix({sec},{nsec}).Format({l:?}): rust {got:?} go {want:?}"));
             }
         }
-        let isZero = row[2 + layouts.len()].as_bool().unwrap();
-        if t.is_zero() != isZero {
-            bad.push(format!("Unix({},{}).IsZero(): rust {} go {}", sec, nsec, t.is_zero(), isZero));
+        let is_zero = row[2 + layouts.len()].as_bool().unwrap();
+        if t.is_zero() != is_zero {
+            bad.push(format!("Unix({},{}).IsZero(): rust {} go {}", sec, nsec, t.is_zero(), is_zero));
         }
     }
     for row in fx["parse"].as_array().unwrap() {
         let (l, s) = (row[0].as_str().unwrap(), row[1].as_str().unwrap());
-        match gotime::Parse(l, s) {
+        match gotime::parse_text(l, s) {
             Ok(t) => {
-                let got = serde_json::json!([l, s, "ok", t.unix(), t.Nanosecond()]);
+                let got = serde_json::json!([l, s, "ok", t.unix(), t.nanosecond_of_second()]);
                 if got != *row {
                     bad.push(format!("Parse({l:?},{s:?}): rust {got} go {row}"));
                 }

@@ -4,32 +4,32 @@
 // Copyright (c) 2015-2021 MinIO, Inc. (AGPLv3, see go-src)
 
 #[derive(Debug)]
-pub struct s3Error {
+pub struct S3Error {
     pub code: String,
     pub message: String,
-    pub statusCode: i32,
+    pub status_code: i32,
 }
 
-impl s3Error {
+impl S3Error {
 
-    pub fn ErrorCode(&self) -> String {
+    pub fn error_code(&self) -> String {
         self.code.clone()
     }
 
-    pub fn ErrorMessage(&self) -> String {
+    pub fn error_message(&self) -> String {
         self.message.clone()
     }
 
-    pub fn HTTPStatusCode(&self) -> i32 {
-        self.statusCode
+    pub fn http_status_code(&self) -> i32 {
+        self.status_code
     }
 
 }
 
-impl std::fmt::Display for s3Error {
+impl std::fmt::Display for S3Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.message)
     }
 }
 
-impl std::error::Error for s3Error {}
+impl std::error::Error for S3Error {}

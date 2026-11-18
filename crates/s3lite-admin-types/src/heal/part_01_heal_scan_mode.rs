@@ -15,53 +15,53 @@ impl From<i32> for HealScanMode {
 }
 
 // HealUnknownScan default is unknown
-pub const HealUnknownScan: HealScanMode = HealScanMode(0);
+pub const HEAL_UNKNOWN_SCAN: HealScanMode = HealScanMode(0);
 // HealNormalScan checks if parts are present and not outdated
-pub const HealNormalScan: HealScanMode = HealScanMode(1);
+pub const HEAL_NORMAL_SCAN: HealScanMode = HealScanMode(1);
 // HealDeepScan checks for parts bitrot checksums
-pub const HealDeepScan: HealScanMode = HealScanMode(2);
+pub const HEAL_DEEP_SCAN: HealScanMode = HealScanMode(2);
 
 // HealOpts - collection of options for a heal sequence
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HealOpts {
     #[serde(rename = "recursive", default)]
-    pub Recursive: bool,
+    pub recursive: bool,
     #[serde(rename = "dryRun", default)]
-    pub DryRun: bool,
+    pub dry_run: bool,
     #[serde(rename = "remove", default)]
-    pub Remove: bool,
+    pub remove: bool,
     #[serde(rename = "recreate", default)]
-    pub Recreate: bool, // Rewrite all resources
+    pub recreate: bool, // Rewrite all resources
     #[serde(rename = "scanMode", default)]
-    pub ScanMode: HealScanMode,
+    pub scan_mode: HealScanMode,
     #[serde(rename = "updateParity", default)]
-    pub UpdateParity: bool, // Update parity
+    pub update_parity: bool, // Update parity
     #[serde(rename = "nolock", default)]
-    pub NoLock: bool,
+    pub no_lock: bool,
     #[serde(rename = "pool", default, skip_serializing_if = "Option::is_none")]
-    pub Pool: Option<i64>,
+    pub pool: Option<i64>,
     #[serde(rename = "set", default, skip_serializing_if = "Option::is_none")]
-    pub Set: Option<i64>,
+    pub set: Option<i64>,
 }
 
 // Equal returns true if no is same as h.
 impl HealOpts {
-    pub fn Equal(&self, no: &HealOpts) -> bool {
-        if self.Recursive != no.Recursive {
+    pub fn equal(&self, no: &HealOpts) -> bool {
+        if self.recursive != no.recursive {
             return false;
         }
-        if self.DryRun != no.DryRun {
+        if self.dry_run != no.dry_run {
             return false;
         }
-        if self.Remove != no.Remove {
+        if self.remove != no.remove {
             return false;
         }
-        self.ScanMode == no.ScanMode
+        self.scan_mode == no.scan_mode
     }
 
     // Validate - validates the heal options
-    pub fn Validate(&self) -> Result<()> {
-        if self.ScanMode != HealNormalScan && self.ScanMode != HealDeepScan {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.scan_mode != HEAL_NORMAL_SCAN && self.scan_mode != HEAL_DEEP_SCAN {
             return Err(anyhow!("invalid scan mode"));
         }
         Ok(())
@@ -73,11 +73,11 @@ impl HealOpts {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HealStartSuccess {
     #[serde(rename = "clientToken", default)]
-    pub ClientToken: String,
+    pub client_token: String,
     #[serde(rename = "clientAddress", default)]
-    pub ClientAddress: String,
+    pub client_address: String,
     #[serde(rename = "startTime", default)]
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
 }
 
 // HealStopSuccess - holds information about a successfully stopped
@@ -88,16 +88,16 @@ pub type HealStopSuccess = HealStartSuccess;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HealTaskStatus {
     #[serde(rename = "summary", default)]
-    pub Summary: String,
+    pub summary: String,
     #[serde(rename = "detail", default)]
-    pub FailureDetail: String,
+    pub failure_detail: String,
     #[serde(rename = "startTime", default)]
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
     #[serde(rename = "settings", default)]
-    pub HealSettings: HealOpts,
+    pub heal_settings: HealOpts,
 
     #[serde(rename = "items", default, skip_serializing_if = "Vec::is_empty")]
-    pub Items: Vec<HealResultItem>,
+    pub items: Vec<HealResultItem>,
 }
 
 // HealItemType - specify the type of heal operation in a healing result
@@ -106,7 +106,7 @@ pub struct HealTaskStatus {
 pub struct HealItemType(pub std::borrow::Cow<'static, str>);
 
 impl HealItemType {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.to_string()
     }
 }
@@ -130,34 +130,34 @@ impl From<String> for HealItemType {
 }
 
 // HealItemMetadata - represents the item type for metadata heal
-pub const HealItemMetadata: HealItemType = HealItemType(std::borrow::Cow::Borrowed("metadata"));
+pub const HEAL_ITEM_METADATA: HealItemType = HealItemType(std::borrow::Cow::Borrowed("metadata"));
 // HealItemBucket - represents the item type for bucket heal
-pub const HealItemBucket: HealItemType = HealItemType(std::borrow::Cow::Borrowed("bucket"));
+pub const HEAL_ITEM_BUCKET: HealItemType = HealItemType(std::borrow::Cow::Borrowed("bucket"));
 // HealItemBucketMetadata - represents the item type for bucket metadata heal
-pub const HealItemBucketMetadata: HealItemType = HealItemType(std::borrow::Cow::Borrowed("bucket-metadata"));
+pub const HEAL_ITEM_BUCKET_METADATA: HealItemType = HealItemType(std::borrow::Cow::Borrowed("bucket-metadata"));
 // HealItemObject - represents the item type for object heal
-pub const HealItemObject: HealItemType = HealItemType(std::borrow::Cow::Borrowed("object"));
+pub const HEAL_ITEM_OBJECT: HealItemType = HealItemType(std::borrow::Cow::Borrowed("object"));
 
 // Drive state constants
-pub const DriveStateOk: &str = "ok";
-pub const DriveStateOffline: &str = "offline";
-pub const DriveStateCorrupt: &str = "corrupt";
-pub const DriveStateMissing: &str = "missing";
-pub const DriveStatePermission: &str = "permission-denied";
-pub const DriveStateFaulty: &str = "faulty";
-pub const DriveStateRootMount: &str = "root-mount";
-pub const DriveStateUnknown: &str = "unknown";
-pub const DriveStateUnformatted: &str = "unformatted"; // only returned by disk
+pub const DRIVE_STATE_OK: &str = "ok";
+pub const DRIVE_STATE_OFFLINE: &str = "offline";
+pub const DRIVE_STATE_CORRUPT: &str = "corrupt";
+pub const DRIVE_STATE_MISSING: &str = "missing";
+pub const DRIVE_STATE_PERMISSION: &str = "permission-denied";
+pub const DRIVE_STATE_FAULTY: &str = "faulty";
+pub const DRIVE_STATE_ROOT_MOUNT: &str = "root-mount";
+pub const DRIVE_STATE_UNKNOWN: &str = "unknown";
+pub const DRIVE_STATE_UNFORMATTED: &str = "unformatted"; // only returned by disk
 
 // HealDriveInfo - struct for an individual drive info item.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HealDriveInfo {
     #[serde(rename = "uuid", default)]
-    pub UUID: String,
+    pub uuid: String,
     #[serde(rename = "endpoint", default)]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "state", default)]
-    pub State: String,
+    pub state: String,
 }
 
 // HealResultDrives holds the before/after drive lists of a HealResultItem.
@@ -165,7 +165,7 @@ pub struct HealDriveInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HealResultDrives {
     #[serde(rename = "drives", default)]
-    pub Drives: Vec<HealDriveInfo>,
+    pub drives: Vec<HealDriveInfo>,
 }
 
 pub(super) fn is_zero_usize(v: &usize) -> bool {
@@ -176,61 +176,61 @@ pub(super) fn is_zero_usize(v: &usize) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HealResultItem {
     #[serde(rename = "resultId", default)]
-    pub ResultIndex: i64,
+    pub result_index: i64,
     #[serde(rename = "type", default)]
-    pub Type: HealItemType,
+    pub type_: HealItemType,
     #[serde(rename = "bucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "object", default)]
-    pub Object: String,
+    pub object: String,
     #[serde(rename = "versionId", default)]
-    pub VersionID: String,
+    pub version_id: String,
     #[serde(rename = "detail", default)]
-    pub Detail: String,
+    pub detail: String,
     #[serde(rename = "parityBlocks", default, skip_serializing_if = "is_zero_usize")]
-    pub ParityBlocks: usize,
+    pub parity_blocks: usize,
     #[serde(rename = "dataBlocks", default, skip_serializing_if = "is_zero_usize")]
-    pub DataBlocks: usize,
+    pub data_blocks: usize,
     #[serde(rename = "diskCount", default)]
-    pub DiskCount: usize,
+    pub disk_count: usize,
     #[serde(rename = "setCount", default)]
-    pub SetCount: isize, // Go int; -1 is the invalid sentinel for bucket heal
+    pub set_count: isize, // Go int; -1 is the invalid sentinel for bucket heal
     // below slices are from drive info.
     #[serde(rename = "Before", default)]
-    pub Before: HealResultDrives,
+    pub before: HealResultDrives,
     #[serde(rename = "After", default)]
-    pub After: HealResultDrives,
+    pub after: HealResultDrives,
     #[serde(rename = "objectSize", default)]
-    pub ObjectSize: i64,
+    pub object_size: i64,
 }
 
 pub(super) fn count_state(drives: &[HealDriveInfo], state: &str) -> i32 {
-    drives.iter().filter(|v| v.State == state).count() as i32
+    drives.iter().filter(|v| v.state == state).count() as i32
 }
 
 impl HealResultItem {
     // GetMissingCounts - returns the number of missing disks before
     // and after heal
-    pub fn GetMissingCounts(&self) -> (i32, i32) {
-        (count_state(&self.Before.Drives, DriveStateMissing), count_state(&self.After.Drives, DriveStateMissing))
+    pub fn get_missing_counts(&self) -> (i32, i32) {
+        (count_state(&self.before.drives, DRIVE_STATE_MISSING), count_state(&self.after.drives, DRIVE_STATE_MISSING))
     }
 
     // GetOfflineCounts - returns the number of offline disks before
     // and after heal
-    pub fn GetOfflineCounts(&self) -> (i32, i32) {
-        (count_state(&self.Before.Drives, DriveStateOffline), count_state(&self.After.Drives, DriveStateOffline))
+    pub fn get_offline_counts(&self) -> (i32, i32) {
+        (count_state(&self.before.drives, DRIVE_STATE_OFFLINE), count_state(&self.after.drives, DRIVE_STATE_OFFLINE))
     }
 
     // GetCorruptedCounts - returns the number of corrupted disks before
     // and after heal
-    pub fn GetCorruptedCounts(&self) -> (i32, i32) {
-        (count_state(&self.Before.Drives, DriveStateCorrupt), count_state(&self.After.Drives, DriveStateCorrupt))
+    pub fn get_corrupted_counts(&self) -> (i32, i32) {
+        (count_state(&self.before.drives, DRIVE_STATE_CORRUPT), count_state(&self.after.drives, DRIVE_STATE_CORRUPT))
     }
 
     // GetOnlineCounts - returns the number of online disks before
     // and after heal
-    pub fn GetOnlineCounts(&self) -> (i32, i32) {
-        (count_state(&self.Before.Drives, DriveStateOk), count_state(&self.After.Drives, DriveStateOk))
+    pub fn get_online_counts(&self) -> (i32, i32) {
+        (count_state(&self.before.drives, DRIVE_STATE_OK), count_state(&self.after.drives, DRIVE_STATE_OK))
     }
 }
 
@@ -240,91 +240,91 @@ pub struct HealingDisk {
     // Copied from cmd/background-newdisks-heal-ops.go
     // When adding new fields make sure to add them to healingTracker.toHealingDisk
     #[serde(rename = "id", default)]
-    pub ID: String,
+    pub id: String,
     #[serde(rename = "heal_id", default)]
-    pub HealID: String,
+    pub heal_id: String,
     #[serde(rename = "pool_index", default)]
-    pub PoolIndex: i64,
+    pub pool_index: i64,
     #[serde(rename = "set_index", default)]
-    pub SetIndex: i64,
+    pub set_index: i64,
     #[serde(rename = "disk_index", default)]
-    pub DiskIndex: i64,
+    pub disk_index: i64,
     #[serde(rename = "endpoint", default)]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "path", default)]
-    pub Path: String,
+    pub path: String,
     #[serde(rename = "started", default, with = "s3lite_time::go_json")]
-    pub Started: Timestamp,
+    pub started: Timestamp,
     #[serde(rename = "last_update", default, with = "s3lite_time::go_json")]
-    pub LastUpdate: Timestamp,
+    pub last_update: Timestamp,
     #[serde(rename = "retry_attempts", default)]
-    pub RetryAttempts: u64,
+    pub retry_attempts: u64,
     #[serde(rename = "objects_total_count", default)]
-    pub ObjectsTotalCount: u64,
+    pub objects_total_count: u64,
     #[serde(rename = "objects_total_size", default)]
-    pub ObjectsTotalSize: u64,
+    pub objects_total_size: u64,
 
     #[serde(rename = "items_healed", default)]
-    pub ItemsHealed: u64,
+    pub items_healed: u64,
     #[serde(rename = "items_failed", default)]
-    pub ItemsFailed: u64,
+    pub items_failed: u64,
     #[serde(rename = "items_skipped", default)]
-    pub ItemsSkipped: u64,
+    pub items_skipped: u64,
     #[serde(rename = "bytes_done", default)]
-    pub BytesDone: u64,
+    pub bytes_done: u64,
     #[serde(rename = "bytes_failed", default)]
-    pub BytesFailed: u64,
+    pub bytes_failed: u64,
     #[serde(rename = "bytes_skipped", default)]
-    pub BytesSkipped: u64,
+    pub bytes_skipped: u64,
 
     #[serde(rename = "objects_healed", default)]
-    pub ObjectsHealed: u64, // Deprecated July 2021
+    pub objects_healed: u64, // Deprecated July 2021
     #[serde(rename = "objects_failed", default)]
-    pub ObjectsFailed: u64, // Deprecated July 2021
+    pub objects_failed: u64, // Deprecated July 2021
 
     // Last object scanned.
     #[serde(rename = "current_bucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "current_object", default)]
-    pub Object: String,
+    pub object: String,
 
     // Filled on startup/restarts.
     #[serde(rename = "queued_buckets", default)]
-    pub QueuedBuckets: Vec<String>,
+    pub queued_buckets: Vec<String>,
     // Filled during heal.
     #[serde(rename = "healed_buckets", default)]
-    pub HealedBuckets: Vec<String>,
+    pub healed_buckets: Vec<String>,
 
     #[serde(rename = "finished", default)]
-    pub Finished: bool,
+    pub finished: bool,
 }
 
 // SetStatus contains information about the heal status of a erasure set
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SetStatus {
     #[serde(rename = "id", default)]
-    pub ID: String,
+    pub id: String,
     #[serde(rename = "pool_index", default)]
-    pub PoolIndex: i64,
+    pub pool_index: i64,
     #[serde(rename = "set_index", default)]
-    pub SetIndex: i64,
+    pub set_index: i64,
     #[serde(rename = "heal_status", default)]
-    pub HealStatus: String,
+    pub heal_status: String,
     #[serde(rename = "heal_priority", default)]
-    pub HealPriority: String,
+    pub heal_priority: String,
     #[serde(rename = "total_objects", default)]
-    pub TotalObjects: i64,
+    pub total_objects: i64,
     #[serde(rename = "disks", default)]
-    pub Disks: Vec<Disk>,
+    pub disks: Vec<Disk>,
 }
 
 // MRFStatus exposes MRF metrics of a server
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MRFStatus {
     #[serde(rename = "bytes_healed", default)]
-    pub BytesHealed: u64,
+    pub bytes_healed: u64,
     #[serde(rename = "items_healed", default)]
-    pub ItemsHealed: u64,
+    pub items_healed: u64,
 }
 
 // BgHealState represents the status of the background heal
@@ -332,49 +332,49 @@ pub struct MRFStatus {
 pub struct BgHealState {
     // List of offline endpoints with no background heal state info
     #[serde(rename = "offline_nodes", default, serialize_with = "crate::users::ser_vec_nil", deserialize_with = "crate::users::de_vec_nil")]
-    pub OfflineEndpoints: Vec<String>,
+    pub offline_endpoints: Vec<String>,
     // Total items scanned by the continuous background healing
     #[serde(rename = "ScannedItemsCount", default)]
-    pub ScannedItemsCount: i64,
+    pub scanned_items_count: i64,
     // Disks currently in heal states
     #[serde(rename = "HealDisks", default, serialize_with = "crate::users::ser_vec_nil", deserialize_with = "crate::users::de_vec_nil")]
-    pub HealDisks: Vec<String>,
+    pub heal_disks: Vec<String>,
     // SetStatus contains information for each set
     #[serde(rename = "sets", default)]
-    pub Sets: Vec<SetStatus>,
+    pub sets: Vec<SetStatus>,
     // Endpoint -> MRF Status
     #[serde(rename = "mrf", default, serialize_with = "crate::users::ser_hmap_nil", deserialize_with = "crate::users::de_hmap_nil")]
-    pub MRF: HashMap<String, MRFStatus>,
+    pub mrf: HashMap<String, MRFStatus>,
     // Parity per storageclass
     #[serde(rename = "sc_parity", default)]
-    pub SCParity: HashMap<String, usize>,
+    pub sc_parity: HashMap<String, usize>,
 }
 
 impl BgHealState {
     // Merge other BgHealState (typically from peers) into this one
-    pub fn Merge(&mut self, others: &[BgHealState]) {
+    pub fn merge(&mut self, others: &[BgHealState]) {
         for other in others {
-            self.ScannedItemsCount += other.ScannedItemsCount;
-            pushMissing(&mut self.HealDisks, &other.HealDisks);
-            pushMissing(&mut self.OfflineEndpoints, &other.OfflineEndpoints);
-            for (k, v) in &other.MRF {
-                let e = self.MRF.entry(k.clone()).or_default();
-                e.BytesHealed += v.BytesHealed;
-                e.ItemsHealed += v.ItemsHealed;
+            self.scanned_items_count += other.scanned_items_count;
+            push_missing(&mut self.heal_disks, &other.heal_disks);
+            push_missing(&mut self.offline_endpoints, &other.offline_endpoints);
+            for (k, v) in &other.mrf {
+                let e = self.mrf.entry(k.clone()).or_default();
+                e.bytes_healed += v.bytes_healed;
+                e.items_healed += v.items_healed;
             }
-            for (k, v) in &other.SCParity {
-                self.SCParity.entry(k.clone()).or_insert(*v);
+            for (k, v) in &other.sc_parity {
+                self.sc_parity.entry(k.clone()).or_insert(*v);
             }
-            for s in &other.Sets {
-                mergeSet(&mut self.Sets, s);
+            for s in &other.sets {
+                merge_set(&mut self.sets, s);
             }
         }
-        self.Sets.sort_by(|a, b| a.ID.cmp(&b.ID));
+        self.sets.sort_by(|a, b| a.id.cmp(&b.id));
     }
 }
 
 // pushMissing appends the items of `from` that `into` does not have yet.
-fn pushMissing(into: &mut Vec<String>, from: &[String]) {
+fn push_missing(into: &mut Vec<String>, from: &[String]) {
     for item in from {
         if !into.contains(item) {
             into.push(item.clone());
@@ -383,19 +383,19 @@ fn pushMissing(into: &mut Vec<String>, from: &[String]) {
 }
 
 // mergeSet adds the status of a set, or folds it into the status of the same set that is already there.
-fn mergeSet(sets: &mut Vec<SetStatus>, s: &SetStatus) {
-    let Some(existing) = sets.iter_mut().find(|x| x.ID == s.ID) else {
+fn merge_set(sets: &mut Vec<SetStatus>, s: &SetStatus) {
+    let Some(existing) = sets.iter_mut().find(|x| x.id == s.id) else {
         sets.push(s.clone());
         return;
     };
-    for d in &s.Disks {
-        if !existing.Disks.iter().any(|x| x.Endpoint == d.Endpoint) {
-            existing.Disks.push(d.clone());
+    for d in &s.disks {
+        if !existing.disks.iter().any(|x| x.endpoint == d.endpoint) {
+            existing.disks.push(d.clone());
         }
     }
-    if existing.HealStatus.is_empty() {
-        existing.HealStatus = s.HealStatus.clone();
-        existing.HealPriority = s.HealPriority.clone();
+    if existing.heal_status.is_empty() {
+        existing.heal_status = s.heal_status.clone();
+        existing.heal_priority = s.heal_priority.clone();
     }
-    existing.TotalObjects += s.TotalObjects;
+    existing.total_objects += s.total_objects;
 }

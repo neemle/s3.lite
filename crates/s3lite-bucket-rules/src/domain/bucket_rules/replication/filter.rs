@@ -12,82 +12,82 @@ use crate::s3_client::pkg::tags;
 #[serde(rename = "Filter")]
 pub struct Filter {
     #[serde(rename = "Prefix", default)]
-    pub Prefix: String,
+    pub prefix: String,
     #[serde(rename = "And", default)]
-    pub And: And,
+    pub and: And,
     #[serde(rename = "Tag", default)]
-    pub Tag: Tag,
+    pub tag: Tag,
 
     // Caching tags, only once
     #[serde(skip)]
-    pub cachedTags: Option<HashMap<String, String>>,
+    pub cached_tags: Option<HashMap<String, String>>,
 }
 
 impl Filter {
     /// IsEmpty returns true if filter is not set
-    pub fn IsEmpty(&self) -> bool {
-        self.And.isEmpty() && self.Tag.IsEmpty() && self.Prefix == ""
+    pub fn is_blank(&self) -> bool {
+        self.and.is_empty() && self.tag.is_blank() && self.prefix == ""
     }
 
     /// Validate - validates the filter element
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         let f = self;
         // A Filter must have exactly one of Prefix, Tag, or And specified.
-        if !f.And.isEmpty() {
-            if f.Prefix != "" {
-                return Err(errClone(&ReplicationFilterError::InvalidFilter));
+        if !f.and.is_empty() {
+            if f.prefix != "" {
+                return Err(err_clone(&ReplicationFilterError::InvalidFilter));
             }
-            if !f.Tag.IsEmpty() {
-                return Err(errClone(&ReplicationFilterError::InvalidFilter));
+            if !f.tag.is_blank() {
+                return Err(err_clone(&ReplicationFilterError::InvalidFilter));
             }
-            f.And.Validate()?;
+            f.and.ensure_valid()?;
         }
-        if f.Prefix != ""
-            && !f.Tag.IsEmpty() {
-                return Err(errClone(&ReplicationFilterError::InvalidFilter));
+        if f.prefix != ""
+            && !f.tag.is_blank() {
+                return Err(err_clone(&ReplicationFilterError::InvalidFilter));
             }
-        if !f.Tag.IsEmpty() {
-            f.Tag.Validate()?;
+        if !f.tag.is_blank() {
+            f.tag.ensure_valid()?;
         }
         Ok(())
     }
 
     /// TestTags tests if the object tags satisfy the Filter tags requirement,
     /// it returns true if there is no tags in the underlying Filter.
-    pub(crate) fn TestTags(&mut self, userTags: &str) -> bool {
+    pub(crate) fn test_tags(&mut self, user_tags: &str) -> bool {
         let f = self;
-        let cachedTags = f.cachedTags.get_or_insert_with(|| tag_map(&f.And.Tags, &f.Tag));
+        let cached_tags = f.cached_tags.get_or_insert_with(|| tag_map(&f.and.tags, &f.tag));
 
         // This filter does not have any tags, always return true
-        if cachedTags.len() == 0 {
+        if cached_tags.len() == 0 {
             return true;
         }
 
-        let Ok(parsedTags) = tags::ParseObjectTags(userTags) else {
+        let Ok(parsed_tags) = tags::parse_object_tags(user_tags) else {
             return false;
         };
 
-        let tagsMap = parsedTags.ToMap();
+        let tags_map = parsed_tags.to_map();
 
         // This filter has tags configured but this object
         // does not have any tag, skip this object
-        if tagsMap.len() == 0 {
+        if tags_map.len() == 0 {
             return false;
         }
 
         // Both filter and object have tags, find a match,
         // skip this object otherwise
-        cachedTags.iter().any(|(k, cv)| tagsMap.get(k) == Some(cv))
+        cached_tags.iter().any(|(k, cv)| tags_map.get(k) == Some(cv))
     }
 }
 
 /// tag_map - key/value map of the non-empty tags of the filter (`And` tags plus the single `Tag`).
-fn tag_map(andTags: &[Tag], tag: &Tag) -> HashMap<String, String> {
-    andTags
+fn tag_map(and_tags: &[Tag], tag: &Tag) -> HashMap<String, String> {
+    and_tags
         .iter()
         .chain(std::iter::once(tag))
-        .filter(|t| !t.IsEmpty())
-        .map(|t| (t.Key.clone(), t.Value.clone()))
+        .filter(|t| !t.is_blank())
+        .map(|t| (t.key.clone(), t.value.clone()))
         .collect()
 }
 
@@ -98,13 +98,13 @@ impl Serialize for Filter {
         use serde::ser::SerializeStruct;
         let f = self;
         let mut st = ser.serialize_struct("Filter", 1)?;
-        if !f.And.isEmpty() {
-            st.serialize_field("And", &f.And)?;
-        } else if !f.Tag.IsEmpty() {
-            st.serialize_field("Tag", &f.Tag)?;
+        if !f.and.is_empty() {
+            st.serialize_field("And", &f.and)?;
+        } else if !f.tag.is_blank() {
+            st.serialize_field("Tag", &f.tag)?;
         } else {
             // Always print Prefix field when both And & Tag are empty
-            st.serialize_field("Prefix", &f.Prefix)?;
+            st.serialize_field("Prefix", &f.prefix)?;
         }
         st.end()
     }

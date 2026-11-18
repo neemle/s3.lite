@@ -12,41 +12,41 @@ use crate::prelude::*;
 // last reload time are `msg:"-"`). The Go methods take no lock themselves; the callers (Bytes, Reload) hold it.
 impl TierConfigMgr {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "Tiers");
-        let tiers = self.Tiers.read();
-        o = msgp::AppendMapHeader(o, tiers.len() as u32);
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "Tiers");
+        let tiers = self.tiers.read();
+        o = msgp::append_map_header(o, tiers.len() as u32);
         for (k, v) in tiers.iter() {
-            o = msgp::AppendString(o, k);
-            o = msgp::Wrap(v.MarshalMsg(o), &["Tiers", k])?;
+            o = msgp::append_string(o, k);
+            o = msgp::wrap(v.marshal_msg(o), &["Tiers", k])?;
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler. The map is replaced (Go: clear + fill).
-    pub fn UnmarshalMsg<'a>(&self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "Tiers" => {
-                    let (mut m, mut r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["Tiers"])?;
+                    let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["Tiers"])?;
                     let mut out: HashMap<String, crate::admin_types::TierConfig> = HashMap::new();
                     while m > 0 {
                         m -= 1;
-                        let (k, r2) = msgp::Wrap(msgp::ReadStringBytes(r), &["Tiers"])?;
+                        let (k, r2) = msgp::wrap(msgp::read_string_bytes(r), &["Tiers"])?;
                         let mut v = crate::admin_types::TierConfig::default();
-                        r = msgp::Wrap(v.UnmarshalMsg(r2), &["Tiers", &k])?;
+                        r = msgp::wrap(v.unmarshal_msg(r2), &["Tiers", &k])?;
                         out.insert(k, v);
                     }
-                    *self.Tiers.write() = out;
+                    *self.tiers.write() = out;
                     bts = r;
                 }
-                _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
+                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
             }
         }
         Ok(bts)

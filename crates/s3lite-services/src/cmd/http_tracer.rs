@@ -2,11 +2,11 @@
 #![warn(unused_must_use)]
 use std::sync::LazyLock;
 
-pub(crate) static ldapPwdRegex: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(?s)(^.*?)LDAPPassword=([^&]*?)(&(.*?))?$").unwrap());
+pub(crate) static LDAP_PWD_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(?s)(^.*?)LDAPPassword=([^&]*?)(&(.*?))?$").unwrap());
 
 // redact LDAP password if part of string
-pub fn redactLDAPPwd(s: &str) -> String {
-    if let Some(caps) = ldapPwdRegex.captures(s) {
+pub fn redact_ldap_pwd(s: &str) -> String {
+    if let Some(caps) = LDAP_PWD_REGEX.captures(s) {
         // Go's FindStringSubmatch returns "" for unmatched optional groups; len(parts) > 3 always holds on match.
         let parts: Vec<&str> = (0..caps.len()).map(|i| caps.get(i).map_or("", |m| m.as_str())).collect();
         if parts.len() > 3 {

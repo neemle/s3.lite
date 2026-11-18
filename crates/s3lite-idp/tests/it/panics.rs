@@ -34,28 +34,28 @@ async fn a_panicking_close_hook_of_the_authn_plugin_leaves_the_plugin_usable() {
             Resp::json(200, &json!({"user": "u", "maxValiditySeconds": 3600, "claims": {}}))
         }
     });
-    let kv = cfg(&[&format!("identity_plugin url={}/p role_policy=rw", srv.base())]).kv(config::IdentityPluginSubSys, "_").clone();
+    let kv = cfg(&[&format!("identity_plugin url={}/p role_policy=rw", srv.base())]).kv(config::IDENTITY_PLUGIN_SUB_SYS, "_").clone();
     let a2 = armed.clone();
     let hook: Arc<dyn Fn(reqwest::Response) + Send + Sync> = Arc::new(move |_r| {
         if a2.load(Ordering::SeqCst) {
             panic!("close hook exploded");
         }
     });
-    let (args, r) = authn::LookupConfig(&kv, Some(client()), Some(hook), "").await;
+    let (args, r) = authn::lookup_config(&kv, Some(client()), Some(hook), "").await;
     r.unwrap();
-    let arn = args.RoleARN.clone();
-    let plugin = authn::New(CancellationToken::new(), args).unwrap();
+    let arn = args.role_arn.clone();
+    let plugin = authn::new(CancellationToken::new(), args).unwrap();
     armed.store(true, Ordering::SeqCst);
     let (p, a) = (plugin.clone(), arn.clone());
     let msg = panics_with(async move {
-        let _ = p.Authenticate(a, "boom").await;
+        let _ = p.authenticate(a, "boom").await;
     })
     .await;
     assert_eq!(msg.as_deref(), Some("close hook exploded"));
     // the statistics lock is free and the next request works
     armed.store(false, Ordering::SeqCst);
-    let _ = plugin.Metrics();
-    assert_eq!(plugin.Authenticate(arn, "fine").await.unwrap().Success.unwrap().User, "u");
+    let _ = plugin.metrics();
+    assert_eq!(plugin.authenticate(arn, "fine").await.unwrap().success.unwrap().user, "u");
 }
 
 #[tokio::test]
@@ -66,13 +66,13 @@ async fn a_panicking_close_hook_of_the_openid_lookup_does_not_poison_the_next_lo
     let hook: openid::CloseRespFn = Arc::new(|| panic!("discovery hook exploded"));
     let mut c = cfg(&[&line]);
     let msg = panics_with(async move {
-        let _ = openid::LookupConfig(&mut c, Some(client()), Some(hook), "").await;
+        let _ = openid::lookup_config(&mut c, Some(client()), Some(hook), "").await;
     })
     .await;
     assert_eq!(msg.as_deref(), Some("discovery hook exploded"));
     let mut c = cfg(&[&line]);
-    let o = openid::LookupConfig(&mut c, Some(client()), None, "").await.unwrap();
-    assert!(o.pubKeys.get("k1").is_some());
+    let o = openid::lookup_config(&mut c, Some(client()), None, "").await.unwrap();
+    assert!(o.pub_keys.get("k1").is_some());
 }
 
 #[tokio::test]
@@ -80,9 +80,9 @@ async fn an_unknown_role_is_an_error_not_a_panic_when_loading_keys() {
     let _e = clean();
     let idp = Idp::start();
     let mut c = cfg(&[&format!("identity_openid config_url={} client_id=cid client_secret=s", idp.config_url())]);
-    let o = openid::LookupConfig(&mut c, Some(client()), None, "").await.unwrap();
-    let other = arn::NewIAMRoleARN("nope", "").unwrap();
-    let e = o.PopulatePublicKey(other.clone()).await.unwrap_err().to_string();
+    let o = openid::lookup_config(&mut c, Some(client()), None, "").await.unwrap();
+    let other = arn::new_iam_role_arn("nope", "").unwrap();
+    let e = o.populate_public_key(other.clone()).await.unwrap_err().to_string();
     assert_eq!(e, format!("Role {} does not exist", other));
 }
 
@@ -91,8 +91,8 @@ async fn looking_up_a_user_of_a_role_without_a_vendor_provider_reports_an_enable
     let _e = clean();
     let idp = Idp::start();
     let mut c = cfg(&[&format!("identity_openid config_url={} client_id=cid client_secret=s role_policy=rw", idp.config_url())]);
-    let o = openid::LookupConfig(&mut c, Some(client()), None, "us-east-1").await.unwrap();
-    let role = o.ProviderCfgs["_"].GetRoleArn();
-    let u = o.LookupUser(&role, "someone").await.unwrap();
-    assert_eq!((u.ID.as_str(), u.Enabled), ("someone", true));
+    let o = openid::lookup_config(&mut c, Some(client()), None, "us-east-1").await.unwrap();
+    let role = o.provider_cfgs["_"].get_role_arn();
+    let u = o.lookup_user(&role, "someone").await.unwrap();
+    assert_eq!((u.id.as_str(), u.enabled), ("someone", true));
 }

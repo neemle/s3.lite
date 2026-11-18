@@ -10,38 +10,38 @@ use crate::prelude::*;
 #[serde(rename = "And")]
 pub struct And {
     #[serde(rename = "Prefix", default, skip_serializing_if = "String::is_empty")]
-    pub Prefix: String,
+    pub prefix: String,
     #[serde(rename = "Tag", default, skip_serializing_if = "Vec::is_empty")]
-    pub Tags: Vec<Tag>,
+    pub tags: Vec<Tag>,
 }
 
 impl And {
     /// isEmpty returns true if Tags field is null
-    pub fn isEmpty(&self) -> bool {
-        self.Tags.len() == 0 && self.Prefix == ""
+    pub fn is_empty(&self) -> bool {
+        self.tags.len() == 0 && self.prefix == ""
     }
 
     /// Validate - validates the And field
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         let a = self;
-        if a.ContainsDuplicateTag() {
-            return Err(errClone(&ReplicationAndError::DuplicateTagKey));
+        if a.contains_duplicate_tag() {
+            return Err(err_clone(&ReplicationAndError::DuplicateTagKey));
         }
-        for t in a.Tags.iter() {
-            t.Validate()?;
+        for t in a.tags.iter() {
+            t.ensure_valid()?;
         }
         Ok(())
     }
 
     /// ContainsDuplicateTag - returns true if duplicate keys are present in And
-    pub(crate) fn ContainsDuplicateTag(&self) -> bool {
-        let mut x: HashSet<String> = HashSet::with_capacity(self.Tags.len());
+    pub(crate) fn contains_duplicate_tag(&self) -> bool {
+        let mut x: HashSet<String> = HashSet::with_capacity(self.tags.len());
 
-        for t in self.Tags.iter() {
-            if x.contains(&t.Key) {
+        for t in self.tags.iter() {
+            if x.contains(&t.key) {
                 return true;
             }
-            x.insert(t.Key.clone());
+            x.insert(t.key.clone());
         }
 
         false

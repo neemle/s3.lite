@@ -18,28 +18,28 @@ pub struct StatusType(pub String);
 pub struct Type(pub i32);
 
 /// Pending - replication is pending.
-pub static Pending: LazyLock<StatusType> = LazyLock::new(|| StatusType("PENDING".to_string()));
+pub static PENDING: LazyLock<StatusType> = LazyLock::new(|| StatusType("PENDING".to_string()));
 
 /// Completed - replication completed ok.
-pub static Completed: LazyLock<StatusType> = LazyLock::new(|| StatusType("COMPLETED".to_string()));
+pub static COMPLETED: LazyLock<StatusType> = LazyLock::new(|| StatusType("COMPLETED".to_string()));
 
 /// CompletedLegacy was called "COMPLETE" incorrectly.
-pub static CompletedLegacy: LazyLock<StatusType> = LazyLock::new(|| StatusType("COMPLETE".to_string()));
+pub static COMPLETED_LEGACY: LazyLock<StatusType> = LazyLock::new(|| StatusType("COMPLETE".to_string()));
 
 /// Failed - replication failed.
-pub static Failed: LazyLock<StatusType> = LazyLock::new(|| StatusType("FAILED".to_string()));
+pub static FAILED: LazyLock<StatusType> = LazyLock::new(|| StatusType("FAILED".to_string()));
 
 /// Replica - this is a replica.
-pub static Replica: LazyLock<StatusType> = LazyLock::new(|| StatusType("REPLICA".to_string()));
+pub static REPLICA: LazyLock<StatusType> = LazyLock::new(|| StatusType("REPLICA".to_string()));
 
 impl StatusType {
     /// String returns string representation of status
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.clone()
     }
 
     /// Empty returns true if this status is not set
-    pub fn Empty(&self) -> bool {
+    pub fn empty(&self) -> bool {
         self.0 == ""
     }
 }
@@ -56,26 +56,26 @@ impl std::fmt::Display for StatusType {
 pub struct VersionPurgeStatusType(pub String);
 
 /// VersionPurgePending - versioned delete replication is pending.
-pub static VersionPurgePending: LazyLock<VersionPurgeStatusType> =
+pub static VERSION_PURGE_PENDING: LazyLock<VersionPurgeStatusType> =
     LazyLock::new(|| VersionPurgeStatusType("PENDING".to_string()));
 
 /// VersionPurgeComplete - versioned delete replication is now complete, erase version on disk.
-pub static VersionPurgeComplete: LazyLock<VersionPurgeStatusType> =
+pub static VERSION_PURGE_COMPLETE: LazyLock<VersionPurgeStatusType> =
     LazyLock::new(|| VersionPurgeStatusType("COMPLETE".to_string()));
 
 /// VersionPurgeFailed - versioned delete replication failed.
-pub static VersionPurgeFailed: LazyLock<VersionPurgeStatusType> =
+pub static VERSION_PURGE_FAILED: LazyLock<VersionPurgeStatusType> =
     LazyLock::new(|| VersionPurgeStatusType("FAILED".to_string()));
 
 impl VersionPurgeStatusType {
     /// Empty returns true if purge status was not set.
-    pub fn Empty(&self) -> bool {
+    pub fn empty(&self) -> bool {
         self.0 == ""
     }
 
     /// Pending returns true if the version is pending purge.
-    pub fn Pending(&self) -> bool {
-        *self == *VersionPurgePending || *self == *VersionPurgeFailed
+    pub fn pending(&self) -> bool {
+        *self == *VERSION_PURGE_PENDING || *self == *VERSION_PURGE_FAILED
     }
 }
 

@@ -7,34 +7,34 @@ use s3lite_msgp as msgp;
 // TimedErrStats: LastMinute, LastHour, Totals, ErrCounts; LatencyStat: Curr, Avg, Max). The decoders also
 // accept the json tag spelling of these fields. Field order and types come from the Rust port of the module.
 impl crate::RStat {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 2);
-        o = msgp::AppendString(o, "Count");
-        o = msgp::AppendFloat64(o, self.Count);
-        o = msgp::AppendString(o, "Bytes");
-        o = msgp::AppendInt64(o, self.Bytes);
+        o = msgp::append_map_header(o, 2);
+        o = msgp::append_string(o, "Count");
+        o = msgp::append_float64(o, self.count);
+        o = msgp::append_string(o, "Bytes");
+        o = msgp::append_int64(o, self.bytes);
         Ok(o)
     }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "Count" | "count" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadFloat64Bytes(bts), &["Count"])?;
-                    self.Count = v;
+                    let (v, r) = msgp::wrap(msgp::read_float64_bytes(bts), &["Count"])?;
+                    self.count = v;
                     bts = r;
                 }
                 "Bytes" | "bytes" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Bytes"])?;
-                    self.Bytes = v;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["Bytes"])?;
+                    self.bytes = v;
                     bts = r;
                 }
-                _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
+                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
             }
         }
         Ok(bts)
@@ -42,53 +42,53 @@ impl crate::RStat {
 }
 
 impl crate::TimedErrStats {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 4);
-        o = msgp::AppendString(o, "LastMinute");
-        o = msgp::Wrap(self.LastMinute.MarshalMsg(o), &["LastMinute"])?;
-        o = msgp::AppendString(o, "LastHour");
-        o = msgp::Wrap(self.LastHour.MarshalMsg(o), &["LastHour"])?;
-        o = msgp::AppendString(o, "Totals");
-        o = msgp::Wrap(self.Totals.MarshalMsg(o), &["Totals"])?;
-        o = msgp::AppendString(o, "ErrCounts");
-        o = msgp::AppendMapHeader(o, self.ErrCounts.len() as u32);
-        for (k, v) in self.ErrCounts.iter() {
-            o = msgp::AppendString(o, k);
-            o = msgp::AppendInt(o, *v as i64);
+        o = msgp::append_map_header(o, 4);
+        o = msgp::append_string(o, "LastMinute");
+        o = msgp::wrap(self.last_minute.marshal_msg(o), &["LastMinute"])?;
+        o = msgp::append_string(o, "LastHour");
+        o = msgp::wrap(self.last_hour.marshal_msg(o), &["LastHour"])?;
+        o = msgp::append_string(o, "Totals");
+        o = msgp::wrap(self.totals.marshal_msg(o), &["Totals"])?;
+        o = msgp::append_string(o, "ErrCounts");
+        o = msgp::append_map_header(o, self.err_counts.len() as u32);
+        for (k, v) in self.err_counts.iter() {
+            o = msgp::append_string(o, k);
+            o = msgp::append_int(o, *v as i64);
         }
         Ok(o)
     }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
-                "LastMinute" | "lastMinute" => bts = msgp::Wrap(self.LastMinute.UnmarshalMsg(bts), &["LastMinute"])?,
-                "LastHour" | "lastHour" => bts = msgp::Wrap(self.LastHour.UnmarshalMsg(bts), &["LastHour"])?,
-                "Totals" | "totals" => bts = msgp::Wrap(self.Totals.UnmarshalMsg(bts), &["Totals"])?,
-                "ErrCounts" | "errCounts" => bts = self.unmarshalErrCounts(bts)?,
-                _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
+            match msgp::unsafe_string(field) {
+                "LastMinute" | "lastMinute" => bts = msgp::wrap(self.last_minute.unmarshal_msg(bts), &["LastMinute"])?,
+                "LastHour" | "lastHour" => bts = msgp::wrap(self.last_hour.unmarshal_msg(bts), &["LastHour"])?,
+                "Totals" | "totals" => bts = msgp::wrap(self.totals.unmarshal_msg(bts), &["Totals"])?,
+                "ErrCounts" | "errCounts" => bts = self.unmarshal_err_counts(bts)?,
+                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
             }
         }
         Ok(bts)
     }
 
     // unmarshalErrCounts decodes the error counts; a nil map decodes as an empty one here (the Rust field has no nil)
-    fn unmarshalErrCounts<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        self.ErrCounts.clear();
-        if msgp::IsNil(bts) {
-            return msgp::Wrap(msgp::ReadNilBytes(bts), &["ErrCounts"]);
+    fn unmarshal_err_counts<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        self.err_counts.clear();
+        if msgp::is_nil(bts) {
+            return msgp::wrap(msgp::read_nil_bytes(bts), &["ErrCounts"]);
         }
-        let (mut m, mut r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["ErrCounts"])?;
+        let (mut m, mut r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["ErrCounts"])?;
         while m > 0 {
             m -= 1;
-            let (k, r2) = msgp::Wrap(msgp::ReadStringBytes(r), &["ErrCounts"])?;
-            let (v, r3) = msgp::Wrap(msgp::ReadIntBytes(r2), &["ErrCounts", &k])?;
-            self.ErrCounts.insert(k, v as i32);
+            let (k, r2) = msgp::wrap(msgp::read_string_bytes(r), &["ErrCounts"])?;
+            let (v, r3) = msgp::wrap(msgp::read_int_bytes(r2), &["ErrCounts", &k])?;
+            self.err_counts.insert(k, v as i32);
             r = r3;
         }
         Ok(r)
@@ -96,41 +96,41 @@ impl crate::TimedErrStats {
 }
 
 impl crate::LatencyStat {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 3);
-        o = msgp::AppendString(o, "Curr");
-        o = msgp::AppendDuration(o, self.Curr.as_nanos() as i64);
-        o = msgp::AppendString(o, "Avg");
-        o = msgp::AppendDuration(o, self.Avg.as_nanos() as i64);
-        o = msgp::AppendString(o, "Max");
-        o = msgp::AppendDuration(o, self.Max.as_nanos() as i64);
+        o = msgp::append_map_header(o, 3);
+        o = msgp::append_string(o, "Curr");
+        o = msgp::append_duration(o, self.curr.as_nanos() as i64);
+        o = msgp::append_string(o, "Avg");
+        o = msgp::append_duration(o, self.avg.as_nanos() as i64);
+        o = msgp::append_string(o, "Max");
+        o = msgp::append_duration(o, self.max.as_nanos() as i64);
         Ok(o)
     }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "Curr" | "curr" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadDurationBytes(bts), &["Curr"])?;
-                    self.Curr = std::time::Duration::from_nanos(v.max(0) as u64);
+                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &["Curr"])?;
+                    self.curr = std::time::Duration::from_nanos(v.max(0) as u64);
                     bts = r;
                 }
                 "Avg" | "avg" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadDurationBytes(bts), &["Avg"])?;
-                    self.Avg = std::time::Duration::from_nanos(v.max(0) as u64);
+                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &["Avg"])?;
+                    self.avg = std::time::Duration::from_nanos(v.max(0) as u64);
                     bts = r;
                 }
                 "Max" | "max" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadDurationBytes(bts), &["Max"])?;
-                    self.Max = std::time::Duration::from_nanos(v.max(0) as u64);
+                    let (v, r) = msgp::wrap(msgp::read_duration_bytes(bts), &["Max"])?;
+                    self.max = std::time::Duration::from_nanos(v.max(0) as u64);
                     bts = r;
                 }
-                _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
+                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
             }
         }
         Ok(bts)

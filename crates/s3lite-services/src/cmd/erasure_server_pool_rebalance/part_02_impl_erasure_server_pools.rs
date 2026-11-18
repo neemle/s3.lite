@@ -5,44 +5,44 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl erasureServerPools {
-    pub async fn IsRebalanceStarted(&self, ctx: &Ctx) -> bool {
-        let _ = self.loadRebalanceMeta(ctx).await;
-        let _g = self.rebalMu.read().await;
+impl ErasureServerPools {
+    pub async fn is_rebalance_started(&self, ctx: &Ctx) -> bool {
+        let _ = self.load_rebalance_meta(ctx).await;
+        let _g = self.rebal_mu.read().await;
 
-        let guard = self.rebalMeta.read();
+        let guard = self.rebal_meta.read();
         let Some(r) = guard.as_ref() else { return false };
-        if !rebal_time_is_zero(&r.StoppedAt) {
+        if !rebal_time_is_zero(&r.stopped_at) {
             return false;
         }
-        for ps in &r.PoolStats {
+        for ps in &r.pool_stats {
             let ps = ps.as_ref().unwrap();
-            if ps.Participating && ps.Info.Status != rebalCompleted {
+            if ps.participating && ps.info.status != REBAL_COMPLETED {
                 return true;
             }
         }
         false
     }
 
-    pub(crate) fn IsPoolRebalancing(&self, poolIndex: usize) -> bool {
-        let guard = self.rebalMeta.read();
+    pub(crate) fn is_pool_rebalancing(&self, pool_index: usize) -> bool {
+        let guard = self.rebal_meta.read();
 
         if let Some(r) = guard.as_ref() {
-            if !rebal_time_is_zero(&r.StoppedAt) {
+            if !rebal_time_is_zero(&r.stopped_at) {
                 return false;
             }
-            let ps = r.PoolStats[poolIndex].as_ref().unwrap();
-            return ps.Participating && ps.Info.Status == rebalStarted;
+            let ps = r.pool_stats[pool_index].as_ref().unwrap();
+            return ps.participating && ps.info.status == REBAL_STARTED;
         }
         false
     }
 
-    pub(crate) async fn rebalanceBuckets(self: &Arc<Self>, ctx: &Ctx, poolIdx: usize) -> Result<()> {
+    pub(crate) async fn rebalance_buckets(self: &Arc<Self>, ctx: &Ctx, pool_idx: usize) -> Result<()> {
         let z = self.clone();
         if ctx.is_cancelled() {
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
-        let (doneCh, mut doneRx) = tokio::sync::mpsc::channel::<Option<Error>>(1);
+        let (done_ch, mut done_rx) = tokio::sync::mpsc::channel::<Option<Error>>(1);
         // defer xioutil.SafeClose(doneCh) -- sender dropped when this function returns
 
         // Save rebalance.bin periodically.
@@ -52,130 +52,130 @@ impl erasureServerPools {
                 // Update rebalance.bin periodically once every 5-10s, chosen randomly
                 // to avoid multiple pool leaders herding to update around the same
                 // time.
-                let randSleepFor = || -> Duration {
+                let rand_sleep_for = || -> Duration {
                     Duration::from_secs(5) + Duration::from_secs_f64(5.0 * rand::random::<f64>())
                 };
 
-                let timer = tokio::time::sleep(randSleepFor());
+                let timer = tokio::time::sleep(rand_sleep_for());
                 tokio::pin!(timer);
 
                 let mut quit = false;
-                let mut traceMsg: String;
+                let mut trace_msg: String;
                 let mut notify: bool; // if status changed, notify nodes to reload rebalance metadata
 
                 loop {
                     tokio::select! {
-                        rebalErr = doneRx.recv() => {
+                        rebal_err = done_rx.recv() => {
                             // a closed channel yields the zero value (nil error) in Go
-                            let rebalErr: Option<Error> = rebalErr.flatten();
+                            let rebal_err: Option<Error> = rebal_err.flatten();
                             quit = true;
                             notify = true;
                             let now = Timestamp::now();
-                            let status: rebalStatus;
+                            let status: RebalStatus;
 
-                            match &rebalErr {
+                            match &rebal_err {
                                 Some(e) if s3lite_ctx::is_canceled(e) => {
-                                    status = rebalStopped;
-                                    traceMsg = format!("stopped at {now}");
+                                    status = REBAL_STOPPED;
+                                    trace_msg = format!("stopped at {now}");
                                 }
                                 None => {
-                                    status = rebalCompleted;
-                                    traceMsg = format!("completed at {now}");
+                                    status = REBAL_COMPLETED;
+                                    trace_msg = format!("completed at {now}");
                                 }
                                 Some(e) => {
-                                    status = rebalFailed;
-                                    traceMsg = format!("stopped at {now} with err: {e}");
+                                    status = REBAL_FAILED;
+                                    trace_msg = format!("stopped at {now} with err: {e}");
                                 }
                             }
 
                             {
-                                let _g = z.rebalMu.write().await;
-                                let mut guard = z.rebalMeta.write();
-                                let ps = guard.as_mut().unwrap().PoolStats[poolIdx].as_mut().unwrap();
-                                ps.Info.Status = status;
-                                ps.Info.EndTime = now;
+                                let _g = z.rebal_mu.write().await;
+                                let mut guard = z.rebal_meta.write();
+                                let ps = guard.as_mut().unwrap().pool_stats[pool_idx].as_mut().unwrap();
+                                ps.info.status = status;
+                                ps.info.end_time = now;
                             }
                         }
 
                         _ = &mut timer => {
                             notify = false;
-                            traceMsg = format!("saved at {}", Timestamp::now());
+                            trace_msg = format!("saved at {}", Timestamp::now());
                         }
                     }
 
-                    let stopFn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricSaveMetadata, poolIdx, &[traceMsg.clone()]);
-                    let err = z.saveRebalanceStats(&GlobalContext, poolIdx, rebalSaveStats).await;
-                    stopFn(0, err.as_ref().err());
+                    let stop_fn = RebalanceMetrics {}.log(&z.deps, REBALANCE_METRIC_SAVE_METADATA, pool_idx, &[trace_msg.clone()]);
+                    let err = z.save_rebalance_stats(&GLOBAL_CONTEXT, pool_idx, REBAL_SAVE_STATS).await;
+                    stop_fn(0, err.as_ref().err());
                     if err.is_ok() && notify {
-                        z.deps.notify.notification_sys.LoadRebalanceMeta(&GlobalContext, false).await;
+                        z.deps.notify.notification_sys.load_rebalance_meta(&GLOBAL_CONTEXT, false).await;
                     }
-                    rebalanceLogIf(&GlobalContext, err.as_ref().err(), &[]);
+                    rebalance_log_if(&GLOBAL_CONTEXT, err.as_ref().err(), &[]);
 
                     if quit {
                         return;
                     }
 
-                    timer.as_mut().reset(tokio::time::Instant::now() + randSleepFor());
+                    timer.as_mut().reset(tokio::time::Instant::now() + rand_sleep_for());
                 }
             });
         }
 
-        rebalanceLogEvent(ctx, format!("Pool {} rebalancing is started", poolIdx + 1), &[]);
+        rebalance_log_event(ctx, format!("Pool {} rebalancing is started", pool_idx + 1), &[]);
 
         loop {
             if ctx.is_cancelled() {
-                let _ = doneCh.send(Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))).await;
+                let _ = done_ch.send(Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))).await;
                 return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
             }
 
-            let (bucket, ok) = z.nextRebalBucket(poolIdx);
+            let (bucket, ok) = z.next_rebal_bucket(pool_idx);
             if !ok {
                 // no more buckets to rebalance or target free_space/capacity reached
                 break;
             }
 
-            let stopFn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricRebalanceBucket, poolIdx, &[bucket.clone()]);
-            if let Err(err) = z.rebalanceBucket(ctx, &bucket, poolIdx).await {
-                stopFn(0, Some(&err));
+            let stop_fn = RebalanceMetrics {}.log(&z.deps, REBALANCE_METRIC_REBALANCE_BUCKET, pool_idx, &[bucket.clone()]);
+            if let Err(err) = z.rebalance_bucket(ctx, &bucket, pool_idx).await {
+                stop_fn(0, Some(&err));
                 if s3lite_errkit::has(&err, &PeerError::ServerNotInitialized) || s3lite_errkit::has(&err, &BucketMetadataError::BucketMetadataNotInitialized) {
                     continue;
                 }
-                rebalanceLogIf(&GlobalContext, Some(&err), &[]);
+                rebalance_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
                 let err = s3lite_errkit::Shared::new(err);
-                let _ = doneCh.send(Some(err.error())).await;
+                let _ = done_ch.send(Some(err.error())).await;
                 return Err(err.error());
             }
-            stopFn(0, None);
-            z.bucketRebalanceDone(&bucket, poolIdx);
+            stop_fn(0, None);
+            z.bucket_rebalance_done(&bucket, pool_idx);
         }
 
         if ctx.is_cancelled() {
-            let _ = doneCh.send(Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))).await;
+            let _ = done_ch.send(Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))).await;
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
-        rebalanceLogEvent(&GlobalContext, format!("Pool {} rebalancing is done", poolIdx + 1), &[]);
+        rebalance_log_event(&GLOBAL_CONTEXT, format!("Pool {} rebalancing is done", pool_idx + 1), &[]);
 
         Ok(())
     }
 
-    pub(crate) fn checkIfRebalanceDone(&self, poolIdx: usize) -> bool {
-        let mut guard = self.rebalMeta.write();
+    pub(crate) fn check_if_rebalance_done(&self, pool_idx: usize) -> bool {
+        let mut guard = self.rebal_meta.write();
 
         // check if enough objects have been rebalanced
         let r = guard.as_mut().unwrap();
-        let percentFreeGoal = r.PercentFreeGoal;
-        let poolStats = r.PoolStats[poolIdx].as_ref().unwrap();
-        if poolStats.Info.Status == rebalCompleted {
+        let percent_free_goal = r.percent_free_goal;
+        let pool_stats = r.pool_stats[pool_idx].as_ref().unwrap();
+        if pool_stats.info.status == REBAL_COMPLETED {
             return true;
         }
 
-        let pfi = (poolStats.InitFreeSpace + poolStats.Bytes) as f64 / poolStats.InitCapacity as f64;
+        let pfi = (pool_stats.init_free_space + pool_stats.bytes) as f64 / pool_stats.init_capacity as f64;
         // Mark pool rebalance as done if within 5% from PercentFreeGoal.
-        let diff = (pfi - percentFreeGoal).abs();
+        let diff = (pfi - percent_free_goal).abs();
         if diff <= 0.05 {
-            let ps = r.PoolStats[poolIdx].as_mut().unwrap();
-            ps.Info.Status = rebalCompleted;
-            ps.Info.EndTime = Timestamp::now();
+            let ps = r.pool_stats[pool_idx].as_mut().unwrap();
+            ps.info.status = REBAL_COMPLETED;
+            ps.info.end_time = Timestamp::now();
             return true;
         }
 
@@ -183,38 +183,38 @@ impl erasureServerPools {
     }
 }
 
-impl erasureObjects {
-    pub(crate) async fn listObjectsToRebalance(&self, ctx: &Ctx, bucketName: &str, fn_: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
+impl ErasureObjects {
+    pub(crate) async fn list_objects_to_rebalance(&self, ctx: &Ctx, bucket_name: &str, fn_: Arc<dyn Fn(MetaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync>) -> Result<()> {
         let set = self;
-        let (disks, _) = set.getOnlineDisksWithHealing(false).await;
+        let (disks, _) = set.get_online_disks_with_healing(false).await;
         if disks.is_empty() {
-            return Err(anyhow!("no online drives found for set with endpoints {:?}", set.getEndpoints()));
+            return Err(anyhow!("no online drives found for set with endpoints {:?}", set.get_endpoints()));
         }
 
         // However many we ask, versions must exist on ~50%
-        let listingQuorum = set.setDriveCount.div_ceil(2);
+        let listing_quorum = set.set_drive_count.div_ceil(2);
 
         // How to resolve partial results.
-        let mut resolver = metadataResolutionParams {
-            dirQuorum: listingQuorum as i32, // make sure to capture all quorum ratios
-            objQuorum: listingQuorum as i32, // make sure to capture all quorum ratios
-            bucket: bucketName.to_string(),
+        let mut resolver = MetadataResolutionParams {
+            dir_quorum: listing_quorum as i32, // make sure to capture all quorum ratios
+            obj_quorum: listing_quorum as i32, // make sure to capture all quorum ratios
+            bucket: bucket_name.to_string(),
             ..Default::default()
         };
 
         let fn_agreed = fn_.clone();
         let fn_partial = fn_.clone();
         
-        listPathRaw(ctx, listPathRawOptions {
+        list_path_raw(ctx, ListPathRawOptions {
             disks: disks,
-            bucket: bucketName.to_string(),
+            bucket: bucket_name.to_string(),
             recursive: true,
-            forwardTo: String::new(),
-            minDisks: listingQuorum as i32,
-            reportNotFound: false,
+            forward_to: String::new(),
+            min_disks: listing_quorum as i32,
+            report_not_found: false,
             // The callback blocks the lister until a worker ticket is available (Go: wk.Take() inside the callback).
-            agreed: Some(Box::new(move |entry: metaCacheEntry| fn_agreed(entry))),
-            partial: Some(Box::new(move |entries: &mut metaCacheEntries, _: &[Option<Error>]| {
+            agreed: Some(Box::new(move |entry: MetaCacheEntry| fn_agreed(entry))),
+            partial: Some(Box::new(move |entries: &mut MetaCacheEntries, _: &[Option<Error>]| {
                 let (entry, ok) = entries.resolve(&mut resolver);
                 if ok {
                     return fn_partial(entry.unwrap());

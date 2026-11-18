@@ -26,7 +26,7 @@ fn create_staged(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 /// Fails with the io error an update would hit when the directory of the executable is not writable.
-pub(crate) fn checkBinaryPermissions() -> Result<()> {
+pub(crate) fn check_binary_permissions() -> Result<()> {
     let staged = staged_path(&current_exe_path()?);
     drop(create_staged(&staged)?);
     let _ = std::fs::remove_file(&staged);
@@ -35,7 +35,7 @@ pub(crate) fn checkBinaryPermissions() -> Result<()> {
 
 /// Verifies `data` against the minisign `signature` file text with the base64 public key (a `.pub` file with its
 /// "untrusted comment" line is accepted as well).
-pub(crate) fn verifyMinisign(pubkey: &str, signature: &[u8], data: &[u8]) -> Result<()> {
+pub(crate) fn verify_minisign(pubkey: &str, signature: &[u8], data: &[u8]) -> Result<()> {
     let is_key_line = |l: &&str| !l.is_empty() && !l.starts_with("untrusted comment:");
     let line = pubkey.lines().map(str::trim).find(is_key_line).unwrap_or("");
     let key = minisign_verify::PublicKey::from_base64(line).map_err(|e| anyhow!("invalid minisign public key: {}", e))?;
@@ -45,7 +45,7 @@ pub(crate) fn verifyMinisign(pubkey: &str, signature: &[u8], data: &[u8]) -> Res
 }
 
 /// Downloads the minisign signature file.
-pub(crate) async fn downloadSignature(transport: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
+pub(crate) async fn download_signature(transport: &reqwest::Client, url: &str) -> Result<Vec<u8>> {
     let resp = transport.get(url).send().await?;
     if !resp.status().is_success() {
         return Err(anyhow!("downloading the signature from {} returned {}", url, resp.status()));
@@ -55,7 +55,7 @@ pub(crate) async fn downloadSignature(transport: &reqwest::Client, url: &str) ->
 
 /// Reads the new binary from `update`, verifies the checksum and the signature `(public key, signature file)` when
 /// given, and stages it next to the running executable; `commitStagedBinary` swaps it in.
-pub(crate) fn stageBinary(mut update: impl Read, sha256: &[u8], signature: Option<(&str, &[u8])>) -> Result<()> {
+pub(crate) fn stage_binary(mut update: impl Read, sha256: &[u8], signature: Option<(&str, &[u8])>) -> Result<()> {
     let mut data = Vec::new();
     update.read_to_end(&mut data)?;
     if !sha256.is_empty() {
@@ -66,7 +66,7 @@ pub(crate) fn stageBinary(mut update: impl Read, sha256: &[u8], signature: Optio
         }
     }
     if let Some((pubkey, sig)) = signature {
-        verifyMinisign(pubkey, sig, &data)?;
+        verify_minisign(pubkey, sig, &data)?;
     }
     let staged = staged_path(&current_exe_path()?);
     let mut fp = create_staged(&staged)?;
@@ -79,7 +79,7 @@ pub(crate) fn stageBinary(mut update: impl Read, sha256: &[u8], signature: Optio
 }
 
 /// Replaces the running executable with the staged binary.
-pub(crate) fn commitStagedBinary() -> Result<()> {
+pub(crate) fn commit_staged_binary() -> Result<()> {
     let staged = staged_path(&current_exe_path()?);
     self_replace::self_replace(&staged)?;
     let _ = std::fs::remove_file(&staged);
@@ -92,44 +92,44 @@ mod tests {
     use base64::Engine;
     use ed25519_dalek::Signer;
 
-    const b64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
+    const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
     // Builds a minisign public key line and signature file for `data` with a fixed key.
     fn sign(data: &[u8], prehashed: bool, trusted: &str) -> (String, String) {
         let sk = ed25519_dalek::SigningKey::from_bytes(&[5u8; 32]);
-        let keyID = [1u8, 2, 3, 4, 5, 6, 7, 8];
+        let key_id = [1u8, 2, 3, 4, 5, 6, 7, 8];
         let mut pk = b"Ed".to_vec();
-        pk.extend_from_slice(&keyID);
+        pk.extend_from_slice(&key_id);
         pk.extend_from_slice(sk.verifying_key().as_bytes());
         let sig = if prehashed { sk.sign(blake2::Blake2b512::digest(data).as_slice()) } else { sk.sign(data) };
         let mut blob = if prehashed { b"ED".to_vec() } else { b"Ed".to_vec() };
-        blob.extend_from_slice(&keyID);
+        blob.extend_from_slice(&key_id);
         blob.extend_from_slice(&sig.to_bytes());
         let mut g = sig.to_bytes().to_vec();
         g.extend_from_slice(trusted.as_bytes());
         let global = sk.sign(&g);
-        let file = format!("untrusted comment: signature from minisign secret key\n{}\ntrusted comment: {}\n{}\n", b64.encode(blob), trusted, b64.encode(global.to_bytes()));
-        (b64.encode(pk), file)
+        let file = format!("untrusted comment: signature from minisign secret key\n{}\ntrusted comment: {}\n{}\n", B64.encode(blob), trusted, B64.encode(global.to_bytes()));
+        (B64.encode(pk), file)
     }
 
     #[test]
-    fn minisignRoundTrip() {
+    fn minisign_round_trip() {
         let data = b"the new s3.lite binary";
         for prehashed in [false, true] {
             let (pk, file) = sign(data, prehashed, "timestamp:1 file:s3.lite");
-            verifyMinisign(&pk, file.as_bytes(), data).unwrap();
-            assert!(verifyMinisign(&pk, file.as_bytes(), b"tampered binary").is_err());
+            verify_minisign(&pk, file.as_bytes(), data).unwrap();
+            assert!(verify_minisign(&pk, file.as_bytes(), b"tampered binary").is_err());
             // tampered trusted comment is caught by the global signature
-            assert!(verifyMinisign(&pk, file.replace("file:s3.lite", "file:evil").as_bytes(), data).is_err());
+            assert!(verify_minisign(&pk, file.replace("file:s3.lite", "file:evil").as_bytes(), data).is_err());
             // wrong key / garbage
-            let wrongKey: String = pk.chars().rev().collect();
-            assert!(verifyMinisign(&wrongKey, file.as_bytes(), data).is_err());
-            assert!(verifyMinisign(&pk, b"junk", data).is_err());
+            let wrong_key: String = pk.chars().rev().collect();
+            assert!(verify_minisign(&wrong_key, file.as_bytes(), data).is_err());
+            assert!(verify_minisign(&pk, b"junk", data).is_err());
         }
     }
 
     #[test]
-    fn stagedPathIsHiddenNextToTheBinary() {
+    fn staged_path_is_hidden_next_to_the_binary() {
         assert_eq!(staged_path(Path::new("/opt/s3lite")), PathBuf::from("/opt/.s3lite.new"));
     }
 }

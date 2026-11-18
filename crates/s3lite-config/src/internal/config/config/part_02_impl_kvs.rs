@@ -11,73 +11,73 @@ use super::*;
 
 impl KVS {
     /// Empty - return if kv is empty
-    pub fn Empty(&self) -> bool {
+    pub fn empty(&self) -> bool {
         self.0.len() == 0
     }
 
     /// Clone - returns a copy of the KVS
-    pub fn Clone(&self) -> KVS {
+    pub fn duplicate(&self) -> KVS {
         KVS(self.0.clone())
     }
 
     /// GetWithDefault - returns default value if key not set
-    pub fn GetWithDefault(&self, key: &str, defaultKVS: &KVS) -> String {
-        let v = self.Get(key);
+    pub fn get_with_default(&self, key: &str, default_kvs: &KVS) -> String {
+        let v = self.get_value(key);
         if v.len() == 0 {
-            return defaultKVS.Get(key);
+            return default_kvs.get_value(key);
         }
         v
     }
 
     /// Keys returns the list of keys for the current KVS
-    pub fn Keys(&self) -> Vec<String> {
+    pub fn key_list(&self) -> Vec<String> {
         let kvs = &self.0;
         let mut keys: Vec<String> = vec![String::new(); kvs.len()];
-        let mut foundComment = false;
+        let mut found_comment = false;
         for i in 0..kvs.len() {
-            if kvs[i].Key == consts::CommentKey {
-                foundComment = true;
+            if kvs[i].key == consts::COMMENT_KEY {
+                found_comment = true;
             }
-            keys[i] = kvs[i].Key.clone();
+            keys[i] = kvs[i].key.clone();
         }
         // Comment KV not found, add it explicitly.
-        if !foundComment {
-            keys.push(consts::CommentKey.to_string());
+        if !found_comment {
+            keys.push(consts::COMMENT_KEY.to_string());
         }
         keys
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let mut s = String::new();
         for kv in self.0.iter() {
-            s.push_str(&kv.String());
-            s.push_str(KvSpaceSeparator);
+            s.push_str(&kv.string());
+            s.push_str(KV_SPACE_SEPARATOR);
         }
         s
     }
 
     /// Set sets a value, if not sets a default value.
-    pub fn Set(&mut self, key: &str, value: &str) {
+    pub fn set(&mut self, key: &str, value: &str) {
         for i in 0..self.0.len() {
-            if self.0[i].Key == key {
+            if self.0[i].key == key {
                 self.0[i] = KV {
-                    Key: key.to_string(),
-                    Value: value.to_string(),
+                    key: key.to_string(),
+                    value: value.to_string(),
                     ..Default::default()
                 };
                 return;
             }
         }
         self.0.push(KV {
-            Key: key.to_string(),
-            Value: value.to_string(),
+            key: key.to_string(),
+            value: value.to_string(),
             ..Default::default()
         });
     }
 
     /// Get - returns the value of a key, if not found returns empty.
-    pub fn Get(&self, key: &str) -> String {
-        let (v, ok) = self.Lookup(key);
+    pub fn get_value(&self, key: &str) -> String {
+        let (v, ok) = self.lookup(key);
         if ok {
             return v;
         }
@@ -85,9 +85,9 @@ impl KVS {
     }
 
     /// Delete - deletes the key if present from the KV list.
-    pub fn Delete(&mut self, key: &str) {
+    pub fn delete(&mut self, key: &str) {
         for i in 0..self.0.len() {
-            if self.0[i].Key == key {
+            if self.0[i].key == key {
                 self.0.remove(i);
                 return;
             }
@@ -95,9 +95,9 @@ impl KVS {
     }
 
     /// LookupKV returns the KV by its key
-    pub fn LookupKV(&self, key: &str) -> (KV, bool) {
+    pub fn lookup_kv(&self, key: &str) -> (KV, bool) {
         for kv in self.0.iter() {
-            if kv.Key == key {
+            if kv.key == key {
                 return (kv.clone(), true);
             }
         }
@@ -105,10 +105,10 @@ impl KVS {
     }
 
     /// Lookup - lookup a key in a list of KVS
-    pub fn Lookup(&self, key: &str) -> (String, bool) {
+    pub fn lookup(&self, key: &str) -> (String, bool) {
         for kv in self.0.iter() {
-            if kv.Key == key {
-                return (kv.Value.clone(), true);
+            if kv.key == key {
+                return (kv.value.clone(), true);
             }
         }
         (String::new(), false)
@@ -117,25 +117,25 @@ impl KVS {
 
 impl std::fmt::Display for KVS {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 /// Merge environment values with on disk KVS, environment values overrides
 /// anything on the disk.
-pub fn Merge(cfgKVS: &HashMap<String, KVS>, envname: &str, defaultKVS: &KVS) -> HashMap<String, KVS> {
-    let mut newCfgKVS: HashMap<String, KVS> = HashMap::new();
-    for e in env::List(envname).iter() {
-        let mut tgt = e.strip_prefix(&format!("{}{}", envname, Default)).unwrap_or(e).to_string();
+pub fn merge(cfg_kvs: &HashMap<String, KVS>, envname: &str, default_kvs: &KVS) -> HashMap<String, KVS> {
+    let mut new_cfg_kvs: HashMap<String, KVS> = HashMap::new();
+    for e in env::list_all(envname).iter() {
+        let mut tgt = e.strip_prefix(&format!("{}{}", envname, DEFAULT)).unwrap_or(e).to_string();
         if tgt == envname {
-            tgt = Default.to_string();
+            tgt = DEFAULT.to_string();
         }
-        newCfgKVS.insert(tgt, defaultKVS.clone());
+        new_cfg_kvs.insert(tgt, default_kvs.clone());
     }
-    for (k, v) in cfgKVS.iter() {
-        newCfgKVS.insert(k.clone(), v.clone());
+    for (k, v) in cfg_kvs.iter() {
+        new_cfg_kvs.insert(k.clone(), v.clone());
     }
-    newCfgKVS
+    new_cfg_kvs
 }
 
 /// Config - s3.lite server config structure.
@@ -162,25 +162,25 @@ static EMPTY_SUBSYS: std::sync::LazyLock<HashMap<String, KVS>> = std::sync::Lazy
 impl Config {
     /// Go `c[subSys][tgt]`: reading a missing sub-system or target of a Go map yields the zero value (nil map /
     /// nil KVS), whereas indexing a Rust HashMap panics. `config reset <subsys>` deletes the `_` target.
-    pub fn kv(&self, subSys: &str, tgt: &str) -> &KVS {
-        self.0.get(subSys).and_then(|m| m.get(tgt)).unwrap_or(&EMPTY_KVS)
+    pub fn kv(&self, sub_sys: &str, tgt: &str) -> &KVS {
+        self.0.get(sub_sys).and_then(|m| m.get(tgt)).unwrap_or(&EMPTY_KVS)
     }
 
     /// Go `c[subSys]` (nil map when absent).
-    pub fn sub(&self, subSys: &str) -> &HashMap<String, KVS> {
-        self.0.get(subSys).unwrap_or(&EMPTY_SUBSYS)
+    pub fn sub(&self, sub_sys: &str) -> &HashMap<String, KVS> {
+        self.0.get(sub_sys).unwrap_or(&EMPTY_SUBSYS)
     }
 
     /// DelFrom - deletes all keys in the input reader.
-    pub fn DelFrom(&mut self, r: &mut dyn Read) -> Result<()> {
+    pub fn del_from(&mut self, r: &mut dyn Read) -> Result<()> {
         let scanner = std::io::BufReader::new(r);
         for line in scanner.lines() {
             // Skip any empty lines, or comment like characters
             let text = line?;
-            if text == "" || text.starts_with(KvComment) {
+            if text == "" || text.starts_with(KV_COMMENT) {
                 continue;
             }
-            self.DelKVS(&text)?;
+            self.del_kvs(&text)?;
         }
         Ok(())
     }
@@ -191,16 +191,16 @@ impl Config {
 pub struct TargetsFromConfig(pub HashMap<String, bool>);
 
 /// ParseConfigTargetID - read all targetIDs from reader
-pub fn ParseConfigTargetID(r: &mut dyn Read) -> Result<HashMap<String, bool>> {
+pub fn parse_config_target_id(r: &mut dyn Read) -> Result<HashMap<String, bool>> {
     let mut ids: HashMap<String, bool> = HashMap::new();
     let scanner = std::io::BufReader::new(r);
     for line in scanner.lines() {
         // Skip any empty lines, or comment like characters
         let text = line?;
-        if text == "" || text.starts_with(KvComment) {
+        if text == "" || text.starts_with(KV_COMMENT) {
             continue;
         }
-        let (_, _, tgt, err) = GetSubSys(&text);
+        let (_, _, tgt, err) = get_sub_sys(&text);
         if let Some(err) = err {
             return Err(err);
         }
@@ -212,36 +212,36 @@ pub fn ParseConfigTargetID(r: &mut dyn Read) -> Result<HashMap<String, bool>> {
 impl Config {
     /// ReadConfig - read content from input and write into c.
     /// Returns whether all parameters were dynamic.
-    pub fn ReadConfig(&mut self, r: &mut dyn Read) -> Result<bool> {
+    pub fn read_config(&mut self, r: &mut dyn Read) -> Result<bool> {
         let scanner = std::io::BufReader::new(r);
-        let mut dynOnly = true;
+        let mut dyn_only = true;
         for line in scanner.lines() {
             // Skip any empty lines, or comment like characters
             let text = line?;
-            if text == "" || text.starts_with(KvComment) {
+            if text == "" || text.starts_with(KV_COMMENT) {
                 continue;
             }
             let dynamic = {
-                let dk = DefaultKVS.read();
-                self.SetKVS(&text, &dk)?
+                let dk = DEFAULT_KVS.read();
+                self.set_kvs(&text, &dk)?
             };
-            dynOnly = dynOnly && dynamic;
+            dyn_only = dyn_only && dynamic;
         }
-        Ok(dynOnly)
+        Ok(dyn_only)
     }
 
     /// RedactSensitiveInfo - removes sensitive information
     /// like urls and credentials from the configuration
-    pub fn RedactSensitiveInfo(&self) -> Config {
-        let mut nc = self.Clone();
+    pub fn redact_sensitive_info(&self) -> Config {
+        let mut nc = self.duplicate();
 
-        let help = HelpSubSysMap.read();
-        for (configName, configVals) in nc.0.iter_mut() {
-            let Some(hkvs) = help.get(configName) else {
+        let help = HELP_SUB_SYS_MAP.read();
+        for (config_name, config_vals) in nc.0.iter_mut() {
+            let Some(hkvs) = help.get(config_name) else {
                 continue;
             };
-            for helpKV in hkvs.iter().filter(|helpKV| helpKV.Sensitive) {
-                redactKey(configVals, &helpKV.Key);
+            for help_kv in hkvs.iter().filter(|help_kv| help_kv.sensitive) {
+                redact_key(config_vals, &help_kv.key);
             }
         }
 
@@ -250,50 +250,50 @@ impl Config {
 }
 
 /// Redacts the non-empty values of a key in every target of a sub-system.
-fn redactKey(targets: &mut HashMap<String, KVS>, key: &str) {
+fn redact_key(targets: &mut HashMap<String, KVS>, key: &str) {
     for kvs in targets.values_mut() {
-        for kv in kvs.iter_mut().filter(|kv| kv.Key == key && kv.Value.len() > 0) {
-            kv.Value = "*redacted*".to_string();
+        for kv in kvs.iter_mut().filter(|kv| kv.key == key && kv.value.len() > 0) {
+            kv.value = "*redacted*".to_string();
         }
     }
 }
 
 // Default KV configs for worm and region
-pub static DefaultCredentialKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_CREDENTIAL_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
-            Key: AccessKey.to_string(),
-            Value: auth::DefaultAccessKey.to_string(),
+            key: ACCESS_KEY.to_string(),
+            value: auth::DEFAULT_ACCESS_KEY.to_string(),
             ..Default::default()
         },
         KV {
-            Key: SecretKey.to_string(),
-            Value: auth::DefaultSecretKey.to_string(),
+            key: SECRET_KEY.to_string(),
+            value: auth::DEFAULT_SECRET_KEY.to_string(),
             ..Default::default()
         },
     ])
 });
 
-pub static DefaultSiteKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_SITE_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
-            Key: NameKey.to_string(),
-            Value: String::new(),
+            key: NAME_KEY.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         KV {
-            Key: RegionKey.to_string(),
-            Value: String::new(),
+            key: REGION_KEY.to_string(),
+            value: String::new(),
             ..Default::default()
         },
     ])
 });
 
-pub static DefaultRegionKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_REGION_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
-            Key: RegionName.to_string(),
-            Value: String::new(),
+            key: REGION_NAME.to_string(),
+            value: String::new(),
             ..Default::default()
         },
     ])
@@ -308,47 +308,47 @@ pub struct Site {
 
 impl Site {
     /// Update safe update the new site name and region
-    pub fn Update(&mut self, n: Site) {
+    pub fn update(&mut self, n: Site) {
         self.name = n.name;
         self.region = n.region;
     }
 
     /// Name returns currently configured site name
-    pub fn Name(&self) -> String {
+    pub fn name(&self) -> String {
         self.name.clone()
     }
 
     /// Region returns currently configured site region
-    pub fn Region(&self) -> String {
+    pub fn region(&self) -> String {
         self.region.clone()
     }
 }
 
-pub(crate) static validRegionRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-zA-Z][a-zA-Z0-9-_-]+$").unwrap());
+pub(crate) static VALID_REGION_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-zA-Z][a-zA-Z0-9-_-]+$").unwrap());
 
 /// validSiteNameRegex - allows lowercase letters, digits and '-', starts with
 /// letter. At least 2 characters long.
-pub(crate) static validSiteNameRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z][a-z0-9-]+$").unwrap());
+pub(crate) static VALID_SITE_NAME_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z][a-z0-9-]+$").unwrap());
 
 /// LookupSite - get site related configuration. Loads configuration from legacy
 /// region sub-system as well.
-pub fn LookupSite(siteKV: &KVS, regionKV: &KVS) -> Result<Site> {
+pub fn lookup_site(site_kv: &KVS, region_kv: &KVS) -> Result<Site> {
     let mut s = Site::default();
-    CheckValidKeys(SiteSubSys, siteKV, &DefaultSiteKVS, &[])?;
-    let region = lookupRegion(siteKV, regionKV)?;
+    check_valid_keys(SITE_SUB_SYS, site_kv, &DEFAULT_SITE_KVS, &[])?;
+    let region = lookup_region(site_kv, region_kv)?;
     if region != "" {
-        if !validRegionRegex.is_match(&region) {
-            return Err(Errorf(format!(
+        if !VALID_REGION_REGEX.is_match(&region) {
+            return Err(errorf(format!(
                 "region '{}' is invalid, expected simple characters such as [us-east-1, myregion...]",
                 region)).into());
         }
         s.region = region;
     }
 
-    let name = env::Get(EnvSiteName, &siteKV.Get(NameKey));
+    let name = env::get_value(ENV_SITE_NAME, &site_kv.get_value(NAME_KEY));
     if name != "" {
-        if !validSiteNameRegex.is_match(&name) {
-            return Err(Errorf(format!(
+        if !VALID_SITE_NAME_REGEX.is_match(&name) {
+            return Err(errorf(format!(
                 "site name '{}' is invalid, expected simple characters such as [cal-rack0, myname...]",
                 name)).into());
         }
@@ -358,28 +358,28 @@ pub fn LookupSite(siteKV: &KVS, regionKV: &KVS) -> Result<Site> {
 }
 
 /// The region from the environment or the site sub-system, else from the legacy region sub-system.
-fn lookupRegion(siteKV: &KVS, regionKV: &KVS) -> Result<String> {
-    let mut region = env::Get(EnvRegion, "");
+fn lookup_region(site_kv: &KVS, region_kv: &KVS) -> Result<String> {
+    let mut region = env::get_value(ENV_REGION, "");
     if region == "" {
-        region = env::Get(EnvRegionName, "");
+        region = env::get_value(ENV_REGION_NAME, "");
     }
     if region == "" {
-        region = env::Get(EnvSiteRegion, &siteKV.Get(RegionKey));
+        region = env::get_value(ENV_SITE_REGION, &site_kv.get_value(REGION_KEY));
     }
     if region == "" {
         // No region config found in the site-subsystem. So lookup the legacy
         // region sub-system.
-        if let Err(err) = CheckValidKeys(RegionSubSys, regionKV, &DefaultRegionKVS, &[]) {
+        if let Err(err) = check_valid_keys(REGION_SUB_SYS, region_kv, &DEFAULT_REGION_KVS, &[]) {
             // An invalid key was found in the region sub-system.
             // Since the region sub-system cannot be (re)set as it
             // is legacy, we return an error to tell the user to
             // reset the region via the new command.
-            return Err(Errorf(format!(
+            return Err(errorf(format!(
                 "could not load region from legacy configuration as it was invalid - set the site region and name through the admin API ({})",
                 err)).into());
         }
 
-        region = regionKV.Get(RegionName);
+        region = region_kv.get_value(REGION_NAME);
     }
     Ok(region)
 }
@@ -389,10 +389,10 @@ fn lookupRegion(siteKV: &KVS, regionKV: &KVS) -> Result<String> {
 /// Only names are returned, never values: this list is embedded in errors that
 /// are written to the server log and printed by admin clients, and a rejected key may
 /// well be carrying a credential.
-pub fn invalidKeyNames(kvs: &KVS) -> String {
+pub fn invalid_key_names(kvs: &KVS) -> String {
     let mut names: Vec<String> = Vec::with_capacity(kvs.len());
     for kv in kvs.iter() {
-        names.push(kv.Key.clone());
+        names.push(kv.key.clone());
     }
     names.join(", ")
 }

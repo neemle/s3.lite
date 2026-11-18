@@ -4,7 +4,7 @@ use s3lite_msgp as msgp;
 use super::*;
 use indexmap::IndexMap;
 
-impl xlMetaV2 {
+impl XlMetaV2 {
     /// UpdateObjectVersion updates metadata and modTime for a given
     /// versionID, NOTE: versionID must be valid and should exist -
     /// and must not be a DeleteMarker or legacy object, if no
@@ -18,29 +18,29 @@ impl xlMetaV2 {
     /// stay as is, if you wish to update all values you should
     /// update all metadata freshly before calling this function
     /// in-case you wish to clear existing metadata.
-    pub fn UpdateObjectVersion(&mut self, fi: FileInfo) -> Result<()> {
+    pub fn update_object_version(&mut self, fi: FileInfo) -> Result<()> {
         let x = self;
         let mut fi = fi;
-        if fi.VersionID == "" {
+        if fi.version_id == "" {
             // this means versioning is not yet
             // enabled or suspend i.e all versions
             // are basically default value i.e "null"
-            fi.VersionID = nullVersionID.to_string();
+            fi.version_id = NULL_VERSION_ID.to_string();
         }
 
-        let uv = versionIDBytes(&fi.VersionID)?;
+        let uv = version_id_bytes(&fi.version_id)?;
 
         for i in 0..x.versions.len() {
-            if x.versions[i].header.VersionID != uv {
+            if x.versions[i].header.version_id != uv {
                 continue;
             }
-            let htype = x.versions[i].header.Type;
-            if htype == LegacyType || htype == DeleteType {
+            let htype = x.versions[i].header.type_;
+            if htype == LEGACY_TYPE || htype == DELETE_TYPE {
                 return Err(RequestError::MethodNotAllowed.into());
-            } else if htype == ObjectType {
-                let mut ver = x.getIdx(i as isize)?;
-                applyMetadataUpdate(ver.ObjectV2.as_mut().unwrap(), &fi);
-                return x.setIdx(i as isize, ver);
+            } else if htype == OBJECT_TYPE {
+                let mut ver = x.get_idx(i as isize)?;
+                apply_metadata_update(ver.object_v2.as_mut().unwrap(), &fi);
+                return x.set_idx(i as isize, ver);
             }
         }
 
@@ -48,139 +48,139 @@ impl xlMetaV2 {
     }
 
     /// AddVersion adds a new version
-    pub fn AddVersion(&mut self, fi: FileInfo) -> Result<()> {
+    pub fn add_version(&mut self, fi: FileInfo) -> Result<()> {
         let x = self;
         let mut fi = fi;
         // Refuse to persist metadata no shard size can be derived from. This is the
         // single funnel every version write passes through, so rejecting here keeping
         // the poison off disk rather than relying on every reader to cope with it.
-        if fi.HasNegativePartSize() {
+        if fi.has_negative_part_size() {
             return Err(StorageError::FileCorrupt.into());
         }
 
-        if fi.VersionID == "" {
+        if fi.version_id == "" {
             // this means versioning is not yet
             // enabled or suspend i.e all versions
             // are basically default value i.e "null"
-            fi.VersionID = nullVersionID.to_string();
+            fi.version_id = NULL_VERSION_ID.to_string();
         }
 
-        let uv = versionIDBytes(&fi.VersionID)?;
+        let uv = version_id_bytes(&fi.version_id)?;
 
         let mut dd = [0u8; 16];
-        if fi.DataDir != "" {
-            dd = *uuid::Uuid::parse_str(&fi.DataDir)?.as_bytes();
+        if fi.data_dir != "" {
+            dd = *uuid::Uuid::parse_str(&fi.data_dir)?.as_bytes();
         }
 
-        let ventry = x.newVersionEntry(&fi, uv, dd);
-        if !ventry.Valid() {
+        let ventry = x.new_version_entry(&fi, uv, dd);
+        if !ventry.valid() {
             return Err(anyhow!("internal error: invalid version entry generated"));
         }
 
         // Check if we should replace first. Replacing a legacy version converts it into a new ObjectType: this
         // means that we are basically purging the `null` version of the object. A delete marker is replaced with
         // proper object data type as well, this is not S3 complaint behavior but kept here for future flexibility.
-        let replaceable = [LegacyType, ObjectType, DeleteType];
-        let replace = x.versions.iter().position(|v| v.header.VersionID == uv && replaceable.contains(&v.header.Type));
+        let replaceable = [LEGACY_TYPE, OBJECT_TYPE, DELETE_TYPE];
+        let replace = x.versions.iter().position(|v| v.header.version_id == uv && replaceable.contains(&v.header.type_));
         if let Some(i) = replace {
-            return x.setIdx(i as isize, ventry);
+            return x.set_idx(i as isize, ventry);
         }
 
         // We did not find it, add it.
-        x.addVersion(ventry)
+        x.insert_version(ventry)
     }
 
     /// The version entry that AddVersion stores for fi; an object version also saves the inline data of fi.
-    fn newVersionEntry(&mut self, fi: &FileInfo, uv: [u8; 16], dd: [u8; 16]) -> xlMetaV2Version {
-        let mut ventry = xlMetaV2Version {
-            WrittenByVersion: self.settings.version_unix,
+    fn new_version_entry(&mut self, fi: &FileInfo, uv: [u8; 16], dd: [u8; 16]) -> XlMetaV2Version {
+        let mut ventry = XlMetaV2Version {
+            written_by_version: self.settings.version_unix,
             ..Default::default()
         };
 
-        if fi.Deleted {
-            ventry.Type = DeleteType;
-            ventry.DeleteMarker = Some(Box::new(xlMetaV2DeleteMarker {
-                VersionID: uv,
-                ModTime: fi.ModTime.unix_nanos(),
-                MetaSys: msgp::Nilable::new(deleteMarkerMetadata(fi.clone()).into_iter().collect()),
+        if fi.deleted {
+            ventry.type_ = DELETE_TYPE;
+            ventry.delete_marker = Some(Box::new(XlMetaV2DeleteMarker {
+                version_id: uv,
+                mod_time: fi.mod_time.unix_nanos(),
+                meta_sys: msgp::Nilable::new(delete_marker_metadata(fi.clone()).into_iter().collect()),
             }));
         } else {
-            ventry.Type = ObjectType;
-            ventry.ObjectV2 = Some(Box::new(newObjectVersion(fi, uv, dd)));
+            ventry.type_ = OBJECT_TYPE;
+            ventry.object_v2 = Some(Box::new(new_object_version(fi, uv, dd)));
             // If asked to save data.
-            let fiDataLen = fi.Data.as_ref().map_or(0, std::vec::Vec::len);
-            if fiDataLen > 0 || fi.Size == 0 {
-                self.data.replace(&fi.VersionID, fi.Data.as_deref().unwrap_or(&[]));
+            let fi_data_len = fi.data.as_ref().map_or(0, std::vec::Vec::len);
+            if fi_data_len > 0 || fi.size == 0 {
+                self.data.replace(&fi.version_id, fi.data.as_deref().unwrap_or(&[]));
             }
         }
         ventry
     }
 
-    pub(crate) fn SharedDataDirCount(&self, versionID: [u8; 16], dataDir: [u8; 16]) -> usize {
+    pub(crate) fn shared_data_dir_count(&self, version_id: [u8; 16], data_dir: [u8; 16]) -> usize {
         let x = self;
         // v2 object is inlined, if it is skip dataDir share check.
-        if x.data.entries() > 0 && x.data.find(&uuidString(versionID)).is_some() {
+        if x.data.entries() > 0 && x.data.find(&uuid_string(version_id)).is_some() {
             return 0;
         }
-        let mut sameDataDirCount = 0;
-        let mut decoded = xlMetaDataDirDecoder::default();
+        let mut same_data_dir_count = 0;
+        let mut decoded = XlMetaDataDirDecoder::default();
         for version in x.versions.iter() {
-            if version.header.Type != ObjectType || version.header.VersionID == versionID || !version.header.UsesDataDir() {
+            if version.header.type_ != OBJECT_TYPE || version.header.version_id == version_id || !version.header.uses_data_dir() {
                 continue;
             }
-            if decoded.UnmarshalMsg(&version.meta).is_err()
-                || decoded.ObjectV2.as_ref().is_none_or(|o| o.DataDir != dataDir)
+            if decoded.unmarshal_msg(&version.meta).is_err()
+                || decoded.object_v2.as_ref().is_none_or(|o| o.data_dir != data_dir)
             {
                 continue;
             }
-            sameDataDirCount += 1;
+            same_data_dir_count += 1;
         }
-        sameDataDirCount
+        same_data_dir_count
     }
 
-    pub fn SharedDataDirCountStr(&self, versionID: &str, dataDir: &str) -> usize {
+    pub fn shared_data_dir_count_str(&self, version_id: &str, data_dir: &str) -> usize {
         let x = self;
-        let mut versionID = versionID;
+        let mut version_id = version_id;
         let mut uv = [0u8; 16];
-        if versionID == nullVersionID {
-            versionID = "";
+        if version_id == NULL_VERSION_ID {
+            version_id = "";
         }
-        if versionID != "" {
-            match uuid::Uuid::parse_str(versionID) {
+        if version_id != "" {
+            match uuid::Uuid::parse_str(version_id) {
                 Ok(v) => uv = *v.as_bytes(),
                 Err(_) => return 0,
             }
         }
-        let ddir = match uuid::Uuid::parse_str(dataDir) {
+        let ddir = match uuid::Uuid::parse_str(data_dir) {
             Ok(v) => *v.as_bytes(),
             Err(_) => return 0,
         };
-        x.SharedDataDirCount(uv, ddir)
+        x.shared_data_dir_count(uv, ddir)
     }
 
     /// AddLegacy adds a legacy version, is only called when no prior
     /// versions exist, safe to use it by only one function in xl-storage(RenameData)
-    pub fn AddLegacy(&mut self, m: xlMetaV1Object) -> Result<()> {
+    pub fn add_legacy(&mut self, m: XlMetaV1Object) -> Result<()> {
         let x = self;
         let mut m = m;
         if !m.valid() {
             return Err(StorageError::FileCorrupt.into());
         }
-        m.VersionID = nullVersionID.to_string();
+        m.version_id = NULL_VERSION_ID.to_string();
 
-        x.addVersion(xlMetaV2Version { ObjectV1: Some(Box::new(m)), Type: LegacyType, WrittenByVersion: x.settings.version_unix, ..Default::default() })
+        x.insert_version(XlMetaV2Version { object_v1: Some(Box::new(m)), type_: LEGACY_TYPE, written_by_version: x.settings.version_unix, ..Default::default() })
     }
 
     /// ToFileInfo converts xlMetaV2 into a common FileInfo datastructure
     /// for consumption across callers.
-    pub fn ToFileInfo(&self, volume: &str, path: &str, versionID: &str, inclFreeVers: bool, allParts: bool) -> Result<FileInfo> {
-        self.ToFileInfoFor(&FileInfoRequest { volume, path, versionID, inclFreeVers, allParts })
+    pub fn to_file_info(&self, volume: &str, path: &str, version_id: &str, incl_free_vers: bool, all_parts: bool) -> Result<FileInfo> {
+        self.to_file_info_for(&FileInfoRequest { volume, path, version_id, incl_free_vers, all_parts })
     }
 
     /// ToFileInfoFor is ToFileInfo with the request in a struct.
-    pub fn ToFileInfoFor(&self, req: &FileInfoRequest) -> Result<FileInfo> {
+    pub fn to_file_info_for(&self, req: &FileInfoRequest) -> Result<FileInfo> {
         let x = self;
-        let uv = requestedVersionBytes(req.versionID)?;
+        let uv = requested_version_bytes(req.version_id)?;
         let mut scan = VersionScan::new(x.versions.len());
         for ver in x.versions.iter() {
             scan.visit(x, ver, req, uv)?;
@@ -192,26 +192,26 @@ impl xlMetaV2 {
     /// versions returns error for unexpected entries.
     /// showPendingDeletes is set to true if ListVersions needs to list objects marked deleted
     /// but waiting to be replicated
-    pub fn ListVersions(&self, volume: &str, path: &str, allParts: bool) -> Result<Vec<FileInfo>> {
+    pub fn list_versions(&self, volume: &str, path: &str, all_parts: bool) -> Result<Vec<FileInfo>> {
         let x = self;
         let mut versions: Vec<FileInfo> = Vec::with_capacity(x.versions.len());
 
-        let mut dst = xlMetaV2Version::default();
+        let mut dst = XlMetaV2Version::default();
         for version in x.versions.iter() {
-            dst.unmarshalV(x.metaV, &version.meta)?;
-            let mut fi = dst.ToFileInfo(volume, path, allParts)?;
-            fi.NumVersions = x.versions.len() as isize;
+            dst.unmarshal_v(x.meta_v, &version.meta)?;
+            let mut fi = dst.to_file_info(volume, path, all_parts)?;
+            fi.num_versions = x.versions.len() as isize;
             versions.push(fi);
         }
 
         for i in 0..versions.len() {
-            versions[i].NumVersions = versions.len() as isize;
+            versions[i].num_versions = versions.len() as isize;
             if i > 0 {
-                versions[i].SuccessorModTime = versions[i - 1].ModTime.clone();
+                versions[i].successor_mod_time = versions[i - 1].mod_time.clone();
             }
         }
         if versions.len() > 0 {
-            versions[0].IsLatest = true;
+            versions[0].is_latest = true;
         }
         Ok(versions)
     }
@@ -221,19 +221,19 @@ impl xlMetaV2 {
 pub struct FileInfoRequest<'a> {
     pub volume: &'a str,
     pub path: &'a str,
-    pub versionID: &'a str,
-    pub inclFreeVers: bool,
-    pub allParts: bool,
+    pub version_id: &'a str,
+    pub incl_free_vers: bool,
+    pub all_parts: bool,
 }
 
 /// The state of the walk over the versions of an xl.meta looking for the requested one.
 struct VersionScan {
     fi: FileInfo,
-    succModTime: i64,
-    isLatest: bool,
-    nonFreeVersions: isize,
+    succ_mod_time: i64,
+    is_latest: bool,
+    non_free_versions: isize,
     /// The latest free version, returned when no non-free version remains.
-    freeFi: Option<FileInfo>,
+    free_fi: Option<FileInfo>,
     found: bool,
 }
 
@@ -241,25 +241,25 @@ impl VersionScan {
     fn new(versions: usize) -> Self {
         Self {
             fi: FileInfo::default(),
-            succModTime: 0,
-            isLatest: true,
-            nonFreeVersions: versions as isize,
-            freeFi: None,
+            succ_mod_time: 0,
+            is_latest: true,
+            non_free_versions: versions as isize,
+            free_fi: None,
             found: false,
         }
     }
 
-    fn visit(&mut self, x: &xlMetaV2, ver: &xlMetaV2ShallowVersion, req: &FileInfoRequest, uv: [u8; 16]) -> Result<()> {
+    fn visit(&mut self, x: &XlMetaV2, ver: &XlMetaV2ShallowVersion, req: &FileInfoRequest, uv: [u8; 16]) -> Result<()> {
         let header = &ver.header;
         // skip listing free-version unless explicitly requested via versionID
-        if header.FreeVersion() {
-            self.nonFreeVersions -= 1;
+        if header.free_version() {
+            self.non_free_versions -= 1;
             // remember the latest free version; will return this FileInfo if no non-free version remain
-            if req.inclFreeVers && self.freeFi.is_none() {
-                self.freeFi = x.freeVersionFileInfo(ver, req);
+            if req.incl_free_vers && self.free_fi.is_none() {
+                self.free_fi = x.free_version_file_info(ver, req);
             }
 
-            if header.VersionID != uv {
+            if header.version_id != uv {
                 return Ok(());
             }
         }
@@ -268,20 +268,20 @@ impl VersionScan {
         }
 
         // We need a specific version, skip...
-        if req.versionID != "" && uv != header.VersionID {
-            self.isLatest = false;
-            self.succModTime = header.ModTime;
+        if req.version_id != "" && uv != header.version_id {
+            self.is_latest = false;
+            self.succ_mod_time = header.mod_time;
             return Ok(());
         }
 
         // We found what we need.
         self.found = true;
-        let mut version = xlMetaV2Version::default();
-        version.unmarshalV(x.metaV, &ver.meta)?;
-        self.fi = version.ToFileInfo(req.volume, req.path, req.allParts)?;
-        self.fi.IsLatest = self.isLatest;
-        if self.succModTime != 0 {
-            self.fi.SuccessorModTime = timeUnixNano(self.succModTime);
+        let mut version = XlMetaV2Version::default();
+        version.unmarshal_v(x.meta_v, &ver.meta)?;
+        self.fi = version.to_file_info(req.volume, req.path, req.all_parts)?;
+        self.fi.is_latest = self.is_latest;
+        if self.succ_mod_time != 0 {
+            self.fi.successor_mod_time = time_unix_nano(self.succ_mod_time);
         }
         Ok(())
     }
@@ -289,162 +289,162 @@ impl VersionScan {
     fn into_result(self, req: &FileInfoRequest) -> Result<FileInfo> {
         if self.found {
             let mut fi = self.fi;
-            fi.NumVersions = self.nonFreeVersions;
+            fi.num_versions = self.non_free_versions;
             return Ok(fi);
         }
-        if req.versionID != "" {
+        if req.version_id != "" {
             return Err(StorageError::FileVersionNotFound.into());
         }
-        if req.inclFreeVers
-            && self.nonFreeVersions == 0
-            && let Some(freeFi) = self.freeFi
+        if req.incl_free_vers
+            && self.non_free_versions == 0
+            && let Some(free_fi) = self.free_fi
         {
-            return Ok(freeFi);
+            return Ok(free_fi);
         }
         Err(StorageError::FileNotFound.into())
     }
 }
 
-impl xlMetaV2 {
+impl XlMetaV2 {
     /// The FileInfo of a free version, as the latest free version remaining. Decoding errors give None, which
     /// ends up as StorageError::FileNotFound.
-    fn freeVersionFileInfo(&self, ver: &xlMetaV2ShallowVersion, req: &FileInfoRequest) -> Option<FileInfo> {
-        let mut freeVer = xlMetaV2Version::default();
-        freeVer.unmarshalV(self.metaV, &ver.meta).ok()?;
-        let mut freeFi = freeVer.ToFileInfo(req.volume, req.path, req.allParts).ok()?;
-        freeFi.IsLatest = true; // when this is returned, it would be the latest free version remaining.
-        Some(freeFi)
+    fn free_version_file_info(&self, ver: &XlMetaV2ShallowVersion, req: &FileInfoRequest) -> Option<FileInfo> {
+        let mut free_ver = XlMetaV2Version::default();
+        free_ver.unmarshal_v(self.meta_v, &ver.meta).ok()?;
+        let mut free_fi = free_ver.to_file_info(req.volume, req.path, req.all_parts).ok()?;
+        free_fi.is_latest = true; // when this is returned, it would be the latest free version remaining.
+        Some(free_fi)
     }
 }
 
 /// The 16 bytes of the version id a ToFileInfo asks for; zero for the empty and the "null" id. An id that is
 /// not a UUID is logged and means that no such version exists.
-pub(super) fn requestedVersionBytes(versionID: &str) -> Result<[u8; 16]> {
-    if versionID == "" || versionID == nullVersionID {
+pub(super) fn requested_version_bytes(version_id: &str) -> Result<[u8; 16]> {
+    if version_id == "" || version_id == NULL_VERSION_ID {
         return Ok([0u8; 16]);
     }
-    match uuid::Uuid::parse_str(versionID) {
+    match uuid::Uuid::parse_str(version_id) {
         Ok(v) => Ok(*v.as_bytes()),
         Err(_) => {
-            storageLogIf(&GlobalContext, Some(&anyhow!("invalid versionID specified {}", versionID)), &[]);
+            storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("invalid versionID specified {}", version_id)), &[]);
             Err(StorageError::FileVersionNotFound.into())
         }
     }
 }
 
 /// The 16 bytes of a version id; zero for the empty and the "null" id.
-fn versionIDBytes(versionID: &str) -> Result<[u8; 16]> {
-    if versionID == "" || versionID == nullVersionID {
+fn version_id_bytes(version_id: &str) -> Result<[u8; 16]> {
+    if version_id == "" || version_id == NULL_VERSION_ID {
         return Ok([0u8; 16]);
     }
-    Ok(*uuid::Uuid::parse_str(versionID)?.as_bytes())
+    Ok(*uuid::Uuid::parse_str(version_id)?.as_bytes())
 }
 
 /// Metadata is only updated to new values, existing values stay as is.
-fn applyMetadataUpdate(o2: &mut xlMetaV2Object, fi: &FileInfo) {
-    for (k, v) in fi.Metadata.iter() {
-        if hasReservedPrefixLongerEqualFold(k) {
-            o2.MetaSys.insert(to_logical(k).into_owned(), msgp::GoStringToBytes(v).into_owned());
+fn apply_metadata_update(o2: &mut XlMetaV2Object, fi: &FileInfo) {
+    for (k, v) in fi.metadata.iter() {
+        if has_reserved_prefix_longer_equal_fold(k) {
+            o2.meta_sys.insert(to_logical(k).into_owned(), msgp::go_string_to_bytes(v).into_owned());
         } else {
-            o2.MetaUser.insert(k.clone(), v.clone());
+            o2.meta_user.insert(k.clone(), v.clone());
         }
     }
-    if !fi.ModTime.is_zero() {
-        o2.ModTime = fi.ModTime.unix_nanos();
+    if !fi.mod_time.is_zero() {
+        o2.mod_time = fi.mod_time.unix_nanos();
     }
 }
 
 /// The object version that AddVersion stores for fi (not a delete marker).
-fn newObjectVersion(fi: &FileInfo, uv: [u8; 16], dd: [u8; 16]) -> xlMetaV2Object {
-    let mut o2 = xlMetaV2Object {
-        VersionID: uv,
-        DataDir: dd,
-        Size: fi.Size,
-        ModTime: fi.ModTime.unix_nanos(),
-        ErasureAlgorithm: ReedSolomon,
-        ErasureM: fi.Erasure.DataBlocks,
-        ErasureN: fi.Erasure.ParityBlocks,
-        ErasureBlockSize: fi.Erasure.BlockSize,
-        ErasureIndex: fi.Erasure.Index,
-        BitrotChecksumAlgo: HighwayHash,
-        ErasureDist: vec![0u8; fi.Erasure.Distribution.len()],
-        PartNumbers: vec![0usize; fi.Parts.len()],
-        PartETags: msgp::Nilable::nil(),
-        PartSizes: vec![0i64; fi.Parts.len()],
-        PartActualSizes: msgp::Nilable::new(vec![0i64; fi.Parts.len()]),
-        MetaSys: msgp::Nilable::make(),
-        MetaUser: msgp::Nilable::new(IndexMap::with_capacity(fi.Metadata.len())),
+fn new_object_version(fi: &FileInfo, uv: [u8; 16], dd: [u8; 16]) -> XlMetaV2Object {
+    let mut o2 = XlMetaV2Object {
+        version_id: uv,
+        data_dir: dd,
+        size: fi.size,
+        mod_time: fi.mod_time.unix_nanos(),
+        erasure_algorithm: REED_SOLOMON,
+        erasure_m: fi.erasure.data_blocks,
+        erasure_n: fi.erasure.parity_blocks,
+        erasure_block_size: fi.erasure.block_size,
+        erasure_index: fi.erasure.index,
+        bitrot_checksum_algo: HIGHWAY_HASH,
+        erasure_dist: vec![0u8; fi.erasure.distribution.len()],
+        part_numbers: vec![0usize; fi.parts.len()],
+        part_e_tags: msgp::Nilable::nil(),
+        part_sizes: vec![0i64; fi.parts.len()],
+        part_actual_sizes: msgp::Nilable::new(vec![0i64; fi.parts.len()]),
+        meta_sys: msgp::Nilable::make(),
+        meta_user: msgp::Nilable::new(IndexMap::with_capacity(fi.metadata.len())),
         ..Default::default()
     };
-    fillParts(&mut o2, fi);
-    for i in 0..fi.Erasure.Distribution.len() {
-        o2.ErasureDist[i] = fi.Erasure.Distribution[i] as u8;
+    fill_parts(&mut o2, fi);
+    for i in 0..fi.erasure.distribution.len() {
+        o2.erasure_dist[i] = fi.erasure.distribution[i] as u8;
     }
-    copyMetadata(&mut o2, fi);
-    copyTransition(&mut o2, fi);
+    copy_metadata(&mut o2, fi);
+    copy_transition(&mut o2, fi);
     o2
 }
 
-fn fillParts(o2: &mut xlMetaV2Object, fi: &FileInfo) {
+fn fill_parts(o2: &mut XlMetaV2Object, fi: &FileInfo) {
     // Only add etags if any.
-    if fi.Parts.iter().any(|part| part.ETag != "") {
-        o2.PartETags = msgp::Nilable::new(vec![String::new(); fi.Parts.len()]);
+    if fi.parts.iter().any(|part| part.e_tag != "") {
+        o2.part_e_tags = msgp::Nilable::new(vec![String::new(); fi.parts.len()]);
     }
     // Only add indices if any.
-    if fi.Parts.iter().any(|part| part.Index.len() > 0) {
-        o2.PartIndices = msgp::Nilable::new(vec![Vec::new(); fi.Parts.len()]);
+    if fi.parts.iter().any(|part| part.index.len() > 0) {
+        o2.part_indices = msgp::Nilable::new(vec![Vec::new(); fi.parts.len()]);
     }
 
-    for i in 0..fi.Parts.len() {
-        o2.PartSizes[i] = fi.Parts[i].Size;
-        if o2.PartETags.len() > 0 && fi.Parts[i].ETag != "" {
-            o2.PartETags[i] = fi.Parts[i].ETag.clone();
+    for i in 0..fi.parts.len() {
+        o2.part_sizes[i] = fi.parts[i].size;
+        if o2.part_e_tags.len() > 0 && fi.parts[i].e_tag != "" {
+            o2.part_e_tags[i] = fi.parts[i].e_tag.clone();
         }
-        o2.PartNumbers[i] = fi.Parts[i].Number;
-        o2.PartActualSizes[i] = fi.Parts[i].ActualSize;
-        if o2.PartIndices.len() > i {
-            o2.PartIndices[i] = fi.Parts[i].Index.clone();
+        o2.part_numbers[i] = fi.parts[i].number;
+        o2.part_actual_sizes[i] = fi.parts[i].actual_size;
+        if o2.part_indices.len() > i {
+            o2.part_indices[i] = fi.parts[i].index.clone();
         }
     }
 }
 
-fn copyMetadata(o2: &mut xlMetaV2Object, fi: &FileInfo) {
-    let tierFVIDKey = format!("{}{}", ReservedMetadataPrefixLower, tierFVID);
-    let tierFVMarkerKey = format!("{}{}", ReservedMetadataPrefixLower, tierFVMarker);
-    for (k, v) in fi.Metadata.iter() {
-        if !hasReservedPrefixLongerEqualFold(k) {
-            o2.MetaUser.insert(k.clone(), v.clone());
+fn copy_metadata(o2: &mut XlMetaV2Object, fi: &FileInfo) {
+    let tier_fvid_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FVID);
+    let tier_fv_marker_key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FV_MARKER);
+    for (k, v) in fi.metadata.iter() {
+        if !has_reserved_prefix_longer_equal_fold(k) {
+            o2.meta_user.insert(k.clone(), v.clone());
             continue;
         }
         // Skip tierFVID, tierFVMarker keys; it's used
         // only for creating free-version.
         // Also skip xSrvHealing, xSrvDataMov as used only in RenameData
         let logical = to_logical(k);
-        let skipped = [tierFVIDKey.as_str(), tierFVMarkerKey.as_str(), xSrvHealing.as_str(), xSrvDataMov.as_str()];
+        let skipped = [tier_fvid_key.as_str(), tier_fv_marker_key.as_str(), X_SRV_HEALING.as_str(), X_SRV_DATA_MOV.as_str()];
         if skipped.contains(&&*logical) {
             continue;
         }
 
-        o2.MetaSys.insert(logical.into_owned(), msgp::GoStringToBytes(v).into_owned());
+        o2.meta_sys.insert(logical.into_owned(), msgp::go_string_to_bytes(v).into_owned());
     }
 }
 
 /// Records the tiering state and the checksum of fi in the system metadata.
-fn copyTransition(o2: &mut xlMetaV2Object, fi: &FileInfo) {
-    let tierFields = [
-        (&metaTierStatus, &fi.TransitionStatus),
-        (&metaTierObjName, &fi.TransitionedObjName),
-        (&metaTierVersionID, &fi.TransitionVersionID),
-        (&metaTierName, &fi.TransitionTier),
+fn copy_transition(o2: &mut XlMetaV2Object, fi: &FileInfo) {
+    let tier_fields = [
+        (&META_TIER_STATUS, &fi.transition_status),
+        (&META_TIER_OBJ_NAME, &fi.transitioned_obj_name),
+        (&META_TIER_VERSION_ID, &fi.transition_version_id),
+        (&META_TIER_NAME, &fi.transition_tier),
     ];
-    for (key, value) in tierFields {
+    for (key, value) in tier_fields {
         if value != "" {
-            o2.MetaSys.insert(key.to_string(), value.clone().into_bytes());
+            o2.meta_sys.insert(key.to_string(), value.clone().into_bytes());
         }
     }
-    if let Some(cs) = &fi.Checksum
+    if let Some(cs) = &fi.checksum
         && cs.len() > 0
     {
-        o2.MetaSys.insert(format!("{}{}", ReservedMetadataPrefixLower, "crc"), cs.clone());
+        o2.meta_sys.insert(format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "crc"), cs.clone());
     }
 }

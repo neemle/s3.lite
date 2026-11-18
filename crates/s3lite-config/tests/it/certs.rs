@@ -18,7 +18,7 @@ fn write(dir: &PathBuf, name: &str, data: &str) -> String {
 
 /// The error text of a key pair that must not load (TlsCertificate has no Debug, so unwrap_err is not available).
 fn fails(cert: &str, key: &str) -> String {
-    match cfg::LoadX509KeyPair(cert, key) {
+    match cfg::load_x509_key_pair(cert, key) {
         Ok(_) => panic!("{cert} + {key} should not load"),
         Err(e) => e.to_string(),
     }
@@ -47,10 +47,10 @@ XhO5ltr4DLg7QLJ57PqPfqFk4IQiDlbN39FBB2Bx/80=
 fn decrypts_an_openssl_encrypted_key() {
     use sha2::Digest as _;
     let block = pem::parse(ENCRYPTED_KEY).unwrap();
-    let der = cfg::DecryptLegacyPEM(&block, b"secret").unwrap();
+    let der = cfg::decrypt_legacy_pem(&block, b"secret").unwrap();
     assert_eq!(der.len(), 318);
     assert_eq!(hex::encode(sha2::Sha256::digest(&der)), "eede6c2b0dd56e47409126d5d4d2241bd28d896fa851f11d1f8344ed05964848");
-    assert!(cfg::DecryptLegacyPEM(&block, b"wrong password").is_err());
+    assert!(cfg::decrypt_legacy_pem(&block, b"wrong password").is_err());
 }
 
 /// Encrypts `plain` the way OpenSSL's PEM_write does (EVP_BytesToKey with MD5, salt = first 8 IV bytes, PKCS#7).
@@ -104,8 +104,8 @@ fn every_legacy_cipher_round_trips() {
     for (mode, iv_len) in [("DES-CBC", 8), ("DES-EDE3-CBC", 8), ("AES-128-CBC", 16), ("AES-192-CBC", 16), ("AES-256-CBC", 16)] {
         let iv: Vec<u8> = (0..iv_len).map(|i| i as u8 + 1).collect();
         let block = encrypt_block(mode, b"pass", &iv, plain, true);
-        assert_eq!(cfg::DecryptLegacyPEM(&block, b"pass").unwrap(), plain, "{mode}");
-        assert!(cfg::DecryptLegacyPEM(&block, b"other").is_err(), "{mode}: a wrong password is detected by the padding");
+        assert_eq!(cfg::decrypt_legacy_pem(&block, b"pass").unwrap(), plain, "{mode}");
+        assert!(cfg::decrypt_legacy_pem(&block, b"other").is_err(), "{mode}: a wrong password is detected by the padding");
     }
 }
 
@@ -114,9 +114,9 @@ fn legacy_decryption_rejects_malformed_blocks() {
     let iv: Vec<u8> = (1..=16).collect();
     let good = encrypt_block("AES-128-CBC", b"p", &iv, b"0123456789abcdef!", true);
     let mut no_dek = pem::Pem::new("TEST KEY", good.contents().to_vec());
-    assert!(cfg::DecryptLegacyPEM(&no_dek, b"p").unwrap_err().to_string().contains("no DEK-Info"));
+    assert!(cfg::decrypt_legacy_pem(&no_dek, b"p").unwrap_err().to_string().contains("no DEK-Info"));
     no_dek.headers_mut().add("DEK-Info", "AES-128-CBC").unwrap();
-    assert!(cfg::DecryptLegacyPEM(&no_dek, b"p").unwrap_err().to_string().contains("malformed DEK-Info"));
+    assert!(cfg::decrypt_legacy_pem(&no_dek, b"p").unwrap_err().to_string().contains("malformed DEK-Info"));
     let with_dek = |value: &str, data: Vec<u8>| {
         let mut b = pem::Pem::new("TEST KEY", data);
         b.headers_mut().add("DEK-Info", value).unwrap();
@@ -131,7 +131,7 @@ fn legacy_decryption_rejects_malformed_blocks() {
         (with_dek(&format!("AES-128-CBC,{}", hex::encode(&iv)), Vec::new()), "password incorrect"),
     ];
     for (block, want) in cases {
-        let err = cfg::DecryptLegacyPEM(&block, b"p").unwrap_err().to_string();
+        let err = cfg::decrypt_legacy_pem(&block, b"p").unwrap_err().to_string();
         assert!(err.contains(want), "{want}: {err}");
     }
     // plaintext ending in a pad byte of 0 or larger than the block is not valid PKCS#7
@@ -139,26 +139,26 @@ fn legacy_decryption_rejects_malformed_blocks() {
         let mut plain = vec![7u8; 15];
         plain.push(tail);
         let block = encrypt_block("AES-128-CBC", b"p", &iv, &plain, false);
-        assert!(cfg::DecryptLegacyPEM(&block, b"p").unwrap_err().to_string().contains("password incorrect"), "tail {tail}");
+        assert!(cfg::decrypt_legacy_pem(&block, b"p").unwrap_err().to_string().contains("password incorrect"), "tail {tail}");
     }
     // a pad count whose bytes do not all match
     let mut plain = vec![7u8; 14];
     plain.extend_from_slice(&[3, 2]);
     let block = encrypt_block("AES-128-CBC", b"p", &iv, &plain, false);
-    assert!(cfg::DecryptLegacyPEM(&block, b"p").is_err());
+    assert!(cfg::decrypt_legacy_pem(&block, b"p").is_err());
 }
 
 #[test]
 fn public_cert_chain_parses() {
     let dir = scratch("certs_chain");
-    let one = cfg::ParsePublicCertFile(&fixture("leaf.crt")).unwrap();
+    let one = cfg::parse_public_cert_file(&fixture("leaf.crt")).unwrap();
     assert_eq!(one.len(), 1);
     let chain = write(&dir, "chain.pem", &format!("\n  {}\n{}\n\n", read("leaf.crt"), read("ca.crt")));
-    let two = cfg::ParsePublicCertFile(&chain).unwrap();
+    let two = cfg::parse_public_cert_file(&chain).unwrap();
     assert_eq!(two.len(), 2);
     assert_eq!(two[0], one[0]);
     // the DER bytes parse as certificates and describe themselves
-    let text = cfg::CertificateText(&two[1]);
+    let text = cfg::certificate_text(&two[1]);
     assert!(text.contains("Certificate:") && text.contains("CN=s3lite test ca"), "{text}");
 }
 
@@ -166,19 +166,19 @@ fn public_cert_chain_parses() {
 fn public_cert_chain_failures() {
     let dir = scratch("certs_bad");
     let _e = clean();
-    let missing = cfg::ParsePublicCertFile(&dir.join("absent.pem").to_string_lossy()).unwrap_err();
+    let missing = cfg::parse_public_cert_file(&dir.join("absent.pem").to_string_lossy()).unwrap_err();
     assert!(missing.downcast_ref::<std::io::Error>().is_some());
     let empty = write(&dir, "empty.pem", "   \n");
-    assert!(cfg::ParsePublicCertFile(&empty).unwrap_err().to_string().contains("Empty public certificate file"));
+    assert!(cfg::parse_public_cert_file(&empty).unwrap_err().to_string().contains("Empty public certificate file"));
     let junk = write(&dir, "junk.pem", "this is not pem at all");
-    assert!(cfg::ParsePublicCertFile(&junk).unwrap_err().to_string().contains("Could not read PEM block"));
+    assert!(cfg::parse_public_cert_file(&junk).unwrap_err().to_string().contains("Could not read PEM block"));
     let not_cert = write(&dir, "notcert.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n");
-    assert!(cfg::ParsePublicCertFile(&not_cert).unwrap_err().to_string().contains("Failed to parse"));
+    assert!(cfg::parse_public_cert_file(&not_cert).unwrap_err().to_string().contains("Failed to parse"));
     let bad_b64 = write(&dir, "b64.pem", "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n");
-    assert!(cfg::ParsePublicCertFile(&bad_b64).is_err());
+    assert!(cfg::parse_public_cert_file(&bad_b64).is_err());
     let invalid_utf8 = dir.join("bin.pem");
     std::fs::write(&invalid_utf8, [0xffu8, 0xfe, 0xfd]).unwrap();
-    assert!(cfg::ParsePublicCertFile(&invalid_utf8.to_string_lossy()).is_err());
+    assert!(cfg::parse_public_cert_file(&invalid_utf8.to_string_lossy()).is_err());
 }
 
 #[test]
@@ -186,21 +186,21 @@ fn pem_blocks_with_headers_and_a_dos_ending_are_read() {
     let dir = scratch("certs_hdr");
     let cert = read("leaf.crt").replace("-----BEGIN CERTIFICATE-----\n", "-----BEGIN CERTIFICATE-----\nNote: header line\n");
     let p = write(&dir, "hdr.pem", &cert);
-    assert_eq!(cfg::ParsePublicCertFile(&p).unwrap().len(), 1);
+    assert_eq!(cfg::parse_public_cert_file(&p).unwrap().len(), 1);
     // an END marker without a newline after it (end of file, no trailing newline)
     let p = write(&dir, "nonl.pem", read("leaf.crt").trim_end());
-    assert_eq!(cfg::ParsePublicCertFile(&p).unwrap().len(), 1);
+    assert_eq!(cfg::parse_public_cert_file(&p).unwrap().len(), 1);
     // a missing END marker
     let p = write(&dir, "noend.pem", "-----BEGIN CERTIFICATE-----\nAAAA\n");
-    assert!(cfg::ParsePublicCertFile(&p).is_err());
+    assert!(cfg::parse_public_cert_file(&p).is_err());
 }
 
 #[test]
 fn key_pair_loads_a_plain_key() {
     let _e = clean();
-    let pair = cfg::LoadX509KeyPair(&fixture("leaf.crt"), &fixture("leaf.p8")).unwrap();
-    assert_eq!(pair.Certificate.len(), 1);
-    assert!(pair.PrivateKey.is_some());
+    let pair = cfg::load_x509_key_pair(&fixture("leaf.crt"), &fixture("leaf.p8")).unwrap();
+    assert_eq!(pair.certificate.len(), 1);
+    assert!(pair.private_key.is_some());
 }
 
 #[test]
@@ -208,8 +208,8 @@ fn key_pair_loads_a_legacy_encrypted_key_with_the_password_env() {
     let dir = scratch("certs_enc");
     let key = write(&dir, "enc.key", ENCRYPTED_KEY);
     let _e = env_with(&[("S3LITE_CERT_PASSWD", "secret")]);
-    let pair = cfg::LoadX509KeyPair(&fixture("leaf.crt"), &key).unwrap();
-    assert!(pair.PrivateKey.is_some());
+    let pair = cfg::load_x509_key_pair(&fixture("leaf.crt"), &key).unwrap();
+    assert!(pair.private_key.is_some());
     drop(_e);
     let _e = env_with(&[("S3LITE_CERT_PASSWD", "wrong")]);
     let err = fails(&fixture("leaf.crt"), &key);
@@ -235,16 +235,16 @@ fn key_pair_failures() {
     assert!(fails(&fixture("leaf.crt"), &no_pem).contains("not readable"));
     // a DEK-Info marker inside something pem cannot parse
     let fake = write(&dir, "fake.key", "DEK-Info: x\n-----END RSA PRIVATE KEY-----\n");
-    assert!(cfg::LoadX509KeyPair(&fixture("leaf.crt"), &fake).is_err());
+    assert!(cfg::load_x509_key_pair(&fixture("leaf.crt"), &fake).is_err());
     let no_cert = write(&dir, "nocert.pem", "nothing here");
     assert!(fails(&no_cert, &fixture("leaf.p8")).contains("certificate input"));
     let bad_cert = write(&dir, "badcert.pem", "-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n");
-    assert!(cfg::LoadX509KeyPair(&bad_cert, &fixture("leaf.p8")).is_err());
+    assert!(cfg::load_x509_key_pair(&bad_cert, &fixture("leaf.p8")).is_err());
     // a certificate where the key should be: PEM present, no private key in it
     let err = fails(&fixture("leaf.crt"), &fixture("ca.crt"));
     assert!(err.contains("failed to find any PEM data in key input"), "{err}");
     let bad_key = write(&dir, "badkey.key", "-----BEGIN PRIVATE KEY-----\n!!!!\n-----END PRIVATE KEY-----\n");
-    assert!(cfg::LoadX509KeyPair(&fixture("leaf.crt"), &bad_key).is_err());
+    assert!(cfg::load_x509_key_pair(&fixture("leaf.crt"), &bad_key).is_err());
 }
 
 #[test]
@@ -254,42 +254,42 @@ fn legacy_encrypted_key_that_decrypts_to_nothing_valid() {
     let _e = env_with(&[("S3LITE_CERT_PASSWD", "secret")]);
     let body = ENCRYPTED_KEY.replace("AES-128-CBC", "ROT13");
     let key = write(&dir, "rot.key", &body);
-    assert!(cfg::LoadX509KeyPair(&fixture("leaf.crt"), &key).is_err());
+    assert!(cfg::load_x509_key_pair(&fixture("leaf.crt"), &key).is_err());
 }
 
 #[test]
 fn cert_and_key_must_come_as_a_pair() {
-    cfg::EnsureCertAndKey("", "").unwrap();
-    cfg::EnsureCertAndKey("c", "k").unwrap();
-    assert!(cfg::EnsureCertAndKey("c", "").is_err());
-    assert!(cfg::EnsureCertAndKey("", "k").is_err());
-    assert_eq!(cfg::EnvCertPassword, "S3LITE_CERT_PASSWD");
+    cfg::ensure_cert_and_key("", "").unwrap();
+    cfg::ensure_cert_and_key("c", "k").unwrap();
+    assert!(cfg::ensure_cert_and_key("c", "").is_err());
+    assert!(cfg::ensure_cert_and_key("", "k").is_err());
+    assert_eq!(cfg::ENV_CERT_PASSWORD, "S3LITE_CERT_PASSWD");
 }
 
 #[test]
 fn certificate_text_prints_every_name_attribute() {
-    let der = cfg::ParsePublicCertFile(&fixture("names.crt")).unwrap().remove(0);
-    let text = cfg::CertificateText(&der);
+    let der = cfg::parse_public_cert_file(&fixture("names.crt")).unwrap().remove(0);
+    let text = cfg::certificate_text(&der);
     for want in ["C=US", "ST=California", "O=Test Org", "OU=Unit", "CN=names.test", "emailAddress=ops@example.test", "Springfield", "Not Before", "Not After", "GMT"] {
         // L is not one of the names the printer knows: it prints the OID
         let want = if want == "Springfield" { "UnknownOID=2.5.4.7" } else { want };
         assert!(text.contains(want), "{want} in {text}");
     }
     assert!(text.contains("UnknownOID=0.9.2342.19200300.100.1.25"), "domainComponent is not a known name: {text}");
-    assert_eq!(cfg::CertificateText(b"not a certificate"), "");
+    assert_eq!(cfg::certificate_text(b"not a certificate"), "");
 }
 
 #[test]
 fn print_name_returns_the_attribute_values() {
     use x509_parser::prelude::*;
-    let der = cfg::ParsePublicCertFile(&fixture("leaf.crt")).unwrap().remove(0);
+    let der = cfg::parse_public_cert_file(&fixture("leaf.crt")).unwrap().remove(0);
     let (_, cert) = parse_x509_certificate(&der).unwrap();
     let mut buf = String::new();
-    let values = cfg::printName(cert.subject(), &mut buf);
+    let values = cfg::print_name(cert.subject(), &mut buf);
     assert!(!values.is_empty());
     assert_eq!(buf, format!("{}\n", values.join(", ")));
     let mut none = String::new();
-    let empty = cfg::printName(&X509Name::new(vec![], &[]), &mut none);
+    let empty = cfg::print_name(&X509Name::new(vec![], &[]), &mut none);
     assert!(empty.is_empty() && none.is_empty());
-    assert_eq!(cfg::oidEmailAddress, [1, 2, 840, 113549, 1, 9, 1]);
+    assert_eq!(cfg::OID_EMAIL_ADDRESS, [1, 2, 840, 113549, 1, 9, 1]);
 }

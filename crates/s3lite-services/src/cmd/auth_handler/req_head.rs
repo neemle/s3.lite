@@ -39,8 +39,8 @@ impl ReqHead {
         };
         let declared = headers.get(::http::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok());
         let content_length = declared.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0);
-        let (form, err) = url::ParseQueryPartial(uri.query().unwrap_or_default());
-        let url = url::ParseRequestURI(&target).unwrap_or_default();
+        let (form, err) = url::parse_query_partial(uri.query().unwrap_or_default());
+        let url = url::parse_request_uri(&target).unwrap_or_default();
         ReqHead { method: method.clone(), target, headers: headers.clone(), host, remote_addr: remote_addr.to_string(), secure, content_length, url, form, query_ok: err.is_none() }
     }
 
@@ -81,14 +81,14 @@ impl ReqHead {
     }
 
     /// The type of the authorization the request carries.
-    pub(crate) fn auth_type(&self) -> authType {
-        classifyAuthType(self.method.as_str(), &self.headers, self.query_ok.then_some(&self.form))
+    pub(crate) fn auth_type(&self) -> AuthType {
+        classify_auth_type(self.method.as_str(), &self.headers, self.query_ok.then_some(&self.form))
     }
 
     /// The session token of the request: the header, else the query parameter.
     pub fn session_token(&self) -> String {
-        match self.header(xhttp::AmzSecurityToken) {
-            "" => self.form.Get(xhttp::AmzSecurityToken),
+        match self.header(xhttp::AMZ_SECURITY_TOKEN) {
+            "" => self.form.get_value(xhttp::AMZ_SECURITY_TOKEN),
             token => token.to_string(),
         }
     }
@@ -96,7 +96,7 @@ impl ReqHead {
     /// The address of the client as the logs name it: the one the forwarding headers claim when they are trusted, else the
     /// peer (an IPv6 address in brackets).
     pub fn source_ip(&self) -> String {
-        handlers::GetSourceIP(&self.source())
+        handlers::get_source_ip(&self.source())
     }
 }
 
@@ -118,7 +118,7 @@ mod tests {
     fn head_reads_target_host_and_query() {
         let h = head("GET", "/b/k?versionId=7&prefix=a%2Fb", &[("host", "s3.example:9000")]);
         assert_eq!((h.path(), h.raw_query(), h.host.as_str()), ("/b/k", "versionId=7&prefix=a%2Fb", "s3.example:9000"));
-        assert_eq!((h.form().Get("versionId"), h.form().Get("prefix")), ("7".to_string(), "a/b".to_string()));
+        assert_eq!((h.form().get_value("versionId"), h.form().get_value("prefix")), ("7".to_string(), "a/b".to_string()));
     }
 
     #[test]

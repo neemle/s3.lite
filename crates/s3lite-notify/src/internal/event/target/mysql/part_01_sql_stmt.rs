@@ -18,49 +18,49 @@ use std::sync::atomic::AtomicBool;
 pub type SqlStmt = String;
 
 // "%s" replaced with the table name.
-pub const mysqlTableExists: &str = "SELECT 1 FROM %s;";
+pub const MYSQL_TABLE_EXISTS: &str = "SELECT 1 FROM %s;";
 // Some MySQL has a 3072 byte limit on key sizes.
-pub const mysqlCreateNamespaceTable: &str = "CREATE TABLE %s (
+pub const MYSQL_CREATE_NAMESPACE_TABLE: &str = "CREATE TABLE %s (
              key_name VARCHAR(3072) NOT NULL,
              key_hash CHAR(64) GENERATED ALWAYS AS (SHA2(key_name, 256)) STORED NOT NULL PRIMARY KEY,
              value JSON)
            CHARACTER SET = utf8mb4 COLLATE = utf8mb4_bin ROW_FORMAT = Dynamic;";
-pub const mysqlCreateAccessTable: &str = "CREATE TABLE %s (event_time DATETIME NOT NULL, event_data JSON)
+pub const MYSQL_CREATE_ACCESS_TABLE: &str = "CREATE TABLE %s (event_time DATETIME NOT NULL, event_data JSON)
                                     ROW_FORMAT = Dynamic;";
 
-pub const mysqlUpdateRow: &str = "INSERT INTO %s (key_name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value=VALUES(value);";
-pub const mysqlDeleteRow: &str = "DELETE FROM %s WHERE key_hash = SHA2(?, 256);";
-pub const mysqlInsertRow: &str = "INSERT INTO %s (event_time, event_data) VALUES (?, ?);";
+pub const MYSQL_UPDATE_ROW: &str = "INSERT INTO %s (key_name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value=VALUES(value);";
+pub const MYSQL_DELETE_ROW: &str = "DELETE FROM %s WHERE key_hash = SHA2(?, 256);";
+pub const MYSQL_INSERT_ROW: &str = "INSERT INTO %s (event_time, event_data) VALUES (?, ?);";
 
 // MySQL related constants
-pub const MySQLFormat: &str = "format";
-pub const MySQLDSNString: &str = "dsn_string";
-pub const MySQLTable: &str = "table";
-pub const MySQLHost: &str = "host";
-pub const MySQLPort: &str = "port";
-pub const MySQLUsername: &str = "username";
-pub const MySQLPassword: &str = "password";
-pub const MySQLDatabase: &str = "database";
-pub const MySQLQueueLimit: &str = "queue_limit";
-pub const MySQLQueueDir: &str = "queue_dir";
-pub const MySQLMaxOpenConnections: &str = "max_open_connections";
+pub const MY_SQL_FORMAT: &str = "format";
+pub const MY_SQLDSN_STRING: &str = "dsn_string";
+pub const MY_SQL_TABLE: &str = "table";
+pub const MY_SQL_HOST: &str = "host";
+pub const MY_SQL_PORT: &str = "port";
+pub const MY_SQL_USERNAME: &str = "username";
+pub const MY_SQL_PASSWORD: &str = "password";
+pub const MY_SQL_DATABASE: &str = "database";
+pub const MY_SQL_QUEUE_LIMIT: &str = "queue_limit";
+pub const MY_SQL_QUEUE_DIR: &str = "queue_dir";
+pub const MY_SQL_MAX_OPEN_CONNECTIONS: &str = "max_open_connections";
 
-pub const EnvMySQLEnable: &str = "S3LITE_NOTIFY_MYSQL_ENABLE";
-pub const EnvMySQLFormat: &str = "S3LITE_NOTIFY_MYSQL_FORMAT";
-pub const EnvMySQLDSNString: &str = "S3LITE_NOTIFY_MYSQL_DSN_STRING";
-pub const EnvMySQLTable: &str = "S3LITE_NOTIFY_MYSQL_TABLE";
-pub const EnvMySQLQueueLimit: &str = "S3LITE_NOTIFY_MYSQL_QUEUE_LIMIT";
-pub const EnvMySQLQueueDir: &str = "S3LITE_NOTIFY_MYSQL_QUEUE_DIR";
-pub const EnvMySQLMaxOpenConnections: &str = "S3LITE_NOTIFY_MYSQL_MAX_OPEN_CONNECTIONS";
+pub const ENV_MY_SQL_ENABLE: &str = "S3LITE_NOTIFY_MYSQL_ENABLE";
+pub const ENV_MY_SQL_FORMAT: &str = "S3LITE_NOTIFY_MYSQL_FORMAT";
+pub const ENV_MY_SQLDSN_STRING: &str = "S3LITE_NOTIFY_MYSQL_DSN_STRING";
+pub const ENV_MY_SQL_TABLE: &str = "S3LITE_NOTIFY_MYSQL_TABLE";
+pub const ENV_MY_SQL_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_MYSQL_QUEUE_LIMIT";
+pub const ENV_MY_SQL_QUEUE_DIR: &str = "S3LITE_NOTIFY_MYSQL_QUEUE_DIR";
+pub const ENV_MY_SQL_MAX_OPEN_CONNECTIONS: &str = "S3LITE_NOTIFY_MYSQL_MAX_OPEN_CONNECTIONS";
 
 // fmt.Sprintf(tmpl, table) for the single-%s templates above
-pub(super) fn mysqlFmt(tmpl: &str, table: &str) -> String {
+pub(super) fn mysql_fmt(tmpl: &str, table: &str) -> String {
     tmpl.replacen("%s", table, 1)
 }
 
 // mysql.ParseDSN: [user[:password]@][net[(addr)]]/dbname[?param1=value1&...]
 #[cfg(feature = "mysql")]
-pub fn mysqlParseDSN(dsn: &str) -> Result<::mysql::Opts> {
+pub fn mysql_parse_dsn(dsn: &str) -> Result<::mysql::Opts> {
     let Some(slash) = dsn.rfind('/') else {
         return Err(anyhow!("invalid DSN: missing the slash separating the database name"));
     };
@@ -77,7 +77,7 @@ pub fn mysqlParseDSN(dsn: &str) -> Result<::mysql::Opts> {
         Some(i) => (&userinfo[..i], &userinfo[i + 1..]),
         None => (userinfo, ""),
     };
-    let (host, port) = mysqlHostPort(mysqlNetAddr(netaddr));
+    let (host, port) = mysql_host_port(mysql_net_addr(netaddr));
     let b = ::mysql::OptsBuilder::new()
         .user(Some(user))
         .pass(Some(pass))
@@ -89,7 +89,7 @@ pub fn mysqlParseDSN(dsn: &str) -> Result<::mysql::Opts> {
 
 // net(addr) -> addr
 #[cfg(feature = "mysql")]
-fn mysqlNetAddr(netaddr: &str) -> &str {
+fn mysql_net_addr(netaddr: &str) -> &str {
     match (netaddr.find('('), netaddr.rfind(')')) {
         (Some(a), Some(b)) if b > a => &netaddr[a + 1..b],
         _ => "127.0.0.1:3306",
@@ -97,7 +97,7 @@ fn mysqlNetAddr(netaddr: &str) -> &str {
 }
 
 #[cfg(feature = "mysql")]
-fn mysqlHostPort(addr: &str) -> (&str, u16) {
+fn mysql_host_port(addr: &str) -> (&str, u16) {
     match addr.rfind(':') {
         Some(i) => (&addr[..i], addr[i + 1..].parse::<u16>().unwrap_or(3306)),
         None => (addr, 3306),
@@ -108,57 +108,57 @@ fn mysqlHostPort(addr: &str) -> (&str, u16) {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct MySQLArgs {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "format")]
-    pub Format: String,
+    pub format: String,
     #[serde(rename = "dsnString")]
-    pub DSN: String,
+    pub dsn: String,
     #[serde(rename = "table")]
-    pub Table: String,
+    pub table: String,
     #[serde(rename = "host")]
-    pub Host: xnet::URL,
+    pub host: xnet::URL,
     #[serde(rename = "port")]
-    pub Port: String,
+    pub port: String,
     #[serde(rename = "user")]
-    pub User: String,
+    pub user: String,
     #[serde(rename = "password")]
-    pub Password: String,
+    pub password: String,
     #[serde(rename = "database")]
-    pub Database: String,
+    pub database: String,
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
     #[serde(rename = "queueLimit")]
-    pub QueueLimit: u64,
+    pub queue_limit: u64,
     #[serde(rename = "maxOpenConnections")]
-    pub MaxOpenConnections: i32,
+    pub max_open_connections: i32,
 }
 
 impl MySQLArgs {
     // Validate MySQLArgs fields
-    pub fn Validate(&self) -> Result<()> {
-        if !self.Enable {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.enable {
             return Ok(());
         }
 
-        if self.Format != "" {
-            let f = self.Format.to_lowercase();
-            if f != event::NamespaceFormat && f != event::AccessFormat {
+        if self.format != "" {
+            let f = self.format.to_lowercase();
+            if f != event::NAMESPACE_FORMAT && f != event::ACCESS_FORMAT {
                 return Err(anyhow!("unrecognized format"));
             }
         }
 
-        if self.Table == "" {
+        if self.table == "" {
             return Err(anyhow!("table unspecified"));
         }
 
-        self.validateConnection()?;
+        self.validate_connection()?;
 
-        if self.QueueDir != ""
-            && !Path::new(&self.QueueDir).is_absolute() {
+        if self.queue_dir != ""
+            && !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
 
-        if self.MaxOpenConnections < 0 {
+        if self.max_open_connections < 0 {
             return Err(anyhow!("maxOpenConnections cannot be less than zero"));
         }
 
@@ -168,24 +168,24 @@ impl MySQLArgs {
 
 impl MySQLArgs {
     // The DSN, or the fields that make up a connection when there is none, must be valid.
-    fn validateConnection(&self) -> Result<()> {
-        if self.DSN != "" {
+    fn validate_connection(&self) -> Result<()> {
+        if self.dsn != "" {
             #[cfg(feature = "mysql")]
-            mysqlParseDSN(&self.DSN)?;
+            mysql_parse_dsn(&self.dsn)?;
             #[cfg(not(feature = "mysql"))]
-            if !self.DSN.contains('/') {
+            if !self.dsn.contains('/') {
                 return Err(anyhow!("invalid DSN: missing the slash separating the database name"));
             }
             return Ok(());
         }
         // Some fields need to be specified when DSN is unspecified
-        if self.Port == "" {
+        if self.port == "" {
             return Err(anyhow!("unspecified port"));
         }
-        if self.Port.parse::<i64>().is_err() {
+        if self.port.parse::<i64>().is_err() {
             return Err(anyhow!("invalid port"));
         }
-        if self.Database == "" {
+        if self.database == "" {
             return Err(anyhow!("database unspecified"));
         }
         Ok(())
@@ -195,17 +195,17 @@ impl MySQLArgs {
 // MySQLTarget - MySQL target.
 #[cfg(feature = "mysql")]
 pub struct MySQLTarget {
-    pub initOnce: once::Init,
+    pub init_once: once::Init,
 
     pub id: event::TargetID,
     pub args: MySQLArgs,
-    pub updateStmt: std::sync::Mutex<Option<SqlStmt>>,
-    pub deleteStmt: std::sync::Mutex<Option<SqlStmt>>,
-    pub insertStmt: std::sync::Mutex<Option<SqlStmt>>,
+    pub update_stmt: std::sync::Mutex<Option<SqlStmt>>,
+    pub delete_stmt: std::sync::Mutex<Option<SqlStmt>>,
+    pub insert_stmt: std::sync::Mutex<Option<SqlStmt>>,
     pub db: std::sync::Mutex<Option<::mysql::Pool>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub firstPing: AtomicBool,
-    pub loggerOnce: logger::LogOnce,
+    pub first_ping: AtomicBool,
+    pub logger_once: logger::LogOnce,
 
-    pub quitCh: tokio_util::sync::CancellationToken,
+    pub quit_ch: tokio_util::sync::CancellationToken,
 }

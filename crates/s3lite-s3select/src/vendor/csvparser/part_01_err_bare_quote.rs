@@ -5,40 +5,40 @@ use std::io::{BufReader, Read, Write};
 
 // ---- errors ------------------------------------------------------------------------------------
 
-pub(crate) const ErrBareQuote: &str = "bare \" in non-quoted-field";
-pub(crate) const ErrQuote: &str = "extraneous or missing \" in quoted-field";
-pub(crate) const ErrFieldCount: &str = "wrong number of fields";
+pub(crate) const ERR_BARE_QUOTE: &str = "bare \" in non-quoted-field";
+pub(crate) const ERR_QUOTE: &str = "extraneous or missing \" in quoted-field";
+pub(crate) const ERR_FIELD_COUNT: &str = "wrong number of fields";
 
 /// A ParseError is returned for parsing errors. Line numbers and columns are 1-indexed.
 #[derive(Debug, Clone)]
 pub struct ParseError {
-    pub StartLine: i64, // Line where the record starts
-    pub Line: i64,      // Line where the error occurred
-    pub Column: i64,    // Column (1-based) where the error occurred
-    pub Err: String,    // The actual error
+    pub start_line: i64, // Line where the record starts
+    pub line: i64,      // Line where the error occurred
+    pub column: i64,    // Column (1-based) where the error occurred
+    pub err: String,    // The actual error
 }
 
 impl ParseError {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         self.to_string()
     }
 }
 
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.Err == ErrFieldCount {
-            return write!(f, "record on line {}: {}", self.Line, self.Err);
+        if self.err == ERR_FIELD_COUNT {
+            return write!(f, "record on line {}: {}", self.line, self.err);
         }
-        if self.StartLine != self.Line {
-            return write!(f, "record on line {}; parse error on line {}, column {}: {}", self.StartLine, self.Line, self.Column, self.Err);
+        if self.start_line != self.line {
+            return write!(f, "record on line {}; parse error on line {}, column {}: {}", self.start_line, self.line, self.column, self.err);
         }
-        write!(f, "parse error on line {}, column {}: {}", self.Line, self.Column, self.Err)
+        write!(f, "parse error on line {}, column {}: {}", self.line, self.column, self.err)
     }
 }
 
 impl std::error::Error for ParseError {}
 
-pub(super) fn io_EOF() -> Error {
+pub(super) fn io_eof() -> Error {
     Error::new(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF"))
 }
 
@@ -46,50 +46,50 @@ pub(super) fn is_eof(e: &Error) -> bool {
     s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|e| e.kind() == std::io::ErrorKind::UnexpectedEof)
 }
 
-pub(super) fn perr(startLine: i64, line: i64, col: usize, msg: &str) -> Error {
-    Error::new(ParseError { StartLine: startLine, Line: line, Column: col as i64, Err: msg.to_string() })
+pub(super) fn perr(start_line: i64, line: i64, col: usize, msg: &str) -> Error {
+    Error::new(ParseError { start_line: start_line, line: line, column: col as i64, err: msg.to_string() })
 }
 
 // ---- Reader ------------------------------------------------------------------------------------
 
 pub struct Reader {
     // Comma is the field delimiter.
-    pub Comma: char,
+    pub comma: char,
     // Comment, if not '\0', is the comment character. Lines beginning with the Comment character
     // without preceding whitespace are ignored.
-    pub Comment: char,
+    pub comment: char,
     // Quote is the set of quote characters. Empty means quoting is disabled.
-    pub Quote: Vec<char>,
+    pub quote: Vec<char>,
     // QuoteEscape is the character that escapes a quote inside a quoted field. When it equals the
     // quote character (or is '\0') a quote is escaped by doubling it.
-    pub QuoteEscape: char,
+    pub quote_escape: char,
     // FieldsPerRecord is the number of expected fields per record. <0: no check; 0: set by first record.
-    pub FieldsPerRecord: i32,
+    pub fields_per_record: i32,
     // LazyQuotes: a quote may appear in an unquoted field and a non-doubled quote in a quoted field.
-    pub LazyQuotes: bool,
+    pub lazy_quotes: bool,
     // TrimLeadingSpace: leading white space in a field is ignored.
-    pub TrimLeadingSpace: bool,
+    pub trim_leading_space: bool,
     // ReuseRecord: kept for API compatibility; every Read returns a fresh Vec.
-    pub ReuseRecord: bool,
+    pub reuse_record: bool,
 
     pub(super) r: BufReader<Box<dyn Read + Send>>,
-    pub(super) numLine: i64,
+    pub(super) num_line: i64,
     pub(super) offset: i64,
 }
 
 /// NewReader returns a new Reader that reads from r.
-pub fn NewReader(r: Box<dyn Read + Send>) -> Reader {
+pub fn new_reader(r: Box<dyn Read + Send>) -> Reader {
     Reader {
-        Comma: ',',
-        Comment: '\0',
-        Quote: vec!['"'],
-        QuoteEscape: '"',
-        FieldsPerRecord: 0,
-        LazyQuotes: false,
-        TrimLeadingSpace: false,
-        ReuseRecord: false,
+        comma: ',',
+        comment: '\0',
+        quote: vec!['"'],
+        quote_escape: '"',
+        fields_per_record: 0,
+        lazy_quotes: false,
+        trim_leading_space: false,
+        reuse_record: false,
         r: BufReader::new(r),
-        numLine: 0,
+        num_line: 0,
         offset: 0,
     }
 }
@@ -98,15 +98,15 @@ impl Reader {
     /// Read reads one record (a slice of fields) from r.
     /// At end of input an io EOF error is returned.
     /// TODO(port): Go returns the record together with ErrFieldCount; here only the error.
-    pub fn Read(&mut self) -> Result<Vec<String>> {
-        self.readRecord()
+    pub fn read_into(&mut self) -> Result<Vec<String>> {
+        self.read_record()
     }
 
     /// ReadAll reads all the remaining records from r.
-    pub fn ReadAll(&mut self) -> Result<Vec<Vec<String>>> {
+    pub fn read_all(&mut self) -> Result<Vec<Vec<String>>> {
         let mut records = Vec::new();
         loop {
-            match self.readRecord() {
+            match self.read_record() {
                 Ok(r) => records.push(r),
                 Err(e) if is_eof(&e) => return Ok(records),
                 Err(e) => return Err(e),
@@ -119,17 +119,17 @@ impl Reader {
 // ---- Writer ------------------------------------------------------------------------------------
 
 pub struct Writer<'a> {
-    pub Comma: char,       // Field delimiter (set to ',' by NewWriter)
-    pub Quote: char,       // Quote character ('"' by NewWriter); '\0' disables quoting
-    pub QuoteEscape: char, // Escape character for Quote inside a quoted field ('"' by NewWriter)
-    pub AlwaysQuote: bool, // True to quote all fields
-    pub UseCRLF: bool,     // True to use \r\n as the line terminator
+    pub comma: char,       // Field delimiter (set to ',' by NewWriter)
+    pub quote: char,       // Quote character ('"' by NewWriter); '\0' disables quoting
+    pub quote_escape: char, // Escape character for Quote inside a quoted field ('"' by NewWriter)
+    pub always_quote: bool, // True to quote all fields
+    pub use_crlf: bool,     // True to use \r\n as the line terminator
     pub(super) w: &'a mut dyn Write,
     pub(super) buf: Vec<u8>,
     pub(super) err: Option<std::io::Error>,
 }
 
 /// NewWriter returns a new Writer that writes to w.
-pub fn NewWriter<'a>(w: &'a mut dyn Write) -> Writer<'a> {
-    Writer { Comma: ',', Quote: '"', QuoteEscape: '"', AlwaysQuote: false, UseCRLF: false, w, buf: Vec::new(), err: None }
+pub fn new_writer<'a>(w: &'a mut dyn Write) -> Writer<'a> {
+    Writer { comma: ',', quote: '"', quote_escape: '"', always_quote: false, use_crlf: false, w, buf: Vec::new(), err: None }
 }

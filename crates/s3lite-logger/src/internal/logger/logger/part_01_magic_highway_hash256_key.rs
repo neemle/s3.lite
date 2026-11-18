@@ -11,31 +11,31 @@ use crate::internal::color;
 use super::*;
 
 // HighwayHash key for logging in anonymous mode
-pub const magicHighwayHash256Key: [u8; 32] = [
+pub const MAGIC_HIGHWAY_HASH256_KEY: [u8; 32] = [
     0x4b, 0xe7, 0x34, 0xfa, 0x8e, 0x23, 0x8a, 0xcd, 0x26, 0x3e, 0x83, 0xe6, 0xbb, 0x96, 0x85, 0x52, 0x04, 0x0f, 0x93, 0x5d, 0xa3, 0x9f,
     0x44, 0x14, 0x97, 0xe0, 0x9d, 0x13, 0x22, 0xde, 0x36, 0xa0,
 ];
 
 // Enumerated level types
 // Log types errors
-pub const FatalKind: &str = admin_types::LogKindFatal;
-pub const WarningKind: &str = admin_types::LogKindWarning;
-pub const ErrorKind: &str = admin_types::LogKindError;
-pub const EventKind: &str = admin_types::LogKindEvent;
-pub const InfoKind: &str = admin_types::LogKindInfo;
+pub const FATAL_KIND: &str = admin_types::LOG_KIND_FATAL;
+pub const WARNING_KIND: &str = admin_types::LOG_KIND_WARNING;
+pub const ERROR_KIND: &str = admin_types::LOG_KIND_ERROR;
+pub const EVENT_KIND: &str = admin_types::LOG_KIND_EVENT;
+pub const INFO_KIND: &str = admin_types::LOG_KIND_INFO;
 
 // DisableLog avoids printing error/event/info kind of logs
-pub static DisableLog: AtomicBool = AtomicBool::new(false);
+pub static DISABLE_LOG: AtomicBool = AtomicBool::new(false);
 // Output allows configuring custom writer, defaults to os.Stderr
-pub static Output: LazyLock<parking_lot::Mutex<Box<dyn Write + Send>>> = LazyLock::new(|| parking_lot::Mutex::new(Box::new(std::io::stderr())));
+pub static OUTPUT: LazyLock<parking_lot::Mutex<Box<dyn Write + Send>>> = LazyLock::new(|| parking_lot::Mutex::new(Box::new(std::io::stderr())));
 
-pub(crate) static trimStrings: LazyLock<parking_lot::RwLock<Vec<String>>> = LazyLock::new(|| parking_lot::RwLock::new(Vec::new()));
+pub(crate) static TRIM_STRINGS: LazyLock<parking_lot::RwLock<Vec<String>>> = LazyLock::new(|| parking_lot::RwLock::new(Vec::new()));
 
 // TimeFormat - logging time format.
 // (Go layout "15:04:05 MST 01/02/2006", expressed as a chrono format string)
-pub const TimeFormat: &str = "%H:%M:%S %Z %m/%d/%Y";
+pub const TIME_FORMAT: &str = "%H:%M:%S %Z %m/%d/%Y";
 
-pub(crate) const matchingFuncNames: [&str; 2] = [
+pub(crate) const MATCHING_FUNC_NAMES: [&str; 2] = [
     "http.HandlerFunc.ServeHTTP",
     "cmd.serverMain",
     // add more here ..
@@ -43,71 +43,71 @@ pub(crate) const matchingFuncNames: [&str; 2] = [
 
 // quietFlag: Hide startup messages if enabled
 // jsonFlag: Display in JSON format, if enabled
-pub static quietFlag: AtomicBool = AtomicBool::new(false);
-pub static jsonFlag: AtomicBool = AtomicBool::new(false);
-pub static anonFlag: AtomicBool = AtomicBool::new(false);
+pub static QUIET_FLAG: AtomicBool = AtomicBool::new(false);
+pub static JSON_FLAG: AtomicBool = AtomicBool::new(false);
+pub static ANON_FLAG: AtomicBool = AtomicBool::new(false);
 
 // Custom function to format error
 // can be registered by RegisterError
-pub(crate) static errorFmtFunc: LazyLock<parking_lot::RwLock<Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>>> = LazyLock::new(|| {
-    parking_lot::RwLock::new(Arc::new(|introMsg: &str, err: &Error, _jsonFlag: bool| {
-        format!("msg: {introMsg}\n err:{err}")
+pub(crate) static ERROR_FMT_FUNC: LazyLock<parking_lot::RwLock<Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>>> = LazyLock::new(|| {
+    parking_lot::RwLock::new(Arc::new(|intro_msg: &str, err: &Error, _json_flag: bool| {
+        format!("msg: {intro_msg}\n err:{err}")
     }))
 });
 
 // EnableQuiet - turns quiet option on.
-pub fn EnableQuiet() {
-    color::TurnOff(); // no colored outputs necessary in quiet mode.
-    quietFlag.store(true, Ordering::SeqCst);
+pub fn enable_quiet() {
+    color::turn_off(); // no colored outputs necessary in quiet mode.
+    QUIET_FLAG.store(true, Ordering::SeqCst);
 }
 
 // EnableJSON - outputs logs in json format.
-pub fn EnableJSON() {
-    color::TurnOff(); // no colored outputs necessary in JSON mode.
-    jsonFlag.store(true, Ordering::SeqCst);
-    quietFlag.store(true, Ordering::SeqCst);
+pub fn enable_json() {
+    color::turn_off(); // no colored outputs necessary in JSON mode.
+    JSON_FLAG.store(true, Ordering::SeqCst);
+    QUIET_FLAG.store(true, Ordering::SeqCst);
 }
 
 // EnableAnonymous - turns anonymous flag
 // to avoid printing sensitive information.
-pub fn EnableAnonymous() {
-    anonFlag.store(true, Ordering::SeqCst);
+pub fn enable_anonymous() {
+    ANON_FLAG.store(true, Ordering::SeqCst);
 }
 
 // IsJSON - returns true if jsonFlag is true
-pub fn IsJSON() -> bool {
-    jsonFlag.load(Ordering::SeqCst)
+pub fn is_json() -> bool {
+    JSON_FLAG.load(Ordering::SeqCst)
 }
 
 // IsQuiet - returns true if quietFlag is true
-pub fn IsQuiet() -> bool {
-    quietFlag.load(Ordering::SeqCst)
+pub fn is_quiet() -> bool {
+    QUIET_FLAG.load(Ordering::SeqCst)
 }
 
 // RegisterError registers the specified rendering function. This latter
 // will be called for a pretty rendering of fatal errors.
-pub fn RegisterError(f: Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>) {
-    *errorFmtFunc.write() = f;
+pub fn register_error(f: Arc<dyn Fn(&str, &Error, bool) -> String + Send + Sync>) {
+    *ERROR_FMT_FUNC.write() = f;
 }
 
 // sort_Interface - stand-in for Go's sort.Interface
-pub trait sort_Interface {
-    fn Len(&self) -> usize;
-    fn Less(&self, i: usize, j: usize) -> bool;
-    fn Swap(&mut self, i: usize, j: usize);
+pub trait SortInterface {
+    fn length(&self) -> usize;
+    fn less(&self, i: usize, j: usize) -> bool;
+    fn swap(&mut self, i: usize, j: usize);
 }
 
 // sort_StringSlice - stand-in for sort.StringSlice
-pub(crate) struct sort_StringSlice<'a>(pub &'a mut Vec<String>);
+pub(crate) struct SortStringSlice<'a>(pub &'a mut Vec<String>);
 
-impl<'a> sort_Interface for sort_StringSlice<'a> {
-    fn Len(&self) -> usize {
+impl<'a> SortInterface for SortStringSlice<'a> {
+    fn length(&self) -> usize {
         self.0.len()
     }
-    fn Less(&self, i: usize, j: usize) -> bool {
+    fn less(&self, i: usize, j: usize) -> bool {
         self.0[i] < self.0[j]
     }
-    fn Swap(&mut self, i: usize, j: usize) {
+    fn swap(&mut self, i: usize, j: usize) {
         self.0.swap(i, j)
     }
 }
@@ -116,33 +116,33 @@ impl<'a> sort_Interface for sort_StringSlice<'a> {
 // unique set. data is expected to be pre-sorted, and the resulting set in
 // the range [0:size] will remain in sorted order. Uniq, following a
 // sort.Sort call, can be used to prepare arbitrary inputs for use as sets.
-pub(crate) fn uniq(data: &mut dyn sort_Interface) -> usize {
-    let (mut p, l) = (0usize, data.Len());
+pub(crate) fn uniq(data: &mut dyn SortInterface) -> usize {
+    let (mut p, l) = (0usize, data.length());
     if l <= 1 {
         return l;
     }
     for i in 1..l {
-        if !data.Less(p, i) {
+        if !data.less(p, i) {
             continue;
         }
         p += 1;
         if p < i {
-            data.Swap(p, i);
+            data.swap(p, i);
         }
     }
     p + 1
 }
 
 // Remove any duplicates and return unique entries.
-pub(crate) fn uniqueEntries(mut paths: Vec<String>) -> Vec<String> {
+pub(crate) fn unique_entries(mut paths: Vec<String>) -> Vec<String> {
     paths.sort();
-    let n = uniq(&mut sort_StringSlice(&mut paths));
+    let n = uniq(&mut SortStringSlice(&mut paths));
     paths.truncate(n);
     paths
 }
 
 // filepath.Join(a, b) stand-in
-pub fn filepath_Join(a: &str, b: &str) -> String {
+pub fn filepath_join(a: &str, b: &str) -> String {
     std::path::Path::new(a).join(b).to_string_lossy().to_string()
 }
 
@@ -150,58 +150,58 @@ pub fn filepath_Join(a: &str, b: &str) -> String {
 // and GOROOT directories. Also append the upstream repository
 // This is done to clean up the filename, when stack trace is
 // displayed when an error happens.
-pub fn Init(goPath: &str, goRoot: &str) {
-    let goPathList: Vec<String>;
-    let goRootList: Vec<String>;
-    let defaultgoPathList: Vec<String>;
-    let defaultgoRootList: Vec<String>;
-    let pathSeparator = ":";
+pub fn initialize(go_path: &str, go_root: &str) {
+    let go_path_list: Vec<String>;
+    let go_root_list: Vec<String>;
+    let defaultgo_path_list: Vec<String>;
+    let defaultgo_root_list: Vec<String>;
+    let path_separator = ":";
     // Add all possible GOPATH paths into trimStrings
 
-    let filepathSeparator = std::path::MAIN_SEPARATOR.to_string();
+    let filepath_separator = std::path::MAIN_SEPARATOR.to_string();
 
-    goPathList = goPath.split(pathSeparator).map(std::string::ToString::to_string).collect();
-    goRootList = goRoot.split(pathSeparator).map(std::string::ToString::to_string).collect();
+    go_path_list = go_path.split(path_separator).map(std::string::ToString::to_string).collect();
+    go_root_list = go_root.split(path_separator).map(std::string::ToString::to_string).collect();
     // TODO(port): go/build.Default.GOPATH / GOROOT and runtime.GOROOT() approximated via env
-    defaultgoPathList = std::env::var("GOPATH").unwrap_or_default().split(pathSeparator).map(std::string::ToString::to_string).collect();
-    defaultgoRootList = std::env::var("GOROOT").unwrap_or_default().split(pathSeparator).map(std::string::ToString::to_string).collect();
+    defaultgo_path_list = std::env::var("GOPATH").unwrap_or_default().split(path_separator).map(std::string::ToString::to_string).collect();
+    defaultgo_root_list = std::env::var("GOROOT").unwrap_or_default().split(path_separator).map(std::string::ToString::to_string).collect();
 
     // Add trim string "{GOROOT}/src/" into trimStrings
-    let mut ts: Vec<String> = vec![filepath_Join(&std::env::var("GOROOT").unwrap_or_default(), "src") + &filepathSeparator];
+    let mut ts: Vec<String> = vec![filepath_join(&std::env::var("GOROOT").unwrap_or_default(), "src") + &filepath_separator];
 
     // Add all possible path from GOPATH=path1:path2...:pathN
     // as "{path#}/src/" into trimStrings
-    for goPathString in goPathList.iter() {
-        ts.push(filepath_Join(goPathString, "src") + &filepathSeparator);
+    for go_path_string in go_path_list.iter() {
+        ts.push(filepath_join(go_path_string, "src") + &filepath_separator);
     }
 
-    for goRootString in goRootList.iter() {
-        ts.push(filepath_Join(goRootString, "src") + &filepathSeparator);
+    for go_root_string in go_root_list.iter() {
+        ts.push(filepath_join(go_root_string, "src") + &filepath_separator);
     }
 
-    for defaultgoPathString in defaultgoPathList.iter() {
-        ts.push(filepath_Join(defaultgoPathString, "src") + &filepathSeparator);
+    for defaultgo_path_string in defaultgo_path_list.iter() {
+        ts.push(filepath_join(defaultgo_path_string, "src") + &filepath_separator);
     }
 
-    for defaultgoRootString in defaultgoRootList.iter() {
-        ts.push(filepath_Join(defaultgoRootString, "src") + &filepathSeparator);
+    for defaultgo_root_string in defaultgo_root_list.iter() {
+        ts.push(filepath_join(defaultgo_root_string, "src") + &filepath_separator);
     }
 
     // Remove duplicate entries.
-    ts = uniqueEntries(ts);
+    ts = unique_entries(ts);
 
     // Add "the upstream repository" as the last to cover
     // paths like "{GOROOT}/src/the upstream repository"
     // and "{GOPATH}/src/the upstream repository"
-    ts.push(filepath_Join(&filepath_Join("github.com", "s3.lite"), "s3.lite") + &filepathSeparator);
+    ts.push(filepath_join(&filepath_join("github.com", "s3.lite"), "s3.lite") + &filepath_separator);
 
-    *trimStrings.write() = ts;
+    *TRIM_STRINGS.write() = ts;
 }
 
-pub(crate) fn trimTrace(f: &str) -> String {
+pub(crate) fn trim_trace(f: &str) -> String {
     let mut f = f.to_string();
-    for trimString in trimStrings.read().iter() {
-        f = f.strip_prefix(trimString.as_str()).unwrap_or(&f).to_string();
+    for trim_string in TRIM_STRINGS.read().iter() {
+        f = f.strip_prefix(trim_string.as_str()).unwrap_or(&f).to_string();
     }
     f
 }
@@ -209,7 +209,7 @@ pub(crate) fn trimTrace(f: &str) -> String {
 // backtraceFrames - stand-in for the runtime.Caller(i) loop: returns (funcName, file, line) of
 // the frames below (and excluding) this function.
 // TODO(port): runtime.Caller/FuncForPC have no direct equivalent; parses std::backtrace text.
-pub(crate) fn backtraceFrames() -> Vec<(String, String, u32)> {
+pub(crate) fn backtrace_frames() -> Vec<(String, String, u32)> {
     let bt = std::backtrace::Backtrace::force_capture().to_string();
     let mut frames: Vec<(String, String, u32)> = Vec::new();
     let mut cur: Option<String> = None;
@@ -241,41 +241,41 @@ pub(crate) fn backtraceFrames() -> Vec<(String, String, u32)> {
     frames
 }
 
-pub fn getSource(level: usize) -> String {
-    let frames = backtraceFrames();
-    if let Some((funcName, file, lineNumber)) = frames.get(level) {
+pub fn get_source(level: usize) -> String {
+    let frames = backtrace_frames();
+    if let Some((func_name, file, line_number)) = frames.get(level) {
         // Clean up the common prefixes
-        let file = trimTrace(file);
-        let funcName = funcName.rsplit('/').next().unwrap_or("");
-        return format!("{file}:{lineNumber}:{funcName}()");
+        let file = trim_trace(file);
+        let func_name = func_name.rsplit('/').next().unwrap_or("");
+        return format!("{file}:{line_number}:{func_name}()");
     }
     String::new()
 }
 
 // getTrace method - creates and returns stack trace
-pub(crate) fn getTrace(traceLevel: usize) -> Vec<String> {
+pub(crate) fn get_trace(trace_level: usize) -> Vec<String> {
     let mut trace: Vec<String> = Vec::new();
-    let frames = backtraceFrames();
+    let frames = backtrace_frames();
 
-    for (funcNameFull, file, lineNumber) in frames.iter().skip(traceLevel) {
+    for (func_name_full, file, line_number) in frames.iter().skip(trace_level) {
         if file == "" {
             break;
         }
         // Clean up the common prefixes
-        let file = trimTrace(file);
+        let file = trim_trace(file);
         // Get the function name
-        let funcName = funcNameFull.rsplit('/').next().unwrap_or("");
+        let func_name = func_name_full.rsplit('/').next().unwrap_or("");
         // Skip duplicate traces that start with file name, "<autogenerated>"
         // and also skip traces with function name that starts with "runtime."
-        if file.starts_with("<autogenerated>") || funcName.starts_with("runtime.") {
+        if file.starts_with("<autogenerated>") || func_name.starts_with("runtime.") {
             continue;
         }
         // Form and append a line of stack trace into a
         // collection, 'trace', to build full stack trace
-        trace.push(format!("{file}:{lineNumber}:{funcName}()"));
+        trace.push(format!("{file}:{line_number}:{func_name}()"));
 
         // Ignore trace logs beyond the following conditions
-        if matchingFuncNames.iter().any(|name| funcName == *name) {
+        if MATCHING_FUNC_NAMES.iter().any(|name| func_name == *name) {
             return trace;
         }
     }
@@ -283,10 +283,10 @@ pub(crate) fn getTrace(traceLevel: usize) -> Vec<String> {
 }
 
 // HashString - return the highway hash of the passed string
-pub fn HashString(input: &str) -> String {
+pub fn hash_string(input: &str) -> String {
     let mut k = [0u64; 4];
     for i in 0..4 {
-        k[i] = u64::from_le_bytes(magicHighwayHash256Key[i * 8..i * 8 + 8].try_into().unwrap());
+        k[i] = u64::from_le_bytes(MAGIC_HIGHWAY_HASH256_KEY[i * 8..i * 8 + 8].try_into().unwrap());
     }
     let hh = highway::HighwayHasher::new(highway::Key(k));
     let h = hh.hash256(input.as_bytes()); // hh.Write([]byte(input)); hh.Sum(nil)
@@ -299,29 +299,29 @@ pub fn HashString(input: &str) -> String {
 
 // LogAlwaysIf prints a detailed error message during
 // the execution of the server.
-pub fn LogAlwaysIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, errKind: &[&str]) {
+pub fn log_always_if(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
     if err.is_none() {
         return;
     }
-    logIf(ctx, subsystem, err, errKind);
+    log_if_error(ctx, subsystem, err, err_kind);
 }
 
 // LogIf prints a detailed error message during
 // the execution of the server, if it is not an
 // ignored error.
-pub fn LogIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, errKind: &[&str]) {
+pub fn log_if(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    if logIgnoreError(err) {
+    if log_ignore_error(err) {
         return;
     }
-    logIf(ctx, subsystem, err, errKind);
+    log_if_error(ctx, subsystem, err, err_kind);
 }
 
 // LogIfNot prints a detailed error message during
 // the execution of the server, if it is not an ignored error (either internal or given).
-pub fn LogIfNot(ctx: &Ctx, subsystem: &str, err: Option<&Error>, ignored: &[&dyn s3lite_errkit::ErrMatch]) {
-    if logIgnoreError(err) {
+pub fn log_if_not(ctx: &Ctx, subsystem: &str, err: Option<&Error>, ignored: &[&dyn s3lite_errkit::ErrMatch]) {
+    if log_ignore_error(err) {
         return;
     }
     for ignore in ignored.iter() {
@@ -329,20 +329,20 @@ pub fn LogIfNot(ctx: &Ctx, subsystem: &str, err: Option<&Error>, ignored: &[&dyn
             return;
         }
     }
-    logIf(ctx, subsystem, err, &[]);
+    log_if_error(ctx, subsystem, err, &[]);
 }
 
-pub(crate) fn errToEntry(ctx: &Ctx, subsystem: &str, err: &Error, errKind: &[&str]) -> log::Entry {
+pub(crate) fn err_to_entry(ctx: &Ctx, subsystem: &str, err: &Error, err_kind: &[&str]) -> log::Entry {
     let l: String;
-    if anonFlag.load(Ordering::SeqCst) {
+    if ANON_FLAG.load(Ordering::SeqCst) {
         l = std::any::type_name::<Error>().to_string(); // reflect.TypeOf(err).String()
     } else {
         l = format!("{} ({})", err, std::any::type_name::<Error>());
     }
-    let trace = getTrace(3);
-    buildLogEntry(ctx, subsystem, &l, if trace.is_empty() { None } else { Some(trace) }, errKind)
+    let trace = get_trace(3);
+    build_log_entry(ctx, subsystem, &l, if trace.is_empty() { None } else { Some(trace) }, err_kind)
 }
 
-pub(crate) fn logToEntry(ctx: &Ctx, subsystem: &str, message: &str, errKind: &[&str]) -> log::Entry {
-    buildLogEntry(ctx, subsystem, message, None, errKind)
+pub(crate) fn log_to_entry(ctx: &Ctx, subsystem: &str, message: &str, err_kind: &[&str]) -> log::Entry {
+    build_log_entry(ctx, subsystem, message, None, err_kind)
 }

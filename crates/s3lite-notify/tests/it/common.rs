@@ -36,8 +36,8 @@ impl Drop for Env {
 }
 
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {
-    let guard = env::LockSetEnv();
-    env::SetEnvOn();
+    let guard = env::lock_set_env();
+    env::set_env_on();
     let mut e = Env { _guard: guard, keys: Vec::new() };
     for (k, v) in pairs {
         e.set(k, v);
@@ -52,16 +52,16 @@ pub fn clean() -> Env {
 /// A put event for `bucket/key`.
 pub fn ev(bucket: &str, key: &str) -> Event {
     let mut e = Event::default();
-    e.EventName = s3lite_bucket_rules::internal::event::ObjectCreatedPut;
-    e.EventVersion = "2.0".to_string();
-    e.EventSource = "aws:s3".to_string();
-    e.S3.Bucket.Name = bucket.to_string();
-    e.S3.Object.Key = key.to_string();
+    e.event_name = s3lite_bucket_rules::internal::event::OBJECT_CREATED_PUT;
+    e.event_version = "2.0".to_string();
+    e.event_source = "aws:s3".to_string();
+    e.s3.bucket.name = bucket.to_string();
+    e.s3.object.key = key.to_string();
     e
 }
 
 pub fn tid(id: &str, name: &str) -> TargetID {
-    TargetID { ID: id.to_string(), Name: name.to_string() }
+    TargetID { id: id.to_string(), name: name.to_string() }
 }
 
 /// A target that records what it was asked to do.
@@ -84,18 +84,18 @@ impl FakeTarget {
     }
 
     pub fn saved_keys(&self) -> Vec<String> {
-        self.saved.lock().iter().map(|e| e.S3.Object.Key.clone()).collect()
+        self.saved.lock().iter().map(|e| e.s3.object.key.clone()).collect()
     }
 }
 
 impl EventTarget for FakeTarget {
-    fn ID(&self) -> TargetID {
+    fn id(&self) -> TargetID {
         self.id.clone()
     }
-    fn IsActive(&self) -> Result<bool> {
+    fn is_active(&self) -> Result<bool> {
         Ok(true)
     }
-    fn Save(&self, e: Event) -> Result<()> {
+    fn save(&self, e: Event) -> Result<()> {
         if self.panic_on_save.load(Ordering::SeqCst) {
             panic!("target {} exploded", self.id);
         }
@@ -105,14 +105,14 @@ impl EventTarget for FakeTarget {
         self.saved.lock().push(e);
         Ok(())
     }
-    fn SendFromStore(&self, _key: store::Key) -> Result<()> {
+    fn send_from_store(&self, _key: store::Key) -> Result<()> {
         Ok(())
     }
-    fn Close(&self) -> Result<()> {
+    fn close(&self) -> Result<()> {
         self.closes.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
-    fn Store(&self) -> Option<&dyn Store<Event>> {
+    fn store(&self) -> Option<&dyn Store<Event>> {
         self.store.as_deref()
     }
 }

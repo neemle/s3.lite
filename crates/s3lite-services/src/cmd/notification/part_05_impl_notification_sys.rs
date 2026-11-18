@@ -11,26 +11,26 @@ use super::*;
 impl NotificationSys {
 
     // GetNetInfo - Network information
-    pub async fn GetNetInfo(&self, ctx: &Ctx) -> Vec<admin_types::NetInfo> {
+    pub async fn get_net_info(&self, ctx: &Ctx) -> Vec<admin_types::NetInfo> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::NetInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::NetInfo>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, reply2) = (client.clone(), ctx.clone(), reply.clone());
-            g.Go(async move {
-                let v = client.GetNetInfo(&ctx2).await?;
+            g.go(async move {
+                let v = client.get_net_info(&ctx2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
             }
         }
         
@@ -38,26 +38,26 @@ impl NotificationSys {
     }
 
     // GetPartitions - Disk partition information
-    pub async fn GetPartitions(&self, ctx: &Ctx) -> Vec<admin_types::Partitions> {
+    pub async fn get_partitions(&self, ctx: &Ctx) -> Vec<admin_types::Partitions> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::Partitions>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::Partitions>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, reply2) = (client.clone(), ctx.clone(), reply.clone());
-            g.Go(async move {
-                let v = client.GetPartitions(&ctx2).await?;
+            g.go(async move {
+                let v = client.get_partitions(&ctx2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
             }
         }
         
@@ -65,26 +65,26 @@ impl NotificationSys {
     }
 
     // GetOSInfo - Get operating system's information
-    pub async fn GetOSInfo(&self, ctx: &Ctx) -> Vec<admin_types::OSInfo> {
+    pub async fn get_os_info(&self, ctx: &Ctx) -> Vec<admin_types::OSInfo> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::OSInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::OSInfo>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, reply2) = (client.clone(), ctx.clone(), reply.clone());
-            g.Go(async move {
-                let v = client.GetOSInfo(&ctx2).await?;
+            g.go(async move {
+                let v = client.get_os_info(&ctx2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
             }
         }
         
@@ -92,32 +92,32 @@ impl NotificationSys {
     }
 
     // getMetrics - Get metrics from all peers.
-    pub async fn getMetrics(&self, ctx: &Ctx, t: admin_types::MetricType, opts: collectMetricsOpts) -> Vec<realtimeMetrics> {
+    pub async fn get_metrics(&self, ctx: &Ctx, t: admin_types::MetricType, opts: CollectMetricsOpts) -> Vec<RealtimeMetrics> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<realtimeMetrics>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<RealtimeMetrics>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
-            let host = client.host.String();
+            let host = client.host.string();
             if !opts.hosts.is_empty()
                 && !opts.hosts.contains(&host) {
                     continue;
                 }
 
             let (client, ctx2, reply2, opts2) = (client.clone(), ctx.clone(), reply.clone(), opts.clone());
-            g.Go(async move {
-                let v = client.GetMetrics(&ctx2, t, opts2).await?;
+            g.go(async move {
+                let v = client.get_metrics(&ctx2, t, opts2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                reply.lock().unwrap()[index].RealtimeMetrics.Errors = vec![format!("{}: {} (rpc)", sys.peerClients[index].as_ref().unwrap().String(), err)];
+                reply.lock().unwrap()[index].realtime_metrics.errors = vec![format!("{}: {} (rpc)", sys.peer_clients[index].as_ref().unwrap().string(), err)];
             }
         }
         
@@ -125,48 +125,48 @@ impl NotificationSys {
     }
 
     // GetResourceMetrics - gets the resource metrics from all nodes excluding self.
-    pub async fn GetResourceMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
+    pub async fn get_resource_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
-        for index in 0..sys.peerClients.len() {
-            let (client, ctx2, peerChannels2) = (sys.peerClients[index].clone(), ctx.clone(), peerChannels.clone());
-            g.Go(async move {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        let peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
+        for index in 0..sys.peer_clients.len() {
+            let (client, ctx2, peer_channels2) = (sys.peer_clients[index].clone(), ctx.clone(), peer_channels.clone());
+            g.go(async move {
                 let Some(client) = client else {
                     return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                 };
-                let ch = client.GetResourceMetrics(&ctx2).await?;
-                peerChannels2.lock().unwrap()[index] = Some(ch);
+                let ch = client.get_resource_metrics(&ctx2).await?;
+                peer_channels2.lock().unwrap()[index] = Some(ch);
                 Ok(())
             }, index);
         }
-        let peerChannels = std::mem::take(&mut *peerChannels.lock().unwrap());
-        Some(sys.collectPeerMetrics(ctx, peerChannels, g).await)
+        let peer_channels = std::mem::take(&mut *peer_channels.lock().unwrap());
+        Some(sys.collect_peer_metrics(ctx, peer_channels, g).await)
     }
 
     // GetSysConfig - Get information about system config
     // (only the config that are of concern to s3.lite)
-    pub async fn GetSysConfig(&self, ctx: &Ctx) -> Vec<admin_types::SysConfig> {
+    pub async fn get_sys_config(&self, ctx: &Ctx) -> Vec<admin_types::SysConfig> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::SysConfig>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::SysConfig>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, reply2) = (client.clone(), ctx.clone(), reply.clone());
-            g.Go(async move {
-                let v = client.GetSysConfig(&ctx2).await?;
+            g.go(async move {
+                let v = client.get_sys_config(&ctx2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
             }
         }
         
@@ -175,63 +175,63 @@ impl NotificationSys {
 
     // GetSysServices - Get information about system services
     // (only the services that are of concern to s3.lite)
-    pub async fn GetSysServices(&self, ctx: &Ctx) -> Vec<admin_types::SysServices> {
+    pub async fn get_sys_services(&self, ctx: &Ctx) -> Vec<admin_types::SysServices> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::SysServices>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::SysServices>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, reply2) = (client.clone(), ctx.clone(), reply.clone());
-            g.Go(async move {
-                let v = client.GetSELinuxInfo(&ctx2).await?;
+            g.go(async move {
+                let v = client.get_se_linux_info(&ctx2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
             }
         }
         
         std::mem::take(&mut *reply.lock().unwrap())
     }
 
-    pub(crate) fn addNodeErr(&self, nodeInfo: &mut dyn admin_types::NodeInfo, peerClient: &Arc<peerRESTClient>, err: &Error) {
+    pub(crate) fn add_node_err(&self, node_info: &mut dyn admin_types::NodeInfo, peer_client: &Arc<PeerRESTClient>, err: &Error) {
         let _sys = self;
-        let addr = peerClient.host.String();
-        let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("remotePeer", &addr); r };
-        let ctx = logger::SetReqInfo(&GlobalContext, reqInfo);
-        peersLogOnceIf(&ctx, Some(err), &("add-node-err-".to_string() + &addr), &[]);
-        nodeInfo.SetAddr(&addr);
-        nodeInfo.SetError(&err.to_string());
+        let addr = peer_client.host.string();
+        let req_info = { let r = logger::ReqInfo::default(); r.append_tags("remotePeer", &addr); r };
+        let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
+        peers_log_once_if(&ctx, Some(err), &("add-node-err-".to_string() + &addr), &[]);
+        node_info.set_addr(&addr);
+        node_info.set_error(&err.to_string());
     }
 
     // GetSysErrors - Memory information
-    pub async fn GetSysErrors(&self, ctx: &Ctx) -> Vec<admin_types::SysErrors> {
+    pub async fn get_sys_errors(&self, ctx: &Ctx) -> Vec<admin_types::SysErrors> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::SysErrors>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::SysErrors>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, reply2) = (client.clone(), ctx.clone(), reply.clone());
-            g.Go(async move {
-                let v = client.GetSysErrors(&ctx2).await?;
+            g.go(async move {
+                let v = client.get_sys_errors(&ctx2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
             }
         }
         
@@ -239,26 +239,26 @@ impl NotificationSys {
     }
 
     // GetMemInfo - Memory information
-    pub async fn GetMemInfo(&self, ctx: &Ctx) -> Vec<admin_types::MemInfo> {
+    pub async fn get_mem_info(&self, ctx: &Ctx) -> Vec<admin_types::MemInfo> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::MemInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::MemInfo>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, reply2) = (client.clone(), ctx.clone(), reply.clone());
-            g.Go(async move {
-                let v = client.GetMemInfo(&ctx2).await?;
+            g.go(async move {
+                let v = client.get_mem_info(&ctx2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
             }
         }
         
@@ -266,26 +266,26 @@ impl NotificationSys {
     }
 
     // GetProcInfo - Process information
-    pub async fn GetProcInfo(&self, ctx: &Ctx) -> Vec<admin_types::ProcInfo> {
+    pub async fn get_proc_info(&self, ctx: &Ctx) -> Vec<admin_types::ProcInfo> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::ProcInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::ProcInfo>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, reply2) = (client.clone(), ctx.clone(), reply.clone());
-            g.Go(async move {
-                let v = client.GetProcInfo(&ctx2).await?;
+            g.go(async move {
+                let v = client.get_proc_info(&ctx2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
             }
         }
         
@@ -295,21 +295,21 @@ impl NotificationSys {
 
 // Construct a list of offline disks information for a given node.
 // If offlineHost is empty, do it for the local disks.
-pub(crate) fn getOfflineDisks(offlineHost: &str, endpoints: &EndpointServerPools) -> Vec<admin_types::Disk> {
-    let mut offlineDisks: Vec<admin_types::Disk> = Vec::new();
+pub(crate) fn get_offline_disks(offline_host: &str, endpoints: &EndpointServerPools) -> Vec<admin_types::Disk> {
+    let mut offline_disks: Vec<admin_types::Disk> = Vec::new();
     for pool in endpoints.iter() {
-        for ep in pool.Endpoints.iter() {
-            if offlineHost.is_empty() && ep.IsLocal || offlineHost == ep.Host {
-                offlineDisks.push(admin_types::Disk {
-                    Endpoint: ep.String(),
-                    State: admin_types::ItemOffline.to_string(),
-                    PoolIndex: ep.PoolIdx,
-                    SetIndex: ep.SetIdx,
-                    DiskIndex: ep.DiskIdx,
+        for ep in pool.endpoints.iter() {
+            if offline_host.is_empty() && ep.is_local || offline_host == ep.host {
+                offline_disks.push(admin_types::Disk {
+                    endpoint: ep.string(),
+                    state: admin_types::ITEM_OFFLINE.to_string(),
+                    pool_index: ep.pool_idx,
+                    set_index: ep.set_idx,
+                    disk_index: ep.disk_idx,
                     ..Default::default()
                 });
             }
         }
     }
-    offlineDisks
+    offline_disks
 }

@@ -14,7 +14,7 @@ pub struct Port(pub u16);
 
 impl Port {
     /// String - returns string representation of port.
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.to_string()
     }
 }
@@ -41,7 +41,7 @@ impl PartialEq<u16> for Port {
 }
 
 /// ParsePort - parses string into Port
-pub fn ParsePort(s: &str) -> Result<Port> {
+pub fn parse_port(s: &str) -> Result<Port> {
     if s == "https" {
         return Ok(Port(443));
     } else if s == "http" {
@@ -58,12 +58,12 @@ pub fn ParsePort(s: &str) -> Result<Port> {
 }
 
 /// GetFreePort gets a free port from the operating system.
-pub fn GetFreePort() -> Result<Port> {
-    freePortOn("127.0.0.1:0")
+pub fn get_free_port() -> Result<Port> {
+    free_port_on("127.0.0.1:0")
 }
 
 // freePortOn binds `addr` and reports the port the OS picked.
-pub(super) fn freePortOn(addr: &str) -> Result<Port> {
+pub(super) fn free_port_on(addr: &str) -> Result<Port> {
     let bound = std::net::TcpListener::bind(addr).and_then(|l| l.local_addr());
     bound.map(|a| Port(a.port())).map_err(anyhow::Error::from)
 }
@@ -74,13 +74,13 @@ pub(super) fn freePortOn(addr: &str) -> Result<Port> {
 
 /// SplitHostPort splits "host:port", "host%zone:port", "[host]:port" or "[host%zone]:port" into host and port; see
 /// `split_host_port` (this is the owning, anyhow flavoured wrapper kept for the Go-named call sites).
-pub fn SplitHostPort(hostport: &str) -> Result<(String, String)> {
+pub fn split_host_and_port(hostport: &str) -> Result<(String, String)> {
     let (host, port) = split_host_port(hostport)?;
     Ok((host.to_string(), port.to_string()))
 }
 
 /// JoinHostPort combines host and port into "host:port" (an IPv6 host gets brackets); see `join_host_port`.
-pub fn JoinHostPort(host: &str, port: &str) -> String {
+pub fn join_host_and_port(host: &str, port: &str) -> String {
     join_host_port(host, port)
 }
 
@@ -91,56 +91,56 @@ pub fn JoinHostPort(host: &str, port: &str) -> String {
 /// Host - holds network host IP/name and its port.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Host {
-    pub Name: String,
-    pub Port: Port,
-    pub IsPortSet: bool,
+    pub name: String,
+    pub port: Port,
+    pub is_port_set: bool,
 }
 
 impl Host {
     /// IsEmpty - returns whether Host is empty or not
-    pub fn IsEmpty(&self) -> bool {
-        self.Name.is_empty()
+    pub fn is_blank(&self) -> bool {
+        self.name.is_empty()
     }
 
     /// String - returns string representation of Host.
-    pub fn String(&self) -> String {
-        if !self.IsPortSet {
-            return self.Name.clone();
+    pub fn string(&self) -> String {
+        if !self.is_port_set {
+            return self.name.clone();
         }
-        JoinHostPort(&self.Name, &self.Port.String())
+        join_host_and_port(&self.name, &self.port.string())
     }
 
     /// Equal - checks whether given host is equal or not.
-    pub fn Equal(&self, host: &Host) -> bool {
-        self.String() == host.String()
+    pub fn equal(&self, host: &Host) -> bool {
+        self.string() == host.string()
     }
 
     /// MarshalJSON - converts Host into JSON data
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.String()).unwrap_or_default())
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.string()).unwrap_or_default())
     }
 
     /// UnmarshalJSON - parses data into Host.
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         let s: String = serde_json::from_slice(data)?;
         if s.is_empty() {
             *self = Host::default();
             return Ok(());
         }
-        *self = ParseHost(&s)?;
+        *self = parse_host(&s)?;
         Ok(())
     }
 }
 
 impl fmt::Display for Host {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 impl serde::Serialize for Host {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.String())
+        s.serialize_str(&self.string())
     }
 }
 
@@ -150,15 +150,15 @@ impl<'de> serde::Deserialize<'de> for Host {
         if s.is_empty() {
             return Ok(Host::default());
         }
-        ParseHost(&s).map_err(serde::de::Error::custom)
+        parse_host(&s).map_err(serde::de::Error::custom)
     }
 }
 
-pub(super) static hostLabelRegexp: LazyLock<regex::Regex> =
+pub(super) static HOST_LABEL_REGEXP: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$").unwrap());
 
 // isValidHost: the closure of ParseHost in pkg. `host` has the %zone suffix already removed.
-pub(super) fn isValidHost(host: &str) -> bool {
+pub(super) fn is_valid_host(host: &str) -> bool {
     if host.is_empty() {
         return true;
     }
@@ -180,14 +180,14 @@ pub(super) fn isValidHost(host: &str) -> bool {
         if label.len() < 1 || label.len() > 63 {
             return false;
         }
-        if !hostLabelRegexp.is_match(label) {
+        if !HOST_LABEL_REGEXP.is_match(label) {
             return false;
         }
     }
     true
 }
 
-fn trimIPv6(host: &str) -> Result<String> {
+fn trim_i_pv6(host: &str) -> Result<String> {
     // `missing ']' in host` error is already handled in `SplitHostPort`
     if host.ends_with(']') {
         if !host.starts_with('[') {
@@ -199,38 +199,38 @@ fn trimIPv6(host: &str) -> Result<String> {
 }
 
 /// ParseHost - parses string into Host
-pub fn ParseHost(s: &str) -> Result<Host> {
+pub fn parse_host(s: &str) -> Result<Host> {
     if s.is_empty() {
         return Err(anyhow!("invalid argument"));
     }
-    let (mut host, port) = match SplitHostPort(s) {
+    let (mut host, port) = match split_host_and_port(s) {
         Err(err) if err.to_string().contains("missing port in address") => (s.to_string(), None),
         Err(err) => return Err(err),
-        Ok((h, portStr)) => (h, Some(ParsePort(&portStr)?)),
+        Ok((h, port_str)) => (h, Some(parse_port(&port_str)?)),
     };
     if !host.is_empty() {
-        host = trimIPv6(&host)?;
+        host = trim_i_pv6(&host)?;
     }
     // IPv6 requires a link-local address on every network interface.
     // `%interface` should be preserved.
-    let mut trimmedHost = host.as_str();
-    if let Some(i) = trimmedHost.rfind('%') {
+    let mut trimmed_host = host.as_str();
+    if let Some(i) = trimmed_host.rfind('%') {
         // `%interface` can be skipped for validity check though.
-        trimmedHost = &trimmedHost[..i];
+        trimmed_host = &trimmed_host[..i];
     }
-    if !isValidHost(trimmedHost) {
+    if !is_valid_host(trimmed_host) {
         return Err(anyhow!("invalid hostname"));
     }
     Ok(Host {
-        Name: host,
-        Port: port.unwrap_or(Port(0)),
-        IsPortSet: port.is_some(),
+        name: host,
+        port: port.unwrap_or(Port(0)),
+        is_port_set: port.is_some(),
     })
 }
 
 /// MustParseHost - parses given string to Host, panics on error.
-pub fn MustParseHost(s: &str) -> Host {
-    ParseHost(s).unwrap_or_else(|e| panic!("{}", e))
+pub fn must_parse_host(s: &str) -> Host {
+    parse_host(s).unwrap_or_else(|e| panic!("{}", e))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -245,19 +245,19 @@ pub struct Userinfo {
 }
 
 impl Userinfo {
-    pub fn Username(&self) -> String {
+    pub fn username(&self) -> String {
         self.username.clone()
     }
-    pub fn Password(&self) -> (String, bool) {
+    pub fn password(&self) -> (String, bool) {
         self.password
             .as_ref()
             .map_or_else(|| (String::new(), false), |p| (p.clone(), true))
     }
-    pub fn String(&self) -> String {
-        let mut s = escapeUser(&self.username);
+    pub fn string(&self) -> String {
+        let mut s = escape_user(&self.username);
         if let Some(p) = &self.password {
             s.push(':');
-            s.push_str(&escapeUser(p));
+            s.push_str(&escape_user(p));
         }
         s
     }
@@ -266,27 +266,27 @@ impl Userinfo {
 /// URL - a parsed URL with the field layout of Go's net/url.URL.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct URL {
-    pub Scheme: String,
-    pub Opaque: String,         // encoded opaque data
-    pub User: Option<Userinfo>, // username and password information
-    pub Host: String,           // host or host:port
-    pub Path: String,           // path (relative paths may omit leading slash)
-    pub RawPath: String,        // encoded path hint (see EscapedPath method)
-    pub OmitHost: bool,         // do not emit empty host (authority)
-    pub ForceQuery: bool,       // append a query ('?') even if RawQuery is empty
-    pub RawQuery: String,       // encoded query values, without '?'
-    pub Fragment: String,       // fragment for references, without '#'
-    pub RawFragment: String,    // encoded fragment hint (see EscapedFragment method)
+    pub scheme: String,
+    pub opaque: String,         // encoded opaque data
+    pub user: Option<Userinfo>, // username and password information
+    pub host: String,           // host or host:port
+    pub path: String,           // path (relative paths may omit leading slash)
+    pub raw_path: String,        // encoded path hint (see EscapedPath method)
+    pub omit_host: bool,         // do not emit empty host (authority)
+    pub force_query: bool,       // append a query ('?') even if RawQuery is empty
+    pub raw_query: String,       // encoded query values, without '?'
+    pub fragment: String,       // fragment for references, without '#'
+    pub raw_fragment: String,    // encoded fragment hint (see EscapedFragment method)
 }
 
-pub(super) fn shouldEscapePath(c: u8) -> bool {
+pub(super) fn should_escape_path(c: u8) -> bool {
     if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
         return false;
     }
     !matches!(c, b'$' | b'&' | b'+' | b',' | b'/' | b':' | b';' | b'=' | b'@')
 }
 
-pub(super) fn escapeBytes(s: &str, should: impl Fn(u8) -> bool) -> String {
+pub(super) fn escape_bytes(s: &str, should: impl Fn(u8) -> bool) -> String {
     let mut out = String::with_capacity(s.len());
     for &c in s.as_bytes() {
         if should(c) {
@@ -298,8 +298,8 @@ pub(super) fn escapeBytes(s: &str, should: impl Fn(u8) -> bool) -> String {
     out
 }
 
-pub(super) fn escapeUser(s: &str) -> String {
-    escapeBytes(s, |c| {
+pub(super) fn escape_user(s: &str) -> String {
+    escape_bytes(s, |c| {
         if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
             return false;
         }
@@ -307,8 +307,8 @@ pub(super) fn escapeUser(s: &str) -> String {
     })
 }
 
-pub(super) fn escapeHost(s: &str) -> String {
-    escapeBytes(s, |c| {
+pub(super) fn escape_host(s: &str) -> String {
+    escape_bytes(s, |c| {
         if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
             return false;
         }
@@ -335,8 +335,8 @@ pub(super) fn escapeHost(s: &str) -> String {
     })
 }
 
-pub(super) fn escapeFragment(s: &str) -> String {
-    escapeBytes(s, |c| {
+pub(super) fn escape_fragment(s: &str) -> String {
+    escape_bytes(s, |c| {
         if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
             return false;
         }

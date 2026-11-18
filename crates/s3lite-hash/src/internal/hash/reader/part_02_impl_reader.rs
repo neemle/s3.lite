@@ -8,13 +8,13 @@ use super::*;
 
 impl Reader {
     // SetExpectedMin set expected minimum data expected from reader
-    pub fn SetExpectedMin(&self, expectedMin: i64) {
-        self.state.lock().expectedMin = expectedMin;
+    pub fn set_expected_min(&self, expected_min: i64) {
+        self.state.lock().expected_min = expected_min;
     }
 
     // SetExpectedMax set expected max data expected from reader
-    pub fn SetExpectedMax(&self, expectedMax: i64) {
-        self.state.lock().expectedMax = expectedMax;
+    pub fn set_expected_max(&self, expected_max: i64) {
+        self.state.lock().expected_max = expected_max;
     }
 
     // AddChecksum will add checksum checks as specified in
@@ -22,77 +22,77 @@ impl Reader {
     // Returns ErrInvalidChecksum if a problem with the checksum is found.
     // `headers` are the request headers; `trailer` is the (shared) trailing header map the chunked reader fills while
     // the body is consumed, read once the stream is at EOF.
-    pub fn AddChecksum(&self, headers: &http::HeaderMap, trailer: Option<std::sync::Arc<std::sync::Mutex<http::HeaderMap>>>, ignoreValue: bool) -> Result<()> {
-        let cs = match GetContentChecksum(headers) {
-            Err(_) => return Err(Error::from(ErrInvalidChecksum.clone())),
+    pub fn add_checksum(&self, headers: &http::HeaderMap, trailer: Option<std::sync::Arc<std::sync::Mutex<http::HeaderMap>>>, ignore_value: bool) -> Result<()> {
+        let cs = match get_content_checksum(headers) {
+            Err(_) => return Err(Error::from(ERR_INVALID_CHECKSUM.clone())),
             Ok(None) => return Ok(()),
             Ok(Some(cs)) => cs,
         };
         let mut st = self.state.lock();
-        st.contentHash = cs.clone();
-        if cs.Type.Trailing() {
+        st.content_hash = cs.clone();
+        if cs.type_.trailing() {
             // r.trailer = req.Trailer
             st.trailer = trailer;
         }
-        st.addNonTrailingChecksum(Some(&cs), ignoreValue)
+        st.add_non_trailing_checksum(Some(&cs), ignore_value)
     }
 
     // AddChecksumNoTrailer will add checksum checks as specified in
     // https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html
     // Returns ErrInvalidChecksum if a problem with the checksum is found.
-    pub fn AddChecksumNoTrailer(&self, headers: &http::HeaderMap, ignoreValue: bool) -> Result<()> {
-        let cs = match GetContentChecksum(headers) {
-            Err(_) => return Err(Error::from(ErrInvalidChecksum.clone())),
+    pub fn add_checksum_no_trailer(&self, headers: &http::HeaderMap, ignore_value: bool) -> Result<()> {
+        let cs = match get_content_checksum(headers) {
+            Err(_) => return Err(Error::from(ERR_INVALID_CHECKSUM.clone())),
             Ok(None) => return Ok(()),
             Ok(Some(cs)) => cs,
         };
         let mut st = self.state.lock();
-        st.contentHash = cs.clone();
-        st.addNonTrailingChecksum(Some(&cs), ignoreValue)
+        st.content_hash = cs.clone();
+        st.add_non_trailing_checksum(Some(&cs), ignore_value)
     }
 
     // AddNonTrailingChecksum will add a checksum to the reader.
     // The checksum cannot be trailing.
-    pub fn AddNonTrailingChecksum(&self, cs: Option<&Checksum>, ignoreValue: bool) -> Result<()> {
-        self.state.lock().addNonTrailingChecksum(cs, ignoreValue)
+    pub fn add_non_trailing_checksum(&self, cs: Option<&Checksum>, ignore_value: bool) -> Result<()> {
+        self.state.lock().add_non_trailing_checksum(cs, ignore_value)
     }
 
     // AddServerSideChecksumHasher adds a new hasher for computing the server-side checksum.
-    pub fn AddServerSideChecksumHasher(&self, t: ChecksumType) {
-        let Some(h) = t.Hasher() else { return };
+    pub fn add_server_side_checksum_hasher(&self, t: ChecksumType) {
+        let Some(h) = t.hasher() else { return };
         let mut st = self.state.lock();
-        st.ServerSideHasher = Some(h);
-        st.ServerSideChecksumType = t;
+        st.server_side_hasher = Some(h);
+        st.server_side_checksum_type = t;
     }
 
     // ServerSideChecksumType is the type of the server side computed checksum (ChecksumNone when there is none).
-    pub fn ServerSideChecksumType(&self) -> ChecksumType {
-        self.state.lock().ServerSideChecksumType
+    pub fn server_side_checksum_type(&self) -> ChecksumType {
+        self.state.lock().server_side_checksum_type
     }
 
     // ServerSideChecksumResult is the server side computed checksum, available once the stream was read to EOF.
-    pub fn ServerSideChecksumResult(&self) -> Option<Checksum> {
-        self.state.lock().ServerSideChecksumResult.clone()
+    pub fn server_side_checksum_result(&self) -> Option<Checksum> {
+        self.state.lock().server_side_checksum_result.clone()
     }
 
     // Size returns the absolute number of bytes the Reader
     // will return during reading. It returns -1 for unlimited
     // data.
-    pub fn Size(&self) -> i64 {
+    pub fn size(&self) -> i64 {
         self.size
     }
 
     // ActualSize returns the pre-modified size of the object.
     // DecompressedSize - For compressed objects.
-    pub fn ActualSize(&self) -> i64 {
-        self.actualSize
+    pub fn actual_size(&self) -> i64 {
+        self.actual_size
     }
 
     // ETag returns the ETag computed by an underlying etag.Tagger.
     // If the underlying io.Reader does not implement etag.Tagger
     // it returns nil.
-    pub fn ETag(&self) -> etag::ETag {
-        self.state.lock().eTag()
+    pub fn e_tag(&self) -> etag::ETag {
+        self.state.lock().e_tag()
     }
 
     // MD5Current returns the MD5 checksum of the content
@@ -100,56 +100,56 @@ impl Reader {
     //
     // Calling MD5Current again after reading more data may
     // result in a different checksum.
-    pub fn MD5Current(&self) -> Vec<u8> {
+    pub fn md5_current(&self) -> Vec<u8> {
         let st = self.state.lock();
-        if st.disableMD5 {
+        if st.disable_md5 {
             return st.checksum.0.clone();
         }
-        st.eTag().0
+        st.e_tag().0
     }
 
     // SHA256 returns the SHA256 checksum set as reference value.
     //
     // It corresponds to the checksum that is expected and
     // not the actual SHA256 checksum of the content.
-    pub fn SHA256(&self) -> Vec<u8> {
-        self.state.lock().contentSHA256.clone()
+    pub fn sha256(&self) -> Vec<u8> {
+        self.state.lock().content_sha256.clone()
     }
 
     // SHA256HexString returns a hex representation of the SHA256.
-    pub fn SHA256HexString(&self) -> String {
-        hex::encode(&self.state.lock().contentSHA256)
+    pub fn sha256_hex_string(&self) -> String {
+        hex::encode(&self.state.lock().content_sha256)
     }
 
     // ContentCRCType returns the content checksum type.
-    pub fn ContentCRCType(&self) -> ChecksumType {
-        self.state.lock().contentHash.Type
+    pub fn content_crc_type(&self) -> ChecksumType {
+        self.state.lock().content_hash.type_
     }
 
     // ContentCRC returns the content crc if set.
-    pub fn ContentCRC(&self) -> Option<HashMap<String, String>> {
+    pub fn content_crc(&self) -> Option<HashMap<String, String>> {
         let st = self.state.lock();
-        if st.contentHash.Type == ChecksumNone || !st.contentHash.Valid() {
+        if st.content_hash.type_ == CHECKSUM_NONE || !st.content_hash.valid() {
             return None;
         }
-        if st.contentHash.Type.Trailing() {
-            let v = st.trailerValue();
-            return Some(HashMap::from([(st.contentHash.Type.String(), v)]));
+        if st.content_hash.type_.trailing() {
+            let v = st.trailer_value();
+            return Some(HashMap::from([(st.content_hash.type_.string(), v)]));
         }
-        Some(HashMap::from([(st.contentHash.Type.String(), st.contentHash.Encoded.clone())]))
+        Some(HashMap::from([(st.content_hash.type_.string(), st.content_hash.encoded.clone())]))
     }
 
     // Checksum returns the content checksum if set.
-    pub fn Checksum(&self) -> Option<Checksum> {
+    pub fn checksum(&self) -> Option<Checksum> {
         let st = self.state.lock();
-        if !st.contentHash.Type.IsSet() || !st.contentHash.Valid() {
+        if !st.content_hash.type_.is_set() || !st.content_hash.valid() {
             return None;
         }
-        Some(st.contentHash.clone())
+        Some(st.content_hash.clone())
     }
 
     // Close and release resources.
-    pub fn Close(&self) -> Result<()> {
+    pub fn close(&self) -> Result<()> {
         Ok(())
     }
 
@@ -163,31 +163,31 @@ impl Reader {
 
 impl ReaderState {
     // The value of the content checksum's trailing header ("" while the trailer carries none).
-    fn trailerValue(&self) -> String {
+    fn trailer_value(&self) -> String {
         let Some(t) = self.trailer.as_ref() else { return String::new() };
         let t = t.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let key = self.contentHash.Type.Key();
+        let key = self.content_hash.type_.key();
         t.get(key.as_str()).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
     }
 
-    fn eTag(&self) -> etag::ETag {
-        if let Some(t) = self.src.taggerETag() {
+    fn e_tag(&self) -> etag::ETag {
+        if let Some(t) = self.src.tagger_e_tag() {
             return t;
         }
         etag::ETag::default()
     }
 
-    fn addNonTrailingChecksum(&mut self, cs: Option<&Checksum>, ignoreValue: bool) -> Result<()> {
+    fn add_non_trailing_checksum(&mut self, cs: Option<&Checksum>, ignore_value: bool) -> Result<()> {
         let Some(cs) = cs else { return Ok(()) };
-        self.contentHash = cs.clone();
-        if ignoreValue {
+        self.content_hash = cs.clone();
+        if ignore_value {
             // Do not validate, but allow for transfer
             return Ok(());
         }
 
-        self.contentHasher = cs.Type.Hasher();
-        if self.contentHasher.is_none() {
-            return Err(Error::from(ErrInvalidChecksum.clone()));
+        self.content_hasher = cs.type_.hasher();
+        if self.content_hasher.is_none() {
+            return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
         }
         Ok(())
     }
@@ -210,7 +210,7 @@ impl Read for &Reader {
 // whether EOF was reached, and the error, if any.
 //
 // Rust signals EOF with Ok(0); Go returns n (maybe > 0) together with io.EOF.
-fn classifyRead(res: std::io::Result<usize>, plen: usize) -> (usize, bool, Option<std::io::Error>) {
+fn classify_read(res: std::io::Result<usize>, plen: usize) -> (usize, bool, Option<std::io::Error>) {
     match res {
         Ok(0) if plen > 0 => (0, true, None),
         Ok(n) => (n, false, None),
@@ -219,11 +219,11 @@ fn classifyRead(res: std::io::Result<usize>, plen: usize) -> (usize, bool, Optio
 }
 
 // mapReadError turns an ETag verification failure of the source into a BadDigest error.
-fn mapReadError(e: std::io::Error) -> std::io::Error {
+fn map_read_error(e: std::io::Error) -> std::io::Error {
     if let Some(v) = e.get_ref().and_then(|x| x.downcast_ref::<etag::VerifyError>()) {
         return std::io::Error::other(BadDigest {
-            ExpectedMD5: v.Expected.String(),
-            CalculatedMD5: v.Computed.String(),
+            expected_md5: v.expected.string(),
+            calculated_md5: v.computed.string(),
         });
     }
     e
@@ -231,82 +231,82 @@ fn mapReadError(e: std::io::Error) -> std::io::Error {
 
 impl ReaderState {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let (n, isEOF, err) = classifyRead(self.src.read(p), p.len());
-        self.bytesRead += n as i64;
+        let (n, is_eof, err) = classify_read(self.src.read(p), p.len());
+        self.bytes_read += n as i64;
         if let Some(h) = self.sha256.as_mut() {
             h.update(&p[..n]);
         }
-        if let Some(h) = self.contentHasher.as_mut() {
+        if let Some(h) = self.content_hasher.as_mut() {
             h.update(&p[..n]);
-        } else if let Some(h) = self.ServerSideHasher.as_mut() {
+        } else if let Some(h) = self.server_side_hasher.as_mut() {
             h.update(&p[..n]);
         }
 
-        if isEOF {
-            self.verifyAtEOF()?;
+        if is_eof {
+            self.verify_at_eof()?;
         }
         if let Some(e) = err {
-            return Err(mapReadError(e));
+            return Err(map_read_error(e));
         }
         Ok(n)
     }
 
     // verifyAtEOF checks the size, the content SHA256 and the content checksum once all content was read.
-    fn verifyAtEOF(&mut self) -> std::io::Result<()> {
-        if self.expectedMin > 0 && self.bytesRead < self.expectedMin {
-            return Err(std::io::Error::other(SizeTooSmall { Want: self.expectedMin, Got: self.bytesRead }));
+    fn verify_at_eof(&mut self) -> std::io::Result<()> {
+        if self.expected_min > 0 && self.bytes_read < self.expected_min {
+            return Err(std::io::Error::other(SizeTooSmall { want: self.expected_min, got: self.bytes_read }));
         }
-        if self.expectedMax > 0 && self.bytesRead > self.expectedMax {
-            return Err(std::io::Error::other(SizeTooLarge { Want: self.expectedMax, Got: self.bytesRead }));
+        if self.expected_max > 0 && self.bytes_read > self.expected_max {
+            return Err(std::io::Error::other(SizeTooLarge { want: self.expected_max, got: self.bytes_read }));
         }
 
         // Verify content SHA256, if set.
         if let Some(h) = self.sha256.as_ref() {
             let sum = h.box_clone().finalize().to_vec();
-            if self.contentSHA256 != sum {
+            if self.content_sha256 != sum {
                 return Err(std::io::Error::other(SHA256Mismatch {
-                    ExpectedSHA256: hex::encode(&self.contentSHA256),
-                    CalculatedSHA256: hex::encode(&sum),
+                    expected_sha256: hex::encode(&self.content_sha256),
+                    calculated_sha256: hex::encode(&sum),
                 }));
             }
         }
-        if self.contentHasher.is_some() {
-            self.verifyContentHash()?;
-        } else if let Some(h) = self.ServerSideHasher.as_ref() {
+        if self.content_hasher.is_some() {
+            self.verify_content_hash()?;
+        } else if let Some(h) = self.server_side_hasher.as_ref() {
             let sum = h.box_clone().finalize().to_vec();
-            self.ServerSideChecksumResult = NewChecksumWithType(self.ServerSideChecksumType, &base64::engine::general_purpose::STANDARD.encode(&sum));
+            self.server_side_checksum_result = new_checksum_with_type(self.server_side_checksum_type, &base64::engine::general_purpose::STANDARD.encode(&sum));
         }
         Ok(())
     }
 
     // verifyContentHash compares the client provided content checksum with the computed one.
-    fn verifyContentHash(&mut self) -> std::io::Result<()> {
-        if self.contentHash.Type.Trailing() {
-            self.loadTrailingChecksum()?;
+    fn verify_content_hash(&mut self) -> std::io::Result<()> {
+        if self.content_hash.type_.trailing() {
+            self.load_trailing_checksum()?;
         }
-        let Some(h) = self.contentHasher.as_ref() else {
+        let Some(h) = self.content_hasher.as_ref() else {
             return Ok(());
         };
         let sum = h.box_clone().finalize().to_vec();
-        if self.contentHash.Raw != sum {
+        if self.content_hash.raw != sum {
             return Err(std::io::Error::other(ChecksumMismatch {
-                Algorithm: self.contentHash.Type.String(),
-                Want: self.contentHash.Encoded.clone(),
-                Got: base64::engine::general_purpose::STANDARD.encode(&sum),
+                algorithm: self.content_hash.type_.string(),
+                want: self.content_hash.encoded.clone(),
+                got: base64::engine::general_purpose::STANDARD.encode(&sum),
             }));
         }
         Ok(())
     }
 
     // loadTrailingChecksum reads the content checksum that was delivered in the trailer.
-    fn loadTrailingChecksum(&mut self) -> std::io::Result<()> {
-        self.contentHash.Encoded = self.trailerValue();
-        let dec = base64::engine::general_purpose::STANDARD.decode(&self.contentHash.Encoded);
-        self.contentHash.Raw = dec.unwrap_or_default();
-        if self.contentHash.Raw.len() == 0 {
+    fn load_trailing_checksum(&mut self) -> std::io::Result<()> {
+        self.content_hash.encoded = self.trailer_value();
+        let dec = base64::engine::general_purpose::STANDARD.decode(&self.content_hash.encoded);
+        self.content_hash.raw = dec.unwrap_or_default();
+        if self.content_hash.raw.len() == 0 {
             return Err(std::io::Error::other(ChecksumMismatch {
-                Algorithm: self.contentHash.Type.String(),
-                Got: self.contentHash.Encoded.clone(),
+                algorithm: self.content_hash.type_.string(),
+                got: self.content_hash.encoded.clone(),
                 ..Default::default()
             }));
         }
@@ -315,31 +315,31 @@ impl ReaderState {
 }
 
 impl AnyReader for Reader {
-    fn isTagger(&self) -> bool {
-        self.state.lock().src.isTagger()
+    fn is_tagger(&self) -> bool {
+        self.state.lock().src.is_tagger()
     }
-    fn taggerETag(&self) -> Option<etag::ETag> {
-        self.state.lock().src.taggerETag()
+    fn tagger_e_tag(&self) -> Option<etag::ETag> {
+        self.state.lock().src.tagger_e_tag()
     }
-    fn takeHashReader(&mut self) -> Option<Reader> {
+    fn take_hash_reader(&mut self) -> Option<Reader> {
         let empty: Box<dyn AnyReader> = Box::new(PlainReader(Box::new(std::io::empty())));
         let st = self.state.get_mut();
         Some(Reader {
             size: self.size,
-            actualSize: self.actualSize,
+            actual_size: self.actual_size,
             state: PMutex::new(ReaderState {
                 src: std::mem::replace(&mut st.src, empty),
-                bytesRead: st.bytesRead,
-                expectedMin: st.expectedMin,
-                expectedMax: st.expectedMax,
+                bytes_read: st.bytes_read,
+                expected_min: st.expected_min,
+                expected_max: st.expected_max,
                 checksum: std::mem::replace(&mut st.checksum, etag::ETag(Vec::new())),
-                contentSHA256: std::mem::take(&mut st.contentSHA256),
-                contentHash: std::mem::take(&mut st.contentHash),
-                contentHasher: st.contentHasher.take(),
-                disableMD5: st.disableMD5,
-                ServerSideChecksumType: st.ServerSideChecksumType,
-                ServerSideHasher: st.ServerSideHasher.take(),
-                ServerSideChecksumResult: st.ServerSideChecksumResult.take(),
+                content_sha256: std::mem::take(&mut st.content_sha256),
+                content_hash: std::mem::take(&mut st.content_hash),
+                content_hasher: st.content_hasher.take(),
+                disable_md5: st.disable_md5,
+                server_side_checksum_type: st.server_side_checksum_type,
+                server_side_hasher: st.server_side_hasher.take(),
+                server_side_checksum_result: st.server_side_checksum_result.take(),
                 trailer: st.trailer.take(),
                 sha256: st.sha256.take(),
             }),
@@ -348,25 +348,25 @@ impl AnyReader for Reader {
 }
 
 impl Closer for Reader {
-    fn Close(&mut self) -> Result<()> {
-        Reader::Close(&*self)
+    fn close(&mut self) -> Result<()> {
+        Reader::close(&*self)
     }
 }
 
 /// Method forwards on the nilable `*hash.Reader` (`Option<Arc<Reader>>`), as Go calls them through the pointer.
 pub trait ReaderPtr {
-    fn Size(&self) -> i64;
-    fn ActualSize(&self) -> i64;
+    fn size(&self) -> i64;
+    fn actual_size(&self) -> i64;
     /// A second handle on the same shared reader, usable as `io::Reader` / `tokio::io::AsyncRead`.
     fn clone_reader(&self) -> ArcReaderIo;
 }
 
 impl ReaderPtr for Option<Arc<Reader>> {
-    fn Size(&self) -> i64 {
-        self.as_ref().expect("nil hash.Reader").Size()
+    fn size(&self) -> i64 {
+        self.as_ref().expect("nil hash.Reader").size()
     }
-    fn ActualSize(&self) -> i64 {
-        self.as_ref().expect("nil hash.Reader").ActualSize()
+    fn actual_size(&self) -> i64 {
+        self.as_ref().expect("nil hash.Reader").actual_size()
     }
     fn clone_reader(&self) -> ArcReaderIo {
         ArcReaderIo(self.as_ref().expect("nil hash.Reader").clone())

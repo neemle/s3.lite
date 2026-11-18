@@ -11,51 +11,51 @@ use super::*;
 // directory and a completed restore. Restore fields are written alike on
 // every drive: the request POST recorded, or for a direct caller the one
 // the authoritative generation auth holds.
-pub(crate) fn restorePublished(base: &FileInfo, auth: &FileInfo, st: &restoreStage, slot: usize) -> FileInfo {
+pub(crate) fn restore_published(base: &FileInfo, auth: &FileInfo, st: &RestoreStage, slot: usize) -> FileInfo {
     let mut fi = base.clone();
-    fi.Metadata = base.Metadata.clone();
-    for k in restoreFieldKeys.iter() {
-        fi.Metadata.remove(*k);
+    fi.metadata = base.metadata.clone();
+    for k in RESTORE_FIELD_KEYS.iter() {
+        fi.metadata.remove(*k);
     }
     // An earlier restore may have inlined the data, and expiring that copy
     // leaves the inline marker behind; this copy lives in its data directory.
-    fi.Metadata.remove(restoreInlineKey);
-    fi.Metadata.insert(xhttp::AmzRestore.to_string(), completedRestoreObj(st.expiry).String());
+    fi.metadata.remove(RESTORE_INLINE_KEY);
+    fi.metadata.insert(xhttp::AMZ_RESTORE.to_string(), completed_restore_obj(st.expiry).string());
     if st.request {
-        fi.Metadata.insert(xhttp::AmzRestoreExpiryDays.to_string(), st.days.to_string());
-        fi.Metadata.insert(xhttp::AmzRestoreRequestDate.to_string(), st.date.clone());
+        fi.metadata.insert(xhttp::AMZ_RESTORE_EXPIRY_DAYS.to_string(), st.days.to_string());
+        fi.metadata.insert(xhttp::AMZ_RESTORE_REQUEST_DATE.to_string(), st.date.clone());
     } else {
-        for k in [xhttp::AmzRestoreExpiryDays, xhttp::AmzRestoreRequestDate] {
-            if let Some(v) = auth.Metadata.get(k) {
-                fi.Metadata.insert(k.to_string(), v.clone());
+        for k in [xhttp::AMZ_RESTORE_EXPIRY_DAYS, xhttp::AMZ_RESTORE_REQUEST_DATE] {
+            if let Some(v) = auth.metadata.get(k) {
+                fi.metadata.insert(k.to_string(), v.clone());
             }
         }
     }
-    fi.DataDir = st.dataDir.clone();
-    fi.Data = Default::default();
-    fi.Parts = base.Parts.clone();
-    fi.Erasure.Index = (slot + 1) as _;
+    fi.data_dir = st.data_dir.clone();
+    fi.data = Default::default();
+    fi.parts = base.parts.clone();
+    fi.erasure.index = (slot + 1) as _;
     // The staged parts use the default streaming bitrot algorithm.
-    fi.Erasure.Checksums = Default::default();
+    fi.erasure.checksums = Default::default();
     fi
 }
 
 // restoreUnrestored is the entry a convergence writes on the drive in slot s:
 // the version as the commit read it, with no restore fields, so that its tier
 // copy serves reads again and a later POST can restore it.
-pub(crate) fn restoreUnrestored(base: &FileInfo, slot: usize) -> FileInfo {
+pub(crate) fn restore_unrestored(base: &FileInfo, slot: usize) -> FileInfo {
     let mut fi = base.clone();
-    fi.Metadata = base.Metadata.clone();
-    for k in restoreFieldKeys.iter() {
-        fi.Metadata.remove(*k);
+    fi.metadata = base.metadata.clone();
+    for k in RESTORE_FIELD_KEYS.iter() {
+        fi.metadata.remove(*k);
     }
-    fi.Metadata.remove(restoreInlineKey);
-    fi.Data = Default::default();
-    fi.Erasure.Index = (slot + 1) as _;
+    fi.metadata.remove(RESTORE_INLINE_KEY);
+    fi.data = Default::default();
+    fi.erasure.index = (slot + 1) as _;
     fi
 }
 
-impl erasureObjects {
+impl ErasureObjects {
     // commitRestore publishes a staged copy while the caller holds the object
     // lock. It reads the version again, checks that the attempt still owns it and
     // that it still has the content the copy was staged for, then publishes the
@@ -67,54 +67,54 @@ impl erasureObjects {
     // It returns nil when the copy reached a write quorum. Otherwise it returns
     // an error, and a publication when some drive may already have the copy; the
     // caller must then converge, see convergeRestore.
-    pub(crate) async fn commitRestore(&self, ctx: &Ctx, bucket: &str, object: &str, st: &restoreStage, opts: &ObjectOptions, placed: Option<Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>>) -> (Option<restorePublication>, Option<Error>) {
+    pub(crate) async fn commit_restore(&self, ctx: &Ctx, bucket: &str, object: &str, st: &RestoreStage, opts: &ObjectOptions, placed: Option<Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<()>> + Send + Sync>>) -> (Option<RestorePublication>, Option<Error>) {
         let er = self;
         if let Some(placed) = &placed
             && let Err(err) = placed(ctx.clone()).await {
                 return (None, Some(err));
             }
-        let r#gen = match er.readRestoreGeneration(ctx, bucket, object, &st.versionID).await {
-            Err(err) => return (None, Some(toObjectErr(err, &[bucket, object, &st.versionID]))),
+        let r#gen = match er.read_restore_generation(ctx, bucket, object, &st.version_id).await {
+            Err(err) => return (None, Some(to_object_err(err, &[bucket, object, &st.version_id]))),
             Ok(g) => g,
         };
-        if r#gen.fi.Deleted {
-            return (None, Some(toObjectErr(RequestError::MethodNotAllowed.into(), &[bucket, object])));
+        if r#gen.fi.deleted {
+            return (None, Some(to_object_err(RequestError::MethodNotAllowed.into(), &[bucket, object])));
         }
-        let a = opts.Transition.attempt.clone();
+        let a = opts.transition.attempt.clone();
         if let Some(a) = &a
-            && !a.ownsGeneration(&r#gen, bucket, object) {
+            && !a.owns_generation(&r#gen, bucket, object) {
                 return (None, Some(anyhow::Error::new(RestoreError::RestoreSuperseded)));
             }
-        if !restoreSameContent(&st.fi, &r#gen.fi) {
+        if !restore_same_content(&st.fi, &r#gen.fi) {
             // Replaced, or its tier copy or layout changed since the download.
-            return (None, Some(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into()));
+            return (None, Some(InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into()));
         }
-        let disks = er.getDisks();
-        let dist: Vec<usize> = r#gen.fi.Erasure.Distribution.iter().map(|d| *d).collect();
+        let disks = er.get_disks();
+        let dist: Vec<usize> = r#gen.fi.erasure.distribution.iter().map(|d| *d).collect();
         if dist.len() != disks.len() || r#gen.revs.len() != disks.len() {
-            return (None, Some(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into()));
+            return (None, Some(InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into()));
         }
         let n = disks.len();
-        let writeQuorum = r#gen.fi.WriteQuorum(er.defaultWQuorum() as isize) as usize;
+        let write_quorum = r#gen.fi.write_quorum(er.default_w_quorum() as isize) as usize;
 
-        let mut pubn = restorePublication {
+        let mut pubn = RestorePublication {
             bucket: bucket.to_string(),
             object: object.to_string(),
-            versionID: st.versionID.clone(),
-            dataDir: st.dataDir.clone(),
+            version_id: st.version_id.clone(),
+            data_dir: st.data_dir.clone(),
             attempt: a.as_deref().cloned(),
-            quorum: writeQuorum,
+            quorum: write_quorum,
             dist: dist.clone(),
             before: vec![None; n],
-            anyBefore: HashSet::new(),
+            any_before: HashSet::new(),
             published: HashSet::new(),
             conv: vec![FileInfo::default(); n],
-            convKeys: HashSet::new(),
+            conv_keys: HashSet::new(),
             ..Default::default()
         };
-        if st.versionID != nullVersionID {
-            let id = match uuid::Uuid::parse_str(&st.versionID) {
-                Err(_) => return (None, Some(toObjectErr(StorageError::FileVersionNotFound.into(), &[bucket, object, &st.versionID]))),
+        if st.version_id != NULL_VERSION_ID {
+            let id = match uuid::Uuid::parse_str(&st.version_id) {
+                Err(_) => return (None, Some(to_object_err(StorageError::FileVersionNotFound.into(), &[bucket, object, &st.version_id]))),
                 Ok(id) => *id.as_bytes(),
             };
             pubn.uv = id;
@@ -124,27 +124,27 @@ impl erasureObjects {
         for i in 0..disks.len() {
             let s = dist[i] as i64 - 1;
             if s < 0 || s >= n as i64 {
-                return (None, Some(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into()));
+                return (None, Some(InvalidObjectState { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into()));
             }
             let s = s as usize;
             if let Some(rev) = &r#gen.revs[i] {
                 pubn.before[s] = Some(rev.clone());
-                pubn.anyBefore.insert(rev.clone());
+                pubn.any_before.insert(rev.clone());
             }
-            let v = restoreUnrestored(&r#gen.fi, s);
-            let mut keys = match fileInfoRevisions(&v) {
-                Err(err) => return (None, Some(toObjectErr(err, &[bucket, object]))),
+            let v = restore_unrestored(&r#gen.fi, s);
+            let mut keys = match file_info_revisions(&v) {
+                Err(err) => return (None, Some(to_object_err(err, &[bucket, object]))),
                 Ok(k) => k,
             };
             pubn.conv[s] = v;
             // The unrestored entry has no restore header: its flag never varies.
-            pubn.convKeys.insert(keys[0].clone());
+            pubn.conv_keys.insert(keys[0].clone());
             if r#gen.disks[i].is_none() || !st.staged[s] {
                 continue;
             }
-            let fi = restorePublished(&r#gen.drives[i], &r#gen.fi, st, s);
-            keys = match fileInfoRevisions(&fi) {
-                Err(err) => return (None, Some(toObjectErr(err, &[bucket, object]))),
+            let fi = restore_published(&r#gen.drives[i], &r#gen.fi, st, s);
+            keys = match file_info_revisions(&fi) {
+                Err(err) => return (None, Some(to_object_err(err, &[bucket, object]))),
                 Ok(k) => k,
             };
             for key in keys {
@@ -153,9 +153,9 @@ impl erasureObjects {
             targets[s] = r#gen.disks[i].clone();
             files[s] = fi;
         }
-        if countOnlineDisks(&targets) < writeQuorum {
+        if count_online_disks(&targets) < write_quorum {
             // Nothing is published.
-            return (None, Some(toObjectErr(ErasureError::WriteQuorum.into(), &[bucket, object])));
+            return (None, Some(to_object_err(ErasureError::WriteQuorum.into(), &[bucket, object])));
         }
 
         let mut errs: Vec<Option<Error>> = default_vec(n);
@@ -171,20 +171,20 @@ impl erasureObjects {
                 Some(d) => d.clone(),
             };
             let ctx = ctx.clone();
-            let tmpID = st.tmpID.clone();
+            let tmp_id = st.tmp_id.clone();
             let file = files[s].clone();
             let bucket = bucket.to_string();
             let object = object.to_string();
             let sys = sys.clone();
             wg.push(async move {
-                let resp = disk.RenameData(&ctx, RenameMove { src: StoragePath::new(sys.tmp().to_string(), tmpID), dst: StoragePath::new(bucket, object) }, file, RenameOptions::default()).await;
+                let resp = disk.rename_data(&ctx, RenameMove { src: StoragePath::new(sys.tmp().to_string(), tmp_id), dst: StoragePath::new(bucket, object) }, file, RenameOptions::default()).await;
                 (s, resp)
             });
         }
         for (s, resp) in futures::future::join_all(wg).await {
             match resp {
                 Ok(resp) => {
-                    olds[s] = resp.OldDataDir;
+                    olds[s] = resp.old_data_dir;
                 }
                 Err(err) => {
                     errs[s] = Some(err);
@@ -192,8 +192,8 @@ impl erasureObjects {
             }
         }
 
-        if countErrs(&errs, None) < writeQuorum {
-            return (Some(pubn), Some(toObjectErr(ErasureError::WriteQuorum.into(), &[bucket, object])));
+        if count_errs(&errs, None) < write_quorum {
+            return (Some(pubn), Some(to_object_err(ErasureError::WriteQuorum.into(), &[bucket, object])));
         }
         // The data directory of the replaced entry, which held a former restored
         // copy, goes only when every drive that published reports the same one:
@@ -213,11 +213,11 @@ impl erasureObjects {
             old = olds[s].clone();
             cleanup[s] = targets[s].clone();
         }
-        if !old.is_empty() && old != st.dataDir {
-            let _ = er.commitRenameDataDir(bucket, object, &old, &cleanup, 1).await;
+        if !old.is_empty() && old != st.data_dir {
+            let _ = er.commit_rename_data_dir(bucket, object, &old, &cleanup, 1).await;
         }
-        if countErrs(&errs, None) < n {
-            er.addPartial(bucket, object, &st.versionID);
+        if count_errs(&errs, None) < n {
+            er.add_partial(bucket, object, &st.version_id);
         }
         (None, None)
     }
@@ -225,21 +225,21 @@ impl erasureObjects {
 
 // restoreConvergence is the outcome of one convergence pass.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum restoreConvergence {
+pub(crate) enum RestoreConvergence {
     // restoreIncomplete: the drives are not settled yet; try again.
-    restoreIncomplete = 0,
+    RestoreIncomplete = 0,
     // restoreConverged: every drive that holds the version holds it
     // unrestored again.
-    restoreConverged,
+    RestoreConverged,
     // restoreCommitted: the copy reached a write quorum after all, such as
     // when a drive applied a publication whose answer was lost.
-    restoreCommitted,
+    RestoreCommitted,
     // restoreStopped: some drive holds an entry that neither this attempt
     // nor the version before it wrote: someone else changed the version.
-    restoreStopped,
+    RestoreStopped,
 }
 
-impl restorePublication {
+impl RestorePublication {
     // classify reads the entry of the version on every drive and sorts it into
     // the slot of its drive: held tells which slots hold an entry this
     // publication knows, published and converged count the drives that hold
@@ -247,7 +247,7 @@ impl restorePublication {
     // left out. An entry the publication does not know stops it.
     pub async fn classify(&self, _ctx: &Ctx, disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> Result<(Vec<bool>, usize, usize)> {
         let pubn = self;
-        let (raws, errs) = readAllRawFileInfo(disks, &pubn.bucket, &pubn.object, false).await;
+        let (raws, errs) = read_all_raw_file_info(disks, &pubn.bucket, &pubn.object, false).await;
         let mut held = vec![false; disks.len()];
         let mut published = 0usize;
         let mut converged = 0usize;
@@ -255,22 +255,22 @@ impl restorePublication {
             if errs[i].is_some() || i >= pubn.dist.len() {
                 continue;
             }
-            let mut xl = xlMetaV2::default();
-            if xl.LoadOrConvert(raws[i].Buf.as_deref().unwrap_or(&[])).is_err() {
+            let mut xl = XlMetaV2::default();
+            if xl.load_or_convert(raws[i].buf.as_deref().unwrap_or(&[])).is_err() {
                 continue;
             }
             let s = pubn.dist[i] - 1;
             for ver in xl.versions.iter() {
-                if ver.header.VersionID != pubn.uv || ver.header.FreeVersion() {
+                if ver.header.version_id != pubn.uv || ver.header.free_version() {
                     continue;
                 }
-                let key = versionRevision(ver, xl.metaV);
+                let key = version_revision(ver, xl.meta_v);
                 if pubn.published.contains(&key) {
                     published += 1;
-                } else if pubn.convKeys.contains(&key) {
+                } else if pubn.conv_keys.contains(&key) {
                     converged += 1;
                 } else if pubn.before[s].as_ref().is_some_and(|b| *b == key) {
-                } else if pubn.before[s].is_none() && pubn.anyBefore.contains(&key) {
+                } else if pubn.before[s].is_none() && pubn.any_before.contains(&key) {
                 } else {
                     return Err(anyhow::Error::new(RestoreError::RestoreSuperseded));
                 }
@@ -282,7 +282,7 @@ impl restorePublication {
     }
 }
 
-impl erasureObjects {
+impl ErasureObjects {
     // convergeRestore settles a publication while the caller holds the object
     // lock. When every drive still holds what the version held before the commit,
     // what the commit wrote, or what an earlier pass wrote, it either finds the
@@ -290,18 +290,18 @@ impl erasureObjects {
     // that holds the version. It deletes no directory: an unreferenced staged
     // directory is left to abandoned-data cleanup. Any other entry stops it, so
     // that it never overwrites what someone else wrote between two passes.
-    pub(crate) async fn convergeRestore(&self, ctx: &Ctx, pubn: &restorePublication) -> (restoreConvergence, Option<Error>) {
+    pub(crate) async fn converge_restore(&self, ctx: &Ctx, pubn: &RestorePublication) -> (RestoreConvergence, Option<Error>) {
         let er = self;
-        let disks = er.getDisks();
+        let disks = er.get_disks();
         let (held, published, _) = match pubn.classify(ctx, &disks).await {
-            Err(err) => return (restoreStopped, Some(err)),
+            Err(err) => return (RestoreStopped, Some(err)),
             Ok(v) => v,
         };
         if published >= pubn.quorum {
-            er.addPartial(&pubn.bucket, &pubn.object, &pubn.versionID);
-            return (restoreCommitted, None);
+            er.add_partial(&pubn.bucket, &pubn.object, &pubn.version_id);
+            return (RestoreCommitted, None);
         }
-        let mut slots = shuffleDisks(&disks, &pubn.dist);
+        let mut slots = shuffle_disks(&disks, &pubn.dist);
         let mut files: Vec<FileInfo> = vec![FileInfo::default(); slots.len()];
         for s in 0..slots.len() {
             if !held[s] {
@@ -310,10 +310,10 @@ impl erasureObjects {
             }
             files[s] = pubn.conv[s].clone();
         }
-        let (_, werr) = writeUniqueFileInfo(ctx, &slots, "", &pubn.bucket, &pubn.object, &files, pubn.quorum as i64).await;
+        let (_, werr) = write_unique_file_info(ctx, &slots, "", &pubn.bucket, &pubn.object, &files, pubn.quorum as i64).await;
 
         let (held, published, converged) = match pubn.classify(ctx, &disks).await {
-            Err(err) => return (restoreStopped, Some(err)),
+            Err(err) => return (RestoreStopped, Some(err)),
             Ok(v) => v,
         };
         let mut holding = 0usize;
@@ -323,28 +323,28 @@ impl erasureObjects {
             }
         }
         if published == 0 && converged == holding && converged >= pubn.quorum {
-            return (restoreConverged, None);
+            return (RestoreConverged, None);
         }
         let werr = werr.unwrap_or_else(|| ErasureError::WriteQuorum.into());
-        (restoreIncomplete, Some(werr))
+        (RestoreIncomplete, Some(werr))
     }
 
     // recoverRestorePublication retries a convergence in memory, for a bounded
     // time, each pass under the object lock taken afresh. A restart loses the
     // retries; the version then stays as the drives hold it, see the design's
     // excluded residuals.
-    pub(crate) fn recoverRestorePublication(&self, pubn: restorePublication, lock: Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>) {
+    pub(crate) fn recover_restore_publication(&self, pubn: RestorePublication, lock: Arc<dyn Fn(Ctx) -> BoxFuture<'static, Result<(LockContext, Box<dyn FnOnce() + Send>)>> + Send + Sync>) {
         let er = self.clone();
         tokio::spawn(async move {
             let mut err: Option<Error> = Some(anyhow::Error::new(RestoreError::RestoreNotConverged));
-            'outer: for delay in restorePublicationDelays.iter() {
+            'outer: for delay in RESTORE_PUBLICATION_DELAYS.iter() {
                 tokio::select! {
-                    _ = GlobalContext.cancelled() => {
+                    _ = GLOBAL_CONTEXT.cancelled() => {
                         return;
                     }
                     _ = tokio::time::sleep(*delay) => {}
                 }
-                let ctx = GlobalContext.with_timeout(restoreCleanupTimeout);
+                let ctx = GLOBAL_CONTEXT.with_timeout(RESTORE_CLEANUP_TIMEOUT);
                 let (lkctx, unlock) = match lock(ctx.clone()).await {
                     Err(lerr) => {
                         ctx.cancel();
@@ -353,29 +353,29 @@ impl erasureObjects {
                     }
                     Ok(v) => v,
                 };
-                let (res, e) = er.convergeRestore(&lkctx.Context(), &pubn).await;
+                let (res, e) = er.converge_restore(&lkctx.context(), &pubn).await;
                 err = e;
                 unlock();
                 ctx.cancel();
-                if res == restoreConverged || res == restoreCommitted {
+                if res == RestoreConverged || res == RestoreCommitted {
                     return;
                 }
-                if res == restoreStopped {
+                if res == RestoreStopped {
                     break 'outer;
                 }
             }
-            er.logRestoreNotConverged(&pubn, err.as_ref());
+            er.log_restore_not_converged(&pubn, err.as_ref());
         });
     }
 
-    pub(crate) fn logRestoreNotConverged(&self, pubn: &restorePublication, err: Option<&Error>) {
+    pub(crate) fn log_restore_not_converged(&self, pubn: &RestorePublication, err: Option<&Error>) {
         let _er = self;
         let mut attempt = String::new();
         if let Some(a) = &pubn.attempt {
-            attempt = a.ID.clone();
+            attempt = a.id.clone();
         }
-        storageLogIf(&GlobalContext, Some(&anyhow!("{}: {}/{}({}), attempt {:?}, data dir {}: {}",
-            RestoreError::RestoreNotConverged, pubn.bucket, pubn.object, pubn.versionID, attempt, pubn.dataDir,
+        storage_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("{}: {}/{}({}), attempt {:?}, data dir {}: {}",
+            RestoreError::RestoreNotConverged, pubn.bucket, pubn.object, pubn.version_id, attempt, pubn.data_dir,
             err.map_or_else(|| "<nil>".to_string(), std::string::ToString::to_string))), &[]);
     }
 }

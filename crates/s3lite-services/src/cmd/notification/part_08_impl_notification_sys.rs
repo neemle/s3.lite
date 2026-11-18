@@ -12,20 +12,20 @@ use super::*;
 impl NotificationSys {
 
     // GetLastDayTierStats fetches per-tier stats of the last 24hrs from all peers
-    pub async fn GetLastDayTierStats(&self, ctx: &Ctx) -> DailyAllTierStats {
+    pub async fn get_last_day_tier_stats(&self, ctx: &Ctx) -> DailyAllTierStats {
         let sys = self;
-        let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new(default_vec(sys.allPeerClients.len())));
-        let lastDayStats: Arc<Mutex<Vec<DailyAllTierStats>>> = Arc::new(Mutex::new(default_vec(sys.allPeerClients.len())));
+        let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new(default_vec(sys.all_peer_clients.len())));
+        let last_day_stats: Arc<Mutex<Vec<DailyAllTierStats>>> = Arc::new(Mutex::new(default_vec(sys.all_peer_clients.len())));
         let mut wg = tokio::task::JoinSet::new();
-        for index in 0..sys.peerClients.len() {
-            if sys.peerClients[index].is_none() {
+        for index in 0..sys.peer_clients.len() {
+            if sys.peer_clients[index].is_none() {
                 continue;
             }
-            let (client, ctx2, errs2, lastDayStats2) = (sys.peerClients[index].clone().unwrap(), ctx.clone(), errs.clone(), lastDayStats.clone());
+            let (client, ctx2, errs2, last_day_stats2) = (sys.peer_clients[index].clone().unwrap(), ctx.clone(), errs.clone(), last_day_stats.clone());
             wg.spawn(async move {
-                match client.GetLastDayTierStats(&ctx2).await {
+                match client.get_last_day_tier_stats(&ctx2).await {
                     Ok(v) => {
-                        lastDayStats2.lock().unwrap()[index] = v;
+                        last_day_stats2.lock().unwrap()[index] = v;
                     }
                     Err(e) => {
                         errs2.lock().unwrap()[index] = Some(e);
@@ -35,12 +35,12 @@ impl NotificationSys {
         }
 
         while wg.join_next().await.is_some() {}
-        let mut merged = self.app.ilm.transition_state.read().as_ref().unwrap().getDailyAllTierStats();
+        let mut merged = self.app.ilm.transition_state.read().as_ref().unwrap().get_daily_all_tier_stats();
         let errs = std::mem::take(&mut *errs.lock().unwrap());
-        let lastDayStats = std::mem::take(&mut *lastDayStats.lock().unwrap());
-        for (i, stat) in lastDayStats.into_iter().enumerate() {
+        let last_day_stats = std::mem::take(&mut *last_day_stats.lock().unwrap());
+        for (i, stat) in last_day_stats.into_iter().enumerate() {
             if let Some(e) = &errs[i] {
-                peersLogOnceIf(ctx, Some(&anyhow!("failed to fetch last day tier stats: {e}")), &sys.peerClients[i].as_ref().unwrap().host.String(), &[]);
+                peers_log_once_if(ctx, Some(&anyhow!("failed to fetch last day tier stats: {e}")), &sys.peer_clients[i].as_ref().unwrap().host.string(), &[]);
                 continue;
             }
             merged.merge(&stat);
@@ -49,49 +49,49 @@ impl NotificationSys {
     }
 
     // GetReplicationMRF - Get replication MRF from all peers.
-    pub async fn GetReplicationMRF(&self, ctx: &Ctx, bucket: &str, node: &str) -> Result<mpsc::Receiver<admin_types::ReplicationMRF>> {
+    pub async fn get_replication_mrf(&self, ctx: &Ctx, bucket: &str, node: &str) -> Result<mpsc::Receiver<admin_types::ReplicationMRF>> {
         let sys = self;
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<admin_types::ReplicationMRF>>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        let peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<admin_types::ReplicationMRF>>>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
-            let host = client.host.String();
+            let host = client.host.string();
             if host != node && node != "all" {
                 continue;
             }
-            let (client, ctx2, bucket2, peerChannels2) = (client.clone(), ctx.clone(), bucket.to_string(), peerChannels.clone());
-            g.Go(async move {
-                let ch = client.GetReplicationMRF(&ctx2, &bucket2).await?;
-                peerChannels2.lock().unwrap()[index] = Some(ch);
+            let (client, ctx2, bucket2, peer_channels2) = (client.clone(), ctx.clone(), bucket.to_string(), peer_channels.clone());
+            g.go(async move {
+                let ch = client.get_replication_mrf(&ctx2, &bucket2).await?;
+                peer_channels2.lock().unwrap()[index] = Some(ch);
                 Ok(())
             }, index);
         }
-        let (mrfCh, mrfChRx) = mpsc::channel::<admin_types::ReplicationMRF>(4000);
+        let (mrf_ch, mrf_ch_rx) = mpsc::channel::<admin_types::ReplicationMRF>(4000);
         let mut wg = tokio::task::JoinSet::new();
 
-        let mut peerChannels = std::mem::take(&mut *peerChannels.lock().unwrap());
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        let mut peer_channels = std::mem::take(&mut *peer_channels.lock().unwrap());
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                if sys.peerClients[index].is_some() {
-                    let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress",
-                        &sys.peerClients[index].as_ref().unwrap().host.String()); r };
-                    peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), Some(err), &sys.peerClients[index].as_ref().unwrap().host.String(), &[]);
+                if sys.peer_clients[index].is_some() {
+                    let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress",
+                        &sys.peer_clients[index].as_ref().unwrap().host.string()); r };
+                    peers_log_once_if(&logger::set_req_info(ctx, req_info), Some(err), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
                 } else {
-                    peersLogOnceIf(ctx, Some(err), "peer-offline", &[]);
+                    peers_log_once_if(ctx, Some(err), "peer-offline", &[]);
                 }
                 continue;
             }
-            let Some(mut peerChannel) = peerChannels[index].take() else {
+            let Some(mut peer_channel) = peer_channels[index].take() else {
                 // channel never set: peer was skipped by the node filter
                 continue;
             };
-            let (ctx, mrfCh) = (ctx.clone(), mrfCh.clone());
+            let (ctx, mrf_ch) = (ctx.clone(), mrf_ch.clone());
             wg.spawn(async move {
                 loop {
                     tokio::select! {
-                        m = peerChannel.recv() => {
+                        m = peer_channel.recv() => {
                             let Some(m) = m else {
                                 return;
                             };
@@ -99,7 +99,7 @@ impl NotificationSys {
                                 _ = ctx.cancelled() => {
                                     return;
                                 }
-                                _ = mrfCh.send(m) => {}
+                                _ = mrf_ch.send(m) => {}
                             }
                         }
                         _ = ctx.cancelled() => {
@@ -109,7 +109,7 @@ impl NotificationSys {
                 }
             });
         }
-        let (ctx2, bucket2, node2, mrfCh2) = (ctx.clone(), bucket.to_string(), node.to_string(), mrfCh.clone());
+        let (ctx2, bucket2, node2, mrf_ch2) = (ctx.clone(), bucket.to_string(), node.to_string(), mrf_ch.clone());
         let app = self.app;
         wg.spawn(async move {
             // func(ch chan admin_types.ReplicationMRF) error
@@ -117,13 +117,13 @@ impl NotificationSys {
                 if node2 != "all" && node2 != app.rt.local_node_name.read().as_str() {
                     return Ok(());
                 }
-                let mut mCh = app.repl.replication_pool.Get().await.unwrap().getMRF(&ctx2, &bucket2).await?;
-                while let Some(e) = mCh.recv().await {
+                let mut m_ch = app.repl.replication_pool.get_value().await.unwrap().get_mrf(&ctx2, &bucket2).await?;
+                while let Some(e) = m_ch.recv().await {
                     tokio::select! {
                         _ = ctx2.cancelled() => {
                             return Ok(());
                         }
-                        _ = mrfCh2.send(e) => {}
+                        _ = mrf_ch2.send(e) => {}
                     }
                 }
                 Ok(())
@@ -131,8 +131,8 @@ impl NotificationSys {
         });
         tokio::spawn(async move {
             while wg.join_next().await.is_some() {}
-            xioutil::SafeClose(Some(mrfCh));
+            xioutil::safe_close(Some(mrf_ch));
         });
-        Ok(mrfChRx)
+        Ok(mrf_ch_rx)
     }
 }

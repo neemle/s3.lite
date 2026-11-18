@@ -8,22 +8,22 @@ fn _stringer_check() {
     // An "invalid array index" compiler error signifies that the constant values have changed.
     // Re-run the stringer command to generate them again.
     let x: [(); 1] = [(); 1];
-    let _ = x[(TargetConsole.0 - 1) as usize];
-    let _ = x[(TargetHTTP.0 - 2) as usize];
-    let _ = x[(TargetKafka.0 - 3) as usize];
+    let _ = x[(TARGET_CONSOLE.0 - 1) as usize];
+    let _ = x[(TARGET_HTTP.0 - 2) as usize];
+    let _ = x[(TARGET_KAFKA.0 - 3) as usize];
 }
 
-const _TargetType_name: &str = "ConsoleHTTPKafka";
+const _TARGET_TYPE_NAME: &str = "ConsoleHTTPKafka";
 
-const _TargetType_index: [u8; 4] = [0, 7, 11, 16];
+const _TARGET_TYPE_INDEX: [u8; 4] = [0, 7, 11, 16];
 
 impl TargetType {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let i = *self;
         let idx = (i.0 as i64) - 1;
-        if i.0 < 1 || idx >= (_TargetType_index.len() as i64) - 1 {
+        if i.0 < 1 || idx >= (_TARGET_TYPE_INDEX.len() as i64) - 1 {
             return "TargetType(".to_string() + &(i.0 as i64).to_string() + ")";
         }
-        _TargetType_name[_TargetType_index[idx as usize] as usize.._TargetType_index[idx as usize + 1] as usize].to_string()
+        _TARGET_TYPE_NAME[_TARGET_TYPE_INDEX[idx as usize] as usize.._TARGET_TYPE_INDEX[idx as usize + 1] as usize].to_string()
     }
 }

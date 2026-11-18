@@ -3,7 +3,7 @@
 
 // VersionFromRelease converts a kernel release string like "5.15.0-91-generic"
 // into a comparable uint32 (major<<16 | minor<<8 | patch). Returns 0 if it cannot be parsed.
-pub fn VersionFromRelease(release: &str) -> u32 {
+pub fn version_from_release(release: &str) -> u32 {
     let mut parts = release.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty());
     let mut v: u32 = 0;
     for shift in [16u32, 8, 0] {
@@ -17,19 +17,19 @@ pub fn VersionFromRelease(release: &str) -> u32 {
 }
 
 // CurrentKernelVersion returns the running kernel version (see VersionFromRelease), 0 if unknown.
-pub fn CurrentKernelVersion() -> u32 {
-    kernelVersionAt("/proc/sys/kernel/osrelease")
+pub fn current_kernel_version() -> u32 {
+    kernel_version_at("/proc/sys/kernel/osrelease")
 }
 
 // kernelVersionAt reads the kernel release from `path`; unreadable means unknown (0).
-fn kernelVersionAt(path: &str) -> u32 {
-    std::fs::read_to_string(path).map_or(0, |s| VersionFromRelease(s.trim()))
+fn kernel_version_at(path: &str) -> u32 {
+    std::fs::read_to_string(path).map_or(0, |s| version_from_release(s.trim()))
 }
 
 // OldKernelVersion returns true when the running kernel is older than the given version string.
-pub fn OldKernelVersion(release: &str) -> bool {
-    let cur = CurrentKernelVersion();
-    cur != 0 && cur < VersionFromRelease(release)
+pub fn old_kernel_version(release: &str) -> bool {
+    let cur = current_kernel_version();
+    cur != 0 && cur < version_from_release(release)
 }
 
 #[cfg(test)]

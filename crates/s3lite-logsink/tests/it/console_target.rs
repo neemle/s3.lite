@@ -32,26 +32,26 @@ impl Write for Buf {
 
 fn target() -> (Box<console::Target>, Buf) {
     let buf = Buf::default();
-    (console::New(Box::new(buf.clone())), buf)
+    (console::new(Box::new(buf.clone())), buf)
 }
 
 fn error_entry() -> log::Entry {
     log::Entry {
-        Level: logger::ErrorKind.to_string(),
-        DeploymentID: "dep-1".into(),
-        RequestID: "req-1".into(),
-        RemoteHost: "10.0.0.2".into(),
-        Host: "node1".into(),
-        UserAgent: "mc/1".into(),
-        Time: Timestamp::now(),
-        API: Some(log::API {
-            Name: "PutObject".into(),
-            Args: Some(log::Args { Bucket: "b".into(), Object: "o".into(), VersionID: "v1".into(), ..Default::default() }),
+        level: logger::ERROR_KIND.to_string(),
+        deployment_id: "dep-1".into(),
+        request_id: "req-1".into(),
+        remote_host: "10.0.0.2".into(),
+        host: "node1".into(),
+        user_agent: "mc/1".into(),
+        time: Timestamp::now(),
+        api: Some(log::API {
+            name: "PutObject".into(),
+            args: Some(log::Args { bucket: "b".into(), object: "o".into(), version_id: "v1".into(), ..Default::default() }),
         }),
-        Trace: Some(log::Trace {
-            Message: "disk failed".into(),
-            Source: vec!["a.rs:1:f()".into(), "b.rs:2:g()".into()],
-            Variables: HashMap::from([("pool".to_string(), serde_json::json!("1"))]),
+        trace: Some(log::Trace {
+            message: "disk failed".into(),
+            source: vec!["a.rs:1:f()".into(), "b.rs:2:g()".into()],
+            variables: HashMap::from([("pool".to_string(), serde_json::json!("1"))]),
         }),
         ..Default::default()
     }
@@ -60,15 +60,15 @@ fn error_entry() -> log::Entry {
 #[test]
 fn identity_of_the_sink() {
     let (t, _) = target();
-    assert_eq!((t.String().as_str(), t.Endpoint().as_str()), ("console", ""));
-    t.Validate().unwrap();
+    assert_eq!((t.string().as_str(), t.endpoint().as_str()), ("console", ""));
+    t.ensure_valid().unwrap();
 }
 
 #[test]
 fn an_error_entry_prints_api_request_fields_message_tags_and_numbered_trace() {
     let _e = clean();
     let (t, buf) = target();
-    t.Send(&error_entry()).unwrap();
+    t.deliver_entry(&error_entry()).unwrap();
     let out = buf.text();
     assert!(out.contains("API: PutObject(bucket=b, object=o, versionId=v1)"), "{out}");
     assert!(out.contains("\nDeploymentID: dep-1\nRequestID: req-1\nRemoteHost: 10.0.0.2\nHost: node1\nUserAgent: mc/1\n"), "{out}");
@@ -82,8 +82,8 @@ fn an_entry_without_api_is_internal() {
     let _e = clean();
     let (t, buf) = target();
     let mut e = error_entry();
-    e.API = None;
-    t.Send(&e).unwrap();
+    e.api = None;
+    t.deliver_entry(&e).unwrap();
     assert!(buf.text().contains("\nINTERNAL\n"), "{}", buf.text());
 }
 
@@ -94,9 +94,9 @@ fn an_entry_without_a_trace_is_printed_instead_of_rejected() {
     let _e = clean();
     let (t, buf) = target();
     let mut e = error_entry();
-    e.Trace = None;
-    e.Message = "plain failure".into();
-    t.Send(&e).unwrap();
+    e.trace = None;
+    e.message = "plain failure".into();
+    t.deliver_entry(&e).unwrap();
     assert!(buf.text().contains("plain failure"), "{}", buf.text());
 }
 
@@ -104,19 +104,19 @@ fn an_entry_without_a_trace_is_printed_instead_of_rejected() {
 fn an_event_entry_is_just_the_message() {
     let _e = clean();
     let (t, buf) = target();
-    let e = log::Entry { Level: logger::EventKind.to_string(), Message: "healed 3 objects".into(), ..Default::default() };
-    t.Send(&e).unwrap();
+    let e = log::Entry { level: logger::EVENT_KIND.to_string(), message: "healed 3 objects".into(), ..Default::default() };
+    t.deliver_entry(&e).unwrap();
     assert_eq!(buf.text(), "healed 3 objects\n");
 }
 
 #[test]
 fn json_mode_prints_the_entry_as_one_json_line() {
     let _e = clean();
-    logger::EnableJSON();
+    logger::enable_json();
     let (t, buf) = target();
-    t.Send(&error_entry()).unwrap();
-    logger::jsonFlag.store(false, Ordering::SeqCst);
-    logger::quietFlag.store(false, Ordering::SeqCst);
+    t.deliver_entry(&error_entry()).unwrap();
+    logger::JSON_FLAG.store(false, Ordering::SeqCst);
+    logger::QUIET_FLAG.store(false, Ordering::SeqCst);
     let text = buf.text();
     assert_eq!(text.lines().count(), 1);
     let v: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
@@ -127,7 +127,7 @@ fn json_mode_prints_the_entry_as_one_json_line() {
 #[test]
 fn anything_but_a_log_entry_is_rejected() {
     let (t, buf) = target();
-    let err = t.Send(&"not an entry").unwrap_err();
+    let err = t.deliver_entry(&"not an entry").unwrap_err();
     assert!(err.to_string().contains("Uexpected log entry structure"), "{err}");
     assert_eq!(buf.text(), "");
 }
@@ -151,10 +151,10 @@ impl Write for FailingWriter {
 fn a_panicking_writer_does_not_poison_the_console_target() {
     let _e = clean();
     let armed = Arc::new(AtomicBool::new(true));
-    let t = console::New(Box::new(FailingWriter(armed.clone())));
-    let e = log::Entry { Level: logger::EventKind.to_string(), Message: "x".into(), ..Default::default() };
-    assert_eq!(catch_panic(|| t.Send(&e)).unwrap_err(), "tty vanished");
+    let t = console::new(Box::new(FailingWriter(armed.clone())));
+    let e = log::Entry { level: logger::EVENT_KIND.to_string(), message: "x".into(), ..Default::default() };
+    assert_eq!(catch_panic(|| t.deliver_entry(&e)).unwrap_err(), "tty vanished");
     armed.store(false, Ordering::SeqCst);
-    t.Send(&e).unwrap();
+    t.deliver_entry(&e).unwrap();
     let _ = Timestamp::now().is_zero();
 }

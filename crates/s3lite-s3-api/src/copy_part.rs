@@ -14,14 +14,14 @@ use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{CopyPartSpec, CopySpec, UploadRef};
 use s3lite_services::cmd::{
-    copyDstOpts, hasReplicaStatus, isMaxObjectSize, replicationPermissionAllowed, tryDecryptETag, ObjRef,
+    copy_dst_opts, has_replica_status, is_max_object_size, replication_permission_allowed, try_decrypt_e_tag, ObjRef,
 };
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, http as xhttp};
 use s3lite_services::pkg::policy;
 use s3lite_services::s3_client::pkg::encrypt;
 use s3lite_types::cmd::{HTTPRangeSpecMethods, MultipartInfo, ObjectInfo, PartInfo};
-use s3lite_types::reloc::api_errors::{ErrAccessDenied, ErrEntityTooLarge, ErrNotImplemented};
+use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_ENTITY_TOO_LARGE, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{CopyPartResult, UploadPartCopyInput, UploadPartCopyOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::sync::Arc;
@@ -30,7 +30,7 @@ pub(crate) async fn upload_part_copy(req: S3Request<UploadPartCopyInput>) -> S3R
     let job = Job::prepare(&req).await?;
     let opened = job.open().await?;
     let span = job.span(&opened.info).await?;
-    let mi = job.w.cx.objects.GetMultipartInfo(&job.w.cx.ctx, job.upload(), job.dst_opts.clone()).await;
+    let mi = job.w.cx.objects.get_multipart_info(&job.w.cx.ctx, job.upload(), job.dst_opts.clone()).await;
     let mi = mi.map_err(|e| job.w.fail(&e))?;
     let (stage, dst_opts) = job.stage(&opened, &span, &mi).await?;
     let (part, key) = job.store(opened.info.clone(), stage, dst_opts, &span).await?;
@@ -57,16 +57,16 @@ impl Job {
     async fn prepare(req: &S3Request<UploadPartCopyInput>) -> S3Result<Job> {
         let i = &req.input;
         let mut w = Write::open("CopyObjectPart", req, &i.bucket, &i.key)?;
-        if crypto::S3KMS.IsRequested(&w.head.headers) {
-            return Err(from_code(ErrNotImplemented)); // SSE-KMS is not supported on parts
+        if crypto::S3KMS.is_requested(&w.head.headers) {
+            return Err(from_code(ERR_NOT_IMPLEMENTED)); // SSE-KMS is not supported on parts
         }
-        let src = Source::parse(&w.cx, &w.head.value(xhttp::AmzCopySource), false)?;
+        let src = Source::parse(&w.cx, &w.head.value(xhttp::AMZ_COPY_SOURCE), false)?;
         src.authorize_potential(&w.cx).await?;
         admit_replication(&mut w).await?;
         check_part_number(i.part_number)?;
         let (src_opts, dst_opts) = options(&w, &src).await?;
         let h = &w.head.headers;
-        let range = Range::parse(h.contains_key(xhttp::AmzCopySourceRange).then(|| xhttp::hdr::get(h, xhttp::AmzCopySourceRange)).as_deref());
+        let range = Range::parse(h.contains_key(xhttp::AMZ_COPY_SOURCE_RANGE).then(|| xhttp::hdr::get(h, xhttp::AMZ_COPY_SOURCE_RANGE)).as_deref());
         Ok(Job { w, src, src_opts, dst_opts, upload_id: i.upload_id.clone(), part_id: i.part_number, range })
     }
 
@@ -76,9 +76,9 @@ impl Job {
 
     /// The source is read (without locks) with the version and the SSE-C key of the copy source.
     async fn open(&self) -> S3Result<Opened> {
-        let mut opts = ObjectOptions { VersionID: self.src_opts.VersionID.clone(), ..Default::default() };
-        if self.src_opts.ServerSideEncryption.is_some() {
-            opts.ServerSideEncryption = encrypt::SSE(self.src_opts.ServerSideEncryption.clone());
+        let mut opts = ObjectOptions { version_id: self.src_opts.version_id.clone(), ..Default::default() };
+        if self.src_opts.server_side_encryption.is_some() {
+            opts.server_side_encryption = encrypt::sse(self.src_opts.server_side_encryption.clone());
         }
         let plan = ReadPlan { opts, range: self.range.spec.clone(), range_err: self.range.failure.clone() };
         copy_src::open(&self.w, &self.src, &self.w.cx.ctx, plan).await
@@ -86,12 +86,12 @@ impl Job {
 
     /// What the source is worth: the quota, the range against the size, the largest part.
     async fn span(&self, info: &ObjectInfo) -> S3Result<Span> {
-        let actual = info.GetActualSize().map_err(|e| self.w.fail(&e))?;
+        let actual = info.get_actual_size().map_err(|e| self.w.fail(&e))?;
         self.w.enforce_quota(actual).await?;
         self.range.check(actual).map_err(from_api)?;
-        let (offset, length) = self.range.spec.GetOffsetLength(actual).map_err(|e| self.w.fail(&e))?;
-        if isMaxObjectSize(length) {
-            return Err(from_code(ErrEntityTooLarge));
+        let (offset, length) = self.range.spec.get_offset_length(actual).map_err(|e| self.w.fail(&e))?;
+        if is_max_object_size(length) {
+            return Err(from_code(ERR_ENTITY_TOO_LARGE));
         }
         refuse_federation(&self.w, &self.src).await?;
         Ok(Span { offset, length })
@@ -100,10 +100,10 @@ impl Job {
     async fn stage(&self, opened: &Opened, span: &Span, mi: &MultipartInfo) -> S3Result<(Stage, ObjectOptions)> {
         let mut stage = Stage::build(&self.w, &opened.reader, span, mi)?;
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
-        let mut dst = copyDstOpts(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(mi.UserDefined.clone()))
+        let mut dst = copy_dst_opts(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(mi.user_defined.clone()))
             .await
             .map_err(|e| self.w.fail(&e))?;
-        dst.IndexCB = stage.index.take();
+        dst.index_cb = stage.index.take();
         stage.encrypt(&self.w, (&self.upload_id, self.part_id), mi, &mut dst).await?;
         Ok((stage, dst))
     }
@@ -116,49 +116,49 @@ impl Job {
         dst_opts: ObjectOptions,
         span: &Span,
     ) -> S3Result<(PartInfo, crypto::ObjectKey)> {
-        info.Reader = Some(stage.reader.clone());
-        info.PutObjReader = Some(Arc::new(stage.preader));
+        info.reader = Some(stage.reader.clone());
+        info.put_obj_reader = Some(Arc::new(stage.preader));
         let copy = CopySpec {
-            srcBucket: &self.src.bucket,
-            srcObject: &self.src.object,
-            dstBucket: &self.w.bucket,
-            dstObject: &self.w.key,
-            srcInfo: info,
-            srcOpts: self.src_opts.clone(),
-            dstOpts: dst_opts,
+            src_bucket: &self.src.bucket,
+            src_object: &self.src.object,
+            dst_bucket: &self.w.bucket,
+            dst_object: &self.w.key,
+            src_info: info,
+            src_opts: self.src_opts.clone(),
+            dst_opts: dst_opts,
         };
         let length = if stage.compressed { -1 } else { span.length };
-        let spec = CopyPartSpec { copy, uploadID: &self.upload_id, partID: self.part_id, startOffset: span.offset, length };
-        let part = self.w.cx.objects.CopyObjectPart(&self.w.cx.ctx, spec).await.map_err(|e| self.w.fail(&e))?;
+        let spec = CopyPartSpec { copy, upload_id: &self.upload_id, part_id: self.part_id, start_offset: span.offset, length };
+        let part = self.w.cx.objects.copy_object_part(&self.w.cx.ctx, spec).await.map_err(|e| self.w.fail(&e))?;
         Ok((part, stage.key))
     }
 
     fn reply(&self, part: PartInfo, key: &crypto::ObjectKey, mi: &MultipartInfo) -> S3Result<S3Response<UploadPartCopyOutput>> {
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
-        let shown = self.shown_etag(&part.ETag, key, mi, &mut sink);
-        let mut resp = S3Response::new(output(&part, &shown, &self.src_opts.VersionID));
+        let shown = self.shown_etag(&part.e_tag, key, mi, &mut sink);
+        let mut resp = S3Response::new(output(&part, &shown, &self.src_opts.version_id));
         sink.apply(&mut resp);
         Ok(resp)
     }
 
     /// The ETag the client sees; the SSE headers of the upload go to the reply.
     fn shown_etag(&self, stored: &str, key: &crypto::ObjectKey, mi: &MultipartInfo, sink: &mut Sink) -> String {
-        if !crypto::IsEncrypted(&mi.UserDefined).1 {
+        if !crypto::is_encrypted(&mi.user_defined).1 {
             return stored.to_string();
         }
-        let mut scratch = ObjectInfo { ETag: stored.to_string(), UserDefined: mi.UserDefined.clone(), ..Default::default() };
+        let mut scratch = ObjectInfo { e_tag: stored.to_string(), user_defined: mi.user_defined.clone(), ..Default::default() };
         put_enc::echo(&self.w, &mut scratch, key, &mut sink.headers);
-        let sse_s3 = crypto::S3.IsRequested(&self.w.head.headers) || crypto::S3.IsEncrypted(&mi.UserDefined);
-        tryDecryptETag(&key.0[..], stored, sse_s3)
+        let sse_s3 = crypto::S3.is_requested(&self.w.head.headers) || crypto::S3.is_encrypted(&mi.user_defined);
+        try_decrypt_e_tag(&key.0[..], stored, sse_s3)
     }
 }
 
 /// A trusted replication source may name the replica status; any other request loses the internal replication headers.
 async fn admit_replication(w: &mut Write) -> S3Result<()> {
-    let replica = hasReplicaStatus(&w.head.headers);
-    if replica && !replicationPermissionAllowed(&w.cx.auth(), &w.cx.ctx, &w.head, ObjRef { bucket: &w.bucket, object: &w.key }, policy::ReplicateObjectAction).await {
-        return Err(from_code(ErrAccessDenied));
+    let replica = has_replica_status(&w.head.headers);
+    if replica && !replication_permission_allowed(&w.cx.auth(), &w.cx.ctx, &w.head, ObjRef { bucket: &w.bucket, object: &w.key }, policy::REPLICATE_OBJECT_ACTION).await {
+        return Err(from_code(ERR_ACCESS_DENIED));
     }
     w.apply_trust();
     Ok(())
@@ -168,12 +168,12 @@ async fn admit_replication(w: &mut Write) -> S3Result<()> {
 fn output(part: &PartInfo, shown: &str, source_version: &str) -> UploadPartCopyOutput {
     let result = CopyPartResult {
         e_tag: etag(shown),
-        last_modified: Some(ts(&part.LastModified)),
-        checksum_crc32: non_empty(&part.ChecksumCRC32),
-        checksum_crc32c: non_empty(&part.ChecksumCRC32C),
-        checksum_sha1: non_empty(&part.ChecksumSHA1),
-        checksum_sha256: non_empty(&part.ChecksumSHA256),
-        checksum_crc64nvme: non_empty(&part.ChecksumCRC64NVME),
+        last_modified: Some(ts(&part.last_modified)),
+        checksum_crc32: non_empty(&part.checksum_crc32),
+        checksum_crc32c: non_empty(&part.checksum_crc32_c),
+        checksum_sha1: non_empty(&part.checksum_sha1),
+        checksum_sha256: non_empty(&part.checksum_sha256),
+        checksum_crc64nvme: non_empty(&part.checksum_crc64_nvme),
         ..Default::default()
     };
     UploadPartCopyOutput { copy_part_result: Some(result), copy_source_version_id: non_empty(source_version), ..Default::default() }

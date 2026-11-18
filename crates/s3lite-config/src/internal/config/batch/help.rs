@@ -4,32 +4,32 @@ use super::*;
 use crate::internal::config;
 
 // Help template for batch feature.
-pub fn defaultHelpPostfix(key: &str) -> String {
-    config::DefaultHelpPostfix(&DefaultKVS, key)
+pub fn default_help_postfix(key: &str) -> String {
+    config::default_help_postfix(&DEFAULT_KVS, key)
 }
 
 // Help provides help for config values
-pub static Help: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
+pub static HELP: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
-            Key: ReplicationWorkersWait.to_string(),
-            Description: "maximum sleep duration between objects to slow down batch replication operation".to_string() + &defaultHelpPostfix(ReplicationWorkersWait),
-            Optional: true,
-            Type: "duration".to_string(),
+            key: REPLICATION_WORKERS_WAIT.to_string(),
+            description: "maximum sleep duration between objects to slow down batch replication operation".to_string() + &default_help_postfix(REPLICATION_WORKERS_WAIT),
+            optional: true,
+            type_: "duration".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: KeyRotationWorkersWait.to_string(),
-            Description: "maximum sleep duration between objects to slow down batch keyrotation operation".to_string() + &defaultHelpPostfix(KeyRotationWorkersWait),
-            Optional: true,
-            Type: "duration".to_string(),
+            key: KEY_ROTATION_WORKERS_WAIT.to_string(),
+            description: "maximum sleep duration between objects to slow down batch keyrotation operation".to_string() + &default_help_postfix(KEY_ROTATION_WORKERS_WAIT),
+            optional: true,
+            type_: "duration".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: ExpirationWorkersWait.to_string(),
-            Description: "maximum sleep duration between objects to slow down batch expiration operation".to_string() + &defaultHelpPostfix(ExpirationWorkersWait),
-            Optional: true,
-            Type: "duration".to_string(),
+            key: EXPIRATION_WORKERS_WAIT.to_string(),
+            description: "maximum sleep duration between objects to slow down batch expiration operation".to_string() + &default_help_postfix(EXPIRATION_WORKERS_WAIT),
+            optional: true,
+            type_: "duration".to_string(),
             ..Default::default()
         },
     ])

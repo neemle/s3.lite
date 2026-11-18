@@ -6,11 +6,11 @@ use super::*;
 
 impl TimedAction {
     /// Avg returns the average time spent on the action.
-    pub fn Avg(&self) -> StdDuration {
-        if self.Count == 0 {
+    pub fn avg(&self) -> StdDuration {
+        if self.count == 0 {
             return StdDuration::default();
         }
-        StdDuration::from_nanos(self.AccTime / self.Count)
+        StdDuration::from_nanos(self.acc_time / self.count)
     }
 
 }
@@ -22,26 +22,26 @@ impl TimedAction {
 #[serde(default)]
 pub struct DiskMetrics {
     #[serde(rename = "lastMinute", skip_serializing_if = "HashMap::is_empty")]
-    pub LastMinute: HashMap<String, TimedAction>,
+    pub last_minute: HashMap<String, TimedAction>,
     #[serde(rename = "apiCalls", skip_serializing_if = "HashMap::is_empty")]
-    pub APICalls: HashMap<String, u64>,
+    pub api_calls: HashMap<String, u64>,
 
     // Captures all data availability errors such as
     // permission denied, faulty disk and timeout errors.
     #[serde(rename = "totalErrorsAvailability", skip_serializing_if = "is_zero_u64")]
-    pub TotalErrorsAvailability: u64,
+    pub total_errors_availability: u64,
     // Captures all timeout only errors
     #[serde(rename = "totalErrorsTimeout", skip_serializing_if = "is_zero_u64")]
-    pub TotalErrorsTimeout: u64,
+    pub total_errors_timeout: u64,
     // Total waiting IOs, tokens and writes/deletes (since 2023)
     #[serde(rename = "totalTokens", skip_serializing_if = "is_zero_u32")]
-    pub TotalTokens: u32,
+    pub total_tokens: u32,
     #[serde(rename = "totalWaiting", skip_serializing_if = "is_zero_u32")]
-    pub TotalWaiting: u32,
+    pub total_waiting: u32,
     #[serde(rename = "totalWrites", skip_serializing_if = "is_zero_u64")]
-    pub TotalWrites: u64,
+    pub total_writes: u64,
     #[serde(rename = "totalDeletes", skip_serializing_if = "is_zero_u64")]
-    pub TotalDeletes: u64,
+    pub total_deletes: u64,
 }
 
 /// Disk holds Disk information
@@ -49,59 +49,59 @@ pub struct DiskMetrics {
 #[serde(default)]
 pub struct Disk {
     #[serde(rename = "endpoint", skip_serializing_if = "String::is_empty")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "rootDisk", skip_serializing_if = "is_false")]
-    pub RootDisk: bool,
+    pub root_disk: bool,
     #[serde(rename = "path", skip_serializing_if = "String::is_empty")]
-    pub DrivePath: String,
+    pub drive_path: String,
     #[serde(rename = "healing", skip_serializing_if = "is_false")]
-    pub Healing: bool,
+    pub healing: bool,
     #[serde(rename = "scanning", skip_serializing_if = "is_false")]
-    pub Scanning: bool,
+    pub scanning: bool,
     #[serde(rename = "state", skip_serializing_if = "String::is_empty")]
-    pub State: String,
+    pub state: String,
     #[serde(rename = "uuid", skip_serializing_if = "String::is_empty")]
-    pub UUID: String,
+    pub uuid: String,
     #[serde(rename = "major")]
-    pub Major: u32,
+    pub major: u32,
     #[serde(rename = "minor")]
-    pub Minor: u32,
+    pub minor: u32,
     #[serde(rename = "model", skip_serializing_if = "String::is_empty")]
-    pub Model: String,
+    pub model: String,
     #[serde(rename = "totalspace", skip_serializing_if = "is_zero_u64")]
-    pub TotalSpace: u64,
+    pub total_space: u64,
     #[serde(rename = "usedspace", skip_serializing_if = "is_zero_u64")]
-    pub UsedSpace: u64,
+    pub used_space: u64,
     #[serde(rename = "availspace", skip_serializing_if = "is_zero_u64")]
-    pub AvailableSpace: u64,
+    pub available_space: u64,
     #[serde(rename = "readthroughput", skip_serializing_if = "is_zero_f64")]
-    pub ReadThroughput: f64,
+    pub read_throughput: f64,
     #[serde(rename = "writethroughput", skip_serializing_if = "is_zero_f64")]
-    pub WriteThroughPut: f64,
+    pub write_through_put: f64,
     #[serde(rename = "readlatency", skip_serializing_if = "is_zero_f64")]
-    pub ReadLatency: f64,
+    pub read_latency: f64,
     #[serde(rename = "writelatency", skip_serializing_if = "is_zero_f64")]
-    pub WriteLatency: f64,
+    pub write_latency: f64,
     #[serde(rename = "utilization", skip_serializing_if = "is_zero_f64")]
-    pub Utilization: f64,
+    pub utilization: f64,
     #[serde(rename = "metrics", skip_serializing_if = "Option::is_none")]
-    pub Metrics: Option<DiskMetrics>,
+    pub metrics: Option<DiskMetrics>,
     #[serde(rename = "heal_info", skip_serializing_if = "Option::is_none")]
-    pub HealInfo: Option<super::super::heal::HealingDisk>,
+    pub heal_info: Option<super::super::heal::HealingDisk>,
     #[serde(rename = "used_inodes")]
-    pub UsedInodes: u64,
+    pub used_inodes: u64,
     #[serde(rename = "free_inodes", skip_serializing_if = "is_zero_u64")]
-    pub FreeInodes: u64,
+    pub free_inodes: u64,
     #[serde(rename = "local", skip_serializing_if = "is_false")]
-    pub Local: bool,
+    pub local: bool,
 
     // Indexes, will be -1 until assigned a set.
     #[serde(rename = "pool_index")]
-    pub PoolIndex: i64,
+    pub pool_index: i64,
     #[serde(rename = "set_index")]
-    pub SetIndex: i64,
+    pub set_index: i64,
     #[serde(rename = "disk_index")]
-    pub DiskIndex: i64,
+    pub disk_index: i64,
 }
 
 /// ErasureSetInfo provides information per erasure set
@@ -109,21 +109,21 @@ pub struct Disk {
 #[serde(default)]
 pub struct ErasureSetInfo {
     #[serde(rename = "id")]
-    pub ID: i64,
+    pub id: i64,
     #[serde(rename = "rawUsage")]
-    pub RawUsage: u64,
+    pub raw_usage: u64,
     #[serde(rename = "rawCapacity")]
-    pub RawCapacity: u64,
+    pub raw_capacity: u64,
     #[serde(rename = "usage")]
-    pub Usage: u64,
+    pub usage: u64,
     #[serde(rename = "objectsCount")]
-    pub ObjectsCount: u64,
+    pub objects_count: u64,
     #[serde(rename = "versionsCount")]
-    pub VersionsCount: u64,
+    pub versions_count: u64,
     #[serde(rename = "deleteMarkersCount")]
-    pub DeleteMarkersCount: u64,
+    pub delete_markers_count: u64,
     #[serde(rename = "healDisks")]
-    pub HealDisks: i64,
+    pub heal_disks: i64,
 }
 
 // ---------------------------------------------------------------------------
@@ -135,15 +135,15 @@ pub struct ErasureSetInfo {
 #[serde(default)]
 pub struct MemStats {
     #[serde(rename = "Alloc")]
-    pub Alloc: u64,
+    pub alloc: u64,
     #[serde(rename = "TotalAlloc")]
-    pub TotalAlloc: u64,
+    pub total_alloc: u64,
     #[serde(rename = "Mallocs")]
-    pub Mallocs: u64,
+    pub mallocs: u64,
     #[serde(rename = "Frees")]
-    pub Frees: u64,
+    pub frees: u64,
     #[serde(rename = "HeapAlloc")]
-    pub HeapAlloc: u64,
+    pub heap_alloc: u64,
 }
 
 /// GCStats collect information about recent garbage collections.
@@ -151,15 +151,15 @@ pub struct MemStats {
 #[serde(default)]
 pub struct GCStats {
     #[serde(rename = "last_gc")]
-    pub LastGC: Timestamp, // time of last collection
+    pub last_gc: Timestamp, // time of last collection
     #[serde(rename = "num_gc")]
-    pub NumGC: i64, // number of garbage collections
+    pub num_gc: i64, // number of garbage collections
     #[serde(rename = "pause_total", with = "dur_ns")]
-    pub PauseTotal: StdDuration, // total pause for all collections
+    pub pause_total: StdDuration, // total pause for all collections
     #[serde(rename = "pause", with = "dur_ns_vec")]
-    pub Pause: Vec<StdDuration>, // pause history
+    pub pause: Vec<StdDuration>, // pause history
     #[serde(rename = "pause_end")]
-    pub PauseEnd: Vec<Timestamp>, // pause end times history
+    pub pause_end: Vec<Timestamp>, // pause end times history
 }
 
 /// ServerProperties holds server information
@@ -167,43 +167,43 @@ pub struct GCStats {
 #[serde(default)]
 pub struct ServerProperties {
     #[serde(rename = "state", skip_serializing_if = "String::is_empty")]
-    pub State: String,
+    pub state: String,
     #[serde(rename = "endpoint", skip_serializing_if = "String::is_empty")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "scheme", skip_serializing_if = "String::is_empty")]
-    pub Scheme: String,
+    pub scheme: String,
     #[serde(rename = "uptime", skip_serializing_if = "is_zero_i64")]
-    pub Uptime: i64,
+    pub uptime: i64,
     #[serde(rename = "version", skip_serializing_if = "String::is_empty")]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "commitID", skip_serializing_if = "String::is_empty")]
-    pub CommitID: String,
+    pub commit_id: String,
     #[serde(rename = "network", skip_serializing_if = "HashMap::is_empty")]
-    pub Network: HashMap<String, String>,
+    pub network: HashMap<String, String>,
     #[serde(rename = "drives", skip_serializing_if = "Vec::is_empty")]
-    pub Disks: Vec<Disk>,
+    pub disks: Vec<Disk>,
     #[serde(rename = "poolNumber", skip_serializing_if = "is_zero_i64")]
-    pub PoolNumber: i64, // Only set if len(PoolNumbers) == 1
+    pub pool_number: i64, // Only set if len(PoolNumbers) == 1
     #[serde(rename = "poolNumbers", skip_serializing_if = "Vec::is_empty")]
-    pub PoolNumbers: Vec<i64>,
+    pub pool_numbers: Vec<i64>,
     #[serde(rename = "mem_stats")]
-    pub MemStats: MemStats,
+    pub mem_stats: MemStats,
     #[serde(rename = "go_max_procs", skip_serializing_if = "is_zero_isize")]
-    pub GoMaxProcs: isize,
+    pub go_max_procs: isize,
     #[serde(rename = "num_cpu", skip_serializing_if = "is_zero_isize")]
-    pub NumCPU: isize,
+    pub num_cpu: isize,
     #[serde(rename = "runtime_version", skip_serializing_if = "String::is_empty")]
-    pub RuntimeVersion: String,
+    pub runtime_version: String,
     #[serde(rename = "gc_stats", skip_serializing_if = "Option::is_none")]
-    pub GCStats: Option<GCStats>,
+    pub gc_stats: Option<GCStats>,
     #[serde(rename = "minio_env_vars", skip_serializing_if = "HashMap::is_empty")]
-    pub SrvEnvVars: HashMap<String, String>,
+    pub srv_env_vars: HashMap<String, String>,
     #[serde(rename = "edition")]
-    pub Edition: String,
+    pub edition: String,
     #[serde(rename = "is_leader")]
-    pub IsLeader: bool,
+    pub is_leader: bool,
     #[serde(rename = "ilm_expiry_in_progress")]
-    pub ILMExpiryInProgress: bool,
+    pub ilm_expiry_in_progress: bool,
 }
 
 pub(super) fn is_zero_isize(v: &isize) -> bool {
@@ -215,39 +215,39 @@ pub(super) fn is_zero_isize(v: &isize) -> bool {
 #[serde(default)]
 pub struct InfoMessage {
     #[serde(rename = "mode", skip_serializing_if = "String::is_empty")]
-    pub Mode: String,
+    pub mode: String,
     #[serde(rename = "domain", skip_serializing_if = "Vec::is_empty")]
-    pub Domain: Vec<String>,
+    pub domain: Vec<String>,
     #[serde(rename = "region", skip_serializing_if = "String::is_empty")]
-    pub Region: String,
+    pub region: String,
     #[serde(rename = "sqsARN", skip_serializing_if = "Vec::is_empty")]
-    pub SQSARN: Vec<String>,
+    pub sqsarn: Vec<String>,
     #[serde(rename = "deploymentID", skip_serializing_if = "String::is_empty")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "buckets")]
-    pub Buckets: Buckets,
+    pub buckets: Buckets,
     #[serde(rename = "objects")]
-    pub Objects: Objects,
+    pub objects: Objects,
     #[serde(rename = "versions")]
-    pub Versions: Versions,
+    pub versions: Versions,
     #[serde(rename = "deletemarkers")]
-    pub DeleteMarkers: DeleteMarkers,
+    pub delete_markers: DeleteMarkers,
     #[serde(rename = "usage")]
-    pub Usage: Usage,
+    pub usage: Usage,
     #[serde(rename = "services")]
-    pub Services: Services,
+    pub services: Services,
     #[serde(rename = "backend")]
-    pub Backend: ErasureBackend,
+    pub backend: ErasureBackend,
     #[serde(rename = "servers", skip_serializing_if = "Vec::is_empty")]
-    pub Servers: Vec<ServerProperties>,
+    pub servers: Vec<ServerProperties>,
     #[serde(rename = "pools", skip_serializing_if = "HashMap::is_empty")]
-    pub Pools: HashMap<i64, HashMap<i64, ErasureSetInfo>>,
+    pub pools: HashMap<i64, HashMap<i64, ErasureSetInfo>>,
 }
 
 impl InfoMessage {
     /// BackendType returns the type of backend (erasure) in use.
-    pub fn BackendType(&self) -> backendType {
-        self.Backend.Type
+    pub fn backend_type(&self) -> BackendTypeName {
+        self.backend.type_
     }
 }
 
@@ -256,20 +256,20 @@ impl InfoMessage {
 // ---------------------------------------------------------------------------
 
 /// HealthInfoVersion3 is version 3
-pub(crate) const HealthInfoVersion3: &str = "3";
+pub(crate) const HEALTH_INFO_VERSION3: &str = "3";
 /// HealthInfoVersion is current health info version.
-pub const HealthInfoVersion: &str = HealthInfoVersion3;
+pub const HEALTH_INFO_VERSION: &str = HEALTH_INFO_VERSION3;
 
-pub const HealthDataTypeSysNet: &str = "sysnet";
-pub const HealthDataTypeSysErrors: &str = "syserrors";
-pub const HealthDataTypeSysServices: &str = "sysservices";
-pub const HealthDataTypeSysConfig: &str = "sysconfig";
+pub const HEALTH_DATA_TYPE_SYS_NET: &str = "sysnet";
+pub const HEALTH_DATA_TYPE_SYS_ERRORS: &str = "syserrors";
+pub const HEALTH_DATA_TYPE_SYS_SERVICES: &str = "sysservices";
+pub const HEALTH_DATA_TYPE_SYS_CONFIG: &str = "sysconfig";
 
 /// NodeInfo - Interface to abstract any struct that contains address/endpoint and error fields
 pub trait NodeInfo {
-    fn GetAddr(&self) -> String;
-    fn SetAddr(&mut self, addr: &str);
-    fn SetError(&mut self, err: &str);
+    fn get_addr(&self) -> String;
+    fn set_addr(&mut self, addr: &str);
+    fn set_error(&mut self, err: &str);
 }
 
 /// NodeCommon - Common fields across most node-specific health structs
@@ -277,20 +277,20 @@ pub trait NodeInfo {
 #[serde(default)]
 pub struct NodeCommon {
     #[serde(rename = "addr")]
-    pub Addr: String,
+    pub addr: String,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 impl NodeInfo for NodeCommon {
-    fn GetAddr(&self) -> String {
-        self.Addr.clone()
+    fn get_addr(&self) -> String {
+        self.addr.clone()
     }
-    fn SetAddr(&mut self, addr: &str) {
-        self.Addr = addr.to_string();
+    fn set_addr(&mut self, addr: &str) {
+        self.addr = addr.to_string();
     }
-    fn SetError(&mut self, err: &str) {
-        self.Error = err.to_string();
+    fn set_error(&mut self, err: &str) {
+        self.error = err.to_string();
     }
 }
 
@@ -299,9 +299,9 @@ impl NodeInfo for NodeCommon {
 #[serde(default)]
 pub struct SysErrors {
     #[serde(flatten)]
-    pub NodeCommon: NodeCommon,
+    pub node_common: NodeCommon,
     #[serde(rename = "errors", skip_serializing_if = "Vec::is_empty")]
-    pub Errors: Vec<String>,
+    pub errors: Vec<String>,
 }
 impl_node_info!(SysErrors);
 
@@ -310,9 +310,9 @@ impl_node_info!(SysErrors);
 #[serde(default)]
 pub struct SysService {
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "status")]
-    pub Status: String,
+    pub status: String,
 }
 
 /// SysServices - info about services that affect s3.lite
@@ -320,9 +320,9 @@ pub struct SysService {
 #[serde(default)]
 pub struct SysServices {
     #[serde(flatten)]
-    pub NodeCommon: NodeCommon,
+    pub node_common: NodeCommon,
     #[serde(rename = "services", skip_serializing_if = "Vec::is_empty")]
-    pub Services: Vec<SysService>,
+    pub services: Vec<SysService>,
 }
 impl_node_info!(SysServices);
 
@@ -332,9 +332,9 @@ impl_node_info!(SysServices);
 #[serde(default)]
 pub struct TimeInfo {
     #[serde(rename = "current_time")]
-    pub CurrentTime: Timestamp,
+    pub current_time: Timestamp,
     #[serde(rename = "roundtrip_duration")]
-    pub RoundtripDuration: i32,
+    pub roundtrip_duration: i32,
     #[serde(rename = "time_zone")]
-    pub TimeZone: String,
+    pub time_zone: String,
 }

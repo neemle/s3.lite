@@ -12,69 +12,69 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-static envOff: AtomicBool = AtomicBool::new(false);
-static setEnvMutex: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-static globalRootCAs: parking_lot::RwLock<Option<Vec<Vec<u8>>>> = parking_lot::RwLock::new(None);
+static ENV_OFF: AtomicBool = AtomicBool::new(false);
+static SET_ENV_MUTEX: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+static GLOBAL_ROOT_C_AS: parking_lot::RwLock<Option<Vec<Vec<u8>>>> = parking_lot::RwLock::new(None);
 
-const webEnvScheme: &str = "env";
-const webEnvSchemeSecure: &str = "env+tls";
+const WEB_ENV_SCHEME: &str = "env";
+const WEB_ENV_SCHEME_SECURE: &str = "env+tls";
 
 /// SetEnvOn - turns on looking up environment for the Get/Lookup helpers.
-pub fn SetEnvOn() {
-    envOff.store(false, Ordering::SeqCst);
+pub fn set_env_on() {
+    ENV_OFF.store(false, Ordering::SeqCst);
 }
 
 /// SetEnvOff - turns off looking up environment (values are not merged from env).
-pub fn SetEnvOff() {
-    envOff.store(true, Ordering::SeqCst);
+pub fn set_env_off() {
+    ENV_OFF.store(true, Ordering::SeqCst);
 }
 
 /// LockSetEnv - serializes callers that toggle SetEnvOn/SetEnvOff. Drop the returned guard to unlock.
-pub fn LockSetEnv() -> parking_lot::MutexGuard<'static, ()> {
-    setEnvMutex.lock()
+pub fn lock_set_env() -> parking_lot::MutexGuard<'static, ()> {
+    SET_ENV_MUTEX.lock()
 }
 
 /// IsSet returns if the given env key is set.
 /// remember ENV must be a non-empty. All empty
 /// values are considered unset.
-pub fn IsSet(key: &str) -> bool {
-    Get(key, "") != ""
+pub fn is_set(key: &str) -> bool {
+    get_value(key, "") != ""
 }
 
 /// Get returns the value of the environment variable named by key.
 /// If the variable is unset or set to an empty string, defaultValue is
 /// returned.
-pub fn Get(key: &str, defaultValue: &str) -> String {
-    if !envOff.load(Ordering::SeqCst)
-        && let Ok((v, _, _)) = LookupEnv(key)
+pub fn get_value(key: &str, default_value: &str) -> String {
+    if !ENV_OFF.load(Ordering::SeqCst)
+        && let Ok((v, _, _)) = lookup_env(key)
             && !v.is_empty() {
-                return goTrimSpace(&v).to_string();
+                return go_trim_space(&v).to_string();
             }
-    goTrimSpace(defaultValue).to_string()
+    go_trim_space(default_value).to_string()
 }
 
 // strings.TrimSpace (unicode.IsSpace set).
-fn goTrimSpace(s: &str) -> &str {
+fn go_trim_space(s: &str) -> &str {
     s.trim_matches(|c: char| matches!(c, '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{85}' | '\u{a0}') || (c as u32 > 0xff && c.is_whitespace()))
 }
 
 /// GetInt returns an integer if found in the environment
 /// and returns the default value otherwise.
-pub fn GetInt(key: &str, defaultValue: i64) -> Result<i64> {
-    let v = Get(key, "");
+pub fn get_int(key: &str, default_value: i64) -> Result<i64> {
+    let v = get_value(key, "");
     if v.is_empty() {
-        return Ok(defaultValue);
+        return Ok(default_value);
     }
-    goAtoi(&v)
+    go_atoi(&v)
 }
 
 /// GetDuration returns a parsed time.Duration if found in
 /// the environment value, returns the default value duration
 /// otherwise.
-pub fn GetDuration(key: &str, defaultValue: Duration) -> Result<Duration> {
-    let v = Get(key, "");
+pub fn get_duration(key: &str, default_value: Duration) -> Result<Duration> {
+    let v = get_value(key, "");
     if v.is_empty() {
-        return Ok(defaultValue);
+        return Ok(default_value);
     }
     use s3lite_time::go_syntax::{parse_duration_go, LIMIT_STD};
     let ns = parse_duration_go(&v, LIMIT_STD, false, "time: ").map_err(|e| anyhow!("{}", e))?;
@@ -86,10 +86,10 @@ pub fn GetDuration(key: &str, defaultValue: Duration) -> Result<Duration> {
 
 /// List all envs with a given prefix. The names are reported under their primary spelling (once, however many spellings are
 /// set) and the prefix may be given in any spelling; `Get` then finds the value under whichever spelling carries it.
-pub fn List(prefix: &str) -> Vec<String> {
+pub fn list_all(prefix: &str) -> Vec<String> {
     let prefix = envname::canonical(prefix);
     let mut envs: Vec<String> = Vec::new();
-    for (k, v) in Environ_pairs() {
+    for (k, v) in environ_pairs() {
         let name = envname::canonical(&k).into_owned();
         // env entries are "key=value"; strings.SplitN(env, "=", 2) must give two parts.
         if format!("{}={}", name, v).starts_with(prefix.as_ref()) && !envs.contains(&name) {
@@ -100,35 +100,35 @@ pub fn List(prefix: &str) -> Vec<String> {
 }
 
 // os.Environ as (key, value) pairs.
-fn Environ_pairs() -> Vec<(String, String)> {
+fn environ_pairs() -> Vec<(String, String)> {
     std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())).collect()
 }
 
 /// Environ returns a copy of strings representing the environment, in the form "key=value".
-pub fn Environ() -> Vec<String> {
-    Environ_pairs().into_iter().map(|(k, v)| format!("{}={}", k, v)).collect()
+pub fn environ() -> Vec<String> {
+    environ_pairs().into_iter().map(|(k, v)| format!("{}={}", k, v)).collect()
 }
 
 /// RegisterGlobalCAs register the global root CAs (DER certificates) used by `env+tls://` lookups.
-pub fn RegisterGlobalCAs(CAs: &[Vec<u8>]) {
-    *globalRootCAs.write() = Some(CAs.to_vec());
+pub fn register_global_c_as(c_as: &[Vec<u8>]) {
+    *GLOBAL_ROOT_C_AS.write() = Some(c_as.to_vec());
 }
 
-fn fetchHTTPConstituentParts(u: &url::Url) -> (String, String, String) {
-    let mut envURL = u.to_string();
+fn fetch_http_constituent_parts(u: &url::Url) -> (String, String, String) {
+    let mut env_url = u.to_string();
     let mut username = String::new();
     let mut password = String::new();
-    static hostKeys: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("^(https?://)(.*?):(.*?)@(.*?)$").unwrap());
-    if let Some(parts) = hostKeys.captures(&envURL) {
+    static HOST_KEYS: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("^(https?://)(.*?):(.*?)@(.*?)$").unwrap());
+    if let Some(parts) = HOST_KEYS.captures(&env_url) {
         username = parts[2].to_string();
         password = parts[3].to_string();
-        envURL = format!("{}{}", &parts[1], &parts[4]);
+        env_url = format!("{}{}", &parts[1], &parts[4]);
     }
     if username.is_empty() && password.is_empty() && !u.username().is_empty() {
         username = u.username().to_string();
         password = u.password().unwrap_or("").to_string();
     }
-    (username, password, envURL)
+    (username, password, env_url)
 }
 
 fn b64url(b: &[u8]) -> String {
@@ -137,11 +137,11 @@ fn b64url(b: &[u8]) -> String {
 }
 
 // HS512 compact JWT with the same header and claims as jwx (alg, kid, typ + iss, sub, exp).
-fn signEnvToken(username: &str, envKey: &str, password: &str) -> String {
+fn sign_env_token(username: &str, env_key: &str, password: &str) -> String {
     use hmac::{Hmac, Mac};
     let exp = (std::time::SystemTime::now() + Duration::from_secs(15 * 60)).duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default();
     let header = serde_json::json!({"alg": "HS512", "kid": "minio", "typ": "JWT"});
-    let claims = serde_json::json!({"iss": username, "sub": envKey, "exp": exp});
+    let claims = serde_json::json!({"iss": username, "sub": env_key, "exp": exp});
     let signing = format!("{}.{}", b64url(header.to_string().as_bytes()), b64url(claims.to_string().as_bytes()));
     let mut mac = Hmac::<sha2::Sha512>::new_from_slice(password.as_bytes()).expect("HMAC accepts keys of any length");
     mac.update(signing.as_bytes());
@@ -149,7 +149,7 @@ fn signEnvToken(username: &str, envKey: &str, password: &str) -> String {
 }
 
 // fetchRemote GETs `reqURL` with the bearer token and returns the response body.
-async fn fetchRemote(reqURL: String, token: String, cas: Option<Vec<Vec<u8>>>) -> Result<String> {
+async fn fetch_remote(req_url: String, token: String, cas: Option<Vec<Vec<u8>>>) -> Result<String> {
     // Adding a timeout of 6.5 seconds to deal with k3s slow dns resolution caused in turn by
     // CoreDNS 6 second default timeout.
     let mut b = reqwest::Client::builder().timeout(Duration::from_millis(6500)).connect_timeout(Duration::from_secs(3)).tcp_keepalive(Duration::from_secs(5));
@@ -159,38 +159,38 @@ async fn fetchRemote(reqURL: String, token: String, cas: Option<Vec<Vec<u8>>>) -
         }
     }
     let client = b.build().expect("an HTTP client with the bundled TLS backend");
-    let resp = client.get(&reqURL).header("Authorization", format!("Bearer {}", token)).send().await?;
+    let resp = client.get(&req_url).header("Authorization", format!("Bearer {}", token)).send().await?;
     Ok(String::from_utf8_lossy(&resp.bytes().await?).into_owned())
 }
 
 // joinLookup turns a panic of the lookup thread into an error.
-fn joinLookup(r: std::thread::Result<Result<String>>) -> Result<String> {
+fn join_lookup(r: std::thread::Result<Result<String>>) -> Result<String> {
     r.unwrap_or_else(|_| Err(anyhow!("remote environment lookup panicked")))
 }
 
 /// getEnvValueFromHTTP fetches the value of envKey from the `env://[user:pass@]host/path` (http) or
 /// `env+tls://...` (https) server. Returns (value, username, password).
-pub fn getEnvValueFromHTTP(urlStr: &str, envKey: &str) -> Result<(String, String, String)> {
-    let httpURL = if let Some(rest) = urlStr.strip_prefix(&format!("{}://", webEnvScheme)) {
+pub fn get_env_value_from_http(url_str: &str, env_key: &str) -> Result<(String, String, String)> {
+    let http_url = if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME)) {
         format!("http://{}", rest)
-    } else if let Some(rest) = urlStr.strip_prefix(&format!("{}://", webEnvSchemeSecure)) {
+    } else if let Some(rest) = url_str.strip_prefix(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
         format!("https://{}", rest)
     } else {
         // url.Parse accepts other schemes, but the scheme switch rejects them.
-        url::Url::parse(urlStr).map_err(|e| anyhow!("parse {:?}: {}", urlStr, e))?;
+        url::Url::parse(url_str).map_err(|e| anyhow!("parse {:?}: {}", url_str, e))?;
         return Err(anyhow!("invalid arguments"));
     };
-    let u = url::Url::parse(&httpURL).map_err(|e| anyhow!("parse {:?}: {}", urlStr, e))?;
-    let (username, password, envURL) = fetchHTTPConstituentParts(&u);
-    let token = signEnvToken(&username, envKey, &password);
-    let reqURL = format!("{}?key={}", envURL, envKey);
-    let cas = globalRootCAs.read().clone();
+    let u = url::Url::parse(&http_url).map_err(|e| anyhow!("parse {:?}: {}", url_str, e))?;
+    let (username, password, env_url) = fetch_http_constituent_parts(&u);
+    let token = sign_env_token(&username, env_key, &password);
+    let req_url = format!("{}?key={}", env_url, env_key);
+    let cas = GLOBAL_ROOT_C_AS.read().clone();
     // The reqwest client is async; run it on a private runtime thread so LookupEnv stays callable from sync and async code.
     let handle = std::thread::spawn(move || -> Result<String> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(anyhow::Error::from);
-        rt.and_then(|rt| rt.block_on(fetchRemote(reqURL, token, cas)))
+        rt.and_then(|rt| rt.block_on(fetch_remote(req_url, token, cas)))
     });
-    let v = joinLookup(handle.join())?;
+    let v = join_lookup(handle.join())?;
     Ok((v, username, password))
 }
 
@@ -204,15 +204,15 @@ pub fn getEnvValueFromHTTP(urlStr: &str, envKey: &str) -> Result<(String, String
 ///
 /// For regular environment variables the value is returned as-is with empty
 /// credentials. An unset variable gives an empty value.
-pub fn LookupEnv(key: &str) -> Result<(String, String, String)> {
+pub fn lookup_env(key: &str) -> Result<(String, String, String)> {
     // `key` is quoted to the remote server and cached under the spelling that carries the value.
     let (key, v) = match envname::resolve(key) {
         None => return Ok((String::new(), String::new(), String::new())),
         Some((name, v)) => (name, v.to_string_lossy().into_owned()),
     };
-    if v.starts_with(&format!("{}://", webEnvScheme)) || v.starts_with(&format!("{}://", webEnvSchemeSecure)) {
+    if v.starts_with(&format!("{}://", WEB_ENV_SCHEME)) || v.starts_with(&format!("{}://", WEB_ENV_SCHEME_SECURE)) {
         // If env value starts with `env*://` continue to parse and fetch from remote
-        return match getEnvValueFromHTTP(goTrimSpace(&v), &key) {
+        return match get_env_value_from_http(go_trim_space(&v), &key) {
             Err(err) => match std::env::var_os(format!("_{}", key)) {
                 // fallback to cached value if-any.
                 Some(cached) => Ok((cached.to_string_lossy().into_owned(), String::new(), String::new())),
@@ -231,7 +231,7 @@ pub fn LookupEnv(key: &str) -> Result<(String, String, String)> {
 }
 
 // strconv.Atoi (base 10, int64): optional sign, digits only, "invalid syntax" / "value out of range" errors.
-fn goAtoi(s: &str) -> Result<i64> {
+fn go_atoi(s: &str) -> Result<i64> {
     let fail = |why: &str| anyhow!("strconv.Atoi: parsing {:?}: {}", s, why);
     let (neg, digits) = match s.as_bytes().first() {
         Some(b'+') => (false, &s[1..]),

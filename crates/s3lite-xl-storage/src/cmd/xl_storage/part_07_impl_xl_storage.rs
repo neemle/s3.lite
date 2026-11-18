@@ -7,135 +7,135 @@ use s3lite_sysio::fsops;
 use crate::domain::kernel::units;
 use super::*;
 
-impl xlStorage {
+impl XlStorage {
     // ReadVersion - reads metadata and returns FileInfo at path `xl.meta`
     // for all objects less than `32KiB` this call returns data as well
     // along with metadata.
-    pub async fn ReadVersion(&self, ctx: &Ctx, loc: &VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
+    pub async fn read_version(&self, ctx: &Ctx, loc: &VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
         let s = self;
-        let (volume, path, versionID) = (loc.path.volume.as_str(), loc.path.path.as_str(), loc.versionID.as_str());
-        s.checkOrigVolume(&loc.origvolume)?;
+        let (volume, path, version_id) = (loc.path.volume.as_str(), loc.path.path.as_str(), loc.version_id.as_str());
+        s.check_orig_volume(&loc.origvolume)?;
 
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
         // Validate file path length, before reading.
-        let filePath = pathJoin(&[&volumeDir, path]);
-        checkPathLength(&filePath)?;
+        let file_path = path_join(&[&volume_dir, path]);
+        check_path_length(&file_path)?;
 
-        let readData = opts.ReadData;
+        let read_data = opts.read_data;
 
-        let buf = match s.readRaw(ctx, &VolumeFile { volume, volumeDir: &volumeDir, filePath: &filePath }, readData) {
+        let buf = match s.read_raw(ctx, &VolumeFile { volume, volume_dir: &volume_dir, file_path: &file_path }, read_data) {
             Ok((b, _)) => b,
-            Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) && versionID != "" => {
+            Err(err) if s3lite_errkit::has(&err, &StorageError::FileNotFound) && version_id != "" => {
                 return Err(StorageError::FileVersionNotFound.into());
             }
             Err(err) => return Err(err),
         };
 
-        let mut fi = getFileInfo(&buf, volume, path, versionID, fileInfoOpts {
-            Data: opts.ReadData,
-            InclFreeVersions: opts.InclFreeVersions,
+        let mut fi = get_file_info(&buf, volume, path, version_id, FileInfoOpts {
+            data: opts.read_data,
+            incl_free_versions: opts.incl_free_versions,
             ..Default::default()
         })?;
 
-        if fi.Data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
+        if fi.data.as_ref().map_or(0, std::vec::Vec::len) == 0 {
             // We did not read inline data, so we have no references.
-            metaDataPoolPut(buf); // defer
+            meta_data_pool_put(buf); // defer
         }
 
         // Delete markers have no payload. In particular, do not manufacture an
         // inline-data metadata key when healing their zero-size FileInfo.
-        if readData && !fi.Deleted && !s.inlineDataSettled(&mut fi, &volumeDir, path)
-            && let Some(dataPath) = s.smallPartPath(&fi, &volumeDir, path) {
-                fi.Data = Some(s.readAllData(ctx, volume, &volumeDir, &dataPath).await?);
+        if read_data && !fi.deleted && !s.inline_data_settled(&mut fi, &volume_dir, path)
+            && let Some(data_path) = s.small_part_path(&fi, &volume_dir, path) {
+                fi.data = Some(s.read_all_data(ctx, volume, &volume_dir, &data_path).await?);
             }
 
         Ok(fi)
     }
 
     /// checkOrigVolume verifies the optional original volume of a request exists (empty means none was given).
-    pub(crate) fn checkOrigVolume(&self, origvolume: &str) -> Result<()> {
+    pub(crate) fn check_orig_volume(&self, origvolume: &str) -> Result<()> {
         if origvolume == "" {
             return Ok(());
         }
-        let origvolumeDir = self.getVolDir(origvolume)?;
-        self.checkVolumeAccess(origvolume, &origvolumeDir, StorageError::VolumeAccessDenied)
+        let origvolume_dir = self.get_vol_dir(origvolume)?;
+        self.check_volume_access(origvolume, &origvolume_dir, StorageError::VolumeAccessDenied)
     }
 
     /// checkVolumeAccess stats a volume entry unless the volume skips access checks; an access error maps through
     /// convertAccessError with permErr as the permission-denied error.
-    pub(crate) fn checkVolumeAccess(&self, volume: &str, volumeDir: &str, permErr: StorageError) -> Result<()> {
-        if self.skipAccessChecks(volume) {
+    pub(crate) fn check_volume_access(&self, volume: &str, volume_dir: &str, perm_err: StorageError) -> Result<()> {
+        if self.skip_access_checks(volume) {
             return Ok(());
         }
-        Access(&*self.host, volumeDir).map_err(|err| convertAccessError(err, permErr.into()))
+        check_access(&*self.host, volume_dir).map_err(|err| convert_access_error(err, perm_err.into()))
     }
 
     /// inlineDataSettled decides the inline-data state of an already read version; true means `fi` is final.
-    fn inlineDataSettled(&self, fi: &mut FileInfo, volumeDir: &str, path: &str) -> bool {
-        if fi.Data.as_ref().map_or(0, std::vec::Vec::len) == 0 && fi.Size != 0 {
+    fn inline_data_settled(&self, fi: &mut FileInfo, volume_dir: &str, path: &str) -> bool {
+        if fi.data.as_ref().map_or(0, std::vec::Vec::len) == 0 && fi.size != 0 {
             return false;
         }
-        if fi.InlineData() {
+        if fi.inline_data() {
             // If written with header we are fine.
             return true;
         }
-        if fi.Size == 0 || (fi.VersionID == "" || fi.VersionID == nullVersionID) {
+        if fi.size == 0 || (fi.version_id == "" || fi.version_id == NULL_VERSION_ID) {
             // If versioned we have no conflicts.
-            fi.SetInlineData();
+            fi.set_inline_data();
             return true;
         }
 
         // For overwritten objects without header we might have a
         // conflict with data written later. Check the data path
         // if there is a part with data.
-        let partPath = format!("part.{}", fi.Parts[0].Number);
-        let dataPath = pathJoin(&[path, &fi.DataDir, &partPath]);
-        if Lstat(&*self.host, &pathJoin(&[volumeDir, &dataPath])).is_err() {
+        let part_path = format!("part.{}", fi.parts[0].number);
+        let data_path = path_join(&[path, &fi.data_dir, &part_path]);
+        if lstat(&*self.host, &path_join(&[volume_dir, &data_path])).is_err() {
             // Set the inline header, our inlined data is fine.
-            fi.SetInlineData();
+            fi.set_inline_data();
             return true;
         }
         // Data exists on disk, remove the version from metadata.
-        fi.Data = None;
+        fi.data = None;
         false
     }
 
     /// smallPartPath is the path of the only part of a small, not yet transitioned object whose data is read along.
-    fn smallPartPath(&self, fi: &FileInfo, volumeDir: &str, path: &str) -> Option<String> {
+    fn small_part_path(&self, fi: &FileInfo, volume_dir: &str, path: &str) -> Option<String> {
         // Reading data for small objects when
         // - object has not yet transitioned
         // - object has maximum of 1 parts
-        if !(fi.TransitionStatus == "" && fi.DataDir != "" && fi.Parts.len() == 1) {
+        if !(fi.transition_status == "" && fi.data_dir != "" && fi.parts.len() == 1) {
             return None;
         }
-        let mut inlineBlock = self.host.inline_block();
-        if inlineBlock <= 0 {
-            inlineBlock = 128 * units::KIB;
+        let mut inline_block = self.host.inline_block();
+        if inline_block <= 0 {
+            inline_block = 128 * units::KIB;
         }
-        if fi.ShardFileSize(fi.Parts[0].ActualSize) > inlineBlock {
+        if fi.shard_file_size(fi.parts[0].actual_size) > inline_block {
             return None;
         }
-        Some(pathJoin(&[volumeDir, path, &fi.DataDir, &format!("part.{}", fi.Parts[0].Number)]))
+        Some(path_join(&[volume_dir, path, &fi.data_dir, &format!("part.{}", fi.parts[0].number)]))
     }
 
-    pub(crate) fn readAllDataWithDMTime(&self, ctx: &Ctx, volume: &str, volumeDir: &str, filePath: &str) -> Result<(Vec<u8>, Timestamp)> {
+    pub(crate) fn read_all_data_with_dm_time(&self, ctx: &Ctx, volume: &str, volume_dir: &str, file_path: &str) -> Result<(Vec<u8>, Timestamp)> {
         let s = self;
-        if filePath == "" {
+        if file_path == "" {
             return Err(StorageError::FileNotFound.into());
         }
 
-        if contextCanceled(ctx) {
+        if context_canceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        let mut f = OpenFile(&*s.host, filePath, readMode, FileMode(0o666))
-            .map_err(|err| s.readOpenError(err, volume, volumeDir, filePath))?;
+        let mut f = open_file(&*s.host, file_path, READ_MODE, FileMode(0o666))
+            .map_err(|err| s.read_open_error(err, volume, volume_dir, file_path))?;
         // defer f.Close() -- closed on drop
 
         // Get size for precise allocation.
         let Ok(stat) = f.metadata() else {
-            return readUnsizedFile(&mut f);
+            return read_unsized_file(&mut f);
         };
         if stat.is_dir() {
             return Err(StorageError::FileNotFound.into());
@@ -144,8 +144,8 @@ impl xlStorage {
         // Read into appropriate buffer.
         let sz = stat.len() as i64;
         let mut buf: Vec<u8>;
-        if sz <= metaDataReadDefault as i64 {
-            buf = metaDataPoolGet();
+        if sz <= META_DATA_READ_DEFAULT as i64 {
+            buf = meta_data_pool_get();
             buf.resize(sz as usize, 0);
         } else {
             buf = vec![0u8; sz as usize];
@@ -154,62 +154,62 @@ impl xlStorage {
         // Read file...
         let r = std::io::Read::read_exact(&mut f, &mut buf);
 
-        if let Some(e) = osErrToFileErr(r.err().map(Error::from)) {
+        if let Some(e) = os_err_to_file_err(r.err().map(Error::from)) {
             return Err(e);
         }
-        Ok((buf, modTime(&stat)))
+        Ok((buf, mod_time(&stat)))
     }
 
     /// readOpenError maps the error of opening a file for readAllDataWithDMTime to the storage error callers expect.
-    fn readOpenError(&self, err: Error, volume: &str, volumeDir: &str, filePath: &str) -> Error {
-        if osIsNotExist(&err) {
+    fn read_open_error(&self, err: Error, volume: &str, volume_dir: &str, file_path: &str) -> Error {
+        if os_is_not_exist(&err) {
             // Check if the object doesn't exist because its bucket
             // is missing in order to return the correct error.
-            return self.notFoundOrVolumeMissing(volume, volumeDir);
+            return self.not_found_or_volume_missing(volume, volume_dir);
         }
-        if isSysErrNotDir(&err) || isSysErrIsDir(&err) {
+        if is_sys_err_not_dir(&err) || is_sys_err_is_dir(&err) {
             return StorageError::FileNotFound.into();
         }
-        if isSysErrInvalidArg(&err) {
+        if is_sys_err_invalid_arg(&err) {
             // Linux returns InvalidArg for directory O_DIRECT
             // we need to keep this fallback code to return correct
             // errors upwards.
-            let isDir = Lstat(&*self.host, filePath).is_ok_and(|st| st.is_dir());
-            return if isDir { StorageError::FileNotFound.into() } else { StorageError::UnsupportedDisk.into() };
+            let is_dir = lstat(&*self.host, file_path).is_ok_and(|st| st.is_dir());
+            return if is_dir { StorageError::FileNotFound.into() } else { StorageError::UnsupportedDisk.into() };
         }
-        commonOpenError(err)
+        common_open_error(err)
     }
 
     /// notFoundOrVolumeMissing is the error for a file missing below `volumeDir`: VolumeNotFound when the volume itself
     /// is gone, FileNotFound otherwise.
-    pub(crate) fn notFoundOrVolumeMissing(&self, volume: &str, volumeDir: &str) -> Error {
-        if !self.skipAccessChecks(volume) && Access(&*self.host, volumeDir).is_err_and(|err| osIsNotExist(&err)) {
+    pub(crate) fn not_found_or_volume_missing(&self, volume: &str, volume_dir: &str) -> Error {
+        if !self.skip_access_checks(volume) && check_access(&*self.host, volume_dir).is_err_and(|err| os_is_not_exist(&err)) {
             return StorageError::VolumeNotFound.into();
         }
         StorageError::FileNotFound.into()
     }
 
     // ReadAll is a raw call, reads content at any path and returns the buffer.
-    pub async fn ReadAll(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<Vec<u8>> {
+    pub async fn read_all(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<Vec<u8>> {
         let s = self;
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
-        if volume == s.sys.meta() && path == formatConfigFile {
-            let formatData = {
-                let g = s.RLock();
-                g.formatData.clone()
+        if volume == s.sys.meta() && path == FORMAT_CONFIG_FILE {
+            let format_data = {
+                let g = s.r_lock();
+                g.format_data.clone()
             };
-            if !formatData.is_empty() {
-                return Ok(formatData);
+            if !format_data.is_empty() {
+                return Ok(format_data);
             }
         }
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
         // Validate file path length, before reading.
-        let filePath = pathJoin(&[&volumeDir, path]);
-        checkPathLength(&filePath)?;
+        let file_path = path_join(&[&volume_dir, path]);
+        check_path_length(&file_path)?;
 
-        s.readAllData(ctx, volume, &volumeDir, &filePath).await
+        s.read_all_data(ctx, volume, &volume_dir, &file_path).await
     }
 
     // ReadFile reads exactly len(buf) bytes into buf. It returns the
@@ -225,25 +225,25 @@ impl xlStorage {
     //
     // Additionally ReadFile also starts reading from an offset. ReadFile
     // semantics are same as io.ReadFull.
-    pub async fn ReadFile(&self, _ctx: &Ctx, p: &StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+    pub async fn read_file(&self, _ctx: &Ctx, p: &StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
         let s = self;
         let (volume, path, offset, buffer) = (p.volume.as_str(), p.path.as_str(), dst.offset, dst.buf);
         if offset < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        s.checkVolumeAccess(volume, &volumeDir, StorageError::FileAccessDenied)?;
+        s.check_volume_access(volume, &volume_dir, StorageError::FileAccessDenied)?;
 
         // Validate effective path length before reading.
-        let filePath = pathJoin(&[&volumeDir, path]);
-        checkPathLength(&filePath)?;
+        let file_path = path_join(&[&volume_dir, path]);
+        check_path_length(&file_path)?;
 
         // Open the file for reading.
         // Close the file descriptor: defer file.Close() -- closed on drop
-        let file = OpenFile(&*s.host, &filePath, readMode, FileMode(0o666)).map_err(readFileOpenError)?;
+        let file = open_file(&*s.host, &file_path, READ_MODE, FileMode(0o666)).map_err(read_file_open_error)?;
 
         let st = file.metadata()?;
 
@@ -260,22 +260,22 @@ impl xlStorage {
             }
             return Ok(n as i64);
         };
-        readVerified(file, buffer, offset, verifier)
+        read_verified(file, buffer, offset, verifier)
     }
 
-    pub(crate) fn openFileDirect(&self, path: &str, mode: i32) -> Result<std::fs::File> {
+    pub(crate) fn open_file_direct(&self, path: &str, mode: i32) -> Result<std::fs::File> {
         let s = self;
-        match OpenFileDirectIO(&*s.host, path, mode, FileMode(0o666)) {
+        match open_file_direct_io(&*s.host, path, mode, FileMode(0o666)) {
             Err(err) => {
-                if isSysErrInvalidArg(&err) {
+                if is_sys_err_invalid_arg(&err) {
                     return Err(StorageError::UnsupportedDisk.into());
-                } else if osIsPermission(&err) {
+                } else if os_is_permission(&err) {
                     return Err(StorageError::DiskAccessDenied.into());
-                } else if isSysErrIO(&err) {
+                } else if is_sys_err_io(&err) {
                     return Err(StorageError::FaultyDisk.into());
-                } else if isSysErrNotDir(&err) {
+                } else if is_sys_err_not_dir(&err) {
                     return Err(StorageError::DiskNotDir.into());
-                } else if osIsNotExist(&err) {
+                } else if os_is_not_exist(&err) {
                     return Err(StorageError::DiskNotFound.into());
                 }
                 // Go falls through here returning (w, nil) with a nil file.
@@ -285,30 +285,30 @@ impl xlStorage {
         }
     }
 
-    pub(crate) fn openFileSync(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<std::fs::File> {
+    pub(crate) fn open_file_sync(&self, file_path: &str, mode: i32, skip_parent: &str) -> Result<std::fs::File> {
         let s = self;
-        s.openFile(filePath, mode | writeMode, skipParent)
+        s.open_file(file_path, mode | WRITE_MODE, skip_parent)
     }
 
-    pub(crate) fn openFile(&self, filePath: &str, mode: i32, skipParent: &str) -> Result<std::fs::File> {
+    pub(crate) fn open_file(&self, file_path: &str, mode: i32, skip_parent: &str) -> Result<std::fs::File> {
         let s = self;
-        let mut skipParent = skipParent.to_string();
-        if skipParent == "" {
-            skipParent = s.drivePath.clone();
+        let mut skip_parent = skip_parent.to_string();
+        if skip_parent == "" {
+            skip_parent = s.drive_path.clone();
         }
         // Create top level directories if they don't exist, then open the file.
-        match openFileAll(&*s.host, filePath, mode, false, &skipParent) {
+        match open_file_all(&*s.host, file_path, mode, false, &skip_parent) {
             Err(err) => {
                 // File path cannot be verified since one of the parents is a file.
-                if isSysErrIsDir(&err) {
+                if is_sys_err_is_dir(&err) {
                     Err(StorageError::IsNotRegular.into())
-                } else if osIsPermission(&err) {
+                } else if os_is_permission(&err) {
                     Err(StorageError::FileAccessDenied.into())
-                } else if isSysErrNotDir(&err) {
+                } else if is_sys_err_not_dir(&err) {
                     Err(StorageError::FileAccessDenied.into())
-                } else if isSysErrIO(&err) {
+                } else if is_sys_err_io(&err) {
                     Err(StorageError::FaultyDisk.into())
-                } else if isSysErrTooManyFiles(&err) {
+                } else if is_sys_err_too_many_files(&err) {
                     Err(StorageError::TooManyOpenFiles.into())
                 } else {
                     Err(err)
@@ -320,12 +320,12 @@ impl xlStorage {
 }
 
 /// commonOpenError maps the open errors every read-side open handles alike; any other error passes through.
-pub(crate) fn commonOpenError(err: Error) -> Error {
-    if osIsPermission(&err) {
+pub(crate) fn common_open_error(err: Error) -> Error {
+    if os_is_permission(&err) {
         StorageError::FileAccessDenied.into()
-    } else if isSysErrIO(&err) {
+    } else if is_sys_err_io(&err) {
         StorageError::FaultyDisk.into()
-    } else if isSysErrTooManyFiles(&err) {
+    } else if is_sys_err_too_many_files(&err) {
         StorageError::TooManyOpenFiles.into()
     } else {
         err
@@ -333,42 +333,42 @@ pub(crate) fn commonOpenError(err: Error) -> Error {
 }
 
 /// readFileOpenError maps the error of opening the file of ReadFile.
-fn readFileOpenError(err: Error) -> Error {
-    if osIsNotExist(&err) {
+fn read_file_open_error(err: Error) -> Error {
+    if os_is_not_exist(&err) {
         StorageError::FileNotFound.into()
-    } else if isSysErrNotDir(&err) {
+    } else if is_sys_err_not_dir(&err) {
         StorageError::FileAccessDenied.into()
     } else {
-        commonOpenError(err)
+        common_open_error(err)
     }
 }
 
 /// readUnsizedFile reads a whole file whose size is unknown (the stat failed).
-fn readUnsizedFile(f: &mut std::fs::File) -> Result<(Vec<u8>, Timestamp)> {
+fn read_unsized_file(f: &mut std::fs::File) -> Result<(Vec<u8>, Timestamp)> {
     let mut all = Vec::new();
     match std::io::Read::read_to_end(f, &mut all) {
         Ok(_) => Ok((all, Timestamp::default())),
-        Err(e) => Err(osErrToFileErr(Some(Error::from(e))).unwrap()),
+        Err(e) => Err(os_err_to_file_err(Some(Error::from(e))).unwrap()),
     }
 }
 
 /// readVerified reads `buffer` at `offset` of `file` while hashing the whole file; a mismatch of the sum is bitrot.
-fn readVerified(mut file: std::fs::File, buffer: &mut [u8], offset: i64, verifier: &mut BitrotVerifier) -> Result<i64> {
-    let mut h = verifier.algorithm.New();
+fn read_verified(mut file: std::fs::File, buffer: &mut [u8], offset: i64, verifier: &mut BitrotVerifier) -> Result<i64> {
+    let mut h = verifier.algorithm.new();
     std::io::copy(&mut std::io::Read::take(&mut file, offset.max(0) as u64), &mut h)?;
     std::io::Read::read_exact(&mut file, buffer)?;
-    h.Write(buffer)?;
+    h.write_from(buffer)?;
     std::io::copy(&mut file, &mut h)?;
 
-    if h.Sum(&[]) != verifier.sum {
+    if h.sum(&[]) != verifier.sum {
         return Err(StorageError::FileCorrupt.into());
     }
 
     Ok(buffer.len() as i64)
 }
 
-pub(crate) struct sendFileReader {
+pub(crate) struct SendFileReader {
     // embedded io.Reader
-    pub Reader: Box<dyn std::io::Read + Send>,
+    pub reader: Box<dyn std::io::Read + Send>,
     // embedded io.Closer: the file is owned by Reader and closed when dropped
 }

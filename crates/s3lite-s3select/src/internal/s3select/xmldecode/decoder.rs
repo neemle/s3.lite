@@ -4,28 +4,28 @@ use std::collections::HashMap;
 /// An XML name with its name space (xml.Name).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Name {
-    pub Space: String,
-    pub Local: String,
+    pub space: String,
+    pub local: String,
 }
 
 /// An attribute of a start element (xml.Attr).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Attr {
-    pub Name: Name,
-    pub Value: String,
+    pub name: Name,
+    pub value: String,
 }
 
 /// xml.StartElement
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StartElement {
-    pub Name: Name,
-    pub Attr: Vec<Attr>,
+    pub name: Name,
+    pub attr: Vec<Attr>,
 }
 
 /// xml.EndElement
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EndElement {
-    pub Name: Name,
+    pub name: Name,
 }
 
 /// xml.Token: CharData, Comment, ProcInst and Directive carry the raw bytes.
@@ -71,7 +71,7 @@ impl From<XmlErr> for anyhow::Error {
 }
 
 impl XmlErr {
-    pub fn IsEOF(&self) -> bool {
+    pub fn is_eof(&self) -> bool {
         matches!(self, XmlErr::Eof)
     }
 }
@@ -119,11 +119,11 @@ impl<'a> Decoder<'a> {
     }
 
     /// Depth of the open element stack (xml.Decoder.stkDepth).
-    pub(crate) fn StackDepth(&self) -> usize {
+    pub(crate) fn stack_depth(&self) -> usize {
         self.depth
     }
 
-    pub(super) fn syntaxError(&self, msg: &str) -> XmlErr {
+    pub(super) fn syntax_error(&self, msg: &str) -> XmlErr {
         XmlErr::Syntax { msg: msg.to_string(), line: self.line }
     }
 
@@ -132,13 +132,13 @@ impl<'a> Decoder<'a> {
     }
 
     /// Token returns the next XML token in the input stream; `Err(Eof)` at the end.
-    pub fn Token(&mut self) -> Result<Token, XmlErr> {
+    pub fn token(&mut self) -> Result<Token, XmlErr> {
         if self.eof_on_top() {
             return Err(XmlErr::Eof);
         }
-        let t = match self.rawToken() {
+        let t = match self.raw_token() {
             Ok(t) => t,
-            Err(XmlErr::Eof) if !self.stk.is_empty() => return Err(self.syntaxError("unexpected EOF")),
+            Err(XmlErr::Eof) if !self.stk.is_empty() => return Err(self.syntax_error("unexpected EOF")),
             Err(e) => return Err(e),
         };
         match t {
@@ -150,21 +150,21 @@ impl<'a> Decoder<'a> {
 
     // the name space declarations of the attributes apply to the element name and the other attribute names
     fn start_element(&mut self, mut t1: StartElement) -> StartElement {
-        for a in &t1.Attr {
-            if a.Name.Space == XMLNS {
-                self.set_ns(&a.Name.Local, &a.Value);
+        for a in &t1.attr {
+            if a.name.space == XMLNS {
+                self.set_ns(&a.name.local, &a.value);
             }
-            if a.Name.Space.is_empty() && a.Name.Local == XMLNS {
-                self.set_ns("", &a.Value);
+            if a.name.space.is_empty() && a.name.local == XMLNS {
+                self.set_ns("", &a.value);
             }
         }
-        self.stk.push(Frame::Start(t1.Name.clone()));
+        self.stk.push(Frame::Start(t1.name.clone()));
         self.depth += 1;
-        self.translate(&mut t1.Name, true);
-        for i in 0..t1.Attr.len() {
-            let mut n = std::mem::take(&mut t1.Attr[i].Name);
+        self.translate(&mut t1.name, true);
+        for i in 0..t1.attr.len() {
+            let mut n = std::mem::take(&mut t1.attr[i].name);
             self.translate(&mut n, false);
-            t1.Attr[i].Name = n;
+            t1.attr[i].name = n;
         }
         t1
     }
@@ -185,16 +185,16 @@ impl<'a> Decoder<'a> {
 
     /// Apply name space translation to name n. The default name space applies only to element names.
     fn translate(&self, n: &mut Name, is_element_name: bool) {
-        if n.Space == XMLNS || (n.Space.is_empty() && !is_element_name) {
+        if n.space == XMLNS || (n.space.is_empty() && !is_element_name) {
             return;
         }
-        if n.Space == XML {
-            n.Space = XML_URL.to_string();
-        } else if n.Space.is_empty() && n.Local == XMLNS {
+        if n.space == XML {
+            n.space = XML_URL.to_string();
+        } else if n.space.is_empty() && n.local == XMLNS {
             return;
         }
-        if let Some(v) = self.ns.get(&n.Space) {
-            n.Space = v.clone();
+        if let Some(v) = self.ns.get(&n.space) {
+            n.space = v.clone();
         }
     }
 
@@ -208,28 +208,28 @@ impl<'a> Decoder<'a> {
                 if let Some(f) = other {
                     self.stk.push(f);
                 }
-                self.err = Some(self.syntaxError(&format!("unexpected end element </{}>", t.Name.Local)));
+                self.err = Some(self.syntax_error(&format!("unexpected end element </{}>", t.name.local)));
                 return false;
             }
         };
         self.depth -= 1;
-        if let Some(e) = self.mismatch(&s, &t.Name) {
+        if let Some(e) = self.mismatch(&s, &t.name) {
             self.err = Some(e);
             return false;
         }
-        self.translate(&mut t.Name, true);
+        self.translate(&mut t.name, true);
         self.undo_ns();
         true
     }
 
     fn mismatch(&self, open: &Name, close: &Name) -> Option<XmlErr> {
-        if open.Local != close.Local {
-            return Some(self.syntaxError(&format!("element <{}> closed by </{}>", open.Local, close.Local)));
+        if open.local != close.local {
+            return Some(self.syntax_error(&format!("element <{}> closed by </{}>", open.local, close.local)));
         }
-        if open.Space != close.Space {
-            let ns = if close.Space.is_empty() { "\"\"" } else { close.Space.as_str() };
-            let m = format!("element <{}> in space {} closed by </{}> in space {}", open.Local, open.Space, close.Local, ns);
-            return Some(self.syntaxError(&m));
+        if open.space != close.space {
+            let ns = if close.space.is_empty() { "\"\"" } else { close.space.as_str() };
+            let m = format!("element <{}> in space {} closed by </{}> in space {}", open.local, open.space, close.local, ns);
+            return Some(self.syntax_error(&m));
         }
         None
     }
@@ -246,7 +246,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// pushEOF records that `Token` returns io.EOF after the current element (already pushed) is finished.
-    pub(crate) fn PushEOF(&mut self) {
+    pub(crate) fn push_eof(&mut self) {
         let mut i = self.stk.iter().rposition(|f| matches!(f, Frame::Start(_))).unwrap_or(0);
         while i > 0 && matches!(self.stk[i - 1], Frame::Ns { .. }) {
             i -= 1;
@@ -255,7 +255,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// popEOF undoes a PushEOF: the element must have been finished, so the EOF is on top of the stack.
-    pub(crate) fn PopEOF(&mut self) -> bool {
+    pub(crate) fn pop_eof(&mut self) -> bool {
         if self.eof_on_top() {
             self.stk.pop();
             return true;
@@ -264,10 +264,10 @@ impl<'a> Decoder<'a> {
     }
 
     /// Skip reads tokens until it has consumed the end element matching the most recent start element already consumed.
-    pub fn Skip(&mut self) -> Result<(), XmlErr> {
+    pub fn skip(&mut self) -> Result<(), XmlErr> {
         let mut depth: i64 = 0;
         loop {
-            match self.Token()? {
+            match self.token()? {
                 Token::StartElement(_) => depth += 1,
                 Token::EndElement(_) if depth == 0 => return Ok(()),
                 Token::EndElement(_) => depth -= 1,

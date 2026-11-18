@@ -3,88 +3,88 @@
 use super::*;
 
 // errors.Is(err, syscall.Errno) / errors.As(err, &pathErr) helpers (Go stdlib semantics)
-fn errnoIs(err: &anyhow::Error, errno: i32) -> bool {
+fn errno_is(err: &anyhow::Error, errno: i32) -> bool {
     err.chain()
         .any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|ioe| ioe.raw_os_error() == Some(errno)))
 }
 
-fn asPathErr(err: &anyhow::Error) -> Option<&std::io::Error> {
+fn as_path_err(err: &anyhow::Error) -> Option<&std::io::Error> {
     // errors.As(err, &pathErr) with a *os.PathError: an os.LinkError (rename/link/symlink) is a distinct type
     // and never matches, even though it wraps an errno.
-    if isLinkError(err) {
+    if is_link_error(err) {
         return None;
     }
     s3lite_errkit::find::<_, std::io::Error>(err)
 }
 
 /// No space left on device error
-pub fn isSysErrNoSpace(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::ENOSPC)
+pub fn is_sys_err_no_space(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::ENOSPC)
 }
 
 /// Invalid argument, unsupported flags such as O_DIRECT
-pub fn isSysErrInvalidArg(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::EINVAL)
+pub fn is_sys_err_invalid_arg(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::EINVAL)
 }
 
 /// Input/output error
-pub fn isSysErrIO(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::EIO)
+pub fn is_sys_err_io(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::EIO)
 }
 
 /// Check if the given error corresponds to EISDIR (is a directory).
-pub fn isSysErrIsDir(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::EISDIR)
+pub fn is_sys_err_is_dir(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::EISDIR)
 }
 
 /// Check if the given error corresponds to ENOTDIR (is not a directory).
-pub fn isSysErrNotDir(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::ENOTDIR)
+pub fn is_sys_err_not_dir(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::ENOTDIR)
 }
 
 /// Check if the given error corresponds to the ENAMETOOLONG (name too long).
-pub fn isSysErrTooLong(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::ENAMETOOLONG)
+pub fn is_sys_err_too_long(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::ENAMETOOLONG)
 }
 
 /// Check if the given error corresponds to the ELOOP (too many symlinks).
-pub fn isSysErrTooManySymlinks(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::ELOOP)
+pub fn is_sys_err_too_many_symlinks(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::ELOOP)
 }
 
 /// Check if the given error corresponds to ENOTEMPTY (directory not empty).
-pub fn isSysErrNotEmpty(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::ENOTEMPTY)
+pub fn is_sys_err_not_empty(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::ENOTEMPTY)
 }
 
 /// Check if the given error is a path error carrying ENOENT.
-pub fn isSysErrPathNotFound(err: &anyhow::Error) -> bool {
-    asPathErr(err).is_some_and(|pathErr| pathErr.raw_os_error() == Some(libc::ENOENT))
+pub fn is_sys_err_path_not_found(err: &anyhow::Error) -> bool {
+    as_path_err(err).is_some_and(|path_err| path_err.raw_os_error() == Some(libc::ENOENT))
 }
 
-pub fn isSysErrCrossDevice(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::EXDEV)
+pub fn is_sys_err_cross_device(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::EXDEV)
 }
 
 /// Check if given error corresponds to too many open files
-pub fn isSysErrTooManyFiles(err: &anyhow::Error) -> bool {
-    errnoIs(err, libc::ENFILE) || errnoIs(err, libc::EMFILE)
+pub fn is_sys_err_too_many_files(err: &anyhow::Error) -> bool {
+    errno_is(err, libc::ENFILE) || errno_is(err, libc::EMFILE)
 }
 
-pub fn osIsNotExist(err: &anyhow::Error) -> bool {
+pub fn os_is_not_exist(err: &anyhow::Error) -> bool {
     err.chain().any(|e| {
         s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|ioe| ioe.kind() == std::io::ErrorKind::NotFound)
     })
 }
 
-pub fn osIsPermission(err: &anyhow::Error) -> bool {
+pub fn os_is_permission(err: &anyhow::Error) -> bool {
     err.chain().any(|e| {
         s3lite_errkit::find::<_, std::io::Error>(&e)
             .is_some_and(|ioe| ioe.kind() == std::io::ErrorKind::PermissionDenied)
-    }) || errnoIs(err, libc::EROFS)
+    }) || errno_is(err, libc::EROFS)
 }
 
-pub fn osIsExist(err: &anyhow::Error) -> bool {
+pub fn os_is_exist(err: &anyhow::Error) -> bool {
     err.chain().any(|e| {
         s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|ioe| ioe.kind() == std::io::ErrorKind::AlreadyExists)
     })

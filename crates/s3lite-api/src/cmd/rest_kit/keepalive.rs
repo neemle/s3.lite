@@ -23,12 +23,12 @@ pub type KeepAlive = BoxFuture<'static, anyhow::Result<Vec<u8>>>;
 /// peer stop sending. `ctx` is the request context: it ends the wait for the body read.
 pub async fn keepalive_response(work: KeepAlive, ctx: Ctx, body_read: Option<CancellationToken>) -> Response {
     let (tx, rx) = mpsc::channel::<Bytes>(4);
-    let (readyTx, readyRx) = oneshot::channel::<()>();
-    let waitForBody = body_read.is_some();
-    tokio::spawn(feed(Feed { tx, ok: true }, work, ctx, body_read, readyTx));
-    if waitForBody {
+    let (ready_tx, ready_rx) = oneshot::channel::<()>();
+    let wait_for_body = body_read.is_some();
+    tokio::spawn(feed(Feed { tx, ok: true }, work, ctx, body_read, ready_tx));
+    if wait_for_body {
         // The reply starts once the request body is read: an answer sent earlier makes the peer stop sending.
-        let _ = readyRx.await;
+        let _ = ready_rx.await;
     }
     let stream = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|b| (Ok::<_, std::io::Error>(b), rx)) });
     Response::new(Body::from_stream(futures::StreamExt::fuse(stream)))

@@ -13,188 +13,188 @@ use crate::pkg::workers;
 use crate::domain::kernel::units;
 use super::*;
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // rebalanceBucket rebalances objects under bucket in poolIdx pool
-    pub(crate) async fn rebalanceBucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, poolIdx: usize) -> Result<()> {
+    pub(crate) async fn rebalance_bucket(self: &Arc<Self>, ctx: &Ctx, bucket: &str, pool_idx: usize) -> Result<()> {
         let z = self.clone();
         if ctx.is_cancelled() {
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
-        let ctx = logger::SetReqInfo(ctx, logger::ReqInfo::default());
+        let ctx = logger::set_req_info(ctx, logger::ReqInfo::default());
 
         let mut vc: Option<versioning::Versioning> = None;
         let mut lc: Option<lifecycle::Lifecycle> = None;
-        let mut lifecycleUpdatedAt = Timestamp::now(); // zero value
+        let mut lifecycle_updated_at = Timestamp::now(); // zero value
         let mut lr = objectlock::Retention::default();
         let mut rcfg: Option<replication::Config> = None;
         if bucket != self.sys().meta() {
-            vc = Some(self.deps.buckets.bucket_versioning_sys.Get(bucket).await?);
+            vc = Some(self.deps.buckets.bucket_versioning_sys.get_value(bucket).await?);
 
             // Check if the current bucket has a configured lifecycle policy
-            match self.deps.buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await {
+            match self.deps.buckets.bucket_metadata_sys.get_lifecycle_config(bucket).await {
                 Ok((l, t)) => {
                     lc = Some((*l).clone());
-                    lifecycleUpdatedAt = t;
+                    lifecycle_updated_at = t;
                 }
                 Err(err) => {
-                    if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { Bucket: bucket.to_string(), ..Default::default() }) {
+                    if !s3lite_errkit::has(&err, &BucketLifecycleNotFound { bucket: bucket.to_string(), ..Default::default() }) {
                         return Err(err);
                     }
                 }
             }
 
             // Check if bucket is object locked.
-            lr = self.deps.buckets.bucket_object_lock_sys.Get(bucket).await?;
+            lr = self.deps.buckets.bucket_object_lock_sys.get_value(bucket).await?;
 
-            rcfg = getReplicationConfig(self.deps.buckets, &ctx, bucket).await?;
+            rcfg = get_replication_config(self.deps.buckets, &ctx, bucket).await?;
         }
 
-        let pool = z.serverPools[poolIdx].clone();
+        let pool = z.server_pools[pool_idx].clone();
 
-        const envRebalanceWorkers: &str = "_S3LITE_REBALANCE_WORKERS";
-        let mut workerSize = match env::GetInt(envRebalanceWorkers, pool.sets.len() as i64) {
+        const ENV_REBALANCE_WORKERS: &str = "_S3LITE_REBALANCE_WORKERS";
+        let mut worker_size = match env::get_int(ENV_REBALANCE_WORKERS, pool.sets.len() as i64) {
             Ok(v) => v as usize,
             Err(err) => {
-                rebalanceLogIf(&ctx, Some(&anyhow!("invalid workers value err: {}, defaulting to {}", err, pool.sets.len())), &[]);
+                rebalance_log_if(&ctx, Some(&anyhow!("invalid workers value err: {}, defaulting to {}", err, pool.sets.len())), &[]);
                 pool.sets.len()
             }
         };
 
         // Each decom worker needs one List() goroutine/worker
         // add that many extra workers.
-        workerSize += pool.sets.len();
+        worker_size += pool.sets.len();
 
-        let wk = Arc::new(workers::New(workerSize)?);
+        let wk = Arc::new(workers::new(worker_size)?);
 
         let vc = Arc::new(vc);
         let lc = Arc::new(lc);
         let rcfg = Arc::new(rcfg);
         let lr = Arc::new(lr);
 
-        for (setIdx, set) in pool.sets.iter().enumerate() {
+        for (set_idx, set) in pool.sets.iter().enumerate() {
             let set = set.clone();
             // filterLifecycle returns an ILM deletion that migration must handle
             // before retiring the source copy, or NoneAction.
-            let filterLifecycle = {
+            let filter_lifecycle = {
                 let (z, ctx, lc, vc, lr, rcfg) = (z.clone(), ctx.clone(), lc.clone(), vc.clone(), lr.clone(), rcfg.clone());
-                Arc::new(move |bucket: String, object: String, fi: FileInfo, history: Arc<tokio::sync::Mutex<migrationHistory>>| {
+                Arc::new(move |bucket: String, object: String, fi: FileInfo, history: Arc<tokio::sync::Mutex<MigrationHistory>>| {
                     let (z, ctx, lc, vc, lr, rcfg) = (z.clone(), ctx.clone(), lc.clone(), vc.clone(), lr.clone(), rcfg.clone());
                     async move {
                         let Some(lc) = lc.as_ref() else {
-                            return lifecycle::NoneAction;
+                            return lifecycle::NONE_ACTION;
                         };
                         let mut history = history.lock().await;
-                        history.loadTier(&ctx, &z, &bucket, &object).await;
-                        let versioned = vc.as_ref().as_ref().is_some_and(|vc| vc.Versioned(&object));
-                        let objInfo = fi.ToObjectInfo(z.deps.cfg, &bucket, &object, versioned);
+                        history.load_tier(&ctx, &z, &bucket, &object).await;
+                        let versioned = vc.as_ref().as_ref().is_some_and(|vc| vc.versioned(&object));
+                        let obj_info = fi.to_object_info(z.deps.cfg, &bucket, &object, versioned);
 
-                        let evt = evalActionFromLifecycle(&ctx, lc.clone(), (*lr).clone(), rcfg.as_ref().as_ref(), objInfo.clone()).await;
-                        if evt.Action.DeleteRestored() {
+                        let evt = eval_action_from_lifecycle(&ctx, lc.clone(), (*lr).clone(), rcfg.as_ref().as_ref(), obj_info.clone()).await;
+                        if evt.action.delete_restored() {
                             // A restored copy expires by its own deadline, in the pool
                             // that holds the version; a rebalance does not remove it.
                             // Such a version reads as remote and the walk leaves it, as
                             // the decommission walk moves it: neither counts it as deleted.
-                            return lifecycle::NoneAction;
-                        } else if evt.Action == lifecycle::DeleteAction && versioned {
+                            return lifecycle::NONE_ACTION;
+                        } else if evt.action == lifecycle::DELETE_ACTION && versioned {
                             // Expiring the latest version of a versioned bucket only puts
                             // a delete marker on top of it. The version itself survives as
                             // a noncurrent version and has to be moved like any other. The
                             // scanner applies the expiry once it lives in another pool.
-                            return lifecycle::NoneAction;
-                        } else if evt.Action.Delete() && !z.migrationExpiryApplies(&ctx, &objInfo, &evt, &mut history).await {
+                            return lifecycle::NONE_ACTION;
+                        } else if evt.action.delete() && !z.migration_expiry_applies(&ctx, &obj_info, &evt, &mut history).await {
                             // Another pool holds versions with which the rule does not
                             // apply. The version moves like any other.
-                            return lifecycle::NoneAction;
-                        } else if evt.Action.Delete() {
-                            return evt.Action;
+                            return lifecycle::NONE_ACTION;
+                        } else if evt.action.delete() {
+                            return evt.action;
                         }
-                        lifecycle::NoneAction
+                        lifecycle::NONE_ACTION
                     }
                 })
             };
 
-            let rebalanceEntry = {
-                let (z, ctx, wk, set, bucket, filterLifecycle) = (z.clone(), ctx.clone(), wk.clone(), set.clone(), bucket.to_string(), filterLifecycle.clone());
-                let lifecycleUpdatedAt = lifecycleUpdatedAt;
-                Arc::new(move |entry: metaCacheEntry| {
-                    let (z, ctx, wk, set, bucket, filterLifecycle) = (z.clone(), ctx.clone(), wk.clone(), set.clone(), bucket.clone(), filterLifecycle.clone());
+            let rebalance_entry = {
+                let (z, ctx, wk, set, bucket, filter_lifecycle) = (z.clone(), ctx.clone(), wk.clone(), set.clone(), bucket.to_string(), filter_lifecycle.clone());
+                let lifecycle_updated_at = lifecycle_updated_at;
+                Arc::new(move |entry: MetaCacheEntry| {
+                    let (z, ctx, wk, set, bucket, filter_lifecycle) = (z.clone(), ctx.clone(), wk.clone(), set.clone(), bucket.clone(), filter_lifecycle.clone());
                     async move {
                         // defer wk.Give() -- run after the body block below
                         (async {
                             let mut entry = entry;
-                            if entry.isDir() {
+                            if entry.is_dir() {
                                 return;
                             }
 
                             // rebalance on poolIdx has reached its goal
-                            if z.checkIfRebalanceDone(poolIdx) {
+                            if z.check_if_rebalance_done(pool_idx) {
                                 return;
                             }
 
-                            let Ok(mut fivs) = entry.fileInfoVersions(&bucket) else {
+                            let Ok(mut fivs) = entry.file_info_versions(&bucket) else {
                                 return;
                             };
 
                             // We need a reversed order for rebalance,
                             // to create the appropriate stack.
-                            versionsSorter(&mut fivs.Versions).reverse();
+                            VersionsSorter(&mut fivs.versions).reverse();
 
                             let mut candidates: Vec<FileInfo> = Vec::new();
-                            let mut expired: Vec<migrationExpiredVersion> = Vec::new();
+                            let mut expired: Vec<MigrationExpiredVersion> = Vec::new();
                             // The key's history in all pools, read once for its versions.
-                            let history = Arc::new(tokio::sync::Mutex::new(migrationHistory::default()));
-                            for version in fivs.Versions.iter() {
-                                let stopFn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricRebalanceObject, poolIdx, &[bucket.clone(), version.Name.clone(), version.VersionID.clone()]);
+                            let history = Arc::new(tokio::sync::Mutex::new(MigrationHistory::default()));
+                            for version in fivs.versions.iter() {
+                                let stop_fn = RebalanceMetrics {}.log(&z.deps, REBALANCE_METRIC_REBALANCE_OBJECT, pool_idx, &[bucket.clone(), version.name.clone(), version.version_id.clone()]);
 
                                 // Skip transitioned objects for now. TBD
-                                if version.IsRemote() {
-                                    stopFn(version.Size, Some(&anyhow!("ILM Tiered version will be skipped for now")));
+                                if version.is_remote() {
+                                    stop_fn(version.size, Some(&anyhow!("ILM Tiered version will be skipped for now")));
                                     continue;
                                 }
 
                                 // Apply lifecycle rules on the objects that are expired.
-                                let action = filterLifecycle(bucket.clone(), version.Name.clone(), version.clone(), history.clone()).await;
-                                if action.Delete() {
-                                    if ilmDeletesVersionOnly(action) || action.DeleteAll() {
+                                let action = filter_lifecycle(bucket.clone(), version.name.clone(), version.clone(), history.clone()).await;
+                                if action.delete() {
+                                    if ilm_deletes_version_only(action) || action.delete_all() {
                                         candidates.push(version.clone());
-                                        expired.push(migrationExpiredVersion {
+                                        expired.push(MigrationExpiredVersion {
                                             version: version.clone(),
-                                            event: lifecycle::Event { Action: action, ..Default::default() },
-                                            lifecycleUpdatedAt: lifecycleUpdatedAt,
-                                            source: lcEventSrc_Rebal,
+                                            event: lifecycle::Event { action: action, ..Default::default() },
+                                            lifecycle_updated_at: lifecycle_updated_at,
+                                            source: LC_EVENT_SRC_REBAL,
                                             ..Default::default()
                                         });
                                     }
-                                    stopFn(version.Size, Some(&anyhow!("ILM expired object/version will be skipped")));
+                                    stop_fn(version.size, Some(&anyhow!("ILM expired object/version will be skipped")));
                                     continue;
                                 }
 
                                 // Preserve every marker: older versions may live in another pool.
-                                let mut versionID = version.VersionID.clone();
-                                if versionID.is_empty() {
-                                    versionID = nullVersionID.to_string();
+                                let mut version_id = version.version_id.clone();
+                                if version_id.is_empty() {
+                                    version_id = NULL_VERSION_ID.to_string();
                                 }
 
                                 let mut failure = false;
                                 let mut ignore = false;
-                                if version.Deleted {
-                                    let res = erasureServerPools::DeleteObject(&z, &ctx,
+                                if version.deleted {
+                                    let res = ErasureServerPools::delete_object(&z, &ctx,
                                         &bucket,
-                                        &version.Name,
+                                        &version.name,
                                         ObjectOptions {
-                                            Versioned: true,
-                                            VersionID: versionID.clone(),
-                                            MTime: version.ModTime,
-                                            DeleteReplication: version.ReplicationState.clone(),
-                                            SrcPoolIdx: poolIdx as i32,
-                                            DataMovement: true,
-                                            DeleteMarker: true, // make sure we create a delete marker
-                                            SkipRebalancing: true, // make sure we skip the decommissioned pool
-                                            NoAuditLog: true,
+                                            versioned: true,
+                                            version_id: version_id.clone(),
+                                            m_time: version.mod_time,
+                                            delete_replication: version.replication_state.clone(),
+                                            src_pool_idx: pool_idx as i32,
+                                            data_movement: true,
+                                            delete_marker: true, // make sure we create a delete marker
+                                            skip_rebalancing: true, // make sure we skip the decommissioned pool
+                                            no_audit_log: true,
                                             ..Default::default()
                                         }).await;
                                     let mut err: Option<Error> = res.err();
-                                    if err.as_ref().is_some_and(isDataMovementSuperseded) {
+                                    if err.as_ref().is_some_and(is_data_movement_superseded) {
                                         err = None;
                                     }
                                     // This can happen when rebalance stop races with ongoing rebalance workers.
@@ -202,67 +202,67 @@ impl erasureServerPools {
                                     if let Some(e) = &err {
                                         // This can happen when rebalance stop races with ongoing rebalance workers.
                                         // These rebalance failures can be ignored.
-                                        if isErrObjectNotFound(e) || isErrVersionNotFound(e) || isDataMovementOverWriteErr(e) {
-                                            stopFn(0, None);
+                                        if is_err_object_not_found(e) || is_err_version_not_found(e) || is_data_movement_over_write_err(e) {
+                                            stop_fn(0, None);
                                             continue;
                                         }
                                     }
-                                    stopFn(version.Size, err.as_ref());
-                                    rebalanceLogIf(&ctx, err.as_ref(), &[]);
+                                    stop_fn(version.size, err.as_ref());
+                                    rebalance_log_if(&ctx, err.as_ref(), &[]);
                                     failure = err.is_some();
                                     if !failure {
-                                        z.updatePoolStats(poolIdx, &bucket, version);
+                                        z.update_pool_stats(pool_idx, &bucket, version);
                                         candidates.push(version.clone());
                                     }
-                                    auditLogRebalance(&z.deps.rt, &ctx, "Rebalance:DeleteMarker", &bucket, &version.Name, &versionID, err.as_ref()).await;
+                                    audit_log_rebalance(&z.deps.rt, &ctx, "Rebalance:DeleteMarker", &bucket, &version.name, &version_id, err.as_ref()).await;
                                     continue;
                                 }
 
                                 for _ in 0..3 {
                                     // GetObjectReader.Close is called by rebalanceObject
-                                    let gr = set.GetObjectNInfo(&bucket,
-                                        &encodeDirObject(&version.Name),
+                                    let gr = set.get_object_n_info(&bucket,
+                                        &encode_dir_object(&version.name),
                                         None,
                                         &::http::HeaderMap::new(),
                                         ObjectOptions {
-                                            VersionID: versionID.clone(),
-                                            NoDecryption: true,
-                                            NoLock: true,
-                                            NoAuditLog: true,
+                                            version_id: version_id.clone(),
+                                            no_decryption: true,
+                                            no_lock: true,
+                                            no_audit_log: true,
                                             ..Default::default()
                                         }).await;
                                     let mut gr = match gr {
-                                        Err(e) if isErrObjectNotFound(&e) || isErrVersionNotFound(&e) => {
+                                        Err(e) if is_err_object_not_found(&e) || is_err_version_not_found(&e) => {
                                             // object deleted by the application, nothing to do here we move on.
                                             ignore = true;
-                                            stopFn(0, None);
+                                            stop_fn(0, None);
                                             break;
                                         }
                                         Err(e) => {
                                             failure = true;
-                                            rebalanceLogIf(&ctx, Some(&e), &[]);
-                                            stopFn(0, Some(&e));
+                                            rebalance_log_if(&ctx, Some(&e), &[]);
+                                            stop_fn(0, Some(&e));
                                             continue;
                                         }
                                         Ok(gr) => gr,
                                     };
 
-                                    if let Err(err) = z.rebalanceObject(&ctx, poolIdx, &bucket, &mut gr).await
-                                        && !isDataMovementSuperseded(&err) {
+                                    if let Err(err) = z.rebalance_object(&ctx, pool_idx, &bucket, &mut gr).await
+                                        && !is_data_movement_superseded(&err) {
                                             // This can happen when rebalance stop races with ongoing rebalance workers.
                                             // These rebalance failures can be ignored.
-                                            if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) || isDataMovementOverWriteErr(&err) {
+                                            if is_err_object_not_found(&err) || is_err_version_not_found(&err) || is_data_movement_over_write_err(&err) {
                                                 ignore = true;
-                                                stopFn(0, None);
+                                                stop_fn(0, None);
                                                 break;
                                             }
                                             failure = true;
-                                            rebalanceLogIf(&ctx, Some(&err), &[]);
-                                            stopFn(version.Size, Some(&err));
+                                            rebalance_log_if(&ctx, Some(&err), &[]);
+                                            stop_fn(version.size, Some(&err));
                                             continue;
                                         }
 
-                                    stopFn(version.Size, None);
+                                    stop_fn(version.size, None);
                                     failure = false;
                                     break;
                                 }
@@ -272,67 +272,67 @@ impl erasureServerPools {
                                 if failure {
                                     break; // break out on first error
                                 }
-                                z.updatePoolStats(poolIdx, &bucket, version);
+                                z.update_pool_stats(pool_idx, &bucket, version);
                                 candidates.push(version.clone());
                             }
 
                             // A skipped or failed sibling does not prevent retiring successful
                             // moves. Cleanup still rechecks each candidate and its destination.
                             if !candidates.is_empty() {
-                                let stopFn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricRebalanceRemoveObject, poolIdx, &[bucket.clone(), entry.name.clone()]);
-                                let res = z.removeMovedVersions(&ctx, &bucket, &entry.name, poolIdx, &candidates, &expired).await;
+                                let stop_fn = RebalanceMetrics {}.log(&z.deps, REBALANCE_METRIC_REBALANCE_REMOVE_OBJECT, pool_idx, &[bucket.clone(), entry.name.clone()]);
+                                let res = z.remove_moved_versions(&ctx, &bucket, &entry.name, pool_idx, &candidates, &expired).await;
                                 let err = res.err();
-                                stopFn(0, err.as_ref());
-                                auditLogRebalance(&z.deps.rt, &ctx, "Rebalance:DeleteObject", &bucket, &entry.name, "", err.as_ref()).await;
+                                stop_fn(0, err.as_ref());
+                                audit_log_rebalance(&z.deps.rt, &ctx, "Rebalance:DeleteObject", &bucket, &entry.name, "", err.as_ref()).await;
                                 if err.is_some() {
-                                    rebalanceLogIf(&ctx, err.as_ref(), &[]);
+                                    rebalance_log_if(&ctx, err.as_ref(), &[]);
                                 }
                             }
                         }).await;
-                        wk.Give();
+                        wk.give();
                     }
                 })
             };
 
-            wk.Take().await;
+            wk.take().await;
             {
-                let (wk, set, ctx, bucket, rebalanceEntry) = (wk.clone(), set.clone(), ctx.clone(), bucket.to_string(), rebalanceEntry.clone());
+                let (wk, set, ctx, bucket, rebalance_entry) = (wk.clone(), set.clone(), ctx.clone(), bucket.to_string(), rebalance_entry.clone());
                 tokio::spawn(async move {
                     // defer wk.Give()
                     let wk2 = wk.clone();
-                    let wkTake = wk.clone();
-                    let cb: Arc<dyn Fn(metaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync> = Arc::new(move |entry: metaCacheEntry| {
+                    let wk_take = wk.clone();
+                    let cb: Arc<dyn Fn(MetaCacheEntry) -> futures::future::BoxFuture<'static, ()> + Send + Sync> = Arc::new(move |entry: MetaCacheEntry| {
                         // wk.Take(); go rebalanceEntry(entry)
-                        let wkTake = wkTake.clone();
-                        let rebalanceEntry = rebalanceEntry.clone();
+                        let wk_take = wk_take.clone();
+                        let rebalance_entry = rebalance_entry.clone();
                         Box::pin(async move {
-                            wkTake.Take().await;
+                            wk_take.take().await;
                             tokio::spawn(async move {
-                                rebalanceEntry(entry).await;
+                                rebalance_entry(entry).await;
                             });
                         })
                     });
-                    let err = set.listObjectsToRebalance(&ctx, &bucket, cb).await;
+                    let err = set.list_objects_to_rebalance(&ctx, &bucket, cb).await;
                     match err {
                         Ok(()) => {
-                            wk2.Give();
+                            wk2.give();
                             return;
                         }
                         Err(err) if s3lite_ctx::is_canceled(&err) => {
-                            wk2.Give();
+                            wk2.give();
                             return;
                         }
                         Err(err) => {
-                            let setN = units::ordinal(setIdx + 1);
-                            rebalanceLogIf(&ctx, Some(&anyhow!("listing objects from {setN} set failed with {err}")), &[&format!("rebalance-listing-failed{setN}")]);
+                            let set_n = units::ordinal(set_idx + 1);
+                            rebalance_log_if(&ctx, Some(&anyhow!("listing objects from {set_n} set failed with {err}")), &[&format!("rebalance-listing-failed{set_n}")]);
                         }
                     }
-                    wk2.Give();
+                    wk2.give();
                 });
             }
         }
 
-        wk.Wait().await;
+        wk.wait().await;
         if ctx.is_cancelled() {
             return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
         }
@@ -341,7 +341,7 @@ impl erasureServerPools {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct rebalSaveOpts(pub u8);
+pub struct RebalSaveOpts(pub u8);
 
-pub(crate) const rebalSaveStats: rebalSaveOpts = rebalSaveOpts(0);
-pub const rebalSaveStoppedAt: rebalSaveOpts = rebalSaveOpts(1);
+pub(crate) const REBAL_SAVE_STATS: RebalSaveOpts = RebalSaveOpts(0);
+pub const REBAL_SAVE_STOPPED_AT: RebalSaveOpts = RebalSaveOpts(1);

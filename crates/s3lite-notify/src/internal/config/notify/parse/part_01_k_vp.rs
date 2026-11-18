@@ -17,39 +17,39 @@ use super::*;
 // TODO(port): github.com/rabbitmq/amqp091-go import (used by GetNotifyAMQP below)
 
 // Local shorthand for the Go composite literal `config.KV{Key: k, Value: v}`.
-pub(super) fn KVp(Key: &str, Value: &str) -> KV {
+pub(super) fn k_vp(key: &str, value: &str) -> KV {
     KV {
-        Key: Key.to_string(),
-        Value: Value.to_string(),
+        key: key.to_string(),
+        value: value.to_string(),
         ..Default::default()
     }
 }
 
 // Local shorthand for `config.KV{Key: k, Value: v, HiddenIfEmpty: true}`.
-pub(super) fn KVh(Key: &str, Value: &str) -> KV {
+pub(super) fn k_vh(key: &str, value: &str) -> KV {
     KV {
-        Key: Key.to_string(),
-        Value: Value.to_string(),
-        HiddenIfEmpty: true,
+        key: key.to_string(),
+        value: value.to_string(),
+        hidden_if_empty: true,
         ..Default::default()
     }
 }
 
 // TODO(port): Go reads `transport.TLSClientConfig.RootCAs` (*x509.CertPool); reqwest::Client does not expose it.
-pub(super) fn transportRootCAs(_transport: &Option<reqwest::Client>) -> Option<Vec<u8>> {
+pub(super) fn transport_root_c_as(_transport: &Option<reqwest::Client>) -> Option<Vec<u8>> {
     None
 }
 
-pub(crate) const formatNamespace: &str = "namespace";
+pub(crate) const FORMAT_NAMESPACE: &str = "namespace";
 
-pub const logSubsys: &str = "notify";
+pub const LOG_SUBSYS: &str = "notify";
 
-pub fn logOnceIf(ctx: &Ctx, err: Option<&Error>, id: &str, errKind: &[&str]) {
-    logger::LogOnceIf(ctx, logSubsys, err, id, errKind);
+pub fn log_once_if(ctx: &Ctx, err: Option<&Error>, id: &str, err_kind: &[&str]) {
+    logger::log_once_if(ctx, LOG_SUBSYS, err, id, err_kind);
 }
 
 // ErrTargetsOffline - Indicates single/multiple target failures.
-pub(crate) fn ErrTargetsOffline() -> Error {
+pub(crate) fn err_targets_offline() -> Error {
     anyhow!("one or more targets are offline. Check the server info of the admin API for the offline targets")
 }
 
@@ -66,52 +66,52 @@ impl<'a> TargetEnv<'a> {
     }
 
     // The environment variable name of a setting, suffixed with the target id unless it is the default one.
-    fn envName(&self, envBase: &str) -> String {
-        if self.id == config::Default {
-            envBase.to_string()
+    fn env_name(&self, env_base: &str) -> String {
+        if self.id == config::DEFAULT {
+            env_base.to_string()
         } else {
-            envBase.to_string() + config::Default + self.id
+            env_base.to_string() + config::DEFAULT + self.id
         }
     }
 
-    pub(super) fn get(&self, envBase: &str, key: &str) -> String {
-        self.orEnv(envBase, &self.kv.Get(key))
+    pub(super) fn get(&self, env_base: &str, key: &str) -> String {
+        self.or_env(env_base, &self.kv.get_value(key))
     }
 
     // The raw config value of a key (no environment override).
     pub(super) fn raw(&self, key: &str) -> String {
-        self.kv.Get(key)
+        self.kv.get_value(key)
     }
 
     // `value` unless the environment variable of the setting is set.
-    pub(super) fn orEnv(&self, envBase: &str, value: &str) -> String {
-        env::Get(&self.envName(envBase), value)
+    pub(super) fn or_env(&self, env_base: &str, value: &str) -> String {
+        env::get_value(&self.env_name(env_base), value)
     }
 
-    pub(super) fn isOn(&self, envBase: &str, key: &str) -> bool {
-        self.get(envBase, key) == config::EnableOn
+    pub(super) fn is_on(&self, env_base: &str, key: &str) -> bool {
+        self.get(env_base, key) == config::ENABLE_ON
     }
 
-    pub(super) fn parse<T>(&self, envBase: &str, key: &str) -> Result<T>
+    pub(super) fn parse<T>(&self, env_base: &str, key: &str) -> Result<T>
     where
         T: std::str::FromStr,
         T::Err: std::error::Error + Send + Sync + 'static,
     {
-        Ok(self.get(envBase, key).parse::<T>()?)
+        Ok(self.get(env_base, key).parse::<T>()?)
     }
 }
 
 // Merges the config with the environment and builds the args of every enabled target of one kind.
-pub(super) fn collectTargets<A>(
+pub(super) fn collect_targets<A>(
     kvs: &HashMap<String, KVS>,
-    envEnable: &str,
+    env_enable: &str,
     defaults: &KVS,
     build: impl Fn(&TargetEnv) -> Result<A>,
 ) -> Result<HashMap<String, A>> {
     let mut targets: HashMap<String, A> = HashMap::new();
-    for (k, kv) in config::Merge(kvs, envEnable, defaults) {
+    for (k, kv) in config::merge(kvs, env_enable, defaults) {
         let entry = TargetEnv::new(&k, &kv);
-        if !config::ParseBool(&entry.get(envEnable, config::Enable))? {
+        if !config::parse_bool(&entry.get(env_enable, config::ENABLE))? {
             continue;
         }
         let args = build(&entry)?;
@@ -122,55 +122,55 @@ pub(super) fn collectTargets<A>(
 
 // TestSubSysNotificationTargets - tests notification targets of given subsystem
 // `ctxTargets` stands for the `config::TargetsFromConfig` context value; None if absent.
-pub async fn TestSubSysNotificationTargets(
+pub async fn test_sub_sys_notification_targets(
     ctx: &CancellationToken,
-    ctxTargets: Option<HashMap<String, bool>>,
+    ctx_targets: Option<HashMap<String, bool>>,
     cfg: &config::Config,
-    subSys: &str,
+    sub_sys: &str,
     transport: Option<reqwest::Client>,
 ) -> Result<()> {
-    checkValidNotificationKeysForSubSys(subSys, cfg.sub(subSys))?;
+    check_valid_notification_keys_for_sub_sys(sub_sys, cfg.sub(sub_sys))?;
 
-    let targetList = fetchSubSysTargets(ctx, cfg, subSys, transport).await?;
+    let target_list = fetch_sub_sys_targets(ctx, cfg, sub_sys, transport).await?;
 
-    let tgts = ctxTargets.unwrap_or_default();
+    let tgts = ctx_targets.unwrap_or_default();
     // for _, target := range targetList { defer target.Close() } -- run after the checks below
-    let res = targetList
+    let res = target_list
         .iter()
-        .try_for_each(|target| checkTargetState(target, tgts.get(&target.ID().ID).copied().unwrap_or(false)));
+        .try_for_each(|target| check_target_state(target, tgts.get(&target.id().id).copied().unwrap_or(false)));
 
-    for target in targetList.iter() {
-        let _ = target.Close();
+    for target in target_list.iter() {
+        let _ = target.close();
     }
 
     res
 }
 
 // Calls IsActive (which also initializes the target); a target that must be online fails the check when it is not.
-fn checkTargetState(target: &Arc<dyn event::Target>, mustBeOnline: bool) -> Result<()> {
-    let active = target.IsActive();
-    if !mustBeOnline {
+fn check_target_state(target: &Arc<dyn event::Target>, must_be_online: bool) -> Result<()> {
+    let active = target.is_active();
+    if !must_be_online {
         return Ok(());
     }
     let err = match active {
         Ok(true) => return Ok(()),
-        Ok(false) => ErrTargetsOffline(),
+        Ok(false) => err_targets_offline(),
         Err(e) => e,
     };
-    Err(anyhow!("error ({}): {}", target.ID(), err))
+    Err(anyhow!("error ({}): {}", target.id(), err))
 }
 
 type DynTarget = Arc<dyn event::Target>;
 
 // Instantiates the enabled targets of one kind; `make` builds one target from its id and args.
-fn collectEnabled<A>(
+fn collect_enabled<A>(
     parsed: HashMap<String, A>,
-    isEnabled: impl Fn(&A) -> bool,
+    is_enabled: impl Fn(&A) -> bool,
     make: impl Fn(&str, A) -> Result<DynTarget>,
 ) -> Result<Vec<DynTarget>> {
     let mut targets: Vec<DynTarget> = Vec::new();
     for (id, args) in parsed {
-        if isEnabled(&args) {
+        if is_enabled(&args) {
             targets.push(make(&id, args)?);
         }
     }
@@ -178,11 +178,11 @@ fn collectEnabled<A>(
 }
 
 // Defines `$name(id, args)`: the target constructor when the cargo feature is on, the "disabled" error otherwise.
-macro_rules! targetFactory {
+macro_rules! target_factory {
     ($name:ident, $feature:literal, $args:ty, $ctor:ident) => {
         #[cfg(feature = $feature)]
         fn $name(id: &str, args: $args) -> Result<DynTarget> {
-            Ok(target::$ctor(id, args, Arc::new(logOnceIf))?)
+            Ok(target::$ctor(id, args, Arc::new(log_once_if))?)
         }
         #[cfg(not(feature = $feature))]
         fn $name(id: &str, _args: $args) -> Result<DynTarget> {
@@ -190,57 +190,57 @@ macro_rules! targetFactory {
         }
     };
 }
-targetFactory!(newAMQPTarget, "amqp", target::AMQPArgs, NewAMQPTarget);
-targetFactory!(newElasticsearchTarget, "elasticsearch", target::ElasticsearchArgs, NewElasticsearchTarget);
-targetFactory!(newKafkaTarget, "kafka", target::KafkaArgs, NewKafkaTarget);
-targetFactory!(newMQTTTarget, "mqtt", target::MQTTArgs, NewMQTTTarget);
-targetFactory!(newMySQLTarget, "mysql", target::MySQLArgs, NewMySQLTarget);
-targetFactory!(newNATSTarget, "nats", target::NATSArgs, NewNATSTarget);
-targetFactory!(newNSQTarget, "nsq", target::NSQArgs, NewNSQTarget);
-targetFactory!(newPostgreSQLTarget, "postgres", target::PostgreSQLArgs, NewPostgreSQLTarget);
-targetFactory!(newRedisTarget, "redis", target::RedisArgs, NewRedisTarget);
+target_factory!(new_amqp_target, "amqp", target::AMQPArgs, new_amqp_target);
+target_factory!(new_elasticsearch_target, "elasticsearch", target::ElasticsearchArgs, new_elasticsearch_target);
+target_factory!(new_kafka_target, "kafka", target::KafkaArgs, new_kafka_target);
+target_factory!(new_mqtt_target, "mqtt", target::MQTTArgs, new_mqtt_target);
+target_factory!(new_my_sql_target, "mysql", target::MySQLArgs, new_my_sql_target);
+target_factory!(new_nats_target, "nats", target::NATSArgs, new_nats_target);
+target_factory!(new_nsq_target, "nsq", target::NSQArgs, new_nsq_target);
+target_factory!(new_postgre_sql_target, "postgres", target::PostgreSQLArgs, new_postgre_sql_target);
+target_factory!(new_redis_target, "redis", target::RedisArgs, new_redis_target);
 
-pub async fn fetchSubSysTargets(
+pub async fn fetch_sub_sys_targets(
     ctx: &CancellationToken,
     cfg: &config::Config,
-    subSys: &str,
+    sub_sys: &str,
     transport: Option<reqwest::Client>,
 ) -> Result<Vec<Arc<dyn event::Target>>> {
-    checkValidNotificationKeysForSubSys(subSys, cfg.sub(subSys))?;
-    let sub = cfg.sub(subSys);
-    let rootCAs = transportRootCAs(&transport);
+    check_valid_notification_keys_for_sub_sys(sub_sys, cfg.sub(sub_sys))?;
+    let sub = cfg.sub(sub_sys);
+    let root_c_as = transport_root_c_as(&transport);
 
-    match subSys {
-        config::NotifyAMQPSubSys => collectEnabled(GetNotifyAMQP(sub)?, |a| a.Enable, newAMQPTarget),
-        config::NotifyESSubSys => collectEnabled(GetNotifyES(sub, transport)?, |a| a.Enable, newElasticsearchTarget),
-        config::NotifyKafkaSubSys => collectEnabled(GetNotifyKafka(sub)?, |a| a.Enable, |id, mut a| {
-            a.TLS.RootCAs = rootCAs.clone();
-            newKafkaTarget(id, a)
+    match sub_sys {
+        config::NOTIFY_AMQP_SUB_SYS => collect_enabled(get_notify_amqp(sub)?, |a| a.enable, new_amqp_target),
+        config::NOTIFY_ES_SUB_SYS => collect_enabled(get_notify_es(sub, transport)?, |a| a.enable, new_elasticsearch_target),
+        config::NOTIFY_KAFKA_SUB_SYS => collect_enabled(get_notify_kafka(sub)?, |a| a.enable, |id, mut a| {
+            a.tls.root_c_as = root_c_as.clone();
+            new_kafka_target(id, a)
         }),
-        config::NotifyMQTTSubSys => collectEnabled(GetNotifyMQTT(sub, rootCAs.clone())?, |a| a.Enable, |id, mut a| {
-            a.RootCAs = rootCAs.clone();
-            newMQTTTarget(id, a)
+        config::NOTIFY_MQTT_SUB_SYS => collect_enabled(get_notify_mqtt(sub, root_c_as.clone())?, |a| a.enable, |id, mut a| {
+            a.root_c_as = root_c_as.clone();
+            new_mqtt_target(id, a)
         }),
-        config::NotifyMySQLSubSys => collectEnabled(GetNotifyMySQL(sub)?, |a| a.Enable, newMySQLTarget),
-        _ => fetchStoreTargets(ctx, sub, subSys, transport, rootCAs),
+        config::NOTIFY_MY_SQL_SUB_SYS => collect_enabled(get_notify_my_sql(sub)?, |a| a.enable, new_my_sql_target),
+        _ => fetch_store_targets(ctx, sub, sub_sys, transport, root_c_as),
     }
 }
 
 // The sub-systems of the second half of `fetchSubSysTargets`; an unknown sub-system has no targets.
-fn fetchStoreTargets(
+fn fetch_store_targets(
     ctx: &CancellationToken,
     sub: &HashMap<String, KVS>,
-    subSys: &str,
+    sub_sys: &str,
     transport: Option<reqwest::Client>,
-    rootCAs: Option<Vec<u8>>,
+    root_c_as: Option<Vec<u8>>,
 ) -> Result<Vec<Arc<dyn event::Target>>> {
-    match subSys {
-        config::NotifyNATSSubSys => collectEnabled(GetNotifyNATS(sub, rootCAs)?, |a| a.Enable, newNATSTarget),
-        config::NotifyNSQSubSys => collectEnabled(GetNotifyNSQ(sub)?, |a| a.Enable, newNSQTarget),
-        config::NotifyPostgresSubSys => collectEnabled(GetNotifyPostgres(sub)?, |a| a.Enable, newPostgreSQLTarget),
-        config::NotifyRedisSubSys => collectEnabled(GetNotifyRedis(sub)?, |a| a.Enable, newRedisTarget),
-        config::NotifyWebhookSubSys => collectEnabled(GetNotifyWebhook(sub, transport.clone())?, |a| a.Enable, |id, a| {
-            Ok(target::NewWebhookTarget(ctx.clone(), id, a, Arc::new(logOnceIf), transport.clone().map(Arc::new))?)
+    match sub_sys {
+        config::NOTIFY_NATS_SUB_SYS => collect_enabled(get_notify_nats(sub, root_c_as)?, |a| a.enable, new_nats_target),
+        config::NOTIFY_NSQ_SUB_SYS => collect_enabled(get_notify_nsq(sub)?, |a| a.enable, new_nsq_target),
+        config::NOTIFY_POSTGRES_SUB_SYS => collect_enabled(get_notify_postgres(sub)?, |a| a.enable, new_postgre_sql_target),
+        config::NOTIFY_REDIS_SUB_SYS => collect_enabled(get_notify_redis(sub)?, |a| a.enable, new_redis_target),
+        config::NOTIFY_WEBHOOK_SUB_SYS => collect_enabled(get_notify_webhook(sub, transport.clone())?, |a| a.enable, |id, a| {
+            Ok(target::new_webhook_target(ctx.clone(), id, a, Arc::new(log_once_if), transport.clone().map(Arc::new))?)
         }),
         _ => Ok(Vec::new()),
     }
@@ -255,34 +255,34 @@ fn fetchStoreTargets(
 // nil. That is the long-standing behavior and is kept deliberately; changing
 // it to skip only the broken sub-system would silently degrade a config that
 // operators currently expect to fail loudly.
-pub async fn FetchEnabledTargets(
+pub async fn fetch_enabled_targets(
     ctx: &CancellationToken,
     cfg: &config::Config,
     transport: Option<reqwest::Client>,
 ) -> Result<Arc<event::TargetList>> {
-    let targetList = event::NewTargetList(&s3lite_ctx::Ctx::from(ctx));
-    for subSys in config::NotifySubSystems.ToSlice() {
-        let targets = fetchSubSysTargets(ctx, cfg, &subSys, transport.clone()).await?;
+    let target_list = event::new_target_list(&s3lite_ctx::Ctx::from(ctx));
+    for sub_sys in config::NOTIFY_SUB_SYSTEMS.to_slice() {
+        let targets = fetch_sub_sys_targets(ctx, cfg, &sub_sys, transport.clone()).await?;
         for t in targets {
-            targetList.Add(vec![t])?;
+            target_list.add_entry(vec![t])?;
         }
     }
-    Ok(targetList)
+    Ok(target_list)
 }
 
 // DefaultNotificationKVS - default notification list of kvs.
-pub static DefaultNotificationKVS: LazyLock<HashMap<String, KVS>> = LazyLock::new(|| {
+pub static DEFAULT_NOTIFICATION_KVS: LazyLock<HashMap<String, KVS>> = LazyLock::new(|| {
     let mut m = HashMap::new();
-    m.insert(config::NotifyAMQPSubSys.to_string(), DefaultAMQPKVS.clone());
-    m.insert(config::NotifyKafkaSubSys.to_string(), DefaultKafkaKVS.clone());
-    m.insert(config::NotifyMQTTSubSys.to_string(), DefaultMQTTKVS.clone());
-    m.insert(config::NotifyMySQLSubSys.to_string(), DefaultMySQLKVS.clone());
-    m.insert(config::NotifyNATSSubSys.to_string(), DefaultNATSKVS.clone());
-    m.insert(config::NotifyNSQSubSys.to_string(), DefaultNSQKVS.clone());
-    m.insert(config::NotifyPostgresSubSys.to_string(), DefaultPostgresKVS.clone());
-    m.insert(config::NotifyRedisSubSys.to_string(), DefaultRedisKVS.clone());
-    m.insert(config::NotifyWebhookSubSys.to_string(), DefaultWebhookKVS.clone());
-    m.insert(config::NotifyESSubSys.to_string(), DefaultESKVS.clone());
+    m.insert(config::NOTIFY_AMQP_SUB_SYS.to_string(), DEFAULT_AMQPKVS.clone());
+    m.insert(config::NOTIFY_KAFKA_SUB_SYS.to_string(), DEFAULT_KAFKA_KVS.clone());
+    m.insert(config::NOTIFY_MQTT_SUB_SYS.to_string(), DEFAULT_MQTTKVS.clone());
+    m.insert(config::NOTIFY_MY_SQL_SUB_SYS.to_string(), DEFAULT_MY_SQLKVS.clone());
+    m.insert(config::NOTIFY_NATS_SUB_SYS.to_string(), DEFAULT_NATSKVS.clone());
+    m.insert(config::NOTIFY_NSQ_SUB_SYS.to_string(), DEFAULT_NSQKVS.clone());
+    m.insert(config::NOTIFY_POSTGRES_SUB_SYS.to_string(), DEFAULT_POSTGRES_KVS.clone());
+    m.insert(config::NOTIFY_REDIS_SUB_SYS.to_string(), DEFAULT_REDIS_KVS.clone());
+    m.insert(config::NOTIFY_WEBHOOK_SUB_SYS.to_string(), DEFAULT_WEBHOOK_KVS.clone());
+    m.insert(config::NOTIFY_ES_SUB_SYS.to_string(), DEFAULT_ESKVS.clone());
     m
 });
 
@@ -299,50 +299,50 @@ pub static DefaultNotificationKVS: LazyLock<HashMap<String, KVS>> = LazyLock::ne
 // config.Config.CheckValidKeys takes deprecatedKeys with the opposite meaning:
 // it subtracts them from the valid set, making them rejected. Switching this
 // call to the method form would therefore invert the tolerance into a ban.
-pub const legacyNATSUserCredentialsKey: &str = "S3LITE_NOTIFY_NATS_USER_CREDENTIALS";
+pub const LEGACY_NATS_USER_CREDENTIALS_KEY: &str = "S3LITE_NOTIFY_NATS_USER_CREDENTIALS";
 
-pub fn checkValidNotificationKeysForSubSys(subSys: &str, tgt: &HashMap<String, KVS>) -> Result<()> {
-    let Some(validKVS) = DefaultNotificationKVS.get(subSys) else { return Ok(()) };
-    let mut deprecatedKeys: Vec<&str> = Vec::new();
-    if subSys == config::NotifyNATSSubSys {
-        deprecatedKeys = vec![legacyNATSUserCredentialsKey];
+pub fn check_valid_notification_keys_for_sub_sys(sub_sys: &str, tgt: &HashMap<String, KVS>) -> Result<()> {
+    let Some(valid_kvs) = DEFAULT_NOTIFICATION_KVS.get(sub_sys) else { return Ok(()) };
+    let mut deprecated_keys: Vec<&str> = Vec::new();
+    if sub_sys == config::NOTIFY_NATS_SUB_SYS {
+        deprecated_keys = vec![LEGACY_NATS_USER_CREDENTIALS_KEY];
     }
     for (tname, kv) in tgt.iter() {
-        let mut subSysTarget = subSys.to_string();
-        if tname != config::Default {
-            subSysTarget = subSys.to_string() + config::SubSystemSeparator + tname;
+        let mut sub_sys_target = sub_sys.to_string();
+        if tname != config::DEFAULT {
+            sub_sys_target = sub_sys.to_string() + config::SUB_SYSTEM_SEPARATOR + tname;
         }
-        let (v, ok) = kv.Lookup(config::Enable);
+        let (v, ok) = kv.lookup(config::ENABLE);
         if ok
-            && v == config::EnableOn {
-                config::CheckValidKeys(&subSysTarget, kv, validKVS, &deprecatedKeys)?;
+            && v == config::ENABLE_ON {
+                config::check_valid_keys(&sub_sys_target, kv, valid_kvs, &deprecated_keys)?;
             }
     }
     Ok(())
 }
 
 // DefaultKafkaKVS - default KV for kafka target
-pub(crate) static DefaultKafkaKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DEFAULT_KAFKA_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::KafkaTopic, ""),
-        KVp(target::KafkaBrokers, ""),
-        KVp(target::KafkaSASLUsername, ""),
-        KVp(target::KafkaSASLPassword, ""),
-        KVp(target::KafkaSASLMechanism, "plain"),
-        KVp(target::KafkaClientTLSCert, ""),
-        KVp(target::KafkaClientTLSKey, ""),
-        KVp(target::KafkaTLSClientAuth, "0"),
-        KVp(target::KafkaSASL, config::EnableOff),
-        KVp(target::KafkaTLS, config::EnableOff),
-        KVp(target::KafkaTLSSkipVerify, config::EnableOff),
-        KVp(target::KafkaQueueLimit, "0"),
-        KVp(target::KafkaQueueDir, ""),
-        KVp(target::KafkaVersion, ""),
-        KVp(target::KafkaBatchSize, "0"),
-        KVp(target::KafkaBatchCommitTimeout, "0s"),
-        KVp(target::KafkaCompressionCodec, ""),
-        KVp(target::KafkaCompressionLevel, ""),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::KAFKA_TOPIC, ""),
+        k_vp(target::KAFKA_BROKERS, ""),
+        k_vp(target::KAFKA_SASL_USERNAME, ""),
+        k_vp(target::KAFKA_SASL_PASSWORD, ""),
+        k_vp(target::KAFKA_SASL_MECHANISM, "plain"),
+        k_vp(target::KAFKA_CLIENT_TLS_CERT, ""),
+        k_vp(target::KAFKA_CLIENT_TLS_KEY, ""),
+        k_vp(target::KAFKA_TLS_CLIENT_AUTH, "0"),
+        k_vp(target::KAFKA_SASL, config::ENABLE_OFF),
+        k_vp(target::KAFKA_TLS, config::ENABLE_OFF),
+        k_vp(target::KAFKA_TLS_SKIP_VERIFY, config::ENABLE_OFF),
+        k_vp(target::KAFKA_QUEUE_LIMIT, "0"),
+        k_vp(target::KAFKA_QUEUE_DIR, ""),
+        k_vp(target::KAFKA_VERSION, ""),
+        k_vp(target::KAFKA_BATCH_SIZE, "0"),
+        k_vp(target::KAFKA_BATCH_COMMIT_TIMEOUT, "0s"),
+        k_vp(target::KAFKA_COMPRESSION_CODEC, ""),
+        k_vp(target::KAFKA_COMPRESSION_LEVEL, ""),
     ])
 });
 
@@ -351,12 +351,12 @@ pub(crate) static DefaultKafkaKVS: LazyLock<KVS> = LazyLock::new(|| {
 macro_rules! impl_event_target {
     ($($t:ty),* $(,)?) => {$(
         impl event::Target for $t {
-            fn ID(&self) -> event::TargetID { <$t>::ID(self) }
-            fn IsActive(&self) -> Result<bool> { <$t>::IsActive(self) }
-            fn Save(&self, e: event::Event) -> Result<()> { <$t>::Save(self, e) }
-            fn SendFromStore(&self, key: crate::internal::store::Key) -> Result<()> { <$t>::SendFromStore(self, key) }
-            fn Close(&self) -> Result<()> { <$t>::Close(self) }
-            fn Store(&self) -> Option<&dyn crate::internal::store::Store<event::Event>> { <$t>::Store(self) }
+            fn id(&self) -> event::TargetID { <$t>::id(self) }
+            fn is_active(&self) -> Result<bool> { <$t>::is_active(self) }
+            fn save(&self, e: event::Event) -> Result<()> { <$t>::save(self, e) }
+            fn send_from_store(&self, key: crate::internal::store::Key) -> Result<()> { <$t>::send_from_store(self, key) }
+            fn close(&self) -> Result<()> { <$t>::close(self) }
+            fn store(&self) -> Option<&dyn crate::internal::store::Store<event::Event>> { <$t>::store(self) }
         }
     )*};
 }

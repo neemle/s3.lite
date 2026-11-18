@@ -24,19 +24,19 @@ pub struct AuditCall<'a> {
 }
 
 // SetAuditEntry sets Audit info in the context.
-pub fn SetAuditEntry(ctx: &Ctx, audit: Arc<audit::Entry>) -> Ctx {
+pub fn set_audit_entry(ctx: &Ctx, audit: Arc<audit::Entry>) -> Ctx {
     ctx.with_value(audit)
 }
 
 // GetAuditEntry returns Audit entry if set.
-pub fn GetAuditEntry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
+pub fn get_audit_entry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
     if let Some(r) = ctx.value::<Arc<audit::Entry>>() {
         return Some(r);
     }
     let r = audit::Entry {
-        Version: internalAudit::Version.to_string(),
-        DeploymentID: DeploymentID(),
-        Time: Timestamp::now(),
+        version: internalAudit::VERSION.to_string(),
+        deployment_id: deployment_id(),
+        time: Timestamp::now(),
         ..Default::default()
     };
     Some(Arc::new(r))
@@ -44,14 +44,14 @@ pub fn GetAuditEntry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
 
 // AuditLogWith - logs audit logs to all audit targets. `call` is the request with its response; without it the entry of
 // the context is sent. `response` carries the response statistics (the status, sizes and timings of the reply).
-pub fn AuditLogWith(
+pub fn audit_log_with(
     ctx: &Ctx,
     call: Option<&AuditCall<'_>>,
     claims: (HashMap<String, serde_json::Value>, &[&str]),
     response: Option<ResponseInfo>,
 ) {
-    let auditTgts = AuditTargets();
-    if auditTgts.is_empty() {
+    let audit_tgts = audit_targets();
+    if audit_tgts.is_empty() {
         return;
     }
 
@@ -60,16 +60,16 @@ pub fn AuditLogWith(
             let Some(entry) = incoming_entry(ctx, call, claims, response) else { return };
             entry
         }
-        None => GetAuditEntry(ctx).map(|e| (*e).clone()).unwrap_or_default(),
+        None => get_audit_entry(ctx).map(|e| (*e).clone()).unwrap_or_default(),
     };
 
     // Send audit logs only to http targets.
-    for t in auditTgts.iter() {
-        if let Err(err) = t.Send(ctx, &entry) {
-            LogOnceIf(
+    for t in audit_tgts.iter() {
+        if let Err(err) = t.deliver_entry(ctx, &entry) {
+            log_once_if(
                 ctx,
                 "logging",
-                Some(&anyhow!("Unable to send audit event(s) to the target `{}`: {}", t.String(), err)),
+                Some(&anyhow!("Unable to send audit event(s) to the target `{}`: {}", t.string(), err)),
                 "send-audit-event-failure",
                 &[],
             );
@@ -81,57 +81,57 @@ pub fn AuditLogWith(
 fn incoming_entry(
     ctx: &Ctx,
     call: &AuditCall<'_>,
-    (reqClaims, filterKeys): (HashMap<String, serde_json::Value>, &[&str]),
+    (req_claims, filter_keys): (HashMap<String, serde_json::Value>, &[&str]),
     response: Option<ResponseInfo>,
 ) -> Option<audit::Entry> {
-    let reqInfo = GetReqInfo(ctx)?;
-    let mut entry = internalAudit::ToEntry(call, reqClaims, &DeploymentID());
+    let req_info = get_req_info(ctx)?;
+    let mut entry = internalAudit::to_entry(call, req_claims, &deployment_id());
     // indicates all requests for this API call are inbound
-    entry.Trigger = "incoming".to_string();
-    for filterKey in filterKeys.iter() {
-        entry.ReqClaims.remove(*filterKey);
-        entry.ReqQuery.remove(*filterKey);
-        entry.ReqHeader.remove(*filterKey);
-        entry.RespHeader.remove(*filterKey);
+    entry.trigger = "incoming".to_string();
+    for filter_key in filter_keys.iter() {
+        entry.req_claims.remove(*filter_key);
+        entry.req_query.remove(*filter_key);
+        entry.req_header.remove(*filter_key);
+        entry.resp_header.remove(*filter_key);
     }
-    entry.AccessKey = reqInfo.Cred.read().AccessKey.clone();
-    entry.ParentUser = reqInfo.Cred.read().ParentUser.clone();
-    fill_api(&mut entry, &reqInfo, call.content_length, response);
-    entry.Tags = tags_of(&reqInfo);
+    entry.access_key = req_info.cred.read().access_key.clone();
+    entry.parent_user = req_info.cred.read().parent_user.clone();
+    fill_api(&mut entry, &req_info, call.content_length, response);
+    entry.tags = tags_of(&req_info);
     Some(entry)
 }
 
 // The `API` block of the entry: what was called and how the reply went.
-fn fill_api(entry: &mut audit::Entry, reqInfo: &ReqInfo, inputBytes: i64, response: Option<ResponseInfo>) {
-    entry.API.Name = reqInfo.API.clone();
-    entry.API.Bucket = reqInfo.BucketName.get();
-    entry.API.Object = reqInfo.ObjectName.get();
-    entry.API.Objects = reqInfo
-        .Objects
+fn fill_api(entry: &mut audit::Entry, req_info: &ReqInfo, input_bytes: i64, response: Option<ResponseInfo>) {
+    entry.api.name = req_info.api.clone();
+    entry.api.bucket = req_info.bucket_name.get();
+    entry.api.object = req_info.object_name.get();
+    entry.api.objects = req_info
+        .objects
         .iter()
-        .map(|ov| audit::ObjectVersion { ObjectName: ov.ObjectName.clone(), VersionID: ov.VersionID.clone() })
+        .map(|ov| audit::ObjectVersion { object_name: ov.object_name.clone(), version_id: ov.version_id.clone() })
         .collect();
-    entry.API.InputBytes = inputBytes;
-    entry.API.OutputBytes = -1; // -1: unknown output bytes
+    entry.api.input_bytes = input_bytes;
+    entry.api.output_bytes = -1; // -1: unknown output bytes
     let Some(rr) = response else { return };
-    entry.API.Status = status_text(rr.StatusCode).to_string();
-    entry.API.StatusCode = i32::from(rr.StatusCode) as _;
-    entry.API.OutputBytes = rr.OutputBytes;
-    entry.API.HeaderBytes = rr.HeaderBytes;
-    let timeToResponse = (Timestamp::now() - rr.StartTime).num_nanoseconds().unwrap_or(0);
-    entry.API.TimeToResponse = timeToResponse.to_string() + "ns";
-    entry.API.TimeToResponseInNS = timeToResponse.to_string();
+    entry.api.status = status_text(rr.status_code).to_string();
+    entry.api.status_code = i32::from(rr.status_code) as _;
+    entry.api.output_bytes = rr.output_bytes;
+    entry.api.header_bytes = rr.header_bytes;
+    let time_to_response = (Timestamp::now() - rr.start_time).num_nanoseconds().unwrap_or(0);
+    entry.api.time_to_response = time_to_response.to_string() + "ns";
+    entry.api.time_to_response_in_ns = time_to_response.to_string();
     // ignore cases for ttfb when its zero.
-    if !rr.TTFB.is_zero() {
-        entry.API.TimeToFirstByte = rr.TTFB.as_nanos().to_string() + "ns";
-        entry.API.TimeToFirstByteInNS = rr.TTFB.as_nanos().to_string();
+    if !rr.ttfb.is_zero() {
+        entry.api.time_to_first_byte = rr.ttfb.as_nanos().to_string() + "ns";
+        entry.api.time_to_first_byte_in_ns = rr.ttfb.as_nanos().to_string();
     }
 }
 
 // The tags of the request as the entry lists them. The read lock is held, so `reqInfo.GetTagsMap()` cannot be used.
-fn tags_of(reqInfo: &ReqInfo) -> HashMap<String, serde_json::Value> {
-    let tagsGuard = reqInfo.RLock(); // reqInfo.RLock(); defer reqInfo.RUnlock()
-    tagsGuard.iter().map(|t| (t.Key.clone(), serde_json::Value::String(t.Val.clone()))).collect()
+fn tags_of(req_info: &ReqInfo) -> HashMap<String, serde_json::Value> {
+    let tags_guard = req_info.r_lock(); // reqInfo.RLock(); defer reqInfo.RUnlock()
+    tags_guard.iter().map(|t| (t.key.clone(), serde_json::Value::String(t.val.clone()))).collect()
 }
 
 // Go's `http.StatusText`: the http crate's reasons, except for the three codes whose reason Go spells differently.

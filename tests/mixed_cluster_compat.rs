@@ -4,7 +4,7 @@ use s3lite_api::cmd::*;
 use s3lite_api::pkg::ellipses;
 
 fn expand(arg: &str) -> Vec<String> {
-    ellipses::FindEllipsesPatterns(arg).unwrap().Expand().into_iter().map(|l| l.join("")).collect()
+    ellipses::find_ellipses_patterns(arg).unwrap().expand().into_iter().map(|l| l.join("")).collect()
 }
 
 /// `http://node{1...2}/data{1...2}`: the LEFT-most pattern varies fastest (pkg ellipses.argExpander appends the
@@ -34,30 +34,30 @@ fn ellipses_expand_order_is_go_order() {
 fn bootstrap_declared_checksum_env() {
     let md5 = "0123456789abcdef0123456789ABCDEF";
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(bootstrapGoChecksumEnv, md5) };
-    assert_eq!(declaredBinaryChecksum().as_deref(), Some("0123456789abcdef0123456789abcdef"));
+    unsafe { std::env::set_var(BOOTSTRAP_GO_CHECKSUM_ENV, md5) };
+    assert_eq!(declared_binary_checksum().as_deref(), Some("0123456789abcdef0123456789abcdef"));
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(bootstrapGoChecksumEnv, "  ") };
-    assert_eq!(declaredBinaryChecksum(), None);
+    unsafe { std::env::set_var(BOOTSTRAP_GO_CHECKSUM_ENV, "  ") };
+    assert_eq!(declared_binary_checksum(), None);
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var(bootstrapGoChecksumEnv, "not-an-md5") };
-    assert_eq!(declaredBinaryChecksum(), None);
+    unsafe { std::env::set_var(BOOTSTRAP_GO_CHECKSUM_ENV, "not-an-md5") };
+    assert_eq!(declared_binary_checksum(), None);
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::remove_var(bootstrapGoChecksumEnv) };
-    assert_eq!(declaredBinaryChecksum(), None);
+    unsafe { std::env::remove_var(BOOTSTRAP_GO_CHECKSUM_ENV) };
+    assert_eq!(declared_binary_checksum(), None);
     // the variable must not be part of the compared environment: it is a node-local setting, listed in skipEnvs
-    assert!(skipEnvs.contains(bootstrapGoChecksumEnv));
+    assert!(SKIP_ENVS.contains(BOOTSTRAP_GO_CHECKSUM_ENV));
 }
 
 /// Go compares the checksum first, then the endpoint count, the command lines and the environment.
 #[test]
 fn bootstrap_diff_order_and_messages() {
-    let a = ServerSystemConfig { NEndpoints: 4, CmdLines: vec!["http://node{1...2}/data{1...2}".into()], SrvEnv: Default::default(), Checksum: "aa".into() };
+    let a = ServerSystemConfig { n_endpoints: 4, cmd_lines: vec!["http://node{1...2}/data{1...2}".into()], srv_env: Default::default(), checksum: "aa".into() };
     let mut b = a.clone();
-    assert!(a.Diff(&b).is_ok());
-    b.Checksum = "bb".into();
-    assert_eq!(a.Diff(&b).unwrap_err().to_string(), "Expected s3.lite binary checksum: aa, seen: bb");
-    b.Checksum = "aa".into();
-    b.NEndpoints = 3;
-    assert_eq!(a.Diff(&b).unwrap_err().to_string(), "Expected number of endpoints 4, seen 3");
+    assert!(a.diff(&b).is_ok());
+    b.checksum = "bb".into();
+    assert_eq!(a.diff(&b).unwrap_err().to_string(), "Expected s3.lite binary checksum: aa, seen: bb");
+    b.checksum = "aa".into();
+    b.n_endpoints = 3;
+    assert_eq!(a.diff(&b).unwrap_err().to_string(), "Expected number of endpoints 4, seen 3");
 }

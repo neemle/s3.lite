@@ -11,33 +11,33 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use super::*;
 
-pub(crate) async fn replicateObjectWithMultipart(cfg: &'static ConfigState, ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), objInfo: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
-    let mut uploadedParts: Vec<s3c::CompletePart> = Vec::new();
+pub(crate) async fn replicate_object_with_multipart(cfg: &'static ConfigState, ctx: &Ctx, c: &s3c::Core, bucket: &str, object: &str, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), obj_info: &ObjectInfo, mut opts: s3c::PutObjectOptions) -> Result<()> {
+    let mut uploaded_parts: Vec<s3c::CompletePart> = Vec::new();
     // new multipart must not set mtime as it may lead to erroneous cleanups at various intervals.
-    opts.Internal.SourceMTime = Timestamp::default(); // this value is saved properly in CompleteMultipartUpload()
-    let mut uploadID = String::new();
+    opts.internal.source_m_time = Timestamp::default(); // this value is saved properly in CompleteMultipartUpload()
+    let mut upload_id = String::new();
     let mut attempts = 1;
     let mut err: Option<Error> = None;
     while attempts <= 3 {
         let nctx = ctx.with_timeout(Duration::from_secs(60));
-        let res = c.NewMultipartUpload(&nctx, bucket, object, opts.clone()).await;
+        let res = c.new_multipart_upload(&nctx, bucket, object, opts.clone()).await;
         nctx.cancel();
         match res {
             Ok(id) => {
-                uploadID = id;
+                upload_id = id;
                 err = None;
                 break;
             }
             Err(e) => {
-                if s3c::ToErrorResponse(&e).Code == "PreconditionFailed" {
+                if s3c::to_error_response(&e).code == "PreconditionFailed" {
                     return Ok(());
                 }
                 err = Some(e);
             }
         }
         attempts += 1;
-        let jitterNanos = rand::RngExt::random_range(&mut rand::rng(), 0..1_000_000_000u64);
-        tokio::time::sleep(Duration::from_nanos(jitterNanos)).await;
+        let jitter_nanos = rand::RngExt::random_range(&mut rand::rng(), 0..1_000_000_000u64);
+        tokio::time::sleep(Duration::from_nanos(jitter_nanos)).await;
     }
     if let Some(err) = err {
         return Err(err);
@@ -45,74 +45,74 @@ pub(crate) async fn replicateObjectWithMultipart(cfg: &'static ConfigState, ctx:
 
     // TODO(port): Go `defer func(){ if err != nil { abort } }()` emulated by running the body in an async block.
     let res: Result<()> = async {
-        let isSSEC = crypto::SSEC.IsEncrypted(&objInfo.UserDefined);
+        let is_ssec = crypto::SSEC.is_encrypted(&obj_info.user_defined);
 
-        for partInfo in objInfo.Parts.iter() {
+        for part_info in obj_info.parts.iter() {
             let mut hr: hash::Reader;
-            if isSSEC {
-                hr = hash::NewReader(ctx, Box::new(PartReader::new(&mut *r, partInfo.Size)), partInfo.Size, "", "", partInfo.ActualSize)?;
+            if is_ssec {
+                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *r, part_info.size)), part_info.size, "", "", part_info.actual_size)?;
             } else {
-                hr = hash::NewReader(ctx, Box::new(PartReader::new(&mut *r, partInfo.ActualSize)), partInfo.ActualSize, "", "", partInfo.ActualSize)?;
+                hr = hash::new_reader(ctx, Box::new(PartReader::new(&mut *r, part_info.actual_size)), part_info.actual_size, "", "", part_info.actual_size)?;
             }
 
-            let mut cHeader = s3c::Header::default();
-            cHeader.Add(xhttp::SrvSourceReplicationRequest, "true");
-            if !isSSEC {
-                let (cs, _) = getCRCMeta(cfg, objInfo, partInfo.Number as i32, None).await;
+            let mut c_header = s3c::Header::default();
+            c_header.add_entry(xhttp::SRV_SOURCE_REPLICATION_REQUEST, "true");
+            if !is_ssec {
+                let (cs, _) = get_crc_meta(cfg, obj_info, part_info.number as i32, None).await;
                 for (k, v) in cs.iter() {
-                    cHeader.Add(k, v);
+                    c_header.add_entry(k, v);
                 }
             }
             let popts = s3c::PutObjectPartOptions {
-                SSE: opts.ServerSideEncryption.clone(),
-                CustomHeader: cHeader,
+                sse: opts.server_side_encryption.clone(),
+                custom_header: c_header,
                 ..Default::default()
             };
 
             let size: i64;
-            if isSSEC {
-                size = partInfo.Size;
+            if is_ssec {
+                size = part_info.size;
             } else {
-                size = partInfo.ActualSize;
+                size = part_info.actual_size;
             }
-            let pInfo = c.PutObjectPart(ctx, bucket, object, &uploadID, partInfo.Number as i32, &mut s3lite_rt::io::BlockingRead(&mut hr), size, popts).await?;
-            if pInfo.Size != size {
-                return Err(anyhow!("ssec({}): Part size mismatch: got {}, want {}", isSSEC, pInfo.Size, size));
+            let p_info = c.put_object_part(ctx, bucket, object, &upload_id, part_info.number as i32, &mut s3lite_rt::io::BlockingRead(&mut hr), size, popts).await?;
+            if p_info.size != size {
+                return Err(anyhow!("ssec({}): Part size mismatch: got {}, want {}", is_ssec, p_info.size, size));
             }
-            uploadedParts.push(s3c::CompletePart {
-                PartNumber: pInfo.PartNumber,
-                ETag: pInfo.ETag.clone(),
-                ChecksumCRC32: pInfo.ChecksumCRC32.clone(),
-                ChecksumCRC32C: pInfo.ChecksumCRC32C.clone(),
-                ChecksumSHA1: pInfo.ChecksumSHA1.clone(),
-                ChecksumSHA256: pInfo.ChecksumSHA256.clone(),
-                ChecksumCRC64NVME: pInfo.ChecksumCRC64NVME,
+            uploaded_parts.push(s3c::CompletePart {
+                part_number: p_info.part_number,
+                e_tag: p_info.e_tag.clone(),
+                checksum_crc32: p_info.checksum_crc32.clone(),
+                checksum_crc32_c: p_info.checksum_crc32_c.clone(),
+                checksum_sha1: p_info.checksum_sha1.clone(),
+                checksum_sha256: p_info.checksum_sha256.clone(),
+                checksum_crc64_nvme: p_info.checksum_crc64_nvme,
                 ..Default::default()
             });
         }
-        let mut userMeta: HashMap<String, String> = HashMap::from([
-            (xhttp::SrvReplicationActualObjectSize.to_string(), objInfo.UserDefined.get(&format!("{}{}", ReservedMetadataPrefix, "actual-size")).cloned().unwrap_or_default()),
+        let mut user_meta: HashMap<String, String> = HashMap::from([
+            (xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE.to_string(), obj_info.user_defined.get(&format!("{}{}", RESERVED_METADATA_PREFIX, "actual-size")).cloned().unwrap_or_default()),
         ]);
-        if isSSEC && !objInfo.UserDefined.get(ReplicationSsecChecksumHeader).map_or("", std::string::String::as_str).is_empty() {
-            userMeta.insert(ReplicationSsecChecksumHeader.to_string(), objInfo.UserDefined[ReplicationSsecChecksumHeader].clone());
+        if is_ssec && !obj_info.user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).map_or("", std::string::String::as_str).is_empty() {
+            user_meta.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), obj_info.user_defined[REPLICATION_SSEC_CHECKSUM_HEADER].clone());
         }
 
         // really big value but its okay on heavily loaded systems. This is just tail end timeout.
         let cctx = ctx.with_timeout(Duration::from_secs(10 * 60));
 
-        if !objInfo.Checksum.is_empty() {
-            let (cs, _) = getCRCMeta(cfg, objInfo, 0, None).await;
+        if !obj_info.checksum.is_empty() {
+            let (cs, _) = get_crc_meta(cfg, obj_info, 0, None).await;
             for (k, v) in cs.iter() {
-                userMeta.insert(k.clone(), v.split('-').next().unwrap_or("").to_string());
+                user_meta.insert(k.clone(), v.split('-').next().unwrap_or("").to_string());
             }
         }
-        let res = c.CompleteMultipartUpload(&cctx, bucket, object, &uploadID, uploadedParts, s3c::PutObjectOptions {
-            UserMetadata: userMeta,
-            Internal: s3c::AdvancedPutOptions {
-                SourceMTime: objInfo.ModTime,
-                SourceETag: objInfo.ETag.clone(),
+        let res = c.complete_multipart_upload(&cctx, bucket, object, &upload_id, uploaded_parts, s3c::PutObjectOptions {
+            user_metadata: user_meta,
+            internal: s3c::AdvancedPutOptions {
+                source_m_time: obj_info.mod_time,
+                source_e_tag: obj_info.e_tag.clone(),
                 // always set this to distinguish between a mirroring client replication and serverside
-                ReplicationRequest: true,
+                replication_request: true,
                 ..Default::default()
             },
             ..Default::default()
@@ -126,140 +126,140 @@ pub(crate) async fn replicateObjectWithMultipart(cfg: &'static ConfigState, ctx:
         let mut attempts = 1;
         while attempts <= 3 {
             let actx = ctx.with_timeout(Duration::from_secs(60));
-            let aerr = c.AbortMultipartUpload(&actx, bucket, object, &uploadID).await;
+            let aerr = c.abort_multipart_upload(&actx, bucket, object, &upload_id).await;
             actx.cancel();
             if aerr.is_ok() {
                 return res;
             }
             attempts += 1;
-            let jitterNanos = rand::RngExt::random_range(&mut rand::rng(), 0..1_000_000_000u64);
-            tokio::time::sleep(Duration::from_nanos(jitterNanos)).await;
+            let jitter_nanos = rand::RngExt::random_range(&mut rand::rng(), 0..1_000_000_000u64);
+            tokio::time::sleep(Duration::from_nanos(jitter_nanos)).await;
         }
     }
     res
 }
 
 /// filterReplicationStatusMetadata filters replication status metadata for COPY
-pub fn filterReplicationStatusMetadata(metadata: &HashMap<String, String>) -> std::borrow::Cow<'_, HashMap<String, String>> {
+pub fn filter_replication_status_metadata(metadata: &HashMap<String, String>) -> std::borrow::Cow<'_, HashMap<String, String>> {
     // Copy on write
     let mut dst: std::borrow::Cow<'_, HashMap<String, String>> = std::borrow::Cow::Borrowed(metadata);
-    let mut delKey = |key: &str| {
+    let mut del_key = |key: &str| {
         if !metadata.contains_key(key) {
             return;
         }
         dst.to_mut().remove(key);
     };
 
-    delKey(xhttp::AmzBucketReplicationStatus);
-    drop(delKey);
+    del_key(xhttp::AMZ_BUCKET_REPLICATION_STATUS);
+    drop(del_key);
     dst
 }
 
 /// DeletedObjectReplicationInfo has info on deleted object
 #[derive(Debug, Clone, Default)]
 pub struct DeletedObjectReplicationInfo {
-    pub DeletedObject: DeletedObject, // embedded
-    pub Bucket: String,
-    pub EventType: String,
-    pub OpType: replication::Type,
-    pub ResetID: String,
-    pub TargetArn: String,
-    pub RetryCount: i32,
+    pub deleted_object: DeletedObject, // embedded
+    pub bucket: String,
+    pub event_type: String,
+    pub op_type: replication::Type,
+    pub reset_id: String,
+    pub target_arn: String,
+    pub retry_count: i32,
 }
 
 impl DeletedObjectReplicationInfo {
     /// isVersionPurge also recognizes the old marker-shaped purge task. Use the
     /// operation's state, rather than one target's possibly missing purge entry.
-    pub fn isVersionPurge(&self) -> bool {
-        !self.DeletedObject.VersionID.is_empty() || !self.DeletedObject.DeleteMarkerVersionID.is_empty() && !self.DeletedObject.VersionPurgeStatus().Empty()
+    pub fn is_version_purge(&self) -> bool {
+        !self.deleted_object.version_id.is_empty() || !self.deleted_object.delete_marker_version_id.is_empty() && !self.deleted_object.version_purge_status().empty()
     }
 }
 
 /// creationState is the outcome of re-reading a queued delete-marker creation
 /// against the source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) struct creationState(pub i32);
+pub(crate) struct CreationState(pub i32);
 
-pub(crate) const creationCurrent: creationState = creationState(0);
-pub(crate) const creationStale: creationState = creationState(1);
-pub(crate) const creationUnverified: creationState = creationState(2);
+pub(crate) const CREATION_CURRENT: CreationState = CreationState(0);
+pub(crate) const CREATION_STALE: CreationState = CreationState(1);
+pub(crate) const CREATION_UNVERIFIED: CreationState = CreationState(2);
 
 /// deleteMarkerCreationState re-reads the marker a queued creation task refers
 /// to. The version being absent, no longer a marker, or under a version purge
 /// makes the creation stale. A failed read is not absence: the caller retries
 /// later instead of guessing.
-pub(crate) async fn deleteMarkerCreationState(buckets: &BucketsState, ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> creationState {
-    let res = objectAPI.GetObjectInfo(ctx, &dobj.Bucket, &dobj.DeletedObject.ObjectName, ObjectOptions {
-        VersionID: dobj.DeletedObject.DeleteMarkerVersionID.clone(),
-        Versioned: buckets.bucket_versioning_sys.PrefixEnabled(&dobj.Bucket, &dobj.DeletedObject.ObjectName).await,
-        VersionSuspended: buckets.bucket_versioning_sys.Suspended(&dobj.Bucket).await,
+pub(crate) async fn delete_marker_creation_state(buckets: &BucketsState, ctx: &Ctx, object_api: Arc<dyn ObjectLayer>, dobj: &DeletedObjectReplicationInfo) -> CreationState {
+    let res = object_api.get_object_info(ctx, &dobj.bucket, &dobj.deleted_object.object_name, ObjectOptions {
+        version_id: dobj.deleted_object.delete_marker_version_id.clone(),
+        versioned: buckets.bucket_versioning_sys.prefix_enabled(&dobj.bucket, &dobj.deleted_object.object_name).await,
+        version_suspended: buckets.bucket_versioning_sys.suspended(&dobj.bucket).await,
         ..Default::default()
     }).await;
     let (oi, err) = match res {
         Ok(oi) => (oi, None),
-        Err(e) => (objectInfoOfErr(&e).unwrap_or_default(), Some(e)),
+        Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
     };
-    if serrIs(isErrObjectNotFound, &err) || serrIs(isErrVersionNotFound, &err) {
-        return creationStale;
-    } else if err.is_some() && !serrIs(isErrMethodNotAllowed, &err) {
-        return creationUnverified;
+    if serr_is(is_err_object_not_found, &err) || serr_is(is_err_version_not_found, &err) {
+        return CREATION_STALE;
+    } else if err.is_some() && !serr_is(is_err_method_not_allowed, &err) {
+        return CREATION_UNVERIFIED;
     }
-    if !oi.DeleteMarker || oi.VersionID != dobj.DeletedObject.DeleteMarkerVersionID {
-        return creationStale;
+    if !oi.delete_marker || oi.version_id != dobj.deleted_object.delete_marker_version_id {
+        return CREATION_STALE;
     }
-    if !oi.VersionPurgeStatus.Empty() || !oi.VersionPurgeStatusInternal.is_empty() {
-        return creationStale;
+    if !oi.version_purge_status.empty() || !oi.version_purge_status_internal.is_empty() {
+        return CREATION_STALE;
     }
-    creationCurrent
+    CREATION_CURRENT
 }
 
 /// Purge metadata uses COMPLETE; operation statistics and audit use COMPLETED.
-pub(crate) fn purgeReplicationStatus(status: VersionPurgeStatusType) -> replication::StatusType {
-    if replication::StatusType(status.0.clone()) == *replication::CompletedLegacy {
-        return replication::Completed.clone();
+pub(crate) fn purge_replication_status(status: VersionPurgeStatusType) -> replication::StatusType {
+    if replication::StatusType(status.0.clone()) == *replication::COMPLETED_LEGACY {
+        return replication::COMPLETED.clone();
     }
     replication::StatusType(status.0)
 }
 
 impl DeletedObjectReplicationInfo {
     /// ToMRFEntry returns the relevant info needed by MRF
-    pub(crate) fn ToMRFEntry(&self) -> MRFReplicateEntry {
-        let mut versionID = self.DeletedObject.DeleteMarkerVersionID.clone();
-        if versionID.is_empty() {
-            versionID = self.DeletedObject.VersionID.clone();
+    pub(crate) fn to_mrf_entry(&self) -> MRFReplicateEntry {
+        let mut version_id = self.deleted_object.delete_marker_version_id.clone();
+        if version_id.is_empty() {
+            version_id = self.deleted_object.version_id.clone();
         }
         MRFReplicateEntry {
-            Bucket: self.Bucket.clone(),
-            Object: self.DeletedObject.ObjectName.clone(),
-            versionID: versionID,
-            RetryCount: self.RetryCount,
+            bucket: self.bucket.clone(),
+            object: self.deleted_object.object_name.clone(),
+            version_id: version_id,
+            retry_count: self.retry_count,
             ..Default::default()
         }
     }
 }
 
 // Replication specific APIName
-pub(crate) const ReplicateObjectAPI: &str = "ReplicateObject";
-pub(crate) const ReplicateDeleteAPI: &str = "ReplicateDelete";
+pub(crate) const REPLICATE_OBJECT_API: &str = "ReplicateObject";
+pub(crate) const REPLICATE_DELETE_API: &str = "ReplicateDelete";
 
 /// ReplicateExisting - audit trail for existing objects replication
-pub(crate) const ReplicateExisting: &str = "replicate:existing";
+pub(crate) const REPLICATE_EXISTING: &str = "replicate:existing";
 /// ReplicateExistingDelete - audit trail for delete replication triggered for existing delete markers
-pub(crate) const ReplicateExistingDelete: &str = "replicate:existing:delete";
+pub(crate) const REPLICATE_EXISTING_DELETE: &str = "replicate:existing:delete";
 
 /// ReplicateMRF - audit trail for replication from Most Recent Failures (MRF) queue
-pub(crate) const ReplicateMRF: &str = "replicate:mrf";
+pub(crate) const REPLICATE_MRF: &str = "replicate:mrf";
 /// ReplicateIncomingDelete - audit trail of inline replication of deletes.
-pub const ReplicateIncomingDelete: &str = "replicate:incoming:delete";
+pub const REPLICATE_INCOMING_DELETE: &str = "replicate:incoming:delete";
 
 /// ReplicateHeal - audit trail for healing of failed/pending replications
-pub(crate) const ReplicateHeal: &str = "replicate:heal";
+pub(crate) const REPLICATE_HEAL: &str = "replicate:heal";
 /// ReplicateHealDelete - audit trail of healing of failed/pending delete replications.
-pub(crate) const ReplicateHealDelete: &str = "replicate:heal:delete";
+pub(crate) const REPLICATE_HEAL_DELETE: &str = "replicate:heal:delete";
 
 
 /// The process-wide replication stats; panics when `initBackgroundReplication` has not run yet.
-pub fn currentReplicationStats(repl: &ReplState) -> Arc<ReplicationStats> {
+pub fn current_replication_stats(repl: &ReplState) -> Arc<ReplicationStats> {
     repl.replication_stats.load_full().expect("replication stats not initialised")
 }
 
@@ -268,56 +268,56 @@ pub fn currentReplicationStats(repl: &ReplState) -> Arc<ReplicationStats> {
 // when several workers consume it); fields guarded by `mu` / atomics in Go use interior mutability here.
 pub struct ReplicationPool {
     // atomic ops:
-    pub activeWorkers: Arc<AtomicI32>,
-    pub activeLrgWorkers: Arc<AtomicI32>,
-    pub activeMRFWorkers: Arc<AtomicI32>,
+    pub active_workers: Arc<AtomicI32>,
+    pub active_lrg_workers: Arc<AtomicI32>,
+    pub active_mrf_workers: Arc<AtomicI32>,
 
-    pub objLayer: Arc<dyn ObjectLayer>,
+    pub obj_layer: Arc<dyn ObjectLayer>,
     pub ctx: Ctx,
     pub priority: parking_lot::RwLock<String>,
-    pub maxWorkers: AtomicUsize,
-    pub maxLWorkers: AtomicUsize,
+    pub max_workers: AtomicUsize,
+    pub max_l_workers: AtomicUsize,
     pub stats: Arc<ReplicationStats>,
     /// The process state this pool works against: replication targets and stats, bucket config, the local drives its
     /// MRF is persisted through, the leader lock, the node name.
     pub app: &'static AppState,
 
     pub mu: parking_lot::RwLock<()>,
-    pub mrfMU: tokio::sync::Mutex<()>,
-    pub resyncer: Arc<replicationResyncer>,
+    pub mrf_mu: tokio::sync::Mutex<()>,
+    pub resyncer: Arc<ReplicationResyncer>,
 
     // workers:
     pub workers: parking_lot::RwLock<Vec<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>>>,
     pub lrgworkers: parking_lot::RwLock<Vec<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>>>,
 
     // mrf:
-    pub mrfWorkerKillCh: tokio::sync::mpsc::Sender<()>,
-    pub mrfWorkerKillChRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
-    pub mrfReplicaCh: tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>,
-    pub mrfReplicaChRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>,
-    pub mrfSaveCh: tokio::sync::mpsc::Sender<MRFReplicateEntry>,
-    pub mrfSaveChRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<MRFReplicateEntry>>>,
-    pub mrfStopCh: tokio::sync::mpsc::Sender<()>,
-    pub mrfStopChRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
-    pub mrfWorkerSize: AtomicUsize,
+    pub mrf_worker_kill_ch: tokio::sync::mpsc::Sender<()>,
+    pub mrf_worker_kill_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
+    pub mrf_replica_ch: tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>,
+    pub mrf_replica_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Box<dyn ReplicationWorkerOperation>>>>,
+    pub mrf_save_ch: tokio::sync::mpsc::Sender<MRFReplicateEntry>,
+    pub mrf_save_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<MRFReplicateEntry>>>,
+    pub mrf_stop_ch: tokio::sync::mpsc::Sender<()>,
+    pub mrf_stop_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
+    pub mrf_worker_size: AtomicUsize,
 }
 
 /// ReplicationWorkerOperation is a shared interface of replication operations.
 // as_any() added to emulate Go's type switch on the interface value.
 pub trait ReplicationWorkerOperation: Send + Sync {
-    fn ToMRFEntry(&self) -> MRFReplicateEntry;
+    fn to_mrf_entry(&self) -> MRFReplicateEntry;
     fn as_any(&self) -> &dyn std::any::Any;
 }
 
 impl ReplicationWorkerOperation for ReplicateObjectInfo {
     // ToMRFEntry returns the relevant info needed by MRF
-    fn ToMRFEntry(&self) -> MRFReplicateEntry {
+    fn to_mrf_entry(&self) -> MRFReplicateEntry {
         MRFReplicateEntry {
-            Bucket: self.Bucket.clone(),
-            Object: self.Name.clone(),
-            versionID: self.VersionID.clone(),
-            sz: self.Size,
-            RetryCount: self.RetryCount as i32,
+            bucket: self.bucket.clone(),
+            object: self.name.clone(),
+            version_id: self.version_id.clone(),
+            sz: self.size,
+            retry_count: self.retry_count as i32,
         }
     }
     fn as_any(&self) -> &dyn std::any::Any {
@@ -326,8 +326,8 @@ impl ReplicationWorkerOperation for ReplicateObjectInfo {
 }
 
 impl ReplicationWorkerOperation for DeletedObjectReplicationInfo {
-    fn ToMRFEntry(&self) -> MRFReplicateEntry {
-        DeletedObjectReplicationInfo::ToMRFEntry(self)
+    fn to_mrf_entry(&self) -> MRFReplicateEntry {
+        DeletedObjectReplicationInfo::to_mrf_entry(self)
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -335,25 +335,25 @@ impl ReplicationWorkerOperation for DeletedObjectReplicationInfo {
 }
 
 /// WorkerMaxLimit max number of workers per node for "fast" mode
-pub(crate) const WorkerMaxLimit: usize = 500;
+pub(crate) const WORKER_MAX_LIMIT: usize = 500;
 
 /// WorkerMinLimit min number of workers per node for "slow" mode
-pub(crate) const WorkerMinLimit: usize = 50;
+pub(crate) const WORKER_MIN_LIMIT: usize = 50;
 
 /// WorkerAutoDefault is default number of workers for "auto" mode
-pub(crate) const WorkerAutoDefault: usize = 100;
+pub(crate) const WORKER_AUTO_DEFAULT: usize = 100;
 
 /// MRFWorkerMaxLimit max number of mrf workers per node for "fast" mode
-pub(crate) const MRFWorkerMaxLimit: usize = 8;
+pub(crate) const MRF_WORKER_MAX_LIMIT: usize = 8;
 
 /// MRFWorkerMinLimit min number of mrf workers per node for "slow" mode
-pub(crate) const MRFWorkerMinLimit: usize = 2;
+pub(crate) const MRF_WORKER_MIN_LIMIT: usize = 2;
 
 /// MRFWorkerAutoDefault is default number of mrf workers for "auto" mode
-pub(crate) const MRFWorkerAutoDefault: usize = 4;
+pub(crate) const MRF_WORKER_AUTO_DEFAULT: usize = 4;
 
 /// LargeWorkerCount is default number of workers assigned to large uploads ( >= 128MiB)
-pub(crate) const LargeWorkerCount: usize = 10;
+pub(crate) const LARGE_WORKER_COUNT: usize = 10;
 
 // Go's io.LimitReader(r, n) over a borrowed io.Reader, as the synchronous Read + Send source hash::NewReader wants.
 // TODO(port): the borrow is erased (the hash reader is consumed by PutObjectPart before `r` goes out of scope) and

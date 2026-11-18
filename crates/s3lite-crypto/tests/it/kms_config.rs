@@ -14,7 +14,7 @@ fn secret_value() -> String {
 
 fn present(pairs: &[(&str, &str)]) -> Result<bool, String> {
     let _env = env_with(pairs);
-    kms::IsPresent().map_err(|e| text(&e))
+    kms::is_present().map_err(|e| text(&e))
 }
 
 #[test]
@@ -70,43 +70,43 @@ fn incomplete_configurations_name_the_missing_variable() {
 
 #[test]
 fn endpoint_lists_expand_ellipses_and_skip_blanks() {
-    assert_eq!(kms::expandEndpoints("https://a:1, ,https://b:2,").unwrap(), vec!["https://a:1", "https://b:2"]);
-    let got = kms::expandEndpoints("https://kms-{1...3}.example.com:7373").unwrap();
+    assert_eq!(kms::expand_endpoints("https://a:1, ,https://b:2,").unwrap(), vec!["https://a:1", "https://b:2"]);
+    let got = kms::expand_endpoints("https://kms-{1...3}.example.com:7373").unwrap();
     assert_eq!(got, vec!["https://kms-1.example.com:7373", "https://kms-2.example.com:7373", "https://kms-3.example.com:7373"]);
-    assert!(text(&kms::expandEndpoints("https://kms-{3...1}").unwrap_err()).contains("invalid endpoint"));
-    assert!(kms::expandEndpoints("").unwrap().is_empty());
+    assert!(text(&kms::expand_endpoints("https://kms-{3...1}").unwrap_err()).contains("invalid endpoint"));
+    assert!(kms::expand_endpoints("").unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn connect_without_configuration_is_an_error() {
     let _env = env_with(&[]);
-    let err = kms::Connect(CancellationToken::new(), None).await.err().expect("no configuration");
+    let err = kms::open_connection(CancellationToken::new(), None).await.err().expect("no configuration");
     assert!(text(&err).contains("no KMS configuration specified"));
 }
 
 #[tokio::test]
 async fn connect_builds_the_static_key_kms_from_the_variable() {
     let _env = env_with(&[(SECRET, &secret_value())]);
-    let k = kms::Connect(CancellationToken::new(), None).await.unwrap();
-    assert_eq!((k.Type, k.DefaultKey.as_str()), (kms::Builtin, "my-key"));
-    let dek = k.GenerateKey(&mut GenerateKeyRequest::default()).await.unwrap();
-    let back = k.Decrypt(&DecryptRequest { Name: "my-key".into(), Ciphertext: dek.Ciphertext, ..Default::default() }).await.unwrap();
-    assert_eq!(back, dek.Plaintext);
+    let k = kms::open_connection(CancellationToken::new(), None).await.unwrap();
+    assert_eq!((k.type_, k.default_key.as_str()), (kms::BUILTIN, "my-key"));
+    let dek = k.generate_key(&mut GenerateKeyRequest::default()).await.unwrap();
+    let back = k.decrypt(&DecryptRequest { name: "my-key".into(), ciphertext: dek.ciphertext, ..Default::default() }).await.unwrap();
+    assert_eq!(back, dek.plaintext);
 }
 
 #[tokio::test]
 async fn connect_reads_the_static_key_from_a_file() {
     let file = temp_file("secret", &secret_value());
     let _env = env_with(&[(SECRET_FILE, file.to_str().unwrap())]);
-    let k = kms::Connect(CancellationToken::new(), None).await.unwrap();
+    let k = kms::open_connection(CancellationToken::new(), None).await.unwrap();
     std::fs::remove_file(&file).unwrap();
-    assert_eq!(k.DefaultKey, "my-key");
+    assert_eq!(k.default_key, "my-key");
 }
 
 #[tokio::test]
 async fn connect_rejects_a_malformed_static_key() {
     let _env = env_with(&[(SECRET, "no-colon")]);
-    assert!(text(&kms::Connect(CancellationToken::new(), None).await.err().unwrap()).contains("invalid secret key format"));
+    assert!(text(&kms::open_connection(CancellationToken::new(), None).await.err().unwrap()).contains("invalid secret key format"));
 }
 
 #[tokio::test]
@@ -114,12 +114,12 @@ async fn connect_to_the_minkms_validates_the_endpoint_and_key_but_has_no_client_
     let base = [("S3LITE_KMS_SERVER", "https://127.0.0.1:1"), ("S3LITE_KMS_ENCLAVE", "e"), ("S3LITE_KMS_SSE_KEY", "k")];
     let empty_key = [base[0], base[1], base[2], ("S3LITE_KMS_API_KEY", "")];
     let _env = env_with(&empty_key);
-    assert!(text(&kms::Connect(CancellationToken::new(), None).await.err().unwrap()).contains("empty private key"));
+    assert!(text(&kms::open_connection(CancellationToken::new(), None).await.err().unwrap()).contains("empty private key"));
     drop(_env);
     let _env = env_with(&[base[0], base[1], base[2], ("S3LITE_KMS_API_KEY", "k1:abc")]);
-    let k = kms::Connect(CancellationToken::new(), None).await.unwrap();
-    assert_eq!((k.Type, k.DefaultKey.as_str()), (kms::MinKMS, "k"));
-    assert!(k.GenerateKey(&mut GenerateKeyRequest::default()).await.is_err(), "documented: the MinKMS client is not implemented");
+    let k = kms::open_connection(CancellationToken::new(), None).await.unwrap();
+    assert_eq!((k.type_, k.default_key.as_str()), (kms::MIN_KMS, "k"));
+    assert!(k.generate_key(&mut GenerateKeyRequest::default()).await.is_err(), "documented: the MinKMS client is not implemented");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -127,15 +127,15 @@ async fn connect_to_kes_with_an_api_key_generates_and_decrypts_data_keys() {
     let endpoint = start_mock().await;
     let _env = env_with(&[("S3LITE_KMS_KES_ENDPOINT", &endpoint), ("S3LITE_KMS_KES_KEY_NAME", "my-key"), ("S3LITE_KMS_KES_API_KEY", &api_key())]);
     let cancel = CancellationToken::new();
-    let k = kms::Connect(cancel.clone(), None).await.unwrap();
-    assert_eq!((k.Type, k.DefaultKey.as_str()), (kms::MinKES, "my-key"));
-    k.CreateKey(&CreateKeyRequest { Name: "my-key".into() }).await.unwrap();
+    let k = kms::open_connection(cancel.clone(), None).await.unwrap();
+    assert_eq!((k.type_, k.default_key.as_str()), (kms::MIN_KES, "my-key"));
+    k.create_key(&CreateKeyRequest { name: "my-key".into() }).await.unwrap();
     let ctx = Context(meta(&[("bucket", "bucket/object")]));
-    let dek = k.GenerateKey(&mut GenerateKeyRequest { AssociatedData: ctx.clone(), ..Default::default() }).await.unwrap();
-    let req = DecryptRequest { Name: "my-key".into(), Ciphertext: dek.Ciphertext.clone(), AssociatedData: ctx, ..Default::default() };
-    assert_eq!(k.Decrypt(&req).await.unwrap(), dek.Plaintext);
-    let wrong = DecryptRequest { AssociatedData: Context::default(), ..req };
-    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&k.Decrypt(&wrong).await.unwrap_err()), Some(&kms::ErrDecrypt));
+    let dek = k.generate_key(&mut GenerateKeyRequest { associated_data: ctx.clone(), ..Default::default() }).await.unwrap();
+    let req = DecryptRequest { name: "my-key".into(), ciphertext: dek.ciphertext.clone(), associated_data: ctx, ..Default::default() };
+    assert_eq!(k.decrypt(&req).await.unwrap(), dek.plaintext);
+    let wrong = DecryptRequest { associated_data: Context::default(), ..req };
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&k.decrypt(&wrong).await.unwrap_err()), Some(&kms::ERR_DECRYPT));
     cancel.cancel();
 }
 
@@ -144,52 +144,52 @@ async fn kes_errors_map_to_kms_errors_and_count_in_the_metrics() {
     let endpoint = start_mock().await;
     let _env = env_with(&[("S3LITE_KMS_KES_ENDPOINT", &endpoint), ("S3LITE_KMS_KES_KEY_NAME", "absent"), ("S3LITE_KMS_KES_API_KEY", &api_key())]);
     let cancel = CancellationToken::new();
-    let k = kms::Connect(cancel.clone(), None).await.unwrap();
-    let err = k.GenerateKey(&mut GenerateKeyRequest::default()).await.unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&err), Some(&kms::ErrKeyNotFound), "{}", text(&err));
-    let m = k.Metrics().await.unwrap();
-    assert_eq!((m.ReqOK, m.ReqErr, m.ReqFail), (0, 1, 0));
+    let k = kms::open_connection(cancel.clone(), None).await.unwrap();
+    let err = k.generate_key(&mut GenerateKeyRequest::default()).await.unwrap_err();
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&err), Some(&kms::ERR_KEY_NOT_FOUND), "{}", text(&err));
+    let m = k.metrics().await.unwrap();
+    assert_eq!((m.req_ok, m.req_err, m.req_fail), (0, 1, 0));
     cancel.cancel();
 }
 
 async fn connect_kes(endpoints: &str) -> Box<kms::KMS> {
     let _env = env_with(&[("S3LITE_KMS_KES_ENDPOINT", endpoints), ("S3LITE_KMS_KES_KEY_NAME", "my-key"), ("S3LITE_KMS_KES_API_KEY", &api_key())]);
-    kms::Connect(CancellationToken::new(), None).await.unwrap()
+    kms::open_connection(CancellationToken::new(), None).await.unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn kes_connection_reports_version_keys_and_duplicate_creates() {
     let endpoint = start_mock().await;
     let k = connect_kes(&endpoint).await;
-    assert_eq!(k.Version().await.unwrap(), "mock-1");
+    assert_eq!(k.version().await.unwrap(), "mock-1");
     for name in ["my-key", "my-key-2"] {
-        k.CreateKey(&CreateKeyRequest { Name: name.into() }).await.unwrap();
+        k.create_key(&CreateKeyRequest { name: name.into() }).await.unwrap();
     }
-    let dup = k.CreateKey(&CreateKeyRequest { Name: "my-key".into() }).await.unwrap_err();
-    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&dup), Some(&kms::ErrKeyExists));
-    let (keys, next) = k.ListKeys(&mut ListRequest { Prefix: "my-".into(), Limit: 1, ..Default::default() }).await.unwrap();
-    assert_eq!((keys.iter().map(|i| i.Name.as_str()).collect::<Vec<_>>(), next.as_str()), (vec!["my-key"], "my-key-2"));
-    let all = k.ListKeys(&mut ListRequest { Prefix: "*".into(), ..Default::default() }).await.unwrap().0;
+    let dup = k.create_key(&CreateKeyRequest { name: "my-key".into() }).await.unwrap_err();
+    assert_eq!(s3lite_errkit::find::<_, kms::Error>(&dup), Some(&kms::ERR_KEY_EXISTS));
+    let (keys, next) = k.list_keys(&mut ListRequest { prefix: "my-".into(), limit: 1, ..Default::default() }).await.unwrap();
+    assert_eq!((keys.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), next.as_str()), (vec!["my-key"], "my-key-2"));
+    let all = k.list_keys(&mut ListRequest { prefix: "*".into(), ..Default::default() }).await.unwrap().0;
     assert_eq!(all.len(), 2, "the `*` prefix lists every key");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn kes_status_marks_each_endpoint_online_or_offline() {
     let endpoint = start_mock().await;
-    let single = connect_kes(&endpoint).await.Status().await.unwrap();
-    assert_eq!((single.Name.as_str(), single.Endpoints.get(&endpoint)), ("s3.lite KES", Some(&s3lite_admin_types::ItemOnline)));
+    let single = connect_kes(&endpoint).await.status().await.unwrap();
+    assert_eq!((single.name.as_str(), single.endpoints.get(&endpoint)), ("s3.lite KES", Some(&s3lite_admin_types::ITEM_ONLINE)));
     let dead = "http://127.0.0.1:1";
-    let both = connect_kes(&format!("{endpoint},{dead}")).await.Status().await.unwrap();
-    assert_eq!(both.Endpoints.get(&endpoint), Some(&s3lite_admin_types::ItemOnline));
-    assert_eq!(both.Endpoints.get(dead), Some(&s3lite_admin_types::ItemOffline));
-    let only_dead = connect_kes(dead).await.Status().await.unwrap();
-    assert_eq!(only_dead.Endpoints.get(dead), Some(&s3lite_admin_types::ItemOffline));
+    let both = connect_kes(&format!("{endpoint},{dead}")).await.status().await.unwrap();
+    assert_eq!(both.endpoints.get(&endpoint), Some(&s3lite_admin_types::ITEM_ONLINE));
+    assert_eq!(both.endpoints.get(dead), Some(&s3lite_admin_types::ITEM_OFFLINE));
+    let only_dead = connect_kes(dead).await.status().await.unwrap();
+    assert_eq!(only_dead.endpoints.get(dead), Some(&s3lite_admin_types::ITEM_OFFLINE));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn kes_api_listing_failure_is_an_internal_kms_error() {
     let endpoint = start_mock().await;
-    let err = connect_kes(&endpoint).await.APIs().await.unwrap_err();
+    let err = connect_kes(&endpoint).await.ap_is().await.unwrap_err();
     let e = s3lite_errkit::find::<_, kms::Error>(&err).expect("a kms::Error");
-    assert_eq!((e.Code, e.APICode), (500, "kms:InternalError"), "{}", text(&err));
+    assert_eq!((e.code, e.api_code), (500, "kms:InternalError"), "{}", text(&err));
 }

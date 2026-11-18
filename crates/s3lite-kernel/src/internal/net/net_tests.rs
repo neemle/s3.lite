@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_failed_procfs_read_is_reported_and_a_known_interface_is_picked() {
-    let e = netStatsOf(Err(procfs::ProcError::Other("proc is gone".into())), "eth0").unwrap_err();
+    let e = net_stats_of(Err(procfs::ProcError::Other("proc is gone".into())), "eth0").unwrap_err();
     assert!(e.to_string().contains("proc is gone"), "{e}");
     let mut devs = std::collections::HashMap::new();
     let st = procfs::net::DeviceStatus {
@@ -25,7 +25,7 @@ fn a_failed_procfs_read_is_reported_and_a_known_interface_is_picked() {
         sent_compressed: 0,
     };
     devs.insert("eth0".to_string(), st);
-    let l = netStatsOf(Ok(devs.clone()), "eth0").unwrap();
-    assert_eq!((l.Name.as_str(), l.RxBytes, l.TxBytes), ("eth0", 7, 9));
-    assert_eq!(netStatsOf(Ok(devs), "wlan0").unwrap_err().to_string(), "wlan0 interface not found");
+    let l = net_stats_of(Ok(devs.clone()), "eth0").unwrap();
+    assert_eq!((l.name.as_str(), l.rx_bytes, l.tx_bytes), ("eth0", 7, 9));
+    assert_eq!(net_stats_of(Ok(devs), "wlan0").unwrap_err().to_string(), "wlan0 interface not found");
 }

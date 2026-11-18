@@ -7,49 +7,49 @@ use crate::internal::grid;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl remotePeerS3Client {
-    pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+impl RemotePeerS3Client {
+    pub async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         let client = self;
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
-        let gridConn = (client.gridConn)();
-        let bi = listBucketsRPC
-            .Call(
+        let grid_conn = (client.grid_conn)();
+        let bi = LIST_BUCKETS_RPC
+            .call(
                 grid::Ctx::from(ctx.to_token().clone()),
-                gridConn.as_deref().map(|c| c as &dyn grid::Requester),
+                grid_conn.as_deref().map(|c| c as &dyn grid::Requester),
                 opts,
             )
             .await;
         let mut bi = match bi {
             Err(err) => {
                 ctx.cancel();
-                return Err(toStorageErr(err));
+                return Err(to_storage_err(err));
             }
             Ok(bi) => bi,
         };
-        let mut buckets: Vec<BucketInfo> = Vec::with_capacity(bi.Value().len());
-        for b in bi.Value().iter() {
+        let mut buckets: Vec<BucketInfo> = Vec::with_capacity(bi.value().len());
+        for b in bi.value().iter() {
             // Go: if b != nil
             buckets.push(b.clone());
         }
-        bi.Recycle(); // BucketInfo has no internal pointers, so it's safe to recycle.
+        bi.recycle(); // BucketInfo has no internal pointers, so it's safe to recycle.
         ctx.cancel();
         Ok(buckets)
     }
 
-    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let client = self;
-        let conn = (client.gridConn)();
+        let conn = (client.grid_conn)();
         if conn.is_none() {
             return Ok(admin_types::HealResultItem::default());
         }
 
-        let mss = healBucketPeerMSS(bucket, &opts);
+        let mss = heal_bucket_peer_mss(bucket, &opts);
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
-        let resp = healBucketRPC
-            .Call(
+        let resp = HEAL_BUCKET_RPC
+            .call(
                 grid::Ctx::from(ctx.to_token().clone()),
                 conn.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
@@ -57,64 +57,64 @@ impl remotePeerS3Client {
             .await;
         ctx.cancel();
         match resp {
-            Ok(resp) => Ok(resp.ValueOrZero()),
-            Err(err) => Err(toStorageErr(err)),
+            Ok(resp) => Ok(resp.value_or_zero()),
+            Err(err) => Err(to_storage_err(err)),
         }
     }
 
     // GetBucketInfo returns bucket stat info from a peer
-    pub async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+    pub async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
         let client = self;
-        let conn = (client.gridConn)();
+        let conn = (client.grid_conn)();
         if conn.is_none() {
             return Ok(BucketInfo::default());
         }
 
-        let mss = grid::NewMSSWith(HashMap::from([
-            (peerS3Bucket.to_string(), bucket.to_string()),
-            (peerS3BucketDeleted.to_string(), opts.Deleted.to_string()),
+        let mss = grid::new_mss_with(HashMap::from([
+            (PEER_S3_BUCKET.to_string(), bucket.to_string()),
+            (PEER_S3_BUCKET_DELETED.to_string(), opts.deleted.to_string()),
         ]));
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
-        let volInfo = headBucketRPC
-            .Call(
+        let vol_info = HEAD_BUCKET_RPC
+            .call(
                 grid::Ctx::from(ctx.to_token().clone()),
                 conn.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
             )
             .await;
         ctx.cancel();
-        let volInfo = match volInfo {
-            Err(err) => return Err(toStorageErr(err)),
+        let vol_info = match vol_info {
+            Err(err) => return Err(to_storage_err(err)),
             Ok(v) => v,
         };
 
         Ok(BucketInfo {
-            Name: volInfo.Name.clone(),
-            Created: volInfo.Created,
-            Deleted: volInfo.Deleted,
+            name: vol_info.name.clone(),
+            created: vol_info.created,
+            deleted: vol_info.deleted,
             ..Default::default()
         })
     }
 
     // MakeBucket creates a bucket on a peer
-    pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
         let client = self;
-        let conn = (client.gridConn)();
+        let conn = (client.grid_conn)();
         if conn.is_none() {
             return Ok(());
         }
 
-        let mss = grid::NewMSSWith(HashMap::from([
-            (peerS3Bucket.to_string(), bucket.to_string()),
-            (peerS3BucketForceCreate.to_string(), opts.ForceCreate.to_string()),
+        let mss = grid::new_mss_with(HashMap::from([
+            (PEER_S3_BUCKET.to_string(), bucket.to_string()),
+            (PEER_S3_BUCKET_FORCE_CREATE.to_string(), opts.force_create.to_string()),
         ]));
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
-        let r = makeBucketRPC
-            .Call(
+        let r = MAKE_BUCKET_RPC
+            .call(
                 grid::Ctx::from(ctx.to_token().clone()),
                 conn.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
@@ -123,27 +123,27 @@ impl remotePeerS3Client {
         ctx.cancel();
         match r {
             Ok(_) => Ok(()),
-            Err(err) => Err(toStorageErr(err)),
+            Err(err) => Err(to_storage_err(err)),
         }
     }
 
     // DeleteBucket deletes bucket on a peer
-    pub async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         let client = self;
-        let conn = (client.gridConn)();
+        let conn = (client.grid_conn)();
         if conn.is_none() {
             return Ok(());
         }
 
-        let mss = grid::NewMSSWith(HashMap::from([
-            (peerS3Bucket.to_string(), bucket.to_string()),
-            (peerS3BucketForceDelete.to_string(), opts.Force.to_string()),
+        let mss = grid::new_mss_with(HashMap::from([
+            (PEER_S3_BUCKET.to_string(), bucket.to_string()),
+            (PEER_S3_BUCKET_FORCE_DELETE.to_string(), opts.force.to_string()),
         ]));
 
         let ctx = ctx.with_timeout(self.host.drive_max_timeout());
 
-        let r = deleteBucketRPC
-            .Call(
+        let r = DELETE_BUCKET_RPC
+            .call(
                 grid::Ctx::from(ctx.to_token().clone()),
                 conn.as_deref().map(|c| c as &dyn grid::Requester),
                 mss,
@@ -152,21 +152,21 @@ impl remotePeerS3Client {
         ctx.cancel();
         match r {
             Ok(_) => Ok(()),
-            Err(err) => Err(toStorageErr(err)),
+            Err(err) => Err(to_storage_err(err)),
         }
     }
 
-    pub fn GetHost(&self) -> String {
+    pub fn get_host(&self) -> String {
         let client = self;
-        client.node.Host.clone()
+        client.node.host.clone()
     }
 
-    pub fn GetPools(&self) -> Vec<i64> {
+    pub fn get_pools(&self) -> Vec<i64> {
         let client = self;
         client.pools.lock().clone()
     }
 
-    pub fn SetPools(&self, p: Vec<i64>) {
+    pub fn set_pools(&self, p: Vec<i64>) {
         let client = self;
         let mut pools = vec![0i64; p.len()];
         pools.copy_from_slice(&p);
@@ -175,49 +175,49 @@ impl remotePeerS3Client {
 }
 
 #[async_trait]
-impl peerS3Client for remotePeerS3Client {
-    async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-        remotePeerS3Client::ListBuckets(self, ctx, opts).await
+impl PeerS3Client for RemotePeerS3Client {
+    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+        RemotePeerS3Client::list_buckets(self, ctx, opts).await
     }
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-        remotePeerS3Client::HealBucket(self, ctx, bucket, opts).await
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+        RemotePeerS3Client::heal_bucket(self, ctx, bucket, opts).await
     }
-    async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        remotePeerS3Client::GetBucketInfo(self, ctx, bucket, opts).await
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+        RemotePeerS3Client::get_bucket_info(self, ctx, bucket, opts).await
     }
-    async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        remotePeerS3Client::MakeBucket(self, ctx, bucket, opts).await
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+        RemotePeerS3Client::make_bucket(self, ctx, bucket, opts).await
     }
-    async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        remotePeerS3Client::DeleteBucket(self, ctx, bucket, opts).await
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+        RemotePeerS3Client::delete_bucket(self, ctx, bucket, opts).await
     }
-    fn GetHost(&self) -> String {
-        remotePeerS3Client::GetHost(self)
+    fn get_host(&self) -> String {
+        RemotePeerS3Client::get_host(self)
     }
-    fn SetPools(&self, p: Vec<i64>) {
-        remotePeerS3Client::SetPools(self, p)
+    fn set_pools(&self, p: Vec<i64>) {
+        RemotePeerS3Client::set_pools(self, p)
     }
-    fn GetPools(&self) -> Vec<i64> {
-        remotePeerS3Client::GetPools(self)
+    fn get_pools(&self) -> Vec<i64> {
+        RemotePeerS3Client::get_pools(self)
     }
 }
 
 // healBucketPeerMSS encodes the bucket heal options a peer applies to its
 // local drives. Peers that predate the dry-run key ignore it.
-pub(crate) fn healBucketPeerMSS(bucket: &str, opts: &admin_types::HealOpts) -> grid::MSS {
-    grid::NewMSSWith(HashMap::from([
-        (peerS3Bucket.to_string(), bucket.to_string()),
-        (peerS3BucketDeleted.to_string(), opts.Remove.to_string()),
-        (peerS3BucketDryRun.to_string(), opts.DryRun.to_string()),
+pub(crate) fn heal_bucket_peer_mss(bucket: &str, opts: &admin_types::HealOpts) -> grid::MSS {
+    grid::new_mss_with(HashMap::from([
+        (PEER_S3_BUCKET.to_string(), bucket.to_string()),
+        (PEER_S3_BUCKET_DELETED.to_string(), opts.remove.to_string()),
+        (PEER_S3_BUCKET_DRY_RUN.to_string(), opts.dry_run.to_string()),
     ]))
 }
 
 
 
 // Returns a peer S3 client.
-pub fn newPeerS3Client(node: Node, host: Arc<dyn RpcClientHost>) -> Arc<dyn peerS3Client> {
-    Arc::new(remotePeerS3Client {
-        gridConn: lazyPeerGridConn(node.clone(), host.clone()),
+pub fn new_peer_s3_client(node: Node, host: Arc<dyn RpcClientHost>) -> Arc<dyn PeerS3Client> {
+    Arc::new(RemotePeerS3Client {
+        grid_conn: lazy_peer_grid_conn(node.clone(), host.clone()),
         node,
         pools: parking_lot::Mutex::new(Vec::new()),
         host,
@@ -226,24 +226,24 @@ pub fn newPeerS3Client(node: Node, host: Arc<dyn RpcClientHost>) -> Arc<dyn peer
 
 // lazyPeerGridConn returns the function that finds the grid connection of a peer when the grid is initialized.
 // When the peer client is created, the grid connection is likely not yet initialized.
-fn lazyPeerGridConn(node: Node, host: Arc<dyn RpcClientHost>) -> Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync> {
-    let gridConn: Arc<arc_swap::ArcSwapOption<grid::Connection>> = Arc::new(arc_swap::ArcSwapOption::const_empty());
+fn lazy_peer_grid_conn(node: Node, host: Arc<dyn RpcClientHost>) -> Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync> {
+    let grid_conn: Arc<arc_swap::ArcSwapOption<grid::Connection>> = Arc::new(arc_swap::ArcSwapOption::const_empty());
     Box::new(move || {
-        if node.GridHost == "" {
-            bugLogIf(&Ctx::default(), Some(&anyhow!("gridHost is empty for peer {}", node.Host)), &[&(node.Host.clone() + ":gridHost")]);
+        if node.grid_host == "" {
+            bug_log_if(&Ctx::default(), Some(&anyhow!("gridHost is empty for peer {}", node.host)), &[&(node.host.clone() + ":gridHost")]);
             return None;
         }
-        let gc = gridConn.load_full();
+        let gc = grid_conn.load_full();
         if gc.is_some() {
             return gc;
         }
         let gm = host.grid()?;
-        let gc = gm.Connection(&node.GridHost);
+        let gc = gm.connection(&node.grid_host);
         if gc.is_none() {
-            bugLogIf(&Ctx::default(), Some(&anyhow!("gridHost {} not found for peer {}", node.GridHost, node.Host)), &[&(node.Host.clone() + ":gridHost")]);
+            bug_log_if(&Ctx::default(), Some(&anyhow!("gridHost {} not found for peer {}", node.grid_host, node.host)), &[&(node.host.clone() + ":gridHost")]);
             return None;
         }
-        gridConn.store(gc.clone());
+        grid_conn.store(gc.clone());
         gc
     })
 }

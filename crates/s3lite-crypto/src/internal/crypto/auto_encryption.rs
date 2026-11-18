@@ -8,12 +8,12 @@ use crate::pkg::env;
 // requires a valid KMS configuration and turns any non-SSE-C
 // request into an SSE-S3 request.
 // If present EnvAutoEncryption must be either "on" or "off".
-pub const EnvKMSAutoEncryption: &str = "S3LITE_KMS_AUTO_ENCRYPTION";
+pub const ENV_KMS_AUTO_ENCRYPTION: &str = "S3LITE_KMS_AUTO_ENCRYPTION";
 
 // LookupAutoEncryption returns true if and only if
 // the S3LITE_KMS_AUTO_ENCRYPTION env. variable is
 // set to "on".
-pub fn LookupAutoEncryption() -> bool {
+pub fn lookup_auto_encryption() -> bool {
     
-    config::ParseBool(&env::Get(EnvKMSAutoEncryption, config::EnableOff)).unwrap_or(false)
+    config::parse_bool(&env::get_value(ENV_KMS_AUTO_ENCRYPTION, config::ENABLE_OFF)).unwrap_or(false)
 }

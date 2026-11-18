@@ -9,47 +9,47 @@ use crate::internal::s3select::xmldecode::{Decoder, StartElement, Token, XmlErr}
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-pub const none: &str = "none";
-pub const r#use: &str = "use";
-pub const ignore: &str = "ignore";
+pub const NONE: &str = "none";
+pub const USE: &str = "use";
+pub const IGNORE: &str = "ignore";
 
-pub(crate) const defaultRecordDelimiter: &str = "\n";
-pub(crate) const defaultFieldDelimiter: &str = ",";
-pub(crate) const defaultQuoteCharacter: &str = "\"";
-pub(crate) const defaultQuoteEscapeCharacter: &str = "\"";
-pub(crate) const defaultCommentCharacter: &str = "#";
+pub(crate) const DEFAULT_RECORD_DELIMITER: &str = "\n";
+pub(crate) const DEFAULT_FIELD_DELIMITER: &str = ",";
+pub(crate) const DEFAULT_QUOTE_CHARACTER: &str = "\"";
+pub(crate) const DEFAULT_QUOTE_ESCAPE_CHARACTER: &str = "\"";
+pub(crate) const DEFAULT_COMMENT_CHARACTER: &str = "#";
 
-pub(crate) const asneeded: &str = "asneeded";
+pub(crate) const ASNEEDED: &str = "asneeded";
 
 /// ReaderArgs - represents elements inside <InputSerialization><CSV> in request XML.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ReaderArgs {
-    pub FileHeaderInfo: String,           // xml:"FileHeaderInfo"
-    pub RecordDelimiter: String,          // xml:"RecordDelimiter"
-    pub FieldDelimiter: String,           // xml:"FieldDelimiter"
-    pub QuoteCharacter: String,           // xml:"QuoteCharacter"
-    pub QuoteEscapeCharacter: String,     // xml:"QuoteEscapeCharacter"
-    pub CommentCharacter: String,         // xml:"Comments"
-    pub AllowQuotedRecordDelimiter: bool, // xml:"AllowQuotedRecordDelimiter"
+    pub file_header_info: String,           // xml:"FileHeaderInfo"
+    pub record_delimiter: String,          // xml:"RecordDelimiter"
+    pub field_delimiter: String,           // xml:"FieldDelimiter"
+    pub quote_character: String,           // xml:"QuoteCharacter"
+    pub quote_escape_character: String,     // xml:"QuoteEscapeCharacter"
+    pub comment_character: String,         // xml:"Comments"
+    pub allow_quoted_record_delimiter: bool, // xml:"AllowQuotedRecordDelimiter"
     pub unmarshaled: bool,
 }
 
 impl ReaderArgs {
     /// IsEmpty - returns whether reader args is empty or not.
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         !self.unmarshaled
     }
 }
 
 impl ReaderArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
         let args = self;
         args.reset_defaults();
 
         loop {
             // Read tokens from the XML document in a stream.
-            let t = match d.Token() {
+            let t = match d.token() {
                 Ok(t) => t,
                 Err(XmlErr::Eof) => break,
                 Err(err) => return Err(err.into()),
@@ -66,13 +66,13 @@ impl ReaderArgs {
 
     fn defaults() -> Self {
         ReaderArgs {
-            FileHeaderInfo: none.to_string(),
-            RecordDelimiter: defaultRecordDelimiter.to_string(),
-            FieldDelimiter: defaultFieldDelimiter.to_string(),
-            QuoteCharacter: defaultQuoteCharacter.to_string(),
-            QuoteEscapeCharacter: defaultQuoteEscapeCharacter.to_string(),
-            CommentCharacter: defaultCommentCharacter.to_string(),
-            AllowQuotedRecordDelimiter: false,
+            file_header_info: NONE.to_string(),
+            record_delimiter: DEFAULT_RECORD_DELIMITER.to_string(),
+            field_delimiter: DEFAULT_FIELD_DELIMITER.to_string(),
+            quote_character: DEFAULT_QUOTE_CHARACTER.to_string(),
+            quote_escape_character: DEFAULT_QUOTE_ESCAPE_CHARACTER.to_string(),
+            comment_character: DEFAULT_COMMENT_CHARACTER.to_string(),
+            allow_quoted_record_delimiter: false,
             unmarshaled: false,
         }
     }
@@ -84,63 +84,63 @@ impl ReaderArgs {
 
     // one child element of <CSV>: the element is decoded first, then its name decides what the text means
     fn element(&mut self, d: &mut Decoder, se: &StartElement) -> Result<()> {
-        if se.Name.Local == "AllowQuotedRecordDelimiter" {
-            self.AllowQuotedRecordDelimiter = d.DecodeBool()?;
+        if se.name.local == "AllowQuotedRecordDelimiter" {
+            self.allow_quoted_record_delimiter = d.decode_bool()?;
             return Ok(());
         }
-        let s = d.DecodeString()?;
-        match se.Name.Local.as_str() {
-            "FileHeaderInfo" => self.setFileHeaderInfo(s),
-            "RecordDelimiter" => Ok(set_if_nonempty(&mut self.RecordDelimiter, Some(s))),
-            "FieldDelimiter" => Ok(set_if_nonempty(&mut self.FieldDelimiter, Some(s))),
-            "QuoteCharacter" => self.setQuoteCharacter(s),
-            "QuoteEscapeCharacter" => self.setQuoteEscapeCharacter(s),
-            "Comments" => Ok(set_if_nonempty(&mut self.CommentCharacter, Some(s))),
+        let s = d.decode_string()?;
+        match se.name.local.as_str() {
+            "FileHeaderInfo" => self.set_file_header_info(s),
+            "RecordDelimiter" => Ok(set_if_nonempty(&mut self.record_delimiter, Some(s))),
+            "FieldDelimiter" => Ok(set_if_nonempty(&mut self.field_delimiter, Some(s))),
+            "QuoteCharacter" => self.set_quote_character(s),
+            "QuoteEscapeCharacter" => self.set_quote_escape_character(s),
+            "Comments" => Ok(set_if_nonempty(&mut self.comment_character, Some(s))),
             _ => Err(anyhow!("unrecognized option")),
         }
     }
 
-    fn setQuoteCharacter(&mut self, s: String) -> Result<()> {
+    fn set_quote_character(&mut self, s: String) -> Result<()> {
         if s.chars().count() > 1 {
             return Err(anyhow!("unsupported QuoteCharacter '{s}'"));
         }
-        self.QuoteCharacter = s;
+        self.quote_character = s;
         Ok(())
     }
 
     // applies the options of a serde-decoded <CSV> element on top of the defaults
-    fn apply_sub(&mut self, sub: subReaderArgsDe) -> Result<()> {
-        if let Some(s) = sub.FileHeaderInfo {
-            self.setFileHeaderInfo(s)?;
+    fn apply_sub(&mut self, sub: SubReaderArgsDe) -> Result<()> {
+        if let Some(s) = sub.file_header_info {
+            self.set_file_header_info(s)?;
         }
-        set_if_nonempty(&mut self.RecordDelimiter, sub.RecordDelimiter);
-        set_if_nonempty(&mut self.FieldDelimiter, sub.FieldDelimiter);
-        if let Some(s) = sub.QuoteCharacter {
-            self.setQuoteCharacter(s)?;
+        set_if_nonempty(&mut self.record_delimiter, sub.record_delimiter);
+        set_if_nonempty(&mut self.field_delimiter, sub.field_delimiter);
+        if let Some(s) = sub.quote_character {
+            self.set_quote_character(s)?;
         }
-        if let Some(s) = sub.QuoteEscapeCharacter {
-            self.setQuoteEscapeCharacter(s)?;
+        if let Some(s) = sub.quote_escape_character {
+            self.set_quote_escape_character(s)?;
         }
-        set_if_nonempty(&mut self.CommentCharacter, sub.Comments);
-        if let Some(b) = sub.AllowQuotedRecordDelimiter {
-            self.AllowQuotedRecordDelimiter = b;
+        set_if_nonempty(&mut self.comment_character, sub.comments);
+        if let Some(b) = sub.allow_quoted_record_delimiter {
+            self.allow_quoted_record_delimiter = b;
         }
         Ok(())
     }
 
-    fn setFileHeaderInfo(&mut self, s: String) -> Result<()> {
+    fn set_file_header_info(&mut self, s: String) -> Result<()> {
         let s = s.to_lowercase();
         if !s.is_empty() {
-            if s != none && s != r#use && s != ignore {
+            if s != NONE && s != USE && s != IGNORE {
                 return Err(anyhow!("unsupported FileHeaderInfo"));
             }
-            self.FileHeaderInfo = s;
+            self.file_header_info = s;
         }
         Ok(())
     }
 
-    fn setQuoteEscapeCharacter(&mut self, s: String) -> Result<()> {
-        self.QuoteEscapeCharacter = single_char_or(s, defaultQuoteEscapeCharacter, "QuoteEscapeCharacter")?;
+    fn set_quote_escape_character(&mut self, s: String) -> Result<()> {
+        self.quote_escape_character = single_char_or(s, DEFAULT_QUOTE_ESCAPE_CHARACTER, "QuoteEscapeCharacter")?;
         Ok(())
     }
 }
@@ -166,38 +166,38 @@ fn single_char_or(s: String, empty: &str, what: &str) -> Result<String> {
 /// WriterArgs - represents elements inside <OutputSerialization><CSV/> in request XML.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct WriterArgs {
-    pub QuoteFields: String,          // xml:"QuoteFields"
-    pub RecordDelimiter: String,      // xml:"RecordDelimiter"
-    pub FieldDelimiter: String,       // xml:"FieldDelimiter"
-    pub QuoteCharacter: String,       // xml:"QuoteCharacter"
-    pub QuoteEscapeCharacter: String, // xml:"QuoteEscapeCharacter"
+    pub quote_fields: String,          // xml:"QuoteFields"
+    pub record_delimiter: String,      // xml:"RecordDelimiter"
+    pub field_delimiter: String,       // xml:"FieldDelimiter"
+    pub quote_character: String,       // xml:"QuoteCharacter"
+    pub quote_escape_character: String, // xml:"QuoteEscapeCharacter"
     pub unmarshaled: bool,
 }
 
 impl WriterArgs {
     /// IsEmpty - returns whether writer args is empty or not.
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         !self.unmarshaled
     }
 }
 
 impl WriterArgs {
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, d: &mut Decoder, _start: &StartElement) -> Result<()> {
         let args = self;
         args.reset_defaults();
 
         loop {
             // Read tokens from the XML document in a stream.
-            let t = match d.Token() {
+            let t = match d.token() {
                 Ok(t) => t,
                 Err(XmlErr::Eof) => break,
                 Err(err) => return Err(err.into()),
             };
 
             if let Token::StartElement(se) = t {
-                let s = d.DecodeString()?;
-                args.element(&se.Name.Local, s)?;
+                let s = d.decode_string()?;
+                args.element(&se.name.local, s)?;
             }
         }
 
@@ -207,11 +207,11 @@ impl WriterArgs {
 
     fn defaults() -> Self {
         WriterArgs {
-            QuoteFields: asneeded.to_string(),
-            RecordDelimiter: defaultRecordDelimiter.to_string(),
-            FieldDelimiter: defaultFieldDelimiter.to_string(),
-            QuoteCharacter: defaultQuoteCharacter.to_string(),
-            QuoteEscapeCharacter: defaultQuoteCharacter.to_string(),
+            quote_fields: ASNEEDED.to_string(),
+            record_delimiter: DEFAULT_RECORD_DELIMITER.to_string(),
+            field_delimiter: DEFAULT_FIELD_DELIMITER.to_string(),
+            quote_character: DEFAULT_QUOTE_CHARACTER.to_string(),
+            quote_escape_character: DEFAULT_QUOTE_CHARACTER.to_string(),
             unmarshaled: false,
         }
     }
@@ -223,13 +223,13 @@ impl WriterArgs {
 
     fn element(&mut self, tag: &str, s: String) -> Result<()> {
         match tag {
-            "QuoteFields" => self.QuoteFields = s.to_lowercase(),
-            "RecordDelimiter" => self.RecordDelimiter = s,
-            "FieldDelimiter" => self.FieldDelimiter = s,
-            "QuoteCharacter" => self.QuoteCharacter = single_char_or(s, "\x00", "QuoteCharacter")?,
+            "QuoteFields" => self.quote_fields = s.to_lowercase(),
+            "RecordDelimiter" => self.record_delimiter = s,
+            "FieldDelimiter" => self.field_delimiter = s,
+            "QuoteCharacter" => self.quote_character = single_char_or(s, "\x00", "QuoteCharacter")?,
             // the message names QuoteCharacter for the escape option too (as the original does)
             "QuoteEscapeCharacter" => {
-                self.QuoteEscapeCharacter = single_char_or(s, defaultQuoteEscapeCharacter, "QuoteCharacter")?
+                self.quote_escape_character = single_char_or(s, DEFAULT_QUOTE_ESCAPE_CHARACTER, "QuoteCharacter")?
             }
             _ => return Err(anyhow!("unrecognized option")),
         }
@@ -237,20 +237,20 @@ impl WriterArgs {
     }
 
     // applies the options of a serde-decoded <CSV> element on top of the defaults
-    fn apply_sub(&mut self, sub: subWriterArgsDe) -> Result<()> {
-        if let Some(s) = sub.QuoteFields {
+    fn apply_sub(&mut self, sub: SubWriterArgsDe) -> Result<()> {
+        if let Some(s) = sub.quote_fields {
             self.element("QuoteFields", s)?;
         }
-        if let Some(s) = sub.RecordDelimiter {
-            self.RecordDelimiter = s;
+        if let Some(s) = sub.record_delimiter {
+            self.record_delimiter = s;
         }
-        if let Some(s) = sub.FieldDelimiter {
-            self.FieldDelimiter = s;
+        if let Some(s) = sub.field_delimiter {
+            self.field_delimiter = s;
         }
-        if let Some(s) = sub.QuoteCharacter {
+        if let Some(s) = sub.quote_character {
             self.element("QuoteCharacter", s)?;
         }
-        if let Some(s) = sub.QuoteEscapeCharacter {
+        if let Some(s) = sub.quote_escape_character {
             self.element("QuoteEscapeCharacter", s)?;
         }
         Ok(())
@@ -259,7 +259,7 @@ impl WriterArgs {
 
 // serde based decoding (used through the select request decoder; mirrors UnmarshalXML above).
 // goBool - encoding/xml's bool decoding: empty text is false, anything else goes through strconv.ParseBool
-fn goBool<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<bool>, D::Error> {
+fn go_bool<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<bool>, D::Error> {
     let Some(s) = Option::<String>::deserialize(d)? else {
         return Ok(None);
     };
@@ -273,26 +273,27 @@ fn goBool<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct subReaderArgsDe {
+#[serde(rename = "subReaderArgsDe")]
+struct SubReaderArgsDe {
     #[serde(rename = "FileHeaderInfo", default)]
-    FileHeaderInfo: Option<String>,
+    file_header_info: Option<String>,
     #[serde(rename = "RecordDelimiter", default)]
-    RecordDelimiter: Option<String>,
+    record_delimiter: Option<String>,
     #[serde(rename = "FieldDelimiter", default)]
-    FieldDelimiter: Option<String>,
+    field_delimiter: Option<String>,
     #[serde(rename = "QuoteCharacter", default)]
-    QuoteCharacter: Option<String>,
+    quote_character: Option<String>,
     #[serde(rename = "QuoteEscapeCharacter", default)]
-    QuoteEscapeCharacter: Option<String>,
+    quote_escape_character: Option<String>,
     #[serde(rename = "Comments", default)]
-    Comments: Option<String>,
-    #[serde(rename = "AllowQuotedRecordDelimiter", default, deserialize_with = "goBool")]
-    AllowQuotedRecordDelimiter: Option<bool>,
+    comments: Option<String>,
+    #[serde(rename = "AllowQuotedRecordDelimiter", default, deserialize_with = "go_bool")]
+    allow_quoted_record_delimiter: Option<bool>,
 }
 
 impl<'de> Deserialize<'de> for ReaderArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let sub = subReaderArgsDe::deserialize(deserializer)?;
+        let sub = SubReaderArgsDe::deserialize(deserializer)?;
         let mut args = ReaderArgs { unmarshaled: true, ..ReaderArgs::defaults() };
         args.apply_sub(sub).map_err(|e| <D::Error as serde::de::Error>::custom(e.to_string()))?;
         Ok(args)
@@ -301,22 +302,23 @@ impl<'de> Deserialize<'de> for ReaderArgs {
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-struct subWriterArgsDe {
+#[serde(rename = "subWriterArgsDe")]
+struct SubWriterArgsDe {
     #[serde(rename = "QuoteFields", default)]
-    QuoteFields: Option<String>,
+    quote_fields: Option<String>,
     #[serde(rename = "RecordDelimiter", default)]
-    RecordDelimiter: Option<String>,
+    record_delimiter: Option<String>,
     #[serde(rename = "FieldDelimiter", default)]
-    FieldDelimiter: Option<String>,
+    field_delimiter: Option<String>,
     #[serde(rename = "QuoteCharacter", default)]
-    QuoteCharacter: Option<String>,
+    quote_character: Option<String>,
     #[serde(rename = "QuoteEscapeCharacter", default)]
-    QuoteEscapeCharacter: Option<String>,
+    quote_escape_character: Option<String>,
 }
 
 impl<'de> Deserialize<'de> for WriterArgs {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let sub = subWriterArgsDe::deserialize(deserializer)?;
+        let sub = SubWriterArgsDe::deserialize(deserializer)?;
         let mut args = WriterArgs { unmarshaled: true, ..WriterArgs::defaults() };
         args.apply_sub(sub).map_err(|e| <D::Error as serde::de::Error>::custom(e.to_string()))?;
         Ok(args)

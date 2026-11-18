@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use crate::prelude::*;
 
-fn ioKind(err: &Error) -> Option<std::io::ErrorKind> {
+fn io_kind(err: &Error) -> Option<std::io::ErrorKind> {
     for cause in err.chain() {
         if let Some(e) = s3lite_errkit::find::<_, std::io::Error>(&cause) {
             return Some(e.kind());
@@ -12,8 +12,8 @@ fn ioKind(err: &Error) -> Option<std::io::ErrorKind> {
 }
 
 /// IsNotExist reports whether the error is known to report that a file or directory does not exist.
-pub fn IsNotExist(err: &Error) -> bool {
-    if ioKind(err) == Some(std::io::ErrorKind::NotFound) {
+pub fn is_not_exist(err: &Error) -> bool {
+    if io_kind(err) == Some(std::io::ErrorKind::NotFound) {
         return true;
     }
     let s = err.to_string();
@@ -21,8 +21,8 @@ pub fn IsNotExist(err: &Error) -> bool {
 }
 
 /// IsExist reports whether the error is known to report that a file or directory already exists.
-pub fn IsExist(err: &Error) -> bool {
-    if ioKind(err) == Some(std::io::ErrorKind::AlreadyExists) {
+pub fn is_exist(err: &Error) -> bool {
+    if io_kind(err) == Some(std::io::ErrorKind::AlreadyExists) {
         return true;
     }
     let s = err.to_string();
@@ -30,16 +30,16 @@ pub fn IsExist(err: &Error) -> bool {
 }
 
 /// IsPermission reports whether the error is known to report that permission is denied.
-pub fn IsPermission(err: &Error) -> bool {
-    ioKind(err) == Some(std::io::ErrorKind::PermissionDenied) || err.to_string().contains("permission denied")
+pub fn is_permission(err: &Error) -> bool {
+    io_kind(err) == Some(std::io::ErrorKind::PermissionDenied) || err.to_string().contains("permission denied")
 }
 
 /// IsTimeout reports whether the error is a timeout.
-pub fn IsTimeout(err: &Error) -> bool {
-    ioKind(err) == Some(std::io::ErrorKind::TimedOut)
+pub fn is_timeout(err: &Error) -> bool {
+    io_kind(err) == Some(std::io::ErrorKind::TimedOut)
 }
 
 /// ErrNotExist - sentinel
-pub fn ErrNotExist() -> Error {
+pub fn err_not_exist() -> Error {
     std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into()
 }

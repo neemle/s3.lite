@@ -4,19 +4,19 @@ use crate::prelude::*;
 use crate::admin_types;
 use super::*;
 
-pub(crate) async fn healBucket(bg: &allHealState, bucket: &str, _scan: admin_types::HealScanMode) -> Result<()> {
+pub(crate) async fn heal_bucket(bg: &AllHealState, bucket: &str, _scan: admin_types::HealScanMode) -> Result<()> {
     // Get background heal sequence to send elements to heal
-    if let Some(bgSeq) = bg.getHealSequenceByToken(bgHealingUUID).0 {
-        return bgSeq.queueHealTask(healSource { bucket: bucket.to_string(), ..Default::default() }, admin_types::HealItemBucket).await;
+    if let Some(bg_seq) = bg.get_heal_sequence_by_token(BG_HEALING_UUID).0 {
+        return bg_seq.queue_heal_task(HealSource { bucket: bucket.to_string(), ..Default::default() }, admin_types::HEAL_ITEM_BUCKET).await;
     }
     Ok(())
 }
 
 // healObject sends the given object/version to the background healing workers
-pub async fn healObject(bg: &allHealState, bucket: &str, object: &str, versionID: &str, scan: admin_types::HealScanMode) -> Result<()> {
+pub async fn perform_heal_object(bg: &AllHealState, bucket: &str, object: &str, version_id: &str, scan: admin_types::HealScanMode) -> Result<()> {
     // Get background heal sequence to send elements to heal
-    if let Some(bgSeq) = bg.getHealSequenceByToken(bgHealingUUID).0 {
-        return bgSeq.healObject(bucket, object, versionID, scan).await;
+    if let Some(bg_seq) = bg.get_heal_sequence_by_token(BG_HEALING_UUID).0 {
+        return bg_seq.perform_heal_object(bucket, object, version_id, scan).await;
     }
     Ok(())
 }

@@ -18,9 +18,9 @@ fn sigv4_header_get_object() {
         host: "examplebucket.s3.amazonaws.com".into(),
         path: "/test.txt".into(),
         query: vec![],
-        headers: vec![("Range".into(), "bytes=0-9".into()), ("X-Amz-Content-Sha256".into(), emptySHA256.into())],
+        headers: vec![("Range".into(), "bytes=0-9".into()), ("X-Amz-Content-Sha256".into(), EMPTY_SHA256.into())],
     };
-    SignV4(&mut req, AK, SK, "", "us-east-1", emptySHA256, t());
+    sign_v4(&mut req, AK, SK, "", "us-east-1", EMPTY_SHA256, t());
     let auth = req.header("Authorization").unwrap();
     assert!(auth.ends_with("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"), "{}", auth);
     assert!(auth.contains("SignedHeaders=host;range;x-amz-content-sha256;x-amz-date"), "{}", auth);
@@ -30,7 +30,7 @@ fn sigv4_header_get_object() {
 #[test]
 fn sigv4_presigned_get_object() {
     let req = SignRequest { method: "GET".into(), host: "examplebucket.s3.amazonaws.com".into(), path: "/test.txt".into(), query: vec![], headers: vec![] };
-    let q = PreSignV4(&req, &SignParams::new(AK, SK, "", "us-east-1"), 86400, t());
+    let q = pre_sign_v4(&req, &SignParams::new(AK, SK, "", "us-east-1"), 86400, t());
     let sig = &q.iter().find(|(k, _)| k == "X-Amz-Signature").unwrap().1;
     assert_eq!(sig, "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404");
 }
@@ -51,14 +51,14 @@ fn sigv4_streaming_chunks() {
     let c3 = c.chunk(&[]);
     assert_eq!(sig_of(&c3), "b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9");
     // Content-Length of the doc example: 66824 for 66560 bytes of data.
-    assert_eq!(StreamingSize(66560, 65536), 66824);
+    assert_eq!(streaming_size(66560, 65536), 66824);
 }
 
 // SigV2 presign example of the AWS docs (GET /johnsmith/photos/puppy.jpg, Expires 1175139620).
 #[test]
 fn sigv2_presign() {
     let req = SignRequest { method: "GET".into(), host: "s3.amazonaws.com".into(), path: "/johnsmith/photos/puppy.jpg".into(), query: vec![], headers: vec![] };
-    let q = PreSignV2(&req, "/johnsmith/photos/puppy.jpg", "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", 1175139620);
+    let q = pre_sign_v2(&req, "/johnsmith/photos/puppy.jpg", "AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", 1175139620);
     let sig = &q.iter().find(|(k, _)| k == "Signature").unwrap().1;
     assert_eq!(sig, "NpgCjnDzrM+WFzoENXmpNDUsSn8=");
 }

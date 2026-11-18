@@ -14,7 +14,7 @@ pub struct Error {
 // Errorf - formats according to a format specifier and returns
 // the string as a value that satisfies error of type crypto.Error
 // (Go takes a format + args; here the caller passes the already formatted string.)
-pub fn Errorf(msg: String) -> Error {
+pub fn errorf(msg: String) -> Error {
     let mut ee = Error::default();
     ee.msg = msg;
     ee.cause = None;
@@ -22,7 +22,7 @@ pub fn Errorf(msg: String) -> Error {
 }
 
 // Errorf variant for the `%w` case: wraps `cause` (errors.Unwrap(fmt.Errorf("...%w", cause))).
-pub(crate) fn ErrorfW(msg: String, cause: anyhow::Error) -> Error {
+pub(crate) fn errorf_w(msg: String, cause: anyhow::Error) -> Error {
     let mut ee = Error::default();
     ee.msg = msg;
     let b: Box<dyn std::error::Error + Send + Sync> = cause.into();
@@ -32,12 +32,12 @@ pub(crate) fn ErrorfW(msg: String, cause: anyhow::Error) -> Error {
 
 impl Error {
     // Unwrap the internal error.
-    pub fn Unwrap(&self) -> Option<Arc<dyn std::error::Error + Send + Sync>> {
+    pub fn unwrap(&self) -> Option<Arc<dyn std::error::Error + Send + Sync>> {
         self.cause.clone()
     }
 
     // Error 'error' compatible method.
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         if self.msg == "" {
             return "crypto: cause <nil>".to_string();
         }
@@ -47,7 +47,7 @@ impl Error {
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 

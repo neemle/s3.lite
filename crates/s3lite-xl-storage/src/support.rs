@@ -7,42 +7,42 @@ use s3lite_logger::internal::logger::{self, Subsys};
 use tokio::sync::mpsc;
 
 /// contextCanceled returns whether a context is canceled.
-pub(crate) fn contextCanceled(ctx: &Ctx) -> bool {
+pub(crate) fn context_canceled(ctx: &Ctx) -> bool {
     ctx.is_cancelled()
 }
 
-pub(crate) fn storageLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    logger::SubsysLogOnceIf(ctx, Subsys::STORAGE, err, id, errKind);
+pub(crate) fn storage_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    logger::subsys_log_once_if(ctx, Subsys::STORAGE, err, id, err_kind);
 }
 
-pub(crate) fn storageLogAlwaysIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogAlwaysIf(ctx, Subsys::STORAGE, err, errKind);
+pub(crate) fn storage_log_always_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_always_if(ctx, Subsys::STORAGE, err, err_kind);
 }
 
-pub(crate) fn internalLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, Subsys::INTERNAL, err, errKind);
+pub(crate) fn internal_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, Subsys::INTERNAL, err, err_kind);
 }
 
-pub(crate) fn bugLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, Subsys::INTERNAL, err, errKind);
+pub(crate) fn bug_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, Subsys::INTERNAL, err, err_kind);
 }
 
 /// Closes (drops) the sender of a scanner updates channel.
-pub(crate) fn closeUpdates<T>(updates: Option<mpsc::Sender<T>>) {
-    s3lite_kernel::internal::ioutil::SafeClose(updates);
+pub(crate) fn close_updates<T>(updates: Option<mpsc::Sender<T>>) {
+    s3lite_kernel::internal::ioutil::safe_close(updates);
 }
 
 /// Reads `<export>/<sys>/format.json` as it is.
-pub(crate) fn readFormatFile(
+pub(crate) fn read_format_file(
     export: &str,
     sys: &s3lite_kernel::domain::kernel::sysdirs::SysDirs,
 ) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
-    let path = s3lite_kernel::domain::kernel::pathjoin::pathJoin(&[
+    let path = s3lite_kernel::domain::kernel::pathjoin::path_join(&[
         export,
         sys.meta(),
-        s3lite_types::domain::types::format_meta::formatConfigFile,
+        s3lite_types::domain::types::format_meta::FORMAT_CONFIG_FILE,
     ]);
-    s3lite_kernel::internal::ioutil::ReadFileWithFileInfo(&path)
+    s3lite_kernel::internal::ioutil::read_file_with_file_info(&path)
 }
 
 // Lifetime erasure for the Box<dyn ..> parameter of the inherent WalkDir (Go has no borrow checker here). The callee

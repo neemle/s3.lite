@@ -11,33 +11,33 @@ use crate::internal::ioutil as xioutil;
 use super::*;
 
 pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::NetperfNodeResult {
-    let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
+    let mut r = NetperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::rng().fill_bytes(&mut r.buf);
     let r = Arc::new(r);
 
-    let mut connectionsPerPeer = 16;
+    let mut connections_per_peer = 16;
 
-    if app.notify.notification_sys.peerClients.len() > 16 {
+    if app.notify.notification_sys.peer_clients.len() > 16 {
         // For a large cluster it's enough to have 1 connection per peer to saturate the network.
-        connectionsPerPeer = 1;
+        connections_per_peer = 1;
     }
 
-    let errStr: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
+    let err_str: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
     let mut wg: Vec<tokio::task::JoinHandle<()>> = Vec::new();
-    for index in 0..app.notify.notification_sys.peerClients.len() {
-        if app.notify.notification_sys.peerClients[index].is_none() {
+    for index in 0..app.notify.notification_sys.peer_clients.len() {
+        if app.notify.notification_sys.peer_clients[index].is_none() {
             continue;
         }
         // go func(index int) { ... }(index)
-        for _i in 0..connectionsPerPeer {
+        for _i in 0..connections_per_peer {
             let ctx = ctx.clone();
             let r = r.clone();
-            let errStr = errStr.clone();
+            let err_str = err_str.clone();
             wg.push(tokio::spawn(async move {
-                let err = app.notify.notification_sys.peerClients[index].as_ref().unwrap().DevNull(&ctx, crate::internal::rest::RequestBody::Reader(Box::new(netperfArcReader(r.clone())))).await;
+                let err = app.notify.notification_sys.peer_clients[index].as_ref().unwrap().dev_null(&ctx, crate::internal::rest::RequestBody::Reader(Box::new(NetperfArcReader(r.clone())))).await;
                 if let Err(err) = err {
-                    *errStr.lock() = format!("error with {}: {}", app.notify.notification_sys.peerClients[index].as_ref().unwrap().String(), err);
+                    *err_str.lock() = format!("error with {}: {}", app.notify.notification_sys.peer_clients[index].as_ref().unwrap().string(), err);
                 }
             }));
         }
@@ -48,56 +48,56 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> a
     for h in wg.drain(..) {
         let _ = h.await;
     }
-    while app.infra.net_perf_rx.ActiveConnections() != 0 {
+    while app.infra.net_perf_rx.active_connections() != 0 {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let mut rx = app.infra.net_perf_rx.RXSample.load(Ordering::SeqCst) as f64;
-    let delta = *app.infra.net_perf_rx.firstToDisconnect.lock() - *app.infra.net_perf_rx.lastToConnect.lock();
+    let mut rx = app.infra.net_perf_rx.rx_sample.load(Ordering::SeqCst) as f64;
+    let delta = *app.infra.net_perf_rx.first_to_disconnect.lock() - *app.infra.net_perf_rx.last_to_connect.lock();
     if delta < chrono::Duration::zero() {
         rx = 0.0;
-        *errStr.lock() = "network disconnection issues detected".to_string();
+        *err_str.lock() = "network disconnection issues detected".to_string();
     }
 
-    app.infra.net_perf_rx.Reset();
-    let deltaSecs = delta.num_nanoseconds().unwrap_or(0) as f64 / 1e9;
-    let errStrV = errStr.lock().clone();
+    app.infra.net_perf_rx.reset();
+    let delta_secs = delta.num_nanoseconds().unwrap_or(0) as f64 / 1e9;
+    let err_str_v = err_str.lock().clone();
     admin_types::NetperfNodeResult {
-        Endpoint: String::new(),
-        TX: r.n.load(Ordering::SeqCst) / duration.as_secs_f64() as u64,
-        RX: (rx / deltaSecs) as u64,
-        Error: errStrV,
+        endpoint: String::new(),
+        tx: r.n.load(Ordering::SeqCst) / duration.as_secs_f64() as u64,
+        rx: (rx / delta_secs) as u64,
+        error: err_str_v,
         ..Default::default()
     }
 }
 
-pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::SiteNetPerfNodeResult {
-    let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
+pub async fn site_netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::SiteNetPerfNodeResult {
+    let mut r = NetperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::rng().fill_bytes(&mut r.buf);
     let r = Arc::new(r);
 
-    let clusterInfos = match app.repl.site_replication_sys.GetClusterInfo().await {
-        Err(err) => return admin_types::SiteNetPerfNodeResult { Error: err.to_string(), ..Default::default() },
+    let cluster_infos = match app.repl.site_replication_sys.get_cluster_info().await {
+        Err(err) => return admin_types::SiteNetPerfNodeResult { error: err.to_string(), ..Default::default() },
         Ok(c) => c,
     };
 
     // Scale the number of connections from 32 -> 4 from small to large clusters.
-    let connectionsPerPeer = 3 + (29 + clusterInfos.Sites.len() - 1) / clusterInfos.Sites.len();
+    let connections_per_peer = 3 + (29 + cluster_infos.sites.len() - 1) / cluster_infos.sites.len();
 
     let errors: Arc<parking_lot::Mutex<String>> = Arc::new(parking_lot::Mutex::new(String::new()));
     let mut wg: Vec<tokio::task::JoinHandle<()>> = Vec::new();
 
-    for info in clusterInfos.Sites.iter() {
+    for info in cluster_infos.sites.iter() {
         // skip self
-        if app.rt.deployment_id() == info.DeploymentID {
+        if app.rt.deployment_id() == info.deployment_id {
             continue;
         }
         let info = info.clone();
-        for _ in 0..connectionsPerPeer {
+        for _ in 0..connections_per_peer {
             let (ctx, info, r, errors) = (ctx.clone(), info.clone(), r.clone(), errors.clone());
             wg.push(tokio::spawn(async move {
                 let ctx = ctx.with_timeout(duration + Duration::from_secs(10));
-                perfDevNull(app, &ctx, &info, r, &errors).await;
+                perf_dev_null(app, &ctx, &info, r, &errors).await;
                 ctx.cancel();
             }));
         }
@@ -107,49 +107,49 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
     for h in wg.drain(..) {
         let _ = h.await;
     }
-    while app.infra.site_net_perf_rx.ActiveConnections() != 0 && !contextCanceled(ctx) {
+    while app.infra.site_net_perf_rx.active_connections() != 0 && !context_canceled(ctx) {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    let mut errStr = errors.lock().clone();
-    let mut rx = app.infra.site_net_perf_rx.RXSample.load(Ordering::SeqCst) as f64;
-    let delta = *app.infra.site_net_perf_rx.firstToDisconnect.lock() - *app.infra.site_net_perf_rx.lastToConnect.lock();
+    let mut err_str = errors.lock().clone();
+    let mut rx = app.infra.site_net_perf_rx.rx_sample.load(Ordering::SeqCst) as f64;
+    let delta = *app.infra.site_net_perf_rx.first_to_disconnect.lock() - *app.infra.site_net_perf_rx.last_to_connect.lock();
     // If the first disconnected before the last connected, we likely had a network issue.
     if delta <= chrono::Duration::zero() {
         rx = 0.0;
-        errStr = "detected network disconnections, possibly an unstable network".to_string();
+        err_str = "detected network disconnections, possibly an unstable network".to_string();
     }
 
-    app.infra.site_net_perf_rx.Reset();
+    app.infra.site_net_perf_rx.reset();
     admin_types::SiteNetPerfNodeResult {
-        Endpoint: String::new(),
-        TX: r.n.load(Ordering::SeqCst),
-        TXTotalDuration: duration,
-        RX: rx as u64,
-        RXTotalDuration: delta.to_std().unwrap_or_default(),
-        Error: errStr,
-        TotalConn: connectionsPerPeer as u64,
+        endpoint: String::new(),
+        tx: r.n.load(Ordering::SeqCst),
+        tx_total_duration: duration,
+        rx: rx as u64,
+        rx_total_duration: delta.to_std().unwrap_or_default(),
+        error: err_str,
+        total_conn: connections_per_peer as u64,
         ..Default::default()
     }
 }
 
 /// Streams random data to the site `peer` (its DevNull call, which counts and discards it) until the reader ends, the context
 /// is done or the call fails; a failure is noted in `errors`.
-pub(crate) async fn perfDevNull(app: &'static AppState, ctx: &Ctx, peer: &admin_types::PeerInfo, reader: Arc<netperfReader>, errors: &parking_lot::Mutex<String>) {
+pub(crate) async fn perf_dev_null(app: &'static AppState, ctx: &Ctx, peer: &admin_types::PeerInfo, reader: Arc<NetperfReader>, errors: &parking_lot::Mutex<String>) {
     let sent = async {
-        let client = app.repl.site_replication_sys.getSiteClient(&peer.DeploymentID).await?;
-        client.dev_null(netperfChunks(reader)).await
+        let client = app.repl.site_replication_sys.get_site_client(&peer.deployment_id).await?;
+        client.dev_null(netperf_chunks(reader)).await
     };
     let failure = tokio::select! {
         sent = sent => sent.err(),
         () = ctx.cancelled() => None,
     };
     if let Some(err) = failure {
-        *errors.lock() = format!("error with {}: {err}", peer.Name);
+        *errors.lock() = format!("error with {}: {err}", peer.name);
     }
 }
 
 /// The chunks of a reader: its buffer over and over (no copy) until it is at its end.
-fn netperfChunks(reader: Arc<netperfReader>) -> impl futures::Stream<Item = s3lite_sitepb::pb::Chunk> + Send + 'static {
+fn netperf_chunks(reader: Arc<NetperfReader>) -> impl futures::Stream<Item = s3lite_sitepb::pb::Chunk> + Send + 'static {
     let data = bytes::Bytes::from(reader.buf.clone());
     futures::stream::unfold((reader, data), |(reader, data)| async move {
         if reader.eof.is_cancelled() {
@@ -161,16 +161,16 @@ fn netperfChunks(reader: Arc<netperfReader>) -> impl futures::Stream<Item = s3li
 }
 
 // netperfArcReader - shared handle to a netperfReader usable as an io.ReadCloser request body.
-pub(crate) struct netperfArcReader(pub Arc<netperfReader>);
+pub(crate) struct NetperfArcReader(pub Arc<NetperfReader>);
 
-impl Read for netperfArcReader {
+impl Read for NetperfArcReader {
     fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
-        netperfReader::Read(&self.0, b)
+        NetperfReader::read_into(&self.0, b)
     }
 }
 
-impl xioutil::IoCloser for netperfArcReader {
-    fn Close(&mut self) -> Result<()> {
+impl xioutil::IoCloser for NetperfArcReader {
+    fn close(&mut self) -> Result<()> {
         Ok(())
     }
 }

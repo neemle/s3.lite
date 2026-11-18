@@ -7,81 +7,81 @@ use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use super::*;
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // applyMigrationExpiry runs the logical expiry path before migration retires
     // any remaining source copies. This keeps replication and tier cleanup under
     // their normal ownership and makes lifecycle configuration changes fail safe.
-    pub(crate) async fn applyMigrationExpiry(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, expired: &[migrationExpiredVersion]) -> Result<()> {
+    pub(crate) async fn apply_migration_expiry(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, expired: &[MigrationExpiredVersion]) -> Result<()> {
         if expired.is_empty() {
             return Ok(());
         }
 
-        let Ok((lc, lifecycleUpdatedAt)) = self.deps.buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await
+        let Ok((lc, lifecycle_updated_at)) = self.deps.buckets.bucket_metadata_sys.get_lifecycle_config(bucket).await
         else {
             return Err(Error::new(PreConditionFailed {}));
         };
         for pending in expired {
-            if pending.lifecycleUpdatedAt != lifecycleUpdatedAt {
+            if pending.lifecycle_updated_at != lifecycle_updated_at {
                 return Err(Error::new(PreConditionFailed {}));
             }
         }
-        let lr = self.deps.buckets.bucket_object_lock_sys.Get(bucket).await?;
-        let rcfg = getReplicationConfig(self.deps.buckets, ctx, bucket).await?;
-        let encodedObject = encodeDirObject(object);
-        let mut seenDeleteAll = false;
-        let mut eventSource = lcEventSrc_Decom;
+        let lr = self.deps.buckets.bucket_object_lock_sys.get_value(bucket).await?;
+        let rcfg = get_replication_config(self.deps.buckets, ctx, bucket).await?;
+        let encoded_object = encode_dir_object(object);
+        let mut seen_delete_all = false;
+        let mut event_source = LC_EVENT_SRC_DECOM;
         for pending in expired {
-            if pending.source != lcEventSrc_None {
-                eventSource = pending.source;
+            if pending.source != LC_EVENT_SRC_NONE {
+                event_source = pending.source;
                 break;
             }
         }
 
         for pending in expired {
-            if pending.event.Action.DeleteAll() {
-                if seenDeleteAll {
+            if pending.event.action.delete_all() {
+                if seen_delete_all {
                     continue;
                 }
-                seenDeleteAll = true;
+                seen_delete_all = true;
             }
 
-            let mut versionID = pending.version.VersionID.clone();
-            if versionID.is_empty() {
-                versionID = nullVersionID.to_string();
+            let mut version_id = pending.version.version_id.clone();
+            if version_id.is_empty() {
+                version_id = NULL_VERSION_ID.to_string();
             }
-            let copies = match self.objectPoolInfos(ctx, bucket, &encodedObject, ObjectOptions {
-                VersionID: versionID.clone(),
-                NoAuditLog: true,
+            let copies = match self.object_pool_infos(ctx, bucket, &encoded_object, ObjectOptions {
+                version_id: version_id.clone(),
+                no_audit_log: true,
                 ..Default::default()
             }).await {
                 Ok(copies) => copies,
                 Err(err) => {
-                    if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
+                    if is_err_object_not_found(&err) || is_err_version_not_found(&err) {
                         continue;
                     }
                     return Err(err);
                 }
             };
 
-            let mut current = copies[0].ObjInfo.clone();
+            let mut current = copies[0].obj_info.clone();
             for copy in &copies {
-                if copy.Index == source {
-                    current = copy.ObjInfo.clone();
+                if copy.index == source {
+                    current = copy.obj_info.clone();
                     break;
                 }
             }
-            current.Bucket = bucket.to_string();
-            current.Name = object.to_string();
-            let currentEvent = evalActionFromLifecycle(ctx, (*lc).clone(), lr.clone(), rcfg.as_ref(), current.clone()).await;
-            if currentEvent.Action != pending.event.Action {
+            current.bucket = bucket.to_string();
+            current.name = object.to_string();
+            let current_event = eval_action_from_lifecycle(ctx, (*lc).clone(), lr.clone(), rcfg.as_ref(), current.clone()).await;
+            if current_event.action != pending.event.action {
                 return Err(Error::new(PreConditionFailed {}));
             }
 
             let ok: bool;
-            if !current.TransitionedObject.Status.is_empty() && !pending.event.Action.DeleteAll() {
-                ok = applyExpiryOnTransitionedObject(self.deps.app, ctx, self.arc(), current.clone(), newLifecycleAuditEvent(eventSource, pending.event.clone())).await;
+            if !current.transitioned_object.status.is_empty() && !pending.event.action.delete_all() {
+                ok = apply_expiry_on_transitioned_object(self.deps.app, ctx, self.arc(), current.clone(), new_lifecycle_audit_event(event_source, pending.event.clone())).await;
             } else {
-                ok = applyExpiryOnNonTransitionedObjects(self.deps.app, ctx, self.arc(), current.clone(), newLifecycleAuditEvent(eventSource, pending.event.clone())).await;
+                ok = apply_expiry_on_non_transitioned_objects(self.deps.app, ctx, self.arc(), current.clone(), new_lifecycle_audit_event(event_source, pending.event.clone())).await;
             }
             if ok {
                 continue;
@@ -90,10 +90,10 @@ impl erasureServerPools {
             // A concurrent expiry may have removed the addressed version after
             // the first lookup. Anything still present means the logical delete
             // was not committed and migration must stop before purging its source.
-            match self.objectPoolInfos(ctx, bucket, &encodedObject, ObjectOptions { VersionID: versionID.clone(), NoAuditLog: true, ..Default::default() }).await {
+            match self.object_pool_infos(ctx, bucket, &encoded_object, ObjectOptions { version_id: version_id.clone(), no_audit_log: true, ..Default::default() }).await {
                 Ok(_) => return Err(Error::new(PreConditionFailed {})),
                 Err(err) => {
-                    if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+                    if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
                         return Err(err);
                     }
                 }
@@ -112,20 +112,20 @@ impl erasureServerPools {
     // decision into an unconditional physical purge. It returns how many source
     // versions were removed, including versions deleted by ILM before cleanup.
     // (Go returns (int, error) and the count is meaningful with an error too; Result<usize> drops it on error.)
-    pub(crate) async fn removeMovedVersions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo], expired: &[migrationExpiredVersion]) -> Result<usize> {
-        let err = self.retireMovedVersions(ctx, bucket, object, source, versions, expired).await.err();
-        let (removed, countErr) = match self.countAbsentMigrationVersions(ctx, bucket, object, source, versions).await {
+    pub(crate) async fn remove_moved_versions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo], expired: &[MigrationExpiredVersion]) -> Result<usize> {
+        let err = self.retire_moved_versions(ctx, bucket, object, source, versions, expired).await.err();
+        let (removed, count_err) = match self.count_absent_migration_versions(ctx, bucket, object, source, versions).await {
             Ok(n) => (n, None),
             Err(e) => (0, Some(e)),
         };
-        if let Some(cerr) = ctx_Err(ctx) {
+        if let Some(cerr) = context_error(ctx) {
             return Err(cerr);
         }
         if let Some(err) = err {
             return Err(err);
         }
-        if let Some(countErr) = countErr {
-            return Err(countErr);
+        if let Some(count_err) = count_err {
+            return Err(count_err);
         }
         Ok(removed)
     }
@@ -133,30 +133,30 @@ impl erasureServerPools {
     // retireMovedVersions does not infer physical progress from a pool-level read
     // or delete result. Decommission verifies the entire walk snapshot once after
     // this cleanup and tier GC, including versions concurrently deleted by clients.
-    pub(crate) async fn retireMovedVersions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo], expired: &[migrationExpiredVersion]) -> Result<()> {
-        if let Some(err) = ctx_Err(ctx) {
+    pub(crate) async fn retire_moved_versions(&self, ctx: &Ctx, bucket: &str, object: &str, source: usize, versions: &[FileInfo], expired: &[MigrationExpiredVersion]) -> Result<()> {
+        if let Some(err) = context_error(ctx) {
             return Err(err);
         }
-        self.applyMigrationExpiry(ctx, bucket, object, source, expired).await?;
+        self.apply_migration_expiry(ctx, bucket, object, source, expired).await?;
         if versions.is_empty() {
             return Ok(());
         }
-        let object = encodeDirObject(object);
-        let lk = self.NewNSLock(bucket, &object);
-        let lkctx = lk.GetLock(ctx, &self.deps.operation_timeout).await?;
-        let ctx = lkctx.Context();
+        let object = encode_dir_object(object);
+        let lk = self.new_ns_lock(bucket, &object);
+        let lkctx = lk.get_lock(ctx, &self.deps.operation_timeout).await?;
+        let ctx = lkctx.context();
         let ctx = &ctx;
         let res: Result<()> = async {
             for version in versions {
-                let mut vid = version.VersionID.clone();
+                let mut vid = version.version_id.clone();
                 if vid.is_empty() {
-                    vid = nullVersionID.to_string();
+                    vid = NULL_VERSION_ID.to_string();
                 }
-                let expiredVersion = isExpiredVersion(expired, version);
-                let copies = match self.objectPoolInfos(ctx, bucket, &object, ObjectOptions { VersionID: vid.clone(), NoAuditLog: true, ..Default::default() }).await {
+                let expired_version = is_expired_version(expired, version);
+                let copies = match self.object_pool_infos(ctx, bucket, &object, ObjectOptions { version_id: vid.clone(), no_audit_log: true, ..Default::default() }).await {
                     Ok(copies) => copies,
                     Err(err) => {
-                        if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
+                        if is_err_object_not_found(&err) || is_err_version_not_found(&err) {
                             continue;
                         }
                         return Err(err);
@@ -165,8 +165,8 @@ impl erasureServerPools {
                 let mut src: Option<ObjectInfo> = None;
                 let mut retained: Vec<PoolObjInfo> = Vec::new();
                 for copy in &copies {
-                    if copy.Index == source {
-                        src = Some(copy.ObjInfo.clone());
+                    if copy.index == source {
+                        src = Some(copy.obj_info.clone());
                     } else {
                         retained.push(copy.clone());
                     }
@@ -175,32 +175,32 @@ impl erasureServerPools {
                     continue;
                 }
                 let src = src.unwrap();
-                if src.ModTime != version.ModTime || src.DeleteMarker != version.Deleted {
+                if src.mod_time != version.mod_time || src.delete_marker != version.deleted {
                     return Err(Error::new(PreConditionFailed {}));
                 }
-                if expiredVersion {
+                if expired_version {
                     // The logical expiry path owns this version. Keeping the source is
                     // also the retry point if that path failed or the pool check races it.
                     continue;
                 }
                 // Successful movement is not enough if the destination changed again.
                 // Keep the source unless another copy still preserves its read result.
-                if retained.is_empty() || retained[0].ObjInfo.ModTime < src.ModTime {
+                if retained.is_empty() || retained[0].obj_info.mod_time < src.mod_time {
                     return Err(Error::new(PreConditionFailed {}));
                 }
-                let r = self.serverPools[source].DeleteObject(ctx, bucket, &object, ObjectOptions {
-                    VersionID: vid.clone(), NoLock: true, NoAuditLog: true,
-                    SkipFreeVersion: true, // preserve the old prefix cleanup's tier-GC behavior
+                let r = self.server_pools[source].delete_object(ctx, bucket, &object, ObjectOptions {
+                    version_id: vid.clone(), no_lock: true, no_audit_log: true,
+                    skip_free_version: true, // preserve the old prefix cleanup's tier-GC behavior
                     ..Default::default()
                 }).await;
                 if let Err(err) = r
-                    && !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+                    && !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
                         return Err(err);
                     }
             }
             Ok(())
         }.await;
-        lk.Unlock(lkctx);
+        lk.unlock_exclusive(lkctx);
         res
     }
 }
@@ -209,41 +209,41 @@ impl erasureServerPools {
 // that data movement skipped deletes that version and nothing else, rather
 // than every version of the object or only the restored copy of a
 // transitioned version. Such a version is passed to removeMovedVersions.
-pub(crate) fn ilmDeletesVersionOnly(action: lifecycle::Action) -> bool {
-    action == lifecycle::DeleteAction || action == lifecycle::DeleteVersionAction
+pub(crate) fn ilm_deletes_version_only(action: lifecycle::Action) -> bool {
+    action == lifecycle::DELETE_ACTION || action == lifecycle::DELETE_VERSION_ACTION
 }
 
-pub(crate) fn isExpiredVersion(expired: &[migrationExpiredVersion], version: &FileInfo) -> bool {
+pub(crate) fn is_expired_version(expired: &[MigrationExpiredVersion], version: &FileInfo) -> bool {
     for pending in expired {
         let fi = &pending.version;
-        if fi.VersionID == version.VersionID && fi.ModTime == version.ModTime && fi.Deleted == version.Deleted {
+        if fi.version_id == version.version_id && fi.mod_time == version.mod_time && fi.deleted == version.deleted {
             return true;
         }
     }
     false
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // Healing also commits object metadata. Both queued healing and drive healing
     // must use the same namespace as pooled writes, rather than racing them under
     // a destination set's independent namespace.
     // Like Go, the result travels together with the error: a failed heal still reports which
     // bucket/object/version it was about (the admin heal items are built from it).
-    pub(crate) async fn healObjectInPool(&self, ctx: &Ctx, er: &erasureObjects, bucket: &str, object: &str, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+    pub(crate) async fn heal_object_in_pool(&self, ctx: &Ctx, er: &ErasureObjects, bucket: &str, object: &str, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let mut opts = opts;
-        if !self.SinglePool() && !opts.NoLock {
-            let lk = self.NewNSLock(bucket, object);
-            let lkctx = match lk.GetLock(ctx, &self.deps.operation_timeout).await {
+        if !self.single_pool() && !opts.no_lock {
+            let lk = self.new_ns_lock(bucket, object);
+            let lkctx = match lk.get_lock(ctx, &self.deps.operation_timeout).await {
                 Ok(lkctx) => lkctx,
                 Err(err) => return (admin_types::HealResultItem::default(), Some(err)),
             };
-            let ctx = lkctx.Context();
-            opts.NoLock = true;
-            let r = er.HealObject(&ctx, bucket, object, versionID, opts).await;
-            lk.Unlock(lkctx);
+            let ctx = lkctx.context();
+            opts.no_lock = true;
+            let r = er.heal_object(&ctx, bucket, object, version_id, opts).await;
+            lk.unlock_exclusive(lkctx);
             return r;
         }
-        er.HealObject(ctx, bucket, object, versionID, opts).await
+        er.heal_object(ctx, bucket, object, version_id, opts).await
     }
 }
 
@@ -251,7 +251,7 @@ impl erasureServerPools {
 // (go-src/cmd/erasure-server-pool.go): the first pool without error; else the first error that is not a
 // 'not found', with that pool's result; else a 'not found' error together with a result that names the
 // bucket/object/version, so a failed heal item still says what it was about. `object` is the encoded name.
-pub(crate) fn reduceHealObjectResults(bucket: &str, object: &str, versionID: &str, results: Vec<admin_types::HealResultItem>, errs: Vec<Option<Error>>) -> (admin_types::HealResultItem, Option<Error>) {
+pub(crate) fn reduce_heal_object_results(bucket: &str, object: &str, version_id: &str, results: Vec<admin_types::HealResultItem>, errs: Vec<Option<Error>>) -> (admin_types::HealResultItem, Option<Error>) {
     // Return the first nil error
     for (idx, err) in errs.iter().enumerate() {
         if err.is_none() {
@@ -262,19 +262,19 @@ pub(crate) fn reduceHealObjectResults(bucket: &str, object: &str, versionID: &st
     // No pool returned a nil error, return the first non 'not found' error
     for (idx, err) in errs.into_iter().enumerate() {
         let err = err.unwrap();
-        if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+        if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
             return (results[idx].clone(), Some(err));
         }
     }
 
-    let hr = admin_types::HealResultItem { Type: admin_types::HealItemObject, Bucket: bucket.to_string(), Object: object.to_string(), VersionID: versionID.to_string(), ..Default::default() };
+    let hr = admin_types::HealResultItem { type_: admin_types::HEAL_ITEM_OBJECT, bucket: bucket.to_string(), object: object.to_string(), version_id: version_id.to_string(), ..Default::default() };
 
     // At this stage, all errors are 'not found'
     let (b, o) = (bucket.to_string(), object.to_string());
-    let err: Error = if !versionID.is_empty() {
-        VersionNotFound { Bucket: b, Object: o, VersionID: versionID.to_string(), ..Default::default() }.into()
+    let err: Error = if !version_id.is_empty() {
+        VersionNotFound { bucket: b, object: o, version_id: version_id.to_string(), ..Default::default() }.into()
     } else {
-        ObjectNotFound { Bucket: b, Object: o, ..Default::default() }.into()
+        ObjectNotFound { bucket: b, object: o, ..Default::default() }.into()
     };
     (hr, Some(err))
 }
@@ -284,51 +284,51 @@ mod heal_object_results_tests {
     use super::*;
 
     fn item(bucket: &str, object: &str) -> admin_types::HealResultItem {
-        admin_types::HealResultItem { Type: admin_types::HealItemObject, Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }
+        admin_types::HealResultItem { type_: admin_types::HEAL_ITEM_OBJECT, bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }
     }
 
     #[test]
     fn first_success_wins() {
-        let (r, e) = reduceHealObjectResults("b", "o", "", vec![item("b", "o"), item("b", "o2")], vec![None, None]);
+        let (r, e) = reduce_heal_object_results("b", "o", "", vec![item("b", "o"), item("b", "o2")], vec![None, None]);
         assert!(e.is_none());
-        assert_eq!(r.Object, "o");
+        assert_eq!(r.object, "o");
     }
 
     #[test]
     fn real_error_keeps_the_result_of_its_pool() {
         // the failing pool is the second one: its item (bucket/object) must come back with the error
-        let errs: Vec<Option<Error>> = vec![Some(ObjectNotFound { Bucket: "b".into(), Object: "o".into(), ..Default::default() }.into()), Some(anyhow!("boom"))];
-        let (r, e) = reduceHealObjectResults("b", "o", "", vec![admin_types::HealResultItem::default(), item("b", "o")], errs);
+        let errs: Vec<Option<Error>> = vec![Some(ObjectNotFound { bucket: "b".into(), object: "o".into(), ..Default::default() }.into()), Some(anyhow!("boom"))];
+        let (r, e) = reduce_heal_object_results("b", "o", "", vec![admin_types::HealResultItem::default(), item("b", "o")], errs);
         assert_eq!(e.unwrap().to_string(), "boom");
-        assert_eq!((r.Bucket.as_str(), r.Object.as_str()), ("b", "o"));
+        assert_eq!((r.bucket.as_str(), r.object.as_str()), ("b", "o"));
     }
 
     #[test]
     fn not_found_everywhere_still_names_the_object() {
-        let nf = || -> Option<Error> { Some(ObjectNotFound { Bucket: "b".into(), Object: "o".into(), ..Default::default() }.into()) };
-        let (r, e) = reduceHealObjectResults("b", "o", "", vec![admin_types::HealResultItem::default(); 2], vec![nf(), nf()]);
-        assert!(isErrObjectNotFound(&e.unwrap()));
-        assert_eq!((r.Bucket.as_str(), r.Object.as_str(), r.Type.clone()), ("b", "o", admin_types::HealItemObject));
+        let nf = || -> Option<Error> { Some(ObjectNotFound { bucket: "b".into(), object: "o".into(), ..Default::default() }.into()) };
+        let (r, e) = reduce_heal_object_results("b", "o", "", vec![admin_types::HealResultItem::default(); 2], vec![nf(), nf()]);
+        assert!(is_err_object_not_found(&e.unwrap()));
+        assert_eq!((r.bucket.as_str(), r.object.as_str(), r.type_.clone()), ("b", "o", admin_types::HEAL_ITEM_OBJECT));
 
-        let vnf = || -> Option<Error> { Some(VersionNotFound { Bucket: "b".into(), Object: "o".into(), VersionID: "v".into(), ..Default::default() }.into()) };
-        let (r, e) = reduceHealObjectResults("b", "o", "v", vec![admin_types::HealResultItem::default(); 2], vec![vnf(), vnf()]);
-        assert!(isErrVersionNotFound(&e.unwrap()));
-        assert_eq!(r.VersionID, "v");
+        let vnf = || -> Option<Error> { Some(VersionNotFound { bucket: "b".into(), object: "o".into(), version_id: "v".into(), ..Default::default() }.into()) };
+        let (r, e) = reduce_heal_object_results("b", "o", "v", vec![admin_types::HealResultItem::default(); 2], vec![vnf(), vnf()]);
+        assert!(is_err_version_not_found(&e.unwrap()));
+        assert_eq!(r.version_id, "v");
     }
 }
 
 // mergePoolLockState resolves each independently ordered field. An ordered
 // removal is a value in its own right; an absent unordered field is not one.
-pub(crate) fn mergePoolLockState(copies: &[PoolObjInfo]) -> objectLockState {
-    reducePoolLockState(copies, &storedObjectLockState)
+pub(crate) fn merge_pool_lock_state(copies: &[PoolObjInfo]) -> ObjectLockState {
+    reduce_pool_lock_state(copies, &stored_object_lock_state)
 }
 
-pub fn replaceObjectLockMetadata(metadata: &mut HashMap<String, String>, state: &objectLockState) {
+pub fn replace_object_lock_metadata(metadata: &mut HashMap<String, String>, state: &ObjectLockState) {
     for key in [
-        xhttp::AmzObjectLockMode.to_lowercase(), xhttp::AmzObjectLockRetainUntilDate.to_lowercase(),
-        xhttp::AmzObjectLockLegalHold.to_lowercase(),
-        format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"),
-        format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"),
+        xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(),
+        xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(),
+        format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}"),
+        format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP}"),
     ] {
         // Metadata updates use maps.Copy at the set layer. Empty values also
         // clear a previous value there, including timestamp-only removals.
@@ -336,128 +336,128 @@ pub fn replaceObjectLockMetadata(metadata: &mut HashMap<String, String>, state: 
             metadata.insert(key, "".to_string());
         }
     }
-    state.restoreRetention(metadata);
-    state.restoreLegalHold(metadata);
+    state.restore_retention(metadata);
+    state.restore_legal_hold(metadata);
 }
 
-pub(crate) fn mergedPoolObjectInfo(copies: &[PoolObjInfo]) -> ObjectInfo {
-    let mut oi = copies[0].ObjInfo.clone();
+pub(crate) fn merged_pool_object_info(copies: &[PoolObjInfo]) -> ObjectInfo {
+    let mut oi = copies[0].obj_info.clone();
     // maps.Clone: oi.UserDefined was cloned above; a nil map becomes an empty one
-    replaceObjectLockMetadata(&mut oi.UserDefined, &mergePoolLockState(copies));
-    let tsKey = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
+    replace_object_lock_metadata(&mut oi.user_defined, &merge_pool_lock_state(copies));
+    let ts_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
     for copy in &copies[1..] {
-        let ts = copy.ObjInfo.UserDefined.get(&tsKey).cloned().unwrap_or_default();
-        let stamp = time_ParseRFC3339Nano(&ts).unwrap_or_else(|_| time_Zero());
-        if olderThan(&oi.UserDefined.get(&tsKey).cloned().unwrap_or_default(), stamp) {
-            oi.UserDefined.insert(tsKey.clone(), ts);
-            oi.UserTags = copy.ObjInfo.UserTags.clone();
+        let ts = copy.obj_info.user_defined.get(&ts_key).cloned().unwrap_or_default();
+        let stamp = time_parse_rfc3339_nano(&ts).unwrap_or_else(|_| time_zero());
+        if older_than(&oi.user_defined.get(&ts_key).cloned().unwrap_or_default(), stamp) {
+            oi.user_defined.insert(ts_key.clone(), ts);
+            oi.user_tags = copy.obj_info.user_tags.clone();
         }
     }
     oi
 }
 
-impl erasureServerPools {
-    pub async fn replicaObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+impl ErasureServerPools {
+    pub async fn replica_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
-        if opts.VersionID.is_empty() {
-            opts.VersionID = nullVersionID.to_string();
+        if opts.version_id.is_empty() {
+            opts.version_id = NULL_VERSION_ID.to_string();
         }
-        let versionID = opts.VersionID.clone();
-        let (copies, err) = match self.objectPoolInfos(ctx, bucket, object, opts).await {
+        let version_id = opts.version_id.clone();
+        let (copies, err) = match self.object_pool_infos(ctx, bucket, object, opts).await {
             Ok(copies) => (copies, None),
             Err(e) => (Vec::new(), Some(e)),
         };
-        replicaCopiesInfo(&copies, err, bucket, object, &versionID)
+        replica_copies_info(&copies, err, bucket, object, &version_id)
     }
 }
 
-pub(crate) fn replicaCopiesInfo(copies: &[PoolObjInfo], err: Option<Error>, bucket: &str, object: &str, versionID: &str) -> Result<ObjectInfo> {
+pub(crate) fn replica_copies_info(copies: &[PoolObjInfo], err: Option<Error>, bucket: &str, object: &str, version_id: &str) -> Result<ObjectInfo> {
     if let Some(err) = err {
         return Err(err);
     }
-    if copies[0].ObjInfo.DeleteMarker {
+    if copies[0].obj_info.delete_marker {
         // Go returns copies[0].ObjInfo together with the MethodNotAllowed error
-        return Err(withObjectInfo(copies[0].ObjInfo.clone(), Error::new(MethodNotAllowed { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: versionID.to_string(), ..Default::default() })));
+        return Err(with_object_info(copies[0].obj_info.clone(), Error::new(MethodNotAllowed { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: version_id.to_string(), ..Default::default() })));
     }
-    Ok(mergedPoolObjectInfo(copies))
+    Ok(merged_pool_object_info(copies))
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // metadataPoolInfos resolves an unqualified metadata request to one logical
     // version before collecting its copies, rather than mixing different versions.
-    pub(crate) async fn metadataPoolInfos(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
+    pub(crate) async fn metadata_pool_infos(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
         let mut opts = opts;
-        let copies = self.objectPoolInfos(ctx, bucket, object, opts.clone()).await?;
-        if copies[0].ObjInfo.DeleteMarker {
-            return Err(Error::new(MethodNotAllowed { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: opts.VersionID.clone(), ..Default::default() }));
+        let copies = self.object_pool_infos(ctx, bucket, object, opts.clone()).await?;
+        if copies[0].obj_info.delete_marker {
+            return Err(Error::new(MethodNotAllowed { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: opts.version_id.clone(), ..Default::default() }));
         }
-        if opts.VersionID.is_empty() {
-            opts.VersionID = copies[0].ObjInfo.VersionID.clone();
-            if opts.VersionID.is_empty() {
-                opts.VersionID = nullVersionID.to_string();
+        if opts.version_id.is_empty() {
+            opts.version_id = copies[0].obj_info.version_id.clone();
+            if opts.version_id.is_empty() {
+                opts.version_id = NULL_VERSION_ID.to_string();
             }
-            return self.objectPoolInfos(ctx, bucket, object, opts).await;
+            return self.object_pool_infos(ctx, bucket, object, opts).await;
         }
         Ok(copies)
     }
 
-    pub async fn updatePoolMetadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    pub async fn update_pool_metadata(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut opts = opts;
-        let copies = self.metadataPoolInfos(ctx, bucket, object, opts.clone()).await?;
-        let mut updated = mergedPoolObjectInfo(&copies);
-        let before = updated.UserDefined.clone();
-        if let Some(f) = &opts.EvalMetadataFn {
-            let (newUpdated, _, err) = (f)(std::mem::take(&mut updated), None).await;
-            updated = newUpdated;
+        let copies = self.metadata_pool_infos(ctx, bucket, object, opts.clone()).await?;
+        let mut updated = merged_pool_object_info(&copies);
+        let before = updated.user_defined.clone();
+        if let Some(f) = &opts.eval_metadata_fn {
+            let (new_updated, _, err) = (f)(std::mem::take(&mut updated), None).await;
+            updated = new_updated;
             if let Some(err) = err {
                 return Err(err);
             }
         }
         let mut changes: HashMap<String, String> = HashMap::new();
-        for (key, value) in &updated.UserDefined {
+        for (key, value) in &updated.user_defined {
             let prior = before.get(key);
             if prior.is_none() || prior.unwrap() != value {
                 changes.insert(key.clone(), value.clone());
             }
         }
         for key in before.keys() {
-            if !updated.UserDefined.contains_key(key) {
+            if !updated.user_defined.contains_key(key) {
                 changes.insert(key.clone(), "".to_string());
             }
         }
         // Metadata callbacks may explicitly replace tags in the raw write map.
         // Otherwise retain the merged value from the ObjectInfo read model.
-        let tags = match updated.UserDefined.get(xhttp::AmzObjectTagging) {
+        let tags = match updated.user_defined.get(xhttp::AMZ_OBJECT_TAGGING) {
             Some(tags) => tags.clone(),
-            None => updated.UserTags.clone(),
+            None => updated.user_tags.clone(),
         };
-        let state = storedObjectLockState(&updated.UserDefined);
-        opts.VersionID = updated.VersionID.clone();
-        if opts.VersionID.is_empty() {
-            opts.VersionID = nullVersionID.to_string();
+        let state = stored_object_lock_state(&updated.user_defined);
+        opts.version_id = updated.version_id.clone();
+        if opts.version_id.is_empty() {
+            opts.version_id = NULL_VERSION_ID.to_string();
         }
-        opts.NoLock = true;
-        let updatedUserDefined = updated.UserDefined.clone();
-        opts.SetEvalMetadataFn(evalMetadataFnSync(move |oi: &mut ObjectInfo, _err: Option<Error>| -> (ReplicateDecision, Option<Error>) {
+        opts.no_lock = true;
+        let updated_user_defined = updated.user_defined.clone();
+        opts.set_eval_metadata_fn(eval_metadata_fn_sync(move |oi: &mut ObjectInfo, _err: Option<Error>| -> (ReplicateDecision, Option<Error>) {
             for (k, v) in &changes {
-                oi.UserDefined.insert(k.clone(), v.clone());
+                oi.user_defined.insert(k.clone(), v.clone());
             }
-            replaceObjectLockMetadata(&mut oi.UserDefined, &state);
+            replace_object_lock_metadata(&mut oi.user_defined, &state);
             // Reassemble the tag value and its ordering timestamp for storage.
-            if !tags.is_empty() || !oi.UserTags.is_empty() {
-                oi.UserDefined.insert(xhttp::AmzObjectTagging.to_string(), tags.clone());
+            if !tags.is_empty() || !oi.user_tags.is_empty() {
+                oi.user_defined.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), tags.clone());
             }
-            let key = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
-            let exists = updatedUserDefined.contains_key(&key);
-            if exists || oi.UserDefined.get(&key).is_some_and(|v| !v.is_empty()) {
-                oi.UserDefined.insert(key.clone(), updatedUserDefined.get(&key).cloned().unwrap_or_default());
+            let key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
+            let exists = updated_user_defined.contains_key(&key);
+            if exists || oi.user_defined.get(&key).is_some_and(|v| !v.is_empty()) {
+                oi.user_defined.insert(key.clone(), updated_user_defined.get(&key).cloned().unwrap_or_default());
             }
             (ReplicateDecision::default(), None)
         }));
         let mut primary = ObjectInfo::default();
         for copy in &copies {
-            let oi = self.serverPools[copy.Index].PutObjectMetadata(ctx, bucket, object, opts.clone()).await?;
-            if copy.Index == copies[0].Index {
+            let oi = self.server_pools[copy.index].put_object_metadata(ctx, bucket, object, opts.clone()).await?;
+            if copy.index == copies[0].index {
                 primary = oi;
             }
         }

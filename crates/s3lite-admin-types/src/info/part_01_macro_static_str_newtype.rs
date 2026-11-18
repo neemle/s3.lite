@@ -21,7 +21,7 @@ macro_rules! static_str_newtype {
         }
 
         impl $name {
-            pub fn String(&self) -> String {
+            pub fn string(&self) -> String {
                 self.0.to_string()
             }
             pub fn as_str(&self) -> &str {
@@ -75,14 +75,14 @@ macro_rules! static_str_newtype {
 macro_rules! impl_node_info {
     ($t:ty) => {
         impl NodeInfo for $t {
-            fn GetAddr(&self) -> String {
-                self.NodeCommon.Addr.clone()
+            fn get_addr(&self) -> String {
+                self.node_common.addr.clone()
             }
-            fn SetAddr(&mut self, addr: &str) {
-                self.NodeCommon.Addr = addr.to_string();
+            fn set_addr(&mut self, addr: &str) {
+                self.node_common.addr = addr.to_string();
             }
-            fn SetError(&mut self, err: &str) {
-                self.NodeCommon.Error = err.to_string();
+            fn set_error(&mut self, err: &str) {
+                self.node_common.error = err.to_string();
             }
         }
     };
@@ -143,9 +143,9 @@ pub(super) fn is_false(v: &bool) -> bool {
 static_str_newtype!(ItemState, ["offline", "initializing", "online"]);
 
 // Item states used by info calls (and heal).
-pub const ItemOffline: ItemState = ItemState("offline");
-pub const ItemInitializing: ItemState = ItemState("initializing");
-pub const ItemOnline: ItemState = ItemState("online");
+pub const ITEM_OFFLINE: ItemState = ItemState("offline");
+pub const ITEM_INITIALIZING: ItemState = ItemState("initializing");
+pub const ITEM_ONLINE: ItemState = ItemState("online");
 
 // ---------------------------------------------------------------------------
 // Backend types
@@ -155,15 +155,15 @@ pub const ItemOnline: ItemState = ItemState("online");
 pub type BackendType = i32;
 
 // Enum for different backend types.
-pub const Unknown: BackendType = 0;
+pub const UNKNOWN: BackendType = 0;
 // Filesystem backend.
 pub const FS: BackendType = 1;
 // Multi disk Erasure (single, distributed) backend.
-pub const Erasure: BackendType = 2;
+pub const ERASURE: BackendType = 2;
 
-static_str_newtype!(backendType, ["FS", "Erasure"]);
+static_str_newtype!(BackendTypeName, ["FS", "Erasure"]);
 
-pub const ErasureType: backendType = backendType("Erasure");
+pub const ERASURE_TYPE: BackendTypeName = BackendTypeName("Erasure");
 
 // ---------------------------------------------------------------------------
 // Usage summary (InfoMessage)
@@ -174,9 +174,9 @@ pub const ErasureType: backendType = backendType("Erasure");
 #[serde(default)]
 pub struct Buckets {
     #[serde(rename = "count")]
-    pub Count: u64,
+    pub count: u64,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 /// Objects contains the number of objects.
@@ -184,9 +184,9 @@ pub struct Buckets {
 #[serde(default)]
 pub struct Objects {
     #[serde(rename = "count")]
-    pub Count: u64,
+    pub count: u64,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 /// Versions contains the number of versions.
@@ -194,9 +194,9 @@ pub struct Objects {
 #[serde(default)]
 pub struct Versions {
     #[serde(rename = "count")]
-    pub Count: u64,
+    pub count: u64,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 /// DeleteMarkers contains the number of delete markers.
@@ -204,9 +204,9 @@ pub struct Versions {
 #[serde(default)]
 pub struct DeleteMarkers {
     #[serde(rename = "count")]
-    pub Count: u64,
+    pub count: u64,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 /// Usage contains the total size used.
@@ -214,9 +214,9 @@ pub struct DeleteMarkers {
 #[serde(default)]
 pub struct Usage {
     #[serde(rename = "size")]
-    pub Size: u64,
+    pub size: u64,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 /// Status of a service/target.
@@ -224,7 +224,7 @@ pub struct Usage {
 #[serde(default)]
 pub struct Status {
     #[serde(rename = "status", skip_serializing_if = "String::is_empty")]
-    pub Status: String,
+    pub status: String,
 }
 
 // TargetIDStatus (target ID -> Status) lives in misc.rs.
@@ -240,7 +240,7 @@ pub type Audit = HashMap<String, Status>;
 #[serde(default)]
 pub struct LDAP {
     #[serde(rename = "status", skip_serializing_if = "String::is_empty")]
-    pub Status: String,
+    pub status: String,
 }
 
 /// Services contains different services information.
@@ -248,17 +248,17 @@ pub struct LDAP {
 #[serde(default)]
 pub struct Services {
     #[serde(rename = "kms")]
-    pub KMS: crate::kms::KMS, // deprecated july 2023
+    pub kms: crate::kms::KMS, // deprecated july 2023
     #[serde(rename = "kmsStatus", skip_serializing_if = "Vec::is_empty")]
-    pub KMSStatus: Vec<crate::kms::KMS>,
+    pub kms_status: Vec<crate::kms::KMS>,
     #[serde(rename = "ldap")]
-    pub LDAP: LDAP,
+    pub ldap: LDAP,
     #[serde(rename = "logger", skip_serializing_if = "Vec::is_empty")]
-    pub Logger: Vec<Logger>,
+    pub logger: Vec<Logger>,
     #[serde(rename = "audit", skip_serializing_if = "Vec::is_empty")]
-    pub Audit: Vec<Audit>,
+    pub audit: Vec<Audit>,
     #[serde(rename = "notifications", skip_serializing_if = "Vec::is_empty")]
-    pub Notifications: Vec<HashMap<String, Vec<TargetIDStatus>>>,
+    pub notifications: Vec<HashMap<String, Vec<TargetIDStatus>>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -284,7 +284,7 @@ impl std::ops::DerefMut for BackendDisks {
 
 impl BackendDisks {
     /// Merge - Reduce two endpoint-disk maps into a single one (values of equal keys are summed).
-    pub fn Merge(&self, d2: &BackendDisks) -> BackendDisks {
+    pub fn merge(&self, d2: &BackendDisks) -> BackendDisks {
         let mut merged: HashMap<String, i32> = HashMap::new();
         for (k, v) in self.0.iter() {
             merged.insert(k.clone(), *v);
@@ -296,12 +296,12 @@ impl BackendDisks {
     }
 
     /// Sum - Return the sum of the disks in the endpoint-disk map.
-    pub fn Sum(&self) -> i32 {
-        let mut totalDisks = 0;
+    pub fn sum(&self) -> i32 {
+        let mut total_disks = 0;
         for (_, v) in self.0.iter() {
-            totalDisks += *v;
+            total_disks += *v;
         }
-        totalDisks
+        total_disks
     }
 }
 
@@ -310,23 +310,23 @@ impl BackendDisks {
 #[serde(default)]
 pub struct ErasureBackend {
     #[serde(rename = "backendType")]
-    pub Type: backendType,
+    pub type_: BackendTypeName,
     #[serde(rename = "onlineDisks")]
-    pub OnlineDisks: i32,
+    pub online_disks: i32,
     #[serde(rename = "offlineDisks")]
-    pub OfflineDisks: i32,
+    pub offline_disks: i32,
     // Parity disks for currently configured Standard storage class.
     #[serde(rename = "standardSCParity")]
-    pub StandardSCParity: i32,
+    pub standard_sc_parity: i32,
     // Parity disks for currently configured Reduced Redundancy storage class.
     #[serde(rename = "rrSCParity")]
-    pub RRSCParity: i32,
+    pub rrsc_parity: i32,
     // Per pool total number of sets
     #[serde(rename = "totalSets")]
-    pub TotalSets: Vec<i32>,
+    pub total_sets: Vec<i32>,
     // Per pool number of disks per set
     #[serde(rename = "totalDrivesPerSet")]
-    pub DrivesPerSet: Vec<i32>,
+    pub drives_per_set: Vec<i32>,
 }
 
 /// BackendInfo - contains info of the underlying backend (Go: no json tags, so the keys are the field names)
@@ -335,39 +335,39 @@ pub struct ErasureBackend {
 pub struct BackendInfo {
     // Represents various backend types, currently on FS, Erasure and Gateway
     #[serde(rename = "Type")]
-    pub Type: BackendType,
+    pub type_: BackendType,
 
     // Following fields are only meaningful if BackendType is Gateway.
     #[serde(rename = "GatewayOnline")]
-    pub GatewayOnline: bool,
+    pub gateway_online: bool,
 
     // Following fields are only meaningful if BackendType is Erasure.
     #[serde(rename = "OnlineDisks", serialize_with = "map_null_if_empty", deserialize_with = "map_null_ok")]
-    pub OnlineDisks: BackendDisks, // Online disks during server startup.
+    pub online_disks: BackendDisks, // Online disks during server startup.
     #[serde(rename = "OfflineDisks", serialize_with = "map_null_if_empty", deserialize_with = "map_null_ok")]
-    pub OfflineDisks: BackendDisks, // Offline disks during server startup.
+    pub offline_disks: BackendDisks, // Offline disks during server startup.
 
     // Following fields are only meaningful if BackendType is Erasure.
     #[serde(rename = "StandardSCData", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
-    pub StandardSCData: Vec<i32>, // Data disks for currently configured Standard storage class.
+    pub standard_sc_data: Vec<i32>, // Data disks for currently configured Standard storage class.
     #[serde(rename = "StandardSCParities", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
-    pub StandardSCParities: Vec<i32>, // Parity disks per pool for currently configured Standard storage class
+    pub standard_sc_parities: Vec<i32>, // Parity disks per pool for currently configured Standard storage class
     #[serde(rename = "RRSCData", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
-    pub RRSCData: Vec<i32>, // Data disks for currently configured Reduced Redundancy storage class.
+    pub rrsc_data: Vec<i32>, // Data disks for currently configured Reduced Redundancy storage class.
     #[serde(rename = "RRSCParities", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
-    pub RRSCParities: Vec<i32>, // Parity disks per pool for currently configured Reduced Redundancy storage class.
+    pub rrsc_parities: Vec<i32>, // Parity disks per pool for currently configured Reduced Redundancy storage class.
 
     // Adds number of erasure sets and drives per set.
     #[serde(rename = "TotalSets", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
-    pub TotalSets: Vec<i32>, // Each index value corresponds to per pool
+    pub total_sets: Vec<i32>, // Each index value corresponds to per pool
     #[serde(rename = "DrivesPerSet", serialize_with = "vec_null_if_empty", deserialize_with = "vec_null_ok")]
-    pub DrivesPerSet: Vec<i32>, // Each index value corresponds to per pool
+    pub drives_per_set: Vec<i32>, // Each index value corresponds to per pool
 
     // Deprecated Aug 2023
     #[serde(rename = "StandardSCParity")]
-    pub StandardSCParity: i32, // Parity disks for currently configured Standard storage class.
+    pub standard_sc_parity: i32, // Parity disks for currently configured Standard storage class.
     #[serde(rename = "RRSCParity")]
-    pub RRSCParity: i32, // Parity disks for currently configured Reduced Redundancy storage class.
+    pub rrsc_parity: i32, // Parity disks for currently configured Reduced Redundancy storage class.
 }
 
 // Go nil slices / maps marshal as `null`, empty-but-allocated ones as `[]` / `{}`; the Rust values cannot tell them
@@ -393,10 +393,10 @@ fn map_null_if_empty<S: serde::Serializer>(v: &BackendDisks, s: S) -> std::resul
 #[serde(default)]
 pub struct StorageInfo {
     #[serde(rename = "Disks")]
-    pub Disks: Vec<Disk>,
+    pub disks: Vec<Disk>,
 
     #[serde(rename = "Backend")]
-    pub Backend: BackendInfo,
+    pub backend: BackendInfo,
 }
 
 /// TimedAction contains a number of actions and their accumulated duration in nanoseconds.
@@ -404,13 +404,13 @@ pub struct StorageInfo {
 #[serde(default)]
 pub struct TimedAction {
     #[serde(rename = "count")]
-    pub Count: u64,
+    pub count: u64,
     #[serde(rename = "acc_time_ns")]
-    pub AccTime: u64,
+    pub acc_time: u64,
     #[serde(rename = "min_ns", skip_serializing_if = "is_zero_u64")]
-    pub MinTime: u64,
+    pub min_time: u64,
     #[serde(rename = "max_ns", skip_serializing_if = "is_zero_u64")]
-    pub MaxTime: u64,
+    pub max_time: u64,
     #[serde(rename = "bytes", skip_serializing_if = "is_zero_u64")]
-    pub Bytes: u64,
+    pub bytes: u64,
 }

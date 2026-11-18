@@ -3,116 +3,116 @@
 use super::*;
 use crate::internal::config;
 
-pub fn defaultHelpPostfix(key: &str) -> String {
-    config::DefaultHelpPostfix(&DefaultKVS, key)
+pub fn default_help_postfix(key: &str) -> String {
+    config::default_help_postfix(&DEFAULT_KVS, key)
 }
 
 // Help holds configuration keys and their default values for api subsystem.
-pub static Help: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
+pub static HELP: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
-            Key: apiRequestsMax.to_string(),
-            Description: "set the maximum number of concurrent requests (default: auto)".to_string(),
-            Optional: true,
-            Type: "number".to_string(),
+            key: API_REQUESTS_MAX.to_string(),
+            description: "set the maximum number of concurrent requests (default: auto)".to_string(),
+            optional: true,
+            type_: "number".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiClusterDeadline.to_string(),
-            Description: "set the deadline for cluster readiness check".to_string() + &defaultHelpPostfix(apiClusterDeadline),
-            Optional: true,
-            Type: "duration".to_string(),
+            key: API_CLUSTER_DEADLINE.to_string(),
+            description: "set the deadline for cluster readiness check".to_string() + &default_help_postfix(API_CLUSTER_DEADLINE),
+            optional: true,
+            type_: "duration".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiCorsAllowOrigin.to_string(),
-            Description: "set comma separated list of origins allowed for CORS requests".to_string() + &defaultHelpPostfix(apiCorsAllowOrigin),
-            Optional: true,
-            Type: "csv".to_string(),
+            key: API_CORS_ALLOW_ORIGIN.to_string(),
+            description: "set comma separated list of origins allowed for CORS requests".to_string() + &default_help_postfix(API_CORS_ALLOW_ORIGIN),
+            optional: true,
+            type_: "csv".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiRemoteTransportDeadline.to_string(),
-            Description: "set the deadline for API requests on remote transports while proxying between federated instances e.g. \"2h\"".to_string() + &defaultHelpPostfix(apiRemoteTransportDeadline),
-            Optional: true,
-            Type: "duration".to_string(),
+            key: API_REMOTE_TRANSPORT_DEADLINE.to_string(),
+            description: "set the deadline for API requests on remote transports while proxying between federated instances e.g. \"2h\"".to_string() + &default_help_postfix(API_REMOTE_TRANSPORT_DEADLINE),
+            optional: true,
+            type_: "duration".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiListQuorum.to_string(),
-            Description: "set the acceptable quorum expected for list operations e.g. \"optimal\", \"reduced\", \"disk\", \"strict\", \"auto\"".to_string() + &defaultHelpPostfix(apiListQuorum),
-            Optional: true,
-            Type: "string".to_string(),
+            key: API_LIST_QUORUM.to_string(),
+            description: "set the acceptable quorum expected for list operations e.g. \"optimal\", \"reduced\", \"disk\", \"strict\", \"auto\"".to_string() + &default_help_postfix(API_LIST_QUORUM),
+            optional: true,
+            type_: "string".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiReplicationPriority.to_string(),
-            Description: "set replication priority".to_string() + &defaultHelpPostfix(apiReplicationPriority),
-            Optional: true,
-            Type: "string".to_string(),
+            key: API_REPLICATION_PRIORITY.to_string(),
+            description: "set replication priority".to_string() + &default_help_postfix(API_REPLICATION_PRIORITY),
+            optional: true,
+            type_: "string".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiReplicationMaxWorkers.to_string(),
-            Description: "set the maximum number of replication workers".to_string() + &defaultHelpPostfix(apiReplicationMaxWorkers),
-            Optional: true,
-            Type: "number".to_string(),
+            key: API_REPLICATION_MAX_WORKERS.to_string(),
+            description: "set the maximum number of replication workers".to_string() + &default_help_postfix(API_REPLICATION_MAX_WORKERS),
+            optional: true,
+            type_: "number".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiTransitionWorkers.to_string(),
-            Description: "set the number of transition workers".to_string() + &defaultHelpPostfix(apiTransitionWorkers),
-            Optional: true,
-            Type: "number".to_string(),
+            key: API_TRANSITION_WORKERS.to_string(),
+            description: "set the number of transition workers".to_string() + &default_help_postfix(API_TRANSITION_WORKERS),
+            optional: true,
+            type_: "number".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiStaleUploadsExpiry.to_string(),
-            Description: "set to expire stale multipart uploads older than this values".to_string() + &defaultHelpPostfix(apiStaleUploadsExpiry),
-            Optional: true,
-            Type: "duration".to_string(),
+            key: API_STALE_UPLOADS_EXPIRY.to_string(),
+            description: "set to expire stale multipart uploads older than this values".to_string() + &default_help_postfix(API_STALE_UPLOADS_EXPIRY),
+            optional: true,
+            type_: "duration".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiStaleUploadsCleanupInterval.to_string(),
-            Description: "set to change intervals when stale multipart uploads are expired".to_string() + &defaultHelpPostfix(apiStaleUploadsCleanupInterval),
-            Optional: true,
-            Type: "duration".to_string(),
+            key: API_STALE_UPLOADS_CLEANUP_INTERVAL.to_string(),
+            description: "set to change intervals when stale multipart uploads are expired".to_string() + &default_help_postfix(API_STALE_UPLOADS_CLEANUP_INTERVAL),
+            optional: true,
+            type_: "duration".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiDeleteCleanupInterval.to_string(),
-            Description: "set to change intervals when deleted objects are permanently deleted from \".trash\" folder".to_string() + &defaultHelpPostfix(apiDeleteCleanupInterval),
-            Optional: true,
-            Type: "duration".to_string(),
+            key: API_DELETE_CLEANUP_INTERVAL.to_string(),
+            description: "set to change intervals when deleted objects are permanently deleted from \".trash\" folder".to_string() + &default_help_postfix(API_DELETE_CLEANUP_INTERVAL),
+            optional: true,
+            type_: "duration".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiODirect.to_string(),
-            Description: "set to enable or disable O_DIRECT for writes under special conditions. NOTE: do not disable O_DIRECT without prior testing".to_string() + &defaultHelpPostfix(apiODirect),
-            Optional: true,
-            Type: "boolean".to_string(),
+            key: API_O_DIRECT.to_string(),
+            description: "set to enable or disable O_DIRECT for writes under special conditions. NOTE: do not disable O_DIRECT without prior testing".to_string() + &default_help_postfix(API_O_DIRECT),
+            optional: true,
+            type_: "boolean".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiRootAccess.to_string(),
-            Description: "turn 'off' root credential access for all API calls including s3, admin operations".to_string() + &defaultHelpPostfix(apiRootAccess),
-            Optional: true,
-            Type: "boolean".to_string(),
+            key: API_ROOT_ACCESS.to_string(),
+            description: "turn 'off' root credential access for all API calls including s3, admin operations".to_string() + &default_help_postfix(API_ROOT_ACCESS),
+            optional: true,
+            type_: "boolean".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiSyncEvents.to_string(),
-            Description: "set to enable synchronous bucket notifications".to_string() + &defaultHelpPostfix(apiSyncEvents),
-            Optional: true,
-            Type: "boolean".to_string(),
+            key: API_SYNC_EVENTS.to_string(),
+            description: "set to enable synchronous bucket notifications".to_string() + &default_help_postfix(API_SYNC_EVENTS),
+            optional: true,
+            type_: "boolean".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: apiObjectMaxVersions.to_string(),
-            Description: "set max allowed number of versions per object".to_string() + &defaultHelpPostfix(apiObjectMaxVersions),
-            Optional: true,
-            Type: "number".to_string(),
+            key: API_OBJECT_MAX_VERSIONS.to_string(),
+            description: "set max allowed number of versions per object".to_string() + &default_help_postfix(API_OBJECT_MAX_VERSIONS),
+            optional: true,
+            type_: "number".to_string(),
             ..Default::default()
         },
     ])

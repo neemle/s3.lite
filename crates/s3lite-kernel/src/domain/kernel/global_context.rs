@@ -7,9 +7,9 @@ use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 
 /// Context that is canceled when the server is requested to shut down (see [`cancelGlobalContext`]).
-pub static GlobalContext: LazyLock<Ctx> = LazyLock::new(|| Ctx::background().child());
+pub static GLOBAL_CONTEXT: LazyLock<Ctx> = LazyLock::new(|| Ctx::background().child());
 
 /// Signals server shutdown to every holder of [`GlobalContext`].
-pub fn cancelGlobalContext() {
-    GlobalContext.cancel()
+pub fn cancel_global_context() {
+    GLOBAL_CONTEXT.cancel()
 }

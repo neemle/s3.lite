@@ -7,284 +7,284 @@ use s3lite_msgp as msgp;
 use crate::internal::bucket::lifecycle;
 use super::*;
 
-impl xlMetaV2VersionHeader {
-    pub fn String(&self) -> String {
+impl XlMetaV2VersionHeader {
+    pub fn string(&self) -> String {
         let x = self;
         format!("Type: {}, VersionID: {}, Signature: {}, ModTime: {}, Flags: {}, N: {}, M: {}",
-            x.Type.String(),
-            hex::encode(&x.VersionID[..]),
-            hex::encode(&x.Signature[..]),
-            timeUnixNano(x.ModTime),
-            x.Flags.String(),
-            x.EcN, x.EcM,
+            x.type_.string(),
+            hex::encode(&x.version_id[..]),
+            hex::encode(&x.signature[..]),
+            time_unix_nano(x.mod_time),
+            x.flags.string(),
+            x.ec_n, x.ec_m,
         )
     }
 
     /// matchesNotStrict returns whether x and o have both have non-zero version,
     /// their versions match and their type match.
     /// If they have zero version, modtime must match.
-    pub fn matchesNotStrict(&self, o: xlMetaV2VersionHeader) -> bool {
+    pub fn matches_not_strict(&self, o: XlMetaV2VersionHeader) -> bool {
         let x = self;
-        let mut ok = x.VersionID == o.VersionID && x.Type == o.Type && x.matchesEC(o);
-        if x.VersionID == [0u8; 16] {
-            ok = ok && o.ModTime == x.ModTime;
+        let mut ok = x.version_id == o.version_id && x.type_ == o.type_ && x.matches_ec(o);
+        if x.version_id == [0u8; 16] {
+            ok = ok && o.mod_time == x.mod_time;
         }
         ok
     }
 
-    pub(crate) fn matchesEC(&self, o: xlMetaV2VersionHeader) -> bool {
+    pub(crate) fn matches_ec(&self, o: XlMetaV2VersionHeader) -> bool {
         let x = self;
-        if x.hasEC() && o.hasEC() {
-            return x.EcN == o.EcN && x.EcM == o.EcM;
+        if x.has_ec() && o.has_ec() {
+            return x.ec_n == o.ec_n && x.ec_m == o.ec_m;
         } // if no EC header this is an older object
         true
     }
 
     /// hasEC will return true if the version has erasure coding information.
-    pub fn hasEC(&self) -> bool {
+    pub fn has_ec(&self) -> bool {
         let x = self;
-        x.EcM > 0 && x.EcN > 0
+        x.ec_m > 0 && x.ec_n > 0
     }
 
     /// sortsBefore can be used as a tiebreaker for stable sorting/selecting.
     /// Returns false on ties.
-    pub fn sortsBefore(&self, o: xlMetaV2VersionHeader) -> bool {
+    pub fn sorts_before(&self, o: XlMetaV2VersionHeader) -> bool {
         let x = self;
         if *x == o {
             return false;
         }
         // Prefer newest modtime.
-        if x.ModTime != o.ModTime {
-            return x.ModTime > o.ModTime;
+        if x.mod_time != o.mod_time {
+            return x.mod_time > o.mod_time;
         }
 
         // The following doesn't make too much sense, but we want sort to be consistent nonetheless.
         // Prefer lower types
-        if x.Type != o.Type {
-            return x.Type < o.Type;
+        if x.type_ != o.type_ {
+            return x.type_ < o.type_;
         }
         // Consistent sort on signature
-        let v = x.Signature[..].cmp(&o.Signature[..]);
+        let v = x.signature[..].cmp(&o.signature[..]);
         if v != std::cmp::Ordering::Equal {
             return v == std::cmp::Ordering::Greater;
         }
         // On ID mismatch
-        let v = x.VersionID[..].cmp(&o.VersionID[..]);
+        let v = x.version_id[..].cmp(&o.version_id[..]);
         if v != std::cmp::Ordering::Equal {
             return v == std::cmp::Ordering::Greater;
         }
         // Flags
-        if x.Flags != o.Flags {
-            return x.Flags > o.Flags;
+        if x.flags != o.flags {
+            return x.flags > o.flags;
         }
         false
     }
 
     /// FreeVersion returns true if x represents a free-version, false otherwise.
-    pub fn FreeVersion(&self) -> bool {
+    pub fn free_version(&self) -> bool {
         let x = self;
-        x.Flags & xlFlagFreeVersion != xlFlags(0)
+        x.flags & XL_FLAG_FREE_VERSION != XlFlags(0)
     }
 
     /// UsesDataDir returns true if this object version uses its data directory for
     /// its contents and false otherwise.
-    pub fn UsesDataDir(&self) -> bool {
+    pub fn uses_data_dir(&self) -> bool {
         let x = self;
-        x.Flags & xlFlagUsesDataDir != xlFlags(0)
+        x.flags & XL_FLAG_USES_DATA_DIR != XlFlags(0)
     }
 
     /// InlineData returns whether inline data has been set.
     /// Note that false does not mean there is no inline data,
     /// only that it is unlikely.
-    pub fn InlineData(&self) -> bool {
+    pub fn inline_data(&self) -> bool {
         let x = self;
-        x.Flags & xlFlagInlineData != xlFlags(0)
+        x.flags & XL_FLAG_INLINE_DATA != XlFlags(0)
     }
 }
 
-impl std::fmt::Display for xlMetaV2VersionHeader {
+impl std::fmt::Display for XlMetaV2VersionHeader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
-impl xlMetaV2Version {
-    pub fn getDataDir(&self) -> String {
+impl XlMetaV2Version {
+    pub fn get_data_dir(&self) -> String {
         let j = self;
-        if j.Valid() {
-            if j.Type == LegacyType {
-                return j.ObjectV1.as_ref().unwrap().DataDir.clone();
-            } else if j.Type == ObjectType {
-                return uuidString(j.ObjectV2.as_ref().unwrap().DataDir);
+        if j.valid() {
+            if j.type_ == LEGACY_TYPE {
+                return j.object_v1.as_ref().unwrap().data_dir.clone();
+            } else if j.type_ == OBJECT_TYPE {
+                return uuid_string(j.object_v2.as_ref().unwrap().data_dir);
             }
         }
         String::new()
     }
 
     /// Valid xl meta xlMetaV2Version is valid
-    pub fn Valid(&self) -> bool {
+    pub fn valid(&self) -> bool {
         let j = self;
-        if !j.Type.valid() {
+        if !j.type_.valid() {
             return false;
         }
-        if j.Type == LegacyType {
-            return j.ObjectV1.is_some() &&
-                j.ObjectV1.as_ref().unwrap().valid();
-        } else if j.Type == ObjectType {
-            return j.ObjectV2.is_some() &&
-                j.ObjectV2.as_ref().unwrap().ErasureAlgorithm.valid() &&
-                j.ObjectV2.as_ref().unwrap().BitrotChecksumAlgo.valid() &&
-                isXLMetaErasureInfoValid(j.ObjectV2.as_ref().unwrap().ErasureM, j.ObjectV2.as_ref().unwrap().ErasureN) &&
-                j.ObjectV2.as_ref().unwrap().ModTime > 0;
-        } else if j.Type == DeleteType {
-            return j.DeleteMarker.is_some() &&
-                j.DeleteMarker.as_ref().unwrap().ModTime > 0;
+        if j.type_ == LEGACY_TYPE {
+            return j.object_v1.is_some() &&
+                j.object_v1.as_ref().unwrap().valid();
+        } else if j.type_ == OBJECT_TYPE {
+            return j.object_v2.is_some() &&
+                j.object_v2.as_ref().unwrap().erasure_algorithm.valid() &&
+                j.object_v2.as_ref().unwrap().bitrot_checksum_algo.valid() &&
+                is_xl_meta_erasure_info_valid(j.object_v2.as_ref().unwrap().erasure_m, j.object_v2.as_ref().unwrap().erasure_n) &&
+                j.object_v2.as_ref().unwrap().mod_time > 0;
+        } else if j.type_ == DELETE_TYPE {
+            return j.delete_marker.is_some() &&
+                j.delete_marker.as_ref().unwrap().mod_time > 0;
         }
         false
     }
 
     /// header will return a shallow header of the version.
-    pub fn header(&self) -> xlMetaV2VersionHeader {
+    pub fn header(&self) -> XlMetaV2VersionHeader {
         let j = self;
-        let mut flags = xlFlags(0);
-        if j.FreeVersion() {
-            flags |= xlFlagFreeVersion;
+        let mut flags = XlFlags(0);
+        if j.free_version() {
+            flags |= XL_FLAG_FREE_VERSION;
         }
-        if j.Type == ObjectType && j.ObjectV2.as_ref().unwrap().UsesDataDir() {
-            flags |= xlFlagUsesDataDir;
+        if j.type_ == OBJECT_TYPE && j.object_v2.as_ref().unwrap().uses_data_dir() {
+            flags |= XL_FLAG_USES_DATA_DIR;
         }
-        if j.Type == ObjectType && j.ObjectV2.as_ref().unwrap().InlineData() {
-            flags |= xlFlagInlineData;
+        if j.type_ == OBJECT_TYPE && j.object_v2.as_ref().unwrap().inline_data() {
+            flags |= XL_FLAG_INLINE_DATA;
         }
-        let (mut ecM, mut ecN): (u8, u8) = (0, 0);
-        if j.Type == ObjectType && j.ObjectV2.is_some() {
-            ecM = j.ObjectV2.as_ref().unwrap().ErasureM as u8;
-            ecN = j.ObjectV2.as_ref().unwrap().ErasureN as u8;
+        let (mut ec_m, mut ec_n): (u8, u8) = (0, 0);
+        if j.type_ == OBJECT_TYPE && j.object_v2.is_some() {
+            ec_m = j.object_v2.as_ref().unwrap().erasure_m as u8;
+            ec_n = j.object_v2.as_ref().unwrap().erasure_n as u8;
         }
-        xlMetaV2VersionHeader {
-            VersionID: j.getVersionID(),
-            ModTime: j.getModTime().unix_nanos(),
-            Signature: j.getSignature(),
-            Type: j.Type,
-            Flags: flags,
-            EcN: ecN,
-            EcM: ecM,
+        XlMetaV2VersionHeader {
+            version_id: j.get_version_id(),
+            mod_time: j.get_mod_time().unix_nanos(),
+            signature: j.get_signature(),
+            type_: j.type_,
+            flags: flags,
+            ec_n: ec_n,
+            ec_m: ec_m,
         }
     }
 }
 
 /// signatureErr is a signature returned when an error occurs.
-pub(crate) static signatureErr: [u8; 4] = [b'e', b'r', b'r', 0];
+pub(crate) static SIGNATURE_ERR: [u8; 4] = [b'e', b'r', b'r', 0];
 
-impl xlMetaV2Version {
+impl XlMetaV2Version {
     /// getSignature will return a signature that is expected to be the same across all disks.
-    pub(crate) fn getSignature(&self) -> [u8; 4] {
+    pub(crate) fn get_signature(&self) -> [u8; 4] {
         let j = self;
-        if j.Type == ObjectType {
-            return j.ObjectV2.as_ref().unwrap().Signature();
-        } else if j.Type == DeleteType {
-            return j.DeleteMarker.as_ref().unwrap().Signature();
-        } else if j.Type == LegacyType {
-            return j.ObjectV1.as_ref().unwrap().Signature();
+        if j.type_ == OBJECT_TYPE {
+            return j.object_v2.as_ref().unwrap().signature();
+        } else if j.type_ == DELETE_TYPE {
+            return j.delete_marker.as_ref().unwrap().signature();
+        } else if j.type_ == LEGACY_TYPE {
+            return j.object_v1.as_ref().unwrap().signature();
         }
-        signatureErr
+        SIGNATURE_ERR
     }
 
     /// getModTime will return the ModTime of the underlying version.
-    pub fn getModTime(&self) -> Timestamp {
+    pub fn get_mod_time(&self) -> Timestamp {
         let j = self;
-        if j.Type == ObjectType {
-            return timeUnixNano(j.ObjectV2.as_ref().unwrap().ModTime);
-        } else if j.Type == DeleteType {
-            return timeUnixNano(j.DeleteMarker.as_ref().unwrap().ModTime);
-        } else if j.Type == LegacyType {
-            return j.ObjectV1.as_ref().unwrap().Stat.ModTime.clone();
+        if j.type_ == OBJECT_TYPE {
+            return time_unix_nano(j.object_v2.as_ref().unwrap().mod_time);
+        } else if j.type_ == DELETE_TYPE {
+            return time_unix_nano(j.delete_marker.as_ref().unwrap().mod_time);
+        } else if j.type_ == LEGACY_TYPE {
+            return j.object_v1.as_ref().unwrap().stat.mod_time.clone();
         }
         Timestamp::default()
     }
 
     /// getVersionID will return the versionID of the underlying version.
-    pub(crate) fn getVersionID(&self) -> [u8; 16] {
+    pub(crate) fn get_version_id(&self) -> [u8; 16] {
         let j = self;
-        if j.Type == ObjectType {
-            return j.ObjectV2.as_ref().unwrap().VersionID;
-        } else if j.Type == DeleteType {
-            return j.DeleteMarker.as_ref().unwrap().VersionID;
-        } else if j.Type == LegacyType {
+        if j.type_ == OBJECT_TYPE {
+            return j.object_v2.as_ref().unwrap().version_id;
+        } else if j.type_ == DELETE_TYPE {
+            return j.delete_marker.as_ref().unwrap().version_id;
+        } else if j.type_ == LEGACY_TYPE {
             return [0u8; 16];
         }
         [0u8; 16]
     }
 
     /// ToFileInfo returns FileInfo of the underlying type.
-    pub fn ToFileInfo(&self, volume: &str, path: &str, allParts: bool) -> Result<FileInfo> {
+    pub fn to_file_info(&self, volume: &str, path: &str, all_parts: bool) -> Result<FileInfo> {
         let j = self;
         // if j == nil { return fi, StorageError::FileNotFound } -- not representable, receiver is never nil here
-        let mut fi = if j.Type == ObjectType {
-            j.ObjectV2.as_ref().unwrap().ToFileInfo(volume, path, allParts)?
-        } else if j.Type == DeleteType {
-            j.DeleteMarker.as_ref().unwrap().ToFileInfo(volume, path)?
-        } else if j.Type == LegacyType {
-            j.ObjectV1.as_ref().unwrap().ToFileInfo(volume, path)?
+        let mut fi = if j.type_ == OBJECT_TYPE {
+            j.object_v2.as_ref().unwrap().to_file_info(volume, path, all_parts)?
+        } else if j.type_ == DELETE_TYPE {
+            j.delete_marker.as_ref().unwrap().to_file_info(volume, path)?
+        } else if j.type_ == LEGACY_TYPE {
+            j.object_v1.as_ref().unwrap().to_file_info(volume, path)?
         } else {
             return Err(StorageError::FileNotFound.into());
         };
-        fi.WrittenByVersion = j.WrittenByVersion;
+        fi.written_by_version = j.written_by_version;
         Ok(fi)
     }
 }
 
-pub(crate) const xlHeaderVersion: u8 = 3;
-pub const xlMetaVersion: u8 = 3;
+pub(crate) const XL_HEADER_VERSION: u8 = 3;
+pub const XL_META_VERSION: u8 = 3;
 
-impl xlMetaV2DeleteMarker {
-    pub fn ToFileInfo(&self, volume: &str, path: &str) -> Result<FileInfo> {
+impl XlMetaV2DeleteMarker {
+    pub fn to_file_info(&self, volume: &str, path: &str) -> Result<FileInfo> {
         let j = self;
-        let mut versionID = String::new();
+        let mut version_id = String::new();
         let uv = [0u8; 16];
         // check if the version is not "null"
-        if j.VersionID != uv {
-            versionID = uuidString(j.VersionID);
+        if j.version_id != uv {
+            version_id = uuid_string(j.version_id);
         }
         let mut fi = FileInfo {
-            Volume: volume.to_string(),
-            Name: path.to_string(),
-            ModTime: timeUnixNano(j.ModTime),
-            VersionID: versionID,
-            Deleted: true,
+            volume: volume.to_string(),
+            name: path.to_string(),
+            mod_time: time_unix_nano(j.mod_time),
+            version_id: version_id,
+            deleted: true,
             ..Default::default()
         };
-        fi.Metadata = HashMap::with_capacity(j.MetaSys.len());
-        let mut sys: HashMap<String, Vec<u8>> = HashMap::with_capacity(j.MetaSys.len());
-        for (k, v) in j.MetaSys.iter() {
+        fi.metadata = HashMap::with_capacity(j.meta_sys.len());
+        let mut sys: HashMap<String, Vec<u8>> = HashMap::with_capacity(j.meta_sys.len());
+        for (k, v) in j.meta_sys.iter() {
             let logical = to_logical(k).into_owned();
-            fi.Metadata.insert(logical.clone(), msgp::GoStringFromBytes(v));
+            fi.metadata.insert(logical.clone(), msgp::go_string_from_bytes(v));
             sys.insert(logical, v.clone());
         }
 
-        fi.ReplicationState = GetInternalReplicationState(&sys);
-        if j.FreeVersion() {
-            fi.SetTierFreeVersion();
-            fi.TransitionTier = bstr(&j.MetaSys, metaTierName.as_str());
-            fi.TransitionedObjName = bstr(&j.MetaSys, metaTierObjName.as_str());
-            fi.TransitionVersionID = bstr(&j.MetaSys, metaTierVersionID.as_str());
+        fi.replication_state = get_internal_replication_state(&sys);
+        if j.free_version() {
+            fi.set_tier_free_version();
+            fi.transition_tier = bstr(&j.meta_sys, META_TIER_NAME.as_str());
+            fi.transitioned_obj_name = bstr(&j.meta_sys, META_TIER_OBJ_NAME.as_str());
+            fi.transition_version_id = bstr(&j.meta_sys, META_TIER_VERSION_ID.as_str());
         }
 
         Ok(fi)
     }
 
     /// Signature will return a signature that is expected to be the same across all disks.
-    pub fn Signature(&self) -> [u8; 4] {
+    pub fn signature(&self) -> [u8; 4] {
         let j = self;
         // Shallow copy
         let mut c = j.clone();
 
         // Marshal metadata
-        let mut crc = hashDeterministicBytes(c.MetaSys.iter());
-        c.MetaSys = msgp::Nilable::nil();
-        if let Ok(bts) = c.MarshalMsg(metaDataPoolGet()) {
+        let mut crc = hash_deterministic_bytes(c.meta_sys.iter());
+        c.meta_sys = msgp::Nilable::nil();
+        if let Ok(bts) = c.marshal_msg(meta_data_pool_get()) {
             crc ^= xxhash_rust::xxh64::xxh64(&bts, 0);
-            metaDataPoolPut(bts);
+            meta_data_pool_put(bts);
         }
 
         // Combine upper and lower part
@@ -293,33 +293,33 @@ impl xlMetaV2DeleteMarker {
     }
 }
 
-impl xlMetaV2Object {
+impl XlMetaV2Object {
     /// UsesDataDir returns true if this object version uses its data directory for
     /// its contents and false otherwise.
-    pub fn UsesDataDir(&self) -> bool {
+    pub fn uses_data_dir(&self) -> bool {
         let j = self;
         // Skip if this version is not transitioned, i.e it uses its data directory.
-        if sysGet(&j.MetaSys, metaTierStatus.as_str()).map(std::vec::Vec::as_slice).unwrap_or(&[]) != lifecycle::TransitionComplete.as_bytes() {
+        if sys_get(&j.meta_sys, META_TIER_STATUS.as_str()).map(std::vec::Vec::as_slice).unwrap_or(&[]) != lifecycle::TRANSITION_COMPLETE.as_bytes() {
             return true;
         }
 
         // Check if this transitioned object has been restored on disk.
-        isRestoredObjectOnDisk(&j.MetaUser.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+        is_restored_object_on_disk(&j.meta_user.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
     }
 
     /// InlineData returns whether inline data has been set.
     /// Note that false does not mean there is no inline data,
     /// only that it is unlikely.
-    pub fn InlineData(&self) -> bool {
+    pub fn inline_data(&self) -> bool {
         let j = self;
-        sysHas(&j.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, "inline-data"))
+        sys_has(&j.meta_sys, &format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "inline-data"))
     }
 
-    pub(crate) fn ResetInlineData(&mut self) {
+    pub(crate) fn reset_inline_data(&mut self) {
         let j = self;
-        let key = format!("{}{}", ReservedMetadataPrefixLower, "inline-data");
-        j.MetaSys.swap_remove(&key);
-        j.MetaSys.swap_remove(&*MetaPrefix::Upstream.to_stored(&key));
+        let key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "inline-data");
+        j.meta_sys.swap_remove(&key);
+        j.meta_sys.swap_remove(&*MetaPrefix::Upstream.to_stored(&key));
     }
 }
 
@@ -328,7 +328,7 @@ impl xlMetaV2Object {
 // metaTierVersionID = ReservedMetadataPrefixLower + TransitionedVersionID
 // metaTierName      = ReservedMetadataPrefixLower + TransitionTier
 // TODO(port): Go constant string concatenation; `concatcp!` (const_format) would make these true consts.
-pub static metaTierStatus: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionStatus));
-pub static metaTierObjName: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionedObjectName));
-pub static metaTierVersionID: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionedVersionID));
-pub static metaTierName: LazyLock<String> = LazyLock::new(|| format!("{}{}", ReservedMetadataPrefixLower, TransitionTier));
+pub static META_TIER_STATUS: LazyLock<String> = LazyLock::new(|| format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITION_STATUS));
+pub static META_TIER_OBJ_NAME: LazyLock<String> = LazyLock::new(|| format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITIONED_OBJECT_NAME));
+pub static META_TIER_VERSION_ID: LazyLock<String> = LazyLock::new(|| format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITIONED_VERSION_ID));
+pub static META_TIER_NAME: LazyLock<String> = LazyLock::new(|| format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TRANSITION_TIER));

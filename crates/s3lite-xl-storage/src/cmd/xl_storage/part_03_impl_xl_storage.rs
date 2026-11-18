@@ -5,67 +5,67 @@ use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl xlStorage {
+impl XlStorage {
 
     // WalkDir streams a sorted listing of a directory of this drive to `wr`. The walker (metacache entries, writer and
     // stream format) is the engine's, `XlStorageHost::walk_dir`.
-    pub async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
+    pub async fn walk_dir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: WalkDirWriter) -> Result<()> {
         self.host.walk_dir(self, ctx, opts, wr).await
     }
 
     // NSScanner runs the data scanner over this drive. The scan itself needs the lifecycle, replication, object-lock and
     // versioning services of the server, so it is the engine's hook (`XlStorageHost::ns_scanner`); the drive only keeps the
     // "scanning" count that `DiskInfo` reports.
-    pub async fn NSScanner(self: &Arc<Self>, ctx: &Ctx, req: NsScanRequest) -> Result<dataUsageCache> {
+    pub async fn ns_scanner(self: &Arc<Self>, ctx: &Ctx, req: NsScanRequest) -> Result<DataUsageCache> {
         self.scanning.fetch_add(1, Ordering::SeqCst);
-        let _scanningGuard = scopeguard::guard((), |_| {
+        let _scanning_guard = scopeguard::guard((), |_| {
             self.scanning.fetch_add(-1, Ordering::SeqCst);
         });
         self.host.ns_scanner(self, ctx, req).await
     }
 
-    pub(crate) fn getDeleteAttribute(&self) -> u64 {
+    pub(crate) fn get_delete_attribute(&self) -> u64 {
         let s = self;
         let attr = "user.total_deletes";
-        let Ok(Some(buf)) = xattr::get(&s.formatFile, attr) else { return 0 };
+        let Ok(Some(buf)) = xattr::get(&s.format_file, attr) else { return 0 };
         u64::from_le_bytes(buf[..8].try_into().unwrap())
     }
 
-    pub(crate) fn getWriteAttribute(&self) -> u64 {
+    pub(crate) fn get_write_attribute(&self) -> u64 {
         let s = self;
         let attr = "user.total_writes";
-        let Ok(Some(buf)) = xattr::get(&s.formatFile, attr) else { return 0 };
+        let Ok(Some(buf)) = xattr::get(&s.format_file, attr) else { return 0 };
 
         u64::from_le_bytes(buf[..8].try_into().unwrap())
     }
 
-    pub fn setDeleteAttribute(&self, deleteCount: u64) -> Result<()> {
+    pub fn set_delete_attribute(&self, delete_count: u64) -> Result<()> {
         let s = self;
         let attr = "user.total_deletes";
 
-        Ok(xattr::set(&s.formatFile, attr, &deleteCount.to_le_bytes())?)
+        Ok(xattr::set(&s.format_file, attr, &delete_count.to_le_bytes())?)
     }
 
-    pub(crate) fn setWriteAttribute(&self, writeCount: u64) -> Result<()> {
+    pub(crate) fn set_write_attribute(&self, write_count: u64) -> Result<()> {
         let s = self;
         let attr = "user.total_writes";
 
-        Ok(xattr::set(&s.formatFile, attr, &writeCount.to_le_bytes())?)
+        Ok(xattr::set(&s.format_file, attr, &write_count.to_le_bytes())?)
     }
 
     // DiskInfo provides current information about disk space usage,
     // total free inodes and underlying filesystem.
-    pub async fn DiskInfo(&self, _ctx: &Ctx, _: DiskInfoOptions) -> Result<DiskInfo> {
+    pub async fn disk_info(&self, _ctx: &Ctx, _: DiskInfoOptions) -> Result<DiskInfo> {
         let s = self;
-        let (mut info, err) = match s.diskInfoCache.GetWithCtx() {
+        let (mut info, err) = match s.disk_info_cache.get_with_ctx() {
             Ok(i) => (i, None),
             Err(e) => (DiskInfo::default(), Some(e)),
         };
-        info.NRRequests = s.nrRequests;
-        info.Rotational = s.rotational;
-        info.MountPath = s.drivePath.clone();
-        info.Endpoint = s.endpoint.String();
-        info.Scanning = s.scanning.load(Ordering::SeqCst) == 1;
+        info.nr_requests = s.nr_requests;
+        info.rotational = s.rotational;
+        info.mount_path = s.drive_path.clone();
+        info.endpoint = s.endpoint.string();
+        info.scanning = s.scanning.load(Ordering::SeqCst) == 1;
         match err {
             Some(e) => Err(e),
             None => Ok(info),
@@ -76,7 +76,7 @@ impl xlStorage {
     // corresponding valid volume names on the backend in a platform
     // compatible way for all operating systems. If volume is not found
     // an error is generated.
-    pub fn getVolDir(&self, volume: &str) -> Result<String> {
+    pub fn get_vol_dir(&self, volume: &str) -> Result<String> {
         let s = self;
         if volume == "" || volume == "." || volume == ".." {
             return Err(StorageError::VolumeNotFound.into());
@@ -94,10 +94,10 @@ impl xlStorage {
         // reach storageRESTServer.getStorage() - notably the peer-S3 bucket RPCs
         // (MakeBucket/HeadBucket/DeleteBucket/HealBucket), which drive
         // MakeVol/StatVol/DeleteVol straight off globalLocalDrivesMap.
-        if hasBadPathComponent(volume) {
+        if has_bad_path_component(volume) {
             return Err(StorageError::VolumeNotFound.into());
         }
-        let volumeDir = pathJoin(&[&s.drivePath, volume]);
-        Ok(volumeDir)
+        let volume_dir = path_join(&[&s.drive_path, volume]);
+        Ok(volume_dir)
     }
 }

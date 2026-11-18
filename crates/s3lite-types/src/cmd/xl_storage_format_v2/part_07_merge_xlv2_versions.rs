@@ -8,27 +8,27 @@ use super::*;
 /// Quorum must be the minimum number of matching metadata files.
 /// Quorum should be > 1 and <= len(versions).
 /// If strict is set to false, entries that match type
-pub fn mergeXLV2Versions(quorum: usize, strict: bool, requestedVersions: usize, versions: &[Vec<xlMetaV2ShallowVersion>]) -> Vec<xlMetaV2ShallowVersion> {
+pub fn merge_xlv2_versions(quorum: usize, strict: bool, requested_versions: usize, versions: &[Vec<XlMetaV2ShallowVersion>]) -> Vec<XlMetaV2ShallowVersion> {
     let quorum = quorum.max(1);
-    if let Some(trivial) = mergeTrivialCases(quorum, versions) {
+    if let Some(trivial) = merge_trivial_cases(quorum, versions) {
         return trivial;
     }
     // No need for non-strict checks if quorum is 1.
     let strict = strict || quorum == 1;
     // Keep the original stream shapes: pruning must not make a versioned object
     // eligible for the single null-version recount below.
-    let mut state = MergeState { quorum, strict, originalVersions: versions, nullRecount: None };
+    let mut state = MergeState { quorum, strict, original_versions: versions, null_recount: None };
     // Shallow copy input
-    let mut versions: Vec<Vec<xlMetaV2ShallowVersion>> = versions.to_vec();
+    let mut versions: Vec<Vec<XlMetaV2ShallowVersion>> = versions.to_vec();
 
-    let mut nVersions: usize = 0; // captures all non-free versions
+    let mut n_versions: usize = 0; // captures all non-free versions
 
     // Our result
-    let mut merged: Vec<xlMetaV2ShallowVersion> = Vec::with_capacity(versions[0].len());
-    let mut tops: Vec<xlMetaV2ShallowVersion> = Vec::with_capacity(versions.len());
+    let mut merged: Vec<XlMetaV2ShallowVersion> = Vec::with_capacity(versions[0].len());
+    let mut tops: Vec<XlMetaV2ShallowVersion> = Vec::with_capacity(versions.len());
     loop {
         // Step 1 create slice with all top versions.
-        let consistent = gatherTopVersions(&versions, &mut tops);
+        let consistent = gather_top_versions(&versions, &mut tops);
 
         // Check if done...
         if tops.len() < quorum {
@@ -36,20 +36,20 @@ pub fn mergeXLV2Versions(quorum: usize, strict: bool, requestedVersions: usize, 
             break;
         }
 
-        let (latest, selected) = state.selectLatest(&tops, consistent);
+        let (latest, selected) = state.select_latest(&tops, consistent);
         if selected {
             merged.push(latest.clone());
 
             // Calculate latest 'n' non-free versions.
-            nVersions += usize::from(!latest.header.FreeVersion());
+            n_versions += usize::from(!latest.header.free_version());
         }
 
         // Remove from all streams up until latest modtime or if selected.
         for stream in versions.iter_mut() {
-            pruneStream(stream, &latest, &merged);
+            prune_stream(stream, &latest, &merged);
         }
 
-        if requestedVersions > 0 && requestedVersions == nVersions {
+        if requested_versions > 0 && requested_versions == n_versions {
             merged.extend(versions[0].iter().cloned());
             break;
         }
@@ -58,7 +58,7 @@ pub fn mergeXLV2Versions(quorum: usize, strict: bool, requestedVersions: usize, 
 }
 
 /// The result when there is nothing to merge: too few streams for the quorum, or a single stream.
-fn mergeTrivialCases(quorum: usize, versions: &[Vec<xlMetaV2ShallowVersion>]) -> Option<Vec<xlMetaV2ShallowVersion>> {
+fn merge_trivial_cases(quorum: usize, versions: &[Vec<XlMetaV2ShallowVersion>]) -> Option<Vec<XlMetaV2ShallowVersion>> {
     if versions.len() < quorum || versions.len() == 0 {
         return Some(Vec::new());
     }
@@ -69,9 +69,9 @@ fn mergeTrivialCases(quorum: usize, versions: &[Vec<xlMetaV2ShallowVersion>]) ->
 }
 
 /// Collects the top version of every stream into `tops`. Returns whether all of them have the same signature.
-fn gatherTopVersions(versions: &[Vec<xlMetaV2ShallowVersion>], tops: &mut Vec<xlMetaV2ShallowVersion>) -> bool {
+fn gather_top_versions(versions: &[Vec<XlMetaV2ShallowVersion>], tops: &mut Vec<XlMetaV2ShallowVersion>) -> bool {
     tops.clear();
-    let mut topSig = xlMetaV2VersionHeader::default();
+    let mut top_sig = XlMetaV2VersionHeader::default();
     let mut consistent = true; // Are all signatures consistent (shortcut)
     for vers in versions.iter() {
         let Some(ver) = vers.first() else {
@@ -80,9 +80,9 @@ fn gatherTopVersions(versions: &[Vec<xlMetaV2ShallowVersion>], tops: &mut Vec<xl
         };
         if tops.len() == 0 {
             consistent = true;
-            topSig = ver.header;
+            top_sig = ver.header;
         } else {
-            consistent = consistent && ver.header == topSig;
+            consistent = consistent && ver.header == top_sig;
         }
         tops.push(ver.clone());
     }
@@ -90,24 +90,24 @@ fn gatherTopVersions(versions: &[Vec<xlMetaV2ShallowVersion>], tops: &mut Vec<xl
 }
 
 /// Removes from the stream the versions up until the latest modtime or the selected version.
-fn pruneStream(
-    stream: &mut Vec<xlMetaV2ShallowVersion>,
-    latest: &xlMetaV2ShallowVersion,
-    merged: &[xlMetaV2ShallowVersion],
+fn prune_stream(
+    stream: &mut Vec<XlMetaV2ShallowVersion>,
+    latest: &XlMetaV2ShallowVersion,
+    merged: &[XlMetaV2ShallowVersion],
 ) {
     let vers = stream.clone();
     for ver in vers.iter() {
         // Truncate later modtimes, not selected; matches; and non-empty version and type matches.
-        if ver.header.ModTime > latest.header.ModTime
+        if ver.header.mod_time > latest.header.mod_time
             || ver.header == latest.header
-            || latest.header.VersionID == ver.header.VersionID
+            || latest.header.version_id == ver.header.version_id
         {
             stream.remove(0);
             continue;
         }
         // Skip versions with version id we already emitted.
-        for mergedV in merged.iter() {
-            if ver.header.VersionID == mergedV.header.VersionID {
+        for merged_v in merged.iter() {
+            if ver.header.version_id == merged_v.header.version_id {
                 stream.remove(0);
             }
         }
@@ -121,22 +121,22 @@ struct MergeState<'a> {
     quorum: usize,
     strict: bool,
     /// The streams before any pruning.
-    originalVersions: &'a [Vec<xlMetaV2ShallowVersion>],
+    original_versions: &'a [Vec<XlMetaV2ShallowVersion>],
     /// Whether the original streams allow a null-version recount, once they are checked.
-    nullRecount: Option<NullRecount>,
+    null_recount: Option<NullRecount>,
 }
 
 /// Which recounts of ordinary null versions the original streams allow.
 #[derive(Clone, Copy)]
 struct NullRecount {
-    singleNull: bool,
-    mixedECNull: bool,
+    single_null: bool,
+    mixed_ec_null: bool,
 }
 
 /// The latest version found among the tops, and how many of them agree on it.
 #[derive(Default)]
 struct LatestVote {
-    latest: xlMetaV2ShallowVersion,
+    latest: XlMetaV2ShallowVersion,
     count: usize,
 }
 
@@ -145,31 +145,31 @@ impl LatestVote {
     fn consider(
         &mut self,
         i: usize,
-        ver: &xlMetaV2ShallowVersion,
-        tops: &[xlMetaV2ShallowVersion],
+        ver: &XlMetaV2ShallowVersion,
+        tops: &[XlMetaV2ShallowVersion],
         strict: bool,
     ) -> bool {
         if ver.header == self.latest.header {
             self.count += 1;
             return false;
         }
-        if i == 0 || ver.header.sortsBefore(self.latest.header) {
-            let matchesLatest = !strict && ver.header.matchesNotStrict(self.latest.header);
-            self.count = if i == 0 || self.count == 0 || !matchesLatest { 1 } else { self.count + 1 };
+        if i == 0 || ver.header.sorts_before(self.latest.header) {
+            let matches_latest = !strict && ver.header.matches_not_strict(self.latest.header);
+            self.count = if i == 0 || self.count == 0 || !matches_latest { 1 } else { self.count + 1 };
             self.latest = ver.clone();
             return false;
         }
 
         // Mismatch, but older.
-        if self.count > 0 && !strict && ver.header.matchesNotStrict(self.latest.header) {
+        if self.count > 0 && !strict && ver.header.matches_not_strict(self.latest.header) {
             self.count += 1;
             return false;
         }
-        if self.count > 0 && ver.header.VersionID == self.latest.header.VersionID {
+        if self.count > 0 && ver.header.version_id == self.latest.header.version_id {
             // Version IDs match, but otherwise unable to resolve.
             // We are either strict, or don't have enough information to match.
             // Switch to a pure counting algo.
-            (self.latest, self.count) = countXLV2Versions(tops, ver.header, self.latest.clone(), strict, false);
+            (self.latest, self.count) = count_xlv2_versions(tops, ver.header, self.latest.clone(), strict, false);
             return true;
         }
         false
@@ -178,17 +178,17 @@ impl LatestVote {
 
 impl MergeState<'_> {
     /// The latest of the tops, and whether it has the votes to be part of the result.
-    fn selectLatest(&mut self, tops: &[xlMetaV2ShallowVersion], consistent: bool) -> (xlMetaV2ShallowVersion, bool) {
+    fn select_latest(&mut self, tops: &[XlMetaV2ShallowVersion], consistent: bool) -> (XlMetaV2ShallowVersion, bool) {
         if consistent {
             // All had the same signature, easy.
             return (tops[0].clone(), true);
         }
-        let vote = self.resolveLatest(tops);
+        let vote = self.resolve_latest(tops);
         (vote.latest, vote.count >= self.quorum)
     }
 
     /// Finds the latest of the tops, which are not all the same.
-    fn resolveLatest(&mut self, tops: &[xlMetaV2ShallowVersion]) -> LatestVote {
+    fn resolve_latest(&mut self, tops: &[XlMetaV2ShallowVersion]) -> LatestVote {
         let mut vote = LatestVote::default();
         for (i, ver) in tops.iter().enumerate() {
             if vote.consider(i, ver, tops, self.strict) {
@@ -196,33 +196,33 @@ impl MergeState<'_> {
             }
         }
         if vote.count < self.quorum {
-            self.recountNullVersions(tops, &mut vote);
+            self.recount_null_versions(tops, &mut vote);
         }
         vote
     }
 
-    fn nullRecount(&mut self) -> NullRecount {
-        *self.nullRecount.get_or_insert_with(|| {
-            let singleNull = singleNullVersionStreams(self.originalVersions, false);
+    fn null_recount(&mut self) -> NullRecount {
+        *self.null_recount.get_or_insert_with(|| {
+            let single_null = single_null_version_streams(self.original_versions, false);
             // Availability-optimized writes can change EC while a drive
             // is offline. Only non-strict reads may recount these
             // ordinary null versions across separate modern EC groups.
             // Each stream holds just this version, so listing all
             // versions (decommission, rebalance) must recount too.
-            let mixedECNull = !singleNull && !self.strict && singleNullVersionStreams(self.originalVersions, true);
-            NullRecount { singleNull, mixedECNull }
+            let mixed_ec_null = !single_null && !self.strict && single_null_version_streams(self.original_versions, true);
+            NullRecount { single_null, mixed_ec_null }
         })
     }
 
-    fn recountNullVersions(&mut self, tops: &[xlMetaV2ShallowVersion], vote: &mut LatestVote) {
-        let NullRecount { singleNull, mixedECNull } = self.nullRecount();
-        if !(singleNull || mixedECNull) {
+    fn recount_null_versions(&mut self, tops: &[XlMetaV2ShallowVersion], vote: &mut LatestVote) {
+        let NullRecount { single_null, mixed_ec_null } = self.null_recount();
+        if !(single_null || mixed_ec_null) {
             return;
         }
         // A newer minority at the end can hide an older quorum from
         // the selection loop. Recount before discarding the null ID.
         let latest = vote.latest.clone();
-        let (candidate, count) = countXLV2Versions(tops, latest.header, latest, self.strict, mixedECNull);
+        let (candidate, count) = count_xlv2_versions(tops, latest.header, latest, self.strict, mixed_ec_null);
         if count >= self.quorum {
             *vote = LatestVote { latest: candidate, count };
         }
@@ -232,9 +232,9 @@ impl MergeState<'_> {
 /// singleNullVersionStreams excludes histories and other version types from the
 /// additional recount. Check the original inputs, before any stream is pruned.
 /// Mixed EC groups require known modern EC headers on every non-empty stream.
-pub(crate) fn singleNullVersionStreams(versions: &[Vec<xlMetaV2ShallowVersion>], allowMixedEC: bool) -> bool {
-    let mut ec = xlMetaV2VersionHeader::default();
-    let mut haveEC = false;
+pub(crate) fn single_null_version_streams(versions: &[Vec<XlMetaV2ShallowVersion>], allow_mixed_ec: bool) -> bool {
+    let mut ec = XlMetaV2VersionHeader::default();
+    let mut have_ec = false;
     for stream in versions.iter() {
         if stream.len() == 0 {
             continue;
@@ -243,68 +243,68 @@ pub(crate) fn singleNullVersionStreams(versions: &[Vec<xlMetaV2ShallowVersion>],
             return false;
         }
         let h = stream[0].header;
-        if h.VersionID != [0u8; 16] || h.Type != ObjectType || h.FreeVersion() {
+        if h.version_id != [0u8; 16] || h.type_ != OBJECT_TYPE || h.free_version() {
             return false;
         }
-        if allowMixedEC && !h.hasEC() {
+        if allow_mixed_ec && !h.has_ec() {
             return false;
         }
-        if !allowMixedEC && haveEC && (h.EcN != ec.EcN || h.EcM != ec.EcM) {
+        if !allow_mixed_ec && have_ec && (h.ec_n != ec.ec_n || h.ec_m != ec.ec_m) {
             return false;
         }
         ec = h;
-        haveEC = true;
+        have_ec = true;
     }
-    haveEC
+    have_ec
 }
 
 /// countXLV2Versions selects the most frequent compatible header for reference's
 /// VersionID and the last matching entry. The mixed-EC null-version recount adds
 /// a stable EC tiebreak without changing the ordinary counting path.
-pub(crate) fn countXLV2Versions(tops: &[xlMetaV2ShallowVersion], reference: xlMetaV2VersionHeader, latest: xlMetaV2ShallowVersion, strict: bool, allowMixedEC: bool) -> (xlMetaV2ShallowVersion, usize) {
+pub(crate) fn count_xlv2_versions(tops: &[XlMetaV2ShallowVersion], reference: XlMetaV2VersionHeader, latest: XlMetaV2ShallowVersion, strict: bool, allow_mixed_ec: bool) -> (XlMetaV2ShallowVersion, usize) {
     let mut latest = latest;
-    let x = countHeaderVotes(tops, reference, strict, allowMixedEC);
-    let mut latestCount: usize = 0;
+    let x = count_header_votes(tops, reference, strict, allow_mixed_ec);
+    let mut latest_count: usize = 0;
     for (k, v) in x.iter() {
         let (k, v) = (*k, *v);
-        if v < latestCount || v == latestCount && keepsLatestOnTie(latest.header, k, allowMixedEC) {
+        if v < latest_count || v == latest_count && keeps_latest_on_tie(latest.header, k, allow_mixed_ec) {
             continue;
         }
         let matching = tops.iter().rfind(|a| {
             let mut hdr = a.header;
             if !strict {
-                hdr.Signature = [0u8; 4];
+                hdr.signature = [0u8; 4];
             }
             hdr == k
         });
         if let Some(a) = matching {
             latest = a.clone();
         }
-        latestCount = v;
+        latest_count = v;
     }
-    (latest, latestCount)
+    (latest, latest_count)
 }
 
 /// The number of tops that carry each header of reference's VersionID.
-fn countHeaderVotes(
-    tops: &[xlMetaV2ShallowVersion],
-    reference: xlMetaV2VersionHeader,
+fn count_header_votes(
+    tops: &[XlMetaV2ShallowVersion],
+    reference: XlMetaV2VersionHeader,
     strict: bool,
-    allowMixedEC: bool,
-) -> HashMap<xlMetaV2VersionHeader, usize> {
-    let mut x: HashMap<xlMetaV2VersionHeader, usize> = HashMap::with_capacity(tops.len());
+    allow_mixed_ec: bool,
+) -> HashMap<XlMetaV2VersionHeader, usize> {
+    let mut x: HashMap<XlMetaV2VersionHeader, usize> = HashMap::with_capacity(tops.len());
     for a in tops.iter() {
         let mut a = a.clone();
-        if a.header.VersionID != reference.VersionID {
+        if a.header.version_id != reference.version_id {
             continue;
         }
         if !strict {
             // The narrow null-version recount can consider other EC groups,
             // but EcN/EcM stay in the map key: their votes never combine.
-            if !allowMixedEC && !a.header.matchesEC(reference) {
+            if !allow_mixed_ec && !a.header.matches_ec(reference) {
                 continue;
             }
-            a.header.Signature = [0u8; 4];
+            a.header.signature = [0u8; 4];
         }
         *x.entry(a.header).or_insert(0) += 1;
     }
@@ -312,22 +312,22 @@ fn countHeaderVotes(
 }
 
 /// Whether the current latest header wins over k when both have the same number of votes.
-fn keepsLatestOnTie(latest: xlMetaV2VersionHeader, k: xlMetaV2VersionHeader, allowMixedEC: bool) -> bool {
-    if !allowMixedEC {
-        return latest.sortsBefore(k);
+fn keeps_latest_on_tie(latest: XlMetaV2VersionHeader, k: XlMetaV2VersionHeader, allow_mixed_ec: bool) -> bool {
+    if !allow_mixed_ec {
+        return latest.sorts_before(k);
     }
     let mut current = latest;
-    current.Signature = [0u8; 4];
+    current.signature = [0u8; 4];
     // Signatures are not part of these groups. Use EC counts as
     // the final tiebreak when the existing sort fields are equal.
-    current.sortsBefore(k)
-        || !k.sortsBefore(current) && (current.EcM > k.EcM || current.EcM == k.EcM && current.EcN > k.EcN)
+    current.sorts_before(k)
+        || !k.sorts_before(current) && (current.ec_m > k.ec_m || current.ec_m == k.ec_m && current.ec_n > k.ec_n)
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct xlMetaBuf(pub Vec<u8>);
+pub struct XlMetaBuf(pub Vec<u8>);
 
-impl std::ops::Deref for xlMetaBuf {
+impl std::ops::Deref for XlMetaBuf {
     type Target = Vec<u8>;
     fn deref(&self) -> &Vec<u8> {
         &self.0

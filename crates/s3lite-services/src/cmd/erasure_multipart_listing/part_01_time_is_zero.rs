@@ -8,49 +8,50 @@ use s3lite_ctx::Ctx;
  // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
-pub(crate) const multipartScanEntryLimit: i64 = 100_000;
+pub(crate) const MULTIPART_SCAN_ENTRY_LIMIT: i64 = 100_000;
 
 
 // One budget and admission slot cover the entire request, including all pools.
 // A slot is released only after the scan workers have actually stopped.
-pub(crate) struct multipartScan {
+pub(crate) struct MultipartScan {
     pub ctx: Ctx,
     pub cancel: Ctx,
     pub remaining: AtomicI64,
-    pub metadataSlots: tokio::sync::Semaphore,
+    pub metadata_slots: tokio::sync::Semaphore,
     pub preflight: bool,
     // the scan slots this scan holds one of (released by close)
     pub slots: &'static tokio::sync::Semaphore,
-    pub sets: parking_lot::Mutex<Vec<multipartScanSet>>,
+    pub sets: parking_lot::Mutex<Vec<MultipartScanSet>>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub(crate) struct multipartScanSet {
+#[serde(rename = "multipartScanSet")]
+pub(crate) struct MultipartScanSet {
     #[serde(rename = "pool")]
-    pub Pool: i64,
+    pub pool: i64,
     #[serde(rename = "set")]
-    pub Set: i64,
+    pub set: i64,
     #[serde(rename = "drives")]
-    pub Drives: i64,
+    pub drives: i64,
     #[serde(rename = "scannedDrives")]
-    pub ScannedDrives: i64,
+    pub scanned_drives: i64,
     #[serde(rename = "uncoveredDrives", skip_serializing_if = "Vec::is_empty", default)]
-    pub UncoveredDrives: Vec<i64>,
+    pub uncovered_drives: Vec<i64>,
     #[serde(rename = "candidates")]
-    pub Candidates: i64,
+    pub candidates: i64,
     #[serde(rename = "legacyUploads")]
-    pub LegacyUploads: i64,
+    pub legacy_uploads: i64,
     #[serde(rename = "oldestLegacy", default)] // TODO(port): omitempty has no effect on time.Time in Go either
-    pub OldestLegacy: Timestamp,
+    pub oldest_legacy: Timestamp,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty", default)]
-    pub Error: String,
+    pub error: String,
 }
 
-pub(crate) async fn startMultipartScan(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, preflight: bool) -> Result<Arc<multipartScan>> {
+pub(crate) async fn start_multipart_scan(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, preflight: bool) -> Result<Arc<MultipartScan>> {
     // select { case multipartScanSlots <- struct{}{}: ... case <-ctx.Done(): ... default: ... }
     match slots.try_acquire() {
         Ok(permit) => permit.forget(),
@@ -62,26 +63,26 @@ pub(crate) async fn startMultipartScan(slots: &'static tokio::sync::Semaphore, c
         }
     }
     let ctx = ctx.with_timeout(Duration::from_secs(30)); let cancel = ctx.clone();
-    let s = multipartScan {
+    let s = MultipartScan {
         ctx: ctx,
         cancel: cancel,
         preflight: preflight,
         slots,
-        metadataSlots: tokio::sync::Semaphore::new(multipartMetadataScanConcurrency),
+        metadata_slots: tokio::sync::Semaphore::new(MULTIPART_METADATA_SCAN_CONCURRENCY),
         remaining: AtomicI64::new(0),
         sets: parking_lot::Mutex::new(Vec::new()),
     };
-    s.remaining.store(multipartScanEntryLimit, Ordering::SeqCst);
+    s.remaining.store(MULTIPART_SCAN_ENTRY_LIMIT, Ordering::SeqCst);
     Ok(Arc::new(s))
 }
 
-impl multipartScan {
+impl MultipartScan {
     pub fn close(&self) {
         (self.cancel).cancel();
         self.slots.add_permits(1); // <-multipartScanSlots
     }
 
-    pub(crate) async fn listDir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str, sys: &SysDirs) -> Result<Vec<String>> {
+    pub(crate) async fn list_dir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str, sys: &SysDirs) -> Result<Vec<String>> {
         if let Some(_err) = self.ctx.err() {
             return Err(SlowDown {}.into());
         }
@@ -90,7 +91,7 @@ impl multipartScan {
             return Err(SlowDown {}.into());
         }
         // Request one extra entry to detect overflow, never a silently partial page.
-        let entries = disk.ListDir(&self.ctx, bucket.to_string(), StoragePath::new(sys.multipart().to_string(), dir.to_string()), remaining as isize + 1).await;
+        let entries = disk.list_dir(&self.ctx, bucket.to_string(), StoragePath::new(sys.multipart().to_string(), dir.to_string()), remaining as isize + 1).await;
         let entries = match entries {
             Err(err) => {
                 if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
@@ -106,18 +107,18 @@ impl multipartScan {
         Ok(entries)
     }
 
-    pub(crate) async fn listUploadDirs(&self, disk: &dyn StorageAPI, bucket: &str, sys: &SysDirs) -> Result<Vec<String>> {
-        let hashDirs = self.listDir(disk, bucket, "", sys).await?;
+    pub(crate) async fn list_upload_dirs(&self, disk: &dyn StorageAPI, bucket: &str, sys: &SysDirs) -> Result<Vec<String>> {
+        let hash_dirs = self.list_dir(disk, bucket, "", sys).await?;
         let mut candidates: Vec<String> = Vec::new();
-        for hashDir in hashDirs {
-            if !hashDir.ends_with(SlashSeparator) {
+        for hash_dir in hash_dirs {
+            if !hash_dir.ends_with(SLASH_SEPARATOR) {
                 continue;
             }
-            let hashDir = hashDir.strip_suffix(SlashSeparator).unwrap_or(&hashDir).to_string();
-            let uploadDirs = self.listDir(disk, bucket, &hashDir, sys).await?;
-            for uploadDir in uploadDirs {
-                if uploadDir.ends_with(SlashSeparator) {
-                    candidates.push(pathJoin(&[&hashDir, uploadDir.strip_suffix(SlashSeparator).unwrap_or(&uploadDir)]));
+            let hash_dir = hash_dir.strip_suffix(SLASH_SEPARATOR).unwrap_or(&hash_dir).to_string();
+            let upload_dirs = self.list_dir(disk, bucket, &hash_dir, sys).await?;
+            for upload_dir in upload_dirs {
+                if upload_dir.ends_with(SLASH_SEPARATOR) {
+                    candidates.push(path_join(&[&hash_dir, upload_dir.strip_suffix(SLASH_SEPARATOR).unwrap_or(&upload_dir)]));
                 }
             }
         }
@@ -125,25 +126,25 @@ impl multipartScan {
     }
 }
 
-impl erasureObjects {
+impl ErasureObjects {
     // Identity is immutable at hash/uploadUUID. Check the hash before using even
     // a single source drive to exclude another bucket. Missing/bad identities must
     // fall back to the full metadata read; they cannot prove absence.
-    pub(crate) fn multipartIdentity(&self, fi: &FileInfo, shaDir: &str) -> (String, String, bool) {
-        let bucket = fi.Metadata.get(multipartMetaBucket).cloned().unwrap_or_default();
-        let object = fi.Metadata.get(multipartMetaObject).cloned().unwrap_or_default();
-        let ok = !bucket.is_empty() && !object.is_empty() && IsValidBucketOrSysName(self.sys(), &bucket) &&
-            IsValidObjectPrefix(&object) && self.getMultipartSHADir(&bucket, &object) == shaDir;
+    pub(crate) fn multipart_identity(&self, fi: &FileInfo, sha_dir: &str) -> (String, String, bool) {
+        let bucket = fi.metadata.get(MULTIPART_META_BUCKET).cloned().unwrap_or_default();
+        let object = fi.metadata.get(MULTIPART_META_OBJECT).cloned().unwrap_or_default();
+        let ok = !bucket.is_empty() && !object.is_empty() && is_valid_bucket_or_sys_name(self.sys(), &bucket) &&
+            is_valid_object_prefix(&object) && self.get_multipart_sha_dir(&bucket, &object) == sha_dir;
         (bucket, object, ok)
     }
 }
 
 // Only the absence of both fields identifies the historical format. Empty,
 // partial or invalid identities must not hide a damaged new upload as legacy.
-pub(crate) fn multipartLegacyIdentity(fi: &FileInfo) -> bool {
-    let bucketPresent = fi.Metadata.contains_key(multipartMetaBucket);
-    let objectPresent = fi.Metadata.contains_key(multipartMetaObject);
-    !bucketPresent && !objectPresent
+pub(crate) fn multipart_legacy_identity(fi: &FileInfo) -> bool {
+    let bucket_present = fi.metadata.contains_key(MULTIPART_META_BUCKET);
+    let object_present = fi.metadata.contains_key(MULTIPART_META_OBJECT);
+    !bucket_present && !object_present
 }
 
 // Multipart listing failures.

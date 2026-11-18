@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 // OpenFileDirectIO - bypass kernel cache.
 // TODO(port): flag/perm are Go os.OpenFile flags; here raw libc flags + mode.
-pub fn OpenFileDirectIO(filePath: &str, flag: i32, perm: u32) -> Result<std::fs::File> {
+pub fn open_file_direct_io(file_path: &str, flag: i32, perm: u32) -> Result<std::fs::File> {
     // TODO(port): github.com/ncw/directio.OpenFile (adds O_DIRECT on linux)
     use std::os::unix::fs::OpenOptionsExt;
     let mut o = std::fs::OpenOptions::new();
@@ -15,11 +15,11 @@ pub fn OpenFileDirectIO(filePath: &str, flag: i32, perm: u32) -> Result<std::fs:
     if flag & (libc::O_WRONLY | libc::O_RDWR) != 0 {
         o.write(true);
     }
-    Ok(o.open(filePath)?)
+    Ok(o.open(file_path)?)
 }
 
 // DisableDirectIO - disables directio mode.
-pub fn DisableDirectIO(f: &std::fs::File) -> Result<()> {
+pub fn disable_direct_io(f: &std::fs::File) -> Result<()> {
     use std::os::unix::io::AsRawFd;
     let fd = f.as_raw_fd();
     let flag = unsafe { libc::fcntl(fd, libc::F_GETFL, 0) };
@@ -35,6 +35,6 @@ pub fn DisableDirectIO(f: &std::fs::File) -> Result<()> {
 }
 
 // AlignedBlock - pass through to directio implementation.
-pub fn AlignedBlock(blockSize: usize) -> AlignedBuf {
-    AlignedBuf::new(blockSize)
+pub fn aligned_block(block_size: usize) -> AlignedBuf {
+    AlignedBuf::new(block_size)
 }

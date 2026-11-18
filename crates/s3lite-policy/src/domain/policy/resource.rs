@@ -6,86 +6,86 @@ use std::fmt;
 use std::ops::{Deref, DerefMut};
 
 /// ResourceARNPrefix - resource S3 ARN prefix as per S3 specification.
-pub const ResourceARNPrefix: &str = "arn:aws:s3:::";
+pub const RESOURCE_ARN_PREFIX: &str = "arn:aws:s3:::";
 /// ResourceARNS3TablesPrefix - resource prefix for Amazon S3 Tables resources.
-pub const ResourceARNS3TablesPrefix: &str = "arn:aws:s3tables:::";
+pub const RESOURCE_ARNS3_TABLES_PREFIX: &str = "arn:aws:s3tables:::";
 /// ResourceARNKMSPrefix is for KMS key resources. s3.lite specific API.
-pub const ResourceARNKMSPrefix: &str = "arn:minio:kms:::";
+pub const RESOURCE_ARNKMS_PREFIX: &str = "arn:minio:kms:::";
 
 /// ResourceARNType - ARN prefix type.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default)]
 pub struct ResourceARNType(pub u32);
 
 /// unknownARN - zero value for detecting errors.
-pub const unknownARN: ResourceARNType = ResourceARNType(0);
+pub const UNKNOWN_ARN: ResourceARNType = ResourceARNType(0);
 /// ResourceARNS3 is the ARN prefix type for S3 resources.
-pub const ResourceARNS3: ResourceARNType = ResourceARNType(1);
+pub const RESOURCE_ARNS3: ResourceARNType = ResourceARNType(1);
 /// ResourceARNS3Tables is the ARN prefix type for Amazon S3 Tables resources.
-pub const ResourceARNS3Tables: ResourceARNType = ResourceARNType(2);
+pub const RESOURCE_ARNS3_TABLES: ResourceARNType = ResourceARNType(2);
 /// ResourceARNKMS is the ARN prefix type for s3.lite KMS resources.
-pub const ResourceARNKMS: ResourceARNType = ResourceARNType(3);
+pub const RESOURCE_ARNKMS: ResourceARNType = ResourceARNType(3);
 /// ResourceARNAll is the ARN '*'
-pub const ResourceARNAll: ResourceARNType = ResourceARNType(4);
+pub const RESOURCE_ARN_ALL: ResourceARNType = ResourceARNType(4);
 
 /// ARNPrefixToType - maps prefix to types (the map's content, in the order Go's init builds it).
-pub static ARNPrefixToType: [(&str, ResourceARNType); 4] = [
-    (ResourceARNPrefix, ResourceARNS3),
-    (ResourceARNS3TablesPrefix, ResourceARNS3Tables),
-    (ResourceARNKMSPrefix, ResourceARNKMS),
-    ("*", ResourceARNAll),
+pub static ARN_PREFIX_TO_TYPE: [(&str, ResourceARNType); 4] = [
+    (RESOURCE_ARN_PREFIX, RESOURCE_ARNS3),
+    (RESOURCE_ARNS3_TABLES_PREFIX, RESOURCE_ARNS3_TABLES),
+    (RESOURCE_ARNKMS_PREFIX, RESOURCE_ARNKMS),
+    ("*", RESOURCE_ARN_ALL),
 ];
 
 impl ResourceARNType {
     /// String - the prefix of the type ("" for an unknown type).
-    pub fn String(&self) -> &'static str {
-        ARNPrefixToType.iter().find(|(_, t)| t == self).map(|(p, _)| *p).unwrap_or("")
+    pub fn string(&self) -> &'static str {
+        ARN_PREFIX_TO_TYPE.iter().find(|(_, t)| t == self).map(|(p, _)| *p).unwrap_or("")
     }
 }
 
 /// Resource - resource in policy statement.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct Resource {
-    pub Pattern: String,
-    pub Type: ResourceARNType,
+    pub pattern: String,
+    pub type_: ResourceARNType,
 }
 
 /// NewResource - creates new resource with the default ARN type of S3.
-pub fn NewResource(pattern: &str) -> Resource {
-    Resource { Pattern: pattern.to_string(), Type: ResourceARNS3 }
+pub fn new_resource(pattern: &str) -> Resource {
+    Resource { pattern: pattern.to_string(), type_: RESOURCE_ARNS3 }
 }
 
 /// NewS3TablesResource - creates new resource with type S3 Tables
-pub fn NewS3TablesResource(pattern: &str) -> Resource {
-    Resource { Pattern: pattern.to_string(), Type: ResourceARNS3Tables }
+pub fn new_s3_tables_resource(pattern: &str) -> Resource {
+    Resource { pattern: pattern.to_string(), type_: RESOURCE_ARNS3_TABLES }
 }
 
 /// ParseResource - parses string to Resource.
-pub fn ParseResource(s: &str) -> Result<Resource> {
+pub fn parse_resource(s: &str) -> Result<Resource> {
     let mut r = Resource::default();
-    for (k, v) in ARNPrefixToType.iter() {
+    for (k, v) in ARN_PREFIX_TO_TYPE.iter() {
         if s == *k {
             // all pattern
-            r.Type = ResourceARNAll;
-            r.Pattern = k.to_string();
+            r.type_ = RESOURCE_ARN_ALL;
+            r.pattern = k.to_string();
             continue;
         }
         if let Some(rem) = s.strip_prefix(*k) {
-            r.Type = *v;
-            r.Pattern = rem.to_string();
+            r.type_ = *v;
+            r.pattern = rem.to_string();
             break;
         }
     }
-    if r.Type == unknownARN {
+    if r.type_ == UNKNOWN_ARN {
         return Err(perr!("invalid resource '{}'", s));
     }
-    if r.Pattern.starts_with('/') {
+    if r.pattern.starts_with('/') {
         return Err(perr!("invalid resource '{}' - starts with '/' will not match a bucket", s));
     }
     Ok(r)
 }
 
 /// isTableResourceString - reports whether s has the form bucket/<bucket-name>/(table|view)[/<id>].
-pub(super) fn isTableResourceString(s: &str) -> bool {
+pub(super) fn is_table_resource_string(s: &str) -> bool {
     let Some(rest) = s.strip_prefix("bucket/") else {
         return false;
     };
@@ -98,83 +98,83 @@ pub(super) fn isTableResourceString(s: &str) -> bool {
 
 impl Resource {
     /// IsBareARN reports whether the resource names an ARN namespace but no resource within it.
-    pub fn IsBareARN(&self) -> bool {
-        if self.Type != ResourceARNAll || self.Pattern == ResourceARNAll.String() {
+    pub fn is_bare_arn(&self) -> bool {
+        if self.type_ != RESOURCE_ARN_ALL || self.pattern == RESOURCE_ARN_ALL.string() {
             return false;
         }
-        ARNPrefixToType.iter().any(|(p, _)| *p == self.Pattern)
+        ARN_PREFIX_TO_TYPE.iter().any(|(p, _)| *p == self.pattern)
     }
 
-    fn isKMS(&self) -> bool {
-        self.Type == ResourceARNKMS || self.Type == ResourceARNAll
+    fn is_kms(&self) -> bool {
+        self.type_ == RESOURCE_ARNKMS || self.type_ == RESOURCE_ARN_ALL
     }
 
-    fn isS3(&self) -> bool {
-        self.Type == ResourceARNS3 || self.Type == ResourceARNAll
+    fn is_s3(&self) -> bool {
+        self.type_ == RESOURCE_ARNS3 || self.type_ == RESOURCE_ARN_ALL
     }
 
-    fn isTable(&self) -> bool {
-        self.Type == ResourceARNS3Tables || self.Type == ResourceARNAll
+    fn is_table(&self) -> bool {
+        self.type_ == RESOURCE_ARNS3_TABLES || self.type_ == RESOURCE_ARN_ALL
     }
 
-    pub(super) fn isBucketPattern(&self) -> bool {
-        !self.Pattern.contains('/') || self.Pattern == "*"
+    pub(super) fn is_bucket_pattern(&self) -> bool {
+        !self.pattern.contains('/') || self.pattern == "*"
     }
 
-    pub(super) fn isObjectPattern(&self) -> bool {
-        self.Pattern.contains('/') || self.Pattern.contains('*')
+    pub(super) fn is_object_pattern(&self) -> bool {
+        self.pattern.contains('/') || self.pattern.contains('*')
     }
 
     /// IsValid - checks whether Resource is valid or not.
-    pub fn IsValid(&self) -> bool {
-        if self.Type == unknownARN {
+    pub fn is_valid(&self) -> bool {
+        if self.type_ == UNKNOWN_ARN {
             return false;
         }
-        if (self.isS3() || self.isTable()) && self.Pattern.starts_with('/') {
+        if (self.is_s3() || self.is_table()) && self.pattern.starts_with('/') {
             return false;
         }
-        if self.isKMS() && self.Pattern.contains(['/', '\\', '.']) {
+        if self.is_kms() && self.pattern.contains(['/', '\\', '.']) {
             return false;
         }
-        self.Pattern != ""
+        self.pattern != ""
     }
 
     /// MatchResource - matches object name with resource pattern only.
-    pub fn MatchResource(&self, resource: &str) -> bool {
-        self.Match(resource, &HashMap::new())
+    pub fn match_resource(&self, resource: &str) -> bool {
+        self.match_(resource, &HashMap::new())
     }
 
     /// Match - matches object name with resource pattern, including specific conditionals.
-    pub fn Match(&self, resource: &str, conditionValues: &HashMap<String, Vec<String>>) -> bool {
+    pub fn match_(&self, resource: &str, condition_values: &HashMap<String, Vec<String>>) -> bool {
         // Happy path, with no replacements
-        let pattern = match self.Pattern.find('$') {
-            None => std::borrow::Cow::Borrowed(self.Pattern.as_str()),
-            Some(idx) => std::borrow::Cow::Owned(substitute_variables(&self.Pattern, idx, conditionValues)),
+        let pattern = match self.pattern.find('$') {
+            None => std::borrow::Cow::Borrowed(self.pattern.as_str()),
+            Some(idx) => std::borrow::Cow::Owned(substitute_variables(&self.pattern, idx, condition_values)),
         };
         let cp = path_clean(resource);
         if cp != "." && cp == pattern.as_ref() {
             return true;
         }
-        wildcard::Match(&pattern, resource)
+        wildcard::match_(&pattern, resource)
     }
 
     /// Validate - validates Resource.
-    pub fn Validate(&self) -> Result<()> {
-        if !self.IsValid() {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.is_valid() {
             return Err(perr!("invalid resource"));
         }
         Ok(())
     }
 
     /// ValidateBucket - validates that given bucketName is matched by Resource.
-    pub fn ValidateBucket(&self, bucketName: &str) -> Result<()> {
-        if !self.IsValid() {
+    pub fn validate_bucket(&self, bucket_name: &str) -> Result<()> {
+        if !self.is_valid() {
             return Err(perr!("invalid resource"));
         }
         // For the resource to match the bucket, there are two cases: the whole resource pattern must match the
         // bucket name, or the bucket name followed by '/' must match as a prefix of the resource pattern.
-        if !wildcard::Match(&self.Pattern, bucketName)
-            && !wildcard::MatchAsPatternPrefix(&self.Pattern, &format!("{}/", bucketName))
+        if !wildcard::match_(&self.pattern, bucket_name)
+            && !wildcard::match_as_pattern_prefix(&self.pattern, &format!("{}/", bucket_name))
         {
             return Err(perr!("bucket name does not match"));
         }
@@ -182,22 +182,22 @@ impl Resource {
     }
 
     /// String - the ARN prefix of the type followed by the pattern.
-    pub fn String(&self) -> String {
-        format!("{}{}", self.Type.String(), self.Pattern)
+    pub fn string(&self) -> String {
+        format!("{}{}", self.type_.string(), self.pattern)
     }
 
     pub(super) fn marshal(&self, out: &mut String) -> std::result::Result<(), String> {
-        if !self.IsValid() {
-            return Err(format!("invalid resource {}", self.String()));
+        if !self.is_valid() {
+            return Err(format!("invalid resource {}", self.string()));
         }
-        marshal_string(&self.String(), out);
+        marshal_string(&self.string(), out);
         Ok(())
     }
 }
 
 impl fmt::Display for Resource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -235,7 +235,7 @@ fn substitute_variables(pattern: &str, idx: usize, values: &HashMap<String, Vec<
 /// push_variable - the replacement of one ${key}: the first request value when the key is a known common key.
 fn push_variable(pat: &mut Vec<u8>, ckey: &condition::KeyName, values: &HashMap<String, Vec<String>>) {
     if condition::is_common_key(&ckey.0)
-        && let Some(first) = values.get(&ckey.Name()).and_then(|r| r.first()).filter(|v| !v.is_empty()) {
+        && let Some(first) = values.get(&ckey.name()).and_then(|r| r.first()).filter(|v| !v.is_empty()) {
             pat.extend_from_slice(first.as_bytes());
             return;
         }
@@ -300,83 +300,83 @@ impl IntoResourceList for () {
 }
 
 /// NewResourceSet - creates new resource set.
-pub fn NewResourceSet<T: IntoResourceList>(resources: T) -> ResourceSet {
+pub fn new_resource_set<T: IntoResourceList>(resources: T) -> ResourceSet {
     ResourceSet(resources.into_resource_list().into_iter().collect())
 }
 
 /// NewResourceStrings - creates new resource set from strings.
-pub fn NewResourceStrings(resources: &[&str]) -> ResourceSet {
-    ResourceSet(resources.iter().map(|r| NewResource(r)).collect())
+pub fn new_resource_strings(resources: &[&str]) -> ResourceSet {
+    ResourceSet(resources.iter().map(|r| new_resource(r)).collect())
 }
 
 impl ResourceSet {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         self.0.is_empty()
     }
 
     /// BucketResourceExists - checks if at least one bucket resource exists in the set.
-    pub fn BucketResourceExists(&self) -> bool {
-        self.0.iter().any(Resource::isBucketPattern)
+    pub fn bucket_resource_exists(&self) -> bool {
+        self.0.iter().any(Resource::is_bucket_pattern)
     }
 
     /// ObjectResourceExists - checks if at least one object resource exists in the set.
-    pub fn ObjectResourceExists(&self) -> bool {
-        self.0.iter().any(Resource::isObjectPattern)
+    pub fn object_resource_exists(&self) -> bool {
+        self.0.iter().any(Resource::is_object_pattern)
     }
 
     /// Add - adds resource to resource set.
-    pub fn Add(&mut self, r: Resource) {
+    pub fn add_entry(&mut self, r: Resource) {
         self.0.insert(r);
     }
 
     /// Equals - checks whether given resource set is equal to current resource set or not.
-    pub fn Equals(&self, other: &ResourceSet) -> bool {
+    pub fn equals(&self, other: &ResourceSet) -> bool {
         self.0 == other.0
     }
 
     /// Intersection - returns resources available in both ResourceSet.
-    pub fn Intersection(&self, other: &ResourceSet) -> ResourceSet {
+    pub fn intersection(&self, other: &ResourceSet) -> ResourceSet {
         ResourceSet(self.0.intersection(&other.0).cloned().collect())
     }
 
     /// MatchResource - matches object name with resource patterns only.
-    pub fn MatchResource(&self, resource: &str) -> bool {
-        self.0.iter().any(|r| r.MatchResource(resource))
+    pub fn match_resource(&self, resource: &str) -> bool {
+        self.0.iter().any(|r| r.match_resource(resource))
     }
 
     /// Match - matches object name with anyone of resource pattern in resource set.
-    pub fn Match(&self, resource: &str, conditionValues: &HashMap<String, Vec<String>>) -> bool {
-        self.0.iter().any(|r| r.Match(resource, conditionValues))
+    pub fn match_(&self, resource: &str, condition_values: &HashMap<String, Vec<String>>) -> bool {
+        self.0.iter().any(|r| r.match_(resource, condition_values))
     }
 
     /// String - fmt.Sprintf("%v", sorted resource strings).
-    pub fn String(&self) -> String {
-        let mut v: Vec<String> = self.0.iter().map(Resource::String).collect();
+    pub fn string(&self) -> String {
+        let mut v: Vec<String> = self.0.iter().map(Resource::string).collect();
         v.sort();
         format!("[{}]", v.join(" "))
     }
 
     /// ToSlice - returns slice of resources from the resource set.
-    pub fn ToSlice(&self) -> Vec<Resource> {
+    pub fn to_slice(&self) -> Vec<Resource> {
         self.0.iter().cloned().collect()
     }
 
     /// Clone clones ResourceSet structure
-    pub fn Clone(&self) -> ResourceSet {
+    pub fn duplicate(&self) -> ResourceSet {
         self.clone()
     }
 
     /// ValidateStrict rejects resources tolerated only when loading existing policies.
-    pub fn ValidateStrict(&self) -> Result<()> {
+    pub fn validate_strict(&self) -> Result<()> {
         for resource in self.0.iter() {
-            if resource.IsBareARN() {
+            if resource.is_bare_arn() {
                 return Err(perr!(
                     "invalid resource '{}' - an ARN prefix with no resource after it does not name a resource; specify a resource, or use '{}*' to mean every resource under that prefix",
-                    resource.Pattern,
-                    resource.Pattern
+                    resource.pattern,
+                    resource.pattern
                 ));
             }
         }
@@ -388,40 +388,40 @@ impl ResourceSet {
             if !ok(resource) {
                 return Err(perr!("resource '{}' type is not {}", resource, what));
             }
-            resource.Validate()?;
+            resource.ensure_valid()?;
         }
         Ok(())
     }
 
     /// ValidateS3 - validates ResourceSet is S3.
-    pub fn ValidateS3(&self) -> Result<()> {
-        self.validate_with(Resource::isS3, "S3")
+    pub fn validate_s3(&self) -> Result<()> {
+        self.validate_with(Resource::is_s3, "S3")
     }
 
     /// ValidateKMS - validates ResourceSet is KMS.
-    pub fn ValidateKMS(&self) -> Result<()> {
-        self.validate_with(Resource::isKMS, "KMS")
+    pub fn validate_kms(&self) -> Result<()> {
+        self.validate_with(Resource::is_kms, "KMS")
     }
 
     /// ValidateTable - validates ResourceSet is S3 Tables.
-    pub fn ValidateTable(&self) -> Result<()> {
-        self.validate_with(Resource::isTable, "S3 Tables")
+    pub fn validate_table(&self) -> Result<()> {
+        self.validate_with(Resource::is_table, "S3 Tables")
     }
 
     /// ValidateVectors - validates ResourceSet for S3 Vectors (S3 ARN format).
-    pub fn ValidateVectors(&self) -> Result<()> {
-        self.validate_with(Resource::isS3, "S3")
+    pub fn validate_vectors(&self) -> Result<()> {
+        self.validate_with(Resource::is_s3, "S3")
     }
 
     /// Validate - the S3 validation (name of the earlier port).
-    pub fn Validate(&self) -> Result<()> {
-        self.ValidateS3()
+    pub fn ensure_valid(&self) -> Result<()> {
+        self.validate_s3()
     }
 
     /// ValidateBucket - validates ResourceSet is for given bucket or not.
-    pub fn ValidateBucket(&self, bucketName: &str) -> Result<()> {
+    pub fn validate_bucket(&self, bucket_name: &str) -> Result<()> {
         for resource in self.0.iter() {
-            resource.ValidateBucket(bucketName)?;
+            resource.validate_bucket(bucket_name)?;
         }
         Ok(())
     }

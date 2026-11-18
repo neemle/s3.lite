@@ -6,13 +6,13 @@ use std::io::Write as _;
 use s3lite_api::s3_client::pkg::set;
 use s3lite_api::internal::logger;
 
-pub(crate) fn setGlobalInternodeInterface(app: App, interfaceName: &str) {
+pub(crate) fn set_global_internode_interface(app: App, interface_name: &str) {
     app.infra.internode_interface_once.call_once(|| {
-        if interfaceName != "" {
-            *app.infra.internode_interface.write() = interfaceName.to_string();
+        if interface_name != "" {
+            *app.infra.internode_interface.write() = interface_name.to_string();
             return;
         }
-        let ip = localNodeIP(app);
+        let ip = local_node_ip(app);
         // TODO(port): net.Interfaces() / interf.Addrs() -- needs a crate such as `if-addrs`
         let ifs = if_addrs::get_if_addrs().unwrap_or_default();
         for interf in ifs.iter() {
@@ -24,16 +24,16 @@ pub(crate) fn setGlobalInternodeInterface(app: App, interfaceName: &str) {
 }
 
 /// The IP address of the local node: its host when that is an address, else the first address the host resolves to.
-fn localNodeIP(app: App) -> String {
+fn local_node_ip(app: App) -> String {
     let mut ip = "127.0.0.1".to_string();
-    let (host, _) = mustSplitHostPort(&app.rt.local_node_name.read());
+    let (host, _) = must_split_host_port(&app.rt.local_node_name.read());
     if host == "" {
         return ip;
     }
     if host.parse::<std::net::IpAddr>().is_ok() {
         return host;
     }
-    let haddrs = s3lite_rt::block_on(globalDNSCache.lookup_host_within(&host, Duration::from_secs(2)));
+    let haddrs = s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host_within(&host, Duration::from_secs(2)));
     if let Ok(haddrs) = haddrs {
         ip = haddrs[0].clone();
     }
@@ -44,35 +44,35 @@ fn localNodeIP(app: App) -> String {
 //   - Returning 127.0.0.1 is necessary so the server can send
 //     requests to its own local S3 API.
 //   - The returned List needs to be deduplicated as well.
-pub(crate) fn getServerListenAddrs(app: App) -> Vec<String> {
+pub(crate) fn get_server_listen_addrs(app: App) -> Vec<String> {
     // Use a string set to avoid duplication
-    let mut addrs = set::NewStringSet();
+    let mut addrs = set::new_string_set();
     // Listen on local interface to receive requests from the server itself
-    for ip in localLoopbacks.ToSlice() {
-        addrs.Add(&net_JoinHostPort(&ip, &app.rt.srv_port.read()));
+    for ip in LOCAL_LOOPBACKS.to_slice() {
+        addrs.add_entry(&net_join_host_port(&ip, &app.rt.srv_port.read()));
     }
-    let (host, _) = mustSplitHostPort(&app.rt.srv_addr.read());
+    let (host, _) = must_split_host_port(&app.rt.srv_addr.read());
     if host != "" {
-        let haddrs = s3lite_rt::block_on(globalDNSCache.lookup_host_within(&host, Duration::from_secs(2)));
+        let haddrs = s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host_within(&host, Duration::from_secs(2)));
         match haddrs {
             Ok(haddrs) => {
                 for addr in haddrs.iter() {
-                    addrs.Add(&net_JoinHostPort(addr, &app.rt.srv_port.read()));
+                    addrs.add_entry(&net_join_host_port(addr, &app.rt.srv_port.read()));
                 }
             }
             Err(_) => {
                 // Unable to lookup host in 2-secs, let it fail later anyways.
-                addrs.Add(app.rt.srv_addr.read().clone());
+                addrs.add_entry(app.rt.srv_addr.read().clone());
             }
         }
     } else {
-        addrs.Add(app.rt.srv_addr.read().clone());
+        addrs.add_entry(app.rt.srv_addr.read().clone());
     }
-    addrs.ToSlice()
+    addrs.to_slice()
 }
 
 // Go: net.JoinHostPort
-pub(super) fn net_JoinHostPort(host: &str, port: &str) -> String {
+pub(super) fn net_join_host_port(host: &str, port: &str) -> String {
     if host.contains(':') {
         return format!("[{host}]:{port}");
     }
@@ -80,66 +80,66 @@ pub(super) fn net_JoinHostPort(host: &str, port: &str) -> String {
 }
 
 // Go: io.WriteCloser
-pub trait io_WriteCloser: Send + Sync {
-    fn Write(&self, p: &[u8]) -> std::io::Result<usize>;
-    fn Close(&self) -> Result<()>;
+pub trait IoWriteCloser: Send + Sync {
+    fn write_from(&self, p: &[u8]) -> std::io::Result<usize>;
+    fn close(&self) -> Result<()>;
 }
 
-impl io_WriteCloser for logger::Writer {
-    fn Write(&self, p: &[u8]) -> std::io::Result<usize> {
-        logger::Writer::Write(self, p)
+impl IoWriteCloser for logger::Writer {
+    fn write_from(&self, p: &[u8]) -> std::io::Result<usize> {
+        logger::Writer::write_from(self, p)
     }
-    fn Close(&self) -> Result<()> {
-        logger::Writer::Close(self)
+    fn close(&self) -> Result<()> {
+        logger::Writer::close(self)
     }
 }
 
 // os.Stderr as an io.WriteCloser
-pub(crate) struct osStderr;
+pub(crate) struct OsStderr;
 
-impl io_WriteCloser for osStderr {
-    fn Write(&self, p: &[u8]) -> std::io::Result<usize> {
+impl IoWriteCloser for OsStderr {
+    fn write_from(&self, p: &[u8]) -> std::io::Result<usize> {
         std::io::stderr().write(p)
     }
-    fn Close(&self) -> Result<()> {
+    fn close(&self) -> Result<()> {
         Ok(())
     }
 }
 
 // adapter: io_WriteCloser -> std::io::Write
-pub(crate) struct WriteCloserWriter(pub Arc<dyn io_WriteCloser>);
+pub(crate) struct WriteCloserWriter(pub Arc<dyn IoWriteCloser>);
 
 impl std::io::Write for WriteCloserWriter {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.Write(buf)
+        self.0.write_from(buf)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
 }
 
-pub(crate) fn initializeLogRotate(ctx: &StartArgs) -> Result<Arc<dyn io_WriteCloser>> {
-    let lgDir = ctx.log_dir.clone();
-    if lgDir == "" {
-        return Ok(Arc::new(osStderr));
+pub(crate) fn initialize_log_rotate(ctx: &StartArgs) -> Result<Arc<dyn IoWriteCloser>> {
+    let lg_dir = ctx.log_dir.clone();
+    if lg_dir == "" {
+        return Ok(Arc::new(OsStderr));
     }
-    let lgDirAbs = std::path::absolute(&lgDir)?.to_string_lossy().to_string();
-    let lgSize = ctx.log_size;
+    let lg_dir_abs = std::path::absolute(&lg_dir)?.to_string_lossy().to_string();
+    let lg_size = ctx.log_size;
 
-    let mut fileNameFunc: Option<Arc<dyn Fn() -> String + Send + Sync>> = None;
+    let mut file_name_func: Option<Arc<dyn Fn() -> String + Send + Sync>> = None;
     if let Some(prefix) = ctx.log_prefix.clone() {
-        fileNameFunc = Some(Arc::new(move || {
+        file_name_func = Some(Arc::new(move || {
             format!("{}-{}.log", prefix, format!("{:X}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)))
         }));
     }
 
-    let output = logger::NewDir(logger::Options {
-        Directory: lgDirAbs,
-        MaximumFileSize: lgSize as i64,
-        Compress: ctx.log_compress,
-        FileNameFunc: fileNameFunc,
+    let output = logger::new_dir(logger::Options {
+        directory: lg_dir_abs,
+        maximum_file_size: lg_size as i64,
+        compress: ctx.log_compress,
+        file_name_func: file_name_func,
         ..Default::default()
     })?;
-    logger::EnableJSON();
+    logger::enable_json();
     Ok(output)
 }

@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::fmt;
 
-pub(super) fn validEncoded(s: &str) -> bool {
+pub(super) fn valid_encoded(s: &str) -> bool {
     // allowed chars in an already encoded path
     for &b in s.as_bytes() {
         match b {
@@ -12,7 +12,7 @@ pub(super) fn validEncoded(s: &str) -> bool {
             b'[' | b']' => {}
             b'%' => {}
             _ => {
-                if shouldEscapePath(b) {
+                if should_escape_path(b) {
                     return false;
                 }
             }
@@ -21,7 +21,7 @@ pub(super) fn validEncoded(s: &str) -> bool {
     true
 }
 
-pub(super) fn validOptionalPort(port: &str) -> bool {
+pub(super) fn valid_optional_port(port: &str) -> bool {
     if port.is_empty() {
         return true;
     }
@@ -31,13 +31,13 @@ pub(super) fn validOptionalPort(port: &str) -> bool {
     port[1..].bytes().all(|c| c.is_ascii_digit())
 }
 
-pub(super) fn splitHostPortLoose(hostPort: &str) -> (String, String) {
-    let mut host = hostPort.to_string();
+pub(super) fn split_host_port_loose(host_port: &str) -> (String, String) {
+    let mut host = host_port.to_string();
     let mut port = String::new();
-    if let Some(colon) = hostPort.rfind(':')
-        && validOptionalPort(&hostPort[colon..]) {
-            host = hostPort[..colon].to_string();
-            port = hostPort[colon + 1..].to_string();
+    if let Some(colon) = host_port.rfind(':')
+        && valid_optional_port(&host_port[colon..]) {
+            host = host_port[..colon].to_string();
+            port = host_port[colon + 1..].to_string();
         }
     if host.starts_with('[') && host.ends_with(']') && host.len() >= 2 {
         host = host[1..host.len() - 1].to_string();
@@ -47,96 +47,96 @@ pub(super) fn splitHostPortLoose(hostPort: &str) -> (String, String) {
 
 impl URL {
     /// IsEmpty - returns true if URL is empty or not.
-    pub fn IsEmpty(&self) -> bool {
-        self.String() == ""
+    pub fn is_blank(&self) -> bool {
+        self.string() == ""
     }
 
     /// Hostname returns u.Host, stripping any valid port number if present.
-    pub fn Hostname(&self) -> String {
-        splitHostPortLoose(&self.Host).0
+    pub fn hostname(&self) -> String {
+        split_host_port_loose(&self.host).0
     }
 
     /// Port returns the port part of u.Host, without the leading colon.
-    pub fn Port(&self) -> String {
-        splitHostPortLoose(&self.Host).1
+    pub fn port(&self) -> String {
+        split_host_port_loose(&self.host).1
     }
 
     /// IsAbs reports whether the URL is absolute.
-    pub fn IsAbs(&self) -> bool {
-        !self.Scheme.is_empty()
+    pub fn is_abs(&self) -> bool {
+        !self.scheme.is_empty()
     }
 
     /// rawPathIsCanonical - RawPath is a valid encoding of Path, so it can be used as is.
-    fn rawPathIsCanonical(&self) -> bool {
-        !self.RawPath.is_empty()
-            && validEncoded(&self.RawPath)
-            && super::super::url::PathUnescape(&self.RawPath)
-                .map(|p| p == self.Path)
+    fn raw_path_is_canonical(&self) -> bool {
+        !self.raw_path.is_empty()
+            && valid_encoded(&self.raw_path)
+            && super::super::url::path_unescape(&self.raw_path)
+                .map(|p| p == self.path)
                 .unwrap_or(false)
     }
 
     /// EscapedPath returns the escaped form of u.Path.
-    pub fn EscapedPath(&self) -> String {
-        if self.rawPathIsCanonical() {
-            return self.RawPath.clone();
+    pub fn escaped_path(&self) -> String {
+        if self.raw_path_is_canonical() {
+            return self.raw_path.clone();
         }
-        if self.Path == "*" {
+        if self.path == "*" {
             return "*".to_string(); // don't escape (Issue 11202)
         }
-        escapeBytes(&self.Path, shouldEscapePath)
+        escape_bytes(&self.path, should_escape_path)
     }
 
     /// Query parses RawQuery and returns the corresponding values.
-    pub fn Query(&self) -> HashMap<String, Vec<String>> {
-        ParseQuery(&self.RawQuery)
+    pub fn query(&self) -> HashMap<String, Vec<String>> {
+        parse_query(&self.raw_query)
     }
 
     /// RequestURI returns the encoded path?query or opaque?query string.
-    pub fn RequestURI(&self) -> String {
-        let mut result = self.Opaque.clone();
+    pub fn request_uri(&self) -> String {
+        let mut result = self.opaque.clone();
         if result.is_empty() {
-            result = self.EscapedPath();
+            result = self.escaped_path();
             if result.is_empty() {
                 result = "/".to_string();
             }
         } else if result.starts_with("//") {
-            result = format!("{}:{}", self.Scheme, result);
+            result = format!("{}:{}", self.scheme, result);
         }
-        if self.ForceQuery || !self.RawQuery.is_empty() {
+        if self.force_query || !self.raw_query.is_empty() {
             result.push('?');
-            result.push_str(&self.RawQuery);
+            result.push_str(&self.raw_query);
         }
         result
     }
 
     /// goString - Go's url.URL.String().
-    pub(super) fn goString(&self) -> String {
+    pub(super) fn go_string(&self) -> String {
         let mut buf = String::new();
-        if !self.Scheme.is_empty() {
-            buf.push_str(&self.Scheme);
+        if !self.scheme.is_empty() {
+            buf.push_str(&self.scheme);
             buf.push(':');
         }
-        if !self.Opaque.is_empty() {
-            buf.push_str(&self.Opaque);
+        if !self.opaque.is_empty() {
+            buf.push_str(&self.opaque);
         } else {
-            self.pushHierPart(&mut buf);
+            self.push_hier_part(&mut buf);
         }
-        if self.ForceQuery || !self.RawQuery.is_empty() {
+        if self.force_query || !self.raw_query.is_empty() {
             buf.push('?');
-            buf.push_str(&self.RawQuery);
+            buf.push_str(&self.raw_query);
         }
-        if !self.Fragment.is_empty() {
+        if !self.fragment.is_empty() {
             buf.push('#');
-            buf.push_str(&self.escapedFragment());
+            buf.push_str(&self.escape_fragment());
         }
         buf
     }
 
     /// pushHierPart - appends `[//authority]path` of a non-opaque URL.
-    fn pushHierPart(&self, buf: &mut String) {
-        self.pushAuthority(buf);
-        let path = self.EscapedPath();
-        if !path.is_empty() && !path.starts_with('/') && !self.Host.is_empty() {
+    fn push_hier_part(&self, buf: &mut String) {
+        self.push_authority(buf);
+        let path = self.escaped_path();
+        if !path.is_empty() && !path.starts_with('/') && !self.host.is_empty() {
             buf.push('/');
         }
         if buf.is_empty() {
@@ -150,79 +150,79 @@ impl URL {
     }
 
     /// pushAuthority - appends `//user@host` when the URL has an authority part.
-    fn pushAuthority(&self, buf: &mut String) {
-        if self.Scheme.is_empty() && self.Host.is_empty() && self.User.is_none() {
+    fn push_authority(&self, buf: &mut String) {
+        if self.scheme.is_empty() && self.host.is_empty() && self.user.is_none() {
             return;
         }
-        if self.OmitHost && self.Host.is_empty() && self.User.is_none() {
+        if self.omit_host && self.host.is_empty() && self.user.is_none() {
             // omit empty host
             return;
         }
-        if !self.Host.is_empty() || !self.Path.is_empty() || self.User.is_some() {
+        if !self.host.is_empty() || !self.path.is_empty() || self.user.is_some() {
             buf.push_str("//");
         }
-        if let Some(u) = &self.User {
-            buf.push_str(&u.String());
+        if let Some(u) = &self.user {
+            buf.push_str(&u.string());
             buf.push('@');
         }
-        if !self.Host.is_empty() {
-            buf.push_str(&escapeHost(&self.Host));
+        if !self.host.is_empty() {
+            buf.push_str(&escape_host(&self.host));
         }
     }
 
     /// escapedFragment - RawFragment when it is a valid encoding of Fragment, else Fragment escaped.
-    fn escapedFragment(&self) -> String {
-        let rawIsCanonical = !self.RawFragment.is_empty()
-            && super::super::url::PathUnescape(&self.RawFragment)
-                .map(|f| f == self.Fragment)
+    fn escape_fragment(&self) -> String {
+        let raw_is_canonical = !self.raw_fragment.is_empty()
+            && super::super::url::path_unescape(&self.raw_fragment)
+                .map(|f| f == self.fragment)
                 .unwrap_or(false);
-        if rawIsCanonical {
-            self.RawFragment.clone()
+        if raw_is_canonical {
+            self.raw_fragment.clone()
         } else {
-            escapeFragment(&self.Fragment)
+            escape_fragment(&self.fragment)
         }
     }
 
     /// String - returns string representation of URL. Default ports (80 for http,
     /// 443 for https) are removed.
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let mut u = self.clone();
-        if let Some(host) = self.hostWithoutDefaultPort() {
-            u.Host = host;
+        if let Some(host) = self.host_without_default_port() {
+            u.host = host;
         }
-        u.goString()
+        u.go_string()
     }
 
     /// hostWithoutDefaultPort - the host with the default port (80 for http, 443 for https) removed;
     /// None when there is nothing to remove.
-    fn hostWithoutDefaultPort(&self) -> Option<String> {
-        if self.Host.is_empty() {
+    fn host_without_default_port(&self) -> Option<String> {
+        if self.host.is_empty() {
             return None;
         }
-        let host = ParseHost(&self.Host).ok()?;
-        let isDefaultPort = (self.Scheme == "http" && host.IsPortSet && host.Port.0 == 80)
-            || (self.Scheme == "https" && host.IsPortSet && host.Port.0 == 443);
-        if !isDefaultPort {
+        let host = parse_host(&self.host).ok()?;
+        let is_default_port = (self.scheme == "http" && host.is_port_set && host.port.0 == 80)
+            || (self.scheme == "https" && host.is_port_set && host.port.0 == 443);
+        if !is_default_port {
             return None;
         }
         // Like pkg, the bare name is used (an IPv6 literal loses its brackets).
-        Some(host.Name)
+        Some(host.name)
     }
 
     /// MarshalJSON - converts to JSON string data.
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.String()).unwrap_or_default())
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.string()).unwrap_or_default())
     }
 
     /// UnmarshalJSON - parses given data into URL.
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         let s: String = serde_json::from_slice(data)?;
         // Allow empty string
         if s.is_empty() {
             *self = URL::default();
             return Ok(());
         }
-        *self = ParseURL(&s)?;
+        *self = parse_url(&s)?;
         Ok(())
     }
 
@@ -230,13 +230,13 @@ impl URL {
 
 impl fmt::Display for URL {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 impl serde::Serialize for URL {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.String())
+        s.serialize_str(&self.string())
     }
 }
 
@@ -246,19 +246,19 @@ impl<'de> serde::Deserialize<'de> for URL {
         if s.is_empty() {
             return Ok(URL::default());
         }
-        ParseURL(&s).map_err(serde::de::Error::custom)
+        parse_url(&s).map_err(serde::de::Error::custom)
     }
 }
 
 impl std::str::FromStr for URL {
     type Err = Error;
     fn from_str(s: &str) -> Result<Self> {
-        ParseURL(s)
+        parse_url(s)
     }
 }
 
 /// ParseQuery parses a URL query string into values (Go url.ParseQuery).
-pub fn ParseQuery(query: &str) -> HashMap<String, Vec<String>> {
+pub fn parse_query(query: &str) -> HashMap<String, Vec<String>> {
     let mut m: HashMap<String, Vec<String>> = HashMap::new();
     for kv in query.split('&') {
         if kv.is_empty() || kv.contains(';') {
@@ -268,10 +268,10 @@ pub fn ParseQuery(query: &str) -> HashMap<String, Vec<String>> {
             Some((k, v)) => (k, v),
             None => (kv, ""),
         };
-        let Ok(k) = super::super::url::QueryUnescape(k) else {
+        let Ok(k) = super::super::url::query_unescape(k) else {
             continue;
         };
-        let Ok(v) = super::super::url::QueryUnescape(v) else {
+        let Ok(v) = super::super::url::query_unescape(v) else {
             continue;
         };
         m.entry(k).or_default().push(v);
@@ -279,51 +279,51 @@ pub fn ParseQuery(query: &str) -> HashMap<String, Vec<String>> {
     m
 }
 
-pub(super) fn getScheme(rawURL: &str) -> Result<(String, String)> {
-    let b = rawURL.as_bytes();
+pub(super) fn get_scheme(raw_url: &str) -> Result<(String, String)> {
+    let b = raw_url.as_bytes();
     for (i, &c) in b.iter().enumerate() {
         match c {
             b'a'..=b'z' | b'A'..=b'Z' => {}
             b'0'..=b'9' | b'+' | b'-' | b'.' => {
                 if i == 0 {
-                    return Ok((String::new(), rawURL.to_string()));
+                    return Ok((String::new(), raw_url.to_string()));
                 }
             }
             b':' => {
                 if i == 0 {
                     return Err(anyhow!("missing protocol scheme"));
                 }
-                return Ok((rawURL[..i].to_string(), rawURL[i + 1..].to_string()));
+                return Ok((raw_url[..i].to_string(), raw_url[i + 1..].to_string()));
             }
             _ => {
                 // invalid character, so there is no valid scheme
-                return Ok((String::new(), rawURL.to_string()));
+                return Ok((String::new(), raw_url.to_string()));
             }
         }
     }
-    Ok((String::new(), rawURL.to_string()))
+    Ok((String::new(), raw_url.to_string()))
 }
 
-pub(super) fn parseAuthority(authority: &str) -> Result<(Option<Userinfo>, String)> {
+pub(super) fn parse_authority(authority: &str) -> Result<(Option<Userinfo>, String)> {
     let at = authority.rfind('@');
-    let host = parseHostPart(&authority[at.map_or(0, |i| i + 1)..])?;
+    let host = parse_host_part(&authority[at.map_or(0, |i| i + 1)..])?;
     let Some(at) = at else {
         return Ok((None, host));
     };
     let userinfo = &authority[..at];
-    if !validUserinfo(userinfo) {
+    if !valid_userinfo(userinfo) {
         return Err(anyhow!("net/url: invalid userinfo"));
     }
     let (username, password) = match userinfo.split_once(':') {
         None => (userinfo, None),
         Some((username, password)) => (username, Some(password)),
     };
-    let username = super::super::url::PathUnescape(username)?;
-    let password = password.map(super::super::url::PathUnescape).transpose()?;
+    let username = super::super::url::path_unescape(username)?;
+    let password = password.map(super::super::url::path_unescape).transpose()?;
     Ok((Some(Userinfo { username, password }), host))
 }
 
-pub(super) fn validUserinfo(s: &str) -> bool {
+pub(super) fn valid_userinfo(s: &str) -> bool {
     s.bytes().all(|r| {
         r.is_ascii_alphanumeric()
             || matches!(
@@ -349,33 +349,33 @@ pub(super) fn validUserinfo(s: &str) -> bool {
     })
 }
 
-pub(super) fn parseHostPart(host: &str) -> Result<String> {
+pub(super) fn parse_host_part(host: &str) -> Result<String> {
     if host.starts_with('[') {
         // Parse an IP-Literal in RFC 3986 and RFC 6874.
         let Some(i) = host.rfind(']') else {
             return Err(anyhow!("missing ']' in host"));
         };
-        let colonPort = &host[i + 1..];
-        if !validOptionalPort(colonPort) {
-            return Err(anyhow!("invalid port {:?} after host", colonPort));
+        let colon_port = &host[i + 1..];
+        if !valid_optional_port(colon_port) {
+            return Err(anyhow!("invalid port {:?} after host", colon_port));
         }
         // RFC 6874 zone: "%25" introduces the zone and is decoded to "%" (host and zone are unescaped separately).
         if let Some(zone) = host[..i].find("%25") {
-            let host1 = super::super::url::PathUnescape(&host[..zone])?;
-            let host2 = super::super::url::PathUnescape(&host[zone..i])?;
+            let host1 = super::super::url::path_unescape(&host[..zone])?;
+            let host2 = super::super::url::path_unescape(&host[zone..i])?;
             let host3 = &host[i..]; // "]" and the validated ":digits" suffix: nothing to unescape
             return Ok(format!("{}{}{}", host1, host2, host3));
         }
-        return super::super::url::PathUnescape(host);
+        return super::super::url::path_unescape(host);
     } else if let Some(i) = host.rfind(':') {
-        let colonPort = &host[i..];
-        if !validOptionalPort(colonPort) {
-            return Err(anyhow!("invalid port {:?} after host", colonPort));
+        let colon_port = &host[i..];
+        if !valid_optional_port(colon_port) {
+            return Err(anyhow!("invalid port {:?} after host", colon_port));
         }
     }
-    super::super::url::PathUnescape(host)
+    super::super::url::path_unescape(host)
 }
 
-pub(super) fn hasCTLByte(s: &str) -> bool {
+pub(super) fn has_ctl_byte(s: &str) -> bool {
     s.bytes().any(|b| b < b' ' || b == 0x7f)
 }

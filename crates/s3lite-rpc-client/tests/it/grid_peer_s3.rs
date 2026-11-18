@@ -2,32 +2,32 @@
 //! while the grid connection to the peer is not up.
 use crate::common::*;
 use s3lite_ctx::Ctx;
-use s3lite_grid::internal::grid::{self, RemoteErr, SetupTestGrid, TestGrid};
+use s3lite_grid::internal::grid::{self, RemoteErr, setup_test_grid, TestGrid};
 use s3lite_ports::cmd::{DeleteBucketOptions, MakeBucketOptions};
 use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_proto::cmd::*;
 use s3lite_types::cmd::{BucketInfo, BucketOptions, Node, StorageError, VolInfo};
 use std::sync::{Arc, Mutex};
 
-async fn pair() -> (TestGrid, remotePeerS3Client) {
+async fn pair() -> (TestGrid, RemotePeerS3Client) {
     env();
-    let g = SetupTestGrid(2).await.unwrap();
-    let conn = g.Managers[0].Connection(&g.Hosts[1]).unwrap();
-    conn.WaitForConnect(Ctx::background()).await.unwrap();
+    let g = setup_test_grid(2).await.unwrap();
+    let conn = g.managers[0].connection(&g.hosts[1]).unwrap();
+    conn.wait_for_connect(Ctx::background()).await.unwrap();
     (g, client_with(Some(conn)))
 }
 
-fn client_with(conn: Option<Arc<grid::Connection>>) -> remotePeerS3Client {
-    remotePeerS3Client {
+fn client_with(conn: Option<Arc<grid::Connection>>) -> RemotePeerS3Client {
+    RemotePeerS3Client {
         node: Node {
-            URL: s3lite_urlkit::URL {
-                Host: "peer-1:9000".into(),
+            url: s3lite_urlkit::URL {
+                host: "peer-1:9000".into(),
                 ..Default::default()
             },
             ..Default::default()
         },
         pools: parking_lot::Mutex::new(Vec::new()),
-        gridConn: Box::new(move || conn.clone()),
+        grid_conn: Box::new(move || conn.clone()),
         host: rpc_host(),
     }
 }
@@ -41,22 +41,22 @@ fn recorded() -> (Arc<Mutex<Vec<grid::MSS>>>, Arc<Mutex<Vec<grid::MSS>>>) {
 async fn make_bucket_sends_the_bucket_and_the_force_flag() {
     let (g, c) = pair().await;
     let (log, seen) = recorded();
-    makeBucketRPC
-        .Register(
-            &g.Managers[1],
+    MAKE_BUCKET_RPC
+        .register_handler(
+            &g.managers[1],
             Arc::new(move |m: &mut grid::MSS| {
                 seen.lock().unwrap().push(m.clone());
-                (grid::NewNoPayload(), None)
+                (grid::new_no_payload(), None)
             }),
             &[],
         )
         .unwrap();
 
-    c.MakeBucket(
+    c.make_bucket(
         &Ctx::background(),
         "photos",
         MakeBucketOptions {
-            ForceCreate: true,
+            force_create: true,
             ..Default::default()
         },
     )
@@ -65,9 +65,9 @@ async fn make_bucket_sends_the_bucket_and_the_force_flag() {
 
     let got = log.lock().unwrap();
     assert_eq!(got.len(), 1);
-    assert_eq!(got[0].Get(peerS3Bucket), "photos");
-    assert_eq!(got[0].Get(peerS3BucketForceCreate), "true");
-    g.Cleanup();
+    assert_eq!(got[0].get_value(PEER_S3_BUCKET), "photos");
+    assert_eq!(got[0].get_value(PEER_S3_BUCKET_FORCE_CREATE), "true");
+    g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -75,23 +75,23 @@ async fn delete_bucket_sends_the_force_flag_and_maps_the_remote_error() {
     let (g, c) = pair().await;
     let (log, seen) = recorded();
     let text = StorageError::VolumeNotEmpty.to_string();
-    deleteBucketRPC
-        .Register(
-            &g.Managers[1],
+    DELETE_BUCKET_RPC
+        .register_handler(
+            &g.managers[1],
             Arc::new(move |m: &mut grid::MSS| {
                 seen.lock().unwrap().push(m.clone());
-                (grid::NewNoPayload(), Some(RemoteErr(text.clone())))
+                (grid::new_no_payload(), Some(RemoteErr(text.clone())))
             }),
             &[],
         )
         .unwrap();
 
     let err = c
-        .DeleteBucket(
+        .delete_bucket(
             &Ctx::background(),
             "photos",
             DeleteBucketOptions {
-                Force: true,
+                force: true,
                 ..Default::default()
             },
         )
@@ -103,22 +103,22 @@ async fn delete_bucket_sends_the_force_flag_and_maps_the_remote_error() {
         Some(&StorageError::VolumeNotEmpty),
         "{err:?}"
     );
-    assert_eq!(log.lock().unwrap()[0].Get(peerS3BucketForceDelete), "true");
-    g.Cleanup();
+    assert_eq!(log.lock().unwrap()[0].get_value(PEER_S3_BUCKET_FORCE_DELETE), "true");
+    g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn get_bucket_info_keeps_name_created_and_deleted_of_the_peer_answer() {
     let (g, c) = pair().await;
     let (log, seen) = recorded();
-    headBucketRPC
-        .Register(
-            &g.Managers[1],
+    HEAD_BUCKET_RPC
+        .register_handler(
+            &g.managers[1],
             Arc::new(move |m: &mut grid::MSS| {
                 seen.lock().unwrap().push(m.clone());
                 (
                     VolInfo {
-                        Name: "photos".into(),
+                        name: "photos".into(),
                         ..Default::default()
                     },
                     None,
@@ -129,40 +129,40 @@ async fn get_bucket_info_keeps_name_created_and_deleted_of_the_peer_answer() {
         .unwrap();
 
     let bi = c
-        .GetBucketInfo(
+        .get_bucket_info(
             &Ctx::background(),
             "photos",
             BucketOptions {
-                Deleted: true,
+                deleted: true,
                 ..Default::default()
             },
         )
         .await
         .unwrap();
 
-    assert_eq!(bi.Name, "photos");
+    assert_eq!(bi.name, "photos");
     let got = log.lock().unwrap();
     assert_eq!(
-        (got[0].Get(peerS3Bucket), got[0].Get(peerS3BucketDeleted)),
+        (got[0].get_value(PEER_S3_BUCKET), got[0].get_value(PEER_S3_BUCKET_DELETED)),
         ("photos".to_string(), "true".to_string())
     );
-    g.Cleanup();
+    g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn list_buckets_returns_every_bucket_of_the_peer() {
     let (g, c) = pair().await;
-    listBucketsRPC
-        .Register(
-            &g.Managers[1],
+    LIST_BUCKETS_RPC
+        .register_handler(
+            &g.managers[1],
             Arc::new(|_: &mut BucketOptions| {
                 let names = ["a", "b", "c"];
                 (
-                    aoBucketInfo.NewWith(
+                    AO_BUCKET_INFO.new_with(
                         names
                             .iter()
                             .map(|n| BucketInfo {
-                                Name: n.to_string(),
+                                name: n.to_string(),
                                 ..Default::default()
                             })
                             .collect(),
@@ -175,15 +175,15 @@ async fn list_buckets_returns_every_bucket_of_the_peer() {
         .unwrap();
 
     let list = c
-        .ListBuckets(&Ctx::background(), BucketOptions::default())
+        .list_buckets(&Ctx::background(), BucketOptions::default())
         .await
         .unwrap();
 
     assert_eq!(
-        list.iter().map(|b| b.Name.as_str()).collect::<Vec<_>>(),
+        list.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(),
         ["a", "b", "c"]
     );
-    g.Cleanup();
+    g.cleanup();
 }
 
 #[tokio::test]
@@ -192,14 +192,14 @@ async fn while_the_grid_connection_is_not_up_the_mutating_calls_succeed_and_the_
     let c = client_with(None);
     let ctx = Ctx::background();
 
-    c.MakeBucket(&ctx, "b", MakeBucketOptions::default()).await.unwrap();
-    c.DeleteBucket(&ctx, "b", DeleteBucketOptions::default()).await.unwrap();
+    c.make_bucket(&ctx, "b", MakeBucketOptions::default()).await.unwrap();
+    c.delete_bucket(&ctx, "b", DeleteBucketOptions::default()).await.unwrap();
     assert_eq!(
-        c.GetBucketInfo(&ctx, "b", BucketOptions::default()).await.unwrap().Name,
+        c.get_bucket_info(&ctx, "b", BucketOptions::default()).await.unwrap().name,
         ""
     );
-    assert_eq!(c.HealBucket(&ctx, "b", Default::default()).await.unwrap().Bucket, "");
-    let err = c.ListBuckets(&ctx, BucketOptions::default()).await.unwrap_err();
+    assert_eq!(c.heal_bucket(&ctx, "b", Default::default()).await.unwrap().bucket, "");
+    let err = c.list_buckets(&ctx, BucketOptions::default()).await.unwrap_err();
     assert!(
         s3lite_errkit::find::<_, StorageError>(&err).is_some() || !err.to_string().is_empty(),
         "{err:?}"
@@ -210,9 +210,9 @@ async fn while_the_grid_connection_is_not_up_the_mutating_calls_succeed_and_the_
 fn the_pools_of_a_peer_are_what_set_pools_stored_and_the_host_is_the_node_host() {
     let c = client_with(None);
 
-    assert!(c.GetPools().is_empty());
-    c.SetPools(vec![2, 0, 1]);
+    assert!(c.get_pools().is_empty());
+    c.set_pools(vec![2, 0, 1]);
 
-    assert_eq!(c.GetPools(), vec![2, 0, 1]);
-    assert_eq!(c.GetHost(), "peer-1:9000");
+    assert_eq!(c.get_pools(), vec![2, 0, 1]);
+    assert_eq!(c.get_host(), "peer-1:9000");
 }

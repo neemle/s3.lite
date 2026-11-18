@@ -7,14 +7,14 @@ use crate::errdoc;
 use axum::extract::{Extension, Request};
 use axum::middleware::Next;
 use axum::response::Response;
-use s3lite_kernel::domain::kernel::net::ParseHost;
-use s3lite_kernel::domain::kernel::objnames::hasBadPathComponent;
-use s3lite_services::cmd::{stringsHasPrefixFold, userMetadataKeyPrefixes, validSSEReplicationHeaders, ReqHead};
+use s3lite_kernel::domain::kernel::net::parse_host;
+use s3lite_kernel::domain::kernel::objnames::has_bad_path_component;
+use s3lite_services::cmd::{strings_has_prefix_fold, USER_METADATA_KEY_PREFIXES, VALID_SSE_REPLICATION_HEADERS, ReqHead};
 use s3lite_services::internal::crypto::{self, Type as _};
 use s3lite_services::internal::http as xhttp;
 use s3lite_types::reloc::api_errors::{
-    APIErrorCode, ErrInsecureSSECustomerRequest, ErrInvalidRequest, ErrInvalidResourceName, ErrMetadataTooLarge,
-    ErrUnsupportedMetadata,
+    APIErrorCode, ERR_INSECURE_SSE_CUSTOMER_REQUEST, ERR_INVALID_REQUEST, ERR_INVALID_RESOURCE_NAME, ERR_METADATA_TOO_LARGE,
+    ERR_UNSUPPORTED_METADATA,
 };
 use s3lite_types::reloc::reserved::{has_internal_prefix, to_logical};
 use std::sync::atomic::Ordering;
@@ -64,10 +64,10 @@ fn count(call: &Call, reject: &Reject) {
     match reject.counter {
         Counter::None => {}
         Counter::Invalid => {
-            stats.rejectedRequestsInvalid.fetch_add(1, Ordering::SeqCst);
+            stats.rejected_requests_invalid.fetch_add(1, Ordering::SeqCst);
         }
         Counter::Header => {
-            stats.rejectedRequestsHeader.fetch_add(1, Ordering::SeqCst);
+            stats.rejected_requests_header.fetch_add(1, Ordering::SeqCst);
         }
     }
 }
@@ -88,9 +88,9 @@ pub(crate) fn check(call: &Call) -> Result<(), Reject> {
 /// upstream peer name the other spelling and are the one exception; the old check let one of them excuse every other header
 /// of the request, this one only excuses itself).
 fn reserved_metadata(head: &ReqHead) -> Result<(), Reject> {
-    let reserved = |key: &String| !validSSEReplicationHeaders.contains_key(&*to_logical(key)) && has_internal_prefix(key);
+    let reserved = |key: &String| !VALID_SSE_REPLICATION_HEADERS.contains_key(&*to_logical(key)) && has_internal_prefix(key);
     if head.headers.keys().any(|key| reserved(&xhttp::hdr::canonical_key(key.as_str()))) {
-        return Err(Reject::of(ErrUnsupportedMetadata, Counter::None));
+        return Err(Reject::of(ERR_UNSUPPORTED_METADATA, Counter::None));
     }
     Ok(())
 }
@@ -98,8 +98,8 @@ fn reserved_metadata(head: &ReqHead) -> Result<(), Reject> {
 /// A request line the URL parser refused has no path in the head: it is not served (the key s3s would read from it is
 /// not the one the checks below look at).
 fn parsable_url(head: &ReqHead) -> Result<(), Reject> {
-    if head.url.Path.is_empty() {
-        return Err(Reject::noted(ErrInvalidRequest, "the request URL is not valid".to_string()));
+    if head.url.path.is_empty() {
+        return Err(Reject::noted(ERR_INVALID_REQUEST, "the request URL is not valid".to_string()));
     }
     Ok(())
 }
@@ -111,11 +111,11 @@ fn header_size(head: &ReqHead) -> Result<(), Reject> {
         let key = key.as_str();
         let length = key.len() + head.headers.get_all(key).iter().map(|v| v.len()).sum::<usize>();
         size += length;
-        if userMetadataKeyPrefixes.iter().any(|prefix| stringsHasPrefixFold(key, prefix)) {
+        if USER_METADATA_KEY_PREFIXES.iter().any(|prefix| strings_has_prefix_fold(key, prefix)) {
             user += length;
         }
         if user > MAX_USER_DATA_SIZE || size > MAX_HEADER_SIZE {
-            return Err(Reject::of(ErrMetadataTooLarge, Counter::Header));
+            return Err(Reject::of(ERR_METADATA_TOO_LARGE, Counter::Header));
         }
     }
     Ok(())
@@ -127,14 +127,14 @@ fn host(call: &Call) -> Result<(), Reject> {
     if host.is_empty() && call.state.rt.is_cicd.load(Ordering::SeqCst) {
         return Ok(());
     }
-    ParseHost(host).map(|_| ()).map_err(|err| Reject::noted(ErrInvalidRequest, err.to_string()))
+    parse_host(host).map(|_| ()).map_err(|err| Reject::noted(ERR_INVALID_REQUEST, err.to_string()))
 }
 
 /// `.` and `..` components in the path and in the values of the query (a delimiter may be `.` or `..`).
 fn path_components(head: &ReqHead) -> Result<(), Reject> {
-    let bad_query = head.form().iter().any(|(k, values)| k != "delimiter" && values.iter().any(|v| hasBadPathComponent(v)));
-    if hasBadPathComponent(&head.url.Path) || bad_query {
-        return Err(Reject::of(ErrInvalidResourceName, Counter::Invalid));
+    let bad_query = head.form().iter().any(|(k, values)| k != "delimiter" && values.iter().any(|v| has_bad_path_component(v)));
+    if has_bad_path_component(&head.url.path) || bad_query {
+        return Err(Reject::of(ERR_INVALID_RESOURCE_NAME, Counter::Invalid));
     }
     Ok(())
 }
@@ -154,7 +154,7 @@ fn multiple_auth(head: &ReqHead) -> Result<(), Reject> {
     ];
     if kinds.iter().filter(|present| **present).count() > 1 {
         let note = "request has multiple authentication types, please use one".to_string();
-        return Err(Reject::noted(ErrInvalidRequest, note));
+        return Err(Reject::noted(ERR_INVALID_REQUEST, note));
     }
     Ok(())
 }
@@ -162,9 +162,9 @@ fn multiple_auth(head: &ReqHead) -> Result<(), Reject> {
 /// SSE-C keys travel in headers: a connection without TLS must not carry them.
 fn insecure_ssec(call: &Call) -> Result<(), Reject> {
     let header = &call.head.headers;
-    let requested = crypto::SSEC.IsRequested(header) || crypto::SSECopy.IsRequested(header);
+    let requested = crypto::SSEC.is_requested(header) || crypto::SSE_COPY.is_requested(header);
     if requested && !call.state.rt.is_tls.load(Ordering::SeqCst) {
-        return Err(Reject::of(ErrInsecureSSECustomerRequest, Counter::None));
+        return Err(Reject::of(ERR_INSECURE_SSE_CUSTOMER_REQUEST, Counter::None));
     }
     Ok(())
 }

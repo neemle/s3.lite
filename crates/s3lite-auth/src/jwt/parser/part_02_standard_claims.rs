@@ -6,35 +6,35 @@ use crate::prelude::*;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StandardClaims {
     #[serde(rename = "accessKey", default, skip_serializing_if = "String::is_empty")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(flatten)]
-    pub StandardClaims: jwtgo::StandardClaims,
+    pub standard_claims: jwtgo::StandardClaims,
 }
 
 impl StandardClaims {
     // UnmarshalJSON provides custom JSON unmarshal.
     // This is mainly implemented for speed.
-    pub fn UnmarshalJSON(&mut self, b: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, b: &[u8]) -> Result<()> {
         let c = self;
-        jsonparser::ObjectEach(
+        jsonparser::object_each(
             b,
-            |key: &[u8], value: &[u8], dataType: jsonparser::ValueType, _: usize| -> Result<()> {
-                c.set_claim(key, value, dataType)
+            |key: &[u8], value: &[u8], data_type: jsonparser::ValueType, _: usize| -> Result<()> {
+                c.set_claim(key, value, data_type)
             },
         )
     }
 
     /// set_claim - stores one JSON member into the matching field; unknown members are ignored.
-    fn set_claim(&mut self, key: &[u8], value: &[u8], dataType: jsonparser::ValueType) -> Result<()> {
+    fn set_claim(&mut self, key: &[u8], value: &[u8], data_type: jsonparser::ValueType) -> Result<()> {
         match key {
-            b"accessKey" => self.AccessKey = claim_string("accessKey", value, dataType)?,
-            b"aud" => self.StandardClaims.Audience = claim_string("aud", value, dataType)?,
-            b"exp" => self.StandardClaims.ExpiresAt = claim_number("exp", value, dataType)?,
+            b"accessKey" => self.access_key = claim_string("accessKey", value, data_type)?,
+            b"aud" => self.standard_claims.audience = claim_string("aud", value, data_type)?,
+            b"exp" => self.standard_claims.expires_at = claim_number("exp", value, data_type)?,
             // Note: the original reports "exp" for a malformed "iat" too.
-            b"iat" => self.StandardClaims.IssuedAt = claim_number("exp", value, dataType)?,
-            b"iss" => self.StandardClaims.Issuer = claim_string("iss", value, dataType)?,
-            b"nbf" => self.StandardClaims.NotBefore = claim_number("nbf", value, dataType)?,
-            b"sub" => self.StandardClaims.Subject = claim_string("sub", value, dataType)?,
+            b"iat" => self.standard_claims.issued_at = claim_number("exp", value, data_type)?,
+            b"iss" => self.standard_claims.issuer = claim_string("iss", value, data_type)?,
+            b"nbf" => self.standard_claims.not_before = claim_number("nbf", value, data_type)?,
+            b"sub" => self.standard_claims.subject = claim_string("sub", value, data_type)?,
             // Ignore unknown fields
             _ => {}
         }
@@ -43,58 +43,58 @@ impl StandardClaims {
 }
 
 /// claim_string - the member must be a JSON string.
-fn claim_string(name: &str, value: &[u8], dataType: jsonparser::ValueType) -> Result<String> {
-    if dataType != jsonparser::ValueType::String {
+fn claim_string(name: &str, value: &[u8], data_type: jsonparser::ValueType) -> Result<String> {
+    if data_type != jsonparser::ValueType::String {
         return Err(anyhow!("{}: Expected string", name));
     }
-    jsonparser::ParseString(value)
+    jsonparser::parse_string(value)
 }
 
 /// claim_number - the member must be a JSON number.
-fn claim_number(name: &str, value: &[u8], dataType: jsonparser::ValueType) -> Result<i64> {
-    if dataType != jsonparser::ValueType::Number {
+fn claim_number(name: &str, value: &[u8], data_type: jsonparser::ValueType) -> Result<i64> {
+    if data_type != jsonparser::ValueType::Number {
         return Err(anyhow!("{}: Expected number", name));
     }
-    jsonparser::ParseInt(value)
+    jsonparser::parse_int(value)
 }
 
 // MapClaims - implements custom unmarshaller
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MapClaims {
     #[serde(rename = "accessKey", default, skip_serializing_if = "String::is_empty")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(flatten)]
-    pub MapClaims: jwtgo::MapClaims,
+    pub map_claims: jwtgo::MapClaims,
 }
 
 impl MapClaims {
     // GetAccessKey will return the access key.
     // If nil an empty string will be returned.
-    pub fn GetAccessKey(c: Option<&MapClaims>) -> String {
+    pub fn get_access_key(c: Option<&MapClaims>) -> String {
         let Some(c) = c else { return String::new() };
-        c.AccessKey.clone()
+        c.access_key.clone()
     }
 }
 
 // NewStandardClaims - initializes standard claims
-pub fn NewStandardClaims() -> Box<StandardClaims> {
+pub fn new_standard_claims() -> Box<StandardClaims> {
     Box::new(StandardClaims::default())
 }
 
 impl StandardClaims {
     // SetIssuer sets issuer for these claims
-    pub fn SetIssuer(&mut self, issuer: &str) {
-        self.StandardClaims.Issuer = issuer.to_string();
+    pub fn set_issuer(&mut self, issuer: &str) {
+        self.standard_claims.issuer = issuer.to_string();
     }
 
     // SetAudience sets audience for these claims
-    pub fn SetAudience(&mut self, aud: &str) {
-        self.StandardClaims.Audience = aud.to_string();
+    pub fn set_audience(&mut self, aud: &str) {
+        self.standard_claims.audience = aud.to_string();
     }
 
     // SetExpiry sets expiry in unix epoch secs
-    pub fn SetExpiry(&mut self, t: SystemTime) {
-        self.StandardClaims.ExpiresAt = t
+    pub fn set_expiry(&mut self, t: SystemTime) {
+        self.standard_claims.expires_at = t
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
             .unwrap_or_else(|e| -(e.duration().as_secs() as i64));
@@ -102,20 +102,20 @@ impl StandardClaims {
 
     // SetAccessKey sets access key as jwt subject and custom
     // "accessKey" field.
-    pub fn SetAccessKey(&mut self, accessKey: &str) {
-        self.StandardClaims.Subject = accessKey.to_string();
-        self.AccessKey = accessKey.to_string();
+    pub fn set_access_key(&mut self, access_key: &str) {
+        self.standard_claims.subject = access_key.to_string();
+        self.access_key = access_key.to_string();
     }
 
     // Valid - implements https://godoc.org/github.com/golang-jwt/jwt#Claims compatible
     // claims interface, additionally validates "accessKey" fields.
-    pub fn Valid(&self) -> Result<()> {
-        self.StandardClaims.Valid()?;
+    pub fn valid(&self) -> Result<()> {
+        self.standard_claims.valid()?;
 
-        if self.AccessKey == "" && self.StandardClaims.Subject == "" {
-            return Err(anyhow::Error::new(jwtgo::NewValidationError(
+        if self.access_key == "" && self.standard_claims.subject == "" {
+            return Err(anyhow::Error::new(jwtgo::new_validation_error(
                 "accessKey/sub missing",
-                jwtgo::ValidationErrorClaimsInvalid,
+                jwtgo::VALIDATION_ERROR_CLAIMS_INVALID,
             )));
         }
 
@@ -124,29 +124,29 @@ impl StandardClaims {
 }
 
 // NewMapClaims - Initializes a new map claims
-pub fn NewMapClaims() -> Box<MapClaims> {
+pub fn new_map_claims() -> Box<MapClaims> {
     Box::new(MapClaims {
-        AccessKey: String::new(),
-        MapClaims: jwtgo::MapClaims::new(),
+        access_key: String::new(),
+        map_claims: jwtgo::MapClaims::new(),
     })
 }
 
 impl MapClaims {
     // Set Adds new arbitrary claim keys and values.
-    pub fn Set(&mut self, key: &str, val: serde_json::Value) {
-        self.MapClaims.insert(key.to_string(), val);
+    pub fn set(&mut self, key: &str, val: serde_json::Value) {
+        self.map_claims.insert(key.to_string(), val);
     }
 
     // Delete deletes a key named key.
-    pub fn Delete(&mut self, key: &str) {
-        self.MapClaims.remove(key);
+    pub fn delete(&mut self, key: &str) {
+        self.map_claims.remove(key);
     }
 
     // Lookup returns the value and if the key is found.
-    pub fn Lookup(&self, key: &str) -> (String, bool) {
+    pub fn lookup(&self, key: &str) -> (String, bool) {
         let mut value = String::new();
         let mut ok = false;
-        if let Some(vinterface) = self.MapClaims.get(key) {
+        if let Some(vinterface) = self.map_claims.get(key) {
             ok = true;
             match vinterface.as_str() {
                 Some(s) => value = s.to_string(),
@@ -157,32 +157,32 @@ impl MapClaims {
     }
 
     // SetExpiry sets expiry in unix epoch secs
-    pub fn SetExpiry(&mut self, t: SystemTime) {
+    pub fn set_expiry(&mut self, t: SystemTime) {
         let secs = t
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
             .unwrap_or_else(|e| -(e.duration().as_secs() as i64));
-        self.MapClaims.insert("exp".to_string(), serde_json::Value::from(secs));
+        self.map_claims.insert("exp".to_string(), serde_json::Value::from(secs));
     }
 
     // SetAccessKey sets access key as jwt subject and custom
     // "accessKey" field.
-    pub fn SetAccessKey(&mut self, accessKey: &str) {
-        self.MapClaims
-            .insert("sub".to_string(), serde_json::Value::from(accessKey));
-        self.MapClaims
-            .insert("accessKey".to_string(), serde_json::Value::from(accessKey));
+    pub fn set_access_key(&mut self, access_key: &str) {
+        self.map_claims
+            .insert("sub".to_string(), serde_json::Value::from(access_key));
+        self.map_claims
+            .insert("accessKey".to_string(), serde_json::Value::from(access_key));
     }
 
     // Valid - implements https://godoc.org/github.com/golang-jwt/jwt#Claims compatible
     // claims interface, additionally validates "accessKey" fields.
-    pub fn Valid(&self) -> Result<()> {
-        jwtgo::MapClaimsValid(&self.MapClaims)?;
+    pub fn valid(&self) -> Result<()> {
+        jwtgo::map_claims_valid(&self.map_claims)?;
 
-        if self.AccessKey == "" {
-            return Err(anyhow::Error::new(jwtgo::NewValidationError(
+        if self.access_key == "" {
+            return Err(anyhow::Error::new(jwtgo::new_validation_error(
                 "accessKey/sub missing",
-                jwtgo::ValidationErrorClaimsInvalid,
+                jwtgo::VALIDATION_ERROR_CLAIMS_INVALID,
             )));
         }
 
@@ -190,67 +190,67 @@ impl MapClaims {
     }
 
     // Map returns underlying low-level map claims.
-    pub fn Map(&self) -> jwtgo::MapClaims {
-        self.MapClaims.clone()
+    pub fn map(&self) -> jwtgo::MapClaims {
+        self.map_claims.clone()
     }
 
     // MarshalJSON marshals the MapClaims struct
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.MapClaims)?)
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.map_claims)?)
     }
 }
 
 pub(super) fn borrow_hasher_bufs() -> (Box<Vec<u8>>, Box<Vec<u8>>) {
     ensure_init();
-    let pool = base64BufPool.get().unwrap();
-    (pool.Get(), pool.Get())
+    let pool = BASE64_BUF_POOL.get().unwrap();
+    (pool.get_value(), pool.get_value())
 }
 
 // ParseWithStandardClaims - parse the token string, valid methods.
-pub fn ParseWithStandardClaims(tokenStr: &str, claims: &mut StandardClaims, key: Option<&[u8]>) -> Result<()> {
+pub fn parse_with_standard_claims(token_str: &str, claims: &mut StandardClaims, key: Option<&[u8]>) -> Result<()> {
     // Key is not provided.
     let Some(key) = key else {
         // keyFunc was not provided, return error.
-        return Err(anyhow::Error::new(jwtgo::NewValidationError(
+        return Err(anyhow::Error::new(jwtgo::new_validation_error(
             "no key was provided.",
-            jwtgo::ValidationErrorUnverifiable,
+            jwtgo::VALIDATION_ERROR_UNVERIFIABLE,
         )));
     };
 
     ensure_init();
-    let (mut bufp, mut tokenBuf) = borrow_hasher_bufs();
+    let (mut bufp, mut token_buf) = borrow_hasher_bufs();
     // defer base64BufPool.Put(bufp); defer base64BufPool.Put(tokenBuf)
-    let res = verify_standard_claims_token(tokenStr, claims, key, &mut bufp, &mut tokenBuf);
-    let pool = base64BufPool.get().unwrap();
-    pool.Put(bufp);
-    pool.Put(tokenBuf);
+    let res = verify_standard_claims_token(token_str, claims, key, &mut bufp, &mut token_buf);
+    let pool = BASE64_BUF_POOL.get().unwrap();
+    pool.put(bufp);
+    pool.put(token_buf);
     res
 }
 
 /// verify_standard_claims_token - parses the token into `claims`, checks its HMAC signature and validates the claims.
 fn verify_standard_claims_token(
-    tokenStr: &str,
+    token_str: &str,
     claims: &mut StandardClaims,
     key: &[u8],
     bufp: &mut [u8],
-    tokenBuf: &mut [u8],
+    token_buf: &mut [u8],
 ) -> Result<()> {
-    let token = truncated_token(tokenStr, tokenBuf);
-    let signer = ParseUnverifiedStandardClaims(&token, claims, bufp)?;
+    let token = truncated_token(token_str, token_buf);
+    let signer = parse_unverified_standard_claims(&token, claims, bufp)?;
     let [signing_input, signature] = split_signature(&token)?;
-    let n = base64DecodeBytes(signature, bufp)?;
+    let n = base64_decode_bytes(signature, bufp)?;
     verify_hmac(signer, key, signing_input, &bufp[..n])?;
 
-    if claims.AccessKey == "" && claims.StandardClaims.Subject == "" {
-        return Err(anyhow::Error::new(jwtgo::NewValidationError(
+    if claims.access_key == "" && claims.standard_claims.subject == "" {
+        return Err(anyhow::Error::new(jwtgo::new_validation_error(
             "accessKey/sub missing",
-            jwtgo::ValidationErrorClaimsInvalid,
+            jwtgo::VALIDATION_ERROR_CLAIMS_INVALID,
         )));
     }
 
     // Signature is valid, lets validate the claims for
     // other fields such as expiry etc.
-    claims.Valid()
+    claims.valid()
 }
 
 // ParseUnverifiedStandardClaims - WARNING: Don't use this method unless you know what you're doing
@@ -259,12 +259,12 @@ fn verify_standard_claims_token(
 // ever useful in cases where you know the signature is valid (because it has
 // been checked previously in the stack) and you want to extract values from
 // it.
-pub fn ParseUnverifiedStandardClaims(
+pub fn parse_unverified_standard_claims(
     token: &[u8],
     claims: &mut StandardClaims,
     buf: &mut [u8],
 ) -> Result<&'static SigningMethodHMAC> {
     let (alg, payload) = decode_unverified_parts(token, buf)?;
-    claims.UnmarshalJSON(payload).map_err(malformed_token)?;
+    claims.unmarshal_json(payload).map_err(malformed_token)?;
     find_signer(&alg)
 }

@@ -6,35 +6,35 @@ fn seq(v: &[&str]) -> Vec<String> {
 
 #[test]
 fn has_ellipses_requires_every_argument_to_carry_one() {
-    assert!(HasEllipses(&["http://h{1...3}/d"]));
-    assert!(HasEllipses(&["{1...3}", "x..."]));
-    assert!(HasEllipses(&["{a,b}"]), "both braces count");
-    assert!(!HasEllipses(&["{1...3}", "plain"]));
-    assert!(!HasEllipses(&["open{ only"]));
-    assert!(!HasEllipses(&["close} only"]));
-    assert!(HasEllipses(&[]), "vacuously true");
+    assert!(has_ellipses(&["http://h{1...3}/d"]));
+    assert!(has_ellipses(&["{1...3}", "x..."]));
+    assert!(has_ellipses(&["{a,b}"]), "both braces count");
+    assert!(!has_ellipses(&["{1...3}", "plain"]));
+    assert!(!has_ellipses(&["open{ only"]));
+    assert!(!has_ellipses(&["close} only"]));
+    assert!(has_ellipses(&[]), "vacuously true");
 }
 
 #[test]
 fn find_ellipsis_patterns_single_range() {
-    let p = FindEllipsesPatterns("/data{1...4}").unwrap();
+    let p = find_ellipses_patterns("/data{1...4}").unwrap();
     assert_eq!(p.len(), 1);
-    assert_eq!(p[0], Pattern { Prefix: "/data".into(), Suffix: String::new(), Seq: seq(&["1", "2", "3", "4"]) });
-    assert!(!p[0].HasSuffix());
-    assert_eq!(p.Total(), 4);
-    assert_eq!(p[0].Expand(), seq(&["/data1", "/data2", "/data3", "/data4"]));
+    assert_eq!(p[0], Pattern { prefix: "/data".into(), suffix: String::new(), seq: seq(&["1", "2", "3", "4"]) });
+    assert!(!p[0].has_suffix());
+    assert_eq!(p.total(), 4);
+    assert_eq!(p[0].expand(), seq(&["/data1", "/data2", "/data3", "/data4"]));
 }
 
 #[test]
 fn find_ellipsis_patterns_two_ranges_expand_rightmost_slowest() {
-    let p = FindEllipsesPatterns("http://host{1...3}/data{1...2}").unwrap();
+    let p = find_ellipses_patterns("http://host{1...3}/data{1...2}").unwrap();
     assert_eq!(p.len(), 2);
-    assert_eq!(p[0].Seq, seq(&["1", "2"]));
-    assert_eq!(p[1].Prefix, "http://host");
-    assert_eq!(p[1].Suffix, "/data");
-    assert!(p[1].HasSuffix());
-    assert_eq!(p.Total(), 6);
-    let exp = p.Expand();
+    assert_eq!(p[0].seq, seq(&["1", "2"]));
+    assert_eq!(p[1].prefix, "http://host");
+    assert_eq!(p[1].suffix, "/data");
+    assert!(p[1].has_suffix());
+    assert_eq!(p.total(), 6);
+    let exp = p.expand();
     assert_eq!(exp.len(), 6);
     assert_eq!(exp[0], seq(&["http://host1/data", "1"]));
     assert_eq!(exp[2], seq(&["http://host3/data", "1"]));
@@ -43,88 +43,88 @@ fn find_ellipsis_patterns_two_ranges_expand_rightmost_slowest() {
 
 #[test]
 fn ranges_support_padding_hex_and_single_values() {
-    let p = FindEllipsesPatterns("d{01...10}").unwrap();
-    assert_eq!(p[0].Seq.first().unwrap(), "01");
-    assert_eq!(p[0].Seq.last().unwrap(), "10");
-    assert_eq!(p[0].Seq.len(), 10);
-    assert_eq!(FindEllipsesPatterns("d{1...03}").unwrap()[0].Seq, seq(&["01", "02", "03"]));
-    assert_eq!(FindEllipsesPatterns("d{0...3}").unwrap()[0].Seq, seq(&["0", "1", "2", "3"]));
-    assert_eq!(FindEllipsesPatterns("d{a...c}").unwrap()[0].Seq, seq(&["a", "b", "c"]));
-    assert_eq!(FindEllipsesPatterns("d{8...b}").unwrap()[0].Seq, seq(&["8", "9", "a", "b"]), "a hex end switches the whole range to hex");
-    assert_eq!(FindEllipsesPatterns("d{0a...0c}").unwrap()[0].Seq, seq(&["0a", "0b", "0c"]));
-    assert_eq!(FindEllipsesPatterns("d{5...5}").unwrap()[0].Seq, seq(&["5"]));
+    let p = find_ellipses_patterns("d{01...10}").unwrap();
+    assert_eq!(p[0].seq.first().unwrap(), "01");
+    assert_eq!(p[0].seq.last().unwrap(), "10");
+    assert_eq!(p[0].seq.len(), 10);
+    assert_eq!(find_ellipses_patterns("d{1...03}").unwrap()[0].seq, seq(&["01", "02", "03"]));
+    assert_eq!(find_ellipses_patterns("d{0...3}").unwrap()[0].seq, seq(&["0", "1", "2", "3"]));
+    assert_eq!(find_ellipses_patterns("d{a...c}").unwrap()[0].seq, seq(&["a", "b", "c"]));
+    assert_eq!(find_ellipses_patterns("d{8...b}").unwrap()[0].seq, seq(&["8", "9", "a", "b"]), "a hex end switches the whole range to hex");
+    assert_eq!(find_ellipses_patterns("d{0a...0c}").unwrap()[0].seq, seq(&["0a", "0b", "0c"]));
+    assert_eq!(find_ellipses_patterns("d{5...5}").unwrap()[0].seq, seq(&["5"]));
 }
 
 #[test]
 fn ellipsis_errors() {
-    let invalid = |arg: &str| ErrInvalidEllipsesFormatFn(arg).to_string();
+    let invalid = |arg: &str| err_invalid_ellipses_format_fn(arg).to_string();
     for bad in ["no pattern", "{1...3", "1...3}", "", "{}"] {
-        assert_eq!(FindEllipsesPatterns(bad).unwrap_err().to_string(), invalid(bad), "{bad:?}");
+        assert_eq!(find_ellipses_patterns(bad).unwrap_err().to_string(), invalid(bad), "{bad:?}");
     }
     // braces left in the prefix or suffix
-    assert_eq!(FindEllipsesPatterns("a{b}c{1...3}").unwrap_err().to_string(), invalid("a{b}c{1...3}"));
-    assert_eq!(FindEllipsesPatterns("{1...3}x}").unwrap_err().to_string(), invalid("{1...3}x}"));
-    assert_eq!(FindEllipsesPatterns("{3...1}").unwrap_err().to_string(), "incorrect range start 3 cannot be bigger than end 1");
-    assert_eq!(FindEllipsesPatterns("{x...y}").unwrap_err().to_string(), "strconv.ParseUint: parsing \"x\": invalid syntax");
-    assert_eq!(FindEllipsesPatterns("{1...y}").unwrap_err().to_string(), "strconv.ParseUint: parsing \"y\": invalid syntax");
+    assert_eq!(find_ellipses_patterns("a{b}c{1...3}").unwrap_err().to_string(), invalid("a{b}c{1...3}"));
+    assert_eq!(find_ellipses_patterns("{1...3}x}").unwrap_err().to_string(), invalid("{1...3}x}"));
+    assert_eq!(find_ellipses_patterns("{3...1}").unwrap_err().to_string(), "incorrect range start 3 cannot be bigger than end 1");
+    assert_eq!(find_ellipses_patterns("{x...y}").unwrap_err().to_string(), "strconv.ParseUint: parsing \"x\": invalid syntax");
+    assert_eq!(find_ellipses_patterns("{1...y}").unwrap_err().to_string(), "strconv.ParseUint: parsing \"y\": invalid syntax");
     assert_eq!(
-        FindEllipsesPatterns("{1...99999999999999999999}").unwrap_err().to_string(),
+        find_ellipses_patterns("{1...99999999999999999999}").unwrap_err().to_string(),
         "strconv.ParseUint: parsing \"99999999999999999999\": value out of range"
     );
-    assert!(ErrInvalidEllipsesFormatFn("x").to_string().contains("invalid ellipsis format in (x)"));
+    assert!(err_invalid_ellipses_format_fn("x").to_string().contains("invalid ellipsis format in (x)"));
 }
 
 #[test]
 fn list_patterns() {
-    assert!(HasList("disk{a,b}"));
-    assert!(!HasList("plain"));
-    assert!(!HasList("{a}"));
-    let p = FindListPatterns("disk{a,b,c}x").unwrap();
+    assert!(has_list("disk{a,b}"));
+    assert!(!has_list("plain"));
+    assert!(!has_list("{a}"));
+    let p = find_list_patterns("disk{a,b,c}x").unwrap();
     assert_eq!(p.len(), 1);
-    assert_eq!(p[0], Pattern { Prefix: "disk".into(), Suffix: "x".into(), Seq: seq(&["a", "b", "c"]) });
-    assert_eq!(p[0].Expand(), seq(&["diskax", "diskbx", "diskcx"]));
-    assert_eq!(FindListPatterns("{1,2}-{x,y}").unwrap().Total(), 4);
+    assert_eq!(p[0], Pattern { prefix: "disk".into(), suffix: "x".into(), seq: seq(&["a", "b", "c"]) });
+    assert_eq!(p[0].expand(), seq(&["diskax", "diskbx", "diskcx"]));
+    assert_eq!(find_list_patterns("{1,2}-{x,y}").unwrap().total(), 4);
 }
 
 #[test]
 fn list_pattern_errors() {
-    assert_eq!(FindListPatterns("plain").unwrap_err().to_string(), "invalid list format in (plain)");
-    assert_eq!(ErrInvalidListFormatFn("q").to_string(), "invalid list format in (q)");
-    assert_eq!(FindListPatterns("{a,,b}").unwrap_err().to_string(), "invalid argument", "empty element");
-    assert_eq!(FindListPatterns("{ab}").unwrap_err().to_string(), "invalid argument", "single element");
-    assert_eq!(FindListPatterns("a{b}c{1,2}").unwrap_err().to_string(), "invalid ellipsis format in (a{b}c{1,2}), ellipsis range must be provided in format {N...M} where N and M are positive integers, M must be greater than N,  with an allowed minimum range of 4");
+    assert_eq!(find_list_patterns("plain").unwrap_err().to_string(), "invalid list format in (plain)");
+    assert_eq!(err_invalid_list_format_fn("q").to_string(), "invalid list format in (q)");
+    assert_eq!(find_list_patterns("{a,,b}").unwrap_err().to_string(), "invalid argument", "empty element");
+    assert_eq!(find_list_patterns("{ab}").unwrap_err().to_string(), "invalid argument", "single element");
+    assert_eq!(find_list_patterns("a{b}c{1,2}").unwrap_err().to_string(), "invalid ellipsis format in (a{b}c{1,2}), ellipsis range must be provided in format {N...M} where N and M are positive integers, M must be greater than N,  with an allowed minimum range of 4");
 }
 
 #[test]
 fn arg_expander_edge_cases() {
-    assert!(argExpander(&[]).is_empty());
-    assert_eq!(argExpander(&[seq(&["a", "b"])]), vec![seq(&["a"]), seq(&["b"])]);
-    let two = argExpander(&[seq(&["a", "b"]), seq(&["1", "2"])]);
+    assert!(arg_expander(&[]).is_empty());
+    assert_eq!(arg_expander(&[seq(&["a", "b"])]), vec![seq(&["a"]), seq(&["b"])]);
+    let two = arg_expander(&[seq(&["a", "b"]), seq(&["1", "2"])]);
     assert_eq!(two, vec![seq(&["1", "a"]), seq(&["2", "a"]), seq(&["1", "b"]), seq(&["2", "b"])]);
-    let mut p = ArgPattern::from(vec![Pattern { Prefix: "p".into(), Suffix: String::new(), Seq: seq(&["1"]) }]);
-    p.push(Pattern { Prefix: String::new(), Suffix: "s".into(), Seq: seq(&["2", "3"]) });
-    assert_eq!(p.Total(), 2);
-    assert_eq!(ArgPattern::default().Total(), 1);
-    assert!(ArgPattern::default().Expand().is_empty());
+    let mut p = ArgPattern::from(vec![Pattern { prefix: "p".into(), suffix: String::new(), seq: seq(&["1"]) }]);
+    p.push(Pattern { prefix: String::new(), suffix: "s".into(), seq: seq(&["2", "3"]) });
+    assert_eq!(p.total(), 2);
+    assert_eq!(ArgPattern::default().total(), 1);
+    assert!(ArgPattern::default().expand().is_empty());
 }
 
 #[test]
 fn three_ranges_expand_from_the_right() {
-    let p = FindEllipsesPatterns("http://h{1...2}/d{a...b}/x{1...3}").unwrap();
+    let p = find_ellipses_patterns("http://h{1...2}/d{a...b}/x{1...3}").unwrap();
     assert_eq!(p.len(), 3);
-    assert_eq!(p[0], Pattern { Prefix: String::new(), Suffix: String::new(), Seq: seq(&["1", "2", "3"]) });
-    assert_eq!(p[1], Pattern { Prefix: String::new(), Suffix: "/x".into(), Seq: seq(&["a", "b"]) });
-    assert_eq!(p[2], Pattern { Prefix: "http://h".into(), Suffix: "/d".into(), Seq: seq(&["1", "2"]) });
-    assert_eq!(p.Total(), 12);
+    assert_eq!(p[0], Pattern { prefix: String::new(), suffix: String::new(), seq: seq(&["1", "2", "3"]) });
+    assert_eq!(p[1], Pattern { prefix: String::new(), suffix: "/x".into(), seq: seq(&["a", "b"]) });
+    assert_eq!(p[2], Pattern { prefix: "http://h".into(), suffix: "/d".into(), seq: seq(&["1", "2"]) });
+    assert_eq!(p.total(), 12);
     // three list groups behave the same way
-    let l = FindListPatterns("{a,b}-{c,d}-{e,f}").unwrap();
+    let l = find_list_patterns("{a,b}-{c,d}-{e,f}").unwrap();
     assert_eq!(l.len(), 3);
-    assert_eq!(l.Total(), 8);
+    assert_eq!(l.total(), 8);
 }
 
 #[test]
 fn an_invalid_range_in_the_rightmost_group_is_reported() {
-    assert_eq!(FindEllipsesPatterns("x{1...2}/y{3...1}").unwrap_err().to_string(), "incorrect range start 3 cannot be bigger than end 1");
+    assert_eq!(find_ellipses_patterns("x{1...2}/y{3...1}").unwrap_err().to_string(), "incorrect range start 3 cannot be bigger than end 1");
     // a trailing group that is not a valid list is left over in the suffix and rejected
-    assert!(FindListPatterns("x{a,b}/y{c}").unwrap_err().to_string().starts_with("invalid ellipsis format in (x{a,b}/y{c})"));
+    assert!(find_list_patterns("x{a,b}/y{c}").unwrap_err().to_string().starts_with("invalid ellipsis format in (x{a,b}/y{c})"));
 }

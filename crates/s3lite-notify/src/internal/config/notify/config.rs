@@ -10,53 +10,53 @@ use crate::internal::event::target;
 #[serde(default)]
 pub struct Config {
     #[serde(rename = "amqp")]
-    pub AMQP: HashMap<String, target::AMQPArgs>,
+    pub amqp: HashMap<String, target::AMQPArgs>,
     #[serde(rename = "elasticsearch")]
-    pub Elasticsearch: HashMap<String, target::ElasticsearchArgs>,
+    pub elasticsearch: HashMap<String, target::ElasticsearchArgs>,
     #[serde(rename = "kafka")]
-    pub Kafka: HashMap<String, target::KafkaArgs>,
+    pub kafka: HashMap<String, target::KafkaArgs>,
     #[serde(rename = "mqtt")]
-    pub MQTT: HashMap<String, target::MQTTArgs>,
+    pub mqtt: HashMap<String, target::MQTTArgs>,
     #[serde(rename = "mysql")]
-    pub MySQL: HashMap<String, target::MySQLArgs>,
+    pub my_sql: HashMap<String, target::MySQLArgs>,
     #[serde(rename = "nats")]
-    pub NATS: HashMap<String, target::NATSArgs>,
+    pub nats: HashMap<String, target::NATSArgs>,
     #[serde(rename = "nsq")]
-    pub NSQ: HashMap<String, target::NSQArgs>,
+    pub nsq: HashMap<String, target::NSQArgs>,
     #[serde(rename = "postgresql")]
-    pub PostgreSQL: HashMap<String, target::PostgreSQLArgs>,
+    pub postgre_sql: HashMap<String, target::PostgreSQLArgs>,
     #[serde(rename = "redis")]
-    pub Redis: HashMap<String, target::RedisArgs>,
+    pub redis: HashMap<String, target::RedisArgs>,
     #[serde(rename = "webhook")]
-    pub Webhook: HashMap<String, target::WebhookArgs>,
+    pub webhook: HashMap<String, target::WebhookArgs>,
 }
 
-pub(crate) const defaultTarget: &str = "1";
+pub(crate) const DEFAULT_TARGET: &str = "1";
 
 // NewConfig - initialize notification config.
-pub fn NewConfig() -> Config {
+pub fn new_config() -> Config {
     // Make sure to initialize notification targets
     let mut cfg = Config {
-        NSQ: HashMap::new(),
-        AMQP: HashMap::new(),
-        MQTT: HashMap::new(),
-        NATS: HashMap::new(),
-        Redis: HashMap::new(),
-        MySQL: HashMap::new(),
-        Kafka: HashMap::new(),
-        Webhook: HashMap::new(),
-        PostgreSQL: HashMap::new(),
-        Elasticsearch: HashMap::new(),
+        nsq: HashMap::new(),
+        amqp: HashMap::new(),
+        mqtt: HashMap::new(),
+        nats: HashMap::new(),
+        redis: HashMap::new(),
+        my_sql: HashMap::new(),
+        kafka: HashMap::new(),
+        webhook: HashMap::new(),
+        postgre_sql: HashMap::new(),
+        elasticsearch: HashMap::new(),
     };
-    cfg.NSQ.insert(defaultTarget.to_string(), target::NSQArgs::default());
-    cfg.AMQP.insert(defaultTarget.to_string(), target::AMQPArgs::default());
-    cfg.MQTT.insert(defaultTarget.to_string(), target::MQTTArgs::default());
-    cfg.NATS.insert(defaultTarget.to_string(), target::NATSArgs::default());
-    cfg.Redis.insert(defaultTarget.to_string(), target::RedisArgs::default());
-    cfg.MySQL.insert(defaultTarget.to_string(), target::MySQLArgs::default());
-    cfg.Kafka.insert(defaultTarget.to_string(), target::KafkaArgs::default());
-    cfg.Webhook.insert(defaultTarget.to_string(), target::WebhookArgs::default());
-    cfg.PostgreSQL.insert(defaultTarget.to_string(), target::PostgreSQLArgs::default());
-    cfg.Elasticsearch.insert(defaultTarget.to_string(), target::ElasticsearchArgs::default());
+    cfg.nsq.insert(DEFAULT_TARGET.to_string(), target::NSQArgs::default());
+    cfg.amqp.insert(DEFAULT_TARGET.to_string(), target::AMQPArgs::default());
+    cfg.mqtt.insert(DEFAULT_TARGET.to_string(), target::MQTTArgs::default());
+    cfg.nats.insert(DEFAULT_TARGET.to_string(), target::NATSArgs::default());
+    cfg.redis.insert(DEFAULT_TARGET.to_string(), target::RedisArgs::default());
+    cfg.my_sql.insert(DEFAULT_TARGET.to_string(), target::MySQLArgs::default());
+    cfg.kafka.insert(DEFAULT_TARGET.to_string(), target::KafkaArgs::default());
+    cfg.webhook.insert(DEFAULT_TARGET.to_string(), target::WebhookArgs::default());
+    cfg.postgre_sql.insert(DEFAULT_TARGET.to_string(), target::PostgreSQLArgs::default());
+    cfg.elasticsearch.insert(DEFAULT_TARGET.to_string(), target::ElasticsearchArgs::default());
     cfg
 }

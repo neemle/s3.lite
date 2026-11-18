@@ -25,22 +25,22 @@ use super::*;
 //     _ = x[ErrSTSInternalError-14]
 // }
 
-pub(crate) const _STSErrorCode_name: &str = "STSNoneSTSAccessDeniedSTSMissingParameterSTSInvalidParameterValueSTSWebIdentityExpiredTokenSTSClientGrantsExpiredTokenSTSInvalidClientGrantsTokenSTSMalformedPolicyDocumentSTSInsecureConnectionSTSInvalidClientCertificateSTSTooManyIntermediateCAsSTSNotInitializedSTSIAMNotInitializedSTSUpstreamErrorSTSInternalError";
+pub(crate) const _STS_ERROR_CODE_NAME: &str = "STSNoneSTSAccessDeniedSTSMissingParameterSTSInvalidParameterValueSTSWebIdentityExpiredTokenSTSClientGrantsExpiredTokenSTSInvalidClientGrantsTokenSTSMalformedPolicyDocumentSTSInsecureConnectionSTSInvalidClientCertificateSTSTooManyIntermediateCAsSTSNotInitializedSTSIAMNotInitializedSTSUpstreamErrorSTSInternalError";
 
-pub(crate) static _STSErrorCode_index: [u16; 16] = [0, 7, 22, 41, 65, 91, 118, 145, 171, 192, 219, 244, 261, 281, 297, 313];
+pub(crate) static _STS_ERROR_CODE_INDEX: [u16; 16] = [0, 7, 22, 41, 65, 91, 118, 145, 171, 192, 219, 244, 261, 281, 297, 313];
 
 // STSErrorCode is `type STSErrorCode = isize` in sts_errors.rs, so the Go method String() is a trait here.
 pub trait STSErrorCodeString {
-    fn String(&self) -> String;
+    fn string(&self) -> String;
 }
 
 impl STSErrorCodeString for STSErrorCode {
-    fn String(&self) -> String {
+    fn string(&self) -> String {
         let i = *self as i64;
         let idx = (i - 0) as i64;
-        if i < 0 || idx as usize >= _STSErrorCode_index.len() - 1 {
+        if i < 0 || idx as usize >= _STS_ERROR_CODE_INDEX.len() - 1 {
             return format!("STSErrorCode({})", i);
         }
-        _STSErrorCode_name[_STSErrorCode_index[idx as usize] as usize.._STSErrorCode_index[idx as usize + 1] as usize].to_string()
+        _STS_ERROR_CODE_NAME[_STS_ERROR_CODE_INDEX[idx as usize] as usize.._STS_ERROR_CODE_INDEX[idx as usize + 1] as usize].to_string()
     }
 }

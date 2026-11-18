@@ -12,23 +12,23 @@ use super::*;
 
 impl SiteReplicationSys {
 
-    pub(crate) async fn validateIDPSettings(&self, peers: &[PeerSiteInfo]) -> Result<()> {
+    pub(crate) async fn validate_idp_settings(&self, peers: &[PeerSiteInfo]) -> Result<()> {
         let deps = self.deps();
         let mut s: Vec<admin_types::IDPSettings> = Vec::with_capacity(peers.len());
         for v in peers {
-            if v.selfSite {
-                s.push(self.GetIDPSettings().await);
+            if v.self_site {
+                s.push(self.get_idp_settings().await);
                 continue;
             }
 
-            let siteClient = match getSiteClient(deps, &v.Endpoint, &v.AccessKey, &v.SecretKey) {
+            let site_client = match get_site_client(deps, &v.endpoint, &v.access_key, &v.secret_key) {
                 Ok(c) => c,
-                Err(err) => return Err(errSRPeerResp(anyhow!("unable to create site client for {}: {}", v.Name, err))),
+                Err(err) => return Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", v.name, err))),
             };
 
-            let is = match siteClient.idp_settings().await {
+            let is = match site_client.idp_settings().await {
                 Ok(i) => i,
-                Err(err) => return Err(errSRPeerResp(anyhow!("unable to fetch IDP settings from {}: {}", v.Name, err))),
+                Err(err) => return Err(err_sr_peer_resp(anyhow!("unable to fetch IDP settings from {}: {}", v.name, err))),
             };
             s.push(is);
         }
@@ -36,7 +36,7 @@ impl SiteReplicationSys {
         for i in 1..s.len() {
             // reflect.DeepEqual
             if s[i] != s[0] {
-                return Err(errSRIAMConfigMismatch(&peers[0].Name, &peers[i].Name, s[0].clone(), s[i].clone()));
+                return Err(err_sriam_config_mismatch(&peers[0].name, &peers[i].name, s[0].clone(), s[i].clone()));
             }
         }
 
@@ -44,96 +44,96 @@ impl SiteReplicationSys {
     }
 
     /// Netperf for site-replication net perf
-    pub async fn Netperf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfResult> {
+    pub async fn netperf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfResult> {
         let mut results = admin_types::SiteNetPerfResult::default();
-        let infos = self.GetClusterInfo().await?;
-        let resultsMu: tokio::sync::Mutex<Vec<admin_types::SiteNetPerfNodeResult>> = tokio::sync::Mutex::new(Vec::new());
+        let infos = self.get_cluster_info().await?;
+        let results_mu: tokio::sync::Mutex<Vec<admin_types::SiteNetPerfNodeResult>> = tokio::sync::Mutex::new(Vec::new());
         let mut wg = Vec::new();
-        for info in infos.Sites.iter() {
+        for info in infos.sites.iter() {
             // the local site runs the test itself (siteNetperf: DevNull streams to the others); the others run theirs when asked (NetPerf)
-            if self.deployment_id() == info.DeploymentID {
+            if self.deployment_id() == info.deployment_id {
                 wg.push(Box::pin(async {
                     let mut result = admin_types::SiteNetPerfNodeResult::default();
-                    match self.getSiteClient(&info.DeploymentID).await {
+                    match self.get_site_client(&info.deployment_id).await {
                         Err(err) => {
-                            result.Error = err.to_string();
+                            result.error = err.to_string();
                         }
                         Ok(cli) => {
-                            result = siteNetperf(self.deps().app, &GlobalContext, duration).await;
-                            result.Endpoint = cli.endpoint().to_string();
+                            result = site_netperf(self.deps().app, &GLOBAL_CONTEXT, duration).await;
+                            result.endpoint = cli.endpoint().to_string();
                         }
                     }
-                    resultsMu.lock().await.push(result);
+                    results_mu.lock().await.push(result);
                 }) as std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>>);
                 continue;
             }
             wg.push(Box::pin(async {
-                let result = match self.getSiteClient(&info.DeploymentID).await {
-                    Ok(client) => client.net_perf(duration).await.unwrap_or_else(|err| admin_types::SiteNetPerfNodeResult { Endpoint: client.endpoint().to_string(), Error: err.to_string(), ..Default::default() }),
-                    Err(err) => admin_types::SiteNetPerfNodeResult { Error: err.to_string(), ..Default::default() },
+                let result = match self.get_site_client(&info.deployment_id).await {
+                    Ok(client) => client.net_perf(duration).await.unwrap_or_else(|err| admin_types::SiteNetPerfNodeResult { endpoint: client.endpoint().to_string(), error: err.to_string(), ..Default::default() }),
+                    Err(err) => admin_types::SiteNetPerfNodeResult { error: err.to_string(), ..Default::default() },
                 };
-                resultsMu.lock().await.push(result);
+                results_mu.lock().await.push(result);
             }));
         }
         futures::future::join_all(wg).await;
-        results.NodeResults = resultsMu.into_inner();
+        results.node_results = results_mu.into_inner();
         Ok(results)
     }
 
     /// GetClusterInfo - returns site replication information.
-    pub async fn GetClusterInfo(&self) -> Result<admin_types::SiteReplicationInfo> {
+    pub async fn get_cluster_info(&self) -> Result<admin_types::SiteReplicationInfo> {
         let mut info = admin_types::SiteReplicationInfo::default();
-        let _g = self.RLock();
+        let _g = self.r_lock();
         if !*self.enabled.read() {
             return Ok(info);
         }
 
         let state = self.state.read();
-        info.Enabled = true;
-        info.Name = state.Name.clone();
-        info.Sites = Vec::with_capacity(state.Peers.len());
-        for peer in state.Peers.values() {
-            info.Sites.push(peer.clone());
+        info.enabled = true;
+        info.name = state.name.clone();
+        info.sites = Vec::with_capacity(state.peers.len());
+        for peer in state.peers.values() {
+            info.sites.push(peer.clone());
         }
-        info.Sites.sort_by(|a, b| a.Name.cmp(&b.Name));
+        info.sites.sort_by(|a, b| a.name.cmp(&b.name));
 
-        info.ServiceAccountAccessKey = state.ServiceAccountAccessKey.clone();
+        info.service_account_access_key = state.service_account_access_key.clone();
         Ok(info)
     }
 }
 
-pub(crate) const makeBucketWithVersion: &str = "MakeBucketWithVersioning";
-pub(crate) const configureReplication: &str = "ConfigureReplication";
-pub(crate) const deleteBucket: &str = "DeleteBucket";
-pub(crate) const replicateIAMItem: &str = "SRPeerReplicateIAMItem";
-pub(crate) const replicateBucketMetadata: &str = "SRPeerReplicateBucketMeta";
-pub(crate) const siteReplicationEdit: &str = "SiteReplicationEdit";
+pub(crate) const MAKE_BUCKET_WITH_VERSION: &str = "MakeBucketWithVersioning";
+pub(crate) const CONFIGURE_REPLICATION: &str = "ConfigureReplication";
+pub(crate) const DELETE_BUCKET: &str = "DeleteBucket";
+pub(crate) const REPLICATE_IAM_ITEM: &str = "SRPeerReplicateIAMItem";
+pub(crate) const REPLICATE_BUCKET_METADATA: &str = "SRPeerReplicateBucketMeta";
+pub(crate) const SITE_REPLICATION_EDIT: &str = "SiteReplicationEdit";
 
 // ---- more local helpers for Go stdlib bits (errors.Unwrap, encoding/xml, time.IsZero, net/url Host) ----
-pub(crate) fn errors_Unwrap(e: Result<()>) -> Result<()> {
+pub(crate) fn errors_unwrap(e: Result<()>) -> Result<()> {
     match e {
         Ok(()) => Ok(()),
         Err(e) => {
-            if let Some(ce) = s3lite_errkit::find::<_, concErr>(&e) {
-                return ce.summaryErr.as_ref().map_or(Ok(()), |s| Err(anyhow!("{s}")));
+            if let Some(ce) = s3lite_errkit::find::<_, ConcErr>(&e) {
+                return ce.summary_err.as_ref().map_or(Ok(()), |s| Err(anyhow!("{s}")));
             }
             if let Some(sr) = s3lite_errkit::find::<_, SRError>(&e) {
-                return sr.Cause.as_ref().map_or(Ok(()), |s| Err(anyhow!("{s}")));
+                return sr.cause.as_ref().map_or(Ok(()), |s| Err(anyhow!("{s}")));
             }
             e.source().map_or(Ok(()), |s| Err(anyhow!("{s}")))
         }
     }
 }
-pub(super) fn xml_Marshal<T: Serialize>(v: &T) -> Result<Vec<u8>> {
+pub(super) fn xml_marshal<T: Serialize>(v: &T) -> Result<Vec<u8>> {
     Ok(quick_xml::se::to_string(v)?.into_bytes())
 }
-pub(super) fn xml_Unmarshal<T: serde::de::DeserializeOwned>(b: &[u8]) -> Result<T> {
+pub(super) fn xml_unmarshal<T: serde::de::DeserializeOwned>(b: &[u8]) -> Result<T> {
     Ok(quick_xml::de::from_str(std::str::from_utf8(b)?)?)
 }
-pub(super) fn timeIsZero(t: &Timestamp) -> bool {
+pub(super) fn time_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
-pub(super) fn urlHost(u: &url::Url) -> String {
+pub(super) fn url_host(u: &url::Url) -> String {
     let host = u.host_str().unwrap_or("");
     u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"))
 }
@@ -143,131 +143,131 @@ impl SiteReplicationSys {
     /// replication is enabled. It is responsible for the creation of the same bucket
     /// on remote clusters, and creating replication rules on local and peer
     /// clusters.
-    pub async fn MakeBucketHook(&self, bucket: &str, mut opts: MakeBucketOptions) -> Result<()> {
+    pub async fn make_bucket_hook(&self, bucket: &str, mut opts: MakeBucketOptions) -> Result<()> {
         let deps = self.deps();
         // At this point, the local bucket is created.
 
-        let (state, ok) = self.stateSnapshot();
+        let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
 
-        let mut optsMap: HashMap<String, String> = HashMap::new();
-        if opts.LockEnabled {
-            optsMap.insert("lockEnabled".to_string(), "true".to_string());
-            optsMap.insert("versioningEnabled".to_string(), "true".to_string());
+        let mut opts_map: HashMap<String, String> = HashMap::new();
+        if opts.lock_enabled {
+            opts_map.insert("lockEnabled".to_string(), "true".to_string());
+            opts_map.insert("versioningEnabled".to_string(), "true".to_string());
         }
-        if opts.VersioningEnabled {
-            optsMap.insert("versioningEnabled".to_string(), "true".to_string());
+        if opts.versioning_enabled {
+            opts_map.insert("versioningEnabled".to_string(), "true".to_string());
         }
-        if opts.ForceCreate {
-            optsMap.insert("forceCreate".to_string(), "true".to_string());
+        if opts.force_create {
+            opts_map.insert("forceCreate".to_string(), "true".to_string());
         }
-        let mut createdAt = self.deps().buckets.bucket_metadata_sys.CreatedAt(bucket).await.unwrap_or_default();
-        if timeIsZero(&createdAt) {
-            createdAt = opts.CreatedAt;
+        let mut created_at = self.deps().buckets.bucket_metadata_sys.created_at(bucket).await.unwrap_or_default();
+        if time_is_zero(&created_at) {
+            created_at = opts.created_at;
         }
-        if timeIsZero(&createdAt) {
+        if time_is_zero(&created_at) {
             // Never send a create without a time: peers holding a deletion tombstone could not order it (upstream #241).
-            createdAt = UTCNow();
+            created_at = utc_now();
         }
-        optsMap.insert("createdAt".to_string(), createdAt.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
-        opts.CreatedAt = createdAt;
+        opts_map.insert("createdAt".to_string(), created_at.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
+        opts.created_at = created_at;
 
-        let stateRef = &state;
-        let optsMapRef = &optsMap;
+        let state_ref = &state;
+        let opts_map_ref = &opts_map;
 
         // Create bucket and enable versioning on all peers.
-        let makeBucketConcErr = state
-            .concDo(
+        let make_bucket_conc_err = state
+            .conc_do(
                 deps.repl,
                 Some(Box::new(|| {
                     async {
-                        state.annotateErr(makeBucketWithVersion, self.PeerBucketMakeWithVersioningHandler(bucket, opts.clone()).await)
+                        state.annotate_err(MAKE_BUCKET_WITH_VERSION, self.peer_bucket_make_with_versioning_handler(bucket, opts.clone()).await)
                     }
                     .boxed()
                 })),
-                Box::new(|deploymentID: String, p: admin_types::PeerInfo| {
+                Box::new(|deployment_id: String, p: admin_types::PeerInfo| {
                     async move {
-                        let state = stateRef;
-                        let siteClient = match state.getSiteClient(deps, &deploymentID) {
+                        let state = state_ref;
+                        let site_client = match state.get_site_client(deps, &deployment_id) {
                             Ok(c) => c,
                             Err(err) => return Err(err),
                         };
 
-                        state.annotatePeerErr(&p.Name, makeBucketWithVersion, siteClient.bucket_ops(bucket, admin_types::MakeWithVersioningBktOp, Some(optsMapRef)).await)
+                        state.annotate_peer_err(&p.name, MAKE_BUCKET_WITH_VERSION, site_client.bucket_ops(bucket, admin_types::MAKE_WITH_VERSIONING_BKT_OP, Some(opts_map_ref)).await)
                     }
                     .boxed()
                 }),
-                makeBucketWithVersion,
+                MAKE_BUCKET_WITH_VERSION,
             )
             .await;
 
         // Create bucket remotes and add replication rules for the bucket on self and peers.
-        let makeRemotesConcErr = state
-            .concDo(
+        let make_remotes_conc_err = state
+            .conc_do(
                 deps.repl,
                 Some(Box::new(|| {
-                    async { state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(self.deps().repl, bucket).await) }.boxed()
+                    async { state.annotate_err(CONFIGURE_REPLICATION, self.peer_bucket_configure_repl_handler(self.deps().repl, bucket).await) }.boxed()
                 })),
-                Box::new(|deploymentID: String, p: admin_types::PeerInfo| {
+                Box::new(|deployment_id: String, p: admin_types::PeerInfo| {
                     async move {
-                        let state = stateRef;
-                        let siteClient = match state.getSiteClient(deps, &deploymentID) {
+                        let state = state_ref;
+                        let site_client = match state.get_site_client(deps, &deployment_id) {
                             Ok(c) => c,
                             Err(err) => return Err(err),
                         };
 
-                        state.annotatePeerErr(&p.Name, configureReplication, siteClient.bucket_ops(bucket, admin_types::ConfigureReplBktOp, None).await)
+                        state.annotate_peer_err(&p.name, CONFIGURE_REPLICATION, site_client.bucket_ops(bucket, admin_types::CONFIGURE_REPL_BKT_OP, None).await)
                     }
                     .boxed()
                 }),
-                configureReplication,
+                CONFIGURE_REPLICATION,
             )
             .await;
 
-        errors_Unwrap(makeBucketConcErr)?;
-        errors_Unwrap(makeRemotesConcErr)
+        errors_unwrap(make_bucket_conc_err)?;
+        errors_unwrap(make_remotes_conc_err)
     }
 
     /// DeleteBucketHook - called during a regular delete bucket call when cluster
     /// replication is enabled. It is responsible for the deletion of the same bucket
     /// on remote clusters.
-    pub async fn DeleteBucketHook(&self, bucket: &str, forceDelete: bool) -> Result<()> {
+    pub async fn delete_bucket_hook(&self, bucket: &str, force_delete: bool) -> Result<()> {
         let deps = self.deps();
         // At this point, the local bucket is deleted.
 
-        let (state, ok) = self.stateSnapshot();
+        let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
 
-        let op = if forceDelete { admin_types::ForceDeleteBucketBktOp } else { admin_types::DeleteBucketBktOp };
+        let op = if force_delete { admin_types::FORCE_DELETE_BUCKET_BKT_OP } else { admin_types::DELETE_BUCKET_BKT_OP };
 
-        let stateRef = &state;
-        let opRef = &op;
+        let state_ref = &state;
+        let op_ref = &op;
 
         // Send bucket delete to other clusters.
         let cerr = state
-            .concDo(
+            .conc_do(
                 deps.repl,
                 None,
-                Box::new(|deploymentID: String, p: admin_types::PeerInfo| {
+                Box::new(|deployment_id: String, p: admin_types::PeerInfo| {
                     async move {
-                        let state = stateRef;
-                        let siteClient = match state.getSiteClient(deps, &deploymentID) {
+                        let state = state_ref;
+                        let site_client = match state.get_site_client(deps, &deployment_id) {
                             Ok(c) => c,
-                            Err(err) => return Err(wrapSRErr(err).into()),
+                            Err(err) => return Err(wrap_sr_err(err).into()),
                         };
 
-                        state.annotatePeerErr(&p.Name, deleteBucket, siteClient.bucket_ops(bucket, opRef.clone(), None).await)
+                        state.annotate_peer_err(&p.name, DELETE_BUCKET, site_client.bucket_ops(bucket, op_ref.clone(), None).await)
                     }
                     .boxed()
                 }),
-                deleteBucket,
+                DELETE_BUCKET,
             )
             .await;
-        errors_Unwrap(cerr)
+        errors_unwrap(cerr)
     }
 }
 
@@ -275,31 +275,31 @@ impl SiteReplicationSys {
 /// created or adopted. With lockEnabled, Object Lock requires every object to
 /// be versioned: the S3 API rejects suspended or prefix-excluded versioning on
 /// a locked bucket, so such a configuration is replaced rather than preserved.
-pub(crate) fn enablePeerBucketVersioning(meta: &mut BucketMetadata, lockEnabled: bool) -> Result<()> {
-    if meta.VersioningConfigXML.is_empty() {
-        meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();
-        if timeIsZero(&meta.VersioningConfigUpdatedAt) {
-            meta.VersioningConfigUpdatedAt = meta.Created;
+pub(crate) fn enable_peer_bucket_versioning(meta: &mut BucketMetadata, lock_enabled: bool) -> Result<()> {
+    if meta.versioning_config_xml.is_empty() {
+        meta.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
+        if time_is_zero(&meta.versioning_config_updated_at) {
+            meta.versioning_config_updated_at = meta.created;
         }
         return Ok(());
     }
-    let mut xmlReader: &[u8] = &meta.VersioningConfigXML[..];
-    let parsed = versioning::ParseConfig(&mut xmlReader);
+    let mut xml_reader: &[u8] = &meta.versioning_config_xml[..];
+    let parsed = versioning::parse_config(&mut xml_reader);
     let Ok(mut config) = parsed else {
-        meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();
-        meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(meta.clone(), bucketVersioningConfig, UTCNow());
+        meta.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
+        meta.versioning_config_updated_at = local_bucket_config_updated_at(meta.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
         return Ok(());
     };
-    if lockEnabled && (config.Suspended() || config.PrefixesExcluded()) {
-        meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();
-        meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(meta.clone(), bucketVersioningConfig, UTCNow());
+    if lock_enabled && (config.suspended() || config.prefixes_excluded()) {
+        meta.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.to_vec();
+        meta.versioning_config_updated_at = local_bucket_config_updated_at(meta.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
         return Ok(());
     }
-    if config.Enabled() {
+    if config.enabled() {
         return Ok(());
     }
-    config.Status = versioning::Enabled.to_string();
-    meta.VersioningConfigXML = xml_Marshal(&config)?;
-    meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(meta.clone(), bucketVersioningConfig, UTCNow());
+    config.status = versioning::ENABLED.to_string();
+    meta.versioning_config_xml = xml_marshal(&config)?;
+    meta.versioning_config_updated_at = local_bucket_config_updated_at(meta.clone(), BUCKET_VERSIONING_CONFIG, utc_now());
     Ok(())
 }

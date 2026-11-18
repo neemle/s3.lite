@@ -1,12 +1,12 @@
 //! Storage port. Replaces Go `StorageAPI` (cmd/storage-interface.go).
 use s3lite_time::Timestamp;
-use crate::cmd::healing_tracker::healingTracker;
+use crate::cmd::healing_tracker::HealingTracker;
 use s3lite_types::cmd::{
     CheckPartsResp, DeleteOptions, DiskInfo, DiskInfoOptions, Endpoint, FileInfo, FileInfoVersions, ObjectPartInfo,
     RawFileInfo, RenameDataResp, RenameOptions, StatInfo, UpdateMetadataOpts, VolInfo,
 };
 use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
-use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
+use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use crate::admin_types;
 use crate::prelude::*;
@@ -43,12 +43,12 @@ pub struct RenameMove {
 pub struct VersionLoc {
     pub origvolume: String,
     pub path: StoragePath,
-    pub versionID: String,
+    pub version_id: String,
 }
 
 // DeleteVersionOpts - the delete options of DeleteVersion.
 pub struct DeleteVersionOpts {
-    pub forceDelMarker: bool,
+    pub force_del_marker: bool,
     pub opts: DeleteOptions,
 }
 
@@ -66,16 +66,16 @@ pub struct FileSource<'a> {
 
 // NSScannerOpts - the progress channel, scan mode and pacing function of a namespace scan.
 pub struct NSScannerOpts {
-    pub updates: Option<mpsc::Sender<dataUsageEntry>>,
-    pub scanMode: admin_types::HealScanMode,
-    pub shouldSleep: Box<dyn Fn() -> bool + Send + Sync>,
+    pub updates: Option<mpsc::Sender<DataUsageEntry>>,
+    pub scan_mode: admin_types::HealScanMode,
+    pub should_sleep: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
 // StorageAPI interface.
 #[async_trait]
 pub trait StorageAPI: Send + Sync {
     // Stringified version of disk.
-    fn String(&self) -> String;
+    fn string(&self) -> String;
 
     // Storage operations.
 
@@ -84,46 +84,46 @@ pub trait StorageAPI: Send + Sync {
     // For that individual storage API calls will fail properly. The purpose
     // of this function is to know if the "drive" has "format.json" or not
     // if it has a "format.json" then is it correct "format.json" or not.
-    fn IsOnline(&self) -> bool;
+    fn is_online(&self) -> bool;
 
     // Returns the last time this disk (re)-connected
-    fn LastConn(&self) -> Timestamp;
+    fn last_conn(&self) -> Timestamp;
 
     // Indicates if disk is local or not.
-    fn IsLocal(&self) -> bool;
+    fn is_local(&self) -> bool;
 
     // Returns hostname if disk is remote.
-    fn Hostname(&self) -> String;
+    fn hostname(&self) -> String;
 
     // Returns the entire endpoint.
-    fn Endpoint(&self) -> Endpoint;
+    fn endpoint(&self) -> Endpoint;
 
     // Close the disk, mark it purposefully closed, only implemented for remote disks.
-    fn Close(&self) -> Result<()>;
+    fn close(&self) -> Result<()>;
 
     // Returns the unique 'uuid' of this disk.
-    fn GetDiskID(&self) -> Result<String>;
+    fn get_disk_id(&self) -> Result<String>;
 
     // Set a unique 'uuid' for this disk, only used when
     // disk is replaced and formatted.
-    fn SetDiskID(&self, id: &str);
+    fn set_disk_id(&self, id: &str);
 
     // Returns healing information for a newly replaced disk,
     // returns 'nil' once healing is complete or if the disk
     // has never been replaced.
-    fn Healing(&self) -> Option<healingTracker>;
-    async fn DiskInfo(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo>;
-    async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache>;
+    fn healing(&self) -> Option<HealingTracker>;
+    async fn disk_info(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo>;
+    async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, opts: NSScannerOpts) -> Result<DataUsageCache>;
 
     // Volume operations.
-    async fn MakeVol(&self, ctx: &Ctx, volume: String) -> Result<()>;
-    async fn MakeVolBulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()>;
-    async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>>;
-    async fn StatVol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo>;
-    async fn DeleteVol(&self, ctx: &Ctx, volume: String, forceDelete: bool) -> Result<()>;
+    async fn make_vol(&self, ctx: &Ctx, volume: String) -> Result<()>;
+    async fn make_vol_bulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()>;
+    async fn list_vols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>>;
+    async fn stat_vol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo>;
+    async fn delete_vol(&self, ctx: &Ctx, volume: String, force_delete: bool) -> Result<()>;
 
     // WalkDir will walk a directory on disk and return a metacache stream on wr.
-    async fn WalkDir(
+    async fn walk_dir(
         &self,
         ctx: &Ctx,
         opts: WalkDirOptions,
@@ -131,21 +131,21 @@ pub trait StorageAPI: Send + Sync {
     ) -> Result<()>;
 
     // Metadata operations
-    async fn DeleteVersion(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()>;
-    async fn DeleteVersions(
+    async fn delete_version(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()>;
+    async fn delete_versions(
         &self,
         ctx: &Ctx,
         volume: String,
         versions: Vec<FileInfoVersions>,
         opts: DeleteOptions,
     ) -> Vec<Option<anyhow::Error>>;
-    async fn DeleteBulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()>;
-    async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()>;
-    async fn UpdateMetadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts)
+    async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()>;
+    async fn write_metadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()>;
+    async fn update_metadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts)
         -> Result<()>;
-    async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo>;
-    async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo>;
-    async fn RenameData(
+    async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo>;
+    async fn read_xl(&self, ctx: &Ctx, volume: String, path: String, read_data: bool) -> Result<RawFileInfo>;
+    async fn rename_data(
         &self,
         ctx: &Ctx,
         mv: RenameMove,
@@ -154,56 +154,56 @@ pub trait StorageAPI: Send + Sync {
     ) -> Result<RenameDataResp>;
 
     // File operations.
-    async fn ListDir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>>;
-    async fn ReadFile(
+    async fn list_dir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>>;
+    async fn read_file(
         &self,
         ctx: &Ctx,
         p: StoragePath,
         dst: FileSlice<'_>,
         verifier: Option<&mut BitrotVerifier>,
     ) -> Result<i64>;
-    async fn AppendFile(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()>;
-    async fn CreateFile(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()>;
-    async fn ReadFileStream(
+    async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()>;
+    async fn create_file(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()>;
+    async fn read_file_stream(
         &self,
         ctx: &Ctx,
         p: StoragePath,
         offset: i64,
         length: i64,
     ) -> Result<Box<dyn AsyncRead + Unpin + Send>>;
-    async fn RenameFile(&self, ctx: &Ctx, mv: RenameMove) -> Result<()>;
-    async fn RenamePart(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()>;
-    async fn CheckParts(
+    async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()>;
+    async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skip_parent: String) -> Result<()>;
+    async fn check_parts(
         &self,
         ctx: &Ctx,
         volume: String,
         path: String,
         fi: FileInfo,
     ) -> Result<Box<CheckPartsResp>>;
-    async fn Delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()>;
-    async fn VerifyFile(
+    async fn delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()>;
+    async fn verify_file(
         &self,
         ctx: &Ctx,
         volume: String,
         path: String,
         fi: FileInfo,
     ) -> Result<Box<CheckPartsResp>>;
-    async fn StatInfoFile(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>>;
-    async fn ReadParts(
+    async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>>;
+    async fn read_parts(
         &self,
         ctx: &Ctx,
         bucket: String,
-        partMetaPaths: Vec<String>,
+        part_meta_paths: Vec<String>,
     ) -> Result<Vec<Option<Box<ObjectPartInfo>>>>;
-    async fn CleanAbandonedData(&self, ctx: &Ctx, volume: String, path: String) -> Result<()>;
+    async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()>;
 
     // Write all data, syncs the data to disk.
     // Should be used for smaller payloads.
-    async fn WriteAll(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()>;
+    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()>;
 
     // Read all.
-    async fn ReadAll(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>>;
-    fn GetDiskLoc(&self) -> (isize, isize, isize); // Retrieve location indexes.
+    async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>>;
+    fn get_disk_loc(&self) -> (isize, isize, isize); // Retrieve location indexes.
 
     // Go type assertion `disk.(*xlStorageDiskIDCheck)`: an implementation that wants to be found by
     // concrete type returns `Some(self)`; the default is "not that type".

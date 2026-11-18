@@ -15,7 +15,7 @@ use wire::{decode_value, encode_value, Decoder as GoDecoder, Encoder as GoEncode
 use serde::de::DeserializeOwned;
 use std::io::Read;
 
-const maxFrame: usize = 1 << 30;
+const MAX_FRAME: usize = 1 << 30;
 
 /// An Encoder manages the transmission of type and data information to the other side of a connection.
 /// The types of `vendor::gobwire` (the peer REST results exchanged with Go nodes) are written in the real gob format.
@@ -25,18 +25,18 @@ pub struct Encoder<W: std::io::Write> {
 }
 
 /// NewEncoder returns a new encoder that will transmit on the writer.
-pub fn NewEncoder<W: std::io::Write>(w: W) -> Encoder<W> {
+pub fn new_encoder<W: std::io::Write>(w: W) -> Encoder<W> {
     Encoder { w, go: GoEncoder::new() }
 }
 
 impl<W: std::io::Write> Encoder<W> {
     /// Encode transmits the data item represented by the argument.
-    pub fn Encode<T: serde::Serialize + ?Sized>(&mut self, v: &T) -> Result<()> {
+    pub fn encode_value<T: serde::Serialize + ?Sized>(&mut self, v: &T) -> Result<()> {
         if let Some(bytes) = encode_value(&mut self.go, v) {
             return Ok(self.w.write_all(&bytes?)?);
         }
         let body = rmp_serde::to_vec_named(v).map_err(|e| anyhow!("gob: encode: {e}"))?;
-        if body.len() > maxFrame {
+        if body.len() > MAX_FRAME {
             return Err(anyhow!("gob: encoded message too large"));
         }
         let mut frame = Vec::with_capacity(body.len() + 4);
@@ -54,7 +54,7 @@ pub struct Decoder<R: Read> {
 }
 
 /// NewDecoder returns a new decoder that reads from the reader.
-pub fn NewDecoder<R: Read>(r: R) -> Decoder<R> {
+pub fn new_decoder<R: Read>(r: R) -> Decoder<R> {
     Decoder { r, go: GoDecoder::new() }
 }
 
@@ -75,7 +75,7 @@ impl<R: Read> Decoder<R> {
             got += n;
         }
         let l = u32::from_be_bytes(hdr) as usize;
-        if l > maxFrame {
+        if l > MAX_FRAME {
             return Err(anyhow!("gob: message too large"));
         }
         // `l` is the sender's claim (up to maxFrame): the buffer grows only as bytes arrive
@@ -89,7 +89,7 @@ impl<R: Read> Decoder<R> {
     }
 
     /// Decode reads the next value from the input stream (T is inferred from the call site).
-    pub fn Decode<T: DeserializeOwned>(&mut self) -> Result<T> {
+    pub fn decode_value<T: DeserializeOwned>(&mut self) -> Result<T> {
         if let Some(v) = decode_value::<T, R>(&mut self.go, &mut self.r) {
             return v;
         }
@@ -100,7 +100,7 @@ impl<R: Read> Decoder<R> {
 }
 
 /// Register records a type, identified by a value for that type, under its internal type name (no-op here).
-pub fn Register<T>(_value: T) {}
+pub fn register_handler<T>(_value: T) {}
 
 #[cfg(test)]
 mod tests {
@@ -111,15 +111,15 @@ mod tests {
     fn roundtrip() {
         let mut buf: Vec<u8> = Vec::new();
         {
-            let mut e = NewEncoder(&mut buf);
-            e.Encode(&HashMap::from([("a".to_string(), vec![1u8, 2])])).unwrap();
-            e.Encode(&HashMap::from([("b".to_string(), vec![3u8])])).unwrap();
+            let mut e = new_encoder(&mut buf);
+            e.encode_value(&HashMap::from([("a".to_string(), vec![1u8, 2])])).unwrap();
+            e.encode_value(&HashMap::from([("b".to_string(), vec![3u8])])).unwrap();
         }
-        let mut d = NewDecoder(std::io::Cursor::new(buf));
-        let m: HashMap<String, Vec<u8>> = d.Decode().unwrap();
+        let mut d = new_decoder(std::io::Cursor::new(buf));
+        let m: HashMap<String, Vec<u8>> = d.decode_value().unwrap();
         assert_eq!(m["a"], vec![1, 2]);
-        let m: HashMap<String, Vec<u8>> = d.Decode().unwrap();
+        let m: HashMap<String, Vec<u8>> = d.decode_value().unwrap();
         assert_eq!(m["b"], vec![3]);
-        assert!(d.Decode::<HashMap<String, Vec<u8>>>().is_err());
+        assert!(d.decode_value::<HashMap<String, Vec<u8>>>().is_err());
     }
 }

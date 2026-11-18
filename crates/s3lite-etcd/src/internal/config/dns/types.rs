@@ -3,8 +3,8 @@
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 
-pub const defaultTTL: u32 = 30;
-pub const defaultContextTimeout: Duration = Duration::from_mins(5);
+pub const DEFAULT_TTL: u32 = 30;
+pub const DEFAULT_CONTEXT_TIMEOUT: Duration = Duration::from_mins(5);
 
 // helper for serde: Go's `omitempty`
 pub fn omitempty<T: Default + PartialEq>(v: &T) -> bool {
@@ -15,24 +15,24 @@ pub fn omitempty<T: Default + PartialEq>(v: &T) -> bool {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SrvRecord {
     #[serde(rename = "host", default, skip_serializing_if = "omitempty")]
-    pub Host: String,
+    pub host: String,
     // json.Number
     #[serde(rename = "port", default, skip_serializing_if = "Option::is_none")]
-    pub Port: Option<serde_json::Number>,
+    pub port: Option<serde_json::Number>,
     #[serde(rename = "priority", default, skip_serializing_if = "omitempty")]
-    pub Priority: i64,
+    pub priority: i64,
     #[serde(rename = "weight", default, skip_serializing_if = "omitempty")]
-    pub Weight: i64,
+    pub weight: i64,
     #[serde(rename = "text", default, skip_serializing_if = "omitempty")]
-    pub Text: String,
+    pub text: String,
     #[serde(rename = "mail", default, skip_serializing_if = "omitempty")]
-    pub Mail: bool, // Be an MX record. Priority becomes Preference.
+    pub mail: bool, // Be an MX record. Priority becomes Preference.
     #[serde(rename = "ttl", default, skip_serializing_if = "omitempty")]
-    pub TTL: u32,
+    pub ttl: u32,
 
     // Holds info about when the entry was created first.
     #[serde(rename = "creationDate", default)]
-    pub CreationDate: Timestamp,
+    pub creation_date: Timestamp,
 
     // When a SRV record with a "Host: IP-address" is added, we synthesize
     // a srv.Target domain name.  Normally we convert the full Key where
@@ -40,15 +40,15 @@ pub struct SrvRecord {
     // TargetStrip > 0 we strip the left most TargetStrip labels from the
     // DNS name.
     #[serde(rename = "targetstrip", default, skip_serializing_if = "omitempty")]
-    pub TargetStrip: i64,
+    pub target_strip: i64,
 
     // Group is used to group (or *not* to group) different services
     // together. Services with an identical Group are returned in
     // the same answer.
     #[serde(rename = "group", default, skip_serializing_if = "omitempty")]
-    pub Group: String,
+    pub group: String,
 
     // Key carries the original key used during Put().
     #[serde(skip)]
-    pub Key: String,
+    pub key: String,
 }

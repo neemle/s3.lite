@@ -18,126 +18,126 @@ use crate::pkg::net as xnet;
 
 
 
-pub fn authNLogIf(ctx: &CancellationToken, err: Error) {
-    logger::LogIf(&Ctx::from(ctx), "authN", Some(err), &[]);
+pub fn auth_n_log_if(ctx: &CancellationToken, err: Error) {
+    logger::log_if(&Ctx::from(ctx), "authN", Some(err), &[]);
 }
 
 // Authentication Plugin config and env variables
 pub const URL: &str = "url";
-pub const AuthToken: &str = "auth_token";
-pub const RolePolicy: &str = "role_policy";
-pub(crate) const RoleID: &str = "role_id";
+pub const AUTH_TOKEN: &str = "auth_token";
+pub const ROLE_POLICY: &str = "role_policy";
+pub(crate) const ROLE_ID: &str = "role_id";
 
-pub(crate) const EnvIdentityPluginURL: &str = "S3LITE_IDENTITY_PLUGIN_URL";
-pub(crate) const EnvIdentityPluginAuthToken: &str = "S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN";
-pub(crate) const EnvIdentityPluginRolePolicy: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_POLICY";
-pub(crate) const EnvIdentityPluginRoleID: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_ID";
+pub(crate) const ENV_IDENTITY_PLUGIN_URL: &str = "S3LITE_IDENTITY_PLUGIN_URL";
+pub(crate) const ENV_IDENTITY_PLUGIN_AUTH_TOKEN: &str = "S3LITE_IDENTITY_PLUGIN_AUTH_TOKEN";
+pub(crate) const ENV_IDENTITY_PLUGIN_ROLE_POLICY: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_POLICY";
+pub(crate) const ENV_IDENTITY_PLUGIN_ROLE_ID: &str = "S3LITE_IDENTITY_PLUGIN_ROLE_ID";
 
 // DefaultKVS - default config for AuthN plugin config
-pub static DefaultKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
-            Key: URL.to_string(),
-            Value: String::new(),
+            key: URL.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         KV {
-            Key: AuthToken.to_string(),
-            Value: String::new(),
+            key: AUTH_TOKEN.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         KV {
-            Key: RolePolicy.to_string(),
-            Value: String::new(),
+            key: ROLE_POLICY.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         KV {
-            Key: RoleID.to_string(),
-            Value: String::new(),
+            key: ROLE_ID.to_string(),
+            value: String::new(),
             ..Default::default()
         },
     ])
 });
 
-pub static defaultHelpPostfix: LazyLock<Box<dyn Fn(&str) -> String + Send + Sync>> =
-    LazyLock::new(|| Box::new(|key: &str| config::DefaultHelpPostfix(&DefaultKVS, key)));
+pub static DEFAULT_HELP_POSTFIX: LazyLock<Box<dyn Fn(&str) -> String + Send + Sync>> =
+    LazyLock::new(|| Box::new(|key: &str| config::default_help_postfix(&DEFAULT_KVS, key)));
 
 // Help for Identity Plugin
-pub static Help: LazyLock<HelpKVS> = LazyLock::new(|| {
+pub static HELP: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HelpKV {
-            Key: URL.to_string(),
-            Description: format!(
+            key: URL.to_string(),
+            description: format!(
                 "{}{}",
                 r#"plugin hook endpoint (HTTP(S)) e.g. "http://localhost:8181/path/to/endpoint""#,
-                defaultHelpPostfix(URL)
+                DEFAULT_HELP_POSTFIX(URL)
             ),
-            Type: "url".to_string(),
+            type_: "url".to_string(),
             ..Default::default()
         },
         HelpKV {
-            Key: AuthToken.to_string(),
-            Description: format!("{}{}", "authorization token for plugin hook endpoint", defaultHelpPostfix(AuthToken)),
-            Optional: true,
-            Type: "string".to_string(),
-            Sensitive: true,
-            Secret: true,
+            key: AUTH_TOKEN.to_string(),
+            description: format!("{}{}", "authorization token for plugin hook endpoint", DEFAULT_HELP_POSTFIX(AUTH_TOKEN)),
+            optional: true,
+            type_: "string".to_string(),
+            sensitive: true,
+            secret: true,
             ..Default::default()
         },
         HelpKV {
-            Key: RolePolicy.to_string(),
-            Description: format!("{}{}", "policies to apply for plugin authorized users", defaultHelpPostfix(RolePolicy)),
-            Type: "string".to_string(),
+            key: ROLE_POLICY.to_string(),
+            description: format!("{}{}", "policies to apply for plugin authorized users", DEFAULT_HELP_POSTFIX(ROLE_POLICY)),
+            type_: "string".to_string(),
             ..Default::default()
         },
         HelpKV {
-            Key: RoleID.to_string(),
-            Description: format!("{}{}", "unique ID to generate the ARN", defaultHelpPostfix(RoleID)),
-            Optional: true,
-            Type: "string".to_string(),
+            key: ROLE_ID.to_string(),
+            description: format!("{}{}", "unique ID to generate the ARN", DEFAULT_HELP_POSTFIX(ROLE_ID)),
+            optional: true,
+            type_: "string".to_string(),
             ..Default::default()
         },
         HelpKV {
-            Key: config::Comment.to_string(),
-            Description: config::DefaultComment.to_string(),
-            Optional: true,
-            Type: "sentence".to_string(),
+            key: config::COMMENT.to_string(),
+            description: config::DEFAULT_COMMENT.to_string(),
+            optional: true,
+            type_: "sentence".to_string(),
             ..Default::default()
         },
     ])
 });
 
 // Allows only Base64 URL encoding characters.
-pub(crate) static validRoleIDRegex: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9_-]+$").unwrap());
+pub(crate) static VALID_ROLE_ID_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^[A-Za-z0-9_-]+$").unwrap());
 
 // Args for authentication plugin.
 #[derive(Clone, Default)]
 pub struct Args {
-    pub URL: Option<xnet::URL>,
-    pub AuthToken: String,
-    pub Transport: Option<reqwest::Client>,
-    pub CloseRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
+    pub url: Option<xnet::URL>,
+    pub auth_token: String,
+    pub transport: Option<reqwest::Client>,
+    pub close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
 
-    pub RolePolicy: String,
-    pub RoleARN: arn::ARN,
+    pub role_policy: String,
+    pub role_arn: arn::ARN,
 }
 
 impl Args {
     // Validate - validate configuration params.
-    pub async fn Validate(&self) -> Result<()> {
-        let client = self.Transport.clone().unwrap_or_default();
+    pub async fn ensure_valid(&self) -> Result<()> {
+        let client = self.transport.clone().unwrap_or_default();
         let mut req = client
-            .post(self.URL.as_ref().unwrap().to_string())
+            .post(self.url.as_ref().unwrap().to_string())
             .body(Vec::<u8>::new());
 
         req = req.header("Content-Type", "application/json");
-        if self.AuthToken != "" {
-            req = req.header("Authorization", self.AuthToken.clone());
+        if self.auth_token != "" {
+            req = req.header("Authorization", self.auth_token.clone());
         }
 
         let resp = req.send().await?;
         // defer a.CloseRespFn(resp.Body)
-        if let Some(f) = &self.CloseRespFn {
+        if let Some(f) = &self.close_resp_fn {
             f(resp);
         }
 
@@ -146,73 +146,73 @@ impl Args {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct serviceRTTMinuteStats {
-    pub statsTime: Timestamp,
-    pub rttMsSum: f64,
-    pub maxRttMs: f64,
-    pub successRequestCount: i64,
-    pub failedRequestCount: i64,
+pub(crate) struct ServiceRTTMinuteStats {
+    pub stats_time: Timestamp,
+    pub rtt_ms_sum: f64,
+    pub max_rtt_ms: f64,
+    pub success_request_count: i64,
+    pub failed_request_count: i64,
 }
 
-pub(crate) struct metricsInner {
-    pub LastCheckSuccess: Timestamp,
-    pub LastCheckFailure: Timestamp,
-    pub lastFullMinute: serviceRTTMinuteStats,
-    pub currentMinute: serviceRTTMinuteStats,
+pub(crate) struct MetricsInner {
+    pub last_check_success: Timestamp,
+    pub last_check_failure: Timestamp,
+    pub last_full_minute: ServiceRTTMinuteStats,
+    pub current_minute: ServiceRTTMinuteStats,
 }
 
 // sync.Mutex embedded in Go struct -> Mutex wrapping the guarded fields
-pub struct metrics {
-    pub(crate) Mutex: parking_lot::Mutex<metricsInner>,
+pub struct PluginMetrics {
+    pub(crate) mutex: parking_lot::Mutex<MetricsInner>,
 }
 
-impl metricsInner {
+impl MetricsInner {
     // Assumes the caller has h.Lock()'ed
-    pub(crate) fn updateLastFullMinute(&mut self, currReqMinute: Timestamp) {
+    pub(crate) fn update_last_full_minute(&mut self, curr_req_minute: Timestamp) {
         // Assumes the caller has h.Lock()'ed
-        self.lastFullMinute = self.currentMinute.clone();
-        self.currentMinute = serviceRTTMinuteStats {
-            statsTime: currReqMinute,
+        self.last_full_minute = self.current_minute.clone();
+        self.current_minute = ServiceRTTMinuteStats {
+            stats_time: curr_req_minute,
             ..Default::default()
         };
     }
 }
 
-impl metrics {
-    pub(crate) fn setConnSuccess(&self, reqStartTime: Timestamp) {
-        let mut h = self.Mutex.lock();
-        h.LastCheckSuccess = reqStartTime;
+impl PluginMetrics {
+    pub(crate) fn set_conn_success(&self, req_start_time: Timestamp) {
+        let mut h = self.mutex.lock();
+        h.last_check_success = req_start_time;
     }
 
-    pub(crate) fn setConnFailure(&self, reqStartTime: Timestamp) {
-        let mut h = self.Mutex.lock();
-        h.LastCheckFailure = reqStartTime;
+    pub(crate) fn set_conn_failure(&self, req_start_time: Timestamp) {
+        let mut h = self.mutex.lock();
+        h.last_check_failure = req_start_time;
     }
 
-    pub fn accumRequestRTT(&self, reqStartTime: Timestamp, rttMs: f64, isSuccess: bool) {
-        let mut h = self.Mutex.lock();
+    pub fn accum_request_rtt(&self, req_start_time: Timestamp, rtt_ms: f64, is_success: bool) {
+        let mut h = self.mutex.lock();
 
         // Update connectivity times
-        if isSuccess {
-            if reqStartTime > h.LastCheckSuccess {
-                h.LastCheckSuccess = reqStartTime;
+        if is_success {
+            if req_start_time > h.last_check_success {
+                h.last_check_success = req_start_time;
             }
-        } else if reqStartTime > h.LastCheckFailure {
-            h.LastCheckFailure = reqStartTime;
+        } else if req_start_time > h.last_check_failure {
+            h.last_check_failure = req_start_time;
         }
 
         // Round the request time *down* to whole minute.
-        let reqTimeMinute = reqStartTime.duration_trunc(chrono::Duration::minutes(1)).unwrap();
-        if reqTimeMinute > h.currentMinute.statsTime {
+        let req_time_minute = req_start_time.duration_trunc(chrono::Duration::minutes(1)).unwrap();
+        if req_time_minute > h.current_minute.stats_time {
             // Drop the last full minute now, since we got a request for a time we
             // are not yet tracking.
-            h.updateLastFullMinute(Timestamp(reqTimeMinute));
+            h.update_last_full_minute(Timestamp(req_time_minute));
         }
         
-        let entry: &mut serviceRTTMinuteStats = if reqTimeMinute == h.currentMinute.statsTime {
-            &mut h.currentMinute
-        } else if reqTimeMinute == h.lastFullMinute.statsTime {
-            &mut h.lastFullMinute
+        let entry: &mut ServiceRTTMinuteStats = if req_time_minute == h.current_minute.stats_time {
+            &mut h.current_minute
+        } else if req_time_minute == h.last_full_minute.stats_time {
+            &mut h.last_full_minute
         } else {
             // This request is too old, it should never happen, ignore it as we
             // cannot return an error.
@@ -220,14 +220,14 @@ impl metrics {
         };
 
         // Update stats
-        if isSuccess {
-            if entry.maxRttMs < rttMs {
-                entry.maxRttMs = rttMs;
+        if is_success {
+            if entry.max_rtt_ms < rtt_ms {
+                entry.max_rtt_ms = rtt_ms;
             }
-            entry.rttMsSum += rttMs;
-            entry.successRequestCount += 1;
+            entry.rtt_ms_sum += rtt_ms;
+            entry.success_request_count += 1;
         } else {
-            entry.failedRequestCount += 1;
+            entry.failed_request_count += 1;
         }
     }
 }
@@ -236,117 +236,117 @@ impl metrics {
 pub struct AuthNPlugin {
     pub args: Args,
     pub client: reqwest::Client,
-    pub shutdownCtx: CancellationToken,
-    pub serviceMetrics: Arc<metrics>,
+    pub shutdown_ctx: CancellationToken,
+    pub service_metrics: Arc<PluginMetrics>,
 }
 
 // Enabled returns if AuthNPlugin is enabled.
-pub fn Enabled(kvs: &KVS) -> bool {
-    kvs.Get(URL) != ""
+pub fn enabled(kvs: &KVS) -> bool {
+    kvs.get_value(URL) != ""
 }
 
 // pluginResourceID - the resource ID of the role ARN of a plugin: the given role ID or a hash of the plugin URL.
-fn pluginResourceID(pluginURL: &str, roleID: &str) -> Result<String> {
-    let mut resourceID = String::from("idmp-");
-    if roleID == "" {
+fn plugin_resource_id(plugin_url: &str, role_id: &str) -> Result<String> {
+    let mut resource_id = String::from("idmp-");
+    if role_id == "" {
         // We use a hash of the plugin URL so that the ARN remains
         // constant across restarts.
         let mut h = sha1::Sha1::new();
-        h.update(pluginURL.as_bytes());
+        h.update(plugin_url.as_bytes());
         let bs = h.finalize();
-        resourceID += &base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bs);
+        resource_id += &base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bs);
     } else {
         // Check that the roleID is restricted to URL safe characters
         // (base64 URL encoding chars).
-        if !validRoleIDRegex.is_match(roleID) {
-            return Err(config::Errorf("Role ID must match the regexp `^[a-zA-Z0-9_-]+$`"));
+        if !VALID_ROLE_ID_REGEX.is_match(role_id) {
+            return Err(config::errorf("Role ID must match the regexp `^[a-zA-Z0-9_-]+$`"));
         }
 
         // Use the user provided ID here.
-        resourceID += roleID;
+        resource_id += role_id;
     }
-    Ok(resourceID)
+    Ok(resource_id)
 }
 
 // pluginArgs - the arguments of the plugin from the config and the environment (not validated yet); None if no
 // plugin URL is set.
-fn pluginArgs(
+fn plugin_args(
     kv: &KVS,
     transport: Option<reqwest::Client>,
-    closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
-    serverRegion: &str,
+    close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
+    server_region: &str,
 ) -> Result<Option<Args>> {
-    let pluginURL = env::Get(EnvIdentityPluginURL, &kv.Get(URL));
-    if pluginURL == "" {
+    let plugin_url = env::get_value(ENV_IDENTITY_PLUGIN_URL, &kv.get_value(URL));
+    if plugin_url == "" {
         return Ok(None);
     }
 
-    let authToken = env::Get(EnvIdentityPluginAuthToken, &kv.Get(AuthToken));
+    let auth_token = env::get_value(ENV_IDENTITY_PLUGIN_AUTH_TOKEN, &kv.get_value(AUTH_TOKEN));
 
-    let u = xnet::ParseHTTPURL(&pluginURL)?;
+    let u = xnet::parse_httpurl(&plugin_url)?;
 
-    let rolePolicy = env::Get(EnvIdentityPluginRolePolicy, &kv.Get(RolePolicy));
-    if rolePolicy == "" {
-        return Err(config::Errorf("A role policy must be specified for Identity Management Plugin"));
+    let role_policy = env::get_value(ENV_IDENTITY_PLUGIN_ROLE_POLICY, &kv.get_value(ROLE_POLICY));
+    if role_policy == "" {
+        return Err(config::errorf("A role policy must be specified for Identity Management Plugin"));
     }
 
-    let resourceID = pluginResourceID(&pluginURL, &env::Get(EnvIdentityPluginRoleID, &kv.Get(RoleID)))?;
+    let resource_id = plugin_resource_id(&plugin_url, &env::get_value(ENV_IDENTITY_PLUGIN_ROLE_ID, &kv.get_value(ROLE_ID)))?;
 
-    let roleArn = arn::NewIAMRoleARN(&resourceID, serverRegion)
-        .map_err(|err| config::Errorf(format!("unable to generate ARN from the plugin config: {}", err)))?;
+    let role_arn = arn::new_iam_role_arn(&resource_id, server_region)
+        .map_err(|err| config::errorf(format!("unable to generate ARN from the plugin config: {}", err)))?;
 
     Ok(Some(Args {
-        URL: Some(u),
-        AuthToken: authToken,
-        Transport: transport,
-        CloseRespFn: closeRespFn,
-        RolePolicy: rolePolicy,
-        RoleARN: roleArn,
+        url: Some(u),
+        auth_token: auth_token,
+        transport: transport,
+        close_resp_fn: close_resp_fn,
+        role_policy: role_policy,
+        role_arn: role_arn,
     }))
 }
 
 // LookupConfig lookup AuthNPlugin from config, override with any ENVs.
-pub async fn LookupConfig(
+pub async fn lookup_config(
     kv: &KVS,
     transport: Option<reqwest::Client>,
-    closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
-    serverRegion: &str,
+    close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
+    server_region: &str,
 ) -> (Args, Result<()>) {
-    if let Err(err) = config::CheckValidKeys(config::IdentityPluginSubSys, kv, &DefaultKVS, &[]) {
+    if let Err(err) = config::check_valid_keys(config::IDENTITY_PLUGIN_SUB_SYS, kv, &DEFAULT_KVS, &[]) {
         return (Args::default(), Err(err));
     }
 
-    let args = match pluginArgs(kv, transport, closeRespFn, serverRegion) {
+    let args = match plugin_args(kv, transport, close_resp_fn, server_region) {
         Ok(Some(args)) => args,
         Ok(None) => return (Args::default(), Ok(())),
         Err(err) => return (Args::default(), Err(err)),
     };
-    if let Err(err) = args.Validate().await {
+    if let Err(err) = args.ensure_valid().await {
         return (args, Err(err));
     }
     (args, Ok(()))
 }
 
 // New - initializes Authorization Management Plugin.
-pub fn New(shutdownCtx: CancellationToken, args: Args) -> Option<Arc<AuthNPlugin>> {
-    if args.URL.as_ref().is_none_or(|u| u.Scheme == "" && args.AuthToken == "") {
+pub fn new(shutdown_ctx: CancellationToken, args: Args) -> Option<Arc<AuthNPlugin>> {
+    if args.url.as_ref().is_none_or(|u| u.scheme == "" && args.auth_token == "") {
         return None;
     }
     let plugin = Arc::new(AuthNPlugin {
-        client: args.Transport.clone().unwrap_or_default(),
+        client: args.transport.clone().unwrap_or_default(),
         args,
-        shutdownCtx,
-        serviceMetrics: Arc::new(metrics {
-            Mutex: parking_lot::Mutex::new(metricsInner {
-                LastCheckSuccess: Timestamp::epoch(),
-                LastCheckFailure: Timestamp::epoch(),
-                lastFullMinute: serviceRTTMinuteStats::default(),
-                currentMinute: serviceRTTMinuteStats::default(),
+        shutdown_ctx,
+        service_metrics: Arc::new(PluginMetrics {
+            mutex: parking_lot::Mutex::new(MetricsInner {
+                last_check_success: Timestamp::epoch(),
+                last_check_failure: Timestamp::epoch(),
+                last_full_minute: ServiceRTTMinuteStats::default(),
+                current_minute: ServiceRTTMinuteStats::default(),
             }),
         }),
     });
     let p = plugin.clone();
-    tokio::spawn(async move { p.doPeriodicHealthCheck().await });
+    tokio::spawn(async move { p.do_periodic_health_check().await });
     Some(plugin)
 }
 
@@ -355,26 +355,26 @@ pub fn New(shutdownCtx: CancellationToken, args: Args) -> Option<Arc<AuthNPlugin
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct AuthNSuccessResponse {
     #[serde(rename = "user")]
-    pub User: String,
+    pub user: String,
     #[serde(rename = "maxValiditySeconds")]
-    pub MaxValiditySeconds: i64,
+    pub max_validity_seconds: i64,
     #[serde(rename = "claims")]
-    pub Claims: HashMap<String, serde_json::Value>,
+    pub claims: HashMap<String, serde_json::Value>,
 }
 
 // AuthNErrorResponse - represents an error response from the authN plugin.
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct AuthNErrorResponse {
     #[serde(rename = "reason")]
-    pub Reason: String,
+    pub reason: String,
 }
 
 // AuthNResponse - represents a result of the authentication operation.
 #[derive(Clone, Default)]
 pub struct AuthNResponse {
-    pub Success: Option<AuthNSuccessResponse>,
-    pub Failure: Option<AuthNErrorResponse>,
+    pub success: Option<AuthNSuccessResponse>,
+    pub failure: Option<AuthNErrorResponse>,
 }
 
-pub(crate) const minValidityDurationSeconds: i64 = 900;
-pub(crate) const maxValidityDurationSeconds: i64 = 365 * 24 * 3600;
+pub(crate) const MIN_VALIDITY_DURATION_SECONDS: i64 = 900;
+pub(crate) const MAX_VALIDITY_DURATION_SECONDS: i64 = 365 * 24 * 3600;

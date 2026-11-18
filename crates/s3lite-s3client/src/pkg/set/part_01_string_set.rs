@@ -131,47 +131,47 @@ impl IntoStringVec for &StringSet {
 }
 
 /// NewStringSet - creates new string set.
-pub fn NewStringSet() -> StringSet {
+pub fn new_string_set() -> StringSet {
     StringSet(BTreeSet::new())
 }
 
 /// CreateStringSet - creates new string set with given string values.
-pub fn CreateStringSet<T: IntoStringVec>(sl: T) -> StringSet {
-    let mut set = NewStringSet();
+pub fn create_string_set<T: IntoStringVec>(sl: T) -> StringSet {
+    let mut set = new_string_set();
     for k in sl.into_string_vec() {
-        set.Add(k);
+        set.add_entry(k);
     }
     set
 }
 
 /// CopyStringSet - returns copy of given set.
-pub fn CopyStringSet(set: &StringSet) -> StringSet {
+pub fn copy_string_set(set: &StringSet) -> StringSet {
     set.clone()
 }
 
 impl StringSet {
     /// Add - adds string to the set.
-    pub fn Add<S: Into<String>>(&mut self, s: S) {
+    pub fn add_entry<S: Into<String>>(&mut self, s: S) {
         self.0.insert(s.into());
     }
 
     /// Remove - removes string in the set. It does nothing if string does not exist in the set.
-    pub fn Remove<S: AsRef<str>>(&mut self, s: S) {
+    pub fn remove_entries<S: AsRef<str>>(&mut self, s: S) {
         self.0.remove(s.as_ref());
     }
 
     /// Contains - checks if string is in the set.
-    pub fn Contains<S: AsRef<str>>(&self, s: S) -> bool {
+    pub fn includes<S: AsRef<str>>(&self, s: S) -> bool {
         self.0.contains(s.as_ref())
     }
 
     /// IsEmpty - checks whether the set is empty or not.
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         self.0.is_empty()
     }
 
     /// Len - number of elements (Go: len(set)).
-    pub fn Len(&self) -> usize {
+    pub fn length(&self) -> usize {
         self.0.len()
     }
 
@@ -180,11 +180,11 @@ impl StringSet {
     /// 'matchString' as second argument. The function can do any logic to
     /// compare both the arguments and should return true to accept element in
     /// a set to include in output set else the element is ignored.
-    pub fn FuncMatch<F: Fn(&str, &str) -> bool>(&self, matchFn: F, matchString: &str) -> StringSet {
-        let mut nset = NewStringSet();
+    pub fn func_match<F: Fn(&str, &str) -> bool>(&self, match_fn: F, match_string: &str) -> StringSet {
+        let mut nset = new_string_set();
         for k in self.0.iter() {
-            if matchFn(k, matchString) {
-                nset.Add(k.clone());
+            if match_fn(k, match_string) {
+                nset.add_entry(k.clone());
             }
         }
         nset
@@ -192,116 +192,116 @@ impl StringSet {
 
     /// Match - returns new set of the elements matching the glob-like pattern `matchString`
     /// (`*` matches any sequence, `?` any single character).
-    pub fn Match(&self, matchString: &str) -> StringSet {
-        self.FuncMatch(|setElem, pat| wildcardMatch(pat, setElem), matchString)
+    pub fn match_(&self, match_string: &str) -> StringSet {
+        self.func_match(|set_elem, pat| wildcard_match(pat, set_elem), match_string)
     }
 
     /// ApplyFunc - returns new set containing each value processed by 'applyFn'.
     /// A 'applyFn' should accept element in a set as an argument and return
     /// a processed string. The function can do any logic to return a processed
     /// string.
-    pub fn ApplyFunc<F: Fn(&str) -> String>(&self, applyFn: F) -> StringSet {
-        let mut nset = NewStringSet();
+    pub fn apply_func<F: Fn(&str) -> String>(&self, apply_fn: F) -> StringSet {
+        let mut nset = new_string_set();
         for k in self.0.iter() {
-            nset.Add(applyFn(k));
+            nset.add_entry(apply_fn(k));
         }
         nset
     }
 
     /// Equals - checks whether given set is equal to current set or not.
-    pub fn Equals<S: Borrow<StringSet>>(&self, sset: S) -> bool {
+    pub fn equals<S: Borrow<StringSet>>(&self, sset: S) -> bool {
         self.0 == sset.borrow().0
     }
 
     /// Intersection - returns the intersection with given set as new set.
-    pub fn Intersection<S: Borrow<StringSet>>(&self, sset: S) -> StringSet {
+    pub fn intersection<S: Borrow<StringSet>>(&self, sset: S) -> StringSet {
         let sset = sset.borrow();
-        let mut nset = NewStringSet();
+        let mut nset = new_string_set();
         for k in self.0.iter() {
             if sset.0.contains(k) {
-                nset.Add(k.clone());
+                nset.add_entry(k.clone());
             }
         }
         nset
     }
 
     /// Difference - returns the difference with given set as new set.
-    pub fn Difference<S: Borrow<StringSet>>(&self, sset: S) -> StringSet {
+    pub fn difference<S: Borrow<StringSet>>(&self, sset: S) -> StringSet {
         let sset = sset.borrow();
-        let mut nset = NewStringSet();
+        let mut nset = new_string_set();
         for k in self.0.iter() {
             if !sset.0.contains(k) {
-                nset.Add(k.clone());
+                nset.add_entry(k.clone());
             }
         }
         nset
     }
 
     /// Union - returns the union with given set as new set.
-    pub fn Union<S: Borrow<StringSet>>(&self, sset: S) -> StringSet {
+    pub fn union<S: Borrow<StringSet>>(&self, sset: S) -> StringSet {
         let sset = sset.borrow();
         let mut nset = self.clone();
         for k in sset.0.iter() {
-            nset.Add(k.clone());
+            nset.add_entry(k.clone());
         }
         nset
     }
 
     /// PrefixMatch - returns the elements having the given prefix.
-    pub fn PrefixMatch(&self, prefix: &str) -> StringSet {
-        self.FuncMatch(|setElem, p| setElem.starts_with(p), prefix)
+    pub fn prefix_match(&self, prefix: &str) -> StringSet {
+        self.func_match(|set_elem, p| set_elem.starts_with(p), prefix)
     }
 
     /// ToSlice - returns StringSet as string slice (sorted).
-    pub fn ToSlice(&self) -> Vec<String> {
+    pub fn to_slice(&self) -> Vec<String> {
         self.0.iter().cloned().collect()
     }
 
     /// String - returns printable string of the set (Go: fmt.Sprintf("%s", set.ToSlice())).
-    pub fn String(&self) -> String {
-        format!("[{}]", self.ToSlice().join(" "))
+    pub fn string(&self) -> String {
+        format!("[{}]", self.to_slice().join(" "))
     }
 
     /// Clone (Go: CopyStringSet).
-    pub fn Clone(&self) -> StringSet {
+    pub fn duplicate(&self) -> StringSet {
         self.clone()
     }
 
     /// MarshalJSON - converts to JSON data.
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.ToSlice())?)
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.to_slice())?)
     }
 
     /// UnmarshalJSON - parses JSON data and creates new set with it.
     /// If 'data' contains JSON string array, the set contains each string.
     /// If 'data' contains JSON string, the set contains the string as one element.
     /// If 'data' contains Other JSON types, JSON parse error is returned.
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         let v: serde_json::Value = serde_json::from_slice(data)?;
-        *self = stringSetFromValue(v)?;
+        *self = string_set_from_value(v)?;
         Ok(())
     }
 }
 
-pub(super) fn stringSetFromValue(v: serde_json::Value) -> Result<StringSet> {
+pub(super) fn string_set_from_value(v: serde_json::Value) -> Result<StringSet> {
     match v {
-        serde_json::Value::String(s) => Ok(CreateStringSet(vec![s])),
+        serde_json::Value::String(s) => Ok(create_string_set(vec![s])),
         serde_json::Value::Array(a) => {
-            let mut set = NewStringSet();
+            let mut set = new_string_set();
             for e in a {
                 match e {
-                    serde_json::Value::String(s) => set.Add(s),
+                    serde_json::Value::String(s) => set.add_entry(s),
                     other => return Err(anyhow!("json: cannot unmarshal {other} into Go value of type string")),
                 }
             }
             Ok(set)
         }
-        serde_json::Value::Null => Ok(NewStringSet()),
+        serde_json::Value::Null => Ok(new_string_set()),
         other => Err(anyhow!("json: cannot unmarshal {other} into Go value of type set.StringSet")),
     }
 }
 
-pub(super) fn wildcardMatch(pattern: &str, name: &str) -> bool {
+pub(super) fn wildcard_match(pattern: &str, name: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect();
     let n: Vec<char> = name.chars().collect();
     let (mut pi, mut ni) = (0usize, 0usize);
@@ -330,7 +330,7 @@ pub(super) fn wildcardMatch(pattern: &str, name: &str) -> bool {
 
 impl std::fmt::Display for StringSet {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -354,24 +354,24 @@ impl<'de> serde::de::Visitor<'de> for StringSetVisitor {
         f.write_str("a string or an array of strings")
     }
     fn visit_str<E: serde::de::Error>(self, v: &str) -> std::result::Result<StringSet, E> {
-        Ok(CreateStringSet(vec![v.to_string()]))
+        Ok(create_string_set(vec![v.to_string()]))
     }
     fn visit_string<E: serde::de::Error>(self, v: String) -> std::result::Result<StringSet, E> {
-        Ok(CreateStringSet(vec![v]))
+        Ok(create_string_set(vec![v]))
     }
     fn visit_unit<E: serde::de::Error>(self) -> std::result::Result<StringSet, E> {
-        Ok(NewStringSet())
+        Ok(new_string_set())
     }
     fn visit_none<E: serde::de::Error>(self) -> std::result::Result<StringSet, E> {
-        Ok(NewStringSet())
+        Ok(new_string_set())
     }
     fn visit_some<D2: serde::Deserializer<'de>>(self, d: D2) -> std::result::Result<StringSet, D2::Error> {
         d.deserialize_any(StringSetVisitor)
     }
     fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<StringSet, A::Error> {
-        let mut set = NewStringSet();
+        let mut set = new_string_set();
         while let Some(s) = seq.next_element::<String>()? {
-            set.Add(s);
+            set.add_entry(s);
         }
         Ok(set)
     }

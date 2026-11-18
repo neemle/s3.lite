@@ -5,373 +5,373 @@ use s3lite_ctx::Ctx;
 use s3lite_promkit as prom;
 use super::*;
 
-pub fn newMetricGroups(app: &'static AppState) -> metricsV3Collection {
+pub fn new_metric_groups(app: &'static AppState) -> MetricsV3Collection {
     let tele: &'static TeleState = &app.tele;
     // Create all metric groups.
-    let apiRequestsMG = NewMetricsGroup(
-        apiRequestsCollectorPath,
+    let api_requests_mg = new_metrics_group(
+        API_REQUESTS_COLLECTOR_PATH,
         vec![
-            apiRejectedAuthTotalMD.clone(),
-            apiRejectedHeaderTotalMD.clone(),
-            apiRejectedTimestampTotalMD.clone(),
-            apiRejectedInvalidTotalMD.clone(),
-            apiRequestsWaitingTotalMD.clone(),
-            apiRequestsIncomingTotalMD.clone(),
-            apiRequestsInFlightTotalMD.clone(),
-            apiRequestsTotalMD.clone(),
-            apiRequestsErrorsTotalMD.clone(),
-            apiRequests5xxErrorsTotalMD.clone(),
-            apiRequests4xxErrorsTotalMD.clone(),
-            apiRequestsCanceledTotalMD.clone(),
-            apiRequestsTTFBSecondsDistributionMD.clone(),
-            apiTrafficSentBytesMD.clone(),
-            apiTrafficRecvBytesMD.clone(),
+            API_REJECTED_AUTH_TOTAL_MD.clone(),
+            API_REJECTED_HEADER_TOTAL_MD.clone(),
+            API_REJECTED_TIMESTAMP_TOTAL_MD.clone(),
+            API_REJECTED_INVALID_TOTAL_MD.clone(),
+            API_REQUESTS_WAITING_TOTAL_MD.clone(),
+            API_REQUESTS_INCOMING_TOTAL_MD.clone(),
+            API_REQUESTS_IN_FLIGHT_TOTAL_MD.clone(),
+            API_REQUESTS_TOTAL_MD.clone(),
+            API_REQUESTS_ERRORS_TOTAL_MD.clone(),
+            API_REQUESTS5XX_ERRORS_TOTAL_MD.clone(),
+            API_REQUESTS4XX_ERRORS_TOTAL_MD.clone(),
+            API_REQUESTS_CANCELED_TOTAL_MD.clone(),
+            API_REQUESTS_TTFB_SECONDS_DISTRIBUTION_MD.clone(),
+            API_TRAFFIC_SENT_BYTES_MD.clone(),
+            API_TRAFFIC_RECV_BYTES_MD.clone(),
         ],
-        JoinLoaders(vec![
-            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadAPIRequestsHTTPMetrics(tele, ctx, m, c)) as MetricsLoaderFn,
-            Arc::new(loadAPIRequestsTTFBMetrics) as MetricsLoaderFn,
-            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadAPIRequestsNetworkMetrics(tele, ctx, m, c)) as MetricsLoaderFn,
+        join_loaders(vec![
+            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_api_requests_http_metrics(tele, ctx, m, c)) as MetricsLoaderFn,
+            Arc::new(load_api_requests_ttfb_metrics) as MetricsLoaderFn,
+            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_api_requests_network_metrics(tele, ctx, m, c)) as MetricsLoaderFn,
         ]),
     );
 
-    let bucketAPIMG = NewBucketMetricsGroup(
-        bucketAPICollectorPath,
+    let bucket_apimg = new_bucket_metrics_group(
+        BUCKET_API_COLLECTOR_PATH,
         vec![
-            bucketAPITrafficRecvBytesMD.clone(),
-            bucketAPITrafficSentBytesMD.clone(),
-            bucketAPIRequestsInFlightMD.clone(),
-            bucketAPIRequestsTotalMD.clone(),
-            bucketAPIRequestsCanceledMD.clone(),
-            bucketAPIRequests4xxErrorsMD.clone(),
-            bucketAPIRequests5xxErrorsMD.clone(),
-            bucketAPIRequestsTTFBSecondsDistributionMD.clone(),
+            BUCKET_API_TRAFFIC_RECV_BYTES_MD.clone(),
+            BUCKET_API_TRAFFIC_SENT_BYTES_MD.clone(),
+            BUCKET_API_REQUESTS_IN_FLIGHT_MD.clone(),
+            BUCKET_API_REQUESTS_TOTAL_MD.clone(),
+            BUCKET_API_REQUESTS_CANCELED_MD.clone(),
+            BUCKET_API_REQUESTS4XX_ERRORS_MD.clone(),
+            BUCKET_API_REQUESTS5XX_ERRORS_MD.clone(),
+            BUCKET_API_REQUESTS_TTFB_SECONDS_DISTRIBUTION_MD.clone(),
         ],
-        JoinBucketLoaders(vec![
-            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache, b: &[String]| loadBucketAPIHTTPMetrics(tele, ctx, m, c, b)) as BucketMetricsLoaderFn,
-            Arc::new(loadBucketAPITTFBMetrics) as BucketMetricsLoaderFn,
+        join_bucket_loaders(vec![
+            Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache, b: &[String]| load_bucket_apihttp_metrics(tele, ctx, m, c, b)) as BucketMetricsLoaderFn,
+            Arc::new(load_bucket_apittfb_metrics) as BucketMetricsLoaderFn,
         ]),
     );
 
-    let bucketReplicationMG = NewBucketMetricsGroup(
-        bucketReplicationCollectorPath,
+    let bucket_replication_mg = new_bucket_metrics_group(
+        BUCKET_REPLICATION_COLLECTOR_PATH,
         vec![
-            bucketReplLastHrFailedBytesMD.clone(),
-            bucketReplLastHrFailedCountMD.clone(),
-            bucketReplLastMinFailedBytesMD.clone(),
-            bucketReplLastMinFailedCountMD.clone(),
-            bucketReplLatencyMsMD.clone(),
-            bucketReplProxiedDeleteTaggingRequestsTotalMD.clone(),
-            bucketReplProxiedGetRequestsFailuresMD.clone(),
-            bucketReplProxiedGetRequestsTotalMD.clone(),
-            bucketReplProxiedGetTaggingRequestsFailuresMD.clone(),
-            bucketReplProxiedGetTaggingRequestsTotalMD.clone(),
-            bucketReplProxiedHeadRequestsFailuresMD.clone(),
-            bucketReplProxiedHeadRequestsTotalMD.clone(),
-            bucketReplProxiedPutTaggingRequestsFailuresMD.clone(),
-            bucketReplProxiedPutTaggingRequestsTotalMD.clone(),
-            bucketReplSentBytesMD.clone(),
-            bucketReplSentCountMD.clone(),
-            bucketReplTotalFailedBytesMD.clone(),
-            bucketReplTotalFailedCountMD.clone(),
-            bucketReplProxiedDeleteTaggingRequestsFailuresMD.clone(),
+            BUCKET_REPL_LAST_HR_FAILED_BYTES_MD.clone(),
+            BUCKET_REPL_LAST_HR_FAILED_COUNT_MD.clone(),
+            BUCKET_REPL_LAST_MIN_FAILED_BYTES_MD.clone(),
+            BUCKET_REPL_LAST_MIN_FAILED_COUNT_MD.clone(),
+            BUCKET_REPL_LATENCY_MS_MD.clone(),
+            BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_TOTAL_MD.clone(),
+            BUCKET_REPL_PROXIED_GET_REQUESTS_FAILURES_MD.clone(),
+            BUCKET_REPL_PROXIED_GET_REQUESTS_TOTAL_MD.clone(),
+            BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_FAILURES_MD.clone(),
+            BUCKET_REPL_PROXIED_GET_TAGGING_REQUESTS_TOTAL_MD.clone(),
+            BUCKET_REPL_PROXIED_HEAD_REQUESTS_FAILURES_MD.clone(),
+            BUCKET_REPL_PROXIED_HEAD_REQUESTS_TOTAL_MD.clone(),
+            BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_FAILURES_MD.clone(),
+            BUCKET_REPL_PROXIED_PUT_TAGGING_REQUESTS_TOTAL_MD.clone(),
+            BUCKET_REPL_SENT_BYTES_MD.clone(),
+            BUCKET_REPL_SENT_COUNT_MD.clone(),
+            BUCKET_REPL_TOTAL_FAILED_BYTES_MD.clone(),
+            BUCKET_REPL_TOTAL_FAILED_COUNT_MD.clone(),
+            BUCKET_REPL_PROXIED_DELETE_TAGGING_REQUESTS_FAILURES_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache, b: &[String]| loadBucketReplicationMetrics(app, ctx, m, c, b)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache, b: &[String]| load_bucket_replication_metrics(app, ctx, m, c, b)),
     );
 
-    let systemNetworkInternodeMG = NewMetricsGroup(
-        systemNetworkInternodeCollectorPath,
+    let system_network_internode_mg = new_metrics_group(
+        SYSTEM_NETWORK_INTERNODE_COLLECTOR_PATH,
         vec![
-            internodeErrorsTotalMD.clone(),
-            internodeDialedErrorsTotalMD.clone(),
-            internodeDialAvgTimeNanosMD.clone(),
-            internodeSentBytesTotalMD.clone(),
-            internodeRecvBytesTotalMD.clone(),
+            INTERNODE_ERRORS_TOTAL_MD.clone(),
+            INTERNODE_DIALED_ERRORS_TOTAL_MD.clone(),
+            INTERNODE_DIAL_AVG_TIME_NANOS_MD.clone(),
+            INTERNODE_SENT_BYTES_TOTAL_MD.clone(),
+            INTERNODE_RECV_BYTES_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadNetworkInternodeMetrics(app, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_network_internode_metrics(app, ctx, m, c)),
     );
 
-    let systemMemoryMG = NewMetricsGroup(
-        systemMemoryCollectorPath,
+    let system_memory_mg = new_metrics_group(
+        SYSTEM_MEMORY_COLLECTOR_PATH,
         vec![
-            memTotalMD.clone(),
-            memUsedMD.clone(),
-            memFreeMD.clone(),
-            memAvailableMD.clone(),
-            memBuffersMD.clone(),
-            memCacheMD.clone(),
-            memSharedMD.clone(),
-            memUsedPercMD.clone(),
+            MEM_TOTAL_MD.clone(),
+            MEM_USED_MD.clone(),
+            MEM_FREE_MD.clone(),
+            MEM_AVAILABLE_MD.clone(),
+            MEM_BUFFERS_MD.clone(),
+            MEM_CACHE_MD.clone(),
+            MEM_SHARED_MD.clone(),
+            MEM_USED_PERC_MD.clone(),
         ],
-        Arc::new(loadMemoryMetrics),
+        Arc::new(load_memory_metrics),
     );
 
-    let systemCPUMG = NewMetricsGroup(
-        systemCPUCollectorPath,
+    let system_cpumg = new_metrics_group(
+        SYSTEM_CPU_COLLECTOR_PATH,
         vec![
-            sysCPUAvgIdleMD.clone(),
-            sysCPUAvgIOWaitMD.clone(),
-            sysCPULoadMD.clone(),
-            sysCPULoadPercMD.clone(),
-            sysCPUNiceMD.clone(),
-            sysCPUStealMD.clone(),
-            sysCPUSystemMD.clone(),
-            sysCPUUserMD.clone(),
+            SYS_CPU_AVG_IDLE_MD.clone(),
+            SYS_CPU_AVG_IO_WAIT_MD.clone(),
+            SYS_CPU_LOAD_MD.clone(),
+            SYS_CPU_LOAD_PERC_MD.clone(),
+            SYS_CPU_NICE_MD.clone(),
+            SYS_CPU_STEAL_MD.clone(),
+            SYS_CPU_SYSTEM_MD.clone(),
+            SYS_CPU_USER_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadCPUMetrics(tele, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cpu_metrics(tele, ctx, m, c)),
     );
 
-    let systemProcessMG = NewMetricsGroup(
-        systemProcessCollectorPath,
+    let system_process_mg = new_metrics_group(
+        SYSTEM_PROCESS_COLLECTOR_PATH,
         vec![
-            processLocksReadTotalMD.clone(),
-            processLocksWriteTotalMD.clone(),
-            processCPUTotalSecondsMD.clone(),
-            processGoRoutineTotalMD.clone(),
-            processIORCharBytesMD.clone(),
-            processIOReadBytesMD.clone(),
-            processIOWCharBytesMD.clone(),
-            processIOWriteBytesMD.clone(),
-            processStarttimeSecondsMD.clone(),
-            processUptimeSecondsMD.clone(),
-            processFileDescriptorLimitTotalMD.clone(),
-            processFileDescriptorOpenTotalMD.clone(),
-            processSyscallReadTotalMD.clone(),
-            processSyscallWriteTotalMD.clone(),
-            processResidentMemoryBytesMD.clone(),
-            processVirtualMemoryBytesMD.clone(),
-            processVirtualMemoryMaxBytesMD.clone(),
+            PROCESS_LOCKS_READ_TOTAL_MD.clone(),
+            PROCESS_LOCKS_WRITE_TOTAL_MD.clone(),
+            PROCESS_CPU_TOTAL_SECONDS_MD.clone(),
+            PROCESS_GO_ROUTINE_TOTAL_MD.clone(),
+            PROCESS_IOR_CHAR_BYTES_MD.clone(),
+            PROCESS_IO_READ_BYTES_MD.clone(),
+            PROCESS_IOW_CHAR_BYTES_MD.clone(),
+            PROCESS_IO_WRITE_BYTES_MD.clone(),
+            PROCESS_STARTTIME_SECONDS_MD.clone(),
+            PROCESS_UPTIME_SECONDS_MD.clone(),
+            PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL_MD.clone(),
+            PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL_MD.clone(),
+            PROCESS_SYSCALL_READ_TOTAL_MD.clone(),
+            PROCESS_SYSCALL_WRITE_TOTAL_MD.clone(),
+            PROCESS_RESIDENT_MEMORY_BYTES_MD.clone(),
+            PROCESS_VIRTUAL_MEMORY_BYTES_MD.clone(),
+            PROCESS_VIRTUAL_MEMORY_MAX_BYTES_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadProcessMetrics(app, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_process_metrics(app, ctx, m, c)),
     );
 
-    let systemDriveMG = NewMetricsGroup(
-        systemDriveCollectorPath,
+    let system_drive_mg = new_metrics_group(
+        SYSTEM_DRIVE_COLLECTOR_PATH,
         vec![
-            driveUsedBytesMD.clone(),
-            driveFreeBytesMD.clone(),
-            driveTotalBytesMD.clone(),
-            driveUsedInodesMD.clone(),
-            driveFreeInodesMD.clone(),
-            driveTotalInodesMD.clone(),
-            driveTimeoutErrorsMD.clone(),
-            driveIOErrorsMD.clone(),
-            driveAvailabilityErrorsMD.clone(),
-            driveWaitingIOMD.clone(),
-            driveAPILatencyMD.clone(),
-            driveHealthMD.clone(),
-            driveOfflineCountMD.clone(),
-            driveOnlineCountMD.clone(),
-            driveCountMD.clone(),
+            DRIVE_USED_BYTES_MD.clone(),
+            DRIVE_FREE_BYTES_MD.clone(),
+            DRIVE_TOTAL_BYTES_MD.clone(),
+            DRIVE_USED_INODES_MD.clone(),
+            DRIVE_FREE_INODES_MD.clone(),
+            DRIVE_TOTAL_INODES_MD.clone(),
+            DRIVE_TIMEOUT_ERRORS_MD.clone(),
+            DRIVE_IO_ERRORS_MD.clone(),
+            DRIVE_AVAILABILITY_ERRORS_MD.clone(),
+            DRIVE_WAITING_IOMD.clone(),
+            DRIVE_API_LATENCY_MD.clone(),
+            DRIVE_HEALTH_MD.clone(),
+            DRIVE_OFFLINE_COUNT_MD.clone(),
+            DRIVE_ONLINE_COUNT_MD.clone(),
+            DRIVE_COUNT_MD.clone(),
             // iostat related
-            driveReadsPerSecMD.clone(),
-            driveReadsKBPerSecMD.clone(),
-            driveReadsAwaitMD.clone(),
-            driveWritesPerSecMD.clone(),
-            driveWritesKBPerSecMD.clone(),
-            driveWritesAwaitMD.clone(),
-            drivePercUtilMD.clone(),
+            DRIVE_READS_PER_SEC_MD.clone(),
+            DRIVE_READS_KB_PER_SEC_MD.clone(),
+            DRIVE_READS_AWAIT_MD.clone(),
+            DRIVE_WRITES_PER_SEC_MD.clone(),
+            DRIVE_WRITES_KB_PER_SEC_MD.clone(),
+            DRIVE_WRITES_AWAIT_MD.clone(),
+            DRIVE_PERC_UTIL_MD.clone(),
         ],
-        Arc::new(loadDriveMetrics),
+        Arc::new(load_drive_metrics),
     );
 
-    let clusterHealthMG = NewMetricsGroup(
-        clusterHealthCollectorPath,
+    let cluster_health_mg = new_metrics_group(
+        CLUSTER_HEALTH_COLLECTOR_PATH,
         vec![
-            healthDrivesOfflineCountMD.clone(),
-            healthDrivesOnlineCountMD.clone(),
-            healthDrivesCountMD.clone(),
-            healthNodesOfflineCountMD.clone(),
-            healthNodesOnlineCountMD.clone(),
-            healthCapacityRawTotalBytesMD.clone(),
-            healthCapacityRawFreeBytesMD.clone(),
-            healthCapacityUsableTotalBytesMD.clone(),
-            healthCapacityUsableFreeBytesMD.clone(),
+            HEALTH_DRIVES_OFFLINE_COUNT_MD.clone(),
+            HEALTH_DRIVES_ONLINE_COUNT_MD.clone(),
+            HEALTH_DRIVES_COUNT_MD.clone(),
+            HEALTH_NODES_OFFLINE_COUNT_MD.clone(),
+            HEALTH_NODES_ONLINE_COUNT_MD.clone(),
+            HEALTH_CAPACITY_RAW_TOTAL_BYTES_MD.clone(),
+            HEALTH_CAPACITY_RAW_FREE_BYTES_MD.clone(),
+            HEALTH_CAPACITY_USABLE_TOTAL_BYTES_MD.clone(),
+            HEALTH_CAPACITY_USABLE_FREE_BYTES_MD.clone(),
         ],
-        JoinLoaders(vec![
-            Arc::new(loadClusterHealthDriveMetrics) as MetricsLoaderFn,
-            Arc::new(loadClusterHealthNodeMetrics) as MetricsLoaderFn,
-            Arc::new(loadClusterHealthCapacityMetrics) as MetricsLoaderFn,
+        join_loaders(vec![
+            Arc::new(load_cluster_health_drive_metrics) as MetricsLoaderFn,
+            Arc::new(load_cluster_health_node_metrics) as MetricsLoaderFn,
+            Arc::new(load_cluster_health_capacity_metrics) as MetricsLoaderFn,
         ]),
     );
 
-    let clusterUsageObjectsMG = NewMetricsGroup(
-        clusterUsageObjectsCollectorPath,
+    let cluster_usage_objects_mg = new_metrics_group(
+        CLUSTER_USAGE_OBJECTS_COLLECTOR_PATH,
         vec![
-            usageSinceLastUpdateSecondsMD.clone(),
-            usageTotalBytesMD.clone(),
-            usageObjectsCountMD.clone(),
-            usageVersionsCountMD.clone(),
-            usageDeleteMarkersCountMD.clone(),
-            usageBucketsCountMD.clone(),
-            usageObjectsDistributionMD.clone(),
-            usageVersionsDistributionMD.clone(),
+            USAGE_SINCE_LAST_UPDATE_SECONDS_MD.clone(),
+            USAGE_TOTAL_BYTES_MD.clone(),
+            USAGE_OBJECTS_COUNT_MD.clone(),
+            USAGE_VERSIONS_COUNT_MD.clone(),
+            USAGE_DELETE_MARKERS_COUNT_MD.clone(),
+            USAGE_BUCKETS_COUNT_MD.clone(),
+            USAGE_OBJECTS_DISTRIBUTION_MD.clone(),
+            USAGE_VERSIONS_DISTRIBUTION_MD.clone(),
         ],
-        Arc::new(loadClusterUsageObjectMetrics),
+        Arc::new(load_cluster_usage_object_metrics),
     );
 
-    let clusterUsageBucketsMG = NewMetricsGroup(
-        clusterUsageBucketsCollectorPath,
+    let cluster_usage_buckets_mg = new_metrics_group(
+        CLUSTER_USAGE_BUCKETS_COLLECTOR_PATH,
         vec![
-            usageSinceLastUpdateSecondsMD.clone(),
-            usageBucketTotalBytesMD.clone(),
-            usageBucketObjectsTotalMD.clone(),
-            usageBucketVersionsCountMD.clone(),
-            usageBucketDeleteMarkersCountMD.clone(),
-            usageBucketQuotaTotalBytesMD.clone(),
-            usageBucketObjectSizeDistributionMD.clone(),
-            usageBucketObjectVersionCountDistributionMD.clone(),
+            USAGE_SINCE_LAST_UPDATE_SECONDS_MD.clone(),
+            USAGE_BUCKET_TOTAL_BYTES_MD.clone(),
+            USAGE_BUCKET_OBJECTS_TOTAL_MD.clone(),
+            USAGE_BUCKET_VERSIONS_COUNT_MD.clone(),
+            USAGE_BUCKET_DELETE_MARKERS_COUNT_MD.clone(),
+            USAGE_BUCKET_QUOTA_TOTAL_BYTES_MD.clone(),
+            USAGE_BUCKET_OBJECT_SIZE_DISTRIBUTION_MD.clone(),
+            USAGE_BUCKET_OBJECT_VERSION_COUNT_DISTRIBUTION_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterUsageBucketMetrics(app, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_usage_bucket_metrics(app, ctx, m, c)),
     );
 
-    let clusterErasureSetMG = NewMetricsGroup(
-        clusterErasureSetCollectorPath,
+    let cluster_erasure_set_mg = new_metrics_group(
+        CLUSTER_ERASURE_SET_COLLECTOR_PATH,
         vec![
-            erasureSetOverallWriteQuorumMD.clone(),
-            erasureSetOverallHealthMD.clone(),
-            erasureSetReadQuorumMD.clone(),
-            erasureSetWriteQuorumMD.clone(),
-            erasureSetOnlineDrivesCountMD.clone(),
-            erasureSetHealingDrivesCountMD.clone(),
-            erasureSetHealthMD.clone(),
-            erasureSetReadToleranceMD.clone(),
-            erasureSetWriteToleranceMD.clone(),
-            erasureSetReadHealthMD.clone(),
-            erasureSetWriteHealthMD.clone(),
+            ERASURE_SET_OVERALL_WRITE_QUORUM_MD.clone(),
+            ERASURE_SET_OVERALL_HEALTH_MD.clone(),
+            ERASURE_SET_READ_QUORUM_MD.clone(),
+            ERASURE_SET_WRITE_QUORUM_MD.clone(),
+            ERASURE_SET_ONLINE_DRIVES_COUNT_MD.clone(),
+            ERASURE_SET_HEALING_DRIVES_COUNT_MD.clone(),
+            ERASURE_SET_HEALTH_MD.clone(),
+            ERASURE_SET_READ_TOLERANCE_MD.clone(),
+            ERASURE_SET_WRITE_TOLERANCE_MD.clone(),
+            ERASURE_SET_READ_HEALTH_MD.clone(),
+            ERASURE_SET_WRITE_HEALTH_MD.clone(),
         ],
-        Arc::new(loadClusterErasureSetMetrics),
+        Arc::new(load_cluster_erasure_set_metrics),
     );
 
-    let clusterNotificationMG = NewMetricsGroup(
-        notificationCollectorPath,
+    let cluster_notification_mg = new_metrics_group(
+        NOTIFICATION_COLLECTOR_PATH,
         vec![
-            notificationCurrentSendInProgressMD.clone(),
-            notificationEventsErrorsTotalMD.clone(),
-            notificationEventsSentTotalMD.clone(),
-            notificationEventsSkippedTotalMD.clone(),
+            NOTIFICATION_CURRENT_SEND_IN_PROGRESS_MD.clone(),
+            NOTIFICATION_EVENTS_ERRORS_TOTAL_MD.clone(),
+            NOTIFICATION_EVENTS_SENT_TOTAL_MD.clone(),
+            NOTIFICATION_EVENTS_SKIPPED_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterNotificationMetrics(app, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_notification_metrics(app, ctx, m, c)),
     );
 
-    let clusterIAMMG = NewMetricsGroup(
-        clusterIAMCollectorPath,
+    let cluster_iammg = new_metrics_group(
+        CLUSTER_IAM_COLLECTOR_PATH,
         vec![
-            lastSyncDurationMillisMD.clone(),
-            pluginAuthnServiceFailedRequestsMinuteMD.clone(),
-            pluginAuthnServiceLastFailSecondsMD.clone(),
-            pluginAuthnServiceLastSuccSecondsMD.clone(),
-            pluginAuthnServiceSuccAvgRttMsMinuteMD.clone(),
-            pluginAuthnServiceSuccMaxRttMsMinuteMD.clone(),
-            pluginAuthnServiceTotalRequestsMinuteMD.clone(),
-            sinceLastSyncMillisMD.clone(),
-            syncFailuresMD.clone(),
-            syncSuccessesMD.clone(),
-            revocationRecordsMD.clone(),
-            revocationHealFailuresMD.clone(),
-            revocationHealDurationMillisMD.clone(),
-            revocationHealLastSuccessMD.clone(),
+            LAST_SYNC_DURATION_MILLIS_MD.clone(),
+            PLUGIN_AUTHN_SERVICE_FAILED_REQUESTS_MINUTE_MD.clone(),
+            PLUGIN_AUTHN_SERVICE_LAST_FAIL_SECONDS_MD.clone(),
+            PLUGIN_AUTHN_SERVICE_LAST_SUCC_SECONDS_MD.clone(),
+            PLUGIN_AUTHN_SERVICE_SUCC_AVG_RTT_MS_MINUTE_MD.clone(),
+            PLUGIN_AUTHN_SERVICE_SUCC_MAX_RTT_MS_MINUTE_MD.clone(),
+            PLUGIN_AUTHN_SERVICE_TOTAL_REQUESTS_MINUTE_MD.clone(),
+            SINCE_LAST_SYNC_MILLIS_MD.clone(),
+            SYNC_FAILURES_MD.clone(),
+            SYNC_SUCCESSES_MD.clone(),
+            REVOCATION_RECORDS_MD.clone(),
+            REVOCATION_HEAL_FAILURES_MD.clone(),
+            REVOCATION_HEAL_DURATION_MILLIS_MD.clone(),
+            REVOCATION_HEAL_LAST_SUCCESS_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterIAMMetrics(app, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_iam_metrics(app, ctx, m, c)),
     );
 
-    let clusterReplicationMG = NewMetricsGroup(
-        replicationCollectorPath,
+    let cluster_replication_mg = new_metrics_group(
+        REPLICATION_COLLECTOR_PATH,
         vec![
-            replicationAverageActiveWorkersMD.clone(),
-            replicationAverageQueuedBytesMD.clone(),
-            replicationAverageQueuedCountMD.clone(),
-            replicationAverageDataTransferRateMD.clone(),
-            replicationCurrentActiveWorkersMD.clone(),
-            replicationCurrentDataTransferRateMD.clone(),
-            replicationLastMinuteQueuedBytesMD.clone(),
-            replicationLastMinuteQueuedCountMD.clone(),
-            replicationMaxActiveWorkersMD.clone(),
-            replicationMaxQueuedBytesMD.clone(),
-            replicationMaxQueuedCountMD.clone(),
-            replicationMaxDataTransferRateMD.clone(),
-            replicationRecentBacklogCountMD.clone(),
-            replicationMRFDroppedOperationsMD.clone(),
-            replicationMRFDroppedBytesMD.clone(),
+            REPLICATION_AVERAGE_ACTIVE_WORKERS_MD.clone(),
+            REPLICATION_AVERAGE_QUEUED_BYTES_MD.clone(),
+            REPLICATION_AVERAGE_QUEUED_COUNT_MD.clone(),
+            REPLICATION_AVERAGE_DATA_TRANSFER_RATE_MD.clone(),
+            REPLICATION_CURRENT_ACTIVE_WORKERS_MD.clone(),
+            REPLICATION_CURRENT_DATA_TRANSFER_RATE_MD.clone(),
+            REPLICATION_LAST_MINUTE_QUEUED_BYTES_MD.clone(),
+            REPLICATION_LAST_MINUTE_QUEUED_COUNT_MD.clone(),
+            REPLICATION_MAX_ACTIVE_WORKERS_MD.clone(),
+            REPLICATION_MAX_QUEUED_BYTES_MD.clone(),
+            REPLICATION_MAX_QUEUED_COUNT_MD.clone(),
+            REPLICATION_MAX_DATA_TRANSFER_RATE_MD.clone(),
+            REPLICATION_RECENT_BACKLOG_COUNT_MD.clone(),
+            REPLICATION_MRF_DROPPED_OPERATIONS_MD.clone(),
+            REPLICATION_MRF_DROPPED_BYTES_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterReplicationMetrics(app, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_replication_metrics(app, ctx, m, c)),
     );
 
-    let clusterConfigMG = NewMetricsGroup(
-        clusterConfigCollectorPath,
+    let cluster_config_mg = new_metrics_group(
+        CLUSTER_CONFIG_COLLECTOR_PATH,
         vec![
-            configRRSParityMD.clone(),
-            configStandardParityMD.clone(),
+            CONFIG_RRS_PARITY_MD.clone(),
+            CONFIG_STANDARD_PARITY_MD.clone(),
         ],
-        Arc::new(loadClusterConfigMetrics),
+        Arc::new(load_cluster_config_metrics),
     );
 
-    let scannerMG = NewMetricsGroup(
-        scannerCollectorPath,
+    let scanner_mg = new_metrics_group(
+        SCANNER_COLLECTOR_PATH,
         vec![
-            scannerBucketScansFinishedMD.clone(),
-            scannerBucketScansStartedMD.clone(),
-            scannerDirectoriesScannedMD.clone(),
-            scannerObjectsScannedMD.clone(),
-            scannerVersionsScannedMD.clone(),
-            scannerLastActivitySecondsMD.clone(),
+            SCANNER_BUCKET_SCANS_FINISHED_MD.clone(),
+            SCANNER_BUCKET_SCANS_STARTED_MD.clone(),
+            SCANNER_DIRECTORIES_SCANNED_MD.clone(),
+            SCANNER_OBJECTS_SCANNED_MD.clone(),
+            SCANNER_VERSIONS_SCANNED_MD.clone(),
+            SCANNER_LAST_ACTIVITY_SECONDS_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadClusterScannerMetrics(app, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_cluster_scanner_metrics(app, ctx, m, c)),
     );
 
-    let loggerWebhookMG = NewMetricsGroup(
-        loggerWebhookCollectorPath,
+    let logger_webhook_mg = new_metrics_group(
+        LOGGER_WEBHOOK_COLLECTOR_PATH,
         vec![
-            webhookFailedMessagesMD.clone(),
-            webhookQueueLengthMD.clone(),
-            webhookTotalMessagesMD.clone(),
+            WEBHOOK_FAILED_MESSAGES_MD.clone(),
+            WEBHOOK_QUEUE_LENGTH_MD.clone(),
+            WEBHOOK_TOTAL_MESSAGES_MD.clone(),
         ],
-        Arc::new(loadLoggerWebhookMetrics),
+        Arc::new(load_logger_webhook_metrics),
     );
 
-    let auditMG = NewMetricsGroup(
-        auditCollectorPath,
+    let audit_mg = new_metrics_group(
+        AUDIT_COLLECTOR_PATH,
         vec![
-            auditFailedMessagesMD.clone(),
-            auditTargetQueueLengthMD.clone(),
-            auditTotalMessagesMD.clone(),
+            AUDIT_FAILED_MESSAGES_MD.clone(),
+            AUDIT_TARGET_QUEUE_LENGTH_MD.clone(),
+            AUDIT_TOTAL_MESSAGES_MD.clone(),
         ],
-        Arc::new(|ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| s3lite_rt::block_on(loadAuditMetrics(&ctx.to_token(), m, c))),
+        Arc::new(|ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| s3lite_rt::block_on(load_audit_metrics(&ctx.to_token(), m, c))),
     );
 
-    let ilmMG = NewMetricsGroup(
-        ilmCollectorPath,
+    let ilm_mg = new_metrics_group(
+        ILM_COLLECTOR_PATH,
         vec![
-            ilmExpiryPendingTasksMD.clone(),
-            ilmTransitionActiveTasksMD.clone(),
-            ilmTransitionPendingTasksMD.clone(),
-            ilmTransitionMissedImmediateTasksMD.clone(),
-            ilmVersionsScannedMD.clone(),
-            ilmExpiryIncompleteTotalMD.clone(),
+            ILM_EXPIRY_PENDING_TASKS_MD.clone(),
+            ILM_TRANSITION_ACTIVE_TASKS_MD.clone(),
+            ILM_TRANSITION_PENDING_TASKS_MD.clone(),
+            ILM_TRANSITION_MISSED_IMMEDIATE_TASKS_MD.clone(),
+            ILM_VERSIONS_SCANNED_MD.clone(),
+            ILM_EXPIRY_INCOMPLETE_TOTAL_MD.clone(),
         ],
-        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &metricsCache| loadILMMetrics(app, ctx, m, c)),
+        Arc::new(move |ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache| load_ilm_metrics(app, ctx, m, c)),
     );
 
-    let mut allMetricGroups: Vec<MetricsGroup> = vec![
-        apiRequestsMG,
-        bucketAPIMG,
-        bucketReplicationMG,
-        systemNetworkInternodeMG,
-        systemDriveMG,
-        systemMemoryMG,
-        systemCPUMG,
-        systemProcessMG,
-        clusterHealthMG,
-        clusterUsageObjectsMG,
-        clusterUsageBucketsMG,
-        clusterErasureSetMG,
-        clusterNotificationMG,
-        clusterIAMMG,
-        clusterReplicationMG,
-        clusterConfigMG,
-        ilmMG,
-        scannerMG,
-        auditMG,
-        loggerWebhookMG,
+    let mut all_metric_groups: Vec<MetricsGroup> = vec![
+        api_requests_mg,
+        bucket_apimg,
+        bucket_replication_mg,
+        system_network_internode_mg,
+        system_drive_mg,
+        system_memory_mg,
+        system_cpumg,
+        system_process_mg,
+        cluster_health_mg,
+        cluster_usage_objects_mg,
+        cluster_usage_buckets_mg,
+        cluster_erasure_set_mg,
+        cluster_notification_mg,
+        cluster_iammg,
+        cluster_replication_mg,
+        cluster_config_mg,
+        ilm_mg,
+        scanner_mg,
+        audit_mg,
+        logger_webhook_mg,
     ];
 
     // Bucket metrics are special, they always include the bucket label. These
@@ -382,43 +382,43 @@ pub fn newMetricGroups(app: &'static AppState) -> metricsV3Collection {
     // Add the serverName and poolIndex labels to all non-cluster metrics.
     //
     // Also create metric group maps and set the cache.
-    let metricsCache = newMetricsCache(app);
-    let mut mgMap: HashMap<collectorPath, Arc<MetricsGroup>> = HashMap::new();
-    let mut bucketMGMap: HashMap<collectorPath, Arc<MetricsGroup>> = HashMap::new();
+    let metrics_cache = new_metrics_cache(app);
+    let mut mg_map: HashMap<CollectorPath, Arc<MetricsGroup>> = HashMap::new();
+    let mut bucket_mg_map: HashMap<CollectorPath, Arc<MetricsGroup>> = HashMap::new();
     // (Rust: groups are mutated first, then moved into Arcs so they can be shared with the registry)
-    for mg in allMetricGroups.iter_mut() {
-        if !mg.CollectorPath.0.starts_with(clusterBasePath) {
-            mg.AddExtraLabels(&[
-                serverName,
+    for mg in all_metric_groups.iter_mut() {
+        if !mg.collector_path.0.starts_with(CLUSTER_BASE_PATH) {
+            mg.add_extra_labels(&[
+                SERVER_NAME,
                 &app.rt.local_node_name.read(),
                 // poolIndex, strconv.Itoa(globalLocalPoolIdx),
             ]);
         }
-        mg.SetCache(metricsCache.clone());
+        mg.set_cache(metrics_cache.clone());
     }
-    let allMetricGroups: Vec<Arc<MetricsGroup>> = allMetricGroups.into_iter().map(Arc::new).collect();
-    for mg in &allMetricGroups {
-        if mg.IsBucketMetricsGroup() {
-            bucketMGMap.insert(mg.CollectorPath, mg.clone());
+    let all_metric_groups: Vec<Arc<MetricsGroup>> = all_metric_groups.into_iter().map(Arc::new).collect();
+    for mg in &all_metric_groups {
+        if mg.is_bucket_metrics_group() {
+            bucket_mg_map.insert(mg.collector_path, mg.clone());
         } else {
-            mgMap.insert(mg.CollectorPath, mg.clone());
+            mg_map.insert(mg.collector_path, mg.clone());
         }
     }
 
     // Register the collectors, one registry per collector path, and create gatherers for them.
-    let mut gatherers: HashMap<collectorPath, Arc<prom::Registry>> = HashMap::with_capacity(allMetricGroups.len());
-    let mut collectorPaths: Vec<collectorPath> = Vec::with_capacity(allMetricGroups.len());
-    for mg in &allMetricGroups {
+    let mut gatherers: HashMap<CollectorPath, Arc<prom::Registry>> = HashMap::with_capacity(all_metric_groups.len());
+    let mut collector_paths: Vec<CollectorPath> = Vec::with_capacity(all_metric_groups.len());
+    for mg in &all_metric_groups {
         let registry = prom::Registry::new();
         registry.register(Box::new(prom::Shared(mg.clone()))).expect("register metrics group");
-        gatherers.insert(mg.CollectorPath, Arc::new(registry));
-        collectorPaths.push(mg.CollectorPath);
+        gatherers.insert(mg.collector_path, Arc::new(registry));
+        collector_paths.push(mg.collector_path);
     }
-    collectorPaths.sort();
-    metricsV3Collection {
-        mgMap,
-        bucketMGMap,
-        mgGatherers: gatherers,
-        collectorPaths,
+    collector_paths.sort();
+    MetricsV3Collection {
+        mg_map,
+        bucket_mg_map,
+        mg_gatherers: gatherers,
+        collector_paths,
     }
 }

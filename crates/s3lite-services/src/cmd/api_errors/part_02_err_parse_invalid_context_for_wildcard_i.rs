@@ -4,17 +4,17 @@ use crate::prelude::*;
 
 // The lookups of the `errorCodes` table (the table and its pure lookup live in s3lite-types). They name no region: a
 // caller that answers a malformed authorization header with the expected region calls `ToAPIErrWithRegion` itself.
-pub trait errorCodeMapExt {
-    fn ToAPIErrWithErr(&self, errCode: APIErrorCode, err: Option<&Error>) -> APIError;
-    fn ToAPIErr(&self, errCode: APIErrorCode) -> APIError;
+pub trait ErrorCodeMapExt {
+    fn to_api_err_with_err(&self, err_code: APIErrorCode, err: Option<&Error>) -> APIError;
+    fn to_api_err(&self, err_code: APIErrorCode) -> APIError;
 }
 
-impl errorCodeMapExt for errorCodeMap {
-    fn ToAPIErrWithErr(&self, errCode: APIErrorCode, err: Option<&Error>) -> APIError {
-        self.ToAPIErrWithRegion(errCode, err, "")
+impl ErrorCodeMapExt for ErrorCodeMap {
+    fn to_api_err_with_err(&self, err_code: APIErrorCode, err: Option<&Error>) -> APIError {
+        self.to_api_err_with_region(err_code, err, "")
     }
 
-    fn ToAPIErr(&self, errCode: APIErrorCode) -> APIError {
-        self.ToAPIErrWithErr(errCode, None)
+    fn to_api_err(&self, err_code: APIErrorCode) -> APIError {
+        self.to_api_err_with_err(err_code, None)
     }
 }

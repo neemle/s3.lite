@@ -32,7 +32,7 @@ fn ext(rule: &str, attr: &str, v: &str, dn: bool) -> Vec<u8> {
 }
 
 fn compile(f: &str) -> Vec<u8> {
-    g::CompileFilter(f).unwrap_or_else(|e| panic!("CompileFilter({:?}): {}", f, e))
+    g::compile_filter(f).unwrap_or_else(|e| panic!("CompileFilter({:?}): {}", f, e))
 }
 
 #[test]
@@ -114,8 +114,8 @@ fn syntax_errors() {
         ("(a=b\u{fffd})", "ldap: error reading rune at position 4"),
     ];
     for (f, want) in cases {
-        let e = g::CompileFilter(f).expect_err(f);
-        assert!(g::IsErrorWithCode(&e, g::ErrorFilterCompile), "{:?}: {}", f, e);
+        let e = g::compile_filter(f).expect_err(f);
+        assert!(g::is_error_with_code(&e, g::ERROR_FILTER_COMPILE), "{:?}: {}", f, e);
         assert_eq!(e.to_string(), format!("LDAP Result Code 201 \"Filter Compile Error\": {}", want), "CompileFilter({:?})", f);
     }
 }
@@ -134,7 +134,7 @@ fn escape_errors() {
         ("(a:=\\zz)", format!("{}encoding/hex: invalid byte: U+007A 'z'", pre)),
     ];
     for (f, want) in cases {
-        let e = g::CompileFilter(f).expect_err(f);
+        let e = g::compile_filter(f).expect_err(f);
         assert_eq!(e.to_string(), format!("LDAP Result Code 201 \"Filter Compile Error\": {}", want), "CompileFilter({:?})", f);
     }
 }

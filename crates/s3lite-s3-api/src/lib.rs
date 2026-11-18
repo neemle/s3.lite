@@ -6,7 +6,6 @@
 //! error table onto `S3Error` (`errors`), the object-layer calls (`put`, `get`, `list`, `multipart`, `bucket`) and the
 //! hyper-level front service (`front`) that mounts the s3s service on the listener: it answers every request that no
 //! surface (admin, STS, internode, health, metrics) claimed, so the whole S3 path space is s3s's.
-#![allow(non_snake_case)]
 #![recursion_limit = "512"]
 mod access;
 mod acl_obj;

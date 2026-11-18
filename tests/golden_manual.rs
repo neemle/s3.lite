@@ -51,143 +51,143 @@ fn cat(parts: &[&[u8]]) -> Vec<u8> {
 fn vols_info_is_an_array_of_3_tuples() {
     use chrono::TimeZone;
     let mut v: VolsInfo = Vec::new();
-    v.push(VolInfo { Name: "a".into(), Created: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into(), Deleted: Default::default(), ..Default::default() });
-    v.push(VolInfo { Name: "bb".into(), ..Default::default() });
-    let got = VolsInfo_MarshalMsg(&v, Vec::new()).unwrap();
+    v.push(VolInfo { name: "a".into(), created: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into(), deleted: Default::default(), ..Default::default() });
+    v.push(VolInfo { name: "bb".into(), ..Default::default() });
+    let got = vols_info_marshal_msg(&v, Vec::new()).unwrap();
     let want = cat(&[&[0x92], &[0x93], &s("a"), &t(1_700_000_000, 0), &zero_t(), &[0x93], &s("bb"), &zero_t(), &zero_t()]);
     assert_eq!(got, want);
     let mut back: VolsInfo = Vec::new();
-    let rest = VolsInfo_UnmarshalMsg(&mut back, &got).unwrap();
+    let rest = vols_info_unmarshal_msg(&mut back, &got).unwrap();
     assert!(rest.is_empty());
     assert_eq!(back.len(), 2);
-    assert_eq!(back[0].Name, "a");
-    assert_eq!(back[0].Created.timestamp(), 1_700_000_000);
-    assert_eq!(back[1].Name, "bb");
-    assert_eq!(VolsInfo_MarshalMsg(&back, Vec::new()).unwrap(), want);
+    assert_eq!(back[0].name, "a");
+    assert_eq!(back[0].created.timestamp(), 1_700_000_000);
+    assert_eq!(back[1].name, "bb");
+    assert_eq!(vols_info_marshal_msg(&back, Vec::new()).unwrap(), want);
     // wrong tuple size and a count larger than the data are errors, not panics
-    assert!(VolsInfo_UnmarshalMsg(&mut back, &[0x91, 0x92, 0xa1, b'a', 0xc0]).is_err());
-    assert!(VolsInfo_UnmarshalMsg(&mut back, &[0xdd, 0xff, 0xff, 0xff, 0xff]).is_err());
+    assert!(vols_info_unmarshal_msg(&mut back, &[0x91, 0x92, 0xa1, b'a', 0xc0]).is_err());
+    assert!(vols_info_unmarshal_msg(&mut back, &[0xdd, 0xff, 0xff, 0xff, 0xff]).is_err());
 }
 
 #[test]
 fn rstats_nil_elements() {
-    let mut z: rstats = vec![None, Some(rebalanceStats::default())];
-    let b = rstats_MarshalMsg(&z, Vec::new()).unwrap();
-    let inner = rebalanceStats::default().MarshalMsg(Vec::new()).unwrap();
+    let mut z: Rstats = vec![None, Some(RebalanceStats::default())];
+    let b = rstats_marshal_msg(&z, Vec::new()).unwrap();
+    let inner = RebalanceStats::default().marshal_msg(Vec::new()).unwrap();
     assert_eq!(b, cat(&[&[0x92, 0xc0], &inner]));
-    let mut back: rstats = Vec::new();
-    assert!(rstats_UnmarshalMsg(&mut back, &b).unwrap().is_empty());
+    let mut back: Rstats = Vec::new();
+    assert!(rstats_unmarshal_msg(&mut back, &b).unwrap().is_empty());
     assert!(back[0].is_none() && back[1].is_some());
     z.clear();
-    assert_eq!(rstats_MarshalMsg(&z, Vec::new()).unwrap(), vec![0x90]);
+    assert_eq!(rstats_marshal_msg(&z, Vec::new()).unwrap(), vec![0x90]);
 }
 
 #[test]
 fn local_lock_map_bytes() {
-    let mut m: localLockMap = Default::default();
-    let li = lockRequesterInfo { Name: "bucket/obj".into(), Writer: true, UID: "u1".into(), Timestamp: 5, ..Default::default() };
+    let mut m: LocalLockMap = Default::default();
+    let li = LockRequesterInfo { name: "bucket/obj".into(), writer: true, uid: "u1".into(), timestamp: 5, ..Default::default() };
     m.insert("bucket/obj".into(), vec![li.clone()]);
-    let got = localLockMap_MarshalMsg(&m, Vec::new()).unwrap();
-    let want = cat(&[&[0x81], &s("bucket/obj"), &[0x91], &li.MarshalMsg(Vec::new()).unwrap()]);
+    let got = local_lock_map_marshal_msg(&m, Vec::new()).unwrap();
+    let want = cat(&[&[0x81], &s("bucket/obj"), &[0x91], &li.marshal_msg(Vec::new()).unwrap()]);
     assert_eq!(got, want);
-    let mut back: localLockMap = Default::default();
-    assert!(localLockMap_UnmarshalMsg(&mut back, &got).unwrap().is_empty());
+    let mut back: LocalLockMap = Default::default();
+    assert!(local_lock_map_unmarshal_msg(&mut back, &got).unwrap().is_empty());
     assert_eq!(back["bucket/obj"].len(), 1);
-    assert_eq!(back["bucket/obj"][0].UID, "u1");
+    assert_eq!(back["bucket/obj"][0].uid, "u1");
     // a huge element count over a few bytes must not allocate
-    assert!(localLockMap_UnmarshalMsg(&mut back, &cat(&[&[0x81], &s("k"), &[0xdd, 0xff, 0xff, 0xff, 0xff]])).is_err());
+    assert!(local_lock_map_unmarshal_msg(&mut back, &cat(&[&[0x81], &s("k"), &[0xdd, 0xff, 0xff, 0xff, 0xff]])).is_err());
 }
 
 #[test]
 fn walk_options_bytes_follow_the_go_body() {
-    let o = WalkOptions { Marker: "m".into(), LatestOnly: true, AskDisks: "strict".into(), VersionsSort: 1, Limit: 5, ..Default::default() };
-    let got = o.MarshalMsg(Vec::new()).unwrap();
+    let o = WalkOptions { marker: "m".into(), latest_only: true, ask_disks: "strict".into(), versions_sort: 1, limit: 5, ..Default::default() };
+    let got = o.marshal_msg(Vec::new()).unwrap();
     let want = cat(&[&[0x85], &s("Marker"), &s("m"), &s("LatestOnly"), &[0xc3], &s("AskDisks"), &s("strict"), &s("VersionsSort"), &[0x01], &s("Limit"), &[0x05]]);
     assert_eq!(got, want);
     let mut back = WalkOptions::default();
-    assert!(back.UnmarshalMsg(&got).unwrap().is_empty());
-    assert_eq!((back.Marker.as_str(), back.LatestOnly, back.AskDisks.as_str(), back.VersionsSort, back.Limit), ("m", true, "strict", 1, 5));
+    assert!(back.unmarshal_msg(&got).unwrap().is_empty());
+    assert_eq!((back.marker.as_str(), back.latest_only, back.ask_disks.as_str(), back.versions_sort, back.limit), ("m", true, "strict", 1, 5));
 }
 
 #[test]
 fn scalar_aliases() {
-    let b = BackendType_MarshalMsg(&2, Vec::new()).unwrap();
+    let b = backend_type_marshal_msg(&2, Vec::new()).unwrap();
     assert_eq!(b, vec![0x02]);
     let mut z: BackendType = 0;
-    assert!(BackendType_UnmarshalMsg(&mut z, &b).unwrap().is_empty());
+    assert!(backend_type_unmarshal_msg(&mut z, &b).unwrap().is_empty());
     assert_eq!(z, 2);
     // Go AppendInt writes a positive value with the signed markers
-    assert_eq!(BackendType_MarshalMsg(&300, Vec::new()).unwrap(), vec![0xd1, 0x01, 0x2c]);
-    assert_eq!(scanStatus_MarshalMsg(&3, Vec::new()).unwrap(), vec![0x03]);
-    assert_eq!(WalkVersionsSortOrder_MarshalMsg(&200, Vec::new()).unwrap(), vec![0xcc, 200]);
-    assert_eq!(RMetricName_MarshalMsg(&"Large".to_string(), Vec::new()).unwrap(), s("Large"));
+    assert_eq!(backend_type_marshal_msg(&300, Vec::new()).unwrap(), vec![0xd1, 0x01, 0x2c]);
+    assert_eq!(scan_status_marshal_msg(&3, Vec::new()).unwrap(), vec![0x03]);
+    assert_eq!(walk_versions_sort_order_marshal_msg(&200, Vec::new()).unwrap(), vec![0xcc, 200]);
+    assert_eq!(r_metric_name_marshal_msg(&"Large".to_string(), Vec::new()).unwrap(), s("Large"));
 }
 
 #[test]
 fn bucket_stats_inline_layout() {
     // BucketStats: the Go generator writes QueueStats (ReplicationQueueStats) inline as map{Nodes, Uptime}
     let st = BucketStats::default();
-    let got = st.MarshalMsg(Vec::new()).unwrap();
+    let got = st.marshal_msg(Vec::new()).unwrap();
     let want = cat(&[
         &[0x84],
         &s("Uptime"), &[0x00],
-        &s("ReplicationStats"), &BucketReplicationStats::default().MarshalMsg(Vec::new()).unwrap(),
+        &s("ReplicationStats"), &BucketReplicationStats::default().marshal_msg(Vec::new()).unwrap(),
         &s("QueueStats"), &[0x82], &s("Nodes"), &[0x90], &s("Uptime"), &[0x00],
-        &s("ProxyStats"), &ProxyMetric::default().MarshalMsg(Vec::new()).unwrap(),
+        &s("ProxyStats"), &ProxyMetric::default().marshal_msg(Vec::new()).unwrap(),
     ]);
     assert_eq!(got, want);
     // and it is what ReplicationQueueStats writes on its own
-    let q = ReplicationQueueStats::default().MarshalMsg(Vec::new()).unwrap();
+    let q = ReplicationQueueStats::default().marshal_msg(Vec::new()).unwrap();
     assert_eq!(q, cat(&[&[0x82], &s("Nodes"), &[0x90], &s("Uptime"), &[0x00]]));
 
     // BucketStatsMap: map of 2
     let mut m = BucketStatsMap::default();
-    m.Stats.insert("b1".into(), BucketStats::default());
-    let b = m.MarshalMsg(Vec::new()).unwrap();
+    m.stats.insert("b1".into(), BucketStats::default());
+    let b = m.marshal_msg(Vec::new()).unwrap();
     assert_eq!(b, cat(&[&[0x82], &s("Stats"), &[0x81], &s("b1"), &want, &s("Timestamp"), &zero_t()]));
     let mut back = BucketStatsMap::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!(back.Stats.len(), 1);
-    assert_eq!(back.MarshalMsg(Vec::new()).unwrap(), b);
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!(back.stats.len(), 1);
+    assert_eq!(back.marshal_msg(Vec::new()).unwrap(), b);
 }
 
 #[test]
 fn bucket_replication_stat_layout_and_roundtrip() {
     let mut st = BucketReplicationStat::default();
-    st.ReplicatedSize = 10;
-    st.ReplicaSize = 20;
-    st.ReplicatedCount = 3;
-    st.PendingCount = 7;
-    st.Failed.Totals.Count = 2.0;
-    st.Failed.ErrCounts.insert("AccessDenied".into(), 4);
-    let b = st.MarshalMsg(Vec::new()).unwrap();
+    st.replicated_size = 10;
+    st.replica_size = 20;
+    st.replicated_count = 3;
+    st.pending_count = 7;
+    st.failed.totals.count = 2.0;
+    st.failed.err_counts.insert("AccessDenied".into(), 4);
+    let b = st.marshal_msg(Vec::new()).unwrap();
     // map of 14, first key ReplicatedSize, Latency inlined as map{UploadHistogram}
     assert_eq!(&b[..1 + 15], &cat(&[&[0x8e], &s("ReplicatedSize")])[..]);
-    let hist = st.Latency.UploadHistogram.MarshalMsg(Vec::new()).unwrap();
+    let hist = st.latency.upload_histogram.marshal_msg(Vec::new()).unwrap();
     let needle = cat(&[&s("Latency"), &[0x81], &s("UploadHistogram"), &hist]);
     assert!(b.windows(needle.len()).any(|w| w == &needle[..]), "Latency map not inlined as in the Go body");
     let mut back = BucketReplicationStat::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!((back.ReplicatedSize, back.ReplicaSize, back.ReplicatedCount, back.PendingCount), (10, 20, 3, 7));
-    assert_eq!(back.Failed.ErrCounts["AccessDenied"], 4);
-    assert_eq!(back.Failed.Totals.Count, 2.0);
-    assert_eq!(back.MarshalMsg(Vec::new()).unwrap(), b);
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!((back.replicated_size, back.replica_size, back.replicated_count, back.pending_count), (10, 20, 3, 7));
+    assert_eq!(back.failed.err_counts["AccessDenied"], 4);
+    assert_eq!(back.failed.totals.count, 2.0);
+    assert_eq!(back.marshal_msg(Vec::new()).unwrap(), b);
 
     let mut rs = BucketReplicationStats::default();
-    rs.Stats.insert("arn:x".into(), st);
-    rs.ReplicaSize = 99;
-    let b = rs.MarshalMsg(Vec::new()).unwrap();
+    rs.stats.insert("arn:x".into(), st);
+    rs.replica_size = 99;
+    let b = rs.marshal_msg(Vec::new()).unwrap();
     assert_eq!(b[0], 0x8b);
     let mut back = BucketReplicationStats::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!(back.Stats["arn:x"].ReplicatedSize, 10);
-    assert_eq!(back.ReplicaSize, 99);
-    assert_eq!(back.MarshalMsg(Vec::new()).unwrap(), b);
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!(back.stats["arn:x"].replicated_size, 10);
+    assert_eq!(back.replica_size, 99);
+    assert_eq!(back.marshal_msg(Vec::new()).unwrap(), b);
     // a nil *BucketReplicationStat is dropped
     let nil_entry = cat(&[&[0x8b], &s("Stats"), &[0x81], &s("k"), &[0xc0]]);
     let mut z = BucketReplicationStats::default();
     // header says 11 entries, only 1 given: the decoder must fail cleanly, not panic
-    assert!(z.UnmarshalMsg(&nil_entry).is_err());
+    assert!(z.unmarshal_msg(&nil_entry).is_err());
 }
 
 /// newSRStats spawns the EWMA ticker task (needs a runtime): the codec test builds the struct itself
@@ -195,10 +195,10 @@ fn bare_sr_stats() -> SRStats {
     use std::sync::atomic::AtomicI64;
     use std::sync::Arc;
     SRStats {
-        ReplicaSize: Arc::new(AtomicI64::new(0)),
-        ReplicaCount: Arc::new(AtomicI64::new(0)),
-        M: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
-        movingAvgTicker: std::time::Duration::ZERO,
+        replica_size: Arc::new(AtomicI64::new(0)),
+        replica_count: Arc::new(AtomicI64::new(0)),
+        m: Arc::new(parking_lot::RwLock::new(std::collections::HashMap::new())),
+        moving_avg_ticker: std::time::Duration::ZERO,
         lock: Arc::new(parking_lot::RwLock::new(())),
     }
 }
@@ -207,105 +207,105 @@ fn bare_sr_stats() -> SRStats {
 fn site_replication_types() {
     use std::sync::atomic::Ordering;
     let mut m = SRMetric::default();
-    m.DeploymentID = "dep".into();
-    m.Endpoint = "http://x".into();
-    m.TotalDowntime = std::time::Duration::from_secs(3);
-    m.Online = true;
-    m.ReplicatedSize = 11;
-    m.Latency.Curr = std::time::Duration::from_millis(5);
-    let b = m.MarshalMsg(Vec::new()).unwrap();
+    m.deployment_id = "dep".into();
+    m.endpoint = "http://x".into();
+    m.total_downtime = std::time::Duration::from_secs(3);
+    m.online = true;
+    m.replicated_size = 11;
+    m.latency.curr = std::time::Duration::from_millis(5);
+    let b = m.marshal_msg(Vec::new()).unwrap();
     // map of 9: DeploymentID, Endpoint, TotalDowntime(int64 ns), LastOnline, Online, Latency, ...
     assert_eq!(&b[..1 + 13], &cat(&[&[0x89], &s("DeploymentID")])[..]);
     // 3_000_000_000 ns > i32::MAX: msgp AppendInt64 writes an int64 marker
     let want_dt64 = cat(&[&s("TotalDowntime"), &[0xd3, 0, 0, 0, 0, 0xb2, 0xd0, 0x5e, 0x00]]);
     assert!(b.windows(want_dt64.len()).any(|w| w == &want_dt64[..]), "TotalDowntime not an int64 duration");
     let mut back = SRMetric::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!((back.DeploymentID.as_str(), back.Online, back.ReplicatedSize), ("dep", true, 11));
-    assert_eq!(back.TotalDowntime, std::time::Duration::from_secs(3));
-    assert_eq!(back.Latency.Curr, std::time::Duration::from_millis(5));
-    assert_eq!(back.MarshalMsg(Vec::new()).unwrap(), b);
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!((back.deployment_id.as_str(), back.online, back.replicated_size), ("dep", true, 11));
+    assert_eq!(back.total_downtime, std::time::Duration::from_secs(3));
+    assert_eq!(back.latency.curr, std::time::Duration::from_millis(5));
+    assert_eq!(back.marshal_msg(Vec::new()).unwrap(), b);
 
     let mut sum = SRMetricsSummary::default();
-    sum.ReplicaCount = 4;
-    sum.Metrics.insert("dep".into(), m);
-    let b = sum.MarshalMsg(Vec::new()).unwrap();
+    sum.replica_count = 4;
+    sum.metrics.insert("dep".into(), m);
+    let b = sum.marshal_msg(Vec::new()).unwrap();
     assert_eq!(&b[..1 + 14], &cat(&[&[0x87], &s("ActiveWorkers")])[..]);
     let mut back = SRMetricsSummary::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!(back.ReplicaCount, 4);
-    assert_eq!(back.Metrics["dep"].Endpoint, "http://x");
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!(back.replica_count, 4);
+    assert_eq!(back.metrics["dep"].endpoint, "http://x");
 
     let st = bare_sr_stats();
-    st.ReplicaSize.store(8, Ordering::SeqCst);
-    st.ReplicaCount.store(2, Ordering::SeqCst);
-    st.M.write().insert("dep".into(), SRStatus::default());
-    let b = st.MarshalMsg(Vec::new()).unwrap();
+    st.replica_size.store(8, Ordering::SeqCst);
+    st.replica_count.store(2, Ordering::SeqCst);
+    st.m.write().insert("dep".into(), SRStatus::default());
+    let b = st.marshal_msg(Vec::new()).unwrap();
     assert_eq!(&b[..1 + 12], &cat(&[&[0x83], &s("ReplicaSize")])[..]);
     let mut back = bare_sr_stats();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!(back.ReplicaSize.load(Ordering::SeqCst), 8);
-    assert_eq!(back.ReplicaCount.load(Ordering::SeqCst), 2);
-    assert!(back.M.read().contains_key("dep"));
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!(back.replica_size.load(Ordering::SeqCst), 8);
+    assert_eq!(back.replica_count.load(Ordering::SeqCst), 2);
+    assert!(back.m.read().contains_key("dep"));
 }
 
 #[test]
 fn metrics_v2_types() {
-    let d = MetricDescription { Namespace: "minio".into(), Subsystem: "s3".into(), Name: "requests".into(), Help: "h".into(), Type: "counterMetric".into() };
-    let b = d.MarshalMsg(Vec::new()).unwrap();
+    let d = MetricDescription { namespace: "minio".into(), subsystem: "s3".into(), name: "requests".into(), help: "h".into(), type_: "counterMetric".into() };
+    let b = d.marshal_msg(Vec::new()).unwrap();
     assert_eq!(b, cat(&[&[0x85], &s("Namespace"), &s("minio"), &s("Subsystem"), &s("s3"), &s("Name"), &s("requests"), &s("Help"), &s("h"), &s("Type"), &s("counterMetric")]));
     let mut back = MetricDescription::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
     assert_eq!(back, d);
 
     let mut v = MetricV2::default();
-    v.Description = d;
-    v.Value = 1.5;
-    v.StaticLabels.insert("a".into(), "b".into());
-    v.Histogram.insert("le1".into(), 7);
-    let b = v.MarshalMsg(Vec::new()).unwrap();
+    v.description = d;
+    v.value = 1.5;
+    v.static_labels.insert("a".into(), "b".into());
+    v.histogram.insert("le1".into(), 7);
+    let b = v.marshal_msg(Vec::new()).unwrap();
     assert_eq!(&b[..1 + 12], &cat(&[&[0x86], &s("Description")])[..]);
     let mut back = MetricV2::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!((back.Value, back.StaticLabels["a"].as_str(), back.Histogram["le1"]), (1.5, "b", 7));
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!((back.value, back.static_labels["a"].as_str(), back.histogram["le1"]), (1.5, "b", 7));
 
-    let g = MetricsGroupV2 { cacheInterval: std::time::Duration::from_secs(1), metricsGroupOpts: MetricsGroupOpts { dependGlobalObjectAPI: true, bucketOnly: true, ..Default::default() }, ..Default::default() };
-    let b = g.MarshalMsg(Vec::new()).unwrap();
+    let g = MetricsGroupV2 { cache_interval: std::time::Duration::from_secs(1), metrics_group_opts: MetricsGroupOpts { depend_global_object_api: true, bucket_only: true, ..Default::default() }, ..Default::default() };
+    let b = g.marshal_msg(Vec::new()).unwrap();
     assert_eq!(&b[..1 + 14], &cat(&[&[0x82], &s("cacheInterval")])[..]);
     let mut back = MetricsGroupV2::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!(back.cacheInterval, std::time::Duration::from_secs(1));
-    assert!(back.metricsGroupOpts.dependGlobalObjectAPI && back.metricsGroupOpts.bucketOnly && !back.metricsGroupOpts.dependGlobalKMS);
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!(back.cache_interval, std::time::Duration::from_secs(1));
+    assert!(back.metrics_group_opts.depend_global_object_api && back.metrics_group_opts.bucket_only && !back.metrics_group_opts.depend_global_kms);
 
     let mut n: MetricName = "x".into();
-    let b = MetricName_MarshalMsg(&n, Vec::new()).unwrap();
+    let b = metric_name_marshal_msg(&n, Vec::new()).unwrap();
     assert_eq!(b, s("x"));
-    assert!(MetricName_UnmarshalMsg(&mut n, &s("hello")).unwrap().is_empty());
+    assert!(metric_name_unmarshal_msg(&mut n, &s("hello")).unwrap().is_empty());
     assert_eq!(n, "hello");
 }
 
 #[test]
 fn tier_config_mgr_uses_the_go_key() {
-    let mgr = NewTierConfigMgr(own_state());
+    let mgr = new_tier_config_mgr(own_state());
     let mut tc = s3lite_admin_types::TierConfig::default();
-    tc.Version = "v1".into();
-    tc.Type = s3lite_admin_types::TierType(1);
-    tc.Name = "WARM".into();
-    tc.S3 = Some(s3lite_admin_types::TierS3 { Name: "WARM".into(), Endpoint: "https://s3.example".into(), Bucket: "b".into(), Prefix: "p".into(), ..Default::default() });
-    mgr.Tiers.write().insert("WARM".into(), tc);
-    let b = mgr.MarshalMsg(Vec::new()).unwrap();
+    tc.version = "v1".into();
+    tc.type_ = s3lite_admin_types::TierType(1);
+    tc.name = "WARM".into();
+    tc.s3 = Some(s3lite_admin_types::TierS3 { name: "WARM".into(), endpoint: "https://s3.example".into(), bucket: "b".into(), prefix: "p".into(), ..Default::default() });
+    mgr.tiers.write().insert("WARM".into(), tc);
+    let b = mgr.marshal_msg(Vec::new()).unwrap();
     // map of 1, key "Tiers" (the previous stand-in wrote the json spelling "tiers")
     assert_eq!(&b[..7], &cat(&[&[0x81], &s("Tiers")])[..]);
-    let other = NewTierConfigMgr(own_state());
-    assert!(other.UnmarshalMsg(&b).unwrap().is_empty());
-    let tiers = other.Tiers.read();
+    let other = new_tier_config_mgr(own_state());
+    assert!(other.unmarshal_msg(&b).unwrap().is_empty());
+    let tiers = other.tiers.read();
     let got = &tiers["WARM"];
-    assert_eq!((got.Version.as_str(), got.Name.as_str(), got.Type.0), ("v1", "WARM", 1));
-    assert_eq!(got.S3.as_ref().unwrap().Endpoint, "https://s3.example");
-    assert!(got.Azure.is_none() && got.GCS.is_none() && got.Srv.is_none());
+    assert_eq!((got.version.as_str(), got.name.as_str(), got.type_.0), ("v1", "WARM", 1));
+    assert_eq!(got.s3.as_ref().unwrap().endpoint, "https://s3.example");
+    assert!(got.azure.is_none() && got.gcs.is_none() && got.srv.is_none());
     drop(tiers);
     // re-encoding the decoded manager is stable
-    assert_eq!(other.MarshalMsg(Vec::new()).unwrap(), b);
+    assert_eq!(other.marshal_msg(Vec::new()).unwrap(), b);
 
     // A Go writer that spells every key (no omitempty), including nil pointers, decodes the same
     let full = cat(&[
@@ -314,36 +314,36 @@ fn tier_config_mgr_uses_the_go_key() {
         &s("S3"), &[0xc0], &s("Azure"), &[0x82], &s("Name"), &s("COLD"), &s("Bucket"), &s("c"),
         &s("GCS"), &[0xc0], &s("MinIO"), &[0xc0],
     ]);
-    let m = NewTierConfigMgr(own_state());
-    assert!(m.UnmarshalMsg(&full).unwrap().is_empty());
-    let tiers = m.Tiers.read();
-    assert_eq!(tiers["COLD"].Type.0, 2);
-    assert!(tiers["COLD"].S3.is_none());
-    assert_eq!(tiers["COLD"].Azure.as_ref().unwrap().Bucket, "c");
+    let m = new_tier_config_mgr(own_state());
+    assert!(m.unmarshal_msg(&full).unwrap().is_empty());
+    let tiers = m.tiers.read();
+    assert_eq!(tiers["COLD"].type_.0, 2);
+    assert!(tiers["COLD"].s3.is_none());
+    assert_eq!(tiers["COLD"].azure.as_ref().unwrap().bucket, "c");
     drop(tiers);
     // truncated and hostile input: an error, never a panic
     for cut in 0..b.len() {
-        let _ = NewTierConfigMgr(own_state()).UnmarshalMsg(&b[..cut]);
+        let _ = new_tier_config_mgr(own_state()).unmarshal_msg(&b[..cut]);
     }
-    assert!(NewTierConfigMgr(own_state()).UnmarshalMsg(&cat(&[&[0x81], &s("Tiers"), &[0xdf, 0xff, 0xff, 0xff, 0xff]])).is_err());
+    assert!(new_tier_config_mgr(own_state()).unmarshal_msg(&cat(&[&[0x81], &s("Tiers"), &[0xdf, 0xff, 0xff, 0xff, 0xff]])).is_err());
 }
 
 #[test]
 fn legacy_usage_cache_entries_are_tuples() {
     // dataUsageEntryV2: array(4) {Size int64, Objects uint64, ObjSizes [dataUsageBucketLen]uint64, Children array of str}
     let mut b = vec![0x94, 0x0a, 0x03];
-    let n = sizeHistogram::default().0.len();
+    let n = SizeHistogram::default().0.len();
     b.push(0xdc);
     b.extend_from_slice(&(n as u16).to_be_bytes());
     b.extend(std::iter::repeat_n(0u8, n));
     b.extend_from_slice(&[0x91]);
     b.extend_from_slice(&s("child"));
-    let mut e = dataUsageEntryV2::default();
-    assert!(e.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!((e.Size, e.Objects), (10, 3));
-    assert!(e.Children.contains("child"));
+    let mut e = DataUsageEntryV2::default();
+    assert!(e.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!((e.size, e.objects), (10, 3));
+    assert!(e.children.contains("child"));
     // the same bytes as a V4 entry (Children first) are a type error, not a panic
-    assert!(dataUsageEntryV4::default().UnmarshalMsg(&b).is_err());
+    assert!(DataUsageEntryV4::default().unmarshal_msg(&b).is_err());
 }
 
 // ---- byte-safe strings ----
@@ -373,44 +373,44 @@ fn go_string_bytes_roundtrip_for_any_bytes() {
         if i % 7 == 0 {
             v.extend_from_slice("héllo €".as_bytes());
         }
-        let st = msgp::GoStringFromBytes(&v);
-        assert_eq!(&msgp::GoStringToBytes(&st)[..], &v[..], "round trip of {v:02x?}");
+        let st = msgp::go_string_from_bytes(&v);
+        assert_eq!(&msgp::go_string_to_bytes(&st)[..], &v[..], "round trip of {v:02x?}");
         // and through the msgp string encoding
-        let enc = msgp::AppendStringFromBytes(Vec::new(), &v);
-        let (dec, rest) = msgp::ReadStringBytes(&enc).unwrap();
+        let enc = msgp::append_string_from_bytes(Vec::new(), &v);
+        let (dec, rest) = msgp::read_string_bytes(&enc).unwrap();
         assert!(rest.is_empty());
         assert_eq!(dec, st);
-        assert_eq!(msgp::AppendString(Vec::new(), &dec), enc, "re-encoded bytes differ for {v:02x?}");
+        assert_eq!(msgp::append_string(Vec::new(), &dec), enc, "re-encoded bytes differ for {v:02x?}");
     }
     // valid UTF-8 without the marker is untouched
-    assert_eq!(msgp::GoStringFromBytes("plain é€".as_bytes()), "plain é€");
+    assert_eq!(msgp::go_string_from_bytes("plain é€".as_bytes()), "plain é€");
 }
 
 #[test]
 fn non_utf8_user_metadata_survives_xl_meta() {
     // xl.meta written by Go with a MetaUser value that is not UTF-8 (a Go string holds any bytes)
     let raw: &[u8] = &[b'a', 0xff, 0xfe, b'z', 0xc3];
-    let mut o = xlMetaV2Object::default();
-    o.MetaUser.insert("x-amz-meta-bin".to_string(), msgp::GoStringFromBytes(raw));
-    let mut v = xlMetaV2Version::default();
-    v.Type = ObjectType;
-    v.ObjectV2 = Some(Box::new(o));
-    let b = v.MarshalMsg(Vec::new()).unwrap();
+    let mut o = XlMetaV2Object::default();
+    o.meta_user.insert("x-amz-meta-bin".to_string(), msgp::go_string_from_bytes(raw));
+    let mut v = XlMetaV2Version::default();
+    v.type_ = OBJECT_TYPE;
+    v.object_v2 = Some(Box::new(o));
+    let b = v.marshal_msg(Vec::new()).unwrap();
     // the bytes of the value are on the wire untouched: str(5) a ff fe z c3
     let needle = [0xa5, b'a', 0xff, 0xfe, b'z', 0xc3];
     assert!(b.windows(needle.len()).any(|w| w == needle), "the raw bytes are not on the wire");
-    let mut back = xlMetaV2Version::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!(back.MarshalMsg(Vec::new()).unwrap(), b);
-    let fi = back.ToFileInfo("bucket", "obj", true);
+    let mut back = XlMetaV2Version::default();
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!(back.marshal_msg(Vec::new()).unwrap(), b);
+    let fi = back.to_file_info("bucket", "obj", true);
     if let Ok(fi) = fi {
-        assert_eq!(&msgp::GoStringToBytes(&fi.Metadata["x-amz-meta-bin"])[..], raw);
+        assert_eq!(&msgp::go_string_to_bytes(&fi.metadata["x-amz-meta-bin"])[..], raw);
     }
     // the signature hashes the Go bytes, not the escaped spelling
     let h1 = back.header();
-    let mut other = xlMetaV2Version::default();
-    other.UnmarshalMsg(&b).unwrap();
-    assert_eq!(other.header().Signature, h1.Signature);
+    let mut other = XlMetaV2Version::default();
+    other.unmarshal_msg(&b).unwrap();
+    assert_eq!(other.header().signature, h1.signature);
 }
 
 // ---- Go zero time in JSON and in formatted text ----
@@ -434,8 +434,8 @@ fn unset_time_reads_like_go_zero_time() {
     let w = GoTimeField { t: chrono::Utc.timestamp_opt(1_700_000_000, 0).unwrap().into() };
     assert_eq!(serde_json::to_string(&w).unwrap(), r#"{"t":"2023-11-14T22:13:20Z"}"#);
     // only year 1 is zero: the unix epoch (Go's timeSentinel) and the 1970 sentinel of xl.meta v0 are real times
-    assert!(msgp::timeIsGoZero(&Timestamp::default()));
-    assert!(msgp::timeIsGoZero(&msgp::goZeroTime()));
-    assert!(!msgp::timeIsGoZero(&Timestamp::epoch()));
-    assert!(!msgp::timeIsGoZero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
+    assert!(msgp::time_is_go_zero(&Timestamp::default()));
+    assert!(msgp::time_is_go_zero(&msgp::go_zero_time()));
+    assert!(!msgp::time_is_go_zero(&Timestamp::epoch()));
+    assert!(!msgp::time_is_go_zero(&chrono::Utc.timestamp_opt(0, 1).unwrap().into()));
 }

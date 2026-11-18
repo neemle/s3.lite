@@ -6,7 +6,7 @@ use std::time::Duration;
 fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {
     let mut k = base.clone();
     for (key, v) in pairs {
-        k.Set(key, v);
+        k.set(key, v);
     }
     k
 }
@@ -14,55 +14,55 @@ fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {
 // ---- compress ----
 
 fn compress_with(pairs: &[(&str, &str)]) -> anyhow::Result<compress::Config> {
-    compress::LookupConfig(&with(&compress::DefaultKVS, pairs))
+    compress::lookup_config(&with(&compress::DEFAULT_KVS, pairs))
 }
 
 #[test]
 fn compress_disabled_by_default() {
     let _e = clean();
-    let c = compress::LookupConfig(&compress::DefaultKVS).unwrap();
-    assert!(!c.Enabled && !c.AllowEncrypted);
-    assert!(c.Extensions.is_empty() && c.MimeTypes.is_empty(), "lists are only read when enabled");
+    let c = compress::lookup_config(&compress::DEFAULT_KVS).unwrap();
+    assert!(!c.enabled && !c.allow_encrypted);
+    assert!(c.extensions.is_empty() && c.mime_types.is_empty(), "lists are only read when enabled");
     // an empty KVS has no enable value: tolerated as disabled
-    assert!(!compress::LookupConfig(&KVS::default()).unwrap().Enabled);
+    assert!(!compress::lookup_config(&KVS::default()).unwrap().enabled);
 }
 
 #[test]
 fn compress_enabled_with_lists_from_the_kvs() {
     let _e = clean();
     let c = compress_with(&[("enable", "on"), ("extensions", ".txt,.csv"), ("mime_types", "text/*,application/json")]).unwrap();
-    assert!(c.Enabled && !c.AllowEncrypted);
-    assert_eq!(c.Extensions, vec![".txt", ".csv"]);
-    assert_eq!(c.MimeTypes, vec!["text/*", "application/json"]);
+    assert!(c.enabled && !c.allow_encrypted);
+    assert_eq!(c.extensions, vec![".txt", ".csv"]);
+    assert_eq!(c.mime_types, vec!["text/*", "application/json"]);
     let c = compress_with(&[("enable", "on"), ("allow_encryption", "on")]).unwrap();
-    assert!(c.AllowEncrypted);
-    assert_eq!(c.Extensions, compress::DefaultExtensions.split(',').collect::<Vec<_>>());
+    assert!(c.allow_encrypted);
+    assert_eq!(c.extensions, compress::DEFAULT_EXTENSIONS.split(',').collect::<Vec<_>>());
 }
 
 #[test]
 fn compress_env_names_current_and_legacy() {
     let _e = env_with(&[("S3LITE_COMPRESSION_ENABLE", "on"), ("S3LITE_COMPRESSION_ALLOW_ENCRYPTION", "on"), ("S3LITE_COMPRESSION_EXTENSIONS", ".a"), ("S3LITE_COMPRESSION_MIME_TYPES", "x/y")]);
-    let c = compress::LookupConfig(&compress::DefaultKVS).unwrap();
-    assert!(c.Enabled && c.AllowEncrypted);
-    assert_eq!((c.Extensions, c.MimeTypes), (vec![".a".to_string()], vec!["x/y".to_string()]));
+    let c = compress::lookup_config(&compress::DEFAULT_KVS).unwrap();
+    assert!(c.enabled && c.allow_encrypted);
+    assert_eq!((c.extensions, c.mime_types), (vec![".a".to_string()], vec!["x/y".to_string()]));
     drop(_e);
     let _e = env_with(&[("S3LITE_COMPRESS_ENABLE", "on"), ("S3LITE_COMPRESS_ALLOW_ENCRYPTION", "on"), ("S3LITE_COMPRESS_MIME_TYPES", "m/one")]);
-    let c = compress::LookupConfig(&compress::DefaultKVS).unwrap();
-    assert!(c.Enabled && c.AllowEncrypted);
-    assert_eq!(c.MimeTypes, vec!["m/one"]);
+    let c = compress::lookup_config(&compress::DEFAULT_KVS).unwrap();
+    assert!(c.enabled && c.allow_encrypted);
+    assert_eq!(c.mime_types, vec!["m/one"]);
     drop(_e);
     let _e = env_with(&[("S3LITE_COMPRESS", "on"), ("S3LITE_COMPRESS_MIMETYPES", "m/two")]);
-    let c = compress::LookupConfig(&compress::DefaultKVS).unwrap();
-    assert!(c.Enabled);
-    assert_eq!(c.MimeTypes, vec!["m/two"]);
+    let c = compress::lookup_config(&compress::DEFAULT_KVS).unwrap();
+    assert!(c.enabled);
+    assert_eq!(c.mime_types, vec!["m/two"]);
 }
 
 #[test]
 fn compress_legacy_extensions_env_is_honoured() {
     // S3LITE_COMPRESS_EXTENSIONS used to be parsed from the wrong variable and always failed
     let _e = env_with(&[("S3LITE_COMPRESS_ENABLE", "on"), ("S3LITE_COMPRESS_EXTENSIONS", ".legacy,.old")]);
-    let c = compress::LookupConfig(&compress::DefaultKVS).unwrap();
-    assert_eq!(c.Extensions, vec![".legacy", ".old"]);
+    let c = compress::lookup_config(&compress::DEFAULT_KVS).unwrap();
+    assert_eq!(c.extensions, vec![".legacy", ".old"]);
 }
 
 #[test]
@@ -87,22 +87,22 @@ fn compress_rejects_bad_lists_and_flags() {
         ("S3LITE_COMPRESS_MIME_TYPES", "S3LITE_COMPRESS_MIME_TYPES"),
     ] {
         let _e = env_with(&[("S3LITE_COMPRESS_ENABLE", "on"), (var, "/")]);
-        let err = compress::LookupConfig(&compress::DefaultKVS).unwrap_err().to_string();
+        let err = compress::lookup_config(&compress::DEFAULT_KVS).unwrap_err().to_string();
         assert!(err.contains(want), "{var}: {err}");
     }
 }
 
 #[test]
 fn compress_include_parser_and_migration() {
-    assert_eq!(compress::parseCompressIncludes("a,b").unwrap(), vec!["a", "b"]);
-    assert!(compress::parseCompressIncludes("a,").is_err());
+    assert_eq!(compress::parse_compress_includes("a,b").unwrap(), vec!["a", "b"]);
+    assert!(compress::parse_compress_includes("a,").is_err());
     let mut c = config::Config::default();
-    compress::SetCompressionConfig(&mut c, compress::Config::default());
+    compress::set_compression_config(&mut c, compress::Config::default());
     assert!(c.is_empty(), "disabled settings are not migrated");
-    compress::SetCompressionConfig(&mut c, compress::Config { Enabled: true, Extensions: vec![".a".into(), ".b".into()], MimeTypes: vec!["x/*".into()], ..Default::default() });
+    compress::set_compression_config(&mut c, compress::Config { enabled: true, extensions: vec![".a".into(), ".b".into()], mime_types: vec!["x/*".into()], ..Default::default() });
     let k = c.kv("compression", "_");
-    assert_eq!((k.Get("enable").as_str(), k.Get("extensions").as_str(), k.Get("mime_types").as_str()), ("on", ".a,.b", "x/*"));
-    assert!(compress::Help.Lookup("extensions").1);
+    assert_eq!((k.get_value("enable").as_str(), k.get_value("extensions").as_str(), k.get_value("mime_types").as_str()), ("on", ".a,.b", "x/*"));
+    assert!(compress::HELP.lookup("extensions").1);
     let json = serde_json::to_value(compress::Config::default()).unwrap();
     assert_eq!(json["enabled"], false);
 }
@@ -112,64 +112,64 @@ fn compress_include_parser_and_migration() {
 #[test]
 fn drive_timeouts() {
     let _e = clean();
-    let c = drive::LookupConfig(&drive::DefaultKVS).unwrap();
-    assert_eq!(c.GetMaxTimeout(), Duration::from_secs(30));
-    let c = drive::LookupConfig(&with(&drive::DefaultKVS, &[("max_timeout", "45s")])).unwrap();
-    assert_eq!(c.GetOPTimeout(), Duration::from_secs(45));
+    let c = drive::lookup_config(&drive::DEFAULT_KVS).unwrap();
+    assert_eq!(c.get_max_timeout(), Duration::from_secs(30));
+    let c = drive::lookup_config(&with(&drive::DEFAULT_KVS, &[("max_timeout", "45s")])).unwrap();
+    assert_eq!(c.get_op_timeout(), Duration::from_secs(45));
     // unparsable or sub-second values fall back to 30s
     for v in ["x", "100ms"] {
-        let c = drive::LookupConfig(&with(&drive::DefaultKVS, &[("max_timeout", v)])).unwrap();
-        assert_eq!(c.MaxTimeout, Duration::from_secs(30), "{v}");
+        let c = drive::lookup_config(&with(&drive::DEFAULT_KVS, &[("max_timeout", v)])).unwrap();
+        assert_eq!(c.max_timeout, Duration::from_secs(30), "{v}");
     }
-    let c = drive::LookupConfig(&with(&drive::DefaultKVS, &[("max_timeout", "")])).unwrap();
-    assert_eq!(c.MaxTimeout, Duration::from_secs(30));
-    assert!(drive::LookupConfig(&with(&drive::DefaultKVS, &[("bogus", "1")])).is_err());
-    assert!(drive::HelpDrive.Lookup("max_timeout").1);
+    let c = drive::lookup_config(&with(&drive::DEFAULT_KVS, &[("max_timeout", "")])).unwrap();
+    assert_eq!(c.max_timeout, Duration::from_secs(30));
+    assert!(drive::lookup_config(&with(&drive::DEFAULT_KVS, &[("bogus", "1")])).is_err());
+    assert!(drive::HELP_DRIVE.lookup("max_timeout").1);
 }
 
 #[test]
 fn drive_env_names_and_get_max_timeout() {
     let _e = env_with(&[("S3LITE_DRIVE_MAX_TIMEOUT", "50s")]);
-    assert_eq!(drive::LookupConfig(&drive::DefaultKVS).unwrap().MaxTimeout, Duration::from_secs(50));
+    assert_eq!(drive::lookup_config(&drive::DEFAULT_KVS).unwrap().max_timeout, Duration::from_secs(50));
     drop(_e);
     let _e = env_with(&[("_S3LITE_DRIVE_MAX_TIMEOUT", "70s")]);
-    assert_eq!(drive::LookupConfig(&drive::DefaultKVS).unwrap().MaxTimeout, Duration::from_secs(70));
-    assert_eq!(drive::getMaxTimeout(Duration::from_millis(500)), Duration::from_secs(70), "small values use the legacy env default");
-    assert_eq!(drive::getMaxTimeout(Duration::from_secs(5)), Duration::from_secs(5));
+    assert_eq!(drive::lookup_config(&drive::DEFAULT_KVS).unwrap().max_timeout, Duration::from_secs(70));
+    assert_eq!(drive::get_max_timeout(Duration::from_millis(500)), Duration::from_secs(70), "small values use the legacy env default");
+    assert_eq!(drive::get_max_timeout(Duration::from_secs(5)), Duration::from_secs(5));
     drop(_e);
     let _e = env_with(&[("_S3LITE_DISK_MAX_TIMEOUT", "80s")]);
-    assert_eq!(drive::getMaxTimeout(Duration::ZERO), Duration::from_secs(80));
+    assert_eq!(drive::get_max_timeout(Duration::ZERO), Duration::from_secs(80));
     drop(_e);
     let _e = env_with(&[("_S3LITE_DISK_MAX_TIMEOUT", "nonsense")]);
-    assert_eq!(drive::getMaxTimeout(Duration::ZERO), Duration::from_secs(30));
+    assert_eq!(drive::get_max_timeout(Duration::ZERO), Duration::from_secs(30));
     drop(_e);
     let _e = clean();
-    assert_eq!(drive::getMaxTimeout(Duration::ZERO), Duration::from_secs(30));
+    assert_eq!(drive::get_max_timeout(Duration::ZERO), Duration::from_secs(30));
     let mut c = drive::Config::default();
-    c.Update(drive::Config { MaxTimeout: Duration::from_secs(9) }).unwrap();
-    assert_eq!(c.GetMaxTimeout(), Duration::from_secs(9));
+    c.update(drive::Config { max_timeout: Duration::from_secs(9) }).unwrap();
+    assert_eq!(c.get_max_timeout(), Duration::from_secs(9));
     assert!(serde_json::to_value(&c).unwrap()["maxTimeout"].is_object());
 }
 
 // ---- heal ----
 
 fn heal_with(pairs: &[(&str, &str)]) -> anyhow::Result<heal::Config> {
-    heal::LookupConfig(&with(&heal::DefaultKVS, pairs))
+    heal::lookup_config(&with(&heal::DEFAULT_KVS, pairs))
 }
 
 #[test]
 fn heal_defaults_and_values() {
     let _e = clean();
-    let c = heal::LookupConfig(&heal::DefaultKVS).unwrap();
-    assert_eq!((c.Bitrot.as_str(), c.IOCount, c.DriveWorkers), ("off", 100, -1));
-    assert_eq!(c.Sleep, Duration::from_millis(250));
+    let c = heal::lookup_config(&heal::DEFAULT_KVS).unwrap();
+    assert_eq!((c.bitrot.as_str(), c.io_count, c.drive_workers), ("off", 100, -1));
+    assert_eq!(c.sleep, Duration::from_millis(250));
     let c = heal_with(&[("bitrotscan", "on"), ("max_sleep", "1s"), ("max_io", "7"), ("drive_workers", "4")]).unwrap();
-    assert_eq!((c.Bitrot.as_str(), c.IOCount, c.DriveWorkers, c.Sleep), ("on", 7, 4, Duration::from_secs(1)));
-    assert_eq!(heal_with(&[("max_sleep", "-1s")]).unwrap().Sleep, Duration::ZERO, "a negative sleep is no sleep");
+    assert_eq!((c.bitrot.as_str(), c.io_count, c.drive_workers, c.sleep), ("on", 7, 4, Duration::from_secs(1)));
+    assert_eq!(heal_with(&[("max_sleep", "-1s")]).unwrap().sleep, Duration::ZERO, "a negative sleep is no sleep");
     drop(_e);
     let _e = env_with(&[("S3LITE_HEAL_BITROTSCAN", "6m"), ("S3LITE_HEAL_MAX_SLEEP", "2s"), ("S3LITE_HEAL_MAX_IO", "9"), ("S3LITE_HEAL_DRIVE_WORKERS", "2")]);
-    let c = heal::LookupConfig(&heal::DefaultKVS).unwrap();
-    assert_eq!((c.Bitrot.as_str(), c.IOCount, c.DriveWorkers, c.Sleep), ("6m", 9, 2, Duration::from_secs(2)));
+    let c = heal::lookup_config(&heal::DEFAULT_KVS).unwrap();
+    assert_eq!((c.bitrot.as_str(), c.io_count, c.drive_workers, c.sleep), ("6m", 9, 2, Duration::from_secs(2)));
 }
 
 #[test]
@@ -191,26 +191,26 @@ fn heal_rejects_invalid_values() {
 
 #[test]
 fn heal_bitrot_cycle_parser() {
-    assert_eq!(heal::parseBitrotConfig("on").unwrap(), 0);
-    assert_eq!(heal::parseBitrotConfig("off").unwrap(), -1);
-    assert_eq!(heal::parseBitrotConfig("2m").unwrap(), 2 * 30 * 24 * 3600 * 1_000_000_000);
-    assert_eq!(heal::parseBitrotConfig("x").unwrap_err().to_string(), "unknown format");
-    assert!(heal::parseBitrotConfig("xm").is_err());
-    assert!(heal::parseBitrotConfig("0m").is_err());
+    assert_eq!(heal::parse_bitrot_config("on").unwrap(), 0);
+    assert_eq!(heal::parse_bitrot_config("off").unwrap(), -1);
+    assert_eq!(heal::parse_bitrot_config("2m").unwrap(), 2 * 30 * 24 * 3600 * 1_000_000_000);
+    assert_eq!(heal::parse_bitrot_config("x").unwrap_err().to_string(), "unknown format");
+    assert!(heal::parse_bitrot_config("xm").is_err());
+    assert!(heal::parse_bitrot_config("0m").is_err());
 }
 
 #[test]
 fn heal_update_caches_the_cycle() {
     let mut c = heal::Config::default();
-    c.Update(heal::Config { Bitrot: "3m".into(), IOCount: 5, Sleep: Duration::from_secs(1), DriveWorkers: 6, ..Default::default() });
-    assert_eq!(c.BitrotScanCycle(), 3 * 30 * 24 * 3600 * 1_000_000_000);
-    assert_eq!(c.GetWorkers(), 6);
-    assert_eq!(c.Clone(), (5, Duration::from_secs(1), "3m".to_string()));
-    c.Update(heal::Config { Bitrot: "garbage".into(), ..Default::default() });
-    assert_eq!(c.BitrotScanCycle(), -1, "an invalid value disables bitrot scans");
-    c.Update(heal::Config { Bitrot: "on".into(), ..Default::default() });
-    assert_eq!(c.BitrotScanCycle(), 0);
-    assert!(heal::Help.Lookup("bitrotscan").1);
+    c.update(heal::Config { bitrot: "3m".into(), io_count: 5, sleep: Duration::from_secs(1), drive_workers: 6, ..Default::default() });
+    assert_eq!(c.bitrot_scan_cycle(), 3 * 30 * 24 * 3600 * 1_000_000_000);
+    assert_eq!(c.get_workers(), 6);
+    assert_eq!(c.duplicate(), (5, Duration::from_secs(1), "3m".to_string()));
+    c.update(heal::Config { bitrot: "garbage".into(), ..Default::default() });
+    assert_eq!(c.bitrot_scan_cycle(), -1, "an invalid value disables bitrot scans");
+    c.update(heal::Config { bitrot: "on".into(), ..Default::default() });
+    assert_eq!(c.bitrot_scan_cycle(), 0);
+    assert!(heal::HELP.lookup("bitrotscan").1);
     assert_eq!(serde_json::to_value(&c).unwrap()["bitrotscan"], "on");
 }
 
@@ -219,34 +219,34 @@ fn heal_update_caches_the_cycle() {
 #[test]
 fn ilm_defaults_overrides_and_errors() {
     let _e = clean();
-    let (c, r) = ilm::LookupConfig(&ilm::DefaultKVS);
+    let (c, r) = ilm::lookup_config(&ilm::DEFAULT_KVS);
     r.unwrap();
-    assert_eq!((c.TransitionWorkers, c.ExpirationWorkers), (100, 100));
-    let (c, r) = ilm::LookupConfig(&with(&ilm::DefaultKVS, &[("transition_workers", "5"), ("expiration_workers", "6")]));
+    assert_eq!((c.transition_workers, c.expiration_workers), (100, 100));
+    let (c, r) = ilm::lookup_config(&with(&ilm::DEFAULT_KVS, &[("transition_workers", "5"), ("expiration_workers", "6")]));
     r.unwrap();
-    assert_eq!((c.TransitionWorkers, c.ExpirationWorkers), (5, 6));
-    let (_, r) = ilm::LookupConfig(&with(&ilm::DefaultKVS, &[("transition_workers", "x")]));
+    assert_eq!((c.transition_workers, c.expiration_workers), (5, 6));
+    let (_, r) = ilm::lookup_config(&with(&ilm::DEFAULT_KVS, &[("transition_workers", "x")]));
     assert!(r.is_err());
-    let (_, r) = ilm::LookupConfig(&with(&ilm::DefaultKVS, &[("expiration_workers", "x")]));
+    let (_, r) = ilm::lookup_config(&with(&ilm::DEFAULT_KVS, &[("expiration_workers", "x")]));
     assert!(r.is_err());
-    let (c, r) = ilm::LookupConfig(&with(&ilm::DefaultKVS, &[("bogus", "x")]));
+    let (c, r) = ilm::lookup_config(&with(&ilm::DEFAULT_KVS, &[("bogus", "x")]));
     assert!(r.is_err());
-    assert_eq!(c.TransitionWorkers, 100, "the defaults come back with the error");
+    assert_eq!(c.transition_workers, 100, "the defaults come back with the error");
     // the retired access-tier keys are accepted
-    let (_, r) = ilm::LookupConfig(&with(&ilm::DefaultKVS, &[("access_tiering", "on"), ("access_workers", "2")]));
+    let (_, r) = ilm::lookup_config(&with(&ilm::DEFAULT_KVS, &[("access_tiering", "on"), ("access_workers", "2")]));
     r.unwrap();
-    assert!(ilm::Help.Lookup("transition_workers").1);
+    assert!(ilm::HELP.lookup("transition_workers").1);
     drop(_e);
     let _e = env_with(&[("S3LITE_ILM_TRANSITION_WORKERS", "11"), ("S3LITE_ILM_EXPIRATION_WORKERS", "12")]);
-    let (c, r) = ilm::LookupConfig(&ilm::DefaultKVS);
+    let (c, r) = ilm::lookup_config(&ilm::DEFAULT_KVS);
     r.unwrap();
-    assert_eq!((c.TransitionWorkers, c.ExpirationWorkers), (11, 12));
+    assert_eq!((c.transition_workers, c.expiration_workers), (11, 12));
 }
 
 // ---- scanner ----
 
 fn scanner_with(pairs: &[(&str, &str)]) -> anyhow::Result<scanner::Config> {
-    scanner::LookupConfig(&with(&scanner::DefaultKVS, pairs))
+    scanner::lookup_config(&with(&scanner::DEFAULT_KVS, pairs))
 }
 
 #[test]
@@ -261,8 +261,8 @@ fn scanner_speed_presets() {
     ];
     for (name, delay, wait, cycle) in presets {
         let c = scanner_with(&[("speed", name)]).unwrap();
-        assert_eq!((c.Delay, c.MaxWait, c.Cycle), (delay, wait, cycle), "{name}");
-        assert_eq!((c.ExcessVersions, c.ExcessFolders, c.IdleMode), (100, 50000, 0));
+        assert_eq!((c.delay, c.max_wait, c.cycle), (delay, wait, cycle), "{name}");
+        assert_eq!((c.excess_versions, c.excess_folders, c.idle_mode), (100, 50000, 0));
     }
     let err = scanner_with(&[("speed", "warp")]).unwrap_err().to_string();
     assert!(err.contains("unknown 'warp' value"), "{err}");
@@ -271,18 +271,18 @@ fn scanner_speed_presets() {
 #[test]
 fn scanner_idle_speed_and_excess_alerts() {
     let _e = clean();
-    assert_eq!(scanner_with(&[("idle_speed", "on")]).unwrap().IdleMode, 0);
-    assert_eq!(scanner_with(&[("idle_speed", "off")]).unwrap().IdleMode, 1);
+    assert_eq!(scanner_with(&[("idle_speed", "on")]).unwrap().idle_mode, 0);
+    assert_eq!(scanner_with(&[("idle_speed", "off")]).unwrap().idle_mode, 1);
     assert!(scanner_with(&[("idle_speed", "sometimes")]).unwrap_err().to_string().contains("unknown value"));
     let c = scanner_with(&[("alert_excess_versions", "5"), ("alert_excess_folders", "6")]).unwrap();
-    assert_eq!((c.ExcessVersions, c.ExcessFolders), (5, 6));
+    assert_eq!((c.excess_versions, c.excess_folders), (5, 6));
     assert!(scanner_with(&[("alert_excess_versions", "x")]).is_err());
     assert!(scanner_with(&[("alert_excess_folders", "x")]).is_err());
     assert!(scanner_with(&[("bogus", "1")]).is_err());
     drop(_e);
     let _e = env_with(&[("S3LITE_SCANNER_SPEED", "fast"), ("S3LITE_SCANNER_IDLE_SPEED", "off"), ("S3LITE_SCANNER_ALERT_EXCESS_VERSIONS", "9"), ("S3LITE_SCANNER_ALERT_EXCESS_FOLDERS", "8")]);
-    let c = scanner::LookupConfig(&scanner::DefaultKVS).unwrap();
-    assert_eq!((c.Delay, c.IdleMode, c.ExcessVersions, c.ExcessFolders), (1.0, 1, 9, 8));
+    let c = scanner::lookup_config(&scanner::DEFAULT_KVS).unwrap();
+    assert_eq!((c.delay, c.idle_mode, c.excess_versions, c.excess_folders), (1.0, 1, 9, 8));
 }
 
 #[test]
@@ -299,18 +299,18 @@ fn scanner_deprecated_settings_are_validated() {
     let _e = env_with(&[("S3LITE_CRAWLER_DELAY", "4"), ("S3LITE_CRAWLER_MAX_WAIT", "3s")]);
     scanner_with(&[("delay", "1"), ("max_wait", "1s")]).unwrap();
     let mut cfg = scanner::Config::default();
-    scanner::lookupDeprecatedScannerConfig(&scanner_kvs_deprecated(), &mut cfg).unwrap();
-    assert_eq!((cfg.Delay, cfg.MaxWait, cfg.Cycle), (4.0, Duration::from_secs(3), Duration::from_secs(60)));
+    scanner::lookup_deprecated_scanner_config(&scanner_kvs_deprecated(), &mut cfg).unwrap();
+    assert_eq!((cfg.delay, cfg.max_wait, cfg.cycle), (4.0, Duration::from_secs(3), Duration::from_secs(60)));
     drop(_e);
     let _e = env_with(&[("S3LITE_SCANNER_DELAY", "6"), ("S3LITE_SCANNER_MAX_WAIT", "7s"), ("S3LITE_SCANNER_CYCLE", "2m")]);
     let mut cfg = scanner::Config::default();
-    scanner::lookupDeprecatedScannerConfig(&scanner::DefaultKVS, &mut cfg).unwrap();
-    assert_eq!((cfg.Delay, cfg.MaxWait, cfg.Cycle), (6.0, Duration::from_secs(7), Duration::from_secs(120)));
-    assert!(scanner::Help.Lookup("speed").1);
+    scanner::lookup_deprecated_scanner_config(&scanner::DEFAULT_KVS, &mut cfg).unwrap();
+    assert_eq!((cfg.delay, cfg.max_wait, cfg.cycle), (6.0, Duration::from_secs(7), Duration::from_secs(120)));
+    assert!(scanner::HELP.lookup("speed").1);
 }
 
 fn scanner_kvs_deprecated() -> KVS {
-    with(&scanner::DefaultKVS, &[("delay", "1"), ("max_wait", "1s")])
+    with(&scanner::DEFAULT_KVS, &[("delay", "1"), ("max_wait", "1s")])
 }
 
 // ---- server ----
@@ -322,16 +322,16 @@ fn server_config_file_forms() {
         "options":{"ftp":{"address":":8021"},"sftp":{"address":":8022"}},
         "pools":[["http://h{1...4}/d"]]}"#;
     let v1: config::ServerConfigV1 = serde_json::from_str(json).unwrap();
-    assert_eq!(v1.ServerConfigVersion.Version, "v1");
-    assert_eq!(v1.ServerConfigCommon.Addr, ":9000");
-    assert_eq!(v1.ServerConfigCommon.CertsDir, "/c");
-    assert_eq!(v1.Pools, vec![vec!["http://h{1...4}/d".to_string()]]);
+    assert_eq!(v1.server_config_version.version, "v1");
+    assert_eq!(v1.server_config_common.addr, ":9000");
+    assert_eq!(v1.server_config_common.certs_dir, "/c");
+    assert_eq!(v1.pools, vec![vec!["http://h{1...4}/d".to_string()]]);
     let v2: config::ServerConfig = serde_json::from_str(r#"{"version":"v2","pools":[{"args":["/d{1...4}"],"set-drive-count":4}]}"#).unwrap();
-    assert_eq!((v2.Pools[0].Args.clone(), v2.Pools[0].SetDriveCount), (vec!["/d{1...4}".to_string()], 4));
+    assert_eq!((v2.pools[0].args.clone(), v2.pools[0].set_drive_count), (vec!["/d{1...4}".to_string()], 4));
     let back = serde_json::to_value(&v1).unwrap();
     assert_eq!(back["rootUser"], "u", "flattened sections serialize at the top level");
     assert!(back.get("options").is_none() && back.get("console-address").is_none());
     let empty: config::ServerConfig = serde_json::from_str("{}").unwrap();
-    assert!(empty.Pools.is_empty());
+    assert!(empty.pools.is_empty());
     let _ = kvs(&[]);
 }

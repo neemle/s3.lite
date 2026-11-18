@@ -6,9 +6,9 @@ const SIZES: [usize; 9] = [0, 1, 100, 65535, 65536, 65537, 131072, 131073, 20000
 
 #[test]
 fn constants_match_the_go_package() {
-    assert_eq!((Version10, Version20), (0x10, 0x20));
+    assert_eq!((VERSION10, VERSION20), (0x10, 0x20));
     assert_eq!((AES_GCM, CHACHA20_POLY1305), (0, 1));
-    assert_eq!(DefaultBufSize, 16384);
+    assert_eq!(DEFAULT_BUF_SIZE, 16384);
 }
 
 #[test]
@@ -18,8 +18,8 @@ fn round_trip_matrix_covers_versions_ciphers_and_package_boundaries() {
             for n in SIZES {
                 let plain = data(n);
                 let ct = seal(cfg(version, cipher), &plain);
-                assert_eq!(ct.len() as u64, EncryptedSize(n as u64).unwrap(), "v{version:#x} c{cipher} n={n}");
-                assert_eq!(DecryptedSize(ct.len() as u64).unwrap(), n as u64);
+                assert_eq!(ct.len() as u64, encrypted_size(n as u64).unwrap(), "v{version:#x} c{cipher} n={n}");
+                assert_eq!(decrypted_size(ct.len() as u64).unwrap(), n as u64);
                 assert_eq!(open(&ct).unwrap(), plain, "v{version:#x} c{cipher} n={n}");
             }
         }
@@ -55,47 +55,47 @@ fn packages_follow_the_documented_layout() {
 fn the_first_sequence_number_is_honoured_and_wraps() {
     for version in [V10, V20] {
         let mut c = cfg(version, AES_GCM);
-        c.SequenceNumber = u32::MAX;
+        c.sequence_number = u32::MAX;
         let plain = data(70000);
         let ct = seal(c, &plain);
         let mut expect = reference(Pos { version, cipher: AES_GCM, seq: u32::MAX, last: false }, [7; 12], &plain[..65536]);
         expect.extend(reference(Pos { version, cipher: AES_GCM, seq: 0, last: true }, [7; 12], &plain[65536..]));
         assert_eq!(ct, expect);
         let mut wrong = open_cfg();
-        wrong.SequenceNumber = 1;
-        assert!(DecryptBuffer(Vec::new(), &ct, wrong).is_err());
+        wrong.sequence_number = 1;
+        assert!(decrypt_buffer(Vec::new(), &ct, wrong).is_err());
         let mut right = open_cfg();
-        right.SequenceNumber = u32::MAX;
-        assert_eq!(DecryptBuffer(Vec::new(), &ct, right).unwrap(), plain);
+        right.sequence_number = u32::MAX;
+        assert_eq!(decrypt_buffer(Vec::new(), &ct, right).unwrap(), plain);
     }
 }
 
 #[test]
 fn a_random_nonce_is_generated_when_none_is_given() {
-    let c = Config { Key: key(), ..Default::default() };
+    let c = Config { key: key(), ..Default::default() };
     let a = seal(c.clone(), b"same input");
     let b = seal(c, b"same input");
     assert_ne!(a, b);
     assert_eq!(open(&a).unwrap(), b"same input");
-    assert_eq!(a[0], Version20, "the newest version is the default");
+    assert_eq!(a[0], VERSION20, "the newest version is the default");
 }
 
 #[test]
 fn the_default_cipher_follows_the_hardware() {
-    let ct = seal(Config { Key: key(), ..Default::default() }, b"x");
-    let want = if sioutil::NativeAES() { AES_GCM } else { CHACHA20_POLY1305 };
+    let ct = seal(Config { key: key(), ..Default::default() }, b"x");
+    let want = if sioutil::native_aes() { AES_GCM } else { CHACHA20_POLY1305 };
     assert_eq!(ct[1], want);
 }
 
 #[test]
 fn encryption_uses_the_first_configured_cipher_and_decryption_accepts_the_list() {
     let mut c = cfg(V20, CHACHA20_POLY1305);
-    c.CipherSuites = vec![CHACHA20_POLY1305, AES_GCM];
+    c.cipher_suites = vec![CHACHA20_POLY1305, AES_GCM];
     let ct = seal(c, b"abc");
     assert_eq!(ct[1], CHACHA20_POLY1305);
-    let only_aes = Config { Key: key(), CipherSuites: vec![AES_GCM], ..Default::default() };
-    let err = DecryptBuffer(Vec::new(), &ct, only_aes).unwrap_err();
-    assert_eq!(root(&err), ErrUnsupportedCipher);
+    let only_aes = Config { key: key(), cipher_suites: vec![AES_GCM], ..Default::default() };
+    let err = decrypt_buffer(Vec::new(), &ct, only_aes).unwrap_err();
+    assert_eq!(root(&err), ERR_UNSUPPORTED_CIPHER);
 }
 
 fn bad_configs() -> Vec<(Config, SioError)> {
@@ -105,12 +105,12 @@ fn bad_configs() -> Vec<(Config, SioError)> {
         c
     };
     vec![
-        (bad(|c| c.Key = vec![0; 31]), ErrInvalidKeySize),
-        (bad(|c| c.Key = Vec::new()), ErrInvalidKeySize),
-        (bad(|c| c.MinVersion = 0x30), ErrUnsupportedVersion),
-        (bad(|c| c.MaxVersion = 0x11), ErrUnsupportedVersion),
-        (bad(|c| (c.MinVersion, c.MaxVersion) = (V20, V10)), ErrUnsupportedVersion),
-        (bad(|c| c.CipherSuites = vec![AES_GCM, 9]), ErrUnsupportedCipher),
+        (bad(|c| c.key = vec![0; 31]), ERR_INVALID_KEY_SIZE),
+        (bad(|c| c.key = Vec::new()), ERR_INVALID_KEY_SIZE),
+        (bad(|c| c.min_version = 0x30), ERR_UNSUPPORTED_VERSION),
+        (bad(|c| c.max_version = 0x11), ERR_UNSUPPORTED_VERSION),
+        (bad(|c| (c.min_version, c.max_version) = (V20, V10)), ERR_UNSUPPORTED_VERSION),
+        (bad(|c| c.cipher_suites = vec![AES_GCM, 9]), ERR_UNSUPPORTED_CIPHER),
     ]
 }
 
@@ -118,10 +118,10 @@ fn bad_configs() -> Vec<(Config, SioError)> {
 fn invalid_configs_are_rejected_by_the_one_shot_and_buffer_functions() {
     for (c, want) in bad_configs() {
         let mut sink = TestWriter::default();
-        let r1 = Encrypt(&mut sink, &mut Src::new(b"x"), c.clone());
-        let r2 = Decrypt(&mut sink, &mut Src::new(b"x"), c.clone());
-        let r3 = EncryptBuffer(Vec::new(), &b"x"[..], c.clone()).map(|_| 0);
-        let r4 = DecryptBuffer(Vec::new(), &b"x"[..], c).map(|_| 0);
+        let r1 = encrypt(&mut sink, &mut Src::new(b"x"), c.clone());
+        let r2 = decrypt(&mut sink, &mut Src::new(b"x"), c.clone());
+        let r3 = encrypt_buffer(Vec::new(), &b"x"[..], c.clone()).map(|_| 0);
+        let r4 = decrypt_buffer(Vec::new(), &b"x"[..], c).map(|_| 0);
         for r in [r1, r2, r3, r4] {
             assert_eq!(root(&r.unwrap_err()), want);
         }
@@ -131,10 +131,10 @@ fn invalid_configs_are_rejected_by_the_one_shot_and_buffer_functions() {
 #[test]
 fn invalid_configs_are_rejected_by_the_reader_and_writer_constructors() {
     for (c, want) in bad_configs() {
-        let r1 = EncryptReader::<_, DareReader<Src>>(Src::new(b"x"), c.clone()).map(|_| ());
-        let r2 = DecryptReader::<_, DareReader<Src>>(Src::new(b"x"), c.clone()).map(|_| ());
-        let r3 = EncryptWriter::<_, DareWriter<TestWriter>>(TestWriter::default(), c.clone()).map(|_| ());
-        let r4 = DecryptWriter::<_, DareWriter<TestWriter>>(TestWriter::default(), c).map(|_| ());
+        let r1 = encrypt_reader::<_, DareReader<Src>>(Src::new(b"x"), c.clone()).map(|_| ());
+        let r2 = decrypt_reader::<_, DareReader<Src>>(Src::new(b"x"), c.clone()).map(|_| ());
+        let r3 = encrypt_writer::<_, DareWriter<TestWriter>>(TestWriter::default(), c.clone()).map(|_| ());
+        let r4 = decrypt_writer::<_, DareWriter<TestWriter>>(TestWriter::default(), c).map(|_| ());
         for r in [r1, r2, r3, r4] {
             assert_eq!(root(&r.unwrap_err()), want);
         }
@@ -143,18 +143,18 @@ fn invalid_configs_are_rejected_by_the_reader_and_writer_constructors() {
 
 #[test]
 fn error_messages_are_the_sio_go_messages() {
-    assert_eq!(NotAuthentic.to_string(), "sio: data is not authentic");
-    assert_eq!(ErrNotAuthentic, NotAuthentic);
+    assert_eq!(NOT_AUTHENTIC.to_string(), "sio: data is not authentic");
+    assert_eq!(ERR_NOT_AUTHENTIC, NOT_AUTHENTIC);
     let all = [
-        (ErrUnexpectedEOF, "sio: unexpected EOF"),
-        (ErrUnexpectedData, "sio: unexpected data after final package"),
-        (ErrInvalidKeySize, "sio: invalid key size"),
-        (ErrUnsupportedVersion, "sio: unsupported version"),
-        (ErrUnsupportedCipher, "sio: unsupported cipher suite"),
-        (ErrPackageOutOfOrder, "sio: sequence number mismatch"),
-        (ErrPayloadTooShort, "sio: payload too short"),
-        (ErrPlaintextTooLarge, "sio: plaintext is too large"),
-        (ErrCiphertextTooLarge, "sio: ciphertext is too large"),
+        (ERR_UNEXPECTED_EOF, "sio: unexpected EOF"),
+        (ERR_UNEXPECTED_DATA, "sio: unexpected data after final package"),
+        (ERR_INVALID_KEY_SIZE, "sio: invalid key size"),
+        (ERR_UNSUPPORTED_VERSION, "sio: unsupported version"),
+        (ERR_UNSUPPORTED_CIPHER, "sio: unsupported cipher suite"),
+        (ERR_PACKAGE_OUT_OF_ORDER, "sio: sequence number mismatch"),
+        (ERR_PAYLOAD_TOO_SHORT, "sio: payload too short"),
+        (ERR_PLAINTEXT_TOO_LARGE, "sio: plaintext is too large"),
+        (ERR_CIPHERTEXT_TOO_LARGE, "sio: ciphertext is too large"),
     ];
     for (e, msg) in all {
         assert_eq!(e.to_string(), msg);
@@ -166,47 +166,47 @@ fn error_messages_are_the_sio_go_messages() {
 
 #[test]
 fn encrypted_size_computes_the_exact_ciphertext_length() {
-    assert_eq!(EncryptedSize(0).unwrap(), 0);
-    assert_eq!(EncryptedSize(1).unwrap(), 33);
-    assert_eq!(EncryptedSize(65535).unwrap(), 65535 + 32);
-    assert_eq!(EncryptedSize(65536).unwrap(), PKG as u64);
-    assert_eq!(EncryptedSize(65537).unwrap(), PKG as u64 + 33);
-    assert!(EncryptedSize(1 << 48).is_ok());
-    let err = EncryptedSize((1 << 48) + 1).unwrap_err();
-    assert_eq!(root(&err), ErrPlaintextTooLarge);
+    assert_eq!(encrypted_size(0).unwrap(), 0);
+    assert_eq!(encrypted_size(1).unwrap(), 33);
+    assert_eq!(encrypted_size(65535).unwrap(), 65535 + 32);
+    assert_eq!(encrypted_size(65536).unwrap(), PKG as u64);
+    assert_eq!(encrypted_size(65537).unwrap(), PKG as u64 + 33);
+    assert!(encrypted_size(1 << 48).is_ok());
+    let err = encrypted_size((1 << 48) + 1).unwrap_err();
+    assert_eq!(root(&err), ERR_PLAINTEXT_TOO_LARGE);
 }
 
 #[test]
 fn decrypted_size_computes_the_exact_plaintext_length_and_rejects_impossible_sizes() {
-    assert_eq!(DecryptedSize(0).unwrap(), 0);
-    assert_eq!(DecryptedSize(33).unwrap(), 1);
-    assert_eq!(DecryptedSize(PKG as u64).unwrap(), 65536);
-    assert_eq!(DecryptedSize(PKG as u64 + 33).unwrap(), 65537);
+    assert_eq!(decrypted_size(0).unwrap(), 0);
+    assert_eq!(decrypted_size(33).unwrap(), 1);
+    assert_eq!(decrypted_size(PKG as u64).unwrap(), 65536);
+    assert_eq!(decrypted_size(PKG as u64 + 33).unwrap(), 65537);
     for short in [1u64, 31, 32, PKG as u64 + 32] {
-        assert_eq!(root(&DecryptedSize(short).unwrap_err()), ErrPayloadTooShort, "size {short}");
+        assert_eq!(root(&decrypted_size(short).unwrap_err()), ERR_PAYLOAD_TOO_SHORT, "size {short}");
     }
-    assert_eq!(DecryptedSize(0).unwrap(), 0);
+    assert_eq!(decrypted_size(0).unwrap(), 0);
 }
 
 #[test]
 fn decrypted_size_has_an_upper_bound_and_inverts_encrypted_size() {
     let max = (1u64 << 48) + 32 * (1u64 << 32);
-    assert_eq!(DecryptedSize(max).unwrap(), 1 << 48);
-    assert_eq!(root(&DecryptedSize(max + 1).unwrap_err()), ErrCiphertextTooLarge);
+    assert_eq!(decrypted_size(max).unwrap(), 1 << 48);
+    assert_eq!(root(&decrypted_size(max + 1).unwrap_err()), ERR_CIPHERTEXT_TOO_LARGE);
     for n in [1u64, 65535, 65536, 65537, 1 << 20, (1 << 48) - 1] {
-        assert_eq!(DecryptedSize(EncryptedSize(n).unwrap()).unwrap(), n);
+        assert_eq!(decrypted_size(encrypted_size(n).unwrap()).unwrap(), n);
     }
 }
 
 #[test]
 fn buffer_helpers_append_to_the_destination() {
-    let ct = EncryptBuffer(Some(b"head".to_vec()), b"payload", cfg(V20, AES_GCM)).unwrap();
+    let ct = encrypt_buffer(Some(b"head".to_vec()), b"payload", cfg(V20, AES_GCM)).unwrap();
     assert_eq!(&ct[..4], b"head");
-    let plain = DecryptBuffer(b"pre-".to_vec(), &ct[4..], open_cfg()).unwrap();
+    let plain = decrypt_buffer(b"pre-".to_vec(), &ct[4..], open_cfg()).unwrap();
     assert_eq!(plain, b"pre-payload");
-    let from_none = DecryptBuffer(None::<Vec<u8>>, &ct[4..], open_cfg()).unwrap();
+    let from_none = decrypt_buffer(None::<Vec<u8>>, &ct[4..], open_cfg()).unwrap();
     assert_eq!(from_none, b"payload");
-    let from_vec_source = DecryptBuffer(Vec::new(), &ct[4..], open_cfg()).unwrap();
+    let from_vec_source = decrypt_buffer(Vec::new(), &ct[4..], open_cfg()).unwrap();
     assert_eq!(from_vec_source, b"payload");
 }
 
@@ -214,22 +214,22 @@ fn buffer_helpers_append_to_the_destination() {
 fn one_shot_functions_report_the_byte_count() {
     let plain = data(100000);
     let mut ct = TestWriter::default();
-    let n = Encrypt(&mut ct, &mut Src::new(&plain), cfg(V20, AES_GCM)).unwrap();
+    let n = encrypt(&mut ct, &mut Src::new(&plain), cfg(V20, AES_GCM)).unwrap();
     assert_eq!(n, ct.out.len() as u64);
     let mut back = TestWriter::default();
-    let m = Decrypt(&mut back, &mut Src::new(&ct.out), open_cfg()).unwrap();
+    let m = decrypt(&mut back, &mut Src::new(&ct.out), open_cfg()).unwrap();
     assert_eq!((m, back.out), (100000, plain));
 }
 
 #[test]
 fn one_shot_functions_surface_reader_and_writer_failures() {
     let mut sink = TestWriter::default();
-    let e = Encrypt(&mut sink, &mut Src::failing(&data(10)), cfg(V20, AES_GCM)).unwrap_err();
+    let e = encrypt(&mut sink, &mut Src::failing(&data(10)), cfg(V20, AES_GCM)).unwrap_err();
     assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().to_string(), "boom");
     let mut w = TestWriter { fail_write: true, ..Default::default() };
-    let e = Encrypt(&mut w, &mut Src::new(&data(10)), cfg(V20, AES_GCM)).unwrap_err();
+    let e = encrypt(&mut w, &mut Src::new(&data(10)), cfg(V20, AES_GCM)).unwrap_err();
     assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().to_string(), "disk full");
     let ct = seal(cfg(V20, AES_GCM), &data(10));
-    let e = Decrypt(&mut w, &mut Src::new(&ct), open_cfg()).unwrap_err();
+    let e = decrypt(&mut w, &mut Src::new(&ct), open_cfg()).unwrap_err();
     assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().to_string(), "disk full");
 }

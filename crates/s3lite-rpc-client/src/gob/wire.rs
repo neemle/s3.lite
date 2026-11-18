@@ -37,8 +37,8 @@ pub enum Val {
     Struct(Vec<(String, Val)>),
 }
 
-const firstUserID: i64 = 65;
-const maxMessage: u64 = 1 << 30;
+const FIRST_USER_ID: i64 = 65;
+const MAX_MESSAGE: u64 = 1 << 30;
 
 // ---- primitives ----
 
@@ -166,7 +166,7 @@ impl Encoder {
         if basic_id(s).is_some() || self.ids.iter().any(|(k, _)| *k == type_name(s)) {
             return;
         }
-        self.ids.push((type_name(s), firstUserID + self.ids.len() as i64));
+        self.ids.push((type_name(s), FIRST_USER_ID + self.ids.len() as i64));
         queue.push(s);
         for c in children(s) {
             self.assign(c, queue);
@@ -412,7 +412,7 @@ fn read_message<R: Read>(r: &mut R) -> Result<Vec<u8>> {
         r.read_exact(&mut buf[8 - k..]).map_err(|_| anyhow!("unexpected EOF"))?;
         u64::from_be_bytes(buf)
     };
-    if n > maxMessage {
+    if n > MAX_MESSAGE {
         return Err(anyhow!("gob: message too large"));
     }
     // `n` is the sender's claim (up to maxMessage): the buffer grows only as bytes arrive
@@ -501,7 +501,7 @@ fn list(e: Schema) -> Schema {
     S::Slice(Box::new(e))
 }
 
-fn drivePerf() -> Schema {
+fn drive_perf() -> Schema {
     st("DrivePerf", vec![
         ("Path", "path", S::Str),
         ("ReadThroughput", "readThroughput", S::Uint),
@@ -510,16 +510,16 @@ fn drivePerf() -> Schema {
     ])
 }
 
-fn driveSpeedTestResult() -> Schema {
+fn drive_speed_test_result() -> Schema {
     st("DriveSpeedTestResult", vec![
         ("Version", "version", S::Str),
         ("Endpoint", "endpoint", S::Str),
-        ("DrivePerf", "drivePerf", list(drivePerf())),
+        ("DrivePerf", "drivePerf", list(drive_perf())),
         ("Error", "string", S::Str),
     ])
 }
 
-fn speedTestResult() -> Schema {
+fn speed_test_result() -> Schema {
     st("SpeedTestResult", vec![
         ("Endpoint", "Endpoint", S::Str),
         ("Uploads", "Uploads", S::Uint),
@@ -531,7 +531,7 @@ fn speedTestResult() -> Schema {
     ])
 }
 
-fn netperfNodeResult() -> Schema {
+fn netperf_node_result() -> Schema {
     st("NetperfNodeResult", vec![
         ("Endpoint", "endpoint", S::Str),
         ("TX", "tx", S::Uint),
@@ -540,7 +540,7 @@ fn netperfNodeResult() -> Schema {
     ])
 }
 
-fn siteNetPerfNodeResult() -> Schema {
+fn site_net_perf_node_result() -> Schema {
     st("SiteNetPerfNodeResult", vec![
         ("Endpoint", "endpoint", S::Str),
         ("TX", "tx", S::Uint),
@@ -552,7 +552,7 @@ fn siteNetPerfNodeResult() -> Schema {
     ])
 }
 
-fn replicationMRF() -> Schema {
+fn replication_mrf() -> Schema {
     st("ReplicationMRF", vec![
         ("NodeName", "nodeName", S::Str),
         ("Bucket", "bucket", S::Str),
@@ -567,11 +567,11 @@ fn replicationMRF() -> Schema {
 pub(crate) fn schema_for(rust_type: &str) -> Option<Schema> {
     let short = rust_type.rsplit("::").next().unwrap_or(rust_type);
     match short {
-        "DriveSpeedTestResult" => Some(driveSpeedTestResult()),
-        "SpeedTestResult" => Some(speedTestResult()),
-        "NetperfNodeResult" => Some(netperfNodeResult()),
-        "SiteNetPerfNodeResult" => Some(siteNetPerfNodeResult()),
-        "ReplicationMRF" => Some(replicationMRF()),
+        "DriveSpeedTestResult" => Some(drive_speed_test_result()),
+        "SpeedTestResult" => Some(speed_test_result()),
+        "NetperfNodeResult" => Some(netperf_node_result()),
+        "SiteNetPerfNodeResult" => Some(site_net_perf_node_result()),
+        "ReplicationMRF" => Some(replication_mrf()),
         _ if rust_type.ends_with("HashMap<alloc::string::String, alloc::vec::Vec<u8>>") => {
             Some(S::Map(Box::new(S::Str), Box::new(S::Bytes)))
         }

@@ -29,71 +29,106 @@ mod b64 {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Vectors {
-    rootCred: String,
+    #[serde(rename = "rootCred")]
+    root_cred: String,
     plain: String,
-    kmsSecretKey: String,
-    iamObjPath: String,
+    #[serde(rename = "kmsSecretKey")]
+    kms_secret_key: String,
+    #[serde(rename = "iamObjPath")]
+    iam_obj_path: String,
+    #[serde(rename = "madminAES")]
     #[serde(deserialize_with = "b64::de")]
-    madminAES: Vec<u8>,
+    madmin_aes: Vec<u8>,
+    #[serde(rename = "madminChaCha")]
     #[serde(deserialize_with = "b64::de")]
-    madminChaCha: Vec<u8>,
+    madmin_cha_cha: Vec<u8>,
+    #[serde(rename = "madminPBKDF2")]
     #[serde(deserialize_with = "b64::de")]
-    madminPBKDF2: Vec<u8>,
+    madmin_pbkdf2: Vec<u8>,
+    #[serde(rename = "madminBig")]
     #[serde(deserialize_with = "b64::de")]
-    madminBig: Vec<u8>,
+    madmin_big: Vec<u8>,
+    #[serde(rename = "configEnc")]
     #[serde(deserialize_with = "b64::de")]
-    configEnc: Vec<u8>,
+    config_enc: Vec<u8>,
+    #[serde(rename = "configEncLegacy")]
     #[serde(deserialize_with = "b64::de")]
-    configEncLegacy: Vec<u8>,
+    config_enc_legacy: Vec<u8>,
+    #[serde(rename = "dekPlaintext")]
     #[serde(deserialize_with = "b64::de")]
-    dekPlaintext: Vec<u8>,
+    dek_plaintext: Vec<u8>,
+    #[serde(rename = "dekCiphertext")]
     #[serde(deserialize_with = "b64::de")]
-    dekCiphertext: Vec<u8>,
+    dek_ciphertext: Vec<u8>,
+    #[serde(rename = "dekLegacyJSON")]
     #[serde(deserialize_with = "b64::de")]
-    dekLegacyJSON: Vec<u8>,
+    dek_legacy_json: Vec<u8>,
+    #[serde(rename = "dekLegacyPlain")]
     #[serde(deserialize_with = "b64::de")]
-    dekLegacyPlain: Vec<u8>,
+    dek_legacy_plain: Vec<u8>,
+    #[serde(rename = "extKey")]
     #[serde(deserialize_with = "b64::de")]
-    extKey: Vec<u8>,
+    ext_key: Vec<u8>,
+    #[serde(rename = "sealIV")]
     #[serde(deserialize_with = "b64::de")]
-    sealIV: Vec<u8>,
+    seal_iv: Vec<u8>,
+    #[serde(rename = "objectKey")]
     #[serde(deserialize_with = "b64::de")]
-    objectKey: Vec<u8>,
+    object_key: Vec<u8>,
+    #[serde(rename = "sealedKey")]
     #[serde(deserialize_with = "b64::de")]
-    sealedKey: Vec<u8>,
-    sealDomain: String,
-    sealBucket: String,
-    sealObject: String,
+    sealed_key: Vec<u8>,
+    #[serde(rename = "sealDomain")]
+    seal_domain: String,
+    #[serde(rename = "sealBucket")]
+    seal_bucket: String,
+    #[serde(rename = "sealObject")]
+    seal_object: String,
+    #[serde(rename = "sealedETag")]
     #[serde(deserialize_with = "b64::de")]
-    sealedETag: Vec<u8>,
+    sealed_e_tag: Vec<u8>,
+    #[serde(rename = "plainETag")]
     #[serde(deserialize_with = "b64::de")]
-    plainETag: Vec<u8>,
+    plain_e_tag: Vec<u8>,
+    #[serde(rename = "partKey1")]
     #[serde(deserialize_with = "b64::de")]
-    partKey1: Vec<u8>,
-    s3Metadata: HashMap<String, String>,
+    part_key1: Vec<u8>,
+    #[serde(rename = "s3Metadata")]
+    s3_metadata: HashMap<String, String>,
+    #[serde(rename = "s3MetadataObjectKey")]
     #[serde(deserialize_with = "b64::de")]
-    s3MetadataObjectKey: Vec<u8>,
-    defaultPolicyNames: Vec<String>,
-    defaultPolicies: HashMap<String, serde_json::Value>,
+    s3_metadata_object_key: Vec<u8>,
+    #[serde(rename = "defaultPolicyNames")]
+    default_policy_names: Vec<String>,
+    #[serde(rename = "defaultPolicies")]
+    default_policies: HashMap<String, serde_json::Value>,
 }
 
 #[derive(Serialize, Default)]
 struct RustOut {
+    #[serde(rename = "configEnc")]
     #[serde(serialize_with = "b64::ser")]
-    configEnc: Vec<u8>,
+    config_enc: Vec<u8>,
+    #[serde(rename = "configEncLegacy")]
     #[serde(serialize_with = "b64::ser")]
-    configEncLegacy: Vec<u8>,
+    config_enc_legacy: Vec<u8>,
+    #[serde(rename = "dekCiphertext")]
     #[serde(serialize_with = "b64::ser")]
-    dekCiphertext: Vec<u8>,
+    dek_ciphertext: Vec<u8>,
+    #[serde(rename = "dekPlaintext")]
     #[serde(serialize_with = "b64::ser")]
-    dekPlaintext: Vec<u8>,
-    s3Metadata: HashMap<String, String>,
+    dek_plaintext: Vec<u8>,
+    #[serde(rename = "s3Metadata")]
+    s3_metadata: HashMap<String, String>,
+    #[serde(rename = "s3MetadataObjectKey")]
     #[serde(serialize_with = "b64::ser")]
-    s3MetadataObjectKey: Vec<u8>,
+    s3_metadata_object_key: Vec<u8>,
+    #[serde(rename = "sealedKey")]
     #[serde(serialize_with = "b64::ser")]
-    sealedKey: Vec<u8>,
+    sealed_key: Vec<u8>,
+    #[serde(rename = "sealedETag")]
     #[serde(serialize_with = "b64::ser")]
-    sealedETag: Vec<u8>,
+    sealed_e_tag: Vec<u8>,
 }
 
 fn load() -> Vectors {
@@ -117,112 +152,112 @@ fn kms_ctx(k: &str, v: &str) -> kms::Context {
 fn admin_decrypts_go_ciphertexts() {
     let v = load();
     // 0x00 argon2id+AES-256-GCM, 0x01 argon2id+ChaCha20-Poly1305, 0x02 pbkdf2+AES-256-GCM (FIPS builds)
-    for (name, ct) in [("aes", &v.madminAES), ("chacha", &v.madminChaCha), ("pbkdf2", &v.madminPBKDF2)] {
-        let pt = crypto::legacy_payload::DecryptData(&v.rootCred, std::io::Cursor::new(ct.clone())).unwrap_or_else(|e| panic!("{name}: {e}"));
+    for (name, ct) in [("aes", &v.madmin_aes), ("chacha", &v.madmin_cha_cha), ("pbkdf2", &v.madmin_pbkdf2)] {
+        let pt = crypto::legacy_payload::decrypt_data(&v.root_cred, std::io::Cursor::new(ct.clone())).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(String::from_utf8(pt).unwrap(), v.plain, "{name}");
     }
-    let pt = crypto::legacy_payload::DecryptData(&v.rootCred, std::io::Cursor::new(v.madminBig.clone())).unwrap();
+    let pt = crypto::legacy_payload::decrypt_data(&v.root_cred, std::io::Cursor::new(v.madmin_big.clone())).unwrap();
     assert_eq!(pt, big_plain(), "multi package stream");
 }
 
 #[test]
 fn admin_rejects_wrong_password_and_truncation() {
     let v = load();
-    assert!(crypto::legacy_payload::DecryptData("rootuser:other", std::io::Cursor::new(v.madminAES.clone())).is_err());
-    let mut cut = v.madminBig.clone();
+    assert!(crypto::legacy_payload::decrypt_data("rootuser:other", std::io::Cursor::new(v.madmin_aes.clone())).is_err());
+    let mut cut = v.madmin_big.clone();
     cut.truncate(cut.len() - 20);
-    assert!(crypto::legacy_payload::DecryptData(&v.rootCred, std::io::Cursor::new(cut)).is_err(), "truncated stream must fail");
-    assert!(crypto::legacy_payload::DecryptData(&v.rootCred, std::io::Cursor::new(vec![0u8; 10])).is_err());
+    assert!(crypto::legacy_payload::decrypt_data(&v.root_cred, std::io::Cursor::new(cut)).is_err(), "truncated stream must fail");
+    assert!(crypto::legacy_payload::decrypt_data(&v.root_cred, std::io::Cursor::new(vec![0u8; 10])).is_err());
 }
 
 #[test]
 fn admin_is_encrypted_matches_go() {
     // admin_types.IsEncrypted: len > 32 and data[32] is one of 0x00,0x01,0x02
     let v = load();
-    assert!(crypto::legacy_payload::IsEncrypted(&v.madminAES));
-    assert!(crypto::legacy_payload::IsEncrypted(&v.madminChaCha));
-    assert!(crypto::legacy_payload::IsEncrypted(&v.madminPBKDF2));
-    assert!(!crypto::legacy_payload::IsEncrypted(v.plain.as_bytes()));
-    assert!(!crypto::legacy_payload::IsEncrypted(&[0u8; 32]));
+    assert!(crypto::legacy_payload::is_encrypted(&v.madmin_aes));
+    assert!(crypto::legacy_payload::is_encrypted(&v.madmin_cha_cha));
+    assert!(crypto::legacy_payload::is_encrypted(&v.madmin_pbkdf2));
+    assert!(!crypto::legacy_payload::is_encrypted(v.plain.as_bytes()));
+    assert!(!crypto::legacy_payload::is_encrypted(&[0u8; 32]));
 }
 
 #[test]
 fn config_decrypts_go_kms_ciphertexts() {
     let v = load();
-    let k = kms::ParseSecretKey(&v.kmsSecretKey).expect("secret key");
+    let k = kms::parse_secret_key(&v.kms_secret_key).expect("secret key");
     let rt = rt();
-    let ctx_new = kms_ctx(".minio.sys", &format!(".minio.sys/{}", v.iamObjPath));
-    let ctx_old = kms_ctx(".minio.sys", &v.iamObjPath);
-    let pt = rt.block_on(iamcfg::DecryptBytes(&k, &v.configEnc, &ctx_new)).expect("decrypt (current context)");
+    let ctx_new = kms_ctx(".minio.sys", &format!(".minio.sys/{}", v.iam_obj_path));
+    let ctx_old = kms_ctx(".minio.sys", &v.iam_obj_path);
+    let pt = rt.block_on(iamcfg::decrypt_bytes(&k, &v.config_enc, &ctx_new)).expect("decrypt (current context)");
     assert_eq!(String::from_utf8(pt).unwrap(), v.plain);
     // Go falls back to the legacy associated data (object path without the bucket prefix)
-    assert!(rt.block_on(iamcfg::DecryptBytes(&k, &v.configEncLegacy, &ctx_new)).is_err());
-    let pt = rt.block_on(iamcfg::DecryptBytes(&k, &v.configEncLegacy, &ctx_old)).expect("decrypt (legacy context)");
+    assert!(rt.block_on(iamcfg::decrypt_bytes(&k, &v.config_enc_legacy, &ctx_new)).is_err());
+    let pt = rt.block_on(iamcfg::decrypt_bytes(&k, &v.config_enc_legacy, &ctx_old)).expect("decrypt (legacy context)");
     assert_eq!(String::from_utf8(pt).unwrap(), v.plain);
 }
 
 #[test]
 fn builtin_kms_data_keys_match_go() {
     let v = load();
-    let k = kms::ParseSecretKey(&v.kmsSecretKey).unwrap();
+    let k = kms::parse_secret_key(&v.kms_secret_key).unwrap();
     let rt = rt();
     let pt = rt
-        .block_on(k.Decrypt(&kms::DecryptRequest { Name: "iam-test-key".into(), Ciphertext: v.dekCiphertext.clone(), AssociatedData: kms_ctx("bucket", "bucket/object"), ..Default::default() }))
+        .block_on(k.decrypt(&kms::DecryptRequest { name: "iam-test-key".into(), ciphertext: v.dek_ciphertext.clone(), associated_data: kms_ctx("bucket", "bucket/object"), ..Default::default() }))
         .expect("go DEK");
-    assert_eq!(pt, v.dekPlaintext);
+    assert_eq!(pt, v.dek_plaintext);
     // wrong associated data must fail
     assert!(rt
-        .block_on(k.Decrypt(&kms::DecryptRequest { Name: "iam-test-key".into(), Ciphertext: v.dekCiphertext.clone(), AssociatedData: kms_ctx("bucket", "bucket/other"), ..Default::default() }))
+        .block_on(k.decrypt(&kms::DecryptRequest { name: "iam-test-key".into(), ciphertext: v.dek_ciphertext.clone(), associated_data: kms_ctx("bucket", "bucket/other"), ..Default::default() }))
         .is_err());
     // wrong key name
     assert!(rt
-        .block_on(k.Decrypt(&kms::DecryptRequest { Name: "other".into(), Ciphertext: v.dekCiphertext.clone(), AssociatedData: kms_ctx("bucket", "bucket/object"), ..Default::default() }))
+        .block_on(k.decrypt(&kms::DecryptRequest { name: "other".into(), ciphertext: v.dek_ciphertext.clone(), associated_data: kms_ctx("bucket", "bucket/object"), ..Default::default() }))
         .is_err());
     // legacy JSON ciphertext (pre binary format)
     let pt = rt
-        .block_on(k.Decrypt(&kms::DecryptRequest { Name: "iam-test-key".into(), Ciphertext: v.dekLegacyJSON.clone(), AssociatedData: kms_ctx("bucket", "bucket/object"), ..Default::default() }))
+        .block_on(k.decrypt(&kms::DecryptRequest { name: "iam-test-key".into(), ciphertext: v.dek_legacy_json.clone(), associated_data: kms_ctx("bucket", "bucket/object"), ..Default::default() }))
         .expect("legacy json DEK");
-    assert_eq!(pt, v.dekLegacyPlain);
+    assert_eq!(pt, v.dek_legacy_plain);
 }
 
 #[test]
 fn object_key_sealing_matches_go() {
     let v = load();
     let mut iv = [0u8; 32];
-    iv.copy_from_slice(&v.sealIV);
+    iv.copy_from_slice(&v.seal_iv);
     let mut sealed = crypto::SealedKey::default();
-    sealed.Key.copy_from_slice(&v.sealedKey);
-    sealed.IV = iv;
-    sealed.Algorithm = crypto::SealAlgorithm.to_string();
+    sealed.key.copy_from_slice(&v.sealed_key);
+    sealed.iv = iv;
+    sealed.algorithm = crypto::SEAL_ALGORITHM.to_string();
     let mut key = crypto::ObjectKey::default();
-    key.Unseal(&v.extKey, &sealed, &v.sealDomain, &v.sealBucket, &v.sealObject).expect("unseal go sealed key");
-    assert_eq!(key.0.to_vec(), v.objectKey);
-    assert!(key.Unseal(&v.extKey, &sealed, "SSE-C", &v.sealBucket, &v.sealObject).is_err(), "domain bound");
-    assert!(key.Unseal(&v.extKey, &sealed, &v.sealDomain, &v.sealBucket, "other").is_err(), "path bound");
-    assert_eq!(key.DerivePartKey(1).to_vec(), v.partKey1);
-    assert_eq!(key.UnsealETag(&v.sealedETag).expect("unseal etag"), v.plainETag);
+    key.unseal(&v.ext_key, &sealed, &v.seal_domain, &v.seal_bucket, &v.seal_object).expect("unseal go sealed key");
+    assert_eq!(key.0.to_vec(), v.object_key);
+    assert!(key.unseal(&v.ext_key, &sealed, "SSE-C", &v.seal_bucket, &v.seal_object).is_err(), "domain bound");
+    assert!(key.unseal(&v.ext_key, &sealed, &v.seal_domain, &v.seal_bucket, "other").is_err(), "path bound");
+    assert_eq!(key.derive_part_key(1).to_vec(), v.part_key1);
+    assert_eq!(key.unseal_e_tag(&v.sealed_e_tag).expect("unseal etag"), v.plain_e_tag);
     // sealing is deterministic for a fixed IV: Rust must produce exactly the Go bytes
-    let again = crypto::ObjectKey(key.0).Seal(&v.extKey, iv, &v.sealDomain, &v.sealBucket, &v.sealObject);
+    let again = crypto::ObjectKey(key.0).seal(&v.ext_key, iv, &v.seal_domain, &v.seal_bucket, &v.seal_object);
     // (sio.Encrypt uses a random nonce, so only the length and decryptability are fixed)
-    assert_eq!(again.Key.len(), 64);
+    assert_eq!(again.key.len(), 64);
     let mut key2 = crypto::ObjectKey::default();
-    key2.Unseal(&v.extKey, &again, &v.sealDomain, &v.sealBucket, &v.sealObject).unwrap();
+    key2.unseal(&v.ext_key, &again, &v.seal_domain, &v.seal_bucket, &v.seal_object).unwrap();
     assert_eq!(key2.0, key.0);
 }
 
 #[test]
 fn sse_s3_metadata_from_go_unseals() {
     let mut v = load();
-    let k = kms::ParseSecretKey(&v.kmsSecretKey).unwrap();
+    let k = kms::parse_secret_key(&v.kms_secret_key).unwrap();
     let rt = rt();
     // the Go fixture spells the keys with the upstream prefix; the crypto code works with the logical one
-    s3lite_types::cmd::rekey_metadata(&mut v.s3Metadata, s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite);
+    s3lite_types::cmd::rekey_metadata(&mut v.s3_metadata, s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::S3lite);
     let key = rt
-        .block_on(crypto::S3.UnsealObjectKey(Some(&*k), &v.s3Metadata, "bucket", "dir/object.bin"))
+        .block_on(crypto::S3.unseal_object_key(Some(&*k), &v.s3_metadata, "bucket", "dir/object.bin"))
         .expect("unseal go SSE-S3 metadata");
-    assert_eq!(key.0.to_vec(), v.s3MetadataObjectKey);
-    assert!(rt.block_on(crypto::S3.UnsealObjectKey(Some(&*k), &v.s3Metadata, "bucket", "dir/other.bin")).is_err());
-    assert!(rt.block_on(crypto::S3.UnsealObjectKey(None, &v.s3Metadata, "bucket", "dir/object.bin")).is_err(), "no KMS configured");
+    assert_eq!(key.0.to_vec(), v.s3_metadata_object_key);
+    assert!(rt.block_on(crypto::S3.unseal_object_key(Some(&*k), &v.s3_metadata, "bucket", "dir/other.bin")).is_err());
+    assert!(rt.block_on(crypto::S3.unseal_object_key(None, &v.s3_metadata, "bucket", "dir/object.bin")).is_err(), "no KMS configured");
 }
 
 /// Writes everything Rust produces so scripts/gen_go_iam.sh checkcrypto can verify the Go side
@@ -230,33 +265,33 @@ fn sse_s3_metadata_from_go_unseals() {
 #[test]
 fn write_rust_ciphertexts_for_go() {
     let v = load();
-    let k = kms::ParseSecretKey(&v.kmsSecretKey).unwrap();
+    let k = kms::parse_secret_key(&v.kms_secret_key).unwrap();
     let rt = rt();
     let mut out = RustOut::default();
-    out.configEnc = rt.block_on(iamcfg::EncryptBytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &format!(".minio.sys/{}", v.iamObjPath)))).expect("config enc");
-    out.configEncLegacy = rt.block_on(iamcfg::EncryptBytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &v.iamObjPath))).expect("config enc legacy");
+    out.config_enc = rt.block_on(iamcfg::encrypt_bytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &format!(".minio.sys/{}", v.iam_obj_path)))).expect("config enc");
+    out.config_enc_legacy = rt.block_on(iamcfg::encrypt_bytes(&k, v.plain.as_bytes(), &kms_ctx(".minio.sys", &v.iam_obj_path))).expect("config enc legacy");
     let dek = rt
-        .block_on(k.GenerateKey(&mut kms::GenerateKeyRequest { Name: "iam-test-key".into(), AssociatedData: kms_ctx("bucket", "bucket/object") }))
+        .block_on(k.generate_key(&mut kms::GenerateKeyRequest { name: "iam-test-key".into(), associated_data: kms_ctx("bucket", "bucket/object") }))
         .expect("generate key");
-    out.dekPlaintext = dek.Plaintext.clone();
-    out.dekCiphertext = dek.Ciphertext;
+    out.dek_plaintext = dek.plaintext.clone();
+    out.dek_ciphertext = dek.ciphertext;
 
     // SSE-S3 metadata exactly as the PUT path builds it
     let dek = rt
-        .block_on(k.GenerateKey(&mut kms::GenerateKeyRequest { Name: "iam-test-key".into(), AssociatedData: kms_ctx("bucket", "bucket/dir/object.bin") }))
+        .block_on(k.generate_key(&mut kms::GenerateKeyRequest { name: "iam-test-key".into(), associated_data: kms_ctx("bucket", "bucket/dir/object.bin") }))
         .expect("generate key 2");
-    let objKey = crypto::GenerateKey(&dek.Plaintext, None);
-    let sealed = objKey.Seal(&dek.Plaintext, crypto::GenerateIV(None), "SSE-S3", "bucket", "dir/object.bin");
-    out.s3Metadata = crypto::S3.CreateMetadata(Some(HashMap::new()), &dek.KeyID, &dek.Ciphertext, &sealed);
-    out.s3MetadataObjectKey = objKey.0.to_vec();
+    let obj_key = crypto::generate_key(&dek.plaintext, None);
+    let sealed = obj_key.seal(&dek.plaintext, crypto::generate_iv(None), "SSE-S3", "bucket", "dir/object.bin");
+    out.s3_metadata = crypto::S3.create_metadata(Some(HashMap::new()), &dek.key_id, &dek.ciphertext, &sealed);
+    out.s3_metadata_object_key = obj_key.0.to_vec();
 
     // sealed key / etag with the Go ext key, iv and object key
     let mut iv = [0u8; 32];
-    iv.copy_from_slice(&v.sealIV);
+    iv.copy_from_slice(&v.seal_iv);
     let mut ok = crypto::ObjectKey::default();
-    ok.0.copy_from_slice(&v.objectKey);
-    out.sealedKey = ok.Seal(&v.extKey, iv, &v.sealDomain, &v.sealBucket, &v.sealObject).Key.to_vec();
-    out.sealedETag = ok.SealETag(&v.plainETag);
+    ok.0.copy_from_slice(&v.object_key);
+    out.sealed_key = ok.seal(&v.ext_key, iv, &v.seal_domain, &v.seal_bucket, &v.seal_object).key.to_vec();
+    out.sealed_e_tag = ok.seal_e_tag(&v.plain_e_tag);
 
     let dir = std::env::var("GOLDEN_RUST_OUT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".check/iam/rust_out"));
     std::fs::create_dir_all(&dir).unwrap();
@@ -281,11 +316,11 @@ fn default_canned_policies_match_go() {
         }
     }
     let v = load();
-    let names: Vec<String> = s3lite_api::pkg::policy::DefaultPolicies.iter().map(|p| p.Name.clone()).collect();
-    assert_eq!(names, v.defaultPolicyNames, "built-in policy names/order");
-    for p in s3lite_api::pkg::policy::DefaultPolicies.iter() {
-        let rust = norm(serde_json::to_value(&p.Definition).unwrap());
-        let go = norm(v.defaultPolicies[&p.Name].clone());
-        assert_eq!(rust, go, "built-in policy {}", p.Name);
+    let names: Vec<String> = s3lite_api::pkg::policy::DEFAULT_POLICIES.iter().map(|p| p.name.clone()).collect();
+    assert_eq!(names, v.default_policy_names, "built-in policy names/order");
+    for p in s3lite_api::pkg::policy::DEFAULT_POLICIES.iter() {
+        let rust = norm(serde_json::to_value(&p.definition).unwrap());
+        let go = norm(v.default_policies[&p.name].clone());
+        assert_eq!(rust, go, "built-in policy {}", p.name);
     }
 }

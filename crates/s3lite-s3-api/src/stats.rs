@@ -25,22 +25,22 @@ impl Ended {
 pub(crate) fn begin(state: &AppState, api: &str, stat_bucket: &str) {
     let tele = &state.tele;
     if !stat_bucket.is_empty() {
-        tele.bucket_http_stats.updateHTTPStats(stat_bucket, api, None);
+        tele.bucket_http_stats.update_http_stats(stat_bucket, api, None);
     }
-    tele.http_stats.currentS3Requests.Inc(api);
+    tele.http_stats.current_s3_requests.inc(api);
 }
 
 /// The response ended: the request is no longer in flight, the totals, errors and bytes are counted.
 pub(crate) fn finish(state: &AppState, api: &str, stat_bucket: &str, ended: &Ended) {
     let tele = &state.tele;
     let stats = ended.response_stats();
-    tele.http_stats.currentS3Requests.Dec(api);
-    tele.http_stats.updateStats(api, &stats);
-    tele.conn_stats.incS3InputBytes(ended.in_bytes as i64);
-    tele.conn_stats.incS3OutputBytes(ended.out_bytes as i64);
+    tele.http_stats.current_s3_requests.dec(api);
+    tele.http_stats.update_stats(api, &stats);
+    tele.conn_stats.inc_s3_input_bytes(ended.in_bytes as i64);
+    tele.conn_stats.inc_s3_output_bytes(ended.out_bytes as i64);
     if !stat_bucket.is_empty() {
-        tele.bucket_conn_stats.incS3InputBytes(stat_bucket, ended.in_bytes as i64);
-        tele.bucket_conn_stats.incS3OutputBytes(stat_bucket, ended.out_bytes as i64);
-        tele.bucket_http_stats.updateHTTPStats(stat_bucket, api, Some(&stats));
+        tele.bucket_conn_stats.inc_s3_input_bytes(stat_bucket, ended.in_bytes as i64);
+        tele.bucket_conn_stats.inc_s3_output_bytes(stat_bucket, ended.out_bytes as i64);
+        tele.bucket_http_stats.update_http_stats(stat_bucket, api, Some(&stats));
     }
 }

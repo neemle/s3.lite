@@ -9,13 +9,13 @@ use std::net::ToSocketAddrs;
 // CheckPortAvailability - check if given host and port is already in use.
 // Note: The check method tries to listen on given port and closes it.
 // It is possible to have a disconnected client in this tiny window of time.
-pub fn CheckPortAvailability(host: &str, port: &str, opts: TCPOptions) -> Result<()> {
+pub fn check_port_availability(host: &str, port: &str, opts: TCPOptions) -> Result<()> {
     // lc := &net.ListenConfig{ Control: func(network, address string, c syscall.RawConn) error {...} }
-    let lc_Control = |_network: &str, _address: &str, fd: RawConn| -> Result<()> {
-        if opts.Interface != "" {
+    let lc_control = |_network: &str, _address: &str, fd: RawConn| -> Result<()> {
+        if opts.interface != "" {
             // When interface is specified look for specifically port availability on
             // the specified interface if any.
-            let _ = syscall_SetsockoptString(fd as i32, libc::SOL_SOCKET, libc::SO_BINDTODEVICE, &opts.Interface);
+            let _ = syscall_setsockopt_string(fd as i32, libc::SOL_SOCKET, libc::SO_BINDTODEVICE, &opts.interface);
         }
         Ok(())
     };
@@ -25,14 +25,14 @@ pub fn CheckPortAvailability(host: &str, port: &str, opts: TCPOptions) -> Result
 
     // l, err := lc.Listen(ctx, "tcp", net.JoinHostPort(host, port))
     // Go's net.Listen treats an empty host as the wildcard address; std's resolver rejects it.
-    let address = net_JoinHostPort(if host.is_empty() { "0.0.0.0" } else { host }, port);
+    let address = net_join_host_port(if host.is_empty() { "0.0.0.0" } else { host }, port);
     let addr = address
         .to_socket_addrs()?
         .next()
         .ok_or_else(|| anyhow!("no suitable address found"))?;
     let sock = if addr.is_ipv4() { tokio::net::TcpSocket::new_v4()? } else { tokio::net::TcpSocket::new_v6()? };
     sock.set_reuseaddr(true)?;
-    lc_Control("tcp", &address, raw_conn_of(&sock))?;
+    lc_control("tcp", &address, raw_conn_of(&sock))?;
     sock.bind(addr)?;
     let rc = unsafe { libc::listen(raw_conn_of(&sock) as i32, 128) };
     if rc != 0 {

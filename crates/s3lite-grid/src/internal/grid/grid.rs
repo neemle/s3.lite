@@ -29,27 +29,27 @@ impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> NetConnTrai
 pub type NetConn = Box<dyn NetConnTrait>;
 
 // ErrDisconnected is returned when the connection to the remote has been lost during the call.
-pub static ErrDisconnected: LazyLock<RemoteErr> = LazyLock::new(|| RemoteErr::from("remote disconnected"));
+pub static ERR_DISCONNECTED: LazyLock<RemoteErr> = LazyLock::new(|| RemoteErr::from("remote disconnected"));
 
 // If there is a queue, merge up to this many messages.
-pub(crate) const maxMergeMessages: usize = 50;
+pub(crate) const MAX_MERGE_MESSAGES: usize = 50;
 
 // clientPingInterval will ping the remote handler every 15 seconds.
 // Clients disconnect when we exceed 2 intervals.
-pub const clientPingInterval: Duration = Duration::from_secs(15);
+pub const CLIENT_PING_INTERVAL: Duration = Duration::from_secs(15);
 
 // Deadline for single (non-streaming) requests to complete.
 // Used if no deadline is provided on context.
-pub const defaultSingleRequestTimeout: Duration = Duration::from_mins(1);
+pub const DEFAULT_SINGLE_REQUEST_TIMEOUT: Duration = Duration::from_mins(1);
 
 // The byte buffer pool lives in s3lite-types (the type stems use it too); these are its Go names.
-pub use s3lite_types::cmd::byte_pool::{GetByteBuffer, GetByteBufferCap, PutByteBuffer, biggerBufMax, biggerBufMin, defaultBufferSize, maxBufferSize, minBufferSize};
+pub use s3lite_types::cmd::byte_pool::{get_byte_buffer, get_byte_buffer_cap, put_byte_buffer, BIGGER_BUF_MAX, BIGGER_BUF_MIN, DEFAULT_BUFFER_SIZE, MAX_BUFFER_SIZE, MIN_BUFFER_SIZE};
 
 // readAllInto reads from r and appends to b until an error or EOF and returns the data it read.
 // A successful call returns err == nil, not err == EOF. Because readAllInto is
 // defined to read from src until EOF, it does not treat an EOF from Read
 // as an error to be reported.
-pub(crate) async fn readAllInto<S: tokio::io::AsyncRead + Unpin + Send>(mut b: Vec<u8>, r: &mut wsutil::Reader<'_, S>, want: i64) -> Result<Vec<u8>> {
+pub(crate) async fn read_all_into<S: tokio::io::AsyncRead + Unpin + Send>(mut b: Vec<u8>, r: &mut wsutil::Reader<'_, S>, want: i64) -> Result<Vec<u8>> {
     let mut read = 0i64;
     loop {
         if b.len() == b.capacity() {
@@ -59,13 +59,13 @@ pub(crate) async fn readAllInto<S: tokio::io::AsyncRead + Unpin + Send>(mut b: V
         let l = b.len();
         let cp = b.capacity();
         b.resize(cp, 0);
-        let (n, err) = match r.Read(&mut b[l..cp]).await {
+        let (n, err) = match r.read_into(&mut b[l..cp]).await {
             Ok(n) => (n, None),
             Err(e) => (0, Some(e)),
         };
         b.truncate(l + n);
         if let Some(err) = err {
-            return readEnded(b, err, read + n as i64, want);
+            return read_ended(b, err, read + n as i64, want);
         }
         read += n as i64;
         if want >= 0 && read == want {
@@ -76,8 +76,8 @@ pub(crate) async fn readAllInto<S: tokio::io::AsyncRead + Unpin + Send>(mut b: V
 }
 
 // The read ended with `err`: io.EOF ends the message, but not before `want` bytes (when given) were read.
-fn readEnded(b: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Result<Vec<u8>> {
-    if !wsutil::IsEOF(&err) {
+fn read_ended(b: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Result<Vec<u8>> {
+    if !wsutil::is_eof(&err) {
         return Err(err.into());
     }
     // errors.Is(err, io.EOF)
@@ -88,24 +88,24 @@ fn readEnded(b: Vec<u8>, err: std::io::Error, got: i64, want: i64) -> Result<Vec
 }
 
 // getDeadline will truncate the deadline so it is at least 1ms and at most MaxDeadline.
-pub(crate) fn getDeadline(d: Duration) -> Duration {
+pub(crate) fn get_deadline(d: Duration) -> Duration {
     if d < Duration::from_millis(1) {
         return Duration::ZERO;
     }
-    if d > MaxDeadline {
-        return MaxDeadline;
+    if d > MAX_DEADLINE {
+        return MAX_DEADLINE;
     }
     d
 }
 
-pub struct writerWrapper {
+pub struct WriterWrapper {
     pub ch: tokio::sync::mpsc::Sender<Vec<u8>>,
     pub ctx: Ctx,
 }
 
-impl writerWrapper {
-    pub async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        let mut buf = GetByteBufferCap(p.len());
+impl WriterWrapper {
+    pub async fn write_from(&mut self, p: &[u8]) -> Result<usize> {
+        let mut buf = get_byte_buffer_cap(p.len());
         buf.resize(p.len(), 0);
         buf.copy_from_slice(p);
         tokio::select! {
@@ -123,14 +123,14 @@ impl writerWrapper {
     }
 }
 
-impl tokio::io::AsyncWrite for writerWrapper {
+impl tokio::io::AsyncWrite for WriterWrapper {
     fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, p: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         use tokio::sync::mpsc::error::TrySendError;
         let this = self.get_mut();
         if this.ctx.err().is_some() {
             return std::task::Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, "context canceled")));
         }
-        let mut buf = GetByteBufferCap(p.len());
+        let mut buf = get_byte_buffer_cap(p.len());
         buf.resize(p.len(), 0);
         buf.copy_from_slice(p);
         match this.ch.try_send(buf) {
@@ -154,12 +154,12 @@ impl tokio::io::AsyncWrite for writerWrapper {
 // WriterToChannel will return an io.Writer that writes to the given channel.
 // The context both allows returning errors on writes and to ensure that
 // this isn't abandoned if the channel is no longer being read from.
-pub fn WriterToChannel(ctx: Ctx, ch: tokio::sync::mpsc::Sender<Vec<u8>>) -> writerWrapper {
-    writerWrapper { ch, ctx }
+pub fn writer_to_channel(ctx: Ctx, ch: tokio::sync::mpsc::Sender<Vec<u8>>) -> WriterWrapper {
+    WriterWrapper { ch, ctx }
 }
 
 // bytesOrLength returns small (<=100b) byte slices as string, otherwise length.
-pub(crate) fn bytesOrLength(b: &[u8]) -> String {
+pub(crate) fn bytes_or_length(b: &[u8]) -> String {
     if b.len() > 100 {
         return format!("{} bytes", b.len());
     }
@@ -174,41 +174,41 @@ pub(crate) fn bytesOrLength(b: &[u8]) -> String {
 pub(crate) type ConnDialer = Arc<dyn Fn(Ctx, String) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<NetConn>> + Send>> + Send + Sync>;
 
 // ConnectWSWithRoutePath is like ConnectWS but with a custom grid route path.
-pub fn ConnectWSWithRoutePath(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rustls::ClientConfig>>, routePath: &str) -> ConnDialer {
-    let routePath = routePath.to_string();
+pub fn connect_ws_with_route_path(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rustls::ClientConfig>>, route_path: &str) -> ConnDialer {
+    let route_path = route_path.to_string();
     Arc::new(move |ctx: Ctx, remote: String| {
         let dial = dial.clone();
         let auth = auth.clone();
         let tls = tls.clone();
-        let routePath = routePath.clone();
+        let route_path = route_path.clone();
         Box::pin(async move {
-            let mut toDial = remote.replacen("http://", "ws://", 1);
-            toDial = toDial.replacen("https://", "wss://", 1);
-            toDial += &routePath;
+            let mut to_dial = remote.replacen("http://", "ws://", 1);
+            to_dial = to_dial.replacen("https://", "wss://", 1);
+            to_dial += &route_path;
 
             // dialer := ws.DefaultDialer; ReadBufferSize / WriteBufferSize are the sizes of Go's bufio buffers (the
             // frame reader / writer here are unbuffered), Timeout = defaultDialTimeout, NetDial = dial, TLSConfig = tls.
-            let _readBufferSize = readBufferSize;
-            let _writeBufferSize = writeBufferSize;
+            let _read_buffer_size = READ_BUFFER_SIZE;
+            let _write_buffer_size = WRITE_BUFFER_SIZE;
             let header: Vec<(String, String)> = vec![
                 ("Authorization".to_string(), format!("{}{}", "Bearer ", auth())),
                 ("X-Minio-Time".to_string(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos().to_string()),
             ];
-            let target = wsParseURL(&toDial)?;
-            let o = wsDialOptions { dial, tls, timeout: defaultDialTimeout };
-            wsDial(ctx, o, &target, header).await
+            let target = ws_parse_url(&to_dial)?;
+            let o = WsDialOptions { dial, tls, timeout: DEFAULT_DIAL_TIMEOUT };
+            ws_dial(ctx, o, &target, header).await
         }) as std::pin::Pin<Box<dyn std::future::Future<Output = Result<NetConn>> + Send>>
     })
 }
 
 // ConnectWS returns a function that dials a websocket connection to the given address.
 // Route and auth are added to the connection.
-pub fn ConnectWS(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rustls::ClientConfig>>) -> ConnDialer {
-    ConnectWSWithRoutePath(dial, auth, tls, RoutePath)
+pub fn connect_ws(dial: Option<ContextDialer>, auth: AuthFn, tls: Option<Arc<rustls::ClientConfig>>) -> ConnDialer {
+    connect_ws_with_route_path(dial, auth, tls, ROUTE_PATH)
 }
 
 // wsDialTLS wraps a dialed stream in TLS for wss:// targets.
-async fn wsDialTLS(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConfig>>) -> Result<NetConn> {
+async fn ws_dial_tls(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConfig>>) -> Result<NetConn> {
     let cfg = match cfg {
         Some(c) => c,
         None => {
@@ -220,21 +220,21 @@ async fn wsDialTLS(conn: NetConn, host: &str, cfg: Option<Arc<rustls::ClientConf
         }
     };
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| anyhow!("tls: invalid server name {host:?}: {e}"))?;
-    let tls = tokio_rustls::TlsConnector::from(cfg).connect(name, conn).await.map_err(crate::internal::http::goTlsConnectError)?;
+    let tls = tokio_rustls::TlsConnector::from(cfg).connect(name, conn).await.map_err(crate::internal::http::go_tls_connect_error)?;
     Ok(Box::new(tls))
 }
 
 // wsDial is gobwas `Dialer.Dial` as the grid configures it: Timeout (dial and handshake together), NetDial, TLSConfig
 // and the extra handshake headers. The ctx cancels a dial in flight.
-pub(crate) struct wsDialOptions {
+pub(crate) struct WsDialOptions {
     pub dial: Option<ContextDialer>,
     pub tls: Option<Arc<rustls::ClientConfig>>,
     pub timeout: Duration,
 }
 
-pub(crate) async fn wsDial(ctx: Ctx, o: wsDialOptions, target: &wsTarget, header: Vec<(String, String)>) -> Result<NetConn> {
+pub(crate) async fn ws_dial(ctx: Ctx, o: WsDialOptions, target: &WsTarget, header: Vec<(String, String)>) -> Result<NetConn> {
     tokio::select! {
-        r = tokio::time::timeout(o.timeout, wsConnect(&ctx, &o, target, &header)) => match r {
+        r = tokio::time::timeout(o.timeout, ws_connect(&ctx, &o, target, &header)) => match r {
             Ok(r) => r,
             Err(_) => Err(anyhow!("dial tcp {}: i/o timeout", target.address)),
         },
@@ -243,20 +243,20 @@ pub(crate) async fn wsDial(ctx: Ctx, o: wsDialOptions, target: &wsTarget, header
 }
 
 // Dials the target (TLS for wss://) and runs the websocket handshake.
-async fn wsConnect(ctx: &Ctx, o: &wsDialOptions, target: &wsTarget, header: &[(String, String)]) -> Result<NetConn> {
+async fn ws_connect(ctx: &Ctx, o: &WsDialOptions, target: &WsTarget, header: &[(String, String)]) -> Result<NetConn> {
     let conn: NetConn = match &o.dial {
         Some(d) => d
-            .DialContext(ctx.clone(), "tcp".to_string(), target.address.clone())
+            .dial_context(ctx.clone(), "tcp".to_string(), target.address.clone())
             .await
-            .map_err(|e| crate::internal::http::goDialError(&target.address, e))?,
+            .map_err(|e| crate::internal::http::go_dial_error(&target.address, e))?,
         None => {
             let s = tokio::net::TcpStream::connect(target.address.clone()).await?;
             let _ = s.set_nodelay(true);
             Box::new(s)
         }
     };
-    let mut conn = if target.secure { wsDialTLS(conn, &target.host, o.tls.clone()).await? } else { conn };
-    wsClientHandshake(&mut conn, target, header).await?;
+    let mut conn = if target.secure { ws_dial_tls(conn, &target.host, o.tls.clone()).await? } else { conn };
+    ws_client_handshake(&mut conn, target, header).await?;
     Ok(conn)
 }
 

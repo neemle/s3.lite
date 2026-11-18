@@ -8,28 +8,28 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 /// goZeroTime returns Go's `time.Time{}` (year 1), the value msgp writes for an unset time.Time.
-pub fn goZeroTime() -> Timestamp {
+pub fn go_zero_time() -> Timestamp {
     Timestamp::zero()
 }
 
 /// timeIsGoZero reports `t.IsZero()`: only year 1 is zero, the unix epoch is a real instant.
-pub fn timeIsGoZero(t: &Timestamp) -> bool {
+pub fn time_is_go_zero(t: &Timestamp) -> bool {
     t.is_go_zero()
 }
 
 /// AppendGoTime is AppendTime for a Go `time.Time` field. `Time::default()` is Go's zero time, so the
 /// encoding (12 byte ext, sec = -62135596800) is what Go writes for `time.Time{}`.
-pub fn AppendGoTime(b: Vec<u8>, t: Timestamp) -> Vec<u8> {
-    AppendTime(b, t)
+pub fn append_go_time(b: Vec<u8>, t: Timestamp) -> Vec<u8> {
+    append_time(b, t)
 }
 
 /// ReadGoTimeBytes is ReadTimeBytes for a Go `time.Time` field (kept for the generated code).
-pub fn ReadGoTimeBytes(b: &[u8]) -> Result<(Timestamp, &[u8])> {
-    ReadTimeBytes(b)
+pub fn read_go_time_bytes(b: &[u8]) -> Result<(Timestamp, &[u8])> {
+    read_time_bytes(b)
 }
 
 /// IsNil reports whether the next object in b is a msgpack nil.
-pub fn IsNil(b: &[u8]) -> bool {
+pub fn is_nil(b: &[u8]) -> bool {
     !b.is_empty() && b[0] == 0xc0
 }
 
@@ -39,16 +39,16 @@ pub fn IsNil(b: &[u8]) -> bool {
 /// GoByteEscape; GoStringToBytes reverses it. The marker is a Unicode noncharacter (U+FDD0), which does not
 /// occur in interchanged text, so ordinary strings (valid UTF-8) pass through untouched and the round trip
 /// is exact for every byte sequence.
-pub(crate) const GoByteEscape: char = '\u{FDD0}';
+pub(crate) const GO_BYTE_ESCAPE: char = '\u{FDD0}';
 
-fn goPushEscaped(out: &mut String, s: &str) {
-    if !s.contains(GoByteEscape) {
+fn go_push_escaped(out: &mut String, s: &str) {
+    if !s.contains(GO_BYTE_ESCAPE) {
         out.push_str(s);
         return;
     }
     for c in s.chars() {
         out.push(c);
-        if c == GoByteEscape {
+        if c == GO_BYTE_ESCAPE {
             out.push(c);
         }
     }
@@ -56,9 +56,9 @@ fn goPushEscaped(out: &mut String, s: &str) {
 
 /// GoStringFromBytes converts the bytes of a Go string to a Rust String without losing a byte
 /// (see GoByteEscape).
-pub fn GoStringFromBytes(v: &[u8]) -> String {
+pub fn go_string_from_bytes(v: &[u8]) -> String {
     if let Ok(s) = std::str::from_utf8(v)
-        && !s.contains(GoByteEscape) {
+        && !s.contains(GO_BYTE_ESCAPE) {
             return s.to_owned();
         }
     let mut out = String::with_capacity(v.len() + 8);
@@ -66,18 +66,18 @@ pub fn GoStringFromBytes(v: &[u8]) -> String {
     while !rest.is_empty() {
         match std::str::from_utf8(rest) {
             Ok(s) => {
-                goPushEscaped(&mut out, s);
+                go_push_escaped(&mut out, s);
                 break;
             }
             Err(e) => {
                 let (valid, after) = rest.split_at(e.valid_up_to());
                 if let Ok(s) = std::str::from_utf8(valid) {
-                    goPushEscaped(&mut out, s);
+                    go_push_escaped(&mut out, s);
                 }
                 // error_len() is None for a sequence cut off by the end of the input: all of it is invalid.
                 let n = e.error_len().unwrap_or(after.len()).max(1);
                 for &b in &after[..n] {
-                    out.push(GoByteEscape);
+                    out.push(GO_BYTE_ESCAPE);
                     out.push(char::from_u32(0xF700 + b as u32).unwrap_or('\u{FFFD}'));
                 }
                 rest = &after[n..];
@@ -89,20 +89,20 @@ pub fn GoStringFromBytes(v: &[u8]) -> String {
 
 /// GoStringToBytes returns the bytes a Go string holds for a Rust String made by GoStringFromBytes
 /// (the identity for every string that has no GoByteEscape).
-pub fn GoStringToBytes(s: &str) -> std::borrow::Cow<'_, [u8]> {
-    if !s.contains(GoByteEscape) {
+pub fn go_string_to_bytes(s: &str) -> std::borrow::Cow<'_, [u8]> {
+    if !s.contains(GO_BYTE_ESCAPE) {
         return std::borrow::Cow::Borrowed(s.as_bytes());
     }
     let mut out: Vec<u8> = Vec::with_capacity(s.len());
     let mut it = s.chars().peekable();
     let mut buf = [0u8; 4];
     while let Some(c) = it.next() {
-        if c != GoByteEscape {
+        if c != GO_BYTE_ESCAPE {
             out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
             continue;
         }
         match it.peek().copied() {
-            Some(n) if n == GoByteEscape => {
+            Some(n) if n == GO_BYTE_ESCAPE => {
                 it.next();
                 out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
             }
@@ -117,14 +117,14 @@ pub fn GoStringToBytes(s: &str) -> std::borrow::Cow<'_, [u8]> {
 }
 
 /// ReadStringBytesRaw reads a 'str' object without a UTF-8 check (Go strings are arbitrary bytes).
-pub fn ReadStringBytesRaw(b: &[u8]) -> Result<(Vec<u8>, &[u8])> {
-    let (v, rest) = ReadStringZC(b)?;
+pub fn read_string_bytes_raw(b: &[u8]) -> Result<(Vec<u8>, &[u8])> {
+    let (v, rest) = read_string_zc(b)?;
     Ok((v.to_vec(), rest))
 }
 
 /// DecodeGuard runs the decode of untrusted bytes (a file read from a drive, a message of a peer) and turns a
 /// panic inside it into an error: a damaged input must degrade to a failed load, never take the process down.
-pub fn DecodeGuard<T>(what: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
+pub fn decode_guard<T>(what: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(r) => r,
         Err(_) => Err(anyhow::anyhow!("{what}: decoder failed on malformed input")),
@@ -132,8 +132,8 @@ pub fn DecodeGuard<T>(what: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
 }
 
 /// Wrap adds msgp error context (the Go `msgp.WrapError(err, ctx...)` idiom) to a result.
-pub fn Wrap<T>(r: Result<T>, ctx: &[&str]) -> Result<T> {
-    r.map_err(|e| WrapError(e, ctx))
+pub fn wrap<T>(r: Result<T>, ctx: &[&str]) -> Result<T> {
+    r.map_err(|e| wrap_error(e, ctx))
 }
 
 /// Nilable carries a Go slice or map together with its nil-ness. Go distinguishes a nil

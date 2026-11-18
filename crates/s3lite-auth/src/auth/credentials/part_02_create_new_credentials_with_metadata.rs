@@ -8,42 +8,42 @@ use chrono::{TimeZone, Utc};
 
 /// CreateNewCredentialsWithMetadata - creates new credentials using the specified access & secret keys
 /// and generate a session token if a secret token is provided.
-pub fn CreateNewCredentialsWithMetadata(
-    accessKey: &str,
-    secretKey: &str,
+pub fn create_new_credentials_with_metadata(
+    access_key: &str,
+    secret_key: &str,
     m: &mut serde_json::Map<String, serde_json::Value>,
-    tokenSecret: &str,
+    token_secret: &str,
 ) -> Result<Credentials> {
     let mut cred = Credentials::default();
-    if accessKey.len() < accessKeyMinLen || accessKey.len() > accessKeyMaxLen {
+    if access_key.len() < ACCESS_KEY_MIN_LEN || access_key.len() > ACCESS_KEY_MAX_LEN {
         return Err(anyhow!(
             "access key length should be between {} and {}",
-            accessKeyMinLen,
-            accessKeyMaxLen
+            ACCESS_KEY_MIN_LEN,
+            ACCESS_KEY_MAX_LEN
         ));
     }
 
-    if secretKey.len() < secretKeyMinLen || secretKey.len() > secretKeyMaxLen {
+    if secret_key.len() < SECRET_KEY_MIN_LEN || secret_key.len() > SECRET_KEY_MAX_LEN {
         return Err(anyhow!(
             "secret key length should be between {} and {}",
-            secretKeyMinLen,
-            secretKeyMaxLen
+            SECRET_KEY_MIN_LEN,
+            SECRET_KEY_MAX_LEN
         ));
     }
 
-    cred.AccessKey = accessKey.to_string();
-    cred.SecretKey = secretKey.to_string();
-    cred.Status = AccountOn.to_string();
+    cred.access_key = access_key.to_string();
+    cred.secret_key = secret_key.to_string();
+    cred.status = ACCOUNT_ON.to_string();
 
-    if tokenSecret == "" {
-        cred.Expiration = timeSentinel();
+    if token_secret == "" {
+        cred.expiration = time_sentinel();
         return Ok(cred);
     }
 
-    let expiry = ExpToInt64(m.get("exp").map_or(ExpAny::Nil, |v| ExpAny::from(v)))?;
-    cred.Expiration = expiration_time(expiry)?;
+    let expiry = exp_to_int64(m.get("exp").map_or(ExpAny::Nil, |v| ExpAny::from(v)))?;
+    cred.expiration = expiration_time(expiry)?;
 
-    cred.SessionToken = JWTSignWithAccessKey(&cred.AccessKey, m, tokenSecret)?;
+    cred.session_token = jwt_sign_with_access_key(&cred.access_key, m, token_secret)?;
 
     Ok(cred)
 }
@@ -58,14 +58,14 @@ fn expiration_time(expiry: i64) -> Result<Timestamp> {
 }
 
 /// JWTSignWithAccessKey - generates a session token.
-pub fn JWTSignWithAccessKey(
-    accessKey: &str,
+pub fn jwt_sign_with_access_key(
+    access_key: &str,
     m: &mut serde_json::Map<String, serde_json::Value>,
-    tokenSecret: &str,
+    token_secret: &str,
 ) -> Result<String> {
     m.insert(
         "accessKey".to_string(),
-        serde_json::Value::String(accessKey.to_string()),
+        serde_json::Value::String(access_key.to_string()),
     );
     // jwtgo.NewWithClaims(jwtgo.SigningMethodHS512, jwtgo.MapClaims(m)).SignedString([]byte(tokenSecret))
     use base64::Engine;
@@ -74,7 +74,7 @@ pub fn JWTSignWithAccessKey(
     let header = enc.encode(br#"{"alg":"HS512","typ":"JWT"}"#);
     // json.Marshal of a map[string]interface{} sorts the keys, at every nesting level, and escapes <, >, & (and U+2028/9)
     // as \u00XX; those characters can only occur inside strings
-    let json = serde_json::to_string(&sortedClaims(m))?;
+    let json = serde_json::to_string(&sorted_claims(m))?;
     let json = json
         .replace('<', "\\u003c")
         .replace('>', "\\u003e")
@@ -83,67 +83,67 @@ pub fn JWTSignWithAccessKey(
         .replace('\u{2029}', "\\u2029");
     let claims = enc.encode(json.as_bytes());
     let signing = format!("{}.{}", header, claims);
-    let mut mac = Hmac::<sha2::Sha512>::new_from_slice(tokenSecret.as_bytes())?;
+    let mut mac = Hmac::<sha2::Sha512>::new_from_slice(token_secret.as_bytes())?;
     mac.update(signing.as_bytes());
     let sig = enc.encode(mac.finalize().into_bytes());
     Ok(format!("{}.{}", signing, sig))
 }
 
 // sortedClaims - the claims with the keys of every object in sorted order (Go marshals maps that way, MapClaims included)
-fn sortedClaims(m: &serde_json::Map<String, serde_json::Value>) -> serde_json::Map<String, serde_json::Value> {
-    fn sortValue(v: &serde_json::Value) -> serde_json::Value {
+fn sorted_claims(m: &serde_json::Map<String, serde_json::Value>) -> serde_json::Map<String, serde_json::Value> {
+    fn sort_value(v: &serde_json::Value) -> serde_json::Value {
         match v {
-            serde_json::Value::Object(o) => serde_json::Value::Object(sortedClaims(o)),
-            serde_json::Value::Array(a) => serde_json::Value::Array(a.iter().map(sortValue).collect()),
+            serde_json::Value::Object(o) => serde_json::Value::Object(sorted_claims(o)),
+            serde_json::Value::Array(a) => serde_json::Value::Array(a.iter().map(sort_value).collect()),
             other => other.clone(),
         }
     }
     let mut keys: Vec<&String> = m.keys().collect();
     keys.sort();
-    keys.into_iter().map(|k| (k.clone(), sortValue(&m[k]))).collect()
+    keys.into_iter().map(|k| (k.clone(), sort_value(&m[k]))).collect()
 }
 
 /// ExtractClaims extracts JWT claims from a security token using a secret key
-pub fn ExtractClaims(token: &str, secretKey: &str) -> Result<jwt::MapClaims> {
-    if token == "" || secretKey == "" {
+pub fn extract_claims(token: &str, secret_key: &str) -> Result<jwt::MapClaims> {
+    if token == "" || secret_key == "" {
         return Err(anyhow!("invalid argument"));
     }
 
-    let mut claims = *jwt::NewMapClaims();
-    let secretKey = secretKey.to_string();
-    let stsTokenCallback = move |_claims: &jwt::MapClaims| -> Result<Vec<u8>> { Ok(secretKey.clone().into_bytes()) };
+    let mut claims = *jwt::new_map_claims();
+    let secret_key = secret_key.to_string();
+    let sts_token_callback = move |_claims: &jwt::MapClaims| -> Result<Vec<u8>> { Ok(secret_key.clone().into_bytes()) };
 
-    jwt::ParseWithClaims(token, &mut claims, Some(&stsTokenCallback))?;
+    jwt::parse_with_claims(token, &mut claims, Some(&sts_token_callback))?;
 
     Ok(claims)
 }
 
 /// GetNewCredentials generates and returns new credential.
-pub fn GetNewCredentials() -> Result<Credentials> {
-    GetNewCredentialsWithMetadata(&mut serde_json::Map::new(), "")
+pub fn get_new_credentials() -> Result<Credentials> {
+    get_new_credentials_with_metadata(&mut serde_json::Map::new(), "")
 }
 
 /// CreateCredentials returns new credential with the given access key and secret key.
 /// Error is returned if given access key or secret key are invalid length.
-pub fn CreateCredentials(accessKey: &str, secretKey: &str) -> Result<Credentials> {
+pub fn create_credentials(access_key: &str, secret_key: &str) -> Result<Credentials> {
     let mut cred = Credentials::default();
-    if !IsAccessKeyValid(accessKey) {
+    if !is_access_key_valid(access_key) {
         return Err(anyhow!(
             "access key length should be between {} and {}",
-            accessKeyMinLen,
-            accessKeyMaxLen
+            ACCESS_KEY_MIN_LEN,
+            ACCESS_KEY_MAX_LEN
         ));
     }
-    if !IsSecretKeyValid(secretKey) {
+    if !is_secret_key_valid(secret_key) {
         return Err(anyhow!(
             "secret key length should be between {} and {}",
-            secretKeyMinLen,
-            secretKeyMaxLen
+            SECRET_KEY_MIN_LEN,
+            SECRET_KEY_MAX_LEN
         ));
     }
-    cred.AccessKey = accessKey.to_string();
-    cred.SecretKey = secretKey.to_string();
-    cred.Expiration = timeSentinel();
-    cred.Status = AccountOn.to_string();
+    cred.access_key = access_key.to_string();
+    cred.secret_key = secret_key.to_string();
+    cred.expiration = time_sentinel();
+    cred.status = ACCOUNT_ON.to_string();
     Ok(cred)
 }

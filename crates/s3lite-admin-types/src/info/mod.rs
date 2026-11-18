@@ -21,6 +21,6 @@ pub use part_05_collectors::*;
 pub use part_06_proc_info::*;
 
 pub use super::logger::{
-    LogKind, LogKindAll, LogKindApplication, LogKindError, LogKindEvent, LogKindFatal, LogKindInfo, LogKindSrv, LogKindWarning, LogMask, LogMaskAll,
-    LogMaskApplication, LogMaskError, LogMaskEvent, LogMaskFatal, LogMaskInfo, LogMaskSrv, LogMaskWarning,
+    LogKind, LOG_KIND_ALL, LOG_KIND_APPLICATION, LOG_KIND_ERROR, LOG_KIND_EVENT, LOG_KIND_FATAL, LOG_KIND_INFO, LOG_KIND_SRV, LOG_KIND_WARNING, LogMask, LOG_MASK_ALL,
+    LOG_MASK_APPLICATION, LOG_MASK_ERROR, LOG_MASK_EVENT, LOG_MASK_FATAL, LOG_MASK_INFO, LOG_MASK_SRV, LOG_MASK_WARNING,
 };

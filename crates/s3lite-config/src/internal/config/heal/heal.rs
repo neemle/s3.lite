@@ -5,22 +5,22 @@ use crate::internal::config;
 use crate::pkg::env;
 
 // Compression environment variables
-pub const Bitrot: &str = "bitrotscan";
-pub const Sleep: &str = "max_sleep";
-pub const IOCount: &str = "max_io";
-pub const DriveWorkers: &str = "drive_workers";
+pub const BITROT: &str = "bitrotscan";
+pub const SLEEP: &str = "max_sleep";
+pub const IO_COUNT: &str = "max_io";
+pub const DRIVE_WORKERS: &str = "drive_workers";
 
-pub(crate) const EnvBitrot: &str = "S3LITE_HEAL_BITROTSCAN";
-pub(crate) const EnvSleep: &str = "S3LITE_HEAL_MAX_SLEEP";
-pub(crate) const EnvIOCount: &str = "S3LITE_HEAL_MAX_IO";
-pub(crate) const EnvDriveWorkers: &str = "S3LITE_HEAL_DRIVE_WORKERS";
+pub(crate) const ENV_BITROT: &str = "S3LITE_HEAL_BITROTSCAN";
+pub(crate) const ENV_SLEEP: &str = "S3LITE_HEAL_MAX_SLEEP";
+pub(crate) const ENV_IO_COUNT: &str = "S3LITE_HEAL_MAX_IO";
+pub(crate) const ENV_DRIVE_WORKERS: &str = "S3LITE_HEAL_DRIVE_WORKERS";
 
 // Cached value from Bitrot field (Go: anonymous struct)
 #[derive(Clone, Debug, Default)]
-pub struct Config_cache {
+pub struct ConfigCache {
     // -1: bitrot enabled, 0: bitrot disabled, > 0: bitrot cycle
     // TODO(port): Go time.Duration is signed; kept as signed nanoseconds (i64) here since -1 is a sentinel.
-    pub bitrotCycle: i64,
+    pub bitrot_cycle: i64,
 }
 
 // Config represents the heal settings.
@@ -28,20 +28,20 @@ pub struct Config_cache {
 pub struct Config {
     // Bitrot will perform bitrot scan on local disk when checking objects.
     #[serde(rename = "bitrotscan")]
-    pub Bitrot: String,
+    pub bitrot: String,
 
     // maximum sleep duration between objects to slow down heal operation.
     #[serde(rename = "sleep")]
-    pub Sleep: Duration,
+    pub sleep: Duration,
     #[serde(rename = "iocount")]
-    pub IOCount: i64,
+    pub io_count: i64,
 
     #[serde(rename = "drive_workers")]
-    pub DriveWorkers: i64,
+    pub drive_workers: i64,
 
     // Cached value from Bitrot field
     #[serde(skip)]
-    pub cache: Config_cache,
+    pub cache: ConfigCache,
 }
 
 impl Config {
@@ -50,63 +50,63 @@ impl Config {
     // - '0' for continuous bitrot scanning
     // - '> 0' interval duration between cycles
     // (signed nanoseconds, see Config_cache)
-    pub fn BitrotScanCycle(&self) -> i64 {
-        self.cache.bitrotCycle
+    pub fn bitrot_scan_cycle(&self) -> i64 {
+        self.cache.bitrot_cycle
     }
 
     // Clone safely the heal configuration
-    pub fn Clone(&self) -> (i64, Duration, String) {
-        (self.IOCount, self.Sleep, self.Bitrot.clone())
+    pub fn duplicate(&self) -> (i64, Duration, String) {
+        (self.io_count, self.sleep, self.bitrot.clone())
     }
 
     // GetWorkers returns the number of workers, -1 is none configured
-    pub fn GetWorkers(&self) -> i64 {
-        self.DriveWorkers
+    pub fn get_workers(&self) -> i64 {
+        self.drive_workers
     }
 
     // Update updates opts with nopts
-    pub fn Update(&mut self, nopts: Config) {
-        self.Bitrot = nopts.Bitrot.clone();
-        self.IOCount = nopts.IOCount;
-        self.Sleep = nopts.Sleep;
-        self.DriveWorkers = nopts.DriveWorkers;
+    pub fn update(&mut self, nopts: Config) {
+        self.bitrot = nopts.bitrot.clone();
+        self.io_count = nopts.io_count;
+        self.sleep = nopts.sleep;
+        self.drive_workers = nopts.drive_workers;
 
-        self.cache.bitrotCycle = parseBitrotConfig(&nopts.Bitrot).unwrap_or(-1);
+        self.cache.bitrot_cycle = parse_bitrot_config(&nopts.bitrot).unwrap_or(-1);
     }
 }
 
 // DefaultKVS - default KV config for heal settings
-pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
+pub static DEFAULT_KVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
-            Key: Bitrot.to_string(),
-            Value: config::EnableOff.to_string(),
+            key: BITROT.to_string(),
+            value: config::ENABLE_OFF.to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: Sleep.to_string(),
-            Value: "250ms".to_string(),
+            key: SLEEP.to_string(),
+            value: "250ms".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: IOCount.to_string(),
-            Value: "100".to_string(),
+            key: IO_COUNT.to_string(),
+            value: "100".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: DriveWorkers.to_string(),
-            Value: String::new(),
+            key: DRIVE_WORKERS.to_string(),
+            value: String::new(),
             ..Default::default()
         },
     ])
 });
 
-pub(crate) const minimumBitrotCycleInMonths: i64 = 1;
+pub(crate) const MINIMUM_BITROT_CYCLE_IN_MONTHS: i64 = 1;
 
 // Returns signed nanoseconds (Go time.Duration), -1 on error.
-pub fn parseBitrotConfig(s: &str) -> Result<i64> {
+pub fn parse_bitrot_config(s: &str) -> Result<i64> {
     // Try to parse as a boolean
-    if let Ok(enabled) = config::ParseBool(s) {
+    if let Ok(enabled) = config::parse_bool(s) {
         match enabled {
             true => return Ok(0),
             false => return Ok(-1),
@@ -120,36 +120,36 @@ pub fn parseBitrotConfig(s: &str) -> Result<i64> {
 
     let months: i64 = s.strip_suffix('m').unwrap_or(s).parse::<i64>()?;
 
-    if months < minimumBitrotCycleInMonths {
-        return Err(anyhow!("minimum bitrot cycle is {} month(s)", minimumBitrotCycleInMonths));
+    if months < MINIMUM_BITROT_CYCLE_IN_MONTHS {
+        return Err(anyhow!("minimum bitrot cycle is {} month(s)", MINIMUM_BITROT_CYCLE_IN_MONTHS));
     }
 
     Ok(months * 30 * 24 * 3600 * 1_000_000_000)
 }
 
 // LookupConfig - lookup config and override with valid environment settings if any.
-pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
+pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
     let kvs: config::KVS = kvs.clone();
     let mut cfg = Config::default();
-    config::CheckValidKeys(config::HealSubSys, &kvs, &DefaultKVS, &[])?;
+    config::check_valid_keys(config::HEAL_SUB_SYS, &kvs, &DEFAULT_KVS, &[])?;
 
-    let bitrot = env::Get(EnvBitrot, &kvs.GetWithDefault(Bitrot, &DefaultKVS));
-    if let Err(err) = parseBitrotConfig(&bitrot) {
+    let bitrot = env::get_value(ENV_BITROT, &kvs.get_with_default(BITROT, &DEFAULT_KVS));
+    if let Err(err) = parse_bitrot_config(&bitrot) {
         return Err(anyhow!("'heal:bitrotscan' value invalid: {}", err));
     }
 
-    cfg.Bitrot = bitrot;
+    cfg.bitrot = bitrot;
 
     // a negative sleep returns at once, like zero
-    cfg.Sleep = match s3lite_time::parse_signed_duration(&env::Get(EnvSleep, &kvs.GetWithDefault(Sleep, &DefaultKVS))) {
+    cfg.sleep = match s3lite_time::parse_signed_duration(&env::get_value(ENV_SLEEP, &kvs.get_with_default(SLEEP, &DEFAULT_KVS))) {
         Ok(v) => v.to_std(),
         Err(err) => return Err(anyhow!("'heal:max_sleep' value invalid: {}", err)),
     };
-    cfg.IOCount = match env::Get(EnvIOCount, &kvs.GetWithDefault(IOCount, &DefaultKVS)).parse::<i64>() {
+    cfg.io_count = match env::get_value(ENV_IO_COUNT, &kvs.get_with_default(IO_COUNT, &DEFAULT_KVS)).parse::<i64>() {
         Ok(v) => v,
         Err(err) => return Err(anyhow!("'heal:max_io' value invalid: {}", err)),
     };
-    let ws = env::Get(EnvDriveWorkers, &kvs.GetWithDefault(DriveWorkers, &DefaultKVS));
+    let ws = env::get_value(ENV_DRIVE_WORKERS, &kvs.get_with_default(DRIVE_WORKERS, &DEFAULT_KVS));
     if ws != "" {
         let w: i64 = match ws.parse::<i64>() {
             Ok(v) => v,
@@ -158,9 +158,9 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
         if w < 1 {
             return Err(anyhow!("'heal:drive_workers' value invalid: zero or negative integer unsupported"));
         }
-        cfg.DriveWorkers = w;
+        cfg.drive_workers = w;
     } else {
-        cfg.DriveWorkers = -1;
+        cfg.drive_workers = -1;
     }
 
     Ok(cfg)

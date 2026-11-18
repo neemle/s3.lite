@@ -9,19 +9,19 @@ pub struct TargetType(pub u8);
 
 // Constants for target types
 // _ TargetType = iota
-pub const TargetConsole: TargetType = TargetType(1);
-pub const TargetHTTP: TargetType = TargetType(2);
-pub const TargetKafka: TargetType = TargetType(3);
+pub const TARGET_CONSOLE: TargetType = TargetType(1);
+pub const TARGET_HTTP: TargetType = TargetType(2);
+pub const TARGET_KAFKA: TargetType = TargetType(3);
 
 // TargetStats contains statistics for a target.
 #[derive(Debug, Clone, Default)]
 pub struct TargetStats {
     // QueueLength is the queue length if any messages are queued.
-    pub QueueLength: isize,
+    pub queue_length: isize,
 
     // TotalMessages is the total number of messages sent in the lifetime of the target
-    pub TotalMessages: i64,
+    pub total_messages: i64,
 
     // FailedMessages should log message count that failed to send.
-    pub FailedMessages: i64,
+    pub failed_messages: i64,
 }

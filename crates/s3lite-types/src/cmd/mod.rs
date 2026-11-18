@@ -12,7 +12,7 @@ use crate::reloc::{
 use s3lite_kernel::domain::kernel::hostaddr::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
 use s3lite_kernel::domain::kernel::objnames::*;
-use s3lite_kernel::domain::kernel::global_context::GlobalContext;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_admin_types::ProxyMetric;
 use crate::domain::types::*;
 use crate::reloc::misc::*;

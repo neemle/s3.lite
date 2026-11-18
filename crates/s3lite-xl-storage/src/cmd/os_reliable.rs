@@ -9,19 +9,19 @@ use crate::domain::kernel::pathx;
 // Wrapper functions to os.RemoveAll, which calls reliableRemoveAll
 // this is to ensure that if there is a racy parent directory
 // create in between we can simply retry the operation.
-pub fn removeAll(host: &dyn XlStorageHost, dirPath: &str) -> Result<()> {
-    if dirPath == "" {
+pub fn remove_directory_tree(host: &dyn XlStorageHost, dir_path: &str) -> Result<()> {
+    if dir_path == "" {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
-    checkPathLength(dirPath)?;
+    check_path_length(dir_path)?;
 
-    if let Err(err) = reliableRemoveAll(host, dirPath) {
-        if isSysErrNotDir(&err) {
+    if let Err(err) = reliable_remove_all(host, dir_path) {
+        if is_sys_err_not_dir(&err) {
             // File path cannot be verified since one of
             // the parents is a file.
             return Err(anyhow::Error::new(StorageError::FileAccessDenied));
-        } else if isSysErrPathNotFound(&err) {
+        } else if is_sys_err_path_not_found(&err) {
             // A path error with ENOENT is reported as access denied here.
             return Err(anyhow::Error::new(StorageError::FileAccessDenied));
         }
@@ -32,15 +32,15 @@ pub fn removeAll(host: &dyn XlStorageHost, dirPath: &str) -> Result<()> {
 
 // Reliably retries os.RemoveAll if for some reason os.RemoveAll returns
 // syscall.ENOTEMPTY (children has files).
-pub(crate) fn reliableRemoveAll(host: &dyn XlStorageHost, dirPath: &str) -> Result<()> {
+pub(crate) fn reliable_remove_all(host: &dyn XlStorageHost, dir_path: &str) -> Result<()> {
     let mut i = 0;
     let mut err: Result<()>;
     loop {
         // Removes all the directories and files.
-        err = RemoveAll(host, dirPath);
+        err = remove_all(host, dir_path);
         if let Err(e) = &err {
             // Retry only for the first retryable error.
-            if isSysErrNotEmpty(e) && i == 0 {
+            if is_sys_err_not_empty(e) && i == 0 {
                 i += 1;
                 continue;
             }
@@ -53,30 +53,30 @@ pub(crate) fn reliableRemoveAll(host: &dyn XlStorageHost, dirPath: &str) -> Resu
 // Wrapper functions to os.MkdirAll, which calls reliableMkdirAll
 // this is to ensure that if there is a racy parent directory
 // delete in between we can simply retry the operation.
-pub fn mkdirAll(host: &dyn XlStorageHost, dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
-    if dirPath == "" {
+pub fn make_all_directories(host: &dyn XlStorageHost, dir_path: &str, mode: FileMode, base_dir: &str) -> Result<()> {
+    if dir_path == "" {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
-    checkPathLength(dirPath)?;
+    check_path_length(dir_path)?;
 
-    mkdirAllErr(reliableMkdirAll(host, dirPath, mode, baseDir))
+    mkdir_all_err(reliable_mkdir_all(host, dir_path, mode, base_dir))
 }
 
 // mkdirAllErr converts an error of reliableMkdirAll into the error that
 // mkdirAll returns.
-pub(crate) fn mkdirAllErr(err: Result<()>) -> Result<()> {
+pub(crate) fn mkdir_all_err(err: Result<()>) -> Result<()> {
     match err {
         Ok(()) => Ok(()),
         Err(err) => {
-            if isSysErrNotDir(&err) {
+            if is_sys_err_not_dir(&err) {
                 // File path cannot be verified since one of the parents is a file.
                 Err(anyhow::Error::new(StorageError::FileAccessDenied))
-            } else if isSysErrPathNotFound(&err) {
+            } else if is_sys_err_path_not_found(&err) {
                 // A path error with ENOENT is reported as access denied here.
                 Err(anyhow::Error::new(StorageError::FileAccessDenied))
             } else {
-                Err(osErrToFileErr(Some(err)).unwrap())
+                Err(os_err_to_file_err(Some(err)).unwrap())
             }
         }
     }
@@ -88,28 +88,28 @@ pub(crate) fn mkdirAllErr(err: Result<()>) -> Result<()> {
 // retriesAgainstCleanup; then it creates them again. An error of the
 // directory creation is the error of mkdirAll, an error of the open is the
 // error of the OS call.
-pub(crate) fn openFileAll(host: &dyn XlStorageHost, filePath: &str, flags: i32, direct: bool, baseDir: &str) -> Result<std::fs::File> {
-    let parentDir = pathx::dir(filePath);
-    checkPathLength(&parentDir)?;
-    let mut retries = retriesAgainstCleanup(filePath, baseDir);
+pub(crate) fn open_file_all(host: &dyn XlStorageHost, file_path: &str, flags: i32, direct: bool, base_dir: &str) -> Result<std::fs::File> {
+    let parent_dir = pathx::dir(file_path);
+    check_path_length(&parent_dir)?;
+    let mut retries = retries_against_cleanup(file_path, base_dir);
     loop {
         // Create top level directories if they don't exist.
         // with mode 0777 mkdir honors system umask.
-        if let Err(err) = reliableMkdirAll(host, &parentDir, FileMode(0o777), baseDir) {
-            if retries > 0 && osIsNotExist(&err) {
+        if let Err(err) = reliable_mkdir_all(host, &parent_dir, FileMode(0o777), base_dir) {
+            if retries > 0 && os_is_not_exist(&err) {
                 retries -= 1;
                 continue;
             }
-            return Err(mkdirAllErr(Err(err)).unwrap_err());
+            return Err(mkdir_all_err(Err(err)).unwrap_err());
         }
         let r: Result<std::fs::File>;
         if direct {
-            r = OpenFileDirectIO(host, filePath, flags, FileMode(0o666));
+            r = open_file_direct_io(host, file_path, flags, FileMode(0o666));
         } else {
-            r = OpenFile(host, filePath, flags, FileMode(0o666));
+            r = open_file(host, file_path, flags, FileMode(0o666));
         }
         if let Err(err) = &r
-            && retries > 0 && osIsNotExist(err) && flags & oflag::CREATE != 0 {
+            && retries > 0 && os_is_not_exist(err) && flags & oflag::CREATE != 0 {
                 retries -= 1;
                 continue;
             }
@@ -119,11 +119,11 @@ pub(crate) fn openFileAll(host: &dyn XlStorageHost, filePath: &str, flags: i32, 
 
 // Reliably retries os.MkdirAll if for some reason os.MkdirAll returns
 // syscall.ENOENT (parent does not exist).
-pub(crate) fn reliableMkdirAll(host: &dyn XlStorageHost, dirPath: &str, mode: FileMode, baseDir: &str) -> Result<()> {
+pub(crate) fn reliable_mkdir_all(host: &dyn XlStorageHost, dir_path: &str, mode: FileMode, base_dir: &str) -> Result<()> {
     // Creates all the parent directories, with mode 0777 mkdir honors system umask.
-    let err = osMkdirAll(host, dirPath, mode.clone(), baseDir);
+    let err = os_mkdir_all(host, dir_path, mode.clone(), base_dir);
     // Retry only for the first retryable error.
-    if !matches!(&err, Err(e) if osIsNotExist(e)) {
+    if !matches!(&err, Err(e) if os_is_not_exist(e)) {
         return err;
     }
     // Determine if os.NotExist error is because of
@@ -132,44 +132,44 @@ pub(crate) fn reliableMkdirAll(host: &dyn XlStorageHost, dirPath: &str, mode: Fi
     // of dirPath.
     // Because it is worth a retry to skip a different
     // baseDir which is slightly higher up the depth.
-    let nbaseDir = pathx::dir(baseDir);
-    let higher = baseDir != "" && nbaseDir != "" && nbaseDir != SlashSeparator;
-    let baseDir = if higher { nbaseDir.as_str() } else { baseDir };
-    osMkdirAll(host, dirPath, mode, baseDir)
+    let nbase_dir = pathx::dir(base_dir);
+    let higher = base_dir != "" && nbase_dir != "" && nbase_dir != SLASH_SEPARATOR;
+    let base_dir = if higher { nbase_dir.as_str() } else { base_dir };
+    os_mkdir_all(host, dir_path, mode, base_dir)
 }
 
 // Wrapper function to os.Rename, which calls reliableMkdirAll
 // and reliableRenameAll. This is to ensure that if there is a
 // racy parent directory delete in between we can simply retry
 // the operation.
-pub fn renameAll(host: &dyn XlStorageHost, srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<()> {
-    if srcFilePath == "" || dstFilePath == "" {
+pub fn rename_all(host: &dyn XlStorageHost, src_file_path: &str, dst_file_path: &str, base_dir: &str) -> Result<()> {
+    if src_file_path == "" || dst_file_path == "" {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
-    checkPathLength(srcFilePath)?;
-    checkPathLength(dstFilePath)?;
+    check_path_length(src_file_path)?;
+    check_path_length(dst_file_path)?;
 
-    renameAllErr(reliableRename(host, srcFilePath, dstFilePath, baseDir), srcFilePath, dstFilePath)
+    rename_all_err(reliable_rename(host, src_file_path, dst_file_path, base_dir), src_file_path, dst_file_path)
 }
 
 // renameAllErr converts an error of reliableRename into the error that
 // renameAll returns.
-pub(crate) fn renameAllErr(err: Result<()>, srcFilePath: &str, dstFilePath: &str) -> Result<()> {
+pub(crate) fn rename_all_err(err: Result<()>, src_file_path: &str, dst_file_path: &str) -> Result<()> {
     match err {
         Ok(()) => Ok(()),
         Err(err) => {
-            if isSysErrNotDir(&err) && !osIsNotExist(&err) {
+            if is_sys_err_not_dir(&err) && !os_is_not_exist(&err) {
                 // A source path below a file (ENOTDIR) is reported as access denied.
                 Err(anyhow::Error::new(StorageError::FileAccessDenied))
-            } else if isSysErrPathNotFound(&err) {
+            } else if is_sys_err_path_not_found(&err) {
                 // A path error with ENOENT is reported as access denied here.
                 Err(anyhow::Error::new(StorageError::FileAccessDenied))
-            } else if isSysErrCrossDevice(&err) {
-                Err(anyhow!("{} ({})->({})", StorageError::CrossDeviceLink, srcFilePath, dstFilePath))
-            } else if osIsNotExist(&err) {
+            } else if is_sys_err_cross_device(&err) {
+                Err(anyhow!("{} ({})->({})", StorageError::CrossDeviceLink, src_file_path, dst_file_path))
+            } else if os_is_not_exist(&err) {
                 Err(anyhow::Error::new(StorageError::FileNotFound))
-            } else if osIsExist(&err) {
+            } else if os_is_exist(&err) {
                 // This is returned only when destination is a directory and we
                 // are attempting a rename from file to directory.
                 Err(anyhow::Error::new(StorageError::IsNotRegular))
@@ -192,10 +192,10 @@ pub(crate) fn renameAllErr(err: Result<()>, srcFilePath: &str, dstFilePath: &str
 // directories again. A cleanup removes each directory of the path at most
 // once and each failed attempt needs at least one such removal, so one retry
 // per path level is enough against any single cleanup.
-pub(crate) fn retriesAgainstCleanup(filePath: &str, baseDir: &str) -> isize {
-    let file = pathx::clean(filePath);
-    let rest = file.strip_prefix(pathx::clean(baseDir).as_str()).unwrap_or(&file);
-    rest.matches(SlashSeparator).count() as isize
+pub(crate) fn retries_against_cleanup(file_path: &str, base_dir: &str) -> isize {
+    let file = pathx::clean(file_path);
+    let rest = file.strip_prefix(pathx::clean(base_dir).as_str()).unwrap_or(&file);
+    rest.matches(SLASH_SEPARATOR).count() as isize
 }
 
 // Reliably retries os.Rename if for some reason the directory creation or
@@ -203,23 +203,23 @@ pub(crate) fn retriesAgainstCleanup(filePath: &str, baseDir: &str) -> isize {
 // is still in place, see retriesAgainstCleanup. The decision uses the error
 // of the attempt itself, since another write can recreate the directories
 // in between.
-pub(crate) fn reliableRename(host: &dyn XlStorageHost, srcFilePath: &str, dstFilePath: &str, baseDir: &str) -> Result<()> {
-    let mut retries = retriesAgainstCleanup(dstFilePath, baseDir);
+pub(crate) fn reliable_rename(host: &dyn XlStorageHost, src_file_path: &str, dst_file_path: &str, base_dir: &str) -> Result<()> {
+    let mut retries = retries_against_cleanup(dst_file_path, base_dir);
     loop {
-        let mut err = reliableMkdirAll(host, &pathx::dir(dstFilePath), FileMode(0o777), baseDir);
+        let mut err = reliable_mkdir_all(host, &pathx::dir(dst_file_path), FileMode(0o777), base_dir);
         if err.is_ok() {
             // After a successful parent directory create attempt a rename.
-            err = Rename(host, srcFilePath, dstFilePath);
+            err = rename(host, src_file_path, dst_file_path);
         }
         match &err {
             Ok(()) => return err,
             Err(e) => {
-                if retries == 0 || !osIsNotExist(e) {
+                if retries == 0 || !os_is_not_exist(e) {
                     return err;
                 }
             }
         }
-        if let Err(_serr) = Lstat(host, &pathx::clean(srcFilePath)) {
+        if let Err(_serr) = lstat(host, &pathx::clean(src_file_path)) {
             // The source is gone: a late call, which the caller cleans up.
             return err;
         }

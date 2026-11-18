@@ -6,12 +6,12 @@ use crate::cfg_common::{api_error, from_stored_xml, require_bucket, to_xml};
 use crate::ctx::Cx;
 use crate::errors::from_api;
 use s3lite_services::cmd::{
-    bucketReplicationConfig, bucketTargetsFile, noError, validateReplicationDestination,
-    validateReplicationDestinationOptions,
+    BUCKET_REPLICATION_CONFIG, BUCKET_TARGETS_FILE, NO_ERROR, validate_replication_destination,
+    ValidateReplicationDestinationOptions,
 };
 use s3lite_services::internal::bucket::replication::{self, Config};
 use s3lite_types::reloc::api_errors::{
-    ErrMalformedXML, ErrReplicationDenyEditError, ErrReplicationNeedsVersioningError,
+    ERR_MALFORMED_XML, ERR_REPLICATION_DENY_EDIT_ERROR, ERR_REPLICATION_NEEDS_VERSIONING_ERROR,
 };
 use s3s::dto::{
     DeleteBucketReplicationInput, DeleteBucketReplicationOutput, GetBucketReplicationInput, GetBucketReplicationOutput,
@@ -30,24 +30,24 @@ pub(crate) async fn put_bucket_replication(
     let cx = Cx::of("PutBucketReplicationConfig", &req, &bucket, "")?;
     require_bucket(&cx, &bucket).await?;
     check_editable(&cx, &req)?;
-    if !cx.state.buckets.bucket_versioning_sys.Enabled(&bucket).await {
-        return Err(cx.deny(ErrReplicationNeedsVersioningError));
+    if !cx.state.buckets.bucket_versioning_sys.enabled(&bucket).await {
+        return Err(cx.deny(ERR_REPLICATION_NEEDS_VERSIONING_ERROR));
     }
     let config = parsed(&req.input.replication_configuration)?;
-    let opts = validateReplicationDestinationOptions {
-        CheckRemoteBucket: true,
+    let opts = ValidateReplicationDestinationOptions {
+        check_remote_bucket: true,
         ..Default::default()
     };
-    let (same_target, api_err) = validateReplicationDestination(cx.state, &cx.ctx, &bucket, &config, Some(&opts)).await;
-    if api_err != *noError {
+    let (same_target, api_err) = validate_replication_destination(cx.state, &cx.ctx, &bucket, &config, Some(&opts)).await;
+    if api_err != *NO_ERROR {
         return Err(from_api(api_err));
     }
-    config.Validate(&bucket, same_target).map_err(|e| cx.fail(&e))?;
+    config.ensure_valid(&bucket, same_target).map_err(|e| cx.fail(&e))?;
     let data = s3lite_xmlio::marshal(&config).map_err(|e| cx.fail(&e))?;
     cx.state
         .buckets
         .bucket_metadata_sys
-        .Update(&cx.ctx, &bucket, bucketReplicationConfig, data)
+        .update(&cx.ctx, &bucket, BUCKET_REPLICATION_CONFIG, data)
         .await
         .map_err(|e| cx.fail(&e))?;
     Ok(S3Response::new(PutBucketReplicationOutput::default()))
@@ -55,25 +55,25 @@ pub(crate) async fn put_bucket_replication(
 
 /// With site replication on, the configuration belongs to the site: only the root credential may change it.
 fn check_editable(cx: &Cx, req: &S3Request<PutBucketReplicationInput>) -> S3Result<()> {
-    if !cx.state.repl.site_replication_sys.isEnabled() {
+    if !cx.state.repl.site_replication_sys.is_enabled() {
         return Ok(());
     }
-    let root = cx.state.iam.active_cred.read().AccessKey.clone();
+    let root = cx.state.iam.active_cred.read().access_key.clone();
     let caller = req
         .extensions
         .get::<Caller>()
-        .map(|c| c.cred.AccessKey.clone())
+        .map(|c| c.cred.access_key.clone())
         .unwrap_or_default();
     if caller == root {
         Ok(())
     } else {
-        Err(cx.deny(ErrReplicationDenyEditError))
+        Err(cx.deny(ERR_REPLICATION_DENY_EDIT_ERROR))
     }
 }
 
 fn parsed(dto: &ReplicationConfiguration) -> S3Result<Config> {
     let xml = to_xml(dto)?;
-    replication::ParseConfig(&mut xml.as_slice()).map_err(|e| api_error(ErrMalformedXML, None, e.to_string()))
+    replication::parse_config(&mut xml.as_slice()).map_err(|e| api_error(ERR_MALFORMED_XML, None, e.to_string()))
 }
 
 pub(crate) async fn get_bucket_replication(
@@ -86,7 +86,7 @@ pub(crate) async fn get_bucket_replication(
         .state
         .buckets
         .bucket_metadata_sys
-        .GetReplicationConfig(&cx.ctx, &bucket)
+        .get_replication_config(&cx.ctx, &bucket)
         .await
         .map_err(|e| cx.fail(&e))?;
     let xml = s3lite_xmlio::marshal(&*config).map_err(|e| cx.fail(&e))?;
@@ -103,22 +103,22 @@ pub(crate) async fn delete_bucket_replication(
     let bucket = req.input.bucket.clone();
     let cx = Cx::of("DeleteBucketReplicationConfig", &req, &bucket, "")?;
     require_bucket(&cx, &bucket).await?;
-    if cx.state.repl.site_replication_sys.isEnabled() {
-        return Err(cx.deny(ErrReplicationDenyEditError));
+    if cx.state.repl.site_replication_sys.is_enabled() {
+        return Err(cx.deny(ERR_REPLICATION_DENY_EDIT_ERROR));
     }
     let sys = &cx.state.buckets.bucket_metadata_sys;
-    sys.Delete(&cx.ctx, &bucket, bucketReplicationConfig)
+    sys.delete(&cx.ctx, &bucket, BUCKET_REPLICATION_CONFIG)
         .await
         .map_err(|e| cx.fail(&e))?;
     let targets = &cx.state.repl.bucket_target_sys;
-    let listed = targets.ListBucketTargets(&cx.ctx, &bucket).map_err(|e| cx.fail(&e))?;
-    for target in listed.Targets.iter() {
+    let listed = targets.list_bucket_targets(&cx.ctx, &bucket).map_err(|e| cx.fail(&e))?;
+    for target in listed.targets.iter() {
         targets
-            .RemoveTarget(&cx.ctx, &bucket, &target.Arn)
+            .remove_target(&cx.ctx, &bucket, &target.arn)
             .await
             .map_err(|e| cx.fail(&e))?;
     }
-    sys.Delete(&cx.ctx, &bucket, bucketTargetsFile)
+    sys.delete(&cx.ctx, &bucket, BUCKET_TARGETS_FILE)
         .await
         .map_err(|e| cx.fail(&e))?;
     Ok(S3Response::new(DeleteBucketReplicationOutput::default()))

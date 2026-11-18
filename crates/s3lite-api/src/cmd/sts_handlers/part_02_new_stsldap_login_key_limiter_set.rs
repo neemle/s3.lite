@@ -7,151 +7,151 @@ use crate::domain::kernel::net as gonet;
 use super::super::rest_kit::RestReq;
 use super::*;
 
-pub(crate) fn newSTSLDAPLoginKeyLimiterSet(refillEvery: Duration, burst: i32, ttl: Duration) -> stsLDAPLoginKeyLimiterSet {
-    stsLDAPLoginKeyLimiterSet {
-        refillEvery,
+pub(crate) fn new_stsldap_login_key_limiter_set(refill_every: Duration, burst: i32, ttl: Duration) -> StsLDAPLoginKeyLimiterSet {
+    StsLDAPLoginKeyLimiterSet {
+        refill_every,
         burst,
         ttl,
-        mu: parking_lot::Mutex::new(stsLDAPLoginKeyLimiterSetInner {
-            lastCleanup: time_Zero(),
+        mu: parking_lot::Mutex::new(StsLDAPLoginKeyLimiterSetInner {
+            last_cleanup: time_zero(),
             entries: HashMap::new(),
         }),
     }
 }
 
-impl stsLDAPLoginRateLimiter {
-    pub fn Allow(&self, sourceIP: &str) -> bool {
-        let reservation = self.Reserve(sourceIP);
+impl StsLDAPLoginRateLimiter {
+    pub fn allow(&self, source_ip: &str) -> bool {
+        let reservation = self.reserve(source_ip);
         let mut reservation = match reservation {
             None => return false,
             Some(r) => r,
         };
-        reservation.Commit();
+        reservation.commit();
         true
     }
 
-    pub fn Reserve(&self, sourceIP: &str) -> Option<stsLDAPLoginReservation> {
+    pub fn reserve(&self, source_ip: &str) -> Option<StsLDAPLoginReservation> {
         // An empty source IP means we could not identify the peer; do not throttle
         // rather than collapse every such request into one shared bucket.
-        if sourceIP == "" {
-            return Some(stsLDAPLoginReservation { source: None });
+        if source_ip == "" {
+            return Some(StsLDAPLoginReservation { source: None });
         }
 
-        let source = stsLDAPLoginKeyLimiterSet::Reserve(&self.source, UTCNow(), sourceIP);
+        let source = StsLDAPLoginKeyLimiterSet::reserve(&self.source, utc_now(), source_ip);
         let source = source?;
-        Some(stsLDAPLoginReservation { source: Some(source) })
+        Some(StsLDAPLoginReservation { source: Some(source) })
     }
 }
 
-impl stsLDAPLoginReservation {
-    pub fn Commit(&mut self) {
+impl StsLDAPLoginReservation {
+    pub fn commit(&mut self) {
         // r == nil || r.source == nil
         let source = match self.source.take() {
             None => return,
             Some(s) => s,
         };
         let mut source = source;
-        source.CommitAt(UTCNow());
+        source.commit_at(utc_now());
     }
 
-    pub fn Cancel(&mut self) {
+    pub fn cancel(&mut self) {
         let source = match self.source.take() {
             None => return,
             Some(s) => s,
         };
         let mut source = source;
-        source.CancelAt(UTCNow());
+        source.cancel_at(utc_now());
     }
 }
 
-impl stsLDAPLoginKeyLimiterSet {
+impl StsLDAPLoginKeyLimiterSet {
 
-    pub fn Reserve(self: &Arc<Self>, now: Timestamp, key: &str) -> Option<stsLDAPLoginKeyReservation> {
+    pub fn reserve(self: &Arc<Self>, now: Timestamp, key: &str) -> Option<StsLDAPLoginKeyReservation> {
         let mut inner = self.mu.lock();
 
-        let sinceCleanup = (now - inner.lastCleanup).to_std().unwrap_or(Duration::ZERO);
-        if time_IsZero(&inner.lastCleanup) || sinceCleanup >= self.ttl {
+        let since_cleanup = (now - inner.last_cleanup).to_std().unwrap_or(Duration::ZERO);
+        if timestamp_is_zero(&inner.last_cleanup) || since_cleanup >= self.ttl {
             self.cleanup(&mut inner, now);
-            inner.lastCleanup = now;
+            inner.last_cleanup = now;
         }
 
-        self.getOrCreateLocked(&mut inner, now, key);
-        self.refillLocked(now, inner.entries.get_mut(key).unwrap());
+        self.get_or_create_locked(&mut inner, now, key);
+        self.refill_locked(now, inner.entries.get_mut(key).unwrap());
         let entry = inner.entries.get_mut(key).unwrap();
         if entry.tokens < 1.0 {
-            entry.lastSeen = now;
+            entry.last_seen = now;
             return None;
         }
 
         entry.tokens -= 1.0;
-        entry.inFlight += 1;
-        entry.lastSeen = now;
-        Some(stsLDAPLoginKeyReservation {
+        entry.in_flight += 1;
+        entry.last_seen = now;
+        Some(StsLDAPLoginKeyReservation {
             set: self.clone(),
             entry: key.to_string(),
             finalized: false,
         })
     }
 
-    pub fn cleanup(&self, inner: &mut stsLDAPLoginKeyLimiterSetInner, now: Timestamp) {
+    pub fn cleanup(&self, inner: &mut StsLDAPLoginKeyLimiterSetInner, now: Timestamp) {
         let ttl = self.ttl;
         inner.entries.retain(|_key, entry| {
             // delete when entry.inFlight == 0 && now.Sub(entry.lastSeen) > l.ttl
-            !(entry.inFlight == 0 && (now - entry.lastSeen).to_std().unwrap_or(Duration::ZERO) > ttl)
+            !(entry.in_flight == 0 && (now - entry.last_seen).to_std().unwrap_or(Duration::ZERO) > ttl)
         });
     }
 
-    pub(crate) fn getOrCreateLocked(&self, inner: &mut stsLDAPLoginKeyLimiterSetInner, now: Timestamp, key: &str) {
+    pub(crate) fn get_or_create_locked(&self, inner: &mut StsLDAPLoginKeyLimiterSetInner, now: Timestamp, key: &str) {
         if !inner.entries.contains_key(key) {
-            let entry = stsLDAPLoginKeyLimiter {
+            let entry = StsLDAPLoginKeyLimiter {
                 tokens: self.burst as f64,
-                lastRefill: now,
-                lastSeen: now,
-                inFlight: 0,
+                last_refill: now,
+                last_seen: now,
+                in_flight: 0,
             };
             inner.entries.insert(key.to_string(), entry);
         }
     }
 
-    pub(crate) fn refillLocked(&self, now: Timestamp, entry: &mut stsLDAPLoginKeyLimiter) {
-        if time_IsZero(&entry.lastRefill) {
-            entry.lastRefill = now;
+    pub(crate) fn refill_locked(&self, now: Timestamp, entry: &mut StsLDAPLoginKeyLimiter) {
+        if timestamp_is_zero(&entry.last_refill) {
+            entry.last_refill = now;
         }
 
-        let mut lastRefill = entry.lastRefill;
-        if now < lastRefill {
-            lastRefill = now;
+        let mut last_refill = entry.last_refill;
+        if now < last_refill {
+            last_refill = now;
         }
-        if self.refillEvery.is_zero() {
-            entry.lastRefill = now;
-            entry.tokens = self.maxTokensLocked(entry);
+        if self.refill_every.is_zero() {
+            entry.last_refill = now;
+            entry.tokens = self.max_tokens_locked(entry);
             return;
         }
 
-        let elapsedNanos = (now - lastRefill).num_nanoseconds().unwrap_or(i64::MAX) as f64;
-        entry.tokens += elapsedNanos / (self.refillEvery.as_nanos() as f64);
-        let maxTokens = self.maxTokensLocked(entry);
-        if entry.tokens > maxTokens {
-            entry.tokens = maxTokens;
+        let elapsed_nanos = (now - last_refill).num_nanoseconds().unwrap_or(i64::MAX) as f64;
+        entry.tokens += elapsed_nanos / (self.refill_every.as_nanos() as f64);
+        let max_tokens = self.max_tokens_locked(entry);
+        if entry.tokens > max_tokens {
+            entry.tokens = max_tokens;
         }
-        entry.lastRefill = now;
+        entry.last_refill = now;
     }
 
-    pub(crate) fn maxTokensLocked(&self, entry: &stsLDAPLoginKeyLimiter) -> f64 {
-        let maxTokens = self.burst - entry.inFlight;
-        if maxTokens < 0 {
+    pub(crate) fn max_tokens_locked(&self, entry: &StsLDAPLoginKeyLimiter) -> f64 {
+        let max_tokens = self.burst - entry.in_flight;
+        if max_tokens < 0 {
             return 0.0;
         }
-        maxTokens as f64
+        max_tokens as f64
     }
 }
 
-impl stsLDAPLoginKeyReservation {
-    pub(crate) fn CommitAt(&mut self, now: Timestamp) {
+impl StsLDAPLoginKeyReservation {
+    pub(crate) fn commit_at(&mut self, now: Timestamp) {
         self.finalize(now, false);
     }
 
-    pub(crate) fn CancelAt(&mut self, now: Timestamp) {
+    pub(crate) fn cancel_at(&mut self, now: Timestamp) {
         self.finalize(now, true);
     }
 
@@ -168,16 +168,16 @@ impl stsLDAPLoginKeyReservation {
             Some(e) => e.clone(),
             None => return,
         };
-        self.set.refillLocked(now, &mut entry);
-        entry.lastSeen = now;
-        if entry.inFlight > 0 {
-            entry.inFlight -= 1;
+        self.set.refill_locked(now, &mut entry);
+        entry.last_seen = now;
+        if entry.in_flight > 0 {
+            entry.in_flight -= 1;
         }
         if refund {
             entry.tokens += 1.0;
-            let maxTokens = self.set.maxTokensLocked(&entry);
-            if entry.tokens > maxTokens {
-                entry.tokens = maxTokens;
+            let max_tokens = self.set.max_tokens_locked(&entry);
+            if entry.tokens > max_tokens {
+                entry.tokens = max_tokens;
             }
         }
         inner.entries.insert(self.entry.clone(), entry);
@@ -189,7 +189,7 @@ impl stsLDAPLoginKeyReservation {
 /// ldapOffRuntime runs a blocking LDAP exchange (bind, user and group lookup: network round trips that wait for the
 /// directory) on the blocking pool with the LDAP configuration read-locked, so a slow directory parks a pool thread and
 /// never an async worker of the runtime that serves every other request.
-pub async fn ldapOffRuntime<T, F>(cfg: &'static parking_lot::RwLock<idldap::Config>, f: F) -> anyhow::Result<T>
+pub async fn ldap_off_runtime<T, F>(cfg: &'static parking_lot::RwLock<idldap::Config>, f: F) -> anyhow::Result<T>
 where
     T: Send + 'static,
     F: FnOnce(&idldap::Config) -> anyhow::Result<T> + Send + 'static,
@@ -200,20 +200,20 @@ where
     }
 }
 
-pub fn getSTSLDAPLoginSourceIP(iam: &IamState, r: &RestReq) -> String {
-    let peerIP = getSTSLDAPLoginCanonicalIP(&r.remote);
-    let mut sourceIP = peerIP.clone();
-    if sourceIP == "" {
-        sourceIP = getSTSLDAPLoginPeerAddr(&r.remote);
+pub fn get_stsldap_login_source_ip(iam: &IamState, r: &RestReq) -> String {
+    let peer_ip = get_stsldap_login_canonical_ip(&r.remote);
+    let mut source_ip = peer_ip.clone();
+    if source_ip == "" {
+        source_ip = get_stsldap_login_peer_addr(&r.remote);
     }
     // globalIAMSys != nil -- always set once handlers are serving
-    if peerIP != "" && iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&peerIP) {
-        let forwardedIP = getSTSLDAPTrustedProxySourceIP(iam, r);
-        if forwardedIP != "" {
-            return forwardedIP;
+    if peer_ip != "" && iam.iam_sys.ldap_config.read().is_sts_trusted_proxy(&peer_ip) {
+        let forwarded_ip = get_stsldap_trusted_proxy_source_ip(iam, r);
+        if forwarded_ip != "" {
+            return forwarded_ip;
         }
     }
-    sourceIP
+    source_ip
 }
 
 // getSTSLDAPTrustedProxySourceIP resolves the client IP for a request whose peer
@@ -233,16 +233,16 @@ pub fn getSTSLDAPLoginSourceIP(iam: &IamState, r: &RestReq) -> String {
 //
 // The RFC 7239 Forwarded header is intentionally not honored here; such
 // deployments fall back to the safe peer-address bucket.
-pub fn getSTSLDAPTrustedProxySourceIP(iam: &IamState, r: &RestReq) -> String {
-    let realIP = getSTSLDAPLoginCanonicalIP(r.header("x-real-ip"));
-    if realIP != "" {
-        return realIP;
+pub fn get_stsldap_trusted_proxy_source_ip(iam: &IamState, r: &RestReq) -> String {
+    let real_ip = get_stsldap_login_canonical_ip(r.header("x-real-ip"));
+    if real_ip != "" {
+        return real_ip;
     }
 
     let forwarded: Vec<String> = r.header("x-forwarded-for").split(",").map(std::string::ToString::to_string).collect();
     for i in (0..forwarded.len()).rev() {
-        let ip = getSTSLDAPLoginCanonicalIP(&forwarded[i]);
-        if ip == "" || iam.iam_sys.LDAPConfig.read().IsSTSTrustedProxy(&ip) {
+        let ip = get_stsldap_login_canonical_ip(&forwarded[i]);
+        if ip == "" || iam.iam_sys.ldap_config.read().is_sts_trusted_proxy(&ip) {
             continue;
         }
         return ip;
@@ -250,15 +250,15 @@ pub fn getSTSLDAPTrustedProxySourceIP(iam: &IamState, r: &RestReq) -> String {
     String::new()
 }
 
-pub fn getSTSLDAPLoginPeerAddr(remoteAddr: &str) -> String {
-    match gonet::split_host_port(remoteAddr) {
-        Ok((sourceIP, _)) => sourceIP.to_string(),
-        Err(_) => remoteAddr.to_string(),
+pub fn get_stsldap_login_peer_addr(remote_addr: &str) -> String {
+    match gonet::split_host_port(remote_addr) {
+        Ok((source_ip, _)) => source_ip.to_string(),
+        Err(_) => remote_addr.to_string(),
     }
 }
 
-pub fn getSTSLDAPLoginCanonicalIP(addr: &str) -> String {
-    let addr = getSTSLDAPLoginPeerAddr(addr);
+pub fn get_stsldap_login_canonical_ip(addr: &str) -> String {
+    let addr = get_stsldap_login_peer_addr(addr);
     let addr = addr.trim();
     let addr = addr.strip_prefix("[").unwrap_or(addr);
     let addr = addr.strip_suffix("]").unwrap_or(addr);
@@ -271,13 +271,13 @@ pub fn getSTSLDAPLoginCanonicalIP(addr: &str) -> String {
 // reserveSTSLDAPLogin acquires an immediate token from the per-source limiter
 // before contacting LDAP. Call Commit on auth failures and Cancel when the
 // attempt should not count as an authentication failure.
-pub(crate) fn reserveSTSLDAPLogin(limiter: &stsLDAPLoginRateLimiter, iam: &IamState, r: &RestReq) -> Option<stsLDAPLoginReservation> {
-    limiter.Reserve(&getSTSLDAPLoginSourceIP(iam, r))
+pub(crate) fn reserve_stsldap_login(limiter: &StsLDAPLoginRateLimiter, iam: &IamState, r: &RestReq) -> Option<StsLDAPLoginReservation> {
+    limiter.reserve(&get_stsldap_login_source_ip(iam, r))
 }
 
-pub(crate) fn ldapBindErrorToSTS(err: &Error) -> (STSErrorCode, Option<Error>) {
-    if idldap::IsAuthError(err) {
-        return (ErrSTSInvalidParameterValue, Some(anyhow::Error::new(StsLdapError::AuthenticationFailed)));
+pub(crate) fn ldap_bind_error_to_sts(err: &Error) -> (STSErrorCode, Option<Error>) {
+    if idldap::is_auth_error(err) {
+        return (ERR_STS_INVALID_PARAMETER_VALUE, Some(anyhow::Error::new(StsLdapError::AuthenticationFailed)));
     }
-    (ErrSTSUpstreamError, None)
+    (ERR_STS_UPSTREAM_ERROR, None)
 }

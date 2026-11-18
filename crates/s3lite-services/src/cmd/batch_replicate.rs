@@ -50,17 +50,17 @@ use crate::pkg::xtime;
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchReplicateFilter {
     #[serde(rename = "newerThan", default)]
-    pub NewerThan: xtime::Duration,
+    pub newer_than: xtime::Duration,
     #[serde(rename = "olderThan", default)]
-    pub OlderThan: xtime::Duration,
+    pub older_than: xtime::Duration,
     #[serde(rename = "createdAfter", default)]
-    pub CreatedAfter: Timestamp,
+    pub created_after: Timestamp,
     #[serde(rename = "createdBefore", default)]
-    pub CreatedBefore: Timestamp,
+    pub created_before: Timestamp,
     #[serde(rename = "tags", default)]
-    pub Tags: Vec<BatchJobKV>,
+    pub tags: Vec<BatchJobKV>,
     #[serde(rename = "metadata", default)]
-    pub Metadata: Vec<BatchJobKV>,
+    pub metadata: Vec<BatchJobKV>,
 }
 
 // BatchJobReplicateFlags various configurations for replication job definition currently includes
@@ -70,11 +70,11 @@ pub struct BatchReplicateFilter {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobReplicateFlags {
     #[serde(rename = "filter", default)]
-    pub Filter: BatchReplicateFilter,
+    pub filter: BatchReplicateFilter,
     #[serde(rename = "notify", default)]
-    pub Notify: BatchJobNotification,
+    pub notify: BatchJobNotification,
     #[serde(rename = "retry", default)]
-    pub Retry: BatchJobRetry,
+    pub retry: BatchJobRetry,
 }
 
 // BatchJobReplicateResourceType defines the type of batch jobs
@@ -83,24 +83,24 @@ pub(crate) struct BatchJobReplicateResourceType(pub Cow<'static, str>);
 
 impl BatchJobReplicateResourceType {
     // Validate validates if the replicate resource type is recognized and supported
-    pub fn Validate(&self) -> Result<()> {
-        if *self == BatchJobReplicateResourceRemote {
-        } else if *self == BatchJobReplicateResourceS3 {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if *self == BATCH_JOB_REPLICATE_RESOURCE_REMOTE {
+        } else if *self == BATCH_JOB_REPLICATE_RESOURCE_S3 {
         } else {
             return Err(RequestError::InvalidArgument.into());
         }
         Ok(())
     }
 
-    pub(crate) fn isSrv(&self) -> bool {
-        *self == BatchJobReplicateResourceRemote
+    pub(crate) fn is_srv(&self) -> bool {
+        *self == BATCH_JOB_REPLICATE_RESOURCE_REMOTE
     }
 }
 
 // Different types of batch jobs..
-pub(crate) const BatchJobReplicateResourceRemote: BatchJobReplicateResourceType =
+pub(crate) const BATCH_JOB_REPLICATE_RESOURCE_REMOTE: BatchJobReplicateResourceType =
     BatchJobReplicateResourceType(Cow::Borrowed("minio"));
-pub(crate) const BatchJobReplicateResourceS3: BatchJobReplicateResourceType =
+pub(crate) const BATCH_JOB_REPLICATE_RESOURCE_S3: BatchJobReplicateResourceType =
     BatchJobReplicateResourceType(Cow::Borrowed("s3"));
 
 // add future targets
@@ -110,22 +110,22 @@ pub(crate) const BatchJobReplicateResourceS3: BatchJobReplicateResourceType =
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobReplicateCredentials {
     #[serde(rename = "accessKey", skip_serializing_if = "String::is_empty", default)] // xml:"AccessKeyId"
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "secretKey", skip_serializing_if = "String::is_empty", default)] // xml:"SecretAccessKey"
-    pub SecretKey: String,
+    pub secret_key: String,
     #[serde(rename = "sessionToken", skip_serializing_if = "String::is_empty", default)] // xml:"SessionToken"
-    pub SessionToken: String,
+    pub session_token: String,
 }
 
 impl BatchJobReplicateCredentials {
     // Empty indicates if credentials are not set
-    pub fn Empty(&self) -> bool {
-        self.AccessKey.is_empty() && self.SecretKey.is_empty() && self.SessionToken.is_empty()
+    pub fn empty(&self) -> bool {
+        self.access_key.is_empty() && self.secret_key.is_empty() && self.session_token.is_empty()
     }
 
     // Validate validates if credentials are valid
-    pub fn Validate(&self) -> Result<()> {
-        if !auth::IsAccessKeyValid(&self.AccessKey) || !auth::IsSecretKeyValid(&self.SecretKey) {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !auth::is_access_key_valid(&self.access_key) || !auth::is_secret_key_valid(&self.secret_key) {
             return Err(RequestError::InvalidArgument.into());
         }
         Ok(())
@@ -137,23 +137,23 @@ impl BatchJobReplicateCredentials {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobReplicateTarget {
     #[serde(rename = "type", default)]
-    pub(crate) Type: BatchJobReplicateResourceType,
+    pub(crate) type_: BatchJobReplicateResourceType,
     #[serde(rename = "bucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "prefix", default)]
-    pub Prefix: String,
+    pub prefix: String,
     #[serde(rename = "endpoint", default)]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "path", default)]
-    pub Path: String,
+    pub path: String,
     #[serde(rename = "credentials", default)]
-    pub Creds: BatchJobReplicateCredentials,
+    pub creds: BatchJobReplicateCredentials,
 }
 
 impl BatchJobReplicateTarget {
     // ValidPath returns true if path is valid
-    pub(crate) fn ValidPath(&self) -> bool {
-        self.Path == "on" || self.Path == "off" || self.Path == "auto" || self.Path.is_empty()
+    pub(crate) fn valid_path(&self) -> bool {
+        self.path == "on" || self.path == "off" || self.path == "auto" || self.path.is_empty()
     }
 }
 
@@ -162,25 +162,25 @@ impl BatchJobReplicateTarget {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobReplicateSource {
     #[serde(rename = "type", default)]
-    pub(crate) Type: BatchJobReplicateResourceType,
+    pub(crate) type_: BatchJobReplicateResourceType,
     #[serde(rename = "bucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "prefix", default)]
-    pub(crate) Prefix: BatchJobPrefix,
+    pub(crate) prefix: BatchJobPrefix,
     #[serde(rename = "endpoint", default)]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "path", default)]
-    pub Path: String,
+    pub path: String,
     #[serde(rename = "credentials", default)]
-    pub Creds: BatchJobReplicateCredentials,
+    pub creds: BatchJobReplicateCredentials,
     #[serde(rename = "snowball", default)]
-    pub Snowball: BatchJobSnowball,
+    pub snowball: BatchJobSnowball,
 }
 
 impl BatchJobReplicateSource {
     // ValidPath returns true if path is valid
-    pub(crate) fn ValidPath(&self) -> bool {
-        matches!(self.Path.as_str(), "on" | "off" | "auto" | "")
+    pub(crate) fn valid_path(&self) -> bool {
+        matches!(self.path.as_str(), "on" | "off" | "auto" | "")
     }
 }
 
@@ -188,13 +188,13 @@ impl BatchJobReplicateSource {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobReplicateV1 {
     #[serde(rename = "apiVersion", default)]
-    pub APIVersion: String,
+    pub api_version: String,
     #[serde(rename = "flags", default)]
-    pub Flags: BatchJobReplicateFlags,
+    pub flags: BatchJobReplicateFlags,
     #[serde(rename = "target", default)]
-    pub Target: BatchJobReplicateTarget,
+    pub target: BatchJobReplicateTarget,
     #[serde(rename = "source", default)]
-    pub Source: BatchJobReplicateSource,
+    pub source: BatchJobReplicateSource,
 
     #[serde(skip)] // msg:"-"
     pub clnt: Option<Arc<s3client::Core>>,
@@ -202,7 +202,7 @@ pub struct BatchJobReplicateV1 {
 
 impl BatchJobReplicateV1 {
     // RemoteToLocal returns true if source is remote and target is local
-    pub(crate) fn RemoteToLocal(&self) -> bool {
-        !self.Source.Creds.Empty()
+    pub(crate) fn remote_to_local(&self) -> bool {
+        !self.source.creds.empty()
     }
 }

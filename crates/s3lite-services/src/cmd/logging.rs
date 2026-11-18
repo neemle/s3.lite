@@ -6,235 +6,235 @@ use crate::internal::logger;
 use s3lite_ctx::Ctx;
 
 // errors.Is(err, grid.ErrDisconnected)
-fn isErrDisconnected(err: impl logger::AsLogErr) -> bool {
+fn is_err_disconnected(err: impl logger::AsLogErr) -> bool {
     let err = err.as_log_err();
-    err.is_some_and(|err| logger::errors_Is(err, &grid::errDisconnected()))
+    err.is_some_and(|err| logger::error_matches(err, &grid::err_disconnected()))
 }
 
-pub fn proxyLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn proxy_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "proxy", err, errKind);
+    logger::log_if(ctx, "proxy", err, err_kind);
 }
 
-pub fn replLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn repl_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "replication", err, errKind);
+    logger::log_if(ctx, "replication", err, err_kind);
 }
 
-pub(crate) fn replLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub(crate) fn repl_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "replication", err, id, errKind);
+    logger::log_once_if(ctx, "replication", err, id, err_kind);
 }
 
-pub(crate) fn iamLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub(crate) fn iam_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "iam", err, id, errKind);
+    logger::log_once_if(ctx, "iam", err, id, err_kind);
 }
 
-pub fn iamLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn iam_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    if !isErrDisconnected(err) {
-        logger::LogIf(ctx, "iam", err, errKind);
+    if !is_err_disconnected(err) {
+        logger::log_if(ctx, "iam", err, err_kind);
     }
 }
 
-pub(crate) fn iamLogEvent(ctx: &Ctx, msg: &str, args: &[&dyn std::fmt::Display]) {
-    logger::Event(ctx, "iam", msg, args);
+pub(crate) fn iam_log_event(ctx: &Ctx, msg: &str, args: &[&dyn std::fmt::Display]) {
+    logger::event(ctx, "iam", msg, args);
 }
 
-pub(crate) fn rebalanceLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub(crate) fn rebalance_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "rebalance", err, errKind);
+    logger::log_if(ctx, "rebalance", err, err_kind);
 }
 
-pub(crate) fn rebalanceLogEvent(ctx: &Ctx, msg: impl AsRef<str>, args: &[&dyn std::fmt::Display]) {
+pub(crate) fn rebalance_log_event(ctx: &Ctx, msg: impl AsRef<str>, args: &[&dyn std::fmt::Display]) {
     let msg: &str = msg.as_ref();
-    logger::Event(ctx, "rebalance", msg, args);
+    logger::event(ctx, "rebalance", msg, args);
 }
 
-pub fn adminLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn admin_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "admin", err, errKind);
+    logger::log_if(ctx, "admin", err, err_kind);
 }
 
-pub fn authNLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn auth_n_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "authN", err, errKind);
+    logger::log_if(ctx, "authN", err, err_kind);
 }
 
-pub(crate) fn authZLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub(crate) fn auth_z_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "authZ", err, errKind);
+    logger::log_if(ctx, "authZ", err, err_kind);
 }
 
-pub fn peersLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn peers_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    if !isErrDisconnected(err) {
-        logger::LogIf(ctx, "peers", err, errKind);
+    if !is_err_disconnected(err) {
+        logger::log_if(ctx, "peers", err, err_kind);
     }
 }
 
-pub(crate) fn peersLogAlwaysIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub(crate) fn peers_log_always_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    if !isErrDisconnected(err) {
-        logger::LogAlwaysIf(ctx, "peers", err, errKind);
+    if !is_err_disconnected(err) {
+        logger::log_always_if(ctx, "peers", err, err_kind);
     }
 }
 
-pub(crate) fn peersLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub(crate) fn peers_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    if !isErrDisconnected(err) {
-        logger::LogOnceIf(ctx, "peers", err, id, errKind);
+    if !is_err_disconnected(err) {
+        logger::log_once_if(ctx, "peers", err, id, err_kind);
     }
 }
 
-pub fn bugLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, logger::Subsys::INTERNAL, err, errKind);
+pub fn bug_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, logger::Subsys::INTERNAL, err, err_kind);
 }
 
-pub(crate) fn healingLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub(crate) fn healing_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "healing", err, errKind);
+    logger::log_if(ctx, "healing", err, err_kind);
 }
 
-pub(crate) fn healingLogEvent(ctx: &Ctx, msg: &str, args: &[&dyn std::fmt::Display]) {
-    logger::Event(ctx, "healing", msg, args);
+pub(crate) fn healing_log_event(ctx: &Ctx, msg: &str, args: &[&dyn std::fmt::Display]) {
+    logger::event(ctx, "healing", msg, args);
 }
 
-pub(crate) fn healingLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub(crate) fn healing_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "healing", err, errKind);
+    logger::log_if(ctx, "healing", err, err_kind);
 }
 
-pub fn batchLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn batch_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "batch", err, errKind);
+    logger::log_if(ctx, "batch", err, err_kind);
 }
 
-pub(crate) fn batchLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub(crate) fn batch_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "batch", err, id, errKind);
+    logger::log_once_if(ctx, "batch", err, id, err_kind);
 }
 
-pub fn bootLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, logger::Subsys::BOOTSTRAP, err, errKind);
+pub fn boot_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, logger::Subsys::BOOTSTRAP, err, err_kind);
 }
 
-pub fn bootLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    logger::SubsysLogOnceIf(ctx, logger::Subsys::BOOTSTRAP, err, id, errKind);
+pub fn boot_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    logger::subsys_log_once_if(ctx, logger::Subsys::BOOTSTRAP, err, id, err_kind);
 }
 
-pub fn dnsLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn dns_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "dns", err, errKind);
+    logger::log_if(ctx, "dns", err, err_kind);
 }
 
-pub fn internalLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, logger::Subsys::INTERNAL, err, errKind);
+pub fn internal_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, logger::Subsys::INTERNAL, err, err_kind);
 }
 
-pub(crate) fn internalLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    logger::SubsysLogOnceIf(ctx, logger::Subsys::INTERNAL, err, id, errKind);
+pub(crate) fn internal_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    logger::subsys_log_once_if(ctx, logger::Subsys::INTERNAL, err, id, err_kind);
 }
 
-pub(crate) fn transitionLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub(crate) fn transition_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "transition", err, errKind);
+    logger::log_if(ctx, "transition", err, err_kind);
 }
 
-pub fn configLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn config_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "config", err, errKind);
+    logger::log_if(ctx, "config", err, err_kind);
 }
 
-pub fn configLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub fn config_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "config", err, id, errKind);
+    logger::log_once_if(ctx, "config", err, id, err_kind);
 }
 
-pub(crate) fn configLogOnceConsoleIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub(crate) fn config_log_once_console_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogOnceConsoleIf(ctx, "config", err, id, errKind);
+    logger::log_once_console_if(ctx, "config", err, id, err_kind);
 }
 
-pub fn scannerLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn scanner_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "scanner", err, errKind);
+    logger::log_if(ctx, "scanner", err, err_kind);
 }
 
-pub fn scannerLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub fn scanner_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "scanner", err, id, errKind);
+    logger::log_once_if(ctx, "scanner", err, id, err_kind);
 }
 
-pub(crate) fn ilmLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub(crate) fn ilm_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "ilm", err, id, errKind);
+    logger::log_once_if(ctx, "ilm", err, id, err_kind);
 }
 
-pub fn encLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, logger::Subsys::ENCRYPTION, err, errKind);
+pub fn enc_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, logger::Subsys::ENCRYPTION, err, err_kind);
 }
 
-pub fn encLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    logger::SubsysLogOnceIf(ctx, logger::Subsys::ENCRYPTION, err, id, errKind);
+pub fn enc_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    logger::subsys_log_once_if(ctx, logger::Subsys::ENCRYPTION, err, id, err_kind);
 }
 
-pub fn storageLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, logger::Subsys::STORAGE, err, errKind);
+pub fn storage_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, logger::Subsys::STORAGE, err, err_kind);
 }
 
-pub fn storageLogAlwaysIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogAlwaysIf(ctx, logger::Subsys::STORAGE, err, errKind);
+pub fn storage_log_always_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_always_if(ctx, logger::Subsys::STORAGE, err, err_kind);
 }
 
-pub fn storageLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    logger::SubsysLogOnceIf(ctx, logger::Subsys::STORAGE, err, id, errKind);
+pub fn storage_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    logger::subsys_log_once_if(ctx, logger::Subsys::STORAGE, err, id, err_kind);
 }
 
-pub(crate) fn decomLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub(crate) fn decom_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "decom", err, errKind);
+    logger::log_if(ctx, "decom", err, err_kind);
 }
 
-pub(crate) fn decomLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
+pub(crate) fn decom_log_once_if(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "decom", err, id, errKind);
+    logger::log_once_if(ctx, "decom", err, id, err_kind);
 }
 
-pub(crate) fn decomLogEvent(ctx: &Ctx, msg: &str, args: &[&dyn std::fmt::Display]) {
-    logger::Event(ctx, "decom", msg, args);
+pub(crate) fn decom_log_event(ctx: &Ctx, msg: &str, args: &[&dyn std::fmt::Display]) {
+    logger::event(ctx, "decom", msg, args);
 }
 
 // etcdLogIf / etcdLogOnceIf live in crate s3lite-etcd (re-exported by cmd::etcd).
 
-pub(crate) fn metricsLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub(crate) fn metrics_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "metrics", err, errKind);
+    logger::log_if(ctx, "metrics", err, err_kind);
 }
 
-pub fn s3LogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn s3_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "s3", err, errKind);
+    logger::log_if(ctx, "s3", err, err_kind);
 }
 
-pub fn shutdownLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn shutdown_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "shutdown", err, errKind);
+    logger::log_if(ctx, "shutdown", err, err_kind);
 }
 
-pub fn stsLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn sts_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "sts", err, errKind);
+    logger::log_if(ctx, "sts", err, err_kind);
 }
 
-pub(crate) fn tierLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub(crate) fn tier_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "tier", err, errKind);
+    logger::log_if(ctx, "tier", err, err_kind);
 }
 
-pub fn kmsLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn kms_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    logger::LogIf(ctx, "kms", err, errKind);
+    logger::log_if(ctx, "kms", err, err_kind);
 }
 

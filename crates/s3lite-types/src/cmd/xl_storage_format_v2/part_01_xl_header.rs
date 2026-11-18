@@ -6,14 +6,14 @@ pub use s3lite_msgp as msgp;
 use indexmap::IndexMap;
 
 // XL header specifies the format
-pub(crate) static xlHeader: [u8; 4] = [b'X', b'L', b'2', b' '];
+pub(crate) static XL_HEADER: [u8; 4] = [b'X', b'L', b'2', b' '];
 
 // Current version being written.
-pub static xlVersionCurrent: LazyLock<[u8; 4]> = LazyLock::new(|| {
+pub static XL_VERSION_CURRENT: LazyLock<[u8; 4]> = LazyLock::new(|| {
     // func init() { binary.LittleEndian.PutUint16(xlVersionCurrent[0:2], xlVersionMajor) ... }
     let mut v = [0u8; 4];
-    v[0..2].copy_from_slice(&xlVersionMajor.to_le_bytes());
-    v[2..4].copy_from_slice(&xlVersionMinor.to_le_bytes());
+    v[0..2].copy_from_slice(&XL_VERSION_MAJOR.to_le_bytes());
+    v[2..4].copy_from_slice(&XL_VERSION_MINOR.to_le_bytes());
     v
 });
 
@@ -25,23 +25,23 @@ pub static xlVersionCurrent: LazyLock<[u8; 4]> = LazyLock::new(|| {
 // Breaking changes.
 // Newer versions cannot be read by older software.
 // This will prevent downgrades to incompatible versions.
-pub(crate) const xlVersionMajor: u16 = 1;
+pub(crate) const XL_VERSION_MAJOR: u16 = 1;
 
 // Non breaking changes.
 // Bumping this is informational, but should be done
 // if any change is made to the data stored, bumping this
 // will allow to detect the exact version later.
-pub(crate) const xlVersionMinor: u16 = 3;
+pub(crate) const XL_VERSION_MINOR: u16 = 3;
 
 // ---- local helpers (Go stdlib: time.Unix / UnixNano / uuid.UUID.String, msgp codegen replacement) ----
 
 // time.Unix(0, ns).UTC()
-pub(super) fn timeUnixNano(ns: i64) -> Timestamp {
+pub(super) fn time_unix_nano(ns: i64) -> Timestamp {
     Timestamp(chrono::DateTime::<chrono::Utc>::from_timestamp_nanos(ns))
 }
 
 // t.UTC().Format(time.RFC3339Nano)
-pub(super) fn rfc3339Nano(t: &Timestamp) -> String {
+pub(super) fn rfc3339_nano(t: &Timestamp) -> String {
     // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
     let s = t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
     match s.find('.') {
@@ -54,7 +54,7 @@ pub(super) fn rfc3339Nano(t: &Timestamp) -> String {
 }
 
 // uuid.UUID(b).String()
-pub(super) fn uuidString(b: [u8; 16]) -> String {
+pub(super) fn uuid_string(b: [u8; 16]) -> String {
     uuid::Uuid::from_bytes(b).to_string()
 }
 
@@ -62,21 +62,21 @@ pub(super) fn uuidString(b: [u8; 16]) -> String {
 // The internal keys the code looks up are spelled with the logical prefix. A version that went through `unmarshalV` has
 // them in that spelling; one decoded by the plain msgp codec still has what is stored, which may be the upstream
 // spelling, so the lookups try both.
-pub(crate) fn sysGet<'a>(m: &'a IndexMap<String, Vec<u8>>, k: &str) -> Option<&'a Vec<u8>> {
+pub(crate) fn sys_get<'a>(m: &'a IndexMap<String, Vec<u8>>, k: &str) -> Option<&'a Vec<u8>> {
     m.get(k).or_else(|| m.get(&*MetaPrefix::Upstream.to_stored(k)))
 }
 
-pub(crate) fn sysHas(m: &IndexMap<String, Vec<u8>>, k: &str) -> bool {
-    sysGet(m, k).is_some()
+pub(crate) fn sys_has(m: &IndexMap<String, Vec<u8>>, k: &str) -> bool {
+    sys_get(m, k).is_some()
 }
 
 pub(super) fn bstr(m: &IndexMap<String, Vec<u8>>, k: &str) -> String {
-    sysGet(m, k).map_or_else(String::new, |v| String::from_utf8_lossy(v).to_string())
+    sys_get(m, k).map_or_else(String::new, |v| String::from_utf8_lossy(v).to_string())
 }
 
 // len(k) > len(ReservedMetadataPrefixLower) && strings.EqualFold(k[:len(ReservedMetadataPrefixLower)], ReservedMetadataPrefixLower),
 // for the prefix of either spelling (see `xl_storage_meta_prefix`)
-pub(super) fn hasReservedPrefixLongerEqualFold(k: &str) -> bool {
+pub(super) fn has_reserved_prefix_longer_equal_fold(k: &str) -> bool {
     has_internal_prefix_longer(k)
 }
 
@@ -116,16 +116,16 @@ pub(super) fn hasReservedPrefixLongerEqualFold(k: &str) -> bool {
 pub struct VersionType(pub u8);
 
 // List of different types of journal type
-pub(crate) const invalidVersionType: VersionType = VersionType(0);
-pub const ObjectType: VersionType = VersionType(1);
-pub const DeleteType: VersionType = VersionType(2);
-pub const LegacyType: VersionType = VersionType(3);
-pub(crate) const lastVersionType: VersionType = VersionType(4);
+pub(crate) const INVALID_VERSION_TYPE: VersionType = VersionType(0);
+pub const OBJECT_TYPE: VersionType = VersionType(1);
+pub const DELETE_TYPE: VersionType = VersionType(2);
+pub const LEGACY_TYPE: VersionType = VersionType(3);
+pub(crate) const LAST_VERSION_TYPE: VersionType = VersionType(4);
 
 impl VersionType {
     pub fn valid(&self) -> bool {
         let e = *self;
-        e > invalidVersionType && e < lastVersionType
+        e > INVALID_VERSION_TYPE && e < LAST_VERSION_TYPE
     }
 }
 
@@ -134,14 +134,14 @@ impl VersionType {
 pub struct ErasureAlgo(pub u8);
 
 // List of currently supported erasure coding algorithms
-pub const invalidErasureAlgo: ErasureAlgo = ErasureAlgo(0);
-pub const ReedSolomon: ErasureAlgo = ErasureAlgo(1);
-pub const lastErasureAlgo: ErasureAlgo = ErasureAlgo(2);
+pub const INVALID_ERASURE_ALGO: ErasureAlgo = ErasureAlgo(0);
+pub const REED_SOLOMON: ErasureAlgo = ErasureAlgo(1);
+pub const LAST_ERASURE_ALGO: ErasureAlgo = ErasureAlgo(2);
 
 impl ErasureAlgo {
     pub fn valid(&self) -> bool {
         let e = *self;
-        e > invalidErasureAlgo && e < lastErasureAlgo
+        e > INVALID_ERASURE_ALGO && e < LAST_ERASURE_ALGO
     }
 }
 
@@ -150,14 +150,14 @@ impl ErasureAlgo {
 pub struct ChecksumAlgo(pub u8);
 
 // List of currently supported checksum algorithms
-pub(crate) const invalidChecksumAlgo: ChecksumAlgo = ChecksumAlgo(0);
-pub const HighwayHash: ChecksumAlgo = ChecksumAlgo(1);
-pub(crate) const lastChecksumAlgo: ChecksumAlgo = ChecksumAlgo(2);
+pub(crate) const INVALID_CHECKSUM_ALGO: ChecksumAlgo = ChecksumAlgo(0);
+pub const HIGHWAY_HASH: ChecksumAlgo = ChecksumAlgo(1);
+pub(crate) const LAST_CHECKSUM_ALGO: ChecksumAlgo = ChecksumAlgo(2);
 
 impl ChecksumAlgo {
     pub fn valid(&self) -> bool {
         let e = *self;
-        e > invalidChecksumAlgo && e < lastChecksumAlgo
+        e > INVALID_CHECKSUM_ALGO && e < LAST_CHECKSUM_ALGO
     }
 }
 
@@ -165,35 +165,35 @@ impl ChecksumAlgo {
 /// The msgp codec lives in xl_storage_format_v2_gen.rs (serde is intentionally not used: the wire
 /// format needs bin ids, nil-aware maps and signed int markers).
 #[derive(Clone, Debug, Default)]
-pub struct xlMetaV2DeleteMarker {
-    pub VersionID: [u8; 16], // Version ID for delete marker (msg "ID")
-    pub ModTime: i64, // Object delete marker modified time (msg "MTime")
+pub struct XlMetaV2DeleteMarker {
+    pub version_id: [u8; 16], // Version ID for delete marker (msg "ID")
+    pub mod_time: i64, // Object delete marker modified time (msg "MTime")
     // Delete marker internal metadata (msg "MetaSys", omitted when nil). Insertion ordered so a
     // decoded map re-encodes byte-identically.
-    pub MetaSys: msgp::Nilable<IndexMap<String, Vec<u8>>>,
+    pub meta_sys: msgp::Nilable<IndexMap<String, Vec<u8>>>,
 }
 
 /// xlMetaV2Object defines the data struct for object journal type
 #[derive(Clone, Debug, Default)]
-pub struct xlMetaV2Object {
-    pub VersionID: [u8; 16], // Version ID (msg "ID")
-    pub DataDir: [u8; 16], // Data dir ID (msg "DDir")
-    pub ErasureAlgorithm: ErasureAlgo, // Erasure coding algorithm (msg "EcAlgo")
-    pub ErasureM: usize, // Erasure data blocks (msg "EcM")
-    pub ErasureN: usize, // Erasure parity blocks (msg "EcN")
-    pub ErasureBlockSize: i64, // Erasure block size (msg "EcBSize")
-    pub ErasureIndex: usize, // Erasure disk index (msg "EcIndex")
-    pub ErasureDist: Vec<u8>, // Erasure distribution (msg "EcDist"; array of uint8, not bin)
-    pub BitrotChecksumAlgo: ChecksumAlgo, // Bitrot checksum algo (msg "CSumAlgo")
-    pub PartNumbers: Vec<usize>, // Part Numbers (msg "PartNums")
-    pub PartETags: msgp::Nilable<Vec<String>>, // Part ETags (allownil)
-    pub PartSizes: Vec<i64>, // Part Sizes
-    pub PartActualSizes: msgp::Nilable<Vec<i64>>, // Part ActualSizes (compression) (allownil, msg "PartASizes")
-    pub PartIndices: msgp::Nilable<Vec<Vec<u8>>>, // Part Indexes (compression) (omitted when nil, msg "PartIdx")
-    pub Size: i64, // Object version size
-    pub ModTime: i64, // Object version modified time (msg "MTime")
-    pub MetaSys: msgp::Nilable<IndexMap<String, Vec<u8>>>, // Object version internal metadata (allownil)
-    pub MetaUser: msgp::Nilable<IndexMap<String, String>>, // Object version metadata set by user (allownil, msg "MetaUsr")
+pub struct XlMetaV2Object {
+    pub version_id: [u8; 16], // Version ID (msg "ID")
+    pub data_dir: [u8; 16], // Data dir ID (msg "DDir")
+    pub erasure_algorithm: ErasureAlgo, // Erasure coding algorithm (msg "EcAlgo")
+    pub erasure_m: usize, // Erasure data blocks (msg "EcM")
+    pub erasure_n: usize, // Erasure parity blocks (msg "EcN")
+    pub erasure_block_size: i64, // Erasure block size (msg "EcBSize")
+    pub erasure_index: usize, // Erasure disk index (msg "EcIndex")
+    pub erasure_dist: Vec<u8>, // Erasure distribution (msg "EcDist"; array of uint8, not bin)
+    pub bitrot_checksum_algo: ChecksumAlgo, // Bitrot checksum algo (msg "CSumAlgo")
+    pub part_numbers: Vec<usize>, // Part Numbers (msg "PartNums")
+    pub part_e_tags: msgp::Nilable<Vec<String>>, // Part ETags (allownil)
+    pub part_sizes: Vec<i64>, // Part Sizes
+    pub part_actual_sizes: msgp::Nilable<Vec<i64>>, // Part ActualSizes (compression) (allownil, msg "PartASizes")
+    pub part_indices: msgp::Nilable<Vec<Vec<u8>>>, // Part Indexes (compression) (omitted when nil, msg "PartIdx")
+    pub size: i64, // Object version size
+    pub mod_time: i64, // Object version modified time (msg "MTime")
+    pub meta_sys: msgp::Nilable<IndexMap<String, Vec<u8>>>, // Object version internal metadata (allownil)
+    pub meta_user: msgp::Nilable<IndexMap<String, String>>, // Object version metadata set by user (allownil, msg "MetaUsr")
 }
 
 /// xlMetaV2Version describes the journal entry, Type defines
@@ -201,57 +201,58 @@ pub struct xlMetaV2Object {
 /// on what Type field carries, it is imperative for the caller
 /// to verify which journal type first before accessing rest of the fields.
 #[derive(Clone, Debug, Default)]
-pub struct xlMetaV2Version {
-    pub Type: VersionType,
-    pub ObjectV1: Option<Box<xlMetaV1Object>>, // msg "V1Obj"
-    pub ObjectV2: Option<Box<xlMetaV2Object>>, // msg "V2Obj"
-    pub DeleteMarker: Option<Box<xlMetaV2DeleteMarker>>, // msg "DelObj"
-    pub WrittenByVersion: u64, // Tracks written by s3.lite version (msg "v")
+pub struct XlMetaV2Version {
+    pub type_: VersionType,
+    pub object_v1: Option<Box<XlMetaV1Object>>, // msg "V1Obj"
+    pub object_v2: Option<Box<XlMetaV2Object>>, // msg "V2Obj"
+    pub delete_marker: Option<Box<XlMetaV2DeleteMarker>>, // msg "DelObj"
+    pub written_by_version: u64, // Tracks written by s3.lite version (msg "v")
 }
 
 /// xlFlags contains flags on the object.
 /// This can be extended up to 64 bits without breaking compatibility.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub struct xlFlags(pub u8);
+#[serde(rename = "xlFlags")]
+pub struct XlFlags(pub u8);
 
-pub const xlFlagFreeVersion: xlFlags = xlFlags(1 << 0);
-pub const xlFlagUsesDataDir: xlFlags = xlFlags(1 << 1);
-pub const xlFlagInlineData: xlFlags = xlFlags(1 << 2);
+pub const XL_FLAG_FREE_VERSION: XlFlags = XlFlags(1 << 0);
+pub const XL_FLAG_USES_DATA_DIR: XlFlags = XlFlags(1 << 1);
+pub const XL_FLAG_INLINE_DATA: XlFlags = XlFlags(1 << 2);
 
-impl std::ops::BitAnd for xlFlags {
-    type Output = xlFlags;
-    fn bitand(self, rhs: xlFlags) -> xlFlags {
-        xlFlags(self.0 & rhs.0)
+impl std::ops::BitAnd for XlFlags {
+    type Output = XlFlags;
+    fn bitand(self, rhs: XlFlags) -> XlFlags {
+        XlFlags(self.0 & rhs.0)
     }
 }
 
-impl std::ops::BitOr for xlFlags {
-    type Output = xlFlags;
-    fn bitor(self, rhs: xlFlags) -> xlFlags {
-        xlFlags(self.0 | rhs.0)
+impl std::ops::BitOr for XlFlags {
+    type Output = XlFlags;
+    fn bitor(self, rhs: XlFlags) -> XlFlags {
+        XlFlags(self.0 | rhs.0)
     }
 }
 
-impl std::ops::BitOrAssign for xlFlags {
-    fn bitor_assign(&mut self, rhs: xlFlags) {
+impl std::ops::BitOrAssign for XlFlags {
+    fn bitor_assign(&mut self, rhs: XlFlags) {
         self.0 |= rhs.0;
     }
 }
 
-impl xlFlags {
-    pub fn String(&self) -> String {
+impl XlFlags {
+    pub fn string(&self) -> String {
         let x = *self;
         let mut s = String::new();
-        if x & xlFlagFreeVersion != xlFlags(0) {
+        if x & XL_FLAG_FREE_VERSION != XlFlags(0) {
             s.push_str("FreeVersion");
         }
-        if x & xlFlagUsesDataDir != xlFlags(0) {
+        if x & XL_FLAG_USES_DATA_DIR != XlFlags(0) {
             if s.len() > 0 {
                 s.push(',');
             }
             s.push_str("UsesDD");
         }
-        if x & xlFlagInlineData != xlFlags(0) {
+        if x & XL_FLAG_INLINE_DATA != XlFlags(0) {
             if s.len() > 0 {
                 s.push(',');
             }
@@ -261,21 +262,21 @@ impl xlFlags {
     }
 }
 
-impl std::fmt::Display for xlFlags {
+impl std::fmt::Display for XlFlags {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 /// checkXL2V1 will check if the metadata has correct header and is a known major version.
 /// The remaining payload and versions are returned.
-pub fn checkXL2V1(buf: &[u8]) -> Result<(&[u8], u16, u16)> {
+pub fn check_xl2_v1(buf: &[u8]) -> Result<(&[u8], u16, u16)> {
     if buf.len() <= 8 {
         return Err(anyhow!("xlMeta: no data"));
     }
 
-    if buf[..4] != xlHeader[..] {
-        return Err(anyhow!("xlMeta: unknown XLv2 header, expected {:?}, got {:?}", &xlHeader[..4], &buf[..4]));
+    if buf[..4] != XL_HEADER[..] {
+        return Err(anyhow!("xlMeta: unknown XLv2 header, expected {:?}, got {:?}", &XL_HEADER[..4], &buf[..4]));
     }
 
     let (major, minor): (u16, u16);
@@ -287,25 +288,25 @@ pub fn checkXL2V1(buf: &[u8]) -> Result<(&[u8], u16, u16)> {
         major = u16::from_le_bytes([buf[4], buf[5]]);
         minor = u16::from_le_bytes([buf[6], buf[7]]);
     }
-    if major > xlVersionMajor {
+    if major > XL_VERSION_MAJOR {
         return Err(anyhow!("xlMeta: unknown major version {} found", major));
     }
 
     Ok((&buf[8..], major, minor))
 }
 
-pub fn isXL2V1Format(buf: &[u8]) -> bool {
-    checkXL2V1(buf).is_ok()
+pub fn is_xl2_v1_format(buf: &[u8]) -> bool {
+    check_xl2_v1(buf).is_ok()
 }
 
 //msgp:tuple xlMetaV2VersionHeader
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct xlMetaV2VersionHeader {
-    pub VersionID: [u8; 16],
-    pub ModTime: i64,
-    pub Signature: [u8; 4],
-    pub Type: VersionType,
-    pub Flags: xlFlags,
-    pub EcN: u8,
-    pub EcM: u8, // Note that these will be 0/0 for non-v2 objects and older xl.meta
+pub struct XlMetaV2VersionHeader {
+    pub version_id: [u8; 16],
+    pub mod_time: i64,
+    pub signature: [u8; 4],
+    pub type_: VersionType,
+    pub flags: XlFlags,
+    pub ec_n: u8,
+    pub ec_m: u8, // Note that these will be 0/0 for non-v2 objects and older xl.meta
 }

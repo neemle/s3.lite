@@ -4,10 +4,10 @@ use crate::prelude::*;
 
 // Format related consts
 // Format config file carries backend format specific details.
-pub const formatConfigFile: &str = "format.json";
+pub const FORMAT_CONFIG_FILE: &str = "format.json";
 
 // Version of the formatMetaV1
-pub const formatMetaVersionV1: &str = "1";
+pub const FORMAT_META_VERSION_V1: &str = "1";
 
 // format.json currently has the format:
 // {
@@ -24,14 +24,15 @@ pub const formatMetaVersionV1: &str = "1";
 // Ideally we will never have a situation where we will have to change the
 // fields of this struct and deal with related migration.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct formatMetaV1 {
+#[serde(rename = "formatMetaV1")]
+pub struct FormatMetaV1 {
     // Version of the format config.
     #[serde(rename = "version", default)]
-    pub Version: String,
+    pub version: String,
     // Format indicates the backend format type, supports two values 'xl' and 'fs'.
     #[serde(rename = "format", default)]
-    pub Format: String,
+    pub format: String,
     // ID is the identifier for the s3.lite deployment
     #[serde(rename = "id", default)]
-    pub ID: String,
+    pub id: String,
 }

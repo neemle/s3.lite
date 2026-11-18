@@ -1,6 +1,5 @@
 //! Contract of the AppState (step A of the AppState migration): the process state is one `AppState` the composition root builds, a
 //! fresh one can be built for a test, an uninstalled service is a typed error and never a bare panic string.
-#![allow(non_snake_case)]
 use s3lite_services::cmd::*;
 use s3lite_testkit::catch_panic;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -45,11 +44,11 @@ fn a_service_that_is_not_installed_is_a_typed_error() {
 #[test]
 fn dereferencing_an_uninstalled_service_panics_with_the_typed_payload() {
     let s = AppState::new();
-    let payload = catch_unwind(AssertUnwindSafe(|| s.tiers.tier_config_mgr.Empty())).unwrap_err();
+    let payload = catch_unwind(AssertUnwindSafe(|| s.tiers.tier_config_mgr.empty())).unwrap_err();
     let ni = NotInitialized::from_payload(payload.as_ref()).expect("the payload is NotInitialized, not a string");
     assert!(ni.service.contains("TierConfigMgr"));
     // the shared panic helper only sees a non-string payload
-    assert_eq!(catch_panic(|| s.tiers.tier_config_mgr.Empty()), Err("non-string panic payload".to_string()));
+    assert_eq!(catch_panic(|| s.tiers.tier_config_mgr.empty()), Err("non-string panic payload".to_string()));
 }
 
 #[test]

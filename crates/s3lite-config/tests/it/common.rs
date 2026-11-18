@@ -30,8 +30,8 @@ impl Drop for Env {
 
 /// Takes the lock, switches the env lookup on, registers the defaults and sets `pairs`.
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {
-    let guard = env::LockSetEnv();
-    env::SetEnvOn();
+    let guard = env::lock_set_env();
+    env::set_env_on();
     register();
     let mut e = Env { _guard: guard, keys: Vec::new() };
     for (k, v) in pairs {
@@ -51,38 +51,38 @@ static REGISTER: Once = Once::new();
 fn register() {
     REGISTER.call_once(|| {
         let kvs: HashMap<String, config::KVS> = HashMap::from([
-            (config::CompressionSubSys.to_string(), compress::DefaultKVS.clone()),
-            (config::SiteSubSys.to_string(), config::DefaultSiteKVS.clone()),
-            (config::RegionSubSys.to_string(), config::DefaultRegionKVS.clone()),
-            (config::APISubSys.to_string(), api::DefaultKVS.clone()),
-            (config::ScannerSubSys.to_string(), scanner::DefaultKVS.clone()),
-            (config::DriveSubSys.to_string(), drive::DefaultKVS.clone()),
-            (config::ILMSubSys.to_string(), ilm::DefaultKVS.clone()),
-            (config::BatchSubSys.to_string(), batch::DefaultKVS.clone()),
-            (config::StorageClassSubSys.to_string(), storageclass::DefaultKVS.clone()),
-            (config::HealSubSys.to_string(), heal::DefaultKVS.clone()),
+            (config::COMPRESSION_SUB_SYS.to_string(), compress::DEFAULT_KVS.clone()),
+            (config::SITE_SUB_SYS.to_string(), config::DEFAULT_SITE_KVS.clone()),
+            (config::REGION_SUB_SYS.to_string(), config::DEFAULT_REGION_KVS.clone()),
+            (config::API_SUB_SYS.to_string(), api::DEFAULT_KVS.clone()),
+            (config::SCANNER_SUB_SYS.to_string(), scanner::DEFAULT_KVS.clone()),
+            (config::DRIVE_SUB_SYS.to_string(), drive::DEFAULT_KVS.clone()),
+            (config::ILM_SUB_SYS.to_string(), ilm::DEFAULT_KVS.clone()),
+            (config::BATCH_SUB_SYS.to_string(), batch::DEFAULT_KVS.clone()),
+            (config::STORAGE_CLASS_SUB_SYS.to_string(), storageclass::DEFAULT_KVS.clone()),
+            (config::HEAL_SUB_SYS.to_string(), heal::DEFAULT_KVS.clone()),
         ]);
-        config::RegisterDefaultKVS(kvs);
-        config::RegisterDefaultKVS(multi_target_defaults());
-        config::RegisterHelpSubSys(multi_target_help());
-        config::RegisterHelpSubSys(HashMap::from([
-            (config::SiteSubSys.to_string(), config::SiteHelp.clone()),
-            (config::RegionSubSys.to_string(), config::RegionHelp.clone()),
-            (config::APISubSys.to_string(), api::Help.clone()),
-            (config::StorageClassSubSys.to_string(), storageclass::Help.clone()),
-            (config::CompressionSubSys.to_string(), compress::Help.clone()),
-            (config::HealSubSys.to_string(), heal::Help.clone()),
-            (config::BatchSubSys.to_string(), batch::Help.clone()),
-            (config::ScannerSubSys.to_string(), scanner::Help.clone()),
-            (config::DriveSubSys.to_string(), drive::HelpDrive.clone()),
-            (config::ILMSubSys.to_string(), ilm::Help.clone()),
+        config::register_default_kvs(kvs);
+        config::register_default_kvs(multi_target_defaults());
+        config::register_help_sub_sys(multi_target_help());
+        config::register_help_sub_sys(HashMap::from([
+            (config::SITE_SUB_SYS.to_string(), config::SITE_HELP.clone()),
+            (config::REGION_SUB_SYS.to_string(), config::REGION_HELP.clone()),
+            (config::API_SUB_SYS.to_string(), api::HELP.clone()),
+            (config::STORAGE_CLASS_SUB_SYS.to_string(), storageclass::HELP.clone()),
+            (config::COMPRESSION_SUB_SYS.to_string(), compress::HELP.clone()),
+            (config::HEAL_SUB_SYS.to_string(), heal::HELP.clone()),
+            (config::BATCH_SUB_SYS.to_string(), batch::HELP.clone()),
+            (config::SCANNER_SUB_SYS.to_string(), scanner::HELP.clone()),
+            (config::DRIVE_SUB_SYS.to_string(), drive::HELP_DRIVE.clone()),
+            (config::ILM_SUB_SYS.to_string(), ilm::HELP.clone()),
         ]));
     });
 }
 
 /// Sub-systems of the higher crates that tests use for the multi-target logic (this crate owns none of them).
-pub const MULTI: &str = config::NotifyWebhookSubSys;
-pub const SECRETS: &str = config::IdentityOpenIDSubSys;
+pub const MULTI: &str = config::NOTIFY_WEBHOOK_SUB_SYS;
+pub const SECRETS: &str = config::IDENTITY_OPEN_ID_SUB_SYS;
 
 fn multi_target_defaults() -> HashMap<String, config::KVS> {
     HashMap::from([
@@ -99,28 +99,28 @@ fn all_subsystems() -> Vec<&'static str> {
     vec![
         MULTI,
         SECRETS,
-        config::APISubSys,
-        config::CompressionSubSys,
-        config::SiteSubSys,
-        config::RegionSubSys,
-        config::ScannerSubSys,
-        config::DriveSubSys,
-        config::ILMSubSys,
-        config::BatchSubSys,
-        config::StorageClassSubSys,
-        config::HealSubSys,
+        config::API_SUB_SYS,
+        config::COMPRESSION_SUB_SYS,
+        config::SITE_SUB_SYS,
+        config::REGION_SUB_SYS,
+        config::SCANNER_SUB_SYS,
+        config::DRIVE_SUB_SYS,
+        config::ILM_SUB_SYS,
+        config::BATCH_SUB_SYS,
+        config::STORAGE_CLASS_SUB_SYS,
+        config::HEAL_SUB_SYS,
     ]
 }
 
 fn help_kv(key: &str, optional: bool, sensitive: bool, secret: bool) -> config::HelpKV {
     config::HelpKV {
-        Key: key.to_string(),
-        Type: "string".to_string(),
-        Description: format!("test key {key}"),
-        Optional: optional,
-        Sensitive: sensitive,
-        Secret: secret,
-        MultipleTargets: true,
+        key: key.to_string(),
+        type_: "string".to_string(),
+        description: format!("test key {key}"),
+        optional: optional,
+        sensitive: sensitive,
+        secret: secret,
+        multiple_targets: true,
     }
 }
 
@@ -140,7 +140,7 @@ fn multi_target_help() -> HashMap<String, config::HelpKVS> {
 
 /// A `KVS` from `key=value` pairs.
 pub fn kvs(pairs: &[(&str, &str)]) -> config::KVS {
-    config::KVS(pairs.iter().map(|(k, v)| config::KV { Key: k.to_string(), Value: v.to_string(), ..Default::default() }).collect())
+    config::KVS(pairs.iter().map(|(k, v)| config::KV { key: k.to_string(), value: v.to_string(), ..Default::default() }).collect())
 }
 
 /// A scratch directory unique to the test (removed first).
@@ -194,6 +194,6 @@ fn capture_hook(err: anyhow::Error, id: &str) {
 
 /// Installs the capturing hook (once per process).
 pub fn log_capture() -> &'static LogCapture {
-    HOOK.call_once(|| assert!(storageclass::SetLogOnceHook(capture_hook)));
+    HOOK.call_once(|| assert!(storageclass::set_log_once_hook(capture_hook)));
     &CAPTURE
 }

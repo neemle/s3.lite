@@ -2,17 +2,17 @@
 #![warn(unused_must_use)]
 
 /// Version id of an object written without versioning ("null version").
-pub const nullVersionID: &str = "null";
+pub const NULL_VERSION_ID: &str = "null";
 
 /// XL metadata file carries per object metadata.
-pub const xlStorageFormatFile: &str = "xl.meta";
+pub const XL_STORAGE_FORMAT_FILE: &str = "xl.meta";
 
 /// ReadOptions optional inputs for ReadVersion.
 #[derive(Clone, Debug, Default)]
 pub struct ReadOptions {
-    pub InclFreeVersions: bool,
-    pub ReadData: bool,
-    pub Healing: bool,
+    pub incl_free_versions: bool,
+    pub read_data: bool,
+    pub healing: bool,
 }
 
 #[cfg(test)]
@@ -21,12 +21,12 @@ mod tests {
 
     #[test]
     fn null_version_id_is_the_literal_null() {
-        assert_eq!(nullVersionID, "null");
+        assert_eq!(NULL_VERSION_ID, "null");
     }
 
     #[test]
     fn read_options_default_asks_for_nothing_extra() {
         let o = ReadOptions::default();
-        assert!(!o.InclFreeVersions && !o.ReadData && !o.Healing);
+        assert!(!o.incl_free_versions && !o.read_data && !o.healing);
     }
 }

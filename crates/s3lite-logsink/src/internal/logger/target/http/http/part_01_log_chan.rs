@@ -13,14 +13,14 @@ use crate::internal::logger::target::loggertypes as types;
 use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
-use crate::domain::kernel::roundtrip::{DefaultTransport, RoundTripper};
+use crate::domain::kernel::roundtrip::{DEFAULT_TRANSPORT, RoundTripper};
 use tokio_util::task::TaskTracker;
 
 // Header names of the webhook request (the http crate owns the full header tables; the values are wire contract).
-const ContentType: &str = "Content-Type";
-const WebhookEventPayloadCount: &str = "x-minio-webhook-payload-count";
-const SrvVersion: &str = "x-minio-version";
-const SrvDeploymentID: &str = "x-minio-deployment-id";
+const CONTENT_TYPE: &str = "Content-Type";
+const WEBHOOK_EVENT_PAYLOAD_COUNT: &str = "x-minio-webhook-payload-count";
+const SRV_VERSION: &str = "x-minio-version";
+const SRV_DEPLOYMENT_ID: &str = "x-minio-deployment-id";
 
 // NOTE: Go `any` log entries are carried as serde_json::Value here.
 // NOTE: Go `chan any` (with len/cap/select) -> crossbeam_channel pair.
@@ -30,7 +30,7 @@ pub type LogChan = (Sender<Value>, Receiver<Value>);
 pub struct Payload<'a> {
     pub bytes: &'a [u8],
     pub count: isize,
-    pub contentType: &'a str,
+    pub content_type: &'a str,
 }
 
 // logger = func(ctx context.Context, err error, id string, errKind ...any)
@@ -42,64 +42,64 @@ pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
 }
 
 // os.IsNotExist
-pub(super) fn isNotExist(err: &Error) -> bool {
+pub(super) fn is_not_exist(err: &Error) -> bool {
     err.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
 // maxWorkers is the maximum number of concurrent http loggers
-pub const maxWorkers: i64 = 16;
+pub const MAX_WORKERS: i64 = 16;
 
 // maxWorkers is the maximum number of concurrent batch http loggers
-pub const maxWorkersWithBatchEvents: i64 = 4;
+pub const MAX_WORKERS_WITH_BATCH_EVENTS: i64 = 4;
 
 // the suffix for the configured queue dir where the logs will be persisted.
-pub const httpLoggerExtension: &str = ".http.log";
+pub const HTTP_LOGGER_EXTENSION: &str = ".http.log";
 
-pub const statusOffline: i32 = 0;
-pub const statusOnline: i32 = 1;
-pub const statusClosed: i32 = 2;
+pub const STATUS_OFFLINE: i32 = 0;
+pub const STATUS_ONLINE: i32 = 1;
+pub const STATUS_CLOSED: i32 = 2;
 
-pub static logChBuffers: LazyLock<parking_lot::Mutex<HashMap<String, LogChan>>> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+pub static LOG_CH_BUFFERS: LazyLock<parking_lot::Mutex<HashMap<String, LogChan>>> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
 // Lock order: logChLock first, then logChBuffers.
-pub static logChLock: LazyLock<parking_lot::Mutex<()>> = LazyLock::new(|| parking_lot::Mutex::new(()));
+pub static LOG_CH_LOCK: LazyLock<parking_lot::Mutex<()>> = LazyLock::new(|| parking_lot::Mutex::new(()));
 
 // Config http logger target
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Config {
     #[serde(rename = "enabled")]
-    pub Enabled: bool,
+    pub enabled: bool,
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "userAgent")]
-    pub UserAgent: String,
+    pub user_agent: String,
     #[serde(rename = "endpoint")]
-    pub Endpoint: Option<xnet::URL>,
+    pub endpoint: Option<xnet::URL>,
     #[serde(rename = "authToken")]
-    pub AuthToken: String,
+    pub auth_token: String,
     #[serde(rename = "clientCert")]
-    pub ClientCert: String,
+    pub client_cert: String,
     #[serde(rename = "clientKey")]
-    pub ClientKey: String,
+    pub client_key: String,
     #[serde(rename = "batchSize")]
-    pub BatchSize: isize,
+    pub batch_size: isize,
     #[serde(rename = "queueSize")]
-    pub QueueSize: isize,
+    pub queue_size: isize,
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
     #[serde(rename = "maxRetry")]
-    pub MaxRetry: isize,
+    pub max_retry: isize,
     #[serde(rename = "retryInterval")]
-    pub RetryIntvl: Duration,
+    pub retry_intvl: Duration,
     #[serde(rename = "string")]
-    pub Proxy: String,
+    pub proxy: String,
     #[serde(skip)]
-    pub Transport: Option<Arc<dyn RoundTripper>>,
+    pub transport: Option<Arc<dyn RoundTripper>>,
     #[serde(rename = "httpTimeout")]
-    pub HTTPTimeout: Duration,
+    pub http_timeout: Duration,
 
     // Custom logger
     #[serde(skip)]
-    pub LogOnceIf: Option<LogOnceFn>,
+    pub log_once_if: Option<LogOnceFn>,
 }
 
 // Target implements logger.Target and sends the json
@@ -108,16 +108,16 @@ pub struct Config {
 // buffer is full, new logs are just ignored and an error
 // is returned to the caller.
 pub struct Target {
-    pub(super) totalMessages: AtomicI64,
-    pub(super) failedMessages: AtomicI64,
+    pub(super) total_messages: AtomicI64,
+    pub(super) failed_messages: AtomicI64,
     pub(super) status: AtomicI32,
 
     // Worker control
     pub(super) workers: AtomicI64,
-    pub(super) maxWorkers: i64,
+    pub(super) max_workers: i64,
 
     // workerStartMu sync.Mutex
-    pub(super) lastStarted: parking_lot::Mutex<Instant>,
+    pub(super) last_started: parking_lot::Mutex<Instant>,
 
     pub(super) tracker: TaskTracker, // one token per running worker; Cancel waits for all of them
 
@@ -125,7 +125,7 @@ pub struct Target {
     // Reading logCh must hold read lock on logChMu (to avoid read race)
     // Sending a value on logCh must hold read lock on logChMu (to avoid closing)
     // (logChMu is the RwLock around logCh)
-    pub(super) logCh: parking_lot::RwLock<Option<LogChan>>,
+    pub(super) log_ch: parking_lot::RwLock<Option<LogChan>>,
 
     // If this webhook is being re-configured we will
     // assign the new webhook target to this field.
@@ -134,59 +134,59 @@ pub struct Target {
     // has been set to status "statusClosed".
     // Once the glogal target slice has been migrated
     // the current target will stop receiving entries.
-    pub(super) migrateTarget: parking_lot::Mutex<Option<Arc<Target>>>,
+    pub(super) migrate_target: parking_lot::Mutex<Option<Arc<Target>>>,
 
     // Number of events per HTTP send to webhook target
     // this is ideally useful only if your endpoint can
     // support reading multiple events on a stream for example
     // like : Splunk HTTP Event collector, if you are unsure
     // set this to '1'.
-    pub(super) batchSize: isize,
-    pub(super) payloadType: String,
+    pub(super) batch_size: isize,
+    pub(super) payload_type: String,
 
     // store to persist and replay the logs to the target
     // to avoid missing events when the target is down.
     pub(super) store: parking_lot::RwLock<Option<Arc<dyn store::Store<Value> + Send + Sync>>>,
-    pub(super) storeCtxCancel: parking_lot::Mutex<Option<CancellationToken>>,
+    pub(super) store_ctx_cancel: parking_lot::Mutex<Option<CancellationToken>>,
 
-    pub(super) initQueueOnce: once::Init,
+    pub(super) init_queue_once: once::Init,
 
     pub(super) config: Config,
-    pub(super) httpTimeout: Duration,
+    pub(super) http_timeout: Duration,
 
     // weak handle on the owning Arc (set by New); lets the logger::Target interface reach Init(self: &Arc<Self>).
-    pub(super) selfRef: std::sync::OnceLock<std::sync::Weak<Target>>,
+    pub(super) self_ref: std::sync::OnceLock<std::sync::Weak<Target>>,
 }
 
 impl Target {
     // Name returns the name of the target
-    pub fn Name(&self) -> String {
-        "minio-http-".to_string() + &self.config.Name
+    pub fn name(&self) -> String {
+        "minio-http-".to_string() + &self.config.name
     }
 
     // Type - returns type of the target
-    pub fn Type(&self) -> types::TargetType {
-        types::TargetHTTP
+    pub fn type_(&self) -> types::TargetType {
+        types::TARGET_HTTP
     }
 
     // Endpoint returns the backend endpoint
-    pub fn Endpoint(&self) -> String {
-        self.config.Endpoint.as_ref().unwrap().String()
+    pub fn endpoint(&self) -> String {
+        self.config.endpoint.as_ref().unwrap().string()
     }
 
-    pub fn String(&self) -> String {
-        self.config.Name.clone()
+    pub fn string(&self) -> String {
+        self.config.name.clone()
     }
 
     // IsOnline returns true if the target is reachable using a cached value
-    pub fn IsOnline(&self, _ctx: CancellationToken) -> bool {
-        self.status.load(Ordering::SeqCst) == statusOnline
+    pub fn is_online(&self, _ctx: CancellationToken) -> bool {
+        self.status.load(Ordering::SeqCst) == STATUS_ONLINE
     }
 
     // Stats returns the target statistics.
-    pub fn Stats(&self) -> types::TargetStats {
-        let queueLength = {
-            let g = self.logCh.read();
+    pub fn stats(&self) -> types::TargetStats {
+        let queue_length = {
+            let g = self.log_ch.read();
             match &*g {
                 Some((_, rx)) => rx.len(),
                 None => 0,
@@ -195,61 +195,61 @@ impl Target {
         
 
         types::TargetStats {
-            TotalMessages: self.totalMessages.load(Ordering::SeqCst),
-            FailedMessages: self.failedMessages.load(Ordering::SeqCst),
-            QueueLength: queueLength as isize,
+            total_messages: self.total_messages.load(Ordering::SeqCst),
+            failed_messages: self.failed_messages.load(Ordering::SeqCst),
+            queue_length: queue_length as isize,
         }
     }
 
     // AssignMigrateTarget assigns a target
     // which will eventually replace the current target.
-    pub fn AssignMigrateTarget(&self, migrateTgt: Arc<Target>) {
-        *self.migrateTarget.lock() = Some(migrateTgt);
+    pub fn assign_migrate_target(&self, migrate_tgt: Arc<Target>) {
+        *self.migrate_target.lock() = Some(migrate_tgt);
     }
 
     // Init validate and initialize the http target
-    pub async fn Init(self: &Arc<Self>, ctx: &Ctx) -> Result<()> {
+    pub async fn initialize(self: &Arc<Self>, ctx: &Ctx) -> Result<()> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-        if self.config.QueueDir != "" {
+        if self.config.queue_dir != "" {
             let me = self.clone();
-            return self.initQueueOnce.DoWithContext(ctx, move |c| async move { me.initDiskStore(c).await }).await;
+            return self.init_queue_once.do_with_context(ctx, move |c| async move { me.init_disk_store(c).await }).await;
         }
         let me = self.clone();
-        self.initQueueOnce.DoWithContext(ctx, move |c| async move { me.initMemoryStore(c).await }).await
+        self.init_queue_once.do_with_context(ctx, move |c| async move { me.init_memory_store(c).await }).await
     }
 
-    pub async fn initDiskStore(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
+    pub async fn init_disk_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
         // ctx, cancel := context.WithCancel(ctx)
         let ctx = ctx.child_token();
-        *self.storeCtxCancel.lock() = Some(ctx.clone());
+        *self.store_ctx_cancel.lock() = Some(ctx.clone());
 
-        let queueStore = Arc::new(store::NewQueueStore::<Value>(
-            &Path::new(&self.config.QueueDir).join(self.Name()).to_string_lossy().to_string(),
-            self.config.QueueSize as u64,
-            httpLoggerExtension,
+        let queue_store = Arc::new(store::new_queue_store::<Value>(
+            &Path::new(&self.config.queue_dir).join(self.name()).to_string_lossy().to_string(),
+            self.config.queue_size as u64,
+            HTTP_LOGGER_EXTENSION,
         ));
 
-        if let Err(err) = queueStore.Open() {
+        if let Err(err) = queue_store.open() {
             ctx.cancel();
-            return Err(anyhow!("unable to initialize the queue store of {} webhook: {}", self.Name(), err));
+            return Err(anyhow!("unable to initialize the queue store of {} webhook: {}", self.name(), err));
         }
 
-        *self.store.write() = Some(queueStore.clone());
+        *self.store.write() = Some(queue_store.clone());
         // The writer may immediately consume entries migrated from an old target.
-        *self.lastStarted.lock() = Instant::now();
+        *self.last_started.lock() = Instant::now();
         {
             let me = self.clone();
             let c = ctx.clone();
-            tokio::task::spawn_blocking(move || me.startQueueProcessor(c, true));
+            tokio::task::spawn_blocking(move || me.start_queue_processor(c, true));
         }
-        store::StreamItems(queueStore as Arc<dyn store::Store<Value>>, self.clone(), ctx, self.storeLogOnce());
+        store::stream_items(queue_store as Arc<dyn store::Store<Value>>, self.clone(), ctx, self.store_log_once());
 
         Ok(())
     }
 
     // storeLogOnce adapts the configured log-once callback to what the queue store streams errors into.
-    fn storeLogOnce(&self) -> crate::internal::logger::LogOnce {
-        let f = self.config.LogOnceIf.clone();
+    fn store_log_once(&self) -> crate::internal::logger::LogOnce {
+        let f = self.config.log_once_if.clone();
         Arc::new(move |c, e, id, _| {
             if let Some(f) = &f
                 && let Some(e) = e
@@ -259,14 +259,14 @@ impl Target {
         })
     }
 
-    pub async fn initMemoryStore(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
+    pub async fn init_memory_store(self: &Arc<Self>, ctx: CancellationToken) -> Result<()> {
         let ctx = ctx.child_token();
-        *self.storeCtxCancel.lock() = Some(ctx.clone());
-        *self.lastStarted.lock() = Instant::now();
+        *self.store_ctx_cancel.lock() = Some(ctx.clone());
+        *self.last_started.lock() = Instant::now();
         {
             let me = self.clone();
             let c = ctx;
-            tokio::task::spawn_blocking(move || me.startQueueProcessor(c, true));
+            tokio::task::spawn_blocking(move || me.start_queue_processor(c, true));
         }
         Ok(())
     }
@@ -276,13 +276,13 @@ impl Target {
         // defer func() { ... }()
         match &result {
             Err(err) => {
-                if xnet::IsNetworkOrHostDown(err, false) {
-                    self.setStatusUnlessClosed(statusOffline);
+                if xnet::is_network_or_host_down(err, false) {
+                    self.set_status_unless_closed(STATUS_OFFLINE);
                 }
-                self.failedMessages.fetch_add(payload.count as i64, Ordering::SeqCst);
+                self.failed_messages.fetch_add(payload.count as i64, Ordering::SeqCst);
             }
             Ok(()) => {
-                self.setStatusUnlessClosed(statusOnline);
+                self.set_status_unless_closed(STATUS_ONLINE);
             }
         }
         result
@@ -291,8 +291,8 @@ impl Target {
     // setStatusUnlessClosed records the result of a send. A send that was in flight while Cancel ran must not turn the
     // closed target back into an online one (it would then keep its entries instead of handing them to the migrate
     // target, and drop them once its queue is closed).
-    pub(super) fn setStatusUnlessClosed(&self, status: i32) {
-        let _ = self.status.try_update(Ordering::SeqCst, Ordering::SeqCst, |cur| if cur == statusClosed { None } else { Some(status) });
+    pub(super) fn set_status_unless_closed(&self, status: i32) {
+        let _ = self.status.try_update(Ordering::SeqCst, Ordering::SeqCst, |cur| if cur == STATUS_CLOSED { None } else { Some(status) });
     }
 
     pub(super) async fn send_(&self, ctx: CancellationToken, payload: &Payload<'_>, timeout: Duration) -> Result<()> {
@@ -300,49 +300,49 @@ impl Target {
         let ctx = ctx.child_token();
         let _cancel = ctx.clone().drop_guard();
 
-        let req = self.buildRequest(payload)?;
-        let transport = self.config.Transport.clone().unwrap_or_else(|| DefaultTransport.clone());
+        let req = self.build_request(payload)?;
+        let transport = self.config.transport.clone().unwrap_or_else(|| DEFAULT_TRANSPORT.clone());
         let sent = tokio::select! {
-            r = tokio::time::timeout(timeout, transport.RoundTrip(req)) => {
+            r = tokio::time::timeout(timeout, transport.round_trip(req)) => {
                 r.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
             }
             _ = ctx.cancelled() => Err(anyhow!("context canceled")),
         };
         // The response is buffered by the transport: nothing is left to drain.
         let resp = sent.map_err(|err| {
-            anyhow!("{} returned '{}', please check your endpoint configuration", self.Endpoint(), err)
+            anyhow!("{} returned '{}', please check your endpoint configuration", self.endpoint(), err)
         })?;
-        self.checkStatus(resp.status())
+        self.check_status(resp.status())
     }
 
     // buildRequest is the POST of one payload with the headers the log endpoint expects.
-    fn buildRequest(&self, payload: &Payload<'_>) -> Result<::http::Request<Bytes>> {
-        let mut req = ::http::Request::post(self.Endpoint())
-            .header(WebhookEventPayloadCount, payload.count.to_string())
-            .header(SrvVersion, logger::ServerVersion())
-            .header(SrvDeploymentID, logger::DeploymentID())
+    fn build_request(&self, payload: &Payload<'_>) -> Result<::http::Request<Bytes>> {
+        let mut req = ::http::Request::post(self.endpoint())
+            .header(WEBHOOK_EVENT_PAYLOAD_COUNT, payload.count.to_string())
+            .header(SRV_VERSION, logger::server_version())
+            .header(SRV_DEPLOYMENT_ID, logger::deployment_id())
             // Set user-agent to indicate s3.lite release
             // version to the configured log endpoint
-            .header("User-Agent", self.config.UserAgent.as_str());
-        if payload.contentType != "" {
-            req = req.header(ContentType, payload.contentType);
+            .header("User-Agent", self.config.user_agent.as_str());
+        if payload.content_type != "" {
+            req = req.header(CONTENT_TYPE, payload.content_type);
         }
-        if self.config.AuthToken != "" {
-            req = req.header("Authorization", self.config.AuthToken.as_str());
+        if self.config.auth_token != "" {
+            req = req.header("Authorization", self.config.auth_token.as_str());
         }
         req.body(Bytes::copy_from_slice(payload.bytes))
-            .map_err(|err| anyhow!("invalid configuration for '{}'; {}", self.Endpoint(), err))
+            .map_err(|err| anyhow!("invalid configuration for '{}'; {}", self.endpoint(), err))
     }
 
-    fn checkStatus(&self, status: ::http::StatusCode) -> Result<()> {
+    fn check_status(&self, status: ::http::StatusCode) -> Result<()> {
         if status.is_success() {
             // accepted HTTP status codes.
             return Ok(());
         } else if status == ::http::StatusCode::FORBIDDEN {
             return Err(anyhow!(
-                "{} returned '{}', please check if your auth token is correctly set", self.Endpoint(), status
+                "{} returned '{}', please check if your auth token is correctly set", self.endpoint(), status
             ));
         }
-        Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.Endpoint(), status))
+        Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.endpoint(), status))
     }
 }

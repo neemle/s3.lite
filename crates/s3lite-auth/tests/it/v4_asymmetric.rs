@@ -9,13 +9,13 @@ use std::sync::Arc;
 const SIGNING: &str = "eyJhbGciOiJ4In0.eyJzdWIiOiJ4In0";
 
 fn method(alg: &str) -> Arc<dyn SigningMethod> {
-    jwt::GetSigningMethod(alg).unwrap()
+    jwt::get_signing_method(alg).unwrap()
 }
 
 fn rsa_method(name: &str, hash: crypto::Hash) -> jwt::SigningMethodRSA {
     jwt::SigningMethodRSA {
-        Name: name.into(),
-        Hash: hash,
+        name: name.into(),
+        hash: hash,
     }
 }
 
@@ -28,10 +28,10 @@ fn rsa_sign_and_verify_round_trip_for_every_hash() {
         Arc::new(rsa_method("RS3512", crypto::SHA3_512)),
     ]);
     for m in methods {
-        let sig = m.Sign(SIGNING, rsa_a()).unwrap();
-        m.Verify(SIGNING, &sig, &public)
-            .unwrap_or_else(|e| panic!("{}: {e}", m.Alg()));
-        assert!(m.Verify("other.input", &sig, &public).is_err(), "{}", m.Alg());
+        let sig = m.sign(SIGNING, rsa_a()).unwrap();
+        m.verify(SIGNING, &sig, &public)
+            .unwrap_or_else(|e| panic!("{}: {e}", m.alg()));
+        assert!(m.verify("other.input", &sig, &public).is_err(), "{}", m.alg());
     }
 }
 
@@ -39,67 +39,67 @@ fn rsa_sign_and_verify_round_trip_for_every_hash() {
 fn rsa_signatures_interoperate_with_the_rustcrypto_pkcs1v15_implementation() {
     use rsa::signature::{SignatureEncoding, Signer, Verifier};
     let public = rsa::RsaPublicKey::from(rsa_a());
-    let ours = method("RS256").Sign(SIGNING, rsa_a()).unwrap();
+    let ours = method("RS256").sign(SIGNING, rsa_a()).unwrap();
     let vk = rsa::pkcs1v15::VerifyingKey::<sha2_rsa09::Sha256>::new(public.clone());
-    let sig = rsa::pkcs1v15::Signature::try_from(jwt::DecodeSegment(&ours).unwrap().as_slice()).unwrap();
+    let sig = rsa::pkcs1v15::Signature::try_from(jwt::decode_segment(&ours).unwrap().as_slice()).unwrap();
     vk.verify(SIGNING.as_bytes(), &sig)
         .expect("our RS256 signature verifies with the reference");
     let reference = rsa::pkcs1v15::SigningKey::<sha2_rsa09::Sha256>::new(rsa_a().clone()).sign(SIGNING.as_bytes());
     assert_eq!(
         ours,
-        jwt::EncodeSegment(&reference.to_bytes()),
+        jwt::encode_segment(&reference.to_bytes()),
         "PKCS#1 v1.5 signatures are deterministic"
     );
     method("RS256")
-        .Verify(SIGNING, &jwt::EncodeSegment(&reference.to_bytes()), &public)
+        .verify(SIGNING, &jwt::encode_segment(&reference.to_bytes()), &public)
         .unwrap();
 }
 
 #[test]
 fn rsa_verify_accepts_public_wrapped_and_private_keys() {
     let m = method("RS384");
-    let sig = m.Sign(SIGNING, rsa_a()).unwrap();
+    let sig = m.sign(SIGNING, rsa_a()).unwrap();
     let public = rsa::RsaPublicKey::from(rsa_a());
-    m.Verify(SIGNING, &sig, &public).unwrap();
-    m.Verify(SIGNING, &sig, &PublicKey::Rsa(public)).unwrap();
-    m.Verify(SIGNING, &sig, rsa_a()).unwrap();
+    m.verify(SIGNING, &sig, &public).unwrap();
+    m.verify(SIGNING, &sig, &PublicKey::Rsa(public)).unwrap();
+    m.verify(SIGNING, &sig, rsa_a()).unwrap();
 }
 
 #[test]
 fn rsa_verify_rejects_wrong_keys_and_bad_signatures() {
     let m = method("RS256");
-    let sig = m.Sign(SIGNING, rsa_a()).unwrap();
+    let sig = m.sign(SIGNING, rsa_a()).unwrap();
     let other = rsa::RsaPublicKey::from(rsa_b());
     assert_eq!(
-        m.Verify(SIGNING, &sig, &other).unwrap_err().to_string(),
+        m.verify(SIGNING, &sig, &other).unwrap_err().to_string(),
         "crypto/rsa: verification error"
     );
     assert_eq!(
-        m.Verify(SIGNING, &sig, &7u8).unwrap_err().to_string(),
+        m.verify(SIGNING, &sig, &7u8).unwrap_err().to_string(),
         "key is of invalid type"
     );
     assert_eq!(
-        m.Verify(SIGNING, &sig, &PublicKey::Ed25519(vec![0; 32]))
+        m.verify(SIGNING, &sig, &PublicKey::Ed25519(vec![0; 32]))
             .unwrap_err()
             .to_string(),
         "key is of invalid type"
     );
-    assert!(m.Verify(SIGNING, "!!!", rsa_a()).is_err());
-    assert!(m.Verify(SIGNING, &b64(b"too short"), rsa_a()).is_err());
+    assert!(m.verify(SIGNING, "!!!", rsa_a()).is_err());
+    assert!(m.verify(SIGNING, &b64(b"too short"), rsa_a()).is_err());
 }
 
 #[test]
 fn rsa_sign_needs_a_private_key_and_a_supported_hash() {
     let m = method("RS512");
     let public = rsa::RsaPublicKey::from(rsa_a());
-    assert_eq!(m.Sign(SIGNING, &public).unwrap_err().to_string(), "key is invalid");
-    assert_eq!(m.Sign(SIGNING, &1u8).unwrap_err().to_string(), "key is invalid");
+    assert_eq!(m.sign(SIGNING, &public).unwrap_err().to_string(), "key is invalid");
+    assert_eq!(m.sign(SIGNING, &1u8).unwrap_err().to_string(), "key is invalid");
     for hash in [crypto::SHA1, crypto::Hash(77)] {
         let bad = rsa_method("RSX", hash);
         let unavailable = "the requested hash function is unavailable";
-        assert_eq!(bad.Sign(SIGNING, rsa_a()).unwrap_err().to_string(), unavailable);
+        assert_eq!(bad.sign(SIGNING, rsa_a()).unwrap_err().to_string(), unavailable);
         assert_eq!(
-            bad.Verify(SIGNING, &b64(b"x"), rsa_a()).unwrap_err().to_string(),
+            bad.verify(SIGNING, &b64(b"x"), rsa_a()).unwrap_err().to_string(),
             unavailable
         );
     }
@@ -108,41 +108,41 @@ fn rsa_sign_needs_a_private_key_and_a_supported_hash() {
 #[test]
 fn rsa_signing_fails_when_the_key_is_too_small_for_the_digest() {
     // A 512 bit modulus cannot hold a SHA-512 DigestInfo: signing is an error, not a panic.
-    let r = s3lite_testkit::catch_panic(|| method("RS512").Sign(SIGNING, crate::keys::rsa_tiny()));
+    let r = s3lite_testkit::catch_panic(|| method("RS512").sign(SIGNING, crate::keys::rsa_tiny()));
     assert!(r.expect("no panic").is_err());
     method("RS256")
-        .Sign(SIGNING, crate::keys::rsa_tiny())
+        .sign(SIGNING, crate::keys::rsa_tiny())
         .expect("a SHA-256 DigestInfo fits into 512 bits");
 }
 
 #[test]
 fn rsa_method_names_and_clones() {
     let m = rsa_method("RS256", crypto::SHA256);
-    assert_eq!(m.Alg(), "RS256");
-    assert_eq!(SigningMethod::Alg(&m), "RS256");
-    assert_eq!(m.clone_arc().Alg(), "RS256");
+    assert_eq!(m.alg(), "RS256");
+    assert_eq!(SigningMethod::alg(&m), "RS256");
+    assert_eq!(m.clone_arc().alg(), "RS256");
 }
 
 #[test]
 fn ecdsa_round_trip_on_every_curve() {
     for (alg, curve) in [("ES256", "P-256"), ("ES384", "P-384"), ("ES512", "P-521")] {
         let m = method(alg);
-        let sig = m.Sign(SIGNING, &ec_private(curve)).unwrap();
+        let sig = m.sign(SIGNING, &ec_private(curve)).unwrap();
         let len = match alg {
             "ES256" => 64,
             "ES384" => 96,
             _ => 132,
         };
         assert_eq!(
-            jwt::DecodeSegment(&sig).unwrap().len(),
+            jwt::decode_segment(&sig).unwrap().len(),
             len,
             "r || s, each padded to the curve size"
         );
-        m.Verify(SIGNING, &sig, &ec_public(curve))
+        m.verify(SIGNING, &sig, &ec_public(curve))
             .unwrap_or_else(|e| panic!("{alg}: {e}"));
-        m.Verify(SIGNING, &sig, &PublicKey::Ecdsa(ec_public(curve))).unwrap();
+        m.verify(SIGNING, &sig, &PublicKey::Ecdsa(ec_public(curve))).unwrap();
         assert_eq!(
-            m.Verify("x.y", &sig, &ec_public(curve)).unwrap_err().to_string(),
+            m.verify("x.y", &sig, &ec_public(curve)).unwrap_err().to_string(),
             "crypto/ecdsa: verification error"
         );
     }
@@ -153,15 +153,15 @@ fn ecdsa_interoperates_with_the_rustcrypto_implementations() {
     use p256::ecdsa::signature::Signer;
     let sig: p256::ecdsa::Signature = p256_sk().sign(SIGNING.as_bytes());
     method("ES256")
-        .Verify(SIGNING, &jwt::EncodeSegment(&sig.to_bytes()), &ec_public("P-256"))
+        .verify(SIGNING, &jwt::encode_segment(&sig.to_bytes()), &ec_public("P-256"))
         .unwrap();
     let sig: p384::ecdsa::Signature = p384_sk().sign(SIGNING.as_bytes());
     method("ES384")
-        .Verify(SIGNING, &jwt::EncodeSegment(&sig.to_bytes()), &ec_public("P-384"))
+        .verify(SIGNING, &jwt::encode_segment(&sig.to_bytes()), &ec_public("P-384"))
         .unwrap();
     let sig: p521::ecdsa::Signature = crate::keys::p521_sk().sign(SIGNING.as_bytes());
     method("ES512")
-        .Verify(SIGNING, &jwt::EncodeSegment(&sig.to_bytes()), &ec_public("P-521"))
+        .verify(SIGNING, &jwt::encode_segment(&sig.to_bytes()), &ec_public("P-521"))
         .unwrap();
 }
 
@@ -169,27 +169,27 @@ fn ecdsa_interoperates_with_the_rustcrypto_implementations() {
 fn ecdsa_verify_rejects_bad_signatures_and_keys() {
     let m = method("ES256");
     let key = ec_public("P-256");
-    let sig = m.Sign(SIGNING, &ec_private("P-256")).unwrap();
-    let mut raw = jwt::DecodeSegment(&sig).unwrap();
-    let wrong_len = jwt::EncodeSegment(&raw[..63]);
+    let sig = m.sign(SIGNING, &ec_private("P-256")).unwrap();
+    let mut raw = jwt::decode_segment(&sig).unwrap();
+    let wrong_len = jwt::encode_segment(&raw[..63]);
     assert_eq!(
-        m.Verify(SIGNING, &wrong_len, &key).unwrap_err().to_string(),
+        m.verify(SIGNING, &wrong_len, &key).unwrap_err().to_string(),
         "crypto/ecdsa: verification error"
     );
-    assert!(m.Verify(SIGNING, "!!!", &key).is_err());
+    assert!(m.verify(SIGNING, "!!!", &key).is_err());
     raw[10] ^= 1;
-    assert!(m.Verify(SIGNING, &jwt::EncodeSegment(&raw), &key).is_err());
-    let zero = jwt::EncodeSegment(&[0u8; 64]);
-    assert!(m.Verify(SIGNING, &zero, &key).is_err(), "r = s = 0 is not a signature");
+    assert!(m.verify(SIGNING, &jwt::encode_segment(&raw), &key).is_err());
+    let zero = jwt::encode_segment(&[0u8; 64]);
+    assert!(m.verify(SIGNING, &zero, &key).is_err(), "r = s = 0 is not a signature");
     assert_eq!(
-        m.Verify(SIGNING, &sig, &1u8).unwrap_err().to_string(),
+        m.verify(SIGNING, &sig, &1u8).unwrap_err().to_string(),
         "key is of invalid type"
     );
-    assert!(m.Verify(SIGNING, &sig, &EcdsaPublicKey::Invalid).is_err());
-    assert!(m.Verify(SIGNING, &sig, &ec_public("P-384")).is_err(), "curve mismatch");
-    let long = method("ES384").Sign(SIGNING, &ec_private("P-384")).unwrap();
+    assert!(m.verify(SIGNING, &sig, &EcdsaPublicKey::Invalid).is_err());
+    assert!(m.verify(SIGNING, &sig, &ec_public("P-384")).is_err(), "curve mismatch");
+    let long = method("ES384").sign(SIGNING, &ec_private("P-384")).unwrap();
     assert!(
-        method("ES384").Verify(SIGNING, &long, &key).is_err(),
+        method("ES384").verify(SIGNING, &long, &key).is_err(),
         "r and s do not fit the P-256 field"
     );
 }
@@ -197,13 +197,13 @@ fn ecdsa_verify_rejects_bad_signatures_and_keys() {
 #[test]
 fn ecdsa_sign_checks_key_type_hash_and_curve() {
     let m = method("ES256");
-    assert_eq!(m.Sign(SIGNING, &1u8).unwrap_err().to_string(), "key is of invalid type");
+    assert_eq!(m.sign(SIGNING, &1u8).unwrap_err().to_string(), "key is of invalid type");
     assert_eq!(
-        m.Sign(SIGNING, &ec_public("P-256")).unwrap_err().to_string(),
+        m.sign(SIGNING, &ec_public("P-256")).unwrap_err().to_string(),
         "key is of invalid type"
     );
     assert_eq!(
-        m.Sign(SIGNING, &ec_private("P-384")).unwrap_err().to_string(),
+        m.sign(SIGNING, &ec_private("P-384")).unwrap_err().to_string(),
         "key is invalid",
         "curve mismatch"
     );
@@ -212,48 +212,48 @@ fn ecdsa_sign_checks_key_type_hash_and_curve() {
 #[test]
 fn ecdsa_with_an_unsupported_hash_is_unavailable() {
     let bad = jwt::SigningMethodECDSA {
-        Name: "ESX".into(),
-        Hash: crypto::Hash(42),
-        KeySize: 32,
-        CurveBits: 256,
+        name: "ESX".into(),
+        hash: crypto::Hash(42),
+        key_size: 32,
+        curve_bits: 256,
     };
     let unavailable = "the requested hash function is unavailable";
     assert_eq!(
-        bad.Sign(SIGNING, &ec_private("P-256")).unwrap_err().to_string(),
+        bad.sign(SIGNING, &ec_private("P-256")).unwrap_err().to_string(),
         unavailable
     );
     assert_eq!(
-        bad.Verify(SIGNING, &b64(&[1u8; 64]), &ec_public("P-256"))
+        bad.verify(SIGNING, &b64(&[1u8; 64]), &ec_public("P-256"))
             .unwrap_err()
             .to_string(),
         unavailable
     );
-    assert_eq!(bad.Alg(), "ESX");
-    assert_eq!(SigningMethod::Alg(&bad), "ESX");
-    assert_eq!(bad.clone_arc().Alg(), "ESX");
+    assert_eq!(bad.alg(), "ESX");
+    assert_eq!(SigningMethod::alg(&bad), "ESX");
+    assert_eq!(bad.clone_arc().alg(), "ESX");
 }
 
 #[test]
 fn ecdsa_refuses_digests_shorter_than_half_the_field_size() {
     // ES256 hashes to 32 bytes; a P-521 key needs at least 33.
-    let e = method("ES256").Sign(SIGNING, &ec_private("P-521")).unwrap_err();
+    let e = method("ES256").sign(SIGNING, &ec_private("P-521")).unwrap_err();
     assert!(!e.to_string().is_empty());
     // SHA-1 (20 bytes) is below half of the P-384 field size (24).
     let weak = jwt::SigningMethodECDSA {
-        Name: "ESW".into(),
-        Hash: crypto::SHA1,
-        KeySize: 48,
-        CurveBits: 384,
+        name: "ESW".into(),
+        hash: crypto::SHA1,
+        key_size: 48,
+        curve_bits: 384,
     };
-    assert!(weak.Sign(SIGNING, &ec_private("P-384")).is_err());
+    assert!(weak.sign(SIGNING, &ec_private("P-384")).is_err());
     let ok = jwt::SigningMethodECDSA {
-        Name: "ESW".into(),
-        Hash: crypto::SHA1,
-        KeySize: 32,
-        CurveBits: 256,
+        name: "ESW".into(),
+        hash: crypto::SHA1,
+        key_size: 32,
+        curve_bits: 256,
     };
-    let sig = ok.Sign(SIGNING, &ec_private("P-256")).unwrap();
-    ok.Verify(SIGNING, &sig, &ec_public("P-256")).unwrap();
+    let sig = ok.sign(SIGNING, &ec_private("P-256")).unwrap();
+    ok.verify(SIGNING, &sig, &ec_public("P-256")).unwrap();
 }
 
 #[test]
@@ -265,16 +265,16 @@ fn ecdsa_public_keys_from_affine_coordinates() {
             "P-384" => "ES384",
             _ => "ES512",
         };
-        let sig = method(alg).Sign(SIGNING, &ec_private(curve)).unwrap();
-        let key = EcdsaPublicKey::FromXY(curve, &x, &y);
+        let sig = method(alg).sign(SIGNING, &ec_private(curve)).unwrap();
+        let key = EcdsaPublicKey::from_xy(curve, &x, &y);
         method(alg)
-            .Verify(SIGNING, &sig, &key)
+            .verify(SIGNING, &sig, &key)
             .unwrap_or_else(|e| panic!("{curve}: {e}"));
         let mut padded_x = vec![0, 0];
         padded_x.extend_from_slice(&x);
-        let padded = EcdsaPublicKey::FromXY(curve, &padded_x, &y);
+        let padded = EcdsaPublicKey::from_xy(curve, &padded_x, &y);
         method(alg)
-            .Verify(SIGNING, &sig, &padded)
+            .verify(SIGNING, &sig, &padded)
             .expect("leading zeros are ignored");
     }
 }
@@ -283,18 +283,18 @@ fn ecdsa_public_keys_from_affine_coordinates() {
 fn ecdsa_public_keys_from_bad_coordinates_never_verify() {
     let (x, y) = ec_xy("P-256");
     let keys = [
-        EcdsaPublicKey::FromXY("P-224", &x, &y),
-        EcdsaPublicKey::FromXY("", &x, &y),
-        EcdsaPublicKey::FromXY("P-256", &[1u8; 33], &y),
-        EcdsaPublicKey::FromXY("P-256", &x, &[1u8; 33]),
-        EcdsaPublicKey::FromXY("P-256", &x, &x),
-        EcdsaPublicKey::FromXY("P-384", &x, &y),
-        EcdsaPublicKey::FromXY("P-521", &x, &y),
+        EcdsaPublicKey::from_xy("P-224", &x, &y),
+        EcdsaPublicKey::from_xy("", &x, &y),
+        EcdsaPublicKey::from_xy("P-256", &[1u8; 33], &y),
+        EcdsaPublicKey::from_xy("P-256", &x, &[1u8; 33]),
+        EcdsaPublicKey::from_xy("P-256", &x, &x),
+        EcdsaPublicKey::from_xy("P-384", &x, &y),
+        EcdsaPublicKey::from_xy("P-521", &x, &y),
     ];
-    let sig = method("ES256").Sign(SIGNING, &ec_private("P-256")).unwrap();
+    let sig = method("ES256").sign(SIGNING, &ec_private("P-256")).unwrap();
     for k in &keys {
         assert_eq!(format!("{k:?}"), "EcdsaPublicKey(invalid)");
-        assert!(method("ES256").Verify(SIGNING, &sig, k).is_err());
+        assert!(method("ES256").verify(SIGNING, &sig, k).is_err());
     }
 }
 
@@ -310,14 +310,14 @@ fn ecdsa_key_debug_names_the_curve() {
 fn eddsa_matches_the_reference_signature() {
     use ed25519_dalek::Signer;
     let m = method("EdDSA");
-    let ours = m.Sign(SIGNING, &ed_sk()).unwrap();
+    let ours = m.sign(SIGNING, &ed_sk()).unwrap();
     assert_eq!(
         ours,
-        jwt::EncodeSegment(&ed_sk().sign(SIGNING.as_bytes()).to_bytes()),
+        jwt::encode_segment(&ed_sk().sign(SIGNING.as_bytes()).to_bytes()),
         "Ed25519 is deterministic"
     );
-    m.Verify(SIGNING, &ours, &ed_sk().verifying_key()).unwrap();
-    m.Verify(
+    m.verify(SIGNING, &ours, &ed_sk().verifying_key()).unwrap();
+    m.verify(
         SIGNING,
         &ours,
         &PublicKey::Ed25519(ed_sk().verifying_key().to_bytes().to_vec()),
@@ -328,44 +328,44 @@ fn eddsa_matches_the_reference_signature() {
 #[test]
 fn eddsa_rfc8037_vector() {
     // RFC 8037 appendix A.4: Ed25519 signing of the JWS "eyJhbGciOiJFZERTQSJ9.RXhhbXBsZSBvZiBFZDI1NTE5IHNpZ25pbmc".
-    let d = jwt::DecodeSegment("nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A").unwrap();
-    let x = jwt::DecodeSegment("11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo").unwrap();
+    let d = jwt::decode_segment("nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A").unwrap();
+    let x = jwt::decode_segment("11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo").unwrap();
     let sk = ed25519_dalek::SigningKey::from_bytes(d.as_slice().try_into().unwrap());
     assert_eq!(sk.verifying_key().to_bytes().to_vec(), x);
     let input = "eyJhbGciOiJFZERTQSJ9.RXhhbXBsZSBvZiBFZDI1NTE5IHNpZ25pbmc";
     let want = "hgyY0il_MGCjP0JzlnLWG1PPOt7-09PGcvMg3AIbQR6dWbhijcNR4ki4iylGjg5BhVsPt9g7sVvpAr_MuM0KAg";
-    assert_eq!(method("EdDSA").Sign(input, &sk).unwrap(), want);
+    assert_eq!(method("EdDSA").sign(input, &sk).unwrap(), want);
 }
 
 #[test]
 fn eddsa_rejects_bad_input() {
     let m = method("EdDSA");
     let vk = ed_sk().verifying_key();
-    let sig = m.Sign(SIGNING, &ed_sk()).unwrap();
+    let sig = m.sign(SIGNING, &ed_sk()).unwrap();
     assert_eq!(
-        m.Verify(SIGNING, &sig, &1u8).unwrap_err().to_string(),
+        m.verify(SIGNING, &sig, &1u8).unwrap_err().to_string(),
         "key is of invalid type"
     );
-    assert_eq!(m.Sign(SIGNING, &vk).unwrap_err().to_string(), "key is of invalid type");
-    assert!(m.Verify(SIGNING, "!!!", &vk).is_err());
+    assert_eq!(m.sign(SIGNING, &vk).unwrap_err().to_string(), "key is of invalid type");
+    assert!(m.verify(SIGNING, "!!!", &vk).is_err());
 }
 
 #[test]
 fn eddsa_verification_failures_share_one_error() {
     let m = method("EdDSA");
     let vk = ed_sk().verifying_key();
-    let sig = m.Sign(SIGNING, &ed_sk()).unwrap();
+    let sig = m.sign(SIGNING, &ed_sk()).unwrap();
     let verification = "ed25519: verification error";
     assert_eq!(
-        m.Verify("other.input", &sig, &vk).unwrap_err().to_string(),
+        m.verify("other.input", &sig, &vk).unwrap_err().to_string(),
         verification
     );
     assert_eq!(
-        m.Verify(SIGNING, &b64(&[0u8; 63]), &vk).unwrap_err().to_string(),
+        m.verify(SIGNING, &b64(&[0u8; 63]), &vk).unwrap_err().to_string(),
         verification
     );
     assert_eq!(
-        m.Verify(SIGNING, &sig, &PublicKey::Ed25519(vec![1, 2, 3]))
+        m.verify(SIGNING, &sig, &PublicKey::Ed25519(vec![1, 2, 3]))
             .unwrap_err()
             .to_string(),
         verification
@@ -375,12 +375,12 @@ fn eddsa_verification_failures_share_one_error() {
         .find(|k| ed25519_dalek::VerifyingKey::from_bytes(k).is_err())
         .unwrap();
     assert_eq!(
-        m.Verify(SIGNING, &sig, &PublicKey::Ed25519(off_curve.to_vec()))
+        m.verify(SIGNING, &sig, &PublicKey::Ed25519(off_curve.to_vec()))
             .unwrap_err()
             .to_string(),
         verification
     );
-    assert_eq!(m.clone_arc().Alg(), "EdDSA");
+    assert_eq!(m.clone_arc().alg(), "EdDSA");
 }
 
 #[test]

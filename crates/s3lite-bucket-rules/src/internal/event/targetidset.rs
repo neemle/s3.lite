@@ -23,23 +23,23 @@ impl std::ops::DerefMut for TargetIDSet {
 
 impl TargetIDSet {
     // Clone - returns copy of this set.
-    pub fn Clone(&self) -> TargetIDSet {
-        let mut setCopy = NewTargetIDSet(&[]);
+    pub fn duplicate(&self) -> TargetIDSet {
+        let mut set_copy = new_target_id_set(&[]);
         // maps.Copy(setCopy, set)
         for k in self.0.iter() {
-            setCopy.0.insert(k.clone());
+            set_copy.0.insert(k.clone());
         }
-        setCopy
+        set_copy
     }
 
     // add - adds TargetID to the set.
-    pub fn add(&mut self, targetID: TargetID) {
-        self.0.insert(targetID);
+    pub fn add(&mut self, target_id: TargetID) {
+        self.0.insert(target_id);
     }
 
     // Union - returns union with given set as new set.
-    pub fn Union(&self, sset: &TargetIDSet) -> TargetIDSet {
-        let mut nset = self.Clone();
+    pub fn union(&self, sset: &TargetIDSet) -> TargetIDSet {
+        let mut nset = self.duplicate();
 
         for k in sset.0.iter() {
             nset.add(k.clone());
@@ -49,8 +49,8 @@ impl TargetIDSet {
     }
 
     // Difference - returns difference with given set as new set.
-    pub fn Difference(&self, sset: &TargetIDSet) -> TargetIDSet {
-        let mut nset = NewTargetIDSet(&[]);
+    pub fn difference(&self, sset: &TargetIDSet) -> TargetIDSet {
+        let mut nset = new_target_id_set(&[]);
         for k in self.0.iter() {
             if !sset.0.contains(k) {
                 nset.add(k.clone());
@@ -62,10 +62,10 @@ impl TargetIDSet {
 }
 
 // NewTargetIDSet - creates new TargetID set with given TargetIDs.
-pub fn NewTargetIDSet(targetIDs: &[TargetID]) -> TargetIDSet {
+pub fn new_target_id_set(target_i_ds: &[TargetID]) -> TargetIDSet {
     let mut set = TargetIDSet(HashSet::new());
-    for targetID in targetIDs {
-        set.add(targetID.clone());
+    for target_id in target_i_ds {
+        set.add(target_id.clone());
     }
     set
 }

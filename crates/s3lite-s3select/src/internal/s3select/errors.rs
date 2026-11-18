@@ -23,184 +23,184 @@ use crate::prelude::*;
 // SelectError - represents s3 select error specified in
 // https://docs.aws.amazon.com/AmazonS3/latest/API/RESTObjectSELECTContent.html#RESTObjectSELECTContent-responses-special-errors.
 pub trait SelectError {
-    fn Cause(&self) -> Option<&Error>;
-    fn ErrorCode(&self) -> String;
-    fn ErrorMessage(&self) -> String;
-    fn HTTPStatusCode(&self) -> i32;
-    fn Error(&self) -> String;
+    fn underlying_cause(&self) -> Option<&Error>;
+    fn error_code(&self) -> String;
+    fn error_message(&self) -> String;
+    fn http_status_code(&self) -> i32;
+    fn error(&self) -> String;
 }
 
 /// AsSelectError is `errors.As(err, &serr)` for `var serr SelectError`: Go's per-package `s3Error` types all satisfy the
 /// SelectError interface; in Rust they are distinct structs, so every one of them is tried. Returns (code, message, status).
-pub fn AsSelectError(err: &Error) -> Option<(String, String, i32)> {
-    if let Some(e) = s3lite_errkit::find::<_, s3Error>(&err) {
-        return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode()));
+pub fn as_select_error(err: &Error) -> Option<(String, String, i32)> {
+    if let Some(e) = s3lite_errkit::find::<_, S3Error>(&err) {
+        return Some((e.error_code(), e.error_message(), e.http_status_code()));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::sql::s3Error>(&err) {
-        return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode()));
+    if let Some(e) = s3lite_errkit::find::<_, super::sql::S3Error>(&err) {
+        return Some((e.error_code(), e.error_message(), e.http_status_code()));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::csv::s3Error>(&err) {
-        return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode() as i32));
+    if let Some(e) = s3lite_errkit::find::<_, super::csv::S3Error>(&err) {
+        return Some((e.error_code(), e.error_message(), e.http_status_code() as i32));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::json::s3Error>(&err) {
-        return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode() as i32));
+    if let Some(e) = s3lite_errkit::find::<_, super::json::S3Error>(&err) {
+        return Some((e.error_code(), e.error_message(), e.http_status_code() as i32));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::parquet::s3Error>(&err) {
-        return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode() as i32));
+    if let Some(e) = s3lite_errkit::find::<_, super::parquet::S3Error>(&err) {
+        return Some((e.error_code(), e.error_message(), e.http_status_code() as i32));
     }
-    if let Some(e) = s3lite_errkit::find::<_, super::simdj::s3Error>(&err) {
-        return Some((e.ErrorCode(), e.ErrorMessage(), e.HTTPStatusCode() as i32));
+    if let Some(e) = s3lite_errkit::find::<_, super::simdj::S3Error>(&err) {
+        return Some((e.error_code(), e.error_message(), e.http_status_code() as i32));
     }
     None
 }
 
 #[derive(Debug)]
-pub struct s3Error {
+pub struct S3Error {
     pub code: String,
     pub message: String,
-    pub statusCode: i32,
+    pub status_code: i32,
     pub cause: Option<Error>,
 }
 
-impl s3Error {
-    pub fn Cause(&self) -> Option<&Error> {
+impl S3Error {
+    pub fn underlying_cause(&self) -> Option<&Error> {
         self.cause.as_ref()
     }
 
-    pub fn ErrorCode(&self) -> String {
+    pub fn error_code(&self) -> String {
         self.code.clone()
     }
 
-    pub fn ErrorMessage(&self) -> String {
+    pub fn error_message(&self) -> String {
         self.message.clone()
     }
 
-    pub fn HTTPStatusCode(&self) -> i32 {
-        self.statusCode
+    pub fn http_status_code(&self) -> i32 {
+        self.status_code
     }
 
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         self.message.clone()
     }
 }
 
-impl SelectError for s3Error {
-    fn Cause(&self) -> Option<&Error> {
+impl SelectError for S3Error {
+    fn underlying_cause(&self) -> Option<&Error> {
         self.cause.as_ref()
     }
 
-    fn ErrorCode(&self) -> String {
+    fn error_code(&self) -> String {
         self.code.clone()
     }
 
-    fn ErrorMessage(&self) -> String {
+    fn error_message(&self) -> String {
         self.message.clone()
     }
 
-    fn HTTPStatusCode(&self) -> i32 {
-        self.statusCode
+    fn http_status_code(&self) -> i32 {
+        self.status_code
     }
 
-    fn Error(&self) -> String {
+    fn error(&self) -> String {
         self.message.clone()
     }
 }
 
-impl std::fmt::Display for s3Error {
+impl std::fmt::Display for S3Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.message)
     }
 }
 
-impl std::error::Error for s3Error {}
+impl std::error::Error for S3Error {}
 
-pub(crate) fn errMalformedXML(err: Option<Error>) -> s3Error {
-    s3Error {
+pub(crate) fn err_malformed_xml(err: Option<Error>) -> S3Error {
+    S3Error {
         code: "MalformedXML".to_string(),
         message: "The XML provided was not well-formed or did not validate against our published schema. Check the service documentation and try again: ".to_string()
             + &err.as_ref().map(std::string::ToString::to_string).unwrap_or_default(),
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }
 
-pub(crate) fn errInvalidCompressionFormat(err: Option<Error>) -> s3Error {
-    s3Error {
+pub(crate) fn err_invalid_compression_format(err: Option<Error>) -> S3Error {
+    S3Error {
         code: "InvalidCompressionFormat".to_string(),
         message: "The file is not in a supported compression format. GZIP, BZIP2, ZSTD, LZ4, S2 and SNAPPY are supported.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }
 
-pub(crate) fn errInvalidCompression(err: Option<Error>, t: CompressionType) -> s3Error {
-    s3Error {
+pub(crate) fn err_invalid_compression(err: Option<Error>, t: CompressionType) -> S3Error {
+    S3Error {
         code: "InvalidCompressionFormat".to_string(),
         message: t.0.to_uppercase() + " is not applicable to the queried object. Please correct the request and try again.",
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }
 
-pub(crate) fn errInvalidDataSource(err: Option<Error>) -> s3Error {
-    s3Error {
+pub(crate) fn err_invalid_data_source(err: Option<Error>) -> S3Error {
+    S3Error {
         code: "InvalidDataSource".to_string(),
         message: "Invalid data source type. Only CSV, JSON, and Parquet are supported.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }
 
-pub(crate) fn errInvalidRequestParameter(err: Option<Error>) -> s3Error {
-    s3Error {
+pub(crate) fn err_invalid_request_parameter(err: Option<Error>) -> S3Error {
+    S3Error {
         code: "InvalidRequestParameter".to_string(),
         message: "The value of a parameter in SelectRequest element is invalid. Check the service API documentation and try again.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }
 
-pub(crate) fn errInvalidScanRangeParameter(err: Option<Error>) -> s3Error {
-    s3Error {
+pub(crate) fn err_invalid_scan_range_parameter(err: Option<Error>) -> S3Error {
+    S3Error {
         code: "InvalidRequestParameter".to_string(),
         message: "The value of a parameter in ScanRange element is invalid. Check the service API documentation and try again.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }
 
-pub(crate) fn errObjectSerializationConflict(err: Option<Error>) -> s3Error {
-    s3Error {
+pub(crate) fn err_object_serialization_conflict(err: Option<Error>) -> S3Error {
+    S3Error {
         code: "ObjectSerializationConflict".to_string(),
         message: "InputSerialization specifies more than one format (CSV, JSON, or Parquet), or OutputSerialization specifies more than one format (CSV or JSON). InputSerialization and OutputSerialization can only specify one format each.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }
 
-pub(crate) fn errInvalidExpressionType(err: Option<Error>) -> s3Error {
-    s3Error {
+pub(crate) fn err_invalid_expression_type(err: Option<Error>) -> S3Error {
+    S3Error {
         code: "InvalidExpressionType".to_string(),
         message: "The ExpressionType is invalid. Only SQL expressions are supported.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }
 
-pub(crate) fn errMissingRequiredParameter(err: Option<Error>) -> s3Error {
-    s3Error {
+pub(crate) fn err_missing_required_parameter(err: Option<Error>) -> S3Error {
+    S3Error {
         code: "MissingRequiredParameter".to_string(),
         message: "The SelectRequest entity is missing a required parameter. Check the service documentation and try again.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }
 
-pub(crate) fn errTruncatedInput(err: Option<Error>) -> s3Error {
-    s3Error {
+pub(crate) fn err_truncated_input(err: Option<Error>) -> S3Error {
+    S3Error {
         code: "TruncatedInput".to_string(),
         message: "Object decompression failed. Check that the object is properly compressed using the format specified in the request.".to_string(),
-        statusCode: 400,
+        status_code: 400,
         cause: err,
     }
 }

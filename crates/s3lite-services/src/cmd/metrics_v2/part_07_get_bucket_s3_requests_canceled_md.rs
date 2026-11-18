@@ -8,113 +8,113 @@ use std::time::UNIX_EPOCH;
 use crate::internal::bucket::lifecycle;
 use super::*;
 
-pub(crate) fn getBucketS3RequestsCanceledMD() -> MetricDescription {
+pub(crate) fn get_bucket_s3_requests_canceled_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: requestsSubsystem,
-        Name: canceledTotal,
-        Help: "Total number of S3 requests that were canceled from the client while processing on a bucket".to_string(),
-        Type: counterMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: REQUESTS_SUBSYSTEM,
+        name: CANCELED_TOTAL,
+        help: "Total number of S3 requests that were canceled from the client while processing on a bucket".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
 
 
-pub(crate) fn getILMNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_ilm_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
+        cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
-        let mut expPendingTasks = MetricV2 {
-            Description: getExpiryPendingTasksMD(),
+    mg.register_read(app, move |_ctx: Ctx| async move {
+        let mut exp_pending_tasks = MetricV2 {
+            description: get_expiry_pending_tasks_md(),
             ..Default::default()
         };
-        let mut expMissedTasks = MetricV2 {
-            Description: MetricDescription {
-                Namespace: nodeMetricNamespace,
-                Subsystem: ilmSubsystem,
-                Name: expiryMissedTasks,
-                Help: "Number of object version expiry missed due to busy system".to_string(),
-                Type: counterMetric,
+        let mut exp_missed_tasks = MetricV2 {
+            description: MetricDescription {
+                namespace: NODE_METRIC_NAMESPACE,
+                subsystem: ILM_SUBSYSTEM,
+                name: EXPIRY_MISSED_TASKS,
+                help: "Number of object version expiry missed due to busy system".to_string(),
+                type_: COUNTER_METRIC,
             },
             ..Default::default()
         };
-        let mut expMissedFreeVersions = MetricV2 {
-            Description: MetricDescription {
-                Namespace: nodeMetricNamespace,
-                Subsystem: ilmSubsystem,
-                Name: expiryMissedFreeVersions,
-                Help: "Number of free versions expiry missed due to busy system".to_string(),
-                Type: counterMetric,
+        let mut exp_missed_free_versions = MetricV2 {
+            description: MetricDescription {
+                namespace: NODE_METRIC_NAMESPACE,
+                subsystem: ILM_SUBSYSTEM,
+                name: EXPIRY_MISSED_FREE_VERSIONS,
+                help: "Number of free versions expiry missed due to busy system".to_string(),
+                type_: COUNTER_METRIC,
             },
             ..Default::default()
         };
-        let mut expMissedTierJournalTasks = MetricV2 {
-            Description: MetricDescription {
-                Namespace: nodeMetricNamespace,
-                Subsystem: ilmSubsystem,
-                Name: expiryMissedTierJournalTasks,
-                Help: "Number of tier journal entries cleanup missed due to busy system".to_string(),
-                Type: counterMetric,
+        let mut exp_missed_tier_journal_tasks = MetricV2 {
+            description: MetricDescription {
+                namespace: NODE_METRIC_NAMESPACE,
+                subsystem: ILM_SUBSYSTEM,
+                name: EXPIRY_MISSED_TIER_JOURNAL_TASKS,
+                help: "Number of tier journal entries cleanup missed due to busy system".to_string(),
+                type_: COUNTER_METRIC,
             },
             ..Default::default()
         };
-        let mut expNumWorkers = MetricV2 {
-            Description: MetricDescription {
-                Namespace: nodeMetricNamespace,
-                Subsystem: ilmSubsystem,
-                Name: expiryNumWorkers,
-                Help: "Number of workers expiring object versions currently".to_string(),
-                Type: gaugeMetric,
+        let mut exp_num_workers = MetricV2 {
+            description: MetricDescription {
+                namespace: NODE_METRIC_NAMESPACE,
+                subsystem: ILM_SUBSYSTEM,
+                name: EXPIRY_NUM_WORKERS,
+                help: "Number of workers expiring object versions currently".to_string(),
+                type_: GAUGE_METRIC,
             },
             ..Default::default()
         };
-        let mut trPendingTasks = MetricV2 {
-            Description: getTransitionPendingTasksMD(),
+        let mut tr_pending_tasks = MetricV2 {
+            description: get_transition_pending_tasks_md(),
             ..Default::default()
         };
-        let mut trActiveTasks = MetricV2 {
-            Description: getTransitionActiveTasksMD(),
+        let mut tr_active_tasks = MetricV2 {
+            description: get_transition_active_tasks_md(),
             ..Default::default()
         };
-        let mut trMissedTasks = MetricV2 {
-            Description: getTransitionMissedTasksMD(),
+        let mut tr_missed_tasks = MetricV2 {
+            description: get_transition_missed_tasks_md(),
             ..Default::default()
         };
-        if let Some(expiryState) = app.ilm.expiry_state.read().clone() {
-            expPendingTasks.Value = expiryState.PendingTasks() as f64;
-            expMissedTasks.Value = expiryState.stats.MissedTasks() as f64;
-            expMissedFreeVersions.Value = expiryState.stats.MissedFreeVersTasks() as f64;
-            expMissedTierJournalTasks.Value = expiryState.stats.MissedTierJournalTasks() as f64;
-            expNumWorkers.Value = expiryState.stats.NumWorkers() as f64;
+        if let Some(expiry_state) = app.ilm.expiry_state.read().clone() {
+            exp_pending_tasks.value = expiry_state.pending_tasks() as f64;
+            exp_missed_tasks.value = expiry_state.stats.missed_tasks() as f64;
+            exp_missed_free_versions.value = expiry_state.stats.missed_free_vers_tasks() as f64;
+            exp_missed_tier_journal_tasks.value = expiry_state.stats.missed_tier_journal_tasks() as f64;
+            exp_num_workers.value = expiry_state.stats.num_workers() as f64;
         }
-        if let Some(transitionState) = app.ilm.transition_state.read().clone() {
-            trPendingTasks.Value = transitionState.PendingTasks() as f64;
-            trActiveTasks.Value = transitionState.ActiveTasks() as f64;
-            trMissedTasks.Value = transitionState.MissedImmediateTasks() as f64;
+        if let Some(transition_state) = app.ilm.transition_state.read().clone() {
+            tr_pending_tasks.value = transition_state.pending_tasks() as f64;
+            tr_active_tasks.value = transition_state.active_tasks() as f64;
+            tr_missed_tasks.value = transition_state.missed_immediate_tasks() as f64;
         }
         let mut metrics: Vec<MetricV2> = vec![
-            expPendingTasks,
-            expMissedTasks,
-            expMissedFreeVersions,
-            expMissedTierJournalTasks,
-            expNumWorkers,
-            trPendingTasks,
-            trActiveTasks,
-            trMissedTasks,
+            exp_pending_tasks,
+            exp_missed_tasks,
+            exp_missed_free_versions,
+            exp_missed_tier_journal_tasks,
+            exp_num_workers,
+            tr_pending_tasks,
+            tr_active_tasks,
+            tr_missed_tasks,
         ];
         for (reason, n) in app.ilm.ilm_incomplete.snapshot().iter() {
             metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: ilmSubsystem,
-                    Name: Cow::Borrowed(expiryIncompleteTotal),
-                    Help: "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: ILM_SUBSYSTEM,
+                    name: Cow::Borrowed(EXPIRY_INCOMPLETE_TOTAL),
+                    help: "Total number of ILM expiry attempts since server start that ended without removing what they addressed, by reason; tier_unsupported_skipped counts the scanner's per-drive observations of an expiry of all versions it did not queue".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                VariableLabels: HashMap::from([("reason".to_string(), reason.clone())]),
-                Value: *n as f64,
+                variable_labels: HashMap::from([("reason".to_string(), reason.clone())]),
+                value: *n as f64,
                 ..Default::default()
             });
         }
@@ -123,95 +123,95 @@ pub(crate) fn getILMNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub(crate) fn getScannerNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_scanner_node_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
+        cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
+    mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = vec![
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: scannerSubsystem,
-                    Name: "objects_scanned".into(),
-                    Help: "Total number of unique objects scanned since server uptime".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: SCANNER_SUBSYSTEM,
+                    name: "objects_scanned".into(),
+                    help: "Total number of unique objects scanned since server uptime".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: app.scanner.scanner_metrics.lifetime(scannerMetricScanObject) as f64,
+                value: app.scanner.scanner_metrics.lifetime(ScannerMetricScanObject) as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: scannerSubsystem,
-                    Name: "versions_scanned".into(),
-                    Help: "Total number of object versions scanned since server uptime".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: SCANNER_SUBSYSTEM,
+                    name: "versions_scanned".into(),
+                    help: "Total number of object versions scanned since server uptime".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: app.scanner.scanner_metrics.lifetime(scannerMetricApplyVersion) as f64,
+                value: app.scanner.scanner_metrics.lifetime(ScannerMetricApplyVersion) as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: scannerSubsystem,
-                    Name: "directories_scanned".into(),
-                    Help: "Total number of directories scanned since server uptime".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: SCANNER_SUBSYSTEM,
+                    name: "directories_scanned".into(),
+                    help: "Total number of directories scanned since server uptime".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: app.scanner.scanner_metrics.lifetime(scannerMetricScanFolder) as f64,
+                value: app.scanner.scanner_metrics.lifetime(ScannerMetricScanFolder) as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: scannerSubsystem,
-                    Name: "bucket_scans_started".into(),
-                    Help: "Total number of bucket scans started since server uptime".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: SCANNER_SUBSYSTEM,
+                    name: "bucket_scans_started".into(),
+                    help: "Total number of bucket scans started since server uptime".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: (app.scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) + app.scanner.scanner_metrics.activeDrives() as u64) as f64,
+                value: (app.scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) + app.scanner.scanner_metrics.active_drives() as u64) as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: scannerSubsystem,
-                    Name: "bucket_scans_finished".into(),
-                    Help: "Total number of bucket scans finished since server uptime".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: SCANNER_SUBSYSTEM,
+                    name: "bucket_scans_finished".into(),
+                    help: "Total number of bucket scans finished since server uptime".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: app.scanner.scanner_metrics.lifetime(scannerMetricScanBucketDrive) as f64,
+                value: app.scanner.scanner_metrics.lifetime(ScannerMetricScanBucketDrive) as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: ilmSubsystem,
-                    Name: "versions_scanned".into(),
-                    Help: "Total number of object versions checked for ilm actions since server uptime".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: ILM_SUBSYSTEM,
+                    name: "versions_scanned".into(),
+                    help: "Total number of object versions checked for ilm actions since server uptime".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: app.scanner.scanner_metrics.lifetime(scannerMetricILM) as f64,
+                value: app.scanner.scanner_metrics.lifetime(ScannerMetricILM) as f64,
                 ..Default::default()
             },
         ];
         for i in 0..app.scanner.scanner_metrics.actions.len() {
             let action = lifecycle::Action(i as i32);
-            let v = app.scanner.scanner_metrics.lifetimeActions(action);
+            let v = app.scanner.scanner_metrics.lifetime_actions(action);
             if v == 0 {
                 continue;
             }
             metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: ilmSubsystem,
-                    Name: Cow::Owned(format!("action_count_{}", toSnake(&action.to_string()))),
-                    Help: "Total action outcome of lifecycle checks since server uptime".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: ILM_SUBSYSTEM,
+                    name: Cow::Owned(format!("action_count_{}", to_snake(&action.to_string()))),
+                    help: "Total action outcome of lifecycle checks since server uptime".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: v as f64,
+                value: v as f64,
                 ..Default::default()
             });
         }
@@ -220,130 +220,130 @@ pub(crate) fn getScannerNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV
     Arc::new(mg)
 }
 
-pub(crate) fn getIAMNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_iam_node_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
-        metricsGroupOpts: opts,
+        cache_interval: Duration::from_secs(10),
+        metrics_group_opts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
-        let iamSys = app.iam.iam_sys.read().clone().unwrap();
-        let lastSyncTime = iamSys.LastRefreshTimeUnixNano.load(Ordering::SeqCst);
-        let mut sinceLastSyncMs: u64 = 0;
-        if lastSyncTime != 0 {
-            sinceLastSyncMs = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64 - lastSyncTime) / Duration::from_millis(1).as_nanos() as u64;
+    mg.register_read(app, move |_ctx: Ctx| async move {
+        let iam_sys = app.iam.iam_sys.read().clone().unwrap();
+        let last_sync_time = iam_sys.last_refresh_time_unix_nano.load(Ordering::SeqCst);
+        let mut since_last_sync_ms: u64 = 0;
+        if last_sync_time != 0 {
+            since_last_sync_ms = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64 - last_sync_time) / Duration::from_millis(1).as_nanos() as u64;
         }
 
-        let pluginAuthNMetrics = app.iam.auth_n_plugin.read().clone().unwrap().Metrics();
+        let plugin_auth_n_metrics = app.iam.auth_n_plugin.read().clone().unwrap().metrics();
         let metrics: Vec<MetricV2> = vec![
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "last_sync_duration_millis".into(),
-                    Help: "Last successful IAM data sync duration in milliseconds".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "last_sync_duration_millis".into(),
+                    help: "Last successful IAM data sync duration in milliseconds".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                Value: iamSys.LastRefreshDurationMilliseconds.load(Ordering::SeqCst) as f64,
+                value: iam_sys.last_refresh_duration_milliseconds.load(Ordering::SeqCst) as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "since_last_sync_millis".into(),
-                    Help: "Time (in milliseconds) since last successful IAM data sync".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "since_last_sync_millis".into(),
+                    help: "Time (in milliseconds) since last successful IAM data sync".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                Value: sinceLastSyncMs as f64,
+                value: since_last_sync_ms as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "sync_successes".into(),
-                    Help: "Number of successful IAM data syncs since server uptime".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "sync_successes".into(),
+                    help: "Number of successful IAM data syncs since server uptime".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: iamSys.TotalRefreshSuccesses.load(Ordering::SeqCst) as f64,
+                value: iam_sys.total_refresh_successes.load(Ordering::SeqCst) as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "sync_failures".into(),
-                    Help: "Number of failed IAM data syncs since server uptime".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "sync_failures".into(),
+                    help: "Number of failed IAM data syncs since server uptime".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: iamSys.TotalRefreshFailures.load(Ordering::SeqCst) as f64,
+                value: iam_sys.total_refresh_failures.load(Ordering::SeqCst) as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "plugin_authn_service_last_succ_seconds".into(),
-                    Help: "When plugin authentication is configured, returns time (in seconds) since the last successful request to the service".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "plugin_authn_service_last_succ_seconds".into(),
+                    help: "When plugin authentication is configured, returns time (in seconds) since the last successful request to the service".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                Value: pluginAuthNMetrics.LastReachableSecs,
+                value: plugin_auth_n_metrics.last_reachable_secs,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "plugin_authn_service_last_fail_seconds".into(),
-                    Help: "When plugin authentication is configured, returns time (in seconds) since the last failed request to the service".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "plugin_authn_service_last_fail_seconds".into(),
+                    help: "When plugin authentication is configured, returns time (in seconds) since the last failed request to the service".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                Value: pluginAuthNMetrics.LastUnreachableSecs,
+                value: plugin_auth_n_metrics.last_unreachable_secs,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "plugin_authn_service_total_requests_minute".into(),
-                    Help: "When plugin authentication is configured, returns total requests count in the last full minute".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "plugin_authn_service_total_requests_minute".into(),
+                    help: "When plugin authentication is configured, returns total requests count in the last full minute".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                Value: pluginAuthNMetrics.TotalRequests as f64,
+                value: plugin_auth_n_metrics.total_requests as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "plugin_authn_service_failed_requests_minute".into(),
-                    Help: "When plugin authentication is configured, returns failed requests count in the last full minute".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "plugin_authn_service_failed_requests_minute".into(),
+                    help: "When plugin authentication is configured, returns failed requests count in the last full minute".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                Value: pluginAuthNMetrics.FailedRequests as f64,
+                value: plugin_auth_n_metrics.failed_requests as f64,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "plugin_authn_service_succ_avg_rtt_ms_minute".into(),
-                    Help: "When plugin authentication is configured, returns average round-trip-time of successful requests in the last full minute".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "plugin_authn_service_succ_avg_rtt_ms_minute".into(),
+                    help: "When plugin authentication is configured, returns average round-trip-time of successful requests in the last full minute".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                Value: pluginAuthNMetrics.AvgSuccRTTMs,
+                value: plugin_auth_n_metrics.avg_succ_rtt_ms,
                 ..Default::default()
             },
             MetricV2 {
-                Description: MetricDescription {
-                    Namespace: nodeMetricNamespace,
-                    Subsystem: iamSubsystem,
-                    Name: "plugin_authn_service_succ_max_rtt_ms_minute".into(),
-                    Help: "When plugin authentication is configured, returns maximum round-trip-time of successful requests in the last full minute".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: NODE_METRIC_NAMESPACE,
+                    subsystem: IAM_SUBSYSTEM,
+                    name: "plugin_authn_service_succ_max_rtt_ms_minute".into(),
+                    help: "When plugin authentication is configured, returns maximum round-trip-time of successful requests in the last full minute".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                Value: pluginAuthNMetrics.MaxSuccRTTMs,
+                value: plugin_auth_n_metrics.max_succ_rtt_ms,
                 ..Default::default()
             },
         ];

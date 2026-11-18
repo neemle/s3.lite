@@ -19,29 +19,29 @@ use super::*;
 // FIXME: This is an unusual function but serves its purpose for
 // now, need to revisit the overall erroring structure here.
 // Do not like it :-(
-pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
-    if storageErrorsIs(err, &StorageError::XLBackend) {
-        logger::Fatal(&anyhow::Error::from(config::ErrInvalidXLValue(Some(err))), "Unable to initialize backend", &[]);
-    } else if storageErrorsIs(err, &StorageError::UnsupportedDisk) {
+pub fn log_fatal_errs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
+    if storage_errors_is(err, &StorageError::XLBackend) {
+        logger::log_fatal(&anyhow::Error::from(config::err_invalid_xl_value(Some(err))), "Unable to initialize backend", &[]);
+    } else if storage_errors_is(err, &StorageError::UnsupportedDisk) {
         let hint: String;
-        if !endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty() {
+        if !endpoint.url.path.is_empty() || !endpoint.url.host.is_empty() {
             hint = format!(
                 "Drive '{}' does not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support",
-                endpoint.Path
+                endpoint.path
             );
         } else {
             hint = "Drives do not support O_DIRECT flags, s3.lite erasure coding requires filesystems with O_DIRECT support".to_string();
         }
-        logger::Fatal(&anyhow::Error::from(config::ErrUnsupportedBackend(Some(err)).Hint(hint.clone())), "Unable to initialize backend", &[]);
-    } else if storageErrorsIs(err, &StorageError::DiskNotDir) {
+        logger::log_fatal(&anyhow::Error::from(config::err_unsupported_backend(Some(err)).hint(hint.clone())), "Unable to initialize backend", &[]);
+    } else if storage_errors_is(err, &StorageError::DiskNotDir) {
         let hint: String;
-        if !endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty() {
-            hint = format!("Drive '{}' is not a directory, s3.lite erasure coding needs a directory", endpoint.Path);
+        if !endpoint.url.path.is_empty() || !endpoint.url.host.is_empty() {
+            hint = format!("Drive '{}' is not a directory, s3.lite erasure coding needs a directory", endpoint.path);
         } else {
             hint = "Drives are not directories, s3.lite erasure coding needs directories".to_string();
         }
-        logger::Fatal(&anyhow::Error::from(config::ErrUnableToWriteInBackend(Some(err)).Hint(hint.clone())), "Unable to initialize backend", &[]);
-    } else if storageErrorsIs(err, &StorageError::DiskAccessDenied) {
+        logger::log_fatal(&anyhow::Error::from(config::err_unable_to_write_in_backend(Some(err)).hint(hint.clone())), "Unable to initialize backend", &[]);
+    } else if storage_errors_is(err, &StorageError::DiskAccessDenied) {
         // Show a descriptive error with a hint about how to fix it.
         // TODO(port): os/user.Current() -> environment lookup
         let username: String = match std::env::var("USER").or_else(|_| std::env::var("USERNAME")) {
@@ -49,10 +49,10 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
             Err(_) => "<your-username>".to_string(),
         };
         let hint: String;
-        if !endpoint.URL.Path.is_empty() || !endpoint.URL.Host.is_empty() {
+        if !endpoint.url.path.is_empty() || !endpoint.url.host.is_empty() {
             hint = format!(
                 "Run the following command to add write permissions: `sudo chown -R {} {} && sudo chmod u+rxw {}`",
-                username, endpoint.Path, endpoint.Path
+                username, endpoint.path, endpoint.path
             );
         } else {
             hint = format!(
@@ -61,46 +61,46 @@ pub fn logFatalErrs(err: &anyhow::Error, endpoint: &Endpoint, exit: bool) {
             );
         }
         if !exit {
-            storageLogOnceIf(&GlobalContext, &anyhow::anyhow!("Drive is not writable {}, {}", endpoint.String(), hint), "log-fatal-errs", &[]);
+            storage_log_once_if(&GLOBAL_CONTEXT, &anyhow::anyhow!("Drive is not writable {}, {}", endpoint.string(), hint), "log-fatal-errs", &[]);
         } else {
-            logger::Fatal(&anyhow::Error::from(config::ErrUnableToWriteInBackend(Some(err)).Hint(hint.clone())), "Unable to initialize backend", &[]);
+            logger::log_fatal(&anyhow::Error::from(config::err_unable_to_write_in_backend(Some(err)).hint(hint.clone())), "Unable to initialize backend", &[]);
         }
-    } else if storageErrorsIs(err, &StorageError::FaultyDisk) {
+    } else if storage_errors_is(err, &StorageError::FaultyDisk) {
         if !exit {
-            storageLogOnceIf(
-                &GlobalContext,
-                &anyhow::anyhow!("Drive is faulty at {}, please replace the drive - drive will be offline", endpoint.String()),
+            storage_log_once_if(
+                &GLOBAL_CONTEXT,
+                &anyhow::anyhow!("Drive is faulty at {}, please replace the drive - drive will be offline", endpoint.string()),
                 "log-fatal-errs", &[],
             );
         } else {
-            logger::Fatal(err, "Unable to initialize backend", &[]);
+            logger::log_fatal(err, "Unable to initialize backend", &[]);
         }
-    } else if storageErrorsIs(err, &StorageError::DiskFull) {
+    } else if storage_errors_is(err, &StorageError::DiskFull) {
         if !exit {
-            storageLogOnceIf(
-                &GlobalContext,
-                &anyhow::anyhow!("Drive is already full at {}, incoming I/O will fail - drive will be offline", endpoint.String()),
+            storage_log_once_if(
+                &GLOBAL_CONTEXT,
+                &anyhow::anyhow!("Drive is already full at {}, incoming I/O will fail - drive will be offline", endpoint.string()),
                 "log-fatal-errs", &[],
             );
         } else {
-            logger::Fatal(err, "Unable to initialize backend", &[]);
+            logger::log_fatal(err, "Unable to initialize backend", &[]);
         }
-    } else if storageErrorsIs(err, &StorageError::InconsistentDisk) {
+    } else if storage_errors_is(err, &StorageError::InconsistentDisk) {
         if exit {
-            logger::Fatal(err, "Unable to initialize backend", &[]);
+            logger::log_fatal(err, "Unable to initialize backend", &[]);
         }
     } else if !exit {
-        storageLogOnceIf(
-            &GlobalContext,
-            &anyhow::anyhow!("Drive {} returned an unexpected error: {}, please investigate - drive will be offline", endpoint.String(), err),
+        storage_log_once_if(
+            &GLOBAL_CONTEXT,
+            &anyhow::anyhow!("Drive {} returned an unexpected error: {}, please investigate - drive will be offline", endpoint.string(), err),
             "log-fatal-errs", &[],
         );
     } else {
-        logger::Fatal(err, "Unable to initialize backend", &[]);
+        logger::log_fatal(err, "Unable to initialize backend", &[]);
     }
 }
 
-impl storageRESTServer {
+impl StorageRESTServer {
 }
 
 
@@ -121,7 +121,7 @@ impl<R: Default> GridResp<R> for Option<Box<R>> {
 
 // gridSingle adapts an async `(Box<Req>) -> (resp, err)` storage handler to the synchronous grid
 // SingleHandler callback (the grid dispatcher is sync, so the future is driven with block_on).
-pub(crate) fn gridSingle<Req, Resp, R, F>(f: F) -> Arc<dyn Fn(&mut Req) -> (Resp, Option<grid::RemoteErr>) + Send + Sync>
+pub(crate) fn grid_single<Req, Resp, R, F>(f: F) -> Arc<dyn Fn(&mut Req) -> (Resp, Option<grid::RemoteErr>) + Send + Sync>
 where
     Req: Default,
     R: GridResp<Resp>,
@@ -136,7 +136,7 @@ where
 
 // gridStream adapts an async `(ctx, Box<Payload>, Sender<Box<Resp>>) -> err` storage handler to the grid
 // no-input stream callback (forwards the boxed responses onto the unboxed grid channel).
-pub(crate) fn gridStream<Payload, Resp, F>(f: F) -> Arc<dyn Fn(grid::Ctx, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync>
+pub(crate) fn grid_stream<Payload, Resp, F>(f: F) -> Arc<dyn Fn(grid::Ctx, Payload, mpsc::Sender<Resp>) -> BoxFuture<'static, Option<grid::RemoteErr>> + Send + Sync>
 where
     Payload: Send + 'static,
     Resp: Send + 'static,
@@ -162,29 +162,29 @@ where
 
 // registerStorageRESTHandlers - register storage rpc router.
 /// Registers the grid calls of the local drives and returns the router of their HTTP calls.
-pub(crate) fn registerStorageRESTHandlers(app: &'static AppState, endpointServerPools: EndpointServerPools, gm: &grid::Manager) -> axum::Router {
+pub(crate) fn register_storage_rest_handlers(app: &'static AppState, endpoint_server_pools: EndpointServerPools, gm: &grid::Manager) -> axum::Router {
     let _tele = &app.tele;
     let drives: &Arc<LocalDrives> = &app.infra.drives;
     let host = RootXlStorageHost::of(app);
     let sys = app.rt.sys_dirs();
     let mut servers = HashMap::new();
 
-    drives.reset(&endpointServerPools.iter().map(|p| (p.SetCount, p.DrivesPerSet)).collect::<Vec<_>>());
-    for serverPool in endpointServerPools.iter() {
-        for endpoint in serverPool.Endpoints.iter() {
-            if !endpoint.IsLocal {
+    drives.reset(&endpoint_server_pools.iter().map(|p| (p.set_count, p.drives_per_set)).collect::<Vec<_>>());
+    for server_pool in endpoint_server_pools.iter() {
+        for endpoint in server_pool.endpoints.iter() {
+            if !endpoint.is_local {
                 continue;
             }
 
-            let server = Arc::new(storageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.rt.meta_prefix(), app });
+            let server = Arc::new(StorageRESTServer { endpoint: endpoint.clone(), drives: drives.clone(), meta: app.rt.meta_prefix(), app });
 
-            servers.insert(pathJoin(&[storageRESTPrefix, endpoint.Path.as_str()]), server.clone());
+            servers.insert(path_join(&[STORAGE_REST_PREFIX, endpoint.path.as_str()]), server.clone());
 
             // grid handler adapters: unary (req) -> (resp, err)
             macro_rules! gh {
                 ($m:ident) => {{
                     let s = server.clone();
-                    gridSingle(move |p| -> BoxFuture<'static, _> {
+                    grid_single(move |p| -> BoxFuture<'static, _> {
                         let s = s.clone();
                         Box::pin(async move { s.$m(p).await })
                     })
@@ -194,74 +194,74 @@ pub(crate) fn registerStorageRESTHandlers(app: &'static AppState, endpointServer
             macro_rules! gs {
                 ($m:ident) => {{
                     let s = server.clone();
-                    gridStream(move |ctx, p, out| -> BoxFuture<'static, _> {
+                    grid_stream(move |ctx, p, out| -> BoxFuture<'static, _> {
                         let s = s.clone();
                         Box::pin(async move { s.$m(ctx, p, out).await })
                     })
                 }};
             }
 
-            logger::FatalIf(storageListDirRPC.clone().RegisterNoInput(gm, gs!(ListDirHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageReadAllRPC.Register(gm, gh!(ReadAllHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageWriteAllRPC.Register(gm, gh!(WriteAllHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageRenameFileRPC.Register(gm, gh!(RenameFileHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageRenamePartRPC.Register(gm, gh!(RenamePartHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(
-                storageRenameDataRPC.Register(
+            logger::fatal_if(STORAGE_LIST_DIR_RPC.clone().register_no_input(gm, gs!(list_dir_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_READ_ALL_RPC.register_handler(gm, gh!(read_all_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_WRITE_ALL_RPC.register_handler(gm, gh!(write_all_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_RENAME_FILE_RPC.register_handler(gm, gh!(rename_file_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_RENAME_PART_RPC.register_handler(gm, gh!(rename_part_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(
+                STORAGE_RENAME_DATA_RPC.register_handler(
                     gm,
                     {
                         let s = server.clone();
-                        gridSingle(move |p: Box<RenameDataHandlerParams>| -> BoxFuture<'static, _> {
+                        grid_single(move |p: Box<RenameDataHandlerParams>| -> BoxFuture<'static, _> {
                             let s = s.clone();
-                            Box::pin(async move { s.RenameDataHandler(&p).await })
+                            Box::pin(async move { s.rename_data_handler(&p).await })
                         })
                     },
-                    &[endpoint.Path.as_str()],
+                    &[endpoint.path.as_str()],
                 ),
                 "unable to register handler", &[],
             );
-            logger::FatalIf(storageRenameDataInlineRPC.Register(gm, gh!(RenameDataInlineHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageDeleteFileRPC.Register(gm, gh!(DeleteFileHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageCheckPartsRPC.clone().RegisterNoInput(gm, gs!(CheckPartsHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageReadVersionRPC.Register(gm, gh!(ReadVersionHandlerWS), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageWriteMetadataRPC.Register(gm, gh!(WriteMetadataHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageUpdateMetadataRPC.Register(gm, gh!(UpdateMetadataHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageDeleteVersionRPC.Register(gm, gh!(DeleteVersionHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageReadXLRPC.Register(gm, gh!(ReadXLHandlerWS), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageNSScannerRPC.clone().RegisterNoInput(gm, gs!(NSScannerHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageDiskInfoRPC.Register(gm, gh!(DiskInfoHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(storageStatVolRPC.Register(gm, gh!(StatVolHandler), &[endpoint.Path.as_str()]), "unable to register handler", &[]);
-            logger::FatalIf(
-                gm.RegisterStreamingHandler(
-                    grid::HandlerWalkDir,
+            logger::fatal_if(STORAGE_RENAME_DATA_INLINE_RPC.register_handler(gm, gh!(rename_data_inline_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_DELETE_FILE_RPC.register_handler(gm, gh!(delete_file_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_CHECK_PARTS_RPC.clone().register_no_input(gm, gs!(check_parts_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_READ_VERSION_RPC.register_handler(gm, gh!(read_version_handler_ws), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_WRITE_METADATA_RPC.register_handler(gm, gh!(write_metadata_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_UPDATE_METADATA_RPC.register_handler(gm, gh!(update_metadata_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_DELETE_VERSION_RPC.register_handler(gm, gh!(delete_version_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_READ_XLRPC.register_handler(gm, gh!(read_xl_handler_ws), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_NS_SCANNER_RPC.clone().register_no_input(gm, gs!(ns_scanner_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_DISK_INFO_RPC.register_handler(gm, gh!(disk_info_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(STORAGE_STAT_VOL_RPC.register_handler(gm, gh!(stat_vol_handler), &[endpoint.path.as_str()]), "unable to register handler", &[]);
+            logger::fatal_if(
+                gm.register_streaming_handler(
+                    grid::HANDLER_WALK_DIR,
                     grid::StreamHandler {
-                        Subroute: endpoint.Path.clone(),
-                        Handle: Arc::new({
+                        subroute: endpoint.path.clone(),
+                        handle: Arc::new({
                             let s = server.clone();
                             move |ctx, payload, inp, out| -> BoxFuture<'static, _> {
                                 let s = s.clone();
-                                Box::pin(async move { s.WalkDirHandler(ctx, payload, inp, out).await })
+                                Box::pin(async move { s.walk_dir_handler(ctx, payload, inp, out).await })
                             }
                         }),
-                        OutCapacity: 1,
-                        InCapacity: 0,
+                        out_capacity: 1,
+                        in_capacity: 0,
                     },
                 ),
                 "unable to register handler", &[],
             );
 
-            async fn createStorage(endpoint: Endpoint, drives: Arc<LocalDrives>, host: RootXlStorageHost, sys: SysDirs) -> bool {
-                let xl = newXLStorage(endpoint.clone(), false, Arc::new(host), sys);
+            async fn create_storage(endpoint: Endpoint, drives: Arc<LocalDrives>, host: RootXlStorageHost, sys: SysDirs) -> bool {
+                let xl = new_xl_storage(endpoint.clone(), false, Arc::new(host), sys);
                 if let Err(err) = &xl {
                     // if supported errors don't fail, we proceed to
                     // printing message and moving forward.
                     // TODO(compile): Go also decorates StorageError::DriveIsRoot with xl.major/xl.minor; newXLStorage returns no xl on error here.
-                    logFatalErrs(err, &endpoint, false);
+                    log_fatal_errs(err, &endpoint, false);
                     return false;
                 }
                 let xl = xl.unwrap();
-                let storage = newXLStorageDiskIDCheck(xl.clone(), true);
-                storage.SetDiskID(xl.RLock().diskID.clone());
+                let storage = new_xl_storage_disk_id_check(xl.clone(), true);
+                storage.set_disk_id(xl.r_lock().disk_id.clone());
                 // We do not have to do SetFormatData() since 'xl'
                 // already captures formatData cached.
 
@@ -271,7 +271,7 @@ pub(crate) fn registerStorageRESTHandlers(app: &'static AppState, endpointServer
             }
 
             // NOTE(port): createStorage is async (storage layer is async); first attempt is blocking-run.
-            if s3lite_rt::block_on(createStorage(endpoint.clone(), drives.clone(), host, sys.clone())) {
+            if s3lite_rt::block_on(create_storage(endpoint.clone(), drives.clone(), host, sys.clone())) {
                 continue;
             }
 
@@ -282,12 +282,12 @@ pub(crate) fn registerStorageRESTHandlers(app: &'static AppState, endpointServer
             tokio::spawn(async move {
                 loop {
                     tokio::time::sleep(Duration::from_secs(3)).await;
-                    if createStorage(endpoint.clone(), drives.clone(), host, sys.clone()).await {
+                    if create_storage(endpoint.clone(), drives.clone(), host, sys.clone()).await {
                         return;
                     }
                 }
             });
         }
     }
-    storageHttpRouter(StorageHttp { servers })
+    storage_http_router(StorageHttp { servers })
 }

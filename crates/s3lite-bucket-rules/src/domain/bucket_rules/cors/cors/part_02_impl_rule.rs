@@ -2,18 +2,18 @@
 use super::*;
 
 impl Rule {
-    pub(crate) fn matchAllowedOrigin(&self, origin: &str) -> (String, bool) {
-        for allowedOrigin in &self.AllowedOrigins {
-            if matchSingleWildcard(allowedOrigin, origin) {
-                return (allowedOrigin.clone(), true);
+    pub(crate) fn match_allowed_origin(&self, origin: &str) -> (String, bool) {
+        for allowed_origin in &self.allowed_origins {
+            if match_single_wildcard(allowed_origin, origin) {
+                return (allowed_origin.clone(), true);
             }
         }
         (String::new(), false)
     }
 
     /// HasAllowedMethod reports whether the rule allows the given HTTP method.
-    pub(crate) fn HasAllowedMethod(&self, method: &str) -> bool {
-        for m in &self.AllowedMethods {
+    pub(crate) fn has_allowed_method(&self, method: &str) -> bool {
+        for m in &self.allowed_methods {
             if m == method {
                 return true;
             }
@@ -23,14 +23,14 @@ impl Rule {
 
     /// FilterAllowedHeaders returns the subset of reqHeaders permitted by the rule
     /// and whether every requested header was allowed.
-    pub fn FilterAllowedHeaders(&self, reqHeaders: &[String]) -> (Option<Vec<String>>, bool) {
+    pub fn filter_allowed_headers(&self, req_headers: &[String]) -> (Option<Vec<String>>, bool) {
         let mut allowed: Option<Vec<String>> = None;
-        for h in reqHeaders {
+        for h in req_headers {
             let h = h.trim();
             if h == "" {
                 continue;
             }
-            if !self.headerAllowed(h) {
+            if !self.header_allowed(h) {
                 return (None, false);
             }
             allowed.get_or_insert_with(Vec::new).push(h.to_string());
@@ -38,9 +38,9 @@ impl Rule {
         (allowed, true)
     }
 
-    pub(crate) fn headerAllowed(&self, header: &str) -> bool {
-        for h in &self.AllowedHeaders {
-            if matchSingleWildcard(&h.to_lowercase(), &header.to_lowercase()) {
+    pub(crate) fn header_allowed(&self, header: &str) -> bool {
+        for h in &self.allowed_headers {
+            if match_single_wildcard(&h.to_lowercase(), &header.to_lowercase()) {
                 return true;
             }
         }
@@ -51,12 +51,12 @@ impl Rule {
 impl Config {
     /// MatchRule returns the first rule whose origin and method both match, along
     /// with the configured origin pattern that matched.
-    pub fn MatchRule(&self, origin: &str, method: &str) -> (Option<&Rule>, String, bool) {
-        for i in 0..self.CORSRules.len() {
-            let r = &self.CORSRules[i];
-            let (matchedOrigin, originOK) = r.matchAllowedOrigin(origin);
-            if originOK && r.HasAllowedMethod(method) {
-                return (Some(r), matchedOrigin, true);
+    pub fn match_rule(&self, origin: &str, method: &str) -> (Option<&Rule>, String, bool) {
+        for i in 0..self.cors_rules.len() {
+            let r = &self.cors_rules[i];
+            let (matched_origin, origin_ok) = r.match_allowed_origin(origin);
+            if origin_ok && r.has_allowed_method(method) {
+                return (Some(r), matched_origin, true);
             }
         }
         (None, String::new(), false)
@@ -67,27 +67,27 @@ impl Config {
     /// this keeps evaluating subsequent rules until one fully satisfies the
     /// preflight request, since an earlier origin/method match with a more
     /// restrictive header list must not shadow a later, more permissive rule.
-    pub fn MatchPreflight(
+    pub fn match_preflight(
         &self,
         origin: &str,
         method: &str,
-        reqHeaders: &[String],
+        req_headers: &[String],
     ) -> (Option<&Rule>, String, Option<Vec<String>>, Option<i64>, bool) {
-        let mut maxAgeSeconds: Option<i64> = None;
-        for i in 0..self.CORSRules.len() {
-            let r = &self.CORSRules[i];
-            let (matchedOrigin, originOK) = r.matchAllowedOrigin(origin);
-            if !originOK || !r.HasAllowedMethod(method) {
+        let mut max_age_seconds: Option<i64> = None;
+        for i in 0..self.cors_rules.len() {
+            let r = &self.cors_rules[i];
+            let (matched_origin, origin_ok) = r.match_allowed_origin(origin);
+            if !origin_ok || !r.has_allowed_method(method) {
                 continue;
             }
-            let (allowed, headersOK) = r.FilterAllowedHeaders(reqHeaders);
-            if !headersOK {
+            let (allowed, headers_ok) = r.filter_allowed_headers(req_headers);
+            if !headers_ok {
                 continue;
             }
-            if r.maxAgeSecondsSet || r.MaxAgeSeconds != 0 {
-                maxAgeSeconds = Some(r.MaxAgeSeconds);
+            if r.max_age_seconds_set || r.max_age_seconds != 0 {
+                max_age_seconds = Some(r.max_age_seconds);
             }
-            return (Some(r), matchedOrigin, allowed, maxAgeSeconds, true);
+            return (Some(r), matched_origin, allowed, max_age_seconds, true);
         }
         (None, String::new(), None, None, false)
     }

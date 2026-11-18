@@ -62,7 +62,7 @@ macro_rules! config_case {
 
 fn versioning_xml(input: &str) -> Vec<u8> {
     let mut r = input.as_bytes();
-    let v = versioning::ParseConfig(&mut r).unwrap();
+    let v = versioning::parse_config(&mut r).unwrap();
     xml::marshal(&v).unwrap()
 }
 
@@ -73,14 +73,14 @@ config_case!(versioning_excluded, "versioning_excluded", |i| versioning_xml(&i))
 #[test]
 fn versioning_unconfigured() {
     let (_, out) = go("versioning_none");
-    let v = versioning::Versioning { XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
+    let v = versioning::Versioning { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
     same("versioning_none", &xml::marshal(&v).unwrap(), &out);
     let (_, out) = go("versioning_zero");
     same("versioning_zero", &xml::marshal(&versioning::Versioning::default()).unwrap(), &out);
 }
 
 fn sse_xml(input: &str) -> Vec<u8> {
-    let c = encryption::ParseBucketSSEConfig(input.as_bytes()).unwrap();
+    let c = encryption::parse_bucket_sse_config(input.as_bytes()).unwrap();
     xml::marshal(&c).unwrap()
 }
 
@@ -89,7 +89,7 @@ config_case!(sse_kms, "sse_kms", |i| sse_xml(&i));
 
 fn lock_xml(input: &str) -> Vec<u8> {
     let mut r = input.as_bytes();
-    let c = objectlock::ParseObjectLockConfig(&mut r).unwrap();
+    let c = objectlock::parse_object_lock_config(&mut r).unwrap();
     xml::marshal(&c).unwrap()
 }
 
@@ -99,23 +99,23 @@ config_case!(lock_norule, "lock_norule", |i| lock_xml(&i));
 
 config_case!(object_retention, "retention", |i| {
     let mut r = i.as_bytes();
-    let c = objectlock::ParseObjectRetention(&mut r).unwrap();
-    encodeResponse(&c)
+    let c = objectlock::parse_object_retention(&mut r).unwrap();
+    encode_response(&c)
 });
 config_case!(object_legalhold, "legalhold", |i| {
     let mut r = i.as_bytes();
-    let c = objectlock::ParseObjectLegalHold(&mut r).unwrap();
-    encodeResponse(&c)
+    let c = objectlock::parse_object_legal_hold(&mut r).unwrap();
+    encode_response(&c)
 });
 config_case!(object_legalhold_off, "legalhold_off_nons", |i| {
     let mut r = i.as_bytes();
-    let c = objectlock::ParseObjectLegalHold(&mut r).unwrap();
-    encodeResponse(&c)
+    let c = objectlock::parse_object_legal_hold(&mut r).unwrap();
+    encode_response(&c)
 });
 
 fn lc_xml(input: &str) -> Vec<u8> {
-    let c = lifecycle::ParseLifecycleConfigWithID(input.as_bytes()).unwrap();
-    c.MarshalXMLBytes().unwrap()
+    let c = lifecycle::parse_lifecycle_config_with_id(input.as_bytes()).unwrap();
+    c.marshal_xml_bytes().unwrap()
 }
 
 config_case!(lc_prefix_days, "lc_prefix_days", |i| lc_xml(&i));
@@ -129,7 +129,7 @@ config_case!(lc_size_only, "lc_size_only", |i| lc_xml(&i));
 
 fn repl_xml(input: &str) -> Vec<u8> {
     let mut r = input.as_bytes();
-    let c = replication::ParseConfig(&mut r).unwrap();
+    let c = replication::parse_config(&mut r).unwrap();
     xml::marshal(&c).unwrap()
 }
 
@@ -141,41 +141,41 @@ fn notification_configs() {
     // the handler parses with a target list; the bytes stored are xml.Marshal(config) after SetRegion + default namespace
     let (i, out) = go("notification_queue");
     let mut c = event::Config::default();
-    c.UnmarshalXML(&i).unwrap();
-    c.SetRegion("");
+    c.unmarshal_xml(&i).unwrap();
+    c.set_region("");
     same("notification_queue", &xml::marshal(&c).unwrap(), &out);
 
     let (i, out) = go("notification_nofilter");
     let mut c = event::Config::default();
-    c.UnmarshalXML(&i).unwrap();
-    c.SetRegion("us-east-1");
-    c.XMLNS = "http://s3.amazonaws.com/doc/2006-03-01/".to_string();
+    c.unmarshal_xml(&i).unwrap();
+    c.set_region("us-east-1");
+    c.xmlns = "http://s3.amazonaws.com/doc/2006-03-01/".to_string();
     same("notification_nofilter", &xml::marshal(&c).unwrap(), &out);
 
     let (_, out) = go("notification_empty");
     same("notification_empty", &xml::marshal(&event::Config::default()).unwrap(), &out);
     let (_, out) = go("notification_empty_ns");
-    let c = event::Config { XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
+    let c = event::Config { xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(), ..Default::default() };
     same("notification_empty_ns", &xml::marshal(&c).unwrap(), &out);
 }
 
 #[test]
 fn tagging_configs() {
     let (i, out) = go("tagging_bucket");
-    let t = tags::ParseBucketXML(i.as_bytes()).unwrap();
+    let t = tags::parse_bucket_xml(i.as_bytes()).unwrap();
     same("tagging_bucket", &xml::marshal(&t).unwrap(), &out);
     let (i, out) = go("tagging_object");
-    let t = tags::ParseObjectXML(i.as_bytes()).unwrap();
+    let t = tags::parse_object_xml(i.as_bytes()).unwrap();
     same("tagging_object", &xml::marshal(&t).unwrap(), &out);
     let (i, out) = go("tagging_empty");
-    let t = tags::ParseObjectXML(i.as_bytes()).unwrap();
+    let t = tags::parse_object_xml(i.as_bytes()).unwrap();
     same("tagging_empty", &xml::marshal(&t).unwrap(), &out);
 }
 
 #[test]
 fn policy_json() {
     let (i, out) = go("policy_bucket");
-    let p = s3lite_api::pkg::policy::ParseBucketPolicyConfig(i.as_bytes(), "bkt").unwrap();
+    let p = s3lite_api::pkg::policy::parse_bucket_policy_config(i.as_bytes(), "bkt").unwrap();
     same("policy_bucket", &serde_json::to_vec(&p).unwrap(), &out);
 }
 
@@ -195,68 +195,68 @@ macro_rules! resp_case {
 resp_case!(
     error_response,
     "error_response",
-    encodeResponse,
+    encode_response,
     APIErrorResponse {
-        Code: "NoSuchKey".into(),
-        Message: "The specified key does not exist.".into(),
-        Key: "k&1".into(),
-        BucketName: "bkt".into(),
-        Resource: "/bkt/k".into(),
-        Region: "us-east-1".into(),
-        RequestID: "REQ".into(),
-        HostID: "HOST".into(),
-        ActualObjectSize: "5".into(),
-        RangeRequested: "bytes=0-1".into(),
+        code: "NoSuchKey".into(),
+        message: "The specified key does not exist.".into(),
+        key: "k&1".into(),
+        bucket_name: "bkt".into(),
+        resource: "/bkt/k".into(),
+        region: "us-east-1".into(),
+        request_id: "REQ".into(),
+        host_id: "HOST".into(),
+        actual_object_size: "5".into(),
+        range_requested: "bytes=0-1".into(),
         ..Default::default()
     }
 );
 resp_case!(
     error_response_min,
     "error_response_min",
-    encodeResponse,
-    APIErrorResponse { Code: "AccessDenied".into(), Message: "Access Denied.".into(), Resource: "/".into(), RequestID: "REQ".into(), HostID: "HOST".into(), ..Default::default() }
+    encode_response,
+    APIErrorResponse { code: "AccessDenied".into(), message: "Access Denied.".into(), resource: "/".into(), request_id: "REQ".into(), host_id: "HOST".into(), ..Default::default() }
 );
 
 #[test]
 fn object_attributes() {
     let (_, out) = go("object_attributes");
-    let v = getObjectAttributesResponse {
-        ETag: "etag".into(),
-        StorageClass: "STANDARD".into(),
-        ObjectSize: 5,
-        Checksum: Some(objectAttributesChecksum { ChecksumCRC32: "c".into(), ..Default::default() }),
-        ObjectParts: Some(objectAttributesParts {
-            IsTruncated: false,
-            MaxParts: 1000,
-            PartsCount: 1,
-            Parts: vec![Box::new(objectAttributesPart { PartNumber: 1, Size: 5, ChecksumCRC32: "c".into(), ..Default::default() })],
+    let v = GetObjectAttributesResponse {
+        e_tag: "etag".into(),
+        storage_class: "STANDARD".into(),
+        object_size: 5,
+        checksum: Some(ObjectAttributesChecksum { checksum_crc32: "c".into(), ..Default::default() }),
+        object_parts: Some(ObjectAttributesParts {
+            is_truncated: false,
+            max_parts: 1000,
+            parts_count: 1,
+            parts: vec![Box::new(ObjectAttributesPart { part_number: 1, size: 5, checksum_crc32: "c".into(), ..Default::default() })],
             ..Default::default()
         }),
     };
-    same("object_attributes", &encodeResponse(&v), &out);
+    same("object_attributes", &encode_response(&v), &out);
 }
 
 #[test]
 fn sts_responses() {
     let (_, out) = go("sts_error");
     let mut e = STSErrorResponse::default();
-    e.Error = STSErrorResponseError { Type: "Sender".into(), Code: "InvalidParameterValue".into(), Message: "bad".into() };
-    e.RequestID = "RID".into();
-    same("sts_error", &encodeResponse(&e), &out);
+    e.error = STSErrorResponseError { type_: "Sender".into(), code: "InvalidParameterValue".into(), message: "bad".into() };
+    e.request_id = "RID".into();
+    same("sts_error", &encode_response(&e), &out);
 
     use chrono::TimeZone;
     let (_, out) = go("sts_assume_role");
     let mut r = AssumeRoleResponse::default();
-    r.Result.Credentials = s3lite_api::internal::auth::Credentials {
-        AccessKey: "AK".into(),
-        SecretKey: "SK".into(),
-        SessionToken: "ST".into(),
-        Expiration: chrono::Utc.with_ymd_and_hms(2030, 1, 2, 3, 4, 5).unwrap().into(),
+    r.result.credentials = s3lite_api::internal::auth::Credentials {
+        access_key: "AK".into(),
+        secret_key: "SK".into(),
+        session_token: "ST".into(),
+        expiration: chrono::Utc.with_ymd_and_hms(2030, 1, 2, 3, 4, 5).unwrap().into(),
         ..Default::default()
     };
-    r.Result.AssumedRoleUser = AssumedRoleUser { Arn: "arn".into(), AssumedRoleID: "arid".into() };
-    r.ResponseMetadata.RequestID = "RID".into();
-    same("sts_assume_role", &encodeResponse(&r), &out);
+    r.result.assumed_role_user = AssumedRoleUser { arn: "arn".into(), assumed_role_id: "arid".into() };
+    r.response_metadata.request_id = "RID".into();
+    same("sts_assume_role", &encode_response(&r), &out);
 }
 
 /// x-amz-meta-* response headers: RFC 2047 words over the raw bytes of the stored value (invalid UTF-8 included).
@@ -266,8 +266,8 @@ fn mime_encoded_words() {
     let mut n = 0;
     for (name, (hex_in, out)) in all.iter().filter(|(k, _)| k.starts_with("mime_")) {
         let input = hex::decode(hex_in).unwrap();
-        let enc = if name.starts_with("mime_q_") { s3lite_services::cmd::mime_words::QEncoding } else { s3lite_services::cmd::mime_words::BEncoding };
-        same(name, enc.EncodeBytes("UTF-8", &input).as_bytes(), out);
+        let enc = if name.starts_with("mime_q_") { s3lite_services::cmd::mime_words::Q_ENCODING } else { s3lite_services::cmd::mime_words::B_ENCODING };
+        same(name, enc.encode_bytes("UTF-8", &input).as_bytes(), out);
         n += 1;
     }
     assert_eq!(n, 16);

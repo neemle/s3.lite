@@ -24,14 +24,14 @@ impl BatchJobYamlErr {
     }
 
     // Error implements Error interface
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         format!("{}\n Hint: error near line: {}, col: {}", self.msg, self.line, self.col)
     }
 }
 
 impl std::fmt::Display for BatchJobYamlErr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
@@ -45,15 +45,15 @@ pub struct BatchJobKV {
     #[serde(skip)]
     pub col: i64,
     #[serde(rename = "key", default)]
-    pub Key: String,
+    pub key: String,
     #[serde(rename = "value", default)]
-    pub Value: String,
+    pub value: String,
 }
 
 impl BatchJobKV {
     // Validate returns an error if key is empty
-    pub fn Validate(&self) -> Result<()> {
-        if self.Key == "" {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.key == "" {
             return Err(BatchJobYamlErr {
                 line: self.line,
                 col: self.col,
@@ -65,17 +65,17 @@ impl BatchJobKV {
     }
 
     // Empty indicates if kv is not set
-    pub fn Empty(&self) -> bool {
-        self.Key == "" && self.Value == ""
+    pub fn empty(&self) -> bool {
+        self.key == "" && self.value == ""
     }
 
     // Match matches input kv with kv, value will be wildcard matched depending on the user input
-    pub fn Match(&self, ikv: &BatchJobKV) -> bool {
-        if self.Empty() {
+    pub fn match_(&self, ikv: &BatchJobKV) -> bool {
+        if self.empty() {
             return true;
         }
-        if self.Key.to_lowercase() == ikv.Key.to_lowercase() {
-            return wildcard::Match(&self.Value, &ikv.Value);
+        if self.key.to_lowercase() == ikv.key.to_lowercase() {
+            return wildcard::match_(&self.value, &ikv.value);
         }
         false
     }
@@ -90,9 +90,9 @@ pub struct BatchJobNotification {
     #[serde(skip)]
     pub col: i64,
     #[serde(rename = "endpoint", default)]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "token", default)]
-    pub Token: String,
+    pub token: String,
 }
 
 /// serde helper of a Go `time.Duration` field: yaml.v3 accepts a duration string ("1s", "250ms", "1h30m") as well as a plain
@@ -139,15 +139,15 @@ pub struct BatchJobRetry {
     #[serde(skip)]
     pub col: i64,
     #[serde(rename = "attempts", default)]
-    pub Attempts: i64, // number of retry attempts
+    pub attempts: i64, // number of retry attempts
     #[serde(rename = "delay", default, with = "go_duration_ns")]
-    pub Delay: i64, // delay between each retries (time.Duration, nanoseconds)
+    pub delay: i64, // delay between each retries (time.Duration, nanoseconds)
 }
 
 impl BatchJobRetry {
     // Validate validates input replicate retries.
-    pub fn Validate(&self) -> Result<()> {
-        if self.Attempts < 0 {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.attempts < 0 {
             return Err(BatchJobYamlErr {
                 line: self.line,
                 col: self.col,
@@ -156,7 +156,7 @@ impl BatchJobRetry {
             .into());
         }
 
-        if self.Delay < 0 {
+        if self.delay < 0 {
             return Err(BatchJobYamlErr {
                 line: self.line,
                 col: self.col,
@@ -187,23 +187,23 @@ pub struct BatchJobSnowball {
     #[serde(skip)]
     pub col: i64,
     #[serde(rename = "disable", default)]
-    pub Disable: Option<bool>,
+    pub disable: Option<bool>,
     #[serde(rename = "batch", default)]
-    pub Batch: Option<i64>,
+    pub batch: Option<i64>,
     #[serde(rename = "inmemory", default)]
-    pub InMemory: Option<bool>,
+    pub in_memory: Option<bool>,
     #[serde(rename = "compress", default)]
-    pub Compress: Option<bool>,
+    pub compress: Option<bool>,
     #[serde(rename = "smallerThan", default)]
-    pub SmallerThan: Option<String>,
+    pub smaller_than: Option<String>,
     #[serde(rename = "skipErrs", default)]
-    pub SkipErrs: Option<bool>,
+    pub skip_errs: Option<bool>,
 }
 
 impl BatchJobSnowball {
     // Validate the snowball parameters in the job description
-    pub fn Validate(&self) -> Result<()> {
-        if *self.Batch.as_ref().unwrap() <= 0 {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if *self.batch.as_ref().unwrap() <= 0 {
             return Err(BatchJobYamlErr {
                 line: self.line,
                 col: self.col,
@@ -211,7 +211,7 @@ impl BatchJobSnowball {
             }
             .into());
         }
-        if let Err(err) = units::parse_bytes(self.SmallerThan.as_ref().unwrap()) {
+        if let Err(err) = units::parse_bytes(self.smaller_than.as_ref().unwrap()) {
             return Err(BatchJobYamlErr {
                 line: self.line,
                 col: self.col,
@@ -231,9 +231,9 @@ pub struct BatchJobSizeFilter {
     #[serde(skip)]
     pub col: i64,
     #[serde(rename = "lessThan", default)]
-    pub(crate) UpperBound: BatchJobSize,
+    pub(crate) upper_bound: BatchJobSize,
     #[serde(rename = "greaterThan", default)]
-    pub(crate) LowerBound: BatchJobSize,
+    pub(crate) lower_bound: BatchJobSize,
 }
 
 impl BatchJobSizeFilter {
@@ -241,20 +241,20 @@ impl BatchJobSizeFilter {
     // - sf.LowerBound < sz, when sf.LowerBound alone is specified
     // - sz < sf.UpperBound, when sf.UpperBound alone is specified
     // - sf.LowerBound < sz < sf.UpperBound when both are specified,
-    pub fn InRange(&self, sz: i64) -> bool {
-        if self.UpperBound.0 > 0 && sz > self.UpperBound.0 {
+    pub fn in_range(&self, sz: i64) -> bool {
+        if self.upper_bound.0 > 0 && sz > self.upper_bound.0 {
             return false;
         }
 
-        if self.LowerBound.0 > 0 && sz < self.LowerBound.0 {
+        if self.lower_bound.0 > 0 && sz < self.lower_bound.0 {
             return false;
         }
         true
     }
 
     // Validate checks if sf is a valid batch-job size filter
-    pub fn Validate(&self) -> Result<()> {
-        if self.LowerBound.0 > 0 && self.UpperBound.0 > 0 && self.LowerBound.0 >= self.UpperBound.0 {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.lower_bound.0 > 0 && self.upper_bound.0 > 0 && self.lower_bound.0 >= self.upper_bound.0 {
             return Err(BatchJobYamlErr {
                 line: self.line,
                 col: self.col,

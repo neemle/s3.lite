@@ -12,13 +12,13 @@ use super::*;
 
 impl BucketMetadataSys {
     // loadShared loads the metadata of a bucket for the callers that wait on one load (the error is shared with them).
-    async fn loadShared(&self, ctx: &Ctx, objAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> (BucketMetadata, Option<s3lite_errkit::Shared>) {
-        match loadBucketMetadata(self.app, ctx, objAPI, bucket).await {
+    async fn load_shared(&self, ctx: &Ctx, obj_api: &Arc<dyn ObjectLayer>, bucket: &str) -> (BucketMetadata, Option<s3lite_errkit::Shared>) {
+        match load_bucket_metadata(self.app, ctx, obj_api, bucket).await {
             Ok(meta) => (meta, None),
             Err(err) => {
                 // bucket metadata not yet initialized
-                let err = if self.Initialized() { err } else { BucketMetadataError::BucketMetadataNotInitialized.into() };
-                (newBucketMetadata(bucket), Some(s3lite_errkit::Shared::new(err)))
+                let err = if self.initialized() { err } else { BucketMetadataError::BucketMetadataNotInitialized.into() };
+                (new_bucket_metadata(bucket), Some(s3lite_errkit::Shared::new(err)))
             }
         }
     }
@@ -26,48 +26,48 @@ impl BucketMetadataSys {
     // GetConfig returns a specific configuration from the bucket metadata.
     // The returned object may not be modified.
     // reloaded will be true if metadata refreshed from disk
-    pub async fn GetConfig(&self, ctx: &Ctx, bucket: &str) -> (BucketMetadata, bool, Result<()>) {
+    pub async fn get_config(&self, ctx: &Ctx, bucket: &str) -> (BucketMetadata, bool, Result<()>) {
         let reloaded = false;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (newBucketMetadata(bucket), reloaded, Err(PeerError::ServerNotInitialized.into()));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (new_bucket_metadata(bucket), reloaded, Err(PeerError::ServerNotInitialized.into()));
         }
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
 
         if self.sys.is_meta_bucket(bucket) {
-            return (newBucketMetadata(bucket), reloaded, Err(RequestError::InvalidArgument.into()));
+            return (new_bucket_metadata(bucket), reloaded, Err(RequestError::InvalidArgument.into()));
         }
 
         {
-            let sys = self.RWMutex.read();
-            if let Some(meta) = sys.metadataMap.get(bucket) {
+            let sys = self.rw_mutex.read();
+            if let Some(meta) = sys.metadata_map.get(bucket) {
                 return (meta.clone(), reloaded, Ok(()));
             }
         }
 
-        let ((meta, err), _) = self.group.work(bucket, || self.loadShared(ctx, &objAPI, bucket)).await;
-        let mut sys = self.RWMutex.write();
+        let ((meta, err), _) = self.group.work(bucket, || self.load_shared(ctx, &obj_api, bucket)).await;
+        let mut sys = self.rw_mutex.write();
         // A writer may have published a newer configuration while the disk read
         // was in flight. Never replace that publication with the older load.
-        if let Some(current) = sys.metadataMap.get(bucket) {
+        if let Some(current) = sys.metadata_map.get(bucket) {
             return (current.clone(), false, Ok(()));
         }
         if let Some(err) = err {
             return (meta, false, Err(err.error()));
         }
-        sys.metadataMap.insert(bucket.to_string(), meta.clone());
-        sys.clearLoadFailure(bucket);
+        sys.metadata_map.insert(bucket.to_string(), meta.clone());
+        sys.clear_load_failure(bucket);
 
         (meta, true, Ok(()))
     }
 
     // Init - initializes bucket metadata system for all buckets.
-    pub async fn Init(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, objAPI: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
-        if objAPI.is_none() {
+    pub async fn initialize(self: &Arc<Self>, ctx: &Ctx, buckets: Vec<String>, obj_api: Option<Arc<dyn ObjectLayer>>) -> Result<()> {
+        if obj_api.is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        *self.objAPI.write() = objAPI;
+        *self.obj_api.write() = obj_api;
 
         // Load bucket metadata sys.
         self.init(ctx, buckets).await;
@@ -75,54 +75,54 @@ impl BucketMetadataSys {
     }
 
     // concurrently load bucket metadata to speed up loading bucket metadata.
-    pub(crate) async fn concurrentLoad(&self, ctx: &Ctx, buckets: &[String]) {
-        let objAPI = self.objAPI.read().clone().unwrap();
+    pub(crate) async fn concurrent_load(&self, ctx: &Ctx, buckets: &[String]) {
+        let obj_api = self.obj_api.read().clone().unwrap();
         // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
         let results: Vec<Result<BucketMetadata>> = futures::future::join_all((0..buckets.len()).map(|index| {
-            let objAPI = objAPI.clone();
+            let obj_api = obj_api.clone();
             async move {
                 // Sleep and stagger to avoid blocked CPU and thundering
                 // herd upon start up sequence.
                 let r: u64 = rand::rng().random_range(0..Duration::from_millis(100).as_nanos() as u64);
                 tokio::time::sleep(Duration::from_millis(25) + Duration::from_nanos(r)).await;
 
-                let _ = objAPI.HealBucket(ctx, &buckets[index], admin_types::HealOpts { Recreate: true, ..Default::default() }).await;
-                let meta = loadBucketMetadata(self.app, ctx, &objAPI, &buckets[index]).await?;
+                let _ = obj_api.heal_bucket(ctx, &buckets[index], admin_types::HealOpts { recreate: true, ..Default::default() }).await;
+                let meta = load_bucket_metadata(self.app, ctx, &obj_api, &buckets[index]).await?;
                 Ok(meta)
             }
         })).await;
 
-        let mut bucketMetas: Vec<Option<BucketMetadata>> = Vec::new();
+        let mut bucket_metas: Vec<Option<BucketMetadata>> = Vec::new();
         let mut errs: Vec<Option<Error>> = Vec::new();
         for r in results {
             match r {
-                Ok(m) => { bucketMetas.push(Some(m)); errs.push(None); }
-                Err(e) => { bucketMetas.push(None); errs.push(Some(e)); }
+                Ok(m) => { bucket_metas.push(Some(m)); errs.push(None); }
+                Err(e) => { bucket_metas.push(None); errs.push(Some(e)); }
             }
         }
 
         for (index, err) in errs.iter().enumerate() {
             if let Some(err) = err {
-                internalLogOnceIf(ctx, anyhow!("Unable to load bucket metadata, will be retried: {err}"),
-                    &("load-bucket-metadata-".to_string() + &buckets[index]), &[logger::WarningKind]);
+                internal_log_once_if(ctx, anyhow!("Unable to load bucket metadata, will be retried: {err}"),
+                    &("load-bucket-metadata-".to_string() + &buckets[index]), &[logger::WARNING_KIND]);
             }
         }
 
         // Hold lock here to update in-memory map at once,
         // instead of serializing the Go routines.
         {
-            let mut sys = self.RWMutex.write();
-            for (i, meta) in bucketMetas.iter().enumerate() {
+            let mut sys = self.rw_mutex.write();
+            for (i, meta) in bucket_metas.iter().enumerate() {
                 if errs[i].is_some() {
-                    sys.noteLoadFailure(&buckets[i]);
+                    sys.note_load_failure(&buckets[i]);
                     continue;
                 }
-                sys.clearLoadFailure(&buckets[i]);
-                sys.metadataMap.insert(buckets[i].clone(), meta.clone().unwrap());
+                sys.clear_load_failure(&buckets[i]);
+                sys.metadata_map.insert(buckets[i].clone(), meta.clone().unwrap());
             }
         }
 
-        for (i, meta) in bucketMetas.iter().enumerate() {
+        for (i, meta) in bucket_metas.iter().enumerate() {
             if errs[i].is_some() {
                 continue;
             }
@@ -132,13 +132,13 @@ impl BucketMetadataSys {
         }
     }
 
-    pub(crate) async fn refreshBucketsMetadataLoop(&self, ctx: &Ctx) {
-        const bucketMetadataRefresh: Duration = Duration::from_secs(15 * 60);
+    pub(crate) async fn refresh_buckets_metadata_loop(&self, ctx: &Ctx) {
+        const BUCKET_METADATA_REFRESH: Duration = Duration::from_secs(15 * 60);
 
-        let objAPI = self.objAPI.read().clone().unwrap();
-        let sleeper = newDynamicSleeper(2.0, Duration::from_millis(150), false);
+        let obj_api = self.obj_api.read().clone().unwrap();
+        let sleeper = new_dynamic_sleeper(2.0, Duration::from_millis(150), false);
 
-        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + bucketMetadataRefresh, bucketMetadataRefresh);
+        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + BUCKET_METADATA_REFRESH, BUCKET_METADATA_REFRESH);
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => {
@@ -146,10 +146,10 @@ impl BucketMetadataSys {
                 }
                 _ = t.tick() => {
                     'tick: {
-                        let buckets = match objAPI.ListBuckets(ctx, BucketOptions { NoMetadata: true, ..Default::default() }).await {
+                        let buckets = match obj_api.list_buckets(ctx, BucketOptions { no_metadata: true, ..Default::default() }).await {
                             Ok(b) => b,
                             Err(err) => {
-                                internalLogIf(ctx, err, &[logger::WarningKind]);
+                                internal_log_if(ctx, err, &[logger::WARNING_KIND]);
                                 break 'tick;
                             }
                         };
@@ -157,25 +157,25 @@ impl BucketMetadataSys {
                         // Handle if we have some buckets in-memory those are stale.
                         // first delete them and then replace the newer state()
                         // from disk.
-                        let mut diskBuckets = set::CreateStringSet(Vec::<String>::new());
+                        let mut disk_buckets = set::create_string_set(Vec::<String>::new());
                         for bucket in buckets.iter() {
-                            diskBuckets.Add(bucket.Name.clone());
+                            disk_buckets.add_entry(bucket.name.clone());
                         }
-                        self.RemoveStaleBuckets(&diskBuckets);
+                        self.remove_stale_buckets(&disk_buckets);
 
                         for i in 0..buckets.len() {
-                            let wait = sleeper.Timer(ctx);
+                            let wait = sleeper.timer(ctx);
 
-                            let bucket = buckets[i].Name.clone();
+                            let bucket = buckets[i].name.clone();
                             let mut updated = false;
 
-                            let meta = match loadBucketMetadata(self.app, ctx, &objAPI, &bucket).await {
+                            let meta = match load_bucket_metadata(self.app, ctx, &obj_api, &bucket).await {
                                 Ok(m) => m,
                                 Err(err) => {
-                                    internalLogIf(ctx, err, &[logger::WarningKind]);
+                                    internal_log_if(ctx, err, &[logger::WARNING_KIND]);
                                     {
-                                        let mut sys = self.RWMutex.write();
-                                        sys.noteLoadFailure(&bucket);
+                                        let mut sys = self.rw_mutex.write();
+                                        sys.note_load_failure(&bucket);
                                     }
                                     wait.await; // wait to proceed to next entry.
                                     continue;
@@ -183,14 +183,14 @@ impl BucketMetadataSys {
                             };
 
                             {
-                                let mut sys = self.RWMutex.write();
+                                let mut sys = self.rw_mutex.write();
                                 // Update if the bucket metadata in the memory is older than on-disk one
-                                let lu = sys.metadataMap.get(&bucket).cloned().unwrap_or_default().lastUpdate();
-                                if lu < meta.lastUpdate() {
+                                let lu = sys.metadata_map.get(&bucket).cloned().unwrap_or_default().last_update();
+                                if lu < meta.last_update() {
                                     updated = true;
-                                    sys.metadataMap.insert(bucket.clone(), meta.clone());
+                                    sys.metadata_map.insert(bucket.clone(), meta.clone());
                                 }
-                                sys.clearLoadFailure(&bucket);
+                                sys.clear_load_failure(&bucket);
                             }
 
                             if updated {
@@ -207,57 +207,57 @@ impl BucketMetadataSys {
     }
 
     // Initialized indicates if bucket metadata sys is initialized atleast once.
-    pub fn Initialized(&self) -> bool {
-        let sys = self.RWMutex.read();
+    pub fn initialized(&self) -> bool {
+        let sys = self.rw_mutex.read();
 
         sys.initialized
     }
 
     // Loads bucket metadata for all buckets into BucketMetadataSys.
     pub async fn init(self: &Arc<Self>, ctx: &Ctx, mut buckets: Vec<String>) {
-        let count = self.app.rt.endpoints.read().ESCount() * 10;
+        let count = self.app.rt.endpoints.read().es_count() * 10;
         loop {
             if buckets.len() < count {
-                self.concurrentLoad(ctx, &buckets).await;
+                self.concurrent_load(ctx, &buckets).await;
                 break;
             }
-            self.concurrentLoad(ctx, &buckets[..count]).await;
+            self.concurrent_load(ctx, &buckets[..count]).await;
             buckets = buckets[count..].to_vec();
         }
 
         {
-            let mut sys = self.RWMutex.write();
+            let mut sys = self.rw_mutex.write();
             sys.initialized = true;
         }
 
         if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // Go uses `go sys.refreshBucketsMetadataLoop(ctx)`
-            spawnMetadataRefresh(self.clone(), ctx.clone());
+            spawn_metadata_refresh(self.clone(), ctx.clone());
         }
     }
 
     // Reset the state of the BucketMetadataSys.
-    pub fn Reset(&self) {
-        let mut sys = self.RWMutex.write();
-        sys.metadataMap.clear();
-        sys.loadFailed.clear();
+    pub fn reset(&self) {
+        let mut sys = self.rw_mutex.write();
+        sys.metadata_map.clear();
+        sys.load_failed.clear();
     }
 }
 
 // NewBucketMetadataSys - creates the bucket metadata system of the given state; it reports to its notifiers.
-pub fn NewBucketMetadataSys(app: &'static AppState) -> BucketMetadataSys {
-    NewBucketMetadataSysOver(app, app.rt.sys_dirs())
+pub fn new_bucket_metadata_sys(app: &'static AppState) -> BucketMetadataSys {
+    new_bucket_metadata_sys_over(app, app.rt.sys_dirs())
 }
 
 // NewBucketMetadataSysOver - creates a bucket metadata system over the given state and system directory.
-pub fn NewBucketMetadataSysOver(app: &'static AppState, sys: SysDirs) -> BucketMetadataSys {
+pub fn new_bucket_metadata_sys_over(app: &'static AppState, sys: SysDirs) -> BucketMetadataSys {
     BucketMetadataSys {
         app,
-        objAPI: RWMutex::new(None),
-        RWMutex: RWMutex::new(BucketMetadataSysData {
+        obj_api: RWMutex::new(None),
+        rw_mutex: RWMutex::new(BucketMetadataSysData {
             initialized: false,
-            metadataMap: HashMap::new(),
-            loadFailed: HashMap::new(),
+            metadata_map: HashMap::new(),
+            load_failed: HashMap::new(),
         }),
         group: Arc::new(BucketLoads::default()),
         notify: &app.notify,
@@ -267,9 +267,9 @@ pub fn NewBucketMetadataSysOver(app: &'static AppState, sys: SysDirs) -> BucketM
 }
 
 /// The refresh loop of the bucket metadata of a distributed setup, supervised: a panic restarts it.
-fn spawnMetadataRefresh(sys: Arc<BucketMetadataSys>, ctx: Ctx) {
+fn spawn_metadata_refresh(sys: Arc<BucketMetadataSys>, ctx: Ctx) {
     spawn_supervised("bucket metadata refresh", ctx.to_token(), move || {
         let (sys, ctx) = (sys.clone(), ctx.clone());
-        async move { sys.refreshBucketsMetadataLoop(&ctx).await }
+        async move { sys.refresh_buckets_metadata_loop(&ctx).await }
     });
 }

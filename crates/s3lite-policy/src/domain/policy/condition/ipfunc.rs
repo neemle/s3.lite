@@ -86,7 +86,7 @@ pub fn parse_cidr(s: &str) -> std::result::Result<IpNet, String> {
 
 impl IpNet {
     /// String - net.IPNet.String(): "ip/ones" (the form used by the function's String and marshalling).
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let Some((nn, m)) = self.number_and_mask() else {
             return "<nil>".to_string();
         };
@@ -102,7 +102,7 @@ impl IpNet {
     }
 
     /// Contains - net.IPNet.Contains.
-    pub fn Contains(&self, ip: &[u8]) -> bool {
+    pub fn includes(&self, ip: &[u8]) -> bool {
         let Some((nn, m)) = self.number_and_mask() else {
             return false;
         };
@@ -150,7 +150,7 @@ pub struct IpAddrFunc {
 
 impl IpAddrFunc {
     fn eval(&self, values: &HashMap<String, Vec<String>>) -> bool {
-        let rvalues = getValuesByKey(values, &self.k);
+        let rvalues = get_values_by_key(values, &self.k);
         let mut ips = Vec::new();
         for s in rvalues.iter() {
             match parse_ip(s) {
@@ -158,7 +158,7 @@ impl IpAddrFunc {
                 None => return false,
             }
         }
-        ips.iter().any(|ip| self.values.iter().any(|net| net.Contains(ip)))
+        ips.iter().any(|ip| self.values.iter().any(|net| net.includes(ip)))
     }
 
     /// evaluate - checks whether the IP address in values for AWSSourceIP falls in one of the networks.
@@ -171,23 +171,23 @@ impl IpAddrFunc {
     }
 
     /// String - string representation (sorted network list).
-    pub fn String(&self) -> String {
-        let mut v: Vec<String> = self.values.iter().map(IpNet::String).collect();
+    pub fn string(&self) -> String {
+        let mut v: Vec<String> = self.values.iter().map(IpNet::string).collect();
         v.sort();
         format!("{}:{}:[{}]", self.n, self.k, v.join(" "))
     }
 
     /// toMap - map representation of this function.
-    pub fn toMap(&self) -> HashMap<Key, ValueSet> {
+    pub fn to_map(&self) -> HashMap<Key, ValueSet> {
         let mut m = HashMap::new();
-        if self.k.IsValid() {
-            m.insert(self.k.clone(), NewValueSet(self.values.iter().map(|v| Value::Str(v.String()))));
+        if self.k.is_valid() {
+            m.insert(self.k.clone(), new_value_set(self.values.iter().map(|v| Value::Str(v.string()))));
         }
         m
     }
 }
 
-fn valuesToIPNets(n: &str, values: &ValueSet) -> std::result::Result<Vec<IpNet>, String> {
+fn values_to_ip_nets(n: &str, values: &ValueSet) -> std::result::Result<Vec<IpNet>, String> {
     let mut nets = Vec::new();
     for v in values.0.iter() {
         let mut s = match v {
@@ -203,31 +203,31 @@ fn valuesToIPNets(n: &str, values: &ValueSet) -> std::result::Result<Vec<IpNet>,
     Ok(nets)
 }
 
-fn newIPAddrFunc(n: &str, key: Key, values: Vec<IpNet>, negate: bool) -> std::result::Result<Function, String> {
-    if !key.Is(AWSSourceIP) {
-        return Err(format!("only {} key is allowed for {} condition", AWSSourceIP, n));
+fn new_ip_addr_func(n: &str, key: Key, values: Vec<IpNet>, negate: bool) -> std::result::Result<Function, String> {
+    if !key.is(AWS_SOURCE_IP) {
+        return Err(format!("only {} key is allowed for {} condition", AWS_SOURCE_IP, n));
     }
     Ok(Function::Ip(IpAddrFunc { n: Name::plain(n), k: key, values, negate }))
 }
 
 /// newIPAddressFunc - returns new IP address function.
-pub fn newIPAddressFunc(key: Key, values: &ValueSet, _qualifier: &str) -> std::result::Result<Function, String> {
-    let nets = valuesToIPNets(ipAddress, values)?;
-    NewIPAddressFunc(key, nets)
+pub fn parse_ip_address_func(key: Key, values: &ValueSet, _qualifier: &str) -> std::result::Result<Function, String> {
+    let nets = values_to_ip_nets(IP_ADDRESS, values)?;
+    new_ip_address_func(key, nets)
 }
 
 /// NewIPAddressFunc - returns new IP address function.
-pub fn NewIPAddressFunc(key: Key, nets: Vec<IpNet>) -> std::result::Result<Function, String> {
-    newIPAddrFunc(ipAddress, key, nets, false)
+pub fn new_ip_address_func(key: Key, nets: Vec<IpNet>) -> std::result::Result<Function, String> {
+    new_ip_addr_func(IP_ADDRESS, key, nets, false)
 }
 
 /// newNotIPAddressFunc - returns new Not IP address function.
-pub fn newNotIPAddressFunc(key: Key, values: &ValueSet, _qualifier: &str) -> std::result::Result<Function, String> {
-    let nets = valuesToIPNets(notIPAddress, values)?;
-    NewNotIPAddressFunc(key, nets)
+pub fn parse_not_ip_address_func(key: Key, values: &ValueSet, _qualifier: &str) -> std::result::Result<Function, String> {
+    let nets = values_to_ip_nets(NOT_IP_ADDRESS, values)?;
+    new_not_ip_address_func(key, nets)
 }
 
 /// NewNotIPAddressFunc - returns new Not IP address function.
-pub fn NewNotIPAddressFunc(key: Key, nets: Vec<IpNet>) -> std::result::Result<Function, String> {
-    newIPAddrFunc(notIPAddress, key, nets, true)
+pub fn new_not_ip_address_func(key: Key, nets: Vec<IpNet>) -> std::result::Result<Function, String> {
+    new_ip_addr_func(NOT_IP_ADDRESS, key, nets, true)
 }

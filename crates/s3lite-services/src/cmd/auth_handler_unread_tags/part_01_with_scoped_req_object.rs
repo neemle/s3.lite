@@ -40,59 +40,59 @@ use super::*;
 
 
 
-pub async fn withScopedReqObject<Fut: std::future::Future<Output = APIErrorCode>>(ctx: &Ctx, bucket: &str, object: &str, versionID: &str, fn_: impl FnOnce() -> Fut) -> APIErrorCode {
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return ErrAccessDenied;
+pub async fn with_scoped_req_object<Fut: std::future::Future<Output = APIErrorCode>>(ctx: &Ctx, bucket: &str, object: &str, version_id: &str, fn_: impl FnOnce() -> Fut) -> APIErrorCode {
+    let req_info = logger::get_req_info(ctx);
+    if req_info.is_none() {
+        return ERR_ACCESS_DENIED;
     }
-    let reqInfo = reqInfo.unwrap();
-    let (prevBucket, prevObject, prevVID) = (reqInfo.BucketName.get(), reqInfo.ObjectName.get(), reqInfo.VersionID.get());
-    reqInfo.set_bucket_name(bucket.to_string());
-    reqInfo.set_object_name(object.to_string());
-    reqInfo.set_version_id(versionID.to_string());
+    let req_info = req_info.unwrap();
+    let (prev_bucket, prev_object, prev_vid) = (req_info.bucket_name.get(), req_info.object_name.get(), req_info.version_id.get());
+    req_info.set_bucket_name(bucket.to_string());
+    req_info.set_object_name(object.to_string());
+    req_info.set_version_id(version_id.to_string());
     scopeguard::defer! {
-        reqInfo.set_bucket_name(prevBucket);
-        reqInfo.set_object_name(prevObject);
-        reqInfo.set_version_id(prevVID);
+        req_info.set_bucket_name(prev_bucket);
+        req_info.set_object_name(prev_object);
+        req_info.set_version_id(prev_vid);
     }
     fn_().await
 }
 
-pub(crate) fn objectVersionAction(base: policy::Action, versionID: &str) -> (policy::Action, bool) {
-    if versionID.is_empty() {
+pub(crate) fn object_version_action(base: policy::Action, version_id: &str) -> (policy::Action, bool) {
+    if version_id.is_empty() {
         return (base, false);
     }
     match base {
-        policy::GetObjectAction => (policy::GetObjectVersionAction, true),
-        policy::GetObjectTaggingAction => (policy::GetObjectVersionTaggingAction, true),
-        policy::PutObjectTaggingAction => (policy::PutObjectVersionTaggingAction, true),
-        policy::DeleteObjectTaggingAction => (policy::DeleteObjectVersionTaggingAction, true),
+        policy::GET_OBJECT_ACTION => (policy::GET_OBJECT_VERSION_ACTION, true),
+        policy::GET_OBJECT_TAGGING_ACTION => (policy::GET_OBJECT_VERSION_TAGGING_ACTION, true),
+        policy::PUT_OBJECT_TAGGING_ACTION => (policy::PUT_OBJECT_VERSION_TAGGING_ACTION, true),
+        policy::DELETE_OBJECT_TAGGING_ACTION => (policy::DELETE_OBJECT_VERSION_TAGGING_ACTION, true),
         _ => (base, false),
     }
 }
 
 impl IAMSys {
-    pub(crate) async fn policySetsForExplicitDeny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
-        let derived = cred.IsTemp() || cred.IsServiceAccount();
-        let mut name = cred.AccessKey.clone();
+    pub(crate) async fn policy_sets_for_explicit_deny(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
+        let derived = cred.is_temp() || cred.is_service_account();
+        let mut name = cred.access_key.clone();
         if derived {
-            name = cred.ParentUser.clone();
+            name = cred.parent_user.clone();
         }
         let store = self.store();
         let cache = store.rlock();
         let mut names: Vec<String> = Vec::new();
-        let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();
-        if name == self.auth.iam.active_cred.read().AccessKey {
-        } else if derived && !roleARN.is_empty() {
-            let parsed = match arn::Parse(&roleARN) {
+        let role_arn = (policy::Args { claims: cred.claims.clone(), ..Default::default() }).get_role_arn();
+        if name == self.auth.iam.active_cred.read().access_key {
+        } else if derived && !role_arn.is_empty() {
+            let parsed = match arn::parse_text(&role_arn) {
                 Ok(p) => p,
                 Err(_err) => {
                     return Vec::new();
                 }
             };
-            names = newMappedPolicy(&self.rolesMap.read().get(&parsed).cloned().unwrap_or_default()).toSlice();
+            names = new_mapped_policy(&self.roles_map.read().get(&parsed).cloned().unwrap_or_default()).to_slice();
         } else {
-            match cache.policyDBGet(&*store, &name, false, false).await {
+            match cache.policy_db_get(&*store, &name, false, false).await {
                 Ok((n, _)) => names = n,
                 Err(err) => {
                     if err.to_string() != IamError::NoSuchPolicy.to_string() {
@@ -100,7 +100,7 @@ impl IAMSys {
                     }
                 }
             }
-            let groups = match cache.policyDBGetGroups(&*store, !names.is_empty(), &cred.Groups).await {
+            let groups = match cache.policy_db_get_groups(&*store, !names.is_empty(), &cred.groups).await {
                 Ok(g) => g,
                 Err(gerr) => {
                     if gerr.to_string() != IamError::NoSuchPolicy.to_string() {
@@ -111,8 +111,8 @@ impl IAMSys {
             };
             names.extend(groups);
             if derived && names.is_empty() {
-                let (claims, _) = policy::GetPoliciesFromClaims(&cred.Claims, &self.iamPolicyClaimNameOpenID());
-                names = claims.ToSlice();
+                let (claims, _) = policy::get_policies_from_claims(&cred.claims, &self.iam_policy_claim_name_open_id());
+                names = claims.to_slice();
             }
         }
         drop(cache);
@@ -120,267 +120,267 @@ impl IAMSys {
         let mut sets: Vec<Vec<policy::Policy>> = vec![Vec::new()];
         names.sort();
         names.dedup();
-        let compactNames = names;
-        if !compactNames.is_empty()
-            && let Ok((avail, merged)) = store.MergePolicies(&compactNames.join(",")).await
+        let compact_names = names;
+        if !compact_names.is_empty()
+            && let Ok((avail, merged)) = store.merge_all_policies(&compact_names.join(",")).await
                 && !avail.is_empty() {
                     sets[0].push(merged);
                 }
-        if derived && (cred.IsTemp() || cred.Claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()) != Some(inheritedPolicyType))
-            && let Some(sp) = cred.Claims.get(sessionPolicyNameExtracted.as_str()).and_then(|v| v.as_str())
-                && let Ok(p) = policy::ParseConfig(&mut std::io::Cursor::new(sp.as_bytes())) {
+        if derived && (cred.is_temp() || cred.claims.get(&iam_policy_claim_name_sa()).and_then(|v| v.as_str()) != Some(INHERITED_POLICY_TYPE))
+            && let Some(sp) = cred.claims.get(SESSION_POLICY_NAME_EXTRACTED.as_str()).and_then(|v| v.as_str())
+                && let Ok(p) = policy::parse_config(&mut std::io::Cursor::new(sp.as_bytes())) {
                     sets.push(vec![p]);
                 }
         sets
     }
 }
 
-pub(crate) async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
-    let TagCtx { existing: _existingTags, request: _requestTags } = tags;
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
+pub(crate) async fn is_action_explicitly_denied_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
+    let TagCtx { existing: _existing_tags, request: _request_tags } = tags;
+    let req_info = logger::get_req_info(ctx);
+    if req_info.is_none() {
         return true;
     }
-    let reqInfo = reqInfo.unwrap();
-    if reqInfo.Owner.get() {
+    let req_info = req_info.unwrap();
+    if req_info.owner.get() {
         return false;
     }
-    let cred = reqInfo.Cred.get();
-    let bucket = reqInfo.BucketName.get();
-    let object = reqInfo.ObjectName.get();
-    let versionID = reqInfo.VersionID.get();
+    let cred = req_info.cred.get();
+    let bucket = req_info.bucket_name.get();
+    let object = req_info.object_name.get();
+    let version_id = req_info.version_id.get();
     let head = r;
-    let buildValues = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
-        let mut values = getConditionValuesWithTags(auth.iam, &head, loc, c, tags);
-        if actionUsesObjectVersion(action) {
-            if versionID.is_empty() {
+    let build_values = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
+        let mut values = get_condition_values_with_tags(auth.iam, &head, loc, c, tags);
+        if action_uses_object_version(action) {
+            if version_id.is_empty() {
                 values.remove("versionid");
             } else {
-                values.insert("versionid".to_string(), vec![versionID.clone()]);
+                values.insert("versionid".to_string(), vec![version_id.clone()]);
             }
         }
         values
     };
 
-    if cred.AccessKey.is_empty() {
-        let p = match auth.buckets.policy_sys.Get(&bucket).await {
+    if cred.access_key.is_empty() {
+        let p = match auth.buckets.policy_sys.get_value(&bucket).await {
             Ok(p) => p,
             Err(_err) => return false,
         };
-        let bArgs = policy::BucketPolicyArgs {
-            Action: action,
-            BucketName: bucket.clone(),
-            ObjectName: object.clone(),
-            ConditionValues: buildValues(&reqInfo.Region.get(), &auth::AnonymousCredentials()),
-            IsOwner: false,
+        let b_args = policy::BucketPolicyArgs {
+            action: action,
+            bucket_name: bucket.clone(),
+            object_name: object.clone(),
+            condition_values: build_values(&req_info.region.get(), &auth::anonymous_credentials()),
+            is_owner: false,
             ..Default::default()
         };
-        for st in p.Statements.iter() {
-            if st.Effect != policy::Deny {
+        for st in p.statements.iter() {
+            if st.effect != policy::DENY {
                 continue;
             }
             let mut probe = st.clone();
-            probe.Effect = policy::Allow;
-            if probe.IsAllowed(&bArgs) {
+            probe.effect = policy::ALLOW;
+            if probe.is_allowed(&b_args) {
                 return true;
             }
         }
         return false;
     }
 
-    let values = buildValues("", &cred);
+    let values = build_values("", &cred);
     if auth.iam.authz_plugin().is_some() {
-        return !auth.iam.iam_sys.IsAllowed(policy::Args {
-            AccountName: cred.AccessKey.clone(),
-            Groups: cred.Groups.clone(),
-            Action: action,
-            BucketName: bucket.clone(),
-            ObjectName: object.clone(),
-            ConditionValues: values,
-            IsOwner: false,
-            Claims: cred.Claims.clone(),
-            DenyOnly: true,
+        return !auth.iam.iam_sys.is_allowed(policy::Args {
+            account_name: cred.access_key.clone(),
+            groups: cred.groups.clone(),
+            action: action,
+            bucket_name: bucket.clone(),
+            object_name: object.clone(),
+            condition_values: values,
+            is_owner: false,
+            claims: cred.claims.clone(),
+            deny_only: true,
             ..Default::default()
         }).await;
     }
-    if !auth.iam.iam_sys.Initialized() {
+    if !auth.iam.iam_sys.initialized() {
         return false;
     }
     let args = policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: action,
-        BucketName: bucket.clone(),
-        ObjectName: object.clone(),
-        ConditionValues: values,
-        IsOwner: false,
-        Claims: cred.Claims.clone(),
-        DenyOnly: true,
+        account_name: cred.access_key.clone(),
+        groups: cred.groups.clone(),
+        action: action,
+        bucket_name: bucket.clone(),
+        object_name: object.clone(),
+        condition_values: values,
+        is_owner: false,
+        claims: cred.claims.clone(),
+        deny_only: true,
         ..Default::default()
     };
-    for policies in auth.iam.iam_sys.policySetsForExplicitDeny(&cred).await {
+    for policies in auth.iam.iam_sys.policy_sets_for_explicit_deny(&cred).await {
         if policies.is_empty() {
             continue;
         }
-        let merged = policy::MergePolicies(&policies);
-        if !merged.IsAllowed(&args) {
+        let merged = policy::merge_all_policies(&policies);
+        if !merged.is_allowed(&args) {
             return true;
         }
     }
     false
 }
 
-pub(crate) async fn authorizeVersionedRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
-    let (baseAction, versionID) = what;
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return ErrAccessDenied;
+pub(crate) async fn authorize_versioned_request_with_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
+    let (base_action, version_id) = what;
+    let req_info = logger::get_req_info(ctx);
+    if req_info.is_none() {
+        return ERR_ACCESS_DENIED;
     }
-    let reqInfo = reqInfo.unwrap();
-    let prevVID = reqInfo.VersionID.get();
-    reqInfo.set_version_id(versionID.to_string());
-    scopeguard::defer! { reqInfo.set_version_id(prevVID); }
+    let req_info = req_info.unwrap();
+    let prev_vid = req_info.version_id.get();
+    req_info.set_version_id(version_id.to_string());
+    scopeguard::defer! { req_info.set_version_id(prev_vid); }
 
-    let (verAction, ok) = objectVersionAction(baseAction, versionID);
+    let (ver_action, ok) = object_version_action(base_action, version_id);
     if ok {
-        if authorizeRequestWithTagsWith(auth, ctx, r, verAction, tags).await == ErrNone {
-            return ErrNone;
+        if authorize_request_with_tags_with(auth, ctx, r, ver_action, tags).await == ERR_NONE {
+            return ERR_NONE;
         }
-        if isActionExplicitlyDeniedWith(auth, ctx, r, verAction, tags).await {
-            return ErrAccessDenied;
+        if is_action_explicitly_denied_with(auth, ctx, r, ver_action, tags).await {
+            return ERR_ACCESS_DENIED;
         }
     }
-    authorizeRequestWithTagsWith(auth, ctx, r, baseAction, tags).await
+    authorize_request_with_tags_with(auth, ctx, r, base_action, tags).await
 }
 
-pub async fn authorizeVersionedRequestWithExistingTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), existingTags: &str) -> APIErrorCode {
-    authorizeVersionedRequestWithTagsWith(auth, ctx, r, what, TagCtx { existing: existingTags, request: None }).await
+pub async fn authorize_versioned_request_with_existing_tags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), existing_tags: &str) -> APIErrorCode {
+    authorize_versioned_request_with_tags_with(auth, ctx, r, what, TagCtx { existing: existing_tags, request: None }).await
 }
 
-pub async fn authorizeVersionedRequestWithUnreadTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
-    let s3Err = authorizeVersionedRequestWithExistingTags(auth, ctx, r, what, "").await;
-    if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
-        return s3Err;
+pub async fn authorize_versioned_request_with_unread_tags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), read_err: impl std::borrow::Borrow<Error>) -> APIErrorCode {
+    let s3_err = authorize_versioned_request_with_existing_tags(auth, ctx, r, what, "").await;
+    if s3_err == ERR_NONE || to_api_error(ctx, read_err).http_status_code < http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
+        return s3_err;
     }
-    authorizeVersionedRequestWithTagCandidates(auth, ctx, r, what, s3Err).await
+    authorize_versioned_request_with_tag_candidates(auth, ctx, r, what, s3_err).await
 }
 
-pub async fn authorizeVersionedRequestWithPotentialTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str)) -> APIErrorCode {
-    let s3Err = authorizeVersionedRequestWithExistingTags(auth, ctx, r, what, "").await;
-    if s3Err == ErrNone {
-        return ErrNone;
+pub async fn authorize_versioned_request_with_potential_tags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str)) -> APIErrorCode {
+    let s3_err = authorize_versioned_request_with_existing_tags(auth, ctx, r, what, "").await;
+    if s3_err == ERR_NONE {
+        return ERR_NONE;
     }
-    authorizeVersionedRequestWithTagCandidates(auth, ctx, r, what, s3Err).await
+    authorize_versioned_request_with_tag_candidates(auth, ctx, r, what, s3_err).await
 }
 
-pub(crate) async fn authorizeVersionedRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), s3Err: APIErrorCode) -> APIErrorCode {
-    let (baseAction, versionID) = what;
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
-        return ErrAccessDenied;
+pub(crate) async fn authorize_versioned_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), s3_err: APIErrorCode) -> APIErrorCode {
+    let (base_action, version_id) = what;
+    let req_info = logger::get_req_info(ctx);
+    if req_info.is_none() {
+        return ERR_ACCESS_DENIED;
     }
-    let reqInfo = reqInfo.unwrap();
-    let prevVID = reqInfo.VersionID.get();
-    reqInfo.set_version_id(versionID.to_string());
-    scopeguard::defer! { reqInfo.set_version_id(prevVID); }
+    let req_info = req_info.unwrap();
+    let prev_vid = req_info.version_id.get();
+    req_info.set_version_id(version_id.to_string());
+    scopeguard::defer! { req_info.set_version_id(prev_vid); }
 
-    let mut candidates = policyExistingObjectTagsWith(auth, ctx, r, baseAction).await;
-    let (verAction, ok) = objectVersionAction(baseAction, versionID);
+    let mut candidates = policy_existing_object_tags_with(auth, ctx, r, base_action).await;
+    let (ver_action, ok) = object_version_action(base_action, version_id);
     if ok {
-        candidates.extend(policyExistingObjectTagsWith(auth, ctx, r, verAction).await);
+        candidates.extend(policy_existing_object_tags_with(auth, ctx, r, ver_action).await);
     }
     candidates.dedup();
-    for existingTags in candidates.iter() {
-        if authorizeVersionedRequestWithExistingTags(auth, ctx, r, what, existingTags).await == ErrNone {
-            return ErrNone;
+    for existing_tags in candidates.iter() {
+        if authorize_versioned_request_with_existing_tags(auth, ctx, r, what, existing_tags).await == ERR_NONE {
+            return ERR_NONE;
         }
     }
-    s3Err
+    s3_err
 }
 
 // canPotentiallyAllowAction reports whether the authenticated caller has any
 // grant capable of allowing action on bucket/object once condition values
 // (such as copied source tags on CopyObject) are resolved.
-pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> bool {
+pub async fn can_potentially_allow_action_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> bool {
     let ObjRef { bucket, object } = target;
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
+    let req_info = logger::get_req_info(ctx);
+    if req_info.is_none() {
         return false;
     }
-    let reqInfo = reqInfo.unwrap();
-    let emptyTags = String::new();
+    let req_info = req_info.unwrap();
+    let empty_tags = String::new();
     // TODO(port): withScopedReqObject takes a sync closure; the async authorizeRequestWithTags is inlined here
     let scoped = {
-        let prev = (reqInfo.BucketName.get(), reqInfo.ObjectName.get(), reqInfo.VersionID.get());
-        reqInfo.set_bucket_name(bucket.to_string());
-        reqInfo.set_object_name(object.to_string());
-        reqInfo.set_version_id(String::new());
-        let res = authorizeRequestWithTagsWith(auth, ctx, r, action, TagCtx { existing: "", request: Some(&emptyTags) }).await;
-        reqInfo.set_bucket_name(prev.0);
-        reqInfo.set_object_name(prev.1);
-        reqInfo.set_version_id(prev.2);
+        let prev = (req_info.bucket_name.get(), req_info.object_name.get(), req_info.version_id.get());
+        req_info.set_bucket_name(bucket.to_string());
+        req_info.set_object_name(object.to_string());
+        req_info.set_version_id(String::new());
+        let res = authorize_request_with_tags_with(auth, ctx, r, action, TagCtx { existing: "", request: Some(&empty_tags) }).await;
+        req_info.set_bucket_name(prev.0);
+        req_info.set_object_name(prev.1);
+        req_info.set_version_id(prev.2);
         res
     };
-    if scoped == ErrNone {
+    if scoped == ERR_NONE {
         return true;
     }
-    if reqInfo.Owner.get() {
+    if req_info.owner.get() {
         return true;
     }
-    let cred = reqInfo.Cred.get();
-    if cred.AccessKey.is_empty() {
-        let p = match auth.buckets.policy_sys.Get(bucket).await {
+    let cred = req_info.cred.get();
+    if cred.access_key.is_empty() {
+        let p = match auth.buckets.policy_sys.get_value(bucket).await {
             Ok(p) => p,
             Err(_err) => return false,
         };
-        let values = getConditionValues(auth.iam, r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
-        for st in p.Statements.iter() {
-            if st.Effect != policy::Allow {
+        let values = get_condition_values(auth.iam, r, &req_info.region.get(), &auth::anonymous_credentials());
+        for st in p.statements.iter() {
+            if st.effect != policy::ALLOW {
                 continue;
             }
             let mut probe = st.clone();
-            probe.Conditions = Default::default();
-            if probe.IsAllowed(&policy::BucketPolicyArgs { Action: action, BucketName: bucket.to_string(), ObjectName: object.to_string(), ConditionValues: values.clone(), ..Default::default() }) {
+            probe.conditions = Default::default();
+            if probe.is_allowed(&policy::BucketPolicyArgs { action: action, bucket_name: bucket.to_string(), object_name: object.to_string(), condition_values: values.clone(), ..Default::default() }) {
                 return true;
             }
         }
         return false;
     }
-    if auth.iam.authz_plugin().is_some() || !auth.iam.iam_sys.Initialized() {
+    if auth.iam.authz_plugin().is_some() || !auth.iam.iam_sys.initialized() {
         return true;
     }
-    let values = getConditionValues(auth.iam, r, "", &cred);
-    for policies in auth.iam.iam_sys.policySetsForExplicitDeny(&cred).await {
-        let mut setAllows = false;
+    let values = get_condition_values(auth.iam, r, "", &cred);
+    for policies in auth.iam.iam_sys.policy_sets_for_explicit_deny(&cred).await {
+        let mut set_allows = false;
         for p in policies.iter() {
-            for st in p.Statements.iter() {
-                if st.Effect != policy::Allow {
+            for st in p.statements.iter() {
+                if st.effect != policy::ALLOW {
                     continue;
                 }
                 let mut probe = st.clone();
-                probe.Conditions = Default::default();
-                if probe.IsAllowed(&policy::Args {
-                    AccountName: cred.AccessKey.clone(),
-                    Groups: cred.Groups.clone(),
-                    Action: action,
-                    BucketName: bucket.to_string(),
-                    ObjectName: object.to_string(),
-                    ConditionValues: values.clone(),
-                    Claims: cred.Claims.clone(),
+                probe.conditions = Default::default();
+                if probe.is_allowed(&policy::Args {
+                    account_name: cred.access_key.clone(),
+                    groups: cred.groups.clone(),
+                    action: action,
+                    bucket_name: bucket.to_string(),
+                    object_name: object.to_string(),
+                    condition_values: values.clone(),
+                    claims: cred.claims.clone(),
                     ..Default::default()
                 }) {
-                    setAllows = true;
+                    set_allows = true;
                     break;
                 }
             }
-            if setAllows {
+            if set_allows {
                 break;
             }
         }
-        if !policies.is_empty() && !setAllows {
+        if !policies.is_empty() && !set_allows {
             return false;
         }
-        if policies.is_empty() && cred.ParentUser != auth.iam.active_cred.read().AccessKey && cred.AccessKey != auth.iam.active_cred.read().AccessKey {
+        if policies.is_empty() && cred.parent_user != auth.iam.active_cred.read().access_key && cred.access_key != auth.iam.active_cred.read().access_key {
             return false;
         }
     }

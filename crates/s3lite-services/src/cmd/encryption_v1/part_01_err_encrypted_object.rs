@@ -22,28 +22,28 @@ pub use s3lite_types::reloc::api_errors::TamperError;
 
 
 // SSEDAREPackageBlockSize - SSE dare package block size.
-pub(crate) const SSEDAREPackageBlockSize: i64 = 64 * 1024; // 64KiB bytes
+pub(crate) const SSEDARE_PACKAGE_BLOCK_SIZE: i64 = 64 * 1024; // 64KiB bytes
 
 // SSEDAREPackageMetaSize - SSE dare package meta padding bytes.
-pub(crate) const SSEDAREPackageMetaSize: i64 = 32; // 32 bytes
+pub(crate) const SSEDARE_PACKAGE_META_SIZE: i64 = 32; // 32 bytes
 
 // helper: Go compares crypto.Type interface values with ==; here via String()
-pub(super) fn kindIs(kind: Option<&dyn crypto::Type>, want: &dyn crypto::Type) -> bool {
+pub(super) fn kind_is(kind: Option<&dyn crypto::Type>, want: &dyn crypto::Type) -> bool {
     match kind {
-        Some(k) => k.String() == want.String(),
+        Some(k) => k.string() == want.string(),
         None => false,
     }
 }
 
 // helper: hmac.New(sha256.New, key); mac.Write(data); mac.Sum(nil)
-pub(super) fn hmacSha256(key: &[u8], data: &[u8]) -> Vec<u8> {
+pub(super) fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
     let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(key).expect("HMAC can take key of any size");
     mac.update(data);
     mac.finalize().into_bytes().to_vec()
 }
 
 // helper: subtle.ConstantTimeCompare(a, b) == 1
-pub(super) fn constantTimeEq(a: &[u8], b: &[u8]) -> bool {
+pub(super) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && bool::from(a.ct_eq(b))
 }
 
@@ -57,15 +57,15 @@ pub(super) fn constantTimeEq(a: &[u8], b: &[u8]) -> bool {
 //
 // DecryptETags uses a KMS bulk decryption API, if available, which
 // is more efficient than decrypting ETags sequentially.
-pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects: &mut [ObjectInfo]) -> Result<()> {
-    const BatchSize: usize = 250; // We process the objects in batches - 250 is a reasonable default.
-    let mut metadata: Vec<HashMap<String, String>> = Vec::with_capacity(BatchSize);
-    let mut buckets: Vec<String> = Vec::with_capacity(BatchSize);
-    let mut names: Vec<String> = Vec::with_capacity(BatchSize);
+pub async fn decrypt_e_tags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects: &mut [ObjectInfo]) -> Result<()> {
+    const BATCH_SIZE: usize = 250; // We process the objects in batches - 250 is a reasonable default.
+    let mut metadata: Vec<HashMap<String, String>> = Vec::with_capacity(BATCH_SIZE);
+    let mut buckets: Vec<String> = Vec::with_capacity(BATCH_SIZE);
+    let mut names: Vec<String> = Vec::with_capacity(BATCH_SIZE);
     let mut objects = objects;
     while !objects.is_empty() {
-        let N = std::cmp::min(objects.len(), BatchSize);
-        let (batch, rest) = std::mem::take(&mut objects).split_at_mut(N);
+        let modulus = std::cmp::min(objects.len(), BATCH_SIZE);
+        let (batch, rest) = std::mem::take(&mut objects).split_at_mut(modulus);
 
         // We have to decrypt only ETags of SSE-S3 single-part
         // objects.
@@ -74,19 +74,19 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
         metadata.clear();
         buckets.clear();
         names.clear();
-        let mut SSES3SinglePartObjects: HashMap<usize, bool> = HashMap::new();
+        let mut sses3_single_part_objects: HashMap<usize, bool> = HashMap::new();
         for (i, object) in batch.iter().enumerate() {
-            let (kind, ok) = crypto::IsEncrypted(&object.UserDefined);
-            if ok && kindIs(kind, &crypto::S3) && !crypto::IsMultiPart(&object.UserDefined) {
-                let ETag = match etag::Parse(&object.ETag) {
+            let (kind, ok) = crypto::is_encrypted(&object.user_defined);
+            if ok && kind_is(kind, &crypto::S3) && !crypto::is_multi_part(&object.user_defined) {
+                let e_tag = match etag::parse_text(&object.e_tag) {
                     Ok(e) => e,
                     Err(_) => continue,
                 };
-                if ETag.IsEncrypted() {
-                    SSES3SinglePartObjects.insert(i, true);
-                    metadata.push(object.UserDefined.clone());
-                    buckets.push(object.Bucket.clone());
-                    names.push(object.Name.clone());
+                if e_tag.is_encrypted() {
+                    sses3_single_part_objects.insert(i, true);
+                    metadata.push(object.user_defined.clone());
+                    buckets.push(object.bucket.clone());
+                    names.push(object.name.clone());
                 }
             }
         }
@@ -95,15 +95,15 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
         // we can skip the decryption process. However,
         // we still have to adjust the size and ETag
         // of SSE-C and SSE-KMS objects.
-        if SSES3SinglePartObjects.is_empty() {
+        if sses3_single_part_objects.is_empty() {
             for i in 0..batch.len() {
-                let size = batch[i].GetActualSize()?;
-                batch[i].Size = size;
+                let size = batch[i].get_actual_size()?;
+                batch[i].size = size;
 
-                let (_, ok) = crypto::IsEncrypted(&batch[i].UserDefined);
+                let (_, ok) = crypto::is_encrypted(&batch[i].user_defined);
                 if ok {
-                    let ETag = etag::Parse(&batch[i].ETag)?;
-                    batch[i].ETag = ETag.Format().String();
+                    let e_tag = etag::parse_text(&batch[i].e_tag)?;
+                    batch[i].e_tag = e_tag.format().string();
                 }
             }
             objects = rest;
@@ -114,23 +114,23 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
         // For all SSE-S3 single-part objects we have to
         // fetch their decryption keys. We do this using
         // a Bulk-Decryption API call, if available.
-        let mut keys = crypto::S3.UnsealObjectKeys(ctx.clone(), k, &metadata, &buckets, &names).await?;
+        let mut keys = crypto::S3.unseal_object_keys(ctx.clone(), k, &metadata, &buckets, &names).await?;
 
         // Now, we have to decrypt the ETags of SSE-S3 single-part
         // objects and adjust the size and ETags of all encrypted
         // objects.
         for i in 0..batch.len() {
-            let size = batch[i].GetActualSize()?;
-            batch[i].Size = size;
+            let size = batch[i].get_actual_size()?;
+            batch[i].size = size;
 
-            let (_, ok) = crypto::IsEncrypted(&batch[i].UserDefined);
+            let (_, ok) = crypto::is_encrypted(&batch[i].user_defined);
             if ok {
-                let mut ETag = etag::Parse(&batch[i].ETag)?;
-                if SSES3SinglePartObjects.get(&i).copied().unwrap_or(false) {
-                    ETag = etag::Decrypt(&keys[0].0[..], ETag)?;
+                let mut e_tag = etag::parse_text(&batch[i].e_tag)?;
+                if sses3_single_part_objects.get(&i).copied().unwrap_or(false) {
+                    e_tag = etag::decrypt(&keys[0].0[..], e_tag)?;
                     keys.remove(0);
                 }
-                batch[i].ETag = ETag.Format().String();
+                batch[i].e_tag = e_tag.format().string();
             }
         }
         objects = rest;
@@ -140,149 +140,149 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
 
 // ParseSSECopyCustomerRequest parses the SSE-C header fields of the provided request.
 // It returns the client provided key on success.
-pub fn ParseSSECopyCustomerRequest(h: &::http::HeaderMap, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
-    if crypto::S3.IsEncrypted(metadata) && crypto::SSECopy.IsRequested(h) {
+pub fn parse_sse_copy_customer_request(h: &::http::HeaderMap, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
+    if crypto::S3.is_encrypted(metadata) && crypto::SSE_COPY.is_requested(h) {
         return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod));
     }
-    let k = crypto::SSECopy.ParseHTTP(h)?;
+    let k = crypto::SSE_COPY.parse_http(h)?;
     Ok(k[..].to_vec())
 }
 
 // ParseSSECustomerRequest parses the SSE-C header fields of the provided request.
 // It returns the client provided key on success.
-pub fn ParseSSECustomerRequest(r: &ReqHead) -> Result<Vec<u8>> {
-    ParseSSECustomerHeader(&r.headers)
+pub fn parse_sse_customer_request(r: &ReqHead) -> Result<Vec<u8>> {
+    parse_sse_customer_header(&r.headers)
 }
 
 // ParseSSECustomerHeader parses the SSE-C header fields and returns
 // the client provided key on success.
-pub(crate) fn ParseSSECustomerHeader(header: &::http::HeaderMap) -> Result<Vec<u8>> {
-    if crypto::S3.IsRequested(header) && crypto::SSEC.IsRequested(header) {
+pub(crate) fn parse_sse_customer_header(header: &::http::HeaderMap) -> Result<Vec<u8>> {
+    if crypto::S3.is_requested(header) && crypto::SSEC.is_requested(header) {
         return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)); // Go also returns the (nil) key here
     }
 
-    let k = crypto::SSEC.ParseHTTP(header)?;
+    let k = crypto::SSEC.parse_http(header)?;
     Ok(k[..].to_vec())
 }
 
 // This function rotates old to new key.
-pub async fn rotateKey(cfg: &ConfigState, ctx: &Ctx, oldKey: &[u8], newKeyID: &str, newKey: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, cryptoCtx: kms::Context) -> Result<()> {
-        let ctx__c = ctx.clone();
-        let ctx: &tokio_util::sync::CancellationToken = &ctx__c.to_token();
-    let (kind, _) = crypto::IsEncrypted(metadata);
-    let replaceContext = !cryptoCtx.is_empty();
-    let rot = KeyRotation { oldKey, targetKind: kind, newKeyID, newKey, bucket, object, cryptoCtx, replaceContext };
-    rotateKeyWithTargetWith(cfg, &s3lite_ctx::Ctx::from(ctx), rot, metadata).await
+pub async fn rotate_key(cfg: &ConfigState, ctx: &Ctx, old_key: &[u8], new_key_id: &str, new_key: &[u8], bucket: &str, object: &str, metadata: &mut HashMap<String, String>, crypto_ctx: kms::Context) -> Result<()> {
+        let ctx_c = ctx.clone();
+        let ctx: &tokio_util::sync::CancellationToken = &ctx_c.to_token();
+    let (kind, _) = crypto::is_encrypted(metadata);
+    let replace_context = !crypto_ctx.is_empty();
+    let rot = KeyRotation { old_key, target_kind: kind, new_key_id, new_key, bucket, object, crypto_ctx, replace_context };
+    rotate_key_with_target_with(cfg, &s3lite_ctx::Ctx::from(ctx), rot, metadata).await
 }
 
 /// What `rotateKeyWithTargetWith` rotates the object key to (one value instead of eight arguments).
 pub(crate) struct KeyRotation<'a> {
-    pub oldKey: &'a [u8],
-    pub targetKind: Option<&'static dyn crypto::Type>,
-    pub newKeyID: &'a str,
-    pub newKey: &'a [u8],
+    pub old_key: &'a [u8],
+    pub target_kind: Option<&'static dyn crypto::Type>,
+    pub new_key_id: &'a str,
+    pub new_key: &'a [u8],
     pub bucket: &'a str,
     pub object: &'a str,
-    pub cryptoCtx: kms::Context,
-    pub replaceContext: bool,
+    pub crypto_ctx: kms::Context,
+    pub replace_context: bool,
 }
 
-pub(crate) async fn rotateKeyWithTargetWith(cfg: &ConfigState, ctx: &Ctx, rot: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
-        let ctx__c = ctx.clone();
-        let _ctx: &tokio_util::sync::CancellationToken = &ctx__c.to_token();
-    let KeyRotation { oldKey, targetKind, newKeyID, newKey, bucket, object, cryptoCtx, replaceContext } = rot;
-    let mut cryptoCtx = cryptoCtx;
-    let mut targetKind = targetKind;
-    let (kind, _) = crypto::IsEncrypted(metadata);
-    if targetKind.is_none() {
-        targetKind = kind;
+pub(crate) async fn rotate_key_with_target_with(cfg: &ConfigState, ctx: &Ctx, rot: KeyRotation<'_>, metadata: &mut HashMap<String, String>) -> Result<()> {
+        let ctx_c = ctx.clone();
+        let _ctx: &tokio_util::sync::CancellationToken = &ctx_c.to_token();
+    let KeyRotation { old_key, target_kind, new_key_id, new_key, bucket, object, crypto_ctx, replace_context } = rot;
+    let mut crypto_ctx = crypto_ctx;
+    let mut target_kind = target_kind;
+    let (kind, _) = crypto::is_encrypted(metadata);
+    if target_kind.is_none() {
+        target_kind = kind;
     }
-    let mut objectKey = crypto::ObjectKey([0u8; 32]);
-    if kindIs(kind, &crypto::S3) {
+    let mut object_key = crypto::ObjectKey([0u8; 32]);
+    if kind_is(kind, &crypto::S3) {
         if cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(metadata)?;
-        let unsealKey = cfg.kms
+        let (key_id, kms_key, sealed_key) = crypto::S3.parse_metadata(metadata)?;
+        let unseal_key = cfg.kms
             .as_ref()
             .unwrap()
-            .Decrypt(
+            .decrypt(
                 &kms::DecryptRequest {
-                    Name: keyID,
-                    Ciphertext: kmsKey,
-                    AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
+                    name: key_id,
+                    ciphertext: kms_key,
+                    associated_data: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
                     ..Default::default()
                 },
             )
             .await?;
-        objectKey.Unseal(&unsealKey, &sealedKey, &crypto::S3.String(), bucket, object)?;
-    } else if kindIs(kind, &crypto::S3KMS) {
+        object_key.unseal(&unseal_key, &sealed_key, &crypto::S3.string(), bucket, object)?;
+    } else if kind_is(kind, &crypto::S3KMS) {
         if cfg.kms.is_none() {
             return Err(anyhow::Error::new(EncryptionError::KMSNotConfigured));
         }
-        objectKey = crypto::S3KMS.UnsealObjectKey(cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
-        if kindIs(targetKind, &crypto::S3KMS) && !replaceContext && cryptoCtx.is_empty() {
-            let (_, _, _, c) = crypto::S3KMS.ParseMetadata(metadata)?;
-            cryptoCtx = c.unwrap_or_default();
+        object_key = crypto::S3KMS.unseal_object_key(cfg.kms.as_ref().as_deref(), metadata, bucket, object).await?;
+        if kind_is(target_kind, &crypto::S3KMS) && !replace_context && crypto_ctx.is_empty() {
+            let (_, _, _, c) = crypto::S3KMS.parse_metadata(metadata)?;
+            crypto_ctx = c.unwrap_or_default();
         }
-    } else if kindIs(kind, &crypto::SSEC) {
-        let mut sealedKey = crypto::SSEC.ParseMetadata(metadata)?;
+    } else if kind_is(kind, &crypto::SSEC) {
+        let mut sealed_key = crypto::SSEC.parse_metadata(metadata)?;
 
-        if objectKey.Unseal(oldKey, &sealedKey, &crypto::SSEC.String(), bucket, object).is_err() {
-            if constantTimeEq(oldKey, newKey) {
+        if object_key.unseal(old_key, &sealed_key, &crypto::SSEC.string(), bucket, object).is_err() {
+            if constant_time_eq(old_key, new_key) {
                 return Err(anyhow::Error::new(EncryptionError::InvalidSSEParameters)); // AWS returns special error for equal but invalid keys.
             }
             return Err(anyhow::Error::new(crypto::SseError::InvalidCustomerKey)); // To provide strict AWS S3 compatibility we return: access denied.
         }
 
-        if constantTimeEq(oldKey, newKey) && sealedKey.Algorithm == crypto::SealAlgorithm {
+        if constant_time_eq(old_key, new_key) && sealed_key.algorithm == crypto::SEAL_ALGORITHM {
             return Ok(()); // don't rotate on equal keys if seal algorithm is latest
         }
-        sealedKey = objectKey.Seal(newKey, sealedKey.IV, &crypto::SSEC.String(), bucket, object);
-        *metadata = crypto::SSEC.CreateMetadata(Some(std::mem::take(metadata)), &sealedKey);
+        sealed_key = object_key.seal(new_key, sealed_key.iv, &crypto::SSEC.string(), bucket, object);
+        *metadata = crypto::SSEC.create_metadata(Some(std::mem::take(metadata)), &sealed_key);
         return Ok(());
     } else {
         return Err(anyhow::Error::new(TamperError::ObjectTampered));
     }
 
-    if kindIs(targetKind, &crypto::S3) {
-        let genKey = cfg.kms
+    if kind_is(target_kind, &crypto::S3) {
+        let gen_key = cfg.kms
             .as_ref()
             .unwrap()
-            .GenerateKey(
+            .generate_key(
                 &mut kms::GenerateKeyRequest {
-                    Name: cfg.kms.as_ref().unwrap().DefaultKey.clone(),
-                    AssociatedData: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
+                    name: cfg.kms.as_ref().unwrap().default_key.clone(),
+                    associated_data: kms::Context::from([(bucket.to_string(), pathx::join(&[bucket, object]))]),
                     ..Default::default()
                 },
             )
             .await?;
-        metadata.remove(crypto::MetaSealedKeyKMS);
-        metadata.remove(crypto::MetaKeyID);
-        metadata.remove(crypto::MetaDataEncryptionKey);
-        metadata.remove(crypto::MetaContext);
-        let sealedKey = objectKey.Seal(&genKey.Plaintext, crypto::GenerateIV(None), &crypto::S3.String(), bucket, object);
-        *metadata = crypto::S3.CreateMetadata(Some(std::mem::take(metadata)), &genKey.KeyID, &genKey.Ciphertext, &sealedKey);
+        metadata.remove(crypto::META_SEALED_KEY_KMS);
+        metadata.remove(crypto::META_KEY_ID);
+        metadata.remove(crypto::META_DATA_ENCRYPTION_KEY);
+        metadata.remove(crypto::META_CONTEXT);
+        let sealed_key = object_key.seal(&gen_key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), bucket, object);
+        *metadata = crypto::S3.create_metadata(Some(std::mem::take(metadata)), &gen_key.key_id, &gen_key.ciphertext, &sealed_key);
         Ok(())
-    } else if kindIs(targetKind, &crypto::S3KMS) {
+    } else if kind_is(target_kind, &crypto::S3KMS) {
         // If the context does not contain the bucket key
         // we must add it for key generation. However,
         // the context must be stored exactly like the
         // client provided it. Therefore, we create a copy
         // of the client provided context and add the bucket
         // key, if not present.
-        let mut kmsCtx = kms::Context::default();
-        kmsCtx.extend(cryptoCtx.iter().map(|(k, v)| (k.clone(), v.clone())));
-        if !kmsCtx.contains_key(bucket) {
-            kmsCtx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
+        let mut kms_ctx = kms::Context::default();
+        kms_ctx.extend(crypto_ctx.iter().map(|(k, v)| (k.clone(), v.clone())));
+        if !kms_ctx.contains_key(bucket) {
+            kms_ctx.insert(bucket.to_string(), pathx::join(&[bucket, object]));
         }
-        let genKey = match cfg.kms
+        let gen_key = match cfg.kms
             .as_ref()
             .unwrap()
-            .GenerateKey(
+            .generate_key(
                 &mut kms::GenerateKeyRequest {
-                    Name: newKeyID.to_string(),
-                    AssociatedData: kmsCtx,
+                    name: new_key_id.to_string(),
+                    associated_data: kms_ctx,
                     ..Default::default()
                 },
             )
@@ -290,24 +290,24 @@ pub(crate) async fn rotateKeyWithTargetWith(cfg: &ConfigState, ctx: &Ctx, rot: K
         {
             Ok(g) => g,
             Err(err) => {
-                if s3lite_errkit::has(&err, &kes::ErrKeyNotFound) {
+                if s3lite_errkit::has(&err, &kes::ERR_KEY_NOT_FOUND) {
                     return Err(anyhow::Error::new(EncryptionError::KMSKeyNotFound));
                 }
                 return Err(err);
             }
         };
-        metadata.remove(crypto::MetaSealedKeyS3);
-        metadata.remove(crypto::MetaKeyID);
-        metadata.remove(crypto::MetaDataEncryptionKey);
-        metadata.remove(crypto::MetaContext);
-        let sealedKey = objectKey.Seal(&genKey.Plaintext, crypto::GenerateIV(None), &crypto::S3KMS.String(), bucket, object);
-        *metadata = crypto::S3KMS.CreateMetadata(Some(std::mem::take(metadata)), &genKey.KeyID, &genKey.Ciphertext, &sealedKey, &cryptoCtx);
+        metadata.remove(crypto::META_SEALED_KEY_S3);
+        metadata.remove(crypto::META_KEY_ID);
+        metadata.remove(crypto::META_DATA_ENCRYPTION_KEY);
+        metadata.remove(crypto::META_CONTEXT);
+        let sealed_key = object_key.seal(&gen_key.plaintext, crypto::generate_iv(None), &crypto::S3KMS.string(), bucket, object);
+        *metadata = crypto::S3KMS.create_metadata(Some(std::mem::take(metadata)), &gen_key.key_id, &gen_key.ciphertext, &sealed_key, &crypto_ctx);
         Ok(())
     } else {
         Err(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters))
     }
 }
-pub use s3lite_types::reloc::misc::kmsKeyIDFromMetadata;
+pub use s3lite_types::reloc::misc::kms_key_id_from_metadata;
 
 // EncryptionError - server-side encryption request and key failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]

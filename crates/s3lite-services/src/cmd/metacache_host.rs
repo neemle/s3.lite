@@ -33,7 +33,7 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     fn debug_log(&self) -> bool {
-        *serverDebugLog
+        *SERVER_DEBUG_LOG
     }
 
     fn object_layer_ready(&self) -> bool {
@@ -43,8 +43,8 @@ impl MetacacheHost for RootMetacacheHost {
     fn delete_all_support(&self) -> DeleteAllSupport {
         match self.app.infra.objects.clone() {
             None => DeleteAllSupport::NoObjectLayer,
-            Some(objAPI) => {
-                if objAPI.as_any().downcast_ref::<erasureServerPools>().is_some() {
+            Some(obj_api) => {
+                if obj_api.as_any().downcast_ref::<ErasureServerPools>().is_some() {
                     DeleteAllSupport::Supported
                 } else {
                     DeleteAllSupport::Unsupported
@@ -54,26 +54,26 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     async fn delete_all(&self, ctx: &Ctx, bucket: &str, prefix: &str) {
-        if let Some(objAPI) = self.app.infra.objects.clone()
-            && let Some(ez) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
-                ez.deleteAll(ctx, bucket, prefix).await;
+        if let Some(obj_api) = self.app.infra.objects.clone()
+            && let Some(ez) = obj_api.as_any().downcast_ref::<ErasureServerPools>() {
+                ez.delete_all(ctx, bucket, prefix).await;
             }
     }
 
     async fn bucket_listing_meta(&self, ctx: &Ctx, bucket: &str) -> BucketListingMeta {
-        let lc = self.app.ilm.lifecycle_sys.Get(bucket).await.ok().map(Arc::new);
-        let vc = self.app.buckets.bucket_versioning_sys.Get(bucket).await.ok();
+        let lc = self.app.ilm.lifecycle_sys.get_value(bucket).await.ok().map(Arc::new);
+        let vc = self.app.buckets.bucket_versioning_sys.get_value(bucket).await.ok();
 
         // Check if bucket is object locked.
-        let rcfg = self.app.buckets.bucket_object_lock_sys.Get(bucket).await.ok();
-        let replCfg = self.app.buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucket).await.ok().map(|r| (*r.0).clone());
-        let tgts = self.app.repl.bucket_target_sys.ListBucketTargets(ctx, bucket).ok();
+        let rcfg = self.app.buckets.bucket_object_lock_sys.get_value(bucket).await.ok();
+        let repl_cfg = self.app.buckets.bucket_metadata_sys.get_replication_config(ctx, bucket).await.ok().map(|r| (*r.0).clone());
+        let tgts = self.app.repl.bucket_target_sys.list_bucket_targets(ctx, bucket).ok();
         BucketListingMeta {
             lifecycle: lc,
             versioning: vc,
             retention: rcfg.unwrap_or_default(),
-            replication: replicationConfig {
-                Config: replCfg,
+            replication: ReplicationConfig {
+                config: repl_cfg,
                 remotes: tgts,
                 ..Default::default()
             },
@@ -81,17 +81,17 @@ impl MetacacheHost for RootMetacacheHost {
     }
 
     async fn bucket_versioning(&self, bucket: &str) -> Option<crate::internal::bucket::versioning::Versioning> {
-        self.app.buckets.bucket_versioning_sys.Get(bucket).await.ok()
+        self.app.buckets.bucket_versioning_sys.get_value(bucket).await.ok()
     }
 
-    fn trigger_expiry_and_repl(&self, ctx: &Ctx, o: &listPathOptions, entry: &mut metaCacheEntry) -> bool {
-        triggerExpiryAndRepl(self.app, ctx, o, entry)
+    fn trigger_expiry_and_repl(&self, ctx: &Ctx, o: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
+        trigger_expiry_and_repl(self.app, ctx, o, entry)
     }
 }
 
 /// The listing cache manager of `app`, built over the host that reads that state on first use (the composition root
 /// installs it while wiring; the object layer dependencies find it there).
-pub fn metacacheOf(app: &'static AppState) -> Arc<metacacheManager> {
+pub fn metacache_of(app: &'static AppState) -> Arc<MetacacheManager> {
     let mut slot = app.infra.metacache.write();
-    slot.get_or_insert_with(|| metacacheManager::new(Arc::new(RootMetacacheHost::of(app)))).clone()
+    slot.get_or_insert_with(|| MetacacheManager::new(Arc::new(RootMetacacheHost::of(app)))).clone()
 }

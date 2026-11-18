@@ -1,7 +1,6 @@
 //! Behaviour of the S2 compress stream that feeds compressed PUTs (`newS2CompressStream` / `newS2CompressReader`): the
 //! round trip through the S2 reader, the index of large inputs, the client that sends fewer bytes than announced, a
 //! failing source, and closing the stream before its end.
-#![allow(non_snake_case)]
 use s3lite_s2 as s2;
 use s3lite_services::cmd::*;
 use s3lite_types::cmd::IncompleteBody;
@@ -25,12 +24,12 @@ fn noise(n: usize) -> Vec<u8> {
 }
 
 async fn decompress(stream: Vec<u8>) -> Vec<u8> {
-    let mut r = s2::NewReader(Cursor::new(stream), Vec::new());
+    let mut r = s2::new_reader(Cursor::new(stream), Vec::new());
     s3lite_rt::io::read_all(&mut r).await.expect("a valid S2 stream")
 }
 
 async fn compress(data: &[u8], on: i64, encrypted: bool) -> (Vec<u8>, Vec<u8>) {
-    let mut s = newS2CompressStream(Box::new(Cursor::new(data.to_vec())), on, encrypted);
+    let mut s = new_s2_compress_stream(Box::new(Cursor::new(data.to_vec())), on, encrypted);
     let out = s3lite_rt::io::read_all(&mut s.reader).await.expect("compressed bytes");
     let idx = (s.index)();
     (out, idx)
@@ -58,7 +57,7 @@ async fn encrypted_streams_are_padded_and_still_round_trip() {
 async fn large_inputs_get_an_index_and_small_ones_do_not() {
     let (_, small) = compress(&text(1 << 20), -1, false).await;
     assert!(small.is_empty(), "no index below compMinIndexSize");
-    let big = text((compMinIndexSize as usize) + (1 << 20));
+    let big = text((COMP_MIN_INDEX_SIZE as usize) + (1 << 20));
     let (out, idx) = compress(&big, big.len() as i64, false).await;
     assert!(!idx.is_empty(), "an index above compMinIndexSize");
     assert_eq!(decompress(out).await.len(), big.len());
@@ -67,7 +66,7 @@ async fn large_inputs_get_an_index_and_small_ones_do_not() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn fewer_bytes_than_announced_fail_the_stream_with_incomplete_body() {
     let data = text(10_000);
-    let mut s = newS2CompressStream(Box::new(Cursor::new(data)), 20_000, false);
+    let mut s = new_s2_compress_stream(Box::new(Cursor::new(data)), 20_000, false);
     let mut sink = Vec::new();
     let err = s.reader.read_to_end(&mut sink).await.expect_err("the stream fails at its end");
     let err = anyhow::Error::from(err);
@@ -93,7 +92,7 @@ impl AsyncRead for Failing {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_failing_source_fails_the_stream_with_its_error() {
-    let mut s = newS2CompressStream(Box::new(Failing(Cursor::new(text(5_000)))), -1, false);
+    let mut s = new_s2_compress_stream(Box::new(Failing(Cursor::new(text(5_000)))), -1, false);
     let mut sink = Vec::new();
     let err = s.reader.read_to_end(&mut sink).await.expect_err("the source error arrives");
     assert!(err.to_string().contains("client went away"), "{err}");
@@ -102,12 +101,12 @@ async fn a_failing_source_fails_the_stream_with_its_error() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_blocking_read_closer_reads_everything_and_close_ends_an_open_stream() {
     let data = text(300_000);
-    let (rc, _idx) = newS2CompressReader(Box::new(Cursor::new(data.clone())), data.len() as i64, false);
+    let (rc, _idx) = new_s2_compress_reader(Box::new(Cursor::new(data.clone())), data.len() as i64, false);
     let out = tokio::task::spawn_blocking(move || {
         let mut out = Vec::new();
         let mut buf = vec![0u8; 8192];
         loop {
-            match rc.Read(&mut buf).unwrap() {
+            match rc.read_into(&mut buf).unwrap() {
                 0 => return out,
                 n => out.extend_from_slice(&buf[..n]),
             }
@@ -118,12 +117,12 @@ async fn the_blocking_read_closer_reads_everything_and_close_ends_an_open_stream
     assert_eq!(decompress(out).await, data);
 
     // an endless source: Close releases the compressor, the next read fails instead of hanging
-    let (rc, _) = newS2CompressReader(Box::new(tokio::io::repeat(7)), -1, false);
+    let (rc, _) = new_s2_compress_reader(Box::new(tokio::io::repeat(7)), -1, false);
     let res = tokio::task::spawn_blocking(move || {
         let mut buf = vec![0u8; 4096];
-        assert!(rc.Read(&mut buf).unwrap() > 0);
-        rc.Close().unwrap();
-        rc.Read(&mut buf)
+        assert!(rc.read_into(&mut buf).unwrap() > 0);
+        rc.close().unwrap();
+        rc.read_into(&mut buf)
     })
     .await
     .unwrap();

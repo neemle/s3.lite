@@ -10,39 +10,39 @@ use super::*;
 
 // Go: fmt.Errorf("...: %w", err). The message carries the cause, and the typed cause stays reachable for errors.As/Is
 // (isDataMovementSuperseded, isErrObjectNotFound, ...): `anyhow!("{}", err)` would flatten it to a string.
-fn wrapErr(msg: String, err: Error) -> Error {
+fn wrap_err(msg: String, err: Error) -> Error {
     err.context(msg)
 }
 
-impl erasureServerPools {
-    pub async fn saveRebalanceStats(&self, ctx: &Ctx, poolIdx: usize, opts: rebalSaveOpts) -> Result<()> {
-        let lock = self.serverPools[0].NewNSLock(self.sys().meta(), &[rebalMetaName]);
-        let lkCtx = match lock.GetLock(ctx, &self.deps.operation_timeout).await {
+impl ErasureServerPools {
+    pub async fn save_rebalance_stats(&self, ctx: &Ctx, pool_idx: usize, opts: RebalSaveOpts) -> Result<()> {
+        let lock = self.server_pools[0].new_ns_lock(self.sys().meta(), &[REBAL_META_NAME]);
+        let lk_ctx = match lock.get_lock(ctx, &self.deps.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
-                rebalanceLogIf(ctx, Some(&anyhow!("failed to acquire write lock on {}/{}: {}", self.sys().meta(), rebalMetaName, err)), &[]);
+                rebalance_log_if(ctx, Some(&anyhow!("failed to acquire write lock on {}/{}: {}", self.sys().meta(), REBAL_META_NAME, err)), &[]);
                 return Err(err);
             }
         };
         let res = async {
-            let ctx = &lkCtx.Context();
-            let noLockOpts = ObjectOptions { NoLock: true, ..Default::default() };
-            let mut r = rebalanceMeta::default();
-            let loadErr = r.loadWithOpts(ctx, self.serverPools[0].as_ref(), noLockOpts.clone()).await;
-            let mut notFound = false;
-            if let Err(err) = &loadErr {
+            let ctx = &lk_ctx.context();
+            let no_lock_opts = ObjectOptions { no_lock: true, ..Default::default() };
+            let mut r = RebalanceMeta::default();
+            let load_err = r.load_with_opts(ctx, self.server_pools[0].as_ref(), no_lock_opts.clone()).await;
+            let mut not_found = false;
+            if let Err(err) = &load_err {
                 if !s3lite_errkit::has(err, &ConfigError::NotFound) {
-                    return Err(loadErr.unwrap_err());
+                    return Err(load_err.unwrap_err());
                 }
-                notFound = true;
+                not_found = true;
             }
 
-            let _g = self.rebalMu.write().await;
+            let _g = self.rebal_mu.write().await;
 
             // if not found, we store the memory metadata back
             // when rebalance status changed, will notify all nodes update status to memory, we can treat the memory metadata is the latest status
-            if notFound {
-                match self.rebalMeta.read().as_ref() {
+            if not_found {
+                match self.rebal_meta.read().as_ref() {
                     None => {
                         // No rebalance has run, e.g. a rebalance stop without one.
                         return Err(anyhow::Error::new(PoolOpError::RebalanceNotStarted));
@@ -54,202 +54,202 @@ impl erasureServerPools {
             }
 
             match opts {
-                rebalSaveStoppedAt => {
-                    r.StoppedAt = Timestamp::now();
+                REBAL_SAVE_STOPPED_AT => {
+                    r.stopped_at = Timestamp::now();
                 }
-                rebalSaveStats => {
-                    if let Some(m) = self.rebalMeta.read().as_ref() {
-                        r.PoolStats[poolIdx] = m.PoolStats[poolIdx].clone();
+                REBAL_SAVE_STATS => {
+                    if let Some(m) = self.rebal_meta.read().as_ref() {
+                        r.pool_stats[pool_idx] = m.pool_stats[pool_idx].clone();
                     }
                 }
                 _ => {}
             }
-            *self.rebalMeta.write() = Some(r.clone());
+            *self.rebal_meta.write() = Some(r.clone());
 
-            r.saveWithOpts(ctx, self.serverPools[0].as_ref(), noLockOpts).await
+            r.save_with_opts(ctx, self.server_pools[0].as_ref(), no_lock_opts).await
         }.await;
-        lock.Unlock(lkCtx); // defer lock.Unlock(lkCtx)
+        lock.unlock_exclusive(lk_ctx); // defer lock.Unlock(lkCtx)
         res
     }
 }
 
-pub(crate) async fn auditLogRebalance(rt: &RuntimeState, ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
-    let mut errStr = String::new();
+pub(crate) async fn audit_log_rebalance(rt: &RuntimeState, ctx: &Ctx, api_name: &str, bucket: &str, object: &str, version_id: &str, err: Option<&Error>) {
+    let mut err_str = String::new();
     if let Some(err) = err {
-        errStr = err.to_string();
+        err_str = err.to_string();
     }
-    auditLogInternal(rt, ctx, AuditLogOptions {
-        Event: "rebalance".to_string(),
-        APIName: apiName.to_string(),
-        Bucket: bucket.to_string(),
-        Object: object.to_string(),
-        VersionID: versionID.to_string(),
-        Error: errStr,
+    audit_log_internal(rt, ctx, AuditLogOptions {
+        event: "rebalance".to_string(),
+        api_name: api_name.to_string(),
+        bucket: bucket.to_string(),
+        object: object.to_string(),
+        version_id: version_id.to_string(),
+        error: err_str,
         ..Default::default()
     });
 }
 
-impl erasureServerPools {
-    pub(crate) async fn rebalanceObject(&self, ctx: &Ctx, poolIdx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
-        let oi = gr.ObjInfo.clone();
+impl ErasureServerPools {
+    pub(crate) async fn rebalance_object(&self, ctx: &Ctx, pool_idx: usize, bucket: &str, gr: &mut GetObjectReader) -> Result<()> {
+        let oi = gr.obj_info.clone();
 
         let err: Result<()> = async {
-            let actualSize = oi.GetActualSize()?;
+            let actual_size = oi.get_actual_size()?;
 
-            if oi.isMultipart() {
+            if oi.is_multipart() {
                 // Completion repeats this check under the object write lock.
-                self.checkDataMovementCopies(ctx, bucket, &encodeDirObject(&oi.Name), ObjectOptions {
-                    VersionID: oi.VersionID.clone(), MTime: oi.ModTime, SrcPoolIdx: poolIdx as i32,
+                self.check_data_movement_copies(ctx, bucket, &encode_dir_object(&oi.name), ObjectOptions {
+                    version_id: oi.version_id.clone(), m_time: oi.mod_time, src_pool_idx: pool_idx as i32,
                     ..Default::default()
                 }).await?;
-                let res = match self.NewMultipartUpload(ctx, bucket, &oi.Name, ObjectOptions {
-                    VersionID: oi.VersionID.clone(),
-                    UserDefined: migrationObjectMetadata(&oi),
-                    NoAuditLog: true,
-                    DataMovement: true,
-                    SrcPoolIdx: poolIdx as i32,
+                let res = match self.new_multipart_upload(ctx, bucket, &oi.name, ObjectOptions {
+                    version_id: oi.version_id.clone(),
+                    user_defined: migration_object_metadata(&oi),
+                    no_audit_log: true,
+                    data_movement: true,
+                    src_pool_idx: pool_idx as i32,
                     ..Default::default()
                 }).await {
                     Ok(res) => res,
                     Err(err) => {
-                        return Err(wrapErr(format!("rebalanceObject: NewMultipartUpload() {err}"), err));
+                        return Err(wrap_err(format!("rebalanceObject: NewMultipartUpload() {err}"), err));
                     }
                 };
                 // defer z.AbortMultipartUpload(ctx, bucket, oi.Name, res.UploadID, ObjectOptions{NoAuditLog: true})
                 let inner: Result<()> = async {
-                    let mut parts: Vec<CompletePart> = vec![CompletePart::default(); oi.Parts.len()];
-                    for (i, part) in oi.Parts.iter().enumerate() {
-                        let hr = match hash::NewReader(ctx, Box::new(rebalanceSrcReader::new(gr, part.Size)), part.Size, "", "", part.ActualSize) {
+                    let mut parts: Vec<CompletePart> = vec![CompletePart::default(); oi.parts.len()];
+                    for (i, part) in oi.parts.iter().enumerate() {
+                        let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, part.size)), part.size, "", "", part.actual_size) {
                             Ok(hr) => Arc::new(hr),
                             Err(err) => {
                                 return Err(anyhow!("rebalanceObject: hash.NewReader() {err}"));
                             }
                         };
-                        let partIndex = part.Index.clone();
-                        let pi = match self.PutObjectPart(ctx, bucket, &oi.Name, &res.UploadID,
-                            part.Number as i32,
-                            &mut NewPutObjReader(hr),
+                        let part_index = part.index.clone();
+                        let pi = match self.put_object_part(ctx, bucket, &oi.name, &res.upload_id,
+                            part.number as i32,
+                            &mut new_put_obj_reader(hr),
                             ObjectOptions {
-                                PreserveETag: part.ETag.clone(), // Preserve original ETag to ensure same metadata.
-                                IndexCB: Some(Arc::new(move || {
-                                    partIndex.clone() // Preserve part Index to ensure decompression works.
+                                preserve_e_tag: part.e_tag.clone(), // Preserve original ETag to ensure same metadata.
+                                index_cb: Some(Arc::new(move || {
+                                    part_index.clone() // Preserve part Index to ensure decompression works.
                                 })),
-                                NoAuditLog: true,
+                                no_audit_log: true,
                                 ..Default::default()
                             }).await {
                             Ok(pi) => pi,
                             Err(err) => {
-                                return Err(wrapErr(format!("rebalanceObject: PutObjectPart() {err}"), err));
+                                return Err(wrap_err(format!("rebalanceObject: PutObjectPart() {err}"), err));
                             }
                         };
                         parts[i] = CompletePart {
-                            ETag: pi.ETag,
-                            PartNumber: pi.PartNumber,
+                            e_tag: pi.e_tag,
+                            part_number: pi.part_number,
                             ..Default::default()
                         };
                     }
-                    let r = self.CompleteMultipartUpload(ctx, bucket, &oi.Name, &res.UploadID, parts, ObjectOptions {
-                        VersionID: oi.VersionID.clone(),
-                        SrcPoolIdx: poolIdx as i32,
-                        DataMovement: true,
-                        MTime: oi.ModTime,
-                        NoAuditLog: true,
+                    let r = self.complete_multipart_upload(ctx, bucket, &oi.name, &res.upload_id, parts, ObjectOptions {
+                        version_id: oi.version_id.clone(),
+                        src_pool_idx: pool_idx as i32,
+                        data_movement: true,
+                        m_time: oi.mod_time,
+                        no_audit_log: true,
                         ..Default::default()
                     }).await;
                     match r {
-                        Err(err) => Err(wrapErr(format!("rebalanceObject: CompleteMultipartUpload() {err}"), err)),
+                        Err(err) => Err(wrap_err(format!("rebalanceObject: CompleteMultipartUpload() {err}"), err)),
                         Ok(_) => Ok(()),
                     }
                 }.await;
-                let _ = self.AbortMultipartUpload(ctx, bucket, &oi.Name, &res.UploadID, ObjectOptions { NoAuditLog: true, ..Default::default() }).await;
+                let _ = self.abort_multipart_upload(ctx, bucket, &oi.name, &res.upload_id, ObjectOptions { no_audit_log: true, ..Default::default() }).await;
                 return inner;
             }
 
-            let hr = match hash::NewReader(ctx, Box::new(rebalanceSrcReader::new(gr, -1)), oi.Size, "", "", actualSize) {
+            let hr = match hash::new_reader(ctx, Box::new(RebalanceSrcReader::new(gr, -1)), oi.size, "", "", actual_size) {
                 Ok(hr) => Arc::new(hr),
                 Err(err) => {
                     return Err(anyhow!("rebalanceObject: hash.NewReader() {err}"));
                 }
             };
 
-            let idx0 = oi.Parts[0].Index.clone();
-            let r = self.PutObject(ctx,
+            let idx0 = oi.parts[0].index.clone();
+            let r = self.put_object(ctx,
                 bucket,
-                &oi.Name,
-                &mut NewPutObjReader(hr),
+                &oi.name,
+                &mut new_put_obj_reader(hr),
                 ObjectOptions {
-                    SrcPoolIdx: poolIdx as i32,
-                    DataMovement: true,
-                    VersionID: oi.VersionID.clone(),
-                    MTime: oi.ModTime,
-                    UserDefined: migrationObjectMetadata(&oi),
-                    PreserveETag: oi.ETag.clone(), // Preserve original ETag to ensure same metadata.
-                    IndexCB: Some(Arc::new(move || {
+                    src_pool_idx: pool_idx as i32,
+                    data_movement: true,
+                    version_id: oi.version_id.clone(),
+                    m_time: oi.mod_time,
+                    user_defined: migration_object_metadata(&oi),
+                    preserve_e_tag: oi.e_tag.clone(), // Preserve original ETag to ensure same metadata.
+                    index_cb: Some(Arc::new(move || {
                         idx0.clone() // Preserve part Index to ensure decompression works.
                     })),
-                    NoAuditLog: true,
+                    no_audit_log: true,
                     ..Default::default()
                 }).await;
             match r {
-                Err(err) => Err(wrapErr(format!("rebalanceObject: PutObject() {err}"), err)),
+                Err(err) => Err(wrap_err(format!("rebalanceObject: PutObject() {err}"), err)),
                 Ok(_) => Ok(()),
             }
         }.await;
 
         // defer func() { gr.Close(); auditLogRebalance(...) }()
-        let _ = gr.Close(); // Go ignores the returned error
-        auditLogRebalance(&self.deps.rt, ctx, "RebalanceCopyData", &oi.Bucket, &oi.Name, &oi.VersionID, err.as_ref().err()).await;
+        let _ = gr.close(); // Go ignores the returned error
+        audit_log_rebalance(&self.deps.rt, ctx, "RebalanceCopyData", &oi.bucket, &oi.name, &oi.version_id, err.as_ref().err()).await;
         err
     }
 
-    pub fn StartRebalance(self: &Arc<Self>) {
+    pub fn start_rebalance(self: &Arc<Self>) {
         let z = self.clone();
         let ctx;
         {
             // z.rebalMu.Lock()
-            let guard = z.rebalMeta.read();
-            if guard.is_none() || !rebal_time_is_zero(&guard.as_ref().unwrap().StoppedAt) {
+            let guard = z.rebal_meta.read();
+            if guard.is_none() || !rebal_time_is_zero(&guard.as_ref().unwrap().stopped_at) {
                 // rebalance not running, nothing to do
                 return;
             }
-            ctx = Ctx::from(GlobalContext.to_token());
-            *z.rebalCancel.lock() = Some(ctx.clone()); // to be used when rebalance-stop is called
+            ctx = Ctx::from(GLOBAL_CONTEXT.to_token());
+            *z.rebal_cancel.lock() = Some(ctx.clone()); // to be used when rebalance-stop is called
         }
 
         let participants: Vec<bool>;
         {
             // z.rebalMu.RLock()
-            let guard = z.rebalMeta.read();
-            let mut p = vec![false; guard.as_ref().unwrap().PoolStats.len()];
-            for (i, ps) in guard.as_ref().unwrap().PoolStats.iter().enumerate() {
+            let guard = z.rebal_meta.read();
+            let mut p = vec![false; guard.as_ref().unwrap().pool_stats.len()];
+            for (i, ps) in guard.as_ref().unwrap().pool_stats.iter().enumerate() {
                 let ps = ps.as_ref().unwrap();
                 // skip pools which have completed rebalancing
-                if ps.Info.Status != rebalStarted {
+                if ps.info.status != REBAL_STARTED {
                     continue;
                 }
 
-                p[i] = ps.Participating;
+                p[i] = ps.participating;
             }
             participants = p;
         }
 
-        for (poolIdx, doRebalance) in participants.into_iter().enumerate() {
-            if !doRebalance {
+        for (pool_idx, do_rebalance) in participants.into_iter().enumerate() {
+            if !do_rebalance {
                 continue;
             }
             // nothing to do if this node is not pool's first node (i.e pool's rebalance 'leader').
-            if !self.deps.rt.endpoints.read()[poolIdx].Endpoints[0].IsLocal {
+            if !self.deps.rt.endpoints.read()[pool_idx].endpoints[0].is_local {
                 continue;
             }
 
-            spawnRebalancePool(z.clone(), ctx.clone(), poolIdx);
+            spawn_rebalance_pool(z.clone(), ctx.clone(), pool_idx);
         }
     }
 
     // StopRebalance signals the rebalance goroutine running on this node (if any)
     // to stop, using the context.CancelFunc(s) saved at the time ofStartRebalance.
-    pub fn StopRebalance(&self) -> Result<()> {
-        let guard = self.rebalMeta.write();
+    pub fn stop_rebalance(&self) -> Result<()> {
+        let guard = self.rebal_meta.write();
 
         let r = guard.as_ref();
         if r.is_none() {
@@ -257,8 +257,8 @@ impl erasureServerPools {
             return Ok(());
         }
 
-        let mut cancelSlot = self.rebalCancel.lock();
-        if let Some(cancel) = cancelSlot.take() {
+        let mut cancel_slot = self.rebal_cancel.lock();
+        if let Some(cancel) = cancel_slot.take() {
             cancel.cancel();
         }
         Ok(())
@@ -267,48 +267,48 @@ impl erasureServerPools {
 
 // for rebalance trace support
 #[derive(Default)]
-pub struct rebalanceMetrics {}
+pub struct RebalanceMetrics {}
 
 
 // go:generate stringer -type=rebalanceMetric -trimprefix=rebalanceMetric $GOFILE
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct rebalanceMetric(pub u8);
+pub(crate) struct RebalanceMetric(pub u8);
 
-pub(crate) const rebalanceMetricRebalanceBuckets: rebalanceMetric = rebalanceMetric(0);
-pub(crate) const rebalanceMetricRebalanceBucket: rebalanceMetric = rebalanceMetric(1);
-pub(crate) const rebalanceMetricRebalanceObject: rebalanceMetric = rebalanceMetric(2);
-pub(crate) const rebalanceMetricRebalanceRemoveObject: rebalanceMetric = rebalanceMetric(3);
-pub(crate) const rebalanceMetricSaveMetadata: rebalanceMetric = rebalanceMetric(4);
+pub(crate) const REBALANCE_METRIC_REBALANCE_BUCKETS: RebalanceMetric = RebalanceMetric(0);
+pub(crate) const REBALANCE_METRIC_REBALANCE_BUCKET: RebalanceMetric = RebalanceMetric(1);
+pub(crate) const REBALANCE_METRIC_REBALANCE_OBJECT: RebalanceMetric = RebalanceMetric(2);
+pub(crate) const REBALANCE_METRIC_REBALANCE_REMOVE_OBJECT: RebalanceMetric = RebalanceMetric(3);
+pub(crate) const REBALANCE_METRIC_SAVE_METADATA: RebalanceMetric = RebalanceMetric(4);
 
 pub use s3lite_types::reloc::erasure::DataMovementError;
 
-pub(crate) fn rebalanceTrace(rt: &RuntimeState, r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> admin_types::TraceInfo {
-    let mut errStr = String::new();
+pub(crate) fn rebalance_trace(rt: &RuntimeState, r: RebalanceMetric, pool_idx: usize, start_time: Timestamp, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> admin_types::TraceInfo {
+    let mut err_str = String::new();
     if let Some(err) = err {
-        errStr = err.to_string();
+        err_str = err.to_string();
     }
     admin_types::TraceInfo {
-        TraceType: admin_types::TraceRebalance,
-        Time: startTime,
-        NodeName: rt.local_node_name.read().clone(),
-        FuncName: format!("rebalance.{} (pool-id={})", r.String(), poolIdx),
-        Duration: duration,
-        Path: path.to_string(),
-        Error: errStr,
-        Bytes: sz,
+        trace_type: admin_types::TRACE_REBALANCE,
+        time: start_time,
+        node_name: rt.local_node_name.read().clone(),
+        func_name: format!("rebalance.{} (pool-id={})", r.string(), pool_idx),
+        duration: duration,
+        path: path.to_string(),
+        error: err_str,
+        bytes: sz,
         ..Default::default()
     }
 }
 
-impl rebalanceMetrics {
-    pub(crate) fn log(&self, deps: &ObjectLayerDeps, r: rebalanceMetric, poolIdx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
-        let startTime = Timestamp::now();
+impl RebalanceMetrics {
+    pub(crate) fn log(&self, deps: &ObjectLayerDeps, r: RebalanceMetric, pool_idx: usize, paths: &[String]) -> Box<dyn Fn(i64, Option<&Error>) + Send + Sync> {
+        let start_time = Timestamp::now();
         let paths: Vec<String> = paths.to_vec();
         let (rt, tele) = (deps.rt, deps.tele);
         Box::new(move |sz: i64, err: Option<&Error>| {
-            let duration = (Timestamp::now() - startTime).to_std().unwrap_or_default();
-            if tele.trace.NumSubscribers(admin_types::TraceRebalance) > 0 {
-                tele.trace.Publish(rebalanceTrace(rt, r, poolIdx, startTime, duration, err, &paths.join(" "), sz));
+            let duration = (Timestamp::now() - start_time).to_std().unwrap_or_default();
+            if tele.trace.num_subscribers(admin_types::TRACE_REBALANCE) > 0 {
+                tele.trace.publish(rebalance_trace(rt, r, pool_idx, start_time, duration, err, &paths.join(" "), sz));
             }
         })
     }
@@ -318,20 +318,20 @@ impl rebalanceMetrics {
 // reader hash::NewReader reads from. `left` limits the bytes read (Go: io.LimitReader(gr, n)); a negative
 // value reads to the end. The caller keeps the GetObjectReader (and closes it) and uses the hash reader
 // only while it is alive, as in Go where both share the pointer.
-pub(crate) struct rebalanceSrcReader {
+pub(crate) struct RebalanceSrcReader {
     gr: *mut GetObjectReader,
     left: i64,
 }
 
-unsafe impl Send for rebalanceSrcReader {}
+unsafe impl Send for RebalanceSrcReader {}
 
-impl rebalanceSrcReader {
-    pub fn new(gr: &mut GetObjectReader, limit: i64) -> rebalanceSrcReader {
-        rebalanceSrcReader { gr: gr as *mut GetObjectReader, left: limit }
+impl RebalanceSrcReader {
+    pub fn new(gr: &mut GetObjectReader, limit: i64) -> RebalanceSrcReader {
+        RebalanceSrcReader { gr: gr as *mut GetObjectReader, left: limit }
     }
 }
 
-impl std::io::Read for rebalanceSrcReader {
+impl std::io::Read for RebalanceSrcReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let mut n = buf.len();
         if self.left >= 0 {
@@ -349,15 +349,15 @@ impl std::io::Read for rebalanceSrcReader {
     }
 }
 
-impl hash::AnyReader for rebalanceSrcReader {}
+impl hash::AnyReader for RebalanceSrcReader {}
 
 /// Rebalances one pool, supervised: a panic restarts it (the rebalance state is read again from the saved meta).
-fn spawnRebalancePool(z: Arc<erasureServerPools>, ctx: Ctx, poolIdx: usize) {
+fn spawn_rebalance_pool(z: Arc<ErasureServerPools>, ctx: Ctx, pool_idx: usize) {
     spawn_supervised("rebalance pool", ctx.to_token(), move || {
         let (z, ctx) = (z.clone(), ctx.clone());
         async move {
-            let stopfn = rebalanceMetrics {}.log(&z.deps, rebalanceMetricRebalanceBuckets, poolIdx, &[]);
-            let err = z.rebalanceBuckets(&ctx, poolIdx).await;
+            let stopfn = RebalanceMetrics {}.log(&z.deps, REBALANCE_METRIC_REBALANCE_BUCKETS, pool_idx, &[]);
+            let err = z.rebalance_buckets(&ctx, pool_idx).await;
             stopfn(0, err.as_ref().err());
         }
     });

@@ -19,8 +19,8 @@ fn refreshes(ls: &[Arc<MemLocker>]) -> Vec<usize> {
 
 async fn grab(ls: &[Arc<MemLocker>], uid: &str) {
     for l in ls {
-        let args = LockArgs { UID: uid.to_string(), Resources: vec!["r".to_string()], ..Default::default() };
-        assert!(l.Lock(token(), args).await.unwrap());
+        let args = LockArgs { uid: uid.to_string(), resources: vec!["r".to_string()], ..Default::default() };
+        assert!(l.lock_exclusive(token(), args).await.unwrap());
     }
 }
 
@@ -29,15 +29,15 @@ async fn refresh_keeps_a_lock_alive_beyond_the_locker_ttl() {
     let ls = lockers_ttl(3, Duration::from_secs(25));
     let ds = dsync_of(&ls);
     let a = mutex(&ds, &["r"]);
-    assert!(a.GetLock(token(), None, "a", "s", within(300)).await);
+    assert!(a.get_lock(token(), None, "a", "s", within(300)).await);
     advance(100).await;
     assert!(refreshes(&ls).iter().all(|n| *n >= 9), "refreshed every 10 s: {:?}", refreshes(&ls));
     assert_eq!(ls[0].holder_uids("r"), vec!["a".to_string()], "the entry outlived its ttl through refreshes");
     let b = mutex(&ds, &["r"]);
-    assert!(!b.GetLock(token(), None, "b", "s", within(300)).await, "still held by a");
-    a.Unlock(token());
+    assert!(!b.get_lock(token(), None, "b", "s", within(300)).await, "still held by a");
+    a.unlock_exclusive(token());
     settle().await;
-    assert!(b.GetLock(token(), None, "b", "s", within(300)).await, "free after the unlock");
+    assert!(b.get_lock(token(), None, "b", "s", within(300)).await, "free after the unlock");
 }
 
 #[tokio::test(start_paused = true)]
@@ -45,7 +45,7 @@ async fn losing_the_quorum_force_unlocks_everywhere_and_calls_back_once() {
     let ls = lockers(3);
     let a = mutex(&dsync_of(&ls), &["r"]);
     let (lost, cb) = counter();
-    assert!(a.GetLock(token(), cb, "a", "s", within(300)).await);
+    assert!(a.get_lock(token(), cb, "a", "s", within(300)).await);
     ls[0].forget("a");
     ls[1].forget("a");
     advance(11).await;
@@ -62,7 +62,7 @@ async fn losing_a_minority_keeps_the_lock() {
     let ls = lockers(3);
     let a = mutex(&dsync_of(&ls), &["r"]);
     let (lost, cb) = counter();
-    assert!(a.GetLock(token(), cb, "a", "s", within(300)).await);
+    assert!(a.get_lock(token(), cb, "a", "s", within(300)).await);
     ls[0].forget("a");
     advance(45).await;
     assert_eq!(lost.load(Ordering::SeqCst), 0, "two of three still know the lock: quorum holds");
@@ -75,7 +75,7 @@ async fn unreachable_lockers_are_not_counted_as_lost() {
     let ls = lockers(3);
     let a = mutex(&dsync_of(&ls), &["r"]);
     let (lost, cb) = counter();
-    assert!(a.GetLock(token(), cb, "a", "s", within(300)).await);
+    assert!(a.get_lock(token(), cb, "a", "s", within(300)).await);
     ls[0].fail("Refresh");
     ls[1].fail("Refresh");
     advance(45).await;
@@ -87,8 +87,8 @@ async fn unreachable_lockers_are_not_counted_as_lost() {
 async fn unlock_stops_the_refresh_loop() {
     let ls = lockers(3);
     let a = mutex(&dsync_of(&ls), &["r"]);
-    assert!(a.GetLock(token(), None, "a", "s", within(300)).await);
-    a.Unlock(token());
+    assert!(a.get_lock(token(), None, "a", "s", within(300)).await);
+    a.unlock_exclusive(token());
     advance(60).await;
     assert_eq!(refreshes(&ls), vec![0, 0, 0]);
 }
@@ -98,13 +98,13 @@ async fn unlock_during_a_refresh_ends_the_loop_without_a_loss_report() {
     let ls = lockers(3);
     let a = mutex(&dsync_of(&ls), &["r"]);
     let (lost, cb) = counter();
-    assert!(a.GetLock(token(), cb, "a", "s", within(300)).await);
+    assert!(a.get_lock(token(), cb, "a", "s", within(300)).await);
     ls.iter().for_each(|l| {
         l.set_delay(Duration::from_secs(3));
         l.ignore_cancel(); // the calls are on the wire: only the caller side sees the cancel
     });
     advance(11).await; // the refresh started at 10 s is still waiting for the slow lockers
-    a.Unlock(token());
+    a.unlock_exclusive(token());
     advance(60).await;
     assert_eq!(lost.load(Ordering::SeqCst), 0);
     assert!(ls.iter().all(|l| l.calls("ForceUnlock") == 0), "a cancelled refresh is not a lost lock");
@@ -116,12 +116,12 @@ async fn refresh_lock_reports_whether_a_quorum_still_knows_the_lock() {
     let ls = lockers(3);
     grab(&ls, "u").await;
     let ds = dsync_of(&ls);
-    assert!(!refreshLock(&token(), &ds, "u", "s", 2).await.unwrap(), "all three know it");
+    assert!(!refresh_lock(&token(), &ds, "u", "s", 2).await.unwrap(), "all three know it");
     ls[0].forget("u");
-    assert!(!refreshLock(&token(), &ds, "u", "s", 2).await.unwrap(), "two of three still do");
+    assert!(!refresh_lock(&token(), &ds, "u", "s", 2).await.unwrap(), "two of three still do");
     ls[1].forget("u");
-    assert!(refreshLock(&token(), &ds, "u", "s", 2).await.unwrap(), "only one does: no quorum");
-    assert!(refreshLock(&token(), &ds, "other", "s", 2).await.unwrap(), "an unknown uid is not found anywhere");
+    assert!(refresh_lock(&token(), &ds, "u", "s", 2).await.unwrap(), "only one does: no quorum");
+    assert!(refresh_lock(&token(), &ds, "other", "s", 2).await.unwrap(), "an unknown uid is not found anywhere");
 }
 
 #[tokio::test(start_paused = true)]
@@ -131,8 +131,8 @@ async fn refresh_lock_treats_missing_and_failing_lockers_as_offline() {
     let mut s = slots(&ls);
     s[0] = None;
     ls[1].fail("Refresh");
-    let ds = dsync_slots(s, DefaultTimeouts);
-    assert!(!refreshLock(&token(), &ds, "u", "s", 2).await.unwrap(), "offline is neither refreshed nor lost");
+    let ds = dsync_slots(s, DEFAULT_TIMEOUTS);
+    assert!(!refresh_lock(&token(), &ds, "u", "s", 2).await.unwrap(), "offline is neither refreshed nor lost");
     assert_eq!(ls[1].calls("Refresh"), 1);
 }
 
@@ -143,7 +143,7 @@ async fn refresh_calls_are_cut_by_the_refresh_timeout() {
     ls.iter().for_each(|l| l.set_delay(Duration::from_mins(1)));
     let ds = dsync_of(&ls);
     let started = tokio::time::Instant::now();
-    let r = refreshLock(&token(), &ds, "u", "s", 2).await;
+    let r = refresh_lock(&token(), &ds, "u", "s", 2).await;
     assert!(!r.unwrap(), "timed out calls are offline, not lost");
     assert!(started.elapsed() < Duration::from_secs(10), "bounded by RefreshCall (5 s), took {:?}", started.elapsed());
 }
@@ -154,7 +154,7 @@ async fn refresh_lock_with_a_cancelled_caller_fails_with_context_canceled() {
     grab(&ls, "u").await;
     let ctx = token();
     ctx.cancel();
-    let err = refreshLock(&ctx, &dsync_of(&ls), "u", "s", 2).await.unwrap_err();
+    let err = refresh_lock(&ctx, &dsync_of(&ls), "u", "s", 2).await.unwrap_err();
     assert!(err.to_string().contains("context canceled"), "{err}");
 }
 
@@ -172,7 +172,7 @@ async fn refresh_lock_returns_promptly_when_the_caller_cancels_midway() {
     });
     let started = tokio::time::Instant::now();
     // The cancel also aborts the locker calls, so either the cancellation or their "offline" answers win the race.
-    let r = refreshLock(&ctx, &ds, "u", "s", 2).await;
+    let r = refresh_lock(&ctx, &ds, "u", "s", 2).await;
     assert!(r.is_err() || !r.unwrap(), "a cancelled refresh never reports a lost lock");
     assert!(started.elapsed() < Duration::from_secs(3), "returned at the cancel, not at the 5 s call timeout");
 }
@@ -184,9 +184,9 @@ async fn force_unlock_removes_the_uid_from_every_reachable_locker() {
     let mut s = slots(&ls);
     s[2] = None;
     ls[1].fail("ForceUnlock");
-    forceUnlock(&token(), &dsync_slots(s, DefaultTimeouts), "u").await;
+    force_unlock(&token(), &dsync_slots(s, DEFAULT_TIMEOUTS), "u").await;
     assert_eq!(ls[0].holders("r"), 0, "reachable locker cleaned");
     assert_eq!(ls[1].holders("r"), 1, "a failing locker keeps its entry (it expires on its own)");
     assert_eq!(ls[2].calls("ForceUnlock"), 0, "a missing locker is skipped");
-    assert_eq!(ls[0].last_args("ForceUnlock").unwrap().UID, "u");
+    assert_eq!(ls[0].last_args("ForceUnlock").unwrap().uid, "u");
 }

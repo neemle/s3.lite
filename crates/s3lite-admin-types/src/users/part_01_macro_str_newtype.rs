@@ -28,7 +28,7 @@ macro_rules! str_newtype {
             pub fn as_str(&self) -> &str {
                 &*self.0
             }
-            pub fn String(&self) -> String {
+            pub fn string(&self) -> String {
                 self.0.to_string()
             }
             pub fn is_empty(&self) -> bool {
@@ -121,8 +121,8 @@ str_newtype!(
     AccountStatus
 );
 
-pub const AccountEnabled: AccountStatus = AccountStatus::from_static("enabled");
-pub const AccountDisabled: AccountStatus = AccountStatus::from_static("disabled");
+pub const ACCOUNT_ENABLED: AccountStatus = AccountStatus::from_static("enabled");
+pub const ACCOUNT_DISABLED: AccountStatus = AccountStatus::from_static("disabled");
 
 // ---------------------------------------------------------------------------------------------
 // UserInfo / AddOrUpdateUserReq
@@ -133,11 +133,11 @@ pub const AccountDisabled: AccountStatus = AccountStatus::from_static("disabled"
 #[serde(default)]
 pub struct UserAuthInfo {
     #[serde(rename = "type")]
-    pub Type: String,
+    pub type_: String,
     #[serde(rename = "authServer", skip_serializing_if = "String::is_empty")]
-    pub AuthServer: String,
+    pub auth_server: String,
     #[serde(rename = "authServerUserID", skip_serializing_if = "String::is_empty")]
-    pub AuthServerUserID: String,
+    pub auth_server_user_id: String,
 }
 
 /// UserInfo carries information about long term users.
@@ -145,17 +145,17 @@ pub struct UserAuthInfo {
 #[serde(default)]
 pub struct UserInfo {
     #[serde(rename = "userAuthInfo", skip_serializing_if = "Option::is_none")]
-    pub AuthInfo: Option<UserAuthInfo>,
+    pub auth_info: Option<UserAuthInfo>,
     #[serde(rename = "secretKey", skip_serializing_if = "String::is_empty")]
-    pub SecretKey: String,
+    pub secret_key: String,
     #[serde(rename = "policyName", skip_serializing_if = "String::is_empty")]
-    pub PolicyName: String,
+    pub policy_name: String,
     #[serde(rename = "status")]
-    pub Status: AccountStatus,
+    pub status: AccountStatus,
     #[serde(rename = "memberOf", skip_serializing_if = "Vec::is_empty")]
-    pub MemberOf: Vec<String>,
+    pub member_of: Vec<String>,
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 // Go nil slices marshal as `null` (an allocated empty slice as `[]`); the Rust values cannot tell them apart, so the
@@ -188,11 +188,11 @@ pub(crate) fn ser_go_time<S: serde::Serializer>(t: &Timestamp, s: S) -> std::res
 #[serde(default)]
 pub struct AddOrUpdateUserReq {
     #[serde(rename = "secretKey", skip_serializing_if = "String::is_empty")]
-    pub SecretKey: String,
+    pub secret_key: String,
     #[serde(rename = "policy", skip_serializing_if = "String::is_empty")]
-    pub Policy: String,
+    pub policy: String,
     #[serde(rename = "status")]
-    pub Status: AccountStatus,
+    pub status: AccountStatus,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -204,21 +204,21 @@ str_newtype!(
     GroupStatus
 );
 
-pub const GroupEnabled: GroupStatus = GroupStatus::from_static("enabled");
-pub const GroupDisabled: GroupStatus = GroupStatus::from_static("disabled");
+pub const GROUP_ENABLED: GroupStatus = GroupStatus::from_static("enabled");
+pub const GROUP_DISABLED: GroupStatus = GroupStatus::from_static("disabled");
 
 /// GroupAddRemove is type for adding/removing members to/from a group.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GroupAddRemove {
     #[serde(rename = "group")]
-    pub Group: String,
+    pub group: String,
     #[serde(rename = "members")]
-    pub Members: Vec<String>,
+    pub members: Vec<String>,
     #[serde(rename = "groupStatus")]
-    pub Status: GroupStatus,
+    pub status: GroupStatus,
     #[serde(rename = "isRemove")]
-    pub IsRemove: bool,
+    pub is_remove: bool,
 }
 
 /// GroupDesc is a type that holds group info along with the policy attached to it.
@@ -226,15 +226,15 @@ pub struct GroupAddRemove {
 #[serde(default)]
 pub struct GroupDesc {
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "status")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "members")]
-    pub Members: Vec<String>,
+    pub members: Vec<String>,
     #[serde(rename = "policy")]
-    pub Policy: String,
+    pub policy: String,
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -246,24 +246,24 @@ pub struct GroupDesc {
 #[serde(default)]
 pub struct Credentials {
     #[serde(rename = "accessKey", skip_serializing_if = "String::is_empty")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "secretKey", skip_serializing_if = "String::is_empty")]
-    pub SecretKey: String,
+    pub secret_key: String,
     #[serde(rename = "sessionToken", skip_serializing_if = "String::is_empty")]
-    pub SessionToken: String,
+    pub session_token: String,
     // The unix epoch is a real value (the "never expires" sentinel of the server, `timeSentinel`) and is sent as is; only
     // a Credentials that was never filled in carries Go's zero time (year 1).
     #[serde(rename = "expiration")]
-    pub Expiration: Timestamp,
+    pub expiration: Timestamp,
 }
 
 impl Default for Credentials {
     fn default() -> Self {
         Credentials {
-            AccessKey: String::new(),
-            SecretKey: String::new(),
-            SessionToken: String::new(),
-            Expiration: Timestamp(chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap().and_utc()),
+            access_key: String::new(),
+            secret_key: String::new(),
+            session_token: String::new(),
+            expiration: Timestamp(chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap().and_utc()),
         }
     }
 }
@@ -277,32 +277,32 @@ impl Default for Credentials {
 #[serde(default)]
 pub struct AddServiceAccountReq {
     #[serde(rename = "policy", with = "admin_rawjson", skip_serializing_if = "Vec::is_empty")]
-    pub Policy: Vec<u8>, // json.RawMessage
+    pub policy: Vec<u8>, // json.RawMessage
     #[serde(rename = "targetUser", skip_serializing_if = "String::is_empty")]
-    pub TargetUser: String,
+    pub target_user: String,
     #[serde(rename = "accessKey")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "secretKey")]
-    pub SecretKey: String,
+    pub secret_key: String,
     // Deprecated: use description instead.
     #[serde(rename = "comment", skip_serializing_if = "String::is_empty")]
-    pub Comment: String,
+    pub comment: String,
     #[serde(rename = "description", skip_serializing_if = "String::is_empty")]
-    pub Description: String,
+    pub description: String,
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<Timestamp>,
+    pub expiration: Option<Timestamp>,
 }
 
 impl AddServiceAccountReq {
     /// Validate validates the request fields.
     // TODO(port): exact madmin-go validation rules (name/description limits) reconstructed from memory.
-    pub fn Validate(&self) -> Result<()> {
-        if self.Name.chars().count() > 32 {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.name.chars().count() > 32 {
             bail!("name must be at most 32 characters");
         }
-        let desc = if self.Description.is_empty() { &self.Comment } else { &self.Description };
+        let desc = if self.description.is_empty() { &self.comment } else { &self.description };
         if desc.chars().count() > 256 {
             bail!("description must be at most 256 characters");
         }
@@ -315,7 +315,7 @@ impl AddServiceAccountReq {
 #[serde(default)]
 pub struct AddServiceAccountResp {
     #[serde(rename = "credentials")]
-    pub Credentials: Credentials,
+    pub credentials: Credentials,
 }
 
 /// ServiceAccountInfo represents the response of listing service accounts / sts keys.
@@ -323,19 +323,19 @@ pub struct AddServiceAccountResp {
 #[serde(default)]
 pub struct ServiceAccountInfo {
     #[serde(rename = "parentUser")]
-    pub ParentUser: String,
+    pub parent_user: String,
     #[serde(rename = "accountStatus")]
-    pub AccountStatus: String,
+    pub account_status: String,
     #[serde(rename = "impliedPolicy")]
-    pub ImpliedPolicy: bool,
+    pub implied_policy: bool,
     #[serde(rename = "accessKey")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "description", skip_serializing_if = "String::is_empty")]
-    pub Description: String,
+    pub description: String,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<Timestamp>,
+    pub expiration: Option<Timestamp>,
 }
 
 /// ListServiceAccountsResp is the response body of the list service accounts call
@@ -343,7 +343,7 @@ pub struct ServiceAccountInfo {
 #[serde(default)]
 pub struct ListServiceAccountsResp {
     #[serde(rename = "accounts", serialize_with = "ser_vec_nil", deserialize_with = "de_vec_nil")]
-    pub Accounts: Vec<ServiceAccountInfo>,
+    pub accounts: Vec<ServiceAccountInfo>,
 }
 
 /// UpdateServiceAccountReq is the request options of the edit service account admin call
@@ -351,30 +351,30 @@ pub struct ListServiceAccountsResp {
 #[serde(default)]
 pub struct UpdateServiceAccountReq {
     #[serde(rename = "newPolicy", with = "admin_rawjson", skip_serializing_if = "Vec::is_empty")]
-    pub NewPolicy: Vec<u8>, // json.RawMessage
+    pub new_policy: Vec<u8>, // json.RawMessage
     #[serde(rename = "newSecretKey", skip_serializing_if = "String::is_empty")]
-    pub NewSecretKey: String,
+    pub new_secret_key: String,
     #[serde(rename = "newStatus", skip_serializing_if = "String::is_empty")]
-    pub NewStatus: String,
+    pub new_status: String,
     #[serde(rename = "newName", skip_serializing_if = "String::is_empty")]
-    pub NewName: String,
+    pub new_name: String,
     #[serde(rename = "newDescription", skip_serializing_if = "String::is_empty")]
-    pub NewDescription: String,
+    pub new_description: String,
     #[serde(rename = "newExpiration", skip_serializing_if = "Option::is_none")]
-    pub NewExpiration: Option<Timestamp>,
+    pub new_expiration: Option<Timestamp>,
 }
 
 impl UpdateServiceAccountReq {
     /// Validate validates the request fields.
     // TODO(port): exact madmin-go validation rules reconstructed from memory.
-    pub fn Validate(&self) -> Result<()> {
-        if self.NewStatus != "" && !["on", "off", "enabled", "disabled"].contains(&self.NewStatus.as_str()) {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.new_status != "" && !["on", "off", "enabled", "disabled"].contains(&self.new_status.as_str()) {
             bail!("status must be either on or off");
         }
-        if self.NewName.chars().count() > 32 {
+        if self.new_name.chars().count() > 32 {
             bail!("name must be at most 32 characters");
         }
-        if self.NewDescription.chars().count() > 256 {
+        if self.new_description.chars().count() > 256 {
             bail!("description must be at most 256 characters");
         }
         Ok(())
@@ -386,19 +386,19 @@ impl UpdateServiceAccountReq {
 #[serde(default)]
 pub struct InfoServiceAccountResp {
     #[serde(rename = "parentUser")]
-    pub ParentUser: String,
+    pub parent_user: String,
     #[serde(rename = "accountStatus")]
-    pub AccountStatus: String,
+    pub account_status: String,
     #[serde(rename = "impliedPolicy")]
-    pub ImpliedPolicy: bool,
+    pub implied_policy: bool,
     #[serde(rename = "policy")]
-    pub Policy: String,
+    pub policy: String,
     #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "description", skip_serializing_if = "String::is_empty")]
-    pub Description: String,
+    pub description: String,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<Timestamp>,
+    pub expiration: Option<Timestamp>,
 }
 
 /// TemporaryAccountInfoResp is the response body of the info temporary call
@@ -414,13 +414,13 @@ pub type TemporaryAccountInfoResp = InfoServiceAccountResp;
 #[serde(default)]
 pub struct OpenIDSpecificAccessKeyInfo {
     #[serde(rename = "configName")]
-    pub ConfigName: String,
+    pub config_name: String,
     #[serde(rename = "userID")]
-    pub UserID: String,
+    pub user_id: String,
     #[serde(rename = "userIDClaim")]
-    pub UserIDClaim: String,
+    pub user_id_claim: String,
     #[serde(rename = "displayName", skip_serializing_if = "String::is_empty")]
-    pub DisplayName: String,
+    pub display_name: String,
     #[serde(rename = "displayNameClaim", skip_serializing_if = "String::is_empty")]
-    pub DisplayNameClaim: String,
+    pub display_name_claim: String,
 }

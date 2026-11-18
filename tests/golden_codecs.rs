@@ -13,11 +13,11 @@ macro_rules! roundtrip_default {
         $(
             {
                 let v = <$t>::default();
-                let b = v.MarshalMsg(Vec::new()).unwrap_or_else(|e| panic!("{} marshal: {:#}", stringify!($t), e));
+                let b = v.marshal_msg(Vec::new()).unwrap_or_else(|e| panic!("{} marshal: {:#}", stringify!($t), e));
                 let mut w = <$t>::default();
-                let rest = w.UnmarshalMsg(&b).unwrap_or_else(|e| panic!("{} unmarshal: {:#}", stringify!($t), e));
+                let rest = w.unmarshal_msg(&b).unwrap_or_else(|e| panic!("{} unmarshal: {:#}", stringify!($t), e));
                 assert!(rest.is_empty(), "{}: {} trailing bytes", stringify!($t), rest.len());
-                let b2 = w.MarshalMsg(Vec::new()).unwrap();
+                let b2 = w.marshal_msg(Vec::new()).unwrap();
                 assert_eq!(b, b2, "{}: default value re-encode", stringify!($t));
                 n += 1;
             }
@@ -29,18 +29,18 @@ macro_rules! roundtrip_default {
 #[test]
 fn generated_codecs_roundtrip_default_values() {
     let n = roundtrip_default!(
-        healingTracker, batchJobSubmitter, BatchJobExpire, BatchJobExpireFilter, BatchJobExpirePurge, BatchJobRequest,
-        batchJobInfo, BatchJobKV, BatchJobNotification, BatchJobRetry, BatchJobSizeFilter, BatchJobSnowball,
+        HealingTracker, BatchJobSubmitter, BatchJobExpire, BatchJobExpireFilter, BatchJobExpirePurge, BatchJobRequest,
+        BatchJobInfo, BatchJobKV, BatchJobNotification, BatchJobRetry, BatchJobSizeFilter, BatchJobSnowball,
         BatchJobReplicateCredentials, BatchJobReplicateFlags, BatchJobReplicateSource, BatchJobReplicateTarget,
         BatchJobReplicateV1, BatchReplicateFilter, BatchJobKeyRotateEncryption, BatchJobKeyRotateFlags,
         BatchJobKeyRotateV1, BatchKeyRotateFilter, BatchKeyRotateNotification, BucketMetadata, ActiveWorkerStat,
         InQueueMetric, ProxyMetric, QStat, ReplicationMRFStats, SMA, XferStats, BucketReplicationResyncStatus,
         MRFReplicateEntries, MRFReplicateEntry, ReplicateDecision, ReplicationState, ResyncDecision, ResyncTarget,
         ResyncTargetDecision, ResyncTargetsInfo, TargetReplicationResyncStatus, ReplQNodeStats, ReplicationLastHour,
-        ReplicationLastMinute, ReplicationLatency, ReplicationQueueStats, allTierStats, currentScannerCycle,
-        dataUsageCache, dataUsageCacheInfo, dataUsageEntry, tierStats, PoolDecommissionInfo, PoolStatus, poolMeta,
-        poolSpaceInfo, rebalanceInfo, rebalanceMeta, rebalanceMetrics, rebalanceStats, AccElem, lockRequesterInfo,
-        lockStats, listPathOptions, WalkDirOptions, PartialOperation, BucketInfo, CompleteMultipartUpload, CompletePart,
+        ReplicationLastMinute, ReplicationLatency, ReplicationQueueStats, AllTierStats, CurrentScannerCycle,
+        DataUsageCache, DataUsageCacheInfo, DataUsageEntry, TierStats, PoolDecommissionInfo, PoolStatus, PoolMeta,
+        PoolSpaceInfo, RebalanceInfo, RebalanceMeta, RebalanceMetrics, RebalanceStats, AccElem, LockRequesterInfo,
+        LockStats, ListPathOptions, WalkDirOptions, PartialOperation, BucketInfo, CompleteMultipartUpload, CompletePart,
         DeletedObjectInfo, ListMultipartsInfo, ListObjectVersionsInfo, ListObjectsInfo, ListObjectsV2Info, ListPartsInfo,
         MultipartInfo, NewMultipartUploadResult, ObjectInfo, PartInfo, ReplicateObjectInfo, TransitionedObject,
         BucketOptions, ExpirationOptions, MakeBucketOptions, RStat, RTimedMetrics, SRStatus, SiteResyncStatus,
@@ -49,9 +49,9 @@ fn generated_codecs_roundtrip_default_values() {
         FileInfoVersions, FilesInfo, ListDirResult, LocalDiskIDs, MetadataHandlerParams, RawFileInfo,
         ReadAllHandlerParams, ReadPartsReq, ReadPartsResp, RenameDataHandlerParams, RenameDataInlineHandlerParams,
         RenameDataResp, RenameFileHandlerParams, RenameOptions, RenamePartHandlerParams, UpdateMetadataOpts, VolInfo,
-        WriteAllHandlerParams, nsScannerOptions, nsScannerResp, lastDayTierStats, ChecksumInfo, ErasureInfo,
-        ObjectPartInfo, StatInfo, xlMetaV1Object, xlMetaV2DeleteMarker, xlMetaV2Object, xlMetaV2Version,
-        xlMetaV2VersionHeader,
+        WriteAllHandlerParams, NsScannerOptions, NsScannerResp, LastDayTierStats, ChecksumInfo, ErasureInfo,
+        ObjectPartInfo, StatInfo, XlMetaV1Object, XlMetaV2DeleteMarker, XlMetaV2Object, XlMetaV2Version,
+        XlMetaV2VersionHeader,
     );
     eprintln!("{n} generated types round-tripped (default values)");
 }
@@ -60,36 +60,36 @@ fn generated_codecs_roundtrip_default_values() {
 fn file_info_populated_roundtrip() {
     use chrono::TimeZone;
     let mut fi = FileInfo::default();
-    fi.Volume = "bucket".into();
-    fi.Name = "dir/obj".into();
-    fi.VersionID = "5c3e2c52-0a1f-4a7c-a1d5-0f6d3b8b9b7e".into();
-    fi.IsLatest = true;
-    fi.DataDir = "2b4f7e41-df82-4a5e-a3c1-8df87f83332f".into();
-    fi.ModTime = chrono::Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into();
-    fi.Size = 644520;
-    fi.Mode = 0o644;
-    fi.Metadata.insert("etag".into(), "9587ddd3".into());
-    fi.Metadata.insert("content-type".into(), "application/octet-stream".into());
-    fi.Parts = vec![ObjectPartInfo { ETag: "e1".into(), Number: 1, Size: 644520, ActualSize: 644520, ..Default::default() }];
-    fi.Erasure.Algorithm = "ReedSolomon".into();
-    fi.Erasure.DataBlocks = 3;
-    fi.Erasure.ParityBlocks = 2;
-    fi.Erasure.BlockSize = 1 << 20;
-    fi.Erasure.Index = 2;
-    fi.Erasure.Distribution = vec![1, 2, 3, 4, 5];
-    fi.Data = Some(vec![1, 2, 3]);
-    fi.Checksum = Some(vec![9, 9]);
-    fi.NumVersions = 2;
-    let b = fi.MarshalMsg(Vec::new()).unwrap();
+    fi.volume = "bucket".into();
+    fi.name = "dir/obj".into();
+    fi.version_id = "5c3e2c52-0a1f-4a7c-a1d5-0f6d3b8b9b7e".into();
+    fi.is_latest = true;
+    fi.data_dir = "2b4f7e41-df82-4a5e-a3c1-8df87f83332f".into();
+    fi.mod_time = chrono::Utc.timestamp_opt(1_700_000_000, 123_456_789).unwrap().into();
+    fi.size = 644520;
+    fi.mode = 0o644;
+    fi.metadata.insert("etag".into(), "9587ddd3".into());
+    fi.metadata.insert("content-type".into(), "application/octet-stream".into());
+    fi.parts = vec![ObjectPartInfo { e_tag: "e1".into(), number: 1, size: 644520, actual_size: 644520, ..Default::default() }];
+    fi.erasure.algorithm = "ReedSolomon".into();
+    fi.erasure.data_blocks = 3;
+    fi.erasure.parity_blocks = 2;
+    fi.erasure.block_size = 1 << 20;
+    fi.erasure.index = 2;
+    fi.erasure.distribution = vec![1, 2, 3, 4, 5];
+    fi.data = Some(vec![1, 2, 3]);
+    fi.checksum = Some(vec![9, 9]);
+    fi.num_versions = 2;
+    let b = fi.marshal_msg(Vec::new()).unwrap();
     // msgp:tuple FileInfo -> array of 28
     assert_eq!(b[0], 0xdc);
     assert_eq!(u16::from_be_bytes([b[1], b[2]]), 28);
     let mut back = FileInfo::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!(back.Name, fi.Name);
-    assert_eq!(back.Parts.len(), 1);
-    assert_eq!(back.Metadata.len(), 2);
-    assert_eq!(back.Data, Some(vec![1, 2, 3]));
-    assert_eq!(back.ModTime, fi.ModTime);
-    assert_eq!(back.MarshalMsg(Vec::new()).unwrap().len(), b.len());
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!(back.name, fi.name);
+    assert_eq!(back.parts.len(), 1);
+    assert_eq!(back.metadata.len(), 2);
+    assert_eq!(back.data, Some(vec![1, 2, 3]));
+    assert_eq!(back.mod_time, fi.mod_time);
+    assert_eq!(back.marshal_msg(Vec::new()).unwrap().len(), b.len());
 }

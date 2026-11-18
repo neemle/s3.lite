@@ -5,40 +5,40 @@ use crate::pkg::env;
 use super::*;
 
 // LookupConfig - lookup storage class config and override with valid environment settings if any.
-pub fn LookupConfig(kvs: &config::KVS, setDriveCount: i32) -> Result<Config> {
+pub fn lookup_config(kvs: &config::KVS, set_drive_count: i32) -> Result<Config> {
     let mut cfg = Config::default();
 
-    let deprecatedKeys: Vec<&str> = vec![
+    let deprecated_keys: Vec<&str> = vec![
         "dma",
     ];
 
-    config::CheckValidKeys(config::StorageClassSubSys, kvs, &DefaultKVS, &deprecatedKeys)?;
+    config::check_valid_keys(config::STORAGE_CLASS_SUB_SYS, kvs, &DEFAULT_KVS, &deprecated_keys)?;
 
-    let ssc = env::Get(StandardEnv, &kvs.Get(ClassStandard));
-    let rrsc = env::Get(RRSEnv, &kvs.Get(ClassRRS));
+    let ssc = env::get_value(STANDARD_ENV, &kvs.get_value(CLASS_STANDARD));
+    let rrsc = env::get_value(RRS_ENV, &kvs.get_value(CLASS_RRS));
     // Check for environment variables and parse into storageClass struct
     if ssc != "" {
-        cfg.Standard = parseStorageClass(&ssc)?;
+        cfg.standard = parse_storage_class(&ssc)?;
     } else {
-        cfg.Standard.Parity = DefaultParityBlocks(setDriveCount);
+        cfg.standard.parity = default_parity_blocks(set_drive_count);
     }
 
     if rrsc != "" {
-        cfg.RRS = parseStorageClass(&rrsc)?;
+        cfg.rrs = parse_storage_class(&rrsc)?;
     } else {
-        cfg.RRS.Parity = defaultRRSParity;
-        if setDriveCount == 1 {
-            cfg.RRS.Parity = 0;
+        cfg.rrs.parity = DEFAULT_RRS_PARITY;
+        if set_drive_count == 1 {
+            cfg.rrs.parity = 0;
         }
     }
 
     // Validation is done after parsing both the storage classes. This is needed because we need one
     // storage class value to deduce the correct value of the other storage class.
-    validateParity(cfg.Standard.Parity, cfg.RRS.Parity, setDriveCount)?;
+    validate_both_parities(cfg.standard.parity, cfg.rrs.parity, set_drive_count)?;
 
-    cfg.Optimize = env::Get(OptimizeEnv, &kvs.Get(Optimize));
+    cfg.optimize = env::get_value(OPTIMIZE_ENV, &kvs.get_value(OPTIMIZE));
 
-    cfg.inlineBlock = lookupInlineBlock(kvs)?;
+    cfg.inline_block = lookup_inline_block(kvs)?;
 
     cfg.initialized = true;
 
@@ -46,17 +46,17 @@ pub fn LookupConfig(kvs: &config::KVS, setDriveCount: i32) -> Result<Config> {
 }
 
 /// The inline block size: the configured value, or the 128KiB default.
-fn lookupInlineBlock(kvs: &config::KVS) -> Result<i64> {
-    let inlineBlockStr = env::Get(InlineBlockEnv, &kvs.Get(InlineBlock));
-    if inlineBlockStr == "" {
-        return Ok((128 * KiByte) as i64);
+fn lookup_inline_block(kvs: &config::KVS) -> Result<i64> {
+    let inline_block_str = env::get_value(INLINE_BLOCK_ENV, &kvs.get_value(INLINE_BLOCK));
+    if inline_block_str == "" {
+        return Ok((128 * KI_BYTE) as i64);
     }
     // TODO(port): humanize.ParseBytes -> bytesize crate (extra crate)
-    let inlineBlock: u64 = inlineBlockStr.parse::<bytesize::ByteSize>().map_err(|e| anyhow!(e))?.as_u64();
-    if inlineBlock > 128 * KiByte {
-        configLogOnceIf(anyhow!("inline block value bigger than recommended max of 128KiB -> {}, performance may degrade for PUT please benchmark the changes", inlineBlockStr), &inlineBlockStr);
+    let inline_block: u64 = inline_block_str.parse::<bytesize::ByteSize>().map_err(|e| anyhow!(e))?.as_u64();
+    if inline_block > 128 * KI_BYTE {
+        config_log_once_if(anyhow!("inline block value bigger than recommended max of 128KiB -> {}, performance may degrade for PUT please benchmark the changes", inline_block_str), &inline_block_str);
     }
-    Ok(inlineBlock as i64)
+    Ok(inline_block as i64)
 }
 
 /// Sink that routes the "log once" messages of this module to the process logger. The logger sits above this crate
@@ -66,12 +66,12 @@ pub type LogOnceFn = fn(err: Error, id: &str);
 static LOG_ONCE_HOOK: std::sync::OnceLock<LogOnceFn> = std::sync::OnceLock::new();
 
 /// Installs the sink; the first call wins and later calls return false.
-pub fn SetLogOnceHook(f: LogOnceFn) -> bool {
+pub fn set_log_once_hook(f: LogOnceFn) -> bool {
     LOG_ONCE_HOOK.set(f).is_ok()
 }
 
 /// Reports `err` once per `id` through the installed sink; stderr when none is installed.
-pub fn configLogOnceIf(err: Error, id: &str) {
+pub fn config_log_once_if(err: Error, id: &str) {
     match LOG_ONCE_HOOK.get() {
         Some(sink) => sink(err, id),
         None => eprintln!("config: {id}: {err}"),

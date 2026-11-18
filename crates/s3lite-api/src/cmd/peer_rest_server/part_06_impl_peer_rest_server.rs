@@ -8,71 +8,71 @@ use crate::internal::grid;
 use crate::internal::logger;
 use super::*;
 
-impl peerRESTServer {
+impl PeerRESTServer {
 
     // HeadBucketHandler implements peer BucketInfo call, returns bucket create date.
-    pub(crate) async fn HeadBucketHandler(&self, mss: &mut grid::MSS) -> (VolInfo, Option<grid::RemoteErr>) {
+    pub(crate) async fn head_bucket_handler(&self, mss: &mut grid::MSS) -> (VolInfo, Option<grid::RemoteErr>) {
         let info = VolInfo::default();
-        let bucket = mss.Get(peerS3Bucket);
-        if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
-            return (info, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
+        let bucket = mss.get_value(PEER_S3_BUCKET);
+        if is_sys_meta_bucket(&self.app.rt.sys_dirs(), &bucket) {
+            return (info, grid::new_remote_err(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
-        let bucketDeleted = mss.Get(peerS3BucketDeleted) == "true";
+        let bucket_deleted = mss.get_value(PEER_S3_BUCKET_DELETED) == "true";
 
-        let bucketInfo = match getBucketInfoLocal(&self.app.infra.drives, &Ctx::background(), &bucket, BucketOptions {
-            Deleted: bucketDeleted,
+        let bucket_info = match get_bucket_info_local(&self.app.infra.drives, &Ctx::background(), &bucket, BucketOptions {
+            deleted: bucket_deleted,
             ..Default::default()
         }, &self.app.rt.sys_dirs()).await {
             Ok(v) => v,
             Err(err) => {
-                return (info, grid::NewRemoteErr(Some(&err)));
+                return (info, grid::new_remote_err(Some(&err)));
             }
         };
 
         (VolInfo {
-            Name: bucketInfo.Name,
-            Created: bucketInfo.Created,
-            Deleted: bucketInfo.Deleted, // needed for site replication
+            name: bucket_info.name,
+            created: bucket_info.created,
+            deleted: bucket_info.deleted, // needed for site replication
             ..Default::default()
         }, None)
     }
 
     // DeleteBucketHandler implements peer delete bucket call.
-    pub(crate) async fn DeleteBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn delete_bucket_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
-        let bucket = mss.Get(peerS3Bucket);
-        if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
+        let bucket = mss.get_value(PEER_S3_BUCKET);
+        if is_sys_meta_bucket(&self.app.rt.sys_dirs(), &bucket) {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
-        let forceDelete = mss.Get(peerS3BucketForceDelete) == "true";
-        let err = deleteBucketLocal(&self.app.infra.drives, &Ctx::background(), &bucket, DeleteBucketOptions {
-            Force: forceDelete,
+        let force_delete = mss.get_value(PEER_S3_BUCKET_FORCE_DELETE) == "true";
+        let err = delete_bucket_local(&self.app.infra.drives, &Ctx::background(), &bucket, DeleteBucketOptions {
+            force: force_delete,
             ..Default::default()
         }).await;
         if let Err(err) = err {
-            return (np, grid::NewRemoteErr(Some(&err)));
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, None)
     }
 
     // MakeBucketHandler implements peer create bucket call.
-    pub(crate) async fn MakeBucketHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn make_bucket_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
-        let bucket = mss.Get(peerS3Bucket);
-        if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
+        let bucket = mss.get_value(PEER_S3_BUCKET);
+        if is_sys_meta_bucket(&self.app.rt.sys_dirs(), &bucket) {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
-        let forceCreate = mss.Get(peerS3BucketForceCreate) == "true";
-        let err = makeBucketLocal(&self.app.infra.drives, &Ctx::background(), &bucket, MakeBucketOptions {
-            ForceCreate: forceCreate,
+        let force_create = mss.get_value(PEER_S3_BUCKET_FORCE_CREATE) == "true";
+        let err = make_bucket_local(&self.app.infra.drives, &Ctx::background(), &bucket, MakeBucketOptions {
+            force_create: force_create,
             ..Default::default()
         }).await;
         if let Err(err) = err {
-            return (np, grid::NewRemoteErr(Some(&err)));
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, None)
@@ -81,15 +81,15 @@ impl peerRESTServer {
 
 // registerPeerRESTHandlers - register peer rest router.
 /// Registers the grid calls of the peer server and returns the router of its HTTP calls.
-pub(crate) fn registerPeerRESTHandlers(app: &'static AppState, gm: &grid::Manager) -> axum::Router {
-    let server = Arc::new(peerRESTServer { app });
+pub(crate) fn register_peer_rest_handlers(app: &'static AppState, gm: &grid::Manager) -> axum::Router {
+    let server = Arc::new(PeerRESTServer { app });
 
     // Register a Req -> Resp handler (grid handlers are sync closures, see peerBlockOn).
     macro_rules! reg {
         ($rpc:expr_2021, $m:ident) => {{
             let s = server.clone();
-            logger::FatalIf(
-                $rpc.Register(gm, Arc::new(move |p: &mut _| peerBlockOn(s.$m(p))), &[]).err().as_ref(),
+            logger::fatal_if(
+                $rpc.register_handler(gm, Arc::new(move |p: &mut _| peer_block_on(s.$m(p))), &[]).err().as_ref(),
                 "unable to register handler",
                 &[],
             );
@@ -98,79 +98,79 @@ pub(crate) fn registerPeerRESTHandlers(app: &'static AppState, gm: &grid::Manage
 
     {
         let s = server.clone();
-        let mut hnd = grid::StreamTypeHandler::clone(&*consoleLogRPC);
-        logger::FatalIf(
-            hnd.RegisterNoInput(gm, Arc::new(move |ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>| {
+        let mut hnd = grid::StreamTypeHandler::clone(&*CONSOLE_LOG_RPC);
+        logger::fatal_if(
+            hnd.register_no_input(gm, Arc::new(move |ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>| {
                 let s = s.clone();
-                async move { s.ConsoleLogHandler(ctx, params, out).await }.boxed()
+                async move { s.console_log_handler(ctx, params, out).await }.boxed()
             }), &[]).err().as_ref(),
             "unable to register handler",
             &[],
         );
     }
-    reg!(deleteBucketMetadataRPC, DeleteBucketMetadataHandler);
-    reg!(deleteBucketRPC, DeleteBucketHandler);
-    reg!(deletePolicyRPC, DeletePolicyHandler);
-    reg!(deleteSvcActRPC, DeleteServiceAccountHandler);
-    reg!(deleteUserRPC, DeleteUserHandler);
-    reg!(getAllBucketStatsRPC, GetAllBucketStatsHandler);
-    reg!(getBackgroundHealStatusRPC, BackgroundHealStatusHandler);
-    reg!(getBandwidthRPC, GetBandwidth);
-    reg!(getBucketStatsRPC, GetBucketStatsHandler);
-    reg!(getCPUsHandler, GetCPUsHandler);
-    reg!(getLastDayTierStatsRPC, GetLastDayTierStatsHandler);
-    reg!(getLocksRPC, GetLocksHandler);
-    reg!(getMemInfoRPC, GetMemInfoHandler);
-    reg!(getMetacacheListingRPC, GetMetacacheListingHandler);
-    reg!(getMetricsRPC, GetMetricsHandler);
-    reg!(getNetInfoRPC, GetNetInfoHandler);
-    reg!(getOSInfoRPC, GetOSInfoHandler);
-    reg!(getPartitionsRPC, GetPartitionsHandler);
-    reg!(getPeerBucketMetricsRPC, GetPeerBucketMetrics);
-    reg!(getPeerMetricsRPC, GetPeerMetrics);
-    reg!(getProcInfoRPC, GetProcInfoHandler);
-    reg!(getResourceMetricsRPC, GetResourceMetrics);
-    reg!(getSRMetricsRPC, GetSRMetricsHandler);
-    reg!(getSysConfigRPC, GetSysConfigHandler);
-    reg!(getSysErrorsRPC, GetSysErrorsHandler);
-    reg!(getSysServicesRPC, GetSysServicesHandler);
-    reg!(headBucketRPC, HeadBucketHandler);
-    reg!(healBucketRPC, HealBucketHandler);
-    reg!(listBucketsRPC, ListBucketsHandler);
-    reg!(loadBucketMetadataRPC, LoadBucketMetadataHandler);
-    reg!(loadGroupRPC, LoadGroupHandler);
-    reg!(loadPolicyMappingRPC, LoadPolicyMappingHandler);
-    reg!(loadPolicyRPC, LoadPolicyHandler);
-    reg!(loadRebalanceMetaRPC, LoadRebalanceMetaHandler);
-    reg!(loadSvcActRPC, LoadServiceAccountHandler);
-    reg!(loadTransitionTierConfigRPC, LoadTransitionTierConfigHandler);
-    reg!(loadUserRPC, LoadUserHandler);
-    reg!(localStorageInfoRPC, LocalStorageInfoHandler);
-    reg!(makeBucketRPC, MakeBucketHandler);
-    reg!(reloadPoolMetaRPC, ReloadPoolMetaHandler);
-    reg!(reloadSiteReplicationConfigRPC, ReloadSiteReplicationConfigHandler);
-    reg!(serverInfoRPC, ServerInfoHandler);
-    reg!(signalServiceRPC, SignalServiceHandler);
-    reg!(stopRebalanceRPC, StopRebalanceHandler);
-    reg!(updateMetacacheListingRPC, UpdateMetacacheListingHandler);
-    reg!(cleanupUploadIDCacheMetaRPC, HandlerClearUploadID);
-    logger::FatalIf(
-        restoreCapabilityRPC.Register(gm, Arc::new(|p: &mut grid::MSS| restoreCapabilityHandler(p)), &[]).err().as_ref(),
+    reg!(DELETE_BUCKET_METADATA_RPC, delete_bucket_metadata_handler);
+    reg!(DELETE_BUCKET_RPC, delete_bucket_handler);
+    reg!(DELETE_POLICY_RPC, delete_policy_handler);
+    reg!(DELETE_SVC_ACT_RPC, delete_service_account_handler);
+    reg!(DELETE_USER_RPC, delete_user_handler);
+    reg!(GET_ALL_BUCKET_STATS_RPC, get_all_bucket_stats_handler);
+    reg!(GET_BACKGROUND_HEAL_STATUS_RPC, background_heal_status_handler);
+    reg!(GET_BANDWIDTH_RPC, get_bandwidth);
+    reg!(GET_BUCKET_STATS_RPC, get_bucket_stats_handler);
+    reg!(GET_CP_US_HANDLER, get_cp_us_handler);
+    reg!(GET_LAST_DAY_TIER_STATS_RPC, get_last_day_tier_stats_handler);
+    reg!(GET_LOCKS_RPC, get_locks_handler);
+    reg!(GET_MEM_INFO_RPC, get_mem_info_handler);
+    reg!(GET_METACACHE_LISTING_RPC, get_metacache_listing_handler);
+    reg!(GET_METRICS_RPC, get_metrics_handler);
+    reg!(GET_NET_INFO_RPC, get_net_info_handler);
+    reg!(GET_OS_INFO_RPC, get_os_info_handler);
+    reg!(GET_PARTITIONS_RPC, get_partitions_handler);
+    reg!(GET_PEER_BUCKET_METRICS_RPC, get_peer_bucket_metrics);
+    reg!(GET_PEER_METRICS_RPC, get_peer_metrics);
+    reg!(GET_PROC_INFO_RPC, get_proc_info_handler);
+    reg!(GET_RESOURCE_METRICS_RPC, get_resource_metrics);
+    reg!(GET_SR_METRICS_RPC, get_sr_metrics_handler);
+    reg!(GET_SYS_CONFIG_RPC, get_sys_config_handler);
+    reg!(GET_SYS_ERRORS_RPC, get_sys_errors_handler);
+    reg!(GET_SYS_SERVICES_RPC, get_sys_services_handler);
+    reg!(HEAD_BUCKET_RPC, head_bucket_handler);
+    reg!(HEAL_BUCKET_RPC, heal_bucket_handler);
+    reg!(LIST_BUCKETS_RPC, list_buckets_handler);
+    reg!(LOAD_BUCKET_METADATA_RPC, load_bucket_metadata_handler);
+    reg!(LOAD_GROUP_RPC, load_group_handler);
+    reg!(LOAD_POLICY_MAPPING_RPC, load_policy_mapping_handler);
+    reg!(LOAD_POLICY_RPC, load_policy_handler);
+    reg!(LOAD_REBALANCE_META_RPC, load_rebalance_meta_handler);
+    reg!(LOAD_SVC_ACT_RPC, load_service_account_handler);
+    reg!(LOAD_TRANSITION_TIER_CONFIG_RPC, load_transition_tier_config_handler);
+    reg!(LOAD_USER_RPC, load_user_handler);
+    reg!(LOCAL_STORAGE_INFO_RPC, local_storage_info_handler);
+    reg!(MAKE_BUCKET_RPC, make_bucket_handler);
+    reg!(RELOAD_POOL_META_RPC, reload_pool_meta_handler);
+    reg!(RELOAD_SITE_REPLICATION_CONFIG_RPC, reload_site_replication_config_handler);
+    reg!(SERVER_INFO_RPC, server_info_handler);
+    reg!(SIGNAL_SERVICE_RPC, signal_service_handler);
+    reg!(STOP_REBALANCE_RPC, stop_rebalance_handler);
+    reg!(UPDATE_METACACHE_LISTING_RPC, update_metacache_listing_handler);
+    reg!(CLEANUP_UPLOAD_ID_CACHE_META_RPC, handler_clear_upload_id);
+    logger::fatal_if(
+        RESTORE_CAPABILITY_RPC.register_handler(gm, Arc::new(|p: &mut grid::MSS| restore_capability_handler(p)), &[]).err().as_ref(),
         "unable to register handler",
         &[],
     );
 
     {
         let s = server.clone();
-        logger::FatalIf(gm.RegisterStreamingHandler(grid::HandlerTrace, grid::StreamHandler {
-            Handle: Arc::new(move |ctx: grid::Ctx, payload: Vec<u8>, in_: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| {
+        logger::fatal_if(gm.register_streaming_handler(grid::HANDLER_TRACE, grid::StreamHandler {
+            handle: Arc::new(move |ctx: grid::Ctx, payload: Vec<u8>, in_: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>| {
                 let s = s.clone();
-                async move { s.TraceHandler(ctx, payload, in_, out).await }.boxed()
+                async move { s.trace_handler(ctx, payload, in_, out).await }.boxed()
             }),
-            Subroute: "".to_string(),
-            OutCapacity: 100000,
-            InCapacity: 0,
+            subroute: "".to_string(),
+            out_capacity: 100000,
+            in_capacity: 0,
         }).err().as_ref(), "unable to register handler", &[]);
     }
-    peerHttpRouter(server)
+    peer_http_router(server)
 }

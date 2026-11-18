@@ -13,179 +13,179 @@ use super::*;
 impl BatchJobKeyRotateV1 {
     // rotateAuthzRequests are the actions of rotating one version: it is read and
     // written again in place with the new key.
-    pub(crate) fn rotateAuthzRequests(&self, oi: &ObjectInfo) -> Vec<batchAuthzRequest> {
+    pub(crate) fn rotate_authz_requests(&self, oi: &ObjectInfo) -> Vec<BatchAuthzRequest> {
         let r = self;
-        let mut versionID = oi.VersionID.clone();
-        if versionID.is_empty() {
-            versionID = nullVersionID.to_string();
+        let mut version_id = oi.version_id.clone();
+        if version_id.is_empty() {
+            version_id = NULL_VERSION_ID.to_string();
         }
         // The encryption the rewrite leaves: SSE-KMS takes the requested key,
         // including when migrating an SSE-S3 version to SSE-KMS.
         let mut values: HashMap<String, Vec<String>> = HashMap::new();
-        if crypto::S3KMS.IsEncrypted(&oi.UserDefined) || r.Encryption.Type == ssekms {
-            values.insert(xhttp::AmzServerSideEncryption.to_lowercase(), vec![xhttp::AmzEncryptionKMS.to_string()]);
-            if r.Encryption.Type == ssekms && !r.Encryption.Key.is_empty() {
-                values.insert(xhttp::AmzServerSideEncryptionKmsID.to_lowercase(), vec![r.Encryption.Key.clone()]);
+        if crypto::S3KMS.is_encrypted(&oi.user_defined) || r.encryption.type_ == SSEKMS {
+            values.insert(xhttp::AMZ_SERVER_SIDE_ENCRYPTION.to_lowercase(), vec![xhttp::AMZ_ENCRYPTION_KMS.to_string()]);
+            if r.encryption.type_ == SSEKMS && !r.encryption.key.is_empty() {
+                values.insert(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID.to_lowercase(), vec![r.encryption.key.clone()]);
             }
-        } else if crypto::S3.IsEncrypted(&oi.UserDefined) {
-            values.insert(xhttp::AmzServerSideEncryption.to_lowercase(), vec![xhttp::AmzEncryptionAES.to_string()]);
+        } else if crypto::S3.is_encrypted(&oi.user_defined) {
+            values.insert(xhttp::AMZ_SERVER_SIDE_ENCRYPTION.to_lowercase(), vec![xhttp::AMZ_ENCRYPTION_AES.to_string()]);
         }
         vec![
-            batchAuthzRequest { action: policy::GetObjectAction, bucket: r.Bucket.clone(), object: oi.Name.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() },
-            batchAuthzRequest { action: policy::GetObjectVersionAction, bucket: r.Bucket.clone(), object: oi.Name.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() },
-            batchAuthzRequest { action: policy::PutObjectAction, bucket: r.Bucket.clone(), object: oi.Name.clone(), versionID: versionID, tags: oi.UserTags.clone(), values: values, ..Default::default() },
+            BatchAuthzRequest { action: policy::GET_OBJECT_ACTION, bucket: r.bucket.clone(), object: oi.name.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() },
+            BatchAuthzRequest { action: policy::GET_OBJECT_VERSION_ACTION, bucket: r.bucket.clone(), object: oi.name.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() },
+            BatchAuthzRequest { action: policy::PUT_OBJECT_ACTION, bucket: r.bucket.clone(), object: oi.name.clone(), version_id: version_id, tags: oi.user_tags.clone(), values: values, ..Default::default() },
         ]
     }
 
     // KeyRotate rotates encryption key of an object. A version that Object Lock
     // protects is not rewritten: it returns ObjectLocked.
-    pub(crate) async fn KeyRotate(&self, ctx: &Ctx, api: &dyn ObjectLayer, objInfo: ObjectInfo, who: BatchActor<'_>) -> Result<()> {
+    pub(crate) async fn key_rotate(&self, ctx: &Ctx, api: &dyn ObjectLayer, obj_info: ObjectInfo, who: BatchActor<'_>) -> Result<()> {
         let BatchActor { app, sub } = who;
         let r = self;
-        let srcBucket = r.Bucket.clone();
-        let srcObject = objInfo.Name.clone();
+        let src_bucket = r.bucket.clone();
+        let src_object = obj_info.name.clone();
 
-        if objInfo.DeleteMarker || !objInfo.VersionPurgeStatus.Empty() {
+        if obj_info.delete_marker || !obj_info.version_purge_status.empty() {
             return Ok(());
         }
-        let sseKMS = crypto::S3KMS.IsEncrypted(&objInfo.UserDefined);
-        let sseS3 = crypto::S3.IsEncrypted(&objInfo.UserDefined);
-        if !sseKMS && !sseS3 {
+        let sse_kms = crypto::S3KMS.is_encrypted(&obj_info.user_defined);
+        let sse_s3 = crypto::S3.is_encrypted(&obj_info.user_defined);
+        if !sse_kms && !sse_s3 {
             // neither sse-s3 nor sse-kms disallowed
             return Err(EncryptionError::InvalidEncryptionParameters.into());
         }
-        if sseKMS && r.Encryption.Type == sses3 {
+        if sse_kms && r.encryption.type_ == SSES3 {
             // previously encrypted with sse-kms, now sse-s3 disallowed
             return Err(EncryptionError::InvalidEncryptionParameters.into());
         }
-        let versioned = app.buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await;
-        let versionSuspended = app.buckets.bucket_versioning_sys.PrefixSuspended(&srcBucket, &srcObject).await;
+        let versioned = app.buckets.bucket_versioning_sys.prefix_enabled(&src_bucket, &src_object).await;
+        let version_suspended = app.buckets.bucket_versioning_sys.prefix_suspended(&src_bucket, &src_object).await;
 
         // Lock the name writers lock: the stored name of a directory object.
-        let lock = api.NewObjectNSLock(&r.Bucket, &encodeDirObject(&objInfo.Name));
-        let lkctx = lock.GetLock(ctx, &app.infra.operation_timeout).await?;
-        let ctx = &lkctx.Context();
+        let lock = api.new_object_ns_lock(&r.bucket, &encode_dir_object(&obj_info.name));
+        let lkctx = lock.get_lock(ctx, &app.infra.operation_timeout).await?;
+        let ctx = &lkctx.context();
         // defer lock.Unlock(lkctx) -- done after the body below
 
         let res: Result<()> = async {
             let opts = ObjectOptions {
-                VersionID: objInfo.VersionID.clone(),
-                Versioned: versioned,
-                VersionSuspended: versionSuspended,
-                NoLock: true,
+                version_id: obj_info.version_id.clone(),
+                versioned: versioned,
+                version_suspended: version_suspended,
+                no_lock: true,
                 ..Default::default()
             };
-            let (obj, pool) = batchRotateRead(ctx, api, &r.Bucket, &objInfo.Name, opts).await?;
+            let (obj, pool) = batch_rotate_read(ctx, api, &r.bucket, &obj_info.name, opts).await?;
             // Decide on the version as it is under the lock that the rewrite holds,
             // before any key is requested, with the metadata of all its copies.
-            let logical = batchAuthoritativeVersion(ctx, api, &r.Bucket, &objInfo.Name, obj.clone()).await?;
-            if enforceRetentionForDeletion(ctx, &logical) {
-                return Err(ObjectLocked { Bucket: r.Bucket.clone(), Object: obj.Name.clone(), VersionID: obj.VersionID.clone(), ..Default::default() }.into());
+            let logical = batch_authoritative_version(ctx, api, &r.bucket, &obj_info.name, obj.clone()).await?;
+            if enforce_retention_for_deletion(ctx, &logical) {
+                return Err(ObjectLocked { bucket: r.bucket.clone(), object: obj.name.clone(), version_id: obj.version_id.clone(), ..Default::default() }.into());
             }
             let p = Some(sub.clone()).principal(AuthCtx::of(app), ctx).await?;
             // Authorize the copy that is read and rewritten, and the version as all
             // its copies describe it.
             for v in [&obj, &logical] {
-                for req in r.rotateAuthzRequests(v) {
+                for req in r.rotate_authz_requests(v) {
                     p.authorize(req).await?;
                 }
             }
-            let mut oi = obj.Clone();
-            let mut newKeyID = String::new();
-            let mut newKeyContext = kms::Context::default();
-            let mut replaceContext = false;
-            let mut targetIsKMS = false;
-            if sseKMS || r.Encryption.Type == ssekms {
-                targetIsKMS = true;
+            let mut oi = obj.duplicate();
+            let mut new_key_id = String::new();
+            let mut new_key_context = kms::Context::default();
+            let mut replace_context = false;
+            let mut target_is_kms = false;
+            if sse_kms || r.encryption.type_ == SSEKMS {
+                target_is_kms = true;
             }
-            let targetKind: Option<&'static dyn crypto::Type> = if targetIsKMS { Some(&crypto::S3KMS) } else { Some(&crypto::S3) };
-            if (sseKMS || sseS3) && r.Encryption.Type == ssekms {
-                newKeyContext = r.Encryption.validate(&app.cfg).await?;
-                newKeyID = r.Encryption.Key.strip_prefix(crypto::ARNPrefix).unwrap_or(&r.Encryption.Key).to_string();
-                replaceContext = !r.Encryption.Context.is_empty();
+            let target_kind: Option<&'static dyn crypto::Type> = if target_is_kms { Some(&crypto::S3KMS) } else { Some(&crypto::S3) };
+            if (sse_kms || sse_s3) && r.encryption.type_ == SSEKMS {
+                new_key_context = r.encryption.validate(&app.cfg).await?;
+                new_key_id = r.encryption.key.strip_prefix(crypto::ARN_PREFIX).unwrap_or(&r.encryption.key).to_string();
+                replace_context = !r.encryption.context.is_empty();
             }
 
-            let srcOpts = ObjectOptions { VersionID: oi.VersionID.clone(), ..Default::default() };
-            let mut dstOpts = ObjectOptions {
-                VersionID: oi.VersionID.clone(),
-                Versioned: versioned,
-                VersionSuspended: versionSuspended,
-                NoLock: true,
+            let src_opts = ObjectOptions { version_id: oi.version_id.clone(), ..Default::default() };
+            let mut dst_opts = ObjectOptions {
+                version_id: oi.version_id.clone(),
+                versioned: versioned,
+                version_suspended: version_suspended,
+                no_lock: true,
                 ..Default::default()
             };
 
-            if oi.Legacy {
-                if targetIsKMS && !replaceContext && newKeyContext.0.is_empty() && sseKMS {
-                    let (_, _, _, kc) = crypto::S3KMS.ParseMetadata(&oi.UserDefined)?;
+            if oi.legacy {
+                if target_is_kms && !replace_context && new_key_context.0.is_empty() && sse_kms {
+                    let (_, _, _, kc) = crypto::S3KMS.parse_metadata(&oi.user_defined)?;
                     if let Some(kc) = kc {
-                        newKeyContext = kc;
+                        new_key_context = kc;
                     }
                 }
-                let readOpts = ObjectOptions {
-                    VersionID: oi.VersionID.clone(),
-                    Versioned: versioned,
-                    VersionSuspended: versionSuspended,
-                    NoLock: true,
-                    NoAuditLog: true,
+                let read_opts = ObjectOptions {
+                    version_id: oi.version_id.clone(),
+                    versioned: versioned,
+                    version_suspended: version_suspended,
+                    no_lock: true,
+                    no_audit_log: true,
                     ..Default::default()
                 };
-                let gr: GetObjectReader = match api.as_any().downcast_ref::<erasureServerPools>() {
+                let gr: GetObjectReader = match api.as_any().downcast_ref::<ErasureServerPools>() {
                     Some(z) if pool >= 0 => {
-                        z.serverPools[pool as usize].GetObjectNInfo(ctx, &r.Bucket, &encodeDirObject(&oi.Name), None, &::http::HeaderMap::default(), readOpts).await?
+                        z.server_pools[pool as usize].get_object_n_info(ctx, &r.bucket, &encode_dir_object(&oi.name), None, &::http::HeaderMap::default(), read_opts).await?
                     }
-                    _ => api.GetObjectNInfo(ctx, ObjectRef::new(&r.Bucket, &oi.Name), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, readOpts).await?,
+                    _ => api.get_object_n_info(ctx, ObjectRef::new(&r.bucket, &oi.name), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, read_opts).await?,
                 };
                 // gr is closed when the reader that owns it is dropped (defer gr.Close()).
-                let actualSize = gr.ObjInfo.GetActualSize()?;
-                let rawReader = Arc::new(hash::NewReader(ctx, Box::new(batchRotateSrcReader(gr)), actualSize, "", "", actualSize)?);
-                let mut pReader = NewPutObjReader(rawReader.clone());
-                let mut encMetadata: HashMap<String, String> = HashMap::new();
-                let (encReader, objEncKey) = newEncryptReader(&app.cfg, &ctx.to_token(), Box::new(batchRotateSharedHash(rawReader.clone())), targetKind, &newKeyID, &[], &r.Bucket, &oi.Name, &mut encMetadata, newKeyContext.clone()).await?;
-                crypto::RemoveInternalEntries(&mut oi.UserDefined);
-                oi.UserDefined.remove(crypto::MetaContext);
-                oi.UserDefined.remove(&format!("{ReservedMetadataPrefix}compression"));
-                oi.UserDefined.remove(&format!("{ReservedMetadataPrefix}actual-size"));
-                oi.UserDefined.extend(encMetadata);
+                let actual_size = gr.obj_info.get_actual_size()?;
+                let raw_reader = Arc::new(hash::new_reader(ctx, Box::new(BatchRotateSrcReader(gr)), actual_size, "", "", actual_size)?);
+                let mut p_reader = new_put_obj_reader(raw_reader.clone());
+                let mut enc_metadata: HashMap<String, String> = HashMap::new();
+                let (enc_reader, obj_enc_key) = new_encrypt_reader(&app.cfg, &ctx.to_token(), Box::new(BatchRotateSharedHash(raw_reader.clone())), target_kind, &new_key_id, &[], &r.bucket, &oi.name, &mut enc_metadata, new_key_context.clone()).await?;
+                crypto::remove_internal_entries(&mut oi.user_defined);
+                oi.user_defined.remove(crypto::META_CONTEXT);
+                oi.user_defined.remove(&format!("{RESERVED_METADATA_PREFIX}compression"));
+                oi.user_defined.remove(&format!("{RESERVED_METADATA_PREFIX}actual-size"));
+                oi.user_defined.extend(enc_metadata);
 
-                let targetSize = ObjectInfo { Size: actualSize, ..Default::default() }.EncryptedSize();
-                let wrapped = batchRotateTagged { inner: encReader, tag: rawReader.clone() };
-                let hReader = Arc::new(hash::NewReader(ctx, Box::new(wrapped), targetSize, "", "", actualSize)?);
-                pReader.WithEncryption(hReader, &objEncKey)?;
-                oi.PutObjReader = Some(Arc::new(pReader));
-                oi.metadataOnly = false;
-                oi.keyRotation = true;
-                dstOpts.EncryptFn = Some(metadataEncrypter(objEncKey));
-                if dstOpts.VersionID.is_empty() && (versioned || versionSuspended) {
-                    dstOpts.VersionID = nullVersionID.to_string();
+                let target_size = ObjectInfo { size: actual_size, ..Default::default() }.encrypted_size();
+                let wrapped = BatchRotateTagged { inner: enc_reader, tag: raw_reader.clone() };
+                let h_reader = Arc::new(hash::new_reader(ctx, Box::new(wrapped), target_size, "", "", actual_size)?);
+                p_reader.with_encryption(h_reader, &obj_enc_key)?;
+                oi.put_obj_reader = Some(Arc::new(p_reader));
+                oi.metadata_only = false;
+                oi.key_rotation = true;
+                dst_opts.encrypt_fn = Some(metadata_encrypter(obj_enc_key));
+                if dst_opts.version_id.is_empty() && (versioned || version_suspended) {
+                    dst_opts.version_id = NULL_VERSION_ID.to_string();
                 }
             } else {
-                let mut encMetadata: HashMap<String, String> = HashMap::new();
-                for (k, v) in oi.UserDefined.iter() {
+                let mut enc_metadata: HashMap<String, String> = HashMap::new();
+                for (k, v) in oi.user_defined.iter() {
                     if has_internal_prefix(k) {
-                        encMetadata.insert(k.clone(), v.clone());
+                        enc_metadata.insert(k.clone(), v.clone());
                     }
                 }
-                let rot = KeyRotation { oldKey: &[], targetKind, newKeyID: &newKeyID, newKey: &[], bucket: &r.Bucket, object: &oi.Name, cryptoCtx: newKeyContext.clone(), replaceContext };
-                rotateKeyWithTargetWith(&app.cfg, ctx, rot, &mut encMetadata).await?;
+                let rot = KeyRotation { old_key: &[], target_kind, new_key_id: &new_key_id, new_key: &[], bucket: &r.bucket, object: &oi.name, crypto_ctx: new_key_context.clone(), replace_context };
+                rotate_key_with_target_with(&app.cfg, ctx, rot, &mut enc_metadata).await?;
                 // Since we are rotating the keys, make sure to update the metadata.
-                oi.metadataOnly = true;
-                oi.keyRotation = true;
-                oi.UserDefined.remove(crypto::MetaSealedKeyS3);
-                oi.UserDefined.remove(crypto::MetaSealedKeyKMS);
-                oi.UserDefined.remove(crypto::MetaKeyID);
-                oi.UserDefined.remove(crypto::MetaDataEncryptionKey);
-                oi.UserDefined.remove(crypto::MetaContext);
-                oi.UserDefined.extend(encMetadata);
+                oi.metadata_only = true;
+                oi.key_rotation = true;
+                oi.user_defined.remove(crypto::META_SEALED_KEY_S3);
+                oi.user_defined.remove(crypto::META_SEALED_KEY_KMS);
+                oi.user_defined.remove(crypto::META_KEY_ID);
+                oi.user_defined.remove(crypto::META_DATA_ENCRYPTION_KEY);
+                oi.user_defined.remove(crypto::META_CONTEXT);
+                oi.user_defined.extend(enc_metadata);
             }
             // The rewrite replaces the stored metadata with UserDefined, which a
             // read returns without the tags and the expiry: keep them.
-            if !oi.UserTags.is_empty() {
-                oi.UserDefined.insert(xhttp::AmzObjectTagging.to_string(), oi.UserTags.clone());
+            if !oi.user_tags.is_empty() {
+                oi.user_defined.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), oi.user_tags.clone());
             }
-            if !oi.Expires.is_zero() {
-                oi.UserDefined.insert("expires".to_string(), oi.ExpiresStr());
+            if !oi.expires.is_zero() {
+                oi.user_defined.insert("expires".to_string(), oi.expires_str());
             }
-            match api.as_any().downcast_ref::<erasureServerPools>() {
+            match api.as_any().downcast_ref::<ErasureServerPools>() {
                 Some(z) if pool >= 0 => {
                     // Rewrite the copy that was read and authorized. The pools layer
                     // would route the rewrite by the latest version of the key, which
@@ -193,28 +193,28 @@ impl BatchJobKeyRotateV1 {
                     //
                     // Check the pool's state again where the pools layer checks it,
                     // right before the write: a move can have started since the read.
-                    if z.IsSuspended(pool as usize) || z.IsPoolRebalancing(pool as usize) {
-                        return Err(errBatchRotateMoving.clone().into());
+                    if z.is_suspended(pool as usize) || z.is_pool_rebalancing(pool as usize) {
+                        return Err(ERR_BATCH_ROTATE_MOVING.clone().into());
                     }
                     // method value z.replicaObjectInfo as a func field
                     let zc = z.arc();
-                    let replicaFn: GetObjectInfoFn = Arc::new(move |ctx: Ctx, b: String, o: String, opts: ObjectOptions| -> futures::future::BoxFuture<'static, Result<ObjectInfo>> {
+                    let replica_fn: GetObjectInfoFn = Arc::new(move |ctx: Ctx, b: String, o: String, opts: ObjectOptions| -> futures::future::BoxFuture<'static, Result<ObjectInfo>> {
                         let zc = zc.clone();
-                        Box::pin(async move { zc.replicaObjectInfo(&ctx, &b, &o, opts).await })
+                        Box::pin(async move { zc.replica_object_info(&ctx, &b, &o, opts).await })
                     });
-                    dstOpts.replicaObjectInfo = Some(replicaFn);
-                    let name = encodeDirObject(&oi.Name);
-                    z.serverPools[pool as usize].CopyObject(ctx, &r.Bucket, &name, &r.Bucket, &name, oi, srcOpts, dstOpts).await?;
+                    dst_opts.replica_object_info = Some(replica_fn);
+                    let name = encode_dir_object(&oi.name);
+                    z.server_pools[pool as usize].copy_object(ctx, &r.bucket, &name, &r.bucket, &name, oi, src_opts, dst_opts).await?;
                 }
                 _ => {
-                    let oiName = oi.Name.clone();
-                    api.CopyObject(ctx, CopySpec { srcBucket: &r.Bucket, srcObject: &oiName, dstBucket: &r.Bucket, dstObject: &oiName, srcInfo: oi, srcOpts, dstOpts }).await?;
+                    let oi_name = oi.name.clone();
+                    api.copy_object(ctx, CopySpec { src_bucket: &r.bucket, src_object: &oi_name, dst_bucket: &r.bucket, dst_object: &oi_name, src_info: oi, src_opts, dst_opts }).await?;
                 }
             }
             Ok(())
         }
         .await;
-        lock.Unlock(lkctx);
+        lock.unlock_exclusive(lkctx);
         res
     }
 }
@@ -223,9 +223,9 @@ impl BatchJobKeyRotateV1 {
 // or a rebalance is moving.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("the version is being moved to another pool; rotate it once the move is done")]
-pub(crate) struct errBatchRotateMovingError;
+pub(crate) struct ErrBatchRotateMovingError;
 
-pub(crate) static errBatchRotateMoving: errBatchRotateMovingError = errBatchRotateMovingError;
+pub(crate) static ERR_BATCH_ROTATE_MOVING: ErrBatchRotateMovingError = ErrBatchRotateMovingError;
 
 // batchRotateRead reads the version that a rotation rewrites, as
 // GetObjectInfo does. With several pools it also returns the pool of the
@@ -235,56 +235,56 @@ pub(crate) static errBatchRotateMoving: errBatchRotateMovingError = errBatchRota
 // source of that move, which must not change under it, and rewriting a copy
 // in another pool would change which copy the version's metadata comes
 // from. Such a version is left to a later run (errBatchRotateMoving).
-pub(crate) async fn batchRotateRead(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, opts: ObjectOptions) -> Result<(ObjectInfo, i64)> {
-    let z = match api.as_any().downcast_ref::<erasureServerPools>() {
-        Some(z) if !z.SinglePool() => z,
+pub(crate) async fn batch_rotate_read(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, opts: ObjectOptions) -> Result<(ObjectInfo, i64)> {
+    let z = match api.as_any().downcast_ref::<ErasureServerPools>() {
+        Some(z) if !z.single_pool() => z,
         _ => {
-            let oi = api.GetObjectInfo(ctx, bucket, object, opts).await?;
+            let oi = api.get_object_info(ctx, bucket, object, opts).await?;
             return Ok((oi, -1));
         }
     };
-    checkGetObjArgs(ctx, z.sys(), bucket, object)?;
-    let (oi, idx, err) = z.getLatestObjectInfoWithIdx(ctx, bucket, object, opts).await;
+    check_get_obj_args(ctx, z.sys(), bucket, object)?;
+    let (oi, idx, err) = z.get_latest_object_info_with_idx(ctx, bucket, object, opts).await;
     if let Some(err) = err {
         return Err(err);
     }
-    if z.IsSuspended(idx as usize) || z.IsPoolRebalancing(idx as usize) {
-        return Err(errBatchRotateMoving.clone().into());
+    if z.is_suspended(idx as usize) || z.is_pool_rebalancing(idx as usize) {
+        return Err(ERR_BATCH_ROTATE_MOVING.clone().into());
     }
     Ok((oi, idx as i64))
 }
 
-pub(crate) const batchKeyRotationName: &str = "batch-rotate.bin";
-pub(crate) const batchKeyRotationFormat: u16 = 1;
-pub(crate) const batchKeyRotateVersionV1: u16 = 1;
-pub(crate) const batchKeyRotateVersion: u16 = batchKeyRotateVersionV1;
-pub(crate) const batchKeyRotateAPIVersion: &str = "v1";
-pub(crate) const batchKeyRotateJobDefaultRetries: i64 = 3;
-pub(crate) const batchKeyRotateJobDefaultRetryDelay: i64 = 25 * 1_000_000; // 25 * time.Millisecond (ns)
+pub(crate) const BATCH_KEY_ROTATION_NAME: &str = "batch-rotate.bin";
+pub(crate) const BATCH_KEY_ROTATION_FORMAT: u16 = 1;
+pub(crate) const BATCH_KEY_ROTATE_VERSION_V1: u16 = 1;
+pub(crate) const BATCH_KEY_ROTATE_VERSION: u16 = BATCH_KEY_ROTATE_VERSION_V1;
+pub(crate) const BATCH_KEY_ROTATE_API_VERSION: &str = "v1";
+pub(crate) const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRIES: i64 = 3;
+pub(crate) const BATCH_KEY_ROTATE_JOB_DEFAULT_RETRY_DELAY: i64 = 25 * 1_000_000; // 25 * time.Millisecond (ns)
 
 // batchRotateSrcReader adapts an (async) GetObjectReader to the sync reader hash::NewReader
 // reads from; the reader is closed when the adapter is dropped (Go: defer gr.Close()).
 // TODO(port): bridge between AsyncRead and std::io::Read (sync).
-pub(crate) struct batchRotateSrcReader(pub GetObjectReader);
+pub(crate) struct BatchRotateSrcReader(pub GetObjectReader);
 
-impl std::io::Read for batchRotateSrcReader {
+impl std::io::Read for BatchRotateSrcReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         s3lite_rt::block_on(tokio::io::AsyncReadExt::read(&mut self.0, buf))
     }
 }
 
-impl hash::AnyReader for batchRotateSrcReader {}
+impl hash::AnyReader for BatchRotateSrcReader {}
 
-impl Drop for batchRotateSrcReader {
+impl Drop for BatchRotateSrcReader {
     fn drop(&mut self) {
-        let _ = self.0.Close();
+        let _ = self.0.close();
     }
 }
 
 // batchRotateSharedHash reads through a shared *hash.Reader, as Go aliases the pointer.
-pub(crate) struct batchRotateSharedHash(pub Arc<hash::Reader>);
+pub(crate) struct BatchRotateSharedHash(pub Arc<hash::Reader>);
 
-impl std::io::Read for batchRotateSharedHash {
+impl std::io::Read for BatchRotateSharedHash {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         // hash::Reader serializes reads on its own mutex (Go aliases the *hash.Reader pointer).
         self.0.read_shared(buf)
@@ -292,22 +292,22 @@ impl std::io::Read for batchRotateSharedHash {
 }
 
 // batchRotateTagged is etag.Wrap(inner, tag): inner's bytes, tag's ETag.
-pub(crate) struct batchRotateTagged {
+pub(crate) struct BatchRotateTagged {
     pub inner: Box<dyn std::io::Read + Send>,
     pub tag: Arc<hash::Reader>,
 }
 
-impl std::io::Read for batchRotateTagged {
+impl std::io::Read for BatchRotateTagged {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         self.inner.read(buf)
     }
 }
 
-impl hash::AnyReader for batchRotateTagged {
-    fn isTagger(&self) -> bool {
+impl hash::AnyReader for BatchRotateTagged {
+    fn is_tagger(&self) -> bool {
         true
     }
-    fn taggerETag(&self) -> Option<etag::ETag> {
-        Some(self.tag.ETag())
+    fn tagger_e_tag(&self) -> Option<etag::ETag> {
+        Some(self.tag.e_tag())
     }
 }

@@ -9,7 +9,7 @@ use s3lite_s3client::set;
 /// ErrorConfig holds the config error types
 /// (Go type-set constraint `ErrConfigGeneric | ErrConfigNotFound`)
 pub trait ErrorConfig: Default {
-    fn setMsg(&mut self, msg: String);
+    fn set_msg(&mut self, msg: String);
 }
 
 /// ErrConfigGeneric is a generic config type
@@ -19,17 +19,17 @@ pub struct ErrConfigGeneric {
 }
 
 impl ErrorConfig for ErrConfigGeneric {
-    fn setMsg(&mut self, msg: String) {
+    fn set_msg(&mut self, msg: String) {
         self.msg = msg;
     }
 }
 
 impl ErrConfigGeneric {
-    pub fn setMsg(&mut self, msg: String) {
+    pub fn set_msg(&mut self, msg: String) {
         self.msg = msg;
     }
 
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         self.msg.clone()
     }
 }
@@ -46,24 +46,24 @@ impl std::error::Error for ErrConfigGeneric {}
 /// that a config parameter is not found
 #[derive(Debug, Clone, Default)]
 pub struct ErrConfigNotFound {
-    pub ErrConfigGeneric: ErrConfigGeneric,
+    pub err_config_generic: ErrConfigGeneric,
 }
 
 impl ErrorConfig for ErrConfigNotFound {
-    fn setMsg(&mut self, msg: String) {
-        self.ErrConfigGeneric.setMsg(msg);
+    fn set_msg(&mut self, msg: String) {
+        self.err_config_generic.set_msg(msg);
     }
 }
 
 impl ErrConfigNotFound {
-    pub fn Error(&self) -> String {
-        self.ErrConfigGeneric.Error()
+    pub fn error(&self) -> String {
+        self.err_config_generic.error()
     }
 }
 
 impl std::fmt::Display for ErrConfigNotFound {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.ErrConfigGeneric.msg)
+        write!(f, "{}", self.err_config_generic.msg)
     }
 }
 
@@ -72,213 +72,213 @@ impl std::error::Error for ErrConfigNotFound {}
 /// Error creates an error message and wraps
 /// it with the error type specified in the type parameter
 /// (Go's `format string, vals ...any`: pass the already formatted string)
-pub fn Error<T: ErrorConfig>(msg: String) -> T {
+pub fn error<T: ErrorConfig>(msg: String) -> T {
     let mut pt = T::default();
-    pt.setMsg(msg);
+    pt.set_msg(msg);
     pt
 }
 
 /// Errorf formats an error and returns it as a generic config error
-pub fn Errorf(msg: impl AsRef<str>) -> anyhow::Error {
-    anyhow::Error::new(Error::<ErrConfigGeneric>(msg.as_ref().to_string()))
+pub fn errorf(msg: impl AsRef<str>) -> anyhow::Error {
+    anyhow::Error::new(error::<ErrConfigGeneric>(msg.as_ref().to_string()))
 }
 
 // Default keys
-pub const Default: &str = consts::Default;
-pub const Enable: &str = consts::EnableKey;
-pub const Comment: &str = consts::CommentKey;
+pub const DEFAULT: &str = consts::DEFAULT;
+pub const ENABLE: &str = consts::ENABLE_KEY;
+pub const COMMENT: &str = consts::COMMENT_KEY;
 
-pub const EnvSeparator: &str = "=";
+pub const ENV_SEPARATOR: &str = "=";
 
 // Enable values
-pub const EnableOn: &str = consts::EnableOn;
-pub const EnableOff: &str = consts::EnableOff;
+pub const ENABLE_ON: &str = consts::ENABLE_ON;
+pub const ENABLE_OFF: &str = consts::ENABLE_OFF;
 
-pub(crate) const RegionKey: &str = "region";
-pub(crate) const NameKey: &str = "name";
-pub(crate) const RegionName: &str = "name";
-pub const AccessKey: &str = "access_key";
-pub const SecretKey: &str = "secret_key";
-pub const License: &str = "license"; // Deprecated Dec 2021
-pub const APIKey: &str = "api_key";
-pub const Proxy: &str = "proxy";
+pub(crate) const REGION_KEY: &str = "region";
+pub(crate) const NAME_KEY: &str = "name";
+pub(crate) const REGION_NAME: &str = "name";
+pub const ACCESS_KEY: &str = "access_key";
+pub const SECRET_KEY: &str = "secret_key";
+pub const LICENSE: &str = "license"; // Deprecated Dec 2021
+pub const API_KEY: &str = "api_key";
+pub const PROXY: &str = "proxy";
 
 // Top level config constants.
-pub const PolicyOPASubSys: &str = consts::PolicyOPASubSys;
-pub const PolicyPluginSubSys: &str = consts::PolicyPluginSubSys;
-pub const IdentityOpenIDSubSys: &str = consts::IdentityOpenIDSubSys;
-pub const IdentityLDAPSubSys: &str = consts::IdentityLDAPSubSys;
-pub const IdentityTLSSubSys: &str = consts::IdentityTLSSubSys;
-pub const IdentityPluginSubSys: &str = consts::IdentityPluginSubSys;
-pub const SiteSubSys: &str = consts::SiteSubSys;
-pub const RegionSubSys: &str = consts::RegionSubSys;
-pub const EtcdSubSys: &str = consts::EtcdSubSys;
-pub const StorageClassSubSys: &str = consts::StorageClassSubSys;
-pub const APISubSys: &str = consts::APISubSys;
-pub const CompressionSubSys: &str = consts::CompressionSubSys;
-pub const LoggerWebhookSubSys: &str = consts::LoggerWebhookSubSys;
-pub const AuditWebhookSubSys: &str = consts::AuditWebhookSubSys;
-pub const AuditKafkaSubSys: &str = consts::AuditKafkaSubSys;
-pub const HealSubSys: &str = consts::HealSubSys;
-pub const ScannerSubSys: &str = consts::ScannerSubSys;
-pub(crate) const CrawlerSubSys: &str = consts::CrawlerSubSys;
-pub const DriveSubSys: &str = consts::DriveSubSys;
-pub const BatchSubSys: &str = consts::BatchSubSys;
-pub const ILMSubSys: &str = consts::ILMSubsys;
+pub const POLICY_OPA_SUB_SYS: &str = consts::POLICY_OPA_SUB_SYS;
+pub const POLICY_PLUGIN_SUB_SYS: &str = consts::POLICY_PLUGIN_SUB_SYS;
+pub const IDENTITY_OPEN_ID_SUB_SYS: &str = consts::IDENTITY_OPEN_ID_SUB_SYS;
+pub const IDENTITY_LDAP_SUB_SYS: &str = consts::IDENTITY_LDAP_SUB_SYS;
+pub const IDENTITY_TLS_SUB_SYS: &str = consts::IDENTITY_TLS_SUB_SYS;
+pub const IDENTITY_PLUGIN_SUB_SYS: &str = consts::IDENTITY_PLUGIN_SUB_SYS;
+pub const SITE_SUB_SYS: &str = consts::SITE_SUB_SYS;
+pub const REGION_SUB_SYS: &str = consts::REGION_SUB_SYS;
+pub const ETCD_SUB_SYS: &str = consts::ETCD_SUB_SYS;
+pub const STORAGE_CLASS_SUB_SYS: &str = consts::STORAGE_CLASS_SUB_SYS;
+pub const API_SUB_SYS: &str = consts::API_SUB_SYS;
+pub const COMPRESSION_SUB_SYS: &str = consts::COMPRESSION_SUB_SYS;
+pub const LOGGER_WEBHOOK_SUB_SYS: &str = consts::LOGGER_WEBHOOK_SUB_SYS;
+pub const AUDIT_WEBHOOK_SUB_SYS: &str = consts::AUDIT_WEBHOOK_SUB_SYS;
+pub const AUDIT_KAFKA_SUB_SYS: &str = consts::AUDIT_KAFKA_SUB_SYS;
+pub const HEAL_SUB_SYS: &str = consts::HEAL_SUB_SYS;
+pub const SCANNER_SUB_SYS: &str = consts::SCANNER_SUB_SYS;
+pub(crate) const CRAWLER_SUB_SYS: &str = consts::CRAWLER_SUB_SYS;
+pub const DRIVE_SUB_SYS: &str = consts::DRIVE_SUB_SYS;
+pub const BATCH_SUB_SYS: &str = consts::BATCH_SUB_SYS;
+pub const ILM_SUB_SYS: &str = consts::ILM_SUBSYS;
 
 // Add new constants here (similar to above) if you add new fields to config.
 
 // Notification config constants.
-pub const NotifyKafkaSubSys: &str = consts::NotifyKafkaSubSys;
-pub const NotifyMQTTSubSys: &str = consts::NotifyMQTTSubSys;
-pub const NotifyMySQLSubSys: &str = consts::NotifyMySQLSubSys;
-pub const NotifyNATSSubSys: &str = consts::NotifyNATSSubSys;
-pub const NotifyNSQSubSys: &str = consts::NotifyNSQSubSys;
-pub const NotifyESSubSys: &str = consts::NotifyESSubSys;
-pub const NotifyAMQPSubSys: &str = consts::NotifyAMQPSubSys;
-pub const NotifyPostgresSubSys: &str = consts::NotifyPostgresSubSys;
-pub const NotifyRedisSubSys: &str = consts::NotifyRedisSubSys;
-pub const NotifyWebhookSubSys: &str = consts::NotifyWebhookSubSys;
+pub const NOTIFY_KAFKA_SUB_SYS: &str = consts::NOTIFY_KAFKA_SUB_SYS;
+pub const NOTIFY_MQTT_SUB_SYS: &str = consts::NOTIFY_MQTT_SUB_SYS;
+pub const NOTIFY_MY_SQL_SUB_SYS: &str = consts::NOTIFY_MY_SQL_SUB_SYS;
+pub const NOTIFY_NATS_SUB_SYS: &str = consts::NOTIFY_NATS_SUB_SYS;
+pub const NOTIFY_NSQ_SUB_SYS: &str = consts::NOTIFY_NSQ_SUB_SYS;
+pub const NOTIFY_ES_SUB_SYS: &str = consts::NOTIFY_ES_SUB_SYS;
+pub const NOTIFY_AMQP_SUB_SYS: &str = consts::NOTIFY_AMQP_SUB_SYS;
+pub const NOTIFY_POSTGRES_SUB_SYS: &str = consts::NOTIFY_POSTGRES_SUB_SYS;
+pub const NOTIFY_REDIS_SUB_SYS: &str = consts::NOTIFY_REDIS_SUB_SYS;
+pub const NOTIFY_WEBHOOK_SUB_SYS: &str = consts::NOTIFY_WEBHOOK_SUB_SYS;
 
 // Add new constants here (similar to above) if you add new fields to config.
 
 /// NotifySubSystems - all notification sub-systems
-pub static NotifySubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
-    set::CreateStringSet(vec![
-        NotifyKafkaSubSys.to_string(),
-        NotifyMQTTSubSys.to_string(),
-        NotifyMySQLSubSys.to_string(),
-        NotifyNATSSubSys.to_string(),
-        NotifyNSQSubSys.to_string(),
-        NotifyESSubSys.to_string(),
-        NotifyAMQPSubSys.to_string(),
-        NotifyPostgresSubSys.to_string(),
-        NotifyRedisSubSys.to_string(),
-        NotifyWebhookSubSys.to_string(),
+pub static NOTIFY_SUB_SYSTEMS: LazyLock<set::StringSet> = LazyLock::new(|| {
+    set::create_string_set(vec![
+        NOTIFY_KAFKA_SUB_SYS.to_string(),
+        NOTIFY_MQTT_SUB_SYS.to_string(),
+        NOTIFY_MY_SQL_SUB_SYS.to_string(),
+        NOTIFY_NATS_SUB_SYS.to_string(),
+        NOTIFY_NSQ_SUB_SYS.to_string(),
+        NOTIFY_ES_SUB_SYS.to_string(),
+        NOTIFY_AMQP_SUB_SYS.to_string(),
+        NOTIFY_POSTGRES_SUB_SYS.to_string(),
+        NOTIFY_REDIS_SUB_SYS.to_string(),
+        NOTIFY_WEBHOOK_SUB_SYS.to_string(),
     ])
 });
 
 /// LoggerSubSystems - all sub-systems related to logger
-pub static LoggerSubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
-    set::CreateStringSet(vec![
-        LoggerWebhookSubSys.to_string(),
-        AuditWebhookSubSys.to_string(),
-        AuditKafkaSubSys.to_string(),
+pub static LOGGER_SUB_SYSTEMS: LazyLock<set::StringSet> = LazyLock::new(|| {
+    set::create_string_set(vec![
+        LOGGER_WEBHOOK_SUB_SYS.to_string(),
+        AUDIT_WEBHOOK_SUB_SYS.to_string(),
+        AUDIT_KAFKA_SUB_SYS.to_string(),
     ])
 });
 
 /// SubSystems - all supported sub-systems
-pub static SubSystems: LazyLock<set::StringSet> = LazyLock::new(|| set::CreateStringSet(consts::SubSystems.ToSlice()));
+pub static SUB_SYSTEMS: LazyLock<set::StringSet> = LazyLock::new(|| set::create_string_set(consts::SUB_SYSTEMS.to_slice()));
 
 /// SubSystemsDynamic - all sub-systems that have dynamic config.
-pub static SubSystemsDynamic: LazyLock<set::StringSet> = LazyLock::new(|| {
-    set::CreateStringSet(vec![
-        APISubSys.to_string(),
-        CompressionSubSys.to_string(),
-        ScannerSubSys.to_string(),
-        HealSubSys.to_string(),
-        DriveSubSys.to_string(),
-        LoggerWebhookSubSys.to_string(),
-        AuditWebhookSubSys.to_string(),
-        AuditKafkaSubSys.to_string(),
-        StorageClassSubSys.to_string(),
-        ILMSubSys.to_string(),
-        BatchSubSys.to_string(),
+pub static SUB_SYSTEMS_DYNAMIC: LazyLock<set::StringSet> = LazyLock::new(|| {
+    set::create_string_set(vec![
+        API_SUB_SYS.to_string(),
+        COMPRESSION_SUB_SYS.to_string(),
+        SCANNER_SUB_SYS.to_string(),
+        HEAL_SUB_SYS.to_string(),
+        DRIVE_SUB_SYS.to_string(),
+        LOGGER_WEBHOOK_SUB_SYS.to_string(),
+        AUDIT_WEBHOOK_SUB_SYS.to_string(),
+        AUDIT_KAFKA_SUB_SYS.to_string(),
+        STORAGE_CLASS_SUB_SYS.to_string(),
+        ILM_SUB_SYS.to_string(),
+        BATCH_SUB_SYS.to_string(),
     ])
 });
 
 /// SubSystemsSingleTargets - subsystems which only support single target.
-pub static SubSystemsSingleTargets: LazyLock<set::StringSet> = LazyLock::new(|| {
-    set::CreateStringSet(vec![
-        SiteSubSys.to_string(),
-        RegionSubSys.to_string(),
-        EtcdSubSys.to_string(),
-        APISubSys.to_string(),
-        StorageClassSubSys.to_string(),
-        CompressionSubSys.to_string(),
-        PolicyOPASubSys.to_string(),
-        PolicyPluginSubSys.to_string(),
-        IdentityLDAPSubSys.to_string(),
-        IdentityTLSSubSys.to_string(),
-        IdentityPluginSubSys.to_string(),
-        HealSubSys.to_string(),
-        ScannerSubSys.to_string(),
-        DriveSubSys.to_string(),
-        ILMSubSys.to_string(),
-        BatchSubSys.to_string(),
+pub static SUB_SYSTEMS_SINGLE_TARGETS: LazyLock<set::StringSet> = LazyLock::new(|| {
+    set::create_string_set(vec![
+        SITE_SUB_SYS.to_string(),
+        REGION_SUB_SYS.to_string(),
+        ETCD_SUB_SYS.to_string(),
+        API_SUB_SYS.to_string(),
+        STORAGE_CLASS_SUB_SYS.to_string(),
+        COMPRESSION_SUB_SYS.to_string(),
+        POLICY_OPA_SUB_SYS.to_string(),
+        POLICY_PLUGIN_SUB_SYS.to_string(),
+        IDENTITY_LDAP_SUB_SYS.to_string(),
+        IDENTITY_TLS_SUB_SYS.to_string(),
+        IDENTITY_PLUGIN_SUB_SYS.to_string(),
+        HEAL_SUB_SYS.to_string(),
+        SCANNER_SUB_SYS.to_string(),
+        DRIVE_SUB_SYS.to_string(),
+        ILM_SUB_SYS.to_string(),
+        BATCH_SUB_SYS.to_string(),
     ])
 });
 
 // Constant separators
-pub const SubSystemSeparator: &str = consts::SubSystemSeparator;
-pub const KvSeparator: &str = consts::KvSeparator;
-pub const KvSpaceSeparator: &str = consts::KvSpaceSeparator;
-pub(crate) const KvComment: &str = consts::KvComment;
-pub const KvNewline: &str = consts::KvNewline;
-pub(crate) const KvDoubleQuote: &str = consts::KvDoubleQuote;
+pub const SUB_SYSTEM_SEPARATOR: &str = consts::SUB_SYSTEM_SEPARATOR;
+pub const KV_SEPARATOR: &str = consts::KV_SEPARATOR;
+pub const KV_SPACE_SEPARATOR: &str = consts::KV_SPACE_SEPARATOR;
+pub(crate) const KV_COMMENT: &str = consts::KV_COMMENT;
+pub const KV_NEWLINE: &str = consts::KV_NEWLINE;
+pub(crate) const KV_DOUBLE_QUOTE: &str = consts::KV_DOUBLE_QUOTE;
 
 // Env prefix used for all envs in s3.lite
-pub const EnvPrefix: &str = consts::EnvPrefix;
-pub const EnvWordDelimiter: &str = consts::EnvWordDelimiter;
+pub const ENV_PREFIX: &str = consts::ENV_PREFIX;
+pub const ENV_WORD_DELIMITER: &str = consts::ENV_WORD_DELIMITER;
 
 /// DefaultKVS - default kvs for all sub-systems
-pub static DefaultKVS: LazyLock<RwLock<HashMap<String, KVS>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
+pub static DEFAULT_KVS: LazyLock<RwLock<HashMap<String, KVS>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// RegisterDefaultKVS - this function saves input kvsMap
 /// globally, this should be called only once preferably
 /// during `init()`.
-pub fn RegisterDefaultKVS(kvsMap: HashMap<String, KVS>) {
-    DefaultKVS.write().extend(kvsMap);
+pub fn register_default_kvs(kvs_map: HashMap<String, KVS>) {
+    DEFAULT_KVS.write().extend(kvs_map);
 }
 
 /// HelpSubSysMap - help for all individual KVS for each sub-systems
 /// also carries a special empty sub-system which dumps
 /// help for each sub-system key.
-pub static HelpSubSysMap: LazyLock<RwLock<HashMap<String, HelpKVS>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
+pub static HELP_SUB_SYS_MAP: LazyLock<RwLock<HashMap<String, HelpKVS>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// RegisterHelpSubSys - this function saves
 /// input help KVS for each sub-system globally,
 /// this function should be called only once
 /// preferably in during `init()`.
-pub fn RegisterHelpSubSys(helpKVSMap: HashMap<String, HelpKVS>) {
-    HelpSubSysMap.write().extend(helpKVSMap);
+pub fn register_help_sub_sys(help_kvs_map: HashMap<String, HelpKVS>) {
+    HELP_SUB_SYS_MAP.write().extend(help_kvs_map);
 }
 
 /// HelpDeprecatedSubSysMap - help for all deprecated sub-systems, that may be
 /// removed in the future.
-pub static HelpDeprecatedSubSysMap: LazyLock<RwLock<HashMap<String, HelpKV>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
+pub static HELP_DEPRECATED_SUB_SYS_MAP: LazyLock<RwLock<HashMap<String, HelpKV>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// RegisterHelpDeprecatedSubSys - saves input help KVS for deprecated
 /// sub-systems globally. Should be called only once at init.
-pub fn RegisterHelpDeprecatedSubSys(helpDeprecatedKVMap: HashMap<String, HelpKV>) {
-    HelpDeprecatedSubSysMap.write().extend(helpDeprecatedKVMap);
+pub fn register_help_deprecated_sub_sys(help_deprecated_kv_map: HashMap<String, HelpKV>) {
+    HELP_DEPRECATED_SUB_SYS_MAP.write().extend(help_deprecated_kv_map);
 }
 
 /// KV - is a shorthand of each key value.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct KV {
     #[serde(rename = "key", default)]
-    pub Key: String,
+    pub key: String,
     #[serde(rename = "value", default)]
-    pub Value: String,
+    pub value: String,
 
     #[serde(skip)]
-    pub HiddenIfEmpty: bool,
+    pub hidden_if_empty: bool,
 }
 
 impl KV {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let kv = self;
         let mut s = String::new();
-        s.push_str(&kv.Key);
-        s.push_str(KvSeparator);
-        let spc = consts::HasSpace(&kv.Value);
+        s.push_str(&kv.key);
+        s.push_str(KV_SEPARATOR);
+        let spc = consts::has_space(&kv.value);
         if spc {
-            s.push_str(KvDoubleQuote);
+            s.push_str(KV_DOUBLE_QUOTE);
         }
-        s.push_str(&kv.Value);
+        s.push_str(&kv.value);
         if spc {
-            s.push_str(KvDoubleQuote);
+            s.push_str(KV_DOUBLE_QUOTE);
         }
         s
     }
@@ -286,7 +286,7 @@ impl KV {
 
 impl std::fmt::Display for KV {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 

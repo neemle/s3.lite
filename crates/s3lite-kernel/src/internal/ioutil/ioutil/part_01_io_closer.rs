@@ -21,7 +21,7 @@ impl<T: Read + IoCloser + ?Sized> IoReadCloser for T {}
 
 // IoWriter - io.Writer; as_Closer is the `w.(io.Closer)` type assertion
 pub trait IoWriter: Write + Send {
-    fn as_Closer(&mut self) -> Option<&mut dyn IoCloser> {
+    fn as_closer(&mut self) -> Option<&mut dyn IoCloser> {
         None
     }
 }
@@ -32,7 +32,7 @@ impl<T: IoWriter + IoCloser + ?Sized> IoWriteCloser for T {}
 
 // io_ReadFull - stand-in for io.ReadFull; both io.EOF (nothing read) and io.ErrUnexpectedEOF (a short read) are reported as
 // ErrorKind::UnexpectedEof, with Go's two texts "EOF" and "unexpected EOF".
-pub fn io_ReadFull(r: &mut dyn Read, buf: &mut [u8]) -> (usize, Option<std::io::Error>) {
+pub fn io_read_full(r: &mut dyn Read, buf: &mut [u8]) -> (usize, Option<std::io::Error>) {
     let mut n = 0;
     while n < buf.len() {
         match r.read(&mut buf[n..]) {
@@ -46,7 +46,7 @@ pub fn io_ReadFull(r: &mut dyn Read, buf: &mut [u8]) -> (usize, Option<std::io::
 }
 
 // io_CopyBuffer - stand-in for io.CopyBuffer
-pub fn io_CopyBuffer(dst: &mut dyn Write, src: &mut dyn Read, buf: &mut [u8]) -> std::io::Result<i64> {
+pub fn io_copy_buffer(dst: &mut dyn Write, src: &mut dyn Read, buf: &mut [u8]) -> std::io::Result<i64> {
     let mut written: i64 = 0;
     loop {
         let nr = match src.read(buf) {
@@ -61,9 +61,9 @@ pub fn io_CopyBuffer(dst: &mut dyn Write, src: &mut dyn Read, buf: &mut [u8]) ->
 }
 
 // Block sizes constant.
-pub const SmallBlock: usize = 32 * 1024; // Default r/w block size for smaller objects.
-pub const MediumBlock: usize = 128 * 1024; // Default r/w block size for medium sized objects.
-pub const LargeBlock: usize = 1 * 1024 * 1024; // Default r/w block size for normal objects.
+pub const SMALL_BLOCK: usize = 32 * 1024; // Default r/w block size for smaller objects.
+pub const MEDIUM_BLOCK: usize = 128 * 1024; // Default r/w block size for medium sized objects.
+pub const LARGE_BLOCK: usize = 1 * 1024 * 1024; // Default r/w block size for normal objects.
 
 // AlignedBytePool is a pool of fixed size aligned blocks
 pub struct AlignedBytePool {
@@ -72,13 +72,13 @@ pub struct AlignedBytePool {
 }
 
 // NewAlignedBytePool creates a new pool with the specified size.
-pub fn NewAlignedBytePool(sz: usize) -> AlignedBytePool {
+pub fn new_aligned_byte_pool(sz: usize) -> AlignedBytePool {
     // TODO(port): assumes bpool::Pool::new(New: Fn() -> T)
     AlignedBytePool {
         size: sz,
         p: bpool::Pool {
-            New: Some(Box::new(move || {
-                let b = disk::AlignedBlock(sz);
+            new: Some(Box::new(move || {
+                let b = disk::aligned_block(sz);
                 Box::new(b)
             })),
             p: parking_lot::Mutex::new(Vec::new()),
@@ -87,20 +87,20 @@ pub fn NewAlignedBytePool(sz: usize) -> AlignedBytePool {
 }
 
 // aligned sync.Pool's
-pub static ODirectPoolLarge: LazyLock<AlignedBytePool> = LazyLock::new(|| NewAlignedBytePool(LargeBlock));
-pub static ODirectPoolMedium: LazyLock<AlignedBytePool> = LazyLock::new(|| NewAlignedBytePool(MediumBlock));
-pub static ODirectPoolSmall: LazyLock<AlignedBytePool> = LazyLock::new(|| NewAlignedBytePool(SmallBlock));
+pub static O_DIRECT_POOL_LARGE: LazyLock<AlignedBytePool> = LazyLock::new(|| new_aligned_byte_pool(LARGE_BLOCK));
+pub static O_DIRECT_POOL_MEDIUM: LazyLock<AlignedBytePool> = LazyLock::new(|| new_aligned_byte_pool(MEDIUM_BLOCK));
+pub static O_DIRECT_POOL_SMALL: LazyLock<AlignedBytePool> = LazyLock::new(|| new_aligned_byte_pool(SMALL_BLOCK));
 
 impl AlignedBytePool {
     // Get a block.
-    pub fn Get(&self) -> Box<disk::AlignedBuf> {
-        self.p.Get()
+    pub fn get_value(&self) -> Box<disk::AlignedBuf> {
+        self.p.get_value()
     }
 
     // Put a block.
-    pub fn Put(&self, pb: Box<disk::AlignedBuf>) {
+    pub fn put(&self, pb: Box<disk::AlignedBuf>) {
         if pb.len() == self.size {
-            self.p.Put(pb);
+            self.p.put(pb);
         }
     }
 }
@@ -112,68 +112,68 @@ impl AlignedBytePool {
 // one write operation must happen to send the HTTP headers
 // to the peer.
 pub struct WriteOnCloser {
-    pub Writer: Box<dyn IoWriter>,
-    pub hasWritten: bool,
+    pub writer: Box<dyn IoWriter>,
+    pub has_written: bool,
 }
 
 impl WriteOnCloser {
-    pub fn Write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.hasWritten = true;
-        self.Writer.write(p)
+    pub fn write_from(&mut self, p: &[u8]) -> std::io::Result<usize> {
+        self.has_written = true;
+        self.writer.write(p)
     }
 
     // Close closes the WriteOnCloser. It behaves like io.Closer.
-    pub fn Close(&mut self) -> Result<()> {
-        if !self.hasWritten {
-            self.Write(&[])?;
+    pub fn close(&mut self) -> Result<()> {
+        if !self.has_written {
+            self.write_from(&[])?;
         }
-        if let Some(closer) = self.Writer.as_Closer() {
-            return closer.Close();
+        if let Some(closer) = self.writer.as_closer() {
+            return closer.close();
         }
         Ok(())
     }
 
     // HasWritten returns true if at least one write operation was performed.
-    pub fn HasWritten(&self) -> bool {
-        self.hasWritten
+    pub fn has_written(&self) -> bool {
+        self.has_written
     }
 }
 
 impl Write for WriteOnCloser {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.Write(p)
+        self.write_from(p)
     }
     fn flush(&mut self) -> std::io::Result<()> {
-        self.Writer.flush()
+        self.writer.flush()
     }
 }
 impl IoWriter for WriteOnCloser {}
 impl IoCloser for WriteOnCloser {
-    fn Close(&mut self) -> Result<()> {
-        WriteOnCloser::Close(self)
+    fn close(&mut self) -> Result<()> {
+        WriteOnCloser::close(self)
     }
 }
 
 // WriteOnClose takes an io.Writer and returns an ioutil.WriteOnCloser.
-pub fn WriteOnClose(w: Box<dyn IoWriter>) -> WriteOnCloser {
-    WriteOnCloser { Writer: w, hasWritten: false }
+pub fn write_on_close(w: Box<dyn IoWriter>) -> WriteOnCloser {
+    WriteOnCloser { writer: w, has_written: false }
 }
 
-pub(crate) struct ioret<V> {
+pub(crate) struct Ioret<V> {
     pub val: Option<V>,
     pub err: Option<Error>,
 }
 
 // maxDeadlineWorkPanicStacks caps how many full stack traces WithDeadline will
 // write to stderr over the process lifetime. See the recover in WithDeadline.
-pub const maxDeadlineWorkPanicStacks: i64 = 10;
+pub const MAX_DEADLINE_WORK_PANIC_STACKS: i64 = 10;
 
-pub static deadlineWorkPanics: AtomicI64 = AtomicI64::new(0);
+pub static DEADLINE_WORK_PANICS: AtomicI64 = AtomicI64::new(0);
 
 // WithDeadline will execute a function with a deadline and return a value of a given type.
 // If the deadline/context passes before the function finishes executing,
 // the zero value and the context error is returned.
-pub async fn WithDeadline<V, F, Fut>(ctx: CancellationToken, timeout: Duration, work: F) -> Result<V>
+pub async fn with_deadline<V, F, Fut>(ctx: CancellationToken, timeout: Duration, work: F) -> Result<V>
 where
     V: Send + 'static,
     F: FnOnce(CancellationToken) -> Fut + Send + 'static,
@@ -181,9 +181,9 @@ where
 {
     let ctx = ctx.child_token(); // context.WithTimeout(ctx, timeout); defer cancel()
 
-    let (c, rx) = tokio::sync::oneshot::channel::<ioret<V>>();
+    let (c, rx) = tokio::sync::oneshot::channel::<Ioret<V>>();
     let wctx = ctx.clone();
-    tokio::spawn(runDeadlineWork(work, wctx, c));
+    tokio::spawn(run_deadline_work(work, wctx, c));
 
     let res = tokio::select! {
         v = rx => into_result(v),
@@ -195,7 +195,7 @@ where
 }
 
 // runDeadlineWork runs `work` on its own task and sends the outcome on `c`.
-async fn runDeadlineWork<V, F, Fut>(work: F, wctx: CancellationToken, c: tokio::sync::oneshot::Sender<ioret<V>>)
+async fn run_deadline_work<V, F, Fut>(work: F, wctx: CancellationToken, c: tokio::sync::oneshot::Sender<Ioret<V>>)
 where
     F: FnOnce(CancellationToken) -> Fut,
     Fut: Future<Output = Result<V>>,
@@ -210,15 +210,15 @@ where
     // underlying bug stays diagnosable.
     let r = std::panic::AssertUnwindSafe(async move { work(wctx).await }).catch_unwind().await;
     let out = match r {
-        Err(r) => reportDeadlineWorkPanic(&*r),
-        Ok(Ok(v)) => ioret { val: Some(v), err: None },
-        Ok(Err(e)) => ioret { val: None, err: Some(e) },
+        Err(r) => report_deadline_work_panic(&*r),
+        Ok(Ok(v)) => Ioret { val: Some(v), err: None },
+        Ok(Err(e)) => Ioret { val: None, err: Some(e) },
     };
     let _ = c.send(out);
 }
 
 // reportDeadlineWorkPanic dumps the stack of a work panic (rate limited) and converts it to the caller's error.
-fn reportDeadlineWorkPanic<V>(r: &(dyn std::any::Any + Send)) -> ioret<V> {
+fn report_deadline_work_panic<V>(r: &(dyn std::any::Any + Send)) -> Ioret<V> {
     // Only the first few stacks are dumped. The panic is by
     // definition reachable from untrusted input, so writing a full
     // stack per occurrence would trade a node kill for unbounded
@@ -232,14 +232,14 @@ fn reportDeadlineWorkPanic<V>(r: &(dyn std::any::Any + Send)) -> ioret<V> {
     } else {
         "unknown panic".to_string()
     };
-    if deadlineWorkPanics.fetch_add(1, Ordering::SeqCst) + 1 <= maxDeadlineWorkPanicStacks {
+    if DEADLINE_WORK_PANICS.fetch_add(1, Ordering::SeqCst) + 1 <= MAX_DEADLINE_WORK_PANIC_STACKS {
         eprintln!("panic in deadline-bounded work: {}\n{}\n", msg, std::backtrace::Backtrace::force_capture());
     }
-    ioret { val: None, err: Some(anyhow!("panic in deadline-bounded work: {}", msg)) }
+    Ioret { val: None, err: Some(anyhow!("panic in deadline-bounded work: {}", msg)) }
 }
 
 // into_result unpacks what the work task sent; a dropped sender means the task was torn down before it answered.
-pub(crate) fn into_result<V>(v: std::result::Result<ioret<V>, tokio::sync::oneshot::error::RecvError>) -> Result<V> {
+pub(crate) fn into_result<V>(v: std::result::Result<Ioret<V>, tokio::sync::oneshot::error::RecvError>) -> Result<V> {
     match v {
         Ok(v) => match v.err {
             Some(e) => Err(e),
@@ -256,7 +256,7 @@ pub struct DeadlineWorker {
 
 // NewDeadlineWorker constructs a new DeadlineWorker with the given timeout.
 // To return values, use the WithDeadline helper instead.
-pub fn NewDeadlineWorker(timeout: Duration) -> DeadlineWorker {
+pub fn new_deadline_worker(timeout: Duration) -> DeadlineWorker {
     
     DeadlineWorker { timeout }
 }
@@ -266,14 +266,14 @@ impl DeadlineWorker {
     // the function finishes executing, Run returns context.DeadlineExceeded to the caller.
     // channel so that the work function can attempt to exit gracefully.
     // Multiple calls to Run will run independently of each other.
-    pub async fn Run(&self, work: impl FnOnce() -> Result<()> + Send + 'static) -> Result<()> {
-        WithDeadline::<(), _, _>(CancellationToken::new(), self.timeout, move |_ctx| async move { work() }).await
+    pub async fn run(&self, work: impl FnOnce() -> Result<()> + Send + 'static) -> Result<()> {
+        with_deadline::<(), _, _>(CancellationToken::new(), self.timeout, move |_ctx| async move { work() }).await
     }
 }
 
 // DeadlineWriter deadline writer with timeout
 pub struct DeadlineWriter {
-    pub WriteCloser: Arc<parking_lot::Mutex<Box<dyn IoWriteCloser>>>,
+    pub write_closer: Arc<parking_lot::Mutex<Box<dyn IoWriteCloser>>>,
     pub timeout: Duration,
     pub err: Option<String>,
 }
@@ -282,20 +282,20 @@ pub struct DeadlineWriter {
 // value per Write(). If there is a blocking write, the returned Writer
 // will return whenever the timer hits (the return values are n=0
 // and err=context.DeadlineExceeded.)
-pub fn NewDeadlineWriter(w: Box<dyn IoWriteCloser>, timeout: Duration) -> DeadlineWriter {
+pub fn new_deadline_writer(w: Box<dyn IoWriteCloser>, timeout: Duration) -> DeadlineWriter {
     // TODO(port): returned as io.WriteCloser in Go; Write is async here so it cannot impl std::io::Write
-    DeadlineWriter { WriteCloser: Arc::new(parking_lot::Mutex::new(w)), timeout, err: None }
+    DeadlineWriter { write_closer: Arc::new(parking_lot::Mutex::new(w)), timeout, err: None }
 }
 
 impl DeadlineWriter {
-    pub async fn Write(&mut self, buf: &[u8]) -> Result<usize> {
+    pub async fn write_from(&mut self, buf: &[u8]) -> Result<usize> {
         if let Some(e) = &self.err {
             return Err(anyhow!(e.clone()));
         }
 
-        let wc = self.WriteCloser.clone();
+        let wc = self.write_closer.clone();
         let b = buf.to_vec();
-        let r = WithDeadline::<usize, _, _>(CancellationToken::new(), self.timeout, move |_ctx| async move {
+        let r = with_deadline::<usize, _, _>(CancellationToken::new(), self.timeout, move |_ctx| async move {
             let n = tokio::task::spawn_blocking(move || wc.lock().write(&b)).await??;
             Ok(n)
         })
@@ -305,8 +305,8 @@ impl DeadlineWriter {
     }
 
     // Close closer interface to close the underlying closer
-    pub fn Close(&mut self) -> Result<()> {
-        let err = self.WriteCloser.lock().Close();
+    pub fn close(&mut self) -> Result<()> {
+        let err = self.write_closer.lock().close();
         self.err = err.as_ref().err().map(std::string::ToString::to_string);
         if err.is_ok() {
             self.err = Some("we are closed".to_string()); // Avoids any reuse on the Write() side.
@@ -321,44 +321,44 @@ impl DeadlineWriter {
 // an enscapsulated writer upto a certain length
 // and skip a certain number of bytes.
 pub struct LimitWriter {
-    pub Writer: Box<dyn IoWriter>,
-    pub skipBytes: i64,
-    pub wLimit: i64,
+    pub writer: Box<dyn IoWriter>,
+    pub skip_bytes: i64,
+    pub w_limit: i64,
 }
 
 impl LimitWriter {
     // Write implements the io.Writer interface limiting upto
     // configured length, also skips the first N bytes.
-    pub fn Write(&mut self, p: &[u8]) -> std::io::Result<usize> {
+    pub fn write_from(&mut self, p: &[u8]) -> std::io::Result<usize> {
         let n = p.len();
         let mut p = p;
-        if self.skipBytes > 0 {
-            if self.skipBytes >= p.len() as i64 {
-                self.skipBytes -= p.len() as i64;
+        if self.skip_bytes > 0 {
+            if self.skip_bytes >= p.len() as i64 {
+                self.skip_bytes -= p.len() as i64;
                 return Ok(n);
             }
-            p = &p[self.skipBytes as usize..];
-            self.skipBytes = 0;
+            p = &p[self.skip_bytes as usize..];
+            self.skip_bytes = 0;
         }
-        if self.wLimit == 0 {
+        if self.w_limit == 0 {
             return Ok(n);
         }
-        if self.wLimit < p.len() as i64 {
-            let n1 = self.wLimit as usize;
-            self.Writer.write_all(&p[..n1])?;
-            self.wLimit -= n1 as i64;
+        if self.w_limit < p.len() as i64 {
+            let n1 = self.w_limit as usize;
+            self.writer.write_all(&p[..n1])?;
+            self.w_limit -= n1 as i64;
             return Ok(n);
         }
         let n1 = p.len();
-        self.Writer.write_all(p)?;
-        self.wLimit -= n1 as i64;
+        self.writer.write_all(p)?;
+        self.w_limit -= n1 as i64;
         Ok(n)
     }
 
     // Close closes the LimitWriter. It behaves like io.Closer.
-    pub fn Close(&mut self) -> Result<()> {
-        if let Some(closer) = self.Writer.as_Closer() {
-            return closer.Close();
+    pub fn close(&mut self) -> Result<()> {
+        if let Some(closer) = self.writer.as_closer() {
+            return closer.close();
         }
         Ok(())
     }
@@ -366,40 +366,40 @@ impl LimitWriter {
 
 impl Write for LimitWriter {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.Write(p)
+        self.write_from(p)
     }
     fn flush(&mut self) -> std::io::Result<()> {
-        self.Writer.flush()
+        self.writer.flush()
     }
 }
 impl IoWriter for LimitWriter {}
 impl IoCloser for LimitWriter {
-    fn Close(&mut self) -> Result<()> {
-        LimitWriter::Close(self)
+    fn close(&mut self) -> Result<()> {
+        LimitWriter::close(self)
     }
 }
 
 // LimitedWriter takes an io.Writer and returns an ioutil.LimitWriter.
-pub fn LimitedWriter(w: Box<dyn IoWriter>, skipBytes: i64, limit: i64) -> LimitWriter {
-    LimitWriter { Writer: w, skipBytes, wLimit: limit }
+pub fn limited_writer(w: Box<dyn IoWriter>, skip_bytes: i64, limit: i64) -> LimitWriter {
+    LimitWriter { writer: w, skip_bytes, w_limit: limit }
 }
 
-pub(crate) struct nopCloser {
-    pub Writer: Box<dyn IoWriter>,
+pub(crate) struct NopCloser {
+    pub writer: Box<dyn IoWriter>,
 }
 
-impl nopCloser {
-    pub fn Close(&mut self) -> Result<()> {
+impl NopCloser {
+    pub fn close(&mut self) -> Result<()> {
         Ok(())
     }
 }
 
-impl Write for nopCloser {
+impl Write for NopCloser {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
-        self.Writer.write(p)
+        self.writer.write(p)
     }
     fn flush(&mut self) -> std::io::Result<()> {
-        self.Writer.flush()
+        self.writer.flush()
     }
 }
-impl IoWriter for nopCloser {}
+impl IoWriter for NopCloser {}

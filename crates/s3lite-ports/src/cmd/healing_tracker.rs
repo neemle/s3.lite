@@ -11,11 +11,12 @@ use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 
-pub const healingTrackerFilename: &str = ".healing.bin";
+pub const HEALING_TRACKER_FILENAME: &str = ".healing.bin";
 
 // healingTracker is used to persist healing information during a heal.
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct healingTracker {
+#[serde(rename = "healingTracker")]
+pub struct HealingTracker {
     #[serde(skip)]
     pub disk: Option<Arc<dyn StorageAPI>>,
     #[serde(skip)]
@@ -24,54 +25,83 @@ pub struct healingTracker {
     #[serde(skip)]
     pub sys: Option<SysDirs>,
 
-    pub ID: String,
-    pub PoolIndex: i64,
-    pub SetIndex: i64,
-    pub DiskIndex: i64,
-    pub Path: String,
-    pub Endpoint: String,
-    pub Started: Timestamp,
-    pub LastUpdate: Timestamp,
+    #[serde(rename = "ID")]
+    pub id: String,
+    #[serde(rename = "PoolIndex")]
+    pub pool_index: i64,
+    #[serde(rename = "SetIndex")]
+    pub set_index: i64,
+    #[serde(rename = "DiskIndex")]
+    pub disk_index: i64,
+    #[serde(rename = "Path")]
+    pub path: String,
+    #[serde(rename = "Endpoint")]
+    pub endpoint: String,
+    #[serde(rename = "Started")]
+    pub started: Timestamp,
+    #[serde(rename = "LastUpdate")]
+    pub last_update: Timestamp,
 
-    pub ObjectsTotalCount: u64,
-    pub ObjectsTotalSize: u64,
+    #[serde(rename = "ObjectsTotalCount")]
+    pub objects_total_count: u64,
+    #[serde(rename = "ObjectsTotalSize")]
+    pub objects_total_size: u64,
 
-    pub ItemsHealed: u64,
-    pub ItemsFailed: u64,
+    #[serde(rename = "ItemsHealed")]
+    pub items_healed: u64,
+    #[serde(rename = "ItemsFailed")]
+    pub items_failed: u64,
 
-    pub BytesDone: u64,
-    pub BytesFailed: u64,
+    #[serde(rename = "BytesDone")]
+    pub bytes_done: u64,
+    #[serde(rename = "BytesFailed")]
+    pub bytes_failed: u64,
 
     // Last object scanned.
     // TODO(port): `json:"-"` (still stored in msgp); serde cannot skip for JSON only
-    pub Bucket: String,
-    pub Object: String,
+    #[serde(rename = "Bucket")]
+    pub bucket: String,
+    #[serde(rename = "Object")]
+    pub object: String,
 
     // Numbers when current bucket started healing,
     // for resuming with correct numbers.
     // TODO(port): `json:"-"` (still stored in msgp)
-    pub ResumeItemsHealed: u64,
-    pub ResumeItemsFailed: u64,
-    pub ResumeItemsSkipped: u64,
-    pub ResumeBytesDone: u64,
-    pub ResumeBytesFailed: u64,
-    pub ResumeBytesSkipped: u64,
+    #[serde(rename = "ResumeItemsHealed")]
+    pub resume_items_healed: u64,
+    #[serde(rename = "ResumeItemsFailed")]
+    pub resume_items_failed: u64,
+    #[serde(rename = "ResumeItemsSkipped")]
+    pub resume_items_skipped: u64,
+    #[serde(rename = "ResumeBytesDone")]
+    pub resume_bytes_done: u64,
+    #[serde(rename = "ResumeBytesFailed")]
+    pub resume_bytes_failed: u64,
+    #[serde(rename = "ResumeBytesSkipped")]
+    pub resume_bytes_skipped: u64,
 
     // Filled on startup/restarts.
-    pub QueuedBuckets: Vec<String>,
+    #[serde(rename = "QueuedBuckets")]
+    pub queued_buckets: Vec<String>,
 
     // Filled during heal.
-    pub HealedBuckets: Vec<String>,
+    #[serde(rename = "HealedBuckets")]
+    pub healed_buckets: Vec<String>,
 
     // ID of the current healing operation
-    pub HealID: String,
+    #[serde(rename = "HealID")]
+    pub heal_id: String,
 
-    pub ItemsSkipped: u64,
-    pub BytesSkipped: u64,
+    #[serde(rename = "ItemsSkipped")]
+    pub items_skipped: u64,
+    #[serde(rename = "BytesSkipped")]
+    pub bytes_skipped: u64,
 
-    pub RetryAttempts: u64,
+    #[serde(rename = "RetryAttempts")]
+    pub retry_attempts: u64,
 
-    pub Finished: bool, // finished healing, whether with errors or not
+    #[serde(rename = "Finished")]
+    pub finished: bool, // finished healing, whether with errors or not
 
     // Add future tracking capabilities
     // Be sure that they are included in toHealingDisk
@@ -79,115 +109,115 @@ pub struct healingTracker {
 
 // loadHealingTracker will load the healing tracker from the supplied disk.
 // The disk ID will be validated against the loaded one.
-pub async fn loadHealingTracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, sys: &SysDirs) -> Result<healingTracker> {
+pub async fn load_healing_tracker(ctx: &Ctx, disk: Option<Arc<dyn StorageAPI>>, sys: &SysDirs) -> Result<HealingTracker> {
     if disk.is_none() {
         return Err(anyhow!("loadHealingTracker: nil drive given"));
     }
     let disk = disk.unwrap();
-    let diskID = disk.GetDiskID()?;
-    let b = disk.ReadAll(ctx, sys.meta().to_string(),
-        pathJoin(&[bucketMetaPrefix, healingTrackerFilename])).await?;
-    let mut h = healingTracker::default();
-    h.UnmarshalMsg(&b)?;
-    if h.ID != diskID && h.ID != "" {
-        return Err(anyhow!("loadHealingTracker: drive id mismatch expected {}, got {}", h.ID, diskID));
+    let disk_id = disk.get_disk_id()?;
+    let b = disk.read_all(ctx, sys.meta().to_string(),
+        path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME])).await?;
+    let mut h = HealingTracker::default();
+    h.unmarshal_msg(&b)?;
+    if h.id != disk_id && h.id != "" {
+        return Err(anyhow!("loadHealingTracker: drive id mismatch expected {}, got {}", h.id, disk_id));
     }
     h.disk = Some(disk);
     h.sys = Some(sys.clone());
-    h.ID = diskID;
+    h.id = disk_id;
     h.mu = Arc::new(parking_lot::RwLock::new(()));
     Ok(h)
 }
 
 // newHealingTracker will create a new healing tracker for the disk.
-pub fn newHealingTracker() -> healingTracker {
-    healingTracker {
+pub fn new_healing_tracker() -> HealingTracker {
+    HealingTracker {
         mu: Arc::new(parking_lot::RwLock::new(())),
         ..Default::default()
     }
 }
 
-pub fn initHealingTracker(disk: Arc<dyn StorageAPI>, healID: &str, sys: &SysDirs) -> healingTracker {
-    let mut h = newHealingTracker();
+pub fn init_healing_tracker(disk: Arc<dyn StorageAPI>, heal_id: &str, sys: &SysDirs) -> HealingTracker {
+    let mut h = new_healing_tracker();
     h.sys = Some(sys.clone());
-    let diskID = disk.GetDiskID().unwrap_or_default();
+    let disk_id = disk.get_disk_id().unwrap_or_default();
     h.disk = Some(disk.clone());
-    h.ID = diskID;
-    h.HealID = healID.to_string();
-    h.Path = disk.String();
-    h.Endpoint = disk.Endpoint().String();
-    h.Started = Timestamp::now();
-    let (poolIdx, setIdx, diskIdx) = disk.GetDiskLoc();
-    (h.PoolIndex, h.SetIndex, h.DiskIndex) = (poolIdx as i64, setIdx as i64, diskIdx as i64);
+    h.id = disk_id;
+    h.heal_id = heal_id.to_string();
+    h.path = disk.string();
+    h.endpoint = disk.endpoint().string();
+    h.started = Timestamp::now();
+    let (pool_idx, set_idx, disk_idx) = disk.get_disk_loc();
+    (h.pool_index, h.set_index, h.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
     h
 }
 
-impl healingTracker {
-    pub fn resetHealing(&mut self) {
+impl HealingTracker {
+    pub fn reset_healing(&mut self) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
-        self.ItemsHealed = 0;
-        self.ItemsFailed = 0;
-        self.BytesDone = 0;
-        self.BytesFailed = 0;
-        self.ResumeItemsHealed = 0;
-        self.ResumeItemsFailed = 0;
-        self.ResumeBytesDone = 0;
-        self.ResumeBytesFailed = 0;
-        self.ItemsSkipped = 0;
-        self.BytesSkipped = 0;
+        self.items_healed = 0;
+        self.items_failed = 0;
+        self.bytes_done = 0;
+        self.bytes_failed = 0;
+        self.resume_items_healed = 0;
+        self.resume_items_failed = 0;
+        self.resume_bytes_done = 0;
+        self.resume_bytes_failed = 0;
+        self.items_skipped = 0;
+        self.bytes_skipped = 0;
 
-        self.HealedBuckets = Vec::new();
-        self.Object = String::new();
-        self.Bucket = String::new();
+        self.healed_buckets = Vec::new();
+        self.object = String::new();
+        self.bucket = String::new();
     }
 
-    pub fn getLastUpdate(&self) -> Timestamp {
+    pub fn get_last_update(&self) -> Timestamp {
         let _g = self.mu.read();
 
-        self.LastUpdate
+        self.last_update
     }
 
-    pub fn getBucket(&self) -> String {
+    pub fn get_bucket(&self) -> String {
         let _g = self.mu.read();
 
-        self.Bucket.clone()
+        self.bucket.clone()
     }
 
-    pub fn setBucket(&mut self, bucket: &str) {
+    pub fn set_bucket(&mut self, bucket: &str) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
-        self.Bucket = bucket.to_string();
+        self.bucket = bucket.to_string();
     }
 
-    pub fn getObject(&self) -> String {
+    pub fn get_object(&self) -> String {
         let _g = self.mu.read();
 
-        self.Object.clone()
+        self.object.clone()
     }
 
-    pub fn setObject(&mut self, object: &str) {
+    pub fn set_object(&mut self, object: &str) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
-        self.Object = object.to_string();
+        self.object = object.to_string();
     }
 
-    pub fn updateProgress(&mut self, success: bool, skipped: bool, bytes: u64) {
+    pub fn update_progress(&mut self, success: bool, skipped: bool, bytes: u64) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
         if success {
-            self.ItemsHealed += 1;
-            self.BytesDone += bytes;
+            self.items_healed += 1;
+            self.bytes_done += bytes;
         } else if skipped {
-            self.ItemsSkipped += 1;
-            self.BytesSkipped += bytes;
+            self.items_skipped += 1;
+            self.bytes_skipped += bytes;
         } else {
-            self.ItemsFailed += 1;
-            self.BytesFailed += bytes;
+            self.items_failed += 1;
+            self.bytes_failed += bytes;
         }
     }
 
@@ -195,10 +225,10 @@ impl healingTracker {
     pub fn update_prepare(&mut self) {
         let mu = self.mu.clone();
         let _g = mu.write();
-        if self.ID == "" || self.PoolIndex < 0 || self.SetIndex < 0 || self.DiskIndex < 0 {
-            self.ID = self.disk.as_ref().unwrap().GetDiskID().unwrap_or_default();
-            let (poolIdx, setIdx, diskIdx) = self.disk.as_ref().unwrap().GetDiskLoc();
-            (self.PoolIndex, self.SetIndex, self.DiskIndex) = (poolIdx as i64, setIdx as i64, diskIdx as i64);
+        if self.id == "" || self.pool_index < 0 || self.set_index < 0 || self.disk_index < 0 {
+            self.id = self.disk.as_ref().unwrap().get_disk_id().unwrap_or_default();
+            let (pool_idx, set_idx, disk_idx) = self.disk.as_ref().unwrap().get_disk_loc();
+            (self.pool_index, self.set_index, self.disk_index) = (pool_idx as i64, set_idx as i64, disk_idx as i64);
         }
     }
 
@@ -210,19 +240,19 @@ impl healingTracker {
 
     // delete the tracker on disk.
     pub async fn delete(&self, ctx: &Ctx) -> Result<()> {
-        self.disk.as_ref().unwrap().Delete(ctx, self.sys_dirs().meta().to_string(),
-            pathJoin(&[bucketMetaPrefix, healingTrackerFilename]),
+        self.disk.as_ref().unwrap().delete(ctx, self.sys_dirs().meta().to_string(),
+            path_join(&[BUCKET_META_PREFIX, HEALING_TRACKER_FILENAME]),
             DeleteOptions {
-                Recursive: false,
-                Immediate: false,
+                recursive: false,
+                immediate: false,
                 ..Default::default()
             },
         ).await
     }
 
-    pub fn isHealed(&self, bucket: &str) -> bool {
+    pub fn is_healed(&self, bucket: &str) -> bool {
         let _g = self.mu.read();
-        self.HealedBuckets.iter().any(|b| b == bucket)
+        self.healed_buckets.iter().any(|b| b == bucket)
     }
 
     // resume will reset progress to the numbers at the start of the bucket.
@@ -230,47 +260,47 @@ impl healingTracker {
         let mu = self.mu.clone();
         let _g = mu.write();
 
-        self.ItemsHealed = self.ResumeItemsHealed;
-        self.ItemsFailed = self.ResumeItemsFailed;
-        self.ItemsSkipped = self.ResumeItemsSkipped;
-        self.BytesDone = self.ResumeBytesDone;
-        self.BytesFailed = self.ResumeBytesFailed;
-        self.BytesSkipped = self.ResumeBytesSkipped;
+        self.items_healed = self.resume_items_healed;
+        self.items_failed = self.resume_items_failed;
+        self.items_skipped = self.resume_items_skipped;
+        self.bytes_done = self.resume_bytes_done;
+        self.bytes_failed = self.resume_bytes_failed;
+        self.bytes_skipped = self.resume_bytes_skipped;
     }
 
     // bucketDone should be called when a bucket is done healing.
     // Adds the bucket to the list of healed buckets and updates resume numbers.
-    pub fn bucketDone(&mut self, bucket: &str) {
+    pub fn bucket_done(&mut self, bucket: &str) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
-        self.ResumeItemsHealed = self.ItemsHealed;
-        self.ResumeItemsFailed = self.ItemsFailed;
-        self.ResumeItemsSkipped = self.ItemsSkipped;
-        self.ResumeBytesDone = self.BytesDone;
-        self.ResumeBytesFailed = self.BytesFailed;
-        self.ResumeBytesSkipped = self.BytesSkipped;
-        self.HealedBuckets.push(bucket.to_string());
+        self.resume_items_healed = self.items_healed;
+        self.resume_items_failed = self.items_failed;
+        self.resume_items_skipped = self.items_skipped;
+        self.resume_bytes_done = self.bytes_done;
+        self.resume_bytes_failed = self.bytes_failed;
+        self.resume_bytes_skipped = self.bytes_skipped;
+        self.healed_buckets.push(bucket.to_string());
         // Delete...
-        self.QueuedBuckets.retain(|b| b != bucket);
+        self.queued_buckets.retain(|b| b != bucket);
     }
 
     // setQueuedBuckets will add buckets, but exclude any that is already in h.HealedBuckets.
     // Order is preserved.
-    pub fn setQueuedBuckets(&mut self, buckets: &[BucketInfo]) {
+    pub fn set_queued_buckets(&mut self, buckets: &[BucketInfo]) {
         let mu = self.mu.clone();
         let _g = mu.write();
 
-        let s = set::CreateStringSet(&self.HealedBuckets);
-        self.QueuedBuckets = Vec::with_capacity(buckets.len());
+        let s = set::create_string_set(&self.healed_buckets);
+        self.queued_buckets = Vec::with_capacity(buckets.len());
         for b in buckets.iter() {
-            if !s.Contains(&b.Name) {
-                self.QueuedBuckets.push(b.Name.clone());
+            if !s.includes(&b.name) {
+                self.queued_buckets.push(b.name.clone());
             }
         }
     }
 
-    pub fn printTo(&self, writer: &mut dyn std::io::Write) {
+    pub fn print_to(&self, writer: &mut dyn std::io::Write) {
         let _g = self.mu.read();
 
         let b = match serde_json::to_vec_pretty(self) {
@@ -284,36 +314,36 @@ impl healingTracker {
     }
 
     // toHealingDisk converts the information to admin_types.HealingDisk
-    pub fn toHealingDisk(&self) -> admin_types::HealingDisk {
+    pub fn to_healing_disk(&self) -> admin_types::HealingDisk {
         let _g = self.mu.read();
 
         admin_types::HealingDisk {
-            ID: self.ID.clone(),
-            HealID: self.HealID.clone(),
-            Endpoint: self.Endpoint.clone(),
-            PoolIndex: self.PoolIndex,
-            SetIndex: self.SetIndex,
-            DiskIndex: self.DiskIndex,
-            Finished: self.Finished,
-            Path: self.Path.clone(),
-            Started: self.Started,
-            LastUpdate: self.LastUpdate,
-            ObjectsTotalCount: self.ObjectsTotalCount,
-            ObjectsTotalSize: self.ObjectsTotalSize,
-            ItemsHealed: self.ItemsHealed,
-            ItemsSkipped: self.ItemsSkipped,
-            ItemsFailed: self.ItemsFailed,
-            BytesDone: self.BytesDone,
-            BytesSkipped: self.BytesSkipped,
-            BytesFailed: self.BytesFailed,
-            Bucket: self.Bucket.clone(),
-            Object: self.Object.clone(),
-            QueuedBuckets: self.QueuedBuckets.clone(),
-            HealedBuckets: self.HealedBuckets.clone(),
-            RetryAttempts: self.RetryAttempts,
+            id: self.id.clone(),
+            heal_id: self.heal_id.clone(),
+            endpoint: self.endpoint.clone(),
+            pool_index: self.pool_index,
+            set_index: self.set_index,
+            disk_index: self.disk_index,
+            finished: self.finished,
+            path: self.path.clone(),
+            started: self.started,
+            last_update: self.last_update,
+            objects_total_count: self.objects_total_count,
+            objects_total_size: self.objects_total_size,
+            items_healed: self.items_healed,
+            items_skipped: self.items_skipped,
+            items_failed: self.items_failed,
+            bytes_done: self.bytes_done,
+            bytes_skipped: self.bytes_skipped,
+            bytes_failed: self.bytes_failed,
+            bucket: self.bucket.clone(),
+            object: self.object.clone(),
+            queued_buckets: self.queued_buckets.clone(),
+            healed_buckets: self.healed_buckets.clone(),
+            retry_attempts: self.retry_attempts,
 
-            ObjectsHealed: self.ItemsHealed, // Deprecated July 2021
-            ObjectsFailed: self.ItemsFailed, // Deprecated July 2021
+            objects_healed: self.items_healed, // Deprecated July 2021
+            objects_failed: self.items_failed, // Deprecated July 2021
             ..Default::default()
         }
     }

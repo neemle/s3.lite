@@ -17,18 +17,18 @@ impl<T> AtomicPointer<T> {
     }
 
     /// The current value; an empty pointer raises [`NotInitialized`].
-    pub fn Load(&self) -> Arc<T> {
+    pub fn load(&self) -> Arc<T> {
         match self.try_load() {
             Ok(v) => v,
             Err(e) => e.raise(),
         }
     }
 
-    pub fn Store<P: Into<Arc<T>>>(&self, p: P) {
+    pub fn store<P: Into<Arc<T>>>(&self, p: P) {
         self.0.store(Some(p.into()));
     }
 
-    pub fn IsNil(&self) -> bool {
+    pub fn is_nil(&self) -> bool {
         self.0.load().is_none()
     }
 }

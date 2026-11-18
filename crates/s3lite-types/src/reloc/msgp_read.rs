@@ -3,27 +3,27 @@ use crate::prelude::*;
 use s3lite_msgp as msgp;
 
 /// Walks the entries of a msgp map: `field` consumes the value of one key and returns the rest of the buffer.
-pub(crate) fn readMapFields<'a>(
+pub(crate) fn read_map_fields<'a>(
     bts: &'a [u8],
     mut field: impl FnMut(&str, &'a [u8]) -> Result<&'a [u8]>,
 ) -> Result<&'a [u8]> {
-    let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+    let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
     while n > 0 {
         n -= 1;
-        let (key, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-        bts = field(msgp::UnsafeString(key), rest)?;
+        let (key, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
+        bts = field(msgp::unsafe_string(key), rest)?;
     }
     Ok(bts)
 }
 
 /// Reads one value with `read` (errors are wrapped with `path`), hands it to `set` and returns the rest of the buffer.
-pub(crate) fn readField<'a, T>(
+pub(crate) fn read_field<'a, T>(
     bts: &'a [u8],
     path: &[&str],
     read: impl FnOnce(&'a [u8]) -> Result<(T, &'a [u8])>,
     set: impl FnOnce(T),
 ) -> Result<&'a [u8]> {
-    let (v, rest) = msgp::Wrap(read(bts), path)?;
+    let (v, rest) = msgp::wrap(read(bts), path)?;
     set(v);
     Ok(rest)
 }

@@ -9,67 +9,67 @@ use super::*;
 
 impl IAMSys {
     // GetCombinedPolicy returns a combined policy combining all policies
-    pub async fn GetCombinedPolicy(&self, policies: &[String]) -> Result<policy::Policy> {
-        let (_, combined) = self.store().MergePolicies(&policies.join(",")).await?;
+    pub async fn get_combined_policy(&self, policies: &[String]) -> Result<policy::Policy> {
+        let (_, combined) = self.store().merge_all_policies(&policies.join(",")).await?;
         Ok(combined)
     }
 
     // doesPolicyAllow - checks if the given policy allows the passed action with given args. This is rarely needed.
     // Notice there is no account name involved, so this is a dangerous function.
-    pub async fn doesPolicyAllow(&self, policy: &str, args: policy::Args) -> bool {
+    pub async fn does_policy_allow(&self, policy: &str, args: policy::Args) -> bool {
         // Policies were found, evaluate all of them.
-        let combined = match self.GetCombinedPolicy(&[policy.to_string()]).await {
+        let combined = match self.get_combined_policy(&[policy.to_string()]).await {
             Ok(c) => c,
             Err(err) => {
-                iamLogIf(&GlobalContext, Some(&err), &[]);
+                iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
                 return false;
             }
         };
-        combined.IsAllowed(&args)
+        combined.is_allowed(&args)
     }
 
     // IsAllowed - checks given policy args is allowed to continue the Rest API.
-    pub async fn IsAllowed(&self, args: policy::Args) -> bool {
+    pub async fn is_allowed(&self, args: policy::Args) -> bool {
         // If opa is configured, use OPA always.
         if let Some(authz) = self.auth.iam.authz_plugin() {
-            let (ok, err) = match authz.IsAllowed(args.clone()).await {
+            let (ok, err) = match authz.is_allowed(args.clone()).await {
                 Ok(ok) => (ok, None),
                 Err(e) => (false, Some(e)),
             };
             if let Some(err) = err {
-                authZLogIf(&GlobalContext, Some(&err), &[]);
+                auth_z_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
             }
             return ok;
         }
-        self.isAllowedLocally(args).await
+        self.is_allowed_locally(args).await
     }
 
     // isAllowedLocally evaluates args with the local policies only, as IsAllowed
     // does when no authorization plugin is configured.
-    pub(crate) async fn isAllowedLocally(&self, args: policy::Args) -> bool {
+    pub(crate) async fn is_allowed_locally(&self, args: policy::Args) -> bool {
         // Policies don't apply to the owner.
-        if args.IsOwner {
+        if args.is_owner {
             return true;
         }
 
         // If the credential is temporary, perform STS related checks.
-        let Ok((ok, parentUser)) = self.IsTempUser(&args.AccountName) else {
+        let Ok((ok, parent_user)) = self.is_temp_user(&args.account_name) else {
             return false;
         };
         if ok {
-            return self.IsAllowedSTS(args, &parentUser).await;
+            return self.is_allowed_sts(args, &parent_user).await;
         }
 
         // If the credential is for a service account, perform related check
-        let Ok((ok, parentUser)) = self.IsServiceAccount(&args.AccountName) else {
+        let Ok((ok, parent_user)) = self.is_service_account(&args.account_name) else {
             return false;
         };
         if ok {
-            return self.IsAllowedServiceAccount(args, &parentUser).await;
+            return self.is_allowed_service_account(args, &parent_user).await;
         }
 
         // Continue with the assumption of a regular user
-        let Ok(policies) = self.PolicyDBGet(&args.AccountName, &args.Groups).await else {
+        let Ok(policies) = self.policy_db_get(&args.account_name, &args.groups).await else {
             return false;
         };
 
@@ -79,48 +79,48 @@ impl IAMSys {
         }
 
         // Policies were found, evaluate all of them.
-        let combined = match self.GetCombinedPolicy(&policies).await {
+        let combined = match self.get_combined_policy(&policies).await {
             Ok(c) => c,
             Err(err) => {
-                iamLogIf(&GlobalContext, Some(&err), &[]);
+                iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
                 return false;
             }
         };
-        combined.IsAllowed(&args)
+        combined.is_allowed(&args)
     }
 
     // SetUsersSysType - sets the users system type, regular or LDAP.
-    pub(crate) fn SetUsersSysType(&self, t: UsersSysType) {
-        *self.usersSysType.write() = t;
+    pub(crate) fn set_users_sys_type(&self, t: UsersSysType) {
+        *self.users_sys_type.write() = t;
     }
 
     // GetUsersSysType - returns the users system type for this IAM
-    pub fn GetUsersSysType(&self) -> UsersSysType {
-        self.usersSysType.read().clone()
+    pub fn get_users_sys_type(&self) -> UsersSysType {
+        self.users_sys_type.read().clone()
     }
 
     // iamPolicyClaimNameOpenID - the name of the JWT claim that carries the policy names of an OpenID session.
-    pub fn iamPolicyClaimNameOpenID(&self) -> String {
-        self.OpenIDConfig.read().GetIAMPolicyClaimName()
+    pub fn iam_policy_claim_name_open_id(&self) -> String {
+        self.open_id_config.read().get_iam_policy_claim_name()
     }
 }
 
 // NewIAMSysWith - creates the IAM system over the given contexts (a test passes its own).
-pub fn NewIAMSysWith(auth: AuthCtx<'static>) -> IAMSys {
+pub fn new_iam_sys_with(auth: AuthCtx<'static>) -> IAMSys {
     IAMSys {
         auth,
-        LastRefreshTimeUnixNano: AtomicU64::new(0),
-        LastRefreshDurationMilliseconds: AtomicU64::new(0),
-        TotalRefreshSuccesses: AtomicU64::new(0),
-        TotalRefreshFailures: AtomicU64::new(0),
-        Mutex: PLMutex::new(()),
-        iamRefreshInterval: PLRwLock::new(Duration::default()),
-        LDAPConfig: PLRwLock::new(Default::default()),
-        OpenIDConfig: PLRwLock::new(Default::default()),
-        STSTLSConfig: PLRwLock::new(Default::default()),
-        usersSysType: PLRwLock::new(SrvUsersSysType.to_string()),
-        rolesMap: PLRwLock::new(HashMap::new()),
+        last_refresh_time_unix_nano: AtomicU64::new(0),
+        last_refresh_duration_milliseconds: AtomicU64::new(0),
+        total_refresh_successes: AtomicU64::new(0),
+        total_refresh_failures: AtomicU64::new(0),
+        mutex: PLMutex::new(()),
+        iam_refresh_interval: PLRwLock::new(Duration::default()),
+        ldap_config: PLRwLock::new(Default::default()),
+        open_id_config: PLRwLock::new(Default::default()),
+        ststls_config: PLRwLock::new(Default::default()),
+        users_sys_type: PLRwLock::new(SRV_USERS_SYS_TYPE.to_string()),
+        roles_map: PLRwLock::new(HashMap::new()),
         store: PLRwLock::new(None),
-        configLoaded: CancellationToken::new(),
+        config_loaded: CancellationToken::new(),
     }
 }

@@ -7,32 +7,32 @@ use s3lite_promkit as prom;
 use crate::cmd::proc_self;
 use super::*;
 
-pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_srv_proc_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
+        cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |ctx: Ctx| async move {
+    mg.register_read(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         let stat = match proc_self::stat() {
             Ok(stat) => stat,
             Err(err) => {
-                internalLogOnceIf(&ctx, err, nodeMetricNamespace.as_ref(), &[]);
+                internal_log_once_if(&ctx, err, NODE_METRIC_NAMESPACE.as_ref(), &[]);
                 return metrics;
             }
         };
-        let openFDs = proc_self::open_fds().unwrap_or_default();
+        let open_f_ds = proc_self::open_fds().unwrap_or_default();
         let l = proc_self::limits().unwrap_or_default();
         let io = proc_self::io().unwrap_or_default();
-        let startTime = stat.start_time;
+        let start_time = stat.start_time;
 
         metrics = Vec::with_capacity(20);
 
-        if openFDs > 0 {
+        if open_f_ds > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvFDOpenMD(),
-                    Value: openFDs as f64,
+                    description: get_srv_fd_open_md(),
+                    value: open_f_ds as f64,
                     ..Default::default()
                 },
             );
@@ -41,8 +41,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if l.open_files > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvFDLimitMD(),
-                    Value: l.open_files as f64,
+                    description: get_srv_fd_limit_md(),
+                    value: l.open_files as f64,
                     ..Default::default()
                 });
         }
@@ -50,8 +50,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if io.syscr > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessSysCallRMD(),
-                    Value: io.syscr as f64,
+                    description: get_srv_process_sys_call_rmd(),
+                    value: io.syscr as f64,
                     ..Default::default()
                 });
         }
@@ -59,8 +59,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if io.syscw > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessSysCallWMD(),
-                    Value: io.syscw as f64,
+                    description: get_srv_process_sys_call_wmd(),
+                    value: io.syscw as f64,
                     ..Default::default()
                 });
         }
@@ -68,8 +68,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if io.read_bytes > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessIOReadBytesMD(),
-                    Value: io.read_bytes as f64,
+                    description: get_srv_process_io_read_bytes_md(),
+                    value: io.read_bytes as f64,
                     ..Default::default()
                 });
         }
@@ -77,8 +77,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if io.write_bytes > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessIOWriteBytesMD(),
-                    Value: io.write_bytes as f64,
+                    description: get_srv_process_io_write_bytes_md(),
+                    value: io.write_bytes as f64,
                     ..Default::default()
                 });
         }
@@ -86,8 +86,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if io.rchar > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessIOReadCachedBytesMD(),
-                    Value: io.rchar as f64,
+                    description: get_srv_process_io_read_cached_bytes_md(),
+                    value: io.rchar as f64,
                     ..Default::default()
                 });
         }
@@ -95,17 +95,17 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if io.wchar > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessIOWriteCachedBytesMD(),
-                    Value: io.wchar as f64,
+                    description: get_srv_process_io_write_cached_bytes_md(),
+                    value: io.wchar as f64,
                     ..Default::default()
                 });
         }
 
-        if startTime > 0.0 {
+        if start_time > 0.0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessStartTimeMD(),
-                    Value: startTime,
+                    description: get_srv_process_start_time_md(),
+                    value: start_time,
                     ..Default::default()
                 });
         }
@@ -113,8 +113,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if *app.life.boot_time != SystemTime::UNIX_EPOCH {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessUptimeMD(),
-                    Value: app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(),
+                    description: get_srv_process_uptime_md(),
+                    value: app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(),
                     ..Default::default()
                 });
         }
@@ -122,8 +122,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if stat.resident_bytes > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessResidentMemory(),
-                    Value: stat.resident_bytes as f64,
+                    description: get_srv_process_resident_memory(),
+                    value: stat.resident_bytes as f64,
                     ..Default::default()
                 });
         }
@@ -131,8 +131,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if stat.virtual_bytes > 0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessVirtualMemory(),
-                    Value: stat.virtual_bytes as f64,
+                    description: get_srv_process_virtual_memory(),
+                    value: stat.virtual_bytes as f64,
                     ..Default::default()
                 });
         }
@@ -140,8 +140,8 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         if stat.cpu_seconds > 0.0 {
             metrics.push(
                 MetricV2 {
-                    Description: getSrvProcessCPUTime(),
-                    Value: stat.cpu_seconds,
+                    description: get_srv_process_cpu_time(),
+                    value: stat.cpu_seconds,
                     ..Default::default()
                 });
         }
@@ -150,16 +150,16 @@ pub(crate) fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     Arc::new(mg)
 }
 
-pub(crate) fn getGoMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_go_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
+        cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
+    mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         metrics.push(MetricV2 {
-            Description: getSrvGORoutineCountMD(),
-            Value: tokio::runtime::Handle::try_current().map_or(1, |h| h.metrics().num_alive_tasks() + 1) as f64,
+            description: get_srv_go_routine_count_md(),
+            value: tokio::runtime::Handle::try_current().map_or(1, |h| h.metrics().num_alive_tasks() + 1) as f64,
             ..Default::default()
         });
         metrics
@@ -172,28 +172,28 @@ pub(crate) fn getGoMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
 //
 // The toLowerAPILabels parameter is added for compatibility,
 // if set, it lowercases the `api` label values.
-pub(crate) fn getHistogramMetrics(hist: &prom::HistogramVec, desc: MetricDescription, toLowerAPILabels: bool, limitBuckets: bool) -> Vec<MetricV2> {
+pub(crate) fn get_histogram_metrics(hist: &prom::HistogramVec, desc: MetricDescription, to_lower_api_labels: bool, limit_buckets: bool) -> Vec<MetricV2> {
     // Converts the collected metrics into the internal []Metric type
     let mut metrics: Vec<MetricV2> = Vec::new();
-    let mut buckets: HashMap<String, Vec<MetricV2>> = HashMap::with_capacity(v2MetricsMaxBuckets);
-    for dtoMetric in prom::Collector::collect(hist).iter().flat_map(s3lite_promkit::MetricFamily::get_metric) {
-        let labels: HashMap<String, String> = dtoMetric
+    let mut buckets: HashMap<String, Vec<MetricV2>> = HashMap::with_capacity(V2_METRICS_MAX_BUCKETS);
+    for dto_metric in prom::Collector::collect(hist).iter().flat_map(s3lite_promkit::MetricFamily::get_metric) {
+        let labels: HashMap<String, String> = dto_metric
             .get_label()
             .iter()
             .map(|lp| {
-                let v = if lp.name() == "api" && toLowerAPILabels { lp.value().to_lowercase() } else { lp.value().to_string() };
+                let v = if lp.name() == "api" && to_lower_api_labels { lp.value().to_lowercase() } else { lp.value().to_string() };
                 (lp.name().to_string(), v)
             })
             .collect();
-        let h = dtoMetric.get_histogram();
+        let h = dto_metric.get_histogram();
         // one value per bucket, then the +Inf bucket (Go: fmt.Sprintf("%.3f", math.Inf(+1)) == "+Inf")
         let mut points: Vec<(String, f64)> = h.get_bucket().iter().map(|b| (format!("{:.3}", b.upper_bound()), b.cumulative_count() as f64)).collect();
         points.push(("+Inf".to_string(), h.get_sample_count() as f64));
         for (le, value) in points {
             let mut labels = labels.clone();
             labels.insert("le".to_string(), le);
-            let metric = MetricV2 { Description: desc.clone(), VariableLabels: labels.clone(), Value: value, ..Default::default() };
-            match labels.get("bucket").filter(|b| limitBuckets && !b.is_empty()) {
+            let metric = MetricV2 { description: desc.clone(), variable_labels: labels.clone(), value: value, ..Default::default() };
+            match labels.get("bucket").filter(|b| limit_buckets && !b.is_empty()) {
                 Some(bucket) => buckets.entry(bucket.clone()).or_default().push(metric),
                 None => metrics.push(metric),
             }
@@ -201,128 +201,128 @@ pub(crate) fn getHistogramMetrics(hist: &prom::HistogramVec, desc: MetricDescrip
     }
 
     // Limit bucket metrics...
-    if limitBuckets {
-        let mut bucketNames = mapKeysSorted(&buckets);
-        bucketNames.truncate(std::cmp::min(buckets.len(), v2MetricsMaxBuckets));
-        for b in bucketNames.iter() {
+    if limit_buckets {
+        let mut bucket_names = map_keys_sorted(&buckets);
+        bucket_names.truncate(std::cmp::min(buckets.len(), V2_METRICS_MAX_BUCKETS));
+        for b in bucket_names.iter() {
             metrics.extend(buckets[b].iter().cloned());
         }
     }
     metrics
 }
 
-pub(crate) fn getBucketTTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_bucket_ttfb_metric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
+        cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
-        getHistogramMetrics(&bucketHTTPRequestsDuration,
-            getBucketTTFBDistributionMD(), true, true)
+    mg.register_read(app, move |_ctx: Ctx| async move {
+        get_histogram_metrics(&BUCKET_HTTP_REQUESTS_DURATION,
+            get_bucket_ttfb_distribution_md(), true, true)
     });
     Arc::new(mg)
 }
 
-pub(crate) fn getS3TTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_s3_ttfb_metric(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
+        cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
-        getHistogramMetrics(&httpRequestsDuration,
-            getS3TTFBDistributionMD(), true, true)
+    mg.register_read(app, move |_ctx: Ctx| async move {
+        get_histogram_metrics(&HTTP_REQUESTS_DURATION,
+            get_s3_ttfb_distribution_md(), true, true)
     });
     Arc::new(mg)
 }
 
-pub(crate) fn getTierMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_tier_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
+        cache_interval: Duration::from_secs(10),
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
-        return app.tiers.tier_metrics.Report().await;
+    mg.register_read(app, move |_ctx: Ctx| async move {
+        return app.tiers.tier_metrics.report().await;
     });
     Arc::new(mg)
 }
 
 
-pub(crate) fn getTransitionPendingTasksMD() -> MetricDescription {
+pub(crate) fn get_transition_pending_tasks_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: ilmSubsystem,
-        Name: Cow::Borrowed(transitionPendingTasks),
-        Help: "Number of pending ILM transition tasks in the queue".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: ILM_SUBSYSTEM,
+        name: Cow::Borrowed(TRANSITION_PENDING_TASKS),
+        help: "Number of pending ILM transition tasks in the queue".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getTransitionActiveTasksMD() -> MetricDescription {
+pub(crate) fn get_transition_active_tasks_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: ilmSubsystem,
-        Name: Cow::Borrowed(transitionActiveTasks),
-        Help: "Number of active ILM transition tasks".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: ILM_SUBSYSTEM,
+        name: Cow::Borrowed(TRANSITION_ACTIVE_TASKS),
+        help: "Number of active ILM transition tasks".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getTransitionMissedTasksMD() -> MetricDescription {
+pub(crate) fn get_transition_missed_tasks_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: ilmSubsystem,
-        Name: transitionMissedTasks,
-        Help: "Number of missed immediate ILM transition tasks".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: ILM_SUBSYSTEM,
+        name: TRANSITION_MISSED_TASKS,
+        help: "Number of missed immediate ILM transition tasks".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getExpiryPendingTasksMD() -> MetricDescription {
+pub(crate) fn get_expiry_pending_tasks_md() -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: ilmSubsystem,
-        Name: Cow::Borrowed(expiryPendingTasks),
-        Help: "Number of pending ILM expiry tasks in the queue".to_string(),
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: ILM_SUBSYSTEM,
+        name: Cow::Borrowed(EXPIRY_PENDING_TASKS),
+        help: "Number of pending ILM expiry tasks in the queue".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketS3RequestsInFlightMD() -> MetricDescription {
+pub(crate) fn get_bucket_s3_requests_in_flight_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: requestsSubsystem,
-        Name: inflightTotal,
-        Help: "Total number of S3 requests currently in flight on a bucket".to_string(),
-        Type: gaugeMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: REQUESTS_SUBSYSTEM,
+        name: INFLIGHT_TOTAL,
+        help: "Total number of S3 requests currently in flight on a bucket".to_string(),
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getBucketS3RequestsTotalMD() -> MetricDescription {
+pub(crate) fn get_bucket_s3_requests_total_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: requestsSubsystem,
-        Name: totalMetric,
-        Help: "Total number of S3 requests on a bucket".to_string(),
-        Type: counterMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: REQUESTS_SUBSYSTEM,
+        name: TOTAL_METRIC,
+        help: "Total number of S3 requests on a bucket".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getBucketS3Requests4xxErrorsMD() -> MetricDescription {
+pub(crate) fn get_bucket_s3_requests4xx_errors_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: requestsSubsystem,
-        Name: Cow::Owned(format!("4xx_{errorsTotal}")),
-        Help: "Total number of S3 requests with (4xx) errors on a bucket".to_string(),
-        Type: counterMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: REQUESTS_SUBSYSTEM,
+        name: Cow::Owned(format!("4xx_{ERRORS_TOTAL}")),
+        help: "Total number of S3 requests with (4xx) errors on a bucket".to_string(),
+        type_: COUNTER_METRIC,
     }
 }
 
-pub(crate) fn getBucketS3Requests5xxErrorsMD() -> MetricDescription {
+pub(crate) fn get_bucket_s3_requests5xx_errors_md() -> MetricDescription {
     MetricDescription {
-        Namespace: bucketMetricNamespace,
-        Subsystem: requestsSubsystem,
-        Name: Cow::Owned(format!("5xx_{errorsTotal}")),
-        Help: "Total number of S3 requests with (5xx) errors on a bucket".to_string(),
-        Type: counterMetric,
+        namespace: BUCKET_METRIC_NAMESPACE,
+        subsystem: REQUESTS_SUBSYSTEM,
+        name: Cow::Owned(format!("5xx_{ERRORS_TOTAL}")),
+        help: "Total number of S3 requests with (5xx) errors on a bucket".to_string(),
+        type_: COUNTER_METRIC,
     }
 }

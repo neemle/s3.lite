@@ -10,43 +10,43 @@ use super::*;
 
 // NewHealSequence - creates healSettings, assumes bucket and
 // objPrefix are already validated.
-pub fn newHealSequence(app: &'static AppState, ctx: Ctx, bucket: &str, objPrefix: &str, clientAddr: &str,
-    hs: admin_types::HealOpts, forceStart: bool,
-) -> Arc<healSequence> {
-    let reqInfo = logger::ReqInfo { RemoteHost: clientAddr.to_string(), API: "Heal".to_string(), BucketName: bucket.to_string().into(), ..Default::default() };
-    reqInfo.AppendTags("prefix", objPrefix);
-    let ctx = logger::SetReqInfo(&ctx, reqInfo).child(); let cancel = ctx.clone();
+pub fn new_heal_sequence(app: &'static AppState, ctx: Ctx, bucket: &str, obj_prefix: &str, client_addr: &str,
+    hs: admin_types::HealOpts, force_start: bool,
+) -> Arc<HealSequence> {
+    let req_info = logger::ReqInfo { remote_host: client_addr.to_string(), api: "Heal".to_string(), bucket_name: bucket.to_string().into(), ..Default::default() };
+    req_info.append_tags("prefix", obj_prefix);
+    let ctx = logger::set_req_info(&ctx, req_info).child(); let cancel = ctx.clone();
 
-    let clientToken = mustGetUUID();
+    let client_token = must_get_uuid();
 
     let (tx, rx) = mpsc::channel(1); // TODO(port): unbuffered Go channel; tokio mpsc needs capacity >= 1
 
-    Arc::new(healSequence {
+    Arc::new(HealSequence {
         bucket: bucket.to_string(),
-        object: objPrefix.to_string(),
-        reportProgress: true,
-        startTime: UTCNow(),
-        clientToken: clientToken,
-        clientAddress: clientAddr.to_string(),
-        forceStarted: forceStart,
+        object: obj_prefix.to_string(),
+        report_progress: true,
+        start_time: utc_now(),
+        client_token: client_token,
+        client_address: client_addr.to_string(),
+        force_started: force_start,
         heal: &app.heal,
         app,
-        traverseAndHealDoneCh: healDoneCh { tx: parking_lot::Mutex::new(Some(tx)), rx: tokio::sync::Mutex::new(rx) },
-        cancelCtx: cancel,
+        traverse_and_heal_done_ch: HealDoneCh { tx: parking_lot::Mutex::new(Some(tx)), rx: tokio::sync::Mutex::new(rx) },
+        cancel_ctx: cancel,
         ctx: ctx,
-        mutex: RWMutex::new(healSequenceState {
-            endTime: None,
+        mutex: RWMutex::new(HealSequenceState {
+            end_time: None,
             settings: hs.clone(),
-            currentStatus: healSequenceStatus {
-                Summary: healNotStartedStatus.to_string(),
-                HealSettings: hs,
+            current_status: HealSequenceStatus {
+                summary: HEAL_NOT_STARTED_STATUS.to_string(),
+                heal_settings: hs,
                 ..Default::default()
             },
-            lastSentResultIndex: 0,
-            scannedItemsMap: HashMap::new(),
-            healedItemsMap: HashMap::new(),
-            healFailedItemsMap: HashMap::new(),
-            lastHealActivity: None,
+            last_sent_result_index: 0,
+            scanned_items_map: HashMap::new(),
+            healed_items_map: HashMap::new(),
+            heal_failed_items_map: HashMap::new(),
+            last_heal_activity: None,
         }),
     })
 }

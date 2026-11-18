@@ -6,21 +6,21 @@ use parking_lot::RwLock as PlRwLock;
 use super::*;
 
 // NewTargetList - creates TargetList.
-pub fn NewTargetList(ctx: &Ctx) -> Arc<TargetList> {
+pub fn new_target_list(ctx: &Ctx) -> Arc<TargetList> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-    let (tx, rx) = tokio::sync::mpsc::channel::<asyncEvent>(maxConcurrentAsyncSend);
+    let (tx, rx) = tokio::sync::mpsc::channel::<AsyncEvent>(MAX_CONCURRENT_ASYNC_SEND);
     
     Arc::new(TargetList {
-        currentSendCalls: AtomicI64::new(0),
-        totalEvents: AtomicI64::new(0),
-        eventsSkipped: AtomicI64::new(0),
-        eventsErrorsTotal: AtomicI64::new(0),
+        current_send_calls: AtomicI64::new(0),
+        total_events: AtomicI64::new(0),
+        events_skipped: AtomicI64::new(0),
+        events_errors_total: AtomicI64::new(0),
         targets: PlRwLock::new(HashMap::new()),
         queue: tx,
-        queueRx: Arc::new(tokio::sync::Mutex::new(rx)),
+        queue_rx: Arc::new(tokio::sync::Mutex::new(rx)),
         ctx: ctx,
-        statLock: PlRwLock::new(()),
-        targetStats: PlRwLock::new(HashMap::new()),
-        startOnce: std::sync::Once::new(),
+        stat_lock: PlRwLock::new(()),
+        target_stats: PlRwLock::new(HashMap::new()),
+        start_once: std::sync::Once::new(),
     })
 }

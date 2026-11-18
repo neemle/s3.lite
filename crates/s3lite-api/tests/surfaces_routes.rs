@@ -16,7 +16,7 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> u16 {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn admin_routes_answer_by_method_and_query() {
-    let router = || adminRoutes(fresh());
+    let router = || admin_routes(fresh());
     // served: the handler answers (no object layer yet, or no credentials), never the router
     for (m, uri) in [("GET", "/api/v1/info"), ("POST", "/api/v1/service/restart"), ("POST", "/api/v1/service/restart?dry-run=true")] {
         let status = send(router(), m, uri).await;
@@ -30,7 +30,7 @@ async fn admin_routes_answer_by_method_and_query() {
 
 #[test]
 fn sts_surface_claims_only_its_requests() {
-    let (_router, claim) = stsRoutes(fresh());
+    let (_router, claim) = sts_routes(fresh());
     let head = |method: &str, uri: &str, ctype: &str| {
         let mut b = http::Request::builder().method(method).uri(uri);
         if !ctype.is_empty() {

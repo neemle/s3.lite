@@ -13,16 +13,16 @@ pub use crate::header::Header;
 /// DefaultMaxRetry is the maximum number of attempts of a client that sets no `MaxRetries` (Go: the package
 /// variable `MaxRetry`, which the server lowered to 1 for the whole process; here the server passes `NoRetries`
 /// in the options of every client it creates).
-pub(crate) const DefaultMaxRetry: i32 = 10;
+pub(crate) const DEFAULT_MAX_RETRY: i32 = 10;
 
 /// NoRetries is the `MaxRetries` of a client whose operations shall be performed only once.
-pub const NoRetries: i32 = 1;
+pub const NO_RETRIES: i32 = 1;
 
-pub(crate) const absMinPartSize: i64 = 1024 * 1024 * 5;
-pub const minPartSize: i64 = 1024 * 1024 * 16;
-pub const maxPartsCount: i64 = 10000;
-pub const maxPartSize: i64 = 1024 * 1024 * 1024 * 5;
-pub const maxMultipartPutObjectSize: i64 = 1024 * 1024 * 1024 * 1024 * 5;
+pub(crate) const ABS_MIN_PART_SIZE: i64 = 1024 * 1024 * 5;
+pub const MIN_PART_SIZE: i64 = 1024 * 1024 * 16;
+pub const MAX_PARTS_COUNT: i64 = 10000;
+pub const MAX_PART_SIZE: i64 = 1024 * 1024 * 1024 * 5;
+pub const MAX_MULTIPART_PUT_OBJECT_SIZE: i64 = 1024 * 1024 * 1024 * 1024 * 5;
 
 // ---------------------------------------------------------------------------------------------
 // BucketLookupType
@@ -31,9 +31,9 @@ pub const maxMultipartPutObjectSize: i64 = 1024 * 1024 * 1024 * 1024 * 5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BucketLookupType(pub i32);
 
-pub const BucketLookupAuto: BucketLookupType = BucketLookupType(0);
-pub const BucketLookupDNS: BucketLookupType = BucketLookupType(1);
-pub const BucketLookupPath: BucketLookupType = BucketLookupType(2);
+pub const BUCKET_LOOKUP_AUTO: BucketLookupType = BucketLookupType(0);
+pub const BUCKET_LOOKUP_DNS: BucketLookupType = BucketLookupType(1);
+pub const BUCKET_LOOKUP_PATH: BucketLookupType = BucketLookupType(2);
 
 // ---------------------------------------------------------------------------------------------
 // Checksums
@@ -41,65 +41,65 @@ pub const BucketLookupPath: BucketLookupType = BucketLookupType(2);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
 pub struct ChecksumType(pub u32);
 
-pub(crate) const checksumFullObject: u32 = 16;
-pub(crate) const checksumSHA256: u32 = 1;
-pub(crate) const checksumSHA1: u32 = 2;
-pub(crate) const checksumCRC32: u32 = 4;
-pub(crate) const checksumCRC32C: u32 = 8;
-pub(crate) const checksumCRC64NVME: u32 = 32;
-pub(crate) const checksumMask: u32 = 1 | 2 | 4 | 8 | 32;
+pub(crate) const CHECKSUM_FULL_OBJECT: u32 = 16;
+pub(crate) const CHECKSUM_SHA256_FLAG: u32 = 1;
+pub(crate) const CHECKSUM_SHA1_FLAG: u32 = 2;
+pub(crate) const CHECKSUM_CRC32_FLAG: u32 = 4;
+pub(crate) const CHECKSUM_CRC32C_FLAG: u32 = 8;
+pub(crate) const CHECKSUM_CRC64NVME_FLAG: u32 = 32;
+pub(crate) const CHECKSUM_MASK: u32 = 1 | 2 | 4 | 8 | 32;
 
 /// ChecksumNone indicates no checksum.
-pub const ChecksumNone: ChecksumType = ChecksumType(0);
-pub const ChecksumSHA256: ChecksumType = ChecksumType(checksumSHA256);
-pub const ChecksumSHA1: ChecksumType = ChecksumType(checksumSHA1);
-pub const ChecksumCRC32: ChecksumType = ChecksumType(checksumCRC32);
-pub const ChecksumCRC32C: ChecksumType = ChecksumType(checksumCRC32C);
-pub const ChecksumCRC64NVME: ChecksumType = ChecksumType(checksumCRC64NVME);
+pub const CHECKSUM_NONE: ChecksumType = ChecksumType(0);
+pub const CHECKSUM_SHA256: ChecksumType = ChecksumType(CHECKSUM_SHA256_FLAG);
+pub const CHECKSUM_SHA1: ChecksumType = ChecksumType(CHECKSUM_SHA1_FLAG);
+pub const CHECKSUM_CRC32: ChecksumType = ChecksumType(CHECKSUM_CRC32_FLAG);
+pub const CHECKSUM_CRC32_C: ChecksumType = ChecksumType(CHECKSUM_CRC32C_FLAG);
+pub const CHECKSUM_CRC64_NVME: ChecksumType = ChecksumType(CHECKSUM_CRC64NVME_FLAG);
 /// ChecksumFullObjectCRC32 indicates a full object CRC32
-pub const ChecksumFullObjectCRC32: ChecksumType = ChecksumType(checksumCRC32 | checksumFullObject);
+pub const CHECKSUM_FULL_OBJECT_CRC32: ChecksumType = ChecksumType(CHECKSUM_CRC32_FLAG | CHECKSUM_FULL_OBJECT);
 
 impl ChecksumType {
     /// Is returns if c is all of t.
-    pub fn Is(&self, t: ChecksumType) -> bool {
+    pub fn is(&self, t: ChecksumType) -> bool {
         self.0 & t.0 == t.0
     }
 
     /// Base returns the checksum algorithm without flags.
-    pub fn Base(&self) -> ChecksumType {
-        ChecksumType(self.0 & checksumMask)
+    pub fn base(&self) -> ChecksumType {
+        ChecksumType(self.0 & CHECKSUM_MASK)
     }
 
     /// IsSet returns whether the type is valid and known.
-    pub fn IsSet(&self) -> bool {
+    pub fn is_set(&self) -> bool {
         self.0 != 0
     }
 
     /// FullObjectRequested will return if the checksum type indicates full object checksum was requested.
-    pub fn FullObjectRequested(&self) -> bool {
-        self.0 & checksumFullObject == checksumFullObject
+    pub fn full_object_requested(&self) -> bool {
+        self.0 & CHECKSUM_FULL_OBJECT == CHECKSUM_FULL_OBJECT
     }
 
     /// Key returns the header key.
-    pub fn Key(&self) -> &'static str {
-        match self.Base().0 {
-            checksumCRC32 => "X-Amz-Checksum-Crc32",
-            checksumCRC32C => "X-Amz-Checksum-Crc32c",
-            checksumSHA1 => "X-Amz-Checksum-Sha1",
-            checksumSHA256 => "X-Amz-Checksum-Sha256",
-            checksumCRC64NVME => "X-Amz-Checksum-Crc64nvme",
+    pub fn key(&self) -> &'static str {
+        match self.base().0 {
+            CHECKSUM_CRC32_FLAG => "X-Amz-Checksum-Crc32",
+            CHECKSUM_CRC32C_FLAG => "X-Amz-Checksum-Crc32c",
+            CHECKSUM_SHA1_FLAG => "X-Amz-Checksum-Sha1",
+            CHECKSUM_SHA256_FLAG => "X-Amz-Checksum-Sha256",
+            CHECKSUM_CRC64NVME_FLAG => "X-Amz-Checksum-Crc64nvme",
             _ => "",
         }
     }
 
     /// String returns the type as a string.
-    pub fn String(&self) -> &'static str {
-        match self.Base().0 {
-            checksumCRC32 => "CRC32",
-            checksumCRC32C => "CRC32C",
-            checksumSHA1 => "SHA1",
-            checksumSHA256 => "SHA256",
-            checksumCRC64NVME => "CRC64NVME",
+    pub fn string(&self) -> &'static str {
+        match self.base().0 {
+            CHECKSUM_CRC32_FLAG => "CRC32",
+            CHECKSUM_CRC32C_FLAG => "CRC32C",
+            CHECKSUM_SHA1_FLAG => "SHA1",
+            CHECKSUM_SHA256_FLAG => "SHA256",
+            CHECKSUM_CRC64NVME_FLAG => "CRC64NVME",
             _ => "<invalid>",
         }
     }
@@ -118,10 +118,10 @@ impl Default for ReplicationStatus {
     }
 }
 
-pub const ReplicationStatusReplica: ReplicationStatus = ReplicationStatus(Cow::Borrowed("REPLICA"));
+pub const REPLICATION_STATUS_REPLICA: ReplicationStatus = ReplicationStatus(Cow::Borrowed("REPLICA"));
 
 impl ReplicationStatus {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.to_string()
     }
 }
@@ -131,14 +131,14 @@ impl ReplicationStatus {
 #[serde(transparent)]
 pub struct RetentionMode(pub String);
 
-pub static Governance: LazyLock<RetentionMode> = LazyLock::new(|| RetentionMode("GOVERNANCE".to_string()));
-pub static Compliance: LazyLock<RetentionMode> = LazyLock::new(|| RetentionMode("COMPLIANCE".to_string()));
+pub static GOVERNANCE: LazyLock<RetentionMode> = LazyLock::new(|| RetentionMode("GOVERNANCE".to_string()));
+pub static COMPLIANCE: LazyLock<RetentionMode> = LazyLock::new(|| RetentionMode("COMPLIANCE".to_string()));
 
 impl RetentionMode {
-    pub fn IsValid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         self.0 == "GOVERNANCE" || self.0 == "COMPLIANCE"
     }
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.clone()
     }
 }
@@ -161,10 +161,10 @@ pub struct LegalHoldStatus(pub String);
 
 
 impl LegalHoldStatus {
-    pub fn IsValid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         self.0 == "ON" || self.0 == "OFF"
     }
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.clone()
     }
 }
@@ -192,35 +192,35 @@ impl From<&String> for LegalHoldStatus {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ErrorResponse {
     #[serde(rename = "Code", default)]
-    pub Code: String,
+    pub code: String,
     #[serde(rename = "Message", default)]
-    pub Message: String,
+    pub message: String,
     #[serde(rename = "BucketName", default)]
-    pub BucketName: String,
+    pub bucket_name: String,
     #[serde(rename = "Key", default)]
-    pub Key: String,
+    pub key: String,
     #[serde(rename = "RequestId", default)]
-    pub RequestID: String,
+    pub request_id: String,
     #[serde(rename = "HostId", default)]
-    pub HostID: String,
+    pub host_id: String,
     #[serde(rename = "Region", default)]
-    pub Region: String,
+    pub region: String,
     #[serde(rename = "Server", default)]
-    pub Server: String,
+    pub server: String,
     #[serde(skip)]
-    pub StatusCode: i32,
+    pub status_code: i32,
 }
 
 impl std::fmt::Display for ErrorResponse {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Message)
+        write!(f, "{}", self.message)
     }
 }
 impl std::error::Error for ErrorResponse {}
 
 impl ErrorResponse {
-    pub fn Error(&self) -> String {
-        self.Message.clone()
+    pub fn error(&self) -> String {
+        self.message.clone()
     }
 }
 
@@ -237,7 +237,7 @@ impl ErrorResponse {
 ///      resp := s3.ToErrorResponse(err)
 ///   }
 ///   ...
-pub fn ToErrorResponse(err: &anyhow::Error) -> ErrorResponse {
+pub fn to_error_response(err: &anyhow::Error) -> ErrorResponse {
     for cause in err.chain() {
         if let Some(e) = s3lite_errkit::find::<_, ErrorResponse>(&cause) {
             return e.clone();
@@ -249,13 +249,13 @@ pub fn ToErrorResponse(err: &anyhow::Error) -> ErrorResponse {
 /// IsNetworkOrHostDown - if there was a network error or if the host is down.
 /// expectTimeouts indicates that *context* timeouts are expected and does not
 /// indicate a downed host. Other timeouts still returns down.
-pub fn IsNetworkOrHostDown(err: &anyhow::Error, expectTimeouts: bool) -> bool {
+pub fn is_network_or_host_down(err: &anyhow::Error, expect_timeouts: bool) -> bool {
     for cause in err.chain() {
         if let Some(ioe) = s3lite_errkit::find::<_, std::io::Error>(&cause) {
             use std::io::ErrorKind::*;
             match ioe.kind() {
                 ConnectionRefused | ConnectionReset | ConnectionAborted | NotConnected | BrokenPipe | AddrNotAvailable => return true,
-                TimedOut => return !expectTimeouts,
+                TimedOut => return !expect_timeouts,
                 _ => {}
             }
         }
@@ -272,7 +272,7 @@ pub fn IsNetworkOrHostDown(err: &anyhow::Error, expectTimeouts: bool) -> bool {
         || msg.contains("no route to host")
         || msg.contains("dial tcp")
         || msg.contains("lookup ")
-        || (!expectTimeouts && (msg.contains("i/o timeout") || msg.contains("timed out")))
+        || (!expect_timeouts && (msg.contains("i/o timeout") || msg.contains("timed out")))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -280,15 +280,15 @@ pub fn IsNetworkOrHostDown(err: &anyhow::Error, expectTimeouts: bool) -> bool {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct URL {
-    pub Scheme: String,
-    pub Host: String,
-    pub Path: String,
-    pub RawQuery: String,
+    pub scheme: String,
+    pub host: String,
+    pub path: String,
+    pub raw_query: String,
 }
 
 impl URL {
-    pub fn Hostname(&self) -> String {
-        let h = self.Host.as_str();
+    pub fn hostname(&self) -> String {
+        let h = self.host.as_str();
         if let Some(rest) = h.strip_prefix('[') {
             // a bracketed host is an IPv6 literal; without the closing bracket it is not a host:port pair
             return match rest.find(']') {
@@ -302,8 +302,8 @@ impl URL {
         }
     }
 
-    pub fn Port(&self) -> String {
-        let h = self.Host.as_str();
+    pub fn port(&self) -> String {
+        let h = self.host.as_str();
         if h.starts_with('[') && !h.contains(']') {
             return String::new();
         }
@@ -313,17 +313,17 @@ impl URL {
         }
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let mut s = String::new();
-        if self.Scheme != "" {
-            s.push_str(&self.Scheme);
+        if self.scheme != "" {
+            s.push_str(&self.scheme);
             s.push_str("://");
         }
-        s.push_str(&self.Host);
-        s.push_str(&self.Path);
-        if self.RawQuery != "" {
+        s.push_str(&self.host);
+        s.push_str(&self.path);
+        if self.raw_query != "" {
             s.push('?');
-            s.push_str(&self.RawQuery);
+            s.push_str(&self.raw_query);
         }
         s
     }
@@ -331,23 +331,23 @@ impl URL {
 
 impl std::fmt::Display for URL {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 impl URL {
     /// Converts to the `url` crate's Url (used by the bucket target health checker).
     pub fn to_std_url(&self) -> ::url::Url {
-        ::url::Url::parse(&self.String()).unwrap_or_else(|_| ::url::Url::parse("http://invalid.invalid").unwrap())
+        ::url::Url::parse(&self.string()).unwrap_or_else(|_| ::url::Url::parse("http://invalid.invalid").unwrap())
     }
 
     /// Converts to the vendored net/url URL (Go: the same *url.URL type).
     pub fn to_net_url(&self) -> s3lite_urlkit::URL {
         s3lite_urlkit::URL {
-            Scheme: self.Scheme.clone(),
-            Host: self.Host.clone(),
-            Path: self.Path.clone(),
-            RawQuery: self.RawQuery.clone(),
+            scheme: self.scheme.clone(),
+            host: self.host.clone(),
+            path: self.path.clone(),
+            raw_query: self.raw_query.clone(),
             ..Default::default()
         }
     }
@@ -366,17 +366,17 @@ impl From<&URL> for s3lite_urlkit::URL {
 /// it is generic so call sites can hand over whatever the vendor `net/http` shim defines.
 #[derive(Debug, Clone)]
 pub struct Options<T = ()> {
-    pub Creds: Credentials,
-    pub Secure: bool,
-    pub Transport: T,
-    pub Trace: bool,
-    pub Region: String,
-    pub BucketLookup: BucketLookupType,
-    pub TrailingHeaders: bool,
-    pub MaxRetries: i32,
-    pub CustomMD5: bool,
-    pub CustomSHA256: bool,
-    pub TLS: TlsOptions,
+    pub creds: Credentials,
+    pub secure: bool,
+    pub transport: T,
+    pub trace: bool,
+    pub region: String,
+    pub bucket_lookup: BucketLookupType,
+    pub trailing_headers: bool,
+    pub max_retries: i32,
+    pub custom_md5: bool,
+    pub custom_sha256: bool,
+    pub tls: TlsOptions,
 }
 
 /// TlsOptions are the TLS knobs of one client (Go: the `TLSClientConfig` of `Options.Transport`); they apply to
@@ -384,25 +384,25 @@ pub struct Options<T = ()> {
 #[derive(Debug, Clone, Default)]
 pub struct TlsOptions {
     /// Additional trusted root certificates (DER).
-    pub RootCAs: Vec<Vec<u8>>,
+    pub root_c_as: Vec<Vec<u8>>,
     /// Disables the verification of the server certificate.
-    pub InsecureSkipVerify: bool,
+    pub insecure_skip_verify: bool,
 }
 
 impl<T: Default> Default for Options<T> {
     fn default() -> Self {
         Options {
-            Creds: Credentials::default(),
-            Secure: false,
-            Transport: T::default(),
-            Trace: false,
-            Region: String::new(),
-            BucketLookup: BucketLookupAuto,
-            TrailingHeaders: false,
-            MaxRetries: 0,
-            CustomMD5: false,
-            CustomSHA256: false,
-            TLS: TlsOptions::default(),
+            creds: Credentials::default(),
+            secure: false,
+            transport: T::default(),
+            trace: false,
+            region: String::new(),
+            bucket_lookup: BUCKET_LOOKUP_AUTO,
+            trailing_headers: false,
+            max_retries: 0,
+            custom_md5: false,
+            custom_sha256: false,
+            tls: TlsOptions::default(),
         }
     }
 }
@@ -410,15 +410,15 @@ impl<T: Default> Default for Options<T> {
 /// Transport-erased options kept by the client.
 #[derive(Debug, Clone, Default)]
 pub struct ClientOptions {
-    pub Creds: Credentials,
-    pub Secure: bool,
-    pub Region: String,
-    pub BucketLookup: BucketLookupType,
-    pub TrailingHeaders: bool,
-    pub MaxRetries: i32,
-    pub TLS: TlsOptions,
+    pub creds: Credentials,
+    pub secure: bool,
+    pub region: String,
+    pub bucket_lookup: BucketLookupType,
+    pub trailing_headers: bool,
+    pub max_retries: i32,
+    pub tls: TlsOptions,
     /// The custom HTTP transport (`Options::Transport`); the default reqwest stack when empty.
-    pub Transport: crate::transport::TransportHandle,
+    pub transport: crate::transport::TransportHandle,
 }
 
 /// Accepts both `Options{..}` and `&Options{..}` (Go passes `*Options`).

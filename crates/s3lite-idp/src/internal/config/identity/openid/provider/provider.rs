@@ -9,44 +9,44 @@ use crate::prelude::*;
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DiscoveryDoc {
     #[serde(rename = "issuer", default, skip_serializing_if = "String::is_empty")]
-    pub Issuer: String,
+    pub issuer: String,
     #[serde(rename = "authorization_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub AuthEndpoint: String,
+    pub auth_endpoint: String,
     #[serde(rename = "token_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub TokenEndpoint: String,
+    pub token_endpoint: String,
     #[serde(rename = "end_session_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub EndSessionEndpoint: String,
+    pub end_session_endpoint: String,
     #[serde(rename = "userinfo_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub UserInfoEndpoint: String,
+    pub user_info_endpoint: String,
     #[serde(rename = "revocation_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub RevocationEndpoint: String,
+    pub revocation_endpoint: String,
     #[serde(rename = "jwks_uri", default, skip_serializing_if = "String::is_empty")]
-    pub JwksURI: String,
+    pub jwks_uri: String,
     #[serde(rename = "response_types_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub ResponseTypesSupported: Vec<String>,
+    pub response_types_supported: Vec<String>,
     #[serde(rename = "subject_types_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub SubjectTypesSupported: Vec<String>,
+    pub subject_types_supported: Vec<String>,
     #[serde(rename = "id_token_signing_alg_values_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub IDTokenSigningAlgValuesSupported: Vec<String>,
+    pub id_token_signing_alg_values_supported: Vec<String>,
     #[serde(rename = "scopes_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub ScopesSupported: Vec<String>,
+    pub scopes_supported: Vec<String>,
     #[serde(rename = "token_endpoint_auth_methods_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub TokenEndpointAuthMethods: Vec<String>,
+    pub token_endpoint_auth_methods: Vec<String>,
     #[serde(rename = "claims_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub ClaimsSupported: Vec<String>,
+    pub claims_supported: Vec<String>,
     #[serde(rename = "code_challenge_methods_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub CodeChallengeMethodsSupported: Vec<String>,
+    pub code_challenge_methods_supported: Vec<String>,
 }
 
 /// User represents information about user.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct User {
     #[serde(rename = "username", default)]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "id", default)]
-    pub ID: String,
+    pub id: String,
     #[serde(rename = "enabled", default)]
-    pub Enabled: bool,
+    pub enabled: bool,
 }
 
 /// Standard errors.
@@ -58,16 +58,16 @@ pub(crate) enum ProviderError {
     ErrAccessTokenExpired,
 }
 
-pub fn ErrNotImplemented() -> Error {
+pub fn err_not_implemented() -> Error {
     anyhow::Error::new(ProviderError::ErrNotImplemented)
 }
 
-pub(crate) fn ErrAccessTokenExpired() -> Error {
+pub(crate) fn err_access_token_expired() -> Error {
     anyhow::Error::new(ProviderError::ErrAccessTokenExpired)
 }
 
 /// err == ErrAccessTokenExpired
-pub fn IsErrAccessTokenExpired(err: &Error) -> bool {
+pub fn is_err_access_token_expired(err: &Error) -> bool {
     matches!(err.downcast_ref::<ProviderError>(), Some(ProviderError::ErrAccessTokenExpired))
 }
 
@@ -75,7 +75,7 @@ pub fn IsErrAccessTokenExpired(err: &Error) -> bool {
 /// looking up users, fetching additional attributes etc.
 #[async_trait::async_trait]
 pub trait Provider: Send + Sync {
-    async fn LoginWithUser(&self, username: &str, password: &str) -> Result<()>;
-    async fn LoginWithClientID(&self, clientID: &str, clientSecret: &str) -> Result<()>;
-    async fn LookupUser(&self, userid: &str) -> Result<User>;
+    async fn login_with_user(&self, username: &str, password: &str) -> Result<()>;
+    async fn login_with_client_id(&self, client_id: &str, client_secret: &str) -> Result<()>;
+    async fn lookup_user(&self, userid: &str) -> Result<User>;
 }

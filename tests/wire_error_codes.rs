@@ -60,10 +60,10 @@ fn every_storage_error_has_its_frozen_wire_text() {
 #[test]
 fn to_storage_err_restores_the_typed_error_from_its_text() {
     for want in StorageError::ALL.iter().filter(|v| **v != StorageError::DiskStale) {
-        let got = toStorageErr(anyhow::anyhow!("{want}"));
+        let got = to_storage_err(anyhow::anyhow!("{want}"));
         assert!(has(&got, want), "{want:?} was not restored from {:?}", want.to_string());
     }
-    let stale = toStorageErr(anyhow::anyhow!("drive stale"));
+    let stale = to_storage_err(anyhow::anyhow!("drive stale"));
     assert!(has(&stale, &StorageError::DiskNotFound), "a stale drive is an offline drive for the caller");
 }
 
@@ -82,14 +82,14 @@ fn every_peer_error_has_its_frozen_wire_text_and_is_restored() {
     assert_eq!(PEER_WIRE.len(), PeerError::ALL.len(), "a variant without a row in the contract table");
     for (text, variant) in PEER_WIRE {
         assert_eq!(&variant.to_string(), text, "wire text of {variant:?}");
-        let got = toStorageErr(anyhow::anyhow!("{text}"));
+        let got = to_storage_err(anyhow::anyhow!("{text}"));
         assert!(has(&got, variant), "{variant:?} was not restored from {text:?}");
     }
 }
 
 #[test]
 fn to_storage_err_keeps_a_text_that_is_not_a_sentinel() {
-    let got = toStorageErr(anyhow::anyhow!("some other failure"));
+    let got = to_storage_err(anyhow::anyhow!("some other failure"));
     assert_eq!(got.to_string(), "some other failure");
     assert!(!has(&got, &StorageError::DiskNotFound));
 }
@@ -125,6 +125,6 @@ fn auth_texts_are_frozen_and_restored() {
     assert_eq!(AUTH_WIRE.len(), AuthTokenError::ALL.len());
     for (text, variant) in AUTH_WIRE {
         assert_eq!(&variant.to_string(), text);
-        assert!(has(&toStorageErr(anyhow::anyhow!("{text}")), variant), "{variant:?} not restored");
+        assert!(has(&to_storage_err(anyhow::anyhow!("{text}")), variant), "{variant:?} not restored");
     }
 }

@@ -1,6 +1,5 @@
 //! The heal and scanner services read their state from explicit handles (`ObjectLayerDeps`, `ScannerService`,
 //! `HealState`) and not from a process-wide accessor: an independent state is a value a test builds, and the entry points take it.
-#![allow(non_snake_case)]
 use parking_lot::Mutex;
 use s3lite_ctx::Ctx;
 use s3lite_services::cmd::*;
@@ -9,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 fn partial(bucket: &str) -> PartialOperation {
-    PartialOperation { Bucket: bucket.to_string(), Object: "o".to_string(), ..Default::default() }
+    PartialOperation { bucket: bucket.to_string(), object: "o".to_string(), ..Default::default() }
 }
 
 /// A scanner service over its own state: no process state is read or written.
@@ -18,7 +17,7 @@ fn own_scanner() -> ScannerService {
 }
 
 fn yields(svc: &ScannerService) -> u64 {
-    svc.scanner.scanner_metrics.operations[scannerMetricYield as usize].load(Ordering::SeqCst)
+    svc.scanner.scanner_metrics.operations[ScannerMetricYield as usize].load(Ordering::SeqCst)
 }
 
 #[test]
@@ -59,10 +58,10 @@ fn the_scanner_service_of_a_state_points_into_that_state() {
 #[tokio::test]
 async fn a_partial_operation_is_queued_for_the_mrf_healer() {
     let heal = HealState::new();
-    heal.addPartialOp(partial("b1"));
-    let got = heal.mrf_state.opChRx.lock().await.try_recv().expect("queued");
-    assert_eq!(got.Bucket, "b1");
-    assert!(heal.mrf_state.opChRx.lock().await.try_recv().is_err(), "queued once");
+    heal.add_partial_op(partial("b1"));
+    let got = heal.mrf_state.op_ch_rx.lock().await.try_recv().expect("queued");
+    assert_eq!(got.bucket, "b1");
+    assert!(heal.mrf_state.op_ch_rx.lock().await.try_recv().is_err(), "queued once");
 }
 
 #[tokio::test]
@@ -70,25 +69,25 @@ async fn the_mrf_test_hook_takes_a_partial_operation_in_place_of_the_queue() {
     let heal = HealState::new();
     let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let sink = seen.clone();
-    let hook: Box<dyn Fn(PartialOperation) + Send + Sync> = Box::new(move |op| sink.lock().push(op.Bucket));
+    let hook: Box<dyn Fn(PartialOperation) + Send + Sync> = Box::new(move |op| sink.lock().push(op.bucket));
     heal.mrf_partial_op_hook.store(Some(Arc::new(hook)));
 
-    heal.addPartialOp(partial("b2"));
+    heal.add_partial_op(partial("b2"));
     assert_eq!(*seen.lock(), vec!["b2".to_string()]);
-    assert!(heal.mrf_state.opChRx.lock().await.try_recv().is_err(), "the hook replaces the queue");
+    assert!(heal.mrf_state.op_ch_rx.lock().await.try_recv().is_err(), "the hook replaces the queue");
 
     // the queue itself (mrfState) never looks at the hook
-    heal.mrf_state.addPartialOp(partial("b3"));
-    assert_eq!(heal.mrf_state.opChRx.lock().await.try_recv().unwrap().Bucket, "b3");
+    heal.mrf_state.add_partial_op(partial("b3"));
+    assert_eq!(heal.mrf_state.op_ch_rx.lock().await.try_recv().unwrap().bucket, "b3");
     assert_eq!(seen.lock().len(), 1);
 }
 
 #[tokio::test]
 async fn two_heal_states_queue_independently() {
     let (a, b) = (HealState::new(), HealState::new());
-    a.addPartialOp(partial("only-a"));
-    assert!(b.mrf_state.opChRx.lock().await.try_recv().is_err());
-    assert_eq!(a.mrf_state.opChRx.lock().await.try_recv().unwrap().Bucket, "only-a");
+    a.add_partial_op(partial("only-a"));
+    assert!(b.mrf_state.op_ch_rx.lock().await.try_recv().is_err());
+    assert_eq!(a.mrf_state.op_ch_rx.lock().await.try_recv().unwrap().bucket, "only-a");
 }
 
 #[tokio::test]
@@ -127,10 +126,10 @@ async fn a_scanner_sleep_that_is_cut_short_is_not_counted() {
 
 #[tokio::test]
 async fn the_sleeper_reports_the_time_it_slept_and_a_plain_sleeper_counts_nothing() {
-    let sleeper = newDynamicSleeper(2.0, Duration::from_secs(1), false);
-    assert_eq!(sleeper.Sleep(&Ctx::background(), Duration::from_millis(5)).await, Some(Duration::from_millis(10)));
-    assert_eq!(sleeper.Sleep(&Ctx::background(), Duration::from_micros(10)).await, None);
+    let sleeper = new_dynamic_sleeper(2.0, Duration::from_secs(1), false);
+    assert_eq!(sleeper.sleep(&Ctx::background(), Duration::from_millis(5)).await, Some(Duration::from_millis(10)));
+    assert_eq!(sleeper.sleep(&Ctx::background(), Duration::from_micros(10)).await, None);
     // the cap bounds the time
-    let capped = newDynamicSleeper(100.0, Duration::from_millis(20), false);
-    assert_eq!(capped.Sleep(&Ctx::background(), Duration::from_millis(50)).await, Some(Duration::from_millis(20)));
+    let capped = new_dynamic_sleeper(100.0, Duration::from_millis(20), false);
+    assert_eq!(capped.sleep(&Ctx::background(), Duration::from_millis(50)).await, Some(Duration::from_millis(20)));
 }

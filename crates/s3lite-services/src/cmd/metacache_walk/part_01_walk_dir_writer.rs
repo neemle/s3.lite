@@ -21,41 +21,41 @@ use tokio::sync::mpsc::Sender;
 pub use s3lite_types::reloc::erasure::WalkDirOptions;
 
 // supported FS for Nlink optimization in readdir.
-pub const xfs: &str = "XFS";
-pub const ext4: &str = "EXT4";
+pub const XFS: &str = "XFS";
+pub const EXT4: &str = "EXT4";
 
-pub(super) fn walk_ctxErr(ctx: &Ctx) -> Error {
+pub(super) fn walk_ctx_err(ctx: &Ctx) -> Error {
     anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))
 }
 
 // walkDirState holds the variables captured by the closures (objReturned, send, scanDir) in Go's xlStorage.WalkDir.
-pub(super) struct walkDirState<'a> {
-    pub(super) s: &'a xlStorage,
+pub(super) struct WalkDirState<'a> {
+    pub(super) s: &'a XlStorage,
     pub(super) ctx: &'a Ctx,
     pub(super) opts: &'a WalkDirOptions,
-    pub(super) out: Sender<metaCacheEntry>,
-    pub(super) objsReturned: usize,
+    pub(super) out: Sender<MetaCacheEntry>,
+    pub(super) objs_returned: usize,
     pub(super) prefix: String,
     pub(super) legacy: bool,
-    pub(super) legacyFS: bool,
-    pub(super) volumeDir: String,
+    pub(super) legacy_fs: bool,
+    pub(super) volume_dir: String,
 }
 
-impl<'a> walkDirState<'a> {
-    pub(super) fn objReturned(&mut self, metadata: &[u8]) {
-        if self.opts.Limit <= 0 {
+impl<'a> WalkDirState<'a> {
+    pub(super) fn obj_returned(&mut self, metadata: &[u8]) {
+        if self.opts.limit <= 0 {
             return;
         }
-        if let Ok((Some(m), _)) = isIndexedMetaV2(metadata)
-            && !m.AllHidden(true) {
-                self.objsReturned += 1;
+        if let Ok((Some(m), _)) = is_indexed_meta_v2(metadata)
+            && !m.all_hidden(true) {
+                self.objs_returned += 1;
             }
     }
 
-    pub(super) async fn outSend(&self, entry: metaCacheEntry) -> Result<()> {
+    pub(super) async fn out_send(&self, entry: MetaCacheEntry) -> Result<()> {
         tokio::select! {
             _ = self.ctx.cancelled() => {
-                return Err(walk_ctxErr(self.ctx));
+                return Err(walk_ctx_err(self.ctx));
             }
             r = self.out.send(entry) => {
                 if r.is_err() {
@@ -67,22 +67,22 @@ impl<'a> walkDirState<'a> {
         Ok(())
     }
 
-    pub(super) async fn send(&mut self, entry: metaCacheEntry) -> Result<()> {
-        self.objReturned(&entry.metadata);
-        self.outSend(entry).await?;
+    pub(super) async fn send(&mut self, entry: MetaCacheEntry) -> Result<()> {
+        self.obj_returned(&entry.metadata);
+        self.out_send(entry).await?;
         Ok(())
     }
 
-    pub(super) fn scanDir<'b>(&'b mut self, current: String) -> BoxFuture<'b, Result<()>> {
+    pub(super) fn scan_dir<'b>(&'b mut self, current: String) -> BoxFuture<'b, Result<()>> {
         Box::pin(async move {
             let mut current = current;
             let ctx = self.ctx;
             let opts = self.opts;
             let s = self.s;
-            if contextCanceled(ctx) {
-                return Err(walk_ctxErr(ctx));
+            if context_canceled(ctx) {
+                return Err(walk_ctx_err(ctx));
             }
-            if opts.Limit > 0 && self.objsReturned >= opts.Limit as usize {
+            if opts.limit > 0 && self.objs_returned >= opts.limit as usize {
                 return Ok(());
             }
 
@@ -90,8 +90,8 @@ impl<'a> walkDirState<'a> {
             // (bytebufferpool is not used; pathJoin allocates)
 
             let mut forward = String::new();
-            if !opts.ForwardTo.is_empty() && opts.ForwardTo.starts_with(&current) {
-                forward = opts.ForwardTo[current.len()..].to_string();
+            if !opts.forward_to.is_empty() && opts.forward_to.starts_with(&current) {
+                forward = opts.forward_to[current.len()..].to_string();
                 // Trim further directories and trailing slash.
                 if let Some(idx) = forward.find('/')
                     && idx > 0 {
@@ -99,42 +99,42 @@ impl<'a> walkDirState<'a> {
                     }
             }
 
-            let guard = match &s.walkMu {
+            let guard = match &s.walk_mu {
                 Some(mu) => Some(mu.lock().await),
                 None => None,
             };
-            let res = s.ListDir(ctx, "", &opts.Bucket, &current, -1).await;
+            let res = s.list_dir(ctx, "", &opts.bucket, &current, -1).await;
             drop(guard);
             let mut entries: Vec<String> = match res {
                 Err(err) => {
                     // Folder could have gone away in-between
                     if !s3lite_errkit::has(&err, &StorageError::VolumeNotFound) && !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
-                        internalLogOnceIf(ctx, Some(&err), "metacache-walk-scan-dir", &[]);
+                        internal_log_once_if(ctx, Some(&err), "metacache-walk-scan-dir", &[]);
                     }
-                    let ret: Option<Error> = if opts.ReportNotFound && s3lite_errkit::has(&err, &StorageError::FileNotFound) && current == opts.BaseDir {
+                    let ret: Option<Error> = if opts.report_not_found && s3lite_errkit::has(&err, &StorageError::FileNotFound) && current == opts.base_dir {
                         Some(anyhow::Error::new(StorageError::FileNotFound))
                     } else {
                         None
                     };
-                    diskHealthCheckOK(ctx, ret.as_ref());
+                    disk_health_check_ok(ctx, ret.as_ref());
                     return ret.map_or(Ok(()), Err);
                 }
                 Ok(e) => e,
             };
-            diskHealthCheckOK(ctx, None);
+            disk_health_check_ok(ctx, None);
             if entries.is_empty() {
                 return Ok(());
             }
-            let mut dirObjects: HashSet<String> = HashSet::new();
+            let mut dir_objects: HashSet<String> = HashSet::new();
 
             // Avoid a bunch of cleanup when joining.
             current = current.trim_matches(|c| c == '/').to_string();
             for i in 0..entries.len() {
                 let mut entry = entries[i].clone();
-                if contextCanceled(ctx) {
-                    return Err(walk_ctxErr(ctx));
+                if context_canceled(ctx) {
+                    return Err(walk_ctx_err(ctx));
                 }
-                if opts.Limit > 0 && self.objsReturned >= opts.Limit as usize {
+                if opts.limit > 0 && self.objs_returned >= opts.limit as usize {
                     return Ok(());
                 }
                 if !self.prefix.is_empty() && !entry.starts_with(&self.prefix) {
@@ -149,11 +149,11 @@ impl<'a> walkDirState<'a> {
                     entries[i] = String::new();
                     continue;
                 }
-                if hasSuffixByte(&entry, SlashSeparatorChar) {
-                    if entry.ends_with(globalDirSuffixWithSlash) {
+                if has_suffix_byte(&entry, SLASH_SEPARATOR_CHAR) {
+                    if entry.ends_with(GLOBAL_DIR_SUFFIX_WITH_SLASH) {
                         // Add without extension so it is sorted correctly.
-                        entry = entry.strip_suffix(globalDirSuffixWithSlash).unwrap_or(&entry).to_string() + slashSeparator;
-                        dirObjects.insert(entry.clone());
+                        entry = entry.strip_suffix(GLOBAL_DIR_SUFFIX_WITH_SLASH).unwrap_or(&entry).to_string() + SLASH_PATH_SEPARATOR;
+                        dir_objects.insert(entry.clone());
                         entries[i] = entry;
                         continue;
                     }
@@ -164,26 +164,26 @@ impl<'a> walkDirState<'a> {
                 // Do not retain the file.
                 entries[i] = String::new();
 
-                if contextCanceled(ctx) {
-                    return Err(walk_ctxErr(ctx));
+                if context_canceled(ctx) {
+                    return Err(walk_ctx_err(ctx));
                 }
                 // If root was an object return it as such.
-                if HasSuffix(&entry, xlStorageFormatFile) {
-                    let mut meta = metaCacheEntry::default();
-                    let guard = match &s.walkReadMu {
+                if has_suffix(&entry, XL_STORAGE_FORMAT_FILE) {
+                    let mut meta = MetaCacheEntry::default();
+                    let guard = match &s.walk_read_mu {
                         Some(mu) => Some(mu.lock().await),
                         None => None,
                     };
-                    let res = s.readMetadata(ctx, &pathJoin(&[&self.volumeDir, &current, &entry])).await;
+                    let res = s.read_metadata(ctx, &path_join(&[&self.volume_dir, &current, &entry])).await;
                     drop(guard);
-                    diskHealthCheckOK(ctx, res.as_ref().err());
+                    disk_health_check_ok(ctx, res.as_ref().err());
                     match res {
                         Err(err) => {
                             // It is totally possible that xl.meta was overwritten
                             // while being concurrently listed at the same time in
                             // such scenarios the 'xl.meta' might get truncated
                             if !s3lite_errkit::is_end_or_truncated(&err) {
-                                internalLogOnceIf(ctx, Some(&err), "metacache-walk-read-metadata", &[]);
+                                internal_log_once_if(ctx, Some(&err), "metacache-walk-read-metadata", &[]);
                             }
                             continue;
                         }
@@ -191,22 +191,22 @@ impl<'a> walkDirState<'a> {
                             meta.metadata = m;
                         }
                     }
-                    meta.name = entry.strip_suffix(xlStorageFormatFile).unwrap_or(&entry).to_string();
-                    meta.name = meta.name.strip_suffix(SlashSeparator).unwrap_or(&meta.name).to_string();
-                    meta.name = pathJoin(&[&current, &meta.name]);
-                    meta.name = decodeDirObject(&meta.name);
+                    meta.name = entry.strip_suffix(XL_STORAGE_FORMAT_FILE).unwrap_or(&entry).to_string();
+                    meta.name = meta.name.strip_suffix(SLASH_SEPARATOR).unwrap_or(&meta.name).to_string();
+                    meta.name = path_join(&[&current, &meta.name]);
+                    meta.name = decode_dir_object(&meta.name);
 
                     return self.send(meta).await;
                 }
                 // Check legacy.
-                if HasSuffix(&entry, xlStorageFormatFileV1) && self.legacy {
-                    let mut meta = metaCacheEntry::default();
-                    let res = xioutil::ReadFile(&pathJoin(&[&self.volumeDir, &current, &entry]));
-                    diskHealthCheckOK(ctx, res.as_ref().err());
+                if has_suffix(&entry, XL_STORAGE_FORMAT_FILE_V1) && self.legacy {
+                    let mut meta = MetaCacheEntry::default();
+                    let res = xioutil::read_file(&path_join(&[&self.volume_dir, &current, &entry]));
+                    disk_health_check_ok(ctx, res.as_ref().err());
                     match res {
                         Err(err) => {
                             if !s3lite_errkit::is_end_or_truncated(&err) {
-                                internalLogIf(ctx, Some(&err), &[]);
+                                internal_log_if(ctx, Some(&err), &[]);
                             }
                             continue;
                         }
@@ -214,9 +214,9 @@ impl<'a> walkDirState<'a> {
                             meta.metadata = m;
                         }
                     }
-                    meta.name = entry.strip_suffix(xlStorageFormatFileV1).unwrap_or(&entry).to_string();
-                    meta.name = meta.name.strip_suffix(SlashSeparator).unwrap_or(&meta.name).to_string();
-                    meta.name = pathJoin(&[&current, &meta.name]);
+                    meta.name = entry.strip_suffix(XL_STORAGE_FORMAT_FILE_V1).unwrap_or(&entry).to_string();
+                    meta.name = meta.name.strip_suffix(SLASH_SEPARATOR).unwrap_or(&meta.name).to_string();
+                    meta.name = path_join(&[&current, &meta.name]);
 
                     return self.send(meta).await;
                 }
@@ -225,7 +225,7 @@ impl<'a> walkDirState<'a> {
 
             // Process in sort order.
             entries.sort();
-            let mut dirStack: Vec<String> = Vec::with_capacity(5);
+            let mut dir_stack: Vec<String> = Vec::with_capacity(5);
             self.prefix = String::new(); // Remove prefix after first level as we have already filtered the list.
             if !forward.is_empty() {
                 // Conservative forwarding. Entries may be either objects or prefixes.
@@ -239,61 +239,61 @@ impl<'a> walkDirState<'a> {
             }
 
             for entry in entries.iter() {
-                if contextCanceled(ctx) {
-                    return Err(walk_ctxErr(ctx));
+                if context_canceled(ctx) {
+                    return Err(walk_ctx_err(ctx));
                 }
-                if opts.Limit > 0 && self.objsReturned >= opts.Limit as usize {
+                if opts.limit > 0 && self.objs_returned >= opts.limit as usize {
                     return Ok(());
                 }
                 if entry.is_empty() {
                     continue;
                 }
-                let mut meta = metaCacheEntry { name: pathJoin(&[&current, entry]), ..Default::default() };
+                let mut meta = MetaCacheEntry { name: path_join(&[&current, entry]), ..Default::default() };
 
                 // If directory entry on stack before this, pop it now.
-                while !dirStack.is_empty() && *dirStack.last().unwrap() < meta.name {
-                    let pop = dirStack.last().unwrap().clone();
-                    self.outSend(metaCacheEntry { name: pop.clone(), ..Default::default() }).await?;
-                    if opts.Recursive {
+                while !dir_stack.is_empty() && *dir_stack.last().unwrap() < meta.name {
+                    let pop = dir_stack.last().unwrap().clone();
+                    self.out_send(MetaCacheEntry { name: pop.clone(), ..Default::default() }).await?;
+                    if opts.recursive {
                         // Scan folder we found. Should be in correct sort order where we are.
-                        let r = self.scanDir(pop).await;
+                        let r = self.scan_dir(pop).await;
                         if let Err(err) = r {
                             if s3lite_ctx::is_canceled(&err) {
                                 return Err(err);
                             }
-                            internalLogIf(ctx, Some(&err), &[]);
+                            internal_log_if(ctx, Some(&err), &[]);
                         }
                     }
-                    dirStack.pop();
+                    dir_stack.pop();
                 }
 
                 // All objects will be returned as directories, there has been no object check yet.
                 // Check it by attempting to read metadata.
-                let isDirObj = dirObjects.contains(entry);
-                if isDirObj {
-                    meta.name = meta.name[..meta.name.len() - 1].to_string() + globalDirSuffixWithSlash;
+                let is_dir_obj = dir_objects.contains(entry);
+                if is_dir_obj {
+                    meta.name = meta.name[..meta.name.len() - 1].to_string() + GLOBAL_DIR_SUFFIX_WITH_SLASH;
                 }
 
-                let guard = match &s.walkReadMu {
+                let guard = match &s.walk_read_mu {
                     Some(mu) => Some(mu.lock().await),
                     None => None,
                 };
-                let res = s.readMetadata(ctx, &pathJoin(&[&self.volumeDir, &meta.name, xlStorageFormatFile])).await;
+                let res = s.read_metadata(ctx, &path_join(&[&self.volume_dir, &meta.name, XL_STORAGE_FORMAT_FILE])).await;
                 drop(guard);
-                diskHealthCheckOK(ctx, res.as_ref().err());
+                disk_health_check_ok(ctx, res.as_ref().err());
                 match res {
                     Ok(m) => {
                         meta.metadata = m;
                         // It was an object
-                        if isDirObj {
-                            meta.name = meta.name.strip_suffix(globalDirSuffixWithSlash).unwrap_or(&meta.name).to_string() + slashSeparator;
+                        if is_dir_obj {
+                            meta.name = meta.name.strip_suffix(GLOBAL_DIR_SUFFIX_WITH_SLASH).unwrap_or(&meta.name).to_string() + SLASH_PATH_SEPARATOR;
                         }
                         self.send(meta).await?;
                     }
-                    Err(err) if osIsNotExist(&err) || isSysErrIsDir(&err) => {
+                    Err(err) if os_is_not_exist(&err) || is_sys_err_is_dir(&err) => {
                         if self.legacy {
-                            let r2 = xioutil::ReadFile(&pathJoin(&[&self.volumeDir, &meta.name, xlStorageFormatFileV1]));
-                            diskHealthCheckOK(ctx, r2.as_ref().err());
+                            let r2 = xioutil::read_file(&path_join(&[&self.volume_dir, &meta.name, XL_STORAGE_FORMAT_FILE_V1]));
+                            disk_health_check_ok(ctx, r2.as_ref().err());
                             if let Ok(m) = r2 {
                                 meta.metadata = m;
                                 // It was an object
@@ -304,14 +304,14 @@ impl<'a> walkDirState<'a> {
 
                         // NOT an object, append to stack (with slash)
                         // If dirObject, but no metadata (which is unexpected) we skip it.
-                        if !isDirObj {
+                        if !is_dir_obj {
                             // TODO(compile): needs isDirEmpty on non-unix (see requests.txt)
-                            if !isDirEmpty(&*self.s.host, &pathJoin(&[&self.volumeDir, &meta.name]), self.legacyFS) {
-                                dirStack.push(meta.name.clone() + slashSeparator);
+                            if !is_dir_empty(&*self.s.host, &path_join(&[&self.volume_dir, &meta.name]), self.legacy_fs) {
+                                dir_stack.push(meta.name.clone() + SLASH_PATH_SEPARATOR);
                             }
                         }
                     }
-                    Err(err) if isSysErrNotDir(&err) => {
+                    Err(err) if is_sys_err_not_dir(&err) => {
                         // skip
                     }
                     Err(_) => {}
@@ -319,21 +319,21 @@ impl<'a> walkDirState<'a> {
             }
 
             // If directory entry left on stack, pop it now.
-            while !dirStack.is_empty() {
-                if opts.Limit > 0 && self.objsReturned >= opts.Limit as usize {
+            while !dir_stack.is_empty() {
+                if opts.limit > 0 && self.objs_returned >= opts.limit as usize {
                     return Ok(());
                 }
-                if contextCanceled(ctx) {
-                    return Err(walk_ctxErr(ctx));
+                if context_canceled(ctx) {
+                    return Err(walk_ctx_err(ctx));
                 }
-                let pop = dirStack.last().unwrap().clone();
-                self.outSend(metaCacheEntry { name: pop.clone(), ..Default::default() }).await?;
-                if opts.Recursive {
+                let pop = dir_stack.last().unwrap().clone();
+                self.out_send(MetaCacheEntry { name: pop.clone(), ..Default::default() }).await?;
+                if opts.recursive {
                     // Scan folder we found. Should be in correct sort order where we are.
-                    let r = self.scanDir(pop).await;
-                    internalLogIf(ctx, r.as_ref().err(), &[]);
+                    let r = self.scan_dir(pop).await;
+                    internal_log_if(ctx, r.as_ref().err(), &[]);
                 }
-                dirStack.pop();
+                dir_stack.pop();
             }
             Ok(())
         })

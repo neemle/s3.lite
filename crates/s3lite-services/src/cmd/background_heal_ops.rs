@@ -34,95 +34,95 @@ use crate::pkg::env;
 //	path: 'bucket/' or '/bucket/' => Heal bucket
 //	path: 'bucket/object' => Heal object
 #[derive(Clone, Default, Debug)]
-pub(crate) struct healTask {
+pub(crate) struct HealTask {
     pub bucket: String,
     pub object: String,
-    pub versionID: String,
+    pub version_id: String,
     pub opts: admin_types::HealOpts,
     // Healing response will be sent here
-    pub respCh: Option<tokio::sync::mpsc::Sender<healResult>>,
+    pub resp_ch: Option<tokio::sync::mpsc::Sender<HealResult>>,
 }
 
 // healResult represents a healing result with a possible error
-pub struct healResult {
+pub struct HealResult {
     pub result: admin_types::HealResultItem,
     pub err: Option<Error>,
 }
 
 // healRoutine receives heal tasks, to heal buckets, objects and format.json
-pub(crate) struct healRoutine {
-    pub tasks: tokio::sync::mpsc::Sender<healTask>,
+pub(crate) struct HealRoutine {
+    pub tasks: tokio::sync::mpsc::Sender<HealTask>,
     // receiving half of `tasks` (a Go chan is both); shared by all workers
-    pub tasksRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<healTask>>>,
+    pub tasks_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<HealTask>>>,
     pub workers: usize,
 }
 
-pub(crate) fn activeListeners(app: &AppState) -> i64 {
+pub(crate) fn active_listeners(app: &AppState) -> i64 {
     // http trace is not costly, it is okay to ignore them
     // while counting the number of concurrent connections
-    app.tele.trace.Subscribers() as i64
+    app.tele.trace.subscribers() as i64
 }
 
-pub(crate) async fn waitForLowIO(maxIO: i64, maxWait: Duration, currentIO: impl Fn() -> i64) {
+pub(crate) async fn wait_for_low_io(max_io: i64, max_wait: Duration, current_io: impl Fn() -> i64) {
     // No need to wait run at full speed.
-    if maxIO <= 0 {
+    if max_io <= 0 {
         return;
     }
 
-    const waitTick: Duration = Duration::from_millis(100);
+    const WAIT_TICK: Duration = Duration::from_millis(100);
 
-    let mut tmpMaxWait = maxWait;
+    let mut tmp_max_wait = max_wait;
 
-    while currentIO() >= maxIO {
-        if tmpMaxWait > Duration::ZERO {
-            if tmpMaxWait < waitTick {
-                tokio::time::sleep(tmpMaxWait).await;
+    while current_io() >= max_io {
+        if tmp_max_wait > Duration::ZERO {
+            if tmp_max_wait < WAIT_TICK {
+                tokio::time::sleep(tmp_max_wait).await;
                 return;
             }
-            tokio::time::sleep(waitTick).await;
-            tmpMaxWait -= waitTick;
+            tokio::time::sleep(WAIT_TICK).await;
+            tmp_max_wait -= WAIT_TICK;
         }
-        if tmpMaxWait <= Duration::ZERO {
+        if tmp_max_wait <= Duration::ZERO {
             return;
         }
     }
 }
 
-pub(crate) fn currentHTTPIO(app: &AppState) -> i64 {
-    let httpServer = newHTTPServerOf(app);
-    if httpServer.is_none() {
+pub(crate) fn current_httpio(app: &AppState) -> i64 {
+    let http_server = new_http_server_of(app);
+    if http_server.is_none() {
         return 0;
     }
 
-    httpServer.unwrap().GetRequestCount() as i64 - activeListeners(app)
+    http_server.unwrap().get_request_count() as i64 - active_listeners(app)
 }
 
-pub(crate) async fn waitForLowHTTPReq(app: &AppState) {
-    let (maxIO, maxWait, _) = app.heal.heal_config.read().Clone();
-    waitForLowIO(maxIO, maxWait, || currentHTTPIO(app)).await;
+pub(crate) async fn wait_for_low_http_req(app: &AppState) {
+    let (max_io, max_wait, _) = app.heal.heal_config.read().duplicate();
+    wait_for_low_io(max_io, max_wait, || current_httpio(app)).await;
 }
 
-pub(crate) async fn initBackgroundHealing(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+pub(crate) async fn init_background_healing(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
     let (heal, rt) = (&app.heal, &app.rt);
-    let bgSeq = newBgHealSequence(app);
+    let bg_seq = new_bg_heal_sequence(app);
     // Run the background healer
     for _ in 0..heal.background_heal_routine.workers {
-        let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
+        let (ctx, obj_api, bg_seq) = (ctx.clone(), obj_api.clone(), bg_seq.clone());
         spawn_supervised("background heal worker", ctx.to_token(), move || {
-            let (ctx, objAPI, bgSeq) = (ctx.clone(), objAPI.clone(), bgSeq.clone());
-            async move { heal.background_heal_routine.AddWorker(&ctx, objAPI, Some(bgSeq)).await }
+            let (ctx, obj_api, bg_seq) = (ctx.clone(), obj_api.clone(), bg_seq.clone());
+            async move { heal.background_heal_routine.add_worker(&ctx, obj_api, Some(bg_seq)).await }
         });
     }
 
-    heal.background_heal_state.LaunchNewHealSequence(rt, bgSeq, objAPI).await;
+    heal.background_heal_state.launch_new_heal_sequence(rt, bg_seq, obj_api).await;
 }
 
-impl healRoutine {
+impl HealRoutine {
     // Wait for heal requests and process them
-    pub(crate) async fn AddWorker(&self, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bgSeq: Option<Arc<healSequence>>) {
+    pub(crate) async fn add_worker(&self, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, bg_seq: Option<Arc<HealSequence>>) {
         loop {
             let task = tokio::select! {
-                task = async { self.tasksRx.lock().await.recv().await } => {
+                task = async { self.tasks_rx.lock().await.recv().await } => {
                     match task {
                         None => return,
                         Some(task) => task,
@@ -135,52 +135,52 @@ impl healRoutine {
 
             let mut res = admin_types::HealResultItem::default();
             let mut err: Option<Error> = None;
-            if task.bucket == nopHeal {
+            if task.bucket == NOP_HEAL {
                 err = Some(StorageError::SkipFile.into());
-            } else if task.bucket == SlashSeparator {
-                match healDiskFormat(ctx, objAPI.clone(), task.opts.clone()).await {
+            } else if task.bucket == SLASH_SEPARATOR {
+                match heal_disk_format(ctx, obj_api.clone(), task.opts.clone()).await {
                     Ok(r) => res = r,
                     Err(e) => err = Some(e),
                 }
             } else if task.object.is_empty() {
-                match objAPI.HealBucket(ctx, &task.bucket, task.opts.clone()).await {
+                match obj_api.heal_bucket(ctx, &task.bucket, task.opts.clone()).await {
                     Ok(r) => res = r,
                     Err(e) => err = Some(e),
                 }
             } else {
                 // res, err = objAPI.HealObject(...): the result is kept when the heal failed
-                (res, err) = objAPI.HealObject(ctx, ObjectRef::new(&task.bucket, &task.object), &task.versionID, task.opts.clone()).await;
+                (res, err) = obj_api.heal_object(ctx, ObjectRef::new(&task.bucket, &task.object), &task.version_id, task.opts.clone()).await;
             }
 
-            if let Some(respCh) = task.respCh.as_ref() {
-                let _ = respCh.send(healResult { result: res, err }).await;
+            if let Some(resp_ch) = task.resp_ch.as_ref() {
+                let _ = resp_ch.send(HealResult { result: res, err }).await;
                 continue;
             }
 
             // when respCh is not set caller is not waiting but we
             // update the relevant metrics for them
-            if let Some(bgSeq) = bgSeq.as_ref() {
+            if let Some(bg_seq) = bg_seq.as_ref() {
                 if err.is_none() {
-                    bgSeq.countHealed(res.Type);
+                    bg_seq.count_healed(res.type_);
                 } else {
-                    bgSeq.countFailed(res.Type);
+                    bg_seq.count_failed(res.type_);
                 }
             }
         }
     }
 }
 
-pub(crate) fn newHealRoutine() -> healRoutine {
+pub(crate) fn new_heal_routine() -> HealRoutine {
     let mut workers: usize = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2;
 
-    let envHealWorkers = env::Get("_S3LITE_HEAL_WORKERS", "");
-    if !envHealWorkers.is_empty() {
-        match envHealWorkers.parse::<i64>() {
+    let env_heal_workers = env::get_value("_S3LITE_HEAL_WORKERS", "");
+    if !env_heal_workers.is_empty() {
+        match env_heal_workers.parse::<i64>() {
             Err(err) => {
-                bugLogIf(&Ctx::default(), anyhow!("invalid _S3LITE_HEAL_WORKERS value: {err}"), &[]);
+                bug_log_if(&Ctx::default(), anyhow!("invalid _S3LITE_HEAL_WORKERS value: {err}"), &[]);
             }
-            Ok(numHealers) => {
-                workers = numHealers as usize;
+            Ok(num_healers) => {
+                workers = num_healers as usize;
             }
         }
     }
@@ -191,17 +191,17 @@ pub(crate) fn newHealRoutine() -> healRoutine {
 
     // unbuffered Go channel approximated by a capacity-1 mpsc channel
     let (tx, rx) = tokio::sync::mpsc::channel(1);
-    healRoutine {
+    HealRoutine {
         tasks: tx,
-        tasksRx: Arc::new(tokio::sync::Mutex::new(rx)),
+        tasks_rx: Arc::new(tokio::sync::Mutex::new(rx)),
         workers,
     }
 }
 
 // healDiskFormat - heals format.json, return value indicates if a
 // failure error occurred.
-pub(crate) async fn healDiskFormat(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
-    let res = objAPI.HealFormat(ctx, opts.DryRun).await;
+pub(crate) async fn heal_disk_format(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    let res = obj_api.heal_format(ctx, opts.dry_run).await;
 
     // return any error, ignore error returned when disks have
     // already healed.

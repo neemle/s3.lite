@@ -6,43 +6,43 @@ use super::*;
 // Go `type X GenericError` + `func (e X) Error() string`: every such type gets
 // the same four fields as GenericError (the cause is a `Shared`, so the error stays Clone),
 // Display, std::error::Error (source == Go Unwrap() of the embedded GenericError).
-macro_rules! genericErrorType {
-    ($name:ident, |$e:ident| $msg:expr_2021) => {
+macro_rules! generic_error_type {
+    ($name:ident, $name_label:literal, |$e:ident| $msg:expr_2021) => {
         #[derive(Debug, Default, Clone)]
         pub struct $name {
-            pub Bucket: String,
-            pub Object: String,
-            pub VersionID: String,
-            pub Err: Option<s3lite_errkit::Shared>,
+            pub bucket: String,
+            pub object: String,
+            pub version_id: String,
+            pub err: Option<s3lite_errkit::Shared>,
         }
         impl $name {
-            pub fn Error(&self) -> String {
+            pub fn error(&self) -> String {
                 let $e = self;
                 let _ = &$e;
                 $msg
             }
             // Unwrap the error to its underlying error.
-            pub fn Unwrap(&self) -> Option<&Error> {
-                self.Err.as_deref()
+            pub fn unwrap(&self) -> Option<&Error> {
+                self.err.as_deref()
             }
         }
         impl std::fmt::Display for $name {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                write!(f, "{}", self.Error())
+                write!(f, "{}", self.error())
             }
         }
         // identity of a failure is where it happened; the wrapped cause is not part of it (`s3lite_errkit::has`)
         impl PartialEq for $name {
             fn eq(&self, other: &Self) -> bool {
-                self.Bucket == other.Bucket && self.Object == other.Object && self.VersionID == other.VersionID
+                self.bucket == other.bucket && self.object == other.object && self.version_id == other.version_id
             }
         }
         impl std::error::Error for $name {
             // Go: only GenericError and InsufficientRead/WriteQuorum have an Unwrap method; the other types are
             // defined as `type X GenericError` and do not inherit it, so errors.Unwrap / unwrapAll stop at them.
             fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-                if stringify!($name) == "InsufficientWriteQuorum" {
-                    self.Err.as_deref().map(anyhowSource)
+                if $name_label == "InsufficientWriteQuorum" {
+                    self.err.as_deref().map(anyhow_source)
                 } else {
                     None
                 }
@@ -53,7 +53,7 @@ macro_rules! genericErrorType {
 
 // ---- porting helpers (no Go counterpart) ----
 // anyhow::Error -> &dyn std::error::Error, used for Go's `Unwrap() error`.
-pub(super) fn anyhowSource(e: &Error) -> &(dyn std::error::Error + 'static) {
+pub(super) fn anyhow_source(e: &Error) -> &(dyn std::error::Error + 'static) {
     let r: &(dyn std::error::Error + Send + Sync + 'static) = e.as_ref();
     r
 }
@@ -64,31 +64,31 @@ pub(super) fn anyhowSource(e: &Error) -> &(dyn std::error::Error + 'static) {
 // typed error, so errors::Is / errors::As and toAPIError see the inner error) and objectInfoOfErr() recovers the info.
 #[derive(Debug, Clone)]
 pub(crate) struct ObjectInfoError {
-    pub Info: Box<ObjectInfo>,
-    pub Err: Shared,
+    pub info: Box<ObjectInfo>,
+    pub err: Shared,
 }
 impl std::fmt::Display for ObjectInfoError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Err)
+        write!(f, "{}", self.err)
     }
 }
 impl std::error::Error for ObjectInfoError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(anyhowSource(&self.Err))
+        Some(anyhow_source(&self.err))
     }
 }
 
 // withObjectInfo attaches info to err (only when there is something to attach).
-pub fn withObjectInfo(info: ObjectInfo, err: Error) -> Error {
-    if info.Name == "" || s3lite_errkit::find::<_, ObjectInfoError>(&err).is_some() {
+pub fn with_object_info(info: ObjectInfo, err: Error) -> Error {
+    if info.name == "" || s3lite_errkit::find::<_, ObjectInfoError>(&err).is_some() {
         return err;
     }
-    Error::new(ObjectInfoError { Info: Box::new(info), Err: err.into() })
+    Error::new(ObjectInfoError { info: Box::new(info), err: err.into() })
 }
 
 // objectInfoOfErr returns the ObjectInfo that an object layer returned together with err, if any.
-pub fn objectInfoOfErr(err: &Error) -> Option<ObjectInfo> {
-    s3lite_errkit::find::<_, ObjectInfoError>(err).map(|e| (*e.Info).clone())
+pub fn object_info_of_err(err: &Error) -> Option<ObjectInfo> {
+    s3lite_errkit::find::<_, ObjectInfoError>(err).map(|e| (*e.info).clone())
 }
 
 // ObjectErrBuilder - builds the object layer error out of the positional params of toObjectErr
@@ -101,136 +101,136 @@ struct ObjectErrRule {
     build: ObjectErrBuilder,
 }
 
-fn objectErrRule(texts: impl IntoIterator<Item = String>, build: ObjectErrBuilder) -> ObjectErrRule {
+fn object_err_rule(texts: impl IntoIterator<Item = String>, build: ObjectErrBuilder) -> ObjectErrRule {
     ObjectErrRule { texts: texts.into_iter().collect(), build }
 }
 
 // bucketParam - the bucket positional param, empty when it is not given.
-fn bucketParam(params: &[&str]) -> String {
+fn bucket_param(params: &[&str]) -> String {
     params.first().map_or_else(String::new, |bucket| bucket.to_string())
 }
 
 // objectParam - the object positional param, empty when it is not given.
-fn objectParam(params: &[&str]) -> String {
-    params.get(1).map_or_else(String::new, |object| decodeDirObject(object))
+fn object_param(params: &[&str]) -> String {
+    params.get(1).map_or_else(String::new, |object| decode_dir_object(object))
 }
 
 // versionParam - the third positional param (version or upload id), empty when it is not given.
-fn versionParam(params: &[&str]) -> String {
+fn version_param(params: &[&str]) -> String {
     params.get(2).map_or_else(String::new, |id| id.to_string())
 }
 
 // paramErr - an object layer error of type `$T` with the given fields set from the positional params.
-macro_rules! paramErr {
+macro_rules! param_err {
     ($T:ident, $params:ident, $($field:ident = $param:ident),*) => {{
-        let mut apiErr = $T::default();
-        $(apiErr.$field = $param($params);)*
-        Error::new(apiErr)
+        let mut api_err = $T::default();
+        $(api_err.$field = $param($params);)*
+        Error::new(api_err)
     }};
 }
 
-fn insufficientReadQuorumErr(params: &[&str], oerr: &Error) -> Error {
-    let mut apiErr = InsufficientReadQuorum::default();
-    apiErr.Bucket = bucketParam(params);
-    apiErr.Object = objectParam(params);
+fn insufficient_read_quorum_err(params: &[&str], oerr: &Error) -> Error {
+    let mut api_err = InsufficientReadQuorum::default();
+    api_err.bucket = bucket_param(params);
+    api_err.object = object_param(params);
     if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(oerr) {
-        apiErr.Type = v.Type;
+        api_err.type_ = v.type_;
     }
-    Error::new(apiErr)
+    Error::new(api_err)
 }
 
 // bucketErrRules - the storage errors of buckets and of a busy or full drive.
-fn bucketErrRules() -> Vec<ObjectErrRule> {
+fn bucket_err_rules() -> Vec<ObjectErrRule> {
     vec![
-        objectErrRule([StorageError::VolumeNotFound.to_string()], |p, _| {
-            paramErr!(BucketNotFound, p, Bucket = bucketParam)
+        object_err_rule([StorageError::VolumeNotFound.to_string()], |p, _| {
+            param_err!(BucketNotFound, p, bucket = bucket_param)
         }),
-        objectErrRule([StorageError::VolumeNotEmpty.to_string()], |p, _| {
-            paramErr!(BucketNotEmpty, p, Bucket = bucketParam)
+        object_err_rule([StorageError::VolumeNotEmpty.to_string()], |p, _| {
+            param_err!(BucketNotEmpty, p, bucket = bucket_param)
         }),
-        objectErrRule([StorageError::VolumeExists.to_string()], |p, _| {
-            paramErr!(BucketExists, p, Bucket = bucketParam)
+        object_err_rule([StorageError::VolumeExists.to_string()], |p, _| {
+            param_err!(BucketExists, p, bucket = bucket_param)
         }),
-        objectErrRule([StorageError::DiskFull.to_string()], |_, _| Error::new(StorageFull {})),
-        objectErrRule([StorageError::TooManyOpenFiles.to_string()], |_, _| Error::new(SlowDown {})),
+        object_err_rule([StorageError::DiskFull.to_string()], |_, _| Error::new(StorageFull {})),
+        object_err_rule([StorageError::TooManyOpenFiles.to_string()], |_, _| Error::new(SlowDown {})),
     ]
 }
 
 // objectErrRules - the storage and request errors of single objects, versions and uploads.
-fn objectErrRules() -> Vec<ObjectErrRule> {
+fn object_err_rules() -> Vec<ObjectErrRule> {
     vec![
-        objectErrRule([StorageError::FileAccessDenied.to_string()], |p, _| {
-            paramErr!(PrefixAccessDenied, p, Bucket = bucketParam, Object = objectParam)
+        object_err_rule([StorageError::FileAccessDenied.to_string()], |p, _| {
+            param_err!(PrefixAccessDenied, p, bucket = bucket_param, object = object_param)
         }),
-        objectErrRule([StorageError::IsNotRegular.to_string()], |p, _| {
-            paramErr!(ObjectExistsAsDirectory, p, Bucket = bucketParam, Object = objectParam)
+        object_err_rule([StorageError::IsNotRegular.to_string()], |p, _| {
+            param_err!(ObjectExistsAsDirectory, p, bucket = bucket_param, object = object_param)
         }),
-        objectErrRule([StorageError::FileVersionNotFound.to_string()], |p, _| {
-            paramErr!(VersionNotFound, p, Bucket = bucketParam, Object = objectParam, VersionID = versionParam)
+        object_err_rule([StorageError::FileVersionNotFound.to_string()], |p, _| {
+            param_err!(VersionNotFound, p, bucket = bucket_param, object = object_param, version_id = version_param)
         }),
-        objectErrRule([RequestError::MethodNotAllowed.to_string()], |p, _| {
-            paramErr!(MethodNotAllowed, p, Bucket = bucketParam, Object = objectParam)
+        object_err_rule([RequestError::MethodNotAllowed.to_string()], |p, _| {
+            param_err!(MethodNotAllowed, p, bucket = bucket_param, object = object_param)
         }),
-        objectErrRule([StorageError::FileNotFound.to_string()], |p, _| {
-            paramErr!(ObjectNotFound, p, Bucket = bucketParam, Object = objectParam)
+        object_err_rule([StorageError::FileNotFound.to_string()], |p, _| {
+            param_err!(ObjectNotFound, p, bucket = bucket_param, object = object_param)
         }),
-        objectErrRule([PeerError::UploadIDNotFound.to_string()], |p, _| {
-            paramErr!(InvalidUploadID, p, Bucket = bucketParam, Object = objectParam, UploadID = versionParam)
+        object_err_rule([PeerError::UploadIDNotFound.to_string()], |p, _| {
+            param_err!(InvalidUploadID, p, bucket = bucket_param, object = object_param, upload_id = version_param)
         }),
-        objectErrRule([StorageError::FileNameTooLong.to_string()], |p, _| {
-            paramErr!(ObjectNameInvalid, p, Bucket = bucketParam, Object = objectParam)
+        object_err_rule([StorageError::FileNameTooLong.to_string()], |p, _| {
+            param_err!(ObjectNameInvalid, p, bucket = bucket_param, object = object_param)
         }),
-        objectErrRule([RequestError::DataTooLarge.to_string()], |p, _| {
-            paramErr!(ObjectTooLarge, p, Bucket = bucketParam, Object = objectParam)
+        object_err_rule([RequestError::DataTooLarge.to_string()], |p, _| {
+            param_err!(ObjectTooLarge, p, bucket = bucket_param, object = object_param)
         }),
-        objectErrRule([RequestError::DataTooSmall.to_string()], |p, _| {
-            paramErr!(ObjectTooSmall, p, Bucket = bucketParam, Object = objectParam)
+        object_err_rule([RequestError::DataTooSmall.to_string()], |p, _| {
+            param_err!(ObjectTooSmall, p, bucket = bucket_param, object = object_param)
         }),
     ]
 }
 
 // quorumErrRules - the quorum errors and the errors of a body that ended early.
-fn quorumErrRules() -> Vec<ObjectErrRule> {
+fn quorum_err_rules() -> Vec<ObjectErrRule> {
     vec![
-        objectErrRule([ErasureError::ReadQuorum.to_string()], insufficientReadQuorumErr),
-        objectErrRule(
+        object_err_rule([ErasureError::ReadQuorum.to_string()], insufficient_read_quorum_err),
+        object_err_rule(
             [ErasureError::WriteQuorum.to_string(), StorageError::CommitMetaMissing.to_string()],
-            |p, _| paramErr!(InsufficientWriteQuorum, p, Bucket = bucketParam, Object = objectParam),
+            |p, _| param_err!(InsufficientWriteQuorum, p, bucket = bucket_param, object = object_param),
         ),
-        objectErrRule(
+        object_err_rule(
             [
                 s3lite_errkit::UNEXPECTED_EOF_TEXT.to_string(),
                 s3lite_errkit::SHORT_WRITE_TEXT.to_string(),
                 s3lite_ctx::CtxError::Canceled.to_string(),
                 s3lite_ctx::CtxError::DeadlineExceeded.to_string(),
             ],
-            |p, _| paramErr!(IncompleteBody, p, Bucket = bucketParam, Object = objectParam),
+            |p, _| param_err!(IncompleteBody, p, bucket = bucket_param, object = object_param),
         ),
     ]
 }
 
 // The storage errors toObjectErr converts, in the order they are matched.
 static OBJECT_ERR_RULES: std::sync::LazyLock<Vec<ObjectErrRule>> = std::sync::LazyLock::new(|| {
-    let mut rules = bucketErrRules();
-    rules.extend(objectErrRules());
-    rules.extend(quorumErrRules());
+    let mut rules = bucket_err_rules();
+    rules.extend(object_err_rules());
+    rules.extend(quorum_err_rules());
     rules
 });
 
 // Converts underlying storage error. Convenience function written to
 // handle all cases where we have known types of errors returned by
 // underlying storage layer.
-pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
+pub fn to_object_err(oerr: Error, params: &[&str]) -> Error {
     // if oerr == nil { return nil } -> callers map over Option<Error>
 
     // Unwarp the error first
-    let errStr = unwrapAll(&oerr).to_string();
+    let err_str = unwrap_all(&oerr).to_string();
     if s3lite_ctx::is_canceled(&oerr) {
         return anyhow::Error::from(s3lite_ctx::CtxError::Canceled);
     }
 
     // switch err.Error() {
-    match OBJECT_ERR_RULES.iter().find(|rule| rule.texts.contains(&errStr)) {
+    match OBJECT_ERR_RULES.iter().find(|rule| rule.texts.contains(&err_str)) {
         Some(rule) => (rule.build)(params, &oerr),
         None => oerr,
     }
@@ -241,12 +241,12 @@ pub fn toObjectErr(oerr: Error, params: &[&str]) -> Error {
 pub struct SignatureDoesNotMatch {}
 
 impl SignatureDoesNotMatch {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "The request signature we calculated does not match the signature you provided. Check your key and signing method.".to_string()
     }
 }
 impl std::fmt::Display for SignatureDoesNotMatch {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for SignatureDoesNotMatch {}
 
@@ -255,12 +255,12 @@ impl std::error::Error for SignatureDoesNotMatch {}
 pub struct StorageFull {}
 
 impl StorageFull {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "Storage reached its minimum free drive threshold.".to_string()
     }
 }
 impl std::fmt::Display for StorageFull {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for StorageFull {}
 
@@ -269,12 +269,12 @@ impl std::error::Error for StorageFull {}
 pub struct SlowDown {}
 
 impl SlowDown {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "Please reduce your request rate".to_string()
     }
 }
 impl std::fmt::Display for SlowDown {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for SlowDown {}
 
@@ -283,16 +283,16 @@ impl std::error::Error for SlowDown {}
 pub struct RQErrType(pub i32);
 
 // RQInsufficientOnlineDrives - not enough online drives.
-pub const RQInsufficientOnlineDrives: RQErrType = RQErrType(1 << 0);
+pub const RQ_INSUFFICIENT_ONLINE_DRIVES: RQErrType = RQErrType(1 << 0);
 // RQInconsistentMeta - inconsistent metadata.
-pub const RQInconsistentMeta: RQErrType = RQErrType(1 << 1);
+pub const RQ_INCONSISTENT_META: RQErrType = RQErrType(1 << 1);
 
 impl RQErrType {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let t = *self;
-        if t == RQInsufficientOnlineDrives {
+        if t == RQ_INSUFFICIENT_ONLINE_DRIVES {
             "InsufficientOnlineDrives".to_string()
-        } else if t == RQInconsistentMeta {
+        } else if t == RQ_INCONSISTENT_META {
             "InconsistentMeta".to_string()
         } else {
             "Unknown".to_string()
@@ -300,41 +300,41 @@ impl RQErrType {
     }
 }
 impl std::fmt::Display for RQErrType {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.String()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.string()) }
 }
 
 // InsufficientReadQuorum storage cannot satisfy quorum for read operation.
 #[derive(Debug, Default, Clone)]
 pub struct InsufficientReadQuorum {
-    pub Bucket: String,
-    pub Object: String,
-    pub Err: Option<s3lite_errkit::Shared>,
-    pub Type: RQErrType,
+    pub bucket: String,
+    pub object: String,
+    pub err: Option<s3lite_errkit::Shared>,
+    pub type_: RQErrType,
 }
 
 impl InsufficientReadQuorum {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        "Storage resources are insufficient for the read operation ".to_string() + &e.Bucket + "/" + &e.Object
+        "Storage resources are insufficient for the read operation ".to_string() + &e.bucket + "/" + &e.object
     }
 
     // Unwrap the error.
-    pub fn Unwrap(&self) -> &Error {
+    pub fn unwrap(&self) -> &Error {
         ErasureError::ReadQuorum.shared()
     }
 }
 impl std::fmt::Display for InsufficientReadQuorum {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for InsufficientReadQuorum {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(anyhowSource(self.Unwrap()))
+        Some(anyhow_source(self.unwrap()))
     }
 }
 
 // InsufficientWriteQuorum storage cannot satisfy quorum for write operation.
 // type InsufficientWriteQuorum GenericError
-genericErrorType!(InsufficientWriteQuorum, |e| "Storage resources are insufficient for the write operation ".to_string() + &e.Bucket + "/" + &e.Object);
+generic_error_type!(InsufficientWriteQuorum, "InsufficientWriteQuorum", |e| "Storage resources are insufficient for the write operation ".to_string() + &e.bucket + "/" + &e.object);
 
 // TODO(port): Go's InsufficientWriteQuorum.Unwrap() returns ErasureError::WriteQuorum (not GenericError.Err);
 // std::error::Error::source above is generated from GenericError.Err, errors::Is must special-case it.
@@ -342,45 +342,45 @@ genericErrorType!(InsufficientWriteQuorum, |e| "Storage resources are insufficie
 // GenericError - generic object layer error.
 #[derive(Debug, Default, Clone)]
 pub struct GenericError {
-    pub Bucket: String,
-    pub Object: String,
-    pub VersionID: String,
-    pub Err: Option<s3lite_errkit::Shared>,
+    pub bucket: String,
+    pub object: String,
+    pub version_id: String,
+    pub err: Option<s3lite_errkit::Shared>,
 }
 
 impl GenericError {
     // Unwrap the error to its underlying error.
-    pub fn Unwrap(&self) -> Option<&Error> {
-        self.Err.as_deref()
+    pub fn unwrap(&self) -> Option<&Error> {
+        self.err.as_deref()
     }
 }
 
 // InvalidArgument incorrect input argument
-genericErrorType!(InvalidArgument, |e| {
-    if let Some(err) = &e.Err {
-        "Invalid arguments provided for ".to_string() + &e.Bucket + "/" + &e.Object + ": (" + &err.to_string() + ")"
+generic_error_type!(InvalidArgument, "InvalidArgument", |e| {
+    if let Some(err) = &e.err {
+        "Invalid arguments provided for ".to_string() + &e.bucket + "/" + &e.object + ": (" + &err.to_string() + ")"
     } else {
-        "Invalid arguments provided for ".to_string() + &e.Bucket + "/" + &e.Object
+        "Invalid arguments provided for ".to_string() + &e.bucket + "/" + &e.object
     }
 });
 
 // BucketNotFound bucket does not exist.
-genericErrorType!(BucketNotFound, |e| "Bucket not found: ".to_string() + &e.Bucket);
+generic_error_type!(BucketNotFound, "BucketNotFound", |e| "Bucket not found: ".to_string() + &e.bucket);
 
 // BucketAlreadyExists the requested bucket name is not available.
-genericErrorType!(BucketAlreadyExists, |e| "The requested bucket name is not available. The bucket namespace is shared by all users of the system. Please select a different name and try again.".to_string());
+generic_error_type!(BucketAlreadyExists, "BucketAlreadyExists", |e| "The requested bucket name is not available. The bucket namespace is shared by all users of the system. Please select a different name and try again.".to_string());
 
 // BucketAlreadyOwnedByYou already owned by you.
-genericErrorType!(BucketAlreadyOwnedByYou, |e| "Bucket already owned by you: ".to_string() + &e.Bucket);
+generic_error_type!(BucketAlreadyOwnedByYou, "BucketAlreadyOwnedByYou", |e| "Bucket already owned by you: ".to_string() + &e.bucket);
 
 // BucketNotEmpty bucket is not empty.
-genericErrorType!(BucketNotEmpty, |e| "Bucket not empty: ".to_string() + &e.Bucket);
+generic_error_type!(BucketNotEmpty, "BucketNotEmpty", |e| "Bucket not empty: ".to_string() + &e.bucket);
 
 // InvalidVersionID invalid version id
-genericErrorType!(InvalidVersionID, |e| "Invalid version id: ".to_string() + &e.Bucket + "/" + &e.Object + "(" + &e.VersionID + ")");
+generic_error_type!(InvalidVersionID, "InvalidVersionID", |e| "Invalid version id: ".to_string() + &e.bucket + "/" + &e.object + "(" + &e.version_id + ")");
 
 // VersionNotFound version does not exist.
-genericErrorType!(VersionNotFound, |e| "Version not found: ".to_string() + &e.Bucket + "/" + &e.Object + "(" + &e.VersionID + ")");
+generic_error_type!(VersionNotFound, "VersionNotFound", |e| "Version not found: ".to_string() + &e.bucket + "/" + &e.object + "(" + &e.version_id + ")");
 
 // ObjectNotFound object does not exist.
-genericErrorType!(ObjectNotFound, |e| "Object not found: ".to_string() + &e.Bucket + "/" + &e.Object);
+generic_error_type!(ObjectNotFound, "ObjectNotFound", |e| "Object not found: ".to_string() + &e.bucket + "/" + &e.object);

@@ -92,21 +92,21 @@ pub fn is_valid_strict(name: &str) -> bool {
 }
 
 /// Go spelling of [`validate`] (`s3utils.CheckValidBucketName`).
-pub fn CheckValidBucketName(bucketName: &str) -> anyhow::Result<()> {
-    validate(bucketName).map_err(Into::into)
+pub fn check_valid_bucket_name(bucket_name: &str) -> anyhow::Result<()> {
+    validate(bucket_name).map_err(Into::into)
 }
 
 /// Go spelling of [`validate_strict`] (`s3utils.CheckValidBucketNameStrict`).
-pub fn CheckValidBucketNameStrict(bucketName: &str) -> anyhow::Result<()> {
-    validate_strict(bucketName).map_err(Into::into)
+pub fn check_valid_bucket_name_strict(bucket_name: &str) -> anyhow::Result<()> {
+    validate_strict(bucket_name).map_err(Into::into)
 }
 
 /// Go spelling of [`is_valid`] (`s3utils.IsValidBucketName`).
-pub fn IsValidBucketName(bucketName: &str) -> bool {
-    is_valid(bucketName)
+pub fn is_valid_bucket_name(bucket_name: &str) -> bool {
+    is_valid(bucket_name)
 }
 
 /// Go spelling of [`is_valid_strict`] (`s3utils.IsValidBucketNameStrict`).
-pub fn IsValidBucketNameStrict(bucketName: &str) -> bool {
-    is_valid_strict(bucketName)
+pub fn is_valid_bucket_name_strict(bucket_name: &str) -> bool {
+    is_valid_strict(bucket_name)
 }

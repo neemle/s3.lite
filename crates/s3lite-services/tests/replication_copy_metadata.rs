@@ -2,7 +2,6 @@
 //! from `getCopyObjMetadata`. The object keeps its headers in lower case (`content-type`), the replication code adds
 //! the canonical spellings: HTTP header names are case-insensitive, so two spellings go out as two values and the
 //! target refuses the request with `duplicate header: content-type`.
-#![allow(non_snake_case)]
 use std::collections::HashMap;
 use s3lite_services::cmd::*;
 use s3lite_types::cmd::ObjectInfo;
@@ -19,13 +18,13 @@ fn tagged_object() -> ObjectInfo {
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect();
     ObjectInfo {
-        Name: "meta".into(),
-        ContentType: "text/plain".into(),
-        ContentEncoding: "identity".into(),
-        StorageClass: "STANDARD".into(),
-        UserTags: "a=b".into(),
-        ETag: "abc".into(),
-        UserDefined: user,
+        name: "meta".into(),
+        content_type: "text/plain".into(),
+        content_encoding: "identity".into(),
+        storage_class: "STANDARD".into(),
+        user_tags: "a=b".into(),
+        e_tag: "abc".into(),
+        user_defined: user,
         ..Default::default()
     }
 }
@@ -40,7 +39,7 @@ fn assert_unique_headers(meta: &HashMap<String, String>) {
 
 #[test]
 fn a_metadata_replication_request_names_every_header_once() {
-    let meta = getCopyObjMetadata(&tagged_object(), "");
+    let meta = get_copy_obj_metadata(&tagged_object(), "");
     assert_unique_headers(&meta);
     assert_eq!(meta.get("Content-Type").map(String::as_str), Some("text/plain"));
     assert_eq!(meta.get("Content-Encoding").map(String::as_str), Some("identity"));
@@ -50,8 +49,8 @@ fn a_metadata_replication_request_names_every_header_once() {
 #[test]
 fn the_object_content_type_wins_over_a_stored_spelling() {
     let mut oi = tagged_object();
-    oi.UserDefined.insert("content-type".into(), "stale/type".into());
-    let meta = getCopyObjMetadata(&oi, "");
+    oi.user_defined.insert("content-type".into(), "stale/type".into());
+    let meta = get_copy_obj_metadata(&oi, "");
     assert_unique_headers(&meta);
     assert_eq!(meta.get("Content-Type").map(String::as_str), Some("text/plain"));
 }
@@ -59,14 +58,14 @@ fn the_object_content_type_wins_over_a_stored_spelling() {
 #[test]
 fn a_stored_content_type_survives_when_the_object_info_has_none() {
     let mut oi = tagged_object();
-    oi.ContentType.clear();
-    let meta = getCopyObjMetadata(&oi, "");
+    oi.content_type.clear();
+    let meta = get_copy_obj_metadata(&oi, "");
     assert_unique_headers(&meta);
     assert_eq!(meta.get("content-type").map(String::as_str), Some("text/plain"));
 }
 
 #[test]
 fn the_target_storage_class_replaces_the_stored_one_once() {
-    let meta = getCopyObjMetadata(&tagged_object(), "REDUCED_REDUNDANCY");
+    let meta = get_copy_obj_metadata(&tagged_object(), "REDUCED_REDUNDANCY");
     assert_unique_headers(&meta);
 }

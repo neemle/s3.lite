@@ -15,20 +15,20 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
 /// ReplicateILMDelete - audit trail of the replication of a delete that a lifecycle expiry made.
-pub const ReplicateILMDelete: &str = "replicate:ilm:delete";
+pub const REPLICATE_ILM_DELETE: &str = "replicate:ilm:delete";
 
 /// withILMExpiryReplication makes `DeleteObject` decide, under the object lock, whether the expiry delete of
 /// `object` replicates (delete marker or purge of the addressed version).
-pub fn withILMExpiryReplication(app: &'static AppState, ctx: &Ctx, opts: &mut ObjectOptions, bucket: &str, object: &str) {
-    let (ctx, bucket, object, optsC) = (ctx.clone(), bucket.to_string(), object.to_string(), opts.clone());
-    opts.SetEvalMetadataFn(Arc::new(move |oi: ObjectInfo, gerr: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
-        let (ctx, bucket, object, optsC) = (ctx.clone(), bucket.clone(), object.clone(), optsC.clone());
+pub fn with_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, opts: &mut ObjectOptions, bucket: &str, object: &str) {
+    let (ctx, bucket, object, opts_c) = (ctx.clone(), bucket.to_string(), object.to_string(), opts.clone());
+    opts.set_eval_metadata_fn(Arc::new(move |oi: ObjectInfo, gerr: Option<Error>| -> futures::future::BoxFuture<'static, (ObjectInfo, ReplicateDecision, Option<Error>)> {
+        let (ctx, bucket, object, opts_c) = (ctx.clone(), bucket.clone(), object.clone(), opts_c.clone());
         Box::pin(async move {
             let target = ObjectToDelete {
-                ObjectV: ObjectV { ObjectName: object, VersionID: optsC.VersionID.clone() },
+                object_v: ObjectV { object_name: object, version_id: opts_c.version_id.clone() },
                 ..Default::default()
             };
-            let dsc = checkReplicateDelete(app, &ctx, &bucket, &target, &oi, &optsC, gerr.as_ref()).await;
+            let dsc = check_replicate_delete(app, &ctx, &bucket, &target, &oi, &opts_c, gerr.as_ref()).await;
             (oi, dsc, None)
         })
     }));
@@ -36,31 +36,31 @@ pub fn withILMExpiryReplication(app: &'static AppState, ctx: &Ctx, opts: &mut Ob
 
 /// ilmExpiryReplicationTask is the replication task of an expiry delete, or None when the delete is not pending
 /// replication (no rule, a replication request, or the decision was negative).
-pub fn ilmExpiryReplicationTask(bucket: &str, object: &str, dobj: &ObjectInfo) -> Option<DeletedObjectReplicationInfo> {
-    if dobj.ReplicationStatus != *replication::Pending && dobj.VersionPurgeStatus != *replication::VersionPurgePending {
+pub fn ilm_expiry_replication_task(bucket: &str, object: &str, dobj: &ObjectInfo) -> Option<DeletedObjectReplicationInfo> {
+    if dobj.replication_status != *replication::PENDING && dobj.version_purge_status != *replication::VERSION_PURGE_PENDING {
         return None;
     }
-    let isMarker = dobj.DeleteMarker && dobj.VersionPurgeStatus.Empty();
-    let (marker, version) = if isMarker { (dobj.VersionID.clone(), String::new()) } else { (String::new(), dobj.VersionID.clone()) };
+    let is_marker = dobj.delete_marker && dobj.version_purge_status.empty();
+    let (marker, version) = if is_marker { (dobj.version_id.clone(), String::new()) } else { (String::new(), dobj.version_id.clone()) };
     Some(DeletedObjectReplicationInfo {
-        DeletedObject: DeletedObject {
-            ObjectName: object.to_string(),
-            VersionID: version,
-            DeleteMarkerVersionID: marker,
-            DeleteMarkerMTime: DeleteMarkerMTime { Time: Some(dobj.ModTime.clone()) },
-            DeleteMarker: dobj.DeleteMarker,
-            ReplicationState: dobj.ReplicationState(),
+        deleted_object: DeletedObject {
+            object_name: object.to_string(),
+            version_id: version,
+            delete_marker_version_id: marker,
+            delete_marker_m_time: DeleteMarkerMTime { time: Some(dobj.mod_time.clone()) },
+            delete_marker: dobj.delete_marker,
+            replication_state: dobj.replication_state(),
             ..Default::default()
         },
-        Bucket: bucket.to_string(),
-        EventType: ReplicateILMDelete.to_string(),
+        bucket: bucket.to_string(),
+        event_type: REPLICATE_ILM_DELETE.to_string(),
         ..Default::default()
     })
 }
 
 /// scheduleILMExpiryReplication queues the replicated delete of an expiry that `DeleteObject` marked pending.
-pub(crate) fn scheduleILMExpiryReplication(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, src: &ObjectInfo, dobj: &ObjectInfo) {
-    if let Some(task) = ilmExpiryReplicationTask(&src.Bucket, &src.Name, dobj) {
-        scheduleReplicationDelete(&app.repl, ctx, task, objAPI);
+pub(crate) fn schedule_ilm_expiry_replication(app: &'static AppState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, src: &ObjectInfo, dobj: &ObjectInfo) {
+    if let Some(task) = ilm_expiry_replication_task(&src.bucket, &src.name, dobj) {
+        schedule_replication_delete(&app.repl, ctx, task, obj_api);
     }
 }

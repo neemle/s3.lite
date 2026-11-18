@@ -16,6 +16,6 @@ impl AdminCall {
 
     /// The error reply of an error as the S3 API maps it (`toAPIError`), for the calls of the object layer.
     pub(crate) fn fail_s3(&self, err: &anyhow::Error) -> AdminErr {
-        self.fail_api(toAPIError(&self.ctx, err))
+        self.fail_api(to_api_error(&self.ctx, err))
     }
 }

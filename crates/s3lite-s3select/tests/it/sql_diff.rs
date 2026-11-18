@@ -7,10 +7,10 @@ use s3lite_s3select::internal::s3select::sql;
 const FIXTURE: &str = include_str!("../fixtures/go_sqlparse/cases.json");
 
 fn verdict(q: &str) -> (bool, String, String) {
-    match sql::ParseSelectStatement(q) {
+    match sql::parse_select_statement(q) {
         Ok(_) => (true, String::new(), String::new()),
-        Err(e) => match s3lite_errkit::find::<_, sql::s3Error>(&e) {
-            Some(s) => (false, s.ErrorCode(), s.ErrorMessage()),
+        Err(e) => match s3lite_errkit::find::<_, sql::S3Error>(&e) {
+            Some(s) => (false, s.error_code(), s.error_message()),
             None => (false, "?".to_string(), e.to_string()),
         },
     }

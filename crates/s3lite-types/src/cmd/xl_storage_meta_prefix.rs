@@ -37,18 +37,18 @@ fn rekey_hash_map(m: &mut HashMap<String, String>, to: MetaPrefix) {
     }
 }
 
-impl xlMetaV2Version {
+impl XlMetaV2Version {
     /// Rewrites every internal metadata key of the version (object, delete marker and legacy object) to the prefix
     /// `to`: [`MetaPrefix::S3lite`] gives the logical form the process works with, the configured prefix gives the
     /// stored form.
     pub(crate) fn rekey(&mut self, to: MetaPrefix) {
-        if let Some(o) = self.ObjectV2.as_mut() {
-            rekey_index_map(&mut o.MetaSys, to);
+        if let Some(o) = self.object_v2.as_mut() {
+            rekey_index_map(&mut o.meta_sys, to);
         }
-        if let Some(d) = self.DeleteMarker.as_mut() {
-            rekey_index_map(&mut d.MetaSys, to);
+        if let Some(d) = self.delete_marker.as_mut() {
+            rekey_index_map(&mut d.meta_sys, to);
         }
-        if let Some(meta) = self.ObjectV1.as_mut().and_then(|o| o.Meta.as_mut()) {
+        if let Some(meta) = self.object_v1.as_mut().and_then(|o| o.meta.as_mut()) {
             rekey_hash_map(meta, to);
         }
     }
@@ -77,7 +77,7 @@ impl Default for XlMetaSettings {
     }
 }
 
-impl xlMetaV2 {
+impl XlMetaV2 {
     /// An empty `xl.meta` that stores internal metadata keys under `stored` (stamp `0`, unlimited versions).
     pub fn with_prefix(stored: MetaPrefix) -> Self {
         Self::with_settings(XlMetaSettings { meta_prefix: stored, ..Default::default() })
@@ -90,10 +90,10 @@ impl xlMetaV2 {
 
 }
 
-impl xlMetaV1Object {
+impl XlMetaV1Object {
     /// The metadata of a legacy `xl.json` object in the logical prefix.
     pub(crate) fn logical_meta(&self) -> HashMap<String, String> {
-        let mut m = self.Meta.clone().unwrap_or_default();
+        let mut m = self.meta.clone().unwrap_or_default();
         rekey_hash_map(&mut m, MetaPrefix::S3lite);
         m
     }
@@ -103,7 +103,7 @@ impl FileInfo {
     /// Rewrites the internal metadata keys to the prefix `to`: [`MetaPrefix::S3lite`] gives the logical form the process
     /// works with (any spelling is accepted), the configured prefix gives the form sent to another node.
     pub(crate) fn rekey(&mut self, to: MetaPrefix) {
-        rekey_hash_map(&mut self.Metadata, to);
+        rekey_hash_map(&mut self.metadata, to);
     }
 
     /// The `FileInfo` as it travels between nodes under the prefix `wire`.
@@ -121,7 +121,7 @@ impl FileInfo {
 impl FileInfoVersions {
     /// Like [`FileInfo::for_wire`] for every version.
     pub fn for_wire(mut self, wire: MetaPrefix) -> Self {
-        self.Versions.iter_mut().for_each(|fi| fi.rekey(wire));
+        self.versions.iter_mut().for_each(|fi| fi.rekey(wire));
         self
     }
 

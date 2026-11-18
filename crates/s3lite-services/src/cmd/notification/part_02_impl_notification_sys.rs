@@ -10,238 +10,238 @@ use super::*;
 
 impl NotificationSys {
     // DeletePolicy - deletes policy across all peers.
-    pub async fn DeletePolicy(&self, ctx: &Ctx, policyName: &str) -> Vec<NotificationPeerErr> {
+    pub async fn delete_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        for (idx, client) in sys.peerClients.iter().enumerate() {
-            let (c, ctx2, policyName2) = (client.clone(), ctx.clone(), policyName.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, policyName) = (c.clone(), ctx2.clone(), policyName2.clone());
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
+            let (c, ctx2, policy_name2) = (client.clone(), ctx.clone(), policy_name.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, policy_name) = (c.clone(), ctx2.clone(), policy_name2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    client.DeletePolicy(&ctx, &policyName).await
+                    client.delete_policy(&ctx, &policy_name).await
                 })
             }, idx, client.as_ref().unwrap().host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // LoadPolicy - reloads a specific modified policy across all peers
-    pub async fn LoadPolicy(&self, ctx: &Ctx, policyName: &str) -> Vec<NotificationPeerErr> {
+    pub async fn load_policy(&self, ctx: &Ctx, policy_name: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        for (idx, client) in sys.peerClients.iter().enumerate() {
-            let (c, ctx2, policyName2) = (client.clone(), ctx.clone(), policyName.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, policyName) = (c.clone(), ctx2.clone(), policyName2.clone());
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
+            let (c, ctx2, policy_name2) = (client.clone(), ctx.clone(), policy_name.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, policy_name) = (c.clone(), ctx2.clone(), policy_name2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    client.LoadPolicy(&ctx, &policyName).await
+                    client.load_policy(&ctx, &policy_name).await
                 })
             }, idx, client.as_ref().unwrap().host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // LoadPolicyMapping - reloads a policy mapping across all peers
-    pub async fn LoadPolicyMapping(&self, ctx: &Ctx, userOrGroup: &str, userType: IAMUserType, isGroup: bool) -> Vec<NotificationPeerErr> {
+    pub async fn load_policy_mapping(&self, ctx: &Ctx, user_or_group: &str, user_type: IAMUserType, is_group: bool) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        for (idx, client) in sys.peerClients.iter().enumerate() {
-            let (c, ctx2, userOrGroup2) = (client.clone(), ctx.clone(), userOrGroup.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, userOrGroup) = (c.clone(), ctx2.clone(), userOrGroup2.clone());
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
+            let (c, ctx2, user_or_group2) = (client.clone(), ctx.clone(), user_or_group.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, user_or_group) = (c.clone(), ctx2.clone(), user_or_group2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    client.LoadPolicyMapping(&ctx, &userOrGroup, userType, isGroup).await
+                    client.load_policy_mapping(&ctx, &user_or_group, user_type, is_group).await
                 })
             }, idx, client.as_ref().unwrap().host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // DeleteUser - deletes a specific user across all peers
-    pub async fn DeleteUser(&self, ctx: &Ctx, accessKey: &str) -> Vec<NotificationPeerErr> {
+    pub async fn delete_user(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        for (idx, client) in sys.peerClients.iter().enumerate() {
-            let (c, ctx2, accessKey2) = (client.clone(), ctx.clone(), accessKey.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, accessKey) = (c.clone(), ctx2.clone(), accessKey2.clone());
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
+            let (c, ctx2, access_key2) = (client.clone(), ctx.clone(), access_key.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, access_key) = (c.clone(), ctx2.clone(), access_key2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    client.DeleteUser(&ctx, &accessKey).await
+                    client.delete_user(&ctx, &access_key).await
                 })
             }, idx, client.as_ref().unwrap().host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // LoadUser - reloads a specific user across all peers
-    pub async fn LoadUser(&self, ctx: &Ctx, accessKey: &str, temp: bool) -> Vec<NotificationPeerErr> {
+    pub async fn load_user_by_access_key(&self, ctx: &Ctx, access_key: &str, temp: bool) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        for (idx, client) in sys.peerClients.iter().enumerate() {
-            let (c, ctx2, accessKey2) = (client.clone(), ctx.clone(), accessKey.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, accessKey) = (c.clone(), ctx2.clone(), accessKey2.clone());
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
+            let (c, ctx2, access_key2) = (client.clone(), ctx.clone(), access_key.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, access_key) = (c.clone(), ctx2.clone(), access_key2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    client.LoadUser(&ctx, &accessKey, temp).await
+                    client.load_user_by_access_key(&ctx, &access_key, temp).await
                 })
             }, idx, client.as_ref().unwrap().host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // LoadGroup - loads a specific group on all peers.
-    pub async fn LoadGroup(&self, ctx: &Ctx, group: &str) -> Vec<NotificationPeerErr> {
+    pub async fn load_group(&self, ctx: &Ctx, group: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let (c, ctx2, group2) = (client.clone(), ctx.clone(), group.to_string());
-            ng.Go(ctx, move || {
+            ng.go(ctx, move || {
                 let (client, ctx, group) = (c.clone(), ctx2.clone(), group2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    client.LoadGroup(&ctx, &group).await
+                    client.load_group(&ctx, &group).await
                 })
             }, idx, client.as_ref().unwrap().host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // DeleteServiceAccount - deletes a specific service account across all peers
-    pub async fn DeleteServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Vec<NotificationPeerErr> {
+    pub async fn delete_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        for (idx, client) in sys.peerClients.iter().enumerate() {
-            let (c, ctx2, accessKey2) = (client.clone(), ctx.clone(), accessKey.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, accessKey) = (c.clone(), ctx2.clone(), accessKey2.clone());
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
+            let (c, ctx2, access_key2) = (client.clone(), ctx.clone(), access_key.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, access_key) = (c.clone(), ctx2.clone(), access_key2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    client.DeleteServiceAccount(&ctx, &accessKey).await
+                    client.delete_service_account(&ctx, &access_key).await
                 })
             }, idx, client.as_ref().unwrap().host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // LoadServiceAccount - reloads a specific service account across all peers
-    pub async fn LoadServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Vec<NotificationPeerErr> {
+    pub async fn load_service_account(&self, ctx: &Ctx, access_key: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        for (idx, client) in sys.peerClients.iter().enumerate() {
-            let (c, ctx2, accessKey2) = (client.clone(), ctx.clone(), accessKey.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, accessKey) = (c.clone(), ctx2.clone(), accessKey2.clone());
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
+            let (c, ctx2, access_key2) = (client.clone(), ctx.clone(), access_key.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, access_key) = (c.clone(), ctx2.clone(), access_key2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    client.LoadServiceAccount(&ctx, &accessKey).await
+                    client.load_service_account(&ctx, &access_key).await
                 })
             }, idx, client.as_ref().unwrap().host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // BackgroundHealStatus - returns background heal status of all peers
-    pub async fn BackgroundHealStatus(&self, ctx: &Ctx) -> (Vec<admin_types::BgHealState>, Vec<NotificationPeerErr>) {
+    pub async fn background_heal_status(&self, ctx: &Ctx) -> (Vec<admin_types::BgHealState>, Vec<NotificationPeerErr>) {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        let states = Arc::new(Mutex::new(vec![admin_types::BgHealState::default(); sys.peerClients.len()]));
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        let states = Arc::new(Mutex::new(vec![admin_types::BgHealState::default(); sys.peer_clients.len()]));
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
             let (c, ctx2, states2) = (client.clone(), ctx.clone(), states.clone());
-            ng.Go(ctx, move || {
+            ng.go(ctx, move || {
                 let (client, ctx, states) = (c.clone(), ctx2.clone(), states2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    let st = client.BackgroundHealStatus(&ctx).await?;
+                    let st = client.background_heal_status(&ctx).await?;
                     states.lock().unwrap()[idx] = st;
                     Ok(())
                 })
             }, idx, client.as_ref().unwrap().host.clone()).await;
         }
 
-        let errs = ng.Wait().await;
+        let errs = ng.wait().await;
         let states = std::mem::take(&mut *states.lock().unwrap());
         (states, errs)
     }
 
     // StartProfiling - start profiling on remote peers, by initiating a remote RPC.
-    pub async fn StartProfiling(&self, ctx: &Ctx, profiler: &str) -> Vec<NotificationPeerErr> {
+    pub async fn start_profiling(&self, ctx: &Ctx, profiler: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
             let (c, ctx2, profiler2) = (client.clone(), ctx.clone(), profiler.to_string());
-            ng.Go(ctx, move || {
+            ng.go(ctx, move || {
                 let (client, ctx, profiler) = (c.clone(), ctx2.clone(), profiler2.clone());
-                Box::pin(async move { client.StartProfiling(&ctx, &profiler).await })
+                Box::pin(async move { client.start_profiling(&ctx, &profiler).await })
             }, idx, client.host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // DownloadProfilingData - download profiling data from all remote peers.
-    pub async fn DownloadProfilingData(&self, ctx: &Ctx, writer: Box<dyn std::io::Write + Send>) -> bool {
+    pub async fn download_profiling_data(&self, ctx: &Ctx, writer: Box<dyn std::io::Write + Send>) -> bool {
         let sys = self;
-        let profilingDataFound = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let profiling_data_found = Arc::new(std::sync::atomic::AtomicBool::new(false));
         // Initialize a zip writer which will provide a zipped content
         // of profiling data of all nodes
-        let zipWriter = Arc::new(Mutex::new(ZipOut::new(writer)));
+        let zip_writer = Arc::new(Mutex::new(ZipOut::new(writer)));
         // defer zipWriter.Close()
         let res = 'body: {
             // Start by embedding cluster info.
-            let b = getClusterMetaInfo(self.app, ctx).await;
+            let b = get_cluster_meta_info(self.app, ctx).await;
             if !b.is_empty() {
-                let e = embedFileInZip(&mut zipWriter.lock().unwrap(), "cluster.info", &b, FileMode(0o600));
-                internalLogIf(ctx, e.as_ref().err(), &[]);
+                let e = embed_file_in_zip(&mut zip_writer.lock().unwrap(), "cluster.info", &b, FileMode(0o600));
+                internal_log_if(ctx, e.as_ref().err(), &[]);
             }
 
             // Profiles can be quite big, so we limit to max 16 concurrent downloads.
-            let ng = WithNPeersThrottled(sys.peerClients.len(), 16);
-            let writeMu = Arc::new(Mutex::new(()));
-            for (i, client) in sys.peerClients.iter().enumerate() {
+            let ng = with_n_peers_throttled(sys.peer_clients.len(), 16);
+            let write_mu = Arc::new(Mutex::new(()));
+            for (i, client) in sys.peer_clients.iter().enumerate() {
                 let Some(client) = client else {
                     continue;
                 };
-                let (client2, ctx2, zipWriter2, writeMu2, found2) = (client.clone(), ctx.clone(), zipWriter.clone(), writeMu.clone(), profilingDataFound.clone());
-                ng.Go(ctx, move || {
-                    let (client, ctx, zipWriter, writeMu, profilingDataFound) = (client2.clone(), ctx2.clone(), zipWriter2.clone(), writeMu2.clone(), found2.clone());
+                let (client2, ctx2, zip_writer2, write_mu2, found2) = (client.clone(), ctx.clone(), zip_writer.clone(), write_mu.clone(), profiling_data_found.clone());
+                ng.go(ctx, move || {
+                    let (client, ctx, zip_writer, write_mu, profiling_data_found) = (client2.clone(), ctx2.clone(), zip_writer2.clone(), write_mu2.clone(), found2.clone());
                     Box::pin(async move {
                         // Give 15 seconds to each remote call.
                         // Errors are logged but not returned.
                         let ctx = ctx.with_timeout(Duration::from_secs(15)); let cancel = ctx.clone();
-                        let data = client.DownloadProfileData(&ctx).await;
+                        let data = client.download_profile_data(&ctx).await;
                         let data = match data {
                             Ok(data) => data,
                             Err(err) => {
-                                let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &client.host.String()); r };
-                                let ctx = logger::SetReqInfo(&ctx, reqInfo);
-                                peersLogOnceIf(&ctx, Some(&err), &client.host.String(), &[]);
+                                let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &client.host.string()); r };
+                                let ctx = logger::set_req_info(&ctx, req_info);
+                                peers_log_once_if(&ctx, Some(&err), &client.host.string(), &[]);
                                 cancel.cancel();
                                 return Ok(());
                             }
@@ -250,14 +250,14 @@ impl NotificationSys {
                         for (typ, data) in data.iter() {
                             // zip writer only handles one concurrent write
                             let err = {
-                                let _g = writeMu.lock().unwrap();
-                                profilingDataFound.store(true, std::sync::atomic::Ordering::SeqCst);
-                                embedFileInZip(&mut zipWriter.lock().unwrap(), &format!("profile-{}-{}", client.host.String(), typ), data, FileMode(0o600))
+                                let _g = write_mu.lock().unwrap();
+                                profiling_data_found.store(true, std::sync::atomic::Ordering::SeqCst);
+                                embed_file_in_zip(&mut zip_writer.lock().unwrap(), &format!("profile-{}-{}", client.host.string(), typ), data, FileMode(0o600))
                             };
                             if let Err(err) = err {
-                                let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &client.host.String()); r };
-                                let ctx = logger::SetReqInfo(&ctx, reqInfo);
-                                peersLogOnceIf(&ctx, Some(&err), &client.host.String(), &[]);
+                                let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &client.host.string()); r };
+                                let ctx = logger::set_req_info(&ctx, req_info);
+                                peers_log_once_if(&ctx, Some(&err), &client.host.string(), &[]);
                             }
                         }
                         cancel.cancel();
@@ -265,46 +265,46 @@ impl NotificationSys {
                     })
                 }, i, client.host.clone()).await;
             }
-            ng.Wait().await;
+            ng.wait().await;
             if ctx.err().is_some() {
                 break 'body false;
             }
 
             // Local host
-            let thisAddr = match xnet::ParseHost(&self.app.rt.local_node_name.read()) {
+            let this_addr = match xnet::parse_host(&self.app.rt.local_node_name.read()) {
                 Ok(h) => h,
                 Err(err) => {
-                    bugLogIf(ctx, Some(&err), &[]);
-                    break 'body profilingDataFound.load(std::sync::atomic::Ordering::SeqCst);
+                    bug_log_if(ctx, Some(&err), &[]);
+                    break 'body profiling_data_found.load(std::sync::atomic::Ordering::SeqCst);
                 }
             };
 
-            let data = match getProfileData(&self.app.tele) {
+            let data = match get_profile_data(&self.app.tele) {
                 Ok(d) => d,
                 Err(err) => {
-                    let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &thisAddr.String()); r };
-                    let ctx = logger::SetReqInfo(ctx, reqInfo);
-                    bugLogIf(&ctx, Some(&err), &[]);
-                    break 'body profilingDataFound.load(std::sync::atomic::Ordering::SeqCst);
+                    let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &this_addr.string()); r };
+                    let ctx = logger::set_req_info(ctx, req_info);
+                    bug_log_if(&ctx, Some(&err), &[]);
+                    break 'body profiling_data_found.load(std::sync::atomic::Ordering::SeqCst);
                 }
             };
 
-            profilingDataFound.store(true, std::sync::atomic::Ordering::SeqCst);
+            profiling_data_found.store(true, std::sync::atomic::Ordering::SeqCst);
 
             // Send profiling data to zip as file
             for (typ, data) in data.iter() {
-                let err = embedFileInZip(&mut zipWriter.lock().unwrap(), &format!("profile-{}-{}", thisAddr.String(), typ), data, FileMode(0o600));
-                internalLogIf(ctx, err.as_ref().err(), &[]);
+                let err = embed_file_in_zip(&mut zip_writer.lock().unwrap(), &format!("profile-{}-{}", this_addr.string(), typ), data, FileMode(0o600));
+                internal_log_if(ctx, err.as_ref().err(), &[]);
             }
 
-            profilingDataFound.load(std::sync::atomic::Ordering::SeqCst)
+            profiling_data_found.load(std::sync::atomic::Ordering::SeqCst)
         };
-        let _ = zipWriter.lock().unwrap().close(); // Go ignores the returned error
+        let _ = zip_writer.lock().unwrap().close(); // Go ignores the returned error
         res
     }
 
     // VerifyBinary - asks remote peers to verify the checksum
-    pub async fn VerifyBinary(&self, ctx: &Ctx, u: &url::URL, sha256Sum: &[u8], releaseInfo: &str, bin: &[u8]) -> Vec<NotificationPeerErr> {
+    pub async fn verify_binary(&self, ctx: &Ctx, u: &url::URL, sha256_sum: &[u8], release_info: &str, bin: &[u8]) -> Vec<NotificationPeerErr> {
         let sys = self;
         // FIXME: network calls made in this manner such as one goroutine per node,
         // can easily eat into the internode bandwidth. This function would be mostly
@@ -320,57 +320,57 @@ impl NotificationSys {
         // doing below. However the changes that are needed here are a bit involved,
         // further discussion advised. Remove this comment and remove the worker model
         // for this function in future.
-        let maxWorkers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2; // runtime.GOMAXPROCS(0) / 2
-        let ng = WithNPeersThrottled(sys.peerClients.len(), maxWorkers);
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let max_workers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2; // runtime.GOMAXPROCS(0) / 2
+        let ng = with_n_peers_throttled(sys.peer_clients.len(), max_workers);
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
-            let (c, ctx2, u2, sha2, ri2, bin2) = (client.clone(), ctx.clone(), u.clone(), sha256Sum.to_vec(), releaseInfo.to_string(), bin.to_vec());
-            ng.Go(ctx, move || {
-                let (client, ctx, u, sha256Sum, releaseInfo, bin) = (c.clone(), ctx2.clone(), u2.clone(), sha2.clone(), ri2.clone(), bin2.clone());
+            let (c, ctx2, u2, sha2, ri2, bin2) = (client.clone(), ctx.clone(), u.clone(), sha256_sum.to_vec(), release_info.to_string(), bin.to_vec());
+            ng.go(ctx, move || {
+                let (client, ctx, u, sha256_sum, release_info, bin) = (c.clone(), ctx2.clone(), u2.clone(), sha2.clone(), ri2.clone(), bin2.clone());
                 Box::pin(async move {
-                    client.VerifyBinary(&ctx, &u, &sha256Sum, &releaseInfo, crate::internal::rest::RequestBody::BytesReader(Bytes::from(bin))).await
+                    client.verify_binary(&ctx, &u, &sha256_sum, &release_info, crate::internal::rest::RequestBody::BytesReader(Bytes::from(bin))).await
                 })
             }, idx, client.host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // CommitBinary - asks remote peers to overwrite the old binary with the new one
-    pub async fn CommitBinary(&self, ctx: &Ctx) -> Vec<NotificationPeerErr> {
+    pub async fn commit_binary(&self, ctx: &Ctx) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
             let (c, ctx2) = (client.clone(), ctx.clone());
-            ng.Go(ctx, move || {
+            ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
-                Box::pin(async move { client.CommitBinary(&ctx).await })
+                Box::pin(async move { client.commit_binary(&ctx).await })
             }, idx, client.host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // SignalConfigReload reloads requested sub-system on a remote peer dynamically.
-    pub async fn SignalConfigReload(&self, subSys: &str) -> Vec<NotificationPeerErr> {
+    pub async fn signal_config_reload(&self, sub_sys: &str) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
-            let (c, subSys2) = (client.clone(), subSys.to_string());
-            ng.Go(&GlobalContext, move || {
-                let (client, subSys) = (c.clone(), subSys2.clone());
-                Box::pin(async move { client.SignalService(serviceReloadDynamic, &subSys, false, None).await })
+            let (c, sub_sys2) = (client.clone(), sub_sys.to_string());
+            ng.go(&GLOBAL_CONTEXT, move || {
+                let (client, sub_sys) = (c.clone(), sub_sys2.clone());
+                Box::pin(async move { client.signal_service(ServiceReloadDynamic, &sub_sys, false, None).await })
             }, idx, client.host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 }

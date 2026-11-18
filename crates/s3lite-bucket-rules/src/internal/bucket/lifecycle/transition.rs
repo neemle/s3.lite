@@ -10,72 +10,73 @@ use chrono::{DateTime, Utc, Timelike};
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-pub(crate) fn errTransitionInvalidDays() -> anyhow::Error {
-    Errorf("Days must be 0 or greater when used with Transition".to_string())
+pub(crate) fn err_transition_invalid_days() -> anyhow::Error {
+    errorf("Days must be 0 or greater when used with Transition".to_string())
 }
-pub(crate) fn errTransitionInvalidDate() -> anyhow::Error {
-    Errorf("Date must be provided in ISO 8601 format".to_string())
+pub(crate) fn err_transition_invalid_date() -> anyhow::Error {
+    errorf("Date must be provided in ISO 8601 format".to_string())
 }
-pub(crate) fn errTransitionInvalid() -> anyhow::Error {
-    Errorf("Exactly one of Days (0 or greater) or Date (positive ISO 8601 format) should be present in Transition.".to_string())
+pub(crate) fn err_transition_invalid() -> anyhow::Error {
+    errorf("Exactly one of Days (0 or greater) or Date (positive ISO 8601 format) should be present in Transition.".to_string())
 }
-pub(crate) fn errTransitionDateNotMidnight() -> anyhow::Error {
-    Errorf("'Date' must be at midnight GMT".to_string())
+pub(crate) fn err_transition_date_not_midnight() -> anyhow::Error {
+    errorf("'Date' must be at midnight GMT".to_string())
 }
 
 /// TransitionDate is a embedded type containing time.Time to unmarshal
 /// Date in Transition
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct TransitionDate {
-    pub Time: Timestamp,
+    #[serde(rename = "Time")]
+    pub time: Timestamp,
 }
 
 impl Default for TransitionDate {
     fn default() -> Self {
-        TransitionDate { Time: zeroTime() }
+        TransitionDate { time: zero_time() }
     }
 }
 
 impl TransitionDate {
     /// time.Time.IsZero (promoted)
-    pub fn IsZero(&self) -> bool {
-        isZeroTime(&self.Time)
+    pub fn is_zero(&self) -> bool {
+        is_zero_time(&self.time)
     }
 }
 
-impl xml_Unmarshaler for TransitionDate {
+impl XmlUnmarshaler for TransitionDate {
     /// UnmarshalXML parses date from Transition and validates date format
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
-        let mut dateStr = String::new();
-        d.DecodeElement(&mut dateStr, startElement)?;
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+        let mut date_str = String::new();
+        d.decode_element(&mut date_str, start_element)?;
         // While AWS documentation mentions that the date specified
         // must be present in ISO 8601 format, in reality they allow
         // users to provide RFC 3339 compliant dates.
-        let Ok(trnDate) = DateTime::parse_from_rfc3339(&dateStr) else {
-            return Err(errTransitionInvalidDate());
+        let Ok(trn_date) = DateTime::parse_from_rfc3339(&date_str) else {
+            return Err(err_transition_invalid_date());
         };
         // Allow only date timestamp specifying midnight GMT
-        let (hr, m, sec) = (trnDate.hour(), trnDate.minute(), trnDate.second());
-        let nsec = trnDate.nanosecond();
+        let (hr, m, sec) = (trn_date.hour(), trn_date.minute(), trn_date.second());
+        let nsec = trn_date.nanosecond();
         // loc.String() != time.UTC.String(): only the literal "Z" zone is UTC in Go
-        let isUTC = dateStr.ends_with('Z') || dateStr.ends_with('z');
-        if hr != 0 || m != 0 || sec != 0 || nsec != 0 || !isUTC {
-            return Err(errTransitionDateNotMidnight());
+        let is_utc = date_str.ends_with('Z') || date_str.ends_with('z');
+        if hr != 0 || m != 0 || sec != 0 || nsec != 0 || !is_utc {
+            return Err(err_transition_date_not_midnight());
         }
 
-        *self = TransitionDate { Time: Timestamp(trnDate.with_timezone(&Utc)) };
+        *self = TransitionDate { time: Timestamp(trn_date.with_timezone(&Utc)) };
         Ok(())
     }
 }
 
-impl xml_Marshaler for TransitionDate {
+impl XmlMarshaler for TransitionDate {
     /// MarshalXML encodes expiration date if it is non-zero and encodes
     /// empty string otherwise
-    fn MarshalXML(&self, e: &mut xml_Encoder, startElement: xml_StartElement) -> Result<()> {
-        if self.IsZero() {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+        if self.is_zero() {
             return Ok(());
         }
-        e.EncodeElement(&self.Time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), startElement)
+        e.encode_element(&self.time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), start_element)
     }
 }
 
@@ -83,15 +84,15 @@ impl xml_Marshaler for TransitionDate {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransitionDays(pub isize);
 
-impl xml_Unmarshaler for TransitionDays {
+impl XmlUnmarshaler for TransitionDays {
     /// UnmarshalXML parses number of days from Transition and validates if
     /// >= 0
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         let mut days: isize = 0;
-        d.DecodeElement(&mut days, startElement)?;
+        d.decode_element(&mut days, start_element)?;
 
         if days < 0 {
-            return Err(errTransitionInvalidDays());
+            return Err(err_transition_invalid_days());
         }
         *self = TransitionDays(days);
 
@@ -99,57 +100,61 @@ impl xml_Unmarshaler for TransitionDays {
     }
 }
 
-impl xml_Marshaler for TransitionDays {
+impl XmlMarshaler for TransitionDays {
     /// MarshalXML encodes number of days to expire if it is non-zero and
     /// encodes empty string otherwise
-    fn MarshalXML(&self, e: &mut xml_Encoder, startElement: xml_StartElement) -> Result<()> {
-        e.EncodeElement(&self.0, startElement)
+    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+        e.encode_element(&self.0, start_element)
     }
 }
 
 /// Transition - transition actions for a rule in lifecycle configuration.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Transition {
-    pub XMLName: xml_Name,      // `xml:"Transition"`
-    pub Days: TransitionDays,   // `xml:"Days,omitempty"`
-    pub(crate) Date: TransitionDate,   // `xml:"Date,omitempty"`
-    pub StorageClass: String,   // `xml:"StorageClass,omitempty"`
+    #[serde(rename = "XMLName")]
+    pub xml_name: XmlName,      // `xml:"Transition"`
+    #[serde(rename = "Days")]
+    pub days: TransitionDays,   // `xml:"Days,omitempty"`
+    #[serde(rename = "Date")]
+    pub(crate) date: TransitionDate,   // `xml:"Date,omitempty"`
+    #[serde(rename = "StorageClass")]
+    pub storage_class: String,   // `xml:"StorageClass,omitempty"`
 
     pub set: bool,
 }
 
 
-impl xml_Marshaler for Transition {
+impl XmlMarshaler for Transition {
     /// MarshalXML encodes transition field into an XML form.
-    fn MarshalXML(&self, enc: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
+    fn marshal_xml(&self, enc: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
         if !self.set {
             return Ok(());
         }
         // type transitionWrapper Transition ; enc.EncodeElement(transitionWrapper(t), start)
-        enc.EncodeStart(&start)?;
-        if self.Days.0 != 0 {
-            enc.EncodeElement(&self.Days, xml_Start("Days"))?;
+        enc.encode_start(&start)?;
+        if self.days.0 != 0 {
+            enc.encode_element(&self.days, xml_start("Days"))?;
         }
-        enc.EncodeElement(&self.Date, xml_Start("Date"))?;
-        if self.StorageClass != "" {
-            enc.EncodeElement(&self.StorageClass, xml_Start("StorageClass"))?;
+        enc.encode_element(&self.date, xml_start("Date"))?;
+        if self.storage_class != "" {
+            enc.encode_element(&self.storage_class, xml_start("StorageClass"))?;
         }
-        enc.EncodeEnd(&start.Name)
+        enc.encode_end(&start.name)
     }
 }
 
-impl xml_Unmarshaler for Transition {
+impl XmlUnmarshaler for Transition {
     /// UnmarshalXML decodes transition field from the XML form.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         // type transitionWrapper Transition ; var trw transitionWrapper
         let mut trw = Transition::default();
-        trw.XMLName = startElement.Name.clone();
-        while let Some(se) = d.NextStart()? {
-            match se.Name.Local.as_str() {
-                "Days" => d.DecodeElement(&mut trw.Days, &se)?,
-                "Date" => d.DecodeElement(&mut trw.Date, &se)?,
-                "StorageClass" => d.DecodeElement(&mut trw.StorageClass, &se)?,
-                _ => d.Skip()?,
+        trw.xml_name = start_element.name.clone();
+        while let Some(se) = d.next_start()? {
+            match se.name.local.as_str() {
+                "Days" => d.decode_element(&mut trw.days, &se)?,
+                "Date" => d.decode_element(&mut trw.date, &se)?,
+                "StorageClass" => d.decode_element(&mut trw.storage_class, &se)?,
+                _ => d.skip()?,
             }
         }
         *self = trw;
@@ -160,46 +165,46 @@ impl xml_Unmarshaler for Transition {
 
 impl Transition {
     /// Validate - validates the "Transition" element
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         if !self.set {
             return Ok(());
         }
 
-        if !self.IsDateNull() && self.Days.0 > 0 {
-            return Err(errTransitionInvalid());
+        if !self.is_date_null() && self.days.0 > 0 {
+            return Err(err_transition_invalid());
         }
 
-        if self.StorageClass == "" {
-            return Err(errXMLNotWellFormed());
+        if self.storage_class == "" {
+            return Err(err_xml_not_well_formed());
         }
         Ok(())
     }
 
     /// IsDateNull returns true if date field is null
-    pub(crate) fn IsDateNull(&self) -> bool {
-        self.Date.IsZero()
+    pub(crate) fn is_date_null(&self) -> bool {
+        self.date.is_zero()
     }
 
     /// IsNull returns true if both date and days fields are null
-    pub fn IsNull(&self) -> bool {
-        self.StorageClass == ""
+    pub fn is_null(&self) -> bool {
+        self.storage_class == ""
     }
 
     /// NextDue returns upcoming transition date for obj and true if applicable,
     /// returns false otherwise.
-    pub(crate) fn NextDue(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
-        if !obj.IsLatest || self.IsNull() {
-            return (zeroTime(), false);
+    pub(crate) fn next_due(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
+        if !obj.is_latest || self.is_null() {
+            return (zero_time(), false);
         }
 
-        if !self.IsDateNull() {
-            return (self.Date.Time, true);
+        if !self.is_date_null() {
+            return (self.date.time, true);
         }
 
         // Days == 0 indicates immediate tiering, i.e object is eligible for tiering since its creation.
-        if self.Days.0 == 0 {
-            return (obj.ModTime, true);
+        if self.days.0 == 0 {
+            return (obj.mod_time, true);
         }
-        (ExpectedExpiryTime(obj.ModTime, self.Days.0), true)
+        (expected_expiry_time(obj.mod_time, self.days.0), true)
     }
 }

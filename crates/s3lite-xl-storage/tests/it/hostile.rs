@@ -62,7 +62,7 @@ fn assert_nothing_escaped(d: &Drive) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn hostile_volume_and_path_names_never_panic_and_never_escape() {
     let d = open_drive("hostile");
-    d.api().MakeVol(&ctx(), "bucket-a".to_string()).await.unwrap();
+    d.api().make_vol(&ctx(), "bucket-a".to_string()).await.unwrap();
     let api = d.api();
     for name in hostile_names() {
         let label = if name.len() > 40 {
@@ -71,32 +71,32 @@ async fn hostile_volume_and_path_names_never_panic_and_never_escape() {
             format!("{name:?}")
         };
         let r = guarded(async {
-            let _ = api.MakeVol(&ctx(), name.clone()).await;
-            let _ = api.StatVol(&ctx(), name.clone()).await;
-            let _ = api.DeleteVol(&ctx(), name.clone(), true).await;
+            let _ = api.make_vol(&ctx(), name.clone()).await;
+            let _ = api.stat_vol(&ctx(), name.clone()).await;
+            let _ = api.delete_vol(&ctx(), name.clone(), true).await;
             for (vol, path) in [(name.clone(), "p".to_string()), ("bucket-a".to_string(), name.clone())] {
-                let _ = api.WriteAll(&ctx(), vol.clone(), path.clone(), b"x".to_vec()).await;
-                let _ = api.ReadAll(&ctx(), vol.clone(), path.clone()).await;
-                let _ = api.AppendFile(&ctx(), vol.clone(), path.clone(), b"y".to_vec()).await;
+                let _ = api.write_all(&ctx(), vol.clone(), path.clone(), b"x".to_vec()).await;
+                let _ = api.read_all(&ctx(), vol.clone(), path.clone()).await;
+                let _ = api.append_file(&ctx(), vol.clone(), path.clone(), b"y".to_vec()).await;
                 let _ = api
-                    .ListDir(&ctx(), String::new(), StoragePath::new(vol.clone(), path.clone()), -1)
+                    .list_dir(&ctx(), String::new(), StoragePath::new(vol.clone(), path.clone()), -1)
                     .await;
-                let _ = api.StatInfoFile(&ctx(), vol.clone(), path.clone(), false).await;
+                let _ = api.stat_info_file(&ctx(), vol.clone(), path.clone(), false).await;
                 let _ = api
-                    .Delete(&ctx(), vol.clone(), path.clone(), DeleteOptions::default())
+                    .delete(&ctx(), vol.clone(), path.clone(), DeleteOptions::default())
                     .await;
                 let mv = RenameMove {
                     src: StoragePath::new(vol.clone(), path.clone()),
                     dst: StoragePath::new("bucket-a", "dst"),
                 };
-                let _ = api.RenameFile(&ctx(), mv).await;
+                let _ = api.rename_file(&ctx(), mv).await;
                 let loc = VersionLoc {
                     origvolume: String::new(),
                     path: StoragePath::new(vol.clone(), path.clone()),
-                    versionID: String::new(),
+                    version_id: String::new(),
                 };
-                let _ = api.ReadVersion(&ctx(), loc, ReadOptions::default()).await;
-                let _ = api.ReadXL(&ctx(), vol.clone(), path.clone(), true).await;
+                let _ = api.read_version(&ctx(), loc, ReadOptions::default()).await;
+                let _ = api.read_xl(&ctx(), vol.clone(), path.clone(), true).await;
             }
         })
         .unwrap_or_else(|p| panic!("panic on name {label}: {p}"));
@@ -113,8 +113,8 @@ async fn hostile_volume_and_path_names_never_panic_and_never_escape() {
 async fn odd_sizes_and_offsets_never_panic() {
     let d = open_drive("sizes");
     let api = d.api();
-    api.MakeVol(&ctx(), "bucket-a".to_string()).await.unwrap();
-    api.WriteAll(&ctx(), "bucket-a".into(), "f".into(), vec![1u8; 100])
+    api.make_vol(&ctx(), "bucket-a".to_string()).await.unwrap();
+    api.write_all(&ctx(), "bucket-a".into(), "f".into(), vec![1u8; 100])
         .await
         .unwrap();
 
@@ -130,13 +130,13 @@ async fn odd_sizes_and_offsets_never_panic() {
             (i64::MIN, i64::MAX),
         ] {
             let _ = api
-                .ReadFileStream(&ctx(), StoragePath::new("bucket-a", "f"), off, len)
+                .read_file_stream(&ctx(), StoragePath::new("bucket-a", "f"), off, len)
                 .await;
         }
         for off in [-1i64, i64::MAX, i64::MIN, 100, 101] {
             let mut buf = vec![0u8; 10];
             let _ = api
-                .ReadFile(
+                .read_file(
                     &ctx(),
                     StoragePath::new("bucket-a", "f"),
                     FileSlice {
@@ -148,7 +148,7 @@ async fn odd_sizes_and_offsets_never_panic() {
                 .await;
             let mut empty: Vec<u8> = Vec::new();
             let _ = api
-                .ReadFile(
+                .read_file(
                     &ctx(),
                     StoragePath::new("bucket-a", "f"),
                     FileSlice {
@@ -164,7 +164,7 @@ async fn odd_sizes_and_offsets_never_panic() {
             let mut rd = &data[..];
             let src = FileSource { size, reader: &mut rd };
             let _ = api
-                .CreateFile(
+                .create_file(
                     &ctx(),
                     String::new(),
                     StoragePath::new("bucket-a", format!("created-{size}")),
@@ -175,7 +175,7 @@ async fn odd_sizes_and_offsets_never_panic() {
     });
     r.unwrap_or_else(|p| panic!("panic on an odd size or offset: {p}"));
     assert_eq!(
-        api.ReadAll(&ctx(), "bucket-a".into(), "f".into()).await.unwrap(),
+        api.read_all(&ctx(), "bucket-a".into(), "f".into()).await.unwrap(),
         vec![1u8; 100],
         "the file survived"
     );
@@ -185,35 +185,35 @@ async fn odd_sizes_and_offsets_never_panic() {
 async fn garbage_metadata_inputs_never_panic() {
     let d = open_drive("garbagemeta");
     let api = d.api();
-    api.MakeVol(&ctx(), "bucket-a".to_string()).await.unwrap();
+    api.make_vol(&ctx(), "bucket-a".to_string()).await.unwrap();
     let mut bad = FileInfo::default();
-    bad.Volume = "bucket-a".into();
-    bad.Name = "obj".into();
-    bad.VersionID = "not-a-uuid".into();
-    bad.DataDir = "also-not-a-uuid".into();
-    bad.Size = -5;
+    bad.volume = "bucket-a".into();
+    bad.name = "obj".into();
+    bad.version_id = "not-a-uuid".into();
+    bad.data_dir = "also-not-a-uuid".into();
+    bad.size = -5;
     let r = guarded(async {
         let w = api
-            .WriteMetadata(&ctx(), String::new(), StoragePath::new("bucket-a", "obj"), bad.clone())
+            .write_metadata(&ctx(), String::new(), StoragePath::new("bucket-a", "obj"), bad.clone())
             .await;
         assert!(w.is_err(), "a version id that is not a uuid cannot be written");
         let mut neg = FileInfo::default();
-        neg.Volume = "bucket-a".into();
-        neg.Name = "obj".into();
-        neg.Parts = vec![s3lite_types::cmd::ObjectPartInfo {
-            Number: 1,
-            Size: -1,
-            ActualSize: -1,
+        neg.volume = "bucket-a".into();
+        neg.name = "obj".into();
+        neg.parts = vec![s3lite_types::cmd::ObjectPartInfo {
+            number: 1,
+            size: -1,
+            actual_size: -1,
             ..Default::default()
         }];
         let c = api
-            .CheckParts(&ctx(), "bucket-a".into(), "obj".into(), neg.clone())
+            .check_parts(&ctx(), "bucket-a".into(), "obj".into(), neg.clone())
             .await;
         assert!(c.is_err(), "a negative part size is refused as corrupt metadata");
-        let v = api.VerifyFile(&ctx(), "bucket-a".into(), "obj".into(), neg).await;
+        let v = api.verify_file(&ctx(), "bucket-a".into(), "obj".into(), neg).await;
         assert!(v.is_err());
         let _ = api
-            .ReadParts(
+            .read_parts(
                 &ctx(),
                 "bucket-a".into(),
                 vec!["../x".into(), String::new(), "nope/part.1.meta".into()],
@@ -234,13 +234,13 @@ async fn a_panicking_scanner_hook_unwinds_to_the_caller_and_keeps_the_scan_count
     let d = open_drive_on(&e, "panicscan");
     e.panic_in_scanner.store(true, Ordering::SeqCst);
     let r = guarded(async {
-        d.xl.NSScanner(
+        d.xl.ns_scanner(
             &ctx(),
             s3lite_xl_storage::host::NsScanRequest {
                 cache: Default::default(),
                 updates: None,
-                scanMode: Default::default(),
-                weSleep: std::sync::Arc::new(|| false),
+                scan_mode: Default::default(),
+                we_sleep: std::sync::Arc::new(|| false),
             },
         )
         .await
@@ -249,7 +249,7 @@ async fn a_panicking_scanner_hook_unwinds_to_the_caller_and_keeps_the_scan_count
     assert_eq!(r.unwrap_err(), "scanner boom");
     assert_eq!(d.xl.scanning.load(Ordering::SeqCst), 0);
     d.api()
-        .MakeVol(&ctx(), "bucket-a".into())
+        .make_vol(&ctx(), "bucket-a".into())
         .await
         .expect("the drive is still usable");
 }
@@ -258,16 +258,16 @@ async fn a_panicking_scanner_hook_unwinds_to_the_caller_and_keeps_the_scan_count
 async fn a_panicking_walker_hook_unwinds_to_the_caller_and_leaves_the_drive_usable() {
     let e = TestEnv::new();
     let d = open_drive_on(&e, "panicwalk");
-    d.api().MakeVol(&ctx(), "bucket-a".into()).await.unwrap();
+    d.api().make_vol(&ctx(), "bucket-a".into()).await.unwrap();
     e.panic_in_walker.store(true, Ordering::SeqCst);
     let r = guarded(async {
-        d.xl.WalkDir(&ctx(), WalkDirOptions::default(), Box::new(tokio::io::sink()))
+        d.xl.walk_dir(&ctx(), WalkDirOptions::default(), Box::new(tokio::io::sink()))
             .await
     });
     e.panic_in_walker.store(false, Ordering::SeqCst);
     assert_eq!(r.unwrap_err(), "walker boom");
     d.api()
-        .WriteAll(&ctx(), "bucket-a".into(), "f".into(), b"ok".to_vec())
+        .write_all(&ctx(), "bucket-a".into(), "f".into(), b"ok".to_vec())
         .await
         .expect("the drive is still usable");
 }

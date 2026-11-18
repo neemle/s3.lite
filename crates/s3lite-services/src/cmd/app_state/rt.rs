@@ -15,15 +15,15 @@ use crate::s3_client as s3c;
 // The default directories depend on nothing but the home directory: a state built by `AppState::new()` computes its own
 // (no read of any process-wide state).
 fn default_certs_ca_dir() -> Arc<ConfigDir> {
-    Arc::new(ConfigDir { path: filepath_Join(&filepath_Join(&defaultConfigDirPath, certsDir), certsCADir) })
+    Arc::new(ConfigDir { path: filepath_join(&filepath_join(&DEFAULT_CONFIG_DIR_PATH, CERTS_DIR), CERTS_CA_DIR) })
 }
 
 fn default_certs_dir() -> Arc<ConfigDir> {
-    Arc::new(ConfigDir { path: filepath_Join(&defaultConfigDirPath, certsDir) })
+    Arc::new(ConfigDir { path: filepath_join(&DEFAULT_CONFIG_DIR_PATH, CERTS_DIR) })
 }
 
 fn default_config_dir() -> Arc<ConfigDir> {
-    Arc::new(ConfigDir { path: defaultConfigDirPath.clone() })
+    Arc::new(ConfigDir { path: DEFAULT_CONFIG_DIR_PATH.clone() })
 }
 
 /// The runtime facts of the process (design name `RuntimeInfo`): endpoints, nodes, flags, listener addresses, TLS, domains,
@@ -93,7 +93,7 @@ s3lite_state::state_struct! {
         pub root_c_as: Svc<Vec<Vec<u8>>> = Svc::new();
         /// Global user opts context
         /// Was `static globalServerCtxt`.
-        pub server_ctxt: LazyLock<PLRwLock<serverCtxt>> = LazyLock::new(|| PLRwLock::new(serverCtxt::default()));
+        pub server_ctxt: LazyLock<PLRwLock<ServerCtxt>> = LazyLock::new(|| PLRwLock::new(ServerCtxt::default()));
         /// s3.lite local server address (in `host:port` format)
         /// Was `static globalSrvAddr`.
         pub srv_addr: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
@@ -107,7 +107,7 @@ s3lite_state::state_struct! {
         pub srv_host: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
         /// s3.lite default port, can be changed through command line.
         /// Was `static globalSrvPort`.
-        pub srv_port: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(GlobalSrvDefaultPort.to_string()));
+        pub srv_port: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(GLOBAL_SRV_DEFAULT_PORT.to_string()));
         /// Was `static globalTCPOptions`.
         pub tcp_options: LazyLock<PLRwLock<xhttp::TCPOptions>> = LazyLock::new(|| PLRwLock::new(Default::default()));
         /// Was `static globalTLSCerts`.

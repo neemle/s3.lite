@@ -7,28 +7,28 @@ use parking_lot::Mutex;
 pub struct SignatureType(pub i32);
 
 // Different types of supported signatures - default is SignatureV4 or SignatureDefault.
-pub const SignatureDefault: SignatureType = SignatureType(0);
-pub const SignatureV4: SignatureType = SignatureType(1);
-pub const SignatureV2: SignatureType = SignatureType(2);
-pub const SignatureV4Streaming: SignatureType = SignatureType(3);
-pub const SignatureAnonymous: SignatureType = SignatureType(4);
+pub const SIGNATURE_DEFAULT: SignatureType = SignatureType(0);
+pub const SIGNATURE_V4: SignatureType = SignatureType(1);
+pub const SIGNATURE_V2: SignatureType = SignatureType(2);
+pub const SIGNATURE_V4_STREAMING: SignatureType = SignatureType(3);
+pub const SIGNATURE_ANONYMOUS: SignatureType = SignatureType(4);
 
 impl SignatureType {
     // IsV2 - is signature SignatureV2?
-    pub fn IsV2(&self) -> bool {
-        *self == SignatureV2
+    pub fn is_v2(&self) -> bool {
+        *self == SIGNATURE_V2
     }
     // IsV4 - is signature SignatureV4?
-    pub fn IsV4(&self) -> bool {
-        *self == SignatureV4 || *self == SignatureDefault
+    pub fn is_v4(&self) -> bool {
+        *self == SIGNATURE_V4 || *self == SIGNATURE_DEFAULT
     }
     // IsStreamingV4 - is signature SignatureV4Streaming?
-    pub fn IsStreamingV4(&self) -> bool {
-        *self == SignatureV4Streaming
+    pub fn is_streaming_v4(&self) -> bool {
+        *self == SIGNATURE_V4_STREAMING
     }
     // IsAnonymous - is signature empty?
-    pub fn IsAnonymous(&self) -> bool {
-        *self == SignatureAnonymous
+    pub fn is_anonymous(&self) -> bool {
+        *self == SIGNATURE_ANONYMOUS
     }
 }
 
@@ -36,13 +36,13 @@ impl SignatureType {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Value {
     // S3 Access key ID
-    pub AccessKeyID: String,
+    pub access_key_id: String,
     // S3 Secret Access Key
-    pub SecretAccessKey: String,
+    pub secret_access_key: String,
     // S3 Session Token
-    pub SessionToken: String,
+    pub session_token: String,
     // Signature Type.
-    pub SignerType: SignatureType,
+    pub signer_type: SignatureType,
 }
 
 // A Provider is the interface for any component which will provide credentials
@@ -51,11 +51,11 @@ pub struct Value {
 pub trait Provider: Send + Sync {
     // Retrieve returns nil if it successfully retrieved the value.
     // Error is returned if the value were not obtainable, or empty.
-    fn Retrieve(&self) -> Result<Value>;
+    fn retrieve(&self) -> Result<Value>;
 
     // IsExpired returns if the credentials are no longer valid, and need
     // to be retrieved.
-    fn IsExpired(&self) -> bool;
+    fn is_expired(&self) -> bool;
 }
 
 // A Credentials represents set of credentials required to sign a mutable
@@ -68,7 +68,7 @@ pub struct Credentials {
 pub(super) struct CredInner {
     pub(super) provider: Box<dyn Provider>,
     pub(super) cached: Mutex<Option<Value>>,
-    pub(super) forceRefresh: Mutex<bool>,
+    pub(super) force_refresh: Mutex<bool>,
 }
 
 impl Default for Credentials {
@@ -84,12 +84,12 @@ impl std::fmt::Debug for Credentials {
 }
 
 // New returns a pointer to a new Credentials with the provider set.
-pub fn New(provider: Box<dyn Provider>) -> Credentials {
+pub fn new(provider: Box<dyn Provider>) -> Credentials {
     Credentials {
         inner: Some(Arc::new(CredInner {
             provider,
             cached: Mutex::new(None),
-            forceRefresh: Mutex::new(true),
+            force_refresh: Mutex::new(true),
         })),
     }
 }
@@ -101,12 +101,12 @@ impl Credentials {
     // Will return the cached credentials Value if it has not expired. If the
     // credentials Value has expired the Provider's Retrieve() will be called
     // to refresh the credentials.
-    pub fn Get(&self) -> Result<Value> {
+    pub fn get_value(&self) -> Result<Value> {
         let Some(inner) = &self.inner else { return Ok(Value::default()) };
         let mut cached = inner.cached.lock();
-        let mut force = inner.forceRefresh.lock();
-        if *force || cached.is_none() || inner.provider.IsExpired() {
-            let v = inner.provider.Retrieve()?;
+        let mut force = inner.force_refresh.lock();
+        if *force || cached.is_none() || inner.provider.is_expired() {
+            let v = inner.provider.retrieve()?;
             *cached = Some(v);
             *force = false;
         }
@@ -115,21 +115,21 @@ impl Credentials {
 
     // Expire expires the credentials and forces them to be retrieved on the
     // next call to Get().
-    pub fn Expire(&self) {
+    pub fn expire(&self) {
         if let Some(inner) = &self.inner {
-            *inner.forceRefresh.lock() = true;
+            *inner.force_refresh.lock() = true;
         }
     }
 
     // IsExpired returns if the credentials are no longer valid, and need to be
     // refreshed.
-    pub fn IsExpired(&self) -> bool {
-        self.inner.as_ref().is_some_and(|inner| *inner.forceRefresh.lock() || inner.provider.IsExpired())
+    pub fn is_expired(&self) -> bool {
+        self.inner.as_ref().is_some_and(|inner| *inner.force_refresh.lock() || inner.provider.is_expired())
     }
 
     // GetWithContext (context is dropped).
-    pub fn GetWithContext<C: ?Sized>(&self, _cc: &C) -> Result<Value> {
-        self.Get()
+    pub fn get_with_context<C: ?Sized>(&self, _cc: &C) -> Result<Value> {
+        self.get_value()
     }
 }
 
@@ -137,31 +137,31 @@ impl Credentials {
 // and will never expire.
 #[derive(Debug, Clone, Default)]
 pub struct Static {
-    pub Value: Value,
+    pub value: Value,
 }
 
 impl Provider for Static {
-    fn Retrieve(&self) -> Result<Value> {
-        if self.Value.AccessKeyID == "" || self.Value.SecretAccessKey == "" {
-            return Ok(Value { SignerType: SignatureAnonymous, ..Default::default() });
+    fn retrieve(&self) -> Result<Value> {
+        if self.value.access_key_id == "" || self.value.secret_access_key == "" {
+            return Ok(Value { signer_type: SIGNATURE_ANONYMOUS, ..Default::default() });
         }
-        Ok(self.Value.clone())
+        Ok(self.value.clone())
     }
 
-    fn IsExpired(&self) -> bool {
+    fn is_expired(&self) -> bool {
         false
     }
 }
 
 // NewStatic returns a pointer to a new Credentials object
 // wrapping a static credentials value provider.
-pub fn NewStatic(accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, signerType: SignatureType) -> Credentials {
-    New(Box::new(Static {
-        Value: Value {
-            AccessKeyID: accessKeyID.to_string(),
-            SecretAccessKey: secretAccessKey.to_string(),
-            SessionToken: sessionToken.to_string(),
-            SignerType: signerType,
+pub fn new_static(access_key_id: &str, secret_access_key: &str, session_token: &str, signer_type: SignatureType) -> Credentials {
+    new(Box::new(Static {
+        value: Value {
+            access_key_id: access_key_id.to_string(),
+            secret_access_key: secret_access_key.to_string(),
+            session_token: session_token.to_string(),
+            signer_type: signer_type,
         },
     }))
 }
@@ -171,31 +171,39 @@ pub fn NewStatic(accessKeyID: &str, secretAccessKey: &str, sessionToken: &str, s
 // set to v2. If access and secret are not specified then
 // regardless of signature type set it Value will return
 // as anonymous.
-pub fn NewStaticV2(accessKeyID: &str, secretAccessKey: &str, sessionToken: &str) -> Credentials {
-    NewStatic(accessKeyID, secretAccessKey, sessionToken, SignatureV2)
+pub fn new_static_v2(access_key_id: &str, secret_access_key: &str, session_token: &str) -> Credentials {
+    new_static(access_key_id, secret_access_key, session_token, SIGNATURE_V2)
 }
 
 // NewStaticV4 is similar to NewStaticV2 with similar considerations.
-pub fn NewStaticV4(accessKeyID: &str, secretAccessKey: &str, sessionToken: &str) -> Credentials {
-    NewStatic(accessKeyID, secretAccessKey, sessionToken, SignatureV4)
+pub fn new_static_v4(access_key_id: &str, secret_access_key: &str, session_token: &str) -> Credentials {
+    new_static(access_key_id, secret_access_key, session_token, SIGNATURE_V4)
 }
 
 // ErrorResponse - Is the typed error returned by all API operations (STS flavour).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ErrorResponse {
-    pub Code: String,
-    pub Message: String,
-    pub BucketName: String,
-    pub Key: String,
-    pub RequestID: String,
-    pub HostID: String,
-    pub Region: String,
-    pub StatusCode: i32,
+    #[serde(rename = "Code")]
+    pub code: String,
+    #[serde(rename = "Message")]
+    pub message: String,
+    #[serde(rename = "BucketName")]
+    pub bucket_name: String,
+    #[serde(rename = "Key")]
+    pub key: String,
+    #[serde(rename = "RequestID")]
+    pub request_id: String,
+    #[serde(rename = "HostID")]
+    pub host_id: String,
+    #[serde(rename = "Region")]
+    pub region: String,
+    #[serde(rename = "StatusCode")]
+    pub status_code: i32,
 }
 
 impl std::fmt::Display for ErrorResponse {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Message)
+        write!(f, "{}", self.message)
     }
 }
 impl std::error::Error for ErrorResponse {}

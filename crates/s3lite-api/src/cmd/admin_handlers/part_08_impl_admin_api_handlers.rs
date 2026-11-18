@@ -11,15 +11,15 @@ use crate::pkg::policy;
 use super::*;
 
 /// The log kinds a client asks for with the `logType` parameter; all of them when it names none.
-pub fn consoleLogKind(logType: &str) -> admin_types::LogMask {
-    match admin_types::LogKind::from(logType.to_uppercase()).LogMask() {
-        mask if mask.0 == 0 => admin_types::LogMaskAll,
+pub fn console_log_kind(log_type: &str) -> admin_types::LogMask {
+    match admin_types::LogKind::from(log_type.to_uppercase()).log_mask() {
+        mask if mask.0 == 0 => admin_types::LOG_MASK_ALL,
         mask => mask,
     }
 }
 
 /// Converts the console log entries of this node into the lines of the stream until the context ends.
-fn spawnConsoleEncoder(ctx: Ctx, node: String, kind: admin_types::LogMask, mut entries: mpsc::Receiver<log::Info>, encodedTx: mpsc::Sender<Vec<u8>>) {
+fn spawn_console_encoder(ctx: Ctx, node: String, kind: admin_types::LogMask, mut entries: mpsc::Receiver<log::Info>, encoded_tx: mpsc::Sender<Vec<u8>>) {
     tokio::spawn(async move {
         loop {
             let entry = tokio::select! {
@@ -29,84 +29,84 @@ fn spawnConsoleEncoder(ctx: Ctx, node: String, kind: admin_types::LogMask, mut e
                     None => return,
                 },
             };
-            if !entry.SendLog(&node, kind) {
+            if !entry.send_log(&node, kind) {
                 continue;
             }
             let Some(line) = json_line(&entry) else { continue };
             tokio::select! {
                 () = ctx.cancelled() => return,
-                _ = encodedTx.send(line) => {}
+                _ = encoded_tx.send(line) => {}
             }
         }
     });
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // TraceHandler - GET /api/v1/trace
     // ----------
     // The handler sends http trace to the connected HTTP client.
-    pub(crate) async fn TraceHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn trace_handler(&self, c: AdminCall) -> AdminResult {
         // Validate request signature.
-        let (_, adminAPIErr) = checkAdminRequestAuthWith(&self.auth(), &c.ctx, &c.head, policy::TraceAdminAction, "").await;
-        if adminAPIErr != ErrNone {
-            return Err(c.fail(adminAPIErr));
+        let (_, admin_api_err) = check_admin_request_auth_with(&self.auth(), &c.ctx, &c.head, policy::TRACE_ADMIN_ACTION, "").await;
+        if admin_api_err != ERR_NONE {
+            return Err(c.fail(admin_api_err));
         }
-        let (traceOpts, err) = extractTraceOptions(|key| c.form(key));
+        let (trace_opts, err) = extract_trace_options(|key| c.form(key));
         if err.is_err() {
-            return Err(c.fail(ErrInvalidRequest));
+            return Err(c.fail(ERR_INVALID_REQUEST));
         }
         // Trace Publisher and peer-trace-client uses nonblocking send and hence does not wait for slow receivers.
         // Keep 100k buffered channel.
         // If receiver cannot keep up with that we drop events.
-        let (traceTx, traceCh) = mpsc::channel::<Vec<u8>>(100000);
-        self.subscribeTrace(&c, &traceOpts, &traceTx)?;
+        let (trace_tx, trace_ch) = mpsc::channel::<Vec<u8>>(100000);
+        self.subscribe_trace(&c, &trace_opts, &trace_tx)?;
         // Publish bootstrap events that have already occurred before client could subscribe.
-        if traceOpts.TraceTypes().Contains(admin_types::TraceBootstrap) {
+        if trace_opts.trace_types().includes(admin_types::TRACE_BOOTSTRAP) {
             let (ctx, app) = (c.ctx.clone(), self.app);
-            tokio::spawn(async move { app.tele.bootstrap_tracer.Publish(&ctx, &app.tele.trace) });
+            tokio::spawn(async move { app.tele.bootstrap_tracer.publish(&ctx, &app.tele.trace) });
         }
-        let (peers, _) = newPeerRestClients(&self.app.rt.endpoints.read(), rpcHostOf(self.app));
+        let (peers, _) = new_peer_rest_clients(&self.app.rt.endpoints.read(), rpc_host_of(self.app));
         for peer in peers.iter() {
-            peer.Trace(c.ctx.clone(), traceTx.clone(), traceOpts.clone());
+            peer.trace(c.ctx.clone(), trace_tx.clone(), trace_opts.clone());
         }
         Ok(stream_reply(&c, StreamKind::Event, move |out, ctx| async move {
-            let _traceTx = traceTx;
-            pump(&out, &ctx, traceCh, Duration::from_secs(1), chunk_frames(b" ")).await;
+            let _trace_tx = trace_tx;
+            pump(&out, &ctx, trace_ch, Duration::from_secs(1), chunk_frames(b" ")).await;
         }))
     }
 
     /// Subscribes the trace of this node for the request: what is traced goes to `traceTx` until the request ends.
-    fn subscribeTrace(&self, c: &AdminCall, opts: &admin_types::ServiceTraceOpts, traceTx: &mpsc::Sender<Vec<u8>>) -> std::result::Result<(), AdminErr> {
+    fn subscribe_trace(&self, c: &AdminCall, opts: &admin_types::ServiceTraceOpts, trace_tx: &mpsc::Sender<Vec<u8>>) -> std::result::Result<(), AdminErr> {
         let wanted = opts.clone();
         let subscribe = crate::internal::pubsub::SubscribeJSONOpts {
-            filter: Some(Arc::new(move |entry: &admin_types::TraceInfo| -> bool { shouldTrace(entry, &wanted) })),
+            filter: Some(Arc::new(move |entry: &admin_types::TraceInfo| -> bool { should_trace(entry, &wanted) })),
             tracker: None,
-            byteBuffer: Some(grid::GetByteBuffer),
+            byte_buffer: Some(grid::get_byte_buffer),
         };
-        self.app.tele.trace.SubscribeJSON(opts.TraceTypes(), traceTx.clone(), c.ctx.to_token().clone(), subscribe).map_err(|err| c.fail_err(&err))
+        self.app.tele.trace.subscribe_json(opts.trace_types(), trace_tx.clone(), c.ctx.to_token().clone(), subscribe).map_err(|err| c.fail_err(&err))
     }
 
     // The ConsoleLogHandler handler sends console logs to the connected HTTP client.
-    pub(crate) async fn ConsoleLogHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ConsoleLogAdminAction).await?;
+    pub(crate) async fn console_log_handler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::CONSOLE_LOG_ADMIN_ACTION).await?;
         let node = c.form("node");
         // limit buffered console entries if client requested it.
-        let limitLines: i64 = c.form("limit").parse::<i64>().unwrap_or(10);
-        let logKind = consoleLogKind(&c.form("logType"));
-        let (logTx, logCh) = mpsc::channel::<log::Info>(1000);
-        let (peers, _) = newPeerRestClients(&self.app.rt.endpoints.read(), rpcHostOf(self.app));
-        let (encodedTx, encodedCh) = mpsc::channel::<Vec<u8>>(1000 + peers.len() * 1000);
-        let Some(console) = self.app.tele.console_sys.as_ref() else { return Err(c.fail(ErrInternalError)) };
-        console.Subscribe(logTx, c.ctx.to_token().clone(), &node, limitLines as i32, logKind, None).await.map_err(|err| c.fail_err(&err))?;
+        let limit_lines: i64 = c.form("limit").parse::<i64>().unwrap_or(10);
+        let log_kind = console_log_kind(&c.form("logType"));
+        let (log_tx, log_ch) = mpsc::channel::<log::Info>(1000);
+        let (peers, _) = new_peer_rest_clients(&self.app.rt.endpoints.read(), rpc_host_of(self.app));
+        let (encoded_tx, encoded_ch) = mpsc::channel::<Vec<u8>>(1000 + peers.len() * 1000);
+        let Some(console) = self.app.tele.console_sys.as_ref() else { return Err(c.fail(ERR_INTERNAL_ERROR)) };
+        console.subscribe(log_tx, c.ctx.to_token().clone(), &node, limit_lines as i32, log_kind, None).await.map_err(|err| c.fail_err(&err))?;
         // Convert local entries to JSON
-        spawnConsoleEncoder(c.ctx.clone(), node.clone(), logKind, logCh, encodedTx.clone());
+        spawn_console_encoder(c.ctx.clone(), node.clone(), log_kind, log_ch, encoded_tx.clone());
         // Collect from matching peers
-        for peer in peers.iter().filter(|peer| node.is_empty() || peer.host.Name.eq_ignore_ascii_case(&node)) {
-            peer.ConsoleLog(c.ctx.clone(), logKind, encodedTx.clone());
+        for peer in peers.iter().filter(|peer| node.is_empty() || peer.host.name.eq_ignore_ascii_case(&node)) {
+            peer.console_log(c.ctx.clone(), log_kind, encoded_tx.clone());
         }
         let mut resp = stream_reply(&c, StreamKind::Event, move |out, ctx| async move {
-            let _encodedTx = encodedTx;
-            pump(&out, &ctx, encodedCh, Duration::from_millis(500), chunk_frames(b" ")).await;
+            let _encoded_tx = encoded_tx;
+            pump(&out, &ctx, encoded_ch, Duration::from_millis(500), chunk_frames(b" ")).await;
         });
         // Avoid reusing tcp connection if read timeout is hit
         // This is needed to make the request context end as expected in case of read timeout
@@ -121,10 +121,10 @@ mod tests {
 
     #[test]
     fn console_log_kind_is_all_unless_a_known_type_is_named() {
-        assert_eq!(consoleLogKind(""), admin_types::LogMaskAll);
-        assert_eq!(consoleLogKind("nonsense"), admin_types::LogMaskAll);
-        let named = consoleLogKind("error");
+        assert_eq!(console_log_kind(""), admin_types::LOG_MASK_ALL);
+        assert_eq!(console_log_kind("nonsense"), admin_types::LOG_MASK_ALL);
+        let named = console_log_kind("error");
         assert_ne!(named.0, 0);
-        assert_eq!(consoleLogKind("ERROR"), named, "case does not matter");
+        assert_eq!(console_log_kind("ERROR"), named, "case does not matter");
     }
 }

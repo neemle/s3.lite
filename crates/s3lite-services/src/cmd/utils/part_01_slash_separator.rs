@@ -80,22 +80,22 @@ use crate::domain::kernel::units;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BucketAccessPolicy {
     #[serde(rename = "bucket")]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "prefix")]
-    pub Prefix: String,
+    pub prefix: String,
     #[serde(rename = "policy")]
-    pub Policy: s3clientpolicy::BucketPolicy,
+    pub policy: s3clientpolicy::BucketPolicy,
 }
 
 // IsErrIgnored returns whether given error is ignored or not.
-pub fn IsErrIgnored(err: &Error, ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
-    IsErr(err, ignoredErrs)
+pub fn is_err_ignored(err: &Error, ignored_errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
+    is_err(err, ignored_errs)
 }
 
 // IsErr returns whether given error is exact error.
-pub fn IsErr(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
-    for exactErr in errs.iter() {
-        if exactErr.matches(err) {
+pub fn is_err(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
+    for exact_err in errs.iter() {
+        if exact_err.matches(err) {
             return true;
         }
     }
@@ -104,8 +104,8 @@ pub fn IsErr(err: &Error, errs: &[&dyn s3lite_errkit::ErrMatch]) -> bool {
 
 // ErrorRespToObjectError converts s3.lite errors to s3.lite object layer errors. An error that is not an s3.lite
 // error response is returned as it is.
-pub fn ErrorRespToObjectError(err: Error, params: &[&str]) -> Error {
-    respToObjectError(&err, params).unwrap_or(err)
+pub fn error_resp_to_object_error(err: Error, params: &[&str]) -> Error {
+    resp_to_object_error(&err, params).unwrap_or(err)
 }
 
 // The object layer error of a borrowed error: `err` itself when it is kept as it is, else the converted error.
@@ -126,56 +126,56 @@ impl std::ops::Deref for ObjectErrView<'_> {
 }
 
 // objectErrView is ErrorRespToObjectError for callers that only look at the result and keep their `err`.
-pub fn objectErrView<'a>(err: &'a Error, params: &[&str]) -> ObjectErrView<'a> {
-    respToObjectError(err, params).map_or(ObjectErrView::Kept(err), ObjectErrView::Converted)
+pub fn object_err_view<'a>(err: &'a Error, params: &[&str]) -> ObjectErrView<'a> {
+    resp_to_object_error(err, params).map_or(ObjectErrView::Kept(err), ObjectErrView::Converted)
 }
 
 // respToObjectError is the object layer error that `err` converts to, or None when `err` is kept as it is.
-pub(crate) fn respToObjectError(err: &Error, params: &[&str]) -> Option<Error> {
-    let [bucket, object, versionID] = [0, 1, 2].map(|i| params.get(i).copied().unwrap_or(""));
-    if xnet::IsNetworkOrHostDown(err, false) {
-        return Some(Error::new(BackendDown { Err: err.to_string() }));
+pub(crate) fn resp_to_object_error(err: &Error, params: &[&str]) -> Option<Error> {
+    let [bucket, object, version_id] = [0, 1, 2].map(|i| params.get(i).copied().unwrap_or(""));
+    if xnet::is_network_or_host_down(err, false) {
+        return Some(Error::new(BackendDown { err: err.to_string() }));
     }
     // We don't interpret non s3.lite errors. As s3.lite errors will
     // have StatusCode to help to convert to object errors.
-    let srvErr = s3lite_errkit::find::<_, s3c::ErrorResponse>(err)?;
-    if srvErr.StatusCode == 405 {
+    let srv_err = s3lite_errkit::find::<_, s3c::ErrorResponse>(err)?;
+    if srv_err.status_code == 405 {
         // http.StatusMethodNotAllowed
-        return Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
+        return Some(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object]));
     }
-    quorumRespErr(&srvErr.Code, bucket, object)
-        .or_else(|| bucketRespErr(&srvErr.Code, bucket))
-        .or_else(|| objectRespErr(&srvErr.Code, bucket, object, versionID))
+    quorum_resp_err(&srv_err.code, bucket, object)
+        .or_else(|| bucket_resp_err(&srv_err.code, bucket))
+        .or_else(|| object_resp_err(&srv_err.code, bucket, object, version_id))
 }
 
-fn quorumRespErr(code: &str, bucket: &str, object: &str) -> Option<Error> {
+fn quorum_resp_err(code: &str, bucket: &str, object: &str) -> Option<Error> {
     Some(match code {
-        "SlowDownWrite" => Error::new(InsufficientWriteQuorum { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }),
-        "SlowDownRead" => Error::new(InsufficientReadQuorum { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }),
+        "SlowDownWrite" => Error::new(InsufficientWriteQuorum { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }),
+        "SlowDownRead" => Error::new(InsufficientReadQuorum { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }),
         "PreconditionFailed" => Error::new(PreConditionFailed {}),
         "InvalidRange" => Error::new(InvalidRange::default()),
         _ => return None,
     })
 }
 
-fn bucketRespErr(code: &str, bucket: &str) -> Option<Error> {
+fn bucket_resp_err(code: &str, bucket: &str) -> Option<Error> {
     Some(match code {
         "BucketAlreadyOwnedByYou" => Error::new(BucketAlreadyOwnedByYou::default()),
         "BucketNotEmpty" => Error::new(BucketNotEmpty::default()),
         "NoSuchBucketPolicy" => Error::new(BucketPolicyNotFound::default()),
         "NoSuchLifecycleConfiguration" => Error::new(BucketLifecycleNotFound::default()),
-        "InvalidBucketName" => Error::new(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }),
-        "NoSuchBucket" => Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() }),
+        "InvalidBucketName" => Error::new(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }),
+        "NoSuchBucket" => Error::new(BucketNotFound { bucket: bucket.to_string(), ..Default::default() }),
         _ => return None,
     })
 }
 
-fn objectRespErr(code: &str, bucket: &str, object: &str, versionID: &str) -> Option<Error> {
+fn object_resp_err(code: &str, bucket: &str, object: &str, version_id: &str) -> Option<Error> {
     Some(match code {
         "InvalidPart" => Error::new(InvalidPart::default()),
-        "NoSuchKey" | "NoSuchVersion" => notFoundRespErr(code, bucket, object, versionID),
+        "NoSuchKey" | "NoSuchVersion" => not_found_resp_err(code, bucket, object, version_id),
         "XMinioInvalidObjectName" => Error::new(ObjectNameInvalid::default()),
-        "AccessDenied" => Error::new(PrefixAccessDenied { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }),
+        "AccessDenied" => Error::new(PrefixAccessDenied { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }),
         "XAmzContentSHA256Mismatch" => Error::new(hash::SHA256Mismatch::default()),
         "NoSuchUpload" => Error::new(InvalidUploadID::default()),
         "EntityTooSmall" => Error::new(PartTooSmall::default()),
@@ -185,43 +185,43 @@ fn objectRespErr(code: &str, bucket: &str, object: &str, versionID: &str) -> Opt
 }
 
 // NoSuchKey / NoSuchVersion: the object when the request named one, else the bucket.
-fn notFoundRespErr(code: &str, bucket: &str, object: &str, versionID: &str) -> Error {
+fn not_found_resp_err(code: &str, bucket: &str, object: &str, version_id: &str) -> Error {
     if object == "" {
-        return Error::new(BucketNotFound { Bucket: bucket.to_string(), ..Default::default() });
+        return Error::new(BucketNotFound { bucket: bucket.to_string(), ..Default::default() });
     }
-    let versionID = if code == "NoSuchVersion" { versionID } else { "" };
-    Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: versionID.to_string(), ..Default::default() })
+    let version_id = if code == "NoSuchVersion" { version_id } else { "" };
+    Error::new(ObjectNotFound { bucket: bucket.to_string(), object: object.to_string(), version_id: version_id.to_string(), ..Default::default() })
 }
 
 // returns 'true' if either string has space in the
 // - beginning of a string
 // OR
 // - end of a string
-pub fn hasSpaceBE(s: &str) -> bool {
+pub fn has_space_be(s: &str) -> bool {
     s.trim() != s
 }
 
 
 // path2BucketObject / path2BucketObjectWithBasePath return bucket and prefix, if any, of a 'path' (moved down into the
 // kernel `objnames`).
-pub use crate::domain::kernel::objnames::{path2BucketObject, path2BucketObjectWithBasePath};
+pub use crate::domain::kernel::objnames::{path2_bucket_object, path2_bucket_object_with_base_path};
 
 // cloneMSS will clone a map[string]string.
 // If input is nil an empty map is returned, not nil.
-pub(crate) fn cloneMSS(v: &HashMap<String, String>) -> HashMap<String, String> {
+pub(crate) fn clone_mss(v: &HashMap<String, String>) -> HashMap<String, String> {
     let mut r: HashMap<String, String> = HashMap::with_capacity(v.len());
     r.extend(v.iter().map(|(k, v)| (k.clone(), v.clone())));
     r
 }
 
 // URI scheme constants.
-pub const httpScheme: &str = "http";
-pub const httpsScheme: &str = "https";
+pub const HTTP_SCHEME: &str = "http";
+pub const HTTPS_SCHEME: &str = "https";
 
 
 
 // goUUIDParseErr - the text google/uuid's Parse gives for a string that failed to parse.
-pub fn goUUIDParseErr(s: &str) -> String {
+pub fn go_uuid_parse_err(s: &str) -> String {
     match s.len() {
         36 | 38 | 32 => "invalid UUID format".to_string(),
         45 => match s.get(..9) {
@@ -234,13 +234,13 @@ pub fn goUUIDParseErr(s: &str) -> String {
 
 // validateLengthAndChecksum returns if a content checksum is set: a Content-MD5 that decodes, or a checksum header that
 // parses (the body is checked against it by the one that reads it).
-pub fn validateLengthAndChecksum(r: &ReqHead) -> bool {
-    let mdFive = xhttp::hdr::get(&r.headers, xhttp::ContentMD5);
-    if !mdFive.is_empty() {
+pub fn validate_length_and_checksum(r: &ReqHead) -> bool {
+    let md_five = xhttp::hdr::get(&r.headers, xhttp::CONTENT_MD5);
+    if !md_five.is_empty() {
         use base64::Engine;
-        return base64::engine::general_purpose::STANDARD.decode(&mdFive).is_ok();
+        return base64::engine::general_purpose::STANDARD.decode(&md_five).is_ok();
     }
-    matches!(hash::GetContentChecksum(&r.headers), Ok(Some(cs)) if cs.Type.IsSet())
+    matches!(hash::get_content_checksum(&r.headers), Ok(Some(cs)) if cs.type_.is_set())
 }
 
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/UploadingObjects.html
@@ -249,22 +249,22 @@ pub fn validateLengthAndChecksum(r: &ReqHead) -> bool {
 // This is a divergence from S3 limit on purpose to support
 // use cases where users are going to upload large files
 // using 'curl' and presigned URL.
-pub const globalMaxObjectSize: i64 = 5 * units::TIB;
+pub const GLOBAL_MAX_OBJECT_SIZE: i64 = 5 * units::TIB;
 
 // Minimum Part size for multipart upload is 5MiB
 // slashSeparator / globalMaxPartID moved down into the kernel `objnames`.
-pub use crate::domain::kernel::objnames::{globalMaxPartID, slashSeparator};
+pub use crate::domain::kernel::objnames::{GLOBAL_MAX_PART_ID, SLASH_PATH_SEPARATOR};
 // Directory-object / part-id helpers and the small pure helpers (moved down into the kernel, W3 relocation R1).
-pub use crate::domain::kernel::miscutil::{UTCNow, ceilFrac, itemOrErr, unwrapAll};
-pub use crate::domain::kernel::objnames::{decodeDirObject, encodeDirObject, isDirObject, isMaxPartID};
-pub(crate) const globalMinPartSize: i64 = 5 * units::MIB;
+pub use crate::domain::kernel::miscutil::{utc_now, ceil_frac, ItemOrErr, unwrap_all};
+pub use crate::domain::kernel::objnames::{decode_dir_object, encode_dir_object, is_dir_object, is_max_part_id};
+pub(crate) const GLOBAL_MIN_PART_SIZE: i64 = 5 * units::MIB;
 
 // isMaxObjectSize - verify if max object size
-pub fn isMaxObjectSize(size: i64) -> bool {
-    size > globalMaxObjectSize
+pub fn is_max_object_size(size: i64) -> bool {
+    size > GLOBAL_MAX_OBJECT_SIZE
 }
 
 // Check if part size is more than or equal to minimum allowed size.
-pub(crate) fn isMinAllowedPartSize(size: i64) -> bool {
-    size >= globalMinPartSize
+pub(crate) fn is_min_allowed_part_size(size: i64) -> bool {
+    size >= GLOBAL_MIN_PART_SIZE
 }

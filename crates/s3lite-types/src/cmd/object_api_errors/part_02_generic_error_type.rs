@@ -3,209 +3,209 @@ use super::super::*;
 use super::*;
 
 // MethodNotAllowed on the object
-genericErrorType!(MethodNotAllowed, |e| "Method not allowed: ".to_string() + &e.Bucket + "/" + &e.Object);
+generic_error_type!(MethodNotAllowed, "MethodNotAllowed", |e| "Method not allowed: ".to_string() + &e.bucket + "/" + &e.object);
 
 // ObjectLocked object is currently WORM protected.
-genericErrorType!(ObjectLocked, |e| "Object is WORM protected and cannot be overwritten: ".to_string() + &e.Bucket + "/" + &e.Object + "(" + &e.VersionID + ")");
+generic_error_type!(ObjectLocked, "ObjectLocked", |e| "Object is WORM protected and cannot be overwritten: ".to_string() + &e.bucket + "/" + &e.object + "(" + &e.version_id + ")");
 
 // ObjectAlreadyExists object already exists.
-genericErrorType!(ObjectAlreadyExists, |e| "Object: ".to_string() + &e.Bucket + "/" + &e.Object + " already exists");
+generic_error_type!(ObjectAlreadyExists, "ObjectAlreadyExists", |e| "Object: ".to_string() + &e.bucket + "/" + &e.object + " already exists");
 
 // ObjectExistsAsDirectory object already exists as a directory.
-genericErrorType!(ObjectExistsAsDirectory, |e| "Object exists on : ".to_string() + &e.Bucket + " as directory " + &e.Object);
+generic_error_type!(ObjectExistsAsDirectory, "ObjectExistsAsDirectory", |e| "Object exists on : ".to_string() + &e.bucket + " as directory " + &e.object);
 
 // PrefixAccessDenied object access is denied.
-genericErrorType!(PrefixAccessDenied, |e| "Prefix access is denied: ".to_string() + &e.Bucket + SlashSeparator + &e.Object);
+generic_error_type!(PrefixAccessDenied, "PrefixAccessDenied", |e| "Prefix access is denied: ".to_string() + &e.bucket + SLASH_SEPARATOR + &e.object);
 
 // BucketExists bucket exists.
-genericErrorType!(BucketExists, |e| "Bucket exists: ".to_string() + &e.Bucket);
+generic_error_type!(BucketExists, "BucketExists", |e| "Bucket exists: ".to_string() + &e.bucket);
 
 // InvalidUploadIDKeyCombination - invalid upload id and key marker combination.
 #[derive(Debug, Clone, Default)]
 pub struct InvalidUploadIDKeyCombination {
-    pub UploadIDMarker: String,
-    pub KeyMarker: String,
+    pub upload_id_marker: String,
+    pub key_marker: String,
 }
 
 impl InvalidUploadIDKeyCombination {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        format!("Invalid combination of uploadID marker '{}' and marker '{}'", e.UploadIDMarker, e.KeyMarker)
+        format!("Invalid combination of uploadID marker '{}' and marker '{}'", e.upload_id_marker, e.key_marker)
     }
 }
 impl std::fmt::Display for InvalidUploadIDKeyCombination {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for InvalidUploadIDKeyCombination {}
 
 // BucketPolicyNotFound - no bucket policy found.
-genericErrorType!(BucketPolicyNotFound, |e| "No bucket policy configuration found for bucket: ".to_string() + &e.Bucket);
+generic_error_type!(BucketPolicyNotFound, "BucketPolicyNotFound", |e| "No bucket policy configuration found for bucket: ".to_string() + &e.bucket);
 
 // BucketLifecycleNotFound - no bucket lifecycle found.
-genericErrorType!(BucketLifecycleNotFound, |e| "No bucket lifecycle configuration found for bucket : ".to_string() + &e.Bucket);
+generic_error_type!(BucketLifecycleNotFound, "BucketLifecycleNotFound", |e| "No bucket lifecycle configuration found for bucket : ".to_string() + &e.bucket);
 
 // BucketSSEConfigNotFound - no bucket encryption found
-genericErrorType!(BucketSSEConfigNotFound, |e| "No bucket encryption configuration found for bucket: ".to_string() + &e.Bucket);
+generic_error_type!(BucketSSEConfigNotFound, "BucketSSEConfigNotFound", |e| "No bucket encryption configuration found for bucket: ".to_string() + &e.bucket);
 
 // BucketTaggingNotFound - no bucket tags found
-genericErrorType!(BucketTaggingNotFound, |e| "No bucket tags found for bucket: ".to_string() + &e.Bucket);
+generic_error_type!(BucketTaggingNotFound, "BucketTaggingNotFound", |e| "No bucket tags found for bucket: ".to_string() + &e.bucket);
 
 // BucketObjectLockConfigNotFound - no bucket object lock config found
-genericErrorType!(BucketObjectLockConfigNotFound, |e| "No bucket object lock configuration found for bucket: ".to_string() + &e.Bucket);
+generic_error_type!(BucketObjectLockConfigNotFound, "BucketObjectLockConfigNotFound", |e| "No bucket object lock configuration found for bucket: ".to_string() + &e.bucket);
 
 // BucketQuotaConfigNotFound - no bucket quota config found.
-genericErrorType!(BucketQuotaConfigNotFound, |e| "No quota config found for bucket : ".to_string() + &e.Bucket);
+generic_error_type!(BucketQuotaConfigNotFound, "BucketQuotaConfigNotFound", |e| "No quota config found for bucket : ".to_string() + &e.bucket);
 
 // BucketQuotaExceeded - bucket quota exceeded.
-genericErrorType!(BucketQuotaExceeded, |e| "Bucket quota exceeded for bucket: ".to_string() + &e.Bucket);
+generic_error_type!(BucketQuotaExceeded, "BucketQuotaExceeded", |e| "Bucket quota exceeded for bucket: ".to_string() + &e.bucket);
 
 // BucketReplicationConfigNotFound - no bucket replication config found
-genericErrorType!(BucketReplicationConfigNotFound, |e| "The replication configuration was not found: ".to_string() + &e.Bucket);
+generic_error_type!(BucketReplicationConfigNotFound, "BucketReplicationConfigNotFound", |e| "The replication configuration was not found: ".to_string() + &e.bucket);
 
 // BucketRemoteDestinationNotFound bucket does not exist.
-genericErrorType!(BucketRemoteDestinationNotFound, |e| "Destination bucket does not exist: ".to_string() + &e.Bucket);
+generic_error_type!(BucketRemoteDestinationNotFound, "BucketRemoteDestinationNotFound", |e| "Destination bucket does not exist: ".to_string() + &e.bucket);
 
 // BucketRemoteTargetNotFound remote target does not exist.
-genericErrorType!(BucketRemoteTargetNotFound, |e| "Remote target not found: ".to_string() + &e.Bucket);
+generic_error_type!(BucketRemoteTargetNotFound, "BucketRemoteTargetNotFound", |e| "Remote target not found: ".to_string() + &e.bucket);
 
 // RemoteTargetConnectionErr remote target connection failure.
 #[derive(Debug, Default, Clone)]
 pub struct RemoteTargetConnectionErr {
-    pub Err: Option<s3lite_errkit::Shared>,
-    pub Bucket: String,
-    pub Endpoint: String,
-    pub AccessKey: String,
+    pub err: Option<s3lite_errkit::Shared>,
+    pub bucket: String,
+    pub endpoint: String,
+    pub access_key: String,
 }
 
 impl RemoteTargetConnectionErr {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        let errStr = e.Err.as_ref().map(std::string::ToString::to_string).unwrap_or_default();
-        if e.Bucket != "" {
-            return format!("Remote service endpoint offline, target bucket: {} or remote service credentials: {} invalid \n\t{}", e.Bucket, e.AccessKey, errStr);
+        let err_str = e.err.as_ref().map(std::string::ToString::to_string).unwrap_or_default();
+        if e.bucket != "" {
+            return format!("Remote service endpoint offline, target bucket: {} or remote service credentials: {} invalid \n\t{}", e.bucket, e.access_key, err_str);
         }
-        format!("Remote service endpoint {} not available\n\t{}", e.Endpoint, errStr)
+        format!("Remote service endpoint {} not available\n\t{}", e.endpoint, err_str)
     }
 }
 impl std::fmt::Display for RemoteTargetConnectionErr {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for RemoteTargetConnectionErr {}
 
 // BucketRemoteIdenticalToSource remote already exists for this target type.
 #[derive(Debug, Clone, Default)]
 pub struct BucketRemoteIdenticalToSource {
-    pub GenericError: GenericError,
-    pub Endpoint: String,
+    pub generic_error: GenericError,
+    pub endpoint: String,
 }
 
 impl std::ops::Deref for BucketRemoteIdenticalToSource {
     type Target = GenericError;
-    fn deref(&self) -> &GenericError { &self.GenericError }
+    fn deref(&self) -> &GenericError { &self.generic_error }
 }
 
 impl BucketRemoteIdenticalToSource {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        format!("Remote service endpoint {} is self referential to current cluster", e.Endpoint)
+        format!("Remote service endpoint {} is self referential to current cluster", e.endpoint)
     }
 }
 impl std::fmt::Display for BucketRemoteIdenticalToSource {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for BucketRemoteIdenticalToSource {}
 
 // BucketRemoteAlreadyExists remote already exists for this target type.
-genericErrorType!(BucketRemoteAlreadyExists, |e| "Remote already exists for this bucket: ".to_string() + &e.Bucket);
+generic_error_type!(BucketRemoteAlreadyExists, "BucketRemoteAlreadyExists", |e| "Remote already exists for this bucket: ".to_string() + &e.bucket);
 
 // BucketRemoteLabelInUse remote already exists for this target label.
-genericErrorType!(BucketRemoteLabelInUse, |e| "Remote with this label already exists for this bucket: ".to_string() + &e.Bucket);
+generic_error_type!(BucketRemoteLabelInUse, "BucketRemoteLabelInUse", |e| "Remote with this label already exists for this bucket: ".to_string() + &e.bucket);
 
 // BucketRemoteArnTypeInvalid arn type for remote is not valid.
-genericErrorType!(BucketRemoteArnTypeInvalid, |e| "Remote ARN type not valid: ".to_string() + &e.Bucket);
+generic_error_type!(BucketRemoteArnTypeInvalid, "BucketRemoteArnTypeInvalid", |e| "Remote ARN type not valid: ".to_string() + &e.bucket);
 
 // BucketRemoteArnInvalid arn needs to be specified.
-genericErrorType!(BucketRemoteArnInvalid, |e| "Remote ARN has invalid format: ".to_string() + &e.Bucket);
+generic_error_type!(BucketRemoteArnInvalid, "BucketRemoteArnInvalid", |e| "Remote ARN has invalid format: ".to_string() + &e.bucket);
 
 // BucketRemoteRemoveDisallowed when replication configuration exists
-genericErrorType!(BucketRemoteRemoveDisallowed, |e| "Replication configuration exists with this ARN:".to_string() + &e.Bucket);
+generic_error_type!(BucketRemoteRemoveDisallowed, "BucketRemoteRemoveDisallowed", |e| "Replication configuration exists with this ARN:".to_string() + &e.bucket);
 
 // BucketRemoteTargetNotVersioned remote target does not have versioning enabled.
-genericErrorType!(BucketRemoteTargetNotVersioned, |e| "Remote target does not have versioning enabled: ".to_string() + &e.Bucket);
+generic_error_type!(BucketRemoteTargetNotVersioned, "BucketRemoteTargetNotVersioned", |e| "Remote target does not have versioning enabled: ".to_string() + &e.bucket);
 
 // BucketReplicationSourceNotVersioned replication source does not have versioning enabled.
-genericErrorType!(BucketReplicationSourceNotVersioned, |e| "Replication source does not have versioning enabled: ".to_string() + &e.Bucket);
+generic_error_type!(BucketReplicationSourceNotVersioned, "BucketReplicationSourceNotVersioned", |e| "Replication source does not have versioning enabled: ".to_string() + &e.bucket);
 
 // TransitionStorageClassNotFound remote tier not configured.
-genericErrorType!(TransitionStorageClassNotFound, |e| "Transition storage class not found ".to_string());
+generic_error_type!(TransitionStorageClassNotFound, "TransitionStorageClassNotFound", |e| "Transition storage class not found ".to_string());
 
 // InvalidObjectState restore-object doesn't apply for the current state of the object.
-genericErrorType!(InvalidObjectState, |e| "The operation is not valid for the current state of the object ".to_string() + &e.Bucket + "/" + &e.Object + "(" + &e.VersionID + ")");
+generic_error_type!(InvalidObjectState, "InvalidObjectState", |e| "The operation is not valid for the current state of the object ".to_string() + &e.bucket + "/" + &e.object + "(" + &e.version_id + ")");
 
 // Bucket related errors.
 
 // BucketNameInvalid - bucketname provided is invalid.
 // Error returns string an error formatted as the given text.
-genericErrorType!(BucketNameInvalid, |e| "Bucket name invalid: ".to_string() + &e.Bucket);
+generic_error_type!(BucketNameInvalid, "BucketNameInvalid", |e| "Bucket name invalid: ".to_string() + &e.bucket);
 
 // Object related errors.
 
 // ObjectNameInvalid - object name provided is invalid.
 // Error returns string an error formatted as the given text.
-genericErrorType!(ObjectNameInvalid, |e| "Object name invalid: ".to_string() + &e.Bucket + "/" + &e.Object);
+generic_error_type!(ObjectNameInvalid, "ObjectNameInvalid", |e| "Object name invalid: ".to_string() + &e.bucket + "/" + &e.object);
 
 // ObjectNameTooLong - object name too long.
 // Error returns string an error formatted as the given text.
-genericErrorType!(ObjectNameTooLong, |e| "Object name too long: ".to_string() + &e.Bucket + "/" + &e.Object);
+generic_error_type!(ObjectNameTooLong, "ObjectNameTooLong", |e| "Object name too long: ".to_string() + &e.bucket + "/" + &e.object);
 
 // ObjectNamePrefixAsSlash - object name has a slash as prefix.
 // Error returns string an error formatted as the given text.
-genericErrorType!(ObjectNamePrefixAsSlash, |e| "Object name contains forward slash as prefix: ".to_string() + &e.Bucket + "/" + &e.Object);
+generic_error_type!(ObjectNamePrefixAsSlash, "ObjectNamePrefixAsSlash", |e| "Object name contains forward slash as prefix: ".to_string() + &e.bucket + "/" + &e.object);
 
 // AllAccessDisabled All access to this object has been disabled
 // Error returns string an error formatted as the given text.
-genericErrorType!(AllAccessDisabled, |e| "All access to this object has been disabled".to_string());
+generic_error_type!(AllAccessDisabled, "AllAccessDisabled", |e| "All access to this object has been disabled".to_string());
 
 // IncompleteBody You did not provide the number of bytes specified by the Content-Length HTTP header.
 // Error returns string an error formatted as the given text.
-genericErrorType!(IncompleteBody, |e| e.Bucket.clone() + "/" + &e.Object + " has incomplete body");
+generic_error_type!(IncompleteBody, "IncompleteBody", |e| e.bucket.clone() + "/" + &e.object + " has incomplete body");
 
 // InvalidRange - invalid range typed error.
 #[derive(Debug, Clone, Default)]
 pub struct InvalidRange {
-    pub OffsetBegin: i64,
-    pub OffsetEnd: i64,
-    pub ResourceSize: i64,
+    pub offset_begin: i64,
+    pub offset_end: i64,
+    pub resource_size: i64,
 }
 
 impl InvalidRange {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        format!("The requested range 'bytes={}-{}' is not satisfiable", e.OffsetBegin, e.OffsetEnd)
+        format!("The requested range 'bytes={}-{}' is not satisfiable", e.offset_begin, e.offset_end)
     }
 }
 impl std::fmt::Display for InvalidRange {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for InvalidRange {}
 
 // ObjectTooLarge error returned when the size of the object > max object size allowed (5G) per request.
-genericErrorType!(ObjectTooLarge, |e| "size of the object greater than what is allowed(5G)".to_string());
+generic_error_type!(ObjectTooLarge, "ObjectTooLarge", |e| "size of the object greater than what is allowed(5G)".to_string());
 
 // ObjectTooSmall error returned when the size of the object < what is expected.
-genericErrorType!(ObjectTooSmall, |e| "size of the object less than what is expected".to_string());
+generic_error_type!(ObjectTooSmall, "ObjectTooSmall", |e| "size of the object less than what is expected".to_string());
 
 // OperationTimedOut - a timeout occurred.
 #[derive(Debug, Clone, Default)]
 pub struct OperationTimedOut {}
 
 impl OperationTimedOut {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "Operation timed out".to_string()
     }
 }
 impl std::fmt::Display for OperationTimedOut {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for OperationTimedOut {}
 
@@ -214,55 +214,55 @@ impl std::error::Error for OperationTimedOut {}
 // MalformedUploadID malformed upload id.
 #[derive(Debug, Clone, Default)]
 pub struct MalformedUploadID {
-    pub UploadID: String,
+    pub upload_id: String,
 }
 
 impl MalformedUploadID {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        "Malformed upload id ".to_string() + &e.UploadID
+        "Malformed upload id ".to_string() + &e.upload_id
     }
 }
 impl std::fmt::Display for MalformedUploadID {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for MalformedUploadID {}
 
 // InvalidUploadID invalid upload id.
 #[derive(Debug, Clone, Default)]
 pub struct InvalidUploadID {
-    pub Bucket: String,
-    pub Object: String,
-    pub UploadID: String,
+    pub bucket: String,
+    pub object: String,
+    pub upload_id: String,
 }
 
 impl InvalidUploadID {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        "Invalid upload id ".to_string() + &e.UploadID
+        "Invalid upload id ".to_string() + &e.upload_id
     }
 }
 impl std::fmt::Display for InvalidUploadID {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for InvalidUploadID {}
 
 // InvalidPart One or more of the specified parts could not be found
 #[derive(Debug, Clone, Default)]
 pub struct InvalidPart {
-    pub PartNumber: i32,
-    pub ExpETag: String,
-    pub GotETag: String,
+    pub part_number: i32,
+    pub exp_e_tag: String,
+    pub got_e_tag: String,
 }
 
 impl InvalidPart {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        format!("Specified part could not be found. PartNumber {}, Expected {}, got {}", e.PartNumber, e.ExpETag, e.GotETag)
+        format!("Specified part could not be found. PartNumber {}, Expected {}, got {}", e.part_number, e.exp_e_tag, e.got_e_tag)
     }
 }
 impl std::fmt::Display for InvalidPart {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for InvalidPart {}
 
@@ -271,7 +271,7 @@ impl std::error::Error for InvalidPart {}
 // hash.ChecksumMismatch because AWS maps completion failures to BadDigest,
 // while streaming PutObject and UploadPart failures keep using
 // XAmzContentChecksumMismatch.
-pub fn completeMultipartChecksumMismatch(algorithm: &str) -> Error {
+pub fn complete_multipart_checksum_mismatch(algorithm: &str) -> Error {
     let mut description = "The checksum you specified did not match the calculated checksum.".to_string();
     if algorithm != "" {
         description = format!("The {} you specified did not match the calculated checksum.", algorithm);
@@ -281,26 +281,26 @@ pub fn completeMultipartChecksumMismatch(algorithm: &str) -> Error {
 
 // completeMultipartChecksumTypeMismatch reports an explicit checksum type that
 // differs from the type selected when the multipart upload was initiated.
-pub fn completeMultipartChecksumTypeMismatch(providedType: &str, expectedType: &str) -> Error {
-    let description = format!("The checksum type {} does not match the multipart upload checksum type {}.", providedType, expectedType);
+pub fn complete_multipart_checksum_type_mismatch(provided_type: &str, expected_type: &str) -> Error {
+    let description = format!("The checksum type {} does not match the multipart upload checksum type {}.", provided_type, expected_type);
     // fmt.Errorf("%w: %s", MultipartChecksumError::CompleteMultipartChecksumTypeMismatch, description): the sentinel stays reachable (errors.Is)
-    anyhow::Error::new(sentinelWrap { msg: format!("{}: {}", MultipartChecksumError::CompleteMultipartChecksumTypeMismatch, description), err: anyhow::Error::new(MultipartChecksumError::CompleteMultipartChecksumTypeMismatch) })
+    anyhow::Error::new(SentinelWrap { msg: format!("{}: {}", MultipartChecksumError::CompleteMultipartChecksumTypeMismatch, description), err: anyhow::Error::new(MultipartChecksumError::CompleteMultipartChecksumTypeMismatch) })
 }
 
 // sentinelWrap is the error `fmt.Errorf("%w: %s", sentinel, description)` returns: shows `msg`, errors.Is finds the sentinel.
 #[derive(Debug)]
-pub(crate) struct sentinelWrap {
+pub(crate) struct SentinelWrap {
     pub msg: String,
     pub err: Error,
 }
 
-impl std::fmt::Display for sentinelWrap {
+impl std::fmt::Display for SentinelWrap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.msg)
     }
 }
 
-impl std::error::Error for sentinelWrap {
+impl std::error::Error for SentinelWrap {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         let r: &(dyn std::error::Error + Send + Sync + 'static) = self.err.as_ref();
         Some(r)
@@ -309,32 +309,32 @@ impl std::error::Error for sentinelWrap {
 
 // missingPartChecksum reports a part whose checksum is absent from a
 // composite CompleteMultipartUpload request.
-pub fn missingPartChecksum(algorithm: &str, partNumber: i32) -> Error {
+pub fn missing_part_checksum(algorithm: &str, part_number: i32) -> Error {
     let description = format!(
         "The upload was created using a {} checksum. The complete request must include the checksum for each part. It was missing for part {} in the request.",
         algorithm.to_lowercase(),
-        partNumber
+        part_number
     );
     // fmt.Errorf("%w: %s", MultipartChecksumError::MissingPartChecksum, description): the sentinel stays reachable (errors.Is)
-    anyhow::Error::new(sentinelWrap { msg: format!("{}: {}", MultipartChecksumError::MissingPartChecksum, description), err: anyhow::Error::new(MultipartChecksumError::MissingPartChecksum) })
+    anyhow::Error::new(SentinelWrap { msg: format!("{}: {}", MultipartChecksumError::MissingPartChecksum, description), err: anyhow::Error::new(MultipartChecksumError::MissingPartChecksum) })
 }
 
 // PartTooSmall - error if part size is less than 5MB.
 #[derive(Debug, Clone, Default)]
 pub struct PartTooSmall {
-    pub PartSize: i64,
-    pub PartNumber: i32,
-    pub PartETag: String,
+    pub part_size: i64,
+    pub part_number: i32,
+    pub part_e_tag: String,
 }
 
 impl PartTooSmall {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        format!("Part size for {} should be at least 5MB", e.PartNumber)
+        format!("Part size for {} should be at least 5MB", e.part_number)
     }
 }
 impl std::fmt::Display for PartTooSmall {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for PartTooSmall {}
 
@@ -343,12 +343,12 @@ impl std::error::Error for PartTooSmall {}
 pub struct PartTooBig {}
 
 impl PartTooBig {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "Part size bigger than the allowed limit".to_string()
     }
 }
 impl std::fmt::Display for PartTooBig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for PartTooBig {}
 
@@ -356,34 +356,34 @@ impl std::error::Error for PartTooBig {}
 // BackendDown is returned for network errors
 #[derive(Debug, Clone, Default)]
 pub struct BackendDown {
-    pub Err: String,
+    pub err: String,
 }
 
 impl BackendDown {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        e.Err.clone()
+        e.err.clone()
     }
 }
 impl std::fmt::Display for BackendDown {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for BackendDown {}
 
 // NotImplemented If a feature is not implemented
 #[derive(Debug, Clone, Default)]
 pub struct NotImplemented {
-    pub Message: String,
+    pub message: String,
 }
 
 impl NotImplemented {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let e = self;
-        e.Message.clone()
+        e.message.clone()
     }
 }
 impl std::fmt::Display for NotImplemented {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 
 // MultipartChecksumError - complete-multipart checksum failures.

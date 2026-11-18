@@ -5,16 +5,16 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use http::StatusCode;
 use percent_encoding::percent_decode_str;
-use s3lite_kernel::domain::kernel::objnames::hasBadPathComponent;
+use s3lite_kernel::domain::kernel::objnames::has_bad_path_component;
 
 fn is_bad(req: &Request) -> bool {
     let path = percent_decode_str(req.uri().path()).decode_utf8_lossy();
-    if hasBadPathComponent(&path) {
+    if has_bad_path_component(&path) {
         return true;
     }
     let query = req.uri().query().unwrap_or_default();
     // delimiters are allowed to have `.` or `..`
-    url::form_urlencoded::parse(query.as_bytes()).any(|(k, v)| k != "delimiter" && hasBadPathComponent(&v))
+    url::form_urlencoded::parse(query.as_bytes()).any(|(k, v)| k != "delimiter" && has_bad_path_component(&v))
 }
 
 /// Rejects a request whose path or query value has a bad path component (`.` or `..`).

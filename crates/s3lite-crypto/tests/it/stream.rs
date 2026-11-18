@@ -25,7 +25,7 @@ impl AsyncWrite for Sink {
 }
 
 fn key() -> ObjectKey {
-    GenerateKey(&EXT_KEY, None)
+    generate_key(&EXT_KEY, None)
 }
 
 fn plaintext(n: usize) -> Vec<u8> {
@@ -35,13 +35,13 @@ fn plaintext(n: usize) -> Vec<u8> {
 async fn encrypt(data: &[u8], key: ObjectKey) -> Vec<u8> {
     let r: Box<dyn AsyncRead + Send + Unpin> = Box::new(Cursor::new(data.to_vec()));
     let mut out = Vec::new();
-    EncryptSinglePart(r, key).read_to_end(&mut out).await.unwrap();
+    encrypt_single_part(r, key).read_to_end(&mut out).await.unwrap();
     out
 }
 
 async fn decrypt(ct: &[u8], key: ObjectKey, offset: i64, length: i64) -> std::io::Result<Vec<u8>> {
     let sink = Sink::default();
-    let mut w = DecryptSinglePart(Box::new(sink.clone()), offset, length, key);
+    let mut w = decrypt_single_part(Box::new(sink.clone()), offset, length, key);
     w.write_all(ct).await?;
     w.shutdown().await?;
     let out = sink.0.lock().unwrap().clone();
@@ -89,8 +89,8 @@ async fn multipart_parts_use_independent_keys() {
     let (k, data) = (key(), plaintext(777));
     let r: Box<dyn AsyncRead + Send + Unpin> = Box::new(Cursor::new(data.clone()));
     let mut ct = Vec::new();
-    EncryptMultiPart(r, 3, k).read_to_end(&mut ct).await.unwrap();
-    let part_key = |id: u32| ObjectKey(k.DerivePartKey(id));
+    encrypt_multi_part(r, 3, k).read_to_end(&mut ct).await.unwrap();
+    let part_key = |id: u32| ObjectKey(k.derive_part_key(id));
     assert_eq!(decrypt(&ct, part_key(3), 0, 777).await.unwrap(), data);
     assert!(decrypt(&ct, part_key(4), 0, 777).await.is_err());
     assert!(decrypt(&ct, k, 0, 777).await.is_err(), "the object key itself does not open a part");

@@ -13,7 +13,7 @@ use s3lite_types::reloc::{
 };
 use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
 
 pub(crate) mod background_newdisks_heal_ops_gen;
 pub mod engine_vocab;

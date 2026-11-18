@@ -44,23 +44,23 @@ use crate::internal::kms;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct BatchKeyRotationType(pub Cow<'static, str>);
 
-pub(crate) const sses3: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-s3"));
-pub(crate) const ssekms: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-kms"));
+pub(crate) const SSES3: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-s3"));
+pub(crate) const SSEKMS: BatchKeyRotationType = BatchKeyRotationType(Cow::Borrowed("sse-kms"));
 
 // BatchJobKeyRotateEncryption defines key rotation encryption options passed
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobKeyRotateEncryption {
     #[serde(rename = "type", default)]
-    pub(crate) Type: BatchKeyRotationType,
+    pub(crate) type_: BatchKeyRotationType,
     #[serde(rename = "key", default)]
-    pub Key: String,
+    pub key: String,
     #[serde(rename = "context", default)]
-    pub Context: String,
+    pub context: String,
 }
 
 // batchKeyRotateContext decodes the persisted configuration on every run. It
 // must not depend on unpersisted derived state or mutate shared job options.
-pub(crate) fn batchKeyRotateContext(encoded: &str) -> Result<kms::Context> {
+pub(crate) fn batch_key_rotate_context(encoded: &str) -> Result<kms::Context> {
     let mut ctx = kms::Context::default();
     if encoded.is_empty() {
         return Ok(ctx);
@@ -80,7 +80,7 @@ pub(crate) fn batchKeyRotateContext(encoded: &str) -> Result<kms::Context> {
 
 impl BatchJobKeyRotateEncryption {
     // Validate validates input key rotation encryption options.
-    pub async fn Validate(&self, cfg: &ConfigState) -> Result<()> {
+    pub async fn ensure_valid(&self, cfg: &ConfigState) -> Result<()> {
         self.validate(cfg).await?;
         Ok(())
     }
@@ -89,24 +89,24 @@ impl BatchJobKeyRotateEncryption {
     // probe entry is added to a separate map, never to the object's context.
     pub async fn validate(&self, cfg: &ConfigState) -> Result<kms::Context> {
         let e = self;
-        if e.Type != sses3 && e.Type != ssekms {
+        if e.type_ != SSES3 && e.type_ != SSEKMS {
             return Err(RequestError::InvalidArgument.into());
         }
-        let spaces = e.Key.starts_with(' ') || e.Key.ends_with(' ');
-        if e.Type == ssekms && spaces {
+        let spaces = e.key.starts_with(' ') || e.key.ends_with(' ');
+        if e.type_ == SSEKMS && spaces {
             return Err(anyhow::Error::new(crypto::SseError::InvalidEncryptionKeyID));
         }
-        if e.Type != ssekms {
+        if e.type_ != SSEKMS {
             return Ok(kms::Context::default());
         }
-        let ctx = batchKeyRotateContext(&e.Context)?;
+        let ctx = batch_key_rotate_context(&e.context)?;
         if cfg.kms.is_some() {
             let mut probe = ctx.0.clone();
             probe.insert("s3.lite batch API".to_string(), "batchrotate".to_string()); // Context for a test key operation
             cfg.kms
                 .as_ref()
                 .unwrap()
-                .GenerateKey(&mut kms::GenerateKeyRequest { Name: e.Key.clone(), AssociatedData: kms::Context(probe), ..Default::default() })
+                .generate_key(&mut kms::GenerateKeyRequest { name: e.key.clone(), associated_data: kms::Context(probe), ..Default::default() })
                 .await?;
         }
         Ok(ctx)
@@ -117,28 +117,28 @@ impl BatchJobKeyRotateEncryption {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchKeyRotateFilter {
     #[serde(rename = "newerThan", default, with = "crate::domain::types::batch_job_common_types::go_duration_ns")]
-    pub NewerThan: i64, // time.Duration (nanoseconds)
+    pub newer_than: i64, // time.Duration (nanoseconds)
     #[serde(rename = "olderThan", default, with = "crate::domain::types::batch_job_common_types::go_duration_ns")]
-    pub OlderThan: i64, // time.Duration (nanoseconds)
+    pub older_than: i64, // time.Duration (nanoseconds)
     #[serde(rename = "createdAfter", default)]
-    pub CreatedAfter: Timestamp,
+    pub created_after: Timestamp,
     #[serde(rename = "createdBefore", default)]
-    pub CreatedBefore: Timestamp,
+    pub created_before: Timestamp,
     #[serde(rename = "tags", default)]
-    pub Tags: Vec<BatchJobKV>,
+    pub tags: Vec<BatchJobKV>,
     #[serde(rename = "metadata", default)]
-    pub Metadata: Vec<BatchJobKV>,
+    pub metadata: Vec<BatchJobKV>,
     #[serde(rename = "kmskey", default)]
-    pub KMSKeyID: String,
+    pub kms_key_id: String,
 }
 
 // BatchKeyRotateNotification success or failure notification endpoint for each job attempts
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchKeyRotateNotification {
     #[serde(rename = "endpoint", default)]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "token", default)]
-    pub Token: String,
+    pub token: String,
 }
 
 // BatchJobKeyRotateFlags various configurations for replication job definition currently includes
@@ -148,42 +148,42 @@ pub struct BatchKeyRotateNotification {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobKeyRotateFlags {
     #[serde(rename = "filter", default)]
-    pub Filter: BatchKeyRotateFilter,
+    pub filter: BatchKeyRotateFilter,
     #[serde(rename = "notify", default)]
-    pub Notify: BatchJobNotification,
+    pub notify: BatchJobNotification,
     #[serde(rename = "retry", default)]
-    pub Retry: BatchJobRetry,
+    pub retry: BatchJobRetry,
 }
 
 // BatchJobKeyRotateV1 v1 of batch key rotation job
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobKeyRotateV1 {
     #[serde(rename = "apiVersion", default)]
-    pub APIVersion: String,
+    pub api_version: String,
     #[serde(rename = "flags", default)]
-    pub Flags: BatchJobKeyRotateFlags,
+    pub flags: BatchJobKeyRotateFlags,
     #[serde(rename = "bucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "prefix", default)]
-    pub Prefix: String,
+    pub prefix: String,
     #[serde(rename = "encryption", default)]
-    pub Encryption: BatchJobKeyRotateEncryption,
+    pub encryption: BatchJobKeyRotateEncryption,
 }
 
 // time.Since(t) in nanoseconds
-pub(super) fn batchRotateSinceNs(t: Timestamp) -> i64 {
+pub(super) fn batch_rotate_since_ns(t: Timestamp) -> i64 {
     (Timestamp::now() - t).num_nanoseconds().unwrap_or(i64::MAX)
 }
 
 // time.Time.IsZero()
-pub(super) fn batchRotateIsZero(t: &Timestamp) -> bool {
+pub(super) fn batch_rotate_is_zero(t: &Timestamp) -> bool {
     t.timestamp() == 0 || chrono::Datelike::year(t) == 1
 }
 
 impl BatchJobKeyRotateV1 {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn Notify(&self, repl: &ReplState, ctx: &Ctx, ri: &batchJobInfo) -> Result<()> {
-        notifyEndpoint(repl, ctx, ri, &self.Flags.Notify.Endpoint, &self.Flags.Notify.Token).await
+    pub async fn notify(&self, repl: &ReplState, ctx: &Ctx, ri: &BatchJobInfo) -> Result<()> {
+        notify_endpoint(repl, ctx, ri, &self.flags.notify.endpoint, &self.flags.notify.token).await
     }
 }
 
@@ -191,30 +191,30 @@ impl BatchJobKeyRotateV1 {
 // describe it. With several pools a version can have copies in more than one
 // pool, and a read returns one of them; the merged copy carries the newest
 // Object Lock and tag state. The caller holds the object's write lock.
-pub(crate) async fn batchAuthoritativeVersion(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, obj: ObjectInfo) -> Result<ObjectInfo> {
-    let z = match api.as_any().downcast_ref::<erasureServerPools>() {
-        Some(z) if !z.SinglePool() => z,
+pub(crate) async fn batch_authoritative_version(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, obj: ObjectInfo) -> Result<ObjectInfo> {
+    let z = match api.as_any().downcast_ref::<ErasureServerPools>() {
+        Some(z) if !z.single_pool() => z,
         _ => return Ok(obj),
     };
-    let mut versionID = obj.VersionID.clone();
-    if versionID.is_empty() {
-        versionID = nullVersionID.to_string();
+    let mut version_id = obj.version_id.clone();
+    if version_id.is_empty() {
+        version_id = NULL_VERSION_ID.to_string();
     }
-    z.replicaObjectInfo(ctx, bucket, &encodeDirObject(object), ObjectOptions { VersionID: versionID, NoLock: true, NoAuditLog: true, ..Default::default() }).await
+    z.replica_object_info(ctx, bucket, &encode_dir_object(object), ObjectOptions { version_id: version_id, no_lock: true, no_audit_log: true, ..Default::default() }).await
 }
 
 // batchAuthoritativeRead is batchAuthoritativeVersion for a version that has
 // been opened for reading. It takes the object's read lock itself, since an
 // opened reader may hold none.
-pub(crate) async fn batchAuthoritativeRead(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, obj: ObjectInfo) -> Result<ObjectInfo> {
-    let z = match api.as_any().downcast_ref::<erasureServerPools>() {
-        Some(z) if !z.SinglePool() => z,
+pub(crate) async fn batch_authoritative_read(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, obj: ObjectInfo) -> Result<ObjectInfo> {
+    let z = match api.as_any().downcast_ref::<ErasureServerPools>() {
+        Some(z) if !z.single_pool() => z,
         _ => return Ok(obj),
     };
     let ObjRef { bucket, object } = at;
-    let lk = z.NewNSLock(bucket, &encodeDirObject(object));
-    let lkctx = lk.GetRLock(ctx, &infra.operation_timeout).await?;
-    let res = batchAuthoritativeVersion(&lkctx.Context(), api, bucket, object, obj).await;
-    lk.RUnlock(lkctx);
+    let lk = z.new_ns_lock(bucket, &encode_dir_object(object));
+    let lkctx = lk.get_r_lock(ctx, &infra.operation_timeout).await?;
+    let res = batch_authoritative_version(&lkctx.context(), api, bucket, object, obj).await;
+    lk.r_unlock(lkctx);
     res
 }

@@ -37,7 +37,7 @@ pub struct Names {
 impl Names {
     /// The package a Rust type belongs to in the Go tree: `crate::cmd::file::T` is `cmd.T`, `crate::internal::config::T` is
     /// `config.T`, a type at the root of a crate (a test binary) is `main.T`.
-    pub(crate) fn forType<T: ?Sized>(top: Option<&str>) -> Names {
+    pub(crate) fn for_type<T: ?Sized>(top: Option<&str>) -> Names {
         let path = std::any::type_name::<T>();
         let segs: Vec<&str> = path.split("::").collect();
         let pkg = match segs.len() {
@@ -48,7 +48,7 @@ impl Names {
         Names { pkg, top: top.map(std::string::ToString::to_string) }
     }
 
-    fn structName(&self, name: &str, top: bool) -> String {
+    fn struct_name(&self, name: &str, top: bool) -> String {
         match (&self.top, top) {
             (Some(t), true) => t.clone(),
             _ => format!("{}.{}", self.pkg, name),
@@ -56,7 +56,7 @@ impl Names {
     }
 }
 
-pub(crate) fn kindOf(v: &Value) -> &'static str {
+pub(crate) fn kind_of(v: &Value) -> &'static str {
     match v {
         Value::Null => "null",
         Value::Bool(_) => "bool",
@@ -75,7 +75,7 @@ fn wanted<F: FnOnce(Probe<'_>)>(names: &Names, ask: F) -> String {
     out.into_inner()
 }
 
-fn typeErr(value: &str, ty: &str) -> DeErr {
+fn type_err(value: &str, ty: &str) -> DeErr {
     DeErr(format!("unable to parse JSON, type '{}' cannot be converted into the Go '{}' type", value, ty))
 }
 
@@ -91,20 +91,20 @@ struct GoDe<'n> {
 }
 
 impl<'n> GoDe<'n> {
-    fn int<'de, V: Visitor<'de>>(self, visitor: V, goType: &str, signed: bool) -> Result<V::Value, DeErr> {
+    fn int<'de, V: Visitor<'de>>(self, visitor: V, go_type: &str, signed: bool) -> Result<V::Value, DeErr> {
         let n = match &self.v {
             Value::Number(n) => n.clone(),
             // a null leaves the zero value
             Value::Null => return visitor.visit_i64(0),
-            other => return Err(typeErr(kindOf(other), goType)),
+            other => return Err(type_err(kind_of(other), go_type)),
         };
         let r: Result<V::Value, DeErr> = match (n.as_i64(), n.as_u64()) {
             (Some(i), _) if signed || i >= 0 => visitor.visit_i64(i),
-            (Some(_), _) => return Err(typeErr(&format!("number {}", n), goType)),
-            (None, Some(u)) if !signed || goType == "uint64" || goType == "uint" => visitor.visit_u64(u),
-            _ => return Err(typeErr(&format!("number {}", n), goType)),
+            (Some(_), _) => return Err(type_err(&format!("number {}", n), go_type)),
+            (None, Some(u)) if !signed || go_type == "uint64" || go_type == "uint" => visitor.visit_u64(u),
+            _ => return Err(type_err(&format!("number {}", n), go_type)),
         };
-        r.map_err(|e| if e.0.starts_with("invalid value: integer") { typeErr(&format!("number {}", n), goType) } else { e })
+        r.map_err(|e| if e.0.starts_with("invalid value: integer") { type_err(&format!("number {}", n), go_type) } else { e })
     }
 }
 
@@ -145,7 +145,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
         match self.v {
             Value::Bool(b) => visitor.visit_bool(b),
             Value::Null => visitor.visit_bool(false),
-            other => Err(typeErr(kindOf(&other), "bool")),
+            other => Err(type_err(kind_of(&other), "bool")),
         }
     }
 
@@ -169,7 +169,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
         match self.v {
             Value::String(s) => visitor.visit_string(s),
             Value::Null => visitor.visit_string(String::new()),
-            other => Err(typeErr(kindOf(&other), "string")),
+            other => Err(type_err(kind_of(&other), "string")),
         }
     }
 
@@ -191,7 +191,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
     fn deserialize_unit<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
         match self.v {
             Value::Null => visitor.visit_unit(),
-            other => Err(typeErr(kindOf(&other), "struct {}")),
+            other => Err(type_err(kind_of(&other), "struct {}")),
         }
     }
 
@@ -212,7 +212,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
                 let want = wanted(names, |p| {
                     let _ = p.deserialize_seq(visitor);
                 });
-                Err(typeErr(kindOf(&other), &want))
+                Err(type_err(kind_of(&other), &want))
             }
         }
     }
@@ -234,7 +234,7 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
                 let want = wanted(names, |p| {
                     let _ = p.deserialize_map(visitor);
                 });
-                Err(typeErr(kindOf(&other), &want))
+                Err(type_err(kind_of(&other), &want))
             }
         }
     }
@@ -244,11 +244,11 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
         match v {
             Value::Object(m) => {
                 // a null leaves a struct field alone (it keeps its zero value); in a map or a slice it is stored as the zero value
-                let entries = m.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (matchField(fields, k), v)).collect();
-                visitor.visit_map(GoMap::new(mergeDuplicates(entries), names))
+                let entries = m.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (match_field(fields, k), v)).collect();
+                visitor.visit_map(GoMap::new(merge_duplicates(entries), names))
             }
             Value::Null => visitor.visit_map(GoMap::new(Vec::new(), names)),
-            other => Err(typeErr(kindOf(&other), &names.structName(name, top))),
+            other => Err(type_err(kind_of(&other), &names.struct_name(name, top))),
         }
     }
 
@@ -266,17 +266,17 @@ impl<'de, 'n> Deserializer<'de> for GoDe<'n> {
 }
 
 impl<'n> GoDe<'n> {
-    fn float<'de, V: Visitor<'de>>(self, visitor: V, goType: &str) -> Result<V::Value, DeErr> {
+    fn float<'de, V: Visitor<'de>>(self, visitor: V, go_type: &str) -> Result<V::Value, DeErr> {
         match self.v {
             Value::Number(n) => visitor.visit_f64(n.as_f64().unwrap_or(0.0)),
             Value::Null => visitor.visit_f64(0.0),
-            other => Err(typeErr(kindOf(&other), goType)),
+            other => Err(type_err(kind_of(&other), go_type)),
         }
     }
 }
 
 // the key as the struct names its field: an exact match, else the first field that equals it ignoring case
-fn matchField(fields: &[&str], key: String) -> String {
+fn match_field(fields: &[&str], key: String) -> String {
     if fields.contains(&key.as_str()) {
         return key;
     }
@@ -288,7 +288,7 @@ fn matchField(fields: &[&str], key: String) -> String {
 }
 
 // two keys that name the same field (`in` and `IN`) both decode into it: objects merge, any other later value replaces
-fn mergeDuplicates(entries: Vec<(String, Value)>) -> Vec<(String, Value)> {
+fn merge_duplicates(entries: Vec<(String, Value)>) -> Vec<(String, Value)> {
     let mut out: Vec<(String, Value)> = Vec::with_capacity(entries.len());
     for (k, v) in entries {
         match out.iter_mut().find(|(ok, _)| *ok == k) {
@@ -415,7 +415,7 @@ impl<'de, 'a> Deserializer<'de> for Probe<'a> {
 
     fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, DeErr> {
         let val = RefCell::new(String::new());
-        let _ = visitor.visit_map(ProbeMap { val: &val, names: self.names, keyDone: false });
+        let _ = visitor.visit_map(ProbeMap { val: &val, names: self.names, key_done: false });
         let v = val.into_inner();
         self.say(&format!("map[string]{}", if v.is_empty() { "interface {}" } else { &v }))
     }
@@ -447,17 +447,17 @@ impl<'de, 'a> SeqAccess<'de> for ProbeSeq<'a> {
 struct ProbeMap<'a> {
     val: &'a RefCell<String>,
     names: &'a Names,
-    keyDone: bool,
+    key_done: bool,
 }
 
 impl<'de, 'a> MapAccess<'de> for ProbeMap<'a> {
     type Error = DeErr;
 
     fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, DeErr> {
-        if self.keyDone {
+        if self.key_done {
             return Err(DeErr("probe".to_string()));
         }
-        self.keyDone = true;
+        self.key_done = true;
         seed.deserialize("k".to_string().into_deserializer()).map(Some)
     }
 

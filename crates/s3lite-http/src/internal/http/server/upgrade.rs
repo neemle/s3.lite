@@ -19,12 +19,12 @@ pub struct UpgradedConn {
 pub(super) type UpgradeSlot = Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<UpgradedConn>>>>;
 
 /// A connection a handler took over: dropping it ends the connection's context.
-pub(super) struct upgradedIo {
+pub(super) struct UpgradedIoAdapter {
     pub inner: Conn,
     pub cancel: Option<Ctx>,
 }
 
-impl Drop for upgradedIo {
+impl Drop for UpgradedIoAdapter {
     fn drop(&mut self) {
         if let Some(c) = self.cancel.take() {
             c.cancel();
@@ -32,13 +32,13 @@ impl Drop for upgradedIo {
     }
 }
 
-impl AsyncRead for upgradedIo {
+impl AsyncRead for UpgradedIoAdapter {
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         Pin::new(&mut self.inner).poll_read(cx, buf)
     }
 }
 
-impl AsyncWrite for upgradedIo {
+impl AsyncWrite for UpgradedIoAdapter {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
         Pin::new(&mut self.inner).poll_write(cx, buf)
     }

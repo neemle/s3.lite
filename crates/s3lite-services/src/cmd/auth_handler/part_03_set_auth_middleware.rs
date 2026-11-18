@@ -10,54 +10,54 @@ use super::*;
 
 /// The authenticated caller of a PUT-style authorization (what `PutTarget` plus the credentials resolve to).
 pub struct PutCaller<'a> {
-    pub bucketName: &'a str,
-    pub objectName: &'a str,
-    pub requestTags: Option<&'a str>,
+    pub bucket_name: &'a str,
+    pub object_name: &'a str,
+    pub request_tags: Option<&'a str>,
     pub cred: &'a auth::Credentials,
     pub owner: bool,
 }
 
 
-pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &ReqHead, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {
-    let PutCaller { bucketName, objectName, requestTags, cred, owner } = who;
+pub async fn is_put_action_allowed_caller_with(auth: &AuthCtx<'_>, r: &ReqHead, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {
+    let PutCaller { bucket_name, object_name, request_tags, cred, owner } = who;
     // Do not check for PutObjectRetentionAction permission,
     // if neither retention values nor a replica retention revision are set.
     // Can happen when bucket has default lock config set
-    if action == policy::PutObjectRetentionAction &&
-        xhttp::hdr::get(&r.headers, xhttp::AmzObjectLockMode).is_empty() &&
-        xhttp::hdr::get(&r.headers, xhttp::AmzObjectLockRetainUntilDate).is_empty() &&
-        xhttp::hdr::get(&r.headers, xhttp::SrvSourceObjectRetentionTimestamp).is_empty() {
-        return ErrNone;
+    if action == policy::PUT_OBJECT_RETENTION_ACTION &&
+        xhttp::hdr::get(&r.headers, xhttp::AMZ_OBJECT_LOCK_MODE).is_empty() &&
+        xhttp::hdr::get(&r.headers, xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).is_empty() &&
+        xhttp::hdr::get(&r.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).is_empty() {
+        return ERR_NONE;
     }
 
-    if cred.AccessKey.is_empty() {
-        if auth.buckets.policy_sys.IsAllowed(policy::BucketPolicyArgs {
-            AccountName: cred.AccessKey.clone(),
-            Groups: cred.Groups.clone(),
-            Action: action,
-            BucketName: bucketName.to_string(),
-            ConditionValues: getConditionValuesWithTags(auth.iam, r, "", &auth::AnonymousCredentials(), TagCtx { existing: "", request: requestTags }),
-            IsOwner: false,
-            ObjectName: objectName.to_string(),
+    if cred.access_key.is_empty() {
+        if auth.buckets.policy_sys.is_allowed(policy::BucketPolicyArgs {
+            account_name: cred.access_key.clone(),
+            groups: cred.groups.clone(),
+            action: action,
+            bucket_name: bucket_name.to_string(),
+            condition_values: get_condition_values_with_tags(auth.iam, r, "", &auth::anonymous_credentials(), TagCtx { existing: "", request: request_tags }),
+            is_owner: false,
+            object_name: object_name.to_string(),
             ..Default::default()
         }).await {
-            return ErrNone;
+            return ERR_NONE;
         }
-        return ErrAccessDenied;
+        return ERR_ACCESS_DENIED;
     }
 
-    if auth.iam.iam_sys.IsAllowed(policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: action,
-        BucketName: bucketName.to_string(),
-        ConditionValues: getConditionValuesWithTags(auth.iam, r, "", cred, TagCtx { existing: "", request: requestTags }),
-        ObjectName: objectName.to_string(),
-        IsOwner: owner,
-        Claims: cred.Claims.clone(),
+    if auth.iam.iam_sys.is_allowed(policy::Args {
+        account_name: cred.access_key.clone(),
+        groups: cred.groups.clone(),
+        action: action,
+        bucket_name: bucket_name.to_string(),
+        condition_values: get_condition_values_with_tags(auth.iam, r, "", cred, TagCtx { existing: "", request: request_tags }),
+        object_name: object_name.to_string(),
+        is_owner: owner,
+        claims: cred.claims.clone(),
         ..Default::default()
     }).await {
-        return ErrNone;
+        return ERR_NONE;
     }
-    ErrAccessDenied
+    ERR_ACCESS_DENIED
 }

@@ -9,29 +9,29 @@ use crate::pkg::ellipses;
 // `s3lite server` command line arguments.
 
 // helpers for Go's fmt %s / %d on slices ("[a b c]")
-pub(super) fn fmtSliceS(v: &[String]) -> String {
+pub(super) fn fmt_slice_s(v: &[String]) -> String {
     format!("[{}]", v.join(" "))
 }
-pub(super) fn fmtSliceD(v: &[u64]) -> String {
+pub(super) fn fmt_slice_d(v: &[u64]) -> String {
     format!("[{}]", v.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
 }
 
 // Endpoint set represents parsed ellipses values, also provides
 // methods to get the sets of endpoints.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct endpointSet {
-    pub argPatterns: Vec<ellipses::ArgPattern>,
+pub(crate) struct EndpointSet {
+    pub arg_patterns: Vec<ellipses::ArgPattern>,
     pub endpoints: Vec<String>,    // Endpoints saved from previous GetEndpoints().
-    pub setIndexes: Vec<Vec<u64>>, // All the sets.
+    pub set_indexes: Vec<Vec<u64>>, // All the sets.
 }
 
 // Supported set sizes this is used to find the optimal
 // single set size.
-pub(crate) static setSizes: [u64; 15] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+pub(crate) static SET_SIZES: [u64; 15] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
 
 // getDivisibleSize - returns a greatest common divisor of
 // all the ellipses sizes.
-pub fn getDivisibleSize(totalSizes: &[u64]) -> u64 {
+pub fn get_divisible_size(total_sizes: &[u64]) -> u64 {
     let gcd = |mut x: u64, mut y: u64| -> u64 {
         while y != 0 {
             let t = x % y;
@@ -40,184 +40,184 @@ pub fn getDivisibleSize(totalSizes: &[u64]) -> u64 {
         }
         x
     };
-    let mut result = totalSizes[0];
-    for i in 1..totalSizes.len() {
-        result = gcd(result, totalSizes[i]);
+    let mut result = total_sizes[0];
+    for i in 1..total_sizes.len() {
+        result = gcd(result, total_sizes[i]);
     }
     result
 }
 
 // isValidSetSize - checks whether given count is a valid set size for erasure coding.
-pub fn isValidSetSize(count: u64) -> bool {
-    count >= setSizes[0] && count <= setSizes[setSizes.len() - 1]
+pub fn is_valid_set_size(count: u64) -> bool {
+    count >= SET_SIZES[0] && count <= SET_SIZES[SET_SIZES.len() - 1]
 }
 
-pub(crate) fn commonSetDriveCount(divisibleSize: u64, setCounts: &[u64]) -> u64 {
-    let mut setSize: u64 = 0;
+pub(crate) fn common_set_drive_count(divisible_size: u64, set_counts: &[u64]) -> u64 {
+    let mut set_size: u64 = 0;
     // prefers setCounts to be sorted for optimal behavior.
-    if divisibleSize < setCounts[setCounts.len() - 1] {
-        return divisibleSize;
+    if divisible_size < set_counts[set_counts.len() - 1] {
+        return divisible_size;
     }
 
     // Figure out largest value of total_drives_in_erasure_set which results
     // in least number of total_drives/total_drives_erasure_set ratio.
-    let mut prevD = divisibleSize / setCounts[0];
-    for cnt in setCounts.iter().copied() {
-        if divisibleSize.is_multiple_of(cnt) {
-            let d = divisibleSize / cnt;
-            if d <= prevD {
-                prevD = d;
-                setSize = cnt;
+    let mut prev_d = divisible_size / set_counts[0];
+    for cnt in set_counts.iter().copied() {
+        if divisible_size.is_multiple_of(cnt) {
+            let d = divisible_size / cnt;
+            if d <= prev_d {
+                prev_d = d;
+                set_size = cnt;
             }
         }
     }
-    setSize
+    set_size
 }
 
 // isSymmetricSeqLen - whether a pattern of seqLen entries is spread evenly by sets of size ss.
-fn isSymmetricSeqLen(ss: u64, seqLen: u64) -> bool {
-    if seqLen > ss {
-        seqLen.is_multiple_of(ss)
+fn is_symmetric_seq_len(ss: u64, seq_len: u64) -> bool {
+    if seq_len > ss {
+        seq_len.is_multiple_of(ss)
     } else {
-        ss % seqLen == 0
+        ss % seq_len == 0
     }
 }
 
 // possibleSetCountsWithSymmetry returns symmetrical setCounts based on the
 // input argument patterns, the symmetry calculation is to ensure that
 // we also use uniform number of drives common across all ellipses patterns.
-pub(crate) fn possibleSetCountsWithSymmetry(setCounts: &[u64], argPatterns: &[ellipses::ArgPattern]) -> Vec<u64> {
-    let mut newSetCounts: HashSet<u64> = HashSet::new();
-    for ss in setCounts.iter().copied() {
+pub(crate) fn possible_set_counts_with_symmetry(set_counts: &[u64], arg_patterns: &[ellipses::ArgPattern]) -> Vec<u64> {
+    let mut new_set_counts: HashSet<u64> = HashSet::new();
+    for ss in set_counts.iter().copied() {
         // The symmetry of the last pattern of the last argument decides.
-        let symmetry = argPatterns
+        let symmetry = arg_patterns
             .iter()
-            .flat_map(|argPattern| argPattern.iter())
-            .fold(false, |_, p| isSymmetricSeqLen(ss, p.Seq.len() as u64));
+            .flat_map(|arg_pattern| arg_pattern.iter())
+            .fold(false, |_, p| is_symmetric_seq_len(ss, p.seq.len() as u64));
         // With no arg patterns, it is expected that user knows
         // the right symmetry, so either ellipses patterns are
         // provided (recommended) or no ellipses patterns.
-        if symmetry || argPatterns.is_empty() {
-            newSetCounts.insert(ss);
+        if symmetry || arg_patterns.is_empty() {
+            new_set_counts.insert(ss);
         }
     }
 
-    let mut setCounts: Vec<u64> = newSetCounts.into_iter().collect();
+    let mut set_counts: Vec<u64> = new_set_counts.into_iter().collect();
 
     // Not necessarily needed but it ensures to the readers
     // eyes that we prefer a sorted setCount slice for the
     // subsequent function to figure out the right common
     // divisor, it avoids loops.
-    setCounts.sort();
+    set_counts.sort();
 
-    setCounts
+    set_counts
 }
 
 // invalidNumberOfEndpoints - the config error for an endpoints count which cannot form erasure sets.
-fn invalidNumberOfEndpoints(msg: &str) -> Error {
-    config::ErrInvalidNumberOfErasureEndpoints(None).Msg(msg).into()
+fn invalid_number_of_endpoints(msg: &str) -> Error {
+    config::err_invalid_number_of_erasure_endpoints(None).msg(msg).into()
 }
 
 // notDivisibleBySetSizes - the error for a drive count without any supported erasure set size.
-fn notDivisibleBySetSizes(args: &[String], commonSize: u64) -> Error {
-    invalidNumberOfEndpoints(&format!(
+fn not_divisible_by_set_sizes(args: &[String], common_size: u64) -> Error {
+    invalid_number_of_endpoints(&format!(
         "Incorrect number of endpoints provided {}, number of drives {} is not divisible by any supported \
          erasure set sizes {}",
-        fmtSliceS(args),
-        commonSize,
-        fmtSliceD(&setSizes)
+        fmt_slice_s(args),
+        common_size,
+        fmt_slice_d(&SET_SIZES)
     ))
 }
 
 // possibleSetCounts - the supported set sizes which divide setSize.
-fn possibleSetCounts(setSize: u64) -> Vec<u64> {
-    setSizes.iter().copied().filter(|&s| setSize.is_multiple_of(s)).collect()
+fn possible_set_counts(set_size: u64) -> Vec<u64> {
+    SET_SIZES.iter().copied().filter(|&s| set_size.is_multiple_of(s)).collect()
 }
 
 // customSetSize - custom set drive count allows to override automatic distribution.
 // only meant if you want to further optimize drive distribution.
-fn customSetSize(commonSize: u64, setCounts: &[u64], setDriveCount: u64) -> Result<u64> {
-    if !setCounts.contains(&setDriveCount) {
+fn custom_set_size(common_size: u64, set_counts: &[u64], set_drive_count: u64) -> Result<u64> {
+    if !set_counts.contains(&set_drive_count) {
         let msg = format!(
             "Invalid set drive count. Acceptable values for {} number drives are {}",
-            commonSize,
-            fmtSliceD(setCounts)
+            common_size,
+            fmt_slice_d(set_counts)
         );
-        return Err(config::ErrInvalidErasureSetSize(None).Msg(&msg).into());
+        return Err(config::err_invalid_erasure_set_size(None).msg(&msg).into());
     }
 
     // No automatic symmetry calculation expected, user is on their own
-    Ok(setDriveCount)
+    Ok(set_drive_count)
 }
 
 // symmetricSetSize - the automatic set size out of the set counts with symmetry accounted for.
-fn symmetricSetSize(
+fn symmetric_set_size(
     args: &[String],
-    commonSize: u64,
-    setCounts: &[u64],
-    argPatterns: &[ellipses::ArgPattern],
+    common_size: u64,
+    set_counts: &[u64],
+    arg_patterns: &[ellipses::ArgPattern],
 ) -> Result<u64> {
     // Returns possible set counts with symmetry.
-    let setCounts = possibleSetCountsWithSymmetry(setCounts, argPatterns);
+    let set_counts = possible_set_counts_with_symmetry(set_counts, arg_patterns);
 
-    if setCounts.len() == 0 {
-        return Err(invalidNumberOfEndpoints(&format!(
+    if set_counts.len() == 0 {
+        return Err(invalid_number_of_endpoints(&format!(
             "No symmetric distribution detected with input endpoints provided {}, drives {} cannot be spread \
              symmetrically by any supported erasure set sizes {}",
-            fmtSliceS(args),
-            commonSize,
-            fmtSliceD(&setSizes)
+            fmt_slice_s(args),
+            common_size,
+            fmt_slice_d(&SET_SIZES)
         )));
     }
 
     // Final set size with all the symmetry accounted for.
-    Ok(commonSetDriveCount(commonSize, &setCounts))
+    Ok(common_set_drive_count(common_size, &set_counts))
 }
 
 // getSetIndexes returns list of indexes which provides the set size
 // on each index, this function also determines the final set size
 // The final set size has the affinity towards choosing smaller
 // indexes (total sets)
-pub(crate) fn getSetIndexes(args: &[String], totalSizes: &[u64], setDriveCount: u64, argPatterns: &[ellipses::ArgPattern]) -> Result<Vec<Vec<u64>>> {
-    if totalSizes.len() == 0 || args.len() == 0 {
+pub(crate) fn get_set_indexes(args: &[String], total_sizes: &[u64], set_drive_count: u64, arg_patterns: &[ellipses::ArgPattern]) -> Result<Vec<Vec<u64>>> {
+    if total_sizes.len() == 0 || args.len() == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     // Check if totalSize has minimum range upto setSize
-    if totalSizes.iter().any(|&totalSize| totalSize < setSizes[0] || totalSize < setDriveCount) {
-        let msg = format!("Incorrect number of endpoints provided {}", fmtSliceS(args));
-        return Err(invalidNumberOfEndpoints(&msg));
+    if total_sizes.iter().any(|&total_size| total_size < SET_SIZES[0] || total_size < set_drive_count) {
+        let msg = format!("Incorrect number of endpoints provided {}", fmt_slice_s(args));
+        return Err(invalid_number_of_endpoints(&msg));
     }
 
-    let commonSize = getDivisibleSize(totalSizes);
-    let setCounts = possibleSetCounts(commonSize);
-    if setCounts.len() == 0 {
-        return Err(notDivisibleBySetSizes(args, commonSize));
+    let common_size = get_divisible_size(total_sizes);
+    let set_counts = possible_set_counts(common_size);
+    if set_counts.len() == 0 {
+        return Err(not_divisible_by_set_sizes(args, common_size));
     }
 
-    let setSize: u64 = if setDriveCount > 0 {
-        customSetSize(commonSize, &setCounts, setDriveCount)?
+    let set_size: u64 = if set_drive_count > 0 {
+        custom_set_size(common_size, &set_counts, set_drive_count)?
     } else {
-        symmetricSetSize(args, commonSize, &setCounts, argPatterns)?
+        symmetric_set_size(args, common_size, &set_counts, arg_patterns)?
     };
 
     // Check whether setSize is with the supported range.
-    if !isValidSetSize(setSize) {
-        return Err(notDivisibleBySetSizes(args, commonSize));
+    if !is_valid_set_size(set_size) {
+        return Err(not_divisible_by_set_sizes(args, common_size));
     }
 
-    Ok(totalSizes.iter().map(|&totalSize| vec![setSize; (totalSize / setSize) as usize]).collect())
+    Ok(total_sizes.iter().map(|&total_size| vec![set_size; (total_size / set_size) as usize]).collect())
 }
 
-impl endpointSet {
+impl EndpointSet {
     // Returns all the expanded endpoints, each argument is expanded separately.
-    pub fn getEndpoints(&mut self) -> Vec<String> {
+    pub fn get_endpoints(&mut self) -> Vec<String> {
         let mut endpoints: Vec<String> = Vec::new();
         if self.endpoints.len() != 0 {
             return self.endpoints.clone();
         }
-        for argPattern in self.argPatterns.iter() {
-            for lbls in argPattern.Expand() {
+        for arg_pattern in self.arg_patterns.iter() {
+            for lbls in arg_pattern.expand() {
                 endpoints.push(lbls.join(""));
             }
         }
@@ -228,16 +228,16 @@ impl endpointSet {
     // Get returns the sets representation of the endpoints
     // this function also intelligently decides on what will
     // be the right set size etc.
-    pub fn Get(&self) -> Vec<Vec<String>> {
+    pub fn get_value(&self) -> Vec<Vec<String>> {
         // Go: value receiver, so getEndpoints() caches into a copy only.
         let mut s = self.clone();
         let mut sets: Vec<Vec<String>> = Vec::new();
         let mut k: u64 = 0;
-        let endpoints = s.getEndpoints();
-        for i in 0..s.setIndexes.len() {
-            for j in 0..s.setIndexes[i].len() {
-                sets.push(endpoints[k as usize..(s.setIndexes[i][j] + k) as usize].to_vec());
-                k = s.setIndexes[i][j] + k;
+        let endpoints = s.get_endpoints();
+        for i in 0..s.set_indexes.len() {
+            for j in 0..s.set_indexes[i].len() {
+                sets.push(endpoints[k as usize..(s.set_indexes[i][j] + k) as usize].to_vec());
+                k = s.set_indexes[i][j] + k;
             }
         }
 
@@ -246,42 +246,42 @@ impl endpointSet {
 }
 
 // Return the total size for each argument patterns.
-pub(crate) fn getTotalSizes(argPatterns: &[ellipses::ArgPattern]) -> Vec<u64> {
-    let mut totalSizes: Vec<u64> = Vec::new();
-    for argPattern in argPatterns.iter() {
-        let mut totalSize: u64 = 1;
-        for p in argPattern.iter() {
-            totalSize *= p.Seq.len() as u64;
+pub(crate) fn get_total_sizes(arg_patterns: &[ellipses::ArgPattern]) -> Vec<u64> {
+    let mut total_sizes: Vec<u64> = Vec::new();
+    for arg_pattern in arg_patterns.iter() {
+        let mut total_size: u64 = 1;
+        for p in arg_pattern.iter() {
+            total_size *= p.seq.len() as u64;
         }
-        totalSizes.push(totalSize);
+        total_sizes.push(total_size);
     }
-    totalSizes
+    total_sizes
 }
 
 // Parses all arguments and returns an endpointSet which is a collection
 // of endpoints following the ellipses pattern, this is what is used
 // by the object layer for initializing itself.
-pub(crate) fn parseEndpointSet(setDriveCount: u64, args: &[String]) -> Result<endpointSet> {
-    let mut ep = endpointSet::default();
-    let mut argPatterns: Vec<ellipses::ArgPattern> = Vec::with_capacity(args.len());
+pub(crate) fn parse_endpoint_set(set_drive_count: u64, args: &[String]) -> Result<EndpointSet> {
+    let mut ep = EndpointSet::default();
+    let mut arg_patterns: Vec<ellipses::ArgPattern> = Vec::with_capacity(args.len());
     for arg in args.iter() {
-        let patterns = match ellipses::FindEllipsesPatterns(arg) {
+        let patterns = match ellipses::find_ellipses_patterns(arg) {
             Ok(p) => p,
             Err(perr) => {
-                return Err(config::ErrInvalidErasureEndpoints(None).Msg(&perr.to_string()).into());
+                return Err(config::err_invalid_erasure_endpoints(None).msg(&perr.to_string()).into());
             }
         };
-        argPatterns.push(patterns);
+        arg_patterns.push(patterns);
     }
 
-    ep.setIndexes = match getSetIndexes(args, &getTotalSizes(&argPatterns), setDriveCount, &argPatterns) {
+    ep.set_indexes = match get_set_indexes(args, &get_total_sizes(&arg_patterns), set_drive_count, &arg_patterns) {
         Ok(v) => v,
         Err(err) => {
-            return Err(config::ErrInvalidErasureEndpoints(None).Msg(&err.to_string()).into());
+            return Err(config::err_invalid_erasure_endpoints(None).msg(&err.to_string()).into());
         }
     };
 
-    ep.argPatterns = argPatterns;
+    ep.arg_patterns = arg_patterns;
 
     Ok(ep)
 }
@@ -291,78 +291,78 @@ pub(crate) fn parseEndpointSet(setDriveCount: u64, args: &[String]) -> Result<en
 // specific set size.
 // For example: {1...64} is divided into 4 sets each of size 16.
 // This applies to even distributed setup syntax as well.
-pub(crate) fn GetAllSets(setDriveCount: u64, args: &[String]) -> Result<Vec<Vec<String>>> {
-    let argRefs: Vec<&str> = args.iter().map(std::string::String::as_str).collect();
-    let setArgs: Vec<Vec<String>> = if !ellipses::HasEllipses(&argRefs) {
+pub(crate) fn get_all_sets(set_drive_count: u64, args: &[String]) -> Result<Vec<Vec<String>>> {
+    let arg_refs: Vec<&str> = args.iter().map(std::string::String::as_str).collect();
+    let set_args: Vec<Vec<String>> = if !ellipses::has_ellipses(&arg_refs) {
         // Check if we have more one args.
-        let setIndexes: Vec<Vec<u64>> = if args.len() > 1 {
-            getSetIndexes(args, &[args.len() as u64], setDriveCount, &[])?
+        let set_indexes: Vec<Vec<u64>> = if args.len() > 1 {
+            get_set_indexes(args, &[args.len() as u64], set_drive_count, &[])?
         } else {
             // We are in FS setup, proceed forward.
             vec![vec![args.len() as u64]]
         };
-        let s = endpointSet {
+        let s = EndpointSet {
             endpoints: args.to_vec(),
-            setIndexes: setIndexes,
+            set_indexes: set_indexes,
             ..Default::default()
         };
-        s.Get()
+        s.get_value()
     } else {
-        let s = parseEndpointSet(setDriveCount, args)?;
-        s.Get()
+        let s = parse_endpoint_set(set_drive_count, args)?;
+        s.get_value()
     };
 
-    let mut uniqueArgs = set::NewStringSet();
-    for sargs in setArgs.iter() {
+    let mut unique_args = set::new_string_set();
+    for sargs in set_args.iter() {
         for arg in sargs.iter() {
-            if uniqueArgs.Contains(arg) {
-                return Err(config::ErrInvalidErasureEndpoints(None)
-                    .Msgf(format!("Input args ({}) has duplicate ellipses", fmtSliceS(args)))
+            if unique_args.includes(arg) {
+                return Err(config::err_invalid_erasure_endpoints(None)
+                    .msgf(format!("Input args ({}) has duplicate ellipses", fmt_slice_s(args)))
                     .into());
             }
-            uniqueArgs.Add(arg);
+            unique_args.add_entry(arg);
         }
     }
 
-    Ok(setArgs)
+    Ok(set_args)
 }
 
 // Override set drive count for manual distribution.
-pub const EnvErasureSetDriveCount: &str = "S3LITE_ERASURE_SET_DRIVE_COUNT";
+pub const ENV_ERASURE_SET_DRIVE_COUNT: &str = "S3LITE_ERASURE_SET_DRIVE_COUNT";
 
 #[derive(Debug, Clone, Default)]
-pub struct node {
-    pub nodeName: String,
+pub struct EllipsesNode {
+    pub node_name: String,
     pub disks: Vec<String>,
 }
 
-pub(crate) type endpointsList = Vec<node>;
+pub(crate) type EndpointsList = Vec<EllipsesNode>;
 
-pub trait endpointsListExt {
+pub trait EndpointsListExt {
     fn add(&mut self, arg: &str) -> Result<()>;
 }
 
-impl endpointsListExt for endpointsList {
+impl EndpointsListExt for EndpointsList {
     fn add(&mut self, arg: &str) -> Result<()> {
-        let u = url::Parse(arg)?;
+        let u = url::parse_text(arg)?;
         let mut found = false;
         let list = self;
         for i in 0..list.len() {
-            if list[i].nodeName == u.Host {
-                list[i].disks.push(u.String());
+            if list[i].node_name == u.host {
+                list[i].disks.push(u.string());
                 found = true;
                 break;
             }
         }
         if !found {
-            list.push(node { nodeName: u.Host.clone(), disks: vec![u.String()] });
+            list.push(EllipsesNode { node_name: u.host.clone(), disks: vec![u.string()] });
         }
         Ok(())
     }
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct poolArgs {
+pub struct PoolArgs {
     pub args: Vec<String>,
-    pub setDriveCount: u64,
+    pub set_drive_count: u64,
 }

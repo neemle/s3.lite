@@ -5,23 +5,23 @@ use std::sync::Arc;
 use std::time::Duration;
 
 fn short_unlock() -> Timeouts {
-    Timeouts { UnlockCall: Duration::from_secs(2), ..DefaultTimeouts }
+    Timeouts { unlock_call: Duration::from_secs(2), ..DEFAULT_TIMEOUTS }
 }
 
 async fn acquire(dm: &DRWMutex, read: bool) {
     let ok = if read {
-        dm.GetRLock(token(), None, "u", "s", within(300)).await
+        dm.get_r_lock(token(), None, "u", "s", within(300)).await
     } else {
-        dm.GetLock(token(), None, "u", "s", within(300)).await
+        dm.get_lock(token(), None, "u", "s", within(300)).await
     };
     assert!(ok);
 }
 
 fn release(dm: &DRWMutex, read: bool) {
     if read {
-        dm.RUnlock(token());
+        dm.r_unlock(token());
     } else {
-        dm.Unlock(token());
+        dm.unlock_exclusive(token());
     }
 }
 
@@ -82,7 +82,7 @@ async fn unlock_with_a_minority_of_failures_is_complete_at_once() {
     let dm = mutex(&dsync_of(&ls), &["r"]);
     acquire(&dm, false).await;
     ls[2].fail("Unlock");
-    dm.Unlock(token());
+    dm.unlock_exclusive(token());
     advance(3).await;
     assert_eq!(ls[0].holders("r") + ls[1].holders("r"), 0);
     assert_eq!(ls[0].calls("Unlock"), 1, "one failure is within the tolerance: no retry");
@@ -96,7 +96,7 @@ async fn a_mutex_can_be_locked_again_after_unlock() {
     for round in 0..3 {
         acquire(&dm, false).await;
         assert_eq!(ls[0].holders("r"), 1, "round {round}");
-        dm.Unlock(token());
+        dm.unlock_exclusive(token());
         settle().await;
         assert_eq!(ls[0].holders("r"), 0, "round {round}");
     }

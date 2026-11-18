@@ -12,7 +12,7 @@ use crate::pkg::env;
 
 // EnvIdentityTLSEnabled is an environment variable that controls whether the X.509
 // TLS STS API is enabled. By default, if not set, it is enabled.
-pub const EnvIdentityTLSEnabled: &str = "S3LITE_IDENTITY_TLS_ENABLE";
+pub const ENV_IDENTITY_TLS_ENABLED: &str = "S3LITE_IDENTITY_TLS_ENABLE";
 
 // EnvIdentityTLSSkipVerify is an environment variable that controls whether
 // s3.lite verifies the client certificate present by the client
@@ -23,31 +23,31 @@ pub const EnvIdentityTLSEnabled: &str = "S3LITE_IDENTITY_TLS_ENABLE";
 // when debugging or testing a setup since it allows arbitrary
 // clients to obtain temp. credentials with arbitrary policy
 // permissions - including admin permissions.
-pub const EnvIdentityTLSSkipVerify: &str = "S3LITE_IDENTITY_TLS_SKIP_VERIFY";
+pub const ENV_IDENTITY_TLS_SKIP_VERIFY: &str = "S3LITE_IDENTITY_TLS_SKIP_VERIFY";
 
 // Config contains the STS TLS configuration for generating temp.
 // credentials and mapping client certificates to S3 policies.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     #[serde(rename = "enabled")]
-    pub Enabled: bool,
+    pub enabled: bool,
 
     // InsecureSkipVerify, if set to true, disables the client
     // certificate verification. It should only be set for
     // debugging or testing purposes.
     #[serde(rename = "skip_verify")]
-    pub InsecureSkipVerify: bool,
+    pub insecure_skip_verify: bool,
 }
 
-pub(crate) const defaultExpiry: Duration = Duration::from_secs(3600);
-pub(crate) const minExpiry: Duration = Duration::from_secs(15 * 60);
-pub(crate) const maxExpiry: Duration = Duration::from_secs(365 * 24 * 3600);
+pub(crate) const DEFAULT_EXPIRY: Duration = Duration::from_secs(3600);
+pub(crate) const MIN_EXPIRY: Duration = Duration::from_secs(15 * 60);
+pub(crate) const MAX_EXPIRY: Duration = Duration::from_secs(365 * 24 * 3600);
 
 impl Config {
     // GetExpiryDuration - return parsed expiry duration.
-    pub fn GetExpiryDuration(&self, dsecs: &str) -> Result<Duration> {
+    pub fn get_expiry_duration(&self, dsecs: &str) -> Result<Duration> {
         if dsecs == "" {
-            return Ok(defaultExpiry);
+            return Ok(DEFAULT_EXPIRY);
         }
 
         let d: i64 = match dsecs.parse() {
@@ -61,7 +61,7 @@ impl Config {
         }
         let dur = Duration::from_secs(d as u64);
 
-        if dur < minExpiry || dur > maxExpiry {
+        if dur < MIN_EXPIRY || dur > MAX_EXPIRY {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidTokenExpiry));
         }
         Ok(dur)
@@ -70,37 +70,37 @@ impl Config {
 
 // Lookup returns a new Config by merging the given K/V config
 // system with environment variables.
-pub fn Lookup(kvs: &KVS) -> Result<Config> {
-    config::CheckValidKeys(config::IdentityTLSSubSys, kvs, &DefaultKVS, &[])?;
+pub fn lookup(kvs: &KVS) -> Result<Config> {
+    config::check_valid_keys(config::IDENTITY_TLS_SUB_SYS, kvs, &DEFAULT_KVS, &[])?;
     let mut cfg = Config::default();
-    let v = env::Get(EnvIdentityTLSEnabled, "");
+    let v = env::get_value(ENV_IDENTITY_TLS_ENABLED, "");
     if v == "" {
         return Ok(cfg);
     }
-    cfg.Enabled = config::ParseBool(&v)?;
-    cfg.InsecureSkipVerify = config::ParseBool(&env::Get(EnvIdentityTLSSkipVerify, &kvs.Get(skipVerify)))?;
+    cfg.enabled = config::parse_bool(&v)?;
+    cfg.insecure_skip_verify = config::parse_bool(&env::get_value(ENV_IDENTITY_TLS_SKIP_VERIFY, &kvs.get_value(SKIP_VERIFY)))?;
     Ok(cfg)
 }
 
-pub const skipVerify: &str = "skip_verify";
+pub const SKIP_VERIFY: &str = "skip_verify";
 
 // DefaultKVS is the default K/V config system for
 // the STS TLS API.
-pub static DefaultKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![KV {
-        Key: skipVerify.to_string(),
-        Value: "off".to_string(),
+        key: SKIP_VERIFY.to_string(),
+        value: "off".to_string(),
         ..Default::default()
     }])
 });
 
 // Help is the help and description for the STS API K/V configuration.
-pub static Help: LazyLock<HelpKVS> = LazyLock::new(|| {
+pub static HELP: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![HelpKV {
-        Key: skipVerify.to_string(),
-        Description: r#"trust client certificates without verification (default: 'off')"#.to_string(),
-        Optional: true,
-        Type: "on|off".to_string(),
+        key: SKIP_VERIFY.to_string(),
+        description: r#"trust client certificates without verification (default: 'off')"#.to_string(),
+        optional: true,
+        type_: "on|off".to_string(),
         ..Default::default()
     }])
 });

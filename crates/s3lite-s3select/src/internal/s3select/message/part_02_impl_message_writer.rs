@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::ResponseSink;
 use super::*;
 
-impl messageWriter {
+impl MessageWriter {
     pub fn write(&self, data: &[u8]) -> bool {
         let mut w = self.writer.lock();
         if w.write_all(data).is_err() {
@@ -22,15 +22,15 @@ impl messageWriter {
     }
 
     pub async fn start(self: Arc<Self>) {
-        let mut payloadRx = self.payloadChRx.lock().take().expect("messageWriter.start called twice");
-        let mut errRx = self.errChRx.lock().take().expect("messageWriter.start called twice");
+        let mut payload_rx = self.payload_ch_rx.lock().take().expect("messageWriter.start called twice");
+        let mut err_rx = self.err_ch_rx.lock().take().expect("messageWriter.start called twice");
 
-        let mut keepAliveTicker = interval_at(Instant::now() + Duration::from_secs(1), Duration::from_secs(1));
-        let mut progressTicker = self
-            .getProgressFunc
+        let mut keep_alive_ticker = interval_at(Instant::now() + Duration::from_secs(1), Duration::from_secs(1));
+        let mut progress_ticker = self
+            .get_progress_func
             .is_some()
             .then(|| interval_at(Instant::now() + Duration::from_mins(1), Duration::from_mins(1)));
-        let mut recordStagingTicker = interval_at(Instant::now() + Duration::from_millis(500), Duration::from_millis(500));
+        let mut record_staging_ticker = interval_at(Instant::now() + Duration::from_millis(500), Duration::from_millis(500));
 
         // Exit conditions:
         //
@@ -44,118 +44,118 @@ impl messageWriter {
         // 3. If caller is done, it waits for this go-routine to exit
         // in Finish()
 
-        let mut quitFlag = false;
-        while !quitFlag {
-            quitFlag = tokio::select! {
-                data = errRx.recv() => {
-                    self.writeErrorMessage(data, &mut payloadRx);
+        let mut quit_flag = false;
+        while !quit_flag {
+            quit_flag = tokio::select! {
+                data = err_rx.recv() => {
+                    self.write_error_message(data, &mut payload_rx);
                     true
                 }
-                payload = payloadRx.recv() => self.handlePayload(payload),
-                _ = recordStagingTicker.tick() => !self.flushRecords(),
-                _ = keepAliveTicker.tick() => !self.write(continuationMessage),
-                _ = nextProgressTick(&mut progressTicker) => !self.writeProgress(),
+                payload = payload_rx.recv() => self.handle_payload(payload),
+                _ = record_staging_ticker.tick() => !self.flush_records(),
+                _ = keep_alive_ticker.tick() => !self.write(CONTINUATION_MESSAGE),
+                _ = next_progress_tick(&mut progress_ticker) => !self.write_progress(),
             };
         }
-        self.doneCh.cancel();
+        self.done_ch.cancel();
 
-        drop(recordStagingTicker);
-        drop(keepAliveTicker);
-        drop(progressTicker);
+        drop(record_staging_ticker);
+        drop(keep_alive_ticker);
+        drop(progress_ticker);
 
         // Whatever drain the payloadCh to prevent from memory leaking.
-        while let Ok(payload) = payloadRx.try_recv() {
-            bufPool.Put(payload);
+        while let Ok(payload) = payload_rx.try_recv() {
+            BUF_POOL.put(payload);
         }
     }
 
     // The caller's error message (if it did send one) goes out after the records produced before it.
-    fn writeErrorMessage(&self, data: Option<Vec<u8>>, payloadRx: &mut mpsc::Receiver<BytesBuffer>) {
+    fn write_error_message(&self, data: Option<Vec<u8>>, payload_rx: &mut mpsc::Receiver<BytesBuffer>) {
         let Some(data) = data else { return };
         // A record accepted by SendRecord may still be queued when the
         // error arrives, because select picks between the two channels
         // at random. Stage it first so every record produced before the
         // error precedes the error message instead of being dropped.
-        while let Ok(p) = payloadRx.try_recv() {
-            if !self.stageRecord(p) {
+        while let Ok(p) = payload_rx.try_recv() {
+            if !self.stage_record(p) {
                 break;
             }
         }
-        if self.flushRecords() {
+        if self.flush_records() {
             self.write(&data);
         }
     }
 
     // A record from the caller, or (None) the caller's signal that it finished with success;
     // reports whether the writer must quit.
-    fn handlePayload(&self, payload: Option<BytesBuffer>) -> bool {
+    fn handle_payload(&self, payload: Option<BytesBuffer>) -> bool {
         match payload {
             // payloadCh is closed by caller to
             // indicate finish with success
             None => {
-                self.writeStatsAndEnd();
+                self.write_stats_and_end();
                 true
             }
-            Some(payload) => !self.stageRecord(payload),
+            Some(payload) => !self.stage_record(payload),
         }
     }
 
     // flushes the staged records, then writes the Stats message and the End message
-    fn writeStatsAndEnd(&self) {
-        if !self.flushRecords() {
+    fn write_stats_and_end(&self) {
+        if !self.flush_records() {
             return;
         }
-        let bytesReturned = self.bytesReturned.load(Ordering::SeqCst);
-        let stats = newStatsMessage(
-            self.finBytesScanned.load(Ordering::SeqCst),
-            self.finBytesProcessed.load(Ordering::SeqCst),
-            bytesReturned,
+        let bytes_returned = self.bytes_returned.load(Ordering::SeqCst);
+        let stats = new_stats_message(
+            self.fin_bytes_scanned.load(Ordering::SeqCst),
+            self.fin_bytes_processed.load(Ordering::SeqCst),
+            bytes_returned,
         );
         if self.write(&stats) {
-            self.write(endMessage);
+            self.write(END_MESSAGE);
         }
     }
 
     // writes a Progress message; false when the write failed
-    fn writeProgress(&self) -> bool {
-        let (bytesScanned, bytesProcessed) = (self.getProgressFunc.as_ref().unwrap())();
-        let bytesReturned = self.bytesReturned.load(Ordering::SeqCst);
-        self.write(&newProgressMessage(bytesScanned, bytesProcessed, bytesReturned))
+    fn write_progress(&self) -> bool {
+        let (bytes_scanned, bytes_processed) = (self.get_progress_func.as_ref().unwrap())();
+        let bytes_returned = self.bytes_returned.load(Ordering::SeqCst);
+        self.write(&new_progress_message(bytes_scanned, bytes_processed, bytes_returned))
     }
 
     /// stageRecord copies a record into the payload buffer, flushing whenever
     /// the buffer fills, and returns the buffer to the pool. It reports false when
     /// a flush failed.
-    pub(crate) fn stageRecord(&self, payload: BytesBuffer) -> bool {
+    pub(crate) fn stage_record(&self, payload: BytesBuffer) -> bool {
         let mut payload = payload;
         let mut ret = true;
-        while payload.Len() > 0 {
-            let copiedLen = {
-                let mut pb = self.payloadBuffer.lock();
-                let idx = self.payloadBufferIndex.load(Ordering::SeqCst);
-                let src = payload.Bytes();
+        while payload.length() > 0 {
+            let copied_len = {
+                let mut pb = self.payload_buffer.lock();
+                let idx = self.payload_buffer_index.load(Ordering::SeqCst);
+                let src = payload.bytes();
                 let n = std::cmp::min(pb.len() - idx, src.len());
                 pb[idx..idx + n].copy_from_slice(&src[..n]);
                 n
             };
-            self.payloadBufferIndex.fetch_add(copiedLen, Ordering::SeqCst);
-            payload.Next(copiedLen);
+            self.payload_buffer_index.fetch_add(copied_len, Ordering::SeqCst);
+            payload.next(copied_len);
 
             // If buffer is filled, flush it now!
-            if *bufLength - self.payloadBufferIndex.load(Ordering::SeqCst) == 0
-                && !self.flushRecords() {
+            if *BUF_LENGTH - self.payload_buffer_index.load(Ordering::SeqCst) == 0
+                && !self.flush_records() {
                     ret = false;
                     break;
                 }
         }
         // defer bufPool.Put(payload)
-        bufPool.Put(payload);
+        BUF_POOL.put(payload);
         ret
     }
 
     /// Sends a single whole record.
-    pub(crate) async fn SendRecord(&self, payload: BytesBuffer) -> Result<()> {
-        let tx = self.payloadCh.lock().clone();
+    pub(crate) async fn send_record(&self, payload: BytesBuffer) -> Result<()> {
+        let tx = self.payload_ch.lock().clone();
         let Some(tx) = tx else { return Err(anyhow!("messageWriter is done")) };
         tokio::select! {
             r = tx.send(payload) => {
@@ -164,25 +164,25 @@ impl messageWriter {
                     Err(_) => Err(anyhow!("messageWriter is done")),
                 }
             }
-            _ = self.doneCh.cancelled() => {
+            _ = self.done_ch.cancelled() => {
                 Err(anyhow!("messageWriter is done"))
             }
         }
     }
 
-    pub(crate) fn flushRecords(&self) -> bool {
-        let idx = self.payloadBufferIndex.load(Ordering::SeqCst);
+    pub(crate) fn flush_records(&self) -> bool {
+        let idx = self.payload_buffer_index.load(Ordering::SeqCst);
         if idx == 0 {
             return true;
         }
         let msg = {
-            let pb = self.payloadBuffer.lock();
-            newRecordsMessage(&pb[0..idx])
+            let pb = self.payload_buffer.lock();
+            new_records_message(&pb[0..idx])
         };
         let result = self.write(&msg);
         if result {
-            self.bytesReturned.fetch_add(idx as i64, Ordering::SeqCst);
-            self.payloadBufferIndex.store(0, Ordering::SeqCst);
+            self.bytes_returned.fetch_add(idx as i64, Ordering::SeqCst);
+            self.payload_buffer_index.store(0, Ordering::SeqCst);
         }
         result
     }
@@ -190,28 +190,28 @@ impl messageWriter {
     /// Finish is the last call to the message writer - it sends any
     /// remaining record payload, then sends statistics and finally the end
     /// message.
-    pub async fn Finish(&self, bytesScanned: i64, bytesProcessed: i64) -> Result<()> {
-        if self.doneCh.is_cancelled() {
+    pub async fn finish(&self, bytes_scanned: i64, bytes_processed: i64) -> Result<()> {
+        if self.done_ch.is_cancelled() {
             return Err(anyhow!("messageWriter is done"));
         }
-        self.finBytesScanned.store(bytesScanned, Ordering::SeqCst);
-        self.finBytesProcessed.store(bytesProcessed, Ordering::SeqCst);
+        self.fin_bytes_scanned.store(bytes_scanned, Ordering::SeqCst);
+        self.fin_bytes_processed.store(bytes_processed, Ordering::SeqCst);
         // close(writer.payloadCh)
-        self.payloadCh.lock().take();
+        self.payload_ch.lock().take();
         // Wait until the `start` go-routine is done.
-        self.doneCh.cancelled().await;
+        self.done_ch.cancelled().await;
         Ok(())
     }
 
-    pub(crate) async fn FinishWithError(&self, errorCode: &str, errorMessage: &str) -> Result<()> {
-        let msg = newErrorMessage(errorCode.as_bytes(), errorMessage.as_bytes());
+    pub(crate) async fn finish_with_error(&self, error_code: &str, error_message: &str) -> Result<()> {
+        let msg = new_error_message(error_code.as_bytes(), error_message.as_bytes());
         tokio::select! {
-            _ = self.doneCh.cancelled() => {
+            _ = self.done_ch.cancelled() => {
                 Err(anyhow!("messageWriter is done"))
             }
-            _r = self.errCh.send(msg) => {
+            _r = self.err_ch.send(msg) => {
                 // Wait until the `start` go-routine is done.
-                self.doneCh.cancelled().await;
+                self.done_ch.cancelled().await;
                 Ok(())
             }
         }
@@ -219,7 +219,7 @@ impl messageWriter {
 }
 
 // waits for the next tick of the progress ticker; never when there is none
-async fn nextProgressTick(ticker: &mut Option<tokio::time::Interval>) {
+async fn next_progress_tick(ticker: &mut Option<tokio::time::Interval>) {
     match ticker.as_mut() {
         Some(t) => {
             t.tick().await;
@@ -230,25 +230,25 @@ async fn nextProgressTick(ticker: &mut Option<tokio::time::Interval>) {
 
 /// newMessageWriter creates a message writer that writes to the HTTP
 /// response writer
-pub(crate) fn newMessageWriter(w: Arc<PMutex<ResponseSink>>, getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>) -> Arc<messageWriter> {
-    let (payloadTx, payloadRx) = mpsc::channel::<BytesBuffer>(1);
-    let (errTx, errRx) = mpsc::channel::<Vec<u8>>(1);
-    let writer = Arc::new(messageWriter {
+pub(crate) fn new_message_writer(w: Arc<PMutex<ResponseSink>>, get_progress_func: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>) -> Arc<MessageWriter> {
+    let (payload_tx, payload_rx) = mpsc::channel::<BytesBuffer>(1);
+    let (err_tx, err_rx) = mpsc::channel::<Vec<u8>>(1);
+    let writer = Arc::new(MessageWriter {
         writer: w,
-        getProgressFunc,
-        bytesReturned: AtomicI64::new(0),
+        get_progress_func,
+        bytes_returned: AtomicI64::new(0),
 
-        payloadBuffer: PMutex::new(vec![0u8; *bufLength]),
-        payloadBufferIndex: AtomicUsize::new(0),
-        payloadCh: PMutex::new(Some(payloadTx)),
-        payloadChRx: PMutex::new(Some(payloadRx)),
+        payload_buffer: PMutex::new(vec![0u8; *BUF_LENGTH]),
+        payload_buffer_index: AtomicUsize::new(0),
+        payload_ch: PMutex::new(Some(payload_tx)),
+        payload_ch_rx: PMutex::new(Some(payload_rx)),
 
-        finBytesScanned: AtomicI64::new(0),
-        finBytesProcessed: AtomicI64::new(0),
+        fin_bytes_scanned: AtomicI64::new(0),
+        fin_bytes_processed: AtomicI64::new(0),
 
-        errCh: errTx,
-        errChRx: PMutex::new(Some(errRx)),
-        doneCh: CancellationToken::new(),
+        err_ch: err_tx,
+        err_ch_rx: PMutex::new(Some(err_rx)),
+        done_ch: CancellationToken::new(),
     });
     // go writer.start()
     tokio::spawn(writer.clone().start());

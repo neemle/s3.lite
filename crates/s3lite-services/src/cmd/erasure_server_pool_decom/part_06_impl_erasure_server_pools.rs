@@ -5,73 +5,73 @@ use s3lite_ctx::Ctx;
 use crate::admin_types;
 use super::*;
 
-impl erasureServerPools {
-    pub(crate) async fn getDecommissionPoolSpaceInfo(&self, idx: i32) -> Result<poolSpaceInfo> {
+impl ErasureServerPools {
+    pub(crate) async fn get_decommission_pool_space_info(&self, idx: i32) -> Result<PoolSpaceInfo> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
-        if idx as usize + 1 > self.serverPools.len() {
+        if idx as usize + 1 > self.server_pools.len() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut info = self.serverPools[idx as usize].StorageInfo(&Ctx::background()).await;
-        info.Backend = self.BackendInfo();
+        let mut info = self.server_pools[idx as usize].storage_info(&Ctx::background()).await;
+        info.backend = self.backend_info();
 
-        let usableTotal = GetTotalUsableCapacity(&info.Disks, &info) as i64;
-        let usableFree = GetTotalUsableCapacityFree(&info.Disks, &info) as i64;
-        Ok(poolSpaceInfo {
-            Total: usableTotal,
-            Free: usableFree,
-            Used: usableTotal - usableFree,
+        let usable_total = get_total_usable_capacity(&info.disks, &info) as i64;
+        let usable_free = get_total_usable_capacity_free(&info.disks, &info) as i64;
+        Ok(PoolSpaceInfo {
+            total: usable_total,
+            free: usable_free,
+            used: usable_total - usable_free,
         })
     }
 
-    pub async fn Status(&self, _ctx: &Ctx, idx: i32) -> Result<PoolStatus> {
+    pub async fn status(&self, _ctx: &Ctx, idx: i32) -> Result<PoolStatus> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let pi = self.getDecommissionPoolSpaceInfo(idx).await?;
+        let pi = self.get_decommission_pool_space_info(idx).await?;
 
-        let _g = self.poolMetaMutex.read().await;
+        let _g = self.pool_meta_mutex.read().await;
 
-        let mut poolInfo = self.poolMeta.read().Pools[idx as usize].Clone();
-        if let Some(dec) = poolInfo.Decommission.as_mut() {
-            dec.TotalSize = pi.Total;
-            dec.CurrentSize = pi.Free;
+        let mut pool_info = self.pool_meta.read().pools[idx as usize].duplicate();
+        if let Some(dec) = pool_info.decommission.as_mut() {
+            dec.total_size = pi.total;
+            dec.current_size = pi.free;
         } else {
-            poolInfo.Decommission = Some(PoolDecommissionInfo {
-                TotalSize: pi.Total,
-                CurrentSize: pi.Free,
+            pool_info.decommission = Some(PoolDecommissionInfo {
+                total_size: pi.total,
+                current_size: pi.free,
                 ..Default::default()
             });
         }
-        Ok(poolInfo)
+        Ok(pool_info)
     }
 
-    pub async fn ReloadPoolMeta(&self, ctx: &Ctx) -> Result<()> {
-        let mut meta = poolMeta::default();
+    pub async fn reload_pool_meta(&self, ctx: &Ctx) -> Result<()> {
+        let mut meta = PoolMeta::default();
 
-        meta.load(ctx, &self.serverPools[0], &self.serverPools).await?;
+        meta.load(ctx, &self.server_pools[0], &self.server_pools).await?;
 
-        let _g = self.poolMetaMutex.write().await;
+        let _g = self.pool_meta_mutex.write().await;
 
-        *self.poolMeta.write() = meta;
+        *self.pool_meta.write() = meta;
         Ok(())
     }
 
-    pub async fn DecommissionCancel(&self, ctx: &Ctx, idx: i32) -> Result<()> {
+    pub async fn decommission_cancel(&self, ctx: &Ctx, idx: i32) -> Result<()> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        if self.SinglePool() {
+        if self.single_pool() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let _g = self.poolMetaMutex.write().await;
+        let _g = self.pool_meta_mutex.write().await;
 
-        let fn_ = self.decommissionCancelers.lock()[idx as usize].clone();
+        let fn_ = self.decommission_cancelers.lock()[idx as usize].clone();
         if fn_.is_none() {
             // canceling a decommission before it started return an error.
             return Err(anyhow::Error::new(PoolOpError::DecommissionNotStarted));
@@ -80,11 +80,11 @@ impl erasureServerPools {
 
         // defer fn() // cancel any active thread.
         let res: Result<()> = async {
-            let changed = self.poolMeta.write().DecommissionCancel(idx as usize);
+            let changed = self.pool_meta.write().decommission_cancel(idx as usize);
             if changed {
-                let meta = self.poolMeta.read().clone();
-                meta.save(ctx, &self.serverPools).await?;
-                self.deps.notify.notification_sys.ReloadPoolMeta(ctx).await;
+                let meta = self.pool_meta.read().clone();
+                meta.save(ctx, &self.server_pools).await?;
+                self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
             }
             Ok(())
         }.await;
@@ -92,25 +92,25 @@ impl erasureServerPools {
         res
     }
 
-    pub(crate) async fn DecommissionFailed(&self, ctx: &Ctx, idx: i32) -> Result<()> {
+    pub(crate) async fn decommission_failed(&self, ctx: &Ctx, idx: i32) -> Result<()> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        if self.SinglePool() {
+        if self.single_pool() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let _g = self.poolMetaMutex.write().await;
+        let _g = self.pool_meta_mutex.write().await;
 
-        let changed = self.poolMeta.write().DecommissionFailed(idx as usize);
+        let changed = self.pool_meta.write().decommission_failed(idx as usize);
         if changed {
-            let fn_ = self.decommissionCancelers.lock()[idx as usize].clone();
+            let fn_ = self.decommission_cancelers.lock()[idx as usize].clone();
             // defer fn() // cancel any active thread.
             let res: Result<()> = async {
-                let meta = self.poolMeta.read().clone();
-                meta.save(ctx, &self.serverPools).await?;
-                self.deps.notify.notification_sys.ReloadPoolMeta(ctx).await;
+                let meta = self.pool_meta.read().clone();
+                meta.save(ctx, &self.server_pools).await?;
+                self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
                 Ok(())
             }.await;
             if let Some(fn_) = fn_ {
@@ -121,25 +121,25 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub(crate) async fn CompleteDecommission(&self, ctx: &Ctx, idx: i32) -> Result<()> {
+    pub(crate) async fn complete_decommission(&self, ctx: &Ctx, idx: i32) -> Result<()> {
         if idx < 0 {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        if self.SinglePool() {
+        if self.single_pool() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let _g = self.poolMetaMutex.write().await;
+        let _g = self.pool_meta_mutex.write().await;
 
-        let changed = self.poolMeta.write().DecommissionComplete(idx as usize);
+        let changed = self.pool_meta.write().decommission_complete(idx as usize);
         if changed {
-            let fn_ = self.decommissionCancelers.lock()[idx as usize].clone();
+            let fn_ = self.decommission_cancelers.lock()[idx as usize].clone();
             // defer fn() // cancel any active thread.
             let res: Result<()> = async {
-                let meta = self.poolMeta.read().clone();
-                meta.save(ctx, &self.serverPools).await?;
-                self.deps.notify.notification_sys.ReloadPoolMeta(ctx).await;
+                let meta = self.pool_meta.read().clone();
+                meta.save(ctx, &self.server_pools).await?;
+                self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
                 Ok(())
             }.await;
             if let Some(fn_) = fn_ {
@@ -150,93 +150,93 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub(crate) async fn getBucketsToDecommission(&self, ctx: &Ctx) -> Result<Vec<decomBucketInfo>> {
-        let buckets = self.ListBuckets(ctx, BucketOptions::default()).await?;
+    pub(crate) async fn get_buckets_to_decommission(&self, ctx: &Ctx) -> Result<Vec<DecomBucketInfo>> {
+        let buckets = self.list_buckets(ctx, BucketOptions::default()).await?;
 
-        let mut decomBuckets: Vec<decomBucketInfo> = Vec::with_capacity(buckets.len());
+        let mut decom_buckets: Vec<DecomBucketInfo> = Vec::with_capacity(buckets.len());
         for i in 0..buckets.len() {
-            decomBuckets.push(decomBucketInfo {
-                Name: buckets[i].Name.clone(),
+            decom_buckets.push(DecomBucketInfo {
+                name: buckets[i].name.clone(),
                 ..Default::default()
             });
         }
 
         // Buckets data are dispersed in multiple zones/sets, make
         // sure to decommission the necessary metadata.
-        let mut decomMetaBuckets: Vec<decomBucketInfo> = vec![
-            decomBucketInfo {
-                Name: self.sys().meta().to_string(),
-                Prefix: sysConfigPrefix.to_string(),
+        let mut decom_meta_buckets: Vec<DecomBucketInfo> = vec![
+            DecomBucketInfo {
+                name: self.sys().meta().to_string(),
+                prefix: SYS_CONFIG_PREFIX.to_string(),
             },
-            decomBucketInfo {
-                Name: self.sys().meta().to_string(),
-                Prefix: bucketMetaPrefix.to_string(),
+            DecomBucketInfo {
+                name: self.sys().meta().to_string(),
+                prefix: BUCKET_META_PREFIX.to_string(),
             },
         ];
 
-        decomMetaBuckets.extend(decomBuckets);
-        Ok(decomMetaBuckets)
+        decom_meta_buckets.extend(decom_buckets);
+        Ok(decom_meta_buckets)
     }
 
-    pub async fn StartDecommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
+    pub async fn start_decommission(&self, ctx: &Ctx, indices: &[i32]) -> Result<()> {
         if indices.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        if self.SinglePool() {
+        if self.single_pool() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let decomBuckets = self.getBucketsToDecommission(ctx).await?;
+        let decom_buckets = self.get_buckets_to_decommission(ctx).await?;
 
-        for bucket in &decomBuckets {
-            let _ = self.HealBucket(ctx, &bucket.Name, admin_types::HealOpts::default()).await;
+        for bucket in &decom_buckets {
+            let _ = self.heal_bucket(ctx, &bucket.name, admin_types::HealOpts::default()).await;
         }
 
         // Create .minio.sys/config, .minio.sys/buckets paths if missing,
         // this code is present to avoid any missing meta buckets on other
         // pools.
-        for metaBucket in [
-            pathJoin(&[self.sys().meta(), sysConfigPrefix]),
-            pathJoin(&[self.sys().meta(), bucketMetaPrefix]),
+        for meta_bucket in [
+            path_join(&[self.sys().meta(), SYS_CONFIG_PREFIX]),
+            path_join(&[self.sys().meta(), BUCKET_META_PREFIX]),
         ] {
-            if let Err(err) = self.MakeBucket(ctx, &metaBucket, MakeBucketOptions::default()).await
+            if let Err(err) = self.make_bucket(ctx, &meta_bucket, MakeBucketOptions::default()).await
                 && s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
                     return Err(err);
                 }
         }
 
-        let _g = self.poolMetaMutex.write().await;
+        let _g = self.pool_meta_mutex.write().await;
 
         for idx in indices {
-            let pi = self.getDecommissionPoolSpaceInfo(*idx).await?;
+            let pi = self.get_decommission_pool_space_info(*idx).await?;
 
-            self.poolMeta.write().Decommission(*idx as usize, pi)?;
+            self.pool_meta.write().decommission(*idx as usize, pi)?;
 
-            self.poolMeta.write().QueueBuckets(*idx as usize, &decomBuckets);
+            self.pool_meta.write().queue_buckets(*idx as usize, &decom_buckets);
         }
 
-        let meta = self.poolMeta.read().clone();
-        meta.save(ctx, &self.serverPools).await?;
+        let meta = self.pool_meta.read().clone();
+        meta.save(ctx, &self.server_pools).await?;
 
-        self.deps.notify.notification_sys.ReloadPoolMeta(ctx).await;
+        self.deps.notify.notification_sys.reload_pool_meta(ctx).await;
 
         Ok(())
     }
 }
 
-pub(crate) async fn auditLogDecom(rt: &RuntimeState, ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
-    let mut errStr = String::new();
+pub(crate) async fn audit_log_decom(rt: &RuntimeState, ctx: &Ctx, api_name: &str, bucket: &str, object: &str, version_id: &str, err: Option<&Error>) {
+    let mut err_str = String::new();
     if let Some(err) = err {
-        errStr = err.to_string();
+        err_str = err.to_string();
     }
-    auditLogInternal(rt, ctx, AuditLogOptions {
-        Event: "decommission".to_string(),
-        APIName: apiName.to_string(),
-        Bucket: bucket.to_string(),
-        Object: object.to_string(),
-        VersionID: versionID.to_string(),
-        Error: errStr,
+    audit_log_internal(rt, ctx, AuditLogOptions {
+        event: "decommission".to_string(),
+        api_name: api_name.to_string(),
+        bucket: bucket.to_string(),
+        object: object.to_string(),
+        version_id: version_id.to_string(),
+        error: err_str,
         ..Default::default()
     });
 }

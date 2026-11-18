@@ -11,308 +11,308 @@ use crate::admin_types::gomap::GoMap;
 
 impl SiteReplicationSys {
     /// SiteReplicationMetaInfo returns the metadata info on buckets, policies etc for the replicated site
-    pub async fn SiteReplicationMetaInfo(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
+    pub async fn site_replication_meta_info(&self, repl: &ReplState, obj_api: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
         let mut info = admin_types::SRInfo::default();
         {
-            let _g = self.RLock();
+            let _g = self.r_lock();
             if !*self.enabled.read() {
                 return Ok(info);
             }
-            if opts.PeerState {
+            if opts.peer_state {
                 let st = self.state.read();
-                info.State = admin_types::SRStateInfo {
-                    Name: st.Name.clone(),
-                    Peers: st.Peers.clone().into(),
-                    UpdatedAt: st.UpdatedAt,
+                info.state = admin_types::SRStateInfo {
+                    name: st.name.clone(),
+                    peers: st.peers.clone().into(),
+                    updated_at: st.updated_at,
                     ..Default::default()
                 };
             }
         }
-        info.DeploymentID = self.deployment_id();
-        if opts.Buckets || opts.Entity == admin_types::SRBucketEntity {
+        info.deployment_id = self.deployment_id();
+        if opts.buckets || opts.entity == admin_types::SR_BUCKET_ENTITY {
             let mut buckets: Vec<BucketInfo> = Vec::new();
-            if opts.Entity == admin_types::SRBucketEntity {
-                match objAPI.GetBucketInfo(&GlobalContext, &opts.EntityValue, BucketOptions { Deleted: opts.ShowDeleted, ..Default::default() }).await {
+            if opts.entity == admin_types::SR_BUCKET_ENTITY {
+                match obj_api.get_bucket_info(&GLOBAL_CONTEXT, &opts.entity_value, BucketOptions { deleted: opts.show_deleted, ..Default::default() }).await {
                     Err(err) => {
-                        if isErrBucketNotFound(&err) {
+                        if is_err_bucket_not_found(&err) {
                             return Ok(info);
                         }
-                        return Err(errSRBackendIssue(err));
+                        return Err(err_sr_backend_issue(err));
                     }
                     Ok(bi) => buckets.push(bi),
                 }
             } else {
-                buckets = match objAPI.ListBuckets(&GlobalContext, BucketOptions { Deleted: opts.ShowDeleted, ..Default::default() }).await {
+                buckets = match obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions { deleted: opts.show_deleted, ..Default::default() }).await {
                     Ok(b) => b,
-                    Err(err) => return Err(errSRBackendIssue(err)),
+                    Err(err) => return Err(err_sr_backend_issue(err)),
                 };
             }
-            info.Buckets = GoMap::make();
-            for bucketInfo in buckets.iter() {
-                let bucket = bucketInfo.Name.clone();
-                let bucketExists = timeIsZero(&bucketInfo.Deleted) || (!timeIsZero(&bucketInfo.Created) && bucketInfo.Created > bucketInfo.Deleted);
+            info.buckets = GoMap::make();
+            for bucket_info in buckets.iter() {
+                let bucket = bucket_info.name.clone();
+                let bucket_exists = time_is_zero(&bucket_info.deleted) || (!time_is_zero(&bucket_info.created) && bucket_info.created > bucket_info.deleted);
                 let mut bms = admin_types::SRBucketInfo {
-                    Bucket: bucket.clone(),
-                    CreatedAt: bucketInfo.Created,
-                    DeletedAt: bucketInfo.Deleted,
+                    bucket: bucket.clone(),
+                    created_at: bucket_info.created,
+                    deleted_at: bucket_info.deleted,
                     ..Default::default()
                 };
-                if !bucketExists {
-                    info.Buckets.insert(bucket.clone(), bms);
+                if !bucket_exists {
+                    info.buckets.insert(bucket.clone(), bms);
                     continue;
                 }
 
-                let meta = match self.deps().buckets.bucket_metadata_sys.GetConfigFromDisk(&GlobalContext, &bucket).await {
+                let meta = match self.deps().buckets.bucket_metadata_sys.get_config_from_disk(&GLOBAL_CONTEXT, &bucket).await {
                     Ok(m) => m,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                            return Err(errSRBackendIssue(err));
+                            return Err(err_sr_backend_issue(err));
                         }
-                        newBucketMetadata(&bucket)
+                        new_bucket_metadata(&bucket)
                     }
                 };
 
-                bms.Policy = meta.PolicyConfigJSON.clone();
-                bms.PolicyUpdatedAt = meta.PolicyConfigUpdatedAt;
+                bms.policy = meta.policy_config_json.clone();
+                bms.policy_updated_at = meta.policy_config_updated_at;
 
-                if !meta.TaggingConfigXML.is_empty() {
-                    let tagCfgStr = base64::engine::general_purpose::STANDARD.encode(&meta.TaggingConfigXML);
-                    bms.Tags = Some(tagCfgStr);
-                    bms.TagConfigUpdatedAt = meta.TaggingConfigUpdatedAt;
-                } else if repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.TaggingConfigUpdatedAt > meta.Created {
-                    bms.TagConfigUpdatedAt = meta.TaggingConfigUpdatedAt;
+                if !meta.tagging_config_xml.is_empty() {
+                    let tag_cfg_str = base64::engine::general_purpose::STANDARD.encode(&meta.tagging_config_xml);
+                    bms.tags = Some(tag_cfg_str);
+                    bms.tag_config_updated_at = meta.tagging_config_updated_at;
+                } else if repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !time_is_zero(&meta.created) && meta.tagging_config_updated_at > meta.created {
+                    bms.tag_config_updated_at = meta.tagging_config_updated_at;
                 }
 
-                if !meta.VersioningConfigXML.is_empty() {
-                    let versioningCfgStr = base64::engine::general_purpose::STANDARD.encode(&meta.VersioningConfigXML);
-                    bms.Versioning = Some(versioningCfgStr);
-                    bms.VersioningConfigUpdatedAt = meta.VersioningConfigUpdatedAt;
+                if !meta.versioning_config_xml.is_empty() {
+                    let versioning_cfg_str = base64::engine::general_purpose::STANDARD.encode(&meta.versioning_config_xml);
+                    bms.versioning = Some(versioning_cfg_str);
+                    bms.versioning_config_updated_at = meta.versioning_config_updated_at;
                 }
 
-                if !meta.ObjectLockConfigXML.is_empty() {
-                    let objLockStr = base64::engine::general_purpose::STANDARD.encode(&meta.ObjectLockConfigXML);
-                    bms.ObjectLockConfig = Some(objLockStr);
-                    bms.ObjectLockConfigUpdatedAt = meta.ObjectLockConfigUpdatedAt;
+                if !meta.object_lock_config_xml.is_empty() {
+                    let obj_lock_str = base64::engine::general_purpose::STANDARD.encode(&meta.object_lock_config_xml);
+                    bms.object_lock_config = Some(obj_lock_str);
+                    bms.object_lock_config_updated_at = meta.object_lock_config_updated_at;
                 }
 
-                if !meta.QuotaConfigJSON.is_empty() {
-                    let quotaConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.QuotaConfigJSON);
-                    bms.QuotaConfig = Some(quotaConfigStr);
-                    bms.QuotaConfigUpdatedAt = meta.QuotaConfigUpdatedAt;
-                } else if repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.QuotaConfigUpdatedAt > meta.Created {
-                    bms.QuotaConfigUpdatedAt = meta.QuotaConfigUpdatedAt;
+                if !meta.quota_config_json.is_empty() {
+                    let quota_config_str = base64::engine::general_purpose::STANDARD.encode(&meta.quota_config_json);
+                    bms.quota_config = Some(quota_config_str);
+                    bms.quota_config_updated_at = meta.quota_config_updated_at;
+                } else if repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !time_is_zero(&meta.created) && meta.quota_config_updated_at > meta.created {
+                    bms.quota_config_updated_at = meta.quota_config_updated_at;
                 }
 
-                if !meta.EncryptionConfigXML.is_empty() {
-                    let sseConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.EncryptionConfigXML);
-                    bms.SSEConfig = Some(sseConfigStr);
-                    bms.SSEConfigUpdatedAt = meta.EncryptionConfigUpdatedAt;
-                } else if repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !timeIsZero(&meta.Created) && meta.EncryptionConfigUpdatedAt > meta.Created {
-                    bms.SSEConfigUpdatedAt = meta.EncryptionConfigUpdatedAt;
+                if !meta.encryption_config_xml.is_empty() {
+                    let sse_config_str = base64::engine::general_purpose::STANDARD.encode(&meta.encryption_config_xml);
+                    bms.sse_config = Some(sse_config_str);
+                    bms.sse_config_updated_at = meta.encryption_config_updated_at;
+                } else if repl.site_replication_metadata_tombstones.load(std::sync::atomic::Ordering::SeqCst) && !time_is_zero(&meta.created) && meta.encryption_config_updated_at > meta.created {
+                    bms.sse_config_updated_at = meta.encryption_config_updated_at;
                 }
 
-                bms.CorsConfigUpdatedAt = meta.CorsConfigUpdatedAt;
-                if !meta.CorsConfigXML.is_empty() {
-                    let corsConfigStr = base64::engine::general_purpose::STANDARD.encode(&meta.CorsConfigXML);
-                    bms.CorsConfig = Some(corsConfigStr);
+                bms.cors_config_updated_at = meta.cors_config_updated_at;
+                if !meta.cors_config_xml.is_empty() {
+                    let cors_config_str = base64::engine::general_purpose::STANDARD.encode(&meta.cors_config_xml);
+                    bms.cors_config = Some(cors_config_str);
                 }
 
-                if !meta.ReplicationConfigXML.is_empty() {
-                    let rcfgXMLStr = base64::engine::general_purpose::STANDARD.encode(&meta.ReplicationConfigXML);
-                    bms.ReplicationConfig = Some(rcfgXMLStr);
-                    bms.ReplicationConfigUpdatedAt = meta.ReplicationConfigUpdatedAt;
+                if !meta.replication_config_xml.is_empty() {
+                    let rcfg_xml_str = base64::engine::general_purpose::STANDARD.encode(&meta.replication_config_xml);
+                    bms.replication_config = Some(rcfg_xml_str);
+                    bms.replication_config_updated_at = meta.replication_config_updated_at;
                 }
 
-                if let Some(lc) = &meta.lifecycleConfig {
-                    let mut expLclCfg = lifecycle::Lifecycle::default();
-                    expLclCfg.XMLName = lc.XMLName.clone();
-                    for rule in lc.Rules.iter() {
-                        if !rule.Expiration.IsNull() || !rule.NoncurrentVersionExpiration.IsNull() {
+                if let Some(lc) = &meta.lifecycle_config {
+                    let mut exp_lcl_cfg = lifecycle::Lifecycle::default();
+                    exp_lcl_cfg.xml_name = lc.xml_name.clone();
+                    for rule in lc.rules.iter() {
+                        if !rule.expiration.is_null() || !rule.noncurrent_version_expiration.is_null() {
                             // copy the non transition details of the rule
-                            expLclCfg.Rules.push(rule.CloneNonTransition());
+                            exp_lcl_cfg.rules.push(rule.clone_non_transition());
                         }
                     }
-                    expLclCfg.ExpiryUpdatedAt = lc.ExpiryUpdatedAt;
-                    let ilmConfigData = match expLclCfg.MarshalXMLBytes() {
+                    exp_lcl_cfg.expiry_updated_at = lc.expiry_updated_at;
+                    let ilm_config_data = match exp_lcl_cfg.marshal_xml_bytes() {
                         Ok(d) => d,
-                        Err(err) => return Err(errSRBackendIssue(err)),
+                        Err(err) => return Err(err_sr_backend_issue(err)),
                     };
 
-                    let expLclCfgStr = base64::engine::general_purpose::STANDARD.encode(&ilmConfigData);
-                    bms.ExpiryLCConfig = Some(expLclCfgStr);
+                    let exp_lcl_cfg_str = base64::engine::general_purpose::STANDARD.encode(&ilm_config_data);
+                    bms.expiry_lc_config = Some(exp_lcl_cfg_str);
                     // if all non expiry rules only, ExpiryUpdatedAt would be nil
-                    if let Some(t) = lc.ExpiryUpdatedAt {
-                        bms.ExpiryLCConfigUpdatedAt = t;
+                    if let Some(t) = lc.expiry_updated_at {
+                        bms.expiry_lc_config_updated_at = t;
                     }
                 }
 
-                info.Buckets.insert(bucket.clone(), bms);
+                info.buckets.insert(bucket.clone(), bms);
             }
         }
 
-        if opts.Users && opts.Groups && opts.Policies && !opts.Buckets {
+        if opts.users && opts.groups && opts.policies && !opts.buckets {
             // serialize SiteReplicationMetaInfo calls - if data in cache is within
             // healing interval, avoid fetching IAM data again from disk.
-            let (mut metaInfo, ok) = self.getSRCachedIAMInfo();
+            let (mut meta_info, ok) = self.get_sr_cached_iam_info();
             if ok {
                 // PeerState belongs to this request, not to the cached IAM data.
-                metaInfo.State = info.State.clone();
-                return Ok(metaInfo);
+                meta_info.state = info.state.clone();
+                return Ok(meta_info);
             }
         }
-        if opts.Policies || opts.Entity == admin_types::SRPolicyEntity {
-            let mut allPolicies: HashMap<String, PolicyDoc> = HashMap::new();
-            if opts.Entity == admin_types::SRPolicyEntity {
-                if let Ok(p) = self.deps().iam.iam_sys.store().GetPolicyDoc(&opts.EntityValue) {
-                    allPolicies = HashMap::from([(opts.EntityValue.clone(), p)]);
+        if opts.policies || opts.entity == admin_types::SR_POLICY_ENTITY {
+            let mut all_policies: HashMap<String, PolicyDoc> = HashMap::new();
+            if opts.entity == admin_types::SR_POLICY_ENTITY {
+                if let Ok(p) = self.deps().iam.iam_sys.store().get_policy_doc(&opts.entity_value) {
+                    all_policies = HashMap::from([(opts.entity_value.clone(), p)]);
                 }
             } else {
                 // Replicate IAM policies on local to all peers.
-                allPolicies = match self.deps().iam.iam_sys.store().listPolicyDocs(&GlobalContext, "").await {
+                all_policies = match self.deps().iam.iam_sys.store().list_cached_policy_docs(&GLOBAL_CONTEXT, "").await {
                     Ok(p) => p,
-                    Err(err) => return Err(errSRBackendIssue(err)),
+                    Err(err) => return Err(err_sr_backend_issue(err)),
                 };
             }
-            info.Policies = GoMap::make();
-            for (pname, policyDoc) in allPolicies.iter() {
-                let policyJSON = match serde_json::to_vec(&policyDoc.Policy) {
+            info.policies = GoMap::make();
+            for (pname, policy_doc) in all_policies.iter() {
+                let policy_json = match serde_json::to_vec(&policy_doc.policy) {
                     Ok(p) => p,
-                    Err(err) => return Err(wrapSRErr(err).into()),
+                    Err(err) => return Err(wrap_sr_err(err).into()),
                 };
-                info.Policies.insert(pname.clone(), admin_types::SRIAMPolicy { Policy: policyJSON, UpdatedAt: policyDoc.UpdateDate, ..Default::default() });
+                info.policies.insert(pname.clone(), admin_types::SRIAMPolicy { policy: policy_json, updated_at: policy_doc.update_date, ..Default::default() });
             }
         }
-        if opts.ILMExpiryRules || opts.Entity == admin_types::SRILMExpiryRuleEntity {
-            info.ILMExpiryRules = GoMap::make();
-            let buckets = match objAPI.ListBuckets(&GlobalContext, BucketOptions { Deleted: opts.ShowDeleted, ..Default::default() }).await {
+        if opts.ilm_expiry_rules || opts.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
+            info.ilm_expiry_rules = GoMap::make();
+            let buckets = match obj_api.list_buckets(&GLOBAL_CONTEXT, BucketOptions { deleted: opts.show_deleted, ..Default::default() }).await {
                 Ok(b) => b,
-                Err(err) => return Err(errSRBackendIssue(err)),
+                Err(err) => return Err(err_sr_backend_issue(err)),
             };
 
-            let mut allRules: HashMap<String, admin_types::ILMExpiryRule> = HashMap::new();
-            for bucketInfo in buckets.iter() {
-                let bucket = bucketInfo.Name.clone();
-                let bucketExists = timeIsZero(&bucketInfo.Deleted) || (!timeIsZero(&bucketInfo.Created) && bucketInfo.Created > bucketInfo.Deleted);
-                if !bucketExists {
+            let mut all_rules: HashMap<String, admin_types::ILMExpiryRule> = HashMap::new();
+            for bucket_info in buckets.iter() {
+                let bucket = bucket_info.name.clone();
+                let bucket_exists = time_is_zero(&bucket_info.deleted) || (!time_is_zero(&bucket_info.created) && bucket_info.created > bucket_info.deleted);
+                if !bucket_exists {
                     continue;
                 }
 
-                let meta = match self.deps().buckets.bucket_metadata_sys.GetConfigFromDisk(&GlobalContext, &bucket).await {
+                let meta = match self.deps().buckets.bucket_metadata_sys.get_config_from_disk(&GLOBAL_CONTEXT, &bucket).await {
                     Ok(m) => m,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                            return Err(errSRBackendIssue(err));
+                            return Err(err_sr_backend_issue(err));
                         }
-                        newBucketMetadata(&bucket)
+                        new_bucket_metadata(&bucket)
                     }
                 };
 
-                if let Some(lc) = &meta.lifecycleConfig
-                    && lc.HasExpiry() {
-                        let mut updatedAt = Timestamp::default();
-                        if let Some(t) = lc.ExpiryUpdatedAt {
-                            updatedAt = t;
+                if let Some(lc) = &meta.lifecycle_config
+                    && lc.has_expiry() {
+                        let mut updated_at = Timestamp::default();
+                        if let Some(t) = lc.expiry_updated_at {
+                            updated_at = t;
                         }
-                        for rule in lc.Rules.iter() {
-                            if !rule.Expiration.IsNull() || !rule.NoncurrentVersionExpiration.IsNull() {
+                        for rule in lc.rules.iter() {
+                            if !rule.expiration.is_null() || !rule.noncurrent_version_expiration.is_null() {
                                 // copy the non transition details of the rule
-                                let ruleData = match lifecycle::xml_Marshal(&rule.CloneNonTransition(), "Rule").map(std::string::String::into_bytes) {
+                                let rule_data = match lifecycle::xml_marshal(&rule.clone_non_transition(), "Rule").map(std::string::String::into_bytes) {
                                     Ok(d) => d,
-                                    Err(err) => return Err(errSRBackendIssue(err)),
+                                    Err(err) => return Err(err_sr_backend_issue(err)),
                                 };
-                                allRules.insert(
-                                    rule.ID.clone(),
-                                    admin_types::ILMExpiryRule { ILMRule: String::from_utf8_lossy(&ruleData).to_string(), Bucket: bucket.clone(), UpdatedAt: updatedAt },
+                                all_rules.insert(
+                                    rule.id.clone(),
+                                    admin_types::ILMExpiryRule { ilm_rule: String::from_utf8_lossy(&rule_data).to_string(), bucket: bucket.clone(), updated_at: updated_at },
                                 );
                             }
                         }
                     }
             }
-            if opts.Entity == admin_types::SRILMExpiryRuleEntity {
-                if let Some(rule) = allRules.get(&opts.EntityValue) {
-                    info.ILMExpiryRules.insert(opts.EntityValue.clone(), rule.clone());
+            if opts.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
+                if let Some(rule) = all_rules.get(&opts.entity_value) {
+                    info.ilm_expiry_rules.insert(opts.entity_value.clone(), rule.clone());
                 }
             } else {
-                info.ILMExpiryRules.extend(allRules);
+                info.ilm_expiry_rules.extend(all_rules);
             }
         }
 
-        if opts.Users || opts.Entity == admin_types::SRUserEntity {
+        if opts.users || opts.entity == admin_types::SR_USER_ENTITY {
             // Replicate policy mappings on local to all peers.
-            let userPolicyMap = MappedPolicyMap::new();
-            let stsPolicyMap = MappedPolicyMap::new();
-            let svcPolicyMap = MappedPolicyMap::new();
-            if opts.Entity == admin_types::SRUserEntity {
-                let (mp, ok) = self.deps().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, false);
+            let user_policy_map = MappedPolicyMap::new();
+            let sts_policy_map = MappedPolicyMap::new();
+            let svc_policy_map = MappedPolicyMap::new();
+            if opts.entity == admin_types::SR_USER_ENTITY {
+                let (mp, ok) = self.deps().iam.iam_sys.store().get_mapped_policy(&opts.entity_value, false);
                 if ok {
-                    userPolicyMap.insert(opts.EntityValue.clone(), mp);
+                    user_policy_map.insert(opts.entity_value.clone(), mp);
                 }
             } else {
-                if let Err(stsErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, false, &stsPolicyMap).await {
-                    return Err(errSRBackendIssue(stsErr));
+                if let Err(sts_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, STS_USER, false, &sts_policy_map).await {
+                    return Err(err_sr_backend_issue(sts_err));
                 }
-                if let Err(usrErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, false, &userPolicyMap).await {
-                    return Err(errSRBackendIssue(usrErr));
+                if let Err(usr_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, REG_USER, false, &user_policy_map).await {
+                    return Err(err_sr_backend_issue(usr_err));
                 }
-                if let Err(svcErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, svcUser, false, &svcPolicyMap).await {
-                    return Err(errSRBackendIssue(svcErr));
+                if let Err(svc_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, SVC_USER, false, &svc_policy_map).await {
+                    return Err(err_sr_backend_issue(svc_err));
                 }
             }
-            info.UserPolicies = GoMap::make();
-            let mut addPolicy = |t: IAMUserType, mp: &MappedPolicyMap| {
+            info.user_policies = GoMap::make();
+            let mut add_policy = |t: IAMUserType, mp: &MappedPolicyMap| {
                 for (k, mp) in snapshot(mp) {
-                    info.UserPolicies.insert(
+                    info.user_policies.insert(
                         k.clone(),
                         admin_types::SRPolicyMapping {
-                            IsGroup: false,
-                            UserOrGroup: k,
-                            UserType: t as i32,
-                            Policy: mp.Policies.clone(),
-                            UpdatedAt: mp.UpdatedAt,
+                            is_group: false,
+                            user_or_group: k,
+                            user_type: t as i32,
+                            policy: mp.policies.clone(),
+                            updated_at: mp.updated_at,
                         },
                     );
                 }
             };
-            addPolicy(regUser, &userPolicyMap);
-            addPolicy(stsUser, &stsPolicyMap);
-            addPolicy(svcUser, &svcPolicyMap);
+            add_policy(REG_USER, &user_policy_map);
+            add_policy(STS_USER, &sts_policy_map);
+            add_policy(SVC_USER, &svc_policy_map);
 
-            info.UserInfoMap = GoMap::make();
-            if opts.Entity == admin_types::SRUserEntity {
-                if let Ok(ui) = self.deps().iam.iam_sys.GetUserInfo(&GlobalContext, &opts.EntityValue).await {
-                    info.UserInfoMap.insert(opts.EntityValue.clone(), ui);
+            info.user_info_map = GoMap::make();
+            if opts.entity == admin_types::SR_USER_ENTITY {
+                if let Ok(ui) = self.deps().iam.iam_sys.get_user_info(&GLOBAL_CONTEXT, &opts.entity_value).await {
+                    info.user_info_map.insert(opts.entity_value.clone(), ui);
                 }
             } else {
-                let mut userAccounts: HashMap<String, UserIdentity> = HashMap::new();
-                if let Err(uerr) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, regUser, &mut userAccounts).await {
-                    return Err(errSRBackendIssue(uerr));
+                let mut user_accounts: HashMap<String, UserIdentity> = HashMap::new();
+                if let Err(uerr) = self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, REG_USER, &mut user_accounts).await {
+                    return Err(err_sr_backend_issue(uerr));
                 }
 
-                if let Err(serr) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, svcUser, &mut userAccounts).await {
-                    return Err(errSRBackendIssue(serr));
+                if let Err(serr) = self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, SVC_USER, &mut user_accounts).await {
+                    return Err(err_sr_backend_issue(serr));
                 }
 
-                if let Err(terr) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, stsUser, &mut userAccounts).await {
-                    return Err(errSRBackendIssue(terr));
+                if let Err(terr) = self.deps().iam.iam_sys.store().load_users(&GLOBAL_CONTEXT, STS_USER, &mut user_accounts).await {
+                    return Err(err_sr_backend_issue(terr));
                 }
 
-                for (k, v) in userAccounts.iter() {
-                    if k == siteReplicatorSvcAcc {
+                for (k, v) in user_accounts.iter() {
+                    if k == SITE_REPLICATOR_SVC_ACC {
                         // skip the site replicate svc account as it is
                         // already replicated.
                         continue;
                     }
 
-                    if !v.Credentials.ParentUser.is_empty() && v.Credentials.ParentUser == self.deps().iam.active_cred.read().AccessKey {
+                    if !v.credentials.parent_user.is_empty() && v.credentials.parent_user == self.deps().iam.active_cred.read().access_key {
                         // skip all root user service accounts.
                         continue;
                     }
 
-                    info.UserInfoMap.insert(
+                    info.user_info_map.insert(
                         k.clone(),
                         admin_types::UserInfo {
-                            Status: v.Credentials.Status.clone().into(),
-                            UpdatedAt: v.UpdatedAt,
+                            status: v.credentials.status.clone().into(),
+                            updated_at: v.updated_at,
                             ..Default::default()
                         },
                     );
@@ -320,62 +320,62 @@ impl SiteReplicationSys {
             }
         }
 
-        if opts.Groups || opts.Entity == admin_types::SRGroupEntity {
+        if opts.groups || opts.entity == admin_types::SR_GROUP_ENTITY {
             // Replicate policy mappings on local to all peers.
-            let groupPolicyMap = MappedPolicyMap::new();
-            if opts.Entity == admin_types::SRGroupEntity {
-                let (mp, ok) = self.deps().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, true);
+            let group_policy_map = MappedPolicyMap::new();
+            if opts.entity == admin_types::SR_GROUP_ENTITY {
+                let (mp, ok) = self.deps().iam.iam_sys.store().get_mapped_policy(&opts.entity_value, true);
                 if ok {
-                    groupPolicyMap.insert(opts.EntityValue.clone(), mp);
+                    group_policy_map.insert(opts.entity_value.clone(), mp);
                 }
             } else {
-                if let Err(stsErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, true, &groupPolicyMap).await {
-                    return Err(errSRBackendIssue(stsErr));
+                if let Err(sts_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, STS_USER, true, &group_policy_map).await {
+                    return Err(err_sr_backend_issue(sts_err));
                 }
-                if let Err(userErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, true, &groupPolicyMap).await {
-                    return Err(errSRBackendIssue(userErr));
+                if let Err(user_err) = self.deps().iam.iam_sys.store().load_mapped_policies(&GLOBAL_CONTEXT, REG_USER, true, &group_policy_map).await {
+                    return Err(err_sr_backend_issue(user_err));
                 }
             }
 
-            info.GroupPolicies = GoMap::make();
-            for (group, mp) in snapshot(&groupPolicyMap) {
-                info.GroupPolicies.insert(
+            info.group_policies = GoMap::make();
+            for (group, mp) in snapshot(&group_policy_map) {
+                info.group_policies.insert(
                     group.clone(),
                     admin_types::SRPolicyMapping {
-                        IsGroup: true,
-                        UserOrGroup: group,
-                        Policy: mp.Policies.clone(),
-                        UpdatedAt: mp.UpdatedAt,
+                        is_group: true,
+                        user_or_group: group,
+                        policy: mp.policies.clone(),
+                        updated_at: mp.updated_at,
                         ..Default::default()
                     },
                 );
             }
-            info.GroupDescMap = GoMap::make();
-            if opts.Entity == admin_types::SRGroupEntity {
-                if let Ok(gd) = self.deps().iam.iam_sys.GetGroupDescription(&opts.EntityValue).await {
-                    info.GroupDescMap.insert(opts.EntityValue.clone(), gd);
+            info.group_desc_map = GoMap::make();
+            if opts.entity == admin_types::SR_GROUP_ENTITY {
+                if let Ok(gd) = self.deps().iam.iam_sys.get_group_description(&opts.entity_value).await {
+                    info.group_desc_map.insert(opts.entity_value.clone(), gd);
                 }
             } else {
                 //  get users/group info on local.
-                let groups = match self.deps().iam.iam_sys.store().listGroups(&GlobalContext).await {
+                let groups = match self.deps().iam.iam_sys.store().list_cached_groups(&GLOBAL_CONTEXT).await {
                     Ok(g) => g,
-                    Err(errG) => return Err(errSRBackendIssue(errG)),
+                    Err(err_g) => return Err(err_sr_backend_issue(err_g)),
                 };
-                let mut groupDescMap: HashMap<String, admin_types::GroupDesc> = HashMap::with_capacity(groups.len());
+                let mut group_desc_map: HashMap<String, admin_types::GroupDesc> = HashMap::with_capacity(groups.len());
                 for g in groups.iter() {
-                    match self.deps().iam.iam_sys.GetGroupDescription(g).await {
+                    match self.deps().iam.iam_sys.get_group_description(g).await {
                         Ok(gd) => {
-                            groupDescMap.insert(g.clone(), gd);
+                            group_desc_map.insert(g.clone(), gd);
                         }
-                        Err(errG) => return Err(errSRBackendIssue(errG)),
+                        Err(err_g) => return Err(err_sr_backend_issue(err_g)),
                     }
                 }
-                info.GroupDescMap.extend(groupDescMap);
+                info.group_desc_map.extend(group_desc_map);
             }
         }
         // cache SR metadata info for IAM
-        if opts.Users && opts.Groups && opts.Policies && !opts.Buckets {
-            self.srCacheIAMInfo(info.clone());
+        if opts.users && opts.groups && opts.policies && !opts.buckets {
+            self.sr_cache_iam_info(info.clone());
         }
 
         Ok(info)

@@ -13,19 +13,19 @@ pub(crate) use crate::prelude::*;
 pub(crate) use s3lite_bucket_rules::internal::bucket::replication;
 pub use s3lite_ctx::Ctx;
 pub(crate) use s3lite_msgp as msgp;
-pub(crate) use s3lite_kernel::domain::kernel::global_context::GlobalContext;
+pub(crate) use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) use s3lite_kernel::domain::kernel::units;
 pub(crate) use std::collections::HashMap;
 
 // cmd::scannerLogIf: logs `err` under the "scanner" subsystem.
-pub(crate) fn scannerLogIf(ctx: &Ctx, err: impl s3lite_logger::internal::logger::AsLogErr, errKind: &[&str]) {
-    s3lite_logger::internal::logger::LogIf(ctx, "scanner", err, errKind);
+pub(crate) fn scanner_log_if(ctx: &Ctx, err: impl s3lite_logger::internal::logger::AsLogErr, err_kind: &[&str]) {
+    s3lite_logger::internal::logger::log_if(ctx, "scanner", err, err_kind);
 }
 
 // cmd::scannerLogOnceIf: logs `err` under the "scanner" subsystem once per `id`.
-pub(crate) fn scannerLogOnceIf(ctx: &Ctx, err: impl s3lite_logger::internal::logger::AsLogErr, id: &str, errKind: &[&str]) {
-    s3lite_logger::internal::logger::LogOnceIf(ctx, "scanner", err, id, errKind);
+pub(crate) fn scanner_log_once_if(ctx: &Ctx, err: impl s3lite_logger::internal::logger::AsLogErr, id: &str, err_kind: &[&str]) {
+    s3lite_logger::internal::logger::log_once_if(ctx, "scanner", err, id, err_kind);
 }
 
 mod part_00_vocabulary;

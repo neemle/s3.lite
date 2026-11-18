@@ -7,7 +7,7 @@ use crate::admin_types;
 use crate::s3_client;
 
 /// Returns parsed target config. If KMS is configured, remote target is decrypted
-pub async fn parseBucketTargetConfig(cfg: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
+pub async fn parse_bucket_target_config(cfg: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
     let mut data: Vec<u8>;
     let t: admin_types::BucketTargets;
     if cdata.is_empty() {
@@ -18,15 +18,15 @@ pub async fn parseBucketTargetConfig(cfg: &ConfigState, bucket: &str, cdata: &[u
     if !cmetadata.is_empty() {
         let mut meta: HashMap<String, String> = serde_json::from_slice(cmetadata)?;
         rekey_metadata(&mut meta, MetaPrefix::S3lite);
-        if crypto::S3.IsEncrypted(&meta) {
-            data = decryptBucketMetadata(
+        if crypto::S3.is_encrypted(&meta) {
+            data = decrypt_bucket_metadata(
                 cfg,
                 cdata,
                 bucket,
                 &meta,
                 kms::Context::from([
                     (bucket.to_string(), bucket.to_string()),
-                    (bucketTargetsFile.to_string(), bucketTargetsFile.to_string()),
+                    (BUCKET_TARGETS_FILE.to_string(), BUCKET_TARGETS_FILE.to_string()),
                 ]),
             )
             .await?;
@@ -39,22 +39,22 @@ pub async fn parseBucketTargetConfig(cfg: &ConfigState, bucket: &str, cdata: &[u
 
 /// TargetClient is the struct for remote target client.
 pub struct TargetClient {
-    pub Client: s3_client::Client,
-    pub healthCheckDuration: Duration,
-    pub Bucket: String, // remote bucket target
-    pub replicateSync: bool,
-    pub StorageClass: String, // storage class on remote
-    pub disableProxy: bool,
-    pub ARN: String, // ARN to uniquely identify remote target
-    pub ResetID: String,
-    pub Endpoint: String,
-    pub Secure: bool,
+    pub client: s3_client::Client,
+    pub health_check_duration: Duration,
+    pub bucket: String, // remote bucket target
+    pub replicate_sync: bool,
+    pub storage_class: String, // storage class on remote
+    pub disable_proxy: bool,
+    pub arn: String, // ARN to uniquely identify remote target
+    pub reset_id: String,
+    pub endpoint: String,
+    pub secure: bool,
 }
 
 // embedded *s3c.Client
 impl std::ops::Deref for TargetClient {
     type Target = s3_client::Client;
     fn deref(&self) -> &Self::Target {
-        &self.Client
+        &self.client
     }
 }

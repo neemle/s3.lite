@@ -29,7 +29,7 @@ fn is_zero_i64(v: &i64) -> bool {
 #[serde(default)]
 pub struct ClientPerfExtraTime {
     #[serde(rename = "dur", skip_serializing_if = "is_zero_i64")]
-    pub TimeSpent: i64,
+    pub time_spent: i64,
 }
 
 // ---------------------------------------------------------------------------
@@ -41,29 +41,29 @@ pub struct ClientPerfExtraTime {
 #[serde(default)]
 pub struct Timings {
     #[serde(rename = "avg")]
-    pub Avg: u64, // Average duration per sample
+    pub avg: u64, // Average duration per sample
     #[serde(rename = "p50")]
-    pub P50: u64, // 50th %ile
+    pub p50: u64, // 50th %ile
     #[serde(rename = "p75")]
-    pub P75: u64, // 75th %ile
+    pub p75: u64, // 75th %ile
     #[serde(rename = "p95")]
-    pub P95: u64, // 95th %ile
+    pub p95: u64, // 95th %ile
     #[serde(rename = "p99")]
-    pub P99: u64, // 99th %ile
+    pub p99: u64, // 99th %ile
     #[serde(rename = "p999")]
-    pub P999: u64, // 99.9th %ile
+    pub p999: u64, // 99.9th %ile
     #[serde(rename = "l5p")]
-    pub Long5p: u64, // Average duration of the longest 5%
+    pub long5p: u64, // Average duration of the longest 5%
     #[serde(rename = "s5p")]
-    pub Short5p: u64, // Average duration of the shortest 5%
+    pub short5p: u64, // Average duration of the shortest 5%
     #[serde(rename = "max")]
-    pub Max: u64, // Highest duration
+    pub max: u64, // Highest duration
     #[serde(rename = "min")]
-    pub Min: u64, // Lowest duration
+    pub min: u64, // Lowest duration
     #[serde(rename = "sdev")]
-    pub StdDev: u64, // Standard deviation among all samples
+    pub std_dev: u64, // Standard deviation among all samples
     #[serde(rename = "range")]
-    pub Range: u64, // The spread between the smallest and the largest duration
+    pub range: u64, // The spread between the smallest and the largest duration
 }
 
 /// TimeDurations is a list of durations (Go: `type TimeDurations []time.Duration`).
@@ -111,7 +111,7 @@ impl<'de> Deserialize<'de> for TimeDurations {
 
 impl TimeDurations {
     /// Measure - calculate the latency metrics of the durations.
-    pub fn Measure(&self) -> Timings {
+    pub fn measure(&self) -> Timings {
         if self.0.is_empty() {
             return Timings::default();
         }
@@ -122,49 +122,49 @@ impl TimeDurations {
 
         let total: StdDuration = d.iter().sum();
         let avg = total / (n as u32);
-        let stddev = standardDeviation(&d, avg);
+        let stddev = standard_deviation(&d, avg);
 
         let pct = |p: f64| -> StdDuration {
             d[((p * n as f64) as usize).min(n - 1)]
         };
 
-        let (longAvg, shortAvg) = extremesAverage(&d);
+        let (long_avg, short_avg) = extremes_average(&d);
 
         Timings {
-            Avg: ms(avg),
-            P50: ms(pct(0.50)),
-            P75: ms(pct(0.75)),
-            P95: ms(pct(0.95)),
-            P99: ms(pct(0.99)),
-            P999: ms(pct(0.999)),
-            Long5p: ms(longAvg),
-            Short5p: ms(shortAvg),
-            Max: ms(d[n - 1]),
-            Min: ms(d[0]),
-            StdDev: ms(stddev),
-            Range: ms(d[n - 1] - d[0]),
+            avg: ms(avg),
+            p50: ms(pct(0.50)),
+            p75: ms(pct(0.75)),
+            p95: ms(pct(0.95)),
+            p99: ms(pct(0.99)),
+            p999: ms(pct(0.999)),
+            long5p: ms(long_avg),
+            short5p: ms(short_avg),
+            max: ms(d[n - 1]),
+            min: ms(d[0]),
+            std_dev: ms(stddev),
+            range: ms(d[n - 1] - d[0]),
         }
     }
 }
 
 // standardDeviation of the durations around their average.
-fn standardDeviation(d: &[StdDuration], avg: StdDuration) -> StdDuration {
-    let avgF = avg.as_secs_f64();
+fn standard_deviation(d: &[StdDuration], avg: StdDuration) -> StdDuration {
+    let avg_f = avg.as_secs_f64();
     let mut sq = 0f64;
     for v in d.iter() {
-        let diff = v.as_secs_f64() - avgF;
+        let diff = v.as_secs_f64() - avg_f;
         sq += diff * diff;
     }
     StdDuration::from_secs_f64((sq / d.len() as f64).sqrt())
 }
 
 // extremesAverage is the average of the longest and of the shortest 5% of the sorted durations (at least one each).
-fn extremesAverage(d: &[StdDuration]) -> (StdDuration, StdDuration) {
+fn extremes_average(d: &[StdDuration]) -> (StdDuration, StdDuration) {
     let n = d.len();
     let cnt = (n / 20).max(1);
-    let longSum: StdDuration = d[n - cnt..].iter().sum();
-    let shortSum: StdDuration = d[..cnt].iter().sum();
-    (longSum / (cnt as u32), shortSum / (cnt as u32))
+    let long_sum: StdDuration = d[n - cnt..].iter().sum();
+    let short_sum: StdDuration = d[..cnt].iter().sum();
+    (long_sum / (cnt as u32), short_sum / (cnt as u32))
 }
 
 // ---------------------------------------------------------------------------
@@ -176,13 +176,13 @@ fn extremesAverage(d: &[StdDuration]) -> (StdDuration, StdDuration) {
 #[serde(default)]
 pub struct SpeedTestStatServer {
     #[serde(rename = "endpoint")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "throughputPerSec")]
-    pub ThroughputPerSec: u64,
+    pub throughput_per_sec: u64,
     #[serde(rename = "objectsPerSec")]
-    pub ObjectsPerSec: u64,
+    pub objects_per_sec: u64,
     #[serde(rename = "err")]
-    pub Err: String,
+    pub err: String,
 }
 
 /// SpeedTestStats - throughput / latency of GET or PUT operations.
@@ -190,15 +190,15 @@ pub struct SpeedTestStatServer {
 #[serde(default)]
 pub struct SpeedTestStats {
     #[serde(rename = "throughputPerSec")]
-    pub ThroughputPerSec: u64,
+    pub throughput_per_sec: u64,
     #[serde(rename = "objectsPerSec")]
-    pub ObjectsPerSec: u64,
+    pub objects_per_sec: u64,
     #[serde(rename = "responseTime")]
-    pub Response: Timings,
+    pub response: Timings,
     #[serde(rename = "ttfb")]
-    pub TTFB: Timings,
+    pub ttfb: Timings,
     #[serde(rename = "servers", serialize_with = "nil_when_empty", deserialize_with = "empty_when_nil")]
-    pub Servers: Vec<SpeedTestStatServer>,
+    pub servers: Vec<SpeedTestStatServer>,
 }
 
 /// Go appends to a nil slice: before the first server result `servers` is `null`, never `[]`.
@@ -218,19 +218,19 @@ fn empty_when_nil<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result
 #[serde(default)]
 pub struct SpeedTestResult {
     #[serde(rename = "version")]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "servers")]
-    pub Servers: isize,
+    pub servers: isize,
     #[serde(rename = "disks")]
-    pub Disks: usize,
+    pub disks: usize,
     #[serde(rename = "size")]
-    pub Size: isize,
+    pub size: isize,
     #[serde(rename = "concurrent")]
-    pub Concurrent: isize,
+    pub concurrent: isize,
     #[serde(rename = "PUTStats")]
-    pub PUTStats: SpeedTestStats,
+    pub put_stats: SpeedTestStats,
     #[serde(rename = "GETStats")]
-    pub GETStats: SpeedTestStats,
+    pub get_stats: SpeedTestStats,
 }
 
 // ---------------------------------------------------------------------------
@@ -242,11 +242,11 @@ pub struct SpeedTestResult {
 #[serde(default)]
 pub struct DriveSpeedTestOpts {
     #[serde(rename = "Serial")]
-    pub Serial: bool, // Run speed tests one drive at a time
+    pub serial: bool, // Run speed tests one drive at a time
     #[serde(rename = "BlockSize")]
-    pub BlockSize: u64, // BlockSize for read/write (default 4MiB)
+    pub block_size: u64, // BlockSize for read/write (default 4MiB)
     #[serde(rename = "FileSize")]
-    pub FileSize: u64, // Total fileSize to write and read (default 1GiB)
+    pub file_size: u64, // Total fileSize to write and read (default 1GiB)
 }
 
 /// DrivePerf - result of the speed test of a single drive.
@@ -254,13 +254,13 @@ pub struct DriveSpeedTestOpts {
 #[serde(default)]
 pub struct DrivePerf {
     #[serde(rename = "path")]
-    pub Path: String,
+    pub path: String,
     #[serde(rename = "readThroughput")]
-    pub ReadThroughput: u64,
+    pub read_throughput: u64,
     #[serde(rename = "writeThroughput")]
-    pub WriteThroughput: u64,
+    pub write_throughput: u64,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 /// DriveSpeedTestResult - result of the drive speed test of one node.
@@ -268,13 +268,13 @@ pub struct DrivePerf {
 #[serde(default)]
 pub struct DriveSpeedTestResult {
     #[serde(rename = "version")]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "endpoint")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "drivePerf", skip_serializing_if = "Vec::is_empty")]
-    pub DrivePerf: Vec<DrivePerf>,
+    pub drive_perf: Vec<DrivePerf>,
     #[serde(rename = "string", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -286,13 +286,13 @@ pub struct DriveSpeedTestResult {
 #[serde(default)]
 pub struct NetperfNodeResult {
     #[serde(rename = "endpoint")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "tx")]
-    pub TX: u64,
+    pub tx: u64,
     #[serde(rename = "rx")]
-    pub RX: u64,
+    pub rx: u64,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 /// NetperfResult - aggregate results from all servers
@@ -300,7 +300,7 @@ pub struct NetperfNodeResult {
 #[serde(default)]
 pub struct NetperfResult {
     #[serde(rename = "nodeResults")]
-    pub NodeResults: Vec<NetperfNodeResult>,
+    pub node_results: Vec<NetperfNodeResult>,
 }
 
 /// SiteNetPerfNodeResult - stats from each server (site replication netperf)
@@ -308,19 +308,19 @@ pub struct NetperfResult {
 #[serde(default)]
 pub struct SiteNetPerfNodeResult {
     #[serde(rename = "endpoint")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "tx")]
-    pub TX: u64, // transfer rate in bytes
+    pub tx: u64, // transfer rate in bytes
     #[serde(rename = "txTotalDuration", with = "dur_ns")]
-    pub TXTotalDuration: StdDuration, // time duration in ns
+    pub tx_total_duration: StdDuration, // time duration in ns
     #[serde(rename = "rx")]
-    pub RX: u64, // received rate in bytes
+    pub rx: u64, // received rate in bytes
     #[serde(rename = "rxTotalDuration", with = "dur_ns")]
-    pub RXTotalDuration: StdDuration, // time duration in ns
+    pub rx_total_duration: StdDuration, // time duration in ns
     #[serde(rename = "totalConn")]
-    pub TotalConn: u64,
+    pub total_conn: u64,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 /// SiteNetPerfResult - aggregate results from all servers (site replication netperf)
@@ -328,5 +328,5 @@ pub struct SiteNetPerfNodeResult {
 #[serde(default)]
 pub struct SiteNetPerfResult {
     #[serde(rename = "nodeResults")]
-    pub NodeResults: Vec<SiteNetPerfNodeResult>,
+    pub node_results: Vec<SiteNetPerfNodeResult>,
 }

@@ -6,13 +6,14 @@ use crate::domain::types::last_minute::*;
 /// ReplicationLastMinute has last minute replication counters
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ReplicationLastMinute {
-    pub LastMinute: lastMinuteLatency,
+    #[serde(rename = "LastMinute")]
+    pub last_minute: LastMinuteLatency,
 }
 
 impl ReplicationLastMinute {
     pub fn merge(&self, other: &ReplicationLastMinute) -> ReplicationLastMinute {
         
-        ReplicationLastMinute { LastMinute: self.LastMinute.merge(other.LastMinute) }
+        ReplicationLastMinute { last_minute: self.last_minute.merge(other.last_minute) }
     }
 
     pub fn addsize(&mut self, n: i64) {
@@ -20,33 +21,35 @@ impl ReplicationLastMinute {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs() as i64;
-        self.LastMinute.addAll(t - 1, AccElem { Total: t - 1, Size: n, N: 1 });
+        self.last_minute.add_all(t - 1, AccElem { total: t - 1, size: n, n: 1 });
     }
 
-    pub fn String(&self) -> String {
-        let t = self.getTotal();
-        format!("ReplicationLastMinute sz= {}, n={} , dur={}", t.Size, t.N, t.Total)
+    pub fn string(&self) -> String {
+        let t = self.get_total();
+        format!("ReplicationLastMinute sz= {}, n={} , dur={}", t.size, t.n, t.total)
     }
 
-    pub fn getTotal(&self) -> AccElem {
-        let mut lm = self.LastMinute; // lastMinuteLatency is Copy; getTotal forwards the window
-        lm.getTotal()
+    pub fn get_total(&self) -> AccElem {
+        let mut lm = self.last_minute; // lastMinuteLatency is Copy; getTotal forwards the window
+        lm.get_total()
     }
 }
 
 /// ReplicationLastHour keeps track of replication counts over the last hour
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ReplicationLastHour {
+    #[serde(rename = "Totals")]
     #[serde(with = "serde_big_array::BigArray")]
-    pub Totals: [AccElem; 60],
-    pub LastMin: i64,
+    pub totals: [AccElem; 60],
+    #[serde(rename = "LastMin")]
+    pub last_min: i64,
 }
 
 impl Default for ReplicationLastHour {
     fn default() -> Self {
         ReplicationLastHour {
-            Totals: std::array::from_fn(|_| AccElem::default()),
-            LastMin: 0,
+            totals: std::array::from_fn(|_| AccElem::default()),
+            last_min: 0,
         }
     }
 }
@@ -58,19 +61,19 @@ impl ReplicationLastHour {
         let mut l = self.clone();
         let mut o = o.clone();
         let mut merged = ReplicationLastHour::default();
-        if l.LastMin > o.LastMin {
-            o.forwardTo(l.LastMin);
-            merged.LastMin = l.LastMin;
+        if l.last_min > o.last_min {
+            o.forward_to(l.last_min);
+            merged.last_min = l.last_min;
         } else {
-            l.forwardTo(o.LastMin);
-            merged.LastMin = o.LastMin;
+            l.forward_to(o.last_min);
+            merged.last_min = o.last_min;
         }
 
-        for i in 0..merged.Totals.len() {
-            merged.Totals[i] = AccElem {
-                Total: l.Totals[i].Total + o.Totals[i].Total,
-                N: l.Totals[i].N + o.Totals[i].N,
-                Size: l.Totals[i].Size + o.Totals[i].Size,
+        for i in 0..merged.totals.len() {
+            merged.totals[i] = AccElem {
+                total: l.totals[i].total + o.totals[i].total,
+                n: l.totals[i].n + o.totals[i].n,
+                size: l.totals[i].size + o.totals[i].size,
             };
         }
         merged
@@ -83,14 +86,14 @@ impl ReplicationLastHour {
             .unwrap()
             .as_secs() as i64
             / 60;
-        self.forwardTo(minutes);
-        let winIdx = minutes % 60;
-        self.Totals[winIdx as usize].merge(AccElem { Total: minutes, Size: sz, N: 1 });
-        self.LastMin = minutes;
+        self.forward_to(minutes);
+        let win_idx = minutes % 60;
+        self.totals[win_idx as usize].merge(AccElem { total: minutes, size: sz, n: 1 });
+        self.last_min = minutes;
     }
 
     /// Merge all recorded counts of last hour into one
-    pub fn getTotal(&self) -> AccElem {
+    pub fn get_total(&self) -> AccElem {
         let mut l = self.clone();
         let mut res = AccElem::default();
         let minutes = std::time::SystemTime::now()
@@ -98,27 +101,27 @@ impl ReplicationLastHour {
             .unwrap()
             .as_secs() as i64
             / 60;
-        l.forwardTo(minutes);
-        for elem in l.Totals[..].iter() {
+        l.forward_to(minutes);
+        for elem in l.totals[..].iter() {
             res.merge(elem.clone());
         }
         res
     }
 
     /// forwardTo time t, clearing any entries in between.
-    pub fn forwardTo(&mut self, t: i64) {
-        if self.LastMin >= t {
+    pub fn forward_to(&mut self, t: i64) {
+        if self.last_min >= t {
             return;
         }
-        if t - self.LastMin >= 60 {
-            self.Totals = std::array::from_fn(|_| AccElem::default());
+        if t - self.last_min >= 60 {
+            self.totals = std::array::from_fn(|_| AccElem::default());
             return;
         }
-        while self.LastMin != t {
+        while self.last_min != t {
             // Clear next element.
-            let idx = (self.LastMin + 1) % 60;
-            self.Totals[idx as usize] = AccElem::default();
-            self.LastMin += 1;
+            let idx = (self.last_min + 1) % 60;
+            self.totals[idx as usize] = AccElem::default();
+            self.last_min += 1;
         }
     }
 }
@@ -127,82 +130,83 @@ impl ReplicationLastHour {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RStat {
     #[serde(rename = "count")]
-    pub Count: i64,
+    pub count: i64,
     #[serde(rename = "bytes")]
-    pub Bytes: i64,
+    pub bytes: i64,
 }
 
 // RTimedMetrics has replication error stats for various time windows
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct RTimedMetrics {
     #[serde(rename = "lastHour")]
-    pub LastHour: ReplicationLastHour,
+    pub last_hour: ReplicationLastHour,
     #[serde(rename = "sinceUptime")]
-    pub SinceUptime: RStat,
-    pub LastMinute: ReplicationLastMinute,
+    pub since_uptime: RStat,
+    #[serde(rename = "LastMinute")]
+    pub last_minute: ReplicationLastMinute,
     // Error counts
     #[serde(rename = "errCounts")]
-    pub ErrCounts: HashMap<String, i32>, // Count of credential errors
+    pub err_counts: HashMap<String, i32>, // Count of credential errors
 }
 
 impl RTimedMetrics {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let rt = self;
-        let s = rt.toMetric();
-        format!("Errors in LastMinute: {}, LastHour: {}, SinceUptime: {}", s.LastMinute.Count, s.LastHour.Count, s.Totals.Count)
+        let s = rt.to_metric();
+        format!("Errors in LastMinute: {}, LastHour: {}, SinceUptime: {}", s.last_minute.count, s.last_hour.count, s.totals.count)
     }
 
-    pub fn toMetric(&self) -> admin_types::TimedErrStats {
+    pub fn to_metric(&self) -> admin_types::TimedErrStats {
         let rt = self;
         // (rt == nil is not representable)
-        let mut errCounts: HashMap<String, i32> = HashMap::new();
-        errCounts.extend(rt.ErrCounts.iter().map(|(k, v)| (k.clone(), *v)));
-        let minuteTotals = rt.LastMinute.getTotal();
-        let hourTotals = rt.LastHour.getTotal();
+        let mut err_counts: HashMap<String, i32> = HashMap::new();
+        err_counts.extend(rt.err_counts.iter().map(|(k, v)| (k.clone(), *v)));
+        let minute_totals = rt.last_minute.get_total();
+        let hour_totals = rt.last_hour.get_total();
         admin_types::TimedErrStats {
-            LastMinute: admin_types::RStat {
-                Count: minuteTotals.N as f64,
-                Bytes: minuteTotals.Size,
+            last_minute: admin_types::RStat {
+                count: minute_totals.n as f64,
+                bytes: minute_totals.size,
             },
-            LastHour: admin_types::RStat {
-                Count: hourTotals.N as f64,
-                Bytes: hourTotals.Size,
+            last_hour: admin_types::RStat {
+                count: hour_totals.n as f64,
+                bytes: hour_totals.size,
             },
-            Totals: admin_types::RStat {
-                Count: rt.SinceUptime.Count as f64,
-                Bytes: rt.SinceUptime.Bytes,
+            totals: admin_types::RStat {
+                count: rt.since_uptime.count as f64,
+                bytes: rt.since_uptime.bytes,
             },
-            ErrCounts: errCounts,
+            err_counts: err_counts,
         }
     }
 
     pub fn addsize(&mut self, size: i64, err: Option<&Error>) {
         let rt = self;
         // failures seen since uptime
-        rt.SinceUptime.Bytes += size; // atomic.AddInt64
-        rt.SinceUptime.Count += 1; // atomic.AddInt64
-        rt.LastMinute.addsize(size);
-        rt.LastHour.addsize(size);
+        rt.since_uptime.bytes += size; // atomic.AddInt64
+        rt.since_uptime.count += 1; // atomic.AddInt64
+        rt.last_minute.addsize(size);
+        rt.last_hour.addsize(size);
         if let Some(err) = err
-            && s3c::ToErrorResponse(err).Code == "AccessDenied" {
-                *rt.ErrCounts.entry("AccessDenied".to_string()).or_insert(0) += 1;
+            && s3c::to_error_response(err).code == "AccessDenied" {
+                *rt.err_counts.entry("AccessDenied".to_string()).or_insert(0) += 1;
             }
     }
 
     pub fn merge(&self, o: &RTimedMetrics) -> RTimedMetrics {
         let rt = self;
         let mut n = RTimedMetrics::default();
-        n.SinceUptime.Bytes = rt.SinceUptime.Bytes + o.SinceUptime.Bytes;
-        n.SinceUptime.Count = rt.SinceUptime.Count + o.SinceUptime.Count;
+        n.since_uptime.bytes = rt.since_uptime.bytes + o.since_uptime.bytes;
+        n.since_uptime.count = rt.since_uptime.count + o.since_uptime.count;
 
-        n.LastMinute = n.LastMinute.merge(&rt.LastMinute);
-        n.LastMinute = n.LastMinute.merge(&o.LastMinute);
-        n.LastHour = n.LastHour.merge(&rt.LastHour);
-        n.LastHour = n.LastHour.merge(&o.LastHour);
-        n.ErrCounts = HashMap::new();
-        n.ErrCounts.extend(rt.ErrCounts.iter().map(|(k, v)| (k.clone(), *v)));
-        for (k, v) in o.ErrCounts.iter() {
-            *n.ErrCounts.entry(k.clone()).or_insert(0) += *v;
+        n.last_minute = n.last_minute.merge(&rt.last_minute);
+        n.last_minute = n.last_minute.merge(&o.last_minute);
+        n.last_hour = n.last_hour.merge(&rt.last_hour);
+        n.last_hour = n.last_hour.merge(&o.last_hour);
+        n.err_counts = HashMap::new();
+        n.err_counts.extend(rt.err_counts.iter().map(|(k, v)| (k.clone(), *v)));
+        for (k, v) in o.err_counts.iter() {
+            *n.err_counts.entry(k.clone()).or_insert(0) += *v;
         }
         n
     }

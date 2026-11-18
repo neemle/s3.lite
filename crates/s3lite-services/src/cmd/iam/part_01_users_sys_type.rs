@@ -13,12 +13,12 @@ use crate::internal::config::identity::tls as xtls;
 
  // golang.org/x/sync/singleflight
 
-pub use s3lite_types::reloc::iam::{statusDisabled, statusEnabled, LDAPUsersSysType, SrvUsersSysType, UsersSysType};
+pub use s3lite_types::reloc::iam::{STATUS_DISABLED, STATUS_ENABLED, LDAP_USERS_SYS_TYPE, SRV_USERS_SYS_TYPE, UsersSysType};
 
-pub(crate) const embeddedPolicyType: &str = "embedded-policy";
-pub const inheritedPolicyType: &str = "inherited-policy";
+pub(crate) const EMBEDDED_POLICY_TYPE: &str = "embedded-policy";
+pub const INHERITED_POLICY_TYPE: &str = "inherited-policy";
 
-pub(crate) const maxSVCSessionPolicySize: usize = 4096;
+pub(crate) const MAX_SVC_SESSION_POLICY_SIZE: usize = 4096;
 
 // IAMSys - config system.
 // NOTE: Go mutates these fields through a pointer under the embedded sync.Mutex; the mutable ones
@@ -26,28 +26,28 @@ pub(crate) const maxSVCSessionPolicySize: usize = 4096;
 pub struct IAMSys {
     // Need to keep them here to keep alignment - ref: https://golang.org/pkg/sync/atomic/#pkg-note-BUG
     // metrics
-    pub LastRefreshTimeUnixNano: AtomicU64,
-    pub LastRefreshDurationMilliseconds: AtomicU64,
-    pub TotalRefreshSuccesses: AtomicU64,
-    pub TotalRefreshFailures: AtomicU64,
+    pub last_refresh_time_unix_nano: AtomicU64,
+    pub last_refresh_duration_milliseconds: AtomicU64,
+    pub total_refresh_successes: AtomicU64,
+    pub total_refresh_failures: AtomicU64,
 
-    pub Mutex: PLMutex<()>, // sync.Mutex
+    pub mutex: PLMutex<()>, // sync.Mutex
 
-    pub iamRefreshInterval: PLRwLock<Duration>,
+    pub iam_refresh_interval: PLRwLock<Duration>,
 
-    pub LDAPConfig: PLRwLock<xldap::Config>,     // only valid if usersSysType is LDAPUsers
-    pub OpenIDConfig: PLRwLock<openid::Config>,  // only valid if OpenID is configured
-    pub STSTLSConfig: PLRwLock<xtls::Config>,    // only valid if STS TLS is configured
+    pub ldap_config: PLRwLock<xldap::Config>,     // only valid if usersSysType is LDAPUsers
+    pub open_id_config: PLRwLock<openid::Config>,  // only valid if OpenID is configured
+    pub ststls_config: PLRwLock<xtls::Config>,    // only valid if STS TLS is configured
 
-    pub usersSysType: PLRwLock<UsersSysType>,
+    pub users_sys_type: PLRwLock<UsersSysType>,
 
-    pub rolesMap: PLRwLock<HashMap<arn::ARN, String>>,
+    pub roles_map: PLRwLock<HashMap<arn::ARN, String>>,
 
     // Persistence layer for IAM subsystem
     pub store: PLRwLock<Option<Arc<IAMStoreSys>>>,
 
     // configLoaded will be closed and remain so after first load.
-    pub configLoaded: CancellationToken,
+    pub config_loaded: CancellationToken,
 
     // what the IAM system reads besides its own store: active credentials, site region, server config, KMS.
     pub auth: AuthCtx<'static>,
@@ -55,8 +55,8 @@ pub struct IAMSys {
 
 impl IAMSys {
     // sync.Mutex
-    pub fn Lock(&self) -> parking_lot::MutexGuard<'_, ()> {
-        self.Mutex.lock()
+    pub fn lock_exclusive(&self) -> parking_lot::MutexGuard<'_, ()> {
+        self.mutex.lock()
     }
 
     // sys.store (non-nil once initStore ran)
@@ -65,4 +65,4 @@ impl IAMSys {
     }
 }
 
-pub use s3lite_types::reloc::iam::{regUser, stsUser, svcUser, unknownIAMUserType, IAMUserType};
+pub use s3lite_types::reloc::iam::{REG_USER, STS_USER, SVC_USER, UNKNOWN_IAM_USER_TYPE, IAMUserType};

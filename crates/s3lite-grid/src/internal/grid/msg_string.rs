@@ -8,42 +8,42 @@ use super::*;
 // Re-run the stringer command to generate them again.
 const _: () = {
     // var x [1]struct{}
-    assert!(OpConnect.0 == 1);
-    assert!(OpConnectResponse.0 == 2);
-    assert!(OpPing.0 == 3);
-    assert!(OpPong.0 == 4);
-    assert!(OpConnectMux.0 == 5);
-    assert!(OpMuxConnectError.0 == 6);
-    assert!(OpDisconnectClientMux.0 == 7);
-    assert!(OpDisconnectServerMux.0 == 8);
-    assert!(OpMuxClientMsg.0 == 9);
-    assert!(OpMuxServerMsg.0 == 10);
-    assert!(OpUnblockSrvMux.0 == 11);
-    assert!(OpUnblockClMux.0 == 12);
-    assert!(OpAckMux.0 == 13);
-    assert!(OpRequest.0 == 14);
-    assert!(OpResponse.0 == 15);
-    assert!(OpDisconnect.0 == 16);
-    assert!(OpMerged.0 == 17);
+    assert!(OP_CONNECT.0 == 1);
+    assert!(OP_CONNECT_RESPONSE.0 == 2);
+    assert!(OP_PING.0 == 3);
+    assert!(OP_PONG.0 == 4);
+    assert!(OP_CONNECT_MUX.0 == 5);
+    assert!(OP_MUX_CONNECT_ERROR.0 == 6);
+    assert!(OP_DISCONNECT_CLIENT_MUX.0 == 7);
+    assert!(OP_DISCONNECT_SERVER_MUX.0 == 8);
+    assert!(OP_MUX_CLIENT_MSG.0 == 9);
+    assert!(OP_MUX_SERVER_MSG.0 == 10);
+    assert!(OP_UNBLOCK_SRV_MUX.0 == 11);
+    assert!(OP_UNBLOCK_CL_MUX.0 == 12);
+    assert!(OP_ACK_MUX.0 == 13);
+    assert!(OP_REQUEST.0 == 14);
+    assert!(OP_RESPONSE.0 == 15);
+    assert!(OP_DISCONNECT.0 == 16);
+    assert!(OP_MERGED.0 == 17);
 };
 
-pub(crate) const _Op_name: &str = "ConnectConnectResponsePingPongConnectMuxMuxConnectErrorDisconnectClientMuxDisconnectServerMuxMuxClientMsgMuxServerMsgUnblockSrvMuxUnblockClMuxAckMuxRequestResponseDisconnectMerged";
+pub(crate) const _OP_NAME: &str = "ConnectConnectResponsePingPongConnectMuxMuxConnectErrorDisconnectClientMuxDisconnectServerMuxMuxClientMsgMuxServerMsgUnblockSrvMuxUnblockClMuxAckMuxRequestResponseDisconnectMerged";
 
-pub(crate) static _Op_index: [u8; 18] = [0, 7, 22, 26, 30, 40, 55, 74, 93, 105, 117, 130, 142, 148, 155, 163, 173, 179];
+pub(crate) static _OP_INDEX: [u8; 18] = [0, 7, 22, 26, 30, 40, 55, 74, 93, 105, 117, 130, 142, 148, 155, 163, 173, 179];
 
 impl Op {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let i = self.0;
         let idx = (i as i64) - 1;
-        if i < 1 || idx as usize >= _Op_index.len() - 1 {
+        if i < 1 || idx as usize >= _OP_INDEX.len() - 1 {
             return format!("{}{}{}", "Op(", i as i64, ")");
         }
-        _Op_name[_Op_index[idx as usize] as usize.._Op_index[idx as usize + 1] as usize].to_string()
+        _OP_NAME[_OP_INDEX[idx as usize] as usize.._OP_INDEX[idx as usize + 1] as usize].to_string()
     }
 }
 
 impl std::fmt::Display for Op {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }

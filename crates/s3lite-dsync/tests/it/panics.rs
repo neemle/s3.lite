@@ -11,24 +11,24 @@ use std::time::Duration;
 async fn unlock_without_lock_is_a_runtime_error_and_the_mutex_stays_usable() {
     let ls = lockers(3);
     let dm = mutex(&dsync_of(&ls), &["p"]);
-    let e = catch_panic(|| dm.Unlock(token())).unwrap_err();
+    let e = catch_panic(|| dm.unlock_exclusive(token())).unwrap_err();
     assert!(e.contains("Trying to Unlock() while no Lock() is active"), "{e}");
-    let e = catch_panic(|| dm.RUnlock(token())).unwrap_err();
+    let e = catch_panic(|| dm.r_unlock(token())).unwrap_err();
     assert!(e.contains("Trying to RUnlock() while no RLock() is active"), "{e}");
-    assert!(dm.GetLock(token(), None, "u", "s", within(300)).await, "the state is not poisoned");
-    dm.Unlock(token());
+    assert!(dm.get_lock(token(), None, "u", "s", within(300)).await, "the state is not poisoned");
+    dm.unlock_exclusive(token());
     settle().await;
     assert!(ls.iter().all(|l| l.holders("p") == 0));
 }
 
 #[test]
 fn constructors_reject_invalid_configuration() {
-    let e = catch_panic(|| backoffWait(Duration::from_millis(1), Duration::from_secs(3601), Duration::from_secs(1)));
+    let e = catch_panic(|| backoff_wait(Duration::from_millis(1), Duration::from_secs(3601), Duration::from_secs(1)));
     assert_eq!(e.err().as_deref(), Some("unit cannot exceed one hour"));
-    assert!(catch_panic(|| backoffWait(Duration::from_millis(1), Duration::from_hours(1), Duration::from_secs(1))).is_ok());
-    let e = catch_panic(|| retryIntervalFromEnv("soon")).unwrap_err();
+    assert!(catch_panic(|| backoff_wait(Duration::from_millis(1), Duration::from_hours(1), Duration::from_secs(1))).is_ok());
+    let e = catch_panic(|| retry_interval_from_env("soon")).unwrap_err();
     assert!(e.contains("invalid digit"), "{e}");
-    let e = catch_panic(|| retryIntervalFromEnv("-5")).unwrap_err();
+    let e = catch_panic(|| retry_interval_from_env("-5")).unwrap_err();
     assert!(e.contains("invalid digit"), "{e}");
 }
 
@@ -37,9 +37,9 @@ async fn a_panicking_locker_is_outvoted_and_isolated_in_its_task() {
     let ls = lockers(3);
     ls[1].panic_on("Lock");
     let dm = mutex(&dsync_of(&ls), &["p"]);
-    assert!(dm.GetLock(token(), None, "u", "s", within(300)).await, "the other two lockers form a quorum");
+    assert!(dm.get_lock(token(), None, "u", "s", within(300)).await, "the other two lockers form a quorum");
     assert_eq!((ls[0].holders("p"), ls[1].holders("p"), ls[2].holders("p")), (1, 0, 1));
-    dm.Unlock(token());
+    dm.unlock_exclusive(token());
     settle().await;
     assert!(ls.iter().all(|l| l.holders("p") == 0));
 }
@@ -49,9 +49,9 @@ async fn when_every_locker_panics_the_lock_fails_instead_of_hanging_and_recovers
     let ls = lockers(3);
     ls.iter().for_each(|l| l.panic_on("RLock"));
     let dm = mutex(&dsync_of(&ls), &["p"]);
-    assert!(!dm.GetRLock(token(), None, "u", "s", within(300)).await);
+    assert!(!dm.get_r_lock(token(), None, "u", "s", within(300)).await);
     ls.iter().for_each(|l| l.stop_panicking("RLock"));
-    assert!(dm.GetRLock(token(), None, "u", "s", within(300)).await, "the same mutex works once the lockers behave");
+    assert!(dm.get_r_lock(token(), None, "u", "s", within(300)).await, "the same mutex works once the lockers behave");
 }
 
 #[tokio::test(start_paused = true)]
@@ -61,7 +61,7 @@ async fn a_panicking_refresh_does_not_stop_the_refresh_loop_or_cost_the_lock() {
     let lost = Arc::new(AtomicUsize::new(0));
     let l2 = lost.clone();
     let cb: Option<Arc<dyn Fn() + Send + Sync>> = Some(Arc::new(move || { l2.fetch_add(1, Ordering::SeqCst); }));
-    assert!(dm.GetLock(token(), cb, "u", "s", within(300)).await);
+    assert!(dm.get_lock(token(), cb, "u", "s", within(300)).await);
     ls[0].panic_on("Refresh");
     ls[1].panic_on("Refresh");
     advance(45).await;
@@ -81,35 +81,35 @@ async fn a_panicking_lock_loss_callback_leaves_the_locks_cleaned_and_the_mutex_u
         c2.fetch_add(1, Ordering::SeqCst);
         panic!("callback exploded");
     }));
-    assert!(dm.GetLock(token(), cb, "u", "s", within(300)).await);
+    assert!(dm.get_lock(token(), cb, "u", "s", within(300)).await);
     ls[0].forget("u");
     ls[1].forget("u");
     advance(11).await;
     assert_eq!(called.load(Ordering::SeqCst), 1);
     assert!(ls.iter().all(|l| l.holders("p") == 0), "the force unlock ran before the callback");
-    assert!(catch_panic(|| dm.Unlock(token())).is_ok(), "the owner can still unlock");
+    assert!(catch_panic(|| dm.unlock_exclusive(token())).is_ok(), "the owner can still unlock");
     let other = mutex(&ds, &["p"]);
-    assert!(other.GetLock(token(), None, "v", "s", within(300)).await);
+    assert!(other.get_lock(token(), None, "v", "s", within(300)).await);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_locker_panicking_while_releasing_a_failed_attempt_surfaces_to_the_caller_only() {
     let ls = lockers(3);
     for l in &ls[1..] {
-        let blocker = LockArgs { UID: "blocker".into(), Resources: vec!["p".into()], ..Default::default() };
-        assert!(l.Lock(token(), blocker).await.unwrap());
+        let blocker = LockArgs { uid: "blocker".into(), resources: vec!["p".into()], ..Default::default() };
+        assert!(l.lock_exclusive(token(), blocker).await.unwrap());
     }
     ls[0].panic_on("Unlock");
     let dm = Arc::new(mutex(&dsync_of(&ls), &["p"]));
     let d2 = dm.clone();
-    let task = tokio::spawn(async move { d2.GetLock(token(), None, "u", "s", within(300)).await });
+    let task = tokio::spawn(async move { d2.get_lock(token(), None, "u", "s", within(300)).await });
     assert!(task.await.unwrap_err().is_panic(), "the panic of the locker callback reaches its caller");
     ls[0].stop_panicking("Unlock");
     ls[0].forget("u");
     for l in &ls[1..] {
         l.forget("blocker");
     }
-    assert!(dm.GetLock(token(), None, "u2", "s", within(300)).await, "the mutex itself is intact");
+    assert!(dm.get_lock(token(), None, "u2", "s", within(300)).await, "the mutex itself is intact");
 }
 
 #[tokio::test(start_paused = true)]
@@ -117,13 +117,13 @@ async fn a_panicking_unlock_task_leaves_entries_to_expire_and_a_successor_gets_i
     let ls = lockers_ttl(3, Duration::from_secs(30));
     let ds = dsync_of(&ls);
     let a = mutex(&ds, &["p"]);
-    assert!(a.GetLock(token(), None, "a", "s", within(300)).await);
+    assert!(a.get_lock(token(), None, "a", "s", within(300)).await);
     ls[0].panic_on("Unlock");
-    a.Unlock(token());
+    a.unlock_exclusive(token());
     settle().await;
     ls[0].stop_panicking("Unlock");
     let b = mutex(&ds, &["p"]);
-    assert!(!b.GetLock(token(), None, "b", "s", within(300)).await, "the aborted release left entries behind");
+    assert!(!b.get_lock(token(), None, "b", "s", within(300)).await, "the aborted release left entries behind");
     advance(31).await;
-    assert!(b.GetLock(token(), None, "b", "s", within(300)).await, "they expire without a refresh");
+    assert!(b.get_lock(token(), None, "b", "s", within(300)).await, "they expire without a refresh");
 }

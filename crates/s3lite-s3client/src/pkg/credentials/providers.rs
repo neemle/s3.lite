@@ -14,9 +14,9 @@ use crate::signer::{self, SignRequest};
 use crate::xml;
 
 /// Fraction of the credential lifetime after which they are considered expired (Go: defaultExpiryWindow).
-const defaultExpiryWindow: f64 = 0.8;
-const defaultDurationSeconds: i64 = 3600;
-const stsVersion: &str = "2011-06-15";
+const DEFAULT_EXPIRY_WINDOW: f64 = 0.8;
+const DEFAULT_DURATION_SECONDS: i64 = 3600;
+const STS_VERSION: &str = "2011-06-15";
 
 // ---------------------------------------------------------------------------------------------
 // helpers
@@ -34,7 +34,7 @@ impl Clone for Expiry {
 impl Expiry {
     /// SetExpiration sets the expiration IsExpired will check. Window is used to compute the
     /// expiry (a fraction of the remaining lifetime).
-    pub fn SetExpiration(&self, expiration: Timestamp, window: f64) {
+    pub fn set_expiration(&self, expiration: Timestamp, window: f64) {
         let now = Timestamp::now();
         let life = expiration.signed_duration_since(*now);
         let adj = chrono::Duration::milliseconds((life.num_milliseconds() as f64 * window) as i64);
@@ -42,7 +42,7 @@ impl Expiry {
     }
 
     /// IsExpired returns if the credentials are expired.
-    pub fn IsExpired(&self) -> bool {
+    pub fn is_expired(&self) -> bool {
         self.0.lock().is_none_or(|t| Timestamp::now() >= t)
     }
 }
@@ -54,7 +54,7 @@ pub(crate) struct HttpResp {
 }
 
 /// Runs `job` on a short lived named thread and waits for it; a panic of the job becomes an error.
-pub(crate) fn onHelperThread(job: Box<dyn FnOnce() -> Result<HttpResp> + Send>) -> Result<HttpResp> {
+pub(crate) fn on_helper_thread(job: Box<dyn FnOnce() -> Result<HttpResp> + Send>) -> Result<HttpResp> {
     let handle = std::thread::Builder::new().name("s3client-creds".to_string()).spawn(job)?;
     match handle.join() {
         Ok(r) => r,
@@ -70,13 +70,13 @@ pub(crate) fn onHelperThread(job: Box<dyn FnOnce() -> Result<HttpResp> + Send>) 
 }
 
 /// Performs one HTTP request from a helper thread (blocking).
-pub(crate) fn blockingHTTP(method: &str, url: &str, headers: Vec<(String, String)>, body: Vec<u8>, timeout: Duration) -> Result<HttpResp> {
+pub(crate) fn blocking_http(method: &str, url: &str, headers: Vec<(String, String)>, body: Vec<u8>, timeout: Duration) -> Result<HttpResp> {
     let (method, url) = (method.to_string(), url.to_string());
-    onHelperThread(Box::new(move || -> Result<HttpResp> {
+    on_helper_thread(Box::new(move || -> Result<HttpResp> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         rt.block_on(async move {
             let secure = url.starts_with("https://");
-            let client = crate::request::newHTTPClientWithTimeout(secure, timeout)?;
+            let client = crate::request::new_http_client_with_timeout(secure, timeout)?;
             let mut rb = client.request(reqwest::Method::from_bytes(method.as_bytes())?, &url);
             for (k, v) in headers.iter() {
                 rb = rb.header(k.as_str(), v.as_str());
@@ -92,7 +92,7 @@ pub(crate) fn blockingHTTP(method: &str, url: &str, headers: Vec<(String, String
     }))
 }
 
-fn urlEncode(pairs: &[(&str, String)]) -> String {
+fn url_encode(pairs: &[(&str, String)]) -> String {
     let mut s = url::form_urlencoded::Serializer::new(String::new());
     for (k, v) in pairs {
         s.append_pair(k, v);
@@ -100,19 +100,19 @@ fn urlEncode(pairs: &[(&str, String)]) -> String {
     s.finish()
 }
 
-fn stsError(status: u16, body: &[u8]) -> anyhow::Error {
-    let mut e = ErrorResponse { StatusCode: status as i32, ..Default::default() };
+fn sts_error(status: u16, body: &[u8]) -> anyhow::Error {
+    let mut e = ErrorResponse { status_code: status as i32, ..Default::default() };
     if let Ok(root) = xml::parse(body) {
-        let errNode = if root.name == "Error" { Some(&root) } else { root.child("Error") };
-        if let Some(n) = errNode {
-            e.Code = n.text_of("Code");
-            e.Message = n.text_of("Message");
-            e.RequestID = root.text_of("RequestId");
+        let err_node = if root.name == "Error" { Some(&root) } else { root.child("Error") };
+        if let Some(n) = err_node {
+            e.code = n.text_of("Code");
+            e.message = n.text_of("Message");
+            e.request_id = root.text_of("RequestId");
         }
     }
-    if e.Code == "" {
-        e.Code = format!("{status}");
-        e.Message = String::from_utf8_lossy(body).chars().take(512).collect();
+    if e.code == "" {
+        e.code = format!("{status}");
+        e.message = String::from_utf8_lossy(body).chars().take(512).collect();
     }
     anyhow::Error::new(e)
 }
@@ -131,17 +131,17 @@ fn find<'a>(n: &'a xml::Node, name: &str) -> Option<&'a xml::Node> {
 }
 
 /// Parses the `Credentials` element of an STS response.
-fn parseSTSCredentials(body: &[u8]) -> Result<(Value, Timestamp)> {
+fn parse_sts_credentials(body: &[u8]) -> Result<(Value, Timestamp)> {
     let root = xml::parse(body).map_err(|e| anyhow!(e))?;
     let c = find(&root, "Credentials").ok_or_else(|| anyhow!("STS response without Credentials"))?;
     let exp = DateTime::parse_from_rfc3339(c.text_of("Expiration").trim()).map(|t| t.with_timezone(&Utc)).unwrap_or_else(|_| *(Timestamp::now() + chrono::Duration::hours(1)));
     Ok((
-        Value { AccessKeyID: c.text_of("AccessKeyId"), SecretAccessKey: c.text_of("SecretAccessKey"), SessionToken: c.text_of("SessionToken"), SignerType: SignatureV4 },
+        Value { access_key_id: c.text_of("AccessKeyId"), secret_access_key: c.text_of("SecretAccessKey"), session_token: c.text_of("SessionToken"), signer_type: SIGNATURE_V4 },
         Timestamp(exp),
     ))
 }
 
-fn hostHeader(u: &url::Url) -> String {
+fn host_header(u: &url::Url) -> String {
     match (u.host_str(), u.port()) {
         (Some(h), Some(p)) => format!("{h}:{p}"),
         (Some(h), None) => h.to_string(),
@@ -154,74 +154,74 @@ fn hostHeader(u: &url::Url) -> String {
 
 #[derive(Debug, Clone, Default)]
 pub struct STSAssumeRoleOptions {
-    pub AccessKey: String,
-    pub SecretKey: String,
-    pub Location: String,
-    pub DurationSeconds: i64,
-    pub Policy: String,
-    pub RoleARN: String,
-    pub RoleSessionName: String,
-    pub ExternalID: String,
+    pub access_key: String,
+    pub secret_key: String,
+    pub location: String,
+    pub duration_seconds: i64,
+    pub policy: String,
+    pub role_arn: String,
+    pub role_session_name: String,
+    pub external_id: String,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct STSAssumeRole {
-    pub STSEndpoint: String,
-    pub Options: STSAssumeRoleOptions,
+    pub sts_endpoint: String,
+    pub options: STSAssumeRoleOptions,
     pub expiry: Expiry,
 }
 
 /// Form fields of an AssumeRole request.
-fn assumeRolePairs(o: &STSAssumeRoleOptions) -> Vec<(&'static str, String)> {
-    let dur = if o.DurationSeconds > 0 { o.DurationSeconds } else { defaultDurationSeconds };
-    let mut pairs: Vec<(&str, String)> = vec![("Action", "AssumeRole".into()), ("Version", stsVersion.into()), ("DurationSeconds", dur.to_string())];
-    let optional = [("Policy", &o.Policy), ("RoleArn", &o.RoleARN), ("RoleSessionName", &o.RoleSessionName), ("ExternalId", &o.ExternalID)];
+fn assume_role_pairs(o: &STSAssumeRoleOptions) -> Vec<(&'static str, String)> {
+    let dur = if o.duration_seconds > 0 { o.duration_seconds } else { DEFAULT_DURATION_SECONDS };
+    let mut pairs: Vec<(&str, String)> = vec![("Action", "AssumeRole".into()), ("Version", STS_VERSION.into()), ("DurationSeconds", dur.to_string())];
+    let optional = [("Policy", &o.policy), ("RoleArn", &o.role_arn), ("RoleSessionName", &o.role_session_name), ("ExternalId", &o.external_id)];
     pairs.extend(optional.into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| (k, v.clone())));
     pairs
 }
 
 /// The AssumeRole POST of `u`, signed with signature V4 for the `sts` service.
-fn signedAssumeRole(u: &url::Url, o: &STSAssumeRoleOptions, payload: &str) -> SignRequest {
-    let region = if o.Location != "" { o.Location.clone() } else { "us-east-1".to_string() };
+fn signed_assume_role(u: &url::Url, o: &STSAssumeRoleOptions, payload: &str) -> SignRequest {
+    let region = if o.location != "" { o.location.clone() } else { "us-east-1".to_string() };
     let mut req = SignRequest {
         method: "POST".into(),
-        host: hostHeader(u),
+        host: host_header(u),
         path: if u.path().is_empty() { "/".into() } else { u.path().to_string() },
         query: Vec::new(),
         headers: vec![("Content-Type".into(), "application/x-www-form-urlencoded".into()), ("X-Amz-Content-Sha256".into(), payload.to_string())],
     };
-    signer::signV4With(&mut req, &signer::SignParams::new(&o.AccessKey, &o.SecretKey, "", &region), "sts", payload, Timestamp::now());
+    signer::sign_v4_with(&mut req, &signer::SignParams::new(&o.access_key, &o.secret_key, "", &region), "sts", payload, Timestamp::now());
     req
 }
 
 impl Provider for STSAssumeRole {
-    fn Retrieve(&self) -> Result<Value> {
-        let o = &self.Options;
-        let body = urlEncode(&assumeRolePairs(o)).into_bytes();
-        let u = url::Url::parse(&self.STSEndpoint)?;
-        let req = signedAssumeRole(&u, o, &hex::encode(signer::sum256(&body)));
-        let resp = blockingHTTP("POST", &self.STSEndpoint, req.headers, body, Duration::from_secs(30))?;
+    fn retrieve(&self) -> Result<Value> {
+        let o = &self.options;
+        let body = url_encode(&assume_role_pairs(o)).into_bytes();
+        let u = url::Url::parse(&self.sts_endpoint)?;
+        let req = signed_assume_role(&u, o, &hex::encode(signer::sum256(&body)));
+        let resp = blocking_http("POST", &self.sts_endpoint, req.headers, body, Duration::from_secs(30))?;
         if resp.status != 200 {
-            return Err(stsError(resp.status, &resp.body));
+            return Err(sts_error(resp.status, &resp.body));
         }
-        let (v, exp) = parseSTSCredentials(&resp.body)?;
-        self.expiry.SetExpiration(exp, defaultExpiryWindow);
+        let (v, exp) = parse_sts_credentials(&resp.body)?;
+        self.expiry.set_expiration(exp, DEFAULT_EXPIRY_WINDOW);
         Ok(v)
     }
 
-    fn IsExpired(&self) -> bool {
-        self.expiry.IsExpired()
+    fn is_expired(&self) -> bool {
+        self.expiry.is_expired()
     }
 }
 
-pub fn NewSTSAssumeRole(stsEndpoint: &str, opts: STSAssumeRoleOptions) -> Result<Credentials> {
-    if stsEndpoint == "" {
+pub fn new_sts_assume_role(sts_endpoint: &str, opts: STSAssumeRoleOptions) -> Result<Credentials> {
+    if sts_endpoint == "" {
         return Err(anyhow!("STS endpoint cannot be empty"));
     }
-    if opts.AccessKey == "" || opts.SecretKey == "" {
+    if opts.access_key == "" || opts.secret_key == "" {
         return Err(anyhow!("AssumeRole credentials access/secret key is mandatory"));
     }
-    Ok(New(Box::new(STSAssumeRole { STSEndpoint: stsEndpoint.to_string(), Options: opts, expiry: Expiry::default() })))
+    Ok(new(Box::new(STSAssumeRole { sts_endpoint: sts_endpoint.to_string(), options: opts, expiry: Expiry::default() })))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -230,83 +230,83 @@ pub fn NewSTSAssumeRole(stsEndpoint: &str, opts: STSAssumeRoleOptions) -> Result
 /// WebIdentityToken - web identity token with expiry.
 #[derive(Debug, Clone, Default)]
 pub struct WebIdentityToken {
-    pub Token: String,
-    pub AccessToken: String,
-    pub Expiry: i64,
+    pub token: String,
+    pub access_token: String,
+    pub expiry: i64,
 }
 
 pub(crate) type WebIdentityTokenFn = Box<dyn Fn() -> Result<WebIdentityToken> + Send + Sync>;
 
 pub struct STSWebIdentity {
-    pub Client: (),
-    pub STSEndpoint: String,
+    pub client: (),
+    pub sts_endpoint: String,
     /// GetWebIDTokenExpiry returns the web identity token (and its lifetime in seconds).
-    pub GetWebIDTokenExpiry: Option<WebIdentityTokenFn>,
-    pub RoleARN: String,
-    pub roleSessionName: String,
-    pub Policy: String,
+    pub get_web_id_token_expiry: Option<WebIdentityTokenFn>,
+    pub role_arn: String,
+    pub role_session_name: String,
+    pub policy: String,
     pub expiry: Expiry,
 }
 
 impl Default for STSWebIdentity {
     fn default() -> Self {
-        STSWebIdentity { Client: (), STSEndpoint: String::new(), GetWebIDTokenExpiry: None, RoleARN: String::new(), roleSessionName: String::new(), Policy: String::new(), expiry: Expiry::default() }
+        STSWebIdentity { client: (), sts_endpoint: String::new(), get_web_id_token_expiry: None, role_arn: String::new(), role_session_name: String::new(), policy: String::new(), expiry: Expiry::default() }
     }
 }
 
 impl std::fmt::Debug for STSWebIdentity {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("STSWebIdentity").field("STSEndpoint", &self.STSEndpoint).field("RoleARN", &self.RoleARN).finish()
+        f.debug_struct("STSWebIdentity").field("STSEndpoint", &self.sts_endpoint).field("RoleARN", &self.role_arn).finish()
     }
 }
 
-fn stsTokenRequest(endpoint: &str, pairs: Vec<(&str, String)>, secretInBody: bool) -> Result<(Value, Timestamp)> {
-    let enc = urlEncode(&pairs);
-    let (url, body, headers) = if secretInBody {
+fn sts_token_request(endpoint: &str, pairs: Vec<(&str, String)>, secret_in_body: bool) -> Result<(Value, Timestamp)> {
+    let enc = url_encode(&pairs);
+    let (url, body, headers) = if secret_in_body {
         (endpoint.to_string(), enc.into_bytes(), vec![("Content-Type".to_string(), "application/x-www-form-urlencoded".to_string())])
     } else {
         let sep = if endpoint.contains('?') { '&' } else { '?' };
         (format!("{endpoint}{sep}{enc}"), Vec::new(), Vec::new())
     };
-    let resp = blockingHTTP("POST", &url, headers, body, Duration::from_secs(30))?;
+    let resp = blocking_http("POST", &url, headers, body, Duration::from_secs(30))?;
     if resp.status != 200 {
-        return Err(stsError(resp.status, &resp.body));
+        return Err(sts_error(resp.status, &resp.body));
     }
-    parseSTSCredentials(&resp.body)
+    parse_sts_credentials(&resp.body)
 }
 
 impl Provider for STSWebIdentity {
-    fn Retrieve(&self) -> Result<Value> {
-        let getter = self.GetWebIDTokenExpiry.as_ref().ok_or_else(|| anyhow!("STSWebIdentity: no web identity token function"))?;
+    fn retrieve(&self) -> Result<Value> {
+        let getter = self.get_web_id_token_expiry.as_ref().ok_or_else(|| anyhow!("STSWebIdentity: no web identity token function"))?;
         let tok = getter()?;
-        let mut pairs: Vec<(&str, String)> = vec![("Action", "AssumeRoleWithWebIdentity".into()), ("Version", stsVersion.into()), ("WebIdentityToken", tok.Token.clone())];
-        if tok.Expiry > 0 {
-            pairs.push(("DurationSeconds", tok.Expiry.to_string()));
+        let mut pairs: Vec<(&str, String)> = vec![("Action", "AssumeRoleWithWebIdentity".into()), ("Version", STS_VERSION.into()), ("WebIdentityToken", tok.token.clone())];
+        if tok.expiry > 0 {
+            pairs.push(("DurationSeconds", tok.expiry.to_string()));
         }
-        if self.RoleARN != "" {
-            pairs.push(("RoleArn", self.RoleARN.clone()));
-            let name = if self.roleSessionName != "" { self.roleSessionName.clone() } else { format!("{}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)) };
+        if self.role_arn != "" {
+            pairs.push(("RoleArn", self.role_arn.clone()));
+            let name = if self.role_session_name != "" { self.role_session_name.clone() } else { format!("{}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)) };
             pairs.push(("RoleSessionName", name));
         }
-        if self.Policy != "" {
-            pairs.push(("Policy", self.Policy.clone()));
+        if self.policy != "" {
+            pairs.push(("Policy", self.policy.clone()));
         }
-        let (v, exp) = stsTokenRequest(&self.STSEndpoint, pairs, false)?;
-        self.expiry.SetExpiration(exp, defaultExpiryWindow);
+        let (v, exp) = sts_token_request(&self.sts_endpoint, pairs, false)?;
+        self.expiry.set_expiration(exp, DEFAULT_EXPIRY_WINDOW);
         Ok(v)
     }
 
-    fn IsExpired(&self) -> bool {
-        self.expiry.IsExpired()
+    fn is_expired(&self) -> bool {
+        self.expiry.is_expired()
     }
 }
 
 /// NewSTSWebIdentity returns a pointer to a new Credentials object wrapping the STSWebIdentity provider.
-pub fn NewSTSWebIdentity(stsEndpoint: &str, getWebIDTokenExpiry: WebIdentityTokenFn) -> Result<Credentials> {
-    if stsEndpoint == "" {
+pub fn new_sts_web_identity(sts_endpoint: &str, get_web_id_token_expiry: WebIdentityTokenFn) -> Result<Credentials> {
+    if sts_endpoint == "" {
         return Err(anyhow!("STS endpoint cannot be empty"));
     }
-    Ok(New(Box::new(STSWebIdentity { STSEndpoint: stsEndpoint.to_string(), GetWebIDTokenExpiry: Some(getWebIDTokenExpiry), ..Default::default() })))
+    Ok(new(Box::new(STSWebIdentity { sts_endpoint: sts_endpoint.to_string(), get_web_id_token_expiry: Some(get_web_id_token_expiry), ..Default::default() })))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -315,54 +315,54 @@ pub fn NewSTSWebIdentity(stsEndpoint: &str, getWebIDTokenExpiry: WebIdentityToke
 /// STSClientGrantsToken - client grants token with expiry.
 #[derive(Debug, Clone, Default)]
 pub struct ClientGrantsToken {
-    pub Token: String,
-    pub Expiry: i64,
+    pub token: String,
+    pub expiry: i64,
 }
 
 pub(crate) type ClientGrantsTokenFn = Box<dyn Fn() -> Result<ClientGrantsToken> + Send + Sync>;
 
 pub struct STSClientGrants {
-    pub STSEndpoint: String,
-    pub GetClientGrantsTokenExpiry: Option<ClientGrantsTokenFn>,
+    pub sts_endpoint: String,
+    pub get_client_grants_token_expiry: Option<ClientGrantsTokenFn>,
     pub expiry: Expiry,
 }
 
 impl Default for STSClientGrants {
     fn default() -> Self {
-        STSClientGrants { STSEndpoint: String::new(), GetClientGrantsTokenExpiry: None, expiry: Expiry::default() }
+        STSClientGrants { sts_endpoint: String::new(), get_client_grants_token_expiry: None, expiry: Expiry::default() }
     }
 }
 
 impl std::fmt::Debug for STSClientGrants {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("STSClientGrants").field("STSEndpoint", &self.STSEndpoint).finish()
+        f.debug_struct("STSClientGrants").field("STSEndpoint", &self.sts_endpoint).finish()
     }
 }
 
 impl Provider for STSClientGrants {
-    fn Retrieve(&self) -> Result<Value> {
-        let getter = self.GetClientGrantsTokenExpiry.as_ref().ok_or_else(|| anyhow!("STSClientGrants: no token function"))?;
+    fn retrieve(&self) -> Result<Value> {
+        let getter = self.get_client_grants_token_expiry.as_ref().ok_or_else(|| anyhow!("STSClientGrants: no token function"))?;
         let tok = getter()?;
-        let mut pairs: Vec<(&str, String)> = vec![("Action", "AssumeRoleWithClientGrants".into()), ("Version", stsVersion.into()), ("Token", tok.Token.clone())];
-        if tok.Expiry > 0 {
-            pairs.push(("DurationSeconds", tok.Expiry.to_string()));
+        let mut pairs: Vec<(&str, String)> = vec![("Action", "AssumeRoleWithClientGrants".into()), ("Version", STS_VERSION.into()), ("Token", tok.token.clone())];
+        if tok.expiry > 0 {
+            pairs.push(("DurationSeconds", tok.expiry.to_string()));
         }
-        let (v, exp) = stsTokenRequest(&self.STSEndpoint, pairs, false)?;
-        self.expiry.SetExpiration(exp, defaultExpiryWindow);
+        let (v, exp) = sts_token_request(&self.sts_endpoint, pairs, false)?;
+        self.expiry.set_expiration(exp, DEFAULT_EXPIRY_WINDOW);
         Ok(v)
     }
 
-    fn IsExpired(&self) -> bool {
-        self.expiry.IsExpired()
+    fn is_expired(&self) -> bool {
+        self.expiry.is_expired()
     }
 }
 
 /// NewSTSClientGrants returns a pointer to a new Credentials object wrapping the STSClientGrants provider.
-pub fn NewSTSClientGrants(stsEndpoint: &str, getClientGrantsTokenExpiry: ClientGrantsTokenFn) -> Result<Credentials> {
-    if stsEndpoint == "" {
+pub fn new_sts_client_grants(sts_endpoint: &str, get_client_grants_token_expiry: ClientGrantsTokenFn) -> Result<Credentials> {
+    if sts_endpoint == "" {
         return Err(anyhow!("STS endpoint cannot be empty"));
     }
-    Ok(New(Box::new(STSClientGrants { STSEndpoint: stsEndpoint.to_string(), GetClientGrantsTokenExpiry: Some(getClientGrantsTokenExpiry), expiry: Expiry::default() })))
+    Ok(new(Box::new(STSClientGrants { sts_endpoint: sts_endpoint.to_string(), get_client_grants_token_expiry: Some(get_client_grants_token_expiry), expiry: Expiry::default() })))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -370,45 +370,45 @@ pub fn NewSTSClientGrants(stsEndpoint: &str, getClientGrantsTokenExpiry: ClientG
 
 #[derive(Debug, Clone, Default)]
 pub struct LDAPIdentity {
-    pub STSEndpoint: String,
-    pub LDAPUsername: String,
-    pub LDAPPassword: String,
-    pub Policy: String,
-    pub RequestedExpiry: i64,
+    pub sts_endpoint: String,
+    pub ldap_username: String,
+    pub ldap_password: String,
+    pub policy: String,
+    pub requested_expiry: i64,
     pub expiry: Expiry,
 }
 
 impl Provider for LDAPIdentity {
-    fn Retrieve(&self) -> Result<Value> {
+    fn retrieve(&self) -> Result<Value> {
         let mut pairs: Vec<(&str, String)> = vec![
             ("Action", "AssumeRoleWithLDAPIdentity".into()),
-            ("Version", stsVersion.into()),
-            ("LDAPUsername", self.LDAPUsername.clone()),
-            ("LDAPPassword", self.LDAPPassword.clone()),
+            ("Version", STS_VERSION.into()),
+            ("LDAPUsername", self.ldap_username.clone()),
+            ("LDAPPassword", self.ldap_password.clone()),
         ];
-        if self.Policy != "" {
-            pairs.push(("Policy", self.Policy.clone()));
+        if self.policy != "" {
+            pairs.push(("Policy", self.policy.clone()));
         }
-        if self.RequestedExpiry > 0 {
-            pairs.push(("DurationSeconds", self.RequestedExpiry.to_string()));
+        if self.requested_expiry > 0 {
+            pairs.push(("DurationSeconds", self.requested_expiry.to_string()));
         }
         // the password travels in the body, not in the URL
-        let (v, exp) = stsTokenRequest(&self.STSEndpoint, pairs, true)?;
-        self.expiry.SetExpiration(exp, defaultExpiryWindow);
+        let (v, exp) = sts_token_request(&self.sts_endpoint, pairs, true)?;
+        self.expiry.set_expiration(exp, DEFAULT_EXPIRY_WINDOW);
         Ok(v)
     }
 
-    fn IsExpired(&self) -> bool {
-        self.expiry.IsExpired()
+    fn is_expired(&self) -> bool {
+        self.expiry.is_expired()
     }
 }
 
 /// NewLDAPIdentity returns new credentials object that uses LDAP Identity.
-pub fn NewLDAPIdentity(stsEndpoint: &str, ldapUsername: &str, ldapPassword: &str) -> Result<Credentials> {
-    if stsEndpoint == "" {
+pub fn new_ldap_identity(sts_endpoint: &str, ldap_username: &str, ldap_password: &str) -> Result<Credentials> {
+    if sts_endpoint == "" {
         return Err(anyhow!("STS endpoint cannot be empty"));
     }
-    Ok(New(Box::new(LDAPIdentity { STSEndpoint: stsEndpoint.to_string(), LDAPUsername: ldapUsername.to_string(), LDAPPassword: ldapPassword.to_string(), ..Default::default() })))
+    Ok(new(Box::new(LDAPIdentity { sts_endpoint: sts_endpoint.to_string(), ldap_username: ldap_username.to_string(), ldap_password: ldap_password.to_string(), ..Default::default() })))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -416,41 +416,41 @@ pub fn NewLDAPIdentity(stsEndpoint: &str, ldapUsername: &str, ldapPassword: &str
 
 #[derive(Debug, Clone, Default)]
 pub struct EKSIdentity {
-    pub TokenFile: String,
-    pub RoleARN: String,
-    pub RoleSessionName: String,
+    pub token_file: String,
+    pub role_arn: String,
+    pub role_session_name: String,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Container {
-    pub AuthorizationToken: String,
-    pub AuthorizationTokenFile: String,
-    pub CredentialsFullURI: String,
-    pub CredentialsRelativeURI: String,
+    pub authorization_token: String,
+    pub authorization_token_file: String,
+    pub credentials_full_uri: String,
+    pub credentials_relative_uri: String,
 }
 
 /// A IAM retrieves credentials from the EC2 service, and keeps track if
 /// those credentials are expired. `C` is the HTTP client type of the Go API (unused).
 pub struct IAM<C = ()> {
-    pub Client: C,
+    pub client: C,
     /// Custom endpoint to fetch IAM role credentials.
-    pub Endpoint: String,
+    pub endpoint: String,
     /// Region configurable custom region for STS
-    pub Region: String,
+    pub region: String,
     /// Support for container authorization token support
-    pub Container: Container,
+    pub container: Container,
     /// Support for EKS web identity
-    pub EKSIdentity: EKSIdentity,
+    pub eks_identity: EKSIdentity,
     pub expiry: Expiry,
 }
 
 impl<C: Default> Default for IAM<C> {
     fn default() -> Self {
-        IAM { Client: C::default(), Endpoint: String::new(), Region: String::new(), Container: Container::default(), EKSIdentity: EKSIdentity::default(), expiry: Expiry::default() }
+        IAM { client: C::default(), endpoint: String::new(), region: String::new(), container: Container::default(), eks_identity: EKSIdentity::default(), expiry: Expiry::default() }
     }
 }
 
-fn jsonCredentials(body: &[u8]) -> Result<(Value, Timestamp)> {
+fn json_credentials(body: &[u8]) -> Result<(Value, Timestamp)> {
     let j: serde_json::Value = serde_json::from_slice(body)?;
     let s = |k: &str| j.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
     if let Some(code) = j.get("Code").and_then(|v| v.as_str())
@@ -459,12 +459,12 @@ fn jsonCredentials(body: &[u8]) -> Result<(Value, Timestamp)> {
         }
     let token = if s("Token") != "" { s("Token") } else { s("SessionToken") };
     let exp = DateTime::parse_from_rfc3339(&s("Expiration")).map(|t| t.with_timezone(&Utc)).unwrap_or_else(|_| *(Timestamp::now() + chrono::Duration::hours(1)));
-    Ok((Value { AccessKeyID: s("AccessKeyId"), SecretAccessKey: s("SecretAccessKey"), SessionToken: token, SignerType: SignatureV4 }, Timestamp(exp)))
+    Ok((Value { access_key_id: s("AccessKeyId"), secret_access_key: s("SecretAccessKey"), session_token: token, signer_type: SIGNATURE_V4 }, Timestamp(exp)))
 }
 
 impl<C: Send + Sync> IAM<C> {
-    fn stsEndpoint(&self) -> String {
-        let region = if self.Region != "" { self.Region.clone() } else { std::env::var("AWS_REGION").unwrap_or_default() };
+    fn sts_endpoint(&self) -> String {
+        let region = if self.region != "" { self.region.clone() } else { std::env::var("AWS_REGION").unwrap_or_default() };
         if region.starts_with("cn-") {
             format!("https://sts.{region}.amazonaws.com.cn")
         } else if region != "" {
@@ -474,87 +474,87 @@ impl<C: Send + Sync> IAM<C> {
         }
     }
 
-    fn retrieveEKS(&self, tokenFile: &str, roleARN: &str, sessionName: &str) -> Result<(Value, Timestamp)> {
-        let token = std::fs::read_to_string(tokenFile)?;
-        let name = if sessionName != "" { sessionName.to_string() } else { format!("{}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)) };
+    fn retrieve_eks(&self, token_file: &str, role_arn: &str, session_name: &str) -> Result<(Value, Timestamp)> {
+        let token = std::fs::read_to_string(token_file)?;
+        let name = if session_name != "" { session_name.to_string() } else { format!("{}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)) };
         let pairs: Vec<(&str, String)> = vec![
             ("Action", "AssumeRoleWithWebIdentity".into()),
-            ("Version", stsVersion.into()),
+            ("Version", STS_VERSION.into()),
             ("WebIdentityToken", token.trim().to_string()),
-            ("RoleArn", roleARN.to_string()),
+            ("RoleArn", role_arn.to_string()),
             ("RoleSessionName", name),
         ];
-        stsTokenRequest(&self.stsEndpoint(), pairs, false)
+        sts_token_request(&self.sts_endpoint(), pairs, false)
     }
 
-    fn retrieveContainer(&self) -> Result<(Value, Timestamp)> {
-        let c = &self.Container;
-        let rel = if c.CredentialsRelativeURI != "" { c.CredentialsRelativeURI.clone() } else { std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").unwrap_or_default() };
-        let full = if c.CredentialsFullURI != "" { c.CredentialsFullURI.clone() } else { std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").unwrap_or_default() };
+    fn retrieve_container(&self) -> Result<(Value, Timestamp)> {
+        let c = &self.container;
+        let rel = if c.credentials_relative_uri != "" { c.credentials_relative_uri.clone() } else { std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").unwrap_or_default() };
+        let full = if c.credentials_full_uri != "" { c.credentials_full_uri.clone() } else { std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").unwrap_or_default() };
         let url = if rel != "" { format!("http://169.254.170.2{rel}") } else { full };
         let mut headers = Vec::new();
-        let mut tok = if c.AuthorizationToken != "" { c.AuthorizationToken.clone() } else { std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN").unwrap_or_default() };
-        let tokFile = if c.AuthorizationTokenFile != "" { c.AuthorizationTokenFile.clone() } else { std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE").unwrap_or_default() };
-        if tok == "" && tokFile != "" {
-            tok = std::fs::read_to_string(&tokFile)?.trim().to_string();
+        let mut tok = if c.authorization_token != "" { c.authorization_token.clone() } else { std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN").unwrap_or_default() };
+        let tok_file = if c.authorization_token_file != "" { c.authorization_token_file.clone() } else { std::env::var("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE").unwrap_or_default() };
+        if tok == "" && tok_file != "" {
+            tok = std::fs::read_to_string(&tok_file)?.trim().to_string();
         }
         if tok != "" {
             headers.push(("Authorization".to_string(), tok));
         }
-        let resp = blockingHTTP("GET", &url, headers, Vec::new(), Duration::from_secs(10))?;
+        let resp = blocking_http("GET", &url, headers, Vec::new(), Duration::from_secs(10))?;
         if resp.status != 200 {
-            return Err(stsError(resp.status, &resp.body));
+            return Err(sts_error(resp.status, &resp.body));
         }
-        jsonCredentials(&resp.body)
+        json_credentials(&resp.body)
     }
 
-    fn retrieveEC2(&self) -> Result<(Value, Timestamp)> {
-        let endpoint = if self.Endpoint != "" { self.Endpoint.trim_end_matches('/').to_string() } else { "http://169.254.169.254".to_string() };
+    fn retrieve_ec2(&self) -> Result<(Value, Timestamp)> {
+        let endpoint = if self.endpoint != "" { self.endpoint.trim_end_matches('/').to_string() } else { "http://169.254.169.254".to_string() };
         // IMDSv2 token; fall back to IMDSv1 when unavailable.
         let mut hdrs: Vec<(String, String)> = Vec::new();
-        if let Ok(r) = blockingHTTP("PUT", &format!("{endpoint}/latest/api/token"), vec![("X-aws-ec2-metadata-token-ttl-seconds".to_string(), "21600".to_string())], Vec::new(), Duration::from_secs(5))
+        if let Ok(r) = blocking_http("PUT", &format!("{endpoint}/latest/api/token"), vec![("X-aws-ec2-metadata-token-ttl-seconds".to_string(), "21600".to_string())], Vec::new(), Duration::from_secs(5))
             && r.status == 200 {
                 hdrs.push(("X-aws-ec2-metadata-token".to_string(), String::from_utf8_lossy(&r.body).trim().to_string()));
             }
-        let list = blockingHTTP("GET", &format!("{endpoint}/latest/meta-data/iam/security-credentials/"), hdrs.clone(), Vec::new(), Duration::from_secs(10))?;
+        let list = blocking_http("GET", &format!("{endpoint}/latest/meta-data/iam/security-credentials/"), hdrs.clone(), Vec::new(), Duration::from_secs(10))?;
         if list.status != 200 {
-            return Err(stsError(list.status, &list.body));
+            return Err(sts_error(list.status, &list.body));
         }
         let role = String::from_utf8_lossy(&list.body).lines().next().unwrap_or("").trim().to_string();
         if role == "" {
             return Err(anyhow!("No IAM roles attached to this EC2 service"));
         }
-        let resp = blockingHTTP("GET", &format!("{endpoint}/latest/meta-data/iam/security-credentials/{role}"), hdrs, Vec::new(), Duration::from_secs(10))?;
+        let resp = blocking_http("GET", &format!("{endpoint}/latest/meta-data/iam/security-credentials/{role}"), hdrs, Vec::new(), Duration::from_secs(10))?;
         if resp.status != 200 {
-            return Err(stsError(resp.status, &resp.body));
+            return Err(sts_error(resp.status, &resp.body));
         }
-        jsonCredentials(&resp.body)
+        json_credentials(&resp.body)
     }
 }
 
 impl<C: Send + Sync> Provider for IAM<C> {
-    fn Retrieve(&self) -> Result<Value> {
-        let eksFile = if self.EKSIdentity.TokenFile != "" { self.EKSIdentity.TokenFile.clone() } else { std::env::var("AWS_WEB_IDENTITY_TOKEN_FILE").unwrap_or_default() };
-        let eksRole = if self.EKSIdentity.RoleARN != "" { self.EKSIdentity.RoleARN.clone() } else { std::env::var("AWS_ROLE_ARN").unwrap_or_default() };
-        let eksSession = if self.EKSIdentity.RoleSessionName != "" { self.EKSIdentity.RoleSessionName.clone() } else { std::env::var("AWS_ROLE_SESSION_NAME").unwrap_or_default() };
-        let hasContainer = self.Container.CredentialsRelativeURI != "" || self.Container.CredentialsFullURI != "" || std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").is_ok() || std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").is_ok();
-        let (v, exp) = if eksFile != "" && eksRole != "" {
-            self.retrieveEKS(&eksFile, &eksRole, &eksSession)?
-        } else if hasContainer {
-            self.retrieveContainer()?
+    fn retrieve(&self) -> Result<Value> {
+        let eks_file = if self.eks_identity.token_file != "" { self.eks_identity.token_file.clone() } else { std::env::var("AWS_WEB_IDENTITY_TOKEN_FILE").unwrap_or_default() };
+        let eks_role = if self.eks_identity.role_arn != "" { self.eks_identity.role_arn.clone() } else { std::env::var("AWS_ROLE_ARN").unwrap_or_default() };
+        let eks_session = if self.eks_identity.role_session_name != "" { self.eks_identity.role_session_name.clone() } else { std::env::var("AWS_ROLE_SESSION_NAME").unwrap_or_default() };
+        let has_container = self.container.credentials_relative_uri != "" || self.container.credentials_full_uri != "" || std::env::var("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI").is_ok() || std::env::var("AWS_CONTAINER_CREDENTIALS_FULL_URI").is_ok();
+        let (v, exp) = if eks_file != "" && eks_role != "" {
+            self.retrieve_eks(&eks_file, &eks_role, &eks_session)?
+        } else if has_container {
+            self.retrieve_container()?
         } else {
-            self.retrieveEC2()?
+            self.retrieve_ec2()?
         };
-        self.expiry.SetExpiration(exp, defaultExpiryWindow);
+        self.expiry.set_expiration(exp, DEFAULT_EXPIRY_WINDOW);
         Ok(v)
     }
 
-    fn IsExpired(&self) -> bool {
-        self.expiry.IsExpired()
+    fn is_expired(&self) -> bool {
+        self.expiry.is_expired()
     }
 }
 
 // NewIAM returns a pointer to a new Credentials object wrapping the IAM provider.
-pub fn NewIAM(endpoint: &str) -> Credentials {
-    New(Box::new(IAM::<()> { Endpoint: endpoint.to_string(), ..Default::default() }))
+pub fn new_iam(endpoint: &str) -> Credentials {
+    new(Box::new(IAM::<()> { endpoint: endpoint.to_string(), ..Default::default() }))
 }

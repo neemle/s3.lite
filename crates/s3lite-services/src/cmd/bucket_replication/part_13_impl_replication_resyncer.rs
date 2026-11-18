@@ -6,10 +6,10 @@ use crate::s3_client as s3c;
 use crate::internal::bucket::replication;
 use super::*;
 
-impl replicationResyncer {
+impl ReplicationResyncer {
     /// sendResyncResult delivers a worker's computed per-object result to ch,
     /// returning false if the run's context was canceled first.
-    pub(crate) async fn sendResyncResult(&self, ctx: &Ctx, ch: &tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>, st: TargetReplicationResyncStatus) -> bool {
+    pub(crate) async fn send_resync_result(&self, ctx: &Ctx, ch: &tokio::sync::mpsc::Sender<TargetReplicationResyncStatus>, st: TargetReplicationResyncStatus) -> bool {
         tokio::select! {
             _ = ctx.cancelled() => {
                 false
@@ -22,13 +22,13 @@ impl replicationResyncer {
 }
 
 /// User cancellation is terminal; interrupted completion remains retryable.
-pub(crate) fn finalResyncStatus(status: ResyncStatusType, cause: Option<&Error>) -> ResyncStatusType {
+pub(crate) fn final_resync_status(status: ResyncStatusType, cause: Option<&Error>) -> ResyncStatusType {
     if let Some(cause) = cause
-        && cause.is::<errResyncCanceled>() {
-            return ResyncCanceled;
+        && cause.is::<ErrResyncCanceled>() {
+            return RESYNC_CANCELED;
         }
-    if status == ResyncCompleted && cause.is_some() {
-        return ResyncFailed;
+    if status == RESYNC_COMPLETED && cause.is_some() {
+        return RESYNC_FAILED;
     }
     status
 }
@@ -40,16 +40,16 @@ pub(crate) fn finalResyncStatus(status: ResyncStatusType, cause: Option<&Error>)
 /// error is a real failure unless it is the benign duplicate 412 the
 /// destination returns when it already holds this exact ETag and version, which
 /// replicateAll deliberately keeps Completed.
-pub(crate) fn resyncTargetSucceeded(t: &replicatedTargetInfo, roi: &ReplicateObjectInfo) -> bool {
-    if !roi.VersionPurgeStatus.Empty() {
-        return t.VersionPurgeStatus == *replication::VersionPurgeComplete;
+pub(crate) fn resync_target_succeeded(t: &ReplicatedTargetInfo, roi: &ReplicateObjectInfo) -> bool {
+    if !roi.version_purge_status.empty() {
+        return t.version_purge_status == *replication::VERSION_PURGE_COMPLETE;
     }
-    if t.ReplicationStatus != *replication::Completed {
+    if t.replication_status != *replication::COMPLETED {
         return false;
     }
-    match &t.Err {
+    match &t.err {
         None => true,
-        Some(e) => s3c::ToErrorResponse(e).Code == "PreconditionFailed",
+        Some(e) => s3c::to_error_response(e).code == "PreconditionFailed",
     }
 }
 
@@ -59,29 +59,29 @@ pub(crate) fn resyncTargetSucceeded(t: &replicatedTargetInfo, roi: &ReplicateObj
 /// target version merely exists. A target that Failed, errored, or was not
 /// attempted for this object (its arn absent from the result) counts as a
 /// failure, and the failed byte count is recorded (previously always zero).
-pub(crate) fn resyncResultFor(rinfos: &replicatedInfos, arn: &str, roi: &ReplicateObjectInfo) -> TargetReplicationResyncStatus {
-    let mut st = TargetReplicationResyncStatus { Object: roi.Name.clone(), Bucket: roi.Bucket.clone(), ..Default::default() };
-    for t in rinfos.Targets.iter() {
-        if t.Arn != arn {
+pub(crate) fn resync_result_for(rinfos: &ReplicatedInfos, arn: &str, roi: &ReplicateObjectInfo) -> TargetReplicationResyncStatus {
+    let mut st = TargetReplicationResyncStatus { object: roi.name.clone(), bucket: roi.bucket.clone(), ..Default::default() };
+    for t in rinfos.targets.iter() {
+        if t.arn != arn {
             continue;
         }
-        if resyncTargetSucceeded(t, roi) {
-            let mut sz = t.Size;
+        if resync_target_succeeded(t, roi) {
+            let mut sz = t.size;
             if sz == 0 {
-                sz = roi.Size;
+                sz = roi.size;
             }
-            st.ReplicatedCount += 1;
-            st.ReplicatedSize += sz;
+            st.replicated_count += 1;
+            st.replicated_size += sz;
         } else {
-            st.FailedCount += 1;
-            st.FailedSize += roi.Size;
+            st.failed_count += 1;
+            st.failed_size += roi.size;
         }
         return st;
     }
     // arn was not attempted for this object: a resync that cannot confirm the
     // object reached the target is not a success.
-    st.FailedCount += 1;
-    st.FailedSize += roi.Size;
+    st.failed_count += 1;
+    st.failed_size += roi.size;
     st
 }
 
@@ -94,6 +94,6 @@ pub(crate) fn resyncResultFor(rinfos: &replicatedInfos, arn: &str, roi: &Replica
 /// responsible for. Only opts.arn carries this resync's ResetID, and that reset
 /// is already folded into its per-target decision, so the per-target check both
 /// scopes dispatch and honors the reset.
-pub(crate) fn objectNeedsResyncForARN(roi: &ReplicateObjectInfo, arn: &str) -> bool {
-    roi.ExistingObjResync.mustResyncTarget(arn)
+pub(crate) fn object_needs_resync_for_arn(roi: &ReplicateObjectInfo, arn: &str) -> bool {
+    roi.existing_obj_resync.must_resync_target(arn)
 }

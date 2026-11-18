@@ -23,78 +23,88 @@ use crate::internal::dsync;
 // The limit is set to allow for bursty behavior,
 // but prevent requests to overload the server completely.
 // Rejected clients are expected to retry.
-pub(crate) const lockMutexWaitLimit: i32 = 1000;
+pub(crate) const LOCK_MUTEX_WAIT_LIMIT: i32 = 1000;
 
 // A short listing recovery read or conflicting writer may finish before the
 // rejected request retries. Recheck once in the same request, sharing a bound
 // for timers outside the mutex. This is not a queue and gives neither priority.
-pub(crate) const listingLockWait: Duration = Duration::from_millis(2);
-pub(crate) const listingLockWaitLimit: i64 = 64;
+pub(crate) const LISTING_LOCK_WAIT: Duration = Duration::from_millis(2);
+pub(crate) const LISTING_LOCK_WAIT_LIMIT: i64 = 64;
 
 // lockRequesterInfo stores various info from the client for each lock that is requested.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct lockRequesterInfo {
-    pub Name: String,            // name of the resource lock was requested for
-    pub Writer: bool,            // Bool whether write or read lock.
-    pub UID: String,             // UID to uniquely identify request of client.
-    pub Timestamp: i64,          // Timestamp set at the time of initialization.
-    pub TimeLastRefresh: i64,    // Timestamp for last lock refresh.
-    pub Source: String,          // Contains line, function and filename requesting the lock.
-    pub Group: bool,             // indicates if it was a group lock.
-    pub Owner: String,           // Owner represents the UUID of the owner who originally requested the lock.
-    pub Quorum: i64,             // Quorum represents the quorum required for this lock to be active.
+#[serde(rename = "lockRequesterInfo")]
+pub struct LockRequesterInfo {
+    #[serde(rename = "Name")]
+    pub name: String,            // name of the resource lock was requested for
+    #[serde(rename = "Writer")]
+    pub writer: bool,            // Bool whether write or read lock.
+    #[serde(rename = "UID")]
+    pub uid: String,             // UID to uniquely identify request of client.
+    #[serde(rename = "Timestamp")]
+    pub timestamp: i64,          // Timestamp set at the time of initialization.
+    #[serde(rename = "TimeLastRefresh")]
+    pub time_last_refresh: i64,    // Timestamp for last lock refresh.
+    #[serde(rename = "Source")]
+    pub source: String,          // Contains line, function and filename requesting the lock.
+    #[serde(rename = "Group")]
+    pub group: bool,             // indicates if it was a group lock.
+    #[serde(rename = "Owner")]
+    pub owner: String,           // Owner represents the UUID of the owner who originally requested the lock.
+    #[serde(rename = "Quorum")]
+    pub quorum: i64,             // Quorum represents the quorum required for this lock to be active.
     #[serde(skip)]
     pub idx: i64,                // index of the lock in the lockMap. `msg:"-"`
 }
 
 // isWriteLock returns whether the lock is a write or read lock.
-pub fn isWriteLock(lri: &[lockRequesterInfo]) -> bool {
-    lri.len() == 1 && lri[0].Writer
+pub fn is_write_lock(lri: &[LockRequesterInfo]) -> bool {
+    lri.len() == 1 && lri[0].writer
 }
 
 // Fields of localLocker that Go protects with `mutex`.
 #[derive(Default)]
-pub(crate) struct localLockerState {
-    pub lockMap: HashMap<String, Vec<lockRequesterInfo>>,
-    pub lockUID: HashMap<String, String>, // UUID -> resource map.
+pub(crate) struct LocalLockerState {
+    pub lock_map: HashMap<String, Vec<LockRequesterInfo>>,
+    pub lock_uid: HashMap<String, String>, // UUID -> resource map.
     // Protected by mutex. These waiters are not included in waitMutex.
-    pub listingWaiters: i64,
+    pub listing_waiters: i64,
 }
 
 // localLocker implements Dsync.NetLocker
 //
 //msgp:ignore localLocker
-pub struct localLocker {
-    pub(crate) mutex: PLMutex<localLockerState>, // guards lockMap, lockUID and listingWaiters
-    pub waitMutex: AtomicI32,
+pub struct LocalLocker {
+    pub(crate) mutex: PLMutex<LocalLockerState>, // guards lockMap, lockUID and listingWaiters
+    pub wait_mutex: AtomicI32,
 
     // the following are updated on every cleanup defined in lockValidityDuration
     pub readers: AtomicI32,
     pub writers: AtomicI32,
-    pub lastCleanup: PLMutex<Option<Timestamp>>, // atomic.Pointer[time.Time]
-    pub locksOverloaded: AtomicI64,
+    pub last_cleanup: PLMutex<Option<Timestamp>>, // atomic.Pointer[time.Time]
+    pub locks_overloaded: AtomicI64,
     // The state the locker names itself from (`String()` is the local endpoint host).
     pub app: &'static AppState,
 }
 
-impl localLocker {
+impl LocalLocker {
     // getMutex will lock the mutex.
     // Drop the returned guard to unlock.
-    pub(crate) fn getMutex(&self) -> MutexGuard<'_, localLockerState> {
-        self.waitMutex.fetch_add(1, Ordering::SeqCst);
+    pub(crate) fn get_mutex(&self) -> MutexGuard<'_, LocalLockerState> {
+        self.wait_mutex.fetch_add(1, Ordering::SeqCst);
         let g = self.mutex.lock();
-        self.waitMutex.fetch_add(-1, Ordering::SeqCst);
+        self.wait_mutex.fetch_add(-1, Ordering::SeqCst);
         g
     }
 
-    pub fn String(&self) -> String {
-        crate::envs::types_env::withEndpointCtx(self.app, |srv| self.app.rt.endpoints.read().Localhost(srv))
+    pub fn string(&self) -> String {
+        crate::envs::types_env::with_endpoint_ctx(self.app, |srv| self.app.rt.endpoints.read().localhost(srv))
     }
 
-    pub(crate) fn canTakeLock(&self, st: &localLockerState, resources: &[String]) -> bool {
+    pub(crate) fn can_take_lock(&self, st: &LocalLockerState, resources: &[String]) -> bool {
         for resource in resources {
-            let lockTaken = st.lockMap.contains_key(resource);
-            if lockTaken {
+            let lock_taken = st.lock_map.contains_key(resource);
+            if lock_taken {
                 return false;
             }
         }
@@ -105,17 +115,17 @@ impl localLocker {
 // isListingReadLock recognizes only the existing diagnostic source emitted by
 // listingRLock. Unknown or changed source formats retain immediate rejection;
 // Source is not a new wire contract or proof that the read will finish quickly.
-pub(crate) fn isListingReadLock(holders: &[lockRequesterInfo]) -> bool {
+pub(crate) fn is_listing_read_lock(holders: &[LockRequesterInfo]) -> bool {
     if holders.is_empty() {
         return false;
     }
-    const prefix: &str = "[metacache-server-pool.go:";
-    const suffix: &str = ":(*erasureServerPools).listingRLock()]";
+    const PREFIX: &str = "[metacache-server-pool.go:";
+    const SUFFIX: &str = ":(*erasureServerPools).listingRLock()]";
     for holder in holders {
-        if holder.Writer || holder.Source.len() <= prefix.len() + suffix.len() || !holder.Source.starts_with(prefix) || !holder.Source.ends_with(suffix) {
+        if holder.writer || holder.source.len() <= PREFIX.len() + SUFFIX.len() || !holder.source.starts_with(PREFIX) || !holder.source.ends_with(SUFFIX) {
             return false;
         }
-        let line = &holder.Source[prefix.len()..holder.Source.len() - suffix.len()];
+        let line = &holder.source[PREFIX.len()..holder.source.len() - SUFFIX.len()];
         if line.is_empty() || line.as_bytes()[0] == b'0' {
             return false;
         }
@@ -128,107 +138,107 @@ pub(crate) fn isListingReadLock(holders: &[lockRequesterInfo]) -> bool {
     true
 }
 
-impl localLocker {
-    pub async fn Lock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        if args.Resources.len() as i64 > maxDeleteList {
-            return Err(anyhow!("internal error: localLocker.Lock called with more than {maxDeleteList} resources"));
+impl LocalLocker {
+    pub async fn lock_exclusive(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        if args.resources.len() as i64 > MAX_DELETE_LIST {
+            return Err(anyhow!("internal error: localLocker.Lock called with more than {MAX_DELETE_LIST} resources"));
         }
 
         // If we have too many waiting, reject this at once.
-        if self.waitMutex.load(Ordering::SeqCst) > lockMutexWaitLimit {
-            self.locksOverloaded.fetch_add(1, Ordering::SeqCst);
+        if self.wait_mutex.load(Ordering::SeqCst) > LOCK_MUTEX_WAIT_LIMIT {
+            self.locks_overloaded.fetch_add(1, Ordering::SeqCst);
             return Ok(false);
         }
         // Wait for mutex
         // (the guard is scoped so it is never held across the await below)
         {
-            let mut st = self.getMutex();
+            let mut st = self.get_mutex();
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            if self.canTakeLock(&st, &args.Resources) {
-                self.grantWriteLock(&mut st, &args);
+            if self.can_take_lock(&st, &args.resources) {
+                self.grant_write_lock(&mut st, &args);
                 return Ok(true);
             }
             // Only a single-resource write blocked exclusively by listing recovery
             // readers gets a short, bounded opportunity to succeed in this attempt.
-            if args.Resources.len() != 1 || st.listingWaiters >= listingLockWaitLimit || !isListingReadLock(st.lockMap.get(&args.Resources[0]).map(std::vec::Vec::as_slice).unwrap_or(&[])) {
+            if args.resources.len() != 1 || st.listing_waiters >= LISTING_LOCK_WAIT_LIMIT || !is_listing_read_lock(st.lock_map.get(&args.resources[0]).map(std::vec::Vec::as_slice).unwrap_or(&[])) {
                 return Ok(false);
             }
-            st.listingWaiters += 1;
+            st.listing_waiters += 1;
         } // l.mutex.Unlock()
         tokio::select! {
             _ = ctx.cancelled() => {}
-            _ = tokio::time::sleep(listingLockWait) => {}
+            _ = tokio::time::sleep(LISTING_LOCK_WAIT) => {}
         }
         // Restore the mutex before returning to the existing deferred unlock.
         // Readers or another writer may have entered while it was released.
-        let mut st = self.getMutex();
-        st.listingWaiters -= 1;
+        let mut st = self.get_mutex();
+        st.listing_waiters -= 1;
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
-        if self.waitMutex.load(Ordering::SeqCst) > lockMutexWaitLimit {
-            self.locksOverloaded.fetch_add(1, Ordering::SeqCst);
+        if self.wait_mutex.load(Ordering::SeqCst) > LOCK_MUTEX_WAIT_LIMIT {
+            self.locks_overloaded.fetch_add(1, Ordering::SeqCst);
             return Ok(false);
         }
-        if !self.canTakeLock(&st, &args.Resources) {
+        if !self.can_take_lock(&st, &args.resources) {
             return Ok(false);
         }
-        self.grantWriteLock(&mut st, &args);
+        self.grant_write_lock(&mut st, &args);
         Ok(true)
     }
 
     // No locks held on the all resources, so claim write
     // lock on all resources at once.
-    fn grantWriteLock(&self, st: &mut localLockerState, args: &dsync::LockArgs) {
-        let now = UTCNow();
-        let nowNano = now.timestamp_nanos_opt().unwrap_or(0);
-        for (i, resource) in args.Resources.iter().enumerate() {
-            st.lockMap.insert(resource.clone(), vec![
-                lockRequesterInfo {
-                    Name: resource.clone(),
-                    Writer: true,
-                    Source: args.Source.clone(),
-                    Owner: args.Owner.clone(),
-                    UID: args.UID.clone(),
-                    Timestamp: nowNano,
-                    TimeLastRefresh: nowNano,
-                    Group: args.Resources.len() > 1,
-                    Quorum: args.Quorum.unwrap(),
+    fn grant_write_lock(&self, st: &mut LocalLockerState, args: &dsync::LockArgs) {
+        let now = utc_now();
+        let now_nano = now.timestamp_nanos_opt().unwrap_or(0);
+        for (i, resource) in args.resources.iter().enumerate() {
+            st.lock_map.insert(resource.clone(), vec![
+                LockRequesterInfo {
+                    name: resource.clone(),
+                    writer: true,
+                    source: args.source.clone(),
+                    owner: args.owner.clone(),
+                    uid: args.uid.clone(),
+                    timestamp: now_nano,
+                    time_last_refresh: now_nano,
+                    group: args.resources.len() > 1,
+                    quorum: args.quorum.unwrap(),
                     idx: i as i64,
                 },
             ]);
-            st.lockUID.insert(formatUUID(&args.UID, i as i64), resource.clone());
+            st.lock_uid.insert(format_uuid(&args.uid, i as i64), resource.clone());
         }
     }
 }
 
-pub(crate) fn formatUUID(s: &str, idx: i64) -> String {
+pub(crate) fn format_uuid(s: &str, idx: i64) -> String {
     concat(&[s, &idx.to_string()])
 }
 
-impl localLocker {
-    pub async fn Unlock(&self, _: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        if args.Resources.len() as i64 > maxDeleteList {
-            return Err(anyhow!("internal error: localLocker.Unlock called with more than {maxDeleteList} resources"));
+impl LocalLocker {
+    pub async fn unlock_exclusive(&self, _: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        if args.resources.len() as i64 > MAX_DELETE_LIST {
+            return Err(anyhow!("internal error: localLocker.Unlock called with more than {MAX_DELETE_LIST} resources"));
         }
 
-        let mut st = self.getMutex();
+        let mut st = self.get_mutex();
 
         let mut reply = false;
         let mut err: Option<Error> = None;
-        for resource in args.Resources.iter() {
-            let lri = st.lockMap.get(resource).cloned();
+        for resource in args.resources.iter() {
+            let lri = st.lock_map.get(resource).cloned();
             let ok = lri.is_some();
             let mut lri = lri.unwrap_or_default();
-            if ok && !isWriteLock(&lri) {
+            if ok && !is_write_lock(&lri) {
                 // Unless it is a write lock reject it.
                 err = Some(anyhow!("unlock attempted on a read locked entity: {resource}"));
                 continue;
             }
             if ok {
-                reply = self.removeEntry(&mut st, resource, &args, &mut lri) || reply;
+                reply = self.remove_entry(&mut st, resource, &args, &mut lri) || reply;
             }
         }
         err.map_or(Ok(reply), Err)
@@ -238,20 +248,20 @@ impl localLocker {
     // lockRequesterInfo array or the whole array from the map (in case of a write lock
     // or last read lock)
     // UID and optionally owner must match for entries to be deleted.
-    pub(crate) fn removeEntry(&self, st: &mut localLockerState, name: &str, args: &dsync::LockArgs, lri: &mut Vec<lockRequesterInfo>) -> bool {
+    pub(crate) fn remove_entry(&self, st: &mut LocalLockerState, name: &str, args: &dsync::LockArgs, lri: &mut Vec<LockRequesterInfo>) -> bool {
         // Find correct entry to remove based on uid.
         for index in 0..lri.len() {
             let entry = lri[index].clone();
-            if entry.UID == args.UID && (args.Owner.is_empty() || entry.Owner == args.Owner) {
+            if entry.uid == args.uid && (args.owner.is_empty() || entry.owner == args.owner) {
                 if lri.len() == 1 {
                     // Remove the write lock.
-                    st.lockMap.remove(name);
+                    st.lock_map.remove(name);
                 } else {
                     // Remove the appropriate read lock.
                     lri.remove(index);
-                    st.lockMap.insert(name.to_string(), lri.clone());
+                    st.lock_map.insert(name.to_string(), lri.clone());
                 }
-                st.lockUID.remove(&formatUUID(&args.UID, entry.idx));
+                st.lock_uid.remove(&format_uuid(&args.uid, entry.idx));
                 return true;
             }
         }
@@ -260,129 +270,136 @@ impl localLocker {
         false
     }
 
-    pub async fn RLock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        if args.Resources.len() != 1 {
+    pub async fn r_lock(&self, ctx: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        if args.resources.len() != 1 {
             return Err(anyhow!("internal error: localLocker.RLock called with more than one resource"));
         }
         // If we have too many waiting, reject this at once.
-        if self.waitMutex.load(Ordering::SeqCst) > lockMutexWaitLimit {
-            self.locksOverloaded.fetch_add(1, Ordering::SeqCst);
+        if self.wait_mutex.load(Ordering::SeqCst) > LOCK_MUTEX_WAIT_LIMIT {
+            self.locks_overloaded.fetch_add(1, Ordering::SeqCst);
             return Ok(false);
         }
 
         // Wait for mutex
         // (the guard is scoped so it is never held across the await below)
-        let resource = args.Resources[0].clone();
+        let resource = args.resources[0].clone();
         {
-            let mut st = self.getMutex();
+            let mut st = self.get_mutex();
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let lri = st.lockMap.get(&resource).cloned();
+            let lri = st.lock_map.get(&resource).cloned();
             let ok = lri.is_some();
-            if !(ok && isWriteLock(lri.as_ref().unwrap()) && st.listingWaiters < listingLockWaitLimit && isListingReadLock(&[lockRequesterInfo { Source: args.Source.clone(), ..Default::default() }])) {
-                return Ok(self.grantReadLock(&mut st, &resource, &args));
+            if !(ok && is_write_lock(lri.as_ref().unwrap()) && st.listing_waiters < LISTING_LOCK_WAIT_LIMIT && is_listing_read_lock(&[LockRequesterInfo { source: args.source.clone(), ..Default::default() }])) {
+                return Ok(self.grant_read_lock(&mut st, &resource, &args));
             }
             // Only a positively identified listing read blocked by a writer may
             // wait once. A long or replacement writer still rejects normally.
-            st.listingWaiters += 1;
+            st.listing_waiters += 1;
         } // l.mutex.Unlock()
         tokio::select! {
             _ = ctx.cancelled() => {}
-            _ = tokio::time::sleep(listingLockWait) => {}
+            _ = tokio::time::sleep(LISTING_LOCK_WAIT) => {}
         }
         // Restore the mutex before the existing deferred unlock, then use
         // the current holders in the normal read-lock grant path below.
-        let mut st = self.getMutex();
-        st.listingWaiters -= 1;
+        let mut st = self.get_mutex();
+        st.listing_waiters -= 1;
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
-        if self.waitMutex.load(Ordering::SeqCst) > lockMutexWaitLimit {
-            self.locksOverloaded.fetch_add(1, Ordering::SeqCst);
+        if self.wait_mutex.load(Ordering::SeqCst) > LOCK_MUTEX_WAIT_LIMIT {
+            self.locks_overloaded.fetch_add(1, Ordering::SeqCst);
             return Ok(false);
         }
-        Ok(self.grantReadLock(&mut st, &resource, &args))
+        Ok(self.grant_read_lock(&mut st, &resource, &args))
     }
 
-    fn grantReadLock(&self, st: &mut localLockerState, resource: &String, args: &dsync::LockArgs) -> bool {
-        let lri = st.lockMap.get(resource).cloned();
+    fn grant_read_lock(&self, st: &mut LocalLockerState, resource: &String, args: &dsync::LockArgs) -> bool {
+        let lri = st.lock_map.get(resource).cloned();
         let ok = lri.is_some();
-        let now = UTCNow();
-        let nowNano = now.timestamp_nanos_opt().unwrap_or(0);
-        let lrInfo = lockRequesterInfo {
-            Name: resource.clone(),
-            Writer: false,
-            Source: args.Source.clone(),
-            Owner: args.Owner.clone(),
-            UID: args.UID.clone(),
-            Timestamp: nowNano,
-            TimeLastRefresh: nowNano,
-            Quorum: args.Quorum.unwrap(),
+        let now = utc_now();
+        let now_nano = now.timestamp_nanos_opt().unwrap_or(0);
+        let lr_info = LockRequesterInfo {
+            name: resource.clone(),
+            writer: false,
+            source: args.source.clone(),
+            owner: args.owner.clone(),
+            uid: args.uid.clone(),
+            timestamp: now_nano,
+            time_last_refresh: now_nano,
+            quorum: args.quorum.unwrap(),
             ..Default::default()
         };
         let reply;
         if ok {
-            reply = !isWriteLock(lri.as_ref().unwrap());
+            reply = !is_write_lock(lri.as_ref().unwrap());
             if reply {
                 // Unless there is a write lock
-                st.lockMap.get_mut(resource).unwrap().push(lrInfo);
-                st.lockUID.insert(formatUUID(&args.UID, 0), resource.clone());
+                st.lock_map.get_mut(resource).unwrap().push(lr_info);
+                st.lock_uid.insert(format_uuid(&args.uid, 0), resource.clone());
             }
         } else {
             // No locks held on the given name, so claim (first) read lock
-            st.lockMap.insert(resource.clone(), vec![lrInfo]);
-            st.lockUID.insert(formatUUID(&args.UID, 0), resource.clone());
+            st.lock_map.insert(resource.clone(), vec![lr_info]);
+            st.lock_uid.insert(format_uuid(&args.uid, 0), resource.clone());
             reply = true;
         }
         reply
     }
 
-    pub async fn RUnlock(&self, _: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
-        if args.Resources.len() > 1 {
+    pub async fn r_unlock(&self, _: CancellationToken, args: dsync::LockArgs) -> Result<bool> {
+        if args.resources.len() > 1 {
             return Err(anyhow!("internal error: localLocker.RUnlock called with more than one resource"));
         }
 
-        let mut st = self.getMutex();
+        let mut st = self.get_mutex();
 
-        let resource = args.Resources[0].clone();
-        let lri = st.lockMap.get(&resource).cloned();
+        let resource = args.resources[0].clone();
+        let lri = st.lock_map.get(&resource).cloned();
         let reply = lri.is_some();
         if !reply {
             // No lock is held on the given name
             return Ok(true);
         }
         let mut lri = lri.unwrap();
-        if isWriteLock(&lri) {
+        if is_write_lock(&lri) {
             // A write-lock is held, cannot release a read lock
             return Err(anyhow!("RUnlock attempted on a write locked entity: {resource}"));
         }
-        self.removeEntry(&mut st, &resource, &args, &mut lri);
+        self.remove_entry(&mut st, &resource, &args, &mut lri);
         Ok(reply)
     }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct lockStats {
-    pub Total: i64,
-    pub Writes: i64,
-    pub Reads: i64,
-    pub LockQueue: i64,
-    pub LocksAbandoned: i64,
-    pub LastCleanup: Option<Timestamp>,
+#[serde(rename = "lockStats")]
+pub struct LockStats {
+    #[serde(rename = "Total")]
+    pub total: i64,
+    #[serde(rename = "Writes")]
+    pub writes: i64,
+    #[serde(rename = "Reads")]
+    pub reads: i64,
+    #[serde(rename = "LockQueue")]
+    pub lock_queue: i64,
+    #[serde(rename = "LocksAbandoned")]
+    pub locks_abandoned: i64,
+    #[serde(rename = "LastCleanup")]
+    pub last_cleanup: Option<Timestamp>,
 }
 
-impl localLocker {
-    pub fn stats(&self) -> lockStats {
-        lockStats {
-            Total: self.mutex.lock().lockMap.len() as i64,
-            Reads: self.readers.load(Ordering::SeqCst) as i64,
-            Writes: self.writers.load(Ordering::SeqCst) as i64,
-            LockQueue: self.waitMutex.load(Ordering::SeqCst) as i64,
-            LastCleanup: *self.lastCleanup.lock(),
+impl LocalLocker {
+    pub fn stats(&self) -> LockStats {
+        LockStats {
+            total: self.mutex.lock().lock_map.len() as i64,
+            reads: self.readers.load(Ordering::SeqCst) as i64,
+            writes: self.writers.load(Ordering::SeqCst) as i64,
+            lock_queue: self.wait_mutex.load(Ordering::SeqCst) as i64,
+            last_cleanup: *self.last_cleanup.lock(),
             ..Default::default()
         }
     }
 }
 
-pub type localLockMap = HashMap<String, Vec<lockRequesterInfo>>;
+pub type LocalLockMap = HashMap<String, Vec<LockRequesterInfo>>;

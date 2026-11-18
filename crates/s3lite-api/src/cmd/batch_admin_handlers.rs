@@ -10,21 +10,21 @@ use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 
 /// The id of a job from the route, or the reply that says it is missing.
-fn jobIDOf(c: &AdminCall) -> std::result::Result<String, AdminErr> {
+fn job_id_of(c: &AdminCall) -> std::result::Result<String, AdminErr> {
     Some(c.form("jobId")).filter(|id| !id.is_empty()).ok_or_else(|| c.fail_s3(&RequestError::InvalidArgument.into()))
 }
 
 /// The empty request of a job id, set up with the section its type prefix names.
-pub fn batchRequestOfID(jobID: &str) -> Result<BatchJobRequest> {
-    let mut req = BatchJobRequest { ID: jobID.to_string(), ..Default::default() };
-    let Some(i) = jobID.find('-').filter(|&i| i > 0) else { return Ok(req) };
-    let t = admin_types::BatchJobType::from(jobID[..i].to_string());
-    if t == admin_types::BatchJobReplicate {
-        req.Replicate = Some(BatchJobReplicateV1::default());
-    } else if t == admin_types::BatchJobKeyRotate {
-        req.KeyRotate = Some(BatchJobKeyRotateV1::default());
-    } else if t == admin_types::BatchJobExpire {
-        req.Expire = Some(BatchJobExpire::default());
+pub fn batch_request_of_id(job_id: &str) -> Result<BatchJobRequest> {
+    let mut req = BatchJobRequest { id: job_id.to_string(), ..Default::default() };
+    let Some(i) = job_id.find('-').filter(|&i| i > 0) else { return Ok(req) };
+    let t = admin_types::BatchJobType::from(job_id[..i].to_string());
+    if t == admin_types::BATCH_JOB_REPLICATE {
+        req.replicate = Some(BatchJobReplicateV1::default());
+    } else if t == admin_types::BATCH_JOB_KEY_ROTATE {
+        req.key_rotate = Some(BatchJobKeyRotateV1::default());
+    } else if t == admin_types::BATCH_JOB_EXPIRE {
+        req.expire = Some(BatchJobExpire::default());
     } else {
         return Err(anyhow!("job ID format unrecognized"));
     }
@@ -32,83 +32,83 @@ pub fn batchRequestOfID(jobID: &str) -> Result<BatchJobRequest> {
 }
 
 /// The defaults of the snowball options of a replicate job.
-pub fn fillSnowballDefaults(rep: &mut BatchJobReplicateV1) {
-    let snowball = &mut rep.Source.Snowball;
-    snowball.Disable.get_or_insert(false);
-    snowball.Batch.get_or_insert(100);
-    snowball.InMemory.get_or_insert(true);
-    snowball.Compress.get_or_insert(false);
-    snowball.SmallerThan.get_or_insert_with(|| "5MiB".to_string());
-    snowball.SkipErrs.get_or_insert(true);
+pub fn fill_snowball_defaults(rep: &mut BatchJobReplicateV1) {
+    let snowball = &mut rep.source.snowball;
+    snowball.disable.get_or_insert(false);
+    snowball.batch.get_or_insert(100);
+    snowball.in_memory.get_or_insert(true);
+    snowball.compress.get_or_insert(false);
+    snowball.smaller_than.get_or_insert_with(|| "5MiB".to_string());
+    snowball.skip_errs.get_or_insert(true);
 }
 
 /// The jobs on disk, of one type (all types for an empty one).
-async fn listBatchJobs(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, jobType: &str) -> Result<admin_types::ListBatchJobsResult> {
-    let (resultTx, mut resultCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
-    objectAPI.Walk(ctx, BucketPrefix::new(objectAPI.sys_dirs().meta(), batchJobPrefix), resultTx, WalkOptions::default()).await?;
-    let mut listResult = admin_types::ListBatchJobsResult::default();
-    while let Some(result) = resultCh.recv().await {
-        if let Some(err) = result.Err {
+async fn list_batch_jobs(ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, job_type: &str) -> Result<admin_types::ListBatchJobsResult> {
+    let (result_tx, mut result_ch) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
+    object_api.walk(ctx, BucketPrefix::new(object_api.sys_dirs().meta(), BATCH_JOB_PREFIX), result_tx, WalkOptions::default()).await?;
+    let mut list_result = admin_types::ListBatchJobsResult::default();
+    while let Some(result) = result_ch.recv().await {
+        if let Some(err) = result.err {
             return Err(err);
         }
-        if result.Item.Name.starts_with(&format!("{}{}", batchJobReportsPrefix, slashSeparator)) {
+        if result.item.name.starts_with(&format!("{}{}", BATCH_JOB_REPORTS_PREFIX, SLASH_PATH_SEPARATOR)) {
             continue;
         }
         let mut req = BatchJobRequest::default();
-        if let Err(err) = req.load(ctx, objectAPI, &result.Item.Name).await {
+        if let Err(err) = req.load(ctx, object_api, &result.item.name).await {
             if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
-                batchLogIf(ctx, Some(&err), &[]);
+                batch_log_if(ctx, Some(&err), &[]);
             }
             continue;
         }
-        if jobType.is_empty() || jobType == req.Type().to_string() {
-            listResult.Jobs.push(admin_types::BatchJobResult { ID: req.ID.clone(), Type: req.Type(), Started: req.Started, User: req.User.clone(), Elapsed: batchTimeSince(req.Started), ..Default::default() });
+        if job_type.is_empty() || job_type == req.type_().to_string() {
+            list_result.jobs.push(admin_types::BatchJobResult { id: req.id.clone(), type_: req.type_(), started: req.started, user: req.user.clone(), elapsed: batch_time_since(req.started), ..Default::default() });
         }
     }
-    Ok(listResult)
+    Ok(list_result)
 }
 
 /// Loads a job definition from disk; a missing one is not logged.
-async fn loadBatchJob(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, jobID: &str) -> Result<BatchJobRequest> {
+async fn load_batch_job(ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, job_id: &str) -> Result<BatchJobRequest> {
     let mut req = BatchJobRequest::default();
-    if let Err(err) = req.load(ctx, objectAPI, &pathJoin(&[batchJobPrefix, jobID])).await {
+    if let Err(err) = req.load(ctx, object_api, &path_join(&[BATCH_JOB_PREFIX, job_id])).await {
         if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
-            batchLogIf(ctx, Some(&err), &[]);
+            batch_log_if(ctx, Some(&err), &[]);
         }
         return Err(err);
     }
     Ok(req)
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // ListBatchJobs - GET /api/v1/batch/jobs: lists all currently active batch jobs, optionally takes {jobType}
     // input to list only active batch jobs of 'jobType'
-    pub async fn ListBatchJobs(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::ListBatchJobsAction).await?;
+    pub async fn list_batch_jobs(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::LIST_BATCH_JOBS_ACTION).await?;
         let ctx = c.ctx.child();
-        let listed = listBatchJobs(&ctx, &objectAPI, &c.form("jobType")).await;
+        let listed = list_batch_jobs(&ctx, &object_api, &c.form("jobType")).await;
         ctx.cancel();
         c.ok_json(&listed.map_err(|err| c.fail_s3(&err))?)
     }
 
     // BatchJobStatus - GET /api/v1/batch/jobs/{jobId}/status: returns the status of a batch job saved in the disk
-    pub async fn BatchJobStatus(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::ListBatchJobsAction).await?;
-        let req = batchRequestOfID(&jobIDOf(&c)?).map_err(|err| c.fail_s3(&err))?;
-        let mut ri = batchJobInfo::default();
-        if let Err(err) = ri.load(&c.ctx, &objectAPI, &req).await {
+    pub async fn batch_job_status(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::LIST_BATCH_JOBS_ACTION).await?;
+        let req = batch_request_of_id(&job_id_of(&c)?).map_err(|err| c.fail_s3(&err))?;
+        let mut ri = BatchJobInfo::default();
+        if let Err(err) = ri.load(&c.ctx, &object_api, &req).await {
             if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
-                batchLogIf(&c.ctx, Some(&err), &[]);
+                batch_log_if(&c.ctx, Some(&err), &[]);
             }
             return Err(c.fail_s3(&err));
         }
-        c.ok_json(&batchJobStatus { LastMetric: ri.statusMetric() })
+        c.ok_json(&BatchJobStatus { last_metric: ri.status_metric() })
     }
 
     // DescribeBatchJob - GET /api/v1/batch/jobs/{jobId}: returns the currently active batch job definition
-    pub async fn DescribeBatchJob(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::DescribeBatchJobAction).await?;
-        let req = loadBatchJob(&c.ctx, &objectAPI, &jobIDOf(&c)?).await.map_err(|err| c.fail_s3(&err))?;
+    pub async fn describe_batch_job(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::DESCRIBE_BATCH_JOB_ACTION).await?;
+        let req = load_batch_job(&c.ctx, &object_api, &job_id_of(&c)?).await.map_err(|err| c.fail_s3(&err))?;
         // Remove sensitive fields.
         let out = req.redacted().map_err(|err| c.fail_s3(&err))?;
         let buf = serde_yaml_ng::to_string(&out).map_err(|err| c.fail_s3(&Error::from(err)))?;
@@ -116,83 +116,83 @@ impl adminAPIHandlers {
     }
 
     // StartBatchJob - POST /api/v1/batch/jobs: queue a new job for execution
-    pub async fn StartBatchJob(&self, mut c: AdminCall) -> AdminResult {
-        let (objectAPI, creds) = validateBatchJobAdminReq(self.app, &c.ctx, &c.head).await.map_err(|err| c.fail_api(err))?;
+    pub async fn start_batch_job(&self, mut c: AdminCall) -> AdminResult {
+        let (object_api, creds) = validate_batch_job_admin_req(self.app, &c.ctx, &c.head).await.map_err(|err| c.fail_api(err))?;
         let buf = c.body(4 * units::MIB as usize).await?;
-        let mut job = parseBatchJob(&buf).map_err(|err| c.fail_api(err))?;
-        self.authorizeBatchJob(&c, &creds, &mut job).await?;
+        let mut job = parse_batch_job(&buf).map_err(|err| c.fail_api(err))?;
+        self.authorize_batch_job(&c, &creds, &mut job).await?;
         //  Validate the incoming job request
-        job.Validate(self.app, &c.ctx, &objectAPI).await.map_err(|err| c.fail_s3(&err))?;
-        job.ID = format!("{}-{}{}{}", job.Type(), crate::domain::kernel::ids::short_uuid(), getKeySeparator(), GetProxyEndpointLocalIndex(&self.app.rt.proxy_endpoints.read()));
-        job.User = Some(creds.ParentUser.clone()).filter(|u| !u.is_empty()).unwrap_or_else(|| creds.AccessKey.clone());
-        job.Started = Timestamp::now();
-        job.save(self.app, &c.ctx, &objectAPI).await.map_err(|err| c.fail_s3(&err))?;
-        self.queueBatchJob(&c, &objectAPI, &job).await?;
-        c.ok_json(&admin_types::BatchJobResult { ID: job.ID.clone(), Type: job.Type(), Started: job.Started, User: job.User.clone(), ..Default::default() })
+        job.ensure_valid(self.app, &c.ctx, &object_api).await.map_err(|err| c.fail_s3(&err))?;
+        job.id = format!("{}-{}{}{}", job.type_(), crate::domain::kernel::ids::short_uuid(), get_key_separator(), get_proxy_endpoint_local_index(&self.app.rt.proxy_endpoints.read()));
+        job.user = Some(creds.parent_user.clone()).filter(|u| !u.is_empty()).unwrap_or_else(|| creds.access_key.clone());
+        job.started = Timestamp::now();
+        job.save(self.app, &c.ctx, &object_api).await.map_err(|err| c.fail_s3(&err))?;
+        self.queue_batch_job(&c, &object_api, &job).await?;
+        c.ok_json(&admin_types::BatchJobResult { id: job.id.clone(), type_: job.type_(), started: job.started, user: job.user.clone(), ..Default::default() })
     }
 
     // CancelBatchJob - DELETE /api/v1/batch/jobs/{jobId}: cancels a job in progress
-    pub async fn CancelBatchJob(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::CancelBatchJobAction).await?;
-        let jobID = jobIDOf(&c)?;
-        if let (_, Some(proxied)) = c.proxy_by_token(&jobID, bytes::Bytes::new(), true).await {
+    pub async fn cancel_batch_job(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::CANCEL_BATCH_JOB_ACTION).await?;
+        let job_id = job_id_of(&c)?;
+        if let (_, Some(proxied)) = c.proxy_by_token(&job_id, bytes::Bytes::new(), true).await {
             return Ok(proxied);
         }
         let canceled = match self.app.batch.batch_job_pool.load_full() {
-            Some(pool) => pool.canceler(&jobID, true),
+            Some(pool) => pool.canceler(&job_id, true),
             None => Err(RequestError::InvalidArgument.into()),
         };
-        canceled.map_err(|err| c.fail_api(errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&err))))?;
-        let j = BatchJobRequest { ID: jobID, ..Default::default() };
-        j.delete(&c.ctx, &objectAPI).await.map_err(|err| c.fail_s3(&err))?;
+        canceled.map_err(|err| c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&err))))?;
+        let j = BatchJobRequest { id: job_id, ..Default::default() };
+        j.delete(&c.ctx, &object_api).await.map_err(|err| c.fail_s3(&err))?;
         c.ok()
     }
 
     /// The job acts as the credential that submits it, and only as far as that credential may act on the job's buckets.
-    async fn authorizeBatchJob(&self, c: &AdminCall, creds: &auth::Credentials, job: &mut BatchJobRequest) -> std::result::Result<(), AdminErr> {
-        let outcome = match newBatchJobSubmitterWith(&AuthCtx::of(self.app), creds) {
+    async fn authorize_batch_job(&self, c: &AdminCall, creds: &auth::Credentials, job: &mut BatchJobRequest) -> std::result::Result<(), AdminErr> {
+        let outcome = match new_batch_job_submitter_with(&AuthCtx::of(self.app), creds) {
             Ok(submitter) => {
                 let submitter = Arc::new(submitter);
-                job.Submitter = Some(submitter.clone());
-                submitter.authorize(AuthCtx::of(self.app), &c.ctx, &job.startAuthzRequests()).await
+                job.submitter = Some(submitter.clone());
+                submitter.authorize(AuthCtx::of(self.app), &c.ctx, &job.start_authz_requests()).await
             }
             Err(err) => Err(err),
         };
         let Err(err) = outcome else { return Ok(()) };
-        Err(c.fail_api(if isBatchJobAuthzError(&err) {
-            errorCodes.ToAPIErrWithErr(ErrAccessDenied, Some(&err))
-        } else if isBatchJobUnavailable(&err) {
-            batchServiceUnavailable(&err)
+        Err(c.fail_api(if is_batch_job_authz_error(&err) {
+            ERROR_CODES.to_api_err_with_err(ERR_ACCESS_DENIED, Some(&err))
+        } else if is_batch_job_unavailable(&err) {
+            batch_service_unavailable(&err)
         } else {
-            toAPIError(&c.ctx, &err)
+            to_api_error(&c.ctx, &err)
         }))
     }
 
     /// Hands the saved job to the pool of the node.
-    async fn queueBatchJob(&self, c: &AdminCall, objectAPI: &Arc<dyn ObjectLayer>, job: &BatchJobRequest) -> std::result::Result<(), AdminErr> {
+    async fn queue_batch_job(&self, c: &AdminCall, object_api: &Arc<dyn ObjectLayer>, job: &BatchJobRequest) -> std::result::Result<(), AdminErr> {
         let queued = match self.app.batch.batch_job_pool.load_full() {
-            Some(pool) => pool.queueJob(job.clone()),
+            Some(pool) => pool.queue_job(job.clone()),
             None => Err(RequestError::InvalidArgument.into()),
         };
         let Err(err) = queued else { return Ok(()) };
         // Admission failed (normally shutdown). Do not leave an unacknowledged
         // manifest that could start after restart.
-        if let Err(deleteErr) = job.delete(&c.ctx, objectAPI).await {
-            batchLogIf(&c.ctx, Some(&deleteErr), &[]);
+        if let Err(delete_err) = job.delete(&c.ctx, object_api).await {
+            batch_log_if(&c.ctx, Some(&delete_err), &[]);
         }
         Err(c.fail_s3(&err))
     }
 }
 
 /// A job from its YAML definition, with the defaults filled in and exactly one section.
-pub fn parseBatchJob(buf: &[u8]) -> std::result::Result<BatchJobRequest, APIError> {
+pub fn parse_batch_job(buf: &[u8]) -> std::result::Result<BatchJobRequest, APIError> {
     let ctx = Ctx::background();
-    let mut job: BatchJobRequest = serde_yaml_ng::from_slice(buf).map_err(|err| toAPIError(&ctx, &Error::from(err)))?;
-    if let Some(rep) = job.Replicate.as_mut() {
-        fillSnowballDefaults(rep);
+    let mut job: BatchJobRequest = serde_yaml_ng::from_slice(buf).map_err(|err| to_api_error(&ctx, &Error::from(err)))?;
+    if let Some(rep) = job.replicate.as_mut() {
+        fill_snowball_defaults(rep);
     }
-    if job.jobSections() != 1 {
-        return Err(errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&Error::from(errBatchJobSections.clone()))));
+    if job.job_sections() != 1 {
+        return Err(ERROR_CODES.to_api_err_with_err(ERR_INVALID_REQUEST, Some(&Error::from(ERR_BATCH_JOB_SECTIONS.clone()))));
     }
     Ok(job)
 }

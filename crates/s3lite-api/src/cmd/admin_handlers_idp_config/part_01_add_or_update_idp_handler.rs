@@ -10,47 +10,47 @@ use crate::s3_client::pkg::set;
 type Failable<T> = std::result::Result<T, AdminErr>;
 
 /// The config type of the route, when it is one of the identity providers.
-pub fn idpConfigType(c: &AdminCall) -> Failable<String> {
-    let idpCfgType = c.var("type");
-    if admin_types::ValidIDPConfigTypes.Contains(&idpCfgType) { Ok(idpCfgType) } else { Err(c.fail(ErrAdminConfigInvalidIDPType)) }
+pub fn idp_config_type(c: &AdminCall) -> Failable<String> {
+    let idp_cfg_type = c.var("type");
+    if admin_types::VALID_IDP_CONFIG_TYPES.includes(&idp_cfg_type) { Ok(idp_cfg_type) } else { Err(c.fail(ERR_ADMIN_CONFIG_INVALID_IDP_TYPE)) }
 }
 
 /// The config sub-system of an identity provider type (empty for any other type).
-pub fn idpSubSys(idpCfgType: &str) -> &'static str {
-    match idpCfgType {
-        admin_types::OpenidIDPCfg => admin_types::IdentityOpenIDSubSys,
-        admin_types::LDAPIDPCfg => admin_types::IdentityLDAPSubSys,
+pub fn idp_sub_sys(idp_cfg_type: &str) -> &'static str {
+    match idp_cfg_type {
+        admin_types::OPENID_IDP_CFG => admin_types::IDENTITY_OPEN_ID_SUB_SYS,
+        admin_types::LDAPIDP_CFG => admin_types::IDENTITY_LDAP_SUB_SYS,
         _ => "",
     }
 }
 
 /// The name of the config to add or update (`_` when the route has none). LDAP has no named configs.
-fn idpTarget(c: &AdminCall, idpCfgType: &str) -> Failable<String> {
-    let cfgName = c.var("name");
-    if cfgName.is_empty() {
-        return Ok(admin_types::Default.to_string());
+fn idp_target(c: &AdminCall, idp_cfg_type: &str) -> Failable<String> {
+    let cfg_name = c.var("name");
+    if cfg_name.is_empty() {
+        return Ok(admin_types::DEFAULT.to_string());
     }
-    if idpCfgType == admin_types::LDAPIDPCfg && cfgName != admin_types::Default {
+    if idp_cfg_type == admin_types::LDAPIDP_CFG && cfg_name != admin_types::DEFAULT {
         // LDAP does not support multiple configurations. So cfgName must be empty or `admin_types.Default`.
-        return Err(c.fail(ErrAdminConfigLDAPNonDefaultConfigName));
+        return Err(c.fail(ERR_ADMIN_CONFIG_LDAP_NON_DEFAULT_CONFIG_NAME));
     }
-    Ok(cfgName)
+    Ok(cfg_name)
 }
 
 /// The config input as the key-value line of the sub-system and target (`identity_openid:dex1 key=value ...`).
-pub fn idpConfigLine(subSys: &str, cfgTarget: &str, kv: &[u8]) -> String {
-    let tgtSuffix = if cfgTarget == admin_types::Default { String::new() } else { format!("{}{}", config::SubSystemSeparator, cfgTarget) };
-    format!("{}{}{}{}", subSys, tgtSuffix, config::KvSpaceSeparator, String::from_utf8_lossy(kv))
+pub fn idp_config_line(sub_sys: &str, cfg_target: &str, kv: &[u8]) -> String {
+    let tgt_suffix = if cfg_target == admin_types::DEFAULT { String::new() } else { format!("{}{}", config::SUB_SYSTEM_SEPARATOR, cfg_target) };
+    format!("{}{}{}{}", sub_sys, tgt_suffix, config::KV_SPACE_SEPARATOR, String::from_utf8_lossy(kv))
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // AddIdentityProviderCfg: adds a new IDP config for openid/ldap.
     //
     // PUT /api/v1/identity-providers/openid/dex1 -> create named config `dex1`
     //
     // PUT /api/v1/identity-providers/openid/_ -> create (default) named config `_`
-    pub(crate) async fn AddIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
-        self.addOrUpdateIDP(c, false).await
+    pub(crate) async fn add_identity_provider_cfg(&self, c: AdminCall) -> AdminResult {
+        self.add_or_update_idp(c, false).await
     }
 
     // UpdateIdentityProviderCfg: updates an existing IDP config for openid/ldap.
@@ -58,63 +58,63 @@ impl adminAPIHandlers {
     // POST /api/v1/identity-providers/openid/dex1 -> update named config `dex1`
     //
     // POST /api/v1/identity-providers/openid/_ -> update (default) named config `_`
-    pub(crate) async fn UpdateIdentityProviderCfg(&self, c: AdminCall) -> AdminResult {
-        self.addOrUpdateIDP(c, true).await
+    pub(crate) async fn update_identity_provider_cfg(&self, c: AdminCall) -> AdminResult {
+        self.add_or_update_idp(c, true).await
     }
 
     /// Adds or updates the config of an identity provider from the key-value text of the body. The sub-systems of the
     /// identity providers are not dynamic: the reply tells that a restart applies the change.
-    async fn addOrUpdateIDP(&self, mut c: AdminCall, isUpdate: bool) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
-        let kv = c.body_within(maxEConfigJSONSize).await?;
-        let idpCfgType = idpConfigType(&c)?;
-        let subSys = idpSubSys(&idpCfgType);
-        let cfgTarget = idpTarget(&c, &idpCfgType)?;
+    async fn add_or_update_idp(&self, mut c: AdminCall, is_update: bool) -> AdminResult {
+        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let kv = c.body_within(MAX_E_CONFIG_JSON_SIZE).await?;
+        let idp_cfg_type = idp_config_type(&c)?;
+        let sub_sys = idp_sub_sys(&idp_cfg_type);
+        let cfg_target = idp_target(&c, &idp_cfg_type)?;
         // Check that this is a valid Create vs Update API call.
         let s = self.app.cfg.server_config.read().clone().unwrap_or_default();
-        let apiErrCode = handleCreateUpdateValidation(&self.app.iam, &s, subSys, &cfgTarget, isUpdate);
-        if apiErrCode != ErrNone {
-            return Err(c.fail(apiErrCode));
+        let api_err_code = handle_create_update_validation(&self.app.iam, &s, sub_sys, &cfg_target, is_update);
+        if api_err_code != ERR_NONE {
+            return Err(c.fail(api_err_code));
         }
-        let cfgData = idpConfigLine(subSys, &cfgTarget, &kv);
-        let mut cfg = c.or_fail(readServerConfigWith(self.app, &c.ctx, &*objectAPI, &[]).await)?;
-        let dynamic = c.or_fail(cfg.ReadConfig(&mut std::io::Cursor::new(cfgData.as_bytes())))?;
+        let cfg_data = idp_config_line(sub_sys, &cfg_target, &kv);
+        let mut cfg = c.or_fail(read_server_config_with(self.app, &c.ctx, &*object_api, &[]).await)?;
+        let dynamic = c.or_fail(cfg.read_config(&mut std::io::Cursor::new(cfg_data.as_bytes())))?;
         // IDP config is not dynamic. Sanity check.
         if dynamic {
-            return Err(c.fail(ErrInternalError));
+            return Err(c.fail(ERR_INTERNAL_ERROR));
         }
-        self.validateIDPConfig(&c, &cfg, subSys).await?;
+        self.validate_idp_config(&c, &cfg, sub_sys).await?;
         // Update the actual server config on disk, and write the config input to the history.
-        c.or_fail(saveServerConfigWith(&self.app.cfg, &c.ctx, &*objectAPI, &cfg).await)?;
-        c.or_fail(saveServerConfigHistoryWith(&self.app.cfg, &c.ctx, &*objectAPI, cfgData.into_bytes()).await)?;
+        c.or_fail(save_server_config_with(&self.app.cfg, &c.ctx, &*object_api, &cfg).await)?;
+        c.or_fail(save_server_config_history_with(&self.app.cfg, &c.ctx, &*object_api, cfg_data.into_bytes()).await)?;
         c.ok_json(&serde_json::json!({ "restart": true }))
     }
 
     /// Validates the config of the sub-system: an LDAP validation error gets its own message.
-    pub(crate) async fn validateIDPConfig(&self, c: &AdminCall, cfg: &config::Config, subSys: &str) -> Failable<()> {
-        let Err(err) = validateConfig(self.app, &c.ctx, cfg, subSys).await else {
+    pub(crate) async fn validate_idp_config(&self, c: &AdminCall, cfg: &config::Config, sub_sys: &str) -> Failable<()> {
+        let Err(err) = validate_config(self.app, &c.ctx, cfg, sub_sys).await else {
             return Ok(());
         };
         match s3lite_errkit::find::<_, ldap::Validation>(&err) {
-            Some(validationErr) => Err(c.fail_text(ErrAdminConfigLDAPValidation, &validationErr.FormatError())),
-            None => Err(c.fail_text(ErrAdminConfigBadJSON, &err.to_string())),
+            Some(validation_err) => Err(c.fail_text(ERR_ADMIN_CONFIG_LDAP_VALIDATION, &validation_err.format_error())),
+            None => Err(c.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &err.to_string())),
         }
     }
 }
 
-pub fn handleCreateUpdateValidation(iam: &IamState, s: &config::Config, subSys: &str, cfgTarget: &str, isUpdate: bool) -> APIErrorCode {
-    if cfgTarget != admin_types::Default {
+pub fn handle_create_update_validation(iam: &IamState, s: &config::Config, sub_sys: &str, cfg_target: &str, is_update: bool) -> APIErrorCode {
+    if cfg_target != admin_types::DEFAULT {
         // This cannot give an error at this point.
-        let subSysTargets = s.GetAvailableTargets(subSys).unwrap_or_default();
-        let subSysTargetsSet = set::CreateStringSet(subSysTargets);
-        if isUpdate && !subSysTargetsSet.Contains(cfgTarget) {
-            return ErrAdminConfigIDPCfgNameDoesNotExist;
+        let sub_sys_targets = s.get_available_targets(sub_sys).unwrap_or_default();
+        let sub_sys_targets_set = set::create_string_set(sub_sys_targets);
+        if is_update && !sub_sys_targets_set.includes(cfg_target) {
+            return ERR_ADMIN_CONFIG_IDP_CFG_NAME_DOES_NOT_EXIST;
         }
-        if !isUpdate && subSysTargetsSet.Contains(cfgTarget) {
-            return ErrAdminConfigIDPCfgNameAlreadyExists;
+        if !is_update && sub_sys_targets_set.includes(cfg_target) {
+            return ERR_ADMIN_CONFIG_IDP_CFG_NAME_ALREADY_EXISTS;
         }
 
-        return ErrNone;
+        return ERR_NONE;
     }
 
     // For the default configuration name, since it will always be an available
@@ -122,17 +122,17 @@ pub fn handleCreateUpdateValidation(iam: &IamState, s: &config::Config, subSys: 
     // to figure out if this is a valid create or update API call.
 
     // This cannot really error (FIXME: improve the type for GetConfigInfo)
-    let cfgInfos: Vec<admin_types::IDPCfgInfo> = match subSys {
-        admin_types::IdentityOpenIDSubSys => iam.iam_sys.OpenIDConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default(),
-        admin_types::IdentityLDAPSubSys => iam.iam_sys.LDAPConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default(),
+    let cfg_infos: Vec<admin_types::IDPCfgInfo> = match sub_sys {
+        admin_types::IDENTITY_OPEN_ID_SUB_SYS => iam.iam_sys.open_id_config.read().get_config_info(s, cfg_target).unwrap_or_default(),
+        admin_types::IDENTITY_LDAP_SUB_SYS => iam.iam_sys.ldap_config.read().get_config_info(s, cfg_target).unwrap_or_default(),
         _ => Vec::new(),
     };
 
-    if !cfgInfos.is_empty() && !isUpdate {
-        return ErrAdminConfigIDPCfgNameAlreadyExists;
+    if !cfg_infos.is_empty() && !is_update {
+        return ERR_ADMIN_CONFIG_IDP_CFG_NAME_ALREADY_EXISTS;
     }
-    if cfgInfos.is_empty() && isUpdate {
-        return ErrAdminConfigIDPCfgNameDoesNotExist;
+    if cfg_infos.is_empty() && is_update {
+        return ERR_ADMIN_CONFIG_IDP_CFG_NAME_DOES_NOT_EXIST;
     }
-    ErrNone
+    ERR_NONE
 }

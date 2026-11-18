@@ -5,36 +5,36 @@ use crate::tests::TempDir;
 fn a_path_is_on_the_same_disk_as_itself_and_its_children() {
     let d = TempDir::new("samedisk");
     d.write("sub/f", "x");
-    assert!(SameDisk(d.path().to_str().unwrap(), &d.join("sub")).unwrap());
-    assert!(SameDisk(&d.join("sub/f"), d.path().to_str().unwrap()).unwrap());
-    assert!(SameDisk("/", "/").unwrap());
+    assert!(same_disk(d.path().to_str().unwrap(), &d.join("sub")).unwrap());
+    assert!(same_disk(&d.join("sub/f"), d.path().to_str().unwrap()).unwrap());
+    assert!(same_disk("/", "/").unwrap());
 }
 
 #[test]
 fn pseudo_filesystems_are_other_disks() {
-    assert!(!SameDisk("/proc", "/").unwrap());
-    assert!(!SameDisk("/", "/proc").unwrap());
+    assert!(!same_disk("/proc", "/").unwrap());
+    assert!(!same_disk("/", "/proc").unwrap());
 }
 
 #[test]
 fn missing_paths_are_errors_on_either_side() {
-    let e = SameDisk("/", "/definitely/not/here").unwrap_err();
+    let e = same_disk("/", "/definitely/not/here").unwrap_err();
     assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
-    assert!(SameDisk("/definitely/not/here", "/").is_err());
+    assert!(same_disk("/definitely/not/here", "/").is_err());
 }
 
 #[test]
 fn root_disk_check_follows_the_device_of_the_given_root() {
     let d = TempDir::new("rootdisk");
     let tmp = d.path().to_str().unwrap();
-    assert!(IsRootDisk(tmp, tmp).unwrap());
-    assert!(!IsRootDisk("/proc", "/").unwrap());
-    assert!(IsRootDisk("/definitely/not/here", "/").is_err());
+    assert!(is_root_disk(tmp, tmp).unwrap());
+    assert!(!is_root_disk("/proc", "/").unwrap());
+    assert!(is_root_disk("/definitely/not/here", "/").is_err());
 }
 
 #[test]
 fn file_system_names_come_from_the_statfs_magic_number() {
-    let table = fsType2StringMap();
+    let table = fs_type2_string_map();
     assert_eq!(table.len(), 16);
     let expected = [
         (0x1021994i64, "TMPFS"),
@@ -55,14 +55,14 @@ fn file_system_names_come_from_the_statfs_magic_number() {
         (0x53464846, "wslfs"),
     ];
     for (magic, name) in expected {
-        assert_eq!(getFSType(magic), name, "magic {magic:#x}");
+        assert_eq!(get_fs_type(magic), name, "magic {magic:#x}");
     }
     assert_eq!(table["ef53"], "EXT4");
 }
 
 #[test]
 fn unknown_magic_numbers_are_reported_as_unknown() {
-    assert_eq!(getFSType(0), "UNKNOWN");
-    assert_eq!(getFSType(0xdeadbeef), "UNKNOWN");
-    assert_eq!(getFSType(-1), "UNKNOWN", "a negative f_type prints as two's complement hex, which is no known magic");
+    assert_eq!(get_fs_type(0), "UNKNOWN");
+    assert_eq!(get_fs_type(0xdeadbeef), "UNKNOWN");
+    assert_eq!(get_fs_type(-1), "UNKNOWN", "a negative f_type prints as two's complement hex, which is no known magic");
 }

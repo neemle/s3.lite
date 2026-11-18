@@ -15,7 +15,7 @@ use super::*;
 
 
 /// How long the health diagnostics may take: ten seconds, or what the `deadline` parameter says.
-pub fn healthDeadline(raw: &str) -> Result<Duration> {
+pub fn health_deadline(raw: &str) -> Result<Duration> {
     if raw.is_empty() {
         return Ok(Duration::from_secs(10));
     }
@@ -23,53 +23,53 @@ pub fn healthDeadline(raw: &str) -> Result<Duration> {
 }
 
 /// The first message of a health report: only the version and the deployment id.
-fn initialHealthInfo(deploymentID: String) -> admin_types::HealthInfo {
+fn initial_health_info(deployment_id: String) -> admin_types::HealthInfo {
     admin_types::HealthInfo {
-        TimeStamp: Timestamp::now(),
-        Version: admin_types::HealthInfoVersion.to_string(),
-        Srv: admin_types::SrvHealthInfo { Info: admin_types::SrvInfo { DeploymentID: deploymentID, ..Default::default() }, ..Default::default() },
+        time_stamp: Timestamp::now(),
+        version: admin_types::HEALTH_INFO_VERSION.to_string(),
+        srv: admin_types::SrvHealthInfo { info: admin_types::SrvInfo { deployment_id: deployment_id, ..Default::default() }, ..Default::default() },
         ..Default::default()
     }
 }
 
 /// The encoder of the health stream: every report is a line, the filler is a space.
-pub fn healthInfoFrames() -> impl FnMut(Frame<admin_types::HealthInfo>) -> Option<Bytes> {
+pub fn health_info_frames() -> impl FnMut(Frame<admin_types::HealthInfo>) -> Option<Bytes> {
     move |frame| match frame {
         Frame::Idle => Some(Bytes::from_static(b" ")),
         Frame::Item(info) => json_line(&info).map(Bytes::from),
     }
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // HealthInfoHandler - GET /api/v1/health-info
     // ----------
     // Get server health info
-    pub async fn HealthInfoHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::HealthInfoAdminAction).await?;
-        let deadline = healthDeadline(&c.form("deadline")).map_err(|err| c.fail_err(&err))?;
-        let nsLock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &["health-check-in-progress"]);
+    pub async fn health_info_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+        let deadline = health_deadline(&c.form("deadline")).map_err(|err| c.fail_err(&err))?;
+        let ns_lock = object_api.new_ns_lock(object_api.sys_dirs().meta(), &["health-check-in-progress"]);
         // returns a locked lock
-        let lkctx = nsLock.GetLock(&c.ctx, &*newDynamicTimeout(deadline, deadline)).await.map_err(|err| c.fail_err(&err))?;
-        let query = url::ParseQuery(c.r.uri.query().unwrap_or_default()).unwrap_or_default();
+        let lkctx = ns_lock.get_lock(&c.ctx, &*new_dynamic_timeout(deadline, deadline)).await.map_err(|err| c.fail_err(&err))?;
+        let query = url::parse_query(c.r.uri.query().unwrap_or_default()).unwrap_or_default();
         let app = self.app;
         Ok(stream_reply(&c, StreamKind::Event, move |out, ctx| async move {
-            let healthCtx = lkctx.Context().with_timeout(deadline);
-            let _unlock = scopeguard::guard((nsLock, lkctx), |(lock, held)| lock.Unlock(held));
-            let _cancel = scopeguard::guard(healthCtx.clone(), |ctx| ctx.cancel());
-            let (healthInfoTx, healthInfoCh) = mpsc::channel::<admin_types::HealthInfo>(1);
-            fetchHealthInfo(app, healthCtx.clone(), objectAPI, query, (healthInfoTx, initialHealthInfo(app.rt.deployment_id())));
+            let health_ctx = lkctx.context().with_timeout(deadline);
+            let _unlock = scopeguard::guard((ns_lock, lkctx), |(lock, held)| lock.unlock_exclusive(held));
+            let _cancel = scopeguard::guard(health_ctx.clone(), |ctx| ctx.cancel());
+            let (health_info_tx, health_info_ch) = mpsc::channel::<admin_types::HealthInfo>(1);
+            fetch_health_info(app, health_ctx.clone(), object_api, query, (health_info_tx, initial_health_info(app.rt.deployment_id())));
             tokio::select! {
-                () = pump(&out, &ctx, healthInfoCh, Duration::from_secs(5), healthInfoFrames()) => {}
-                () = healthCtx.cancelled() => {}
+                () = pump(&out, &ctx, health_info_ch, Duration::from_secs(5), health_info_frames()) => {}
+                () = health_ctx.cancelled() => {}
             }
         }))
     }
 }
 
-pub(crate) fn getTLSInfo(app: &'static AppState) -> admin_types::TLSInfo {
-    let mut tlsInfo = admin_types::TLSInfo {
-        TLSEnabled: app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
-        Certs: Vec::new(),
+pub(crate) fn get_tls_info(app: &'static AppState) -> admin_types::TLSInfo {
+    let mut tls_info = admin_types::TLSInfo {
+        tls_enabled: app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
+        certs: Vec::new(),
         ..Default::default()
     };
 
@@ -86,50 +86,50 @@ pub(crate) fn getTLSInfo(app: &'static AppState) -> admin_types::TLSInfo {
             for v in c.dns_names.iter().chain(c.email_addresses.iter()).chain(c.uris.iter()) {
                 check ^= xxh3_64(v.as_bytes());
             }
-            tlsInfo.Certs.push(admin_types::TLSCert {
-                PubKeyAlgo: c.public_key_algorithm.clone(),
-                SignatureAlgo: c.signature_algorithm.clone(),
-                NotBefore: c.not_before,
-                NotAfter: c.not_after,
-                Checksum: format!("{:x}", check),
+            tls_info.certs.push(admin_types::TLSCert {
+                pub_key_algo: c.public_key_algorithm.clone(),
+                signature_algo: c.signature_algorithm.clone(),
+                not_before: c.not_before,
+                not_after: c.not_after,
+                checksum: format!("{:x}", check),
                 ..Default::default()
             });
         }
     }
-    tlsInfo
+    tls_info
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // ServerInfoHandler - GET /api/v1/info
     // ----------
     // Get server information, across nodes in a distributed setup.
-    pub async fn ServerInfoHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth_cred(policy::ServerInfoAdminAction).await?;
-        let metrics = c.form(peerRESTMetrics) == "true";
-        c.ok_json(&getServerInfo(self.app, &c.ctx, true, metrics, Some(c.r.header("host"))).await)
+    pub async fn server_info_handler(&self, c: AdminCall) -> AdminResult {
+        c.auth_cred(policy::SERVER_INFO_ADMIN_ACTION).await?;
+        let metrics = c.form(PEER_REST_METRICS) == "true";
+        c.ok_json(&get_server_info(self.app, &c.ctx, true, metrics, Some(c.r.header("host"))).await)
     }
 }
 
-pub(crate) fn fetchLambdaInfo(app: &'static AppState) -> Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> {
-    let mut lambdaMap: HashMap<String, Vec<admin_types::TargetIDStatus>> = HashMap::new();
+pub(crate) fn fetch_lambda_info(app: &'static AppState) -> Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> {
+    let mut lambda_map: HashMap<String, Vec<admin_types::TargetIDStatus>> = HashMap::new();
 
-    for tgt in app.notify.event_notifier.Targets().iter() {
-        let mut targetIDStatus: HashMap<String, admin_types::Status> = HashMap::new();
-        let active = tgt.IsActive().unwrap_or(false);
-        let tgtID = tgt.ID();
+    for tgt in app.notify.event_notifier.targets().iter() {
+        let mut target_id_status: HashMap<String, admin_types::Status> = HashMap::new();
+        let active = tgt.is_active().unwrap_or(false);
+        let tgt_id = tgt.id();
         if active {
-            targetIDStatus.insert(tgtID.ID.clone(), admin_types::Status { Status: admin_types::ItemOnline.to_string(), ..Default::default() });
+            target_id_status.insert(tgt_id.id.clone(), admin_types::Status { status: admin_types::ITEM_ONLINE.to_string(), ..Default::default() });
         } else {
-            targetIDStatus.insert(tgtID.ID.clone(), admin_types::Status { Status: admin_types::ItemOffline.to_string(), ..Default::default() });
+            target_id_status.insert(tgt_id.id.clone(), admin_types::Status { status: admin_types::ITEM_OFFLINE.to_string(), ..Default::default() });
         }
-        let mut list = lambdaMap.get(&tgtID.Name).cloned().unwrap_or_default();
-        list.push(targetIDStatus);
-        lambdaMap.insert(tgtID.Name.clone(), list);
+        let mut list = lambda_map.get(&tgt_id.name).cloned().unwrap_or_default();
+        list.push(target_id_status);
+        lambda_map.insert(tgt_id.name.clone(), list);
     }
 
-    let mut notify: Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> = vec![HashMap::new(); lambdaMap.len()];
+    let mut notify: Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> = vec![HashMap::new(); lambda_map.len()];
     let mut counter = 0;
-    for (key, value) in lambdaMap.iter() {
+    for (key, value) in lambda_map.iter() {
         let mut v: HashMap<String, Vec<admin_types::TargetIDStatus>> = HashMap::new();
         v.insert(key.clone(), value.clone());
         notify[counter] = v;
@@ -139,53 +139,53 @@ pub(crate) fn fetchLambdaInfo(app: &'static AppState) -> Vec<HashMap<String, Vec
 }
 
 // fetchKMSStatus fetches KMS-related status information for all instances
-pub(crate) async fn fetchKMSStatus(app: &'static AppState, ctx: &Ctx) -> Vec<admin_types::KMS> {
+pub(crate) async fn fetch_kms_status(app: &'static AppState, ctx: &Ctx) -> Vec<admin_types::KMS> {
     if app.cfg.kms.read().is_none() {
         return Vec::new();
     }
 
     let kms = app.cfg.kms.read().clone().unwrap();
-    let stat = match kms.Status().await {
+    let stat = match kms.status().await {
         Ok(s) => s,
         Err(err) => {
-            kmsLogIf(ctx, &err, &["failed to fetch KMS status information"]);
+            kms_log_if(ctx, &err, &["failed to fetch KMS status information"]);
             return Vec::new();
         }
     };
 
-    let mut stats: Vec<admin_types::KMS> = Vec::with_capacity(stat.Endpoints.len());
-    for (endpoint, state) in stat.Endpoints.iter() {
+    let mut stats: Vec<admin_types::KMS> = Vec::with_capacity(stat.endpoints.len());
+    for (endpoint, state) in stat.endpoints.iter() {
         stats.push(admin_types::KMS {
-            Status: state.to_string(),
-            Endpoint: endpoint.clone(),
+            status: state.to_string(),
+            endpoint: endpoint.clone(),
             ..Default::default()
         });
     }
     stats
 }
 
-pub(crate) async fn targetStatus(ctx: &Ctx, h: &dyn logger::Target) -> admin_types::Status {
-    if h.IsOnline(ctx) {
-        return admin_types::Status { Status: admin_types::ItemOnline.to_string(), ..Default::default() };
+pub(crate) async fn target_status(ctx: &Ctx, h: &dyn logger::Target) -> admin_types::Status {
+    if h.is_online(ctx) {
+        return admin_types::Status { status: admin_types::ITEM_ONLINE.to_string(), ..Default::default() };
     }
-    admin_types::Status { Status: admin_types::ItemOffline.to_string(), ..Default::default() }
+    admin_types::Status { status: admin_types::ITEM_OFFLINE.to_string(), ..Default::default() }
 }
 
 // fetchLoggerInfo return log info
-pub(crate) async fn fetchLoggerInfo(ctx: &Ctx) -> (Vec<admin_types::Logger>, Vec<admin_types::Audit>) {
-    let mut loggerInfo: Vec<admin_types::Logger> = Vec::new();
-    let mut auditloggerInfo: Vec<admin_types::Audit> = Vec::new();
-    for tgt in logger::SystemTargets().iter() {
-        if tgt.Endpoint() != "" {
-            loggerInfo.push(admin_types::Logger::from([(tgt.String(), targetStatus(ctx, tgt.as_ref()).await)]));
+pub(crate) async fn fetch_logger_info(ctx: &Ctx) -> (Vec<admin_types::Logger>, Vec<admin_types::Audit>) {
+    let mut logger_info: Vec<admin_types::Logger> = Vec::new();
+    let mut auditlogger_info: Vec<admin_types::Audit> = Vec::new();
+    for tgt in logger::system_targets().iter() {
+        if tgt.endpoint() != "" {
+            logger_info.push(admin_types::Logger::from([(tgt.string(), target_status(ctx, tgt.as_ref()).await)]));
         }
     }
 
-    for tgt in logger::AuditTargets().iter() {
-        if tgt.Endpoint() != "" {
-            auditloggerInfo.push(admin_types::Audit::from([(tgt.String(), targetStatus(ctx, tgt.as_ref()).await)]));
+    for tgt in logger::audit_targets().iter() {
+        if tgt.endpoint() != "" {
+            auditlogger_info.push(admin_types::Audit::from([(tgt.string(), target_status(ctx, tgt.as_ref()).await)]));
         }
     }
 
-    (loggerInfo, auditloggerInfo)
+    (logger_info, auditlogger_info)
 }

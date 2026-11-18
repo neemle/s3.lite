@@ -61,7 +61,7 @@ pub fn parse(g: &Grammar, toks: &[Token], ci: &HashSet<String>) -> Result<(), St
         let e = ctx.deepest_error(ctx.unexpected());
         return Err(ctx.render(&e));
     }
-    if !ctx.peek().EOF() {
+    if !ctx.peek().eof() {
         let e = ctx.deepest_error(ctx.unexpected());
         return Err(ctx.render(&e));
     }
@@ -104,7 +104,7 @@ impl<'a> PCtx<'a> {
         match e {
             PErr::Unexpected { tok, expected } => {
                 let t = &self.toks[*tok];
-                let shown = if t.EOF() { "<EOF>".to_string() } else { t.Value.clone() };
+                let shown = if t.eof() { "<EOF>".to_string() } else { t.value.clone() };
                 let exp = if expected.is_empty() { String::new() } else { format!(" (expected {expected})") };
                 format_error(Some(t), &format!("unexpected token {}{}", quote(&shown), exp))
             }
@@ -218,19 +218,19 @@ impl<'a> PCtx<'a> {
     }
 
     fn reference(&mut self, typ: &str) -> PR {
-        if self.peek().Type != typ {
+        if self.peek().type_ != typ {
             return (None, None);
         }
         let t = self.next();
-        (Some(vec![Val::Tok(t.Value)]), None)
+        (Some(vec![Val::Tok(t.value)]), None)
     }
 
     fn literal(&mut self, s: &str, t: Option<&str>) -> PR {
         let tok = self.peek();
-        let equal = if self.ci.contains(&tok.Type) { equal_fold(&tok.Value, s) } else { tok.Value == s };
-        if equal && t.is_none_or(|t| t == tok.Type) {
+        let equal = if self.ci.contains(&tok.type_) { equal_fold(&tok.value, s) } else { tok.value == s };
+        if equal && t.is_none_or(|t| t == tok.type_) {
             let tok = self.next();
-            return (Some(vec![Val::Tok(tok.Value)]), None);
+            return (Some(vec![Val::Tok(tok.value)]), None);
         }
         (None, None)
     }
@@ -375,7 +375,7 @@ impl<'a> PCtx<'a> {
 // lexer.FormatError: "[line:col:] message"
 fn format_error(tok: Option<&Token>, msg: &str) -> String {
     match tok {
-        Some(t) if t.Line != 0 || t.Column != 0 => format!("{}:{}: {}", t.Line, t.Column, msg),
+        Some(t) if t.line != 0 || t.column != 0 => format!("{}:{}: {}", t.line, t.column, msg),
         _ => msg.to_string(),
     }
 }

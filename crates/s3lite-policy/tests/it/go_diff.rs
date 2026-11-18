@@ -51,28 +51,28 @@ fn args_of(v: &Value) -> pol::Args {
         _ => HashMap::new(),
     };
     pol::Args {
-        AccountName: s(v, "account").to_string(),
-        Groups: strings(v.get("groups").unwrap_or(&Value::Null)),
-        Action: pol::Action::from(s(v, "action")),
-        OriginalAction: pol::Action::from(s(v, "originalAction")),
-        BucketName: s(v, "bucket").to_string(),
-        ConditionValues: cond_map(v.get("conditions")),
-        IsOwner: v.get("owner").and_then(serde_json::Value::as_bool).unwrap_or(false),
-        ObjectName: s(v, "object").to_string(),
-        Claims: claims,
-        DenyOnly: v.get("denyOnly").and_then(serde_json::Value::as_bool).unwrap_or(false),
+        account_name: s(v, "account").to_string(),
+        groups: strings(v.get("groups").unwrap_or(&Value::Null)),
+        action: pol::Action::from(s(v, "action")),
+        original_action: pol::Action::from(s(v, "originalAction")),
+        bucket_name: s(v, "bucket").to_string(),
+        condition_values: cond_map(v.get("conditions")),
+        is_owner: v.get("owner").and_then(serde_json::Value::as_bool).unwrap_or(false),
+        object_name: s(v, "object").to_string(),
+        claims: claims,
+        deny_only: v.get("denyOnly").and_then(serde_json::Value::as_bool).unwrap_or(false),
     }
 }
 
 fn bp_args_of(v: &Value) -> pol::BucketPolicyArgs {
     pol::BucketPolicyArgs {
-        AccountName: s(v, "account").to_string(),
-        Groups: strings(v.get("groups").unwrap_or(&Value::Null)),
-        Action: pol::Action::from(s(v, "action")),
-        BucketName: s(v, "bucket").to_string(),
-        ConditionValues: cond_map(v.get("conditions")),
-        IsOwner: v.get("owner").and_then(serde_json::Value::as_bool).unwrap_or(false),
-        ObjectName: s(v, "object").to_string(),
+        account_name: s(v, "account").to_string(),
+        groups: strings(v.get("groups").unwrap_or(&Value::Null)),
+        action: pol::Action::from(s(v, "action")),
+        bucket_name: s(v, "bucket").to_string(),
+        condition_values: cond_map(v.get("conditions")),
+        is_owner: v.get("owner").and_then(serde_json::Value::as_bool).unwrap_or(false),
+        object_name: s(v, "object").to_string(),
     }
 }
 
@@ -216,25 +216,25 @@ fn check_marshal(want: &Value, got: anyhow::Result<Vec<u8>>) -> Res {
 
 fn op_policy(c: &Value, w: &Value) -> Res {
     let text = s(c, "policy");
-    expect_one_of("ParseConfig", &outcome(&pol::ParseConfig(text.as_bytes())), &w["cfg"])?;
-    expect_one_of("ParseConfigStrict", &outcome(&pol::ParseConfigStrict(text.as_bytes())), &w["strict"])?;
-    let p = match pol::Policy::UnmarshalJSON(text.as_bytes()) {
+    expect_one_of("ParseConfig", &outcome(&pol::parse_config(text.as_bytes())), &w["cfg"])?;
+    expect_one_of("ParseConfigStrict", &outcome(&pol::parse_config_strict(text.as_bytes())), &w["strict"])?;
+    let p = match pol::Policy::unmarshal_json(text.as_bytes()) {
         Ok(p) => {
             expect_one_of("Unmarshal", "ok", &w["unm"])?;
             p
         }
         Err(e) => return expect_one_of("Unmarshal", &format!("err:{}", e), &w["unm"]),
     };
-    expect_one_of("Validate", &outcome(&p.Validate()), &w["validate"])?;
-    expect_one_of("ValidateStrict", &outcome(&p.ValidateStrict()), &w["validateStrict"])?;
-    check_marshal(w, p.MarshalJSON())?;
-    if w["empty"].as_bool() != Some(p.IsEmpty()) || w["hasDeny"].as_bool() != Some(p.HasDenyStatement()) {
+    expect_one_of("Validate", &outcome(&p.ensure_valid()), &w["validate"])?;
+    expect_one_of("ValidateStrict", &outcome(&p.validate_strict()), &w["validateStrict"])?;
+    check_marshal(w, p.marshal_json())?;
+    if w["empty"].as_bool() != Some(p.is_blank()) || w["hasDeny"].as_bool() != Some(p.has_deny_statement()) {
         return Err("IsEmpty / HasDenyStatement differ".to_string());
     }
-    let args: Vec<Option<bool>> = c["args"].as_array().unwrap().iter().map(|a| guard(|| p.IsAllowed(&args_of(a)))).collect();
+    let args: Vec<Option<bool>> = c["args"].as_array().unwrap().iter().map(|a| guard(|| p.is_allowed(&args_of(a)))).collect();
     check_decisions("IsAllowed", &w["allowed"], args)?;
     if let Some(r) = c["actions"].as_array().and_then(|a| a.first()).and_then(|x| x.as_str())
-        && w["matchResource"].as_bool() != Some(p.MatchResource(r)) {
+        && w["matchResource"].as_bool() != Some(p.match_resource(r)) {
             return Err("MatchResource differs".to_string());
         }
     if let Some(af) = c.get("actionsFor").filter(|x| !x.is_null()) {
@@ -244,7 +244,7 @@ fn op_policy(c: &Value, w: &Value) -> Res {
 }
 
 fn check_allowed_actions(af: &Value, p: &pol::Policy, want: &Value) -> Res {
-    let got = guard(|| p.IsAllowedActions(s(af, "bucket"), s(af, "object"), &cond_map(af.get("cond"))));
+    let got = guard(|| p.is_allowed_actions(s(af, "bucket"), s(af, "object"), &cond_map(af.get("cond"))));
     let text = match got {
         Some(set) => set.iter().map(|a| a.0).collect::<Vec<_>>().join(","),
         None => "panic".to_string(),
@@ -255,34 +255,34 @@ fn check_allowed_actions(af: &Value, p: &pol::Policy, want: &Value) -> Res {
 fn op_merge(c: &Value, w: &Value) -> Res {
     let mut ps = Vec::new();
     for t in c["policies"].as_array().unwrap() {
-        match pol::Policy::UnmarshalJSON(t.as_str().unwrap().as_bytes()) {
+        match pol::Policy::unmarshal_json(t.as_str().unwrap().as_bytes()) {
             Ok(p) => ps.push(p),
             Err(e) => return expect_one_of("Unmarshal", &format!("err:{}", e), &w["unm"]),
         }
     }
-    let merged = pol::MergePolicies(&ps);
-    check_marshal(w, merged.MarshalJSON())?;
+    let merged = pol::merge_all_policies(&ps);
+    check_marshal(w, merged.marshal_json())?;
     let args = c["args"].as_array().unwrap();
-    let got: Vec<Option<bool>> = args.iter().map(|a| guard(|| merged.IsAllowed(&args_of(a)))).collect();
+    let got: Vec<Option<bool>> = args.iter().map(|a| guard(|| merged.is_allowed(&args_of(a)))).collect();
     check_decisions("merged IsAllowed", &w["allowed"], got)?;
-    let got: Vec<Option<bool>> = args.iter().map(|a| guard(|| pol::IsAllowedSerial(&ps, &args_of(a)))).collect();
+    let got: Vec<Option<bool>> = args.iter().map(|a| guard(|| pol::is_allowed_serial(&ps, &args_of(a)))).collect();
     check_decisions("IsAllowedSerial", &w["serial"], got)
 }
 
 fn op_bucketpolicy(c: &Value, w: &Value) -> Res {
     let text = s(c, "policy");
     let bucket = s(c, "bucket");
-    expect_one_of("ParseBucketPolicyConfig", &outcome(&pol::ParseBucketPolicyConfig(text.as_bytes(), bucket)), &w["cfg"])?;
-    let p = match pol::BucketPolicy::UnmarshalJSON(text.as_bytes()) {
+    expect_one_of("ParseBucketPolicyConfig", &outcome(&pol::parse_bucket_policy_config(text.as_bytes(), bucket)), &w["cfg"])?;
+    let p = match pol::BucketPolicy::unmarshal_json(text.as_bytes()) {
         Ok(p) => {
             expect_one_of("Unmarshal", "ok", &w["unm"])?;
             p
         }
         Err(e) => return expect_one_of("Unmarshal", &format!("err:{}", e), &w["unm"]),
     };
-    expect_one_of("Validate", &outcome(&p.Validate(bucket)), &w["validate"])?;
-    check_marshal(w, p.MarshalJSON())?;
-    let args: Vec<Option<bool>> = c["args"].as_array().unwrap().iter().map(|a| guard(|| p.IsAllowed(&bp_args_of(a)))).collect();
+    expect_one_of("Validate", &outcome(&p.ensure_valid(bucket)), &w["validate"])?;
+    check_marshal(w, p.marshal_json())?;
+    let args: Vec<Option<bool>> = c["args"].as_array().unwrap().iter().map(|a| guard(|| p.is_allowed(&bp_args_of(a)))).collect();
     check_decisions("BucketPolicy.IsAllowed", &w["allowed"], args)
 }
 
@@ -292,10 +292,10 @@ fn op_wildcard(c: &Value, w: &Value) -> Res {
     for (i, (p, r)) in pairs.iter().zip(res).enumerate() {
         let (pat, txt) = (p[0].as_str().unwrap(), p[1].as_str().unwrap());
         let got = [
-            s3lite_kernel::domain::kernel::wildcard::Match(pat, txt),
-            s3lite_kernel::domain::kernel::wildcard::MatchSimple(pat, txt),
-            s3lite_kernel::domain::kernel::wildcard::MatchAsPatternPrefix(pat, txt),
-            s3lite_kernel::domain::kernel::wildcard::Has(pat),
+            s3lite_kernel::domain::kernel::wildcard::match_(pat, txt),
+            s3lite_kernel::domain::kernel::wildcard::match_simple(pat, txt),
+            s3lite_kernel::domain::kernel::wildcard::match_as_pattern_prefix(pat, txt),
+            s3lite_kernel::domain::kernel::wildcard::has(pat),
         ];
         let want: Vec<bool> = r.as_array().unwrap().iter().map(|x| x.as_bool().unwrap()).collect();
         if want != got {
@@ -310,8 +310,8 @@ fn op_claims(c: &Value, w: &Value) -> Res {
         Value::Object(o) => o.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         _ => HashMap::new(),
     };
-    let (set, ok) = pol::GetValuesFromClaims(&claims, s(c, "name"));
-    let got: Vec<String> = set.ToSlice();
+    let (set, ok) = pol::get_values_from_claims(&claims, s(c, "name"));
+    let got: Vec<String> = set.to_slice();
     if got != strings(&w["set"]) || Some(ok) != w["ok"].as_bool() {
         return Err(format!("claims {}: rust {:?}/{}, go {}/{}", c["claims"], got, ok, w["set"], w["ok"]));
     }
@@ -319,27 +319,27 @@ fn op_claims(c: &Value, w: &Value) -> Res {
 }
 
 fn op_resource(c: &Value, w: &Value) -> Res {
-    let r = match pol::ParseResource(s(c, "policy")) {
+    let r = match pol::parse_resource(s(c, "policy")) {
         Ok(r) => r,
         Err(e) => return expect_one_of("ParseResource", &format!("err:{}", e), &w["parse"]),
     };
     expect_one_of("ParseResource", "ok", &w["parse"])?;
     let bucket = s(c, "bucket");
     let facts = [
-        ("type", Value::from(r.Type.0)),
-        ("pattern", Value::from(r.Pattern.clone())),
-        ("valid", Value::from(r.IsValid())),
-        ("bare", Value::from(r.IsBareARN())),
-        ("string", Value::from(r.String())),
+        ("type", Value::from(r.type_.0)),
+        ("pattern", Value::from(r.pattern.clone())),
+        ("valid", Value::from(r.is_valid())),
+        ("bare", Value::from(r.is_bare_arn())),
+        ("string", Value::from(r.string())),
     ];
     for (k, v) in facts {
         if w[k] != v {
             return Err(format!("resource {:?} {}: rust {}, go {}", s(c, "policy"), k, v, w[k]));
         }
     }
-    expect_one_of("Resource.ValidateBucket", &outcome(&r.ValidateBucket(bucket)), &w["validateBucket"])?;
+    expect_one_of("Resource.ValidateBucket", &outcome(&r.validate_bucket(bucket)), &w["validateBucket"])?;
     let cv = cond_map(c.get("cond"));
-    let got: Vec<Option<bool>> = c["actions"].as_array().unwrap().iter().map(|a| guard(|| r.Match(a.as_str().unwrap(), &cv))).collect();
+    let got: Vec<Option<bool>> = c["actions"].as_array().unwrap().iter().map(|a| guard(|| r.match_(a.as_str().unwrap(), &cv))).collect();
     check_decisions(&format!("Resource {:?} Match", s(c, "policy")), &w["match"], got)
 }
 
@@ -348,16 +348,16 @@ fn op_probe(c: &Value, w: &Value) -> Res {
     for (name, row) in c["actions"].as_array().unwrap().iter().zip(rows) {
         let name = name.as_str().unwrap();
         let a = pol::Action::from(name);
-        let keys: Vec<String> = pol::IAMActionConditionKeyMap.Lookup(a).iter().map(s3lite_policy::domain::policy::condition::Key::String).collect();
+        let keys: Vec<String> = pol::IAM_ACTION_CONDITION_KEY_MAP.lookup(a).iter().map(s3lite_policy::domain::policy::condition::Key::string).collect();
         let got = [
-            ("valid", a.IsValid()),
-            ("object", a.IsObjectAction()),
-            ("admin", pol::AdminAction::from(name).IsValid()),
-            ("adminRes", pol::AdminAction::from(name).HasResource()),
-            ("kms", pol::KMSActionIsValid(name)),
-            ("sts", pol::STSAction(a).IsValid()),
-            ("table", pol::TableAction(a).IsValid()),
-            ("vectors", pol::VectorsAction(a).IsValid()),
+            ("valid", a.is_valid()),
+            ("object", a.is_object_action()),
+            ("admin", pol::AdminAction::from(name).is_valid()),
+            ("adminRes", pol::AdminAction::from(name).has_resource()),
+            ("kms", pol::kms_action_is_valid(name)),
+            ("sts", pol::STSAction(a).is_valid()),
+            ("table", pol::TableAction(a).is_valid()),
+            ("vectors", pol::VectorsAction(a).is_valid()),
         ];
         for (k, v) in got {
             if row[k].as_bool() != Some(v) {
@@ -403,41 +403,41 @@ fn key_map(what: &str, got: BTreeMap<String, Vec<String>>, want: &Value) -> Res 
 }
 
 fn keyset_strings(k: condition::KeySet) -> Vec<String> {
-    k.iter().map(s3lite_policy::domain::policy::condition::Key::String).collect()
+    k.iter().map(s3lite_policy::domain::policy::condition::Key::string).collect()
 }
 
 fn op_static(w: &Value) -> Res {
-    same("SupportedActions", names(pol::SupportedActions().iter().map(|a| a.0)), &w["supportedActions"])?;
-    same("SupportedObjectActions", names(pol::SupportedObjectActions().iter().map(|a| a.0)), &w["supportedObjectActions"])?;
-    same("SupportedAdminActions", names(pol::SupportedAdminActions().iter().map(|a| a.0)), &w["supportedAdminActions"])?;
-    same("AdminActionsWithResource", names(pol::AdminActionsWithResource().iter().map(|a| a.0)), &w["adminActionsWithResource"])?;
-    same("SupportedTableActions", names(pol::SupportedTableActions().iter().map(|a| a.0)), &w["supportedTableActions"])?;
-    same("SupportedVectorsActions", names(pol::SupportedVectorsActions().iter().map(|a| a.0)), &w["supportedVectorsActions"])?;
-    same("supportedKMSActions", names(pol::supportedKMSActions().iter().map(|a| a.0)), &w["kmsActions"])?;
-    same("supportedSTSActions", names(pol::supportedSTSActions().iter().map(|a| a.0)), &w["stsActions"])?;
-    let ordered = |v: &Vec<condition::KeyName>| v.iter().map(s3lite_policy::domain::policy::condition::KeyName::String).collect::<Vec<_>>();
+    same("SupportedActions", names(pol::supported_actions().iter().map(|a| a.0)), &w["supportedActions"])?;
+    same("SupportedObjectActions", names(pol::supported_object_actions().iter().map(|a| a.0)), &w["supportedObjectActions"])?;
+    same("SupportedAdminActions", names(pol::supported_admin_actions().iter().map(|a| a.0)), &w["supportedAdminActions"])?;
+    same("AdminActionsWithResource", names(pol::admin_actions_with_resource().iter().map(|a| a.0)), &w["adminActionsWithResource"])?;
+    same("SupportedTableActions", names(pol::supported_table_actions().iter().map(|a| a.0)), &w["supportedTableActions"])?;
+    same("SupportedVectorsActions", names(pol::supported_vectors_actions().iter().map(|a| a.0)), &w["supportedVectorsActions"])?;
+    same("supportedKMSActions", names(pol::supported_kms_actions().iter().map(|a| a.0)), &w["kmsActions"])?;
+    same("supportedSTSActions", names(pol::supported_sts_actions().iter().map(|a| a.0)), &w["stsActions"])?;
+    let ordered = |v: &Vec<condition::KeyName>| v.iter().map(s3lite_policy::domain::policy::condition::KeyName::string).collect::<Vec<_>>();
     for (what, got, want) in [
-        ("AllSupportedKeys", ordered(&condition::AllSupportedKeys), "allSupportedKeys"),
-        ("CommonKeys", ordered(&condition::CommonKeys), "commonKeys"),
-        ("JWTKeys", ordered(&condition::JWTKeys), "jwtKeys"),
-        ("AllSupportedAdminKeys", ordered(&condition::AllSupportedAdminKeys), "adminKeys"),
-        ("AllSupportedSTSKeys", ordered(&condition::AllSupportedSTSKeys), "stsKeys"),
+        ("AllSupportedKeys", ordered(&condition::ALL_SUPPORTED_KEYS), "allSupportedKeys"),
+        ("CommonKeys", ordered(&condition::COMMON_KEYS), "commonKeys"),
+        ("JWTKeys", ordered(&condition::JWT_KEYS), "jwtKeys"),
+        ("AllSupportedAdminKeys", ordered(&condition::ALL_SUPPORTED_ADMIN_KEYS), "adminKeys"),
+        ("AllSupportedSTSKeys", ordered(&condition::ALL_SUPPORTED_STS_KEYS), "stsKeys"),
     ] {
         if got != strings(&w[want]) {
             return Err(format!("{}: rust {:?}, go {:?}", what, got, strings(&w[want])));
         }
     }
-    same("condition names", names(condition::Names.iter()), &w["names"])?;
-    same("condition qualifiers", names(condition::Qualifiers.iter()), &w["qualifiers"])?;
-    let iam: BTreeMap<String, Vec<String>> = pol::IAMActionConditionKeyMap.0.iter().map(|(a, k)| (a.0.to_string(), names(keyset_strings(k.clone())))).collect();
+    same("condition names", names(condition::NAMES.iter()), &w["names"])?;
+    same("condition qualifiers", names(condition::QUALIFIERS.iter()), &w["qualifiers"])?;
+    let iam: BTreeMap<String, Vec<String>> = pol::IAM_ACTION_CONDITION_KEY_MAP.0.iter().map(|(a, k)| (a.0.to_string(), names(keyset_strings(k.clone())))).collect();
     key_map("IAMActionConditionKeyMap", iam, &w["iamKeyMap"])?;
-    let vec: BTreeMap<String, Vec<String>> = pol::VectorsActionConditionKeyMap.iter().map(|(a, k)| (a.0.to_string(), names(keyset_strings(k.clone())))).collect();
+    let vec: BTreeMap<String, Vec<String>> = pol::VECTORS_ACTION_CONDITION_KEY_MAP.iter().map(|(a, k)| (a.0.to_string(), names(keyset_strings(k.clone())))).collect();
     key_map("VectorsActionConditionKeyMap", vec, &w["vectorsKeyMap"])?;
-    let table: BTreeMap<String, Vec<String>> = pol::SupportedTableActions().iter().map(|a| (a.0.to_string(), names(keyset_strings(pol::table_action_keys(*a))))).collect();
+    let table: BTreeMap<String, Vec<String>> = pol::supported_table_actions().iter().map(|a| (a.0.to_string(), names(keyset_strings(pol::table_action_keys(*a))))).collect();
     key_map("tableActionConditionKeyMap", table, &w["tableKeyMap"])?;
-    let admin: BTreeMap<String, Vec<String>> = pol::SupportedAdminActions().iter().map(|a| (a.0.to_string(), names(keyset_strings(pol::admin_action_keys(a.0))))).collect();
+    let admin: BTreeMap<String, Vec<String>> = pol::supported_admin_actions().iter().map(|a| (a.0.to_string(), names(keyset_strings(pol::admin_action_keys(a.0))))).collect();
     key_map("adminActionConditionKeyMap", admin, &w["adminKeyMap"])?;
-    let sts: BTreeMap<String, Vec<String>> = pol::supportedSTSActions().iter().map(|a| (a.0.to_string(), names(keyset_strings(pol::sts_action_keys(a.0))))).collect();
+    let sts: BTreeMap<String, Vec<String>> = pol::supported_sts_actions().iter().map(|a| (a.0.to_string(), names(keyset_strings(pol::sts_action_keys(a.0))))).collect();
     key_map("stsActionConditionKeyMap", sts, &w["stsKeyMap"])?;
     op_static_consts(w)?;
     op_static_implicit(w)?;
@@ -446,16 +446,16 @@ fn op_static(w: &Value) -> Res {
 
 fn op_static_consts(w: &Value) -> Res {
     let facts = [
-        ("defaultVersion", pol::DefaultVersion.to_string()),
-        ("policyName", pol::PolicyName.to_string()),
-        ("sessionPolicyName", pol::SessionPolicyName.to_string()),
+        ("defaultVersion", pol::DEFAULT_VERSION.to_string()),
+        ("policyName", pol::POLICY_NAME.to_string()),
+        ("sessionPolicyName", pol::SESSION_POLICY_NAME.to_string()),
     ];
     for (k, v) in facts {
         if s(w, k) != v {
             return Err(format!("{}: rust {:?}, go {:?}", k, v, s(w, k)));
         }
     }
-    let prefixes = vec![pol::ResourceARNPrefix.to_string(), pol::ResourceARNS3TablesPrefix.to_string(), pol::ResourceARNKMSPrefix.to_string()];
+    let prefixes = vec![pol::RESOURCE_ARN_PREFIX.to_string(), pol::RESOURCE_ARNS3_TABLES_PREFIX.to_string(), pol::RESOURCE_ARNKMS_PREFIX.to_string()];
     if prefixes != strings(&w["arnPrefixes"]) {
         return Err("ARN prefixes differ".to_string());
     }
@@ -464,14 +464,14 @@ fn op_static_consts(w: &Value) -> Res {
 
 /// op_static_implicit - what an action of a statement implicitly allows (ActionSet.Match), checked on the universe.
 fn op_static_implicit(w: &Value) -> Res {
-    let mut universe: Vec<pol::Action> = pol::SupportedActions();
-    universe.extend(pol::SupportedTableActions());
+    let mut universe: Vec<pol::Action> = pol::supported_actions();
+    universe.extend(pol::supported_table_actions());
     for (k, implied) in w["implicitActions"].as_object().unwrap() {
-        let set = pol::NewActionSet(pol::Action::from(k.as_str()));
+        let set = pol::new_action_set(pol::Action::from(k.as_str()));
         let implied = strings(implied);
         for a in universe.iter() {
-            let want = a.0 == k || pol::Action::from(k.as_str()).Match(*a) || implied.iter().any(|i| i == a.0);
-            if set.Match(*a) != want {
+            let want = a.0 == k || pol::Action::from(k.as_str()).match_(*a) || implied.iter().any(|i| i == a.0);
+            if set.match_(*a) != want {
                 return Err(format!("implicit actions of {}: {} rust {}, go {}", k, a.0, !want, want));
             }
         }
@@ -481,15 +481,15 @@ fn op_static_implicit(w: &Value) -> Res {
 
 fn op_static_canned(w: &Value) -> Res {
     let canned = w["canned"].as_array().unwrap();
-    let rust = &*pol::DefaultPolicies;
+    let rust = &*pol::DEFAULT_POLICIES;
     let want_names: Vec<String> = canned.iter().map(|c| s(c, "name").to_string()).collect();
-    let got_names: Vec<String> = rust.iter().map(|d| d.Name.clone()).collect();
+    let got_names: Vec<String> = rust.iter().map(|d| d.name.clone()).collect();
     if want_names != got_names {
         return Err(format!("DefaultPolicies names: rust {:?}, go {:?}", got_names, want_names));
     }
     for (c, d) in canned.iter().zip(rust.iter()) {
         let wrap = serde_json::json!({ "json": c["json"], "marshalErr": c["err"] });
-        check_marshal(&wrap, d.Definition.MarshalJSON()).map_err(|e| format!("canned policy {}: {}", d.Name, e))?;
+        check_marshal(&wrap, d.definition.marshal_json()).map_err(|e| format!("canned policy {}: {}", d.name, e))?;
     }
     Ok(())
 }

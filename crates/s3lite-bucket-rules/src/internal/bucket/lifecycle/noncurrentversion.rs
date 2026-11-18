@@ -12,63 +12,66 @@ use crate::prelude::*;
 /// NoncurrentVersionExpiration - an action for lifecycle configuration rule.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NoncurrentVersionExpiration {
-    pub XMLName: xml_Name,                   // `xml:"NoncurrentVersionExpiration"`
-    pub NoncurrentDays: ExpirationDays,      // `xml:"NoncurrentDays,omitempty"`
-    pub NewerNoncurrentVersions: isize,      // `xml:"NewerNoncurrentVersions,omitempty"`
+    #[serde(rename = "XMLName")]
+    pub xml_name: XmlName,                   // `xml:"NoncurrentVersionExpiration"`
+    #[serde(rename = "NoncurrentDays")]
+    pub noncurrent_days: ExpirationDays,      // `xml:"NoncurrentDays,omitempty"`
+    #[serde(rename = "NewerNoncurrentVersions")]
+    pub newer_noncurrent_versions: isize,      // `xml:"NewerNoncurrentVersions,omitempty"`
     pub set: bool,
 }
 
-impl xml_Marshaler for NoncurrentVersionExpiration {
+impl XmlMarshaler for NoncurrentVersionExpiration {
     /// MarshalXML if non-current days not set to non zero value
-    fn MarshalXML(&self, e: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
-        if self.IsNull() {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        if self.is_null() {
             return Ok(());
         }
         // type noncurrentVersionExpirationWrapper NoncurrentVersionExpiration
-        e.EncodeStart(&start)?;
-        if self.NoncurrentDays.0 != 0 {
-            e.EncodeElement(&self.NoncurrentDays, xml_Start("NoncurrentDays"))?;
+        e.encode_start(&start)?;
+        if self.noncurrent_days.0 != 0 {
+            e.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"))?;
         }
-        if self.NewerNoncurrentVersions != 0 {
-            e.EncodeElement(&self.NewerNoncurrentVersions, xml_Start("NewerNoncurrentVersions"))?;
+        if self.newer_noncurrent_versions != 0 {
+            e.encode_element(&self.newer_noncurrent_versions, xml_start("NewerNoncurrentVersions"))?;
         }
-        e.EncodeEnd(&start.Name)
+        e.encode_end(&start.name)
     }
 }
 
 // To handle xml with MaxNoncurrentVersions from older s3.lite releases.
 // note: only one of MaxNoncurrentVersions or NewerNoncurrentVersions would be present.
-struct noncurrentExpiration {
-    XMLName: xml_Name,              // `xml:"NoncurrentVersionExpiration"`
-    NoncurrentDays: ExpirationDays, // `xml:"NoncurrentDays,omitempty"`
-    NewerNoncurrentVersions: isize, // `xml:"NewerNoncurrentVersions,omitempty"`
-    MaxNoncurrentVersions: isize,   // `xml:"MaxNoncurrentVersions,omitempty"`
+struct NoncurrentExpiration {
+    xml_name: XmlName,              // `xml:"NoncurrentVersionExpiration"`
+    noncurrent_days: ExpirationDays, // `xml:"NoncurrentDays,omitempty"`
+    newer_noncurrent_versions: isize, // `xml:"NewerNoncurrentVersions,omitempty"`
+    max_noncurrent_versions: isize,   // `xml:"MaxNoncurrentVersions,omitempty"`
 }
 
-impl xml_Unmarshaler for NoncurrentVersionExpiration {
+impl XmlUnmarshaler for NoncurrentVersionExpiration {
     /// UnmarshalXML decodes NoncurrentVersionExpiration
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
-        let mut val = noncurrentExpiration {
-            XMLName: startElement.Name.clone(),
-            NoncurrentDays: ExpirationDays::default(),
-            NewerNoncurrentVersions: 0,
-            MaxNoncurrentVersions: 0,
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+        let mut val = NoncurrentExpiration {
+            xml_name: start_element.name.clone(),
+            noncurrent_days: ExpirationDays::default(),
+            newer_noncurrent_versions: 0,
+            max_noncurrent_versions: 0,
         };
-        while let Some(se) = d.NextStart()? {
-            match se.Name.Local.as_str() {
-                "NoncurrentDays" => d.DecodeElement(&mut val.NoncurrentDays, &se)?,
-                "NewerNoncurrentVersions" => d.DecodeElement(&mut val.NewerNoncurrentVersions, &se)?,
-                "MaxNoncurrentVersions" => d.DecodeElement(&mut val.MaxNoncurrentVersions, &se)?,
-                _ => d.Skip()?,
+        while let Some(se) = d.next_start()? {
+            match se.name.local.as_str() {
+                "NoncurrentDays" => d.decode_element(&mut val.noncurrent_days, &se)?,
+                "NewerNoncurrentVersions" => d.decode_element(&mut val.newer_noncurrent_versions, &se)?,
+                "MaxNoncurrentVersions" => d.decode_element(&mut val.max_noncurrent_versions, &se)?,
+                _ => d.skip()?,
             }
         }
-        if val.MaxNoncurrentVersions > 0 {
-            val.NewerNoncurrentVersions = val.MaxNoncurrentVersions;
+        if val.max_noncurrent_versions > 0 {
+            val.newer_noncurrent_versions = val.max_noncurrent_versions;
         }
         *self = NoncurrentVersionExpiration {
-            XMLName: val.XMLName,
-            NoncurrentDays: val.NoncurrentDays,
-            NewerNoncurrentVersions: val.NewerNoncurrentVersions,
+            xml_name: val.xml_name,
+            noncurrent_days: val.noncurrent_days,
+            newer_noncurrent_versions: val.newer_noncurrent_versions,
             set: true,
         };
         Ok(())
@@ -77,27 +80,27 @@ impl xml_Unmarshaler for NoncurrentVersionExpiration {
 
 impl NoncurrentVersionExpiration {
     /// IsNull returns if both NoncurrentDays and NoncurrentVersions are empty
-    pub fn IsNull(&self) -> bool {
-        self.IsDaysNull() && self.NewerNoncurrentVersions == 0
+    pub fn is_null(&self) -> bool {
+        self.is_days_null() && self.newer_noncurrent_versions == 0
     }
 
     /// IsDaysNull returns true if days field is null
-    pub(crate) fn IsDaysNull(&self) -> bool {
-        self.NoncurrentDays == ExpirationDays(0)
+    pub(crate) fn is_days_null(&self) -> bool {
+        self.noncurrent_days == ExpirationDays(0)
     }
 
     /// Validate returns an error with wrong value
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         if !self.set {
             return Ok(());
         }
-        let val = self.NoncurrentDays.0;
-        if val == 0 && self.NewerNoncurrentVersions == 0 {
+        let val = self.noncurrent_days.0;
+        if val == 0 && self.newer_noncurrent_versions == 0 {
             // both fields can't be zero
-            return Err(errXMLNotWellFormed());
-        } else if val < 0 || self.NewerNoncurrentVersions < 0 {
+            return Err(err_xml_not_well_formed());
+        } else if val < 0 || self.newer_noncurrent_versions < 0 {
             // negative values are not supported
-            return Err(errXMLNotWellFormed());
+            return Err(err_xml_not_well_formed());
         }
         Ok(())
     }
@@ -106,36 +109,38 @@ impl NoncurrentVersionExpiration {
 /// NoncurrentVersionTransition - an action for lifecycle configuration rule.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NoncurrentVersionTransition {
-    pub NoncurrentDays: TransitionDays, // `xml:"NoncurrentDays"`
-    pub StorageClass: String,           // `xml:"StorageClass"`
+    #[serde(rename = "NoncurrentDays")]
+    pub noncurrent_days: TransitionDays, // `xml:"NoncurrentDays"`
+    #[serde(rename = "StorageClass")]
+    pub storage_class: String,           // `xml:"StorageClass"`
     pub set: bool,
 }
 
-impl xml_Marshaler for NoncurrentVersionTransition {
+impl XmlMarshaler for NoncurrentVersionTransition {
     /// MarshalXML is extended to leave out
     /// <NoncurrentVersionTransition></NoncurrentVersionTransition> tags
-    fn MarshalXML(&self, e: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
-        if self.IsNull() {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        if self.is_null() {
             return Ok(());
         }
         // type noncurrentVersionTransitionWrapper NoncurrentVersionTransition
-        e.EncodeStart(&start)?;
-        e.EncodeElement(&self.NoncurrentDays, xml_Start("NoncurrentDays"))?;
-        e.EncodeElement(&self.StorageClass, xml_Start("StorageClass"))?;
-        e.EncodeEnd(&start.Name)
+        e.encode_start(&start)?;
+        e.encode_element(&self.noncurrent_days, xml_start("NoncurrentDays"))?;
+        e.encode_element(&self.storage_class, xml_start("StorageClass"))?;
+        e.encode_end(&start.name)
     }
 }
 
-impl xml_Unmarshaler for NoncurrentVersionTransition {
+impl XmlUnmarshaler for NoncurrentVersionTransition {
     /// UnmarshalXML decodes NoncurrentVersionExpiration
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, _startElement: &xml_StartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, _start_element: &XmlStartElement) -> Result<()> {
         // type noncurrentVersionTransitionWrapper NoncurrentVersionTransition
         let mut val = NoncurrentVersionTransition::default();
-        while let Some(se) = d.NextStart()? {
-            match se.Name.Local.as_str() {
-                "NoncurrentDays" => d.DecodeElement(&mut val.NoncurrentDays, &se)?,
-                "StorageClass" => d.DecodeElement(&mut val.StorageClass, &se)?,
-                _ => d.Skip()?,
+        while let Some(se) = d.next_start()? {
+            match se.name.local.as_str() {
+                "NoncurrentDays" => d.decode_element(&mut val.noncurrent_days, &se)?,
+                "StorageClass" => d.decode_element(&mut val.storage_class, &se)?,
+                _ => d.skip()?,
             }
         }
         *self = val;
@@ -147,31 +152,31 @@ impl xml_Unmarshaler for NoncurrentVersionTransition {
 impl NoncurrentVersionTransition {
     /// IsNull returns true if NoncurrentTransition doesn't refer to any storage-class.
     /// Note: It supports immediate transition, i.e zero noncurrent days.
-    pub fn IsNull(&self) -> bool {
-        self.StorageClass == ""
+    pub fn is_null(&self) -> bool {
+        self.storage_class == ""
     }
 
     /// Validate returns an error with wrong value
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         if !self.set {
             return Ok(());
         }
-        if self.StorageClass == "" {
-            return Err(errXMLNotWellFormed());
+        if self.storage_class == "" {
+            return Err(err_xml_not_well_formed());
         }
         Ok(())
     }
 
     /// NextDue returns upcoming NoncurrentVersionTransition date for obj if
     /// applicable, returns false otherwise.
-    pub(crate) fn NextDue(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
-        if obj.IsLatest || self.StorageClass == "" {
-            return (zeroTime(), false);
+    pub(crate) fn next_due(&self, obj: &ObjectOpts) -> (Timestamp, bool) {
+        if obj.is_latest || self.storage_class == "" {
+            return (zero_time(), false);
         }
         // Days == 0 indicates immediate tiering, i.e object is eligible for tiering since it became noncurrent.
-        if self.NoncurrentDays.0 == 0 {
-            return (obj.SuccessorModTime, true);
+        if self.noncurrent_days.0 == 0 {
+            return (obj.successor_mod_time, true);
         }
-        (ExpectedExpiryTime(obj.SuccessorModTime, self.NoncurrentDays.0), true)
+        (expected_expiry_time(obj.successor_mod_time, self.noncurrent_days.0), true)
     }
 }

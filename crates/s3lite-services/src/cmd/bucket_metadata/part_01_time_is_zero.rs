@@ -18,22 +18,22 @@ use crate::internal::logger;
 use crate::pkg::policy;
 
 // time.Time.IsZero(): only year 1 (Go zero value); the unix epoch is a real time.
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
-pub(crate) const legacyBucketObjectLockEnabledConfigFile: &str = "object-lock-enabled.json";
-pub(crate) const legacyBucketObjectLockEnabledConfig: &str = r#"{"x-amz-bucket-object-lock-enabled":true}"#;
+pub(crate) const LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE: &str = "object-lock-enabled.json";
+pub(crate) const LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG: &str = r#"{"x-amz-bucket-object-lock-enabled":true}"#;
 
-pub(crate) const bucketMetadataFile: &str = ".metadata.bin";
-pub(crate) const bucketMetadataFormat: u16 = 1;
-pub(crate) const bucketMetadataVersion: u16 = 1;
+pub(crate) const BUCKET_METADATA_FILE: &str = ".metadata.bin";
+pub(crate) const BUCKET_METADATA_FORMAT: u16 = 1;
+pub(crate) const BUCKET_METADATA_VERSION: u16 = 1;
 
-pub(crate) static enabledBucketObjectLockConfig: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>"#.to_vec());
-pub(crate) static enabledBucketVersioningConfig: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#.to_vec());
+pub(crate) static ENABLED_BUCKET_OBJECT_LOCK_CONFIG: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>"#.to_vec());
+pub(crate) static ENABLED_BUCKET_VERSIONING_CONFIG: LazyLock<Vec<u8>> = LazyLock::new(|| br#"<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>"#.to_vec());
 
 // Bucket CORS configuration file.
-pub const bucketCorsConfig: &str = "cors.xml";
+pub const BUCKET_CORS_CONFIG: &str = "cors.xml";
 
 //go:generate msgp -file $GOFILE
 
@@ -45,159 +45,186 @@ pub const bucketCorsConfig: &str = "cors.xml";
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BucketMetadata {
-    pub Name: String,
-    pub Created: Timestamp,
-    pub LockEnabled: bool, // legacy not used anymore.
-    pub PolicyConfigJSON: Vec<u8>,
-    pub NotificationConfigXML: Vec<u8>,
-    pub LifecycleConfigXML: Vec<u8>,
-    pub ObjectLockConfigXML: Vec<u8>,
-    pub VersioningConfigXML: Vec<u8>,
-    pub EncryptionConfigXML: Vec<u8>,
-    pub TaggingConfigXML: Vec<u8>,
-    pub QuotaConfigJSON: Vec<u8>,
-    pub ReplicationConfigXML: Vec<u8>,
-    pub BucketTargetsConfigJSON: Vec<u8>,
-    pub BucketTargetsConfigMetaJSON: Vec<u8>,
-    pub CorsConfigXML: Vec<u8>,
+    #[serde(rename = "Name")]
+    pub name: String,
+    #[serde(rename = "Created")]
+    pub created: Timestamp,
+    #[serde(rename = "LockEnabled")]
+    pub lock_enabled: bool, // legacy not used anymore.
+    #[serde(rename = "PolicyConfigJSON")]
+    pub policy_config_json: Vec<u8>,
+    #[serde(rename = "NotificationConfigXML")]
+    pub notification_config_xml: Vec<u8>,
+    #[serde(rename = "LifecycleConfigXML")]
+    pub lifecycle_config_xml: Vec<u8>,
+    #[serde(rename = "ObjectLockConfigXML")]
+    pub object_lock_config_xml: Vec<u8>,
+    #[serde(rename = "VersioningConfigXML")]
+    pub versioning_config_xml: Vec<u8>,
+    #[serde(rename = "EncryptionConfigXML")]
+    pub encryption_config_xml: Vec<u8>,
+    #[serde(rename = "TaggingConfigXML")]
+    pub tagging_config_xml: Vec<u8>,
+    #[serde(rename = "QuotaConfigJSON")]
+    pub quota_config_json: Vec<u8>,
+    #[serde(rename = "ReplicationConfigXML")]
+    pub replication_config_xml: Vec<u8>,
+    #[serde(rename = "BucketTargetsConfigJSON")]
+    pub bucket_targets_config_json: Vec<u8>,
+    #[serde(rename = "BucketTargetsConfigMetaJSON")]
+    pub bucket_targets_config_meta_json: Vec<u8>,
+    #[serde(rename = "CorsConfigXML")]
+    pub cors_config_xml: Vec<u8>,
 
-    pub PolicyConfigUpdatedAt: Timestamp,
-    pub ObjectLockConfigUpdatedAt: Timestamp,
-    pub EncryptionConfigUpdatedAt: Timestamp,
-    pub TaggingConfigUpdatedAt: Timestamp,
-    pub QuotaConfigUpdatedAt: Timestamp,
-    pub ReplicationConfigUpdatedAt: Timestamp,
-    pub VersioningConfigUpdatedAt: Timestamp,
-    pub LifecycleConfigUpdatedAt: Timestamp,
-    pub NotificationConfigUpdatedAt: Timestamp,
-    pub BucketTargetsConfigUpdatedAt: Timestamp,
-    pub BucketTargetsConfigMetaUpdatedAt: Timestamp,
-    pub CorsConfigUpdatedAt: Timestamp,
+    #[serde(rename = "PolicyConfigUpdatedAt")]
+    pub policy_config_updated_at: Timestamp,
+    #[serde(rename = "ObjectLockConfigUpdatedAt")]
+    pub object_lock_config_updated_at: Timestamp,
+    #[serde(rename = "EncryptionConfigUpdatedAt")]
+    pub encryption_config_updated_at: Timestamp,
+    #[serde(rename = "TaggingConfigUpdatedAt")]
+    pub tagging_config_updated_at: Timestamp,
+    #[serde(rename = "QuotaConfigUpdatedAt")]
+    pub quota_config_updated_at: Timestamp,
+    #[serde(rename = "ReplicationConfigUpdatedAt")]
+    pub replication_config_updated_at: Timestamp,
+    #[serde(rename = "VersioningConfigUpdatedAt")]
+    pub versioning_config_updated_at: Timestamp,
+    #[serde(rename = "LifecycleConfigUpdatedAt")]
+    pub lifecycle_config_updated_at: Timestamp,
+    #[serde(rename = "NotificationConfigUpdatedAt")]
+    pub notification_config_updated_at: Timestamp,
+    #[serde(rename = "BucketTargetsConfigUpdatedAt")]
+    pub bucket_targets_config_updated_at: Timestamp,
+    #[serde(rename = "BucketTargetsConfigMetaUpdatedAt")]
+    pub bucket_targets_config_meta_updated_at: Timestamp,
+    #[serde(rename = "CorsConfigUpdatedAt")]
+    pub cors_config_updated_at: Timestamp,
     // Add a new UpdatedAt field and update lastUpdate function
 
     // Unexported fields. Must be updated atomically.
     #[serde(skip)]
-    pub policyConfig: Option<Arc<policy::BucketPolicy>>,
+    pub policy_config: Option<Arc<policy::BucketPolicy>>,
     #[serde(skip)]
-    pub notificationConfig: Option<Arc<event::Config>>,
+    pub notification_config: Option<Arc<event::Config>>,
     #[serde(skip)]
-    pub lifecycleConfig: Option<Arc<lifecycle::Lifecycle>>,
+    pub lifecycle_config: Option<Arc<lifecycle::Lifecycle>>,
     #[serde(skip)]
-    pub objectLockConfig: Option<Arc<objectlock::Config>>,
+    pub object_lock_config: Option<Arc<objectlock::Config>>,
     #[serde(skip)]
-    pub versioningConfig: Option<Arc<versioning::Versioning>>,
+    pub versioning_config: Option<Arc<versioning::Versioning>>,
     #[serde(skip)]
-    pub sseConfig: Option<Arc<bucketsse::BucketSSEConfig>>,
+    pub sse_config: Option<Arc<bucketsse::BucketSSEConfig>>,
     #[serde(skip)]
-    pub taggingConfig: Option<Arc<tags::Tags>>,
+    pub tagging_config: Option<Arc<tags::Tags>>,
     #[serde(skip)]
-    pub quotaConfig: Option<Arc<admin_types::BucketQuota>>,
+    pub quota_config: Option<Arc<admin_types::BucketQuota>>,
     #[serde(skip)]
-    pub replicationConfig: Option<Arc<replication::Config>>,
+    pub replication_config: Option<Arc<replication::Config>>,
     #[serde(skip)]
-    pub bucketTargetConfig: Option<Arc<admin_types::BucketTargets>>,
+    pub bucket_target_config: Option<Arc<admin_types::BucketTargets>>,
     #[serde(skip)]
-    pub bucketTargetConfigMeta: HashMap<String, String>,
+    pub bucket_target_config_meta: HashMap<String, String>,
     #[serde(skip)]
-    pub corsConfig: Option<Arc<cors::Config>>,
+    pub cors_config: Option<Arc<cors::Config>>,
     #[serde(skip)]
-    pub corsConfigErr: Option<s3lite_errkit::Shared>,
+    pub cors_config_err: Option<s3lite_errkit::Shared>,
 }
 
 // newBucketMetadata creates BucketMetadata with the supplied name and Created to Now.
-pub(crate) fn newBucketMetadata(name: &str) -> BucketMetadata {
+pub(crate) fn new_bucket_metadata(name: &str) -> BucketMetadata {
     BucketMetadata {
-        Name: name.to_string(),
-        notificationConfig: Some(Arc::new(event::Config {
-            XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),
+        name: name.to_string(),
+        notification_config: Some(Arc::new(event::Config {
+            xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),
             ..Default::default()
         })),
-        quotaConfig: Some(Arc::new(admin_types::BucketQuota::default())),
-        versioningConfig: Some(Arc::new(versioning::Versioning {
-            XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),
+        quota_config: Some(Arc::new(admin_types::BucketQuota::default())),
+        versioning_config: Some(Arc::new(versioning::Versioning {
+            xmlns: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),
             ..Default::default()
         })),
-        bucketTargetConfig: Some(Arc::new(admin_types::BucketTargets::default())),
-        bucketTargetConfigMeta: HashMap::new(),
+        bucket_target_config: Some(Arc::new(admin_types::BucketTargets::default())),
+        bucket_target_config_meta: HashMap::new(),
         ..Default::default()
     }
 }
 
 impl BucketMetadata {
-    pub fn Msgsize(&self) -> usize {
+    pub fn msgsize(&self) -> usize {
         // TODO(port): msgp computes an upper bound; this is a rough estimate
-        512 + self.Name.len() + self.PolicyConfigJSON.len() + self.NotificationConfigXML.len() + self.LifecycleConfigXML.len()
-            + self.ObjectLockConfigXML.len() + self.VersioningConfigXML.len() + self.EncryptionConfigXML.len()
-            + self.TaggingConfigXML.len() + self.QuotaConfigJSON.len() + self.ReplicationConfigXML.len()
-            + self.BucketTargetsConfigJSON.len() + self.BucketTargetsConfigMetaJSON.len() + self.CorsConfigXML.len()
+        512 + self.name.len() + self.policy_config_json.len() + self.notification_config_xml.len() + self.lifecycle_config_xml.len()
+            + self.object_lock_config_xml.len() + self.versioning_config_xml.len() + self.encryption_config_xml.len()
+            + self.tagging_config_xml.len() + self.quota_config_json.len() + self.replication_config_xml.len()
+            + self.bucket_targets_config_json.len() + self.bucket_targets_config_meta_json.len() + self.cors_config_xml.len()
     }
 
     // Return the last update of this bucket metadata, which
     // means, the last update of any policy document.
-    pub fn lastUpdate(&self) -> Timestamp {
+    pub fn last_update(&self) -> Timestamp {
         let mut t = Timestamp::default();
         let b = self;
-        if b.PolicyConfigUpdatedAt > t {
-            t = b.PolicyConfigUpdatedAt;
+        if b.policy_config_updated_at > t {
+            t = b.policy_config_updated_at;
         }
-        if b.ObjectLockConfigUpdatedAt > t {
-            t = b.ObjectLockConfigUpdatedAt;
+        if b.object_lock_config_updated_at > t {
+            t = b.object_lock_config_updated_at;
         }
-        if b.EncryptionConfigUpdatedAt > t {
-            t = b.EncryptionConfigUpdatedAt;
+        if b.encryption_config_updated_at > t {
+            t = b.encryption_config_updated_at;
         }
-        if b.TaggingConfigUpdatedAt > t {
-            t = b.TaggingConfigUpdatedAt;
+        if b.tagging_config_updated_at > t {
+            t = b.tagging_config_updated_at;
         }
-        if b.QuotaConfigUpdatedAt > t {
-            t = b.QuotaConfigUpdatedAt;
+        if b.quota_config_updated_at > t {
+            t = b.quota_config_updated_at;
         }
-        if b.ReplicationConfigUpdatedAt > t {
-            t = b.ReplicationConfigUpdatedAt;
+        if b.replication_config_updated_at > t {
+            t = b.replication_config_updated_at;
         }
-        if b.VersioningConfigUpdatedAt > t {
-            t = b.VersioningConfigUpdatedAt;
+        if b.versioning_config_updated_at > t {
+            t = b.versioning_config_updated_at;
         }
-        if b.LifecycleConfigUpdatedAt > t {
-            t = b.LifecycleConfigUpdatedAt;
+        if b.lifecycle_config_updated_at > t {
+            t = b.lifecycle_config_updated_at;
         }
-        if b.NotificationConfigUpdatedAt > t {
-            t = b.NotificationConfigUpdatedAt;
+        if b.notification_config_updated_at > t {
+            t = b.notification_config_updated_at;
         }
-        if b.BucketTargetsConfigUpdatedAt > t {
-            t = b.BucketTargetsConfigUpdatedAt;
+        if b.bucket_targets_config_updated_at > t {
+            t = b.bucket_targets_config_updated_at;
         }
-        if b.BucketTargetsConfigMetaUpdatedAt > t {
-            t = b.BucketTargetsConfigMetaUpdatedAt;
+        if b.bucket_targets_config_meta_updated_at > t {
+            t = b.bucket_targets_config_meta_updated_at;
         }
-        if b.CorsConfigUpdatedAt > t {
-            t = b.CorsConfigUpdatedAt;
+        if b.cors_config_updated_at > t {
+            t = b.cors_config_updated_at;
         }
 
         t
     }
 
     // Versioning returns true if versioning is enabled
-    pub fn Versioning(&self) -> bool {
+    pub fn versioning(&self) -> bool {
         let b = self;
-        b.LockEnabled || b.versioningConfig.as_ref().is_some_and(|v| v.Enabled()) || b.objectLockConfig.as_ref().is_some_and(|o| o.Enabled())
+        b.lock_enabled || b.versioning_config.as_ref().is_some_and(|v| v.enabled()) || b.object_lock_config.as_ref().is_some_and(|o| o.enabled())
     }
 
     // ObjectLocking returns true if object locking is enabled
-    pub fn ObjectLocking(&self) -> bool {
+    pub fn object_locking(&self) -> bool {
         let b = self;
-        b.LockEnabled || b.objectLockConfig.as_ref().is_some_and(|o| o.Enabled())
+        b.lock_enabled || b.object_lock_config.as_ref().is_some_and(|o| o.enabled())
     }
 
     // SetCreatedAt preserves the CreatedAt time for bucket across sites in site replication. It defaults to
     // creation time of bucket on this cluster in all other cases.
-    pub(crate) fn SetCreatedAt(&mut self, createdAt: Timestamp) {
+    pub(crate) fn set_created_at(&mut self, created_at: Timestamp) {
         let b = self;
-        if time_IsZero(&b.Created) {
-            b.Created = UTCNow();
+        if timestamp_is_zero(&b.created) {
+            b.created = utc_now();
         }
-        if !time_IsZero(&createdAt) {
-            b.Created = createdAt;
+        if !timestamp_is_zero(&created_at) {
+            b.created = created_at;
         }
     }
 }
@@ -205,14 +232,14 @@ impl BucketMetadata {
 // Load - loads the metadata of bucket by name from ObjectLayer api.
 // If an error is returned the returned metadata will be default initialized.
 // TODO(port): Go returns (b, err) with both populated; Rust returns (b, Option<Error>).
-pub async fn readBucketMetadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &str) -> (BucketMetadata, Option<Error>) {
+pub async fn read_bucket_metadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &str) -> (BucketMetadata, Option<Error>) {
     if name.is_empty() {
-        internalLogIf(ctx, anyhow!("bucket name cannot be empty"), &[logger::WarningKind]);
+        internal_log_if(ctx, anyhow!("bucket name cannot be empty"), &[logger::WARNING_KIND]);
         return (BucketMetadata::default(), Some(RequestError::InvalidArgument.into()));
     }
-    let mut b = newBucketMetadata(name);
-    let configFile = pathx::join(&[bucketMetaPrefix, name, bucketMetadataFile]);
-    let data = match readConfig(ctx, api, &configFile).await {
+    let mut b = new_bucket_metadata(name);
+    let config_file = pathx::join(&[BUCKET_META_PREFIX, name, BUCKET_METADATA_FILE]);
+    let data = match read_config(ctx, api, &config_file).await {
         Ok(d) => d,
         Err(err) => return (b, Some(err)),
     };
@@ -221,18 +248,18 @@ pub async fn readBucketMetadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &st
     }
     // Read header
     match u16::from_le_bytes([data[0], data[1]]) {
-        bucketMetadataFormat => {}
+        BUCKET_METADATA_FORMAT => {}
         _ => {
             return (b, Some(anyhow!("loadBucketMetadata: unknown format: {}", u16::from_le_bytes([data[0], data[1]]))));
         }
     }
     match u16::from_le_bytes([data[2], data[3]]) {
-        bucketMetadataVersion => {}
+        BUCKET_METADATA_VERSION => {}
         _ => {
             return (b, Some(anyhow!("loadBucketMetadata: unknown version: {}", u16::from_le_bytes([data[2], data[3]]))));
         }
     }
-    let r = msgp::DecodeGuard("BucketMetadata", || b.UnmarshalMsg(&data[4..]).map(|_| ()));
+    let r = msgp::decode_guard("BucketMetadata", || b.unmarshal_msg(&data[4..]).map(|_| ()));
     match r {
         Ok(_) => (b, None),
         Err(e) => (b, Some(e)),
@@ -240,13 +267,13 @@ pub async fn readBucketMetadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &st
 }
 
 // TODO(port): Go returns (b, err) with both populated; Rust returns Result<BucketMetadata> (b dropped on error).
-pub async fn loadBucketMetadataParse(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
-    let (mut b, err) = readBucketMetadata(ctx, objectAPI, bucket).await;
-    b.Name = bucket.to_string(); // in-case parsing failed for some reason, make sure bucket name is not empty.
+pub async fn load_bucket_metadata_parse(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
+    let (mut b, err) = read_bucket_metadata(ctx, object_api, bucket).await;
+    b.name = bucket.to_string(); // in-case parsing failed for some reason, make sure bucket name is not empty.
     match err {
         Some(err) if !s3lite_errkit::has(&err, &ConfigError::NotFound) => return Err(err),
         Some(_) => {}
-        None => b.defaultTimestamps(),
+        None => b.default_timestamps(),
     }
 
     // If bucket metadata is missing look for legacy files,
@@ -254,34 +281,34 @@ pub async fn loadBucketMetadataParse(app: &AppState, ctx: &Ctx, objectAPI: &Arc<
     // migration was complete in 2020-May release. So this
     // a check to avoid migrating for buckets that already
     // have this field set.
-    if time_IsZero(&b.Created) {
-        let configs = b.getAllLegacyConfigs(ctx, objectAPI).await?;
+    if timestamp_is_zero(&b.created) {
+        let configs = b.get_all_legacy_configs(ctx, object_api).await?;
 
         if !configs.is_empty() {
-            if !bucketMetadataLockHeld(ctx, bucket) {
-                match loadBucketMetadataParseUnderLock(app, ctx, objectAPI, bucket, parse).await {
+            if !bucket_metadata_lock_held(ctx, bucket) {
+                match load_bucket_metadata_parse_under_lock(app, ctx, object_api, bucket, parse).await {
                     Ok(migrated) => {
                         return Ok(migrated);
                     }
-                    Err(lockErr) => {
-                        if !s3lite_errkit::has(&lockErr, &BucketMetadataError::BucketMetadataMigrationLockUnavailable) {
-                            return Err(lockErr);
+                    Err(lock_err) => {
+                        if !s3lite_errkit::has(&lock_err, &BucketMetadataError::BucketMetadataMigrationLockUnavailable) {
+                            return Err(lock_err);
                         }
-                        internalLogOnceIf(ctx, anyhow!("unable to persist bucket metadata migration for {bucket}, using the legacy configuration in memory: {lockErr}"), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
-                        b.applyLegacyConfigs(&configs);
+                        internal_log_once_if(ctx, anyhow!("unable to persist bucket metadata migration for {bucket}, using the legacy configuration in memory: {lock_err}"), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
+                        b.apply_legacy_configs(&configs);
                     }
                 }
             } else {
-                b.convertLegacyConfigs(&app.cfg, ctx, objectAPI, &configs).await?;
+                b.convert_legacy_configs(&app.cfg, ctx, object_api, &configs).await?;
             }
         }
     }
 
     if parse {
         // nothing to update, parse and proceed.
-        b.parseAllConfigs(&app.cfg, ctx, objectAPI).await?;
+        b.parse_all_configs(&app.cfg, ctx, object_api).await?;
     }
-    if b.corsConfigErr.is_some() {
+    if b.cors_config_err.is_some() {
         // Keep the rest of the bucket metadata available so an operator can
         // replace or delete a CORS document accepted by an older, more lenient
         // build. Defer unrelated metadata migration until CORS is repaired.
@@ -289,27 +316,27 @@ pub async fn loadBucketMetadataParse(app: &AppState, ctx: &Ctx, objectAPI: &Arc<
     }
 
     // migrate unencrypted remote targets
-    if !b.BucketTargetsConfigJSON.is_empty() && app.cfg.kms.is_some() && b.BucketTargetsConfigMetaJSON.is_empty() && !bucketMetadataLockHeld(ctx, bucket) {
-        match loadBucketMetadataParseUnderLock(app, ctx, objectAPI, bucket, parse).await {
+    if !b.bucket_targets_config_json.is_empty() && app.cfg.kms.is_some() && b.bucket_targets_config_meta_json.is_empty() && !bucket_metadata_lock_held(ctx, bucket) {
+        match load_bucket_metadata_parse_under_lock(app, ctx, object_api, bucket, parse).await {
             Ok(migrated) => {
                 return Ok(migrated);
             }
-            Err(lockErr) => {
-                if !s3lite_errkit::has(&lockErr, &BucketMetadataError::BucketMetadataMigrationLockUnavailable) {
-                    return Err(lockErr);
+            Err(lock_err) => {
+                if !s3lite_errkit::has(&lock_err, &BucketMetadataError::BucketMetadataMigrationLockUnavailable) {
+                    return Err(lock_err);
                 }
-                internalLogOnceIf(ctx, anyhow!("unable to persist encrypted bucket target metadata for {bucket}, using the existing configuration in memory: {lockErr}"), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
+                internal_log_once_if(ctx, anyhow!("unable to persist encrypted bucket target metadata for {bucket}, using the existing configuration in memory: {lock_err}"), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
                 return Ok(b);
             }
         }
     }
-    b.migrateTargetConfig(app, ctx, objectAPI).await?;
+    b.migrate_target_config(app, ctx, object_api).await?;
 
     Ok(b)
 }
 
-pub(crate) async fn loadBucketMetadataParseUnderLock(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
-    let (ctx, unlock) = match lockBucketMetadataWithTimeout(&app.buckets, ctx, objectAPI, bucket, &app.buckets.bucket_metadata_migration_timeout).await {
+pub(crate) async fn load_bucket_metadata_parse_under_lock(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
+    let (ctx, unlock) = match lock_bucket_metadata_with_timeout(&app.buckets, ctx, object_api, bucket, &app.buckets.bucket_metadata_migration_timeout).await {
         Ok(v) => v,
         Err(err) => {
             // TODO(port): Go wraps with %w: errors.Is(err, BucketMetadataError::BucketMetadataMigrationLockUnavailable) must hold
@@ -317,14 +344,14 @@ pub(crate) async fn loadBucketMetadataParseUnderLock(app: &AppState, ctx: &Ctx, 
         }
     };
     let _unlock = scopeguard::guard(unlock, |u| u());
-    objectAPI.GetBucketInfo(&ctx, bucket, BucketOptions { NoMetadata: true, ..Default::default() }).await?;
-    Box::pin(loadBucketMetadataParse(app, &ctx, objectAPI, bucket, parse)).await
+    object_api.get_bucket_info(&ctx, bucket, BucketOptions { no_metadata: true, ..Default::default() }).await?;
+    Box::pin(load_bucket_metadata_parse(app, &ctx, object_api, bucket, parse)).await
 }
 
 
 // loadBucketMetadata loads and migrates to bucket metadata.
-pub async fn loadBucketMetadata(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
-    loadBucketMetadataParse(app, ctx, objectAPI, bucket, true).await
+pub async fn load_bucket_metadata(app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
+    load_bucket_metadata_parse(app, ctx, object_api, bucket, true).await
 }
 
 // BucketMetadataError - the bucket metadata system cannot answer yet.

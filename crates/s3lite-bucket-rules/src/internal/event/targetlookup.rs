@@ -7,17 +7,17 @@ use crate::prelude::*;
 /// target list of the notify layer; `Config::Validate` / `ParseConfig` only need this one question.
 pub trait TargetLookup {
     /// Exists - checks whether target by target ID exists or not.
-    fn Exists(&self, id: &TargetID) -> bool;
+    fn exists(&self, id: &TargetID) -> bool;
 }
 
 impl<T: TargetLookup + ?Sized> TargetLookup for &T {
-    fn Exists(&self, id: &TargetID) -> bool {
-        (**self).Exists(id)
+    fn exists(&self, id: &TargetID) -> bool {
+        (**self).exists(id)
     }
 }
 
 impl<T: TargetLookup + ?Sized> TargetLookup for Arc<T> {
-    fn Exists(&self, id: &TargetID) -> bool {
-        (**self).Exists(id)
+    fn exists(&self, id: &TargetID) -> bool {
+        (**self).exists(id)
     }
 }

@@ -1,4 +1,4 @@
 //! PORT OF go-src/cmd/bucket-lifecycle-audit.go (93 lines)
 #![warn(unused_must_use)]
 
-pub use s3lite_types::reloc::ilm::{lcEventSrc, lcEventSrc_None, lcEventSrc_Heal, lcEventSrc_Scanner, lcEventSrc_Decom, lcEventSrc_Rebal, lcEventSrc_s3HeadObject, lcEventSrc_s3GetObject, lcEventSrc_s3ListObjects, lcEventSrc_s3PutObject, lcEventSrc_s3CopyObject, lcEventSrc_s3CompleteMultipartUpload, lcAuditEvent, newLifecycleAuditEvent, _lcEventSrc_name, _lcEventSrc_index};
+pub use s3lite_types::reloc::ilm::{LcEventSrc, LC_EVENT_SRC_NONE, LC_EVENT_SRC_HEAL, LC_EVENT_SRC_SCANNER, LC_EVENT_SRC_DECOM, LC_EVENT_SRC_REBAL, LC_EVENT_SRC_S3_HEAD_OBJECT, LC_EVENT_SRC_S3_GET_OBJECT, LC_EVENT_SRC_S3_LIST_OBJECTS, LC_EVENT_SRC_S3_PUT_OBJECT, LC_EVENT_SRC_S3_COPY_OBJECT, LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD, LcAuditEvent, new_lifecycle_audit_event, _LC_EVENT_SRC_NAME, _LC_EVENT_SRC_INDEX};

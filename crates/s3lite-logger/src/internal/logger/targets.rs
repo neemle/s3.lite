@@ -13,30 +13,30 @@ use super::target::loggertypes as types;
 //	e.g. Send the log to a http server
 #[async_trait::async_trait]
 pub trait LogSink: Send + Sync {
-    fn String(&self) -> String;
-    fn Endpoint(&self) -> String;
-    fn Stats(&self) -> types::TargetStats;
-    async fn Init(&self, ctx: &Ctx) -> Result<()>;
-    fn IsOnline(&self, ctx: &Ctx) -> bool;
-    fn Cancel(&self);
-    fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()>;
-    fn Type(&self) -> types::TargetType;
+    fn string(&self) -> String;
+    fn endpoint(&self) -> String;
+    fn stats(&self) -> types::TargetStats;
+    async fn initialize(&self, ctx: &Ctx) -> Result<()>;
+    fn is_online(&self, ctx: &Ctx) -> bool;
+    fn cancel(&self);
+    fn deliver_entry(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()>;
+    fn type_(&self) -> types::TargetType;
     // as_any - needed for the `.(*http.Target)` type assertion in updateHTTPTargets
     fn as_any(&self) -> &dyn std::any::Any;
 }
 
 pub use LogSink as Target;
 
-pub struct targetsList {
+pub struct TargetsList {
     // list is guarded by `mu` (sync.RWMutex): the lock wraps the list here.
     pub mu: parking_lot::RwLock<Vec<Arc<dyn Target>>>,
 }
 
-pub fn newTargetsList() -> targetsList {
-    targetsList { mu: parking_lot::RwLock::new(Vec::new()) }
+pub fn new_targets_list() -> TargetsList {
+    TargetsList { mu: parking_lot::RwLock::new(Vec::new()) }
 }
 
-impl targetsList {
+impl TargetsList {
     pub fn get(&self) -> Vec<Arc<dyn Target>> {
         let list = self.mu.read();
 
@@ -47,15 +47,15 @@ impl targetsList {
     pub fn contains(&self, t: &Arc<dyn Target>) -> bool {
         let list = self.mu.read();
 
-        Self::indexOf(&list, t) >= 0
+        Self::index_of(&list, t) >= 0
     }
 
     // addIfAbsent appends t unless it is already registered.
     // Returns true if t was added.
-    pub fn addIfAbsent(&self, t: Arc<dyn Target>) -> bool {
+    pub fn add_if_absent(&self, t: Arc<dyn Target>) -> bool {
         let mut list = self.mu.write();
 
-        if Self::indexOf(&list, &t) >= 0 {
+        if Self::index_of(&list, &t) >= 0 {
             return false;
         }
         list.push(t);
@@ -63,7 +63,7 @@ impl targetsList {
     }
 
     // indexOf must be called with tl.mu held.
-    pub fn indexOf(list: &Vec<Arc<dyn Target>>, t: &Arc<dyn Target>) -> isize {
+    pub fn index_of(list: &Vec<Arc<dyn Target>>, t: &Arc<dyn Target>) -> isize {
         for (i, existing) in list.iter().enumerate() {
             if Arc::ptr_eq(existing, t) {
                 return i as isize;
@@ -80,51 +80,51 @@ impl targetsList {
 }
 
 // systemTargets is the set of enabled loggers.
-pub static systemTargets: LazyLock<targetsList> = LazyLock::new(newTargetsList);
+pub static SYSTEM_TARGETS: LazyLock<TargetsList> = LazyLock::new(new_targets_list);
 
 // auditTargets is the list of enabled audit loggers
-pub static auditTargets: LazyLock<targetsList> = LazyLock::new(newTargetsList);
+pub static AUDIT_TARGETS: LazyLock<TargetsList> = LazyLock::new(new_targets_list);
 
 // This is always set represent /dev/console target
-pub static consoleTgt: LazyLock<parking_lot::RwLock<Option<Arc<dyn Target>>>> = LazyLock::new(|| parking_lot::RwLock::new(None));
+pub static CONSOLE_TGT: LazyLock<parking_lot::RwLock<Option<Arc<dyn Target>>>> = LazyLock::new(|| parking_lot::RwLock::new(None));
 
 // Init may emit logs, so serialize registration without holding the list lock.
-pub(crate) static systemTargetInitMu: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
+pub(crate) static SYSTEM_TARGET_INIT_MU: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 // SystemTargets returns active targets.
 // Returned slice may not be modified in any way.
-pub fn SystemTargets() -> Vec<Arc<dyn Target>> {
-    systemTargets.get()
+pub fn system_targets() -> Vec<Arc<dyn Target>> {
+    SYSTEM_TARGETS.get()
 }
 
 // AuditTargets returns active audit targets.
 // Returned slice may not be modified in any way.
-pub fn AuditTargets() -> Vec<Arc<dyn Target>> {
-    auditTargets.get()
+pub fn audit_targets() -> Vec<Arc<dyn Target>> {
+    AUDIT_TARGETS.get()
 }
 
 // CurrentStats returns the current statistics.
-pub fn CurrentStats() -> HashMap<String, types::TargetStats> {
-    let sys = SystemTargets();
-    let audit = AuditTargets();
+pub fn current_stats() -> HashMap<String, types::TargetStats> {
+    let sys = system_targets();
+    let audit = audit_targets();
     let mut res: HashMap<String, types::TargetStats> = HashMap::with_capacity(sys.len() + audit.len());
     let mut cnt: HashMap<String, i64> = HashMap::with_capacity(sys.len() + audit.len());
 
     // Add system and audit.
     for t in sys.iter() {
-        let mut key = t.Type().String().to_lowercase();
+        let mut key = t.type_().string().to_lowercase();
         let n = *cnt.get(&key).unwrap_or(&0);
         *cnt.entry(key.clone()).or_insert(0) += 1;
         key = format!("sys_{key}_{n}");
-        res.insert(key, t.Stats());
+        res.insert(key, t.stats());
     }
 
     for t in audit.iter() {
-        let mut key = t.Type().String().to_lowercase();
+        let mut key = t.type_().string().to_lowercase();
         let n = *cnt.get(&key).unwrap_or(&0);
         *cnt.entry(key.clone()).or_insert(0) += 1;
         key = format!("audit_{key}_{n}");
-        res.insert(key, t.Stats());
+        res.insert(key, t.stats());
     }
 
     res
@@ -134,24 +134,24 @@ pub fn CurrentStats() -> HashMap<String, types::TargetStats> {
 // list of enabled loggers. Adding a target that is already
 // registered is a no-op, so callers may safely re-register
 // long-lived targets such as the console logger.
-pub async fn AddSystemTarget(ctx: &Ctx, t: Arc<dyn Target>) -> Result<()> {
-    let _g = systemTargetInitMu.lock().await;
+pub async fn add_system_target(ctx: &Ctx, t: Arc<dyn Target>) -> Result<()> {
+    let _g = SYSTEM_TARGET_INIT_MU.lock().await;
 
-    if systemTargets.contains(&t) {
+    if SYSTEM_TARGETS.contains(&t) {
         return Ok(());
     }
 
-    t.Init(ctx).await?;
+    t.initialize(ctx).await?;
 
-    if t.Type() == types::TargetConsole {
+    if t.type_() == types::TARGET_CONSOLE {
         // consoleTgt.CompareAndSwap(nil, &t)
-        let mut c = consoleTgt.write();
+        let mut c = CONSOLE_TGT.write();
         if c.is_none() {
             *c = Some(t.clone());
         }
     }
 
-    systemTargets.addIfAbsent(t);
+    SYSTEM_TARGETS.add_if_absent(t);
     Ok(())
 }
 
@@ -159,11 +159,11 @@ pub async fn AddSystemTarget(ctx: &Ctx, t: Arc<dyn Target>) -> Result<()> {
 //
 //	group1 contains all targets of type t
 //	group2 contains the remaining targets
-pub fn splitTargets(targets: &Vec<Arc<dyn Target>>, t: types::TargetType) -> (Vec<Arc<dyn Target>>, Vec<Arc<dyn Target>>) {
+pub fn split_targets(targets: &Vec<Arc<dyn Target>>, t: types::TargetType) -> (Vec<Arc<dyn Target>>, Vec<Arc<dyn Target>>) {
     let mut group1: Vec<Arc<dyn Target>> = Vec::new();
     let mut group2: Vec<Arc<dyn Target>> = Vec::new();
     for target in targets.iter() {
-        if target.Type() == t {
+        if target.type_() == t {
             group1.push(target.clone());
         } else {
             group2.push(target.clone());
@@ -172,9 +172,9 @@ pub fn splitTargets(targets: &Vec<Arc<dyn Target>>, t: types::TargetType) -> (Ve
     (group1, group2)
 }
 
-pub fn cancelTargets(targets: &Vec<Arc<dyn Target>>) {
+pub fn cancel_targets(targets: &Vec<Arc<dyn Target>>) {
     for target in targets.iter() {
         let target = target.clone();
-        std::thread::spawn(move || target.Cancel()); // go target.Cancel()
+        std::thread::spawn(move || target.cancel()); // go target.Cancel()
     }
 }

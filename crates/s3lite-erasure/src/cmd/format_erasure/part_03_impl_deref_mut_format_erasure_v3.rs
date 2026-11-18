@@ -2,8 +2,8 @@
 use super::super::*;
 use super::*;
 
-impl std::ops::DerefMut for formatErasureV3 {
-    fn deref_mut(&mut self) -> &mut formatMetaV1 {
-        &mut self.formatMetaV1
+impl std::ops::DerefMut for FormatErasureV3 {
+    fn deref_mut(&mut self) -> &mut FormatMetaV1 {
+        &mut self.format_meta_v1
     }
 }

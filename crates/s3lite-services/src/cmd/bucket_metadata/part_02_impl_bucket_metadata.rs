@@ -24,124 +24,124 @@ use super::*;
 impl BucketMetadata {
     // parseAllConfigs will parse all configs and populate the private fields.
     // The first error encountered is returned.
-    pub(crate) async fn parseAllConfigs(&mut self, cfg: &ConfigState, _ctx: &Ctx, _objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn parse_all_configs(&mut self, cfg: &ConfigState, _ctx: &Ctx, _object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
-        if !b.PolicyConfigJSON.is_empty() {
-            b.policyConfig = Some(Arc::new(policy::ParseBucketPolicyConfig(&mut std::io::Cursor::new(&b.PolicyConfigJSON), &b.Name)?));
+        if !b.policy_config_json.is_empty() {
+            b.policy_config = Some(Arc::new(policy::parse_bucket_policy_config(&mut std::io::Cursor::new(&b.policy_config_json), &b.name)?));
         } else {
-            b.policyConfig = None;
+            b.policy_config = None;
         }
 
-        if !b.NotificationConfigXML.is_empty() {
-            let nc: event::Config = xml::unmarshal(&b.NotificationConfigXML)?;
-            b.notificationConfig = Some(Arc::new(nc));
+        if !b.notification_config_xml.is_empty() {
+            let nc: event::Config = xml::unmarshal(&b.notification_config_xml)?;
+            b.notification_config = Some(Arc::new(nc));
         }
 
-        if !b.LifecycleConfigXML.is_empty() {
-            b.lifecycleConfig = Some(Arc::new(lifecycle::ParseLifecycleConfig(&mut std::io::Cursor::new(&b.LifecycleConfigXML))?));
+        if !b.lifecycle_config_xml.is_empty() {
+            b.lifecycle_config = Some(Arc::new(lifecycle::parse_lifecycle_config(&mut std::io::Cursor::new(&b.lifecycle_config_xml))?));
         } else {
-            b.lifecycleConfig = None;
+            b.lifecycle_config = None;
         }
 
-        if !b.EncryptionConfigXML.is_empty() {
-            let sseConfig = bucketsse::ParseBucketSSEConfig(&mut std::io::Cursor::new(&b.EncryptionConfigXML))?;
+        if !b.encryption_config_xml.is_empty() {
+            let sse_config = bucketsse::parse_bucket_sse_config(&mut std::io::Cursor::new(&b.encryption_config_xml))?;
             // Rust builds before DOS-83 wrote the root element as <BucketSSEConfig>, which Go cannot load (rollback):
             // normalise the in-memory bytes so that the next metadata save writes <ServerSideEncryptionConfiguration>.
-            if b.EncryptionConfigXML.starts_with(b"<BucketSSEConfig")
-                && let Ok(fixed) = xml::marshal(&sseConfig) {
-                    b.EncryptionConfigXML = fixed;
+            if b.encryption_config_xml.starts_with(b"<BucketSSEConfig")
+                && let Ok(fixed) = xml::marshal(&sse_config) {
+                    b.encryption_config_xml = fixed;
                 }
-            b.sseConfig = Some(Arc::new(sseConfig));
+            b.sse_config = Some(Arc::new(sse_config));
         } else {
-            b.sseConfig = None;
+            b.sse_config = None;
         }
 
-        if !b.TaggingConfigXML.is_empty() {
-            b.taggingConfig = Some(Arc::new(tags::ParseBucketXML(&mut std::io::Cursor::new(&b.TaggingConfigXML))?));
+        if !b.tagging_config_xml.is_empty() {
+            b.tagging_config = Some(Arc::new(tags::parse_bucket_xml(&mut std::io::Cursor::new(&b.tagging_config_xml))?));
         } else {
-            b.taggingConfig = None;
+            b.tagging_config = None;
         }
 
-        b.corsConfigErr = None;
-        if !b.CorsConfigXML.is_empty() {
-            let mut corsErr: Option<Error> = None;
+        b.cors_config_err = None;
+        if !b.cors_config_xml.is_empty() {
+            let mut cors_err: Option<Error> = None;
             let mut cfg: Option<cors::Config> = None;
-            match cors::ParseBucketCorsConfig(&mut std::io::Cursor::new(&b.CorsConfigXML)) {
+            match cors::parse_bucket_cors_config(&mut std::io::Cursor::new(&b.cors_config_xml)) {
                 Ok(c) => {
-                    if let Err(e) = c.Validate() {
-                        corsErr = Some(e);
+                    if let Err(e) = c.ensure_valid() {
+                        cors_err = Some(e);
                     }
                     cfg = Some(c);
                 }
-                Err(e) => corsErr = Some(e),
+                Err(e) => cors_err = Some(e),
             }
-            if let Some(corsErr) = corsErr {
-                b.corsConfig = None;
-                b.corsConfigErr = Some(s3lite_errkit::Shared::new(anyhow!("invalid bucket CORS configuration: {corsErr}")));
+            if let Some(cors_err) = cors_err {
+                b.cors_config = None;
+                b.cors_config_err = Some(s3lite_errkit::Shared::new(anyhow!("invalid bucket CORS configuration: {cors_err}")));
             } else {
-                b.corsConfig = cfg.map(Arc::new);
+                b.cors_config = cfg.map(Arc::new);
             }
         } else {
-            b.corsConfig = None;
+            b.cors_config = None;
         }
 
-        if !b.ObjectLockConfigXML.is_empty() {
-            b.objectLockConfig = Some(Arc::new(objectlock::ParseObjectLockConfig(&mut std::io::Cursor::new(&b.ObjectLockConfigXML))?));
+        if !b.object_lock_config_xml.is_empty() {
+            b.object_lock_config = Some(Arc::new(objectlock::parse_object_lock_config(&mut std::io::Cursor::new(&b.object_lock_config_xml))?));
         } else {
-            b.objectLockConfig = None;
+            b.object_lock_config = None;
         }
-        b.VersioningConfigXML = effectiveBucketVersioning(&b.VersioningConfigXML, b.objectLockConfig.is_some());
+        b.versioning_config_xml = effective_bucket_versioning(&b.versioning_config_xml, b.object_lock_config.is_some());
 
-        if !b.VersioningConfigXML.is_empty() {
-            b.versioningConfig = Some(Arc::new(versioning::ParseConfig(&mut std::io::Cursor::new(&b.VersioningConfigXML))?));
-        }
-
-        if !b.QuotaConfigJSON.is_empty() {
-            b.quotaConfig = Some(Arc::new(parseBucketQuota(&b.Name, &b.QuotaConfigJSON)?));
+        if !b.versioning_config_xml.is_empty() {
+            b.versioning_config = Some(Arc::new(versioning::parse_config(&mut std::io::Cursor::new(&b.versioning_config_xml))?));
         }
 
-        if !b.ReplicationConfigXML.is_empty() {
-            b.replicationConfig = Some(Arc::new(replication::ParseConfig(&mut std::io::Cursor::new(&b.ReplicationConfigXML))?));
+        if !b.quota_config_json.is_empty() {
+            b.quota_config = Some(Arc::new(parse_bucket_quota(&b.name, &b.quota_config_json)?));
+        }
+
+        if !b.replication_config_xml.is_empty() {
+            b.replication_config = Some(Arc::new(replication::parse_config(&mut std::io::Cursor::new(&b.replication_config_xml))?));
         } else {
-            b.replicationConfig = None;
+            b.replication_config = None;
         }
 
-        if !b.BucketTargetsConfigJSON.is_empty() {
-            b.bucketTargetConfig = Some(Arc::new(parseBucketTargetConfig(cfg, &b.Name, &b.BucketTargetsConfigJSON, &b.BucketTargetsConfigMetaJSON).await?.unwrap_or_default()));
+        if !b.bucket_targets_config_json.is_empty() {
+            b.bucket_target_config = Some(Arc::new(parse_bucket_target_config(cfg, &b.name, &b.bucket_targets_config_json, &b.bucket_targets_config_meta_json).await?.unwrap_or_default()));
         } else {
-            b.bucketTargetConfig = Some(Arc::new(admin_types::BucketTargets::default()));
+            b.bucket_target_config = Some(Arc::new(admin_types::BucketTargets::default()));
         }
         Ok(())
     }
 
-    pub(crate) async fn getAllLegacyConfigs(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<HashMap<String, Vec<u8>>> {
+    pub(crate) async fn get_all_legacy_configs(&mut self, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<HashMap<String, Vec<u8>>> {
         let b = self;
-        let legacyConfigs: Vec<&str> = vec![
-            legacyBucketObjectLockEnabledConfigFile,
-            bucketPolicyConfig,
-            bucketNotificationConfig,
-            bucketLifecycleConfig,
-            bucketQuotaConfigFile,
-            bucketSSEConfig,
-            bucketTaggingConfig,
-            bucketReplicationConfig,
-            bucketTargetsFile,
-            objectLockConfig,
+        let legacy_configs: Vec<&str> = vec![
+            LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE,
+            BUCKET_POLICY_CONFIG,
+            BUCKET_NOTIFICATION_CONFIG,
+            BUCKET_LIFECYCLE_CONFIG,
+            BUCKET_QUOTA_CONFIG_FILE,
+            BUCKET_SSE_CONFIG,
+            BUCKET_TAGGING_CONFIG,
+            BUCKET_REPLICATION_CONFIG,
+            BUCKET_TARGETS_FILE,
+            OBJECT_LOCK_CONFIG,
         ];
 
-        let mut configs: HashMap<String, Vec<u8>> = HashMap::with_capacity(legacyConfigs.len());
+        let mut configs: HashMap<String, Vec<u8>> = HashMap::with_capacity(legacy_configs.len());
 
         // Handle migration from lockEnabled to newer format.
-        if b.LockEnabled {
-            configs.insert(objectLockConfig.to_string(), enabledBucketObjectLockConfig.clone());
-            b.LockEnabled = false; // legacy value unset it
+        if b.lock_enabled {
+            configs.insert(OBJECT_LOCK_CONFIG.to_string(), ENABLED_BUCKET_OBJECT_LOCK_CONFIG.clone());
+            b.lock_enabled = false; // legacy value unset it
             // we are only interested in b.ObjectLockConfigXML or objectLockConfig value
         }
 
-        for legacyFile in legacyConfigs {
-            let configFile = pathx::join(&[bucketMetaPrefix, &b.Name, legacyFile]);
+        for legacy_file in legacy_configs {
+            let config_file = pathx::join(&[BUCKET_META_PREFIX, &b.name, legacy_file]);
 
-            let (configData, info) = match readConfigWithMetadata(ctx, objectAPI, &configFile, ObjectOptions::default()).await {
+            let (config_data, info) = match read_config_with_metadata(ctx, object_api, &config_file, ObjectOptions::default()).await {
                 Ok(v) => v,
                 Err(err) => {
                     if s3lite_errkit::find::<_, ObjectExistsAsDirectory>(&err).is_some() {
@@ -157,59 +157,59 @@ impl BucketMetadata {
                     return Err(err);
                 }
             };
-            configs.insert(legacyFile.to_string(), configData);
-            b.Created = info.ModTime;
+            configs.insert(legacy_file.to_string(), config_data);
+            b.created = info.mod_time;
         }
 
         Ok(configs)
     }
 
-    pub fn applyLegacyConfigs(&mut self, configs: &HashMap<String, Vec<u8>>) {
+    pub fn apply_legacy_configs(&mut self, configs: &HashMap<String, Vec<u8>>) {
         let b = self;
-        for (legacyFile, configData) in configs.iter() {
-            let legacyFile = legacyFile.as_str();
-            if legacyFile == legacyBucketObjectLockEnabledConfigFile {
-                if String::from_utf8_lossy(configData) == legacyBucketObjectLockEnabledConfig {
-                    b.ObjectLockConfigXML = enabledBucketObjectLockConfig.clone();
-                    b.VersioningConfigXML = enabledBucketVersioningConfig.clone();
-                    b.LockEnabled = false; // legacy value unset it
+        for (legacy_file, config_data) in configs.iter() {
+            let legacy_file = legacy_file.as_str();
+            if legacy_file == LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG_FILE {
+                if String::from_utf8_lossy(config_data) == LEGACY_BUCKET_OBJECT_LOCK_ENABLED_CONFIG {
+                    b.object_lock_config_xml = ENABLED_BUCKET_OBJECT_LOCK_CONFIG.clone();
+                    b.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.clone();
+                    b.lock_enabled = false; // legacy value unset it
                     // we are only interested in b.ObjectLockConfigXML
                 }
-            } else if legacyFile == bucketPolicyConfig {
-                b.PolicyConfigJSON = configData.clone();
-            } else if legacyFile == bucketNotificationConfig {
-                b.NotificationConfigXML = configData.clone();
-            } else if legacyFile == bucketLifecycleConfig {
-                b.LifecycleConfigXML = configData.clone();
-            } else if legacyFile == bucketSSEConfig {
-                b.EncryptionConfigXML = configData.clone();
-            } else if legacyFile == bucketTaggingConfig {
-                b.TaggingConfigXML = configData.clone();
-            } else if legacyFile == objectLockConfig {
-                b.ObjectLockConfigXML = configData.clone();
-                b.VersioningConfigXML = enabledBucketVersioningConfig.clone();
-            } else if legacyFile == bucketQuotaConfigFile {
-                b.QuotaConfigJSON = configData.clone();
-            } else if legacyFile == bucketReplicationConfig {
-                b.ReplicationConfigXML = configData.clone();
-            } else if legacyFile == bucketTargetsFile {
-                b.BucketTargetsConfigJSON = configData.clone();
+            } else if legacy_file == BUCKET_POLICY_CONFIG {
+                b.policy_config_json = config_data.clone();
+            } else if legacy_file == BUCKET_NOTIFICATION_CONFIG {
+                b.notification_config_xml = config_data.clone();
+            } else if legacy_file == BUCKET_LIFECYCLE_CONFIG {
+                b.lifecycle_config_xml = config_data.clone();
+            } else if legacy_file == BUCKET_SSE_CONFIG {
+                b.encryption_config_xml = config_data.clone();
+            } else if legacy_file == BUCKET_TAGGING_CONFIG {
+                b.tagging_config_xml = config_data.clone();
+            } else if legacy_file == OBJECT_LOCK_CONFIG {
+                b.object_lock_config_xml = config_data.clone();
+                b.versioning_config_xml = ENABLED_BUCKET_VERSIONING_CONFIG.clone();
+            } else if legacy_file == BUCKET_QUOTA_CONFIG_FILE {
+                b.quota_config_json = config_data.clone();
+            } else if legacy_file == BUCKET_REPLICATION_CONFIG {
+                b.replication_config_xml = config_data.clone();
+            } else if legacy_file == BUCKET_TARGETS_FILE {
+                b.bucket_targets_config_json = config_data.clone();
             }
         }
-        b.defaultTimestamps();
+        b.default_timestamps();
     }
 
-    pub(crate) async fn convertLegacyConfigs(&mut self, cfg: &ConfigState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
+    pub(crate) async fn convert_legacy_configs(&mut self, cfg: &ConfigState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
         let b = self;
-        b.applyLegacyConfigs(configs);
+        b.apply_legacy_configs(configs);
 
-        b.Save(cfg, ctx, objectAPI).await?;
+        b.save(cfg, ctx, object_api).await?;
 
-        for legacyFile in configs.keys() {
-            let configFile = pathx::join(&[bucketMetaPrefix, &b.Name, legacyFile]);
-            if let Err(err) = deleteConfig(ctx, objectAPI, &configFile).await
+        for legacy_file in configs.keys() {
+            let config_file = pathx::join(&[BUCKET_META_PREFIX, &b.name, legacy_file]);
+            if let Err(err) = delete_config(ctx, object_api, &config_file).await
                 && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                    internalLogIf(ctx, err, &[logger::WarningKind]);
+                    internal_log_if(ctx, err, &[logger::WARNING_KIND]);
                 }
         }
 
@@ -217,135 +217,135 @@ impl BucketMetadata {
     }
 
     // default timestamps to metadata Created timestamp if unset.
-    pub(crate) fn defaultTimestamps(&mut self) {
+    pub(crate) fn default_timestamps(&mut self) {
         let b = self;
-        if time_IsZero(&b.PolicyConfigUpdatedAt) {
-            b.PolicyConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.policy_config_updated_at) {
+            b.policy_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.EncryptionConfigUpdatedAt) {
-            b.EncryptionConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.encryption_config_updated_at) {
+            b.encryption_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.TaggingConfigUpdatedAt) {
-            b.TaggingConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.tagging_config_updated_at) {
+            b.tagging_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.ObjectLockConfigUpdatedAt) {
-            b.ObjectLockConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.object_lock_config_updated_at) {
+            b.object_lock_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.QuotaConfigUpdatedAt) {
-            b.QuotaConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.quota_config_updated_at) {
+            b.quota_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.ReplicationConfigUpdatedAt) {
-            b.ReplicationConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.replication_config_updated_at) {
+            b.replication_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.VersioningConfigUpdatedAt) {
-            b.VersioningConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.versioning_config_updated_at) {
+            b.versioning_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.LifecycleConfigUpdatedAt) {
-            b.LifecycleConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.lifecycle_config_updated_at) {
+            b.lifecycle_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.NotificationConfigUpdatedAt) {
-            b.NotificationConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.notification_config_updated_at) {
+            b.notification_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.BucketTargetsConfigUpdatedAt) {
-            b.BucketTargetsConfigUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.bucket_targets_config_updated_at) {
+            b.bucket_targets_config_updated_at = b.created;
         }
 
-        if time_IsZero(&b.BucketTargetsConfigMetaUpdatedAt) {
-            b.BucketTargetsConfigMetaUpdatedAt = b.Created;
+        if timestamp_is_zero(&b.bucket_targets_config_meta_updated_at) {
+            b.bucket_targets_config_meta_updated_at = b.created;
         }
     }
 
     // Save config to supplied ObjectLayer api.
-    pub async fn Save(&mut self, cfg: &ConfigState, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn save(&mut self, cfg: &ConfigState, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
-        b.parseAllConfigs(cfg, ctx, api).await?;
-        if let Some(e) = &b.corsConfigErr {
+        b.parse_all_configs(cfg, ctx, api).await?;
+        if let Some(e) = &b.cors_config_err {
             return Err(e.error());
         }
 
-        let mut data: Vec<u8> = Vec::with_capacity(b.Msgsize() + 4);
+        let mut data: Vec<u8> = Vec::with_capacity(b.msgsize() + 4);
         data.resize(4, 0);
 
         // Initialize the header.
-        data[0..2].copy_from_slice(&bucketMetadataFormat.to_le_bytes());
-        data[2..4].copy_from_slice(&bucketMetadataVersion.to_le_bytes());
+        data[0..2].copy_from_slice(&BUCKET_METADATA_FORMAT.to_le_bytes());
+        data[2..4].copy_from_slice(&BUCKET_METADATA_VERSION.to_le_bytes());
 
         // Marshal the bucket metadata
-        let data = b.MarshalMsg(data)?;
+        let data = b.marshal_msg(data)?;
 
-        let configFile = pathx::join(&[bucketMetaPrefix, &b.Name, bucketMetadataFile]);
-        saveConfig(ctx, api, &configFile, &data).await
+        let config_file = pathx::join(&[BUCKET_META_PREFIX, &b.name, BUCKET_METADATA_FILE]);
+        save_config(ctx, api, &config_file, &data).await
     }
 
     // migrate config for remote targets by encrypting data if currently unencrypted and kms is configured.
-    pub(crate) async fn migrateTargetConfig(&mut self, app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn migrate_target_config(&mut self, app: &AppState, ctx: &Ctx, object_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
         // early return if no targets or already encrypted
-        if b.BucketTargetsConfigJSON.is_empty() || app.cfg.kms.is_none() || !b.BucketTargetsConfigMetaJSON.is_empty() {
+        if b.bucket_targets_config_json.is_empty() || app.cfg.kms.is_none() || !b.bucket_targets_config_meta_json.is_empty() {
             return Ok(());
         }
 
         let mut kctx = kms::Context::default();
-        kctx.insert(b.Name.clone(), b.Name.clone());
-        kctx.insert(bucketTargetsFile.to_string(), bucketTargetsFile.to_string());
-        let (encBytes, metaBytes) = encryptBucketMetadata(app, ctx, &b.Name, &b.BucketTargetsConfigJSON, kctx).await?;
+        kctx.insert(b.name.clone(), b.name.clone());
+        kctx.insert(BUCKET_TARGETS_FILE.to_string(), BUCKET_TARGETS_FILE.to_string());
+        let (enc_bytes, meta_bytes) = encrypt_bucket_metadata(app, ctx, &b.name, &b.bucket_targets_config_json, kctx).await?;
 
-        b.BucketTargetsConfigJSON = encBytes;
-        b.BucketTargetsConfigMetaJSON = metaBytes;
-        b.Save(&app.cfg, ctx, objectAPI).await
+        b.bucket_targets_config_json = enc_bytes;
+        b.bucket_targets_config_meta_json = meta_bytes;
+        b.save(&app.cfg, ctx, object_api).await
     }
 }
 
 // encrypt bucket metadata if kms is configured.
-pub(crate) async fn encryptBucketMetadata(st: &AppState, _ctx: &Ctx, bucket: &str, input: &[u8], kmsContext: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
+pub(crate) async fn encrypt_bucket_metadata(st: &AppState, _ctx: &Ctx, bucket: &str, input: &[u8], kms_context: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
     if st.cfg.kms.is_none() {
         let output = input.to_vec();
         return Ok((output, Vec::new()));
     }
 
     let metadata: HashMap<String, String> = HashMap::new();
-    let mut genReq = kms::GenerateKeyRequest { AssociatedData: kmsContext, ..Default::default() };
-    let key = st.cfg.kms.as_ref().unwrap().GenerateKey(&mut genReq).await?;
+    let mut gen_req = kms::GenerateKeyRequest { associated_data: kms_context, ..Default::default() };
+    let key = st.cfg.kms.as_ref().unwrap().generate_key(&mut gen_req).await?;
 
     let mut outbuf: Vec<u8> = Vec::new();
-    let objectKey = crypto::GenerateKey(&key.Plaintext, None);
-    let sealedKey = objectKey.Seal(&key.Plaintext, crypto::GenerateIV(None), &crypto::S3.String(), bucket, "");
-    let mut metadata = crypto::S3.CreateMetadata(Some(metadata), &key.KeyID, &key.Ciphertext, &sealedKey);
+    let object_key = crypto::generate_key(&key.plaintext, None);
+    let sealed_key = object_key.seal(&key.plaintext, crypto::generate_iv(None), &crypto::S3.string(), bucket, "");
+    let mut metadata = crypto::S3.create_metadata(Some(metadata), &key.key_id, &key.ciphertext, &sealed_key);
     // persisted in the bucket metadata outside xl.meta: stored with the configured prefix of internal keys
     rekey_metadata(&mut metadata, st.rt.meta_prefix());
-    sio::Encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { Key: objectKey.0.to_vec(), MinVersion: sio::Version20, ..Default::default() })?;
+    sio::encrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { key: object_key.0.to_vec(), min_version: sio::VERSION20, ..Default::default() })?;
     let metabytes = gojson::to_vec(&metadata)?;
     Ok((outbuf, metabytes))
 }
 
 // decrypt bucket metadata if kms is configured.
-pub async fn decryptBucketMetadata(cfg: &ConfigState, input: &[u8], bucket: &str, meta: &HashMap<String, String>, kmsContext: kms::Context) -> Result<Vec<u8>> {
+pub async fn decrypt_bucket_metadata(cfg: &ConfigState, input: &[u8], bucket: &str, meta: &HashMap<String, String>, kms_context: kms::Context) -> Result<Vec<u8>> {
     if cfg.kms.is_none() {
         return Err(EncryptionError::KMSNotConfigured.into());
     }
     // the map was persisted with whichever prefix of internal keys its writer used
     let mut meta = meta.clone();
     rekey_metadata(&mut meta, MetaPrefix::S3lite);
-    let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(&meta)?;
-    let extKey = cfg.kms.as_ref().unwrap().Decrypt(&kms::DecryptRequest {
-        Name: keyID,
-        Ciphertext: kmsKey,
-        AssociatedData: kmsContext,
+    let (key_id, kms_key, sealed_key) = crypto::S3.parse_metadata(&meta)?;
+    let ext_key = cfg.kms.as_ref().unwrap().decrypt(&kms::DecryptRequest {
+        name: key_id,
+        ciphertext: kms_key,
+        associated_data: kms_context,
         ..Default::default()
     }).await?;
-    let mut objectKey = crypto::ObjectKey::default();
-    objectKey.Unseal(&extKey, &sealedKey, &crypto::S3.String(), bucket, "")?;
+    let mut object_key = crypto::ObjectKey::default();
+    object_key.unseal(&ext_key, &sealed_key, &crypto::S3.string(), bucket, "")?;
 
     let mut outbuf: Vec<u8> = Vec::new();
-    sio::Decrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { Key: objectKey.0.to_vec(), MinVersion: sio::Version20, ..Default::default() })?;
+    sio::decrypt(&mut outbuf, &mut std::io::Cursor::new(input), sio::Config { key: object_key.0.to_vec(), min_version: sio::VERSION20, ..Default::default() })?;
     Ok(outbuf)
 }

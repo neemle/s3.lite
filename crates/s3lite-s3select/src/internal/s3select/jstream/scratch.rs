@@ -1,12 +1,12 @@
 //! PORT OF go-src/internal/s3select/jstream/scratch.go (44 lines)
 #![warn(unused_must_use)]
 
-pub struct scratch {
+pub struct Scratch {
     pub data: Vec<u8>,
     pub fill: usize,
 }
 
-impl scratch {
+impl Scratch {
     /// reset scratch buffer
     pub fn reset(&mut self) {
         self.fill = 0;
@@ -35,7 +35,7 @@ impl scratch {
     }
 
     /// append encoded rune to scratch buffer
-    pub(crate) fn addRune(&mut self, r: i32) -> usize {
+    pub(crate) fn add_rune(&mut self, r: i32) -> usize {
         if self.fill + 4 >= self.data.len() {
             // utf8.UTFMax
             self.grow();

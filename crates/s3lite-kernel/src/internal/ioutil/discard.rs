@@ -7,19 +7,19 @@ use std::io::{Read, Write};
 // implementation which is buggy on NUMA systems, we have to use a simpler
 // io.Writer implementation alone avoids also unnecessary buffer copies,
 // and as such incurred latencies.
-pub static Discard: discard = discard;
+pub static DISCARD: Discard = Discard;
 
 // discard is /dev/null for Golang.
 #[derive(Clone, Copy)]
-pub struct discard;
+pub struct Discard;
 
-impl discard {
-    pub fn Write(&self, p: &[u8]) -> std::io::Result<usize> {
+impl Discard {
+    pub fn write_from(&self, p: &[u8]) -> std::io::Result<usize> {
         Ok(p.len())
     }
 }
 
-impl Write for discard {
+impl Write for Discard {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
         Ok(p.len())
     }
@@ -28,10 +28,10 @@ impl Write for discard {
     }
 }
 
-impl IoWriter for discard {}
+impl IoWriter for Discard {}
 
 // DiscardReader discarded reader
-pub fn DiscardReader(r: &mut dyn Read) {
-    let mut d = Discard;
-    let _ = Copy(&mut d, r);
+pub fn discard_reader(r: &mut dyn Read) {
+    let mut d = DISCARD;
+    let _ = copy(&mut d, r);
 }

@@ -3,26 +3,26 @@
 //! `http::HeaderMap` itself reads only visible ASCII as text, which user metadata is not.
 use http::{HeaderMap, HeaderName, HeaderValue};
 use std::collections::HashMap;
-use s3lite_msgp::{GoStringFromBytes, GoStringToBytes};
+use s3lite_msgp::{go_string_from_bytes, go_string_to_bytes};
 
 /// The first value of the header ("" when it is absent).
 pub fn get(h: &HeaderMap, name: &str) -> String {
-    h.get(name).map(|v| GoStringFromBytes(v.as_bytes())).unwrap_or_default()
+    h.get(name).map(|v| go_string_from_bytes(v.as_bytes())).unwrap_or_default()
 }
 
 /// All values of the header in the order they were added.
 pub fn values(h: &HeaderMap, name: &str) -> Vec<String> {
-    h.get_all(name).iter().map(|v| GoStringFromBytes(v.as_bytes())).collect()
+    h.get_all(name).iter().map(|v| go_string_from_bytes(v.as_bytes())).collect()
 }
 
 /// Every (name, value) pair, the name in lower case and the value as a Go string.
 pub fn pairs(h: &HeaderMap) -> impl Iterator<Item = (&str, String)> {
-    h.iter().map(|(name, value)| (name.as_str(), GoStringFromBytes(value.as_bytes())))
+    h.iter().map(|(name, value)| (name.as_str(), go_string_from_bytes(value.as_bytes())))
 }
 
 fn entry(name: &str, value: &str) -> Option<(HeaderName, HeaderValue)> {
     let name = HeaderName::from_bytes(name.as_bytes()).ok()?;
-    Some((name, HeaderValue::from_bytes(&GoStringToBytes(value)).ok()?))
+    Some((name, HeaderValue::from_bytes(&go_string_to_bytes(value)).ok()?))
 }
 
 /// Makes `value` the only value of the header (a name or value HTTP cannot carry is left out).
@@ -47,7 +47,7 @@ pub type GoMap = HashMap<String, Vec<String>>;
 pub fn go_map(h: &HeaderMap) -> GoMap {
     let mut out = GoMap::with_capacity(h.keys_len());
     for (name, value) in h {
-        out.entry(canonical_key(name.as_str())).or_default().push(GoStringFromBytes(value.as_bytes()));
+        out.entry(canonical_key(name.as_str())).or_default().push(go_string_from_bytes(value.as_bytes()));
     }
     out
 }
@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(get(&h, "X-AMZ-META-KEY"), "caf\u{e9}");
         assert_eq!(values(&h, "x-amz-meta-key"), ["caf\u{e9}", "two"]);
         let raw = get(&h, "X-Amz-Meta-Raw");
-        assert_eq!(&*GoStringToBytes(&raw), &[0x61, 0xff]);
+        assert_eq!(&*go_string_to_bytes(&raw), &[0x61, 0xff]);
         assert_eq!(get(&h, "absent"), "");
     }
 

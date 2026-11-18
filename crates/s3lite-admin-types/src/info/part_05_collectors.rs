@@ -81,24 +81,24 @@ fn parse_cpufreq(dir: &str) -> Res<CPUFreqStats> {
     let u = |f: &str| read_uint_opt(&format!("{dir}/{f}"));
     let s = |f: &str| sys_read(&format!("{dir}/{f}"));
     Ok(CPUFreqStats {
-        CpuinfoCurrentFrequency: u("cpuinfo_cur_freq")?,
-        CpuinfoMaximumFrequency: u("cpuinfo_max_freq")?,
-        CpuinfoMinimumFrequency: u("cpuinfo_min_freq")?,
-        CpuinfoTransitionLatency: u("cpuinfo_transition_latency")?,
-        ScalingCurrentFrequency: u("scaling_cur_freq")?,
-        ScalingMaximumFrequency: u("scaling_max_freq")?,
-        ScalingMinimumFrequency: u("scaling_min_freq")?,
-        AvailableGovernors: s("scaling_available_governors")?,
-        Driver: s("scaling_driver")?,
-        Governor: s("scaling_governor")?,
-        RelatedCpus: s("related_cpus")?,
-        SetSpeed: s("scaling_setspeed")?,
+        cpuinfo_current_frequency: u("cpuinfo_cur_freq")?,
+        cpuinfo_maximum_frequency: u("cpuinfo_max_freq")?,
+        cpuinfo_minimum_frequency: u("cpuinfo_min_freq")?,
+        cpuinfo_transition_latency: u("cpuinfo_transition_latency")?,
+        scaling_current_frequency: u("scaling_cur_freq")?,
+        scaling_maximum_frequency: u("scaling_max_freq")?,
+        scaling_minimum_frequency: u("scaling_min_freq")?,
+        available_governors: s("scaling_available_governors")?,
+        driver: s("scaling_driver")?,
+        governor: s("scaling_governor")?,
+        related_cpus: s("related_cpus")?,
+        set_speed: s("scaling_setspeed")?,
         ..Default::default()
     })
 }
 
 /// getCPUFreqStats: one entry per online CPU; CPUs without a cpufreq directory stay zero valued (as in Go).
-pub fn getCPUFreqStats() -> Res<Vec<CPUFreqStats>> {
+pub fn get_cpu_freq_stats() -> Res<Vec<CPUFreqStats>> {
     let offline = read_text(&format!("{SYS_CPU}/offline"))?;
     let offline = if offline.trim().is_empty() { Vec::new() } else { parse_cpu_range(&offline)? };
     let cpus: Vec<String> = glob_cpus()
@@ -112,7 +112,7 @@ pub fn getCPUFreqStats() -> Res<Vec<CPUFreqStats>> {
             continue;
         }
         out[i] = parse_cpufreq(&dir)?;
-        out[i].Name = cpu[3..].to_string();
+        out[i].name = cpu[3..].to_string();
     }
     if out.is_empty() {
         return Err("could not find any cpufreq files: file does not exist".to_string());
@@ -122,10 +122,10 @@ pub fn getCPUFreqStats() -> Res<Vec<CPUFreqStats>> {
 
 // ---- sys config / services / errors ---------------------------------------------------------------------------------
 
-pub const SysErrAuditEnabled: &str = "audit is enabled";
-pub const SysErrUpdatedbInstalled: &str = "updatedb is installed";
-pub const SrvSELinux: &str = "selinux";
-pub(crate) const SrvNotInstalled: &str = "not-installed";
+pub const SYS_ERR_AUDIT_ENABLED: &str = "audit is enabled";
+pub const SYS_ERR_UPDATEDB_INSTALLED: &str = "updatedb is installed";
+pub const SRV_SE_LINUX: &str = "selinux";
+pub(crate) const SRV_NOT_INSTALLED: &str = "not-installed";
 
 fn open_files_soft_limit() -> Res<u64> {
     let text = read_text("/proc/self/limits")?;
@@ -197,7 +197,7 @@ fn zone_name(tz: Option<String>) -> String {
 }
 
 fn time_info() -> serde_json::Value {
-    let ti = TimeInfo { CurrentTime: Timestamp::now(), RoundtripDuration: 0, TimeZone: zone_name(std::env::var("TZ").ok()) };
+    let ti = TimeInfo { current_time: Timestamp::now(), roundtrip_duration: 0, time_zone: zone_name(std::env::var("TZ").ok()) };
     serde_json::to_value(ti).unwrap_or_default()
 }
 
@@ -210,42 +210,42 @@ fn append_err(cur: &mut String, msg: String) {
 }
 
 /// GetSysConfig returns config values from the system (only those affecting s3.lite performance)
-pub async fn GetSysConfig<C: ?Sized>(_ctx: &C, addr: &str) -> SysConfig {
+pub async fn get_sys_config<C: ?Sized>(_ctx: &C, addr: &str) -> SysConfig {
     sys_config(addr)
 }
 
 fn sys_config(addr: &str) -> SysConfig {
     let mut sc = SysConfig::default();
-    sc.NodeCommon.Addr = addr.to_string();
+    sc.node_common.addr = addr.to_string();
     match open_files_soft_limit() {
-        Ok(n) => drop(sc.Config.insert("rlimit-max".into(), n.into())),
-        Err(e) => sc.NodeCommon.Error = format!("rlimit: {e}"),
+        Ok(n) => drop(sc.config.insert("rlimit-max".into(), n.into())),
+        Err(e) => sc.node_common.error = format!("rlimit: {e}"),
     }
-    sc.Config.insert("time-info".into(), time_info());
+    sc.config.insert("time-info".into(), time_info());
     if let Some(x) = xfs_error_configs() {
-        sc.Config.insert("xfs-error-config".into(), x);
+        sc.config.insert("xfs-error-config".into(), x);
     }
-    sc.Config.insert("thp-config".into(), thp_configs());
+    sc.config.insert("thp-config".into(), thp_configs());
     match read_text("/proc/cmdline") {
-        Ok(t) => drop(sc.Config.insert("proc-cmdline".into(), t.split_whitespace().collect::<Vec<_>>().into())),
-        Err(e) => append_err(&mut sc.NodeCommon.Error, format!("proc-cmdline: {e}")),
+        Ok(t) => drop(sc.config.insert("proc-cmdline".into(), t.split_whitespace().collect::<Vec<_>>().into())),
+        Err(e) => append_err(&mut sc.node_common.error, format!("proc-cmdline: {e}")),
     }
     sc
 }
 
 fn selinux_service() -> Res<SysService> {
-    let mut ss = SysService { Name: SrvSELinux.to_string(), ..Default::default() };
+    let mut ss = SysService { name: SRV_SE_LINUX.to_string(), ..Default::default() };
     let text = match std::fs::read_to_string(p("/etc/selinux/config")) {
         Ok(t) => t,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            ss.Status = SrvNotInstalled.to_string();
+            ss.status = SRV_NOT_INSTALLED.to_string();
             return Ok(ss);
         }
         Err(e) => return Err(go_io_err("open", "/etc/selinux/config", &e)),
     };
     for line in text.lines() {
         if let Some(("SELINUX", v)) = line.trim().split_once('=') {
-            ss.Status = v.to_string();
+            ss.status = v.to_string();
             return Ok(ss);
         }
     }
@@ -253,16 +253,16 @@ fn selinux_service() -> Res<SysService> {
 }
 
 /// GetSysServices returns info of sys services that affect s3.lite
-pub async fn GetSysServices<C: ?Sized>(_ctx: &C, addr: &str) -> SysServices {
+pub async fn get_sys_services<C: ?Sized>(_ctx: &C, addr: &str) -> SysServices {
     sys_services(addr)
 }
 
 fn sys_services(addr: &str) -> SysServices {
     let mut ss = SysServices::default();
-    ss.NodeCommon.Addr = addr.to_string();
+    ss.node_common.addr = addr.to_string();
     match selinux_service() {
-        Ok(s) => ss.Services.push(s),
-        Err(e) => ss.NodeCommon.Error = e,
+        Ok(s) => ss.services.push(s),
+        Err(e) => ss.node_common.error = e,
     }
     ss
 }
@@ -293,21 +293,21 @@ fn in_dirs(dirs: &str, bin: &str) -> bool {
 }
 
 /// GetSysErrors returns issues in system setup/config
-pub async fn GetSysErrors<C: ?Sized>(_ctx: &C, addr: &str) -> SysErrors {
+pub async fn get_sys_errors<C: ?Sized>(_ctx: &C, addr: &str) -> SysErrors {
     sys_errors(addr, &std::env::var("PATH").unwrap_or_default())
 }
 
 /// The system errors of a node whose executables are looked up in the `:` separated `path_dirs`.
 fn sys_errors(addr: &str, path_dirs: &str) -> SysErrors {
     let mut se = SysErrors::default();
-    se.NodeCommon.Addr = addr.to_string();
+    se.node_common.addr = addr.to_string();
     match audit_enabled() {
-        Err(e) => se.NodeCommon.Error = format!("audit: {e}"),
-        Ok(true) => se.Errors.push(SysErrAuditEnabled.to_string()),
+        Err(e) => se.node_common.error = format!("audit: {e}"),
+        Ok(true) => se.errors.push(SYS_ERR_AUDIT_ENABLED.to_string()),
         Ok(false) => {}
     }
     if in_dirs(path_dirs, "updatedb") {
-        se.Errors.push(SysErrUpdatedbInstalled.to_string());
+        se.errors.push(SYS_ERR_UPDATEDB_INSTALLED.to_string());
     }
     se
 }
@@ -413,7 +413,7 @@ fn drive_hw_info(device: &str) -> DriveHw {
 fn partition_of(m: &MountEntry) -> Partition {
     let usage = match disk_usage(&m.mountpoint) {
         Ok(u) => u,
-        Err(e) => return Partition { Device: m.device.clone(), Error: e, ..Default::default() },
+        Err(e) => return Partition { device: m.device.clone(), error: e, ..Default::default() },
     };
     let hw = if m.device.starts_with("/dev/") && !m.device.starts_with("/dev/loop") {
         drive_hw_info(&m.device)
@@ -421,37 +421,37 @@ fn partition_of(m: &MountEntry) -> Partition {
         DriveHw { model: String::new(), revision: String::new(), major: 0, minor: 0 }
     };
     Partition {
-        Device: m.device.clone(),
-        Major: hw.major,
-        Minor: hw.minor,
-        Model: hw.model,
-        Revision: hw.revision,
-        Mountpoint: m.mountpoint.clone(),
-        FSType: m.fstype.clone(),
-        MountOptions: m.opts.join(","),
-        MountFSType: usage.fstype,
-        SpaceTotal: usage.total,
-        SpaceFree: usage.free,
-        InodeTotal: usage.inodes_total,
-        InodeFree: usage.inodes_free,
+        device: m.device.clone(),
+        major: hw.major,
+        minor: hw.minor,
+        model: hw.model,
+        revision: hw.revision,
+        mountpoint: m.mountpoint.clone(),
+        fs_type: m.fstype.clone(),
+        mount_options: m.opts.join(","),
+        mount_fs_type: usage.fstype,
+        space_total: usage.total,
+        space_free: usage.free,
+        inode_total: usage.inodes_total,
+        inode_free: usage.inodes_free,
         ..Default::default()
     }
 }
 
 /// GetPartitions returns all disk partitions information of a node running linux only operating system.
-pub async fn GetPartitions<C: ?Sized>(_ctx: &C, addr: &str) -> Partitions {
+pub async fn get_partitions<C: ?Sized>(_ctx: &C, addr: &str) -> Partitions {
     partitions(addr)
 }
 
 fn partitions(addr: &str) -> Partitions {
     let mut p = Partitions::default();
-    p.NodeCommon.Addr = addr.to_string();
+    p.node_common.addr = addr.to_string();
     let parts = read_mounts().and_then(|m| physical_filesystems().map(|fs| (m, fs)));
     match parts {
-        Err(e) => p.NodeCommon.Error = e,
+        Err(e) => p.node_common.error = e,
         Ok((mounts, fs)) => {
             for m in mounts.iter().filter(|m| m.device != "none" && fs.contains(&m.fstype)) {
-                p.Partitions.push(partition_of(m));
+                p.partitions.push(partition_of(m));
             }
         }
     }
@@ -563,18 +563,18 @@ impl Ethtool for IoctlSocket {
 }
 
 /// GetNetInfo returns information of the given network interface
-pub fn GetNetInfo(addr: &str, iface: &str) -> NetInfo {
+pub fn get_net_info(addr: &str, iface: &str) -> NetInfo {
     net_info(addr, iface, || unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) })
 }
 
 /// GetNetInfo with the socket opener of the ioctls injected (a negative descriptor is a failure).
 fn net_info(addr: &str, iface: &str, open_socket: impl FnOnce() -> i32) -> NetInfo {
     let mut ni = NetInfo::default();
-    ni.NodeCommon.Addr = addr.to_string();
-    ni.Interface = iface.to_string();
+    ni.node_common.addr = addr.to_string();
+    ni.interface = iface.to_string();
     let fd = open_socket();
     if fd < 0 {
-        ni.NodeCommon.Error = go_errno_text(&io::Error::last_os_error());
+        ni.node_common.error = go_errno_text(&io::Error::last_os_error());
         return ni;
     }
     fill_net_info(&IoctlSocket(fd), iface, &mut ni);
@@ -586,33 +586,33 @@ fn fill_net_info(et: &dyn Ethtool, iface: &str, ni: &mut NetInfo) {
     let di = match et.drvinfo(iface) {
         Ok(di) => di,
         Err(e) => {
-            ni.NodeCommon.Error = format!("Error getting driver info for {iface}: {e}");
+            ni.node_common.error = format!("Error getting driver info for {iface}: {e}");
             return;
         }
     };
-    ni.Driver = cstr(&di.driver);
-    ni.FirmwareVersion = cstr(&di.fw_version);
+    ni.driver = cstr(&di.driver);
+    ni.firmware_version = cstr(&di.fw_version);
     let ring = match et.ring(iface) {
         Ok(ring) => ring,
         Err(e) => {
-            ni.NodeCommon.Error = format!("Error getting ring parameters for {iface}: {e}");
+            ni.node_common.error = format!("Error getting ring parameters for {iface}: {e}");
             return;
         }
     };
     let mut s = NetSettings {
-        RxMaxPending: ring.rx_max_pending,
-        TxMaxPending: ring.tx_max_pending,
-        RxPending: ring.rx_pending,
-        TxPending: ring.tx_pending,
+        rx_max_pending: ring.rx_max_pending,
+        tx_max_pending: ring.tx_max_pending,
+        rx_pending: ring.rx_pending,
+        tx_pending: ring.tx_pending,
         ..Default::default()
     };
     let ch = et.channels(iface).unwrap_or_else(|e| {
-        ni.NodeCommon.Error = format!("Error getting channels for {iface}: {e}");
+        ni.node_common.error = format!("Error getting channels for {iface}: {e}");
         EthtoolChannels::default()
     });
-    s.CombinedCount = ch.combined_count;
-    s.MaxCombined = ch.max_combined;
-    ni.Settings = Some(s);
+    s.combined_count = ch.combined_count;
+    s.max_combined = ch.max_combined;
+    ni.settings = Some(s);
 }
 
 #[cfg(test)]

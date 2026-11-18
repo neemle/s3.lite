@@ -33,35 +33,35 @@ pub(crate) struct BytesBuffer {
 
 impl BytesBuffer {
     /// bytes.NewBuffer(make([]byte, 0, cap))
-    pub(crate) fn WithCapacity(cap: usize) -> BytesBuffer {
+    pub(crate) fn with_capacity(cap: usize) -> BytesBuffer {
         BytesBuffer { buf: Vec::with_capacity(cap), off: 0 }
     }
 
-    pub fn Len(&self) -> usize {
+    pub fn length(&self) -> usize {
         self.buf.len() - self.off
     }
 
-    pub fn Bytes(&self) -> &[u8] {
+    pub fn bytes(&self) -> &[u8] {
         &self.buf[self.off..]
     }
 
-    pub fn Next(&mut self, n: usize) -> &[u8] {
-        let n = std::cmp::min(n, self.Len());
+    pub fn next(&mut self, n: usize) -> &[u8] {
+        let n = std::cmp::min(n, self.length());
         let start = self.off;
         self.off += n;
         &self.buf[start..start + n]
     }
 
-    pub fn Reset(&mut self) {
+    pub fn reset(&mut self) {
         self.buf.clear();
         self.off = 0;
     }
 
-    pub fn Truncate(&mut self, n: usize) {
+    pub fn truncate_to(&mut self, n: usize) {
         self.buf.truncate(self.off + n);
     }
 
-    pub fn WriteString(&mut self, s: &str) {
+    pub fn write_string(&mut self, s: &str) {
         self.buf.extend_from_slice(s.as_bytes());
     }
 
@@ -81,18 +81,18 @@ impl std::io::Write for BytesBuffer {
 /// A message is in the format specified in
 /// https://docs.aws.amazon.com/AmazonS3/latest/API/images/s3select-frame-diagram-frame-overview.png
 /// hence the calculation is made accordingly.
-pub(crate) fn totalByteLength(headerLength: usize, payloadLength: usize) -> usize {
-    4 + 4 + 4 + headerLength + payloadLength + 4
+pub(crate) fn total_byte_length(header_length: usize, payload_length: usize) -> usize {
+    4 + 4 + 4 + header_length + payload_length + 4
 }
 
-pub(crate) fn genMessage(header: &[u8], payload: &[u8]) -> Vec<u8> {
-    let headerLength = header.len();
-    let payloadLength = payload.len();
-    let totalLength = totalByteLength(headerLength, payloadLength);
+pub(crate) fn gen_message(header: &[u8], payload: &[u8]) -> Vec<u8> {
+    let header_length = header.len();
+    let payload_length = payload.len();
+    let total_length = total_byte_length(header_length, payload_length);
 
     let mut buf: Vec<u8> = Vec::new();
-    buf.extend_from_slice(&(totalLength as u32).to_be_bytes());
-    buf.extend_from_slice(&(headerLength as u32).to_be_bytes());
+    buf.extend_from_slice(&(total_length as u32).to_be_bytes());
+    buf.extend_from_slice(&(header_length as u32).to_be_bytes());
     let prelude = buf.clone();
     buf.extend_from_slice(&crc32fast::hash(&prelude).to_be_bytes());
     buf.extend_from_slice(header);
@@ -105,16 +105,16 @@ pub(crate) fn genMessage(header: &[u8], payload: &[u8]) -> Vec<u8> {
 }
 
 // Refer genRecordsHeader().
-pub(crate) static recordsHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x18application/octet-stream\x0b:event-type\x07\x00\x07Records";
+pub(crate) static RECORDS_HEADER: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x18application/octet-stream\x0b:event-type\x07\x00\x07Records";
 
 // Chosen for compatibility with AWS JAVA SDK
 // It has a buffer size of 128K:
 // https://github.com/aws/aws-sdk-java/blob/master/aws-java-sdk-s3/src/main/java/com/amazonaws/services/s3/internal/eventstreaming/MessageDecoder.java#L26
 // but we must make sure there is always space to add 256 bytes:
 // https://github.com/aws/aws-sdk-java/blob/master/aws-java-sdk-s3/src/main/java/com/amazonaws/services/s3/model/SelectObjectContentEventStream.java#L197
-pub(crate) const maxRecordMessageLength: usize = (128 << 10) - 256;
+pub(crate) const MAX_RECORD_MESSAGE_LENGTH: usize = (128 << 10) - 256;
 
-pub(crate) static bufLength: LazyLock<usize> = LazyLock::new(|| payloadLenForMsgLen(maxRecordMessageLength));
+pub(crate) static BUF_LENGTH: LazyLock<usize> = LazyLock::new(|| payload_len_for_msg_len(MAX_RECORD_MESSAGE_LENGTH));
 
 /// newRecordsMessage - creates new Records Message which can contain a single record, partial records,
 /// or multiple records. Depending on the size of the result, a response can contain one or more of these messages.
@@ -125,16 +125,16 @@ pub(crate) static bufLength: LazyLock<usize> = LazyLock::new(|| payloadLenForMsg
 ///
 /// Payload specification
 /// Records message payloads can contain a single record, partial records, or multiple records.
-pub(crate) fn newRecordsMessage(payload: &[u8]) -> Vec<u8> {
-    genMessage(recordsHeader, payload)
+pub(crate) fn new_records_message(payload: &[u8]) -> Vec<u8> {
+    gen_message(RECORDS_HEADER, payload)
 }
 
 /// payloadLenForMsgLen computes the length of the payload in a record
 /// message given the total length of the message.
-pub(crate) fn payloadLenForMsgLen(messageLength: usize) -> usize {
-    let headerLength = recordsHeader.len();
+pub(crate) fn payload_len_for_msg_len(message_length: usize) -> usize {
+    let header_length = RECORDS_HEADER.len();
     
-    messageLength - 4 - 4 - 4 - headerLength - 4
+    message_length - 4 - 4 - 4 - header_length - 4
 }
 
 /// continuationMessage - S3 periodically sends this message to keep the TCP connection open.
@@ -146,7 +146,7 @@ pub(crate) fn payloadLenForMsgLen(messageLength: usize) -> usize {
 ///
 /// Payload specification:
 /// Continuation messages have no payload.
-pub(crate) static continuationMessage: &[u8] = &[
+pub(crate) static CONTINUATION_MESSAGE: &[u8] = &[
     0, 0, 0, 57, // total byte-length.
     0, 0, 0, 41, // headers byte-length.
     139, 161, 157, 242, // prelude crc.
@@ -156,7 +156,7 @@ pub(crate) static continuationMessage: &[u8] = &[
 ];
 
 // Refer genProgressHeader().
-pub(crate) static progressHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x08text/xml\x0b:event-type\x07\x00\x08Progress";
+pub(crate) static PROGRESS_HEADER: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x08text/xml\x0b:event-type\x07\x00\x08Progress";
 
 /// newProgressMessage - creates new Progress Message. S3 periodically sends this message, if requested.
 /// It contains information about the progress of a query that has started but has not yet completed.
@@ -183,16 +183,16 @@ pub(crate) static progressHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x
 ///	<BytesReturned>1024</BytesReturned>
 ///
 /// </Progress>
-pub(crate) fn newProgressMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned: i64) -> Vec<u8> {
+pub(crate) fn new_progress_message(bytes_scanned: i64, bytes_processed: i64, bytes_returned: i64) -> Vec<u8> {
     let payload = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Progress><BytesScanned>{bytesScanned}</BytesScanned><BytesProcessed>{bytesProcessed}</BytesProcessed><BytesReturned>{bytesReturned}</BytesReturned></Stats>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Progress><BytesScanned>{bytes_scanned}</BytesScanned><BytesProcessed>{bytes_processed}</BytesProcessed><BytesReturned>{bytes_returned}</BytesReturned></Stats>"
     )
     .into_bytes();
-    genMessage(progressHeader, &payload)
+    gen_message(PROGRESS_HEADER, &payload)
 }
 
 // Refer genStatsHeader().
-pub(crate) static statsHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x08text/xml\x0b:event-type\x07\x00\x05Stats";
+pub(crate) static STATS_HEADER: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content-type\x07\x00\x08text/xml\x0b:event-type\x07\x00\x05Stats";
 
 /// newStatsMessage - creates new Stats Message. S3 sends this message at the end of the request.
 /// It contains statistics about the query.
@@ -219,12 +219,12 @@ pub(crate) static statsHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:
 ///	<BytesReturned>1024</BytesReturned>
 ///
 /// </Stats>
-pub(crate) fn newStatsMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned: i64) -> Vec<u8> {
+pub(crate) fn new_stats_message(bytes_scanned: i64, bytes_processed: i64, bytes_returned: i64) -> Vec<u8> {
     let payload = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Stats><BytesScanned>{bytesScanned}</BytesScanned><BytesProcessed>{bytesProcessed}</BytesProcessed><BytesReturned>{bytesReturned}</BytesReturned></Stats>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Stats><BytesScanned>{bytes_scanned}</BytesScanned><BytesProcessed>{bytes_processed}</BytesProcessed><BytesReturned>{bytes_returned}</BytesReturned></Stats>"
     )
     .into_bytes();
-    genMessage(statsHeader, &payload)
+    gen_message(STATS_HEADER, &payload)
 }
 
 /// endMessage - indicates that the request is complete, and no more messages will be sent.
@@ -236,7 +236,7 @@ pub(crate) fn newStatsMessage(bytesScanned: i64, bytesProcessed: i64, bytesRetur
 ///
 /// Payload specification:
 /// End messages have no payload.
-pub(crate) static endMessage: &[u8] = &[
+pub(crate) static END_MESSAGE: &[u8] = &[
     0, 0, 0, 56, // total byte-length.
     0, 0, 0, 40, // headers byte-length.
     193, 198, 132, 212, // prelude crc.
@@ -255,39 +255,39 @@ pub(crate) static endMessage: &[u8] = &[
 ///
 /// Payload specification:
 /// Request-level error messages have no payload.
-pub(crate) fn newErrorMessage(errorCode: &[u8], errorMessage: &[u8]) -> Vec<u8> {
+pub(crate) fn new_error_message(error_code: &[u8], error_message: &[u8]) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::new();
 
     buf.extend_from_slice(&[13, b':', b'm', b'e', b's', b's', b'a', b'g', b'e', b'-', b't', b'y', b'p', b'e', 7, 0, 5, b'e', b'r', b'r', b'o', b'r']);
 
     buf.extend_from_slice(&[14, b':', b'e', b'r', b'r', b'o', b'r', b'-', b'm', b'e', b's', b's', b'a', b'g', b'e', 7]);
-    buf.extend_from_slice(&(errorMessage.len() as u16).to_be_bytes());
-    buf.extend_from_slice(errorMessage);
+    buf.extend_from_slice(&(error_message.len() as u16).to_be_bytes());
+    buf.extend_from_slice(error_message);
 
     buf.extend_from_slice(&[11, b':', b'e', b'r', b'r', b'o', b'r', b'-', b'c', b'o', b'd', b'e', 7]);
-    buf.extend_from_slice(&(errorCode.len() as u16).to_be_bytes());
-    buf.extend_from_slice(errorCode);
+    buf.extend_from_slice(&(error_code.len() as u16).to_be_bytes());
+    buf.extend_from_slice(error_code);
 
-    genMessage(&buf, &[])
+    gen_message(&buf, &[])
 }
 
-pub(crate) struct messageWriter {
+pub(crate) struct MessageWriter {
     pub writer: Arc<PMutex<ResponseSink>>,
-    pub getProgressFunc: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>,
-    pub bytesReturned: AtomicI64,
+    pub get_progress_func: Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>>,
+    pub bytes_returned: AtomicI64,
 
-    pub payloadBuffer: PMutex<Vec<u8>>,
-    pub payloadBufferIndex: AtomicUsize,
-    pub payloadCh: PMutex<Option<mpsc::Sender<BytesBuffer>>>,
+    pub payload_buffer: PMutex<Vec<u8>>,
+    pub payload_buffer_index: AtomicUsize,
+    pub payload_ch: PMutex<Option<mpsc::Sender<BytesBuffer>>>,
     // receiving half of payloadCh (owned by the `start` task)
-    pub payloadChRx: PMutex<Option<mpsc::Receiver<BytesBuffer>>>,
+    pub payload_ch_rx: PMutex<Option<mpsc::Receiver<BytesBuffer>>>,
 
-    pub finBytesScanned: AtomicI64,
-    pub finBytesProcessed: AtomicI64,
+    pub fin_bytes_scanned: AtomicI64,
+    pub fin_bytes_processed: AtomicI64,
 
-    pub errCh: mpsc::Sender<Vec<u8>>,
+    pub err_ch: mpsc::Sender<Vec<u8>>,
     // receiving half of errCh (owned by the `start` task)
-    pub errChRx: PMutex<Option<mpsc::Receiver<Vec<u8>>>>,
+    pub err_ch_rx: PMutex<Option<mpsc::Receiver<Vec<u8>>>>,
     // doneCh is "closed" when cancelled
-    pub doneCh: CancellationToken,
+    pub done_ch: CancellationToken,
 }

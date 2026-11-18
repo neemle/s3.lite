@@ -48,70 +48,70 @@ use super::*;
 // The returned cache will always be valid, but may not be updated from the existing.
 // Before each operation sleepDuration is called which can be used to temporarily halt the scanner.
 // If the supplied context is canceled the function will return at the first chance.
-pub(crate) async fn scanDataFolder(
+pub(crate) async fn scan_data_folder(
     svc: ScannerService,
     ctx: &Ctx,
     disks: Vec<Arc<dyn StorageAPI>>,
-    drive: Arc<xlStorage>,
-    cache: dataUsageCache,
-    getSize: getSizeFn,
-    scanMode: admin_types::HealScanMode,
-    weSleep: Arc<dyn Fn() -> bool + Send + Sync>,
-) -> (dataUsageCache, Result<()>) {
+    drive: Arc<XlStorage>,
+    cache: DataUsageCache,
+    get_size: GetSizeFn,
+    scan_mode: admin_types::HealScanMode,
+    we_sleep: Arc<dyn Fn() -> bool + Send + Sync>,
+) -> (DataUsageCache, Result<()>) {
     // Go returns (dataUsageCache, error); here the cache is always returned alongside the result.
-    match cache.Info.Name.as_str() {
-        "" | dataUsageRoot => {
+    match cache.info.name.as_str() {
+        "" | DATA_USAGE_ROOT => {
             return (cache, Err(anyhow!("internal error: root scan attempted")));
         }
         _ => {}
     }
-    let basePath = drive.drivePath.clone();
-    let (updatePath, closeDisk) = svc.scanner.scanner_metrics.currentPathUpdater(&basePath, &cache.Info.Name);
-    scopeguard::defer! { closeDisk(); }
+    let base_path = drive.drive_path.clone();
+    let (update_path, close_disk) = svc.scanner.scanner_metrics.current_path_updater(&base_path, &cache.info.name);
+    scopeguard::defer! { close_disk(); }
 
-    let mut s = folderScanner {
+    let mut s = FolderScanner {
         svc,
-        root: basePath,
-        getSize: getSize,
-        oldCache: cache.clone(),
-        newCache: dataUsageCache { Info: cache.Info.clone(), ..Default::default() },
-        updateCache: dataUsageCache { Info: cache.Info.clone(), ..Default::default() },
-        dataUsageScannerDebug: false,
-        healObjectSelect: 0,
-        scanMode: scanMode,
-        weSleep: weSleep,
-        shouldHeal: Arc::new(|| false),
-        updates: cache.Info.updates.clone(),
-        lastUpdate: Timestamp::default(),
-        updateCurrentPath: Arc::from(updatePath),
+        root: base_path,
+        get_size: get_size,
+        old_cache: cache.clone(),
+        new_cache: DataUsageCache { info: cache.info.clone(), ..Default::default() },
+        update_cache: DataUsageCache { info: cache.info.clone(), ..Default::default() },
+        data_usage_scanner_debug: false,
+        heal_object_select: 0,
+        scan_mode: scan_mode,
+        we_sleep: we_sleep,
+        should_heal: Arc::new(|| false),
+        updates: cache.info.updates.clone(),
+        last_update: Timestamp::default(),
+        update_current_path: Arc::from(update_path),
         disks: disks.clone(),
-        disksQuorum: disks.len() / 2,
+        disks_quorum: disks.len() / 2,
     };
 
-    let skipHeal = Arc::new(AtomicBool::new(false));
-    if !svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) || cache.Info.SkipHealing {
-        skipHeal.store(true, Ordering::SeqCst);
+    let skip_heal = Arc::new(AtomicBool::new(false));
+    if !svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) || cache.info.skip_healing {
+        skip_heal.store(true, Ordering::SeqCst);
     }
 
     // Check if we should do healing at all.
     // NOTE: Go closure reads s.healObjectSelect at call time; it is shared via an atomic here.
-    let healObjectSelectShared = Arc::new(AtomicU32::new(0));
+    let heal_object_select_shared = Arc::new(AtomicU32::new(0));
     {
-        let skipHeal = skipHeal.clone();
-        let healObjectSelectShared = healObjectSelectShared.clone();
+        let skip_heal = skip_heal.clone();
+        let heal_object_select_shared = heal_object_select_shared.clone();
         let drive = drive.clone();
         let ctx = ctx.clone();
-        s.shouldHeal = Arc::new(move || -> bool {
-            if skipHeal.load(Ordering::SeqCst) {
+        s.should_heal = Arc::new(move || -> bool {
+            if skip_heal.load(Ordering::SeqCst) {
                 return false;
             }
-            if healObjectSelectShared.load(Ordering::SeqCst) == 0 {
+            if heal_object_select_shared.load(Ordering::SeqCst) == 0 {
                 return false;
             }
             // TODO(port): drive.DiskInfo is async in Rust; blocking call from sync closure
-            let di = s3lite_rt::block_on(drive.DiskInfo(&ctx, DiskInfoOptions::default())).unwrap_or_default();
-            if di.Healing {
-                skipHeal.store(true, Ordering::SeqCst);
+            let di = s3lite_rt::block_on(drive.disk_info(&ctx, DiskInfoOptions::default())).unwrap_or_default();
+            if di.healing {
+                skip_heal.store(true, Ordering::SeqCst);
                 return false;
             }
             true
@@ -119,40 +119,40 @@ pub(crate) async fn scanDataFolder(
     }
 
     // Enable healing in XL mode.
-    if svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !cache.Info.SkipHealing {
+    if svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !cache.info.skip_healing {
         // Do a heal check on an object once every n cycles. Must divide into healFolderInclude
-        s.healObjectSelect = healObjectSelectProb;
-        healObjectSelectShared.store(healObjectSelectProb, Ordering::SeqCst);
+        s.heal_object_select = HEAL_OBJECT_SELECT_PROB;
+        heal_object_select_shared.store(HEAL_OBJECT_SELECT_PROB, Ordering::SeqCst);
     }
 
     // Read top level in bucket.
     if ctx.is_cancelled() {
         return (cache, Err(anyhow!("context canceled")));
     }
-    let mut root = dataUsageEntry::default();
-    let folder = cachedFolder { name: cache.Info.Name.clone(), objectHealProbDiv: 1, parent: None };
-    let err = s.scanFolder(ctx, folder, &mut root).await;
+    let mut root = DataUsageEntry::default();
+    let folder = CachedFolder { name: cache.info.name.clone(), object_heal_prob_div: 1, parent: None };
+    let err = s.scan_folder(ctx, folder, &mut root).await;
     if let Err(err) = err {
         // No useful information...
         return (cache, Err(err));
     }
-    s.newCache.forceCompact(dataScannerCompactAtChildren);
-    s.newCache.Info.LastUpdate = UTCNow();
-    s.newCache.Info.NextCycle = cache.Info.NextCycle;
-    (s.newCache, Ok(()))
+    s.new_cache.force_compact(DATA_SCANNER_COMPACT_AT_CHILDREN);
+    s.new_cache.info.last_update = utc_now();
+    s.new_cache.info.next_cycle = cache.info.next_cycle;
+    (s.new_cache, Ok(()))
 }
 
-impl folderScanner {
+impl FolderScanner {
     // sendUpdate() should be called on a regular basis when the newCache contains more recent total than previously.
     // May or may not send an update upstream.
-    pub(crate) fn sendUpdate(&mut self) {
+    pub(crate) fn send_update(&mut self) {
         // Send at most an update every minute.
-        if self.updates.is_none() || (Timestamp::now() - self.lastUpdate).num_seconds() < 60 {
+        if self.updates.is_none() || (Timestamp::now() - self.last_update).num_seconds() < 60 {
             return;
         }
-        if let Some(flat) = self.updateCache.sizeRecursive(&self.newCache.Info.Name) {
+        if let Some(flat) = self.update_cache.size_recursive(&self.new_cache.info.name) {
             let _ = self.updates.as_ref().unwrap().try_send(flat.clone_());
-            self.lastUpdate = Timestamp::now();
+            self.last_update = Timestamp::now();
         }
     }
 }

@@ -28,7 +28,7 @@ fn register_slow(m: &Manager, running: Arc<AtomicUsize>, peak: Arc<AtomicUsize>)
         running.fetch_sub(1, Ordering::SeqCst);
         (Some(payload), None)
     });
-    m.RegisterSingleHandler(handlerTest, h, &[]).unwrap();
+    m.register_single_handler(HANDLER_TEST, h, &[]).unwrap();
 }
 
 /// The longest gap between two ticks of a 10 ms interval until `stop` is set.
@@ -57,12 +57,12 @@ async fn run_batch(conn: &Arc<Connection>) -> Outcome {
     let calls: Vec<_> = (0..CALLS)
         .map(|_| {
             let conn = conn.clone();
-            tokio::spawn(async move { conn.Request(Ctx::background(), handlerTest, b"slow").await })
+            tokio::spawn(async move { conn.request(Ctx::background(), HANDLER_TEST, b"slow").await })
         })
         .collect();
     tokio::time::sleep(Duration::from_millis(150)).await;
     let quick = Instant::now();
-    assert_eq!(conn.Request(Ctx::background(), handlerTest, b"fast").await.unwrap(), b"fast");
+    assert_eq!(conn.request(Ctx::background(), HANDLER_TEST, b"fast").await.unwrap(), b"fast");
     let quick = quick.elapsed();
     for c in calls {
         assert_eq!(c.await.unwrap().unwrap(), b"slow");
@@ -74,12 +74,12 @@ async fn run_batch(conn: &Arc<Connection>) -> Outcome {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn concurrent_slow_sync_handlers_do_not_starve_the_runtime() {
-    let grid = SetupTestGrid(2).await.unwrap();
+    let grid = setup_test_grid(2).await.unwrap();
     let (running, peak) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
-    register_slow(&grid.Managers[0], running.clone(), peak.clone());
-    register_slow(&grid.Managers[1], running.clone(), peak.clone());
-    let conn = grid.Managers[0].Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Ctx::background()).await.unwrap();
+    register_slow(&grid.managers[0], running.clone(), peak.clone());
+    register_slow(&grid.managers[1], running.clone(), peak.clone());
+    let conn = grid.managers[0].connection(&grid.hosts[1]).unwrap();
+    conn.wait_for_connect(Ctx::background()).await.unwrap();
 
     let o = run_batch(&conn).await;
 
@@ -87,5 +87,5 @@ async fn concurrent_slow_sync_handlers_do_not_starve_the_runtime() {
     assert!(o.worst_tick < SLOW / 2, "the runtime stalled for {:?} while handlers were blocking", o.worst_tick);
     assert!(peak.load(Ordering::SeqCst) > 2, "handlers never overlapped beyond the 2 workers: peak {peak:?}");
     assert!(o.total < SLOW * 3, "{CALLS} slow handlers took {:?}, they were serialised on the workers", o.total);
-    grid.Cleanup();
+    grid.cleanup();
 }

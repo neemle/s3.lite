@@ -77,17 +77,17 @@ async fn the_in_flight_counter_follows_the_requests_being_served() {
         }
     });
     let (srv, addr) = serve(h).await;
-    assert_eq!(srv.GetRequestCount(), 0);
+    assert_eq!(srv.get_request_count(), 0);
     let calls: Vec<_> = (0..3).map(|_| tokio::spawn(async move { get(addr, "/slow").await })).collect();
     wait_until(|| entered.load(Ordering::SeqCst) == 3).await;
-    assert_eq!(srv.GetRequestCount(), 3);
+    assert_eq!(srv.get_request_count(), 3);
     for _ in 0..3 {
         gate.notify_one();
     }
     for c in calls {
         assert_eq!(c.await.unwrap().text(), "done");
     }
-    wait_until(|| srv.GetRequestCount() == 0).await;
+    wait_until(|| srv.get_request_count() == 0).await;
 }
 
 async fn wait_until(mut cond: impl FnMut() -> bool) {
@@ -105,7 +105,7 @@ async fn shutdown_answers_503_with_retry_after_on_existing_connections() {
     s.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
     assert_eq!(read_reply(&mut s).await.status, 200);
 
-    srv.Shutdown().unwrap();
+    srv.shutdown().unwrap();
 
     s.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\n\r\n").await.unwrap();
     let mut all = Vec::new();
@@ -121,7 +121,7 @@ async fn shutdown_answers_503_with_retry_after_on_existing_connections() {
 async fn shutdown_stops_accepting_new_connections() {
     let (srv, addr) = serve(echo_handler()).await;
     assert_eq!(get(addr, "/echo").await.status, 200);
-    srv.Shutdown().unwrap();
+    srv.shutdown().unwrap();
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         match tokio::net::TcpStream::connect(addr).await {
@@ -140,23 +140,23 @@ async fn shutdown_stops_accepting_new_connections() {
 
 #[tokio::test]
 async fn shutdown_twice_and_shutdown_before_init_report_server_closed() {
-    let never_started = xhttp::NewServer(vec!["127.0.0.1:0".into()]);
-    assert_eq!(never_started.Shutdown().unwrap_err().to_string(), "http: Server closed");
+    let never_started = xhttp::new_server(vec!["127.0.0.1:0".into()]);
+    assert_eq!(never_started.shutdown().unwrap_err().to_string(), "http: Server closed");
 
     let (srv, _addr) = serve(echo_handler()).await;
-    srv.Shutdown().unwrap();
-    assert_eq!(srv.Shutdown().unwrap_err().to_string(), "http: Server closed");
+    srv.shutdown().unwrap();
+    assert_eq!(srv.shutdown().unwrap_err().to_string(), "http: Server closed");
 }
 
 #[tokio::test]
 async fn an_address_that_cannot_be_bound_is_reported_but_the_others_are_served() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let taken_addr = taken.local_addr().unwrap().to_string();
-    let mut srv = xhttp::NewServer(vec![taken_addr.clone(), "127.0.0.1:0".into()]);
-    srv.UseFallback(echo_handler());
+    let mut srv = xhttp::new_server(vec![taken_addr.clone(), "127.0.0.1:0".into()]);
+    srv.use_fallback(echo_handler());
     let reported = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let r = reported.clone();
-    let run = srv.Init(&Ctx::background(), move |addr: &str, _e: &anyhow::Error| r.lock().push(addr.to_string())).await;
+    let run = srv.initialize(&Ctx::background(), move |addr: &str, _e: &anyhow::Error| r.lock().push(addr.to_string())).await;
     assert!(run.is_ok());
     assert_eq!(*reported.lock(), vec![taken_addr]);
 }
@@ -164,25 +164,25 @@ async fn an_address_that_cannot_be_bound_is_reported_but_the_others_are_served()
 #[tokio::test]
 async fn init_fails_when_no_address_can_be_bound() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let mut srv = xhttp::NewServer(vec![taken.local_addr().unwrap().to_string()]);
-    srv.UseFallback(echo_handler());
+    let mut srv = xhttp::new_server(vec![taken.local_addr().unwrap().to_string()]);
+    srv.use_fallback(echo_handler());
     let calls = Arc::new(AtomicUsize::new(0));
     let c = calls.clone();
-    let e = srv.Init(&Ctx::background(), move |_a: &str, _e: &anyhow::Error| { c.fetch_add(1, Ordering::SeqCst); }).await.err().expect("init must fail");
+    let e = srv.initialize(&Ctx::background(), move |_a: &str, _e: &anyhow::Error| { c.fetch_add(1, Ordering::SeqCst); }).await.err().expect("init must fail");
     assert_eq!(e.to_string(), "no available interface found");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
 async fn a_client_that_never_finishes_the_header_is_cut_off_by_the_read_header_timeout() {
-    let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".into()]);
-    srv.UseFallback(echo_handler()).UseReadHeaderTimeout(Duration::from_millis(300));
+    let mut srv = xhttp::new_server(vec!["127.0.0.1:0".into()]);
+    srv.use_fallback(echo_handler()).use_read_header_timeout(Duration::from_millis(300));
     let srv = Arc::new(srv);
-    let run = srv.Init(&Ctx::background(), |_a: &str, _e: &anyhow::Error| {}).await.unwrap();
+    let run = srv.initialize(&Ctx::background(), |_a: &str, _e: &anyhow::Error| {}).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
-    let addr = srv.listener.lock().as_ref().unwrap().Addrs()[0];
+    let addr = srv.listener.lock().as_ref().unwrap().addrs()[0];
     let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
     s.write_all(b"GET /echo HTTP/1.1\r\nHost: h\r\n").await.unwrap();
     let t = Instant::now();
@@ -197,7 +197,7 @@ async fn a_request_header_far_beyond_the_limit_is_refused() {
     let (_srv, addr) = serve(echo_handler()).await;
     let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
     // hyper checks the limit per read of its buffer, so a head slightly above the limit may still be parsed
-    let big = "a".repeat(xhttp::DefaultMaxHeaderBytes * 4);
+    let big = "a".repeat(xhttp::DEFAULT_MAX_HEADER_BYTES * 4);
     let _ = s.write_all(format!("GET /echo HTTP/1.1\r\nHost: h\r\nX-Big: {big}\r\n\r\n").as_bytes()).await;
     let mut out = Vec::new();
     let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out)).await;
@@ -209,15 +209,15 @@ async fn a_request_header_far_beyond_the_limit_is_refused() {
 async fn connection_states_follow_new_active_idle_closed() {
     let states = Arc::new(parking_lot::Mutex::new(Vec::<xhttp::ConnState>::new()));
     let seen = states.clone();
-    let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".into()]);
-    srv.UseFallback(echo_handler());
-    srv.http_Server.get_mut().ConnState = Some(Arc::new(move |_c: &dyn std::any::Any, st| seen.lock().push(st)));
+    let mut srv = xhttp::new_server(vec!["127.0.0.1:0".into()]);
+    srv.use_fallback(echo_handler());
+    srv.http_server.get_mut().conn_state = Some(Arc::new(move |_c: &dyn std::any::Any, st| seen.lock().push(st)));
     let srv = Arc::new(srv);
-    let run = srv.Init(&Ctx::background(), |_a: &str, _e: &anyhow::Error| {}).await.unwrap();
+    let run = srv.initialize(&Ctx::background(), |_a: &str, _e: &anyhow::Error| {}).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
-    let addr = srv.listener.lock().as_ref().unwrap().Addrs()[0];
+    let addr = srv.listener.lock().as_ref().unwrap().addrs()[0];
     let _ = get_raw(addr, "/echo").await;
     wait_until(|| states.lock().last() == Some(&xhttp::ConnState::StateClosed)).await;
     use xhttp::ConnState::*;
@@ -229,18 +229,18 @@ async fn connection_states_follow_new_active_idle_closed() {
 
 #[test]
 fn the_use_methods_configure_the_embedded_server() {
-    let mut srv = xhttp::NewServer(vec!["a:1".into(), "b:2".into()]);
-    srv.UseIdleTimeout(Duration::from_secs(1))
-        .UseReadTimeout(Duration::from_secs(2))
-        .UseReadHeaderTimeout(Duration::from_secs(3))
-        .UseWriteTimeout(Duration::from_secs(4));
-    let g = srv.http_Server.lock();
-    assert_eq!(g.IdleTimeout, Duration::from_secs(1));
-    assert_eq!(g.ReadTimeout, Duration::from_secs(2));
-    assert_eq!(g.ReadHeaderTimeout, Duration::from_secs(3));
-    assert_eq!(g.WriteTimeout, Duration::from_secs(4));
-    assert_eq!(g.MaxHeaderBytes, xhttp::DefaultMaxHeaderBytes);
-    assert_eq!(srv.Addrs, vec!["a:1".to_string(), "b:2".to_string()]);
+    let mut srv = xhttp::new_server(vec!["a:1".into(), "b:2".into()]);
+    srv.use_idle_timeout(Duration::from_secs(1))
+        .use_read_timeout(Duration::from_secs(2))
+        .use_read_header_timeout(Duration::from_secs(3))
+        .use_write_timeout(Duration::from_secs(4));
+    let g = srv.http_server.lock();
+    assert_eq!(g.idle_timeout, Duration::from_secs(1));
+    assert_eq!(g.read_timeout, Duration::from_secs(2));
+    assert_eq!(g.read_header_timeout, Duration::from_secs(3));
+    assert_eq!(g.write_timeout, Duration::from_secs(4));
+    assert_eq!(g.max_header_bytes, xhttp::DEFAULT_MAX_HEADER_BYTES);
+    assert_eq!(srv.addrs, vec!["a:1".to_string(), "b:2".to_string()]);
 }
 
 // ---- h2c: HTTP/2 with prior knowledge on a plain connection (gRPC) next to HTTP/1 on the same listener ----

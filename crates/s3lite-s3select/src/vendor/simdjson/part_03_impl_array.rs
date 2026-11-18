@@ -4,12 +4,12 @@ use super::*;
 
 impl Array {
     /// Iter returns the array as an iterator.
-    pub fn Iter(&self) -> Iter {
+    pub fn iter(&self) -> Iter {
         Iter { node: self.node.clone(), roots: None, idx: 0, is_root: false }
     }
 
     /// Interface returns the array as a Vec of generic values.
-    pub fn Interface(&self) -> Result<Vec<crate::internal::s3select::sql::any>> {
+    pub fn interface(&self) -> Result<Vec<crate::internal::s3select::sql::Any>> {
         match self.node.as_deref() {
             Some(Node::Array(a)) => a.iter().map(|n| node_to_any(n)).collect(),
             _ => Ok(Vec::new()),
@@ -17,8 +17,8 @@ impl Array {
     }
 
     /// MarshalJSON returns the JSON encoding of the array.
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        self.Iter().MarshalJSON()
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+        self.iter().marshal_json()
     }
 }
 

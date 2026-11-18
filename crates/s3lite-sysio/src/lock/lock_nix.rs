@@ -7,9 +7,9 @@ use std::os::unix::io::AsRawFd;
 
 // Internal function implements support for both
 // blocking and non blocking lock type.
-pub(crate) fn lockedOpenFile(path: &str, flag: i32, perm: u32, lockType: i32) -> Result<LockedFile> {
-    let lockType = match flockTypeFor(flag) {
-        Some(t) => lockType | t,
+pub(crate) fn open_locked_file_with_type(path: &str, flag: i32, perm: u32, lock_type: i32) -> Result<LockedFile> {
+    let lock_type = match flock_type_for(flag) {
+        Some(t) => lock_type | t,
         None => {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -20,20 +20,20 @@ pub(crate) fn lockedOpenFile(path: &str, flag: i32, perm: u32, lockType: i32) ->
     };
 
     // os.OpenFile(path, flag|syscall.O_SYNC, perm)
-    let f = openRaw(path, flag | libc::O_SYNC, perm)?;
+    let f = open_raw(path, flag | libc::O_SYNC, perm)?;
     // f.Close() on every error path is the drop of `f`.
-    flockFd(f.as_raw_fd(), lockType)?;
+    flock_fd(f.as_raw_fd(), lock_type)?;
 
     if f.metadata()?.is_dir() {
         // &os.PathError{Op: "open", Path: path, Err: syscall.EISDIR}
         return Err(std::io::Error::other(format!("open {}: is a directory", path)).into());
     }
 
-    Ok(LockedFile { File: OsFile(Some(f)) })
+    Ok(LockedFile { file: OsFile(Some(f)) })
 }
 
 // flockTypeFor - the flock(2) operation a read or write open flag asks for, None for any other flag.
-pub(super) fn flockTypeFor(flag: i32) -> Option<i32> {
+pub(super) fn flock_type_for(flag: i32) -> Option<i32> {
     if flag == libc::O_RDONLY {
         Some(libc::LOCK_SH)
     } else if flag == libc::O_WRONLY
@@ -48,20 +48,20 @@ pub(super) fn flockTypeFor(flag: i32) -> Option<i32> {
 }
 
 // flockFd - flock(2); a contended LOCK_NB request is reported as ErrAlreadyLocked.
-pub(super) fn flockFd(fd: i32, lockType: i32) -> Result<()> {
-    let rc = unsafe { libc::flock(fd, lockType) };
+pub(super) fn flock_fd(fd: i32, lock_type: i32) -> Result<()> {
+    let rc = unsafe { libc::flock(fd, lock_type) };
     if rc == 0 {
         return Ok(());
     }
     let e = std::io::Error::last_os_error();
     if e.raw_os_error() == Some(libc::EWOULDBLOCK) {
-        return Err(ErrAlreadyLocked.into());
+        return Err(ERR_ALREADY_LOCKED.into());
     }
     Err(e.into())
 }
 
 // openRaw - open with raw libc flags; the access mode comes from `flag` like os.OpenFile.
-pub(super) fn openRaw(path: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::File> {
+pub(super) fn open_raw(path: &str, flag: i32, perm: u32) -> std::io::Result<std::fs::File> {
     let mut oo = std::fs::OpenOptions::new();
     oo.custom_flags(flag).mode(perm);
     let acc = flag & libc::O_ACCMODE;
@@ -78,8 +78,8 @@ pub(super) fn openRaw(path: &str, flag: i32, perm: u32) -> std::io::Result<std::
 // mode but along with syscall.LOCK_NB such that the function
 // doesn't wait forever but instead returns if it cannot
 // acquire a write lock.
-pub fn TryLockedOpenFile(path: &str, flag: i32, perm: u32) -> Result<LockedFile> {
-    lockedOpenFile(path, flag, perm, libc::LOCK_NB)
+pub fn try_locked_open_file(path: &str, flag: i32, perm: u32) -> Result<LockedFile> {
+    open_locked_file_with_type(path, flag, perm, libc::LOCK_NB)
 }
 
 // LockedOpenFile - initializes a new lock and protects
@@ -87,11 +87,11 @@ pub fn TryLockedOpenFile(path: &str, flag: i32, perm: u32) -> Result<LockedFile>
 // This implementation doesn't support all the open
 // flags and shouldn't be considered as replacement
 // for os.OpenFile().
-pub(crate) fn LockedOpenFile(path: &str, flag: i32, perm: u32) -> Result<LockedFile> {
-    lockedOpenFile(path, flag, perm, 0)
+pub(crate) fn locked_open_file(path: &str, flag: i32, perm: u32) -> Result<LockedFile> {
+    open_locked_file_with_type(path, flag, perm, 0)
 }
 
 // Open - Call os.OpenFile
-pub fn Open(path: &str, flag: i32, perm: u32) -> Result<std::fs::File> {
-    Ok(openRaw(path, flag, perm)?)
+pub fn open(path: &str, flag: i32, perm: u32) -> Result<std::fs::File> {
+    Ok(open_raw(path, flag, perm)?)
 }

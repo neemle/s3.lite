@@ -13,71 +13,71 @@ use s3lite_s3client::pkg::tags;
 use s3lite_s3select::internal::s3select;
 
 // TransitionStatus status of transition
-pub const TransitionStatus: &str = "transition-status";
+pub const TRANSITION_STATUS: &str = "transition-status";
 
 // TransitionedObjectName name of transitioned object
-pub const TransitionedObjectName: &str = "transitioned-object";
+pub const TRANSITIONED_OBJECT_NAME: &str = "transitioned-object";
 
 // TransitionedVersionID is version of remote object
-pub const TransitionedVersionID: &str = "transitioned-versionID";
+pub const TRANSITIONED_VERSION_ID: &str = "transitioned-versionID";
 
 // TransitionTier name of transition storage class
-pub const TransitionTier: &str = "transition-tier";
+pub const TRANSITION_TIER: &str = "transition-tier";
 
 // RestoreRequestType represents type of restore.
 pub type RestoreRequestType = String;
 
 // SelectRestoreRequest specifies select request. This is the only valid value
-pub const SelectRestoreRequest: &str = "SELECT";
+pub const SELECT_RESTORE_REQUEST: &str = "SELECT";
 
 // Encryption specifies encryption setting on restored bucket
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Encryption {
     #[serde(rename = "EncryptionType", default)]
-    pub EncryptionType: sse::Algorithm,
+    pub encryption_type: sse::Algorithm,
     #[serde(rename = "KMSContext", default, skip_serializing_if = "String::is_empty")]
-    pub KMSContext: String,
+    pub kms_context: String,
     #[serde(rename = "KMSKeyId", default, skip_serializing_if = "String::is_empty")]
-    pub KMSKeyID: String,
+    pub kms_key_id: String,
 }
 
 // MetadataEntry denotes name and value.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MetadataEntry {
     #[serde(rename = "Name", default)]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "Value", default)]
-    pub Value: String,
+    pub value: String,
 }
 
 // S3Location specifies s3 location that receives result of a restore object request
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct S3Location {
     #[serde(rename = "BucketName", default, skip_serializing_if = "String::is_empty")]
-    pub BucketName: String,
+    pub bucket_name: String,
     #[serde(rename = "Encryption", default)]
-    pub Encryption: Encryption,
+    pub encryption: Encryption,
     #[serde(rename = "Prefix", default, skip_serializing_if = "String::is_empty")]
-    pub Prefix: String,
+    pub prefix: String,
     #[serde(rename = "StorageClass", default, skip_serializing_if = "String::is_empty")]
-    pub StorageClass: String,
+    pub storage_class: String,
     #[serde(rename = "Tagging", default, skip_serializing_if = "Option::is_none")]
-    pub Tagging: Option<tags::Tags>,
+    pub tagging: Option<tags::Tags>,
     #[serde(rename = "UserMetadata", default)]
-    pub UserMetadata: Vec<MetadataEntry>,
+    pub user_metadata: Vec<MetadataEntry>,
 }
 
 // OutputLocation specifies bucket where object needs to be restored
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OutputLocation {
     #[serde(rename = "S3", default)]
-    pub S3: S3Location,
+    pub s3: S3Location,
 }
 
 impl OutputLocation {
     // IsEmpty returns true if output location not specified.
-    pub fn IsEmpty(&self) -> bool {
-        self.S3.BucketName == ""
+    pub fn is_blank(&self) -> bool {
+        self.s3.bucket_name == ""
     }
 }
 
@@ -86,21 +86,21 @@ impl OutputLocation {
 #[derive(Clone, Default)]
 pub struct SelectParameters {
     // embedded s3select.S3Select
-    pub S3Select: Arc<s3select::S3Select>,
+    pub s3_select: Arc<s3select::S3Select>,
 }
 
 impl std::ops::Deref for SelectParameters {
     type Target = s3select::S3Select;
     fn deref(&self) -> &s3select::S3Select {
-        &self.S3Select
+        &self.s3_select
     }
 }
 
 impl std::fmt::Debug for SelectParameters {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SelectParameters")
-            .field("Expression", &self.S3Select.Expression)
-            .field("ExpressionType", &self.S3Select.ExpressionType)
+            .field("Expression", &self.s3_select.expression)
+            .field("ExpressionType", &self.s3_select.expression_type)
             .finish()
     }
 }
@@ -109,29 +109,29 @@ impl Serialize for SelectParameters {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let mut st = serializer.serialize_struct("SelectParameters", 2)?;
-        st.serialize_field("Expression", &self.S3Select.Expression)?;
-        st.serialize_field("ExpressionType", &self.S3Select.ExpressionType)?;
+        st.serialize_field("Expression", &self.s3_select.expression)?;
+        st.serialize_field("ExpressionType", &self.s3_select.expression_type)?;
         st.end()
     }
 }
 
 impl<'de> Deserialize<'de> for SelectParameters {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let sub = s3select::subS3Select::deserialize(deserializer)?;
+        let sub = s3select::SubS3Select::deserialize(deserializer)?;
         let mut sel = s3select::S3Select::default();
-        sel.fromSub(sub).map_err(serde::de::Error::custom)?;
-        Ok(SelectParameters { S3Select: Arc::new(sel) })
+        sel.from_sub(sub).map_err(serde::de::Error::custom)?;
+        Ok(SelectParameters { s3_select: Arc::new(sel) })
     }
 }
 
 impl SelectParameters {
     // IsEmpty returns true if no select parameters set
-    pub fn IsEmpty(this: &Option<SelectParameters>) -> bool {
+    pub fn is_blank(this: &Option<SelectParameters>) -> bool {
         this.is_none()
     }
 }
 
-pub static selectParamsXMLName: &str = "SelectParameters";
+pub static SELECT_PARAMS_XML_NAME: &str = "SelectParameters";
 
 impl SelectParameters {
 }
@@ -141,61 +141,61 @@ impl SelectParameters {
 #[serde(rename = "RestoreRequest")]
 pub struct RestoreObjectRequest {
     #[serde(skip)]
-    pub XMLName: xml::Name, // `xml:"http://s3.amazonaws.com/doc/2006-03-01/ RestoreRequest" json:"-"`
+    pub xml_name: xml::Name, // `xml:"http://s3.amazonaws.com/doc/2006-03-01/ RestoreRequest" json:"-"`
     #[serde(rename = "Days", default, skip_serializing_if = "is_zero_i32")]
-    pub Days: i32,
+    pub days: i32,
     #[serde(rename = "Type", default, skip_serializing_if = "String::is_empty")]
-    pub Type: RestoreRequestType,
+    pub type_: RestoreRequestType,
     #[serde(rename = "Tier", default)]
-    pub Tier: String,
+    pub tier: String,
     #[serde(rename = "Description", default, skip_serializing_if = "String::is_empty")]
-    pub Description: String,
+    pub description: String,
     #[serde(rename = "SelectParameters", default, skip_serializing_if = "Option::is_none")]
-    pub SelectParameters: Option<SelectParameters>,
+    pub select_parameters: Option<SelectParameters>,
     #[serde(rename = "OutputLocation", default)]
-    pub OutputLocation: OutputLocation,
+    pub output_location: OutputLocation,
 }
 
 fn is_zero_i32(v: &i32) -> bool { *v == 0 }
 
 // Maximum 2MiB size per restore object request.
-pub const maxRestoreObjectRequestSize: i64 = 2 << 20;
+pub const MAX_RESTORE_OBJECT_REQUEST_SIZE: i64 = 2 << 20;
 
 // parseRestoreRequest parses RestoreObjectRequest from xml
-pub fn parseRestoreRequest(reader: impl std::io::Read) -> Result<RestoreObjectRequest> {
+pub fn parse_restore_request(reader: impl std::io::Read) -> Result<RestoreObjectRequest> {
     let mut raw = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::Read::take(reader, maxRestoreObjectRequestSize as u64), &mut raw)?;
+    std::io::Read::read_to_end(&mut std::io::Read::take(reader, MAX_RESTORE_OBJECT_REQUEST_SIZE as u64), &mut raw)?;
     xml::decode_first(&raw)
 }
 
 // restoreObjStatus represents a restore-object's status. It can be either
 // ongoing or completed.
 #[derive(Debug, Clone, Default)]
-pub struct restoreObjStatus {
+pub struct RestoreObjStatus {
     pub ongoing: bool,
     pub expiry: Timestamp,
 }
 
 // ongoingRestoreObj constructs restoreObjStatus for an ongoing restore-object.
-pub fn ongoingRestoreObj() -> restoreObjStatus {
-    restoreObjStatus {
+pub fn ongoing_restore_obj() -> RestoreObjStatus {
+    RestoreObjStatus {
         ongoing: true,
         ..Default::default()
     }
 }
 
 // completedRestoreObj constructs restoreObjStatus for a completed restore-object with given expiry.
-pub fn completedRestoreObj(expiry: Timestamp) -> restoreObjStatus {
-    restoreObjStatus {
+pub fn completed_restore_obj(expiry: Timestamp) -> RestoreObjStatus {
+    RestoreObjStatus {
         ongoing: false,
         expiry: expiry,
     }
 }
 
-impl restoreObjStatus {
+impl RestoreObjStatus {
     // String returns x-amz-restore compatible representation of r.
-    pub fn String(&self) -> String {
-        if self.Ongoing() {
+    pub fn string(&self) -> String {
+        if self.ongoing() {
             return "ongoing-request=\"true\"".to_string();
         }
         format!("ongoing-request=\"false\", expiry-date=\"{}\"", self.expiry.to_http_date())
@@ -203,15 +203,15 @@ impl restoreObjStatus {
 
     // Expiry returns expiry of restored object and true if restore-object has completed.
     // Otherwise returns zero value of time.Time and false.
-    pub fn Expiry(&self) -> (Timestamp, bool) {
-        if self.Ongoing() {
+    pub fn expiry(&self) -> (Timestamp, bool) {
+        if self.ongoing() {
             return (Timestamp::default(), false);
         }
         (self.expiry, true)
     }
 
     // Ongoing returns true if restore-object is ongoing.
-    pub fn Ongoing(&self) -> bool {
+    pub fn ongoing(&self) -> bool {
         self.ongoing
     }
 
@@ -220,8 +220,8 @@ impl restoreObjStatus {
     // - in progress (no content on s3.lite's disks yet)
     // - completed
     // - completed but expired (again, no content on s3.lite's disks)
-    pub(crate) fn OnDisk(&self) -> bool {
-        let (expiry, ok) = self.Expiry();
+    pub(crate) fn on_disk(&self) -> bool {
+        let (expiry, ok) = self.expiry();
         if ok && Timestamp::now().is_before(expiry) {
             // completed
             return true;
@@ -233,24 +233,24 @@ impl restoreObjStatus {
 // parseRestoreObjStatus parses restoreHdr from AmzRestore header. If the value is valid it returns a
 // restoreObjStatus value with the status and expiry (if any). Otherwise returns
 // the empty value and an error indicating the parse failure.
-pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
-    let tokens = restoreHdr.splitn(2, ',').collect::<Vec<_>>();
-    let progressTokens = tokens[0].splitn(2, '=').collect::<Vec<_>>();
-    if progressTokens.len() != 2 {
+pub fn parse_restore_obj_status(restore_hdr: &str) -> Result<RestoreObjStatus> {
+    let tokens = restore_hdr.splitn(2, ',').collect::<Vec<_>>();
+    let progress_tokens = tokens[0].splitn(2, '=').collect::<Vec<_>>();
+    if progress_tokens.len() != 2 {
         return Err(anyhow!("x-amz-restore header malformed"));
     }
-    if progressTokens[0].trim() != "ongoing-request" {
+    if progress_tokens[0].trim() != "ongoing-request" {
         return Err(anyhow!("x-amz-restore header malformed"));
     }
 
-    match progressTokens[1] {
+    match progress_tokens[1] {
         "true" | "\"true\"" => { // true without double quotes is deprecated in Feb 2022
             if tokens.len() == 1 {
-                return Ok(ongoingRestoreObj());
+                return Ok(ongoing_restore_obj());
             }
         }
         "false" | "\"false\"" => { // false without double quotes is deprecated in Feb 2022
-            return parseCompletedRestore(&tokens);
+            return parse_completed_restore(&tokens);
         }
         _ => {}
     }
@@ -258,118 +258,118 @@ pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
 }
 
 // parseCompletedRestore parses the `expiry-date="..."` part of an `ongoing-request="false"` header.
-fn parseCompletedRestore(tokens: &[&str]) -> Result<restoreObjStatus> {
+fn parse_completed_restore(tokens: &[&str]) -> Result<RestoreObjStatus> {
     if tokens.len() != 2 {
         return Err(anyhow!("x-amz-restore header malformed"));
     }
-    let expiryTokens = tokens[1].splitn(2, '=').collect::<Vec<_>>();
-    if expiryTokens.len() != 2 {
+    let expiry_tokens = tokens[1].splitn(2, '=').collect::<Vec<_>>();
+    if expiry_tokens.len() != 2 {
         return Err(anyhow!("x-amz-restore header malformed"));
     }
-    if expiryTokens[0].trim() != "expiry-date" {
+    if expiry_tokens[0].trim() != "expiry-date" {
         return Err(anyhow!("x-amz-restore header malformed"));
     }
-    let Ok(expiry) = amztime::ParseHeader(expiryTokens[1].trim_matches('"')) else {
+    let Ok(expiry) = amztime::parse_header(expiry_tokens[1].trim_matches('"')) else {
         return Err(anyhow!("x-amz-restore header malformed"));
     };
-    Ok(completedRestoreObj(expiry))
+    Ok(completed_restore_obj(expiry))
 }
 
 // isRestoredObjectOnDisk returns true if the restored object is on disk. Note
 // this function must be called only if object version's transition status is
 // complete.
-pub fn isRestoredObjectOnDisk(meta: &HashMap<String, String>) -> bool {
-    let onDisk = false;
-    if let Some(restoreHdr) = meta.get(xhttp::AmzRestore)
-        && let Ok(restoreStatus) = parseRestoreObjStatus(restoreHdr) {
-            return restoreStatus.OnDisk();
+pub fn is_restored_object_on_disk(meta: &HashMap<String, String>) -> bool {
+    let on_disk = false;
+    if let Some(restore_hdr) = meta.get(xhttp::AMZ_RESTORE)
+        && let Ok(restore_status) = parse_restore_obj_status(restore_hdr) {
+            return restore_status.on_disk();
         }
-    onDisk
+    on_disk
 }
 
 //go:generate stringer -type lcEventSrc -trimprefix lcEventSrc_ $GOFILE
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct lcEventSrc(pub u8);
+pub struct LcEventSrc(pub u8);
 
 //nolint:staticcheck,revive // Underscores are used here to indicate where common prefix ends and the enumeration name begins
-pub const lcEventSrc_None: lcEventSrc = lcEventSrc(0);
+pub const LC_EVENT_SRC_NONE: LcEventSrc = LcEventSrc(0);
 
-pub const lcEventSrc_Heal: lcEventSrc = lcEventSrc(1);
+pub const LC_EVENT_SRC_HEAL: LcEventSrc = LcEventSrc(1);
 
-pub const lcEventSrc_Scanner: lcEventSrc = lcEventSrc(2);
+pub const LC_EVENT_SRC_SCANNER: LcEventSrc = LcEventSrc(2);
 
-pub const lcEventSrc_Decom: lcEventSrc = lcEventSrc(3);
+pub const LC_EVENT_SRC_DECOM: LcEventSrc = LcEventSrc(3);
 
-pub const lcEventSrc_Rebal: lcEventSrc = lcEventSrc(4);
+pub const LC_EVENT_SRC_REBAL: LcEventSrc = LcEventSrc(4);
 
-pub const lcEventSrc_s3HeadObject: lcEventSrc = lcEventSrc(5);
+pub const LC_EVENT_SRC_S3_HEAD_OBJECT: LcEventSrc = LcEventSrc(5);
 
-pub const lcEventSrc_s3GetObject: lcEventSrc = lcEventSrc(6);
+pub const LC_EVENT_SRC_S3_GET_OBJECT: LcEventSrc = LcEventSrc(6);
 
-pub const lcEventSrc_s3ListObjects: lcEventSrc = lcEventSrc(7);
+pub const LC_EVENT_SRC_S3_LIST_OBJECTS: LcEventSrc = LcEventSrc(7);
 
-pub const lcEventSrc_s3PutObject: lcEventSrc = lcEventSrc(8);
+pub const LC_EVENT_SRC_S3_PUT_OBJECT: LcEventSrc = LcEventSrc(8);
 
-pub const lcEventSrc_s3CopyObject: lcEventSrc = lcEventSrc(9);
+pub const LC_EVENT_SRC_S3_COPY_OBJECT: LcEventSrc = LcEventSrc(9);
 
-pub const lcEventSrc_s3CompleteMultipartUpload: lcEventSrc = lcEventSrc(10);
+pub const LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD: LcEventSrc = LcEventSrc(10);
 
 //revive:enable:var-naming
 #[derive(Debug, Clone, Default)]
-pub struct lcAuditEvent {
+pub struct LcAuditEvent {
     // embedded lifecycle.Event
-    pub Event: lifecycle::Event,
-    pub source: lcEventSrc,
+    pub event: lifecycle::Event,
+    pub source: LcEventSrc,
 }
 
-impl std::ops::Deref for lcAuditEvent {
+impl std::ops::Deref for LcAuditEvent {
     type Target = lifecycle::Event;
     fn deref(&self) -> &lifecycle::Event {
-        &self.Event
+        &self.event
     }
 }
 
-impl lcAuditEvent {
-    pub fn Tags(&self) -> HashMap<String, String> {
-        let event = &self.Event;
+impl LcAuditEvent {
+    pub fn tags(&self) -> HashMap<String, String> {
+        let event = &self.event;
         let src = self.source;
-        const ilmSrc: &str = "ilm-src";
-        const ilmAction: &str = "ilm-action";
-        const ilmDue: &str = "ilm-due";
-        const ilmRuleID: &str = "ilm-rule-id";
-        const ilmTier: &str = "ilm-tier";
-        const ilmNewerNoncurrentVersions: &str = "ilm-newer-noncurrent-versions";
-        const ilmNoncurrentDays: &str = "ilm-noncurrent-days";
+        const ILM_SRC: &str = "ilm-src";
+        const ILM_ACTION: &str = "ilm-action";
+        const ILM_DUE: &str = "ilm-due";
+        const ILM_RULE_ID: &str = "ilm-rule-id";
+        const ILM_TIER: &str = "ilm-tier";
+        const ILM_NEWER_NONCURRENT_VERSIONS: &str = "ilm-newer-noncurrent-versions";
+        const ILM_NONCURRENT_DAYS: &str = "ilm-noncurrent-days";
         let mut tags: HashMap<String, String> = HashMap::with_capacity(5);
-        if src > lcEventSrc_None {
-            tags.insert(ilmSrc.to_string(), src.String());
+        if src > LC_EVENT_SRC_NONE {
+            tags.insert(ILM_SRC.to_string(), src.string());
         }
-        tags.insert(ilmAction.to_string(), event.Action.String());
-        tags.insert(ilmRuleID.to_string(), event.RuleID.clone());
+        tags.insert(ILM_ACTION.to_string(), event.action.string());
+        tags.insert(ILM_RULE_ID.to_string(), event.rule_id.clone());
 
-        if !event.Due.is_zero() {
-            tags.insert(ilmDue.to_string(), event.Due.format("%Y%m%dT%H%M%SZ").to_string());
+        if !event.due.is_zero() {
+            tags.insert(ILM_DUE.to_string(), event.due.format("%Y%m%dT%H%M%SZ").to_string());
         }
 
         // rule with Transition/NoncurrentVersionTransition in effect
-        if event.StorageClass != "" {
-            tags.insert(ilmTier.to_string(), event.StorageClass.clone());
+        if event.storage_class != "" {
+            tags.insert(ILM_TIER.to_string(), event.storage_class.clone());
         }
 
         // rule with NewernoncurrentVersions in effect
-        if event.NewerNoncurrentVersions > 0 {
-            tags.insert(ilmNewerNoncurrentVersions.to_string(), (event.NewerNoncurrentVersions as i64).to_string());
+        if event.newer_noncurrent_versions > 0 {
+            tags.insert(ILM_NEWER_NONCURRENT_VERSIONS.to_string(), (event.newer_noncurrent_versions as i64).to_string());
         }
-        if event.NoncurrentDays > 0 {
-            tags.insert(ilmNoncurrentDays.to_string(), (event.NoncurrentDays as i64).to_string());
+        if event.noncurrent_days > 0 {
+            tags.insert(ILM_NONCURRENT_DAYS.to_string(), (event.noncurrent_days as i64).to_string());
         }
         tags
     }
 }
 
-pub fn newLifecycleAuditEvent(src: lcEventSrc, event: lifecycle::Event) -> lcAuditEvent {
-    lcAuditEvent {
-        Event: event,
+pub fn new_lifecycle_audit_event(src: LcEventSrc, event: lifecycle::Event) -> LcAuditEvent {
+    LcAuditEvent {
+        event: event,
         source: src,
     }
 }
@@ -378,30 +378,30 @@ fn __() {
     // An "invalid array index" compiler error signifies that the constant values have changed.
     // Re-run the stringer command to generate them again.
     let x: [(); 1] = [()];
-    let _ = x[lcEventSrc_None.0 as usize - 0];
-    let _ = x[lcEventSrc_Heal.0 as usize - 1];
-    let _ = x[lcEventSrc_Scanner.0 as usize - 2];
-    let _ = x[lcEventSrc_Decom.0 as usize - 3];
-    let _ = x[lcEventSrc_Rebal.0 as usize - 4];
-    let _ = x[lcEventSrc_s3HeadObject.0 as usize - 5];
-    let _ = x[lcEventSrc_s3GetObject.0 as usize - 6];
-    let _ = x[lcEventSrc_s3ListObjects.0 as usize - 7];
-    let _ = x[lcEventSrc_s3PutObject.0 as usize - 8];
-    let _ = x[lcEventSrc_s3CopyObject.0 as usize - 9];
-    let _ = x[lcEventSrc_s3CompleteMultipartUpload.0 as usize - 10];
+    let _ = x[LC_EVENT_SRC_NONE.0 as usize - 0];
+    let _ = x[LC_EVENT_SRC_HEAL.0 as usize - 1];
+    let _ = x[LC_EVENT_SRC_SCANNER.0 as usize - 2];
+    let _ = x[LC_EVENT_SRC_DECOM.0 as usize - 3];
+    let _ = x[LC_EVENT_SRC_REBAL.0 as usize - 4];
+    let _ = x[LC_EVENT_SRC_S3_HEAD_OBJECT.0 as usize - 5];
+    let _ = x[LC_EVENT_SRC_S3_GET_OBJECT.0 as usize - 6];
+    let _ = x[LC_EVENT_SRC_S3_LIST_OBJECTS.0 as usize - 7];
+    let _ = x[LC_EVENT_SRC_S3_PUT_OBJECT.0 as usize - 8];
+    let _ = x[LC_EVENT_SRC_S3_COPY_OBJECT.0 as usize - 9];
+    let _ = x[LC_EVENT_SRC_S3_COMPLETE_MULTIPART_UPLOAD.0 as usize - 10];
 }
 
-pub const _lcEventSrc_name: &str = "NoneHealScannerDecomRebals3HeadObjects3GetObjects3ListObjectss3PutObjects3CopyObjects3CompleteMultipartUpload";
+pub const _LC_EVENT_SRC_NAME: &str = "NoneHealScannerDecomRebals3HeadObjects3GetObjects3ListObjectss3PutObjects3CopyObjects3CompleteMultipartUpload";
 
-pub static _lcEventSrc_index: [u8; 12] = [0, 4, 8, 15, 20, 25, 37, 48, 61, 72, 84, 109];
+pub static _LC_EVENT_SRC_INDEX: [u8; 12] = [0, 4, 8, 15, 20, 25, 37, 48, 61, 72, 84, 109];
 
-impl lcEventSrc {
-    pub fn String(&self) -> String {
+impl LcEventSrc {
+    pub fn string(&self) -> String {
         let i = self.0 as i64;
         let idx = (i - 0) as i64;
-        if i < 0 || idx as usize >= _lcEventSrc_index.len() - 1 {
+        if i < 0 || idx as usize >= _LC_EVENT_SRC_INDEX.len() - 1 {
             return format!("{}{}{}", "lcEventSrc(", i, ")");
         }
-        _lcEventSrc_name[_lcEventSrc_index[idx as usize] as usize.._lcEventSrc_index[idx as usize + 1] as usize].to_string()
+        _LC_EVENT_SRC_NAME[_LC_EVENT_SRC_INDEX[idx as usize] as usize.._LC_EVENT_SRC_INDEX[idx as usize + 1] as usize].to_string()
     }
 }

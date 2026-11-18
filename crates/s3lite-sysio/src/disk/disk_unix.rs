@@ -3,7 +3,7 @@
 use crate::prelude::*;
 
 // SameDisk reports whether di1 and di2 describe the same disk.
-pub fn SameDisk(disk1: &str, disk2: &str) -> Result<bool> {
+pub fn same_disk(disk1: &str, disk2: &str) -> Result<bool> {
     use std::os::unix::fs::MetadataExt;
     let st1 = std::fs::metadata(disk1)?;
     let st2 = std::fs::metadata(disk2)?;

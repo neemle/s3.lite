@@ -7,7 +7,7 @@ use parking_lot::RwLock as PRwLock;
 use regex::Regex;
 use crate::internal::config;
 use crate::pkg::env;
-use sourceIPTrust::*;
+use SourceIPTrust::*;
 use super::*;
 
 // Originally from https://github.com/gorilla/handlers with following license
@@ -25,23 +25,23 @@ use super::*;
  // TODO(port): pkg/env
 
 // De-facto standard header keys.
-pub(crate) const xForwardedFor: &str = "X-Forwarded-For";
-pub(crate) const xForwardedHost: &str = "X-Forwarded-Host";
-pub(crate) const xForwardedPort: &str = "X-Forwarded-Port";
-pub(crate) const xForwardedProto: &str = "X-Forwarded-Proto";
-pub(crate) const xForwardedScheme: &str = "X-Forwarded-Scheme";
-pub(crate) const xRealIP: &str = "X-Real-IP";
+pub(crate) const X_FORWARDED_FOR: &str = "X-Forwarded-For";
+pub(crate) const X_FORWARDED_HOST: &str = "X-Forwarded-Host";
+pub(crate) const X_FORWARDED_PORT: &str = "X-Forwarded-Port";
+pub(crate) const X_FORWARDED_PROTO: &str = "X-Forwarded-Proto";
+pub(crate) const X_FORWARDED_SCHEME: &str = "X-Forwarded-Scheme";
+pub(crate) const X_REAL_IP: &str = "X-Real-IP";
 
 // RFC7239 defines a new "Forwarded: " header designed to replace the
 // existing use of X-Forwarded-* headers.
 // e.g. Forwarded: for=192.0.2.60;proto=https;by=203.0.113.43
-pub const forwarded: &str = "Forwarded";
+pub const FORWARDED: &str = "Forwarded";
 // Allows for a sub-match of the first value after 'for=' to the next
 // comma, semi-colon or space. The match is case-insensitive.
-pub(crate) static forRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:for=)([^(;|,| )]+)(.*)").unwrap());
+pub(crate) static FOR_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:for=)([^(;|,| )]+)(.*)").unwrap());
 // Allows for a sub-match for the first instance of scheme (http|https)
 // prefixed by 'proto='. The match is case-insensitive.
-pub(crate) static protoRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(;|,| )+(?:proto=)(https|http)").unwrap());
+pub(crate) static PROTO_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(;|,| )+(?:proto=)(https|http)").unwrap());
 
 // Environment variables governing how much of a request's claimed source address
 // the server is willing to believe.
@@ -51,38 +51,38 @@ pub(crate) static protoRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?
 // unchanged: it is a parsing switch, not a trust boundary. Setting it to
 // "off" still leaves X-Real-IP and RFC 7239 Forwarded honored, so it is not
 // a way to stop a client naming its own address - EnvTrustedProxies is.
-pub(crate) const EnvXFFHeader: &str = "_S3LITE_API_XFF_HEADER";
+pub(crate) const ENV_XFF_HEADER: &str = "_S3LITE_API_XFF_HEADER";
 
 // EnvTrustedProxies selects the trust policy. Unset honors forwarded headers
 // from any peer, which is the historical behavior; TrustNoProxies believes
 // none of them; anything else is a list of peer addresses and CIDR blocks
 // whose headers are honored, which turns the source address from a claim any
 // client can make into one only a named proxy can make.
-pub const EnvTrustedProxies: &str = "S3LITE_API_TRUSTED_PROXIES";
+pub const ENV_TRUSTED_PROXIES: &str = "S3LITE_API_TRUSTED_PROXIES";
 
 // TrustNoProxies is the EnvTrustedProxies value that believes no forwarded
 // source-address header from anyone, whichever of the three it arrives in.
-pub(crate) const TrustNoProxies: &str = "none";
+pub(crate) const TRUST_NO_PROXIES: &str = "none";
 
 // sourceIPTrust decides which peers may tell the server where a request came
 // from. The address they choose becomes aws:SourceIp and the audit client
 // address, so this is an access-control decision, not a logging preference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum sourceIPTrust {
+pub enum SourceIPTrust {
     // trustAnyPeer honors forwarded headers from whoever sent them. Historical
     // default, sound only where every route to the API port passes through a
     // proxy that overwrites those headers.
-    trustAnyPeer = 0,
+    TrustAnyPeer = 0,
 
     // trustNoPeer ignores forwarded headers; the source address is the TCP peer.
-    trustNoPeer = 1,
+    TrustNoPeer = 1,
 
     // trustListedPeers honors forwarded headers only from allow-listed peers.
-    trustListedPeers = 2,
+    TrustListedPeers = 2,
 }
 
-pub(crate) static sourceIPPolicy: PRwLock<sourceIPTrust> = PRwLock::new(trustAnyPeer);
-pub(crate) static trustedProxies: LazyLock<PRwLock<config::TrustedProxies>> = LazyLock::new(|| PRwLock::new(config::TrustedProxies::default()));
+pub(crate) static SOURCE_IP_POLICY: PRwLock<SourceIPTrust> = PRwLock::new(TrustAnyPeer);
+pub(crate) static TRUSTED_PROXIES: LazyLock<PRwLock<config::TrustedProxies>> = LazyLock::new(|| PRwLock::new(config::TrustedProxies::default()));
 
 // enableXFFHeader carries upstream's X-Forwarded-For parsing switch. It applies
 // within whichever trust policy is in force, and is orthogonal to it.
@@ -92,9 +92,9 @@ pub(crate) static trustedProxies: LazyLock<PRwLock<config::TrustedProxies>> = La
 // point, so upstream silently ignores the setting when it is written there;
 // picking it up would make an already-deployed setting start taking effect,
 // which is a behavior change this fork has no reason to make on its way past.
-pub(crate) static enableXFFHeader: LazyLock<bool> = LazyLock::new(|| env::Get(EnvXFFHeader, config::EnableOn) == config::EnableOn);
+pub(crate) static ENABLE_XFF_HEADER: LazyLock<bool> = LazyLock::new(|| env::get_value(ENV_XFF_HEADER, config::ENABLE_ON) == config::ENABLE_ON);
 
-pub(super) static initDone: AtomicBool = AtomicBool::new(false);
+pub(super) static INIT_DONE: AtomicBool = AtomicBool::new(false);
 
 // init establishes a policy from the process environment so that no code path
 // runs without one. A server re-applies it from ConfigureSourceIPTrust once the
@@ -102,11 +102,11 @@ pub(super) static initDone: AtomicBool = AtomicBool::new(false);
 // leaves behind - trustNoPeer - is the safe one, and it is reported there.
 // TODO(port): Go init(); call once at process start. ensure_init() below calls it lazily.
 pub fn init() {
-    let _ = ConfigureSourceIPTrust();
+    let _ = configure_source_ip_trust();
 }
 
 pub(super) fn ensure_init() {
-    if !initDone.load(Ordering::SeqCst) {
+    if !INIT_DONE.load(Ordering::SeqCst) {
         init();
     }
 }
@@ -118,24 +118,24 @@ pub(super) fn ensure_init() {
 // would silently leave the historical trust-any-peer mode in place.
 //
 // Not safe to call once requests are being served.
-pub fn ConfigureSourceIPTrust() -> Result<()> {
-    initDone.store(true, Ordering::SeqCst);
+pub fn configure_source_ip_trust() -> Result<()> {
+    INIT_DONE.store(true, Ordering::SeqCst);
     // Read through LookupEnv rather than env.Get, which discards the error from a
     // remote env:// lookup and hands back the empty string. That would read here
     // as "unset" and quietly reinstate the trust-any-peer default: a fetch that
     // failed is not a statement that no proxy is trusted.
-    let value = match env::LookupEnv(EnvTrustedProxies) {
+    let value = match env::lookup_env(ENV_TRUSTED_PROXIES) {
         Err(err) => {
-            *sourceIPPolicy.write() = trustNoPeer;
-            *trustedProxies.write() = config::TrustedProxies::default();
-            return Err(config::Errorf(format!("{} could not be read: {}", EnvTrustedProxies, err)));
+            *SOURCE_IP_POLICY.write() = TrustNoPeer;
+            *TRUSTED_PROXIES.write() = config::TrustedProxies::default();
+            return Err(config::errorf(format!("{} could not be read: {}", ENV_TRUSTED_PROXIES, err)));
         }
         Ok((value, _, _)) => value,
     };
 
-    let (policy, prefixes, err) = lookupSourceIPTrust(&value);
-    *sourceIPPolicy.write() = policy;
-    *trustedProxies.write() = prefixes;
+    let (policy, prefixes, err) = lookup_source_ip_trust(&value);
+    *SOURCE_IP_POLICY.write() = policy;
+    *TRUSTED_PROXIES.write() = prefixes;
     match err {
         Some(e) => Err(e),
         None => Ok(()),
@@ -145,17 +145,17 @@ pub fn ConfigureSourceIPTrust() -> Result<()> {
 // lookupSourceIPTrust derives the trust policy from EnvTrustedProxies. A
 // malformed allow-list yields trustNoPeer alongside the error, so that a caller
 // which fails to check the error still fails closed.
-pub fn lookupSourceIPTrust(proxies: &str) -> (sourceIPTrust, config::TrustedProxies, Option<Error>) {
+pub fn lookup_source_ip_trust(proxies: &str) -> (SourceIPTrust, config::TrustedProxies, Option<Error>) {
     let lc = proxies.trim().to_lowercase();
     if lc == "" {
-        return (trustAnyPeer, config::TrustedProxies::default(), None);
+        return (TrustAnyPeer, config::TrustedProxies::default(), None);
     }
-    if lc == TrustNoProxies || lc == config::EnableOff {
-        return (trustNoPeer, config::TrustedProxies::default(), None);
+    if lc == TRUST_NO_PROXIES || lc == config::ENABLE_OFF {
+        return (TrustNoPeer, config::TrustedProxies::default(), None);
     }
 
-    let prefixes = match config::ParseTrustedProxies(proxies, EnvTrustedProxies) {
-        Err(err) => return (trustNoPeer, config::TrustedProxies::default(), Some(err)),
+    let prefixes = match config::parse_trusted_proxies(proxies, ENV_TRUSTED_PROXIES) {
+        Err(err) => return (TrustNoPeer, config::TrustedProxies::default(), Some(err)),
         Ok(p) => p,
     };
     if prefixes.len() == 0 {
@@ -163,9 +163,9 @@ pub fn lookupSourceIPTrust(proxies: &str) -> (sourceIPTrust, config::TrustedProx
         // on purpose, yet it names no proxy. Falling back to the permissive
         // default here would answer a deliberate configuration with the one
         // behavior it cannot have been asking for.
-        return (trustNoPeer, config::TrustedProxies::default(), Some(config::Errorf(format!("{} {:?} names no proxy", EnvTrustedProxies, proxies))));
+        return (TrustNoPeer, config::TrustedProxies::default(), Some(config::errorf(format!("{} {:?} names no proxy", ENV_TRUSTED_PROXIES, proxies))));
     }
-    (trustListedPeers, prefixes, None)
+    (TrustListedPeers, prefixes, None)
 }
 
 // ---- Rust-side request accessors (Go's *http.Request fields) ----
@@ -185,16 +185,16 @@ pub struct SourceReq<'a> {
     pub host: &'a str,
 }
 
-pub fn remoteAddr(r: &SourceReq<'_>) -> String {
+pub fn remote_addr(r: &SourceReq<'_>) -> String {
     r.remote.to_string()
 }
 
-pub(crate) fn hasTLS(r: &SourceReq<'_>) -> bool {
+pub(crate) fn has_tls(r: &SourceReq<'_>) -> bool {
     r.tls
 }
 
-pub(crate) fn reqHost(r: &SourceReq<'_>) -> String {
-    let h = hdrGet(r, "Host");
+pub(crate) fn req_host(r: &SourceReq<'_>) -> String {
+    let h = hdr_get(r, "Host");
     if h != "" {
         return h;
     }
@@ -202,17 +202,17 @@ pub(crate) fn reqHost(r: &SourceReq<'_>) -> String {
 }
 
 // r.Header.Get(k): the first value of the header
-pub(crate) fn hdrGet(r: &SourceReq<'_>, k: &str) -> String {
+pub(crate) fn hdr_get(r: &SourceReq<'_>, k: &str) -> String {
     r.headers.get(k).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
 }
 
 // r.Header.Values(k)
-pub(crate) fn hdrValues(r: &SourceReq<'_>, k: &str) -> Vec<String> {
+pub(crate) fn hdr_values(r: &SourceReq<'_>, k: &str) -> Vec<String> {
     r.headers.get_all(k).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect()
 }
 
 // net.SplitHostPort: Some((host, port)) on success, None on error.
-pub fn net_SplitHostPort(hostport: &str) -> Option<(String, String)> {
+pub fn net_split_host_port(hostport: &str) -> Option<(String, String)> {
     if hostport.starts_with('[') {
         let end = hostport.find(']')?;
         let host = &hostport[1..end];
@@ -239,11 +239,11 @@ pub fn net_SplitHostPort(hostport: &str) -> Option<(String, String)> {
 }
 
 // net.ParseIP(s).String()
-pub(crate) fn net_ParseIP(s: &str) -> Option<IpAddr> {
+pub(crate) fn net_parse_ip(s: &str) -> Option<IpAddr> {
     s.parse::<IpAddr>().ok()
 }
 
-pub(crate) fn ipString(ip: &IpAddr) -> String {
+pub(crate) fn ip_string(ip: &IpAddr) -> String {
     match ip {
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
             Some(v4) => v4.to_string(),
@@ -255,19 +255,19 @@ pub(crate) fn ipString(ip: &IpAddr) -> String {
 
 // GetSourceScheme retrieves the scheme from the X-Forwarded-Proto and RFC7239
 // Forwarded headers (in that order).
-pub fn GetSourceScheme(r: &SourceReq<'_>) -> String {
+pub fn get_source_scheme(r: &SourceReq<'_>) -> String {
     let mut scheme = String::new();
 
     // Retrieve the scheme from X-Forwarded-Proto.
-    let proto = hdrGet(r, xForwardedProto);
+    let proto = hdr_get(r, X_FORWARDED_PROTO);
     if proto != "" {
         scheme = proto.to_lowercase();
     } else {
-        let proto = hdrGet(r, xForwardedScheme);
+        let proto = hdr_get(r, X_FORWARDED_SCHEME);
         if proto != "" {
             scheme = proto.to_lowercase();
         } else {
-            let proto = hdrGet(r, forwarded);
+            let proto = hdr_get(r, FORWARDED);
             if proto != "" {
                 // match should contain at least two elements if the protocol was
                 // specified in the Forwarded header. The first element will always be
@@ -276,10 +276,10 @@ pub fn GetSourceScheme(r: &SourceReq<'_>) -> String {
                 // we simply ignore the values and return empty. This is in line
                 // with the approach we took for returning first ip from multiple
                 // params.
-                if let Some(m) = forRegex.captures(&proto)
+                if let Some(m) = FOR_REGEX.captures(&proto)
                     && m.len() > 1 {
                         let m2 = m.get(2).map(|x| x.as_str()).unwrap_or("");
-                        if let Some(m) = protoRegex.captures(m2)
+                        if let Some(m) = PROTO_REGEX.captures(m2)
                             && m.len() > 1 {
                                 scheme = m.get(2).unwrap().as_str().to_lowercase();
                             }
@@ -331,29 +331,29 @@ pub fn GetSourceScheme(r: &SourceReq<'_>) -> String {
 // The scheme headers are deliberately not covered: GetSourceScheme feeds the
 // Location URL rather than a policy decision, and suppressing it would hand
 // http:// URLs to every deployment terminating TLS at a proxy.
-pub fn GetSourceIPFromHeaders(r: &SourceReq<'_>) -> String {
+pub fn get_source_ip_from_headers(r: &SourceReq<'_>) -> String {
     ensure_init();
-    let policy = *sourceIPPolicy.read();
+    let policy = *SOURCE_IP_POLICY.read();
     match policy {
-        trustNoPeer => String::new(),
-        trustListedPeers => {
-            if !peerMayForward(r) {
+        TrustNoPeer => String::new(),
+        TrustListedPeers => {
+            if !peer_may_forward(r) {
                 return String::new();
             }
-            forwardedSourceIP(r)
+            forwarded_source_ip(r)
         }
-        _ => unverifiedSourceIP(r),
+        _ => unverified_source_ip(r),
     }
 }
 
 // unverifiedSourceIP reads the headers the way s3.lite always has, taking the
 // left-most X-Forwarded-For entry and falling back through X-Real-IP to RFC 7239
 // Forwarded. Every value here is a claim by whoever sent it.
-pub(crate) fn unverifiedSourceIP(r: &SourceReq<'_>) -> String {
+pub(crate) fn unverified_source_ip(r: &SourceReq<'_>) -> String {
     let mut addr = String::new();
 
-    if *enableXFFHeader {
-        let fwd = hdrGet(r, xForwardedFor);
+    if *ENABLE_XFF_HEADER {
+        let fwd = hdr_get(r, X_FORWARDED_FOR);
         if fwd != "" {
             // Only grab the first (client) address. Note that '192.168.0.1,
             // 10.1.1.1' is a valid key for X-Forwarded-For where addresses after
@@ -364,20 +364,20 @@ pub(crate) fn unverifiedSourceIP(r: &SourceReq<'_>) -> String {
     }
 
     if addr == "" {
-        let fwd = hdrGet(r, xRealIP);
+        let fwd = hdr_get(r, X_REAL_IP);
         if fwd != "" {
             // X-Real-IP should only contain one IP address (the client making the
             // request).
             addr = fwd;
         } else {
-            let fwd = hdrGet(r, forwarded);
+            let fwd = hdr_get(r, FORWARDED);
             if fwd != "" {
                 // match should contain at least two elements if the protocol was
                 // specified in the Forwarded header. The first element will always be
                 // the 'for=' capture, which we ignore. In the case of multiple IP
                 // addresses (for=8.8.8.8, 8.8.4.4, 172.16.1.20 is valid) we only
                 // extract the first, which should be the client IP.
-                if let Some(m) = forRegex.captures(&fwd)
+                if let Some(m) = FOR_REGEX.captures(&fwd)
                     && m.len() > 1 {
                         // IPv6 addresses in Forwarded headers are quoted-strings. We strip
                         // these quotes.

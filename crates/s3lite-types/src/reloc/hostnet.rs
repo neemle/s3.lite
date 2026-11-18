@@ -9,45 +9,45 @@
 use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_config::internal::config;
-use s3lite_kernel::domain::kernel::hostaddr::globalDNSCache;
+use s3lite_kernel::domain::kernel::hostaddr::GLOBAL_DNS_CACHE;
 use s3lite_kernel::domain::kernel::net as xnet;
 use s3lite_logger::internal::logger;
 use s3lite_s3client::pkg::set;
 use std::net::IpAddr;
 
 // IPv4 addresses of localhost.
-pub static localIP4: LazyLock<set::StringSet> = LazyLock::new(mustGetLocalIP4);
+pub static LOCAL_IP4: LazyLock<set::StringSet> = LazyLock::new(must_get_local_ip4);
 
 // IPv6 addresses of localhost.
-pub static localIP6: LazyLock<set::StringSet> = LazyLock::new(mustGetLocalIP6);
+pub static LOCAL_IP6: LazyLock<set::StringSet> = LazyLock::new(must_get_local_ip6);
 
 // List of all local loopback addresses.
-pub static localLoopbacks: LazyLock<set::StringSet> = LazyLock::new(mustGetLocalLoopbacks);
+pub static LOCAL_LOOPBACKS: LazyLock<set::StringSet> = LazyLock::new(must_get_local_loopbacks);
 
 /// mustSplitHostPort is a wrapper to net.SplitHostPort() where error is assumed to be a fatal.
-pub fn mustSplitHostPort(hostPort: &str) -> (String, String) {
-    let xh = match xnet::ParseHost(hostPort) {
+pub fn must_split_host_port(host_port: &str) -> (String, String) {
+    let xh = match xnet::parse_host(host_port) {
         Ok(xh) => xh,
         Err(err) => {
-            logger::FatalIf(Some(&err), format!("Unable to split host port {}", hostPort), &[]);
+            logger::fatal_if(Some(&err), format!("Unable to split host port {}", host_port), &[]);
             unreachable!()
         }
     };
-    (xh.Name.clone(), xh.Port.String())
+    (xh.name.clone(), xh.port.string())
 }
 
 /// mustGetLocalIPs returns IPs of local interface
 // TODO(port): uses the `if-addrs` crate for net.Interfaces()/Addrs().
-pub(crate) fn mustGetLocalIPs() -> Vec<IpAddr> {
-    let mut ipList: Vec<IpAddr> = Vec::new();
+pub(crate) fn must_get_local_i_ps() -> Vec<IpAddr> {
+    let mut ip_list: Vec<IpAddr> = Vec::new();
     let ifs = match if_addrs::get_if_addrs() {
         Ok(ifs) => {
-            logger::FatalIf(None::<Error>, "Unable to get IP addresses of this host", &[]);
+            logger::fatal_if(None::<Error>, "Unable to get IP addresses of this host", &[]);
             ifs
         }
         Err(err) => {
             let err: Error = err.into();
-            logger::FatalIf(Some(&err), "Unable to get IP addresses of this host", &[]);
+            logger::fatal_if(Some(&err), "Unable to get IP addresses of this host", &[]);
             Vec::new()
         }
     };
@@ -55,65 +55,65 @@ pub(crate) fn mustGetLocalIPs() -> Vec<IpAddr> {
     for interf in ifs {
         let ip: IpAddr = interf.ip();
 
-        ipList.push(ip);
+        ip_list.push(ip);
     }
 
-    ipList
+    ip_list
 }
 
-pub(crate) fn mustGetLocalLoopbacks() -> set::StringSet {
-    let mut ipList = set::NewStringSet();
-    for ip in mustGetLocalIPs() {
+pub(crate) fn must_get_local_loopbacks() -> set::StringSet {
+    let mut ip_list = set::new_string_set();
+    for ip in must_get_local_i_ps() {
         if ip.is_loopback() {
-            ipList.Add(ip.to_string());
+            ip_list.add_entry(ip.to_string());
         }
     }
-    ipList
+    ip_list
 }
 
 /// mustGetLocalIP4 returns IPv4 addresses of localhost.  It panics on error.
-pub fn mustGetLocalIP4() -> set::StringSet {
-    let mut ipList = set::NewStringSet();
-    for ip in mustGetLocalIPs() {
+pub fn must_get_local_ip4() -> set::StringSet {
+    let mut ip_list = set::new_string_set();
+    for ip in must_get_local_i_ps() {
         if ip.is_ipv4() {
-            ipList.Add(ip.to_string());
+            ip_list.add_entry(ip.to_string());
         }
     }
-    ipList
+    ip_list
 }
 
 /// mustGetLocalIP6 returns IPv6 addresses of localhost.  It panics on error.
-pub(crate) fn mustGetLocalIP6() -> set::StringSet {
-    let mut ipList = set::NewStringSet();
-    for ip in mustGetLocalIPs() {
+pub(crate) fn must_get_local_ip6() -> set::StringSet {
+    let mut ip_list = set::new_string_set();
+    for ip in must_get_local_i_ps() {
         if !ip.is_ipv4() {
-            ipList.Add(ip.to_string());
+            ip_list.add_entry(ip.to_string());
         }
     }
-    ipList
+    ip_list
 }
 
 /// getHostIP returns IP address of given host.
-pub fn getHostIP(host: &str) -> Result<set::StringSet> {
-    let addrs = s3lite_rt::block_on(globalDNSCache.lookup_host(host))?;
+pub fn get_host_ip(host: &str) -> Result<set::StringSet> {
+    let addrs = s3lite_rt::block_on(GLOBAL_DNS_CACHE.lookup_host(host))?;
 
-    let mut ipList = set::NewStringSet();
+    let mut ip_list = set::new_string_set();
     for addr in addrs {
-        ipList.Add(&addr);
+        ip_list.add_entry(&addr);
     }
 
-    Ok(ipList)
+    Ok(ip_list)
 }
 
 /// isLocalHost - checks if the given parameter
 /// correspond to one of the local IP of the
 /// current machine
-pub fn isLocalHost(host: &str, port: &str, localPort: &str) -> Result<bool> {
-    let mut hostIPs = getHostIP(host)?;
+pub fn is_local_host(host: &str, port: &str, local_port: &str) -> Result<bool> {
+    let mut host_i_ps = get_host_ip(host)?;
 
-    let mut nonInterIPV4s = mustGetLocalIP4().Intersection(&hostIPs);
-    if nonInterIPV4s.IsEmpty() {
-        hostIPs = hostIPs.ApplyFunc(|ip: &str| -> String {
+    let mut non_inter_ipv4s = must_get_local_ip4().intersection(&host_i_ps);
+    if non_inter_ipv4s.is_blank() {
+        host_i_ps = host_i_ps.apply_func(|ip: &str| -> String {
             if ip.parse::<IpAddr>().map(|i| i.is_loopback()).unwrap_or(false) {
                 // Any loopback IP which is not 127.0.0.1
                 // convert it to check for intersections.
@@ -121,33 +121,33 @@ pub fn isLocalHost(host: &str, port: &str, localPort: &str) -> Result<bool> {
             }
             ip.to_string()
         });
-        nonInterIPV4s = mustGetLocalIP4().Intersection(&hostIPs);
+        non_inter_ipv4s = must_get_local_ip4().intersection(&host_i_ps);
     }
-    let nonInterIPV6s = mustGetLocalIP6().Intersection(&hostIPs);
+    let non_inter_ipv6s = must_get_local_ip6().intersection(&host_i_ps);
 
     // If intersection of two IP sets is not empty, then the host is localhost.
-    let isLocalv4 = !nonInterIPV4s.IsEmpty();
-    let isLocalv6 = !nonInterIPV6s.IsEmpty();
+    let is_localv4 = !non_inter_ipv4s.is_blank();
+    let is_localv6 = !non_inter_ipv6s.is_blank();
     if port != "" {
-        return Ok((isLocalv4 || isLocalv6) && (port == localPort));
+        return Ok((is_localv4 || is_localv6) && (port == local_port));
     }
-    Ok(isLocalv4 || isLocalv6)
+    Ok(is_localv4 || is_localv6)
 }
 
 /// CheckLocalServerAddr - checks if serverAddr is valid and local host.
-pub fn CheckLocalServerAddr(serverAddr: &str) -> Result<()> {
-    let host = match xnet::ParseHost(serverAddr) {
+pub fn check_local_server_addr(server_addr: &str) -> Result<()> {
+    let host = match xnet::parse_host(server_addr) {
         Ok(host) => host,
-        Err(err) => return Err(config::ErrInvalidAddressFlag(Some(&err)).into()),
+        Err(err) => return Err(config::err_invalid_address_flag(Some(&err)).into()),
     };
 
     // 0.0.0.0 is a wildcard address and refers to local network
     // addresses. I.e, 0.0.0.0:9000 like ":9000" refers to port
     // 9000 on localhost.
-    if host.Name != "" && host.Name != "0.0.0.0" && host.Name != "::" {
-        let localHost = isLocalHost(&host.Name, &host.Port.String(), &host.Port.String())?;
-        if !localHost {
-            return Err(config::ErrInvalidAddressFlag(None).Msg("host in server address should be this server").into());
+    if host.name != "" && host.name != "0.0.0.0" && host.name != "::" {
+        let local_host = is_local_host(&host.name, &host.port.string(), &host.port.string())?;
+        if !local_host {
+            return Err(config::err_invalid_address_flag(None).msg("host in server address should be this server").into());
         }
     }
 

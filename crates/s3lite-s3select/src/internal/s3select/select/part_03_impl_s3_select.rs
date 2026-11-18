@@ -34,7 +34,7 @@ enum RowFlow {
 /// reused later, so this is a fixed-size Vec of `cap` slots plus an explicit length), the message
 /// writer they go to and the error the evaluation ends with.
 struct EvalQueue {
-    writer: Arc<messageWriter>,
+    writer: Arc<MessageWriter>,
     records: Vec<Option<Box<dyn sql::Record>>>,
     len: usize,
     cap: usize,
@@ -42,7 +42,7 @@ struct EvalQueue {
 }
 
 impl EvalQueue {
-    fn new(writer: Arc<messageWriter>, cap: usize) -> EvalQueue {
+    fn new(writer: Arc<MessageWriter>, cap: usize) -> EvalQueue {
         EvalQueue { writer, records: (0..cap).map(|_| None).collect(), len: 0, cap, err: None }
     }
 
@@ -53,26 +53,26 @@ impl EvalQueue {
 
     /// Marshals the queued records and sends them as one message; false when the evaluation has to stop
     /// (the reason is in `err` or the client was told already).
-    async fn flush(&mut self, s3Select: &S3Select) -> Result<bool> {
-        let mut buf = bufPool.Get();
-        buf.Reset();
+    async fn flush(&mut self, s3_select: &S3Select) -> Result<bool> {
+        let mut buf = BUF_POOL.get_value();
+        buf.reset();
 
         // Index loop: a slice iterator over `dyn Record` (Send, not Sync) must not live across the await below.
         for qi in 0..self.len {
-            let Some(outputRecord) = &self.records[qi] else { continue };
-            let before = buf.Len();
-            if let Err(e) = s3Select.marshal(&mut buf, outputRecord.as_ref()) {
-                bufPool.Put(buf);
-                return self.marshalFailed(e);
+            let Some(output_record) = &self.records[qi] else { continue };
+            let before = buf.length();
+            if let Err(e) = s3_select.marshal(&mut buf, output_record.as_ref()) {
+                BUF_POOL.put(buf);
+                return self.marshal_failed(e);
             }
-            if buf.Len() - before > maxRecordSize {
-                let _ = self.writer.FinishWithError("OverMaxRecordSize", "The length of a record in the input or result is greater than maxCharsPerRecord of 1 MB.").await;
-                bufPool.Put(buf);
+            if buf.length() - before > MAX_RECORD_SIZE {
+                let _ = self.writer.finish_with_error("OverMaxRecordSize", "The length of a record in the input or result is greater than maxCharsPerRecord of 1 MB.").await;
+                BUF_POOL.put(buf);
                 return Ok(false);
             }
         }
 
-        if self.writer.SendRecord(buf).await.is_err() {
+        if self.writer.send_record(buf).await.is_err() {
             // FIXME: log this error.
             self.err = None;
             return Ok(false);
@@ -82,7 +82,7 @@ impl EvalQueue {
     }
 
     // a record could not be marshaled: a Go panic is returned as it is, other errors end the evaluation
-    fn marshalFailed(&mut self, e: Error) -> Result<bool> {
+    fn marshal_failed(&mut self, e: Error) -> Result<bool> {
         if s3lite_errkit::find::<_, GoPanic>(&e).is_some() {
             return Err(e);
         }
@@ -97,48 +97,48 @@ impl S3Select {
     ///
     /// Returns the Go runtime panic the evaluation hit, if any: Go's recover handler answers it with a 500 before the
     /// response stream started, which the caller has to do here.
-    pub async fn Evaluate(&mut self, w: Arc<PMutex<ResponseSink>>) -> Result<()> {
-        let writer = newMessageWriter(w, self.progressFunc());
+    pub async fn evaluate(&mut self, w: Arc<PMutex<ResponseSink>>) -> Result<()> {
+        let writer = new_message_writer(w, self.progress_func());
 
         // Create queue based on the type.
-        let queueCap: usize = if self.statement.as_ref().unwrap().lock().IsAggregated() { 1 } else { 100 };
-        let mut queue = EvalQueue::new(writer, queueCap);
+        let queue_cap: usize = if self.statement.as_ref().unwrap().lock().is_aggregated() { 1 } else { 100 };
+        let mut queue = EvalQueue::new(writer, queue_cap);
 
         loop {
-            match self.evalStep(&mut queue).await? {
+            match self.eval_step(&mut queue).await? {
                 Step::Continue => {}
                 Step::Break => break,
                 Step::Return => return Ok(()),
             }
         }
-        self.finishWithPendingError(&mut queue).await
+        self.finish_with_pending_error(&mut queue).await
     }
 
     // the function that reports the bytes scanned and processed so far (None when progress is not requested)
-    fn progressFunc(&self) -> Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>> {
-        if !self.Progress.Enabled {
+    fn progress_func(&self) -> Option<Box<dyn Fn() -> (i64, i64) + Send + Sync>> {
+        if !self.progress.enabled {
             return None;
         }
-        let pr = self.progressReader.clone();
-        Some(Box::new(move || pr.as_ref().map_or((-1, -1), |pr| pr.Stats())))
+        let pr = self.progress_reader.clone();
+        Some(Box::new(move || pr.as_ref().map_or((-1, -1), |pr| pr.stats())))
     }
 
     // one pass of the evaluation loop: reads a record, evaluates it and sends the output when the queue is full
-    async fn evalStep(&mut self, queue: &mut EvalQueue) -> Result<Step> {
-        if self.statement.as_ref().unwrap().lock().LimitReached() {
+    async fn eval_step(&mut self, queue: &mut EvalQueue) -> Result<Step> {
+        if self.statement.as_ref().unwrap().lock().limit_reached() {
             if queue.flush(self).await? {
-                self.finishWriter(queue).await;
+                self.finish_writer(queue).await;
             }
             return Ok(Step::Break);
         }
 
-        let rec = match self.recordReader.as_mut().unwrap().get_mut().Read(None) {
-            Err(e) => return self.finishAtEndOfInput(queue, e).await,
+        let rec = match self.record_reader.as_mut().unwrap().get_mut().read_into(None) {
+            Err(e) => return self.finish_at_end_of_input(queue, e).await,
             Ok(r) => r,
         };
         queue.err = None;
 
-        let inputRecords = match self.statement.as_mut().unwrap().get_mut().EvalFrom(&self.Input.format, rec) {
+        let input_records = match self.statement.as_mut().unwrap().get_mut().eval_from(&self.input.format, rec) {
             Ok(v) => v,
             Err(e) => {
                 queue.err = Some(e);
@@ -146,8 +146,8 @@ impl S3Select {
             }
         };
 
-        for inputRecord in inputRecords.into_iter() {
-            match self.evalRow(queue, inputRecord).await? {
+        for input_record in input_records.into_iter() {
+            match self.eval_row(queue, input_record).await? {
                 RowFlow::Next => {}
                 RowFlow::SkipRows => break,
                 RowFlow::StopAll => return Ok(Step::Break),
@@ -159,15 +159,15 @@ impl S3Select {
 
     // reading failed: at the end of the input the aggregated result (if any) and the remaining
     // records are sent and the stream is finished, any other error ends the evaluation.
-    async fn finishAtEndOfInput(&mut self, queue: &mut EvalQueue, e: Error) -> Result<Step> {
+    async fn finish_at_end_of_input(&mut self, queue: &mut EvalQueue, e: Error) -> Result<Step> {
         queue.err = Some(e);
         if !s3lite_errkit::is_stream_end(queue.err.as_ref().unwrap()) {
             return Ok(Step::Break);
         }
 
-        if self.statement.as_ref().unwrap().lock().IsAggregated() {
-            let outputRecord = self.outputRecord();
-            match self.statement.as_mut().unwrap().get_mut().AggregateResult(outputRecord) {
+        if self.statement.as_ref().unwrap().lock().is_aggregated() {
+            let output_record = self.output_record();
+            match self.statement.as_mut().unwrap().get_mut().aggregate_result(output_record) {
                 Ok(r) => queue.push(r),
                 Err(e) => {
                     queue.err = Some(e);
@@ -177,18 +177,18 @@ impl S3Select {
         }
 
         if queue.flush(self).await? {
-            let (scanned, processed) = self.getProgress();
+            let (scanned, processed) = self.get_progress();
             // FIXME: log the error of Finish.
-            let _ = queue.writer.Finish(scanned, processed).await;
+            let _ = queue.writer.finish(scanned, processed).await;
             queue.err = None;
         }
         Ok(Step::Break)
     }
 
     // finishes the response stream with the statistics so far
-    async fn finishWriter(&self, queue: &mut EvalQueue) {
-        let (scanned, processed) = self.getProgress();
-        if queue.writer.Finish(scanned, processed).await.is_err() {
+    async fn finish_writer(&self, queue: &mut EvalQueue) {
+        let (scanned, processed) = self.get_progress();
+        if queue.writer.finish(scanned, processed).await.is_err() {
             // FIXME: log this error.
             queue.err = None;
         }
@@ -196,9 +196,9 @@ impl S3Select {
 
     // evaluates one input row: aggregates it, or adds its output record to the queue (sent once the queue is full)
     // (the input record is owned: a `&dyn Record` is not Send and must not live across the awaits below)
-    async fn evalRow(&mut self, queue: &mut EvalQueue, inputRecord: Box<dyn sql::Record>) -> Result<RowFlow> {
-        if self.statement.as_ref().unwrap().lock().IsAggregated() {
-            if let Err(e) = self.statement.as_mut().unwrap().get_mut().AggregateRow(inputRecord.as_ref()) {
+    async fn eval_row(&mut self, queue: &mut EvalQueue, input_record: Box<dyn sql::Record>) -> Result<RowFlow> {
+        if self.statement.as_ref().unwrap().lock().is_aggregated() {
+            if let Err(e) = self.statement.as_mut().unwrap().get_mut().aggregate_row(input_record.as_ref()) {
                 queue.err = Some(e);
                 return Ok(RowFlow::StopAll);
             }
@@ -208,8 +208,8 @@ impl S3Select {
         // We will attempt to reuse the records in the table.
         // The type of these should not change.
         // The queue should always have at least one entry left for this to work.
-        let outputRecord = self.nextOutputRecord(queue);
-        let outputRecord = match self.statement.as_mut().unwrap().get_mut().Eval(inputRecord.as_ref(), outputRecord) {
+        let output_record = self.next_output_record(queue);
+        let output_record = match self.statement.as_mut().unwrap().get_mut().evaluate(input_record.as_ref(), output_record) {
             Ok(r) => {
                 queue.err = None;
                 r
@@ -219,38 +219,38 @@ impl S3Select {
                 None
             }
         };
-        let Some(outputRecord) = outputRecord else {
+        let Some(output_record) = output_record else {
             // This should not be written.
             // Remove it from the queue.
             queue.len -= 1;
             return Ok(if queue.err.is_some() { RowFlow::StopAll } else { RowFlow::Next });
         };
 
-        queue.records[queue.len - 1] = Some(outputRecord);
-        self.sendFullQueue(queue).await
+        queue.records[queue.len - 1] = Some(output_record);
+        self.send_full_queue(queue).await
     }
 
     // takes the next slot of the queue: its record is reused when it has one, a new one is created otherwise
-    fn nextOutputRecord(&self, queue: &mut EvalQueue) -> Box<dyn sql::Record> {
+    fn next_output_record(&self, queue: &mut EvalQueue) -> Box<dyn sql::Record> {
         queue.len += 1;
         match queue.records[queue.len - 1].take() {
             Some(mut t) => {
                 // If the output record is already set, we reuse it.
-                t.Reset();
+                t.reset();
                 t
             }
             // Create new one
-            None => self.outputRecord(),
+            None => self.output_record(),
         }
     }
 
     // sends the queue when the limit of the statement is reached (ending the evaluation) or the queue is full
-    async fn sendFullQueue(&mut self, queue: &mut EvalQueue) -> Result<RowFlow> {
-        if self.statement.as_ref().unwrap().lock().LimitReached() {
+    async fn send_full_queue(&mut self, queue: &mut EvalQueue) -> Result<RowFlow> {
+        if self.statement.as_ref().unwrap().lock().limit_reached() {
             if !queue.flush(self).await? {
                 return Ok(RowFlow::SkipRows);
             }
-            self.finishWriter(queue).await;
+            self.finish_writer(queue).await;
             return Ok(RowFlow::Return);
         }
 
@@ -265,46 +265,46 @@ impl S3Select {
     }
 
     // the evaluation ended with an error: send the records that are left, then the error to the client
-    async fn finishWithPendingError(&self, queue: &mut EvalQueue) -> Result<()> {
-        let Some(selectErr) = queue.err.take() else { return Ok(()) };
+    async fn finish_with_pending_error(&self, queue: &mut EvalQueue) -> Result<()> {
+        let Some(select_err) = queue.err.take() else { return Ok(()) };
         if queue.len > 0 && !queue.flush(self).await? {
             return Ok(());
         }
 
         // var serr SelectError; errors.As(selectErr, &serr)
-        if let Some((code, message, _)) = AsSelectError(&selectErr) {
-            let _ = queue.writer.FinishWithError(&code, &message).await;
+        if let Some((code, message, _)) = as_select_error(&select_err) {
+            let _ = queue.writer.finish_with_error(&code, &message).await;
             return Ok(());
         }
-        let _ = queue.writer.FinishWithError("InternalError", &selectErr.to_string()).await;
+        let _ = queue.writer.finish_with_error("InternalError", &select_err.to_string()).await;
         Ok(())
     }
 
     /// Close - closes opened S3 object.
-    pub fn Close(&mut self) -> Result<()> {
-        match self.recordReader.as_mut() {
+    pub fn close(&mut self) -> Result<()> {
+        match self.record_reader.as_mut() {
             None => Ok(()),
-            Some(rr) => rr.get_mut().Close(),
+            Some(rr) => rr.get_mut().close(),
         }
     }
 }
 
 /// NewS3Select - creates new S3Select by given request XML reader.
-pub fn NewS3Select(r: &mut dyn Read) -> Result<S3Select> {
-    let mut s3Select = S3Select::default();
+pub fn new_s3_select(r: &mut dyn Read) -> Result<S3Select> {
+    let mut s3_select = S3Select::default();
     // xml.NewDecoder(r).Decode(s3Select) -> S3Select.UnmarshalXML, over the Go encoding/xml token stream
     let mut data = Vec::new();
     r.read_to_end(&mut data)?;
-    let parsed = super::request_xml::decodeRequest(&data)?;
-    s3Select.fromSub(parsed)?;
+    let parsed = super::request_xml::decode_request(&data)?;
+    s3_select.from_sub(parsed)?;
 
-    Ok(s3Select)
+    Ok(s3_select)
 }
 
 /// bzip2.StructuralError / compressor sentinel errors (gzip.ErrHeader, gzip.ErrChecksum, s2.ErrCorrupt, zstd.Err*, lz4.Err*).
 /// The gzip and zstd readers report `CompErr` values with Go's identity: only the sentinels select.go lists count. pbzip2 never
 /// returns a stdlib bzip2.StructuralError, so a BZIP2 error is never one. The s2 / snappy / lz4 codecs report io::Error kinds.
-pub(super) fn errors_Is_compressorErr(err: &Error, comp: CompressionType) -> bool {
+pub(super) fn errors_is_compressor_err(err: &Error, comp: CompressionType) -> bool {
     for cause in err.chain() {
         if let Some(ce) = s3lite_errkit::find::<_, CompErr>(&cause) {
             return ce.is_listed_sentinel();
@@ -313,7 +313,7 @@ pub(super) fn errors_Is_compressorErr(err: &Error, comp: CompressionType) -> boo
         if let Some(ce) = CompErr::from_io(ioe) {
             return ce.is_listed_sentinel();
         }
-        if comp == gzipType || comp == zstdType || comp == bzip2Type {
+        if comp == GZIP_TYPE || comp == ZSTD_TYPE || comp == BZIP2_TYPE {
             continue;
         }
         match ioe.kind() {
@@ -333,7 +333,7 @@ pub trait ReadSeekCloser: Read + std::io::Seek + IoCloser + Send {}
 impl<T: Read + std::io::Seek + IoCloser + Send + ?Sized> ReadSeekCloser for T {}
 
 /// The position a scan range starts at: from the start of the input, or from its end for a negative offset.
-pub(crate) fn scanStart(offset: i64) -> std::io::SeekFrom {
+pub(crate) fn scan_start(offset: i64) -> std::io::SeekFrom {
     if offset < 0 {
         std::io::SeekFrom::End(offset)
     } else {
@@ -342,62 +342,62 @@ pub(crate) fn scanStart(offset: i64) -> std::io::SeekFrom {
 }
 
 /// shared handle to the ReadSeekCloser (the Go code aliases it in several readers)
-pub(crate) struct sharedReadSeekCloser(pub Arc<PMutex<Box<dyn ReadSeekCloser>>>);
+pub(crate) struct SharedReadSeekCloser(pub Arc<PMutex<Box<dyn ReadSeekCloser>>>);
 
-impl Read for sharedReadSeekCloser {
+impl Read for SharedReadSeekCloser {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         self.0.lock().read(p)
     }
 }
 
-impl IoCloser for sharedReadSeekCloser {
-    fn Close(&mut self) -> Result<()> {
-        self.0.lock().Close()
+impl IoCloser for SharedReadSeekCloser {
+    fn close(&mut self) -> Result<()> {
+        self.0.lock().close()
     }
 }
 
 /// io.LimitedReader
 pub(crate) struct LimitedReader {
-    pub R: Box<dyn IoReadCloser + Send>,
-    pub N: i64,
+    pub r: Box<dyn IoReadCloser + Send>,
+    pub n: i64,
 }
 
 impl Read for LimitedReader {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        if self.N <= 0 {
+        if self.n <= 0 {
             return Ok(0);
         }
         let mut p = p;
-        if p.len() as i64 > self.N {
-            p = &mut p[..self.N as usize];
+        if p.len() as i64 > self.n {
+            p = &mut p[..self.n as usize];
         }
-        let n = self.R.read(p)?;
-        self.N -= n as i64;
+        let n = self.r.read(p)?;
+        self.n -= n as i64;
         Ok(n)
     }
 }
 
 /// limitedReadCloser is like io.LimitedReader, but also implements io.Closer.
-pub(crate) struct limitedReadCloser {
-    pub LimitedReader: LimitedReader,
+pub(crate) struct LimitedReadCloser {
+    pub limited_reader: LimitedReader,
     // io.Closer is the same object as LimitedReader.R
 }
 
-pub(crate) fn newLimitedReadCloser(r: Box<dyn IoReadCloser + Send>, n: i64) -> limitedReadCloser {
-    limitedReadCloser {
-        LimitedReader: LimitedReader { R: r, N: n },
+pub(crate) fn new_limited_read_closer(r: Box<dyn IoReadCloser + Send>, n: i64) -> LimitedReadCloser {
+    LimitedReadCloser {
+        limited_reader: LimitedReader { r: r, n: n },
     }
 }
 
-impl Read for limitedReadCloser {
+impl Read for LimitedReadCloser {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.LimitedReader.read(p)
+        self.limited_reader.read(p)
     }
 }
 
-impl IoCloser for limitedReadCloser {
-    fn Close(&mut self) -> Result<()> {
-        self.LimitedReader.R.Close()
+impl IoCloser for LimitedReadCloser {
+    fn close(&mut self) -> Result<()> {
+        self.limited_reader.r.close()
     }
 }
 
@@ -408,27 +408,27 @@ pub(crate) type ObjectSegmentReaderFn = Box<dyn Fn(i64) -> Result<Box<dyn IoRead
 /// ObjectReadSeekCloser implements ReadSeekCloser interface for reading objects.
 /// It uses a function that returns a io.ReadCloser for the object.
 pub struct ObjectReadSeekCloser {
-    pub segmentReader: ObjectSegmentReaderFn,
+    pub segment_reader: ObjectSegmentReaderFn,
 
     pub size: i64, // actual object size regardless of compression/encryption
     pub offset: i64,
     pub reader: Option<Box<dyn IoReadCloser + Send>>,
 
     // reader can be closed idempotently multiple times
-    pub closerOnce: std::sync::Once,
+    pub closer_once: std::sync::Once,
     // Error storing reader.Close()
-    pub closerErr: Option<s3lite_errkit::Shared>,
+    pub closer_err: Option<s3lite_errkit::Shared>,
 }
 
 /// NewObjectReadSeekCloser creates a new ObjectReadSeekCloser.
-pub fn NewObjectReadSeekCloser(segmentReader: ObjectSegmentReaderFn, actualSize: i64) -> ObjectReadSeekCloser {
+pub fn new_object_read_seek_closer(segment_reader: ObjectSegmentReaderFn, actual_size: i64) -> ObjectReadSeekCloser {
     ObjectReadSeekCloser {
-        segmentReader,
-        size: actualSize,
+        segment_reader,
+        size: actual_size,
         offset: 0,
         reader: None,
-        closerOnce: std::sync::Once::new(),
-        closerErr: None,
+        closer_once: std::sync::Once::new(),
+        closer_err: None,
     }
 }
 
@@ -447,7 +447,7 @@ impl std::io::Seek for ObjectReadSeekCloser {
             return Err(invalid("seek past end of object"));
         }
         if let Some(mut r) = self.reader.take() {
-            let _ = r.Close();
+            let _ = r.close();
         }
         Ok(self.offset as u64)
     }

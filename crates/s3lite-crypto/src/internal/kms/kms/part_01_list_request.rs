@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use std::sync::LazyLock;
 use crate::kms_go::kms as kmsgo;
-use super::super::conn::conn;
+use super::super::conn::Conn;
 use crate::internal::admin_types;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
@@ -45,17 +45,17 @@ pub struct ListRequest {
     // A list operation only returns elements that match
     // this prefix.
     // An empty prefix matches any value.
-    pub Prefix: String,
+    pub prefix: String,
 
     // ContinueAt is the name of the element from where
     // a listing should continue. It allows paginated
     // listings.
-    pub ContinueAt: String,
+    pub continue_at: String,
 
     // Limit limits the number of elements returned by
     // a single list operation. If <= 0, a reasonable
     // limit is selected automatically.
-    pub Limit: i64,
+    pub limit: i64,
 }
 
 // CreateKeyRequest is a structure containing fields
@@ -63,7 +63,7 @@ pub struct ListRequest {
 #[derive(Debug, Clone, Default)]
 pub struct CreateKeyRequest {
     // Name is the name of the key that gets created.
-    pub Name: String,
+    pub name: String,
 }
 
 // GenerateKeyRequest is a structure containing fields
@@ -72,7 +72,7 @@ pub struct CreateKeyRequest {
 pub struct GenerateKeyRequest {
     // Name is the name of the master key used to generate
     // the data key.
-    pub Name: String,
+    pub name: String,
 
     // AssociatedData is optional data that is cryptographically
     // associated with the generated data key. The same data
@@ -81,7 +81,7 @@ pub struct GenerateKeyRequest {
     // Typically, associated data is some metadata about the
     // data key. For example, the name of the object for which
     // the data key is used.
-    pub AssociatedData: Context,
+    pub associated_data: Context,
 }
 
 // DecryptRequest is a structure containing fields
@@ -90,21 +90,21 @@ pub struct GenerateKeyRequest {
 pub struct DecryptRequest {
     // Name is the name of the master key used decrypt
     // the ciphertext.
-    pub Name: String,
+    pub name: String,
 
     // Version is the version of the master used for
     // decryption. If empty, the latest key version
     // is used.
-    pub Version: i64,
+    pub version: i64,
 
     // Ciphertext is the encrypted data that gets
     // decrypted.
-    pub Ciphertext: Vec<u8>,
+    pub ciphertext: Vec<u8>,
 
     // AssociatedData is the crypto. associated data.
     // It must match the data used during encryption
     // or data key generation.
-    pub AssociatedData: Context,
+    pub associated_data: Context,
 }
 
 // MACRequest is a structure containing fields
@@ -114,11 +114,11 @@ pub struct DecryptRequest {
 pub struct MACRequest {
     // Name is the name of the master key used decrypt
     // the ciphertext.
-    pub Name: String,
+    pub name: String,
 
-    pub Version: i64,
+    pub version: i64,
 
-    pub Message: Vec<u8>,
+    pub message: Vec<u8>,
 }
 
 // Metrics is a structure containing KMS metrics.
@@ -126,16 +126,16 @@ pub struct MACRequest {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Metrics {
     #[serde(rename = "kms_req_success")]
-    pub ReqOK: u64, // Number of requests that succeeded
+    pub req_ok: u64, // Number of requests that succeeded
     #[serde(rename = "kms_req_error")]
-    pub ReqErr: u64, // Number of requests that failed with a defined error
+    pub req_err: u64, // Number of requests that failed with a defined error
     #[serde(rename = "kms_req_failure")]
-    pub ReqFail: u64, // Number of requests that failed with an undefined error
+    pub req_fail: u64, // Number of requests that failed with an undefined error
     #[serde(rename = "kms_resp_time")]
-    pub Latency: HashMap<Duration, u64>, // Latency histogram of all requests
+    pub latency: HashMap<Duration, u64>, // Latency histogram of all requests
 }
 
-pub(crate) static defaultLatencyBuckets: LazyLock<Vec<Duration>> = LazyLock::new(|| {
+pub(crate) static DEFAULT_LATENCY_BUCKETS: LazyLock<Vec<Duration>> = LazyLock::new(|| {
     vec![
         Duration::from_millis(10),
         Duration::from_millis(50),
@@ -156,19 +156,19 @@ pub(crate) static defaultLatencyBuckets: LazyLock<Vec<Duration>> = LazyLock::new
 pub struct KMS {
     // Type identifies the KMS implementation. Either,
     // MinKMS, MinKES or Builtin.
-    pub Type: Type,
+    pub type_: Type,
 
     // The default key, used for generating new data keys
     // if no explicit GenerateKeyRequest.Name is provided.
-    pub DefaultKey: String,
+    pub default_key: String,
 
-    pub conn: Box<dyn conn>, // Connection to the KMS
+    pub conn: Box<dyn Conn>, // Connection to the KMS
 
     // Metrics
-    pub reqOK: AtomicU64,
-    pub reqErr: AtomicU64,
-    pub reqFail: AtomicU64,
-    pub latencyBuckets: Vec<Duration>, // expected to be sorted
+    pub req_ok: AtomicU64,
+    pub req_err: AtomicU64,
+    pub req_fail: AtomicU64,
+    pub latency_buckets: Vec<Duration>, // expected to be sorted
     pub latency: Vec<AtomicU64>,
 }
 
@@ -177,32 +177,32 @@ impl KMS {
     //
     // TODO(aead): refactor this API call since it does not account
     // for multiple KMS/KES servers.
-    pub async fn Version(&self) -> Result<String> {
+    pub async fn version(&self) -> Result<String> {
         let k = self;
-        k.conn.Version().await
+        k.conn.version().await
     }
 
     // APIs returns a list of KMS server APIs.
     //
     // TODO(aead): remove this API since it's hardly useful.
-    pub async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>> {
+    pub async fn ap_is(&self) -> Result<Vec<admin_types::KMSAPI>> {
         let k = self;
-        k.conn.APIs().await
+        k.conn.ap_is().await
     }
 
     // Metrics returns a current snapshot of the KMS metrics.
-    pub async fn Metrics(&self) -> Result<Box<Metrics>> {
+    pub async fn metrics(&self) -> Result<Box<Metrics>> {
         let k = self;
-        let mut latency: HashMap<Duration, u64> = HashMap::with_capacity(k.latencyBuckets.len());
-        for (i, b) in k.latencyBuckets.iter().enumerate() {
+        let mut latency: HashMap<Duration, u64> = HashMap::with_capacity(k.latency_buckets.len());
+        for (i, b) in k.latency_buckets.iter().enumerate() {
             latency.insert(*b, k.latency[i].load(Ordering::SeqCst));
         }
 
         Ok(Box::new(Metrics {
-            ReqOK: k.reqOK.load(Ordering::SeqCst),
-            ReqErr: k.reqErr.load(Ordering::SeqCst),
-            ReqFail: k.reqFail.load(Ordering::SeqCst),
-            Latency: latency,
+            req_ok: k.req_ok.load(Ordering::SeqCst),
+            req_err: k.req_err.load(Ordering::SeqCst),
+            req_fail: k.req_fail.load(Ordering::SeqCst),
+            latency: latency,
         }))
     }
 
@@ -210,111 +210,111 @@ impl KMS {
     //
     // TODO(aead): refactor this API call since it does not account
     // for multiple KMS/KES servers.
-    pub async fn Status(&self) -> Result<Box<admin_types::KMSStatus>> {
+    pub async fn status(&self) -> Result<Box<admin_types::KMSStatus>> {
         let k = self;
-        let endpoints = k.conn.Status().await?;
+        let endpoints = k.conn.status().await?;
 
         Ok(Box::new(admin_types::KMSStatus {
-            Name: k.Type.String(),
-            DefaultKeyID: k.DefaultKey.clone(),
-            Endpoints: endpoints,
+            name: k.type_.string(),
+            default_key_id: k.default_key.clone(),
+            endpoints: endpoints,
             ..Default::default()
         }))
     }
 
     // CreateKey creates the master key req.Name. It returns
     // ErrKeyExists if the key already exists.
-    pub async fn CreateKey(&self, req: &CreateKeyRequest) -> Result<()> {
+    pub async fn create_key(&self, req: &CreateKeyRequest) -> Result<()> {
         let k = self;
         let start = Instant::now();
-        let err = k.conn.CreateKey(req).await;
-        k.updateMetrics(err.as_ref().err(), start.elapsed());
+        let err = k.conn.create_key(req).await;
+        k.update_metrics(err.as_ref().err(), start.elapsed());
 
         err
     }
 
     // ListKeys returns a list of keys with metadata and a potential
     // next name from where to continue a subsequent listing.
-    pub async fn ListKeys(&self, req: &mut ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+    pub async fn list_keys(&self, req: &mut ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let k = self;
-        if req.Prefix == "*" {
-            req.Prefix = String::new();
+        if req.prefix == "*" {
+            req.prefix = String::new();
         }
-        k.conn.ListKeys(req).await
+        k.conn.list_keys(req).await
     }
 
     // GenerateKey generates a new data key using the master key req.Name.
     // It returns ErrKeyNotFound if the key does not exist. If req.Name is
     // empty, the KMS default key is used.
-    pub async fn GenerateKey(&self, req: &mut GenerateKeyRequest) -> Result<DEK> {
+    pub async fn generate_key(&self, req: &mut GenerateKeyRequest) -> Result<DEK> {
         let k = self;
-        if req.Name == "" {
-            req.Name = k.DefaultKey.clone();
+        if req.name == "" {
+            req.name = k.default_key.clone();
         }
 
         let start = Instant::now();
-        let dek = k.conn.GenerateKey(req).await;
-        k.updateMetrics(dek.as_ref().err(), start.elapsed());
+        let dek = k.conn.generate_key(req).await;
+        k.update_metrics(dek.as_ref().err(), start.elapsed());
 
         dek
     }
 
     // Decrypt decrypts a ciphertext using the master key req.Name.
     // It returns ErrKeyNotFound if the key does not exist.
-    pub async fn Decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
+    pub async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
         let k = self;
         let start = Instant::now();
-        let plaintext = k.conn.Decrypt(req).await;
-        k.updateMetrics(plaintext.as_ref().err(), start.elapsed());
+        let plaintext = k.conn.decrypt(req).await;
+        k.update_metrics(plaintext.as_ref().err(), start.elapsed());
 
         plaintext
     }
 
     // MAC generates the checksum of the given req.Message using the key
     // with the req.Name at the KMS.
-    pub async fn MAC(&self, req: &mut MACRequest) -> Result<Vec<u8>> {
+    pub async fn mac(&self, req: &mut MACRequest) -> Result<Vec<u8>> {
         let k = self;
-        if req.Name == "" {
-            req.Name = k.DefaultKey.clone();
+        if req.name == "" {
+            req.name = k.default_key.clone();
         }
 
         let start = Instant::now();
-        let mac = k.conn.MAC(req).await;
-        k.updateMetrics(mac.as_ref().err(), start.elapsed());
+        let mac = k.conn.mac(req).await;
+        k.update_metrics(mac.as_ref().err(), start.elapsed());
 
         mac
     }
 
-    pub(crate) fn updateMetrics(&self, err: Option<&anyhow::Error>, latency: Duration) {
+    pub(crate) fn update_metrics(&self, err: Option<&anyhow::Error>, latency: Duration) {
         let k = self;
         // First, update the latency histogram
         // Therefore, find the first bucket that holds the counter for
         // requests with a latency at least as large as the given request
         // latency and update its and all subsequent counters.
-        let bucket = k.latencyBuckets.iter().position(|b| latency < *b);
-        let bucket: usize = bucket.unwrap_or_else(|| k.latencyBuckets.len() - 1);
+        let bucket = k.latency_buckets.iter().position(|b| latency < *b);
+        let bucket: usize = bucket.unwrap_or_else(|| k.latency_buckets.len() - 1);
         for i in bucket..k.latency.len() {
             k.latency[i].fetch_add(1, Ordering::SeqCst);
         }
 
         // Next, update the request counters
         let Some(err) = err else {
-            k.reqOK.fetch_add(1, Ordering::SeqCst);
+            k.req_ok.fetch_add(1, Ordering::SeqCst);
             return;
         };
 
-        if let Some(s3Err) = s3lite_errkit::find::<_, Error>(&err)
-            && s3Err.Code >= i32::from(http::StatusCode::INTERNAL_SERVER_ERROR.as_u16()) {
-                k.reqFail.fetch_add(1, Ordering::SeqCst);
+        if let Some(s3_err) = s3lite_errkit::find::<_, Error>(&err)
+            && s3_err.code >= i32::from(http::StatusCode::INTERNAL_SERVER_ERROR.as_u16()) {
+                k.req_fail.fetch_add(1, Ordering::SeqCst);
                 return;
             }
-        k.reqErr.fetch_add(1, Ordering::SeqCst);
+        k.req_err.fetch_add(1, Ordering::SeqCst);
     }
 }
 
-pub(crate) struct kmsConn {
+pub(crate) struct KmsConn {
     pub endpoints: Vec<String>,
     pub enclave: String,
-    pub defaultKey: String,
+    pub default_key: String,
     pub client: kmsgo::Client,
 }

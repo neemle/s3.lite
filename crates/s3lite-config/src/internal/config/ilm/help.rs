@@ -7,33 +7,33 @@ use std::sync::LazyLock;
 use crate::internal::config;
 use crate::internal::config::{HelpKV, HelpKVS};
 
-pub const transitionWorkers: &str = "transition_workers";
-pub(crate) const expirationWorkers: &str = "expiration_workers";
+pub const TRANSITION_WORKERS: &str = "transition_workers";
+pub(crate) const EXPIRATION_WORKERS: &str = "expiration_workers";
 // EnvILMTransitionWorkers env variable to configure number of transition workers
-pub(crate) const EnvILMTransitionWorkers: &str = "S3LITE_ILM_TRANSITION_WORKERS";
+pub(crate) const ENV_ILM_TRANSITION_WORKERS: &str = "S3LITE_ILM_TRANSITION_WORKERS";
 // EnvILMExpirationWorkers env variable to configure number of expiration workers
-pub(crate) const EnvILMExpirationWorkers: &str = "S3LITE_ILM_EXPIRATION_WORKERS";
+pub(crate) const ENV_ILM_EXPIRATION_WORKERS: &str = "S3LITE_ILM_EXPIRATION_WORKERS";
 
-pub fn defaultHelpPostfix(key: &str) -> String {
-    config::DefaultHelpPostfix(&DefaultKVS, key)
+pub fn default_help_postfix(key: &str) -> String {
+    config::default_help_postfix(&DEFAULT_KVS, key)
 }
 
 // Help holds configuration keys and their default values for the ILM
 // subsystem
-pub static Help: LazyLock<HelpKVS> = LazyLock::new(|| {
+pub static HELP: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HelpKV {
-            Key: transitionWorkers.to_string(),
-            Type: "number".to_string(),
-            Description: format!("{}{}", "set the number of transition workers", defaultHelpPostfix(transitionWorkers)),
-            Optional: true,
+            key: TRANSITION_WORKERS.to_string(),
+            type_: "number".to_string(),
+            description: format!("{}{}", "set the number of transition workers", default_help_postfix(TRANSITION_WORKERS)),
+            optional: true,
             ..Default::default()
         },
         HelpKV {
-            Key: expirationWorkers.to_string(),
-            Type: "number".to_string(),
-            Description: format!("{}{}", "set the number of expiration workers", defaultHelpPostfix(expirationWorkers)),
-            Optional: true,
+            key: EXPIRATION_WORKERS.to_string(),
+            type_: "number".to_string(),
+            description: format!("{}{}", "set the number of expiration workers", default_help_postfix(EXPIRATION_WORKERS)),
+            optional: true,
             ..Default::default()
         },
     ])

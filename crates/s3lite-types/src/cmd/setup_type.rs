@@ -3,10 +3,10 @@
 use super::*;
 
 // The server modes (moved from `cmd::globals`, which re-exports them): the text a `SetupType` prints as.
-pub const globalSrvModeFS: &str = "mode-server-fs";
-pub const globalSrvModeErasureSD: &str = "mode-server-xl-single";
-pub const globalSrvModeErasure: &str = "mode-server-xl";
-pub const globalSrvModeDistErasure: &str = "mode-server-distributed-xl";
+pub const GLOBAL_SRV_MODE_FS: &str = "mode-server-fs";
+pub const GLOBAL_SRV_MODE_ERASURE_SD: &str = "mode-server-xl-single";
+pub const GLOBAL_SRV_MODE_ERASURE: &str = "mode-server-xl";
+pub const GLOBAL_SRV_MODE_DIST_ERASURE: &str = "mode-server-distributed-xl";
 
 // Copyright (c) 2015-2021 MinIO, Inc.
 //
@@ -48,12 +48,12 @@ pub enum SetupType {
 pub use SetupType::*;
 
 impl SetupType {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         match self {
-            SetupType::FSSetupType => return globalSrvModeFS.to_string(),
-            SetupType::ErasureSDSetupType => return globalSrvModeErasureSD.to_string(),
-            SetupType::ErasureSetupType => return globalSrvModeErasure.to_string(),
-            SetupType::DistErasureSetupType => return globalSrvModeDistErasure.to_string(),
+            SetupType::FSSetupType => return GLOBAL_SRV_MODE_FS.to_string(),
+            SetupType::ErasureSDSetupType => return GLOBAL_SRV_MODE_ERASURE_SD.to_string(),
+            SetupType::ErasureSetupType => return GLOBAL_SRV_MODE_ERASURE.to_string(),
+            SetupType::DistErasureSetupType => return GLOBAL_SRV_MODE_DIST_ERASURE.to_string(),
             _ => {}
         }
 
@@ -63,6 +63,6 @@ impl SetupType {
 
 impl std::fmt::Display for SetupType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }

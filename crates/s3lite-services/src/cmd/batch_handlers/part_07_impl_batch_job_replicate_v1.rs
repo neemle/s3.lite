@@ -13,78 +13,78 @@ use super::*;
 
 impl BatchJobReplicateV1 {
     // Start start the batch replication job, resumes if there was a pending job via "job.ID"
-    pub async fn Start(&self, ctx: &Ctx, apiArc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
-        let api: &dyn ObjectLayer = &*apiArc;
+    pub async fn start(&self, ctx: &Ctx, api_arc: Arc<dyn ObjectLayer>, job: BatchJobRequest, app: &'static AppState) -> Result<()> {
+        let api: &dyn ObjectLayer = &*api_arc;
         let r = Arc::new(self.clone());
-        let mut riBox = Box::new(batchJobInfo {
-            JobID: job.ID.clone(),
-            JobType: job.Type().to_string(),
-            StartTime: job.Started,
+        let mut ri_box = Box::new(BatchJobInfo {
+            job_id: job.id.clone(),
+            job_type: job.type_().to_string(),
+            start_time: job.started,
             ..Default::default()
         });
-        let ri = batchJobInfoRef(&mut *riBox as *mut batchJobInfo);
-        if let Err(err) = ri.get().loadOrInit(ctx, api, &job).await {
-            return Err(batchUnavailable("loading job progress", Some(err)).unwrap());
+        let ri = BatchJobInfoRef(&mut *ri_box as *mut BatchJobInfo);
+        if let Err(err) = ri.get().load_or_init(ctx, api, &job).await {
+            return Err(batch_unavailable("loading job progress", Some(err)).unwrap());
         }
-        if ri.get().Complete {
+        if ri.get().complete {
             return Ok(());
         }
-        let (done, err) = ri.get().startAuthorized(app, ctx, api, &job).await;
+        let (done, err) = ri.get().start_authorized(app, ctx, api, &job).await;
         if let Some(err) = err {
             return Err(err);
         }
         if done {
             return Ok(());
         }
-        ri.get().resetReplicationAttempt();
-        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
+        ri.get().reset_replication_attempt();
+        app.batch.batch_jobs_metrics.save(&job.id, ri.get());
 
-        let mut retryAttempts = job.Replicate.as_ref().unwrap().Flags.Retry.Attempts;
-        if retryAttempts <= 0 {
-            retryAttempts = batchReplJobDefaultRetries;
+        let mut retry_attempts = job.replicate.as_ref().unwrap().flags.retry.attempts;
+        if retry_attempts <= 0 {
+            retry_attempts = BATCH_REPL_JOB_DEFAULT_RETRIES;
         }
-        let mut delay = job.Replicate.as_ref().unwrap().Flags.Retry.Delay;
+        let mut delay = job.replicate.as_ref().unwrap().flags.retry.delay;
         if delay <= 0 {
-            delay = batchReplJobDefaultRetryDelay;
+            delay = BATCH_REPL_JOB_DEFAULT_RETRY_DELAY;
         }
 
-        let selectObj: Arc<dyn Fn(FileInfo) -> bool + Send + Sync> = {
+        let select_obj: Arc<dyn Fn(FileInfo) -> bool + Send + Sync> = {
             let r = r.clone();
             Arc::new(move |info: FileInfo| -> bool {
-                if r.Flags.Filter.OlderThan.D() > Duration::from_secs(0) && batchTimeSince(info.ModTime) < r.Flags.Filter.OlderThan.D() {
+                if r.flags.filter.older_than.d() > Duration::from_secs(0) && batch_time_since(info.mod_time) < r.flags.filter.older_than.d() {
                     // skip all objects that are newer than specified older duration
                     return false;
                 }
 
-                if r.Flags.Filter.NewerThan.D() > Duration::from_secs(0) && batchTimeSince(info.ModTime) >= r.Flags.Filter.NewerThan.D() {
+                if r.flags.filter.newer_than.d() > Duration::from_secs(0) && batch_time_since(info.mod_time) >= r.flags.filter.newer_than.d() {
                     // skip all objects that are older than specified newer duration
                     return false;
                 }
 
-                if !batchTimeIsZero(&r.Flags.Filter.CreatedAfter) && r.Flags.Filter.CreatedAfter > info.ModTime {
+                if !batch_time_is_zero(&r.flags.filter.created_after) && r.flags.filter.created_after > info.mod_time {
                     // skip all objects that are created before the specified time.
                     return false;
                 }
 
-                if !batchTimeIsZero(&r.Flags.Filter.CreatedBefore) && r.Flags.Filter.CreatedBefore < info.ModTime {
+                if !batch_time_is_zero(&r.flags.filter.created_before) && r.flags.filter.created_before < info.mod_time {
                     // skip all objects that are created after the specified time.
                     return false;
                 }
 
-                if !r.Flags.Filter.Tags.is_empty() {
+                if !r.flags.filter.tags.is_empty() {
                     // Only parse object tags if tags filter is specified.
-                    let mut tagMap: HashMap<String, String> = HashMap::new();
-                    let tagStr = info.Metadata.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
-                    if !tagStr.is_empty() {
-                        let Ok(t) = tags::ParseObjectTags(&tagStr) else {
+                    let mut tag_map: HashMap<String, String> = HashMap::new();
+                    let tag_str = info.metadata.get(xhttp::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default();
+                    if !tag_str.is_empty() {
+                        let Ok(t) = tags::parse_object_tags(&tag_str) else {
                             return false;
                         };
-                        tagMap = t.ToMap();
+                        tag_map = t.to_map();
                     }
 
-                    for kv in r.Flags.Filter.Tags.iter() {
-                        for (t, v) in tagMap.iter() {
-                            if kv.Match(&BatchJobKV { Key: t.clone(), Value: v.clone(), ..Default::default() }) {
+                    for kv in r.flags.filter.tags.iter() {
+                        for (t, v) in tag_map.iter() {
+                            if kv.match_(&BatchJobKV { key: t.clone(), value: v.clone(), ..Default::default() }) {
                                 return true;
                             }
                         }
@@ -94,14 +94,14 @@ impl BatchJobReplicateV1 {
                     return false;
                 }
 
-                if !r.Flags.Filter.Metadata.is_empty() {
-                    for kv in r.Flags.Filter.Metadata.iter() {
-                        for (k, v) in info.Metadata.iter() {
-                            if !stringsHasPrefixFold(k, "x-amz-meta-") && !isStandardHeader(k) {
+                if !r.flags.filter.metadata.is_empty() {
+                    for kv in r.flags.filter.metadata.iter() {
+                        for (k, v) in info.metadata.iter() {
+                            if !strings_has_prefix_fold(k, "x-amz-meta-") && !is_standard_header(k) {
                                 continue;
                             }
                             // We only need to match x-amz-meta or standardHeaders
-                            if kv.Match(&BatchJobKV { Key: k.clone(), Value: v.clone(), ..Default::default() }) {
+                            if kv.match_(&BatchJobKV { key: k.clone(), value: v.clone(), ..Default::default() }) {
                                 return true;
                             }
                         }
@@ -112,198 +112,198 @@ impl BatchJobReplicateV1 {
                 }
 
                 // if one of source or target is non s3.lite, just replicate the top most version like a mirroring client
-                let isSourceOrTargetS3 = r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3;
-                !isSourceOrTargetS3 || info.IsLatest
+                let is_source_or_target_s3 = r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3;
+                !is_source_or_target_s3 || info.is_latest
             })
         };
 
-        let u = url::Parse(&r.Target.Endpoint)?;
+        let u = url::parse_text(&r.target.endpoint)?;
 
-        let cred = r.Target.Creds.clone();
+        let cred = r.target.creds.clone();
 
-        let c = Arc::new(s3c::NewCore(
-            &u.Host,
+        let c = Arc::new(s3c::new_core(
+            &u.host,
             &s3c::Options {
-                Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
-                Secure: u.Scheme == "https",
-                Transport: app.repl.instance_transport(),
-                BucketLookup: lookupStyle(&r.Target.Path),
-                MaxRetries: s3c::NoRetries,
+                creds: credentials::new_static_v4(&cred.access_key, &cred.secret_key, &cred.session_token),
+                secure: u.scheme == "https",
+                transport: app.repl.instance_transport(),
+                bucket_lookup: lookup_style(&r.target.path),
+                max_retries: s3c::NO_RETRIES,
                 ..Default::default()
             },
         )?);
 
-        c.SetAppInfo(&format!("s3lite-{batchJobPrefix}"), &format!("{} {}", r.APIVersion, job.ID));
+        c.set_app_info(&format!("s3lite-{BATCH_JOB_PREFIX}"), &format!("{} {}", r.api_version, job.id));
 
         let job = Arc::new(job);
         let mut retry = false;
-        for attempts in 1..=retryAttempts {
-            let (walkTx, mut walkRx) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
+        for attempts in 1..=retry_attempts {
+            let (walk_tx, mut walk_rx) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
             let ctx = ctx.child();
-            let cancelCause = ctx.clone();
+            let cancel_cause = ctx.clone();
             let stop = {
-                let cancelCause = cancelCause.clone();
+                let cancel_cause = cancel_cause.clone();
                 Arc::new(move |err: Error| {
-                    if isBatchJobAuthzError(&err) {
+                    if is_batch_job_authz_error(&err) {
                         ri.get().refuse(&err);
                     }
-                    cancelCause.cancel_with_cause(Some(err));
+                    cancel_cause.cancel_with_cause(Some(err));
                 })
             };
 
-            let workerSize: i64 = env::Get("_S3LITE_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
+            let worker_size: i64 = env::get_value("_S3LITE_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
 
             // invalid worker size.
-            let wk = Arc::new(workers::New(workerSize)?);
+            let wk = Arc::new(workers::new(worker_size)?);
 
-            let mut walkQuorum = env::Get("_S3LITE_BATCH_REPLICATION_WALK_QUORUM", "strict");
-            if walkQuorum.is_empty() {
-                walkQuorum = "strict".to_string();
+            let mut walk_quorum = env::get_value("_S3LITE_BATCH_REPLICATION_WALK_QUORUM", "strict");
+            if walk_quorum.is_empty() {
+                walk_quorum = "strict".to_string();
             }
             // one of source/target is s3, skip delete marker and all versions under the same object name.
-            let s3Type = r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3;
+            let s3_type = r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3;
 
             {
                 let r = r.clone();
                 let ctx = ctx.clone();
-                let api = apiArc.clone();
-                let cancelCause = cancelCause.clone();
-                let selectObj = selectObj.clone();
-                let walkQuorum = walkQuorum.clone();
+                let api = api_arc.clone();
+                let cancel_cause = cancel_cause.clone();
+                let select_obj = select_obj.clone();
+                let walk_quorum = walk_quorum.clone();
                 tokio::spawn(async move {
-                    let mut prefixes = r.Source.Prefix.F();
+                    let mut prefixes = r.source.prefix.f();
                     if prefixes.is_empty() {
                         prefixes = vec![String::new()];
                     }
                     for prefix in prefixes {
-                        let (prefixWalkTx, mut prefixWalkCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
+                        let (prefix_walk_tx, mut prefix_walk_ch) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
                         if let Err(err) = api
-                            .Walk(&ctx, BucketPrefix::new(&r.Source.Bucket, &prefix), prefixWalkTx, WalkOptions { Filter: Some(selectObj.clone()), AskDisks: walkQuorum.clone(), ..Default::default() })
+                            .walk(&ctx, BucketPrefix::new(&r.source.bucket, &prefix), prefix_walk_tx, WalkOptions { filter: Some(select_obj.clone()), ask_disks: walk_quorum.clone(), ..Default::default() })
                             .await
                         {
-                            cancelCause.cancel_with_cause(batchListingError(err));
-                            drop(walkTx); // xioutil.SafeClose(walkCh)
+                            cancel_cause.cancel_with_cause(batch_listing_error(err));
+                            drop(walk_tx); // xioutil.SafeClose(walkCh)
                             return;
                         }
-                        while let Some(obj) = prefixWalkCh.recv().await {
-                            let _ = walkTx.send(obj).await;
+                        while let Some(obj) = prefix_walk_ch.recv().await {
+                            let _ = walk_tx.send(obj).await;
                         }
                     }
-                    drop(walkTx); // xioutil.SafeClose(walkCh)
+                    drop(walk_tx); // xioutil.SafeClose(walkCh)
                 });
             }
 
-            let mut prevObj = String::new();
+            let mut prev_obj = String::new();
 
-            let mut skipReplicate = false;
-            while let Some(res) = walkRx.recv().await {
+            let mut skip_replicate = false;
+            while let Some(res) = walk_rx.recv().await {
                 if ctx.cause_err().is_some() {
                     // Refused or canceled: schedule nothing more.
                     continue;
                 }
-                if let Some(err) = res.Err {
-                    batchLogOnceIf(&ctx, Some(&err), &format!("{}res.Err", job.ID), &[]);
-                    cancelCause.cancel_with_cause(batchListingError(err));
+                if let Some(err) = res.err {
+                    batch_log_once_if(&ctx, Some(&err), &format!("{}res.Err", job.id), &[]);
+                    cancel_cause.cancel_with_cause(batch_listing_error(err));
                     continue;
                 }
-                let result = res.Item;
-                if result.Name != prevObj {
-                    prevObj = result.Name.clone();
-                    skipReplicate = result.DeleteMarker && s3Type;
+                let result = res.item;
+                if result.name != prev_obj {
+                    prev_obj = result.name.clone();
+                    skip_replicate = result.delete_marker && s3_type;
                 }
-                if skipReplicate {
+                if skip_replicate {
                     continue;
                 }
-                wk.Take().await;
+                wk.take().await;
                 let wk = wk.clone();
                 let r = r.clone();
                 let ctx = ctx.clone();
-                let api = apiArc.clone();
+                let api = api_arc.clone();
                 let c = c.clone();
                 let job = job.clone();
                 let stop = stop.clone();
                 tokio::spawn(async move {
                     // defer wk.Give() -- called at each exit below
 
-                    let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricReplication, &job.ID, attempts);
+                    let stop_fn = app.batch.batch_jobs_metrics.trace(app, BATCH_JOB_METRIC_REPLICATION, &job.id, attempts);
                     let mut success = true;
-                    match r.ReplicateToTarget(&ctx, &*api, &c, result.clone(), retry, BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await {
+                    match r.replicate_to_target(&ctx, &*api, &c, result.clone(), retry, BatchActor { app, sub: job.submitter.as_ref().unwrap() }).await {
                         Err(err) => {
-                            if isBatchJobStopped(&err) {
+                            if is_batch_job_stopped(&err) {
                                 stop(err);
-                                wk.Give();
+                                wk.give();
                                 return;
                             }
                             if ctx.err().is_some() {
-                                wk.Give();
+                                wk.give();
                                 return;
                             }
-                            if s3c::ToErrorResponse(&err).Code == "PreconditionFailed" {
+                            if s3c::to_error_response(&err).code == "PreconditionFailed" {
                                 // pre-condition failed means we already have the object copied over.
-                                wk.Give();
+                                wk.give();
                                 return;
                             }
                             // object must be deleted concurrently, allow these failures but do not count them
-                            if isErrVersionNotFound(&err) || isErrObjectNotFound(&err) {
-                                wk.Give();
+                            if is_err_version_not_found(&err) || is_err_object_not_found(&err) {
+                                wk.give();
                                 return;
                             }
-                            stopFn(&result, Some(&err));
-                            batchLogOnceIf(&ctx, Some(&err), &format!("{}ReplicateToTarget", job.ID), &[]);
+                            stop_fn(&result, Some(&err));
+                            batch_log_once_if(&ctx, Some(&err), &format!("{}ReplicateToTarget", job.id), &[]);
                             success = false;
                         }
                         Ok(()) => {
-                            stopFn(&result, None);
+                            stop_fn(&result, None);
                         }
                     }
-                    ri.get().trackCurrentBucketObject(&r.Source.Bucket, &result, success);
-                    app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
+                    ri.get().track_current_bucket_object(&r.source.bucket, &result, success);
+                    app.batch.batch_jobs_metrics.save(&job.id, ri.get());
                     // persist in-memory state to disk after every 10secs.
-                    let e = ri.get().updateAfter(&ctx, &*api, Duration::from_secs(10), &job).await.err();
-                    batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter2", job.ID), &[]);
+                    let e = ri.get().update_after(&ctx, &*api, Duration::from_secs(10), &job).await.err();
+                    batch_log_once_if(&ctx, e.as_ref(), &format!("{}updateAfter2", job.id), &[]);
 
-                    let wait = app.batch.batch_config.read().ReplicationWait();
+                    let wait = app.batch.batch_config.read().replication_wait();
                     if wait > Duration::from_secs(0) {
                         tokio::time::sleep(wait).await;
                     }
-                    wk.Give();
+                    wk.give();
                 });
             }
-            wk.Wait().await;
+            wk.wait().await;
             if ri.get().refused() {
-                cancelCause.cancel_with_cause(None);
-                app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
-                let e = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await.err();
-                batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);
-                if let Err(err) = r.Notify(&app.repl, &GlobalContext, ri.get()).await {
-                    batchLogOnceIf(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.ID), &[]);
+                cancel_cause.cancel_with_cause(None);
+                app.batch.batch_jobs_metrics.save(&job.id, ri.get());
+                let e = ri.get().update_after(&GLOBAL_CONTEXT, api, Duration::from_secs(0), &job).await.err();
+                batch_log_once_if(&ctx, e.as_ref(), &format!("{}updateAfter3", job.id), &[]);
+                if let Err(err) = r.notify(&app.repl, &GLOBAL_CONTEXT, ri.get()).await {
+                    batch_log_once_if(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.id), &[]);
                 }
                 return Ok(());
             }
             if let Some(cause) = ctx.cause_err() {
-                cancelCause.cancel_with_cause(None);
-                if isBatchJobUnavailable(&cause) {
-                    ri.get().resetReplicationAttempt();
-                    return ri.get().savePaused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
+                cancel_cause.cancel_with_cause(None);
+                if is_batch_job_unavailable(&cause) {
+                    ri.get().reset_replication_attempt();
+                    return ri.get().save_paused(app, BatchRun { ctx: &ctx, api: api, job: &job }, cause).await;
                 }
                 return Err(cause);
             }
-            ri.get().RetryAttempts = attempts;
-            ri.get().Complete = ri.get().ObjectsFailed == 0 && ri.get().DeleteMarkersFailed == 0;
-            ri.get().Failed = !ri.get().Complete;
+            ri.get().retry_attempts = attempts;
+            ri.get().complete = ri.get().objects_failed == 0 && ri.get().delete_markers_failed == 0;
+            ri.get().failed = !ri.get().complete;
 
-            app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
+            app.batch.batch_jobs_metrics.save(&job.id, ri.get());
             // persist in-memory state to disk.
-            let e = ri.get().updateAfter(&ctx, api, Duration::from_secs(0), &job).await.err();
-            batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);
+            let e = ri.get().update_after(&ctx, api, Duration::from_secs(0), &job).await.err();
+            batch_log_once_if(&ctx, e.as_ref(), &format!("{}updateAfter3", job.id), &[]);
 
-            if let Err(err) = r.Notify(&app.repl, &ctx, ri.get()).await {
-                batchLogOnceIf(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.ID), &[]);
+            if let Err(err) = r.notify(&app.repl, &ctx, ri.get()).await {
+                batch_log_once_if(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.id), &[]);
             }
 
-            cancelCause.cancel_with_cause(None);
-            if ri.get().Failed {
-                ri.get().resetReplicationAttempt();
+            cancel_cause.cancel_with_cause(None);
+            if ri.get().failed {
+                ri.get().reset_replication_attempt();
                 retry = true; // indicate we are retrying..
                 let d = delay as f64;
                 let jitter = rand::random::<f64>();

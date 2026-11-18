@@ -10,55 +10,55 @@ use crate::internal::config;
 #[serde(default)]
 pub struct LegacyConfig {
     #[serde(rename = "enabled")]
-    pub Enabled: bool,
+    pub enabled: bool,
 
     // E.g. "ldap.s3.lite.io:636"
     #[serde(rename = "serverAddr")]
-    pub ServerAddr: String,
+    pub server_addr: String,
 
     // User DN search parameters
     #[serde(rename = "userDNSearchBaseDN")]
-    pub UserDNSearchBaseDistName: String,
+    pub user_dn_search_base_dist_name: String,
     #[serde(skip)]
-    pub UserDNSearchBaseDistNames: Vec<String>, // Generated field
+    pub user_dn_search_base_dist_names: Vec<String>, // Generated field
     #[serde(rename = "userDNSearchFilter")]
-    pub UserDNSearchFilter: String,
+    pub user_dn_search_filter: String,
 
     // Group search parameters
     #[serde(rename = "groupSearchBaseDN")]
-    pub GroupSearchBaseDistName: String,
+    pub group_search_base_dist_name: String,
     #[serde(skip)]
-    pub GroupSearchBaseDistNames: Vec<String>, // Generated field
+    pub group_search_base_dist_names: Vec<String>, // Generated field
     #[serde(rename = "groupSearchFilter")]
-    pub GroupSearchFilter: String,
+    pub group_search_filter: String,
 
     // Lookup bind LDAP service account
     #[serde(rename = "lookupBindDN")]
-    pub LookupBindDN: String,
+    pub lookup_bind_dn: String,
     #[serde(rename = "lookupBindPassword")]
-    pub LookupBindPassword: String,
+    pub lookup_bind_password: String,
 }
 
 /// SetIdentityLDAP - One time migration code needed, for migrating from older config to new for LDAPConfig.
-pub fn SetIdentityLDAP(s: &mut config::Config, ldapArgs: LegacyConfig) {
-    if !ldapArgs.Enabled {
+pub fn set_identity_ldap(s: &mut config::Config, ldap_args: LegacyConfig) {
+    if !ldap_args.enabled {
         // ldap not enabled no need to preserve it in new settings.
         return;
     }
-    s.get_mut(config::IdentityLDAPSubSys).unwrap().insert(config::Default.to_string(), config::KVS(vec![
+    s.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().insert(config::DEFAULT.to_string(), config::KVS(vec![
         config::KV {
-            Key: ServerAddr.to_string(),
-            Value: ldapArgs.ServerAddr,
+            key: SERVER_ADDR.to_string(),
+            value: ldap_args.server_addr,
             ..Default::default()
         },
         config::KV {
-            Key: GroupSearchFilter.to_string(),
-            Value: ldapArgs.GroupSearchFilter,
+            key: GROUP_SEARCH_FILTER.to_string(),
+            value: ldap_args.group_search_filter,
             ..Default::default()
         },
         config::KV {
-            Key: GroupSearchBaseDN.to_string(),
-            Value: ldapArgs.GroupSearchBaseDistName,
+            key: GROUP_SEARCH_BASE_DN.to_string(),
+            value: ldap_args.group_search_base_dist_name,
             ..Default::default()
         },
     ]));

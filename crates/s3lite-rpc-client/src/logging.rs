@@ -4,19 +4,19 @@ use crate::internal::grid;
 use crate::internal::logger;
 use s3lite_ctx::Ctx;
 
-fn isErrDisconnected(err: Option<&anyhow::Error>) -> bool {
-    err.is_some_and(|err| logger::errors_Is(err, &grid::errDisconnected()))
+fn is_err_disconnected(err: Option<&anyhow::Error>) -> bool {
+    err.is_some_and(|err| logger::error_matches(err, &grid::err_disconnected()))
 }
 
 /// `bugLogIf`: an internal inconsistency (for example a peer without a grid host).
-pub fn bugLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, logger::Subsys::INTERNAL, err, errKind);
+pub fn bug_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, logger::Subsys::INTERNAL, err, err_kind);
 }
 
 /// `peersLogIf`: logged unless the error is just a disconnected peer.
-pub fn peersLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
+pub fn peers_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
-    if !isErrDisconnected(err) {
-        logger::LogIf(ctx, "peers", err, errKind);
+    if !is_err_disconnected(err) {
+        logger::log_if(ctx, "peers", err, err_kind);
     }
 }

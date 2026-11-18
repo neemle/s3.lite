@@ -7,7 +7,7 @@ pub use config::*;
 /// stays nameable as `kms::conn::conn`.
 pub mod conn;
 pub use conn::*;
-pub use conn::conn as Kms;
+pub use conn::Conn as Kms;
 mod context;
 pub use context::*;
 mod errors;

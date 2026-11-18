@@ -6,43 +6,43 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub(crate) const memTotal: &str = "total";
-pub(crate) const memUsed: &str = "used";
-pub(crate) const memFree: &str = "free";
-pub(crate) const memBuffers: &str = "buffers";
-pub(crate) const memCache: &str = "cache";
-pub(crate) const memUsedPerc: &str = "used_perc";
-pub(crate) const memShared: &str = "shared";
-pub(crate) const memAvailable: &str = "available";
+pub(crate) const MEM_TOTAL: &str = "total";
+pub(crate) const MEM_USED: &str = "used";
+pub(crate) const MEM_FREE: &str = "free";
+pub(crate) const MEM_BUFFERS: &str = "buffers";
+pub(crate) const MEM_CACHE: &str = "cache";
+pub(crate) const MEM_USED_PERC: &str = "used_perc";
+pub(crate) const MEM_SHARED: &str = "shared";
+pub(crate) const MEM_AVAILABLE: &str = "available";
 
-pub(crate) static memTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(memTotal, "Total memory on the node", &[]));
-pub(crate) static memUsedMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(memUsed, "Used memory on the node", &[]));
-pub(crate) static memUsedPercMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(memUsedPerc, "Used memory percentage on the node", &[]));
-pub(crate) static memFreeMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(memFree, "Free memory on the node", &[]));
-pub(crate) static memBuffersMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(memBuffers, "Buffers memory on the node", &[]));
-pub(crate) static memCacheMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(memCache, "Cache memory on the node", &[]));
-pub(crate) static memSharedMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(memShared, "Shared memory on the node", &[]));
-pub(crate) static memAvailableMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(memAvailable, "Available memory on the node", &[]));
+pub(crate) static MEM_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_TOTAL, "Total memory on the node", &[]));
+pub(crate) static MEM_USED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_USED, "Used memory on the node", &[]));
+pub(crate) static MEM_USED_PERC_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_USED_PERC, "Used memory percentage on the node", &[]));
+pub(crate) static MEM_FREE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_FREE, "Free memory on the node", &[]));
+pub(crate) static MEM_BUFFERS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_BUFFERS, "Buffers memory on the node", &[]));
+pub(crate) static MEM_CACHE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_CACHE, "Cache memory on the node", &[]));
+pub(crate) static MEM_SHARED_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_SHARED, "Shared memory on the node", &[]));
+pub(crate) static MEM_AVAILABLE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(MEM_AVAILABLE, "Available memory on the node", &[]));
 
 /// loadMemoryMetrics - `MetricsLoaderFn` for node memory metrics.
-pub(crate) fn loadMemoryMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    let memMetrics = match c.memoryMetrics.Get() {
+pub(crate) fn load_memory_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
+    let mem_metrics = match c.memory_metrics.get_value() {
         Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
+            metrics_log_if(ctx, Some(&err), &[]);
             return Err(err);
         }
         Ok(v) => v,
     };
 
-    m.Set(memTotal, memMetrics.Total as f64, &[]);
-    m.Set(memUsed, memMetrics.Used as f64, &[]);
-    let usedPerc = memMetrics.Used as f64 * 100.0 / memMetrics.Total as f64;
-    m.Set(memUsedPerc, usedPerc, &[]);
-    m.Set(memFree, memMetrics.Free as f64, &[]);
-    m.Set(memBuffers, memMetrics.Buffers as f64, &[]);
-    m.Set(memCache, memMetrics.Cache as f64, &[]);
-    m.Set(memShared, memMetrics.Shared as f64, &[]);
-    m.Set(memAvailable, memMetrics.Available as f64, &[]);
+    m.set(MEM_TOTAL, mem_metrics.total as f64, &[]);
+    m.set(MEM_USED, mem_metrics.used as f64, &[]);
+    let used_perc = mem_metrics.used as f64 * 100.0 / mem_metrics.total as f64;
+    m.set(MEM_USED_PERC, used_perc, &[]);
+    m.set(MEM_FREE, mem_metrics.free as f64, &[]);
+    m.set(MEM_BUFFERS, mem_metrics.buffers as f64, &[]);
+    m.set(MEM_CACHE, mem_metrics.cache as f64, &[]);
+    m.set(MEM_SHARED, mem_metrics.shared as f64, &[]);
+    m.set(MEM_AVAILABLE, mem_metrics.available as f64, &[]);
 
     Ok(())
 }

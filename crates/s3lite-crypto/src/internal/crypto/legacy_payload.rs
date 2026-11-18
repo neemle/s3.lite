@@ -6,33 +6,33 @@ use hmac::KeyInit as _;
 use anyhow::{anyhow, Error, Result};
 use std::io::Read;
 
-const aesGcm: u8 = 0x00; // argon2idAESGCM
-const c20p1305: u8 = 0x01; // argon2idChaCHa20Poly1305
-const pbkdf2AESGCM: u8 = 0x02; // FIPS: pbkdf2 (HMAC-SHA256, 8192 rounds) + AES-256-GCM
-const pbkdf2Cost: u32 = 8192;
+const AES_GCM: u8 = 0x00; // argon2idAESGCM
+const C20P1305: u8 = 0x01; // argon2idChaCHa20Poly1305
+const PBKDF2_AESGCM: u8 = 0x02; // FIPS: pbkdf2 (HMAC-SHA256, 8192 rounds) + AES-256-GCM
+const PBKDF2_COST: u32 = 8192;
 
 
 /// dareStream is the single seam to the sio DARE implementation: the stream (AEAD) for an algorithm ID.
-fn dareStream(id: u8, key: &[u8]) -> Result<s3lite_sio::Stream> {
+fn dare_stream(id: u8, key: &[u8]) -> Result<s3lite_sio::Stream> {
     match id {
-        aesGcm | pbkdf2AESGCM => s3lite_sio::AES_256_GCM.Stream(key),
-        c20p1305 => s3lite_sio::ChaCha20Poly1305.Stream(key),
+        AES_GCM | PBKDF2_AESGCM => s3lite_sio::AES_256_GCM.stream(key),
+        C20P1305 => s3lite_sio::CHA_CHA20_POLY1305.stream(key),
         _ => Err(anyhow!("payload: invalid encryption algorithm ID")),
     }
 }
 
 /// IsEncrypted reports whether data is encrypted (madmin-go encrypt.go): more than 32 bytes and a known
 /// AEAD id right behind the 32 byte salt.
-pub fn IsEncrypted(data: &[u8]) -> bool {
+pub fn is_encrypted(data: &[u8]) -> bool {
     if data.len() <= 32 {
         return false;
     }
     let b = data[32];
-    b == pbkdf2AESGCM || b == aesGcm || b == c20p1305
+    b == PBKDF2_AESGCM || b == AES_GCM || b == C20P1305
 }
 
 /// pbkdf2.Key(password, salt, 8192, 32, sha256.New)
-fn pbkdf2IDKey(password: &[u8], salt: &[u8]) -> [u8; 32] {
+fn pbkdf2_id_key(password: &[u8], salt: &[u8]) -> [u8; 32] {
     use hmac::{Hmac, Mac};
     type HmacSha256 = Hmac<sha2::Sha256>;
     // one output block (32 bytes == hash size): U1 = PRF(P, S || INT(1)), Ui = PRF(P, Ui-1), T = U1 ^ ... ^ Uc
@@ -44,7 +44,7 @@ fn pbkdf2IDKey(password: &[u8], salt: &[u8]) -> [u8; 32] {
         m.finalize().into_bytes()
     };
     let mut t = u;
-    for _ in 1..pbkdf2Cost {
+    for _ in 1..PBKDF2_COST {
         let mut m = prf.clone();
         m.update(&u);
         u = m.finalize().into_bytes();
@@ -58,67 +58,67 @@ fn pbkdf2IDKey(password: &[u8], salt: &[u8]) -> [u8; 32] {
 }
 
 /// argonErr reports a failure of the key derivation (invalid parameters, salt too short).
-fn argonErr(e: argon2::Error) -> Error {
+fn argon_err(e: argon2::Error) -> Error {
     anyhow!("payload: argon2: {e}")
 }
 
 /// Derives a 32 byte key from the password and salt: argon2.IDKey(password, salt, 1, 64*1024, 4, 32).
-fn argon2IDKey(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
+fn argon2_id_key(password: &[u8], salt: &[u8]) -> Result<[u8; 32]> {
     // argon2.IDKey(password, salt, time=1, memory=64*1024 KiB, threads=4, keyLen=32)
-    let params = argon2::Params::new(64 * 1024, 1, 4, Some(32)).map_err(argonErr)?;
+    let params = argon2::Params::new(64 * 1024, 1, 4, Some(32)).map_err(argon_err)?;
     let a2 = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
     let mut key = [0u8; 32];
-    a2.hash_password_into(password, salt, &mut key).map_err(argonErr)?;
+    a2.hash_password_into(password, salt, &mut key).map_err(argon_err)?;
     Ok(key)
 }
 
 /// ErrMaliciousData indicates that the stream cannot be decrypted by provided credentials.
-pub(crate) fn ErrMaliciousData() -> Error {
+pub(crate) fn err_malicious_data() -> Error {
     anyhow!("sio: data is not authentic")
 }
 
 /// ErrUnexpectedHeader indicates that the data stream returned unexpected header
-pub(crate) fn ErrUnexpectedHeader() -> Error {
+pub(crate) fn err_unexpected_header() -> Error {
     anyhow!("payload: data stream contains unexpected header")
 }
 
-fn parseStreamLabel(r: &mut impl Read) -> Result<([u8; 32], u8, Vec<u8>)> {
+fn parse_stream_label(r: &mut impl Read) -> Result<([u8; 32], u8, Vec<u8>)> {
     let mut salt = [0u8; 32];
     let mut id = [0u8; 1];
-    r.read_exact(&mut salt).map_err(|_| ErrUnexpectedHeader())?;
-    r.read_exact(&mut id).map_err(|_| ErrUnexpectedHeader())?;
+    r.read_exact(&mut salt).map_err(|_| err_unexpected_header())?;
+    r.read_exact(&mut id).map_err(|_| err_unexpected_header())?;
     let mut nonce = vec![0u8; 8];
-    r.read_exact(&mut nonce).map_err(|_| ErrUnexpectedHeader())?;
+    r.read_exact(&mut nonce).map_err(|_| err_unexpected_header())?;
     Ok((salt, id[0], nonce))
 }
 
 /// DecryptData decrypts the data with the key derived from the salt (part of data) and the password.
-pub fn DecryptData(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
+pub fn decrypt_data(password: &str, mut data: impl Read) -> Result<Vec<u8>> {
     // Parse the stream label
-    let (salt, id, nonce) = parseStreamLabel(&mut data)?;
+    let (salt, id, nonce) = parse_stream_label(&mut data)?;
 
-    if id != aesGcm && id != c20p1305 && id != pbkdf2AESGCM {
+    if id != AES_GCM && id != C20P1305 && id != PBKDF2_AESGCM {
         return Err(anyhow!("payload: invalid encryption algorithm ID"));
     }
 
     // Derive the encryption key
-    let key = if id == pbkdf2AESGCM { pbkdf2IDKey(password.as_bytes(), &salt) } else { argon2IDKey(password.as_bytes(), &salt)? };
+    let key = if id == PBKDF2_AESGCM { pbkdf2_id_key(password.as_bytes(), &salt) } else { argon2_id_key(password.as_bytes(), &salt)? };
 
     // Initialize the decryption stream
-    let stream = dareStream(id, &key)?;
+    let stream = dare_stream(id, &key)?;
 
     // Initialize a decryption reader
-    let mut decReader = stream.DecryptReader(data, &nonce, None);
+    let mut dec_reader = stream.decrypt_reader(data, &nonce, None);
     let mut out = Vec::new();
-    decReader.read_to_end(&mut out).map_err(decryptError)?;
+    dec_reader.read_to_end(&mut out).map_err(decrypt_error)?;
     Ok(out)
 }
 
 /// decryptError maps the failure of the decrypting reader: authenticity failures (`InvalidData`) are malicious data,
 /// IO failures of the wrapped source pass through.
-fn decryptError(e: std::io::Error) -> Error {
+fn decrypt_error(e: std::io::Error) -> Error {
     if e.kind() == std::io::ErrorKind::InvalidData {
-        ErrMaliciousData()
+        err_malicious_data()
     } else {
         anyhow::Error::new(e)
     }

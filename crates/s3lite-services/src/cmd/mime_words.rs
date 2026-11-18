@@ -8,49 +8,49 @@
 pub struct WordEncoder(u8);
 
 /// BEncoding represents Base64 encoding scheme as defined by RFC 2045.
-pub const BEncoding: WordEncoder = WordEncoder(b'b');
+pub const B_ENCODING: WordEncoder = WordEncoder(b'b');
 /// QEncoding represents the Q-encoding scheme as defined by RFC 2047.
-pub const QEncoding: WordEncoder = WordEncoder(b'q');
+pub const Q_ENCODING: WordEncoder = WordEncoder(b'q');
 
-const maxEncodedWordLen: usize = 75;
-const maxContentLen: usize = maxEncodedWordLen - "=?UTF-8?q?".len() - "?=".len();
+const MAX_ENCODED_WORD_LEN: usize = 75;
+const MAX_CONTENT_LEN: usize = MAX_ENCODED_WORD_LEN - "=?UTF-8?q?".len() - "?=".len();
 
 impl WordEncoder {
     /// Encode returns the encoded-word form of s. If s is ASCII without special characters, it is returned unchanged.
     /// The provided charset is the IANA charset name of s. It is case insensitive.
-    pub fn Encode(&self, charset: &str, s: &str) -> String {
-        self.EncodeBytes(charset, s.as_bytes())
+    pub fn encode_value(&self, charset: &str, s: &str) -> String {
+        self.encode_bytes(charset, s.as_bytes())
     }
 
     /// EncodeBytes is Encode for a Go string that may hold bytes that are not UTF-8 (user metadata read from disk or from
     /// the wire): invalid bytes are encoded one by one, like Go's `utf8.DecodeRuneInString` reports them.
-    pub fn EncodeBytes(&self, charset: &str, s: &[u8]) -> String {
-        if !needsEncoding(s) {
+    pub fn encode_bytes(&self, charset: &str, s: &[u8]) -> String {
+        if !needs_encoding(s) {
             return String::from_utf8_lossy(s).into_owned();
         }
-        self.encodeWord(charset, s)
+        self.encode_word(charset, s)
     }
 
     /// EncodeGoStr is Encode for a String that carries the bytes of a Go string: bytes that are not UTF-8 are escaped as
     /// U+FDD0 followed by U+F700+byte (a genuine U+FDD0 is doubled), see msgp::GoStringFromBytes. The words are built over
     /// the original bytes, like Go encodes the raw string.
-    pub(crate) fn EncodeGoStr(&self, charset: &str, s: &str) -> String {
-        self.EncodeBytes(charset, &goStringBytes(s))
+    pub(crate) fn encode_go_str(&self, charset: &str, s: &str) -> String {
+        self.encode_bytes(charset, &go_string_bytes(s))
     }
 
-    fn encodeWord(&self, charset: &str, s: &[u8]) -> String {
+    fn encode_word(&self, charset: &str, s: &[u8]) -> String {
         let mut buf = String::new();
-        self.openWord(&mut buf, charset);
+        self.open_word(&mut buf, charset);
         if self.0 == b'b' {
-            self.bEncode(&mut buf, charset, s);
+            self.b_encode(&mut buf, charset, s);
         } else {
-            self.qEncode(&mut buf, charset, s);
+            self.q_encode(&mut buf, charset, s);
         }
-        self.closeWord(&mut buf);
+        self.close_word(&mut buf);
         buf
     }
 
-    fn openWord(&self, buf: &mut String, charset: &str) {
+    fn open_word(&self, buf: &mut String, charset: &str) {
         buf.push_str("=?");
         buf.push_str(charset);
         buf.push('?');
@@ -58,82 +58,82 @@ impl WordEncoder {
         buf.push('?');
     }
 
-    fn closeWord(&self, buf: &mut String) {
+    fn close_word(&self, buf: &mut String) {
         buf.push_str("?=");
     }
 
     // splitWord closes the current encoded word and opens a new one.
-    fn splitWord(&self, buf: &mut String, charset: &str) {
-        self.closeWord(buf);
+    fn split_word(&self, buf: &mut String, charset: &str) {
+        self.close_word(buf);
         buf.push(' ');
-        self.openWord(buf, charset);
+        self.open_word(buf, charset);
     }
 
     // bEncode encodes s using base64 encoding and writes it to buf (Go mime.WordEncoder.bEncode).
-    fn bEncode(&self, buf: &mut String, charset: &str, s: &[u8]) {
+    fn b_encode(&self, buf: &mut String, charset: &str, s: &[u8]) {
         use base64::Engine;
         let enc = base64::engine::general_purpose::STANDARD;
         // maxBase64Len = base64.StdEncoding.DecodedLen(maxContentLen) (padded: n / 4 * 3)
-        const maxBase64Len: usize = maxContentLen / 4 * 3;
+        const MAX_BASE64_LEN: usize = MAX_CONTENT_LEN / 4 * 3;
         // If the charset is not UTF-8 or if the content is short, do not bother splitting the encoded-word.
-        if !charset.eq_ignore_ascii_case("utf-8") || s.len().div_ceil(3) * 4 <= maxContentLen {
+        if !charset.eq_ignore_ascii_case("utf-8") || s.len().div_ceil(3) * 4 <= MAX_CONTENT_LEN {
             buf.push_str(&enc.encode(s));
             return;
         }
-        let (mut currentLen, mut last) = (0usize, 0usize);
+        let (mut current_len, mut last) = (0usize, 0usize);
         let mut i = 0usize;
         while i < s.len() {
             // Multi-byte characters must not be split across encoded-words.
-            let runeLen = runeLenAt(s, i);
-            if currentLen + runeLen <= maxBase64Len {
-                currentLen += runeLen;
+            let rune_len = rune_len_at(s, i);
+            if current_len + rune_len <= MAX_BASE64_LEN {
+                current_len += rune_len;
             } else {
                 buf.push_str(&enc.encode(&s[last..i]));
-                self.splitWord(buf, charset);
+                self.split_word(buf, charset);
                 last = i;
-                currentLen = runeLen;
+                current_len = rune_len;
             }
-            i += runeLen;
+            i += rune_len;
         }
         buf.push_str(&enc.encode(&s[last..]));
     }
 
     // qEncode encodes s using Q encoding and writes it to buf. It splits the encoded-words when necessary.
-    fn qEncode(&self, buf: &mut String, charset: &str, s: &[u8]) {
+    fn q_encode(&self, buf: &mut String, charset: &str, s: &[u8]) {
         // We only split encoded-words when the charset is UTF-8.
         if !charset.eq_ignore_ascii_case("utf-8") {
             for &b in s {
-                writeQString(buf, b);
+                write_q_string(buf, b);
             }
             return;
         }
-        let mut currentLen = 0usize;
+        let mut current_len = 0usize;
         let mut i = 0usize;
         while i < s.len() {
             let b = s[i];
-            let (runeLen, encLen);
+            let (rune_len, enc_len);
             if (b' '..=b'~').contains(&b) && b != b'=' && b != b'?' && b != b'_' {
-                runeLen = 1;
-                encLen = 1;
+                rune_len = 1;
+                enc_len = 1;
             } else {
-                runeLen = runeLenAt(s, i);
-                encLen = 3 * runeLen;
+                rune_len = rune_len_at(s, i);
+                enc_len = 3 * rune_len;
             }
-            if currentLen + encLen > maxContentLen {
-                self.splitWord(buf, charset);
-                currentLen = 0;
+            if current_len + enc_len > MAX_CONTENT_LEN {
+                self.split_word(buf, charset);
+                current_len = 0;
             }
-            for &b in &s[i..i + runeLen] {
-                writeQString(buf, b);
+            for &b in &s[i..i + rune_len] {
+                write_q_string(buf, b);
             }
-            currentLen += encLen;
-            i += runeLen;
+            current_len += enc_len;
+            i += rune_len;
         }
     }
 }
 
 // goStringBytes reverses msgp::GoStringFromBytes (the same algorithm as msgp::GoStringToBytes).
-fn goStringBytes(s: &str) -> Vec<u8> {
+fn go_string_bytes(s: &str) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::with_capacity(s.len());
     let mut it = s.chars().peekable();
     let mut buf = [0u8; 4];
@@ -158,7 +158,7 @@ fn goStringBytes(s: &str) -> Vec<u8> {
 }
 
 // runeLenAt is the width utf8.DecodeRuneInString reports at s[i..]: 1 for an invalid encoding.
-fn runeLenAt(s: &[u8], i: usize) -> usize {
+fn rune_len_at(s: &[u8], i: usize) -> usize {
     let chunk = &s[i..(i + 4).min(s.len())];
     match std::str::from_utf8(chunk) {
         Ok(st) => st.chars().next().map_or(1, char::len_utf8),
@@ -167,7 +167,7 @@ fn runeLenAt(s: &[u8], i: usize) -> usize {
     }
 }
 
-fn writeQString(buf: &mut String, b: u8) {
+fn write_q_string(buf: &mut String, b: u8) {
     if b == b' ' {
         buf.push('_');
     } else if (b' '..=b'~').contains(&b) && b != b'=' && b != b'?' && b != b'_' {
@@ -178,6 +178,6 @@ fn writeQString(buf: &mut String, b: u8) {
 }
 
 // needsEncoding reports whether s contains characters that require encoding.
-fn needsEncoding(s: &[u8]) -> bool {
+fn needs_encoding(s: &[u8]) -> bool {
     s.iter().any(|&b| !(b' '..=b'~').contains(&b) && b != b'\t')
 }

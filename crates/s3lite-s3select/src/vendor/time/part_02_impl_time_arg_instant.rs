@@ -52,30 +52,30 @@ impl<T: TimeArg> TimeArg for Option<T> {
 }
 
 /// time.Since(t)
-pub fn Since<T: TimeArg>(t: T) -> Duration {
+pub fn since<T: TimeArg>(t: T) -> Duration {
     t.since_now()
 }
 
 /// time.Until(t)
-pub fn Until<T: TimeArg>(t: T) -> Duration {
+pub fn until<T: TimeArg>(t: T) -> Duration {
     t.until_now()
 }
 
 /// time.Unix(sec, nsec)
-pub fn Unix(sec: i64, nsec: i64) -> Time {
+pub fn unix(sec: i64, nsec: i64) -> Time {
     let extra_s = nsec.div_euclid(1_000_000_000);
     let ns = nsec.rem_euclid(1_000_000_000) as u32;
     Time::from_unix(sec.saturating_add(extra_s), ns).unwrap_or_default()
 }
 
 /// time.UnixMilli(ms)
-pub fn UnixMilli(ms: i64) -> Time {
-    Unix(ms.div_euclid(1000), ms.rem_euclid(1000) * 1_000_000)
+pub fn unix_milli(ms: i64) -> Time {
+    unix(ms.div_euclid(1000), ms.rem_euclid(1000) * 1_000_000)
 }
 
 /// time.UnixMicro(us)
-pub fn UnixMicro(us: i64) -> Time {
-    Unix(us.div_euclid(1_000_000), us.rem_euclid(1_000_000) * 1000)
+pub fn unix_micro(us: i64) -> Time {
+    unix(us.div_euclid(1_000_000), us.rem_euclid(1_000_000) * 1000)
 }
 
 /// The fields of `time.Date` (any of them may be out of range: Go normalises them).
@@ -91,7 +91,7 @@ pub(crate) struct DateFields {
 }
 
 /// time.Date(year, month, day, hour, min, sec, nsec, loc) -- Go normalises out-of-range fields.
-pub(crate) fn Date(f: DateFields, _loc: Location) -> Time {
+pub(crate) fn date(f: DateFields, _loc: Location) -> Time {
     let m0 = f.month - 1;
     let y = f.year + m0.div_euclid(12);
     let mo = m0.rem_euclid(12) as u32 + 1;
@@ -104,7 +104,7 @@ pub(crate) fn Date(f: DateFields, _loc: Location) -> Time {
 }
 
 /// time.AddDate(t, years, months, days)
-pub fn AddDate(t: impl TimeArg, years: i64, months: i64, days: i64) -> Time {
+pub fn add_calendar_date(t: impl TimeArg, years: i64, months: i64, days: i64) -> Time {
     let t = t.as_time();
     let y = t.year() as i64 + years;
     let m = t.month() as i64 + months;
@@ -117,16 +117,16 @@ pub fn AddDate(t: impl TimeArg, years: i64, months: i64, days: i64) -> Time {
         sec: t.second() as i32,
         nsec: t.nanosecond() as i32,
     };
-    Date(fields, UTC)
+    date(fields, UTC)
 }
 
 /// time.Sleep
-pub async fn Sleep(d: Duration) {
+pub async fn sleep(d: Duration) {
     tokio::time::sleep(d).await
 }
 
 /// time.After
-pub async fn After(d: Duration) -> Time {
+pub async fn after(d: Duration) -> Time {
     tokio::time::sleep(d).await;
     Time(Utc::now())
 }
@@ -146,58 +146,58 @@ pub(super) fn time_from_nanos(n: i128) -> Time {
 
 /// Go `time.Time` methods on `chrono::DateTime<Utc>`.
 pub trait GoTime {
-    fn Compare<T: TimeArg>(&self, u: T) -> i32;
-    fn Add<D: DurationLike>(&self, d: D) -> Time;
-    fn Sub<T: TimeArg>(&self, u: T) -> Duration;
-    fn Local(&self) -> Time;
-    fn Format(&self, layout: &str) -> String;
-    fn String(&self) -> String;
-    fn Truncate<D: DurationLike>(&self, d: D) -> Time;
-    fn Round<D: DurationLike>(&self, d: D) -> Time;
-    fn AddDate(&self, years: i64, months: i64, days: i64) -> Time;
-    fn Year(&self) -> i32;
-    fn Month(&self) -> Month;
-    fn Day(&self) -> u32;
-    fn Hour(&self) -> u32;
-    fn Minute(&self) -> u32;
-    fn Second(&self) -> u32;
-    fn Nanosecond(&self) -> u32;
-    fn Weekday(&self) -> Weekday;
-    fn YearDay(&self) -> u32;
-    fn Date(&self) -> (i32, Month, u32);
-    fn Clock(&self) -> (u32, u32, u32);
-    fn MarshalJSON(&self) -> Result<Vec<u8>>;
-    fn MarshalText(&self) -> Result<Vec<u8>>;
-    fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()>;
-    fn UnmarshalText(&mut self, data: &[u8]) -> Result<()>;
+    fn compare<T: TimeArg>(&self, u: T) -> i32;
+    fn add_entry<D: DurationLike>(&self, d: D) -> Time;
+    fn duration_since<T: TimeArg>(&self, u: T) -> Duration;
+    fn local(&self) -> Time;
+    fn format(&self, layout: &str) -> String;
+    fn string(&self) -> String;
+    fn truncate_to<D: DurationLike>(&self, d: D) -> Time;
+    fn round_to_multiple<D: DurationLike>(&self, d: D) -> Time;
+    fn add_calendar_date(&self, years: i64, months: i64, days: i64) -> Time;
+    fn calendar_year(&self) -> i32;
+    fn calendar_month(&self) -> Month;
+    fn calendar_day(&self) -> u32;
+    fn hour_of_day(&self) -> u32;
+    fn minute_of_hour(&self) -> u32;
+    fn second_of_minute(&self) -> u32;
+    fn nanosecond_of_second(&self) -> u32;
+    fn day_of_week(&self) -> Weekday;
+    fn year_day(&self) -> u32;
+    fn date(&self) -> (i32, Month, u32);
+    fn clock(&self) -> (u32, u32, u32);
+    fn marshal_json(&self) -> Result<Vec<u8>>;
+    fn marshal_text(&self) -> Result<Vec<u8>>;
+    fn unmarshal_json(&mut self, data: &[u8]) -> Result<()>;
+    fn unmarshal_text(&mut self, data: &[u8]) -> Result<()>;
 }
 
 impl GoTime for Time {
-    fn Compare<T: TimeArg>(&self, u: T) -> i32 {
+    fn compare<T: TimeArg>(&self, u: T) -> i32 {
         match self.cmp(&u.as_time()) {
             std::cmp::Ordering::Less => -1,
             std::cmp::Ordering::Equal => 0,
             std::cmp::Ordering::Greater => 1,
         }
     }
-    fn Add<D: DurationLike>(&self, d: D) -> Time {
+    fn add_entry<D: DurationLike>(&self, d: D) -> Time {
         time_from_nanos(nanos_since_epoch(self) + d.to_nanos())
     }
-    fn Sub<T: TimeArg>(&self, u: T) -> Duration {
+    fn duration_since<T: TimeArg>(&self, u: T) -> Duration {
         // Go saturates the difference at +-maxDuration (~292 years): `Since(time.Time{})` is maxDuration.
         let d = (nanos_since_epoch(self) - nanos_since_epoch(&u.as_time())).clamp(i64::MIN as i128, i64::MAX as i128);
         <Duration as DurationLike>::from_nanos_i128(d)
     }
-    fn Local(&self) -> Time {
+    fn local(&self) -> Time {
         *self
     }
-    fn Format(&self, layout: &str) -> String {
+    fn format(&self, layout: &str) -> String {
         format_time(self, layout)
     }
-    fn String(&self) -> String {
+    fn string(&self) -> String {
         format_time(self, "2006-01-02 15:04:05.999999999 -0700 MST")
     }
-    fn Truncate<D: DurationLike>(&self, d: D) -> Time {
+    fn truncate_to<D: DurationLike>(&self, d: D) -> Time {
         let m = d.to_nanos();
         if m <= 0 {
             return *self;
@@ -207,7 +207,7 @@ impl GoTime for Time {
         let n = nanos_since_epoch(self) - z;
         time_from_nanos(n - n.rem_euclid(m) + z)
     }
-    fn Round<D: DurationLike>(&self, d: D) -> Time {
+    fn round_to_multiple<D: DurationLike>(&self, d: D) -> Time {
         let m = d.to_nanos();
         if m <= 0 {
             return *self;
@@ -221,57 +221,57 @@ impl GoTime for Time {
             time_from_nanos(n + m - r + z)
         }
     }
-    fn AddDate(&self, years: i64, months: i64, days: i64) -> Time {
-        AddDate(self, years, months, days)
+    fn add_calendar_date(&self, years: i64, months: i64, days: i64) -> Time {
+        add_calendar_date(self, years, months, days)
     }
-    fn Year(&self) -> i32 {
+    fn calendar_year(&self) -> i32 {
         Datelike::year(&self.0)
     }
-    fn Month(&self) -> Month {
+    fn calendar_month(&self) -> Month {
         Datelike::month(&self.0)
     }
-    fn Day(&self) -> u32 {
+    fn calendar_day(&self) -> u32 {
         Datelike::day(&self.0)
     }
-    fn Hour(&self) -> u32 {
+    fn hour_of_day(&self) -> u32 {
         Timelike::hour(&self.0)
     }
-    fn Minute(&self) -> u32 {
+    fn minute_of_hour(&self) -> u32 {
         Timelike::minute(&self.0)
     }
-    fn Second(&self) -> u32 {
+    fn second_of_minute(&self) -> u32 {
         Timelike::second(&self.0)
     }
-    fn Nanosecond(&self) -> u32 {
+    fn nanosecond_of_second(&self) -> u32 {
         Timelike::nanosecond(&self.0)
     }
-    fn Weekday(&self) -> Weekday {
+    fn day_of_week(&self) -> Weekday {
         self.0.weekday().num_days_from_sunday()
     }
-    fn YearDay(&self) -> u32 {
+    fn year_day(&self) -> u32 {
         self.0.ordinal()
     }
-    fn Date(&self) -> (i32, Month, u32) {
+    fn date(&self) -> (i32, Month, u32) {
         (Datelike::year(&self.0), Datelike::month(&self.0), Datelike::day(&self.0))
     }
-    fn Clock(&self) -> (u32, u32, u32) {
+    fn clock(&self) -> (u32, u32, u32) {
         (Timelike::hour(&self.0), Timelike::minute(&self.0), Timelike::second(&self.0))
     }
-    fn MarshalJSON(&self) -> Result<Vec<u8>> {
+    fn marshal_json(&self) -> Result<Vec<u8>> {
         let y = Datelike::year(&self.0);
         if !(0..=9999).contains(&y) {
             return Err(anyhow!("Time.MarshalJSON: year outside of range [0,9999]"));
         }
-        Ok(format!("\"{}\"", format_time(self, RFC3339Nano)).into_bytes())
+        Ok(format!("\"{}\"", format_time(self, RFC3339_NANO)).into_bytes())
     }
-    fn MarshalText(&self) -> Result<Vec<u8>> {
+    fn marshal_text(&self) -> Result<Vec<u8>> {
         let y = Datelike::year(&self.0);
         if !(0..=9999).contains(&y) {
             return Err(anyhow!("Time.MarshalText: year outside of range [0,9999]"));
         }
-        Ok(format_time(self, RFC3339Nano).into_bytes())
+        Ok(format_time(self, RFC3339_NANO).into_bytes())
     }
-    fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         if data == b"null" {
             return Ok(());
         }
@@ -279,12 +279,12 @@ impl GoTime for Time {
             return Err(anyhow!("Time.UnmarshalJSON: input is not a JSON string"));
         }
         let s = std::str::from_utf8(&data[1..data.len() - 1])?;
-        *self = Parse(RFC3339, s)?;
+        *self = parse_text(RFC3339, s)?;
         Ok(())
     }
-    fn UnmarshalText(&mut self, data: &[u8]) -> Result<()> {
+    fn unmarshal_text(&mut self, data: &[u8]) -> Result<()> {
         let s = std::str::from_utf8(data)?;
-        *self = Parse(RFC3339, s)?;
+        *self = parse_text(RFC3339, s)?;
         Ok(())
     }
 }

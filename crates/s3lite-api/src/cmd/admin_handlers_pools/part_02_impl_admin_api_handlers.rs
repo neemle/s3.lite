@@ -5,75 +5,75 @@ use crate::prelude::*;
 use crate::pkg::policy;
 use axum::response::Response;
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     /// The pool calls of rebalance are coordinated from the first pool's first node: hands the call to it when that is
     /// another node.
-    async fn proxyToRebalanceNode(&self, c: &AdminCall) -> Option<Response> {
-        let ep = self.app.rt.endpoints.read()[0].Endpoints[0].clone();
-        if ep.IsLocal {
+    async fn proxy_to_rebalance_node(&self, c: &AdminCall) -> Option<Response> {
+        let ep = self.app.rt.endpoints.read()[0].endpoints[0].clone();
+        if ep.is_local {
             return None;
         }
-        c.proxy_to_host(&ep.Host).await
+        c.proxy_to_host(&ep.host).await
     }
 
     // RebalanceStart - POST /api/v1/rebalance
-    pub(crate) async fn RebalanceStart(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::RebalanceAdminAction).await?;
+    pub(crate) async fn rebalance_start(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::REBALANCE_ADMIN_ACTION).await?;
         // NB rebalance-start admin API is always coordinated from first pool's
         // first node. The following is required to serialize (the effects of)
         // concurrent rebalance-start commands.
-        if let Some(proxied) = self.proxyToRebalanceNode(&c).await {
+        if let Some(proxied) = self.proxy_to_rebalance_node(&c).await {
             return Ok(proxied);
         }
-        let pools = objectAPI.as_any().downcast_ref::<erasureServerPools>().filter(|pools| pools.serverPools.len() > 1).ok_or_else(|| c.fail(ErrNotImplemented))?;
-        if pools.IsDecommissionRunning() {
+        let pools = object_api.as_any().downcast_ref::<ErasureServerPools>().filter(|pools| pools.server_pools.len() > 1).ok_or_else(|| c.fail(ERR_NOT_IMPLEMENTED))?;
+        if pools.is_decommission_running() {
             return Err(c.fail_err(&anyhow::Error::new(PoolOpError::RebalanceDecommissionAlreadyRunning)));
         }
-        if pools.IsRebalanceStarted(&c.ctx).await {
-            return Err(c.fail(ErrAdminRebalanceAlreadyStarted));
+        if pools.is_rebalance_started(&c.ctx).await {
+            return Err(c.fail(ERR_ADMIN_REBALANCE_ALREADY_STARTED));
         }
-        let bucketInfos = objectAPI.ListBuckets(&c.ctx, BucketOptions::default()).await.map_err(|err| c.fail_s3(&err))?;
-        let buckets: Vec<String> = bucketInfos.into_iter().map(|bInfo| bInfo.Name).collect();
-        let id = pools.initRebalanceMeta(&c.ctx, &buckets).await.map_err(|err| c.fail_s3(&err))?;
+        let bucket_infos = object_api.list_buckets(&c.ctx, BucketOptions::default()).await.map_err(|err| c.fail_s3(&err))?;
+        let buckets: Vec<String> = bucket_infos.into_iter().map(|b_info| b_info.name).collect();
+        let id = pools.init_rebalance_meta(&c.ctx, &buckets).await.map_err(|err| c.fail_s3(&err))?;
         // Rebalance routine is run on the first node of any pool participating in rebalance.
-        pools.arc().StartRebalance();
+        pools.arc().start_rebalance();
         // Notify peers to load rebalance.bin and start rebalance routine if they happen to be
         // participating pool's leader node
-        self.app.notify.notification_sys.LoadRebalanceMeta(&c.ctx, true).await;
+        self.app.notify.notification_sys.load_rebalance_meta(&c.ctx, true).await;
         c.ok_json(&serde_json::json!({ "id": id }))
     }
 
     // RebalanceStatus - GET /api/v1/rebalance
-    pub(crate) async fn RebalanceStatus(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::RebalanceAdminAction).await?;
+    pub(crate) async fn rebalance_status(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::REBALANCE_ADMIN_ACTION).await?;
         // Proxy rebalance-status to first pool first node, so that users see a
         // consistent view of rebalance progress even though different rebalancing
         // pools may temporarily have out of date info on the others.
-        if let Some(proxied) = self.proxyToRebalanceNode(&c).await {
+        if let Some(proxied) = self.proxy_to_rebalance_node(&c).await {
             return Ok(proxied);
         }
-        let pools = objectAPI.as_any().downcast_ref::<erasureServerPools>().ok_or_else(|| c.fail(ErrNotImplemented))?;
-        match rebalanceStatus(&c.ctx, pools).await {
+        let pools = object_api.as_any().downcast_ref::<ErasureServerPools>().ok_or_else(|| c.fail(ERR_NOT_IMPLEMENTED))?;
+        match rebalance_status(&c.ctx, pools).await {
             Ok(rs) => c.ok_json(&rs),
-            Err(err) if s3lite_errkit::has(&err, &PoolOpError::RebalanceNotStarted) || s3lite_errkit::has(&err, &ConfigError::NotFound) => Err(c.fail(ErrAdminRebalanceNotStarted)),
+            Err(err) if s3lite_errkit::has(&err, &PoolOpError::RebalanceNotStarted) || s3lite_errkit::has(&err, &ConfigError::NotFound) => Err(c.fail(ERR_ADMIN_REBALANCE_NOT_STARTED)),
             Err(err) => {
-                adminLogIf(&c.ctx, &anyhow!("failed to fetch rebalance status: {}", err), &[]);
+                admin_log_if(&c.ctx, &anyhow!("failed to fetch rebalance status: {}", err), &[]);
                 Err(c.fail_err(&err))
             }
         }
     }
 
     // RebalanceStop - DELETE /api/v1/rebalance
-    pub(crate) async fn RebalanceStop(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::RebalanceAdminAction).await?;
-        let pools = objectAPI.as_any().downcast_ref::<erasureServerPools>().ok_or_else(|| c.fail(ErrNotImplemented))?;
+    pub(crate) async fn rebalance_stop(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::REBALANCE_ADMIN_ACTION).await?;
+        let pools = object_api.as_any().downcast_ref::<ErasureServerPools>().ok_or_else(|| c.fail(ERR_NOT_IMPLEMENTED))?;
         // Cancel any ongoing rebalance operation
-        self.app.notify.notification_sys.StopRebalance(&c.ctx).await;
-        if let Err(err) = pools.saveRebalanceStats(&GlobalContext, 0, rebalSaveStoppedAt).await
+        self.app.notify.notification_sys.stop_rebalance(&c.ctx).await;
+        if let Err(err) = pools.save_rebalance_stats(&GLOBAL_CONTEXT, 0, REBAL_SAVE_STOPPED_AT).await
             && !s3lite_errkit::has(&err, &PoolOpError::RebalanceNotStarted) {
-                adminLogIf(&c.ctx, &err, &[]);
+                admin_log_if(&c.ctx, &err, &[]);
             }
-        self.app.notify.notification_sys.LoadRebalanceMeta(&c.ctx, false).await;
+        self.app.notify.notification_sys.load_rebalance_meta(&c.ctx, false).await;
         c.ok()
     }
 }

@@ -10,27 +10,27 @@ use std::sync::LazyLock;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HelpKV {
     #[serde(rename = "key", default)]
-    pub Key: String,
+    pub key: String,
     #[serde(rename = "type", default)]
-    pub Type: String,
+    pub type_: String,
     #[serde(rename = "description", default)]
-    pub Description: String,
+    pub description: String,
     #[serde(rename = "optional", default)]
-    pub Optional: bool,
+    pub optional: bool,
 
     /// Indicates if the value contains sensitive info that shouldn't be exposed
     /// in certain apis (such as Health Diagnostics/Callhome)
     #[serde(skip)]
-    pub Sensitive: bool,
+    pub sensitive: bool,
 
     /// Indicates if the value is a secret such as a password that shouldn't be
     /// exposed by the server
     #[serde(skip)]
-    pub Secret: bool,
+    pub secret: bool,
 
     /// Indicates if sub-sys supports multiple targets.
     #[serde(rename = "multipleTargets", default)]
-    pub MultipleTargets: bool,
+    pub multiple_targets: bool,
 }
 
 /// HelpKVS - implement order of keys help messages.
@@ -53,9 +53,9 @@ impl std::ops::DerefMut for HelpKVS {
 
 impl HelpKVS {
     /// Lookup - lookup a key from help kvs.
-    pub fn Lookup(&self, key: &str) -> (HelpKV, bool) {
+    pub fn lookup(&self, key: &str) -> (HelpKV, bool) {
         for hkv in self.0.iter() {
-            if hkv.Key == key {
+            if hkv.key == key {
                 return (hkv.clone(), true);
             }
         }
@@ -64,57 +64,57 @@ impl HelpKVS {
 }
 
 /// DefaultComment used across all sub-systems.
-pub const DefaultComment: &str = "optionally add a comment to this setting";
+pub const DEFAULT_COMMENT: &str = "optionally add a comment to this setting";
 
 // Region help is documented in default config
-pub static SiteHelp: LazyLock<HelpKVS> = LazyLock::new(|| {
+pub static SITE_HELP: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HelpKV {
-            Key: NameKey.to_string(),
-            Type: "string".to_string(),
-            Description: r#"name for the site e.g. "cal-rack0""#.to_string(),
-            Optional: true,
+            key: NAME_KEY.to_string(),
+            type_: "string".to_string(),
+            description: r#"name for the site e.g. "cal-rack0""#.to_string(),
+            optional: true,
             ..Default::default()
         },
         HelpKV {
-            Key: RegionKey.to_string(),
-            Type: "string".to_string(),
-            Description: r#"name of the location of the server e.g. "us-west-1""#.to_string(),
-            Optional: true,
+            key: REGION_KEY.to_string(),
+            type_: "string".to_string(),
+            description: r#"name of the location of the server e.g. "us-west-1""#.to_string(),
+            optional: true,
             ..Default::default()
         },
         HelpKV {
-            Key: Comment.to_string(),
-            Type: "sentence".to_string(),
-            Description: DefaultComment.to_string(),
-            Optional: true,
+            key: COMMENT.to_string(),
+            type_: "sentence".to_string(),
+            description: DEFAULT_COMMENT.to_string(),
+            optional: true,
             ..Default::default()
         },
     ])
 });
 
-pub static RegionHelp: LazyLock<HelpKVS> = LazyLock::new(|| {
+pub static REGION_HELP: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
         HelpKV {
-            Key: RegionName.to_string(),
-            Type: "string".to_string(),
-            Description: r#"[DEPRECATED] name of the location of the server e.g. "us-west-rack2""#.to_string(),
-            Optional: true,
+            key: REGION_NAME.to_string(),
+            type_: "string".to_string(),
+            description: r#"[DEPRECATED] name of the location of the server e.g. "us-west-rack2""#.to_string(),
+            optional: true,
             ..Default::default()
         },
         HelpKV {
-            Key: Comment.to_string(),
-            Type: "sentence".to_string(),
-            Description: DefaultComment.to_string(),
-            Optional: true,
+            key: COMMENT.to_string(),
+            type_: "sentence".to_string(),
+            description: DEFAULT_COMMENT.to_string(),
+            optional: true,
             ..Default::default()
         },
     ])
 });
 
 /// DefaultHelpPostfix - Helper function to add (default: $value) messages in config help
-pub fn DefaultHelpPostfix(subsystem: &KVS, key: &str) -> String {
-    let (val, found) = subsystem.Lookup(key);
+pub fn default_help_postfix(subsystem: &KVS, key: &str) -> String {
+    let (val, found) = subsystem.lookup(key);
     if !found || val == "" {
         return String::new();
     }

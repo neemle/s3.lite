@@ -7,50 +7,50 @@ use crate::vendor::simdjson;
 
 // Go `any` (interface{}): None is Go nil, otherwise a shared dynamically typed payload.
 // Callers "type switch" with downcast_ref::<T>().
-pub type any = Option<Arc<dyn std::any::Any + Send + Sync>>;
+pub type Any = Option<Arc<dyn std::any::Any + Send + Sync>>;
 
 // SelectObjectFormat specifies the format of the underlying data
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SelectObjectFormat(pub i32);
 
 // SelectFmtUnknown - unknown format (default value)
-pub(crate) const SelectFmtUnknown: SelectObjectFormat = SelectObjectFormat(0);
+pub(crate) const SELECT_FMT_UNKNOWN: SelectObjectFormat = SelectObjectFormat(0);
 // SelectFmtCSV - CSV format
-pub(crate) const SelectFmtCSV: SelectObjectFormat = SelectObjectFormat(1);
+pub(crate) const SELECT_FMT_CSV: SelectObjectFormat = SelectObjectFormat(1);
 // SelectFmtJSON - JSON format
-pub(crate) const SelectFmtJSON: SelectObjectFormat = SelectObjectFormat(2);
+pub(crate) const SELECT_FMT_JSON: SelectObjectFormat = SelectObjectFormat(2);
 // SelectFmtParquet - Parquet format
-pub(crate) const SelectFmtParquet: SelectObjectFormat = SelectObjectFormat(4);
+pub(crate) const SELECT_FMT_PARQUET: SelectObjectFormat = SelectObjectFormat(4);
 
 // WriteCSVOpts - encapsulates options for Select CSV output
 #[derive(Debug, Clone, Default)]
 pub struct WriteCSVOpts {
-    pub FieldDelimiter: char,
-    pub Quote: char,
-    pub QuoteEscape: char,
-    pub AlwaysQuote: bool,
+    pub field_delimiter: char,
+    pub quote: char,
+    pub quote_escape: char,
+    pub always_quote: bool,
 }
 
 // Record - is a type containing columns and their values.
 pub trait Record: std::any::Any + Send {
     // Get returns Ok(None) for Go's (nil, nil).
-    fn Get(&self, name: &str) -> Result<Option<Box<Value>>>;
+    fn get_value(&self, name: &str) -> Result<Option<Box<Value>>>;
 
     // Set a value.
     // Can return a different record type.
-    fn Set(self: Box<Self>, name: &str, value: Box<Value>) -> Result<Box<dyn Record>>;
-    fn WriteCSV(&self, writer: &mut dyn std::io::Write, opts: WriteCSVOpts) -> Result<()>;
-    fn WriteJSON(&self, writer: &mut dyn std::io::Write) -> Result<()>;
+    fn set(self: Box<Self>, name: &str, value: Box<Value>) -> Result<Box<dyn Record>>;
+    fn write_csv(&self, writer: &mut dyn std::io::Write, opts: WriteCSVOpts) -> Result<()>;
+    fn write_json(&self, writer: &mut dyn std::io::Write) -> Result<()>;
 
     // Clone the record and if possible use the destination provided.
-    fn Clone(&self, dst: Option<Box<dyn Record>>) -> Box<dyn Record>;
-    fn Reset(&mut self);
+    fn duplicate(&self, dst: Option<Box<dyn Record>>) -> Box<dyn Record>;
+    fn reset(&mut self);
 
     // Returns underlying representation
-    fn Raw(&self) -> (SelectObjectFormat, any);
+    fn raw(&self) -> (SelectObjectFormat, Any);
 
     // Replaces the underlying data
-    fn Replace(&mut self, k: any) -> Result<()>;
+    fn replace(&mut self, k: Any) -> Result<()>;
 
     // Rust-only helper to emulate Go's `dst.(*T)` type assertions.
     fn into_any(self: Box<Self>) -> Box<dyn std::any::Any>;
@@ -59,46 +59,46 @@ pub trait Record: std::any::Any + Send {
 // IterToValue converts a simdjson Iter to its underlying value.
 // Objects are returned as simdjson.Object
 // Arrays are returned as []interface{} with parsed values.
-pub(crate) fn IterToValue(iter: simdjson::Iter) -> Result<any> {
-    Ok(match iter.Type() {
-        simdjson::Type::String => anyPayload(iter.String()?),
-        simdjson::Type::Float => anyPayload(iter.Float()?),
-        simdjson::Type::Int => anyPayload(iter.Int()?),
+pub(crate) fn iter_to_value(iter: simdjson::Iter) -> Result<Any> {
+    Ok(match iter.type_() {
+        simdjson::Type::String => any_payload(iter.string()?),
+        simdjson::Type::Float => any_payload(iter.float()?),
+        simdjson::Type::Int => any_payload(iter.int()?),
         // Can't fit into int, convert to float.
-        simdjson::Type::Uint => match iter.Int() {
-            Err(_) => anyPayload(iter.Float()?),
-            Ok(v) => anyPayload(v),
+        simdjson::Type::Uint => match iter.int() {
+            Err(_) => any_payload(iter.float()?),
+            Ok(v) => any_payload(v),
         },
-        simdjson::Type::Bool => anyPayload(iter.Bool()?),
-        simdjson::Type::Object => anyPayload(iter.Object(None)?),
-        simdjson::Type::Array => iterArrayToValue(&iter)?,
+        simdjson::Type::Bool => any_payload(iter.bool()?),
+        simdjson::Type::Object => any_payload(iter.object(None)?),
+        simdjson::Type::Array => iter_array_to_value(&iter)?,
         simdjson::Type::Null => None,
-        _ => return Err(anyhow!("IterToValue: unknown JSON type: {}", iter.Type().String())),
+        _ => return Err(anyhow!("IterToValue: unknown JSON type: {}", iter.type_().string())),
     })
 }
 
-fn anyPayload<T: std::any::Any + Send + Sync>(v: T) -> any {
+fn any_payload<T: std::any::Any + Send + Sync>(v: T) -> Any {
     Some(Arc::new(v))
 }
 
-fn iterArrayToValue(iter: &simdjson::Iter) -> Result<any> {
-    let arr = iter.Array(None)?;
-    let mut iter = arr.Iter();
-    let mut dst: Vec<any> = Vec::new();
+fn iter_array_to_value(iter: &simdjson::Iter) -> Result<Any> {
+    let arr = iter.array(None)?;
+    let mut iter = arr.iter();
+    let mut dst: Vec<Any> = Vec::new();
     let mut next = simdjson::Iter::default();
     loop {
-        let typ = iter.AdvanceIter(&mut next)?;
+        let typ = iter.advance_iter(&mut next)?;
         if typ == simdjson::Type::None {
             break;
         }
-        let v = IterToValue(next.clone())?;
+        let v = iter_to_value(next.clone())?;
         dst.push(v);
     }
-    Ok(anyPayload(dst))
+    Ok(any_payload(dst))
 }
 
 // anyScalarToJSON converts the scalar payloads of AnyToJSON; None when `a` is not a scalar.
-fn anyScalarToJSON(a: &(dyn std::any::Any + Send + Sync)) -> Option<serde_json::Value> {
+fn any_scalar_to_json(a: &(dyn std::any::Any + Send + Sync)) -> Option<serde_json::Value> {
     if let Some(x) = a.downcast_ref::<String>() {
         Some(serde_json::Value::String(x.clone()))
     } else if let Some(x) = a.downcast_ref::<bool>() {
@@ -112,32 +112,32 @@ fn anyScalarToJSON(a: &(dyn std::any::Any + Send + Sync)) -> Option<serde_json::
     }
 }
 
-fn anyPairsToJSON(pairs: &[(any, any)]) -> serde_json::Value {
+fn any_pairs_to_json(pairs: &[(Any, Any)]) -> serde_json::Value {
     let mut m = serde_json::Map::new();
     for (k, val) in pairs.iter() {
-        let key = match AnyToJSON(k) {
+        let key = match any_to_json(k) {
             serde_json::Value::String(s) => s,
             other => other.to_string(),
         };
-        m.insert(key, AnyToJSON(val));
+        m.insert(key, any_to_json(val));
     }
     serde_json::Value::Object(m)
 }
 
 // AnyToJSON converts a Go-`any` payload (as produced by IterToValue and the parquet reader) to a serde_json value.
-pub(crate) fn AnyToJSON(v: &any) -> serde_json::Value {
+pub(crate) fn any_to_json(v: &Any) -> serde_json::Value {
     let Some(a) = v else { return serde_json::Value::Null };
-    if let Some(j) = anyScalarToJSON(&**a) {
+    if let Some(j) = any_scalar_to_json(&**a) {
         return j;
     }
-    if let Some(x) = a.downcast_ref::<Vec<any>>() {
-        return serde_json::Value::Array(x.iter().map(AnyToJSON).collect());
+    if let Some(x) = a.downcast_ref::<Vec<Any>>() {
+        return serde_json::Value::Array(x.iter().map(any_to_json).collect());
     }
-    if let Some(x) = a.downcast_ref::<Vec<(any, any)>>() {
-        return anyPairsToJSON(x);
+    if let Some(x) = a.downcast_ref::<Vec<(Any, Any)>>() {
+        return any_pairs_to_json(x);
     }
     if let Some(o) = a.downcast_ref::<simdjson::Object>()
-        && let Ok(b) = o.clone().Parse(None).and_then(|e| e.MarshalJSON())
+        && let Ok(b) = o.clone().parse_text(None).and_then(|e| e.marshal_json())
         && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b)
     {
         return v;
@@ -151,7 +151,7 @@ pub(crate) fn AnyToJSON(v: &any) -> serde_json::Value {
 
 // JSONToAny converts a decoded JSON value (jstream KV payload) to a Go-`any` payload: strings, bool, int64/float64
 // numbers, Vec<any> arrays and jstream::KVS objects; null is None.
-pub(crate) fn JSONToAny(v: &serde_json::Value) -> any {
+pub(crate) fn json_to_any(v: &serde_json::Value) -> Any {
     match v {
         serde_json::Value::Null => None,
         serde_json::Value::Bool(b) => Some(Arc::new(*b)),
@@ -164,9 +164,9 @@ pub(crate) fn JSONToAny(v: &serde_json::Value) -> any {
             }
         }
         serde_json::Value::Array(a) => {
-            let items: Vec<any> = a.iter().map(JSONToAny).collect();
+            let items: Vec<Any> = a.iter().map(json_to_any).collect();
             Some(Arc::new(items))
         }
-        serde_json::Value::Object(_) => Some(Arc::new(crate::internal::s3select::jstream::KVSFromValue(v))),
+        serde_json::Value::Object(_) => Some(Arc::new(crate::internal::s3select::jstream::kvs_from_value(v))),
     }
 }

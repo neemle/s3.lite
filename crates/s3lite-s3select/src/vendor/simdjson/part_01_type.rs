@@ -20,7 +20,7 @@ pub enum Type {
 
 impl Type {
     /// String returns the type as a string.
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         match self {
             Type::None => "(invalid)",
             Type::Null => "null",
@@ -39,7 +39,7 @@ impl Type {
 
 impl std::fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -125,7 +125,7 @@ impl Node {
 /// Stream is a parsed block of newline delimited JSON, an error, or the end of the stream.
 #[derive(Debug, Default)]
 pub struct Stream {
-    pub Error: Option<Error>,
+    pub error: Option<Error>,
 }
 
 /// Iter represents a section of JSON. To read values from the Iter use the corresponding accessors.

@@ -16,9 +16,9 @@ use tokio_util::sync::CancellationToken;
 /// MonitoredReader represents a throttled reader subject to bandwidth monitoring
 pub struct MonitoredReader {
     pub r: Box<dyn AsyncRead + Send + Unpin>,
-    pub throttle: Option<Arc<parking_lot::RwLock<bucketThrottle>>>,
+    pub throttle: Option<Arc<parking_lot::RwLock<BucketThrottle>>>,
     pub ctx: CancellationToken, // request context
-    pub lastErr: Option<s3lite_errkit::Shared>, // last error reported, if this non-nil all reads will fail.
+    pub last_err: Option<s3lite_errkit::Shared>, // last error reported, if this non-nil all reads will fail.
     pub m: Arc<Monitor>,
     pub opts: MonitorReaderOptions,
     phase: Phase,
@@ -35,35 +35,37 @@ enum Phase {
 /// BucketOptions represents the bucket and optionally its replication target pair.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct BucketOptions {
-    pub Name: String,
-    pub ReplicationARN: String, // This is optional, and not mandatory.
+    #[serde(rename = "Name")]
+    pub name: String,
+    #[serde(rename = "ReplicationARN")]
+    pub replication_arn: String, // This is optional, and not mandatory.
 }
 
 /// MonitorReaderOptions provides configurable options for monitor reader implementation.
 #[derive(Debug, Clone, Default)]
 pub struct MonitorReaderOptions {
-    pub BucketOptions: BucketOptions, // embedded
-    pub HeaderSize: isize,
+    pub bucket_options: BucketOptions, // embedded
+    pub header_size: isize,
 }
 
 impl MonitoredReader {
     /// How many bytes and tokens the next read may use (the header counts against the budget before the payload).
     fn budget(&mut self, limiter: &rate::Limiter, want: usize) -> (usize, isize) {
-        let b = limiter.Burst() as isize; // maximum available tokens
+        let b = limiter.burst() as isize; // maximum available tokens
         let mut need = want as isize; // number of bytes requested by caller
-        let hdr = self.opts.HeaderSize; // remaining header bytes
+        let hdr = self.opts.header_size; // remaining header bytes
         let mut tokens: isize; // number of tokens to request
 
         if hdr > 0 {
             // available tokens go towards header first
             if hdr < b {
                 // all of header can be accommodated
-                self.opts.HeaderSize = 0;
+                self.opts.header_size = 0;
                 need = std::cmp::min(b - hdr, need); // use remaining tokens towards payload
                 tokens = need + hdr;
             } else {
                 // part of header can be accommodated
-                self.opts.HeaderSize -= b - 1;
+                self.opts.header_size -= b - 1;
                 need = 1; // to ensure we read at least one byte for every Read
                 tokens = b;
             }
@@ -73,7 +75,7 @@ impl MonitoredReader {
             tokens = need;
         }
         // reduce tokens requested according to availability
-        let av = limiter.Tokens() as isize;
+        let av = limiter.tokens() as isize;
         if av < tokens && av > 0 {
             tokens = av;
             need = std::cmp::min(tokens, need);
@@ -87,7 +89,7 @@ impl MonitoredReader {
         let polled = Pin::new(&mut self.r).poll_read(cx, &mut sub);
         let n = sub.filled().len();
         if let Err(e) = ready!(polled) {
-            self.lastErr = Some(s3lite_errkit::Shared::new(anyhow::Error::new(s3lite_errkit::dup_io(&e))));
+            self.last_err = Some(s3lite_errkit::Shared::new(anyhow::Error::new(s3lite_errkit::dup_io(&e))));
             return Poll::Ready(Err(e));
         }
         buf.advance(n);
@@ -95,14 +97,14 @@ impl MonitoredReader {
     }
 
     /// Idle -> Waiting: works out the budget of this read and starts waiting for its tokens.
-    fn start_wait(&mut self, throttle: &Arc<parking_lot::RwLock<bucketThrottle>>, want: usize) -> std::io::Result<()> {
-        if let Some(e) = &self.lastErr {
+    fn start_wait(&mut self, throttle: &Arc<parking_lot::RwLock<BucketThrottle>>, want: usize) -> std::io::Result<()> {
+        if let Some(e) = &self.last_err {
             return Err(std::io::Error::other(e.error()));
         }
-        let limiter = throttle.read().Limiter.clone().unwrap();
+        let limiter = throttle.read().limiter.clone().unwrap();
         let (need, tokens) = self.budget(&limiter, want);
         let ctx = self.ctx.clone();
-        let wait: BoxFuture<'static, Result<()>> = Box::pin(async move { limiter.WaitN(&ctx, tokens).await });
+        let wait: BoxFuture<'static, Result<()>> = Box::pin(async move { limiter.wait_n(&ctx, tokens).await });
         self.phase = Phase::Waiting { wait, need, tokens };
         Ok(())
     }
@@ -127,7 +129,7 @@ impl MonitoredReader {
         let read = ready!(self.poll_source(cx, buf, need));
         self.phase = Phase::Idle;
         if read? > 0 {
-            self.m.updateMeasurement(&self.opts.BucketOptions, tokens as u64);
+            self.m.update_measurement(&self.opts.bucket_options, tokens as u64);
         }
         Poll::Ready(Ok(()))
     }
@@ -153,16 +155,16 @@ impl AsyncRead for MonitoredReader {
 
 /// NewMonitoredReader returns reference to a monitored reader that throttles reads to configured bandwidth for the
 /// bucket.
-pub fn NewMonitoredReader(ctx: CancellationToken, m: Arc<Monitor>, r: Box<dyn AsyncRead + Send + Unpin>, opts: MonitorReaderOptions) -> MonitoredReader {
+pub fn new_monitored_reader(ctx: CancellationToken, m: Arc<Monitor>, r: Box<dyn AsyncRead + Send + Unpin>, opts: MonitorReaderOptions) -> MonitoredReader {
     let reader = MonitoredReader {
         r,
-        throttle: m.throttle(&opts.BucketOptions),
+        throttle: m.throttle(&opts.bucket_options),
         m: m.clone(),
         opts: opts.clone(),
         ctx,
-        lastErr: None,
+        last_err: None,
         phase: Phase::Idle,
     };
-    reader.m.init(&opts.BucketOptions);
+    reader.m.init(&opts.bucket_options);
     reader
 }

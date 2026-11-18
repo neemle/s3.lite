@@ -5,7 +5,7 @@ use parking_lot::{Mutex, MutexGuard};
 use s3lite_config::internal::config;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::pkg::env;
-use s3lite_logsink::internal::logger::target::loggertypes::{TargetHTTP, TargetStats, TargetType};
+use s3lite_logsink::internal::logger::target::loggertypes::{TARGET_HTTP, TargetStats, TargetType};
 use s3lite_logsink::internal::logger::{self as logger, LogSink};
 use std::any::Any;
 use std::io::{Read, Write};
@@ -28,18 +28,18 @@ impl Env {
 }
 
 fn reset() {
-    logger::systemTargets.set(vec![]);
-    logger::auditTargets.set(vec![]);
-    *logger::consoleTgt.write() = None;
-    logger::SetHttpHooks(logger::HttpHooks {
-        DeploymentID: std::sync::Arc::new(String::new),
-        ServerVersion: std::sync::Arc::new(String::new),
+    logger::SYSTEM_TARGETS.set(vec![]);
+    logger::AUDIT_TARGETS.set(vec![]);
+    *logger::CONSOLE_TGT.write() = None;
+    logger::set_http_hooks(logger::HttpHooks {
+        deployment_id: std::sync::Arc::new(String::new),
+        server_version: std::sync::Arc::new(String::new),
     });
 }
 
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {
-    let guard = env::LockSetEnv();
-    env::SetEnvOn();
+    let guard = env::lock_set_env();
+    env::set_env_on();
     reset();
     let mut e = Env { _guard: guard, keys: Vec::new() };
     for (k, v) in pairs {
@@ -70,13 +70,13 @@ pub fn ctx() -> Ctx {
 /// store holds after a config set).
 pub fn scfg(subsys: &str, target: &str, pairs: &[(&str, &str)]) -> config::Config {
     let defaults = match subsys {
-        s if s == config::LoggerWebhookSubSys => logger::DefaultLoggerWebhookKVS.clone(),
-        s if s == config::AuditWebhookSubSys => logger::DefaultAuditWebhookKVS.clone(),
-        _ => logger::DefaultAuditKafkaKVS.clone(),
+        s if s == config::LOGGER_WEBHOOK_SUB_SYS => logger::DEFAULT_LOGGER_WEBHOOK_KVS.clone(),
+        s if s == config::AUDIT_WEBHOOK_SUB_SYS => logger::DEFAULT_AUDIT_WEBHOOK_KVS.clone(),
+        _ => logger::DEFAULT_AUDIT_KAFKA_KVS.clone(),
     };
     let mut kvs = defaults;
     for (k, v) in pairs {
-        kvs.Set(k, v);
+        kvs.set(k, v);
     }
     let mut c = config::Config::default();
     c.entry(subsys.to_string()).or_default().insert(target.to_string(), kvs);
@@ -105,34 +105,34 @@ impl MemSink {
         })
     }
     pub fn http(name: &str) -> Arc<MemSink> {
-        MemSink::new(name, TargetHTTP)
+        MemSink::new(name, TARGET_HTTP)
     }
 }
 
 #[async_trait::async_trait]
 impl LogSink for MemSink {
-    fn String(&self) -> String {
+    fn string(&self) -> String {
         self.name.clone()
     }
-    fn Endpoint(&self) -> String {
+    fn endpoint(&self) -> String {
         String::new()
     }
-    fn Stats(&self) -> TargetStats {
+    fn stats(&self) -> TargetStats {
         TargetStats::default()
     }
-    async fn Init(&self, _ctx: &Ctx) -> Result<()> {
+    async fn initialize(&self, _ctx: &Ctx) -> Result<()> {
         Ok(())
     }
-    fn IsOnline(&self, _ctx: &Ctx) -> bool {
+    fn is_online(&self, _ctx: &Ctx) -> bool {
         true
     }
-    fn Cancel(&self) {
+    fn cancel(&self) {
         self.cancels.fetch_add(1, Ordering::SeqCst);
         if self.panic_on_cancel.load(Ordering::SeqCst) {
             panic!("cancel of {} exploded", self.name);
         }
     }
-    fn Send(&self, _ctx: &Ctx, entry: &dyn Any) -> Result<()> {
+    fn deliver_entry(&self, _ctx: &Ctx, entry: &dyn Any) -> Result<()> {
         if self.panic_on_send.load(Ordering::SeqCst) {
             panic!("sink {} exploded", self.name);
         }
@@ -141,7 +141,7 @@ impl LogSink for MemSink {
         }
         Ok(())
     }
-    fn Type(&self) -> TargetType {
+    fn type_(&self) -> TargetType {
         self.kind
     }
     fn as_any(&self) -> &dyn Any {

@@ -12,18 +12,18 @@ use super::*;
 // variadic `toObjectErr(err, a, b)` -> `toObjectErr(err, &[a, b])`; Go `time.Time` -> chrono s3lite_time::Timestamp
 // (zero value == s3lite_time::Timestamp::default()); `[]error` -> `Vec<Option<Error>>`; Go `int` -> i32.
 // Go func values `er.getObjectInfo` are modelled as `getObjectInfoFn` closures.
-pub(crate) type getObjectInfoFn = GetObjectInfoFn;
+pub(crate) type ObjectInfoGetFn = GetObjectInfoFn;
 
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 // er.getObjectInfo as a func value (method value in Go).
-pub(crate) fn er_getObjectInfoFn(er: &erasureObjects) -> getObjectInfoFn {
+pub(crate) fn er_get_object_info_fn(er: &ErasureObjects) -> ObjectInfoGetFn {
     let er = er.clone();
     Arc::new(move |_ctx: Ctx, bucket: String, object: String, opts: ObjectOptions| {
         let er = er.clone();
-        async move { er.getObjectInfo(&bucket, &object, &opts).await }.boxed()
+        async move { er.read_object_info(&bucket, &object, &opts).await }.boxed()
     })
 }
 
@@ -43,195 +43,195 @@ impl std::io::Read for HashReaderSrc {
 
 // Object Operations
 
-pub(crate) fn countOnlineDisks(onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>) -> usize {
+pub(crate) fn count_online_disks(online_disks: &Vec<Option<Arc<dyn StorageAPI>>>) -> usize {
     let mut online = 0;
-    for d in onlineDisks.iter().flatten() {
-        if d.IsOnline() {
+    for d in online_disks.iter().flatten() {
+        if d.is_online() {
             online += 1;
         }
     }
     online
 }
 
-impl erasureObjects {
+impl ErasureObjects {
     // CopyObject - copy object source object to destination object.
     // if source object and destination object are same we only
     // update metadata.
-    pub async fn CopyObject(&self, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, mut srcInfo: ObjectInfo, srcOpts: ObjectOptions, dstOpts: ObjectOptions) -> Result<ObjectInfo> {
-        if !dstOpts.NoAuditLog {
-            auditObjectErasureSet(&GlobalContext, "CopyObject", dstObject, self);
+    pub async fn copy_object(&self, src_bucket: &str, src_object: &str, dst_bucket: &str, dst_object: &str, mut src_info: ObjectInfo, src_opts: ObjectOptions, dst_opts: ObjectOptions) -> Result<ObjectInfo> {
+        if !dst_opts.no_audit_log {
+            audit_object_erasure_set(&GLOBAL_CONTEXT, "CopyObject", dst_object, self);
         }
 
         // This call shouldn't be used for anything other than metadata updates or adding self referential versions.
-        if !srcInfo.metadataOnly {
+        if !src_info.metadata_only {
             return Err(NotImplemented::default().into());
         }
 
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !dstOpts.NoLock {
-            let lk = self.NewNSLock(dstBucket, dstObject);
-            let lkctx = lk.GetLock(&GlobalContext, &self.deps.operation_timeout).await?;
+        if !dst_opts.no_lock {
+            let lk = self.new_ns_lock(dst_bucket, dst_object);
+            let lkctx = lk.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
             held = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
         let res: Result<ObjectInfo> = async {
             // Read metadata associated with the object from all disks.
-            let storageDisks = self.getDisks();
+            let storage_disks = self.get_disks();
 
-            let metaArr: Vec<FileInfo>;
+            let meta_arr: Vec<FileInfo>;
             let mut errs: Vec<Option<Error>>;
 
             // Read metadata associated with the object from all disks.
-            if !srcOpts.VersionID.is_empty() {
-                let (m, e) = readAllFileInfo(&GlobalContext, &storageDisks, "", srcBucket, srcObject, &srcOpts.VersionID, true, false).await;
-                metaArr = m;
+            if !src_opts.version_id.is_empty() {
+                let (m, e) = read_all_file_info(&GLOBAL_CONTEXT, &storage_disks, "", src_bucket, src_object, &src_opts.version_id, true, false).await;
+                meta_arr = m;
                 errs = e;
             } else {
-                let (m, e) = readAllXL(&storageDisks, srcBucket, srcObject, true, false).await;
-                metaArr = m;
+                let (m, e) = read_all_xl(&storage_disks, src_bucket, src_object, true, false).await;
+                meta_arr = m;
                 errs = e;
             }
-            let mut metaArr = metaArr;
+            let mut meta_arr = meta_arr;
 
-            let (readQuorum, writeQuorum) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &mut errs, self.defaultParityCount as i64) {
+            let (read_quorum, write_quorum) = match object_quorum_from_meta(&GLOBAL_CONTEXT, &meta_arr, &mut errs, self.default_parity_count as i64) {
                 Ok(v) => v,
                 Err(mut err) => {
-                    if shouldCheckForDangling(&err, &errs, srcBucket, self.sys()) {
-                        let derr = self.deleteIfDangling(srcBucket, srcObject, &metaArr, &errs, None, &srcOpts).await;
+                    if should_check_for_dangling(&err, &errs, src_bucket, self.sys()) {
+                        let derr = self.delete_if_dangling(src_bucket, src_object, &meta_arr, &errs, None, &src_opts).await;
                         if derr.is_ok() {
-                            if !srcOpts.VersionID.is_empty() {
+                            if !src_opts.version_id.is_empty() {
                                 err = anyhow::Error::new(StorageError::FileVersionNotFound);
                             } else {
                                 err = anyhow::Error::new(StorageError::FileNotFound);
                             }
                         }
                     }
-                    return Err(toObjectErr(err, &[srcBucket, srcObject]));
+                    return Err(to_object_err(err, &[src_bucket, src_object]));
                 }
             };
 
             // List all online disks.
-            let (mut onlineDisks, mut modTime, etag) = listOnlineDisks(&storageDisks, &metaArr, &errs, readQuorum);
+            let (mut online_disks, mut mod_time, etag) = list_online_disks(&storage_disks, &meta_arr, &errs, read_quorum);
 
             // Pick latest valid metadata.
-            let mut fi = match pickValidFileInfo(&GlobalContext, &metaArr, modTime, &etag, readQuorum) {
+            let mut fi = match pick_valid_file_info(&GLOBAL_CONTEXT, &meta_arr, mod_time, &etag, read_quorum) {
                 Ok(fi) => fi,
-                Err(err) => return Err(toObjectErr(err, &[srcBucket, srcObject])),
+                Err(err) => return Err(to_object_err(err, &[src_bucket, src_object])),
             };
-            if fi.Deleted {
-                if srcOpts.VersionID.is_empty() {
-                    return Err(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[srcBucket, srcObject]));
+            if fi.deleted {
+                if src_opts.version_id.is_empty() {
+                    return Err(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[src_bucket, src_object]));
                 }
                 // TODO(port): Go returns both the ObjectInfo and the error here
-                return Err(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[srcBucket, srcObject]));
+                return Err(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[src_bucket, src_object]));
             }
 
-            if dstOpts.ReplicaLockReconcile {
-                let mut stored = fi.ToObjectInfo(self.deps.cfg, dstBucket, dstObject, dstOpts.Versioned || dstOpts.VersionSuspended);
-                if srcInfo.versionOnly || dstOpts.replicaObjectInfo.is_some() {
+            if dst_opts.replica_lock_reconcile {
+                let mut stored = fi.to_object_info(self.deps.cfg, dst_bucket, dst_object, dst_opts.versioned || dst_opts.version_suspended);
+                if src_info.version_only || dst_opts.replica_object_info.is_some() {
                     // fi describes the source of the new reference, not the version
                     // being replaced. A pooled lookup also preserves protection merged
                     // from another copy, even when this set holds a newer weak revision.
-                    let mut getInfo = er_getObjectInfoFn(self);
-                    if let Some(f) = &dstOpts.replicaObjectInfo {
-                        getInfo = f.clone();
+                    let mut get_info = er_get_object_info_fn(self);
+                    if let Some(f) = &dst_opts.replica_object_info {
+                        get_info = f.clone();
                     }
                     let wrapped: GetObjectInfoFn = Arc::new(move |ctx: Ctx, bucket: String, object: String, mut opts: ObjectOptions| {
-                        opts.NoLock = true;
-                        getInfo(ctx, bucket, object, opts)
+                        opts.no_lock = true;
+                        get_info(ctx, bucket, object, opts)
                     });
-                    stored = replicaStoredObjectInfo(&GlobalContext, &wrapped, dstBucket, dstObject, &dstOpts.VersionID).await?;
+                    stored = replica_stored_object_info(&GLOBAL_CONTEXT, &wrapped, dst_bucket, dst_object, &dst_opts.version_id).await?;
                 }
-                reconcileStoredObjectLock(&mut srcInfo.UserDefined, storedObjectLockState(&stored.UserDefined));
-                reconcileStoredObjectTags(&mut srcInfo.UserDefined, &stored.UserTags, stored.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}")).cloned().unwrap_or_default());
+                reconcile_stored_object_lock(&mut src_info.user_defined, stored_object_lock_state(&stored.user_defined));
+                reconcile_stored_object_tags(&mut src_info.user_defined, &stored.user_tags, stored.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default());
             }
 
-            filterOnlineDisksInplace(&fi, &metaArr, &mut onlineDisks);
+            filter_online_disks_inplace(&fi, &meta_arr, &mut online_disks);
 
-            let mut versionID = srcInfo.VersionID.clone();
-            if srcInfo.versionOnly {
-                versionID = dstOpts.VersionID.clone();
+            let mut version_id = src_info.version_id.clone();
+            if src_info.version_only {
+                version_id = dst_opts.version_id.clone();
                 // preserve destination versionId if specified.
-                if versionID.is_empty() {
-                    versionID = mustGetUUID();
-                    fi.IsLatest = true; // we are creating a new version so this is latest.
+                if version_id.is_empty() {
+                    version_id = must_get_uuid();
+                    fi.is_latest = true; // we are creating a new version so this is latest.
                 }
             }
-            if srcInfo.versionOnly && (dstOpts.ReplicaLockReconcile || dstOpts.ReplicationRequest) && !dstOpts.DataMovement {
-                let mut candidate = metaArr.clone();
+            if src_info.version_only && (dst_opts.replica_lock_reconcile || dst_opts.replication_request) && !dst_opts.data_movement {
+                let mut candidate = meta_arr.clone();
                 for i in 0..candidate.len() {
-                    candidate[i].VersionID = versionID.clone();
-                    candidate[i].Metadata = srcInfo.UserDefined.clone();
+                    candidate[i].version_id = version_id.clone();
+                    candidate[i].metadata = src_info.user_defined.clone();
                 }
-                let (readDisks, readMeta) = shuffleDisksAndPartsMetadataByIndex(&onlineDisks, &candidate, &fi);
-                self.checkReplicaContent(dstBucket, dstObject, srcBucket, srcObject, &readMeta, &readDisks, &dstOpts).await?;
+                let (read_disks, read_meta) = shuffle_disks_and_parts_metadata_by_index(&online_disks, &candidate, &fi);
+                self.check_replica_content(dst_bucket, dst_object, src_bucket, src_object, &read_meta, &read_disks, &dst_opts).await?;
             }
 
-            if !dstOpts.ReplicationRequest && !dstOpts.ReplicaLockReconcile && !dstOpts.DataMovement &&
-                (versionID.is_empty() || versionID == nullVersionID) {
-                let mut getObjectInfo = er_getObjectInfoFn(self);
-                if let Some(f) = &dstOpts.replicaObjectInfo {
-                    getObjectInfo = f.clone();
+            if !dst_opts.replication_request && !dst_opts.replica_lock_reconcile && !dst_opts.data_movement &&
+                (version_id.is_empty() || version_id == NULL_VERSION_ID) {
+                let mut get_object_info = er_get_object_info_fn(self);
+                if let Some(f) = &dst_opts.replica_object_info {
+                    get_object_info = f.clone();
                 }
-                if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, (self.sys(), dstBucket, dstObject), &getObjectInfo).await {
-                    return Err(toObjectErr(err, &[dstBucket, dstObject]));
+                if let Err(err) = check_object_locked_for_overwrite(self.deps.buckets, &GLOBAL_CONTEXT, (self.sys(), dst_bucket, dst_object), &get_object_info).await {
+                    return Err(to_object_err(err, &[dst_bucket, dst_object]));
                 }
             }
 
-            modTime = UTCNow(); // We only preserve modTime if dstOpts.MTime is true.
+            mod_time = utc_now(); // We only preserve modTime if dstOpts.MTime is true.
             // in all other cases mtime is latest.
 
-            fi.VersionID = versionID.clone(); // set any new versionID we might have created
-            fi.ModTime = modTime; // set modTime for the new versionID
-            if !time_IsZero(&dstOpts.MTime) {
-                modTime = dstOpts.MTime;
-                fi.ModTime = dstOpts.MTime;
+            fi.version_id = version_id.clone(); // set any new versionID we might have created
+            fi.mod_time = mod_time; // set modTime for the new versionID
+            if !timestamp_is_zero(&dst_opts.m_time) {
+                mod_time = dst_opts.m_time;
+                fi.mod_time = dst_opts.m_time;
             }
             // check inline before overwriting metadata.
-            let inlineData = fi.InlineData();
+            let inline_data = fi.inline_data();
 
             // Go aliases the two maps, so the ETag set on the source is part of the object info that is returned.
-            srcInfo.UserDefined.insert("etag".to_string(), srcInfo.ETag.clone());
-            fi.Metadata = srcInfo.UserDefined.clone();
+            src_info.user_defined.insert("etag".to_string(), src_info.e_tag.clone());
+            fi.metadata = src_info.user_defined.clone();
 
-            let freeVersionID = fi.TierFreeVersionID();
-            let freeVersionMarker = fi.TierFreeVersion();
+            let free_version_id = fi.tier_free_version_id();
+            let free_version_marker = fi.tier_free_version();
 
             // Update `xl.meta` content on each disks.
-            for index in 0..metaArr.len() {
-                if metaArr[index].IsValid() {
-                    metaArr[index].ModTime = modTime;
-                    metaArr[index].VersionID = versionID.clone();
-                    if !metaArr[index].InlineData() {
+            for index in 0..meta_arr.len() {
+                if meta_arr[index].is_valid() {
+                    meta_arr[index].mod_time = mod_time;
+                    meta_arr[index].version_id = version_id.clone();
+                    if !meta_arr[index].inline_data() {
                         // If the data is not inlined, we may end up incorrectly
                         // inlining the data here, that leads to an inconsistent
                         // situation where some objects are were not inlined
                         // were now inlined, make sure to `nil` the Data such
                         // that xl.meta is written as expected.
-                        metaArr[index].Data = None;
+                        meta_arr[index].data = None;
                     }
-                    metaArr[index].Metadata = srcInfo.UserDefined.clone();
+                    meta_arr[index].metadata = src_info.user_defined.clone();
                     // Preserve existing values
-                    if inlineData {
-                        metaArr[index].SetInlineData();
+                    if inline_data {
+                        meta_arr[index].set_inline_data();
                     }
-                    if !freeVersionID.is_empty() {
-                        metaArr[index].SetTierFreeVersionID(&freeVersionID);
+                    if !free_version_id.is_empty() {
+                        meta_arr[index].set_tier_free_version_id(&free_version_id);
                     }
-                    if freeVersionMarker {
-                        metaArr[index].SetTierFreeVersion();
+                    if free_version_marker {
+                        meta_arr[index].set_tier_free_version();
                     }
                 }
             }
 
             // Write unique `xl.meta` for each disk.
-            if let (_, Some(err)) = writeUniqueFileInfo(&GlobalContext, &onlineDisks, "", srcBucket, srcObject, &metaArr, writeQuorum).await {
-                return Err(toObjectErr(err, &[srcBucket, srcObject]));
+            if let (_, Some(err)) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, "", src_bucket, src_object, &meta_arr, write_quorum).await {
+                return Err(to_object_err(err, &[src_bucket, src_object]));
             }
 
-            Ok(fi.ToObjectInfo(self.deps.cfg, srcBucket, srcObject, srcOpts.Versioned || srcOpts.VersionSuspended))
+            Ok(fi.to_object_info(self.deps.cfg, src_bucket, src_object, src_opts.versioned || src_opts.version_suspended))
         }.await;
         if let Some((lk, lkctx)) = held {
-            lk.Unlock(lkctx);
+            lk.unlock_exclusive(lkctx);
         }
         res
     }
@@ -239,18 +239,18 @@ impl erasureObjects {
     // GetObjectNInfo - returns object info and an object
     // Read(Closer). When err != nil, the returned reader is always nil.
     // TODO(port): Go sometimes returns a non-nil *GetObjectReader (with ObjInfo only) together with an error.
-    pub async fn GetObjectNInfo(&self, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &::http::HeaderMap, mut opts: ObjectOptions) -> Result<GetObjectReader> {
-        if !opts.NoAuditLog {
-            auditObjectErasureSet(&GlobalContext, "GetObject", object, self);
+    pub async fn get_object_n_info(&self, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &::http::HeaderMap, mut opts: ObjectOptions) -> Result<GetObjectReader> {
+        if !opts.no_audit_log {
+            audit_object_erasure_set(&GLOBAL_CONTEXT, "GetObject", object, self);
         }
 
-        let mut unlockOnDefer = false;
-        let mut nsUnlocker: Box<dyn FnOnce() + Send> = Box::new(|| {});
+        let mut unlock_on_defer = false;
+        let mut ns_unlocker: Box<dyn FnOnce() + Send> = Box::new(|| {});
 
         // Acquire lock
-        if !opts.NoLock {
-            let lock = self.NewNSLock(bucket, object);
-            let lkctx = lock.GetRLock(&GlobalContext, &self.deps.operation_timeout).await?;
+        if !opts.no_lock {
+            let lock = self.new_ns_lock(bucket, object);
+            let lkctx = lock.get_r_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
 
             // Release lock when the metadata is verified, and reader
             // is ready to be read.
@@ -262,87 +262,87 @@ impl erasureObjects {
             // - xl.meta metadata is still verified for quorum under lock()
             //   however writing the response doesn't need to serialize
             //   concurrent writers
-            unlockOnDefer = true;
-            nsUnlocker = Box::new(move || { lock.RUnlock(lkctx) });
+            unlock_on_defer = true;
+            ns_unlocker = Box::new(move || { lock.r_unlock(lkctx) });
         }
 
         // the deferred `if unlockOnDefer { nsUnlocker() }` is emulated after the body block.
-        let unlockFlag = std::sync::atomic::AtomicBool::new(unlockOnDefer);
-        let nsUnlockerCell: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>> = Arc::new(Mutex::new(Some(nsUnlocker)));
+        let unlock_flag = std::sync::atomic::AtomicBool::new(unlock_on_defer);
+        let ns_unlocker_cell: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>> = Arc::new(Mutex::new(Some(ns_unlocker)));
         let res: Result<GetObjectReader> = async {
-            let (fi, metaArr, onlineDisks) = match self.getObjectFileInfo(bucket, object, &opts, true).await {
+            let (fi, meta_arr, online_disks) = match self.get_object_file_info(bucket, object, &opts, true).await {
                 Ok(v) => v,
-                Err(err) => return Err(toObjectErr(err, &[bucket, object])),
+                Err(err) => return Err(to_object_err(err, &[bucket, object])),
             };
 
-            let objInfo = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
-            if objInfo.DeleteMarker {
-                if opts.VersionID.is_empty() {
+            let obj_info = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
+            if obj_info.delete_marker {
+                if opts.version_id.is_empty() {
                     // Go also returns &GetObjectReader{ObjInfo: objInfo}: the info rides on the error
-                    return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
+                    return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
                 }
                 // Make sure to return object info to provide extra information.
-                return Err(withObjectInfo(objInfo.clone(), toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
+                return Err(with_object_info(obj_info.clone(), to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
             }
 
             // Set NoDecryption for SSE-C objects and if replication request
-            if crypto::SSEC.IsEncrypted(&objInfo.UserDefined) && opts.ReplicationRequest {
-                opts.NoDecryption = true;
+            if crypto::SSEC.is_encrypted(&obj_info.user_defined) && opts.replication_request {
+                opts.no_decryption = true;
             }
 
-            let rsOwned: Option<HTTPRangeSpec> = rs.cloned();
-            if objInfo.Size == 0 {
-                rsOwned.GetOffsetLength(objInfo.Size)?;
+            let rs_owned: Option<HTTPRangeSpec> = rs.cloned();
+            if obj_info.size == 0 {
+                rs_owned.get_offset_length(obj_info.size)?;
                 // Zero byte objects don't even need to further initialize pipes etc.
-                let mut gr = NewGetObjectReaderFromReader(Box::new(std::io::Cursor::new(Vec::<u8>::new())), objInfo.clone(), &opts, Vec::new()).await?;
+                let mut gr = new_get_object_reader_from_reader(Box::new(std::io::Cursor::new(Vec::<u8>::new())), obj_info.clone(), &opts, Vec::new()).await?;
                 // With no data, the reader above cannot authenticate an SSE-C key the
                 // way NewGetObjectReader does. Check it after the preconditions so zero
                 // and non-zero reads preserve the same error ordering.
-                if let Err(err) = checkSSECReadKey(h, &objInfo, &opts) {
-                    let _ = gr.Close(); // Go ignores the returned error
+                if let Err(err) = check_ssec_read_key(h, &obj_info, &opts) {
+                    let _ = gr.close(); // Go ignores the returned error
                     return Err(err);
                 }
                 return Ok(gr);
             }
 
-            if objInfo.IsRemote() {
-                let mut gr = getTransitionedObjectReader(self.deps.cfg, self.deps.tiers, &GlobalContext, bucket, object, rs, h, &objInfo, opts.clone()).await?;
-                unlockFlag.store(false, std::sync::atomic::Ordering::SeqCst);
-                let nsUnlocker = nsUnlockerCell.lock().unwrap().take().unwrap();
-                gr.WithCleanupFuncs(vec![nsUnlocker]);
+            if obj_info.is_remote() {
+                let mut gr = get_transitioned_object_reader(self.deps.cfg, self.deps.tiers, &GLOBAL_CONTEXT, bucket, object, rs, h, &obj_info, opts.clone()).await?;
+                unlock_flag.store(false, std::sync::atomic::Ordering::SeqCst);
+                let ns_unlocker = ns_unlocker_cell.lock().unwrap().take().unwrap();
+                gr.with_cleanup_funcs(vec![ns_unlocker]);
                 return Ok(gr);
             }
 
-            let (mut fn_, off, length) = NewGetObjectReader(self.deps.cfg, rsOwned, objInfo.clone(), &opts, h).await?;
+            let (mut fn_, off, length) = new_get_object_reader(self.deps.cfg, rs_owned, obj_info.clone(), &opts, h).await?;
 
-            if unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
-                unlockFlag.store(fi.InlineData() || fi.Data.as_ref().map_or(0, std::vec::Vec::len) > 0, std::sync::atomic::Ordering::SeqCst);
+            if unlock_flag.load(std::sync::atomic::Ordering::SeqCst) {
+                unlock_flag.store(fi.inline_data() || fi.data.as_ref().map_or(0, std::vec::Vec::len) > 0, std::sync::atomic::Ordering::SeqCst);
             }
 
             let (pr, pipe) = {
                 let er = self.clone();
                 let (bucket, object) = (bucket.to_string(), object.to_string());
-                let (fi, metaArr, onlineDisks) = (fi.clone(), metaArr.clone(), onlineDisks.clone());
+                let (fi, meta_arr, online_disks) = (fi.clone(), meta_arr.clone(), online_disks.clone());
                 s3lite_rt::io::spawn_pipe(4, move |pw| {
                     Box::pin(async move {
-                        er.getObjectWithFileInfo(&bucket, &object, off, length, pw, &fi, metaArr, onlineDisks).await.map_err(s3lite_errkit::Shared::into_io)
+                        er.get_object_with_file_info(&bucket, &object, off, length, pw, &fi, meta_arr, online_disks).await.map_err(s3lite_errkit::Shared::into_io)
                     })
                 })
             };
 
             // Cleanup function to cause the task above to exit, in
             // case of incomplete read; it returns once the task is gone.
-            let pipeCloser: Box<dyn FnOnce() + Send> = Box::new(move || pipe.close_and_wait());
+            let pipe_closer: Box<dyn FnOnce() + Send> = Box::new(move || pipe.close_and_wait());
 
-            if !unlockFlag.load(std::sync::atomic::Ordering::SeqCst) {
-                let nsUnlocker = nsUnlockerCell.lock().unwrap().take().unwrap();
-                return fn_(Box::new(pr), h, vec![pipeCloser, nsUnlocker]).await;
+            if !unlock_flag.load(std::sync::atomic::Ordering::SeqCst) {
+                let ns_unlocker = ns_unlocker_cell.lock().unwrap().take().unwrap();
+                return fn_(Box::new(pr), h, vec![pipe_closer, ns_unlocker]).await;
             }
 
-            fn_(Box::new(pr), h, vec![pipeCloser]).await
+            fn_(Box::new(pr), h, vec![pipe_closer]).await
         }.await;
-        if unlockFlag.load(std::sync::atomic::Ordering::SeqCst)
-            && let Some(f) = nsUnlockerCell.lock().unwrap().take() {
+        if unlock_flag.load(std::sync::atomic::Ordering::SeqCst)
+            && let Some(f) = ns_unlocker_cell.lock().unwrap().take() {
                 f();
             }
         res

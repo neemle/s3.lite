@@ -10,48 +10,48 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::auth;
 use crate::admin_types;
 
-pub const speedTest: &str = "speedtest";
+pub const SPEED_TEST: &str = "speedtest";
 
 #[derive(Clone, Default)]
-pub struct speedTestOpts {
-    pub objectSize: isize,
-    pub concurrencyStart: isize,
+pub struct SpeedTestOpts {
+    pub object_size: isize,
+    pub concurrency_start: isize,
     pub concurrency: isize,
     pub duration: Duration,
     pub autotune: bool,
-    pub storageClass: String,
-    pub bucketName: String,
-    pub enableSha256: bool,
-    pub enableMultipart: bool,
+    pub storage_class: String,
+    pub bucket_name: String,
+    pub enable_sha256: bool,
+    pub enable_multipart: bool,
     pub creds: auth::Credentials,
 }
 
 // Get the max throughput and iops numbers.
-pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<admin_types::SpeedTestResult> {
+pub fn object_speed_test(app: &'static AppState, ctx: &Ctx, opts: SpeedTestOpts) -> mpsc::Receiver<admin_types::SpeedTestResult> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     let (ch, rx) = mpsc::channel::<admin_types::SpeedTestResult>(1);
     tokio::spawn(async move {
         // defer xioutil.SafeClose(ch) -- sender dropped at end of task
 
-        let mut concurrency: isize = opts.concurrencyStart;
+        let mut concurrency: isize = opts.concurrency_start;
 
         if opts.autotune {
             // if we have less drives than concurrency then choose
             // only the concurrency to be number of drives to start
             // with - since default '32' might be big and may not
             // complete in total time of 10s.
-            if (app.rt.endpoints.read().NEndpoints() as isize) < concurrency {
-                concurrency = app.rt.endpoints.read().NEndpoints() as isize;
+            if (app.rt.endpoints.read().n_endpoints() as isize) < concurrency {
+                concurrency = app.rt.endpoints.read().n_endpoints() as isize;
             }
 
             // Check if we have local disks per pool less than
             // the concurrency make sure we choose only the "start"
             // concurrency to be equal to the lowest number of
             // local disks per server.
-            for localDiskCount in app.rt.endpoints.read().NLocalDisksPathsPerPool() {
-                let localDiskCount = localDiskCount as isize;
-                if localDiskCount < concurrency {
-                    concurrency = localDiskCount;
+            for local_disk_count in app.rt.endpoints.read().n_local_disks_paths_per_pool() {
+                let local_disk_count = local_disk_count as isize;
+                if local_disk_count < concurrency {
+                    concurrency = local_disk_count;
                 }
             }
 
@@ -69,75 +69,75 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
             }
         }
 
-        let mut throughputHighestGet = 0u64;
-        let mut throughputHighestPut = 0u64;
-        let mut throughputHighestResults: Vec<SpeedTestResult> = Vec::new();
+        let mut throughput_highest_get = 0u64;
+        let mut throughput_highest_put = 0u64;
+        let mut throughput_highest_results: Vec<SpeedTestResult> = Vec::new();
 
-        macro_rules! sendResult {
+        macro_rules! send_result {
             () => {{
                 let mut result = admin_types::SpeedTestResult::default();
 
-                let durationSecs = opts.duration.as_secs_f64();
+                let duration_secs = opts.duration.as_secs_f64();
 
-                result.GETStats.ThroughputPerSec = throughputHighestGet / (durationSecs as u64);
-                result.GETStats.ObjectsPerSec = throughputHighestGet / (opts.objectSize as u64) / (durationSecs as u64);
-                result.PUTStats.ThroughputPerSec = throughputHighestPut / (durationSecs as u64);
-                result.PUTStats.ObjectsPerSec = throughputHighestPut / (opts.objectSize as u64) / (durationSecs as u64);
-                let mut totalUploadTimes = admin_types::TimeDurations::default();
-                let mut totalDownloadTimes = admin_types::TimeDurations::default();
-                let mut totalDownloadTTFB = admin_types::TimeDurations::default();
-                for i in 0..throughputHighestResults.len() {
-                    let mut errStr = String::new();
-                    if throughputHighestResults[i].Error != "" {
-                        errStr = throughputHighestResults[i].Error.clone();
+                result.get_stats.throughput_per_sec = throughput_highest_get / (duration_secs as u64);
+                result.get_stats.objects_per_sec = throughput_highest_get / (opts.object_size as u64) / (duration_secs as u64);
+                result.put_stats.throughput_per_sec = throughput_highest_put / (duration_secs as u64);
+                result.put_stats.objects_per_sec = throughput_highest_put / (opts.object_size as u64) / (duration_secs as u64);
+                let mut total_upload_times = admin_types::TimeDurations::default();
+                let mut total_download_times = admin_types::TimeDurations::default();
+                let mut total_download_ttfb = admin_types::TimeDurations::default();
+                for i in 0..throughput_highest_results.len() {
+                    let mut err_str = String::new();
+                    if throughput_highest_results[i].error != "" {
+                        err_str = throughput_highest_results[i].error.clone();
                     }
 
                     // if the default concurrency yields zero results, throw an error.
-                    if throughputHighestResults[i].Downloads == 0 && opts.concurrencyStart == concurrency {
-                        errStr = format!(
+                    if throughput_highest_results[i].downloads == 0 && opts.concurrency_start == concurrency {
+                        err_str = format!(
                             "no results for downloads upon first attempt, concurrency {} and duration {}",
-                            opts.concurrencyStart, s3lite_time::duration_string(opts.duration)
+                            opts.concurrency_start, s3lite_time::duration_string(opts.duration)
                         );
                     }
 
                     // if the default concurrency yields zero results, throw an error.
-                    if throughputHighestResults[i].Uploads == 0 && opts.concurrencyStart == concurrency {
-                        errStr = format!(
+                    if throughput_highest_results[i].uploads == 0 && opts.concurrency_start == concurrency {
+                        err_str = format!(
                             "no results for uploads upon first attempt, concurrency {} and duration {}",
-                            opts.concurrencyStart, s3lite_time::duration_string(opts.duration)
+                            opts.concurrency_start, s3lite_time::duration_string(opts.duration)
                         );
                     }
 
-                    result.PUTStats.Servers.push(admin_types::SpeedTestStatServer {
-                        Endpoint: throughputHighestResults[i].Endpoint.clone(),
-                        ThroughputPerSec: throughputHighestResults[i].Uploads / (durationSecs as u64),
-                        ObjectsPerSec: throughputHighestResults[i].Uploads / (opts.objectSize as u64) / (durationSecs as u64),
-                        Err: errStr.clone(),
+                    result.put_stats.servers.push(admin_types::SpeedTestStatServer {
+                        endpoint: throughput_highest_results[i].endpoint.clone(),
+                        throughput_per_sec: throughput_highest_results[i].uploads / (duration_secs as u64),
+                        objects_per_sec: throughput_highest_results[i].uploads / (opts.object_size as u64) / (duration_secs as u64),
+                        err: err_str.clone(),
                         ..Default::default()
                     });
 
-                    result.GETStats.Servers.push(admin_types::SpeedTestStatServer {
-                        Endpoint: throughputHighestResults[i].Endpoint.clone(),
-                        ThroughputPerSec: throughputHighestResults[i].Downloads / (durationSecs as u64),
-                        ObjectsPerSec: throughputHighestResults[i].Downloads / (opts.objectSize as u64) / (durationSecs as u64),
-                        Err: errStr.clone(),
+                    result.get_stats.servers.push(admin_types::SpeedTestStatServer {
+                        endpoint: throughput_highest_results[i].endpoint.clone(),
+                        throughput_per_sec: throughput_highest_results[i].downloads / (duration_secs as u64),
+                        objects_per_sec: throughput_highest_results[i].downloads / (opts.object_size as u64) / (duration_secs as u64),
+                        err: err_str.clone(),
                         ..Default::default()
                     });
 
-                    totalUploadTimes.extend(throughputHighestResults[i].UploadTimes.iter().cloned());
-                    totalDownloadTimes.extend(throughputHighestResults[i].DownloadTimes.iter().cloned());
-                    totalDownloadTTFB.extend(throughputHighestResults[i].DownloadTTFB.iter().cloned());
+                    total_upload_times.extend(throughput_highest_results[i].upload_times.iter().cloned());
+                    total_download_times.extend(throughput_highest_results[i].download_times.iter().cloned());
+                    total_download_ttfb.extend(throughput_highest_results[i].download_ttfb.iter().cloned());
                 }
 
-                result.PUTStats.Response = totalUploadTimes.Measure();
-                result.GETStats.Response = totalDownloadTimes.Measure();
-                result.GETStats.TTFB = totalDownloadTTFB.Measure();
+                result.put_stats.response = total_upload_times.measure();
+                result.get_stats.response = total_download_times.measure();
+                result.get_stats.ttfb = total_download_ttfb.measure();
 
-                result.Size = opts.objectSize;
-                result.Disks = app.rt.endpoints.read().NEndpoints();
-                result.Servers = (app.notify.notification_sys.peerClients.len() + 1) as isize;
-                result.Version = Version.to_string();
-                result.Concurrent = concurrency;
+                result.size = opts.object_size;
+                result.disks = app.rt.endpoints.read().n_endpoints();
+                result.servers = (app.notify.notification_sys.peer_clients.len() + 1) as isize;
+                result.version = VERSION.to_string();
+                result.concurrent = concurrency;
 
                 tokio::select! {
                     _ = ch.send(result) => {}
@@ -154,29 +154,29 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
                 return;
             }
 
-            let sopts = speedTestOpts {
-                objectSize: opts.objectSize,
+            let sopts = SpeedTestOpts {
+                object_size: opts.object_size,
                 concurrency,
                 duration: opts.duration,
-                storageClass: opts.storageClass.clone(),
-                bucketName: opts.bucketName.clone(),
-                enableSha256: opts.enableSha256,
-                enableMultipart: opts.enableMultipart,
+                storage_class: opts.storage_class.clone(),
+                bucket_name: opts.bucket_name.clone(),
+                enable_sha256: opts.enable_sha256,
+                enable_multipart: opts.enable_multipart,
                 creds: opts.creds.clone(),
                 ..Default::default()
             };
 
-            let mut results = app.notify.notification_sys.SpeedTest(&Ctx::from(&ctx), sopts).await;
-            results.sort_by(|a, b| a.Endpoint.cmp(&b.Endpoint));
+            let mut results = app.notify.notification_sys.speed_test(&Ctx::from(&ctx), sopts).await;
+            results.sort_by(|a, b| a.endpoint.cmp(&b.endpoint));
 
-            let mut totalPut = 0u64;
-            let mut totalGet = 0u64;
+            let mut total_put = 0u64;
+            let mut total_get = 0u64;
             for result in results.iter() {
-                totalPut += result.Uploads;
-                totalGet += result.Downloads;
+                total_put += result.uploads;
+                total_get += result.downloads;
             }
 
-            if totalGet < throughputHighestGet {
+            if total_get < throughput_highest_get {
                 // Following check is for situations
                 // when Writes() scale higher than Reads()
                 // - practically speaking this never happens
@@ -186,38 +186,38 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
                 //
                 // Send such results anyways as this shall
                 // expose a problem underneath.
-                if totalPut > throughputHighestPut {
-                    throughputHighestResults = results.clone();
-                    throughputHighestPut = totalPut;
+                if total_put > throughput_highest_put {
+                    throughput_highest_results = results.clone();
+                    throughput_highest_put = total_put;
                     // let the client see lower value as well
-                    throughputHighestGet = totalGet;
+                    throughput_highest_get = total_get;
                 }
-                sendResult!();
+                send_result!();
                 break;
             }
 
             // We break if we did not see 2.5% growth rate in total GET
             // requests, we have reached our peak at this point.
-            let doBreak = ((totalGet.wrapping_sub(throughputHighestGet)) as f64) / (totalGet as f64) < 0.025;
+            let do_break = ((total_get.wrapping_sub(throughput_highest_get)) as f64) / (total_get as f64) < 0.025;
 
-            throughputHighestGet = totalGet;
-            throughputHighestResults = results.clone();
-            throughputHighestPut = totalPut;
+            throughput_highest_get = total_get;
+            throughput_highest_results = results.clone();
+            throughput_highest_put = total_put;
 
-            if doBreak {
-                sendResult!();
+            if do_break {
+                send_result!();
                 break;
             }
 
             for result in results.iter() {
-                if !result.Error.is_empty() {
+                if !result.error.is_empty() {
                     // Break out on errors.
-                    sendResult!();
+                    send_result!();
                     return;
                 }
             }
 
-            sendResult!();
+            send_result!();
             if !opts.autotune {
                 break;
             }
@@ -230,7 +230,7 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
 }
 
 // drivePerfWrite writes `size` bytes in `block` sized writes to `file`, syncs it and returns the bytes per second.
-fn drivePerfWrite(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
+fn drive_perf_write(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
     use std::io::Write;
     let buf = vec![0xa5u8; block];
     let start = std::time::Instant::now();
@@ -246,7 +246,7 @@ fn drivePerfWrite(file: &std::path::Path, block: usize, size: u64) -> std::io::R
 }
 
 // drivePerfRead reads `file` back in `block` sized reads and returns the bytes per second.
-fn drivePerfRead(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
+fn drive_perf_read(file: &std::path::Path, block: usize, size: u64) -> std::io::Result<u64> {
     use std::io::Read;
     let mut buf = vec![0u8; block];
     let start = std::time::Instant::now();
@@ -256,34 +256,34 @@ fn drivePerfRead(file: &std::path::Path, block: usize, size: u64) -> std::io::Re
 }
 
 // drivePerfOne benchmarks one drive: a temporary file below `dir` is written, read back and removed.
-fn drivePerfOne(path: String, dir: String, block: usize, size: u64) -> admin_types::DrivePerf {
+fn drive_perf_one(path: String, dir: String, block: usize, size: u64) -> admin_types::DrivePerf {
     let file = std::path::Path::new(&dir).join(format!("dperf-{}", uuid::Uuid::new_v4()));
-    let outcome = drivePerfWrite(&file, block, size).and_then(|w| drivePerfRead(&file, block, size).map(|r| (w, r)));
+    let outcome = drive_perf_write(&file, block, size).and_then(|w| drive_perf_read(&file, block, size).map(|r| (w, r)));
     let _ = std::fs::remove_file(&file);
-    let mut res = admin_types::DrivePerf { Path: path, ..Default::default() };
+    let mut res = admin_types::DrivePerf { path: path, ..Default::default() };
     match outcome {
         Ok((w, r)) => {
-            res.WriteThroughput = w;
-            res.ReadThroughput = r;
+            res.write_throughput = w;
+            res.read_throughput = r;
         }
-        Err(e) => res.Error = e.to_string(),
+        Err(e) => res.error = e.to_string(),
     }
     res
 }
 
 // drivePerfRun benchmarks the (drive path, temp dir) pairs, one after the other when opts.Serial is set; the
 // results keep the input order. The string is the run error ("" when there is none).
-async fn drivePerfRun(ctx: &CancellationToken, drives: Vec<(String, String)>, opts: &admin_types::DriveSpeedTestOpts) -> (Vec<admin_types::DrivePerf>, String) {
-    let block = (if opts.BlockSize == 0 { 4 << 20 } else { opts.BlockSize }) as usize;
-    let size = if opts.FileSize == 0 { 1 << 30 } else { opts.FileSize };
+async fn drive_perf_run(ctx: &CancellationToken, drives: Vec<(String, String)>, opts: &admin_types::DriveSpeedTestOpts) -> (Vec<admin_types::DrivePerf>, String) {
+    let block = (if opts.block_size == 0 { 4 << 20 } else { opts.block_size }) as usize;
+    let size = if opts.file_size == 0 { 1 << 30 } else { opts.file_size };
     let mut results = Vec::with_capacity(drives.len());
     let mut pending = Vec::with_capacity(drives.len());
     for (path, dir) in drives {
         if ctx.is_cancelled() {
             return (results, "context canceled".to_string());
         }
-        let task = tokio::task::spawn_blocking(move || drivePerfOne(path, dir, block, size));
-        if !opts.Serial {
+        let task = tokio::task::spawn_blocking(move || drive_perf_one(path, dir, block, size));
+        if !opts.serial {
             pending.push(task);
             continue;
         }
@@ -301,17 +301,17 @@ async fn drivePerfRun(ctx: &CancellationToken, drives: Vec<(String, String)>, op
     (results, if ctx.is_cancelled() { "context canceled".to_string() } else { String::new() })
 }
 
-pub async fn driveSpeedTest(app: &AppState, ctx: &Ctx, opts: admin_types::DriveSpeedTestOpts) -> admin_types::DriveSpeedTestResult {
+pub async fn drive_speed_test(app: &AppState, ctx: &Ctx, opts: admin_types::DriveSpeedTestOpts) -> admin_types::DriveSpeedTestResult {
     let ctx: CancellationToken = ctx.to_token();
     let mut drives: Vec<(String, String)> = Vec::new();
-    let mut ignoredPaths: Vec<String> = Vec::new();
+    let mut ignored_paths: Vec<String> = Vec::new();
     let sys = app.rt.sys_dirs();
-    for lp in app.rt.endpoints.read().LocalDisksPaths().iter() {
-        if Lstat(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), &pathJoin(&[lp.as_str(), sys.meta(), formatConfigFile])).is_ok() {
-            drives.push((lp.clone(), pathJoin(&[lp.as_str(), sys.tmp()])));
+    for lp in app.rt.endpoints.read().local_disks_paths().iter() {
+        if lstat(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), &path_join(&[lp.as_str(), sys.meta(), FORMAT_CONFIG_FILE])).is_ok() {
+            drives.push((lp.clone(), path_join(&[lp.as_str(), sys.tmp()])));
         } else {
             // Benchmark only formatted drives.
-            ignoredPaths.push(lp.clone());
+            ignored_paths.push(lp.clone());
         }
     }
 
@@ -319,9 +319,9 @@ pub async fn driveSpeedTest(app: &AppState, ctx: &Ctx, opts: admin_types::DriveS
     // Go: (&url.URL{Scheme: scheme, Host: globalLocalNodeName}).String() -- no path, so no trailing slash
     let endpoint = format!("{}://{}", scheme, app.rt.local_node_name.read());
 
-    let (mut results, err) = drivePerfRun(&ctx, drives, &opts).await;
-    for inp in ignoredPaths {
-        results.push(admin_types::DrivePerf { Path: inp, Error: StorageError::FaultyDisk.to_string(), ..Default::default() });
+    let (mut results, err) = drive_perf_run(&ctx, drives, &opts).await;
+    for inp in ignored_paths {
+        results.push(admin_types::DrivePerf { path: inp, error: StorageError::FaultyDisk.to_string(), ..Default::default() });
     }
-    admin_types::DriveSpeedTestResult { Endpoint: endpoint, Version: Version.to_string(), DrivePerf: results, Error: err }
+    admin_types::DriveSpeedTestResult { endpoint: endpoint, version: VERSION.to_string(), drive_perf: results, error: err }
 }

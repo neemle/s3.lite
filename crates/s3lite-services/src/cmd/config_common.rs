@@ -7,11 +7,11 @@ use s3lite_ctx::Ctx;
 
 // ConfigError::NotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
-pub(crate) async fn readConfigWithMetadata(ctx: &Ctx, store: &dyn objectIO, configFile: &str, opts: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
-    let mut r = match store.GetObjectNInfo(&ctx.to_token(), store.store_sys_dirs().meta(), configFile, None, ::http::HeaderMap::new(), opts).await {
+pub(crate) async fn read_config_with_metadata(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, opts: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
+    let mut r = match store.get_object_n_info(&ctx.to_token(), store.store_sys_dirs().meta(), config_file, None, ::http::HeaderMap::new(), opts).await {
         Ok(r) => r,
         Err(err) => {
-            if isErrObjectNotFound(&err) {
+            if is_err_object_not_found(&err) {
                 return Err(anyhow::Error::new(ConfigError::NotFound));
             }
 
@@ -22,70 +22,70 @@ pub(crate) async fn readConfigWithMetadata(ctx: &Ctx, store: &dyn objectIO, conf
     let buf = match s3lite_rt::io::read_all(&mut r).await {
         Ok(b) => b,
         Err(err) => {
-            let _ = r.Close(); // Go ignores the returned error
+            let _ = r.close(); // Go ignores the returned error
             return Err(err.into());
         }
     };
     if buf.is_empty() {
-        let _ = r.Close(); // Go ignores the returned error
+        let _ = r.close(); // Go ignores the returned error
         return Err(anyhow::Error::new(ConfigError::NotFound));
     }
-    let oi = r.ObjInfo.clone();
-    let _ = r.Close(); // Go ignores the returned error
+    let oi = r.obj_info.clone();
+    let _ = r.close(); // Go ignores the returned error
     Ok((buf, oi))
 }
 
 // Go: ObjectLayer embeds the objectIO methods; here any ObjectLayer is usable as an objectIO.
 #[async_trait::async_trait]
-impl<T: ObjectLayer + ?Sized> objectIO for T {
+impl<T: ObjectLayer + ?Sized> ObjectIO for T {
     fn store_sys_dirs(&self) -> &SysDirs {
         ObjectLayer::sys_dirs(self)
     }
-    async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
+    async fn get_object_n_info(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
         let ctx = Ctx::from(ctx);
-        ObjectLayer::GetObjectNInfo(self, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs, h }, opts).await
+        ObjectLayer::get_object_n_info(self, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs, h }, opts).await
     }
-    async fn PutObject(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+    async fn put_object(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         let ctx = Ctx::from(ctx);
         let owned = PutObjReader {
-            Reader: data.Reader.take(),
-            rawReader: data.rawReader.take(),
-            checksumReader: data.checksumReader.take(),
-            sealMD5Fn: data.sealMD5Fn.take(),
+            reader: data.reader.take(),
+            raw_reader: data.raw_reader.take(),
+            checksum_reader: data.checksum_reader.take(),
+            seal_md5_fn: data.seal_md5_fn.take(),
         };
-        ObjectLayer::PutObject(self, &ctx, ObjectRef::new(bucket, object), owned, opts).await
+        ObjectLayer::put_object(self, &ctx, ObjectRef::new(bucket, object), owned, opts).await
     }
 }
 
-pub(crate) async fn readConfig(ctx: &Ctx, store: &dyn objectIO, configFile: &str) -> Result<Vec<u8>> {
-    let (buf, _) = readConfigWithMetadata(ctx, store, configFile, ObjectOptions::default()).await?;
+pub(crate) async fn read_config(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str) -> Result<Vec<u8>> {
+    let (buf, _) = read_config_with_metadata(ctx, store, config_file, ObjectOptions::default()).await?;
     Ok(buf)
 }
 
 #[async_trait::async_trait]
-pub trait objectDeleter: Send + Sync {
+pub trait ObjectDeleter: Send + Sync {
     fn store_sys_dirs(&self) -> &SysDirs;
-    async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
+    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo>;
 }
 
 #[async_trait::async_trait]
-impl<T: ObjectLayer + ?Sized> objectDeleter for T {
+impl<T: ObjectLayer + ?Sized> ObjectDeleter for T {
     fn store_sys_dirs(&self) -> &SysDirs {
         ObjectLayer::sys_dirs(self)
     }
-    async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        ObjectLayer::DeleteObject(self, ctx, bucket, object, opts).await
+    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        ObjectLayer::delete_object(self, ctx, bucket, object, opts).await
     }
 }
 
-pub(crate) async fn deleteConfig(ctx: &Ctx, objAPI: &dyn objectDeleter, configFile: &str) -> Result<()> {
-    let r = objAPI.DeleteObject(ctx, objAPI.store_sys_dirs().meta(), configFile, ObjectOptions {
-        DeletePrefix: true,
-        DeletePrefixObject: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
+pub(crate) async fn delete_config(ctx: &Ctx, obj_api: &dyn ObjectDeleter, config_file: &str) -> Result<()> {
+    let r = obj_api.delete_object(ctx, obj_api.store_sys_dirs().meta(), config_file, ObjectOptions {
+        delete_prefix: true,
+        delete_prefix_object: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
         ..Default::default()
     }).await;
     if let Err(err) = r {
-        if isErrObjectNotFound(&err) {
+        if is_err_object_not_found(&err) {
             return Err(anyhow::Error::new(ConfigError::NotFound));
         }
         return Err(err);
@@ -93,22 +93,22 @@ pub(crate) async fn deleteConfig(ctx: &Ctx, objAPI: &dyn objectDeleter, configFi
     Ok(())
 }
 
-pub(crate) async fn saveConfigWithOpts(ctx: &Ctx, store: &dyn objectIO, configFile: &str, data: &[u8], opts: ObjectOptions) -> Result<()> {
-    let hashReader = hash::NewReader(ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec())))), data.len() as i64, "", &getSHA256Hash(data), data.len() as i64)?;
+pub(crate) async fn save_config_with_opts(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, data: &[u8], opts: ObjectOptions) -> Result<()> {
+    let hash_reader = hash::new_reader(ctx, Box::new(hash::PlainReader(Box::new(std::io::Cursor::new(data.to_vec())))), data.len() as i64, "", &get_sha256_hash(data), data.len() as i64)?;
 
-    let mut putReader = NewPutObjReader(Arc::new(hashReader));
-    store.PutObject(&ctx.to_token(), store.store_sys_dirs().meta(), configFile, &mut putReader, opts).await?;
+    let mut put_reader = new_put_obj_reader(Arc::new(hash_reader));
+    store.put_object(&ctx.to_token(), store.store_sys_dirs().meta(), config_file, &mut put_reader, opts).await?;
     Ok(())
 }
 
-pub(crate) async fn saveConfig(ctx: &Ctx, store: &dyn objectIO, configFile: &str, data: &[u8]) -> Result<()> {
-    saveConfigWithOpts(ctx, store, configFile, data, ObjectOptions { MaxParity: true, ..Default::default() }).await
+pub(crate) async fn save_config(ctx: &Ctx, store: &dyn ObjectIO, config_file: &str, data: &[u8]) -> Result<()> {
+    save_config_with_opts(ctx, store, config_file, data, ObjectOptions { max_parity: true, ..Default::default() }).await
 }
 
-pub(crate) async fn checkConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer, configFile: &str) -> Result<()> {
-    if let Err(err) = objAPI.GetObjectInfo(ctx, objAPI.sys_dirs().meta(), configFile, ObjectOptions::default()).await {
+pub(crate) async fn check_config(ctx: &Ctx, obj_api: &dyn ObjectLayer, config_file: &str) -> Result<()> {
+    if let Err(err) = obj_api.get_object_info(ctx, obj_api.sys_dirs().meta(), config_file, ObjectOptions::default()).await {
         // Treat object not found as config not found.
-        if isErrObjectNotFound(&err) {
+        if is_err_object_not_found(&err) {
             return Err(anyhow::Error::new(ConfigError::NotFound));
         }
 

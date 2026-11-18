@@ -14,7 +14,7 @@ use crate::internal::http as xhttp;
 /// AES256 is used with SSE-S3
 pub const AES256: &str = "AES256";
 /// AWSKms is used with SSE-KMS
-pub(crate) const AWSKms: &str = "aws:kms";
+pub(crate) const AWS_KMS: &str = "aws:kms";
 
 /// Algorithm - represents valid SSE algorithms supported; currently only AES256 is supported
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -27,7 +27,7 @@ impl PartialEq<&str> for Algorithm {
 }
 
 impl Algorithm {
-    pub fn String(&self) -> &str {
+    pub fn string(&self) -> &str {
         &self.0
     }
 }
@@ -39,7 +39,7 @@ impl<'de> Deserialize<'de> for Algorithm {
 
         match s.as_str() {
             AES256 => Ok(Algorithm(AES256.to_string())),
-            AWSKms => Ok(Algorithm(AWSKms.to_string())),
+            AWS_KMS => Ok(Algorithm(AWS_KMS.to_string())),
             _ => Err(serde::de::Error::custom("Unknown SSE algorithm")),
         }
     }
@@ -56,9 +56,9 @@ impl Serialize for Algorithm {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(crate) struct EncryptionAction {
     #[serde(rename = "SSEAlgorithm", default, skip_serializing_if = "algo_is_empty")]
-    pub Algorithm: Algorithm,
+    pub algorithm: Algorithm,
     #[serde(rename = "KMSMasterKeyID", default, skip_serializing_if = "String::is_empty")]
-    pub MasterKeyID: String,
+    pub master_key_id: String,
 }
 
 fn algo_is_empty(a: &Algorithm) -> bool {
@@ -69,10 +69,10 @@ fn algo_is_empty(a: &Algorithm) -> bool {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Rule {
     #[serde(rename = "ApplyServerSideEncryptionByDefault", default)]
-    pub(crate) DefaultEncryptionAction: EncryptionAction,
+    pub(crate) default_encryption_action: EncryptionAction,
 }
 
-pub(crate) const xmlNS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
+pub(crate) const XML_NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 
 /// BucketSSEConfig - represents default bucket encryption configuration
 // XMLName `ServerSideEncryptionConfiguration`: the root element name written to .minio.sys (Go cannot load any other)
@@ -80,36 +80,36 @@ pub(crate) const xmlNS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 #[serde(rename = "ServerSideEncryptionConfiguration")]
 pub struct BucketSSEConfig {
     #[serde(rename = "@xmlns", default, skip_serializing_if = "String::is_empty")]
-    pub XMLNS: String,
+    pub xmlns: String,
     #[serde(rename = "Rule", default)]
-    pub Rules: Vec<Rule>,
+    pub rules: Vec<Rule>,
 }
 
 /// ParseBucketSSEConfig - Decodes given XML to a valid default bucket encryption config
-pub fn ParseBucketSSEConfig<R: Read>(mut r: R) -> Result<BucketSSEConfig> {
+pub fn parse_bucket_sse_config<R: Read>(mut r: R) -> Result<BucketSSEConfig> {
     let mut s = String::new();
     r.read_to_string(&mut s)?;
     let mut config: BucketSSEConfig = quick_xml::de::from_str(&s)?;
 
     // Validates server-side encryption config rules
     // Only one rule is allowed on AWS S3
-    if config.Rules.len() != 1 {
+    if config.rules.len() != 1 {
         return Err(anyhow!("only one server-side encryption rule is allowed at a time"));
     }
 
-    for rule in &config.Rules {
-        match rule.DefaultEncryptionAction.Algorithm.0.as_str() {
+    for rule in &config.rules {
+        match rule.default_encryption_action.algorithm.0.as_str() {
             AES256 => {
-                if rule.DefaultEncryptionAction.MasterKeyID != "" {
+                if rule.default_encryption_action.master_key_id != "" {
                     return Err(anyhow!("MasterKeyID is allowed with aws:kms only"));
                 }
             }
-            AWSKms => {
-                let keyID = &rule.DefaultEncryptionAction.MasterKeyID;
-                if keyID == "" {
+            AWS_KMS => {
+                let key_id = &rule.default_encryption_action.master_key_id;
+                if key_id == "" {
                     return Err(anyhow!("MasterKeyID is missing with aws:kms"));
                 }
-                let spaces = keyID.starts_with(' ') || keyID.ends_with(' ');
+                let spaces = key_id.starts_with(' ') || key_id.ends_with(' ');
                 if spaces {
                     return Err(anyhow!("MasterKeyID contains unsupported characters"));
                 }
@@ -118,8 +118,8 @@ pub fn ParseBucketSSEConfig<R: Read>(mut r: R) -> Result<BucketSSEConfig> {
         }
     }
 
-    if config.XMLNS == "" {
-        config.XMLNS = xmlNS.to_string();
+    if config.xmlns == "" {
+        config.xmlns = XML_NS.to_string();
     }
     Ok(config)
 }
@@ -128,7 +128,7 @@ pub fn ParseBucketSSEConfig<R: Read>(mut r: R) -> Result<BucketSSEConfig> {
 /// when bucketSSEConfig is empty.
 #[derive(Debug, Clone, Default)]
 pub struct ApplyOptions {
-    pub AutoEncrypt: bool,
+    pub auto_encrypt: bool,
 }
 
 fn header_set(headers: &mut http::HeaderMap, k: &str, v: &str) {
@@ -145,33 +145,33 @@ impl BucketSSEConfig {
     /// set minimal SSE-KMS headers if autoEncrypt is true and the BucketSSEConfig
     /// is nil.
     // Go receiver may be nil; Rust: `b` is Option<&Self>.
-    pub fn Apply(b: Option<&BucketSSEConfig>, headers: &mut http::HeaderMap, opts: ApplyOptions) {
-        if crypto::Requested(headers) {
+    pub fn apply(b: Option<&BucketSSEConfig>, headers: &mut http::HeaderMap, opts: ApplyOptions) {
+        if crypto::requested(headers) {
             return;
         }
         let Some(b) = b else {
-            if opts.AutoEncrypt {
-                header_set(headers, xhttp::AmzServerSideEncryption, xhttp::AmzEncryptionKMS);
+            if opts.auto_encrypt {
+                header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_KMS);
             }
             return;
         };
 
-        match b.Algo().0.as_str() {
-            xhttp::AmzEncryptionAES => {
-                header_set(headers, xhttp::AmzServerSideEncryption, xhttp::AmzEncryptionAES);
+        match b.algo().0.as_str() {
+            xhttp::AMZ_ENCRYPTION_AES => {
+                header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_AES);
             }
-            xhttp::AmzEncryptionKMS => {
-                header_set(headers, xhttp::AmzServerSideEncryption, xhttp::AmzEncryptionKMS);
-                header_set(headers, xhttp::AmzServerSideEncryptionKmsID, &b.KeyID());
+            xhttp::AMZ_ENCRYPTION_KMS => {
+                header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION, xhttp::AMZ_ENCRYPTION_KMS);
+                header_set(headers, xhttp::AMZ_SERVER_SIDE_ENCRYPTION_KMS_ID, &b.key_id());
             }
             _ => {}
         }
     }
 
     /// Algo returns the SSE algorithm specified by the SSE configuration.
-    pub fn Algo(&self) -> Algorithm {
-        for rule in &self.Rules {
-            return rule.DefaultEncryptionAction.Algorithm.clone();
+    pub fn algo(&self) -> Algorithm {
+        for rule in &self.rules {
+            return rule.default_encryption_action.algorithm.clone();
         }
         Algorithm(String::new())
     }
@@ -179,10 +179,10 @@ impl BucketSSEConfig {
     /// KeyID returns the KMS key ID specified by the SSE configuration.
     /// If the SSE configuration does not specify SSE-KMS it returns an
     /// empty key ID.
-    pub fn KeyID(&self) -> String {
-        for rule in &self.Rules {
-            let k = &rule.DefaultEncryptionAction.MasterKeyID;
-            return k.strip_prefix(crypto::ARNPrefix).unwrap_or(k).to_string();
+    pub fn key_id(&self) -> String {
+        for rule in &self.rules {
+            let k = &rule.default_encryption_action.master_key_id;
+            return k.strip_prefix(crypto::ARN_PREFIX).unwrap_or(k).to_string();
         }
         String::new()
     }

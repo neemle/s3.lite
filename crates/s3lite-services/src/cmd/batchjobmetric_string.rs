@@ -13,17 +13,17 @@ use super::*;
 // 	_ = x[batchJobMetricExpire-2]
 // }
 
-pub(crate) const _batchJobMetric_name: &str = "ReplicationKeyRotationExpire";
+pub(crate) const _BATCH_JOB_METRIC_NAME: &str = "ReplicationKeyRotationExpire";
 
-pub(crate) static _batchJobMetric_index: [u8; 4] = [0, 11, 22, 28];
+pub(crate) static _BATCH_JOB_METRIC_INDEX: [u8; 4] = [0, 11, 22, 28];
 
-impl batchJobMetric {
-    pub fn String(&self) -> String {
+impl BatchJobMetric {
+    pub fn string(&self) -> String {
         let i = self.0;
         let idx = (i - 0) as i64;
-        if idx as usize >= _batchJobMetric_index.len() - 1 {
+        if idx as usize >= _BATCH_JOB_METRIC_INDEX.len() - 1 {
             return format!("batchJobMetric({i})");
         }
-        _batchJobMetric_name[_batchJobMetric_index[idx as usize] as usize.._batchJobMetric_index[idx as usize + 1] as usize].to_string()
+        _BATCH_JOB_METRIC_NAME[_BATCH_JOB_METRIC_INDEX[idx as usize] as usize.._BATCH_JOB_METRIC_INDEX[idx as usize + 1] as usize].to_string()
     }
 }

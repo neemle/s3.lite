@@ -6,73 +6,73 @@ use crate::vendor::simdjson;
 use super::*;
 
 // jsonScalarToValue converts the scalar json types (string, numbers, bool).
-fn jsonScalarToValue(a: &(dyn std::any::Any + Send + Sync)) -> Option<Box<Value>> {
+fn json_scalar_to_value(a: &(dyn std::any::Any + Send + Sync)) -> Option<Box<Value>> {
     if let Some(rval) = a.downcast_ref::<String>() {
-        Some(FromString(rval))
+        Some(from_string(rval))
     } else if let Some(rval) = a.downcast_ref::<f64>() {
-        Some(FromFloat(*rval))
+        Some(from_float(*rval))
     } else if let Some(rval) = a.downcast_ref::<i64>() {
-        Some(FromInt(*rval))
+        Some(from_int(*rval))
     } else if let Some(rval) = a.downcast_ref::<u64>() {
         Some(match i64::try_from(*rval) {
-            Ok(i) => FromInt(i),
-            Err(_) => FromFloat(*rval as f64),
+            Ok(i) => from_int(i),
+            Err(_) => from_float(*rval as f64),
         })
     } else {
-        a.downcast_ref::<bool>().map(|rval| FromBool(*rval))
+        a.downcast_ref::<bool>().map(|rval| from_bool(*rval))
     }
 }
 
 // jsonToValue will convert the json value to an internal value.
-pub(crate) fn jsonToValue(result: &any) -> Result<Box<Value>> {
-    let Some(a) = result else { return Ok(FromNull()) };
-    if let Some(v) = jsonScalarToValue(&**a) {
+pub(crate) fn json_to_value(result: &Any) -> Result<Box<Value>> {
+    let Some(a) = result else { return Ok(from_null()) };
+    if let Some(v) = json_scalar_to_value(&**a) {
         return Ok(v);
     }
     if let Some(kvs) = a.downcast_ref::<jstream::KVS>() {
-        let bs = kvs.MarshalJSON()?;
-        return Ok(FromBytes(bs));
-    } else if let Some(rval) = a.downcast_ref::<Vec<any>>() {
+        let bs = kvs.marshal_json()?;
+        return Ok(from_bytes(bs));
+    } else if let Some(rval) = a.downcast_ref::<Vec<Any>>() {
         let mut dst: Vec<Value> = vec![Value::default(); rval.len()];
         for i in 0..rval.len() {
-            let v = jsonToValue(&rval[i])?;
+            let v = json_to_value(&rval[i])?;
             dst[i] = *v;
         }
-        return Ok(FromArray(dst));
+        return Ok(from_array(dst));
     } else if let Some(o) = a.downcast_ref::<simdjson::Object>() {
-        let elems = o.Parse(None)?;
-        let bs = elems.MarshalJSON()?;
-        return Ok(FromBytes(bs));
+        let elems = o.parse_text(None)?;
+        let bs = elems.marshal_json()?;
+        return Ok(from_bytes(bs));
     } else if let Some(rval) = a.downcast_ref::<Vec<Value>>() {
-        return Ok(FromArray(rval.clone()));
+        return Ok(from_array(rval.clone()));
     } else if a.downcast_ref::<Missing>().is_some() {
-        return Ok(FromMissing());
+        return Ok(from_missing());
     }
     Err(anyhow!("Unhandled value type: {:?}", (**a).type_id()))
 }
 
 impl PrimaryTerm {
-    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
-        if self.Value.is_some() {
-            return self.Value.as_ref().unwrap().evalNode(r);
-        } else if self.JPathExpr.is_some() {
-            return self.JPathExpr.as_ref().unwrap().evalNode(r, tableAlias);
-        } else if self.ListExpr.is_some() {
-            return self.ListExpr.as_ref().unwrap().evalNode(r, tableAlias);
-        } else if self.SubExpression.is_some() {
-            return self.SubExpression.as_ref().unwrap().evalNode(r, tableAlias);
-        } else if self.FuncCall.is_some() {
-            return self.FuncCall.as_ref().unwrap().evalNode(r, tableAlias);
+    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+        if self.value.is_some() {
+            return self.value.as_ref().unwrap().eval_node(r);
+        } else if self.j_path_expr.is_some() {
+            return self.j_path_expr.as_ref().unwrap().eval_node(r, table_alias);
+        } else if self.list_expr.is_some() {
+            return self.list_expr.as_ref().unwrap().eval_node(r, table_alias);
+        } else if self.sub_expression.is_some() {
+            return self.sub_expression.as_ref().unwrap().eval_node(r, table_alias);
+        } else if self.func_call.is_some() {
+            return self.func_call.as_ref().unwrap().eval_node(r, table_alias);
         }
-        Err(errInvalidASTNode())
+        Err(err_invalid_ast_node())
     }
 }
 
 impl FuncExpr {
-    pub(crate) fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
-        match self.getFunctionName().as_str() {
-            aggFnCount | aggFnAvg | aggFnMax | aggFnMin | aggFnSum => self.getAggregate(),
-            _ => self.evalSQLFnNode(r, tableAlias),
+    pub(crate) fn eval_node(&self, r: Option<&dyn Record>, table_alias: &str) -> Result<Box<Value>> {
+        match self.get_function_name().as_str() {
+            AGG_FN_COUNT | AGG_FN_AVG | AGG_FN_MAX | AGG_FN_MIN | AGG_FN_SUM => self.get_aggregate(),
+            _ => self.eval_sql_fn_node(r, table_alias),
         }
     }
 }
@@ -80,22 +80,22 @@ impl FuncExpr {
 impl LitValue {
     // evalNode on a literal value is independent of the node being an
     // aggregation or a row function - it always returns a value.
-    pub(crate) fn evalNode(&self, _: Option<&dyn Record>) -> Result<Box<Value>> {
-        if self.Int.is_some() {
-            let i = self.Int.unwrap();
+    pub(crate) fn eval_node(&self, _: Option<&dyn Record>) -> Result<Box<Value>> {
+        if self.int.is_some() {
+            let i = self.int.unwrap();
             if i < i64::MAX as f64 && i > i64::MIN as f64 {
-                return Ok(FromInt(i as i64));
+                return Ok(from_int(i as i64));
             }
-            return Ok(FromFloat(i));
-        } else if self.Float.is_some() {
-            return Ok(FromFloat(self.Float.unwrap()));
-        } else if self.String.is_some() {
-            return Ok(FromString(&self.String.as_ref().unwrap().0));
-        } else if self.Boolean.is_some() {
-            return Ok(FromBool(self.Boolean.unwrap().0));
-        } else if self.Missing {
-            return Ok(FromMissing());
+            return Ok(from_float(i));
+        } else if self.float.is_some() {
+            return Ok(from_float(self.float.unwrap()));
+        } else if self.string.is_some() {
+            return Ok(from_string(&self.string.as_ref().unwrap().0));
+        } else if self.boolean.is_some() {
+            return Ok(from_bool(self.boolean.unwrap().0));
+        } else if self.missing {
+            return Ok(from_missing());
         }
-        Ok(FromNull())
+        Ok(from_null())
     }
 }

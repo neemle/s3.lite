@@ -9,17 +9,17 @@ macro_rules! wr {
     }};
 }
 
-pub const Uint8Size: usize = 2;
-pub const Uint32Size: usize = 5;
-pub const Uint64Size: usize = 9;
-pub const BoolSize: usize = 1;
-pub const NilSize: usize = 1;
-pub const TimeSize: usize = 15;
-pub const ByteSize: usize = Uint8Size;
-pub const ArrayHeaderSize: usize = 5;
-pub const MapHeaderSize: usize = 5;
-pub const BytesPrefixSize: usize = 5;
-pub const StringPrefixSize: usize = 5;
+pub const UINT8_SIZE: usize = 2;
+pub const UINT32_SIZE: usize = 5;
+pub const UINT64_SIZE: usize = 9;
+pub const BOOL_SIZE: usize = 1;
+pub const NIL_SIZE: usize = 1;
+pub const TIME_SIZE: usize = 15;
+pub const BYTE_SIZE: usize = UINT8_SIZE;
+pub const ARRAY_HEADER_SIZE: usize = 5;
+pub const MAP_HEADER_SIZE: usize = 5;
+pub const BYTES_PREFIX_SIZE: usize = 5;
+pub const STRING_PREFIX_SIZE: usize = 5;
 
 // ---------------------------------------------------------------------------
 // Type tags
@@ -45,7 +45,7 @@ pub enum Type {
 }
 
 impl Type {
-    pub fn String(&self) -> &'static str {
+    pub fn string(&self) -> &'static str {
         match self {
             Type::StrType => "str",
             Type::BinType => "bin",
@@ -69,7 +69,7 @@ impl Type {
 
 impl std::fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -88,20 +88,20 @@ impl std::fmt::Display for ShortBytes {
 }
 impl std::error::Error for ShortBytes {}
 
-pub fn ErrShortBytes() -> Error {
+pub fn err_short_bytes() -> Error {
     Error::new(ShortBytes)
 }
 
 /// ArrayError is an error returned when decoding a fixed-size array of the wrong size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArrayError {
-    pub Wanted: u32,
-    pub Got: u32,
+    pub wanted: u32,
+    pub got: u32,
 }
 
 impl std::fmt::Display for ArrayError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "msgp: wanted array of size {}; got {}", self.Wanted, self.Got)
+        write!(f, "msgp: wanted array of size {}; got {}", self.wanted, self.got)
     }
 }
 impl std::error::Error for ArrayError {}
@@ -109,13 +109,13 @@ impl std::error::Error for ArrayError {}
 /// TypeError is returned when a decode method is used on an object of a different type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TypeError {
-    pub Method: Type,
-    pub Encoded: Type,
+    pub method: Type,
+    pub encoded: Type,
 }
 
 impl std::fmt::Display for TypeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "msgp: attempted to decode type {:?} with method for {:?}", self.Encoded.String(), self.Method.String())
+        write!(f, "msgp: attempted to decode type {:?} with method for {:?}", self.encoded.string(), self.method.string())
     }
 }
 impl std::error::Error for TypeError {}
@@ -123,13 +123,13 @@ impl std::error::Error for TypeError {}
 /// IntOverflow is returned when a decoded integer does not fit in the requested type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct IntOverflow {
-    pub Value: i64,
-    pub FailedBitsize: i32,
+    pub value: i64,
+    pub failed_bitsize: i32,
 }
 
 impl std::fmt::Display for IntOverflow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "msgp: {} overflows int{}", self.Value, self.FailedBitsize)
+        write!(f, "msgp: {} overflows int{}", self.value, self.failed_bitsize)
     }
 }
 impl std::error::Error for IntOverflow {}
@@ -137,13 +137,13 @@ impl std::error::Error for IntOverflow {}
 /// UintOverflow is returned when a decoded unsigned integer does not fit in the requested type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UintOverflow {
-    pub Value: u64,
-    pub FailedBitsize: i32,
+    pub value: u64,
+    pub failed_bitsize: i32,
 }
 
 impl std::fmt::Display for UintOverflow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "msgp: {} overflows uint{}", self.Value, self.FailedBitsize)
+        write!(f, "msgp: {} overflows uint{}", self.value, self.failed_bitsize)
     }
 }
 impl std::error::Error for UintOverflow {}
@@ -151,12 +151,12 @@ impl std::error::Error for UintOverflow {}
 /// UintBelowZero is returned when a negative integer is decoded into an unsigned type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UintBelowZero {
-    pub Value: i64,
+    pub value: i64,
 }
 
 impl std::fmt::Display for UintBelowZero {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "msgp: attempted to cast int {} to unsigned", self.Value)
+        write!(f, "msgp: attempted to cast int {} to unsigned", self.value)
     }
 }
 impl std::error::Error for UintBelowZero {}
@@ -194,7 +194,7 @@ impl std::error::Error for WrappedError {
 }
 
 /// WrapError wraps an error with additional context (innermost context last).
-pub fn WrapError(err: Error, ctx: &[&str]) -> Error {
+pub fn wrap_error(err: Error, ctx: &[&str]) -> Error {
     if ctx.is_empty() {
         return err;
     }
@@ -211,21 +211,21 @@ pub fn WrapError(err: Error, ctx: &[&str]) -> Error {
 }
 
 /// Cause returns the underlying cause of an error that has been wrapped with WrapError.
-pub fn Cause(err: &Error) -> &(dyn std::error::Error + 'static) {
+pub fn underlying_cause(err: &Error) -> &(dyn std::error::Error + 'static) {
     match err.downcast_ref::<WrappedError>() {
-        Some(w) => Cause(&w.cause),
+        Some(w) => underlying_cause(&w.cause),
         None => err.as_ref(),
     }
 }
 
-pub(super) fn typeErr(method: Type, got: u8) -> Error {
-    Error::new(TypeError { Method: method, Encoded: getType(got) })
+pub(super) fn type_err(method: Type, got: u8) -> Error {
+    Error::new(TypeError { method: method, encoded: get_type(got) })
 }
 
 // ---------------------------------------------------------------------------
 // Prefix handling
 // ---------------------------------------------------------------------------
-pub(super) fn getType(b: u8) -> Type {
+pub(super) fn get_type(b: u8) -> Type {
     match b {
         0x00..=0x7f => Type::IntType,
         0x80..=0x8f => Type::MapType,
@@ -249,11 +249,11 @@ pub(super) fn getType(b: u8) -> Type {
 }
 
 /// NextType returns the type of the next object in the slice.
-pub(crate) fn NextType(b: &[u8]) -> Type {
+pub(crate) fn next_type(b: &[u8]) -> Type {
     if b.is_empty() {
         return Type::InvalidType;
     }
-    let t = getType(b[0]);
+    let t = get_type(b[0]);
     if t == Type::ExtensionType {
         // extension -1 is time, 5 is msgp time
         if let Some(et) = extension_type(b)
@@ -277,7 +277,7 @@ pub(super) fn extension_type(b: &[u8]) -> Option<i8> {
 #[inline]
 pub(super) fn need(b: &[u8], n: usize) -> Result<()> {
     if b.len() < n {
-        Err(ErrShortBytes())
+        Err(err_short_bytes())
     } else {
         Ok(())
     }
@@ -301,10 +301,10 @@ pub(super) fn be64(b: &[u8]) -> u64 {
 // ---------------------------------------------------------------------------
 
 /// ReadNilBytes tries to read a "nil" byte off of 'b' and return the remaining bytes.
-pub fn ReadNilBytes(b: &[u8]) -> Result<&[u8]> {
+pub fn read_nil_bytes(b: &[u8]) -> Result<&[u8]> {
     need(b, 1)?;
     if b[0] != 0xc0 {
-        return Err(typeErr(Type::NilType, b[0]));
+        return Err(type_err(Type::NilType, b[0]));
     }
     Ok(&b[1..])
 }
@@ -312,14 +312,14 @@ pub fn ReadNilBytes(b: &[u8]) -> Result<&[u8]> {
 /// ReadMapHeaderBytes reads a map header size from 'b' and returns the remaining bytes. A map of n entries needs at
 /// least 2n bytes (key and value are one byte each at the least), so a larger count is ErrShortBytes: a corrupt
 /// 32-bit count must not let callers size a collection from it (`HashMap::with_capacity(4G)` aborts the process).
-pub fn ReadMapHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
-    let (n, rest) = ReadMapHeaderRaw(b)?;
+pub fn read_map_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
+    let (n, rest) = read_map_header_raw(b)?;
     bounded_count(n, 2, rest)
 }
 
 /// ReadMapHeaderRaw is ReadMapHeaderBytes without the count check, for the streaming Reader whose buffer
 /// does not hold the entries yet.
-pub(super) fn ReadMapHeaderRaw(b: &[u8]) -> Result<(u32, &[u8])> {
+pub(super) fn read_map_header_raw(b: &[u8]) -> Result<(u32, &[u8])> {
     need(b, 1)?;
     let l = b[0];
     if l & 0xf0 == 0x80 {
@@ -334,19 +334,19 @@ pub(super) fn ReadMapHeaderRaw(b: &[u8]) -> Result<(u32, &[u8])> {
             need(b, 5)?;
             Ok((be32(&b[1..]), &b[5..]))
         }
-        _ => Err(typeErr(Type::MapType, l)),
+        _ => Err(type_err(Type::MapType, l)),
     }
 }
 
 /// ReadArrayHeaderBytes attempts to read the array header size off of 'b' and return the size and remaining bytes.
 /// An array of n elements needs at least n bytes, so a larger count is ErrShortBytes (see ReadMapHeaderBytes).
-pub fn ReadArrayHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
-    let (n, rest) = ReadArrayHeaderRaw(b)?;
+pub fn read_array_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
+    let (n, rest) = read_array_header_raw(b)?;
     bounded_count(n, 1, rest)
 }
 
 /// ReadArrayHeaderRaw is ReadArrayHeaderBytes without the count check (streaming Reader).
-pub(super) fn ReadArrayHeaderRaw(b: &[u8]) -> Result<(u32, &[u8])> {
+pub(super) fn read_array_header_raw(b: &[u8]) -> Result<(u32, &[u8])> {
     need(b, 1)?;
     let l = b[0];
     if l & 0xf0 == 0x90 {
@@ -361,37 +361,37 @@ pub(super) fn ReadArrayHeaderRaw(b: &[u8]) -> Result<(u32, &[u8])> {
             need(b, 5)?;
             Ok((be32(&b[1..]), &b[5..]))
         }
-        _ => Err(typeErr(Type::ArrayType, l)),
+        _ => Err(type_err(Type::ArrayType, l)),
     }
 }
 
 /// bounded_count passes the decoded count n through when `n * min_each` bytes can still follow in `rest`.
 fn bounded_count(n: u32, min_each: u64, rest: &[u8]) -> Result<(u32, &[u8])> {
     if (n as u64) * min_each > rest.len() as u64 {
-        return Err(ErrShortBytes());
+        return Err(err_short_bytes());
     }
     Ok((n, rest))
 }
 
-pub(super) fn read_str_header(b: &[u8], allowBin: bool) -> Result<(usize, &[u8])> {
+pub(super) fn read_str_header(b: &[u8], allow_bin: bool) -> Result<(usize, &[u8])> {
     need(b, 1)?;
     let l = b[0];
     if l & 0xe0 == 0xa0 {
         return Ok(((l & 0x1f) as usize, &b[1..]));
     }
     match l {
-        0xd9 | 0xc4 if l == 0xd9 || allowBin => {
+        0xd9 | 0xc4 if l == 0xd9 || allow_bin => {
             need(b, 2)?;
             Ok((b[1] as usize, &b[2..]))
         }
-        0xda | 0xc5 if l == 0xda || allowBin => {
+        0xda | 0xc5 if l == 0xda || allow_bin => {
             need(b, 3)?;
             Ok((be16(&b[1..]) as usize, &b[3..]))
         }
-        0xdb | 0xc6 if l == 0xdb || allowBin => {
+        0xdb | 0xc6 if l == 0xdb || allow_bin => {
             need(b, 5)?;
             Ok((be32(&b[1..]) as usize, &b[5..]))
         }
-        _ => Err(typeErr(Type::StrType, l)),
+        _ => Err(type_err(Type::StrType, l)),
     }
 }

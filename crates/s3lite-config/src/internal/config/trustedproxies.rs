@@ -20,7 +20,7 @@ pub struct TrustedProxies(pub Vec<IpNet>);
 /// Catch-all prefixes are rejected rather than accepted, because a list
 /// containing 0.0.0.0/0 or ::/0 trusts every peer and so silently reinstates the
 /// behavior the allow-list exists to prevent.
-pub fn ParseTrustedProxies(value: &str, what: &str) -> Result<TrustedProxies> {
+pub fn parse_trusted_proxies(value: &str, what: &str) -> Result<TrustedProxies> {
     let fields: Vec<&str> = value
         .split(|r: char| matches!(r, ',' | ';' | ' ' | '\n' | '\r' | '\t'))
         .filter(|s| !s.is_empty())
@@ -34,14 +34,14 @@ pub fn ParseTrustedProxies(value: &str, what: &str) -> Result<TrustedProxies> {
         if let Ok(prefix) = field.parse::<IpNet>() {
             let masked = prefix.trunc();
             if masked.prefix_len() == 0 {
-                return Err(Errorf(format!("{} {:?} is too broad", what, field)).into());
+                return Err(errorf(format!("{} {:?} is too broad", what, field)).into());
             }
             prefixes.0.push(masked);
             continue;
         }
 
         let Ok(addr) = field.parse::<IpAddr>() else {
-            return Err(Errorf(format!("invalid {} {:?}", what, field)).into());
+            return Err(errorf(format!("invalid {} {:?}", what, field)).into());
         };
         let mut bits = 32;
         if addr.is_ipv6() {
@@ -70,7 +70,7 @@ impl TrustedProxies {
     /// here, which collapses the mapped form anyway, so the rewrite reached no real
     /// request and served only to change what this shared function means for the
     /// LDAP STS allow-list that was using it first. Write entries in plain form.
-    pub fn Contains(&self, ip: &str) -> bool {
+    pub fn includes(&self, ip: &str) -> bool {
         let t = self;
         if t.0.len() == 0 {
             return false;

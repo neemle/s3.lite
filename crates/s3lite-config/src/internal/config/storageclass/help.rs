@@ -5,38 +5,38 @@ use crate::internal::config;
 use std::sync::LazyLock;
 
 // Help template for storageclass feature.
-pub fn defaultHelpPostfix(key: &str) -> String {
-    config::DefaultHelpPostfix(&DefaultKVS, key)
+pub fn default_help_postfix(key: &str) -> String {
+    config::default_help_postfix(&DEFAULT_KVS, key)
 }
 
-pub static Help: LazyLock<config::HelpKVS> = LazyLock::new(|| {
+pub static HELP: LazyLock<config::HelpKVS> = LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
-            Key: ClassStandard.to_string(),
-            Description: format!("{}{}", "set the parity count for default standard storage class", defaultHelpPostfix(ClassStandard)),
-            Optional: true,
-            Type: "string".to_string(),
+            key: CLASS_STANDARD.to_string(),
+            description: format!("{}{}", "set the parity count for default standard storage class", default_help_postfix(CLASS_STANDARD)),
+            optional: true,
+            type_: "string".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: ClassRRS.to_string(),
-            Description: format!("{}{}", "set the parity count for reduced redundancy storage class", defaultHelpPostfix(ClassRRS)),
-            Optional: true,
-            Type: "string".to_string(),
+            key: CLASS_RRS.to_string(),
+            description: format!("{}{}", "set the parity count for reduced redundancy storage class", default_help_postfix(CLASS_RRS)),
+            optional: true,
+            type_: "string".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: Optimize.to_string(),
-            Description: format!("{}{}", "optimize parity calculation for standard storage class, set 'capacity' for capacity optimized (no additional parity)", defaultHelpPostfix(Optimize)),
-            Optional: true,
-            Type: "string".to_string(),
+            key: OPTIMIZE.to_string(),
+            description: format!("{}{}", "optimize parity calculation for standard storage class, set 'capacity' for capacity optimized (no additional parity)", default_help_postfix(OPTIMIZE)),
+            optional: true,
+            type_: "string".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: config::Comment.to_string(),
-            Description: config::DefaultComment.to_string(),
-            Optional: true,
-            Type: "sentence".to_string(),
+            key: config::COMMENT.to_string(),
+            description: config::DEFAULT_COMMENT.to_string(),
+            optional: true,
+            type_: "sentence".to_string(),
             ..Default::default()
         },
     ])

@@ -26,13 +26,13 @@ use s3lite_api::internal::logger;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // Go: fmt.Sprintf("%<N>s", s) -- right-justify s in a field of the width encoded in formatStr.
-fn sprintf_s(formatStr: &str, s: &str) -> String {
-    let width: usize = formatStr.trim_start_matches('%').trim_end_matches('s').parse().unwrap_or(0);
+fn sprintf_s(format_str: &str, s: &str) -> String {
+    let width: usize = format_str.trim_start_matches('%').trim_end_matches('s').parse().unwrap_or(0);
     format!("{s:>width$}")
 }
 
 // Go: net.SplitHostPort
-fn net_SplitHostPort(hostport: &str) -> Result<(String, String)> {
+fn net_split_host_port(hostport: &str) -> Result<(String, String)> {
     if let Some(rest) = hostport.strip_prefix('[') {
         let Some(end) = rest.find(']') else { bail!("missing ']' in address") };
         let h = &rest[..end];
@@ -53,44 +53,44 @@ fn net_SplitHostPort(hostport: &str) -> Result<(String, String)> {
 }
 
 // generates format string depending on the string length and padding.
-pub(crate) fn getFormatStr(strLen: usize, padding: usize) -> String {
-    let formatStr = format!("{}s", strLen + padding);
-    format!("%{formatStr}")
+pub(crate) fn get_format_str(str_len: usize, padding: usize) -> String {
+    let format_str = format!("{}s", str_len + padding);
+    format!("%{format_str}")
 }
 
 // Prints the formatted startup message.
-pub(crate) fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Error>) {
-    let banner = "-".repeat(SrvBannerName.len());
+pub(crate) fn print_startup_message(app: App, api_endpoints: Vec<String>, err: Option<Error>) {
+    let banner = "-".repeat(SRV_BANNER_NAME.len());
     if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-        logger::Startup(&color::Bold(&banner), &[]);
+        logger::startup(&color::bold(&banner), &[]);
     }
-    logger::Startup(&color::Bold(SrvBannerName), &[]);
+    logger::startup(&color::bold(SRV_BANNER_NAME), &[]);
     if let Some(err) = &err
         && let Some(sys) = app.tele.console_sys.read().clone() {
             let msg = format!("Server startup failed with '{err}', some features may be missing");
             // TODO(port): Send is async in Rust; fire and forget
-            tokio::spawn(async move { let _ = sys.Send(&GlobalContext, &msg).await; });
+            tokio::spawn(async move { let _ = sys.deliver_entry(&GLOBAL_CONTEXT, &msg).await; });
         }
 
     let mut builder: Vec<u8> = Vec::new();
-    startupBanner(&mut builder);
-    logger::Startup(&String::from_utf8_lossy(&builder), &[]);
+    startup_banner(&mut builder);
+    logger::startup(&String::from_utf8_lossy(&builder), &[]);
 
-    let strippedAPIEndpoints = stripStandardPorts(apiEndpoints, &app.rt.srv_host.read());
+    let stripped_api_endpoints = strip_standard_ports(api_endpoints, &app.rt.srv_host.read());
 
     // Prints credential and region.
-    printServerCommonMsg(app, strippedAPIEndpoints.clone());
+    print_server_common_msg(app, stripped_api_endpoints.clone());
 
     // Prints documentation message.
-    printObjectAPIMsg();
+    print_object_api_msg();
     if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-        logger::Startup(&color::Bold(&banner), &[]);
+        logger::startup(&color::bold(&banner), &[]);
     }
 }
 
 // Returns true if input is IPv6
-pub(crate) fn isIPv6(host: &str) -> bool {
-    let h = match net_SplitHostPort(host) {
+pub(crate) fn is_i_pv6(host: &str) -> bool {
+    let h = match net_split_host_port(host) {
         Ok((h, _)) => h,
         Err(_) => host.to_string(),
     };
@@ -103,19 +103,19 @@ pub(crate) fn isIPv6(host: &str) -> bool {
 // strip api endpoints list with standard ports such as
 // port "80" and "443" before displaying on the startup
 // banner.  Returns a new list of API endpoints.
-pub(crate) fn stripStandardPorts(apiEndpoints: Vec<String>, host: &str) -> Vec<String> {
-    if apiEndpoints.len() == 1 {
-        return apiEndpoints;
+pub(crate) fn strip_standard_ports(api_endpoints: Vec<String>, host: &str) -> Vec<String> {
+    if api_endpoints.len() == 1 {
+        return api_endpoints;
     }
-    let mut newAPIEndpoints: Vec<String> = vec![String::new(); apiEndpoints.len()];
+    let mut new_api_endpoints: Vec<String> = vec![String::new(); api_endpoints.len()];
     // Check all API endpoints for standard ports and strip them.
-    for (i, apiEndpoint) in apiEndpoints.iter().enumerate() {
-        if xnet::ParseHTTPURL(apiEndpoint).is_err() {
+    for (i, api_endpoint) in api_endpoints.iter().enumerate() {
+        if xnet::parse_httpurl(api_endpoint).is_err() {
             continue;
         }
-        let Ok(mut u) = url::Url::parse(apiEndpoint) else { continue };
+        let Ok(mut u) = url::Url::parse(api_endpoint) else { continue };
         let hostname = u.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']').to_string();
-        if host == "" && isIPv6(&hostname) {
+        if host == "" && is_i_pv6(&hostname) {
             // Skip all IPv6 endpoints
             continue;
         }
@@ -125,56 +125,56 @@ pub(crate) fn stripStandardPorts(apiEndpoints: Vec<String>, host: &str) -> Vec<S
             let _ = u.set_port(None);
         }
         let mut s = u.to_string();
-        if !apiEndpoint.ends_with('/') && s.ends_with('/') && u.path() == "/" {
+        if !api_endpoint.ends_with('/') && s.ends_with('/') && u.path() == "/" {
             s.pop();
         }
-        newAPIEndpoints[i] = s;
+        new_api_endpoints[i] = s;
     }
-    newAPIEndpoints
+    new_api_endpoints
 }
 
 // Prints common server startup message. Prints credential and region.
-pub(crate) fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
+pub(crate) fn print_server_common_msg(app: App, api_endpoints: Vec<String>) {
     // Get saved credentials.
     let cred = app.iam.active_cred.read().clone();
 
     // Get saved region.
-    let region = app.cfg.site.read().Region();
+    let region = app.cfg.site.read().region();
 
-    let apiEndpointStr = apiEndpoints.join("  ").trim().to_string();
+    let api_endpoint_str = api_endpoints.join("  ").trim().to_string();
     // Colorize the message and print.
-    logger::Startup(&(color::Blue("API: ") + &color::Bold(&format!("{apiEndpointStr} "))), &[]);
-    if color::IsTerminal() && (!app.rt.server_ctxt.read().Anonymous && !app.rt.server_ctxt.read().JSON && app.cfg.api_config.permitRootAccess()) {
-        logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
-        logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} \n", cred.SecretKey))), &[]);
+    logger::startup(&(color::blue("API: ") + &color::bold(&format!("{api_endpoint_str} "))), &[]);
+    if color::is_terminal() && (!app.rt.server_ctxt.read().anonymous && !app.rt.server_ctxt.read().json && app.cfg.api_config.permit_root_access()) {
+        logger::startup(&(color::blue("   RootUser: ") + &color::bold(&format!("{} ", cred.access_key))), &[]);
+        logger::startup(&(color::blue("   RootPass: ") + &color::bold(&format!("{} \n", cred.secret_key))), &[]);
         if region != "" {
-            logger::Startup(&(color::Blue("   Region: ") + &color::Bold(&sprintf_s(&getFormatStr(region.len(), 2), &region))), &[]);
+            logger::startup(&(color::blue("   Region: ") + &color::bold(&sprintf_s(&get_format_str(region.len(), 2), &region))), &[]);
         }
     }
 
-    printEventNotifiers(app);
+    print_event_notifiers(app);
 }
 
 // Prints startup message for Object API access, prints link to our SDK documentation.
-pub(crate) fn printObjectAPIMsg() {
-    logger::Startup(&(color::Blue("\nDocs: ") + "https://s3.lite/docs/docs/"), &[]);
+pub(crate) fn print_object_api_msg() {
+    logger::startup(&(color::blue("\nDocs: ") + "https://s3.lite/docs/docs/"), &[]);
 }
 
 // Prints bucket notification configurations.
-pub(crate) fn printEventNotifiers(app: App) {
+pub(crate) fn print_event_notifiers(app: App) {
     if app.notify.notification_sys.read().is_none() {
         return;
     }
 
-    let arns = app.notify.event_notifier.read().clone().unwrap().GetARNList();
+    let arns = app.notify.event_notifier.read().clone().unwrap().get_arn_list();
     if arns.is_empty() {
         return;
     }
 
-    let mut arnMsg = color::Blue("SQS ARNs: ");
+    let mut arn_msg = color::blue("SQS ARNs: ");
     for arn in arns {
-        arnMsg += &color::Bold(&format!("{arn} "));
+        arn_msg += &color::bold(&format!("{arn} "));
     }
 
-    logger::Startup(&(arnMsg + "\n"), &[]);
+    logger::startup(&(arn_msg + "\n"), &[]);
 }

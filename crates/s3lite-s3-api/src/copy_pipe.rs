@@ -7,15 +7,15 @@ use crate::copy_src::{Opened, SourceReader};
 use crate::errors::from_code;
 use crate::put::MIN_COMPRESSIBLE_SIZE;
 use s3lite_services::cmd::{
-    isCompressible, copyRewritesObjectData, encLogOnceIf, metadataEncrypter, newEncryptReader, rotateKey, EncryptionError, ObjectInfoEncRange,
-    ObjectInfoMetaCrypt, ParseSSECopyCustomerRequest, ParseSSECustomerRequest,
+    is_compressible, copy_rewrites_object_data, enc_log_once_if, metadata_encrypter, new_encrypt_reader, rotate_key, EncryptionError, ObjectInfoEncRange,
+    ObjectInfoMetaCrypt, parse_sse_copy_customer_request, parse_sse_customer_request,
 };
 use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, etag, hash, kms};
 use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::api_errors::ErrInvalidSSECustomerAlgorithm;
-use s3lite_types::reloc::readers::{NewPutObjReader, PutObjReader};
-use s3lite_types::reloc::reserved::{has_internal_prefix, ReservedMetadataPrefix};
+use s3lite_types::reloc::api_errors::ERR_INVALID_SSE_CUSTOMER_ALGORITHM;
+use s3lite_types::reloc::readers::{new_put_obj_reader, PutObjReader};
+use s3lite_types::reloc::reserved::{has_internal_prefix, RESERVED_METADATA_PREFIX};
 use s3s::S3Result;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -42,8 +42,8 @@ pub(crate) fn compression_entries(info: &ObjectInfo) -> HashMap<String, String> 
     ["compression", "actual-size"]
         .iter()
         .filter_map(|n| {
-            let key = format!("{ReservedMetadataPrefix}{n}");
-            info.UserDefined.get(&key).map(|v| (key, v.clone()))
+            let key = format!("{RESERVED_METADATA_PREFIX}{n}");
+            info.user_defined.get(&key).map(|v| (key, v.clone()))
         })
         .collect()
 }
@@ -52,15 +52,15 @@ impl Job {
     /// The data stages: hash reader over the source, then either the in-place key rotation or the (re)compression and
     /// (re)encryption into the destination.
     pub(crate) async fn build(&mut self, lock: &Lock, opened: &Opened) -> S3Result<Built> {
-        self.compress = isCompressible(&self.w.state.cfg, &self.w.head.headers, &self.w.key) && self.actual > MIN_COMPRESSIBLE_SIZE;
+        self.compress = is_compressible(&self.w.state.cfg, &self.w.head.headers, &self.w.key) && self.actual > MIN_COMPRESSIBLE_SIZE;
         let first = self.first_reader(lock, &opened.reader)?;
-        let mut preader = NewPutObjReader(first.clone());
+        let mut preader = new_put_obj_reader(first.clone());
         let enc = self.encryption_plan()?;
         let mut guard = CloseGuard(None);
         if let Some(meta) = self.rotate_in_place(lock, &enc).await? {
             self.enc_meta = meta;
-            self.info.metadataOnly = true;
-            self.info.keyRotation = true;
+            self.info.metadata_only = true;
+            self.info.key_rotation = true;
         } else {
             (preader, guard) = self.reencrypt(lock, &enc, first).await?;
         }
@@ -70,38 +70,38 @@ impl Job {
     /// The source through the hash reader (a compressed destination also needs the MD5 of the plain content).
     fn first_reader(&self, lock: &Lock, source: &SourceReader) -> S3Result<Arc<hash::Reader>> {
         let stream: Box<dyn hash::AnyReader> = if self.compress {
-            let md5 = etag::NewReader(lock.ctx.to_token(), Box::new(source.clone()), etag::ETag::default(), &[]);
+            let md5 = etag::new_reader(lock.ctx.to_token(), Box::new(source.clone()), etag::ETag::default(), &[]);
             Box::new(hash::EtagReader(md5))
         } else {
             Box::new(hash::PlainReader(Box::new(hash::SyncAdapter(source.clone()))))
         };
-        let reader = hash::NewReader(&lock.ctx, stream, self.actual, "", "", self.actual).map_err(|e| self.w.fail(&e))?;
+        let reader = hash::new_reader(&lock.ctx, stream, self.actual, "", "", self.actual).map_err(|e| self.w.fail(&e))?;
         Ok(Arc::new(reader))
     }
 
     /// What the request and the source say about encryption; contradictions are refused.
     fn encryption_plan(&self) -> S3Result<EncPlan> {
-        let (h, ud) = (&self.w.head.headers, &self.info.UserDefined);
-        if !crypto::IsEncrypted(ud).1 && crypto::SSECopy.IsRequested(h) {
+        let (h, ud) = (&self.w.head.headers, &self.info.user_defined);
+        if !crypto::is_encrypted(ud).1 && crypto::SSE_COPY.is_requested(h) {
             return Err(self.w.fail(&anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
         }
-        if crypto::SSEC.IsEncrypted(ud) && !crypto::SSECopy.IsRequested(h) && !self.w.trust.replica {
-            return Err(from_code(ErrInvalidSSECustomerAlgorithm));
+        if crypto::SSEC.is_encrypted(ud) && !crypto::SSE_COPY.is_requested(h) && !self.w.trust.replica {
+            return Err(from_code(ERR_INVALID_SSE_CUSTOMER_ALGORITHM));
         }
-        let source_ssec = crypto::SSEC.IsEncrypted(ud) && crypto::SSECopy.IsRequested(h);
-        let source = source_ssec || crypto::S3KMS.IsEncrypted(ud) || crypto::S3.IsEncrypted(ud);
-        let target_ssec = crypto::SSEC.IsRequested(h);
-        let target = target_ssec || crypto::S3.IsRequested(h) || crypto::S3KMS.IsRequested(h);
-        let new_key = if target_ssec { ParseSSECustomerRequest(&self.w.head).map_err(|e| self.w.fail(&e))? } else { Vec::new() };
+        let source_ssec = crypto::SSEC.is_encrypted(ud) && crypto::SSE_COPY.is_requested(h);
+        let source = source_ssec || crypto::S3KMS.is_encrypted(ud) || crypto::S3.is_encrypted(ud);
+        let target_ssec = crypto::SSEC.is_requested(h);
+        let target = target_ssec || crypto::S3.is_requested(h) || crypto::S3KMS.is_requested(h);
+        let new_key = if target_ssec { parse_sse_customer_request(&self.w.head).map_err(|e| self.w.fail(&e))? } else { Vec::new() };
         let (new_key_id, kms_ctx) = self.kms_parameters()?;
         Ok(EncPlan { source, target, source_ssec, target_ssec, new_key, new_key_id, kms_ctx })
     }
 
     fn kms_parameters(&self) -> S3Result<(String, kms::Context)> {
-        if !crypto::S3KMS.IsRequested(&self.w.head.headers) {
+        if !crypto::S3KMS.is_requested(&self.w.head.headers) {
             return Ok((String::new(), kms::Context::default()));
         }
-        let (id, context) = crypto::S3KMS.ParseHTTP(Some(&self.w.head.headers)).map_err(|e| self.w.fail(&e))?;
+        let (id, context) = crypto::S3KMS.parse_http(Some(&self.w.head.headers)).map_err(|e| self.w.fail(&e))?;
         Ok((id, context.unwrap_or_default()))
     }
 
@@ -109,15 +109,15 @@ impl Job {
     /// stores new data (another pool, a checksum the client asks for, a new storage class) re-encrypts instead.
     async fn rotate_in_place(&mut self, lock: &Lock, enc: &EncPlan) -> S3Result<Option<HashMap<String, String>>> {
         let opts = self.copy_src_opts();
-        let wants_checksum = hash::NewChecksumHeader(&self.w.head.headers).IsSet();
-        let rewrites = copyRewritesObjectData(self.info.metadataOnly, &opts, &self.dst_opts);
-        let possible = self.same && enc.source_ssec && enc.target_ssec && !self.class_changed && !self.info.Legacy && !rewrites;
+        let wants_checksum = hash::new_checksum_header(&self.w.head.headers).is_set();
+        let rewrites = copy_rewrites_object_data(self.info.metadata_only, &opts, &self.dst_opts);
+        let possible = self.same && enc.source_ssec && enc.target_ssec && !self.class_changed && !self.info.legacy && !rewrites;
         if !(possible && (self.w.trust.replica || !wants_checksum)) {
             return Ok(None);
         }
-        let plan = self.w.cx.objects.prepareCopyObject(&lock.ctx, self.spec(self.info.clone())).await.map_err(|e| self.w.fail(&e))?;
+        let plan = self.w.cx.objects.prepare_copy_object(&lock.ctx, self.spec(self.info.clone())).await.map_err(|e| self.w.fail(&e))?;
         let rewrite = plan.rewrite;
-        self.dst_opts.copyPlan = Some(Arc::new(plan));
+        self.dst_opts.copy_plan = Some(Arc::new(plan));
         if rewrite {
             return Ok(None);
         }
@@ -125,11 +125,11 @@ impl Job {
     }
 
     async fn rewrap_key(&self, lock: &Lock, enc: &EncPlan) -> S3Result<HashMap<String, String>> {
-        let old_key = ParseSSECopyCustomerRequest(&self.w.head.headers, &self.info.UserDefined).map_err(|e| self.w.fail(&e))?;
+        let old_key = parse_sse_copy_customer_request(&self.w.head.headers, &self.info.user_defined).map_err(|e| self.w.fail(&e))?;
         let mut meta: HashMap<String, String> =
-            self.info.UserDefined.iter().filter(|(k, _)| has_internal_prefix(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+            self.info.user_defined.iter().filter(|(k, _)| has_internal_prefix(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
         let (bucket, object) = (&self.src.bucket, &self.src.object);
-        rotateKey(&self.w.state.cfg, &lock.ctx, &old_key, &enc.new_key_id, &enc.new_key, bucket, object, &mut meta, enc.kms_ctx.clone())
+        rotate_key(&self.w.state.cfg, &lock.ctx, &old_key, &enc.new_key_id, &enc.new_key, bucket, object, &mut meta, enc.kms_ctx.clone())
             .await
             .map_err(|e| self.w.fail(&e))?;
         Ok(meta)
@@ -137,8 +137,8 @@ impl Job {
 
     /// The copy writes new data: the stored size, the checksum, the plan, compression, encryption.
     async fn reencrypt(&mut self, lock: &Lock, enc: &EncPlan, first: Arc<hash::Reader>) -> S3Result<(PutObjReader, CloseGuard)> {
-        if (enc.source || enc.target) && !self.info.keyRotation {
-            self.info.metadataOnly = false;
+        if (enc.source || enc.target) && !self.info.key_rotation {
+            self.info.metadata_only = false;
         }
         let size = self.target_size(enc);
         self.choose_checksum(&first).await;
@@ -148,9 +148,9 @@ impl Job {
             current = self.encrypt_stage(lock, enc, (&current, &mut preader), size).await?;
         }
         if enc.source {
-            crypto::RemoveInternalEntries(&mut self.info.UserDefined);
+            crypto::remove_internal_entries(&mut self.info.user_defined);
         }
-        self.info.Reader = Some(current);
+        self.info.reader = Some(current);
         Ok((preader, guard))
     }
 
@@ -158,62 +158,62 @@ impl Job {
     fn target_size(&self, enc: &EncPlan) -> i64 {
         match (self.compress, enc.source, enc.target) {
             (true, _, _) => -1,
-            (false, false, false) => self.info.GetActualSize().unwrap_or_default(),
-            (false, true, true) => ObjectInfo { Size: self.actual, ..Default::default() }.EncryptedSize(),
-            (false, false, true) => self.info.EncryptedSize(),
-            (false, true, false) => self.info.DecryptedSize().0,
+            (false, false, false) => self.info.get_actual_size().unwrap_or_default(),
+            (false, true, true) => ObjectInfo { size: self.actual, ..Default::default() }.encrypted_size(),
+            (false, false, true) => self.info.encrypted_size(),
+            (false, true, false) => self.info.decrypted_size().0,
         }
     }
 
     /// The checksum the destination carries: the one the client asks for, the source's (a multipart one is recomputed over
     /// the whole object), or CRC-64NVME like S3 gives every copied object.
     async fn choose_checksum(&mut self, first: &hash::Reader) {
-        let asked = hash::NewChecksumHeader(&self.w.head.headers);
-        if asked.IsSet() {
-            return self.recompute(first, asked.Base());
+        let asked = hash::new_checksum_header(&self.w.head.headers);
+        if asked.is_set() {
+            return self.recompute(first, asked.base());
         }
-        let stored = self.info.decryptChecksum(&self.w.state.cfg, &self.w.head.headers).await.unwrap_or_else(|err| {
+        let stored = self.info.decrypt_checksum(&self.w.state.cfg, &self.w.head.headers).await.unwrap_or_else(|err| {
             let id = format!("copy-object-decrypt-checksums-{}{}", self.src.bucket, self.src.object);
-            encLogOnceIf(&self.w.cx.ctx, anyhow::anyhow!("Unable to decryptChecksum for object: {}: {err}", self.src.object), &id, &[]);
+            enc_log_once_if(&self.w.cx.ctx, anyhow::anyhow!("Unable to decryptChecksum for object: {}: {err}", self.src.object), &id, &[]);
             Vec::new()
         });
-        let want = hash::ChecksumFromBytes(&stored);
+        let want = hash::checksum_from_bytes(&stored);
         match want {
-            Some(w) if w.Type.IsMultipartComposite() => self.recompute(first, w.Type.Base()),
-            Some(w) => self.dst_opts.WantChecksum = Some(w),
-            None => self.recompute(first, hash::ChecksumCRC64NVME),
+            Some(w) if w.type_.is_multipart_composite() => self.recompute(first, w.type_.base()),
+            Some(w) => self.dst_opts.want_checksum = Some(w),
+            None => self.recompute(first, hash::CHECKSUM_CRC64_NVME),
         }
     }
 
     fn recompute(&mut self, first: &hash::Reader, kind: hash::ChecksumType) {
-        self.dst_opts.WantServerSideChecksumType = kind.clone();
-        first.AddServerSideChecksumHasher(kind);
-        self.dst_opts.WantChecksum = None;
+        self.dst_opts.want_server_side_checksum_type = kind.clone();
+        first.add_server_side_checksum_hasher(kind);
+        self.dst_opts.want_checksum = None;
     }
 
     /// The object layer plans where the destination goes; an in-place key rotation did that already.
     async fn plan_copy(&mut self, lock: &Lock) -> S3Result<()> {
-        if self.dst_opts.copyPlan.is_some() {
+        if self.dst_opts.copy_plan.is_some() {
             return Ok(());
         }
         let mut info = self.info.clone();
-        info.metadataOnly = self.info.metadataOnly && !self.dst_opts.WantServerSideChecksumType.IsSet();
-        let plan = self.w.cx.objects.prepareCopyObject(&lock.ctx, self.spec(info)).await.map_err(|e| self.w.fail(&e))?;
-        self.dst_opts.copyPlan = Some(Arc::new(plan));
+        info.metadata_only = self.info.metadata_only && !self.dst_opts.want_server_side_checksum_type.is_set();
+        let plan = self.w.cx.objects.prepare_copy_object(&lock.ctx, self.spec(info)).await.map_err(|e| self.w.fail(&e))?;
+        self.dst_opts.copy_plan = Some(Arc::new(plan));
         Ok(())
     }
 
     /// The destination is compressed: the compressor reads the plain content, the checksum stays bound to it.
     fn compress_stage(&mut self, lock: &Lock, first: Arc<hash::Reader>) -> S3Result<(Arc<hash::Reader>, PutObjReader, CloseGuard)> {
         if !self.compress {
-            return Ok((first.clone(), NewPutObjReader(first), CloseGuard(None)));
+            return Ok((first.clone(), new_put_obj_reader(first), CloseGuard(None)));
         }
         let (input, comp) = crate::put::compressed(&self.w, first.clone(), self.actual);
-        self.dst_opts.IndexCB = comp.index;
-        let stored = hash::NewReader(&lock.ctx, input.reader, -1, "", "", self.actual).map_err(|e| self.w.fail(&e))?;
+        self.dst_opts.index_cb = comp.index;
+        let stored = hash::new_reader(&lock.ctx, input.reader, -1, "", "", self.actual).map_err(|e| self.w.fail(&e))?;
         let stored = Arc::new(stored);
-        let mut preader = NewPutObjReader(stored.clone());
-        preader.setChecksumReader(Some(first));
+        let mut preader = new_put_obj_reader(stored.clone());
+        preader.set_checksum_reader(Some(first));
         Ok((stored, preader, comp.guard))
     }
 
@@ -225,20 +225,20 @@ impl Job {
         (current, preader): (&Arc<hash::Reader>, &mut PutObjReader),
         size: i64,
     ) -> S3Result<Arc<hash::Reader>> {
-        let (kind, _) = crypto::IsRequested(&self.w.head.headers);
+        let (kind, _) = crypto::is_requested(&self.w.head.headers);
         let token = lock.ctx.to_token();
         let content = Box::new(ArcHashRead(current.clone()));
         let (w, key) = (&self.w, &enc.new_key);
         let (reader, object_key) =
-            newEncryptReader(&w.state.cfg, &token, content, kind, &enc.new_key_id, key, &w.bucket, &w.key, &mut self.enc_meta, enc.kms_ctx.clone())
+            new_encrypt_reader(&w.state.cfg, &token, content, kind, &enc.new_key_id, key, &w.bucket, &w.key, &mut self.enc_meta, enc.kms_ctx.clone())
                 .await
                 .map_err(|e| w.fail(&e))?;
         let stream = Chain::wrap(reader, current.clone()).boxed();
-        let sealed = hash::NewReader(&lock.ctx, stream, size, "", "", self.actual).map_err(|e| w.fail(&e))?;
+        let sealed = hash::new_reader(&lock.ctx, stream, size, "", "", self.actual).map_err(|e| w.fail(&e))?;
         let sealed = Arc::new(sealed);
-        preader.WithEncryption(sealed.clone(), &object_key).map_err(|e| w.fail(&e))?;
+        preader.with_encryption(sealed.clone(), &object_key).map_err(|e| w.fail(&e))?;
         seal_options_index(&mut self.dst_opts, &object_key);
-        self.dst_opts.EncryptFn = Some(metadataEncrypter(object_key));
+        self.dst_opts.encrypt_fn = Some(metadata_encrypter(object_key));
         Ok(sealed)
     }
 }

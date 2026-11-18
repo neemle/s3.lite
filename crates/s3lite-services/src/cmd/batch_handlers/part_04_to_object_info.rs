@@ -9,43 +9,43 @@ use crate::pkg::policy;
 use super::*;
 
 // toObjectInfo converts s3c.ObjectInfo to ObjectInfo
-pub fn toObjectInfo(bucket: &str, object: &str, objInfo: s3c::ObjectInfo) -> ObjectInfo {
-    let tags = tags::MapToObjectTags(&objInfo.UserTags).unwrap_or_default();
+pub fn to_object_info(bucket: &str, object: &str, obj_info: s3c::ObjectInfo) -> ObjectInfo {
+    let tags = tags::map_to_object_tags(&obj_info.user_tags).unwrap_or_default();
     let mut oi = ObjectInfo {
-        Bucket: bucket.to_string(),
-        Name: object.to_string(),
-        ModTime: objInfo.LastModified,
-        Size: objInfo.Size,
-        ETag: objInfo.ETag.clone(),
-        VersionID: objInfo.VersionID.clone(),
-        IsLatest: objInfo.IsLatest,
-        DeleteMarker: objInfo.IsDeleteMarker,
-        ContentType: objInfo.ContentType.clone(),
-        Expires: objInfo.Expires,
-        StorageClass: objInfo.StorageClass.clone(),
-        ReplicationStatusInternal: objInfo.ReplicationStatus.clone(),
-        UserTags: tags.String(),
+        bucket: bucket.to_string(),
+        name: object.to_string(),
+        mod_time: obj_info.last_modified,
+        size: obj_info.size,
+        e_tag: obj_info.e_tag.clone(),
+        version_id: obj_info.version_id.clone(),
+        is_latest: obj_info.is_latest,
+        delete_marker: obj_info.is_delete_marker,
+        content_type: obj_info.content_type.clone(),
+        expires: obj_info.expires,
+        storage_class: obj_info.storage_class.clone(),
+        replication_status_internal: obj_info.replication_status.clone(),
+        user_tags: tags.string(),
         ..Default::default()
     };
 
-    oi.UserDefined = HashMap::with_capacity(objInfo.Metadata.len());
-    for (k, v) in objInfo.Metadata.iter() {
-        oi.UserDefined.insert(k.clone(), v[0].clone());
+    oi.user_defined = HashMap::with_capacity(obj_info.metadata.len());
+    for (k, v) in obj_info.metadata.iter() {
+        oi.user_defined.insert(k.clone(), v[0].clone());
     }
 
-    let mut ce = oi.UserDefined.get(xhttp::ContentEncoding).cloned();
+    let mut ce = oi.user_defined.get(xhttp::CONTENT_ENCODING).cloned();
     if ce.is_none() {
-        ce = oi.UserDefined.get(&xhttp::ContentEncoding.to_lowercase()).cloned();
+        ce = oi.user_defined.get(&xhttp::CONTENT_ENCODING.to_lowercase()).cloned();
     }
     if let Some(ce) = ce {
-        oi.ContentEncoding = ce;
+        oi.content_encoding = ce;
     }
 
-    if !oi.UserDefined.contains_key(xhttp::AmzStorageClass) {
-        oi.UserDefined.insert(xhttp::AmzStorageClass.to_string(), objInfo.StorageClass.clone());
+    if !oi.user_defined.contains_key(xhttp::AMZ_STORAGE_CLASS) {
+        oi.user_defined.insert(xhttp::AMZ_STORAGE_CLASS.to_string(), obj_info.storage_class.clone());
     }
 
-    oi.UserDefined.extend(objInfo.UserMetadata.iter().map(|(k, v)| (k.clone(), v.clone())));
+    oi.user_defined.extend(obj_info.user_metadata.iter().map(|(k, v)| (k.clone(), v.clone())));
 
     oi
 }
@@ -53,87 +53,87 @@ pub fn toObjectInfo(bucket: &str, object: &str, objInfo: s3c::ObjectInfo) -> Obj
 impl BatchJobReplicateV1 {
     // pushAuthzRequests are the reads of one source version that a push copies to
     // the target: the version itself, and its tags, retention and legal hold.
-    pub(crate) fn pushAuthzRequests(&self, oi: &ObjectInfo) -> Vec<batchAuthzRequest> {
+    pub(crate) fn push_authz_requests(&self, oi: &ObjectInfo) -> Vec<BatchAuthzRequest> {
         let r = self;
-        let bucket = r.Source.Bucket.clone();
-        let object = oi.Name.clone();
-        let mut versionID = oi.VersionID.clone();
-        if versionID.is_empty() {
-            versionID = nullVersionID.to_string();
+        let bucket = r.source.bucket.clone();
+        let object = oi.name.clone();
+        let mut version_id = oi.version_id.clone();
+        if version_id.is_empty() {
+            version_id = NULL_VERSION_ID.to_string();
         }
-        let mut reqs: Vec<batchAuthzRequest> = vec![
-            batchAuthzRequest { action: policy::GetObjectAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() },
-            batchAuthzRequest { action: policy::GetObjectVersionAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() },
+        let mut reqs: Vec<BatchAuthzRequest> = vec![
+            BatchAuthzRequest { action: policy::GET_OBJECT_ACTION, bucket: bucket.clone(), object: object.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() },
+            BatchAuthzRequest { action: policy::GET_OBJECT_VERSION_ACTION, bucket: bucket.clone(), object: object.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() },
         ];
-        if !oi.UserTags.is_empty() {
-            reqs.push(batchAuthzRequest { action: policy::GetObjectTaggingAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() });
-            reqs.push(batchAuthzRequest { action: policy::GetObjectVersionTaggingAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() });
+        if !oi.user_tags.is_empty() {
+            reqs.push(BatchAuthzRequest { action: policy::GET_OBJECT_TAGGING_ACTION, bucket: bucket.clone(), object: object.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() });
+            reqs.push(BatchAuthzRequest { action: policy::GET_OBJECT_VERSION_TAGGING_ACTION, bucket: bucket.clone(), object: object.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() });
         }
-        let meta = caseInsensitiveMap(&oi.UserDefined);
-        let mode = meta.Lookup(xhttp::AmzObjectLockMode).1;
-        let until = meta.Lookup(xhttp::AmzObjectLockRetainUntilDate).1;
+        let meta = CaseInsensitiveMap(&oi.user_defined);
+        let mode = meta.lookup(xhttp::AMZ_OBJECT_LOCK_MODE).1;
+        let until = meta.lookup(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE).1;
         if mode || until {
-            reqs.push(batchAuthzRequest { action: policy::GetObjectRetentionAction, bucket: bucket.clone(), object: object.clone(), versionID: versionID.clone(), tags: oi.UserTags.clone(), ..Default::default() });
+            reqs.push(BatchAuthzRequest { action: policy::GET_OBJECT_RETENTION_ACTION, bucket: bucket.clone(), object: object.clone(), version_id: version_id.clone(), tags: oi.user_tags.clone(), ..Default::default() });
         }
-        if meta.Lookup(xhttp::AmzObjectLockLegalHold).1 {
-            reqs.push(batchAuthzRequest { action: policy::GetObjectLegalHoldAction, bucket: bucket, object: object, versionID: versionID, tags: oi.UserTags.clone(), ..Default::default() });
+        if meta.lookup(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD).1 {
+            reqs.push(BatchAuthzRequest { action: policy::GET_OBJECT_LEGAL_HOLD_ACTION, bucket: bucket, object: object, version_id: version_id, tags: oi.user_tags.clone(), ..Default::default() });
         }
         reqs
     }
 
     // ReplicateToTarget read from source and replicate to configured target
-    pub(crate) async fn ReplicateToTarget(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, srcObjInfo: ObjectInfo, retry: bool, who: BatchActor<'_>) -> Result<()> {
+    pub(crate) async fn replicate_to_target(&self, ctx: &Ctx, api: &dyn ObjectLayer, c: &s3c::Core, src_obj_info: ObjectInfo, retry: bool, who: BatchActor<'_>) -> Result<()> {
         let BatchActor { app, sub } = who;
         let r = self;
-        let srcBucket = r.Source.Bucket.clone();
-        let tgtBucket = r.Target.Bucket.clone();
-        let tgtPrefix = r.Target.Prefix.clone();
-        let srcObject = srcObjInfo.Name.clone();
-        let s3Type = r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3;
+        let src_bucket = r.source.bucket.clone();
+        let tgt_bucket = r.target.bucket.clone();
+        let tgt_prefix = r.target.prefix.clone();
+        let src_object = src_obj_info.name.clone();
+        let s3_type = r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3;
 
         let p = sub.principal(AuthCtx::of(app), ctx).await?;
-        if srcObjInfo.DeleteMarker || !srcObjInfo.VersionPurgeStatus.Empty() {
-            for req in r.pushAuthzRequests(&srcObjInfo) {
+        if src_obj_info.delete_marker || !src_obj_info.version_purge_status.empty() {
+            for req in r.push_authz_requests(&src_obj_info) {
                 p.authorize(req).await?;
             }
-            if retry && !s3Type
+            if retry && !s3_type
                 && let Err(err) = c
-                    .StatObject(
+                    .stat_object(
                         ctx,
-                        &tgtBucket,
-                        &pathJoin(&[&tgtPrefix, &srcObject]),
+                        &tgt_bucket,
+                        &path_join(&[&tgt_prefix, &src_object]),
                         s3c::StatObjectOptions {
-                            VersionID: srcObjInfo.VersionID.clone(),
-                            Internal: s3c::AdvancedGetOptions { ReplicationProxyRequest: "false".to_string(), ..Default::default() },
+                            version_id: src_obj_info.version_id.clone(),
+                            internal: s3c::AdvancedGetOptions { replication_proxy_request: "false".to_string(), ..Default::default() },
                             ..Default::default()
                         },
                     )
                     .await
-                    && isErrMethodNotAllowed(&objectErrView(&err, &[&tgtBucket, &pathJoin(&[&tgtPrefix, &srcObject])])) {
+                    && is_err_method_not_allowed(&object_err_view(&err, &[&tgt_bucket, &path_join(&[&tgt_prefix, &src_object])])) {
                         return Ok(());
                     }
 
-            let mut versionID = srcObjInfo.VersionID.clone();
-            let mut dmVersionID = String::new();
-            if srcObjInfo.VersionPurgeStatus.Empty() {
-                dmVersionID = srcObjInfo.VersionID.clone();
+            let mut version_id = src_obj_info.version_id.clone();
+            let mut dm_version_id = String::new();
+            if src_obj_info.version_purge_status.empty() {
+                dm_version_id = src_obj_info.version_id.clone();
             }
-            if r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3 {
-                dmVersionID = String::new();
-                versionID = String::new();
+            if r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 {
+                dm_version_id = String::new();
+                version_id = String::new();
             }
             return c
-                .RemoveObject(
+                .remove_object(
                     ctx,
-                    &tgtBucket,
-                    &pathJoin(&[&tgtPrefix, &srcObject]),
+                    &tgt_bucket,
+                    &path_join(&[&tgt_prefix, &src_object]),
                     s3c::RemoveObjectOptions {
-                        VersionID: versionID,
-                        Internal: s3c::AdvancedRemoveOptions {
-                            ReplicationDeleteMarker: !dmVersionID.is_empty(),
-                            ReplicationMTime: srcObjInfo.ModTime,
-                            ReplicationStatus: s3c::ReplicationStatusReplica,
-                            ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
+                        version_id: version_id,
+                        internal: s3c::AdvancedRemoveOptions {
+                            replication_delete_marker: !dm_version_id.is_empty(),
+                            replication_m_time: src_obj_info.mod_time,
+                            replication_status: s3c::REPLICATION_STATUS_REPLICA,
+                            replication_request: true, // always set this to distinguish between a mirroring client replication and serverside
                             ..Default::default()
                         },
                         ..Default::default()
@@ -142,54 +142,54 @@ impl BatchJobReplicateV1 {
                 .await;
         }
 
-        if retry && !s3Type {
+        if retry && !s3_type {
             // when we are retrying avoid copying if necessary.
             let mut gopts = s3c::GetObjectOptions::default();
-            gopts.SetMatchETag(&srcObjInfo.ETag)?;
-            if c.StatObject(ctx, &tgtBucket, &pathJoin(&[&tgtPrefix, &srcObject]), gopts).await.is_ok() {
+            gopts.set_match_e_tag(&src_obj_info.e_tag)?;
+            if c.stat_object(ctx, &tgt_bucket, &path_join(&[&tgt_prefix, &src_object]), gopts).await.is_ok() {
                 return Ok(());
             }
         }
 
-        let versioned = app.buckets.bucket_versioning_sys.PrefixEnabled(&srcBucket, &srcObject).await;
-        let versionSuspended = app.buckets.bucket_versioning_sys.PrefixSuspended(&srcBucket, &srcObject).await;
+        let versioned = app.buckets.bucket_versioning_sys.prefix_enabled(&src_bucket, &src_object).await;
+        let version_suspended = app.buckets.bucket_versioning_sys.prefix_suspended(&src_bucket, &src_object).await;
 
         let opts = ObjectOptions {
-            VersionID: srcObjInfo.VersionID.clone(),
-            Versioned: versioned,
-            VersionSuspended: versionSuspended,
+            version_id: src_obj_info.version_id.clone(),
+            versioned: versioned,
+            version_suspended: version_suspended,
             ..Default::default()
         };
-        let mut rd = api.GetObjectNInfo(ctx, ObjectRef::new(&srcBucket, &srcObject), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, opts).await?;
+        let mut rd = api.get_object_n_info(ctx, ObjectRef::new(&src_bucket, &src_object), ReadRequest { rs: None, h: ::http::HeaderMap::new() }, opts).await?;
         // defer rd.Close()
         let res: Result<()> = async {
-            let objInfo = rd.ObjInfo.clone();
+            let obj_info = rd.obj_info.clone();
             // Authorize the version as it is read, with the metadata of all its
             // copies.
-            let logical = batchAuthoritativeRead(&app.infra, ctx, api, ObjRef { bucket: &srcBucket, object: &srcObject }, objInfo.clone()).await?;
+            let logical = batch_authoritative_read(&app.infra, ctx, api, ObjRef { bucket: &src_bucket, object: &src_object }, obj_info.clone()).await?;
             // What is sent comes from the opened copy; both it and the version as
             // all copies describe it must be authorized.
-            let mut reqs = r.pushAuthzRequests(&objInfo);
-            reqs.extend(r.pushAuthzRequests(&logical));
+            let mut reqs = r.push_authz_requests(&obj_info);
+            reqs.extend(r.push_authz_requests(&logical));
             for req in reqs {
                 p.authorize(req).await?;
             }
 
-            let size = objInfo.GetActualSize()?;
+            let size = obj_info.get_actual_size()?;
 
-            let (mut putOpts, isMP) = batchReplicationOpts(&app.cfg, ctx, "", &objInfo).await?;
-            if r.Target.Type == BatchJobReplicateResourceS3 || r.Source.Type == BatchJobReplicateResourceS3 {
-                putOpts.Internal = s3c::AdvancedPutOptions::default();
+            let (mut put_opts, is_mp) = batch_replication_opts(&app.cfg, ctx, "", &obj_info).await?;
+            if r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 || r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_S3 {
+                put_opts.internal = s3c::AdvancedPutOptions::default();
             }
-            if isMP {
-                replicateObjectWithMultipart(&app.cfg, ctx, c, &tgtBucket, &pathJoin(&[&tgtPrefix, &objInfo.Name]), &mut rd, &objInfo, putOpts).await?;
+            if is_mp {
+                replicate_object_with_multipart(&app.cfg, ctx, c, &tgt_bucket, &path_join(&[&tgt_prefix, &obj_info.name]), &mut rd, &obj_info, put_opts).await?;
             } else {
-                c.PutObject(ctx, &tgtBucket, &pathJoin(&[&tgtPrefix, &objInfo.Name]), &mut rd, size, "", "", putOpts).await?;
+                c.put_object(ctx, &tgt_bucket, &path_join(&[&tgt_prefix, &obj_info.name]), &mut rd, size, "", "", put_opts).await?;
             }
             Ok(())
         }
         .await;
-        let _ = rd.Close();
+        let _ = rd.close();
         res
     }
 }

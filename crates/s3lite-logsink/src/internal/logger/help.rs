@@ -22,68 +22,68 @@ const OPTIONAL_SENSITIVE: Flags = Flags { optional: true, sensitive: true, secre
 const OPTIONAL_SECRET: Flags = Flags { optional: true, sensitive: true, secret: true };
 
 // config.HelpKV{Key, Description, Optional, Type, Sensitive, Secret} literal shorthand.
-fn hkv(Key: &str, Description: &str, Type: &str, flags: Flags) -> HelpKV {
+fn hkv(key: &str, description: &str, type_: &str, flags: Flags) -> HelpKV {
     HelpKV {
-        Key: Key.to_string(),
-        Description: Description.to_string(),
-        Optional: flags.optional,
-        Type: Type.to_string(),
-        Sensitive: flags.sensitive,
-        Secret: flags.secret,
+        key: key.to_string(),
+        description: description.to_string(),
+        optional: flags.optional,
+        type_: type_.to_string(),
+        sensitive: flags.sensitive,
+        secret: flags.secret,
         ..Default::default()
     }
 }
 
 // Help template for logger http and audit
-pub static Help: LazyLock<HelpKVS> = LazyLock::new(|| {
+pub static HELP: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
-        hkv(Endpoint, r#"HTTP(s) endpoint e.g. "http://localhost:8080/minio/logs/server""#, "url", REQUIRED_SENSITIVE),
-        hkv(AuthToken, "opaque string or JWT authorization token", "string", OPTIONAL_SECRET),
-        hkv(ClientCert, "mTLS certificate for webhook authentication", "string", OPTIONAL_SENSITIVE),
-        hkv(ClientKey, "mTLS certificate key for webhook authentication", "string", OPTIONAL_SENSITIVE),
-        hkv(BatchSize, "Number of events per HTTP send to webhook target", "number", OPTIONAL),
-        hkv(QueueSize, "configure channel queue size for webhook targets", "number", OPTIONAL),
-        hkv(QueueDir, "staging dir for undelivered logger messages e.g. '/home/logger-events'", "string", OPTIONAL),
-        hkv(Proxy, "proxy url endpoint e.g. http(s)://proxy", "string", OPTIONAL),
-        hkv(MaxRetry, "maximum retry count before we start dropping logged event(s)", "number", OPTIONAL),
-        hkv(RetryInterval, "sleep between each retries, allowed maximum value is '1m' e.g. '10s'", "duration", OPTIONAL),
-        hkv(httpTimeout, "defines the maximum duration for each http request", "duration", OPTIONAL),
-        hkv(config::Comment, config::DefaultComment, "sentence", OPTIONAL),
+        hkv(ENDPOINT, r#"HTTP(s) endpoint e.g. "http://localhost:8080/minio/logs/server""#, "url", REQUIRED_SENSITIVE),
+        hkv(AUTH_TOKEN, "opaque string or JWT authorization token", "string", OPTIONAL_SECRET),
+        hkv(CLIENT_CERT, "mTLS certificate for webhook authentication", "string", OPTIONAL_SENSITIVE),
+        hkv(CLIENT_KEY, "mTLS certificate key for webhook authentication", "string", OPTIONAL_SENSITIVE),
+        hkv(BATCH_SIZE, "Number of events per HTTP send to webhook target", "number", OPTIONAL),
+        hkv(QUEUE_SIZE, "configure channel queue size for webhook targets", "number", OPTIONAL),
+        hkv(QUEUE_DIR, "staging dir for undelivered logger messages e.g. '/home/logger-events'", "string", OPTIONAL),
+        hkv(PROXY, "proxy url endpoint e.g. http(s)://proxy", "string", OPTIONAL),
+        hkv(MAX_RETRY, "maximum retry count before we start dropping logged event(s)", "number", OPTIONAL),
+        hkv(RETRY_INTERVAL, "sleep between each retries, allowed maximum value is '1m' e.g. '10s'", "duration", OPTIONAL),
+        hkv(HTTP_TIMEOUT, "defines the maximum duration for each http request", "duration", OPTIONAL),
+        hkv(config::COMMENT, config::DEFAULT_COMMENT, "sentence", OPTIONAL),
     ])
 });
 
-pub static HelpWebhook: LazyLock<HelpKVS> = LazyLock::new(|| {
+pub static HELP_WEBHOOK: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
-        hkv(Endpoint, r#"HTTP(s) endpoint e.g. "http://localhost:8080/minio/logs/audit""#, "url", REQUIRED_SENSITIVE),
-        hkv(AuthToken, "opaque string or JWT authorization token", "string", OPTIONAL_SECRET),
-        hkv(ClientCert, "mTLS certificate for webhook authentication", "string", OPTIONAL_SENSITIVE),
-        hkv(ClientKey, "mTLS certificate key for webhook authentication", "string", OPTIONAL_SENSITIVE),
-        hkv(BatchSize, "Number of events per HTTP send to webhook target", "number", OPTIONAL),
-        hkv(QueueSize, "configure channel queue size for webhook targets", "number", OPTIONAL),
-        hkv(QueueDir, "staging dir for undelivered audit messages e.g. '/home/audit-events'", "string", OPTIONAL),
-        hkv(MaxRetry, "maximum retry count before we start dropping audit event(s)", "number", OPTIONAL),
-        hkv(RetryInterval, "sleep between each retries, allowed maximum value is '1m' e.g. '10s'", "duration", OPTIONAL),
-        hkv(httpTimeout, "defines the maximum duration for each http request", "duration", OPTIONAL),
-        hkv(config::Comment, config::DefaultComment, "sentence", OPTIONAL),
+        hkv(ENDPOINT, r#"HTTP(s) endpoint e.g. "http://localhost:8080/minio/logs/audit""#, "url", REQUIRED_SENSITIVE),
+        hkv(AUTH_TOKEN, "opaque string or JWT authorization token", "string", OPTIONAL_SECRET),
+        hkv(CLIENT_CERT, "mTLS certificate for webhook authentication", "string", OPTIONAL_SENSITIVE),
+        hkv(CLIENT_KEY, "mTLS certificate key for webhook authentication", "string", OPTIONAL_SENSITIVE),
+        hkv(BATCH_SIZE, "Number of events per HTTP send to webhook target", "number", OPTIONAL),
+        hkv(QUEUE_SIZE, "configure channel queue size for webhook targets", "number", OPTIONAL),
+        hkv(QUEUE_DIR, "staging dir for undelivered audit messages e.g. '/home/audit-events'", "string", OPTIONAL),
+        hkv(MAX_RETRY, "maximum retry count before we start dropping audit event(s)", "number", OPTIONAL),
+        hkv(RETRY_INTERVAL, "sleep between each retries, allowed maximum value is '1m' e.g. '10s'", "duration", OPTIONAL),
+        hkv(HTTP_TIMEOUT, "defines the maximum duration for each http request", "duration", OPTIONAL),
+        hkv(config::COMMENT, config::DEFAULT_COMMENT, "sentence", OPTIONAL),
     ])
 });
 
-pub static HelpKafka: LazyLock<HelpKVS> = LazyLock::new(|| {
+pub static HELP_KAFKA: LazyLock<HelpKVS> = LazyLock::new(|| {
     HelpKVS(vec![
-        hkv(KafkaBrokers, "comma separated list of Kafka broker addresses", "csv", REQUIRED),
-        hkv(KafkaTopic, "Kafka topic used for bucket notifications", "string", OPTIONAL),
-        hkv(KafkaSASLUsername, "username for SASL/PLAIN or SASL/SCRAM authentication", "string", OPTIONAL_SENSITIVE),
-        hkv(KafkaSASLPassword, "password for SASL/PLAIN or SASL/SCRAM authentication", "string", OPTIONAL_SECRET),
-        hkv(KafkaSASLMechanism, "sasl authentication mechanism, default 'plain'", "string", OPTIONAL),
-        hkv(KafkaTLSClientAuth, "clientAuth determines the Kafka server's policy for TLS client auth", "string", OPTIONAL),
-        hkv(KafkaSASL, "set to 'on' to enable SASL authentication", "on|off", OPTIONAL),
-        hkv(KafkaTLS, "set to 'on' to enable TLS", "on|off", OPTIONAL),
-        hkv(KafkaTLSSkipVerify, r#"trust server TLS without verification, defaults to "on" (verify)"#, "on|off", OPTIONAL),
-        hkv(KafkaClientTLSCert, "path to client certificate for mTLS auth", "path", OPTIONAL_SENSITIVE),
-        hkv(KafkaClientTLSKey, "path to client key for mTLS auth", "path", OPTIONAL_SENSITIVE),
-        hkv(KafkaVersion, "specify the version of the Kafka cluster", "string", OPTIONAL),
-        hkv(QueueSize, "configure channel queue size for Kafka targets", "number", OPTIONAL),
-        hkv(QueueDir, "staging dir for undelivered audit messages to Kafka e.g. '/home/audit-events'", "string", OPTIONAL),
-        hkv(config::Comment, config::DefaultComment, "sentence", OPTIONAL),
+        hkv(KAFKA_BROKERS, "comma separated list of Kafka broker addresses", "csv", REQUIRED),
+        hkv(KAFKA_TOPIC, "Kafka topic used for bucket notifications", "string", OPTIONAL),
+        hkv(KAFKA_SASL_USERNAME, "username for SASL/PLAIN or SASL/SCRAM authentication", "string", OPTIONAL_SENSITIVE),
+        hkv(KAFKA_SASL_PASSWORD, "password for SASL/PLAIN or SASL/SCRAM authentication", "string", OPTIONAL_SECRET),
+        hkv(KAFKA_SASL_MECHANISM, "sasl authentication mechanism, default 'plain'", "string", OPTIONAL),
+        hkv(KAFKA_TLS_CLIENT_AUTH, "clientAuth determines the Kafka server's policy for TLS client auth", "string", OPTIONAL),
+        hkv(KAFKA_SASL, "set to 'on' to enable SASL authentication", "on|off", OPTIONAL),
+        hkv(KAFKA_TLS, "set to 'on' to enable TLS", "on|off", OPTIONAL),
+        hkv(KAFKA_TLS_SKIP_VERIFY, r#"trust server TLS without verification, defaults to "on" (verify)"#, "on|off", OPTIONAL),
+        hkv(KAFKA_CLIENT_TLS_CERT, "path to client certificate for mTLS auth", "path", OPTIONAL_SENSITIVE),
+        hkv(KAFKA_CLIENT_TLS_KEY, "path to client key for mTLS auth", "path", OPTIONAL_SENSITIVE),
+        hkv(KAFKA_VERSION, "specify the version of the Kafka cluster", "string", OPTIONAL),
+        hkv(QUEUE_SIZE, "configure channel queue size for Kafka targets", "number", OPTIONAL),
+        hkv(QUEUE_DIR, "staging dir for undelivered audit messages to Kafka e.g. '/home/audit-events'", "string", OPTIONAL),
+        hkv(config::COMMENT, config::DEFAULT_COMMENT, "sentence", OPTIONAL),
     ])
 });

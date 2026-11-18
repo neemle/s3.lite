@@ -7,9 +7,9 @@ use tokio_util::sync::CancellationToken;
 
 /// The outcome of the probe of one endpoint.
 pub(crate) struct TargetHealth {
-    pub Endpoint: ::url::Url,
-    pub Online: bool,
-    pub Error: Option<Error>,
+    pub endpoint: ::url::Url,
+    pub online: bool,
+    pub error: Option<Error>,
 }
 
 /// The client of the probes: no credentials, the default transport.
@@ -37,18 +37,18 @@ impl HealthClient {
 }
 
 async fn probe(http: &reqwest::Client, ctx: &CancellationToken, server: &admin_types::ServerProperties) -> TargetHealth {
-    let scheme = if server.Scheme.is_empty() { "http" } else { server.Scheme.as_str() };
-    let url = match ::url::Url::parse(&format!("{scheme}://{}/minio/health/live", server.Endpoint)) {
+    let scheme = if server.scheme.is_empty() { "http" } else { server.scheme.as_str() };
+    let url = match ::url::Url::parse(&format!("{scheme}://{}/minio/health/live", server.endpoint)) {
         Ok(url) => url,
-        Err(err) => return TargetHealth { Endpoint: ::url::Url::parse("http://invalid").expect("a constant URL"), Online: false, Error: Some(err.into()) },
+        Err(err) => return TargetHealth { endpoint: ::url::Url::parse("http://invalid").expect("a constant URL"), online: false, error: Some(err.into()) },
     };
     let sent = tokio::select! {
         () = ctx.cancelled() => Err(anyhow!("context canceled")),
         sent = http.get(url.clone()).send() => sent.map_err(anyhow::Error::from),
     };
     match sent {
-        Ok(resp) => TargetHealth { Endpoint: url, Online: resp.status().as_u16() == 200, Error: None },
-        Err(err) => TargetHealth { Endpoint: url, Online: false, Error: Some(err) },
+        Ok(resp) => TargetHealth { endpoint: url, online: resp.status().as_u16() == 200, error: None },
+        Err(err) => TargetHealth { endpoint: url, online: false, error: Some(err) },
     }
 }
 
@@ -78,7 +78,7 @@ mod tests {
     }
 
     fn server(addr: &std::net::SocketAddr, scheme: &str) -> admin_types::ServerProperties {
-        admin_types::ServerProperties { Endpoint: addr.to_string(), Scheme: scheme.to_string(), ..Default::default() }
+        admin_types::ServerProperties { endpoint: addr.to_string(), scheme: scheme.to_string(), ..Default::default() }
     }
 
     #[tokio::test]
@@ -86,15 +86,15 @@ mod tests {
         let addr = serve("200 OK").await;
         let mut rx = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&addr, "")]);
         let r = rx.recv().await.unwrap();
-        assert!(r.Online && r.Error.is_none());
-        assert_eq!(r.Endpoint.path(), "/minio/health/live");
+        assert!(r.online && r.error.is_none());
+        assert_eq!(r.endpoint.path(), "/minio/health/live");
     }
 
     #[tokio::test]
     async fn a_target_that_answers_anything_else_is_offline_without_an_error() {
         let addr = serve("503 Service Unavailable").await;
         let r = HealthClient::new().unwrap().alive(&CancellationToken::new(), vec![server(&addr, "http")]).recv().await.unwrap();
-        assert!(!r.Online && r.Error.is_none());
+        assert!(!r.online && r.error.is_none());
     }
 
     #[tokio::test]
@@ -102,10 +102,10 @@ mod tests {
         let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let client = HealthClient::new().unwrap();
         let r = client.alive(&CancellationToken::new(), vec![server(&free, "http")]).recv().await.unwrap();
-        assert!(!r.Online && r.Error.is_some());
-        let bad = admin_types::ServerProperties { Endpoint: "bad host:1".into(), ..Default::default() };
+        assert!(!r.online && r.error.is_some());
+        let bad = admin_types::ServerProperties { endpoint: "bad host:1".into(), ..Default::default() };
         let r = client.alive(&CancellationToken::new(), vec![bad]).recv().await.unwrap();
-        assert!(!r.Online && r.Error.is_some());
+        assert!(!r.online && r.error.is_some());
     }
 
     #[tokio::test]
@@ -113,7 +113,7 @@ mod tests {
         let (up, down) = (serve("200 OK").await, serve("500 Internal Server Error").await);
         let client = HealthClient::new().unwrap();
         let mut rx = client.alive(&CancellationToken::new(), vec![server(&up, ""), server(&down, "")]);
-        let mut online = [rx.recv().await.unwrap().Online, rx.recv().await.unwrap().Online];
+        let mut online = [rx.recv().await.unwrap().online, rx.recv().await.unwrap().online];
         online.sort();
         assert_eq!(online, [false, true]);
         assert!(client.alive(&CancellationToken::new(), vec![]).recv().await.is_none());
@@ -125,6 +125,6 @@ mod tests {
         let addr = silent.local_addr().unwrap();
         ctx.cancel();
         let r = HealthClient::new().unwrap().alive(&ctx, vec![server(&addr, "")]).recv().await.unwrap();
-        assert!(!r.Online && r.Error.is_some_and(|e| e.to_string().contains("canceled")));
+        assert!(!r.online && r.error.is_some_and(|e| e.to_string().contains("canceled")));
     }
 }

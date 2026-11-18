@@ -23,8 +23,8 @@ impl Drop for Env {
 
 /// Takes the lock, switches the env lookup on and sets `pairs`.
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {
-    let guard = env::LockSetEnv();
-    env::SetEnvOn();
+    let guard = env::lock_set_env();
+    env::set_env_on();
     let mut e = Env {
         _guard: guard,
         keys: Vec::new(),
@@ -43,7 +43,7 @@ pub fn cfg_for(endpoint: &str) -> EtcdConfig {
 
 /// The CoreDNS store over the in-memory etcd.
 pub async fn core_dns(gw: &Gateway, setters: Vec<EtcdOption>) -> anyhow::Result<Arc<dyn Store>> {
-    dns::NewCoreDNSWith(gw.client(""), setters)
+    dns::new_core_dns_with(gw.client(""), setters)
 }
 
 /// An address that refuses connections.

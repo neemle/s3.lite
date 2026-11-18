@@ -5,40 +5,40 @@ use crate::internal::config;
 use std::sync::LazyLock;
 
 // Help template for Access Management Plugin policy feature.
-pub fn defaultHelpPostfix(key: &str) -> String {
-    config::DefaultHelpPostfix(&DefaultKVS, key)
+pub fn default_help_postfix(key: &str) -> String {
+    config::default_help_postfix(&DEFAULT_KVS, key)
 }
 
-pub static Help: LazyLock<config::HelpKVS> = LazyLock::new(|| {
+pub static HELP: LazyLock<config::HelpKVS> = LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
-            Key: URL.to_string(),
-            Description: format!("{}{}", r#"plugin hook endpoint (HTTP(S)) e.g. "http://localhost:8181/v1/data/httpapi/authz/allow""#, defaultHelpPostfix(URL)),
-            Type: "url".to_string(),
-            Sensitive: true,
+            key: URL.to_string(),
+            description: format!("{}{}", r#"plugin hook endpoint (HTTP(S)) e.g. "http://localhost:8181/v1/data/httpapi/authz/allow""#, default_help_postfix(URL)),
+            type_: "url".to_string(),
+            sensitive: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: AuthToken.to_string(),
-            Description: format!("{}{}", "authorization header for plugin hook endpoint", defaultHelpPostfix(AuthToken)),
-            Optional: true,
-            Type: "string".to_string(),
-            Sensitive: true,
-            Secret: true,
+            key: AUTH_TOKEN.to_string(),
+            description: format!("{}{}", "authorization header for plugin hook endpoint", default_help_postfix(AUTH_TOKEN)),
+            optional: true,
+            type_: "string".to_string(),
+            sensitive: true,
+            secret: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: EnableHTTP2.to_string(),
-            Description: format!("{}{}", "Enable experimental HTTP2 support to connect to plugin service", defaultHelpPostfix(EnableHTTP2)),
-            Optional: true,
-            Type: "bool".to_string(),
+            key: ENABLE_HTTP2.to_string(),
+            description: format!("{}{}", "Enable experimental HTTP2 support to connect to plugin service", default_help_postfix(ENABLE_HTTP2)),
+            optional: true,
+            type_: "bool".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: config::Comment.to_string(),
-            Description: config::DefaultComment.to_string(),
-            Optional: true,
-            Type: "sentence".to_string(),
+            key: config::COMMENT.to_string(),
+            description: config::DEFAULT_COMMENT.to_string(),
+            optional: true,
+            type_: "sentence".to_string(),
             ..Default::default()
         },
     ])

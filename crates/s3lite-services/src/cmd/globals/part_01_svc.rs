@@ -7,9 +7,9 @@ pub use s3lite_state::{AtomicPointer, NotInitialized, Svc};
 
 // s3.lite configuration related constants.
 
-pub const GlobalSrvDefaultPort: &str = "9000";
+pub const GLOBAL_SRV_DEFAULT_PORT: &str = "9000";
 
-pub const globalSrvDefaultRegion: &str = "";
+pub const GLOBAL_SRV_DEFAULT_REGION: &str = "";
 // This is a sha256 output of ``arn:aws:iam::s3.lite:user/admin``,
 // this is kept in present form to be compatible with S3 owner ID
 // requirements -
@@ -19,45 +19,45 @@ pub const globalSrvDefaultRegion: &str = "";
 //    It is 64-character obfuscated version of the account ID.
 // ```
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/example-walkthroughs-managing-access-example4.html
-pub const globalSrvDefaultOwnerID: &str = "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4";
+pub const GLOBAL_SRV_DEFAULT_OWNER_ID: &str = "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4";
 // moved down into the kernel `objnames` (R1/R2: the path helpers there need them).
-pub use crate::domain::kernel::objnames::globalDirSuffix;
-pub use s3lite_types::cmd::setup_type::{globalSrvModeDistErasure, globalSrvModeErasure, globalSrvModeErasureSD, globalSrvModeFS};
-pub(crate) const globalDirSuffixWithSlash: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
+pub use crate::domain::kernel::objnames::GLOBAL_DIR_SUFFIX;
+pub use s3lite_types::cmd::setup_type::{GLOBAL_SRV_MODE_DIST_ERASURE, GLOBAL_SRV_MODE_ERASURE, GLOBAL_SRV_MODE_ERASURE_SD, GLOBAL_SRV_MODE_FS};
+pub(crate) const GLOBAL_DIR_SUFFIX_WITH_SLASH: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
 
 // Add new global values here.
 
 
 // The maximum allowed time difference between the incoming request
 // date and server date during signature verification.
-pub(crate) const globalMaxSkewTime: Duration = Duration::from_secs(15 * 60); // 15 minutes skew allowed.
+pub(crate) const GLOBAL_MAX_SKEW_TIME: Duration = Duration::from_secs(15 * 60); // 15 minutes skew allowed.
 
 
 
 // Refresh interval to update in-memory iam config cache.
-pub const globalRefreshIAMInterval: Duration = Duration::from_secs(10 * 60);
+pub const GLOBAL_REFRESH_IAM_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 
 // Maximum size of default bucket encryption configuration allowed
-pub const maxBucketSSEConfigSize: i64 = 1 * (1 << 20);
+pub const MAX_BUCKET_SSE_CONFIG_SIZE: i64 = 1 * (1 << 20);
 
 // diskFillFraction is the fraction of a disk we allow to be filled.
-pub(crate) const diskFillFraction: f64 = 0.99;
+pub(crate) const DISK_FILL_FRACTION: f64 = 0.99;
 
 // diskReserveFraction is the fraction of a disk where we will fill other server pools first.
 // If all pools reach this, we will use all pools with regular placement.
-pub(crate) const diskReserveFraction: f64 = 0.15;
+pub(crate) const DISK_RESERVE_FRACTION: f64 = 0.15;
 
 // diskAssumeUnknownSize is the size to assume when an unknown size upload is requested.
-pub(crate) const diskAssumeUnknownSize: i64 = 1 << 30;
+pub(crate) const DISK_ASSUME_UNKNOWN_SIZE: i64 = 1 << 30;
 
 // diskMinInodes is the minimum number of inodes we want free on a disk to perform writes.
-pub(crate) const diskMinInodes: i64 = 1000;
+pub(crate) const DISK_MIN_INODES: i64 = 1000;
 
 // tlsClientSessionCacheSize is the cache size for client sessions.
-pub const tlsClientSessionCacheSize: usize = 100;
+pub const TLS_CLIENT_SESSION_CACHE_SIZE: usize = 100;
 
-pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
+pub use s3lite_types::reloc::layout::{DisksLayout, PoolDisksLayout, ServerCtxt};
 
 // NOTE(port): Go package-level `var`s become `LazyLock<PLRwLock<T>>` statics (interior mutability);
 // pointer-typed globals become `Option<Arc<T>>`.
@@ -110,4 +110,4 @@ pub use s3lite_types::reloc::layout::{disksLayout, poolDisksLayout, serverCtxt};
 
 
 
-pub use s3lite_types::reloc::misc::globalSrvDefaultStorageClass;
+pub use s3lite_types::reloc::misc::GLOBAL_SRV_DEFAULT_STORAGE_CLASS;

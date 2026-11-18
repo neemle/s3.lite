@@ -4,20 +4,20 @@ use super::*;
 
 // Overflow errors are ignored.
 // Returns (result, err) like Go.
-pub(crate) fn intArithOp(op: &str, left: i64, right: i64) -> (i64, Option<Error>) {
+pub(crate) fn int_arith_op(op: &str, left: i64, right: i64) -> (i64, Option<Error>) {
     match op {
-        opPlus => return (left.wrapping_add(right), None),
-        opMinus => return (left.wrapping_sub(right), None),
-        opDivide => {
+        OP_PLUS => return (left.wrapping_add(right), None),
+        OP_MINUS => return (left.wrapping_sub(right), None),
+        OP_DIVIDE => {
             if right == 0 {
-                return (0, Some(errArithDivideByZero()));
+                return (0, Some(err_arith_divide_by_zero()));
             }
             return (left.wrapping_div(right), None);
         }
-        opMultiply => return (left.wrapping_mul(right), None),
-        opModulo => {
+        OP_MULTIPLY => return (left.wrapping_mul(right), None),
+        OP_MODULO => {
             if right == 0 {
-                return (0, Some(errArithDivideByZero()));
+                return (0, Some(err_arith_divide_by_zero()));
             }
             return (left.wrapping_rem(right), None);
         }
@@ -28,20 +28,20 @@ pub(crate) fn intArithOp(op: &str, left: i64, right: i64) -> (i64, Option<Error>
 }
 
 // Overflow errors are ignored.
-pub(crate) fn floatArithOp(op: &str, left: f64, right: f64) -> (f64, Option<Error>) {
+pub(crate) fn float_arith_op(op: &str, left: f64, right: f64) -> (f64, Option<Error>) {
     match op {
-        opPlus => return (left + right, None),
-        opMinus => return (left - right, None),
-        opDivide => {
+        OP_PLUS => return (left + right, None),
+        OP_MINUS => return (left - right, None),
+        OP_DIVIDE => {
             if right == 0.0 {
-                return (0.0, Some(errArithDivideByZero()));
+                return (0.0, Some(err_arith_divide_by_zero()));
             }
             return (left / right, None);
         }
-        opMultiply => return (left * right, None),
-        opModulo => {
+        OP_MULTIPLY => return (left * right, None),
+        OP_MODULO => {
             if right == 0.0 {
-                return (0.0, Some(errArithDivideByZero()));
+                return (0.0, Some(err_arith_divide_by_zero()));
             }
             // math.Mod
             return (left % right, None);

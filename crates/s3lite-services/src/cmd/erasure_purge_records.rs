@@ -19,114 +19,116 @@ use sha2::{Digest, Sha256};
 
 /// purgeRecordRetention is how long a confirmed record keeps rejecting a late creation (covers the replication
 /// retry horizon). An unconfirmed record is never reclaimed: its heal has not converged.
-pub(crate) const purgeRecordRetention: Duration = Duration::from_secs(30 * 24 * 3600);
+pub(crate) const PURGE_RECORD_RETENTION: Duration = Duration::from_secs(30 * 24 * 3600);
 
 /// purgedMarkersDir is the name of the record directory under the bucket's system prefix.
-pub(crate) const purgedMarkersDir: &str = ".purged-markers";
+pub(crate) const PURGED_MARKERS_DIR: &str = ".purged-markers";
 
 /// purgeRecord is the body of one record.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct purgeRecord {
+#[serde(rename = "purgeRecord")]
+pub struct PurgeRecord {
     pub object: String,
     #[serde(rename = "versionId")]
-    pub versionID: String,
+    pub version_id: String,
+    #[serde(rename = "purgedAt")]
     /// purgedAt is the unix time (nanoseconds) at which the marker was physically removed.
-    pub purgedAt: i64,
+    pub purged_at: i64,
     /// confirmed is set once every drive of every pool was seen without the version.
     pub confirmed: bool,
 }
 
 /// sweepAction is what the sweeper does with one record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum sweepAction {
+pub enum SweepAction {
     Keep,
     Verify,
     Reclaim,
 }
 
-impl purgeRecord {
-    pub fn new(object: &str, versionID: &str, now: i64) -> purgeRecord {
-        purgeRecord { object: object.to_string(), versionID: versionID.to_string(), purgedAt: now, confirmed: false }
+impl PurgeRecord {
+    pub fn new(object: &str, version_id: &str, now: i64) -> PurgeRecord {
+        PurgeRecord { object: object.to_string(), version_id: version_id.to_string(), purged_at: now, confirmed: false }
     }
 
     pub fn encode(&self) -> Vec<u8> {
         serde_json::to_vec(self).unwrap_or_default()
     }
 
-    pub fn decode(buf: &[u8]) -> Result<purgeRecord> {
+    pub fn decode(buf: &[u8]) -> Result<PurgeRecord> {
         Ok(serde_json::from_slice(buf)?)
     }
 
     /// action decides, from the record and the clock alone, what the sweeper does: an unconfirmed record is verified
     /// again, a confirmed one is reclaimed only after the retention, never earlier.
-    pub fn action(&self, now: i64) -> sweepAction {
+    pub fn action(&self, now: i64) -> SweepAction {
         if !self.confirmed {
-            return sweepAction::Verify;
+            return SweepAction::Verify;
         }
-        if now.saturating_sub(self.purgedAt) > purgeRecordRetention.as_nanos() as i64 {
-            return sweepAction::Reclaim;
+        if now.saturating_sub(self.purged_at) > PURGE_RECORD_RETENTION.as_nanos() as i64 {
+            return SweepAction::Reclaim;
         }
-        sweepAction::Keep
+        SweepAction::Keep
     }
 }
 
 /// purgeRecordPrefix is the system-bucket prefix of the records of one bucket.
-pub fn purgeRecordPrefix(bucket: &str) -> String {
-    format!("{bucketMetaPrefix}/{bucket}/{purgedMarkersDir}/")
+pub fn purge_record_prefix(bucket: &str) -> String {
+    format!("{BUCKET_META_PREFIX}/{bucket}/{PURGED_MARKERS_DIR}/")
 }
 
 /// purgeRecordPath is the system-bucket path of the record of one version (the object name is hashed: it can hold
 /// any character and be long).
-pub fn purgeRecordPath(bucket: &str, object: &str, versionID: &str) -> String {
+pub fn purge_record_path(bucket: &str, object: &str, version_id: &str) -> String {
     let h = hex::encode(Sha256::digest(object.as_bytes()));
-    format!("{}{}/{}", purgeRecordPrefix(bucket), h, versionID)
+    format!("{}{}/{}", purge_record_prefix(bucket), h, version_id)
 }
 
 /// creationBarred reports whether a delete is a replicated creation of a marker with an addressable VersionID, the
 /// only request the barrier can reject. The null version is excluded: its ID is reused by later null markers.
-pub fn creationBarred(opts: &ObjectOptions) -> bool {
-    opts.ReplicationRequest && opts.DeleteMarker && !opts.VersionID.is_empty() && opts.VersionID != nullVersionID
+pub fn creation_barred(opts: &ObjectOptions) -> bool {
+    opts.replication_request && opts.delete_marker && !opts.version_id.is_empty() && opts.version_id != NULL_VERSION_ID
 }
 
 /// recordsPurge reports whether the result of a delete is the physical removal of a delete marker that the barrier
 /// must remember: a purge (see `ObjectOptions::isVersionPurge`) that removed a marker and is not a pending purge
 /// still waiting for its replication.
-pub fn recordsPurge(purge: bool, res: &ObjectInfo) -> bool {
-    let pending = res.VersionPurgeStatus == *replication::VersionPurgePending || res.VersionPurgeStatus == *replication::VersionPurgeFailed;
-    purge && res.DeleteMarker && !pending
+pub fn records_purge(purge: bool, res: &ObjectInfo) -> bool {
+    let pending = res.version_purge_status == *replication::VERSION_PURGE_PENDING || res.version_purge_status == *replication::VERSION_PURGE_FAILED;
+    purge && res.delete_marker && !pending
 }
 
 /// keepsBarrier reports whether a purge is recorded: the bucket is configured for replication, or the purge came in
 /// as a replication request (its sender may create the marker again).
-pub fn keepsBarrier(configured: bool, received: bool) -> bool {
+pub fn keeps_barrier(configured: bool, received: bool) -> bool {
     configured || received
 }
 
-fn unixNanos() -> i64 {
+fn unix_nanos() -> i64 {
     chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     /// deleteObjectWithBarrier is `DeleteObject_locked` plus the purge barrier. The caller holds the object lock.
-    pub(crate) async fn deleteObjectWithBarrier(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        if creationBarred(&opts) {
-            match self.purgeRecordExists(ctx, bucket, object, &opts.VersionID).await {
-                Ok(true) => return Ok(barredCreation(object, &opts)),
+    pub(crate) async fn delete_object_with_barrier(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        if creation_barred(&opts) {
+            match self.purge_record_exists(ctx, bucket, object, &opts.version_id).await {
+                Ok(true) => return Ok(barred_creation(object, &opts)),
                 Ok(false) => {}
                 Err(err) => return Err(err),
             }
         }
-        let (purge, versionID, received) = (opts.isVersionPurge(), opts.VersionID.clone(), opts.ReplicationRequest);
-        let res = self.DeleteObject_locked(ctx, bucket, object, opts).await;
+        let (purge, version_id, received) = (opts.is_version_purge(), opts.version_id.clone(), opts.replication_request);
+        let res = self.delete_object_locked(ctx, bucket, object, opts).await;
         if let Ok(oi) = &res
-            && recordsPurge(purge, oi) {
-                self.writePurgeRecord(ctx, bucket, object, (&versionID, received)).await;
+            && records_purge(purge, oi) {
+                self.write_purge_record(ctx, bucket, object, (&version_id, received)).await;
             }
         res
     }
 
-    async fn purgeRecordExists(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str) -> Result<bool> {
-        match readConfig(ctx, self, &purgeRecordPath(bucket, object, versionID)).await {
+    async fn purge_record_exists(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str) -> Result<bool> {
+        match read_config(ctx, self, &purge_record_path(bucket, object, version_id)).await {
             Ok(_) => Ok(true),
             Err(err) if s3lite_errkit::has(&err, &ConfigError::NotFound) => Ok(false),
             Err(err) => Err(err),
@@ -137,94 +139,94 @@ impl erasureServerPools {
     /// or one that received the purge as a replication request (the target of a one-way bucket replication has no
     /// configuration, yet it is the side a late creation arrives at). The purge is committed already, so a failure is
     /// logged, not returned.
-    async fn writePurgeRecord(&self, ctx: &Ctx, bucket: &str, object: &str, purged: (&str, bool)) {
-        let (versionID, received) = purged;
-        match getReplicationConfig(self.deps.buckets, ctx, bucket).await {
-            Ok(cfg) if keepsBarrier(cfg.is_some(), received) => {}
+    async fn write_purge_record(&self, ctx: &Ctx, bucket: &str, object: &str, purged: (&str, bool)) {
+        let (version_id, received) = purged;
+        match get_replication_config(self.deps.buckets, ctx, bucket).await {
+            Ok(cfg) if keeps_barrier(cfg.is_some(), received) => {}
             Ok(_) => return,
-            Err(err) => return replLogIf(ctx, err, &[]),
+            Err(err) => return repl_log_if(ctx, err, &[]),
         }
-        let rec = purgeRecord::new(object, versionID, unixNanos());
-        if let Err(err) = saveConfig(ctx, self, &purgeRecordPath(bucket, object, versionID), &rec.encode()).await {
-            replLogIf(ctx, err, &[]);
+        let rec = PurgeRecord::new(object, version_id, unix_nanos());
+        if let Err(err) = save_config(ctx, self, &purge_record_path(bucket, object, version_id), &rec.encode()).await {
+            repl_log_if(ctx, err, &[]);
         }
     }
 }
 
 /// barredCreation is the answer to a creation that the barrier rejected: done, with the identity of the marker.
-fn barredCreation(object: &str, opts: &ObjectOptions) -> ObjectInfo {
+fn barred_creation(object: &str, opts: &ObjectOptions) -> ObjectInfo {
     ObjectInfo {
-        Name: decodeDirObject(object),
-        VersionID: opts.VersionID.clone(),
-        DeleteMarker: true,
-        ModTime: opts.MTime,
+        name: decode_dir_object(object),
+        version_id: opts.version_id.clone(),
+        delete_marker: true,
+        mod_time: opts.m_time,
         ..Default::default()
     }
 }
 
 /// sweepPurgedMarkers is one pass of the residue heal over every bucket; the scanner leader runs it once per cycle.
-pub(crate) async fn sweepPurgedMarkers(ctx: &Ctx, z: &erasureServerPools) {
-    let buckets = match z.ListBuckets(ctx, BucketOptions::default()).await {
+pub(crate) async fn sweep_purged_markers(ctx: &Ctx, z: &ErasureServerPools) {
+    let buckets = match z.list_buckets(ctx, BucketOptions::default()).await {
         Ok(b) => b,
-        Err(err) => return replLogIf(ctx, err, &[]),
+        Err(err) => return repl_log_if(ctx, err, &[]),
     };
     for b in buckets.iter() {
         if ctx.is_cancelled() {
             return;
         }
-        sweepBucketRecords(ctx, z, &b.Name).await;
+        sweep_bucket_records(ctx, z, &b.name).await;
     }
 }
 
-async fn sweepBucketRecords(ctx: &Ctx, z: &erasureServerPools, bucket: &str) {
-    let prefix = purgeRecordPrefix(bucket);
+async fn sweep_bucket_records(ctx: &Ctx, z: &ErasureServerPools, bucket: &str) {
+    let prefix = purge_record_prefix(bucket);
     let mut marker = String::new();
     loop {
-        let args = ListObjectsArgs { bucket: ObjectLayer::sys_dirs(z).meta(), prefix: &prefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 };
-        let Ok(page) = ObjectLayer::ListObjects(z, ctx, args).await else {
+        let args = ListObjectsArgs { bucket: ObjectLayer::sys_dirs(z).meta(), prefix: &prefix, marker: &marker, delimiter: "", max_keys: MAX_OBJECT_LIST as i32 };
+        let Ok(page) = ObjectLayer::list_objects(z, ctx, args).await else {
             return;
         };
-        for o in page.Objects.iter() {
-            sweepRecord(ctx, z, bucket, &o.Name).await;
+        for o in page.objects.iter() {
+            sweep_record(ctx, z, bucket, &o.name).await;
         }
-        if !page.IsTruncated {
+        if !page.is_truncated {
             return;
         }
-        marker = page.NextMarker.clone();
+        marker = page.next_marker.clone();
     }
 }
 
-async fn sweepRecord(ctx: &Ctx, z: &erasureServerPools, bucket: &str, path: &str) {
-    let Ok(buf) = readConfig(ctx, z, path).await else { return };
-    let Ok(rec) = purgeRecord::decode(&buf) else { return };
-    match rec.action(unixNanos()) {
-        sweepAction::Keep => {}
-        sweepAction::Reclaim => {
-            let _ = deleteConfig(ctx, z, path).await;
+async fn sweep_record(ctx: &Ctx, z: &ErasureServerPools, bucket: &str, path: &str) {
+    let Ok(buf) = read_config(ctx, z, path).await else { return };
+    let Ok(rec) = PurgeRecord::decode(&buf) else { return };
+    match rec.action(unix_nanos()) {
+        SweepAction::Keep => {}
+        SweepAction::Reclaim => {
+            let _ = delete_config(ctx, z, path).await;
         }
-        sweepAction::Verify => verifyPurged(ctx, z, bucket, path, rec).await,
+        SweepAction::Verify => verify_purged(ctx, z, bucket, path, rec).await,
     }
 }
 
 /// verifyPurged looks, under the object lock, for copies of the purged marker on any drive of any pool. Where there
 /// are some, the heal is queued again; when there are none the record is marked confirmed.
-async fn verifyPurged(ctx: &Ctx, z: &erasureServerPools, bucket: &str, path: &str, mut rec: purgeRecord) {
-    let lk = z.NewObjectNSLock(bucket, &rec.object);
-    let Ok(lkctx) = lk.GetLock(ctx, &z.deps.operation_timeout).await else { return };
+async fn verify_purged(ctx: &Ctx, z: &ErasureServerPools, bucket: &str, path: &str, mut rec: PurgeRecord) {
+    let lk = z.new_object_ns_lock(bucket, &rec.object);
+    let Ok(lkctx) = lk.get_lock(ctx, &z.deps.operation_timeout).await else { return };
     let mut gone = true;
-    for pool in z.serverPools.iter() {
-        let set = pool.getHashedSet(&rec.object);
-        let (absent, _) = set.confirmVersionAbsent(&lkctx.Context(), bucket, &rec.object, &rec.versionID).await;
+    for pool in z.server_pools.iter() {
+        let set = pool.get_hashed_set(&rec.object);
+        let (absent, _) = set.confirm_version_absent(&lkctx.context(), bucket, &rec.object, &rec.version_id).await;
         if !absent {
-            set.addPartial(bucket, &rec.object, &rec.versionID);
+            set.add_partial(bucket, &rec.object, &rec.version_id);
             gone = false;
         }
     }
     if gone {
         rec.confirmed = true;
-        if let Err(err) = saveConfig(ctx, z, path, &rec.encode()).await {
-            replLogIf(ctx, err, &[]);
+        if let Err(err) = save_config(ctx, z, path, &rec.encode()).await {
+            repl_log_if(ctx, err, &[]);
         }
     }
-    lk.Unlock(lkctx);
+    lk.unlock_exclusive(lkctx);
 }

@@ -8,16 +8,16 @@ use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 
-pub struct warmBackendRemote {
-    pub warmBackendS3: warmBackendS3,
+pub struct WarmBackendRemote {
+    pub warm_backend_s3: WarmBackendS3,
 }
 
 // var _ WarmBackend = (*warmBackendRemote)(nil)
 
-pub const maxMultipartPutObjectSize: i64 = 1024 * 1024 * 1024 * 1024 * 5;
-pub const maxPartsCount: i64 = 10000;
-pub const maxPartSize: i64 = 1024 * 1024 * 1024 * 5;
-pub const minPartSize: i64 = 1024 * 1024 * 128; // chosen by us to be optimal for HDDs
+pub const MAX_MULTIPART_PUT_OBJECT_SIZE: i64 = 1024 * 1024 * 1024 * 1024 * 5;
+pub const MAX_PARTS_COUNT: i64 = 10000;
+pub const MAX_PART_SIZE: i64 = 1024 * 1024 * 1024 * 5;
+pub const MIN_PART_SIZE: i64 = 1024 * 1024 * 128; // chosen by us to be optimal for HDDs
 
 /// optimalPartInfo - calculate the optimal part info for a given
 /// object size.
@@ -27,113 +27,113 @@ pub const minPartSize: i64 = 1024 * 1024 * 128; // chosen by us to be optimal fo
 ///
 ///    maxPartsCount - 10000
 ///    maxMultipartPutObjectSize - 5TiB
-pub(crate) fn optimalPartSize(objectSize: i64) -> Result<i64> {
-    let mut objectSize = objectSize;
+pub(crate) fn optimal_part_size(object_size: i64) -> Result<i64> {
+    let mut object_size = object_size;
     // object size is '-1' set it to 5TiB.
-    if objectSize == -1 {
-        objectSize = maxMultipartPutObjectSize;
+    if object_size == -1 {
+        object_size = MAX_MULTIPART_PUT_OBJECT_SIZE;
     }
 
     // object size is larger than supported maximum.
-    if objectSize > maxMultipartPutObjectSize {
+    if object_size > MAX_MULTIPART_PUT_OBJECT_SIZE {
         return Err(anyhow::anyhow!("entity too large"));
     }
 
-    let configuredPartSize = minPartSize;
+    let configured_part_size = MIN_PART_SIZE;
     // Use floats for part size for all calculations to avoid
     // overflows during float64 to int64 conversions.
-    let mut partSizeFlt = (objectSize / maxPartsCount) as f64;
-    partSizeFlt = (partSizeFlt / (configuredPartSize as f64)).ceil() * (configuredPartSize as f64);
+    let mut part_size_flt = (object_size / MAX_PARTS_COUNT) as f64;
+    part_size_flt = (part_size_flt / (configured_part_size as f64)).ceil() * (configured_part_size as f64);
 
     // Part size.
-    let partSize = partSizeFlt as i64;
-    if partSize == 0 {
-        return Ok(minPartSize);
+    let part_size = part_size_flt as i64;
+    if part_size == 0 {
+        return Ok(MIN_PART_SIZE);
     }
-    Ok(partSize)
+    Ok(part_size)
 }
 
-impl warmBackendRemote {
+impl WarmBackendRemote {
     // embedded warmBackendS3 delegation
-    pub(crate) fn ToObjectError(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
-        self.warmBackendS3.ToObjectError(err, params)
+    pub(crate) fn to_object_error(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
+        self.warm_backend_s3.to_object_error(err, params)
     }
 
-    pub(crate) fn getDest(&self, object: &str) -> String {
-        self.warmBackendS3.getDest(object)
+    pub(crate) fn get_dest(&self, object: &str) -> String {
+        self.warm_backend_s3.get_dest(object)
     }
 }
 
 #[async_trait]
-impl WarmBackend for warmBackendRemote {
-    async fn PutWithMeta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
+impl WarmBackend for WarmBackendRemote {
+    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<RemoteVersionID> {
         let m = self;
-        let partSize = optimalPartSize(length)?;
-        let res = m.warmBackendS3.client.PutObject(&GlobalContext, &m.warmBackendS3.Bucket, &m.getDest(object), r, length, s3c::PutObjectOptions {
-            StorageClass: m.warmBackendS3.StorageClass.clone(),
-            PartSize: partSize as u64,
-            DisableContentSha256: true,
-            UserMetadata: meta,
+        let part_size = optimal_part_size(length)?;
+        let res = m.warm_backend_s3.client.put_object(&GLOBAL_CONTEXT, &m.warm_backend_s3.bucket, &m.get_dest(object), r, length, s3c::PutObjectOptions {
+            storage_class: m.warm_backend_s3.storage_class.clone(),
+            part_size: part_size as u64,
+            disable_content_sha256: true,
+            user_metadata: meta,
             ..Default::default()
         }).await;
         match res {
-            Ok(res) => Ok(remoteVersionID(res.VersionID)),
-            Err(err) => Err(m.ToObjectError(Some(err), &[object]).unwrap()),
+            Ok(res) => Ok(RemoteVersionID(res.version_id)),
+            Err(err) => Err(m.to_object_error(Some(err), &[object]).unwrap()),
         }
     }
 
-    async fn Put(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<remoteVersionID> {
-        self.PutWithMeta(object, r, length, HashMap::new()).await
+    async fn put(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
+        self.put_with_meta(object, r, length, HashMap::new()).await
     }
 
     // promoted from embedded warmBackendS3
-    async fn Get(&self, object: &str, rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
-        self.warmBackendS3.Get(object, rv, opts).await
+    async fn get_value(&self, object: &str, rv: RemoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        self.warm_backend_s3.get_value(object, rv, opts).await
     }
 
-    async fn Remove(&self, object: &str, rv: remoteVersionID) -> Result<()> {
-        self.warmBackendS3.Remove(object, rv).await
+    async fn remove_entries(&self, object: &str, rv: RemoteVersionID) -> Result<()> {
+        self.warm_backend_s3.remove_entries(object, rv).await
     }
 
-    async fn InUse(&self) -> Result<bool> {
-        self.warmBackendS3.InUse().await
+    async fn in_use(&self) -> Result<bool> {
+        self.warm_backend_s3.in_use().await
     }
 }
 
-pub(crate) fn newWarmBackendSrv(repl: &ReplState, conf: admin_types::TierSrv, tier: &str) -> Result<warmBackendRemote> {
+pub(crate) fn new_warm_backend_srv(repl: &ReplState, conf: admin_types::TierSrv, tier: &str) -> Result<WarmBackendRemote> {
     // Validation of credentials
-    if conf.AccessKey.is_empty() || conf.SecretKey.is_empty() {
+    if conf.access_key.is_empty() || conf.secret_key.is_empty() {
         return Err(anyhow::anyhow!("both access and secret keys are required"));
     }
 
-    if conf.Bucket.is_empty() {
+    if conf.bucket.is_empty() {
         return Err(anyhow::anyhow!("no bucket name was provided"));
     }
 
-    let u = url::Url::parse(&conf.Endpoint)?;
+    let u = url::Url::parse(&conf.endpoint)?;
 
-    let creds = credentials::NewStaticV4(&conf.AccessKey, &conf.SecretKey, "");
+    let creds = credentials::new_static_v4(&conf.access_key, &conf.secret_key, "");
     let opts = s3c::Options {
-        Creds: creds,
-        Secure: u.scheme() == "https",
-        Transport: repl.remote_target_transport.clone(),
-        TrailingHeaders: true,
-        MaxRetries: s3c::NoRetries,
+        creds: creds,
+        secure: u.scheme() == "https",
+        transport: repl.remote_target_transport.clone(),
+        trailing_headers: true,
+        max_retries: s3c::NO_RETRIES,
         ..Default::default()
     };
     let host = u.host_str().unwrap_or("");
     let host = u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"));
-    let client = s3c::New(&host, opts)?;
-    client.SetAppInfo(&format!("minio-tier-{tier}"), ReleaseTag);
+    let client = s3c::new(&host, opts)?;
+    client.set_app_info(&format!("minio-tier-{tier}"), RELEASE_TAG);
 
-    let core = s3c::Core { Client: client.clone() };
-    Ok(warmBackendRemote {
-        warmBackendS3: warmBackendS3 {
+    let core = s3c::Core { client: client.clone() };
+    Ok(WarmBackendRemote {
+        warm_backend_s3: WarmBackendS3 {
             client,
             core,
-            Bucket: conf.Bucket.clone(),
-            Prefix: conf.Prefix.trim_end_matches(slashSeparator).to_string(),
-            StorageClass: String::new(),
+            bucket: conf.bucket.clone(),
+            prefix: conf.prefix.trim_end_matches(SLASH_PATH_SEPARATOR).to_string(),
+            storage_class: String::new(),
         },
     })
 }

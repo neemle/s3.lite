@@ -18,14 +18,14 @@ use std::sync::LazyLock;
 // "pkg/env"
 // xnet "pkg/net"
 
-pub(crate) const envMinisignPubKey: &str = "S3LITE_UPDATE_MINISIGN_PUBKEY";
-pub(crate) const updateTimeout: Duration = Duration::from_secs(10);
+pub(crate) const ENV_MINISIGN_PUB_KEY: &str = "S3LITE_UPDATE_MINISIGN_PUBKEY";
+pub(crate) const UPDATE_TIMEOUT: Duration = Duration::from_secs(10);
 
 // Newer official download info URLs appear earlier below.
-pub(crate) static srvReleaseInfoURL: LazyLock<String> = LazyLock::new(|| SrvReleaseURL.to_string() + "s3.lite.sha256sum");
+pub(crate) static SRV_RELEASE_INFO_URL: LazyLock<String> = LazyLock::new(|| SRV_RELEASE_URL.to_string() + "s3.lite.sha256sum");
 
 // Go reference-time layout -> chrono format string (only the elements used here)
-pub(super) fn goLayoutToChrono(layout: &str) -> String {
+pub(super) fn go_layout_to_chrono(layout: &str) -> String {
     layout
         .replace("2006", "%Y")
         .replace("01", "%m")
@@ -36,31 +36,31 @@ pub(super) fn goLayoutToChrono(layout: &str) -> String {
 }
 
 // releaseTagToReleaseTime - reverse of `releaseTimeToReleaseTag()`
-pub(crate) fn releaseTagToReleaseTime(releaseTag: &str) -> Result<Timestamp> {
-    let fields: Vec<&str> = releaseTag.split(".").collect();
+pub(crate) fn release_tag_to_release_time(release_tag: &str) -> Result<Timestamp> {
+    let fields: Vec<&str> = release_tag.split(".").collect();
     if fields.len() < 2 || fields.len() > 4 {
-        return Err(anyhow!("{} is not a valid release tag", releaseTag));
+        return Err(anyhow!("{} is not a valid release tag", release_tag));
     }
     if fields[0] != "RELEASE" {
-        return Err(anyhow!("{} is not a valid release tag", releaseTag));
+        return Err(anyhow!("{} is not a valid release tag", release_tag));
     }
     // time.Parse(SrvReleaseTagTimeLayout, fields[1])
-    Ok(Timestamp(NaiveDateTime::parse_from_str(fields[1], &goLayoutToChrono(SrvReleaseTagTimeLayout))?.and_utc()))
+    Ok(Timestamp(NaiveDateTime::parse_from_str(fields[1], &go_layout_to_chrono(SRV_RELEASE_TAG_TIME_LAYOUT))?.and_utc()))
 }
 
 // getModTime - get the file modification time of `path`
-pub fn getModTime(path: &str) -> Result<Timestamp> {
+pub fn get_mod_time(path: &str) -> Result<Timestamp> {
     // Convert to absolute path
-    let absPath = match std::path::absolute(path) {
+    let abs_path = match std::path::absolute(path) {
         Ok(p) => p.to_string_lossy().to_string(),
         Err(err) => return Err(anyhow!("Unable to get absolute path of {}. {}", path, err)),
     };
 
     // Version is s3.lite non-standard, we will use s3.lite binary's
     // ModTime as release time.
-    let fi = match Stat(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), &absPath) {
+    let fi = match fetch_stat(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), &abs_path) {
         Ok(fi) => fi,
-        Err(err) => return Err(anyhow!("Unable to get ModTime of {}. {}", absPath, err)),
+        Err(err) => return Err(anyhow!("Unable to get ModTime of {}. {}", abs_path, err)),
     };
 
     // Return the ModTime
@@ -70,14 +70,14 @@ pub fn getModTime(path: &str) -> Result<Timestamp> {
 // GetCurrentReleaseTime - returns this process's release time.  If it
 // is official s3.lite version, parsed version is returned else s3.lite
 // binary's mod time is returned.
-pub fn GetCurrentReleaseTime() -> Result<Timestamp> {
-    if let Ok(releaseTime) = srvVersionToReleaseTime(Version) {
-        return Ok(releaseTime);
+pub fn get_current_release_time() -> Result<Timestamp> {
+    if let Ok(release_time) = srv_version_to_release_time(VERSION) {
+        return Ok(release_time);
     }
 
     // Looks like version is s3.lite non-standard, we use s3.lite
     // binary's ModTime as release time:
-    getModTime(&std::env::args().next().unwrap_or_default())
+    get_mod_time(&std::env::args().next().unwrap_or_default())
 }
 
 

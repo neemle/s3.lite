@@ -13,11 +13,11 @@ use super::*;
 // sn! turns a method value `sts.Name` into the native handler of an STS route (`async fn Name(&self, c: AdminCall, claims:
 // &mut stsClaims) -> AdminResult`): the claims the handler fills go to the audit entry, without the keys in `$filter`.
 macro_rules! sn {
-    ($app:expr_2021, $api:expr_2021, $name:ident, $label:expr_2021, $filter:expr_2021) => {{
+    ($app:expr_2021, $api:expr_2021, $name:ident, $name_label:literal, $label:expr_2021, $filter:expr_2021) => {{
         let api = $api;
-        rest_kit::sts_native($app, concat!("stsAPIHandlers.", stringify!($name)), $label, $filter, move |c| {
+        rest_kit::sts_native($app, concat!("stsAPIHandlers.", $name_label), $label, $filter, move |c| {
             Box::pin(async move {
-                let mut claims = stsClaims::default();
+                let mut claims = StsClaims::default();
                 let result = api.$name(c, &mut claims).await;
                 (result, claims.0)
             })
@@ -44,139 +44,139 @@ macro_rules! sn {
 // "pkg/wildcard"
 
 // STS API version.
-pub(crate) const stsAPIVersion: &str = "2011-06-15";
-pub const stsVersion: &str = "Version";
-pub(crate) const stsAction: &str = "Action";
-pub(crate) const stsPolicy: &str = "Policy";
-pub(crate) const stsToken: &str = "Token";
-pub(crate) const stsRoleArn: &str = "RoleArn";
-pub(crate) const stsWebIdentityToken: &str = "WebIdentityToken";
-pub(crate) const stsWebIdentityAccessToken: &str = "WebIdentityAccessToken"; // only valid if UserInfo is enabled.
-pub(crate) const stsDurationSeconds: &str = "DurationSeconds";
-pub(crate) const stsLDAPUsername: &str = "LDAPUsername";
-pub(crate) const stsLDAPPassword: &str = "LDAPPassword";
-pub(crate) const stsRevokeTokenType: &str = "TokenRevokeType";
+pub(crate) const STS_API_VERSION: &str = "2011-06-15";
+pub const STS_VERSION: &str = "Version";
+pub(crate) const STS_ACTION: &str = "Action";
+pub(crate) const STS_POLICY: &str = "Policy";
+pub(crate) const STS_TOKEN: &str = "Token";
+pub(crate) const STS_ROLE_ARN: &str = "RoleArn";
+pub(crate) const STS_WEB_IDENTITY_TOKEN: &str = "WebIdentityToken";
+pub(crate) const STS_WEB_IDENTITY_ACCESS_TOKEN: &str = "WebIdentityAccessToken"; // only valid if UserInfo is enabled.
+pub(crate) const STS_DURATION_SECONDS: &str = "DurationSeconds";
+pub(crate) const STS_LDAP_USERNAME: &str = "LDAPUsername";
+pub(crate) const STS_LDAP_PASSWORD: &str = "LDAPPassword";
+pub(crate) const STS_REVOKE_TOKEN_TYPE: &str = "TokenRevokeType";
 
 // STS API action constants
-pub(crate) const clientGrants: &str = "AssumeRoleWithClientGrants";
-pub(crate) const webIdentity: &str = "AssumeRoleWithWebIdentity";
-pub(crate) const ldapIdentity: &str = "AssumeRoleWithLDAPIdentity";
-pub(crate) const clientCertificate: &str = "AssumeRoleWithCertificate";
-pub(crate) const customTokenIdentity: &str = "AssumeRoleWithCustomToken";
-pub(crate) const assumeRole: &str = "AssumeRole";
+pub(crate) const CLIENT_GRANTS: &str = "AssumeRoleWithClientGrants";
+pub(crate) const WEB_IDENTITY: &str = "AssumeRoleWithWebIdentity";
+pub(crate) const LDAP_IDENTITY: &str = "AssumeRoleWithLDAPIdentity";
+pub(crate) const CLIENT_CERTIFICATE: &str = "AssumeRoleWithCertificate";
+pub(crate) const CUSTOM_TOKEN_IDENTITY: &str = "AssumeRoleWithCustomToken";
+pub(crate) const ASSUME_ROLE: &str = "AssumeRole";
 
 
 // JWT claim keys
-pub use s3lite_types::reloc::iam::expClaim;
-pub const audClaim: &str = "aud";
-pub(crate) const issClaim: &str = "iss";
+pub use s3lite_types::reloc::iam::EXP_CLAIM;
+pub const AUD_CLAIM: &str = "aud";
+pub(crate) const ISS_CLAIM: &str = "iss";
 
 
 // LDAP claim keys
 // LDAP claim keys (moved down into s3lite-types)
-pub use s3lite_types::reloc::iam::{ldapActualUser, ldapAttribPrefix, ldapUser, ldapUserN};
+pub use s3lite_types::reloc::iam::{LDAP_ACTUAL_USER, LDAP_ATTRIB_PREFIX, LDAP_USER, LDAP_USER_N};
 
 
 
 // maximum supported STS session policy size
-pub(crate) const maxSTSSessionPolicySize: usize = 2048;
+pub(crate) const MAX_STS_SESSION_POLICY_SIZE: usize = 2048;
 
-pub(crate) const stsLDAPLoginBurst: i32 = 10;
-pub(crate) const stsLDAPLoginEntryTTL: Duration = Duration::from_secs(15 * 60);
-pub(crate) const stsLDAPLoginRetryAfterSec: i32 = (60 / stsLDAPLoginBurst) as i32; // int((time.Minute / stsLDAPLoginBurst) / time.Second)
+pub(crate) const STS_LDAP_LOGIN_BURST: i32 = 10;
+pub(crate) const STS_LDAP_LOGIN_ENTRY_TTL: Duration = Duration::from_secs(15 * 60);
+pub(crate) const STS_LDAP_LOGIN_RETRY_AFTER_SEC: i32 = (60 / STS_LDAP_LOGIN_BURST) as i32; // int((time.Minute / stsLDAPLoginBurst) / time.Second)
 
 // zero time.Time{}
-pub(super) fn time_Zero() -> Timestamp {
+pub(super) fn time_zero() -> Timestamp {
     use chrono::TimeZone;
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct stsClaims(pub HashMap<String, serde_json::Value>); // map[string]any
+pub struct StsClaims(pub HashMap<String, serde_json::Value>); // map[string]any
 
-impl std::ops::Deref for stsClaims {
+impl std::ops::Deref for StsClaims {
     type Target = HashMap<String, serde_json::Value>;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-impl std::ops::DerefMut for stsClaims {
+impl std::ops::DerefMut for StsClaims {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
     }
 }
 
-impl stsClaims {
+impl StsClaims {
     // helper: auth.GetNewCredentialsWithMetadata takes a serde_json::Map
     pub(crate) fn to_map(&self) -> serde_json::Map<String, serde_json::Value> {
         self.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
     }
 
-    pub(crate) fn populateSessionPolicy(&mut self, form: &url::Values) -> Result<()> {
+    pub(crate) fn populate_session_policy(&mut self, form: &url::Values) -> Result<()> {
         if form.len() == 0 {
             return Ok(());
         }
 
-        let sessionPolicyStr = form.Get(stsPolicy);
-        if sessionPolicyStr.len() == 0 {
+        let session_policy_str = form.get_value(STS_POLICY);
+        if session_policy_str.len() == 0 {
             return Ok(());
         }
 
-        let sessionPolicy = parseSessionPolicyStrictBytes(sessionPolicyStr.as_bytes())?;
+        let session_policy = parse_session_policy_strict_bytes(session_policy_str.as_bytes())?;
 
         // Version in policy must not be empty
-        if sessionPolicy.Version == "" {
+        if session_policy.version == "" {
             return Err(anyhow!("Version cannot be empty expecting '2012-10-17'"));
         }
 
-        let policyBuf = serde_json::to_vec(&sessionPolicy)?;
+        let policy_buf = serde_json::to_vec(&session_policy)?;
 
         // https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRoleWithWebIdentity.html
         // https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
         // The plain text that you use for both inline and managed session
         // policies shouldn't exceed maxSTSSessionPolicySize characters.
-        if policyBuf.len() > maxSTSSessionPolicySize {
+        if policy_buf.len() > MAX_STS_SESSION_POLICY_SIZE {
             return Err(anyhow::Error::new(IamError::SessionPolicyTooLarge));
         }
 
         use base64::Engine;
         self.0.insert(
-            policy::SessionPolicyName.to_string(),
-            serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&policyBuf)),
+            policy::SESSION_POLICY_NAME.to_string(),
+            serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&policy_buf)),
         );
         Ok(())
     }
 
     /// Records the kind of token revocation the request asks for, if it asks for one.
-    pub(crate) fn populateRevokeType(&mut self, form: &url::Values) {
-        let tokenRevokeType = form.Get(stsRevokeTokenType);
-        if tokenRevokeType != "" {
-            self.insert(tokenRevokeTypeClaim.to_string(), serde_json::json!(tokenRevokeType));
+    pub(crate) fn populate_revoke_type(&mut self, form: &url::Values) {
+        let token_revoke_type = form.get_value(STS_REVOKE_TOKEN_TYPE);
+        if token_revoke_type != "" {
+            self.insert(TOKEN_REVOKE_TYPE_CLAIM.to_string(), serde_json::json!(token_revoke_type));
         }
     }
 }
 
 // stsAPIHandlers implements and provides http handlers for AWS STS API.
 #[derive(Clone, Copy)]
-pub struct stsAPIHandlers {
+pub struct StsAPIHandlers {
     /// The process state the handlers read (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
     /// The per-source limiter of the LDAP login attempts of this handler set (Go: `globalSTSLDAPLoginRateLimiter`).
-    pub ldapLoginLimiter: &'static stsLDAPLoginRateLimiter,
+    pub ldap_login_limiter: &'static StsLDAPLoginRateLimiter,
 }
 
-impl stsAPIHandlers {
+impl StsAPIHandlers {
     /// The handlers of one router: they own a fresh LDAP login limiter (it lives as long as the router, which is the
     /// process).
-    pub fn new(app: &'static AppState) -> stsAPIHandlers {
-        let limiter = newSTSLDAPLoginRateLimiter(Duration::from_secs(60) / (stsLDAPLoginBurst as u32), stsLDAPLoginBurst, stsLDAPLoginEntryTTL);
-        stsAPIHandlers { app, ldapLoginLimiter: Box::leak(Box::new(limiter)) }
+    pub fn new(app: &'static AppState) -> StsAPIHandlers {
+        let limiter = new_stsldap_login_rate_limiter(Duration::from_secs(60) / (STS_LDAP_LOGIN_BURST as u32), STS_LDAP_LOGIN_BURST, STS_LDAP_LOGIN_ENTRY_TTL);
+        StsAPIHandlers { app, ldap_login_limiter: Box::leak(Box::new(limiter)) }
     }
 
     /// What authentication and authorization read: the IAM and configuration state of this handler set.
@@ -186,54 +186,54 @@ impl stsAPIHandlers {
 }
 
 /// A form post without query parameters (the AssumeRole family that reads its parameters from the body).
-fn formPostWithoutQuery(req: &RouteReq) -> bool {
+fn form_post_without_query(req: &RouteReq) -> bool {
     let header = |name: ::http::header::HeaderName| req.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
-    wildcard::MatchSimple("application/x-www-form-urlencoded*", &header(::http::header::CONTENT_TYPE)) && req.uri.query().is_none_or(str::is_empty)
+    wildcard::match_simple("application/x-www-form-urlencoded*", &header(::http::header::CONTENT_TYPE)) && req.uri.query().is_none_or(str::is_empty)
 }
 
 /// A request signed with SigV4.
-fn signedV4(req: &RouteReq) -> bool {
+fn signed_v4(req: &RouteReq) -> bool {
     let auth = req.headers.get(::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).unwrap_or_default();
-    wildcard::MatchSimple(&format!("{}*", signV4Algorithm), auth)
+    wildcard::match_simple(&format!("{}*", SIGN_V4_ALGORITHM), auth)
 }
 
 /// The STS routes (AWS STS compatible APIs, `POST /`) and the claim that tells the server which requests are theirs: the
 /// path space is shared with S3, so the surface claims by the same rules the routes match by.
-pub fn stsRoutes(app: &'static AppState) -> (axum::Router, rest_kit::routes::Claim) {
+pub fn sts_routes(app: &'static AppState) -> (axum::Router, rest_kit::routes::Claim) {
     // Initialize STS.
-    let sts = stsAPIHandlers::new(app);
-    let mut stsRouter = RouteTable::new("");
+    let sts = StsAPIHandlers::new(app);
+    let mut sts_router = RouteTable::new("");
     let post = [Method::POST];
 
     // Assume roles with no JWT, handles AssumeRole.
-    stsRouter.route(&post, "/").matcher(|r| formPostWithoutQuery(r) && signedV4(r)).native(sn!(app, sts, AssumeRole, "AssumeRole", &[]));
+    sts_router.route(&post, "/").matcher(|r| form_post_without_query(r) && signed_v4(r)).native(sn!(app, sts, assume_role, "AssumeRole", "AssumeRole", &[]));
     // Assume roles with JWT handler, handles both ClientGrants and WebIdentity (and LDAP, which is a form post too).
-    stsRouter.route(&post, "/").matcher(formPostWithoutQuery).native(sn!(app, sts, AssumeRoleWithSSO, "AssumeRoleSSOCommon", &[stsLDAPPassword]));
-    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithClientGrants, "AssumeRoleSSOCommon", &[stsLDAPPassword]))
-        .queries(&[stsAction, clientGrants, stsVersion, stsAPIVersion, stsToken, "{Token:.*}"]);
-    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithWebIdentity, "AssumeRoleSSOCommon", &[stsLDAPPassword]))
-        .queries(&[stsAction, webIdentity, stsVersion, stsAPIVersion, stsWebIdentityToken, "{Token:.*}"]);
-    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithLDAPIdentity, "AssumeRoleWithLDAPIdentity", &[stsLDAPPassword]))
-        .queries(&[stsAction, ldapIdentity, stsVersion, stsAPIVersion, stsLDAPUsername, "{LDAPUsername:.*}", stsLDAPPassword, "{LDAPPassword:.*}"]);
-    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithCertificate, "AssumeRoleWithCertificate", &[]))
-        .queries(&[stsAction, clientCertificate, stsVersion, stsAPIVersion]);
-    stsRouter.route(&post, "/").native(sn!(app, sts, AssumeRoleWithCustomToken, "AssumeRoleWithCustomToken", &[stsToken]))
-        .queries(&[stsAction, customTokenIdentity, stsVersion, stsAPIVersion]);
+    sts_router.route(&post, "/").matcher(form_post_without_query).native(sn!(app, sts, assume_role_with_sso, "AssumeRoleWithSSO", "AssumeRoleSSOCommon", &[STS_LDAP_PASSWORD]));
+    sts_router.route(&post, "/").native(sn!(app, sts, assume_role_with_client_grants, "AssumeRoleWithClientGrants", "AssumeRoleSSOCommon", &[STS_LDAP_PASSWORD]))
+        .queries(&[STS_ACTION, CLIENT_GRANTS, STS_VERSION, STS_API_VERSION, STS_TOKEN, "{Token:.*}"]);
+    sts_router.route(&post, "/").native(sn!(app, sts, assume_role_with_web_identity, "AssumeRoleWithWebIdentity", "AssumeRoleSSOCommon", &[STS_LDAP_PASSWORD]))
+        .queries(&[STS_ACTION, WEB_IDENTITY, STS_VERSION, STS_API_VERSION, STS_WEB_IDENTITY_TOKEN, "{Token:.*}"]);
+    sts_router.route(&post, "/").native(sn!(app, sts, assume_role_with_ldap_identity, "AssumeRoleWithLDAPIdentity", "AssumeRoleWithLDAPIdentity", &[STS_LDAP_PASSWORD]))
+        .queries(&[STS_ACTION, LDAP_IDENTITY, STS_VERSION, STS_API_VERSION, STS_LDAP_USERNAME, "{LDAPUsername:.*}", STS_LDAP_PASSWORD, "{LDAPPassword:.*}"]);
+    sts_router.route(&post, "/").native(sn!(app, sts, assume_role_with_certificate, "AssumeRoleWithCertificate", "AssumeRoleWithCertificate", &[]))
+        .queries(&[STS_ACTION, CLIENT_CERTIFICATE, STS_VERSION, STS_API_VERSION]);
+    sts_router.route(&post, "/").native(sn!(app, sts, assume_role_with_custom_token, "AssumeRoleWithCustomToken", "AssumeRoleWithCustomToken", &[STS_TOKEN]))
+        .queries(&[STS_ACTION, CUSTOM_TOKEN_IDENTITY, STS_VERSION, STS_API_VERSION]);
 
-    stsRouter.traced(rest_kit::TraceCfg { app, internode: false });
-    let claim = stsRouter.claim();
-    (stsRouter.into_router(), claim)
+    sts_router.traced(rest_kit::TraceCfg { app, internode: false });
+    let claim = sts_router.claim();
+    (sts_router.into_router(), claim)
 }
 
-pub fn apiToSTSError(authErr: APIErrorCode) -> STSErrorCode {
-    if authErr == ErrSignatureDoesNotMatch || authErr == ErrInvalidAccessKeyID || authErr == ErrAccessKeyDisabled {
-        return ErrSTSAccessDenied;
-    } else if authErr == ErrServerNotInitialized {
-        return ErrSTSNotInitialized;
-    } else if authErr == ErrInternalError {
-        return ErrSTSInternalError;
+pub fn api_to_sts_error(auth_err: APIErrorCode) -> STSErrorCode {
+    if auth_err == ERR_SIGNATURE_DOES_NOT_MATCH || auth_err == ERR_INVALID_ACCESS_KEY_ID || auth_err == ERR_ACCESS_KEY_DISABLED {
+        return ERR_STS_ACCESS_DENIED;
+    } else if auth_err == ERR_SERVER_NOT_INITIALIZED {
+        return ERR_STS_NOT_INITIALIZED;
+    } else if auth_err == ERR_INTERNAL_ERROR {
+        return ERR_STS_INTERNAL_ERROR;
     }
-    ErrSTSAccessDenied
+    ERR_STS_ACCESS_DENIED
 }
 
 // stsLDAPLoginRateLimiter throttles LDAP STS logins per source IP. It does not
@@ -246,44 +246,44 @@ pub fn apiToSTSError(authErr: APIErrorCode) -> STSErrorCode {
 // whether a username exists. It does not stop attackers who spread across many
 // sources (botnets, IPv6 address rotation) or the residual bind-timing side
 // channel; those are accepted limitations of an in-memory, per-source control.
-pub struct stsLDAPLoginRateLimiter {
-    pub(crate) source: Arc<stsLDAPLoginKeyLimiterSet>,
+pub struct StsLDAPLoginRateLimiter {
+    pub(crate) source: Arc<StsLDAPLoginKeyLimiterSet>,
 }
 
-pub struct stsLDAPLoginReservation {
-    pub(crate) source: Option<stsLDAPLoginKeyReservation>,
+pub struct StsLDAPLoginReservation {
+    pub(crate) source: Option<StsLDAPLoginKeyReservation>,
 }
 
 // fields guarded by stsLDAPLoginKeyLimiterSet.mu
-pub(crate) struct stsLDAPLoginKeyLimiterSetInner {
-    pub lastCleanup: Timestamp,
-    pub entries: HashMap<String, stsLDAPLoginKeyLimiter>, // map[string]*stsLDAPLoginKeyLimiter
+pub(crate) struct StsLDAPLoginKeyLimiterSetInner {
+    pub last_cleanup: Timestamp,
+    pub entries: HashMap<String, StsLDAPLoginKeyLimiter>, // map[string]*stsLDAPLoginKeyLimiter
 }
 
-pub(crate) struct stsLDAPLoginKeyLimiterSet {
-    pub mu: parking_lot::Mutex<stsLDAPLoginKeyLimiterSetInner>,
-    pub refillEvery: Duration,
+pub(crate) struct StsLDAPLoginKeyLimiterSet {
+    pub mu: parking_lot::Mutex<StsLDAPLoginKeyLimiterSetInner>,
+    pub refill_every: Duration,
     pub burst: i32,
     pub ttl: Duration,
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct stsLDAPLoginKeyLimiter {
+pub(crate) struct StsLDAPLoginKeyLimiter {
     pub tokens: f64,
-    pub lastRefill: Timestamp,
-    pub lastSeen: Timestamp,
-    pub inFlight: i32,
+    pub last_refill: Timestamp,
+    pub last_seen: Timestamp,
+    pub in_flight: i32,
 }
 
-pub(crate) struct stsLDAPLoginKeyReservation {
-    pub set: Arc<stsLDAPLoginKeyLimiterSet>,
+pub(crate) struct StsLDAPLoginKeyReservation {
+    pub set: Arc<StsLDAPLoginKeyLimiterSet>,
     pub entry: String, // key of the *stsLDAPLoginKeyLimiter in set.entries
     pub finalized: bool,
 }
 
-pub fn newSTSLDAPLoginRateLimiter(refillEvery: Duration, burst: i32, ttl: Duration) -> stsLDAPLoginRateLimiter {
-    stsLDAPLoginRateLimiter {
-        source: Arc::new(newSTSLDAPLoginKeyLimiterSet(refillEvery, burst, ttl)),
+pub fn new_stsldap_login_rate_limiter(refill_every: Duration, burst: i32, ttl: Duration) -> StsLDAPLoginRateLimiter {
+    StsLDAPLoginRateLimiter {
+        source: Arc::new(new_stsldap_login_key_limiter_set(refill_every, burst, ttl)),
     }
 }
 

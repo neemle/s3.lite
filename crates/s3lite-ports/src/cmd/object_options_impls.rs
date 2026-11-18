@@ -11,43 +11,43 @@ impl ObjectOptions {
     // isVersionPurge distinguishes physical removal from marker creation and
     // replication-state updates. Call it again after metadata callbacks, which
     // can change an ordinary deletion into a pending purge update.
-    pub fn isVersionPurge(&self) -> bool {
+    pub fn is_version_purge(&self) -> bool {
         let o = self;
-        if o.VersionID == "" || o.VersionID == nullVersionID || o.DeleteMarker
-            || o.DeletePrefix || o.DataMovement || o.InclFreeVersions || o.Expiration.Expire
-            || !o.Transition.isZero()
+        if o.version_id == "" || o.version_id == NULL_VERSION_ID || o.delete_marker
+            || o.delete_prefix || o.data_movement || o.incl_free_versions || o.expiration.expire
+            || !o.transition.is_zero()
         {
             return false;
         }
-        let _id = match uuid::Uuid::parse_str(&o.VersionID) {
+        let _id = match uuid::Uuid::parse_str(&o.version_id) {
             Ok(id) if !id.is_nil() => id,
             _ => return false,
         };
-        let purge = o.VersionPurgeStatus();
-        if purge == *replication::VersionPurgeComplete {
+        let purge = o.version_purge_status();
+        if purge == *replication::VERSION_PURGE_COMPLETE {
             return true;
         }
-        if !purge.Empty() || o.DeleteReplication.VersionPurgeStatusInternal != "" {
+        if !purge.empty() || o.delete_replication.version_purge_status_internal != "" {
             return false;
         }
-        let status = o.DeleteMarkerReplicationStatus();
-        (status.Empty() && o.DeleteReplication.ReplicationStatusInternal == "")
-            || (status == *replication::Replica && o.ReplicationRequest.clone())
+        let status = o.delete_marker_replication_status();
+        (status.empty() && o.delete_replication.replication_status_internal == "")
+            || (status == *replication::REPLICA && o.replication_request.clone())
     }
 }
 
 impl TransitionOptions {
     // isZero is Go's `Transition == TransitionOptions{}`.
-    pub fn isZero(&self) -> bool {
-        self.Status.is_empty()
-            && self.Tier.is_empty()
-            && self.ETag.is_empty()
-            && self.RestoreRequest.is_none()
-            && msgp::timeIsGoZero(&self.RestoreExpiry)
-            && !self.ExpireRestored
+    pub fn is_zero(&self) -> bool {
+        self.status.is_empty()
+            && self.tier.is_empty()
+            && self.e_tag.is_empty()
+            && self.restore_request.is_none()
+            && msgp::time_is_go_zero(&self.restore_expiry)
+            && !self.expire_restored
             && self.attempt.is_none()
             && self.owner.is_none()
-            && self.restoreDate.is_empty()
+            && self.restore_date.is_empty()
     }
 }
 
@@ -57,25 +57,25 @@ impl ObjectOptions {
     // also authorizes the versions it deletes, and it only deletes: it never
     // creates a marker, addresses a single version, moves data or deletes a
     // prefix.
-    pub fn deleteAllInvalid(&self) -> Result<()> {
+    pub fn delete_all_invalid(&self) -> Result<()> {
         let opts = self;
-        if !opts.DeleteAllVersions {
+        if !opts.delete_all_versions {
             return Err(anyhow!("only a purge of all versions authorizes the versions it deletes"));
-        } else if opts.DeletePrefix || opts.DeletePrefixObject {
+        } else if opts.delete_prefix || opts.delete_prefix_object {
             return Err(anyhow!("a purge of all versions is not a prefix delete"));
-        } else if opts.VersionID != "" {
+        } else if opts.version_id != "" {
             return Err(anyhow!("a purge of all versions addresses no single version"));
-        } else if opts.DataMovement {
+        } else if opts.data_movement {
             return Err(anyhow!("a purge of all versions moves no data"));
-        } else if opts.DeleteMarker || opts.Versioned || opts.VersionSuspended {
+        } else if opts.delete_marker || opts.versioned || opts.version_suspended {
             return Err(anyhow!("a purge of all versions creates no delete marker"));
-        } else if opts.ReplicationRequest || opts.InclFreeVersions || !opts.Transition.isZero() ||
-            opts.CheckPrecondFn.is_some() || opts.EvalMetadataFn.is_some() || opts.EvalRetentionBypassFn.is_some() ||
-            opts.Expiration.CheckedAllPools {
+        } else if opts.replication_request || opts.incl_free_versions || !opts.transition.is_zero() ||
+            opts.check_precond_fn.is_some() || opts.eval_metadata_fn.is_some() || opts.eval_retention_bypass_fn.is_some() ||
+            opts.expiration.checked_all_pools {
             return Err(anyhow!("a purge of all versions takes no options of other deletes"));
-        } else if opts.Expiration.Expire == opts.DeleteAllLatest.is_some() {
+        } else if opts.expiration.expire == opts.delete_all_latest.is_some() {
             return Err(anyhow!("a purge of all versions needs exactly one approval"));
-        } else if opts.DeleteAllLatest.is_some() != opts.deleteAllAuthorize.is_some() {
+        } else if opts.delete_all_latest.is_some() != opts.delete_all_authorize.is_some() {
             return Err(anyhow!("a batch purge of all versions, and only it, authorizes the versions it deletes"));
         }
         Ok(())

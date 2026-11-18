@@ -9,23 +9,23 @@ use crate::pkg::net as xnet;
 
 
 // Returns "/bucketName/objectName" for path-style or virtual-host-style requests.
-pub fn getResource(path: &str, host: &str, domains: &[String]) -> Result<String> {
+pub fn get_resource(path: &str, host: &str, domains: &[String]) -> Result<String> {
     if domains.is_empty() {
         return Ok(path.to_string());
     }
 
     // If virtual-host-style is enabled construct the "resource" properly.
-    let xhost = xnet::ParseHost(host)?;
+    let xhost = xnet::parse_host(host)?;
 
     for domain in domains {
-        if xhost.Name == sysReservedBucket.to_string() + "." + domain {
+        if xhost.name == SYS_RESERVED_BUCKET.to_string() + "." + domain {
             continue;
         }
-        if !xhost.Name.ends_with(&(".".to_string() + domain)) {
+        if !xhost.name.ends_with(&(".".to_string() + domain)) {
             continue;
         }
-        let bucket = xhost.Name.strip_suffix(&(".".to_string() + domain)).unwrap_or(&xhost.Name);
-        return Ok(SlashSeparator.to_string() + &pathJoin(&[bucket, path]));
+        let bucket = xhost.name.strip_suffix(&(".".to_string() + domain)).unwrap_or(&xhost.name);
+        return Ok(SLASH_SEPARATOR.to_string() + &path_join(&[bucket, path]));
     }
     Ok(path.to_string())
 }
@@ -35,24 +35,24 @@ pub fn getResource(path: &str, host: &str, domains: &[String]) -> Result<String>
 
 
 // gets host name for current node
-pub(crate) fn getHostName(rt: &RuntimeState, host: &str) -> String {
-    let hostName: String;
+pub(crate) fn get_host_name(rt: &RuntimeState, host: &str) -> String {
+    let host_name: String;
     if rt.is_dist_erasure.load(Ordering::SeqCst) {
-        hostName = rt.local_node_name.read().clone();
+        host_name = rt.local_node_name.read().clone();
     } else {
-        hostName = host.to_string();
+        host_name = host.to_string();
     }
-    hostName
+    host_name
 }
 
 // proxyHttpRequest is the request the transport sends to the endpoint: the method, target, headers and body of the request
 // of the head (the Host header is passed on when the request was addressed to another host).
-fn proxyHttpRequest(head: &ReqHead, scheme: &str, ep: &ProxyEndpoint, body: &Bytes) -> Result<::http::Request<Bytes>> {
-    let mut b = ::http::Request::builder().method(head.method.clone()).uri(format!("{scheme}://{}{}", ep.Host, head.target));
+fn proxy_http_request(head: &ReqHead, scheme: &str, ep: &ProxyEndpoint, body: &Bytes) -> Result<::http::Request<Bytes>> {
+    let mut b = ::http::Request::builder().method(head.method.clone()).uri(format!("{scheme}://{}{}", ep.host, head.target));
     for (name, value) in &head.headers {
         b = b.header(name, value);
     }
-    if !head.host.is_empty() && head.host != ep.Host {
+    if !head.host.is_empty() && head.host != ep.host {
         b = b.header(::http::header::HOST, head.host.as_str());
     }
     if !body.is_empty() && !head.headers.contains_key(::http::header::CONTENT_LENGTH) {
@@ -62,29 +62,29 @@ fn proxyHttpRequest(head: &ReqHead, scheme: &str, ep: &ProxyEndpoint, body: &Byt
 }
 
 // The error of a failed proxying, as the XML error document of the API (the reply of the node that could not reach the other).
-fn proxyErrorReply(ctx: &Ctx, err: APIError, reqPath: &str) -> ProxiedReply {
-    let status = if (100..1000).contains(&err.HTTPStatusCode) { err.HTTPStatusCode } else { http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) };
+fn proxy_error_reply(ctx: &Ctx, err: APIError, req_path: &str) -> ProxiedReply {
+    let status = if (100..1000).contains(&err.http_status_code) { err.http_status_code } else { http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) };
     let mut headers = ::http::HeaderMap::new();
     if status == http_status(::http::StatusCode::SERVICE_UNAVAILABLE) || status == http_status(::http::StatusCode::TOO_MANY_REQUESTS) {
-        xhttp::hdr::set(&mut headers, xhttp::RetryAfter, "60");
+        xhttp::hdr::set(&mut headers, xhttp::RETRY_AFTER, "60");
     }
-    let body = encodeResponse(&getAPIErrorResponse(ctx, err, reqPath, "", ""));
-    setCommonHeaders(&mut headers, &logger::GetReqInfo(ctx).map(|info| info.SiteRegion.clone()).unwrap_or_default());
-    xhttp::hdr::set(&mut headers, xhttp::ContentType, "application/xml");
-    xhttp::hdr::set(&mut headers, xhttp::ContentLength, &body.len().to_string());
+    let body = encode_response(&get_api_error_response(ctx, err, req_path, "", ""));
+    set_common_headers(&mut headers, &logger::get_req_info(ctx).map(|info| info.site_region.clone()).unwrap_or_default());
+    xhttp::hdr::set(&mut headers, xhttp::CONTENT_TYPE, "application/xml");
+    xhttp::hdr::set(&mut headers, xhttp::CONTENT_LENGTH, &body.len().to_string());
     ProxiedReply { status, headers, body }
 }
 
 // Proxy any request to an endpoint: whether it worked, and the reply of the other node (with `returnErr` the error of a
 // failed proxying is a reply as well).
-pub async fn proxyRequest(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, ep: ProxyEndpoint, returnErr: bool) -> (bool, Option<ProxiedReply>) {
+pub async fn proxy_request(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, ep: ProxyEndpoint, return_err: bool) -> (bool, Option<ProxiedReply>) {
     let ctx = pc.ctx;
     let scheme = if pc.rt.is_tls.load(Ordering::SeqCst) { "https" } else { "http" };
     // handlers::Forwarder (reqwest/http-crate based) is not used: the reverse proxy (PassHost: true, ErrorHandler below)
     // is done directly over ep.Transport.
-    let transport = ep.Transport.clone().unwrap_or_else(|| xhttp::DefaultTransport.clone());
-    let sent = match proxyHttpRequest(head, scheme, &ep, body) {
-        Ok(outReq) => transport.RoundTrip(outReq).await,
+    let transport = ep.transport.clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
+    let sent = match proxy_http_request(head, scheme, &ep, body) {
+        Ok(out_req) => transport.round_trip(out_req).await,
         Err(err) => Err(err),
     };
     match sent {
@@ -94,9 +94,9 @@ pub async fn proxyRequest(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, ep: P
         }
         Err(err) => {
             if !s3lite_ctx::is_canceled(&err) {
-                proxyLogIf(&GlobalContext, &err, &[]);
+                proxy_log_if(&GLOBAL_CONTEXT, &err, &[]);
             }
-            let reply = returnErr.then(|| proxyErrorReply(ctx, toAPIError(ctx, &err), &head.url.Path));
+            let reply = return_err.then(|| proxy_error_reply(ctx, to_api_error(ctx, &err), &head.url.path));
             (false, reply)
         }
     }

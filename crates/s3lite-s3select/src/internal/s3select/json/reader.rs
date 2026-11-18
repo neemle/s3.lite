@@ -9,7 +9,7 @@ use crossbeam_channel::Receiver;
 use parking_lot::Mutex as PMutex;
 
 use crate::internal::ioutil::IoReadCloser;
-use crate::internal::s3select::csv::io_EOF;
+use crate::internal::s3select::csv::io_eof;
 use crate::internal::s3select::jstream;
 use crate::internal::s3select::sql;
 
@@ -20,57 +20,57 @@ use crate::internal::s3select::sql;
 
 /// Limit single document size to 10MiB, 10x the AWS limit:
 /// https://docs.aws.amazon.com/AmazonS3/latest/userguide/selecting-content-from-objects.html
-pub(crate) const maxDocumentSize: u64 = 10 << 20;
+pub(crate) const MAX_DOCUMENT_SIZE: u64 = 10 << 20;
 
 /// Reader - JSON record reader for S3Select.
 pub struct Reader {
     decoder: jstream::Decoder,
-    valueCh: Receiver<Box<jstream::MetaValue>>,
-    readCloser: std::sync::Arc<syncReadCloser>,
+    value_ch: Receiver<Box<jstream::MetaValue>>,
+    read_closer: std::sync::Arc<SyncReadCloser>,
 }
 
 impl Reader {
     /// Read - reads single record.
-    pub fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+    pub fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
         let r = self;
-        let Ok(v) = r.valueCh.recv() else {
-            if let Some(err) = r.decoder.Err() {
-                return Err(Error::new(errJSONParsingError(err)));
+        let Ok(v) = r.value_ch.recv() else {
+            if let Some(err) = r.decoder.err() {
+                return Err(Error::new(err_json_parsing_error(err)));
             }
-            return Err(io_EOF());
+            return Err(io_eof());
         };
 
         let kvs: jstream::KVS;
-        if v.ValueType == jstream::Object {
+        if v.value_type == jstream::OBJECT {
             // This is a JSON object type (that preserves key
             // order)
-            kvs = jstream::KVSFromValue(&v.Value);
+            kvs = jstream::kvs_from_value(&v.value);
         } else {
             // To be AWS S3 compatible Select for JSON needs to
             // output non-object JSON as single column value
             // i.e. a map with `_1` as key and value as the
             // non-object.
-            kvs = jstream::KVS(vec![jstream::KV { Key: "_1".to_string(), Value: v.Value.clone() }]);
+            kvs = jstream::KVS(vec![jstream::KV { key: "_1".to_string(), value: v.value.clone() }]);
         }
 
-        let mut dstRec: Box<Record> = match dst {
+        let mut dst_rec: Box<Record> = match dst {
             Some(dst) => match dst.into_any().downcast::<Record>() {
-                Ok(dstRec) => dstRec,
+                Ok(dst_rec) => dst_rec,
                 Err(_) => Box::new(Record::default()),
             },
             None => Box::new(Record::default()),
         };
-        dstRec.KVS = kvs;
-        dstRec.SelectFormat = sql::SelectFmtJSON;
-        Ok(dstRec)
+        dst_rec.kvs = kvs;
+        dst_rec.select_format = sql::SELECT_FMT_JSON;
+        Ok(dst_rec)
     }
 
     /// Close - closes underlying reader.
-    pub fn Close(&mut self) -> Result<()> {
+    pub fn close(&mut self) -> Result<()> {
         let r = self;
         // Close the input.
-        let err = r.readCloser.Close();
-        for _ in r.valueCh.iter() {
+        let err = r.read_closer.close();
+        for _ in r.value_ch.iter() {
             // Drain values so we don't leak a goroutine.
             // Since we have closed the input, it should fail rather quickly.
         }
@@ -79,36 +79,36 @@ impl Reader {
 }
 
 /// NewReader - creates new JSON reader using readCloser.
-pub(crate) fn NewReader(readCloser: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> Reader {
-    let readCloser = std::sync::Arc::new(syncReadCloser { rc: PMutex::new(Some(readCloser)) });
+pub(crate) fn new_reader(read_closer: Box<dyn IoReadCloser + Send>, _args: &ReaderArgs) -> Reader {
+    let read_closer = std::sync::Arc::new(SyncReadCloser { rc: PMutex::new(Some(read_closer)) });
     // io.LimitReader(readCloser, maxDocumentSize)
-    let limited = SharedSyncRC(readCloser.clone()).take(maxDocumentSize);
-    let mut d = jstream::NewDecoder(Box::new(limited), 0).ObjectAsKVS().MaxDepth(100);
-    let valueCh = d.Stream();
+    let limited = SharedSyncRC(read_closer.clone()).take(MAX_DOCUMENT_SIZE);
+    let mut d = jstream::new_decoder(Box::new(limited), 0).object_as_kvs().max_depth(100);
+    let value_ch = d.stream();
     Reader {
         decoder: d,
-        valueCh: valueCh,
-        readCloser: readCloser,
+        value_ch: value_ch,
+        read_closer: read_closer,
     }
 }
 
 /// syncReadCloser will wrap a readcloser and make it safe to call Close while
 /// reads are running.
-pub(crate) struct syncReadCloser {
+pub(crate) struct SyncReadCloser {
     pub rc: PMutex<Option<Box<dyn IoReadCloser + Send>>>,
 }
 
 /// handle that lets the decoder read from a shared syncReadCloser (the Go code shares the pointer).
-pub(crate) struct SharedSyncRC(pub std::sync::Arc<syncReadCloser>);
+pub(crate) struct SharedSyncRC(pub std::sync::Arc<SyncReadCloser>);
 
 impl Read for SharedSyncRC {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        self.0.Read(p)
+        self.0.read_into(p)
     }
 }
 
-impl syncReadCloser {
-    pub fn Read(&self, p: &mut [u8]) -> std::io::Result<usize> {
+impl SyncReadCloser {
+    pub fn read_into(&self, p: &mut [u8]) -> std::io::Result<usize> {
         // This ensures that Close will block until Read has completed.
         // This allows another goroutine to close the reader.
         let mut rc = self.rc.lock();
@@ -118,10 +118,10 @@ impl syncReadCloser {
         }
     }
 
-    pub fn Close(&self) -> Result<()> {
+    pub fn close(&self) -> Result<()> {
         let mut rc = self.rc.lock();
         if let Some(r) = rc.as_mut() {
-            let err = r.Close();
+            let err = r.close();
             *rc = None;
             return err;
         }

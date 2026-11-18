@@ -4,7 +4,7 @@
 //! reference for XXH3) and from the bitrot self test of the Go server (cmd/bitrot.go).
 use std::io::{Read, Write};
 
-use s3lite_kernel::domain::kernel::hostaddr::isDomainName;
+use s3lite_kernel::domain::kernel::hostaddr::is_domain_name;
 use s3lite_types::cmd::*;
 use s3lite_types::reloc::erasure::*;
 use s3lite_kernel::domain::kernel::pathjoin::*;
@@ -19,16 +19,16 @@ fn from_hex(s: &str) -> Vec<u8> {
 
 /// The loop of bitrotSelfTest: hash a growing message, feed every sum back in, return the final sum.
 fn self_test_sum(algo: BitrotAlgorithm) -> Vec<u8> {
-    let mut hash = algo.New();
+    let mut hash = algo.new();
     let mut msg: Vec<u8> = Vec::new();
     let mut sum: Vec<u8> = Vec::new();
     let mut i = 0;
-    while i < hash.Size() * hash.BlockSize() {
-        let _ = hash.Write(&msg);
-        sum = hash.Sum(&sum[..0]);
+    while i < hash.size() * hash.block_size() {
+        let _ = hash.write_from(&msg);
+        sum = hash.sum(&sum[..0]);
         msg.extend_from_slice(&sum);
-        hash.Reset();
-        i += hash.Size();
+        hash.reset();
+        i += hash.size();
     }
     sum
 }
@@ -38,11 +38,11 @@ fn bitrot_algorithms_reproduce_the_go_self_test_checksums() {
     let want = [
         (SHA256, "a7677ff19e0182e4d52e3a3db727804abc82a5818749336369552e54b838b004"),
         (
-            BLAKE2b512,
+            BLAKE2B512,
             "e519b7d84b1c3c917985f544773a35cf265dcab10948be3550320d156bab612124a5ae2ae5a8c73c0eea360f68b0e28136f26e858756dbfe7375a7389f26c669",
         ),
-        (HighwayHash256, "39c0407ed3f01b18d22c85db4aeff11e060ca5f43131b0126731ca197cd42313"),
-        (HighwayHash256S, "39c0407ed3f01b18d22c85db4aeff11e060ca5f43131b0126731ca197cd42313"),
+        (HIGHWAY_HASH256, "39c0407ed3f01b18d22c85db4aeff11e060ca5f43131b0126731ca197cd42313"),
+        (HIGHWAY_HASH256_S, "39c0407ed3f01b18d22c85db4aeff11e060ca5f43131b0126731ca197cd42313"),
     ];
     for (algo, hex) in want {
         assert_eq!(self_test_sum(algo), from_hex(hex), "bitrot algorithm {algo}");
@@ -52,35 +52,35 @@ fn bitrot_algorithms_reproduce_the_go_self_test_checksums() {
 #[test]
 fn blake2b512_matches_the_rfc7693_vector_and_streams() {
     let want = "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923";
-    let mut h = BLAKE2b512.New();
-    assert_eq!((h.Size(), h.BlockSize()), (64, 128));
-    h.Write(b"a").unwrap();
-    h.Write(b"bc").unwrap();
-    assert_eq!(hex_of(&h.Sum(&[])), want);
+    let mut h = BLAKE2B512.new();
+    assert_eq!((h.size(), h.block_size()), (64, 128));
+    h.write_from(b"a").unwrap();
+    h.write_from(b"bc").unwrap();
+    assert_eq!(hex_of(&h.sum(&[])), want);
     // Sum does not disturb the state and appends to the given prefix.
-    assert_eq!(hex_of(&h.Sum(b"x")[1..]), want);
-    h.Reset();
-    h.Write(b"abc").unwrap();
-    assert_eq!(hex_of(&h.Sum(&[])), want);
+    assert_eq!(hex_of(&h.sum(b"x")[1..]), want);
+    h.reset();
+    h.write_from(b"abc").unwrap();
+    assert_eq!(hex_of(&h.sum(&[])), want);
 }
 
 #[test]
 fn highwayhash256_is_keyed_streaming_and_little_endian() {
     let one_shot = {
-        let mut h = HighwayHash256.New();
-        h.Write(b"the quick brown fox jumps over the lazy dog").unwrap();
-        h.Sum(&[])
+        let mut h = HIGHWAY_HASH256.new();
+        h.write_from(b"the quick brown fox jumps over the lazy dog").unwrap();
+        h.sum(&[])
     };
-    let mut h = HighwayHash256S.New();
-    assert_eq!((h.Size(), h.BlockSize()), (32, 32));
+    let mut h = HIGHWAY_HASH256_S.new();
+    assert_eq!((h.size(), h.block_size()), (32, 32));
     for chunk in b"the quick brown fox jumps over the lazy dog".chunks(5) {
-        h.Write(chunk).unwrap();
+        h.write_from(chunk).unwrap();
     }
-    assert_eq!(h.Sum(&[]), one_shot);
+    assert_eq!(h.sum(&[]), one_shot);
     assert_eq!(one_shot.len(), 32);
     // The same data under the raw crate with the bitrot key gives the same four little endian words.
     let mut key = [0u64; 4];
-    for (w, c) in key.iter_mut().zip(magicHighwayHash256Key.chunks_exact(8)) {
+    for (w, c) in key.iter_mut().zip(MAGIC_HIGHWAY_HASH256_KEY.chunks_exact(8)) {
         *w = u64::from_le_bytes(c.try_into().unwrap());
     }
     let words = highway::HighwayHash::hash256(highway::HighwayHasher::new(highway::Key(key)), b"the quick brown fox jumps over the lazy dog");
@@ -174,21 +174,21 @@ fn zstd_frames_round_trip_with_the_standard_magic() {
 
 #[test]
 fn domain_names_follow_the_liberal_dns_rules() {
-    assert!(isDomainName("example.com"));
-    assert!(isDomainName("example.com."));
-    assert!(isDomainName("."));
-    assert!(!isDomainName("a..b"));
-    assert!(!isDomainName(&format!("{}.com", "a".repeat(64))));
-    assert!(isDomainName(&format!("{}.com", "a".repeat(63))));
-    assert!(!isDomainName(&vec!["abcdefgh"; 30].join(".")));
+    assert!(is_domain_name("example.com"));
+    assert!(is_domain_name("example.com."));
+    assert!(is_domain_name("."));
+    assert!(!is_domain_name("a..b"));
+    assert!(!is_domain_name(&format!("{}.com", "a".repeat(64))));
+    assert!(is_domain_name(&format!("{}.com", "a".repeat(63))));
+    assert!(!is_domain_name(&vec!["abcdefgh"; 30].join(".")));
 }
 
 #[test]
 fn path_join_matches_go_path_join_with_trailing_slash() {
-    assert_eq!(pathJoin(&["a", "b"]), "a/b");
-    assert_eq!(pathJoin(&["a", "b/"]), "a/b/");
-    assert_eq!(pathJoin(&["a/", "/b"]), "a/b");
-    assert_eq!(pathJoin(&["", "a"]), "a");
-    assert_eq!(pathJoin(&["a", "", "b"]), "a/b");
-    assert_eq!(pathJoin(&["a", "../b"]), "b");
+    assert_eq!(path_join(&["a", "b"]), "a/b");
+    assert_eq!(path_join(&["a", "b/"]), "a/b/");
+    assert_eq!(path_join(&["a/", "/b"]), "a/b");
+    assert_eq!(path_join(&["", "a"]), "a");
+    assert_eq!(path_join(&["a", "", "b"]), "a/b");
+    assert_eq!(path_join(&["a", "../b"]), "b");
 }

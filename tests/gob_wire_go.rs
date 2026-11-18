@@ -31,7 +31,7 @@ fn canon(v: &Value) -> Value {
 }
 
 fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
-    gob::NewDecoder(std::io::Cursor::new(bytes.to_vec())).Decode::<T>().unwrap()
+    gob::new_decoder(std::io::Cursor::new(bytes.to_vec())).decode_value::<T>().unwrap()
 }
 
 fn check<T: serde::Serialize + serde::de::DeserializeOwned>(name: &str) -> T {
@@ -55,9 +55,9 @@ fn rust_reads_what_go_writes() {
 
 fn encode<T: serde::Serialize>(vals: &[&T]) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::new();
-    let mut enc = gob::NewEncoder(&mut out);
+    let mut enc = gob::new_encoder(&mut out);
     for v in vals {
-        enc.Encode(*v).unwrap();
+        enc.encode_value(*v).unwrap();
     }
     out
 }
@@ -87,8 +87,8 @@ fn rust_gob_round_trips_and_is_dumped_for_go() {
     assert_eq!(serde_json::to_value(&again).unwrap(), serde_json::to_value(&speed).unwrap());
     // one encoder, several values (the MRF stream): the type is defined once, every value decodes
     let two = encode(&[&mrf, &mrf]);
-    let mut dec = gob::NewDecoder(std::io::Cursor::new(two));
-    assert_eq!(dec.Decode::<ReplicationMRF>().unwrap(), mrf);
-    assert_eq!(dec.Decode::<ReplicationMRF>().unwrap(), mrf);
-    assert!(dec.Decode::<ReplicationMRF>().is_err());
+    let mut dec = gob::new_decoder(std::io::Cursor::new(two));
+    assert_eq!(dec.decode_value::<ReplicationMRF>().unwrap(), mrf);
+    assert_eq!(dec.decode_value::<ReplicationMRF>().unwrap(), mrf);
+    assert!(dec.decode_value::<ReplicationMRF>().is_err());
 }

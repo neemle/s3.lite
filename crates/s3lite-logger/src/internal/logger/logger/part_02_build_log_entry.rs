@@ -7,137 +7,137 @@ use crate::admin_types;
 use crate::admin_types::logger::log;
 use super::*;
 
-pub(crate) fn buildLogEntry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {
+pub(crate) fn build_log_entry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Vec<String>>, err_kind: &[&str]) -> log::Entry {
     // if ek, ok := errKind[0].(admin_types.LogKind); ok
-    let logKind: &str = errKind.first().copied().unwrap_or(admin_types::LogKindError);
+    let log_kind: &str = err_kind.first().copied().unwrap_or(admin_types::LOG_KIND_ERROR);
 
-    let req = requestOrSystem(ctx);
-    let reqTags = req.RLock(); // req.RLock(); defer req.RUnlock()
+    let req = request_or_system(ctx);
+    let req_tags = req.r_lock(); // req.RLock(); defer req.RUnlock()
 
     // Copy tags. We hold read lock already.
     let tags: HashMap<String, serde_json::Value> =
-        reqTags.iter().map(|entry| (entry.Key.clone(), serde_json::Value::String(entry.Val.clone()))).collect();
+        req_tags.iter().map(|entry| (entry.key.clone(), serde_json::Value::String(entry.val.clone()))).collect();
 
     // Get the cause for the Error
-    let deploymentID = if req.DeploymentID == "" { DeploymentID() } else { req.DeploymentID.clone() };
+    let deployment_id = if req.deployment_id == "" { deployment_id() } else { req.deployment_id.clone() };
 
     let mut entry = log::Entry {
-        DeploymentID: deploymentID,
-        Level: logKind.to_string(),
-        RemoteHost: req.RemoteHost.clone(),
-        Host: req.Host.clone(),
-        RequestID: req.RequestID.clone(),
-        UserAgent: req.UserAgent.clone(),
-        Time: Timestamp::now(),
-        API: Some(log::API { Name: entryAPIName(&req, subsystem), Args: Some(requestArgs(&req)) }),
+        deployment_id: deployment_id,
+        level: log_kind.to_string(),
+        remote_host: req.remote_host.clone(),
+        host: req.host.clone(),
+        request_id: req.request_id.clone(),
+        user_agent: req.user_agent.clone(),
+        time: Timestamp::now(),
+        api: Some(log::API { name: entry_api_name(&req, subsystem), args: Some(request_args(&req)) }),
         ..Default::default()
     };
 
     if let Some(trace) = trace {
-        entry.Trace = Some(log::Trace { Message: message.to_string(), Source: trace, Variables: tags });
+        entry.trace = Some(log::Trace { message: message.to_string(), source: trace, variables: tags });
     } else {
-        entry.Message = message.to_string();
+        entry.message = message.to_string();
     }
 
-    if anonFlag.load(Ordering::SeqCst) {
-        anonymizeEntry(&mut entry);
+    if ANON_FLAG.load(Ordering::SeqCst) {
+        anonymize_entry(&mut entry);
     }
 
     entry
 }
 
 // requestOrSystem is the request info of the context; a context without one logs as the SYSTEM.
-fn requestOrSystem(ctx: &Ctx) -> Arc<ReqInfo> {
-    GetReqInfo(ctx).unwrap_or_else(|| {
+fn request_or_system(ctx: &Ctx) -> Arc<ReqInfo> {
+    get_req_info(ctx).unwrap_or_else(|| {
         Arc::new(ReqInfo {
-            API: "SYSTEM".to_string(),
-            RequestID: format!("{:X}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)),
+            api: "SYSTEM".to_string(),
+            request_id: format!("{:X}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)),
             ..Default::default()
         })
     })
 }
 
 // entryAPIName is the API of the request, or SYSTEM (qualified by the subsystem) when it has none.
-fn entryAPIName(req: &ReqInfo, subsystem: &str) -> String {
-    if req.API != "" {
-        return req.API.clone();
+fn entry_api_name(req: &ReqInfo, subsystem: &str) -> String {
+    if req.api != "" {
+        return req.api.clone();
     }
-    let mut API = "SYSTEM".to_string();
+    let mut api = "SYSTEM".to_string();
     if subsystem != "" {
-        API += &(".".to_string() + subsystem);
+        api += &(".".to_string() + subsystem);
     }
-    API
+    api
 }
 
-fn requestArgs(req: &ReqInfo) -> log::Args {
+fn request_args(req: &ReqInfo) -> log::Args {
     let objects: Vec<log::ObjectVersion> = req
-        .Objects
+        .objects
         .iter()
-        .map(|ov| log::ObjectVersion { ObjectName: ov.ObjectName.clone(), VersionID: ov.VersionID.clone() })
+        .map(|ov| log::ObjectVersion { object_name: ov.object_name.clone(), version_id: ov.version_id.clone() })
         .collect();
     log::Args {
-        Bucket: req.BucketName.get(),
-        Object: req.ObjectName.get(),
-        VersionID: req.VersionID.get(),
-        Objects: objects,
+        bucket: req.bucket_name.get(),
+        object: req.object_name.get(),
+        version_id: req.version_id.get(),
+        objects: objects,
     }
 }
 
 // anonymizeEntry hashes what identifies the caller and drops the trace variables.
-fn anonymizeEntry(entry: &mut log::Entry) {
-    let args = entry.API.as_mut().unwrap().Args.as_mut().unwrap();
-    args.Bucket = HashString(&args.Bucket);
-    args.Object = HashString(&args.Object);
-    entry.RemoteHost = HashString(&entry.RemoteHost);
-    if let Some(trace) = entry.Trace.as_mut() {
-        trace.Variables = HashMap::new();
+fn anonymize_entry(entry: &mut log::Entry) {
+    let args = entry.api.as_mut().unwrap().args.as_mut().unwrap();
+    args.bucket = hash_string(&args.bucket);
+    args.object = hash_string(&args.object);
+    entry.remote_host = hash_string(&entry.remote_host);
+    if let Some(trace) = entry.trace.as_mut() {
+        trace.variables = HashMap::new();
     }
 }
 
 // consoleLogIf prints a detailed error message during
 // the execution of the server.
-pub(crate) fn consoleLogIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
-    if DisableLog.load(Ordering::SeqCst) {
+pub(crate) fn console_log_if(ctx: &Ctx, subsystem: &str, err: Option<&Error>, err_kind: &[&str]) {
+    if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
     let Some(err) = err else { return };
-    let console = consoleTgt.read().clone();
+    let console = CONSOLE_TGT.read().clone();
     if let Some(console) = console {
-        let entry = errToEntry(ctx, subsystem, err, errKind);
-        let _ = console.Send(ctx, &entry);
+        let entry = err_to_entry(ctx, subsystem, err, err_kind);
+        let _ = console.deliver_entry(ctx, &entry);
     }
 }
 
 // logIf prints a detailed error message during
 // the execution of the server.
-pub(crate) fn logIf(ctx: &Ctx, subsystem: &str, err: Option<&Error>, errKind: &[&str]) {
-    if DisableLog.load(Ordering::SeqCst) {
+pub(crate) fn log_if_error(ctx: &Ctx, subsystem: &str, err: Option<&Error>, err_kind: &[&str]) {
+    if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
     let Some(err) = err else { return };
-    let entry = errToEntry(ctx, subsystem, err, errKind);
-    sendLog(ctx, entry);
+    let entry = err_to_entry(ctx, subsystem, err, err_kind);
+    send_log(ctx, entry);
 }
 
-pub(crate) fn sendLog(ctx: &Ctx, entry: log::Entry) {
-    let systemTgts = SystemTargets();
-    if systemTgts.is_empty() {
+pub(crate) fn send_log(ctx: &Ctx, entry: log::Entry) {
+    let system_tgts = system_targets();
+    if system_tgts.is_empty() {
         return;
     }
 
     // Iterate over all logger targets to send the log entry
-    for t in systemTgts.iter() {
-        if let Err(err) = t.Send(ctx, &entry) {
-            let console = consoleTgt.read().clone();
+    for t in system_tgts.iter() {
+        if let Err(err) = t.deliver_entry(ctx, &entry) {
+            let console = CONSOLE_TGT.read().clone();
             if let Some(console) = console {
                 // Sending to the console never fails
-                let _ = console.Send(
+                let _ = console.deliver_entry(
                     ctx,
-                    &errToEntry(
+                    &err_to_entry(
                         ctx,
                         "logging",
-                        &anyhow!("unable to send log event to Logger target ({}): {}", t.String(), err),
-                        &[entry.Level.as_str()],
+                        &anyhow!("unable to send log event to Logger target ({}): {}", t.string(), err),
+                        &[entry.level.as_str()],
                     ),
                 );
             }
@@ -146,31 +146,31 @@ pub(crate) fn sendLog(ctx: &Ctx, entry: log::Entry) {
 }
 
 // Event sends a event log to  log targets
-pub fn Event(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn std::fmt::Display]) {
-    if DisableLog.load(Ordering::SeqCst) {
+pub fn event(ctx: &Ctx, subsystem: &str, msg: &str, args: &[&dyn std::fmt::Display]) {
+    if DISABLE_LOG.load(Ordering::SeqCst) {
         return;
     }
-    let entry = logToEntry(ctx, subsystem, &fmt_Sprintf(msg, args), &[EventKind]);
-    sendLog(ctx, entry);
+    let entry = log_to_entry(ctx, subsystem, &fmt_sprintf(msg, args), &[EVENT_KIND]);
+    send_log(ctx, entry);
 }
 
 // ErrCritical is the value panic'd whenever CriticalIf is called.
 #[derive(Debug, Clone, Copy)]
 pub struct ErrCriticalT;
-pub const ErrCritical: ErrCriticalT = ErrCriticalT;
+pub const ERR_CRITICAL: ErrCriticalT = ErrCriticalT;
 
 // CriticalIf logs the provided error on the console. It fails the
 // current go-routine by causing a `panic(ErrCritical)`.
-pub fn CriticalIf(ctx: &Ctx, err: impl AsLogErr, errKind: &[&str]) {
+pub fn critical_if(ctx: &Ctx, err: impl AsLogErr, err_kind: &[&str]) {
     let err = err.as_log_err();
     if err.is_some() {
-        LogIf(ctx, "", err, errKind);
-        std::panic::panic_any(ErrCritical);
+        log_if(ctx, "", err, err_kind);
+        std::panic::panic_any(ERR_CRITICAL);
     }
 }
 
 // FatalIf is similar to Fatal() but it ignores passed nil error
-pub fn FatalIf(err: impl AsLogErr, msg: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
+pub fn fatal_if(err: impl AsLogErr, msg: impl AsRef<str>, data: &[&dyn std::fmt::Display]) {
     let msg: &str = msg.as_ref();
     let err = err.as_log_err();
     let Some(err) = err else { return };

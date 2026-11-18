@@ -61,15 +61,15 @@ const BAD_SQL: &[&str] = &[
 #[test]
 fn the_sql_parser_rejects_garbage_without_panicking() {
     for q in BAD_SQL {
-        let r = catch_panic(|| sql::ParseSelectStatement(q).is_ok());
+        let r = catch_panic(|| sql::parse_select_statement(q).is_ok());
         assert!(r.is_ok(), "{q:?} panicked: {:?}", r.err());
     }
 }
 
 fn parse_error(q: &str) -> Option<(String, String)> {
-    let e = sql::ParseSelectStatement(q).err()?;
-    let s = s3lite_errkit::find::<_, sql::s3Error>(&e)?;
-    Some((s.ErrorCode(), s.ErrorMessage()))
+    let e = sql::parse_select_statement(q).err()?;
+    let s = s3lite_errkit::find::<_, sql::S3Error>(&e)?;
+    Some((s.error_code(), s.error_message()))
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn mutated_sql_never_panics() {
     let mut rng = Rng(0x9e3779b97f4a7c15);
     for i in 0..400 {
         let q = String::from_utf8_lossy(&mutate(seed.as_bytes(), &mut rng)).to_string();
-        assert!(catch_panic(|| sql::ParseSelectStatement(&q).is_ok()).is_ok(), "mutation {i}: {q:?}");
+        assert!(catch_panic(|| sql::parse_select_statement(&q).is_ok()).is_ok(), "mutation {i}: {q:?}");
     }
 }
 

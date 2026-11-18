@@ -6,90 +6,90 @@ use crate::domain::kernel::pathx;
 use crate::internal::logger;
 use super::*;
 
-impl xlStorage {
+impl XlStorage {
 
     // RenamePart - rename part path to destination path atomically, this is meant to be used
     // only with multipart API
-    pub async fn RenamePart(&self, ctx: &Ctx, mv: &RenameMove, meta: Vec<u8>, skipParent: &str) -> Result<()> {
+    pub async fn rename_part(&self, ctx: &Ctx, mv: &RenameMove, meta: Vec<u8>, skip_parent: &str) -> Result<()> {
         let s = self;
-        let (srcPath, dstPath) = (mv.src.path.as_str(), mv.dst.path.as_str());
-        let (srcVolumeDir, dstVolumeDir) = s.renameVolumeDirs(mv)?;
+        let (src_path, dst_path) = (mv.src.path.as_str(), mv.dst.path.as_str());
+        let (src_volume_dir, dst_volume_dir) = s.rename_volume_dirs(mv)?;
 
         // either source or destination is a directory return error.
-        if HasSuffix(srcPath, SlashSeparator) || HasSuffix(dstPath, SlashSeparator) {
+        if has_suffix(src_path, SLASH_SEPARATOR) || has_suffix(dst_path, SLASH_SEPARATOR) {
             return Err(StorageError::FileAccessDenied.into());
         }
 
-        let srcFilePath = pathx::join(&[srcVolumeDir.as_str(), srcPath]);
-        checkPathLength(&srcFilePath)?;
+        let src_file_path = pathx::join(&[src_volume_dir.as_str(), src_path]);
+        check_path_length(&src_file_path)?;
 
-        let dstFilePath = pathx::join(&[dstVolumeDir.as_str(), dstPath]);
-        checkPathLength(&dstFilePath)?;
+        let dst_file_path = pathx::join(&[dst_volume_dir.as_str(), dst_path]);
+        check_path_length(&dst_file_path)?;
         // when skipParent is from rpc. it’s ok for not adding another rpc HandlerID like HandlerRenamePart2
         // For this case, skipParent is empty, destBaseDir is equal to dstVolumeDir, that behavior is the same as the previous one
-        let destBaseDir = pathx::join(&[dstVolumeDir.as_str(), skipParent]);
-        checkPathLength(&destBaseDir)?;
+        let dest_base_dir = pathx::join(&[dst_volume_dir.as_str(), skip_parent]);
+        check_path_length(&dest_base_dir)?;
 
-        renameAll(&*s.host, &srcFilePath, &dstFilePath, &destBaseDir).map_err(renamePartError)?;
+        rename_all(&*s.host, &src_file_path, &dst_file_path, &dest_base_dir).map_err(rename_part_error)?;
 
-        if let Err(err) = s.WriteAll(ctx, &mv.dst.volume, &(dstPath.to_string() + ".meta"), meta).await {
-            return Err(osErrToFileErr(Some(err)).unwrap());
+        if let Err(err) = s.write_all(ctx, &mv.dst.volume, &(dst_path.to_string() + ".meta"), meta).await {
+            return Err(os_err_to_file_err(Some(err)).unwrap());
         }
 
-        s.removeEmptySrcParent(&srcVolumeDir, &srcFilePath).await;
+        s.remove_empty_src_parent(&src_volume_dir, &src_file_path).await;
 
         Ok(())
     }
 
     // RenameFile - rename source path to destination path atomically.
-    pub async fn RenameFile(&self, _ctx: &Ctx, mv: &RenameMove) -> Result<()> {
+    pub async fn rename_file(&self, _ctx: &Ctx, mv: &RenameMove) -> Result<()> {
         let s = self;
-        let (srcPath, dstPath) = (mv.src.path.as_str(), mv.dst.path.as_str());
-        let (srcVolumeDir, dstVolumeDir) = s.renameVolumeDirs(mv)?;
-        let srcIsDir = HasSuffix(srcPath, SlashSeparator);
-        let dstIsDir = HasSuffix(dstPath, SlashSeparator);
+        let (src_path, dst_path) = (mv.src.path.as_str(), mv.dst.path.as_str());
+        let (src_volume_dir, dst_volume_dir) = s.rename_volume_dirs(mv)?;
+        let src_is_dir = has_suffix(src_path, SLASH_SEPARATOR);
+        let dst_is_dir = has_suffix(dst_path, SLASH_SEPARATOR);
         // Either src and dst have to be directories or files, else return error.
-        if srcIsDir != dstIsDir {
+        if src_is_dir != dst_is_dir {
             return Err(StorageError::FileAccessDenied.into());
         }
-        let srcFilePath = pathx::join(&[srcVolumeDir.as_str(), srcPath]);
-        checkPathLength(&srcFilePath)?;
-        let dstFilePath = pathx::join(&[dstVolumeDir.as_str(), dstPath]);
-        checkPathLength(&dstFilePath)?;
-        if srcIsDir {
-            s.clearEmptyDirDestination(&dstFilePath)?;
+        let src_file_path = pathx::join(&[src_volume_dir.as_str(), src_path]);
+        check_path_length(&src_file_path)?;
+        let dst_file_path = pathx::join(&[dst_volume_dir.as_str(), dst_path]);
+        check_path_length(&dst_file_path)?;
+        if src_is_dir {
+            s.clear_empty_dir_destination(&dst_file_path)?;
         }
 
-        if let Err(err) = renameAll(&*s.host, &srcFilePath, &dstFilePath, &dstVolumeDir) {
-            if isSysErrNotEmpty(&err) || isSysErrNotDir(&err) {
+        if let Err(err) = rename_all(&*s.host, &src_file_path, &dst_file_path, &dst_volume_dir) {
+            if is_sys_err_not_empty(&err) || is_sys_err_not_dir(&err) {
                 return Err(StorageError::FileAccessDenied.into());
             }
-            return Err(osErrToFileErr(Some(err)).unwrap());
+            return Err(os_err_to_file_err(Some(err)).unwrap());
         }
 
-        s.removeEmptySrcParent(&srcVolumeDir, &srcFilePath).await;
+        s.remove_empty_src_parent(&src_volume_dir, &src_file_path).await;
 
         Ok(())
     }
 
     /// renameVolumeDirs resolves the source and destination volume directories of a rename and checks both volumes.
-    fn renameVolumeDirs(&self, mv: &RenameMove) -> Result<(String, String)> {
-        let srcVolumeDir = self.getVolDir(&mv.src.volume)?;
-        let dstVolumeDir = self.getVolDir(&mv.dst.volume)?;
-        self.checkRenameVolume(&mv.src.volume, &srcVolumeDir)?;
-        self.checkRenameVolume(&mv.dst.volume, &dstVolumeDir)?;
-        Ok((srcVolumeDir, dstVolumeDir))
+    fn rename_volume_dirs(&self, mv: &RenameMove) -> Result<(String, String)> {
+        let src_volume_dir = self.get_vol_dir(&mv.src.volume)?;
+        let dst_volume_dir = self.get_vol_dir(&mv.dst.volume)?;
+        self.check_rename_volume(&mv.src.volume, &src_volume_dir)?;
+        self.check_rename_volume(&mv.dst.volume, &dst_volume_dir)?;
+        Ok((src_volume_dir, dst_volume_dir))
     }
 
     /// checkRenameVolume stats a volume entry of a rename: a missing volume is VolumeNotFound.
-    fn checkRenameVolume(&self, volume: &str, volumeDir: &str) -> Result<()> {
-        if self.skipAccessChecks(volume) {
+    fn check_rename_volume(&self, volume: &str, volume_dir: &str) -> Result<()> {
+        if self.skip_access_checks(volume) {
             return Ok(());
         }
-        Access(&*self.host, volumeDir).map_err(|err| {
-            if osIsNotExist(&err) {
+        check_access(&*self.host, volume_dir).map_err(|err| {
+            if os_is_not_exist(&err) {
                 StorageError::VolumeNotFound.into()
-            } else if isSysErrIO(&err) {
+            } else if is_sys_err_io(&err) {
                 StorageError::FaultyDisk.into()
             } else {
                 err
@@ -99,20 +99,20 @@ impl xlStorage {
 
     /// clearEmptyDirDestination prepares the destination of a directory rename: it must be absent or an empty
     /// directory, since an empty directory represents an empty object directory and may be overwritten.
-    fn clearEmptyDirDestination(&self, dstFilePath: &str) -> Result<()> {
-        let dirInfo = match Lstat(&*self.host, dstFilePath) {
-            Ok(dirInfo) => dirInfo,
-            Err(err) if isSysErrIO(&err) => return Err(StorageError::FaultyDisk.into()),
-            Err(err) if !osIsNotExist(&err) => return Err(err),
+    fn clear_empty_dir_destination(&self, dst_file_path: &str) -> Result<()> {
+        let dir_info = match lstat(&*self.host, dst_file_path) {
+            Ok(dir_info) => dir_info,
+            Err(err) if is_sys_err_io(&err) => return Err(StorageError::FaultyDisk.into()),
+            Err(err) if !os_is_not_exist(&err) => return Err(err),
             Err(_) => return Ok(()),
         };
-        if !dirInfo.is_dir() {
+        if !dir_info.is_dir() {
             return Err(StorageError::FileAccessDenied.into());
         }
-        Remove(&*self.host, dstFilePath).map_err(|err| {
-            if isSysErrNotEmpty(&err) || isSysErrNotDir(&err) {
+        remove_entries(&*self.host, dst_file_path).map_err(|err| {
+            if is_sys_err_not_empty(&err) || is_sys_err_not_dir(&err) {
                 StorageError::FileAccessDenied.into()
-            } else if isSysErrIO(&err) {
+            } else if is_sys_err_io(&err) {
                 StorageError::FaultyDisk.into()
             } else {
                 err
@@ -121,17 +121,17 @@ impl xlStorage {
     }
 
     /// removeEmptySrcParent removes the parent directory of a renamed source file if it is empty.
-    async fn removeEmptySrcParent(&self, srcVolumeDir: &str, srcFilePath: &str) {
-        let parentDir = pathx::dir(srcFilePath);
-        let _ = self.deleteFile(srcVolumeDir, &parentDir, false, false).await;
+    async fn remove_empty_src_parent(&self, src_volume_dir: &str, src_file_path: &str) {
+        let parent_dir = pathx::dir(src_file_path);
+        let _ = self.delete_file(src_volume_dir, &parent_dir, false, false).await;
     }
 
-    pub(crate) async fn bitrotVerify(&self, ctx: &Ctx, partPath: &str, spec: BitrotSpec<'_>) -> Result<()> {
+    pub(crate) async fn bitrot_verify(&self, ctx: &Ctx, part_path: &str, spec: BitrotSpec<'_>) -> Result<()> {
         let s = self;
         // Open the file for reading.
-        let file = match OpenFile(&*s.host, partPath, readMode, FileMode(0o666)) {
+        let file = match open_file(&*s.host, part_path, READ_MODE, FileMode(0o666)) {
             Ok(f) => f,
-            Err(err) => return Err(osErrToFileErr(Some(err)).unwrap()),
+            Err(err) => return Err(os_err_to_file_err(Some(err)).unwrap()),
         };
 
         // Close the file descriptor.
@@ -146,125 +146,125 @@ impl xlStorage {
         };
         let size = fi.len() as i64;
         // bitrotVerify reads asynchronously; the (health-tracked) std reader is read inline.
-        let mut r = s3lite_rt::io::BlockingRead(diskHealthReader(ctx, Box::new(file)));
-        let stream = BitrotStreamSpec { wantSize: size, partSize: spec.partSize, shardSize: spec.shardSize, algo: spec.algo };
-        bitrotVerify(&mut r, stream, spec.sum).await
+        let mut r = s3lite_rt::io::BlockingRead(disk_health_reader(ctx, Box::new(file)));
+        let stream = BitrotStreamSpec { want_size: size, part_size: spec.part_size, shard_size: spec.shard_size, algo: spec.algo };
+        bitrot_verify(&mut r, stream, spec.sum).await
     }
 
-    pub async fn VerifyFile(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn verify_file(&self, ctx: &Ctx, volume: &str, path: &str, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         let s = self;
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        s.checkVolumeAccess(volume, &volumeDir, StorageError::VolumeAccessDenied)?;
+        s.check_volume_access(volume, &volume_dir, StorageError::VolumeAccessDenied)?;
 
         // See CheckParts: metadata already on disk can carry this even though the
         // boundary now refuses it.
-        if fi.HasNegativePartSize() {
+        if fi.has_negative_part_size() {
             return Err(StorageError::FileCorrupt.into());
         }
 
         let mut resp = CheckPartsResp {
             // By default, the result is unknown per part
-            Results: vec![0; fi.Parts.len()],
+            results: vec![0; fi.parts.len()],
         };
 
-        for (i, part) in fi.Parts.iter().enumerate() {
-            let partPath = pathJoin(&[&volumeDir, path, &fi.DataDir, &format!("part.{}", part.Number)]);
-            resp.Results[i] = s.verifyPart(ctx, &partPath, &fi, part).await;
+        for (i, part) in fi.parts.iter().enumerate() {
+            let part_path = path_join(&[&volume_dir, path, &fi.data_dir, &format!("part.{}", part.number)]);
+            resp.results[i] = s.verify_part(ctx, &part_path, &fi, part).await;
         }
 
         Ok(Box::new(resp))
     }
 
     /// verifyPart checks the bitrot of one part file and returns its check result, logging unknown errors.
-    async fn verifyPart(&self, ctx: &Ctx, partPath: &str, fi: &FileInfo, part: &ObjectPartInfo) -> i32 {
-        let erasure = &fi.Erasure;
-        let checksumInfo = erasure.GetChecksumInfo(part.Number as i64);
+    async fn verify_part(&self, ctx: &Ctx, part_path: &str, fi: &FileInfo, part: &ObjectPartInfo) -> i32 {
+        let erasure = &fi.erasure;
+        let checksum_info = erasure.get_checksum_info(part.number as i64);
         let spec = BitrotSpec {
-            partSize: erasure.ShardFileSize(part.Size),
-            algo: checksumInfo.Algorithm,
-            sum: &checksumInfo.Hash,
-            shardSize: erasure.ShardSize(),
+            part_size: erasure.shard_file_size(part.size),
+            algo: checksum_info.algorithm,
+            sum: &checksum_info.hash,
+            shard_size: erasure.shard_size(),
         };
-        let err = self.bitrotVerify(ctx, partPath, spec).await.err();
+        let err = self.bitrot_verify(ctx, part_path, spec).await.err();
 
-        let result = convPartErrToInt(err.as_ref());
+        let result = conv_part_err_to_int(err.as_ref());
 
         // Only log unknown errors
-        if result == checkPartUnknown && !err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileAccessDenied)) {
-            logger::GetReqInfo(ctx).AppendTags("disk", &self.String());
-            storageLogOnceIf(ctx, err.as_ref(), partPath, &[]);
+        if result == CHECK_PART_UNKNOWN && !err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileAccessDenied)) {
+            logger::get_req_info(ctx).append_tags("disk", &self.string());
+            storage_log_once_if(ctx, err.as_ref(), part_path, &[]);
         }
         result
     }
 
-    pub async fn ReadParts(&self, ctx: &Ctx, volume: &str, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
+    pub async fn read_parts(&self, ctx: &Ctx, volume: &str, part_meta_paths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
         let s = self;
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
-        let mut parts: Vec<Option<Box<ObjectPartInfo>>> = Vec::with_capacity(partMetaPaths.len());
-        for partMetaPath in partMetaPaths.iter() {
-            parts.push(Some(Box::new(s.readPartInfo(ctx, volume, &volumeDir, partMetaPath).await)));
+        let mut parts: Vec<Option<Box<ObjectPartInfo>>> = Vec::with_capacity(part_meta_paths.len());
+        for part_meta_path in part_meta_paths.iter() {
+            parts.push(Some(Box::new(s.read_part_info(ctx, volume, &volume_dir, part_meta_path).await)));
         }
-        diskHealthCheckOK(ctx, None);
+        disk_health_check_ok(ctx, None);
         Ok(parts)
     }
 
     /// readPartInfo reads one part's metadata file; a failure is reported in the `Error` of the returned info.
-    async fn readPartInfo(&self, ctx: &Ctx, volume: &str, volumeDir: &str, partMetaPath: &str) -> ObjectPartInfo {
+    async fn read_part_info(&self, ctx: &Ctx, volume: &str, volume_dir: &str, part_meta_path: &str) -> ObjectPartInfo {
         // fmt.Sscanf(pathutil.Base(partMetaPath), "part.%d.meta", &partNumber)
-        let partNumber: usize = pathx::base(partMetaPath)
+        let part_number: usize = pathx::base(part_meta_path)
             .strip_prefix("part.")
             .and_then(|r| r.strip_suffix(".meta"))
             .and_then(|n| n.parse::<usize>().ok())
             .unwrap_or(0);
-        let failed = |msg: String| ObjectPartInfo { Error: msg, Number: partNumber, ..Default::default() };
+        let failed = |msg: String| ObjectPartInfo { error: msg, number: part_number, ..Default::default() };
 
-        if contextCanceled(ctx) {
+        if context_canceled(ctx) {
             return failed(ctx.err().map(|e| e.to_string()).unwrap_or_default());
         }
 
-        let partFile = pathJoin(&[volumeDir, &pathx::dir(partMetaPath), &format!("part.{partNumber}")]);
-        if let Err(err) = Access(&*self.host, &partFile) {
+        let part_file = path_join(&[volume_dir, &pathx::dir(part_meta_path), &format!("part.{part_number}")]);
+        if let Err(err) = check_access(&*self.host, &part_file) {
             return failed(err.to_string());
         }
 
-        let data = match self.readAllData(ctx, volume, volumeDir, &pathJoin(&[volumeDir, partMetaPath])).await {
+        let data = match self.read_all_data(ctx, volume, volume_dir, &path_join(&[volume_dir, part_meta_path])).await {
             Ok(d) => d,
             Err(err) => return failed(err.to_string()),
         };
 
         let mut pinfo = ObjectPartInfo::default();
-        match pinfo.UnmarshalMsg(&data) {
+        match pinfo.unmarshal_msg(&data) {
             Ok(_) => pinfo,
             Err(err) => failed(err.to_string()),
         }
     }
 
-    pub async fn StatInfoFile(&self, _ctx: &Ctx, volume: &str, path: &str, glob: bool) -> Result<Vec<StatInfo>> {
+    pub async fn stat_info_file(&self, _ctx: &Ctx, volume: &str, path: &str, glob: bool) -> Result<Vec<StatInfo>> {
         let s = self;
         let mut stat: Vec<StatInfo> = Vec::new();
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
         let files: Vec<String> = if glob {
-            globStar(&pathx::join(&[volumeDir.as_str(), path]))?
+            glob_star(&pathx::join(&[volume_dir.as_str(), path]))?
         } else {
-            vec![pathJoin(&[&volumeDir, path])]
+            vec![path_join(&[&volume_dir, path])]
         };
-        for filePath in files.iter() {
-            checkPathLength(filePath)?;
-            let Ok(st) = Lstat(&*s.host, filePath) else {
+        for file_path in files.iter() {
+            check_path_length(file_path)?;
+            let Ok(st) = lstat(&*s.host, file_path) else {
                 // Stat a volume entry.
-                s.checkVolumeAccess(volume, &volumeDir, StorageError::VolumeAccessDenied)?;
+                s.check_volume_access(volume, &volume_dir, StorageError::VolumeAccessDenied)?;
                 return Err(StorageError::PathNotFound.into());
             };
             stat.push(StatInfo {
-                Name: pathx::rel(&volumeDir, filePath).unwrap_or_else(|_| filePath.clone()),
-                Size: st.len() as i64,
-                Dir: st.is_dir(),
-                Mode: s3lite_sysio::fsmode::FileMode::from_metadata(&st).0,
-                ModTime: modTime(&st),
+                name: pathx::rel(&volume_dir, file_path).unwrap_or_else(|_| file_path.clone()),
+                size: st.len() as i64,
+                dir: st.is_dir(),
+                mode: s3lite_sysio::fsmode::FileMode::from_metadata(&st).0,
+                mod_time: mod_time(&st),
             });
         }
         Ok(stat)
@@ -274,19 +274,19 @@ impl xlStorage {
 /// BitrotSpec is what bitrotVerify checks a part file against: its logical size, the hash algorithm and expected
 /// sum and the size of one hashed shard.
 pub(crate) struct BitrotSpec<'a> {
-    pub partSize: i64,
+    pub part_size: i64,
     pub algo: BitrotAlgorithm,
     pub sum: &'a [u8],
-    pub shardSize: i64,
+    pub shard_size: i64,
 }
 
 /// renamePartError maps the error of renaming a multipart part into place: a vanished or denied source means the
 /// upload ID is gone.
-fn renamePartError(err: Error) -> Error {
-    if isSysErrNotEmpty(&err) || isSysErrNotDir(&err) {
+fn rename_part_error(err: Error) -> Error {
+    if is_sys_err_not_empty(&err) || is_sys_err_not_dir(&err) {
         return StorageError::FileAccessDenied.into();
     }
-    let err = osErrToFileErr(Some(err)).unwrap();
+    let err = os_err_to_file_err(Some(err)).unwrap();
     if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileAccessDenied) {
         return PeerError::UploadIDNotFound.into();
     }
@@ -294,7 +294,7 @@ fn renamePartError(err: Error) -> Error {
 }
 
 // globPaths expands a shell pattern (`*`, `?`, `[...]`); unreadable entries are skipped like filepath.Glob does.
-fn globPaths(pattern: &str) -> Result<Vec<String>> {
+fn glob_paths(pattern: &str) -> Result<Vec<String>> {
     if pattern.is_empty() {
         return Ok(Vec::new());
     }
@@ -304,7 +304,7 @@ fn globPaths(pattern: &str) -> Result<Vec<String>> {
 }
 
 // treePaths appends `root` and everything below it (children in lexical order, symlinks are not followed).
-fn treePaths(root: &std::path::Path, out: &mut Vec<String>) {
+fn tree_paths(root: &std::path::Path, out: &mut Vec<String>) {
     let Ok(md) = std::fs::symlink_metadata(root) else { return };
     out.push(root.to_string_lossy().to_string());
     if !md.is_dir() {
@@ -314,15 +314,15 @@ fn treePaths(root: &std::path::Path, out: &mut Vec<String>) {
     let mut names: Vec<_> = rd.flatten().map(|e| e.file_name()).collect();
     names.sort();
     for n in names {
-        treePaths(&root.join(n), out);
+        tree_paths(&root.join(n), out);
     }
 }
 
 // globStar is filepath.Glob with `**` support (github.com/klauspost/filepathx semantics): the pattern is split at
 // every `**`, each part is globbed below the previous matches and a match brings in the whole tree under it.
-fn globStar(pattern: &str) -> Result<Vec<String>> {
+fn glob_star(pattern: &str) -> Result<Vec<String>> {
     if !pattern.contains("**") {
-        return globPaths(pattern);
+        return glob_paths(pattern);
     }
     let mut matches: Vec<String> = vec![String::new()];
     for part in pattern.split("**") {
@@ -330,8 +330,8 @@ fn globStar(pattern: &str) -> Result<Vec<String>> {
         let mut seen = std::collections::HashSet::new();
         for m in &matches {
             let mut tree = Vec::new();
-            for p in globPaths(&format!("{m}{part}"))? {
-                treePaths(std::path::Path::new(&p), &mut tree);
+            for p in glob_paths(&format!("{m}{part}"))? {
+                tree_paths(std::path::Path::new(&p), &mut tree);
             }
             hits.extend(tree.into_iter().filter(|t| seen.insert(t.clone())));
         }

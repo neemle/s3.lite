@@ -10,196 +10,196 @@ use super::*;
 // Handlers can be registered with a static subroute.
 // Do NOT remove or change the order of existing handlers.
 // handlerInvalid is reserved to check for uninitialized values.
-pub const handlerInvalid: HandlerID = HandlerID(0);
-pub const HandlerLockLock: HandlerID = HandlerID(1);
-pub const HandlerLockRLock: HandlerID = HandlerID(2);
-pub const HandlerLockUnlock: HandlerID = HandlerID(3);
-pub const HandlerLockRUnlock: HandlerID = HandlerID(4);
-pub const HandlerLockRefresh: HandlerID = HandlerID(5);
-pub const HandlerLockForceUnlock: HandlerID = HandlerID(6);
-pub const HandlerWalkDir: HandlerID = HandlerID(7);
-pub const HandlerStatVol: HandlerID = HandlerID(8);
-pub const HandlerDiskInfo: HandlerID = HandlerID(9);
-pub const HandlerNSScanner: HandlerID = HandlerID(10);
-pub const HandlerReadXL: HandlerID = HandlerID(11);
-pub const HandlerReadVersion: HandlerID = HandlerID(12);
-pub const HandlerDeleteFile: HandlerID = HandlerID(13);
-pub const HandlerDeleteVersion: HandlerID = HandlerID(14);
-pub const HandlerUpdateMetadata: HandlerID = HandlerID(15);
-pub const HandlerWriteMetadata: HandlerID = HandlerID(16);
-pub(crate) const HandlerCheckParts: HandlerID = HandlerID(17);
-pub(crate) const HandlerRenameData: HandlerID = HandlerID(18);
-pub const HandlerRenameFile: HandlerID = HandlerID(19);
-pub const HandlerReadAll: HandlerID = HandlerID(20);
-pub const HandlerServerVerify: HandlerID = HandlerID(21);
-pub const HandlerTrace: HandlerID = HandlerID(22);
-pub(crate) const HandlerListen: HandlerID = HandlerID(23);
-pub const HandlerDeleteBucketMetadata: HandlerID = HandlerID(24);
-pub const HandlerLoadBucketMetadata: HandlerID = HandlerID(25);
-pub const HandlerReloadSiteReplicationConfig: HandlerID = HandlerID(26);
-pub const HandlerReloadPoolMeta: HandlerID = HandlerID(27);
-pub const HandlerStopRebalance: HandlerID = HandlerID(28);
-pub const HandlerLoadRebalanceMeta: HandlerID = HandlerID(29);
-pub const HandlerLoadTransitionTierConfig: HandlerID = HandlerID(30);
-pub const HandlerDeletePolicy: HandlerID = HandlerID(31);
-pub const HandlerLoadPolicy: HandlerID = HandlerID(32);
-pub const HandlerLoadPolicyMapping: HandlerID = HandlerID(33);
-pub const HandlerDeleteServiceAccount: HandlerID = HandlerID(34);
-pub const HandlerLoadServiceAccount: HandlerID = HandlerID(35);
-pub const HandlerDeleteUser: HandlerID = HandlerID(36);
-pub const HandlerLoadUser: HandlerID = HandlerID(37);
-pub const HandlerLoadGroup: HandlerID = HandlerID(38);
-pub const HandlerHealBucket: HandlerID = HandlerID(39);
-pub const HandlerMakeBucket: HandlerID = HandlerID(40);
-pub const HandlerHeadBucket: HandlerID = HandlerID(41);
-pub const HandlerDeleteBucket: HandlerID = HandlerID(42);
-pub const HandlerGetMetrics: HandlerID = HandlerID(43);
-pub const HandlerGetResourceMetrics: HandlerID = HandlerID(44);
-pub const HandlerGetMemInfo: HandlerID = HandlerID(45);
-pub const HandlerGetProcInfo: HandlerID = HandlerID(46);
-pub const HandlerGetOSInfo: HandlerID = HandlerID(47);
-pub const HandlerGetPartitions: HandlerID = HandlerID(48);
-pub const HandlerGetNetInfo: HandlerID = HandlerID(49);
-pub const HandlerGetCPUs: HandlerID = HandlerID(50);
-pub const HandlerServerInfo: HandlerID = HandlerID(51);
-pub const HandlerGetSysConfig: HandlerID = HandlerID(52);
-pub const HandlerGetSysServices: HandlerID = HandlerID(53);
-pub const HandlerGetSysErrors: HandlerID = HandlerID(54);
-pub const HandlerGetAllBucketStats: HandlerID = HandlerID(55);
-pub const HandlerGetBucketStats: HandlerID = HandlerID(56);
-pub const HandlerGetSRMetrics: HandlerID = HandlerID(57);
-pub const HandlerGetPeerMetrics: HandlerID = HandlerID(58);
-pub const HandlerGetMetacacheListing: HandlerID = HandlerID(59);
-pub const HandlerUpdateMetacacheListing: HandlerID = HandlerID(60);
-pub const HandlerGetPeerBucketMetrics: HandlerID = HandlerID(61);
-pub const HandlerStorageInfo: HandlerID = HandlerID(62);
-pub const HandlerConsoleLog: HandlerID = HandlerID(63);
-pub const HandlerListDir: HandlerID = HandlerID(64);
-pub const HandlerGetLocks: HandlerID = HandlerID(65);
-pub const HandlerBackgroundHealStatus: HandlerID = HandlerID(66);
-pub const HandlerGetLastDayTierStats: HandlerID = HandlerID(67);
-pub const HandlerSignalService: HandlerID = HandlerID(68);
-pub const HandlerGetBandwidth: HandlerID = HandlerID(69);
-pub const HandlerWriteAll: HandlerID = HandlerID(70);
-pub const HandlerListBuckets: HandlerID = HandlerID(71);
-pub const HandlerRenameDataInline: HandlerID = HandlerID(72);
-pub const HandlerRenameData2: HandlerID = HandlerID(73);
-pub(crate) const HandlerCheckParts2: HandlerID = HandlerID(74);
-pub const HandlerRenamePart: HandlerID = HandlerID(75);
-pub const HandlerClearUploadID: HandlerID = HandlerID(76);
-pub const HandlerCheckParts3: HandlerID = HandlerID(77);
-pub const HandlerRestoreCapability: HandlerID = HandlerID(78);
+pub const HANDLER_INVALID: HandlerID = HandlerID(0);
+pub const HANDLER_LOCK_LOCK: HandlerID = HandlerID(1);
+pub const HANDLER_LOCK_R_LOCK: HandlerID = HandlerID(2);
+pub const HANDLER_LOCK_UNLOCK: HandlerID = HandlerID(3);
+pub const HANDLER_LOCK_R_UNLOCK: HandlerID = HandlerID(4);
+pub const HANDLER_LOCK_REFRESH: HandlerID = HandlerID(5);
+pub const HANDLER_LOCK_FORCE_UNLOCK: HandlerID = HandlerID(6);
+pub const HANDLER_WALK_DIR: HandlerID = HandlerID(7);
+pub const HANDLER_STAT_VOL: HandlerID = HandlerID(8);
+pub const HANDLER_DISK_INFO: HandlerID = HandlerID(9);
+pub const HANDLER_NS_SCANNER: HandlerID = HandlerID(10);
+pub const HANDLER_READ_XL: HandlerID = HandlerID(11);
+pub const HANDLER_READ_VERSION: HandlerID = HandlerID(12);
+pub const HANDLER_DELETE_FILE: HandlerID = HandlerID(13);
+pub const HANDLER_DELETE_VERSION: HandlerID = HandlerID(14);
+pub const HANDLER_UPDATE_METADATA: HandlerID = HandlerID(15);
+pub const HANDLER_WRITE_METADATA: HandlerID = HandlerID(16);
+pub(crate) const HANDLER_CHECK_PARTS: HandlerID = HandlerID(17);
+pub(crate) const HANDLER_RENAME_DATA: HandlerID = HandlerID(18);
+pub const HANDLER_RENAME_FILE: HandlerID = HandlerID(19);
+pub const HANDLER_READ_ALL: HandlerID = HandlerID(20);
+pub const HANDLER_SERVER_VERIFY: HandlerID = HandlerID(21);
+pub const HANDLER_TRACE: HandlerID = HandlerID(22);
+pub(crate) const HANDLER_LISTEN: HandlerID = HandlerID(23);
+pub const HANDLER_DELETE_BUCKET_METADATA: HandlerID = HandlerID(24);
+pub const HANDLER_LOAD_BUCKET_METADATA: HandlerID = HandlerID(25);
+pub const HANDLER_RELOAD_SITE_REPLICATION_CONFIG: HandlerID = HandlerID(26);
+pub const HANDLER_RELOAD_POOL_META: HandlerID = HandlerID(27);
+pub const HANDLER_STOP_REBALANCE: HandlerID = HandlerID(28);
+pub const HANDLER_LOAD_REBALANCE_META: HandlerID = HandlerID(29);
+pub const HANDLER_LOAD_TRANSITION_TIER_CONFIG: HandlerID = HandlerID(30);
+pub const HANDLER_DELETE_POLICY: HandlerID = HandlerID(31);
+pub const HANDLER_LOAD_POLICY: HandlerID = HandlerID(32);
+pub const HANDLER_LOAD_POLICY_MAPPING: HandlerID = HandlerID(33);
+pub const HANDLER_DELETE_SERVICE_ACCOUNT: HandlerID = HandlerID(34);
+pub const HANDLER_LOAD_SERVICE_ACCOUNT: HandlerID = HandlerID(35);
+pub const HANDLER_DELETE_USER: HandlerID = HandlerID(36);
+pub const HANDLER_LOAD_USER: HandlerID = HandlerID(37);
+pub const HANDLER_LOAD_GROUP: HandlerID = HandlerID(38);
+pub const HANDLER_HEAL_BUCKET: HandlerID = HandlerID(39);
+pub const HANDLER_MAKE_BUCKET: HandlerID = HandlerID(40);
+pub const HANDLER_HEAD_BUCKET: HandlerID = HandlerID(41);
+pub const HANDLER_DELETE_BUCKET: HandlerID = HandlerID(42);
+pub const HANDLER_GET_METRICS: HandlerID = HandlerID(43);
+pub const HANDLER_GET_RESOURCE_METRICS: HandlerID = HandlerID(44);
+pub const HANDLER_GET_MEM_INFO: HandlerID = HandlerID(45);
+pub const HANDLER_GET_PROC_INFO: HandlerID = HandlerID(46);
+pub const HANDLER_GET_OS_INFO: HandlerID = HandlerID(47);
+pub const HANDLER_GET_PARTITIONS: HandlerID = HandlerID(48);
+pub const HANDLER_GET_NET_INFO: HandlerID = HandlerID(49);
+pub const HANDLER_GET_CP_US: HandlerID = HandlerID(50);
+pub const HANDLER_SERVER_INFO: HandlerID = HandlerID(51);
+pub const HANDLER_GET_SYS_CONFIG: HandlerID = HandlerID(52);
+pub const HANDLER_GET_SYS_SERVICES: HandlerID = HandlerID(53);
+pub const HANDLER_GET_SYS_ERRORS: HandlerID = HandlerID(54);
+pub const HANDLER_GET_ALL_BUCKET_STATS: HandlerID = HandlerID(55);
+pub const HANDLER_GET_BUCKET_STATS: HandlerID = HandlerID(56);
+pub const HANDLER_GET_SR_METRICS: HandlerID = HandlerID(57);
+pub const HANDLER_GET_PEER_METRICS: HandlerID = HandlerID(58);
+pub const HANDLER_GET_METACACHE_LISTING: HandlerID = HandlerID(59);
+pub const HANDLER_UPDATE_METACACHE_LISTING: HandlerID = HandlerID(60);
+pub const HANDLER_GET_PEER_BUCKET_METRICS: HandlerID = HandlerID(61);
+pub const HANDLER_STORAGE_INFO: HandlerID = HandlerID(62);
+pub const HANDLER_CONSOLE_LOG: HandlerID = HandlerID(63);
+pub const HANDLER_LIST_DIR: HandlerID = HandlerID(64);
+pub const HANDLER_GET_LOCKS: HandlerID = HandlerID(65);
+pub const HANDLER_BACKGROUND_HEAL_STATUS: HandlerID = HandlerID(66);
+pub const HANDLER_GET_LAST_DAY_TIER_STATS: HandlerID = HandlerID(67);
+pub const HANDLER_SIGNAL_SERVICE: HandlerID = HandlerID(68);
+pub const HANDLER_GET_BANDWIDTH: HandlerID = HandlerID(69);
+pub const HANDLER_WRITE_ALL: HandlerID = HandlerID(70);
+pub const HANDLER_LIST_BUCKETS: HandlerID = HandlerID(71);
+pub const HANDLER_RENAME_DATA_INLINE: HandlerID = HandlerID(72);
+pub const HANDLER_RENAME_DATA2: HandlerID = HandlerID(73);
+pub(crate) const HANDLER_CHECK_PARTS2: HandlerID = HandlerID(74);
+pub const HANDLER_RENAME_PART: HandlerID = HandlerID(75);
+pub const HANDLER_CLEAR_UPLOAD_ID: HandlerID = HandlerID(76);
+pub const HANDLER_CHECK_PARTS3: HandlerID = HandlerID(77);
+pub const HANDLER_RESTORE_CAPABILITY: HandlerID = HandlerID(78);
 
 // Add more above here ^^^
 // If all handlers are used, the type of Handler can be changed.
 // Handlers have no versioning, so non-compatible handler changes must result in new IDs.
-pub const handlerTest: HandlerID = HandlerID(79);
-pub const handlerTest2: HandlerID = HandlerID(80);
-pub const handlerLast: HandlerID = HandlerID(81);
+pub const HANDLER_TEST: HandlerID = HandlerID(79);
+pub const HANDLER_TEST2: HandlerID = HandlerID(80);
+pub const HANDLER_LAST: HandlerID = HandlerID(81);
 
 // handlerPrefixes are prefixes for handler IDs used for tracing.
 // If a handler is not listed here, it will be traced with "grid" prefix.
-pub(crate) const handlerPrefixes: [&str; handlerLast.0 as usize] = {
-    let mut a = [""; handlerLast.0 as usize];
-    a[HandlerLockLock.0 as usize] = lockPrefix;
-    a[HandlerLockRLock.0 as usize] = lockPrefix;
-    a[HandlerLockUnlock.0 as usize] = lockPrefix;
-    a[HandlerLockRUnlock.0 as usize] = lockPrefix;
-    a[HandlerLockRefresh.0 as usize] = lockPrefix;
-    a[HandlerLockForceUnlock.0 as usize] = lockPrefix;
-    a[HandlerWalkDir.0 as usize] = storagePrefix;
-    a[HandlerStatVol.0 as usize] = storagePrefix;
-    a[HandlerDiskInfo.0 as usize] = storagePrefix;
-    a[HandlerNSScanner.0 as usize] = storagePrefix;
-    a[HandlerReadXL.0 as usize] = storagePrefix;
-    a[HandlerReadVersion.0 as usize] = storagePrefix;
-    a[HandlerDeleteFile.0 as usize] = storagePrefix;
-    a[HandlerDeleteVersion.0 as usize] = storagePrefix;
-    a[HandlerUpdateMetadata.0 as usize] = storagePrefix;
-    a[HandlerWriteMetadata.0 as usize] = storagePrefix;
-    a[HandlerCheckParts.0 as usize] = storagePrefix;
-    a[HandlerRenameData.0 as usize] = storagePrefix;
-    a[HandlerRenameFile.0 as usize] = storagePrefix;
-    a[HandlerReadAll.0 as usize] = storagePrefix;
-    a[HandlerWriteAll.0 as usize] = storagePrefix;
-    a[HandlerServerVerify.0 as usize] = bootstrapPrefix;
-    a[HandlerTrace.0 as usize] = peerPrefix;
-    a[HandlerListen.0 as usize] = peerPrefix;
-    a[HandlerDeleteBucketMetadata.0 as usize] = peerPrefix;
-    a[HandlerLoadBucketMetadata.0 as usize] = peerPrefix;
-    a[HandlerReloadSiteReplicationConfig.0 as usize] = peerPrefix;
-    a[HandlerReloadPoolMeta.0 as usize] = peerPrefix;
-    a[HandlerStopRebalance.0 as usize] = peerPrefix;
-    a[HandlerLoadRebalanceMeta.0 as usize] = peerPrefix;
-    a[HandlerLoadTransitionTierConfig.0 as usize] = peerPrefix;
-    a[HandlerDeletePolicy.0 as usize] = peerPrefix;
-    a[HandlerLoadPolicy.0 as usize] = peerPrefix;
-    a[HandlerLoadPolicyMapping.0 as usize] = peerPrefix;
-    a[HandlerDeleteServiceAccount.0 as usize] = peerPrefix;
-    a[HandlerLoadServiceAccount.0 as usize] = peerPrefix;
-    a[HandlerDeleteUser.0 as usize] = peerPrefix;
-    a[HandlerLoadUser.0 as usize] = peerPrefix;
-    a[HandlerLoadGroup.0 as usize] = peerPrefix;
-    a[HandlerMakeBucket.0 as usize] = peerPrefixS3;
-    a[HandlerHeadBucket.0 as usize] = peerPrefixS3;
-    a[HandlerDeleteBucket.0 as usize] = peerPrefixS3;
-    a[HandlerHealBucket.0 as usize] = healPrefix;
-    a[HandlerGetMetrics.0 as usize] = peerPrefix;
-    a[HandlerGetResourceMetrics.0 as usize] = peerPrefix;
-    a[HandlerGetMemInfo.0 as usize] = peerPrefix;
-    a[HandlerGetProcInfo.0 as usize] = peerPrefix;
-    a[HandlerGetOSInfo.0 as usize] = peerPrefix;
-    a[HandlerGetPartitions.0 as usize] = peerPrefix;
-    a[HandlerGetNetInfo.0 as usize] = peerPrefix;
-    a[HandlerGetCPUs.0 as usize] = peerPrefix;
-    a[HandlerServerInfo.0 as usize] = peerPrefix;
-    a[HandlerGetSysConfig.0 as usize] = peerPrefix;
-    a[HandlerGetSysServices.0 as usize] = peerPrefix;
-    a[HandlerGetSysErrors.0 as usize] = peerPrefix;
-    a[HandlerGetAllBucketStats.0 as usize] = peerPrefix;
-    a[HandlerGetBucketStats.0 as usize] = peerPrefix;
-    a[HandlerGetSRMetrics.0 as usize] = peerPrefix;
-    a[HandlerGetPeerMetrics.0 as usize] = peerPrefix;
-    a[HandlerGetMetacacheListing.0 as usize] = peerPrefix;
-    a[HandlerUpdateMetacacheListing.0 as usize] = peerPrefix;
-    a[HandlerGetPeerBucketMetrics.0 as usize] = peerPrefix;
-    a[HandlerStorageInfo.0 as usize] = peerPrefix;
-    a[HandlerConsoleLog.0 as usize] = peerPrefix;
-    a[HandlerListDir.0 as usize] = storagePrefix;
-    a[HandlerListBuckets.0 as usize] = peerPrefixS3;
-    a[HandlerRenameDataInline.0 as usize] = storagePrefix;
-    a[HandlerRenameData2.0 as usize] = storagePrefix;
-    a[HandlerCheckParts2.0 as usize] = storagePrefix;
-    a[HandlerCheckParts3.0 as usize] = storagePrefix;
-    a[HandlerRenamePart.0 as usize] = storagePrefix;
-    a[HandlerClearUploadID.0 as usize] = peerPrefix;
-    a[HandlerRestoreCapability.0 as usize] = peerPrefix;
+pub(crate) const HANDLER_PREFIXES: [&str; HANDLER_LAST.0 as usize] = {
+    let mut a = [""; HANDLER_LAST.0 as usize];
+    a[HANDLER_LOCK_LOCK.0 as usize] = LOCK_PREFIX;
+    a[HANDLER_LOCK_R_LOCK.0 as usize] = LOCK_PREFIX;
+    a[HANDLER_LOCK_UNLOCK.0 as usize] = LOCK_PREFIX;
+    a[HANDLER_LOCK_R_UNLOCK.0 as usize] = LOCK_PREFIX;
+    a[HANDLER_LOCK_REFRESH.0 as usize] = LOCK_PREFIX;
+    a[HANDLER_LOCK_FORCE_UNLOCK.0 as usize] = LOCK_PREFIX;
+    a[HANDLER_WALK_DIR.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_STAT_VOL.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_DISK_INFO.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_NS_SCANNER.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_READ_XL.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_READ_VERSION.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_DELETE_FILE.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_DELETE_VERSION.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_UPDATE_METADATA.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_WRITE_METADATA.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_CHECK_PARTS.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_RENAME_DATA.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_RENAME_FILE.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_READ_ALL.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_WRITE_ALL.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_SERVER_VERIFY.0 as usize] = BOOTSTRAP_PREFIX;
+    a[HANDLER_TRACE.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LISTEN.0 as usize] = PEER_PREFIX;
+    a[HANDLER_DELETE_BUCKET_METADATA.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LOAD_BUCKET_METADATA.0 as usize] = PEER_PREFIX;
+    a[HANDLER_RELOAD_SITE_REPLICATION_CONFIG.0 as usize] = PEER_PREFIX;
+    a[HANDLER_RELOAD_POOL_META.0 as usize] = PEER_PREFIX;
+    a[HANDLER_STOP_REBALANCE.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LOAD_REBALANCE_META.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LOAD_TRANSITION_TIER_CONFIG.0 as usize] = PEER_PREFIX;
+    a[HANDLER_DELETE_POLICY.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LOAD_POLICY.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LOAD_POLICY_MAPPING.0 as usize] = PEER_PREFIX;
+    a[HANDLER_DELETE_SERVICE_ACCOUNT.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LOAD_SERVICE_ACCOUNT.0 as usize] = PEER_PREFIX;
+    a[HANDLER_DELETE_USER.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LOAD_USER.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LOAD_GROUP.0 as usize] = PEER_PREFIX;
+    a[HANDLER_MAKE_BUCKET.0 as usize] = PEER_PREFIX_S3;
+    a[HANDLER_HEAD_BUCKET.0 as usize] = PEER_PREFIX_S3;
+    a[HANDLER_DELETE_BUCKET.0 as usize] = PEER_PREFIX_S3;
+    a[HANDLER_HEAL_BUCKET.0 as usize] = HEAL_PREFIX;
+    a[HANDLER_GET_METRICS.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_RESOURCE_METRICS.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_MEM_INFO.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_PROC_INFO.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_OS_INFO.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_PARTITIONS.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_NET_INFO.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_CP_US.0 as usize] = PEER_PREFIX;
+    a[HANDLER_SERVER_INFO.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_SYS_CONFIG.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_SYS_SERVICES.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_SYS_ERRORS.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_ALL_BUCKET_STATS.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_BUCKET_STATS.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_SR_METRICS.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_PEER_METRICS.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_METACACHE_LISTING.0 as usize] = PEER_PREFIX;
+    a[HANDLER_UPDATE_METACACHE_LISTING.0 as usize] = PEER_PREFIX;
+    a[HANDLER_GET_PEER_BUCKET_METRICS.0 as usize] = PEER_PREFIX;
+    a[HANDLER_STORAGE_INFO.0 as usize] = PEER_PREFIX;
+    a[HANDLER_CONSOLE_LOG.0 as usize] = PEER_PREFIX;
+    a[HANDLER_LIST_DIR.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_LIST_BUCKETS.0 as usize] = PEER_PREFIX_S3;
+    a[HANDLER_RENAME_DATA_INLINE.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_RENAME_DATA2.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_CHECK_PARTS2.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_CHECK_PARTS3.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_RENAME_PART.0 as usize] = STORAGE_PREFIX;
+    a[HANDLER_CLEAR_UPLOAD_ID.0 as usize] = PEER_PREFIX;
+    a[HANDLER_RESTORE_CAPABILITY.0 as usize] = PEER_PREFIX;
     a
 };
 
-pub(crate) const lockPrefix: &str = "lockR";
-pub(crate) const storagePrefix: &str = "storageR";
-pub(crate) const bootstrapPrefix: &str = "bootstrap";
-pub(crate) const peerPrefix: &str = "peer";
-pub(crate) const peerPrefixS3: &str = "peerS3";
-pub(crate) const healPrefix: &str = "heal";
+pub(crate) const LOCK_PREFIX: &str = "lockR";
+pub(crate) const STORAGE_PREFIX: &str = "storageR";
+pub(crate) const BOOTSTRAP_PREFIX: &str = "bootstrap";
+pub(crate) const PEER_PREFIX: &str = "peer";
+pub(crate) const PEER_PREFIX_S3: &str = "peerS3";
+pub(crate) const HEAL_PREFIX: &str = "heal";
 
 // Go init(): call once at startup (no life-before-main in Rust).
 pub fn init_handlers() {
     // Static check if we exceed 255 handler ids.
     // Extend the type to uint16 when hit.
-    if (handlerLast.0 as u32) > 255 {
-        panic!("out of handler IDs. {} > {}", handlerLast.0, 255);
+    if (HANDLER_LAST.0 as u32) > 255 {
+        panic!("out of handler IDs. {} > {}", HANDLER_LAST.0, 255);
     }
 }
 
 impl HandlerID {
     pub fn valid(&self) -> bool {
-        *self != handlerInvalid && *self < handlerLast
+        *self != HANDLER_INVALID && *self < HANDLER_LAST
     }
 
-    pub fn isTestHandler(&self) -> bool {
-        *self >= handlerTest && *self <= handlerTest2
+    pub fn is_test_handler(&self) -> bool {
+        *self >= HANDLER_TEST && *self <= HANDLER_TEST2
     }
 }
 
@@ -222,7 +222,7 @@ impl From<String> for RemoteErr {
 
 // NewRemoteErr creates a new remote error.
 // The error type is not preserved.
-pub fn NewRemoteErr(err: Option<&Error>) -> Option<RemoteErr> {
+pub fn new_remote_err(err: Option<&Error>) -> Option<RemoteErr> {
     let err = err?;
     let r = RemoteErr(err.to_string());
     Some(r)
@@ -230,32 +230,32 @@ pub fn NewRemoteErr(err: Option<&Error>) -> Option<RemoteErr> {
 
 // NewNPErr is a helper to no payload and optional remote error.
 // The error type is not preserved.
-pub fn NewNPErr(err: Option<&Error>) -> (NoPayload, Option<RemoteErr>) {
+pub fn new_np_err(err: Option<&Error>) -> (NoPayload, Option<RemoteErr>) {
     let Some(err) = err else { return (NoPayload::default(), None) };
     let r = RemoteErr(err.to_string());
     (NoPayload::default(), Some(r))
 }
 
 // NewRemoteErrString creates a new remote error from a string.
-pub fn NewRemoteErrString(msg: &str) -> Option<RemoteErr> {
+pub fn new_remote_err_string(msg: &str) -> Option<RemoteErr> {
     let r = RemoteErr(msg.to_string());
     Some(r)
 }
 
 impl RemoteErr {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         self.0.clone()
     }
 
     // Is returns if the string representation matches.
     // (Go: r == nil || other == nil => r == other; else errors.As(other,&o) => r == &o which compares
     // pointers and is therefore always false.)
-    pub fn Is(r: Option<&RemoteErr>, other: Option<&Error>) -> bool {
+    pub fn is(r: Option<&RemoteErr>, other: Option<&Error>) -> bool {
         if r.is_none() || other.is_none() {
             return r.is_none() && other.is_none();
         }
         let other = other.unwrap();
-        if IsRemoteErr(other).is_some() {
+        if is_remote_err(other).is_some() {
             return false;
         }
         false
@@ -271,7 +271,7 @@ impl std::fmt::Display for RemoteErr {
 impl std::error::Error for RemoteErr {}
 
 // IsRemoteErr returns the value if the error is a RemoteErr.
-pub fn IsRemoteErr(err: &Error) -> Option<RemoteErr> {
+pub fn is_remote_err(err: &Error) -> Option<RemoteErr> {
     for e in err.chain() {
         if let Some(r) = s3lite_errkit::find::<_, RemoteErr>(&e) {
             return Some(r.clone());
@@ -305,54 +305,54 @@ pub struct StreamHandler {
     // Upstream will block when request channel is full.
     // Response packets can be sent at any time.
     // Any non-nil error sent as response means no more responses are sent.
-    pub Handle: StreamHandlerFn,
+    pub handle: StreamHandlerFn,
 
     // Subroute for handler.
     // Subroute must be static and clients should specify a matching subroute.
     // Should not be set unless there are different handlers for the same HandlerID.
-    pub Subroute: String,
+    pub subroute: String,
 
     // OutCapacity is the output capacity. If <= 0 capacity will be 1.
-    pub OutCapacity: i32,
+    pub out_capacity: i32,
 
     // InCapacity is the output capacity.
     // If == 0 no input is expected
-    pub InCapacity: i32,
+    pub in_capacity: i32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct subHandlerID(pub [u8; 32]);
+pub struct SubHandlerID(pub [u8; 32]);
 
-impl Default for subHandlerID {
+impl Default for SubHandlerID {
     fn default() -> Self {
-        subHandlerID([0u8; 32])
+        SubHandlerID([0u8; 32])
     }
 }
 
-pub fn makeSubHandlerID(id: HandlerID, subRoute: &str) -> subHandlerID {
-    let mut b = subHandlerID(crate::internal::hash::sha256::Sum256(subRoute.as_bytes()));
+pub fn make_sub_handler_id(id: HandlerID, sub_route: &str) -> SubHandlerID {
+    let mut b = SubHandlerID(crate::internal::hash::sha256::sum256(sub_route.as_bytes()));
     b.0[0] = id.0;
     b.0[1] = 0; // Reserved
     b
 }
 
-impl subHandlerID {
-    pub(crate) fn withHandler(mut self, id: HandlerID) -> subHandlerID {
+impl SubHandlerID {
+    pub(crate) fn with_handler(mut self, id: HandlerID) -> SubHandlerID {
         self.0[0] = id.0;
         self.0[1] = 0; // Reserved
         self
     }
 
     // (Go: nil receiver returns "")
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.iter().map(|b| format!("{b:02x}")).collect::<String>()
     }
 }
 
-pub(crate) fn makeZeroSubHandlerID(id: HandlerID) -> subHandlerID {
+pub(crate) fn make_zero_sub_handler_id(id: HandlerID) -> SubHandlerID {
     let mut b = [0u8; 32];
     b[0] = id.0;
-    subHandlerID(b)
+    SubHandlerID(b)
 }
 
 // Cancellation causes the grid sends to its peers as text.

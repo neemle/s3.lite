@@ -13,81 +13,81 @@ use super::*;
 
 impl NotificationSys {
     // GetBandwidthReports - gets the bandwidth report from all nodes including self.
-    pub async fn GetBandwidthReports(&self, ctx: &Ctx, buckets: &[String]) -> bandwidth::BucketBandwidthReport {
+    pub async fn get_bandwidth_reports(&self, ctx: &Ctx, buckets: &[String]) -> bandwidth::BucketBandwidthReport {
         let sys = self;
-        let reports: Arc<Mutex<Vec<Option<bandwidth::BucketBandwidthReport>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for index in 0..sys.peerClients.len() {
-            if sys.peerClients[index].is_none() {
+        let reports: Arc<Mutex<Vec<Option<bandwidth::BucketBandwidthReport>>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for index in 0..sys.peer_clients.len() {
+            if sys.peer_clients[index].is_none() {
                 continue;
             }
-            let (client, ctx2, buckets2, reports2) = (sys.peerClients[index].clone().unwrap(), ctx.clone(), buckets.to_vec(), reports.clone());
-            g.Go(async move {
-                let r = client.MonitorBandwidth(&ctx2, buckets2).await?;
+            let (client, ctx2, buckets2, reports2) = (sys.peer_clients[index].clone().unwrap(), ctx.clone(), buckets.to_vec(), reports.clone());
+            g.go(async move {
+                let r = client.monitor_bandwidth(&ctx2, buckets2).await?;
                 reports2.lock().unwrap()[index] = Some(r);
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress",
-                &sys.peerClients[index].as_ref().unwrap().host.String()); r };
-            let ctx = logger::SetReqInfo(ctx, reqInfo);
-            peersLogOnceIf(&ctx, err.as_ref(), &sys.peerClients[index].as_ref().unwrap().host.String(), &[]);
+        for (index, err) in g.wait().await.iter().enumerate() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress",
+                &sys.peer_clients[index].as_ref().unwrap().host.string()); r };
+            let ctx = logger::set_req_info(ctx, req_info);
+            peers_log_once_if(&ctx, err.as_ref(), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
         }
         let mut reports = std::mem::take(&mut *reports.lock().unwrap());
-        reports.push(Some(self.app.repl.bucket_monitor.GetReport(&bandwidth::SelectBuckets(buckets.to_vec()))));
-        let mut consolidatedReport = bandwidth::BucketBandwidthReport {
-            BucketStats: HashMap::new(),
+        reports.push(Some(self.app.repl.bucket_monitor.get_report(&bandwidth::select_buckets(buckets.to_vec()))));
+        let mut consolidated_report = bandwidth::BucketBandwidthReport {
+            bucket_stats: HashMap::new(),
             ..Default::default()
         };
         for report in reports.iter() {
             let Some(report) = report else {
                 continue;
             };
-            if report.BucketStats.is_empty() {
+            if report.bucket_stats.is_empty() {
                 // report.BucketStats == nil
                 continue;
             }
-            for opts in report.BucketStats.keys() {
-                let mut d = match consolidatedReport.BucketStats.get(opts) {
+            for opts in report.bucket_stats.keys() {
+                let mut d = match consolidated_report.bucket_stats.get(opts) {
                     Some(d) => d.clone(),
                     None => bandwidth::Details {
-                        LimitInBytesPerSecond: report.BucketStats[opts].LimitInBytesPerSecond,
+                        limit_in_bytes_per_second: report.bucket_stats[opts].limit_in_bytes_per_second,
                         ..Default::default()
                     },
                 };
-                if let Some(dt) = report.BucketStats.get(opts) {
-                    d.CurrentBandwidthInBytesPerSecond += dt.CurrentBandwidthInBytesPerSecond;
+                if let Some(dt) = report.bucket_stats.get(opts) {
+                    d.current_bandwidth_in_bytes_per_second += dt.current_bandwidth_in_bytes_per_second;
                 }
-                consolidatedReport.BucketStats.insert(opts.clone(), d);
+                consolidated_report.bucket_stats.insert(opts.clone(), d);
             }
         }
-        consolidatedReport
+        consolidated_report
     }
 
-    pub(crate) async fn collectPeerMetrics(&self, ctx: &Ctx, peerChannels: Vec<Option<mpsc::Receiver<MetricV2>>>, g: errgroup::Group) -> mpsc::Receiver<MetricV2> {
+    pub(crate) async fn collect_peer_metrics(&self, ctx: &Ctx, peer_channels: Vec<Option<mpsc::Receiver<MetricV2>>>, g: errgroup::Group) -> mpsc::Receiver<MetricV2> {
         let sys = self;
-        let (ch, chRx) = mpsc::channel::<MetricV2>(1);
-        let mut peerChannels = peerChannels;
+        let (ch, ch_rx) = mpsc::channel::<MetricV2>(1);
+        let mut peer_channels = peer_channels;
         let mut wg = tokio::task::JoinSet::new();
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                if sys.peerClients[index].is_some() {
-                    let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress",
-                        &sys.peerClients[index].as_ref().unwrap().host.String()); r };
-                    peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), Some(err), &sys.peerClients[index].as_ref().unwrap().host.String(), &[]);
+                if sys.peer_clients[index].is_some() {
+                    let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress",
+                        &sys.peer_clients[index].as_ref().unwrap().host.string()); r };
+                    peers_log_once_if(&logger::set_req_info(ctx, req_info), Some(err), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
                 } else {
-                    peersLogOnceIf(ctx, Some(err), "peer-offline", &[]);
+                    peers_log_once_if(ctx, Some(err), "peer-offline", &[]);
                 }
                 continue;
             }
-            let mut peerChannel = peerChannels[index].take().unwrap();
+            let mut peer_channel = peer_channels[index].take().unwrap();
             let (ctx, ch) = (ctx.clone(), ch.clone());
             wg.spawn(async move {
                 loop {
                     tokio::select! {
-                        m = peerChannel.recv() => {
+                        m = peer_channel.recv() => {
                             let Some(m) = m else {
                                 return;
                             };
@@ -107,51 +107,51 @@ impl NotificationSys {
         }
         tokio::spawn(async move {
             while wg.join_next().await.is_some() {}
-            xioutil::SafeClose(Some(ch));
+            xioutil::safe_close(Some(ch));
         });
-        chRx
+        ch_rx
     }
 
     // GetBucketMetrics - gets the cluster level bucket metrics from all nodes excluding self.
-    pub(crate) async fn GetBucketMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
+    pub(crate) async fn get_bucket_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
-        for index in 0..sys.peerClients.len() {
-            let (client, ctx2, peerChannels2) = (sys.peerClients[index].clone(), ctx.clone(), peerChannels.clone());
-            g.Go(async move {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        let peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
+        for index in 0..sys.peer_clients.len() {
+            let (client, ctx2, peer_channels2) = (sys.peer_clients[index].clone(), ctx.clone(), peer_channels.clone());
+            g.go(async move {
                 let Some(client) = client else {
                     return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                 };
-                let ch = client.GetPeerBucketMetrics(&ctx2).await?;
-                peerChannels2.lock().unwrap()[index] = Some(ch);
+                let ch = client.get_peer_bucket_metrics(&ctx2).await?;
+                peer_channels2.lock().unwrap()[index] = Some(ch);
                 Ok(())
             }, index);
         }
-        let peerChannels = std::mem::take(&mut *peerChannels.lock().unwrap());
-        Some(sys.collectPeerMetrics(ctx, peerChannels, g).await)
+        let peer_channels = std::mem::take(&mut *peer_channels.lock().unwrap());
+        Some(sys.collect_peer_metrics(ctx, peer_channels, g).await)
     }
 
     // GetClusterMetrics - gets the cluster metrics from all nodes excluding self.
-    pub(crate) async fn GetClusterMetrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
+    pub(crate) async fn get_cluster_metrics(&self, ctx: &Ctx) -> Option<mpsc::Receiver<MetricV2>> {
         let sys = self;
         // TODO(port): `if sys == nil { return nil }` -- &self cannot be nil
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
-        for index in 0..sys.peerClients.len() {
-            let (client, ctx2, peerChannels2) = (sys.peerClients[index].clone(), ctx.clone(), peerChannels.clone());
-            g.Go(async move {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        let peer_channels: Arc<Mutex<Vec<Option<mpsc::Receiver<MetricV2>>>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
+        for index in 0..sys.peer_clients.len() {
+            let (client, ctx2, peer_channels2) = (sys.peer_clients[index].clone(), ctx.clone(), peer_channels.clone());
+            g.go(async move {
                 let Some(client) = client else {
                     return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                 };
-                let ch = client.GetPeerMetrics(&ctx2).await?;
-                peerChannels2.lock().unwrap()[index] = Some(ch);
+                let ch = client.get_peer_metrics(&ctx2).await?;
+                peer_channels2.lock().unwrap()[index] = Some(ch);
                 Ok(())
             }, index);
         }
-        let peerChannels = std::mem::take(&mut *peerChannels.lock().unwrap());
-        Some(sys.collectPeerMetrics(ctx, peerChannels, g).await)
+        let peer_channels = std::mem::take(&mut *peer_channels.lock().unwrap());
+        Some(sys.collect_peer_metrics(ctx, peer_channels, g).await)
     }
 
     // ServiceFreeze freezes all S3 API calls when 'freeze' is true,
@@ -161,37 +161,37 @@ impl NotificationSys {
     //   - Server needs to be restarted through the admin API
     //   - 'freeze' should be set to 'false' for this call
     //     to resume normal operations.
-    pub async fn ServiceFreeze(&self, _ctx: &Ctx, freeze: bool) -> Vec<NotificationPeerErr> {
+    pub async fn service_freeze(&self, _ctx: &Ctx, freeze: bool) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let mut serviceSig = serviceUnFreeze;
+        let mut service_sig = ServiceUnFreeze;
         if freeze {
-            serviceSig = serviceFreeze;
+            service_sig = ServiceFreeze;
         }
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
             let c = client.clone();
-            ng.Go(&GlobalContext, move || {
+            ng.go(&GLOBAL_CONTEXT, move || {
                 let client = c.clone();
-                Box::pin(async move { client.SignalService(serviceSig, "", false, None).await })
+                Box::pin(async move { client.signal_service(service_sig, "", false, None).await })
             }, idx, client.host.clone()).await;
         }
-        let nerrs = ng.Wait().await;
+        let nerrs = ng.wait().await;
         if freeze {
-            self.app.life.freezeServices();
+            self.app.life.freeze_services();
         } else {
-            self.app.life.unfreezeServices();
+            self.app.life.unfreeze_services();
         }
         nerrs
     }
 
     // Netperf - perform mesh style network throughput test
-    pub async fn Netperf(&self, ctx: &Ctx, duration: Duration) -> Vec<admin_types::NetperfNodeResult> {
+    pub async fn netperf(&self, ctx: &Ctx, duration: Duration) -> Vec<admin_types::NetperfNodeResult> {
         let sys = self;
-        let length = sys.allPeerClients.len();
+        let length = sys.all_peer_clients.len();
         if length == 0 {
             // For single node erasure setup.
             return Vec::new();
@@ -204,28 +204,28 @@ impl NotificationSys {
         }
 
         let mut wg = tokio::task::JoinSet::new();
-        for index in 0..sys.peerClients.len() {
-            if sys.peerClients[index].is_none() {
+        for index in 0..sys.peer_clients.len() {
+            if sys.peer_clients[index].is_none() {
                 continue;
             }
-            let (client, ctx2, results2) = (sys.peerClients[index].clone().unwrap(), ctx.clone(), results.clone());
+            let (client, ctx2, results2) = (sys.peer_clients[index].clone().unwrap(), ctx.clone(), results.clone());
             wg.spawn(async move {
-                let rr = client.Netperf(&ctx2, duration).await;
+                let rr = client.netperf(&ctx2, duration).await;
                 let u = url::URL {
-                    Scheme: scheme.to_string(),
-                    Host: client.host.String(),
+                    scheme: scheme.to_string(),
+                    host: client.host.string(),
                     ..Default::default()
                 };
                 let mut results = results2.lock().unwrap();
                 match rr {
                     Err(err) => {
-                        results[index].Error = err.to_string();
+                        results[index].error = err.to_string();
                     }
                     Ok(r) => {
                         results[index] = r;
                     }
                 }
-                results[index].Endpoint = u.String();
+                results[index].endpoint = u.string();
             });
         }
 
@@ -234,14 +234,14 @@ impl NotificationSys {
         wg.spawn(async move {
             let r = netperf(app, &ctx2, duration).await;
             let u = url::URL {
-                Scheme: scheme.to_string(),
-                Host: app.rt.local_node_name.read().clone(),
+                scheme: scheme.to_string(),
+                host: app.rt.local_node_name.read().clone(),
                 ..Default::default()
             };
             let mut results = results2.lock().unwrap();
             let last = results.len() - 1;
             results[last] = r;
-            results[last].Endpoint = u.String();
+            results[last].endpoint = u.string();
         });
         while wg.join_next().await.is_some() {}
 
@@ -251,9 +251,9 @@ impl NotificationSys {
 
     // SpeedTest run GET/PUT tests at input concurrency for requested object size,
     // optionally you can extend the tests longer with time.Duration.
-    pub async fn SpeedTest(&self, ctx: &Ctx, sopts: speedTestOpts) -> Vec<SpeedTestResult> {
+    pub async fn speed_test(&self, ctx: &Ctx, sopts: SpeedTestOpts) -> Vec<SpeedTestResult> {
         let sys = self;
-        let mut length = sys.allPeerClients.len();
+        let mut length = sys.all_peer_clients.len();
         if length == 0 {
             // For single node erasure setup.
             length = 1;
@@ -266,51 +266,51 @@ impl NotificationSys {
         }
 
         let mut wg = tokio::task::JoinSet::new();
-        for index in 0..sys.peerClients.len() {
-            if sys.peerClients[index].is_none() {
+        for index in 0..sys.peer_clients.len() {
+            if sys.peer_clients[index].is_none() {
                 continue;
             }
-            let (client, ctx2, results2, sopts2) = (sys.peerClients[index].clone().unwrap(), ctx.clone(), results.clone(), sopts.clone());
+            let (client, ctx2, results2, sopts2) = (sys.peer_clients[index].clone().unwrap(), ctx.clone(), results.clone(), sopts.clone());
             wg.spawn(async move {
-                let rr = client.SpeedTest(&ctx2, sopts2).await;
+                let rr = client.speed_test(&ctx2, sopts2).await;
                 let u = url::URL {
-                    Scheme: scheme.to_string(),
-                    Host: client.host.String(),
+                    scheme: scheme.to_string(),
+                    host: client.host.string(),
                     ..Default::default()
                 };
                 let mut results = results2.lock().unwrap();
                 match rr {
                     Err(err) => {
-                        results[index].Error = err.to_string();
+                        results[index].error = err.to_string();
                     }
                     Ok(r) => {
                         results[index] = r;
                     }
                 }
-                results[index].Endpoint = u.String();
+                results[index].endpoint = u.string();
             });
         }
 
         let (ctx2, results2, sopts2) = (ctx.clone(), results.clone(), sopts.clone());
         let app = self.app;
         wg.spawn(async move {
-            let rr = selfSpeedTest(app, &ctx2, sopts2).await;
+            let rr = self_speed_test(app, &ctx2, sopts2).await;
             let u = url::URL {
-                Scheme: scheme.to_string(),
-                Host: app.rt.local_node_name.read().clone(),
+                scheme: scheme.to_string(),
+                host: app.rt.local_node_name.read().clone(),
                 ..Default::default()
             };
             let mut results = results2.lock().unwrap();
             let last = results.len() - 1;
             match rr {
                 Err(err) => {
-                    results[last].Error = err.to_string();
+                    results[last].error = err.to_string();
                 }
                 Ok(r) => {
                     results[last] = r;
                 }
             }
-            results[last].Endpoint = u.String();
+            results[last].endpoint = u.string();
         });
         while wg.join_next().await.is_some() {}
 
@@ -319,22 +319,22 @@ impl NotificationSys {
     }
 
     // DriveSpeedTest - Drive performance information
-    pub async fn DriveSpeedTest(&self, ctx: &Ctx, opts: admin_types::DriveSpeedTestOpts) -> mpsc::Receiver<admin_types::DriveSpeedTestResult> {
+    pub async fn drive_speed_test(&self, ctx: &Ctx, opts: admin_types::DriveSpeedTestOpts) -> mpsc::Receiver<admin_types::DriveSpeedTestResult> {
         let sys = self;
-        let (ch, chRx) = mpsc::channel::<admin_types::DriveSpeedTestResult>(1);
+        let (ch, ch_rx) = mpsc::channel::<admin_types::DriveSpeedTestResult>(1);
         let mut wg = tokio::task::JoinSet::new();
-        for client in sys.peerClients.iter() {
+        for client in sys.peer_clients.iter() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, opts2, ch2) = (client.clone(), ctx.clone(), opts.clone(), ch.clone());
             wg.spawn(async move {
-                let (mut resp, err) = match client.DriveSpeedTest(&ctx2, opts2).await {
+                let (mut resp, err) = match client.drive_speed_test(&ctx2, opts2).await {
                     Ok(resp) => (resp, None),
                     Err(err) => (admin_types::DriveSpeedTestResult::default(), Some(err)),
                 };
                 if let Some(err) = &err {
-                    resp.Error = err.to_string();
+                    resp.error = err.to_string();
                 }
 
                 tokio::select! {
@@ -342,9 +342,9 @@ impl NotificationSys {
                     _ = ch2.send(resp) => {}
                 }
 
-                let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("remotePeer", &client.host.String()); r };
-                let ctx = logger::SetReqInfo(&GlobalContext, reqInfo);
-                peersLogOnceIf(&ctx, err.as_ref(), &client.host.String(), &[]);
+                let req_info = { let r = logger::ReqInfo::default(); r.append_tags("remotePeer", &client.host.string()); r };
+                let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
+                peers_log_once_if(&ctx, err.as_ref(), &client.host.string(), &[]);
             });
         }
 
@@ -354,31 +354,31 @@ impl NotificationSys {
             tokio::select! {
                 _ = ctx2.cancelled() => {}
                 // TODO(port): driveSpeedTest takes a CancellationToken in its port
-                r = async { let token = ctx2.to_token(); driveSpeedTest(app, &s3lite_ctx::Ctx::from(token), opts2).await } => { let _ = ch2.send(r).await; }
+                r = async { let token = ctx2.to_token(); drive_speed_test(app, &s3lite_ctx::Ctx::from(token), opts2).await } => { let _ = ch2.send(r).await; }
             }
         });
 
         tokio::spawn(async move {
             while wg.join_next().await.is_some() {}
-            xioutil::SafeClose(Some(ch));
+            xioutil::safe_close(Some(ch));
         });
 
-        chRx
+        ch_rx
     }
 
     // ReloadSiteReplicationConfig - tells all peer s3.lite nodes to reload the
     // site-replication configuration.
-    pub async fn ReloadSiteReplicationConfig(&self, ctx: &Ctx) -> Vec<Option<Error>> {
+    pub async fn reload_site_replication_config(&self, ctx: &Ctx) -> Vec<Option<Error>> {
         let sys = self;
-        let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new(default_vec(sys.allPeerClients.len())));
+        let errs: Arc<Mutex<Vec<Option<Error>>>> = Arc::new(Mutex::new(default_vec(sys.all_peer_clients.len())));
         let mut wg = tokio::task::JoinSet::new();
-        for index in 0..sys.peerClients.len() {
-            if sys.peerClients[index].is_none() {
+        for index in 0..sys.peer_clients.len() {
+            if sys.peer_clients[index].is_none() {
                 continue;
             }
-            let (client, ctx2, errs2) = (sys.peerClients[index].clone().unwrap(), ctx.clone(), errs.clone());
+            let (client, ctx2, errs2) = (sys.peer_clients[index].clone().unwrap(), ctx.clone(), errs.clone());
             wg.spawn(async move {
-                errs2.lock().unwrap()[index] = client.ReloadSiteReplicationConfig(&ctx2).await.err();
+                errs2.lock().unwrap()[index] = client.reload_site_replication_config(&ctx2).await.err();
             });
         }
 

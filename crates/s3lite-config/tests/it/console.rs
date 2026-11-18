@@ -5,48 +5,48 @@ use crate::common::{child_case, run_child, Child};
 
 #[test]
 fn colorize_if_uses_the_theme() {
-    assert_eq!(con::ColorizeIf("Error", "bad", true), "\x1b[31mbad\x1b[0m");
-    assert_eq!(con::ColorizeIf("Info", 42, true), "\x1b[36m42\x1b[0m");
-    assert_eq!(con::ColorizeIf("Print", "plain", true), "plain", "an uncolored key is left alone");
-    assert_eq!(con::ColorizeIf("NoSuchKey", "x", true), "x");
-    assert_eq!(con::ColorizeIf("Error", "bad", false), "bad");
+    assert_eq!(con::colorize_if("Error", "bad", true), "\x1b[31mbad\x1b[0m");
+    assert_eq!(con::colorize_if("Info", 42, true), "\x1b[36m42\x1b[0m");
+    assert_eq!(con::colorize_if("Print", "plain", true), "plain", "an uncolored key is left alone");
+    assert_eq!(con::colorize_if("NoSuchKey", "x", true), "x");
+    assert_eq!(con::colorize_if("Error", "bad", false), "bad");
 }
 
 #[test]
 fn set_color_replaces_a_theme_entry() {
-    con::SetColor("Custom1", "\x1b[1;35m");
-    assert_eq!(con::ColorizeIf("Custom1", "x", true), "\x1b[1;35mx\x1b[0m");
-    con::SetColor("Custom1", con::Color("\x1b[33m".to_string()));
-    assert_eq!(con::ColorizeIf("Custom1", "x", true), "\x1b[33mx\x1b[0m");
-    con::SetColor("Custom1", con::Color("\x1b[34m".to_string()));
-    assert_eq!(con::ColorizeIf("Custom1", "x", true), "\x1b[34mx\x1b[0m");
-    con::SetColor("Custom1", "\x1b[35m".to_string());
-    assert_eq!(con::ColorizeIf("Custom1", "x", true), "\x1b[35mx\x1b[0m");
-    con::SetColor("Custom1", "");
-    assert_eq!(con::ColorizeIf("Custom1", "x", true), "x");
+    con::set_color("Custom1", "\x1b[1;35m");
+    assert_eq!(con::colorize_if("Custom1", "x", true), "\x1b[1;35mx\x1b[0m");
+    con::set_color("Custom1", con::Color("\x1b[33m".to_string()));
+    assert_eq!(con::colorize_if("Custom1", "x", true), "\x1b[33mx\x1b[0m");
+    con::set_color("Custom1", con::Color("\x1b[34m".to_string()));
+    assert_eq!(con::colorize_if("Custom1", "x", true), "\x1b[34mx\x1b[0m");
+    con::set_color("Custom1", "\x1b[35m".to_string());
+    assert_eq!(con::colorize_if("Custom1", "x", true), "\x1b[35mx\x1b[0m");
+    con::set_color("Custom1", "");
+    assert_eq!(con::colorize_if("Custom1", "x", true), "x");
 }
 
 #[test]
 fn colorize_follows_the_terminal_state() {
     // under the test harness stdout is a pipe, so color is off
-    assert_eq!(con::IsColorOn(), std::io::IsTerminal::is_terminal(&std::io::stdout()) && std::env::var_os("NO_COLOR").is_none());
-    let expect = if con::IsColorOn() { "\x1b[31mx\x1b[0m" } else { "x" };
-    assert_eq!(con::Colorize("Error", "x"), expect);
+    assert_eq!(con::is_color_on(), std::io::IsTerminal::is_terminal(&std::io::stdout()) && std::env::var_os("NO_COLOR").is_none());
+    let expect = if con::is_color_on() { "\x1b[31mx\x1b[0m" } else { "x" };
+    assert_eq!(con::colorize("Error", "x"), expect);
 }
 
 #[test]
 fn tagged_lines_name_the_program_and_the_stream() {
-    let prog = con::ProgramName();
+    let prog = con::program_name();
     assert!(!prog.is_empty() && !prog.contains('/') && !prog.contains('\\'));
-    assert_eq!(con::TaggedLine("Info", "hello", false), (true, format!("{prog}: hello")));
-    assert_eq!(con::TaggedLine("Debug", "d", false), (false, format!("{prog}: <DEBUG> d")));
-    assert_eq!(con::TaggedLine("Error", "e", false), (false, format!("{prog}: <ERROR> e")));
-    assert_eq!(con::TaggedLine("Fatal", "f", false), (false, format!("{prog}: <ERROR> f")));
-    let (to_out, colored) = con::TaggedLine("Info", "c", true);
+    assert_eq!(con::tagged_line("Info", "hello", false), (true, format!("{prog}: hello")));
+    assert_eq!(con::tagged_line("Debug", "d", false), (false, format!("{prog}: <DEBUG> d")));
+    assert_eq!(con::tagged_line("Error", "e", false), (false, format!("{prog}: <ERROR> e")));
+    assert_eq!(con::tagged_line("Fatal", "f", false), (false, format!("{prog}: <ERROR> f")));
+    let (to_out, colored) = con::tagged_line("Info", "c", true);
     if std::env::var_os("NO_COLOR").is_none() {
         assert!(to_out && colored == format!("\x1b[36m{prog}: c\x1b[0m"), "{colored:?}");
     }
-    let (_, red) = con::TaggedLine("Error", "c", true);
+    let (_, red) = con::tagged_line("Error", "c", true);
     if std::env::var_os("NO_COLOR").is_none() {
         assert!(red.starts_with("\x1b[31m") && red.ends_with("\x1b[0m"), "{red:?}");
     }
@@ -69,16 +69,16 @@ fn child(case: &str) -> Child {
 fn child_entry() {
     let Some(case) = child_case() else { return };
     match case.as_str() {
-        "debugf" => con::Debugf_("a=%v b=%d %% %5.2f %s end", &[&1, &2, &3]),
+        "debugf" => con::debugf_("a=%v b=%d %% %5.2f %s end", &[&1, &2, &3]),
         "info" => {
-            con::Info("one");
-            con::Infoln(&["two", "three"]);
-            con::Println("plain");
+            con::info("one");
+            con::infoln(&["two", "three"]);
+            con::println("plain");
         }
-        "error" => con::Errorln("bad thing"),
-        "fatal" => con::Fatal("fatal text"),
-        "fatalf" => con::Fatalf("fatalf text"),
-        "fatalln" => con::Fatalln(&["fatal", "ln"]),
+        "error" => con::errorln("bad thing"),
+        "fatal" => con::log_fatal("fatal text"),
+        "fatalf" => con::fatalf("fatalf text"),
+        "fatalln" => con::fatalln(&["fatal", "ln"]),
         other => panic!("unknown case {other}"),
     }
 }

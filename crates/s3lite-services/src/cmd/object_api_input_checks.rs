@@ -7,48 +7,48 @@ use crate::domain::kernel::bucketname;
 use s3lite_ctx::Ctx;
 
 // Checks on CopyObject arguments, bucket and object.
-pub fn checkCopyObjArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
-    checkBucketAndObjectNames(ctx, sys, bucket, object)
+pub fn check_copy_obj_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+    check_bucket_and_object_names(ctx, sys, bucket, object)
 }
 
 // Checks on GetObject arguments, bucket and object.
-pub fn checkGetObjArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
-    checkBucketAndObjectNames(ctx, sys, bucket, object)
+pub fn check_get_obj_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+    check_bucket_and_object_names(ctx, sys, bucket, object)
 }
 
 // Checks on DeleteObject arguments, bucket and object.
-pub(crate) fn checkDelObjArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
-    checkBucketAndObjectNames(ctx, sys, bucket, object)
+pub(crate) fn check_del_obj_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+    check_bucket_and_object_names(ctx, sys, bucket, object)
 }
 
 // Checks bucket and object name validity, returns nil if both are valid.
-pub(crate) fn checkBucketAndObjectNames(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+pub(crate) fn check_bucket_and_object_names(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
     // Verify if bucket is valid.
     if !sys.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
-        return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
+        return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
     }
     // Verify if object is valid.
     if object.is_empty() {
-        return Err(ObjectNameInvalid { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
+        return Err(ObjectNameInvalid { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
     }
-    if !IsValidObjectPrefix(object) {
-        return Err(ObjectNameInvalid { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
+    if !is_valid_object_prefix(object) {
+        return Err(ObjectNameInvalid { bucket: bucket.to_string(), object: object.to_string(), ..Default::default() }.into());
     }
     Ok(())
 }
 
 // Checks for all ListObjects arguments validity.
-pub(crate) fn checkListObjsArgs(_ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, _marker: &str) -> Result<()> {
+pub(crate) fn check_list_objs_args(_ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, _marker: &str) -> Result<()> {
     // Verify if bucket is valid.
     if !sys.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
-        return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
+        return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
     }
 
     // Validates object prefix validity after bucket exists.
-    if !IsValidObjectPrefix(prefix) {
+    if !is_valid_object_prefix(prefix) {
         return Err(ObjectNameInvalid {
-            Bucket: bucket.to_string(),
-            Object: prefix.to_string(),
+            bucket: bucket.to_string(),
+            object: prefix.to_string(),
             ..Default::default()
         }
         .into());
@@ -57,29 +57,29 @@ pub(crate) fn checkListObjsArgs(_ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix:
 }
 
 // Checks for all ListMultipartUploads arguments validity.
-pub(crate) fn checkListMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, _delimiter: &str) -> Result<()> {
-    checkListObjsArgs(ctx, sys, bucket, prefix, keyMarker)?;
+pub(crate) fn check_list_multipart_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, prefix: &str, key_marker: &str, upload_id_marker: &str, _delimiter: &str) -> Result<()> {
+    check_list_objs_args(ctx, sys, bucket, prefix, key_marker)?;
     // S3 ignores upload-id-marker when key-marker is absent.
-    if !uploadIDMarker.is_empty() && !keyMarker.is_empty() {
-        if HasSuffix(keyMarker, SlashSeparator) {
+    if !upload_id_marker.is_empty() && !key_marker.is_empty() {
+        if has_suffix(key_marker, SLASH_SEPARATOR) {
             return Err(InvalidUploadIDKeyCombination {
-                UploadIDMarker: uploadIDMarker.to_string(),
-                KeyMarker: keyMarker.to_string(),
+                upload_id_marker: upload_id_marker.to_string(),
+                key_marker: key_marker.to_string(),
             }
             .into());
         }
-        let err = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(uploadIDMarker);
+        let err = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(upload_id_marker);
         if err.is_err() {
             return Err(MalformedUploadID {
-                UploadID: uploadIDMarker.to_string(),
+                upload_id: upload_id_marker.to_string(),
             }
             .into());
         }
-        if multipartMarkerTime(uploadIDMarker).is_none() {
+        if multipart_marker_time(upload_id_marker).is_none() {
             return Err(InvalidArgument {
-                Bucket: bucket.to_string(),
-                Object: keyMarker.to_string(),
-                Err: Some(anyhow!("upload-id-marker must contain a native multipart upload ID").into()), ..Default::default()
+                bucket: bucket.to_string(),
+                object: key_marker.to_string(),
+                err: Some(anyhow!("upload-id-marker must contain a native multipart upload ID").into()), ..Default::default()
             }
             .into());
         }
@@ -88,55 +88,55 @@ pub(crate) fn checkListMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, pre
 }
 
 // Checks for NewMultipartUpload arguments validity, also validates if bucket exists.
-pub(crate) fn checkNewMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
-    checkObjectArgs(ctx, sys, bucket, object)
+pub(crate) fn check_new_multipart_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+    check_object_args(ctx, sys, bucket, object)
 }
 
-pub(crate) fn checkMultipartObjectArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, uploadID: &str) -> Result<()> {
-    let err = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(uploadID);
+pub(crate) fn check_multipart_object_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, upload_id: &str) -> Result<()> {
+    let err = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(upload_id);
     if err.is_err() {
         return Err(MalformedUploadID {
-            UploadID: uploadID.to_string(),
+            upload_id: upload_id.to_string(),
         }
         .into());
     }
-    checkObjectArgs(ctx, sys, bucket, object)
+    check_object_args(ctx, sys, bucket, object)
 }
 
 // Checks for PutObjectPart arguments validity, also validates if bucket exists.
-pub(crate) fn checkPutObjectPartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, uploadID: &str) -> Result<()> {
-    checkMultipartObjectArgs(ctx, sys, bucket, object, uploadID)
+pub(crate) fn check_put_object_part_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, upload_id: &str) -> Result<()> {
+    check_multipart_object_args(ctx, sys, bucket, object, upload_id)
 }
 
 // Checks for ListParts arguments validity, also validates if bucket exists.
-pub(crate) fn checkListPartsArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, uploadID: &str) -> Result<()> {
-    checkMultipartObjectArgs(ctx, sys, bucket, object, uploadID)
+pub(crate) fn check_list_parts_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, upload_id: &str) -> Result<()> {
+    check_multipart_object_args(ctx, sys, bucket, object, upload_id)
 }
 
 // Checks for CompleteMultipartUpload arguments validity, also validates if bucket exists.
-pub(crate) fn checkCompleteMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, uploadID: &str) -> Result<()> {
-    checkMultipartObjectArgs(ctx, sys, bucket, object, uploadID)
+pub(crate) fn check_complete_multipart_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, upload_id: &str) -> Result<()> {
+    check_multipart_object_args(ctx, sys, bucket, object, upload_id)
 }
 
 // Checks for AbortMultipartUpload arguments validity, also validates if bucket exists.
-pub(crate) fn checkAbortMultipartArgs(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, uploadID: &str) -> Result<()> {
-    checkMultipartObjectArgs(ctx, sys, bucket, object, uploadID)
+pub(crate) fn check_abort_multipart_args(ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str, upload_id: &str) -> Result<()> {
+    check_multipart_object_args(ctx, sys, bucket, object, upload_id)
 }
 
 // Checks Object arguments validity.
-pub(crate) fn checkObjectArgs(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+pub(crate) fn check_object_args(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
     // Verify if bucket is valid.
     if !sys.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
-        return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
+        return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
     }
 
-    checkObjectNameForLengthAndSlash(bucket, object)?;
+    check_object_name_for_length_and_slash(bucket, object)?;
 
     // Validates object name validity after bucket exists.
-    if !IsValidObjectName(object) {
+    if !is_valid_object_name(object) {
         return Err(ObjectNameInvalid {
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
+            bucket: bucket.to_string(),
+            object: object.to_string(),
             ..Default::default()
         }
         .into());
@@ -146,17 +146,17 @@ pub(crate) fn checkObjectArgs(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &
 }
 
 // Checks for PutObject arguments validity.
-pub(crate) fn checkPutObjectArgs(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
+pub(crate) fn check_put_object_args(_ctx: &Ctx, sys: &SysDirs, bucket: &str, object: &str) -> Result<()> {
     // Verify if bucket is valid.
     if !sys.is_meta_bucket(bucket) && bucketname::validate_strict(bucket).is_err() {
-        return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
+        return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
     }
 
-    checkObjectNameForLengthAndSlash(bucket, object)?;
-    if object.is_empty() || !IsValidObjectPrefix(object) {
+    check_object_name_for_length_and_slash(bucket, object)?;
+    if object.is_empty() || !is_valid_object_prefix(object) {
         return Err(ObjectNameInvalid {
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
+            bucket: bucket.to_string(),
+            object: object.to_string(),
             ..Default::default()
         }
         .into());

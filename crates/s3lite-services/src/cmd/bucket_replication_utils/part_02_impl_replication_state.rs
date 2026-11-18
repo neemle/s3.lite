@@ -8,135 +8,135 @@ use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use super::*;
 
-pub use s3lite_types::reloc::replication::{replicationStatusesMap, versionPurgeStatusesMap, getCompositeReplicationStatus, getCompositeVersionPurgeStatus, VersionPurgeStatusType};
+pub use s3lite_types::reloc::replication::{replication_statuses_map, version_purge_statuses_map, get_composite_replication_status, get_composite_version_purge_status, VersionPurgeStatusType};
 
 /// `targetState` builds a `replicatedTargetInfo` (it stays in the root with the replication workers), so it cannot be an
 /// inherent method of `ReplicationState`, which lives in `s3lite-types`; the extension trait keeps the call syntax.
 pub trait ReplicationStateTargetState {
     /// TargetState returns replicatedInfos struct initialized with the previous state of replication
-    fn targetState(&self, arn: &str) -> replicatedTargetInfo;
+    fn target_state(&self, arn: &str) -> ReplicatedTargetInfo;
 }
 
 impl ReplicationStateTargetState for ReplicationState {
-    fn targetState(&self, arn: &str) -> replicatedTargetInfo {
-        replicatedTargetInfo {
-            Arn: arn.to_string(),
-            PrevReplicationStatus: self.Targets.get(arn).cloned().unwrap_or_default(),
-            VersionPurgeStatus: self.PurgeTargets.get(arn).cloned().unwrap_or_default(),
-            ResyncTimestamp: self.ResetStatusesMap.get(arn).cloned().unwrap_or_default(),
+    fn target_state(&self, arn: &str) -> ReplicatedTargetInfo {
+        ReplicatedTargetInfo {
+            arn: arn.to_string(),
+            prev_replication_status: self.targets.get(arn).cloned().unwrap_or_default(),
+            version_purge_status: self.purge_targets.get(arn).cloned().unwrap_or_default(),
+            resync_timestamp: self.reset_statuses_map.get(arn).cloned().unwrap_or_default(),
             ..Default::default()
         }
     }
 }
 
 /// getReplicationState returns replication state using target replicated info for the targets
-pub(crate) fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationState, _vID: &str) -> ReplicationState {
+pub(crate) fn get_replication_state(rinfos: &ReplicatedInfos, prev_state: &ReplicationState, _v_id: &str) -> ReplicationState {
     let mut rs = ReplicationState {
-        ReplicateDecisionStr: prevState.ReplicateDecisionStr.clone(),
-        ResetStatusesMap: prevState.ResetStatusesMap.clone(),
-        ReplicaTimeStamp: prevState.ReplicaTimeStamp,
-        ReplicaStatus: prevState.ReplicaStatus.clone(),
+        replicate_decision_str: prev_state.replicate_decision_str.clone(),
+        reset_statuses_map: prev_state.reset_statuses_map.clone(),
+        replica_time_stamp: prev_state.replica_time_stamp,
+        replica_status: prev_state.replica_status.clone(),
         ..Default::default()
     };
-    let replStatuses: String;
-    let vpurgeStatuses: String;
-    replStatuses = rinfos.ReplicationStatusInternal();
-    rs.Targets = replicationStatusesMap(&replStatuses);
-    rs.ReplicationStatusInternal = replStatuses;
-    rs.ReplicationTimeStamp = rinfos.ReplicationTimeStamp;
+    let repl_statuses: String;
+    let vpurge_statuses: String;
+    repl_statuses = rinfos.replication_status_internal();
+    rs.targets = replication_statuses_map(&repl_statuses);
+    rs.replication_status_internal = repl_statuses;
+    rs.replication_time_stamp = rinfos.replication_time_stamp;
 
-    vpurgeStatuses = rinfos.VersionPurgeStatusInternal();
-    rs.PurgeTargets = versionPurgeStatusesMap(&vpurgeStatuses);
-    rs.VersionPurgeStatusInternal = vpurgeStatuses;
+    vpurge_statuses = rinfos.version_purge_status_internal();
+    rs.purge_targets = version_purge_statuses_map(&vpurge_statuses);
+    rs.version_purge_status_internal = vpurge_statuses;
 
-    for rinfo in rinfos.Targets.iter() {
-        if !rinfo.ResyncTimestamp.is_empty() {
+    for rinfo in rinfos.targets.iter() {
+        if !rinfo.resync_timestamp.is_empty() {
             // (Go: nil map check; HashMap is always initialised)
-            rs.ResetStatusesMap.insert(targetResetHeader(&rinfo.Arn), rinfo.ResyncTimestamp.clone());
+            rs.reset_statuses_map.insert(target_reset_header(&rinfo.arn), rinfo.resync_timestamp.clone());
         }
     }
     rs
 }
 
 /// getHealReplicateObjectInfo returns info needed by heal replication in ReplicateObjectInfo
-pub(crate) async fn getHealReplicateObjectInfo(app: &'static AppState, mut oi: ObjectInfo, rcfg: &replicationConfig) -> ReplicateObjectInfo {
-    let mut userDefined = cloneMSS(&oi.UserDefined);
-    if let Some(cfg) = rcfg.Config.as_ref()
-        && !cfg.RoleArn.is_empty()
+pub(crate) async fn get_heal_replicate_object_info(app: &'static AppState, mut oi: ObjectInfo, rcfg: &ReplicationConfig) -> ReplicateObjectInfo {
+    let mut user_defined = clone_mss(&oi.user_defined);
+    if let Some(cfg) = rcfg.config.as_ref()
+        && !cfg.role_arn.is_empty()
     {
-        let roleArn = cfg.RoleArn.clone();
+        let role_arn = cfg.role_arn.clone();
         // For backward compatibility of objects pending/failed replication.
         // Save replication related statuses in the new internal representation for
         // compatible behavior.
-        if !oi.ReplicationStatus.Empty() {
-            oi.ReplicationStatusInternal = format!("{}={};", roleArn, oi.ReplicationStatus);
+        if !oi.replication_status.empty() {
+            oi.replication_status_internal = format!("{}={};", role_arn, oi.replication_status);
         }
-        if !oi.VersionPurgeStatus.Empty() {
-            oi.VersionPurgeStatusInternal = format!("{}={};", roleArn, oi.VersionPurgeStatus);
+        if !oi.version_purge_status.empty() {
+            oi.version_purge_status_internal = format!("{}={};", role_arn, oi.version_purge_status);
         }
-        let keys: Vec<String> = userDefined.keys().cloned().collect();
+        let keys: Vec<String> = user_defined.keys().cloned().collect();
         for k in keys {
-            if k.eq_ignore_ascii_case(&format!("{ReservedMetadataPrefixLower}{ReplicationReset}")) {
-                let v = userDefined.remove(&k).unwrap();
-                userDefined.insert(targetResetHeader(&roleArn), v);
+            if k.eq_ignore_ascii_case(&format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_RESET}")) {
+                let v = user_defined.remove(&k).unwrap();
+                user_defined.insert(target_reset_header(&role_arn), v);
             }
         }
     }
 
     let dsc: ReplicateDecision;
-    if oi.DeleteMarker || !oi.VersionPurgeStatus.Empty() {
-        dsc = checkReplicateDelete(app, &GlobalContext, &oi.Bucket, &ObjectToDelete {
-            ObjectV: ObjectV {
-                ObjectName: oi.Name.clone(),
-                VersionID: oi.VersionID.clone(),
+    if oi.delete_marker || !oi.version_purge_status.empty() {
+        dsc = check_replicate_delete(app, &GLOBAL_CONTEXT, &oi.bucket, &ObjectToDelete {
+            object_v: ObjectV {
+                object_name: oi.name.clone(),
+                version_id: oi.version_id.clone(),
                 ..Default::default()
             },
             ..Default::default()
         }, &oi, &ObjectOptions {
-            Versioned: app.buckets.bucket_versioning_sys.PrefixEnabled(&oi.Bucket, &oi.Name).await,
-            VersionSuspended: app.buckets.bucket_versioning_sys.PrefixSuspended(&oi.Bucket, &oi.Name).await,
+            versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&oi.bucket, &oi.name).await,
+            version_suspended: app.buckets.bucket_versioning_sys.prefix_suspended(&oi.bucket, &oi.name).await,
             ..Default::default()
         }, None).await;
     } else {
-        dsc = mustReplicate(app, &GlobalContext, &oi.Bucket, &oi.Name, getMustReplicateOptions(&userDefined, &oi.UserTags, replication::StatusType::default(), replication::HealReplicationType, &ObjectOptions::default())).await;
+        dsc = must_replicate(app, &GLOBAL_CONTEXT, &oi.bucket, &oi.name, get_must_replicate_options(&user_defined, &oi.user_tags, replication::StatusType::default(), replication::HEAL_REPLICATION_TYPE, &ObjectOptions::default())).await;
     }
 
-    let tgtStatuses = replicationStatusesMap(&oi.ReplicationStatusInternal);
-    let purgeStatuses = versionPurgeStatusesMap(&oi.VersionPurgeStatusInternal);
-    let existingObjResync = rcfg.Resync(app, &oi, &dsc, &tgtStatuses).await;
-    let tm = DateTime::parse_from_rfc3339(userDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)).map_or("", std::string::String::as_str))
+    let tgt_statuses = replication_statuses_map(&oi.replication_status_internal);
+    let purge_statuses = version_purge_statuses_map(&oi.version_purge_status_internal);
+    let existing_obj_resync = rcfg.resync_with_state(app, &oi, &dsc, &tgt_statuses).await;
+    let tm = DateTime::parse_from_rfc3339(user_defined.get(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP)).map_or("", std::string::String::as_str))
         .map_or_default(|t| t.with_timezone(&Utc));
-    let mut rstate = oi.ReplicationState();
-    rstate.ReplicateDecisionStr = dsc.String();
-    let asz = oi.GetActualSize().unwrap_or_default();
+    let mut rstate = oi.replication_state();
+    rstate.replicate_decision_str = dsc.string();
+    let asz = oi.get_actual_size().unwrap_or_default();
 
     let mut r = ReplicateObjectInfo {
-        Name: oi.Name.clone(),
-        Size: oi.Size,
-        ActualSize: asz,
-        Bucket: oi.Bucket.clone(),
-        VersionID: oi.VersionID.clone(),
-        ETag: oi.ETag.clone(),
-        ModTime: oi.ModTime,
-        ReplicationStatus: oi.ReplicationStatus.clone(),
-        ReplicationStatusInternal: oi.ReplicationStatusInternal.clone(),
-        DeleteMarker: oi.DeleteMarker,
-        VersionPurgeStatusInternal: oi.VersionPurgeStatusInternal.clone(),
-        VersionPurgeStatus: oi.VersionPurgeStatus.clone(),
+        name: oi.name.clone(),
+        size: oi.size,
+        actual_size: asz,
+        bucket: oi.bucket.clone(),
+        version_id: oi.version_id.clone(),
+        e_tag: oi.e_tag.clone(),
+        mod_time: oi.mod_time,
+        replication_status: oi.replication_status.clone(),
+        replication_status_internal: oi.replication_status_internal.clone(),
+        delete_marker: oi.delete_marker,
+        version_purge_status_internal: oi.version_purge_status_internal.clone(),
+        version_purge_status: oi.version_purge_status.clone(),
 
-        ReplicationState: rstate,
-        OpType: replication::HealReplicationType,
-        Dsc: dsc,
-        ExistingObjResync: existingObjResync,
-        TargetStatuses: tgtStatuses,
-        TargetPurgeStatuses: purgeStatuses,
-        ReplicationTimestamp: Timestamp(tm),
-        SSEC: crypto::SSEC.IsEncrypted(&oi.UserDefined),
-        UserTags: oi.UserTags.clone(),
+        replication_state: rstate,
+        op_type: replication::HEAL_REPLICATION_TYPE,
+        dsc: dsc,
+        existing_obj_resync: existing_obj_resync,
+        target_statuses: tgt_statuses,
+        target_purge_statuses: purge_statuses,
+        replication_timestamp: Timestamp(tm),
+        ssec: crypto::SSEC.is_encrypted(&oi.user_defined),
+        user_tags: oi.user_tags.clone(),
         ..Default::default()
     };
-    if r.SSEC {
-        r.Checksum = oi.Checksum.clone();
+    if r.ssec {
+        r.checksum = oi.checksum.clone();
     }
     r
 }
@@ -147,66 +147,66 @@ pub(crate) async fn getHealReplicateObjectInfo(app: &'static AppState, mut oi: O
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ResyncTargetsInfo {
     #[serde(rename = "target", default, skip_serializing_if = "Vec::is_empty")]
-    pub Targets: Vec<ResyncTarget>,
+    pub targets: Vec<ResyncTarget>,
 }
 
 /// ResyncTarget is a struct representing the Target reset ID where target is identified by its Arn
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ResyncTarget {
     #[serde(rename = "arn")]
-    pub Arn: String,
+    pub arn: String,
     #[serde(rename = "resetid")]
-    pub ResetID: String,
+    pub reset_id: String,
     #[serde(rename = "startTime", with = "s3lite_time::go_json")]
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
     #[serde(rename = "endTime", with = "s3lite_time::go_json")]
-    pub EndTime: Timestamp,
+    pub end_time: Timestamp,
     /// Status of resync operation
     #[serde(rename = "resyncStatus", default, skip_serializing_if = "String::is_empty")]
-    pub ResyncStatus: String,
+    pub resync_status: String,
     /// Completed size in bytes
     #[serde(rename = "completedReplicationSize")]
-    pub ReplicatedSize: i64,
+    pub replicated_size: i64,
     /// Failed size in bytes
     #[serde(rename = "failedReplicationSize")]
-    pub FailedSize: i64,
+    pub failed_size: i64,
     /// Total number of failed operations
     #[serde(rename = "failedReplicationCount")]
-    pub FailedCount: i64,
+    pub failed_count: i64,
     /// Total number of failed operations
     #[serde(rename = "replicationCount")]
-    pub ReplicatedCount: i64,
+    pub replicated_count: i64,
     /// Last bucket/object replicated.
     #[serde(rename = "bucket", default, skip_serializing_if = "String::is_empty")]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "object", default, skip_serializing_if = "String::is_empty")]
-    pub Object: String,
+    pub object: String,
 }
 
-pub struct replicationResyncer {
+pub struct ReplicationResyncer {
     /// map of bucket to their resync status
-    pub statusMap: parking_lot::Mutex<HashMap<String, BucketReplicationResyncStatus>>,
-    pub workerSize: usize,
-    pub cancelResyncs: parking_lot::Mutex<HashMap<resyncOpts, Ctx>>,
-    pub workerCh: tokio::sync::mpsc::Sender<()>, // chan struct{} (sender half)
-    pub workerChRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>, // chan struct{} (shared receiver half)
-    pub RWMutex: tokio::sync::RwLock<()>,         // embedded sync.RWMutex guarding statusMap / cancelResyncs
+    pub status_map: parking_lot::Mutex<HashMap<String, BucketReplicationResyncStatus>>,
+    pub worker_size: usize,
+    pub cancel_resyncs: parking_lot::Mutex<HashMap<ResyncOpts, Ctx>>,
+    pub worker_ch: tokio::sync::mpsc::Sender<()>, // chan struct{} (sender half)
+    pub worker_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>, // chan struct{} (shared receiver half)
+    pub rw_mutex: tokio::sync::RwLock<()>,         // embedded sync.RWMutex guarding statusMap / cancelResyncs
     /// The process state the resync workers run against.
     pub app: &'static AppState,
 }
 
-pub(crate) const replicationDir: &str = ".replication";
-pub(crate) const resyncFileName: &str = "resync.bin";
-pub(crate) const resyncMetaFormat: i32 = 1;
-pub(crate) const resyncMetaVersionV1: i32 = 1;
-pub(crate) const resyncMetaVersion: i32 = resyncMetaVersionV1;
+pub(crate) const REPLICATION_DIR: &str = ".replication";
+pub(crate) const RESYNC_FILE_NAME: &str = "resync.bin";
+pub(crate) const RESYNC_META_FORMAT: i32 = 1;
+pub(crate) const RESYNC_META_VERSION_V1: i32 = 1;
+pub(crate) const RESYNC_META_VERSION: i32 = RESYNC_META_VERSION_V1;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
-pub struct resyncOpts {
+pub struct ResyncOpts {
     pub bucket: String,
     pub arn: String,
-    pub resyncID: String,
-    pub resyncBefore: Timestamp,
+    pub resync_id: String,
+    pub resync_before: Timestamp,
 }
 
 /// ResyncStatusType status of resync operation
@@ -215,14 +215,14 @@ pub struct resyncOpts {
 pub struct ResyncStatusType(pub i32);
 
 /// NoResync - no resync in progress
-pub(crate) const NoResync: ResyncStatusType = ResyncStatusType(0);
+pub(crate) const NO_RESYNC: ResyncStatusType = ResyncStatusType(0);
 /// ResyncPending - resync pending
-pub(crate) const ResyncPending: ResyncStatusType = ResyncStatusType(1);
+pub(crate) const RESYNC_PENDING: ResyncStatusType = ResyncStatusType(1);
 /// ResyncCanceled - resync canceled
-pub(crate) const ResyncCanceled: ResyncStatusType = ResyncStatusType(2);
+pub(crate) const RESYNC_CANCELED: ResyncStatusType = ResyncStatusType(2);
 /// ResyncStarted -  resync in progress
-pub(crate) const ResyncStarted: ResyncStatusType = ResyncStatusType(3);
+pub(crate) const RESYNC_STARTED: ResyncStatusType = ResyncStatusType(3);
 /// ResyncCompleted -  resync finished
-pub(crate) const ResyncCompleted: ResyncStatusType = ResyncStatusType(4);
+pub(crate) const RESYNC_COMPLETED: ResyncStatusType = ResyncStatusType(4);
 /// ResyncFailed -  resync failed
-pub(crate) const ResyncFailed: ResyncStatusType = ResyncStatusType(5);
+pub(crate) const RESYNC_FAILED: ResyncStatusType = ResyncStatusType(5);

@@ -7,86 +7,86 @@ use crate::pkg::sync::errgroup;
 use super::*;
 
 // Similar to rename but renames data from srcEntry to dstEntry at dataDir
-pub(crate) async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &str, srcEntry: &str, metadata: &Vec<FileInfo>, dstBucket: &str, dstEntry: &str, writeQuorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
-    let writeQuorum = writeQuorum as i64;
-    let g = errgroup::WithNErrs(disks.len());
+pub(crate) async fn rename_data(disks: &Vec<Option<Arc<dyn StorageAPI>>>, src_bucket: &str, src_entry: &str, metadata: &Vec<FileInfo>, dst_bucket: &str, dst_entry: &str, write_quorum: isize) -> Result<(Vec<Option<Arc<dyn StorageAPI>>>, Vec<u8>, String)> {
+    let write_quorum = write_quorum as i64;
+    let g = errgroup::with_n_errs(disks.len());
 
     let mut metadata = metadata.clone(); // TODO(port): Go mutates the caller's slice (SetTierFreeVersionID)
-    let fvID = mustGetUUID();
+    let fv_id = must_get_uuid();
     for index in 0..disks.len() {
-        metadata[index].SetTierFreeVersionID(&fvID);
+        metadata[index].set_tier_free_version_id(&fv_id);
     }
 
-    let diskVersions: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(vec![Vec::new(); disks.len()]));
-    let dataDirs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![String::new(); disks.len()]));
+    let disk_versions: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(vec![Vec::new(); disks.len()]));
+    let data_dirs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![String::new(); disks.len()]));
     // Rename file on all underlying storage disks.
     for index in 0..disks.len() {
         let disk = disks[index].clone();
         let mut fi = metadata[index].clone();
-        let (diskVersions, dataDirs) = (diskVersions.clone(), dataDirs.clone());
-        let (srcBucket, srcEntry, dstBucket, dstEntry) = (srcBucket.to_string(), srcEntry.to_string(), dstBucket.to_string(), dstEntry.to_string());
-        g.Go(async move {
+        let (disk_versions, data_dirs) = (disk_versions.clone(), data_dirs.clone());
+        let (src_bucket, src_entry, dst_bucket, dst_entry) = (src_bucket.to_string(), src_entry.to_string(), dst_bucket.to_string(), dst_entry.to_string());
+        g.go(async move {
             let Some(disk) = disk else {
                 return Err(anyhow::Error::new(StorageError::DiskNotFound));
             };
 
             // Pick one FileInfo for a disk at index.
             // Assign index when index is initialized
-            if fi.Erasure.Index == 0 {
-                fi.Erasure.Index = index + 1;
+            if fi.erasure.index == 0 {
+                fi.erasure.index = index + 1;
             }
 
-            if !fi.IsValid() {
+            if !fi.is_valid() {
                 return Err(anyhow::Error::new(StorageError::FileCorrupt));
             }
-            let resp = disk.RenameData(&GlobalContext, RenameMove { src: StoragePath::new(srcBucket.clone(), srcEntry.clone()), dst: StoragePath::new(dstBucket.clone(), dstEntry.clone()) }, fi.clone(), RenameOptions::default()).await?;
-            diskVersions.lock().unwrap()[index] = resp.Sign;
-            dataDirs.lock().unwrap()[index] = resp.OldDataDir;
+            let resp = disk.rename_data(&GLOBAL_CONTEXT, RenameMove { src: StoragePath::new(src_bucket.clone(), src_entry.clone()), dst: StoragePath::new(dst_bucket.clone(), dst_entry.clone()) }, fi.clone(), RenameOptions::default()).await?;
+            disk_versions.lock().unwrap()[index] = resp.sign;
+            data_dirs.lock().unwrap()[index] = resp.old_data_dir;
             Ok(())
         }, index);
     }
 
     // Wait for all renames to finish.
-    let mut errs = g.Wait().await;
+    let mut errs = g.wait().await;
 
-    let mut err = reduceWriteQuorumErrs(&GlobalContext, &mut errs, &g14_ignoredTargets(), writeQuorum);
+    let mut err = reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &g14_ignored_targets(), write_quorum);
     if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::CommitMetaMissing)) {
         // Commit metadata went missing on a quorum of drives; the write
         // did not commit. Return a 503 class error so clients retry
         // instead of treating the object as absent (404).
         err = Some(anyhow::Error::new(ErasureError::WriteQuorum));
     }
-    let diskVersions = diskVersions.lock().unwrap().clone();
-    let dataDirs = dataDirs.lock().unwrap().clone();
+    let disk_versions = disk_versions.lock().unwrap().clone();
+    let data_dirs = data_dirs.lock().unwrap().clone();
     if err.is_some() {
-        let dg = errgroup::WithNErrs(disks.len());
+        let dg = errgroup::with_n_errs(disks.len());
         for (index, nerr) in errs.iter().enumerate() {
             if nerr.is_some() {
                 continue;
             }
             let disk = disks[index].clone();
-            let (dstBucket, dstEntry) = (dstBucket.to_string(), dstEntry.to_string());
+            let (dst_bucket, dst_entry) = (dst_bucket.to_string(), dst_entry.to_string());
             let fi = metadata[index].clone();
-            let oldDataDir = dataDirs[index].clone();
+            let old_data_dir = data_dirs[index].clone();
             // When we are going to return error, attempt to delete success
             // on some of the drives, if we cannot we do not have to notify
             // caller this dangling object will be now scheduled to be removed
             // via active healing.
-            dg.Go(async move {
-                disk.unwrap().DeleteVersion(&GlobalContext, StoragePath::new(dstBucket.clone(), dstEntry.clone()), fi.clone(), DeleteVersionOpts { forceDelMarker: false, opts: DeleteOptions {
-                    UndoWrite: true,
-                    OldDataDir: oldDataDir,
+            dg.go(async move {
+                disk.unwrap().delete_version(&GLOBAL_CONTEXT, StoragePath::new(dst_bucket.clone(), dst_entry.clone()), fi.clone(), DeleteVersionOpts { force_del_marker: false, opts: DeleteOptions {
+                    undo_write: true,
+                    old_data_dir: old_data_dir,
                     ..Default::default()
                 } }).await
             }, index);
         }
-        dg.Wait().await;
+        dg.wait().await;
     }
-    let mut dataDir = String::new();
+    let mut data_dir = String::new();
     let mut versions: Vec<u8> = Vec::new();
     if err.is_none() {
-        versions = reduceCommonVersions(&diskVersions, writeQuorum);
-        for (index, dversions) in diskVersions.iter().enumerate() {
+        versions = reduce_common_versions(&disk_versions, write_quorum);
+        for (index, dversions) in disk_versions.iter().enumerate() {
             if errs[index].is_some() {
                 continue;
             }
@@ -97,166 +97,166 @@ pub(crate) async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBuck
                 break;
             }
         }
-        dataDir = reduceCommonDataDir(&dataDirs, writeQuorum);
+        data_dir = reduce_common_data_dir(&data_dirs, write_quorum);
     }
 
     // We can safely allow RenameData errors up to len(er.getDisks()) - writeQuorum
     // otherwise return failure.
     match err {
         Some(e) => Err(e), // TODO(port): Go also returns evalDisks(disks, errs), versions, dataDir alongside err
-        None => Ok((evalDisks(disks, &errs), versions, dataDir)),
+        None => Ok((eval_disks(disks, &errs), versions, data_dir)),
     }
 }
 
-impl erasureObjects {
-    pub(crate) async fn putMetacacheObject(&self, key: &str, r: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        let data = &mut r.Reader;
+impl ErasureObjects {
+    pub(crate) async fn put_metacache_object(&self, key: &str, r: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+        let data = &mut r.reader;
 
         // No metadata is set, allocate a new one.
         // (UserDefined is a plain HashMap here; the nil check is a no-op)
 
-        let storageDisks = self.getDisks();
+        let storage_disks = self.get_disks();
         // Get parity and data drive count based on storage class metadata
-        let mut parityDrives = self.deps.cfg.storage_class.read().GetParityForSC(&opts.UserDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default()) as isize;
-        if parityDrives < 0 {
-            parityDrives = self.defaultParityCount as isize;
+        let mut parity_drives = self.deps.cfg.storage_class.read().get_parity_for_sc(&opts.user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default()) as isize;
+        if parity_drives < 0 {
+            parity_drives = self.default_parity_count as isize;
         }
-        let dataDrives = storageDisks.len() as isize - parityDrives;
+        let data_drives = storage_disks.len() as isize - parity_drives;
 
         // we now know the number of blocks this object needs for data and parity.
         // writeQuorum is dataBlocks + 1
-        let mut writeQuorum = dataDrives;
-        if dataDrives == parityDrives {
-            writeQuorum += 1;
+        let mut write_quorum = data_drives;
+        if data_drives == parity_drives {
+            write_quorum += 1;
         }
 
         // Validate input data size and it can never be less than zero.
-        if data.Size() < -1 {
-            bugLogIf(&GlobalContext, anyhow::Error::new(RequestError::InvalidArgument), &[]);
-            return Err(toObjectErr(anyhow::Error::new(RequestError::InvalidArgument), &[]));
+        if data.size() < -1 {
+            bug_log_if(&GLOBAL_CONTEXT, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+            return Err(to_object_err(anyhow::Error::new(RequestError::InvalidArgument), &[]));
         }
 
         // Initialize parts metadata
-        let mut partsMetadata: Vec<FileInfo> = vec![FileInfo::default(); storageDisks.len()];
+        let mut parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); storage_disks.len()];
 
-        let mut fi = newFileInfo(&pathJoin(&[self.sys().meta(), key]), dataDrives, parityDrives);
-        fi.DataDir = mustGetUUID();
+        let mut fi = new_file_info(&path_join(&[self.sys().meta(), key]), data_drives, parity_drives);
+        fi.data_dir = must_get_uuid();
 
         // Initialize erasure metadata.
-        for index in 0..partsMetadata.len() {
-            partsMetadata[index] = fi.clone();
+        for index in 0..parts_metadata.len() {
+            parts_metadata[index] = fi.clone();
         }
 
         // Order disks according to erasure distribution
-        let (mut onlineDisks, pm) = shuffleDisksAndPartsMetadata(&storageDisks, &partsMetadata, &fi);
-        partsMetadata = pm;
+        let (mut online_disks, pm) = shuffle_disks_and_parts_metadata(&storage_disks, &parts_metadata, &fi);
+        parts_metadata = pm;
 
-        let erasure = match NewErasure(&GlobalContext, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
+        let erasure = match new_erasure(&GLOBAL_CONTEXT, fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
             Ok(e) => e,
-            Err(err) => return Err(toObjectErr(err, &[self.sys().meta(), key])),
+            Err(err) => return Err(to_object_err(err, &[self.sys().meta(), key])),
         };
 
         // Fetch buffer for I/O, returns from the pool if not allocates a new one and returns.
         let pool = self.deps.byte_pool.clone();
-        let size = data.Size();
+        let size = data.size();
         let mut buffer: scopeguard::ScopeGuard<Vec<u8>, Box<dyn FnOnce(Vec<u8>) + Send>> = if size == 0 {
             scopeguard::guard(vec![0u8; 1], Box::new(|_b| {})) // Allocate at least a byte to reach EOF
-        } else if size >= fi.Erasure.BlockSize {
+        } else if size >= fi.erasure.block_size {
             let p = pool.clone();
-            scopeguard::guard(pool.Get(), Box::new(move |b| p.Put(b))) // defer Put(buffer)
+            scopeguard::guard(pool.get_value(), Box::new(move |b| p.put(b))) // defer Put(buffer)
         } else {
             // No need to allocate fully blockSizeV1 buffer if the incoming data is smaller.
             scopeguard::guard(vec![0u8; size as usize], Box::new(|_b| {}))
         };
 
-        if buffer.len() > fi.Erasure.BlockSize as usize {
-            buffer.truncate(fi.Erasure.BlockSize as usize);
+        if buffer.len() > fi.erasure.block_size as usize {
+            buffer.truncate(fi.erasure.block_size as usize);
         }
 
-        let mut writers: Vec<Option<ShardWriter>> = (0..onlineDisks.len()).map(|_| None).collect();
-        let mut inlineBuffers: Vec<Option<Arc<Mutex<Vec<u8>>>>> = (0..onlineDisks.len()).map(|_| None).collect();
-        for (i, disk) in onlineDisks.iter().enumerate() {
+        let mut writers: Vec<Option<ShardWriter>> = (0..online_disks.len()).map(|_| None).collect();
+        let mut inline_buffers: Vec<Option<Arc<Mutex<Vec<u8>>>>> = (0..online_disks.len()).map(|_| None).collect();
+        for (i, disk) in online_disks.iter().enumerate() {
             let Some(disk) = disk else {
                 continue;
             };
-            if disk.IsOnline() {
+            if disk.is_online() {
                 // TODO(port): grid.GetByteBufferCap / grid.PutByteBuffer pooling is not mirrored
-                let buf = grid::GetByteBufferCap(erasure.ShardFileSize(data.Size()) as usize + 64);
-                inlineBuffers[i] = Some(Arc::new(Mutex::new(Vec::with_capacity(buf.capacity()))));
-                writers[i] = Some(newStreamingBitrotWriterBuffer(inlineBuffers[i].clone().unwrap(), DefaultBitrotAlgorithm, erasure.ShardSize()));
+                let buf = grid::get_byte_buffer_cap(erasure.shard_file_size(data.size()) as usize + 64);
+                inline_buffers[i] = Some(Arc::new(Mutex::new(Vec::with_capacity(buf.capacity()))));
+                writers[i] = Some(new_streaming_bitrot_writer_buffer(inline_buffers[i].clone().unwrap(), DEFAULT_BITROT_ALGORITHM, erasure.shard_size()));
             }
         }
 
-        let mut toEncode = data.clone_reader();
-        let enc = erasure.Encode(&GlobalContext, &mut toEncode, &mut writers, &mut buffer, writeQuorum as i64).await;
-        let mut closeErrs = closeBitrotWriters(&mut writers).await;
+        let mut to_encode = data.clone_reader();
+        let enc = erasure.encode_value(&GLOBAL_CONTEXT, &mut to_encode, &mut writers, &mut buffer, write_quorum as i64).await;
+        let mut close_errs = close_bitrot_writers(&mut writers).await;
         let n = match enc {
             Ok(n) => n,
-            Err(erasureErr) => return Err(toObjectErr(erasureErr, &[self.sys().meta(), key])),
+            Err(erasure_err) => return Err(to_object_err(erasure_err, &[self.sys().meta(), key])),
         };
 
-        if let Some(closeErr) = reduceWriteQuorumErrs(&GlobalContext, &mut closeErrs, &g14_ignoredTargets(), writeQuorum as i64) {
-            return Err(toObjectErr(closeErr, &[self.sys().meta(), key]));
+        if let Some(close_err) = reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut close_errs, &g14_ignored_targets(), write_quorum as i64) {
+            return Err(to_object_err(close_err, &[self.sys().meta(), key]));
         }
 
         // Should return IncompleteBody{} error when reader has fewer bytes
         // than specified in request header.
-        if n < data.Size() {
-            return Err(IncompleteBody { Bucket: self.sys().meta().to_string(), Object: key.to_string(), ..Default::default() }.into());
+        if n < data.size() {
+            return Err(IncompleteBody { bucket: self.sys().meta().to_string(), object: key.to_string(), ..Default::default() }.into());
         }
         let mut index: Vec<u8> = Vec::new();
-        if let Some(cb) = &opts.IndexCB {
+        if let Some(cb) = &opts.index_cb {
             index = cb();
         }
 
-        let modTime = UTCNow();
+        let mod_time = utc_now();
 
         for (i, w) in writers.iter().enumerate() {
             if w.is_none() {
                 // Make sure to avoid writing to disks which we couldn't complete in erasure.Encode()
-                onlineDisks[i] = None;
+                online_disks[i] = None;
                 continue;
             }
-            partsMetadata[i].Data = Some(inlineBuffers[i].as_ref().unwrap().lock().unwrap().clone());
-            partsMetadata[i].AddObjectPart(1, "", n, data.ActualSize(), modTime, index.clone(), HashMap::new());
+            parts_metadata[i].data = Some(inline_buffers[i].as_ref().unwrap().lock().unwrap().clone());
+            parts_metadata[i].add_object_part(1, "", n, data.actual_size(), mod_time, index.clone(), HashMap::new());
         }
 
         // Fill all the necessary metadata.
         // Update `xl.meta` content on each disks.
-        for index in 0..partsMetadata.len() {
-            partsMetadata[index].Size = n;
-            partsMetadata[index].Fresh = true;
-            partsMetadata[index].ModTime = modTime;
-            partsMetadata[index].Metadata = opts.UserDefined.clone();
+        for index in 0..parts_metadata.len() {
+            parts_metadata[index].size = n;
+            parts_metadata[index].fresh = true;
+            parts_metadata[index].mod_time = mod_time;
+            parts_metadata[index].metadata = opts.user_defined.clone();
         }
 
         // Set an additional header when data is inlined.
-        for index in 0..partsMetadata.len() {
-            partsMetadata[index].SetInlineData();
+        for index in 0..parts_metadata.len() {
+            parts_metadata[index].set_inline_data();
         }
 
-        for i in 0..onlineDisks.len() {
-            if let Some(d) = &onlineDisks[i]
-                && d.IsOnline() {
+        for i in 0..online_disks.len() {
+            if let Some(d) = &online_disks[i]
+                && d.is_online() {
                     // Object info is the same in all disks, so we can pick
                     // the first meta from online disk
-                    fi = partsMetadata[i].clone();
+                    fi = parts_metadata[i].clone();
                     break;
                 }
         }
 
-        if let (_, Some(err)) = writeUniqueFileInfo(&GlobalContext, &onlineDisks, "", self.sys().meta(), key, &partsMetadata, writeQuorum as i64).await {
-            return Err(toObjectErr(err, &[self.sys().meta(), key]));
+        if let (_, Some(err)) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, "", self.sys().meta(), key, &parts_metadata, write_quorum as i64).await {
+            return Err(to_object_err(err, &[self.sys().meta(), key]));
         }
 
-        Ok(fi.ToObjectInfo(self.deps.cfg, self.sys().meta(), key, opts.Versioned || opts.VersionSuspended))
+        Ok(fi.to_object_info(self.deps.cfg, self.sys().meta(), key, opts.versioned || opts.version_suspended))
     }
 
     // PutObject - creates an object upon reading from the input stream
     // until EOF, erasure codes the data across all disk and additionally
     // writes `xl.meta` which carries the necessary metadata for future
     // object operations.
-    pub async fn PutObject(&self, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
-        self.putObject(bucket, object, data, opts).await
+    pub async fn put_object(&self, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
+        self.perform_put_object(bucket, object, data, opts).await
     }
 }

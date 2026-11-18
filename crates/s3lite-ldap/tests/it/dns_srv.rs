@@ -4,7 +4,7 @@
 //! The other tests cover what the Go fixture cannot: the TCP fallback, several servers, timeouts, retries, search lists
 //! and broken replies.
 use crate::dnsstub::*;
-use s3lite_ldap::pkg::ldap::dns_srv::{DnsConf, LookupSRVWith, SRV};
+use s3lite_ldap::pkg::ldap::dns_srv::{DnsConf, lookup_srv_with, SRV};
 use std::time::Duration;
 
 fn conf(server: String) -> DnsConf {
@@ -12,37 +12,37 @@ fn conf(server: String) -> DnsConf {
 }
 
 fn lookup(c: &DnsConf) -> anyhow::Result<(String, Vec<SRV>)> {
-    LookupSRVWith(c, "ldap", "tcp", "example.com")
+    lookup_srv_with(c, "ldap", "tcp", "example.com")
 }
 
 #[test]
 fn srv_records_are_ordered_by_priority() {
     let s = stub(vec![(20, 1, 389, "b.example.com.".into()), (10, 1, 636, "a.example.com.".into()), (30, 5, 389, "c.example.com.".into())], 0);
-    let (cname, addrs) = LookupSRVWith(&conf(s), "ldaps", "tcp", "example.com").unwrap();
+    let (cname, addrs) = lookup_srv_with(&conf(s), "ldaps", "tcp", "example.com").unwrap();
     assert_eq!(cname, "_ldaps._tcp.example.com.");
-    let t: Vec<_> = addrs.iter().map(|a| (a.Priority, a.Target.as_str(), a.Port)).collect();
+    let t: Vec<_> = addrs.iter().map(|a| (a.priority, a.target.as_str(), a.port)).collect();
     assert_eq!(t, vec![(10, "a.example.com.", 636), (20, "b.example.com.", 389), (30, "c.example.com.", 389)]);
 }
 
 #[test]
 fn nxdomain_is_no_such_host() {
     let s = stub(Vec::new(), 3);
-    let e = LookupSRVWith(&conf(s.clone()), "ldap", "tcp", "nx.example.com").unwrap_err();
+    let e = lookup_srv_with(&conf(s.clone()), "ldap", "tcp", "nx.example.com").unwrap_err();
     assert_eq!(e.to_string(), format!("lookup _ldap._tcp.nx.example.com on {}: no such host", s));
 }
 
 #[test]
 fn name_list_follows_ndots_and_search() {
     let c = DnsConf { servers: vec![], search: vec!["corp.".into(), "lan.".into()], ndots: 1, timeout: Duration::from_secs(1), attempts: 1 };
-    assert_eq!(c.nameList("a.b"), vec!["a.b.", "a.b.corp.", "a.b.lan."]);
-    assert_eq!(c.nameList("a"), vec!["a.corp.", "a.lan.", "a."]);
-    assert_eq!(c.nameList("a.b."), vec!["a.b."]);
-    assert!(c.nameList(&"x".repeat(255)).is_empty(), "too long for a DNS name");
-    assert!(c.nameList(&"x".repeat(254)).is_empty(), "254 bytes without the root dot are too long too");
+    assert_eq!(c.name_list("a.b"), vec!["a.b.", "a.b.corp.", "a.b.lan."]);
+    assert_eq!(c.name_list("a"), vec!["a.corp.", "a.lan.", "a."]);
+    assert_eq!(c.name_list("a.b."), vec!["a.b."]);
+    assert!(c.name_list(&"x".repeat(255)).is_empty(), "too long for a DNS name");
+    assert!(c.name_list(&"x".repeat(254)).is_empty(), "254 bytes without the root dot are too long too");
     let rooted = format!("{}.", "x".repeat(253));
-    assert_eq!(c.nameList(&rooted), vec![rooted.clone()], "253 bytes plus the root dot are fine");
+    assert_eq!(c.name_list(&rooted), vec![rooted.clone()], "253 bytes plus the root dot are fine");
     let long = "y".repeat(249);
-    assert_eq!(c.nameList(&long), vec![format!("{}.lan.", long), format!("{}.", long)], "a suffix that makes the name too long is skipped");
+    assert_eq!(c.name_list(&long), vec![format!("{}.lan.", long), format!("{}.", long)], "a suffix that makes the name too long is skipped");
 }
 
 #[test]
@@ -87,13 +87,13 @@ fn matches_the_go_resolver() {
             .map(|r| (r["Prio"].as_u64().unwrap() as u16, r["Weight"].as_u64().unwrap() as u16, r["Port"].as_u64().unwrap() as u16, r["Target"].as_str().unwrap().to_string()))
             .collect();
         let server = stub(recs, c["rcode"].as_u64().unwrap() as u8);
-        let got = LookupSRVWith(&conf(server.clone()), "ldap", "tcp", "example.com");
+        let got = lookup_srv_with(&conf(server.clone()), "ldap", "tcp", "example.com");
         let name = c["name"].as_str().unwrap();
         match got {
             Ok((cname, addrs)) => {
                 assert_eq!(c["err"].as_str().unwrap(), "", "{}", name);
                 assert_eq!(cname, c["cname"].as_str().unwrap(), "{}", name);
-                let mut have: Vec<_> = addrs.iter().map(|a| (a.Priority, a.Target.clone(), a.Port, a.Weight)).collect();
+                let mut have: Vec<_> = addrs.iter().map(|a| (a.priority, a.target.clone(), a.port, a.weight)).collect();
                 have.sort();
                 let mut want: Vec<_> = c["records"]
                     .as_array()
@@ -117,9 +117,9 @@ fn weights_shuffle_inside_a_priority_but_never_across() {
     for _ in 0..20 {
         let (_, addrs) = lookup(&conf(s.clone())).unwrap();
         assert_eq!(addrs.len(), 8);
-        assert_eq!(addrs[0].Target, "first.example.com.", "lower priority first");
-        assert_eq!(addrs[7].Target, "last.example.com.");
-        let mut mid: Vec<u16> = addrs[1..7].iter().map(|a| a.Port).collect();
+        assert_eq!(addrs[0].target, "first.example.com.", "lower priority first");
+        assert_eq!(addrs[7].target, "last.example.com.");
+        let mut mid: Vec<u16> = addrs[1..7].iter().map(|a| a.port).collect();
         seen_orders.insert(mid.clone());
         mid.sort();
         assert_eq!(mid, (1000..1006).collect::<Vec<u16>>(), "a permutation of the same six records");
@@ -128,7 +128,7 @@ fn weights_shuffle_inside_a_priority_but_never_across() {
     // all weights zero: still a permutation
     let s = stub((0..4).map(|i| (1, 0, 2000 + i, format!("z{}.example.com.", i))).collect(), 0);
     let (_, addrs) = lookup(&conf(s)).unwrap();
-    let mut ports: Vec<u16> = addrs.iter().map(|a| a.Port).collect();
+    let mut ports: Vec<u16> = addrs.iter().map(|a| a.port).collect();
     ports.sort();
     assert_eq!(ports, vec![2000, 2001, 2002, 2003]);
 }
@@ -138,7 +138,7 @@ fn truncated_udp_answers_are_repeated_over_tcp() {
     let s = truncating_stub(vec![(1, 1, 389, "ldap1.example.com.".into())]);
     let (cname, addrs) = lookup(&conf(s)).unwrap();
     assert_eq!(cname, "_ldap._tcp.example.com.");
-    assert_eq!(addrs, vec![SRV { Target: "ldap1.example.com.".into(), Port: 389, Priority: 1, Weight: 1 }]);
+    assert_eq!(addrs, vec![SRV { target: "ldap1.example.com.".into(), port: 389, priority: 1, weight: 1 }]);
     // the TCP side is gone: the connection error is reported
     let udp = udp_socket_without_tcp();
     let addr = udp.local_addr().unwrap().to_string();
@@ -168,7 +168,7 @@ fn servers_are_tried_in_order() {
     let mut c = conf(wrong_id.clone());
     c.servers = vec![wrong_id, servfail, short, dead_udp_server(), good];
     let (_, addrs) = lookup(&c).unwrap();
-    assert_eq!(addrs[0].Target, "ok.example.com.");
+    assert_eq!(addrs[0].target, "ok.example.com.");
 
     // NXDOMAIN is final: later servers are not asked
     let nx = stub(vec![], 3);
@@ -223,7 +223,7 @@ fn attempts_and_search_list_drive_the_queries() {
     let mut c = conf(s);
     c.attempts = 3;
     c.search = vec!["corp.".into()];
-    let _ = LookupSRVWith(&c, "", "", "host").unwrap_err();
+    let _ = lookup_srv_with(&c, "", "", "host").unwrap_err();
     let asked = log.lock().unwrap().clone();
     // "host" has no dot (ndots 1): the search domain first, the bare name last, three attempts each
     assert_eq!(asked, vec!["host.corp."; 3].into_iter().chain(vec!["host."; 3]).map(String::from).collect::<Vec<_>>());
@@ -231,8 +231,8 @@ fn attempts_and_search_list_drive_the_queries() {
     // with an empty service/proto the name is looked up as it is; otherwise it gets the _service._proto prefix
     let (s, log) = logged_stub(vec![(1, 1, 389, "t.example.com.".into())], 0);
     let c = conf(s);
-    assert_eq!(LookupSRVWith(&c, "", "", "plain.example.com").unwrap().0, "plain.example.com.");
-    assert_eq!(LookupSRVWith(&c, "ldaps", "tcp", "example.com").unwrap().0, "_ldaps._tcp.example.com.");
+    assert_eq!(lookup_srv_with(&c, "", "", "plain.example.com").unwrap().0, "plain.example.com.");
+    assert_eq!(lookup_srv_with(&c, "ldaps", "tcp", "example.com").unwrap().0, "_ldaps._tcp.example.com.");
     assert_eq!(log.lock().unwrap().clone(), vec!["plain.example.com.", "_ldaps._tcp.example.com."]);
 }
 
@@ -241,7 +241,7 @@ fn unusable_names_are_reported() {
     let s = stub(vec![], 0);
     let long_label = "x".repeat(64);
     for name in [long_label.as_str(), "a..b"] {
-        let e = LookupSRVWith(&conf(s.clone()), "ldap", "tcp", name).unwrap_err();
+        let e = lookup_srv_with(&conf(s.clone()), "ldap", "tcp", name).unwrap_err();
         assert!(e.to_string().contains(&format!("on {}: invalid domain name", s)), "{:?}: {}", name, e);
     }
 }
@@ -256,7 +256,7 @@ fn replies_with_bad_names_are_rejected() {
     // accepted: underscores, hyphens inside, digits mixed with letters, the root
     for target in ["_x-y.example.com.", "a1.example.com.", "a-b.example.com.", "."] {
         let s = stub(vec![(1, 1, 389, target.to_string())], 0);
-        assert_eq!(lookup(&conf(s)).unwrap().1[0].Target, target);
+        assert_eq!(lookup(&conf(s)).unwrap().1[0].target, target);
     }
     // an owner name that is not a domain name
     let s = udp_server(|q| {
@@ -307,7 +307,7 @@ fn replies_are_parsed_defensively() {
         let cname = [vec![0xc0, 0x0c, 0, 5, 0, 1, 0, 0, 0, 60, 0, 2], vec![0xc0, 0x0c]].concat();
         Some(reply(q, 0, &[cname, srv_rr(1, 1, 389, "x.example.com.")]))
     });
-    assert_eq!(lookup(&conf(s)).unwrap().1[0].Port, 389);
+    assert_eq!(lookup(&conf(s)).unwrap().1[0].port, 389);
 
     // an owner name made of compression pointers that point at each other
     let s = udp_server(|q| {

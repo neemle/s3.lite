@@ -16,35 +16,35 @@ use crate::internal::bucket::replication;
 
 
 
-pub(crate) fn errLifecycleTooManyRules() -> anyhow::Error {
-    Errorf("Lifecycle configuration allows a maximum of 1000 rules".to_string())
+pub(crate) fn err_lifecycle_too_many_rules() -> anyhow::Error {
+    errorf("Lifecycle configuration allows a maximum of 1000 rules".to_string())
 }
-pub(crate) fn errLifecycleNoRule() -> anyhow::Error {
-    Errorf("Lifecycle configuration should have at least one rule".to_string())
+pub(crate) fn err_lifecycle_no_rule() -> anyhow::Error {
+    errorf("Lifecycle configuration should have at least one rule".to_string())
 }
-pub(crate) fn errLifecycleDuplicateID() -> anyhow::Error {
-    Errorf("Rule ID must be unique. Found same ID for more than one rule".to_string())
+pub(crate) fn err_lifecycle_duplicate_id() -> anyhow::Error {
+    errorf("Rule ID must be unique. Found same ID for more than one rule".to_string())
 }
-pub(crate) fn errXMLNotWellFormed() -> anyhow::Error {
-    Errorf("The XML you provided was not well-formed or did not validate against our published schema".to_string())
+pub(crate) fn err_xml_not_well_formed() -> anyhow::Error {
+    errorf("The XML you provided was not well-formed or did not validate against our published schema".to_string())
 }
-pub(crate) fn errLifecycleBucketLocked() -> anyhow::Error {
-    Errorf("ExpiredObjectAllVersions element and DelMarkerExpiration action cannot be used on an object locked bucket".to_string())
+pub(crate) fn err_lifecycle_bucket_locked() -> anyhow::Error {
+    errorf("ExpiredObjectAllVersions element and DelMarkerExpiration action cannot be used on an object locked bucket".to_string())
 }
 
 /// TransitionComplete marks completed transition
-pub const TransitionComplete: &str = "complete";
+pub const TRANSITION_COMPLETE: &str = "complete";
 /// TransitionPending - transition is yet to be attempted
-pub const TransitionPending: &str = "pending";
+pub const TRANSITION_PENDING: &str = "pending";
 
 /// Go zero time.Time{} (0001-01-01T00:00:00Z)
-pub fn zeroTime() -> Timestamp {
+pub fn zero_time() -> Timestamp {
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
 /// time.Time.IsZero
-pub fn isZeroTime(t: &Timestamp) -> bool {
-    *t == zeroTime()
+pub fn is_zero_time(t: &Timestamp) -> bool {
+    *t == zero_time()
 }
 
 /// Action represents a delete action or other transition
@@ -55,74 +55,77 @@ pub struct Action(pub i32);
 //go:generate stringer -type Action $GOFILE
 
 /// NoneAction means no action required after evaluating lifecycle rules
-pub const NoneAction: Action = Action(0);
+pub const NONE_ACTION: Action = Action(0);
 /// DeleteAction means the object needs to be removed after evaluating lifecycle rules
-pub const DeleteAction: Action = Action(1);
+pub const DELETE_ACTION: Action = Action(1);
 /// DeleteVersionAction deletes a particular version
-pub const DeleteVersionAction: Action = Action(2);
+pub const DELETE_VERSION_ACTION: Action = Action(2);
 /// TransitionAction transitions a particular object after evaluating lifecycle transition rules
-pub const TransitionAction: Action = Action(3);
+pub const TRANSITION_ACTION: Action = Action(3);
 /// TransitionVersionAction transitions a particular object version after evaluating lifecycle transition rules
-pub const TransitionVersionAction: Action = Action(4);
+pub const TRANSITION_VERSION_ACTION: Action = Action(4);
 /// DeleteRestoredAction means the temporarily restored object needs to be removed after evaluating lifecycle rules
-pub const DeleteRestoredAction: Action = Action(5);
+pub const DELETE_RESTORED_ACTION: Action = Action(5);
 /// DeleteRestoredVersionAction deletes a particular version that was temporarily restored
-pub const DeleteRestoredVersionAction: Action = Action(6);
+pub const DELETE_RESTORED_VERSION_ACTION: Action = Action(6);
 /// DeleteAllVersionsAction deletes all versions when an object expires
-pub const DeleteAllVersionsAction: Action = Action(7);
+pub const DELETE_ALL_VERSIONS_ACTION: Action = Action(7);
 /// DelMarkerDeleteAllVersionsAction deletes all versions when an object with delete marker as latest version expires
-pub const DelMarkerDeleteAllVersionsAction: Action = Action(8);
+pub const DEL_MARKER_DELETE_ALL_VERSIONS_ACTION: Action = Action(8);
 /// ActionCount must be the last action and shouldn't be used as a regular action.
-pub const ActionCount: Action = Action(9);
+pub const ACTION_COUNT: Action = Action(9);
 
 impl Action {
     /// DeleteRestored - Returns true if action demands delete on restored objects
-    pub fn DeleteRestored(&self) -> bool {
-        *self == DeleteRestoredAction || *self == DeleteRestoredVersionAction
+    pub fn delete_restored(&self) -> bool {
+        *self == DELETE_RESTORED_ACTION || *self == DELETE_RESTORED_VERSION_ACTION
     }
 
     /// DeleteVersioned - Returns true if action demands delete on a versioned object
-    pub fn DeleteVersioned(&self) -> bool {
-        *self == DeleteVersionAction || *self == DeleteRestoredVersionAction
+    pub fn delete_versioned(&self) -> bool {
+        *self == DELETE_VERSION_ACTION || *self == DELETE_RESTORED_VERSION_ACTION
     }
 
     /// DeleteAll - Returns true if the action demands deleting all versions of an object
-    pub fn DeleteAll(&self) -> bool {
-        *self == DeleteAllVersionsAction || *self == DelMarkerDeleteAllVersionsAction
+    pub fn delete_all(&self) -> bool {
+        *self == DELETE_ALL_VERSIONS_ACTION || *self == DEL_MARKER_DELETE_ALL_VERSIONS_ACTION
     }
 
     /// Delete - Returns true if action demands delete on all objects (including restored)
-    pub fn Delete(&self) -> bool {
-        if self.DeleteRestored() {
+    pub fn delete(&self) -> bool {
+        if self.delete_restored() {
             return true;
         }
-        *self == DeleteVersionAction || *self == DeleteAction || *self == DeleteAllVersionsAction || *self == DelMarkerDeleteAllVersionsAction
+        *self == DELETE_VERSION_ACTION || *self == DELETE_ACTION || *self == DELETE_ALL_VERSIONS_ACTION || *self == DEL_MARKER_DELETE_ALL_VERSIONS_ACTION
     }
 }
 
 /// Lifecycle - Configuration for bucket lifecycle.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Lifecycle {
-    pub XMLName: xml_Name,                         // `xml:"LifecycleConfiguration"`
-    pub Rules: Vec<Rule>,                          // `xml:"Rule"`
-    pub ExpiryUpdatedAt: Option<Timestamp>,    // `xml:"ExpiryUpdatedAt,omitempty"`
+    #[serde(rename = "XMLName")]
+    pub xml_name: XmlName,                         // `xml:"LifecycleConfiguration"`
+    #[serde(rename = "Rules")]
+    pub rules: Vec<Rule>,                          // `xml:"Rule"`
+    #[serde(rename = "ExpiryUpdatedAt")]
+    pub expiry_updated_at: Option<Timestamp>,    // `xml:"ExpiryUpdatedAt,omitempty"`
 }
 
 impl Lifecycle {
     /// xml.Marshal(&lc): Go honours Lifecycle.MarshalXML (root `<LifecycleConfiguration>`); the serde derive does not.
-    pub fn MarshalXMLBytes(&self) -> Result<Vec<u8>> {
-        Ok(xml_Marshal(self, "LifecycleConfiguration")?.into_bytes())
+    pub fn marshal_xml_bytes(&self) -> Result<Vec<u8>> {
+        Ok(xml_marshal(self, "LifecycleConfiguration")?.into_bytes())
     }
 
     /// xml.Unmarshal(data, &lc): Go honours Lifecycle.UnmarshalXML; the serde derive does not.
-    pub fn UnmarshalXMLBytes(data: &[u8]) -> Result<Lifecycle> {
-        ParseLifecycleConfig(data)
+    pub fn unmarshal_xml_bytes(data: &[u8]) -> Result<Lifecycle> {
+        parse_lifecycle_config(data)
     }
 
     /// HasExpiry returns 'true' if lifecycle document has Expiry enabled.
-    pub fn HasExpiry(&self) -> bool {
-        for rule in &self.Rules {
-            if !rule.Expiration.IsNull() || !rule.NoncurrentVersionExpiration.IsNull() {
+    pub fn has_expiry(&self) -> bool {
+        for rule in &self.rules {
+            if !rule.expiration.is_null() || !rule.noncurrent_version_expiration.is_null() {
                 return true;
             }
         }
@@ -130,21 +133,21 @@ impl Lifecycle {
     }
 }
 
-impl xml_Unmarshaler for Lifecycle {
+impl XmlUnmarshaler for Lifecycle {
     /// UnmarshalXML - decodes XML data.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
-        match start.Name.Local.as_str() {
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
+        match start.name.local.as_str() {
             "LifecycleConfiguration" | "BucketLifecycleConfiguration" => {}
             _ => {
                 return Err(anyhow!(
                     "expected element type <LifecycleConfiguration>/<BucketLifecycleConfiguration> but have <{}>",
-                    start.Name.Local
+                    start.name.local
                 ));
             }
         }
         // Read tokens from the XML document in a stream.
-        while let Some(se) = d.NextStart()? {
-            self.decodeChild(d, start, &se)?;
+        while let Some(se) = d.next_start()? {
+            self.decode_child(d, start, &se)?;
         }
         Ok(())
     }
@@ -152,145 +155,145 @@ impl xml_Unmarshaler for Lifecycle {
 
 impl Lifecycle {
     /// Decodes the child element `se` of the `start` element into the configuration.
-    fn decodeChild(&mut self, d: &mut xml_Decoder, start: &xml_StartElement, se: &xml_StartElement) -> Result<()> {
-        match se.Name.Local.as_str() {
+    fn decode_child(&mut self, d: &mut XmlDecoder, start: &XmlStartElement, se: &XmlStartElement) -> Result<()> {
+        match se.name.local.as_str() {
             "Rule" => {
                 let mut r = Rule::default();
-                d.DecodeElement(&mut r, se)?;
-                self.Rules.push(r);
+                d.decode_element(&mut r, se)?;
+                self.rules.push(r);
             }
             "ExpiryUpdatedAt" => {
-                let mut t = zeroTime();
-                d.DecodeElement(&mut t, start)?;
-                self.ExpiryUpdatedAt = Some(t);
+                let mut t = zero_time();
+                d.decode_element(&mut t, start)?;
+                self.expiry_updated_at = Some(t);
             }
             "AccessTierQuota" => {
                 // Ignore the retired access-tier extension in stored configs.
                 // PUT uses this parser too, so it also accepts and drops it.
-                d.Skip()?;
+                d.skip()?;
             }
             _ => {
-                return Err(anyhow!("expected element type <Rule> but have <{}>", se.Name.Local));
+                return Err(anyhow!("expected element type <Rule> but have <{}>", se.name.local));
             }
         }
         Ok(())
     }
 }
 
-impl xml_Marshaler for Lifecycle {
+impl XmlMarshaler for Lifecycle {
     /// default (reflection based) encoding of Lifecycle
-    fn MarshalXML(&self, e: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
-        e.EncodeStart(&start)?;
-        for r in &self.Rules {
-            e.EncodeElement(r, xml_Start("Rule"))?;
+    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        e.encode_start(&start)?;
+        for r in &self.rules {
+            e.encode_element(r, xml_start("Rule"))?;
         }
-        if let Some(t) = &self.ExpiryUpdatedAt {
-            e.EncodeElement(&t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true), xml_Start("ExpiryUpdatedAt"))?;
+        if let Some(t) = &self.expiry_updated_at {
+            e.encode_element(&t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true), xml_start("ExpiryUpdatedAt"))?;
         }
-        e.EncodeEnd(&start.Name)
+        e.encode_end(&start.name)
     }
 }
 
 impl Lifecycle {
     /// HasActiveRules - returns whether lc has active rules at any level below or at prefix.
-    pub fn HasActiveRules(&self, prefix: &str) -> bool {
-        self.Rules.iter().any(|rule| rule.Status != Disabled && ruleCoversPrefix(rule, prefix) && ruleIsActive(rule))
+    pub fn has_active_rules(&self, prefix: &str) -> bool {
+        self.rules.iter().any(|rule| rule.status != DISABLED && rule_covers_prefix(rule, prefix) && rule_is_active(rule))
     }
 }
 
 /// Whether `rule` can apply below or at `prefix`; a rule that cannot is skipped.
-fn ruleCoversPrefix(rule: &Rule, prefix: &str) -> bool {
-    let rulePrefix = rule.GetPrefix();
-    if prefix.is_empty() || rulePrefix.is_empty() {
+fn rule_covers_prefix(rule: &Rule, prefix: &str) -> bool {
+    let rule_prefix = rule.get_prefix();
+    if prefix.is_empty() || rule_prefix.is_empty() {
         return true;
     }
-    prefix.starts_with(&rulePrefix) || rulePrefix.starts_with(prefix)
+    prefix.starts_with(&rule_prefix) || rule_prefix.starts_with(prefix)
 }
 
 /// Whether `rule` has any action that is in force now.
-fn ruleIsActive(rule: &Rule) -> bool {
-    rule.NoncurrentVersionExpiration.NoncurrentDays.0 > 0
-        || rule.NoncurrentVersionExpiration.NewerNoncurrentVersions > 0
-        || !rule.NoncurrentVersionTransition.IsNull()
-        || (!rule.Expiration.IsDateNull() && rule.Expiration.Date.Time < Timestamp::now())
-        || !rule.Expiration.IsDaysNull()
-        || rule.Expiration.DeleteMarker.val
-        || !rule.DelMarkerExpiration.Empty()
-        || (!rule.Transition.IsDateNull() && rule.Transition.Date.Time < Timestamp::now())
+fn rule_is_active(rule: &Rule) -> bool {
+    rule.noncurrent_version_expiration.noncurrent_days.0 > 0
+        || rule.noncurrent_version_expiration.newer_noncurrent_versions > 0
+        || !rule.noncurrent_version_transition.is_null()
+        || (!rule.expiration.is_date_null() && rule.expiration.date.time < Timestamp::now())
+        || !rule.expiration.is_days_null()
+        || rule.expiration.delete_marker.val
+        || !rule.del_marker_expiration.empty()
+        || (!rule.transition.is_date_null() && rule.transition.date.time < Timestamp::now())
         // this allows for Transition.Days to be zero.
-        || !rule.Transition.IsNull()
+        || !rule.transition.is_null()
 }
 
 // ParseLifecycleConfigWithID - parses for a Lifecycle config and assigns
 /// unique id to rules with empty ID.
-pub fn ParseLifecycleConfigWithID<R: Read>(r: R) -> Result<Lifecycle> {
+pub fn parse_lifecycle_config_with_id<R: Read>(r: R) -> Result<Lifecycle> {
     let mut lc = Lifecycle::default();
-    xml_NewDecoder(r).Decode(&mut lc)?;
+    xml_new_decoder(r).decode_value(&mut lc)?;
     // assign a unique id for rules with empty ID
-    for i in 0..lc.Rules.len() {
-        if lc.Rules[i].ID == "" {
-            lc.Rules[i].ID = uuid::Uuid::new_v4().to_string();
+    for i in 0..lc.rules.len() {
+        if lc.rules[i].id == "" {
+            lc.rules[i].id = uuid::Uuid::new_v4().to_string();
         }
     }
     Ok(lc)
 }
 
 /// ParseLifecycleConfig - parses data in given reader to Lifecycle.
-pub fn ParseLifecycleConfig<R: Read>(reader: R) -> Result<Lifecycle> {
+pub fn parse_lifecycle_config<R: Read>(reader: R) -> Result<Lifecycle> {
     let mut lc = Lifecycle::default();
-    xml_NewDecoder(reader).Decode(&mut lc)?;
+    xml_new_decoder(reader).decode_value(&mut lc)?;
     Ok(lc)
 }
 
 impl Lifecycle {
     /// Validate - validates the lifecycle configuration
-    pub fn Validate(&self, lr: &lock::Retention) -> Result<()> {
+    pub fn ensure_valid(&self, lr: &lock::Retention) -> Result<()> {
         // Lifecycle config can't have more than 1000 rules
-        if self.Rules.len() > 1000 {
-            return Err(errLifecycleTooManyRules());
+        if self.rules.len() > 1000 {
+            return Err(err_lifecycle_too_many_rules());
         }
         // Lifecycle config should have at least one rule
-        if self.Rules.len() == 0 {
-            return Err(errLifecycleNoRule());
+        if self.rules.len() == 0 {
+            return Err(err_lifecycle_no_rule());
         }
 
         // Validate all the rules in the lifecycle config
-        for r in &self.Rules {
-            r.Validate()?;
-            if lr.LockEnabled && (r.Expiration.DeleteAll.val || !r.DelMarkerExpiration.Empty()) {
-                return Err(errLifecycleBucketLocked());
+        for r in &self.rules {
+            r.ensure_valid()?;
+            if lr.lock_enabled && (r.expiration.delete_all.val || !r.del_marker_expiration.empty()) {
+                return Err(err_lifecycle_bucket_locked());
             }
         }
-        self.checkRuleIDsUnique()
+        self.check_rule_i_ds_unique()
     }
 
     /// Make sure Rule ID is unique
-    fn checkRuleIDsUnique(&self) -> Result<()> {
-        for (i, rule) in self.Rules.iter().enumerate() {
-            if self.Rules[i + 1..].iter().any(|otherRule| otherRule.ID == rule.ID) {
-                return Err(errLifecycleDuplicateID());
+    fn check_rule_i_ds_unique(&self) -> Result<()> {
+        for (i, rule) in self.rules.iter().enumerate() {
+            if self.rules[i + 1..].iter().any(|other_rule| other_rule.id == rule.id) {
+                return Err(err_lifecycle_duplicate_id());
             }
         }
         Ok(())
     }
 
     /// FilterRules returns the rules filtered by the status, prefix and tags
-    pub(crate) fn FilterRules(&self, obj: &ObjectOpts) -> Vec<Rule> {
-        if obj.Name == "" {
+    pub(crate) fn filter_rules(&self, obj: &ObjectOpts) -> Vec<Rule> {
+        if obj.name == "" {
             return Vec::new();
         }
         let mut rules: Vec<Rule> = Vec::new();
-        for rule in &self.Rules {
-            if rule.Status == Disabled {
+        for rule in &self.rules {
+            if rule.status == DISABLED {
                 continue;
             }
-            if !obj.Name.starts_with(&rule.GetPrefix()) {
+            if !obj.name.starts_with(&rule.get_prefix()) {
                 continue;
             }
-            if !rule.Filter.TestTags(&obj.UserTags) {
+            if !rule.filter.test_tags(&obj.user_tags) {
                 continue;
             }
-            if !obj.DeleteMarker && !rule.Filter.BySize(obj.Size) {
+            if !obj.delete_marker && !rule.filter.by_size(obj.size) {
                 continue;
             }
             rules.push(rule.clone());
@@ -303,42 +306,42 @@ impl Lifecycle {
 /// which can be triggered on the resultant object.
 #[derive(Clone)]
 pub struct ObjectOpts {
-    pub Name: String,
-    pub UserTags: String,
-    pub ModTime: Timestamp,
-    pub Size: i64,
-    pub VersionID: String,
-    pub IsLatest: bool,
-    pub DeleteMarker: bool,
-    pub NumVersions: isize,
-    pub SuccessorModTime: Timestamp,
-    pub TransitionStatus: String,
-    pub RestoreOngoing: bool,
-    pub RestoreExpires: Timestamp,
+    pub name: String,
+    pub user_tags: String,
+    pub mod_time: Timestamp,
+    pub size: i64,
+    pub version_id: String,
+    pub is_latest: bool,
+    pub delete_marker: bool,
+    pub num_versions: isize,
+    pub successor_mod_time: Timestamp,
+    pub transition_status: String,
+    pub restore_ongoing: bool,
+    pub restore_expires: Timestamp,
     // to determine if object is locked due to retention
-    pub UserDefined: HashMap<String, String>,
-    pub VersionPurgeStatus: replication::VersionPurgeStatusType,
-    pub ReplicationStatus: replication::StatusType,
+    pub user_defined: HashMap<String, String>,
+    pub version_purge_status: replication::VersionPurgeStatusType,
+    pub replication_status: replication::StatusType,
 }
 
 impl Default for ObjectOpts {
     fn default() -> Self {
         ObjectOpts {
-            Name: String::new(),
-            UserTags: String::new(),
-            ModTime: zeroTime(),
-            Size: 0,
-            VersionID: String::new(),
-            IsLatest: false,
-            DeleteMarker: false,
-            NumVersions: 0,
-            SuccessorModTime: zeroTime(),
-            TransitionStatus: String::new(),
-            RestoreOngoing: false,
-            RestoreExpires: zeroTime(),
-            UserDefined: HashMap::new(),
-            VersionPurgeStatus: Default::default(),
-            ReplicationStatus: Default::default(),
+            name: String::new(),
+            user_tags: String::new(),
+            mod_time: zero_time(),
+            size: 0,
+            version_id: String::new(),
+            is_latest: false,
+            delete_marker: false,
+            num_versions: 0,
+            successor_mod_time: zero_time(),
+            transition_status: String::new(),
+            restore_ongoing: false,
+            restore_expires: zero_time(),
+            user_defined: HashMap::new(),
+            version_purge_status: Default::default(),
+            replication_status: Default::default(),
         }
     }
 }
@@ -347,18 +350,18 @@ impl ObjectOpts {
     /// ExpiredObjectDeleteMarker returns true if an object version referred to by o
     /// is the only version remaining and is a delete marker. It returns false
     /// otherwise.
-    pub fn ExpiredObjectDeleteMarker(&self) -> bool {
-        self.DeleteMarker && self.NumVersions == 1
+    pub fn expired_object_delete_marker(&self) -> bool {
+        self.delete_marker && self.num_versions == 1
     }
 }
 
 /// Event contains a lifecycle action with associated info
 #[derive(Debug, Clone)]
 pub struct Event {
-    pub Action: Action,
-    pub RuleID: String,
-    pub Due: Timestamp,
-    pub NoncurrentDays: isize,
-    pub NewerNoncurrentVersions: isize,
-    pub StorageClass: String,
+    pub action: Action,
+    pub rule_id: String,
+    pub due: Timestamp,
+    pub noncurrent_days: isize,
+    pub newer_noncurrent_versions: isize,
+    pub storage_class: String,
 }

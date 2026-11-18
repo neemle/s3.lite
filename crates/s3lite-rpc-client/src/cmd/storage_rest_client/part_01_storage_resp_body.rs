@@ -20,8 +20,8 @@ pub(crate) struct StorageRespBody(pub Box<dyn xioutil::IoReadCloser + Send>);
 
 impl StorageRespBody {
     // xhttp.DrainBody(respBody)
-    pub fn Drain(self) {
-        xhttp::DrainBody(Some(self.0));
+    pub fn drain(self) {
+        xhttp::drain_body(Some(self.0));
     }
 }
 
@@ -49,13 +49,13 @@ impl std::io::Read for SyncReqBody {
 }
 
 impl xioutil::IoCloser for SyncReqBody {
-    fn Close(&mut self) -> Result<()> {
+    fn close(&mut self) -> Result<()> {
         Ok(())
     }
 }
 
 // Helper standing in for errors.Is(err, target): walks the error chain and compares messages.
-pub fn storageErrorsIs(err: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
+pub fn storage_errors_is(err: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
     let t = target.to_string();
     err.chain().any(|e| e.to_string() == t)
 }
@@ -69,24 +69,24 @@ impl Drop for CancelFunc {
     }
 }
 
-pub fn context_WithTimeout(ctx: &Ctx, d: Duration) -> (Ctx, CancelFunc) {
+pub fn context_with_timeout(ctx: &Ctx, d: Duration) -> (Ctx, CancelFunc) {
     let child = ctx.with_timeout(d); let cancel = child.clone();
     (child, CancelFunc(cancel))
 }
 
-pub fn isNetworkError(err: Option<&anyhow::Error>) -> bool {
+pub fn is_network_error(err: Option<&anyhow::Error>) -> bool {
     let Some(err) = err else { return false };
 
     if let Some(nerr) = s3lite_errkit::find::<_, rest::NetworkError>(&err) {
-        let down = xnet::IsNetworkOrHostDown(&nerr.Err, false);
+        let down = xnet::is_network_or_host_down(&nerr.err, false);
         if down {
             return true;
         }
-        if storageErrorsIs(&nerr.Err, &rest::ErrClientClosed) {
+        if storage_errors_is(&nerr.err, &rest::ERR_CLIENT_CLOSED) {
             return true;
         }
     }
-    if storageErrorsIs(err, &*grid::ErrDisconnected) {
+    if storage_errors_is(err, &*grid::ERR_DISCONNECTED) {
         return true;
     }
     // More corner cases suitable for storage REST API
@@ -109,8 +109,8 @@ pub fn isNetworkError(err: Option<&anyhow::Error>) -> bool {
 // Converts network error to storageErr. This function is
 // written so that the storageAPI errors are consistent
 // across network disks.
-pub fn toStorageErr(err: anyhow::Error) -> anyhow::Error {
-    if isNetworkError(Some(&err)) {
+pub fn to_storage_err(err: anyhow::Error) -> anyhow::Error {
+    if is_network_error(Some(&err)) {
         return StorageError::DiskNotFound.into();
     }
     let s = err.to_string();
@@ -120,11 +120,11 @@ pub fn toStorageErr(err: anyhow::Error) -> anyhow::Error {
         Some(known) => return known.into(),
         None => {}
     }
-    restoreForeignSentinel(&s).or_else(|| restoreTransport(&s)).unwrap_or(err)
+    restore_foreign_sentinel(&s).or_else(|| restore_transport(&s)).unwrap_or(err)
 }
 
 // The sentinels of other layers that a storage peer answers with (still text identical on both sides).
-fn restoreForeignSentinel(s: &str) -> Option<anyhow::Error> {
+fn restore_foreign_sentinel(s: &str) -> Option<anyhow::Error> {
     PeerError::from_wire(s).map(anyhow::Error::from).or_else(|| AuthTokenError::from_wire(s).map(anyhow::Error::from))
 }
 
@@ -132,7 +132,7 @@ fn restoreForeignSentinel(s: &str) -> Option<anyhow::Error> {
 // text the grid layer itself answers with (`MuxProtoError`, `GridCtxError`, `StreamError`, the "Invalid Handler" answer
 // of a peer that has no handler for the call) and the end-of-stream texts of the Rust readers; the wire texts are
 // untouched, only the typed form on the receiving side is new.
-fn restoreTransport(s: &str) -> Option<anyhow::Error> {
+fn restore_transport(s: &str) -> Option<anyhow::Error> {
     if matches!(s, "EOF" | "unexpected EOF" | "unexpected end of file" | "failed to fill whole buffer") {
         return Some(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
     }
@@ -140,14 +140,14 @@ fn restoreTransport(s: &str) -> Option<anyhow::Error> {
     if s == grid::MuxProtoError::UnknownHandler.to_string() || s.starts_with(INVALID_HANDLER) {
         return Some(StorageError::InconsistentDisk.into());
     }
-    if s == grid::ErrDisconnected.to_string() {
+    if s == grid::ERR_DISCONNECTED.to_string() {
         return Some(StorageError::DiskNotFound.into());
     }
-    restoreGridSentinel(s)
+    restore_grid_sentinel(s)
 }
 
 // The grid answers a peer does not turn into a drive state keep their typed form.
-fn restoreGridSentinel(s: &str) -> Option<anyhow::Error> {
+fn restore_grid_sentinel(s: &str) -> Option<anyhow::Error> {
     grid::MuxProtoError::from_wire(s)
         .map(anyhow::Error::from)
         .or_else(|| grid::GridCtxError::from_wire(s).map(anyhow::Error::from))
@@ -158,13 +158,13 @@ fn restoreGridSentinel(s: &str) -> Option<anyhow::Error> {
 const INVALID_HANDLER: &str = "Invalid Handler";
 
 // Abstracts a remote disk.
-pub struct storageRESTClient {
+pub struct StorageRESTClient {
     pub endpoint: Endpoint,
-    pub restClient: Arc<rest::Client>,
-    pub gridConn: Arc<grid::Subroute>,
-    pub diskID: Arc<RwLock<String>>, // atomic.Pointer[string]
+    pub rest_client: Arc<rest::Client>,
+    pub grid_conn: Arc<grid::Subroute>,
+    pub disk_id: Arc<RwLock<String>>, // atomic.Pointer[string]
 
-    pub diskInfoCache: Arc<cachevalue::Cache<DiskInfo>>,
+    pub disk_info_cache: Arc<cachevalue::Cache<DiskInfo>>,
 
     // What the client asks of its host process (drive timeout).
     pub host: Arc<dyn RpcClientHost>,
@@ -173,8 +173,8 @@ pub struct storageRESTClient {
 // waitForHTTPResponse will wait for responses where keepHTTPResponseAlive
 // has been used.
 // The returned reader contains the payload.
-pub async fn waitForHTTPResponse(respBody: Box<dyn AsyncRead + Unpin + Send>) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-    let mut reader = BufReader::new(respBody);
+pub async fn wait_for_http_response(resp_body: Box<dyn AsyncRead + Unpin + Send>) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+    let mut reader = BufReader::new(resp_body);
     loop {
         let b = match reader.read_u8().await {
             Err(err) => {
@@ -189,9 +189,9 @@ pub async fn waitForHTTPResponse(respBody: Box<dyn AsyncRead + Unpin + Send>) ->
         match b {
             0 => return Ok(Box::new(reader)),
             1 => {
-                let mut errorText = Vec::new();
-                reader.read_to_end(&mut errorText).await?;
-                return Err(anyhow::anyhow!("{}", String::from_utf8_lossy(&errorText)));
+                let mut error_text = Vec::new();
+                reader.read_to_end(&mut error_text).await?;
+                return Err(anyhow::anyhow!("{}", String::from_utf8_lossy(&error_text)));
             }
             32 => continue,
             _ => return Err(anyhow::anyhow!("unexpected filler byte: {b}")),

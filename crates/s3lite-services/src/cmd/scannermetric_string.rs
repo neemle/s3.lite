@@ -8,24 +8,24 @@ use super::*;
 // Re-run the stringer command to generate them again.
 // (Go: var x [1]struct{}; _ = x[<const>-<n>] checks are compile-time only.)
 
-pub(crate) const _scannerMetric_name: &str = "ReadMetadataCheckMissingSaveUsageApplyAllApplyVersionTierObjSweepHealCheckILMCheckReplicationYieldCleanAbandonedApplyNonCurrentHealAbandonedVersionStartTraceScanObjectHealAbandonedObjectLastRealtimeScanFolderScanCycleScanBucketDriveCompactFolderLast";
+pub(crate) const _SCANNER_METRIC_NAME: &str = "ReadMetadataCheckMissingSaveUsageApplyAllApplyVersionTierObjSweepHealCheckILMCheckReplicationYieldCleanAbandonedApplyNonCurrentHealAbandonedVersionStartTraceScanObjectHealAbandonedObjectLastRealtimeScanFolderScanCycleScanBucketDriveCompactFolderLast";
 
-pub(crate) const _scannerMetric_index: [u8; 23] = [0, 12, 24, 33, 41, 53, 65, 74, 77, 93, 98, 112, 127, 147, 157, 167, 186, 198, 208, 217, 232, 245, 249];
+pub(crate) const _SCANNER_METRIC_INDEX: [u8; 23] = [0, 12, 24, 33, 41, 53, 65, 74, 77, 93, 98, 112, 127, 147, 157, 167, 186, 198, 208, 217, 232, 245, 249];
 
-impl scannerMetric {
-    pub fn String(&self) -> String {
+impl ScannerMetric {
+    pub fn string(&self) -> String {
         let i = (*self as u8) as i64;
         let idx = i as i64 - 0;
-        if i < 0 || idx >= (_scannerMetric_index.len() as i64) - 1 {
+        if i < 0 || idx >= (_SCANNER_METRIC_INDEX.len() as i64) - 1 {
             return "scannerMetric(".to_string() + &i.to_string() + ")";
         }
         let idx = idx as usize;
-        _scannerMetric_name[_scannerMetric_index[idx] as usize.._scannerMetric_index[idx + 1] as usize].to_string()
+        _SCANNER_METRIC_NAME[_SCANNER_METRIC_INDEX[idx] as usize.._SCANNER_METRIC_INDEX[idx + 1] as usize].to_string()
     }
 }
 
-impl std::fmt::Display for scannerMetric {
+impl std::fmt::Display for ScannerMetric {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }

@@ -4,14 +4,14 @@ use crate::prelude::*;
 
 macro_rules! impl_receiver_sender {
     ($($t:ty),*) => {$(
-        impl receiver for $t {
-            fn UnmarshalMsg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> { <$t>::UnmarshalMsg(self, b) }
-            fn Op(&self) -> Op { <$t>::Op(self) }
+        impl Receiver for $t {
+            fn unmarshal_msg<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> { <$t>::unmarshal_msg(self, b) }
+            fn op(&self) -> Op { <$t>::op(self) }
         }
-        impl sender for $t {
-            fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> { <$t>::MarshalMsg(self, b) }
-            fn Msgsize(&self) -> usize { <$t>::Msgsize(self) }
-            fn Op(&self) -> Op { <$t>::Op(self) }
+        impl Sender for $t {
+            fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> { <$t>::marshal_msg(self, b) }
+            fn msgsize(&self) -> usize { <$t>::msgsize(self) }
+            fn op(&self) -> Op { <$t>::op(self) }
         }
     )*};
 }
@@ -47,100 +47,100 @@ pub struct Op(pub u8);
 pub struct HandlerID(pub u8);
 
 // OpConnect is a connect request.
-pub const OpConnect: Op = Op(1);
+pub const OP_CONNECT: Op = Op(1);
 
 // OpConnectResponse is a response to a connect request.
-pub const OpConnectResponse: Op = Op(2);
+pub const OP_CONNECT_RESPONSE: Op = Op(2);
 
 // OpPing is a ping request.
 // If a mux id is specified that mux is pinged.
 // Clients send ping requests.
-pub const OpPing: Op = Op(3);
+pub const OP_PING: Op = Op(3);
 
 // OpPong is a OpPing response returned by the server.
-pub const OpPong: Op = Op(4);
+pub const OP_PONG: Op = Op(4);
 
 // OpConnectMux will connect a new mux with optional payload.
-pub const OpConnectMux: Op = Op(5);
+pub const OP_CONNECT_MUX: Op = Op(5);
 
 // OpMuxConnectError is an  error while connecting a mux.
-pub const OpMuxConnectError: Op = Op(6);
+pub const OP_MUX_CONNECT_ERROR: Op = Op(6);
 
 // OpDisconnectClientMux instructs a client to disconnect a mux
-pub const OpDisconnectClientMux: Op = Op(7);
+pub const OP_DISCONNECT_CLIENT_MUX: Op = Op(7);
 
 // OpDisconnectServerMux instructs a server to disconnect (cancel) a server mux
-pub const OpDisconnectServerMux: Op = Op(8);
+pub const OP_DISCONNECT_SERVER_MUX: Op = Op(8);
 
 // OpMuxClientMsg contains a message to a client Mux
-pub const OpMuxClientMsg: Op = Op(9);
+pub const OP_MUX_CLIENT_MSG: Op = Op(9);
 
 // OpMuxServerMsg contains a message to a server Mux
-pub const OpMuxServerMsg: Op = Op(10);
+pub const OP_MUX_SERVER_MSG: Op = Op(10);
 
 // OpUnblockSrvMux contains a message that a server mux is unblocked with one.
 // Only Stateful streams has flow control.
-pub const OpUnblockSrvMux: Op = Op(11);
+pub const OP_UNBLOCK_SRV_MUX: Op = Op(11);
 
 // OpUnblockClMux contains a message that a client mux is unblocked with one.
 // Only Stateful streams has flow control.
-pub const OpUnblockClMux: Op = Op(12);
+pub const OP_UNBLOCK_CL_MUX: Op = Op(12);
 
 // OpAckMux acknowledges a mux was created.
-pub const OpAckMux: Op = Op(13);
+pub const OP_ACK_MUX: Op = Op(13);
 
 // OpRequest is a single request + response.
 // MuxID is returned in response.
-pub const OpRequest: Op = Op(14);
+pub const OP_REQUEST: Op = Op(14);
 
 // OpResponse is a response to a single request.
 // FlagPayloadIsErr is used to signify that the payload is a string error converted to byte slice.
 // When a response is received, the mux is already removed from the remote.
-pub const OpResponse: Op = Op(15);
+pub const OP_RESPONSE: Op = Op(15);
 
 // OpDisconnect instructs that remote wants to disconnect
-pub const OpDisconnect: Op = Op(16);
+pub const OP_DISCONNECT: Op = Op(16);
 
 // OpMerged is several operations merged into one.
-pub const OpMerged: Op = Op(17);
+pub const OP_MERGED: Op = Op(17);
 
 // FlagCRCxxh3 indicates that, the lower 32 bits of xxhash3 of the serialized
 // message will be sent after the serialized message as little endian.
-pub const FlagCRCxxh3: Flags = Flags(1 << 0);
+pub const FLAG_CR_CXXH3: Flags = Flags(1 << 0);
 
 // FlagEOF the stream (either direction) is at EOF.
-pub const FlagEOF: Flags = Flags(1 << 1);
+pub const FLAG_EOF: Flags = Flags(1 << 1);
 
 // FlagStateless indicates the message is stateless.
 // This will retain clients across reconnections or
 // if sequence numbers are unexpected.
-pub const FlagStateless: Flags = Flags(1 << 2);
+pub const FLAG_STATELESS: Flags = Flags(1 << 2);
 
 // FlagPayloadIsErr can be used by individual ops to signify that
 // The payload is a string error converted to byte slice.
-pub const FlagPayloadIsErr: Flags = Flags(1 << 3);
+pub const FLAG_PAYLOAD_IS_ERR: Flags = Flags(1 << 3);
 
 // FlagPayloadIsZero means that payload is 0-length slice and not nil.
-pub const FlagPayloadIsZero: Flags = Flags(1 << 4);
+pub const FLAG_PAYLOAD_IS_ZERO: Flags = Flags(1 << 4);
 
 // FlagSubroute indicates that the message has subroute.
 // Subroute will be 32 bytes long and added before any CRC.
-pub const FlagSubroute: Flags = Flags(1 << 5);
+pub const FLAG_SUBROUTE: Flags = Flags(1 << 5);
 
 // This struct cannot be changed and retain backwards compatibility.
 // If changed, endpoint version must be bumped.
 //
 //msgp:tuple message
 #[derive(Clone, Default, Debug)]
-pub struct message {
-    pub MuxID: u64,      // Mux to receive message if any.
-    pub Seq: u32,        // Sequence number.
-    pub DeadlineMS: u32, // If non-zero, milliseconds until deadline (max 1193h2m47.295s, ~49 days)
-    pub Handler: HandlerID, // ID of handler if invoking a remote handler.
-    pub Op: Op,          // Operation. Other fields change based on this value.
-    pub Flags: Flags,    // Optional flags.
+pub struct Message {
+    pub mux_id: u64,      // Mux to receive message if any.
+    pub seq: u32,        // Sequence number.
+    pub deadline_ms: u32, // If non-zero, milliseconds until deadline (max 1193h2m47.295s, ~49 days)
+    pub handler: HandlerID, // ID of handler if invoking a remote handler.
+    pub op: Op,          // Operation. Other fields change based on this value.
+    pub flags: Flags,    // Optional flags.
     // Optional payload. None == Go nil slice.
-    pub Payload: Option<Vec<u8>>,
+    pub payload: Option<Vec<u8>>,
 }
 
 // Flags is a set of flags set on a message.
@@ -176,76 +176,76 @@ impl std::ops::BitAndAssign for Flags {
     }
 }
 
-impl message {
-    pub fn String(&self) -> String {
+impl Message {
+    pub fn string(&self) -> String {
         let mut res: Vec<String> = vec![];
-        if self.MuxID != 0 {
-            res.push(format!("MuxID: {}", self.MuxID));
+        if self.mux_id != 0 {
+            res.push(format!("MuxID: {}", self.mux_id));
         }
-        if self.Seq != 0 {
-            res.push(format!("Seq: {}", self.Seq));
+        if self.seq != 0 {
+            res.push(format!("Seq: {}", self.seq));
         }
-        if self.DeadlineMS != 0 {
-            res.push(format!("Deadline: {}ms", self.DeadlineMS));
+        if self.deadline_ms != 0 {
+            res.push(format!("Deadline: {}ms", self.deadline_ms));
         }
-        if self.Handler != handlerInvalid {
-            res.push(format!("Handler: {}", self.Handler));
+        if self.handler != HANDLER_INVALID {
+            res.push(format!("Handler: {}", self.handler));
         }
-        if self.Op != Op(0) {
-            res.push(format!("Op: {}", self.Op));
+        if self.op != Op(0) {
+            res.push(format!("Op: {}", self.op));
         }
-        res.push(format!("Flags: {}", self.Flags.String()));
-        if self.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) != 0 {
-            res.push(format!("Payload: {}", bytesOrLength(self.Payload.as_ref().unwrap())));
+        res.push(format!("Flags: {}", self.flags.string()));
+        if self.payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) != 0 {
+            res.push(format!("Payload: {}", bytes_or_length(self.payload.as_ref().unwrap())));
         }
         format!("{}{}{}", "{", res.join(", "), "}")
     }
 }
 
-impl std::fmt::Display for message {
+impl std::fmt::Display for Message {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }
 
 impl Flags {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let f = *self;
         let mut res: Vec<&str> = vec![];
-        if f & FlagCRCxxh3 != Flags(0) {
+        if f & FLAG_CR_CXXH3 != Flags(0) {
             res.push("CRC");
         }
-        if f & FlagEOF != Flags(0) {
+        if f & FLAG_EOF != Flags(0) {
             res.push("EOF");
         }
-        if f & FlagStateless != Flags(0) {
+        if f & FLAG_STATELESS != Flags(0) {
             res.push("SL");
         }
-        if f & FlagPayloadIsErr != Flags(0) {
+        if f & FLAG_PAYLOAD_IS_ERR != Flags(0) {
             res.push("ERR");
         }
-        if f & FlagPayloadIsZero != Flags(0) {
+        if f & FLAG_PAYLOAD_IS_ZERO != Flags(0) {
             res.push("ZERO");
         }
-        if f & FlagSubroute != Flags(0) {
+        if f & FLAG_SUBROUTE != Flags(0) {
             res.push("SUB");
         }
         format!("{}{}{}", "[", res.join(","), "]")
     }
 
     // Set one or more flags on f.
-    pub fn Set(&mut self, flags: Flags) {
+    pub fn set(&mut self, flags: Flags) {
         *self |= flags;
     }
 
     // Clear one or more flags on f.
-    pub fn Clear(&mut self, flags: Flags) {
+    pub fn clear(&mut self, flags: Flags) {
         *self &= !flags;
     }
 }
 
 impl std::fmt::Display for Flags {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }

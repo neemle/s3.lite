@@ -2,125 +2,125 @@
 use crate::prelude::*;
 use parking_lot::RwLock as RWMutex;
 
-pub use s3lite_types::reloc::replication::{SMA, newSMA, defaultWindowSize};
+pub use s3lite_types::reloc::replication::{SMA, new_sma, DEFAULT_WINDOW_SIZE};
 
 // proxyStatsCacheData is the part of proxyStatsCache guarded by the embedded sync.RWMutex.
 // TODO(port): Go embeds sync.RWMutex next to the fields and uses sync/atomic on the counters;
 // Rust folds the guarded fields into the lock, so the counters are plain u64 under it.
 #[derive(Default)]
-pub(crate) struct proxyStatsCacheData {
-    pub srProxyStats: ProxyMetric,
-    pub bucketStats: HashMap<String, ProxyMetric>,
+pub(crate) struct ProxyStatsCacheData {
+    pub sr_proxy_stats: ProxyMetric,
+    pub bucket_stats: HashMap<String, ProxyMetric>,
 }
 
-pub(crate) struct proxyStatsCache {
-    pub RWMutex: RWMutex<proxyStatsCacheData>, // mutex for proxy stats
+pub(crate) struct ProxyStatsCache {
+    pub rw_mutex: RWMutex<ProxyStatsCacheData>, // mutex for proxy stats
 }
 
-pub(crate) fn newProxyStatsCache() -> proxyStatsCache {
-    proxyStatsCache {
-        RWMutex: RWMutex::new(proxyStatsCacheData {
-            bucketStats: HashMap::new(),
+pub(crate) fn new_proxy_stats_cache() -> ProxyStatsCache {
+    ProxyStatsCache {
+        rw_mutex: RWMutex::new(ProxyStatsCacheData {
+            bucket_stats: HashMap::new(),
             ..Default::default()
         }),
     }
 }
 
-impl proxyStatsCache {
-    pub(crate) fn inc(&self, bucket: &str, api: replProxyAPI, isErr: bool) {
-        let mut p = self.RWMutex.write();
-        let mut v = p.bucketStats.get(bucket).cloned().unwrap_or_default();
-        if api == putObjectTaggingAPI {
-            if !isErr {
-                v.PutTagTotal += 1;
-                p.srProxyStats.PutTagTotal += 1;
+impl ProxyStatsCache {
+    pub(crate) fn inc(&self, bucket: &str, api: ReplProxyAPI, is_err: bool) {
+        let mut p = self.rw_mutex.write();
+        let mut v = p.bucket_stats.get(bucket).cloned().unwrap_or_default();
+        if api == PUT_OBJECT_TAGGING_API {
+            if !is_err {
+                v.put_tag_total += 1;
+                p.sr_proxy_stats.put_tag_total += 1;
             } else {
-                v.PutTagFailedTotal += 1;
-                p.srProxyStats.PutTagFailedTotal += 1;
+                v.put_tag_failed_total += 1;
+                p.sr_proxy_stats.put_tag_failed_total += 1;
             }
-        } else if api == getObjectTaggingAPI {
-            if !isErr {
-                v.GetTagTotal += 1;
-                p.srProxyStats.GetTagTotal += 1;
+        } else if api == GET_OBJECT_TAGGING_API {
+            if !is_err {
+                v.get_tag_total += 1;
+                p.sr_proxy_stats.get_tag_total += 1;
             } else {
-                v.GetTagFailedTotal += 1;
-                p.srProxyStats.GetTagFailedTotal += 1;
+                v.get_tag_failed_total += 1;
+                p.sr_proxy_stats.get_tag_failed_total += 1;
             }
-        } else if api == removeObjectTaggingAPI {
-            if !isErr {
-                v.RmvTagTotal += 1;
-                p.srProxyStats.RmvTagTotal += 1;
+        } else if api == REMOVE_OBJECT_TAGGING_API {
+            if !is_err {
+                v.rmv_tag_total += 1;
+                p.sr_proxy_stats.rmv_tag_total += 1;
             } else {
-                v.RmvTagFailedTotal += 1;
-                p.srProxyStats.RmvTagFailedTotal += 1;
+                v.rmv_tag_failed_total += 1;
+                p.sr_proxy_stats.rmv_tag_failed_total += 1;
             }
-        } else if api == headObjectAPI {
-            if !isErr {
-                v.HeadTotal += 1;
-                p.srProxyStats.HeadTotal += 1;
+        } else if api == HEAD_OBJECT_API {
+            if !is_err {
+                v.head_total += 1;
+                p.sr_proxy_stats.head_total += 1;
             } else {
-                v.HeadFailedTotal += 1;
-                p.srProxyStats.HeadFailedTotal += 1;
+                v.head_failed_total += 1;
+                p.sr_proxy_stats.head_failed_total += 1;
             }
-        } else if api == getObjectAPI {
-            if !isErr {
-                v.GetTotal += 1;
-                p.srProxyStats.GetTotal += 1;
+        } else if api == GET_OBJECT_API {
+            if !is_err {
+                v.get_total += 1;
+                p.sr_proxy_stats.get_total += 1;
             } else {
-                v.GetFailedTotal += 1;
-                p.srProxyStats.GetFailedTotal += 1;
+                v.get_failed_total += 1;
+                p.sr_proxy_stats.get_failed_total += 1;
             }
         } else {
             return;
         }
-        p.bucketStats.insert(bucket.to_string(), v);
+        p.bucket_stats.insert(bucket.to_string(), v);
     }
 
-    pub(crate) fn getBucketStats(&self, bucket: &str) -> ProxyMetric {
-        let p = self.RWMutex.read();
-        let Some(v) = p.bucketStats.get(bucket) else {
+    pub(crate) fn get_bucket_stats(&self, bucket: &str) -> ProxyMetric {
+        let p = self.rw_mutex.read();
+        let Some(v) = p.bucket_stats.get(bucket) else {
             return ProxyMetric::default();
         };
         ProxyMetric {
-            PutTagTotal: v.PutTagTotal,
-            GetTagTotal: v.GetTagTotal,
-            RmvTagTotal: v.RmvTagTotal,
-            HeadTotal: v.HeadTotal,
-            GetTotal: v.GetTotal,
+            put_tag_total: v.put_tag_total,
+            get_tag_total: v.get_tag_total,
+            rmv_tag_total: v.rmv_tag_total,
+            head_total: v.head_total,
+            get_total: v.get_total,
 
-            PutTagFailedTotal: v.PutTagFailedTotal,
-            GetTagFailedTotal: v.GetTagFailedTotal,
-            RmvTagFailedTotal: v.RmvTagFailedTotal,
-            HeadFailedTotal: v.HeadFailedTotal,
-            GetFailedTotal: v.GetFailedTotal,
+            put_tag_failed_total: v.put_tag_failed_total,
+            get_tag_failed_total: v.get_tag_failed_total,
+            rmv_tag_failed_total: v.rmv_tag_failed_total,
+            head_failed_total: v.head_failed_total,
+            get_failed_total: v.get_failed_total,
         }
     }
 
-    pub(crate) fn getSiteStats(&self) -> ProxyMetric {
-        let p = self.RWMutex.read();
-        let v = &p.srProxyStats;
+    pub(crate) fn get_site_stats(&self) -> ProxyMetric {
+        let p = self.rw_mutex.read();
+        let v = &p.sr_proxy_stats;
         ProxyMetric {
-            PutTagTotal: v.PutTagTotal,
-            GetTagTotal: v.GetTagTotal,
-            RmvTagTotal: v.RmvTagTotal,
-            HeadTotal: v.HeadTotal,
-            GetTotal: v.GetTotal,
-            PutTagFailedTotal: v.PutTagFailedTotal,
-            GetTagFailedTotal: v.GetTagFailedTotal,
-            RmvTagFailedTotal: v.RmvTagFailedTotal,
-            HeadFailedTotal: v.HeadFailedTotal,
-            GetFailedTotal: v.GetFailedTotal,
+            put_tag_total: v.put_tag_total,
+            get_tag_total: v.get_tag_total,
+            rmv_tag_total: v.rmv_tag_total,
+            head_total: v.head_total,
+            get_total: v.get_total,
+            put_tag_failed_total: v.put_tag_failed_total,
+            get_tag_failed_total: v.get_tag_failed_total,
+            rmv_tag_failed_total: v.rmv_tag_failed_total,
+            head_failed_total: v.head_failed_total,
+            get_failed_total: v.get_failed_total,
         }
     }
 }
 
-pub type replProxyAPI = &'static str;
+pub type ReplProxyAPI = &'static str;
 
-pub const putObjectTaggingAPI: replProxyAPI = "PutObjectTagging";
-pub const getObjectTaggingAPI: replProxyAPI = "GetObjectTagging";
-pub const removeObjectTaggingAPI: replProxyAPI = "RemoveObjectTagging";
-pub const headObjectAPI: replProxyAPI = "HeadObject";
-pub const getObjectAPI: replProxyAPI = "GetObject";
+pub const PUT_OBJECT_TAGGING_API: ReplProxyAPI = "PutObjectTagging";
+pub const GET_OBJECT_TAGGING_API: ReplProxyAPI = "GetObjectTagging";
+pub const REMOVE_OBJECT_TAGGING_API: ReplProxyAPI = "RemoveObjectTagging";
+pub const HEAD_OBJECT_API: ReplProxyAPI = "HeadObject";
+pub const GET_OBJECT_API: ReplProxyAPI = "GetObject";
 
 // ProxyMetric lives in admin_types (it is the wire shape of the site replication metrics); re-exported here.
 pub use crate::admin_types::ProxyMetric;

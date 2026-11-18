@@ -9,359 +9,359 @@ use super::*;
 
 impl NotificationSys {
     // GetLocks - makes GetLocks RPC call on all peers.
-    pub async fn GetLocks(&self, ctx: &Ctx, host: &str) -> Vec<Option<PeerLocks>> {
+    pub async fn get_locks(&self, ctx: &Ctx, host: &str) -> Vec<Option<PeerLocks>> {
         let sys = self;
-        let locksResp: Arc<Mutex<Vec<Option<PeerLocks>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let locks_resp: Arc<Mutex<Vec<Option<PeerLocks>>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
-            let (ctx2, locksResp2) = (ctx.clone(), locksResp.clone());
-            g.Go(async move {
+            let (ctx2, locks_resp2) = (ctx.clone(), locks_resp.clone());
+            g.go(async move {
                 let Some(client) = client else {
                     return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                 };
-                let serverLocksResp = client.GetLocks(&ctx2).await?;
-                locksResp2.lock().unwrap()[index] = Some(PeerLocks {
-                    Addr: client.host.String(),
-                    Locks: serverLocksResp,
+                let server_locks_resp = client.get_locks(&ctx2).await?;
+                locks_resp2.lock().unwrap()[index] = Some(PeerLocks {
+                    addr: client.host.string(),
+                    locks: server_locks_resp,
                 });
                 Ok(())
             }, index);
         }
-        for (index, err) in g.Wait().await.iter().enumerate() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress",
-                &sys.peerClients[index].as_ref().unwrap().host.String()); r };
-            let ctx = logger::SetReqInfo(ctx, reqInfo);
-            peersLogOnceIf(&ctx, err.as_ref(), &sys.peerClients[index].as_ref().unwrap().host.String(), &[]);
+        for (index, err) in g.wait().await.iter().enumerate() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress",
+                &sys.peer_clients[index].as_ref().unwrap().host.string()); r };
+            let ctx = logger::set_req_info(ctx, req_info);
+            peers_log_once_if(&ctx, err.as_ref(), &sys.peer_clients[index].as_ref().unwrap().host.string(), &[]);
         }
-        let mut locksResp = std::mem::take(&mut *locksResp.lock().unwrap());
-        locksResp.push(Some(PeerLocks {
-            Addr: getHostName(&self.app.rt, host),
-            Locks: self.app.infra.lock_server.DupLockMap(),
+        let mut locks_resp = std::mem::take(&mut *locks_resp.lock().unwrap());
+        locks_resp.push(Some(PeerLocks {
+            addr: get_host_name(&self.app.rt, host),
+            locks: self.app.infra.lock_server.dup_lock_map(),
         }));
-        locksResp
+        locks_resp
     }
 
     // LoadBucketMetadata - calls LoadBucketMetadata call on all peers
-    pub async fn LoadBucketMetadata(&self, ctx: &Ctx, bucketName: &str) {
+    pub async fn load_bucket_metadata(&self, ctx: &Ctx, bucket_name: &str) {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
-            let (c, ctx2, bucketName2) = (client.clone(), ctx.clone(), bucketName.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, bucketName) = (c.clone(), ctx2.clone(), bucketName2.clone());
-                Box::pin(async move { client.LoadBucketMetadata(&ctx, &bucketName).await })
+            let (c, ctx2, bucket_name2) = (client.clone(), ctx.clone(), bucket_name.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, bucket_name) = (c.clone(), ctx2.clone(), bucket_name2.clone());
+                Box::pin(async move { client.load_bucket_metadata(&ctx, &bucket_name).await })
             }, idx, client.host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
     }
 
     // DeleteBucketMetadata - calls DeleteBucketMetadata call on all peers
-    pub async fn DeleteBucketMetadata(&self, ctx: &Ctx, bucketName: &str) {
+    pub async fn delete_bucket_metadata(&self, ctx: &Ctx, bucket_name: &str) {
         let sys = self;
-        currentReplicationStats(&self.app.repl).Delete(bucketName);
-        self.app.buckets.bucket_metadata_sys.Remove(&[bucketName.to_string()]);
-        self.app.repl.bucket_target_sys.Delete(bucketName);
-        self.app.notify.event_notifier.RemoveNotification(bucketName);
-        self.app.tele.bucket_conn_stats.delete(bucketName);
-        self.app.tele.bucket_http_stats.delete(bucketName);
-        self.app.infra.metacache().deleteBucketCache(bucketName).await;
+        current_replication_stats(&self.app.repl).delete(bucket_name);
+        self.app.buckets.bucket_metadata_sys.remove_entries(&[bucket_name.to_string()]);
+        self.app.repl.bucket_target_sys.delete(bucket_name);
+        self.app.notify.event_notifier.remove_notification(bucket_name);
+        self.app.tele.bucket_conn_stats.delete(bucket_name);
+        self.app.tele.bucket_http_stats.delete(bucket_name);
+        self.app.infra.metacache().delete_bucket_cache(bucket_name).await;
 
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
-            let (c, ctx2, bucketName2) = (client.clone(), ctx.clone(), bucketName.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, bucketName) = (c.clone(), ctx2.clone(), bucketName2.clone());
-                Box::pin(async move { client.DeleteBucketMetadata(&ctx, &bucketName).await })
+            let (c, ctx2, bucket_name2) = (client.clone(), ctx.clone(), bucket_name.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, bucket_name) = (c.clone(), ctx2.clone(), bucket_name2.clone());
+                Box::pin(async move { client.delete_bucket_metadata(&ctx, &bucket_name).await })
             }, idx, client.host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
     }
 
     // GetClusterAllBucketStats - returns bucket stats for all buckets from all remote peers.
-    pub(crate) async fn GetClusterAllBucketStats(&self, ctx: &Ctx) -> Vec<BucketStatsMap> {
+    pub(crate) async fn get_cluster_all_bucket_stats(&self, ctx: &Ctx) -> Vec<BucketStatsMap> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        let replicationStats: Arc<Mutex<Vec<BucketStatsMap>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        let replication_stats: Arc<Mutex<Vec<BucketStatsMap>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
-            let (c, ctx2, replicationStats2) = (client.clone(), ctx.clone(), replicationStats.clone());
-            ng.Go(ctx, move || {
-                let (client, ctx, replicationStats) = (c.clone(), ctx2.clone(), replicationStats2.clone());
+            let (c, ctx2, replication_stats2) = (client.clone(), ctx.clone(), replication_stats.clone());
+            ng.go(ctx, move || {
+                let (client, ctx, replication_stats) = (c.clone(), ctx2.clone(), replication_stats2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    let bsMap = client.GetAllBucketStats(&ctx).await?;
-                    replicationStats.lock().unwrap()[index] = bsMap;
+                    let bs_map = client.get_all_bucket_stats(&ctx).await?;
+                    replication_stats.lock().unwrap()[index] = bs_map;
                     Ok(())
                 })
             }, index, client.as_ref().unwrap().host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
 
-        let replicationStatsList = currentReplicationStats(&self.app.repl).GetAll();
-        let mut bucketStatsMap = BucketStatsMap {
-            Stats: HashMap::with_capacity(replicationStatsList.len()),
-            Timestamp: UTCNow(),
+        let replication_stats_list = current_replication_stats(&self.app.repl).get_all();
+        let mut bucket_stats_map = BucketStatsMap {
+            stats: HashMap::with_capacity(replication_stats_list.len()),
+            timestamp: utc_now(),
         };
-        for (k, replicationStats) in replicationStatsList.iter() {
-            bucketStatsMap.Stats.insert(k.clone(), BucketStats {
-                ReplicationStats: replicationStats.clone(),
-                ProxyStats: currentReplicationStats(&self.app.repl).getProxyStats(k),
+        for (k, replication_stats) in replication_stats_list.iter() {
+            bucket_stats_map.stats.insert(k.clone(), BucketStats {
+                replication_stats: replication_stats.clone(),
+                proxy_stats: current_replication_stats(&self.app.repl).get_proxy_stats(k),
                 ..Default::default()
             });
         }
 
-        let mut replicationStats = std::mem::take(&mut *replicationStats.lock().unwrap());
-        replicationStats.push(bucketStatsMap);
-        replicationStats
+        let mut replication_stats = std::mem::take(&mut *replication_stats.lock().unwrap());
+        replication_stats.push(bucket_stats_map);
+        replication_stats
     }
 
     // GetClusterBucketStats - calls GetClusterBucketStats call on all peers for a cluster statistics view.
-    pub(crate) async fn GetClusterBucketStats(&self, ctx: &Ctx, bucketName: &str) -> Vec<BucketStats> {
+    pub(crate) async fn get_cluster_bucket_stats(&self, ctx: &Ctx, bucket_name: &str) -> Vec<BucketStats> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        let bucketStats: Arc<Mutex<Vec<BucketStats>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        let bucket_stats: Arc<Mutex<Vec<BucketStats>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
-            let (c, ctx2, bucketName2, bucketStats2) = (client.clone(), ctx.clone(), bucketName.to_string(), bucketStats.clone());
-            ng.Go(ctx, move || {
-                let (client, ctx, bucketName, bucketStats) = (c.clone(), ctx2.clone(), bucketName2.clone(), bucketStats2.clone());
+            let (c, ctx2, bucket_name2, bucket_stats2) = (client.clone(), ctx.clone(), bucket_name.to_string(), bucket_stats.clone());
+            ng.go(ctx, move || {
+                let (client, ctx, bucket_name, bucket_stats) = (c.clone(), ctx2.clone(), bucket_name2.clone(), bucket_stats2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    let bs = client.GetBucketStats(&ctx, &bucketName).await?;
-                    bucketStats.lock().unwrap()[index] = bs;
+                    let bs = client.get_bucket_stats(&ctx, &bucket_name).await?;
+                    bucket_stats.lock().unwrap()[index] = bs;
                     Ok(())
                 })
             }, index, client.as_ref().unwrap().host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
-        let mut bucketStats = std::mem::take(&mut *bucketStats.lock().unwrap());
+        let mut bucket_stats = std::mem::take(&mut *bucket_stats.lock().unwrap());
         if let Some(st) = self.app.repl.replication_stats.load_full() {
-            bucketStats.push(BucketStats {
-                ReplicationStats: st.Get(bucketName),
-                QueueStats: ReplicationQueueStats { Nodes: vec![st.getNodeQueueStats(bucketName)], ..Default::default() },
-                ProxyStats: st.getProxyStats(bucketName),
+            bucket_stats.push(BucketStats {
+                replication_stats: st.get_value(bucket_name),
+                queue_stats: ReplicationQueueStats { nodes: vec![st.get_node_queue_stats(bucket_name)], ..Default::default() },
+                proxy_stats: st.get_proxy_stats(bucket_name),
                 ..Default::default()
             });
         }
-        bucketStats
+        bucket_stats
     }
 
     // GetClusterSiteMetrics - calls GetClusterSiteMetrics call on all peers for a cluster statistics view.
-    pub(crate) async fn GetClusterSiteMetrics(&self, ctx: &Ctx) -> Vec<SRMetricsSummary> {
+    pub(crate) async fn get_cluster_site_metrics(&self, ctx: &Ctx) -> Vec<SRMetricsSummary> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len()).WithRetries(1);
-        let siteStats: Arc<Mutex<Vec<SRMetricsSummary>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len()).with_retries(1);
+        let site_stats: Arc<Mutex<Vec<SRMetricsSummary>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let client = client.clone();
-            let (c, ctx2, siteStats2) = (client.clone(), ctx.clone(), siteStats.clone());
-            ng.Go(ctx, move || {
-                let (client, ctx, siteStats) = (c.clone(), ctx2.clone(), siteStats2.clone());
+            let (c, ctx2, site_stats2) = (client.clone(), ctx.clone(), site_stats.clone());
+            ng.go(ctx, move || {
+                let (client, ctx, site_stats) = (c.clone(), ctx2.clone(), site_stats2.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    let sm = client.GetSRMetrics(&ctx).await?;
-                    siteStats.lock().unwrap()[index] = sm;
+                    let sm = client.get_sr_metrics(&ctx).await?;
+                    site_stats.lock().unwrap()[index] = sm;
                     Ok(())
                 })
             }, index, client.as_ref().unwrap().host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
-        let mut siteStats = std::mem::take(&mut *siteStats.lock().unwrap());
-        siteStats.push(currentReplicationStats(&self.app.repl).getSRMetricsForNode());
-        siteStats
+        let mut site_stats = std::mem::take(&mut *site_stats.lock().unwrap());
+        site_stats.push(current_replication_stats(&self.app.repl).get_sr_metrics_for_node());
+        site_stats
     }
 
     // ReloadPoolMeta reloads on disk updates on pool metadata
-    pub async fn ReloadPoolMeta(&self, ctx: &Ctx) {
+    pub async fn reload_pool_meta(&self, ctx: &Ctx) {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
             let (c, ctx2) = (client.clone(), ctx.clone());
-            ng.Go(ctx, move || {
+            ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
-                Box::pin(async move { client.ReloadPoolMeta(&ctx).await })
+                Box::pin(async move { client.reload_pool_meta(&ctx).await })
             }, idx, client.host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
     }
 
     // DeleteUploadID notifies all the s3.lite nodes to remove the
     // given uploadID from cache
-    pub async fn DeleteUploadID(&self, ctx: &Ctx, uploadID: &str) {
+    pub async fn delete_upload_id(&self, ctx: &Ctx, upload_id: &str) {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
-            let (c, ctx2, uploadID2) = (client.clone(), ctx.clone(), uploadID.to_string());
-            ng.Go(ctx, move || {
-                let (client, ctx, uploadID) = (c.clone(), ctx2.clone(), uploadID2.clone());
-                Box::pin(async move { client.DeleteUploadID(&ctx, &uploadID).await })
+            let (c, ctx2, upload_id2) = (client.clone(), ctx.clone(), upload_id.to_string());
+            ng.go(ctx, move || {
+                let (client, ctx, upload_id) = (c.clone(), ctx2.clone(), upload_id2.clone());
+                Box::pin(async move { client.delete_upload_id(&ctx, &upload_id).await })
             }, idx, client.host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
     }
 
     // StopRebalance notifies all s3.lite nodes to signal any ongoing rebalance
     // goroutine to stop.
-    pub async fn StopRebalance(&self, ctx: &Ctx) {
+    pub async fn stop_rebalance(&self, ctx: &Ctx) {
         let sys = self;
-        let objAPI = self.app.infra.object_layer();
-        let Some(objAPI) = objAPI else {
-            internalLogIf(ctx, Some(&anyhow::Error::new(PeerError::ServerNotInitialized)), &[]);
+        let obj_api = self.app.infra.object_layer();
+        let Some(obj_api) = obj_api else {
+            internal_log_if(ctx, Some(&anyhow::Error::new(PeerError::ServerNotInitialized)), &[]);
             return;
         };
 
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
             let (c, ctx2) = (client.clone(), ctx.clone());
-            ng.Go(ctx, move || {
+            ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
-                Box::pin(async move { client.StopRebalance(&ctx).await })
+                Box::pin(async move { client.stop_rebalance(&ctx).await })
             }, idx, client.host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
 
         // TODO(port): objAPI.(*erasureServerPools) type assertion; needs ObjectLayer::as_any
-        if let Some(pools) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
-            let _ = pools.StopRebalance(); // Go ignores the returned error
+        if let Some(pools) = obj_api.as_any().downcast_ref::<ErasureServerPools>() {
+            let _ = pools.stop_rebalance(); // Go ignores the returned error
         }
     }
 
     // LoadRebalanceMeta notifies all peers to load rebalance.bin from object layer.
     // Note: Only peers participating in rebalance operation, namely the first node
     // in each pool will load rebalance.bin.
-    pub async fn LoadRebalanceMeta(&self, ctx: &Ctx, startRebalance: bool) {
+    pub async fn load_rebalance_meta(&self, ctx: &Ctx, start_rebalance: bool) {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
             let (c, ctx2) = (client.clone(), ctx.clone());
-            ng.Go(ctx, move || {
+            ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
-                Box::pin(async move { client.LoadRebalanceMeta(&ctx, startRebalance).await })
+                Box::pin(async move { client.load_rebalance_meta(&ctx, start_rebalance).await })
             }, idx, client.host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
     }
 
     // LoadTransitionTierConfig notifies remote peers to load their remote tier
     // configs from config store.
-    pub async fn LoadTransitionTierConfig(&self, ctx: &Ctx) {
+    pub async fn load_transition_tier_config(&self, ctx: &Ctx) {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
             let (c, ctx2) = (client.clone(), ctx.clone());
-            ng.Go(ctx, move || {
+            ng.go(ctx, move || {
                 let (client, ctx) = (c.clone(), ctx2.clone());
-                Box::pin(async move { client.LoadTransitionTierConfig(&ctx).await })
+                Box::pin(async move { client.load_transition_tier_config(&ctx).await })
             }, idx, client.host.clone()).await;
         }
-        for nErr in ng.Wait().await.iter() {
-            let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &nErr.Host.String()); r };
-            if nErr.Err.is_some() {
-                peersLogOnceIf(&logger::SetReqInfo(ctx, reqInfo), nErr.Err.as_ref(), &nErr.Host.String(), &[]);
+        for n_err in ng.wait().await.iter() {
+            let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &n_err.host.string()); r };
+            if n_err.err.is_some() {
+                peers_log_once_if(&logger::set_req_info(ctx, req_info), n_err.err.as_ref(), &n_err.host.string(), &[]);
             }
         }
     }
 
     // GetCPUs - Get all CPU information.
-    pub async fn GetCPUs(&self, ctx: &Ctx) -> Vec<admin_types::CPUs> {
+    pub async fn get_cp_us(&self, ctx: &Ctx) -> Vec<admin_types::CPUs> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::CPUs>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::CPUs>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
-        let g = errgroup::WithNErrs(sys.peerClients.len());
-        for (index, client) in sys.peerClients.iter().enumerate() {
+        let g = errgroup::with_n_errs(sys.peer_clients.len());
+        for (index, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let (client, ctx2, reply2) = (client.clone(), ctx.clone(), reply.clone());
-            g.Go(async move {
-                let v = client.GetCPUs(&ctx2).await?;
+            g.go(async move {
+                let v = client.get_cp_us(&ctx2).await?;
                 reply2.lock().unwrap()[index] = v;
                 Ok(())
             }, index);
         }
 
-        for (index, err) in g.Wait().await.iter().enumerate() {
+        for (index, err) in g.wait().await.iter().enumerate() {
             if let Some(err) = err {
-                sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
+                sys.add_node_err(&mut reply.lock().unwrap()[index], sys.peer_clients[index].as_ref().unwrap(), err);
             }
         }
         

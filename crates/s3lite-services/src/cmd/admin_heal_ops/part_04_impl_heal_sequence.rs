@@ -5,93 +5,93 @@ use crate::admin_types;
 use tokio::sync::mpsc;
 use super::*;
 
-impl healSequence {
+impl HealSequence {
     // getScannedItemsCount - returns a count of all scanned items
-    pub(crate) fn getScannedItemsCount(&self) -> i64 {
+    pub(crate) fn get_scanned_items_count(&self) -> i64 {
         let mut count: i64 = 0;
         let h = self.mutex.read();
 
-        for (_, v) in h.scannedItemsMap.iter() {
+        for (_, v) in h.scanned_items_map.iter() {
             count += *v;
         }
         count
     }
 
     // getScannedItemsMap - returns map of all scanned items against type
-    pub(crate) fn getScannedItemsMap(&self) -> HashMap<admin_types::HealItemType, i64> {
+    pub(crate) fn get_scanned_items_map(&self) -> HashMap<admin_types::HealItemType, i64> {
         let h = self.mutex.read();
 
         // Make a copy before returning the value
-        let mut retMap: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(h.scannedItemsMap.len());
-        retMap.extend(h.scannedItemsMap.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut ret_map: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(h.scanned_items_map.len());
+        ret_map.extend(h.scanned_items_map.iter().map(|(k, v)| (k.clone(), *v)));
 
-        retMap
+        ret_map
     }
 
     // getHealedItemsMap - returns the map of all healed items against type
-    pub(crate) fn getHealedItemsMap(&self) -> HashMap<admin_types::HealItemType, i64> {
+    pub(crate) fn get_healed_items_map(&self) -> HashMap<admin_types::HealItemType, i64> {
         let h = self.mutex.read();
 
         // Make a copy before returning the value
-        let mut retMap: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(h.healedItemsMap.len());
-        retMap.extend(h.healedItemsMap.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut ret_map: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(h.healed_items_map.len());
+        ret_map.extend(h.healed_items_map.iter().map(|(k, v)| (k.clone(), *v)));
 
-        retMap
+        ret_map
     }
 
     // getHealFailedItemsMap - returns map of all items where heal failed against
     // drive endpoint and status
-    pub(crate) fn getHealFailedItemsMap(&self) -> HashMap<admin_types::HealItemType, i64> {
+    pub(crate) fn get_heal_failed_items_map(&self) -> HashMap<admin_types::HealItemType, i64> {
         let h = self.mutex.read();
 
         // Make a copy before returning the value
-        let mut retMap: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(h.healFailedItemsMap.len());
-        retMap.extend(h.healFailedItemsMap.iter().map(|(k, v)| (k.clone(), *v)));
+        let mut ret_map: HashMap<admin_types::HealItemType, i64> = HashMap::with_capacity(h.heal_failed_items_map.len());
+        ret_map.extend(h.heal_failed_items_map.iter().map(|(k, v)| (k.clone(), *v)));
 
-        retMap
+        ret_map
     }
 
-    pub(crate) fn countFailed(&self, healType: admin_types::HealItemType) {
+    pub(crate) fn count_failed(&self, heal_type: admin_types::HealItemType) {
         let mut h = self.mutex.write();
 
-        *h.healFailedItemsMap.entry(healType).or_insert(0) += 1;
-        h.lastHealActivity = Some(UTCNow());
+        *h.heal_failed_items_map.entry(heal_type).or_insert(0) += 1;
+        h.last_heal_activity = Some(utc_now());
     }
 
-    pub(crate) fn countScanned(&self, healType: admin_types::HealItemType) {
+    pub(crate) fn count_scanned(&self, heal_type: admin_types::HealItemType) {
         let mut h = self.mutex.write();
 
-        *h.scannedItemsMap.entry(healType).or_insert(0) += 1;
-        h.lastHealActivity = Some(UTCNow());
+        *h.scanned_items_map.entry(heal_type).or_insert(0) += 1;
+        h.last_heal_activity = Some(utc_now());
     }
 
-    pub(crate) fn countHealed(&self, healType: admin_types::HealItemType) {
+    pub(crate) fn count_healed(&self, heal_type: admin_types::HealItemType) {
         let mut h = self.mutex.write();
 
-        *h.healedItemsMap.entry(healType).or_insert(0) += 1;
-        h.lastHealActivity = Some(UTCNow());
+        *h.healed_items_map.entry(heal_type).or_insert(0) += 1;
+        h.last_heal_activity = Some(utc_now());
     }
 
     // isQuitting - determines if the heal sequence is quitting (due to an
     // external signal)
-    pub(crate) fn isQuitting(&self) -> bool {
+    pub(crate) fn is_quitting(&self) -> bool {
         // select { case <-h.ctx.Done(): true; default: false }
         self.ctx.is_cancelled()
     }
 
     // check if the heal sequence has ended
-    pub fn hasEnded(&self) -> bool {
+    pub fn has_ended(&self) -> bool {
         let h = self.mutex.read();
         // background heal never ends
-        if self.clientToken == bgHealingUUID {
+        if self.client_token == BG_HEALING_UUID {
             return false;
         }
-        h.endTime.is_some()
+        h.end_time.is_some()
     }
 
     // stops the heal sequence - safe to call multiple times.
     pub fn stop(&self) {
-        (self.cancelCtx).cancel();
+        (self.cancel_ctx).cancel();
     }
 
     // pushHealResultItem - pushes a heal result item for consumption in
@@ -102,30 +102,30 @@ impl healSequence {
     // sequence. When the client consumes further records, the heal
     // sequence automatically resumes. The return value indicates if the
     // operation succeeded.
-    pub(crate) async fn pushHealResultItem(&self, mut r: admin_types::HealResultItem) -> Result<()> {
+    pub(crate) async fn push_heal_result_item(&self, mut r: admin_types::HealResultItem) -> Result<()> {
         // start a timer to keep an upper time limit to find an empty
         // slot to add the given heal result - if no slot is found it
         // means that the server is holding the maximum amount of
         // heal-results in memory and the client has not consumed it
         // for too long.
-        let unconsumedTimer = tokio::time::sleep(healUnconsumedTimeout);
-        tokio::pin!(unconsumedTimer);
+        let unconsumed_timer = tokio::time::sleep(HEAL_UNCONSUMED_TIMEOUT);
+        tokio::pin!(unconsumed_timer);
 
         loop {
             // The lock guard is scoped so that it is never held across an await point.
             {
                 let mut h = self.mutex.write();
-                let itemsLen = h.currentStatus.Items.len();
-                if itemsLen != maxUnconsumedHealResultItems {
+                let items_len = h.current_status.items.len();
+                if items_len != MAX_UNCONSUMED_HEAL_RESULT_ITEMS {
                     // Set the correct result index for the new result item
-                    if itemsLen > 0 {
-                        r.ResultIndex = 1 + h.currentStatus.Items[itemsLen - 1].ResultIndex;
+                    if items_len > 0 {
+                        r.result_index = 1 + h.current_status.items[items_len - 1].result_index;
                     } else {
-                        r.ResultIndex = 1 + h.lastSentResultIndex;
+                        r.result_index = 1 + h.last_sent_result_index;
                     }
 
                     // append to results
-                    h.currentStatus.Items.push(r);
+                    h.current_status.items.push(r);
 
                     // release lock (guard dropped at the end of the scope)
                     return Ok(());
@@ -147,7 +147,7 @@ impl healSequence {
                 }
 
                 // Timeout if no results consumed for too long.
-                _ = &mut unconsumedTimer => {
+                _ = &mut unconsumed_timer => {
                     return Err(anyhow::Error::new(HealOpsError::HealIdleTimeout));
                 }
             }
@@ -161,44 +161,44 @@ impl healSequence {
     // routine for completion, and (2) listens for external stop
     // signals. When either event happens, it sets the finish status for
     // the heal-sequence.
-    pub(crate) async fn healSequenceStart(self: Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
+    pub(crate) async fn heal_sequence_start(self: Arc<Self>, obj_api: Arc<dyn ObjectLayer>) {
         // Set status as running
         {
             let mut h = self.mutex.write();
-            h.currentStatus.Summary = healRunningStatus.to_string();
-            h.currentStatus.StartTime = UTCNow();
+            h.current_status.summary = HEAL_RUNNING_STATUS.to_string();
+            h.current_status.start_time = utc_now();
         }
 
         {
             let h2 = self.clone();
-            tokio::spawn(async move { h2.traverseAndHeal(objAPI).await });
+            tokio::spawn(async move { h2.traverse_and_heal(obj_api).await });
         }
 
-        let mut rx = self.traverseAndHealDoneCh.rx.lock().await;
+        let mut rx = self.traverse_and_heal_done_ch.rx.lock().await;
         tokio::select! {
             v = rx.recv() => {
                 // err, ok := <-h.traverseAndHealDoneCh
                 let Some(err) = v else { return }; // !ok
                 let mut h = self.mutex.write();
-                h.endTime = Some(UTCNow());
+                h.end_time = Some(utc_now());
                 // Heal traversal is complete.
                 match err {
                     None => {
                         // heal traversal succeeded.
-                        h.currentStatus.Summary = healFinishedStatus.to_string();
+                        h.current_status.summary = HEAL_FINISHED_STATUS.to_string();
                     }
                     Some(err) => {
                         // heal traversal had an error.
-                        h.currentStatus.Summary = healStoppedStatus.to_string();
-                        h.currentStatus.FailureDetail = err.to_string();
+                        h.current_status.summary = HEAL_STOPPED_STATUS.to_string();
+                        h.current_status.failure_detail = err.to_string();
                     }
                 }
             }
             _ = self.ctx.cancelled() => {
                 {
                     let mut h = self.mutex.write();
-                    h.endTime = Some(UTCNow());
-                    h.currentStatus.Summary = healFinishedStatus.to_string();
+                    h.end_time = Some(utc_now());
+                    h.current_status.summary = HEAL_FINISHED_STATUS.to_string();
                 }
 
                 // drain traverse channel so the traversal
@@ -208,34 +208,34 @@ impl healSequence {
                     // Eventually the traversal go-routine closes
                     // the channel and returns, so this go-routine
                     // itself will not leak.
-                    let mut rx = h2.traverseAndHealDoneCh.rx.lock().await;
+                    let mut rx = h2.traverse_and_heal_done_ch.rx.lock().await;
                     let _ = rx.recv().await;
                 });
             }
         }
     }
 
-    pub(crate) async fn queueHealTask(&self, source: healSource, healType: admin_types::HealItemType) -> Result<()> {
+    pub(crate) async fn queue_heal_task(&self, source: HealSource, heal_type: admin_types::HealItemType) -> Result<()> {
         // Send heal request
-        let mut task = healTask {
+        let mut task = HealTask {
             bucket: source.bucket.clone(),
             object: source.object.clone(),
-            versionID: source.versionID.clone(),
+            version_id: source.version_id.clone(),
             opts: self.settings(),
             ..Default::default()
         };
         if let Some(opts) = &source.opts {
             task.opts = opts.clone();
         } else {
-            task.opts.ScanMode = admin_types::HealNormalScan;
+            task.opts.scan_mode = admin_types::HEAL_NORMAL_SCAN;
         }
 
-        self.countScanned(healType.clone());
+        self.count_scanned(heal_type.clone());
 
-        if source.noWait {
+        if source.no_wait {
             match self.heal.background_heal_routine.tasks.try_send(task.clone()) {
                 Ok(()) => {
-                    if *serverDebugLog {
+                    if *SERVER_DEBUG_LOG {
                         println!("Task in the queue: {task:?}");
                     }
                 }
@@ -251,11 +251,11 @@ impl healSequence {
         // respCh must be set to wait for result.
         // We make it size 1, so a result can always be written
         // even if we aren't listening.
-        let (respTx, mut respRx) = mpsc::channel::<healResult>(1);
-        task.respCh = Some(respTx);
+        let (resp_tx, mut resp_rx) = mpsc::channel::<HealResult>(1);
+        task.resp_ch = Some(resp_tx);
         tokio::select! {
             _r = self.heal.background_heal_routine.tasks.send(task.clone()) => {
-                if *serverDebugLog {
+                if *SERVER_DEBUG_LOG {
                     println!("Task in the queue: {task:?}");
                 }
             }
@@ -264,10 +264,10 @@ impl healSequence {
             }
         }
 
-        let countOKDrives = |drives: &Vec<admin_types::HealDriveInfo>| -> i64 {
+        let count_ok_drives = |drives: &Vec<admin_types::HealDriveInfo>| -> i64 {
             let mut count = 0;
             for drive in drives {
-                if drive.State == admin_types::DriveStateOk {
+                if drive.state == admin_types::DRIVE_STATE_OK {
                     count += 1;
                 }
             }
@@ -276,33 +276,33 @@ impl healSequence {
 
         // task queued, now wait for the response.
         tokio::select! {
-            res = respRx.recv() => {
+            res = resp_rx.recv() => {
                 let mut res = res.unwrap();
                 if res.err.is_none() {
-                    self.countHealed(healType.clone());
+                    self.count_healed(heal_type.clone());
                 } else {
-                    self.countFailed(healType.clone());
+                    self.count_failed(heal_type.clone());
                 }
-                if !self.reportProgress {
+                if !self.report_progress {
                     if let Some(e) = &res.err
-                        && errors_Is_(e, &anyhow::Error::from(StorageError::SkipFile)) { // this is only sent usually by nopHeal
+                        && errors_is_(e, &anyhow::Error::from(StorageError::SkipFile)) { // this is only sent usually by nopHeal
                             return Ok(());
                         }
 
                     // Report caller of any failure
                     return res.err.map_or(Ok(()), Err);
                 }
-                res.result.Type = healType;
+                res.result.type_ = heal_type;
                 if let Some(e) = &res.err {
-                    res.result.Detail = e.to_string();
+                    res.result.detail = e.to_string();
                 }
-                if res.result.ParityBlocks > 0 && res.result.DataBlocks > 0 && res.result.DataBlocks > res.result.ParityBlocks {
-                    let got = countOKDrives(&res.result.After.Drives);
-                    if got < res.result.ParityBlocks as i64 {
-                        res.result.Detail = format!("quorum loss - expected {} minimum, got drive states in OK {}", res.result.ParityBlocks, got);
+                if res.result.parity_blocks > 0 && res.result.data_blocks > 0 && res.result.data_blocks > res.result.parity_blocks {
+                    let got = count_ok_drives(&res.result.after.drives);
+                    if got < res.result.parity_blocks as i64 {
+                        res.result.detail = format!("quorum loss - expected {} minimum, got drive states in OK {}", res.result.parity_blocks, got);
                     }
                 }
-                self.pushHealResultItem(res.result).await
+                self.push_heal_result_item(res.result).await
             }
             _ = self.ctx.cancelled() => {
                 Ok(())
@@ -310,23 +310,23 @@ impl healSequence {
         }
     }
 
-    pub(crate) async fn healDiskMeta(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
+    pub(crate) async fn heal_disk_meta(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
         // Start healing the config prefix.
-        (self.healSrvSysMeta(objAPI, sysConfigPrefix))().await
+        (self.heal_srv_sys_meta(obj_api, SYS_CONFIG_PREFIX))().await
     }
 
-    pub(crate) async fn healItems(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
-        if self.clientToken == bgHealingUUID {
+    pub(crate) async fn heal_items(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
+        if self.client_token == BG_HEALING_UUID {
             // For background heal do nothing.
             return Ok(());
         }
 
         if self.bucket.is_empty() { // heal internal meta only during a site-wide heal
-            self.healDiskMeta(objAPI.clone()).await?;
+            self.heal_disk_meta(obj_api.clone()).await?;
         }
 
         // Heal buckets and objects
-        self.healBuckets(objAPI).await
+        self.heal_buckets(obj_api).await
     }
 
     // traverseAndHeal - traverses on-disk data and performs healing
@@ -336,13 +336,13 @@ impl healSequence {
     // quit signal is received, this routine cannot quit immediately and
     // has to wait until a safe point is reached, such as between scanning
     // two objects.
-    pub(crate) async fn traverseAndHeal(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>) {
-        let res = self.healItems(objAPI).await;
-        let tx = self.traverseAndHealDoneCh.tx.lock().clone();
+    pub(crate) async fn traverse_and_heal(self: &Arc<Self>, obj_api: Arc<dyn ObjectLayer>) {
+        let res = self.heal_items(obj_api).await;
+        let tx = self.traverse_and_heal_done_ch.tx.lock().clone();
         if let Some(tx) = tx {
             let _ = tx.send(res.err()).await;
         }
         // xioutil.SafeClose(h.traverseAndHealDoneCh)
-        self.traverseAndHealDoneCh.tx.lock().take();
+        self.traverse_and_heal_done_ch.tx.lock().take();
     }
 }

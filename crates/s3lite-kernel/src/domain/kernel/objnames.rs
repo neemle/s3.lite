@@ -6,25 +6,25 @@
 #![warn(unused_must_use)]
 
 /// SlashSeparator - slash separator.
-pub const SlashSeparator: &str = "/";
+pub const SLASH_SEPARATOR: &str = "/";
 
 /// SlashSeparatorChar - slash separator as a byte.
-pub const SlashSeparatorChar: u8 = b'/';
+pub const SLASH_SEPARATOR_CHAR: u8 = b'/';
 
 /// Reserved bucket name (internal routes live below it).
-pub const sysReservedBucket: &str = "minio";
+pub const SYS_RESERVED_BUCKET: &str = "minio";
 
 /// Reserved bucket path: `SlashSeparator + sysReservedBucket`.
-pub const sysReservedBucketPath: &str = "/minio";
+pub const SYS_RESERVED_BUCKET_PATH: &str = "/minio";
 
 /// slashSeparator - lower-case spelling of [`SlashSeparator`] used by the directory-object helpers.
-pub const slashSeparator: &str = "/";
+pub const SLASH_PATH_SEPARATOR: &str = "/";
 
 /// Suffix under which a directory object ("prefix/") is stored on drive ("prefix__XLDIR__").
-pub const globalDirSuffix: &str = "__XLDIR__";
+pub const GLOBAL_DIR_SUFFIX: &str = "__XLDIR__";
 
 /// Largest part number of a multipart upload.
-pub const globalMaxPartID: i32 = 10000;
+pub const GLOBAL_MAX_PART_ID: i32 = 10000;
 
 // IsValidObjectName verifies an object name in accordance with Amazon's
 // requirements. It cannot exceed 1024 characters and must be a valid UTF8
@@ -42,20 +42,20 @@ pub const globalMaxPartID: i32 = 10000;
 // - Backslash ("\")
 //
 // additionally s3.lite does not support object names with trailing SlashSeparator.
-pub fn IsValidObjectName(object: &str) -> bool {
+pub fn is_valid_object_name(object: &str) -> bool {
     if object.len() == 0 {
         return false;
     }
-    if HasSuffix(object, SlashSeparator) {
+    if has_suffix(object, SLASH_SEPARATOR) {
         return false;
     }
-    IsValidObjectPrefix(object)
+    is_valid_object_prefix(object)
 }
 
 // IsValidObjectPrefix verifies whether the prefix is a valid object name.
 // Its valid to have a empty prefix.
-pub fn IsValidObjectPrefix(object: &str) -> bool {
-    if hasBadPathComponent(object) {
+pub fn is_valid_object_prefix(object: &str) -> bool {
+    if has_bad_path_component(object) {
         return false;
     }
     if std::str::from_utf8(object.as_bytes()).is_err() {
@@ -72,13 +72,13 @@ pub fn IsValidObjectPrefix(object: &str) -> bool {
 }
 
 // HasSuffix - Suffix matcher, a case sensitive match.
-pub fn HasSuffix(s: &str, suffix: &str) -> bool {
+pub fn has_suffix(s: &str, suffix: &str) -> bool {
     s.ends_with(suffix)
 }
 
 // Check if the incoming path has bad path components,
 // such as ".." and "."
-pub fn hasBadPathComponent(path: &str) -> bool {
+pub fn has_bad_path_component(path: &str) -> bool {
     let path = path.as_bytes();
     let n = path.len();
     if n > 32 << 10 {
@@ -87,30 +87,30 @@ pub fn hasBadPathComponent(path: &str) -> bool {
     }
     let mut i = 0;
     // Skip leading slashes (a backslash counts as a separator too, so it cannot hide a traversal)
-    while i < n && (path[i] == SlashSeparatorChar || path[i] == b'\\') {
+    while i < n && (path[i] == SLASH_SEPARATOR_CHAR || path[i] == b'\\') {
         i += 1;
     }
 
     while i < n {
         // Find the next segment
         let start = i;
-        while i < n && path[i] != SlashSeparatorChar && path[i] != b'\\' {
+        while i < n && path[i] != SLASH_SEPARATOR_CHAR && path[i] != b'\\' {
             i += 1;
         }
 
         // Trim whitespace of segment
-        let (mut segmentStart, mut segmentEnd) = (start, i);
-        while segmentStart < segmentEnd && (path[segmentStart] as char).is_whitespace() { // unicode.IsSpace(rune(path[i]))
-            segmentStart += 1;
+        let (mut segment_start, mut segment_end) = (start, i);
+        while segment_start < segment_end && (path[segment_start] as char).is_whitespace() { // unicode.IsSpace(rune(path[i]))
+            segment_start += 1;
         }
-        while segmentEnd > segmentStart && (path[segmentEnd - 1] as char).is_whitespace() {
-            segmentEnd -= 1;
+        while segment_end > segment_start && (path[segment_end - 1] as char).is_whitespace() {
+            segment_end -= 1;
         }
 
         // Check for ".." or "."
-        if segmentEnd - segmentStart == 2 && path[segmentStart] == b'.' && path[segmentStart + 1] == b'.' {
+        if segment_end - segment_start == 2 && path[segment_start] == b'.' && path[segment_start + 1] == b'.' {
             return true;
-        } else if segmentEnd - segmentStart == 1 && path[segmentStart] == b'.' {
+        } else if segment_end - segment_start == 1 && path[segment_start] == b'.' {
             return true;
         }
         i += 1;
@@ -120,33 +120,33 @@ pub fn hasBadPathComponent(path: &str) -> bool {
 
 // On s3.lite a directory object is stored as a regular object with "__XLDIR__" suffix.
 // For ex. "prefix/" is stored as "prefix__XLDIR__"
-pub fn encodeDirObject(object: &str) -> String {
-    if HasSuffix(object, slashSeparator) {
-        return object.strip_suffix(slashSeparator).unwrap().to_string() + globalDirSuffix;
+pub fn encode_dir_object(object: &str) -> String {
+    if has_suffix(object, SLASH_PATH_SEPARATOR) {
+        return object.strip_suffix(SLASH_PATH_SEPARATOR).unwrap().to_string() + GLOBAL_DIR_SUFFIX;
     }
     object.to_string()
 }
 
 // Reverse process of encodeDirObject()
-pub fn decodeDirObject(object: &str) -> String {
-    if HasSuffix(object, globalDirSuffix) {
-        return object.strip_suffix(globalDirSuffix).unwrap().to_string() + slashSeparator;
+pub fn decode_dir_object(object: &str) -> String {
+    if has_suffix(object, GLOBAL_DIR_SUFFIX) {
+        return object.strip_suffix(GLOBAL_DIR_SUFFIX).unwrap().to_string() + SLASH_PATH_SEPARATOR;
     }
     object.to_string()
 }
 
-pub fn isDirObject(object: &str) -> bool {
+pub fn is_dir_object(object: &str) -> bool {
     let mut object = object.to_string();
-    let obj = encodeDirObject(&object);
+    let obj = encode_dir_object(&object);
     if obj != object {
         object = obj;
     }
-    HasSuffix(&object, globalDirSuffix)
+    has_suffix(&object, GLOBAL_DIR_SUFFIX)
 }
 
 // isMaxPartNumber - Check if part ID is greater than the maximum allowed ID.
-pub fn isMaxPartID(partID: i32) -> bool {
-    partID > globalMaxPartID
+pub fn is_max_part_id(part_id: i32) -> bool {
+    part_id > GLOBAL_MAX_PART_ID
 }
 
 #[cfg(test)]
@@ -155,84 +155,84 @@ mod tests {
 
     #[test]
     fn reserved_path_is_slash_plus_bucket() {
-        assert_eq!(sysReservedBucketPath, format!("{}{}", SlashSeparator, sysReservedBucket));
-        assert_eq!(SlashSeparatorChar, SlashSeparator.as_bytes()[0]);
+        assert_eq!(SYS_RESERVED_BUCKET_PATH, format!("{}{}", SLASH_SEPARATOR, SYS_RESERVED_BUCKET));
+        assert_eq!(SLASH_SEPARATOR_CHAR, SLASH_SEPARATOR.as_bytes()[0]);
     }
 
     #[test]
     fn dir_object_round_trip() {
-        assert_eq!(encodeDirObject("a/b/"), "a/b__XLDIR__");
-        assert_eq!(encodeDirObject("a/b"), "a/b");
-        assert_eq!(decodeDirObject("a/b__XLDIR__"), "a/b/");
-        assert_eq!(decodeDirObject("a/b"), "a/b");
-        assert!(isDirObject("a/b/"));
-        assert!(isDirObject("a/b__XLDIR__"));
-        assert!(!isDirObject("a/b"));
+        assert_eq!(encode_dir_object("a/b/"), "a/b__XLDIR__");
+        assert_eq!(encode_dir_object("a/b"), "a/b");
+        assert_eq!(decode_dir_object("a/b__XLDIR__"), "a/b/");
+        assert_eq!(decode_dir_object("a/b"), "a/b");
+        assert!(is_dir_object("a/b/"));
+        assert!(is_dir_object("a/b__XLDIR__"));
+        assert!(!is_dir_object("a/b"));
     }
 
     #[test]
     fn has_suffix_is_case_sensitive() {
-        assert!(HasSuffix("abc", "bc"));
-        assert!(!HasSuffix("abC", "bc"));
+        assert!(has_suffix("abc", "bc"));
+        assert!(!has_suffix("abC", "bc"));
     }
 
     #[test]
     fn object_name_validity() {
-        assert!(IsValidObjectName("a/b"));
-        assert!(!IsValidObjectName(""));
-        assert!(!IsValidObjectName("a/b/"), "trailing slash is not an object name");
-        assert!(IsValidObjectPrefix("a/b/"));
-        assert!(IsValidObjectPrefix(""));
-        assert!(!IsValidObjectPrefix("a//b"));
-        assert!(!IsValidObjectPrefix("a/../b"));
-        assert!(!IsValidObjectPrefix("a\0b"));
+        assert!(is_valid_object_name("a/b"));
+        assert!(!is_valid_object_name(""));
+        assert!(!is_valid_object_name("a/b/"), "trailing slash is not an object name");
+        assert!(is_valid_object_prefix("a/b/"));
+        assert!(is_valid_object_prefix(""));
+        assert!(!is_valid_object_prefix("a//b"));
+        assert!(!is_valid_object_prefix("a/../b"));
+        assert!(!is_valid_object_prefix("a\0b"));
     }
 
     #[test]
     fn bad_path_components() {
-        assert!(hasBadPathComponent(".."));
-        assert!(hasBadPathComponent("a/./b"));
-        assert!(hasBadPathComponent(r"a\..\b"));
-        assert!(hasBadPathComponent("a/ .. /b"));
-        assert!(!hasBadPathComponent("a/..b/c"));
-        assert!(!hasBadPathComponent("/a/b"));
-        assert!(hasBadPathComponent(&"a".repeat(33 << 10)));
+        assert!(has_bad_path_component(".."));
+        assert!(has_bad_path_component("a/./b"));
+        assert!(has_bad_path_component(r"a\..\b"));
+        assert!(has_bad_path_component("a/ .. /b"));
+        assert!(!has_bad_path_component("a/..b/c"));
+        assert!(!has_bad_path_component("/a/b"));
+        assert!(has_bad_path_component(&"a".repeat(33 << 10)));
     }
 
     #[test]
     fn part_id() {
-        assert!(!isMaxPartID(10000));
-        assert!(isMaxPartID(10001));
+        assert!(!is_max_part_id(10000));
+        assert!(is_max_part_id(10001));
     }
 }
 
 /// retainSlash - retains slash from a path.
-pub fn retainSlash(s: &str) -> String {
+pub fn retain_slash(s: &str) -> String {
     if s == "" {
         return s.to_string();
     }
-    format!("{}{}", s.strip_suffix(SlashSeparator).unwrap_or(s), SlashSeparator)
+    format!("{}{}", s.strip_suffix(SLASH_SEPARATOR).unwrap_or(s), SLASH_SEPARATOR)
 }
 
 /// path2BucketObjectWithBasePath returns bucket and prefix, if any, of a 'path'. basePath is trimmed from the front of
 /// the 'path'.
-pub fn path2BucketObjectWithBasePath(basePath: &str, path: &str) -> (String, String) {
-    let path = path.strip_prefix(basePath).unwrap_or(path);
-    let path = path.strip_prefix(SlashSeparator).unwrap_or(path);
-    let m = path.find(SlashSeparator);
+pub fn path2_bucket_object_with_base_path(base_path: &str, path: &str) -> (String, String) {
+    let path = path.strip_prefix(base_path).unwrap_or(path);
+    let path = path.strip_prefix(SLASH_SEPARATOR).unwrap_or(path);
+    let m = path.find(SLASH_SEPARATOR);
     match m {
         None => (path.to_string(), String::new()),
-        Some(m) => (path[..m].to_string(), path[m + SlashSeparator.len()..].to_string()),
+        Some(m) => (path[..m].to_string(), path[m + SLASH_SEPARATOR.len()..].to_string()),
     }
 }
 
 /// path2BucketObject returns bucket and prefix, if any, of a 'path'.
-pub fn path2BucketObject(s: &str) -> (String, String) {
-    path2BucketObjectWithBasePath("", s)
+pub fn path2_bucket_object(s: &str) -> (String, String) {
+    path2_bucket_object_with_base_path("", s)
 }
 
 /// pathClean is like path.Clean but does not return "." for empty inputs, instead returns "empty" as is.
-pub fn pathClean(p: &str) -> String {
+pub fn path_clean(p: &str) -> String {
     let cp = crate::domain::kernel::pathx::clean(p);
     if cp == "." {
         return String::new();

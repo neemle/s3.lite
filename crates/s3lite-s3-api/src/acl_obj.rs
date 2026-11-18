@@ -3,10 +3,10 @@
 //! grant is FULL_CONTROL). Both are authorized as the bucket policy actions (the old handlers re-purposed them).
 use crate::ctx::Cx;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_services::cmd::{authorizeRequestWith, AuthCtx};
+use s3lite_services::cmd::{authorize_request_with, AuthCtx};
 use s3lite_services::internal::{http as xhttp, logger};
 use s3lite_services::pkg::policy;
-use s3lite_types::reloc::api_errors::{ErrMalformedXML, ErrNone, ErrNotImplemented};
+use s3lite_types::reloc::api_errors::{ERR_MALFORMED_XML, ERR_NONE, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{
     GetObjectAclInput, GetObjectAclOutput, Grant, Grantee, Owner, Permission, PutObjectAclInput, PutObjectAclOutput, Type,
 };
@@ -15,7 +15,7 @@ use s3s::{S3Request, S3Response, S3Result};
 pub(crate) async fn get_object_acl(req: S3Request<GetObjectAclInput>) -> S3Result<S3Response<GetObjectAclOutput>> {
     let i = &req.input;
     let cx = Cx::of("GetObjectACL", &req, &i.bucket, &i.key)?;
-    allow(&cx, policy::GetBucketPolicyAction).await?;
+    allow(&cx, policy::GET_BUCKET_POLICY_ACTION).await?;
     require_object(&cx, &i.bucket, &i.key).await?;
     let owner = Owner { display_name: Some(String::new()), id: Some(String::new()) };
     let full = Grant {
@@ -28,38 +28,38 @@ pub(crate) async fn get_object_acl(req: S3Request<GetObjectAclInput>) -> S3Resul
 pub(crate) async fn put_object_acl(req: S3Request<PutObjectAclInput>) -> S3Result<S3Response<PutObjectAclOutput>> {
     let i = &req.input;
     let cx = Cx::of("PutObjectACL", &req, &i.bucket, &i.key)?;
-    allow(&cx, policy::PutBucketPolicyAction).await?;
+    allow(&cx, policy::PUT_BUCKET_POLICY_ACTION).await?;
     require_object(&cx, &i.bucket, &i.key).await?;
-    let canned = cx.head.value(xhttp::AmzACL);
+    let canned = cx.head.value(xhttp::AMZ_ACL);
     if canned.is_empty() {
         check_policy(&cx, i)?;
     } else if canned != "private" {
-        return Err(cx.deny(ErrNotImplemented));
+        return Err(cx.deny(ERR_NOT_IMPLEMENTED));
     }
     Ok(S3Response::new(PutObjectAclOutput::default()))
 }
 
 /// The ACLs are dummies: the permission check is made against the bucket (not the object), as the old handlers did.
 async fn allow(cx: &Cx, action: policy::Action) -> S3Result<()> {
-    if let Some(info) = logger::GetReqInfo(&cx.ctx) {
+    if let Some(info) = logger::get_req_info(&cx.ctx) {
         info.set_object_name(String::new());
     }
-    match authorizeRequestWith(&AuthCtx::of(cx.state), &cx.ctx, &cx.head, action).await {
-        ErrNone => Ok(()),
+    match authorize_request_with(&AuthCtx::of(cx.state), &cx.ctx, &cx.head, action).await {
+        ERR_NONE => Ok(()),
         code => Err(cx.deny(code)),
     }
 }
 
 async fn require_object(cx: &Cx, bucket: &str, key: &str) -> S3Result<()> {
-    cx.objects.GetObjectInfo(&cx.ctx, bucket, key, ObjectOptions::default()).await.map(|_| ()).map_err(|e| cx.fail(&e))
+    cx.objects.get_object_info(&cx.ctx, bucket, key, ObjectOptions::default()).await.map(|_| ()).map_err(|e| cx.fail(&e))
 }
 
 /// Without the canned ACL header the body must grant FULL_CONTROL first.
 fn check_policy(cx: &Cx, input: &PutObjectAclInput) -> S3Result<()> {
     let Some(policy) = &input.access_control_policy else {
-        return Err(cx.deny(ErrMalformedXML));
+        return Err(cx.deny(ERR_MALFORMED_XML));
     };
     let first = policy.grants.as_ref().and_then(|g| g.first());
     let full = first.and_then(|g| g.permission.as_ref()).is_some_and(|p| p.as_str() == Permission::FULL_CONTROL);
-    if full { Ok(()) } else { Err(cx.deny(ErrNotImplemented)) }
+    if full { Ok(()) } else { Err(cx.deny(ERR_NOT_IMPLEMENTED)) }
 }

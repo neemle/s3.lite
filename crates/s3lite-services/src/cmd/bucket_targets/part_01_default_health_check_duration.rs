@@ -5,12 +5,12 @@ use crate::prelude::*;
 use crate::admin_types;
 use super::*;
 
-pub(crate) const defaultHealthCheckDuration: Duration = Duration::from_secs(5);
+pub(crate) const DEFAULT_HEALTH_CHECK_DURATION: Duration = Duration::from_secs(5);
 // default interval for reload of all remote target endpoints
-pub(crate) const defaultHealthCheckReloadDuration: Duration = Duration::from_secs(30 * 60);
+pub(crate) const DEFAULT_HEALTH_CHECK_RELOAD_DURATION: Duration = Duration::from_secs(30 * 60);
 
 // helper: Go's url.URL.Host (host[:port])
-pub(super) fn urlHost(u: &url::Url) -> String {
+pub(super) fn url_host(u: &url::Url) -> String {
     match (u.host_str(), u.port()) {
         (Some(h), Some(p)) => format!("{h}:{p}"),
         (Some(h), None) => h.to_string(),
@@ -19,121 +19,121 @@ pub(super) fn urlHost(u: &url::Url) -> String {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct arnTarget {
-    pub Client: Option<Arc<TargetClient>>,
-    pub lastRefresh: Timestamp,
+pub(crate) struct ArnTarget {
+    pub client: Option<Arc<TargetClient>>,
+    pub last_refresh: Timestamp,
 }
 
 /// arnErrs represents number of errors seen for a ARN and if update is in progress
 /// to refresh remote targets from bucket metadata.
 #[derive(Clone, Default)]
-pub(crate) struct arnErrs {
+pub(crate) struct ArnErrs {
     pub count: i64,
-    pub updateInProgress: bool,
+    pub update_in_progress: bool,
 }
 
 /// BucketTargetSys represents bucket targets subsystem
 // TODO(port): sync.RWMutex embedded guards the maps below; here the lock is a
 // separate marker (RLock()/Lock() helpers) and each map has its own inner Mutex.
 pub struct BucketTargetSys {
-    pub RWMutex: parking_lot::RwLock<()>,
-    pub(crate) arnRemotesMap: parking_lot::Mutex<HashMap<String, arnTarget>>,
-    pub targetsMap: parking_lot::Mutex<HashMap<String, Vec<admin_types::BucketTarget>>>,
-    pub hMutex: parking_lot::RwLock<()>,
-    pub(crate) hc: parking_lot::Mutex<HashMap<String, epHealth>>,
-    pub(crate) hcClient: Option<HealthClient>,
-    pub aMutex: parking_lot::RwLock<()>,
-    pub(crate) arnErrsMap: parking_lot::Mutex<HashMap<String, arnErrs>>, // map of ARN to error count of failures to get target
+    pub rw_mutex: parking_lot::RwLock<()>,
+    pub(crate) arn_remotes_map: parking_lot::Mutex<HashMap<String, ArnTarget>>,
+    pub targets_map: parking_lot::Mutex<HashMap<String, Vec<admin_types::BucketTarget>>>,
+    pub h_mutex: parking_lot::RwLock<()>,
+    pub(crate) hc: parking_lot::Mutex<HashMap<String, EpHealth>>,
+    pub(crate) hc_client: Option<HealthClient>,
+    pub a_mutex: parking_lot::RwLock<()>,
+    pub(crate) arn_errs_map: parking_lot::Mutex<HashMap<String, ArnErrs>>, // map of ARN to error count of failures to get target
     // The replication state (bandwidth monitor, remote-target transport) and the bucket systems the targets are checked against.
     pub repl: &'static ReplState,
     pub buckets: &'static BucketsState,
 }
 
 impl BucketTargetSys {
-    pub fn RLock(&self) -> parking_lot::RwLockReadGuard<'_, ()> {
-        self.RWMutex.read()
+    pub fn r_lock(&self) -> parking_lot::RwLockReadGuard<'_, ()> {
+        self.rw_mutex.read()
     }
-    pub fn Lock(&self) -> parking_lot::RwLockWriteGuard<'_, ()> {
-        self.RWMutex.write()
+    pub fn lock_exclusive(&self) -> parking_lot::RwLockWriteGuard<'_, ()> {
+        self.rw_mutex.write()
     }
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct latencyStat {
-    pub lastmin: lastMinuteLatency,
+pub(crate) struct LatencyStat {
+    pub lastmin: LastMinuteLatency,
     pub curr: Duration,
     pub avg: Duration,
     pub peak: Duration,
-    pub N: i64,
+    pub n: i64,
 }
 
-impl latencyStat {
+impl LatencyStat {
     pub fn update(&mut self, d: Duration) {
         let l = self;
         l.lastmin.add(d);
-        l.N += 1;
+        l.n += 1;
         if d > l.peak {
             l.peak = d;
         }
-        l.curr = l.lastmin.getTotal().avg();
+        l.curr = l.lastmin.get_total().avg();
         l.avg = Duration::from_nanos(
-            ((l.avg.as_nanos() as i64 * (l.N - 1) + l.curr.as_nanos() as i64) / l.N) as u64,
+            ((l.avg.as_nanos() as i64 * (l.n - 1) + l.curr.as_nanos() as i64) / l.n) as u64,
         );
     }
 }
 
 /// epHealth struct represents health of a replication target endpoint.
 #[derive(Clone, Default)]
-pub(crate) struct epHealth {
-    pub Endpoint: String,
-    pub Scheme: String,
-    pub Online: bool,
-    pub lastOnline: Timestamp,
-    pub lastHCAt: Timestamp,
-    pub offlineDuration: Duration,
-    pub latency: latencyStat,
+pub(crate) struct EpHealth {
+    pub endpoint: String,
+    pub scheme: String,
+    pub online: bool,
+    pub last_online: Timestamp,
+    pub last_hc_at: Timestamp,
+    pub offline_duration: Duration,
+    pub latency: LatencyStat,
 }
 
 impl BucketTargetSys {
     /// isOffline returns current liveness result of remote target. Add endpoint to
     /// healthCheck map if missing and default to online status
-    pub fn isOffline(self: &Arc<Self>, ep: &url::Url) -> bool {
+    pub fn is_offline(self: &Arc<Self>, ep: &url::Url) -> bool {
         let sys = self;
-        let _g = sys.hMutex.read();
-        if let Some(h) = sys.hc.lock().get(&urlHost(ep)) {
-            return !h.Online;
+        let _g = sys.h_mutex.read();
+        if let Some(h) = sys.hc.lock().get(&url_host(ep)) {
+            return !h.online;
         }
         let s2 = sys.clone();
         let ep2 = ep.clone();
         // go sys.initHC(ep)
         tokio::spawn(async move {
-            s2.initHC(&ep2);
+            s2.init_hc(&ep2);
         });
         false
     }
 
     /// markOffline sets endpoint to offline if network i/o timeout seen.
-    pub fn markOffline(&self, ep: &url::Url) {
+    pub fn mark_offline(&self, ep: &url::Url) {
         let sys = self;
-        let _g = sys.hMutex.write();
+        let _g = sys.h_mutex.write();
         let mut hc = sys.hc.lock();
-        if let Some(h) = hc.get(&urlHost(ep)) {
+        if let Some(h) = hc.get(&url_host(ep)) {
             let mut h = h.clone();
-            h.Online = false;
-            hc.insert(urlHost(ep), h);
+            h.online = false;
+            hc.insert(url_host(ep), h);
         }
     }
 
-    pub(crate) fn initHC(&self, ep: &url::Url) {
+    pub(crate) fn init_hc(&self, ep: &url::Url) {
         let sys = self;
         {
-            let _g = sys.hMutex.write();
+            let _g = sys.h_mutex.write();
             sys.hc.lock().insert(
-                urlHost(ep),
-                epHealth {
-                    Endpoint: urlHost(ep),
-                    Scheme: ep.scheme().to_string(),
-                    Online: true,
+                url_host(ep),
+                EpHealth {
+                    endpoint: url_host(ep),
+                    scheme: ep.scheme().to_string(),
+                    online: true,
                     ..Default::default()
                 },
             );
@@ -142,11 +142,11 @@ impl BucketTargetSys {
 }
 
 /// newHCClient initializes an anonymous client for performing health check on the remote endpoints
-pub(crate) fn newHCClient() -> Option<HealthClient> {
+pub(crate) fn new_hc_client() -> Option<HealthClient> {
     match HealthClient::new() {
         Ok(client) => Some(client),
         Err(_e) => {
-            bugLogIf(&GlobalContext, Some(&anyhow!("Unable to initialize health check client")), &[]);
+            bug_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("Unable to initialize health check client")), &[]);
             None
         }
     }

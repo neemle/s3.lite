@@ -153,7 +153,7 @@ pub fn foreign_format_message(drive_root: &std::path::Path, found: &str, sys: &S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::kernel::objnames::sysReservedBucket;
+    use crate::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 
     #[test]
     fn default_and_derived_names() {
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn invalid_names_are_refused() {
         assert_eq!(SysDirs::new(""), Err(SysDirError::Empty));
-        for bad in ["sys", sysReservedBucket, "..", ".", ".a/b", ".a\\b", ".a b", ".a.", "./x", ".\u{e9}"] {
+        for bad in ["sys", SYS_RESERVED_BUCKET, "..", ".", ".a/b", ".a\\b", ".a b", ".a.", "./x", ".\u{e9}"] {
             assert!(SysDirs::new(bad).is_err(), "{bad:?} must be refused");
         }
         assert!(matches!(SysDirs::new(&format!(".{}", "a".repeat(64))), Err(SysDirError::TooLong(_))));

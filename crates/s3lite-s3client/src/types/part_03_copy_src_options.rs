@@ -7,30 +7,30 @@ use super::*;
 /// CopySrcOptions represents a source object to be copied, using server-side copying APIs.
 #[derive(Debug, Clone, Default)]
 pub struct CopySrcOptions {
-    pub Bucket: String,
-    pub Object: String,
-    pub VersionID: String,
-    pub MatchETag: String,
-    pub NoMatchETag: String,
-    pub MatchModifiedSince: Option<Timestamp>,
-    pub MatchUnmodifiedSince: Option<Timestamp>,
-    pub MatchRange: bool,
-    pub Start: i64,
-    pub End: i64,
-    pub Encryption: Option<ServerSide>,
-    pub ReplaceMetadata: bool,
-    pub ReplaceTags: bool,
+    pub bucket: String,
+    pub object: String,
+    pub version_id: String,
+    pub match_e_tag: String,
+    pub no_match_e_tag: String,
+    pub match_modified_since: Option<Timestamp>,
+    pub match_unmodified_since: Option<Timestamp>,
+    pub match_range: bool,
+    pub start: i64,
+    pub end: i64,
+    pub encryption: Option<ServerSide>,
+    pub replace_metadata: bool,
+    pub replace_tags: bool,
 }
 
 /// PutObjectPartOptions contains options for PutObjectPart API
 #[derive(Default)]
 pub struct PutObjectPartOptions {
-    pub Md5Base64: String,
-    pub Sha256Hex: String,
-    pub SSE: Option<ServerSide>,
-    pub CustomHeader: Header,
-    pub Trailer: Header,
-    pub DisableContentSha256: bool,
+    pub md5_base64: String,
+    pub sha256_hex: String,
+    pub sse: Option<ServerSide>,
+    pub custom_header: Header,
+    pub trailer: Header,
+    pub disable_content_sha256: bool,
 }
 
 /// CompletePart sub container lists individual part numbers and their md5sum, part of
@@ -38,66 +38,75 @@ pub struct PutObjectPartOptions {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CompletePart {
     #[serde(rename = "PartNumber", default)]
-    pub PartNumber: i32,
+    pub part_number: i32,
     #[serde(rename = "ETag", default)]
-    pub ETag: String,
+    pub e_tag: String,
     #[serde(rename = "ChecksumCRC32", default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumCRC32: String,
+    pub checksum_crc32: String,
     #[serde(rename = "ChecksumCRC32C", default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumCRC32C: String,
+    pub checksum_crc32_c: String,
     #[serde(rename = "ChecksumSHA1", default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumSHA1: String,
+    pub checksum_sha1: String,
     #[serde(rename = "ChecksumSHA256", default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumSHA256: String,
+    pub checksum_sha256: String,
     #[serde(rename = "ChecksumCRC64NVME", default, skip_serializing_if = "String::is_empty")]
-    pub ChecksumCRC64NVME: String,
+    pub checksum_crc64_nvme: String,
 }
 
 /// ObjectPart container for particular part of an object.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ObjectPart {
     // Part number identifies the part.
-    pub PartNumber: i32,
+    #[serde(rename = "PartNumber")]
+    pub part_number: i32,
     // Date and time the part was uploaded.
-    pub LastModified: Timestamp,
+    #[serde(rename = "LastModified")]
+    pub last_modified: Timestamp,
     // Entity tag returned when the part was uploaded, usually md5sum
     // of the part.
-    pub ETag: String,
+    #[serde(rename = "ETag")]
+    pub e_tag: String,
     // Size of the uploaded part data.
-    pub Size: i64,
+    #[serde(rename = "Size")]
+    pub size: i64,
     // Checksum values of each part.
-    pub ChecksumCRC32: String,
-    pub ChecksumCRC32C: String,
-    pub ChecksumSHA1: String,
-    pub ChecksumSHA256: String,
-    pub ChecksumCRC64NVME: String,
+    #[serde(rename = "ChecksumCRC32")]
+    pub checksum_crc32: String,
+    #[serde(rename = "ChecksumCRC32C")]
+    pub checksum_crc32_c: String,
+    #[serde(rename = "ChecksumSHA1")]
+    pub checksum_sha1: String,
+    #[serde(rename = "ChecksumSHA256")]
+    pub checksum_sha256: String,
+    #[serde(rename = "ChecksumCRC64NVME")]
+    pub checksum_crc64_nvme: String,
 }
 
 /// UploadInfo contains information about the newly uploaded or copied object.
 #[derive(Debug, Clone, Default)]
 pub struct UploadInfo {
-    pub Bucket: String,
-    pub Key: String,
-    pub ETag: String,
-    pub Size: i64,
-    pub LastModified: Timestamp,
-    pub Location: String,
-    pub VersionID: String,
+    pub bucket: String,
+    pub key: String,
+    pub e_tag: String,
+    pub size: i64,
+    pub last_modified: Timestamp,
+    pub location: String,
+    pub version_id: String,
 
     // Lifecycle expiry-date and ruleID associated with the expiry
     // not to be confused with `Expires` HTTP header.
-    pub Expiration: Timestamp,
-    pub ExpirationRuleID: String,
+    pub expiration: Timestamp,
+    pub expiration_rule_id: String,
 
     // Verified checksum values, if any.
     // Values are base64 (standard) encoded.
     // For multipart objects this is a checksum of the checksum of each part.
-    pub ChecksumCRC32: String,
-    pub ChecksumCRC32C: String,
-    pub ChecksumSHA1: String,
-    pub ChecksumSHA256: String,
-    pub ChecksumCRC64NVME: String,
-    pub ChecksumMode: String,
+    pub checksum_crc32: String,
+    pub checksum_crc32_c: String,
+    pub checksum_sha1: String,
+    pub checksum_sha256: String,
+    pub checksum_crc64_nvme: String,
+    pub checksum_mode: String,
 }
 
 /// ---------------------------------------------------------------------------------------------
@@ -107,32 +116,32 @@ pub struct UploadInfo {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Owner {
     #[serde(rename = "DisplayName", default)]
-    pub DisplayName: String,
+    pub display_name: String,
     #[serde(rename = "ID", default)]
-    pub ID: String,
+    pub id: String,
 }
 
 /// Grant holds grant information
 #[derive(Debug, Clone, Default)]
 pub struct Grant {
-    pub Grantee: Option<Grantee>,
-    pub Permission: String,
+    pub grantee: Option<Grantee>,
+    pub permission: String,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Grantee {
-    pub ID: String,
-    pub DisplayName: String,
-    pub URI: String,
+    pub id: String,
+    pub display_name: String,
+    pub uri: String,
 }
 
 /// RestoreInfo contains information of the restore operation of an archived object
 #[derive(Debug, Clone, Default)]
 pub struct RestoreInfo {
     // Is the restoring operation is still ongoing
-    pub OngoingRestore: bool,
+    pub ongoing_restore: bool,
     // When the restored copy of the archived object will be removed
-    pub ExpiryTime: Timestamp,
+    pub expiry_time: Timestamp,
 }
 
 /// ObjectInfo container for object metadata.
@@ -141,114 +150,114 @@ pub struct ObjectInfo {
     // An ETag is optionally set to md5sum of an object.  In case of multipart objects,
     // ETag is of the form MD5SUM-N where MD5SUM is md5sum of all individual md5sums of
     // each parts concatenated into one string.
-    pub ETag: String,
+    pub e_tag: String,
 
-    pub Key: String,                    // Name of the object
-    pub LastModified: Timestamp,    // Date and time the object was last modified.
-    pub Size: i64,                      // Size in bytes of the object.
-    pub ContentType: String,            // A standard MIME type describing the format of the object data.
-    pub Expires: Timestamp,         // The date and time at which the object is no longer able to be cached.
+    pub key: String,                    // Name of the object
+    pub last_modified: Timestamp,    // Date and time the object was last modified.
+    pub size: i64,                      // Size in bytes of the object.
+    pub content_type: String,            // A standard MIME type describing the format of the object data.
+    pub expires: Timestamp,         // The date and time at which the object is no longer able to be cached.
 
     // Collection of additional metadata on the object.
     // eg: x-amz-meta-*, content-encoding etc.
-    pub Metadata: HashMap<String, Vec<String>>,
+    pub metadata: HashMap<String, Vec<String>>,
 
     // x-amz-meta-* headers stripped "x-amz-meta-" prefix containing the first value.
     // Only returned by s3.lite servers.
-    pub UserMetadata: HashMap<String, String>,
+    pub user_metadata: HashMap<String, String>,
 
     // x-amz-tagging values in their k/v values.
     // Only returned by s3.lite servers.
-    pub UserTags: HashMap<String, String>,
+    pub user_tags: HashMap<String, String>,
 
     // x-amz-tagging-count value
-    pub UserTagCount: i32,
+    pub user_tag_count: i32,
 
     // Owner name.
-    pub Owner: Owner,
+    pub owner: Owner,
 
     // ACL grant.
-    pub Grant: Vec<Grant>,
+    pub grant: Vec<Grant>,
 
     // The class of storage used to store the object.
-    pub StorageClass: String,
+    pub storage_class: String,
 
     // Versioning related information
-    pub IsLatest: bool,
-    pub IsDeleteMarker: bool,
-    pub VersionID: String,
+    pub is_latest: bool,
+    pub is_delete_marker: bool,
+    pub version_id: String,
 
     // x-amz-replication-status value is either in one of the following states
     // - COMPLETED
     // - PENDING
     // - FAILED
     // - REPLICA (on the destination)
-    pub ReplicationStatus: String,
+    pub replication_status: String,
     // set to true if delete marker has backing object version on target, and eligible to replicate
-    pub ReplicationReady: bool,
+    pub replication_ready: bool,
     // Lifecycle expiry-date and ruleID associated with the expiry
     // not to be confused with `Expires` HTTP header.
-    pub Expiration: Timestamp,
-    pub ExpirationRuleID: String,
+    pub expiration: Timestamp,
+    pub expiration_rule_id: String,
 
-    pub Restore: Option<RestoreInfo>,
+    pub restore: Option<RestoreInfo>,
 
     // Checksum values
-    pub ChecksumCRC32: String,
-    pub ChecksumCRC32C: String,
-    pub ChecksumSHA1: String,
-    pub ChecksumSHA256: String,
-    pub ChecksumCRC64NVME: String,
-    pub ChecksumMode: String,
+    pub checksum_crc32: String,
+    pub checksum_crc32_c: String,
+    pub checksum_sha1: String,
+    pub checksum_sha256: String,
+    pub checksum_crc64_nvme: String,
+    pub checksum_mode: String,
 
-    pub Internal: Option<Box<()>>,
+    pub internal: Option<Box<()>>,
 
     // Error
-    pub Err: Option<anyhow::Error>,
+    pub err: Option<anyhow::Error>,
 }
 
 impl Clone for ObjectInfo {
     fn clone(&self) -> Self {
         ObjectInfo {
-            ETag: self.ETag.clone(),
-            Key: self.Key.clone(),
-            LastModified: self.LastModified,
-            Size: self.Size,
-            ContentType: self.ContentType.clone(),
-            Expires: self.Expires,
-            Metadata: self.Metadata.clone(),
-            UserMetadata: self.UserMetadata.clone(),
-            UserTags: self.UserTags.clone(),
-            UserTagCount: self.UserTagCount,
-            Owner: self.Owner.clone(),
-            Grant: self.Grant.clone(),
-            StorageClass: self.StorageClass.clone(),
-            IsLatest: self.IsLatest,
-            IsDeleteMarker: self.IsDeleteMarker,
-            VersionID: self.VersionID.clone(),
-            ReplicationStatus: self.ReplicationStatus.clone(),
-            ReplicationReady: self.ReplicationReady,
-            Expiration: self.Expiration,
-            ExpirationRuleID: self.ExpirationRuleID.clone(),
-            Restore: self.Restore.clone(),
-            Internal: None,
+            e_tag: self.e_tag.clone(),
+            key: self.key.clone(),
+            last_modified: self.last_modified,
+            size: self.size,
+            content_type: self.content_type.clone(),
+            expires: self.expires,
+            metadata: self.metadata.clone(),
+            user_metadata: self.user_metadata.clone(),
+            user_tags: self.user_tags.clone(),
+            user_tag_count: self.user_tag_count,
+            owner: self.owner.clone(),
+            grant: self.grant.clone(),
+            storage_class: self.storage_class.clone(),
+            is_latest: self.is_latest,
+            is_delete_marker: self.is_delete_marker,
+            version_id: self.version_id.clone(),
+            replication_status: self.replication_status.clone(),
+            replication_ready: self.replication_ready,
+            expiration: self.expiration,
+            expiration_rule_id: self.expiration_rule_id.clone(),
+            restore: self.restore.clone(),
+            internal: None,
             // anyhow::Error is not Clone: keep the message.
-            Err: self.Err.as_ref().map(|e| anyhow::anyhow!("{e}")),
-            ..self.checksumsOnly()
+            err: self.err.as_ref().map(|e| anyhow::anyhow!("{e}")),
+            ..self.checksums_only()
         }
     }
 }
 
 impl ObjectInfo {
     /// A default object info that carries the checksum values of this one.
-    fn checksumsOnly(&self) -> ObjectInfo {
+    fn checksums_only(&self) -> ObjectInfo {
         ObjectInfo {
-            ChecksumCRC32: self.ChecksumCRC32.clone(),
-            ChecksumCRC32C: self.ChecksumCRC32C.clone(),
-            ChecksumSHA1: self.ChecksumSHA1.clone(),
-            ChecksumSHA256: self.ChecksumSHA256.clone(),
-            ChecksumCRC64NVME: self.ChecksumCRC64NVME.clone(),
-            ChecksumMode: self.ChecksumMode.clone(),
+            checksum_crc32: self.checksum_crc32.clone(),
+            checksum_crc32_c: self.checksum_crc32_c.clone(),
+            checksum_sha1: self.checksum_sha1.clone(),
+            checksum_sha256: self.checksum_sha256.clone(),
+            checksum_crc64_nvme: self.checksum_crc64_nvme.clone(),
+            checksum_mode: self.checksum_mode.clone(),
             ..Default::default()
         }
     }
@@ -258,9 +267,9 @@ impl ObjectInfo {
 #[derive(Debug, Clone, Default)]
 pub struct BucketInfo {
     // The name of the bucket.
-    pub Name: String,
+    pub name: String,
     // Date the bucket was created.
-    pub CreationDate: Timestamp,
+    pub creation_date: Timestamp,
 }
 
 /// BucketVersioningConfiguration is the versioning configuration structure
@@ -268,25 +277,25 @@ pub struct BucketInfo {
 #[serde(rename = "VersioningConfiguration")]
 pub struct BucketVersioningConfiguration {
     #[serde(rename = "Status", default)]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "MfaDelete", default)]
-    pub MFADelete: String,
+    pub mfa_delete: String,
     // s3.lite extension - allows selective, prefix-level versioning exclusion.
     #[serde(rename = "ExcludedPrefixes", default)]
-    pub ExcludedPrefixes: Vec<String>,
+    pub excluded_prefixes: Vec<String>,
     #[serde(rename = "ExcludeFolders", default)]
-    pub ExcludeFolders: bool,
+    pub exclude_folders: bool,
 }
 
 impl BucketVersioningConfiguration {
     /// Enabled returns true if bucket versioning is enabled
-    pub fn Enabled(&self) -> bool {
-        self.Status == "Enabled"
+    pub fn enabled(&self) -> bool {
+        self.status == "Enabled"
     }
 
     /// Suspended returns true if bucket versioning is suspended
-    pub fn Suspended(&self) -> bool {
-        self.Status == "Suspended"
+    pub fn suspended(&self) -> bool {
+        self.status == "Suspended"
     }
 
 }
@@ -295,5 +304,5 @@ impl BucketVersioningConfiguration {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CommonPrefix {
     #[serde(rename = "Prefix", default)]
-    pub Prefix: String,
+    pub prefix: String,
 }

@@ -4,16 +4,16 @@ use s3lite_bucket_rules::domain::bucket_rules::versioning::*;
 
 fn parse(body: &str) -> anyhow::Result<Versioning> {
     let doc = s3_doc("VersioningConfiguration", body);
-    ParseConfig(&mut doc.as_bytes())
+    parse_config(&mut doc.as_bytes())
 }
 
 #[test]
 fn enabled_and_suspended_documents_parse() {
     let on = parse("<Status>Enabled</Status>").unwrap();
-    assert!(on.Enabled() && !on.Suspended() && on.Versioned("any/key"));
+    assert!(on.enabled() && !on.suspended() && on.versioned("any/key"));
     let off = parse("<Status>Suspended</Status>").unwrap();
-    assert!(off.Suspended() && !off.Enabled() && off.Versioned("any/key"), "suspended still counts as versioned");
-    assert!(off.PrefixSuspended("") && !off.PrefixEnabled("x"));
+    assert!(off.suspended() && !off.enabled() && off.versioned("any/key"), "suspended still counts as versioned");
+    assert!(off.prefix_suspended("") && !off.prefix_enabled("x"));
 }
 
 #[test]
@@ -29,19 +29,19 @@ fn excluded_prefixes_switch_versioning_off_below_them() {
     let body = "<Status>Enabled</Status><ExcludedPrefixes><Prefix>tmp/</Prefix></ExcludedPrefixes>\
         <ExcludedPrefixes><Prefix>cache/</Prefix></ExcludedPrefixes>";
     let v = parse(body).unwrap();
-    assert!(v.PrefixesExcluded());
-    assert!(v.PrefixEnabled("data/a") && v.PrefixEnabled(""));
-    assert!(!v.PrefixEnabled("tmp/a") && !v.PrefixEnabled("cache/x/y"));
-    assert!(v.PrefixSuspended("tmp/a") && !v.PrefixSuspended("data/a"));
-    assert!(v.Versioned("tmp/a"), "an excluded prefix is suspended, not unversioned");
+    assert!(v.prefixes_excluded());
+    assert!(v.prefix_enabled("data/a") && v.prefix_enabled(""));
+    assert!(!v.prefix_enabled("tmp/a") && !v.prefix_enabled("cache/x/y"));
+    assert!(v.prefix_suspended("tmp/a") && !v.prefix_suspended("data/a"));
+    assert!(v.versioned("tmp/a"), "an excluded prefix is suspended, not unversioned");
 }
 
 #[test]
 fn exclude_folders_suspends_only_directory_markers() {
     let v = parse("<Status>Enabled</Status><ExcludeFolders>true</ExcludeFolders>").unwrap();
-    assert!(v.PrefixesExcluded());
-    assert!(!v.PrefixEnabled("dir/") && v.PrefixSuspended("dir/"));
-    assert!(v.PrefixEnabled("dir/file"));
+    assert!(v.prefixes_excluded());
+    assert!(!v.prefix_enabled("dir/") && v.prefix_suspended("dir/"));
+    assert!(v.prefix_enabled("dir/file"));
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn serialization_round_trips_with_the_s3_element_names() {
     let xml = quick_xml::se::to_string(&v).unwrap();
     assert!(xml.starts_with("<VersioningConfiguration"), "{xml}");
     assert!(xml.contains("<Status>Enabled</Status>") && xml.contains("<Prefix>tmp/</Prefix>"), "{xml}");
-    assert_eq!(ParseConfig(&mut xml.as_bytes()).unwrap(), v);
+    assert_eq!(parse_config(&mut xml.as_bytes()).unwrap(), v);
 }
 
 #[test]
@@ -73,6 +73,6 @@ fn a_reader_that_fails_surfaces_the_io_error() {
             Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "pipe closed"))
         }
     }
-    let err = ParseConfig(&mut Broken).unwrap_err();
+    let err = parse_config(&mut Broken).unwrap_err();
     assert!(err.to_string().contains("pipe closed"), "{err}");
 }

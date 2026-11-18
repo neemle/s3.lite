@@ -6,8 +6,8 @@ use std::net::TcpListener;
 use std::time::Duration;
 
 fn guard() -> parking_lot::MutexGuard<'static, ()> {
-    let g = LockSetEnv();
-    SetEnvOn();
+    let g = lock_set_env();
+    set_env_on();
     g
 }
 
@@ -20,54 +20,54 @@ fn set(k: &str, v: &str) {
 fn get_returns_trimmed_values_or_the_default() {
     let _g = guard();
     set("S3L_ENV_GET_A", "  value \t\n");
-    assert_eq!(Get("S3L_ENV_GET_A", "dflt"), "value");
-    assert_eq!(Get("S3L_ENV_GET_UNSET", "  dflt "), "dflt");
+    assert_eq!(get_value("S3L_ENV_GET_A", "dflt"), "value");
+    assert_eq!(get_value("S3L_ENV_GET_UNSET", "  dflt "), "dflt");
     set("S3L_ENV_GET_EMPTY", "");
-    assert_eq!(Get("S3L_ENV_GET_EMPTY", "d2"), "d2", "an empty value counts as unset");
+    assert_eq!(get_value("S3L_ENV_GET_EMPTY", "d2"), "d2", "an empty value counts as unset");
     set("S3L_ENV_GET_BLANK", " \u{a0}\u{2003} ");
-    assert_eq!(Get("S3L_ENV_GET_BLANK", ""), "", "unicode spaces are trimmed like strings.TrimSpace");
+    assert_eq!(get_value("S3L_ENV_GET_BLANK", ""), "", "unicode spaces are trimmed like strings.TrimSpace");
     set("S3L_ENV_GET_NEL", "\u{85}x\u{0b}\u{0c}");
-    assert_eq!(Get("S3L_ENV_GET_NEL", ""), "x");
+    assert_eq!(get_value("S3L_ENV_GET_NEL", ""), "x");
 }
 
 #[test]
 fn is_set_means_non_empty() {
     let _g = guard();
     set("S3L_ENV_ISSET", "x");
-    assert!(IsSet("S3L_ENV_ISSET"));
+    assert!(is_set("S3L_ENV_ISSET"));
     set("S3L_ENV_ISSET_EMPTY", "");
-    assert!(!IsSet("S3L_ENV_ISSET_EMPTY"));
-    assert!(!IsSet("S3L_ENV_ISSET_MISSING"));
+    assert!(!is_set("S3L_ENV_ISSET_EMPTY"));
+    assert!(!is_set("S3L_ENV_ISSET_MISSING"));
 }
 
 #[test]
 fn set_env_off_ignores_the_process_environment() {
     let _g = guard();
     set("S3L_ENV_OFF", "from-env");
-    assert_eq!(Get("S3L_ENV_OFF", "dflt"), "from-env");
-    SetEnvOff();
-    assert_eq!(Get("S3L_ENV_OFF", "dflt"), "dflt");
-    assert!(!IsSet("S3L_ENV_OFF"));
-    SetEnvOn();
-    assert_eq!(Get("S3L_ENV_OFF", "dflt"), "from-env");
+    assert_eq!(get_value("S3L_ENV_OFF", "dflt"), "from-env");
+    set_env_off();
+    assert_eq!(get_value("S3L_ENV_OFF", "dflt"), "dflt");
+    assert!(!is_set("S3L_ENV_OFF"));
+    set_env_on();
+    assert_eq!(get_value("S3L_ENV_OFF", "dflt"), "from-env");
 }
 
 #[test]
 fn get_int_parses_like_atoi() {
     let _g = guard();
-    assert_eq!(GetInt("S3L_ENV_INT_UNSET", 7).unwrap(), 7);
+    assert_eq!(get_int("S3L_ENV_INT_UNSET", 7).unwrap(), 7);
     for (v, want) in [("42", 42), ("-42", -42), ("+5", 5), ("0", 0), ("9223372036854775807", i64::MAX), ("-9223372036854775808", i64::MIN)] {
         set("S3L_ENV_INT", v);
-        assert_eq!(GetInt("S3L_ENV_INT", 1).unwrap(), want, "{v}");
+        assert_eq!(get_int("S3L_ENV_INT", 1).unwrap(), want, "{v}");
     }
     for v in ["x", "1.5", "+", "-", "12a", "0x10", "1 2"] {
         set("S3L_ENV_INT", v);
-        let e = GetInt("S3L_ENV_INT", 1).unwrap_err().to_string();
+        let e = get_int("S3L_ENV_INT", 1).unwrap_err().to_string();
         assert_eq!(e, format!("strconv.Atoi: parsing {:?}: invalid syntax", v.trim()), "{v}");
     }
     for v in ["9223372036854775808", "-9223372036854775809", "99999999999999999999999999999999999999999999"] {
         set("S3L_ENV_INT", v);
-        let e = GetInt("S3L_ENV_INT", 1).unwrap_err().to_string();
+        let e = get_int("S3L_ENV_INT", 1).unwrap_err().to_string();
         assert!(e.ends_with(": value out of range"), "{v}: {e}");
     }
 }
@@ -75,15 +75,15 @@ fn get_int_parses_like_atoi() {
 #[test]
 fn get_duration_parses_go_durations() {
     let _g = guard();
-    assert_eq!(GetDuration("S3L_ENV_DUR_UNSET", Duration::from_secs(9)).unwrap(), Duration::from_secs(9));
+    assert_eq!(get_duration("S3L_ENV_DUR_UNSET", Duration::from_secs(9)).unwrap(), Duration::from_secs(9));
     set("S3L_ENV_DUR", "1m30s");
-    assert_eq!(GetDuration("S3L_ENV_DUR", Duration::ZERO).unwrap(), Duration::from_secs(90));
+    assert_eq!(get_duration("S3L_ENV_DUR", Duration::ZERO).unwrap(), Duration::from_secs(90));
     set("S3L_ENV_DUR", "1500ms");
-    assert_eq!(GetDuration("S3L_ENV_DUR", Duration::ZERO).unwrap(), Duration::from_millis(1500));
+    assert_eq!(get_duration("S3L_ENV_DUR", Duration::ZERO).unwrap(), Duration::from_millis(1500));
     set("S3L_ENV_DUR", "-5s");
-    assert!(GetDuration("S3L_ENV_DUR", Duration::ZERO).unwrap_err().to_string().contains("negative duration"));
+    assert!(get_duration("S3L_ENV_DUR", Duration::ZERO).unwrap_err().to_string().contains("negative duration"));
     set("S3L_ENV_DUR", "soon");
-    assert!(GetDuration("S3L_ENV_DUR", Duration::ZERO).is_err());
+    assert!(get_duration("S3L_ENV_DUR", Duration::ZERO).is_err());
 }
 
 #[test]
@@ -91,11 +91,11 @@ fn list_and_environ() {
     let _g = guard();
     set("S3L_ENV_LIST_ONE", "1");
     set("S3L_ENV_LIST_TWO", "2");
-    let mut keys = List("S3L_ENV_LIST_");
+    let mut keys = list_all("S3L_ENV_LIST_");
     keys.sort();
     assert_eq!(keys, vec!["S3L_ENV_LIST_ONE", "S3L_ENV_LIST_TWO"]);
-    assert!(List("S3L_ENV_NO_SUCH_PREFIX_").is_empty());
-    let all = Environ();
+    assert!(list_all("S3L_ENV_NO_SUCH_PREFIX_").is_empty());
+    let all = environ();
     assert!(all.contains(&"S3L_ENV_LIST_ONE=1".to_string()));
     assert!(all.iter().all(|e| e.contains('=')));
 }
@@ -131,9 +131,9 @@ fn closed_port() -> u16 {
 #[test]
 fn lookup_env_plain_values_have_no_credentials() {
     let _g = guard();
-    assert_eq!(LookupEnv("S3L_ENV_LOOKUP_UNSET").unwrap(), (String::new(), String::new(), String::new()));
+    assert_eq!(lookup_env("S3L_ENV_LOOKUP_UNSET").unwrap(), (String::new(), String::new(), String::new()));
     set("S3L_ENV_LOOKUP", "plain value");
-    assert_eq!(LookupEnv("S3L_ENV_LOOKUP").unwrap(), ("plain value".to_string(), String::new(), String::new()));
+    assert_eq!(lookup_env("S3L_ENV_LOOKUP").unwrap(), ("plain value".to_string(), String::new(), String::new()));
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn lookup_env_fetches_remote_values_with_a_signed_bearer_token_and_caches_them()
     let _g = guard();
     let (port, req) = serve("200 OK", "remote-secret");
     set("S3L_ENV_REMOTE", &format!("env://alice:s3cr3t@127.0.0.1:{port}/vars"));
-    let (v, user, pass) = LookupEnv("S3L_ENV_REMOTE").unwrap();
+    let (v, user, pass) = lookup_env("S3L_ENV_REMOTE").unwrap();
     assert_eq!((v.as_str(), user.as_str(), pass.as_str()), ("remote-secret", "alice", "s3cr3t"));
     let req = req.join().unwrap();
     assert!(req.starts_with("GET /vars?key=S3L_ENV_REMOTE HTTP/1.1"), "{req}");
@@ -161,7 +161,7 @@ fn lookup_env_fetches_remote_values_with_a_signed_bearer_token_and_caches_them()
     // Get() goes through the same lookup
     let (port2, h2) = serve("200 OK", "  second ");
     set("S3L_ENV_REMOTE_GET", &format!("env://u:p@127.0.0.1:{port2}/x"));
-    assert_eq!(Get("S3L_ENV_REMOTE_GET", ""), "second");
+    assert_eq!(get_value("S3L_ENV_REMOTE_GET", ""), "second");
     h2.join().unwrap();
 }
 
@@ -170,10 +170,10 @@ fn lookup_env_falls_back_to_the_cached_value_when_the_server_is_down() {
     let _g = guard();
     let port = closed_port();
     set("S3L_ENV_DOWN", &format!("env://u:p@127.0.0.1:{port}/x"));
-    assert!(LookupEnv("S3L_ENV_DOWN").is_err(), "no cache yet: the fetch error surfaces");
-    assert_eq!(Get("S3L_ENV_DOWN", "dflt"), "dflt", "Get swallows the error");
+    assert!(lookup_env("S3L_ENV_DOWN").is_err(), "no cache yet: the fetch error surfaces");
+    assert_eq!(get_value("S3L_ENV_DOWN", "dflt"), "dflt", "Get swallows the error");
     set("_S3L_ENV_DOWN", "cached-value");
-    assert_eq!(LookupEnv("S3L_ENV_DOWN").unwrap(), ("cached-value".to_string(), String::new(), String::new()));
+    assert_eq!(lookup_env("S3L_ENV_DOWN").unwrap(), ("cached-value".to_string(), String::new(), String::new()));
 }
 
 #[test]
@@ -184,23 +184,23 @@ fn remote_lookup_supports_the_tls_scheme_and_global_cas() {
     use base64::Engine;
     let body: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
     let der = base64::engine::general_purpose::STANDARD.decode(body.trim()).unwrap();
-    RegisterGlobalCAs(&[b"not a certificate".to_vec(), der]);
+    register_global_c_as(&[b"not a certificate".to_vec(), der]);
     let port = closed_port();
-    let e = getEnvValueFromHTTP(&format!("env+tls://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
+    let e = get_env_value_from_http(&format!("env+tls://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
     assert!(!e.to_string().is_empty());
-    RegisterGlobalCAs(&[]);
+    register_global_c_as(&[]);
 }
 
 #[test]
 fn remote_lookup_without_userinfo_and_with_an_http_error_body() {
     let _g = guard();
     let (port, h) = serve("500 Internal Server Error", "boom");
-    let (v, user, pass) = getEnvValueFromHTTP(&format!("env://127.0.0.1:{port}/p"), "K").unwrap();
+    let (v, user, pass) = get_env_value_from_http(&format!("env://127.0.0.1:{port}/p"), "K").unwrap();
     assert_eq!((v.as_str(), user.as_str(), pass.as_str()), ("boom", "", ""), "the body is returned whatever the status");
     h.join().unwrap();
     // userinfo with an empty password is read through the URL parser
     let (port, h) = serve("200 OK", "v");
-    let (_, user, pass) = getEnvValueFromHTTP(&format!("env://bob@127.0.0.1:{port}/p"), "K").unwrap();
+    let (_, user, pass) = get_env_value_from_http(&format!("env://bob@127.0.0.1:{port}/p"), "K").unwrap();
     assert_eq!((user.as_str(), pass.as_str()), ("bob", ""));
     h.join().unwrap();
 }
@@ -208,9 +208,9 @@ fn remote_lookup_without_userinfo_and_with_an_http_error_body() {
 #[test]
 fn remote_lookup_rejects_bad_urls() {
     let _g = guard();
-    assert_eq!(getEnvValueFromHTTP("ftp://host/x", "K").unwrap_err().to_string(), "invalid arguments");
-    assert!(getEnvValueFromHTTP("::not a url::", "K").unwrap_err().to_string().starts_with("parse "));
-    assert!(getEnvValueFromHTTP("env://[bad", "K").unwrap_err().to_string().starts_with("parse "));
+    assert_eq!(get_env_value_from_http("ftp://host/x", "K").unwrap_err().to_string(), "invalid arguments");
+    assert!(get_env_value_from_http("::not a url::", "K").unwrap_err().to_string().starts_with("parse "));
+    assert!(get_env_value_from_http("env://[bad", "K").unwrap_err().to_string().starts_with("parse "));
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn a_response_cut_short_is_an_error_not_a_partial_value() {
         // promises 100 bytes, delivers 5, then hangs up
         write!(s, "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nhello").unwrap();
     });
-    let e = getEnvValueFromHTTP(&format!("env://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
+    let e = get_env_value_from_http(&format!("env://u:p@127.0.0.1:{port}/x"), "K").unwrap_err();
     assert!(!e.to_string().is_empty());
     h.join().unwrap();
 }

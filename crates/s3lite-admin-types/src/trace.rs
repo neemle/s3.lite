@@ -85,46 +85,46 @@ pub mod sorted_map {
 pub struct TraceType(pub u64);
 
 // TraceOS tracing (OS Calls)
-pub const TraceOS: TraceType = TraceType(1 << 0);
+pub const TRACE_OS: TraceType = TraceType(1 << 0);
 // TraceStorage tracing (Network /storage calls)
-pub const TraceStorage: TraceType = TraceType(1 << 1);
+pub const TRACE_STORAGE: TraceType = TraceType(1 << 1);
 // TraceS3 provides tracing of S3 API calls
-pub const TraceS3: TraceType = TraceType(1 << 2);
+pub const TRACE_S3: TraceType = TraceType(1 << 2);
 // TraceInternal tracing internal (.minio.sys/...) HTTP calls
-pub const TraceInternal: TraceType = TraceType(1 << 3);
+pub const TRACE_INTERNAL: TraceType = TraceType(1 << 3);
 // TraceScanner will trace scan operations.
-pub const TraceScanner: TraceType = TraceType(1 << 4);
+pub const TRACE_SCANNER: TraceType = TraceType(1 << 4);
 // TraceDecommission will trace decommission operations.
-pub const TraceDecommission: TraceType = TraceType(1 << 5);
+pub const TRACE_DECOMMISSION: TraceType = TraceType(1 << 5);
 // TraceHealing will trace healing operations.
-pub const TraceHealing: TraceType = TraceType(1 << 6);
+pub const TRACE_HEALING: TraceType = TraceType(1 << 6);
 // TraceBatchReplication will trace batch replication operations.
-pub const TraceBatchReplication: TraceType = TraceType(1 << 7);
+pub const TRACE_BATCH_REPLICATION: TraceType = TraceType(1 << 7);
 // TraceBatchKeyRotation will trace batch keyrotation operations.
-pub const TraceBatchKeyRotation: TraceType = TraceType(1 << 8);
+pub const TRACE_BATCH_KEY_ROTATION: TraceType = TraceType(1 << 8);
 // TraceBatchExpire will trace batch expiration operations.
-pub const TraceBatchExpire: TraceType = TraceType(1 << 9);
+pub const TRACE_BATCH_EXPIRE: TraceType = TraceType(1 << 9);
 // TraceRebalance will trace rebalance operations
-pub const TraceRebalance: TraceType = TraceType(1 << 10);
+pub const TRACE_REBALANCE: TraceType = TraceType(1 << 10);
 // TraceReplicationResync will trace replication resync operations.
-pub const TraceReplicationResync: TraceType = TraceType(1 << 11);
+pub const TRACE_REPLICATION_RESYNC: TraceType = TraceType(1 << 11);
 // TraceBootstrap will trace bootstrap operations.
-pub const TraceBootstrap: TraceType = TraceType(1 << 12);
+pub const TRACE_BOOTSTRAP: TraceType = TraceType(1 << 12);
 // Bit 13 was TraceFTP (FTP access calls); the FTP server is gone, the bit stays reserved so the other bits keep their wire values.
 // TraceILM will trace ILM operations.
-pub const TraceILM: TraceType = TraceType(1 << 14);
+pub const TRACE_ILM: TraceType = TraceType(1 << 14);
 // TraceKMS will trace KMS operations.
-pub const TraceKMS: TraceType = TraceType(1 << 15);
+pub const TRACE_KMS: TraceType = TraceType(1 << 15);
 
 // traceMax is the first unused bit.
-const traceMax: TraceType = TraceType(1 << 16);
+const TRACE_MAX: TraceType = TraceType(1 << 16);
 
 // TraceBatch traces all batch operations.
-pub const TraceBatch: TraceType = TraceType(TraceBatchReplication.0 | TraceBatchKeyRotation.0 | TraceBatchExpire.0);
+pub const TRACE_BATCH: TraceType = TraceType(TRACE_BATCH_REPLICATION.0 | TRACE_BATCH_KEY_ROTATION.0 | TRACE_BATCH_EXPIRE.0);
 
 // TraceAll contains all valid trace modes (including the reserved bit 13, as on the wire).
 // This *may* change as new types are added.
-pub const TraceAll: TraceType = TraceType(traceMax.0 - 1);
+pub const TRACE_ALL: TraceType = TraceType(TRACE_MAX.0 - 1);
 
 impl std::ops::BitOr for TraceType {
     type Output = TraceType;
@@ -154,67 +154,67 @@ impl std::ops::Not for TraceType {
 }
 
 impl Maskable for TraceType {
-    fn Mask(&self) -> u64 {
+    fn mask(&self) -> u64 {
         self.0
     }
 }
 
 impl TraceType {
     // Contains returns whether all flags in other is present in t.
-    pub fn Contains(&self, other: TraceType) -> bool {
+    pub fn includes(&self, other: TraceType) -> bool {
         self.0 & other.0 == other.0
     }
 
     // Overlaps returns whether any flags in t overlaps with other.
-    pub fn Overlaps(&self, other: TraceType) -> bool {
+    pub fn overlaps(&self, other: TraceType) -> bool {
         self.0 & other.0 != 0
     }
 
     // SingleType returns whether t has a single type set.
-    pub fn SingleType(&self) -> bool {
+    pub fn single_type(&self) -> bool {
         self.0.count_ones() == 1
     }
 
     // FromUint64 will set a mask to the uint64 value.
-    pub fn FromUint64(&mut self, m: u64) {
+    pub fn from_uint64(&mut self, m: u64) {
         self.0 = m;
     }
 
     // Merge will merge other into t.
-    pub fn Merge(&mut self, other: TraceType) {
+    pub fn merge(&mut self, other: TraceType) {
         self.0 |= other.0;
     }
 
     // SetIf will add other if b is true.
-    pub fn SetIf(&mut self, b: bool, other: TraceType) {
+    pub fn set_if(&mut self, b: bool, other: TraceType) {
         if b {
             self.0 |= other.0;
         }
     }
 
     // Mask returns the trace type as uint64.
-    pub fn Mask(&self) -> u64 {
+    pub fn mask(&self) -> u64 {
         self.0
     }
 
     // String returns the name of a single trace type.
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         match *self {
-            TraceOS => "os",
-            TraceStorage => "storage",
-            TraceS3 => "s3",
-            TraceInternal => "internal",
-            TraceScanner => "scanner",
-            TraceDecommission => "decommission",
-            TraceHealing => "healing",
-            TraceBatchReplication => "batch-replication",
-            TraceBatchKeyRotation => "batch-keyrotation",
-            TraceBatchExpire => "batch-expire",
-            TraceRebalance => "rebalance",
-            TraceReplicationResync => "replication-resync",
-            TraceBootstrap => "bootstrap",
-            TraceILM => "ilm",
-            TraceKMS => "kms",
+            TRACE_OS => "os",
+            TRACE_STORAGE => "storage",
+            TRACE_S3 => "s3",
+            TRACE_INTERNAL => "internal",
+            TRACE_SCANNER => "scanner",
+            TRACE_DECOMMISSION => "decommission",
+            TRACE_HEALING => "healing",
+            TRACE_BATCH_REPLICATION => "batch-replication",
+            TRACE_BATCH_KEY_ROTATION => "batch-keyrotation",
+            TRACE_BATCH_EXPIRE => "batch-expire",
+            TRACE_REBALANCE => "rebalance",
+            TRACE_REPLICATION_RESYNC => "replication-resync",
+            TRACE_BOOTSTRAP => "bootstrap",
+            TRACE_ILM => "ilm",
+            TRACE_KMS => "kms",
             _ => "",
         }
         .to_string()
@@ -223,7 +223,7 @@ impl TraceType {
 
 impl std::fmt::Display for TraceType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -232,32 +232,32 @@ impl std::fmt::Display for TraceType {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TraceInfo {
     #[serde(rename = "type", default)]
-    pub TraceType: TraceType,
+    pub trace_type: TraceType,
 
     #[serde(rename = "nodename", default)]
-    pub NodeName: String,
+    pub node_name: String,
     #[serde(rename = "funcname", default)]
-    pub FuncName: String,
+    pub func_name: String,
     #[serde(rename = "time", default)]
-    pub Time: Timestamp,
+    pub time: Timestamp,
     #[serde(rename = "path", default)]
-    pub Path: String,
+    pub path: String,
     #[serde(rename = "dur", default, with = "go_duration")]
-    pub Duration: std::time::Duration,
+    pub duration: std::time::Duration,
 
     #[serde(rename = "bytes", default, skip_serializing_if = "is_zero_i64")]
-    pub Bytes: i64,
+    pub bytes: i64,
     #[serde(rename = "msg", default, skip_serializing_if = "String::is_empty")]
-    pub Message: String,
+    pub message: String,
     #[serde(rename = "error", default, skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
     #[serde(rename = "custom", default, skip_serializing_if = "HashMap::is_empty", with = "sorted_map")]
-    pub Custom: HashMap<String, String>,
+    pub custom: HashMap<String, String>,
 
     #[serde(rename = "http", default, skip_serializing_if = "Option::is_none")]
-    pub HTTP: Option<TraceHTTPStats>,
+    pub http: Option<TraceHTTPStats>,
     #[serde(rename = "healResult", default, skip_serializing_if = "Option::is_none")]
-    pub HealResult: Option<super::HealResultItem>,
+    pub heal_result: Option<super::HealResultItem>,
 }
 
 fn is_zero_i64(v: &i64) -> bool {
@@ -266,15 +266,15 @@ fn is_zero_i64(v: &i64) -> bool {
 
 impl Maskable for TraceInfo {
     // Mask returns the trace type as a mask.
-    fn Mask(&self) -> u64 {
-        self.TraceType.Mask()
+    fn mask(&self) -> u64 {
+        self.trace_type.mask()
     }
 }
 
 impl TraceInfo {
     // Mask returns the trace type as a mask.
-    pub fn Mask(&self) -> u64 {
-        self.TraceType.Mask()
+    pub fn mask(&self) -> u64 {
+        self.trace_type.mask()
     }
 }
 
@@ -282,58 +282,58 @@ impl TraceInfo {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TraceHTTPStats {
     #[serde(rename = "request", default)]
-    pub ReqInfo: TraceRequestInfo,
+    pub req_info: TraceRequestInfo,
     #[serde(rename = "response", default)]
-    pub RespInfo: TraceResponseInfo,
+    pub resp_info: TraceResponseInfo,
     #[serde(rename = "stats", default)]
-    pub CallStats: TraceCallStats,
+    pub call_stats: TraceCallStats,
 }
 
 // TraceCallStats records request stats
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TraceCallStats {
     #[serde(rename = "inputbytes", default)]
-    pub InputBytes: isize,
+    pub input_bytes: isize,
     #[serde(rename = "outputbytes", default)]
-    pub OutputBytes: isize,
+    pub output_bytes: isize,
     #[serde(rename = "latency", default, with = "go_duration")]
-    pub Latency: std::time::Duration,
+    pub latency: std::time::Duration,
     #[serde(rename = "timetofirstbyte", default, with = "go_duration")]
-    pub TimeToFirstByte: std::time::Duration,
+    pub time_to_first_byte: std::time::Duration,
 }
 
 // TraceRequestInfo represents trace of http request
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TraceRequestInfo {
     #[serde(rename = "time", default)]
-    pub Time: Timestamp,
+    pub time: Timestamp,
     #[serde(rename = "proto", default)]
-    pub Proto: String,
+    pub proto: String,
     #[serde(rename = "method", default)]
-    pub Method: String,
+    pub method: String,
     #[serde(rename = "path", default, skip_serializing_if = "String::is_empty")]
-    pub Path: String,
+    pub path: String,
     #[serde(rename = "rawquery", default, skip_serializing_if = "String::is_empty")]
-    pub RawQuery: String,
+    pub raw_query: String,
     #[serde(rename = "headers", default, skip_serializing_if = "http::HeaderMap::is_empty", with = "go_headers")]
-    pub Headers: http::HeaderMap,
+    pub headers: http::HeaderMap,
     #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty", with = "go_bytes")]
-    pub Body: Vec<u8>,
+    pub body: Vec<u8>,
     #[serde(rename = "client", default)]
-    pub Client: String,
+    pub client: String,
 }
 
 // TraceResponseInfo represents trace of http request
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TraceResponseInfo {
     #[serde(rename = "time", default)]
-    pub Time: Timestamp,
+    pub time: Timestamp,
     #[serde(rename = "headers", default, skip_serializing_if = "http::HeaderMap::is_empty", with = "go_headers")]
-    pub Headers: http::HeaderMap,
+    pub headers: http::HeaderMap,
     #[serde(rename = "body", default, skip_serializing_if = "Vec::is_empty", with = "go_bytes")]
-    pub Body: Vec<u8>,
+    pub body: Vec<u8>,
     #[serde(rename = "statuscode", default, skip_serializing_if = "is_zero_i32")]
-    pub StatusCode: i32,
+    pub status_code: i32,
 }
 
 fn is_zero_i32(v: &i32) -> bool {
@@ -344,100 +344,117 @@ fn is_zero_i32(v: &i32) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ServiceTraceOpts {
     // Trace types:
-    pub S3: bool,
-    pub Internal: bool,
-    pub Storage: bool,
-    pub OS: bool,
-    pub Scanner: bool,
-    pub Decommission: bool,
-    pub Healing: bool,
-    pub BatchReplication: bool,
-    pub BatchKeyRotation: bool,
-    pub BatchExpire: bool,
-    pub Rebalance: bool,
-    pub ReplicationResync: bool,
-    pub Bootstrap: bool,
-    pub ILM: bool,
-    pub KMS: bool,
+    #[serde(rename = "S3")]
+    pub s3: bool,
+    #[serde(rename = "Internal")]
+    pub internal: bool,
+    #[serde(rename = "Storage")]
+    pub storage: bool,
+    #[serde(rename = "OS")]
+    pub os: bool,
+    #[serde(rename = "Scanner")]
+    pub scanner: bool,
+    #[serde(rename = "Decommission")]
+    pub decommission: bool,
+    #[serde(rename = "Healing")]
+    pub healing: bool,
+    #[serde(rename = "BatchReplication")]
+    pub batch_replication: bool,
+    #[serde(rename = "BatchKeyRotation")]
+    pub batch_key_rotation: bool,
+    #[serde(rename = "BatchExpire")]
+    pub batch_expire: bool,
+    #[serde(rename = "Rebalance")]
+    pub rebalance: bool,
+    #[serde(rename = "ReplicationResync")]
+    pub replication_resync: bool,
+    #[serde(rename = "Bootstrap")]
+    pub bootstrap: bool,
+    #[serde(rename = "ILM")]
+    pub ilm: bool,
+    #[serde(rename = "KMS")]
+    pub kms: bool,
 
     // Filter options
-    pub OnlyErrors: bool,
+    #[serde(rename = "OnlyErrors")]
+    pub only_errors: bool,
+    #[serde(rename = "Threshold")]
     #[serde(with = "go_duration")]
-    pub Threshold: std::time::Duration,
+    pub threshold: std::time::Duration,
 }
 
 impl ServiceTraceOpts {
     // TraceTypes returns the trace types.
-    pub fn TraceTypes(&self) -> TraceType {
+    pub fn trace_types(&self) -> TraceType {
         let mut t = TraceType::default();
-        t.SetIf(self.S3, TraceS3);
-        t.SetIf(self.Internal, TraceInternal);
-        t.SetIf(self.Storage, TraceStorage);
-        t.SetIf(self.OS, TraceOS);
-        t.SetIf(self.Scanner, TraceScanner);
-        t.SetIf(self.Decommission, TraceDecommission);
-        t.SetIf(self.Healing, TraceHealing);
-        t.SetIf(self.BatchReplication, TraceBatchReplication);
-        t.SetIf(self.BatchKeyRotation, TraceBatchKeyRotation);
-        t.SetIf(self.BatchExpire, TraceBatchExpire);
-        t.SetIf(self.Rebalance, TraceRebalance);
-        t.SetIf(self.ReplicationResync, TraceReplicationResync);
-        t.SetIf(self.Bootstrap, TraceBootstrap);
-        t.SetIf(self.ILM, TraceILM);
-        t.SetIf(self.KMS, TraceKMS);
+        t.set_if(self.s3, TRACE_S3);
+        t.set_if(self.internal, TRACE_INTERNAL);
+        t.set_if(self.storage, TRACE_STORAGE);
+        t.set_if(self.os, TRACE_OS);
+        t.set_if(self.scanner, TRACE_SCANNER);
+        t.set_if(self.decommission, TRACE_DECOMMISSION);
+        t.set_if(self.healing, TRACE_HEALING);
+        t.set_if(self.batch_replication, TRACE_BATCH_REPLICATION);
+        t.set_if(self.batch_key_rotation, TRACE_BATCH_KEY_ROTATION);
+        t.set_if(self.batch_expire, TRACE_BATCH_EXPIRE);
+        t.set_if(self.rebalance, TRACE_REBALANCE);
+        t.set_if(self.replication_resync, TRACE_REPLICATION_RESYNC);
+        t.set_if(self.bootstrap, TRACE_BOOTSTRAP);
+        t.set_if(self.ilm, TRACE_ILM);
+        t.set_if(self.kms, TRACE_KMS);
         t
     }
 
     // AddParams will add parameters to a URL.
-    pub fn AddParams(&self, u: &mut s3lite_urlkit::Values) {
-        u.Set("err", &self.OnlyErrors.to_string());
-        u.Set("s3", &self.S3.to_string());
-        u.Set("internal", &self.Internal.to_string());
-        u.Set("storage", &self.Storage.to_string());
-        u.Set("os", &self.OS.to_string());
-        u.Set("scanner", &self.Scanner.to_string());
-        u.Set("decom", &self.Decommission.to_string());
-        u.Set("healing", &self.Healing.to_string());
-        u.Set("batch-replication", &self.BatchReplication.to_string());
-        u.Set("batch-keyrotation", &self.BatchKeyRotation.to_string());
-        u.Set("batch-expire", &self.BatchExpire.to_string());
-        u.Set("rebalance", &self.Rebalance.to_string());
-        u.Set("replication-resync", &self.ReplicationResync.to_string());
-        u.Set("bootstrap", &self.Bootstrap.to_string());
-        u.Set("ilm", &self.ILM.to_string());
-        u.Set("kms", &self.KMS.to_string());
-        if self.Threshold > std::time::Duration::ZERO {
-            u.Set("threshold", &format!("{}ns", self.Threshold.as_nanos()));
+    pub fn add_params(&self, u: &mut s3lite_urlkit::Values) {
+        u.set("err", &self.only_errors.to_string());
+        u.set("s3", &self.s3.to_string());
+        u.set("internal", &self.internal.to_string());
+        u.set("storage", &self.storage.to_string());
+        u.set("os", &self.os.to_string());
+        u.set("scanner", &self.scanner.to_string());
+        u.set("decom", &self.decommission.to_string());
+        u.set("healing", &self.healing.to_string());
+        u.set("batch-replication", &self.batch_replication.to_string());
+        u.set("batch-keyrotation", &self.batch_key_rotation.to_string());
+        u.set("batch-expire", &self.batch_expire.to_string());
+        u.set("rebalance", &self.rebalance.to_string());
+        u.set("replication-resync", &self.replication_resync.to_string());
+        u.set("bootstrap", &self.bootstrap.to_string());
+        u.set("ilm", &self.ilm.to_string());
+        u.set("kms", &self.kms.to_string());
+        if self.threshold > std::time::Duration::ZERO {
+            u.set("threshold", &format!("{}ns", self.threshold.as_nanos()));
         }
     }
 
     // ParseParams will parse parameters from the form values of a request.
-    pub fn ParseParams(&mut self, form: &s3lite_urlkit::Values) -> Result<()> {
-        self.ParseForm(&|key: &str| form.Get(key))
+    pub fn parse_params(&mut self, form: &s3lite_urlkit::Values) -> Result<()> {
+        self.parse_form(&|key: &str| form.get_value(key))
     }
 
     // ParseForm parses the parameters with the lookup of a query value ("" when absent).
-    pub fn ParseForm(&mut self, form: &dyn Fn(&str) -> String) -> Result<()> {
-        self.S3 = form("s3") == "true";
-        self.OS = form("os") == "true";
-        self.Scanner = form("scanner") == "true";
-        self.Decommission = form("decom") == "true";
-        self.Healing = form("healing") == "true";
-        self.BatchReplication = form("batch-replication") == "true";
-        self.BatchKeyRotation = form("batch-keyrotation") == "true";
-        self.BatchExpire = form("batch-expire") == "true";
-        self.Rebalance = form("rebalance") == "true";
-        self.Storage = form("storage") == "true";
-        self.Internal = form("internal") == "true";
-        self.OnlyErrors = form("err") == "true";
-        self.ReplicationResync = form("replication-resync") == "true";
-        self.Bootstrap = form("bootstrap") == "true";
-        self.ILM = form("ilm") == "true";
-        self.KMS = form("kms") == "true";
+    pub fn parse_form(&mut self, form: &dyn Fn(&str) -> String) -> Result<()> {
+        self.s3 = form("s3") == "true";
+        self.os = form("os") == "true";
+        self.scanner = form("scanner") == "true";
+        self.decommission = form("decom") == "true";
+        self.healing = form("healing") == "true";
+        self.batch_replication = form("batch-replication") == "true";
+        self.batch_key_rotation = form("batch-keyrotation") == "true";
+        self.batch_expire = form("batch-expire") == "true";
+        self.rebalance = form("rebalance") == "true";
+        self.storage = form("storage") == "true";
+        self.internal = form("internal") == "true";
+        self.only_errors = form("err") == "true";
+        self.replication_resync = form("replication-resync") == "true";
+        self.bootstrap = form("bootstrap") == "true";
+        self.ilm = form("ilm") == "true";
+        self.kms = form("kms") == "true";
 
         let th = form("threshold");
         if th != "" {
-            self.Threshold = s3lite_time::parse_signed_duration(&th)?.to_std();
+            self.threshold = s3lite_time::parse_signed_duration(&th)?.to_std();
         }
         Ok(())
     }

@@ -8,9 +8,9 @@ use super::sysroot::p;
 #[serde(default)]
 pub struct SysConfig {
     #[serde(flatten)]
-    pub NodeCommon: NodeCommon,
+    pub node_common: NodeCommon,
     #[serde(rename = "config", skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_json_map")]
-    pub Config: HashMap<String, serde_json::Value>,
+    pub config: HashMap<String, serde_json::Value>,
 }
 impl_node_info!(SysConfig);
 
@@ -24,31 +24,31 @@ fn sorted_json_map<S: serde::Serializer>(m: &HashMap<String, serde_json::Value>,
 #[serde(default)]
 pub struct CPU {
     #[serde(skip)]
-    pub CPU: i32,
+    pub cpu: i32,
     #[serde(rename = "vendor_id")]
-    pub VendorID: String,
+    pub vendor_id: String,
     #[serde(rename = "family")]
-    pub Family: String,
+    pub family: String,
     #[serde(rename = "model")]
-    pub Model: String,
+    pub model: String,
     #[serde(rename = "stepping")]
-    pub Stepping: i32,
+    pub stepping: i32,
     #[serde(rename = "physical_id")]
-    pub PhysicalID: String,
+    pub physical_id: String,
     #[serde(skip)]
-    pub CoreID: String,
+    pub core_id: String,
     #[serde(rename = "cores")]
-    pub Cores: i32,
+    pub cores: i32,
     #[serde(rename = "model_name")]
-    pub ModelName: String,
+    pub model_name: String,
     #[serde(rename = "mhz")]
-    pub Mhz: f64,
+    pub mhz: f64,
     #[serde(rename = "cache_size")]
-    pub CacheSize: i32,
+    pub cache_size: i32,
     #[serde(rename = "flags")]
-    pub Flags: Vec<String>,
+    pub flags: Vec<String>,
     #[serde(rename = "microcode")]
-    pub Microcode: String,
+    pub microcode: String,
 }
 
 /// CPUFreqStats CPU frequency stats
@@ -56,31 +56,31 @@ pub struct CPU {
 #[serde(default)]
 pub struct CPUFreqStats {
     #[serde(rename = "Name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "CpuinfoCurrentFrequency")]
-    pub CpuinfoCurrentFrequency: Option<u64>,
+    pub cpuinfo_current_frequency: Option<u64>,
     #[serde(rename = "CpuinfoMinimumFrequency")]
-    pub CpuinfoMinimumFrequency: Option<u64>,
+    pub cpuinfo_minimum_frequency: Option<u64>,
     #[serde(rename = "CpuinfoMaximumFrequency")]
-    pub CpuinfoMaximumFrequency: Option<u64>,
+    pub cpuinfo_maximum_frequency: Option<u64>,
     #[serde(rename = "CpuinfoTransitionLatency")]
-    pub CpuinfoTransitionLatency: Option<u64>,
+    pub cpuinfo_transition_latency: Option<u64>,
     #[serde(rename = "ScalingCurrentFrequency")]
-    pub ScalingCurrentFrequency: Option<u64>,
+    pub scaling_current_frequency: Option<u64>,
     #[serde(rename = "ScalingMinimumFrequency")]
-    pub ScalingMinimumFrequency: Option<u64>,
+    pub scaling_minimum_frequency: Option<u64>,
     #[serde(rename = "ScalingMaximumFrequency")]
-    pub ScalingMaximumFrequency: Option<u64>,
+    pub scaling_maximum_frequency: Option<u64>,
     #[serde(rename = "AvailableGovernors")]
-    pub AvailableGovernors: String,
+    pub available_governors: String,
     #[serde(rename = "Driver")]
-    pub Driver: String,
+    pub driver: String,
     #[serde(rename = "Governor")]
-    pub Governor: String,
+    pub governor: String,
     #[serde(rename = "RelatedCpus")]
-    pub RelatedCpus: String,
+    pub related_cpus: String,
     #[serde(rename = "SetSpeed")]
-    pub SetSpeed: String,
+    pub set_speed: String,
 }
 
 /// CPUs contains all CPU information of a node.
@@ -88,11 +88,11 @@ pub struct CPUFreqStats {
 #[serde(default)]
 pub struct CPUs {
     #[serde(flatten)]
-    pub NodeCommon: NodeCommon,
+    pub node_common: NodeCommon,
     #[serde(rename = "cpus", skip_serializing_if = "Vec::is_empty")]
-    pub CPUs: Vec<CPU>,
+    pub cp_us: Vec<CPU>,
     #[serde(rename = "freq_stats", skip_serializing_if = "Vec::is_empty")]
-    pub CPUFreqStats: Vec<CPUFreqStats>,
+    pub cpu_freq_stats: Vec<CPUFreqStats>,
 }
 impl_node_info!(CPUs);
 
@@ -101,33 +101,33 @@ impl_node_info!(CPUs);
 #[serde(default)]
 pub struct Partition {
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
     #[serde(rename = "device", skip_serializing_if = "String::is_empty")]
-    pub Device: String,
+    pub device: String,
     #[serde(rename = "major")]
-    pub Major: u32,
+    pub major: u32,
     #[serde(rename = "minor")]
-    pub Minor: u32,
+    pub minor: u32,
     #[serde(rename = "model", skip_serializing_if = "String::is_empty")]
-    pub Model: String,
+    pub model: String,
     #[serde(rename = "revision", skip_serializing_if = "String::is_empty")]
-    pub Revision: String,
+    pub revision: String,
     #[serde(rename = "mountpoint", skip_serializing_if = "String::is_empty")]
-    pub Mountpoint: String,
+    pub mountpoint: String,
     #[serde(rename = "fs_type", skip_serializing_if = "String::is_empty")]
-    pub FSType: String,
+    pub fs_type: String,
     #[serde(rename = "mount_options", skip_serializing_if = "String::is_empty")]
-    pub MountOptions: String,
+    pub mount_options: String,
     #[serde(rename = "mount_fs_type", skip_serializing_if = "String::is_empty")]
-    pub MountFSType: String,
+    pub mount_fs_type: String,
     #[serde(rename = "space_total", skip_serializing_if = "is_zero_u64")]
-    pub SpaceTotal: u64,
+    pub space_total: u64,
     #[serde(rename = "space_free", skip_serializing_if = "is_zero_u64")]
-    pub SpaceFree: u64,
+    pub space_free: u64,
     #[serde(rename = "inode_total", skip_serializing_if = "is_zero_u64")]
-    pub InodeTotal: u64,
+    pub inode_total: u64,
     #[serde(rename = "inode_free", skip_serializing_if = "is_zero_u64")]
-    pub InodeFree: u64,
+    pub inode_free: u64,
 }
 
 /// Partitions contains all disk partitions information of a node.
@@ -135,9 +135,9 @@ pub struct Partition {
 #[serde(default)]
 pub struct Partitions {
     #[serde(flatten)]
-    pub NodeCommon: NodeCommon,
+    pub node_common: NodeCommon,
     #[serde(rename = "partitions", skip_serializing_if = "Vec::is_empty")]
-    pub Partitions: Vec<Partition>,
+    pub partitions: Vec<Partition>,
 }
 impl_node_info!(Partitions);
 
@@ -146,31 +146,31 @@ impl_node_info!(Partitions);
 #[serde(default)]
 pub struct HostInfoStat {
     #[serde(rename = "hostname")]
-    pub Hostname: String,
+    pub hostname: String,
     #[serde(rename = "uptime")]
-    pub Uptime: u64,
+    pub uptime: u64,
     #[serde(rename = "bootTime")]
-    pub BootTime: u64,
+    pub boot_time: u64,
     #[serde(rename = "procs")]
-    pub Procs: u64,
+    pub procs: u64,
     #[serde(rename = "os")]
-    pub OS: String,
+    pub os: String,
     #[serde(rename = "platform")]
-    pub Platform: String,
+    pub platform: String,
     #[serde(rename = "platformFamily")]
-    pub PlatformFamily: String,
+    pub platform_family: String,
     #[serde(rename = "platformVersion")]
-    pub PlatformVersion: String,
+    pub platform_version: String,
     #[serde(rename = "kernelVersion")]
-    pub KernelVersion: String,
+    pub kernel_version: String,
     #[serde(rename = "kernelArch")]
-    pub KernelArch: String,
+    pub kernel_arch: String,
     #[serde(rename = "virtualizationSystem")]
-    pub VirtualizationSystem: String,
+    pub virtualization_system: String,
     #[serde(rename = "virtualizationRole")]
-    pub VirtualizationRole: String,
+    pub virtualization_role: String,
     #[serde(rename = "hostId")]
-    pub HostID: String,
+    pub host_id: String,
 }
 
 /// TemperatureStat describes a sensor temperature (gopsutil host.TemperatureStat).
@@ -178,13 +178,13 @@ pub struct HostInfoStat {
 #[serde(default)]
 pub struct TemperatureStat {
     #[serde(rename = "sensorKey")]
-    pub SensorKey: String,
+    pub sensor_key: String,
     #[serde(rename = "temperature")]
-    pub Temperature: f64,
+    pub temperature: f64,
     #[serde(rename = "sensorHigh")]
-    pub High: f64,
+    pub high: f64,
     #[serde(rename = "sensorCritical")]
-    pub Critical: f64,
+    pub critical: f64,
 }
 
 /// OSInfo contains operating system's information.
@@ -192,11 +192,11 @@ pub struct TemperatureStat {
 #[serde(default)]
 pub struct OSInfo {
     #[serde(flatten)]
-    pub NodeCommon: NodeCommon,
+    pub node_common: NodeCommon,
     #[serde(rename = "info")]
-    pub Info: HostInfoStat,
+    pub info: HostInfoStat,
     #[serde(rename = "sensors", skip_serializing_if = "Vec::is_empty")]
-    pub Sensors: Vec<TemperatureStat>,
+    pub sensors: Vec<TemperatureStat>,
 }
 impl_node_info!(OSInfo);
 
@@ -205,29 +205,29 @@ impl_node_info!(OSInfo);
 #[serde(default)]
 pub struct MemInfo {
     #[serde(flatten)]
-    pub NodeCommon: NodeCommon,
+    pub node_common: NodeCommon,
     #[serde(rename = "total", skip_serializing_if = "is_zero_u64")]
-    pub Total: u64,
+    pub total: u64,
     #[serde(rename = "used", skip_serializing_if = "is_zero_u64")]
-    pub Used: u64,
+    pub used: u64,
     #[serde(rename = "free", skip_serializing_if = "is_zero_u64")]
-    pub Free: u64,
+    pub free: u64,
     #[serde(rename = "available", skip_serializing_if = "is_zero_u64")]
-    pub Available: u64,
+    pub available: u64,
     #[serde(rename = "shared", skip_serializing_if = "is_zero_u64")]
-    pub Shared: u64,
+    pub shared: u64,
     #[serde(rename = "cache", skip_serializing_if = "is_zero_u64")]
-    pub Cache: u64,
+    pub cache: u64,
     #[serde(rename = "buffer", skip_serializing_if = "is_zero_u64")]
-    pub Buffers: u64,
+    pub buffers: u64,
     #[serde(rename = "swap_space_total", skip_serializing_if = "is_zero_u64")]
-    pub SwapSpaceTotal: u64,
+    pub swap_space_total: u64,
     #[serde(rename = "swap_space_free", skip_serializing_if = "is_zero_u64")]
-    pub SwapSpaceFree: u64,
+    pub swap_space_free: u64,
     // Limit will store cgroup limit if configured and
     // less than Total, otherwise same as Total
     #[serde(rename = "limit", skip_serializing_if = "is_zero_u64")]
-    pub Limit: u64,
+    pub limit: u64,
 }
 impl_node_info!(MemInfo);
 
@@ -236,62 +236,62 @@ impl_node_info!(MemInfo);
 #[serde(default)]
 pub struct ProcInfo {
     #[serde(flatten)]
-    pub NodeCommon: NodeCommon,
+    pub node_common: NodeCommon,
     #[serde(rename = "pid", skip_serializing_if = "is_zero_i32")]
-    pub PID: i32,
+    pub pid: i32,
     #[serde(rename = "is_background", skip_serializing_if = "is_false")]
-    pub IsBackground: bool,
+    pub is_background: bool,
     #[serde(rename = "cpu_percent", skip_serializing_if = "is_zero_f64")]
-    pub CPUPercent: f64,
+    pub cpu_percent: f64,
     #[serde(rename = "children_pids", skip_serializing_if = "Vec::is_empty")]
-    pub ChildrenPIDs: Vec<i32>,
+    pub children_pi_ds: Vec<i32>,
     #[serde(rename = "cmd_line", skip_serializing_if = "String::is_empty")]
-    pub CmdLine: String,
+    pub cmd_line: String,
     #[serde(rename = "num_connections", skip_serializing_if = "is_zero_i64")]
-    pub NumConnections: i64,
+    pub num_connections: i64,
     #[serde(rename = "create_time", skip_serializing_if = "is_zero_i64")]
-    pub CreateTime: i64,
+    pub create_time: i64,
     #[serde(rename = "cwd", skip_serializing_if = "String::is_empty")]
-    pub Cwd: String,
+    pub cwd: String,
     #[serde(rename = "exec_path", skip_serializing_if = "String::is_empty")]
-    pub ExecPath: String,
+    pub exec_path: String,
     #[serde(rename = "gids", skip_serializing_if = "Vec::is_empty")]
-    pub GIDs: Vec<i32>,
+    pub gi_ds: Vec<i32>,
     // omitempty has no effect on a struct: always written
     #[serde(rename = "iocounters")]
-    pub IOCounters: IOCountersStat,
+    pub io_counters: IOCountersStat,
     #[serde(rename = "is_running", skip_serializing_if = "is_false")]
-    pub IsRunning: bool,
+    pub is_running: bool,
     #[serde(rename = "mem_info")]
-    pub MemInfo: MemoryInfoStat,
+    pub mem_info: MemoryInfoStat,
     #[serde(rename = "mem_maps", skip_serializing_if = "Vec::is_empty")]
-    pub MemMaps: Vec<MemoryMapsStat>,
+    pub mem_maps: Vec<MemoryMapsStat>,
     #[serde(rename = "mem_percent", skip_serializing_if = "is_zero_f32")]
-    pub MemPercent: f32,
+    pub mem_percent: f32,
     #[serde(rename = "name", skip_serializing_if = "String::is_empty")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "nice", skip_serializing_if = "is_zero_i32")]
-    pub Nice: i32,
+    pub nice: i32,
     #[serde(rename = "num_ctx_switches")]
-    pub NumCtxSwitches: NumCtxSwitchesStat,
+    pub num_ctx_switches: NumCtxSwitchesStat,
     #[serde(rename = "num_fds", skip_serializing_if = "is_zero_i32")]
-    pub NumFDs: i32,
+    pub num_f_ds: i32,
     #[serde(rename = "num_threads", skip_serializing_if = "is_zero_i32")]
-    pub NumThreads: i32,
+    pub num_threads: i32,
     #[serde(rename = "page_faults")]
-    pub PageFaults: PageFaultsStat,
+    pub page_faults: PageFaultsStat,
     #[serde(rename = "ppid", skip_serializing_if = "is_zero_i32")]
-    pub PPID: i32,
+    pub ppid: i32,
     #[serde(rename = "status", skip_serializing_if = "String::is_empty")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "tgid", skip_serializing_if = "is_zero_i32")]
-    pub TGID: i32,
+    pub tgid: i32,
     #[serde(rename = "times")]
-    pub Times: ProcTimesStat,
+    pub times: ProcTimesStat,
     #[serde(rename = "uids", skip_serializing_if = "Vec::is_empty")]
-    pub UIDs: Vec<i32>,
+    pub ui_ds: Vec<i32>,
     #[serde(rename = "username", skip_serializing_if = "String::is_empty")]
-    pub Username: String,
+    pub username: String,
 }
 impl_node_info!(ProcInfo);
 
@@ -305,18 +305,18 @@ fn is_zero_f32(v: &f32) -> bool {
 pub struct NetSettings {
     // hardware capacity
     #[serde(rename = "rx_max_pending")]
-    pub RxMaxPending: u32,
+    pub rx_max_pending: u32,
     #[serde(rename = "tx_max_pending")]
-    pub TxMaxPending: u32,
+    pub tx_max_pending: u32,
     #[serde(rename = "max_combined")]
-    pub MaxCombined: u32,
+    pub max_combined: u32,
     // configured limits
     #[serde(rename = "rx_pending")]
-    pub RxPending: u32,
+    pub rx_pending: u32,
     #[serde(rename = "tx_pending")]
-    pub TxPending: u32,
+    pub tx_pending: u32,
     #[serde(rename = "combined_count")]
-    pub CombinedCount: u32,
+    pub combined_count: u32,
 }
 
 /// NetInfo contains information about a network inerface
@@ -324,45 +324,45 @@ pub struct NetSettings {
 #[serde(default)]
 pub struct NetInfo {
     #[serde(flatten)]
-    pub NodeCommon: NodeCommon,
+    pub node_common: NodeCommon,
     #[serde(rename = "interface", skip_serializing_if = "String::is_empty")]
-    pub Interface: String,
+    pub interface: String,
     #[serde(rename = "driver", skip_serializing_if = "String::is_empty")]
-    pub Driver: String,
+    pub driver: String,
     #[serde(rename = "firmware_version", skip_serializing_if = "String::is_empty")]
-    pub FirmwareVersion: String,
+    pub firmware_version: String,
     #[serde(rename = "settings", skip_serializing_if = "Option::is_none")]
-    pub Settings: Option<NetSettings>,
+    pub settings: Option<NetSettings>,
 }
 impl_node_info!(NetInfo);
 
 // --- local collectors (admin_types.Get*). TODO(port): fill from gopsutil equivalents; only the basics are populated.
 
 /// GetCPUs returns system's all CPU information (gopsutil cpu.Info on linux: /proc/cpuinfo, one entry per physical id).
-pub async fn GetCPUs<C: ?Sized>(_ctx: &C, addr: &str) -> CPUs {
+pub async fn get_cp_us<C: ?Sized>(_ctx: &C, addr: &str) -> CPUs {
     cpus(addr)
 }
 
 fn cpus(addr: &str) -> CPUs {
     let mut c = CPUs::default();
-    c.NodeCommon.Addr = addr.to_string();
+    c.node_common.addr = addr.to_string();
     let text = match std::fs::read_to_string(p("/proc/cpuinfo")) {
         Ok(t) => t,
         Err(e) => {
-            c.NodeCommon.Error = e.to_string();
+            c.node_common.error = e.to_string();
             return c;
         }
     };
-    c.CPUs = parseCpuInfo(&text);
-    match getCPUFreqStats() {
-        Ok(f) => c.CPUFreqStats = f,
-        Err(e) => c.NodeCommon.Error = e,
+    c.cp_us = parse_cpu_info(&text);
+    match get_cpu_freq_stats() {
+        Ok(f) => c.cpu_freq_stats = f,
+        Err(e) => c.node_common.error = e,
     }
     c
 }
 
 // parseCpuInfo reads /proc/cpuinfo: one entry per physical id, counting the cores of the processors that share it.
-fn parseCpuInfo(text: &str) -> Vec<CPU> {
+fn parse_cpu_info(text: &str) -> Vec<CPU> {
     let mut cpus: Vec<(String, CPU)> = Vec::new();
     for block in text.split("\n\n") {
         let mut kv: HashMap<String, String> = HashMap::new();
@@ -374,49 +374,49 @@ fn parseCpuInfo(text: &str) -> Vec<CPU> {
         if !kv.contains_key("processor") {
             continue;
         }
-        let physicalID = kv.get("physical id").cloned().unwrap_or_default();
-        if let Some((_, cpu)) = cpus.iter_mut().find(|(k, _)| *k == physicalID) {
-            cpu.Cores += 1;
+        let physical_id = kv.get("physical id").cloned().unwrap_or_default();
+        if let Some((_, cpu)) = cpus.iter_mut().find(|(k, _)| *k == physical_id) {
+            cpu.cores += 1;
             continue;
         }
-        cpus.push((physicalID.clone(), cpuOfBlock(&kv, physicalID)));
+        cpus.push((physical_id.clone(), cpu_of_block(&kv, physical_id)));
     }
     cpus.into_iter().map(|(_, v)| v).collect()
 }
 
 // cpuOfBlock is the first processor seen of a physical CPU.
-fn cpuOfBlock(kv: &HashMap<String, String>, physicalID: String) -> CPU {
+fn cpu_of_block(kv: &HashMap<String, String>, physical_id: String) -> CPU {
     let g = |k: &str| kv.get(k).cloned().unwrap_or_default();
     let cache = g("cache size").split_whitespace().next().and_then(|x| x.parse::<i32>().ok()).unwrap_or(0);
     CPU {
-        VendorID: g("vendor_id"),
-        Family: g("cpu family"),
-        Model: g("model"),
-        Stepping: g("stepping").parse().unwrap_or(0),
-        PhysicalID: physicalID,
-        ModelName: g("model name"),
-        Mhz: g("cpu MHz").parse().unwrap_or(0.0),
-        CacheSize: cache,
-        Flags: g("flags").split_whitespace().map(std::string::ToString::to_string).collect(),
-        Microcode: g("microcode"),
-        Cores: 1,
+        vendor_id: g("vendor_id"),
+        family: g("cpu family"),
+        model: g("model"),
+        stepping: g("stepping").parse().unwrap_or(0),
+        physical_id: physical_id,
+        model_name: g("model name"),
+        mhz: g("cpu MHz").parse().unwrap_or(0.0),
+        cache_size: cache,
+        flags: g("flags").split_whitespace().map(std::string::ToString::to_string).collect(),
+        microcode: g("microcode"),
+        cores: 1,
         ..Default::default()
     }
 }
 
 /// GetOSInfo returns linux only operating system's information (gopsutil host.Info).
-pub async fn GetOSInfo<C: ?Sized>(_ctx: &C, addr: &str) -> OSInfo {
+pub async fn get_os_info<C: ?Sized>(_ctx: &C, addr: &str) -> OSInfo {
     os_info(addr)
 }
 
 // readTrimmed is the trimmed text of a file, empty when it cannot be read.
-fn readTrimmed(f: &str) -> String {
+fn read_trimmed(f: &str) -> String {
     std::fs::read_to_string(p(f)).map(|x| x.trim().to_string()).unwrap_or_default()
 }
 
 fn os_info(addr: &str) -> OSInfo {
     let mut o = OSInfo::default();
-    o.NodeCommon.Addr = addr.to_string();
+    o.node_common.addr = addr.to_string();
     let osr: HashMap<String, String> = std::fs::read_to_string(p("/etc/os-release"))
         .unwrap_or_default()
         .lines()
@@ -425,34 +425,34 @@ fn os_info(addr: &str) -> OSInfo {
         .collect();
     let id = osr.get("ID").cloned().unwrap_or_default();
     let (vsys, vrole) = if std::path::Path::new(&p("/.dockerenv")).exists() { ("docker", "guest") } else { ("", "") };
-    let mut hostID = readTrimmed("/sys/class/dmi/id/product_uuid");
-    if hostID.is_empty() {
-        hostID = readTrimmed("/etc/machine-id");
+    let mut host_id = read_trimmed("/sys/class/dmi/id/product_uuid");
+    if host_id.is_empty() {
+        host_id = read_trimmed("/etc/machine-id");
     }
-    o.Info = HostInfoStat {
-        Hostname: readTrimmed("/proc/sys/kernel/hostname"),
-        Uptime: uptimeSeconds(),
-        BootTime: bootTime(),
-        Procs: processCount(),
-        OS: "linux".to_string(),
-        PlatformFamily: platformFamily(&id).to_string(),
-        Platform: id,
-        PlatformVersion: osr.get("VERSION_ID").cloned().unwrap_or_default(),
-        KernelVersion: readTrimmed("/proc/sys/kernel/osrelease"),
-        KernelArch: kernelArch(),
-        VirtualizationSystem: vsys.to_string(),
-        VirtualizationRole: vrole.to_string(),
-        HostID: hostID,
+    o.info = HostInfoStat {
+        hostname: read_trimmed("/proc/sys/kernel/hostname"),
+        uptime: uptime_seconds(),
+        boot_time: read_boot_time(),
+        procs: process_count(),
+        os: "linux".to_string(),
+        platform_family: platform_family(&id).to_string(),
+        platform: id,
+        platform_version: osr.get("VERSION_ID").cloned().unwrap_or_default(),
+        kernel_version: read_trimmed("/proc/sys/kernel/osrelease"),
+        kernel_arch: kernel_arch(),
+        virtualization_system: vsys.to_string(),
+        virtualization_role: vrole.to_string(),
+        host_id: host_id,
     };
     o
 }
 
-fn uptimeSeconds() -> u64 {
-    readTrimmed("/proc/uptime").split_whitespace().next().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as u64
+fn uptime_seconds() -> u64 {
+    read_trimmed("/proc/uptime").split_whitespace().next().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as u64
 }
 
 // platformFamily is the distribution family of an os-release ID.
-fn platformFamily(id: &str) -> &'static str {
+fn platform_family(id: &str) -> &'static str {
     match id {
         "debian" | "ubuntu" | "linuxmint" | "raspbian" | "kali" => "debian",
         "fedora" => "fedora",
@@ -465,18 +465,18 @@ fn platformFamily(id: &str) -> &'static str {
 }
 
 // bootTime is the btime of /proc/stat (seconds since the epoch).
-fn bootTime() -> u64 {
+fn read_boot_time() -> u64 {
     let stat = std::fs::read_to_string(p("/proc/stat")).unwrap_or_default();
     stat.lines().find(|l| l.starts_with("btime ")).and_then(|l| l[6..].trim().parse::<u64>().ok()).unwrap_or(0)
 }
 
 // processCount is the number of numeric entries of /proc.
-fn processCount() -> u64 {
+fn process_count() -> u64 {
     let numeric = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit());
     std::fs::read_dir(p("/proc")).map(|d| d.filter_map(std::result::Result::ok).filter(numeric).count() as u64).unwrap_or(0)
 }
 
-fn kernelArch() -> String {
+fn kernel_arch() -> String {
     let mut uts: libc::utsname = unsafe { std::mem::zeroed() };
     if unsafe { libc::uname(&mut uts) } == 0 {
         unsafe { std::ffi::CStr::from_ptr(uts.machine.as_ptr()) }.to_string_lossy().to_string()
@@ -486,44 +486,44 @@ fn kernelArch() -> String {
 }
 
 /// GetMemInfo returns system's RAM and swap information.
-pub async fn GetMemInfo<C: ?Sized>(_ctx: &C, addr: &str) -> MemInfo {
+pub async fn get_mem_info<C: ?Sized>(_ctx: &C, addr: &str) -> MemInfo {
     mem_info(addr)
 }
 
 fn mem_info(addr: &str) -> MemInfo {
     let mut m = MemInfo::default();
-    m.NodeCommon.Addr = addr.to_string();
+    m.node_common.addr = addr.to_string();
     // gopsutil mem.VirtualMemory / mem.SwapMemory on linux: /proc/meminfo (values in kB)
     let text = match std::fs::read_to_string(p("/proc/meminfo")) {
         Ok(t) => t,
         Err(e) => {
-            m.NodeCommon.Error = e.to_string();
+            m.node_common.error = e.to_string();
             return m;
         }
     };
-    let kv = parseMeminfo(&text);
+    let kv = parse_meminfo(&text);
     let g = |k: &str| kv.get(k).copied().unwrap_or(0);
     let total = g("MemTotal");
     let free = g("MemFree");
     let buffers = g("Buffers");
     let cached = g("Cached") + g("SReclaimable"); // gopsutil: Cached + SReclaimable
     let cached = cached.saturating_sub(g("ShmemFreeable"));
-    m.Total = total;
-    m.Free = free;
-    m.Buffers = buffers;
-    m.Cache = g("Cached");
-    m.Shared = g("Shmem");
-    m.Available = if kv.contains_key("MemAvailable") { g("MemAvailable") } else { free + buffers + cached };
-    m.Used = total.saturating_sub(free).saturating_sub(buffers).saturating_sub(cached);
-    m.SwapSpaceTotal = g("SwapTotal");
-    m.SwapSpaceFree = g("SwapFree");
+    m.total = total;
+    m.free = free;
+    m.buffers = buffers;
+    m.cache = g("Cached");
+    m.shared = g("Shmem");
+    m.available = if kv.contains_key("MemAvailable") { g("MemAvailable") } else { free + buffers + cached };
+    m.used = total.saturating_sub(free).saturating_sub(buffers).saturating_sub(cached);
+    m.swap_space_total = g("SwapTotal");
+    m.swap_space_free = g("SwapFree");
     // Limit stores the cgroup limit when configured and smaller than Total, otherwise Total
-    m.Limit = cgroupMemoryLimit(total);
+    m.limit = cgroup_memory_limit(total);
     m
 }
 
 // parseMeminfo reads the "Key: value kB" lines of /proc/meminfo into bytes.
-fn parseMeminfo(text: &str) -> HashMap<&str, u64> {
+fn parse_meminfo(text: &str) -> HashMap<&str, u64> {
     let mut kv: HashMap<&str, u64> = HashMap::new();
     for line in text.lines() {
         if let Some((k, rest)) = line.split_once(':') {
@@ -538,7 +538,7 @@ fn parseMeminfo(text: &str) -> HashMap<&str, u64> {
 
 // cgroupMemoryLimit is the limit of the first cgroup memory file that exists when it is smaller than `total`,
 // otherwise `total`.
-fn cgroupMemoryLimit(total: u64) -> u64 {
+fn cgroup_memory_limit(total: u64) -> u64 {
     for f in ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"] {
         let Ok(t) = std::fs::read_to_string(p(f)) else { continue };
         return t.trim().parse::<u64>().ok().filter(|lim| *lim < total).unwrap_or(total);

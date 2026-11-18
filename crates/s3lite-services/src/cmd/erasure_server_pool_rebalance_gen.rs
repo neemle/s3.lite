@@ -4,77 +4,77 @@
 use super::*;
 use crate::prelude::*;
 
-impl rebalSaveOpts {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+impl RebalSaveOpts {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendUint8(o, (*(&self.0)) as u8);
+        o = msgp::append_uint8(o, (*(&self.0)) as u8);
         Ok(o)
     }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let mut bts = bts;
-        let (v, r) = msgp::Wrap(msgp::ReadUint8Bytes(bts), &["rebalSaveOpts"])?;
+        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bts), &["rebalSaveOpts"])?;
         self.0 = v as _;
         bts = r;
         Ok(bts)
     }
 }
 
-impl rebalStatus {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+impl RebalStatus {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendUint8(o, (*(&self.0)) as u8);
+        o = msgp::append_uint8(o, (*(&self.0)) as u8);
         Ok(o)
     }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let mut bts = bts;
-        let (v, r) = msgp::Wrap(msgp::ReadUint8Bytes(bts), &["rebalStatus"])?;
+        let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bts), &["rebalStatus"])?;
         self.0 = v as _;
         bts = r;
         Ok(bts)
     }
 }
 
-impl rebalanceInfo {
+impl RebalanceInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 3);
-        o = msgp::AppendString(o, "startTs");
-        o = msgp::AppendGoTime(o, (*(&z.StartTime)).clone());
-        o = msgp::AppendString(o, "stopTs");
-        o = msgp::AppendGoTime(o, (*(&z.EndTime)).clone());
-        o = msgp::AppendString(o, "status");
-        o = msgp::Wrap(z.Status.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 3);
+        o = msgp::append_string(o, "startTs");
+        o = msgp::append_go_time(o, (*(&z.start_time)).clone());
+        o = msgp::append_string(o, "stopTs");
+        o = msgp::append_go_time(o, (*(&z.end_time)).clone());
+        o = msgp::append_string(o, "status");
+        o = msgp::wrap(z.status.marshal_msg(o), &[])?;
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "startTs" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["StartTime"])?;
-                    z.StartTime = v;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["StartTime"])?;
+                    z.start_time = v;
                     bts = r;
                 }
                 "stopTs" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["EndTime"])?;
-                    z.EndTime = v;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["EndTime"])?;
+                    z.end_time = v;
                     bts = r;
                 }
                 "status" => {
-                    bts = msgp::Wrap(z.Status.UnmarshalMsg(bts), &["Status"])?;
+                    bts = msgp::wrap(z.status.unmarshal_msg(bts), &["Status"])?;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -82,25 +82,25 @@ impl rebalanceInfo {
     }
 }
 
-impl rebalanceMeta {
+impl RebalanceMeta {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 4);
-        o = msgp::AppendString(o, "stopTs");
-        o = msgp::AppendGoTime(o, (*(&z.StoppedAt)).clone());
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.ID);
-        o = msgp::AppendString(o, "pf");
-        o = msgp::AppendFloat64(o, *(&z.PercentFreeGoal) as f64);
-        o = msgp::AppendString(o, "rss");
-        o = msgp::AppendArrayHeader(o, z.PoolStats.len() as u32);
-        for zv1 in z.PoolStats.iter() {
+        o = msgp::append_map_header(o, 4);
+        o = msgp::append_string(o, "stopTs");
+        o = msgp::append_go_time(o, (*(&z.stopped_at)).clone());
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.id);
+        o = msgp::append_string(o, "pf");
+        o = msgp::append_float64(o, *(&z.percent_free_goal) as f64);
+        o = msgp::append_string(o, "rss");
+        o = msgp::append_array_header(o, z.pool_stats.len() as u32);
+        for zv1 in z.pool_stats.iter() {
             match zv1.as_ref() {
-                None => { o = msgp::AppendNil(o); }
+                None => { o = msgp::append_nil(o); }
                 Some(zv2) => {
-                o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
+                o = msgp::wrap(zv2.marshal_msg(o), &[])?;
                 }
             }
         }
@@ -108,52 +108,52 @@ impl rebalanceMeta {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "stopTs" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["StoppedAt"])?;
-                    z.StoppedAt = v;
+                    let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["StoppedAt"])?;
+                    z.stopped_at = v;
                     bts = r;
                 }
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["ID"])?;
-                    z.ID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["ID"])?;
+                    z.id = v.into();
                     bts = r;
                 }
                 "pf" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadFloat64Bytes(bts), &["PercentFreeGoal"])?;
-                    z.PercentFreeGoal = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_float64_bytes(bts), &["PercentFreeGoal"])?;
+                    z.percent_free_goal = v as _;
                     bts = r;
                 }
                 "rss" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["PoolStats"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["PoolStats"])?;
                         bts = r;
-                        let mut zv4 = std::mem::take(&mut z.PoolStats);
+                        let mut zv4 = std::mem::take(&mut z.pool_stats);
                         zv4.clear();
                         for zv5 in 0..n {
                             let mut zv3 = msgp::vec_default(&zv4);
-                            if msgp::IsNil(bts) {
-                                bts = msgp::ReadNilBytes(bts)?;
+                            if msgp::is_nil(bts) {
+                                bts = msgp::read_nil_bytes(bts)?;
                                 zv3 = None;
                             } else {
                                 let mut zv6 = msgp::opt_default(&zv3);
-                                bts = msgp::Wrap(zv6.UnmarshalMsg(bts), &["PoolStats", &zv5.to_string()])?;
+                                bts = msgp::wrap(zv6.unmarshal_msg(bts), &["PoolStats", &zv5.to_string()])?;
                                 zv3 = Some(zv6);
                             }
                             zv4.push(zv3);
                         }
-                        z.PoolStats = zv4;
+                        z.pool_stats = zv4;
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -161,30 +161,30 @@ impl rebalanceMeta {
     }
 }
 
-impl rebalanceMetric {
+impl RebalanceMetric {
 
 }
 
-impl rebalanceMetrics {
+impl RebalanceMetrics {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let _z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 0);
+        o = msgp::append_map_header(o, 0);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let _z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -192,129 +192,129 @@ impl rebalanceMetrics {
     }
 }
 
-impl rebalanceStats {
+impl RebalanceStats {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 11);
-        o = msgp::AppendString(o, "ifs");
-        o = msgp::AppendUint64(o, (*(&z.InitFreeSpace)) as u64);
-        o = msgp::AppendString(o, "ic");
-        o = msgp::AppendUint64(o, (*(&z.InitCapacity)) as u64);
-        o = msgp::AppendString(o, "bus");
-        o = msgp::AppendArrayHeader(o, z.Buckets.len() as u32);
-        for zv1 in z.Buckets.iter() {
-            o = msgp::AppendString(o, zv1);
+        o = msgp::append_map_header(o, 11);
+        o = msgp::append_string(o, "ifs");
+        o = msgp::append_uint64(o, (*(&z.init_free_space)) as u64);
+        o = msgp::append_string(o, "ic");
+        o = msgp::append_uint64(o, (*(&z.init_capacity)) as u64);
+        o = msgp::append_string(o, "bus");
+        o = msgp::append_array_header(o, z.buckets.len() as u32);
+        for zv1 in z.buckets.iter() {
+            o = msgp::append_string(o, zv1);
         }
-        o = msgp::AppendString(o, "rbs");
-        o = msgp::AppendArrayHeader(o, z.RebalancedBuckets.len() as u32);
-        for zv2 in z.RebalancedBuckets.iter() {
-            o = msgp::AppendString(o, zv2);
+        o = msgp::append_string(o, "rbs");
+        o = msgp::append_array_header(o, z.rebalanced_buckets.len() as u32);
+        for zv2 in z.rebalanced_buckets.iter() {
+            o = msgp::append_string(o, zv2);
         }
-        o = msgp::AppendString(o, "bu");
-        o = msgp::AppendString(o, &z.Bucket);
-        o = msgp::AppendString(o, "ob");
-        o = msgp::AppendString(o, &z.Object);
-        o = msgp::AppendString(o, "no");
-        o = msgp::AppendUint64(o, (*(&z.NumObjects)) as u64);
-        o = msgp::AppendString(o, "nv");
-        o = msgp::AppendUint64(o, (*(&z.NumVersions)) as u64);
-        o = msgp::AppendString(o, "bs");
-        o = msgp::AppendUint64(o, (*(&z.Bytes)) as u64);
-        o = msgp::AppendString(o, "par");
-        o = msgp::AppendBool(o, *(&z.Participating));
-        o = msgp::AppendString(o, "inf");
-        o = msgp::Wrap(z.Info.MarshalMsg(o), &[])?;
+        o = msgp::append_string(o, "bu");
+        o = msgp::append_string(o, &z.bucket);
+        o = msgp::append_string(o, "ob");
+        o = msgp::append_string(o, &z.object);
+        o = msgp::append_string(o, "no");
+        o = msgp::append_uint64(o, (*(&z.num_objects)) as u64);
+        o = msgp::append_string(o, "nv");
+        o = msgp::append_uint64(o, (*(&z.num_versions)) as u64);
+        o = msgp::append_string(o, "bs");
+        o = msgp::append_uint64(o, (*(&z.bytes)) as u64);
+        o = msgp::append_string(o, "par");
+        o = msgp::append_bool(o, *(&z.participating));
+        o = msgp::append_string(o, "inf");
+        o = msgp::wrap(z.info.marshal_msg(o), &[])?;
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "ifs" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["InitFreeSpace"])?;
-                    z.InitFreeSpace = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["InitFreeSpace"])?;
+                    z.init_free_space = v as _;
                     bts = r;
                 }
                 "ic" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["InitCapacity"])?;
-                    z.InitCapacity = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["InitCapacity"])?;
+                    z.init_capacity = v as _;
                     bts = r;
                 }
                 "bus" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Buckets"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Buckets"])?;
                         bts = r;
-                        let mut zv4 = std::mem::take(&mut z.Buckets);
+                        let mut zv4 = std::mem::take(&mut z.buckets);
                         zv4.clear();
                         for zv5 in 0..n {
                             let mut zv3 = msgp::vec_default(&zv4);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Buckets", &zv5.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Buckets", &zv5.to_string()])?;
                             zv3 = v.into();
                             bts = r;
                             zv4.push(zv3);
                         }
-                        z.Buckets = zv4;
+                        z.buckets = zv4;
                     }
                 }
                 "rbs" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["RebalancedBuckets"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["RebalancedBuckets"])?;
                         bts = r;
-                        let mut zv7 = std::mem::take(&mut z.RebalancedBuckets);
+                        let mut zv7 = std::mem::take(&mut z.rebalanced_buckets);
                         zv7.clear();
                         for zv8 in 0..n {
                             let mut zv6 = msgp::vec_default(&zv7);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["RebalancedBuckets", &zv8.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["RebalancedBuckets", &zv8.to_string()])?;
                             zv6 = v.into();
                             bts = r;
                             zv7.push(zv6);
                         }
-                        z.RebalancedBuckets = zv7;
+                        z.rebalanced_buckets = zv7;
                     }
                 }
                 "bu" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Bucket"])?;
-                    z.Bucket = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Bucket"])?;
+                    z.bucket = v.into();
                     bts = r;
                 }
                 "ob" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Object"])?;
-                    z.Object = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Object"])?;
+                    z.object = v.into();
                     bts = r;
                 }
                 "no" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["NumObjects"])?;
-                    z.NumObjects = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["NumObjects"])?;
+                    z.num_objects = v as _;
                     bts = r;
                 }
                 "nv" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["NumVersions"])?;
-                    z.NumVersions = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["NumVersions"])?;
+                    z.num_versions = v as _;
                     bts = r;
                 }
                 "bs" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Bytes"])?;
-                    z.Bytes = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["Bytes"])?;
+                    z.bytes = v as _;
                     bts = r;
                 }
                 "par" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Participating"])?;
-                    z.Participating = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Participating"])?;
+                    z.participating = v;
                     bts = r;
                 }
                 "inf" => {
-                    bts = msgp::Wrap(z.Info.UnmarshalMsg(bts), &["Info"])?;
+                    bts = msgp::wrap(z.info.unmarshal_msg(bts), &["Info"])?;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -328,31 +328,31 @@ impl rebalanceStats {
 
 // PORTED(msgp): rstats is a Go slice type ([]*rebalanceStats); the Rust alias of Vec<Option<rebalanceStats>>
 // cannot carry methods, so the codec is a pair of free functions. A nil element is a msgpack nil.
-pub fn rstats_MarshalMsg(z: &rstats, b: Vec<u8>) -> Result<Vec<u8>> {
+pub fn rstats_marshal_msg(z: &Rstats, b: Vec<u8>) -> Result<Vec<u8>> {
     let mut o = b;
-    o = msgp::AppendArrayHeader(o, z.len() as u32);
+    o = msgp::append_array_header(o, z.len() as u32);
     for (i, v) in z.iter().enumerate() {
         match v {
-            None => o = msgp::AppendNil(o),
-            Some(s) => o = msgp::Wrap(s.MarshalMsg(o), &[&i.to_string()])?,
+            None => o = msgp::append_nil(o),
+            Some(s) => o = msgp::wrap(s.marshal_msg(o), &[&i.to_string()])?,
         }
     }
     Ok(o)
 }
 
-pub fn rstats_UnmarshalMsg<'a>(z: &mut rstats, bts: &'a [u8]) -> Result<&'a [u8]> {
-    let (n, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
+pub fn rstats_unmarshal_msg<'a>(z: &mut Rstats, bts: &'a [u8]) -> Result<&'a [u8]> {
+    let (n, mut bts) = msgp::wrap(msgp::read_array_header_bytes(bts), &[])?;
     if n as usize > bts.len() {
-        return Err(msgp::ErrShortBytes());
+        return Err(msgp::err_short_bytes());
     }
     z.clear();
     for i in 0..n {
-        if msgp::IsNil(bts) {
-            bts = msgp::ReadNilBytes(bts)?;
+        if msgp::is_nil(bts) {
+            bts = msgp::read_nil_bytes(bts)?;
             z.push(None);
         } else {
-            let mut s = rebalanceStats::default();
-            bts = msgp::Wrap(s.UnmarshalMsg(bts), &[&i.to_string()])?;
+            let mut s = RebalanceStats::default();
+            bts = msgp::wrap(s.unmarshal_msg(bts), &[&i.to_string()])?;
             z.push(Some(s));
         }
     }

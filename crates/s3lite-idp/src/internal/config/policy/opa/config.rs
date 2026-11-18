@@ -10,24 +10,24 @@ use crate::pkg::policy;
 
 // Env IAM OPA URL
 pub const URL: &str = "url";
-pub const AuthToken: &str = "auth_token";
+pub const AUTH_TOKEN: &str = "auth_token";
 
-pub(crate) const EnvPolicyOpaURL: &str = "S3LITE_POLICY_OPA_URL";
-pub(crate) const EnvPolicyOpaAuthToken: &str = "S3LITE_POLICY_OPA_AUTH_TOKEN";
+pub(crate) const ENV_POLICY_OPA_URL: &str = "S3LITE_POLICY_OPA_URL";
+pub(crate) const ENV_POLICY_OPA_AUTH_TOKEN: &str = "S3LITE_POLICY_OPA_AUTH_TOKEN";
 
 // DefaultKVS - default config for OPA config
-pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
+pub static DEFAULT_KVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
-            Key: URL.to_string(),
-            Value: String::new(),
-            HiddenIfEmpty: true,
+            key: URL.to_string(),
+            value: String::new(),
+            hidden_if_empty: true,
             ..Default::default()
         },
         config::KV {
-            Key: AuthToken.to_string(),
-            Value: String::new(),
-            HiddenIfEmpty: true,
+            key: AUTH_TOKEN.to_string(),
+            value: String::new(),
+            hidden_if_empty: true,
             ..Default::default()
         },
     ])
@@ -38,30 +38,30 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Args {
     #[serde(rename = "url")]
-    pub URL: Option<xnet::URL>,
+    pub url: Option<xnet::URL>,
     #[serde(rename = "authToken")]
-    pub AuthToken: String,
+    pub auth_token: String,
     #[serde(skip)]
-    pub Transport: Option<reqwest::Client>,
+    pub transport: Option<reqwest::Client>,
     #[serde(skip)]
-    pub CloseRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
+    pub close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
 }
 
 impl Args {
     // Validate - validate opa configuration params.
-    pub async fn Validate(&self) -> Result<()> {
-        let client = self.Transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
+    pub async fn ensure_valid(&self) -> Result<()> {
+        let client = self.transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
         let mut req = client
-            .post(self.URL.as_ref().ok_or_else(|| anyhow!("nil url"))?.String())
+            .post(self.url.as_ref().ok_or_else(|| anyhow!("nil url"))?.string())
             .body(Vec::<u8>::new());
 
         req = req.header("Content-Type", "application/json");
-        if self.AuthToken != "" {
-            req = req.header("Authorization", self.AuthToken.clone());
+        if self.auth_token != "" {
+            req = req.header("Authorization", self.auth_token.clone());
         }
 
         let resp = req.send().await?;
-        if let Some(f) = &self.CloseRespFn {
+        if let Some(f) = &self.close_resp_fn {
             f(resp);
         }
 
@@ -69,13 +69,13 @@ impl Args {
     }
 
     // UnmarshalJSON - decodes JSON data.
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         // subtype to avoid recursive call to UnmarshalJSON()
-        type subArgs = Args;
-        let so: subArgs = serde_json::from_slice(data)?;
+        type SubArgs = Args;
+        let so: SubArgs = serde_json::from_slice(data)?;
 
         let oa = so;
-        if oa.URL.as_ref().is_none_or(|u| u.String() == "") {
+        if oa.url.as_ref().is_none_or(|u| u.string() == "") {
             *self = oa;
             return Ok(());
         }
@@ -92,46 +92,46 @@ pub struct Opa {
 }
 
 // Enabled returns if opa is enabled.
-pub fn Enabled(kvs: &config::KVS) -> bool {
-    kvs.Get(URL) != ""
+pub fn enabled(kvs: &config::KVS) -> bool {
+    kvs.get_value(URL) != ""
 }
 
 // LookupConfig lookup Opa from config, override with any ENVs.
-pub async fn LookupConfig(kv: &config::KVS, transport: Option<reqwest::Client>, closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>) -> Result<Args> {
+pub async fn lookup_config(kv: &config::KVS, transport: Option<reqwest::Client>, close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>) -> Result<Args> {
     let mut args = Args::default();
 
-    config::CheckValidKeys(config::PolicyOPASubSys, kv, &DefaultKVS, &[])?;
+    config::check_valid_keys(config::POLICY_OPA_SUB_SYS, kv, &DEFAULT_KVS, &[])?;
 
-    let mut opaURL = env::Get(EnvIamOpaURL, "");
-    if opaURL == "" {
-        opaURL = env::Get(EnvPolicyOpaURL, &kv.Get(URL));
-        if opaURL == "" {
+    let mut opa_url = env::get_value(ENV_IAM_OPA_URL, "");
+    if opa_url == "" {
+        opa_url = env::get_value(ENV_POLICY_OPA_URL, &kv.get_value(URL));
+        if opa_url == "" {
             return Ok(args);
         }
     }
-    let mut authToken = env::Get(EnvIamOpaAuthToken, "");
-    if authToken == "" {
-        authToken = env::Get(EnvPolicyOpaAuthToken, &kv.Get(AuthToken));
+    let mut auth_token = env::get_value(ENV_IAM_OPA_AUTH_TOKEN, "");
+    if auth_token == "" {
+        auth_token = env::get_value(ENV_POLICY_OPA_AUTH_TOKEN, &kv.get_value(AUTH_TOKEN));
     }
 
-    let u = xnet::ParseHTTPURL(&opaURL)?;
+    let u = xnet::parse_httpurl(&opa_url)?;
     args = Args {
-        URL: Some(u),
-        AuthToken: authToken,
-        Transport: transport,
-        CloseRespFn: closeRespFn,
+        url: Some(u),
+        auth_token: auth_token,
+        transport: transport,
+        close_resp_fn: close_resp_fn,
     };
-    args.Validate().await?;
+    args.ensure_valid().await?;
     Ok(args)
 }
 
 // New - initializes opa policy engine connector.
-pub fn New(args: Args) -> Option<Opa> {
+pub fn new(args: Args) -> Option<Opa> {
     // No opa args.
-    if args.URL.as_ref().is_none_or(|u| u.Scheme == "" && args.AuthToken == "") {
+    if args.url.as_ref().is_none_or(|u| u.scheme == "" && args.auth_token == "") {
         return None;
     }
-    let client = args.Transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
+    let client = args.transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
     Some(Opa {
         args: args,
         client: client,
@@ -141,60 +141,63 @@ pub fn New(args: Args) -> Option<Opa> {
 impl Opa {
     // IsAllowed - checks given policy args is allowed to continue the REST API.
     // (Go: method on *Opa, nil receiver => false; here callers use Option<Opa>.)
-    pub async fn IsAllowed(&self, args: policy::Args) -> Result<bool> {
+    pub async fn is_allowed(&self, args: policy::Args) -> Result<bool> {
         // OPA input
         let mut body: HashMap<String, serde_json::Value> = HashMap::new();
         body.insert("input".to_string(), serde_json::to_value(&args)?);
 
-        let inputBytes = serde_json::to_vec(&body)?;
+        let input_bytes = serde_json::to_vec(&body)?;
 
         let mut req = self
             .client
-            .post(self.args.URL.as_ref().unwrap().String())
-            .body(inputBytes);
+            .post(self.args.url.as_ref().unwrap().string())
+            .body(input_bytes);
 
         req = req.header("Content-Type", "application/json");
-        if self.args.AuthToken != "" {
-            req = req.header("Authorization", self.args.AuthToken.clone());
+        if self.args.auth_token != "" {
+            req = req.header("Authorization", self.args.auth_token.clone());
         }
 
         let resp = req.send().await?;
         // TODO(port): defer o.args.CloseRespFn(resp.Body) -- body is consumed below.
 
         // Read the body to be saved later.
-        let opaRespBytes = resp.bytes().await?;
-        decodeDecision(&opaRespBytes)
+        let opa_resp_bytes = resp.bytes().await?;
+        decode_decision(&opa_resp_bytes)
     }
 }
 
 // Handle large OPA responses when OPA URL is of
 // form http://localhost:8181/v1/data/httpapi/authz
 #[derive(Deserialize)]
-struct opaResultAllow_Result {
+#[serde(rename = "opaResultAllow_Result")]
+struct OpaResultAllowResult {
     #[serde(rename = "allow")]
-    Allow: bool,
+    allow: bool,
 }
 #[derive(Deserialize)]
-struct opaResultAllow {
+#[serde(rename = "opaResultAllow")]
+struct OpaResultAllow {
     #[serde(rename = "result")]
-    Result: opaResultAllow_Result,
+    result: OpaResultAllowResult,
 }
 
 // Handle simpler OPA responses when OPA URL is of
 // form http://localhost:8181/v1/data/httpapi/authz/allow
 #[derive(Deserialize)]
-struct opaResult {
+#[serde(rename = "opaResult")]
+struct OpaResult {
     #[serde(rename = "result")]
-    Result: bool,
+    result: bool,
 }
 
 // decodeDecision - the decision of an OPA response, in either of the two forms.
-fn decodeDecision(opaRespBytes: &[u8]) -> Result<bool> {
-    match serde_json::from_slice::<opaResult>(opaRespBytes) {
+fn decode_decision(opa_resp_bytes: &[u8]) -> Result<bool> {
+    match serde_json::from_slice::<OpaResult>(opa_resp_bytes) {
         Err(_) => {
-            let resultAllow: opaResultAllow = serde_json::from_slice(opaRespBytes)?;
-            Ok(resultAllow.Result.Allow)
+            let result_allow: OpaResultAllow = serde_json::from_slice(opa_resp_bytes)?;
+            Ok(result_allow.result.allow)
         }
-        Ok(result) => Ok(result.Result),
+        Ok(result) => Ok(result.result),
     }
 }

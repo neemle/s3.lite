@@ -8,132 +8,132 @@ use super::*;
 use crate::admin_types::gomap::GoMap;
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srPolicyMapping {
-    pub SRPolicyMapping: admin_types::SRPolicyMapping,
-    pub DeploymentID: String,
+pub(crate) struct SrPolicyMapping {
+    pub sr_policy_mapping: admin_types::SRPolicyMapping,
+    pub deployment_id: String,
 }
-impl std::ops::Deref for srPolicyMapping {
+impl std::ops::Deref for SrPolicyMapping {
     type Target = admin_types::SRPolicyMapping;
     fn deref(&self) -> &Self::Target {
-        &self.SRPolicyMapping
+        &self.sr_policy_mapping
     }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srUserInfo {
-    pub UserInfo: admin_types::UserInfo,
-    pub DeploymentID: String,
+pub(crate) struct SrUserInfo {
+    pub user_info: admin_types::UserInfo,
+    pub deployment_id: String,
 }
-impl std::ops::Deref for srUserInfo {
+impl std::ops::Deref for SrUserInfo {
     type Target = admin_types::UserInfo;
     fn deref(&self) -> &Self::Target {
-        &self.UserInfo
+        &self.user_info
     }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srGroupDesc {
-    pub GroupDesc: admin_types::GroupDesc,
-    pub DeploymentID: String,
+pub(crate) struct SrGroupDesc {
+    pub group_desc: admin_types::GroupDesc,
+    pub deployment_id: String,
 }
-impl std::ops::Deref for srGroupDesc {
+impl std::ops::Deref for SrGroupDesc {
     type Target = admin_types::GroupDesc;
     fn deref(&self) -> &Self::Target {
-        &self.GroupDesc
+        &self.group_desc
     }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct srILMExpiryRule {
-    pub ILMExpiryRule: admin_types::ILMExpiryRule,
-    pub DeploymentID: String,
+pub(crate) struct SrILMExpiryRule {
+    pub ilm_expiry_rule: admin_types::ILMExpiryRule,
+    pub deployment_id: String,
 }
-impl std::ops::Deref for srILMExpiryRule {
+impl std::ops::Deref for SrILMExpiryRule {
     type Target = admin_types::ILMExpiryRule;
     fn deref(&self) -> &Self::Target {
-        &self.ILMExpiryRule
+        &self.ilm_expiry_rule
     }
 }
 
 impl SiteReplicationSys {
     /// SiteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub async fn SiteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<admin_types::SRStatusInfo> {
-        let sinfo = self.siteReplicationStatus(repl, objAPI, opts.clone()).await?;
+    pub async fn site_replication_status(&self, repl: &ReplState, obj_api: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<admin_types::SRStatusInfo> {
+        let sinfo = self.compute_site_replication_status(repl, obj_api, opts.clone()).await?;
         let mut info = admin_types::SRStatusInfo {
-            Enabled: sinfo.Enabled,
-            MaxBuckets: sinfo.MaxBuckets,
-            MaxUsers: sinfo.MaxUsers,
-            MaxGroups: sinfo.MaxGroups,
-            MaxPolicies: sinfo.MaxPolicies,
-            MaxILMExpiryRules: sinfo.MaxILMExpiryRules,
+            enabled: sinfo.enabled,
+            max_buckets: sinfo.max_buckets,
+            max_users: sinfo.max_users,
+            max_groups: sinfo.max_groups,
+            max_policies: sinfo.max_policies,
+            max_ilm_expiry_rules: sinfo.max_ilm_expiry_rules,
             // siteReplicationStatus leaves both maps nil until site replication is enabled
-            Sites: if sinfo.Enabled { sinfo.Sites.clone().into() } else { GoMap::nil() },
-            StatsSummary: if sinfo.Enabled { sinfo.StatsSummary.clone().into() } else { GoMap::nil() },
-            Metrics: sinfo.Metrics.clone(),
+            sites: if sinfo.enabled { sinfo.sites.clone().into() } else { GoMap::nil() },
+            stats_summary: if sinfo.enabled { sinfo.stats_summary.clone().into() } else { GoMap::nil() },
+            metrics: sinfo.metrics.clone(),
             ..Default::default()
         };
-        info.BucketStats = GoMap::make();
-        info.PolicyStats = GoMap::make();
-        info.UserStats = GoMap::make();
-        info.GroupStats = GoMap::make();
-        info.ILMExpiryStats = GoMap::make();
-        let numSites = info.Sites.len();
-        for (b, stat) in sinfo.BucketStats.iter() {
-            for (dID, st) in stat.iter() {
-                if st.TagMismatch
-                    || st.VersioningConfigMismatch
-                    || st.OLockConfigMismatch
-                    || st.SSEConfigMismatch
-                    || st.CorsCfgMismatch
-                    || st.PolicyMismatch
-                    || st.ReplicationCfgMismatch
-                    || st.QuotaCfgMismatch
-                    || opts.Entity == admin_types::SRBucketEntity
+        info.bucket_stats = GoMap::make();
+        info.policy_stats = GoMap::make();
+        info.user_stats = GoMap::make();
+        info.group_stats = GoMap::make();
+        info.ilm_expiry_stats = GoMap::make();
+        let num_sites = info.sites.len();
+        for (b, stat) in sinfo.bucket_stats.iter() {
+            for (d_id, st) in stat.iter() {
+                if st.tag_mismatch
+                    || st.versioning_config_mismatch
+                    || st.o_lock_config_mismatch
+                    || st.sse_config_mismatch
+                    || st.cors_cfg_mismatch
+                    || st.policy_mismatch
+                    || st.replication_cfg_mismatch
+                    || st.quota_cfg_mismatch
+                    || opts.entity == admin_types::SR_BUCKET_ENTITY
                 {
-                    if !info.BucketStats.contains_key(b) {
-                        info.BucketStats.insert(b.clone(), HashMap::with_capacity(numSites));
+                    if !info.bucket_stats.contains_key(b) {
+                        info.bucket_stats.insert(b.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.BucketStats.get_mut(b).unwrap().insert(dID.clone(), st.SRBucketStatsSummary.clone());
+                    info.bucket_stats.get_mut(b).unwrap().insert(d_id.clone(), st.sr_bucket_stats_summary.clone());
                 }
             }
         }
-        for (u, stat) in sinfo.UserStats.iter() {
-            for (dID, st) in stat.iter() {
-                if st.PolicyMismatch || st.UserInfoMismatch || opts.Entity == admin_types::SRUserEntity {
-                    if !info.UserStats.contains_key(u) {
-                        info.UserStats.insert(u.clone(), HashMap::with_capacity(numSites));
+        for (u, stat) in sinfo.user_stats.iter() {
+            for (d_id, st) in stat.iter() {
+                if st.policy_mismatch || st.user_info_mismatch || opts.entity == admin_types::SR_USER_ENTITY {
+                    if !info.user_stats.contains_key(u) {
+                        info.user_stats.insert(u.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.UserStats.get_mut(u).unwrap().insert(dID.clone(), st.SRUserStatsSummary.clone());
+                    info.user_stats.get_mut(u).unwrap().insert(d_id.clone(), st.sr_user_stats_summary.clone());
                 }
             }
         }
-        for (g, stat) in sinfo.GroupStats.iter() {
-            for (dID, st) in stat.iter() {
-                if st.PolicyMismatch || st.GroupDescMismatch || opts.Entity == admin_types::SRGroupEntity {
-                    if !info.GroupStats.contains_key(g) {
-                        info.GroupStats.insert(g.clone(), HashMap::with_capacity(numSites));
+        for (g, stat) in sinfo.group_stats.iter() {
+            for (d_id, st) in stat.iter() {
+                if st.policy_mismatch || st.group_desc_mismatch || opts.entity == admin_types::SR_GROUP_ENTITY {
+                    if !info.group_stats.contains_key(g) {
+                        info.group_stats.insert(g.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.GroupStats.get_mut(g).unwrap().insert(dID.clone(), st.SRGroupStatsSummary.clone());
+                    info.group_stats.get_mut(g).unwrap().insert(d_id.clone(), st.sr_group_stats_summary.clone());
                 }
             }
         }
-        for (p, stat) in sinfo.PolicyStats.iter() {
-            for (dID, st) in stat.iter() {
-                if st.PolicyMismatch || opts.Entity == admin_types::SRPolicyEntity {
-                    if !info.PolicyStats.contains_key(p) {
-                        info.PolicyStats.insert(p.clone(), HashMap::with_capacity(numSites));
+        for (p, stat) in sinfo.policy_stats.iter() {
+            for (d_id, st) in stat.iter() {
+                if st.policy_mismatch || opts.entity == admin_types::SR_POLICY_ENTITY {
+                    if !info.policy_stats.contains_key(p) {
+                        info.policy_stats.insert(p.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.PolicyStats.get_mut(p).unwrap().insert(dID.clone(), st.SRPolicyStatsSummary.clone());
+                    info.policy_stats.get_mut(p).unwrap().insert(d_id.clone(), st.sr_policy_stats_summary.clone());
                 }
             }
         }
-        for (p, stat) in sinfo.ILMExpiryRulesStats.iter() {
-            for (dID, st) in stat.iter() {
-                if st.ILMExpiryRuleMismatch || opts.Entity == admin_types::SRILMExpiryRuleEntity {
-                    if !info.ILMExpiryStats.contains_key(p) {
-                        info.ILMExpiryStats.insert(p.clone(), HashMap::with_capacity(numSites));
+        for (p, stat) in sinfo.ilm_expiry_rules_stats.iter() {
+            for (d_id, st) in stat.iter() {
+                if st.ilm_expiry_rule_mismatch || opts.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
+                    if !info.ilm_expiry_stats.contains_key(p) {
+                        info.ilm_expiry_stats.insert(p.clone(), HashMap::with_capacity(num_sites));
                     }
-                    info.ILMExpiryStats.get_mut(p).unwrap().insert(dID.clone(), st.SRILMExpiryStatsSummary.clone());
+                    info.ilm_expiry_stats.get_mut(p).unwrap().insert(d_id.clone(), st.srilm_expiry_stats_summary.clone());
                 }
             }
         }
@@ -142,4 +142,4 @@ impl SiteReplicationSys {
     }
 }
 
-pub(crate) const replicationStatus: &str = "ReplicationStatus";
+pub(crate) const REPLICATION_STATUS_FIELD: &str = "ReplicationStatus";

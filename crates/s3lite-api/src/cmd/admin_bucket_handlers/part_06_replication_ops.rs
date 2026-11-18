@@ -19,29 +19,29 @@ type Step<T> = std::result::Result<T, AdminErr>;
 struct ResetPlan {
     bucket: String,
     arn: String,
-    tgtArn: String,
-    resetID: String,
+    tgt_arn: String,
+    reset_id: String,
     before: Timestamp,
 }
 
 /// The error of a bucket without an object lock configuration.
-fn lockNotFound(bucket: &str) -> BucketObjectLockConfigNotFound {
-    BucketObjectLockConfigNotFound { Bucket: bucket.to_string(), ..Default::default() }
+fn lock_not_found(bucket: &str) -> BucketObjectLockConfigNotFound {
+    BucketObjectLockConfigNotFound { bucket: bucket.to_string(), ..Default::default() }
 }
 
 /// A 400 for an invalid argument of the call.
-fn badRequest(c: &AdminCall, bucket: &str, why: String) -> AdminErr {
-    let err = InvalidArgument { Bucket: bucket.to_string(), Err: Some(anyhow!(why).into()), ..Default::default() };
-    c.fail_api(errorCodes.ToAPIErrWithErr(ErrBadRequest, Some(&anyhow::Error::from(err))))
+fn bad_request(c: &AdminCall, bucket: &str, why: String) -> AdminErr {
+    let err = InvalidArgument { bucket: bucket.to_string(), err: Some(anyhow!(why).into()), ..Default::default() };
+    c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_BAD_REQUEST, Some(&anyhow::Error::from(err))))
 }
 
 /// The replication validation error of an error.
-fn validationErr(c: &AdminCall, err: &Error) -> AdminErr {
-    c.fail_api(errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(err)))
+fn validation_err(c: &AdminCall, err: &Error) -> AdminErr {
+    c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_VALIDATION_ERROR, Some(err)))
 }
 
 /// 200 with the JSON of the value, in the encoding of the original.
-fn jsonReply<T: serde::Serialize>(c: &AdminCall, v: &T) -> AdminResult {
+fn json_reply<T: serde::Serialize>(c: &AdminCall, v: &T) -> AdminResult {
     match gojson::to_vec(v) {
         Ok(body) => c.ok_bytes(body),
         Err(err) => Err(c.fail_err(&Error::from(err))),
@@ -50,81 +50,81 @@ fn jsonReply<T: serde::Serialize>(c: &AdminCall, v: &T) -> AdminResult {
 
 /// The date before which the objects are sent again: `older-than` (a duration; as in the original its nanoseconds are
 /// divided by 24 to give the days).
-fn resetBeforeDate(c: &AdminCall, bucket: &str) -> Step<Timestamp> {
-    let durationStr = c.form("older-than");
-    if durationStr.is_empty() {
-        return Ok(UTCNow());
+fn reset_before_date(c: &AdminCall, bucket: &str) -> Step<Timestamp> {
+    let duration_str = c.form("older-than");
+    if duration_str.is_empty() {
+        return Ok(utc_now());
     }
-    let d = s3lite_time::parse_signed_duration(&durationStr).map_err(|err| {
+    let d = s3lite_time::parse_signed_duration(&duration_str).map_err(|err| {
         let err = InvalidArgument {
-            Bucket: bucket.to_string(),
-            Err: Some(anyhow!("invalid query parameter older-than {} for {} : {}", durationStr, bucket, err).into()),
+            bucket: bucket.to_string(),
+            err: Some(anyhow!("invalid query parameter older-than {} for {} : {}", duration_str, bucket, err).into()),
             ..Default::default()
         };
-        c.fail_api(toAPIError(&c.ctx, anyhow::Error::from(err)))
+        c.fail_api(to_api_error(&c.ctx, anyhow::Error::from(err)))
     })?;
-    Ok(UTCNow().add_date(0, 0, -(d.as_nanos() / 24)))
+    Ok(utc_now().add_date(0, 0, -(d.as_nanos() / 24)))
 }
 
 /// The ARN of the one remote target the reset applies to.
-fn resyncTargetArn(c: &AdminCall, config: &replication::Config, (bucket, arn): (&str, &str)) -> Step<String> {
-    let (hasARN, hasExistingObjEnabled) = config.HasExistingObjectReplication(arn);
-    if !hasARN {
-        return Err(c.fail(ErrRemoteTargetNotFoundError));
+fn resync_target_arn(c: &AdminCall, config: &replication::Config, (bucket, arn): (&str, &str)) -> Step<String> {
+    let (has_arn, has_existing_obj_enabled) = config.has_existing_object_replication(arn);
+    if !has_arn {
+        return Err(c.fail(ERR_REMOTE_TARGET_NOT_FOUND_ERROR));
     }
-    if !hasExistingObjEnabled {
-        return Err(c.fail(ErrReplicationNoExistingObjects));
+    if !has_existing_obj_enabled {
+        return Err(c.fail(ERR_REPLICATION_NO_EXISTING_OBJECTS));
     }
     let opts = replication::ObjectOpts {
-        OpType: replication::ResyncReplicationType,
-        TargetArn: arn.to_string(),
+        op_type: replication::RESYNC_REPLICATION_TYPE,
+        target_arn: arn.to_string(),
         ..Default::default()
     };
-    let tgtArns = config.FilterTargetArns(&opts);
-    if tgtArns.is_empty() {
+    let tgt_arns = config.filter_target_arns(&opts);
+    if tgt_arns.is_empty() {
         let why = format!("Remote target ARN {arn} missing or ineligible for replication resync");
-        return Err(badRequest(c, bucket, why));
+        return Err(bad_request(c, bucket, why));
     }
-    if tgtArns.len() > 1 && arn.is_empty() {
-        return Err(badRequest(c, bucket, "ARN should be specified for replication reset".to_string()));
+    if tgt_arns.len() > 1 && arn.is_empty() {
+        return Err(bad_request(c, bucket, "ARN should be specified for replication reset".to_string()));
     }
-    Ok(tgtArns[0].clone())
+    Ok(tgt_arns[0].clone())
 }
 
 /// The per-target status document of a resync status.
-fn resyncInfo(brs: &BucketReplicationResyncStatus, arn: &str) -> ResyncTargetsInfo {
+fn resync_info(brs: &BucketReplicationResyncStatus, arn: &str) -> ResyncTargetsInfo {
     let target = |(tarn, st): (&String, &TargetReplicationResyncStatus)| ResyncTarget {
-        Arn: tarn.clone(),
-        ResetID: st.ResyncID.clone(),
-        StartTime: st.StartTime,
-        EndTime: st.LastUpdate,
-        ResyncStatus: st.ResyncStatus.String(),
-        ReplicatedSize: st.ReplicatedSize,
-        ReplicatedCount: st.ReplicatedCount,
-        FailedSize: st.FailedSize,
-        FailedCount: st.FailedCount,
-        Bucket: st.Bucket.clone(),
-        Object: st.Object.clone(),
+        arn: tarn.clone(),
+        reset_id: st.resync_id.clone(),
+        start_time: st.start_time,
+        end_time: st.last_update,
+        resync_status: st.resync_status.string(),
+        replicated_size: st.replicated_size,
+        replicated_count: st.replicated_count,
+        failed_size: st.failed_size,
+        failed_count: st.failed_count,
+        bucket: st.bucket.clone(),
+        object: st.object.clone(),
         ..Default::default()
     };
-    let wanted = brs.TargetsMap.iter().filter(|(tarn, _)| arn.is_empty() || *tarn == arn);
-    ResyncTargetsInfo { Targets: wanted.map(target).collect() }
+    let wanted = brs.targets_map.iter().filter(|(tarn, _)| arn.is_empty() || *tarn == arn);
+    ResyncTargetsInfo { targets: wanted.map(target).collect() }
 }
 
 /// The object the credentials check writes and removes on the target.
-pub(crate) fn replicationValidationObject(app: &'static AppState, rule: &replication::Rule) -> String {
-    pathx::join(&[rule.Prefix().as_str(), sysReservedBucket, app.rt.local_node_name_hex.read().as_str(), "deleteme"])
+pub(crate) fn replication_validation_object(app: &'static AppState, rule: &replication::Rule) -> String {
+    pathx::join(&[rule.prefix().as_str(), SYS_RESERVED_BUCKET, app.rt.local_node_name_hex.read().as_str(), "deleteme"])
 }
 
 /// The options of the probe upload: a replica of a made-up version, flagged as a validity check.
-fn probePutOptions() -> s3c::PutObjectOptions {
+fn probe_put_options() -> s3c::PutObjectOptions {
     s3c::PutObjectOptions {
-        Internal: s3c::AdvancedPutOptions {
-            SourceVersionID: mustGetUUID(),
-            ReplicationStatus: s3c::ReplicationStatusReplica,
-            SourceMTime: Timestamp::now(),
-            ReplicationRequest: true, // tells a replication request from a mirroring client's
-            ReplicationValidityCheck: true, // set this to validate the replication config
+        internal: s3c::AdvancedPutOptions {
+            source_version_id: must_get_uuid(),
+            replication_status: s3c::REPLICATION_STATUS_REPLICA,
+            source_m_time: Timestamp::now(),
+            replication_request: true, // tells a replication request from a mirroring client's
+            replication_validity_check: true, // set this to validate the replication config
             ..Default::default()
         },
         ..Default::default()
@@ -132,15 +132,15 @@ fn probePutOptions() -> s3c::PutObjectOptions {
 }
 
 /// The options of the probe delete (of the delete marker or of the version), flagged as a validity check.
-fn probeRemoveOptions(versionID: String, deleteMarker: bool) -> s3c::RemoveObjectOptions {
+fn probe_remove_options(version_id: String, delete_marker: bool) -> s3c::RemoveObjectOptions {
     s3c::RemoveObjectOptions {
-        VersionID: versionID,
-        Internal: s3c::AdvancedRemoveOptions {
-            ReplicationDeleteMarker: deleteMarker,
-            ReplicationMTime: Timestamp::now(),
-            ReplicationStatus: s3c::ReplicationStatusReplica,
-            ReplicationRequest: true, // tells a replication request from a mirroring client's
-            ReplicationValidityCheck: true, // set this to validate the replication config
+        version_id: version_id,
+        internal: s3c::AdvancedRemoveOptions {
+            replication_delete_marker: delete_marker,
+            replication_m_time: Timestamp::now(),
+            replication_status: s3c::REPLICATION_STATUS_REPLICA,
+            replication_request: true, // tells a replication request from a mirroring client's
+            replication_validity_check: true, // set this to validate the replication config
             ..Default::default()
         },
         ..Default::default()
@@ -148,63 +148,63 @@ fn probeRemoveOptions(versionID: String, deleteMarker: bool) -> s3c::RemoveObjec
 }
 
 /// The error of a probe call fails the check unless it is the permission check of the replication.
-fn probeFailure(c: &AdminCall, (bucket, obj): (&str, &str), err: &Error, what: &str) -> Step<()> {
-    if isReplicationPermissionCheck(&objectErrView(err, &[bucket, obj])) {
+fn probe_failure(c: &AdminCall, (bucket, obj): (&str, &str), err: &Error, what: &str) -> Step<()> {
+    if is_replication_permission_check(&object_err_view(err, &[bucket, obj])) {
         return Ok(());
     }
-    Err(c.fail_api(errorCodes.ToAPIErrWithErr(ErrReplicationValidationError, Some(&anyhow!("{what}: {err}")))))
+    Err(c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_VALIDATION_ERROR, Some(&anyhow!("{what}: {err}")))))
 }
 
 /// The target of the rule must be object lock enabled when the source is.
-async fn checkTargetLock(c: &AdminCall, clnt: &TargetClient) -> Step<()> {
-    let (lock, ..) = clnt.GetObjectLockConfig(&c.ctx, &clnt.Bucket).await.map_err(|err| validationErr(c, &err))?;
-    if lock != objectlock::Enabled {
-        let why = anyhow!("target bucket {} is not object lock enabled", clnt.Bucket);
-        return Err(c.fail_api(errorCodes.ToAPIErrWithErr(ErrReplicationDestinationMissingLock, Some(&why))));
+async fn check_target_lock(c: &AdminCall, clnt: &TargetClient) -> Step<()> {
+    let (lock, ..) = clnt.get_object_lock_config(&c.ctx, &clnt.bucket).await.map_err(|err| validation_err(c, &err))?;
+    if lock != objectlock::ENABLED {
+        let why = anyhow!("target bucket {} is not object lock enabled", clnt.bucket);
+        return Err(c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_DESTINATION_MISSING_LOCK, Some(&why))));
     }
     Ok(())
 }
 
 /// The target of the rule must be versioned.
-async fn checkTargetVersioning(c: &AdminCall, clnt: &TargetClient) -> Step<()> {
-    let vcfg = clnt.GetBucketVersioning(&c.ctx, &clnt.Bucket).await.map_err(|err| validationErr(c, &err))?;
-    if !vcfg.Enabled() {
-        let why = anyhow!("target bucket {} is not versioned", clnt.Bucket);
-        return Err(c.fail_api(errorCodes.ToAPIErrWithErr(ErrRemoteTargetNotVersionedError, Some(&why))));
+async fn check_target_versioning(c: &AdminCall, clnt: &TargetClient) -> Step<()> {
+    let vcfg = clnt.get_bucket_versioning(&c.ctx, &clnt.bucket).await.map_err(|err| validation_err(c, &err))?;
+    if !vcfg.enabled() {
+        let why = anyhow!("target bucket {} is not versioned", clnt.bucket);
+        return Err(c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REMOTE_TARGET_NOT_VERSIONED_ERROR, Some(&why))));
     }
     Ok(())
 }
 
 /// Fakes a PutObject and the removals on the target of the rule to validate the permissions of the replication user.
-async fn probePermissions(c: &AdminCall, bucket: &str, clnt: &TargetClient, obj: &str) -> Step<()> {
+async fn probe_permissions(c: &AdminCall, bucket: &str, clnt: &TargetClient, obj: &str) -> Step<()> {
     let buf: Vec<u8> = b"a".repeat(8);
-    let core = s3c::Core { Client: clnt.Client.clone() };
+    let core = s3c::Core { client: clnt.client.clone() };
     let reader = std::io::Cursor::new(buf.clone());
     let size = buf.len() as i64;
-    let ui = match core.PutObject(&c.ctx, &clnt.Bucket, obj, reader, size, "", "", probePutOptions()).await {
+    let ui = match core.put_object(&c.ctx, &clnt.bucket, obj, reader, size, "", "", probe_put_options()).await {
         Ok(ui) => ui,
         Err(err) => {
-            probeFailure(c, (bucket, obj), &err, "s3:ReplicateObject permissions missing for replication user")?;
+            probe_failure(c, (bucket, obj), &err, "s3:ReplicateObject permissions missing for replication user")?;
             s3c::UploadInfo::default()
         }
     };
-    let removed = core.RemoveObject(&c.ctx, &clnt.Bucket, obj, probeRemoveOptions(ui.VersionID.clone(), true)).await;
+    let removed = core.remove_object(&c.ctx, &clnt.bucket, obj, probe_remove_options(ui.version_id.clone(), true)).await;
     if let Err(err) = removed {
-        probeFailure(c, (bucket, obj), &err, "s3:ReplicateDelete permissions missing for replication user")?;
+        probe_failure(c, (bucket, obj), &err, "s3:ReplicateDelete permissions missing for replication user")?;
     }
     // fake a versioned delete - to ensure deny policies are not in place
-    let removed = core.RemoveObject(&c.ctx, &clnt.Bucket, obj, probeRemoveOptions(ui.VersionID, false)).await;
+    let removed = core.remove_object(&c.ctx, &clnt.bucket, obj, probe_remove_options(ui.version_id, false)).await;
     if let Err(err) = removed {
         let what = "s3:ReplicateDelete/s3:DeleteObject permissions missing for replication user";
-        probeFailure(c, (bucket, obj), &err, what)?;
+        probe_failure(c, (bucket, obj), &err, what)?;
     }
     Ok(())
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     /// The replication config of the bucket (the error of the S3 API when there is none).
-    async fn bucketReplicationConfig(&self, c: &AdminCall, bucket: &str) -> Step<Arc<replication::Config>> {
-        let found = self.app.buckets.bucket_metadata_sys.GetReplicationConfig(&c.ctx, bucket).await;
+    async fn bucket_replication_config(&self, c: &AdminCall, bucket: &str) -> Step<Arc<replication::Config>> {
+        let found = self.app.buckets.bucket_metadata_sys.get_replication_config(&c.ctx, bucket).await;
         found.map(|(config, _)| config).map_err(|err| c.fail_s3(&err))
     }
 
@@ -213,149 +213,149 @@ impl adminAPIHandlers {
     // to the target, provided ExistingObjectReplication is enabled for the qualifying rule. It is meant for situations
     // where the remote target is entirely lost and previously replicated objects need to be re-synced. If a resync is
     // already in progress it answers an error.
-    pub(crate) async fn ResetBucketReplicationStartHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn reset_bucket_replication_start_handler(&self, c: AdminCall) -> AdminResult {
         let bucket = c.form("bucket");
-        let objectAPI = c.auth_bucket(policy::ResetBucketReplicationStateAction, &bucket).await?;
-        let before = resetBeforeDate(&c, &bucket)?;
-        self.existingBucket(&c, &objectAPI, &bucket).await?;
-        let config = self.bucketReplicationConfig(&c, &bucket).await?;
+        let object_api = c.auth_bucket(policy::RESET_BUCKET_REPLICATION_STATE_ACTION, &bucket).await?;
+        let before = reset_before_date(&c, &bucket)?;
+        self.existing_bucket(&c, &object_api, &bucket).await?;
+        let config = self.bucket_replication_config(&c, &bucket).await?;
         let arn = c.form("arn");
-        let tgtArn = resyncTargetArn(&c, &config, (&bucket, &arn))?;
-        let resetID = Some(c.form("reset-id")).filter(|id| !id.is_empty()).unwrap_or_else(mustGetUUID);
-        let plan = ResetPlan { bucket, arn, tgtArn, resetID, before };
-        self.updateResetTarget(&c, &plan).await?;
-        self.startResync(&c, objectAPI, &plan).await?;
-        let target = ResyncTarget { Arn: plan.tgtArn, ResetID: plan.resetID, ..Default::default() };
-        jsonReply(&c, &ResyncTargetsInfo { Targets: vec![target] })
+        let tgt_arn = resync_target_arn(&c, &config, (&bucket, &arn))?;
+        let reset_id = Some(c.form("reset-id")).filter(|id| !id.is_empty()).unwrap_or_else(must_get_uuid);
+        let plan = ResetPlan { bucket, arn, tgt_arn, reset_id, before };
+        self.update_reset_target(&c, &plan).await?;
+        self.start_resync(&c, object_api, &plan).await?;
+        let target = ResyncTarget { arn: plan.tgt_arn, reset_id: plan.reset_id, ..Default::default() };
+        json_reply(&c, &ResyncTargetsInfo { targets: vec![target] })
     }
 
     /// Marks the remote target with the reset and saves the targets of the bucket.
-    async fn updateResetTarget(&self, c: &AdminCall, plan: &ResetPlan) -> Step<()> {
+    async fn update_reset_target(&self, c: &AdminCall, plan: &ResetPlan) -> Step<()> {
         let repl = &self.app.repl;
-        let mut target = repl.bucket_target_sys.GetRemoteBucketTargetByArn(&c.ctx, &plan.bucket, &plan.tgtArn);
-        target.ResetBeforeDate = plan.before;
-        target.ResetID = plan.resetID.clone();
-        if let Err(err) = repl.bucket_target_sys.SetTarget(&c.ctx, &plan.bucket, &target, true).await {
-            let apiErr = if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {
-                errorCodes.ToAPIErrWithErr(ErrReplicationRemoteConnectionError, Some(&err))
+        let mut target = repl.bucket_target_sys.get_remote_bucket_target_by_arn(&c.ctx, &plan.bucket, &plan.tgt_arn);
+        target.reset_before_date = plan.before;
+        target.reset_id = plan.reset_id.clone();
+        if let Err(err) = repl.bucket_target_sys.set_target(&c.ctx, &plan.bucket, &target, true).await {
+            let api_err = if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {
+                ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_REMOTE_CONNECTION_ERROR, Some(&err))
             } else {
-                toAPIError(&c.ctx, err)
+                to_api_error(&c.ctx, err)
             };
-            return Err(c.fail_api(apiErr));
+            return Err(c.fail_api(api_err));
         }
-        self.saveBucketTargets(c, &plan.bucket).await
+        self.save_bucket_targets(c, &plan.bucket).await
     }
 
     /// Starts the resync of the bucket to the target.
-    async fn startResync(&self, c: &AdminCall, objectAPI: Arc<dyn ObjectLayer>, plan: &ResetPlan) -> Step<()> {
-        let Some(pool) = self.app.repl.replication_pool.Get().await else {
-            return Err(c.fail(ErrServerNotInitialized));
+    async fn start_resync(&self, c: &AdminCall, object_api: Arc<dyn ObjectLayer>, plan: &ResetPlan) -> Step<()> {
+        let Some(pool) = self.app.repl.replication_pool.get_value().await else {
+            return Err(c.fail(ERR_SERVER_NOT_INITIALIZED));
         };
-        let opts = resyncOpts {
+        let opts = ResyncOpts {
             bucket: plan.bucket.clone(),
             arn: plan.arn.clone(),
-            resyncID: plan.resetID.clone(),
-            resyncBefore: plan.before,
+            resync_id: plan.reset_id.clone(),
+            resync_before: plan.before,
         };
-        pool.resyncer.start(&c.ctx, objectAPI, opts).await.map_err(|err| badRequest(c, &plan.bucket, err.to_string()))
+        pool.resyncer.start(&c.ctx, object_api, opts).await.map_err(|err| bad_request(c, &plan.bucket, err.to_string()))
     }
 
     // ResetBucketReplicationStatusHandler - GET /api/v1/buckets/{bucket}/replication/reset-status?arn=: the status of
     // the replication reset of the bucket, for the remote target `arn` (all of them without it).
-    pub(crate) async fn ResetBucketReplicationStatusHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn reset_bucket_replication_status_handler(&self, c: AdminCall) -> AdminResult {
         let bucket = c.form("bucket");
         let arn = c.form("arn");
-        let objectAPI = c.auth_bucket(policy::ResetBucketReplicationStateAction, &bucket).await?;
-        self.existingBucket(&c, &objectAPI, &bucket).await?;
-        self.bucketReplicationConfig(&c, &bucket).await?;
-        let brs = loadBucketResyncMetadata(&c.ctx, &bucket, objectAPI).await.map_err(|err| {
-            badRequest(&c, &bucket, format!("replication resync status not available for {arn} ({err})"))
+        let object_api = c.auth_bucket(policy::RESET_BUCKET_REPLICATION_STATE_ACTION, &bucket).await?;
+        self.existing_bucket(&c, &object_api, &bucket).await?;
+        self.bucket_replication_config(&c, &bucket).await?;
+        let brs = load_bucket_resync_metadata(&c.ctx, &bucket, object_api).await.map_err(|err| {
+            bad_request(&c, &bucket, format!("replication resync status not available for {arn} ({err})"))
         })?;
-        jsonReply(&c, &resyncInfo(&brs, &arn))
+        json_reply(&c, &resync_info(&brs, &arn))
     }
 
     // GetBucketReplicationMetricsHandler - GET /api/v1/buckets/{bucket}/replication/metrics: the replication metrics of
     // the bucket.
-    pub(crate) async fn GetBucketReplicationMetricsHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn get_bucket_replication_metrics_handler(&self, c: AdminCall) -> AdminResult {
         let bucket = c.form("bucket");
-        let objectAPI = c.auth_bucket(policy::GetReplicationConfigurationAction, &bucket).await?;
-        self.existingBucket(&c, &objectAPI, &bucket).await?;
-        self.bucketReplicationConfig(&c, &bucket).await?;
-        let mut stats = currentReplicationStats(&self.app.repl).getLatestReplicationStats(&bucket).await;
-        let bwRpt = self.app.notify.notification_sys.GetBandwidthReports(&c.ctx, &[bucket]).await;
-        for (opts, bw) in bwRpt.BucketStats.iter().filter(|(opts, _)| !opts.ReplicationARN.is_empty()) {
-            if let Some(st) = stats.ReplicationStats.Stats.get_mut(&opts.ReplicationARN) {
-                st.BandWidthLimitInBytesPerSecond = bw.LimitInBytesPerSecond;
-                st.CurrentBandwidthInBytesPerSecond = bw.CurrentBandwidthInBytesPerSecond;
+        let object_api = c.auth_bucket(policy::GET_REPLICATION_CONFIGURATION_ACTION, &bucket).await?;
+        self.existing_bucket(&c, &object_api, &bucket).await?;
+        self.bucket_replication_config(&c, &bucket).await?;
+        let mut stats = current_replication_stats(&self.app.repl).get_latest_replication_stats(&bucket).await;
+        let bw_rpt = self.app.notify.notification_sys.get_bandwidth_reports(&c.ctx, &[bucket]).await;
+        for (opts, bw) in bw_rpt.bucket_stats.iter().filter(|(opts, _)| !opts.replication_arn.is_empty()) {
+            if let Some(st) = stats.replication_stats.stats.get_mut(&opts.replication_arn) {
+                st.band_width_limit_in_bytes_per_second = bw.limit_in_bytes_per_second;
+                st.current_bandwidth_in_bytes_per_second = bw.current_bandwidth_in_bytes_per_second;
             }
         }
         let boot = chrono::DateTime::<chrono::Utc>::from(*self.app.life.boot_time);
-        stats.Uptime = UTCNow().timestamp() - boot.timestamp();
-        jsonReply(&c, &stats)
+        stats.uptime = utc_now().timestamp() - boot.timestamp();
+        json_reply(&c, &stats)
     }
 
     // ValidateBucketReplicationCredsHandler - GET /api/v1/buckets/{bucket}/replication/check: validates the replication
     // credentials of the rules of the bucket against their targets.
-    pub(crate) async fn ValidateBucketReplicationCredsHandler(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn validate_bucket_replication_creds_handler(&self, c: AdminCall) -> AdminResult {
         let bucket = c.form("bucket");
-        let objectAPI = c.auth_bucket(policy::GetReplicationConfigurationAction, &bucket).await?;
-        let info = objectAPI.GetBucketInfo(&c.ctx, &bucket, BucketOptions::default()).await;
-        info.map_err(|err| validationErr(&c, &err))?;
-        if !self.app.buckets.bucket_versioning_sys.Enabled(&bucket).await {
-            return Err(c.fail(ErrReplicationNeedsVersioningError));
+        let object_api = c.auth_bucket(policy::GET_REPLICATION_CONFIGURATION_ACTION, &bucket).await?;
+        let info = object_api.get_bucket_info(&c.ctx, &bucket, BucketOptions::default()).await;
+        info.map_err(|err| validation_err(&c, &err))?;
+        if !self.app.buckets.bucket_versioning_sys.enabled(&bucket).await {
+            return Err(c.fail(ERR_REPLICATION_NEEDS_VERSIONING_ERROR));
         }
-        let found = self.app.buckets.bucket_metadata_sys.GetReplicationConfig(&c.ctx, &bucket).await;
+        let found = self.app.buckets.bucket_metadata_sys.get_replication_config(&c.ctx, &bucket).await;
         let (config, _) = found.map_err(|err| {
-            c.fail_api(errorCodes.ToAPIErrWithErr(ErrReplicationConfigurationNotFoundError, Some(&err)))
+            c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_CONFIGURATION_NOT_FOUND_ERROR, Some(&err)))
         })?;
-        let lockEnabled = self.sourceLockEnabled(&c, &bucket).await?;
-        let sameTarget = self.checkedDestination(&c, &bucket, &config).await?;
-        config.Validate(&bucket, sameTarget).map_err(|err| validationErr(&c, &err))?;
-        for rule in config.Rules.iter().filter(|rule| rule.Status != replication::Disabled) {
-            self.checkRuleTarget(&c, &bucket, rule, (sameTarget, lockEnabled)).await?;
+        let lock_enabled = self.source_lock_enabled(&c, &bucket).await?;
+        let same_target = self.checked_destination(&c, &bucket, &config).await?;
+        config.ensure_valid(&bucket, same_target).map_err(|err| validation_err(&c, &err))?;
+        for rule in config.rules.iter().filter(|rule| rule.status != replication::DISABLED) {
+            self.check_rule_target(&c, &bucket, rule, (same_target, lock_enabled)).await?;
         }
         c.ok()
     }
 
     /// Whether object lock is enabled on the source bucket.
-    async fn sourceLockEnabled(&self, c: &AdminCall, bucket: &str) -> Step<bool> {
-        match self.app.buckets.bucket_metadata_sys.GetObjectLockConfig(bucket).await {
-            Ok((lcfg, _)) => Ok(lcfg.Enabled()),
-            Err(err) if s3lite_errkit::has(&err, &lockNotFound(bucket)) => Ok(false),
-            Err(err) => Err(validationErr(c, &err)),
+    async fn source_lock_enabled(&self, c: &AdminCall, bucket: &str) -> Step<bool> {
+        match self.app.buckets.bucket_metadata_sys.get_object_lock_config(bucket).await {
+            Ok((lcfg, _)) => Ok(lcfg.enabled()),
+            Err(err) if s3lite_errkit::has(&err, &lock_not_found(bucket)) => Ok(false),
+            Err(err) => Err(validation_err(c, &err)),
         }
     }
 
     /// Validates the destination of the replication config (with the remote bucket): whether it is the same server.
-    async fn checkedDestination(&self, c: &AdminCall, bucket: &str, config: &replication::Config) -> Step<bool> {
-        let opts = validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() };
-        let (sameTarget, apiErr) = validateReplicationDestination(self.app, &c.ctx, bucket, config, Some(&opts)).await;
-        if apiErr != *noError {
-            return Err(c.fail_api(apiErr));
+    async fn checked_destination(&self, c: &AdminCall, bucket: &str, config: &replication::Config) -> Step<bool> {
+        let opts = ValidateReplicationDestinationOptions { check_remote_bucket: true, ..Default::default() };
+        let (same_target, api_err) = validate_replication_destination(self.app, &c.ctx, bucket, config, Some(&opts)).await;
+        if api_err != *NO_ERROR {
+            return Err(c.fail_api(api_err));
         }
-        Ok(sameTarget)
+        Ok(same_target)
     }
 
     /// Checks the target of one rule: lock, versioning and the permissions of the replication user.
-    async fn checkRuleTarget(
+    async fn check_rule_target(
         &self,
         c: &AdminCall,
         bucket: &str,
         rule: &replication::Rule,
         flags: (bool, bool), // the target is the same server, the source has object lock
     ) -> Step<()> {
-        let (sameTarget, lockEnabled) = flags;
-        let Some(clnt) = self.app.repl.bucket_target_sys.GetRemoteTargetClient(bucket, &rule.Destination.Bucket) else {
-            let why = anyhow!("replication config with rule ID {} has a stale target", rule.ID);
-            return Err(c.fail_api(errorCodes.ToAPIErrWithErr(ErrRemoteTargetNotFoundError, Some(&why))));
+        let (same_target, lock_enabled) = flags;
+        let Some(clnt) = self.app.repl.bucket_target_sys.get_remote_target_client(bucket, &rule.destination.bucket) else {
+            let why = anyhow!("replication config with rule ID {} has a stale target", rule.id);
+            return Err(c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_REMOTE_TARGET_NOT_FOUND_ERROR, Some(&why))));
         };
-        if lockEnabled {
-            checkTargetLock(c, &clnt).await?;
+        if lock_enabled {
+            check_target_lock(c, &clnt).await?;
         }
-        checkTargetVersioning(c, &clnt).await?;
-        if sameTarget && bucket == clnt.Bucket {
-            return Err(c.fail(ErrBucketRemoteIdenticalToSource));
+        check_target_versioning(c, &clnt).await?;
+        if same_target && bucket == clnt.bucket {
+            return Err(c.fail(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE));
         }
-        probePermissions(c, bucket, &clnt, &replicationValidationObject(self.app, rule)).await
+        probe_permissions(c, bucket, &clnt, &replication_validation_object(self.app, rule)).await
     }
 }

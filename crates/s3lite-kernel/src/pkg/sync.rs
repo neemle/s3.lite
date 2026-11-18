@@ -63,13 +63,13 @@ pub mod errgroup {
 
     impl Default for Group {
         fn default() -> Self {
-            WithNErrs(0)
+            with_n_errs(0)
         }
     }
 
     /// WithNErrs returns a new Group with length of errs slice upto nerrs,
     /// upon Wait() errors are returned collected from all tasks.
-    pub fn WithNErrs(nerrs: usize) -> Group {
+    pub fn with_n_errs(nerrs: usize) -> Group {
         let mut v: Vec<Option<Error>> = Vec::with_capacity(nerrs);
         for _ in 0..nerrs {
             v.push(None);
@@ -83,7 +83,7 @@ pub mod errgroup {
 
     impl Group {
         /// WithConcurrency allows to limit the number of concurrent tasks.
-        pub fn WithConcurrency(mut self, n: usize) -> Group {
+        pub fn with_concurrency(mut self, n: usize) -> Group {
             if n > 0 {
                 self.limiter = Some(std::sync::Arc::new(tokio::sync::Semaphore::new(n)));
             }
@@ -92,7 +92,7 @@ pub mod errgroup {
 
         /// Wait blocks until all function calls from the Go method have returned, then
         /// returns the errors collected, one slot per index.
-        pub async fn Wait(&self) -> Vec<Option<Error>> {
+        pub async fn wait(&self) -> Vec<Option<Error>> {
             let handles: Vec<tokio::task::JoinHandle<()>> = std::mem::take(&mut *self.tasks.lock());
             for h in handles {
                 let _ = h.await;
@@ -108,17 +108,17 @@ pub mod errgroup {
 
         /// Go calls the given function in a new tokio task. The error (if any) is stored
         /// at errs[index].
-        pub fn Go<M, T: GroupTask<M>>(&self, f: T, index: usize) {
+        pub fn go<M, T: GroupTask<M>>(&self, f: T, index: usize) {
             let errs = self.errs.clone();
             let limiter = self.limiter.clone();
             let fut = f.run();
-            let h = tokio::spawn(runGroupTask(fut, limiter, errs, index));
+            let h = tokio::spawn(run_group_task(fut, limiter, errs, index));
             self.tasks.lock().push(h);
         }
     }
 
     /// Runs one Group task under the concurrency limit; a panic or an error lands in `errs[index]`.
-    async fn runGroupTask(
+    async fn run_group_task(
         fut: impl std::future::Future<Output = Result<()>>,
         limiter: Option<std::sync::Arc<tokio::sync::Semaphore>>,
         errs: std::sync::Arc<parking_lot::Mutex<Vec<Option<Error>>>>,

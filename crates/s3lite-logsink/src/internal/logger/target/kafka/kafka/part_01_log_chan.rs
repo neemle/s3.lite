@@ -16,79 +16,79 @@ pub type LogChan = (Sender<Value>, Receiver<Value>);
 pub type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
 
 // os.IsNotExist
-pub(super) fn isNotExist(err: &Error) -> bool {
+pub(super) fn is_not_exist(err: &Error) -> bool {
     err.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
 // the suffix for the configured queue dir where the logs will be persisted.
-pub const kafkaLoggerExtension: &str = ".kafka.log";
+pub const KAFKA_LOGGER_EXTENSION: &str = ".kafka.log";
 
-pub const statusClosed: i32 = 0;
-pub const statusOffline: i32 = 1;
-pub const statusOnline: i32 = 2;
+pub const STATUS_CLOSED: i32 = 0;
+pub const STATUS_OFFLINE: i32 = 1;
+pub const STATUS_ONLINE: i32 = 2;
 
 // anonymous struct `TLS` of Config
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct ConfigTLS {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(skip)]
-    pub RootCAs: Option<s3lite_tlskit::RootCertStore>,
+    pub root_c_as: Option<s3lite_tlskit::RootCertStore>,
     #[serde(rename = "skipVerify")]
-    pub SkipVerify: bool,
+    pub skip_verify: bool,
     #[serde(rename = "clientAuth")]
-    pub ClientAuth: i32, // tls.ClientAuthType: carried by the config, a client does not use it
+    pub client_auth: i32, // tls.ClientAuthType: carried by the config, a client does not use it
     #[serde(rename = "clientTLSCert")]
-    pub ClientTLSCert: String,
+    pub client_tls_cert: String,
     #[serde(rename = "clientTLSKey")]
-    pub ClientTLSKey: String,
+    pub client_tls_key: String,
 }
 
 // anonymous struct `SASL` of Config
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct ConfigSASL {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "username")]
-    pub User: String,
+    pub user: String,
     #[serde(rename = "password")]
-    pub Password: String,
+    pub password: String,
     #[serde(rename = "mechanism")]
-    pub Mechanism: String,
+    pub mechanism: String,
 }
 
 // Config - kafka target arguments.
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Config {
     #[serde(rename = "enable")]
-    pub Enabled: bool,
+    pub enabled: bool,
     #[serde(rename = "brokers")]
-    pub Brokers: Vec<xnet::Host>,
+    pub brokers: Vec<xnet::Host>,
     #[serde(rename = "topic")]
-    pub Topic: String,
+    pub topic: String,
     #[serde(rename = "version")]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "tls")]
-    pub TLS: ConfigTLS,
+    pub tls: ConfigTLS,
     #[serde(rename = "sasl")]
-    pub SASL: ConfigSASL,
+    pub sasl: ConfigSASL,
     // Queue store
     #[serde(rename = "queueSize")]
-    pub QueueSize: isize,
+    pub queue_size: isize,
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
 
     // Custom logger
     #[serde(skip)]
-    pub LogOnce: Option<LogOnceFn>,
+    pub log_once: Option<LogOnceFn>,
 }
 
 // Target - Kafka target.
 pub struct Target {
     pub(super) status: AtomicI32,
 
-    pub(super) totalMessages: AtomicI64,
-    pub(super) failedMessages: AtomicI64,
+    pub(super) total_messages: AtomicI64,
+    pub(super) failed_messages: AtomicI64,
 
     pub(super) tracker: TaskTracker, // one token per running logger loop; Cancel waits for it
 
@@ -96,19 +96,19 @@ pub struct Target {
     // Reading logCh must hold read lock on logChMu (to avoid read race)
     // Sending a value on logCh must hold read lock on logChMu (to avoid closing)
     // (logChMu is the RwLock around logCh)
-    pub(super) logCh: parking_lot::RwLock<Option<LogChan>>,
+    pub(super) log_ch: parking_lot::RwLock<Option<LogChan>>,
 
     // store to persist and replay the logs to the target
     // to avoid missing events when the target is down.
     pub(super) store: parking_lot::RwLock<Option<Arc<dyn store::Store<Value> + Send + Sync>>>,
-    pub(super) storeCtxCancel: parking_lot::Mutex<Option<CancellationToken>>,
+    pub(super) store_ctx_cancel: parking_lot::Mutex<Option<CancellationToken>>,
 
-    pub(super) initKafkaOnce: once::Init,
-    pub(super) initQueueStoreOnce: once::Init,
+    pub(super) init_kafka_once: once::Init,
+    pub(super) init_queue_store_once: once::Init,
 
     pub(super) producer: parking_lot::Mutex<Option<Arc<s3lite_kafka::Producer>>>,
     pub(super) kconfig: Config,
 
     // weak handle on the owning Arc (set by New); lets the logger::Target interface reach Init(self: &Arc<Self>).
-    pub(super) selfRef: std::sync::OnceLock<std::sync::Weak<Target>>,
+    pub(super) self_ref: std::sync::OnceLock<std::sync::Weak<Target>>,
 }

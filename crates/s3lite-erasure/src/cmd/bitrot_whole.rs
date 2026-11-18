@@ -5,46 +5,46 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
 // Implementation to calculate bitrot for the whole file.
-pub struct wholeBitrotWriter {
+pub struct WholeBitrotWriter {
     pub disk: Arc<dyn StorageAPI>,
     pub volume: String,
-    pub filePath: String,
-    pub shardSize: i64, // This is the shard size of the erasure logic
-    pub Hash: BitrotHash, // For bitrot hash (embedded hash.Hash)
+    pub file_path: String,
+    pub shard_size: i64, // This is the shard size of the erasure logic
+    pub hash: BitrotHash, // For bitrot hash (embedded hash.Hash)
 }
 
-impl wholeBitrotWriter {
-    pub async fn Write(&mut self, p: &[u8]) -> Result<usize> {
-        self.disk.AppendFile(&Ctx::background(), self.volume.to_string(), self.filePath.to_string(), p.to_vec()).await?;
-        self.Hash.Write(p)?;
+impl WholeBitrotWriter {
+    pub async fn write_from(&mut self, p: &[u8]) -> Result<usize> {
+        self.disk.append_file(&Ctx::background(), self.volume.to_string(), self.file_path.to_string(), p.to_vec()).await?;
+        self.hash.write_from(p)?;
         Ok(p.len())
     }
 
-    pub async fn Close(&mut self) -> Result<()> {
+    pub async fn close(&mut self) -> Result<()> {
         Ok(())
     }
 }
 
 // Returns whole-file bitrot writer.
-pub(crate) fn newWholeBitrotWriter(disk: Arc<dyn StorageAPI>, volume: &str, filePath: &str, algo: BitrotAlgorithm, shardSize: i64) -> wholeBitrotWriter {
-    wholeBitrotWriter { disk: disk, volume: volume.to_string(), filePath: filePath.to_string(), shardSize: shardSize, Hash: algo.New() }
+pub(crate) fn new_whole_bitrot_writer(disk: Arc<dyn StorageAPI>, volume: &str, file_path: &str, algo: BitrotAlgorithm, shard_size: i64) -> WholeBitrotWriter {
+    WholeBitrotWriter { disk: disk, volume: volume.to_string(), file_path: file_path.to_string(), shard_size: shard_size, hash: algo.new() }
 }
 
 // Implementation to verify bitrot for the whole file.
-pub(crate) struct wholeBitrotReader {
+pub(crate) struct WholeBitrotReader {
     pub disk: Arc<dyn StorageAPI>,
     pub volume: String,
-    pub filePath: String,
+    pub file_path: String,
     pub verifier: Option<BitrotVerifier>, // Holds the bit-rot info
-    pub tillOffset: i64, // Affects the length of data requested in disk.ReadFile depending on Read()'s offset
+    pub till_offset: i64, // Affects the length of data requested in disk.ReadFile depending on Read()'s offset
     pub buf: Option<Vec<u8>>, // Holds bit-rot verified data
 }
 
-impl wholeBitrotReader {
-    pub async fn ReadAt(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
+impl WholeBitrotReader {
+    pub async fn read_at_offset(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
         if self.buf.is_none() {
-            let mut b = vec![0u8; (self.tillOffset - offset) as usize];
-            self.disk.ReadFile(&Ctx::background(), StoragePath::new(self.volume.to_string(), self.filePath.to_string()), FileSlice { offset, buf: &mut b }, self.verifier.as_mut()).await?;
+            let mut b = vec![0u8; (self.till_offset - offset) as usize];
+            self.disk.read_file(&Ctx::background(), StoragePath::new(self.volume.to_string(), self.file_path.to_string()), FileSlice { offset, buf: &mut b }, self.verifier.as_mut()).await?;
             self.buf = Some(b);
         }
         let held = self.buf.as_mut().unwrap();
@@ -59,20 +59,20 @@ impl wholeBitrotReader {
 }
 
 #[async_trait::async_trait]
-impl ReadAt for wholeBitrotReader {
+impl ReadAt for WholeBitrotReader {
     async fn read_at(&mut self, buf: &mut [u8], offset: i64) -> Result<usize> {
-        wholeBitrotReader::ReadAt(self, buf, offset).await
+        WholeBitrotReader::read_at_offset(self, buf, offset).await
     }
 }
 
 // Returns whole-file bitrot reader.
-pub(crate) fn newWholeBitrotReader(disk: Arc<dyn StorageAPI>, volume: &str, filePath: &str, verifier: BitrotVerifier, tillOffset: i64) -> wholeBitrotReader {
-    wholeBitrotReader {
+pub(crate) fn new_whole_bitrot_reader(disk: Arc<dyn StorageAPI>, volume: &str, file_path: &str, verifier: BitrotVerifier, till_offset: i64) -> WholeBitrotReader {
+    WholeBitrotReader {
         disk: disk,
         volume: volume.to_string(),
-        filePath: filePath.to_string(),
+        file_path: file_path.to_string(),
         verifier: Some(verifier),
-        tillOffset: tillOffset,
+        till_offset: till_offset,
         buf: None,
     }
 }

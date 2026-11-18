@@ -10,201 +10,201 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use super::*;
 
-pub(crate) async fn proxyHeadToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (Option<Arc<TargetClient>>, ObjectInfo, proxyResult) {
+pub(crate) async fn proxy_head_to_rep_target(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxy_targets: &admin_types::BucketTargets) -> (Option<Arc<TargetClient>>, ObjectInfo, ProxyResult) {
     let mut oi = ObjectInfo::default();
-    let mut proxy = proxyResult::default();
+    let mut proxy = ProxyResult::default();
     // this option is set when active-active replication is in place between site A -> B,
     // and site B does not have the object yet.
-    if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
+    if opts.proxy_request || (opts.proxy_header_set && !opts.proxy_request) {
         // true only when site B sets SrvSourceProxyRequest header
         return (None, oi, proxy);
     }
     let mut perr: Option<Arc<Error>> = None;
-    for t in proxyTargets.Targets.iter() {
-        let tgt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, &t.Arn);
+    for t in proxy_targets.targets.iter() {
+        let tgt = repl.bucket_target_sys.get_remote_target_client(bucket, &t.arn);
         let tgt = match tgt {
             None => continue,
             Some(tgt) => {
-                if repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
+                if repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
                     continue;
                 }
                 tgt
             }
         };
         // if proxying explicitly disabled on remote target
-        if tgt.disableProxy {
+        if tgt.disable_proxy {
             continue;
         }
 
         let mut gopts = s3c::GetObjectOptions {
-            VersionID: opts.VersionID.clone(),
-            ServerSideEncryption: opts.ServerSideEncryption.clone(),
-            Internal: s3c::AdvancedGetOptions {
-                ReplicationProxyRequest: "true".to_string(),
+            version_id: opts.version_id.clone(),
+            server_side_encryption: opts.server_side_encryption.clone(),
+            internal: s3c::AdvancedGetOptions {
+                replication_proxy_request: "true".to_string(),
                 ..Default::default()
             },
-            PartNumber: opts.PartNumber,
+            part_number: opts.part_number,
             ..Default::default()
         };
-        gopts.Set(xhttp::AmzTagDirective, accessDirective);
+        gopts.set(xhttp::AMZ_TAG_DIRECTIVE, ACCESS_DIRECTIVE);
         if let Some(rs) = rs {
-            let h = match Some(rs.clone()).ToHeader() {
+            let h = match Some(rs.clone()).to_header() {
                 Ok(h) => h,
                 Err(err) => {
-                    replLogIf(ctx, anyhow!("invalid range header for {}/{}({}) - {}", bucket, object, opts.VersionID, err), &[]);
+                    repl_log_if(ctx, anyhow!("invalid range header for {}/{}({}) - {}", bucket, object, opts.version_id, err), &[]);
                     continue;
                 }
             };
-            gopts.Set(xhttp::Range, &h);
+            gopts.set(xhttp::RANGE, &h);
         }
 
-        let objInfo = match tgt.StatObject(ctx, &t.TargetBucket, object, gopts).await {
+        let obj_info = match tgt.stat_object(ctx, &t.target_bucket, object, gopts).await {
             Ok(oi) => oi,
             Err(err) => {
-                let is_invalid_range = isErrInvalidRange(&objectErrView(&err, &[bucket, object]));
+                let is_invalid_range = is_err_invalid_range(&object_err_view(&err, &[bucket, object]));
                 let err = Arc::new(err);
                 perr = Some(err.clone());
                 if is_invalid_range {
-                    return (None, oi, proxyResult { Err: Some(err), ..Default::default() });
+                    return (None, oi, ProxyResult { err: Some(err), ..Default::default() });
                 }
                 continue;
             }
         };
 
-        let tags_ = tags::MapToObjectTags(&objInfo.UserTags).ok();
+        let tags_ = tags::map_to_object_tags(&obj_info.user_tags).ok();
         oi = ObjectInfo {
-            Bucket: bucket.to_string(),
-            Name: object.to_string(),
-            ModTime: objInfo.LastModified,
-            Size: objInfo.Size,
-            ETag: objInfo.ETag.clone(),
-            VersionID: objInfo.VersionID.clone(),
-            IsLatest: objInfo.IsLatest,
-            DeleteMarker: objInfo.IsDeleteMarker,
-            ContentType: objInfo.ContentType.clone(),
-            Expires: objInfo.Expires,
-            StorageClass: objInfo.StorageClass.clone(),
-            ReplicationStatusInternal: objInfo.ReplicationStatus.clone(),
-            UserTags: tags_.map_or_default(|t| t.String()),
-            ReplicationStatus: replication::StatusType(objInfo.ReplicationStatus.clone()),
+            bucket: bucket.to_string(),
+            name: object.to_string(),
+            mod_time: obj_info.last_modified,
+            size: obj_info.size,
+            e_tag: obj_info.e_tag.clone(),
+            version_id: obj_info.version_id.clone(),
+            is_latest: obj_info.is_latest,
+            delete_marker: obj_info.is_delete_marker,
+            content_type: obj_info.content_type.clone(),
+            expires: obj_info.expires,
+            storage_class: obj_info.storage_class.clone(),
+            replication_status_internal: obj_info.replication_status.clone(),
+            user_tags: tags_.map_or_default(|t| t.string()),
+            replication_status: replication::StatusType(obj_info.replication_status.clone()),
             ..Default::default()
         };
-        oi.UserDefined = HashMap::with_capacity(objInfo.Metadata.len());
-        for (k, v) in objInfo.Metadata.iter() {
-            if equals(k, &[xhttp::AmzTagCount, xhttp::AmzObjectTagging]) {
+        oi.user_defined = HashMap::with_capacity(obj_info.metadata.len());
+        for (k, v) in obj_info.metadata.iter() {
+            if equals(k, &[xhttp::AMZ_TAG_COUNT, xhttp::AMZ_OBJECT_TAGGING]) {
                 continue;
             }
-            oi.UserDefined.insert(k.clone(), v[0].clone());
+            oi.user_defined.insert(k.clone(), v[0].clone());
         }
-        let ce = match oi.UserDefined.get(xhttp::ContentEncoding) {
+        let ce = match oi.user_defined.get(xhttp::CONTENT_ENCODING) {
             Some(ce) => Some(ce.clone()),
-            None => oi.UserDefined.get(&xhttp::ContentEncoding.to_lowercase()).cloned(),
+            None => oi.user_defined.get(&xhttp::CONTENT_ENCODING.to_lowercase()).cloned(),
         };
         if let Some(ce) = ce {
-            oi.ContentEncoding = ce;
+            oi.content_encoding = ce;
         }
-        return (Some(tgt), oi, proxyResult { Proxy: true, ..Default::default() });
+        return (Some(tgt), oi, ProxyResult { proxy: true, ..Default::default() });
     }
-    proxy.Err = perr;
+    proxy.err = perr;
     (None, oi, proxy)
 }
 
 /// get object info from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxyHeadToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (ObjectInfo, proxyResult) {
-    let (_, oi, proxy) = proxyHeadToRepTarget(repl, ctx, bucket, object, rs, opts, proxyTargets).await;
+pub async fn proxy_head_to_replication_target(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxy_targets: &admin_types::BucketTargets) -> (ObjectInfo, ProxyResult) {
+    let (_, oi, proxy) = proxy_head_to_rep_target(repl, ctx, bucket, object, rs, opts, proxy_targets).await;
     (oi, proxy)
 }
 
-pub async fn scheduleReplication(app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, dsc: ReplicateDecision, opType: replication::Type) {
+pub async fn schedule_replication(app: &'static AppState, ctx: &Ctx, oi: ObjectInfo, dsc: ReplicateDecision, op_type: replication::Type) {
     let repl = &app.repl;
-    let tgtStatuses = replicationStatusesMap(&oi.ReplicationStatusInternal);
-    let purgeStatuses = versionPurgeStatusesMap(&oi.VersionPurgeStatusInternal);
-    let tm = parseRFC3339Nano(oi.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{ReplicationTimestamp}")).map_or("", std::string::String::as_str)).unwrap_or_default();
-    let mut rstate = oi.ReplicationState();
-    rstate.ReplicateDecisionStr = dsc.String();
-    let asz = oi.GetActualSize().unwrap_or_default();
+    let tgt_statuses = replication_statuses_map(&oi.replication_status_internal);
+    let purge_statuses = version_purge_statuses_map(&oi.version_purge_status_internal);
+    let tm = parse_rfc3339_nano(oi.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{REPLICATION_TIMESTAMP}")).map_or("", std::string::String::as_str)).unwrap_or_default();
+    let mut rstate = oi.replication_state();
+    rstate.replicate_decision_str = dsc.string();
+    let asz = oi.get_actual_size().unwrap_or_default();
 
     let mut ri = ReplicateObjectInfo {
-        Name: oi.Name.clone(),
-        Size: oi.Size,
-        ActualSize: asz,
-        Bucket: oi.Bucket.clone(),
-        VersionID: oi.VersionID.clone(),
-        ETag: oi.ETag.clone(),
-        ModTime: oi.ModTime,
-        ReplicationStatus: oi.ReplicationStatus.clone(),
-        ReplicationStatusInternal: oi.ReplicationStatusInternal.clone(),
-        DeleteMarker: oi.DeleteMarker,
-        VersionPurgeStatusInternal: oi.VersionPurgeStatusInternal.clone(),
-        VersionPurgeStatus: oi.VersionPurgeStatus.clone(),
+        name: oi.name.clone(),
+        size: oi.size,
+        actual_size: asz,
+        bucket: oi.bucket.clone(),
+        version_id: oi.version_id.clone(),
+        e_tag: oi.e_tag.clone(),
+        mod_time: oi.mod_time,
+        replication_status: oi.replication_status.clone(),
+        replication_status_internal: oi.replication_status_internal.clone(),
+        delete_marker: oi.delete_marker,
+        version_purge_status_internal: oi.version_purge_status_internal.clone(),
+        version_purge_status: oi.version_purge_status.clone(),
 
-        ReplicationState: rstate,
-        OpType: opType,
-        Dsc: dsc.clone(),
-        TargetStatuses: tgtStatuses,
-        TargetPurgeStatuses: purgeStatuses,
-        ReplicationTimestamp: tm,
-        SSEC: crypto::SSEC.IsEncrypted(&oi.UserDefined),
-        UserTags: oi.UserTags.clone(),
+        replication_state: rstate,
+        op_type: op_type,
+        dsc: dsc.clone(),
+        target_statuses: tgt_statuses,
+        target_purge_statuses: purge_statuses,
+        replication_timestamp: tm,
+        ssec: crypto::SSEC.is_encrypted(&oi.user_defined),
+        user_tags: oi.user_tags.clone(),
         ..Default::default()
     };
-    if ri.SSEC {
-        ri.Checksum = oi.Checksum.clone();
+    if ri.ssec {
+        ri.checksum = oi.checksum.clone();
     }
-    if dsc.Synchronous()
+    if dsc.synchronous()
         && let Some(o) = app.infra.objects.clone() {
-        replicateObject(app, ctx, ri, o).await;
+        replicate_object(app, ctx, ri, o).await;
     } else {
-        repl.replication_pool.Get().await.unwrap().queueReplicaTask(ri);
+        repl.replication_pool.get_value().await.unwrap().queue_replica_task(ri);
     }
 }
 
 /// taggingProxyTarget keeps the exact client and tags that were authorized.
 /// A second discovery must not introduce an unauthorized destination.
 #[derive(Clone)]
-pub(crate) struct taggingProxyTarget {
+pub(crate) struct TaggingProxyTarget {
     pub client: Arc<TargetClient>,
     pub tags: Option<tags::Tags>,
 }
 
 /// authorizeTaggingProxy authorizes one proxied tagging read result (the tags read from a replica, or the
 /// read error) against the requesting principal for `action`.
-async fn authorizeTaggingProxy(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (crate::pkg::policy::Action, &str), existingTags: &str, readErr: Option<&Error>) -> APIErrorCode {
-    if let Some(readErr) = readErr
-        && !isRemoteTaggingNotFound(Some(readErr)) {
-            return authorizeVersionedRequestWithUnreadTags(auth, ctx, r, what, readErr).await;
+async fn authorize_tagging_proxy(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (crate::pkg::policy::Action, &str), existing_tags: &str, read_err: Option<&Error>) -> APIErrorCode {
+    if let Some(read_err) = read_err
+        && !is_remote_tagging_not_found(Some(read_err)) {
+            return authorize_versioned_request_with_unread_tags(auth, ctx, r, what, read_err).await;
         }
-    authorizeVersionedRequestWithExistingTags(auth, ctx, r, what, existingTags).await
+    authorize_versioned_request_with_existing_tags(auth, ctx, r, what, existing_tags).await
 }
 
 /// readTaggingProxyTargets authorizes all present replicas before returning any
 /// tags or allowing any mutation. Missing replicas may simply lag replication;
 /// unreadable replicas must still fail closed.
-pub(crate) async fn readTaggingProxyTargets(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
+pub(crate) async fn read_tagging_proxy_targets(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxy_targets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (Vec<TaggingProxyTarget>, ProxyResult, APIErrorCode) {
     let repl = auth.repl;
-    let mut targets: Vec<taggingProxyTarget> = Vec::new();
-    for target in proxyTargets.Targets.iter() {
-        let tgt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, &target.Arn);
+    let mut targets: Vec<TaggingProxyTarget> = Vec::new();
+    for target in proxy_targets.targets.iter() {
+        let tgt = repl.bucket_target_sys.get_remote_target_client(bucket, &target.arn);
         let tgt = match tgt {
-            Some(tgt) if !repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) && !tgt.disableProxy => tgt,
+            Some(tgt) if !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) && !tgt.disable_proxy => tgt,
             _ => continue,
         };
-        targets.push(taggingProxyTarget { client: tgt, tags: None });
+        targets.push(TaggingProxyTarget { client: tgt, tags: None });
     }
     if targets.is_empty() {
-        let err = anyhow::Error::new(RemoteTargetConnectionErr { Bucket: bucket.to_string(), Err: Some(anyhow!("no available remote replication target").into()), ..Default::default() });
-        let code = authorizeTaggingProxy(auth, ctx, r, (action, &opts.VersionID), "", Some(&err)).await;
-        return (Vec::new(), proxyResult { Err: Some(Arc::new(err)), ..Default::default() }, code);
+        let err = anyhow::Error::new(RemoteTargetConnectionErr { bucket: bucket.to_string(), err: Some(anyhow!("no available remote replication target").into()), ..Default::default() });
+        let code = authorize_tagging_proxy(auth, ctx, r, (action, &opts.version_id), "", Some(&err)).await;
+        return (Vec::new(), ProxyResult { err: Some(Arc::new(err)), ..Default::default() }, code);
     }
 
     // var wg sync.WaitGroup -> join_all
     let mut errs: Vec<Option<Arc<Error>>> = Vec::with_capacity(targets.len());
     let results = futures::future::join_all(targets.iter().map(|t| async move {
         let tgt = &t.client;
-        tgt.GetObjectTagging(ctx, &tgt.Bucket, object, s3c::GetObjectTaggingOptions {
-            VersionID: opts.VersionID.clone(),
-            Internal: s3c::AdvancedObjectTaggingOptions { ReplicationProxyRequest: "true".to_string(), ..Default::default() },
+        tgt.get_object_tagging(ctx, &tgt.bucket, object, s3c::GetObjectTaggingOptions {
+            version_id: opts.version_id.clone(),
+            internal: s3c::AdvancedObjectTaggingOptions { replication_proxy_request: "true".to_string(), ..Default::default() },
             ..Default::default()
         }).await
     })).await;
@@ -221,122 +221,122 @@ pub(crate) async fn readTaggingProxyTargets(auth: &AuthCtx<'_>, ctx: &Ctx, bucke
         }
     }
 
-    let mut firstNotFound: Option<Arc<Error>> = None;
-    let mut readErr: Option<Arc<Error>> = None;
+    let mut first_not_found: Option<Arc<Error>> = None;
+    let mut read_err: Option<Arc<Error>> = None;
     for err in errs.iter() {
         match err {
             None => {}
-            Some(err) if isRemoteTaggingNotFound(Some(err)) => {
-                if firstNotFound.is_none() {
-                    firstNotFound = Some(err.clone());
+            Some(err) if is_remote_tagging_not_found(Some(err)) => {
+                if first_not_found.is_none() {
+                    first_not_found = Some(err.clone());
                 }
             }
             Some(err) => {
-                let code = authorizeTaggingProxy(auth, ctx, r, (action, &opts.VersionID), "", Some(err)).await;
-                if code != ErrNone {
-                    return (Vec::new(), proxyResult::default(), code);
+                let code = authorize_tagging_proxy(auth, ctx, r, (action, &opts.version_id), "", Some(err)).await;
+                if code != ERR_NONE {
+                    return (Vec::new(), ProxyResult::default(), code);
                 }
-                if readErr.is_none() {
-                    readErr = Some(err.clone());
+                if read_err.is_none() {
+                    read_err = Some(err.clone());
                 }
             }
         }
     }
-    let mut present: Vec<taggingProxyTarget> = Vec::with_capacity(targets.len());
+    let mut present: Vec<TaggingProxyTarget> = Vec::with_capacity(targets.len());
     for (i, mut tgt) in targets.into_iter().enumerate() {
         if errs[i].is_some() {
             continue;
         }
         if tgt.tags.is_none() {
-            tgt.tags = tags::MapToObjectTags(&HashMap::new()).ok();
+            tgt.tags = tags::map_to_object_tags(&HashMap::new()).ok();
         }
-        let code = authorizeTaggingProxy(auth, ctx, r, (action, &opts.VersionID), &tgt.tags.as_ref().map_or_default(s3lite_s3client::tags::Tags::String), None).await;
-        if code != ErrNone {
-            return (Vec::new(), proxyResult::default(), code);
+        let code = authorize_tagging_proxy(auth, ctx, r, (action, &opts.version_id), &tgt.tags.as_ref().map_or_default(s3lite_s3client::tags::Tags::string), None).await;
+        if code != ERR_NONE {
+            return (Vec::new(), ProxyResult::default(), code);
         }
         present.push(tgt);
     }
-    if readErr.is_some() {
-        return (Vec::new(), proxyResult { Err: readErr, ..Default::default() }, ErrNone);
+    if read_err.is_some() {
+        return (Vec::new(), ProxyResult { err: read_err, ..Default::default() }, ERR_NONE);
     }
     if present.is_empty() {
         // With no object anywhere, authorize the empty tag set once before
         // disclosing its absence. No write RPC can help a missing replica.
-        let code = authorizeTaggingProxy(auth, ctx, r, (action, &opts.VersionID), "", firstNotFound.as_deref()).await;
-        return (Vec::new(), proxyResult { Err: firstNotFound, ..Default::default() }, code);
+        let code = authorize_tagging_proxy(auth, ctx, r, (action, &opts.version_id), "", first_not_found.as_deref()).await;
+        return (Vec::new(), ProxyResult { err: first_not_found, ..Default::default() }, code);
     }
-    (present, proxyResult::default(), ErrNone)
+    (present, ProxyResult::default(), ERR_NONE)
 }
 
 /// proxyTaggingToRepTarget proxies tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyTaggingToRepTarget(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (proxyResult, APIErrorCode) {
+pub async fn proxy_tagging_to_rep_target(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxy_targets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (ProxyResult, APIErrorCode) {
     let _repl = auth.repl;
-    if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
-        return (proxyResult::default(), ErrNone);
+    if opts.proxy_request || (opts.proxy_header_set && !opts.proxy_request) {
+        return (ProxyResult::default(), ERR_NONE);
     }
-    let (targets, proxy, authErr) = readTaggingProxyTargets(auth, ctx, bucket, object, opts, proxyTargets, r, action).await;
-    if authErr != ErrNone || proxy.Err.is_some() {
-        return (proxy, authErr);
+    let (targets, proxy, auth_err) = read_tagging_proxy_targets(auth, ctx, bucket, object, opts, proxy_targets, r, action).await;
+    if auth_err != ERR_NONE || proxy.err.is_some() {
+        return (proxy, auth_err);
     }
 
     // var wg sync.WaitGroup -> join_all
-    let writeErrs: Vec<Option<Error>> = futures::future::join_all(targets.iter().map(|target| async move {
+    let write_errs: Vec<Option<Error>> = futures::future::join_all(targets.iter().map(|target| async move {
         let tgt = &target.client;
         if let Some(tags_) = tags_ {
-            tgt.PutObjectTagging(ctx, &tgt.Bucket, object, tags_, s3c::PutObjectTaggingOptions {
-                VersionID: opts.VersionID.clone(),
-                Internal: s3c::AdvancedObjectTaggingOptions { ReplicationProxyRequest: "true".to_string(), ..Default::default() },
+            tgt.put_object_tagging(ctx, &tgt.bucket, object, tags_, s3c::PutObjectTaggingOptions {
+                version_id: opts.version_id.clone(),
+                internal: s3c::AdvancedObjectTaggingOptions { replication_proxy_request: "true".to_string(), ..Default::default() },
                 ..Default::default()
             }).await.err()
         } else {
-            tgt.RemoveObjectTagging(ctx, &tgt.Bucket, object, s3c::RemoveObjectTaggingOptions {
-                VersionID: opts.VersionID.clone(),
-                Internal: s3c::AdvancedObjectTaggingOptions { ReplicationProxyRequest: "true".to_string(), ..Default::default() },
+            tgt.remove_object_tagging(ctx, &tgt.bucket, object, s3c::RemoveObjectTaggingOptions {
+                version_id: opts.version_id.clone(),
+                internal: s3c::AdvancedObjectTaggingOptions { replication_proxy_request: "true".to_string(), ..Default::default() },
                 ..Default::default()
             }).await.err()
         }
     })).await;
-    let mut lastErr: Option<Error> = None;
-    for err in writeErrs {
+    let mut last_err: Option<Error> = None;
+    for err in write_errs {
         match err {
-            None => return (proxy, ErrNone),
+            None => return (proxy, ERR_NONE),
             Some(err) => {
-                lastErr = Some(err);
+                last_err = Some(err);
             }
         }
     }
-    (proxyResult { Err: lastErr.map(Arc::new), ..Default::default() }, ErrNone)
+    (ProxyResult { err: last_err.map(Arc::new), ..Default::default() }, ERR_NONE)
 }
 
 /// proxyGetTaggingToRepTarget proxies get tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyGetTaggingToRepTarget(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (Option<tags::Tags>, proxyResult, APIErrorCode) {
+pub async fn proxy_get_tagging_to_rep_target(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxy_targets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (Option<tags::Tags>, ProxyResult, APIErrorCode) {
     let _repl = auth.repl;
-    if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
-        return (None, proxyResult::default(), ErrNone);
+    if opts.proxy_request || (opts.proxy_header_set && !opts.proxy_request) {
+        return (None, ProxyResult::default(), ERR_NONE);
     }
-    let (targets, proxy, authErr) = readTaggingProxyTargets(auth, ctx, bucket, object, opts, proxyTargets, r, action).await;
-    if authErr != ErrNone || proxy.Err.is_some() {
-        return (None, proxy, authErr);
+    let (targets, proxy, auth_err) = read_tagging_proxy_targets(auth, ctx, bucket, object, opts, proxy_targets, r, action).await;
+    if auth_err != ERR_NONE || proxy.err.is_some() {
+        return (None, proxy, auth_err);
     }
-    (targets[0].tags.clone(), proxy, ErrNone)
+    (targets[0].tags.clone(), proxy, ERR_NONE)
 }
 
-pub fn scheduleReplicationDelete(repl: &ReplState, _ctx: &Ctx, dv: DeletedObjectReplicationInfo, _o: Arc<dyn ObjectLayer>) {
-    if let Some(pool) = repl.replication_pool.GetNonBlocking() {
-        pool.queueReplicaDeleteTask(dv.clone());
+pub fn schedule_replication_delete(repl: &ReplState, _ctx: &Ctx, dv: DeletedObjectReplicationInfo, _o: Arc<dyn ObjectLayer>) {
+    if let Some(pool) = repl.replication_pool.get_non_blocking() {
+        pool.queue_replica_delete_task(dv.clone());
     }
     // ReplicationStats.Update is async in the port (site replication stats); this function is not, so the updates run as a task.
     if let Some(stats) = repl.replication_stats.load_full() {
-        let bucket = dv.Bucket.clone();
-        let infos: Vec<replicatedTargetInfo> = dv.DeletedObject.ReplicationState.Targets.keys().map(|arn| replicatedTargetInfo { Arn: arn.clone(), Size: 0, Duration: Duration::from_secs(0), OpType: replication::DeleteReplicationType, ..Default::default() }).collect();
+        let bucket = dv.bucket.clone();
+        let infos: Vec<ReplicatedTargetInfo> = dv.deleted_object.replication_state.targets.keys().map(|arn| ReplicatedTargetInfo { arn: arn.clone(), size: 0, duration: Duration::from_secs(0), op_type: replication::DELETE_REPLICATION_TYPE, ..Default::default() }).collect();
         tokio::spawn(async move {
             for ri in infos.iter() {
-                stats.Update(&bucket, ri, replication::Pending.clone(), replication::StatusType("".to_string())).await;
+                stats.update(&bucket, ri, replication::PENDING.clone(), replication::StatusType("".to_string())).await;
             }
         });
     }
 }
 
-pub use s3lite_types::reloc::usage_cache::replicationConfig;
+pub use s3lite_types::reloc::usage_cache::ReplicationConfig;

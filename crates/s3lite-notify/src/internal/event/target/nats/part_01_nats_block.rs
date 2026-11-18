@@ -16,7 +16,7 @@ use super::*;
 
 // Go blocking calls -> async async-nats; bridge with block_on.
 #[cfg(feature = "nats")]
-pub(super) fn natsBlock<F: std::future::IntoFuture>(f: F) -> F::Output {
+pub(super) fn nats_block<F: std::future::IntoFuture>(f: F) -> F::Output {
     s3lite_rt::block_on(f.into_future())
 }
 
@@ -28,167 +28,167 @@ pub type NatsJetStream = async_nats::jetstream::Context; // nats.JetStream
 // stan.Conn: see part_03_stan.rs (NATS Streaming client over the plain NATS connection).
 
 // nats.ErrNoServers.Error()
-pub(super) fn isNatsErrNoServers(err: &Error) -> bool {
+pub(super) fn is_nats_err_no_servers(err: &Error) -> bool {
     err.to_string().contains("no servers available for connection")
 }
 
 // NATS related constants
-pub const NATSAddress: &str = "address";
-pub const NATSSubject: &str = "subject";
-pub const NATSUsername: &str = "username";
-pub const NATSUserCredentials: &str = "user_credentials";
-pub const NATSPassword: &str = "password";
-pub const NATSToken: &str = "token";
-pub const NATSNKeySeed: &str = "nkey_seed";
+pub const NATS_ADDRESS: &str = "address";
+pub const NATS_SUBJECT: &str = "subject";
+pub const NATS_USERNAME: &str = "username";
+pub const NATS_USER_CREDENTIALS: &str = "user_credentials";
+pub const NATS_PASSWORD: &str = "password";
+pub const NATS_TOKEN: &str = "token";
+pub const NATSN_KEY_SEED: &str = "nkey_seed";
 pub const NATSTLS: &str = "tls";
-pub const NATSTLSSkipVerify: &str = "tls_skip_verify";
-pub const NATSTLSHandshakeFirst: &str = "tls_handshake_first";
-pub const NATSPingInterval: &str = "ping_interval";
-pub const NATSQueueDir: &str = "queue_dir";
-pub const NATSQueueLimit: &str = "queue_limit";
-pub const NATSCertAuthority: &str = "cert_authority";
-pub const NATSClientCert: &str = "client_cert";
-pub const NATSClientKey: &str = "client_key";
+pub const NATSTLS_SKIP_VERIFY: &str = "tls_skip_verify";
+pub const NATSTLS_HANDSHAKE_FIRST: &str = "tls_handshake_first";
+pub const NATS_PING_INTERVAL: &str = "ping_interval";
+pub const NATS_QUEUE_DIR: &str = "queue_dir";
+pub const NATS_QUEUE_LIMIT: &str = "queue_limit";
+pub const NATS_CERT_AUTHORITY: &str = "cert_authority";
+pub const NATS_CLIENT_CERT: &str = "client_cert";
+pub const NATS_CLIENT_KEY: &str = "client_key";
 
 // Streaming constants - deprecated
-pub const NATSStreaming: &str = "streaming";
-pub const NATSStreamingClusterID: &str = "streaming_cluster_id";
-pub const NATSStreamingAsync: &str = "streaming_async";
-pub const NATSStreamingMaxPubAcksInFlight: &str = "streaming_max_pub_acks_in_flight";
+pub const NATS_STREAMING: &str = "streaming";
+pub const NATS_STREAMING_CLUSTER_ID: &str = "streaming_cluster_id";
+pub const NATS_STREAMING_ASYNC: &str = "streaming_async";
+pub const NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT: &str = "streaming_max_pub_acks_in_flight";
 
 // JetStream constants
-pub const NATSJetStream: &str = "jetstream";
+pub const NATS_JET_STREAM: &str = "jetstream";
 
-pub const EnvNATSEnable: &str = "S3LITE_NOTIFY_NATS_ENABLE";
-pub const EnvNATSAddress: &str = "S3LITE_NOTIFY_NATS_ADDRESS";
-pub const EnvNATSSubject: &str = "S3LITE_NOTIFY_NATS_SUBJECT";
-pub const EnvNATSUsername: &str = "S3LITE_NOTIFY_NATS_USERNAME";
-pub const EnvNATSUserCredentials: &str = "S3LITE_NOTIFY_NATS_USER_CREDENTIALS";
-pub const EnvNATSPassword: &str = "S3LITE_NOTIFY_NATS_PASSWORD";
-pub const EnvNATSToken: &str = "S3LITE_NOTIFY_NATS_TOKEN";
-pub const EnvNATSNKeySeed: &str = "S3LITE_NOTIFY_NATS_NKEY_SEED";
-pub const EnvNATSTLS: &str = "S3LITE_NOTIFY_NATS_TLS";
-pub const EnvNATSTLSSkipVerify: &str = "S3LITE_NOTIFY_NATS_TLS_SKIP_VERIFY";
-pub const EnvNatsTLSHandshakeFirst: &str = "S3LITE_NOTIFY_NATS_TLS_HANDSHAKE_FIRST";
-pub const EnvNATSPingInterval: &str = "S3LITE_NOTIFY_NATS_PING_INTERVAL";
-pub const EnvNATSQueueDir: &str = "S3LITE_NOTIFY_NATS_QUEUE_DIR";
-pub const EnvNATSQueueLimit: &str = "S3LITE_NOTIFY_NATS_QUEUE_LIMIT";
-pub const EnvNATSCertAuthority: &str = "S3LITE_NOTIFY_NATS_CERT_AUTHORITY";
-pub const EnvNATSClientCert: &str = "S3LITE_NOTIFY_NATS_CLIENT_CERT";
-pub const EnvNATSClientKey: &str = "S3LITE_NOTIFY_NATS_CLIENT_KEY";
+pub const ENV_NATS_ENABLE: &str = "S3LITE_NOTIFY_NATS_ENABLE";
+pub const ENV_NATS_ADDRESS: &str = "S3LITE_NOTIFY_NATS_ADDRESS";
+pub const ENV_NATS_SUBJECT: &str = "S3LITE_NOTIFY_NATS_SUBJECT";
+pub const ENV_NATS_USERNAME: &str = "S3LITE_NOTIFY_NATS_USERNAME";
+pub const ENV_NATS_USER_CREDENTIALS: &str = "S3LITE_NOTIFY_NATS_USER_CREDENTIALS";
+pub const ENV_NATS_PASSWORD: &str = "S3LITE_NOTIFY_NATS_PASSWORD";
+pub const ENV_NATS_TOKEN: &str = "S3LITE_NOTIFY_NATS_TOKEN";
+pub const ENV_NATSN_KEY_SEED: &str = "S3LITE_NOTIFY_NATS_NKEY_SEED";
+pub const ENV_NATSTLS: &str = "S3LITE_NOTIFY_NATS_TLS";
+pub const ENV_NATSTLS_SKIP_VERIFY: &str = "S3LITE_NOTIFY_NATS_TLS_SKIP_VERIFY";
+pub const ENV_NATS_TLS_HANDSHAKE_FIRST: &str = "S3LITE_NOTIFY_NATS_TLS_HANDSHAKE_FIRST";
+pub const ENV_NATS_PING_INTERVAL: &str = "S3LITE_NOTIFY_NATS_PING_INTERVAL";
+pub const ENV_NATS_QUEUE_DIR: &str = "S3LITE_NOTIFY_NATS_QUEUE_DIR";
+pub const ENV_NATS_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_NATS_QUEUE_LIMIT";
+pub const ENV_NATS_CERT_AUTHORITY: &str = "S3LITE_NOTIFY_NATS_CERT_AUTHORITY";
+pub const ENV_NATS_CLIENT_CERT: &str = "S3LITE_NOTIFY_NATS_CLIENT_CERT";
+pub const ENV_NATS_CLIENT_KEY: &str = "S3LITE_NOTIFY_NATS_CLIENT_KEY";
 
 // Streaming constants - deprecated
-pub const EnvNATSStreaming: &str = "S3LITE_NOTIFY_NATS_STREAMING";
-pub const EnvNATSStreamingClusterID: &str = "S3LITE_NOTIFY_NATS_STREAMING_CLUSTER_ID";
-pub const EnvNATSStreamingAsync: &str = "S3LITE_NOTIFY_NATS_STREAMING_ASYNC";
-pub const EnvNATSStreamingMaxPubAcksInFlight: &str = "S3LITE_NOTIFY_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT";
+pub const ENV_NATS_STREAMING: &str = "S3LITE_NOTIFY_NATS_STREAMING";
+pub const ENV_NATS_STREAMING_CLUSTER_ID: &str = "S3LITE_NOTIFY_NATS_STREAMING_CLUSTER_ID";
+pub const ENV_NATS_STREAMING_ASYNC: &str = "S3LITE_NOTIFY_NATS_STREAMING_ASYNC";
+pub const ENV_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT: &str = "S3LITE_NOTIFY_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT";
 
 // Jetstream constants
-pub const EnvNATSJetStream: &str = "S3LITE_NOTIFY_NATS_JETSTREAM";
+pub const ENV_NATS_JET_STREAM: &str = "S3LITE_NOTIFY_NATS_JETSTREAM";
 
 // anonymous struct in Go: JetStream struct {...} `json:"jetStream"`
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NATSArgsJetStream {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
 }
 
 // anonymous struct in Go: Streaming struct {...} `json:"streaming"`
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NATSArgsStreaming {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "clusterID")]
-    pub ClusterID: String,
+    pub cluster_id: String,
     #[serde(rename = "async")]
-    pub Async: bool,
+    pub async_: bool,
     #[serde(rename = "maxPubAcksInflight")]
-    pub MaxPubAcksInflight: i32,
+    pub max_pub_acks_inflight: i32,
 }
 
 // NATSArgs - NATS target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct NATSArgs {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "address")]
-    pub Address: xnet::Host,
+    pub address: xnet::Host,
     #[serde(rename = "subject")]
-    pub Subject: String,
+    pub subject: String,
     #[serde(rename = "username")]
-    pub Username: String,
+    pub username: String,
     #[serde(rename = "userCredentials")]
-    pub UserCredentials: String,
+    pub user_credentials: String,
     #[serde(rename = "password")]
-    pub Password: String,
+    pub password: String,
     #[serde(rename = "token")]
-    pub Token: String,
+    pub token: String,
     #[serde(rename = "nKeySeed")]
-    pub NKeySeed: String,
+    pub n_key_seed: String,
     #[serde(rename = "tls")]
-    pub TLS: bool,
+    pub tls: bool,
     #[serde(rename = "tlsSkipVerify")]
-    pub TLSSkipVerify: bool,
+    pub tls_skip_verify: bool,
     #[serde(rename = "tlsHandshakeFirst")]
-    pub TLSHandshakeFirst: bool,
+    pub tls_handshake_first: bool,
     #[serde(rename = "secure")]
-    pub Secure: bool,
+    pub secure: bool,
     #[serde(rename = "certAuthority")]
-    pub CertAuthority: String,
+    pub cert_authority: String,
     #[serde(rename = "clientCert")]
-    pub ClientCert: String,
+    pub client_cert: String,
     #[serde(rename = "clientKey")]
-    pub ClientKey: String,
+    pub client_key: String,
     #[serde(rename = "pingInterval")]
-    pub PingInterval: i64,
+    pub ping_interval: i64,
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
     #[serde(rename = "queueLimit")]
-    pub QueueLimit: u64,
+    pub queue_limit: u64,
     #[serde(rename = "jetStream")]
-    pub JetStream: NATSArgsJetStream,
+    pub jet_stream: NATSArgsJetStream,
     #[serde(rename = "streaming")]
-    pub Streaming: NATSArgsStreaming,
+    pub streaming: NATSArgsStreaming,
 
     #[serde(skip)] // json:"-"
-    pub RootCAs: Option<Vec<u8>>, // *x509.CertPool (PEM)
+    pub root_c_as: Option<Vec<u8>>, // *x509.CertPool (PEM)
 }
 
 impl NATSArgs {
     // Validate NATSArgs fields
-    pub fn Validate(&self) -> Result<()> {
-        if !self.Enable {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.enable {
             return Ok(());
         }
 
-        if self.Address.IsEmpty() {
+        if self.address.is_blank() {
             return Err(anyhow!("empty address"));
         }
 
-        if self.Subject == "" {
+        if self.subject == "" {
             return Err(anyhow!("empty subject"));
         }
 
-        if self.ClientCert != "" && self.ClientKey == "" || self.ClientCert == "" && self.ClientKey != "" {
+        if self.client_cert != "" && self.client_key == "" || self.client_cert == "" && self.client_key != "" {
             return Err(anyhow!("cert and key must be specified as a pair"));
         }
 
-        if self.Username != "" && self.Password == "" || self.Username == "" && self.Password != "" {
+        if self.username != "" && self.password == "" || self.username == "" && self.password != "" {
             return Err(anyhow!("username and password must be specified as a pair"));
         }
 
-        if self.Streaming.Enable
-            && self.Streaming.ClusterID == "" {
+        if self.streaming.enable
+            && self.streaming.cluster_id == "" {
                 return Err(anyhow!("empty cluster id"));
             }
 
-        if self.JetStream.Enable
-            && self.Subject == "" {
+        if self.jet_stream.enable
+            && self.subject == "" {
                 return Err(anyhow!("empty subject"));
             }
 
-        if self.QueueDir != ""
-            && !Path::new(&self.QueueDir).is_absolute() {
+        if self.queue_dir != ""
+            && !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
 
@@ -197,79 +197,79 @@ impl NATSArgs {
 
     // To obtain a nats connection from args.
 #[cfg(feature = "nats")]
-    pub fn connectNats(&self) -> Result<NatsConn> {
-        let mut connOpts = async_nats::ConnectOptions::new().name("s3.lite Notification").max_reconnects(None);
-        if self.Username != "" && self.Password != "" {
-            connOpts = connOpts.user_and_password(self.Username.clone(), self.Password.clone());
+    pub fn connect_nats(&self) -> Result<NatsConn> {
+        let mut conn_opts = async_nats::ConnectOptions::new().name("s3.lite Notification").max_reconnects(None);
+        if self.username != "" && self.password != "" {
+            conn_opts = conn_opts.user_and_password(self.username.clone(), self.password.clone());
         }
-        if self.UserCredentials != "" {
-            connOpts = natsBlock(connOpts.credentials_file(&self.UserCredentials))?;
+        if self.user_credentials != "" {
+            conn_opts = nats_block(conn_opts.credentials_file(&self.user_credentials))?;
         }
-        if self.Token != "" {
-            connOpts = connOpts.token(self.Token.clone());
+        if self.token != "" {
+            conn_opts = conn_opts.token(self.token.clone());
         }
-        if self.NKeySeed != "" {
-            connOpts = connOpts.nkey(self.NKeySeed.clone());
+        if self.n_key_seed != "" {
+            conn_opts = conn_opts.nkey(self.n_key_seed.clone());
         }
-        if self.Secure || self.TLS && self.TLSSkipVerify {
+        if self.secure || self.tls && self.tls_skip_verify {
             // nats.Secure(nil)
             // TODO(port): TLSSkipVerify has no async-nats equivalent
-            connOpts = connOpts.require_tls(true);
-        } else if self.TLS {
+            conn_opts = conn_opts.require_tls(true);
+        } else if self.tls {
             // nats.Secure(&tls.Config{RootCAs: n.RootCAs})
             // TODO(port): RootCAs (in-memory pool) -> add_root_certificates(path)
-            connOpts = connOpts.require_tls(true);
+            conn_opts = conn_opts.require_tls(true);
         }
-        if self.TLSHandshakeFirst {
-            connOpts = connOpts.tls_first();
+        if self.tls_handshake_first {
+            conn_opts = conn_opts.tls_first();
         }
-        if self.CertAuthority != "" {
-            connOpts = connOpts.add_root_certificates(std::path::PathBuf::from(&self.CertAuthority));
+        if self.cert_authority != "" {
+            conn_opts = conn_opts.add_root_certificates(std::path::PathBuf::from(&self.cert_authority));
         }
-        if self.ClientCert != "" && self.ClientKey != "" {
-            connOpts = connOpts.add_client_certificate(std::path::PathBuf::from(&self.ClientCert), std::path::PathBuf::from(&self.ClientKey));
+        if self.client_cert != "" && self.client_key != "" {
+            conn_opts = conn_opts.add_client_certificate(std::path::PathBuf::from(&self.client_cert), std::path::PathBuf::from(&self.client_key));
         }
-        Ok(natsBlock(connOpts.connect(self.Address.String()))?)
+        Ok(nats_block(conn_opts.connect(self.address.string()))?)
     }
 
     // To obtain a streaming connection from args.
 #[cfg(feature = "nats")]
-    pub fn connectStan(&self) -> Result<StanConn> {
+    pub fn connect_stan(&self) -> Result<StanConn> {
         let mut scheme = "nats";
-        if self.Secure {
+        if self.secure {
             scheme = "tls";
         }
 
-        let addressURL: String;
+        let address_url: String;
         //nolint:gocritic
-        if self.Username != "" && self.Password != "" {
-            addressURL = format!("{}://{}:{}@{}", scheme, self.Username, self.Password, self.Address.String());
-        } else if self.Token != "" {
-            addressURL = format!("{}://{}@{}", scheme, self.Token, self.Address.String());
+        if self.username != "" && self.password != "" {
+            address_url = format!("{}://{}:{}@{}", scheme, self.username, self.password, self.address.string());
+        } else if self.token != "" {
+            address_url = format!("{}://{}@{}", scheme, self.token, self.address.string());
         } else {
-            addressURL = format!("{}://{}", scheme, self.Address.String());
+            address_url = format!("{}://{}", scheme, self.address.string());
         }
 
         // The Go code builds `addressURL` and hands it to stan.NatsURL; connectNats applies the very same
         // credentials / TLS settings on the shared connection, so reuse it.
-        let _ = addressURL;
-        let clientID = uuid::Uuid::new_v4().to_string();
-        let nc = self.connectNats()?;
-        StanConn::connect(nc, &self.Streaming.ClusterID, &clientID, self.Streaming.MaxPubAcksInflight)
+        let _ = address_url;
+        let client_id = uuid::Uuid::new_v4().to_string();
+        let nc = self.connect_nats()?;
+        StanConn::connect(nc, &self.streaming.cluster_id, &client_id, self.streaming.max_pub_acks_inflight)
     }
 }
 
 // NATSTarget - NATS target.
 #[cfg(feature = "nats")]
 pub struct NATSTarget {
-    pub initOnce: once::Init,
+    pub init_once: once::Init,
 
     pub id: event::TargetID,
     pub args: NATSArgs,
-    pub natsConn: std::sync::Mutex<Option<NatsConn>>,
-    pub stanConn: std::sync::Mutex<Option<Arc<StanConn>>>,
+    pub nats_conn: std::sync::Mutex<Option<NatsConn>>,
+    pub stan_conn: std::sync::Mutex<Option<Arc<StanConn>>>,
     pub jstream: std::sync::Mutex<Option<NatsJetStream>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub loggerOnce: logger::LogOnce,
-    pub quitCh: tokio_util::sync::CancellationToken,
+    pub logger_once: logger::LogOnce,
+    pub quit_ch: tokio_util::sync::CancellationToken,
 }

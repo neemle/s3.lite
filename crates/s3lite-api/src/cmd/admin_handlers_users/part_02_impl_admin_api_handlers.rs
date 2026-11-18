@@ -6,101 +6,101 @@ use crate::pkg::policy;
 use s3lite_time::Timestamp;
 
 /// The most a group update request carries.
-const maxGroupUpdateBody: usize = 4 << 20;
+const MAX_GROUP_UPDATE_BODY: usize = 4 << 20;
 
 /// The site replication item of a change of an internal user.
-pub fn userChangeItem(accessKey: &str, userReq: Option<admin_types::AddOrUpdateUserReq>, isDelete: bool, updatedAt: Timestamp) -> admin_types::SRIAMItem {
+pub fn user_change_item(access_key: &str, user_req: Option<admin_types::AddOrUpdateUserReq>, is_delete: bool, updated_at: Timestamp) -> admin_types::SRIAMItem {
     admin_types::SRIAMItem {
-        Type: admin_types::SRIAMItemIAMUser.to_string(),
-        IAMUser: Some(admin_types::SRIAMUser { AccessKey: accessKey.to_string(), IsDeleteReq: isDelete, UserReq: userReq, ..Default::default() }),
-        UpdatedAt: updatedAt,
+        type_: admin_types::SRIAM_ITEM_IAM_USER.to_string(),
+        iam_user: Some(admin_types::SRIAMUser { access_key: access_key.to_string(), is_delete_req: is_delete, user_req: user_req, ..Default::default() }),
+        updated_at: updated_at,
         ..Default::default()
     }
 }
 
 /// The site replication item of a change of a group.
-pub fn groupChangeItem(updateReq: admin_types::GroupAddRemove, updatedAt: Timestamp) -> admin_types::SRIAMItem {
+pub fn group_change_item(update_req: admin_types::GroupAddRemove, updated_at: Timestamp) -> admin_types::SRIAMItem {
     admin_types::SRIAMItem {
-        Type: admin_types::SRIAMItemGroupInfo.to_string(),
-        GroupInfo: Some(admin_types::SRGroupInfo { UpdateReq: updateReq, ..Default::default() }),
-        UpdatedAt: updatedAt,
+        type_: admin_types::SRIAM_ITEM_GROUP_INFO.to_string(),
+        group_info: Some(admin_types::SRGroupInfo { update_req: update_req, ..Default::default() }),
+        updated_at: updated_at,
         ..Default::default()
     }
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // RemoveUser - DELETE /api/v1/users/{accessKey}
-    pub(crate) async fn RemoveUser(&self, c: AdminCall) -> AdminResult {
-        let (_, cred) = c.auth(policy::DeleteUserAdminAction).await?;
-        let accessKey = c.var("accessKey");
+    pub(crate) async fn remove_user(&self, c: AdminCall) -> AdminResult {
+        let (_, cred) = c.auth(policy::DELETE_USER_ADMIN_ACTION).await?;
+        let access_key = c.var("accessKey");
         let iam = &self.app.iam.iam_sys;
         // Neither temporary credentials nor service accounts: this API removes internal users only.
-        if c.or_fail(iam.IsTempUser(&accessKey))?.0 || c.or_fail(iam.IsServiceAccount(&accessKey))?.0 {
+        if c.or_fail(iam.is_temp_user(&access_key))?.0 || c.or_fail(iam.is_service_account(&access_key))?.0 {
             return Err(c.not_allowed());
         }
         // The root user cannot be removed, and nobody removes themselves.
-        if accessKey == self.app.iam.active_cred.read().AccessKey || accessKey == cred.AccessKey {
+        if access_key == self.app.iam.active_cred.read().access_key || access_key == cred.access_key {
             return Err(c.not_allowed());
         }
-        c.or_fail(iam.DeleteUser(&c.ctx, &accessKey, true).await)?;
-        c.iam_hook(userChangeItem(&accessKey, None, true, UTCNow())).await;
+        c.or_fail(iam.delete_user(&c.ctx, &access_key, true).await)?;
+        c.iam_hook(user_change_item(&access_key, None, true, utc_now())).await;
         c.ok()
     }
 
     // ListBucketUsers - GET /api/v1/users?bucket={bucket}
-    pub async fn ListBucketUsers(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ListUsersAdminAction).await?;
-        let users = c.or_fail(self.app.iam.iam_sys.ListBucketUsers(&c.ctx, &c.form("bucket")).await)?;
+    pub async fn list_bucket_users(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::LIST_USERS_ADMIN_ACTION).await?;
+        let users = c.or_fail(self.app.iam.iam_sys.list_bucket_users(&c.ctx, &c.form("bucket")).await)?;
         c.ok_json(&users)
     }
 
     // ListUsers - GET /api/v1/users
-    pub async fn ListUsers(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ListUsersAdminAction).await?;
+    pub async fn list_users(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::LIST_USERS_ADMIN_ACTION).await?;
         let iam = &self.app.iam.iam_sys;
-        let mut allCredentials = c.or_fail(iam.ListUsers(&c.ctx).await)?;
+        let mut all_credentials = c.or_fail(iam.list_users(&c.ctx).await)?;
         // Add ldap users which have mapped policies if in LDAP mode
-        match iam.ListLDAPUsers(&c.ctx).await {
-            Ok(ldapUsers) => allCredentials.extend(ldapUsers),
+        match iam.list_ldap_users(&c.ctx).await {
+            Ok(ldap_users) => all_credentials.extend(ldap_users),
             Err(err) if err_eq!(err, IamError::IAMActionNotAllowed) => {}
             Err(err) => return Err(c.fail_err(&err)),
         }
-        c.ok_json(&allCredentials)
+        c.ok_json(&all_credentials)
     }
 
     // GetUserInfo - GET /api/v1/users/{accessKey}
-    pub async fn GetUserInfo(&self, c: AdminCall) -> AdminResult {
+    pub async fn get_user_info(&self, c: AdminCall) -> AdminResult {
         let name = c.var("accessKey");
         let (cred, owner) = c.signed().await?;
-        let mut args = c.args(&cred, owner, policy::GetUserAdminAction);
-        args.DenyOnly = name == cred.AccessKey;
+        let mut args = c.args(&cred, owner, policy::GET_USER_ADMIN_ACTION);
+        args.deny_only = name == cred.access_key;
         if !c.is_allowed(args).await {
-            return Err(c.fail(ErrAccessDenied));
+            return Err(c.fail(ERR_ACCESS_DENIED));
         }
-        let userInfo = c.or_fail(self.app.iam.iam_sys.GetUserInfo(&c.ctx, &name).await)?;
-        c.ok_json(&userInfo)
+        let user_info = c.or_fail(self.app.iam.iam_sys.get_user_info(&c.ctx, &name).await)?;
+        c.ok_json(&user_info)
     }
 
     // UpdateGroupMembers - PUT /api/v1/groups/{group}/members
-    pub(crate) async fn UpdateGroupMembers(&self, mut c: AdminCall) -> AdminResult {
-        c.auth(policy::AddUserToGroupAdminAction).await?;
-        let mut updReq: admin_types::GroupAddRemove = c.json_body(maxGroupUpdateBody).await?;
-        updReq.Group = c.var("group");
-        self.checkGroupMembers(&c, &updReq.Members)?;
-        let updatedAt = self.applyGroupUpdate(&c, &updReq).await?;
-        c.iam_hook(groupChangeItem(updReq, updatedAt)).await;
+    pub(crate) async fn update_group_members(&self, mut c: AdminCall) -> AdminResult {
+        c.auth(policy::ADD_USER_TO_GROUP_ADMIN_ACTION).await?;
+        let mut upd_req: admin_types::GroupAddRemove = c.json_body(MAX_GROUP_UPDATE_BODY).await?;
+        upd_req.group = c.var("group");
+        self.check_group_members(&c, &upd_req.members)?;
+        let updated_at = self.apply_group_update(&c, &upd_req).await?;
+        c.iam_hook(group_change_item(upd_req, updated_at)).await;
         c.ok()
     }
 
     /// Temporary credentials and the root credential are not group members.
-    fn checkGroupMembers(&self, c: &AdminCall, members: &[String]) -> std::result::Result<(), AdminErr> {
+    fn check_group_members(&self, c: &AdminCall, members: &[String]) -> std::result::Result<(), AdminErr> {
         for member in members {
-            let temp = match self.app.iam.iam_sys.IsTempUser(member) {
+            let temp = match self.app.iam.iam_sys.is_temp_user(member) {
                 Ok((ok, _)) => ok,
                 Err(err) if err_eq!(err, IamError::NoSuchUser) => false,
                 Err(err) => return Err(c.fail_err(&err)),
             };
-            if temp || *member == self.app.iam.active_cred.read().AccessKey {
+            if temp || *member == self.app.iam.active_cred.read().access_key {
                 return Err(c.not_allowed());
             }
         }
@@ -108,45 +108,45 @@ impl adminAPIHandlers {
     }
 
     /// Adds the members to the group or removes them, and returns the time of the change.
-    async fn applyGroupUpdate(&self, c: &AdminCall, updReq: &admin_types::GroupAddRemove) -> std::result::Result<Timestamp, AdminErr> {
+    async fn apply_group_update(&self, c: &AdminCall, upd_req: &admin_types::GroupAddRemove) -> std::result::Result<Timestamp, AdminErr> {
         let iam = &self.app.iam.iam_sys;
-        if updReq.IsRemove {
-            let (updatedAt, res) = iam.RemoveUsersFromGroup(&c.ctx, &updReq.Group, updReq.Members.clone()).await;
-            return c.or_fail(res.map(|()| updatedAt));
+        if upd_req.is_remove {
+            let (updated_at, res) = iam.remove_users_from_group(&c.ctx, &upd_req.group, upd_req.members.clone()).await;
+            return c.or_fail(res.map(|()| updated_at));
         }
         // A new group name must not begin or end with a space.
-        if let Err(gerr) = iam.GetGroupDescription(&updReq.Group).await
+        if let Err(gerr) = iam.get_group_description(&upd_req.group).await
             && err_eq!(gerr, IamError::NoSuchGroup)
-            && hasSpaceBE(&updReq.Group)
+            && has_space_be(&upd_req.group)
         {
-            return Err(c.fail(ErrAdminResourceInvalidArgument));
+            return Err(c.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT));
         }
         // No internal group manipulation in this API when LDAP is enabled.
-        if iam.LDAPConfig.read().Enabled() {
+        if iam.ldap_config.read().enabled() {
             return Err(c.not_allowed());
         }
-        c.or_fail(iam.AddUsersToGroup(&c.ctx, &updReq.Group, updReq.Members.clone()).await)
+        c.or_fail(iam.add_users_to_group(&c.ctx, &upd_req.group, upd_req.members.clone()).await)
     }
 
     // GetGroup - GET /api/v1/groups/{group}
-    pub async fn GetGroup(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::GetGroupAdminAction).await?;
-        let gdesc = c.or_fail(self.app.iam.iam_sys.GetGroupDescription(&c.var("group")).await)?;
+    pub async fn get_group(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::GET_GROUP_ADMIN_ACTION).await?;
+        let gdesc = c.or_fail(self.app.iam.iam_sys.get_group_description(&c.var("group")).await)?;
         c.ok_json(&gdesc)
     }
 
     // ListGroups - GET /api/v1/groups
-    pub async fn ListGroups(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ListGroupsAdminAction).await?;
-        let groups = c.or_fail(self.app.iam.iam_sys.ListGroups(&c.ctx).await)?;
+    pub async fn list_groups(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::LIST_GROUPS_ADMIN_ACTION).await?;
+        let groups = c.or_fail(self.app.iam.iam_sys.list_groups(&c.ctx).await)?;
         c.ok_json(&groups)
     }
 }
 
 // SetGroupStatus - PUT /api/v1/groups/{group}/status?status=enabled
-pub fn setGroupStatusAdminAction(status: &str) -> policy::AdminAction {
-    if admin_types::GroupStatus::from(status) == admin_types::GroupDisabled {
-        return policy::DisableGroupAdminAction;
+pub fn set_group_status_admin_action(status: &str) -> policy::AdminAction {
+    if admin_types::GroupStatus::from(status) == admin_types::GROUP_DISABLED {
+        return policy::DISABLE_GROUP_ADMIN_ACTION;
     }
-    policy::EnableGroupAdminAction
+    policy::ENABLE_GROUP_ADMIN_ACTION
 }

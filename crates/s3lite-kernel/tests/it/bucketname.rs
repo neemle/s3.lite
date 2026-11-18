@@ -2,8 +2,8 @@
 //! limits, the error texts the S3 client reports, and a parity run against the reference regular expressions.
 use regex::Regex;
 use s3lite_kernel::domain::kernel::bucketname::{
-    is_valid, is_valid_strict, validate, validate_strict, BucketNameError, CheckValidBucketName,
-    CheckValidBucketNameStrict, IsValidBucketName, IsValidBucketNameStrict,
+    is_valid, is_valid_strict, validate, validate_strict, BucketNameError, check_valid_bucket_name,
+    check_valid_bucket_name_strict, is_valid_bucket_name, is_valid_bucket_name_strict,
 };
 
 #[test]
@@ -98,11 +98,11 @@ fn error_texts_are_the_ones_the_client_reports() {
 #[test]
 fn go_spelled_wrappers_agree_with_the_idiomatic_functions() {
     for n in ["", "ab", "abc", "MyBucket", "my_bucket", "10.0.0.1", "a..b", &"x".repeat(64), "ok-name"] {
-        assert_eq!(CheckValidBucketName(n).is_ok(), validate(n).is_ok(), "{n:?}");
-        assert_eq!(CheckValidBucketNameStrict(n).is_ok(), validate_strict(n).is_ok(), "{n:?}");
-        assert_eq!(IsValidBucketName(n), is_valid(n), "{n:?}");
-        assert_eq!(IsValidBucketNameStrict(n), is_valid_strict(n), "{n:?}");
-        if let Err(e) = CheckValidBucketNameStrict(n) {
+        assert_eq!(check_valid_bucket_name(n).is_ok(), validate(n).is_ok(), "{n:?}");
+        assert_eq!(check_valid_bucket_name_strict(n).is_ok(), validate_strict(n).is_ok(), "{n:?}");
+        assert_eq!(is_valid_bucket_name(n), is_valid(n), "{n:?}");
+        assert_eq!(is_valid_bucket_name_strict(n), is_valid_strict(n), "{n:?}");
+        if let Err(e) = check_valid_bucket_name_strict(n) {
             assert_eq!(e.to_string(), validate_strict(n).unwrap_err().to_string());
             assert!(s3lite_errkit::find::<_, BucketNameError>(&e).is_some());
         }

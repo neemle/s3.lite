@@ -147,11 +147,11 @@ fn canon_all(b: &[u8]) -> Result<String, String> {
 /// decode with T, require everything consumed, encode again and compare with the original bytes.
 fn roundtrip<T: RoundTripper>(b: &[u8]) -> Result<(), String> {
     let mut v = T::default();
-    let rest = v.UnmarshalMsg(b).map_err(|e| format!("decode: {}", e))?;
+    let rest = v.unmarshal_msg(b).map_err(|e| format!("decode: {}", e))?;
     if !rest.is_empty() {
         return Err(format!("decode left {} bytes", rest.len()));
     }
-    let out = v.MarshalMsg(Vec::new()).map_err(|e| format!("encode: {}", e))?;
+    let out = v.marshal_msg(Vec::new()).map_err(|e| format!("encode: {}", e))?;
     if out == b {
         return Ok(());
     }
@@ -166,7 +166,7 @@ fn roundtrip<T: RoundTripper>(b: &[u8]) -> Result<(), String> {
 /// decode only (JSON payloads: key order and number formatting are not preserved).
 fn decodes<T: RoundTripper>(b: &[u8]) -> Result<(), String> {
     let mut v = T::default();
-    let rest = v.UnmarshalMsg(b).map_err(|e| format!("decode: {}", e))?;
+    let rest = v.unmarshal_msg(b).map_err(|e| format!("decode: {}", e))?;
     if !rest.is_empty() {
         return Err(format!("decode left {} bytes", rest.len()));
     }
@@ -185,7 +185,7 @@ fn table(name: &str) -> Option<(Check, Check, Check)> {
         "LockLock" | "LockRLock" | "LockUnlock" | "LockRUnlock" | "LockRefresh" | "LockForceUnlock" => (roundtrip::<LockArgs>, roundtrip::<LockResp>, none),
         "WalkDir" => (walkdir_opts, none, none),
         "DiskInfo" => (roundtrip::<DiskInfoOptions>, roundtrip::<DiskInfo>, none),
-        "NSScanner" => (roundtrip::<nsScannerOptions>, none, roundtrip::<nsScannerResp>),
+        "NSScanner" => (roundtrip::<NsScannerOptions>, none, roundtrip::<NsScannerResp>),
         "ReadXL" => (roundtrip::<MSS>, roundtrip::<RawFileInfo>, none),
         "ReadVersion" => (roundtrip::<MSS>, roundtrip::<FileInfo>, none),
         "DeleteFile" => (roundtrip::<DeleteFileHandlerParams>, none, none),
@@ -211,11 +211,11 @@ fn table(name: &str) -> Option<(Check, Check, Check)> {
 
 fn walkdir_opts(b: &[u8]) -> Result<(), String> {
     let mut v = WalkDirOptions::default();
-    let rest = v.UnmarshalMsg(b).map_err(|e| format!("decode: {}", e))?;
+    let rest = v.unmarshal_msg(b).map_err(|e| format!("decode: {}", e))?;
     if !rest.is_empty() {
         return Err(format!("decode left {} bytes", rest.len()));
     }
-    let out = v.MarshalMsg(Vec::new()).map_err(|e| format!("encode: {}", e))?;
+    let out = v.marshal_msg(Vec::new()).map_err(|e| format!("encode: {}", e))?;
     if canon_all(&out)? != canon_all(b)? {
         return Err(format!("re-encoded bytes differ\n rust {}\n go   {}", hex::encode(&out), hex::encode(b)));
     }

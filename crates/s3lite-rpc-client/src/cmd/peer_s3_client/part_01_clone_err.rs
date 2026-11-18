@@ -4,16 +4,16 @@ use crate::prelude::*;
 use crate::internal::grid;
 
 // The peerS3Client port lives in s3lite-ports (ports::cluster); re-exported here so `cmd::peerS3Client` keeps resolving.
-pub use s3lite_ports::ports::cluster::peerS3Client;
+pub use s3lite_ports::ports::cluster::PeerS3Client;
 
 // client to talk to peer Nodes.
-pub struct remotePeerS3Client {
+pub struct RemotePeerS3Client {
     pub node: Node,
     pub pools: parking_lot::Mutex<Vec<i64>>,
 
     // Function that returns the grid connection for this peer when initialized.
     // Will return nil if the grid connection is not initialized yet.
-    pub gridConn: Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync>,
+    pub grid_conn: Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync>,
 
     // What the client asks of its host process (drive timeout, grid).
     pub host: Arc<dyn RpcClientHost>,

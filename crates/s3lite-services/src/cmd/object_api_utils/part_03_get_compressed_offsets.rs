@@ -12,109 +12,109 @@ use super::*;
 // Since de-compression is after decryption encryption overhead is only added to compressedOffset.
 // `decryptHeaders` is Some(request headers) when the stored part index is encrypted and must be decrypted
 // (awaited) before use, None when the index is stored in the clear.
-pub(crate) async fn getCompressedOffsets(
+pub(crate) async fn get_compressed_offsets(
     cfg: &'static ConfigState,
     oi: &ObjectInfo,
     offset: i64,
-    decryptHeaders: Option<&::http::HeaderMap>,
+    decrypt_headers: Option<&::http::HeaderMap>,
 ) -> (i64, i64, usize, i64, u32) {
-    let mut compressedOffset: i64 = 0;
-    let mut partSkip: i64;
-    let mut decryptSkip: i64 = 0;
-    let mut seqNum: u32 = 0;
-    let mut skipLength: i64 = 0;
-    let mut cumulativeActualSize: i64 = 0;
-    let mut firstPartIdx: usize = 0;
-    for (i, part) in oi.Parts.iter().enumerate() {
-        cumulativeActualSize += part.ActualSize;
-        if cumulativeActualSize <= offset {
-            compressedOffset += part.Size;
+    let mut compressed_offset: i64 = 0;
+    let mut part_skip: i64;
+    let mut decrypt_skip: i64 = 0;
+    let mut seq_num: u32 = 0;
+    let mut skip_length: i64 = 0;
+    let mut cumulative_actual_size: i64 = 0;
+    let mut first_part_idx: usize = 0;
+    for (i, part) in oi.parts.iter().enumerate() {
+        cumulative_actual_size += part.actual_size;
+        if cumulative_actual_size <= offset {
+            compressed_offset += part.size;
         } else {
-            firstPartIdx = i;
-            skipLength = cumulativeActualSize - part.ActualSize;
+            first_part_idx = i;
+            skip_length = cumulative_actual_size - part.actual_size;
             break;
         }
     }
-    partSkip = offset - skipLength;
+    part_skip = offset - skip_length;
 
     // Load index and skip more if feasible.
-    if partSkip > 0 && oi.Parts.len() > firstPartIdx && !oi.Parts[firstPartIdx].Index.is_empty() {
-        let (_, isEncrypted) = crypto::IsEncrypted(&oi.UserDefined);
-        if isEncrypted {
-            let dec = match decryptHeaders {
-                Some(h) => oi.compressionIndexDecrypt(cfg, &oi.Parts[firstPartIdx].Index, h).await,
-                None => Ok(oi.Parts[firstPartIdx].Index.clone()),
+    if part_skip > 0 && oi.parts.len() > first_part_idx && !oi.parts[first_part_idx].index.is_empty() {
+        let (_, is_encrypted) = crypto::is_encrypted(&oi.user_defined);
+        if is_encrypted {
+            let dec = match decrypt_headers {
+                Some(h) => oi.compression_index_decrypt(cfg, &oi.parts[first_part_idx].index, h).await,
+                None => Ok(oi.parts[first_part_idx].index.clone()),
             };
             if let Ok(dec) = dec {
                 // Load Index
                 let mut idx = s2::Index::default();
-                let err = idx.Load(&s2::RestoreIndexHeaders(&dec));
+                let err = idx.load(&s2::restore_index_headers(&dec));
 
                 // Find compressed/uncompressed offsets of our partskip
-                let found = idx.Find(partSkip);
+                let found = idx.find(part_skip);
 
-                if let (Ok(_), Ok((compOff, uCompOff))) = (&err, &found) {
-                    let (compOff, uCompOff) = (*compOff, *uCompOff);
-                    if compOff > 0 {
+                if let (Ok(_), Ok((comp_off, u_comp_off))) = (&err, &found) {
+                    let (comp_off, u_comp_off) = (*comp_off, *u_comp_off);
+                    if comp_off > 0 {
                         // Encrypted.
-                        const sseDAREEncPackageBlockSize: i64 = SSEDAREPackageBlockSize + SSEDAREPackageMetaSize;
+                        const SSE_DARE_ENC_PACKAGE_BLOCK_SIZE: i64 = SSEDARE_PACKAGE_BLOCK_SIZE + SSEDARE_PACKAGE_META_SIZE;
                         // Number of full blocks in skipped area
-                        seqNum = (compOff / SSEDAREPackageBlockSize) as u32;
+                        seq_num = (comp_off / SSEDARE_PACKAGE_BLOCK_SIZE) as u32;
                         // Skip this many inside a decrypted block to get to compression block start
-                        decryptSkip = compOff % SSEDAREPackageBlockSize;
+                        decrypt_skip = comp_off % SSEDARE_PACKAGE_BLOCK_SIZE;
                         // Skip this number of full blocks.
-                        let mut skipEnc = compOff / SSEDAREPackageBlockSize;
-                        skipEnc *= sseDAREEncPackageBlockSize;
-                        compressedOffset += skipEnc;
+                        let mut skip_enc = comp_off / SSEDARE_PACKAGE_BLOCK_SIZE;
+                        skip_enc *= SSE_DARE_ENC_PACKAGE_BLOCK_SIZE;
+                        compressed_offset += skip_enc;
                         // Skip this number of uncompressed bytes.
-                        partSkip -= uCompOff;
+                        part_skip -= u_comp_off;
                     }
                 }
             }
         } else {
             // Not encrypted
             let mut idx = s2::Index::default();
-            let err = idx.Load(&s2::RestoreIndexHeaders(&oi.Parts[firstPartIdx].Index));
+            let err = idx.load(&s2::restore_index_headers(&oi.parts[first_part_idx].index));
 
             // Find compressed/uncompressed offsets of our partskip
-            let found = idx.Find(partSkip);
+            let found = idx.find(part_skip);
 
-            if let (Ok(_), Ok((compOff, uCompOff))) = (&err, &found) {
-                let (compOff, uCompOff) = (*compOff, *uCompOff);
-                if compOff > 0 {
-                    compressedOffset += compOff;
-                    partSkip -= uCompOff;
+            if let (Ok(_), Ok((comp_off, u_comp_off))) = (&err, &found) {
+                let (comp_off, u_comp_off) = (*comp_off, *u_comp_off);
+                if comp_off > 0 {
+                    compressed_offset += comp_off;
+                    part_skip -= u_comp_off;
                 }
             }
         }
     }
 
-    (compressedOffset, partSkip, firstPartIdx, decryptSkip, seqNum)
+    (compressed_offset, part_skip, first_part_idx, decrypt_skip, seq_num)
 }
 
 // GetObjectReader / PutObjReader (moved down into s3lite-types, W3 relocation R2).
-pub use s3lite_types::reloc::readers::{GetObjectReader, NewPutObjReader, PutObjReader, SealMD5CurrFn, sealETag, sealETagFn};
+pub use s3lite_types::reloc::readers::{GetObjectReader, new_put_obj_reader, PutObjReader, SealMD5CurrFn, seal_e_tag, seal_e_tag_fn};
 
 // NewGetObjectReaderFromReader sets up a GetObjectReader with a given
 // reader. This ignores any object properties.
-pub(crate) async fn NewGetObjectReaderFromReader(
+pub(crate) async fn new_get_object_reader_from_reader(
     r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     oi: ObjectInfo,
     opts: &ObjectOptions,
-    cleanupFns: Vec<Box<dyn FnOnce() + Send>>,
+    cleanup_fns: Vec<Box<dyn FnOnce() + Send>>,
 ) -> Result<GetObjectReader> {
-    if let Some(f) = opts.CheckPrecondFn.as_ref()
+    if let Some(f) = opts.check_precond_fn.as_ref()
         && f(oi.clone()).await {
             // Call the cleanup funcs
-            for f in cleanupFns.into_iter().rev() {
+            for f in cleanup_fns.into_iter().rev() {
                 f();
             }
             return Err(PreConditionFailed {}.into());
         }
     Ok(GetObjectReader {
-        ObjInfo: oi,
-        Reader: r,
-        cleanUpFns: cleanupFns,
+        obj_info: oi,
+        reader: r,
+        clean_up_fns: cleanup_fns,
         once: std::sync::Once::new(),
     })
 }
@@ -137,13 +137,13 @@ pub fn block_on_sync<F: std::future::Future>(f: F) -> F::Output {
 // decrypt/skip readers are sync). Blocks the current thread while reading.
 pub(crate) struct SyncIoReader(pub Box<dyn tokio::io::AsyncRead + Send + Unpin>);
 
-pub(crate) fn syncReadFrom<R: tokio::io::AsyncRead + Unpin + ?Sized>(r: &mut R, p: &mut [u8]) -> std::io::Result<usize> {
+pub(crate) fn sync_read_from<R: tokio::io::AsyncRead + Unpin + ?Sized>(r: &mut R, p: &mut [u8]) -> std::io::Result<usize> {
     block_on_sync(tokio::io::AsyncReadExt::read(r, p))
 }
 
 impl std::io::Read for SyncIoReader {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        syncReadFrom(&mut *self.0, p)
+        sync_read_from(&mut *self.0, p)
     }
 }
 
@@ -153,13 +153,13 @@ pub struct SyncGetObjectReader(pub GetObjectReader);
 
 impl std::io::Read for SyncGetObjectReader {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        syncReadFrom(&mut self.0, p)
+        sync_read_from(&mut self.0, p)
     }
 }
 
 impl xioutil::IoCloser for SyncGetObjectReader {
-    fn Close(&mut self) -> Result<()> {
-        self.0.Close()
+    fn close(&mut self) -> Result<()> {
+        self.0.close()
     }
 }
 
@@ -171,176 +171,176 @@ impl xioutil::IoCloser for SyncGetObjectReader {
 // Go returns (fn, off, length, err).
 // NOTE: `rs` is Option<HTTPRangeSpec>; the HTTPRangeSpec methods are assumed
 // callable on the Option (nil-receiver semantics of Go).
-pub(crate) async fn NewGetObjectReader(
+pub(crate) async fn new_get_object_reader(
     cfg: &'static ConfigState,
     mut rs: Option<HTTPRangeSpec>,
     oi: ObjectInfo,
     opts: &ObjectOptions,
     h: &::http::HeaderMap,
 ) -> Result<(ObjReaderFn, i64, i64)> {
-    if let Some(f) = opts.CheckPrecondFn.as_ref()
+    if let Some(f) = opts.check_precond_fn.as_ref()
         && f(oi.clone()).await {
             return Err(PreConditionFailed {}.into());
         }
 
-    if rs.is_none() && opts.PartNumber > 0 {
-        rs = partNumberToRangeSpec(&oi, opts.PartNumber)?;
+    if rs.is_none() && opts.part_number > 0 {
+        rs = part_number_to_range_spec(&oi, opts.part_number)?;
     }
 
-    let (_, mut isEncrypted) = crypto::IsEncrypted(&oi.UserDefined);
-    let mut isCompressed = oi.IsCompressedOK()?;
+    let (_, mut is_encrypted) = crypto::is_encrypted(&oi.user_defined);
+    let mut is_compressed = oi.is_compressed_ok()?;
 
     // if object is encrypted and it is a restore request or if NoDecryption
     // was requested, fetch content without decrypting.
-    if opts.Transition.RestoreRequest.is_some() || opts.NoDecryption {
-        isEncrypted = false;
-        isCompressed = false;
+    if opts.transition.restore_request.is_some() || opts.no_decryption {
+        is_encrypted = false;
+        is_compressed = false;
     }
 
     let mut off: i64;
     let mut length: i64;
 
     // Calculate range to read (different for encrypted/compressed objects)
-    let fn_: ObjReaderFn = if isCompressed {
-        let mut firstPart: usize = 0;
-        if opts.PartNumber > 0 {
+    let fn_: ObjReaderFn = if is_compressed {
+        let mut first_part: usize = 0;
+        if opts.part_number > 0 {
             // firstPart is an index to Parts slice,
             // make sure that PartNumber uses the
             // index value properly.
-            firstPart = (opts.PartNumber - 1) as usize;
+            first_part = (opts.part_number - 1) as usize;
         }
 
         // If compressed, we start from the beginning of the part.
         // Read the decompressed size from the meta.json.
-        let actualSize = oi.GetActualSize()?;
-        let mut decryptSkip: i64 = 0;
-        let mut seqNum: u32 = 0;
+        let actual_size = oi.get_actual_size()?;
+        let mut decrypt_skip: i64 = 0;
+        let mut seq_num: u32 = 0;
 
         off = 0;
-        length = oi.Size;
-        let mut decOff: i64 = 0;
-        let mut decLength: i64 = actualSize;
+        length = oi.size;
+        let mut dec_off: i64 = 0;
+        let mut dec_length: i64 = actual_size;
         if rs.is_some() {
-            let (o, l) = rs.GetOffsetLength(actualSize)?;
+            let (o, l) = rs.get_offset_length(actual_size)?;
             off = o;
             length = l;
             // In case of range based queries on multiparts, the offset and length are reduced.
-            let (a, b, c, d, e) = getCompressedOffsets(cfg, &oi, off, if isEncrypted { Some(h) } else { None }).await;
+            let (a, b, c, d, e) = get_compressed_offsets(cfg, &oi, off, if is_encrypted { Some(h) } else { None }).await;
             off = a;
-            decOff = b;
-            firstPart = c;
-            decryptSkip = d;
-            seqNum = e;
-            decLength = length;
-            length = oi.Size - off;
+            dec_off = b;
+            first_part = c;
+            decrypt_skip = d;
+            seq_num = e;
+            dec_length = length;
+            length = oi.size - off;
             // For negative length we read everything.
-            if decLength < 0 {
-                decLength = actualSize - decOff;
+            if dec_length < 0 {
+                dec_length = actual_size - dec_off;
             }
 
             // Reply back invalid range if the input offset and length fall out of range.
-            if decOff > actualSize || decOff + decLength > actualSize {
+            if dec_off > actual_size || dec_off + dec_length > actual_size {
                 return Err(anyhow::Error::new(RequestError::InvalidRange));
             }
         }
         let oi = oi.clone();
-        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &::http::HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &::http::HeaderMap, c_fns: Vec<Box<dyn FnOnce() + Send>>| {
             let h = h.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
-                let mut inputReader = inputReader;
-                let cFns = cFns;
-                if isEncrypted {
-                    let copySource = !h
-                        .get(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm)
+                let mut input_reader = input_reader;
+                let c_fns = c_fns;
+                if is_encrypted {
+                    let copy_source = !h
+                        .get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM)
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or("").is_empty();
                     // Attach decrypter on inputReader
-                    match DecryptBlocksRequestR(cfg, Box::new(SyncIoReader(inputReader)), &h, seqNum, firstPart, &oi, copySource).await {
+                    match decrypt_blocks_request_r(cfg, Box::new(SyncIoReader(input_reader)), &h, seq_num, first_part, &oi, copy_source).await {
                         Err(err) => {
                             // Call the cleanup funcs
-                            for f in cFns.into_iter().rev() {
+                            for f in c_fns.into_iter().rev() {
                                 f();
                             }
                             return Err(err);
                         }
                         Ok(r) => {
-                            let r = if decryptSkip > 0 { xioutil::NewSkipReader(r, decryptSkip) } else { r };
-                            inputReader = Box::new(s3lite_rt::io::BlockingRead(r));
+                            let r = if decrypt_skip > 0 { xioutil::new_skip_reader(r, decrypt_skip) } else { r };
+                            input_reader = Box::new(s3lite_rt::io::BlockingRead(r));
                         }
                     }
-                    oi.Size = decLength;
+                    oi.size = dec_length;
                 }
                 // Decompression reader.
                 let mut dopts: Vec<s2::ReaderOption> = Vec::new();
-                if off > 0 || decOff > 0 || decryptSkip > 0 {
+                if off > 0 || dec_off > 0 || decrypt_skip > 0 {
                     // We are not starting at the beginning, so ignore stream identifiers.
-                    dopts.push(s2::ReaderIgnoreStreamIdentifier());
+                    dopts.push(s2::reader_ignore_stream_identifier());
                 }
-                let mut s2Reader = s2::NewReader(inputReader, dopts);
+                let mut s2_reader = s2::new_reader(input_reader, dopts);
                 // Apply the skipLen and limit on the decompressed stream.
-                if decOff > 0
-                    && let Err(err) = s2Reader.Skip(decOff) {
+                if dec_off > 0
+                    && let Err(err) = s2_reader.skip(dec_off) {
                         // Call the cleanup funcs
-                        for f in cFns.into_iter().rev() {
+                        for f in c_fns.into_iter().rev() {
                             f();
                         }
                         return Err(err);
                     }
 
-                let mut decReader: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(tokio::io::AsyncReadExt::take(s2Reader, decLength.max(0) as u64));
-                if decLength > compReadAheadSize {
-                    decReader = Box::new(s3lite_rt::io::ReadAhead::spawn_async(decReader, compReadAheadBuffers, compReadAheadBufSize));
+                let mut dec_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(tokio::io::AsyncReadExt::take(s2_reader, dec_length.max(0) as u64));
+                if dec_length > COMP_READ_AHEAD_SIZE {
+                    dec_reader = Box::new(s3lite_rt::io::ReadAhead::spawn_async(dec_reader, COMP_READ_AHEAD_BUFFERS, COMP_READ_AHEAD_BUF_SIZE));
                 }
-                oi.Size = decLength;
+                oi.size = dec_length;
 
                 // Assemble the GetObjectReader
                 let r = GetObjectReader {
-                    ObjInfo: oi.clone(),
-                    Reader: decReader,
-                    cleanUpFns: cFns,
+                    obj_info: oi.clone(),
+                    reader: dec_reader,
+                    clean_up_fns: c_fns,
                     once: std::sync::Once::new(),
                 };
                 Ok(r)
             });
             fut
         })
-    } else if isEncrypted {
+    } else if is_encrypted {
 
-        let (a, b, c, d, e, derr) = oi.GetDecryptedRange(rs.as_ref());
+        let (a, b, c, d, e, derr) = oi.get_decrypted_range(rs.as_ref());
         if let Some(err) = derr {
             return Err(err);
         }
         off = a;
         length = b;
-        let skipLen: i64 = c;
-        let seqNumber: u32 = d;
-        let partStart: usize = e;
-        let (decSize, derr) = oi.DecryptedSize();
+        let skip_len: i64 = c;
+        let seq_number: u32 = d;
+        let part_start: usize = e;
+        let (dec_size, derr) = oi.decrypted_size();
         if let Some(err) = derr {
             return Err(err);
         }
-        let decRangeLength: i64 = rs.GetLength(decSize)?;
+        let dec_range_length: i64 = rs.get_length(dec_size)?;
 
         // We define a closure that performs decryption given
         // a reader that returns the desired range of
         // encrypted bytes. The header parameter is used to
         // provide encryption parameters.
         let oi = oi.clone();
-        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &::http::HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &::http::HeaderMap, c_fns: Vec<Box<dyn FnOnce() + Send>>| {
             let h = h.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
-                let copySource = !h
-                    .get(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm)
+                let copy_source = !h
+                    .get(xhttp::AMZ_SERVER_SIDE_ENCRYPTION_COPY_CUSTOMER_ALGORITHM)
                     .and_then(|v| v.to_str().ok())
                     .unwrap_or("").is_empty();
 
                 // Attach decrypter on inputReader
-                let decrypted = match DecryptBlocksRequestR(cfg, Box::new(SyncIoReader(inputReader)), &h, seqNumber, partStart, &oi, copySource).await {
+                let decrypted = match decrypt_blocks_request_r(cfg, Box::new(SyncIoReader(input_reader)), &h, seq_number, part_start, &oi, copy_source).await {
                     Err(err) => {
                         // Call the cleanup funcs
-                        for f in cFns.into_iter().rev() {
+                        for f in c_fns.into_iter().rev() {
                             f();
                         }
                         return Err(err);
@@ -348,18 +348,18 @@ pub(crate) async fn NewGetObjectReader(
                     Ok(r) => r,
                 };
 
-                oi.ETag = getDecryptedETag(cfg, &h, &oi, false).await;
+                oi.e_tag = get_decrypted_e_tag(cfg, &h, &oi, false).await;
 
                 // Apply the skipLen and limit on the
                 // decrypted stream
-                let decReader: Box<dyn tokio::io::AsyncRead + Send + Unpin> =
-                    Box::new(s3lite_rt::io::BlockingRead(std::io::Read::take(xioutil::NewSkipReader(decrypted, skipLen), decRangeLength.max(0) as u64)));
+                let dec_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin> =
+                    Box::new(s3lite_rt::io::BlockingRead(std::io::Read::take(xioutil::new_skip_reader(decrypted, skip_len), dec_range_length.max(0) as u64)));
 
                 // Assemble the GetObjectReader
                 let r = GetObjectReader {
-                    ObjInfo: oi.clone(),
-                    Reader: decReader,
-                    cleanUpFns: cFns,
+                    obj_info: oi.clone(),
+                    reader: dec_reader,
+                    clean_up_fns: c_fns,
                     once: std::sync::Once::new(),
                 };
                 Ok(r)
@@ -367,15 +367,15 @@ pub(crate) async fn NewGetObjectReader(
             fut
         })
     } else {
-        let (o, l) = rs.GetOffsetLength(oi.Size)?;
+        let (o, l) = rs.get_offset_length(oi.size)?;
         off = o;
         length = l;
         let oi = oi.clone();
-        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, _: &::http::HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        Box::new(move |input_reader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, _: &::http::HeaderMap, c_fns: Vec<Box<dyn FnOnce() + Send>>| {
             let r = GetObjectReader {
-                ObjInfo: oi.clone(),
-                Reader: inputReader,
-                cleanUpFns: cFns,
+                obj_info: oi.clone(),
+                reader: input_reader,
+                clean_up_fns: c_fns,
                 once: std::sync::Once::new(),
             };
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(futures::future::ready(Ok(r)));

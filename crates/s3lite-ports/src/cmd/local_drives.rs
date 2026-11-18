@@ -41,9 +41,9 @@ impl LocalDrives {
         let _guard = self.mu.read();
         let set_drives = self.set_drives.read();
         if set_drives.is_empty() {
-            return self.map.read().get(&endpoint.String()).cloned();
+            return self.map.read().get(&endpoint.string()).cloned();
         }
-        set_drives[endpoint.PoolIdx as usize][endpoint.SetIdx as usize][endpoint.DiskIdx as usize].clone()
+        set_drives[endpoint.pool_idx as usize][endpoint.set_idx as usize][endpoint.disk_idx as usize].clone()
     }
 
     /// The local drive registered for `endpoint` (the endpoint's `String()` form).
@@ -69,7 +69,7 @@ impl LocalDrives {
         if dist {
             self.set_drives.write()[pos.pool][pos.set][pos.drive] = Some(disk.clone());
         }
-        self.map.write().insert(disk.Endpoint().String(), disk.clone());
+        self.map.write().insert(disk.endpoint().string(), disk.clone());
     }
 
     /// Empties the map and sizes the set matrix to the layout of the server pools, one `(set count, drives per set)`
@@ -84,8 +84,8 @@ impl LocalDrives {
     /// ([`LocalDrives::reset`] sized it). Serialised through `mu`.
     pub fn register_endpoint(&self, endpoint: &Endpoint, disk: &Arc<dyn StorageAPI>) {
         let _guard = self.mu.write();
-        self.map.write().insert(endpoint.String(), disk.clone());
-        self.set_drives.write()[endpoint.PoolIdx as usize][endpoint.SetIdx as usize][endpoint.DiskIdx as usize] = Some(disk.clone());
+        self.map.write().insert(endpoint.string(), disk.clone());
+        self.set_drives.write()[endpoint.pool_idx as usize][endpoint.set_idx as usize][endpoint.disk_idx as usize] = Some(disk.clone());
     }
 
     /// The drive of the set matrix at `pos`, read under `mu`.

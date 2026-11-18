@@ -7,118 +7,118 @@ use s3lite_ctx::Ctx;
 use super::proc_self;
 use std::sync::LazyLock;
 
-pub(crate) const processLocksReadTotal: &str = "locks_read_total";
-pub(crate) const processLocksWriteTotal: &str = "locks_write_total";
-pub(crate) const processCPUTotalSeconds: &str = "cpu_total_seconds";
-pub(crate) const processGoRoutineTotal: &str = "go_routine_total";
-pub(crate) const processIORCharBytes: &str = "io_rchar_bytes";
-pub(crate) const processIOReadBytes: &str = "io_read_bytes";
-pub(crate) const processIOWCharBytes: &str = "io_wchar_bytes";
-pub(crate) const processIOWriteBytes: &str = "io_write_bytes";
-pub(crate) const processStartTimeSeconds: &str = "start_time_seconds";
-pub(crate) const processUptimeSeconds: &str = "uptime_seconds";
-pub(crate) const processFileDescriptorLimitTotal: &str = "file_descriptor_limit_total";
-pub(crate) const processFileDescriptorOpenTotal: &str = "file_descriptor_open_total";
-pub(crate) const processSyscallReadTotal: &str = "syscall_read_total";
-pub(crate) const processSyscallWriteTotal: &str = "syscall_write_total";
-pub(crate) const processResidentMemoryBytes: &str = "resident_memory_bytes";
-pub(crate) const processVirtualMemoryBytes: &str = "virtual_memory_bytes";
-pub(crate) const processVirtualMemoryMaxBytes: &str = "virtual_memory_max_bytes";
+pub(crate) const PROCESS_LOCKS_READ_TOTAL: &str = "locks_read_total";
+pub(crate) const PROCESS_LOCKS_WRITE_TOTAL: &str = "locks_write_total";
+pub(crate) const PROCESS_CPU_TOTAL_SECONDS: &str = "cpu_total_seconds";
+pub(crate) const PROCESS_GO_ROUTINE_TOTAL: &str = "go_routine_total";
+pub(crate) const PROCESS_IOR_CHAR_BYTES: &str = "io_rchar_bytes";
+pub(crate) const PROCESS_IO_READ_BYTES: &str = "io_read_bytes";
+pub(crate) const PROCESS_IOW_CHAR_BYTES: &str = "io_wchar_bytes";
+pub(crate) const PROCESS_IO_WRITE_BYTES: &str = "io_write_bytes";
+pub(crate) const PROCESS_START_TIME_SECONDS: &str = "start_time_seconds";
+pub(crate) const PROCESS_UPTIME_SECONDS: &str = "uptime_seconds";
+pub(crate) const PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL: &str = "file_descriptor_limit_total";
+pub(crate) const PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL: &str = "file_descriptor_open_total";
+pub(crate) const PROCESS_SYSCALL_READ_TOTAL: &str = "syscall_read_total";
+pub(crate) const PROCESS_SYSCALL_WRITE_TOTAL: &str = "syscall_write_total";
+pub(crate) const PROCESS_RESIDENT_MEMORY_BYTES: &str = "resident_memory_bytes";
+pub(crate) const PROCESS_VIRTUAL_MEMORY_BYTES: &str = "virtual_memory_bytes";
+pub(crate) const PROCESS_VIRTUAL_MEMORY_MAX_BYTES: &str = "virtual_memory_max_bytes";
 
-pub(crate) static processLocksReadTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processLocksReadTotal, "Number of current READ locks on this peer", &[]));
-pub(crate) static processLocksWriteTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processLocksWriteTotal, "Number of current WRITE locks on this peer", &[]));
-pub(crate) static processCPUTotalSecondsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(processCPUTotalSeconds, "Total user and system CPU time spent in seconds", &[]));
-pub(crate) static processGoRoutineTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processGoRoutineTotal, "Total number of go routines running", &[]));
-pub(crate) static processIORCharBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(processIORCharBytes, "Total bytes read by the process from the underlying storage system including cache, /proc/[pid]/io rchar", &[]));
-pub(crate) static processIOReadBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(processIOReadBytes, "Total bytes read by the process from the underlying storage system, /proc/[pid]/io read_bytes", &[]));
-pub(crate) static processIOWCharBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(processIOWCharBytes, "Total bytes written by the process to the underlying storage system including page cache, /proc/[pid]/io wchar", &[]));
-pub(crate) static processIOWriteBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(processIOWriteBytes, "Total bytes written by the process to the underlying storage system, /proc/[pid]/io write_bytes", &[]));
-pub(crate) static processStarttimeSecondsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processStartTimeSeconds, "Start time for s3.lite process in seconds since Unix epoc", &[]));
-pub(crate) static processUptimeSecondsMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processUptimeSeconds, "Uptime for s3.lite process in seconds", &[]));
-pub(crate) static processFileDescriptorLimitTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processFileDescriptorLimitTotal, "Limit on total number of open file descriptors for the s3.lite Server process", &[]));
-pub(crate) static processFileDescriptorOpenTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processFileDescriptorOpenTotal, "Total number of open file descriptors by the s3.lite Server process", &[]));
-pub(crate) static processSyscallReadTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(processSyscallReadTotal, "Total read SysCalls to the kernel. /proc/[pid]/io syscr", &[]));
-pub(crate) static processSyscallWriteTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(processSyscallWriteTotal, "Total write SysCalls to the kernel. /proc/[pid]/io syscw", &[]));
-pub(crate) static processResidentMemoryBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processResidentMemoryBytes, "Resident memory size in bytes", &[]));
-pub(crate) static processVirtualMemoryBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processVirtualMemoryBytes, "Virtual memory size in bytes", &[]));
-pub(crate) static processVirtualMemoryMaxBytesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(processVirtualMemoryMaxBytes, "Maximum virtual memory size in bytes", &[]));
+pub(crate) static PROCESS_LOCKS_READ_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_LOCKS_READ_TOTAL, "Number of current READ locks on this peer", &[]));
+pub(crate) static PROCESS_LOCKS_WRITE_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_LOCKS_WRITE_TOTAL, "Number of current WRITE locks on this peer", &[]));
+pub(crate) static PROCESS_CPU_TOTAL_SECONDS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_CPU_TOTAL_SECONDS, "Total user and system CPU time spent in seconds", &[]));
+pub(crate) static PROCESS_GO_ROUTINE_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_GO_ROUTINE_TOTAL, "Total number of go routines running", &[]));
+pub(crate) static PROCESS_IOR_CHAR_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_IOR_CHAR_BYTES, "Total bytes read by the process from the underlying storage system including cache, /proc/[pid]/io rchar", &[]));
+pub(crate) static PROCESS_IO_READ_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_IO_READ_BYTES, "Total bytes read by the process from the underlying storage system, /proc/[pid]/io read_bytes", &[]));
+pub(crate) static PROCESS_IOW_CHAR_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_IOW_CHAR_BYTES, "Total bytes written by the process to the underlying storage system including page cache, /proc/[pid]/io wchar", &[]));
+pub(crate) static PROCESS_IO_WRITE_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_IO_WRITE_BYTES, "Total bytes written by the process to the underlying storage system, /proc/[pid]/io write_bytes", &[]));
+pub(crate) static PROCESS_STARTTIME_SECONDS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_START_TIME_SECONDS, "Start time for s3.lite process in seconds since Unix epoc", &[]));
+pub(crate) static PROCESS_UPTIME_SECONDS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_UPTIME_SECONDS, "Uptime for s3.lite process in seconds", &[]));
+pub(crate) static PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL, "Limit on total number of open file descriptors for the s3.lite Server process", &[]));
+pub(crate) static PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL, "Total number of open file descriptors by the s3.lite Server process", &[]));
+pub(crate) static PROCESS_SYSCALL_READ_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_SYSCALL_READ_TOTAL, "Total read SysCalls to the kernel. /proc/[pid]/io syscr", &[]));
+pub(crate) static PROCESS_SYSCALL_WRITE_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(PROCESS_SYSCALL_WRITE_TOTAL, "Total write SysCalls to the kernel. /proc/[pid]/io syscw", &[]));
+pub(crate) static PROCESS_RESIDENT_MEMORY_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_RESIDENT_MEMORY_BYTES, "Resident memory size in bytes", &[]));
+pub(crate) static PROCESS_VIRTUAL_MEMORY_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_VIRTUAL_MEMORY_BYTES, "Virtual memory size in bytes", &[]));
+pub(crate) static PROCESS_VIRTUAL_MEMORY_MAX_BYTES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(PROCESS_VIRTUAL_MEMORY_MAX_BYTES, "Maximum virtual memory size in bytes", &[]));
 
-pub(crate) fn loadProcStatMetrics(stat: &proc_self::ProcStat, m: &mut MetricValues) {
+pub(crate) fn load_proc_stat_metrics(stat: &proc_self::ProcStat, m: &mut MetricValues) {
     if stat.cpu_seconds > 0.0 {
-        m.Set(processCPUTotalSeconds, stat.cpu_seconds, &[]);
+        m.set(PROCESS_CPU_TOTAL_SECONDS, stat.cpu_seconds, &[]);
     }
     if stat.resident_bytes > 0 {
-        m.Set(processResidentMemoryBytes, stat.resident_bytes as f64, &[]);
+        m.set(PROCESS_RESIDENT_MEMORY_BYTES, stat.resident_bytes as f64, &[]);
     }
     if stat.virtual_bytes > 0 {
-        m.Set(processVirtualMemoryBytes, stat.virtual_bytes as f64, &[]);
+        m.set(PROCESS_VIRTUAL_MEMORY_BYTES, stat.virtual_bytes as f64, &[]);
     }
     if stat.start_time > 0.0 {
-        m.Set(processStartTimeSeconds, stat.start_time, &[]);
+        m.set(PROCESS_START_TIME_SECONDS, stat.start_time, &[]);
     }
 }
 
-pub(crate) fn loadProcIOMetrics(io: &proc_self::ProcIo, m: &mut MetricValues) {
+pub(crate) fn load_proc_io_metrics(io: &proc_self::ProcIo, m: &mut MetricValues) {
     for (name, v) in [
-        (processIORCharBytes, io.rchar),
-        (processIOReadBytes, io.read_bytes),
-        (processIOWCharBytes, io.wchar),
-        (processIOWriteBytes, io.write_bytes),
-        (processSyscallReadTotal, io.syscr),
-        (processSyscallWriteTotal, io.syscw),
+        (PROCESS_IOR_CHAR_BYTES, io.rchar),
+        (PROCESS_IO_READ_BYTES, io.read_bytes),
+        (PROCESS_IOW_CHAR_BYTES, io.wchar),
+        (PROCESS_IO_WRITE_BYTES, io.write_bytes),
+        (PROCESS_SYSCALL_READ_TOTAL, io.syscr),
+        (PROCESS_SYSCALL_WRITE_TOTAL, io.syscw),
     ] {
         if v > 0 {
-            m.Set(name, v as f64, &[]);
+            m.set(name, v as f64, &[]);
         }
     }
 }
 
-pub(crate) fn loadProcFSMetrics(ctx: &Ctx, m: &mut MetricValues) {
+pub(crate) fn load_proc_fs_metrics(ctx: &Ctx, m: &mut MetricValues) {
     match proc_self::stat() {
-        Err(err) => metricsLogIf(ctx, Some(&err), &[]),
-        Ok(stat) => loadProcStatMetrics(&stat, m),
+        Err(err) => metrics_log_if(ctx, Some(&err), &[]),
+        Ok(stat) => load_proc_stat_metrics(&stat, m),
     }
     match proc_self::io() {
-        Err(err) => metricsLogIf(ctx, Some(&err), &[]),
-        Ok(io) => loadProcIOMetrics(&io, m),
+        Err(err) => metrics_log_if(ctx, Some(&err), &[]),
+        Ok(io) => load_proc_io_metrics(&io, m),
     }
     match proc_self::limits() {
-        Err(err) => metricsLogIf(ctx, Some(&err), &[]),
+        Err(err) => metrics_log_if(ctx, Some(&err), &[]),
         Ok(l) => {
             if l.open_files > 0 {
-                m.Set(processFileDescriptorLimitTotal, l.open_files as f64, &[]);
+                m.set(PROCESS_FILE_DESCRIPTOR_LIMIT_TOTAL, l.open_files as f64, &[]);
             }
             if l.address_space > 0 {
-                m.Set(processVirtualMemoryMaxBytes, l.address_space as f64, &[]);
+                m.set(PROCESS_VIRTUAL_MEMORY_MAX_BYTES, l.address_space as f64, &[]);
             }
         }
     }
     match proc_self::open_fds() {
-        Err(err) => metricsLogIf(ctx, Some(&err), &[]),
-        Ok(openFDs) => {
-            if openFDs > 0 {
-                m.Set(processFileDescriptorOpenTotal, openFDs as f64, &[]);
+        Err(err) => metrics_log_if(ctx, Some(&err), &[]),
+        Ok(open_f_ds) => {
+            if open_f_ds > 0 {
+                m.set(PROCESS_FILE_DESCRIPTOR_OPEN_TOTAL, open_f_ds as f64, &[]);
             }
         }
     }
 }
 
 /// loadProcessMetrics - `MetricsLoaderFn` for process metrics
-pub(crate) fn loadProcessMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
+pub(crate) fn load_process_metrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
     // TODO(port): runtime.NumGoroutine() has no Rust equivalent; use tokio task count if available
-    m.Set(processGoRoutineTotal, tokio::runtime::Handle::try_current().map_or(0, |h| h.metrics().num_alive_tasks()) as f64, &[]);
+    m.set(PROCESS_GO_ROUTINE_TOTAL, tokio::runtime::Handle::try_current().map_or(0, |h| h.metrics().num_alive_tasks()) as f64, &[]);
 
     if *app.life.boot_time != SystemTime::UNIX_EPOCH {
-        m.Set(processUptimeSeconds, app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
+        m.set(PROCESS_UPTIME_SECONDS, app.life.boot_time.elapsed().unwrap_or_default().as_secs_f64(), &[]);
     }
 
-    loadProcFSMetrics(ctx, m);
+    load_proc_fs_metrics(ctx, m);
 
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
-        && let Some(lockServer) = app.infra.lock_server.read().as_ref() {
-            let st = lockServer.stats();
-            m.Set(processLocksReadTotal, st.Reads as f64, &[]);
-            m.Set(processLocksWriteTotal, st.Writes as f64, &[]);
+        && let Some(lock_server) = app.infra.lock_server.read().as_ref() {
+            let st = lock_server.stats();
+            m.set(PROCESS_LOCKS_READ_TOTAL, st.reads as f64, &[]);
+            m.set(PROCESS_LOCKS_WRITE_TOTAL, st.writes as f64, &[]);
         }
     Ok(())
 }

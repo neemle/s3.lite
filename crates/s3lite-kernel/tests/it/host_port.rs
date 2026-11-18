@@ -1,5 +1,5 @@
 //! Contract tests of `net::{split_host_port, join_host_port}`.
-use s3lite_kernel::domain::kernel::net::{join_host_port, split_host_port, HostPortError, HostPortProblem, JoinHostPort, SplitHostPort};
+use s3lite_kernel::domain::kernel::net::{join_host_port, split_host_port, HostPortError, HostPortProblem, join_host_and_port, split_host_and_port};
 
 #[test]
 fn splits_every_accepted_shape() {
@@ -66,7 +66,7 @@ fn joins_and_brackets_ipv6_literals() {
 
 #[test]
 fn owning_wrappers_agree_with_the_borrowing_functions() {
-    assert_eq!(SplitHostPort("[::1]:9000").unwrap(), ("::1".to_string(), "9000".to_string()));
-    assert!(SplitHostPort("nope").unwrap_err().to_string().contains("missing port"));
-    assert_eq!(JoinHostPort("::1", "1"), "[::1]:1");
+    assert_eq!(split_host_and_port("[::1]:9000").unwrap(), ("::1".to_string(), "9000".to_string()));
+    assert!(split_host_and_port("nope").unwrap_err().to_string().contains("missing port"));
+    assert_eq!(join_host_and_port("::1", "1"), "[::1]:1");
 }

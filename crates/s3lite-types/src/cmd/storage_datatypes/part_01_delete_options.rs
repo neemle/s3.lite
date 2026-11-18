@@ -12,16 +12,16 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DeleteOptions {
     #[serde(flatten)]
-    pub BaseOptions: BaseOptions,
+    pub base_options: BaseOptions,
     #[serde(rename = "r")]
-    pub Recursive: bool,
+    pub recursive: bool,
     #[serde(rename = "i")]
-    pub Immediate: bool,
+    pub immediate: bool,
     #[serde(rename = "u")]
-    pub UndoWrite: bool,
+    pub undo_write: bool,
     // OldDataDir of the previous object
     #[serde(rename = "o", default, skip_serializing_if = "String::is_empty")]
-    pub OldDataDir: String, // old data dir used only when to revert a rename()
+    pub old_data_dir: String, // old data dir used only when to revert a rename()
 }
 
 // BaseOptions represents common options for all Storage API calls
@@ -32,18 +32,18 @@ pub struct BaseOptions {}
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct RenameOptions {
     #[serde(flatten)]
-    pub BaseOptions: BaseOptions,
+    pub base_options: BaseOptions,
 }
 
 // DiskInfoOptions options for requesting custom results.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DiskInfoOptions {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "m")]
-    pub Metrics: bool,
+    pub metrics: bool,
     #[serde(rename = "np")]
-    pub NoOp: bool,
+    pub no_op: bool,
 }
 
 // DiskInfo is an extended type which returns current
@@ -56,24 +56,42 @@ pub struct DiskInfoOptions {
 // TODO(port): msgp tuple encoding (serialized as array) -- serde_tuple or custom
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DiskInfo {
-    pub Total: u64,
-    pub Free: u64,
-    pub Used: u64,
-    pub UsedInodes: u64,
-    pub FreeInodes: u64,
-    pub Major: u32,
-    pub Minor: u32,
-    pub NRRequests: u64,
-    pub FSType: String,
-    pub RootDisk: bool,
-    pub Healing: bool,
-    pub Scanning: bool,
-    pub Endpoint: String,
-    pub MountPath: String,
-    pub ID: String,
-    pub Rotational: bool,
-    pub Metrics: DiskMetrics,
-    pub Error: String, // carries the error over the network
+    #[serde(rename = "Total")]
+    pub total: u64,
+    #[serde(rename = "Free")]
+    pub free: u64,
+    #[serde(rename = "Used")]
+    pub used: u64,
+    #[serde(rename = "UsedInodes")]
+    pub used_inodes: u64,
+    #[serde(rename = "FreeInodes")]
+    pub free_inodes: u64,
+    #[serde(rename = "Major")]
+    pub major: u32,
+    #[serde(rename = "Minor")]
+    pub minor: u32,
+    #[serde(rename = "NRRequests")]
+    pub nr_requests: u64,
+    #[serde(rename = "FSType")]
+    pub fs_type: String,
+    #[serde(rename = "RootDisk")]
+    pub root_disk: bool,
+    #[serde(rename = "Healing")]
+    pub healing: bool,
+    #[serde(rename = "Scanning")]
+    pub scanning: bool,
+    #[serde(rename = "Endpoint")]
+    pub endpoint: String,
+    #[serde(rename = "MountPath")]
+    pub mount_path: String,
+    #[serde(rename = "ID")]
+    pub id: String,
+    #[serde(rename = "Rotational")]
+    pub rotational: bool,
+    #[serde(rename = "Metrics")]
+    pub metrics: DiskMetrics,
+    #[serde(rename = "Error")]
+    pub error: String, // carries the error over the network
 }
 
 // DiskMetrics has the information about XL Storage APIs
@@ -82,19 +100,19 @@ pub struct DiskInfo {
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DiskMetrics {
     #[serde(rename = "apiLatencies", default, skip_serializing_if = "HashMap::is_empty")]
-    pub LastMinute: HashMap<String, AccElem>,
+    pub last_minute: HashMap<String, AccElem>,
     #[serde(rename = "apiCalls", default, skip_serializing_if = "HashMap::is_empty")]
-    pub APICalls: HashMap<String, u64>,
+    pub api_calls: HashMap<String, u64>,
     #[serde(rename = "totalWaiting", default, skip_serializing_if = "is_zero_u32")]
-    pub TotalWaiting: u32,
+    pub total_waiting: u32,
     #[serde(rename = "totalErrsAvailability")]
-    pub TotalErrorsAvailability: u64,
+    pub total_errors_availability: u64,
     #[serde(rename = "totalErrsTimeout")]
-    pub TotalErrorsTimeout: u64,
+    pub total_errors_timeout: u64,
     #[serde(rename = "totalWrites")]
-    pub TotalWrites: u64,
+    pub total_writes: u64,
     #[serde(rename = "totalDeletes")]
-    pub TotalDeletes: u64,
+    pub total_deletes: u64,
 }
 
 pub(super) fn is_zero_u32(v: &u32) -> bool {
@@ -112,17 +130,20 @@ pub type VolsInfo = Vec<VolInfo>;
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct VolInfo {
     // Name of the volume.
-    pub Name: String,
+    #[serde(rename = "Name")]
+    pub name: String,
 
     // Date and time when the volume was created.
-    pub Created: Timestamp,
+    #[serde(rename = "Created")]
+    pub created: Timestamp,
 
     // total VolInfo counts
     #[serde(skip)]
     pub count: isize,
 
     // Date and time when the volume was deleted, if Deleted
-    pub Deleted: Timestamp,
+    #[serde(rename = "Deleted")]
+    pub deleted: Timestamp,
 }
 
 // FilesInfo represent a list of files, additionally
@@ -131,16 +152,18 @@ pub struct VolInfo {
 //msgp:tuple FileInfo
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct FilesInfo {
-    pub Files: Vec<FileInfo>,
-    pub IsTruncated: bool,
+    #[serde(rename = "Files")]
+    pub files: Vec<FileInfo>,
+    #[serde(rename = "IsTruncated")]
+    pub is_truncated: bool,
 }
 
 impl FileInfoVersions {
     // Size returns size of all versions for the object 'Name'
-    pub fn Size(&self) -> i64 {
+    pub fn size(&self) -> i64 {
         let mut size: i64 = 0;
-        for v in self.Versions.iter() {
-            size += v.Size;
+        for v in self.versions.iter() {
+            size += v.size;
         }
         size
     }
@@ -156,33 +179,33 @@ impl FileInfoVersions {
 pub struct FileInfoVersions {
     // Name of the volume.
     #[serde(rename = "v", default, skip_serializing_if = "String::is_empty")]
-    pub Volume: String,
+    pub volume: String,
 
     // Name of the file.
     #[serde(rename = "n", default, skip_serializing_if = "String::is_empty")]
-    pub Name: String,
+    pub name: String,
 
     // Represents the latest mod time of the
     // latest version.
     #[serde(rename = "lm")]
-    pub LatestModTime: Timestamp,
+    pub latest_mod_time: Timestamp,
 
     #[serde(rename = "vs")]
-    pub Versions: Vec<FileInfo>,
+    pub versions: Vec<FileInfo>,
     #[serde(rename = "fvs")]
-    pub FreeVersions: Vec<FileInfo>,
+    pub free_versions: Vec<FileInfo>,
 }
 
 impl FileInfoVersions {
     // findVersionIndex will return the version index where the version
     // was found. Returns -1 if not found.
-    pub fn findVersionIndex(&self, v: &str) -> isize {
+    pub fn find_version_index(&self, v: &str) -> isize {
         if v == "" {
             return -1;
         }
         // The null version is stored with an empty version id.
-        let wanted = if v == nullVersionID { "" } else { v };
-        self.Versions.iter().position(|ver| ver.VersionID == wanted).map_or(-1, |i| i as isize)
+        let wanted = if v == NULL_VERSION_ID { "" } else { v };
+        self.versions.iter().position(|ver| ver.version_id == wanted).map_or(-1, |i| i as isize)
     }
 }
 
@@ -193,7 +216,7 @@ impl FileInfoVersions {
 pub struct RawFileInfo {
     // Content of entire xl.meta (may contain data depending on what was requested by the caller.
     #[serde(rename = "b")]
-    pub Buf: Option<Vec<u8>>, // allownil
+    pub buf: Option<Vec<u8>>, // allownil
 }
 
 // FileInfo - represents file stat information.
@@ -203,109 +226,109 @@ pub struct RawFileInfo {
 pub struct FileInfo {
     // Name of the volume.
     #[serde(rename = "v", default, skip_serializing_if = "String::is_empty")]
-    pub Volume: String,
+    pub volume: String,
 
     // Name of the file.
     #[serde(rename = "n", default, skip_serializing_if = "String::is_empty")]
-    pub Name: String,
+    pub name: String,
 
     // Version of the file.
     #[serde(rename = "vid", default, skip_serializing_if = "String::is_empty")]
-    pub VersionID: String,
+    pub version_id: String,
 
     // Indicates if the version is the latest
     #[serde(rename = "is")]
-    pub IsLatest: bool,
+    pub is_latest: bool,
 
     // Deleted is set when this FileInfo represents
     // a deleted marker for a versioned bucket.
     #[serde(rename = "del")]
-    pub Deleted: bool,
+    pub deleted: bool,
 
     // TransitionStatus is set to Pending/Complete for transitioned
     // entries based on state of transition
     #[serde(rename = "ts")]
-    pub TransitionStatus: String,
+    pub transition_status: String,
     // TransitionedObjName is the object name on the remote tier corresponding
     // to object (version) on the source tier.
     #[serde(rename = "to")]
-    pub TransitionedObjName: String,
+    pub transitioned_obj_name: String,
     // TransitionTier is the storage class label assigned to remote tier.
     #[serde(rename = "tt")]
-    pub TransitionTier: String,
+    pub transition_tier: String,
     // TransitionVersionID stores a version ID of the object associate
     // with the remote tier.
     #[serde(rename = "tv")]
-    pub TransitionVersionID: String,
+    pub transition_version_id: String,
     // ExpireRestored indicates that the restored object is to be expired.
     #[serde(rename = "exp")]
-    pub ExpireRestored: bool,
+    pub expire_restored: bool,
 
     // DataDir of the file
     #[serde(rename = "dd")]
-    pub DataDir: String,
+    pub data_dir: String,
 
     // Indicates if this object is still in V1 format.
     #[serde(rename = "v1")]
-    pub XLV1: bool,
+    pub xlv1: bool,
 
     // Date and time when the file was last modified, if Deleted
     // is 'true' this value represents when while was deleted.
     #[serde(rename = "mt")]
-    pub ModTime: Timestamp,
+    pub mod_time: Timestamp,
 
     // Total file size.
     #[serde(rename = "sz")]
-    pub Size: i64,
+    pub size: i64,
 
     // File mode bits.
     #[serde(rename = "m")]
-    pub Mode: u32,
+    pub mode: u32,
 
     // WrittenByVersion is the unix time stamp of the s3.lite
     // version that created this version of the object.
     #[serde(rename = "wv")]
-    pub WrittenByVersion: u64,
+    pub written_by_version: u64,
 
     // File metadata
     #[serde(rename = "meta")]
-    pub Metadata: HashMap<String, String>,
+    pub metadata: HashMap<String, String>,
 
     // All the parts per object.
     #[serde(rename = "parts")]
-    pub Parts: Vec<ObjectPartInfo>,
+    pub parts: Vec<ObjectPartInfo>,
 
     // Erasure info for all objects.
     #[serde(rename = "ei")]
-    pub Erasure: ErasureInfo,
+    pub erasure: ErasureInfo,
 
     #[serde(rename = "md")]
-    pub MarkDeleted: bool, // mark this version as deleted
+    pub mark_deleted: bool, // mark this version as deleted
     #[serde(rename = "rs")]
-    pub ReplicationState: ReplicationState, // Internal replication state to be passed back in ObjectInfo
+    pub replication_state: ReplicationState, // Internal replication state to be passed back in ObjectInfo
 
     #[serde(rename = "d")]
-    pub Data: Option<Vec<u8>>, // optionally carries object data (allownil)
+    pub data: Option<Vec<u8>>, // optionally carries object data (allownil)
 
     #[serde(rename = "nv")]
-    pub NumVersions: isize,
+    pub num_versions: isize,
     #[serde(rename = "smt")]
-    pub SuccessorModTime: Timestamp,
+    pub successor_mod_time: Timestamp,
 
     #[serde(rename = "fr")]
-    pub Fresh: bool, // indicates this is a first time call to write FileInfo.
+    pub fresh: bool, // indicates this is a first time call to write FileInfo.
 
     // Position of this version or object in a multi-object delete call,
     // no other caller must set this value other than multi-object delete call.
     // usage in other calls in undefined please avoid.
     #[serde(rename = "i")]
-    pub Idx: isize,
+    pub idx: isize,
 
     // Combined checksum when object was uploaded.
     #[serde(rename = "cs")]
-    pub Checksum: Option<Vec<u8>>, // allownil
+    pub checksum: Option<Vec<u8>>, // allownil
 
     // Versioned - indicates if this file is versioned or not.
     #[serde(rename = "vs")]
-    pub Versioned: bool,
+    pub versioned: bool,
 }

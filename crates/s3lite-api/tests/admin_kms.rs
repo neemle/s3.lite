@@ -9,7 +9,7 @@ const A: &str = "/api/v1/kms";
 
 async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
-    adminRoutes(app).oneshot(req).await.unwrap()
+    admin_routes(app).oneshot(req).await.unwrap()
 }
 
 async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
@@ -77,15 +77,15 @@ async fn the_old_kms_routes_are_gone() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn only_the_admin_surface_is_a_management_surface() {
-    assert_eq!(managementSurfaces(fresh()).len(), 1, "the KMS calls live under /api/v1/");
+    assert_eq!(management_surfaces(fresh()).len(), 1, "the KMS calls live under /api/v1/");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_handler_called_directly_answers_the_same_error() {
-    let h = kmsAPIHandlers { app: fresh() };
+    let h = KmsAPIHandlers { app: fresh() };
     let req = http::Request::builder().method("GET").uri(format!("{A}/version")).body(Body::empty()).unwrap();
     let c = AdminCall::new(h.app, "Test", RestReq::new(req), (s3lite_ctx::Ctx::background(), Default::default()));
-    let AdminErr(resp) = h.KMSVersionHandler(c).await.err().expect("an error reply");
+    let AdminErr(resp) = h.kms_version_handler(c).await.err().expect("an error reply");
     assert_eq!(resp.status().as_u16(), 503);
     let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
     assert!(String::from_utf8_lossy(&body).contains("Server not initialized"));

@@ -33,8 +33,8 @@ impl Drop for Env {
 
 /// Takes the lock, switches the env lookup on, registers the defaults and sets `pairs`.
 pub fn env_with(pairs: &[(&str, &str)]) -> Env {
-    let guard = env::LockSetEnv();
-    env::SetEnvOn();
+    let guard = env::lock_set_env();
+    env::set_env_on();
     register();
     let mut e = Env { _guard: guard, keys: Vec::new() };
     for (k, v) in pairs {
@@ -52,31 +52,31 @@ static REGISTER: Once = Once::new();
 /// What the server's `initHelp` registers for the sub-systems of this crate.
 fn register() {
     REGISTER.call_once(|| {
-        config::RegisterDefaultKVS(HashMap::from([
-            (config::IdentityOpenIDSubSys.to_string(), openid::DefaultKVS.clone()),
-            (config::IdentityLDAPSubSys.to_string(), ldap::DefaultKVS.clone()),
-            (config::IdentityTLSSubSys.to_string(), tls::DefaultKVS.clone()),
-            (config::IdentityPluginSubSys.to_string(), plugin::DefaultKVS.clone()),
-            (config::PolicyOPASubSys.to_string(), policy::opa::DefaultKVS.clone()),
-            (config::PolicyPluginSubSys.to_string(), policy::plugin::DefaultKVS.clone()),
+        config::register_default_kvs(HashMap::from([
+            (config::IDENTITY_OPEN_ID_SUB_SYS.to_string(), openid::DEFAULT_KVS.clone()),
+            (config::IDENTITY_LDAP_SUB_SYS.to_string(), ldap::DEFAULT_KVS.clone()),
+            (config::IDENTITY_TLS_SUB_SYS.to_string(), tls::DEFAULT_KVS.clone()),
+            (config::IDENTITY_PLUGIN_SUB_SYS.to_string(), plugin::DEFAULT_KVS.clone()),
+            (config::POLICY_OPA_SUB_SYS.to_string(), policy::opa::DEFAULT_KVS.clone()),
+            (config::POLICY_PLUGIN_SUB_SYS.to_string(), policy::plugin::DEFAULT_KVS.clone()),
         ]));
-        config::RegisterHelpSubSys(HashMap::from([
-            (config::IdentityOpenIDSubSys.to_string(), openid::Help.clone()),
-            (config::IdentityLDAPSubSys.to_string(), ldap::Help.clone()),
-            (config::IdentityTLSSubSys.to_string(), tls::Help.clone()),
-            (config::IdentityPluginSubSys.to_string(), plugin::Help.clone()),
-            (config::PolicyOPASubSys.to_string(), policy::opa::Help.clone()),
-            (config::PolicyPluginSubSys.to_string(), policy::plugin::Help.clone()),
+        config::register_help_sub_sys(HashMap::from([
+            (config::IDENTITY_OPEN_ID_SUB_SYS.to_string(), openid::HELP.clone()),
+            (config::IDENTITY_LDAP_SUB_SYS.to_string(), ldap::HELP.clone()),
+            (config::IDENTITY_TLS_SUB_SYS.to_string(), tls::HELP.clone()),
+            (config::IDENTITY_PLUGIN_SUB_SYS.to_string(), plugin::HELP.clone()),
+            (config::POLICY_OPA_SUB_SYS.to_string(), policy::opa::HELP.clone()),
+            (config::POLICY_PLUGIN_SUB_SYS.to_string(), policy::plugin::HELP.clone()),
         ]));
     });
 }
 
 /// A configuration with the given `subsys[:target] key=value ...` lines applied on top of the defaults.
 pub fn cfg(lines: &[&str]) -> Config {
-    let mut c = config::New();
-    let defaults: HashMap<String, KVS> = config::DefaultKVS.read().clone();
+    let mut c = config::new();
+    let defaults: HashMap<String, KVS> = config::DEFAULT_KVS.read().clone();
     for l in lines {
-        c.SetKVS(l, &defaults).unwrap_or_else(|e| panic!("SetKVS({l}): {e}"));
+        c.set_kvs(l, &defaults).unwrap_or_else(|e| panic!("SetKVS({l}): {e}"));
     }
     c
 }

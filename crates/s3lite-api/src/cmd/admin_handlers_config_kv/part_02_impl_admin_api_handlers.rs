@@ -13,15 +13,15 @@ use crate::pkg::policy;
 use super::*;
 
 /// The subsystem and the target a `subsys[:target]` key names: `subsys:` is the default target, `subsys` all targets.
-pub fn splitSubSysKey(key: &str) -> (String, String) {
-    match key.split_once(admin_types::SubSystemSeparator) {
-        Some((subSys, "")) => (subSys.to_string(), admin_types::Default.to_string()),
-        Some((subSys, target)) => (subSys.to_string(), target.to_string()),
+pub fn split_sub_sys_key(key: &str) -> (String, String) {
+    match key.split_once(admin_types::SUB_SYSTEM_SEPARATOR) {
+        Some((sub_sys, "")) => (sub_sys.to_string(), admin_types::DEFAULT.to_string()),
+        Some((sub_sys, target)) => (sub_sys.to_string(), target.to_string()),
         None => (key.to_string(), String::new()),
     }
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // GetConfigKVHandler - GET /api/v1/config/kv?key={key}
     //
     // `key` can be one of three forms:
@@ -30,79 +30,79 @@ impl adminAPIHandlers {
     // 3. `subsys` -> request for config of all targets for the given subsystem.
     //
     // This is a reporting API and config secrets are redacted in the response.
-    pub(crate) async fn GetConfigKVHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ConfigUpdateAdminAction).await?;
+    pub(crate) async fn get_config_kv_handler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
         let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
-        let (subSys, target) = splitSubSysKey(&c.form("key"));
-        let subSysConfigs = cfg.GetSubsysInfo(&subSys, &target, true).map_err(|err| c.fail_err(&err))?;
+        let (sub_sys, target) = split_sub_sys_key(&c.form("key"));
+        let sub_sys_configs = cfg.get_subsys_info(&sub_sys, &target, true).map_err(|err| c.fail_err(&err))?;
         let mut s = String::new();
-        for subSysConfig in subSysConfigs.iter() {
-            subSysConfig.WriteTo(&mut s, false);
+        for sub_sys_config in sub_sys_configs.iter() {
+            sub_sys_config.write_to(&mut s, false);
         }
         c.ok_text(s)
     }
 
     // ClearConfigHistoryKVHandler - DELETE /api/v1/config/history/{restoreId} (`all` clears the whole history)
-    pub(crate) async fn ClearConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
-        let restoreID = c.form("restoreId");
-        if restoreID.is_empty() {
-            return Err(c.fail(ErrInvalidRequest));
+    pub(crate) async fn clear_config_history_kv_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let restore_id = c.form("restoreId");
+        if restore_id.is_empty() {
+            return Err(c.fail(ERR_INVALID_REQUEST));
         }
-        if restoreID != "all" {
-            delServerConfigHistory(&c.ctx, &*objectAPI, &restoreID).await.map_err(|err| c.fail_err(&err))?;
+        if restore_id != "all" {
+            del_server_config_history(&c.ctx, &*object_api, &restore_id).await.map_err(|err| c.fail_err(&err))?;
             return c.ok();
         }
-        let chEntries = listServerConfigHistory(&AuthCtx::of(self.app), &c.ctx, &*objectAPI, false, -1).await.map_err(|err| c.fail_err(&err))?;
-        for chEntry in chEntries.iter() {
-            delServerConfigHistory(&c.ctx, &*objectAPI, &chEntry.RestoreID).await.map_err(|err| c.fail_err(&err))?;
+        let ch_entries = list_server_config_history(&AuthCtx::of(self.app), &c.ctx, &*object_api, false, -1).await.map_err(|err| c.fail_err(&err))?;
+        for ch_entry in ch_entries.iter() {
+            del_server_config_history(&c.ctx, &*object_api, &ch_entry.restore_id).await.map_err(|err| c.fail_err(&err))?;
         }
         c.ok()
     }
 
     // RestoreConfigHistoryKVHandler - PUT /api/v1/config/history/{restoreId}: restores a config with KV settings for the
     // given KV id.
-    pub(crate) async fn RestoreConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
-        let restoreID = c.form("restoreId");
-        if restoreID.is_empty() {
-            return Err(c.fail(ErrInvalidRequest));
+    pub(crate) async fn restore_config_history_kv_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let restore_id = c.form("restoreId");
+        if restore_id.is_empty() {
+            return Err(c.fail(ERR_INVALID_REQUEST));
         }
-        let kvBytes = readServerConfigHistory(&AuthCtx::of(self.app), &c.ctx, &*objectAPI, &restoreID).await.map_err(|err| c.fail_err(&err))?;
-        let mut cfg = readServerConfigWith(self.app, &c.ctx, &*objectAPI, &[]).await.map_err(|err| c.fail_err(&err))?;
-        cfg.ReadConfig(&mut std::io::Cursor::new(&kvBytes)).map_err(|err| c.fail_err(&err))?;
-        validateConfig(self.app, &c.ctx, &cfg, "").await.map_err(|err| c.fail_text(ErrAdminConfigBadJSON, &err.to_string()))?;
-        saveServerConfigWith(&self.app.cfg, &c.ctx, &*objectAPI, &cfg).await.map_err(|err| c.fail_err(&err))?;
-        let _ = delServerConfigHistory(&c.ctx, &*objectAPI, &restoreID).await; // Go ignores the returned error
+        let kv_bytes = read_server_config_history(&AuthCtx::of(self.app), &c.ctx, &*object_api, &restore_id).await.map_err(|err| c.fail_err(&err))?;
+        let mut cfg = read_server_config_with(self.app, &c.ctx, &*object_api, &[]).await.map_err(|err| c.fail_err(&err))?;
+        cfg.read_config(&mut std::io::Cursor::new(&kv_bytes)).map_err(|err| c.fail_err(&err))?;
+        validate_config(self.app, &c.ctx, &cfg, "").await.map_err(|err| c.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &err.to_string()))?;
+        save_server_config_with(&self.app.cfg, &c.ctx, &*object_api, &cfg).await.map_err(|err| c.fail_err(&err))?;
+        let _ = del_server_config_history(&c.ctx, &*object_api, &restore_id).await; // Go ignores the returned error
         c.ok()
     }
 
     // ListConfigHistoryKVHandler - GET /api/v1/config/history?count={count}: lists the KV ids (the latest ten without count).
-    pub(crate) async fn ListConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
-        let count = parseHistoryCount(&c.form("count")).map_err(|err| c.fail_text(ErrInvalidRequest, &err))?;
-        let chEntries = listServerConfigHistory(&AuthCtx::of(self.app), &c.ctx, &*objectAPI, true, count).await.map_err(|err| c.fail_err(&err))?;
-        c.ok_json(&chEntries)
+    pub(crate) async fn list_config_history_kv_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let count = parse_history_count(&c.form("count")).map_err(|err| c.fail_text(ERR_INVALID_REQUEST, &err))?;
+        let ch_entries = list_server_config_history(&AuthCtx::of(self.app), &c.ctx, &*object_api, true, count).await.map_err(|err| c.fail_err(&err))?;
+        c.ok_json(&ch_entries)
     }
 
     // HelpConfigKVHandler - GET /api/v1/config/help?subSys={subSys}&key={key}
-    pub(crate) async fn HelpConfigKVHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ConfigUpdateAdminAction).await?;
-        let rd = GetHelp(&c.form("subSys"), &c.form("key"), c.r.has_form("env")).map_err(|err| c.fail_err(&err))?;
+    pub(crate) async fn help_config_kv_handler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let rd = get_help(&c.form("subSys"), &c.form("key"), c.r.has_form("env")).map_err(|err| c.fail_err(&err))?;
         c.ok_json(&rd)
     }
 
     // SetConfigHandler - PUT /api/v1/config
-    pub(crate) async fn SetConfigHandler(&self, mut c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
-        let kvBytes = configBody(&mut c).await?;
-        let mut cfg = newServerConfig();
-        cfg.ReadConfig(&mut std::io::Cursor::new(&kvBytes)).map_err(|err| c.fail_err(&err))?;
-        validateConfig(self.app, &c.ctx, &cfg, "").await.map_err(|err| c.fail_text(ErrAdminConfigBadJSON, &err.to_string()))?;
+    pub(crate) async fn set_config_handler(&self, mut c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let kv_bytes = config_body(&mut c).await?;
+        let mut cfg = new_server_config();
+        cfg.read_config(&mut std::io::Cursor::new(&kv_bytes)).map_err(|err| c.fail_err(&err))?;
+        validate_config(self.app, &c.ctx, &cfg, "").await.map_err(|err| c.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &err.to_string()))?;
         // Update the actual server config on disk.
-        saveServerConfigWith(&self.app.cfg, &c.ctx, &*objectAPI, &cfg).await.map_err(|err| c.fail_err(&err))?;
+        save_server_config_with(&self.app.cfg, &c.ctx, &*object_api, &cfg).await.map_err(|err| c.fail_err(&err))?;
         // Write to the config input KV to history.
-        saveServerConfigHistoryWith(&self.app.cfg, &c.ctx, &*objectAPI, kvBytes.to_vec()).await.map_err(|err| c.fail_err(&err))?;
+        save_server_config_history_with(&self.app.cfg, &c.ctx, &*object_api, kv_bytes.to_vec()).await.map_err(|err| c.fail_err(&err))?;
         c.ok()
     }
 
@@ -110,37 +110,37 @@ impl adminAPIHandlers {
     //
     // This endpoint is mainly for exporting and backing up the configuration.
     // Secrets are not redacted.
-    pub(crate) async fn GetConfigHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ConfigUpdateAdminAction).await?;
+    pub(crate) async fn get_config_handler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
         let cfg = self.app.cfg.server_config.read().clone().unwrap_or_default();
         let mut s = String::new();
-        let hkvs = config::HelpSubSysMap.read().get("").cloned().unwrap_or_default();
+        let hkvs = config::HELP_SUB_SYS_MAP.read().get("").cloned().unwrap_or_default();
         for hkv in hkvs.iter() {
             // We ignore the error below, as we cannot get one.
-            for item in cfg.GetSubsysInfo(&hkv.Key, "", false).unwrap_or_default().iter() {
-                item.WriteTo(&mut s, self.subSysOff(&hkv.Key, item));
+            for item in cfg.get_subsys_info(&hkv.key, "", false).unwrap_or_default().iter() {
+                item.write_to(&mut s, self.sub_sys_off(&hkv.key, item));
             }
         }
         c.ok_text(s)
     }
 
     /// Whether a subsystem target is switched off in the exported config.
-    fn subSysOff(&self, subSys: &str, item: &config::SubsysInfo) -> bool {
-        match subSys {
-            config::EtcdSubSys => !etcd::Enabled(&item.Config),
-            config::StorageClassSubSys => !storageclass::Enabled(&item.Config),
-            config::PolicyPluginSubSys => !polplugin::Enabled(&item.Config),
-            config::IdentityOpenIDSubSys => !openid::Enabled(&item.Config),
-            config::IdentityLDAPSubSys => !xldap::Enabled(&item.Config),
-            config::IdentityTLSSubSys => !self.app.iam.iam_sys.STSTLSConfig.read().Enabled,
-            config::IdentityPluginSubSys => !idplugin::Enabled(&item.Config),
-            _ => item.Config.Get(config::Enable) == config::EnableOff,
+    fn sub_sys_off(&self, sub_sys: &str, item: &config::SubsysInfo) -> bool {
+        match sub_sys {
+            config::ETCD_SUB_SYS => !etcd::enabled(&item.config),
+            config::STORAGE_CLASS_SUB_SYS => !storageclass::enabled(&item.config),
+            config::POLICY_PLUGIN_SUB_SYS => !polplugin::enabled(&item.config),
+            config::IDENTITY_OPEN_ID_SUB_SYS => !openid::enabled(&item.config),
+            config::IDENTITY_LDAP_SUB_SYS => !xldap::enabled(&item.config),
+            config::IDENTITY_TLS_SUB_SYS => !self.app.iam.iam_sys.ststls_config.read().enabled,
+            config::IDENTITY_PLUGIN_SUB_SYS => !idplugin::enabled(&item.config),
+            _ => item.config.get_value(config::ENABLE) == config::ENABLE_OFF,
         }
     }
 }
 
 /// The `count` of a history listing: the latest ten when absent.
-pub fn parseHistoryCount(count: &str) -> std::result::Result<i32, String> {
+pub fn parse_history_count(count: &str) -> std::result::Result<i32, String> {
     if count.is_empty() {
         return Ok(10);
     }

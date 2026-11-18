@@ -19,56 +19,56 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // Go's http.StatusXXX codes used below.
-const StatusForbidden: i32 = 403;
-const StatusConflict: i32 = 409;
-const StatusNotFound: i32 = 404;
-const StatusBadRequest: i32 = 400;
-const StatusNotImplemented: i32 = 501;
-const StatusInternalServerError: i32 = 500;
+const STATUS_FORBIDDEN: i32 = 403;
+const STATUS_CONFLICT: i32 = 409;
+const STATUS_NOT_FOUND: i32 = 404;
+const STATUS_BAD_REQUEST: i32 = 400;
+const STATUS_NOT_IMPLEMENTED: i32 = 501;
+const STATUS_INTERNAL_SERVER_ERROR: i32 = 500;
 
 // ErrPermission is an error returned by the KMS when it has not
 // enough permissions to perform the operation.
-pub const ErrPermission: Error = Error {
-    Code: StatusForbidden,
-    APICode: "kms:NotAuthorized",
-    Err: "insufficient permissions to perform KMS operation",
-    Cause: None,
+pub const ERR_PERMISSION: Error = Error {
+    code: STATUS_FORBIDDEN,
+    api_code: "kms:NotAuthorized",
+    err: "insufficient permissions to perform KMS operation",
+    cause: None,
 };
 
 // ErrKeyExists is an error returned by the KMS when trying to
 // create a key that already exists.
-pub const ErrKeyExists: Error = Error {
-    Code: StatusConflict,
-    APICode: "kms:KeyAlreadyExists",
-    Err: "key with given key ID already exits",
-    Cause: None,
+pub const ERR_KEY_EXISTS: Error = Error {
+    code: STATUS_CONFLICT,
+    api_code: "kms:KeyAlreadyExists",
+    err: "key with given key ID already exits",
+    cause: None,
 };
 
 // ErrKeyNotFound is an error returned by the KMS when trying to
 // use a key that does not exist.
-pub const ErrKeyNotFound: Error = Error {
-    Code: StatusNotFound,
-    APICode: "kms:KeyNotFound",
-    Err: "key with given key ID does not exist",
-    Cause: None,
+pub const ERR_KEY_NOT_FOUND: Error = Error {
+    code: STATUS_NOT_FOUND,
+    api_code: "kms:KeyNotFound",
+    err: "key with given key ID does not exist",
+    cause: None,
 };
 
 // ErrDecrypt is an error returned by the KMS when the decryption
 // of a ciphertext failed.
-pub const ErrDecrypt: Error = Error {
-    Code: StatusBadRequest,
-    APICode: "kms:InvalidCiphertextException",
-    Err: "failed to decrypt ciphertext",
-    Cause: None,
+pub const ERR_DECRYPT: Error = Error {
+    code: STATUS_BAD_REQUEST,
+    api_code: "kms:InvalidCiphertextException",
+    err: "failed to decrypt ciphertext",
+    cause: None,
 };
 
 // ErrNotSupported is an error returned by the KMS when the requested
 // functionality is not supported by the KMS service.
-pub const ErrNotSupported: Error = Error {
-    Code: StatusNotImplemented,
-    APICode: "kms:NotSupported",
-    Err: "requested functionality is not supported",
-    Cause: None,
+pub const ERR_NOT_SUPPORTED: Error = Error {
+    code: STATUS_NOT_IMPLEMENTED,
+    api_code: "kms:NotSupported",
+    err: "requested functionality is not supported",
+    cause: None,
 };
 
 // Error is a KMS error that can be translated into an S3 API error.
@@ -77,67 +77,67 @@ pub const ErrNotSupported: Error = Error {
 // better error log messages.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Error {
-    pub Code: i32,            // The HTTP status code returned to the client
-    pub APICode: &'static str, // The API error code identifying the error
-    pub Err: &'static str,     // The error message returned to the client
-    pub Cause: Option<String>, // Optional, lower level error cause.
+    pub code: i32,            // The HTTP status code returned to the client
+    pub api_code: &'static str, // The API error code identifying the error
+    pub err: &'static str,     // The error message returned to the client
+    pub cause: Option<String>, // Optional, lower level error cause.
 }
 
 impl Error {
-    pub fn Error(&self) -> String {
-        self.Cause
+    pub fn error(&self) -> String {
+        self.cause
             .as_ref()
-            .map_or_else(|| self.Err.to_string(), |cause| format!("{}: {}", self.Err, cause))
+            .map_or_else(|| self.err.to_string(), |cause| format!("{}: {}", self.err, cause))
     }
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
 impl std::error::Error for Error {}
 
-pub fn errKeyCreationFailed(err: impl std::fmt::Display) -> Error {
+pub fn err_key_creation_failed(err: impl std::fmt::Display) -> Error {
     Error {
-        Code: StatusInternalServerError,
-        APICode: "kms:KeyCreationFailed",
-        Err: "failed to create KMS key",
-        Cause: Some(err.to_string()),
+        code: STATUS_INTERNAL_SERVER_ERROR,
+        api_code: "kms:KeyCreationFailed",
+        err: "failed to create KMS key",
+        cause: Some(err.to_string()),
     }
 }
 
-pub(crate) fn errListingKeysFailed(err: impl std::fmt::Display) -> Error {
+pub(crate) fn err_listing_keys_failed(err: impl std::fmt::Display) -> Error {
     Error {
-        Code: StatusInternalServerError,
-        APICode: "kms:KeyListingFailed",
-        Err: "failed to list keys at the KMS",
-        Cause: Some(err.to_string()),
+        code: STATUS_INTERNAL_SERVER_ERROR,
+        api_code: "kms:KeyListingFailed",
+        err: "failed to list keys at the KMS",
+        cause: Some(err.to_string()),
     }
 }
 
-pub(crate) fn errKeyGenerationFailed(err: impl std::fmt::Display) -> Error {
+pub(crate) fn err_key_generation_failed(err: impl std::fmt::Display) -> Error {
     Error {
-        Code: StatusInternalServerError,
-        APICode: "kms:KeyGenerationFailed",
-        Err: "failed to generate data key with KMS key",
-        Cause: Some(err.to_string()),
+        code: STATUS_INTERNAL_SERVER_ERROR,
+        api_code: "kms:KeyGenerationFailed",
+        err: "failed to generate data key with KMS key",
+        cause: Some(err.to_string()),
     }
 }
 
-pub(crate) fn errDecryptionFailed(err: impl std::fmt::Display) -> Error {
+pub(crate) fn err_decryption_failed(err: impl std::fmt::Display) -> Error {
     Error {
-        Code: StatusInternalServerError,
-        APICode: "kms:DecryptionFailed",
-        Err: "failed to decrypt ciphertext with KMS key",
-        Cause: Some(err.to_string()),
+        code: STATUS_INTERNAL_SERVER_ERROR,
+        api_code: "kms:DecryptionFailed",
+        err: "failed to decrypt ciphertext with KMS key",
+        cause: Some(err.to_string()),
     }
 }
 
 // Helper (no Go counterpart): stand-in for errors.Is(err, target) on sentinel errors
 // of third-party SDKs; compares the error chain by message.
-pub fn errors_Is(err: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
+pub fn error_matches(err: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
     let t = target.to_string();
     err.chain().any(|e| e.to_string() == t)
 }

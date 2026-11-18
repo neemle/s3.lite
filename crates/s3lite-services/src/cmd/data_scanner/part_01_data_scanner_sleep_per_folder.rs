@@ -22,27 +22,27 @@ use super::*;
  // Go os: FileMode, ModeDir
  // Go path: Dir, Base
 
-pub(crate) const dataScannerSleepPerFolder: Duration = Duration::from_millis(1); // Time to wait between folders.
-pub(crate) const dataUsageUpdateDirCycles: usize = 16; // Visit all folders every n cycles.
-pub(crate) const dataScannerCompactLeastObject: usize = 500; // Compact when there is less than this many objects in a branch.
-pub(crate) const dataScannerCompactAtChildren: usize = 10000; // Compact when there are this many children in a branch.
-pub(crate) const dataScannerCompactAtFolders: usize = dataScannerCompactAtChildren / 4; // Compact when this many subfolders in a single folder.
-pub use s3lite_types::reloc::usage_cache::dataScannerForceCompactAtFolders;
+pub(crate) const DATA_SCANNER_SLEEP_PER_FOLDER: Duration = Duration::from_millis(1); // Time to wait between folders.
+pub(crate) const DATA_USAGE_UPDATE_DIR_CYCLES: usize = 16; // Visit all folders every n cycles.
+pub(crate) const DATA_SCANNER_COMPACT_LEAST_OBJECT: usize = 500; // Compact when there is less than this many objects in a branch.
+pub(crate) const DATA_SCANNER_COMPACT_AT_CHILDREN: usize = 10000; // Compact when there are this many children in a branch.
+pub(crate) const DATA_SCANNER_COMPACT_AT_FOLDERS: usize = DATA_SCANNER_COMPACT_AT_CHILDREN / 4; // Compact when this many subfolders in a single folder.
+pub use s3lite_types::reloc::usage_cache::DATA_SCANNER_FORCE_COMPACT_AT_FOLDERS;
 
-pub(crate) const healDeleteDangling: bool = true;
-pub(crate) const healObjectSelectProb: u32 = 1024; // Overall probability of a file being scanned; one in n.
+pub(crate) const HEAL_DELETE_DANGLING: bool = true;
+pub(crate) const HEAL_OBJECT_SELECT_PROB: u32 = 1024; // Overall probability of a file being scanned; one in n.
 
 
 
 // initDataScanner will start the scanner in the background.
-pub fn initDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
+pub fn init_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>) {
     // Supervised: a panic inside a scanner cycle restarts the loop (Go would crash the process).
     spawn_supervised("data scanner", ctx.to_token(), move || {
-        let (ctx, objAPI) = (ctx.clone(), objAPI.clone());
+        let (ctx, obj_api) = (ctx.clone(), obj_api.clone());
         async move {
             // Run the data scanner in a loop
             loop {
-                runDataScanner(svc, ctx.clone(), objAPI.clone()).await;
+                run_data_scanner(svc, ctx.clone(), obj_api.clone()).await;
                 // ThreadRng is !Send: never keep it across an await.
                 let jitter: f64 = rand::rng().random::<f64>();
                 let duration = std::cmp::max(
@@ -56,62 +56,63 @@ pub fn initDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLaye
     });
 }
 
-pub(crate) fn getCycleScanMode(heal: &HealState, currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: Timestamp) -> admin_types::HealScanMode {
+pub(crate) fn get_cycle_scan_mode(heal: &HealState, current_cycle: u64, bitrot_start_cycle: u64, bitrot_start_time: Timestamp) -> admin_types::HealScanMode {
     // time.Duration as i64 nanoseconds so -1 / 0 sentinels are preserved
-    let bitrotCycle: i64 = heal.heal_config.read().BitrotScanCycle();
-    match bitrotCycle {
-        -1 => return admin_types::HealNormalScan,
-        0 => return admin_types::HealDeepScan,
+    let bitrot_cycle: i64 = heal.heal_config.read().bitrot_scan_cycle();
+    match bitrot_cycle {
+        -1 => return admin_types::HEAL_NORMAL_SCAN,
+        0 => return admin_types::HEAL_DEEP_SCAN,
         _ => {}
     }
 
-    if currentCycle.wrapping_sub(bitrotStartCycle) < healObjectSelectProb as u64 {
-        return admin_types::HealDeepScan;
+    if current_cycle.wrapping_sub(bitrot_start_cycle) < HEAL_OBJECT_SELECT_PROB as u64 {
+        return admin_types::HEAL_DEEP_SCAN;
     }
 
-    if (Timestamp::now() - bitrotStartTime).num_nanoseconds().unwrap_or(i64::MAX) > bitrotCycle {
-        return admin_types::HealDeepScan;
+    if (Timestamp::now() - bitrot_start_time).num_nanoseconds().unwrap_or(i64::MAX) > bitrot_cycle {
+        return admin_types::HEAL_DEEP_SCAN;
     }
 
-    admin_types::HealNormalScan
+    admin_types::HEAL_NORMAL_SCAN
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct backgroundHealInfo {
+#[serde(rename = "backgroundHealInfo")]
+pub(crate) struct BackgroundHealInfo {
     #[serde(rename = "bitrotStartTime", default)]
-    pub BitrotStartTime: Timestamp,
+    pub bitrot_start_time: Timestamp,
     #[serde(rename = "bitrotStartCycle", default)]
-    pub BitrotStartCycle: u64,
+    pub bitrot_start_cycle: u64,
     #[serde(rename = "currentScanMode", default)]
-    pub CurrentScanMode: admin_types::HealScanMode,
+    pub current_scan_mode: admin_types::HealScanMode,
 }
 
-pub(crate) async fn readBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> backgroundHealInfo {
+pub(crate) async fn read_background_heal_info(rt: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> BackgroundHealInfo {
     if rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
-        return backgroundHealInfo::default();
+        return BackgroundHealInfo::default();
     }
 
     // Get last healing information
-    let buf = match readConfig(ctx, &objAPI, backgroundHealInfoPath).await {
+    let buf = match read_config(ctx, &obj_api, BACKGROUND_HEAL_INFO_PATH).await {
         Ok(b) => b,
         Err(err) => {
             if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                internalLogOnceIf(ctx, err, backgroundHealInfoPath, &[]);
+                internal_log_once_if(ctx, err, BACKGROUND_HEAL_INFO_PATH, &[]);
             }
-            return backgroundHealInfo::default();
+            return BackgroundHealInfo::default();
         }
     };
-    let mut info = backgroundHealInfo::default();
-    match serde_json::from_slice::<backgroundHealInfo>(&buf) {
+    let mut info = BackgroundHealInfo::default();
+    match serde_json::from_slice::<BackgroundHealInfo>(&buf) {
         Ok(v) => info = v,
         Err(err) => {
-            bugLogIf(ctx, anyhow::Error::from(err), &[backgroundHealInfoPath]);
+            bug_log_if(ctx, anyhow::Error::from(err), &[BACKGROUND_HEAL_INFO_PATH]);
         }
     }
     info
 }
 
-pub(crate) async fn saveBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, info: backgroundHealInfo) {
+pub(crate) async fn save_background_heal_info(rt: &RuntimeState, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, info: BackgroundHealInfo) {
     if rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }
@@ -119,111 +120,111 @@ pub(crate) async fn saveBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI:
     let b = match serde_json::to_vec(&info) {
         Ok(b) => b,
         Err(err) => {
-            bugLogIf(ctx, anyhow::Error::from(err), &[""]);
+            bug_log_if(ctx, anyhow::Error::from(err), &[""]);
             return;
         }
     };
     // Get last healing information
-    let err = saveConfig(ctx, &objAPI, backgroundHealInfoPath, &b).await;
+    let err = save_config(ctx, &obj_api, BACKGROUND_HEAL_INFO_PATH, &b).await;
     if let Err(err) = err {
-        internalLogIf(ctx, err, &[]);
+        internal_log_if(ctx, err, &[]);
     }
 }
 
 // runDataScanner will start a data scanner.
 // The function will block until the context is canceled.
 // There should only ever be one scanner running per cluster.
-pub(crate) async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLayer>) {
-    let ctx = svc.leader_lock.GetLock(&ctx).await;
+pub(crate) async fn run_data_scanner(svc: ScannerService, ctx: Ctx, obj_api: Arc<dyn ObjectLayer>) {
+    let ctx = svc.leader_lock.get_lock(&ctx).await;
     let cancel = ctx.clone();
     scopeguard::defer! { cancel.cancel(); }
 
     // Load current bloom cycle
-    let mut cycleInfo = currentScannerCycle::default();
+    let mut cycle_info = CurrentScannerCycle::default();
 
-    let mut buf = readConfig(&ctx, &objAPI, dataUsageBloomNamePath).await.unwrap_or_default();
+    let mut buf = read_config(&ctx, &obj_api, DATA_USAGE_BLOOM_NAME_PATH).await.unwrap_or_default();
     if buf.len() == 8 {
-        cycleInfo.next = u64::from_le_bytes(buf[..8].try_into().unwrap());
+        cycle_info.next = u64::from_le_bytes(buf[..8].try_into().unwrap());
     } else if buf.len() > 8 {
-        cycleInfo.next = u64::from_le_bytes(buf[..8].try_into().unwrap());
+        cycle_info.next = u64::from_le_bytes(buf[..8].try_into().unwrap());
         buf = buf[8..].to_vec();
-        let res = cycleInfo.UnmarshalMsg(&buf);
+        let res = cycle_info.unmarshal_msg(&buf);
         if let Err(err) = res {
-            bugLogIf(&ctx, err, &[""]);
+            bug_log_if(&ctx, err, &[""]);
         }
     }
 
-    let mut scannerTimer = tokio::time::interval_at(
+    let mut scanner_timer = tokio::time::interval_at(
         tokio::time::Instant::now() + Duration::from_nanos(svc.scanner.scanner_cycle.load(Ordering::SeqCst) as u64),
         Duration::from_nanos(svc.scanner.scanner_cycle.load(Ordering::SeqCst) as u64),
     );
     // defer scannerTimer.Stop()
-    scopeguard::defer! { svc.scanner.scanner_metrics.setCycle(None); }
+    scopeguard::defer! { svc.scanner.scanner_metrics.set_cycle(None); }
 
     loop {
         tokio::select! {
             _ = ctx.cancelled() => {
                 return;
             }
-            _ = scannerTimer.tick() => {
+            _ = scanner_timer.tick() => {
                 // Reset the timer for next cycle.
                 // If scanner takes longer we start at once.
-                scannerTimer.reset_after(Duration::from_nanos(svc.scanner.scanner_cycle.load(Ordering::SeqCst) as u64));
+                scanner_timer.reset_after(Duration::from_nanos(svc.scanner.scanner_cycle.load(Ordering::SeqCst) as u64));
 
-                let stopFn = svc.scanner.scanner_metrics.log(svc.app, scannerMetricScanCycle, &[]);
-                cycleInfo.current = cycleInfo.next;
-                cycleInfo.started = Timestamp::now();
-                svc.scanner.scanner_metrics.setCycle(Some(&cycleInfo));
+                let stop_fn = svc.scanner.scanner_metrics.log(svc.app, ScannerMetricScanCycle, &[]);
+                cycle_info.current = cycle_info.next;
+                cycle_info.started = Timestamp::now();
+                svc.scanner.scanner_metrics.set_cycle(Some(&cycle_info));
 
-                let bgHealInfo = readBackgroundHealInfo(svc.rt, &ctx, objAPI.clone()).await;
-                let scanMode = getCycleScanMode(svc.heal, cycleInfo.current, bgHealInfo.BitrotStartCycle, bgHealInfo.BitrotStartTime);
-                if bgHealInfo.CurrentScanMode != scanMode {
-                    let mut newHealInfo = bgHealInfo.clone();
-                    newHealInfo.CurrentScanMode = scanMode;
-                    if scanMode == admin_types::HealDeepScan {
-                        newHealInfo.BitrotStartTime = Timestamp::now();
-                        newHealInfo.BitrotStartCycle = cycleInfo.current;
+                let bg_heal_info = read_background_heal_info(svc.rt, &ctx, obj_api.clone()).await;
+                let scan_mode = get_cycle_scan_mode(svc.heal, cycle_info.current, bg_heal_info.bitrot_start_cycle, bg_heal_info.bitrot_start_time);
+                if bg_heal_info.current_scan_mode != scan_mode {
+                    let mut new_heal_info = bg_heal_info.clone();
+                    new_heal_info.current_scan_mode = scan_mode;
+                    if scan_mode == admin_types::HEAL_DEEP_SCAN {
+                        new_heal_info.bitrot_start_time = Timestamp::now();
+                        new_heal_info.bitrot_start_cycle = cycle_info.current;
                     }
-                    saveBackgroundHealInfo(svc.rt, &ctx, objAPI.clone(), newHealInfo).await;
+                    save_background_heal_info(svc.rt, &ctx, obj_api.clone(), new_heal_info).await;
                 }
 
                 // Wait before starting next cycle and wait on startup.
                 let (results_tx, results_rx) = mpsc::channel::<DataUsageInfo>(1);
                 {
                     let ctx = ctx.clone();
-                    let objAPI = objAPI.clone();
-                    tokio::spawn(async move { storeDataUsageInBackend(&ctx.to_token(), objAPI, results_rx).await });
+                    let obj_api = obj_api.clone();
+                    tokio::spawn(async move { store_data_usage_in_backend(&ctx.to_token(), obj_api, results_rx).await });
                 }
-                let err = objAPI.NSScanner(&ctx, results_tx, cycleInfo.current as u32, scanMode).await;
-                if let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
-                    sweepPurgedMarkers(&ctx, z).await;
+                let err = obj_api.ns_scanner(&ctx, results_tx, cycle_info.current as u32, scan_mode).await;
+                if let Some(z) = obj_api.as_any().downcast_ref::<ErasureServerPools>() {
+                    sweep_purged_markers(&ctx, z).await;
                 }
                 if let Err(e) = &err {
-                    scannerLogIf(&ctx, &e, &[]);
+                    scanner_log_if(&ctx, &e, &[]);
                 }
-                let mut res: HashMap<String, String> = HashMap::from([("cycle".to_string(), cycleInfo.current.to_string())]);
+                let mut res: HashMap<String, String> = HashMap::from([("cycle".to_string(), cycle_info.current.to_string())]);
                 if let Err(e) = &err {
                     res.insert("error".to_string(), e.to_string());
                 }
-                stopFn(res);
+                stop_fn(res);
                 if err.is_ok() {
                     // Store new cycle...
-                    cycleInfo.next += 1;
-                    cycleInfo.current = 0;
-                    cycleInfo.cycleCompleted.push(Timestamp::now());
-                    if cycleInfo.cycleCompleted.len() > dataUsageUpdateDirCycles {
-                        let n = cycleInfo.cycleCompleted.len() - dataUsageUpdateDirCycles;
-                        cycleInfo.cycleCompleted = cycleInfo.cycleCompleted[n..].to_vec();
+                    cycle_info.next += 1;
+                    cycle_info.current = 0;
+                    cycle_info.cycle_completed.push(Timestamp::now());
+                    if cycle_info.cycle_completed.len() > DATA_USAGE_UPDATE_DIR_CYCLES {
+                        let n = cycle_info.cycle_completed.len() - DATA_USAGE_UPDATE_DIR_CYCLES;
+                        cycle_info.cycle_completed = cycle_info.cycle_completed[n..].to_vec();
                     }
-                    svc.scanner.scanner_metrics.setCycle(Some(&cycleInfo));
-                    let mut tmp: Vec<u8> = Vec::with_capacity(8 + cycleInfo.Msgsize());
+                    svc.scanner.scanner_metrics.set_cycle(Some(&cycle_info));
+                    let mut tmp: Vec<u8> = Vec::with_capacity(8 + cycle_info.msgsize());
                     tmp.resize(8, 0);
                     // Cycle for backward compat.
-                    tmp[..8].copy_from_slice(&cycleInfo.next.to_le_bytes());
-                    tmp = cycleInfo.MarshalMsg(tmp).unwrap_or_default();
-                    let serr = saveConfig(&ctx, &objAPI, dataUsageBloomNamePath, &tmp).await;
+                    tmp[..8].copy_from_slice(&cycle_info.next.to_le_bytes());
+                    tmp = cycle_info.marshal_msg(tmp).unwrap_or_default();
+                    let serr = save_config(&ctx, &obj_api, DATA_USAGE_BLOOM_NAME_PATH, &tmp).await;
                     if let Err(serr) = serr {
-                        scannerLogIf(&ctx, anyhow!("{serr}, Object {dataUsageBloomNamePath}"), &[]);
+                        scanner_log_if(&ctx, anyhow!("{serr}, Object {DATA_USAGE_BLOOM_NAME_PATH}"), &[]);
                     }
                 }
             }
@@ -232,35 +233,35 @@ pub(crate) async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dy
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct cachedFolder {
+pub(crate) struct CachedFolder {
     pub name: String,
-    pub parent: Option<dataUsageHash>,
-    pub objectHealProbDiv: u32,
+    pub parent: Option<DataUsageHash>,
+    pub object_heal_prob_div: u32,
 }
 
-pub(crate) struct folderScanner {
+pub(crate) struct FolderScanner {
     pub svc: ScannerService,
     pub root: String,
-    pub getSize: getSizeFn,
-    pub oldCache: dataUsageCache,
-    pub newCache: dataUsageCache,
-    pub updateCache: dataUsageCache,
+    pub get_size: GetSizeFn,
+    pub old_cache: DataUsageCache,
+    pub new_cache: DataUsageCache,
+    pub update_cache: DataUsageCache,
 
-    pub dataUsageScannerDebug: bool,
-    pub healObjectSelect: u32, // Do a heal check on an object once every n cycles. Must divide into healFolderInclude
-    pub scanMode: admin_types::HealScanMode,
+    pub data_usage_scanner_debug: bool,
+    pub heal_object_select: u32, // Do a heal check on an object once every n cycles. Must divide into healFolderInclude
+    pub scan_mode: admin_types::HealScanMode,
 
-    pub weSleep: Arc<dyn Fn() -> bool + Send + Sync>,
-    pub shouldHeal: Arc<dyn Fn() -> bool + Send + Sync>,
+    pub we_sleep: Arc<dyn Fn() -> bool + Send + Sync>,
+    pub should_heal: Arc<dyn Fn() -> bool + Send + Sync>,
 
     pub disks: Vec<Arc<dyn StorageAPI>>,
-    pub disksQuorum: usize,
+    pub disks_quorum: usize,
 
     // If set updates will be sent regularly to this channel.
     // Will not be closed when returned.
-    pub updates: Option<mpsc::Sender<dataUsageEntry>>,
-    pub lastUpdate: Timestamp,
+    pub updates: Option<mpsc::Sender<DataUsageEntry>>,
+    pub last_update: Timestamp,
 
     // updateCurrentPath should be called whenever a new path is scanned.
-    pub updateCurrentPath: Arc<dyn Fn(&str) + Send + Sync>,
+    pub update_current_path: Arc<dyn Fn(&str) + Send + Sync>,
 }

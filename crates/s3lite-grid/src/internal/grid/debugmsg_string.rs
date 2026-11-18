@@ -9,34 +9,34 @@ use super::*;
 const _: () = {
     // var x [1]struct{}
     // _ = x[debugShutdown-0] ... (compile-time checks of the iota values)
-    assert!(debugShutdown.0 == 0);
-    assert!(debugKillInbound.0 == 1);
-    assert!(debugKillOutbound.0 == 2);
-    assert!(debugWaitForExit.0 == 3);
-    assert!(debugSetConnPingDuration.0 == 4);
-    assert!(debugSetClientPingDuration.0 == 5);
-    assert!(debugAddToDeadline.0 == 6);
-    assert!(debugIsOutgoingClosed.0 == 7);
-    assert!(debugBlockInboundMessages.0 == 8);
+    assert!(DEBUG_SHUTDOWN.0 == 0);
+    assert!(DEBUG_KILL_INBOUND.0 == 1);
+    assert!(DEBUG_KILL_OUTBOUND.0 == 2);
+    assert!(DEBUG_WAIT_FOR_EXIT.0 == 3);
+    assert!(DEBUG_SET_CONN_PING_DURATION.0 == 4);
+    assert!(DEBUG_SET_CLIENT_PING_DURATION.0 == 5);
+    assert!(DEBUG_ADD_TO_DEADLINE.0 == 6);
+    assert!(DEBUG_IS_OUTGOING_CLOSED.0 == 7);
+    assert!(DEBUG_BLOCK_INBOUND_MESSAGES.0 == 8);
 };
 
-pub(crate) const _debugMsg_name: &str = "debugShutdowndebugKillInbounddebugKillOutbounddebugWaitForExitdebugSetConnPingDurationdebugSetClientPingDurationdebugAddToDeadlinedebugIsOutgoingCloseddebugBlockInboundMessages";
+pub(crate) const _DEBUG_MSG_NAME: &str = "debugShutdowndebugKillInbounddebugKillOutbounddebugWaitForExitdebugSetConnPingDurationdebugSetClientPingDurationdebugAddToDeadlinedebugIsOutgoingCloseddebugBlockInboundMessages";
 
-pub(crate) static _debugMsg_index: [u8; 10] = [0, 13, 29, 46, 62, 86, 112, 130, 151, 176];
+pub(crate) static _DEBUG_MSG_INDEX: [u8; 10] = [0, 13, 29, 46, 62, 86, 112, 130, 151, 176];
 
-impl debugMsg {
-    pub fn String(&self) -> String {
+impl DebugMsg {
+    pub fn string(&self) -> String {
         let i = self.0;
         let idx = (i - 0) as i64;
-        if i < 0 || idx as usize >= _debugMsg_index.len() - 1 {
+        if i < 0 || idx as usize >= _DEBUG_MSG_INDEX.len() - 1 {
             return format!("{}{}{}", "debugMsg(", i as i64, ")");
         }
-        _debugMsg_name[_debugMsg_index[idx as usize] as usize.._debugMsg_index[idx as usize + 1] as usize].to_string()
+        _DEBUG_MSG_NAME[_DEBUG_MSG_INDEX[idx as usize] as usize.._DEBUG_MSG_INDEX[idx as usize + 1] as usize].to_string()
     }
 }
 
-impl std::fmt::Display for debugMsg {
+impl std::fmt::Display for DebugMsg {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }

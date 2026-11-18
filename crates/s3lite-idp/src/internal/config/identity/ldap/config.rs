@@ -5,55 +5,55 @@ use crate::internal::config;
 use crate::internal::pkg::ldap;
 use crate::internal::admin_types;
 
-pub(crate) const defaultLDAPExpiry: Duration = Duration::from_secs(3600);
+pub(crate) const DEFAULT_LDAP_EXPIRY: Duration = Duration::from_secs(3600);
 
-pub(crate) const minLDAPExpiry: Duration = Duration::from_secs(15 * 60);
-pub(crate) const maxLDAPExpiry: Duration = Duration::from_secs(365 * 24 * 3600);
+pub(crate) const MIN_LDAP_EXPIRY: Duration = Duration::from_secs(15 * 60);
+pub(crate) const MAX_LDAP_EXPIRY: Duration = Duration::from_secs(365 * 24 * 3600);
 
 /// Config contains AD/LDAP server connectivity information.
 #[derive(Clone, Default)]
 pub struct Config {
-    pub LDAP: ldap::Config,
+    pub ldap: ldap::Config,
 
-    pub stsExpiryDuration: Duration, // contains converted value
-    pub stsTrustedProxies: config::TrustedProxies,
+    pub sts_expiry_duration: Duration, // contains converted value
+    pub sts_trusted_proxies: config::TrustedProxies,
 }
 
 impl Config {
     /// Enabled returns if LDAP is enabled.
-    pub fn Enabled(&self) -> bool {
-        self.LDAP.Enabled
+    pub fn enabled(&self) -> bool {
+        self.ldap.enabled
     }
 
     /// Clone returns a cloned copy of LDAP config.
-    pub fn Clone(&self) -> Config {
+    pub fn duplicate(&self) -> Config {
         // Go: if l == nil { return Config{} }
         
         Config {
-            LDAP: self.LDAP.Clone(),
-            stsExpiryDuration: self.stsExpiryDuration,
-            stsTrustedProxies: self.stsTrustedProxies.clone(),
+            ldap: self.ldap.duplicate(),
+            sts_expiry_duration: self.sts_expiry_duration,
+            sts_trusted_proxies: self.sts_trusted_proxies.clone(),
         }
     }
 }
 
 // LDAP keys and envs.
-pub const ServerAddr: &str = "server_addr";
-pub const SRVRecordName: &str = "srv_record_name";
-pub const LookupBindDN: &str = "lookup_bind_dn";
-pub const LookupBindPassword: &str = "lookup_bind_password";
-pub(crate) const UserDNSearchBaseDN: &str = "user_dn_search_base_dn";
-pub const UserDNSearchFilter: &str = "user_dn_search_filter";
-pub const UserDNAttributes: &str = "user_dn_attributes";
-pub const GroupSearchFilter: &str = "group_search_filter";
-pub(crate) const GroupSearchBaseDN: &str = "group_search_base_dn";
-pub const TLSSkipVerify: &str = "tls_skip_verify";
-pub const ServerInsecure: &str = "server_insecure";
-pub const ServerStartTLS: &str = "server_starttls";
-pub(crate) const STSTrustedProxies: &str = "sts_trusted_proxies";
+pub const SERVER_ADDR: &str = "server_addr";
+pub const SRV_RECORD_NAME: &str = "srv_record_name";
+pub const LOOKUP_BIND_DN: &str = "lookup_bind_dn";
+pub const LOOKUP_BIND_PASSWORD: &str = "lookup_bind_password";
+pub(crate) const USER_DN_SEARCH_BASE_DN: &str = "user_dn_search_base_dn";
+pub const USER_DN_SEARCH_FILTER: &str = "user_dn_search_filter";
+pub const USER_DN_ATTRIBUTES: &str = "user_dn_attributes";
+pub const GROUP_SEARCH_FILTER: &str = "group_search_filter";
+pub(crate) const GROUP_SEARCH_BASE_DN: &str = "group_search_base_dn";
+pub const TLS_SKIP_VERIFY: &str = "tls_skip_verify";
+pub const SERVER_INSECURE: &str = "server_insecure";
+pub const SERVER_START_TLS: &str = "server_starttls";
+pub(crate) const STS_TRUSTED_PROXIES: &str = "sts_trusted_proxies";
 
 
-pub(crate) static removedKeys: &[&str] = &[
+pub(crate) static REMOVED_KEYS: &[&str] = &[
     "sts_expiry",
     "username_format",
     "username_search_filter",
@@ -62,30 +62,30 @@ pub(crate) static removedKeys: &[&str] = &[
 ];
 
 // DefaultKVS - default config for LDAP config
-pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
+pub static DEFAULT_KVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
-        config::KV { Key: config::Enable.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: ServerAddr.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: SRVRecordName.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: UserDNSearchBaseDN.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: UserDNSearchFilter.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: UserDNAttributes.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: GroupSearchFilter.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: GroupSearchBaseDN.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: TLSSkipVerify.to_string(), Value: config::EnableOff.to_string(), ..Default::default() },
-        config::KV { Key: ServerInsecure.to_string(), Value: config::EnableOff.to_string(), ..Default::default() },
-        config::KV { Key: ServerStartTLS.to_string(), Value: config::EnableOff.to_string(), ..Default::default() },
-        config::KV { Key: LookupBindDN.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: LookupBindPassword.to_string(), Value: String::new(), ..Default::default() },
-        config::KV { Key: STSTrustedProxies.to_string(), Value: String::new(), ..Default::default() },
+        config::KV { key: config::ENABLE.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: SERVER_ADDR.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: SRV_RECORD_NAME.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: USER_DN_SEARCH_BASE_DN.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: USER_DN_SEARCH_FILTER.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: USER_DN_ATTRIBUTES.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: GROUP_SEARCH_FILTER.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: GROUP_SEARCH_BASE_DN.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: TLS_SKIP_VERIFY.to_string(), value: config::ENABLE_OFF.to_string(), ..Default::default() },
+        config::KV { key: SERVER_INSECURE.to_string(), value: config::ENABLE_OFF.to_string(), ..Default::default() },
+        config::KV { key: SERVER_START_TLS.to_string(), value: config::ENABLE_OFF.to_string(), ..Default::default() },
+        config::KV { key: LOOKUP_BIND_DN.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: LOOKUP_BIND_PASSWORD.to_string(), value: String::new(), ..Default::default() },
+        config::KV { key: STS_TRUSTED_PROXIES.to_string(), value: String::new(), ..Default::default() },
     ])
 });
 
 impl Config {
     /// SetSTSTrustedProxies parses and stores the LDAP STS trusted proxy allowlist.
-    pub(crate) fn SetSTSTrustedProxies(&mut self, value: &str) -> Result<()> {
-        let prefixes = config::ParseTrustedProxies(value, "LDAP STS trusted proxy")?;
-        self.stsTrustedProxies = prefixes;
+    pub(crate) fn set_sts_trusted_proxies(&mut self, value: &str) -> Result<()> {
+        let prefixes = config::parse_trusted_proxies(value, "LDAP STS trusted proxy")?;
+        self.sts_trusted_proxies = prefixes;
         Ok(())
     }
 
@@ -93,131 +93,131 @@ impl Config {
     /// for LDAP STS source bucketing. This allowlist covers STS login rate-limit
     /// bucketing only; the allowlist governing aws:SourceIp and the audit client
     /// address lives in internal/handlers.
-    pub fn IsSTSTrustedProxy(&self, peerIP: &str) -> bool {
+    pub fn is_sts_trusted_proxy(&self, peer_ip: &str) -> bool {
         // Go: if l == nil { return false }
-        self.stsTrustedProxies.Contains(peerIP)
+        self.sts_trusted_proxies.includes(peer_ip)
     }
 }
 
 /// Enabled returns if LDAP config is enabled.
-pub fn Enabled(kvs: &config::KVS) -> bool {
-    kvs.Get(ServerAddr) != ""
+pub fn enabled(kvs: &config::KVS) -> bool {
+    kvs.get_value(SERVER_ADDR) != ""
 }
 
 // purgeRemovedKeys - deletes the keys that are not supported anymore from the default target.
-fn purgeRemovedKeys(s: &mut config::Config) {
-    let mut kvs = s.kv(config::IdentityLDAPSubSys, config::Default).clone();
+fn purge_removed_keys(s: &mut config::Config) {
+    let mut kvs = s.kv(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT).clone();
     if kvs.len() > 0 {
-        for k in removedKeys {
-            kvs.Delete(k);
+        for k in REMOVED_KEYS {
+            kvs.delete(k);
         }
-        s.get_mut(config::IdentityLDAPSubSys).unwrap().insert(config::Default.to_string(), kvs);
+        s.get_mut(config::IDENTITY_LDAP_SUB_SYS).unwrap().insert(config::DEFAULT.to_string(), kvs);
     }
 }
 
 // connectionConfig - the LDAP connection config of a server address (the TLS settings are completed by the caller).
-fn connectionConfig(ldapServer: String, srvRecordName: String, rootCAs: Option<Arc<rustls::RootCertStore>>) -> ldap::Config {
+fn connection_config(ldap_server: String, srv_record_name: String, root_c_as: Option<Arc<rustls::RootCertStore>>) -> ldap::Config {
     // Set ServerName in TLS config for proper certificate validation
-    let host = match crate::pkg::net::SplitHostPort(&ldapServer) {
+    let host = match crate::pkg::net::split_host_and_port(&ldap_server) {
         Ok((h, _)) => h,
-        Err(_) => ldapServer.clone(),
+        Err(_) => ldap_server.clone(),
     };
 
     ldap::Config {
-        ServerAddr: ldapServer,
-        SRVRecordName: srvRecordName,
-        TLS: Some(ldap::TlsConfig {
-            ServerName: host,
+        server_addr: ldap_server,
+        srv_record_name: srv_record_name,
+        tls: Some(ldap::TlsConfig {
+            server_name: host,
             // TODO(port): MinVersion TLS1.2, NextProtos h2/http1.1, ClientSessionCache LRU(100)
-            MinVersion: 0x0303,
-            NextProtos: vec!["h2".to_string(), "http/1.1".to_string()],
-            ClientSessionCache: 100,
-            CipherSuites: s3lite_tlskit::TLSCiphersBackwardCompatible(), // Contains RSA key exchange
-            RootCAs: rootCAs,
-            InsecureSkipVerify: false,
+            min_version: 0x0303,
+            next_protos: vec!["h2".to_string(), "http/1.1".to_string()],
+            client_session_cache: 100,
+            cipher_suites: s3lite_tlskit::tls_ciphers_backward_compatible(), // Contains RSA key exchange
+            root_c_as: root_c_as,
+            insecure_skip_verify: false,
         }),
         ..Default::default()
     }
 }
 
 // setBoolOpt - sets the flag from the value of a config parameter, if one is given.
-fn setBoolOpt(v: &str, flag: &mut bool) -> Result<()> {
+fn set_bool_opt(v: &str, flag: &mut bool) -> Result<()> {
     if v != "" {
-        *flag = config::ParseBool(v)?;
+        *flag = config::parse_bool(v)?;
     }
     Ok(())
 }
 
 // applySettings - fills the config from the values of the config parameters; returns whether the enable flag was
 // explicitly set.
-fn applySettings(l: &mut Config, getCfgVal: &dyn Fn(&str) -> String) -> Result<bool> {
+fn apply_settings(l: &mut Config, get_cfg_val: &dyn Fn(&str) -> String) -> Result<bool> {
     // Parse explicitly set enable=on/off flag.
-    let v = getCfgVal(config::Enable);
-    setBoolOpt(&v, &mut l.LDAP.Enabled)?;
+    let v = get_cfg_val(config::ENABLE);
+    set_bool_opt(&v, &mut l.ldap.enabled)?;
 
-    l.stsExpiryDuration = defaultLDAPExpiry;
+    l.sts_expiry_duration = DEFAULT_LDAP_EXPIRY;
 
     // LDAP connection configuration
-    setBoolOpt(&getCfgVal(ServerInsecure), &mut l.LDAP.ServerInsecure)?;
-    setBoolOpt(&getCfgVal(ServerStartTLS), &mut l.LDAP.ServerStartTLS)?;
-    setBoolOpt(&getCfgVal(TLSSkipVerify), &mut l.LDAP.TLS.as_mut().unwrap().InsecureSkipVerify)?;
+    set_bool_opt(&get_cfg_val(SERVER_INSECURE), &mut l.ldap.server_insecure)?;
+    set_bool_opt(&get_cfg_val(SERVER_START_TLS), &mut l.ldap.server_start_tls)?;
+    set_bool_opt(&get_cfg_val(TLS_SKIP_VERIFY), &mut l.ldap.tls.as_mut().unwrap().insecure_skip_verify)?;
 
     // Lookup bind user configuration
-    l.LDAP.LookupBindDN = getCfgVal(LookupBindDN);
-    l.LDAP.LookupBindPassword = getCfgVal(LookupBindPassword);
+    l.ldap.lookup_bind_dn = get_cfg_val(LOOKUP_BIND_DN);
+    l.ldap.lookup_bind_password = get_cfg_val(LOOKUP_BIND_PASSWORD);
 
     // User DN search configuration
-    l.LDAP.UserDNSearchFilter = getCfgVal(UserDNSearchFilter);
-    l.LDAP.UserDNSearchBaseDistName = getCfgVal(UserDNSearchBaseDN);
-    l.LDAP.UserDNAttributes = getCfgVal(UserDNAttributes);
+    l.ldap.user_dn_search_filter = get_cfg_val(USER_DN_SEARCH_FILTER);
+    l.ldap.user_dn_search_base_dist_name = get_cfg_val(USER_DN_SEARCH_BASE_DN);
+    l.ldap.user_dn_attributes = get_cfg_val(USER_DN_ATTRIBUTES);
 
     // Group search params configuration
-    l.LDAP.GroupSearchFilter = getCfgVal(GroupSearchFilter);
-    l.LDAP.GroupSearchBaseDistName = getCfgVal(GroupSearchBaseDN);
-    l.SetSTSTrustedProxies(&getCfgVal(STSTrustedProxies))?;
+    l.ldap.group_search_filter = get_cfg_val(GROUP_SEARCH_FILTER);
+    l.ldap.group_search_base_dist_name = get_cfg_val(GROUP_SEARCH_BASE_DN);
+    l.set_sts_trusted_proxies(&get_cfg_val(STS_TRUSTED_PROXIES))?;
     Ok(v != "")
 }
 
 /// Lookup - initializes LDAP config, overrides config, if any ENV values are set.
-pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>>) -> (Config, Option<Error>) {
+pub fn lookup(s: &mut config::Config, root_c_as: Option<Arc<rustls::RootCertStore>>) -> (Config, Option<Error>) {
     let mut l = Config::default();
 
     // Purge all removed keys first
-    purgeRemovedKeys(s);
+    purge_removed_keys(s);
 
-    if let Err(err) = s.CheckValidKeys(config::IdentityLDAPSubSys, &removedKeys.iter().map(std::string::ToString::to_string).collect::<Vec<String>>()) {
+    if let Err(err) = s.check_valid_keys(config::IDENTITY_LDAP_SUB_SYS, &REMOVED_KEYS.iter().map(std::string::ToString::to_string).collect::<Vec<String>>()) {
         return (l, Some(err));
     }
 
-    let getCfgVal = |cfgParam: &str| -> String {
+    let get_cfg_val = |cfg_param: &str| -> String {
         // As parameters are already validated, we skip checking
         // if the config param was found.
-        let (val, _, _) = s.ResolveConfigParam(config::IdentityLDAPSubSys, config::Default, cfgParam, false);
+        let (val, _, _) = s.resolve_config_param(config::IDENTITY_LDAP_SUB_SYS, config::DEFAULT, cfg_param, false);
         val
     };
 
-    let ldapServer = getCfgVal(ServerAddr);
-    if ldapServer == "" {
+    let ldap_server = get_cfg_val(SERVER_ADDR);
+    if ldap_server == "" {
         return (l, None);
     }
-    l.LDAP = connectionConfig(ldapServer, getCfgVal(SRVRecordName), rootCAs);
+    l.ldap = connection_config(ldap_server, get_cfg_val(SRV_RECORD_NAME), root_c_as);
 
-    let isEnableFlagExplicitlySet = match applySettings(&mut l, &getCfgVal) {
+    let is_enable_flag_explicitly_set = match apply_settings(&mut l, &get_cfg_val) {
         Ok(explicit) => explicit,
         Err(err) => return (l, Some(err)),
     };
 
     // If enable flag was not explicitly set, we treat it as implicitly set at
     // this point as necessary configuration is available.
-    if !isEnableFlagExplicitlySet && !l.LDAP.Enabled {
-        l.LDAP.Enabled = true;
+    if !is_enable_flag_explicitly_set && !l.ldap.enabled {
+        l.ldap.enabled = true;
     }
     // Validate and test configuration.
-    let valResult = l.LDAP.Validate();
-    if !valResult.IsOk() {
+    let val_result = l.ldap.ensure_valid();
+    if !val_result.is_ok() {
         // Set to false if configuration fails to validate.
-        l.LDAP.Enabled = false;
-        return (l, Some(anyhow::Error::new(valResult)));
+        l.ldap.enabled = false;
+        return (l, Some(anyhow::Error::new(val_result)));
     }
 
     (l, None)
@@ -225,18 +225,18 @@ pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>
 
 impl Config {
     /// GetConfigList - returns a list of LDAP configurations.
-    pub fn GetConfigList(&self, s: &config::Config) -> Result<Vec<admin_types::IDPListItem>> {
-        let ldapConfigs = s.GetAvailableTargets(config::IdentityLDAPSubSys)?;
+    pub fn get_config_list(&self, s: &config::Config) -> Result<Vec<admin_types::IDPListItem>> {
+        let ldap_configs = s.get_available_targets(config::IDENTITY_LDAP_SUB_SYS)?;
 
         // For now, ldapConfigs will only have a single entry for the default
         // configuration.
 
         let mut res: Vec<admin_types::IDPListItem> = Vec::new();
-        for cfg in ldapConfigs {
+        for cfg in ldap_configs {
             res.push(admin_types::IDPListItem {
-                Type: "ldap".to_string(),
-                Name: cfg,
-                Enabled: self.Enabled(),
+                type_: "ldap".to_string(),
+                name: cfg,
+                enabled: self.enabled(),
                 ..Default::default()
             });
         }
@@ -246,36 +246,36 @@ impl Config {
 }
 
 /// ErrProviderConfigNotFound - represents a non-existing provider error.
-pub(crate) fn ErrProviderConfigNotFound() -> Error {
+pub(crate) fn err_provider_config_not_found() -> Error {
     Error::new(crate::internal::config::identity::ProviderConfigNotFound)
 }
 
 impl Config {
     /// GetConfigInfo - returns config details for an LDAP configuration.
-    pub fn GetConfigInfo(&self, s: &config::Config, cfgName: &str) -> Result<Vec<admin_types::IDPCfgInfo>> {
+    pub fn get_config_info(&self, s: &config::Config, cfg_name: &str) -> Result<Vec<admin_types::IDPCfgInfo>> {
         // For now only a single LDAP config is supported.
-        if cfgName != admin_types::Default {
-            return Err(ErrProviderConfigNotFound());
+        if cfg_name != admin_types::DEFAULT {
+            return Err(err_provider_config_not_found());
         }
-        let kvsrcs = s.GetResolvedConfigParams(config::IdentityLDAPSubSys, cfgName, true)?;
+        let kvsrcs = s.get_resolved_config_params(config::IDENTITY_LDAP_SUB_SYS, cfg_name, true)?;
 
         let mut res: Vec<admin_types::IDPCfgInfo> = Vec::with_capacity(kvsrcs.len());
         for kvsrc in kvsrcs {
             // skip default values.
-            if kvsrc.Src == config::ValueSourceDef {
+            if kvsrc.src == config::VALUE_SOURCE_DEF {
                 continue;
             }
             res.push(admin_types::IDPCfgInfo {
-                Key: kvsrc.Key.clone(),
-                Value: kvsrc.Value.clone(),
-                IsCfg: true,
-                IsEnv: kvsrc.Src == config::ValueSourceEnv,
+                key: kvsrc.key.clone(),
+                value: kvsrc.value.clone(),
+                is_cfg: true,
+                is_env: kvsrc.src == config::VALUE_SOURCE_ENV,
                 ..Default::default()
             });
         }
 
         // sort the structs by the key
-        res.sort_by(|a, b| a.Key.cmp(&b.Key));
+        res.sort_by(|a, b| a.key.cmp(&b.key));
 
         Ok(res)
     }

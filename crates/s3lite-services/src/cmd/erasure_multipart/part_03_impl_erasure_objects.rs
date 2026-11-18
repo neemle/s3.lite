@@ -11,27 +11,27 @@ use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
 use super::*;
 
-impl erasureObjects {
+impl ErasureObjects {
     // listMultipartUploadsExact preserves the hashed exact-object lookup used by
     // multipart write placement and nonempty public listing prefixes.
-    pub(crate) async fn listMultipartUploadsExact(&self, bucket: &str, object: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo> {
-        auditObjectErasureSet(&GlobalContext, "ListMultipartUploads", object, self);
+    pub(crate) async fn list_multipart_uploads_exact(&self, bucket: &str, object: &str, key_marker: &str, upload_id_marker: &str, delimiter: &str, max_uploads: i32) -> Result<ListMultipartsInfo> {
+        audit_object_erasure_set(&GLOBAL_CONTEXT, "ListMultipartUploads", object, self);
 
         let mut result = ListMultipartsInfo::default();
-        result.MaxUploads = maxUploads;
-        result.KeyMarker = keyMarker.to_string();
-        result.Prefix = object.to_string();
-        result.Delimiter = delimiter.to_string();
+        result.max_uploads = max_uploads;
+        result.key_marker = key_marker.to_string();
+        result.prefix = object.to_string();
+        result.delimiter = delimiter.to_string();
 
-        let mut uploadIDs: Vec<String> = Vec::new();
+        let mut upload_i_ds: Vec<String> = Vec::new();
         let mut disk: Option<Arc<dyn StorageAPI>> = None;
-        let mut disks: Vec<Option<Arc<dyn StorageAPI>>> = self.getOnlineLocalDisks().await.into_iter().map(Some).collect();
+        let mut disks: Vec<Option<Arc<dyn StorageAPI>>> = self.get_online_local_disks().await.into_iter().map(Some).collect();
         if disks.is_empty() {
             // If no local, get non-healing disks.
-            let (d, ok) = self.getOnlineDisksWithHealing(false).await;
+            let (d, ok) = self.get_online_disks_with_healing(false).await;
             disks = d;
             if !ok {
-                disks = self.getOnlineDisks().await.into_iter().map(Some).collect();
+                disks = self.get_online_disks().await.into_iter().map(Some).collect();
             }
         }
 
@@ -40,12 +40,12 @@ impl erasureObjects {
             let Some(dk) = &disk else {
                 continue;
             };
-            if !dk.IsOnline() {
+            if !dk.is_online() {
                 continue;
             }
-            match dk.ListDir(&GlobalContext, bucket.to_string(), StoragePath::new(self.sys().multipart().to_string(), self.getMultipartSHADir(bucket, object)), -1).await {
+            match dk.list_dir(&GLOBAL_CONTEXT, bucket.to_string(), StoragePath::new(self.sys().multipart().to_string(), self.get_multipart_sha_dir(bucket, object)), -1).await {
                 Ok(v) => {
-                    uploadIDs = v;
+                    upload_i_ds = v;
                 }
                 Err(err) => {
                     if s3lite_errkit::has(&err, &StorageError::DiskNotFound) {
@@ -54,76 +54,76 @@ impl erasureObjects {
                     if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                         return Ok(result);
                     }
-                    return Err(toObjectErr(err, &[bucket, object]));
+                    return Err(to_object_err(err, &[bucket, object]));
                 }
             }
             break;
         }
 
-        for i in 0..uploadIDs.len() {
-            uploadIDs[i] = uploadIDs[i].trim_end_matches(SlashSeparator).to_string();
+        for i in 0..upload_i_ds.len() {
+            upload_i_ds[i] = upload_i_ds[i].trim_end_matches(SLASH_SEPARATOR).to_string();
         }
 
         // S3 spec says uploadIDs should be sorted based on initiated time, we need
         // to read the metadata entry.
         let mut uploads: Vec<MultipartInfo> = Vec::new();
 
-        let mut populatedUploadIDs = set::NewStringSet();
+        let mut populated_upload_i_ds = set::new_string_set();
 
-        for uploadID in uploadIDs.iter() {
-            if populatedUploadIDs.Contains(uploadID) {
+        for upload_id in upload_i_ds.iter() {
+            if populated_upload_i_ds.includes(upload_id) {
                 continue;
             }
             let mut fallback = Timestamp::default();
-            if multipartUploadTime(uploadID).is_none() {
-                let fi = match disk.as_ref().unwrap().ReadVersion(&GlobalContext, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), pathJoin(&[&self.getMultipartSHADir(bucket, object), uploadID])), versionID: String::new() }, ReadOptions::default()).await {
+            if multipart_upload_time(upload_id).is_none() {
+                let fi = match disk.as_ref().unwrap().read_version(&GLOBAL_CONTEXT, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), path_join(&[&self.get_multipart_sha_dir(bucket, object), upload_id])), version_id: String::new() }, ReadOptions::default()).await {
                     Ok(fi) => fi,
-                    Err(err) => return Err(toObjectErr(err, &[bucket, object])),
+                    Err(err) => return Err(to_object_err(err, &[bucket, object])),
                 };
-                fallback = fi.ModTime;
+                fallback = fi.mod_time;
             }
-            uploads.push(multipartUploadInfo(&self.deps.rt.deployment_id(), bucket, object, uploadID, fallback));
-            populatedUploadIDs.Add(uploadID);
+            uploads.push(multipart_upload_info(&self.deps.rt.deployment_id(), bucket, object, upload_id, fallback));
+            populated_upload_i_ds.add_entry(upload_id);
         }
 
-        uploads.sort_by(|a, b| a.Initiated.cmp(&b.Initiated));
+        uploads.sort_by(|a, b| a.initiated.cmp(&b.initiated));
 
-        let mut uploadIndex = 0usize;
-        if !uploadIDMarker.is_empty() {
-            while uploadIndex < uploads.len() {
-                if uploads[uploadIndex].UploadID != uploadIDMarker {
-                    uploadIndex += 1;
+        let mut upload_index = 0usize;
+        if !upload_id_marker.is_empty() {
+            while upload_index < uploads.len() {
+                if uploads[upload_index].upload_id != upload_id_marker {
+                    upload_index += 1;
                     continue;
                 }
-                if uploads[uploadIndex].UploadID == uploadIDMarker {
-                    uploadIndex += 1;
+                if uploads[upload_index].upload_id == upload_id_marker {
+                    upload_index += 1;
                     break;
                 }
-                uploadIndex += 1;
+                upload_index += 1;
             }
         }
-        while uploadIndex < uploads.len() {
-            result.Uploads.push(uploads[uploadIndex].clone());
-            result.NextUploadIDMarker = uploads[uploadIndex].UploadID.clone();
-            uploadIndex += 1;
-            if result.Uploads.len() as i32 == maxUploads {
+        while upload_index < uploads.len() {
+            result.uploads.push(uploads[upload_index].clone());
+            result.next_upload_id_marker = uploads[upload_index].upload_id.clone();
+            upload_index += 1;
+            if result.uploads.len() as i32 == max_uploads {
                 break;
             }
         }
 
-        result.IsTruncated = uploadIndex < uploads.len();
+        result.is_truncated = upload_index < uploads.len();
 
-        if !result.IsTruncated {
-            result.NextKeyMarker = String::new();
-            result.NextUploadIDMarker = String::new();
+        if !result.is_truncated {
+            result.next_key_marker = String::new();
+            result.next_upload_id_marker = String::new();
         }
 
         Ok(result)
     }
 
-    pub async fn ListMultipartUploads(&self, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo> {
-        checkListMultipartArgs(&GlobalContext, self.sys(), bucket, prefix, keyMarker, uploadIDMarker, delimiter)?;
-        self.listMultipartUploadsExact(bucket, prefix, keyMarker, uploadIDMarker, delimiter, maxUploads).await
+    pub async fn list_multipart_uploads(&self, bucket: &str, prefix: &str, key_marker: &str, upload_id_marker: &str, delimiter: &str, max_uploads: i32) -> Result<ListMultipartsInfo> {
+        check_list_multipart_args(&GLOBAL_CONTEXT, self.sys(), bucket, prefix, key_marker, upload_id_marker, delimiter)?;
+        self.list_multipart_uploads_exact(bucket, prefix, key_marker, upload_id_marker, delimiter, max_uploads).await
     }
 
     // newMultipartUpload - wrapper for initializing a new multipart
@@ -134,19 +134,19 @@ impl erasureObjects {
     // '.minio.sys/multipart/bucket/object/uploads.json' on all the
     // disks. `uploads.json` carries metadata regarding on-going multipart
     // operation(s) on the object.
-    pub async fn newMultipartUpload(&self, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
+    pub async fn perform_new_multipart_upload(&self, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
         // `defer ns.Unlock(lkctx)` is emulated by the explicit unlock after the body block.
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if opts.CheckPrecondFn.is_some()
-            && !opts.NoLock {
-                let ns = self.NewNSLock(bucket, object);
-                let lkctx = ns.GetLock(&GlobalContext, &self.deps.operation_timeout).await?;
+        if opts.check_precond_fn.is_some()
+            && !opts.no_lock {
+                let ns = self.new_ns_lock(bucket, object);
+                let lkctx = ns.get_lock(&GLOBAL_CONTEXT, &self.deps.operation_timeout).await?;
                 held = Some((ns, lkctx));
-                opts.NoLock = true;
+                opts.no_lock = true;
             }
         let res: Result<NewMultipartUploadResult> = async {
-            if let Some(check) = &opts.CheckPrecondFn {
-                let obj = self.getObjectInfo(bucket, object, &opts).await;
+            if let Some(check) = &opts.check_precond_fn {
+                let obj = self.read_object_info(bucket, object, &opts).await;
                 match obj {
                     Ok(obj) => {
                         if check(obj.clone()).await {
@@ -154,144 +154,144 @@ impl erasureObjects {
                         }
                     }
                     Err(err) => {
-                        if !isErrVersionNotFound(&err) && !isErrObjectNotFound(&err) {
+                        if !is_err_version_not_found(&err) && !is_err_object_not_found(&err) {
                             return Err(err);
                         }
 
                         // if object doesn't exist return error for If-Match conditional requests
                         // If-None-Match should be allowed to proceed for non-existent objects
-                        if opts.HasIfMatch && (isErrObjectNotFound(&err) || isErrVersionNotFound(&err)) {
+                        if opts.has_if_match && (is_err_object_not_found(&err) || is_err_version_not_found(&err)) {
                             return Err(err);
                         }
                     }
                 }
             }
 
-            let mut userDefined = cloneMSS(&opts.UserDefined);
-            userDefined.insert(multipartMetaBucket.to_string(), bucket.to_string());
-            userDefined.insert(multipartMetaObject.to_string(), object.to_string());
-            if !opts.PreserveETag.is_empty() {
-                userDefined.insert("etag".to_string(), opts.PreserveETag.clone());
+            let mut user_defined = clone_mss(&opts.user_defined);
+            user_defined.insert(MULTIPART_META_BUCKET.to_string(), bucket.to_string());
+            user_defined.insert(MULTIPART_META_OBJECT.to_string(), object.to_string());
+            if !opts.preserve_e_tag.is_empty() {
+                user_defined.insert("etag".to_string(), opts.preserve_e_tag.clone());
             }
-            let mut onlineDisks = self.getDisks();
+            let mut online_disks = self.get_disks();
 
             // Get parity and data drive count based on storage class metadata
-            let mut parityDrives = self.deps.cfg.storage_class.read().GetParityForSC(&userDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default());
-            if parityDrives < 0 {
-                parityDrives = self.defaultParityCount as i32;
+            let mut parity_drives = self.deps.cfg.storage_class.read().get_parity_for_sc(&user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default());
+            if parity_drives < 0 {
+                parity_drives = self.default_parity_count as i32;
             }
 
-            if self.deps.cfg.storage_class.read().AvailabilityOptimized() {
+            if self.deps.cfg.storage_class.read().availability_optimized() {
                 // If we have offline disks upgrade the number of erasure codes for this object.
-                let parityOrig = parityDrives;
+                let parity_orig = parity_drives;
 
-                let mut offlineDrives = 0;
-                for disk in onlineDisks.iter() {
-                    if disk.is_none() || !disk.as_ref().unwrap().IsOnline() {
-                        parityDrives += 1;
-                        offlineDrives += 1;
+                let mut offline_drives = 0;
+                for disk in online_disks.iter() {
+                    if disk.is_none() || !disk.as_ref().unwrap().is_online() {
+                        parity_drives += 1;
+                        offline_drives += 1;
                         continue;
                     }
                 }
 
-                if offlineDrives >= (onlineDisks.len() as i32 + 1) / 2 {
+                if offline_drives >= (online_disks.len() as i32 + 1) / 2 {
                     // if offline drives are more than 50% of the drives
                     // we have no quorum, we shouldn't proceed just
                     // fail at that point.
-                    return Err(toObjectErr(anyhow::Error::new(ErasureError::WriteQuorum), &[bucket, object]));
+                    return Err(to_object_err(anyhow::Error::new(ErasureError::WriteQuorum), &[bucket, object]));
                 }
 
-                if parityDrives >= onlineDisks.len() as i32 / 2 {
-                    parityDrives = onlineDisks.len() as i32 / 2;
+                if parity_drives >= online_disks.len() as i32 / 2 {
+                    parity_drives = online_disks.len() as i32 / 2;
                 }
 
-                if parityOrig != parityDrives {
-                    userDefined.insert(s3liteErasureUpgraded.to_string(), parityOrig.to_string() + "->" + &parityDrives.to_string());
+                if parity_orig != parity_drives {
+                    user_defined.insert(S3LITE_ERASURE_UPGRADED.to_string(), parity_orig.to_string() + "->" + &parity_drives.to_string());
                 }
             }
 
-            let dataDrives = onlineDisks.len() as i32 - parityDrives;
+            let data_drives = online_disks.len() as i32 - parity_drives;
 
             // we now know the number of blocks this object needs for data and parity.
             // establish the writeQuorum using this data
-            let mut writeQuorum = dataDrives;
-            if dataDrives == parityDrives {
-                writeQuorum += 1;
+            let mut write_quorum = data_drives;
+            if data_drives == parity_drives {
+                write_quorum += 1;
             }
 
             // Initialize parts metadata
-            let mut partsMetadata: Vec<FileInfo> = vec![FileInfo::default(); onlineDisks.len()];
+            let mut parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); online_disks.len()];
 
-            let mut fi = newFileInfo(&pathJoin(&[bucket, object]), dataDrives as isize, parityDrives as isize);
-            fi.VersionID = opts.VersionID.clone();
-            if opts.Versioned && fi.VersionID.is_empty() {
-                fi.VersionID = mustGetUUID();
+            let mut fi = new_file_info(&path_join(&[bucket, object]), data_drives as isize, parity_drives as isize);
+            fi.version_id = opts.version_id.clone();
+            if opts.versioned && fi.version_id.is_empty() {
+                fi.version_id = must_get_uuid();
             }
-            fi.DataDir = mustGetUUID();
+            fi.data_dir = must_get_uuid();
 
-            let ckSum = userDefined.get(ReplicationSsecChecksumHeader).cloned().unwrap_or_default();
-            if !ckSum.is_empty() {
-                if let Ok(v) = StdEncoding.decode(&ckSum) {
-                    fi.Checksum = Some(v);
+            let ck_sum = user_defined.get(REPLICATION_SSEC_CHECKSUM_HEADER).cloned().unwrap_or_default();
+            if !ck_sum.is_empty() {
+                if let Ok(v) = StdEncoding.decode(&ck_sum) {
+                    fi.checksum = Some(v);
                 }
-                userDefined.remove(ReplicationSsecChecksumHeader);
+                user_defined.remove(REPLICATION_SSEC_CHECKSUM_HEADER);
             }
 
             // Initialize erasure metadata.
-            for index in 0..partsMetadata.len() {
-                partsMetadata[index] = fi.clone();
+            for index in 0..parts_metadata.len() {
+                parts_metadata[index] = fi.clone();
             }
 
             // Guess content-type from the extension if possible.
-            if userDefined.get("content-type").cloned().unwrap_or_default() == "" {
-                userDefined.insert("content-type".to_string(), mimedb::TypeByExtension(crate::domain::kernel::pathx::ext(object)));
+            if user_defined.get("content-type").cloned().unwrap_or_default() == "" {
+                user_defined.insert("content-type".to_string(), mimedb::type_by_extension(crate::domain::kernel::pathx::ext(object)));
             }
 
             // if storageClass is standard no need to save it as part of metadata.
-            if userDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default() == storageclass::STANDARD {
-                userDefined.remove(xhttp::AmzStorageClass);
+            if user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default() == storageclass::STANDARD {
+                user_defined.remove(xhttp::AMZ_STORAGE_CLASS);
             }
 
-            if let Some(wc) = &opts.WantChecksum
-                && wc.Type.IsSet() {
-                    userDefined.insert(hash::SrvMultipartChecksum.to_string(), wc.Type.String());
-                    userDefined.insert(hash::SrvMultipartChecksumType.to_string(), wc.Type.ObjType());
+            if let Some(wc) = &opts.want_checksum
+                && wc.type_.is_set() {
+                    user_defined.insert(hash::SRV_MULTIPART_CHECKSUM.to_string(), wc.type_.string());
+                    user_defined.insert(hash::SRV_MULTIPART_CHECKSUM_TYPE.to_string(), wc.type_.obj_type());
                 }
 
-            let mut modTime = opts.MTime;
-            if time_IsZero(&opts.MTime) {
-                modTime = UTCNow();
+            let mut mod_time = opts.m_time;
+            if timestamp_is_zero(&opts.m_time) {
+                mod_time = utc_now();
             }
 
-            let (od, pm) = shuffleDisksAndPartsMetadata(&onlineDisks, &partsMetadata, &fi);
-            onlineDisks = od;
-            partsMetadata = pm;
+            let (od, pm) = shuffle_disks_and_parts_metadata(&online_disks, &parts_metadata, &fi);
+            online_disks = od;
+            parts_metadata = pm;
 
             // Fill all the necessary metadata.
             // Update `xl.meta` content on each disks.
-            for index in 0..partsMetadata.len() {
-                partsMetadata[index].Fresh = true;
-                partsMetadata[index].ModTime = modTime;
-                partsMetadata[index].Metadata = userDefined.clone();
+            for index in 0..parts_metadata.len() {
+                parts_metadata[index].fresh = true;
+                parts_metadata[index].mod_time = mod_time;
+                parts_metadata[index].metadata = user_defined.clone();
             }
-            let uploadUUID = format!("{}x{}", mustGetUUID(), modTime.timestamp_nanos_opt().unwrap_or_default());
-            let uploadID = RawURLEncoding.encode(format!("{}.{}", self.deps.rt.deployment_id(), uploadUUID).as_bytes());
-            let uploadIDPath = self.getUploadIDDir(bucket, object, &uploadUUID);
+            let upload_uuid = format!("{}x{}", must_get_uuid(), mod_time.timestamp_nanos_opt().unwrap_or_default());
+            let upload_id = RawURLEncoding.encode(format!("{}.{}", self.deps.rt.deployment_id(), upload_uuid).as_bytes());
+            let upload_id_path = self.get_upload_id_dir(bucket, object, &upload_uuid);
 
             // Write updated `xl.meta` to all disks.
-            if let (_, Some(err)) = writeAllMetadata(&GlobalContext, &onlineDisks, bucket, self.sys().multipart(), &uploadIDPath, &partsMetadata, writeQuorum as i64).await {
-                return Err(toObjectErr(err, &[bucket, object]));
+            if let (_, Some(err)) = write_all_metadata(&GLOBAL_CONTEXT, &online_disks, bucket, self.sys().multipart(), &upload_id_path, &parts_metadata, write_quorum as i64).await {
+                return Err(to_object_err(err, &[bucket, object]));
             }
 
             Ok(NewMultipartUploadResult {
-                UploadID: uploadID,
-                ChecksumAlgo: userDefined.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default(),
-                ChecksumType: userDefined.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default(),
+                upload_id: upload_id,
+                checksum_algo: user_defined.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default(),
+                checksum_type: user_defined.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default(),
                 ..Default::default()
             })
         }.await;
         if let Some((ns, lkctx)) = held {
-            ns.Unlock(lkctx);
+            ns.unlock_exclusive(lkctx);
         }
         res
     }
@@ -301,49 +301,49 @@ impl erasureObjects {
     // subsequent request each UUID is unique.
     //
     // Implements S3 compatible initiate multipart API.
-    pub async fn NewMultipartUpload(&self, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
-        if !opts.NoAuditLog {
-            auditObjectErasureSet(&GlobalContext, "NewMultipartUpload", object, self);
+    pub async fn new_multipart_upload(&self, bucket: &str, object: &str, opts: ObjectOptions) -> Result<NewMultipartUploadResult> {
+        if !opts.no_audit_log {
+            audit_object_erasure_set(&GLOBAL_CONTEXT, "NewMultipartUpload", object, self);
         }
 
-        self.newMultipartUpload(bucket, object, opts).await
+        self.perform_new_multipart_upload(bucket, object, opts).await
     }
 
     // renamePart - renames multipart part to its relevant location under uploadID.
-    pub(crate) async fn renamePart(&self, disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &str, srcEntry: &str, dstBucket: &str, dstEntry: &str, optsMeta: &[u8], writeQuorum: isize, skipParent: &str) -> (Vec<Option<Arc<dyn StorageAPI>>>, Result<()>) {
+    pub(crate) async fn rename_part(&self, disks: &Vec<Option<Arc<dyn StorageAPI>>>, src_bucket: &str, src_entry: &str, dst_bucket: &str, dst_entry: &str, opts_meta: &[u8], write_quorum: isize, skip_parent: &str) -> (Vec<Option<Arc<dyn StorageAPI>>>, Result<()>) {
         let paths: Vec<String> = vec![
-            dstEntry.to_string(),
-            format!("{}.meta", dstEntry),
+            dst_entry.to_string(),
+            format!("{}.meta", dst_entry),
         ];
 
         // cleanup existing paths first across all drives.
-        self.cleanupMultipartPath(&paths).await;
+        self.cleanup_multipart_path(&paths).await;
 
-        let g = errgroup::WithNErrs(disks.len());
+        let g = errgroup::with_n_errs(disks.len());
 
         // Rename file on all underlying storage disks.
         for index in 0..disks.len() {
             let disk = disks[index].clone();
-            let (srcBucket, srcEntry, dstBucket, dstEntry, skipParent) = (srcBucket.to_string(), srcEntry.to_string(), dstBucket.to_string(), dstEntry.to_string(), skipParent.to_string());
-            let optsMeta = optsMeta.to_vec();
-            g.Go(async move {
+            let (src_bucket, src_entry, dst_bucket, dst_entry, skip_parent) = (src_bucket.to_string(), src_entry.to_string(), dst_bucket.to_string(), dst_entry.to_string(), skip_parent.to_string());
+            let opts_meta = opts_meta.to_vec();
+            g.go(async move {
                 let Some(disk) = disk else {
                     return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
-                disk.RenamePart(&GlobalContext, RenameMove { src: StoragePath::new(srcBucket, srcEntry), dst: StoragePath::new(dstBucket, dstEntry) }, optsMeta, skipParent).await
+                disk.rename_part(&GLOBAL_CONTEXT, RenameMove { src: StoragePath::new(src_bucket, src_entry), dst: StoragePath::new(dst_bucket, dst_entry) }, opts_meta, skip_parent).await
             }, index);
         }
 
         // Wait for all renames to finish.
-        let mut errs = g.Wait().await;
+        let mut errs = g.wait().await;
 
-        let err = reduceWriteQuorumErrs(&GlobalContext, &mut errs, &objectOpIgnoredErrs, writeQuorum as i64);
+        let err = reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut errs, &OBJECT_OP_IGNORED_ERRS, write_quorum as i64);
         if err.is_some() {
-            self.cleanupMultipartPath(&paths).await;
+            self.cleanup_multipart_path(&paths).await;
         }
 
         // We can safely allow RenameFile errors up to len(er.getDisks()) - writeQuorum
         // otherwise return failure. Cleanup successful renames.
-        (evalDisks(disks, &errs), err.map_or(Ok(()), Err))
+        (eval_disks(disks, &errs), err.map_or(Ok(()), Err))
     }
 }

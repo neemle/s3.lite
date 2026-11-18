@@ -113,7 +113,7 @@ pub struct GzipReader {
 }
 
 /// pgzip.NewReader: reads the header eagerly.
-pub fn gzipNewReader(r: Box<dyn Read + Send>) -> Result<GzipReader, CompErr> {
+pub fn gzip_new_reader(r: Box<dyn Read + Send>) -> Result<GzipReader, CompErr> {
     let mut br = BufReader::with_capacity(4096, r);
     read_header(&mut br)?;
     Ok(GzipReader {

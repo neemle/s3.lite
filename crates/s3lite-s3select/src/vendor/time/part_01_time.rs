@@ -10,33 +10,33 @@ pub type Weekday = u32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Location;
 pub const UTC: Location = Location;
-pub const Local: Location = Location;
+pub const LOCAL: Location = Location;
 impl Location {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         "UTC".to_string()
     }
 }
 
 // ---- durations ----
-pub const Nanosecond: Duration = Duration::from_nanos(1);
-pub const Millisecond: Duration = Duration::from_nanos(1_000_000);
-pub const Second: Duration = Duration::from_secs(1);
-pub const Minute: Duration = Duration::from_mins(1);
-pub const Hour: Duration = Duration::from_hours(1);
+pub const NANOSECOND: Duration = Duration::from_nanos(1);
+pub const MILLISECOND: Duration = Duration::from_nanos(1_000_000);
+pub const SECOND: Duration = Duration::from_secs(1);
+pub const MINUTE: Duration = Duration::from_mins(1);
+pub const HOUR: Duration = Duration::from_hours(1);
 
-pub const May: Month = 5;
-pub const July: Month = 7;
-pub const October: Month = 10;
-pub const Sunday: Weekday = 0;
-pub const Monday: Weekday = 1;
-pub const Wednesday: Weekday = 3;
+pub const MAY: Month = 5;
+pub const JULY: Month = 7;
+pub const OCTOBER: Month = 10;
+pub const SUNDAY: Weekday = 0;
+pub const MONDAY: Weekday = 1;
+pub const WEDNESDAY: Weekday = 3;
 
 // ---- layouts ----
-pub const Layout: &str = "01/02 03:04:05PM '06 -0700";
+pub const LAYOUT: &str = "01/02 03:04:05PM '06 -0700";
 pub const RFC1123: &str = "Mon, 02 Jan 2006 15:04:05 MST";
 pub const RFC1123Z: &str = "Mon, 02 Jan 2006 15:04:05 -0700";
 pub const RFC3339: &str = "2006-01-02T15:04:05Z07:00";
-pub const RFC3339Nano: &str = "2006-01-02T15:04:05.999999999Z07:00";
+pub const RFC3339_NANO: &str = "2006-01-02T15:04:05.999999999Z07:00";
 
 pub(super) const LONG_MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 pub(super) const LONG_DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -93,11 +93,11 @@ pub trait TimeArg {
     fn as_time(&self) -> Time;
     /// time elapsed since the point (saturating at zero)
     fn since_now(&self) -> Duration {
-        Time(Utc::now()).Sub(self.as_time())
+        Time(Utc::now()).duration_since(self.as_time())
     }
     /// time until the point (saturating at zero)
     fn until_now(&self) -> Duration {
-        self.as_time().Sub(Time(Utc::now()))
+        self.as_time().duration_since(Time(Utc::now()))
     }
 }
 impl TimeArg for Time {

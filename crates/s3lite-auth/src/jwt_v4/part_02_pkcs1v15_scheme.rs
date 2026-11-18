@@ -8,7 +8,7 @@ use std::any::Any;
 
 /// digest_of - the digest of `data` under `hash`; a hash that is not linked in is ErrHashUnavailable.
 pub(super) fn digest_of(hash: crypto::Hash, data: &[u8]) -> Result<Vec<u8>> {
-    hash.Sum(data).ok_or_else(|| anyhow::Error::new(ErrHashUnavailable))
+    hash.sum(data).ok_or_else(|| anyhow::Error::new(ERR_HASH_UNAVAILABLE))
 }
 
 /// sign_err - a failed ECDSA prehash signature (the digest is shorter than half the field size).
@@ -18,31 +18,31 @@ fn sign_err(e: p256::ecdsa::signature::Error) -> anyhow::Error {
 
 /// refuse_short_digest - RustCrypto ecdsa 0.17 pads short digests; a signature is still refused below half the field size.
 fn refuse_short_digest(key: &EcdsaPrivateKey, hashed: &[u8]) -> Result<()> {
-    let minDigest = match key {
+    let min_digest = match key {
         EcdsaPrivateKey::P256(_) => 16,
         EcdsaPrivateKey::P384(_) => 24,
         EcdsaPrivateKey::P521(_) => 33,
     };
-    if hashed.len() < minDigest {
+    if hashed.len() < min_digest {
         return Err(anyhow!("ecdsa: the {} byte digest is shorter than half the field size", hashed.len()));
     }
     Ok(())
 }
 
-pub(super) fn pkcs1v15Scheme(hash: crypto::Hash) -> Option<rsa::Pkcs1v15Sign> {
+pub(super) fn pkcs1v15_scheme(hash: crypto::Hash) -> Option<rsa::Pkcs1v15Sign> {
     // DER encoded DigestInfo prefixes (RFC 8017, section 9.2 note 1)
     let (prefix, len): (Vec<u8>, usize) = if hash == crypto::SHA256 {
-        (digestInfoSHA256.to_vec(), 32)
+        (DIGEST_INFO_SHA256.to_vec(), 32)
     } else if hash == crypto::SHA384 {
-        (digestInfoSHA384.to_vec(), 48)
+        (DIGEST_INFO_SHA384.to_vec(), 48)
     } else if hash == crypto::SHA512 {
-        (digestInfoSHA512.to_vec(), 64)
+        (DIGEST_INFO_SHA512.to_vec(), 64)
     } else if hash == crypto::SHA3_256 {
-        (digestInfoSHA3_256.to_vec(), 32)
+        (DIGEST_INFO_SHA3_256.to_vec(), 32)
     } else if hash == crypto::SHA3_384 {
-        (digestInfoSHA3_384.to_vec(), 48)
+        (DIGEST_INFO_SHA3_384.to_vec(), 48)
     } else if hash == crypto::SHA3_512 {
-        (digestInfoSHA3_512.to_vec(), 64)
+        (DIGEST_INFO_SHA3_512.to_vec(), 64)
     } else {
         return None;
     };
@@ -53,14 +53,14 @@ pub(super) fn pkcs1v15Scheme(hash: crypto::Hash) -> Option<rsa::Pkcs1v15Sign> {
 }
 
 impl SigningMethodRSA {
-    pub fn Alg(&self) -> String {
-        self.Name.clone()
+    pub fn alg(&self) -> String {
+        self.name.clone()
     }
 }
 
 impl SigningMethod for SigningMethodRSA {
-    fn Verify(&self, signingString: &str, signature: &str, key: &dyn Any) -> Result<()> {
-        let sig = DecodeSegment(signature)?;
+    fn verify(&self, signing_string: &str, signature: &str, key: &dyn Any) -> Result<()> {
+        let sig = decode_segment(signature)?;
         let pubkey: rsa::RsaPublicKey = if let Some(k) = key.downcast_ref::<rsa::RsaPublicKey>() {
             k.clone()
         } else if let Some(PublicKey::Rsa(k)) = key.downcast_ref::<PublicKey>() {
@@ -68,13 +68,13 @@ impl SigningMethod for SigningMethodRSA {
         } else if let Some(k) = key.downcast_ref::<rsa::RsaPrivateKey>() {
             rsa::RsaPublicKey::from(k)
         } else {
-            return Err(anyhow::Error::new(ErrInvalidKeyType));
+            return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
         // Create hasher
-        let Some(scheme) = pkcs1v15Scheme(self.Hash) else {
-            return Err(anyhow::Error::new(ErrHashUnavailable));
+        let Some(scheme) = pkcs1v15_scheme(self.hash) else {
+            return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
         };
-        let hashed = digest_of(self.Hash, signingString.as_bytes())?;
+        let hashed = digest_of(self.hash, signing_string.as_bytes())?;
         // Verify the signature
         // golang-jwt v4 returns rsa.VerifyPKCS1v15's error as is
         pubkey
@@ -82,20 +82,20 @@ impl SigningMethod for SigningMethodRSA {
             .map_err(|_| anyhow!("crypto/rsa: verification error"))
     }
 
-    fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
+    fn sign(&self, signing_string: &str, key: &dyn Any) -> Result<String> {
         let Some(privkey) = key.downcast_ref::<rsa::RsaPrivateKey>() else {
-            return Err(anyhow::Error::new(ErrInvalidKey));
+            return Err(anyhow::Error::new(ERR_INVALID_KEY));
         };
-        let Some(scheme) = pkcs1v15Scheme(self.Hash) else {
-            return Err(anyhow::Error::new(ErrHashUnavailable));
+        let Some(scheme) = pkcs1v15_scheme(self.hash) else {
+            return Err(anyhow::Error::new(ERR_HASH_UNAVAILABLE));
         };
-        let hashed = digest_of(self.Hash, signingString.as_bytes())?;
-        let sigBytes = privkey.sign(scheme, &hashed).map_err(|e| anyhow!("{}", e))?;
-        Ok(EncodeSegment(&sigBytes))
+        let hashed = digest_of(self.hash, signing_string.as_bytes())?;
+        let sig_bytes = privkey.sign(scheme, &hashed).map_err(|e| anyhow!("{}", e))?;
+        Ok(encode_segment(&sig_bytes))
     }
 
-    fn Alg(&self) -> String {
-        self.Name.clone()
+    fn alg(&self) -> String {
+        self.name.clone()
     }
 
     fn clone_arc(&self) -> Arc<dyn SigningMethod> {
@@ -164,7 +164,7 @@ fn padded_rs(r: &[u8], s: &[u8], fs: usize) -> Option<Vec<u8>> {
 
 impl EcdsaPublicKey {
     /// FromXY builds the key of the named curve (JWK `crv`) from affine X/Y (big-endian, any length).
-    pub fn FromXY(curve: &str, x: &[u8], y: &[u8]) -> EcdsaPublicKey {
+    pub fn from_xy(curve: &str, x: &[u8], y: &[u8]) -> EcdsaPublicKey {
         let fs = match curve {
             "P-256" => 32,
             "P-384" => 48,
@@ -221,54 +221,54 @@ impl EcdsaPublicKey {
 /// Expects *ecdsa.PrivateKey for signing and *ecdsa.PublicKey for verification
 #[derive(Debug, Clone)]
 pub struct SigningMethodECDSA {
-    pub Name: String,
-    pub Hash: crypto::Hash,
-    pub KeySize: usize,
-    pub CurveBits: usize,
+    pub name: String,
+    pub hash: crypto::Hash,
+    pub key_size: usize,
+    pub curve_bits: usize,
 }
 
 
 impl SigningMethodECDSA {
-    pub fn Alg(&self) -> String {
-        self.Name.clone()
+    pub fn alg(&self) -> String {
+        self.name.clone()
     }
 }
 
 impl SigningMethod for SigningMethodECDSA {
-    fn Verify(&self, signingString: &str, signature: &str, key: &dyn Any) -> Result<()> {
+    fn verify(&self, signing_string: &str, signature: &str, key: &dyn Any) -> Result<()> {
         // Decode the signature
-        let sig = DecodeSegment(signature)?;
+        let sig = decode_segment(signature)?;
         // Get the key
-        let ecdsaKey: &EcdsaPublicKey = if let Some(k) = key.downcast_ref::<EcdsaPublicKey>() {
+        let ecdsa_key: &EcdsaPublicKey = if let Some(k) = key.downcast_ref::<EcdsaPublicKey>() {
             k
         } else if let Some(PublicKey::Ecdsa(k)) = key.downcast_ref::<PublicKey>() {
             k
         } else {
-            return Err(anyhow::Error::new(ErrInvalidKeyType));
+            return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
-        if sig.len() != 2 * self.KeySize {
-            return Err(anyhow::Error::new(ErrECDSAVerification));
+        if sig.len() != 2 * self.key_size {
+            return Err(anyhow::Error::new(ERR_ECDSA_VERIFICATION));
         }
-        let (r, s) = sig.split_at(self.KeySize);
+        let (r, s) = sig.split_at(self.key_size);
         // Create hasher
-        let hashed = digest_of(self.Hash, signingString.as_bytes())?;
+        let hashed = digest_of(self.hash, signing_string.as_bytes())?;
         // Verify the signature
-        if ecdsaKey.verify_prehash(&hashed, r, s) {
+        if ecdsa_key.verify_prehash(&hashed, r, s) {
             Ok(())
         } else {
-            Err(anyhow::Error::new(ErrECDSAVerification))
+            Err(anyhow::Error::new(ERR_ECDSA_VERIFICATION))
         }
     }
 
-    fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
+    fn sign(&self, signing_string: &str, key: &dyn Any) -> Result<String> {
         use p256::ecdsa::signature::hazmat::PrehashSigner;
-        let Some(ecdsaKey) = key.downcast_ref::<EcdsaPrivateKey>() else {
-            return Err(anyhow::Error::new(ErrInvalidKeyType));
+        let Some(ecdsa_key) = key.downcast_ref::<EcdsaPrivateKey>() else {
+            return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
-        let hashed = digest_of(self.Hash, signingString.as_bytes())?;
-        refuse_short_digest(ecdsaKey, &hashed)?;
+        let hashed = digest_of(self.hash, signing_string.as_bytes())?;
+        refuse_short_digest(ecdsa_key, &hashed)?;
         // r || s, each left padded to the curve size (the curve must match the method, like Go's CurveBits check).
-        let raw: Vec<u8> = match ecdsaKey {
+        let raw: Vec<u8> = match ecdsa_key {
             EcdsaPrivateKey::P256(k) => {
                 let sig: p256::ecdsa::Signature = k.sign_prehash(&hashed).map_err(sign_err)?;
                 sig.to_bytes().to_vec()
@@ -282,14 +282,14 @@ impl SigningMethod for SigningMethodECDSA {
                 sig.to_bytes().to_vec()
             }
         };
-        if raw.len() != 2 * self.KeySize {
-            return Err(anyhow::Error::new(ErrInvalidKey));
+        if raw.len() != 2 * self.key_size {
+            return Err(anyhow::Error::new(ERR_INVALID_KEY));
         }
-        Ok(EncodeSegment(&raw))
+        Ok(encode_segment(&raw))
     }
 
-    fn Alg(&self) -> String {
-        self.Name.clone()
+    fn alg(&self) -> String {
+        self.name.clone()
     }
 
     fn clone_arc(&self) -> Arc<dyn SigningMethod> {
@@ -300,7 +300,7 @@ impl SigningMethod for SigningMethodECDSA {
 // ---- EdDSA ----------------------------------------------------------------------------------
 
 /// ErrEd25519Verification (Go: ed25519: verification error)
-pub const ErrEd25519Verification: JwtError = JwtError("ed25519: verification error");
+pub const ERR_ED25519_VERIFICATION: JwtError = JwtError("ed25519: verification error");
 
 /// SigningMethodEd25519 implements the EdDSA signing method.
 /// Expects ed25519.PrivateKey for signing and ed25519.PublicKey for verification
@@ -308,38 +308,38 @@ pub const ErrEd25519Verification: JwtError = JwtError("ed25519: verification err
 pub struct SigningMethodEd25519;
 
 impl SigningMethod for SigningMethodEd25519 {
-    fn Verify(&self, signingString: &str, signature: &str, key: &dyn Any) -> Result<()> {
+    fn verify(&self, signing_string: &str, signature: &str, key: &dyn Any) -> Result<()> {
         let pk: Vec<u8> = if let Some(k) = key.downcast_ref::<ed25519_dalek::VerifyingKey>() {
             k.to_bytes().to_vec()
         } else if let Some(PublicKey::Ed25519(k)) = key.downcast_ref::<PublicKey>() {
             k.clone()
         } else {
-            return Err(anyhow::Error::new(ErrInvalidKeyType));
+            return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
         // Decode the signature
-        let sig = DecodeSegment(signature)?;
+        let sig = decode_segment(signature)?;
         // Verify the signature
         let ok = (|| -> Option<()> {
             let pk: [u8; 32] = pk.as_slice().try_into().ok()?;
             let vk = ed25519_dalek::VerifyingKey::from_bytes(&pk).ok()?;
             let sig: [u8; 64] = sig.as_slice().try_into().ok()?;
-            vk.verify_strict(signingString.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig)).ok()
+            vk.verify_strict(signing_string.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig)).ok()
         })();
         match ok {
             Some(()) => Ok(()),
-            None => Err(anyhow::Error::new(ErrEd25519Verification)),
+            None => Err(anyhow::Error::new(ERR_ED25519_VERIFICATION)),
         }
     }
 
-    fn Sign(&self, signingString: &str, key: &dyn Any) -> Result<String> {
+    fn sign(&self, signing_string: &str, key: &dyn Any) -> Result<String> {
         use ed25519_dalek::Signer;
         let Some(sk) = key.downcast_ref::<ed25519_dalek::SigningKey>() else {
-            return Err(anyhow::Error::new(ErrInvalidKeyType));
+            return Err(anyhow::Error::new(ERR_INVALID_KEY_TYPE));
         };
-        Ok(EncodeSegment(&sk.sign(signingString.as_bytes()).to_bytes()))
+        Ok(encode_segment(&sk.sign(signing_string.as_bytes()).to_bytes()))
     }
 
-    fn Alg(&self) -> String {
+    fn alg(&self) -> String {
         "EdDSA".to_string()
     }
 
@@ -352,12 +352,12 @@ impl SigningMethod for SigningMethodEd25519 {
 // Base64 segments
 
 /// EncodeSegment encodes a JWT specific base64url encoding with padding stripped
-pub fn EncodeSegment(seg: &[u8]) -> String {
+pub fn encode_segment(seg: &[u8]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(seg)
 }
 
 /// DecodeSegment decodes a JWT specific base64url encoding with padding stripped
-pub fn DecodeSegment(seg: &str) -> Result<Vec<u8>> {
+pub fn decode_segment(seg: &str) -> Result<Vec<u8>> {
     let seg = seg.trim_end_matches('=');
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(seg.as_bytes())?)
 }
@@ -367,18 +367,18 @@ pub fn DecodeSegment(seg: &str) -> Result<Vec<u8>> {
 
 /// Claims must just have a Valid method that determines if the token is invalid for any supported reason.
 pub trait Claims: Send + Sync {
-    fn Valid(&self) -> Result<()>;
+    fn valid(&self) -> Result<()>;
     /// JSON encoding of the claims (Go: json.Marshal).
-    fn ToJSON(&self) -> Result<Vec<u8>>;
+    fn to_json(&self) -> Result<Vec<u8>>;
     /// JSON decoding into the claims (Go: json.Unmarshal).
-    fn FromJSON(&mut self, data: &[u8]) -> Result<()>;
+    fn from_json(&mut self, data: &[u8]) -> Result<()>;
 }
 
-pub(super) fn nowUnix() -> i64 {
+pub(super) fn now_unix() -> i64 {
     Timestamp::now().timestamp()
 }
 
-pub(super) fn numberOf(v: &Value) -> Option<f64> {
+pub(super) fn number_of(v: &Value) -> Option<f64> {
     match v {
         Value::Number(n) => n.as_f64(),
         Value::String(s) => s.parse::<f64>().ok(),
@@ -391,30 +391,30 @@ pub type MapClaims = Map<String, Value>;
 
 /// Helper methods of Go's MapClaims.
 pub trait MapClaimsExt {
-    fn VerifyExpiresAt(&self, cmp: i64, req: bool) -> bool;
-    fn VerifyIssuedAt(&self, cmp: i64, req: bool) -> bool;
-    fn VerifyNotBefore(&self, cmp: i64, req: bool) -> bool;
-    fn VerifyAudience(&self, cmp: &str, req: bool) -> bool;
-    fn VerifyIssuer(&self, cmp: &str, req: bool) -> bool;
+    fn verify_expires_at(&self, cmp: i64, req: bool) -> bool;
+    fn verify_issued_at(&self, cmp: i64, req: bool) -> bool;
+    fn verify_not_before(&self, cmp: i64, req: bool) -> bool;
+    fn verify_audience(&self, cmp: &str, req: bool) -> bool;
+    fn verify_issuer(&self, cmp: &str, req: bool) -> bool;
 }
 
 impl MapClaimsExt for MapClaims {
     // VerifyExpiresAt compares the exp claim against cmp (cmp <= exp).
-    fn VerifyExpiresAt(&self, cmp: i64, req: bool) -> bool {
-        self.get("exp").and_then(numberOf).map_or(!req, |exp| cmp as f64 <= exp)
+    fn verify_expires_at(&self, cmp: i64, req: bool) -> bool {
+        self.get("exp").and_then(number_of).map_or(!req, |exp| cmp as f64 <= exp)
     }
 
     // VerifyIssuedAt compares the iat claim against cmp (cmp >= iat).
-    fn VerifyIssuedAt(&self, cmp: i64, req: bool) -> bool {
-        self.get("iat").and_then(numberOf).map_or(!req, |iat| cmp as f64 >= iat)
+    fn verify_issued_at(&self, cmp: i64, req: bool) -> bool {
+        self.get("iat").and_then(number_of).map_or(!req, |iat| cmp as f64 >= iat)
     }
 
     // VerifyNotBefore compares the nbf claim against cmp (cmp >= nbf).
-    fn VerifyNotBefore(&self, cmp: i64, req: bool) -> bool {
-        self.get("nbf").and_then(numberOf).map_or(!req, |nbf| cmp as f64 >= nbf)
+    fn verify_not_before(&self, cmp: i64, req: bool) -> bool {
+        self.get("nbf").and_then(number_of).map_or(!req, |nbf| cmp as f64 >= nbf)
     }
 
-    fn VerifyAudience(&self, cmp: &str, req: bool) -> bool {
+    fn verify_audience(&self, cmp: &str, req: bool) -> bool {
         match self.get("aud") {
             Some(Value::String(s)) => s == cmp,
             Some(Value::Array(a)) => a.iter().any(|v| v.as_str() == Some(cmp)),
@@ -422,7 +422,7 @@ impl MapClaimsExt for MapClaims {
         }
     }
 
-    fn VerifyIssuer(&self, cmp: &str, req: bool) -> bool {
+    fn verify_issuer(&self, cmp: &str, req: bool) -> bool {
         match self.get("iss") {
             Some(Value::String(s)) => s == cmp,
             _ => !req,
@@ -435,33 +435,33 @@ impl Claims for MapClaims {
     // There is no accounting for clock skew.
     // As well, if any of the above claims are not in the token, it will still
     // be considered a valid claim.
-    fn Valid(&self) -> Result<()> {
+    fn valid(&self) -> Result<()> {
         let mut flags = 0u32;
         let mut text = String::new();
-        let now = nowUnix();
-        if !self.VerifyExpiresAt(now, false) {
+        let now = now_unix();
+        if !self.verify_expires_at(now, false) {
             text = "Token is expired".to_string();
-            flags |= ValidationErrorExpired;
+            flags |= VALIDATION_ERROR_EXPIRED;
         }
-        if !self.VerifyIssuedAt(now, false) {
+        if !self.verify_issued_at(now, false) {
             text = "Token used before issued".to_string();
-            flags |= ValidationErrorIssuedAt;
+            flags |= VALIDATION_ERROR_ISSUED_AT;
         }
-        if !self.VerifyNotBefore(now, false) {
+        if !self.verify_not_before(now, false) {
             text = "Token is not valid yet".to_string();
-            flags |= ValidationErrorNotValidYet;
+            flags |= VALIDATION_ERROR_NOT_VALID_YET;
         }
         if flags == 0 {
             return Ok(());
         }
-        Err(vErr(&text, flags))
+        Err(v_err(&text, flags))
     }
 
-    fn ToJSON(&self) -> Result<Vec<u8>> {
+    fn to_json(&self) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(self)?)
     }
 
-    fn FromJSON(&mut self, data: &[u8]) -> Result<()> {
+    fn from_json(&mut self, data: &[u8]) -> Result<()> {
         *self = serde_json::from_slice(data)?;
         Ok(())
     }
@@ -472,7 +472,7 @@ impl Claims for MapClaims {
 pub struct NumericDate(pub Timestamp);
 
 impl NumericDate {
-    pub fn Time(&self) -> Timestamp {
+    pub fn time(&self) -> Timestamp {
         self.0
     }
 }
@@ -492,7 +492,7 @@ impl Serialize for NumericDate {
 impl<'de> Deserialize<'de> for NumericDate {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let v = Value::deserialize(d)?;
-        let f = numberOf(&v).ok_or_else(|| serde::de::Error::custom("invalid numeric date"))?;
+        let f = number_of(&v).ok_or_else(|| serde::de::Error::custom("invalid numeric date"))?;
         let secs = f.floor() as i64;
         let nanos = ((f - f.floor()) * 1e9) as u32;
         Utc.timestamp_opt(secs, nanos)
@@ -541,45 +541,45 @@ impl<'de> Deserialize<'de> for ClaimStrings {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RegisteredClaims {
     #[serde(rename = "iss", default, skip_serializing_if = "String::is_empty")]
-    pub Issuer: String,
+    pub issuer: String,
     #[serde(rename = "sub", default, skip_serializing_if = "String::is_empty")]
-    pub Subject: String,
-    #[serde(rename = "aud", default, skip_serializing_if = "ClaimStringsIsEmpty")]
-    pub Audience: ClaimStrings,
+    pub subject: String,
+    #[serde(rename = "aud", default, skip_serializing_if = "claim_strings_is_empty")]
+    pub audience: ClaimStrings,
     #[serde(rename = "exp", default, skip_serializing_if = "Option::is_none")]
-    pub ExpiresAt: Option<NumericDate>,
+    pub expires_at: Option<NumericDate>,
     #[serde(rename = "nbf", default, skip_serializing_if = "Option::is_none")]
-    pub NotBefore: Option<NumericDate>,
+    pub not_before: Option<NumericDate>,
     #[serde(rename = "iat", default, skip_serializing_if = "Option::is_none")]
-    pub IssuedAt: Option<NumericDate>,
+    pub issued_at: Option<NumericDate>,
     #[serde(rename = "jti", default, skip_serializing_if = "String::is_empty")]
-    pub ID: String,
+    pub id: String,
 }
 
-pub(super) fn ClaimStringsIsEmpty(c: &ClaimStrings) -> bool {
+pub(super) fn claim_strings_is_empty(c: &ClaimStrings) -> bool {
     c.0.is_empty()
 }
 
 impl RegisteredClaims {
-    pub fn VerifyAudience(&self, cmp: &str, req: bool) -> bool {
-        if self.Audience.0.is_empty() {
+    pub fn verify_audience(&self, cmp: &str, req: bool) -> bool {
+        if self.audience.0.is_empty() {
             return !req;
         }
-        self.Audience.0.iter().any(|a| a == cmp)
+        self.audience.0.iter().any(|a| a == cmp)
     }
-    pub fn VerifyExpiresAt(&self, cmp: Timestamp, req: bool) -> bool {
-        self.ExpiresAt.map_or(!req, |e| cmp < e.0)
+    pub fn verify_expires_at(&self, cmp: Timestamp, req: bool) -> bool {
+        self.expires_at.map_or(!req, |e| cmp < e.0)
     }
-    pub fn VerifyIssuedAt(&self, cmp: Timestamp, req: bool) -> bool {
-        self.IssuedAt.map_or(!req, |e| cmp >= e.0)
+    pub fn verify_issued_at(&self, cmp: Timestamp, req: bool) -> bool {
+        self.issued_at.map_or(!req, |e| cmp >= e.0)
     }
-    pub fn VerifyNotBefore(&self, cmp: Timestamp, req: bool) -> bool {
-        self.NotBefore.map_or(!req, |e| cmp >= e.0)
+    pub fn verify_not_before(&self, cmp: Timestamp, req: bool) -> bool {
+        self.not_before.map_or(!req, |e| cmp >= e.0)
     }
-    pub fn VerifyIssuer(&self, cmp: &str, req: bool) -> bool {
-        if self.Issuer == "" {
+    pub fn verify_issuer(&self, cmp: &str, req: bool) -> bool {
+        if self.issuer == "" {
             return !req;
         }
-        self.Issuer == cmp
+        self.issuer == cmp
     }
 }

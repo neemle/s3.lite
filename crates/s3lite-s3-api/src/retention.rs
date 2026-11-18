@@ -8,11 +8,11 @@ use crate::delete_multi::require_checksum;
 use crate::delete_scope::Scope;
 use crate::errors::from_api;
 use crate::tagging::Target;
-use s3lite_kernel::domain::kernel::amztime::ISO8601Format;
-use s3lite_kernel::domain::kernel::miscutil::UTCNow;
+use s3lite_kernel::domain::kernel::amztime::iso8601_format;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_ports::cmd::object_api_interface::{BucketOptions, EvalMetadataFn, ObjectOptions};
 use s3lite_services::cmd::{
-    enforceRetentionBypassForPut, errorCodeMapExt, isRetentionActionAllowed, monotonicMetadataTimestamp, mustReplicate,
+    enforce_retention_bypass_for_put, ErrorCodeMapExt, is_retention_action_allowed, monotonic_metadata_timestamp, must_replicate,
     ObjectInfoMustReplicate,
 };
 use s3lite_services::internal::bucket::object::lock as objectlock;
@@ -21,10 +21,10 @@ use s3lite_services::internal::{auth, event, http as xhttp, logger};
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::{
-    errorCodes, ErrAccessDenied, ErrInvalidBucketObjectLockConfiguration, ErrMalformedXML, ErrNoSuchObjectLockConfiguration,
+    ERROR_CODES, ERR_ACCESS_DENIED, ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION, ERR_MALFORMED_XML, ERR_NO_SUCH_OBJECT_LOCK_CONFIGURATION,
 };
-use s3lite_types::reloc::replication::{ObjectLockRetentionTimestamp, ReplicateDecision, ReplicationStatus, ReplicationTimestamp};
-use s3lite_types::reloc::reserved::ReservedMetadataPrefixLower;
+use s3lite_types::reloc::replication::{OBJECT_LOCK_RETENTION_TIMESTAMP, ReplicateDecision, REPLICATION_STATUS, REPLICATION_TIMESTAMP};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3s::dto::{
     GetObjectRetentionInput, GetObjectRetentionOutput, ObjectLockRetention, ObjectLockRetentionMode, PutObjectRetentionInput,
     PutObjectRetentionOutput, TimestampFormat,
@@ -38,19 +38,19 @@ pub(crate) async fn put_object_retention(req: S3Request<PutObjectRetentionInput>
     require_checksum(&cx)?;
     let retention = parse(i.retention.as_ref())?;
     let who = caller(&cx);
-    if let Some(info) = logger::GetReqInfo(&cx.ctx) {
-        info.SetTags("retention", &retention.to_string());
+    if let Some(info) = logger::get_req_info(&cx.ctx) {
+        info.set_tags("retention", &retention.to_string());
     }
     // The object-lock condition keys come from the body: decided before any bucket or object state is read.
-    let action = policy::PutObjectRetentionAction;
-    if !isRetentionActionAllowed(&cx.state.iam, action, &i.bucket, &i.key, &retention, &cx.head, &who.0, who.1).await {
-        return Err(cx.deny(ErrAccessDenied));
+    let action = policy::PUT_OBJECT_RETENTION_ACTION;
+    if !is_retention_action_allowed(&cx.state.iam, action, &i.bucket, &i.key, &retention, &cx.head, &who.0, who.1).await {
+        return Err(cx.deny(ERR_ACCESS_DENIED));
     }
     require_bucket(&cx, &i.bucket).await?;
     require_lock(&cx, &i.bucket).await?;
     let target = Target::open(cx, &i.bucket, &i.key).await?;
     let oi = target.write_metadata(retention_fn(&target, retention, who)).await?;
-    target.settle(event::ObjectCreatedPutRetention, &oi).await;
+    target.settle(event::OBJECT_CREATED_PUT_RETENTION, &oi).await;
     Ok(S3Response::new(PutObjectRetentionOutput::default()))
 }
 
@@ -60,30 +60,30 @@ pub(crate) async fn get_object_retention(req: S3Request<GetObjectRetentionInput>
     require_lock(&cx, &i.bucket).await?;
     let target = Target::open(cx, &i.bucket, &i.key).await?;
     let oi = target.read_info().await?;
-    let retention = objectlock::GetObjectRetentionMeta(&oi.UserDefined);
-    if !retention.Mode.Valid() {
-        return Err(target.cx.deny(ErrNoSuchObjectLockConfiguration));
+    let retention = objectlock::get_object_retention_meta(&oi.user_defined);
+    if !retention.mode.valid() {
+        return Err(target.cx.deny(ERR_NO_SUCH_OBJECT_LOCK_CONFIGURATION));
     }
-    target.announce(event::ObjectAccessedGetRetention, &oi).await;
+    target.announce(event::OBJECT_ACCESSED_GET_RETENTION, &oi).await;
     let shown = ObjectLockRetention {
-        mode: Some(ObjectLockRetentionMode::from(retention.Mode.to_string())),
-        retain_until_date: retention.RetainUntilDate.Time.map(|t| ts(&t)),
+        mode: Some(ObjectLockRetentionMode::from(retention.mode.to_string())),
+        retain_until_date: retention.retain_until_date.time.map(|t| ts(&t)),
     };
     Ok(S3Response::new(GetObjectRetentionOutput { retention: Some(shown) }))
 }
 
 /// The credentials and ownership the request was authenticated with.
 fn caller(cx: &Cx) -> (auth::Credentials, bool) {
-    logger::GetReqInfo(&cx.ctx).map(|info| (info.Cred.get(), info.Owner.get())).unwrap_or_default()
+    logger::get_req_info(&cx.ctx).map(|info| (info.cred.get(), info.owner.get())).unwrap_or_default()
 }
 
 /// The retention of the request through the parser of the stored form: mode and date must come together and the date must
 /// lie in the future; an empty retention clears it.
 fn parse(retention: Option<&ObjectLockRetention>) -> S3Result<objectlock::ObjectRetention> {
     let xml = retention_xml(retention);
-    objectlock::ParseObjectRetention(&mut xml.as_bytes()).map_err(|err| {
-        let mut api = errorCodes.ToAPIErr(ErrMalformedXML);
-        api.Description = err.to_string();
+    objectlock::parse_object_retention(&mut xml.as_bytes()).map_err(|err| {
+        let mut api = ERROR_CODES.to_api_err(ERR_MALFORMED_XML);
+        api.description = err.to_string();
         from_api(api)
     })
 }
@@ -109,13 +109,13 @@ fn escaped(text: &str) -> String {
 
 /// The bucket must exist (the old handlers asked for it before anything else).
 pub(crate) async fn require_bucket(cx: &Cx, bucket: &str) -> S3Result<()> {
-    cx.objects.GetBucketInfo(&cx.ctx, bucket, BucketOptions::default()).await.map(|_| ()).map_err(|e| cx.fail(&e))
+    cx.objects.get_bucket_info(&cx.ctx, bucket, BucketOptions::default()).await.map(|_| ()).map_err(|e| cx.fail(&e))
 }
 
 /// Object lock must be enabled on the bucket.
 pub(crate) async fn require_lock(cx: &Cx, bucket: &str) -> S3Result<()> {
-    let locks = cx.state.buckets.bucket_object_lock_sys.Get(bucket).await.unwrap_or_default();
-    if locks.LockEnabled { Ok(()) } else { Err(cx.deny(ErrInvalidBucketObjectLockConfiguration)) }
+    let locks = cx.state.buckets.bucket_object_lock_sys.get_value(bucket).await.unwrap_or_default();
+    if locks.lock_enabled { Ok(()) } else { Err(cx.deny(ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION)) }
 }
 
 /// The metadata callback of a retention change: the stored retention decides whether the new one may replace it, then the
@@ -125,12 +125,12 @@ fn retention_fn(target: &Target, retention: objectlock::ObjectRetention, who: (a
     Arc::new(move |mut oi: ObjectInfo, _gerr: Option<anyhow::Error>| {
         let (scope, opts, retention, who) = (scope.clone(), opts.clone(), retention.clone(), who.clone());
         Box::pin(async move {
-            let bypass = enforceRetentionBypassForPut(&scope.state.iam, &scope.ctx, &scope.head, &oi, &retention, &who.0, who.1);
+            let bypass = enforce_retention_bypass_for_put(&scope.state.iam, &scope.ctx, &scope.head, &oi, &retention, &who.0, who.1);
             if let Err(e) = bypass.await {
                 return (oi, ReplicateDecision::default(), Some(e));
             }
             apply_retention(&mut oi, &retention);
-            stamp(&mut oi, ObjectLockRetentionTimestamp);
+            stamp(&mut oi, OBJECT_LOCK_RETENTION_TIMESTAMP);
             let dsc = scope.mark_replication(&mut oi, &opts).await;
             (oi, dsc, None)
         })
@@ -138,32 +138,32 @@ fn retention_fn(target: &Target, retention: objectlock::ObjectRetention, who: (a
 }
 
 fn apply_retention(oi: &mut ObjectInfo, retention: &objectlock::ObjectRetention) {
-    let (mode, until) = (xhttp::AmzObjectLockMode.to_lowercase(), xhttp::AmzObjectLockRetainUntilDate.to_lowercase());
-    if retention.Mode.Valid() {
-        oi.UserDefined.insert(mode, retention.Mode.to_string());
-        oi.UserDefined.insert(until, ISO8601Format(retention.RetainUntilDate.Time.unwrap_or_default()));
+    let (mode, until) = (xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase());
+    if retention.mode.valid() {
+        oi.user_defined.insert(mode, retention.mode.to_string());
+        oi.user_defined.insert(until, iso8601_format(retention.retain_until_date.time.unwrap_or_default()));
     } else {
-        oi.UserDefined.insert(mode, String::new());
-        oi.UserDefined.insert(until, String::new());
+        oi.user_defined.insert(mode, String::new());
+        oi.user_defined.insert(until, String::new());
     }
 }
 
 /// The time of this lock change, never earlier than the one stored (replicas order changes by it).
 pub(crate) fn stamp(oi: &mut ObjectInfo, name: &str) {
-    let key = format!("{ReservedMetadataPrefixLower}{name}");
-    let previous = oi.UserDefined.get(&key).cloned().unwrap_or_default();
-    oi.UserDefined.insert(key, monotonicMetadataTimestamp(&UTCNow().to_rfc3339_nano(), &previous));
+    let key = format!("{RESERVED_METADATA_PREFIX_LOWER}{name}");
+    let previous = oi.user_defined.get(&key).cloned().unwrap_or_default();
+    oi.user_defined.insert(key, monotonic_metadata_timestamp(&utc_now().to_rfc3339_nano(), &previous));
 }
 
 impl Scope {
     /// The replication decision for a metadata change; a selected object gets its pending replication status.
     pub(crate) async fn mark_replication(&self, oi: &mut ObjectInfo, opts: &ObjectOptions) -> ReplicateDecision {
-        let mopts = oi.getMustReplicateOptions(replication::MetadataReplicationType, opts);
-        let dsc = mustReplicate(self.state, &self.ctx, &self.bucket, &self.key, mopts).await;
-        if dsc.ReplicateAny() {
-            let prefix = ReservedMetadataPrefixLower;
-            oi.UserDefined.insert(format!("{prefix}{ReplicationTimestamp}"), UTCNow().to_rfc3339_nano());
-            oi.UserDefined.insert(format!("{prefix}{ReplicationStatus}"), dsc.PendingStatus());
+        let mopts = oi.get_must_replicate_options(replication::METADATA_REPLICATION_TYPE, opts);
+        let dsc = must_replicate(self.state, &self.ctx, &self.bucket, &self.key, mopts).await;
+        if dsc.replicate_any() {
+            let prefix = RESERVED_METADATA_PREFIX_LOWER;
+            oi.user_defined.insert(format!("{prefix}{REPLICATION_TIMESTAMP}"), utc_now().to_rfc3339_nano());
+            oi.user_defined.insert(format!("{prefix}{REPLICATION_STATUS}"), dsc.pending_status());
         }
         dsc
     }
@@ -173,12 +173,12 @@ impl Target {
     /// The metadata of the version is changed in place; `eval` runs under the object layer's lock.
     pub(crate) async fn write_metadata(&self, eval: EvalMetadataFn) -> S3Result<ObjectInfo> {
         let popts = ObjectOptions {
-            MTime: self.opts.MTime,
-            VersionID: self.opts.VersionID.clone(),
-            EvalMetadataFn: Some(eval),
+            m_time: self.opts.m_time,
+            version_id: self.opts.version_id.clone(),
+            eval_metadata_fn: Some(eval),
             ..Default::default()
         };
-        self.cx.objects.PutObjectMetadata(&self.cx.ctx, &self.bucket, &self.key, popts).await.map_err(|e| self.cx.fail(&e))
+        self.cx.objects.put_object_metadata(&self.cx.ctx, &self.bucket, &self.key, popts).await.map_err(|e| self.cx.fail(&e))
     }
 
     /// The replication of the change and its event.
@@ -190,6 +190,6 @@ impl Target {
 
     pub(crate) async fn read_info(&self) -> S3Result<ObjectInfo> {
         let cx = &self.cx;
-        cx.objects.GetObjectInfo(&cx.ctx, &self.bucket, &self.key, self.opts.clone()).await.map_err(|e| cx.fail(&e))
+        cx.objects.get_object_info(&cx.ctx, &self.bucket, &self.key, self.opts.clone()).await.map_err(|e| cx.fail(&e))
     }
 }

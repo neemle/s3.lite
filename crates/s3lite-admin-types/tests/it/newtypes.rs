@@ -11,7 +11,7 @@ macro_rules! owned_newtype {
     ($t:ty, $known:expr_2021) => {{
         let k: $t = <$t>::from_static($known);
         assert_eq!(k.as_str(), $known);
-        assert_eq!(k.String(), $known);
+        assert_eq!(k.string(), $known);
         assert_eq!(k.to_string(), $known);
         assert!(!k.is_empty() && <$t>::default().is_empty());
         assert_eq!(<$t>::from($known), k);
@@ -46,14 +46,14 @@ fn owned_string_newtypes() {
 #[test]
 fn profiler_types_convert_from_names() {
     for (n, p) in [
-        ("cpu", ProfilerCPU),
-        ("cpuio", ProfilerCPUIO),
-        ("mem", ProfilerMEM),
-        ("block", ProfilerBlock),
-        ("mutex", ProfilerMutex),
-        ("trace", ProfilerTrace),
-        ("threads", ProfilerThreads),
-        ("goroutines", ProfilerGoroutines),
+        ("cpu", PROFILER_CPU),
+        ("cpuio", PROFILER_CPUIO),
+        ("mem", PROFILER_MEM),
+        ("block", PROFILER_BLOCK),
+        ("mutex", PROFILER_MUTEX),
+        ("trace", PROFILER_TRACE),
+        ("threads", PROFILER_THREADS),
+        ("goroutines", PROFILER_GOROUTINES),
     ] {
         assert_eq!(ProfilerType::from(n), p);
         assert_eq!(ProfilerType::from(n.to_string()), p);

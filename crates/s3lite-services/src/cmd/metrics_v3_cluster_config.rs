@@ -6,22 +6,22 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub(crate) const configRRSParity: &str = "rrs_parity";
-pub(crate) const configStandardParity: &str = "standard_parity";
+pub(crate) const CONFIG_RRS_PARITY: &str = "rrs_parity";
+pub(crate) const CONFIG_STANDARD_PARITY: &str = "standard_parity";
 
-pub(crate) static configRRSParityMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(configRRSParity, "Reduced redundancy storage class parity", &[])
+pub(crate) static CONFIG_RRS_PARITY_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(CONFIG_RRS_PARITY, "Reduced redundancy storage class parity", &[])
 });
-pub(crate) static configStandardParityMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(configStandardParity, "Standard storage class parity", &[])
+pub(crate) static CONFIG_STANDARD_PARITY_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(CONFIG_STANDARD_PARITY, "Standard storage class parity", &[])
 });
 
 /// loadClusterConfigMetrics - `MetricsLoaderFn` for cluster config
 /// such as standard and RRS parity.
-pub(crate) fn loadClusterConfigMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    if let Ok(clusterDriveMetrics) = c.clusterDriveMetrics.Get().inspect_err(|err| metricsLogIf(ctx, Some(err), &[])) {
-        m.Set(configStandardParity, clusterDriveMetrics.storageInfo.Backend.StandardSCParity as f64, &[]);
-        m.Set(configRRSParity, clusterDriveMetrics.storageInfo.Backend.RRSCParity as f64, &[]);
+pub(crate) fn load_cluster_config_metrics(ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
+    if let Ok(cluster_drive_metrics) = c.cluster_drive_metrics.get_value().inspect_err(|err| metrics_log_if(ctx, Some(err), &[])) {
+        m.set(CONFIG_STANDARD_PARITY, cluster_drive_metrics.storage_info.backend.standard_sc_parity as f64, &[]);
+        m.set(CONFIG_RRS_PARITY, cluster_drive_metrics.storage_info.backend.rrsc_parity as f64, &[]);
     }
 
     Ok(())

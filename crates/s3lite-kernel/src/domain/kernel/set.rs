@@ -28,12 +28,12 @@ impl AsRef<StringSet> for StringSet {
 
 impl fmt::Debug for StringSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:?}", self.ToSlice())
+        write!(f, "{:?}", self.to_slice())
     }
 }
 impl fmt::Display for StringSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -64,17 +64,17 @@ impl From<Vec<String>> for StringSet {
 
 impl StringSet {
     /// Add - adds string to the set.
-    pub fn Add<S: Into<String>>(&mut self, s: S) {
+    pub fn add_entry<S: Into<String>>(&mut self, s: S) {
         self.0.insert(s.into());
     }
 
     /// Remove - removes string in the set. It does nothing if string does not exist in the set.
-    pub fn Remove(&mut self, s: &str) {
+    pub fn remove_entries(&mut self, s: &str) {
         self.0.remove(s);
     }
 
     /// Contains - checks if string is in the set.
-    pub fn Contains(&self, s: &str) -> bool {
+    pub fn includes(&self, s: &str) -> bool {
         self.0.contains(s)
     }
 
@@ -83,11 +83,11 @@ impl StringSet {
     /// 'matchString' as second argument. The function can do any logic to
     /// compare both the arguments and should return true to accept element in
     /// a set to include in output set else the element is ignored.
-    pub fn FuncMatch<F: Fn(&str, &str) -> bool>(&self, matchFn: F, matchString: &str) -> StringSet {
-        let mut nset = NewStringSet();
+    pub fn func_match<F: Fn(&str, &str) -> bool>(&self, match_fn: F, match_string: &str) -> StringSet {
+        let mut nset = new_string_set();
         for k in self.0.iter() {
-            if matchFn(k, matchString) {
-                nset.Add(k.clone());
+            if match_fn(k, match_string) {
+                nset.add_entry(k.clone());
             }
         }
         nset
@@ -97,88 +97,88 @@ impl StringSet {
     /// A 'applyFn' should accept element in a set as a argument and return
     /// a processed string. The function can do any logic to return a processed
     /// string.
-    pub fn ApplyFunc<F: Fn(&str) -> String>(&self, applyFn: F) -> StringSet {
-        let mut nset = NewStringSet();
+    pub fn apply_func<F: Fn(&str) -> String>(&self, apply_fn: F) -> StringSet {
+        let mut nset = new_string_set();
         for k in self.0.iter() {
-            nset.Add(applyFn(k));
+            nset.add_entry(apply_fn(k));
         }
         nset
     }
 
     /// Equals - checks whether given set is equal to current set or not.
-    pub fn Equals<S: AsRef<StringSet>>(&self, sset: S) -> bool {
+    pub fn equals<S: AsRef<StringSet>>(&self, sset: S) -> bool {
         self.0 == sset.as_ref().0
     }
 
     /// Intersection - returns the intersection with given set as new set.
-    pub fn Intersection<S: AsRef<StringSet>>(&self, sset: S) -> StringSet {
+    pub fn intersection<S: AsRef<StringSet>>(&self, sset: S) -> StringSet {
         let sset = sset.as_ref();
-        let mut nset = NewStringSet();
+        let mut nset = new_string_set();
         for k in self.0.iter() {
-            if sset.Contains(k) {
-                nset.Add(k.clone());
+            if sset.includes(k) {
+                nset.add_entry(k.clone());
             }
         }
         nset
     }
 
     /// Difference - returns the difference with given set as new set.
-    pub fn Difference<S: AsRef<StringSet>>(&self, sset: S) -> StringSet {
+    pub fn difference<S: AsRef<StringSet>>(&self, sset: S) -> StringSet {
         let sset = sset.as_ref();
-        let mut nset = NewStringSet();
+        let mut nset = new_string_set();
         for k in self.0.iter() {
-            if !sset.Contains(k) {
-                nset.Add(k.clone());
+            if !sset.includes(k) {
+                nset.add_entry(k.clone());
             }
         }
         nset
     }
 
     /// IsEmpty - returns whether the set is empty or not.
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         self.0.is_empty()
     }
 
     /// Union - returns the union with given set as new set.
-    pub fn Union<S: AsRef<StringSet>>(&self, sset: S) -> StringSet {
+    pub fn union<S: AsRef<StringSet>>(&self, sset: S) -> StringSet {
         let sset = sset.as_ref();
-        let mut nset = self.Clone();
+        let mut nset = self.duplicate();
         for k in sset.0.iter() {
-            nset.Add(k.clone());
+            nset.add_entry(k.clone());
         }
         nset
     }
 
     /// Clone - returns a copy of the set.
-    pub fn Clone(&self) -> StringSet {
+    pub fn duplicate(&self) -> StringSet {
         self.clone()
     }
 
     /// ToSlice - returns StringSet as string slice (sorted).
-    pub fn ToSlice(&self) -> Vec<String> {
+    pub fn to_slice(&self) -> Vec<String> {
         self.0.iter().cloned().collect()
     }
 
     /// Len - number of elements.
-    pub fn Len(&self) -> usize {
+    pub fn length(&self) -> usize {
         self.0.len()
     }
 
     /// String - returns printable string of the set.
-    pub fn String(&self) -> String {
-        format!("{:?}", self.ToSlice())
+    pub fn string(&self) -> String {
+        format!("{:?}", self.to_slice())
     }
 
     /// MarshalJSON - converts to JSON data.
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.ToSlice()).unwrap_or_default())
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec(&self.to_slice()).unwrap_or_default())
     }
 
     /// UnmarshalJSON - parses JSON data and creates new set with it.
     /// If 'data' contains JSON string array, the set contains each string.
     /// If 'data' contains JSON string, the set contains the string as one element.
     /// If 'data' contains Other JSON types, JSON parse error is returned.
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         *self = serde_json::from_slice(data)?;
         Ok(())
     }
@@ -201,23 +201,23 @@ impl<'de> serde::Deserialize<'de> for StringSet {
         }
         Ok(match OneOrMany::deserialize(d)? {
             OneOrMany::One(s) => {
-                let mut set = NewStringSet();
-                set.Add(s);
+                let mut set = new_string_set();
+                set.add_entry(s);
                 set
             }
             OneOrMany::Many(v) => StringSet(v.into_iter().collect()),
-            OneOrMany::Null(_) => NewStringSet(),
+            OneOrMany::Null(_) => new_string_set(),
         })
     }
 }
 
 /// NewStringSet - creates new string set.
-pub fn NewStringSet() -> StringSet {
+pub fn new_string_set() -> StringSet {
     StringSet(BTreeSet::new())
 }
 
 /// CreateStringSet - creates new string set with given string values.
-pub fn CreateStringSet<I>(sl: I) -> StringSet
+pub fn create_string_set<I>(sl: I) -> StringSet
 where
     I: IntoIterator,
     I::Item: Into<String>,
@@ -226,7 +226,7 @@ where
 }
 
 /// CopyStringSet - returns copy of given set.
-pub fn CopyStringSet(set: &StringSet) -> StringSet {
+pub fn copy_string_set(set: &StringSet) -> StringSet {
     set.clone()
 }
 

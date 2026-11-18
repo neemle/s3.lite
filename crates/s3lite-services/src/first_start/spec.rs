@@ -170,7 +170,7 @@ fn parse_bucket_entry(entry: &str) -> Result<BucketSpec, String> {
 }
 
 fn check_bucket_name(name: &str) -> Result<(), String> {
-    if name.starts_with('.') || !crate::cmd::IsValidBucketName(name) {
+    if name.starts_with('.') || !crate::cmd::is_valid_bucket_name(name) {
         return Err(
             "not a valid S3 bucket name (3-63 characters of lowercase letters, digits, '.' and '-', \
              starting and ending with a letter or digit, not shaped like an IP address)"

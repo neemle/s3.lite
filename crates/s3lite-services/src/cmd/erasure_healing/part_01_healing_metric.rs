@@ -7,13 +7,13 @@ use crate::internal::logger;
 
 //go:generate stringer -type=healingMetric -trimprefix=healingMetric $GOFILE
 
-pub(crate) type healingMetric = u8;
+pub(crate) type HealingMetric = u8;
 
-pub(crate) const healingMetricObject: healingMetric = 1;
-pub(crate) const healingMetricCheckAbandonedParts: healingMetric = 2;
+pub(crate) const HEALING_METRIC_OBJECT: HealingMetric = 1;
+pub(crate) const HEALING_METRIC_CHECK_ABANDONED_PARTS: HealingMetric = 2;
 
 // err == sentinel (Go error identity comparison)
-pub(super) fn errEq(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch) -> bool {
+pub(super) fn error_equals(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch) -> bool {
     match err {
         Some(e) => sentinel.matches(e),
         None => false,
@@ -22,51 +22,51 @@ pub(super) fn errEq(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch)
 
 /// The per-entry heal callback of `listAndHeal`: Go's `healEntry func(bucket string, entry metaCacheEntry, scanMode) error`,
 /// asynchronous because healing an entry does storage I/O (the lister awaits it, nothing blocks a worker thread).
-pub(crate) type healEntryFn = Arc<dyn Fn(String, metaCacheEntry, admin_types::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
+pub(crate) type HealEntryFn = Arc<dyn Fn(String, MetaCacheEntry, admin_types::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
-impl erasureObjects {
+impl ErasureObjects {
     // List a prefix or a single object versions and heal
-    pub(crate) async fn listAndHeal(&self, ctx: &Ctx, bucket: &str, prefix: &str, recursive: bool, scanMode: admin_types::HealScanMode, healEntry: healEntryFn) -> Result<()> {
+    pub(crate) async fn list_and_heal(&self, ctx: &Ctx, bucket: &str, prefix: &str, recursive: bool, scan_mode: admin_types::HealScanMode, heal_entry: HealEntryFn) -> Result<()> {
         let ctx = ctx.child(); let cancel = ctx.clone();
         // defer cancel() -- see the end of this function
 
-        let (disks, _) = self.getOnlineDisksWithHealing(false).await;
+        let (disks, _) = self.get_online_disks_with_healing(false).await;
         if disks.is_empty() {
             cancel.cancel();
             return Err(anyhow!("listAndHeal: No non-healing drives found"));
         }
 
         // How to resolve partial results.
-        let _resolver = metadataResolutionParams {
-            dirQuorum: 1,
-            objQuorum: 1,
+        let _resolver = MetadataResolutionParams {
+            dir_quorum: 1,
+            obj_quorum: 1,
             bucket: bucket.to_string(),
             strict: false, // Allow less strict matching.
             ..Default::default()
         };
 
-        let path = baseDirFromPrefix(prefix);
-        let mut filterPrefix = prefix.strip_prefix(&path).unwrap_or(prefix).trim_matches('/').to_string();
+        let path = base_dir_from_prefix(prefix);
+        let mut filter_prefix = prefix.strip_prefix(&path).unwrap_or(prefix).trim_matches('/').to_string();
         if path == prefix {
-            filterPrefix = String::new();
+            filter_prefix = String::new();
         }
 
-        let lopts = listPathRawOptions {
+        let lopts = ListPathRawOptions {
             disks: disks,
             bucket: bucket.to_string(),
             path: path,
-            filterPrefix: filterPrefix,
+            filter_prefix: filter_prefix,
             recursive: recursive,
-            forwardTo: String::new(),
-            minDisks: 1,
-            reportNotFound: false,
+            forward_to: String::new(),
+            min_disks: 1,
+            report_not_found: false,
             agreed: Some({
-                let (healEntry, cancel, bucket, prefix) = (healEntry.clone(), cancel.clone(), bucket.to_string(), prefix.to_string());
-                Box::new(move |entry: metaCacheEntry| -> futures::future::BoxFuture<'static, ()> {
+                let (heal_entry, cancel, bucket, prefix) = (heal_entry.clone(), cancel.clone(), bucket.to_string(), prefix.to_string());
+                Box::new(move |entry: MetaCacheEntry| -> futures::future::BoxFuture<'static, ()> {
                     if !recursive && prefix != entry.name {
                         return Box::pin(async {});
                     }
-                    let healed = healEntry(bucket.clone(), entry, scanMode);
+                    let healed = heal_entry(bucket.clone(), entry, scan_mode);
                     let cancel = cancel.clone();
                     Box::pin(async move {
                         if healed.await.is_err() {
@@ -76,12 +76,12 @@ impl erasureObjects {
                 })
             }),
             partial: Some({
-                let (healEntry, cancel, bucket, prefix) = (healEntry.clone(), cancel.clone(), bucket.to_string(), prefix.to_string());
-                Box::new(move |entries: &mut metaCacheEntries, _: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> {
+                let (heal_entry, cancel, bucket, prefix) = (heal_entry.clone(), cancel.clone(), bucket.to_string(), prefix.to_string());
+                Box::new(move |entries: &mut MetaCacheEntries, _: &[Option<Error>]| -> futures::future::BoxFuture<'static, ()> {
                     // How to resolve partial results.
-                    let mut resolver = metadataResolutionParams {
-                        dirQuorum: 1,
-                        objQuorum: 1,
+                    let mut resolver = MetadataResolutionParams {
+                        dir_quorum: 1,
+                        obj_quorum: 1,
                         bucket: bucket.clone(),
                         strict: false, // Allow less strict matching.
                         ..Default::default()
@@ -90,7 +90,7 @@ impl erasureObjects {
                     let entry = if !ok {
                         // check if we can get one entry at least
                         // proceed to heal nonetheless.
-                        entries.firstFound().0.cloned()
+                        entries.first_found().0.cloned()
                     } else {
                         entry
                     };
@@ -98,7 +98,7 @@ impl erasureObjects {
                     if !recursive && prefix != entry.name {
                         return Box::pin(async {});
                     }
-                    let healed = healEntry(bucket.clone(), entry, scanMode);
+                    let healed = heal_entry(bucket.clone(), entry, scan_mode);
                     let cancel = cancel.clone();
                     Box::pin(async move {
                         if healed.await.is_err() {
@@ -111,7 +111,7 @@ impl erasureObjects {
             ..Default::default()
         };
 
-        if let Err(err) = listPathRaw(&ctx, lopts).await {
+        if let Err(err) = list_path_raw(&ctx, lopts).await {
             cancel.cancel();
             // TODO(port): Go formats the options with %#v
             return Err(anyhow!("listPathRaw returned {}: opts({})", err, "listPathRawOptions"));
@@ -124,29 +124,29 @@ impl erasureObjects {
 
 // listAllBuckets lists all buckets from all disks. It also
 // returns the occurrence of each buckets in all disks
-pub(crate) async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], healBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: i64, sys: &SysDirs) -> Result<()> {
+pub(crate) async fn list_all_buckets(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], heal_buckets: &dashmap::DashMap<String, VolInfo>, read_quorum: i64, sys: &SysDirs) -> Result<()> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
-    let mut futs = Vec::with_capacity(storageDisks.len());
-    for index in 0..storageDisks.len() {
+    let mut futs = Vec::with_capacity(storage_disks.len());
+    for index in 0..storage_disks.len() {
         futs.push(async move {
-            storageDisks[index].as_ref()?;
-            let volsInfo = match storageDisks[index].as_ref().unwrap().ListVols(ctx).await {
+            storage_disks[index].as_ref()?;
+            let vols_info = match storage_disks[index].as_ref().unwrap().list_vols(ctx).await {
                 Ok(v) => v,
                 Err(err) => return Some(err),
             };
 
-            for volInfo in volsInfo {
+            for vol_info in vols_info {
                 // StorageAPI can send volume names which are
                 // incompatible with buckets - these are
                 // skipped, like the meta-bucket.
-                if isReservedOrInvalidBucket(&volInfo.Name, false, sys) {
+                if is_reserved_or_invalid_bucket(&vol_info.name, false, sys) {
                     continue;
                 }
 
-                healBuckets
-                    .entry(volInfo.Name.clone())
+                heal_buckets
+                    .entry(vol_info.name.clone())
                     .and_modify(|v| v.count += 1)
-                    .or_insert_with(|| VolInfo { Name: volInfo.Name.clone(), Created: volInfo.Created.clone(), count: 1, ..Default::default() });
+                    .or_insert_with(|| VolInfo { name: vol_info.name.clone(), created: vol_info.created.clone(), count: 1, ..Default::default() });
             }
 
             None
@@ -154,11 +154,11 @@ pub(crate) async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Sto
     }
 
     let mut gerrs: Vec<Option<Error>> = futures::future::join_all(futs).await;
-    if let Some(err) = reduceReadQuorumErrs(ctx, &mut gerrs, &s3lite_errkit::as_matchers(&bucketMetadataOpIgnoredErrs[..]), readQuorum) {
+    if let Some(err) = reduce_read_quorum_errs(ctx, &mut gerrs, &s3lite_errkit::as_matchers(&BUCKET_METADATA_OP_IGNORED_ERRS[..]), read_quorum) {
         return Err(err);
     }
 
-    healBuckets.retain(|_, volInfo| (volInfo.count as i64) >= readQuorum);
+    heal_buckets.retain(|_, vol_info| (vol_info.count as i64) >= read_quorum);
 
     Ok(())
 }
@@ -166,27 +166,27 @@ pub(crate) async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Sto
 // Only heal on disks where we are sure that healing is needed. We can expand
 // this list as and when we figure out more errors can be added to this list safely.
 // The reason is `erErr` itself when it is set (the caller already holds it); only the metadata reasons are new.
-pub(crate) fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &FileInfo, latestMeta: &FileInfo) -> (bool, bool, Option<Error>) {
-    if let Some(e) = erErr
+pub(crate) fn should_heal_object_on_disk(er_err: Option<&Error>, parts_errs: &[i32], meta: &FileInfo, latest_meta: &FileInfo) -> (bool, bool, Option<Error>) {
+    if let Some(e) = er_err
         && (s3lite_errkit::has(e, &StorageError::FileNotFound) || s3lite_errkit::has(e, &StorageError::FileVersionNotFound) || s3lite_errkit::has(e, &StorageError::FileCorrupt)) {
             return (true, true, None);
         }
-    if erErr.is_none() {
-        if meta.XLV1 {
+    if er_err.is_none() {
+        if meta.xlv1 {
             // Legacy means heal always
             // always check first.
             return (true, true, Some(anyhow::Error::new(HealMetaError::LegacyXLMeta)));
         }
-        if !latestMeta.Equals(meta) {
+        if !latest_meta.equals(meta) {
             return (true, true, Some(anyhow::Error::new(HealMetaError::OutdatedXLMeta)));
         }
-        if !meta.Deleted && !meta.IsRemote() {
+        if !meta.deleted && !meta.is_remote() {
             // If xl.meta was read fine but there may be problem with the part.N files.
-            for partErr in partsErrs {
-                if *partErr == checkPartFileNotFound {
+            for part_err in parts_errs {
+                if *part_err == CHECK_PART_FILE_NOT_FOUND {
                     return (true, false, Some(anyhow::Error::new(HealMetaError::PartMissing)));
                 }
-                if *partErr == checkPartFileCorrupt {
+                if *part_err == CHECK_PART_FILE_CORRUPT {
                     return (true, false, Some(anyhow::Error::new(HealMetaError::PartCorrupt)));
                 }
             }
@@ -196,58 +196,58 @@ pub(crate) fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], m
     (false, false, None)
 }
 
-pub use s3lite_types::reloc::erasure::{xSrvDataMov, xSrvHealing};
+pub use s3lite_types::reloc::erasure::{X_SRV_DATA_MOV, X_SRV_HEALING};
 
-impl erasureObjects {
-    pub(crate) fn auditHealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, result: &admin_types::HealResultItem, err: Option<&Error>) {
-        if logger::AuditTargets().is_empty() {
+impl ErasureObjects {
+    pub(crate) fn audit_heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, result: &admin_types::HealResultItem, err: Option<&Error>) {
+        if logger::audit_targets().is_empty() {
             return;
         }
 
         let mut opts = AuditLogOptions {
-            Event: "HealObject".to_string(),
-            Bucket: bucket.to_string(),
-            Object: decodeDirObject(object),
-            VersionID: versionID.to_string(),
+            event: "HealObject".to_string(),
+            bucket: bucket.to_string(),
+            object: decode_dir_object(object),
+            version_id: version_id.to_string(),
             ..Default::default()
         };
         if let Some(err) = err {
-            opts.Error = err.to_string();
+            opts.error = err.to_string();
         }
 
-        let (b, a) = result.GetCorruptedCounts();
+        let (b, a) = result.get_corrupted_counts();
         if b > 0 && b == a {
-            opts.Error = format!("unable to heal {b} corrupted blocks on drives");
+            opts.error = format!("unable to heal {b} corrupted blocks on drives");
         }
 
-        let (b, a) = result.GetMissingCounts();
+        let (b, a) = result.get_missing_counts();
         if b > 0 && b == a {
-            opts.Error = format!("unable to heal {b} missing blocks on drives");
+            opts.error = format!("unable to heal {b} missing blocks on drives");
         }
 
-        opts.Tags = HashMap::new();
-        opts.Tags.insert("healObject".to_string(), auditObjectOp {
-            Name: opts.Object.clone(),
-            Pool: (self.poolIndex + 1) as i32,
-            Set: (self.setIndex + 1) as i32,
-        }.String());
+        opts.tags = HashMap::new();
+        opts.tags.insert("healObject".to_string(), AuditObjectOp {
+            name: opts.object.clone(),
+            pool: (self.pool_index + 1) as i32,
+            set: (self.set_index + 1) as i32,
+        }.string());
 
-        auditLogInternal(&self.deps.rt, ctx, opts);
+        audit_log_internal(&self.deps.rt, ctx, opts);
     }
 }
 
-pub(crate) fn objectErrToDriveState(reason: Option<&Error>) -> String {
+pub(crate) fn object_err_to_drive_state(reason: Option<&Error>) -> String {
     match reason {
-        None => admin_types::DriveStateOk.to_string(),
+        None => admin_types::DRIVE_STATE_OK.to_string(),
         Some(reason) => {
-            if IsErr(reason, &[&StorageError::DiskNotFound]) {
-                admin_types::DriveStateOffline.to_string()
-            } else if IsErr(reason, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::VolumeNotFound, &HealMetaError::PartMissing, &HealMetaError::OutdatedXLMeta, &HealMetaError::LegacyXLMeta]) {
-                admin_types::DriveStateMissing.to_string()
-            } else if IsErr(reason, &[&StorageError::FileCorrupt, &HealMetaError::PartCorrupt]) {
-                admin_types::DriveStateCorrupt.to_string()
+            if is_err(reason, &[&StorageError::DiskNotFound]) {
+                admin_types::DRIVE_STATE_OFFLINE.to_string()
+            } else if is_err(reason, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::VolumeNotFound, &HealMetaError::PartMissing, &HealMetaError::OutdatedXLMeta, &HealMetaError::LegacyXLMeta]) {
+                admin_types::DRIVE_STATE_MISSING.to_string()
+            } else if is_err(reason, &[&StorageError::FileCorrupt, &HealMetaError::PartCorrupt]) {
+                admin_types::DRIVE_STATE_CORRUPT.to_string()
             } else {
-                format!("{} ({})", admin_types::DriveStateUnknown, reason.to_string())
+                format!("{} ({})", admin_types::DRIVE_STATE_UNKNOWN, reason.to_string())
             }
         }
     }

@@ -7,253 +7,253 @@ use crate::domain::kernel::pathx;
 use super::*;
 
 impl IAMObjectStore {
-    pub(crate) async fn listAllIAMConfigItems(&self, ctx: &Ctx) -> Result<HashMap<String, Vec<String>>> {
-        let iamOS = self;
+    pub(crate) async fn list_all_iam_config_items(&self, ctx: &Ctx) -> Result<HashMap<String, Vec<String>>> {
+        let iam_os = self;
         let mut res: HashMap<String, Vec<String>> = HashMap::new();
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = listIAMConfigItems(&ctx, iamOS.objAPI.clone().unwrap(), &(iamConfigPrefix.to_string() + SlashSeparator));
+        let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), &(IAM_CONFIG_PREFIX.to_string() + SLASH_SEPARATOR));
         while let Some(item) = items.recv().await {
-            if let Some(err) = item.Err {
+            if let Some(err) = item.err {
                 return Err(err);
             }
 
-            let secondIndex = item.Item.starts_with(policyDBPrefix);
-            let (listKey, trimmedItem) = splitPath(&item.Item, secondIndex);
-            if listKey == iamFormatFile {
+            let second_index = item.item.starts_with(POLICY_DB_PREFIX);
+            let (list_key, trimmed_item) = split_path(&item.item, second_index);
+            if list_key == IAM_FORMAT_FILE {
                 continue;
             }
 
-            res.entry(listKey).or_default().push(trimmedItem);
+            res.entry(list_key).or_default().push(trimmed_item);
         }
 
         Ok(res)
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
-    pub(crate) async fn loadPolicyDocConcurrent(&self, ctx: &Ctx, policies: &[String]) -> (Vec<PolicyDoc>, Result<()>) {
-        let iamOS = self;
-        let mut policyDocs: Vec<PolicyDoc> = vec![PolicyDoc::default(); policies.len()];
+    pub(crate) async fn load_policy_doc_concurrent(&self, ctx: &Ctx, policies: &[String]) -> (Vec<PolicyDoc>, Result<()>) {
+        let iam_os = self;
+        let mut policy_docs: Vec<PolicyDoc> = vec![PolicyDoc::default(); policies.len()];
 
         let results = futures::future::join_all((0..policies.len()).map(|index| async move {
-            let policyName = pathx::dir(&policies[index]);
-            let (policyDoc, err) = iamOS.loadPolicy(ctx, &policyName).await;
+            let policy_name = pathx::dir(&policies[index]);
+            let (policy_doc, err) = iam_os.load_policy(ctx, &policy_name).await;
             if let Err(err) = err
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return (index, policyDoc, Some(err.context(format!("unable to load the policy doc `{policyName}`"))));
+                    return (index, policy_doc, Some(err.context(format!("unable to load the policy doc `{policy_name}`"))));
                 }
-            (index, policyDoc, None)
+            (index, policy_doc, None)
         })).await;
         let mut errs: Vec<Option<Error>> = Vec::new();
-        for (index, policyDoc, err) in results {
+        for (index, policy_doc, err) in results {
             if err.is_none() {
-                policyDocs[index] = policyDoc;
+                policy_docs[index] = policy_doc;
             }
             errs.push(err);
         }
 
         let err = s3lite_errkit::ErrorSet::join(errs);
-        (policyDocs, err.map_or(Ok(()), Err))
+        (policy_docs, err.map_or(Ok(()), Err))
     }
 
     // Assumes cache is locked by caller.
-    pub(crate) async fn loadAllFromObjStore(&self, ctx: &Ctx, cache: &mut iamCache, firstTime: bool) -> Result<()> {
-        let iamOS = self;
-        let bootstrapTraceMsgFirstTime = |s: &str| {
-            if firstTime {
-                bootstrapTraceMsg(&self.auth, s);
+    pub(crate) async fn load_all_from_obj_store(&self, ctx: &Ctx, cache: &mut IamCache, first_time: bool) -> Result<()> {
+        let iam_os = self;
+        let bootstrap_trace_msg_first_time = |s: &str| {
+            if first_time {
+                bootstrap_trace_msg(&self.auth, s);
             }
         };
 
-        if iamOS.objAPI.is_none() {
+        if iam_os.obj_api.is_none() {
             return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
         }
 
-        bootstrapTraceMsgFirstTime("loading all IAM items");
+        bootstrap_trace_msg_first_time("loading all IAM items");
 
-        setDefaultCannedPolicies(&mut cache.iamPolicyDocsMap);
+        set_default_canned_policies(&mut cache.iam_policy_docs_map);
 
-        let listStartTime = UTCNow();
-        let listedConfigItems = match iamOS.listAllIAMConfigItems(ctx).await {
+        let list_start_time = utc_now();
+        let listed_config_items = match iam_os.list_all_iam_config_items(ctx).await {
             Ok(l) => l,
             Err(err) => return Err(err.context("unable to list IAM data")),
         };
-        let took = listStartTime.elapsed();
-        if took > maxIAMLoadOpTime {
+        let took = list_start_time.elapsed();
+        if took > MAX_IAM_LOAD_OP_TIME {
             let mut s = String::new();
-            for (k, v) in listedConfigItems.iter() {
+            for (k, v) in listed_config_items.iter() {
                 s.push_str(&format!("    {}: {} items\n", k, v.len()));
             }
-            logger::Info(&format!("listAllIAMConfigItems took {:.2}s with contents:\n{}", took.as_secs_f64(), s), &[]);
+            logger::info(&format!("listAllIAMConfigItems took {:.2}s with contents:\n{}", took.as_secs_f64(), s), &[]);
         }
 
         // Loads things in the same order as `LoadIAMCache()`
 
-        bootstrapTraceMsgFirstTime("loading policy documents");
+        bootstrap_trace_msg_first_time("loading policy documents");
 
-        let policyLoadStartTime = UTCNow();
-        let mut policiesList: Vec<String> = listedConfigItems.get(policiesListKey).cloned().unwrap_or_default();
+        let policy_load_start_time = utc_now();
+        let mut policies_list: Vec<String> = listed_config_items.get(POLICIES_LIST_KEY).cloned().unwrap_or_default();
         let count: usize = 32; // number of parallel IAM loaders
         loop {
-            if policiesList.len() < count {
-                let (policyDocs, err) = iamOS.loadPolicyDocConcurrent(ctx, &policiesList).await;
+            if policies_list.len() < count {
+                let (policy_docs, err) = iam_os.load_policy_doc_concurrent(ctx, &policies_list).await;
                 err?;
-                for index in 0..policiesList.len() {
-                    if !policyDocs[index].Policy.Version.is_empty() {
-                        let policyName = pathx::dir(&policiesList[index]);
-                        cache.iamPolicyDocsMap.insert(policyName, policyDocs[index].clone());
+                for index in 0..policies_list.len() {
+                    if !policy_docs[index].policy.version.is_empty() {
+                        let policy_name = pathx::dir(&policies_list[index]);
+                        cache.iam_policy_docs_map.insert(policy_name, policy_docs[index].clone());
                     }
                 }
                 break;
             }
 
-            let (policyDocs, err) = iamOS.loadPolicyDocConcurrent(ctx, &policiesList[..count]).await;
+            let (policy_docs, err) = iam_os.load_policy_doc_concurrent(ctx, &policies_list[..count]).await;
             err?;
 
             for index in 0..count {
-                if !policyDocs[index].Policy.Version.is_empty() {
-                    let policyName = pathx::dir(&policiesList[index]);
-                    cache.iamPolicyDocsMap.insert(policyName, policyDocs[index].clone());
+                if !policy_docs[index].policy.version.is_empty() {
+                    let policy_name = pathx::dir(&policies_list[index]);
+                    cache.iam_policy_docs_map.insert(policy_name, policy_docs[index].clone());
                 }
             }
 
-            policiesList = policiesList[count..].to_vec();
+            policies_list = policies_list[count..].to_vec();
         }
 
-        let took = policyLoadStartTime.elapsed();
-        if took > maxIAMLoadOpTime {
-            logger::Info(&format!("Policy docs load took {:.2}s (for {} items)", took.as_secs_f64(), policiesList.len()), &[]);
+        let took = policy_load_start_time.elapsed();
+        if took > MAX_IAM_LOAD_OP_TIME {
+            logger::info(&format!("Policy docs load took {:.2}s (for {} items)", took.as_secs_f64(), policies_list.len()), &[]);
         }
 
-        if iamOS.usersSysType == SrvUsersSysType {
-            bootstrapTraceMsgFirstTime("loading regular IAM users");
-            let regUsersLoadStartTime = UTCNow();
-            let mut regUsersList: Vec<String> = listedConfigItems.get(usersListKey).cloned().unwrap_or_default();
+        if iam_os.users_sys_type == SRV_USERS_SYS_TYPE {
+            bootstrap_trace_msg_first_time("loading regular IAM users");
+            let reg_users_load_start_time = utc_now();
+            let mut reg_users_list: Vec<String> = listed_config_items.get(USERS_LIST_KEY).cloned().unwrap_or_default();
 
             loop {
-                if regUsersList.len() < count {
-                    let (users, err) = iamOS.loadUserConcurrent(ctx, regUser, &regUsersList).await;
+                if reg_users_list.len() < count {
+                    let (users, err) = iam_os.load_user_concurrent(ctx, REG_USER, &reg_users_list).await;
                     err?;
-                    for index in 0..regUsersList.len() {
-                        if !users[index].Credentials.AccessKey.is_empty() {
-                            let userName = pathx::dir(&regUsersList[index]);
-                            cache.iamUsersMap.insert(userName, users[index].clone());
+                    for index in 0..reg_users_list.len() {
+                        if !users[index].credentials.access_key.is_empty() {
+                            let user_name = pathx::dir(&reg_users_list[index]);
+                            cache.iam_users_map.insert(user_name, users[index].clone());
                         }
                     }
                     break;
                 }
 
-                let (users, err) = iamOS.loadUserConcurrent(ctx, regUser, &regUsersList[..count]).await;
+                let (users, err) = iam_os.load_user_concurrent(ctx, REG_USER, &reg_users_list[..count]).await;
                 err?;
 
                 for index in 0..count {
-                    if !users[index].Credentials.AccessKey.is_empty() {
-                        let userName = pathx::dir(&regUsersList[index]);
-                        cache.iamUsersMap.insert(userName, users[index].clone());
+                    if !users[index].credentials.access_key.is_empty() {
+                        let user_name = pathx::dir(&reg_users_list[index]);
+                        cache.iam_users_map.insert(user_name, users[index].clone());
                     }
                 }
 
-                regUsersList = regUsersList[count..].to_vec();
+                reg_users_list = reg_users_list[count..].to_vec();
             }
 
-            let took = regUsersLoadStartTime.elapsed();
-            if took > maxIAMLoadOpTime {
-                let actualLoaded = cache.iamUsersMap.len() as isize;
-                logger::Info(&format!("Reg. users load took {:.2}s (for {} items with {} expired items)", took.as_secs_f64(),
-                    regUsersList.len(), regUsersList.len() as isize - actualLoaded), &[]);
+            let took = reg_users_load_start_time.elapsed();
+            if took > MAX_IAM_LOAD_OP_TIME {
+                let actual_loaded = cache.iam_users_map.len() as isize;
+                logger::info(&format!("Reg. users load took {:.2}s (for {} items with {} expired items)", took.as_secs_f64(),
+                    reg_users_list.len(), reg_users_list.len() as isize - actual_loaded), &[]);
             }
 
-            bootstrapTraceMsgFirstTime("loading regular IAM groups");
-            let groupsLoadStartTime = UTCNow();
-            let groupsList: Vec<String> = listedConfigItems.get(groupsListKey).cloned().unwrap_or_default();
-            for item in groupsList.iter() {
+            bootstrap_trace_msg_first_time("loading regular IAM groups");
+            let groups_load_start_time = utc_now();
+            let groups_list: Vec<String> = listed_config_items.get(GROUPS_LIST_KEY).cloned().unwrap_or_default();
+            for item in groups_list.iter() {
                 let group = pathx::dir(item);
-                if let Err(err) = iamOS.loadGroup(ctx, &group, &mut cache.iamGroupsMap).await
+                if let Err(err) = iam_os.load_group(ctx, &group, &mut cache.iam_groups_map).await
                     && !s3lite_errkit::has(&err, &IamError::NoSuchGroup) { // err != IamError::NoSuchGroup
                         return Err(err.context("unable to load the group"));
                     }
             }
-            let took = groupsLoadStartTime.elapsed();
-            if took > maxIAMLoadOpTime {
-                logger::Info(&format!("Groups load took {:.2}s (for {} items)", took.as_secs_f64(), groupsList.len()), &[]);
+            let took = groups_load_start_time.elapsed();
+            if took > MAX_IAM_LOAD_OP_TIME {
+                logger::info(&format!("Groups load took {:.2}s (for {} items)", took.as_secs_f64(), groups_list.len()), &[]);
             }
         }
 
-        bootstrapTraceMsgFirstTime("loading user policy mapping");
-        let userPolicyMappingLoadStartTime = UTCNow();
-        let mut userPolicyMappingsList: Vec<String> = listedConfigItems.get(policyDBUsersListKey).cloned().unwrap_or_default();
+        bootstrap_trace_msg_first_time("loading user policy mapping");
+        let user_policy_mapping_load_start_time = utc_now();
+        let mut user_policy_mappings_list: Vec<String> = listed_config_items.get(POLICY_DB_USERS_LIST_KEY).cloned().unwrap_or_default();
         loop {
-            if userPolicyMappingsList.len() < count {
-                let (mappedPolicies, err) = iamOS.loadMappedPolicyConcurrent(ctx, regUser, false, &userPolicyMappingsList).await;
+            if user_policy_mappings_list.len() < count {
+                let (mapped_policies, err) = iam_os.load_mapped_policy_concurrent(ctx, REG_USER, false, &user_policy_mappings_list).await;
                 err?;
 
-                for index in 0..userPolicyMappingsList.len() {
-                    if !mappedPolicies[index].Policies.is_empty() {
-                        let userName = userPolicyMappingsList[index].strip_suffix(".json").unwrap_or(&userPolicyMappingsList[index]).to_string();
-                        cache.iamUserPolicyMap.insert(userName, mappedPolicies[index].clone());
+                for index in 0..user_policy_mappings_list.len() {
+                    if !mapped_policies[index].policies.is_empty() {
+                        let user_name = user_policy_mappings_list[index].strip_suffix(".json").unwrap_or(&user_policy_mappings_list[index]).to_string();
+                        cache.iam_user_policy_map.insert(user_name, mapped_policies[index].clone());
                     }
                 }
 
                 break;
             }
 
-            let (mappedPolicies, err) = iamOS.loadMappedPolicyConcurrent(ctx, regUser, false, &userPolicyMappingsList[..count]).await;
+            let (mapped_policies, err) = iam_os.load_mapped_policy_concurrent(ctx, REG_USER, false, &user_policy_mappings_list[..count]).await;
             err?;
 
             for index in 0..count {
-                if !mappedPolicies[index].Policies.is_empty() {
-                    let userName = userPolicyMappingsList[index].strip_suffix(".json").unwrap_or(&userPolicyMappingsList[index]).to_string();
-                    cache.iamUserPolicyMap.insert(userName, mappedPolicies[index].clone());
+                if !mapped_policies[index].policies.is_empty() {
+                    let user_name = user_policy_mappings_list[index].strip_suffix(".json").unwrap_or(&user_policy_mappings_list[index]).to_string();
+                    cache.iam_user_policy_map.insert(user_name, mapped_policies[index].clone());
                 }
             }
 
-            userPolicyMappingsList = userPolicyMappingsList[count..].to_vec();
+            user_policy_mappings_list = user_policy_mappings_list[count..].to_vec();
         }
 
-        let took = userPolicyMappingLoadStartTime.elapsed();
-        if took > maxIAMLoadOpTime {
-            logger::Info(&format!("User policy mappings load took {:.2}s (for {} items)", took.as_secs_f64(), userPolicyMappingsList.len()), &[]);
+        let took = user_policy_mapping_load_start_time.elapsed();
+        if took > MAX_IAM_LOAD_OP_TIME {
+            logger::info(&format!("User policy mappings load took {:.2}s (for {} items)", took.as_secs_f64(), user_policy_mappings_list.len()), &[]);
         }
 
-        bootstrapTraceMsgFirstTime("loading group policy mapping");
-        let groupPolicyMappingLoadStartTime = UTCNow();
-        let groupPolicyMappingsList: Vec<String> = listedConfigItems.get(policyDBGroupsListKey).cloned().unwrap_or_default();
-        for item in groupPolicyMappingsList.iter() {
-            let groupName = item.strip_suffix(".json").unwrap_or(item);
-            if let Err(err) = iamOS.loadMappedPolicy(ctx, groupName, regUser, true, &cache.iamGroupPolicyMap).await
+        bootstrap_trace_msg_first_time("loading group policy mapping");
+        let group_policy_mapping_load_start_time = utc_now();
+        let group_policy_mappings_list: Vec<String> = listed_config_items.get(POLICY_DB_GROUPS_LIST_KEY).cloned().unwrap_or_default();
+        for item in group_policy_mappings_list.iter() {
+            let group_name = item.strip_suffix(".json").unwrap_or(item);
+            if let Err(err) = iam_os.load_mapped_policy(ctx, group_name, REG_USER, true, &cache.iam_group_policy_map).await
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err.context("unable to load the policy mapping for the group"));
                 }
         }
-        let took = groupPolicyMappingLoadStartTime.elapsed();
-        if took > maxIAMLoadOpTime {
-            logger::Info(&format!("Group policy mappings load took {:.2}s (for {} items)", took.as_secs_f64(), groupPolicyMappingsList.len()), &[]);
+        let took = group_policy_mapping_load_start_time.elapsed();
+        if took > MAX_IAM_LOAD_OP_TIME {
+            logger::info(&format!("Group policy mappings load took {:.2}s (for {} items)", took.as_secs_f64(), group_policy_mappings_list.len()), &[]);
         }
 
-        bootstrapTraceMsgFirstTime("loading service accounts");
-        let svcAccLoadStartTime = UTCNow();
-        let svcAccList: Vec<String> = listedConfigItems.get(svcAccListKey).cloned().unwrap_or_default();
-        let mut svcUsersMap: HashMap<String, UserIdentity> = HashMap::with_capacity(svcAccList.len());
-        for item in svcAccList.iter() {
-            let userName = pathx::dir(item);
-            if let Err(err) = iamOS.loadUser(ctx, &userName, svcUser, &mut svcUsersMap).await
+        bootstrap_trace_msg_first_time("loading service accounts");
+        let svc_acc_load_start_time = utc_now();
+        let svc_acc_list: Vec<String> = listed_config_items.get(SVC_ACC_LIST_KEY).cloned().unwrap_or_default();
+        let mut svc_users_map: HashMap<String, UserIdentity> = HashMap::with_capacity(svc_acc_list.len());
+        for item in svc_acc_list.iter() {
+            let user_name = pathx::dir(item);
+            if let Err(err) = iam_os.load_user(ctx, &user_name, SVC_USER, &mut svc_users_map).await
                 && !s3lite_errkit::has(&err, &IamError::NoSuchUser) { // err != IamError::NoSuchUser
                     return Err(err.context("unable to load the service account"));
                 }
         }
-        let took = svcAccLoadStartTime.elapsed();
-        if took > maxIAMLoadOpTime {
-            logger::Info(&format!("Service accounts load took {:.2}s (for {} items with {} expired items)", took.as_secs_f64(),
-                svcAccList.len(), svcAccList.len() as isize - svcUsersMap.len() as isize), &[]);
+        let took = svc_acc_load_start_time.elapsed();
+        if took > MAX_IAM_LOAD_OP_TIME {
+            logger::info(&format!("Service accounts load took {:.2}s (for {} items with {} expired items)", took.as_secs_f64(),
+                svc_acc_list.len(), svc_acc_list.len() as isize - svc_users_map.len() as isize), &[]);
         }
 
-        bootstrapTraceMsg(&self.auth, "loading STS account policy mapping");
-        let stsPolicyMappingLoadStartTime = UTCNow();
-        let mut stsPolicyMappingsCount: isize = 0;
-        for (_, svcAcc) in svcUsersMap.iter() {
-            let svcParent = svcAcc.Credentials.ParentUser.clone();
-            if !cache.iamUsersMap.contains_key(&svcParent) {
-                stsPolicyMappingsCount += 1;
+        bootstrap_trace_msg(&self.auth, "loading STS account policy mapping");
+        let sts_policy_mapping_load_start_time = utc_now();
+        let mut sts_policy_mappings_count: isize = 0;
+        for (_, svc_acc) in svc_users_map.iter() {
+            let svc_parent = svc_acc.credentials.parent_user.clone();
+            if !cache.iam_users_map.contains_key(&svc_parent) {
+                sts_policy_mappings_count += 1;
                 // If a service account's parent user is not in iamUsersMap, the
                 // parent is an STS account. Such accounts may have a policy mapped
                 // on the parent user, so we load them. This is not needed for the
@@ -266,64 +266,64 @@ impl IAMObjectStore {
                 // The "policy not found" error is ignored because the STS account may
                 // not have a policy mapped via its parent (for e.g. in
                 // OIDC/AssumeRoleWithCustomToken/AssumeRoleWithCertificate).
-                if let Err(err) = iamOS.loadMappedPolicy(ctx, &svcParent, stsUser, false, &cache.iamSTSPolicyMap).await
+                if let Err(err) = iam_os.load_mapped_policy(ctx, &svc_parent, STS_USER, false, &cache.iam_sts_policy_map).await
                     && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                         return Err(err.context("unable to load the policy mapping for the STS user"));
                     }
             }
         }
-        let took = stsPolicyMappingLoadStartTime.elapsed();
-        if took > maxIAMLoadOpTime {
-            logger::Info(&format!("STS policy mappings load took {:.2}s (for {} items)", took.as_secs_f64(), stsPolicyMappingsCount), &[]);
+        let took = sts_policy_mapping_load_start_time.elapsed();
+        if took > MAX_IAM_LOAD_OP_TIME {
+            logger::info(&format!("STS policy mappings load took {:.2}s (for {} items)", took.as_secs_f64(), sts_policy_mappings_count), &[]);
         }
 
         // Copy svcUsersMap to cache.iamUsersMap
-        for (k, v) in svcUsersMap.into_iter() { // maps.Copy
-            cache.iamUsersMap.insert(k, v);
+        for (k, v) in svc_users_map.into_iter() { // maps.Copy
+            cache.iam_users_map.insert(k, v);
         }
 
-        cache.buildUserGroupMemberships();
+        cache.build_user_group_memberships();
 
-        let purgeStart = std::time::Instant::now();
+        let purge_start = std::time::Instant::now();
 
         // Purge expired STS credentials.
 
         // Scan STS users on disk and purge expired ones.
-        let mut stsAccountsFromStore: HashMap<String, UserIdentity> = HashMap::new();
-        let stsAccPoliciesFromStore = MappedPolicyMap::new();
-        for item in listedConfigItems.get(stsListKey).cloned().unwrap_or_default().iter() {
-            let userName = pathx::dir(item);
+        let mut sts_accounts_from_store: HashMap<String, UserIdentity> = HashMap::new();
+        let sts_acc_policies_from_store = MappedPolicyMap::new();
+        for item in listed_config_items.get(STS_LIST_KEY).cloned().unwrap_or_default().iter() {
+            let user_name = pathx::dir(item);
             // loadUser() will delete expired user during the load.
-            if let Err(err) = iamOS.loadUser(ctx, &userName, stsUser, &mut stsAccountsFromStore).await
+            if let Err(err) = iam_os.load_user(ctx, &user_name, STS_USER, &mut sts_accounts_from_store).await
                 && !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
-                    iamLogIf(ctx, Some(&err), &[]);
+                    iam_log_if(ctx, Some(&err), &[]);
                 }
             // No need to return errors for failed expiration of STS users
         }
 
         // Loading the STS policy mappings from disk ensures that stale entries
         // (removed during loadUser() in the loop above) are removed from memory.
-        for item in listedConfigItems.get(policyDBSTSUsersListKey).cloned().unwrap_or_default().iter() {
-            let stsName = item.strip_suffix(".json").unwrap_or(item);
-            if let Err(err) = iamOS.loadMappedPolicy(ctx, stsName, stsUser, false, &stsAccPoliciesFromStore).await
+        for item in listed_config_items.get(POLICY_DBSTS_USERS_LIST_KEY).cloned().unwrap_or_default().iter() {
+            let sts_name = item.strip_suffix(".json").unwrap_or(item);
+            if let Err(err) = iam_os.load_mapped_policy(ctx, sts_name, STS_USER, false, &sts_acc_policies_from_store).await
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    iamLogIf(ctx, Some(&err), &[]);
+                    iam_log_if(ctx, Some(&err), &[]);
                 }
             // No need to return errors for failed expiration of STS users
         }
 
-        let took = purgeStart.elapsed().as_secs_f64();
-        if took > maxDurationSecondsForLog {
+        let took = purge_start.elapsed().as_secs_f64();
+        if took > MAX_DURATION_SECONDS_FOR_LOG {
             // Log if we took a lot of time to load.
-            logger::Info(&format!("IAM expired STS purge took {took:.2}s"), &[]);
+            logger::info(&format!("IAM expired STS purge took {took:.2}s"), &[]);
         }
 
         // Store the newly populated map in the iam cache. This takes care of
         // removing stale entries from the existing map.
-        cache.iamSTSAccountsMap = stsAccountsFromStore;
+        cache.iam_sts_accounts_map = sts_accounts_from_store;
 
-        for (k, v) in snapshot(&stsAccPoliciesFromStore) {
-            cache.iamSTSPolicyMap.insert(k, v);
+        for (k, v) in snapshot(&sts_acc_policies_from_store) {
+            cache.iam_sts_policy_map.insert(k, v);
             continue;
         }
 
@@ -333,38 +333,38 @@ impl IAMObjectStore {
 
 // Lists objects in the sysMetaBucket at the given path prefix. All returned
 // items have the pathPrefix removed from their names.
-pub(crate) fn listIAMConfigItems(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, pathPrefix: &str) -> tokio::sync::mpsc::Receiver<itemOrErr<String>> {
-    let (ch, rx) = tokio::sync::mpsc::channel::<itemOrErr<String>>(1);
+pub(crate) fn list_iam_config_items(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>, path_prefix: &str) -> tokio::sync::mpsc::Receiver<ItemOrErr<String>> {
+    let (ch, rx) = tokio::sync::mpsc::channel::<ItemOrErr<String>>(1);
 
     let ctx = ctx.clone();
-    let pathPrefix = pathPrefix.to_string();
+    let path_prefix = path_prefix.to_string();
     tokio::spawn(async move {
         // defer xioutil.SafeClose(ch) -- channel closes when `ch` is dropped at task end
 
         // Allocate new results channel to receive ObjectInfo.
-        let (objInfoTx, mut objInfoCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
+        let (obj_info_tx, mut obj_info_ch) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
 
-        if let Err(err) = objAPI.Walk(&ctx, BucketPrefix::new(objAPI.sys_dirs().meta(), &pathPrefix), objInfoTx, WalkOptions::default()).await {
+        if let Err(err) = obj_api.walk(&ctx, BucketPrefix::new(obj_api.sys_dirs().meta(), &path_prefix), obj_info_tx, WalkOptions::default()).await {
             tokio::select! {
-                _ = ch.send(itemOrErr { Err: Some(err), Item: String::new() }) => {}
+                _ = ch.send(ItemOrErr { err: Some(err), item: String::new() }) => {}
                 _ = ctx.cancelled() => {}
             }
             return;
         }
 
-        while let Some(obj) = objInfoCh.recv().await {
-            if let Some(err) = obj.Err {
+        while let Some(obj) = obj_info_ch.recv().await {
+            if let Some(err) = obj.err {
                 tokio::select! {
-                    _ = ch.send(itemOrErr { Err: Some(err), Item: String::new() }) => {}
+                    _ = ch.send(ItemOrErr { err: Some(err), item: String::new() }) => {}
                     _ = ctx.cancelled() => {
                         return;
                     }
                 }
             }
-            let item = obj.Item.Name.strip_prefix(pathPrefix.as_str()).unwrap_or(&obj.Item.Name).to_string();
-            let item = item.strip_suffix(SlashSeparator).unwrap_or(&item).to_string();
+            let item = obj.item.name.strip_prefix(path_prefix.as_str()).unwrap_or(&obj.item.name).to_string();
+            let item = item.strip_suffix(SLASH_SEPARATOR).unwrap_or(&item).to_string();
             tokio::select! {
-                _ = ch.send(itemOrErr { Item: item, Err: None }) => {}
+                _ = ch.send(ItemOrErr { item: item, err: None }) => {}
                 _ = ctx.cancelled() => {
                     return;
                 }

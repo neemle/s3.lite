@@ -8,75 +8,75 @@ use crate::admin_types;
 use crate::s3_client as s3c;
 use super::*;
 
-pub(crate) fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemTime, duration: Duration, info: &dyn objTraceInfoer, attempts: i64, err: Option<&Error>) -> admin_types::TraceInfo {
-    let mut errStr = String::new();
+pub(crate) fn batch_job_trace(d: BatchJobMetric, job: &str, start_time: std::time::SystemTime, duration: Duration, info: &dyn ObjTraceInfoer, attempts: i64, err: Option<&Error>) -> admin_types::TraceInfo {
+    let mut err_str = String::new();
     if let Some(err) = err {
-        errStr = err.to_string();
+        err_str = err.to_string();
     }
-    let mut traceType = admin_types::TraceBatchReplication;
-    if d == batchJobMetricKeyRotation {
-        traceType = admin_types::TraceBatchKeyRotation;
-    } else if d == batchJobMetricExpire {
-        traceType = admin_types::TraceBatchExpire;
+    let mut trace_type = admin_types::TRACE_BATCH_REPLICATION;
+    if d == BATCH_JOB_METRIC_KEY_ROTATION {
+        trace_type = admin_types::TRACE_BATCH_KEY_ROTATION;
+    } else if d == BATCH_JOB_METRIC_EXPIRE {
+        trace_type = admin_types::TRACE_BATCH_EXPIRE;
     }
-    let mut funcName = format!("{}() (job-name={})", d.String(), job);
+    let mut func_name = format!("{}() (job-name={})", d.string(), job);
     if attempts > 0 {
-        funcName = format!("{}() (job-name={},attempts={})", d.String(), job, units::ordinal(attempts));
+        func_name = format!("{}() (job-name={},attempts={})", d.string(), job, units::ordinal(attempts));
     }
     admin_types::TraceInfo {
-        TraceType: traceType,
-        Time: startTime.into(),
-        NodeName: String::new(),
-        FuncName: funcName,
-        Duration: duration,
-        Path: format!("{} (versionID={})", info.TraceObjName(), info.TraceVersionID()),
-        Error: errStr,
+        trace_type: trace_type,
+        time: start_time.into(),
+        node_name: String::new(),
+        func_name: func_name,
+        duration: duration,
+        path: format!("{} (versionID={})", info.trace_obj_name(), info.trace_version_id()),
+        error: err_str,
         ..Default::default()
     }
 }
 
-impl batchJobInfo {
+impl BatchJobInfo {
     pub fn metric(&self) -> admin_types::JobMetric {
         let ri = self;
         let mut m = admin_types::JobMetric {
-            JobID: ri.JobID.clone(),
-            JobType: ri.JobType.clone(),
-            StartTime: ri.StartTime,
-            LastUpdate: ri.LastUpdate,
-            RetryAttempts: ri.RetryAttempts as i32,
-            Complete: ri.Complete,
-            Failed: ri.Failed,
+            job_id: ri.job_id.clone(),
+            job_type: ri.job_type.clone(),
+            start_time: ri.start_time,
+            last_update: ri.last_update,
+            retry_attempts: ri.retry_attempts as i32,
+            complete: ri.complete,
+            failed: ri.failed,
             ..Default::default()
         };
 
-        if ri.JobType == admin_types::BatchJobReplicate.to_string() {
-            m.Replicate = Some(admin_types::ReplicateInfo {
-                Bucket: ri.Bucket.clone(),
-                Object: ri.Object.clone(),
-                Objects: ri.Objects,
-                DeleteMarkers: ri.DeleteMarkers,
-                ObjectsFailed: ri.ObjectsFailed,
-                DeleteMarkersFailed: ri.DeleteMarkersFailed,
-                BytesTransferred: ri.BytesTransferred,
-                BytesFailed: ri.BytesFailed,
+        if ri.job_type == admin_types::BATCH_JOB_REPLICATE.to_string() {
+            m.replicate = Some(admin_types::ReplicateInfo {
+                bucket: ri.bucket.clone(),
+                object: ri.object.clone(),
+                objects: ri.objects,
+                delete_markers: ri.delete_markers,
+                objects_failed: ri.objects_failed,
+                delete_markers_failed: ri.delete_markers_failed,
+                bytes_transferred: ri.bytes_transferred,
+                bytes_failed: ri.bytes_failed,
                 ..Default::default()
             });
-        } else if ri.JobType == admin_types::BatchJobKeyRotate.to_string() {
-            m.KeyRotate = Some(admin_types::KeyRotationInfo {
-                Bucket: ri.Bucket.clone(),
-                Object: ri.Object.clone(),
-                Objects: ri.Objects,
-                ObjectsFailed: ri.ObjectsFailed,
+        } else if ri.job_type == admin_types::BATCH_JOB_KEY_ROTATE.to_string() {
+            m.key_rotate = Some(admin_types::KeyRotationInfo {
+                bucket: ri.bucket.clone(),
+                object: ri.object.clone(),
+                objects: ri.objects,
+                objects_failed: ri.objects_failed,
                 ..Default::default()
             });
-        } else if ri.JobType == admin_types::BatchJobExpire.to_string() {
-            m.Expired = Some(admin_types::ExpirationInfo {
-                Bucket: ri.Bucket.clone(),
-                Object: ri.Object.clone(),
-                Objects: ri.Objects,
-                DeleteMarkers: ri.DeleteMarkers,
-                ObjectsFailed: ri.ObjectsFailed,
-                DeleteMarkersFailed: ri.DeleteMarkersFailed,
+        } else if ri.job_type == admin_types::BATCH_JOB_EXPIRE.to_string() {
+            m.expired = Some(admin_types::ExpirationInfo {
+                bucket: ri.bucket.clone(),
+                object: ri.object.clone(),
+                objects: ri.objects,
+                delete_markers: ri.delete_markers,
+                objects_failed: ri.objects_failed,
+                delete_markers_failed: ri.delete_markers_failed,
                 ..Default::default()
             });
         }
@@ -85,50 +85,50 @@ impl batchJobInfo {
     }
 }
 
-impl batchJobMetrics {
-    pub(crate) fn report(&self, jobID: &str) -> batchJobMetricsReport {
-        let mut metrics = batchJobMetricsReport { CollectedAt: Timestamp::now(), Jobs: HashMap::new(), ..Default::default() };
+impl BatchJobMetrics {
+    pub(crate) fn report(&self, job_id: &str) -> BatchJobMetricsReport {
+        let mut metrics = BatchJobMetricsReport { collected_at: Timestamp::now(), jobs: HashMap::new(), ..Default::default() };
         let all = self.metrics.read();
 
-        if !jobID.is_empty() {
-            if let Some(job) = all.get(jobID) {
-                metrics.Jobs.insert(jobID.to_string(), job.statusMetric());
+        if !job_id.is_empty() {
+            if let Some(job) = all.get(job_id) {
+                metrics.jobs.insert(job_id.to_string(), job.status_metric());
             }
             return metrics;
         }
 
         for (id, job) in all.iter() {
-            metrics.Jobs.insert(id.clone(), job.statusMetric());
+            metrics.jobs.insert(id.clone(), job.status_metric());
         }
         metrics
     }
 
     // keep job metrics for some time after the job is completed
     // in-case some one wants to look at the older results.
-    pub async fn purgeJobMetrics(&self, infra: &InfraState) {
+    pub async fn purge_job_metrics(&self, infra: &InfraState) {
         let mut t = tokio::time::interval(Duration::from_secs(6 * 60 * 60));
         t.tick().await; // Go's ticker first fires after the period
 
         loop {
             tokio::select! {
-                _ = GlobalContext.cancelled() => {
+                _ = GLOBAL_CONTEXT.cancelled() => {
                     return;
                 }
                 _ = t.tick() => {
-                    let mut toDeleteJobMetrics: Vec<String> = Vec::new();
+                    let mut to_delete_job_metrics: Vec<String> = Vec::new();
                     {
                         let all = self.metrics.read();
                         for (id, metrics) in all.iter() {
-                            if batchTimeSince(metrics.LastUpdate) > oldJobsExpiration && (metrics.Complete || metrics.Failed) {
-                                toDeleteJobMetrics.push(id.clone());
+                            if batch_time_since(metrics.last_update) > OLD_JOBS_EXPIRATION && (metrics.complete || metrics.failed) {
+                                to_delete_job_metrics.push(id.clone());
                             }
                         }
                     }
-                    for jobID in toDeleteJobMetrics {
-                        self.delete(&jobID);
-                        let j = BatchJobRequest { ID: jobID, ..Default::default() };
+                    for job_id in to_delete_job_metrics {
+                        self.delete(&job_id);
+                        let j = BatchJobRequest { id: job_id, ..Default::default() };
                         if let Some(o) = infra.object_layer() {
-                            let _ = j.delete(&GlobalContext, &*o).await;
+                            let _ = j.delete(&GLOBAL_CONTEXT, &*o).await;
                         }
                     }
                 }
@@ -137,104 +137,104 @@ impl batchJobMetrics {
     }
 
     // load metrics from disk on startup
-    pub async fn init(&self, ctx: &Ctx, objectAPI: &dyn ObjectLayer) -> Result<()> {
-        let (resultTx, mut resultCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
+    pub async fn init(&self, ctx: &Ctx, object_api: &dyn ObjectLayer) -> Result<()> {
+        let (result_tx, mut result_ch) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
 
         let ctx = ctx.child();
         // defer cancel()
 
-        if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(objectAPI.sys_dirs().meta(), batchJobReportsPrefix), resultTx, WalkOptions::default()).await {
+        if let Err(err) = object_api.walk(&ctx, BucketPrefix::new(object_api.sys_dirs().meta(), BATCH_JOB_REPORTS_PREFIX), result_tx, WalkOptions::default()).await {
             ctx.cancel();
             return Err(err);
         }
 
-        while let Some(result) = resultCh.recv().await {
-            if let Some(err) = result.Err {
+        while let Some(result) = result_ch.recv().await {
+            if let Some(err) = result.err {
                 ctx.cancel();
                 return Err(err);
             }
-            let mut ri = batchJobInfo::default();
-            if let Err(err) = ri.loadByPath(&ctx, objectAPI, &result.Item.Name).await {
+            let mut ri = BatchJobInfo::default();
+            if let Err(err) = ri.load_by_path(&ctx, object_api, &result.item.name).await {
                 if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
-                    batchLogIf(&ctx, Some(&err), &[]);
+                    batch_log_if(&ctx, Some(&err), &[]);
                 }
                 continue;
             }
-            self.metrics.write().insert(ri.JobID.clone(), ri);
+            self.metrics.write().insert(ri.job_id.clone(), ri);
         }
         ctx.cancel();
         Ok(())
     }
 
-    pub fn delete(&self, jobID: &str) {
-        self.metrics.write().remove(jobID);
+    pub fn delete(&self, job_id: &str) {
+        self.metrics.write().remove(job_id);
     }
 
-    pub fn save(&self, jobID: &str, ri: &batchJobInfo) {
-        self.metrics.write().insert(jobID.to_string(), ri.clone());
+    pub fn save(&self, job_id: &str, ri: &BatchJobInfo) {
+        self.metrics.write().insert(job_id.to_string(), ri.clone());
     }
 
-    pub(crate) fn trace(&self, app: &'static AppState, d: batchJobMetric, job: &str, attempts: i64) -> Box<dyn Fn(&dyn objTraceInfoer, Option<&Error>) + Send + Sync> {
-        let startTime = std::time::SystemTime::now();
+    pub(crate) fn trace(&self, app: &'static AppState, d: BatchJobMetric, job: &str, attempts: i64) -> Box<dyn Fn(&dyn ObjTraceInfoer, Option<&Error>) + Send + Sync> {
+        let start_time = std::time::SystemTime::now();
         let job = job.to_string();
         let specific = match d {
-            d if d == batchJobMetricReplication => Some(admin_types::TraceBatchReplication),
-            d if d == batchJobMetricKeyRotation => Some(admin_types::TraceBatchKeyRotation),
-            d if d == batchJobMetricExpire => Some(admin_types::TraceBatchExpire),
+            d if d == BATCH_JOB_METRIC_REPLICATION => Some(admin_types::TRACE_BATCH_REPLICATION),
+            d if d == BATCH_JOB_METRIC_KEY_ROTATION => Some(admin_types::TRACE_BATCH_KEY_ROTATION),
+            d if d == BATCH_JOB_METRIC_EXPIRE => Some(admin_types::TRACE_BATCH_EXPIRE),
             _ => None,
         };
-        Box::new(move |info: &dyn objTraceInfoer, err: Option<&Error>| {
-            let duration = startTime.elapsed().unwrap_or_default();
+        Box::new(move |info: &dyn ObjTraceInfoer, err: Option<&Error>| {
+            let duration = start_time.elapsed().unwrap_or_default();
             let bus = &app.tele.trace;
-            if bus.NumSubscribers(admin_types::TraceBatch) > 0 || specific.is_some_and(|t| bus.NumSubscribers(t) > 0) {
-                let mut ti = batchJobTrace(d, &job, startTime, duration, info, attempts, err);
-                ti.NodeName = app.rt.local_node_name.read().to_string();
-                bus.Publish(ti);
+            if bus.num_subscribers(admin_types::TRACE_BATCH) > 0 || specific.is_some_and(|t| bus.num_subscribers(t) > 0) {
+                let mut ti = batch_job_trace(d, &job, start_time, duration, info, attempts, err);
+                ti.node_name = app.rt.local_node_name.read().to_string();
+                bus.publish(ti);
             }
         })
     }
 }
 
-pub trait objTraceInfoer {
-    fn TraceObjName(&self) -> String;
-    fn TraceVersionID(&self) -> String;
+pub trait ObjTraceInfoer {
+    fn trace_obj_name(&self) -> String;
+    fn trace_version_id(&self) -> String;
 }
 
 // TraceObjName returns name of object being traced
 // TraceVersionID returns version-id of object being traced
-impl objTraceInfoer for ObjectToDelete {
-    fn TraceObjName(&self) -> String {
-        self.ObjectName.clone()
+impl ObjTraceInfoer for ObjectToDelete {
+    fn trace_obj_name(&self) -> String {
+        self.object_name.clone()
     }
 
-    fn TraceVersionID(&self) -> String {
-        self.VersionID.clone()
+    fn trace_version_id(&self) -> String {
+        self.version_id.clone()
     }
 }
 
 // TraceObjName returns name of object being traced
 // TraceVersionID returns version-id of object being traced
-impl objTraceInfoer for ObjectInfo {
-    fn TraceObjName(&self) -> String {
-        self.Name.clone()
+impl ObjTraceInfoer for ObjectInfo {
+    fn trace_obj_name(&self) -> String {
+        self.name.clone()
     }
 
-    fn TraceVersionID(&self) -> String {
-        self.VersionID.clone()
+    fn trace_version_id(&self) -> String {
+        self.version_id.clone()
     }
 }
 
-pub(crate) fn lookupStyle(s: &str) -> s3c::BucketLookupType {
+pub(crate) fn lookup_style(s: &str) -> s3c::BucketLookupType {
     let lookup: s3c::BucketLookupType;
     match s {
         "on" => {
-            lookup = s3c::BucketLookupPath;
+            lookup = s3c::BUCKET_LOOKUP_PATH;
         }
         "off" => {
-            lookup = s3c::BucketLookupDNS;
+            lookup = s3c::BUCKET_LOOKUP_DNS;
         }
         _ => {
-            lookup = s3c::BucketLookupAuto;
+            lookup = s3c::BUCKET_LOOKUP_AUTO;
         }
     }
     lookup
@@ -246,7 +246,7 @@ pub(crate) struct BatchJobPrefix(pub Vec<String>);
 
 impl BatchJobPrefix {
     // F - return prefix(es) as slice
-    pub fn F(&self) -> Vec<String> {
+    pub fn f(&self) -> Vec<String> {
         self.0.clone()
     }
 }

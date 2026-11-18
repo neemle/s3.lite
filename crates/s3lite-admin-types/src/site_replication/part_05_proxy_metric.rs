@@ -6,85 +6,85 @@ use super::ReplProxyMetric;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProxyMetric {
     #[serde(rename = "putTaggingProxyTotal", alias = "ptc")]
-    pub PutTagTotal: u64,
+    pub put_tag_total: u64,
     #[serde(rename = "getTaggingProxyTotal", alias = "gtc")]
-    pub GetTagTotal: u64,
+    pub get_tag_total: u64,
     #[serde(rename = "removeTaggingProxyTotal", alias = "rtc")]
-    pub RmvTagTotal: u64,
+    pub rmv_tag_total: u64,
     #[serde(rename = "getProxyTotal", alias = "gc")]
-    pub GetTotal: u64,
+    pub get_total: u64,
     #[serde(rename = "headProxyTotal", alias = "hc")]
-    pub HeadTotal: u64,
+    pub head_total: u64,
     #[serde(rename = "putTaggingProxyFailed", alias = "ptf")]
-    pub PutTagFailedTotal: u64,
+    pub put_tag_failed_total: u64,
     #[serde(rename = "getTaggingProxyFailed", alias = "gtf")]
-    pub GetTagFailedTotal: u64,
+    pub get_tag_failed_total: u64,
     #[serde(rename = "removeTaggingProxyFailed", alias = "rtf")]
-    pub RmvTagFailedTotal: u64,
+    pub rmv_tag_failed_total: u64,
     #[serde(rename = "getProxyFailed", alias = "gf")]
-    pub GetFailedTotal: u64,
+    pub get_failed_total: u64,
     #[serde(rename = "headProxyFailed", alias = "hf")]
-    pub HeadFailedTotal: u64,
+    pub head_failed_total: u64,
 }
 
 impl ProxyMetric {
     pub fn add(&mut self, p2: ProxyMetric) {
         let p = self;
-        p.GetTotal += p2.GetTotal;
-        p.HeadTotal += p2.HeadTotal;
-        p.GetTagTotal += p2.GetTagTotal;
-        p.PutTagTotal += p2.PutTagTotal;
-        p.RmvTagTotal += p2.RmvTagTotal;
-        p.GetFailedTotal += p2.GetFailedTotal;
-        p.HeadFailedTotal += p2.HeadFailedTotal;
-        p.GetTagFailedTotal += p2.GetTagFailedTotal;
-        p.PutTagFailedTotal += p2.PutTagFailedTotal;
-        p.RmvTagFailedTotal += p2.RmvTagFailedTotal;
+        p.get_total += p2.get_total;
+        p.head_total += p2.head_total;
+        p.get_tag_total += p2.get_tag_total;
+        p.put_tag_total += p2.put_tag_total;
+        p.rmv_tag_total += p2.rmv_tag_total;
+        p.get_failed_total += p2.get_failed_total;
+        p.head_failed_total += p2.head_failed_total;
+        p.get_tag_failed_total += p2.get_tag_failed_total;
+        p.put_tag_failed_total += p2.put_tag_failed_total;
+        p.rmv_tag_failed_total += p2.rmv_tag_failed_total;
     }
 
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 10);
-        o = msgp::AppendString(o, "ptc");
-        o = msgp::AppendUint64(o, (*(&z.PutTagTotal)) as u64);
-        o = msgp::AppendString(o, "gtc");
-        o = msgp::AppendUint64(o, (*(&z.GetTagTotal)) as u64);
-        o = msgp::AppendString(o, "rtc");
-        o = msgp::AppendUint64(o, (*(&z.RmvTagTotal)) as u64);
-        o = msgp::AppendString(o, "gc");
-        o = msgp::AppendUint64(o, (*(&z.GetTotal)) as u64);
-        o = msgp::AppendString(o, "hc");
-        o = msgp::AppendUint64(o, (*(&z.HeadTotal)) as u64);
-        o = msgp::AppendString(o, "ptf");
-        o = msgp::AppendUint64(o, (*(&z.PutTagFailedTotal)) as u64);
-        o = msgp::AppendString(o, "gtf");
-        o = msgp::AppendUint64(o, (*(&z.GetTagFailedTotal)) as u64);
-        o = msgp::AppendString(o, "rtf");
-        o = msgp::AppendUint64(o, (*(&z.RmvTagFailedTotal)) as u64);
-        o = msgp::AppendString(o, "gf");
-        o = msgp::AppendUint64(o, (*(&z.GetFailedTotal)) as u64);
-        o = msgp::AppendString(o, "hf");
-        o = msgp::AppendUint64(o, (*(&z.HeadFailedTotal)) as u64);
+        o = msgp::append_map_header(o, 10);
+        o = msgp::append_string(o, "ptc");
+        o = msgp::append_uint64(o, (*(&z.put_tag_total)) as u64);
+        o = msgp::append_string(o, "gtc");
+        o = msgp::append_uint64(o, (*(&z.get_tag_total)) as u64);
+        o = msgp::append_string(o, "rtc");
+        o = msgp::append_uint64(o, (*(&z.rmv_tag_total)) as u64);
+        o = msgp::append_string(o, "gc");
+        o = msgp::append_uint64(o, (*(&z.get_total)) as u64);
+        o = msgp::append_string(o, "hc");
+        o = msgp::append_uint64(o, (*(&z.head_total)) as u64);
+        o = msgp::append_string(o, "ptf");
+        o = msgp::append_uint64(o, (*(&z.put_tag_failed_total)) as u64);
+        o = msgp::append_string(o, "gtf");
+        o = msgp::append_uint64(o, (*(&z.get_tag_failed_total)) as u64);
+        o = msgp::append_string(o, "rtf");
+        o = msgp::append_uint64(o, (*(&z.rmv_tag_failed_total)) as u64);
+        o = msgp::append_string(o, "gf");
+        o = msgp::append_uint64(o, (*(&z.get_failed_total)) as u64);
+        o = msgp::append_string(o, "hf");
+        o = msgp::append_uint64(o, (*(&z.head_failed_total)) as u64);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            bts = match z.counter(msgp::UnsafeString(field)) {
+            bts = match z.counter(msgp::unsafe_string(field)) {
                 Some((slot, name)) => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &[name])?;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &[name])?;
                     *slot = v as _;
                     r
                 }
-                None => msgp::Wrap(msgp::Skip(bts), &[])?,
+                None => msgp::wrap(msgp::skip(bts), &[])?,
             };
         }
         Ok(bts)
@@ -93,16 +93,16 @@ impl ProxyMetric {
     // counter is the field of a msgp key, with the name it is reported under in decoding errors.
     fn counter(&mut self, key: &str) -> Option<(&mut u64, &'static str)> {
         Some(match key {
-            "ptc" => (&mut self.PutTagTotal, "PutTagTotal"),
-            "gtc" => (&mut self.GetTagTotal, "GetTagTotal"),
-            "rtc" => (&mut self.RmvTagTotal, "RmvTagTotal"),
-            "gc" => (&mut self.GetTotal, "GetTotal"),
-            "hc" => (&mut self.HeadTotal, "HeadTotal"),
-            "ptf" => (&mut self.PutTagFailedTotal, "PutTagFailedTotal"),
-            "gtf" => (&mut self.GetTagFailedTotal, "GetTagFailedTotal"),
-            "rtf" => (&mut self.RmvTagFailedTotal, "RmvTagFailedTotal"),
-            "gf" => (&mut self.GetFailedTotal, "GetFailedTotal"),
-            "hf" => (&mut self.HeadFailedTotal, "HeadFailedTotal"),
+            "ptc" => (&mut self.put_tag_total, "PutTagTotal"),
+            "gtc" => (&mut self.get_tag_total, "GetTagTotal"),
+            "rtc" => (&mut self.rmv_tag_total, "RmvTagTotal"),
+            "gc" => (&mut self.get_total, "GetTotal"),
+            "hc" => (&mut self.head_total, "HeadTotal"),
+            "ptf" => (&mut self.put_tag_failed_total, "PutTagFailedTotal"),
+            "gtf" => (&mut self.get_tag_failed_total, "GetTagFailedTotal"),
+            "rtf" => (&mut self.rmv_tag_failed_total, "RmvTagFailedTotal"),
+            "gf" => (&mut self.get_failed_total, "GetFailedTotal"),
+            "hf" => (&mut self.head_failed_total, "HeadFailedTotal"),
             _ => return None,
         })
     }
@@ -112,16 +112,16 @@ impl ProxyMetric {
 impl From<ProxyMetric> for ReplProxyMetric {
     fn from(p: ProxyMetric) -> Self {
         ReplProxyMetric {
-            PutTagTotal: p.PutTagTotal,
-            GetTagTotal: p.GetTagTotal,
-            RmvTagTotal: p.RmvTagTotal,
-            GetTotal: p.GetTotal,
-            HeadTotal: p.HeadTotal,
-            PutTagFailedTotal: p.PutTagFailedTotal,
-            GetTagFailedTotal: p.GetTagFailedTotal,
-            RmvTagFailedTotal: p.RmvTagFailedTotal,
-            GetFailedTotal: p.GetFailedTotal,
-            HeadFailedTotal: p.HeadFailedTotal,
+            put_tag_total: p.put_tag_total,
+            get_tag_total: p.get_tag_total,
+            rmv_tag_total: p.rmv_tag_total,
+            get_total: p.get_total,
+            head_total: p.head_total,
+            put_tag_failed_total: p.put_tag_failed_total,
+            get_tag_failed_total: p.get_tag_failed_total,
+            rmv_tag_failed_total: p.rmv_tag_failed_total,
+            get_failed_total: p.get_failed_total,
+            head_failed_total: p.head_failed_total,
         }
     }
 }

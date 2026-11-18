@@ -8,169 +8,169 @@ use crate::pkg::net as xnet;
 use super::*;
 
 // GetNotifyKafka - returns a map of registered notification 'kafka' targets
-pub(crate) fn GetNotifyKafka(kafkaKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::KafkaArgs>> {
-    collectTargets(kafkaKVS, target::EnvKafkaEnable, &DefaultKafkaKVS, kafkaArgsFrom)
+pub(crate) fn get_notify_kafka(kafka_kvs: &HashMap<String, KVS>) -> Result<HashMap<String, target::KafkaArgs>> {
+    collect_targets(kafka_kvs, target::ENV_KAFKA_ENABLE, &DEFAULT_KAFKA_KVS, kafka_args_from)
 }
 
-fn kafkaArgsFrom(e: &TargetEnv) -> Result<target::KafkaArgs> {
-    let brokers = kafkaBrokers(e)?;
-    let queueLimit: u64 = e.parse(target::EnvKafkaQueueLimit, target::KafkaQueueLimit)?;
-    let clientAuth: i64 = e.parse(target::EnvKafkaTLSClientAuth, target::KafkaTLSClientAuth)?;
-    let batchSize: u32 = e.parse(target::EnvKafkaBatchSize, target::KafkaBatchSize)?;
-    let batchCommitTimeout = s3lite_time::parse_signed_duration(&e.get(target::EnvKafkaBatchCommitTimeout, target::KafkaBatchCommitTimeout))?;
-    let mut kafkaArgs = target::KafkaArgs {
-        Enable: true,
-        Brokers: brokers,
-        Topic: e.get(target::EnvKafkaTopic, target::KafkaTopic),
-        QueueDir: e.get(target::EnvKafkaQueueDir, target::KafkaQueueDir),
-        QueueLimit: queueLimit,
-        Version: e.get(target::EnvKafkaVersion, target::KafkaVersion),
-        BatchSize: batchSize,
-        BatchCommitTimeout: batchCommitTimeout.to_std(),
+fn kafka_args_from(e: &TargetEnv) -> Result<target::KafkaArgs> {
+    let brokers = kafka_brokers(e)?;
+    let queue_limit: u64 = e.parse(target::ENV_KAFKA_QUEUE_LIMIT, target::KAFKA_QUEUE_LIMIT)?;
+    let client_auth: i64 = e.parse(target::ENV_KAFKA_TLS_CLIENT_AUTH, target::KAFKA_TLS_CLIENT_AUTH)?;
+    let batch_size: u32 = e.parse(target::ENV_KAFKA_BATCH_SIZE, target::KAFKA_BATCH_SIZE)?;
+    let batch_commit_timeout = s3lite_time::parse_signed_duration(&e.get(target::ENV_KAFKA_BATCH_COMMIT_TIMEOUT, target::KAFKA_BATCH_COMMIT_TIMEOUT))?;
+    let mut kafka_args = target::KafkaArgs {
+        enable: true,
+        brokers: brokers,
+        topic: e.get(target::ENV_KAFKA_TOPIC, target::KAFKA_TOPIC),
+        queue_dir: e.get(target::ENV_KAFKA_QUEUE_DIR, target::KAFKA_QUEUE_DIR),
+        queue_limit: queue_limit,
+        version: e.get(target::ENV_KAFKA_VERSION, target::KAFKA_VERSION),
+        batch_size: batch_size,
+        batch_commit_timeout: batch_commit_timeout.to_std(),
         ..Default::default()
     };
-    applyKafkaTLS(e, &mut kafkaArgs, clientAuth);
-    applyKafkaProducer(e, &mut kafkaArgs);
-    applyKafkaSASL(e, &mut kafkaArgs);
-    kafkaArgs.Validate()?;
-    Ok(kafkaArgs)
+    apply_kafka_tls(e, &mut kafka_args, client_auth);
+    apply_kafka_producer(e, &mut kafka_args);
+    apply_kafka_sasl(e, &mut kafka_args);
+    kafka_args.ensure_valid()?;
+    Ok(kafka_args)
 }
 
-fn kafkaBrokers(e: &TargetEnv) -> Result<Vec<xnet::Host>> {
-    let kafkaBrokers = e.get(target::EnvKafkaBrokers, target::KafkaBrokers);
-    if kafkaBrokers.is_empty() {
-        return Err(config::Errorf("kafka 'brokers' cannot be empty"));
+fn kafka_brokers(e: &TargetEnv) -> Result<Vec<xnet::Host>> {
+    let kafka_brokers = e.get(target::ENV_KAFKA_BROKERS, target::KAFKA_BROKERS);
+    if kafka_brokers.is_empty() {
+        return Err(config::errorf("kafka 'brokers' cannot be empty"));
     }
-    kafkaBrokers.split(config::ValueSeparator).map(|s| Ok(xnet::ParseHost(s)?)).collect()
+    kafka_brokers.split(config::VALUE_SEPARATOR).map(|s| Ok(xnet::parse_host(s)?)).collect()
 }
 
-fn applyKafkaTLS(e: &TargetEnv, kafkaArgs: &mut target::KafkaArgs, clientAuth: i64) {
-    kafkaArgs.TLS.Enable = e.isOn(target::EnvKafkaTLS, target::KafkaTLS);
-    kafkaArgs.TLS.SkipVerify = e.isOn(target::EnvKafkaTLSSkipVerify, target::KafkaTLSSkipVerify);
-    kafkaArgs.TLS.ClientAuth = clientAuth as _; // tls.ClientAuthType(clientAuth)
-    kafkaArgs.TLS.ClientTLSCert = e.get(target::EnvKafkaClientTLSCert, target::KafkaClientTLSCert);
-    kafkaArgs.TLS.ClientTLSKey = e.get(target::EnvKafkaClientTLSKey, target::KafkaClientTLSKey);
+fn apply_kafka_tls(e: &TargetEnv, kafka_args: &mut target::KafkaArgs, client_auth: i64) {
+    kafka_args.tls.enable = e.is_on(target::ENV_KAFKA_TLS, target::KAFKA_TLS);
+    kafka_args.tls.skip_verify = e.is_on(target::ENV_KAFKA_TLS_SKIP_VERIFY, target::KAFKA_TLS_SKIP_VERIFY);
+    kafka_args.tls.client_auth = client_auth as _; // tls.ClientAuthType(clientAuth)
+    kafka_args.tls.client_tls_cert = e.get(target::ENV_KAFKA_CLIENT_TLS_CERT, target::KAFKA_CLIENT_TLS_CERT);
+    kafka_args.tls.client_tls_key = e.get(target::ENV_KAFKA_CLIENT_TLS_KEY, target::KAFKA_CLIENT_TLS_KEY);
 }
 
-fn applyKafkaProducer(e: &TargetEnv, kafkaArgs: &mut target::KafkaArgs) {
-    kafkaArgs.Producer.Compression = e.get(target::EnvKafkaProducerCompressionCodec, target::KafkaCompressionCodec);
-    let compressionLevel: i64 = e.get(target::EnvKafkaProducerCompressionLevel, target::KafkaCompressionLevel).parse().unwrap_or(0);
-    kafkaArgs.Producer.CompressionLevel = compressionLevel as _;
+fn apply_kafka_producer(e: &TargetEnv, kafka_args: &mut target::KafkaArgs) {
+    kafka_args.producer.compression = e.get(target::ENV_KAFKA_PRODUCER_COMPRESSION_CODEC, target::KAFKA_COMPRESSION_CODEC);
+    let compression_level: i64 = e.get(target::ENV_KAFKA_PRODUCER_COMPRESSION_LEVEL, target::KAFKA_COMPRESSION_LEVEL).parse().unwrap_or(0);
+    kafka_args.producer.compression_level = compression_level as _;
 }
 
-fn applyKafkaSASL(e: &TargetEnv, kafkaArgs: &mut target::KafkaArgs) {
-    kafkaArgs.SASL.Enable = e.isOn(target::EnvKafkaSASLEnable, target::KafkaSASL);
-    kafkaArgs.SASL.User = e.get(target::EnvKafkaSASLUsername, target::KafkaSASLUsername);
-    kafkaArgs.SASL.Password = e.get(target::EnvKafkaSASLPassword, target::KafkaSASLPassword);
-    kafkaArgs.SASL.Mechanism = e.get(target::EnvKafkaSASLMechanism, target::KafkaSASLMechanism);
+fn apply_kafka_sasl(e: &TargetEnv, kafka_args: &mut target::KafkaArgs) {
+    kafka_args.sasl.enable = e.is_on(target::ENV_KAFKA_SASL_ENABLE, target::KAFKA_SASL);
+    kafka_args.sasl.user = e.get(target::ENV_KAFKA_SASL_USERNAME, target::KAFKA_SASL_USERNAME);
+    kafka_args.sasl.password = e.get(target::ENV_KAFKA_SASL_PASSWORD, target::KAFKA_SASL_PASSWORD);
+    kafka_args.sasl.mechanism = e.get(target::ENV_KAFKA_SASL_MECHANISM, target::KAFKA_SASL_MECHANISM);
 }
 
 // DefaultMQTTKVS - default MQTT config
-pub(crate) static DefaultMQTTKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DEFAULT_MQTTKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::MqttBroker, ""),
-        KVp(target::MqttTopic, ""),
-        KVp(target::MqttPassword, ""),
-        KVp(target::MqttUsername, ""),
-        KVp(target::MqttQoS, "0"),
-        KVp(target::MqttKeepAliveInterval, "0s"),
-        KVp(target::MqttReconnectInterval, "0s"),
-        KVp(target::MqttQueueDir, ""),
-        KVp(target::MqttQueueLimit, "0"),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::MQTT_BROKER, ""),
+        k_vp(target::MQTT_TOPIC, ""),
+        k_vp(target::MQTT_PASSWORD, ""),
+        k_vp(target::MQTT_USERNAME, ""),
+        k_vp(target::MQTT_QO_S, "0"),
+        k_vp(target::MQTT_KEEP_ALIVE_INTERVAL, "0s"),
+        k_vp(target::MQTT_RECONNECT_INTERVAL, "0s"),
+        k_vp(target::MQTT_QUEUE_DIR, ""),
+        k_vp(target::MQTT_QUEUE_LIMIT, "0"),
     ])
 });
 
 // GetNotifyMQTT - returns a map of registered notification 'mqtt' targets
-pub(crate) fn GetNotifyMQTT(mqttKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -> Result<HashMap<String, target::MQTTArgs>> {
-    collectTargets(mqttKVS, target::EnvMQTTEnable, &DefaultMQTTKVS, |e| mqttArgsFrom(e, rootCAs.clone()))
+pub(crate) fn get_notify_mqtt(mqtt_kvs: &HashMap<String, KVS>, root_c_as: Option<Vec<u8>>) -> Result<HashMap<String, target::MQTTArgs>> {
+    collect_targets(mqtt_kvs, target::ENV_MQTT_ENABLE, &DEFAULT_MQTTKVS, |e| mqtt_args_from(e, root_c_as.clone()))
 }
 
-fn mqttArgsFrom(e: &TargetEnv, rootCAs: Option<Vec<u8>>) -> Result<target::MQTTArgs> {
-    let brokerURL = xnet::ParseURL(&e.get(target::EnvMQTTBroker, target::MqttBroker))?;
-    let reconnectInterval = s3lite_time::parse_signed_duration(&e.get(target::EnvMQTTReconnectInterval, target::MqttReconnectInterval))?;
-    let keepAliveInterval = s3lite_time::parse_signed_duration(&e.get(target::EnvMQTTKeepAliveInterval, target::MqttKeepAliveInterval))?;
-    let queueLimit: u64 = e.parse(target::EnvMQTTQueueLimit, target::MqttQueueLimit)?;
+fn mqtt_args_from(e: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::MQTTArgs> {
+    let broker_url = xnet::parse_url(&e.get(target::ENV_MQTT_BROKER, target::MQTT_BROKER))?;
+    let reconnect_interval = s3lite_time::parse_signed_duration(&e.get(target::ENV_MQTT_RECONNECT_INTERVAL, target::MQTT_RECONNECT_INTERVAL))?;
+    let keep_alive_interval = s3lite_time::parse_signed_duration(&e.get(target::ENV_MQTT_KEEP_ALIVE_INTERVAL, target::MQTT_KEEP_ALIVE_INTERVAL))?;
+    let queue_limit: u64 = e.parse(target::ENV_MQTT_QUEUE_LIMIT, target::MQTT_QUEUE_LIMIT)?;
     // Parse uint8 value
-    let qos: u8 = e.parse(target::EnvMQTTQoS, target::MqttQoS)?;
+    let qos: u8 = e.parse(target::ENV_MQTT_QO_S, target::MQTT_QO_S)?;
 
-    let mqttArgs = target::MQTTArgs {
-        Enable: true,
-        Broker: brokerURL,
-        Topic: e.get(target::EnvMQTTTopic, target::MqttTopic),
-        QoS: qos,
-        User: e.get(target::EnvMQTTUsername, target::MqttUsername),
-        Password: e.get(target::EnvMQTTPassword, target::MqttPassword),
-        MaxReconnectInterval: reconnectInterval.to_std(),
-        KeepAlive: keepAliveInterval.to_std(),
-        RootCAs: rootCAs,
-        QueueDir: e.get(target::EnvMQTTQueueDir, target::MqttQueueDir),
-        QueueLimit: queueLimit,
+    let mqtt_args = target::MQTTArgs {
+        enable: true,
+        broker: broker_url,
+        topic: e.get(target::ENV_MQTT_TOPIC, target::MQTT_TOPIC),
+        qo_s: qos,
+        user: e.get(target::ENV_MQTT_USERNAME, target::MQTT_USERNAME),
+        password: e.get(target::ENV_MQTT_PASSWORD, target::MQTT_PASSWORD),
+        max_reconnect_interval: reconnect_interval.to_std(),
+        keep_alive: keep_alive_interval.to_std(),
+        root_c_as: root_c_as,
+        queue_dir: e.get(target::ENV_MQTT_QUEUE_DIR, target::MQTT_QUEUE_DIR),
+        queue_limit: queue_limit,
         ..Default::default()
     };
-    mqttArgs.Validate()?;
-    Ok(mqttArgs)
+    mqtt_args.ensure_valid()?;
+    Ok(mqtt_args)
 }
 
 // DefaultMySQLKVS - default KV for MySQL
-pub(crate) static DefaultMySQLKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DEFAULT_MY_SQLKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::MySQLFormat, formatNamespace),
-        KVp(target::MySQLDSNString, ""),
-        KVp(target::MySQLTable, ""),
-        KVp(target::MySQLQueueDir, ""),
-        KVp(target::MySQLQueueLimit, "0"),
-        KVp(target::MySQLMaxOpenConnections, "2"),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::MY_SQL_FORMAT, FORMAT_NAMESPACE),
+        k_vp(target::MY_SQLDSN_STRING, ""),
+        k_vp(target::MY_SQL_TABLE, ""),
+        k_vp(target::MY_SQL_QUEUE_DIR, ""),
+        k_vp(target::MY_SQL_QUEUE_LIMIT, "0"),
+        k_vp(target::MY_SQL_MAX_OPEN_CONNECTIONS, "2"),
     ])
 });
 
 // GetNotifyMySQL - returns a map of registered notification 'mysql' targets
-pub(crate) fn GetNotifyMySQL(mysqlKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::MySQLArgs>> {
-    collectTargets(mysqlKVS, target::EnvMySQLEnable, &DefaultMySQLKVS, mysqlArgsFrom)
+pub(crate) fn get_notify_my_sql(mysql_kvs: &HashMap<String, KVS>) -> Result<HashMap<String, target::MySQLArgs>> {
+    collect_targets(mysql_kvs, target::ENV_MY_SQL_ENABLE, &DEFAULT_MY_SQLKVS, mysql_args_from)
 }
 
-fn mysqlArgsFrom(e: &TargetEnv) -> Result<target::MySQLArgs> {
-    let queueLimit: u64 = e.parse(target::EnvMySQLQueueLimit, target::MySQLQueueLimit)?;
-    let maxOpenConnections: i64 = e.parse(target::EnvMySQLMaxOpenConnections, target::MySQLMaxOpenConnections)?;
-    let mysqlArgs = target::MySQLArgs {
-        Enable: true,
-        Format: e.get(target::EnvMySQLFormat, target::MySQLFormat),
-        DSN: e.get(target::EnvMySQLDSNString, target::MySQLDSNString),
-        Table: e.get(target::EnvMySQLTable, target::MySQLTable),
-        QueueDir: e.get(target::EnvMySQLQueueDir, target::MySQLQueueDir),
-        QueueLimit: queueLimit,
-        MaxOpenConnections: maxOpenConnections as _,
+fn mysql_args_from(e: &TargetEnv) -> Result<target::MySQLArgs> {
+    let queue_limit: u64 = e.parse(target::ENV_MY_SQL_QUEUE_LIMIT, target::MY_SQL_QUEUE_LIMIT)?;
+    let max_open_connections: i64 = e.parse(target::ENV_MY_SQL_MAX_OPEN_CONNECTIONS, target::MY_SQL_MAX_OPEN_CONNECTIONS)?;
+    let mysql_args = target::MySQLArgs {
+        enable: true,
+        format: e.get(target::ENV_MY_SQL_FORMAT, target::MY_SQL_FORMAT),
+        dsn: e.get(target::ENV_MY_SQLDSN_STRING, target::MY_SQLDSN_STRING),
+        table: e.get(target::ENV_MY_SQL_TABLE, target::MY_SQL_TABLE),
+        queue_dir: e.get(target::ENV_MY_SQL_QUEUE_DIR, target::MY_SQL_QUEUE_DIR),
+        queue_limit: queue_limit,
+        max_open_connections: max_open_connections as _,
         ..Default::default()
     };
-    mysqlArgs.Validate()?;
-    Ok(mysqlArgs)
+    mysql_args.ensure_valid()?;
+    Ok(mysql_args)
 }
 
 // DefaultNATSKVS - NATS KV for nats config.
-pub(crate) static DefaultNATSKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DEFAULT_NATSKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::NATSAddress, ""),
-        KVp(target::NATSSubject, ""),
-        KVp(target::NATSUsername, ""),
-        KVp(target::NATSUserCredentials, ""),
-        KVp(target::NATSPassword, ""),
-        KVp(target::NATSToken, ""),
-        KVp(target::NATSNKeySeed, ""),
-        KVp(target::NATSTLS, config::EnableOff),
-        KVp(target::NATSTLSSkipVerify, config::EnableOff),
-        KVp(target::NATSTLSHandshakeFirst, config::EnableOff),
-        KVp(target::NATSCertAuthority, ""),
-        KVp(target::NATSClientCert, ""),
-        KVp(target::NATSClientKey, ""),
-        KVp(target::NATSPingInterval, "0"),
-        KVp(target::NATSJetStream, config::EnableOff),
-        KVh(target::NATSStreaming, config::EnableOff),
-        KVh(target::NATSStreamingAsync, config::EnableOff),
-        KVh(target::NATSStreamingMaxPubAcksInFlight, "0"),
-        KVh(target::NATSStreamingClusterID, ""),
-        KVp(target::NATSQueueDir, ""),
-        KVp(target::NATSQueueLimit, "0"),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::NATS_ADDRESS, ""),
+        k_vp(target::NATS_SUBJECT, ""),
+        k_vp(target::NATS_USERNAME, ""),
+        k_vp(target::NATS_USER_CREDENTIALS, ""),
+        k_vp(target::NATS_PASSWORD, ""),
+        k_vp(target::NATS_TOKEN, ""),
+        k_vp(target::NATSN_KEY_SEED, ""),
+        k_vp(target::NATSTLS, config::ENABLE_OFF),
+        k_vp(target::NATSTLS_SKIP_VERIFY, config::ENABLE_OFF),
+        k_vp(target::NATSTLS_HANDSHAKE_FIRST, config::ENABLE_OFF),
+        k_vp(target::NATS_CERT_AUTHORITY, ""),
+        k_vp(target::NATS_CLIENT_CERT, ""),
+        k_vp(target::NATS_CLIENT_KEY, ""),
+        k_vp(target::NATS_PING_INTERVAL, "0"),
+        k_vp(target::NATS_JET_STREAM, config::ENABLE_OFF),
+        k_vh(target::NATS_STREAMING, config::ENABLE_OFF),
+        k_vh(target::NATS_STREAMING_ASYNC, config::ENABLE_OFF),
+        k_vh(target::NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT, "0"),
+        k_vh(target::NATS_STREAMING_CLUSTER_ID, ""),
+        k_vp(target::NATS_QUEUE_DIR, ""),
+        k_vp(target::NATS_QUEUE_LIMIT, "0"),
     ])
 });

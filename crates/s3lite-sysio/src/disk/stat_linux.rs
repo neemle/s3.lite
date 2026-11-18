@@ -14,54 +14,54 @@ const SYS_ROOT: &str = "/sys";
 
 // GetInfo returns total and free bytes available in a directory, e.g. `/`.
 #[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
-pub fn GetInfo(path: &str, firstTime: bool) -> Result<Info> {
-    getInfoFrom(path, firstTime, Path::new(PROC_DISKSTATS), Path::new(SYS_ROOT))
+pub fn get_info(path: &str, first_time: bool) -> Result<Info> {
+    get_info_from(path, first_time, Path::new(PROC_DISKSTATS), Path::new(SYS_ROOT))
 }
 
 // getInfoFrom - GetInfo with the location of the kernel tables injected.
-pub(super) fn getInfoFrom(path: &str, firstTime: bool, diskstatsPath: &Path, sysRoot: &Path) -> Result<Info> {
-    let mut info = statfsInfo(path)?;
-    if firstTime {
+pub(super) fn get_info_from(path: &str, first_time: bool, diskstats_path: &Path, sys_root: &Path) -> Result<Info> {
+    let mut info = statfs_info(path)?;
+    if first_time {
         // TODO(port): github.com/prometheus/procfs/blockdevice (NewDefaultFS / ProcDiskstats / SysBlockDeviceQueueStats) hand-rolled below
-        if let Ok(diskstats) = procDiskstats(diskstatsPath) {
-            fillDeviceInfo(&mut info, &diskstats, sysRoot);
+        if let Ok(diskstats) = proc_diskstats(diskstats_path) {
+            fill_device_info(&mut info, &diskstats, sys_root);
         }
     }
     Ok(info)
 }
 
 // statfsInfo - capacity, inodes, fs type and device numbers of the filesystem holding `path`.
-pub(super) fn statfsInfo(path: &str) -> Result<Info> {
+pub(super) fn statfs_info(path: &str) -> Result<Info> {
     let mut s: libc::statfs = unsafe { std::mem::zeroed() };
     let cpath = std::ffi::CString::new(path)?;
     let r = unsafe { libc::statfs(cpath.as_ptr(), &mut s) };
     if r != 0 {
         return Err(std::io::Error::last_os_error().into());
     }
-    let mut info = infoFromStatfs(&s);
+    let mut info = info_from_statfs(&s);
 
     use std::os::unix::fs::MetadataExt;
     let st = std::fs::metadata(path)?;
-    let devID = st.dev(); // Needed to support multiple GOARCHs
-    info.Major = libc::major(devID);
-    info.Minor = libc::minor(devID);
+    let dev_id = st.dev(); // Needed to support multiple GOARCHs
+    info.major = libc::major(dev_id);
+    info.minor = libc::minor(dev_id);
 
-    checkFreeSpace(&info, path)?;
-    info.Used = info.Total - info.Free;
+    check_free_space(&info, path)?;
+    info.used = info.total - info.free;
     Ok(info)
 }
 
 // infoFromStatfs - the Go arithmetic on unsigned 64 bit values: it wraps instead of trapping, and
 // checkFreeSpace rejects the nonsense that a corrupted filesystem can produce.
 #[expect(clippy::unnecessary_cast, reason = "the statfs field types differ per target")]
-pub(super) fn infoFromStatfs(s: &libc::statfs) -> Info {
-    let reservedBlocks = (s.f_bfree as u64).wrapping_sub(s.f_bavail as u64);
+pub(super) fn info_from_statfs(s: &libc::statfs) -> Info {
+    let reserved_blocks = (s.f_bfree as u64).wrapping_sub(s.f_bavail as u64);
     Info {
-        Total: (s.f_frsize as u64).wrapping_mul((s.f_blocks as u64).wrapping_sub(reservedBlocks)),
-        Free: (s.f_frsize as u64).wrapping_mul(s.f_bavail as u64),
-        Files: s.f_files as u64,
-        Ffree: s.f_ffree as u64,
-        FSType: getFSType(s.f_type as i64),
+        total: (s.f_frsize as u64).wrapping_mul((s.f_blocks as u64).wrapping_sub(reserved_blocks)),
+        free: (s.f_frsize as u64).wrapping_mul(s.f_bavail as u64),
+        files: s.f_files as u64,
+        ffree: s.f_ffree as u64,
+        fs_type: get_fs_type(s.f_type as i64),
         ..Default::default()
     }
 }
@@ -70,28 +70,28 @@ pub(super) fn infoFromStatfs(s: &libc::statfs) -> Info {
 // upstream issue 8035
 // XFS can show wrong values at times error out
 // in such scenarios.
-pub(super) fn checkFreeSpace(info: &Info, path: &str) -> Result<()> {
-    if info.Free > info.Total {
-        bail!("detected free space ({}) > total drive space ({}), fs corruption at ({}). please run 'fsck'", info.Free, info.Total, path);
+pub(super) fn check_free_space(info: &Info, path: &str) -> Result<()> {
+    if info.free > info.total {
+        bail!("detected free space ({}) > total drive space ({}), fs corruption at ({}). please run 'fsck'", info.free, info.total, path);
     }
     Ok(())
 }
 
 // fillDeviceInfo - device name, request queue depth and rotational flag from /proc/diskstats and sysfs.
-pub(super) fn fillDeviceInfo(info: &mut Info, diskstats: &[(String, u32, u32)], sysRoot: &Path) {
-    let Some(devName) = findDevice(diskstats, info.Major, info.Minor) else {
+pub(super) fn fill_device_info(info: &mut Info, diskstats: &[(String, u32, u32)], sys_root: &Path) {
+    let Some(dev_name) = find_device(diskstats, info.major, info.minor) else {
         return;
     };
-    info.Name = devName.clone();
-    if let Ok((nrRequests, rotational)) = queueStatsWithParentFallback(sysRoot, &devName) {
-        info.NRRequests = nrRequests;
+    info.name = dev_name.clone();
+    if let Ok((nr_requests, rotational)) = queue_stats_with_parent_fallback(sys_root, &dev_name) {
+        info.nr_requests = nr_requests;
         let rot = rotational == 1; // Rotational is '1' if the device is HDD
-        info.Rotational = Some(rot);
+        info.rotational = Some(rot);
     }
 }
 
 // findDevice - name of the device with the given numbers, ignoring all loop devices.
-pub(super) fn findDevice(diskstats: &[(String, u32, u32)], major: u32, minor: u32) -> Option<String> {
+pub(super) fn find_device(diskstats: &[(String, u32, u32)], major: u32, minor: u32) -> Option<String> {
     diskstats
         .iter()
         .find(|(name, ma, mi)| !name.starts_with("loop") && *ma == major && *mi == minor)
@@ -102,27 +102,27 @@ pub(super) fn findDevice(diskstats: &[(String, u32, u32)], major: u32, minor: u3
 // Check if there is a parent device:
 //   e.g. if the mount is based on /dev/nvme0n1p1, let's calculate the
 //        real device name (nvme0n1) to get its sysfs information
-pub(super) fn queueStatsWithParentFallback(sysRoot: &Path, devName: &str) -> Result<(u64, u64)> {
-    let first = sysBlockDeviceQueueStats(sysRoot, devName);
+pub(super) fn queue_stats_with_parent_fallback(sys_root: &Path, dev_name: &str) -> Result<(u64, u64)> {
+    let first = sys_block_device_queue_stats(sys_root, dev_name);
     if first.is_ok() {
         return first;
     }
-    match std::fs::read_link(sysRoot.join("class/block").join(devName)) {
-        Ok(parentDevPath) => {
-            let parentDev = parentDevPath
+    match std::fs::read_link(sys_root.join("class/block").join(dev_name)) {
+        Ok(parent_dev_path) => {
+            let parent_dev = parent_dev_path
                 .parent()
                 .and_then(|p| p.file_name())
                 .map(|p| p.to_string_lossy().to_string())
                 .unwrap_or_default();
-            sysBlockDeviceQueueStats(sysRoot, &parentDev)
+            sys_block_device_queue_stats(sys_root, &parent_dev)
         }
         Err(_) => first,
     }
 }
 
 // helper for blockdevice.ProcDiskstats: returns (DeviceName, MajorNumber, MinorNumber)
-pub(super) fn procDiskstats(diskstatsPath: &Path) -> Result<Vec<(String, u32, u32)>> {
-    let f = std::fs::File::open(diskstatsPath)?;
+pub(super) fn proc_diskstats(diskstats_path: &Path) -> Result<Vec<(String, u32, u32)>> {
+    let f = std::fs::File::open(diskstats_path)?;
     let mut out = Vec::new();
     for line in BufReader::new(f).lines() {
         let line = line?;
@@ -138,57 +138,57 @@ pub(super) fn procDiskstats(diskstatsPath: &Path) -> Result<Vec<(String, u32, u3
 }
 
 // helper for blockdevice.SysBlockDeviceQueueStats: returns (NRRequests, Rotational)
-pub(super) fn sysBlockDeviceQueueStats(sysRoot: &Path, devName: &str) -> Result<(u64, u64)> {
-    let queue = sysRoot.join("block").join(devName).join("queue");
+pub(super) fn sys_block_device_queue_stats(sys_root: &Path, dev_name: &str) -> Result<(u64, u64)> {
+    let queue = sys_root.join("block").join(dev_name).join("queue");
     let nr = std::fs::read_to_string(queue.join("nr_requests"))?;
     let rot = std::fs::read_to_string(queue.join("rotational"))?;
     Ok((nr.trim().parse()?, rot.trim().parse()?))
 }
 
 // GetDriveStats returns IO stats of the drive by its major:minor
-pub fn GetDriveStats(major: u32, minor: u32) -> Result<IOStats> {
-    readDriveStats(&format!("/sys/dev/block/{}:{}/stat", major, minor))
+pub fn get_drive_stats(major: u32, minor: u32) -> Result<IOStats> {
+    read_drive_stats(&format!("/sys/dev/block/{}:{}/stat", major, minor))
 }
 
-pub(crate) fn readDriveStats(statsFile: &str) -> Result<IOStats> {
-    let stats = readStat(statsFile)?;
+pub(crate) fn read_drive_stats(stats_file: &str) -> Result<IOStats> {
+    let stats = read_stat(stats_file)?;
     if stats.len() < 11 {
-        bail!("found invalid format while reading {}", statsFile);
+        bail!("found invalid format while reading {}", stats_file);
     }
     // refer https://www.kernel.org/doc/Documentation/block/stat.txt
     let mut iostats = IOStats {
-        ReadIOs: stats[0],
-        ReadMerges: stats[1],
-        ReadSectors: stats[2],
-        ReadTicks: stats[3],
-        WriteIOs: stats[4],
-        WriteMerges: stats[5],
-        WriteSectors: stats[6],
-        WriteTicks: stats[7],
-        CurrentIOs: stats[8],
-        TotalTicks: stats[9],
-        ReqTicks: stats[10],
+        read_i_os: stats[0],
+        read_merges: stats[1],
+        read_sectors: stats[2],
+        read_ticks: stats[3],
+        write_i_os: stats[4],
+        write_merges: stats[5],
+        write_sectors: stats[6],
+        write_ticks: stats[7],
+        current_i_os: stats[8],
+        total_ticks: stats[9],
+        req_ticks: stats[10],
         ..Default::default()
     };
     // as per the doc, only 11 fields are guaranteed
     // only set if available
     if stats.len() > 14 {
-        iostats.DiscardIOs = stats[11];
-        iostats.DiscardMerges = stats[12];
-        iostats.DiscardSectors = stats[13];
-        iostats.DiscardTicks = stats[14];
+        iostats.discard_i_os = stats[11];
+        iostats.discard_merges = stats[12];
+        iostats.discard_sectors = stats[13];
+        iostats.discard_ticks = stats[14];
     }
     Ok(iostats)
 }
 
-pub(crate) fn readStat(fileName: &str) -> Result<Vec<u64>> {
-    let file = std::fs::File::open(fileName)?;
+pub(crate) fn read_stat(file_name: &str) -> Result<Vec<u64>> {
+    let file = std::fs::File::open(file_name)?;
 
     let mut s = String::new();
     BufReader::new(file).read_line(&mut s)?;
-    let statLine = s.trim();
+    let stat_line = s.trim();
     let mut stats: Vec<u64> = Vec::new();
-    for token in statLine.split_whitespace() {
+    for token in stat_line.split_whitespace() {
         let ui64: u64 = token.parse()?;
         stats.push(ui64);
     }

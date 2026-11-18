@@ -8,31 +8,31 @@ impl DecCore {
     pub(super) fn new(cfg: &Config) -> std::result::Result<DecCore, SioError> {
         cfg.validate()?;
         Ok(DecCore {
-            cfg_min: cfg.minVersion(),
-            cfg_max: cfg.maxVersion(),
-            ciphers: cfg.cipherSuites(),
-            key: cfg.Key.clone(),
+            cfg_min: cfg.min_version(),
+            cfg_max: cfg.max_version(),
+            ciphers: cfg.cipher_suites(),
+            key: cfg.key.clone(),
             aeads: [None, None],
-            seq: cfg.SequenceNumber,
+            seq: cfg.sequence_number,
             version: 0,
-            refNonce: None,
-            sawPackage: false,
+            ref_nonce: None,
+            saw_package: false,
             finalized: false,
             pending: Vec::new(),
             out: Vec::new(),
-            outPos: 0,
-            inputDone: false,
+            out_pos: 0,
+            input_done: false,
             failed: false,
         })
     }
 
     pub(super) fn aead(&mut self, cipher: u8) -> std::result::Result<&AEAD, SioError> {
         if !self.ciphers.contains(&cipher) {
-            return Err(ErrUnsupportedCipher);
+            return Err(ERR_UNSUPPORTED_CIPHER);
         }
         let idx = cipher as usize;
         if idx > 1 {
-            return Err(ErrUnsupportedCipher);
+            return Err(ERR_UNSUPPORTED_CIPHER);
         }
         if self.aeads[idx].is_none() {
             self.aeads[idx] = Some(AEAD::new(cipher, &self.key)?);
@@ -43,7 +43,7 @@ impl DecCore {
     /// Decrypts as many complete packages from `pending` as possible.
     pub(super) fn produce(&mut self) -> std::result::Result<(), SioError> {
         loop {
-            match self.decryptNextPackage() {
+            match self.decrypt_next_package() {
                 Ok(true) => {}
                 Ok(false) => return Ok(()),
                 Err(e) => {
@@ -55,21 +55,21 @@ impl DecCore {
     }
 
     /// Decrypts the first package of `pending` into `out`; `false` when it is not complete yet (or nothing is pending).
-    fn decryptNextPackage(&mut self) -> std::result::Result<bool, SioError> {
-        let Some((version, payload, total)) = self.pendingPackage()? else {
+    fn decrypt_next_package(&mut self) -> std::result::Result<bool, SioError> {
+        let Some((version, payload, total)) = self.pending_package()? else {
             return Ok(false);
         };
-        let mut header = [0u8; headerSize];
-        header.copy_from_slice(&self.pending[..headerSize]);
-        let (nonce, isFinal) = self.packageNonce(version, &header, payload)?;
-        let ct: Vec<u8> = self.pending[headerSize..total].to_vec();
+        let mut header = [0u8; HEADER_SIZE];
+        header.copy_from_slice(&self.pending[..HEADER_SIZE]);
+        let (nonce, is_final) = self.package_nonce(version, &header, payload)?;
+        let ct: Vec<u8> = self.pending[HEADER_SIZE..total].to_vec();
         let plain = self.aead(header[1])?.open(&nonce, &header[0..4], &ct)?;
         self.out.extend_from_slice(&plain);
         self.pending.drain(..total);
         self.seq = self.seq.wrapping_add(1);
-        self.sawPackage = true;
+        self.saw_package = true;
         self.version = version;
-        if isFinal {
+        if is_final {
             self.finalized = true;
         }
         Ok(true)
@@ -77,58 +77,58 @@ impl DecCore {
 
     /// The version, payload size and total size of the first package of `pending`; `None` when it is not complete yet
     /// (or nothing is pending).
-    fn pendingPackage(&self) -> std::result::Result<Option<(u8, usize, usize)>, SioError> {
+    fn pending_package(&self) -> std::result::Result<Option<(u8, usize, usize)>, SioError> {
         if self.pending.is_empty() {
             return Ok(None);
         }
         if self.finalized {
-            return Err(ErrUnexpectedData);
+            return Err(ERR_UNEXPECTED_DATA);
         }
-        if self.pending.len() < headerSize {
+        if self.pending.len() < HEADER_SIZE {
             return Ok(None);
         }
         let version = self.pending[0];
-        if (version != Version10 && version != Version20) || version < self.cfg_min || version > self.cfg_max {
-            return Err(ErrUnsupportedVersion);
+        if (version != VERSION10 && version != VERSION20) || version < self.cfg_min || version > self.cfg_max {
+            return Err(ERR_UNSUPPORTED_VERSION);
         }
         let payload = u16::from_le_bytes([self.pending[2], self.pending[3]]) as usize + 1;
-        let total = headerSize + payload + tagSize;
+        let total = HEADER_SIZE + payload + TAG_SIZE;
         Ok((self.pending.len() >= total).then_some((version, payload, total)))
     }
 
     /// The AEAD nonce of the package with `header` and whether it is the final one; checks the package's place in the stream.
-    fn packageNonce(&mut self, version: u8, header: &[u8; headerSize], payload: usize) -> std::result::Result<([u8; 12], bool), SioError> {
+    fn package_nonce(&mut self, version: u8, header: &[u8; HEADER_SIZE], payload: usize) -> std::result::Result<([u8; 12], bool), SioError> {
         let mut nonce = [0u8; 12];
         nonce.copy_from_slice(&header[4..16]);
-        if version != Version20 {
+        if version != VERSION20 {
             let seq = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
             if seq != self.seq {
-                return Err(ErrPackageOutOfOrder);
+                return Err(ERR_PACKAGE_OUT_OF_ORDER);
             }
             return Ok((nonce, false));
         }
         // DARE 2.0: random 12 byte value (top bit of byte 4 = final flag) with the sequence number XOR-ed
         // into its last four bytes; all packages of a stream carry the same value apart from the flag.
-        let isFinal = header[4] & finalFlag != 0;
-        let mut refNonce = match self.refNonce {
+        let is_final = header[4] & FINAL_FLAG != 0;
+        let mut ref_nonce = match self.ref_nonce {
             Some(r) => r,
             None => {
-                self.refNonce = Some(nonce);
+                self.ref_nonce = Some(nonce);
                 nonce
             }
         };
-        if isFinal {
-            refNonce[0] |= finalFlag;
+        if is_final {
+            ref_nonce[0] |= FINAL_FLAG;
         }
-        if refNonce != nonce {
-            return Err(ErrPackageOutOfOrder);
+        if ref_nonce != nonce {
+            return Err(ERR_PACKAGE_OUT_OF_ORDER);
         }
-        if !isFinal && payload != maxPayloadSize {
-            return Err(ErrPayloadTooShort);
+        if !is_final && payload != MAX_PAYLOAD_SIZE {
+            return Err(ERR_PAYLOAD_TOO_SHORT);
         }
         let n = u32::from_le_bytes([nonce[8], nonce[9], nonce[10], nonce[11]]) ^ self.seq;
         nonce[8..12].copy_from_slice(&n.to_le_bytes());
-        Ok((nonce, isFinal))
+        Ok((nonce, is_final))
     }
 
     pub(super) fn feed(&mut self, data: &[u8]) -> std::result::Result<(), SioError> {
@@ -137,34 +137,34 @@ impl DecCore {
     }
 
     pub(super) fn finish(&mut self) -> std::result::Result<(), SioError> {
-        self.inputDone = true;
+        self.input_done = true;
         self.produce()?;
         if !self.pending.is_empty() {
             self.failed = true;
-            return Err(ErrUnexpectedEOF);
+            return Err(ERR_UNEXPECTED_EOF);
         }
-        if self.sawPackage && self.version == Version20 && !self.finalized {
+        if self.saw_package && self.version == VERSION20 && !self.finalized {
             // truncated stream: the final package is missing.
             self.failed = true;
-            return Err(ErrUnexpectedEOF);
+            return Err(ERR_UNEXPECTED_EOF);
         }
         Ok(())
     }
 
     pub(super) fn available(&self) -> &[u8] {
-        &self.out[self.outPos..]
+        &self.out[self.out_pos..]
     }
 
     pub(super) fn consume(&mut self, n: usize) {
-        self.outPos += n;
-        if self.outPos >= self.out.len() {
+        self.out_pos += n;
+        if self.out_pos >= self.out.len() {
             self.out.clear();
-            self.outPos = 0;
+            self.out_pos = 0;
         }
     }
 
     pub(super) fn drained(&self) -> bool {
-        self.outPos >= self.out.len()
+        self.out_pos >= self.out.len()
     }
 }
 
@@ -219,14 +219,14 @@ impl Core {
 pub struct DareReader<R> {
     pub(super) src: R,
     pub(super) core: Core,
-    pub(super) srcDone: bool,
+    pub(super) src_done: bool,
     pub(super) err: Option<SioError>,
     pub(super) buf: Vec<u8>,
 }
 
 impl<R> DareReader<R> {
     pub(super) fn new(src: R, core: Core) -> DareReader<R> {
-        DareReader { src, core, srcDone: false, err: None, buf: vec![0u8; 32 * 1024] }
+        DareReader { src, core, src_done: false, err: None, buf: vec![0u8; 32 * 1024] }
     }
 
     pub(super) fn copy_out(&mut self, dst: &mut [u8]) -> usize {
@@ -248,7 +248,7 @@ impl<R> DareReader<R> {
     /// Hands the `n` bytes now in `buf` to the core; `n == 0` means the source has ended.
     pub(super) fn absorb(&mut self, n: usize) {
         let res = if n == 0 {
-            self.srcDone = true;
+            self.src_done = true;
             self.core.finish()
         } else {
             self.core.feed(&self.buf[..n])
@@ -269,9 +269,9 @@ impl<R: Read> Read for DareReader<R> {
                 return Ok(self.copy_out(dst));
             }
             if let Some(e) = self.err {
-                return Err(ioErr(e));
+                return Err(io_err(e));
             }
-            if self.srcDone {
+            if self.src_done {
                 return Ok(0);
             }
             let n = self.src.read(&mut self.buf)?;
@@ -289,9 +289,9 @@ impl<R: AsyncRead + Unpin> AsyncRead for DareReader<R> {
                 return Poll::Ready(Ok(()));
             }
             if let Some(e) = this.err {
-                return Poll::Ready(Err(ioErr(e)));
+                return Poll::Ready(Err(io_err(e)));
             }
-            if this.srcDone {
+            if this.src_done {
                 return Poll::Ready(Ok(()));
             }
             let mut rb = ReadBuf::new(&mut this.buf);
@@ -345,12 +345,12 @@ impl<W: Write> DareWriter<W> {
     }
 
     /// Close finishes the stream: it flushes the final package and verifies completeness (decryption).
-    pub fn Close(&mut self) -> std::io::Result<()> {
+    pub fn close(&mut self) -> std::io::Result<()> {
         if self.closed {
             return Ok(());
         }
         self.closed = true;
-        self.core.finish().map_err(ioErr)?;
+        self.core.finish().map_err(io_err)?;
         self.drain()?;
         self.dst.flush()
     }
@@ -361,7 +361,7 @@ impl<W: Write> Write for DareWriter<W> {
         if self.closed {
             return Err(std::io::Error::other("sio: write on closed writer"));
         }
-        self.core.feed(buf).map_err(ioErr)?;
+        self.core.feed(buf).map_err(io_err)?;
         self.drain()?;
         Ok(buf.len())
     }
@@ -402,7 +402,7 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for DareWriter<W> {
             Poll::Ready(Ok(())) => {}
         }
         if let Err(e) = this.core.feed(buf) {
-            return Poll::Ready(Err(ioErr(e)));
+            return Poll::Ready(Err(io_err(e)));
         }
         Poll::Ready(Ok(buf.len()))
     }
@@ -420,7 +420,7 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for DareWriter<W> {
         if !this.closed {
             this.closed = true;
             if let Err(e) = this.core.finish() {
-                return Poll::Ready(Err(ioErr(e)));
+                return Poll::Ready(Err(io_err(e)));
             }
         }
         match this.poll_drain(cx) {

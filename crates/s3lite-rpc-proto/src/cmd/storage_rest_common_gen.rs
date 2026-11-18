@@ -5,57 +5,57 @@
 use super::*;
 use crate::prelude::*;
 
-impl nsScannerOptions {
+impl NsScannerOptions {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 3);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "m");
-        o = msgp::AppendInt(o, (*(&z.ScanMode)) as i64);
-        o = msgp::AppendString(o, "c");
-        match z.Cache.as_ref() {
-            None => { o = msgp::AppendNil(o); }
+        o = msgp::append_map_header(o, 3);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "m");
+        o = msgp::append_int(o, (*(&z.scan_mode)) as i64);
+        o = msgp::append_string(o, "c");
+        match z.cache.as_ref() {
+            None => { o = msgp::append_nil(o); }
             Some(zv1) => {
-            o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
+            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
             }
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "m" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["ScanMode"])?;
-                    z.ScanMode = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["ScanMode"])?;
+                    z.scan_mode = v as _;
                     bts = r;
                 }
                 "c" => {
-                    if msgp::IsNil(bts) {
-                        bts = msgp::ReadNilBytes(bts)?;
-                        z.Cache = None;
+                    if msgp::is_nil(bts) {
+                        bts = msgp::read_nil_bytes(bts)?;
+                        z.cache = None;
                     } else {
-                        let mut zv2 = msgp::opt_box_default(&z.Cache);
-                        bts = msgp::Wrap(zv2.UnmarshalMsg(bts), &["Cache"])?;
-                        z.Cache = Some(Box::new(zv2));
+                        let mut zv2 = msgp::opt_box_default(&z.cache);
+                        bts = msgp::wrap(zv2.unmarshal_msg(bts), &["Cache"])?;
+                        z.cache = Some(Box::new(zv2));
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -63,60 +63,60 @@ impl nsScannerOptions {
     }
 }
 
-impl nsScannerResp {
+impl NsScannerResp {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 2);
-        o = msgp::AppendString(o, "u");
-        match z.Update.as_ref() {
-            None => { o = msgp::AppendNil(o); }
+        o = msgp::append_map_header(o, 2);
+        o = msgp::append_string(o, "u");
+        match z.update.as_ref() {
+            None => { o = msgp::append_nil(o); }
             Some(zv1) => {
-            o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
+            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
             }
         }
-        o = msgp::AppendString(o, "f");
-        match z.Final.as_ref() {
-            None => { o = msgp::AppendNil(o); }
+        o = msgp::append_string(o, "f");
+        match z.final_.as_ref() {
+            None => { o = msgp::append_nil(o); }
             Some(zv2) => {
-            o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
+            o = msgp::wrap(zv2.marshal_msg(o), &[])?;
             }
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "u" => {
-                    if msgp::IsNil(bts) {
-                        bts = msgp::ReadNilBytes(bts)?;
-                        z.Update = None;
+                    if msgp::is_nil(bts) {
+                        bts = msgp::read_nil_bytes(bts)?;
+                        z.update = None;
                     } else {
-                        let mut zv3 = msgp::opt_box_default(&z.Update);
-                        bts = msgp::Wrap(zv3.UnmarshalMsg(bts), &["Update"])?;
-                        z.Update = Some(Box::new(zv3));
+                        let mut zv3 = msgp::opt_box_default(&z.update);
+                        bts = msgp::wrap(zv3.unmarshal_msg(bts), &["Update"])?;
+                        z.update = Some(Box::new(zv3));
                     }
                 }
                 "f" => {
-                    if msgp::IsNil(bts) {
-                        bts = msgp::ReadNilBytes(bts)?;
-                        z.Final = None;
+                    if msgp::is_nil(bts) {
+                        bts = msgp::read_nil_bytes(bts)?;
+                        z.final_ = None;
                     } else {
-                        let mut zv4 = msgp::opt_box_default(&z.Final);
-                        bts = msgp::Wrap(zv4.UnmarshalMsg(bts), &["Final"])?;
-                        z.Final = Some(Box::new(zv4));
+                        let mut zv4 = msgp::opt_box_default(&z.final_);
+                        bts = msgp::wrap(zv4.unmarshal_msg(bts), &["Final"])?;
+                        z.final_ = Some(Box::new(zv4));
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }

@@ -61,14 +61,14 @@ impl Service<hyper::Request<Body>> for PanicsInCall {
 }
 
 async fn start(service: PanicsInCall) -> (std::sync::Arc<s3lite_http::internal::http::Server>, SocketAddr) {
-    let mut srv = s3lite_http::internal::http::NewServer(vec!["127.0.0.1:0".to_string()]);
-    srv.UseFallback(service);
+    let mut srv = s3lite_http::internal::http::new_server(vec!["127.0.0.1:0".to_string()]);
+    srv.use_fallback(service);
     let srv = std::sync::Arc::new(srv);
-    let run = srv.Init(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let run = srv.initialize(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
-    let addr = srv.listener.lock().as_ref().unwrap().Addrs()[0];
+    let addr = srv.listener.lock().as_ref().unwrap().addrs()[0];
     (srv, addr)
 }
 
@@ -130,8 +130,8 @@ async fn the_in_flight_counter_is_released_when_a_handler_panics() {
         assert_eq!(get(addr, "/panic-async").await.status, 500);
     }
     let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while srv.GetRequestCount() != 0 {
-        assert!(std::time::Instant::now() < until, "request counter leaked: {}", srv.GetRequestCount());
+    while srv.get_request_count() != 0 {
+        assert!(std::time::Instant::now() < until, "request counter leaked: {}", srv.get_request_count());
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
@@ -140,14 +140,14 @@ async fn the_in_flight_counter_is_released_when_a_handler_panics() {
 async fn a_panic_is_reported_to_the_error_log_with_the_request() {
     let lines = std::sync::Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let sink = lines.clone();
-    let mut srv = s3lite_http::internal::http::NewServer(vec!["127.0.0.1:0".to_string()]);
-    srv.UseFallback(router()).UseCustomLogger(std::sync::Arc::new(move |l: &str| sink.lock().push(l.to_string())));
+    let mut srv = s3lite_http::internal::http::new_server(vec!["127.0.0.1:0".to_string()]);
+    srv.use_fallback(router()).use_custom_logger(std::sync::Arc::new(move |l: &str| sink.lock().push(l.to_string())));
     let srv = std::sync::Arc::new(srv);
-    let run = srv.Init(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let run = srv.initialize(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
     tokio::spawn(async move {
         let _ = run().await;
     });
-    let addr = srv.listener.lock().as_ref().unwrap().Addrs()[0];
+    let addr = srv.listener.lock().as_ref().unwrap().addrs()[0];
     assert_eq!(get(addr, "/panic-async").await.status, 500);
     let got = lines.lock().clone();
     assert!(got.iter().any(|l| l.contains("panic serving") && l.contains("GET /panic-async") && l.contains("boom: async handler")), "{got:?}");

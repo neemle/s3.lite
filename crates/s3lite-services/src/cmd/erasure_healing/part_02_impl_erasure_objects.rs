@@ -7,18 +7,18 @@ use s3lite_ctx::Ctx;
 use crate::internal::grid;
 use super::*;
 
-impl erasureObjects {
+impl ErasureObjects {
     // Heals an object by re-writing corrupt/missing erasure blocks.
-    pub async fn healObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+    pub async fn perform_heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let opts = opts;
-        let dryRun = opts.DryRun;
-        let scanMode = opts.ScanMode;
+        let dry_run = opts.dry_run;
+        let scan_mode = opts.scan_mode;
 
-        let storageDisks = (self.getDisks)();
-        let storageEndpoints = (self.getEndpoints)();
+        let storage_disks = (self.get_disks)();
+        let storage_endpoints = (self.get_endpoints)();
 
         // defer er.auditHealObject(...) and healTrace(...) run after the body (see below)
-        let traceStart: Option<Timestamp> = if self.deps.tele.trace.NumSubscribers(admin_types::TraceHealing) > 0 {
+        let trace_start: Option<Timestamp> = if self.deps.tele.trace.num_subscribers(admin_types::TRACE_HEALING) > 0 {
             Some(Timestamp::now())
         } else {
             None
@@ -26,61 +26,61 @@ impl erasureObjects {
 
         // Initialize heal result object
         let result = admin_types::HealResultItem {
-            Type: admin_types::HealItemObject,
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
-            VersionID: versionID.to_string(),
-            DiskCount: storageDisks.len(),
+            type_: admin_types::HEAL_ITEM_OBJECT,
+            bucket: bucket.to_string(),
+            object: object.to_string(),
+            version_id: version_id.to_string(),
+            disk_count: storage_disks.len(),
             ..Default::default()
         };
 
-        let mut lockHeld: Option<(Arc<dyn RWLocker>, LockContext)> = None; // lk / lkctx for the deferred Unlock
-        let mut deferTmpID: Option<String> = None; // deferred er.deleteAll(.., tmpID)
-        let _deferredErr: Option<Error> = None;
-        let mut lockedCtx: Ctx = ctx.clone();
-        let mut lockFailed: Option<Error> = None;
+        let mut lock_held: Option<(Arc<dyn RWLocker>, LockContext)> = None; // lk / lkctx for the deferred Unlock
+        let mut defer_tmp_id: Option<String> = None; // deferred er.deleteAll(.., tmpID)
+        let _deferred_err: Option<Error> = None;
+        let mut locked_ctx: Ctx = ctx.clone();
+        let mut lock_failed: Option<Error> = None;
 
-        if !opts.NoLock {
-            let lk = self.NewNSLock(bucket, object);
-            match lk.GetLock(ctx, &self.deps.operation_timeout).await {
+        if !opts.no_lock {
+            let lk = self.new_ns_lock(bucket, object);
+            match lk.get_lock(ctx, &self.deps.operation_timeout).await {
                 Err(err) => {
-                    lockFailed = Some(err);
+                    lock_failed = Some(err);
                 }
                 Ok(lkctx) => {
-                    lockedCtx = lkctx.Context();
-                    lockHeld = Some((lk, lkctx));
+                    locked_ctx = lkctx.context();
+                    lock_held = Some((lk, lkctx));
                 }
             }
         }
 
-        let (result, err): (admin_types::HealResultItem, Option<Error>) = if let Some(err) = lockFailed {
+        let (result, err): (admin_types::HealResultItem, Option<Error>) = if let Some(err) = lock_failed {
             (result, Some(err))
         } else {
-            let ctx = &lockedCtx;
+            let ctx = &locked_ctx;
             let mut result = result;
             async {
                 // Re-read when we have lock...
-                let (mut partsMetadata, mut errs) = readAllFileInfo(ctx, &storageDisks, "", bucket, object, versionID, true, true).await;
-                if isAllNotFound(&errs) {
+                let (mut parts_metadata, mut errs) = read_all_file_info(ctx, &storage_disks, "", bucket, object, version_id, true, true).await;
+                if is_all_not_found(&errs) {
                     let mut err: Error = StorageError::FileNotFound.into();
-                    if !versionID.is_empty() {
+                    if !version_id.is_empty() {
                         err = StorageError::FileVersionNotFound.into();
                     }
                     // Nothing to do, file is already gone.
-                    return (self.defaultHealResult(&FileInfo::default(), &storageDisks, &storageEndpoints,
-                        &errs, bucket, object, versionID), Some(err));
+                    return (self.default_heal_result(&FileInfo::default(), &storage_disks, &storage_endpoints,
+                        &errs, bucket, object, version_id), Some(err));
                 }
 
-                let readQuorum = match objectQuorumFromMeta(ctx, &partsMetadata, &mut errs, self.defaultParityCount as i64) {
+                let read_quorum = match object_quorum_from_meta(ctx, &parts_metadata, &mut errs, self.default_parity_count as i64) {
                     Ok((rq, _)) => rq,
                     Err(err) => {
-                        if dryRun {
+                        if dry_run {
                             // A metadata quorum failure must not delete dangling data in dry-run.
-                            return (self.defaultHealResult(&FileInfo::default(), &storageDisks, &storageEndpoints,
-                                &errs, bucket, object, versionID), Some(err));
+                            return (self.default_heal_result(&FileInfo::default(), &storage_disks, &storage_endpoints,
+                                &errs, bucket, object, version_id), Some(err));
                         }
-                        let (m, derr) = match self.deleteIfDangling(bucket, object, &partsMetadata, &errs, Some(&HashMap::new()), &ObjectOptions {
-                            VersionID: versionID.to_string(),
+                        let (m, derr) = match self.delete_if_dangling(bucket, object, &parts_metadata, &errs, Some(&HashMap::new()), &ObjectOptions {
+                            version_id: version_id.to_string(),
                             ..Default::default()
                         }).await {
                             Ok(m) => (m, None),
@@ -89,57 +89,57 @@ impl erasureObjects {
                         errs = (0..errs.len()).map(|_| None).collect();
                         if derr.is_none() {
                             let mut derr: Error = StorageError::FileNotFound.into();
-                            if !versionID.is_empty() {
+                            if !version_id.is_empty() {
                                 derr = StorageError::FileVersionNotFound.into();
                             }
                             // We did find a new danging object
-                            return (self.defaultHealResult(&m, &storageDisks, &storageEndpoints,
-                                &errs, bucket, object, versionID), Some(derr));
+                            return (self.default_heal_result(&m, &storage_disks, &storage_endpoints,
+                                &errs, bucket, object, version_id), Some(derr));
                         }
-                        return (self.defaultHealResult(&m, &storageDisks, &storageEndpoints,
-                            &errs, bucket, object, versionID), Some(err));
+                        return (self.default_heal_result(&m, &storage_disks, &storage_endpoints,
+                            &errs, bucket, object, version_id), Some(err));
                     }
                 };
 
-                result.ParityBlocks = result.DiskCount - readQuorum as usize;
-                result.DataBlocks = readQuorum as usize;
+                result.parity_blocks = result.disk_count - read_quorum as usize;
+                result.data_blocks = read_quorum as usize;
 
                 // List of disks having latest version of the object xl.meta
                 // (by modtime).
-                let (mut onlineDisks, quorumModTime, quorumETag) = listOnlineDisks(&storageDisks, &partsMetadata, &errs, readQuorum);
+                let (mut online_disks, quorum_mod_time, quorum_e_tag) = list_online_disks(&storage_disks, &parts_metadata, &errs, read_quorum);
 
                 // Latest FileInfo for reference. If a valid metadata is not
                 // present, it is as good as object not found.
-                let mut latestMeta = match pickValidFileInfo(ctx, &partsMetadata, quorumModTime, &quorumETag, readQuorum) {
+                let mut latest_meta = match pick_valid_file_info(ctx, &parts_metadata, quorum_mod_time, &quorum_e_tag, read_quorum) {
                     Ok(m) => m,
                     Err(err) => return (result, Some(err)),
                 };
                 // The restore fields fence native restores and restored-copy cleanup.
                 // Heal copies them only as a quorum of the drives holds them; while the
                 // drives disagree, it waits rather than create a quorum for one side.
-                let (restoredMeta, restoreErr) = restoreHealMeta(&partsMetadata, latestMeta, std::cmp::max(storageDisks.len() / 2 + 1, readQuorum as usize));
-                if let Some(err) = restoreErr {
-                    return (result, Some(toObjectErr(err, &[bucket, object, versionID])));
+                let (restored_meta, restore_err) = restore_heal_meta(&parts_metadata, latest_meta, std::cmp::max(storage_disks.len() / 2 + 1, read_quorum as usize));
+                if let Some(err) = restore_err {
+                    return (result, Some(to_object_err(err, &[bucket, object, version_id])));
                 }
-                latestMeta = restoredMeta;
+                latest_meta = restored_meta;
 
                 // No modtime quorum
-                let filterDisksByETag = !quorumETag.is_empty();
+                let filter_disks_by_e_tag = !quorum_e_tag.is_empty();
 
-                let (dataErrsByDisk, dataErrsByPart) = checkObjectWithAllParts(ctx, &mut onlineDisks, &mut partsMetadata,
-                    &errs, &latestMeta, filterDisksByETag, bucket, object, scanMode).await;
+                let (data_errs_by_disk, data_errs_by_part) = check_object_with_all_parts(ctx, &mut online_disks, &mut parts_metadata,
+                    &errs, &latest_meta, filter_disks_by_e_tag, bucket, object, scan_mode).await;
 
                 let mut erasure = Erasure::default();
-                if !latestMeta.Deleted && !latestMeta.IsRemote() {
+                if !latest_meta.deleted && !latest_meta.is_remote() {
                     // Initialize erasure coding
-                    erasure = match NewErasure(ctx, latestMeta.Erasure.DataBlocks,
-                        latestMeta.Erasure.ParityBlocks, latestMeta.Erasure.BlockSize).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
+                    erasure = match new_erasure(ctx, latest_meta.erasure.data_blocks,
+                        latest_meta.erasure.parity_blocks, latest_meta.erasure.block_size).map(|e| e.with_pool(self.deps.byte_pool.clone())) {
                         Ok(e) => e,
                         Err(err) => return (result, Some(err)),
                     };
                 }
 
-                result.ObjectSize = match latestMeta.ToObjectInfo(self.deps.cfg, bucket, object, true).GetActualSize() {
+                result.object_size = match latest_meta.to_object_info(self.deps.cfg, bucket, object, true).get_actual_size() {
                     Ok(sz) => sz,
                     Err(err) => return (result, Some(err)),
                 };
@@ -147,66 +147,66 @@ impl erasureObjects {
                 // Loop to find number of disks with valid data, per-drive
                 // data state and a list of outdated disks on which data needs
                 // to be healed.
-                let mut outDatedDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; storageDisks.len()];
-                let (mut disksToHealCount, mut xlMetaToHealCount) = (0i64, 0i64);
-                for i in 0..onlineDisks.len() {
-                    let (yes, isMeta, reason) = shouldHealObjectOnDisk(errs[i].as_ref(), &dataErrsByDisk[&i], &partsMetadata[i], &latestMeta);
+                let mut out_dated_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; storage_disks.len()];
+                let (mut disks_to_heal_count, mut xl_meta_to_heal_count) = (0i64, 0i64);
+                for i in 0..online_disks.len() {
+                    let (yes, is_meta, reason) = should_heal_object_on_disk(errs[i].as_ref(), &data_errs_by_disk[&i], &parts_metadata[i], &latest_meta);
                     if yes {
-                        outDatedDisks[i] = storageDisks[i].clone();
-                        disksToHealCount += 1;
-                        if isMeta {
-                            xlMetaToHealCount += 1;
+                        out_dated_disks[i] = storage_disks[i].clone();
+                        disks_to_heal_count += 1;
+                        if is_meta {
+                            xl_meta_to_heal_count += 1;
                         }
                     }
 
-                    let driveState = objectErrToDriveState(reason.as_ref().or(errs[i].as_ref()));
+                    let drive_state = object_err_to_drive_state(reason.as_ref().or(errs[i].as_ref()));
 
-                    result.Before.Drives.push(admin_types::HealDriveInfo {
-                        UUID: String::new(),
-                        Endpoint: storageEndpoints[i].String(),
-                        State: driveState.clone(),
+                    result.before.drives.push(admin_types::HealDriveInfo {
+                        uuid: String::new(),
+                        endpoint: storage_endpoints[i].string(),
+                        state: drive_state.clone(),
                     });
-                    result.After.Drives.push(admin_types::HealDriveInfo {
-                        UUID: String::new(),
-                        Endpoint: storageEndpoints[i].String(),
-                        State: driveState,
+                    result.after.drives.push(admin_types::HealDriveInfo {
+                        uuid: String::new(),
+                        endpoint: storage_endpoints[i].string(),
+                        state: drive_state,
                     });
                 }
 
-                if disksToHealCount == 0 {
+                if disks_to_heal_count == 0 {
                     // Nothing to heal!
                     return (result, None);
                 }
 
                 // After this point, only have to repair data on disk - so
                 // return if it is a dry-run
-                if dryRun {
+                if dry_run {
                     return (result, None);
                 }
 
-                let mut cannotHeal = !latestMeta.XLV1 && !latestMeta.Deleted && xlMetaToHealCount > latestMeta.Erasure.ParityBlocks as i64;
-                if cannotHeal && !quorumETag.is_empty() {
+                let mut cannot_heal = !latest_meta.xlv1 && !latest_meta.deleted && xl_meta_to_heal_count > latest_meta.erasure.parity_blocks as i64;
+                if cannot_heal && !quorum_e_tag.is_empty() {
                     // This is an object that is supposed to be removed by the dangling code
                     // but we noticed that ETag is the same for all objects, let's give it a shot
-                    cannotHeal = false;
+                    cannot_heal = false;
                 }
 
-                if !latestMeta.Deleted && !latestMeta.IsRemote() {
+                if !latest_meta.deleted && !latest_meta.is_remote() {
                     // check if there is a part that lost its quorum
-                    for (_, partErrs) in dataErrsByPart.iter() {
-                        if countPartNotSuccess(partErrs) > latestMeta.Erasure.ParityBlocks as i64 {
-                            cannotHeal = true;
+                    for (_, part_errs) in data_errs_by_part.iter() {
+                        if count_part_not_success(part_errs) > latest_meta.erasure.parity_blocks as i64 {
+                            cannot_heal = true;
                             break;
                         }
                     }
                 }
 
-                if cannotHeal {
+                if cannot_heal {
                     // Allow for dangling deletes, on versions that have DataDir missing etc.
                     // this would end up restoring the correct readable versions.
-                    let dataErrsByPartI32: HashMap<i32, Vec<i32>> = dataErrsByPart.iter().map(|(k, v)| (*k as i32, v.clone())).collect();
-                    let (m, err) = match self.deleteIfDangling(bucket, object, &partsMetadata, &errs, Some(&dataErrsByPartI32), &ObjectOptions {
-                        VersionID: versionID.to_string(),
+                    let data_errs_by_part_i32: HashMap<i32, Vec<i32>> = data_errs_by_part.iter().map(|(k, v)| (*k as i32, v.clone())).collect();
+                    let (m, err) = match self.delete_if_dangling(bucket, object, &parts_metadata, &errs, Some(&data_errs_by_part_i32), &ObjectOptions {
+                        version_id: version_id.to_string(),
                         ..Default::default()
                     }).await {
                         Ok(m) => (m, None),
@@ -215,234 +215,234 @@ impl erasureObjects {
                     errs = (0..errs.len()).map(|_| None).collect();
                     if err.is_none() {
                         let mut err: Error = StorageError::FileNotFound.into();
-                        if !versionID.is_empty() {
+                        if !version_id.is_empty() {
                             err = StorageError::FileVersionNotFound.into();
                         }
                         // We did find a new danging object
-                        return (self.defaultHealResult(&m, &storageDisks, &storageEndpoints,
-                            &errs, bucket, object, versionID), Some(err));
+                        return (self.default_heal_result(&m, &storage_disks, &storage_endpoints,
+                            &errs, bucket, object, version_id), Some(err));
                     }
                     let shared = s3lite_errkit::Shared::new(err.unwrap());
                     errs = (0..errs.len()).map(|_| Some(shared.error())).collect();
                     let err = shared.error();
-                    return (self.defaultHealResult(&m, &storageDisks, &storageEndpoints,
-                        &errs, bucket, object, versionID), Some(err));
+                    return (self.default_heal_result(&m, &storage_disks, &storage_endpoints,
+                        &errs, bucket, object, version_id), Some(err));
                 }
 
-                let cleanFileInfo = |fi: &FileInfo| -> FileInfo {
+                let clean_file_info = |fi: &FileInfo| -> FileInfo {
                     // Returns a copy of the 'fi' with erasure index, checksums and inline data niled.
                     let mut nfi = fi.clone();
-                    if !nfi.IsRemote() {
-                        nfi.Data = None;
-                        nfi.Erasure.Index = 0;
-                        nfi.Erasure.Checksums = Vec::new();
+                    if !nfi.is_remote() {
+                        nfi.data = None;
+                        nfi.erasure.index = 0;
+                        nfi.erasure.checksums = Vec::new();
                     }
                     nfi
                 };
 
                 // We write at temporary location and then rename to final location.
-                let tmpID = mustGetUUID();
-                let migrateDataDir = mustGetUUID();
+                let tmp_id = must_get_uuid();
+                let migrate_data_dir = must_get_uuid();
 
-                let fmtDisks = |d: &Vec<Option<Arc<dyn StorageAPI>>>| -> String {
-                    format!("[{}]", d.iter().map(|d| d.as_ref().map_or("<nil>".to_string(), |d| d.String())).collect::<Vec<_>>().join(" "))
+                let fmt_disks = |d: &Vec<Option<Arc<dyn StorageAPI>>>| -> String {
+                    format!("[{}]", d.iter().map(|d| d.as_ref().map_or("<nil>".to_string(), |d| d.string())).collect::<Vec<_>>().join(" "))
                 };
-                let fmtDist = |d: &Vec<usize>| -> String {
+                let fmt_dist = |d: &Vec<usize>| -> String {
                     format!("[{}]", d.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" "))
                 };
 
-                if !latestMeta.Deleted && latestMeta.Erasure.Distribution.len() != onlineDisks.len() {
+                if !latest_meta.deleted && latest_meta.erasure.distribution.len() != online_disks.len() {
                     let err = anyhow!("unexpected file distribution ({}) from online disks ({}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
-                        fmtDist(&latestMeta.Erasure.Distribution), fmtDisks(&onlineDisks), bucket, object, versionID);
-                    healingLogOnceIf(ctx, &err, &["heal-object-online-disks"]);
-                    return (self.defaultHealResult(&latestMeta, &storageDisks, &storageEndpoints, &errs,
-                        bucket, object, versionID), Some(err));
+                        fmt_dist(&latest_meta.erasure.distribution), fmt_disks(&online_disks), bucket, object, version_id);
+                    healing_log_once_if(ctx, &err, &["heal-object-online-disks"]);
+                    return (self.default_heal_result(&latest_meta, &storage_disks, &storage_endpoints, &errs,
+                        bucket, object, version_id), Some(err));
                 }
 
-                let latestDisks = shuffleDisks(&onlineDisks, &latestMeta.Erasure.Distribution);
+                let latest_disks = shuffle_disks(&online_disks, &latest_meta.erasure.distribution);
 
-                if !latestMeta.Deleted && latestMeta.Erasure.Distribution.len() != outDatedDisks.len() {
+                if !latest_meta.deleted && latest_meta.erasure.distribution.len() != out_dated_disks.len() {
                     let err = anyhow!("unexpected file distribution ({}) from outdated disks ({}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
-                        fmtDist(&latestMeta.Erasure.Distribution), fmtDisks(&outDatedDisks), bucket, object, versionID);
-                    healingLogOnceIf(ctx, &err, &["heal-object-outdated-disks"]);
-                    return (self.defaultHealResult(&latestMeta, &storageDisks, &storageEndpoints, &errs,
-                        bucket, object, versionID), Some(err));
+                        fmt_dist(&latest_meta.erasure.distribution), fmt_disks(&out_dated_disks), bucket, object, version_id);
+                    healing_log_once_if(ctx, &err, &["heal-object-outdated-disks"]);
+                    return (self.default_heal_result(&latest_meta, &storage_disks, &storage_endpoints, &errs,
+                        bucket, object, version_id), Some(err));
                 }
 
-                outDatedDisks = shuffleDisks(&outDatedDisks, &latestMeta.Erasure.Distribution);
+                out_dated_disks = shuffle_disks(&out_dated_disks, &latest_meta.erasure.distribution);
 
-                if !latestMeta.Deleted && latestMeta.Erasure.Distribution.len() != partsMetadata.len() {
+                if !latest_meta.deleted && latest_meta.erasure.distribution.len() != parts_metadata.len() {
                     let err = anyhow!("unexpected file distribution ({}) from metadata entries ({}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
-                        fmtDist(&latestMeta.Erasure.Distribution), partsMetadata.len(), bucket, object, versionID);
-                    healingLogOnceIf(ctx, &err, &["heal-object-metadata-entries"]);
-                    return (self.defaultHealResult(&latestMeta, &storageDisks, &storageEndpoints, &errs,
-                        bucket, object, versionID), Some(err));
+                        fmt_dist(&latest_meta.erasure.distribution), parts_metadata.len(), bucket, object, version_id);
+                    healing_log_once_if(ctx, &err, &["heal-object-metadata-entries"]);
+                    return (self.default_heal_result(&latest_meta, &storage_disks, &storage_endpoints, &errs,
+                        bucket, object, version_id), Some(err));
                 }
 
-                partsMetadata = shufflePartsMetadata(&partsMetadata, &latestMeta.Erasure.Distribution);
+                parts_metadata = shuffle_parts_metadata(&parts_metadata, &latest_meta.erasure.distribution);
 
-                let mut copyPartsMetadata: Vec<FileInfo> = vec![FileInfo::default(); partsMetadata.len()];
-                for i in 0..latestDisks.len() {
-                    if latestDisks[i].is_none() {
+                let mut copy_parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); parts_metadata.len()];
+                for i in 0..latest_disks.len() {
+                    if latest_disks[i].is_none() {
                         continue;
                     }
-                    copyPartsMetadata[i] = partsMetadata[i].clone();
+                    copy_parts_metadata[i] = parts_metadata[i].clone();
                 }
 
-                for i in 0..outDatedDisks.len() {
-                    if outDatedDisks[i].is_none() {
+                for i in 0..out_dated_disks.len() {
+                    if out_dated_disks[i].is_none() {
                         continue;
                     }
                     // Make sure to write the FileInfo information
                     // that is expected to be in quorum.
-                    partsMetadata[i] = cleanFileInfo(&latestMeta);
+                    parts_metadata[i] = clean_file_info(&latest_meta);
                 }
 
                 // source data dir shall be empty in case of XLV1
                 // differentiate it with dstDataDir for readability
                 // srcDataDir is the one used with newBitrotReader()
                 // to read existing content.
-                let srcDataDir = latestMeta.DataDir.clone();
-                let mut dstDataDir = latestMeta.DataDir.clone();
-                if latestMeta.XLV1 {
-                    dstDataDir = migrateDataDir.clone();
+                let src_data_dir = latest_meta.data_dir.clone();
+                let mut dst_data_dir = latest_meta.data_dir.clone();
+                if latest_meta.xlv1 {
+                    dst_data_dir = migrate_data_dir.clone();
                 }
 
-                let mut inlineBuffers: Vec<Option<Arc<std::sync::Mutex<Vec<u8>>>>> = Vec::new();
-                if !latestMeta.Deleted && !latestMeta.IsRemote() {
-                    if latestMeta.InlineData() {
-                        inlineBuffers = (0..outDatedDisks.len()).map(|_| None).collect();
+                let mut inline_buffers: Vec<Option<Arc<std::sync::Mutex<Vec<u8>>>>> = Vec::new();
+                if !latest_meta.deleted && !latest_meta.is_remote() {
+                    if latest_meta.inline_data() {
+                        inline_buffers = (0..out_dated_disks.len()).map(|_| None).collect();
                     }
 
-                    let erasureInfo = latestMeta.Erasure.clone();
-                    for partIndex in 0..latestMeta.Parts.len() {
-                        let partSize = latestMeta.Parts[partIndex].Size;
-                        let partActualSize = latestMeta.Parts[partIndex].ActualSize;
-                        let partModTime = latestMeta.Parts[partIndex].ModTime.clone();
-                        let partNumber = latestMeta.Parts[partIndex].Number;
-                        let partIdx = latestMeta.Parts[partIndex].Index.clone();
-                        let partChecksums = latestMeta.Parts[partIndex].Checksums.clone();
-                        let tillOffset = erasure.ShardFileOffset(0, partSize, partSize);
-                        let mut readers: Vec<Option<ReaderAtShared>> = vec![None; latestDisks.len()];
-                        let mut prefer: Vec<bool> = vec![false; latestDisks.len()];
-                        let checksumAlgo = erasureInfo.GetChecksumInfo(partNumber as i64).Algorithm;
-                        for (i, disk) in latestDisks.iter().enumerate() {
+                    let erasure_info = latest_meta.erasure.clone();
+                    for part_index in 0..latest_meta.parts.len() {
+                        let part_size = latest_meta.parts[part_index].size;
+                        let part_actual_size = latest_meta.parts[part_index].actual_size;
+                        let part_mod_time = latest_meta.parts[part_index].mod_time.clone();
+                        let part_number = latest_meta.parts[part_index].number;
+                        let part_idx = latest_meta.parts[part_index].index.clone();
+                        let part_checksums = latest_meta.parts[part_index].checksums.clone();
+                        let till_offset = erasure.shard_file_offset(0, part_size, part_size);
+                        let mut readers: Vec<Option<ReaderAtShared>> = vec![None; latest_disks.len()];
+                        let mut prefer: Vec<bool> = vec![false; latest_disks.len()];
+                        let checksum_algo = erasure_info.get_checksum_info(part_number as i64).algorithm;
+                        for (i, disk) in latest_disks.iter().enumerate() {
                             if disk.is_none() {
                                 continue;
                             }
                             let disk = disk.as_ref().unwrap();
-                            let thisPartErrs = shuffleCheckParts(&dataErrsByPart[&partIndex], &latestMeta.Erasure.Distribution);
-                            if thisPartErrs[i] != checkPartSuccess {
+                            let this_part_errs = shuffle_check_parts(&data_errs_by_part[&part_index], &latest_meta.erasure.distribution);
+                            if this_part_errs[i] != CHECK_PART_SUCCESS {
                                 continue;
                             }
-                            let checksumInfo = copyPartsMetadata[i].Erasure.GetChecksumInfo(partNumber as i64);
-                            let partPath = pathJoin(&[object, &srcDataDir, &format!("part.{partNumber}")]);
-                            readers[i] = Some(Arc::new(tokio::sync::Mutex::new(newBitrotReader(disk.clone(), copyPartsMetadata[i].Data.clone().unwrap_or_default(), bucket, &partPath, tillOffset, checksumAlgo,
-                                checksumInfo.Hash, erasure.ShardSize()))));
-                            prefer[i] = disk.Hostname() == "";
+                            let checksum_info = copy_parts_metadata[i].erasure.get_checksum_info(part_number as i64);
+                            let part_path = path_join(&[object, &src_data_dir, &format!("part.{part_number}")]);
+                            readers[i] = Some(Arc::new(tokio::sync::Mutex::new(new_bitrot_reader(disk.clone(), copy_parts_metadata[i].data.clone().unwrap_or_default(), bucket, &part_path, till_offset, checksum_algo,
+                                checksum_info.hash, erasure.shard_size()))));
+                            prefer[i] = disk.hostname() == "";
                         }
-                        let mut writers: Vec<Option<ShardWriter>> = (0..outDatedDisks.len()).map(|_| None).collect();
-                        for (i, disk) in outDatedDisks.iter().enumerate() {
+                        let mut writers: Vec<Option<ShardWriter>> = (0..out_dated_disks.len()).map(|_| None).collect();
+                        for (i, disk) in out_dated_disks.iter().enumerate() {
                             if disk.is_none() {
                                 continue;
                             }
                             let disk = disk.as_ref().unwrap();
-                            let partPath = pathJoin(&[&tmpID, &dstDataDir, &format!("part.{partNumber}")]);
-                            if !inlineBuffers.is_empty() {
-                                let mut buf = grid::GetByteBufferCap(erasure.ShardFileSize(latestMeta.Size) as usize + 64);
+                            let part_path = path_join(&[&tmp_id, &dst_data_dir, &format!("part.{part_number}")]);
+                            if !inline_buffers.is_empty() {
+                                let mut buf = grid::get_byte_buffer_cap(erasure.shard_file_size(latest_meta.size) as usize + 64);
                                 buf.clear();
-                                inlineBuffers[i] = Some(Arc::new(std::sync::Mutex::new(buf)));
+                                inline_buffers[i] = Some(Arc::new(std::sync::Mutex::new(buf)));
                                 // TODO(port): Go defers grid.PutByteBuffer(buf) here (buffer aliases bytes.Buffer)
 
-                                writers[i] = Some(newStreamingBitrotWriterBuffer(inlineBuffers[i].clone().unwrap(), DefaultBitrotAlgorithm, erasure.ShardSize()));
+                                writers[i] = Some(new_streaming_bitrot_writer_buffer(inline_buffers[i].clone().unwrap(), DEFAULT_BITROT_ALGORITHM, erasure.shard_size()));
                             } else {
-                                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, self.sys().tmp(), &partPath,
-                                    tillOffset, DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
+                                writers[i] = Some(new_bitrot_writer(disk.clone(), bucket, self.sys().tmp(), &part_path,
+                                    till_offset, DEFAULT_BITROT_ALGORITHM, erasure.shard_size(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
                             }
                         }
 
                         // Heal each part. erasure.Heal() will write the healed
                         // part to .minio.sys/tmp/uuid/ which needs to be renamed
                         // later to the final location.
-                        let herr = erasure.Heal(ctx, &mut writers, readers.clone(), partSize, &prefer).await;
+                        let herr = erasure.heal(ctx, &mut writers, readers.clone(), part_size, &prefer).await;
                         let mut rs: Vec<Option<Box<dyn ReadAt>>> = readers.into_iter().map(|r| r.and_then(|a| Arc::try_unwrap(a).ok()).map(tokio::sync::Mutex::into_inner)).collect();
-                        closeBitrotReaders(&mut rs).await;
-                        let closeErrs = closeBitrotWriters(&mut writers).await;
+                        close_bitrot_readers(&mut rs).await;
+                        let close_errs = close_bitrot_writers(&mut writers).await;
                         if let Err(err) = herr {
                             return (result, Some(err));
                         }
 
                         // outDatedDisks that had write errors should not be
                         // written to for remaining parts, so we nil it out.
-                        for i in 0..outDatedDisks.len() {
-                            if outDatedDisks[i].is_none() {
+                        for i in 0..out_dated_disks.len() {
+                            if out_dated_disks[i].is_none() {
                                 continue;
                             }
 
                             // A non-nil stale disk which did not receive
                             // a healed part checksum had a write error.
                             if writers[i].is_none() {
-                                outDatedDisks[i] = None;
-                                disksToHealCount -= 1;
+                                out_dated_disks[i] = None;
+                                disks_to_heal_count -= 1;
                                 continue;
                             }
 
                             // A non-nil stale disk which got error on Close()
-                            if closeErrs[i].is_some() {
-                                outDatedDisks[i] = None;
-                                disksToHealCount -= 1;
+                            if close_errs[i].is_some() {
+                                out_dated_disks[i] = None;
+                                disks_to_heal_count -= 1;
                                 continue;
                             }
 
-                            partsMetadata[i].DataDir = dstDataDir.clone();
-                            partsMetadata[i].AddObjectPart(partNumber as i64, "", partSize, partActualSize, partModTime.clone(), partIdx.clone(), partChecksums.clone().unwrap_or_default());
-                            if !inlineBuffers.is_empty() && inlineBuffers[i].is_some() {
-                                partsMetadata[i].Data = Some(inlineBuffers[i].as_ref().unwrap().lock().unwrap().clone());
-                                partsMetadata[i].SetInlineData();
+                            parts_metadata[i].data_dir = dst_data_dir.clone();
+                            parts_metadata[i].add_object_part(part_number as i64, "", part_size, part_actual_size, part_mod_time.clone(), part_idx.clone(), part_checksums.clone().unwrap_or_default());
+                            if !inline_buffers.is_empty() && inline_buffers[i].is_some() {
+                                parts_metadata[i].data = Some(inline_buffers[i].as_ref().unwrap().lock().unwrap().clone());
+                                parts_metadata[i].set_inline_data();
                             } else {
-                                partsMetadata[i].Data = None;
+                                parts_metadata[i].data = None;
                             }
                         }
 
                         // If all disks are having errors, we give up.
-                        if disksToHealCount == 0 {
+                        if disks_to_heal_count == 0 {
                             return (result, Some(anyhow!("all drives had write errors, unable to heal {bucket}/{object}")));
                         }
                     }
                 }
 
-                deferTmpID = Some(tmpID.clone()); // defer er.deleteAll(context.Background(), self.sys().tmp(), tmpID)
+                defer_tmp_id = Some(tmp_id.clone()); // defer er.deleteAll(context.Background(), self.sys().tmp(), tmpID)
 
                 // Rename from tmp location to the actual location.
-                for i in 0..outDatedDisks.len() {
-                    if outDatedDisks[i].is_none() {
+                for i in 0..out_dated_disks.len() {
+                    if out_dated_disks[i].is_none() {
                         continue;
                     }
-                    let disk = outDatedDisks[i].clone().unwrap();
+                    let disk = out_dated_disks[i].clone().unwrap();
 
                     // record the index of the updated disks
-                    partsMetadata[i].Erasure.Index = i + 1;
+                    parts_metadata[i].erasure.index = i + 1;
 
                     // Attempt a rename now from healed data to final location.
-                    partsMetadata[i].SetHealing();
+                    parts_metadata[i].set_healing();
 
-                    if let Err(err) = disk.RenameData(ctx, RenameMove { src: StoragePath::new(self.sys().tmp().to_string(), tmpID.to_string()), dst: StoragePath::new(bucket.to_string(), object.to_string()) }, partsMetadata[i].clone(), RenameOptions::default()).await {
+                    if let Err(err) = disk.rename_data(ctx, RenameMove { src: StoragePath::new(self.sys().tmp().to_string(), tmp_id.to_string()), dst: StoragePath::new(bucket.to_string(), object.to_string()) }, parts_metadata[i].clone(), RenameOptions::default()).await {
                         return (result, Some(err));
                     }
 
                     // - Remove any remaining parts from outdated disks from before transition.
-                    if partsMetadata[i].IsRemote() {
-                        let rmDataDir = partsMetadata[i].DataDir.clone();
-                        let _ = disk.Delete(ctx, bucket.to_string(), (pathJoin(&[&encodeDirObject(object), &rmDataDir])).to_string(), DeleteOptions {
-                            Immediate: true,
-                            Recursive: true,
+                    if parts_metadata[i].is_remote() {
+                        let rm_data_dir = parts_metadata[i].data_dir.clone();
+                        let _ = disk.delete(ctx, bucket.to_string(), (path_join(&[&encode_dir_object(object), &rm_data_dir])).to_string(), DeleteOptions {
+                            immediate: true,
+                            recursive: true,
                             ..Default::default()
                         }).await;
                     }
 
-                    for (j, v) in result.Before.Drives.clone().iter().enumerate() {
-                        if v.Endpoint == disk.Endpoint().String() {
-                            result.After.Drives[j].State = admin_types::DriveStateOk.to_string();
+                    for (j, v) in result.before.drives.clone().iter().enumerate() {
+                        if v.endpoint == disk.endpoint().string() {
+                            result.after.drives[j].state = admin_types::DRIVE_STATE_OK.to_string();
                         }
                     }
                 }
@@ -452,16 +452,16 @@ impl erasureObjects {
         };
 
         // Deferred calls, in LIFO order: deleteAll(tmpID), lk.Unlock, healTrace, auditHealObject.
-        if let Some(tmpID) = &deferTmpID {
-            self.deleteAll(self.sys().tmp(), tmpID).await;
+        if let Some(tmp_id) = &defer_tmp_id {
+            self.delete_all(self.sys().tmp(), tmp_id).await;
         }
-        if let Some((lk, lkctx)) = lockHeld {
-            lk.Unlock(lkctx);
+        if let Some((lk, lkctx)) = lock_held {
+            lk.unlock_exclusive(lkctx);
         }
-        if let Some(startTime) = traceStart {
-            healTrace(&self.deps, healingMetricObject, startTime, bucket, object, Some(&opts), err.as_ref(), Some(&result));
+        if let Some(start_time) = trace_start {
+            heal_trace(&self.deps, HEALING_METRIC_OBJECT, start_time, bucket, object, Some(&opts), err.as_ref(), Some(&result));
         }
-        self.auditHealObject(ctx, bucket, object, versionID, &result, err.as_ref());
+        self.audit_heal_object(ctx, bucket, object, version_id, &result, err.as_ref());
         (result, err)
     }
 }

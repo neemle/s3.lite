@@ -6,15 +6,15 @@ use futures::future::BoxFuture;
 use tokio::sync::mpsc::Receiver;
 use super::*;
 
-impl metacacheReader {
+impl MetacacheReader {
 
     // readFn will return all remaining objects
     // and provide a callback for each entry read in order
     // as long as true is returned on the callback.
-    pub fn readFn(&mut self, mut f: impl FnMut(metaCacheEntry) -> bool) -> Result<()> {
-        self.checkInit();
+    pub fn read_fn(&mut self, mut f: impl FnMut(MetaCacheEntry) -> bool) -> Result<()> {
+        self.check_init();
         if self.err.is_some() {
-            return Err(self.curErr());
+            return Err(self.cur_err());
         }
         if self.current.name != "" {
             f(self.current.clone());
@@ -22,8 +22,8 @@ impl metacacheReader {
             self.current.metadata = Vec::new();
         }
         loop {
-            self.expectMore(false)?;
-            let meta = self.readEntryUnpooled()?;
+            self.expect_more(false)?;
+            let meta = self.read_entry_unpooled()?;
             // Send it!
             if !f(meta) {
                 return Ok(());
@@ -35,10 +35,10 @@ impl metacacheReader {
     // or all if n < 0.
     // Will return io.EOF if end of stream is reached.
     // NOTE: Go returns ([]string, error) where partial results accompany io.EOF; kept as a tuple.
-    pub fn readNames(&mut self, n: i32) -> (Vec<String>, Option<Error>) {
-        self.checkInit();
+    pub fn read_names(&mut self, n: i32) -> (Vec<String>, Option<Error>) {
+        self.check_init();
         if self.err.is_some() {
-            return (Vec::new(), Some(self.curErr()));
+            return (Vec::new(), Some(self.cur_err()));
         }
         if n == 0 {
             return (Vec::new(), None);
@@ -52,7 +52,7 @@ impl metacacheReader {
             self.current.metadata = Vec::new();
         }
         while n < 0 || res.len() < n as usize {
-            match self.readNameSkippingMetadata() {
+            match self.read_name_skipping_metadata() {
                 Ok(name) => res.push(name),
                 Err(e) => return (res, Some(e)),
             }
@@ -61,13 +61,13 @@ impl metacacheReader {
     }
 
     // readNameSkippingMetadata reads the name of the next entry and skips its metadata.
-    fn readNameSkippingMetadata(&mut self) -> Result<String> {
-        self.expectMore(false)?;
-        let name = match self.mr.ReadString() {
+    fn read_name_skipping_metadata(&mut self) -> Result<String> {
+        self.expect_more(false)?;
+        let name = match self.mr.read_string() {
             Ok(name) => name,
-            Err(err) => return Err(self.setErr(err)),
+            Err(err) => return Err(self.set_err(err)),
         };
-        self.skipValue()?;
+        self.skip_value()?;
         Ok(name)
     }
 
@@ -75,9 +75,9 @@ impl metacacheReader {
     // If there are less entries left io.EOF is returned.
     pub fn skip(&mut self, n: i32) -> Result<()> {
         let mut n = n;
-        self.checkInit();
+        self.check_init();
         if self.err.is_some() {
-            return Err(self.curErr());
+            return Err(self.cur_err());
         }
         if n <= 0 {
             return Ok(());
@@ -88,16 +88,16 @@ impl metacacheReader {
             self.current.metadata = Vec::new();
         }
         while n > 0 {
-            self.expectMore(false)?;
-            self.skipValue()?;
-            self.skipValue()?;
+            self.expect_more(false)?;
+            self.skip_value()?;
+            self.skip_value()?;
             n -= 1;
         }
         Ok(())
     }
 
     // Close and release resources.
-    pub fn Close(&mut self) -> Result<()> {
+    pub fn close(&mut self) -> Result<()> {
         let Some(closer) = self.closer.take() else { return Ok(()) };
         closer();
         self.creator = false;
@@ -106,110 +106,110 @@ impl metacacheReader {
 }
 
 // metacacheBlockWriter collects blocks and provides a callback to store them.
-pub struct metacacheBlockWriter {
+pub struct MetacacheBlockWriter {
     pub wg: Option<tokio::task::JoinHandle<()>>,
-    pub streamErr: Arc<std::sync::Mutex<Option<Error>>>,
-    pub blockEntries: usize,
+    pub stream_err: Arc<std::sync::Mutex<Option<Error>>>,
+    pub block_entries: usize,
 }
 
 // nextBlock callback type of newMetacacheBlockWriter.
-pub(crate) type metacacheNextBlockFn = Box<dyn for<'a> FnMut(&'a mut metacacheBlock) -> BoxFuture<'a, Result<()>> + Send>;
+pub(crate) type MetacacheNextBlockFn = Box<dyn for<'a> FnMut(&'a mut MetacacheBlock) -> BoxFuture<'a, Result<()>> + Send>;
 
 // newMetacacheBlockWriter provides a streaming block writer.
 // Each block is the size of the capacity of the input channel.
 // The caller should close to indicate the stream has ended.
-pub fn newMetacacheBlockWriter(r#in: Receiver<metaCacheEntry>, nextBlock: metacacheNextBlockFn) -> metacacheBlockWriter {
-    let streamErr: Arc<std::sync::Mutex<Option<Error>>> = Arc::new(std::sync::Mutex::new(None));
-    let blockEntries = r#in.max_capacity();
-    let buf = bytesBufferWriter::default();
+pub fn new_metacache_block_writer(r#in: Receiver<MetaCacheEntry>, next_block: MetacacheNextBlockFn) -> MetacacheBlockWriter {
+    let stream_err: Arc<std::sync::Mutex<Option<Error>>> = Arc::new(std::sync::Mutex::new(None));
+    let block_entries = r#in.max_capacity();
+    let buf = BytesBufferWriter::default();
     let pipeline = BlockPipeline {
-        current: metacacheBlock::default(),
-        block: newMetacacheWriter(Box::new(buf.clone()), 1 << 20),
+        current: MetacacheBlock::default(),
+        block: new_metacache_writer(Box::new(buf.clone()), 1 << 20),
         buf,
-        streamErr: streamErr.clone(),
-        nextBlock,
+        stream_err: stream_err.clone(),
+        next_block,
     };
-    let wg = tokio::spawn(pipeline.run(r#in, blockEntries));
-    metacacheBlockWriter { wg: Some(wg), streamErr, blockEntries }
+    let wg = tokio::spawn(pipeline.run(r#in, block_entries));
+    MetacacheBlockWriter { wg: Some(wg), stream_err, block_entries }
 }
 
 // BlockPipeline cuts the entries it receives into blocks and hands every finished block to nextBlock.
 struct BlockPipeline {
-    current: metacacheBlock,
-    buf: bytesBufferWriter,
-    block: metacacheWriter,
-    streamErr: Arc<std::sync::Mutex<Option<Error>>>,
-    nextBlock: metacacheNextBlockFn,
+    current: MetacacheBlock,
+    buf: BytesBufferWriter,
+    block: MetacacheWriter,
+    stream_err: Arc<std::sync::Mutex<Option<Error>>>,
+    next_block: MetacacheNextBlockFn,
 }
 
 impl BlockPipeline {
-    async fn run(mut self, mut r#in: Receiver<metaCacheEntry>, blockEntries: usize) {
+    async fn run(mut self, mut r#in: Receiver<MetaCacheEntry>, block_entries: usize) {
         let mut n: usize = 0;
         while let Some(o) = r#in.recv().await {
-            if o.name.is_empty() || self.streamErr.lock().unwrap().is_some() {
+            if o.name.is_empty() || self.stream_err.lock().unwrap().is_some() {
                 continue;
             }
-            if self.current.First == "" {
-                self.current.First = o.name.clone();
+            if self.current.first == "" {
+                self.current.first = o.name.clone();
             }
 
-            n = self.cutIfFull(n, blockEntries).await + 1;
+            n = self.cut_if_full(n, block_entries).await + 1;
 
             self.append(o).await;
         }
         if n > 0 || self.current.n == 0 {
-            self.current.EOS = true;
-            self.finishBlock().await;
+            self.current.eos = true;
+            self.finish_block().await;
         }
         // defer block.Close()
-        let _ = self.block.Close().await;
+        let _ = self.block.close().await;
     }
 
     // cutIfFull finishes the block when it has all the entries it takes; returns the number of entries in the block.
-    async fn cutIfFull(&mut self, n: usize, blockEntries: usize) -> usize {
-        if n as isize >= blockEntries as isize - 1 {
-            self.finishBlock().await;
+    async fn cut_if_full(&mut self, n: usize, block_entries: usize) -> usize {
+        if n as isize >= block_entries as isize - 1 {
+            self.finish_block().await;
             return 0;
         }
         n
     }
 
     // append writes the entry to the current block.
-    async fn append(&mut self, o: metaCacheEntry) {
+    async fn append(&mut self, o: MetaCacheEntry) {
         let name = o.name.clone();
         let e = self.block.write(vec![o]).await.err();
         let failed = e.is_some();
-        *self.streamErr.lock().unwrap() = e;
+        *self.stream_err.lock().unwrap() = e;
         if !failed {
-            self.current.Last = name;
+            self.current.last = name;
         }
     }
 
     // finishBlock (closure in Go) hands the current block to nextBlock and starts the next one.
-    async fn finishBlock(&mut self) {
-        if let Err(err) = self.block.Close().await {
-            *self.streamErr.lock().unwrap() = Some(err);
+    async fn finish_block(&mut self) {
+        if let Err(err) = self.block.close().await {
+            *self.stream_err.lock().unwrap() = Some(err);
             return;
         }
         self.current.data = self.buf.0.lock().unwrap().clone();
-        *self.streamErr.lock().unwrap() = (self.nextBlock)(&mut self.current).await.err();
+        *self.stream_err.lock().unwrap() = (self.next_block)(&mut self.current).await.err();
         // Prepare for next
         self.current.n += 1;
         self.buf.0.lock().unwrap().clear();
-        self.block.Reset(Box::new(self.buf.clone()));
-        self.current.First = String::new();
+        self.block.reset(Box::new(self.buf.clone()));
+        self.current.first = String::new();
     }
 }
 
-impl metacacheBlockWriter {
+impl MetacacheBlockWriter {
     // Close the stream.
     // The incoming channel must be closed before calling this.
     // Returns the first error the occurred during the writing if any.
-    pub async fn Close(&mut self) -> Result<()> {
+    pub async fn close(&mut self) -> Result<()> {
         if let Some(wg) = self.wg.take() {
             let _ = wg.await;
         }
-        let e = self.streamErr.lock().unwrap().take();
+        let e = self.stream_err.lock().unwrap().take();
         match e {
             Some(e) => Err(e),
             None => Ok(()),
@@ -218,52 +218,53 @@ impl metacacheBlockWriter {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct metacacheBlock {
+#[serde(rename = "metacacheBlock")]
+pub struct MetacacheBlock {
     #[serde(skip)]
     pub data: Vec<u8>,
     #[serde(skip)]
     pub n: i32,
     #[serde(rename = "f")]
-    pub First: String,
+    pub first: String,
     #[serde(rename = "l")]
-    pub Last: String,
+    pub last: String,
     #[serde(rename = "eos", default, skip_serializing_if = "std::ops::Not::not")]
-    pub EOS: bool,
+    pub eos: bool,
 }
 
-impl metacacheBlock {
-    pub fn headerKV(&self) -> Option<HashMap<String, String>> {
+impl MetacacheBlock {
+    pub fn header_kv(&self) -> Option<HashMap<String, String>> {
         let b = self;
         let v = match serde_json::to_string(b) {
             Ok(v) => v,
             Err(err) => {
-                bugLogIf(&Ctx::background(), Some(&err.into()), &[]); // Unlikely
+                bug_log_if(&Ctx::background(), Some(&err.into()), &[]); // Unlikely
                 return None;
             }
         };
         let mut m = HashMap::new();
-        m.insert(format!("{}-metacache-part-{}", ReservedMetadataPrefixLower, b.n), v);
+        m.insert(format!("{}-metacache-part-{}", RESERVED_METADATA_PREFIX_LOWER, b.n), v);
         Some(m)
     }
 
     // pastPrefix returns true if the given prefix is before start of the block.
-    pub fn pastPrefix(&self, prefix: &str) -> bool {
+    pub fn past_prefix(&self, prefix: &str) -> bool {
         let b = self;
-        if prefix == "" || b.First.starts_with(prefix) {
+        if prefix == "" || b.first.starts_with(prefix) {
             return false;
         }
         // We have checked if prefix matches, so we can do direct compare.
-        b.First.as_str() > prefix
+        b.first.as_str() > prefix
     }
 
     // endedPrefix returns true if the given prefix ends within the block.
-    pub fn endedPrefix(&self, prefix: &str) -> bool {
+    pub fn ended_prefix(&self, prefix: &str) -> bool {
         let b = self;
-        if prefix == "" || b.Last.starts_with(prefix) {
+        if prefix == "" || b.last.starts_with(prefix) {
             return false;
         }
 
         // We have checked if prefix matches, so we can do direct compare.
-        b.Last.as_str() > prefix
+        b.last.as_str() > prefix
     }
 }

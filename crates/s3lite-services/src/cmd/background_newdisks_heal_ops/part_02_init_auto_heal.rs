@@ -8,19 +8,19 @@ use crate::domain::kernel::units;
 use s3lite_rt::supervisor::spawn_supervised;
 use super::*;
 
-pub(crate) async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
-    let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() else {
+pub(crate) async fn init_auto_heal(ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
+    let Some(z) = obj_api.as_any().downcast_ref::<ErasureServerPools>() else {
         return;
     };
 
     let heal = z.deps.heal;
-    initBackgroundHealing(z.deps.app, ctx, objAPI.clone()).await; // start quick background healing
-    if env::Get("_S3LITE_AUTO_DRIVE_HEALING", config::EnableOn) == config::EnableOn {
-        heal.background_heal_state.pushHealLocalDisks(&getLocalDisksToHeal(&z.deps.drives, z.deps.rt).await);
-        let (c, z) = (ctx.clone(), objAPI.clone());
+    init_background_healing(z.deps.app, ctx, obj_api.clone()).await; // start quick background healing
+    if env::get_value("_S3LITE_AUTO_DRIVE_HEALING", config::ENABLE_ON) == config::ENABLE_ON {
+        heal.background_heal_state.push_heal_local_disks(&get_local_disks_to_heal(&z.deps.drives, z.deps.rt).await);
+        let (c, z) = (ctx.clone(), obj_api.clone());
         spawn_supervised("monitor local disks and heal", ctx.to_token(), move || {
             let (c, z) = (c.clone(), z.clone());
-            async move { monitorLocalDisksAndHeal(&c, z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
+            async move { monitor_local_disks_and_heal(&c, z.as_any().downcast_ref::<ErasureServerPools>().unwrap()).await }
         });
     }
 
@@ -28,48 +28,48 @@ pub(crate) async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     let sys = z.sys().clone();
     spawn_supervised("MRF persistence", ctx.to_token(), move || {
         let (drives, sys) = (drives.clone(), sys.clone());
-        async move { heal.mrf_state.startMRFPersistence(&drives, &sys).await }
+        async move { heal.mrf_state.start_mrf_persistence(&drives, &sys).await }
     });
-    let z = objAPI.clone();
+    let z = obj_api.clone();
     spawn_supervised("MRF heal routine", ctx.to_token(), move || {
         let z = z.clone();
-        async move { heal.mrf_state.healRoutine(z.as_any().downcast_ref::<erasureServerPools>().unwrap()).await }
+        async move { heal.mrf_state.heal_routine(z.as_any().downcast_ref::<ErasureServerPools>().unwrap()).await }
     });
 }
 
-pub(crate) async fn getLocalDisksToHeal(drives: &LocalDrives, rt: &RuntimeState) -> Endpoints {
-    let mut disksToHeal: Vec<Endpoint> = Vec::new();
-    let localDrives = drives.snapshot();
-    for disk in localDrives.iter().flatten() {
-        let res = disk.DiskInfo(&Ctx::default(), DiskInfoOptions::default()).await;
+pub(crate) async fn get_local_disks_to_heal(drives: &LocalDrives, rt: &RuntimeState) -> Endpoints {
+    let mut disks_to_heal: Vec<Endpoint> = Vec::new();
+    let local_drives = drives.snapshot();
+    for disk in local_drives.iter().flatten() {
+        let res = disk.disk_info(&Ctx::default(), DiskInfoOptions::default()).await;
         if let Err(err) = res
             && err.chain().any(|e| e.to_string() == StorageError::UnformattedDisk.to_string()) {
-                disksToHeal.push(disk.Endpoint());
+                disks_to_heal.push(disk.endpoint());
                 continue;
             }
-        if let Some(h) = disk.Healing()
-            && !h.Finished {
-                disksToHeal.push(disk.Endpoint());
+        if let Some(h) = disk.healing()
+            && !h.finished {
+                disks_to_heal.push(disk.endpoint());
             }
     }
-    if disksToHeal.len() == rt.endpoints.read().NEndpoints() {
+    if disks_to_heal.len() == rt.endpoints.read().n_endpoints() {
         // When all disks == all command line endpoints
         // this is a fresh setup, no need to trigger healing.
         return Endpoints::default();
     }
-    Endpoints(disksToHeal)
+    Endpoints(disks_to_heal)
 }
 
 
-pub(crate) async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint) -> Result<()> {
-    let (poolIdx, setIdx) = (endpoint.PoolIdx, endpoint.SetIdx);
-    let disk = getStorageViaEndpoint(&z.deps.drives, &endpoint);
+pub(crate) async fn heal_fresh_disk(ctx: &Ctx, z: &ErasureServerPools, endpoint: Endpoint) -> Result<()> {
+    let (pool_idx, set_idx) = (endpoint.pool_idx, endpoint.set_idx);
+    let disk = get_storage_via_endpoint(&z.deps.drives, &endpoint);
     if disk.is_none() {
         return Err(anyhow!("Unexpected error disk must be initialized by now after formatting: {endpoint}"));
     }
     let disk = disk.unwrap();
 
-    if let Err(err) = disk.DiskInfo(ctx, DiskInfoOptions::default()).await {
+    if let Err(err) = disk.disk_info(ctx, DiskInfoOptions::default()).await {
         if err.chain().any(|e| e.to_string() == StorageError::DriveIsRoot.to_string()) {
             // This is a root drive, ignore and move on
             return Ok(());
@@ -80,19 +80,19 @@ pub(crate) async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: E
     }
 
     // Prevent parallel erasure set healing
-    let locker = z.NewNSLock(z.sys().meta(), &format!("new-drive-healing/{poolIdx}/{setIdx}"));
-    let lkctx = match locker.GetLock(ctx, &z.deps.heal.new_disk_healing_timeout).await {
+    let locker = z.new_ns_lock(z.sys().meta(), &format!("new-drive-healing/{pool_idx}/{set_idx}"));
+    let lkctx = match locker.get_lock(ctx, &z.deps.heal.new_disk_healing_timeout).await {
         Ok(l) => l,
         Err(err) => {
             return Err(anyhow!("Healing of drive '{}' on {} pool, belonging to {} erasure set already in progress: {}",
-                disk, units::ordinal(poolIdx + 1), units::ordinal(setIdx + 1), err));
+                disk, units::ordinal(pool_idx + 1), units::ordinal(set_idx + 1), err));
         }
     };
-    let ctx = &lkctx.Context();
-    scopeguard::defer! { locker.Unlock(lkctx.clone()); }
+    let ctx = &lkctx.context();
+    scopeguard::defer! { locker.unlock_exclusive(lkctx.clone()); }
 
     // Load healing tracker in this disk
-    let mut tracker = match loadHealingTracker(ctx, Some(disk.clone()), z.sys()).await {
+    let mut tracker = match load_healing_tracker(ctx, Some(disk.clone()), z.sys()).await {
         Ok(t) => t,
         Err(err) => {
             // A healing tracker may be deleted if another disk in the
@@ -101,111 +101,111 @@ pub(crate) async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: E
             if err.chain().any(|e| e.to_string() == StorageError::FileNotFound.to_string()) {
                 return Ok(());
             }
-            healingLogIf(ctx, anyhow!("Unable to load healing tracker on '{disk}': {err}, re-initializing.."), &[]);
-            initHealingTracker(disk.clone(), &mustGetUUID(), z.sys())
+            healing_log_if(ctx, anyhow!("Unable to load healing tracker on '{disk}': {err}, re-initializing.."), &[]);
+            init_healing_tracker(disk.clone(), &must_get_uuid(), z.sys())
         }
     };
 
-    healingLogEvent(ctx, &format!("Healing drive '{endpoint}' - the heal status of the admin API shows the progress."), &[]);
+    healing_log_event(ctx, &format!("Healing drive '{endpoint}' - the heal status of the admin API shows the progress."), &[]);
 
-    let mut buckets = z.ListBuckets(ctx, BucketOptions::default()).await.unwrap_or_default();
+    let mut buckets = z.list_buckets(ctx, BucketOptions::default()).await.unwrap_or_default();
     // Buckets data are dispersed in multiple pools/sets, make
     // sure to heal all bucket metadata configuration.
     buckets.push(BucketInfo {
-        Name: pathJoin(&[z.sys().meta(), sysConfigPrefix]),
+        name: path_join(&[z.sys().meta(), SYS_CONFIG_PREFIX]),
         ..Default::default()
     });
     buckets.push(BucketInfo {
-        Name: pathJoin(&[z.sys().meta(), bucketMetaPrefix]),
+        name: path_join(&[z.sys().meta(), BUCKET_META_PREFIX]),
         ..Default::default()
     });
 
     // Heal latest buckets first.
     buckets.sort_by(|bi, bj| {
-        let (a, b) = (bi.Name.starts_with(z.sys().meta()), bj.Name.starts_with(z.sys().meta()));
+        let (a, b) = (bi.name.starts_with(z.sys().meta()), bj.name.starts_with(z.sys().meta()));
         if a != b {
             // less(i, j) == a
             return if a { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater };
         }
         // less(i, j) == buckets[i].Created.After(buckets[j].Created)
-        bj.Created.cmp(&bi.Created)
+        bj.created.cmp(&bi.created)
     });
 
     // Load bucket totals
-    let mut cache = dataUsageCache::default();
-    if let Ok(()) = cache.load(&ctx.to_token(), z.serverPools[poolIdx as usize].sets[setIdx as usize].clone(), dataUsageCacheName).await {
-        let dataUsageInfo = cache.dui(dataUsageRoot, &[]);
-        tracker.ObjectsTotalCount = dataUsageInfo.ObjectsTotalCount;
-        tracker.ObjectsTotalSize = dataUsageInfo.ObjectsTotalSize;
+    let mut cache = DataUsageCache::default();
+    if let Ok(()) = cache.load(&ctx.to_token(), z.server_pools[pool_idx as usize].sets[set_idx as usize].clone(), DATA_USAGE_CACHE_NAME).await {
+        let data_usage_info = cache.dui(DATA_USAGE_ROOT, &[]);
+        tracker.objects_total_count = data_usage_info.objects_total_count;
+        tracker.objects_total_size = data_usage_info.objects_total_size;
     }
 
-    let (diskPool, diskSet, diskIdx) = disk.GetDiskLoc();
-    (tracker.PoolIndex, tracker.SetIndex, tracker.DiskIndex) = (diskPool as i64, diskSet as i64, diskIdx as i64);
-    tracker.setQueuedBuckets(&buckets);
+    let (disk_pool, disk_set, disk_idx) = disk.get_disk_loc();
+    (tracker.pool_index, tracker.set_index, tracker.disk_index) = (disk_pool as i64, disk_set as i64, disk_idx as i64);
+    tracker.set_queued_buckets(&buckets);
     tracker.save(z.deps.app, ctx).await?;
 
     // Start or resume healing of this erasure set
-    let queued = tracker.QueuedBuckets.clone();
+    let queued = tracker.queued_buckets.clone();
     // the heal loop shares the tracker (Go passes *healingTracker); take it back once the heal has returned
-    let sharedTracker = Arc::new(sharedHealingTracker::new(tracker, z.deps.app));
-    let healRes = z.serverPools[poolIdx as usize].sets[setIdx as usize].healErasureSet(ctx, &queued, sharedTracker.clone()).await;
-    let mut tracker = match Arc::try_unwrap(sharedTracker) {
+    let shared_tracker = Arc::new(SharedHealingTracker::new(tracker, z.deps.app));
+    let heal_res = z.server_pools[pool_idx as usize].sets[set_idx as usize].heal_erasure_set(ctx, &queued, shared_tracker.clone()).await;
+    let mut tracker = match Arc::try_unwrap(shared_tracker) {
         Ok(shared) => shared.into_inner(),
         Err(shared) => shared.snapshot(),
     };
-    healRes?;
+    heal_res?;
 
     // if objects have failed healing, we attempt a retry to heal the drive upto 3 times before giving up.
-    if tracker.ItemsFailed > 0 && tracker.RetryAttempts < 4 {
-        tracker.RetryAttempts += 1;
+    if tracker.items_failed > 0 && tracker.retry_attempts < 4 {
+        tracker.retry_attempts += 1;
 
-        healingLogEvent(ctx, &format!("Healing of drive '{}' is incomplete, retrying {} time (healed: {}, skipped: {}, failed: {}).", disk,
-            units::ordinal(tracker.RetryAttempts as i64), tracker.ItemsHealed, tracker.ItemsSkipped, tracker.ItemsFailed), &[]);
+        healing_log_event(ctx, &format!("Healing of drive '{}' is incomplete, retrying {} time (healed: {}, skipped: {}, failed: {}).", disk,
+            units::ordinal(tracker.retry_attempts as i64), tracker.items_healed, tracker.items_skipped, tracker.items_failed), &[]);
 
-        tracker.resetHealing();
-        if let Err(e) = tracker.update(z.deps.app, ctx).await { bugLogIf(ctx, e, &[]); }
+        tracker.reset_healing();
+        if let Err(e) = tracker.update(z.deps.app, ctx).await { bug_log_if(ctx, e, &[]); }
 
         return Err(AutoHealError::RetryHealing.into());
     }
 
-    if tracker.ItemsFailed > 0 {
-        healingLogEvent(ctx, &format!("Healing of drive '{}' is incomplete, retried {} times (healed: {}, skipped: {}, failed: {}).", disk,
-            tracker.RetryAttempts, tracker.ItemsHealed, tracker.ItemsSkipped, tracker.ItemsFailed), &[]);
-    } else if tracker.RetryAttempts > 0 {
-        healingLogEvent(ctx, &format!("Healing of drive '{}' is complete, retried {} times (healed: {}, skipped: {}).", disk,
-            tracker.RetryAttempts - 1, tracker.ItemsHealed, tracker.ItemsSkipped), &[]);
+    if tracker.items_failed > 0 {
+        healing_log_event(ctx, &format!("Healing of drive '{}' is incomplete, retried {} times (healed: {}, skipped: {}, failed: {}).", disk,
+            tracker.retry_attempts, tracker.items_healed, tracker.items_skipped, tracker.items_failed), &[]);
+    } else if tracker.retry_attempts > 0 {
+        healing_log_event(ctx, &format!("Healing of drive '{}' is complete, retried {} times (healed: {}, skipped: {}).", disk,
+            tracker.retry_attempts - 1, tracker.items_healed, tracker.items_skipped), &[]);
     } else {
-        healingLogEvent(ctx, &format!("Healing of drive '{}' is finished (healed: {}, skipped: {}).", disk, tracker.ItemsHealed, tracker.ItemsSkipped), &[]);
+        healing_log_event(ctx, &format!("Healing of drive '{}' is finished (healed: {}, skipped: {}).", disk, tracker.items_healed, tracker.items_skipped), &[]);
     }
-    if *serverDebugLog {
-        tracker.printTo(&mut std::io::stdout());
+    if *SERVER_DEBUG_LOG {
+        tracker.print_to(&mut std::io::stdout());
         print!("\n");
     }
 
-    if tracker.HealID.is_empty() { // HealID was empty only before Feb 2023
-        if let Err(e) = tracker.delete(ctx).await { bugLogIf(ctx, e, &[]); }
+    if tracker.heal_id.is_empty() { // HealID was empty only before Feb 2023
+        if let Err(e) = tracker.delete(ctx).await { bug_log_if(ctx, e, &[]); }
         return Ok(());
     }
 
     // Remove .healing.bin from all disks with similar heal-id
-    let disks = z.GetDisks(poolIdx as usize, setIdx as usize)?;
+    let disks = z.get_disks(pool_idx as usize, set_idx as usize)?;
 
     for disk in disks.iter() {
         if disk.is_none() {
             continue;
         }
 
-        let mut t = match loadHealingTracker(ctx, disk.clone(), z.sys()).await {
+        let mut t = match load_healing_tracker(ctx, disk.clone(), z.sys()).await {
             Ok(t) => t,
             Err(err) => {
                 if !err.chain().any(|e| e.to_string() == StorageError::FileNotFound.to_string()) {
-                    healingLogIf(ctx, err, &[]);
+                    healing_log_if(ctx, err, &[]);
                 }
                 continue;
             }
         };
-        if t.HealID == tracker.HealID {
-            t.Finished = true;
+        if t.heal_id == tracker.heal_id {
+            t.finished = true;
             let _ = t.update(z.deps.app, ctx).await;
         }
     }
@@ -216,7 +216,7 @@ pub(crate) async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: E
 // monitorLocalDisksAndHeal - ensures that detected new disks are healed
 //  1. Only the concerned erasure set will be listed and healed
 //  2. Only the node hosting the disk is responsible to perform the heal
-pub(crate) async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) {
+pub(crate) async fn monitor_local_disks_and_heal(ctx: &Ctx, z: &ErasureServerPools) {
     let heal = z.deps.heal;
     // Perform automatic disk healing when a disk is replaced locally.
     // (Go timer Reset after each fire == sleep per loop iteration)
@@ -225,37 +225,37 @@ pub(crate) async fn monitorLocalDisksAndHeal(ctx: &Ctx, z: &erasureServerPools) 
             _ = ctx.cancelled() => {
                 return;
             }
-            _ = tokio::time::sleep(defaultMonitorNewDiskInterval) => {
-                let healDisks = heal.background_heal_state.getHealLocalDiskEndpoints();
-                if healDisks.is_empty() {
+            _ = tokio::time::sleep(DEFAULT_MONITOR_NEW_DISK_INTERVAL) => {
+                let heal_disks = heal.background_heal_state.get_heal_local_disk_endpoints();
+                if heal_disks.is_empty() {
                     // Reset for next interval.
                     continue;
                 }
 
                 // Reformat disks immediately
-                if let Err(err) = z.HealFormat(&Ctx::default(), false).await
+                if let Err(err) = z.heal_format(&Ctx::default(), false).await
                     && !err.chain().any(|e| e.to_string() == ErasureError::NoHealRequired.to_string()) {
-                        healingLogIf(ctx, err, &[]);
+                        healing_log_if(ctx, err, &[]);
                         // Reset for next interval.
                         continue;
                     }
 
-                for disk in healDisks.0.into_iter() {
+                for disk in heal_disks.0.into_iter() {
                     let ctx = ctx.clone();
                     let z = z.arc();
                     tokio::spawn(async move {
-                        heal.background_heal_state.setDiskHealingStatus(disk.clone(), true);
-                        if let Err(err) = healFreshDisk(&ctx, &z, disk.clone()).await {
-                            heal.background_heal_state.setDiskHealingStatus(disk.clone(), false);
+                        heal.background_heal_state.set_disk_healing_status(disk.clone(), true);
+                        if let Err(err) = heal_fresh_disk(&ctx, &z, disk.clone()).await {
+                            heal.background_heal_state.set_disk_healing_status(disk.clone(), false);
                             let timedout = s3lite_errkit::find::<_, OperationTimedOut>(&err).is_some();
                             let canceled = err.chain().any(|e| e.to_string() == "context canceled");
                             if !canceled && !timedout && !s3lite_errkit::has(&err, &AutoHealError::RetryHealing) {
-                                printEndpointError(z.deps.rt, &disk, &err, false);
+                                print_endpoint_error(z.deps.rt, &disk, &err, false);
                             }
                             return;
                         }
                         // Only upon success pop the healed disk.
-                        heal.background_heal_state.popHealLocalDisks(&[disk.clone()]);
+                        heal.background_heal_state.pop_heal_local_disks(&[disk.clone()]);
                     });
                 }
 

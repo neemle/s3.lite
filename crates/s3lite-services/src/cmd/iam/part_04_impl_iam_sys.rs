@@ -52,33 +52,33 @@ impl IAMSys {
     // elsewhere), the AssumeRole case (because the parent user is real and their
     // policy is associated via policy-set API) and the AssumeRoleWithLDAP case
     // (because the policy association is made via policy-set API).
-    pub async fn SetTempUser(&self, ctx: &Ctx, accessKey: &str, cred: auth::Credentials, policyName: &str) -> Result<Timestamp> {
-        if !self.Initialized() {
+    pub async fn set_temp_user(&self, ctx: &Ctx, access_key: &str, cred: auth::Credentials, policy_name: &str) -> Result<Timestamp> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let mut policyName = policyName.to_string();
+        let mut policy_name = policy_name.to_string();
         if self.auth.iam.authz_plugin().is_some() {
             // If OPA is set, we do not need to set a policy mapping.
-            policyName = String::new();
+            policy_name = String::new();
         }
 
-        let updatedAt = self.store().SetTempUser(ctx, accessKey, cred.clone(), &policyName).await?;
+        let updated_at = self.store().set_temp_user(ctx, access_key, cred.clone(), &policy_name).await?;
 
-        self.notifyForUser(ctx, &cred.AccessKey, true).await;
+        self.notify_for_user(ctx, &cred.access_key, true).await;
 
-        Ok(updatedAt)
+        Ok(updated_at)
     }
 
     // ListBucketUsers - list all users who can access this 'bucket'
-    pub async fn ListBucketUsers(&self, ctx: &Ctx, bucket: &str) -> Result<HashMap<String, admin_types::UserInfo>> {
-        if !self.Initialized() {
+    pub async fn list_bucket_users(&self, ctx: &Ctx, bucket: &str) -> Result<HashMap<String, admin_types::UserInfo>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                self.store().GetBucketUsers(bucket)
+            _ = self.config_loaded.cancelled() => {
+                self.store().get_bucket_users(bucket)
             }
             _ = ctx.cancelled() => {
                 Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
@@ -87,13 +87,13 @@ impl IAMSys {
     }
 
     // ListUsers - list all users.
-    pub async fn ListUsers(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::UserInfo>> {
-        if !self.Initialized() {
+    pub async fn list_users(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::UserInfo>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
         tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                Ok(self.store().GetUsers())
+            _ = self.config_loaded.cancelled() => {
+                Ok(self.store().get_users())
             }
             _ = ctx.cancelled() => {
                 Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
@@ -102,27 +102,27 @@ impl IAMSys {
     }
 
     // ListLDAPUsers - list LDAP users which has
-    pub async fn ListLDAPUsers(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::UserInfo>> {
-        if !self.Initialized() {
+    pub async fn list_ldap_users(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::UserInfo>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        if *self.usersSysType.read() != LDAPUsersSysType {
+        if *self.users_sys_type.read() != LDAP_USERS_SYS_TYPE {
             return Err(IamError::IAMActionNotAllowed.into());
         }
 
         tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                let stsMap = self.store().GetAllSTSUserMappings(Some(&|s: &str| self.LDAPConfig.read().IsLDAPUserDN(s))).await?;
-                let mut ldapUsers: HashMap<String, admin_types::UserInfo> = HashMap::with_capacity(stsMap.len());
-                for (user, policy) in stsMap.iter() {
-                    ldapUsers.insert(user.clone(), admin_types::UserInfo {
-                        PolicyName: policy.clone(),
-                        Status: statusEnabled.to_string().into(),
+            _ = self.config_loaded.cancelled() => {
+                let sts_map = self.store().get_all_sts_user_mappings(Some(&|s: &str| self.ldap_config.read().is_ldap_user_dn(s))).await?;
+                let mut ldap_users: HashMap<String, admin_types::UserInfo> = HashMap::with_capacity(sts_map.len());
+                for (user, policy) in sts_map.iter() {
+                    ldap_users.insert(user.clone(), admin_types::UserInfo {
+                        policy_name: policy.clone(),
+                        status: STATUS_ENABLED.to_string().into(),
                         ..Default::default()
                     });
                 }
-                Ok(ldapUsers)
+                Ok(ldap_users)
             }
             _ = ctx.cancelled() => {
                 Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
@@ -132,79 +132,79 @@ impl IAMSys {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct cleanEntitiesQuery {
-    pub Users: HashMap<String, Option<set::StringSet>>,
-    pub Groups: set::StringSet,
-    pub Policies: set::StringSet,
+pub(crate) struct CleanEntitiesQuery {
+    pub users: HashMap<String, Option<set::StringSet>>,
+    pub groups: set::StringSet,
+    pub policies: set::StringSet,
 }
 
 impl IAMSys {
     // createCleanEntitiesQuery - maps users to their groups and normalizes user or group DNs if ldap.
-    pub(crate) async fn createCleanEntitiesQuery(&self, q: &admin_types::PolicyEntitiesQuery, ldap: bool) -> cleanEntitiesQuery {
-        let mut cleanQ = cleanEntitiesQuery {
-            Users: HashMap::new(),
-            Groups: set::CreateStringSet(&q.Groups),
-            Policies: set::CreateStringSet(&q.Policy),
+    pub(crate) async fn create_clean_entities_query(&self, q: &admin_types::PolicyEntitiesQuery, ldap: bool) -> CleanEntitiesQuery {
+        let mut clean_q = CleanEntitiesQuery {
+            users: HashMap::new(),
+            groups: set::create_string_set(&q.groups),
+            policies: set::create_string_set(&q.policy),
         };
 
         if ldap {
             // Validate and normalize users, then fetch and normalize their groups
             // Also include unvalidated users for backward compatibility.
-            for user in q.Users.iter() {
-                let (lookupRes, actualGroups) = match self.LDAPConfig.read().GetValidatedDNWithGroups(user) {
+            for user in q.users.iter() {
+                let (lookup_res, actual_groups) = match self.ldap_config.read().get_validated_dn_with_groups(user) {
                     Ok(Some((l, g))) => (Some(l), g),
                     _ => (None, Vec::new()),
                 };
-                if let Some(lookupRes) = lookupRes {
-                    let groupSet = set::CreateStringSet(&actualGroups);
+                if let Some(lookup_res) = lookup_res {
+                    let group_set = set::create_string_set(&actual_groups);
 
                     // duplicates can be overwritten, fetched groups should be identical.
-                    cleanQ.Users.insert(lookupRes.NormDN, Some(groupSet));
+                    clean_q.users.insert(lookup_res.norm_dn, Some(group_set));
                 }
                 // Search for non-normalized DN as well for backward compatibility.
-                if !cleanQ.Users.contains_key(user) {
-                    cleanQ.Users.insert(user.clone(), None);
+                if !clean_q.users.contains_key(user) {
+                    clean_q.users.insert(user.clone(), None);
                 }
             }
 
             // Validate and normalize groups.
-            for group in q.Groups.iter() {
-                if let Ok((Some(lookupRes), underDN)) = self.LDAPConfig.read().GetValidatedGroupDN(None, group)
-                    && underDN {
-                        cleanQ.Groups.Add(&lookupRes.NormDN);
+            for group in q.groups.iter() {
+                if let Ok((Some(lookup_res), under_dn)) = self.ldap_config.read().get_validated_group_dn(None, group)
+                    && under_dn {
+                        clean_q.groups.add_entry(&lookup_res.norm_dn);
                     }
             }
         } else {
-            for user in q.Users.iter() {
-                let info = self.store().GetUserInfo(user).await;
-                let mut groupSet: Option<set::StringSet> = None;
+            for user in q.users.iter() {
+                let info = self.store().get_user_info(user).await;
+                let mut group_set: Option<set::StringSet> = None;
                 if let Ok(info) = info {
-                    groupSet = Some(set::CreateStringSet(&info.MemberOf));
+                    group_set = Some(set::create_string_set(&info.member_of));
                 }
-                cleanQ.Users.insert(user.clone(), groupSet);
+                clean_q.users.insert(user.clone(), group_set);
             }
         }
-        cleanQ
+        clean_q
     }
 
     // QueryLDAPPolicyEntities - queries policy associations for LDAP users/groups/policies.
-    pub async fn QueryLDAPPolicyEntities(&self, ctx: &Ctx, q: admin_types::PolicyEntitiesQuery) -> Result<admin_types::PolicyEntitiesResult> {
-        if !self.Initialized() {
+    pub async fn query_ldap_policy_entities(&self, ctx: &Ctx, q: admin_types::PolicyEntitiesQuery) -> Result<admin_types::PolicyEntitiesResult> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        if !self.LDAPConfig.read().Enabled() {
+        if !self.ldap_config.read().enabled() {
             return Err(IamError::IAMActionNotAllowed.into());
         }
 
         tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                let cleanQuery = self.createCleanEntitiesQuery(&q, true).await;
-                let mut pe = self.store().ListPolicyMappings(cleanQuery,
-                    Some(&|s: &str| self.LDAPConfig.read().IsLDAPUserDN(s)),
-                    Some(&|s: &str| self.LDAPConfig.read().IsLDAPGroupDN(s)),
-                    Some(&|s: &str| self.LDAPConfig.read().DecodeDN(s))).await;
-                pe.Timestamp = UTCNow();
+            _ = self.config_loaded.cancelled() => {
+                let clean_query = self.create_clean_entities_query(&q, true).await;
+                let mut pe = self.store().list_policy_mappings(clean_query,
+                    Some(&|s: &str| self.ldap_config.read().is_ldap_user_dn(s)),
+                    Some(&|s: &str| self.ldap_config.read().is_ldap_group_dn(s)),
+                    Some(&|s: &str| self.ldap_config.read().decode_dn(s))).await;
+                pe.timestamp = utc_now();
                 Ok(pe)
             }
             _ = ctx.cancelled() => {
@@ -214,78 +214,78 @@ impl IAMSys {
     }
 
     // IsTempUser - returns if given key is a temporary user and parent user.
-    pub fn IsTempUser(&self, name: &str) -> Result<(bool, String)> {
-        if !self.Initialized() {
+    pub fn is_temp_user(&self, name: &str) -> Result<(bool, String)> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let (u, found) = self.store().GetUser(name);
+        let (u, found) = self.store().get_user(name);
         if !found {
             return Err(IamError::NoSuchUser.into());
         }
-        let cred = u.Credentials;
-        if cred.IsTemp() {
-            return Ok((true, cred.ParentUser));
+        let cred = u.credentials;
+        if cred.is_temp() {
+            return Ok((true, cred.parent_user));
         }
 
         Ok((false, String::new()))
     }
 
     // IsServiceAccount - returns if given key is a service account
-    pub fn IsServiceAccount(&self, name: &str) -> Result<(bool, String)> {
-        if !self.Initialized() {
+    pub fn is_service_account(&self, name: &str) -> Result<(bool, String)> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let (u, found) = self.store().GetUser(name);
+        let (u, found) = self.store().get_user(name);
         if !found {
             return Err(IamError::NoSuchUser.into());
         }
-        let cred = u.Credentials;
-        if cred.IsServiceAccount() {
-            return Ok((true, cred.ParentUser));
+        let cred = u.credentials;
+        if cred.is_service_account() {
+            return Ok((true, cred.parent_user));
         }
 
         Ok((false, String::new()))
     }
 
     // GetUserInfo - get info on a user.
-    pub async fn GetUserInfo(&self, ctx: &Ctx, name: &str) -> Result<admin_types::UserInfo> {
-        if !self.Initialized() {
+    pub async fn get_user_info(&self, ctx: &Ctx, name: &str) -> Result<admin_types::UserInfo> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let mut loadUserCalled = false;
-        if !self.configLoaded.is_cancelled() {
-            let _ = self.store().LoadUser(ctx, name).await; // Go ignores the returned error
-            loadUserCalled = true;
+        let mut load_user_called = false;
+        if !self.config_loaded.is_cancelled() {
+            let _ = self.store().load_user_by_access_key(ctx, name).await; // Go ignores the returned error
+            load_user_called = true;
         }
 
-        let mut userInfo = self.store().GetUserInfo(name).await;
-        if let Err(e) = &userInfo
-            && s3lite_errkit::has(e, &IamError::NoSuchUser) && !loadUserCalled {
-                let _ = self.store().LoadUser(ctx, name).await; // Go ignores the returned error
-                userInfo = self.store().GetUserInfo(name).await;
+        let mut user_info = self.store().get_user_info(name).await;
+        if let Err(e) = &user_info
+            && s3lite_errkit::has(e, &IamError::NoSuchUser) && !load_user_called {
+                let _ = self.store().load_user_by_access_key(ctx, name).await; // Go ignores the returned error
+                user_info = self.store().get_user_info(name).await;
             }
-        userInfo
+        user_info
     }
 
     // QueryPolicyEntities - queries policy associations for builtin users/groups/policies.
-    pub async fn QueryPolicyEntities(&self, ctx: &Ctx, q: admin_types::PolicyEntitiesQuery) -> Result<admin_types::PolicyEntitiesResult> {
-        if !self.Initialized() {
+    pub async fn query_policy_entities(&self, ctx: &Ctx, q: admin_types::PolicyEntitiesQuery) -> Result<admin_types::PolicyEntitiesResult> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                let cleanQuery = self.createCleanEntitiesQuery(&q, false).await;
-                let ldapEnabled = self.LDAPConfig.read().Enabled();
-                let userP = |s: &str| -> bool { !self.LDAPConfig.read().IsLDAPUserDN(s) };
-                let groupP = |s: &str| -> bool { !self.LDAPConfig.read().IsLDAPGroupDN(s) };
-                let userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)> = if ldapEnabled { Some(&userP) } else { None };
-                let groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)> = if ldapEnabled { Some(&groupP) } else { None };
-                let mut pe = self.store().ListPolicyMappings(cleanQuery, userPredicate, groupPredicate, None).await;
-                pe.Timestamp = UTCNow();
+            _ = self.config_loaded.cancelled() => {
+                let clean_query = self.create_clean_entities_query(&q, false).await;
+                let ldap_enabled = self.ldap_config.read().enabled();
+                let user_p = |s: &str| -> bool { !self.ldap_config.read().is_ldap_user_dn(s) };
+                let group_p = |s: &str| -> bool { !self.ldap_config.read().is_ldap_group_dn(s) };
+                let user_predicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)> = if ldap_enabled { Some(&user_p) } else { None };
+                let group_predicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)> = if ldap_enabled { Some(&group_p) } else { None };
+                let mut pe = self.store().list_policy_mappings(clean_query, user_predicate, group_predicate, None).await;
+                pe.timestamp = utc_now();
                 Ok(pe)
             }
             _ = ctx.cancelled() => {
@@ -295,28 +295,28 @@ impl IAMSys {
     }
 
     // SetUserStatus - sets current user status, supports disabled or enabled.
-    pub async fn SetUserStatus(&self, ctx: &Ctx, accessKey: &str, status: admin_types::AccountStatus) -> Result<Timestamp> {
-        if !self.Initialized() {
+    pub async fn set_user_status(&self, ctx: &Ctx, access_key: &str, status: admin_types::AccountStatus) -> Result<Timestamp> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        if *self.usersSysType.read() != SrvUsersSysType {
+        if *self.users_sys_type.read() != SRV_USERS_SYS_TYPE {
             return Err(IamError::IAMActionNotAllowed.into());
         }
 
-        let updatedAt = self.store().SetUserStatus(ctx, accessKey, status).await?;
+        let updated_at = self.store().set_user_status(ctx, access_key, status).await?;
 
-        self.notifyForUser(ctx, accessKey, false).await;
-        Ok(updatedAt)
+        self.notify_for_user(ctx, access_key, false).await;
+        Ok(updated_at)
     }
 
-    pub(crate) async fn notifyForServiceAccount(&self, ctx: &Ctx, accessKey: &str) {
+    pub(crate) async fn notify_for_service_account(&self, ctx: &Ctx, access_key: &str) {
         // Notify all other s3.lite peers to reload the service account
-        if !self.HasWatcher() {
-            for nerr in self.auth.notify.notification_sys.LoadServiceAccount(ctx, accessKey).await.iter() {
-                if let Some(e) = &nerr.Err {
-                    logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
-                    iamLogIf(ctx, Some(e), &[]);
+        if !self.has_watcher() {
+            for nerr in self.auth.notify.notification_sys.load_service_account(ctx, access_key).await.iter() {
+                if let Some(e) = &nerr.err {
+                    logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
+                    iam_log_if(ctx, Some(e), &[]);
                 }
             }
         }
@@ -324,27 +324,27 @@ impl IAMSys {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct newServiceAccountOpts {
-    pub sessionPolicy: Option<policy::Policy>,
-    pub accessKey: String,
-    pub secretKey: String,
+pub struct NewServiceAccountOpts {
+    pub session_policy: Option<policy::Policy>,
+    pub access_key: String,
+    pub secret_key: String,
     pub status: String, // Used by replication snapshots; local creates default to enabled.
     pub name: String,
     pub description: String,
     pub expiration: Option<Timestamp>,
-    pub allowSiteReplicatorAccount: bool, // allow creating internal service account for site-replication.
-    pub preserveEmptyEmbeddedPolicy: bool, // preserve historical deny-all empty embedded policies on snapshot import/replication.
+    pub allow_site_replicator_account: bool, // allow creating internal service account for site-replication.
+    pub preserve_empty_embedded_policy: bool, // preserve historical deny-all empty embedded policies on snapshot import/replication.
 
     pub claims: serde_json::Map<String, serde_json::Value>,
 }
 
 // time.Time{}
-pub(super) fn zeroTime() -> Timestamp {
+pub(super) fn zero_time() -> Timestamp {
     use chrono::TimeZone;
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
-pub fn svcAcctClaimsHaveEmbeddedPolicy(claims: &serde_json::Map<String, serde_json::Value>) -> bool {
-    let pt = claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()).unwrap_or("");
-    pt == embeddedPolicyType
+pub fn svc_acct_claims_have_embedded_policy(claims: &serde_json::Map<String, serde_json::Value>) -> bool {
+    let pt = claims.get(&iam_policy_claim_name_sa()).and_then(|v| v.as_str()).unwrap_or("");
+    pt == EMBEDDED_POLICY_TYPE
 }

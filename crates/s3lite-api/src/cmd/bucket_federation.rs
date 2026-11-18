@@ -22,39 +22,39 @@ use crate::prelude::*;
 // -- If IP of the entry doesn't match, this means entry is
 //
 //	for another instance. Log an error to console.
-pub async fn initFederatorBackend(app: &'static AppState, buckets: Vec<String>, _objLayer: Arc<dyn ObjectLayer>) {
+pub async fn init_federator_backend(app: &'static AppState, buckets: Vec<String>, _obj_layer: Arc<dyn ObjectLayer>) {
     if buckets.len() == 0 {
         return;
     }
 
     // Get buckets in the DNS
-    let (dnsBuckets, err) = match app.cfg.dns_config.List().await {
+    let (dns_buckets, err) = match app.cfg.dns_config.list_all().await {
         Ok(v) => (Some(v), None),
         Err(e) => (None, Some(e)),
     };
-    if err.is_some() && !IsErrIgnored(err.as_ref().unwrap(), &[&dns::DnsError::NoEntriesFound, &dns::DnsError::NotImplemented, &dns::DnsError::DomainMissing]) {
-        dnsLogIf(&GlobalContext, err.unwrap(), &[]);
+    if err.is_some() && !is_err_ignored(err.as_ref().unwrap(), &[&dns::DnsError::NoEntriesFound, &dns::DnsError::NotImplemented, &dns::DnsError::DomainMissing]) {
+        dns_log_if(&GLOBAL_CONTEXT, err.unwrap(), &[]);
         return;
     }
 
-    let mut bucketsSet = set::NewStringSet();
-    let mut bucketsToBeUpdated = set::NewStringSet();
-    let mut bucketsInConflict = set::NewStringSet();
+    let mut buckets_set = set::new_string_set();
+    let mut buckets_to_be_updated = set::new_string_set();
+    let mut buckets_in_conflict = set::new_string_set();
 
     // This means that domain is updated, we should update
     // all bucket entries with new domain name.
-    let domainMissing = match &err { Some(e) => s3lite_errkit::has(e, &dns::DnsError::DomainMissing), None => false };
-    if let Some(dnsBuckets) = &dnsBuckets {
+    let domain_missing = match &err { Some(e) => s3lite_errkit::has(e, &dns::DnsError::DomainMissing), None => false };
+    if let Some(dns_buckets) = &dns_buckets {
         for bucket in buckets.iter() {
-            bucketsSet.Add(bucket.clone());
-            let r = dnsBuckets.get(bucket);
+            buckets_set.add_entry(bucket.clone());
+            let r = dns_buckets.get(bucket);
             if r.is_none() {
-                bucketsToBeUpdated.Add(bucket.clone());
+                buckets_to_be_updated.add_entry(bucket.clone());
                 continue;
             }
             let r = r.unwrap();
-            if !app.rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(r))).IsEmpty() {
-                if app.rt.domain_i_ps.read().Difference(set::CreateStringSet(getHostsSlice(r))).IsEmpty() && !domainMissing {
+            if !app.rt.domain_i_ps.read().intersection(set::create_string_set(get_hosts_slice(r))).is_blank() {
+                if app.rt.domain_i_ps.read().difference(set::create_string_set(get_hosts_slice(r))).is_blank() && !domain_missing {
                     // No difference in terms of domainIPs and nothing
                     // has changed so we don't change anything on the etcd.
                     //
@@ -69,7 +69,7 @@ pub async fn initFederatorBackend(app: &'static AppState, buckets: Vec<String>, 
                 // but if we do see a difference with local domain IPs with
                 // hostSlice from etcd then we should update with newer
                 // domainIPs, we proceed to do that here.
-                bucketsToBeUpdated.Add(bucket.clone());
+                buckets_to_be_updated.add_entry(bucket.clone());
                 continue;
             }
 
@@ -78,40 +78,40 @@ pub async fn initFederatorBackend(app: &'static AppState, buckets: Vec<String>, 
             // bucket names are globally unique in federation at a given
             // path prefix, name collision is not allowed. We simply log
             // an error and continue.
-            bucketsInConflict.Add(bucket.clone());
+            buckets_in_conflict.add_entry(bucket.clone());
         }
     }
 
     // Add/update buckets that are not registered with the DNS
-    let bucketsToBeUpdatedSlice = bucketsToBeUpdated.ToSlice();
-    let g = errgroup::WithNErrs(bucketsToBeUpdatedSlice.len()).WithConcurrency(50);
+    let buckets_to_be_updated_slice = buckets_to_be_updated.to_slice();
+    let g = errgroup::with_n_errs(buckets_to_be_updated_slice.len()).with_concurrency(50);
 
-    for index in 0..bucketsToBeUpdatedSlice.len() {
-        let bucketsToBeUpdatedSlice = bucketsToBeUpdatedSlice.clone();
-        g.Go(async move {
-            return app.cfg.dns_config.Put(&bucketsToBeUpdatedSlice[index]).await;
+    for index in 0..buckets_to_be_updated_slice.len() {
+        let buckets_to_be_updated_slice = buckets_to_be_updated_slice.clone();
+        g.go(async move {
+            return app.cfg.dns_config.put(&buckets_to_be_updated_slice[index]).await;
         }, index);
     }
 
-    let ctx = GlobalContext.clone();
-    for err in g.Wait().await.into_iter().flatten() {
-        dnsLogIf(&ctx, err, &[]);
+    let ctx = GLOBAL_CONTEXT.clone();
+    for err in g.wait().await.into_iter().flatten() {
+        dns_log_if(&ctx, err, &[]);
         return;
     }
 
-    for bucket in bucketsInConflict.ToSlice() {
-        dnsLogIf(&ctx, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, app.rt.domain_i_ps.read().ToSlice()), &[]);
+    for bucket in buckets_in_conflict.to_slice() {
+        dns_log_if(&ctx, anyhow!("Unable to add bucket DNS entry for bucket {}, an entry exists for the same bucket by a different tenant. This local bucket will be ignored. Bucket names are globally unique in federated deployments. Use path style requests on following addresses '{:?}' to access this bucket", bucket, app.rt.domain_i_ps.read().to_slice()), &[]);
     }
 
     let tasks = tokio_util::task::TaskTracker::new();
     // Remove buckets that are in DNS for this server, but aren't local
-    if let Some(dnsBuckets) = &dnsBuckets {
-        for (bucket, records) in dnsBuckets.iter() {
-            if bucketsSet.Contains(bucket) {
+    if let Some(dns_buckets) = &dns_buckets {
+        for (bucket, records) in dns_buckets.iter() {
+            if buckets_set.includes(bucket) {
                 continue;
             }
 
-            if app.rt.domain_i_ps.read().Intersection(set::CreateStringSet(getHostsSlice(records))).IsEmpty() {
+            if app.rt.domain_i_ps.read().intersection(set::create_string_set(get_hosts_slice(records))).is_blank() {
                 // This is not for our server, so we can continue
                 continue;
             }
@@ -120,8 +120,8 @@ pub async fn initFederatorBackend(app: &'static AppState, buckets: Vec<String>, 
             tasks.spawn(async move {
                 // We go to here, so we know the bucket no longer exists,
                 // but is registered in DNS to this server
-                if let Err(err) = app.cfg.dns_config.Delete(&bucket).await {
-                    dnsLogIf(&GlobalContext, anyhow!("Failed to remove DNS entry for {} due to {}",
+                if let Err(err) = app.cfg.dns_config.delete(&bucket).await {
+                    dns_log_if(&GLOBAL_CONTEXT, anyhow!("Failed to remove DNS entry for {} due to {}",
                         bucket, err), &[]);
                 }
             });

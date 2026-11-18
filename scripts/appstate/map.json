@@ -38,7 +38,7 @@
    "struct": "BatchState",
    "doc": "Batch job metrics, config and pool"
   },
-  "scanner": {
+  "Scanner": {
    "struct": "ScannerState",
    "doc": "Data scanner counters, metrics, sleepers, usage caches"
   },
@@ -127,13 +127,13 @@
    "file": "crates/s3lite-services/src/cmd/erasure_server_pool_delete_all/part_01_ctx_err.rs"
   },
   "deleteCleanupSleeper": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "delete_cleanup_sleeper",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
   },
   "deleteMultipartCleanupSleeper": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "delete_multipart_cleanup_sleeper",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
@@ -768,7 +768,7 @@
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
   },
-  "globalRootCAs": {
+  "GLOBAL_ROOT_C_AS": {
    "ctx": "rt",
    "field": "root_c_as",
    "crate": "s3lite-services",
@@ -781,7 +781,7 @@
    "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
   },
   "globalScannerMetrics": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "scanner_metrics",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/data_scanner_metric.rs"
@@ -979,7 +979,7 @@
    "file": "crates/s3lite-services/src/cmd/bucket_metadata_sys/part_01_time_is_zero.rs"
   },
   "maxConcurrentScannerSaves": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "max_concurrent_scanner_saves",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/data_usage_cache/part_03_impl_size_histogram.rs"
@@ -997,7 +997,7 @@
    "file": "crates/s3lite-services/src/cmd/mrf.rs"
   },
   "multipartScanSlots": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "multipart_scan_slots",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/erasure_multipart_listing/part_01_time_is_zero.rs"
@@ -1021,7 +1021,7 @@
    "file": "crates/s3lite-services/src/cmd/metrics_v2/part_01_node_collector.rs"
   },
   "prefixUsageCache": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "prefix_usage_cache",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/data_usage.rs"
@@ -1069,37 +1069,37 @@
    "file": "crates/s3lite-services/src/cmd/metrics_resource/part_01_resource_metrics_collection_interval.rs"
   },
   "scannerCycle": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "scanner_cycle",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
   },
   "scannerExcessFolders": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "scanner_excess_folders",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
   },
   "scannerExcessObjectVersions": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "scanner_excess_object_versions",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
   },
   "scannerExcessObjectVersionsTotalSize": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "scanner_excess_object_versions_total_size",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
   },
   "scannerIdleMode": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "scanner_idle_mode",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"
   },
   "scannerSleeper": {
-   "ctx": "scanner",
+   "ctx": "Scanner",
    "field": "scanner_sleeper",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/data_scanner/part_01_data_scanner_sleep_per_folder.rs"

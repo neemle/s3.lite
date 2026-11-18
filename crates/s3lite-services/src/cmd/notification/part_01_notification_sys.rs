@@ -15,8 +15,8 @@ use s3lite_ctx::Ctx;
 
 // NotificationSys - notification system.
 pub struct NotificationSys {
-    pub peerClients: Vec<Option<Arc<peerRESTClient>>>,    // Excludes self
-    pub allPeerClients: Vec<Option<Arc<peerRESTClient>>>, // Includes nil client for self
+    pub peer_clients: Vec<Option<Arc<PeerRESTClient>>>,    // Excludes self
+    pub all_peer_clients: Vec<Option<Arc<PeerRESTClient>>>, // Includes nil client for self
     // The state the system reports on and reaches into (bucket metadata, targets, replication, runtime, telemetry).
     pub app: &'static AppState,
 }
@@ -24,8 +24,8 @@ pub struct NotificationSys {
 // NotificationPeerErr returns error associated for a remote peer.
 #[derive(Default)]
 pub struct NotificationPeerErr {
-    pub Host: xnet::Host,   // Remote host on which the rpc call was initiated
-    pub Err: Option<Error>, // Error returned by the remote peer for an rpc call
+    pub host: xnet::Host,   // Remote host on which the rpc call was initiated
+    pub err: Option<Error>, // Error returned by the remote peer for an rpc call
 }
 
 // A NotificationGroup is a collection of goroutines working on subtasks that are part of
@@ -35,28 +35,28 @@ pub struct NotificationPeerErr {
 pub struct NotificationGroup {
     pub workers: Option<Arc<workers::Workers>>,
     pub errs: Arc<parking_lot::Mutex<Vec<NotificationPeerErr>>>,
-    pub retryCount: i32,
+    pub retry_count: i32,
 }
 
 // WithNPeers returns a new NotificationGroup with length of errs slice upto nerrs,
 // upon Wait() errors are returned collected from all tasks.
-pub fn WithNPeers(nerrs: usize) -> NotificationGroup {
+pub fn with_n_peers(nerrs: usize) -> NotificationGroup {
     let mut nerrs = nerrs;
     if nerrs <= 0 {
         nerrs = 1;
     }
-    let wk = workers::New(nerrs as i32).ok().map(Arc::new);
+    let wk = workers::new(nerrs as i32).ok().map(Arc::new);
     NotificationGroup {
         errs: Arc::new(parking_lot::Mutex::new(default_vec(nerrs))),
         workers: wk,
-        retryCount: 3,
+        retry_count: 3,
     }
 }
 
 // WithNPeersThrottled returns a new NotificationGroup with length of errs slice upto nerrs,
 // upon Wait() errors are returned collected from all tasks, optionally allows for X workers
 // only "per" parallel task.
-pub(crate) fn WithNPeersThrottled(nerrs: usize, wks: usize) -> NotificationGroup {
+pub(crate) fn with_n_peers_throttled(nerrs: usize, wks: usize) -> NotificationGroup {
     let (mut nerrs, mut wks) = (nerrs, wks);
     if nerrs <= 0 {
         nerrs = 1;
@@ -64,27 +64,27 @@ pub(crate) fn WithNPeersThrottled(nerrs: usize, wks: usize) -> NotificationGroup
     if wks > nerrs {
         wks = nerrs;
     }
-    let wk = workers::New(wks as i32).ok().map(Arc::new);
+    let wk = workers::new(wks as i32).ok().map(Arc::new);
     NotificationGroup {
         errs: Arc::new(parking_lot::Mutex::new(default_vec(nerrs))),
         workers: wk,
-        retryCount: 3,
+        retry_count: 3,
     }
 }
 
 impl NotificationGroup {
     // WithRetries sets the retry count for all function calls from the Go method.
-    pub(crate) fn WithRetries(mut self, retryCount: i32) -> NotificationGroup {
+    pub(crate) fn with_retries(mut self, retry_count: i32) -> NotificationGroup {
         let g = &mut self;
-        g.retryCount = retryCount;
+        g.retry_count = retry_count;
         self
     }
 
     // Wait blocks until all function calls from the Go method have returned, then
     // returns the slice of errors from all function calls.
-    pub async fn Wait(&self) -> Vec<NotificationPeerErr> {
+    pub async fn wait(&self) -> Vec<NotificationPeerErr> {
         let g = self;
-        g.workers.as_ref().unwrap().Wait().await;
+        g.workers.as_ref().unwrap().wait().await;
         std::mem::take(&mut *g.errs.lock())
     }
 
@@ -92,53 +92,53 @@ impl NotificationGroup {
     //
     // The first call to return a non-nil error will be
     // collected in errs slice and returned by Wait().
-    pub async fn Go<F>(&self, ctx: &Ctx, f: F, index: usize, addr: xnet::Host)
+    pub async fn go<F>(&self, ctx: &Ctx, f: F, index: usize, addr: xnet::Host)
     where
         F: Fn() -> BoxFuture<'static, Result<()>> + Send + Sync + 'static,
     {
         let g = self;
         let mut r = rand::rngs::StdRng::from_rng(&mut rand::rng());
 
-        g.workers.as_ref().unwrap().Take().await;
+        g.workers.as_ref().unwrap().take().await;
 
         let workers = g.workers.clone().unwrap();
         let errs = g.errs.clone();
-        let gRetryCount = g.retryCount;
+        let g_retry_count = g.retry_count;
         let ctx = ctx.clone();
         tokio::spawn(async move {
             // defer g.workers.Give()
 
             errs.lock()[index] = NotificationPeerErr {
-                Host: addr.clone(),
-                Err: None,
+                host: addr.clone(),
+                err: None,
             };
 
-            let mut retryCount = gRetryCount;
-            for i in 0..gRetryCount {
-                errs.lock()[index].Err = None;
+            let mut retry_count = g_retry_count;
+            for i in 0..g_retry_count {
+                errs.lock()[index].err = None;
                 if let Err(err) = f().await {
-                    if contextCanceled(&ctx) {
+                    if context_canceled(&ctx) {
                         // context already canceled no retries.
-                        retryCount = 0;
+                        retry_count = 0;
                     }
 
                     // Last iteration log the error.
-                    if i == retryCount - 1 {
-                        let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &addr.String()); r };
-                        let ctx = logger::SetReqInfo(&ctx, reqInfo);
-                        peersLogOnceIf(&ctx, Some(&err), &addr.String(), &[]);
+                    if i == retry_count - 1 {
+                        let req_info = { let r = logger::ReqInfo::default(); r.append_tags("peerAddress", &addr.string()); r };
+                        let ctx = logger::set_req_info(&ctx, req_info);
+                        peers_log_once_if(&ctx, Some(&err), &addr.string(), &[]);
                     }
-                    errs.lock()[index].Err = Some(err);
+                    errs.lock()[index].err = Some(err);
 
                     // Wait for a minimum of 100ms and dynamically increase this based on number of attempts.
-                    if i < retryCount - 1 {
+                    if i < retry_count - 1 {
                         tokio::time::sleep(Duration::from_millis(100) + Duration::from_secs_f64(r.random::<f64>())).await;
                         continue;
                     }
                 }
                 break;
             }
-            workers.Give();
+            workers.give();
         });
     }
 }

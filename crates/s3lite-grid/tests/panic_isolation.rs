@@ -16,7 +16,7 @@ fn register_panicking(m: &Manager) {
         }
         (Some(payload), None)
     });
-    m.RegisterSingleHandler(handlerTest, single, &[]).unwrap();
+    m.register_single_handler(HANDLER_TEST, single, &[]).unwrap();
     let stream: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, _in: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             if payload == b"panic" {
@@ -26,34 +26,34 @@ fn register_panicking(m: &Manager) {
             None
         })
     });
-    m.RegisterStreamingHandler(handlerTest2, StreamHandler { Handle: stream, Subroute: String::new(), OutCapacity: 1, InCapacity: 1 }).unwrap();
+    m.register_streaming_handler(HANDLER_TEST2, StreamHandler { handle: stream, subroute: String::new(), out_capacity: 1, in_capacity: 1 }).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn grid_handler_panics_are_answered_and_the_grid_keeps_serving() {
-    let grid = SetupTestGrid(2).await.unwrap();
-    let (local, remote) = (grid.Managers[0].clone(), grid.Managers[1].clone());
+    let grid = setup_test_grid(2).await.unwrap();
+    let (local, remote) = (grid.managers[0].clone(), grid.managers[1].clone());
     register_panicking(&local);
     register_panicking(&remote);
-    let conn = local.Connection(&grid.Hosts[1]).unwrap();
-    conn.WaitForConnect(Ctx::background()).await.unwrap();
+    let conn = local.connection(&grid.hosts[1]).unwrap();
+    conn.wait_for_connect(Ctx::background()).await.unwrap();
     for _ in 0..3 {
-        let err = conn.Request(Ctx::background(), handlerTest, b"panic").await.unwrap_err();
+        let err = conn.request(Ctx::background(), HANDLER_TEST, b"panic").await.unwrap_err();
         assert!(err.to_string().contains("panic"), "{}", err);
-        let ok = conn.Request(Ctx::background(), handlerTest, b"still alive").await.unwrap();
+        let ok = conn.request(Ctx::background(), HANDLER_TEST, b"still alive").await.unwrap();
         assert_eq!(ok, b"still alive");
     }
     // a streaming handler that panics: the stream ends with an error, the connection stays up
     for _ in 0..2 {
-        let mut stream = conn.NewStream(Ctx::background(), handlerTest2, b"panic").await.unwrap();
+        let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"panic").await.unwrap();
         let mut res = stream.responses.recv().await.unwrap();
-        let err = res.Err.take().expect("error response");
+        let err = res.err.take().expect("error response");
         assert!(err.to_string().contains("panic"), "{}", err);
-        let mut stream = conn.NewStream(Ctx::background(), handlerTest2, b"fine").await.unwrap();
+        let mut stream = conn.new_stream(Ctx::background(), HANDLER_TEST2, b"fine").await.unwrap();
         let res = stream.responses.recv().await.unwrap();
-        assert_eq!(res.Msg.unwrap(), b"fine");
+        assert_eq!(res.msg.unwrap(), b"fine");
     }
-    let ok = conn.Request(Ctx::background(), handlerTest, b"after streams").await.unwrap();
+    let ok = conn.request(Ctx::background(), HANDLER_TEST, b"after streams").await.unwrap();
     assert_eq!(ok, b"after streams");
-    grid.Cleanup();
+    grid.cleanup();
 }

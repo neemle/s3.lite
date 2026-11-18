@@ -17,7 +17,7 @@ impl std::fmt::Debug for Workers {
 
 /// New - returns a new Workers with a given number of tickets.
 /// Accepts any integer type (Go: int); a limit below 1 is an error.
-pub fn New<N: TryInto<i64>>(n: N) -> Result<Workers> {
+pub fn new<N: TryInto<i64>>(n: N) -> Result<Workers> {
     let n: i64 = match n.try_into() {
         Ok(n) => n,
         Err(_) => return Err(anyhow!("n must be > 0")),
@@ -30,13 +30,13 @@ pub fn New<N: TryInto<i64>>(n: N) -> Result<Workers> {
 
 impl Workers {
     /// Take a worker ticket, waits until a ticket becomes available.
-    pub async fn Take(&self) {
+    pub async fn take(&self) {
         // the semaphore is never closed, so acquiring cannot fail
         let _ = self.sem.acquire().await.map(tokio::sync::SemaphorePermit::forget);
     }
 
     /// Give a worker ticket back.
-    pub fn Give(&self) {
+    pub fn give(&self) {
         if self.sem.available_permits() >= self.size {
             panic!("Wait and Give mismatch");
         }
@@ -49,14 +49,14 @@ impl Workers {
     /// (a lister that calls Take() for every entry while the owner already sits in Wait()) are not queued behind it.
     /// A fair `acquire_many(size)` would park those Take() calls behind the waiter, which in turn waits for the lister
     /// that is blocked in Take(): a deadlock (decommission / rebalance walks stalled with it).
-    pub async fn Wait(&self) {
+    pub async fn wait(&self) {
         while self.sem.available_permits() < self.size {
             tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         }
     }
 
     /// Try to take a ticket without blocking.
-    pub fn TryTake(&self) -> bool {
+    pub fn try_take(&self) -> bool {
         match self.sem.try_acquire() {
             Ok(p) => {
                 p.forget();
@@ -66,7 +66,7 @@ impl Workers {
         }
     }
 
-    pub fn Size(&self) -> usize {
+    pub fn size(&self) -> usize {
         self.size
     }
 }

@@ -12,11 +12,11 @@ fn address_structs_keep_the_fields_they_are_built_from() {
     let p = BucketPrefix::new("bkt", "dir/");
     assert_eq!((p.bucket, p.prefix), ("bkt", "dir/"));
     let u = UploadRef::new("bkt", "obj", "up-1");
-    assert_eq!((u.bucket, u.object, u.uploadID), ("bkt", "obj", "up-1"));
+    assert_eq!((u.bucket, u.object, u.upload_id), ("bkt", "obj", "up-1"));
     // the structs are Copy: using one twice must compile and agree
-    let part = PartRef { upload: u, partID: 3 };
+    let part = PartRef { upload: u, part_id: 3 };
     let again = part;
-    assert_eq!((part.upload.uploadID, part.partID), (again.upload.uploadID, again.partID));
+    assert_eq!((part.upload.upload_id, part.part_id), (again.upload.upload_id, again.part_id));
 }
 
 #[test]
@@ -28,7 +28,7 @@ fn storage_paths_convert_from_any_string_like() {
     let mv = RenameMove { src: StoragePath::new("v", "s"), dst: StoragePath::new("v", "d") };
     assert_eq!((mv.src.path.as_str(), mv.dst.path.as_str()), ("s", "d"));
     let loc = VersionLoc::default();
-    assert!(loc.versionID.is_empty() && loc.origvolume.is_empty());
+    assert!(loc.version_id.is_empty() && loc.origvolume.is_empty());
 }
 
 #[test]
@@ -50,8 +50,8 @@ fn the_by_concrete_type_hooks_default_to_not_that_type() {
 #[test]
 fn the_fake_drive_behaves_like_a_drive_for_the_helpers_that_use_one() {
     let st = FakeStorage::new("d");
-    assert_eq!(st.GetDiskID().unwrap(), "drive-1");
-    st.SetDiskID("drive-2");
-    assert_eq!(st.GetDiskID().unwrap(), "drive-2");
-    assert_eq!(st.GetDiskLoc(), (0, 1, 2));
+    assert_eq!(st.get_disk_id().unwrap(), "drive-1");
+    st.set_disk_id("drive-2");
+    assert_eq!(st.get_disk_id().unwrap(), "drive-2");
+    assert_eq!(st.get_disk_loc(), (0, 1, 2));
 }

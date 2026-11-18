@@ -9,7 +9,7 @@ const A: &str = "/api/v1";
 
 async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
-    adminRoutes(app).oneshot(req).await.unwrap()
+    admin_routes(app).oneshot(req).await.unwrap()
 }
 
 async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
@@ -107,29 +107,29 @@ async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
 
 #[test]
 fn a_job_id_names_the_section_of_its_job() {
-    let req = batchRequestOfID("replicate-0123").unwrap();
-    assert!(req.ID == "replicate-0123" && req.Replicate.is_some() && req.KeyRotate.is_none() && req.Expire.is_none());
-    assert!(batchRequestOfID("keyrotate-1").unwrap().KeyRotate.is_some());
-    assert!(batchRequestOfID("expire-1").unwrap().Expire.is_some());
-    assert!(batchRequestOfID("bogus-1").is_err(), "unknown type prefix");
-    let plain = batchRequestOfID("nodash").unwrap();
-    assert!(plain.Replicate.is_none() && plain.KeyRotate.is_none() && plain.Expire.is_none());
+    let req = batch_request_of_id("replicate-0123").unwrap();
+    assert!(req.id == "replicate-0123" && req.replicate.is_some() && req.key_rotate.is_none() && req.expire.is_none());
+    assert!(batch_request_of_id("keyrotate-1").unwrap().key_rotate.is_some());
+    assert!(batch_request_of_id("expire-1").unwrap().expire.is_some());
+    assert!(batch_request_of_id("bogus-1").is_err(), "unknown type prefix");
+    let plain = batch_request_of_id("nodash").unwrap();
+    assert!(plain.replicate.is_none() && plain.key_rotate.is_none() && plain.expire.is_none());
 }
 
 #[test]
 fn replicate_jobs_get_the_snowball_defaults_unless_set() {
     let mut rep = BatchJobReplicateV1::default();
-    rep.Source.Snowball.Batch = Some(7);
-    fillSnowballDefaults(&mut rep);
-    let s = &rep.Source.Snowball;
-    assert_eq!((s.Disable, s.Batch, s.InMemory, s.Compress, s.SkipErrs), (Some(false), Some(7), Some(true), Some(false), Some(true)));
-    assert_eq!(s.SmallerThan.as_deref(), Some("5MiB"));
+    rep.source.snowball.batch = Some(7);
+    fill_snowball_defaults(&mut rep);
+    let s = &rep.source.snowball;
+    assert_eq!((s.disable, s.batch, s.in_memory, s.compress, s.skip_errs), (Some(false), Some(7), Some(true), Some(false), Some(true)));
+    assert_eq!(s.smaller_than.as_deref(), Some("5MiB"));
 }
 
 #[test]
 fn a_job_definition_needs_exactly_one_section() {
     for bad in ["{}", "replicate: {}\nexpire: {}\n", ":: [", "- 1\n- 2\n"] {
-        let err = parseBatchJob(bad.as_bytes()).err().unwrap_or_else(|| panic!("{bad:?} must not parse"));
-        assert!(err.HTTPStatusCode >= 400, "{bad:?}: {}", err.HTTPStatusCode);
+        let err = parse_batch_job(bad.as_bytes()).err().unwrap_or_else(|| panic!("{bad:?} must not parse"));
+        assert!(err.http_status_code >= 400, "{bad:?}: {}", err.http_status_code);
     }
 }

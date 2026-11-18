@@ -10,117 +10,117 @@ use crate::internal::grid;
 use crate::internal::logger;
 use super::*;
 
-impl peerRESTServer {
+impl PeerRESTServer {
     // SignalServiceHandler - signal service handler.
-    pub(crate) async fn SignalServiceHandler(&self, vars: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn signal_service_handler(&self, vars: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
-        let signalString = vars.Get(peerRESTSignal);
-        if signalString == "" {
-            return (np, grid::NewRemoteErrString("signal name is missing"));
+        let signal_string = vars.get_value(PEER_REST_SIGNAL);
+        if signal_string == "" {
+            return (np, grid::new_remote_err_string("signal name is missing"));
         }
-        let si = match signalString.parse::<isize>() {
+        let si = match signal_string.parse::<isize>() {
             Ok(v) => v,
             Err(err) => {
-                return (np, grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
+                return (np, grid::new_remote_err(Some(&anyhow::Error::from(err))));
             }
         };
 
         // Wait until the specified time before executing the signal.
-        let t = vars.Get(peerRESTExecAt);
+        let t = vars.get_value(PEER_REST_EXEC_AT);
         if t != "" {
-            let execAt = match s3lite_time::Timestamp::parse_rfc3339(&vars.Get(peerRESTExecAt)) {
+            let exec_at = match s3lite_time::Timestamp::parse_rfc3339(&vars.get_value(PEER_REST_EXEC_AT)) {
                 Ok(v) => v,
                 Err(err) => {
-                    logger::LogIf(&GlobalContext, "signalservice", Some(&anyhow::Error::from(err)), &[]);
-                    Timestamp::now() + restartUpdateDelay
+                    logger::log_if(&GLOBAL_CONTEXT, "signalservice", Some(&anyhow::Error::from(err)), &[]);
+                    Timestamp::now() + RESTART_UPDATE_DELAY
                 }
             };
-            let d = execAt.until_now();
+            let d = exec_at.until_now();
             if d > Duration::ZERO {
                 tokio::time::sleep(d).await;
             }
         }
         let signal = si as i64;
-        if signal == serviceRestart as i64 || signal == serviceStop as i64 {
-            let dryRun = vars.Get("dry-run") == "true"; // This is only supported for `restart/stop`
+        if signal == ServiceRestart as i64 || signal == ServiceStop as i64 {
+            let dry_run = vars.get_value("dry-run") == "true"; // This is only supported for `restart/stop`
 
-            let waitingDisks = waitingDrivesNode(&self.app.infra).await;
-            if waitingDisks.len() > 0 {
-                let buf = match gojson::to_vec(&waitingDisks).map_err(anyhow::Error::from) {
+            let waiting_disks = waiting_drives_node(&self.app.infra).await;
+            if waiting_disks.len() > 0 {
+                let buf = match gojson::to_vec(&waiting_disks).map_err(anyhow::Error::from) {
                     Ok(v) => v,
                     Err(err) => {
-                        return (np, grid::NewRemoteErr(Some(&err)));
+                        return (np, grid::new_remote_err(Some(&err)));
                     }
                 };
-                return (np, grid::NewRemoteErrString(&String::from_utf8_lossy(&buf)));
+                return (np, grid::new_remote_err_string(&String::from_utf8_lossy(&buf)));
             }
-            if !dryRun {
-                let sig = if signal == serviceRestart as i64 { serviceRestart } else { serviceStop };
+            if !dry_run {
+                let sig = if signal == ServiceRestart as i64 { ServiceRestart } else { ServiceStop };
                 let _ = self.app.life.service_signal_ch.send(sig).await;
             }
-        } else if signal == serviceFreeze as i64 {
-            self.app.life.freezeServices();
-        } else if signal == serviceUnFreeze as i64 {
-            self.app.life.unfreezeServices();
-        } else if signal == serviceReloadDynamic as i64 {
-            let objAPI = self.app.infra.object_layer();
-            if objAPI.is_none() {
-                return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        } else if signal == ServiceFreeze as i64 {
+            self.app.life.freeze_services();
+        } else if signal == ServiceUnFreeze as i64 {
+            self.app.life.unfreeze_services();
+        } else if signal == ServiceReloadDynamic as i64 {
+            let obj_api = self.app.infra.object_layer();
+            if obj_api.is_none() {
+                return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
             }
-            let objAPI = objAPI.unwrap();
-            let srvCfg = match getValidConfigWith(self.app, &*objAPI).await {
+            let obj_api = obj_api.unwrap();
+            let srv_cfg = match get_valid_config_with(self.app, &*obj_api).await {
                 Ok(v) => v,
                 Err(err) => {
-                    return (np, grid::NewRemoteErr(Some(&err)));
+                    return (np, grid::new_remote_err(Some(&err)));
                 }
             };
-            let subSys = vars.Get(peerRESTSubSys);
+            let sub_sys = vars.get_value(PEER_REST_SUB_SYS);
             // Apply dynamic values.
             let ctx = Ctx::background().with_timeout(Duration::from_secs(30));
             let _defer = scopeguard::guard((), |_| ctx.cancel());
             let err;
-            if subSys == "" {
-                err = ConfigApplier::new(self.app).applyDynamicConfig(&ctx, Some(&*objAPI), &srvCfg).await;
+            if sub_sys == "" {
+                err = ConfigApplier::new(self.app).apply_dynamic_config(&ctx, Some(&*obj_api), &srv_cfg).await;
             } else {
-                err = ConfigApplier::new(self.app).applyDynamicConfigForSubSys(&ctx, Some(&*objAPI), &srvCfg, &subSys).await;
+                err = ConfigApplier::new(self.app).apply_dynamic_config_for_sub_sys(&ctx, Some(&*obj_api), &srv_cfg, &sub_sys).await;
             }
             if let Err(err) = err {
-                return (np, grid::NewRemoteErr(Some(&err)));
+                return (np, grid::new_remote_err(Some(&err)));
             }
         } else {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(SignalError::UnsupportedSignal))));
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(SignalError::UnsupportedSignal))));
         }
         (np, None)
     }
 
     // TraceHandler sends http trace messages back to peer rest client
-    pub(crate) async fn TraceHandler(&self, ctx: grid::Ctx, payload: Vec<u8>, _: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
-        let traceOpts: admin_types::ServiceTraceOpts = match serde_json::from_slice(&payload).map_err(anyhow::Error::from) {
+    pub(crate) async fn trace_handler(&self, ctx: grid::Ctx, payload: Vec<u8>, _: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
+        let trace_opts: admin_types::ServiceTraceOpts = match serde_json::from_slice(&payload).map_err(anyhow::Error::from) {
             Ok(v) => v,
             Err(err) => {
-                return grid::NewRemoteErr(Some(&err));
+                return grid::new_remote_err(Some(&err));
             }
         };
         let tracker = tokio_util::task::TaskTracker::new();
 
         // Trace Publisher uses nonblocking publish and hence does not wait for slow subscribers.
         // Use buffered channel to take care of burst sends or slow w.Write()
-        let opts2 = traceOpts.clone();
-        let err = self.app.tele.trace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
-            filter: Some(Arc::new(move |entry: &admin_types::TraceInfo| -> bool { shouldTrace(entry, &opts2) })),
+        let opts2 = trace_opts.clone();
+        let err = self.app.tele.trace.subscribe_json(trace_opts.trace_types(), out, ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
+            filter: Some(Arc::new(move |entry: &admin_types::TraceInfo| -> bool { should_trace(entry, &opts2) })),
             tracker: Some(tracker.clone()),
-            byteBuffer: Some(grid::GetByteBuffer),
+            byte_buffer: Some(grid::get_byte_buffer),
         });
         if let Err(err) = err {
-            return grid::NewRemoteErr(Some(&err));
+            return grid::new_remote_err(Some(&err));
         }
 
         // Publish bootstrap events that have already occurred before client could subscribe.
-        if traceOpts.TraceTypes().Contains(admin_types::TraceBootstrap) {
+        if trace_opts.trace_types().includes(admin_types::TRACE_BOOTSTRAP) {
             let ctx2 = ctx.clone();
             let app = self.app;
             tokio::spawn(async move {
-                app.tele.bootstrap_tracer.Publish(&ctx2, &app.tele.trace);
+                app.tele.bootstrap_tracer.publish(&ctx2, &app.tele.trace);
             });
         }
 
@@ -130,125 +130,125 @@ impl peerRESTServer {
         None
     }
 
-    pub async fn BackgroundHealStatusHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::BgHealState>, Option<grid::RemoteErr>) {
-        let (state, ok) = getLocalBackgroundHealStatus(&self.app.heal, &self.app.infra.drives, &self.app.rt, &Ctx::background(), self.app.infra.object_layer()).await;
+    pub async fn background_heal_status_handler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::BgHealState>, Option<grid::RemoteErr>) {
+        let (state, ok) = get_local_background_heal_status(&self.app.heal, &self.app.infra.drives, &self.app.rt, &Ctx::background(), self.app.infra.object_layer()).await;
         if !ok {
-            return (adminTypesBgHealState.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+            return (ADMIN_TYPES_BG_HEAL_STATE.new_json(), grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        (adminTypesBgHealState.NewJSONWith(Box::new(state)), None)
+        (ADMIN_TYPES_BG_HEAL_STATE.new_json_with(Box::new(state)), None)
     }
 
     // ReloadSiteReplicationConfigHandler - reloads site replication configuration from the disks
-    pub(crate) async fn ReloadSiteReplicationConfigHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn reload_site_replication_config_handler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
 
-        peersLogIf(&Ctx::background(), self.app.repl.site_replication_sys.clone().Init(&Ctx::background(), objAPI.clone()).await.err().as_ref(), &[]);
+        peers_log_if(&Ctx::background(), self.app.repl.site_replication_sys.clone().initialize(&Ctx::background(), obj_api.clone()).await.err().as_ref(), &[]);
         (np, nerr)
     }
 
-    pub(crate) async fn ReloadPoolMetaHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn reload_pool_meta_handler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
 
-        let pools = objAPI.as_any().downcast_ref::<erasureServerPools>();
+        let pools = obj_api.as_any().downcast_ref::<ErasureServerPools>();
         if pools.is_none() {
             return (np, nerr);
         }
         let pools = pools.unwrap();
 
-        if let Err(err) = pools.ReloadPoolMeta(&Ctx::background()).await {
-            return (np, grid::NewRemoteErr(Some(&err)));
+        if let Err(err) = pools.reload_pool_meta(&Ctx::background()).await {
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
         (np, nerr)
     }
 
-    pub async fn HandlerClearUploadID(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub async fn handler_clear_upload_id(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
 
-        let pools = objAPI.as_any().downcast_ref::<erasureServerPools>();
+        let pools = obj_api.as_any().downcast_ref::<ErasureServerPools>();
         if pools.is_none() {
             return (np, nerr);
         }
         let pools = pools.unwrap();
 
         // No need to return errors, this is not a highly strict operation.
-        let uploadID = mss.Get(peerRESTUploadID);
-        if uploadID != "" {
-            let _ = pools.ClearUploadID(&uploadID); // Go ignores the returned error
+        let upload_id = mss.get_value(PEER_REST_UPLOAD_ID);
+        if upload_id != "" {
+            let _ = pools.clear_upload_id(&upload_id); // Go ignores the returned error
         }
 
         (np, nerr)
     }
 
-    pub(crate) async fn StopRebalanceHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn stop_rebalance_handler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
 
-        let pools = objAPI.as_any().downcast_ref::<erasureServerPools>();
+        let pools = obj_api.as_any().downcast_ref::<ErasureServerPools>();
         if pools.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("not a pooled setup"))));
+            return (np, grid::new_remote_err(Some(&anyhow!("not a pooled setup"))));
         }
         let pools = pools.unwrap();
 
-        let _ = pools.StopRebalance(); // Go ignores the returned error
+        let _ = pools.stop_rebalance(); // Go ignores the returned error
         (np, nerr)
     }
 
-    pub(crate) async fn LoadRebalanceMetaHandler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn load_rebalance_meta_handler(&self, mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
 
-        let pools = objAPI.as_any().downcast_ref::<erasureServerPools>();
+        let pools = obj_api.as_any().downcast_ref::<ErasureServerPools>();
         if pools.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow!("not a pooled setup"))));
+            return (np, grid::new_remote_err(Some(&anyhow!("not a pooled setup"))));
         }
         let pools = pools.unwrap();
 
-        let startRebalance = match crate::domain::kernel::parse::parse_bool(&mss.Get(peerRESTStartRebalance)) {
+        let start_rebalance = match crate::domain::kernel::parse::parse_bool(&mss.get_value(PEER_REST_START_REBALANCE)) {
             Ok(v) => v,
             Err(err) => {
-                return (np, grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
+                return (np, grid::new_remote_err(Some(&anyhow::Error::from(err))));
             }
         };
 
-        if let Err(err) = pools.loadRebalanceMeta(&Ctx::background()).await {
-            return (np, grid::NewRemoteErr(Some(&err)));
+        if let Err(err) = pools.load_rebalance_meta(&Ctx::background()).await {
+            return (np, grid::new_remote_err(Some(&err)));
         }
 
-        if startRebalance {
+        if start_rebalance {
             // TODO(port): go pools.StartRebalance() needs an owned/Arc handle to pools
-            let pools2 = objAPI.clone();
+            let pools2 = obj_api.clone();
             tokio::spawn(async move {
-                if let Some(pools) = pools2.as_any().downcast_ref::<erasureServerPools>() {
-                    pools.arc().StartRebalance();
+                if let Some(pools) = pools2.as_any().downcast_ref::<ErasureServerPools>() {
+                    pools.arc().start_rebalance();
                 }
             });
         }

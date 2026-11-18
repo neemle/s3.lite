@@ -10,62 +10,62 @@ use super::*;
 
 //msgp:ignore batchReplicationJobError
 #[derive(Debug, Clone, Default)]
-pub(crate) struct batchReplicationJobError {
-    pub Code: String,
-    pub Description: String,
-    pub HTTPStatusCode: i64,
+pub(crate) struct BatchReplicationJobError {
+    pub code: String,
+    pub description: String,
+    pub http_status_code: i64,
 }
 
-impl batchReplicationJobError {
-    pub fn Error(&self) -> String {
-        self.Description.clone()
+impl BatchReplicationJobError {
+    pub fn error(&self) -> String {
+        self.description.clone()
     }
 }
 
-impl std::fmt::Display for batchReplicationJobError {
+impl std::fmt::Display for BatchReplicationJobError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
-impl std::error::Error for batchReplicationJobError {}
+impl std::error::Error for BatchReplicationJobError {}
 
 impl BatchJobReplicateV1 {
     // Validate validates the job definition input
-    pub async fn Validate(&mut self, repl: &ReplState, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn ensure_valid(&mut self, repl: &ReplState, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         let r = self;
         // if r == nil { return nil } -- receiver is never nil in Rust
 
-        if r.APIVersion != batchReplJobAPIVersion {
+        if r.api_version != BATCH_REPL_JOB_API_VERSION {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if !r.Source.Endpoint.is_empty() && !r.Target.Endpoint.is_empty() {
+        if !r.source.endpoint.is_empty() && !r.target.endpoint.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Source.Creds.Empty() && r.Target.Creds.Empty() {
+        if r.source.creds.empty() && r.target.creds.empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Source.Bucket.is_empty() || r.Target.Bucket.is_empty() {
+        if r.source.bucket.is_empty() || r.target.bucket.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        let mut isRemoteToLocal = false;
-        let mut localBkt = r.Source.Bucket.clone();
-        if !r.Source.Endpoint.is_empty() {
-            localBkt = r.Target.Bucket.clone();
-            isRemoteToLocal = true;
+        let mut is_remote_to_local = false;
+        let mut local_bkt = r.source.bucket.clone();
+        if !r.source.endpoint.is_empty() {
+            local_bkt = r.target.bucket.clone();
+            is_remote_to_local = true;
         }
-        let info = match o.GetBucketInfo(ctx, &localBkt, BucketOptions::default()).await {
+        let info = match o.get_bucket_info(ctx, &local_bkt, BucketOptions::default()).await {
             Ok(info) => info,
             Err(err) => {
-                if isErrBucketNotFound(&err) {
-                    return Err(batchReplicationJobError {
-                        Code: "NoSuchSourceBucket".to_string(),
-                        Description: format!("The specified bucket {localBkt} does not exist"),
-                        HTTPStatusCode: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
+                if is_err_bucket_not_found(&err) {
+                    return Err(BatchReplicationJobError {
+                        code: "NoSuchSourceBucket".to_string(),
+                        description: format!("The specified bucket {local_bkt} does not exist"),
+                        http_status_code: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
                         ..Default::default()
                     }
                     .into());
@@ -74,79 +74,79 @@ impl BatchJobReplicateV1 {
             }
         };
 
-        r.Source.Type.Validate()?;
-        r.Source.Snowball.Validate()?;
+        r.source.type_.ensure_valid()?;
+        r.source.snowball.ensure_valid()?;
 
-        if !r.Source.Creds.Empty() {
-            r.Source.Creds.Validate()?;
+        if !r.source.creds.empty() {
+            r.source.creds.ensure_valid()?;
         }
-        if r.Target.Endpoint.is_empty() && !r.Target.Creds.Empty() {
+        if r.target.endpoint.is_empty() && !r.target.creds.empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if r.Source.Endpoint.is_empty() && !r.Source.Creds.Empty() {
+        if r.source.endpoint.is_empty() && !r.source.creds.empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if !r.Source.Endpoint.is_empty() && !r.Source.Type.isSrv() && !r.Source.ValidPath() {
+        if !r.source.endpoint.is_empty() && !r.source.type_.is_srv() && !r.source.valid_path() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if !r.Target.Endpoint.is_empty() && !r.Target.Type.isSrv() && !r.Target.ValidPath() {
+        if !r.target.endpoint.is_empty() && !r.target.type_.is_srv() && !r.target.valid_path() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if !r.Target.Creds.Empty() {
-            r.Target.Creds.Validate()?;
+        if !r.target.creds.empty() {
+            r.target.creds.ensure_valid()?;
         }
 
-        r.Target.Type.Validate()?;
+        r.target.type_.ensure_valid()?;
 
-        for tag in r.Flags.Filter.Tags.iter() {
-            tag.Validate()?;
+        for tag in r.flags.filter.tags.iter() {
+            tag.ensure_valid()?;
         }
 
-        for meta in r.Flags.Filter.Metadata.iter() {
-            meta.Validate()?;
+        for meta in r.flags.filter.metadata.iter() {
+            meta.ensure_valid()?;
         }
 
-        r.Flags.Retry.Validate()?;
+        r.flags.retry.ensure_valid()?;
 
-        let mut remoteEp = r.Target.Endpoint.clone();
-        let mut remoteBkt = r.Target.Bucket.clone();
-        let mut cred = r.Target.Creds.clone();
-        let mut pathStyle = r.Target.Path.clone();
+        let mut remote_ep = r.target.endpoint.clone();
+        let mut remote_bkt = r.target.bucket.clone();
+        let mut cred = r.target.creds.clone();
+        let mut path_style = r.target.path.clone();
 
-        if !r.Source.Endpoint.is_empty() {
-            remoteEp = r.Source.Endpoint.clone();
-            cred = r.Source.Creds.clone();
-            remoteBkt = r.Source.Bucket.clone();
-            pathStyle = r.Source.Path.clone();
+        if !r.source.endpoint.is_empty() {
+            remote_ep = r.source.endpoint.clone();
+            cred = r.source.creds.clone();
+            remote_bkt = r.source.bucket.clone();
+            path_style = r.source.path.clone();
         }
 
-        let u = url::Parse(&remoteEp)?;
+        let u = url::parse_text(&remote_ep)?;
 
-        let c = s3c::NewCore(
-            &u.Host,
+        let c = s3c::new_core(
+            &u.host,
             &s3c::Options {
-                Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
-                Secure: u.Scheme == "https",
-                Transport: repl.instance_transport(),
-                BucketLookup: lookupStyle(&pathStyle),
-                MaxRetries: s3c::NoRetries,
+                creds: credentials::new_static_v4(&cred.access_key, &cred.secret_key, &cred.session_token),
+                secure: u.scheme == "https",
+                transport: repl.instance_transport(),
+                bucket_lookup: lookup_style(&path_style),
+                max_retries: s3c::NO_RETRIES,
                 ..Default::default()
             },
         )?;
-        c.SetAppInfo(&format!("s3lite-{batchJobPrefix}"), &format!("{} {}", r.APIVersion, job.ID));
+        c.set_app_info(&format!("s3lite-{BATCH_JOB_PREFIX}"), &format!("{} {}", r.api_version, job.id));
 
-        let vcfg = match c.GetBucketVersioning(ctx, &remoteBkt).await {
+        let vcfg = match c.get_bucket_versioning(ctx, &remote_bkt).await {
             Ok(v) => v,
             Err(err) => {
-                if s3c::ToErrorResponse(&err).Code == "NoSuchBucket" {
-                    return Err(batchReplicationJobError {
-                        Code: "NoSuchTargetBucket".to_string(),
-                        Description: "The specified target bucket does not exist".to_string(),
-                        HTTPStatusCode: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
+                if s3c::to_error_response(&err).code == "NoSuchBucket" {
+                    return Err(BatchReplicationJobError {
+                        code: "NoSuchTargetBucket".to_string(),
+                        description: "The specified target bucket does not exist".to_string(),
+                        http_status_code: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
                         ..Default::default()
                     }
                     .into());
@@ -155,13 +155,13 @@ impl BatchJobReplicateV1 {
             }
         };
         // if both source and target are s3.lite instances
-        let srvType = r.Target.Type == BatchJobReplicateResourceRemote && r.Source.Type == BatchJobReplicateResourceRemote;
+        let srv_type = r.target.type_ == BATCH_JOB_REPLICATE_RESOURCE_REMOTE && r.source.type_ == BATCH_JOB_REPLICATE_RESOURCE_REMOTE;
         // If source has versioning enabled, target must have versioning enabled
-        if srvType && ((info.Versioning && !vcfg.Enabled() && !isRemoteToLocal) || (!info.Versioning && vcfg.Enabled() && isRemoteToLocal)) {
-            return Err(batchReplicationJobError {
-                Code: "InvalidBucketState".to_string(),
-                Description: format!("The source '{}' has versioning enabled, target '{}' must have versioning enabled", r.Source.Bucket, r.Target.Bucket),
-                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
+        if srv_type && ((info.versioning && !vcfg.enabled() && !is_remote_to_local) || (!info.versioning && vcfg.enabled() && is_remote_to_local)) {
+            return Err(BatchReplicationJobError {
+                code: "InvalidBucketState".to_string(),
+                description: format!("The source '{}' has versioning enabled, target '{}' must have versioning enabled", r.source.bucket, r.target.bucket),
+                http_status_code: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
                 ..Default::default()
             }
             .into());
@@ -174,35 +174,35 @@ impl BatchJobReplicateV1 {
 
 impl BatchJobRequest {
     // Type returns type of batch job, currently only supports 'replicate'
-    pub fn Type(&self) -> admin_types::BatchJobType {
+    pub fn type_(&self) -> admin_types::BatchJobType {
         let j = self;
-        if j.Replicate.is_some() {
-            return admin_types::BatchJobReplicate;
-        } else if j.KeyRotate.is_some() {
-            return admin_types::BatchJobKeyRotate;
-        } else if j.Expire.is_some() {
-            return admin_types::BatchJobExpire;
+        if j.replicate.is_some() {
+            return admin_types::BATCH_JOB_REPLICATE;
+        } else if j.key_rotate.is_some() {
+            return admin_types::BATCH_JOB_KEY_ROTATE;
+        } else if j.expire.is_some() {
+            return admin_types::BATCH_JOB_EXPIRE;
         }
         admin_types::BatchJobType::from("unknown".to_string())
     }
 
     // Validate validates the current job, used by 'save()' before
     // persisting the job request
-    pub async fn Validate(&mut self, app: &AppState, ctx: &Ctx, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn ensure_valid(&mut self, app: &AppState, ctx: &Ctx, o: &dyn ObjectLayer) -> Result<()> {
         let job = self.clone();
-        if let Some(r) = self.Replicate.as_mut() {
-            return r.Validate(&app.repl, ctx, &job, o).await;
-        } else if let Some(k) = self.KeyRotate.as_ref() {
-            return k.Validate(&app.cfg, ctx, &job, o).await;
-        } else if let Some(e) = self.Expire.as_ref() {
-            return e.Validate(ctx, &job, o).await;
+        if let Some(r) = self.replicate.as_mut() {
+            return r.ensure_valid(&app.repl, ctx, &job, o).await;
+        } else if let Some(k) = self.key_rotate.as_ref() {
+            return k.ensure_valid(&app.cfg, ctx, &job, o).await;
+        } else if let Some(e) = self.expire.as_ref() {
+            return e.ensure_valid(ctx, &job, o).await;
         }
         Err(RequestError::InvalidArgument.into())
     }
 
     pub async fn delete(&self, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {
         let j = self;
-        match deleteConfig(ctx, &api, &getJobPath(j)).await {
+        match delete_config(ctx, &api, &get_job_path(j)).await {
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     return Ok(());
@@ -213,45 +213,45 @@ impl BatchJobRequest {
         }
     }
 
-    pub(crate) fn getJobReportPath(&self) -> Result<String> {
+    pub(crate) fn get_job_report_path(&self) -> Result<String> {
         let j = self;
-        let fileName: &str;
-        if j.Replicate.is_some() {
-            fileName = batchReplName;
-        } else if j.KeyRotate.is_some() {
-            fileName = batchKeyRotationName;
-        } else if j.Expire.is_some() {
-            fileName = batchExpireName;
+        let file_name: &str;
+        if j.replicate.is_some() {
+            file_name = BATCH_REPL_NAME;
+        } else if j.key_rotate.is_some() {
+            file_name = BATCH_KEY_ROTATION_NAME;
+        } else if j.expire.is_some() {
+            file_name = BATCH_EXPIRE_NAME;
         } else {
             return Err(anyhow!("unknown job type"));
         }
-        Ok(pathJoin(&[batchJobReportsPrefix, &j.ID, fileName]))
+        Ok(path_join(&[BATCH_JOB_REPORTS_PREFIX, &j.id, file_name]))
     }
 
     pub async fn save(&mut self, app: &AppState, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {
         let j = self;
-        if j.Replicate.is_none() && j.KeyRotate.is_none() && j.Expire.is_none() {
+        if j.replicate.is_none() && j.key_rotate.is_none() && j.expire.is_none() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        j.Validate(app, ctx, api).await?;
+        j.ensure_valid(app, ctx, api).await?;
 
         let mut job: Vec<u8> = Vec::new();
-        if j.Submitter.is_some() {
-            job.extend_from_slice(batchJobEnvelope.as_bytes());
+        if j.submitter.is_some() {
+            job.extend_from_slice(BATCH_JOB_ENVELOPE.as_bytes());
         }
-        job.extend_from_slice(&j.MarshalMsg(Vec::new())?);
+        job.extend_from_slice(&j.marshal_msg(Vec::new())?);
 
-        saveConfig(ctx, &api, &getJobPath(j), &job).await
+        save_config(ctx, &api, &get_job_path(j), &job).await
     }
 
     pub async fn load(&mut self, ctx: &Ctx, api: &dyn ObjectLayer, name: &str) -> Result<()> {
         let j = self;
 
-        let mut job = match readConfig(ctx, &api, name).await {
+        let mut job = match read_config(ctx, &api, name).await {
             Ok(job) => job,
             Err(err) => {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) || isErrObjectNotFound(&err) {
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) || is_err_object_not_found(&err) {
                     return Err(BatchError::NoSuchJob.into());
                 }
                 return Err(err);
@@ -259,13 +259,13 @@ impl BatchJobRequest {
         };
 
         if job.starts_with(b"SILO-BATCH") {
-            if !job.starts_with(batchJobEnvelope.as_bytes()) {
+            if !job.starts_with(BATCH_JOB_ENVELOPE.as_bytes()) {
                 return Err(Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: unsupported batch job envelope version", BatchError::InvalidBatchJobManifest)));
             }
-            job = job[batchJobEnvelope.len()..].to_vec();
+            job = job[BATCH_JOB_ENVELOPE.len()..].to_vec();
         }
         let mut loaded = BatchJobRequest::default();
-        match loaded.UnmarshalMsg(&job) {
+        match loaded.unmarshal_msg(&job) {
             Ok(_) => {
                 let ctx0 = std::mem::take(&mut j.ctx);
                 *j = loaded;
@@ -275,30 +275,30 @@ impl BatchJobRequest {
                 return Err(Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: {}", BatchError::InvalidBatchJobManifest, err)));
             }
         }
-        if j.ID.is_empty() {
+        if j.id.is_empty() {
             return Err(Error::from(BatchError::InvalidBatchJobManifest).context(format!("{}: missing job ID", BatchError::InvalidBatchJobManifest)));
         }
         Ok(())
     }
 }
 
-pub(crate) async fn batchReplicationOpts(cfg: &'static ConfigState, ctx: &Ctx, _sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub(crate) async fn batch_replication_opts(cfg: &'static ConfigState, ctx: &Ctx, _sc: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     // TODO: support custom storage class for remote replication
-    let (mut putOpts, isMP) = putReplicationOpts(cfg, ctx, "", objInfo).await?;
-    putOpts.Internal = s3c::AdvancedPutOptions {
-        SourceVersionID: objInfo.VersionID.clone(),
-        SourceMTime: objInfo.ModTime,
-        SourceETag: objInfo.ETag.clone(),
-        ReplicationRequest: true,
+    let (mut put_opts, is_mp) = put_replication_opts(cfg, ctx, "", obj_info).await?;
+    put_opts.internal = s3c::AdvancedPutOptions {
+        source_version_id: obj_info.version_id.clone(),
+        source_m_time: obj_info.mod_time,
+        source_e_tag: obj_info.e_tag.clone(),
+        replication_request: true,
         ..Default::default()
     };
-    Ok((putOpts, isMP))
+    Ok((put_opts, is_mp))
 }
 
 #[derive(Default)]
-pub(crate) struct batchJobPoolState {
-    pub jobOwners: HashMap<String, batchJobOwner>,
-    pub discoveryDone: bool,
+pub(crate) struct BatchJobPoolState {
+    pub job_owners: HashMap<String, BatchJobOwner>,
+    pub discovery_done: bool,
 }
 
 // BatchError - batch job lookup and manifest failures.

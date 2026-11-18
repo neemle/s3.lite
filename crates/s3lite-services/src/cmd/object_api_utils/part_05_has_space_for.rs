@@ -3,40 +3,40 @@ use super::super::*;
 use crate::prelude::*;
 
 // hasSpaceFor returns whether the disks in `di` have space for and object of a given size.
-pub(crate) fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
+pub(crate) fn has_space_for(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) -> Result<bool> {
     // We multiply the size by 2 to account for erasure coding.
     size *= 2;
     if size < 0 {
         // If no size, assume diskAssumeUnknownSize.
-        size = diskAssumeUnknownSize;
+        size = DISK_ASSUME_UNKNOWN_SIZE;
     }
 
     let mut available: u64 = 0;
-    let mut totalSz: u64 = 0;
-    let mut nDisks: usize = 0;
+    let mut total_sz: u64 = 0;
+    let mut n_disks: usize = 0;
     for disk in di.iter() {
         let disk = match disk {
-            Some(d) if d.Total != 0 => d,
+            Some(d) if d.total != 0 => d,
             _ => {
                 // Disk offline, no inodes or something else is wrong.
                 continue;
             }
         };
-        nDisks += 1;
-        totalSz += disk.Total;
-        available += disk.Total - disk.Used;
+        n_disks += 1;
+        total_sz += disk.total;
+        available += disk.total - disk.used;
     }
 
-    if nDisks < di.len() / 2 || nDisks <= 0 {
+    if n_disks < di.len() / 2 || n_disks <= 0 {
         let mut errs: Vec<anyhow::Error> = Vec::new();
         for (index, disk) in di.iter().enumerate() {
             match disk {
                 None => errs.push(anyhow::anyhow!("disk[{index}]: offline")),
-                Some(disk) if !disk.Error.is_empty() => {
-                    errs.push(anyhow::anyhow!("disk {}: {}", disk.Endpoint, disk.Error))
+                Some(disk) if !disk.error.is_empty() => {
+                    errs.push(anyhow::anyhow!("disk {}: {}", disk.endpoint, disk.error))
                 }
-                Some(disk) if disk.Total == 0 => {
-                    errs.push(anyhow::anyhow!("disk {}: total is zero", disk.Endpoint))
+                Some(disk) if disk.total == 0 => {
+                    errs.push(anyhow::anyhow!("disk {}: total is zero", disk.endpoint))
                 }
                 _ => {}
             }
@@ -48,26 +48,26 @@ pub(crate) fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: 
         } else {
             Some(anyhow::anyhow!(errs.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n")))
         };
-        peersLogIf(&GlobalContext, joined, &[]);
+        peers_log_if(&GLOBAL_CONTEXT, joined, &[]);
         return Err(anyhow::anyhow!(
             "not enough online disks to calculate the available space, need {}, found {}",
             (di.len() / 2) + 1,
-            nDisks
+            n_disks
         ));
     }
 
     // Check we have enough on each disk, ignoring diskFillFraction.
-    let perDisk = size / nDisks as i64;
+    let per_disk = size / n_disks as i64;
     for disk in di.iter() {
         let disk = match disk {
-            Some(d) if d.Total != 0 => d,
+            Some(d) if d.total != 0 => d,
             _ => continue,
         };
-        if !rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) && disk.FreeInodes < diskMinInodes as u64 && disk.UsedInodes > 0 {
+        if !rt.is_erasure_sd.load(std::sync::atomic::Ordering::SeqCst) && disk.free_inodes < DISK_MIN_INODES as u64 && disk.used_inodes > 0 {
             // We have an inode count, but not enough inodes.
             return Ok(false);
         }
-        if disk.Free as i64 <= perDisk {
+        if disk.free as i64 <= per_disk {
             return Ok(false);
         }
     }
@@ -81,6 +81,6 @@ pub(crate) fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: 
     available -= size as u64;
 
     // wantLeft is how much space there at least must be left.
-    let wantLeft = ((totalSz as f64) * (1.0 - diskFillFraction)) as u64;
-    Ok(available > wantLeft)
+    let want_left = ((total_sz as f64) * (1.0 - DISK_FILL_FRACTION)) as u64;
+    Ok(available > want_left)
 }

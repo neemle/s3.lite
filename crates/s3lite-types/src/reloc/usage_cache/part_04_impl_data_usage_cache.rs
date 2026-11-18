@@ -4,15 +4,15 @@ use std::io::{Read, Write};
 use s3lite_kernel::domain::kernel::pathx;
 use super::*;
 
-impl dataUsageCache {
+impl DataUsageCache {
     // serialize the contents of the cache.
-    pub fn serializeTo(&self, dst: &mut dyn Write) -> Result<()> {
+    pub fn serialize_to(&self, dst: &mut dyn Write) -> Result<()> {
         // Add version and compress.
-        dst.write_all(&[dataUsageCacheVerCurrent])?;
+        dst.write_all(&[DATA_USAGE_CACHE_VER_CURRENT])?;
         // TODO(port): zstd.WithEncoderLevel(SpeedFastest), WithWindowSize(1<<20), WithEncoderConcurrency(2)
         let mut enc = zstd::stream::write::Encoder::new(dst, 1)?;
         // d.EncodeMsg(mEnc): same bytes as MarshalMsg
-        enc.write_all(&self.MarshalMsg(Vec::new())?)?;
+        enc.write_all(&self.marshal_msg(Vec::new())?)?;
         enc.flush()?;
         enc.finish()?;
         Ok(())
@@ -22,10 +22,10 @@ impl dataUsageCache {
     pub fn deserialize(&mut self, r: &mut dyn Read) -> Result<()> {
         // a damaged cache is a failed load (the loader retries, falls back to the backup and finally starts
         // empty), never a panic
-        msgp::DecodeGuard("dataUsageCache", || self.deserializeUnguarded(r))
+        msgp::decode_guard("dataUsageCache", || self.deserialize_unguarded(r))
     }
 
-    fn deserializeUnguarded(&mut self, r: &mut dyn Read) -> Result<()> {
+    fn deserialize_unguarded(&mut self, r: &mut dyn Read) -> Result<()> {
         let mut b = [0u8; 1];
         let n = r.read(&mut b[..]).unwrap_or(0);
         if n != 1 {
@@ -33,17 +33,17 @@ impl dataUsageCache {
         }
         let ver = b[0];
         match ver {
-            dataUsageCacheVerV1 => Err(anyhow!("cache version deprecated (will autoupdate)")),
-            dataUsageCacheVerV2 => self.loadLegacy::<dataUsageCacheV2>(r),
-            dataUsageCacheVerV3 => self.loadLegacy::<dataUsageCacheV3>(r),
-            dataUsageCacheVerV4 => self.loadLegacy::<dataUsageCacheV4>(r),
-            dataUsageCacheVerV5 => self.loadLegacy::<dataUsageCacheV5>(r),
-            dataUsageCacheVerV6 => self.loadLegacy::<dataUsageCacheV6>(r),
-            dataUsageCacheVerV7 => self.loadLegacy::<dataUsageCacheV7>(r),
-            dataUsageCacheVerCurrent | dataUsageCacheVerV9 => {
+            DATA_USAGE_CACHE_VER_V1 => Err(anyhow!("cache version deprecated (will autoupdate)")),
+            DATA_USAGE_CACHE_VER_V2 => self.load_legacy::<DataUsageCacheV2>(r),
+            DATA_USAGE_CACHE_VER_V3 => self.load_legacy::<DataUsageCacheV3>(r),
+            DATA_USAGE_CACHE_VER_V4 => self.load_legacy::<DataUsageCacheV4>(r),
+            DATA_USAGE_CACHE_VER_V5 => self.load_legacy::<DataUsageCacheV5>(r),
+            DATA_USAGE_CACHE_VER_V6 => self.load_legacy::<DataUsageCacheV6>(r),
+            DATA_USAGE_CACHE_VER_V7 => self.load_legacy::<DataUsageCacheV7>(r),
+            DATA_USAGE_CACHE_VER_CURRENT | DATA_USAGE_CACHE_VER_V9 => {
                 // d.DecodeMsg(msgp.NewReader(dec))
-                let raw = readZstdPayload(r)?;
-                self.UnmarshalMsg(&raw)?;
+                let raw = read_zstd_payload(r)?;
+                self.unmarshal_msg(&raw)?;
                 Ok(())
             }
             _ => Err(anyhow!("dataUsageCache: unknown version: {}", ver)),
@@ -51,8 +51,8 @@ impl dataUsageCache {
     }
 
     // loadLegacy decodes a cache file of an older version and migrates its entries to the current layout.
-    fn loadLegacy<C: LegacyUsageCache>(&mut self, r: &mut dyn Read) -> Result<()> {
-        let raw = readZstdPayload(r)?;
+    fn load_legacy<C: LegacyUsageCache>(&mut self, r: &mut dyn Read) -> Result<()> {
+        let raw = read_zstd_payload(r)?;
         let mut dold = C::default();
         dold.decode(&raw)?; // dold.DecodeMsg(msgp.NewReader(dec))
         dold.upgrade(self);
@@ -61,7 +61,7 @@ impl dataUsageCache {
 }
 
 // readZstdPayload returns the decompressed rest of the cache file.
-fn readZstdPayload(r: &mut dyn Read) -> Result<Vec<u8>> {
+fn read_zstd_payload(r: &mut dyn Read) -> Result<Vec<u8>> {
     // Zstd compressed.
     let mut dec = zstd::stream::read::Decoder::new(r)?;
     let mut raw = Vec::new();
@@ -73,7 +73,7 @@ fn readZstdPayload(r: &mut dyn Read) -> Result<Vec<u8>> {
 trait LegacyUsageCache: Default {
     fn decode(&mut self, raw: &[u8]) -> Result<()>;
     // upgrade replaces `d.Info` and `d.Cache` with the migrated content.
-    fn upgrade(&self, d: &mut dataUsageCache);
+    fn upgrade(&self, d: &mut DataUsageCache);
 }
 
 // V2..V5 entries only carry sizes, the histogram and the children: Compacted is derived (a childless entry other than
@@ -83,24 +83,24 @@ macro_rules! legacy_cache_without_compacted_flag {
         $(
             impl LegacyUsageCache for $cache {
                 fn decode(&mut self, raw: &[u8]) -> Result<()> {
-                    self.UnmarshalMsg(raw)?;
+                    self.unmarshal_msg(raw)?;
                     Ok(())
                 }
 
-                fn upgrade(&self, d: &mut dataUsageCache) {
-                    d.Info = self.Info.clone();
-                    d.Cache = HashMap::with_capacity(self.Cache.len());
-                    for (k, v) in self.Cache.iter() {
-                        let mut due = dataUsageEntry {
-                            Size: v.Size,
-                            Objects: v.Objects,
-                            ObjSizes: v.ObjSizes.clone(),
-                            Children: v.Children.clone(),
+                fn upgrade(&self, d: &mut DataUsageCache) {
+                    d.info = self.info.clone();
+                    d.cache = HashMap::with_capacity(self.cache.len());
+                    for (k, v) in self.cache.iter() {
+                        let mut due = DataUsageEntry {
+                            size: v.size,
+                            objects: v.objects,
+                            obj_sizes: v.obj_sizes.clone(),
+                            children: v.children.clone(),
                             ..Default::default()
                         };
-                        due.Compacted = due.Children.len() == 0 && *k != d.Info.Name;
+                        due.compacted = due.children.len() == 0 && *k != d.info.name;
 
-                        d.Cache.insert(k.clone(), due);
+                        d.cache.insert(k.clone(), due);
                     }
                 }
             }
@@ -108,53 +108,53 @@ macro_rules! legacy_cache_without_compacted_flag {
     };
 }
 
-legacy_cache_without_compacted_flag!(dataUsageCacheV2, dataUsageCacheV3, dataUsageCacheV4, dataUsageCacheV5);
+legacy_cache_without_compacted_flag!(DataUsageCacheV2, DataUsageCacheV3, DataUsageCacheV4, DataUsageCacheV5);
 
-impl LegacyUsageCache for dataUsageCacheV6 {
+impl LegacyUsageCache for DataUsageCacheV6 {
     fn decode(&mut self, raw: &[u8]) -> Result<()> {
-        self.UnmarshalMsg(raw)?;
+        self.unmarshal_msg(raw)?;
         Ok(())
     }
 
-    fn upgrade(&self, d: &mut dataUsageCache) {
-        d.Info = self.Info.clone();
-        d.Cache = HashMap::with_capacity(self.Cache.len());
-        for (k, v) in self.Cache.iter() {
-            let due = dataUsageEntry {
-                Children: v.Children.clone(),
-                Size: v.Size,
-                Objects: v.Objects,
-                Versions: v.Versions,
-                ObjSizes: v.ObjSizes.clone(),
-                Compacted: v.Compacted,
+    fn upgrade(&self, d: &mut DataUsageCache) {
+        d.info = self.info.clone();
+        d.cache = HashMap::with_capacity(self.cache.len());
+        for (k, v) in self.cache.iter() {
+            let due = DataUsageEntry {
+                children: v.children.clone(),
+                size: v.size,
+                objects: v.objects,
+                versions: v.versions,
+                obj_sizes: v.obj_sizes.clone(),
+                compacted: v.compacted,
                 ..Default::default()
             };
-            d.Cache.insert(k.clone(), due);
+            d.cache.insert(k.clone(), due);
         }
     }
 }
 
-impl LegacyUsageCache for dataUsageCacheV7 {
+impl LegacyUsageCache for DataUsageCacheV7 {
     fn decode(&mut self, raw: &[u8]) -> Result<()> {
-        self.UnmarshalMsg(raw)?;
+        self.unmarshal_msg(raw)?;
         Ok(())
     }
 
-    fn upgrade(&self, d: &mut dataUsageCache) {
-        d.Info = self.Info.clone();
-        d.Cache = HashMap::with_capacity(self.Cache.len());
-        for (k, v) in self.Cache.iter() {
-            let mut szHist = sizeHistogram::default();
-            szHist.mergeV1(&v.ObjSizes);
-            d.Cache.insert(
+    fn upgrade(&self, d: &mut DataUsageCache) {
+        d.info = self.info.clone();
+        d.cache = HashMap::with_capacity(self.cache.len());
+        for (k, v) in self.cache.iter() {
+            let mut sz_hist = SizeHistogram::default();
+            sz_hist.merge_v1(&v.obj_sizes);
+            d.cache.insert(
                 k.clone(),
-                dataUsageEntry {
-                    Children: v.Children.clone(),
-                    Size: v.Size,
-                    Objects: v.Objects,
-                    Versions: v.Versions,
-                    ObjSizes: szHist,
-                    Compacted: v.Compacted,
+                DataUsageEntry {
+                    children: v.children.clone(),
+                    size: v.size,
+                    objects: v.objects,
+                    versions: v.versions,
+                    obj_sizes: sz_hist,
+                    compacted: v.compacted,
                     ..Default::default()
                 },
             );
@@ -163,51 +163,53 @@ impl LegacyUsageCache for dataUsageCacheV7 {
 }
 
 // Trim this from start+end of hashes.
-pub static hashPathCutSet: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+pub static HASH_PATH_CUT_SET: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     // func init()
-    let mut cutset = dataUsageRoot.to_string();
-    if dataUsageRoot != std::path::MAIN_SEPARATOR.to_string() {
-        cutset = format!("{}{}", dataUsageRoot, std::path::MAIN_SEPARATOR);
+    let mut cutset = DATA_USAGE_ROOT.to_string();
+    if DATA_USAGE_ROOT != std::path::MAIN_SEPARATOR.to_string() {
+        cutset = format!("{}{}", DATA_USAGE_ROOT, std::path::MAIN_SEPARATOR);
     }
     cutset
 });
 
 // hashPath calculates a hash of the provided string.
-pub fn hashPath(data: &str) -> dataUsageHash {
+pub fn hash_path(data: &str) -> DataUsageHash {
     let mut data = data.to_string();
-    if data != dataUsageRoot {
-        data = data.trim_matches(|c: char| hashPathCutSet.contains(c)).to_string();
+    if data != DATA_USAGE_ROOT {
+        data = data.trim_matches(|c: char| HASH_PATH_CUT_SET.contains(c)).to_string();
     }
-    dataUsageHash(pathx::clean(&data))
+    DataUsageHash(pathx::clean(&data))
 }
 
 //msgp:ignore dataUsageHashMap
 // map[string]struct{} -> HashSet<String>; serde serializes it as a sequence of strings,
 // which matches the hand written msgp array encoding (DecodeMsg/EncodeMsg/MarshalMsg/UnmarshalMsg/Msgsize).
-pub type dataUsageHashMap = HashSet<String>;
+pub type DataUsageHashMap = HashSet<String>;
 
 //msgp:encode ignore currentScannerCycle
 //msgp:decode ignore currentScannerCycle
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct currentScannerCycle {
+#[serde(rename = "currentScannerCycle")]
+pub struct CurrentScannerCycle {
     pub current: u64,
     pub next: u64,
     pub started: Timestamp,
-    pub cycleCompleted: Vec<Timestamp>,
+    #[serde(rename = "cycleCompleted")]
+    pub cycle_completed: Vec<Timestamp>,
 }
 
-impl currentScannerCycle {
+impl CurrentScannerCycle {
     // clone returns a clone.
-    pub fn clone_(&self) -> currentScannerCycle {
+    pub fn clone_(&self) -> CurrentScannerCycle {
         let mut z = self.clone();
-        z.cycleCompleted = Vec::with_capacity(self.cycleCompleted.len());
-        z.cycleCompleted.extend(self.cycleCompleted.iter().copied());
+        z.cycle_completed = Vec::with_capacity(self.cycle_completed.len());
+        z.cycle_completed.extend(self.cycle_completed.iter().copied());
         z
     }
 
-    pub fn Msgsize(&self) -> usize {
+    pub fn msgsize(&self) -> usize {
         // upper bound estimate
-        64 + self.cycleCompleted.len() * 16
+        64 + self.cycle_completed.len() * 16
     }
 }

@@ -12,15 +12,15 @@ use axum::response::{IntoResponse, Response};
 use ::http::StatusCode;
 
 // gridAuthReq adapts storageRequestValidate to the grid manager's AuthReqFn.
-fn gridAuthReq(app: &'static AppState) -> grid::AuthReqFn {
+fn grid_auth_req(app: &'static AppState) -> grid::AuthReqFn {
     Arc::new(move |r: &grid::HttpRequest| -> Result<()> {
-        let header = |name: &str| r.Header.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).unwrap_or_default();
-        storageRequestValidate(&app.iam, header("authorization"), header("x-minio-time"))
+        let header = |name: &str| r.header.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).unwrap_or_default();
+        storage_request_validate(&app.iam, header("authorization"), header("x-minio-time"))
     })
 }
 
 /// Go's canonical MIME header key (`sec-websocket-key` -> `Sec-Websocket-Key`): the grid reads the handshake by them.
-fn canonicalHeaderKey(k: &str) -> String {
+fn canonical_header_key(k: &str) -> String {
     let mut upper = true;
     k.chars()
         .map(|c| {
@@ -40,7 +40,7 @@ struct GridRoute {
 /// The handshake and the 101 reply of a grid connection. The grid manager's handler drives the whole connection: it
 /// validates the request, asks for the protocol switch (`upgrade`, which hands the 101 reply to the server) and then
 /// runs the grid on the raw connection for as long as it lives.
-async fn gridUpgrade(State(route): State<GridRoute>, req: axum::extract::Request) -> Response {
+async fn grid_upgrade(State(route): State<GridRoute>, req: axum::extract::Request) -> Response {
     let Some(meta) = req.extensions().get::<xhttp::ConnMeta>().cloned() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
@@ -48,15 +48,15 @@ async fn gridUpgrade(State(route): State<GridRoute>, req: axum::extract::Request
     let mut header: HashMap<String, String> = HashMap::new();
     for (k, v) in r.headers.iter() {
         let v = String::from_utf8_lossy(v.as_bytes()).to_string();
-        header.entry(canonicalHeaderKey(k.as_str())).and_modify(|old| *old = format!("{old}, {v}")).or_insert(v);
+        header.entry(canonical_header_key(k.as_str())).and_modify(|old| *old = format!("{old}, {v}")).or_insert(v);
     }
-    let upgradeMeta = meta.clone();
-    let (headTx, headRx) = tokio::sync::oneshot::channel::<Response>();
-    let headSlot = Arc::new(parking_lot::Mutex::new(Some(headTx)));
-    let upgradeSlot = headSlot.clone();
+    let upgrade_meta = meta.clone();
+    let (head_tx, head_rx) = tokio::sync::oneshot::channel::<Response>();
+    let head_slot = Arc::new(parking_lot::Mutex::new(Some(head_tx)));
+    let upgrade_slot = head_slot.clone();
     let upgrade: grid::UpgradeFn = Box::new(move |hdrs: Vec<(String, String)>| {
-        let armed = upgradeMeta.take_upgrade();
-        if let (Ok(_), Some(tx)) = (&armed, upgradeSlot.lock().take()) {
+        let armed = upgrade_meta.take_upgrade();
+        if let (Ok(_), Some(tx)) = (&armed, upgrade_slot.lock().take()) {
             let mut resp = rest_kit::status_reply(101);
             for (k, v) in &hdrs {
                 rest_kit::set_header(&mut resp, k, v);
@@ -69,21 +69,21 @@ async fn gridUpgrade(State(route): State<GridRoute>, req: axum::extract::Request
         })
     });
     let greq = grid::HttpRequest {
-        Method: r.method.to_string(),
-        URL: r.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or_default(),
-        RemoteAddr: r.remote.clone(),
-        Header: header,
+        method: r.method.to_string(),
+        url: r.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or_default(),
+        remote_addr: r.remote.clone(),
+        header: header,
         ctx: meta.conn_ctx.clone(),
-        ProtoMajor: 1,
-        ProtoMinor: 1,
-        Host: r.header("host").to_string(),
+        proto_major: 1,
+        proto_minor: 1,
+        host: r.header("host").to_string(),
         upgrade: parking_lot::Mutex::new(Some(upgrade)),
     };
     let handler = route.handler.clone();
     tokio::spawn(async move {
         let answer = handler(greq).await;
         // A request the grid refused is answered with the status it chose; an upgraded connection already got its 101.
-        if let Some(tx) = headSlot.lock().take() {
+        if let Some(tx) = head_slot.lock().take() {
             let mut resp = rest_kit::status_reply(answer.status);
             for (k, v) in &answer.header {
                 rest_kit::set_header(&mut resp, k, v);
@@ -91,77 +91,77 @@ async fn gridUpgrade(State(route): State<GridRoute>, req: axum::extract::Request
             let _ = tx.send(resp);
         }
     });
-    let resp = headRx.await.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+    let resp = head_rx.await.unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
     rest_kit::named("grid.Upgrade", resp)
 }
 
-fn gridRoute(path: &str, handler: grid::HttpHandlerFunc) -> axum::Router {
-    axum::Router::new().route(path, axum::routing::any(gridUpgrade)).with_state(GridRoute { handler })
+fn grid_route(path: &str, handler: grid::HttpHandlerFunc) -> axum::Router {
+    axum::Router::new().route(path, axum::routing::any(grid_upgrade)).with_state(GridRoute { handler })
 }
 
 /// The layers every surface that is not S3 gets: the path guard and panic recovery.
-fn guardedLayers(router: axum::Router) -> axum::Router {
+fn guarded_layers(router: axum::Router) -> axum::Router {
     router.layer(axum::middleware::from_fn(rest_kit::bad_path_layer)).layer(tower_http::catch_panic::CatchPanicLayer::new())
 }
 
 /// The layers of a surface whose handlers are native: the guard, tracing and panic recovery (a bridged surface traces in
 /// its handlers).
-fn surfaceLayers(router: axum::Router, app: &'static AppState, internode: bool) -> axum::Router {
+fn surface_layers(router: axum::Router, app: &'static AppState, internode: bool) -> axum::Router {
     let traced = router.layer(axum::middleware::from_fn(rest_kit::bad_path_layer)).layer(axum::middleware::from_fn_with_state(rest_kit::TraceCfg { app, internode }, rest_kit::trace_layer));
     traced.layer(tower_http::catch_panic::CatchPanicLayer::new())
 }
 
 /// The internode surface of a distributed setup: the storage, peer, bootstrap and lock servers and the two grid
 /// upgrade paths. Its protocol is frozen (tier 1) and has nothing to do with S3.
-pub(crate) fn internodeSurface(app: &'static AppState, endpointServerPools: EndpointServerPools) -> xhttp::Surface {
-    let lockGrid = app.infra.lock_grid.load_full();
-    let commonGrid = app.infra.grid.load_full();
-    let (lockGrid, commonGrid) = (lockGrid.as_ref().unwrap(), commonGrid.as_ref().unwrap());
+pub(crate) fn internode_surface(app: &'static AppState, endpoint_server_pools: EndpointServerPools) -> xhttp::Surface {
+    let lock_grid = app.infra.lock_grid.load_full();
+    let common_grid = app.infra.grid.load_full();
+    let (lock_grid, common_grid) = (lock_grid.as_ref().unwrap(), common_grid.as_ref().unwrap());
 
-    let storage = registerStorageRESTHandlers(app, endpointServerPools, commonGrid);
-    let peer = registerPeerRESTHandlers(app, commonGrid);
-    registerBootstrapRESTHandlers(&app.rt, commonGrid);
-    registerLockRESTHandlers(app, lockGrid);
+    let storage = register_storage_rest_handlers(app, endpoint_server_pools, common_grid);
+    let peer = register_peer_rest_handlers(app, common_grid);
+    register_bootstrap_rest_handlers(&app.rt, common_grid);
+    register_lock_rest_handlers(app, lock_grid);
     let router = storage
         .merge(peer)
-        .merge(gridRoute(grid::RouteLockPath, lockGrid.Handler(gridAuthReq(app))))
-        .merge(gridRoute(grid::RoutePath, commonGrid.Handler(gridAuthReq(app))));
-    xhttp::Surface::new("internode", &[storageRESTPrefix, peerRESTPrefix, "/minio/grid/"], surfaceLayers(router, app, true))
+        .merge(grid_route(grid::ROUTE_LOCK_PATH, lock_grid.handler(grid_auth_req(app))))
+        .merge(grid_route(grid::ROUTE_PATH, common_grid.handler(grid_auth_req(app))));
+    xhttp::Surface::new("internode", &[STORAGE_REST_PREFIX, PEER_REST_PREFIX, "/minio/grid/"], surface_layers(router, app, true))
 }
 
 /// The health and metrics surfaces.
-pub(crate) fn healthMetricsSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
+pub(crate) fn health_metrics_surfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
     vec![
-        xhttp::Surface::new("health", &[healthCheckPathPrefix], surfaceLayers(healthCheckRouter(app), app, false)),
-        xhttp::Surface::new("metrics", &["/minio/v2/metrics/", "/minio/prometheus/metrics", "/minio/metrics/v3"], surfaceLayers(metricsRouter(app), app, false)),
+        xhttp::Surface::new("health", &[HEALTH_CHECK_PATH_PREFIX], surface_layers(health_check_router(app), app, false)),
+        xhttp::Surface::new("metrics", &["/minio/v2/metrics/", "/minio/prometheus/metrics", "/minio/metrics/v3"], surface_layers(metrics_router(app), app, false)),
     ]
 }
 
 /// The management surface: the admin API (`/api/v1/`, with the KMS API). It is independent of the S3 protocol and can be
 /// served on a listener of its own (`--admin-address`); by default it shares the S3 listener, told apart by its path
 /// prefix. The authentication is the SigV4 check the handlers do.
-pub fn managementSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
-    vec![xhttp::Surface::new("admin", &["/api/v1/", s3lite_sitepb::SERVICE_PREFIX], guardedLayers(adminRoutes(app)))]
+pub fn management_surfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
+    vec![xhttp::Surface::new("admin", &["/api/v1/", s3lite_sitepb::SERVICE_PREFIX], guarded_layers(admin_routes(app)))]
 }
 
 /// STS (the AWS STS compatible API): `POST /` on the S3 endpoint, claimed by the routes' own matching rules.
-pub(crate) fn stsSurface(app: &'static AppState) -> xhttp::Surface {
-    let (router, claim) = stsRoutes(app);
+pub(crate) fn sts_surface(app: &'static AppState) -> xhttp::Surface {
+    let (router, claim) = sts_routes(app);
     let filter: xhttp::ClaimFn = Arc::new(move |method, uri, headers| claim.matches(&rest_kit::routes::RouteReq { method, uri, headers }));
-    xhttp::Surface::filtered("sts", &["/"], filter, guardedLayers(router))
+    xhttp::Surface::filtered("sts", &["/"], filter, guarded_layers(router))
 }
 
 /// The surfaces the server serves next to the S3 front, in the order they are asked. Each is its own router; the
 /// server mounts them on the listener by path prefix. The management surfaces are separate so that the boot code can
 /// serve them on their own listener.
-pub fn configureSurfaces(app: &'static AppState, endpointServerPools: EndpointServerPools) -> (Vec<xhttp::Surface>, Vec<xhttp::Surface>) {
+pub fn configure_surfaces(app: &'static AppState, endpoint_server_pools: EndpointServerPools) -> (Vec<xhttp::Surface>, Vec<xhttp::Surface>) {
     let mut surfaces = Vec::new();
     // Initialize distributed NS lock and the internode servers.
     if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-        surfaces.push(internodeSurface(app, endpointServerPools));
+        surfaces.push(internode_surface(app, endpoint_server_pools));
     }
-    surfaces.extend(healthMetricsSurfaces(app));
+    surfaces.extend(health_metrics_surfaces(app));
     // STS shares the root path with S3 and goes last.
-    surfaces.push(stsSurface(app));
-    (surfaces, managementSurfaces(app))
+    surfaces.push(sts_surface(app));
+    (surfaces, management_surfaces(app))
 }

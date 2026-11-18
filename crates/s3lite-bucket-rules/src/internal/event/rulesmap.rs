@@ -28,72 +28,72 @@ impl RulesMap {
     }
 
     // add - adds event names, prefixes, suffixes and target ID to rules map.
-    pub fn add(&mut self, eventNames: &[Name], pattern: &str, targetID: TargetID) {
+    pub fn add(&mut self, event_names: &[Name], pattern: &str, target_id: TargetID) {
         let mut rules = Rules::new();
-        rules.Add(pattern, targetID);
+        rules.add_entry(pattern, target_id);
 
-        for eventName in eventNames {
-            for name in eventName.Expand() {
+        for event_name in event_names {
+            for name in event_name.expand() {
                 let cur = self.0.get(&name).cloned().unwrap_or_default();
-                self.0.insert(name, cur.Union(&rules));
+                self.0.insert(name, cur.union(&rules));
             }
         }
     }
 
     // Clone - returns copy of this rules map.
-    pub fn Clone(&self) -> RulesMap {
-        let mut rulesMapCopy = RulesMap::new();
+    pub fn duplicate(&self) -> RulesMap {
+        let mut rules_map_copy = RulesMap::new();
 
-        for (eventName, rules) in self.0.iter() {
-            rulesMapCopy.0.insert(*eventName, rules.Clone());
+        for (event_name, rules) in self.0.iter() {
+            rules_map_copy.0.insert(*event_name, rules.duplicate());
         }
 
-        rulesMapCopy
+        rules_map_copy
     }
 
     // Add - adds given rules map.
-    pub fn Add(&mut self, rulesMap2: RulesMap) {
-        for (eventName, rules) in rulesMap2.0.iter() {
-            let cur = self.0.get(eventName).cloned().unwrap_or_default();
-            self.0.insert(*eventName, rules.Union(&cur));
+    pub fn add_entry(&mut self, rules_map2: RulesMap) {
+        for (event_name, rules) in rules_map2.0.iter() {
+            let cur = self.0.get(event_name).cloned().unwrap_or_default();
+            self.0.insert(*event_name, rules.union(&cur));
         }
     }
 
     // Remove - removes given rules map.
-    pub fn Remove(&mut self, rulesMap2: &RulesMap) {
+    pub fn remove_entries(&mut self, rules_map2: &RulesMap) {
         let keys: Vec<Name> = self.0.keys().copied().collect();
-        for eventName in keys {
-            let rules = self.0.get(&eventName).cloned().unwrap_or_default();
-            let other = rulesMap2.0.get(&eventName).cloned().unwrap_or_default();
-            let nr = rules.Difference(&other);
+        for event_name in keys {
+            let rules = self.0.get(&event_name).cloned().unwrap_or_default();
+            let other = rules_map2.0.get(&event_name).cloned().unwrap_or_default();
+            let nr = rules.difference(&other);
             if nr.len() != 0 {
-                self.0.insert(eventName, nr);
+                self.0.insert(event_name, nr);
             } else {
-                self.0.remove(&eventName);
+                self.0.remove(&event_name);
             }
         }
     }
 
     // MatchSimple - returns true if matching object name and event name in rules map.
-    pub fn MatchSimple(&self, eventName: Name, objectName: &str) -> bool {
-        self.0.get(&eventName).cloned().unwrap_or_default().MatchSimple(objectName)
+    pub fn match_simple(&self, event_name: Name, object_name: &str) -> bool {
+        self.0.get(&event_name).cloned().unwrap_or_default().match_simple(object_name)
     }
 
     // Match - returns TargetIDSet matching object name and event name in rules map.
-    pub fn Match(&self, eventName: Name, objectName: &str) -> TargetIDSet {
-        self.0.get(&eventName).cloned().unwrap_or_default().Match(objectName)
+    pub fn match_(&self, event_name: Name, object_name: &str) -> TargetIDSet {
+        self.0.get(&event_name).cloned().unwrap_or_default().match_(object_name)
     }
 }
 
 // NewRulesMap - creates new rules map with given values.
-pub fn NewRulesMap(eventNames: &[Name], pattern: &str, targetID: TargetID) -> RulesMap {
+pub fn new_rules_map(event_names: &[Name], pattern: &str, target_id: TargetID) -> RulesMap {
     // If pattern is empty, add '*' wildcard to match all.
     let mut pattern = pattern;
     if pattern == "" {
         pattern = "*";
     }
 
-    let mut rulesMap = RulesMap::new();
-    rulesMap.add(eventNames, pattern, targetID);
-    rulesMap
+    let mut rules_map = RulesMap::new();
+    rules_map.add(event_names, pattern, target_id);
+    rules_map
 }

@@ -4,8 +4,8 @@ use serde::de::Deserializer;
 use serde::ser::Serializer;
 
 /// getValuesByKey - resolves the request values of a condition key: the key's Name first, then its canonical MIME form.
-pub fn getValuesByKey(m: &HashMap<String, Vec<String>>, key: &Key) -> Vec<String> {
-    let name = key.Name();
+pub fn get_values_by_key(m: &HashMap<String, Vec<String>>, key: &Key) -> Vec<String> {
+    let name = key.name();
     if let Some(values) = m.get(&name) {
         return values.clone();
     }
@@ -13,7 +13,7 @@ pub fn getValuesByKey(m: &HashMap<String, Vec<String>>, key: &Key) -> Vec<String
 }
 
 /// path2BucketAndObject - splits an incoming path into bucket and object components.
-pub fn path2BucketAndObject(path: &str) -> (String, String) {
+pub fn path2_bucket_and_object(path: &str) -> (String, String) {
     let path = path.strip_prefix('/').unwrap_or(path);
     match path.split_once('/') {
         Some((b, o)) => (b.to_string(), o.to_string()),
@@ -30,21 +30,21 @@ pub enum Value {
 }
 
 /// NewStringValue - returns new string value.
-pub fn NewStringValue(s: &str) -> Value {
+pub fn new_string_value(s: &str) -> Value {
     Value::Str(s.to_string())
 }
 /// NewIntValue - returns new int value.
-pub fn NewIntValue(i: i64) -> Value {
+pub fn new_int_value(i: i64) -> Value {
     Value::Int(i)
 }
 /// NewBoolValue - returns new bool value.
-pub fn NewBoolValue(b: bool) -> Value {
+pub fn new_bool_value(b: bool) -> Value {
     Value::Bool(b)
 }
 
 impl Value {
     /// String - returns string representation of value.
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         match self {
             Value::Str(s) => s.clone(),
             Value::Int(i) => i.to_string(),
@@ -52,14 +52,14 @@ impl Value {
         }
     }
     /// GetString - gets stored string value.
-    pub fn GetString(&self) -> Result<String> {
+    pub fn get_string(&self) -> Result<String> {
         match self {
             Value::Str(s) => Ok(s.clone()),
             _ => Err(anyhow!("not a string Value")),
         }
     }
     /// GetInt - gets stored int value.
-    pub fn GetInt(&self) -> Result<i64> {
+    pub fn get_int(&self) -> Result<i64> {
         match self {
             Value::Int(i) => Ok(*i),
             _ => Err(anyhow!("not a int Value")),
@@ -77,7 +77,7 @@ impl Value {
 
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -153,24 +153,24 @@ impl<'a> IntoIterator for &'a ValueSet {
 }
 
 /// NewValueSet - returns new value set containing given values.
-pub fn NewValueSet(values: impl IntoIterator<Item = Value>) -> ValueSet {
+pub fn new_value_set(values: impl IntoIterator<Item = Value>) -> ValueSet {
     ValueSet(values.into_iter().collect())
 }
 
 impl ValueSet {
     /// Add - adds given value to value set.
-    pub fn Add(&mut self, v: Value) {
+    pub fn add_entry(&mut self, v: Value) {
         self.0.insert(v);
     }
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         self.0.is_empty()
     }
     /// ToSlice converts ValueSet to a slice of Value
-    pub fn ToSlice(&self) -> Vec<Value> {
+    pub fn to_slice(&self) -> Vec<Value> {
         self.0.iter().cloned().collect()
     }
     /// Clone clones ValueSet structure
-    pub fn Clone(&self) -> ValueSet {
+    pub fn duplicate(&self) -> ValueSet {
         self.clone()
     }
 

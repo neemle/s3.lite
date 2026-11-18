@@ -9,15 +9,15 @@ use s3lite_promkit as prom;
 use super::*;
 
 #[async_trait]
-impl prom::SampleSource for srvResourceCollector {
+impl prom::SampleSource for SrvResourceCollector {
     // samples is called on every scrape.
     async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
-        let notifSys = self.app.notify.notification_sys.read().clone().unwrap();
-        let peerRx = notifSys.GetResourceMetrics(&GlobalContext).await.unwrap_or_else(|| mpsc::channel::<MetricV2>(1).1);
+        let notif_sys = self.app.notify.notification_sys.read().clone().unwrap();
+        let peer_rx = notif_sys.get_resource_metrics(&GLOBAL_CONTEXT).await.unwrap_or_else(|| mpsc::channel::<MetricV2>(1).1);
         let (local, peers) = tokio::join!(
-            drainSamples(Some(ReportMetrics(self.app, &GlobalContext.clone(), self.metricsGroups.clone()))),
-            drainSamples(Some(peerRx)),
+            drain_samples(Some(report_metrics(self.app, &GLOBAL_CONTEXT.clone(), self.metrics_groups.clone()))),
+            drain_samples(Some(peer_rx)),
         );
         [local, peers].concat()
     }
@@ -25,37 +25,37 @@ impl prom::SampleSource for srvResourceCollector {
 
 // newSrvResourceCollector describes the collector
 // and returns reference of s3.lite resource Collector
-pub(crate) fn newSrvResourceCollector(app: &'static AppState, metricsGroups: Vec<Arc<MetricsGroupV2>>) -> Arc<srvResourceCollector> {
-    Arc::new(srvResourceCollector { app, metricsGroups })
+pub(crate) fn new_srv_resource_collector(app: &'static AppState, metrics_groups: Vec<Arc<MetricsGroupV2>>) -> Arc<SrvResourceCollector> {
+    Arc::new(SrvResourceCollector { app, metrics_groups })
 }
 
-pub(crate) fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subSys: MetricSubsystem, requireAvgMax: bool) -> Vec<MetricV2> {
-    let help = tele.resource_metrics_help_map.read().get(&rm.Name).cloned().unwrap_or_default();
-    let name = rm.Name.clone();
+pub(crate) fn prepare_resource_metrics(tele: &TeleState, rm: &ResourceMetric, sub_sys: MetricSubsystem, require_avg_max: bool) -> Vec<MetricV2> {
+    let help = tele.resource_metrics_help_map.read().get(&rm.name).cloned().unwrap_or_default();
+    let name = rm.name.clone();
     let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
     metrics.push(MetricV2 {
-        Description: getResourceMetricDescription(subSys.clone(), name.clone(), help.clone()),
-        Value: rm.Current,
-        VariableLabels: cloneMSS(&rm.Labels),
+        description: get_resource_metric_description(sub_sys.clone(), name.clone(), help.clone()),
+        value: rm.current,
+        variable_labels: clone_mss(&rm.labels),
         ..Default::default()
     });
 
-    if requireAvgMax {
-        let avgName: MetricName = Cow::Owned(format!("{name}_avg"));
-        let avgHelp = format!("{help} (avg)");
+    if require_avg_max {
+        let avg_name: MetricName = Cow::Owned(format!("{name}_avg"));
+        let avg_help = format!("{help} (avg)");
         metrics.push(MetricV2 {
-            Description: getResourceMetricDescription(subSys.clone(), avgName, avgHelp),
-            Value: (rm.Avg * 100.0).round() / 100.0,
-            VariableLabels: cloneMSS(&rm.Labels),
+            description: get_resource_metric_description(sub_sys.clone(), avg_name, avg_help),
+            value: (rm.avg * 100.0).round() / 100.0,
+            variable_labels: clone_mss(&rm.labels),
             ..Default::default()
         });
 
-        let maxName: MetricName = Cow::Owned(format!("{name}_max"));
-        let maxHelp = format!("{help} (max)");
+        let max_name: MetricName = Cow::Owned(format!("{name}_max"));
+        let max_help = format!("{help} (max)");
         metrics.push(MetricV2 {
-            Description: getResourceMetricDescription(subSys.clone(), maxName, maxHelp),
-            Value: rm.Max,
-            VariableLabels: cloneMSS(&rm.Labels),
+            description: get_resource_metric_description(sub_sys.clone(), max_name, max_help),
+            value: rm.max,
+            variable_labels: clone_mss(&rm.labels),
             ..Default::default()
         });
     }
@@ -63,36 +63,36 @@ pub(crate) fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subS
     metrics
 }
 
-pub(crate) fn getResourceMetricDescription(subSys: MetricSubsystem, name: MetricName, help: String) -> MetricDescription {
+pub(crate) fn get_resource_metric_description(sub_sys: MetricSubsystem, name: MetricName, help: String) -> MetricDescription {
     MetricDescription {
-        Namespace: nodeMetricNamespace,
-        Subsystem: subSys,
-        Name: name,
-        Help: help,
-        Type: gaugeMetric,
+        namespace: NODE_METRIC_NAMESPACE,
+        subsystem: sub_sys,
+        name: name,
+        help: help,
+        type_: GAUGE_METRIC,
     }
 }
 
-pub(crate) fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_resource_metrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     let tele: &'static TeleState = &app.tele;
     let mut mg = MetricsGroupV2 {
-        cacheInterval: resourceMetricsCacheInterval,
+        cache_interval: RESOURCE_METRICS_CACHE_INTERVAL,
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
+    mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = vec![];
 
-        let subSystems: Vec<MetricSubsystem> = vec![interfaceSubsystem, memSubsystem, driveSubsystem, cpuSubsystem];
+        let sub_systems: Vec<MetricSubsystem> = vec![INTERFACE_SUBSYSTEM, MEM_SUBSYSTEM, DRIVE_SUBSYSTEM, CPU_SUBSYSTEM];
         let _g = tele.resource_metrics_map_mu.read();
         let rmm = tele.resource_metrics_map.read();
-        for subSys in subSystems.iter() {
-            if let Some(stats) = rmm.get(subSys) {
-                let mut requireAvgMax = true;
-                if *subSys == driveSubsystem {
-                    requireAvgMax = false;
+        for sub_sys in sub_systems.iter() {
+            if let Some(stats) = rmm.get(sub_sys) {
+                let mut require_avg_max = true;
+                if *sub_sys == DRIVE_SUBSYSTEM {
+                    require_avg_max = false;
                 }
                 for m in stats.values() {
-                    metrics.extend(prepareResourceMetrics(tele, m, subSys.clone(), requireAvgMax));
+                    metrics.extend(prepare_resource_metrics(tele, m, sub_sys.clone(), require_avg_max));
                 }
             }
         }
@@ -103,6 +103,6 @@ pub(crate) fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> 
 }
 
 // metricsResourceHandler is the prometheus handler for resource metrics
-pub fn metricsResourceHandler(tele: &'static TeleState) -> ScrapeSource {
-    metricsHTTPHandler(tele, |t| t.resource_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsResource")
+pub fn metrics_resource_handler(tele: &'static TeleState) -> ScrapeSource {
+    metrics_http_handler(tele, |t| t.resource_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsResource")
 }

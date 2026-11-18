@@ -13,26 +13,26 @@ use s3lite_tlskit::{ClientHelloInfo, ServerTlsConfig, TlsConnInfo};
 mod fallback;
 mod surface;
 mod upgrade;
-pub use fallback::{Fallback, NotFoundFallback, boxFallback};
+pub use fallback::{Fallback, not_found_fallback, box_fallback};
 pub use surface::{ClaimFn, ConnMeta, Surface, SurfaceGate};
 pub use upgrade::{UpgradedConn, UpgradedIo};
 use fallback::{FallbackCall, expectation, expectation_failed, serve_fallback};
 use surface::{SurfaceCall, admit_front, enter_gate, serve_surface, shutdown_reply, surface_for};
-use upgrade::{UpgradeSlot, upgradedIo};
+use upgrade::{UpgradeSlot, UpgradedIoAdapter};
 
 // DefaultIdleTimeout for idle inactive connections
-pub const DefaultIdleTimeout: Duration = Duration::from_secs(30);
+pub const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 // DefaultReadHeaderTimeout for very slow inactive connections
-pub const DefaultReadHeaderTimeout: Duration = Duration::from_secs(30);
+pub const DEFAULT_READ_HEADER_TIMEOUT: Duration = Duration::from_secs(30);
 
 // DefaultMaxHeaderBytes - default maximum HTTP header size in bytes.
-pub const DefaultMaxHeaderBytes: usize = 1 * 1024 * 1024; // 1 * humanize.MiByte
+pub const DEFAULT_MAX_HEADER_BYTES: usize = 1 * 1024 * 1024; // 1 * humanize.MiByte
 
 // ---- stand-ins for Go's net/http server types ----
 
 // http_ErrServerClosed - stand-in for http.ErrServerClosed
-pub(crate) fn http_ErrServerClosed() -> Error {
+pub(crate) fn http_err_server_closed() -> Error {
     anyhow!("http: Server closed")
 }
 
@@ -55,20 +55,20 @@ pub(crate) type ConnStateFn = Arc<dyn Fn(&dyn std::any::Any, ConnState) + Send +
 #[derive(Clone, Default)]
 pub struct HttpServer {
     // the service that answers what no surface claims when there is no front service (see `UseFallback`)
-    pub Fallback: Option<Fallback>,
-    pub TLSConfig: Option<ServerTlsConfig>,
-    pub ConnState: Option<ConnStateFn>,
-    pub IdleTimeout: Duration,
-    pub ReadTimeout: Duration,
-    pub ReadHeaderTimeout: Duration,
-    pub WriteTimeout: Duration,
-    pub MaxHeaderBytes: usize,
-    pub BaseContext: Option<Arc<dyn Fn() -> CancellationToken + Send + Sync>>,
-    pub ErrorLog: Option<Arc<dyn Fn(&str) + Send + Sync>>, // *log.Logger
+    pub fallback: Option<Fallback>,
+    pub tls_config: Option<ServerTlsConfig>,
+    pub conn_state: Option<ConnStateFn>,
+    pub idle_timeout: Duration,
+    pub read_timeout: Duration,
+    pub read_header_timeout: Duration,
+    pub write_timeout: Duration,
+    pub max_header_bytes: usize,
+    pub base_context: Option<Arc<dyn Fn() -> CancellationToken + Send + Sync>>,
+    pub error_log: Option<Arc<dyn Fn(&str) + Send + Sync>>, // *log.Logger
     // axum routers served before the fallback (see surface.rs)
-    pub Surfaces: Vec<Surface>,
-    pub SurfaceGate: Option<SurfaceGate>,
-    pub Front: Option<Arc<dyn FrontService>>,              // answers every request no surface claimed (the S3 listener)
+    pub surfaces: Vec<Surface>,
+    pub surface_gate: Option<SurfaceGate>,
+    pub front: Option<Arc<dyn FrontService>>,              // answers every request no surface claimed (the S3 listener)
 }
 
 // ---- Rust-only: the net/http server loop on top of hyper ----
@@ -88,25 +88,25 @@ pub struct HttpServer {
 //                         and is canceled when the response is complete or the client connection goes away.
 //   RemoteAddr / TLS   -> populated on every request.
 
-struct serveCfg {
+struct ServeCfg {
     fallback: Fallback,
-    tls: Option<serverTls>,
-    connState: Option<ConnStateFn>,
-    idleTimeout: Duration,
-    readTimeout: Duration,
-    readHeaderTimeout: Duration,
-    writeTimeout: Duration,
-    maxHeaderBytes: usize,
-    baseCtx: Ctx,
-    errorLog: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    tls: Option<ServerTls>,
+    conn_state: Option<ConnStateFn>,
+    idle_timeout: Duration,
+    read_timeout: Duration,
+    read_header_timeout: Duration,
+    write_timeout: Duration,
+    max_header_bytes: usize,
+    base_ctx: Ctx,
+    error_log: Option<Arc<dyn Fn(&str) + Send + Sync>>,
     surfaces: Vec<Surface>,
     gate: Option<SurfaceGate>,
     front: Option<Arc<dyn FrontService>>,
 }
 
-impl serveCfg {
+impl ServeCfg {
     fn state(&self, conn: &dyn std::any::Any, state: ConnState) {
-        if let Some(f) = &self.connState {
+        if let Some(f) = &self.conn_state {
             f(conn, state);
         }
     }
@@ -114,43 +114,43 @@ impl serveCfg {
 
 impl HttpServer {
     // Serve accepts incoming connections on the Listener l.
-    pub(crate) async fn Serve(&self, l: Arc<httpListener>, tlsConfig: Option<ServerTlsConfig>) -> Result<()> {
-        let Some(fallback) = self.Fallback.clone() else {
+    pub(crate) async fn serve(&self, l: Arc<HttpListener>, tls_config: Option<ServerTlsConfig>) -> Result<()> {
+        let Some(fallback) = self.fallback.clone() else {
             return Err(anyhow!("http: nil Handler"));
         };
-        let cfg = Arc::new(serveCfg {
+        let cfg = Arc::new(ServeCfg {
             fallback,
-            tls: tlsConfig.as_ref().map(serverTls::new).transpose()?,
-            connState: self.ConnState.clone(),
-            idleTimeout: self.IdleTimeout,
-            readTimeout: self.ReadTimeout,
-            readHeaderTimeout: if self.ReadHeaderTimeout.is_zero() { self.ReadTimeout } else { self.ReadHeaderTimeout },
-            writeTimeout: self.WriteTimeout,
-            maxHeaderBytes: self.MaxHeaderBytes,
-            baseCtx: match &self.BaseContext {
+            tls: tls_config.as_ref().map(ServerTls::new).transpose()?,
+            conn_state: self.conn_state.clone(),
+            idle_timeout: self.idle_timeout,
+            read_timeout: self.read_timeout,
+            read_header_timeout: if self.read_header_timeout.is_zero() { self.read_timeout } else { self.read_header_timeout },
+            write_timeout: self.write_timeout,
+            max_header_bytes: self.max_header_bytes,
+            base_ctx: match &self.base_context {
                 Some(f) => Ctx::from(f()),
                 None => Ctx::background(),
             },
-            errorLog: self.ErrorLog.clone(),
-            surfaces: self.Surfaces.clone(),
-            gate: self.SurfaceGate.clone(),
-            front: self.Front.clone(),
+            error_log: self.error_log.clone(),
+            surfaces: self.surfaces.clone(),
+            gate: self.surface_gate.clone(),
+            front: self.front.clone(),
         });
         loop {
-            let accepted = l.AcceptConn().await?;
-            tokio::spawn(serveConn(cfg.clone(), accepted));
+            let accepted = l.accept_conn().await?;
+            tokio::spawn(serve_conn(cfg.clone(), accepted));
         }
     }
 }
 
 // serveConn - one accepted connection: TLS handshake, then HTTP/1 or HTTP/2 until the connection ends.
-async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
+async fn serve_conn(cfg: Arc<ServeCfg>, accepted: AcceptedConn) {
     let AcceptedConn { conn, remote, local, idle } = accepted;
-    idle.SetTimeouts(cfg.idleTimeout, cfg.readTimeout, cfg.writeTimeout);
+    idle.set_timeouts(cfg.idle_timeout, cfg.read_timeout, cfg.write_timeout);
     cfg.state(&idle, StateNew);
-    let connCtx = cfg.baseCtx.child(); let cancelConn = connCtx.clone();
+    let conn_ctx = cfg.base_ctx.child(); let cancel_conn = conn_ctx.clone();
     // Go prints an IPv4-mapped peer address of a dual-stack listener as plain IPv4 (net.IP.String), not `[::ffff:a.b.c.d]`.
-    let remoteAddr = remote
+    let remote_addr = remote
         .map(|a| match a {
             std::net::SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
                 Some(v4) => std::net::SocketAddr::new(std::net::IpAddr::V4(v4), v6.port()).to_string(),
@@ -161,34 +161,34 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
         .unwrap_or_default();
 
     // set by a handler that switched protocols (ConnMeta::take_upgrade): receives the connection once hyper let go of it
-    let upgradeSlot: UpgradeSlot = Arc::new(parking_lot::Mutex::new(None));
-    let upgradeSlotConn = upgradeSlot.clone();
-    let cancelOnDrop = cancelConn.clone();
+    let upgrade_slot: UpgradeSlot = Arc::new(parking_lot::Mutex::new(None));
+    let upgrade_slot_conn = upgrade_slot.clone();
+    let cancel_on_drop = cancel_conn.clone();
     let r: Result<bool> = async {
         let mut h2c = false;
-        let (io, tlsState): (Conn, Option<TlsConnInfo>) = match &cfg.tls {
+        let (io, tls_state): (Conn, Option<TlsConnInfo>) = match &cfg.tls {
             None => {
-                let (io, prior) = sniffH2c(conn).await?;
+                let (io, prior) = sniff_h2c(conn).await?;
                 h2c = prior;
                 (io, None)
             }
             Some(t) => {
-                let start = acceptTls(conn).await?;
+                let start = accept_tls(conn).await?;
                 let sni = start.client_hello().server_name().unwrap_or("").to_string();
-                let info = ClientHelloInfo { ServerName: sni.clone(), LocalAddr: local.map(|a| a.ip().to_string()).unwrap_or_default() };
-                let stream = start.into_stream(t.configFor(&info)?).await?;
-                let state = connectionState(stream.get_ref().1, &sni);
+                let info = ClientHelloInfo { server_name: sni.clone(), local_addr: local.map(|a| a.ip().to_string()).unwrap_or_default() };
+                let stream = start.into_stream(t.config_for(&info)?).await?;
+                let state = connection_state(stream.get_ref().1, &sni);
                 (Box::new(stream) as Conn, Some(state))
             }
         };
-        let h2 = h2c || tlsState.as_ref().map(|s| s.negotiated_protocol == "h2").unwrap_or(false);
+        let h2 = h2c || tls_state.as_ref().map(|s| s.negotiated_protocol == "h2").unwrap_or(false);
         if h2 {
             // HTTP/2 owns its stream deadlines: do not pin the connection to the HTTP/1 absolute read deadline.
-            idle.SetReadDeadlineStrict(false);
+            idle.set_read_deadline_strict(false);
         }
 
-        let tracker = Arc::new(activeTracker { n: std::sync::atomic::AtomicUsize::new(0), cfg: cfg.clone(), idle: idle.clone(), h2, tls: tlsState.clone() });
-        let ci = Arc::new(connInfo { cfg: cfg.clone(), remote: remoteAddr.clone(), tls: tlsState, ctx: connCtx.clone(), tracker, upgrade: upgradeSlotConn, h2 });
+        let tracker = Arc::new(ActiveTracker { n: std::sync::atomic::AtomicUsize::new(0), cfg: cfg.clone(), idle: idle.clone(), h2, tls: tls_state.clone() });
+        let ci = Arc::new(ConnInfo { cfg: cfg.clone(), remote: remote_addr.clone(), tls: tls_state, ctx: conn_ctx.clone(), tracker, upgrade: upgrade_slot_conn, h2 });
         let svc = hyper::service::service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
             let ci = ci.clone();
             async move { Ok::<_, std::convert::Infallible>(serve_one(ci, req).await) }
@@ -202,11 +202,11 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
             // net/http writes the canonical MIME header keys for the standard headers (Content-Type, X-Amz-Request-Id) but the
             // user metadata keys as stored (lower case); hyper lower-cases all of them. Title-casing them all would make
             // clients (botocore keeps the wire case in Metadata) return x-amz-meta-foo as 'Foo', so the lower-case form stays.
-            if !cfg.readHeaderTimeout.is_zero() {
-                b.header_read_timeout(cfg.readHeaderTimeout);
+            if !cfg.read_header_timeout.is_zero() {
+                b.header_read_timeout(cfg.read_header_timeout);
             }
-            if cfg.maxHeaderBytes >= 8192 {
-                b.max_buf_size(cfg.maxHeaderBytes);
+            if cfg.max_header_bytes >= 8192 {
+                b.max_buf_size(cfg.max_header_bytes);
             }
             // net/http closeWriteAndWait: when the server ends a connection (error replies to uploads whose body was not
             // read, Connection: close) it half-closes and keeps discarding what the client still sends, so the reply is
@@ -214,19 +214,19 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
             let parts = b.serve_connection(io, svc).without_shutdown().await?;
             // A handler that answered 101 Switching Protocols takes the connection over (the grid websocket): no
             // deadlines apply to it any more (the new protocol manages its own), and it is not ours to close.
-            let taken = upgradeSlot.lock().take();
+            let taken = upgrade_slot.lock().take();
             if let Some(tx) = taken {
-                idle.ClearTimeouts();
+                idle.clear_timeouts();
                 cfg.state(&idle, StateHijacked);
                 let inner: Conn = parts.io.into_inner();
-                let up = UpgradedConn { io: Box::new(upgradedIo { inner, cancel: Some(cancelOnDrop) }), buffered: parts.read_buf.to_vec() };
+                let up = UpgradedConn { io: Box::new(UpgradedIoAdapter { inner, cancel: Some(cancel_on_drop) }), buffered: parts.read_buf.to_vec() };
                 if tx.send(up).is_err() {
                     // the handler is gone: nobody will close the connection
                     return Ok(false);
                 }
                 return Ok(true);
             }
-            lingerClose(parts.io.into_inner()).await;
+            linger_close(parts.io.into_inner()).await;
         }
         Ok(false)
     }
@@ -236,12 +236,12 @@ async fn serveConn(cfg: Arc<serveCfg>, accepted: AcceptedConn) {
     // over lives on, its context ends with the connection (upgradedIo).
     let upgraded = matches!(r, Ok(true));
     if !upgraded {
-        cancelConn.cancel();
+        cancel_conn.cancel();
     }
     let r = r.map(|_| ());
     if let Err(e) = r
-        && let Some(log) = &cfg.errorLog {
-            log(&format!("http: serve error from {}: {}", remoteAddr, e));
+        && let Some(log) = &cfg.error_log {
+            log(&format!("http: serve error from {}: {}", remote_addr, e));
         }
     cfg.state(&idle, StateClosed);
 }
@@ -253,7 +253,7 @@ const H2_PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 // connection: the first bytes are read until they differ from the preface (HTTP/1) or complete it (h2c). A short HTTP/1
 // request is not waited for beyond its first differing byte. What was read is put back in front of the connection, both
 // protocols read it again from the start.
-async fn sniffH2c(mut conn: Conn) -> std::io::Result<(Conn, bool)> {
+async fn sniff_h2c(mut conn: Conn) -> std::io::Result<(Conn, bool)> {
     use tokio::io::AsyncReadExt;
     let mut buf = [0u8; H2_PREFACE.len()];
     let mut have = 0;
@@ -310,7 +310,7 @@ impl tokio::io::AsyncWrite for Rewind {
 }
 
 // lingerClose - shutdown(write), then discard incoming data until the peer closes (bounded).
-async fn lingerClose(mut io: Conn) {
+async fn linger_close(mut io: Conn) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let _ = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         let _ = io.shutdown().await;
@@ -326,15 +326,15 @@ async fn lingerClose(mut io: Conn) {
 }
 
 // activeTracker - turns request start / end on a connection into ConnState transitions.
-struct activeTracker {
+struct ActiveTracker {
     n: std::sync::atomic::AtomicUsize,
-    cfg: Arc<serveCfg>,
+    cfg: Arc<ServeCfg>,
     idle: IdleHandle,
     h2: bool,
     tls: Option<TlsConnInfo>,
 }
 
-impl activeTracker {
+impl ActiveTracker {
     // the `net.Conn` handed to ConnState: the deadline handle, except on HTTP/2 where only the TLS state is offered
     fn notify(&self, state: ConnState) {
         match (&self.tls, self.h2) {
@@ -342,20 +342,20 @@ impl activeTracker {
             _ => self.cfg.state(&self.idle, state),
         }
     }
-    fn begin(self: &Arc<Self>) -> reqGuard {
+    fn begin(self: &Arc<Self>) -> ReqGuard {
         if self.n.fetch_add(1, Ordering::SeqCst) == 0 {
             self.notify(StateActive);
         }
-        reqGuard { t: self.clone() }
+        ReqGuard { t: self.clone() }
     }
 }
 
 // reqGuard - alive from the moment a request is handed to a service until its response is completely written.
-struct reqGuard {
-    t: Arc<activeTracker>,
+struct ReqGuard {
+    t: Arc<ActiveTracker>,
 }
 
-impl Drop for reqGuard {
+impl Drop for ReqGuard {
     fn drop(&mut self) {
         if self.t.n.fetch_sub(1, Ordering::SeqCst) == 1 {
             self.t.notify(StateIdle);
@@ -363,27 +363,27 @@ impl Drop for reqGuard {
     }
 }
 
-struct connInfo {
-    cfg: Arc<serveCfg>,
+struct ConnInfo {
+    cfg: Arc<ServeCfg>,
     remote: String,
     tls: Option<TlsConnInfo>,
     ctx: Ctx,
-    tracker: Arc<activeTracker>,
+    tracker: Arc<ActiveTracker>,
     // receives the connection when a handler switched protocols, see ConnMeta::take_upgrade
     upgrade: UpgradeSlot,
     h2: bool,
 }
 
-type respBody = http_body_util::combinators::UnsyncBoxBody<bytes::Bytes, std::io::Error>;
+type RespBody = http_body_util::combinators::UnsyncBoxBody<bytes::Bytes, std::io::Error>;
 
 // guardedBody - the response body; completing (or dropping) it ends the request for ConnState purposes.
-struct guardedBody {
-    inner: respBody,
-    _guard: reqGuard,
+struct GuardedBody {
+    inner: RespBody,
+    _guard: ReqGuard,
     _end: Option<surface::ReqEnd>,
 }
 
-impl hyper::body::Body for guardedBody {
+impl hyper::body::Body for GuardedBody {
     type Data = bytes::Bytes;
     type Error = std::io::Error;
     fn poll_frame(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<std::result::Result<hyper::body::Frame<bytes::Bytes>, std::io::Error>>> {
@@ -398,16 +398,16 @@ impl hyper::body::Body for guardedBody {
 }
 
 // sharedIncoming - AsyncRead handle on the request body stream; every clone reads the same stream.
-struct sharedIncoming(std::sync::Arc<std::sync::Mutex<std::pin::Pin<Box<dyn tokio::io::AsyncRead + Send>>>>, std::sync::Arc<std::sync::atomic::AtomicBool>);
+struct SharedIncoming(std::sync::Arc<std::sync::Mutex<std::pin::Pin<Box<dyn tokio::io::AsyncRead + Send>>>>, std::sync::Arc<std::sync::atomic::AtomicBool>);
 
-impl sharedIncoming {
+impl SharedIncoming {
     // was_polled - did anybody read from the body stream (the service, or the drain)?
     fn was_polled(&self) -> bool {
         self.1.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
-impl tokio::io::AsyncRead for sharedIncoming {
+impl tokio::io::AsyncRead for SharedIncoming {
     fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         self.1.store(true, std::sync::atomic::Ordering::SeqCst);
         let mut g = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -416,11 +416,11 @@ impl tokio::io::AsyncRead for sharedIncoming {
 }
 
 // drainRequestBody discards the unread part of a request body (up to maxDrainBytes / maxDrainTime).
-async fn drainRequestBody(mut body: sharedIncoming) {
+async fn drain_request_body(mut body: SharedIncoming) {
     use tokio::io::AsyncReadExt;
-    const maxDrainBytes: u64 = 256 << 20;
-    const maxDrainTime: std::time::Duration = std::time::Duration::from_secs(30);
-    let _ = tokio::time::timeout(maxDrainTime, async {
+    const MAX_DRAIN_BYTES: u64 = 256 << 20;
+    const MAX_DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(30);
+    let _ = tokio::time::timeout(MAX_DRAIN_TIME, async {
         let mut buf = vec![0u8; 64 << 10];
         let mut total: u64 = 0;
         loop {
@@ -428,7 +428,7 @@ async fn drainRequestBody(mut body: sharedIncoming) {
                 Ok(0) | Err(_) => return,
                 Ok(n) => {
                     total += n as u64;
-                    if total >= maxDrainBytes {
+                    if total >= MAX_DRAIN_BYTES {
                         return;
                     }
                 }
@@ -457,11 +457,11 @@ async fn serve_front(call: futures::future::BoxFuture<'static, hyper::Response<F
 /// Serves one request with the front service: the gate of the server (in-flight count, refusal while it shuts down) and the
 /// `Expect` check are the ones the fallback has, the request carries the facts of its connection (`ConnMeta`).
 async fn serve_by_front(
-    ci: &connInfo,
+    ci: &ConnInfo,
     front: Arc<dyn FrontService>,
-    guard: reqGuard,
+    guard: ReqGuard,
     req: hyper::Request<hyper::body::Incoming>,
-) -> hyper::Response<guardedBody> {
+) -> hyper::Response<GuardedBody> {
     if expectation(&req).unsupported {
         return expectation_failed(guard);
     }
@@ -471,10 +471,10 @@ async fn serve_by_front(
     }
     let (req, end) = admit_front(ci, gate, req);
     let (head, inner) = serve_front(front.serve(req)).await.into_parts();
-    hyper::Response::from_parts(head, guardedBody { inner, _guard: guard, _end: Some(end) })
+    hyper::Response::from_parts(head, GuardedBody { inner, _guard: guard, _end: Some(end) })
 }
 
-async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
+async fn serve_one(ci: Arc<ConnInfo>, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<GuardedBody> {
     let guard = ci.tracker.begin();
     if let Some(surface) = surface_for(&ci.cfg.surfaces, &req).cloned() {
         let gate = ci.cfg.gate.clone();
@@ -493,42 +493,42 @@ pub(crate) type ServeFn = Box<dyn FnOnce() -> BoxFuture<'static, Result<()>> + S
 
 // Server - extended http.Server supports multiple addresses to serve and enhanced connection handling.
 pub struct Server {
-    pub http_Server: parking_lot::Mutex<HttpServer>,                     // embedded http.Server (Init replaces ConnState through &self)
-    pub Addrs: Vec<String>,                                              // addresses on which the server listens for new connection.
-    pub TCPOptions: TCPOptions,                                          // all the configurable TCP conn specific configurable options.
-    pub listenerMutex: parking_lot::Mutex<()>,                           // to guard 'listener' field.
-    pub listener: parking_lot::Mutex<Option<Arc<httpListener>>>,         // HTTP listener for all 'Addrs' field.
-    pub inShutdown: Arc<AtomicU32>,                                      // indicates whether the server is in shutdown or not
-    pub requestCount: Arc<AtomicI32>,                                    // counter holds no. of request in progress.
+    pub http_server: parking_lot::Mutex<HttpServer>,                     // embedded http.Server (Init replaces ConnState through &self)
+    pub addrs: Vec<String>,                                              // addresses on which the server listens for new connection.
+    pub tcp_options: TCPOptions,                                          // all the configurable TCP conn specific configurable options.
+    pub listener_mutex: parking_lot::Mutex<()>,                           // to guard 'listener' field.
+    pub listener: parking_lot::Mutex<Option<Arc<HttpListener>>>,         // HTTP listener for all 'Addrs' field.
+    pub in_shutdown: Arc<AtomicU32>,                                      // indicates whether the server is in shutdown or not
+    pub request_count: Arc<AtomicI32>,                                    // counter holds no. of request in progress.
 }
 
 impl Server {
     // GetRequestCount - returns number of request in progress.
-    pub fn GetRequestCount(&self) -> i32 {
-        self.requestCount.load(Ordering::SeqCst)
+    pub fn get_request_count(&self) -> i32 {
+        self.request_count.load(Ordering::SeqCst)
     }
 
     // Init - init HTTP server
-    pub async fn Init(&self, listenCtx: &Ctx, listenErrCallback: impl Fn(&str, &Error)) -> Result<ServeFn> {
-        let listenCtx: tokio_util::sync::CancellationToken = listenCtx.to_token();
+    pub async fn initialize(&self, listen_ctx: &Ctx, listen_err_callback: impl Fn(&str, &Error)) -> Result<ServeFn> {
+        let listen_ctx: tokio_util::sync::CancellationToken = listen_ctx.to_token();
         // Take a copy of server fields.
-        let (tlsConfig, connState): (Option<ServerTlsConfig>, Option<ConnStateFn>) = {
-            let g = self.http_Server.lock();
-            (g.TLSConfig.clone(), g.ConnState.clone())
+        let (tls_config, conn_state): (Option<ServerTlsConfig>, Option<ConnStateFn>) = {
+            let g = self.http_server.lock();
+            (g.tls_config.clone(), g.conn_state.clone())
         };
 
         // Create new HTTP listener.
-        let (listener, listenErrs) = newHTTPListener(listenCtx, &self.Addrs, self.TCPOptions.clone()).await;
+        let (listener, listen_errs) = new_http_listener(listen_ctx, &self.addrs, self.tcp_options.clone()).await;
 
-        let mut interfaceFound = false;
-        for i in 0..listenErrs.len() {
-            if let Some(e) = &listenErrs[i] {
-                listenErrCallback(&self.Addrs[i], e);
+        let mut interface_found = false;
+        for i in 0..listen_errs.len() {
+            if let Some(e) = &listen_errs[i] {
+                listen_err_callback(&self.addrs[i], e);
             } else {
-                interfaceFound = true;
+                interface_found = true;
             }
         }
-        if !interfaceFound {
+        if !interface_found {
             return Err(anyhow!("no available interface found"));
         }
         let listener = listener.unwrap();
@@ -536,13 +536,13 @@ impl Server {
         // The gate of the surfaces and the fallback: 503 (service unavailable) while the server is in shutdown, and the count
         // of the requests in flight.
         {
-            let _g = self.listenerMutex.lock();
-            let mut g = self.http_Server.lock();
-            g.SurfaceGate = Some(SurfaceGate { in_shutdown: self.inShutdown.clone(), request_count: self.requestCount.clone() });
+            let _g = self.listener_mutex.lock();
+            let mut g = self.http_server.lock();
+            g.surface_gate = Some(SurfaceGate { in_shutdown: self.in_shutdown.clone(), request_count: self.request_count.clone() });
             *self.listener.lock() = Some(listener.clone());
         }
 
-        self.http_Server.lock().ConnState = Some(Arc::new(move |conn: &dyn std::any::Any, state: ConnState| {
+        self.http_server.lock().conn_state = Some(Arc::new(move |conn: &dyn std::any::Any, state: ConnState| {
             // Go: a *tls.Conn that negotiated h2 owns its stream deadlines (raw = nil), otherwise the TLS layer's
             // underlying conn is the DeadlineConn. Serve hands HTTP/2 connections' callbacks the TLS state instead of
             // the deadline handle, so only HTTP/1 (plain or TLS) connections reach the downcast below.
@@ -551,18 +551,18 @@ impl Server {
                 && let Some(dc) = raw.downcast_ref::<IdleHandle>() {
                     match state {
                         StateNew | StateIdle => {
-                            dc.SetReadDeadlineStrict(true);
+                            dc.set_read_deadline_strict(true);
                         }
                         StateActive => {
                             // net/http has finished reading the headers, including buffered
                             // requests. Keep ReadTimeout as a rolling idle limit for uploads.
-                            dc.SetReadDeadlineStrict(false);
+                            dc.set_read_deadline_strict(false);
                         }
                         _ => {}
                     }
                 }
-            if let Some(connState) = &connState {
-                connState(conn, state);
+            if let Some(conn_state) = &conn_state {
+                conn_state(conn, state);
             }
         }));
 
@@ -570,29 +570,29 @@ impl Server {
         // if tlsConfig != nil { l = tls.NewListener(listener, tlsConfig) }
         // (TLS wrapping is performed inside HttpServer::Serve, TODO(port))
 
-        let httpServer = self.http_Server.lock().clone();
-        let serve: ServeFn = Box::new(move || async move { httpServer.Serve(listener, tlsConfig).await }.boxed());
+        let http_server = self.http_server.lock().clone();
+        let serve: ServeFn = Box::new(move || async move { http_server.serve(listener, tls_config).await }.boxed());
 
         Ok(serve)
     }
 
     // Shutdown - shuts down HTTP server.
-    pub fn Shutdown(&self) -> Result<()> {
-        let g = self.listenerMutex.lock();
+    pub fn shutdown(&self) -> Result<()> {
+        let g = self.listener_mutex.lock();
         if self.listener.lock().is_none() {
             drop(g);
-            return Err(http_ErrServerClosed());
+            return Err(http_err_server_closed());
         }
         drop(g);
 
-        if self.inShutdown.fetch_add(1, Ordering::SeqCst) + 1 > 1 {
+        if self.in_shutdown.fetch_add(1, Ordering::SeqCst) + 1 > 1 {
             // shutdown in progress
-            return Err(http_ErrServerClosed());
+            return Err(http_err_server_closed());
         }
 
         // Close underneath HTTP listener.
-        let g = self.listenerMutex.lock();
-        let err = self.listener.lock().as_ref().unwrap().Close();
+        let g = self.listener_mutex.lock();
+        let err = self.listener.lock().as_ref().unwrap().close();
         drop(g);
         err?;
 
@@ -601,31 +601,31 @@ impl Server {
     }
 
     // UseIdleTimeout configure idle connection timeout
-    pub fn UseIdleTimeout(&mut self, d: Duration) -> &mut Server {
-        self.http_Server.get_mut().IdleTimeout = d;
+    pub fn use_idle_timeout(&mut self, d: Duration) -> &mut Server {
+        self.http_server.get_mut().idle_timeout = d;
         self
     }
 
     // UseReadTimeout configure connection request read timeout.
-    pub fn UseReadTimeout(&mut self, d: Duration) -> &mut Server {
-        self.http_Server.get_mut().ReadTimeout = d;
+    pub fn use_read_timeout(&mut self, d: Duration) -> &mut Server {
+        self.http_server.get_mut().read_timeout = d;
         self
     }
 
     // UseReadHeaderTimeout configure read header timeout
-    pub fn UseReadHeaderTimeout(&mut self, d: Duration) -> &mut Server {
-        self.http_Server.get_mut().ReadHeaderTimeout = d;
+    pub fn use_read_header_timeout(&mut self, d: Duration) -> &mut Server {
+        self.http_server.get_mut().read_header_timeout = d;
         self
     }
 
     // UseWriteTimeout configure connection response write timeout.
-    pub fn UseWriteTimeout(&mut self, d: Duration) -> &mut Server {
-        self.http_Server.get_mut().WriteTimeout = d;
+    pub fn use_write_timeout(&mut self, d: Duration) -> &mut Server {
+        self.http_server.get_mut().write_timeout = d;
         self
     }
 
     // UseFallback configures the service that answers what no surface claims when no front service is installed (an `axum::Router` is one)
-    pub fn UseFallback<S>(&mut self, service: S) -> &mut Server
+    pub fn use_fallback<S>(&mut self, service: S) -> &mut Server
     where
         S: tower::Service<hyper::Request<axum::body::Body>, Response = hyper::Response<axum::body::Body>, Error = std::convert::Infallible>
             + Clone
@@ -634,60 +634,60 @@ impl Server {
             + 'static,
         S::Future: Send + 'static,
     {
-        self.http_Server.get_mut().Fallback = Some(boxFallback(service));
+        self.http_server.get_mut().fallback = Some(box_fallback(service));
         self
     }
 
     // UseSurfaces configures the axum routers that serve their paths before the fallback
-    pub fn UseSurfaces(&mut self, surfaces: Vec<Surface>) -> &mut Server {
-        self.http_Server.get_mut().Surfaces = surfaces;
+    pub fn use_surfaces(&mut self, surfaces: Vec<Surface>) -> &mut Server {
+        self.http_server.get_mut().surfaces = surfaces;
         self
     }
 
     // UseFrontService installs the service that answers every request no surface claims (the fallback is not asked then)
-    pub fn UseFrontService(&mut self, f: Arc<dyn FrontService>) -> &mut Server {
-        self.http_Server.get_mut().Front = Some(f);
+    pub fn use_front_service(&mut self, f: Arc<dyn FrontService>) -> &mut Server {
+        self.http_server.get_mut().front = Some(f);
         self
     }
 
     // UseTLSConfig pass configured TLSConfig for this HTTP *Server
-    pub fn UseTLSConfig(&mut self, cfg: Option<ServerTlsConfig>) -> &mut Server {
-        self.http_Server.get_mut().TLSConfig = cfg;
+    pub fn use_tls_config(&mut self, cfg: Option<ServerTlsConfig>) -> &mut Server {
+        self.http_server.get_mut().tls_config = cfg;
         self
     }
 
     // UseBaseContext use custom base context for this HTTP *Server
-    pub fn UseBaseContext(&mut self, ctx: &Ctx) -> &mut Server {
+    pub fn use_base_context(&mut self, ctx: &Ctx) -> &mut Server {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-        self.http_Server.get_mut().BaseContext = Some(Arc::new(move || ctx.clone()));
+        self.http_server.get_mut().base_context = Some(Arc::new(move || ctx.clone()));
         self
     }
 
     // UseCustomLogger use customized logger for this HTTP *Server
-    pub fn UseCustomLogger(&mut self, l: Arc<dyn Fn(&str) + Send + Sync>) -> &mut Server {
-        self.http_Server.get_mut().ErrorLog = Some(l);
+    pub fn use_custom_logger(&mut self, l: Arc<dyn Fn(&str) + Send + Sync>) -> &mut Server {
+        self.http_server.get_mut().error_log = Some(l);
         self
     }
 
     // UseTCPOptions use custom TCP options on raw socket
-    pub fn UseTCPOptions(&mut self, opts: TCPOptions) -> &mut Server {
-        self.TCPOptions = opts;
+    pub fn use_tcp_options(&mut self, opts: TCPOptions) -> &mut Server {
+        self.tcp_options = opts;
         self
     }
 }
 
 // NewServer - creates new HTTP server using given arguments.
-pub fn NewServer(addrs: Vec<String>) -> Server {
-    let mut httpServer = Server {
-        http_Server: parking_lot::Mutex::new(HttpServer::default()),
-        Addrs: addrs,
-        TCPOptions: TCPOptions::default(),
-        listenerMutex: parking_lot::Mutex::new(()),
+pub fn new_server(addrs: Vec<String>) -> Server {
+    let mut http_server = Server {
+        http_server: parking_lot::Mutex::new(HttpServer::default()),
+        addrs: addrs,
+        tcp_options: TCPOptions::default(),
+        listener_mutex: parking_lot::Mutex::new(()),
         listener: parking_lot::Mutex::new(None),
-        inShutdown: Arc::new(AtomicU32::new(0)),
-        requestCount: Arc::new(AtomicI32::new(0)),
+        in_shutdown: Arc::new(AtomicU32::new(0)),
+        request_count: Arc::new(AtomicI32::new(0)),
     };
     // This is not configurable for now.
-    httpServer.http_Server.get_mut().MaxHeaderBytes = DefaultMaxHeaderBytes;
-    httpServer
+    http_server.http_server.get_mut().max_header_bytes = DEFAULT_MAX_HEADER_BYTES;
+    http_server
 }

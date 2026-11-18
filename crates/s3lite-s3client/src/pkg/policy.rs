@@ -18,7 +18,7 @@ impl Default for BucketPolicy {
 
 impl BucketPolicy {
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.to_string()
     }
 }
@@ -43,26 +43,26 @@ impl From<String> for BucketPolicy {
 // User - canonical users list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct User {
-    pub AWS: StringSet,
-    pub CanonicalUser: StringSet,
+    pub aws: StringSet,
+    pub canonical_user: StringSet,
 }
 
 impl Serialize for User {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut n = 0;
-        if !self.AWS.IsEmpty() {
+        if !self.aws.is_blank() {
             n += 1;
         }
-        if !self.CanonicalUser.IsEmpty() {
+        if !self.canonical_user.is_blank() {
             n += 1;
         }
         let mut m = serializer.serialize_map(Some(n))?;
-        if !self.AWS.IsEmpty() {
-            m.serialize_entry("AWS", &self.AWS)?;
+        if !self.aws.is_blank() {
+            m.serialize_entry("AWS", &self.aws)?;
         }
-        if !self.CanonicalUser.IsEmpty() {
-            m.serialize_entry("CanonicalUser", &self.CanonicalUser)?;
+        if !self.canonical_user.is_blank() {
+            m.serialize_entry("CanonicalUser", &self.canonical_user)?;
         }
         m.end()
     }
@@ -74,15 +74,15 @@ impl<'de> Deserialize<'de> for User {
         match v {
             serde_json::Value::String(s) => {
                 // Principal: "*"
-                Ok(User { AWS: set::CreateStringSet(vec![s]), CanonicalUser: StringSet::default() })
+                Ok(User { aws: set::create_string_set(vec![s]), canonical_user: StringSet::default() })
             }
             serde_json::Value::Object(m) => {
                 let mut u = User::default();
                 if let Some(a) = m.get("AWS") {
-                    u.AWS = serde_json::from_value(a.clone()).map_err(serde::de::Error::custom)?;
+                    u.aws = serde_json::from_value(a.clone()).map_err(serde::de::Error::custom)?;
                 }
                 if let Some(c) = m.get("CanonicalUser") {
-                    u.CanonicalUser = serde_json::from_value(c.clone()).map_err(serde::de::Error::custom)?;
+                    u.canonical_user = serde_json::from_value(c.clone()).map_err(serde::de::Error::custom)?;
                 }
                 Ok(u)
             }
@@ -102,26 +102,26 @@ pub(crate) type ConditionMap = HashMap<String, ConditionKeyMap>;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Statement {
     #[serde(rename = "Action", default)]
-    pub Actions: StringSet,
+    pub actions: StringSet,
     #[serde(rename = "Condition", default, skip_serializing_if = "HashMap::is_empty")]
-    pub Conditions: ConditionMap,
+    pub conditions: ConditionMap,
     #[serde(rename = "Effect", default)]
-    pub Effect: String,
+    pub effect: String,
     #[serde(rename = "Principal", default)]
-    pub Principal: User,
+    pub principal: User,
     #[serde(rename = "Resource", default)]
-    pub Resources: StringSet,
+    pub resources: StringSet,
     #[serde(rename = "Sid", default)]
-    pub Sid: String,
+    pub sid: String,
 }
 
 // BucketAccessPolicy - collection of canned bucket policy statements.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BucketAccessPolicy {
     #[serde(rename = "Version", default)]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "Statement", default)]
-    pub Statements: Vec<Statement>,
+    pub statements: Vec<Statement>,
 }
 
 // Error is the error type for this module (Go: various errors.New values).

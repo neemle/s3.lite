@@ -7,40 +7,40 @@ use crate::internal::rest;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub(crate) const internodeErrorsTotal: &str = "errors_total";
-pub(crate) const internodeDialErrorsTotal: &str = "dial_errors_total";
-pub(crate) const internodeDialAvgTimeNanos: &str = "dial_avg_time_nanos";
-pub(crate) const internodeSentBytesTotal: &str = "sent_bytes_total";
-pub(crate) const internodeRecvBytesTotal: &str = "recv_bytes_total";
+pub(crate) const INTERNODE_ERRORS_TOTAL: &str = "errors_total";
+pub(crate) const INTERNODE_DIAL_ERRORS_TOTAL: &str = "dial_errors_total";
+pub(crate) const INTERNODE_DIAL_AVG_TIME_NANOS: &str = "dial_avg_time_nanos";
+pub(crate) const INTERNODE_SENT_BYTES_TOTAL: &str = "sent_bytes_total";
+pub(crate) const INTERNODE_RECV_BYTES_TOTAL: &str = "recv_bytes_total";
 
-pub(crate) static internodeErrorsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewCounterMD(internodeErrorsTotal, "Total number of failed internode calls", &[])
+pub(crate) static INTERNODE_ERRORS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_counter_md(INTERNODE_ERRORS_TOTAL, "Total number of failed internode calls", &[])
 });
-pub(crate) static internodeDialedErrorsTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewCounterMD(internodeDialErrorsTotal, "Total number of internode TCP dial timeouts and errors", &[])
+pub(crate) static INTERNODE_DIALED_ERRORS_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_counter_md(INTERNODE_DIAL_ERRORS_TOTAL, "Total number of internode TCP dial timeouts and errors", &[])
 });
-pub(crate) static internodeDialAvgTimeNanosMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewGaugeMD(internodeDialAvgTimeNanos, "Average dial time of internode TCP calls in nanoseconds", &[])
+pub(crate) static INTERNODE_DIAL_AVG_TIME_NANOS_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_gauge_md(INTERNODE_DIAL_AVG_TIME_NANOS, "Average dial time of internode TCP calls in nanoseconds", &[])
 });
-pub(crate) static internodeSentBytesTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewCounterMD(internodeSentBytesTotal, "Total number of bytes sent to other peer nodes", &[])
+pub(crate) static INTERNODE_SENT_BYTES_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_counter_md(INTERNODE_SENT_BYTES_TOTAL, "Total number of bytes sent to other peer nodes", &[])
 });
-pub(crate) static internodeRecvBytesTotalMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
-    NewCounterMD(internodeRecvBytesTotal, "Total number of bytes received from other peer nodes", &[])
+pub(crate) static INTERNODE_RECV_BYTES_TOTAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
+    new_counter_md(INTERNODE_RECV_BYTES_TOTAL, "Total number of bytes received from other peer nodes", &[])
 });
 
 /// loadNetworkInternodeMetrics - reads internode network metrics.
 ///
 /// This is a `MetricsLoaderFn`.
-pub(crate) fn loadNetworkInternodeMetrics(app: &AppState, _ctx: &Ctx, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
-    let connStats = app.tele.conn_stats.toServerConnStats();
-    let rpcStats = rest::GetRPCStats();
+pub(crate) fn load_network_internode_metrics(app: &AppState, _ctx: &Ctx, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+    let conn_stats = app.tele.conn_stats.to_server_conn_stats();
+    let rpc_stats = rest::get_rpc_stats();
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        m.Set(internodeErrorsTotal, rpcStats.Errs as f64, &[]);
-        m.Set(internodeDialErrorsTotal, rpcStats.DialErrs as f64, &[]);
-        m.Set(internodeDialAvgTimeNanos, rpcStats.DialAvgDuration as f64, &[]);
-        m.Set(internodeSentBytesTotal, connStats.internodeOutputBytes as f64, &[]);
-        m.Set(internodeRecvBytesTotal, connStats.internodeInputBytes as f64, &[]);
+        m.set(INTERNODE_ERRORS_TOTAL, rpc_stats.errs as f64, &[]);
+        m.set(INTERNODE_DIAL_ERRORS_TOTAL, rpc_stats.dial_errs as f64, &[]);
+        m.set(INTERNODE_DIAL_AVG_TIME_NANOS, rpc_stats.dial_avg_duration as f64, &[]);
+        m.set(INTERNODE_SENT_BYTES_TOTAL, conn_stats.internode_output_bytes as f64, &[]);
+        m.set(INTERNODE_RECV_BYTES_TOTAL, conn_stats.internode_input_bytes as f64, &[]);
     }
     Ok(())
 }

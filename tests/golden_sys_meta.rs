@@ -32,10 +32,10 @@ fn read_inline_object(drives: &[PathBuf], rel: &str) -> Option<Vec<u8>> {
         if !p.exists() {
             continue;
         }
-        let mut x = xlMetaV2::default();
-        x.Load(&read(&p)).ok()?;
-        let fi = x.ToFileInfo(".minio.sys", rel, "", false, true).ok()?;
-        let vid = if fi.VersionID.is_empty() { "null".to_string() } else { fi.VersionID.clone() };
+        let mut x = XlMetaV2::default();
+        x.load(&read(&p)).ok()?;
+        let fi = x.to_file_info(".minio.sys", rel, "", false, true).ok()?;
+        let vid = if fi.version_id.is_empty() { "null".to_string() } else { fi.version_id.clone() };
         let inline = x.data.find(&vid).map(<[u8]>::to_vec);
         found.push((fi, inline));
     }
@@ -43,23 +43,23 @@ fn read_inline_object(drives: &[PathBuf], rel: &str) -> Option<Vec<u8>> {
         return None;
     }
     let (fi, _) = found[0].clone();
-    let e = NewErasure(&Ctx::background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).ok()?;
-    shards.resize(fi.Erasure.DataBlocks + fi.Erasure.ParityBlocks, Vec::new());
+    let e = new_erasure(&Ctx::background(), fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).ok()?;
+    shards.resize(fi.erasure.data_blocks + fi.erasure.parity_blocks, Vec::new());
     for (f, inline) in &found {
         let raw = inline.as_ref()?;
         if raw.len() < 32 {
             continue;
         }
         // single-block shard: [32 byte HighwayHash256S][shard]
-        let mut h = HighwayHash256S.New();
-        h.Write(&raw[32..]).unwrap();
-        assert_eq!(h.Sum(&[]), &raw[..32], "bitrot hash of {} on a drive", rel);
-        shards[f.Erasure.Index - 1] = raw[32..].to_vec();
+        let mut h = HIGHWAY_HASH256_S.new();
+        h.write_from(&raw[32..]).unwrap();
+        assert_eq!(h.sum(&[]), &raw[..32], "bitrot hash of {} on a drive", rel);
+        shards[f.erasure.index - 1] = raw[32..].to_vec();
     }
     fi0.replace(fi.clone());
-    e.DecodeDataBlocks(&mut shards).ok()?;
-    let mut out: Vec<u8> = shards[..fi.Erasure.DataBlocks].concat();
-    out.truncate(fi.Size as usize);
+    e.decode_data_blocks(&mut shards).ok()?;
+    let mut out: Vec<u8> = shards[..fi.erasure.data_blocks].concat();
+    out.truncate(fi.size as usize);
     Some(out)
 }
 
@@ -88,12 +88,12 @@ fn golden_pool_bin() {
     let fmt = u16::from_le_bytes([data[0], data[1]]);
     let ver = u16::from_le_bytes([data[2], data[3]]);
     eprintln!("pool.bin: {} bytes, format {} version {}", data.len(), fmt, ver);
-    let mut pm = poolMeta::default();
-    let rest = pm.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("poolMeta decode: {:#}", e));
+    let mut pm = PoolMeta::default();
+    let rest = pm.unmarshal_msg(&data[4..]).unwrap_or_else(|e| panic!("poolMeta decode: {:#}", e));
     assert!(rest.is_empty());
-    let again = pm.MarshalMsg(Vec::new()).unwrap();
+    let again = pm.marshal_msg(Vec::new()).unwrap();
     assert_eq!(canon(&again), canon(&data[4..]), "poolMeta re-encode (canonical)");
-    if pm.Pools.len() <= 1 {
+    if pm.pools.len() <= 1 {
         assert_eq!(again, &data[4..], "poolMeta re-encode must be byte identical");
     }
 }
@@ -106,10 +106,10 @@ fn golden_bucket_metadata_bin() {
     let ver = u16::from_le_bytes([data[2], data[3]]);
     assert_eq!((fmt, ver), (1, 1));
     let mut bm = BucketMetadata::default();
-    let rest = bm.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("BucketMetadata decode: {:#}", e));
+    let rest = bm.unmarshal_msg(&data[4..]).unwrap_or_else(|e| panic!("BucketMetadata decode: {:#}", e));
     assert!(rest.is_empty());
-    assert_eq!(bm.Name, "bucket");
-    let again = bm.MarshalMsg(Vec::new()).unwrap();
+    assert_eq!(bm.name, "bucket");
+    let again = bm.marshal_msg(Vec::new()).unwrap();
     if again != data[4..] {
         // The fixture was written by an older Go build that had fewer BucketMetadata fields (22 keys, the
         // current struct has 27); the current Go encoder writes all of them. Everything Go wrote must be
@@ -135,16 +135,16 @@ fn golden_usage_caches_and_scanner_cycle() {
     ] {
         match read_inline_object(&drives, rel) {
             Some(data) => {
-                let mut c = dataUsageCache::default();
+                let mut c = DataUsageCache::default();
                 c.deserialize(&mut &data[..]).unwrap_or_else(|e| panic!("{}: {:#}", rel, e));
-                eprintln!("{}: version byte {}, {} entries, root '{}'", rel, data[0], c.Cache.len(), c.Info.Name);
+                eprintln!("{}: version byte {}, {} entries, root '{}'", rel, data[0], c.cache.len(), c.info.name);
                 // re-serialising must read back to the same cache
                 let mut again = Vec::new();
-                c.serializeTo(&mut again).unwrap();
-                let mut back = dataUsageCache::default();
+                c.serialize_to(&mut again).unwrap();
+                let mut back = DataUsageCache::default();
                 back.deserialize(&mut &again[..]).unwrap();
-                assert_eq!(back.Cache.len(), c.Cache.len());
-                assert_eq!(back.Info.Name, c.Info.Name);
+                assert_eq!(back.cache.len(), c.cache.len());
+                assert_eq!(back.info.name, c.info.name);
                 decoded += 1;
             }
             None => eprintln!("{}: not inline / absent, skipped", rel),
@@ -154,10 +154,10 @@ fn golden_usage_caches_and_scanner_cycle() {
 
     // .bloomcycle.bin = 8 byte little endian `next` + msgp currentScannerCycle (no format/version header)
     if let Some(data) = read_inline_object(&drives, "buckets/.bloomcycle.bin") {
-        let mut cyc = currentScannerCycle::default();
-        let rest = cyc.UnmarshalMsg(&data[8..]).unwrap_or_else(|e| panic!("currentScannerCycle: {:#}", e));
+        let mut cyc = CurrentScannerCycle::default();
+        let rest = cyc.unmarshal_msg(&data[8..]).unwrap_or_else(|e| panic!("currentScannerCycle: {:#}", e));
         assert!(rest.is_empty());
-        let again = cyc.MarshalMsg(Vec::new()).unwrap();
+        let again = cyc.marshal_msg(Vec::new()).unwrap();
         assert_eq!(again, &data[8..], "currentScannerCycle re-encode must be byte identical");
         eprintln!("bloomcycle: next={} cycle={}", u64::from_le_bytes(data[..8].try_into().unwrap()), cyc.current);
     }

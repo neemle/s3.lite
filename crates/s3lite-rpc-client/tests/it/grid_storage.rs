@@ -2,7 +2,7 @@
 //! handler registered on the far manager under the drive's sub-route.
 use crate::common::*;
 use s3lite_ctx::Ctx;
-use s3lite_grid::internal::grid::{self, RemoteErr, SetupTestGrid, TestGrid};
+use s3lite_grid::internal::grid::{self, RemoteErr, setup_test_grid, TestGrid};
 use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_proto::cmd::*;
 use s3lite_types::cmd::{DiskInfo, DiskInfoOptions, ReadAllHandlerParams, StorageError, VolInfo};
@@ -11,15 +11,15 @@ use std::sync::{Arc, Mutex};
 const DISK: &str = "/data/disk1";
 
 /// A two node grid; the client under test lives on node 0 and talks to the drive "on" node 1.
-async fn pair() -> (TestGrid, storageRESTClient) {
+async fn pair() -> (TestGrid, StorageRESTClient) {
     env();
-    let g = SetupTestGrid(2).await.unwrap();
-    let ep = s3lite_types::cmd::NewEndpoint(&format!("{}{DISK}", g.Hosts[1])).unwrap();
-    let c = newStorageRESTClient(ep, false, &g.Managers[0], rpc_host()).unwrap();
-    g.Managers[0]
-        .Connection(&g.Hosts[1])
+    let g = setup_test_grid(2).await.unwrap();
+    let ep = s3lite_types::cmd::new_endpoint(&format!("{}{DISK}", g.hosts[1])).unwrap();
+    let c = new_storage_rest_client(ep, false, &g.managers[0], rpc_host()).unwrap();
+    g.managers[0]
+        .connection(&g.hosts[1])
         .unwrap()
-        .WaitForConnect(Ctx::background())
+        .wait_for_connect(Ctx::background())
         .await
         .unwrap();
     (g, c)
@@ -32,17 +32,17 @@ fn has(err: &anyhow::Error, want: &StorageError) -> bool {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn stat_vol_sends_the_disk_id_and_volume_and_returns_the_answer() {
     let (g, c) = pair().await;
-    c.SetDiskID("disk-7");
+    c.set_disk_id("disk-7");
     let got: Arc<Mutex<Option<(String, String)>>> = Arc::new(Mutex::new(None));
     let seen = got.clone();
-    storageStatVolRPC
-        .Register(
-            &g.Managers[1],
+    STORAGE_STAT_VOL_RPC
+        .register_handler(
+            &g.managers[1],
             Arc::new(move |mss: &mut grid::MSS| {
-                *seen.lock().unwrap() = Some((mss.Get(storageRESTDiskID), mss.Get(storageRESTVolume)));
+                *seen.lock().unwrap() = Some((mss.get_value(STORAGE_REST_DISK_ID), mss.get_value(STORAGE_REST_VOLUME)));
                 (
                     VolInfo {
-                        Name: "vol1".into(),
+                        name: "vol1".into(),
                         ..Default::default()
                     },
                     None,
@@ -52,55 +52,55 @@ async fn stat_vol_sends_the_disk_id_and_volume_and_returns_the_answer() {
         )
         .unwrap();
 
-    let vi = c.StatVol(&Ctx::background(), "vol1".into()).await.unwrap();
+    let vi = c.stat_vol(&Ctx::background(), "vol1".into()).await.unwrap();
 
-    assert_eq!(vi.Name, "vol1");
+    assert_eq!(vi.name, "vol1");
     assert_eq!(
         got.lock().unwrap().clone(),
         Some(("disk-7".to_string(), "vol1".to_string()))
     );
-    g.Cleanup();
+    g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_remote_error_text_comes_back_as_the_typed_storage_error() {
     let (g, c) = pair().await;
     let text = StorageError::VolumeNotFound.to_string();
-    storageStatVolRPC
-        .Register(
-            &g.Managers[1],
+    STORAGE_STAT_VOL_RPC
+        .register_handler(
+            &g.managers[1],
             Arc::new(move |_| (VolInfo::default(), Some(RemoteErr(text.clone())))),
             &[DISK],
         )
         .unwrap();
 
-    let err = c.StatVol(&Ctx::background(), "nope".into()).await.unwrap_err();
+    let err = c.stat_vol(&Ctx::background(), "nope".into()).await.unwrap_err();
 
     assert!(has(&err, &StorageError::VolumeNotFound), "{err:?}");
-    g.Cleanup();
+    g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_peer_without_the_handler_answers_invalid_handler_and_is_an_inconsistent_drive() {
     let (g, c) = pair().await;
 
-    let err = c.StatVol(&Ctx::background(), "vol".into()).await.unwrap_err();
+    let err = c.stat_vol(&Ctx::background(), "vol".into()).await.unwrap_err();
 
     // The grid server names the missing sub-route handler ("Invalid Handler for type: ..."): like the whole-connection
     // "unknown mux handler" text it is a drive the peer does not serve, an InconsistentDisk for the caller.
     assert!(has(&err, &StorageError::InconsistentDisk), "{err:?}");
-    g.Cleanup();
+    g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn read_all_returns_the_bytes_of_the_handler_and_sends_volume_and_path() {
     let (g, c) = pair().await;
-    c.SetDiskID("d1");
+    c.set_disk_id("d1");
     let got: Arc<Mutex<Option<ReadAllHandlerParams>>> = Arc::new(Mutex::new(None));
     let seen = got.clone();
-    storageReadAllRPC
-        .Register(
-            &g.Managers[1],
+    STORAGE_READ_ALL_RPC
+        .register_handler(
+            &g.managers[1],
             Arc::new(move |p: &mut ReadAllHandlerParams| {
                 *seen.lock().unwrap() = Some(p.clone());
                 (grid::Bytes(Some(b"file-content".to_vec())), None)
@@ -110,17 +110,17 @@ async fn read_all_returns_the_bytes_of_the_handler_and_sends_volume_and_path() {
         .unwrap();
 
     let data = c
-        .ReadAll(&Ctx::background(), "vol".into(), "dir/xl.meta".into())
+        .read_all(&Ctx::background(), "vol".into(), "dir/xl.meta".into())
         .await
         .unwrap();
 
     assert_eq!(data, b"file-content");
     let p = got.lock().unwrap().clone().expect("the handler ran");
     assert_eq!(
-        (p.DiskID.as_str(), p.Volume.as_str(), p.FilePath.as_str()),
+        (p.disk_id.as_str(), p.volume.as_str(), p.file_path.as_str()),
         ("d1", "vol", "dir/xl.meta")
     );
-    g.Cleanup();
+    g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -128,14 +128,14 @@ async fn disk_info_is_cached_for_a_second_unless_the_caller_asks_for_a_no_op_pro
     let (g, c) = pair().await;
     let hits = Arc::new(Mutex::new(Vec::<bool>::new()));
     let seen = hits.clone();
-    storageDiskInfoRPC
-        .Register(
-            &g.Managers[1],
+    STORAGE_DISK_INFO_RPC
+        .register_handler(
+            &g.managers[1],
             Arc::new(move |o: &mut DiskInfoOptions| {
-                seen.lock().unwrap().push(o.NoOp);
+                seen.lock().unwrap().push(o.no_op);
                 (
                     DiskInfo {
-                        ID: "disk-x".into(),
+                        id: "disk-x".into(),
                         ..Default::default()
                     },
                     None,
@@ -146,13 +146,13 @@ async fn disk_info_is_cached_for_a_second_unless_the_caller_asks_for_a_no_op_pro
         .unwrap();
     let ctx = Ctx::background();
 
-    let first = c.DiskInfo(&ctx, DiskInfoOptions::default()).await.unwrap();
-    let second = c.DiskInfo(&ctx, DiskInfoOptions::default()).await.unwrap();
+    let first = c.disk_info(&ctx, DiskInfoOptions::default()).await.unwrap();
+    let second = c.disk_info(&ctx, DiskInfoOptions::default()).await.unwrap();
     let probe = c
-        .DiskInfo(
+        .disk_info(
             &ctx,
             DiskInfoOptions {
-                NoOp: true,
+                no_op: true,
                 ..Default::default()
             },
         )
@@ -160,7 +160,7 @@ async fn disk_info_is_cached_for_a_second_unless_the_caller_asks_for_a_no_op_pro
         .unwrap();
 
     assert_eq!(
-        (first.ID.as_str(), second.ID.as_str(), probe.ID.as_str()),
+        (first.id.as_str(), second.id.as_str(), probe.id.as_str()),
         ("disk-x", "disk-x", "disk-x")
     );
     assert_eq!(
@@ -168,20 +168,20 @@ async fn disk_info_is_cached_for_a_second_unless_the_caller_asks_for_a_no_op_pro
         vec![false, true],
         "two cached reads are one request; the probe is its own"
     );
-    g.Cleanup();
+    g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_disk_info_error_field_becomes_the_typed_error() {
     let (g, c) = pair().await;
     let text = StorageError::FaultyDisk.to_string();
-    storageDiskInfoRPC
-        .Register(
-            &g.Managers[1],
+    STORAGE_DISK_INFO_RPC
+        .register_handler(
+            &g.managers[1],
             Arc::new(move |_| {
                 (
                     DiskInfo {
-                        Error: text.clone(),
+                        error: text.clone(),
                         ..Default::default()
                     },
                     None,
@@ -192,10 +192,10 @@ async fn a_disk_info_error_field_becomes_the_typed_error() {
         .unwrap();
 
     let err = c
-        .DiskInfo(
+        .disk_info(
             &Ctx::background(),
             DiskInfoOptions {
-                NoOp: true,
+                no_op: true,
                 ..Default::default()
             },
         )
@@ -203,24 +203,24 @@ async fn a_disk_info_error_field_becomes_the_typed_error() {
         .unwrap_err();
 
     assert!(has(&err, &StorageError::FaultyDisk), "{err:?}");
-    g.Cleanup();
+    g.cleanup();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_drive_is_online_while_the_grid_is_connected_and_a_missing_drive_after_it_dropped() {
     let (g, c) = pair().await;
-    c.SetDiskID("d9");
-    assert!(c.IsOnlineWS());
-    assert_eq!(c.GetDiskID().unwrap(), "d9");
+    c.set_disk_id("d9");
+    assert!(c.is_online_ws());
+    assert_eq!(c.get_disk_id().unwrap(), "d9");
 
-    g.Managers[1].debugMsg(grid::debugShutdown, &[]);
-    eventually("the grid link to drop", 20, || !c.IsOnlineWS()).await;
+    g.managers[1].debug_msg(grid::DEBUG_SHUTDOWN, &[]);
+    eventually("the grid link to drop", 20, || !c.is_online_ws()).await;
 
-    assert!(has(&c.GetDiskID().unwrap_err(), &StorageError::DiskNotFound));
+    assert!(has(&c.get_disk_id().unwrap_err(), &StorageError::DiskNotFound));
     let err = c
-        .DiskInfo(&Ctx::background(), DiskInfoOptions::default())
+        .disk_info(&Ctx::background(), DiskInfoOptions::default())
         .await
         .unwrap_err();
     assert!(has(&err, &StorageError::DiskNotFound), "{err:?}");
-    g.Cleanup();
+    g.cleanup();
 }

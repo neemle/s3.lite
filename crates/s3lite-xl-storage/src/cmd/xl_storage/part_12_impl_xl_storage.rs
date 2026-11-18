@@ -6,113 +6,113 @@ use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use super::*;
 
-impl xlStorage {
+impl XlStorage {
 
     // CleanAbandonedData will read metadata of the object on disk
     // and delete any data directories and inline data that isn't referenced in metadata.
     // Metadata itself is not modified, only inline data.
-    pub async fn CleanAbandonedData(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<()> {
+    pub async fn clean_abandoned_data(&self, ctx: &Ctx, volume: &str, path: &str) -> Result<()> {
         let s = self;
         if volume == "" || path == "" {
             return Ok(()); // Ignore
         }
 
-        let volumeDir = s.getVolDir(volume)?;
-        let metaPath = pathx::join(&[abandonedBaseDir(&volumeDir, path).as_str(), xlStorageFormatFile]);
-        let buf = s.readAllData(ctx, volume, &volumeDir, &metaPath).await?;
+        let volume_dir = s.get_vol_dir(volume)?;
+        let meta_path = pathx::join(&[abandoned_base_dir(&volume_dir, path).as_str(), XL_STORAGE_FORMAT_FILE]);
+        let buf = s.read_all_data(ctx, volume, &volume_dir, &meta_path).await?;
         // defer metaDataPoolPut(buf)
 
-        if !isXL2V1Format(&buf) {
+        if !is_xl2_v1_format(&buf) {
             return Ok(());
         }
-        let mut xl = xlMetaV2::with_settings(self.host.xl_meta_settings());
-        xl.LoadOrConvert(&buf)?;
-        let wantDirs = s.deleteStrayDataDirs(ctx, &volumeDir, path, &xl).await?;
+        let mut xl = XlMetaV2::with_settings(self.host.xl_meta_settings());
+        xl.load_or_convert(&buf)?;
+        let want_dirs = s.delete_stray_data_dirs(ctx, &volume_dir, path, &xl).await?;
 
         // Do the same for inline data
-        let staleInline = staleInlineEntries(&xl, &wantDirs)?;
+        let stale_inline = stale_inline_entries(&xl, &want_dirs)?;
 
         // Nothing to delete
-        if staleInline.is_empty() {
+        if stale_inline.is_empty() {
             return Ok(());
         }
 
         // Delete excessive inline entries.
-        let dirRefs: Vec<&str> = staleInline.iter().map(std::string::String::as_str).collect();
-        if xl.data.remove(&dirRefs)
-            && let Ok(newBuf) = xl.AppendTo(metaDataPoolGet()) {
+        let dir_refs: Vec<&str> = stale_inline.iter().map(std::string::String::as_str).collect();
+        if xl.data.remove(&dir_refs)
+            && let Ok(new_buf) = xl.append_to(meta_data_pool_get()) {
                 // defer metaDataPoolPut(newBuf)
                 // NOTE: Go writes `buf` (not newBuf) here; kept 1:1.
-                let r = s.WriteAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), buf.clone()).await;
-                metaDataPoolPut(newBuf);
-                metaDataPoolPut(buf);
+                let r = s.write_all(ctx, volume, &path_join(&[path, XL_STORAGE_FORMAT_FILE]), buf.clone()).await;
+                meta_data_pool_put(new_buf);
+                meta_data_pool_put(buf);
                 return r;
             }
-        metaDataPoolPut(buf);
+        meta_data_pool_put(buf);
         Ok(())
     }
 
     /// deleteStrayDataDirs deletes the UUID-named directories of an object that its metadata does not reference and
     /// returns the data directories the metadata does reference.
-    async fn deleteStrayDataDirs(&self, ctx: &Ctx, volumeDir: &str, path: &str, xl: &xlMetaV2) -> Result<Vec<String>> {
+    async fn delete_stray_data_dirs(&self, ctx: &Ctx, volume_dir: &str, path: &str, xl: &XlMetaV2) -> Result<Vec<String>> {
         let s = self;
-        let baseDir = abandonedBaseDir(volumeDir, path);
-        let mut foundDirs: HashSet<String> = HashSet::with_capacity(xl.versions.len());
-        readDirFn(&*s.host, &baseDir, |name: String, typ: FileMode| -> Result<()> {
+        let base_dir = abandoned_base_dir(volume_dir, path);
+        let mut found_dirs: HashSet<String> = HashSet::with_capacity(xl.versions.len());
+        read_dir_fn(&*s.host, &base_dir, |name: String, typ: FileMode| -> Result<()> {
             if !typ.is_dir() {
                 return Ok(());
             }
             // See if directory has a UUID name.
             let base = pathx::base(&name);
             if Uuid::parse_str(&base).is_ok() {
-                foundDirs.insert(base);
+                found_dirs.insert(base);
             }
             Ok(())
         })?;
-        let wantDirs = xl.getDataDirs()?;
+        let want_dirs = xl.get_data_dirs()?;
 
         // Delete all directories we expect to be there.
-        for dir in wantDirs.iter() {
-            foundDirs.remove(dir);
+        for dir in want_dirs.iter() {
+            found_dirs.remove(dir);
         }
 
         // Delete excessive directories.
         // Do not abort on context errors.
-        for dir in foundDirs.iter() {
-            let toRemove = pathJoin(&[volumeDir, path, &(dir.clone() + SlashSeparator)]);
-            let err = s.deleteFile(volumeDir, &toRemove, true, true).await;
-            diskHealthCheckOK(ctx, err.as_ref().err());
+        for dir in found_dirs.iter() {
+            let to_remove = path_join(&[volume_dir, path, &(dir.clone() + SLASH_SEPARATOR)]);
+            let err = s.delete_file(volume_dir, &to_remove, true, true).await;
+            disk_health_check_ok(ctx, err.as_ref().err());
             err?;
         }
-        Ok(wantDirs)
+        Ok(want_dirs)
     }
 }
 
 /// abandonedBaseDir is the directory of an object below its volume directory, with a trailing slash.
-fn abandonedBaseDir(volumeDir: &str, path: &str) -> String {
-    pathJoin(&[volumeDir, &(path.to_string() + slashSeparator)])
+fn abandoned_base_dir(volume_dir: &str, path: &str) -> String {
+    path_join(&[volume_dir, &(path.to_string() + SLASH_PATH_SEPARATOR)])
 }
 
 /// staleInlineEntries lists the inline data entries of `xl` that no data directory in `wantDirs` refers to.
-fn staleInlineEntries(xl: &xlMetaV2, wantDirs: &[String]) -> Result<Vec<String>> {
+fn stale_inline_entries(xl: &XlMetaV2, want_dirs: &[String]) -> Result<Vec<String>> {
     let (keys, lerr) = xl.data.list();
     lerr?;
 
     // Populate into map, then drop all directories we expect to be there.
     let mut found: HashSet<String> = keys.into_iter().collect();
-    for dir in wantDirs {
+    for dir in want_dirs {
         found.remove(dir);
     }
     Ok(found.into_iter().collect())
 }
 
-pub fn convertAccessError(err: Error, permErr: Error) -> Error {
-    if osIsNotExist(&err) {
+pub fn convert_access_error(err: Error, perm_err: Error) -> Error {
+    if os_is_not_exist(&err) {
         StorageError::VolumeNotFound.into()
-    } else if isSysErrIO(&err) {
+    } else if is_sys_err_io(&err) {
         StorageError::FaultyDisk.into()
-    } else if osIsPermission(&err) {
-        permErr
+    } else if os_is_permission(&err) {
+        perm_err
     } else {
         err
     }

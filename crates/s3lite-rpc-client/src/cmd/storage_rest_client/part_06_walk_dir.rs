@@ -6,36 +6,36 @@ use crate::internal::grid;
 use tokio::io::AsyncWriteExt;
 use super::*;
 
-impl storageRESTClient {
+impl StorageRESTClient {
     // WalkDir will traverse a directory and return all entries found.
     // On success a meta cache stream will be returned, that should be closed when done.
-    pub async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: Box<dyn tokio::io::AsyncWrite + Unpin + Send>) -> Result<()> {
+    pub async fn walk_dir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: Box<dyn tokio::io::AsyncWrite + Unpin + Send>) -> Result<()> {
         let client = self;
         let mut opts = opts;
         // Ensure remote has the same disk ID.
-        opts.DiskID = client.diskID.read().clone();
-        let b = opts.MarshalMsg(Vec::new()).map_err(toStorageErr)?;
+        opts.disk_id = client.disk_id.read().clone();
+        let b = opts.marshal_msg(Vec::new()).map_err(to_storage_err)?;
 
-        let mut st = client.gridConn.NewStream(ctx.clone(), grid::HandlerWalkDir, &b).await.map_err(toStorageErr)?;
+        let mut st = client.grid_conn.new_stream(ctx.clone(), grid::HANDLER_WALK_DIR, &b).await.map_err(to_storage_err)?;
         let mut wr = wr;
         // Results takes a sync callback: forward frames through a channel to the async writer.
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
-        let resultsFut = async {
-            let r = st.Results(|inb: Vec<u8>| tx.send(inb).map_err(|e| anyhow::Error::msg(e.to_string()))).await;
+        let results_fut = async {
+            let r = st.results(|inb: Vec<u8>| tx.send(inb).map_err(|e| anyhow::Error::msg(e.to_string()))).await;
             drop(tx);
             r
         };
-        let (r, wres) = tokio::join!(resultsFut, writeFrames(&mut rx, &mut wr));
+        let (r, wres) = tokio::join!(results_fut, write_frames(&mut rx, &mut wr));
         let r = match (r, wres) {
             (Ok(()), Err(e)) => Err(e),
             (r, _) => r,
         };
-        r.map_err(toStorageErr)
+        r.map_err(to_storage_err)
     }
 }
 
 // Writes the frames of the walk stream to `wr` until the stream is done.
-async fn writeFrames(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
+async fn write_frames(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
     while let Some(inb) = rx.recv().await {
         wr.write_all(&inb).await.map_err(anyhow::Error::from)?;
     }

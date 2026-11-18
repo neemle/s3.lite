@@ -46,25 +46,25 @@ impl std::fmt::Display for RbErr {
 impl std::error::Error for RbErr {}
 
 // ErrTooMuchDataToWrite is returned when the data to write is more than the buffer size.
-pub const ErrTooMuchDataToWrite: RbErr = RbErr::TooMuchDataToWrite;
+pub const ERR_TOO_MUCH_DATA_TO_WRITE: RbErr = RbErr::TooMuchDataToWrite;
 
 // ErrIsFull is returned when the buffer is full and not blocking.
-pub const ErrIsFull: RbErr = RbErr::IsFull;
+pub const ERR_IS_FULL: RbErr = RbErr::IsFull;
 
 // ErrIsEmpty is returned when the buffer is empty and not blocking.
-pub const ErrIsEmpty: RbErr = RbErr::IsEmpty;
+pub const ERR_IS_EMPTY: RbErr = RbErr::IsEmpty;
 
 // ErrIsNotEmpty is returned when the buffer is not empty and not blocking.
-pub const ErrIsNotEmpty: RbErr = RbErr::IsNotEmpty;
+pub const ERR_IS_NOT_EMPTY: RbErr = RbErr::IsNotEmpty;
 
 // ErrAcquireLock is returned when the lock is not acquired on Try operations.
-pub const ErrAcquireLock: RbErr = RbErr::AcquireLock;
+pub const ERR_ACQUIRE_LOCK: RbErr = RbErr::AcquireLock;
 
 // ErrWriteOnClosed is returned when write on a closed ringbuffer.
-pub const ErrWriteOnClosed: RbErr = RbErr::WriteOnClosed;
+pub const ERR_WRITE_ON_CLOSED: RbErr = RbErr::WriteOnClosed;
 
 /// io.EOF
-pub const io_EOF: RbErr = RbErr::EOF;
+pub const IO_EOF: RbErr = RbErr::EOF;
 
 /// copy(dst, src)
 pub(super) fn copy(dst: &mut [u8], src: &[u8]) -> usize {
@@ -74,12 +74,12 @@ pub(super) fn copy(dst: &mut [u8], src: &[u8]) -> usize {
 }
 
 /// State protected by RingBuffer.mu
-pub(crate) struct rbInner {
+pub(crate) struct RbInner {
     pub(super) buf: Vec<u8>,
     pub(super) size: usize,
     pub(super) r: usize, // next position to read
     pub(super) w: usize, // next position to write
-    pub(super) isFull: bool,
+    pub(super) is_full: bool,
     pub(super) err: Option<RbErr>,
     pub(super) block: bool,
     pub(super) wg: usize, // sync.WaitGroup
@@ -90,69 +90,69 @@ pub(crate) struct rbInner {
 /// and can be read back from another goroutine.
 /// It is safe to concurrently read and write RingBuffer.
 pub struct RingBuffer {
-    pub(super) mu: Mutex<rbInner>,
-    pub(super) wgCond: Condvar,    // sync.WaitGroup waiters
-    pub(super) readCond: Condvar,  // Signaled when data has been read.
-    pub(super) writeCond: Condvar, // Signaled when data has been written.
+    pub(super) mu: Mutex<RbInner>,
+    pub(super) wg_cond: Condvar,    // sync.WaitGroup waiters
+    pub(super) read_cond: Condvar,  // Signaled when data has been read.
+    pub(super) write_cond: Condvar, // Signaled when data has been written.
     pub(super) size: usize,
 }
 
 /// New returns a new RingBuffer whose buffer has the given size.
-pub fn New(size: usize) -> Arc<RingBuffer> {
+pub fn new(size: usize) -> Arc<RingBuffer> {
     Arc::new(RingBuffer {
-        mu: Mutex::new(rbInner {
+        mu: Mutex::new(RbInner {
             buf: vec![0u8; size],
             size,
             r: 0,
             w: 0,
-            isFull: false,
+            is_full: false,
             err: None,
             block: false,
             wg: 0,
         }),
-        wgCond: Condvar::new(),
-        readCond: Condvar::new(),
-        writeCond: Condvar::new(),
+        wg_cond: Condvar::new(),
+        read_cond: Condvar::new(),
+        write_cond: Condvar::new(),
         size,
     })
 }
 
 /// NewBuffer returns a new RingBuffer whose buffer is provided.
-pub fn NewBuffer(b: Vec<u8>) -> Arc<RingBuffer> {
+pub fn new_buffer(b: Vec<u8>) -> Arc<RingBuffer> {
     let size = b.len();
     Arc::new(RingBuffer {
-        mu: Mutex::new(rbInner {
+        mu: Mutex::new(RbInner {
             buf: b,
             size,
             r: 0,
             w: 0,
-            isFull: false,
+            is_full: false,
             err: None,
             block: false,
             wg: 0,
         }),
-        wgCond: Condvar::new(),
-        readCond: Condvar::new(),
-        writeCond: Condvar::new(),
+        wg_cond: Condvar::new(),
+        read_cond: Condvar::new(),
+        write_cond: Condvar::new(),
         size,
     })
 }
 
-impl rbInner {
-    pub(super) fn readErr(&self) -> Option<RbErr> {
+impl RbInner {
+    pub(super) fn read_err(&self) -> Option<RbErr> {
         let err = self.err.as_ref()?;
         if *err != RbErr::EOF {
             return Some(err.clone());
         }
-        if self.w == self.r && !self.isFull {
+        if self.w == self.r && !self.is_full {
             return Some(RbErr::EOF);
         }
         None
     }
 
     pub(super) fn read(&mut self, p: &mut [u8]) -> (usize, Option<RbErr>) {
-        if self.w == self.r && !self.isFull {
-            return (0, Some(ErrIsEmpty));
+        if self.w == self.r && !self.is_full {
+            return (0, Some(ERR_IS_EMPTY));
         }
 
         if self.w > self.r {
@@ -174,14 +174,14 @@ impl rbInner {
         }
         self.r = (self.r + n) % self.size;
 
-        self.isFull = false;
+        self.is_full = false;
 
-        (n, self.readErr())
+        (n, self.read_err())
     }
 
     pub(super) fn write(&mut self, p: &[u8]) -> (usize, Option<RbErr>) {
-        if self.isFull {
-            return (0, Some(ErrIsFull));
+        if self.is_full {
+            return (0, Some(ERR_IS_FULL));
         }
 
         let avail = if self.w >= self.r {
@@ -193,24 +193,24 @@ impl rbInner {
         let mut err = None;
         let mut p = p;
         if p.len() > avail {
-            err = Some(ErrTooMuchDataToWrite);
+            err = Some(ERR_TOO_MUCH_DATA_TO_WRITE);
             p = &p[..avail];
         }
         let n = p.len();
-        self.copyIn(p);
+        self.copy_in(p);
 
         if self.w == self.size {
             self.w = 0;
         }
         if self.w == self.r {
-            self.isFull = true;
+            self.is_full = true;
         }
 
         (n, err)
     }
 
     /// copyIn - copies `p` (which must fit into the free space) at the write position, wrapping around the end.
-    fn copyIn(&mut self, p: &[u8]) {
+    fn copy_in(&mut self, p: &[u8]) {
         let n = p.len();
         if self.w >= self.r {
             let c1 = self.size - self.w;
@@ -228,16 +228,16 @@ impl rbInner {
     }
 
     /// writeClosedErr - the error a write has to fail with once the buffer was closed (EOF reads as "closed").
-    pub(super) fn writeClosedErr(&self) -> Option<RbErr> {
+    pub(super) fn write_closed_err(&self) -> Option<RbErr> {
         let err = self.err.clone()?;
-        Some(if err == RbErr::EOF { ErrWriteOnClosed } else { err })
+        Some(if err == RbErr::EOF { ERR_WRITE_ON_CLOSED } else { err })
     }
 
     /// readableLen - number of bytes available to read.
-    pub(super) fn readableLen(&self) -> usize {
+    pub(super) fn readable_len(&self) -> usize {
         if self.w > self.r {
             self.w - self.r
-        } else if self.w == self.r && !self.isFull {
+        } else if self.w == self.r && !self.is_full {
             0
         } else {
             self.size - self.r + self.w
@@ -245,7 +245,7 @@ impl rbInner {
     }
 
     /// copyReadable - copies all readable bytes (`buf.len()` == readableLen()) without moving the read pointer.
-    pub(super) fn copyReadable(&self, buf: &mut [u8]) {
+    pub(super) fn copy_readable(&self, buf: &mut [u8]) {
         if self.w > self.r {
             copy(buf, &self.buf[self.r..self.w]);
             return;
@@ -256,9 +256,9 @@ impl rbInner {
         copy(&mut buf[c1..], &self.buf[0..c2]);
     }
 
-    pub(super) fn writeByte(&mut self, c: u8) -> Option<RbErr> {
-        if self.w == self.r && self.isFull {
-            return Some(ErrIsFull);
+    pub(super) fn write_byte(&mut self, c: u8) -> Option<RbErr> {
+        if self.w == self.r && self.is_full {
+            return Some(ERR_IS_FULL);
         }
         let w = self.w;
         self.buf[w] = c;
@@ -268,7 +268,7 @@ impl rbInner {
             self.w = 0;
         }
         if self.w == self.r {
-            self.isFull = true;
+            self.is_full = true;
         }
 
         None

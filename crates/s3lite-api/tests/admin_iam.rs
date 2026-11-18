@@ -85,7 +85,7 @@ async fn send(router: axum::Router, method: &str, uri: &str) -> axum::response::
 }
 
 async fn status(method: &str, path: &str) -> u16 {
-    send(adminRoutes(fresh()), method, &format!("{BASE}{path}")).await.status().as_u16()
+    send(admin_routes(fresh()), method, &format!("{BASE}{path}")).await.status().as_u16()
 }
 
 fn fresh() -> &'static AppState {
@@ -125,7 +125,7 @@ async fn the_set_policy_route_needs_all_of_its_queries() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_madmin_paths_are_gone() {
     for (method, uri) in OLD_PATHS {
-        let status = send(adminRoutes(fresh()), method, uri).await.status().as_u16();
+        let status = send(admin_routes(fresh()), method, uri).await.status().as_u16();
         assert_eq!(status, 404, "{method} {uri}");
     }
 }
@@ -134,7 +134,7 @@ async fn the_madmin_paths_are_gone() {
 async fn without_an_object_layer_the_reply_is_the_json_error() {
     for state in [fresh(), fresh()] {
         for (method, path) in ROUTES {
-            let resp = send(adminRoutes(state), method, &format!("{BASE}{path}")).await;
+            let resp = send(admin_routes(state), method, &format!("{BASE}{path}")).await;
             assert_eq!(resp.status().as_u16(), 503, "{method} {path}");
             assert_eq!(resp.headers().get("content-type").and_then(|v| v.to_str().ok()), Some("application/json"), "{method} {path}");
             assert!(resp.headers().contains_key("x-amz-request-id"), "{method} {path}: standard headers");
@@ -179,11 +179,11 @@ async fn a_body_above_the_limit_is_too_large() {
 async fn plain_json_is_decoded() {
     let mut c = call("PUT", "/api/v1/groups/staff/members", &[("group", "staff")], r#"{"members":["alice","bob"],"isRemove":true}"#);
     let req: admin_types::GroupAddRemove = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
-    assert_eq!(req.Members, ["alice", "bob"]);
-    assert!(req.IsRemove);
+    assert_eq!(req.members, ["alice", "bob"]);
+    assert!(req.is_remove);
     let mut c = call("PUT", "/api/v1/users/alice", &[("accessKey", "alice")], r#"{"secretKey":"s3cr3tkey","status":"enabled"}"#);
     let user: admin_types::AddOrUpdateUserReq = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
-    assert_eq!(user.SecretKey, "s3cr3tkey");
+    assert_eq!(user.secret_key, "s3cr3tkey");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -197,164 +197,164 @@ async fn a_query_value_wins_over_the_route_variable() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn only_known_identity_provider_types_are_served() {
-    let (status, body) = failure(idpConfigType(&call("GET", "/api/v1/identity-providers/saml", &[("type", "saml")], ""))).await;
+    let (status, body) = failure(idp_config_type(&call("GET", "/api/v1/identity-providers/saml", &[("type", "saml")], ""))).await;
     assert_eq!(status, 400);
     assert!(body["error"].is_string(), "{body}");
-    assert_eq!(idpConfigType(&call("GET", "/x", &[("type", "openid")], "")).ok(), Some("openid".to_string()));
-    assert_eq!(idpConfigType(&call("GET", "/x", &[("type", "ldap")], "")).ok(), Some("ldap".to_string()));
+    assert_eq!(idp_config_type(&call("GET", "/x", &[("type", "openid")], "")).ok(), Some("openid".to_string()));
+    assert_eq!(idp_config_type(&call("GET", "/x", &[("type", "ldap")], "")).ok(), Some("ldap".to_string()));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn policy_mapping_operations_are_attach_and_detach() {
-    assert_eq!(isAttachOperation(&call("POST", "/x", &[("operation", "attach")], "")).ok(), Some(true));
-    assert_eq!(isAttachOperation(&call("POST", "/x", &[("operation", "detach")], "")).ok(), Some(false));
-    let (status, body) = failure(isAttachOperation(&call("POST", "/x", &[("operation", "bogus")], ""))).await;
+    assert_eq!(is_attach_operation(&call("POST", "/x", &[("operation", "attach")], "")).ok(), Some(true));
+    assert_eq!(is_attach_operation(&call("POST", "/x", &[("operation", "detach")], "")).ok(), Some(false));
+    let (status, body) = failure(is_attach_operation(&call("POST", "/x", &[("operation", "bogus")], ""))).await;
     assert_eq!(status, 400);
     assert!(body["error"].is_string(), "{body}");
 }
 
 #[test]
 fn policy_association_replies_name_what_was_attached_or_detached() {
-    let at = UTCNow();
-    let attached = policyAssociationResp(true, at, vec!["readonly".into()]);
-    assert_eq!((attached.PoliciesAttached.as_slice(), attached.PoliciesDetached.len()), (&["readonly".to_string()][..], 0));
-    let detached = policyAssociationResp(false, at, vec!["readonly".into()]);
-    assert_eq!((detached.PoliciesAttached.len(), detached.PoliciesDetached.as_slice()), (0, &["readonly".to_string()][..]));
-    assert_eq!(detached.UpdatedAt, at);
+    let at = utc_now();
+    let attached = policy_association_resp(true, at, vec!["readonly".into()]);
+    assert_eq!((attached.policies_attached.as_slice(), attached.policies_detached.len()), (&["readonly".to_string()][..], 0));
+    let detached = policy_association_resp(false, at, vec!["readonly".into()]);
+    assert_eq!((detached.policies_attached.len(), detached.policies_detached.as_slice()), (0, &["readonly".to_string()][..]));
+    assert_eq!(detached.updated_at, at);
 }
 
 #[test]
 fn identity_provider_types_have_their_sub_systems() {
-    assert_eq!(idpSubSys("openid"), "identity_openid");
-    assert_eq!(idpSubSys("ldap"), "identity_ldap");
-    assert_eq!(idpSubSys("saml"), "");
+    assert_eq!(idp_sub_sys("openid"), "identity_openid");
+    assert_eq!(idp_sub_sys("ldap"), "identity_ldap");
+    assert_eq!(idp_sub_sys("saml"), "");
 }
 
 #[test]
 fn identity_provider_config_is_a_key_value_line_of_its_target() {
-    assert_eq!(idpConfigLine("identity_openid", "_", b"client_id=a"), "identity_openid client_id=a");
-    assert_eq!(idpConfigLine("identity_openid", "dex1", b"client_id=a"), "identity_openid:dex1 client_id=a");
+    assert_eq!(idp_config_line("identity_openid", "_", b"client_id=a"), "identity_openid client_id=a");
+    assert_eq!(idp_config_line("identity_openid", "dex1", b"client_id=a"), "identity_openid:dex1 client_id=a");
 }
 
 #[test]
 fn create_and_update_of_a_named_identity_provider_need_the_right_state() {
     let (iam, cfg) = (&fresh().iam, Config::default());
-    assert_eq!(handleCreateUpdateValidation(iam, &cfg, "identity_openid", "dex1", true), ErrAdminConfigIDPCfgNameDoesNotExist);
-    assert_eq!(handleCreateUpdateValidation(iam, &cfg, "identity_openid", "dex1", false), ErrNone);
+    assert_eq!(handle_create_update_validation(iam, &cfg, "identity_openid", "dex1", true), ERR_ADMIN_CONFIG_IDP_CFG_NAME_DOES_NOT_EXIST);
+    assert_eq!(handle_create_update_validation(iam, &cfg, "identity_openid", "dex1", false), ERR_NONE);
 }
 
 #[test]
 fn ldap_lists_of_one_user_default_to_both_kinds() {
-    assert_eq!(ldapListKinds("sts-only"), (true, false));
-    assert_eq!(ldapListKinds("svcacc-only"), (false, true));
-    assert_eq!(ldapListKinds(""), (true, true));
-    assert_eq!(ldapListKinds("bogus"), (true, true));
+    assert_eq!(ldap_list_kinds("sts-only"), (true, false));
+    assert_eq!(ldap_list_kinds("svcacc-only"), (false, true));
+    assert_eq!(ldap_list_kinds(""), (true, true));
+    assert_eq!(ldap_list_kinds("bogus"), (true, true));
 }
 
 #[test]
 fn group_status_picks_the_action() {
-    assert_eq!(setGroupStatusAdminAction("disabled"), policy::DisableGroupAdminAction);
-    assert_eq!(setGroupStatusAdminAction("enabled"), policy::EnableGroupAdminAction);
-    assert_eq!(setGroupStatusAdminAction("anything"), policy::EnableGroupAdminAction, "only disabled is special");
+    assert_eq!(set_group_status_admin_action("disabled"), policy::DISABLE_GROUP_ADMIN_ACTION);
+    assert_eq!(set_group_status_admin_action("enabled"), policy::ENABLE_GROUP_ADMIN_ACTION);
+    assert_eq!(set_group_status_admin_action("anything"), policy::ENABLE_GROUP_ADMIN_ACTION, "only disabled is special");
 }
 
 #[test]
 fn user_status_picks_the_action() {
-    assert_eq!(setUserStatusAdminAction("disabled"), policy::DisableUserAdminAction);
-    assert_eq!(setUserStatusAdminAction("enabled"), policy::EnableUserAdminAction);
-    assert_eq!(setUserStatusAdminAction(""), policy::EnableUserAdminAction);
+    assert_eq!(set_user_status_admin_action("disabled"), policy::DISABLE_USER_ADMIN_ACTION);
+    assert_eq!(set_user_status_admin_action("enabled"), policy::ENABLE_USER_ADMIN_ACTION);
+    assert_eq!(set_user_status_admin_action(""), policy::ENABLE_USER_ADMIN_ACTION);
 }
 
 #[test]
 fn list_types_pick_the_kinds_of_access_keys() {
-    assert_eq!(accessKeyListKinds(admin_types::AccessKeyListUsersOnly), Some((false, false)));
-    assert_eq!(accessKeyListKinds(admin_types::AccessKeyListSTSOnly), Some((true, false)));
-    assert_eq!(accessKeyListKinds(admin_types::AccessKeyListSvcaccOnly), Some((false, true)));
-    assert_eq!(accessKeyListKinds(admin_types::AccessKeyListAll), Some((true, true)));
-    assert_eq!(accessKeyListKinds("bogus"), None);
-    assert_eq!(accessKeyListKinds(""), None);
+    assert_eq!(access_key_list_kinds(admin_types::ACCESS_KEY_LIST_USERS_ONLY), Some((false, false)));
+    assert_eq!(access_key_list_kinds(admin_types::ACCESS_KEY_LIST_STS_ONLY), Some((true, false)));
+    assert_eq!(access_key_list_kinds(admin_types::ACCESS_KEY_LIST_SVCACC_ONLY), Some((false, true)));
+    assert_eq!(access_key_list_kinds(admin_types::ACCESS_KEY_LIST_ALL), Some((true, true)));
+    assert_eq!(access_key_list_kinds("bogus"), None);
+    assert_eq!(access_key_list_kinds(""), None);
 }
 
 #[test]
 fn replication_items_carry_what_changed() {
-    let at = UTCNow();
-    let item = userChangeItem("alice", None, true, at);
-    assert_eq!(item.Type, admin_types::SRIAMItemIAMUser);
-    let user = item.IAMUser.expect("user change");
-    assert_eq!((user.AccessKey.as_str(), user.IsDeleteReq), ("alice", true));
-    assert_eq!(item.UpdatedAt, at);
+    let at = utc_now();
+    let item = user_change_item("alice", None, true, at);
+    assert_eq!(item.type_, admin_types::SRIAM_ITEM_IAM_USER);
+    let user = item.iam_user.expect("user change");
+    assert_eq!((user.access_key.as_str(), user.is_delete_req), ("alice", true));
+    assert_eq!(item.updated_at, at);
 
-    let req = admin_types::GroupAddRemove { Group: "staff".into(), IsRemove: true, ..Default::default() };
-    let item = groupChangeItem(req, at);
-    assert_eq!(item.Type, admin_types::SRIAMItemGroupInfo);
-    let group = item.GroupInfo.expect("group change");
-    assert_eq!((group.UpdateReq.Group.as_str(), group.UpdateReq.IsRemove), ("staff", true));
+    let req = admin_types::GroupAddRemove { group: "staff".into(), is_remove: true, ..Default::default() };
+    let item = group_change_item(req, at);
+    assert_eq!(item.type_, admin_types::SRIAM_ITEM_GROUP_INFO);
+    let group = item.group_info.expect("group change");
+    assert_eq!((group.update_req.group.as_str(), group.update_req.is_remove), ("staff", true));
 }
 
 #[test]
 fn new_service_accounts_are_replicated_with_their_time() {
-    let at = UTCNow();
-    let cred = s3lite_api::internal::auth::Credentials { AccessKey: "svc1".into(), ParentUser: "alice".into(), ..Default::default() };
-    let opts = newServiceAccountOpts::default();
-    let item = newServiceAccountItem(&cred, &opts, &admin_types::AddServiceAccountReq::default(), at);
-    assert_eq!(item.Type, admin_types::SRIAMItemSvcAcc);
-    assert_eq!(item.UpdatedAt, at);
-    let create = item.SvcAccChange.and_then(|change| change.Create).expect("a creation");
-    assert_eq!((create.AccessKey.as_str(), create.Parent.as_str()), ("svc1", "alice"));
-    let resp = addServiceAccountResp(&cred);
-    assert_eq!(resp.Credentials.AccessKey, "svc1");
+    let at = utc_now();
+    let cred = s3lite_api::internal::auth::Credentials { access_key: "svc1".into(), parent_user: "alice".into(), ..Default::default() };
+    let opts = NewServiceAccountOpts::default();
+    let item = new_service_account_item(&cred, &opts, &admin_types::AddServiceAccountReq::default(), at);
+    assert_eq!(item.type_, admin_types::SRIAM_ITEM_SVC_ACC);
+    assert_eq!(item.updated_at, at);
+    let create = item.svc_acc_change.and_then(|change| change.create).expect("a creation");
+    assert_eq!((create.access_key.as_str(), create.parent.as_str()), ("svc1", "alice"));
+    let resp = add_service_account_resp(&cred);
+    assert_eq!(resp.credentials.access_key, "svc1");
 }
 
 #[test]
 fn service_account_entries_show_the_account() {
-    let svc = s3lite_api::internal::auth::Credentials { AccessKey: "svc1".into(), ParentUser: "alice".into(), Name: "backup".into(), ..Default::default() };
-    let info = serviceAccountInfo(&svc);
-    assert_eq!((info.AccessKey.as_str(), info.ParentUser.as_str(), info.Name.as_str()), ("svc1", "alice", "backup"));
-    let key = accessKeyInfo(&svc);
-    assert_eq!((key.AccessKey.as_str(), key.Name.as_str()), ("svc1", ""));
+    let svc = s3lite_api::internal::auth::Credentials { access_key: "svc1".into(), parent_user: "alice".into(), name: "backup".into(), ..Default::default() };
+    let info = service_account_info(&svc);
+    assert_eq!((info.access_key.as_str(), info.parent_user.as_str(), info.name.as_str()), ("svc1", "alice", "backup"));
+    let key = access_key_info(&svc);
+    assert_eq!((key.access_key.as_str(), key.name.as_str()), ("svc1", ""));
 }
 
 #[test]
 fn json_line_ends_with_a_newline() {
-    let line = jsonLine(&serde_json::json!({"a": [1, 2]})).unwrap();
+    let line = encode_json_line(&serde_json::json!({"a": [1, 2]})).unwrap();
     assert_eq!(line, b"{\"a\":[1,2]}\n");
 }
 
 #[test]
 fn mapped_policy_names_split_at_commas() {
-    assert_eq!(mappedPolicyNames("readonly,writeonly"), ["readonly", "writeonly"]);
-    assert_eq!(mappedPolicyNames("one"), ["one"]);
+    assert_eq!(mapped_policy_names("readonly,writeonly"), ["readonly", "writeonly"]);
+    assert_eq!(mapped_policy_names("one"), ["one"]);
 }
 
 #[test]
 fn expiration_adds_the_remaining_seconds_to_the_condition_values() {
     let mut values = std::collections::HashMap::new();
     // no expiration, the zero time and the sentinel add nothing
-    addExpirationToCondValues(&None, &mut values).unwrap();
-    addExpirationToCondValues(&Some(Timestamp::zero()), &mut values).unwrap();
+    add_expiration_to_cond_values(&None, &mut values).unwrap();
+    add_expiration_to_cond_values(&Some(Timestamp::zero()), &mut values).unwrap();
     assert!(values.is_empty());
     // a time in the past is refused
     let past = Timestamp::from_unix(Timestamp::now().unix() - 60, 0).unwrap();
-    assert!(addExpirationToCondValues(&Some(past), &mut values).is_err());
+    assert!(add_expiration_to_cond_values(&Some(past), &mut values).is_err());
     // a time in the future gives the seconds that are left
     let future = Timestamp::from_unix(Timestamp::now().unix() + 3600, 0).unwrap();
-    addExpirationToCondValues(&Some(future), &mut values).unwrap();
+    add_expiration_to_cond_values(&Some(future), &mut values).unwrap();
     let secs: i64 = values["DurationSeconds"][0].parse().unwrap();
     assert!((3590..=3600).contains(&secs), "{secs}");
 }
 
 #[test]
 fn iam_export_names_every_document() {
-    assert_eq!(iamExportFiles.len(), 7);
-    assert!(iamExportFiles.contains(&allSvcAcctsFile));
-    assert_eq!(format!("{iamAssetsDir}/{allPoliciesFile}"), "iam-assets/policies.json");
+    assert_eq!(IAM_EXPORT_FILES.len(), 7);
+    assert!(IAM_EXPORT_FILES.contains(&ALL_SVC_ACCTS_FILE));
+    assert_eq!(format!("{IAM_ASSETS_DIR}/{ALL_POLICIES_FILE}"), "iam-assets/policies.json");
 }
 
 #[test]
 fn zip_buffer_gives_an_archive_the_import_reads_back() {
     let mut zip = ZipBuf::new();
-    for file in iamExportFiles.iter() {
-        zip.add(&format!("{iamAssetsDir}/{file}"), 0o600, Timestamp::now(), format!("{{\"file\":\"{file}\"}}").as_bytes()).unwrap();
+    for file in IAM_EXPORT_FILES.iter() {
+        zip.add(&format!("{IAM_ASSETS_DIR}/{file}"), 0o600, Timestamp::now(), format!("{{\"file\":\"{file}\"}}").as_bytes()).unwrap();
     }
     let mut zin = ZipIn::new(zip.finish().unwrap()).unwrap();
     assert_eq!(zin.names().len(), 7);

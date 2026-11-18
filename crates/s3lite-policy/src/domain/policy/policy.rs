@@ -4,28 +4,28 @@ use crate::domain::kernel::set;
 use std::io::Read;
 
 /// DefaultVersion - default policy version as per AWS S3 specification.
-pub const DefaultVersion: &str = "2012-10-17";
+pub const DEFAULT_VERSION: &str = "2012-10-17";
 
 /// PolicyName - claim name of the policy name(s) attached to an identity.
-pub const PolicyName: &str = "policy";
+pub const POLICY_NAME: &str = "policy";
 
 /// SessionPolicyName - claim name of the (base64 encoded) session policy.
-pub const SessionPolicyName: &str = "sessionPolicy";
+pub const SESSION_POLICY_NAME: &str = "sessionPolicy";
 
 /// Args - arguments to policy to check whether it is allowed
 #[derive(Clone, Debug, Default)]
 pub struct Args {
-    pub AccountName: String,
-    pub Groups: Vec<String>,
-    pub Action: Action,
-    pub OriginalAction: Action,
-    pub BucketName: String,
-    pub ConditionValues: HashMap<String, Vec<String>>,
-    pub IsOwner: bool,
-    pub ObjectName: String,
-    pub Claims: HashMap<String, serde_json::Value>,
+    pub account_name: String,
+    pub groups: Vec<String>,
+    pub action: Action,
+    pub original_action: Action,
+    pub bucket_name: String,
+    pub condition_values: HashMap<String, Vec<String>>,
+    pub is_owner: bool,
+    pub object_name: String,
+    pub claims: HashMap<String, serde_json::Value>,
     /// only applies deny
-    pub DenyOnly: bool,
+    pub deny_only: bool,
 }
 
 // JSON form of Args (Go json tags), sent to OPA / authorization plugins.
@@ -33,16 +33,16 @@ impl serde::Serialize for Args {
     fn serialize<S: serde::ser::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut m = s.serialize_map(Some(10))?;
-        m.serialize_entry("account", &self.AccountName)?;
-        m.serialize_entry("groups", &self.Groups)?;
-        m.serialize_entry("action", &self.Action)?;
-        m.serialize_entry("originalAction", &self.OriginalAction)?;
-        m.serialize_entry("bucket", &self.BucketName)?;
-        m.serialize_entry("conditions", &self.ConditionValues)?;
-        m.serialize_entry("owner", &self.IsOwner)?;
-        m.serialize_entry("object", &self.ObjectName)?;
-        m.serialize_entry("claims", &self.Claims)?;
-        m.serialize_entry("denyOnly", &self.DenyOnly)?;
+        m.serialize_entry("account", &self.account_name)?;
+        m.serialize_entry("groups", &self.groups)?;
+        m.serialize_entry("action", &self.action)?;
+        m.serialize_entry("originalAction", &self.original_action)?;
+        m.serialize_entry("bucket", &self.bucket_name)?;
+        m.serialize_entry("conditions", &self.condition_values)?;
+        m.serialize_entry("owner", &self.is_owner)?;
+        m.serialize_entry("object", &self.object_name)?;
+        m.serialize_entry("claims", &self.claims)?;
+        m.serialize_entry("denyOnly", &self.deny_only)?;
         m.end()
     }
 }
@@ -73,16 +73,16 @@ fn add_csv(s: &mut set::StringSet, raw: &str) {
     for part in raw.split(',') {
         let part = part.trim();
         if part != "" {
-            s.Add(part);
+            s.add_entry(part);
         }
     }
 }
 
 /// GetValuesFromClaims returns the list of values for the input claimName. Supports values in following formats:
 /// string, comma separated values, string array.
-pub fn GetValuesFromClaims<C: ClaimsLookup + ?Sized>(claims: &C, claimName: &str) -> (set::StringSet, bool) {
-    let mut s = set::NewStringSet();
-    let Some(pname) = claims.lookup_claim(claimName) else {
+pub fn get_values_from_claims<C: ClaimsLookup + ?Sized>(claims: &C, claim_name: &str) -> (set::StringSet, bool) {
+    let mut s = set::new_string_set();
+    let Some(pname) = claims.lookup_claim(claim_name) else {
         return (s, false);
     };
     match pname {
@@ -104,20 +104,20 @@ pub fn GetValuesFromClaims<C: ClaimsLookup + ?Sized>(claims: &C, claimName: &str
 
 /// GetPoliciesFromClaims returns the list of policies to be applied for this incoming request, extracting the
 /// information from input JWT claims.
-pub fn GetPoliciesFromClaims<C: ClaimsLookup + ?Sized>(claims: &C, policyClaimName: &str) -> (set::StringSet, bool) {
-    GetValuesFromClaims(claims, policyClaimName)
+pub fn get_policies_from_claims<C: ClaimsLookup + ?Sized>(claims: &C, policy_claim_name: &str) -> (set::StringSet, bool) {
+    get_values_from_claims(claims, policy_claim_name)
 }
 
 impl Args {
     /// GetPolicies returns the list of policies to be applied for this incoming request, extracting the
     /// information from JWT claims.
-    pub fn GetPolicies(&self, policyClaimName: &str) -> (set::StringSet, bool) {
-        GetPoliciesFromClaims(&self.Claims, policyClaimName)
+    pub fn get_policies(&self, policy_claim_name: &str) -> (set::StringSet, bool) {
+        get_policies_from_claims(&self.claims, policy_claim_name)
     }
 
     /// GetRoleArn returns the role ARN from JWT claims if present. Otherwise returns empty string.
-    pub fn GetRoleArn(&self) -> String {
-        match self.Claims.get("roleArn") {
+    pub fn get_role_arn(&self) -> String {
+        match self.claims.get("roleArn") {
             Some(serde_json::Value::String(s)) => s.clone(),
             _ => String::new(),
         }
@@ -127,9 +127,9 @@ impl Args {
 /// Policy - iam bucket iamp.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Policy {
-    pub ID: ID,
-    pub Version: String,
-    pub Statements: Vec<Statement>,
+    pub id: ID,
+    pub version: String,
+    pub statements: Vec<Statement>,
 }
 
 /// Decision is an enum type representing the decision made by the policy for the given arguments.
@@ -142,94 +142,94 @@ pub enum Decision {
 pub use Decision::*;
 
 /// IsAllowedSerial - checks if the given Args is allowed by any one of the given policies in serial.
-pub fn IsAllowedSerial(policies: &[Policy], args: &Args) -> bool {
-    let mut gotAllow = false;
+pub fn is_allowed_serial(policies: &[Policy], args: &Args) -> bool {
+    let mut got_allow = false;
     for policy in policies.iter() {
-        match policy.Decide(args) {
+        match policy.decide(args) {
             DenyDecision => return false,
-            AllowDecision => gotAllow = true,
+            AllowDecision => got_allow = true,
             NoDecision => {}
         }
     }
-    gotAllow
+    got_allow
 }
 
 /// IsAllowedPar - checks if the given Args is allowed by any one of the given policies (the Go version fans out
 /// over workers when there are many policies; the decision is the same as the serial one).
-pub fn IsAllowedPar(policies: &[Policy], args: &Args) -> bool {
+pub fn is_allowed_par(policies: &[Policy], args: &Args) -> bool {
     if policies.is_empty() {
         return false;
     }
     if policies.len() == 1 {
-        return policies[0].IsAllowed(args);
+        return policies[0].is_allowed(args);
     }
-    IsAllowedSerial(policies, args)
+    is_allowed_serial(policies, args)
 }
 
 impl Policy {
     /// HasDenyStatement returns if the policy has a deny statement.
-    pub fn HasDenyStatement(&self) -> bool {
-        self.Statements.iter().any(|s| s.Effect == Deny)
+    pub fn has_deny_statement(&self) -> bool {
+        self.statements.iter().any(|s| s.effect == DENY)
     }
 
     /// MatchResource matches resource with match resource patterns
-    pub fn MatchResource(&self, resource: &str) -> bool {
-        self.Statements.iter().any(|s| s.Resources.MatchResource(resource))
+    pub fn match_resource(&self, resource: &str) -> bool {
+        self.statements.iter().any(|s| s.resources.match_resource(resource))
     }
 
     /// IsAllowedActions returns all supported actions for this policy.
-    pub fn IsAllowedActions(&self, bucketName: &str, objectName: &str, conditionValues: &HashMap<String, Vec<String>>) -> ActionSet {
-        let mut actionSet = ActionSet::default();
-        let args = |action: Action, denyOnly: bool| Args {
-            BucketName: bucketName.to_string(),
-            ObjectName: objectName.to_string(),
-            Action: action,
-            ConditionValues: conditionValues.clone(),
-            DenyOnly: denyOnly,
+    pub fn is_allowed_actions(&self, bucket_name: &str, object_name: &str, condition_values: &HashMap<String, Vec<String>>) -> ActionSet {
+        let mut action_set = ActionSet::default();
+        let args = |action: Action, deny_only: bool| Args {
+            bucket_name: bucket_name.to_string(),
+            object_name: object_name.to_string(),
+            action: action,
+            condition_values: condition_values.clone(),
+            deny_only: deny_only,
             ..Default::default()
         };
-        for action in SupportedActions() {
-            if self.IsAllowed(&args(action, false)) {
-                actionSet.Add(action);
+        for action in supported_actions() {
+            if self.is_allowed(&args(action, false)) {
+                action_set.add_entry(action);
             }
         }
-        for action in SupportedAdminActions() {
+        for action in supported_admin_actions() {
             // Match the server's implicit grants for self-service actions.
-            let denyOnly = action == CreateServiceAccountAdminAction || action == ChangeMyPasswordAdminAction;
-            let admAction = Action(action.0);
-            if self.IsAllowed(&args(admAction, denyOnly)) {
-                actionSet.Add(admAction);
+            let deny_only = action == CREATE_SERVICE_ACCOUNT_ADMIN_ACTION || action == CHANGE_MY_PASSWORD_ADMIN_ACTION;
+            let adm_action = Action(action.0);
+            if self.is_allowed(&args(adm_action, deny_only)) {
+                action_set.add_entry(adm_action);
             }
         }
-        for action in supportedKMSActions() {
-            let kmsAction = Action(action.0);
-            if self.IsAllowed(&args(kmsAction, false)) {
-                actionSet.Add(kmsAction);
+        for action in supported_kms_actions() {
+            let kms_action = Action(action.0);
+            if self.is_allowed(&args(kms_action, false)) {
+                action_set.add_entry(kms_action);
             }
         }
-        actionSet
+        action_set
     }
 
     /// Decide - decides whether the given args is allowed or not. If no policy statement explicitly allows or
     /// denies the operation in the Args, it returns `NoDecision`. It is upto the caller to handle such cases.
-    pub fn Decide(&self, args: &Args) -> Decision {
+    pub fn decide(&self, args: &Args) -> Decision {
         // Check all deny statements. If any one statement denies, return false.
-        for statement in self.Statements.iter() {
-            if statement.Effect == Deny && !statement.IsAllowedPtr(args) {
+        for statement in self.statements.iter() {
+            if statement.effect == DENY && !statement.is_allowed_ptr(args) {
                 return DenyDecision;
             }
         }
         // Applied any 'Deny' only policies, if we have reached here it means that there were no 'Deny' policies.
-        if args.DenyOnly {
+        if args.deny_only {
             return AllowDecision;
         }
         // For owner, its allowed by default.
-        if args.IsOwner {
+        if args.is_owner {
             return AllowDecision;
         }
         // Check all allow statements. If any one statement allows, return true.
-        for statement in self.Statements.iter() {
-            if statement.Effect == Allow && statement.IsAllowedPtr(args) {
+        for statement in self.statements.iter() {
+            if statement.effect == ALLOW && statement.is_allowed_ptr(args) {
                 return AllowDecision;
             }
         }
@@ -237,91 +237,91 @@ impl Policy {
     }
 
     /// IsAllowed - checks given policy args is allowed to continue the Rest API.
-    pub fn IsAllowed(&self, args: &Args) -> bool {
-        self.Decide(args) == AllowDecision
+    pub fn is_allowed(&self, args: &Args) -> bool {
+        self.decide(args) == AllowDecision
     }
 
     /// IsEmpty - returns whether policy is empty or not.
-    pub fn IsEmpty(&self) -> bool {
-        self.Statements.is_empty()
+    pub fn is_blank(&self) -> bool {
+        self.statements.is_empty()
     }
 
     /// isValid - checks if Policy is valid or not.
-    pub fn isValid(&self) -> Result<()> {
-        if self.Version != DefaultVersion && self.Version != "" {
-            return Err(perr!("invalid version '{}'", self.Version));
+    pub fn is_valid(&self) -> Result<()> {
+        if self.version != DEFAULT_VERSION && self.version != "" {
+            return Err(perr!("invalid version '{}'", self.version));
         }
-        for statement in self.Statements.iter() {
-            statement.isValid()?;
+        for statement in self.statements.iter() {
+            statement.is_valid()?;
         }
         Ok(())
     }
 
     /// Validate - validates all statements are for given bucket or not.
-    pub fn Validate(&self) -> Result<()> {
-        self.isValid()
+    pub fn ensure_valid(&self) -> Result<()> {
+        self.is_valid()
     }
 
     /// ValidateStrict applies strict validation rules suitable for new policy creation. It rejects policies that
     /// would be accepted by Validate for backward compatibility but are invalid going forward.
-    pub fn ValidateStrict(&self) -> Result<()> {
-        if self.Version != DefaultVersion && self.Version != "" {
-            return Err(perr!("invalid version '{}'", self.Version));
+    pub fn validate_strict(&self) -> Result<()> {
+        if self.version != DEFAULT_VERSION && self.version != "" {
+            return Err(perr!("invalid version '{}'", self.version));
         }
-        for statement in self.Statements.iter() {
-            statement.isValidStrict()?;
+        for statement in self.statements.iter() {
+            statement.is_valid_strict()?;
         }
         Ok(())
     }
 
     /// dropDuplicateStatements removes duplicate statements (the first of equal statements is kept).
-    pub fn dropDuplicateStatements(&mut self) {
-        let mut kept: Vec<Statement> = Vec::with_capacity(self.Statements.len());
-        for st in self.Statements.drain(..) {
-            if !kept.iter().any(|k| k.Equals(&st)) {
+    pub fn remove_duplicate_statements(&mut self) {
+        let mut kept: Vec<Statement> = Vec::with_capacity(self.statements.len());
+        for st in self.statements.drain(..) {
+            if !kept.iter().any(|k| k.equals(&st)) {
                 kept.push(st);
             }
         }
-        self.Statements = kept;
+        self.statements = kept;
     }
 
     /// DropDuplicateStatements - dropDuplicateStatements (name of the earlier port).
-    pub fn DropDuplicateStatements(&mut self) {
-        self.dropDuplicateStatements();
+    pub fn drop_duplicate_statements(&mut self) {
+        self.remove_duplicate_statements();
     }
 
     /// Equals returns true if the two policies are identical
-    pub fn Equals(&self, p: &Policy) -> bool {
-        if self.ID != p.ID || self.Version != p.Version || self.Statements.len() != p.Statements.len() {
+    pub fn equals(&self, p: &Policy) -> bool {
+        if self.id != p.id || self.version != p.version || self.statements.len() != p.statements.len() {
             return false;
         }
-        self.Statements.iter().zip(p.Statements.iter()).all(|(a, b)| b.Equals(a))
+        self.statements.iter().zip(p.statements.iter()).all(|(a, b)| b.equals(a))
     }
 
     /// Merge merges two policies documents and drop duplicate statements if any.
-    pub fn Merge(&self, input: &Policy) -> Policy {
-        MergePolicies([self.clone(), input.clone()])
+    pub fn merge(&self, input: &Policy) -> Policy {
+        merge_all_policies([self.clone(), input.clone()])
     }
 
-    pub fn Clone(&self) -> Policy {
+    pub fn duplicate(&self) -> Policy {
         self.clone()
     }
 
     /// MarshalJSON - encodes the policy like Go's json.Marshal(Policy).
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
         let mut out = String::new();
         self.marshal(&mut out).map_err(|e| anyhow!("{}", e))?;
         Ok(out.into_bytes())
     }
 
     /// UnmarshalJSON - decodes JSON data into a policy (no validation): json.Unmarshal into a Policy.
-    pub fn UnmarshalJSON(data: &[u8]) -> Result<Policy> {
+    pub fn unmarshal_json(data: &[u8]) -> Result<Policy> {
         policy_from_json(data).map_err(|e| perr!("{}", e))
     }
 }
 
 /// MergePolicies merges all the given policies into a single policy dropping any duplicate statements.
-pub fn MergePolicies<P: AsRef<[Policy]>>(inputs: P) -> Policy {
+pub fn merge_all_policies<P: AsRef<[Policy]>>(inputs: P) -> Policy {
     merge_policies(inputs.as_ref())
 }
 
@@ -336,46 +336,46 @@ fn merge_policies(inputs: &[Policy]) -> Policy {
     let mut merged = Policy::default();
     let mut kept: Vec<Statement> = Vec::new();
     for p in inputs.iter() {
-        if merged.Version == "" {
-            merged.Version = p.Version.clone();
+        if merged.version == "" {
+            merged.version = p.version.clone();
         }
-        for st in p.Statements.iter() {
-            if !kept.iter().any(|k| k.Equals(st)) {
+        for st in p.statements.iter() {
+            if !kept.iter().any(|k| k.equals(st)) {
                 kept.push(st.clone());
             }
         }
     }
-    merged.Statements = kept;
+    merged.statements = kept;
     merged
 }
 
 /// readAll - reads the whole reader.
-pub(super) fn readAll<R: Read>(mut reader: R) -> Result<Vec<u8>> {
+pub(super) fn read_all<R: Read>(mut reader: R) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     reader.read_to_end(&mut buf).map_err(|e| perr!("{}", e))?;
     Ok(buf)
 }
 
 /// ParseConfig - parses data in given reader to Policy.
-pub fn ParseConfig<R: Read>(reader: R) -> Result<Policy> {
-    let buf = readAll(reader)?;
+pub fn parse_config<R: Read>(reader: R) -> Result<Policy> {
+    let buf = read_all(reader)?;
     let (node, _) = decode_first(&buf).map_err(|e| perr!("{}", e))?;
     let policy = policy_from_node(&node, &buf).map_err(|e| perr!("{}", e))?;
-    policy.Validate()?;
+    policy.ensure_valid()?;
     Ok(policy)
 }
 
 /// ParseConfigStrict parses and validates with strict rules. Use this when the server is creating or updating
 /// policies - it rejects constructs that Validate allows for backward compatibility, as well as non-object JSON
 /// values, trailing tokens, and unknown fields that Policy.UnmarshalJSON would otherwise ignore.
-pub fn ParseConfigStrict<R: Read>(reader: R) -> Result<Policy> {
-    let buf = readAll(reader)?;
+pub fn parse_config_strict<R: Read>(reader: R) -> Result<Policy> {
+    let buf = read_all(reader)?;
     let (node, data) = object_document(&buf, "policy")?;
     let mut dec = Dec::new("subPolicy", true);
     let policy = decode_policy(&mut dec, &node, data);
     let mut policy = dec.finish(policy).map_err(|e| perr!("{}", e.text()))?;
-    policy.dropDuplicateStatements();
-    policy.ValidateStrict()?;
+    policy.remove_duplicate_statements();
+    policy.validate_strict()?;
     Ok(policy)
 }
 
@@ -400,9 +400,9 @@ pub(super) fn trim_space(b: &[u8]) -> &[u8] {
 /// DefaultPolicy - canned default policy.
 #[derive(Clone, Debug)]
 pub struct DefaultPolicy {
-    pub Name: String,
-    pub Definition: Policy,
+    pub name: String,
+    pub definition: Policy,
 }
 
 /// DefaultPolicies - list of canned policies available in s3.lite.
-pub static DefaultPolicies: std::sync::LazyLock<Vec<DefaultPolicy>> = std::sync::LazyLock::new(defaultPolicies);
+pub static DEFAULT_POLICIES: std::sync::LazyLock<Vec<DefaultPolicy>> = std::sync::LazyLock::new(default_policies);

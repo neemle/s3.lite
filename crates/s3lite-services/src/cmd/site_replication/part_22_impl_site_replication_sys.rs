@@ -11,88 +11,88 @@ use crate::internal::bucket::object::lock as objectlock;
 use super::*;
 
 impl SiteReplicationSys {
-    pub(crate) fn getDeplIDForEndpoint(&self, ep: &str) -> Result<String> {
+    pub(crate) fn get_depl_id_for_endpoint(&self, ep: &str) -> Result<String> {
         if ep.is_empty() {
             return Err(anyhow!("no deployment id found for endpoint {ep}"));
         }
-        let _g = self.RLock();
+        let _g = self.r_lock();
         if !*self.enabled.read() {
-            return Err(errSRNotEnabled.clone().into());
+            return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
-        for peer in self.state.read().Peers.values() {
-            if ep == peer.Endpoint {
-                return Ok(peer.DeploymentID.clone());
+        for peer in self.state.read().peers.values() {
+            if ep == peer.endpoint {
+                return Ok(peer.deployment_id.clone());
             }
         }
         Err(anyhow!("no deployment id found for endpoint {ep}"))
     }
 
-    pub(crate) async fn getSiteMetrics(&self) -> Result<admin_types::SRMetricsSummary> {
-        if !self.isEnabled() {
-            return Err(errSRNotEnabled.clone().into());
+    pub(crate) async fn get_site_metrics(&self) -> Result<admin_types::SRMetricsSummary> {
+        if !self.is_enabled() {
+            return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
-        let peerSMetricsList = self.deps().notify.notification_sys.GetClusterSiteMetrics(&GlobalContext).await;
+        let peer_s_metrics_list = self.deps().notify.notification_sys.get_cluster_site_metrics(&GLOBAL_CONTEXT).await;
         let mut sm = admin_types::SRMetricsSummary::default();
-        sm.Metrics = crate::admin_types::gomap::GoMap::make();
+        sm.metrics = crate::admin_types::gomap::GoMap::make();
 
-        for peer in peerSMetricsList.iter() {
-            sm.ActiveWorkers.Avg += peer.ActiveWorkers.Avg;
-            sm.ActiveWorkers.Curr += peer.ActiveWorkers.Curr;
-            if peer.ActiveWorkers.Max > sm.ActiveWorkers.Max {
-                sm.ActiveWorkers.Max += peer.ActiveWorkers.Max;
+        for peer in peer_s_metrics_list.iter() {
+            sm.active_workers.avg += peer.active_workers.avg;
+            sm.active_workers.curr += peer.active_workers.curr;
+            if peer.active_workers.max > sm.active_workers.max {
+                sm.active_workers.max += peer.active_workers.max;
             }
-            sm.Queued.Avg.Bytes += peer.Queued.Avg.Bytes;
-            sm.Queued.Avg.Count += peer.Queued.Avg.Count;
-            sm.Queued.Curr.Bytes += peer.Queued.Curr.Bytes;
-            sm.Queued.Curr.Count += peer.Queued.Curr.Count;
-            if peer.Queued.Max.Count > sm.Queued.Max.Count {
-                sm.Queued.Max.Bytes = peer.Queued.Max.Bytes;
-                sm.Queued.Max.Count = peer.Queued.Max.Count;
+            sm.queued.avg.bytes += peer.queued.avg.bytes;
+            sm.queued.avg.count += peer.queued.avg.count;
+            sm.queued.curr.bytes += peer.queued.curr.bytes;
+            sm.queued.curr.count += peer.queued.curr.count;
+            if peer.queued.max.count > sm.queued.max.count {
+                sm.queued.max.bytes = peer.queued.max.bytes;
+                sm.queued.max.count = peer.queued.max.count;
             }
-            sm.ReplicaCount += peer.ReplicaCount;
-            sm.ReplicaSize += peer.ReplicaSize;
-            sm.Proxied.Add(admin_types::ReplProxyMetric::from(peer.Proxied.clone()));
-            for (dID, v) in peer.Metrics.iter() {
-                let mut v2 = match sm.Metrics.get(dID) {
+            sm.replica_count += peer.replica_count;
+            sm.replica_size += peer.replica_size;
+            sm.proxied.add_entry(admin_types::ReplProxyMetric::from(peer.proxied.clone()));
+            for (d_id, v) in peer.metrics.iter() {
+                let mut v2 = match sm.metrics.get(d_id) {
                     Some(x) => x.clone(),
                     None => {
                         let mut x = admin_types::SRMetric::default();
-                        x.Failed.ErrCounts = HashMap::new();
+                        x.failed.err_counts = HashMap::new();
                         x
                     }
                 };
 
                 // use target endpoint metrics from node which has been up the longest
-                if v2.LastOnline > v.LastOnline || timeIsZero(&v2.LastOnline) {
-                    v2.Endpoint = v.Endpoint.clone();
-                    v2.LastOnline = v.LastOnline;
-                    v2.Latency = v.Latency.clone();
-                    v2.Online = v.Online;
-                    v2.TotalDowntime = v.TotalDowntime;
-                    v2.DeploymentID = v.DeploymentID.clone();
+                if v2.last_online > v.last_online || time_is_zero(&v2.last_online) {
+                    v2.endpoint = v.endpoint.clone();
+                    v2.last_online = v.last_online;
+                    v2.latency = v.latency.clone();
+                    v2.online = v.online;
+                    v2.total_downtime = v.total_downtime;
+                    v2.deployment_id = v.deployment_id.clone();
                 }
-                v2.ReplicatedCount += v.ReplicatedCount;
-                v2.ReplicatedSize += v.ReplicatedSize;
-                v2.Failed = v2.Failed.Add(v.Failed.clone());
-                for (k, v) in v.Failed.ErrCounts.iter() {
-                    *v2.Failed.ErrCounts.entry(k.clone()).or_default() += *v;
+                v2.replicated_count += v.replicated_count;
+                v2.replicated_size += v.replicated_size;
+                v2.failed = v2.failed.add_entry(v.failed.clone());
+                for (k, v) in v.failed.err_counts.iter() {
+                    *v2.failed.err_counts.entry(k.clone()).or_default() += *v;
                 }
-                if v2.XferStats.is_nil() {
-                    v2.XferStats = crate::admin_types::gomap::GoMap::make();
+                if v2.xfer_stats.is_nil() {
+                    v2.xfer_stats = crate::admin_types::gomap::GoMap::make();
                 }
-                for (rm, x) in v.XferStats.iter() {
-                    let mut x2 = v2.XferStats.get(&replication::MetricName::from(rm.clone())).cloned().unwrap_or_default();
-                    x2.AvgRate += x.Avg;
-                    x2.CurrRate += x.Curr;
-                    if x.Peak > x2.PeakRate {
-                        x2.PeakRate = x.Peak;
+                for (rm, x) in v.xfer_stats.iter() {
+                    let mut x2 = v2.xfer_stats.get(&replication::MetricName::from(rm.clone())).cloned().unwrap_or_default();
+                    x2.avg_rate += x.avg;
+                    x2.curr_rate += x.curr;
+                    if x.peak > x2.peak_rate {
+                        x2.peak_rate = x.peak;
                     }
-                    v2.XferStats.insert(replication::MetricName::from(rm.clone()), x2);
+                    v2.xfer_stats.insert(replication::MetricName::from(rm.clone()), x2);
                 }
-                sm.Metrics.insert(dID.clone(), v2);
+                sm.metrics.insert(d_id.clone(), v2);
             }
         }
-        sm.Uptime = UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.deps().app.life.boot_time).timestamp();
+        sm.uptime = utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*self.deps().app.life.boot_time).timestamp();
         Ok(sm)
     }
 }
@@ -102,66 +102,66 @@ impl SiteReplicationSys {
 /// current document must be read by the caller while holding metadata.lock (see
 /// BucketMetadataSys.UpdateExpiryLCConfig) so a concurrent lifecycle transition
 /// change cannot be lost between the read and the merged save (issue #105).
-pub(crate) fn mergeExpiryWithLCConfig(_bucket: &str, meta: &BucketMetadata, expLCCfg: Option<&str>, updatedAt: Timestamp) -> Result<Vec<u8>> {
-    let mut rMap: HashMap<String, lifecycle::Rule> = HashMap::new();
-    let mut xmlName = Default::default();
-    if !meta.LifecycleConfigXML.is_empty() {
-        let lcCfg = lifecycle::Lifecycle::UnmarshalXMLBytes(&meta.LifecycleConfigXML)?;
-        for rl in lcCfg.Rules.iter() {
-            rMap.insert(rl.ID.clone(), rl.clone());
+pub(crate) fn merge_expiry_with_lc_config(_bucket: &str, meta: &BucketMetadata, exp_lc_cfg: Option<&str>, updated_at: Timestamp) -> Result<Vec<u8>> {
+    let mut r_map: HashMap<String, lifecycle::Rule> = HashMap::new();
+    let mut xml_name = Default::default();
+    if !meta.lifecycle_config_xml.is_empty() {
+        let lc_cfg = lifecycle::Lifecycle::unmarshal_xml_bytes(&meta.lifecycle_config_xml)?;
+        for rl in lc_cfg.rules.iter() {
+            r_map.insert(rl.id.clone(), rl.clone());
         }
-        xmlName = lcCfg.XMLName;
+        xml_name = lc_cfg.xml_name;
     }
 
     // get latest expiry rules
-    let mut newRMap: HashMap<String, lifecycle::Rule> = HashMap::new();
-    if let Some(expLCCfg) = expLCCfg {
-        let expLcCfgData = base64::engine::general_purpose::STANDARD.decode(expLCCfg)?;
-        let cfg = lifecycle::Lifecycle::UnmarshalXMLBytes(&expLcCfgData)?;
-        for rl in cfg.Rules.iter() {
-            newRMap.insert(rl.ID.clone(), rl.clone());
+    let mut new_r_map: HashMap<String, lifecycle::Rule> = HashMap::new();
+    if let Some(exp_lc_cfg) = exp_lc_cfg {
+        let exp_lc_cfg_data = base64::engine::general_purpose::STANDARD.decode(exp_lc_cfg)?;
+        let cfg = lifecycle::Lifecycle::unmarshal_xml_bytes(&exp_lc_cfg_data)?;
+        for rl in cfg.rules.iter() {
+            new_r_map.insert(rl.id.clone(), rl.clone());
         }
-        xmlName = cfg.XMLName;
+        xml_name = cfg.xml_name;
     }
 
     // check if current expiry rules are there in new one. if not remove the expiration
     // part of rule as they may have been removed from latest updated one
-    let ids: Vec<String> = rMap.keys().cloned().collect();
+    let ids: Vec<String> = r_map.keys().cloned().collect();
     for id in ids.iter() {
-        let mut rl = rMap[id].clone();
-        if (!rl.Expiration.IsNull() || !rl.NoncurrentVersionExpiration.IsNull())
-            && !newRMap.contains_key(id) {
+        let mut rl = r_map[id].clone();
+        if (!rl.expiration.is_null() || !rl.noncurrent_version_expiration.is_null())
+            && !new_r_map.contains_key(id) {
                 // if rule getting removed was pure expiry rule (may be got to this site
                 // as part of replication of expiry rules), remove it. Otherwise remove
                 // only the expiry part of it
-                if rl.Transition.IsNull() && rl.NoncurrentVersionTransition.IsNull() {
-                    rMap.remove(id);
+                if rl.transition.is_null() && rl.noncurrent_version_transition.is_null() {
+                    r_map.remove(id);
                 } else {
-                    rl.Expiration = lifecycle::Expiration::default();
-                    rl.NoncurrentVersionExpiration = lifecycle::NoncurrentVersionExpiration::default();
-                    rMap.insert(id.clone(), rl);
+                    rl.expiration = lifecycle::Expiration::default();
+                    rl.noncurrent_version_expiration = lifecycle::NoncurrentVersionExpiration::default();
+                    r_map.insert(id.clone(), rl);
                 }
             }
     }
 
     // append now
-    for (id, rl) in newRMap.iter() {
+    for (id, rl) in new_r_map.iter() {
         // if rule is already in original list update non tranisition details with latest
         // else simply add to the map. This may happen if ILM expiry replication
         // was disabled for sometime and rules were updated independently in different
         // sites. Latest changes would get applied but merge only the non transition details
-        if let Some(existingRl) = rMap.get(id).cloned() {
-            let mut clonedRl = rl.CloneNonTransition();
-            clonedRl.Transition = existingRl.Transition.clone();
-            clonedRl.NoncurrentVersionTransition = existingRl.NoncurrentVersionTransition;
-            rMap.insert(id.clone(), clonedRl);
+        if let Some(existing_rl) = r_map.get(id).cloned() {
+            let mut cloned_rl = rl.clone_non_transition();
+            cloned_rl.transition = existing_rl.transition.clone();
+            cloned_rl.noncurrent_version_transition = existing_rl.noncurrent_version_transition;
+            r_map.insert(id.clone(), cloned_rl);
         } else {
-            rMap.insert(id.clone(), rl.clone());
+            r_map.insert(id.clone(), rl.clone());
         }
     }
 
     let mut rules: Vec<lifecycle::Rule> = Vec::new();
-    for rule in rMap.values() {
+    for rule in r_map.values() {
         rules.push(rule.clone());
     }
 
@@ -171,10 +171,10 @@ pub(crate) fn mergeExpiryWithLCConfig(_bucket: &str, meta: &BucketMetadata, expL
     }
 
     // get final list for write
-    let finalLcCfg = lifecycle::Lifecycle {
-        XMLName: xmlName,
-        Rules: rules,
-        ExpiryUpdatedAt: Some(updatedAt),
+    let final_lc_cfg = lifecycle::Lifecycle {
+        xml_name: xml_name,
+        rules: rules,
+        expiry_updated_at: Some(updated_at),
         ..Default::default()
     };
 
@@ -182,48 +182,48 @@ pub(crate) fn mergeExpiryWithLCConfig(_bucket: &str, meta: &BucketMetadata, expL
     // snapshot rather than re-reading it, which would risk a re-entrant
     // metadata load while metadata.lock is held (issue #105).
     let mut rcfg = objectlock::Retention::default();
-    if let Some(olc) = &meta.objectLockConfig {
-        rcfg = olc.ToRetention();
+    if let Some(olc) = &meta.object_lock_config {
+        rcfg = olc.to_retention();
     }
-    finalLcCfg.Validate(&rcfg)?;
-    let finalConfigData = finalLcCfg.MarshalXMLBytes()?;
+    final_lc_cfg.ensure_valid(&rcfg)?;
+    let final_config_data = final_lc_cfg.marshal_xml_bytes()?;
 
-    Ok(finalConfigData)
+    Ok(final_config_data)
 }
 
-pub(crate) fn ilmExpiryReplicationEnabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
+pub(crate) fn ilm_expiry_replication_enabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
     let mut flag = true;
     for pi in sites.values() {
-        flag = flag && pi.ReplicateILMExpiry;
+        flag = flag && pi.replicate_ilm_expiry;
     }
     flag
 }
 
 #[derive(Default)]
-pub(crate) struct siteReplicatorCred {
+pub(crate) struct SiteReplicatorCred {
     // secretKey + embedded sync.RWMutex
-    pub secretKey: RwLock<String>,
+    pub secret_key: RwLock<String>,
 }
 
-impl siteReplicatorCred {
+impl SiteReplicatorCred {
     /// Get or attempt to load site replicator credentials from disk.
-    pub async fn Get(&self, iam: &IamState) -> Result<String> {
-        let secretKey = self.secretKey.read().clone();
+    pub async fn get_value(&self, iam: &IamState) -> Result<String> {
+        let secret_key = self.secret_key.read().clone();
 
-        if !secretKey.is_empty() {
-            return Ok(secretKey);
+        if !secret_key.is_empty() {
+            return Ok(secret_key);
         }
 
-        let secretKey = iam.iam_sys.store().loadSecretKey(&GlobalContext, siteReplicatorSvcAcc, svcUser).await?;
-        self.Set(&secretKey);
-        Ok(secretKey)
+        let secret_key = iam.iam_sys.store().load_secret_key(&GLOBAL_CONTEXT, SITE_REPLICATOR_SVC_ACC, SVC_USER).await?;
+        self.set(&secret_key);
+        Ok(secret_key)
     }
 
-    pub fn Set(&self, secretKey: &str) {
-        *self.secretKey.write() = secretKey.to_string();
+    pub fn set(&self, secret_key: &str) {
+        *self.secret_key.write() = secret_key.to_string();
     }
 
-    pub fn IsValid(&self) -> bool {
-        !(*self.secretKey.read()).is_empty()
+    pub fn is_valid(&self) -> bool {
+        !(*self.secret_key.read()).is_empty()
     }
 }

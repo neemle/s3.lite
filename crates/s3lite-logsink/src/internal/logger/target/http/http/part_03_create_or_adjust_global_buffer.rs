@@ -10,37 +10,37 @@ use super::*;
 
 // CreateOrAdjustGlobalBuffer will create or adjust the global log entry buffers
 // which are used to migrate log entries between old and new targets.
-pub fn CreateOrAdjustGlobalBuffer(currentTgt: &Target, newTgt: &Target) {
-    let _l = logChLock.lock();
-    let mut bufs = logChBuffers.lock();
+pub fn create_or_adjust_global_buffer(current_tgt: &Target, new_tgt: &Target) {
+    let _l = LOG_CH_LOCK.lock();
+    let mut bufs = LOG_CH_BUFFERS.lock();
 
-    let mut requiredCap: isize = currentTgt.config.QueueSize + (currentTgt.config.BatchSize * (currentTgt.maxWorkers as isize));
-    let name = newTgt.Name();
+    let mut required_cap: isize = current_tgt.config.queue_size + (current_tgt.config.batch_size * (current_tgt.max_workers as isize));
+    let name = new_tgt.name();
 
-    let currentBuff = bufs.get(&name).cloned();
-    let currentCap: isize = match &currentBuff {
+    let current_buff = bufs.get(&name).cloned();
+    let current_cap: isize = match &current_buff {
         None => {
-            bufs.insert(name.clone(), bounded(requiredCap as usize));
-            requiredCap
+            bufs.insert(name.clone(), bounded(required_cap as usize));
+            required_cap
         }
         Some(cb) => {
-            requiredCap += cb.1.len() as isize;
+            required_cap += cb.1.len() as isize;
             cb.1.capacity().unwrap_or(0) as isize
         }
     };
 
-    if requiredCap > currentCap {
-        let replacement: LogChan = bounded(requiredCap as usize);
+    if required_cap > current_cap {
+        let replacement: LogChan = bounded(required_cap as usize);
         let tx = replacement.0.clone();
         bufs.insert(name, replacement);
-        if let Some(cb) = &currentBuff {
-            moveQueued(&cb.1, &tx);
+        if let Some(cb) = &current_buff {
+            move_queued(&cb.1, &tx);
         }
     }
 }
 
 // moveQueued drains everything queued in `from` into `to`.
-fn moveQueued(from: &Receiver<Value>, to: &Sender<Value>) {
+fn move_queued(from: &Receiver<Value>, to: &Sender<Value>) {
     while let Ok(v) = from.try_recv() {
         let _ = to.send(v);
     }
@@ -48,50 +48,50 @@ fn moveQueued(from: &Receiver<Value>, to: &Sender<Value>) {
 
 // batchWorkerLimit is the worker limit of a target: batches above 100 events use fewer workers; a missing batch
 // size (or a negative one) is normalised to 1.
-fn batchWorkerLimit(config: &mut Config) -> i64 {
-    if config.BatchSize > 100 {
-        return maxWorkersWithBatchEvents;
+fn batch_worker_limit(config: &mut Config) -> i64 {
+    if config.batch_size > 100 {
+        return MAX_WORKERS_WITH_BATCH_EVENTS;
     }
-    if config.BatchSize <= 0 {
-        config.BatchSize = 1;
+    if config.batch_size <= 0 {
+        config.batch_size = 1;
     }
-    maxWorkers
+    MAX_WORKERS
 }
 
 // New initializes a new logger target which
 // sends log over http to the specified endpoint
-pub fn New(config: Config) -> Result<Arc<Target>> {
+pub fn new(config: Config) -> Result<Arc<Target>> {
     let mut config = config;
-    let maxWorkersN = batchWorkerLimit(&mut config);
-    let payloadType = if config.BatchSize > 1 { String::new() } else { "application/json".to_string() };
+    let max_workers_n = batch_worker_limit(&mut config);
+    let payload_type = if config.batch_size > 1 { String::new() } else { "application/json".to_string() };
 
-    let logCh = bounded::<Value>(config.QueueSize.max(0) as usize);
-    let batchSize = config.BatchSize;
-    let httpTimeout = config.HTTPTimeout;
+    let log_ch = bounded::<Value>(config.queue_size.max(0) as usize);
+    let batch_size = config.batch_size;
+    let http_timeout = config.http_timeout;
     let h = Target {
-        totalMessages: AtomicI64::new(0),
-        failedMessages: AtomicI64::new(0),
-        status: AtomicI32::new(statusOffline),
+        total_messages: AtomicI64::new(0),
+        failed_messages: AtomicI64::new(0),
+        status: AtomicI32::new(STATUS_OFFLINE),
         workers: AtomicI64::new(0),
-        maxWorkers: maxWorkersN,
-        lastStarted: parking_lot::Mutex::new(Instant::now()),
+        max_workers: max_workers_n,
+        last_started: parking_lot::Mutex::new(Instant::now()),
         tracker: TaskTracker::new(),
-        logCh: parking_lot::RwLock::new(Some(logCh)),
-        migrateTarget: parking_lot::Mutex::new(None),
-        batchSize,
-        payloadType,
+        log_ch: parking_lot::RwLock::new(Some(log_ch)),
+        migrate_target: parking_lot::Mutex::new(None),
+        batch_size,
+        payload_type,
         store: parking_lot::RwLock::new(None),
-        storeCtxCancel: parking_lot::Mutex::new(None),
-        initQueueOnce: once::Init::default(),
+        store_ctx_cancel: parking_lot::Mutex::new(None),
+        init_queue_once: once::Init::default(),
         config,
-        httpTimeout,
-        selfRef: std::sync::OnceLock::new(),
+        http_timeout,
+        self_ref: std::sync::OnceLock::new(),
     };
 
     // Go copies a configured `*http.Transport` and sets `Config.Proxy` on the copy. The transport here is an opaque
     // `RoundTripper` (the settings of the transport behind it are not reachable) and, as before, `Config.Proxy` is
     // not applied to it; the default transport honours the proxy environment variables.
     let h = Arc::new(h);
-    let _ = h.selfRef.set(Arc::downgrade(&h));
+    let _ = h.self_ref.set(Arc::downgrade(&h));
     Ok(h)
 }

@@ -16,80 +16,80 @@ use std::io::Read;
 // "internal/jwt"
 
 /// Minimum length for s3.lite access key.
-pub const accessKeyMinLen: usize = 3;
+pub const ACCESS_KEY_MIN_LEN: usize = 3;
 
 /// Maximum length for s3.lite access key.
 /// There is no max length enforcement for access keys
-pub const accessKeyMaxLen: usize = 20;
+pub const ACCESS_KEY_MAX_LEN: usize = 20;
 
 /// Minimum length for s3.lite secret key for both server
-pub const secretKeyMinLen: usize = 8;
+pub const SECRET_KEY_MIN_LEN: usize = 8;
 
 /// Maximum secret key length for s3.lite, this
 /// is used when autogenerating new credentials.
 /// There is no max length enforcement for secret keys
-pub const secretKeyMaxLen: usize = 40;
+pub const SECRET_KEY_MAX_LEN: usize = 40;
 
 /// Alpha numeric table used for generating access keys.
-pub const alphaNumericTable: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+pub const ALPHA_NUMERIC_TABLE: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 /// Total length of the alpha numeric table.
-pub const alphaNumericTableLen: u8 = alphaNumericTable.len() as u8;
+pub const ALPHA_NUMERIC_TABLE_LEN: u8 = ALPHA_NUMERIC_TABLE.len() as u8;
 
-pub const reservedChars: &str = "=,";
+pub const RESERVED_CHARS: &str = "=,";
 
 /// AnonymousCredentials simply points to empty credentials
-pub fn AnonymousCredentials() -> Credentials {
+pub fn anonymous_credentials() -> Credentials {
     Credentials::default()
 }
 
 /// ContainsReservedChars - returns whether the input string contains reserved characters.
-pub fn ContainsReservedChars(s: &str) -> bool {
-    s.chars().any(|c| reservedChars.contains(c))
+pub fn contains_reserved_chars(s: &str) -> bool {
+    s.chars().any(|c| RESERVED_CHARS.contains(c))
 }
 
 /// IsAccessKeyValid - validate access key for right length.
-pub fn IsAccessKeyValid(accessKey: &str) -> bool {
-    accessKey.len() >= accessKeyMinLen
+pub fn is_access_key_valid(access_key: &str) -> bool {
+    access_key.len() >= ACCESS_KEY_MIN_LEN
 }
 
 /// IsSecretKeyValid - validate secret key for right length.
-pub fn IsSecretKeyValid(secretKey: &str) -> bool {
-    secretKey.len() >= secretKeyMinLen
+pub fn is_secret_key_valid(secret_key: &str) -> bool {
+    secret_key.len() >= SECRET_KEY_MIN_LEN
 }
 
 // Default access and secret keys.
-pub const DefaultAccessKey: &str = "minioadmin";
-pub const DefaultSecretKey: &str = "minioadmin";
+pub const DEFAULT_ACCESS_KEY: &str = "minioadmin";
+pub const DEFAULT_SECRET_KEY: &str = "minioadmin";
 
 /// Default access credentials
-pub fn DefaultCredentials() -> Credentials {
+pub fn default_credentials() -> Credentials {
     Credentials {
-        AccessKey: DefaultAccessKey.to_string(),
-        SecretKey: DefaultSecretKey.to_string(),
+        access_key: DEFAULT_ACCESS_KEY.to_string(),
+        secret_key: DEFAULT_SECRET_KEY.to_string(),
         ..Default::default()
     }
 }
 
 /// claim key found in credentials which are service accounts
-pub const iamPolicyClaimNameSA: &str = "sa-policy";
+pub const IAM_POLICY_CLAIM_NAME_SA: &str = "sa-policy";
 
 /// AccountOn indicates that credentials are enabled
-pub const AccountOn: &str = "on";
+pub const ACCOUNT_ON: &str = "on";
 /// AccountOff indicates that credentials are disabled
-pub const AccountOff: &str = "off";
+pub const ACCOUNT_OFF: &str = "off";
 
 /// Go zero time.Time{} (0001-01-01T00:00:00Z)
-pub fn zeroTime() -> Timestamp {
+pub fn zero_time() -> Timestamp {
     Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())
 }
 
-pub(super) fn IsZero(t: &Timestamp) -> bool {
-    *t == zeroTime()
+pub(super) fn is_zero(t: &Timestamp) -> bool {
+    *t == zero_time()
 }
 
 pub(super) fn default_expiration() -> Timestamp {
-    zeroTime()
+    zero_time()
 }
 
 /// Credentials holds access and secret keys.
@@ -97,125 +97,125 @@ pub(super) fn default_expiration() -> Timestamp {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Credentials {
     #[serde(rename = "accessKey", default, skip_serializing_if = "String::is_empty")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "secretKey", default, skip_serializing_if = "String::is_empty")]
-    pub SecretKey: String,
+    pub secret_key: String,
     #[serde(rename = "sessionToken", default)]
-    pub SessionToken: String,
+    pub session_token: String,
     #[serde(rename = "expiration", default = "default_expiration")]
-    pub Expiration: Timestamp,
+    pub expiration: Timestamp,
     #[serde(rename = "status", default, skip_serializing_if = "String::is_empty")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "parentUser", default, skip_serializing_if = "String::is_empty")]
-    pub ParentUser: String,
+    pub parent_user: String,
     #[serde(rename = "groups", default, skip_serializing_if = "Vec::is_empty")]
-    pub Groups: Vec<String>,
+    pub groups: Vec<String>,
     #[serde(rename = "claims", default, skip_serializing_if = "HashMap::is_empty")]
-    pub Claims: HashMap<String, serde_json::Value>,
+    pub claims: HashMap<String, serde_json::Value>,
     #[serde(rename = "name", default, skip_serializing_if = "String::is_empty")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "description", default, skip_serializing_if = "String::is_empty")]
-    pub Description: String,
+    pub description: String,
 
     // Deprecated: In favor of Description - when reading credentials from
     // storage the value of this field is placed in the Description field above
     // if the existing Description from storage is empty.
     #[serde(rename = "comment", default, skip_serializing_if = "String::is_empty")]
-    pub Comment: String,
+    pub comment: String,
 }
 
 impl Default for Credentials {
     fn default() -> Self {
         Credentials {
-            AccessKey: String::new(),
-            SecretKey: String::new(),
-            SessionToken: String::new(),
-            Expiration: zeroTime(),
-            Status: String::new(),
-            ParentUser: String::new(),
-            Groups: Vec::new(),
-            Claims: HashMap::new(),
-            Name: String::new(),
-            Description: String::new(),
-            Comment: String::new(),
+            access_key: String::new(),
+            secret_key: String::new(),
+            session_token: String::new(),
+            expiration: zero_time(),
+            status: String::new(),
+            parent_user: String::new(),
+            groups: Vec::new(),
+            claims: HashMap::new(),
+            name: String::new(),
+            description: String::new(),
+            comment: String::new(),
         }
     }
 }
 
 impl Credentials {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let mut s = String::new();
-        s.push_str(&self.AccessKey);
+        s.push_str(&self.access_key);
         s.push_str(":");
-        s.push_str(&self.SecretKey);
-        if self.SessionToken != "" {
+        s.push_str(&self.secret_key);
+        if self.session_token != "" {
             s.push_str("\n");
-            s.push_str(&self.SessionToken);
+            s.push_str(&self.session_token);
         }
-        if !IsZero(&self.Expiration) && self.Expiration != timeSentinel() {
+        if !is_zero(&self.expiration) && self.expiration != time_sentinel() {
             s.push_str("\n");
-            s.push_str(&self.Expiration.to_string());
+            s.push_str(&self.expiration.to_string());
         }
         s
     }
 
     /// IsExpired - returns whether Credential is expired or not.
-    pub fn IsExpired(&self) -> bool {
-        if IsZero(&self.Expiration) || self.Expiration == timeSentinel() {
+    pub fn is_expired(&self) -> bool {
+        if is_zero(&self.expiration) || self.expiration == time_sentinel() {
             return false;
         }
 
-        self.Expiration < Timestamp::now()
+        self.expiration < Timestamp::now()
     }
 
     /// IsTemp - returns whether credential is temporary or not.
-    pub fn IsTemp(&self) -> bool {
-        self.SessionToken != "" && !IsZero(&self.Expiration) && self.Expiration != timeSentinel()
+    pub fn is_temp(&self) -> bool {
+        self.session_token != "" && !is_zero(&self.expiration) && self.expiration != time_sentinel()
     }
 
     /// IsServiceAccount - returns whether credential is a service account or not
-    pub fn IsServiceAccount(&self) -> bool {
-        let ok = self.Claims.contains_key(iamPolicyClaimNameSA);
-        self.ParentUser != "" && ok
+    pub fn is_service_account(&self) -> bool {
+        let ok = self.claims.contains_key(IAM_POLICY_CLAIM_NAME_SA);
+        self.parent_user != "" && ok
     }
 
     /// IsImpliedPolicy - returns if the policy is implied via ParentUser or not.
-    pub fn IsImpliedPolicy(&self) -> bool {
-        if self.IsServiceAccount() {
-            return self.Claims.get(iamPolicyClaimNameSA)
+    pub fn is_implied_policy(&self) -> bool {
+        if self.is_service_account() {
+            return self.claims.get(IAM_POLICY_CLAIM_NAME_SA)
                 == Some(&serde_json::Value::String("inherited-policy".to_string()));
         }
         false
     }
 
     /// IsValid - returns whether credential is valid or not.
-    pub fn IsValid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         // Verify credentials if its enabled or not set.
-        if self.Status == AccountOff {
+        if self.status == ACCOUNT_OFF {
             return false;
         }
-        IsAccessKeyValid(&self.AccessKey) && IsSecretKeyValid(&self.SecretKey) && !self.IsExpired()
+        is_access_key_valid(&self.access_key) && is_secret_key_valid(&self.secret_key) && !self.is_expired()
     }
 
     /// Equal - returns whether two credentials are equal or not.
-    pub fn Equal(&self, ccred: &Credentials) -> bool {
-        if !ccred.IsValid() {
+    pub fn equal(&self, ccred: &Credentials) -> bool {
+        if !ccred.is_valid() {
             return false;
         }
-        self.AccessKey == ccred.AccessKey
-            && bool::from(self.SecretKey.as_bytes().ct_eq(ccred.SecretKey.as_bytes()))
-            && bool::from(self.SessionToken.as_bytes().ct_eq(ccred.SessionToken.as_bytes()))
+        self.access_key == ccred.access_key
+            && bool::from(self.secret_key.as_bytes().ct_eq(ccred.secret_key.as_bytes()))
+            && bool::from(self.session_token.as_bytes().ct_eq(ccred.session_token.as_bytes()))
     }
 }
 
 impl std::fmt::Display for Credentials {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 /// var timeSentinel = time.Unix(0, 0).UTC()
-pub fn timeSentinel() -> Timestamp {
+pub fn time_sentinel() -> Timestamp {
     Timestamp::epoch()
 }
 
@@ -246,8 +246,8 @@ impl From<&serde_json::Value> for ExpAny {
 }
 
 /// ExpToInt64 - convert input interface value to int64.
-pub fn ExpToInt64(expI: ExpAny) -> Result<i64> {
-    let (expAt, err): (i64, Option<Error>) = match expI {
+pub fn exp_to_int64(exp_i: ExpAny) -> Result<i64> {
+    let (exp_at, err): (i64, Option<Error>) = match exp_i {
         ExpAny::String(exp) => match exp.parse::<i64>() {
             Ok(v) => (v, None),
             Err(e) => (0, Some(e.into())),
@@ -268,21 +268,21 @@ pub fn ExpToInt64(expI: ExpAny) -> Result<i64> {
         ExpAny::Nil => (0, None),
         ExpAny::Other => (0, Some(anyhow!("invalid token expiry"))),
     };
-    if expAt < 0 {
+    if exp_at < 0 {
         return Err(anyhow!("invalid token expiry"));
     }
     match err {
         Some(e) => Err(e),
-        None => Ok(expAt),
+        None => Ok(exp_at),
     }
 }
 
 /// GenerateCredentials - creates randomly generated credentials of maximum
 /// allowed length.
-pub fn GenerateCredentials() -> Result<(String, String)> {
-    let accessKey = GenerateAccessKey(accessKeyMaxLen as isize, None)?;
-    let secretKey = GenerateSecretKey(secretKeyMaxLen as isize, None)?;
-    Ok((accessKey, secretKey))
+pub fn generate_credentials() -> Result<(String, String)> {
+    let access_key = generate_access_key(ACCESS_KEY_MAX_LEN as isize, None)?;
+    let secret_key = generate_secret_key(SECRET_KEY_MAX_LEN as isize, None)?;
+    Ok((access_key, secret_key))
 }
 
 /// GenerateAccessKey returns a new access key generated randomly using
@@ -291,24 +291,24 @@ pub fn GenerateCredentials() -> Result<(String, String)> {
 ///
 /// GenerateAccessKey returns an error if length is too small for a valid
 /// access key.
-pub fn GenerateAccessKey(mut length: isize, random: Option<&mut dyn Read>) -> Result<String> {
+pub fn generate_access_key(mut length: isize, random: Option<&mut dyn Read>) -> Result<String> {
     let mut osrng = RandReader;
     let random: &mut dyn Read = match random {
         Some(r) => r,
         None => &mut osrng,
     };
     if length <= 0 {
-        length = accessKeyMaxLen as isize;
+        length = ACCESS_KEY_MAX_LEN as isize;
     }
-    if length < accessKeyMinLen as isize {
+    if length < ACCESS_KEY_MIN_LEN as isize {
         return Err(anyhow!("auth: access key length is too short"));
     }
 
     let mut key = vec![0u8; length as usize];
     random.read_exact(&mut key)?;
-    let table = alphaNumericTable.as_bytes();
+    let table = ALPHA_NUMERIC_TABLE.as_bytes();
     for i in 0..key.len() {
-        key[i] = table[(key[i] % alphaNumericTableLen) as usize];
+        key[i] = table[(key[i] % ALPHA_NUMERIC_TABLE_LEN) as usize];
     }
     Ok(String::from_utf8(key)?)
 }
@@ -319,16 +319,16 @@ pub fn GenerateAccessKey(mut length: isize, random: Option<&mut dyn Read>) -> Re
 ///
 /// GenerateSecretKey returns an error if length is too small for a valid
 /// secret key.
-pub fn GenerateSecretKey(mut length: isize, random: Option<&mut dyn Read>) -> Result<String> {
+pub fn generate_secret_key(mut length: isize, random: Option<&mut dyn Read>) -> Result<String> {
     let mut osrng = RandReader;
     let random: &mut dyn Read = match random {
         Some(r) => r,
         None => &mut osrng,
     };
     if length <= 0 {
-        length = secretKeyMaxLen as isize;
+        length = SECRET_KEY_MAX_LEN as isize;
     }
-    if length < secretKeyMinLen as isize {
+    if length < SECRET_KEY_MIN_LEN as isize {
         return Err(anyhow!("auth: secret key length is too short"));
     }
 
@@ -352,12 +352,12 @@ impl Read for RandReader {
 }
 
 /// GetNewCredentialsWithMetadata generates and returns new credential with expiry.
-pub fn GetNewCredentialsWithMetadata(
+pub fn get_new_credentials_with_metadata(
     m: &mut serde_json::Map<String, serde_json::Value>,
-    tokenSecret: &str,
+    token_secret: &str,
 ) -> Result<Credentials> {
-    let (accessKey, secretKey) = GenerateCredentials()?;
-    CreateNewCredentialsWithMetadata(&accessKey, &secretKey, m, tokenSecret)
+    let (access_key, secret_key) = generate_credentials()?;
+    create_new_credentials_with_metadata(&access_key, &secret_key, m, token_secret)
 }
 
 // Credential validation failures.

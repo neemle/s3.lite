@@ -58,7 +58,7 @@ def is_state(name, ty):
         return False
     if SYNC.search(ty):
         return True
-    return bool(LAZY.search(ty)) and name.startswith(("global", "Global"))
+    return bool(LAZY.search(ty)) and name.startswith(("global", "Global", "GLOBAL_"))
 
 
 def load_map():
@@ -132,7 +132,7 @@ def count_uses(sources, statics, allowed=()):
             owner = names.get(m.group())
             if (rel, m.group()) in own:
                 continue
-            if owner is None or (owner not in ("*", crate) and not m.group().startswith(("global", "Global"))):
+            if owner is None or (owner not in ("*", crate) and not m.group().startswith(("global", "Global", "GLOBAL_"))):
                 continue
             if any(a <= m.start() < b for a, b in spans.get(rel, ())):
                 continue

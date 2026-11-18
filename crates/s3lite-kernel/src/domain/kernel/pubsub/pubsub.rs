@@ -10,7 +10,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
 use tokio_util::task::TaskTracker;
 
 // defaultByteBuffer - the byte buffer source of a subscription that names none (`SubscribeJSONOpts::byteBuffer`).
-fn defaultByteBuffer() -> Vec<u8> {
+fn default_byte_buffer() -> Vec<u8> {
     Vec::with_capacity(4096)
 }
 
@@ -31,7 +31,7 @@ pub type SubFilter<T> = Option<Arc<dyn Fn(&T) -> bool + Send + Sync>>;
 pub struct SubscribeJSONOpts<T> {
     pub filter: SubFilter<T>,
     pub tracker: Option<TaskTracker>,
-    pub byteBuffer: Option<fn() -> Vec<u8>>,
+    pub byte_buffer: Option<fn() -> Vec<u8>>,
 }
 
 // JSONPump - the task state of one SubscribeJSON subscriber: reads items, writes them JSON encoded.
@@ -41,7 +41,7 @@ struct JSONPump<T: Maskable, M: Maskable> {
     rx: mpsc::Receiver<T>,
     out: mpsc::Sender<Vec<u8>>,
     done: CancellationToken,
-    byteBuffer: fn() -> Vec<u8>,
+    byte_buffer: fn() -> Vec<u8>,
     // dropped with the pump, after the subscriber is removed: releases `SubscribeJSONOpts::tracker`
     _tracked: Option<TaskTrackerToken>,
 }
@@ -73,7 +73,7 @@ impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'sta
         }
         buf.push(b'\n');
 
-        let mut out = (self.byteBuffer)();
+        let mut out = (self.byte_buffer)();
         out.clear();
         out.extend_from_slice(buf);
         tokio::select! {
@@ -84,7 +84,7 @@ impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'sta
 
     // defer func() { ... }(): clean up and de-register the subscriber
     fn cleanup(&self) {
-        self.ps.removeSub(&self.sub);
+        self.ps.remove_sub(&self.sub);
     }
 }
 
@@ -92,8 +92,8 @@ impl<T: Maskable + Clone + Send + Sync + Serialize + 'static, M: Maskable + 'sta
 pub struct PubSub<T: Maskable, M: Maskable> {
     // atomics, keep at top:
     types: AtomicU64,
-    numSubscribers: AtomicI32,
-    maxSubscribers: i32,
+    num_subscribers: AtomicI32,
+    max_subscribers: i32,
 
     // not atomics:
     // (embedded sync.RWMutex guards subs)
@@ -105,54 +105,54 @@ impl<T: Maskable + Clone + Send + Sync + 'static, M: Maskable + 'static> PubSub<
     // Publish message to the subscribers.
     // Note that publish is always non-blocking send so that we don't block on slow receivers.
     // Hence receivers should use buffered channel so as not to miss the published events.
-    pub fn Publish(&self, item: T) {
+    pub fn publish(&self, item: T) {
         let subs = self.subs.read();
         for sub in subs.iter() {
-            if sub.types.Contains(Mask(item.Mask())) && sub.filter.as_ref().is_none_or(|f| f(&item)) {
+            if sub.types.includes(Mask(item.mask())) && sub.filter.as_ref().is_none_or(|f| f(&item)) {
                 let _ = sub.ch.try_send(item.clone());
             }
         }
     }
 
     // Subscribe - Adds a subscriber to pubsub system
-    pub fn Subscribe(
+    pub fn subscribe(
         self: &Arc<Self>,
         mask: M,
-        subCh: mpsc::Sender<T>,
-        doneCh: CancellationToken,
+        sub_ch: mpsc::Sender<T>,
+        done_ch: CancellationToken,
         filter: SubFilter<T>,
     ) -> Result<()> {
-        let sub = self.addSub(&mask, subCh, filter)?;
+        let sub = self.add_sub(&mask, sub_ch, filter)?;
         let ps = self.clone();
         tokio::spawn(async move {
-            doneCh.cancelled().await;
-            ps.removeSub(&sub);
+            done_ch.cancelled().await;
+            ps.remove_sub(&sub);
         });
 
         Ok(())
     }
 
     // SubscribeJSON - Adds a subscriber to pubsub system and returns results with JSON encoding.
-    pub fn SubscribeJSON(
+    pub fn subscribe_json(
         self: &Arc<Self>,
         mask: M,
-        subCh: mpsc::Sender<Vec<u8>>,
-        doneCh: CancellationToken,
+        sub_ch: mpsc::Sender<Vec<u8>>,
+        done_ch: CancellationToken,
         opts: SubscribeJSONOpts<T>,
     ) -> Result<()>
     where
         T: Serialize,
     {
-        let (subChTx, subChT) = mpsc::channel::<T>(10000);
-        let sub = self.addSub(&mask, subChTx, opts.filter)?;
+        let (sub_ch_tx, sub_ch_t) = mpsc::channel::<T>(10000);
+        let sub = self.add_sub(&mask, sub_ch_tx, opts.filter)?;
         let tracked = opts.tracker.as_ref().map(TaskTracker::token);
         let pump = JSONPump {
             ps: self.clone(),
             sub,
-            rx: subChT,
-            out: subCh,
-            done: doneCh,
-            byteBuffer: opts.byteBuffer.unwrap_or(defaultByteBuffer),
+            rx: sub_ch_t,
+            out: sub_ch,
+            done: done_ch,
+            byte_buffer: opts.byte_buffer.unwrap_or(default_byte_buffer),
             _tracked: tracked,
         };
         tokio::spawn(pump.run());
@@ -161,66 +161,66 @@ impl<T: Maskable + Clone + Send + Sync + 'static, M: Maskable + 'static> PubSub<
     }
 
     // addSub - registers a subscriber (checking the subscriber limit) and extends the subscribed types.
-    fn addSub(&self, mask: &M, ch: mpsc::Sender<T>, filter: SubFilter<T>) -> Result<Arc<Sub<T>>> {
-        let totalSubs = self.numSubscribers.fetch_add(1, Ordering::SeqCst) + 1;
-        if self.maxSubscribers > 0 && totalSubs > self.maxSubscribers {
-            self.numSubscribers.fetch_add(-1, Ordering::SeqCst);
-            return Err(anyhow!("the limit of `{}` subscribers is reached", self.maxSubscribers));
+    fn add_sub(&self, mask: &M, ch: mpsc::Sender<T>, filter: SubFilter<T>) -> Result<Arc<Sub<T>>> {
+        let total_subs = self.num_subscribers.fetch_add(1, Ordering::SeqCst) + 1;
+        if self.max_subscribers > 0 && total_subs > self.max_subscribers {
+            self.num_subscribers.fetch_add(-1, Ordering::SeqCst);
+            return Err(anyhow!("the limit of `{}` subscribers is reached", self.max_subscribers));
         }
         let mut subs = self.subs.write();
 
         let sub = Arc::new(Sub {
             ch,
-            types: Mask(mask.Mask()),
+            types: Mask(mask.mask()),
             filter,
         });
         subs.push(sub.clone());
 
         // We hold a lock, so we are safe to update
         let mut combined = Mask(self.types.load(Ordering::SeqCst));
-        combined.Merge(Mask(mask.Mask()));
+        combined.merge(Mask(mask.mask()));
         self.types.store(combined.0, Ordering::SeqCst);
         Ok(sub)
     }
 
     // removeSub - de-registers a subscriber and recomputes the subscribed types.
-    fn removeSub(&self, sub: &Arc<Sub<T>>) {
+    fn remove_sub(&self, sub: &Arc<Sub<T>>) {
         let mut subs = self.subs.write();
-        let mut remainTypes = Mask::default();
+        let mut remain_types = Mask::default();
         let mut kept: Vec<Arc<Sub<T>>> = Vec::with_capacity(subs.len());
         for s in subs.iter().filter(|s| !Arc::ptr_eq(s, sub)) {
-            remainTypes.Merge(s.types);
+            remain_types.merge(s.types);
             kept.push(s.clone());
         }
         *subs = kept;
-        self.types.store(remainTypes.0, Ordering::SeqCst);
-        self.numSubscribers.fetch_add(-1, Ordering::SeqCst);
+        self.types.store(remain_types.0, Ordering::SeqCst);
+        self.num_subscribers.fetch_add(-1, Ordering::SeqCst);
     }
 
     // NumSubscribers returns the number of current subscribers,
     // The mask is checked against the active subscribed types,
     // and 0 will be returned if nobody is subscribed for the type(s).
-    pub fn NumSubscribers(&self, mask: M) -> i32 {
+    pub fn num_subscribers(&self, mask: M) -> i32 {
         let types = Mask(self.types.load(Ordering::SeqCst));
-        if !types.Overlaps(Mask(mask.Mask())) {
+        if !types.overlaps(Mask(mask.mask())) {
             return 0;
         }
-        self.numSubscribers.load(Ordering::SeqCst)
+        self.num_subscribers.load(Ordering::SeqCst)
     }
 
     // Subscribers returns the number of current subscribers for all types.
-    pub fn Subscribers(&self) -> i32 {
-        self.numSubscribers.load(Ordering::SeqCst)
+    pub fn subscribers(&self) -> i32 {
+        self.num_subscribers.load(Ordering::SeqCst)
     }
 }
 
 // New inits a PubSub system with a limit of maximum
 // subscribers unless zero is specified
-pub fn New<T: Maskable, M: Maskable>(maxSubscribers: i32) -> Arc<PubSub<T, M>> {
+pub fn new<T: Maskable, M: Maskable>(max_subscribers: i32) -> Arc<PubSub<T, M>> {
     Arc::new(PubSub {
         types: AtomicU64::new(0),
-        numSubscribers: AtomicI32::new(0),
-        maxSubscribers,
+        num_subscribers: AtomicI32::new(0),
+        max_subscribers,
         subs: parking_lot::RwLock::new(Vec::new()),
         _m: std::marker::PhantomData,
     })

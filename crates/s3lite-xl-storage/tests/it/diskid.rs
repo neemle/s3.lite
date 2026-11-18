@@ -9,20 +9,20 @@ const OFFLINE: &str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_formatted_drive_knows_its_id_and_position() {
     let d = open_formatted("fmt", &format_json("disk-b", SETS, "SIPMOD+PARITY"), 0, 0, 1).unwrap();
-    assert_eq!(d.xl.GetDiskID().unwrap(), "disk-b");
-    assert_eq!(d.disk.GetDiskLoc(), (0, 0, 1));
-    assert!(!d.xl.RLock().formatLegacy, "SIPMOD+PARITY is not a legacy layout");
-    assert!(!d.disk.IsOnline(), "the wrapper has no disk ID yet: it is not online");
-    d.disk.SetDiskID("disk-b");
-    assert!(d.disk.IsOnline(), "the wrapper's ID matches the format on disk");
-    d.disk.SetDiskID("disk-other");
-    assert!(!d.disk.IsOnline(), "a wrapper that expects another ID is offline");
+    assert_eq!(d.xl.get_disk_id().unwrap(), "disk-b");
+    assert_eq!(d.disk.get_disk_loc(), (0, 0, 1));
+    assert!(!d.xl.r_lock().format_legacy, "SIPMOD+PARITY is not a legacy layout");
+    assert!(!d.disk.is_online(), "the wrapper has no disk ID yet: it is not online");
+    d.disk.set_disk_id("disk-b");
+    assert!(d.disk.is_online(), "the wrapper's ID matches the format on disk");
+    d.disk.set_disk_id("disk-other");
+    assert!(!d.disk.is_online(), "a wrapper that expects another ID is offline");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_crcmod_distribution_marks_a_legacy_layout() {
     let d = open_formatted("legacy", &format_json("disk-a", SETS, "CRCMOD"), 0, 0, 0).unwrap();
-    assert!(d.xl.RLock().formatLegacy);
+    assert!(d.xl.r_lock().format_legacy);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -61,18 +61,18 @@ async fn a_garbage_format_file_is_refused_at_open() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_unformatted_drive_reports_unformatted() {
     let d = open_drive("unformatted");
-    let err = d.xl.GetDiskID().unwrap_err();
+    let err = d.xl.get_disk_id().unwrap_err();
     assert!(is_storage_err(&err, &SE::UnformattedDisk), "{err:#}");
-    assert!(!d.disk.IsOnline());
+    assert!(!d.disk.is_online());
     // Without a remembered ID the wrapper lets calls through (the server may be about to write format.json).
-    d.api().MakeVol(&ctx(), "bucket-a".into()).await.unwrap();
+    d.api().make_vol(&ctx(), "bucket-a".into()).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_replaced_drive_takes_the_wrapper_offline() {
     let d = open_formatted("replaced", &format_json("disk-b", SETS, "SIPMOD+PARITY"), 0, 0, 1).unwrap();
-    d.disk.SetDiskID("disk-b");
-    d.api().MakeVol(&ctx(), "bucket-a".into()).await.unwrap();
+    d.disk.set_disk_id("disk-b");
+    d.api().make_vol(&ctx(), "bucket-a".into()).await.unwrap();
 
     // The drive is swapped for another one: same position, new ID, in a new format.json.
     let other: &[&[&str]] = &[&["disk-a", "disk-new"], &["disk-c", "disk-d"]];
@@ -83,16 +83,16 @@ async fn a_replaced_drive_takes_the_wrapper_offline() {
     .unwrap();
     tokio::time::sleep(Duration::from_millis(1200)).await; // the ID is cached for one second
 
-    let err = d.api().StatVol(&ctx(), "bucket-a".into()).await.unwrap_err();
+    let err = d.api().stat_vol(&ctx(), "bucket-a".into()).await.unwrap_err();
     assert!(
         is_storage_err(&err, &SE::DiskNotFound),
         "calls are refused once the ID changed: {err:#}"
     );
-    assert!(!d.disk.IsOnline());
+    assert!(!d.disk.is_online());
 
-    d.disk.SetDiskID("disk-new");
+    d.disk.set_disk_id("disk-new");
     d.api()
-        .StatVol(&ctx(), "bucket-a".into())
+        .stat_vol(&ctx(), "bucket-a".into())
         .await
         .expect("the wrapper accepts the new ID once told");
 }
@@ -100,12 +100,12 @@ async fn a_replaced_drive_takes_the_wrapper_offline() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_format_file_that_turns_corrupt_is_reported_by_the_next_check() {
     let d = open_formatted("turncorrupt", &format_json("disk-a", SETS, "SIPMOD+PARITY"), 0, 0, 0).unwrap();
-    d.disk.SetDiskID("disk-a");
+    d.disk.set_disk_id("disk-a");
     std::fs::write(d.path(".minio.sys/format.json"), b"\x00\x01 not json").unwrap();
     tokio::time::sleep(Duration::from_millis(1200)).await;
-    let err = d.xl.GetDiskID().unwrap_err();
+    let err = d.xl.get_disk_id().unwrap_err();
     assert!(is_storage_err(&err, &SE::CorruptedFormat), "{err:#}");
-    assert!(!d.disk.IsOnline());
+    assert!(!d.disk.is_online());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -113,6 +113,6 @@ async fn a_removed_format_file_reads_as_unformatted() {
     let d = open_formatted("removed", &format_json("disk-a", SETS, "SIPMOD+PARITY"), 0, 0, 0).unwrap();
     std::fs::remove_file(d.path(".minio.sys/format.json")).unwrap();
     tokio::time::sleep(Duration::from_millis(1200)).await;
-    let err = d.xl.GetDiskID().unwrap_err();
+    let err = d.xl.get_disk_id().unwrap_err();
     assert!(is_storage_err(&err, &SE::UnformattedDisk), "{err:#}");
 }

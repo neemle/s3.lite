@@ -4,11 +4,11 @@ use super::*;
 use crate::host::XlStorageHost;
 
 // Returns true if no error and there is no object or prefix inside this directory
-pub fn isDirEmpty(host: &dyn XlStorageHost, dirname: &str, legacy: bool) -> bool {
+pub fn is_dir_empty(host: &dyn XlStorageHost, dirname: &str, legacy: bool) -> bool {
     if legacy {
         // On filesystems such as btrfs, nfs this is not true, so fallback
         // to performing readdir() instead.
-        let Ok(entries) = readDirN(host, dirname, 1) else { return false };
+        let Ok(entries) = read_dir_n(host, dirname, 1) else { return false };
         return entries.is_empty();
     }
     use std::os::unix::fs::MetadataExt;

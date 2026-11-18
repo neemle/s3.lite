@@ -18,142 +18,142 @@ use super::*;
 // For objects in "Compliance" mode, retention date cannot be shortened, and mode cannot be altered.
 // For objects with legal hold header set, the s3:PutObjectLegalHold permission is expected to be set
 // Both legal hold and retention can be applied independently on an object
-pub async fn checkPutObjectLockAllowed(buckets: &BucketsState, ctx: &Ctx, rq: &ReqHead, bucket: &str, object: &str, getObjectInfoFn: &GetObjectInfoFn, retentionPermErr: APIErrorCode, legalHoldPermErr: APIErrorCode, replicaTrusted: bool) -> (objectlock::RetMode, objectlock::RetentionDate, objectlock::ObjectLegalHold, APIErrorCode) {
+pub async fn check_put_object_lock_allowed(buckets: &BucketsState, ctx: &Ctx, rq: &ReqHead, bucket: &str, object: &str, get_object_info_fn: &GetObjectInfoFn, retention_perm_err: APIErrorCode, legal_hold_perm_err: APIErrorCode, replica_trusted: bool) -> (objectlock::RetMode, objectlock::RetentionDate, objectlock::ObjectLegalHold, APIErrorCode) {
     let mut mode = objectlock::RetMode::default();
-    let mut retainDate = objectlock::RetentionDate::default();
-    let mut legalHold = objectlock::ObjectLegalHold::default();
+    let mut retain_date = objectlock::RetentionDate::default();
+    let mut legal_hold = objectlock::ObjectLegalHold::default();
 
-    let mut retentionRequested = objectlock::IsObjectLockRetentionRequested(&rq.headers);
+    let mut retention_requested = objectlock::is_object_lock_retention_requested(&rq.headers);
     // A timestamp without a value is a replicated retention removal.
-    retentionRequested = retentionRequested || replicaTrusted && !xhttp::hdr::get(&rq.headers, xhttp::SrvSourceObjectRetentionTimestamp).is_empty();
-    let legalHoldRequested = objectlock::IsObjectLockLegalHoldRequested(&rq.headers);
+    retention_requested = retention_requested || replica_trusted && !xhttp::hdr::get(&rq.headers, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).is_empty();
+    let legal_hold_requested = objectlock::is_object_lock_legal_hold_requested(&rq.headers);
 
-    let Ok(retentionCfg) = buckets.bucket_object_lock_sys.Get(bucket).await else {
-        return (mode, retainDate, legalHold, ErrInvalidBucketObjectLockConfiguration);
+    let Ok(retention_cfg) = buckets.bucket_object_lock_sys.get_value(bucket).await else {
+        return (mode, retain_date, legal_hold, ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION);
     };
 
-    if !retentionCfg.LockEnabled {
-        if legalHoldRequested || retentionRequested {
-            return (mode, retainDate, legalHold, ErrInvalidBucketObjectLockConfiguration);
+    if !retention_cfg.lock_enabled {
+        if legal_hold_requested || retention_requested {
+            return (mode, retain_date, legal_hold, ERR_INVALID_BUCKET_OBJECT_LOCK_CONFIGURATION);
         }
 
         // If this not a WORM enabled bucket, we should return right here.
-        return (mode, retainDate, legalHold, ErrNone);
+        return (mode, retain_date, legal_hold, ERR_NONE);
     }
 
-    let mut opts = match getOpts(buckets, ctx, rq, bucket, object).await {
+    let mut opts = match get_opts(buckets, ctx, rq, bucket, object).await {
         Ok(o) => o,
         Err(err) => {
-            return (mode, retainDate, legalHold, toAPIErrorCode(ctx, err));
+            return (mode, retain_date, legal_hold, to_api_error_code(ctx, err));
         }
     };
-    if isDirObject(object) && opts.VersionID.is_empty() {
-        opts.VersionID = nullVersionID.to_string();
+    if is_dir_object(object) && opts.version_id.is_empty() {
+        opts.version_id = NULL_VERSION_ID.to_string();
     }
 
-    if !opts.VersionID.is_empty() && !replicaTrusted {
-        match getObjectInfoFn(ctx.clone(), bucket.to_string(), object.to_string(), opts.clone()).await {
+    if !opts.version_id.is_empty() && !replica_trusted {
+        match get_object_info_fn(ctx.clone(), bucket.to_string(), object.to_string(), opts.clone()).await {
             Err(err) => {
-                if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) && s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_none() {
-                    return (mode, retainDate, legalHold, toAPIErrorCode(ctx, err));
+                if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) && s3lite_errkit::find::<_, MethodNotAllowed>(&err).is_none() {
+                    return (mode, retain_date, legal_hold, to_api_error_code(ctx, err));
                 }
             }
-            Ok(objInfo) => {
-                let r = objectlock::GetObjectRetentionMeta(&objInfo.UserDefined);
-                let t = match objectlock::UTCNowNTP() {
+            Ok(obj_info) => {
+                let r = objectlock::get_object_retention_meta(&obj_info.user_defined);
+                let t = match objectlock::utc_now_ntp() {
                     Ok(t) => t,
                     Err(err) => {
-                        internalLogIf(ctx, err, &[logger::WarningKind]);
-                        return (mode, retainDate, legalHold, ErrObjectLocked);
+                        internal_log_if(ctx, err, &[logger::WARNING_KIND]);
+                        return (mode, retain_date, legal_hold, ERR_OBJECT_LOCKED);
                     }
                 };
-                if (r.Mode == *objectlock::RetCompliance || r.Mode == *objectlock::RetGovernance) && r.RetainUntilDate.Time > Some(t) {
-                    return (mode, retainDate, legalHold, ErrObjectLocked);
+                if (r.mode == *objectlock::RET_COMPLIANCE || r.mode == *objectlock::RET_GOVERNANCE) && r.retain_until_date.time > Some(t) {
+                    return (mode, retain_date, legal_hold, ERR_OBJECT_LOCKED);
                 }
-                mode = r.Mode;
-                retainDate = r.RetainUntilDate;
-                legalHold = objectlock::GetObjectLegalHoldMeta(&objInfo.UserDefined);
+                mode = r.mode;
+                retain_date = r.retain_until_date;
+                legal_hold = objectlock::get_object_legal_hold_meta(&obj_info.user_defined);
                 // Disallow overwriting an object on legal hold
-                if legalHold.Status == *objectlock::LegalHoldOn {
-                    return (mode, retainDate, legalHold, ErrObjectLocked);
+                if legal_hold.status == *objectlock::LEGAL_HOLD_ON {
+                    return (mode, retain_date, legal_hold, ERR_OBJECT_LOCKED);
                 }.clone()
             }
         }
     }
 
-    if legalHoldRequested {
-        match objectlock::ParseObjectLockLegalHoldHeaders(&rq.headers) {
+    if legal_hold_requested {
+        match objectlock::parse_object_lock_legal_hold_headers(&rq.headers) {
             Ok(lh) => {
-                legalHold = lh;
+                legal_hold = lh;
             }
             Err(lerr) => {
-                return (mode, retainDate, legalHold, toAPIErrorCode(ctx, lerr));
+                return (mode, retain_date, legal_hold, to_api_error_code(ctx, lerr));
             }
         }
-        if legalHoldPermErr != ErrNone {
-            return (mode, retainDate, legalHold, legalHoldPermErr);
+        if legal_hold_perm_err != ERR_NONE {
+            return (mode, retain_date, legal_hold, legal_hold_perm_err);
         }
     }
 
-    if retentionRequested {
-        let legalHold = match objectlock::ParseObjectLockLegalHoldHeaders(&rq.headers) {
+    if retention_requested {
+        let legal_hold = match objectlock::parse_object_lock_legal_hold_headers(&rq.headers) {
             Ok(lh) => lh,
             Err(err) => {
-                return (mode, retainDate, objectlock::ObjectLegalHold::default(), toAPIErrorCode(ctx, err));
+                return (mode, retain_date, objectlock::ObjectLegalHold::default(), to_api_error_code(ctx, err));
             }
         };
         // Go returns (mode, date, err); with replicaTrusted only the "headers missing" error is tolerated.
-        let (rMode, rDate) = match objectlock::ParseObjectLockRetentionHeaders(&rq.headers, replicaTrusted) {
+        let (r_mode, r_date) = match objectlock::parse_object_lock_retention_headers(&rq.headers, replica_trusted) {
             Ok(v) => v,
             Err(err) => {
-                if !replicaTrusted || !s3lite_errkit::has(&err, &objectlock::ObjectLockError::ObjectLockInvalidHeaders) {
-                    return (mode, retainDate, legalHold, toAPIErrorCode(ctx, err));
+                if !replica_trusted || !s3lite_errkit::has(&err, &objectlock::ObjectLockError::ObjectLockInvalidHeaders) {
+                    return (mode, retain_date, legal_hold, to_api_error_code(ctx, err));
                 }
                 (objectlock::RetMode::default(), objectlock::RetentionDate::default())
             }
         };
-        if retentionPermErr != ErrNone {
-            return (mode, retainDate, legalHold, retentionPermErr);
+        if retention_perm_err != ERR_NONE {
+            return (mode, retain_date, legal_hold, retention_perm_err);
         }
-        return (rMode, rDate, legalHold, ErrNone);
+        return (r_mode, r_date, legal_hold, ERR_NONE);
     }
-    if replicaTrusted { // replica inherits retention metadata only from source
-        return (objectlock::RetMode::default(), objectlock::RetentionDate::default(), legalHold, ErrNone);
+    if replica_trusted { // replica inherits retention metadata only from source
+        return (objectlock::RetMode::default(), objectlock::RetentionDate::default(), legal_hold, ERR_NONE);
     }
-    if !retentionRequested && retentionCfg.Validity > chrono::Duration::zero() {
-        if retentionPermErr != ErrNone {
-            return (mode, retainDate, legalHold, retentionPermErr);
+    if !retention_requested && retention_cfg.validity > chrono::Duration::zero() {
+        if retention_perm_err != ERR_NONE {
+            return (mode, retain_date, legal_hold, retention_perm_err);
         }
 
-        let t = match objectlock::UTCNowNTP() {
+        let t = match objectlock::utc_now_ntp() {
             Ok(t) => t,
             Err(err) => {
-                internalLogIf(ctx, err, &[logger::WarningKind]);
-                return (mode, retainDate, legalHold, ErrObjectLocked);
+                internal_log_if(ctx, err, &[logger::WARNING_KIND]);
+                return (mode, retain_date, legal_hold, ERR_OBJECT_LOCKED);
             }
         };
 
         // Inherit retention from the bucket configuration. A legal-hold header
         // on the same request, ON or OFF, is independent of retention and must
         // not suppress the default (#165).
-        return (retentionCfg.Mode, objectlock::RetentionDate { Time: Some(t + retentionCfg.Validity) }, legalHold, ErrNone);
+        return (retention_cfg.mode, objectlock::RetentionDate { time: Some(t + retention_cfg.validity) }, legal_hold, ERR_NONE);
     }
-    (mode, retainDate, legalHold, ErrNone)
+    (mode, retain_date, legal_hold, ERR_NONE)
 }
 
 // NewBucketObjectLockSys returns initialized BucketObjectLockSys
-pub fn NewBucketObjectLockSysOver(meta: BucketMetaSlot) -> BucketObjectLockSys {
+pub fn new_bucket_object_lock_sys_over(meta: BucketMetaSlot) -> BucketObjectLockSys {
     BucketObjectLockSys { meta }
 }
 
-pub fn storedObjectLockState(metadata: &HashMap<String, String>) -> objectLockState {
+pub fn stored_object_lock_state(metadata: &HashMap<String, String>) -> ObjectLockState {
     let get = |k: String| -> String { metadata.get(&k).cloned().unwrap_or_default() };
-    objectLockState {
-        mode: get(xhttp::AmzObjectLockMode.to_lowercase()),
-        retainUntil: get(xhttp::AmzObjectLockRetainUntilDate.to_lowercase()),
-        retentionTimestamp: get(format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}")),
-        legalHold: get(xhttp::AmzObjectLockLegalHold.to_lowercase()),
-        legalHoldTimestamp: get(format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}")),
+    ObjectLockState {
+        mode: get(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase()),
+        retain_until: get(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase()),
+        retention_timestamp: get(format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}")),
+        legal_hold: get(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase()),
+        legal_hold_timestamp: get(format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP}")),
     }
 }
 
@@ -161,44 +161,44 @@ pub fn storedObjectLockState(metadata: &HashMap<String, String>) -> objectLockSt
 // so neither pool enumeration nor the starting copy can change the result.
 // Active COMPLIANCE takes precedence over revisions; among those copies the
 // longest retention wins. Only expired COMPLIANCE may lose to a removal.
-pub(crate) fn reducePoolLockState(copies: &[PoolObjInfo], readState: &dyn Fn(&HashMap<String, String>) -> objectLockState) -> objectLockState {
-    let mut now = goZeroTime();
-    let mut clockRead = false;
-    let mut state = readState(&copies[0].ObjInfo.UserDefined);
+pub(crate) fn reduce_pool_lock_state(copies: &[PoolObjInfo], read_state: &dyn Fn(&HashMap<String, String>) -> ObjectLockState) -> ObjectLockState {
+    let mut now = go_zero_time();
+    let mut clock_read = false;
+    let mut state = read_state(&copies[0].obj_info.user_defined);
     for copy in copies[1..].iter() {
-        let next = readState(&copy.ObjInfo.UserDefined);
-        if !clockRead && (state.mode == objectlock::RetCompliance.to_string() || next.mode == objectlock::RetCompliance.to_string()) {
-            now = match objectlock::UTCNowNTP() {
+        let next = read_state(&copy.obj_info.user_defined);
+        if !clock_read && (state.mode == objectlock::RET_COMPLIANCE.to_string() || next.mode == objectlock::RET_COMPLIANCE.to_string()) {
+            now = match objectlock::utc_now_ntp() {
                 Ok(t) => t,
-                Err(_) => goZeroTime(), // An unavailable clock cannot prove retention expired.
+                Err(_) => go_zero_time(), // An unavailable clock cannot prove retention expired.
             };
-            clockRead = true;
+            clock_read = true;
         }
-        if comparePoolRetention(&next, &state, now) > 0 {
+        if compare_pool_retention(&next, &state, now) > 0 {
             state.mode = next.mode.clone();
-            state.retainUntil = next.retainUntil.clone();
-            state.retentionTimestamp = next.retentionTimestamp.clone();
+            state.retain_until = next.retain_until.clone();
+            state.retention_timestamp = next.retention_timestamp.clone();
         }
-        let mut order = compareLockRevision(&next.legalHoldTimestamp, &state.legalHoldTimestamp);
+        let mut order = compare_lock_revision(&next.legal_hold_timestamp, &state.legal_hold_timestamp);
         // Equal or unordered conflicting holds resolve to ON, then OFF, then
         // absence. A strictly newer valid OFF still releases a prior hold.
         if order == 0 {
-            order = next.legalHold.cmp(&state.legalHold) as i32;
+            order = next.legal_hold.cmp(&state.legal_hold) as i32;
         }
         if order == 0 {
-            order = next.legalHoldTimestamp.cmp(&state.legalHoldTimestamp) as i32;
+            order = next.legal_hold_timestamp.cmp(&state.legal_hold_timestamp) as i32;
         }
         if order > 0 {
-            state.legalHold = next.legalHold.clone();
-            state.legalHoldTimestamp = next.legalHoldTimestamp;
+            state.legal_hold = next.legal_hold.clone();
+            state.legal_hold_timestamp = next.legal_hold_timestamp;
         }
     }
     state
 }
 
-pub(crate) fn compareLockRevision(a: &str, b: &str) -> i32 {
-    let (ta, aok) = lockRevisionTime(a);
-    let (tb, bok) = lockRevisionTime(b);
+pub(crate) fn compare_lock_revision(a: &str, b: &str) -> i32 {
+    let (ta, aok) = lock_revision_time(a);
+    let (tb, bok) = lock_revision_time(b);
     if aok != bok {
         if aok {
             return 1;
@@ -211,15 +211,15 @@ pub(crate) fn compareLockRevision(a: &str, b: &str) -> i32 {
     ta.cmp(&tb) as i32
 }
 
-pub(crate) fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now: Timestamp) -> i32 {
-    let aur = parseRFC3339Nano(&a.retainUntil);
-    let bur = parseRFC3339Nano(&b.retainUntil);
+pub(crate) fn compare_pool_retention(a: &ObjectLockState, b: &ObjectLockState, now: Timestamp) -> i32 {
+    let aur = parse_rfc3339_nano(&a.retain_until);
+    let bur = parse_rfc3339_nano(&b.retain_until);
     let ae = aur.is_err();
     let be = bur.is_err();
-    let au = aur.unwrap_or_else(|_| goZeroTime());
-    let bu = bur.unwrap_or_else(|_| goZeroTime());
-    let ap = a.mode == objectlock::RetCompliance.to_string() && (ae || time_IsZero(&now) || au > now);
-    let bp = b.mode == objectlock::RetCompliance.to_string() && (be || time_IsZero(&now) || bu > now);
+    let au = aur.unwrap_or_else(|_| go_zero_time());
+    let bu = bur.unwrap_or_else(|_| go_zero_time());
+    let ap = a.mode == objectlock::RET_COMPLIANCE.to_string() && (ae || timestamp_is_zero(&now) || au > now);
+    let bp = b.mode == objectlock::RET_COMPLIANCE.to_string() && (be || timestamp_is_zero(&now) || bu > now);
     if ap != bp {
         if ap {
             return 1;
@@ -237,7 +237,7 @@ pub(crate) fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now
             return au.cmp(&bu) as i32;
         }
     }
-    let order = compareLockRevision(&a.retentionTimestamp, &b.retentionTimestamp);
+    let order = compare_lock_revision(&a.retention_timestamp, &b.retention_timestamp);
     if order != 0 {
         return order;
     }
@@ -256,21 +256,21 @@ pub(crate) fn comparePoolRetention(a: &objectLockState, b: &objectLockState, now
     if !ae && !be && au.cmp(&bu) != std::cmp::Ordering::Equal {
         return au.cmp(&bu) as i32;
     }
-    let order = a.retainUntil.cmp(&b.retainUntil) as i32;
+    let order = a.retain_until.cmp(&b.retain_until) as i32;
     if order != 0 {
         return order;
     }
-    a.retentionTimestamp.cmp(&b.retentionTimestamp) as i32
+    a.retention_timestamp.cmp(&b.retention_timestamp) as i32
 }
 
 // olderThan reports whether a stored replication timestamp is missing,
 // unreadable, or earlier than the source timestamp, in which case the
 // replica update wins. A zero source timestamp never wins.
-pub fn olderThan(stored: &str, src: Timestamp) -> bool {
-    if time_IsZero(&src) {
+pub fn older_than(stored: &str, src: Timestamp) -> bool {
+    if timestamp_is_zero(&src) {
         return false;
     }
-    match parseRFC3339Nano(stored) {
+    match parse_rfc3339_nano(stored) {
         Ok(ondisk) => ondisk < src,
         Err(_) => true,
     }
@@ -279,67 +279,67 @@ pub fn olderThan(stored: &str, src: Timestamp) -> bool {
 // objectLockStateOps are the operations on the Object Lock state of a stored version that need the replication
 // timestamp parser and the NTP clock of this crate. The struct itself lives in the ports crate (it is part of
 // `ExpirationOptions`), so the call syntax is kept through this extension trait.
-pub trait objectLockStateOps {
-    fn retentionIsOlderThan(&self, src: Timestamp) -> bool;
-    fn legalHoldIsOlderThan(&self, src: Timestamp) -> bool;
-    fn complianceWouldWeaken(&self, incoming: &objectLockState) -> bool;
-    fn restoreRetention(&self, metadata: &mut HashMap<String, String>);
-    fn restoreLegalHold(&self, metadata: &mut HashMap<String, String>);
+pub trait ObjectLockStateOps {
+    fn retention_is_older_than(&self, src: Timestamp) -> bool;
+    fn legal_hold_is_older_than(&self, src: Timestamp) -> bool;
+    fn compliance_would_weaken(&self, incoming: &ObjectLockState) -> bool;
+    fn restore_retention(&self, metadata: &mut HashMap<String, String>);
+    fn restore_legal_hold(&self, metadata: &mut HashMap<String, String>);
 }
 
-impl objectLockStateOps for objectLockState {
-    fn retentionIsOlderThan(&self, src: Timestamp) -> bool {
-        olderThan(&self.retentionTimestamp, src)
+impl ObjectLockStateOps for ObjectLockState {
+    fn retention_is_older_than(&self, src: Timestamp) -> bool {
+        older_than(&self.retention_timestamp, src)
     }
 
-    fn legalHoldIsOlderThan(&self, src: Timestamp) -> bool {
-        olderThan(&self.legalHoldTimestamp, src)
+    fn legal_hold_is_older_than(&self, src: Timestamp) -> bool {
+        older_than(&self.legal_hold_timestamp, src)
     }
 
     // A peer's ordering timestamp cannot override an unexpired COMPLIANCE lock.
     // Otherwise it could first remove retention with a same-content retransmit,
     // then replace the now-unprotected version in a second request.
-    fn complianceWouldWeaken(&self, incoming: &objectLockState) -> bool {
+    fn compliance_would_weaken(&self, incoming: &ObjectLockState) -> bool {
         let s = self;
-        if s.mode != objectlock::RetCompliance.to_string() {
+        if s.mode != objectlock::RET_COMPLIANCE.to_string() {
             return false;
         }
-        let Ok(until) = parseRFC3339Nano(&s.retainUntil) else {
+        let Ok(until) = parse_rfc3339_nano(&s.retain_until) else {
             return true;
         };
-        if let Ok(now) = objectlock::UTCNowNTP()
+        if let Ok(now) = objectlock::utc_now_ntp()
             && !(until > now) {
                 return false;
             }
-        let nextUntil = parseRFC3339Nano(&incoming.retainUntil);
-        incoming.mode != objectlock::RetCompliance.to_string() || nextUntil.is_err() || nextUntil.unwrap() < until
+        let next_until = parse_rfc3339_nano(&incoming.retain_until);
+        incoming.mode != objectlock::RET_COMPLIANCE.to_string() || next_until.is_err() || next_until.unwrap() < until
     }
 
     // restoreRetention and restoreLegalHold put the stored state back into
     // metadata that was rebuilt from a request whose update was not applied.
-    fn restoreRetention(&self, metadata: &mut HashMap<String, String>) {
+    fn restore_retention(&self, metadata: &mut HashMap<String, String>) {
         let s = self;
         // The stored timestamp orders the next update and must survive even when
         // the stored value is empty, which is how a removal is recorded.
-        if !s.retentionTimestamp.is_empty() {
-            metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"), s.retentionTimestamp.clone());
+        if !s.retention_timestamp.is_empty() {
+            metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}"), s.retention_timestamp.clone());
         }
         if s.mode.is_empty() {
             return;
         }
-        metadata.insert(xhttp::AmzObjectLockMode.to_lowercase(), s.mode.clone());
-        metadata.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), s.retainUntil.clone());
+        metadata.insert(xhttp::AMZ_OBJECT_LOCK_MODE.to_lowercase(), s.mode.clone());
+        metadata.insert(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE.to_lowercase(), s.retain_until.clone());
     }
 
-    fn restoreLegalHold(&self, metadata: &mut HashMap<String, String>) {
+    fn restore_legal_hold(&self, metadata: &mut HashMap<String, String>) {
         let s = self;
-        if !s.legalHoldTimestamp.is_empty() {
-            metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"), s.legalHoldTimestamp.clone());
+        if !s.legal_hold_timestamp.is_empty() {
+            metadata.insert(format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP}"), s.legal_hold_timestamp.clone());
         }
-        if s.legalHold.is_empty() {
+        if s.legal_hold.is_empty() {
             return;
         }
-        metadata.insert(xhttp::AmzObjectLockLegalHold.to_lowercase(), s.legalHold.clone());
+        metadata.insert(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD.to_lowercase(), s.legal_hold.clone());
     }
 }
 
@@ -350,17 +350,17 @@ impl objectLockStateOps for objectLockState {
 // than ordering an incoming update against lock state it merely failed to read
 // (an older incoming value must not win over a newer stored one just because the
 // read timed out).
-pub async fn replicaStoredLock(ctx: &Ctx, getObjectInfo: &GetObjectInfoFn, bucket: &str, object: &str, versionID: &str) -> Result<objectLockState> {
-    let oi = replicaStoredObjectInfo(ctx, getObjectInfo, bucket, object, versionID).await?;
-    Ok(storedObjectLockState(&oi.UserDefined))
+pub async fn replica_stored_lock(ctx: &Ctx, get_object_info: &GetObjectInfoFn, bucket: &str, object: &str, version_id: &str) -> Result<ObjectLockState> {
+    let oi = replica_stored_object_info(ctx, get_object_info, bucket, object, version_id).await?;
+    Ok(stored_object_lock_state(&oi.user_defined))
 }
 
 // The same destination lookup supplies both Object Lock and tag revisions.
-pub async fn replicaStoredObjectInfo(ctx: &Ctx, getObjectInfo: &GetObjectInfoFn, bucket: &str, object: &str, versionID: &str) -> Result<ObjectInfo> {
-    match getObjectInfo(ctx.clone(), bucket.to_string(), object.to_string(), ObjectOptions { VersionID: versionID.to_string(), ReplicationRequest: true, ..Default::default() }).await {
+pub async fn replica_stored_object_info(ctx: &Ctx, get_object_info: &GetObjectInfoFn, bucket: &str, object: &str, version_id: &str) -> Result<ObjectInfo> {
+    match get_object_info(ctx.clone(), bucket.to_string(), object.to_string(), ObjectOptions { version_id: version_id.to_string(), replication_request: true, ..Default::default() }).await {
         Ok(oi) => Ok(oi),
         Err(err) => {
-            if isErrObjectNotFound(&err) || isErrVersionNotFound(&err) {
+            if is_err_object_not_found(&err) || is_err_version_not_found(&err) {
                 Ok(ObjectInfo::default())
             } else {
                 Err(err)
@@ -368,4 +368,4 @@ pub async fn replicaStoredObjectInfo(ctx: &Ctx, getObjectInfo: &GetObjectInfoFn,
         }
     }
 }
-pub use s3lite_ports::cmd::engine_vocab::objectLockState;
+pub use s3lite_ports::cmd::engine_vocab::ObjectLockState;

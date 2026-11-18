@@ -16,7 +16,7 @@ use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 // iso8601Format rest are meant for relaxed handling of other
 // odd SDKs that might be out there.
 // TODO(port): time.RFC1123 / time.RFC1123Z handled loosely via chrono rfc2822 parser
-pub const amzDateFormats: &[&str] = &[
+pub const AMZ_DATE_FORMATS: &[&str] = &[
     "%Y%m%dT%H%M%SZ",
     "%a, %d %b %Y %H:%M:%S %Z", // time.RFC1123
     "%a, %d %b %Y %H:%M:%S %z", // time.RFC1123Z
@@ -62,35 +62,35 @@ fn parse_layout(layout: &str, s: &str) -> Option<Timestamp> {
 }
 
 /// Parse parses date string via supported amz date formats.
-pub fn Parse(amzDateStr: &str) -> Result<Timestamp> {
-    for dateFormat in amzDateFormats {
-        if let Some(amzDate) = parse_layout(dateFormat, amzDateStr) {
-            return Ok(amzDate);
+pub fn parse_text(amz_date_str: &str) -> Result<Timestamp> {
+    for date_format in AMZ_DATE_FORMATS {
+        if let Some(amz_date) = parse_layout(date_format, amz_date_str) {
+            return Ok(amz_date);
         }
     }
     Err(anyhow!("malformed date"))
 }
 
 /// http.TimeFormat is "Mon, 02 Jan 2006 15:04:05 GMT"
-pub const http_TimeFormat: &str = "%a, %d %b %Y %H:%M:%S GMT";
+pub const HTTP_TIME_FORMAT: &str = "%a, %d %b %Y %H:%M:%S GMT";
 
-pub const httpTimeFormats: &[&str] = &[
+pub const HTTP_TIME_FORMATS: &[&str] = &[
     // Do not change this order, http time format dates
     // are usually in http.TimeFormat however there are
     // situations where for example aws-sdk-java doesn't
     // send the correct format.
-    http_TimeFormat,
+    HTTP_TIME_FORMAT,
     "%a, %e %b %Y %H:%M:%S GMT", // "Mon, 2 Jan 2006 15:04:05 GMT"
 ];
 
 /// ParseHeader parses http.TimeFormat with an acceptable
 /// extension for http.TimeFormat - return time might be zero
 /// if the timeStr is invalid.
-pub fn ParseHeader(timeStr: &str) -> Result<Timestamp> {
+pub fn parse_header(time_str: &str) -> Result<Timestamp> {
     // every layout of httpTimeFormats starts with the "%a, " weekday element
-    if let Some(rest) = strip_weekday(timeStr) {
-        for dateFormat in httpTimeFormats {
-            let layout = dateFormat.strip_prefix("%a, ").unwrap_or(dateFormat);
+    if let Some(rest) = strip_weekday(time_str) {
+        for date_format in HTTP_TIME_FORMATS {
+            let layout = date_format.strip_prefix("%a, ").unwrap_or(date_format);
             if let Ok(t) = NaiveDateTime::parse_from_str(rest, layout) {
                 return Ok(Timestamp(Utc.from_utc_datetime(&t)));
             }
@@ -101,9 +101,9 @@ pub fn ParseHeader(timeStr: &str) -> Result<Timestamp> {
 
 /// ParseReplicationTS parse http.TimeFormat first
 /// will try time.RFC3339Nano when parse http.TimeFormat failed
-pub fn ParseReplicationTS(str: &str) -> Result<Timestamp> {
+pub fn parse_replication_ts(str: &str) -> Result<Timestamp> {
     let http = strip_weekday(str)
-        .and_then(|rest| NaiveDateTime::parse_from_str(rest, &http_TimeFormat["%a, ".len()..]).ok());
+        .and_then(|rest| NaiveDateTime::parse_from_str(rest, &HTTP_TIME_FORMAT["%a, ".len()..]).ok());
     match http {
         Some(tm) => Ok(Timestamp(Utc.from_utc_datetime(&tm))),
         None => {

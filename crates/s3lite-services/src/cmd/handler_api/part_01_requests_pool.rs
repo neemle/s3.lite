@@ -17,14 +17,14 @@ use crate::internal::logger;
 // NOTE(port): Go `chan struct{}` with capacity used as a counting semaphore.
 // cap(pool) == cap, len(pool) == cap - available permits.
 #[derive(Debug)]
-pub struct requestsPool {
+pub struct RequestsPool {
     pub sem: Arc<tokio::sync::Semaphore>,
     pub cap: usize,
 }
 
-impl requestsPool {
-    pub fn new(cap: usize) -> requestsPool {
-        requestsPool { sem: Arc::new(tokio::sync::Semaphore::new(cap)), cap }
+impl RequestsPool {
+    pub fn new(cap: usize) -> RequestsPool {
+        RequestsPool { sem: Arc::new(tokio::sync::Semaphore::new(cap)), cap }
     }
     pub fn cap(&self) -> usize { self.cap }
     pub fn len(&self) -> usize { self.cap - self.sem.available_permits() }
@@ -32,38 +32,38 @@ impl requestsPool {
 
 // NOTE(port): fields guarded by `mu` live in apiConfigFields (Rust cannot guard sibling fields with a lock).
 #[derive(Debug, Default)]
-pub struct apiConfigFields {
-    pub requestsPool: Option<Arc<requestsPool>>,
-    pub clusterDeadline: SignedDuration,
-    pub listQuorum: String,
-    pub corsAllowOrigins: Vec<String>,
-    pub replicationPriority: String,
-    pub replicationMaxWorkers: i64,
-    pub replicationMaxLWorkers: i64,
-    pub transitionWorkers: i64,
+pub struct ApiConfigFields {
+    pub requests_pool: Option<Arc<RequestsPool>>,
+    pub cluster_deadline: SignedDuration,
+    pub list_quorum: String,
+    pub cors_allow_origins: Vec<String>,
+    pub replication_priority: String,
+    pub replication_max_workers: i64,
+    pub replication_max_l_workers: i64,
+    pub transition_workers: i64,
 
-    pub staleUploadsExpiry: SignedDuration,
-    pub staleUploadsCleanupInterval: SignedDuration,
-    pub deleteCleanupInterval: SignedDuration,
-    pub enableODirect: bool,
-    pub rootAccess: bool,
-    pub syncEvents: bool,
-    pub objectMaxVersions: i64,
+    pub stale_uploads_expiry: SignedDuration,
+    pub stale_uploads_cleanup_interval: SignedDuration,
+    pub delete_cleanup_interval: SignedDuration,
+    pub enable_o_direct: bool,
+    pub root_access: bool,
+    pub sync_events: bool,
+    pub object_max_versions: i64,
 }
 
 #[derive(Debug, Default)]
-pub struct apiConfig {
-    pub mu: PLRwLock<apiConfigFields>,
+pub struct ApiConfig {
+    pub mu: PLRwLock<ApiConfigFields>,
 }
 
-pub(crate) const cgroupV1MemLimitFile: &str = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
-pub(crate) const cgroupV2MemLimitFile: &str = "/sys/fs/cgroup/memory.max";
+pub(crate) const CGROUP_V1_MEM_LIMIT_FILE: &str = "/sys/fs/cgroup/memory/memory.limit_in_bytes";
+pub(crate) const CGROUP_V2_MEM_LIMIT_FILE: &str = "/sys/fs/cgroup/memory.max";
 
-pub(crate) fn cgroupMemLimit() -> u64 {
+pub(crate) fn cgroup_mem_limit() -> u64 {
     let limit: u64;
-    let mut buf = std::fs::read(cgroupV2MemLimitFile);
+    let mut buf = std::fs::read(CGROUP_V2_MEM_LIMIT_FILE);
     if buf.is_err() {
-        buf = std::fs::read(cgroupV1MemLimitFile);
+        buf = std::fs::read(CGROUP_V1_MEM_LIMIT_FILE);
     }
     let Ok(buf) = buf else { return 0 };
     limit = match String::from_utf8_lossy(&buf).trim().parse::<u64>() {
@@ -81,11 +81,11 @@ pub(crate) fn cgroupMemLimit() -> u64 {
     limit
 }
 
-pub fn availableMemory() -> u64 {
-    let mut available: u64 = 2048 * (blockSizeV2 as u64) * 2; // Default to 4 GiB when we can't find the limits.
+pub fn available_memory() -> u64 {
+    let mut available: u64 = 2048 * (BLOCK_SIZE_V2 as u64) * 2; // Default to 4 GiB when we can't find the limits.
 
     // Honor cgroup limits if set.
-    let limit = cgroupMemLimit();
+    let limit = cgroup_mem_limit();
     if limit > 0 {
         // A valid value is found, return its 90%
         available = (limit * 9) / 10;
@@ -99,89 +99,89 @@ pub fn availableMemory() -> u64 {
     }
 }
 
-impl apiConfig {
-    pub fn init(&self, app: &AppState, cfg: api::Config, setDriveCounts: &[isize], legacy: bool) {
+impl ApiConfig {
+    pub fn init(&self, app: &AppState, cfg: api::Config, set_drive_counts: &[isize], legacy: bool) {
         let mut t = self.mu.write();
 
-        let mut clusterDeadline = cfg.ClusterDeadline;
-        if clusterDeadline == SignedDuration::ZERO {
-            clusterDeadline = SignedDuration(10_000_000_000);
+        let mut cluster_deadline = cfg.cluster_deadline;
+        if cluster_deadline == SignedDuration::ZERO {
+            cluster_deadline = SignedDuration(10_000_000_000);
         }
-        t.clusterDeadline = clusterDeadline;
-        let mut corsAllowOrigin = cfg.CorsAllowOrigin.clone();
-        if corsAllowOrigin.is_empty() {
-            corsAllowOrigin = vec!["*".to_string()];
+        t.cluster_deadline = cluster_deadline;
+        let mut cors_allow_origin = cfg.cors_allow_origin.clone();
+        if cors_allow_origin.is_empty() {
+            cors_allow_origin = vec!["*".to_string()];
         }
-        t.corsAllowOrigins = corsAllowOrigin;
+        t.cors_allow_origins = cors_allow_origin;
 
-        let apiRequestsMaxPerNode: i64;
-        if cfg.RequestsMax <= 0 {
-            let maxSetDrives = *setDriveCounts.iter().max().unwrap() as i64; // slices.Max panics on empty
+        let api_requests_max_per_node: i64;
+        if cfg.requests_max <= 0 {
+            let max_set_drives = *set_drive_counts.iter().max().unwrap() as i64; // slices.Max panics on empty
 
             // Returns 75% of max memory allowed
-            let maxMem = app.rt.server_ctxt.read().MemLimit;
+            let max_mem = app.rt.server_ctxt.read().mem_limit;
 
             // max requests per node is calculated as
             // total_ram / ram_per_request
-            let blockSize = (xioutil::LargeBlock + xioutil::SmallBlock) as i64;
+            let block_size = (xioutil::LARGE_BLOCK + xioutil::SMALL_BLOCK) as i64;
             if legacy {
                 // ram_per_request is (1MiB+32KiB) * driveCount \
                 //    + 2 * 10MiB (default erasure block size v1) + 2 * 1MiB (default erasure block size v2)
-                apiRequestsMaxPerNode = (maxMem / ((maxSetDrives * blockSize + (blockSizeV1 * 2 + blockSizeV2 * 2)) as u64)) as i64;
+                api_requests_max_per_node = (max_mem / ((max_set_drives * block_size + (BLOCK_SIZE_V1 * 2 + BLOCK_SIZE_V2 * 2)) as u64)) as i64;
             } else {
                 // ram_per_request is (1MiB+32KiB) * driveCount \
                 //    + 2 * 1MiB (default erasure block size v2)
-                apiRequestsMaxPerNode = (maxMem / ((maxSetDrives * blockSize + (blockSizeV2 * 2)) as u64)) as i64;
+                api_requests_max_per_node = (max_mem / ((max_set_drives * block_size + (BLOCK_SIZE_V2 * 2)) as u64)) as i64;
             }
         } else {
-            let mut n_ = cfg.RequestsMax;
-            let n = totalNodeCount(&app.rt);
+            let mut n_ = cfg.requests_max;
+            let n = total_node_count(&app.rt);
             if n > 0 {
                 n_ /= n as i64;
             }
-            apiRequestsMaxPerNode = n_;
+            api_requests_max_per_node = n_;
         }
 
         if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            logger::Info(&format!("Configured max API requests per node based on available memory: {apiRequestsMaxPerNode}"), &[]);
+            logger::info(&format!("Configured max API requests per node based on available memory: {api_requests_max_per_node}"), &[]);
         }
 
-        if t.requestsPool.as_ref().map_or(0, |p| p.cap()) != apiRequestsMaxPerNode as usize {
+        if t.requests_pool.as_ref().map_or(0, |p| p.cap()) != api_requests_max_per_node as usize {
             // Only replace if needed.
             // Existing requests will use the previous limit,
             // but new requests will use the new limit.
             // There will be a short overlap window,
             // but this shouldn't last long.
-            t.requestsPool = Some(Arc::new(requestsPool::new(apiRequestsMaxPerNode as usize)));
+            t.requests_pool = Some(Arc::new(RequestsPool::new(api_requests_max_per_node as usize)));
         }
-        let mut listQuorum = cfg.ListQuorum.clone();
-        if listQuorum.is_empty() {
-            listQuorum = "strict".to_string();
+        let mut list_quorum = cfg.list_quorum.clone();
+        if list_quorum.is_empty() {
+            list_quorum = "strict".to_string();
         }
-        t.listQuorum = listQuorum;
-        if let Some(r) = app.repl.replication_pool.GetNonBlocking()
-            && (cfg.ReplicationPriority != t.replicationPriority || cfg.ReplicationMaxWorkers != t.replicationMaxWorkers || cfg.ReplicationMaxLWorkers != t.replicationMaxLWorkers) {
-                r.ResizeWorkerPriority(&cfg.ReplicationPriority, cfg.ReplicationMaxWorkers as usize, cfg.ReplicationMaxLWorkers as usize);
+        t.list_quorum = list_quorum;
+        if let Some(r) = app.repl.replication_pool.get_non_blocking()
+            && (cfg.replication_priority != t.replication_priority || cfg.replication_max_workers != t.replication_max_workers || cfg.replication_max_l_workers != t.replication_max_l_workers) {
+                r.resize_worker_priority(&cfg.replication_priority, cfg.replication_max_workers as usize, cfg.replication_max_l_workers as usize);
             }
-        t.replicationPriority = cfg.ReplicationPriority.clone();
-        t.replicationMaxWorkers = cfg.ReplicationMaxWorkers;
-        t.replicationMaxLWorkers = cfg.ReplicationMaxLWorkers;
+        t.replication_priority = cfg.replication_priority.clone();
+        t.replication_max_workers = cfg.replication_max_workers;
+        t.replication_max_l_workers = cfg.replication_max_l_workers;
 
         // N B api.transition_workers will be deprecated
         if let Some(gts) = app.ilm.transition_state.read().as_ref() {
-            gts.UpdateWorkers(cfg.TransitionWorkers as i32);
+            gts.update_workers(cfg.transition_workers as i32);
         }
-        t.transitionWorkers = cfg.TransitionWorkers;
+        t.transition_workers = cfg.transition_workers;
 
-        t.staleUploadsExpiry = cfg.StaleUploadsExpiry;
-        t.deleteCleanupInterval = cfg.DeleteCleanupInterval;
-        t.enableODirect = cfg.EnableODirect;
-        t.rootAccess = cfg.RootAccess;
-        t.syncEvents = cfg.SyncEvents;
-        t.objectMaxVersions = cfg.ObjectMaxVersions;
+        t.stale_uploads_expiry = cfg.stale_uploads_expiry;
+        t.delete_cleanup_interval = cfg.delete_cleanup_interval;
+        t.enable_o_direct = cfg.enable_o_direct;
+        t.root_access = cfg.root_access;
+        t.sync_events = cfg.sync_events;
+        t.object_max_versions = cfg.object_max_versions;
 
-        if t.staleUploadsCleanupInterval != cfg.StaleUploadsCleanupInterval {
-            t.staleUploadsCleanupInterval = cfg.StaleUploadsCleanupInterval;
+        if t.stale_uploads_cleanup_interval != cfg.stale_uploads_cleanup_interval {
+            t.stale_uploads_cleanup_interval = cfg.stale_uploads_cleanup_interval;
 
             // signal that cleanup interval has changed
             // select { case ch <- struct{}{}: default: }
@@ -189,95 +189,95 @@ impl apiConfig {
         }
     }
 
-    pub fn odirectEnabled(&self) -> bool {
+    pub fn odirect_enabled(&self) -> bool {
         let t = self.mu.read();
 
-        t.enableODirect
+        t.enable_o_direct
     }
 
-    pub fn permitRootAccess(&self) -> bool {
+    pub fn permit_root_access(&self) -> bool {
         let t = self.mu.read();
 
-        t.rootAccess
+        t.root_access
     }
 
-    pub(crate) fn getListQuorum(&self) -> String {
+    pub(crate) fn get_list_quorum(&self) -> String {
         let t = self.mu.read();
 
-        if t.listQuorum.is_empty() {
+        if t.list_quorum.is_empty() {
             return "strict".to_string();
         }
 
-        t.listQuorum.clone()
+        t.list_quorum.clone()
     }
 
-    pub fn getCorsAllowOrigins(&self) -> Vec<String> {
+    pub fn get_cors_allow_origins(&self) -> Vec<String> {
         let t = self.mu.read();
 
-        if t.corsAllowOrigins.is_empty() {
+        if t.cors_allow_origins.is_empty() {
             return vec!["*".to_string()];
         }
 
-        let mut corsAllowOrigins = vec![String::new(); t.corsAllowOrigins.len()];
-        corsAllowOrigins.clone_from_slice(&t.corsAllowOrigins);
-        corsAllowOrigins
+        let mut cors_allow_origins = vec![String::new(); t.cors_allow_origins.len()];
+        cors_allow_origins.clone_from_slice(&t.cors_allow_origins);
+        cors_allow_origins
     }
 
-    pub(crate) fn getStaleUploadsCleanupInterval(&self) -> Duration {
+    pub(crate) fn get_stale_uploads_cleanup_interval(&self) -> Duration {
         let t = self.mu.read();
 
-        if t.staleUploadsCleanupInterval == SignedDuration::ZERO {
+        if t.stale_uploads_cleanup_interval == SignedDuration::ZERO {
             return Duration::from_secs(6 * 3600); // default 6 hours
         }
 
         // a negative interval is a timer that fires at once, like the zero std duration
-        t.staleUploadsCleanupInterval.to_std()
+        t.stale_uploads_cleanup_interval.to_std()
     }
 
-    pub(crate) fn getStaleUploadsExpiry(&self) -> Duration {
+    pub(crate) fn get_stale_uploads_expiry(&self) -> Duration {
         let t = self.mu.read();
 
-        if t.staleUploadsExpiry == SignedDuration::ZERO {
+        if t.stale_uploads_expiry == SignedDuration::ZERO {
             return Duration::from_secs(24 * 3600); // default 24 hours
         }
 
         // every age is above a negative expiry, as it is above the zero std duration
-        t.staleUploadsExpiry.to_std()
+        t.stale_uploads_expiry.to_std()
     }
 
-    pub(crate) fn getDeleteCleanupInterval(&self) -> Duration {
+    pub(crate) fn get_delete_cleanup_interval(&self) -> Duration {
         let t = self.mu.read();
 
-        if t.deleteCleanupInterval == SignedDuration::ZERO {
+        if t.delete_cleanup_interval == SignedDuration::ZERO {
             return Duration::from_secs(5 * 60); // every 5 minutes
         }
 
-        t.deleteCleanupInterval.to_std()
+        t.delete_cleanup_interval.to_std()
     }
 
-    pub fn getClusterDeadline(&self) -> Duration {
+    pub fn get_cluster_deadline(&self) -> Duration {
         let t = self.mu.read();
 
-        if t.clusterDeadline == SignedDuration::ZERO {
+        if t.cluster_deadline == SignedDuration::ZERO {
             return Duration::from_secs(10);
         }
 
         // a negative deadline is already over
-        t.clusterDeadline.to_std_deadline()
+        t.cluster_deadline.to_std_deadline()
     }
 
-    pub fn getRequestsPoolCapacity(&self) -> isize {
+    pub fn get_requests_pool_capacity(&self) -> isize {
         let t = self.mu.read();
 
-        t.requestsPool.as_ref().map_or(0, |p| p.cap()) as isize
+        t.requests_pool.as_ref().map_or(0, |p| p.cap()) as isize
     }
 
-    pub fn getRequestsPool(&self) -> Option<Arc<requestsPool>> {
+    pub fn get_requests_pool(&self) -> Option<Arc<RequestsPool>> {
         let t = self.mu.read();
 
-        t.requestsPool.as_ref()?;
+        t.requests_pool.as_ref()?;
 
-        t.requestsPool.clone()
+        t.requests_pool.clone()
     }
 }
 

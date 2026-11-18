@@ -8,24 +8,24 @@ use super::*;
 // Re-run the stringer command to generate them again.
 // (Go: var x [1]struct{}; _ = x[<const>-<n>] checks are compile-time only.)
 
-pub(crate) const _rebalStatus_name: &str = "NoneStartedCompletedStoppedFailed";
+pub(crate) const _REBAL_STATUS_NAME: &str = "NoneStartedCompletedStoppedFailed";
 
-pub(crate) const _rebalStatus_index: [u8; 6] = [0, 4, 11, 20, 27, 33];
+pub(crate) const _REBAL_STATUS_INDEX: [u8; 6] = [0, 4, 11, 20, 27, 33];
 
-impl rebalStatus {
-    pub fn String(&self) -> String {
+impl RebalStatus {
+    pub fn string(&self) -> String {
         let i = self.0 as i64;
         let idx = i as i64 - 0;
-        if i < 0 || idx >= (_rebalStatus_index.len() as i64) - 1 {
+        if i < 0 || idx >= (_REBAL_STATUS_INDEX.len() as i64) - 1 {
             return "rebalStatus(".to_string() + &i.to_string() + ")";
         }
         let idx = idx as usize;
-        _rebalStatus_name[_rebalStatus_index[idx] as usize.._rebalStatus_index[idx + 1] as usize].to_string()
+        _REBAL_STATUS_NAME[_REBAL_STATUS_INDEX[idx] as usize.._REBAL_STATUS_INDEX[idx + 1] as usize].to_string()
     }
 }
 
-impl std::fmt::Display for rebalStatus {
+impl std::fmt::Display for RebalStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }

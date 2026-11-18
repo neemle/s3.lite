@@ -4,12 +4,12 @@
 use crate::convert::{etag, non_empty, ts};
 use crate::ctx::Cx;
 use crate::errors::from_code;
-use s3lite_kernel::domain::kernel::objnames::IsValidObjectPrefix;
+use s3lite_kernel::domain::kernel::objnames::is_valid_object_prefix;
 use s3lite_services::cmd::{
-    filterStorageClass, globalSrvDefaultOwnerID, globalSrvDefaultStorageClass, maxObjectList, s3EncodeName, DecryptETags,
+    filter_storage_class, GLOBAL_SRV_DEFAULT_OWNER_ID, GLOBAL_SRV_DEFAULT_STORAGE_CLASS, MAX_OBJECT_LIST, s3_encode_name, decrypt_e_tags,
 };
 use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::api_errors::{ErrInvalidEncodingMethod, ErrInvalidMaxKeys, ErrInvalidObjectName, ErrNotImplemented};
+use s3lite_types::reloc::api_errors::{ERR_INVALID_ENCODING_METHOD, ERR_INVALID_MAX_KEYS, ERR_INVALID_OBJECT_NAME, ERR_NOT_IMPLEMENTED};
 use s3s::dto::{CommonPrefix, EncodingType, Object, Owner};
 use s3s::S3Result;
 
@@ -30,30 +30,30 @@ impl View {
             prefix: prefix.cloned().unwrap_or_default(),
             delimiter: delimiter.cloned().unwrap_or_default(),
             encoding: encoding.map(|e| e.as_str().to_string()).unwrap_or_default(),
-            max_keys: max_keys.unwrap_or(maxObjectList as i32),
+            max_keys: max_keys.unwrap_or(MAX_OBJECT_LIST as i32),
         }
     }
 
     /// `validateListObjectsArgs`: the limit, the encoding method, the prefix and a marker that must share the prefix.
     pub(crate) fn check(&self, marker: &str) -> S3Result<()> {
         if self.max_keys < 0 {
-            return Err(from_code(ErrInvalidMaxKeys));
+            return Err(from_code(ERR_INVALID_MAX_KEYS));
         }
         if !self.encoding.is_empty() && !self.encoding.eq_ignore_ascii_case("url") {
-            return Err(from_code(ErrInvalidEncodingMethod));
+            return Err(from_code(ERR_INVALID_ENCODING_METHOD));
         }
-        if !IsValidObjectPrefix(&self.prefix) {
-            return Err(from_code(ErrInvalidObjectName));
+        if !is_valid_object_prefix(&self.prefix) {
+            return Err(from_code(ERR_INVALID_OBJECT_NAME));
         }
         if !marker.is_empty() && !marker.starts_with(&self.prefix) {
-            return Err(from_code(ErrNotImplemented));
+            return Err(from_code(ERR_NOT_IMPLEMENTED));
         }
         Ok(())
     }
 
     /// A key, prefix or marker as the response shows it (url-encoded on request).
     pub(crate) fn enc(&self, s: &str) -> String {
-        s3EncodeName(s, &self.encoding)
+        s3_encode_name(s, &self.encoding)
     }
 
     pub(crate) fn encoded(&self, s: &str) -> Option<String> {
@@ -71,29 +71,29 @@ impl View {
 
 /// The owner every listed object carries.
 pub(crate) fn owner() -> Owner {
-    Owner { id: Some(globalSrvDefaultOwnerID.to_string()), display_name: Some(OWNER_NAME.to_string()) }
+    Owner { id: Some(GLOBAL_SRV_DEFAULT_OWNER_ID.to_string()), display_name: Some(OWNER_NAME.to_string()) }
 }
 
 /// The ETags of encrypted objects are sealed in the metadata: the client sees the ETag of the data it sent.
 pub(crate) async fn reveal_etags(cx: &Cx, objects: &mut [ObjectInfo]) -> S3Result<()> {
-    DecryptETags(&cx.ctx.to_token(), cx.state.cfg.kms.as_ref().as_deref(), objects).await.map_err(|e| cx.fail(&e))
+    decrypt_e_tags(&cx.ctx.to_token(), cx.state.cfg.kms.as_ref().as_deref(), objects).await.map_err(|e| cx.fail(&e))
 }
 
 /// The storage class of an object as the client sees it (the deployment default for objects that carry none).
 pub(crate) fn storage_class(cx: &Cx, o: &ObjectInfo) -> String {
-    if o.StorageClass.is_empty() {
-        return globalSrvDefaultStorageClass.to_string();
+    if o.storage_class.is_empty() {
+        return GLOBAL_SRV_DEFAULT_STORAGE_CLASS.to_string();
     }
-    filterStorageClass(&cx.state.life, &cx.ctx, &o.StorageClass)
+    filter_storage_class(&cx.state.life, &cx.ctx, &o.storage_class)
 }
 
 /// One stored object as an entry of a (v1 or v2) listing.
 pub(crate) fn object_of(cx: &Cx, view: &View, o: &ObjectInfo, owner: Option<Owner>) -> Object {
     Object {
-        key: Some(view.enc(&o.Name)),
-        last_modified: Some(ts(&o.ModTime)),
-        e_tag: etag(&o.ETag),
-        size: Some(o.Size),
+        key: Some(view.enc(&o.name)),
+        last_modified: Some(ts(&o.mod_time)),
+        e_tag: etag(&o.e_tag),
+        size: Some(o.size),
         storage_class: Some(storage_class(cx, o).into()),
         owner,
         ..Default::default()
@@ -102,5 +102,5 @@ pub(crate) fn object_of(cx: &Cx, view: &View, o: &ObjectInfo, owner: Option<Owne
 
 /// The objects of a listing that carry a name (a nameless entry is a placeholder of the object layer).
 pub(crate) fn named(objects: &[ObjectInfo]) -> impl Iterator<Item = &ObjectInfo> {
-    objects.iter().filter(|o| !o.Name.is_empty())
+    objects.iter().filter(|o| !o.name.is_empty())
 }

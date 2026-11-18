@@ -10,17 +10,17 @@ use s3lite_urlkit as url;
 use super::*;
 
 impl ResyncStatusType {
-    pub fn isValid(&self) -> bool {
-        *self != NoResync
+    pub fn is_valid(&self) -> bool {
+        *self != NO_RESYNC
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         match *self {
-            ResyncStarted => "Ongoing".to_string(),
-            ResyncCompleted => "Completed".to_string(),
-            ResyncFailed => "Failed".to_string(),
-            ResyncPending => "Pending".to_string(),
-            ResyncCanceled => "Canceled".to_string(),
+            RESYNC_STARTED => "Ongoing".to_string(),
+            RESYNC_COMPLETED => "Completed".to_string(),
+            RESYNC_FAILED => "Failed".to_string(),
+            RESYNC_PENDING => "Pending".to_string(),
+            RESYNC_CANCELED => "Canceled".to_string(),
             _ => "".to_string(),
         }
     }
@@ -28,7 +28,7 @@ impl ResyncStatusType {
 
 impl std::fmt::Display for ResyncStatusType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -36,78 +36,78 @@ impl std::fmt::Display for ResyncStatusType {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TargetReplicationResyncStatus {
     #[serde(rename = "startTime", alias = "st")]
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
     #[serde(rename = "lastUpdated", alias = "lst")]
-    pub LastUpdate: Timestamp,
+    pub last_update: Timestamp,
     /// Resync ID assigned to this reset
     #[serde(rename = "resyncID", alias = "id")]
-    pub ResyncID: String,
+    pub resync_id: String,
     /// ResyncBeforeDate - resync all objects created prior to this date
     #[serde(rename = "resyncBeforeDate", alias = "rdt")]
-    pub ResyncBeforeDate: Timestamp,
+    pub resync_before_date: Timestamp,
     /// Status of resync operation
     #[serde(rename = "resyncStatus", alias = "rst")]
-    pub ResyncStatus: ResyncStatusType,
+    pub resync_status: ResyncStatusType,
     /// Failed size in bytes
     #[serde(rename = "failedReplicationSize", alias = "fs")]
-    pub FailedSize: i64,
+    pub failed_size: i64,
     /// Total number of failed operations
     #[serde(rename = "failedReplicationCount", alias = "frc")]
-    pub FailedCount: i64,
+    pub failed_count: i64,
     /// Completed size in bytes
     #[serde(rename = "completedReplicationSize", alias = "rs")]
-    pub ReplicatedSize: i64,
+    pub replicated_size: i64,
     /// Total number of failed operations
     #[serde(rename = "replicationCount", alias = "rrc")]
-    pub ReplicatedCount: i64,
+    pub replicated_count: i64,
     /// Last bucket/object replicated.
     #[serde(skip, default)]
-    pub Bucket: String, // json:"-" msg:"bkt"
+    pub bucket: String, // json:"-" msg:"bkt"
     #[serde(skip, default)]
-    pub Object: String, // json:"-" msg:"obj"
+    pub object: String, // json:"-" msg:"obj"
     #[serde(skip, default)]
-    pub Error: Option<Arc<Error>>, // json:"-" msg:"-"
+    pub error: Option<Arc<Error>>, // json:"-" msg:"-"
 }
 
 /// BucketReplicationResyncStatus captures current replication resync status
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BucketReplicationResyncStatus {
     #[serde(rename = "version", alias = "v")]
-    pub Version: i32,
+    pub version: i32,
     /// map of remote arn to their resync status for a bucket
     #[serde(rename = "resyncMap", alias = "brs", default, skip_serializing_if = "HashMap::is_empty")]
-    pub TargetsMap: HashMap<String, TargetReplicationResyncStatus>,
+    pub targets_map: HashMap<String, TargetReplicationResyncStatus>,
     #[serde(rename = "id", alias = "id")]
-    pub ID: i32,
+    pub id: i32,
     #[serde(rename = "lastUpdate", alias = "lu")]
-    pub LastUpdate: Timestamp,
+    pub last_update: Timestamp,
 }
 
 impl BucketReplicationResyncStatus {
-    pub(crate) fn cloneTgtStats(&self) -> HashMap<String, TargetReplicationResyncStatus> {
+    pub(crate) fn clone_tgt_stats(&self) -> HashMap<String, TargetReplicationResyncStatus> {
         let mut m: HashMap<String, TargetReplicationResyncStatus> = HashMap::new();
-        m.extend(self.TargetsMap.iter().map(|(k, v)| (k.clone(), v.clone())));
+        m.extend(self.targets_map.iter().map(|(k, v)| (k.clone(), v.clone())));
         m
     }
 }
 
-pub(crate) fn newBucketResyncStatus(_bucket: &str) -> BucketReplicationResyncStatus {
+pub(crate) fn new_bucket_resync_status(_bucket: &str) -> BucketReplicationResyncStatus {
     BucketReplicationResyncStatus {
-        TargetsMap: HashMap::new(),
-        Version: resyncMetaVersion,
+        targets_map: HashMap::new(),
+        version: RESYNC_META_VERSION,
         ..Default::default()
     }
 }
 
-pub(crate) static contentRangeRegexp: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").unwrap());
+pub(crate) static CONTENT_RANGE_REGEXP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").unwrap());
 
 /// parse size from content-range header
-pub(crate) fn parseSizeFromContentRange(h: &::http::HeaderMap) -> Result<i64> {
-    let cr = xhttp::hdr::get(h, xhttp::ContentRange);
+pub(crate) fn parse_size_from_content_range(h: &::http::HeaderMap) -> Result<i64> {
+    let cr = xhttp::hdr::get(h, xhttp::CONTENT_RANGE);
     if cr.is_empty() {
         return Err(anyhow!("Content-Range not set"));
     }
-    let Some(parts) = contentRangeRegexp.captures(&cr) else {
+    let Some(parts) = CONTENT_RANGE_REGEXP.captures(&cr) else {
         return Err(anyhow!("invalid Content-Range header {cr}"));
     };
     if parts.len() != 4 {
@@ -120,30 +120,30 @@ pub(crate) fn parseSizeFromContentRange(h: &::http::HeaderMap) -> Result<i64> {
     Ok(usz as i64)
 }
 
-pub fn extractReplicateDiffOpts(q: &url::Values) -> admin_types::ReplDiffOpts {
+pub fn extract_replicate_diff_opts(q: &url::Values) -> admin_types::ReplDiffOpts {
     let mut opts = admin_types::ReplDiffOpts::default();
-    opts.Verbose = q.Get("verbose") == "true";
-    opts.ARN = q.Get("arn");
-    opts.Prefix = q.Get("prefix");
+    opts.verbose = q.get_value("verbose") == "true";
+    opts.arn = q.get_value("arn");
+    opts.prefix = q.get_value("prefix");
     opts
 }
 
-pub(crate) static replicationMRFDir: LazyLock<String> = LazyLock::new(|| format!("{}{}{}{}{}", bucketMetaPrefix, SlashSeparator, replicationDir, SlashSeparator, "mrf"));
-pub(crate) const mrfMetaFormat: i32 = 1;
-pub(crate) const mrfMetaVersionV1: i32 = 1;
-pub(crate) const mrfMetaVersion: i32 = mrfMetaVersionV1;
+pub(crate) static REPLICATION_MRF_DIR: LazyLock<String> = LazyLock::new(|| format!("{}{}{}{}{}", BUCKET_META_PREFIX, SLASH_SEPARATOR, REPLICATION_DIR, SLASH_SEPARATOR, "mrf"));
+pub(crate) const MRF_META_FORMAT: i32 = 1;
+pub(crate) const MRF_META_VERSION_V1: i32 = 1;
+pub(crate) const MRF_META_VERSION: i32 = MRF_META_VERSION_V1;
 
 /// MRFReplicateEntry mrf entry to save to disk
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MRFReplicateEntry {
     #[serde(rename = "bucket", alias = "b")]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "object", alias = "o")]
-    pub Object: String,
+    pub object: String,
     #[serde(skip, default)]
-    pub versionID: String, // json:"-"
+    pub version_id: String, // json:"-"
     #[serde(rename = "retryCount", alias = "rc")]
-    pub RetryCount: i32,
+    pub retry_count: i32,
     #[serde(skip, default)]
     pub sz: i64, // json:"-"
 }
@@ -152,7 +152,7 @@ pub struct MRFReplicateEntry {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MRFReplicateEntries {
     #[serde(rename = "entries", alias = "e")]
-    pub Entries: HashMap<String, MRFReplicateEntry>,
+    pub entries: HashMap<String, MRFReplicateEntry>,
     #[serde(rename = "version", alias = "v")]
-    pub Version: i32,
+    pub version: i32,
 }

@@ -2,43 +2,43 @@
 //! `cmd::object_api_utils`, relocation step R9/R12 of the W3 plan). Behaviour is that of Go `path.Join` with the object
 //! store's twist: the trailing slash of the last element is kept.
 #![warn(unused_must_use)]
-use super::objnames::{SlashSeparator, SlashSeparatorChar};
+use super::objnames::{SLASH_SEPARATOR, SLASH_SEPARATOR_CHAR};
 use super::pathx;
 
 // pathJoin - like path.Join() but retains trailing SlashSeparator of the last element
-pub fn pathJoin(elem: &[&str]) -> String {
-    let trailingSlash = elem.last().is_some_and(|e| hasSuffixByte(e, SlashSeparatorChar));
+pub fn path_join(elem: &[&str]) -> String {
+    let trailing_slash = elem.last().is_some_and(|e| has_suffix_byte(e, SLASH_SEPARATOR_CHAR));
     let mut dst = String::with_capacity(elem.iter().map(|e| e.len() + 1).sum());
     let mut added = 0;
     for e in elem.iter() {
         if added > 0 || !e.is_empty() {
             if added > 0 {
-                dst.push(SlashSeparatorChar as char);
+                dst.push(SLASH_SEPARATOR_CHAR as char);
             }
             dst.push_str(e);
             added += e.len();
         }
     }
 
-    if pathNeedsClean(dst.as_bytes()) {
+    if path_needs_clean(dst.as_bytes()) {
         let s = pathx::clean(&dst);
-        return if trailingSlash { s + SlashSeparator } else { s };
+        return if trailing_slash { s + SLASH_SEPARATOR } else { s };
     }
-    if trailingSlash {
-        dst.push(SlashSeparatorChar as char);
+    if trailing_slash {
+        dst.push(SLASH_SEPARATOR_CHAR as char);
     }
     dst
 }
 
 // hasSuffixByte returns true if the last byte of s is 'suffix'
-pub fn hasSuffixByte(s: &str, suffix: u8) -> bool {
+pub fn has_suffix_byte(s: &str, suffix: u8) -> bool {
     s.len() > 0 && s.as_bytes()[s.len() - 1] == suffix
 }
 
 // pathNeedsClean returns whether path.Clean may change the path.
 // Will detect all cases that will be cleaned,
 // but may produce false positives on non-trivial paths.
-pub fn pathNeedsClean(path: &[u8]) -> bool {
+pub fn path_needs_clean(path: &[u8]) -> bool {
     if path.len() == 0 {
         return true;
     }
@@ -53,7 +53,7 @@ pub fn pathNeedsClean(path: &[u8]) -> bool {
     }
 
     while r < n {
-        if pathElementNeedsClean(path, r) {
+        if path_element_needs_clean(path, r) {
             return true;
         }
         // real path element.
@@ -81,7 +81,7 @@ pub fn pathNeedsClean(path: &[u8]) -> bool {
 }
 
 /// Whether the element starting at `r` is one that path.Clean would change (see `pathNeedsClean`).
-fn pathElementNeedsClean(path: &[u8], r: usize) -> bool {
+fn path_element_needs_clean(path: &[u8], r: usize) -> bool {
     let n = path.len();
     // Non ascii.
     path[r] > 127

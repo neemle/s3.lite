@@ -6,7 +6,7 @@
 //! become the `SYSTEM.<subsystem>` API name of an entry and the grouping key of `LogOnceIf`); the root crate's wrappers
 //! delegate to these functions, so a name is spelled in exactly one place.
 #![warn(unused_must_use)]
-use super::{AsLogErr, LogAlwaysIf, LogIf, LogOnceIf};
+use super::{AsLogErr, log_always_if, log_if, log_once_if};
 use s3lite_ctx::Ctx;
 
 /// The name of a log subsystem. A newtype over the Go string so that a message cannot be passed by mistake.
@@ -36,16 +36,16 @@ impl Subsys {
 }
 
 /// `LogIf` for the subsystem `subsys`: logs `err` unless it is `None` or an ignored error.
-pub fn SubsysLogIf(ctx: &Ctx, subsys: Subsys, err: impl AsLogErr, errKind: &[&str]) {
-    LogIf(ctx, subsys.0, err, errKind);
+pub fn subsys_log_if(ctx: &Ctx, subsys: Subsys, err: impl AsLogErr, err_kind: &[&str]) {
+    log_if(ctx, subsys.0, err, err_kind);
 }
 
 /// `LogAlwaysIf` for the subsystem `subsys`: logs every `Some` error, also the ones `LogIf` ignores.
-pub fn SubsysLogAlwaysIf(ctx: &Ctx, subsys: Subsys, err: impl AsLogErr, errKind: &[&str]) {
-    LogAlwaysIf(ctx, subsys.0, err, errKind);
+pub fn subsys_log_always_if(ctx: &Ctx, subsys: Subsys, err: impl AsLogErr, err_kind: &[&str]) {
+    log_always_if(ctx, subsys.0, err, err_kind);
 }
 
 /// `LogOnceIf` for the subsystem `subsys`: like [`SubsysLogIf`], once per `(id, error)` pair.
-pub fn SubsysLogOnceIf(ctx: &Ctx, subsys: Subsys, err: impl AsLogErr, id: &str, errKind: &[&str]) {
-    LogOnceIf(ctx, subsys.0, err, id, errKind);
+pub fn subsys_log_once_if(ctx: &Ctx, subsys: Subsys, err: impl AsLogErr, id: &str, err_kind: &[&str]) {
+    log_once_if(ctx, subsys.0, err, id, err_kind);
 }

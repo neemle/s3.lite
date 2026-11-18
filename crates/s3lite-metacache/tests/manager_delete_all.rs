@@ -4,7 +4,7 @@
 mod common;
 
 use common::{ctx, env, manager, opts};
-use s3lite_metacache::cmd::metacache::metacache;
+use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_metacache::cmd::*;
 
 #[tokio::test]
@@ -12,19 +12,19 @@ async fn delete_all_wipes_every_bucket_and_forgets_them() {
     let e = env();
     let m = manager().clone();
     for bucket in ["mda-1", "mda-2"] {
-        let b = m.getBucket(&ctx(), bucket).await;
+        let b = m.get_bucket(&ctx(), bucket).await;
         let mut o = opts(bucket);
-        o.ID = "id".to_string();
-        o.Create = true;
-        b.findCache(o);
+        o.id = "id".to_string();
+        o.create = true;
+        b.find_cache(o);
     }
-    m.deleteAll().await;
+    m.delete_all().await;
     let deleted: Vec<String> = e.deleted.lock().unwrap().iter().map(|(_, p)| p.clone()).collect();
     for bucket in ["mda-1", "mda-2"] {
-        let prefix = metacachePrefixForID(bucket, "/");
+        let prefix = metacache_prefix_for_id(bucket, "/");
         assert!(deleted.iter().filter(|p| **p == prefix).count() >= 2, "created with cleanup, then deleted again: {prefix} in {deleted:?}");
     }
     // the buckets are gone from the manager: updates are refused
-    let u = metacache { id: "id".to_string(), bucket: "mda-1".to_string(), ..Default::default() };
-    assert!(m.updateCacheEntry(u).await.is_err());
+    let u = Metacache { id: "id".to_string(), bucket: "mda-1".to_string(), ..Default::default() };
+    assert!(m.update_cache_entry(u).await.is_err());
 }

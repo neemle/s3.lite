@@ -26,30 +26,30 @@ use s3lite_ctx::Ctx;
 // debugMsg is a debug message for testing purposes.
 // may only be used for tests.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
-pub struct debugMsg(pub i32);
+pub struct DebugMsg(pub i32);
 
-pub(crate) const debugPrint: bool = false;
-pub(crate) const debugReqs: bool = false;
+pub(crate) const DEBUG_PRINT: bool = false;
+pub(crate) const DEBUG_REQS: bool = false;
 
-pub const debugShutdown: debugMsg = debugMsg(0);
-pub const debugKillInbound: debugMsg = debugMsg(1);
-pub const debugKillOutbound: debugMsg = debugMsg(2);
-pub(crate) const debugWaitForExit: debugMsg = debugMsg(3);
-pub const debugSetConnPingDuration: debugMsg = debugMsg(4);
-pub const debugSetClientPingDuration: debugMsg = debugMsg(5);
-pub(crate) const debugAddToDeadline: debugMsg = debugMsg(6);
-pub(crate) const debugIsOutgoingClosed: debugMsg = debugMsg(7);
-pub(crate) const debugBlockInboundMessages: debugMsg = debugMsg(8);
+pub const DEBUG_SHUTDOWN: DebugMsg = DebugMsg(0);
+pub const DEBUG_KILL_INBOUND: DebugMsg = DebugMsg(1);
+pub const DEBUG_KILL_OUTBOUND: DebugMsg = DebugMsg(2);
+pub(crate) const DEBUG_WAIT_FOR_EXIT: DebugMsg = DebugMsg(3);
+pub const DEBUG_SET_CONN_PING_DURATION: DebugMsg = DebugMsg(4);
+pub const DEBUG_SET_CLIENT_PING_DURATION: DebugMsg = DebugMsg(5);
+pub(crate) const DEBUG_ADD_TO_DEADLINE: DebugMsg = DebugMsg(6);
+pub(crate) const DEBUG_IS_OUTGOING_CLOSED: DebugMsg = DebugMsg(7);
+pub(crate) const DEBUG_BLOCK_INBOUND_MESSAGES: DebugMsg = DebugMsg(8);
 
 // TestGrid contains a grid of servers for testing purposes.
 // TODO(port): httptest.Server / net.Listener / mux.Router
 pub struct TestGrid {
-    pub Servers: Vec<HttpTestServer>,
-    pub Listeners: Vec<std::net::TcpListener>,
-    pub Managers: Vec<Arc<Manager>>,
-    pub Mux: Vec<MuxRouter>,
-    pub Hosts: Vec<String>,
-    pub cleanupOnce: std::sync::Once,
+    pub servers: Vec<HttpTestServer>,
+    pub listeners: Vec<std::net::TcpListener>,
+    pub managers: Vec<Arc<Manager>>,
+    pub mux: Vec<MuxRouter>,
+    pub hosts: Vec<String>,
+    pub cleanup_once: std::sync::Once,
     pub cancel: Ctx,
 }
 
@@ -58,7 +58,7 @@ pub struct HttpTestServer {
     pub handle: Option<tokio::task::JoinHandle<()>>,
 }
 impl HttpTestServer {
-    pub fn Close(&self) {
+    pub fn close(&self) {
         if let Some(h) = &self.handle {
             h.abort();
         }
@@ -74,7 +74,7 @@ impl MuxRouter {
     pub fn new() -> MuxRouter {
         MuxRouter::default()
     }
-    pub fn Handle(&self, path: &str, handler: HttpHandlerFunc) {
+    pub fn handle(&self, path: &str, handler: HttpHandlerFunc) {
         self.routes.lock().insert(path.to_string(), handler);
     }
 }
@@ -82,93 +82,93 @@ impl MuxRouter {
 // SetupTestGrid creates a new grid for testing purposes.
 // Select the number of hosts to create.
 // Call (TestGrid).Cleanup() when done.
-pub async fn SetupTestGrid(n: usize) -> Result<TestGrid> {
-    SetupTestGridWithRequestTimeout(n, None).await
+pub async fn setup_test_grid(n: usize) -> Result<TestGrid> {
+    setup_test_grid_with_request_timeout(n, None).await
 }
 
 // SetupTestGridWithRequestTimeout is SetupTestGrid with the deadline of a single request that carries none
 // (ManagerOptions::SingleRequestTimeout) set on every manager.
-pub async fn SetupTestGridWithRequestTimeout(n: usize, singleRequestTimeout: Option<Duration>) -> Result<TestGrid> {
-    let (hosts, mut listeners) = getHosts(n)?;
+pub async fn setup_test_grid_with_request_timeout(n: usize, single_request_timeout: Option<Duration>) -> Result<TestGrid> {
+    let (hosts, mut listeners) = get_hosts(n)?;
     // dialer := &net.Dialer{ Timeout: 5 * time.Second }
-    let dialer = NetDialer { Timeout: Duration::from_secs(5) };
+    let dialer = NetDialer { timeout: Duration::from_secs(5) };
     let ready = tokio::sync::watch::channel(false);
     let ctx = Ctx::background();
     let ctx = ctx.child(); let cancel = ctx.clone();
     let mut res = TestGrid {
-        Servers: vec![],
-        Listeners: vec![],
-        Managers: vec![],
-        Mux: vec![],
-        Hosts: hosts.clone(),
-        cleanupOnce: std::sync::Once::new(),
+        servers: vec![],
+        listeners: vec![],
+        managers: vec![],
+        mux: vec![],
+        hosts: hosts.clone(),
+        cleanup_once: std::sync::Once::new(),
         cancel,
     };
     let listeners2: Vec<std::net::TcpListener> = listeners.drain(..).collect();
     for (i, listener) in listeners2.into_iter().enumerate() {
-        let options = testManagerOptions(hosts[i].clone(), &hosts, &dialer, &ready.1, singleRequestTimeout);
-        res.addServer(NewManager(ctx.clone(), options)?, listener)?;
+        let options = test_manager_options(hosts[i].clone(), &hosts, &dialer, &ready.1, single_request_timeout);
+        res.add_server(new_manager(ctx.clone(), options)?, listener)?;
     }
     let _ = ready.0.send(true); // close(ready)
-    for m in &res.Managers {
-        for remote in m.Targets() {
-            m.Connection(&remote).unwrap().WaitForConnect(ctx.clone()).await?;
+    for m in &res.managers {
+        for remote in m.targets() {
+            m.connection(&remote).unwrap().wait_for_connect(ctx.clone()).await?;
         }
     }
     Ok(res)
 }
 
 // The options of the manager of test host `host`; connections stay blocked until `ready` turns true.
-fn testManagerOptions(
+fn test_manager_options(
     host: String,
     hosts: &[String],
     dialer: &NetDialer,
     ready: &tokio::sync::watch::Receiver<bool>,
-    singleRequestTimeout: Option<Duration>,
+    single_request_timeout: Option<Duration>,
 ) -> ManagerOptions {
     ManagerOptions {
-        Dialer: Some(ConnectWS(Some(dialer.DialContext()), Arc::new(dummyNewToken), None)),
-        Local: host,
-        Hosts: hosts.to_vec(),
-        AuthFn: Some(Arc::new(dummyNewToken)),
-        AuthToken: Some(Arc::new(dummyTokenValidate)),
-        BlockConnect: Some(ready.clone()),
-        RoutePath: RoutePath.to_string(),
-        SingleRequestTimeout: singleRequestTimeout,
+        dialer: Some(connect_ws(Some(dialer.dial_context()), Arc::new(dummy_new_token), None)),
+        local: host,
+        hosts: hosts.to_vec(),
+        auth_fn: Some(Arc::new(dummy_new_token)),
+        auth_token: Some(Arc::new(dummy_token_validate)),
+        block_connect: Some(ready.clone()),
+        route_path: ROUTE_PATH.to_string(),
+        single_request_timeout: single_request_timeout,
         ..Default::default()
     }
 }
 
 impl TestGrid {
     // Cleanup will clean up the test grid.
-    pub fn Cleanup(&self) {
+    pub fn cleanup(&self) {
         self.cancel.cancel();
-        self.cleanupOnce.call_once(|| {
-            for manager in &self.Managers {
-                manager.debugMsg(debugShutdown, &[]);
+        self.cleanup_once.call_once(|| {
+            for manager in &self.managers {
+                manager.debug_msg(DEBUG_SHUTDOWN, &[]);
             }
-            for server in &self.Servers {
-                server.Close();
+            for server in &self.servers {
+                server.close();
             }
             // the listeners are closed when the TestGrid is dropped
         });
     }
 
     // addServer serves the manager on the listener.
-    fn addServer(&mut self, manager: Arc<Manager>, listener: std::net::TcpListener) -> Result<()> {
+    fn add_server(&mut self, manager: Arc<Manager>, listener: std::net::TcpListener) -> Result<()> {
         let m = MuxRouter::new();
-        m.Handle(RoutePath, manager.Handler(Arc::new(dummyRequestValidate)));
-        self.Managers.push(manager);
+        m.handle(ROUTE_PATH, manager.handler(Arc::new(dummy_request_validate)));
+        self.managers.push(manager);
         let l2 = listener.try_clone()?;
-        self.Servers.push(startHTTPServer(listener, &m));
-        self.Listeners.push(l2);
-        self.Mux.push(m);
+        self.servers.push(start_http_server(listener, &m));
+        self.listeners.push(l2);
+        self.mux.push(m);
         Ok(())
     }
 
 }
 
-pub fn getHosts(n: usize) -> Result<(Vec<String>, Vec<std::net::TcpListener>)> {
+pub fn get_hosts(n: usize) -> Result<(Vec<String>, Vec<std::net::TcpListener>)> {
     let mut hosts = vec![];
     let mut listeners = vec![];
     for _ in 0..n {
@@ -188,15 +188,15 @@ pub fn getHosts(n: usize) -> Result<(Vec<String>, Vec<std::net::TcpListener>)> {
     Ok((hosts, listeners))
 }
 
-pub fn startHTTPServer(listener: std::net::TcpListener, handler: &MuxRouter) -> HttpTestServer {
+pub fn start_http_server(listener: std::net::TcpListener, handler: &MuxRouter) -> HttpTestServer {
     // server = httptest.NewUnstartedServer(handler); server.Listener = listener; server.Start()
-    let handle = tokio::spawn(acceptConnections(listener, handler.routes.clone()));
+    let handle = tokio::spawn(accept_connections(listener, handler.routes.clone()));
     HttpTestServer { handle: Some(handle) }
 }
 
 type Routes = Arc<parking_lot::Mutex<HashMap<String, HttpHandlerFunc>>>;
 
-async fn acceptConnections(listener: std::net::TcpListener, routes: Routes) {
+async fn accept_connections(listener: std::net::TcpListener, routes: Routes) {
     use hyper::service::service_fn;
     use hyper_util::rt::TokioIo;
     if listener.set_nonblocking(true).is_err() {
@@ -207,14 +207,14 @@ async fn acceptConnections(listener: std::net::TcpListener, routes: Routes) {
         let Ok((stream, remote)) = listener.accept().await else { return };
         let routes = routes.clone();
         tokio::spawn(async move {
-            let svc = service_fn(move |req| serveRequest(routes.clone(), remote, req));
+            let svc = service_fn(move |req| serve_request(routes.clone(), remote, req));
             let conn = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), svc);
             let _ = conn.with_upgrades().await;
         });
     }
 }
 
-async fn serveRequest(
+async fn serve_request(
     routes: Routes,
     remote: std::net::SocketAddr,
     mut req: hyper::Request<hyper::body::Incoming>,
@@ -225,11 +225,11 @@ async fn serveRequest(
         *resp.status_mut() = hyper::StatusCode::NOT_FOUND;
         return Ok(resp);
     };
-    let (r, headRx) = gridRequest(&mut req, remote);
+    let (r, head_rx) = grid_request(&mut req, remote);
     let handler = tokio::spawn(async move { h(r).await });
     // 101 when the handler asked for the upgrade, otherwise the handler's own answer (the upgrade
     // closure, and with it headTx, is dropped when the handler finishes without using it)
-    let (status, hdrs) = match headRx.await {
+    let (status, hdrs) = match head_rx.await {
         Ok(hdrs) => (101u16, hdrs),
         Err(_) => {
             let out = handler.await.unwrap_or_else(|_| HttpResponse::status(500));
@@ -249,7 +249,7 @@ async fn serveRequest(
 // The grid request for a hyper request; the receiver gets the headers of the 101 reply when the handler upgrades.
 // The handler runs for as long as an upgraded connection lives (like a Go handler that hijacked it): it signals the
 // 101 reply through `headTx`, the connection arrives through hyper's upgrade future once the reply has been written.
-fn gridRequest(
+fn grid_request(
     req: &mut hyper::Request<hyper::body::Incoming>,
     remote: std::net::SocketAddr,
 ) -> (HttpRequest, tokio::sync::oneshot::Receiver<Vec<(String, String)>>) {
@@ -259,39 +259,39 @@ fn gridRequest(
         .iter()
         .map(|(k, v)| (k.as_str().to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned()))
         .collect();
-    let onUpgrade = hyper::upgrade::on(&mut *req);
-    let (headTx, headRx) = tokio::sync::oneshot::channel::<Vec<(String, String)>>();
+    let on_upgrade = hyper::upgrade::on(&mut *req);
+    let (head_tx, head_rx) = tokio::sync::oneshot::channel::<Vec<(String, String)>>();
     let upgrade: UpgradeFn = Box::new(move |hdrs: Vec<(String, String)>| {
-        let _ = headTx.send(hdrs);
+        let _ = head_tx.send(hdrs);
         Box::pin(async move {
-            let up = onUpgrade.await?;
+            let up = on_upgrade.await?;
             let c: NetConn = Box::new(TokioIo::new(up));
             Ok(c)
         })
     });
     let r = HttpRequest {
-        Method: req.method().to_string(),
-        URL: req.uri().to_string(),
-        RemoteAddr: remote.to_string(),
-        Header: header,
+        method: req.method().to_string(),
+        url: req.uri().to_string(),
+        remote_addr: remote.to_string(),
+        header: header,
         ctx: Ctx::background(),
-        ProtoMajor: 1,
-        ProtoMinor: 1,
-        Host: req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string(),
+        proto_major: 1,
+        proto_minor: 1,
+        host: req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string(),
         upgrade: parking_lot::Mutex::new(Some(upgrade)),
     };
-    (r, headRx)
+    (r, head_rx)
 }
 
 // net.Dialer
 pub struct NetDialer {
-    pub Timeout: Duration,
+    pub timeout: Duration,
 }
 
 impl NetDialer {
     // (*net.Dialer).DialContext as a ContextDialer
-    pub fn DialContext(&self) -> ContextDialer {
-        let timeout = self.Timeout;
+    pub fn dial_context(&self) -> ContextDialer {
+        let timeout = self.timeout;
         ContextDialer(Arc::new(move |_ctx: Ctx, _network: String, address: String| {
             Box::pin(async move {
                 // TODO(port): honour ctx cancellation, network ("tcp"/"tcp4"/"tcp6")
@@ -303,17 +303,17 @@ impl NetDialer {
     }
 }
 
-pub fn dummyRequestValidate(_r: &HttpRequest) -> Result<()> {
+pub fn dummy_request_validate(_r: &HttpRequest) -> Result<()> {
     Ok(())
 }
 
-pub fn dummyTokenValidate(token: &str) -> Result<()> {
+pub fn dummy_token_validate(token: &str) -> Result<()> {
     if token == "debug" {
         return Ok(());
     }
     Err(anyhow!("invalid token. want empty, got {token}"))
 }
 
-pub fn dummyNewToken() -> String {
+pub fn dummy_new_token() -> String {
     "debug".to_string()
 }

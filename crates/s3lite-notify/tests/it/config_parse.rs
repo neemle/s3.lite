@@ -8,9 +8,9 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 fn sub(subsys: &str, name: &str, pairs: &[(&str, &str)]) -> HashMap<String, KVS> {
-    let mut kvs = notify::DefaultNotificationKVS[subsys].clone();
+    let mut kvs = notify::DEFAULT_NOTIFICATION_KVS[subsys].clone();
     for (k, v) in pairs {
-        kvs.Set(k, v);
+        kvs.set(k, v);
     }
     let mut m = HashMap::new();
     m.insert(name.to_string(), kvs);
@@ -24,7 +24,7 @@ fn cfg(subsys: &str, name: &str, pairs: &[(&str, &str)]) -> config::Config {
 }
 
 fn env_name(base: &str, target: &str) -> String {
-    format!("{}{}{}", base, config::Default, target)
+    format!("{}{}{}", base, config::DEFAULT, target)
 }
 
 /// The environment gate with `(variable-base, target, value)` triples set.
@@ -37,37 +37,37 @@ fn env_for(triples: &[(&str, &str, &str)]) -> crate::common::Env {
 }
 
 fn ids(l: &TargetList) -> Vec<String> {
-    let mut v: Vec<String> = l.List().iter().map(s3lite_notify::internal::event::TargetID::String).collect();
+    let mut v: Vec<String> = l.list_all().iter().map(s3lite_notify::internal::event::TargetID::string).collect();
     v.sort();
     v
 }
 
 #[test]
 fn the_default_key_value_sets_cover_every_notify_sub_system() {
-    let mut have: Vec<&str> = notify::DefaultNotificationKVS.keys().map(std::string::String::as_str).collect();
+    let mut have: Vec<&str> = notify::DEFAULT_NOTIFICATION_KVS.keys().map(std::string::String::as_str).collect();
     have.sort();
-    let mut want: Vec<String> = config::NotifySubSystems.ToSlice();
+    let mut want: Vec<String> = config::NOTIFY_SUB_SYSTEMS.to_slice();
     want.sort();
     assert_eq!(have, want.iter().map(std::string::String::as_str).collect::<Vec<_>>());
     assert_eq!(have.len(), 10);
-    for (name, kvs) in notify::DefaultNotificationKVS.iter() {
-        let (enable, found) = kvs.Lookup(config::Enable);
-        assert!(found && enable == config::EnableOff, "{name} is off by default");
+    for (name, kvs) in notify::DEFAULT_NOTIFICATION_KVS.iter() {
+        let (enable, found) = kvs.lookup(config::ENABLE);
+        assert!(found && enable == config::ENABLE_OFF, "{name} is off by default");
     }
 }
 
 #[test]
 fn the_webhook_defaults_list_every_key() {
-    let keys: Vec<String> = notify::DefaultWebhookKVS.0.iter().map(|kv| kv.Key.clone()).collect();
+    let keys: Vec<String> = notify::DEFAULT_WEBHOOK_KVS.0.iter().map(|kv| kv.key.clone()).collect();
     assert_eq!(keys, ["enable", "endpoint", "auth_token", "queue_limit", "queue_dir", "client_cert", "client_key"]);
-    assert_eq!(notify::DefaultWebhookKVS.Get("queue_limit"), "0");
+    assert_eq!(notify::DEFAULT_WEBHOOK_KVS.get_value("queue_limit"), "0");
 }
 
 #[test]
 fn a_disabled_webhook_yields_nothing_however_it_is_filled() {
     let _e = clean();
-    let m = sub("notify_webhook", config::Default, &[("endpoint", "http://hooks.test/x")]);
-    assert!(notify::GetNotifyWebhook(&m, None).unwrap().is_empty());
+    let m = sub("notify_webhook", config::DEFAULT, &[("endpoint", "http://hooks.test/x")]);
+    assert!(notify::get_notify_webhook(&m, None).unwrap().is_empty());
 }
 
 #[test]
@@ -75,28 +75,28 @@ fn a_stored_webhook_becomes_its_arguments() {
     let _e = clean();
     let dir = std::env::temp_dir().to_string_lossy().to_string();
     let m = sub("notify_webhook", "primary", &[("enable", "on"), ("endpoint", "http://hooks.test:8080/x"), ("auth_token", "tok"), ("queue_limit", "42"), ("queue_dir", &dir)]);
-    let got = notify::GetNotifyWebhook(&m, None).unwrap();
+    let got = notify::get_notify_webhook(&m, None).unwrap();
     assert_eq!(got.len(), 1);
     let a = &got["primary"];
-    assert!(a.Enable);
-    assert_eq!((a.Endpoint.Host.as_str(), a.Endpoint.Path.as_str()), ("hooks.test:8080", "/x"));
-    assert_eq!((a.AuthToken.as_str(), a.QueueLimit, a.QueueDir.as_str()), ("tok", 42, dir.as_str()));
+    assert!(a.enable);
+    assert_eq!((a.endpoint.host.as_str(), a.endpoint.path.as_str()), ("hooks.test:8080", "/x"));
+    assert_eq!((a.auth_token.as_str(), a.queue_limit, a.queue_dir.as_str()), ("tok", 42, dir.as_str()));
 }
 
 #[test]
 fn the_environment_wins_over_the_stored_value() {
-    let _e = env_for(&[(target::EnvWebhookEnable, "primary", "on"), (target::EnvWebhookEndpoint, "primary", "http://from-env.test/y"), (target::EnvWebhookAuthToken, "primary", "env-token")]);
+    let _e = env_for(&[(target::ENV_WEBHOOK_ENABLE, "primary", "on"), (target::ENV_WEBHOOK_ENDPOINT, "primary", "http://from-env.test/y"), (target::ENV_WEBHOOK_AUTH_TOKEN, "primary", "env-token")]);
     let m = sub("notify_webhook", "primary", &[("endpoint", "http://stored.test/x"), ("auth_token", "stored-token")]);
-    let a = &notify::GetNotifyWebhook(&m, None).unwrap()["primary"];
-    assert_eq!((a.Endpoint.Host.as_str(), a.AuthToken.as_str()), ("from-env.test", "env-token"));
+    let a = &notify::get_notify_webhook(&m, None).unwrap()["primary"];
+    assert_eq!((a.endpoint.host.as_str(), a.auth_token.as_str()), ("from-env.test", "env-token"));
 }
 
 #[test]
 fn a_target_defined_only_in_the_environment_is_found() {
-    let _e = env_for(&[(target::EnvWebhookEnable, "envonly", "on"), (target::EnvWebhookEndpoint, "envonly", "http://env-only.test/z")]);
-    let got = notify::GetNotifyWebhook(&HashMap::new(), None).unwrap();
+    let _e = env_for(&[(target::ENV_WEBHOOK_ENABLE, "envonly", "on"), (target::ENV_WEBHOOK_ENDPOINT, "envonly", "http://env-only.test/z")]);
+    let got = notify::get_notify_webhook(&HashMap::new(), None).unwrap();
     assert_eq!(got.len(), 1, "targets: {:?}", got.keys().collect::<Vec<_>>());
-    assert_eq!(got.values().next().unwrap().Endpoint.Host, "env-only.test");
+    assert_eq!(got.values().next().unwrap().endpoint.host, "env-only.test");
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn bad_webhook_values_fail_the_lookup() {
             p.retain(|(kk, _)| kk != k);
             p.push((*k, *v));
         }
-        notify::GetNotifyWebhook(&sub("notify_webhook", config::Default, &p), None)
+        notify::get_notify_webhook(&sub("notify_webhook", config::DEFAULT, &p), None)
     };
     assert!(on(&[]).is_ok());
     assert!(on(&[("endpoint", "")]).is_err(), "an enabled webhook needs an endpoint");
@@ -122,33 +122,33 @@ fn bad_webhook_values_fail_the_lookup() {
 #[test]
 fn unknown_keys_are_rejected_only_for_enabled_targets() {
     let _e = clean();
-    let on = sub("notify_webhook", config::Default, &[("enable", "on"), ("bogus_key", "x")]);
-    let err = notify::checkValidNotificationKeysForSubSys("notify_webhook", &on).unwrap_err().to_string();
+    let on = sub("notify_webhook", config::DEFAULT, &[("enable", "on"), ("bogus_key", "x")]);
+    let err = notify::check_valid_notification_keys_for_sub_sys("notify_webhook", &on).unwrap_err().to_string();
     assert!(err.contains("bogus_key"), "{err}");
-    let off = sub("notify_webhook", config::Default, &[("bogus_key", "x")]);
-    notify::checkValidNotificationKeysForSubSys("notify_webhook", &off).unwrap();
-    notify::checkValidNotificationKeysForSubSys("not_a_notify_subsystem", &on).unwrap();
+    let off = sub("notify_webhook", config::DEFAULT, &[("bogus_key", "x")]);
+    notify::check_valid_notification_keys_for_sub_sys("notify_webhook", &off).unwrap();
+    notify::check_valid_notification_keys_for_sub_sys("not_a_notify_subsystem", &on).unwrap();
 }
 
 #[test]
 fn the_legacy_nats_credentials_key_is_tolerated() {
     let _e = clean();
-    let m = sub("notify_nats", config::Default, &[("enable", "on"), (notify::legacyNATSUserCredentialsKey, "/creds")]);
-    notify::checkValidNotificationKeysForSubSys("notify_nats", &m).unwrap();
+    let m = sub("notify_nats", config::DEFAULT, &[("enable", "on"), (notify::LEGACY_NATS_USER_CREDENTIALS_KEY, "/creds")]);
+    notify::check_valid_notification_keys_for_sub_sys("notify_nats", &m).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_enabled_webhook_becomes_a_target_named_by_its_config_name() {
     let _e = clean();
     let c = cfg("notify_webhook", "primary", &[("enable", "on"), ("endpoint", "http://hooks.test/x")]);
-    let ts = notify::fetchSubSysTargets(&CancellationToken::new(), &c, "notify_webhook", None).await.unwrap();
+    let ts = notify::fetch_sub_sys_targets(&CancellationToken::new(), &c, "notify_webhook", None).await.unwrap();
     assert_eq!(ts.len(), 1);
-    assert_eq!(ts[0].ID().String(), "primary:webhook");
-    assert!(ts[0].Store().is_none());
+    assert_eq!(ts[0].id().string(), "primary:webhook");
+    assert!(ts[0].store().is_none());
     // Not a notify sub-system, or nothing enabled: no targets, no error.
-    assert!(notify::fetchSubSysTargets(&CancellationToken::new(), &c, "something_else", None).await.unwrap().is_empty());
+    assert!(notify::fetch_sub_sys_targets(&CancellationToken::new(), &c, "something_else", None).await.unwrap().is_empty());
     let off = cfg("notify_webhook", "primary", &[("endpoint", "http://hooks.test/x")]);
-    assert!(notify::fetchSubSysTargets(&CancellationToken::new(), &off, "notify_webhook", None).await.unwrap().is_empty());
+    assert!(notify::fetch_sub_sys_targets(&CancellationToken::new(), &off, "notify_webhook", None).await.unwrap().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -156,7 +156,7 @@ async fn all_enabled_targets_of_all_sub_systems_land_in_one_list() {
     let _e = clean();
     let mut c = cfg("notify_webhook", "a", &[("enable", "on"), ("endpoint", "http://one.test/x")]);
     c.get_mut("notify_webhook").unwrap().extend(sub("notify_webhook", "b", &[("enable", "on"), ("endpoint", "http://two.test/x")]));
-    let l: Arc<TargetList> = notify::FetchEnabledTargets(&CancellationToken::new(), &c, None).await.unwrap();
+    let l: Arc<TargetList> = notify::fetch_enabled_targets(&CancellationToken::new(), &c, None).await.unwrap();
     assert_eq!(ids(&l), ["a:webhook", "b:webhook"]);
 }
 
@@ -165,7 +165,7 @@ async fn one_broken_sub_system_fails_the_whole_fetch() {
     let _e = clean();
     let mut c = cfg("notify_webhook", "good", &[("enable", "on"), ("endpoint", "http://one.test/x")]);
     c.insert("notify_nsq".to_string(), sub("notify_nsq", "bad", &[("enable", "on"), ("nsqd_address", "nsqd.test:4150"), ("topic", "t"), ("queue_dir", "relative")]));
-    let err = notify::FetchEnabledTargets(&CancellationToken::new(), &c, None).await.err().expect("the nsq target is invalid");
+    let err = notify::fetch_enabled_targets(&CancellationToken::new(), &c, None).await.err().expect("the nsq target is invalid");
     assert_eq!(err.to_string(), "queueDir path should be absolute", "the error of the sub-system, not a partial list");
 }
 
@@ -175,11 +175,11 @@ async fn testing_a_sub_system_checks_the_targets_that_must_be_online() {
     let srv = server(200);
     let up = cfg("notify_webhook", "_", &[("enable", "on"), ("endpoint", &srv.url)]);
     let must_be_up: HashMap<String, bool> = [("_".to_string(), true)].into();
-    notify::TestSubSysNotificationTargets(&CancellationToken::new(), Some(must_be_up.clone()), &up, "notify_webhook", None).await.unwrap();
+    notify::test_sub_sys_notification_targets(&CancellationToken::new(), Some(must_be_up.clone()), &up, "notify_webhook", None).await.unwrap();
 
     let down = cfg("notify_webhook", "_", &[("enable", "on"), ("endpoint", &format!("http://{}/x", dead_addr()))]);
-    let err = notify::TestSubSysNotificationTargets(&CancellationToken::new(), Some(must_be_up), &down, "notify_webhook", None).await.unwrap_err().to_string();
+    let err = notify::test_sub_sys_notification_targets(&CancellationToken::new(), Some(must_be_up), &down, "notify_webhook", None).await.unwrap_err().to_string();
     assert!(err.starts_with("error (_:webhook): "), "{err}");
     // A target that is not required to be online may be down.
-    notify::TestSubSysNotificationTargets(&CancellationToken::new(), None, &down, "notify_webhook", None).await.unwrap();
+    notify::test_sub_sys_notification_targets(&CancellationToken::new(), None, &down, "notify_webhook", None).await.unwrap();
 }

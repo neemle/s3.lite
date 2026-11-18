@@ -22,27 +22,27 @@ pub type Ctx = Duration;
 
 // Go blocking calls -> async reqwest; bridge with block_on.
 #[cfg(feature = "elasticsearch")]
-pub(super) fn esBlock<F: std::future::Future>(f: F) -> F::Output {
+pub(super) fn es_block<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
 }
 
 // Elastic constants
-pub const ElasticFormat: &str = "format";
-pub const ElasticURL: &str = "url";
-pub const ElasticIndex: &str = "index";
-pub const ElasticQueueDir: &str = "queue_dir";
-pub const ElasticQueueLimit: &str = "queue_limit";
-pub const ElasticUsername: &str = "username";
-pub const ElasticPassword: &str = "password";
+pub const ELASTIC_FORMAT: &str = "format";
+pub const ELASTIC_URL: &str = "url";
+pub const ELASTIC_INDEX: &str = "index";
+pub const ELASTIC_QUEUE_DIR: &str = "queue_dir";
+pub const ELASTIC_QUEUE_LIMIT: &str = "queue_limit";
+pub const ELASTIC_USERNAME: &str = "username";
+pub const ELASTIC_PASSWORD: &str = "password";
 
-pub const EnvElasticEnable: &str = "S3LITE_NOTIFY_ELASTICSEARCH_ENABLE";
-pub const EnvElasticFormat: &str = "S3LITE_NOTIFY_ELASTICSEARCH_FORMAT";
-pub const EnvElasticURL: &str = "S3LITE_NOTIFY_ELASTICSEARCH_URL";
-pub const EnvElasticIndex: &str = "S3LITE_NOTIFY_ELASTICSEARCH_INDEX";
-pub const EnvElasticQueueDir: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_DIR";
-pub const EnvElasticQueueLimit: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_LIMIT";
-pub const EnvElasticUsername: &str = "S3LITE_NOTIFY_ELASTICSEARCH_USERNAME";
-pub const EnvElasticPassword: &str = "S3LITE_NOTIFY_ELASTICSEARCH_PASSWORD";
+pub const ENV_ELASTIC_ENABLE: &str = "S3LITE_NOTIFY_ELASTICSEARCH_ENABLE";
+pub const ENV_ELASTIC_FORMAT: &str = "S3LITE_NOTIFY_ELASTICSEARCH_FORMAT";
+pub const ENV_ELASTIC_URL: &str = "S3LITE_NOTIFY_ELASTICSEARCH_URL";
+pub const ENV_ELASTIC_INDEX: &str = "S3LITE_NOTIFY_ELASTICSEARCH_INDEX";
+pub const ENV_ELASTIC_QUEUE_DIR: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_DIR";
+pub const ENV_ELASTIC_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_ELASTICSEARCH_QUEUE_LIMIT";
+pub const ENV_ELASTIC_USERNAME: &str = "S3LITE_NOTIFY_ELASTICSEARCH_USERNAME";
+pub const ENV_ELASTIC_PASSWORD: &str = "S3LITE_NOTIFY_ELASTICSEARCH_PASSWORD";
 
 // ESSupportStatus is a typed string representing the support status for
 // Elasticsearch
@@ -50,21 +50,21 @@ pub const EnvElasticPassword: &str = "S3LITE_NOTIFY_ELASTICSEARCH_PASSWORD";
 pub struct ESSupportStatus(pub &'static str);
 
 // ESSUnknown is default value
-pub const ESSUnknown: ESSupportStatus = ESSupportStatus("ESSUnknown");
+pub const ESS_UNKNOWN: ESSupportStatus = ESSupportStatus("ESSUnknown");
 // ESSDeprecated -> support will be removed in future
-pub const ESSDeprecated: ESSupportStatus = ESSupportStatus("ESSDeprecated");
+pub const ESS_DEPRECATED: ESSupportStatus = ESSupportStatus("ESSDeprecated");
 // ESSUnsupported -> we won't work with this ES server
-pub const ESSUnsupported: ESSupportStatus = ESSupportStatus("ESSUnsupported");
+pub const ESS_UNSUPPORTED: ESSupportStatus = ESSupportStatus("ESSUnsupported");
 // ESSSupported -> all good!
-pub const ESSSupported: ESSupportStatus = ESSupportStatus("ESSSupported");
+pub const ESS_SUPPORTED: ESSupportStatus = ESSupportStatus("ESSSupported");
 
-pub fn getESVersionSupportStatus(version: &str) -> Result<ESSupportStatus> {
+pub fn get_es_version_support_status(version: &str) -> Result<ESSupportStatus> {
     let parts: Vec<&str> = version.split('.').collect();
     if parts.is_empty() {
         return Err(anyhow!("bad ES version string: {version}"));
     }
 
-    let majorVersion: i64 = match parts[0].parse::<i64>() {
+    let major_version: i64 = match parts[0].parse::<i64>() {
         Ok(v) => v,
         Err(_) => {
             return Err(anyhow!("bad ES version string: {version}"));
@@ -72,72 +72,72 @@ pub fn getESVersionSupportStatus(version: &str) -> Result<ESSupportStatus> {
     };
 
     let res;
-    if majorVersion <= 6 {
-        res = ESSUnsupported;
+    if major_version <= 6 {
+        res = ESS_UNSUPPORTED;
     } else {
-        res = ESSSupported;
+        res = ESS_SUPPORTED;
     }
     Ok(res)
 }
 
 // magic HH-256 key as HH-256 hash of the first 100 decimals of π as utf-8 string with a zero key.
-pub static magicHighwayHash256Key: [u8; 32] = *b"\x4b\xe7\x34\xfa\x8e\x23\x8a\xcd\x26\x3e\x83\xe6\xbb\x96\x85\x52\x04\x0f\x93\x5d\xa3\x9f\x44\x14\x97\xe0\x9d\x13\x22\xde\x36\xa0";
+pub static MAGIC_HIGHWAY_HASH256_KEY: [u8; 32] = *b"\x4b\xe7\x34\xfa\x8e\x23\x8a\xcd\x26\x3e\x83\xe6\xbb\x96\x85\x52\x04\x0f\x93\x5d\xa3\x9f\x44\x14\x97\xe0\x9d\x13\x22\xde\x36\xa0";
 
 // Interface for elasticsearch client objects
-pub trait esClient: Send + Sync {
-    fn isAtleastV7(&self) -> bool;
-    fn createIndex(&self, args: &ElasticsearchArgs) -> Result<()>;
+pub trait EsClient: Send + Sync {
+    fn is_atleast_v7(&self) -> bool;
+    fn create_index(&self, args: &ElasticsearchArgs) -> Result<()>;
     fn ping(&self, ctx: Ctx, args: &ElasticsearchArgs) -> Result<bool>;
     fn stop(&self);
-    fn entryExists(&self, ctx: Ctx, index: &str, key: &str) -> Result<bool>;
-    fn removeEntry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()>;
-    fn updateEntry(&self, ctx: Ctx, index: &str, key: &str, eventData: event::Event) -> Result<()>;
-    fn addEntry(&self, ctx: Ctx, index: &str, eventData: event::Event) -> Result<()>;
+    fn entry_exists(&self, ctx: Ctx, index: &str, key: &str) -> Result<bool>;
+    fn remove_entry(&self, ctx: Ctx, index: &str, key: &str) -> Result<()>;
+    fn update_entry(&self, ctx: Ctx, index: &str, key: &str, event_data: event::Event) -> Result<()>;
+    fn add_entry(&self, ctx: Ctx, index: &str, event_data: event::Event) -> Result<()>;
 }
 
 // ElasticsearchArgs - Elasticsearch target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ElasticsearchArgs {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "format")]
-    pub Format: String,
+    pub format: String,
     #[serde(rename = "url")]
-    pub URL: xnet::URL,
+    pub url: xnet::URL,
     #[serde(rename = "index")]
-    pub Index: String,
+    pub index: String,
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
     #[serde(rename = "queueLimit")]
-    pub QueueLimit: u64,
+    pub queue_limit: u64,
     #[serde(skip)] // json:"-"
-    pub Transport: Option<Arc<reqwest::Client>>, // *http.Transport
+    pub transport: Option<Arc<reqwest::Client>>, // *http.Transport
     #[serde(rename = "username")]
-    pub Username: String,
+    pub username: String,
     #[serde(rename = "password")]
-    pub Password: String,
+    pub password: String,
 }
 
 impl ElasticsearchArgs {
     // Validate ElasticsearchArgs fields
-    pub fn Validate(&self) -> Result<()> {
-        if !self.Enable {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.enable {
             return Ok(());
         }
-        if self.URL.IsEmpty() {
+        if self.url.is_blank() {
             return Err(anyhow!("empty URL"));
         }
-        if self.Format != "" {
-            let f = self.Format.to_lowercase();
-            if f != event::NamespaceFormat && f != event::AccessFormat {
+        if self.format != "" {
+            let f = self.format.to_lowercase();
+            if f != event::NAMESPACE_FORMAT && f != event::ACCESS_FORMAT {
                 return Err(anyhow!("format value unrecognized"));
             }
         }
-        if self.Index == "" {
+        if self.index == "" {
             return Err(anyhow!("empty index value"));
         }
 
-        if (self.Username == "" && self.Password != "") || (self.Username != "" && self.Password == "") {
+        if (self.username == "" && self.password != "") || (self.username != "" && self.password == "") {
             return Err(anyhow!("username and password should be set in pairs"));
         }
 
@@ -148,118 +148,118 @@ impl ElasticsearchArgs {
 // ElasticsearchTarget - Elasticsearch target.
 #[cfg(feature = "elasticsearch")]
 pub struct ElasticsearchTarget {
-    pub initOnce: once::Init,
+    pub init_once: once::Init,
 
     pub id: event::TargetID,
     pub args: ElasticsearchArgs,
-    pub client: std::sync::Mutex<Option<Arc<dyn esClient>>>,
+    pub client: std::sync::Mutex<Option<Arc<dyn EsClient>>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub loggerOnce: logger::LogOnce,
-    pub quitCh: tokio_util::sync::CancellationToken,
+    pub logger_once: logger::LogOnce,
+    pub quit_ch: tokio_util::sync::CancellationToken,
 }
 
 #[cfg(feature = "elasticsearch")]
 impl ElasticsearchTarget {
     // ID - returns target ID.
-    pub fn ID(&self) -> event::TargetID {
+    pub fn id(&self) -> event::TargetID {
         self.id.clone()
     }
 
     // Name - returns the Name of the target.
-    pub fn Name(&self) -> String {
-        self.ID().String()
+    pub fn name(&self) -> String {
+        self.id().string()
     }
 
     // Store returns any underlying store if set.
-    pub fn Store(&self) -> Option<&dyn store::Store<event::Event>> {
+    pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
         self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
     }
 
     // IsActive - Return true if target is up and active
-    pub fn IsActive(&self) -> Result<bool> {
+    pub fn is_active(&self) -> Result<bool> {
         self.init()?;
-        self.isActive()
+        self.check_active()
     }
 
-    pub fn isActive(&self) -> Result<bool> {
+    pub fn check_active(&self) -> Result<bool> {
         let ctx = Duration::from_secs(5);
 
-        self.checkAndInitClient(ctx)?;
+        self.check_and_init_client(ctx)?;
 
         let client = self.client.lock().unwrap().clone().unwrap();
         client.ping(ctx, &self.args)
     }
 
     // Save - saves the events to the store if queuestore is configured, which will be replayed when the elasticsearch connection is active.
-    pub fn Save(&self, eventData: event::Event) -> Result<()> {
+    pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(st) = &self.store {
-            st.Put(eventData)?;
+            st.put(event_data)?;
             return Ok(());
         }
         self.init()?;
 
         let ctx = Duration::from_secs(5);
 
-        self.checkAndInitClient(ctx)?;
+        self.check_and_init_client(ctx)?;
 
-        let r = self.send(eventData);
+        let r = self.send(event_data);
         if let Err(err) = &r
-            && xnet::IsNetworkOrHostDown(err, false) {
+            && xnet::is_network_or_host_down(err, false) {
                 return Err(store::StoreError::NotConnected.into());
             }
         r
     }
 
     // send - sends the event to the target.
-    pub fn send(&self, eventData: event::Event) -> Result<()> {
+    pub fn send(&self, event_data: event::Event) -> Result<()> {
         let ctx = Duration::from_secs(5);
         let client = self.client.lock().unwrap().clone().unwrap();
 
-        if self.args.Format == event::NamespaceFormat {
-            let keyHash = documentID(client.isAtleastV7(), &eventData)?;
-            if eventData.EventName == event::ObjectRemovedDelete {
-                return client.removeEntry(ctx, &self.args.Index, &keyHash);
+        if self.args.format == event::NAMESPACE_FORMAT {
+            let key_hash = document_id(client.is_atleast_v7(), &event_data)?;
+            if event_data.event_name == event::OBJECT_REMOVED_DELETE {
+                return client.remove_entry(ctx, &self.args.index, &key_hash);
             }
-            return client.updateEntry(ctx, &self.args.Index, &keyHash, eventData);
+            return client.update_entry(ctx, &self.args.index, &key_hash, event_data);
         }
 
-        if self.args.Format == event::AccessFormat {
-            return client.addEntry(ctx, &self.args.Index, eventData);
+        if self.args.format == event::ACCESS_FORMAT {
+            return client.add_entry(ctx, &self.args.index, event_data);
         }
 
         Ok(())
     }
 
     // SendFromStore - reads an event from store and sends it to Elasticsearch.
-    pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
+    pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         self.init()?;
 
         let ctx = Duration::from_secs(5);
 
-        self.checkAndInitClient(ctx)?;
+        self.check_and_init_client(ctx)?;
 
-        let eventData = match self.store.as_ref().unwrap().Get(&key) {
+        let event_data = match self.store.as_ref().unwrap().get_value(&key) {
             Ok(v) => v,
             // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
             // Such events will not exist and wouldve been already been sent successfully.
-            Err(eErr) if crate::pkg::os::IsNotExist(&eErr) => return Ok(()),
-            Err(eErr) => return Err(eErr),
+            Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
+            Err(e_err) => return Err(e_err),
         };
 
-        if let Err(err) = self.send(eventData) {
-            if xnet::IsNetworkOrHostDown(&err, false) {
+        if let Err(err) = self.send(event_data) {
+            if xnet::is_network_or_host_down(&err, false) {
                 return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
 
         // Delete the event from store.
-        self.store.as_ref().unwrap().Del(&key)
+        self.store.as_ref().unwrap().delete_key(&key)
     }
 
     // Close - does nothing and available for interface compatibility.
-    pub fn Close(&self) -> Result<()> {
-        let _ = self.quitCh.cancel(); // close(target.quitCh)
+    pub fn close(&self) -> Result<()> {
+        let _ = self.quit_ch.cancel(); // close(target.quitCh)
         if let Some(client) = self.client.lock().unwrap().as_ref() {
             // Stops the background processes that the client is running.
             client.stop();
@@ -267,27 +267,27 @@ impl ElasticsearchTarget {
         Ok(())
     }
 
-    pub fn checkAndInitClient(&self, ctx: Ctx) -> Result<()> {
+    pub fn check_and_init_client(&self, ctx: Ctx) -> Result<()> {
         if self.client.lock().unwrap().is_some() {
             return Ok(());
         }
 
-        let clientV7 = newClientV7(&self.args)?;
+        let client_v7 = new_client_v7(&self.args)?;
 
         // Check es version to confirm if it is supported.
-        let (serverSupportStatus, version) = clientV7.getServerSupportStatus(ctx)?;
+        let (server_support_status, version) = client_v7.get_server_support_status(ctx)?;
 
-        match serverSupportStatus {
-            ESSUnknown => {
+        match server_support_status {
+            ESS_UNKNOWN => {
                 return Err(anyhow!("unable to determine support status of ES (should not happen)"));
             }
 
-            ESSDeprecated => {
+            ESS_DEPRECATED => {
                 return Err(anyhow!("there is no currently deprecated version of ES in s3.lite"));
             }
 
-            ESSSupported => {
-                *self.client.lock().unwrap() = Some(Arc::new(clientV7));
+            ESS_SUPPORTED => {
+                *self.client.lock().unwrap() = Some(Arc::new(client_v7));
             }
 
             _ => {
@@ -297,20 +297,20 @@ impl ElasticsearchTarget {
         }
 
         let client = self.client.lock().unwrap().clone().unwrap();
-        let _ = client.createIndex(&self.args);
+        let _ = client.create_index(&self.args);
         Ok(())
     }
 
     pub fn init(&self) -> Result<()> {
-        self.initOnce.Do(|| self.initElasticsearch())
+        self.init_once.execute(|| self.init_elasticsearch())
     }
 
-    pub fn initElasticsearch(&self) -> Result<()> {
+    pub fn init_elasticsearch(&self) -> Result<()> {
         let ctx = Duration::from_secs(5);
 
-        if let Err(err) = self.checkAndInitClient(ctx) {
+        if let Err(err) = self.check_and_init_client(ctx) {
             if !s3lite_errkit::has(&err, &store::StoreError::NotConnected) {
-                (self.loggerOnce)(&s3lite_ctx::Ctx::background(), Some(&err), &self.ID().String(), &[]);
+                (self.logger_once)(&s3lite_ctx::Ctx::background(), Some(&err), &self.id().string(), &[]);
             }
             return Err(err);
         }
@@ -321,30 +321,30 @@ impl ElasticsearchTarget {
 
 // NewElasticsearchTarget - creates new Elasticsearch target.
 #[cfg(feature = "elasticsearch")]
-pub fn NewElasticsearchTarget(id: &str, args: ElasticsearchArgs, loggerOnce: logger::LogOnce) -> Result<Arc<ElasticsearchTarget>> {
-    let mut queueStore: Option<Arc<dyn store::Store<event::Event>>> = None;
-    if args.QueueDir != "" {
-        let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-elasticsearch-", id));
-        let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-        if let Err(err) = qs.Open() {
+pub fn new_elasticsearch_target(id: &str, args: ElasticsearchArgs, logger_once: logger::LogOnce) -> Result<Arc<ElasticsearchTarget>> {
+    let mut queue_store: Option<Arc<dyn store::Store<event::Event>>> = None;
+    if args.queue_dir != "" {
+        let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-elasticsearch-", id));
+        let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
+        if let Err(err) = qs.open() {
             return Err(anyhow!("unable to initialize the queue store of Elasticsearch `{id}`: {err}"));
         }
-        queueStore = Some(Arc::new(qs));
+        queue_store = Some(Arc::new(qs));
     }
 
-    let quitCh = tokio_util::sync::CancellationToken::new();
+    let quit_ch = tokio_util::sync::CancellationToken::new();
     let target = Arc::new(ElasticsearchTarget {
-        initOnce: Default::default(),
-        id: event::TargetID { ID: id.to_string(), Name: "elasticsearch".to_string() },
+        init_once: Default::default(),
+        id: event::TargetID { id: id.to_string(), name: "elasticsearch".to_string() },
         args,
         client: std::sync::Mutex::new(None),
-        store: queueStore,
-        loggerOnce,
-        quitCh,
+        store: queue_store,
+        logger_once,
+        quit_ch,
     });
 
     if target.store.is_some() {
-        store::StreamItems(target.store.clone().unwrap(), target.clone(), target.quitCh.clone(), target.loggerOnce.clone());
+        store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());
     }
 
     Ok(target)
@@ -353,7 +353,7 @@ pub fn NewElasticsearchTarget(id: &str, args: ElasticsearchArgs, loggerOnce: log
 // ES Client definitions and methods
 
 #[cfg(feature = "elasticsearch")]
-pub struct esClientV7 {
+pub struct EsClientV7 {
     // *elasticsearch7.Client
     pub http: reqwest::Client,
     pub base: String,
@@ -363,19 +363,19 @@ pub struct esClientV7 {
 
 #[cfg(feature = "elasticsearch")]
 impl store::Target for ElasticsearchTarget {
-    fn Name(&self) -> String {
-        ElasticsearchTarget::Name(self)
+    fn name(&self) -> String {
+        ElasticsearchTarget::name(self)
     }
-    fn SendFromStore(&self, key: store::Key) -> Result<()> {
-        ElasticsearchTarget::SendFromStore(self, key)
+    fn send_from_store(&self, key: store::Key) -> Result<()> {
+        ElasticsearchTarget::send_from_store(self, key)
     }
 }
 
 // The id of the ES document of an object event (namespace format): the object key, hashed on V7+.
-fn documentID(atLeastV7: bool, eventData: &event::Event) -> Result<String> {
-    let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
-    let key = eventData.S3.Bucket.Name.clone() + "/" + &objectName;
-    if !atLeastV7 {
+fn document_id(at_least_v7: bool, event_data: &event::Event) -> Result<String> {
+    let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
+    let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
+    if !at_least_v7 {
         return Ok(key);
     }
     // Calculate a hash of the key for the id of the ES document.
@@ -383,13 +383,13 @@ fn documentID(atLeastV7: bool, eventData: &event::Event) -> Result<String> {
     // New will never return error since key is 256 bit
     let mut k = [0u64; 4];
     for i in 0..4 {
-        k[i] = u64::from_le_bytes(magicHighwayHash256Key[i * 8..i * 8 + 8].try_into().unwrap());
+        k[i] = u64::from_le_bytes(MAGIC_HIGHWAY_HASH256_KEY[i * 8..i * 8 + 8].try_into().unwrap());
     }
     let hh = highway::HighwayHasher::new(highway::Key(k));
     let h = hh.hash256(key.as_bytes()); // hh.Write(key); hh.Sum(nil)
-    let mut hashBytes: Vec<u8> = Vec::with_capacity(32);
+    let mut hash_bytes: Vec<u8> = Vec::with_capacity(32);
     for w in h.iter() {
-        hashBytes.extend_from_slice(&w.to_le_bytes());
+        hash_bytes.extend_from_slice(&w.to_le_bytes());
     }
-    Ok(base64::engine::general_purpose::URL_SAFE.encode(&hashBytes))
+    Ok(base64::engine::general_purpose::URL_SAFE.encode(&hash_bytes))
 }

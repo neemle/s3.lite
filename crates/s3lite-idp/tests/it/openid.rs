@@ -3,7 +3,7 @@
 use crate::common::{cfg, clean, client, env_with};
 use crate::idp::{b64, jwk_of, Idp, KID};
 use s3lite_config::internal::config;
-use s3lite_idp::internal::config::identity::openid::{self, crypto_PublicKey, DummyRoleARN};
+use s3lite_idp::internal::config::identity::openid::{self, CryptoPublicKey, DUMMY_ROLE_ARN};
 use s3lite_kernel::domain::kernel::arn;
 use serde_json::json;
 use sha1::Digest;
@@ -14,7 +14,7 @@ use std::time::Duration;
 
 async fn lookup(lines: &[&str], region: &str) -> anyhow::Result<openid::Config> {
     let mut c = cfg(lines);
-    openid::LookupConfig(&mut c, Some(client()), None, region).await
+    openid::lookup_config(&mut c, Some(client()), None, region).await
 }
 
 async fn lookup_err(lines: &[&str]) -> String {
@@ -27,7 +27,7 @@ fn claim_cfg(idp: &Idp) -> String {
 
 fn role_arn_of(client_id: &str, region: &str) -> arn::ARN {
     let id = b64(&sha1::Sha1::digest(client_id.as_bytes()));
-    arn::NewIAMRoleARN(&id, region).unwrap()
+    arn::new_iam_role_arn(&id, region).unwrap()
 }
 
 #[tokio::test]
@@ -35,35 +35,35 @@ async fn discovery_and_jwks_are_fetched_once_and_the_key_is_decoded() {
     let _e = clean();
     let idp = Idp::start();
     let c = lookup(&[&claim_cfg(&idp)], "us-east-1").await.unwrap();
-    assert!(c.Enabled);
-    assert_eq!(c.ProviderCfgs.len(), 1);
-    let p = &c.ProviderCfgs["_"];
-    assert_eq!(p.DiscoveryDoc.Issuer, idp.srv.base());
-    assert_eq!(p.DiscoveryDoc.JwksURI, format!("{}/keys", idp.srv.base()));
-    assert_eq!(p.DiscoveryDoc.UserInfoEndpoint, format!("{}/userinfo", idp.srv.base()));
-    assert_eq!(p.DiscoveryDoc.ScopesSupported, vec!["openid", "profile"]);
-    assert_eq!(p.JWKS.URL.as_ref().unwrap().String(), format!("{}/keys", idp.srv.base()));
+    assert!(c.enabled);
+    assert_eq!(c.provider_cfgs.len(), 1);
+    let p = &c.provider_cfgs["_"];
+    assert_eq!(p.discovery_doc.issuer, idp.srv.base());
+    assert_eq!(p.discovery_doc.jwks_uri, format!("{}/keys", idp.srv.base()));
+    assert_eq!(p.discovery_doc.user_info_endpoint, format!("{}/userinfo", idp.srv.base()));
+    assert_eq!(p.discovery_doc.scopes_supported, vec!["openid", "profile"]);
+    assert_eq!(p.jwks.url.as_ref().unwrap().string(), format!("{}/keys", idp.srv.base()));
     assert_eq!(idp.srv.requests_to("/.well-known/openid-configuration").len(), 1);
     assert_eq!(idp.srv.requests_to("/keys").len(), 1);
-    match c.pubKeys.get(KID).expect("key k1 loaded") {
-        crypto_PublicKey::Ecdsa { Curve, .. } => assert_eq!(Curve, "P-256"),
+    match c.pub_keys.get(KID).expect("key k1 loaded") {
+        CryptoPublicKey::Ecdsa { curve, .. } => assert_eq!(curve, "P-256"),
         other => panic!("unexpected key {other:?}"),
     }
     // a claim-based provider is registered under the dummy ARN, has no vendor provider and no role info
-    assert!(c.arnProviderCfgsMap.contains_key(&*DummyRoleARN));
-    assert!(c.GetRoleInfo().is_none());
-    assert!(!c.ProviderEnabled());
-    assert_eq!(c.GetIAMPolicyClaimName(), "policy");
+    assert!(c.arn_provider_cfgs_map.contains_key(&*DUMMY_ROLE_ARN));
+    assert!(c.get_role_info().is_none());
+    assert!(!c.provider_enabled());
+    assert_eq!(c.get_iam_policy_claim_name(), "policy");
 }
 
 #[tokio::test]
 async fn nothing_configured_is_enabled_with_no_providers() {
     let _e = clean();
     let c = lookup(&[], "").await.unwrap();
-    assert!(c.Enabled);
-    assert!(c.ProviderCfgs.is_empty());
-    assert_eq!(c.GetIAMPolicyClaimName(), "");
-    assert_eq!(c.GetUserIDClaim("_"), "");
+    assert!(c.enabled);
+    assert!(c.provider_cfgs.is_empty());
+    assert_eq!(c.get_iam_policy_claim_name(), "");
+    assert_eq!(c.get_user_id_claim("_"), "");
 }
 
 #[tokio::test]
@@ -78,10 +78,10 @@ async fn config_from_the_environment_overrides_the_stored_values() {
         ("S3LITE_IDENTITY_OPENID_USER_ID_CLAIM", "email"),
     ]);
     let c = lookup(&["identity_openid client_id=stored client_secret=s config_url=http://127.0.0.1:1/never"], "").await.unwrap();
-    assert_eq!(c.ProviderCfgs["_"].ClientID, "env-client");
-    assert_eq!(c.GetIAMPolicyClaimName(), "idp:groups");
-    assert_eq!(c.GetUserIDClaim("_"), "email");
-    assert_eq!(c.GetUserReadableClaim("_"), "");
+    assert_eq!(c.provider_cfgs["_"].client_id, "env-client");
+    assert_eq!(c.get_iam_policy_claim_name(), "idp:groups");
+    assert_eq!(c.get_user_id_claim("_"), "email");
+    assert_eq!(c.get_user_readable_claim("_"), "");
 }
 
 #[tokio::test]
@@ -91,24 +91,24 @@ async fn role_policy_derives_a_stable_arn_from_the_client_id() {
     let line = format!("identity_openid:corp config_url={} client_id=my-client client_secret=s3cr3t role_policy=readwrite", idp.config_url());
     let c = lookup(&[&line], "eu-west-1").await.unwrap();
     let want = role_arn_of("my-client", "eu-west-1");
-    assert_eq!(c.ProviderCfgs["corp"].GetRoleArn(), want.String());
-    assert_eq!(c.arnProviderCfgsMap.len(), 1);
-    assert!(c.arnProviderCfgsMap.contains_key(&want));
-    let roles = c.GetRoleInfo().expect("role based provider");
+    assert_eq!(c.provider_cfgs["corp"].get_role_arn(), want.string());
+    assert_eq!(c.arn_provider_cfgs_map.len(), 1);
+    assert!(c.arn_provider_cfgs_map.contains_key(&want));
+    let roles = c.get_role_info().expect("role based provider");
     assert_eq!(roles.get(&want).map(String::as_str), Some("readwrite"));
     // no claim based provider
-    assert_eq!(c.GetIAMPolicyClaimName(), "");
+    assert_eq!(c.get_iam_policy_claim_name(), "");
     // the same client id gives the same ARN on a second start
     let again = lookup(&[&line], "eu-west-1").await.unwrap();
-    assert_eq!(again.ProviderCfgs["corp"].GetRoleArn(), want.String());
+    assert_eq!(again.provider_cfgs["corp"].get_role_arn(), want.string());
 
-    let list = c.GetConfigList(&cfg(&[&line])).unwrap();
+    let list = c.get_config_list(&cfg(&[&line])).unwrap();
     // the always present default target is listed too, as disabled
-    let by_name: HashMap<&str, _> = list.iter().map(|i| (i.Name.as_str(), i)).collect();
+    let by_name: HashMap<&str, _> = list.iter().map(|i| (i.name.as_str(), i)).collect();
     assert_eq!(list.len(), 2);
-    assert_eq!((by_name["corp"].Type.as_str(), by_name["corp"].Enabled), ("openid", true));
-    assert_eq!(by_name["corp"].RoleARN, want.String());
-    assert!(!by_name["_"].Enabled && by_name["_"].RoleARN.is_empty());
+    assert_eq!((by_name["corp"].type_.as_str(), by_name["corp"].enabled), ("openid", true));
+    assert_eq!(by_name["corp"].role_arn, want.string());
+    assert!(!by_name["_"].enabled && by_name["_"].role_arn.is_empty());
 }
 
 #[tokio::test]
@@ -120,19 +120,19 @@ async fn settings_expose_hashed_secrets_per_role_and_for_the_claim_provider() {
     let role = format!("identity_openid:r config_url={url} client_id=c-role client_secret=role-secret role_policy=p1");
     let claim = format!("identity_openid:c config_url={url} client_id=c-claim client_secret=claim-secret claim_userinfo=off");
     let c = lookup(&[&role, &claim], "us-east-1").await.unwrap();
-    let st = c.GetSettings();
+    let st = c.get_settings();
     let hashed = |s: &str| b64(&sha2::Sha256::digest(s.as_bytes()));
-    assert_eq!(st.ClaimProvider.ClientID, "c-claim");
-    assert_eq!(st.ClaimProvider.HashedClientSecret, hashed("claim-secret"));
-    let roles = st.Roles.expect("roles");
-    let r = &roles[&role_arn_of("c-role", "us-east-1").String()];
-    assert_eq!((r.RolePolicy.as_str(), r.ClientID.as_str()), ("p1", "c-role"));
-    assert_eq!(r.HashedClientSecret, hashed("role-secret"));
-    assert!(!r.ClaimUserinfoEnabled);
+    assert_eq!(st.claim_provider.client_id, "c-claim");
+    assert_eq!(st.claim_provider.hashed_client_secret, hashed("claim-secret"));
+    let roles = st.roles.expect("roles");
+    let r = &roles[&role_arn_of("c-role", "us-east-1").string()];
+    assert_eq!((r.role_policy.as_str(), r.client_id.as_str()), ("p1", "c-role"));
+    assert_eq!(r.hashed_client_secret, hashed("role-secret"));
+    assert!(!r.claim_userinfo_enabled);
     // a disabled configuration reports nothing
-    let mut off = c.Clone();
-    off.Enabled = false;
-    assert!(off.GetSettings().Roles.is_none());
+    let mut off = c.duplicate();
+    off.enabled = false;
+    assert!(off.get_settings().roles.is_none());
 }
 
 #[tokio::test]
@@ -141,7 +141,7 @@ async fn scopes_replace_the_scopes_of_the_discovery_document() {
     let idp = Idp::start();
     let line = format!("{} scopes=\"openid, email\"", claim_cfg(&idp));
     let c = lookup(&[&line], "").await.unwrap();
-    assert_eq!(c.ProviderCfgs["_"].DiscoveryDoc.ScopesSupported, vec!["openid", "email"]);
+    assert_eq!(c.provider_cfgs["_"].discovery_doc.scopes_supported, vec!["openid", "email"]);
     let bad = format!("{} scopes=\"openid,,email\"", claim_cfg(&idp));
     assert!(lookup_err(&[&bad]).await.contains("empty scope value is not allowed"));
 }
@@ -177,8 +177,8 @@ async fn duplicate_client_ids_and_two_claim_providers_are_rejected() {
     // role based providers can be combined
     let ok = [format!("identity_openid:a config_url={url} client_id=one client_secret=s role_policy=p"), format!("identity_openid:b config_url={url} client_id=two client_secret=s role_policy=q")];
     let c = lookup(&[&ok[0], &ok[1]], "").await.unwrap();
-    assert_eq!(c.arnProviderCfgsMap.len(), 2);
-    assert_eq!(c.GetRoleInfo().unwrap().len(), 2);
+    assert_eq!(c.arn_provider_cfgs_map.len(), 2);
+    assert_eq!(c.get_role_info().unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -188,10 +188,10 @@ async fn explicit_enable_off_skips_a_provider_and_deprecated_keys_are_dropped() 
     let off = "identity_openid:x config_url=http://127.0.0.1:1/dead client_id=dead client_secret=s enable=off";
     let mut c = cfg(&[off, &claim_cfg(&idp)]);
     // jwks_url is a removed key: LookupConfig strips it instead of failing the key validation
-    c.get_mut(config::IdentityOpenIDSubSys).unwrap().get_mut("_").unwrap().Set("jwks_url", "http://127.0.0.1:1/ignored");
-    let r = openid::LookupConfig(&mut c, Some(client()), None, "").await.unwrap();
-    assert_eq!(r.ProviderCfgs.len(), 1);
-    assert!(r.ProviderCfgs.contains_key("_") && !r.ProviderCfgs.contains_key("x"));
+    c.get_mut(config::IDENTITY_OPEN_ID_SUB_SYS).unwrap().get_mut("_").unwrap().set("jwks_url", "http://127.0.0.1:1/ignored");
+    let r = openid::lookup_config(&mut c, Some(client()), None, "").await.unwrap();
+    assert_eq!(r.provider_cfgs.len(), 1);
+    assert!(r.provider_cfgs.contains_key("_") && !r.provider_cfgs.contains_key("x"));
     // enable=maybe is not a boolean
     assert!(!lookup_err(&["identity_openid enable=maybe"]).await.is_empty());
 }
@@ -225,7 +225,7 @@ async fn the_close_hook_runs_after_every_response_body() {
         n2.fetch_add(1, Ordering::SeqCst);
     });
     let mut c = cfg(&[&claim_cfg(&idp)]);
-    openid::LookupConfig(&mut c, Some(client()), Some(hook), "").await.unwrap();
+    openid::lookup_config(&mut c, Some(client()), Some(hook), "").await.unwrap();
     assert_eq!(n.load(Ordering::SeqCst), 2, "discovery + JWKS");
 }
 
@@ -237,20 +237,20 @@ async fn config_info_reports_stored_and_env_values_sorted_by_key() {
     let line = format!("identity_openid:corp config_url={url} client_id=cid client_secret=s role_policy=rw");
     let s = cfg(&[&line]);
     let c = lookup(&[&line], "us-east-1").await.unwrap();
-    let info = c.GetConfigInfo(&s, "corp").unwrap();
-    let keys: Vec<&str> = info.iter().map(|i| i.Key.as_str()).collect();
+    let info = c.get_config_info(&s, "corp").unwrap();
+    let keys: Vec<&str> = info.iter().map(|i| i.key.as_str()).collect();
     let mut sorted = keys.clone();
     sorted.sort();
     assert_eq!(keys, sorted);
-    let by = |k: &str| info.iter().find(|i| i.Key == k).unwrap_or_else(|| panic!("missing {k}"));
-    assert_eq!(by("client_id").Value, "cid");
-    assert!(by("client_id").IsCfg && !by("client_id").IsEnv);
-    assert!(by("display_name").IsEnv && by("display_name").Value == "Corp SSO");
-    assert_eq!(by("roleARN").Value, role_arn_of("cid", "us-east-1").String());
-    assert!(!by("roleARN").IsCfg);
+    let by = |k: &str| info.iter().find(|i| i.key == k).unwrap_or_else(|| panic!("missing {k}"));
+    assert_eq!(by("client_id").value, "cid");
+    assert!(by("client_id").is_cfg && !by("client_id").is_env);
+    assert!(by("display_name").is_env && by("display_name").value == "Corp SSO");
+    assert_eq!(by("roleARN").value, role_arn_of("cid", "us-east-1").string());
+    assert!(!by("roleARN").is_cfg);
     // the enable flag comes from the live configuration
-    assert_eq!(by("enable").Value, "on");
-    assert_eq!(c.GetConfigInfo(&s, "nope").err().unwrap().to_string(), "provider configuration not found");
+    assert_eq!(by("enable").value, "on");
+    assert_eq!(c.get_config_info(&s, "nope").err().unwrap().to_string(), "provider configuration not found");
 }
 
 #[tokio::test]
@@ -258,8 +258,8 @@ async fn user_info_posts_the_bearer_token_and_returns_the_claims() {
     let _e = clean();
     let idp = Idp::start();
     let c = lookup(&[&claim_cfg(&idp)], "").await.unwrap();
-    let p = &c.ProviderCfgs["_"];
-    let claims = p.UserInfo("tok-1", Some(client())).await.unwrap();
+    let p = &c.provider_cfgs["_"];
+    let claims = p.user_info("tok-1", Some(client())).await.unwrap();
     assert_eq!(claims["sub"], json!("u1"));
     assert_eq!(claims["email"], json!("u1@example.org"));
     let reqs = idp.srv.requests_to("/userinfo");
@@ -268,14 +268,14 @@ async fn user_info_posts_the_bearer_token_and_returns_the_claims() {
     assert_eq!(reqs[0].header("content-type"), Some("application/x-www-form-urlencoded"));
 
     idp.state.lock().unwrap().userinfo_status = 401;
-    let e = p.UserInfo("tok-1", Some(client())).await.err().unwrap().to_string();
+    let e = p.user_info("tok-1", Some(client())).await.err().unwrap().to_string();
     assert!(e.contains("401"), "{e}");
     idp.state.lock().unwrap().userinfo_status = 200;
     idp.state.lock().unwrap().userinfo = json!(["not", "an", "object"]);
-    assert!(p.UserInfo("tok-1", Some(client())).await.is_err());
+    assert!(p.user_info("tok-1", Some(client())).await.is_err());
 
-    let none = openid::providerCfg::default();
-    assert_eq!(none.UserInfo("t", None).await.err().unwrap().to_string(), "openid not configured");
+    let none = openid::ProviderCfg::default();
+    assert_eq!(none.user_info("t", None).await.err().unwrap().to_string(), "openid not configured");
 }
 
 #[tokio::test]
@@ -285,31 +285,31 @@ async fn jwks_documents_with_several_keys_load_every_key() {
     let other = <p256::ecdsa::SigningKey as p256::elliptic_curve::Generate>::generate_from_rng(&mut rand::rng());
     idp.state.lock().unwrap().keys.push(jwk_of(&other, "k2"));
     let c = lookup(&[&claim_cfg(&idp)], "").await.unwrap();
-    assert!(c.pubKeys.get("k1").is_some() && c.pubKeys.get("k2").is_some());
-    assert!(c.pubKeys.get("k3").is_none());
+    assert!(c.pub_keys.get("k1").is_some() && c.pub_keys.get("k2").is_some());
+    assert!(c.pub_keys.get("k3").is_none());
 }
 
 #[test]
 fn default_expiration_follows_the_requested_seconds() {
     let _e = clean();
-    assert_eq!(openid::GetDefaultExpiration("").unwrap(), Duration::from_secs(3600));
-    assert_eq!(openid::GetDefaultExpiration("900").unwrap(), Duration::from_secs(900));
-    assert_eq!(openid::GetDefaultExpiration("31536000").unwrap(), Duration::from_secs(31_536_000));
+    assert_eq!(openid::get_default_expiration("").unwrap(), Duration::from_secs(3600));
+    assert_eq!(openid::get_default_expiration("900").unwrap(), Duration::from_secs(900));
+    assert_eq!(openid::get_default_expiration("31536000").unwrap(), Duration::from_secs(31_536_000));
     for bad in ["899", "31536001", "abc", "-5", "1.5"] {
-        assert!(openid::GetDefaultExpiration(bad).is_err(), "{bad}");
+        assert!(openid::get_default_expiration(bad).is_err(), "{bad}");
     }
 }
 
 #[test]
 fn default_expiration_follows_the_sts_duration_variable_when_set() {
-    let _e = env_with(&[(config::EnvSrvStsDuration, "2h")]);
+    let _e = env_with(&[(config::ENV_SRV_STS_DURATION, "2h")]);
     // with the variable set the server default wins over the request
-    assert_eq!(openid::GetDefaultExpiration("900").unwrap(), Duration::from_secs(7200));
-    assert_eq!(openid::GetDefaultExpiration("").unwrap(), Duration::from_secs(7200));
+    assert_eq!(openid::get_default_expiration("900").unwrap(), Duration::from_secs(7200));
+    assert_eq!(openid::get_default_expiration("").unwrap(), Duration::from_secs(7200));
 }
 
 #[test]
 fn a_sts_duration_below_the_minimum_is_invalid() {
-    let _e = env_with(&[(config::EnvSrvStsDuration, "1m")]);
-    assert!(openid::GetDefaultExpiration("").is_err());
+    let _e = env_with(&[(config::ENV_SRV_STS_DURATION, "1m")]);
+    assert!(openid::get_default_expiration("").is_err());
 }

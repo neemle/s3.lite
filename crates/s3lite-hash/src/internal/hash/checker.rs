@@ -11,7 +11,7 @@ use crate::internal::ioutil;
 
 // io.Closer
 pub trait Closer {
-    fn Close(&mut self) -> Result<()>;
+    fn close(&mut self) -> Result<()>;
 }
 
 // io.ReadCloser
@@ -38,13 +38,13 @@ pub struct Checker {
 
 // NewChecker ensures that content with the specified length is read from rc.
 // Calling Close on this will close upstream.
-pub fn NewChecker(rc: Box<dyn ReadCloser>, h: Box<dyn DynDigest + Send>, wantSum: Vec<u8>, length: i64) -> Checker {
+pub fn new_checker(rc: Box<dyn ReadCloser>, h: Box<dyn DynDigest + Send>, want_sum: Vec<u8>, length: i64) -> Checker {
     let shared = Arc::new(PMutex::new(rc));
     Checker {
         c: shared.clone(),
-        r: ioutil::HardLimitReader(Box::new(SharedReadCloser(shared)), length),
+        r: ioutil::hard_limit_reader(Box::new(SharedReadCloser(shared)), length),
         h: h,
-        want: wantSum,
+        want: want_sum,
     }
 }
 
@@ -61,7 +61,7 @@ impl Read for Checker {
         if is_eof {
             let got = self.h.box_clone().finalize().to_vec();
             if got != self.want {
-                return Err(std::io::Error::other(ErrInvalidChecksum.clone()));
+                return Err(std::io::Error::other(ERR_INVALID_CHECKSUM.clone()));
             }
             return Ok(n);
         }
@@ -71,12 +71,12 @@ impl Read for Checker {
 
 impl Checker {
     // Close satisfies io.Closer
-    pub fn Close(&mut self) -> Result<()> {
-        let err = self.c.lock().Close();
+    pub fn close(&mut self) -> Result<()> {
+        let err = self.c.lock().close();
         if err.is_ok() {
             let got = self.h.box_clone().finalize().to_vec();
             if got != self.want {
-                return Err(Error::from(ErrInvalidChecksum.clone()));
+                return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
             }
         }
         err
@@ -84,7 +84,7 @@ impl Checker {
 }
 
 impl Closer for Checker {
-    fn Close(&mut self) -> Result<()> {
-        Checker::Close(self)
+    fn close(&mut self) -> Result<()> {
+        Checker::close(self)
     }
 }

@@ -12,9 +12,9 @@ pub fn client(fake: &Fake) -> Client {
 }
 
 pub fn client_with(fake: &Fake, tweak: impl FnOnce(&mut Options<()>)) -> Client {
-    let mut o = Options::<()> { Creds: credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), MaxRetries: 2, ..Default::default() };
+    let mut o = Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), max_retries: 2, ..Default::default() };
     tweak(&mut o);
-    s3lite_s3client::New(&fake.host(), o).expect("client")
+    s3lite_s3client::new(&fake.host(), o).expect("client")
 }
 
 /// A server that answers every request with the same canned response.
@@ -45,8 +45,8 @@ pub fn list_v2_xml(keys: &[&str], prefixes: &[&str], truncated: bool, next: &str
 
 /// Low level client (copy, multipart primitives, raw listings) against the fake endpoint.
 pub fn core(fake: &Fake) -> Core {
-    let o = Options::<()> { Creds: credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), MaxRetries: 2, ..Default::default() };
-    s3lite_s3client::NewCore(&fake.host(), o).expect("core")
+    let o = Options::<()> { creds: credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), max_retries: 2, ..Default::default() };
+    s3lite_s3client::new_core(&fake.host(), o).expect("core")
 }
 
 /// Every upload of the tests reads from this one reader type so that the generic upload code of the client is

@@ -47,7 +47,7 @@ fn fresh() -> &'static AppState {
 
 async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
-    adminRoutes(app).oneshot(req).await.unwrap()
+    admin_routes(app).oneshot(req).await.unwrap()
 }
 
 async fn status(method: &str, uri: &str) -> u16 {
@@ -127,96 +127,96 @@ async fn failure<T>(r: Result<T, AdminErr>) -> (u16, serde_json::Value) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_handler_called_without_an_object_layer_ends_with_the_json_error() {
     let app = fresh();
-    let api = adminAPIHandlers { app };
+    let api = AdminAPIHandlers { app };
     let vars = [("bucket", "photos")];
-    let (status, body) = failure(api.GetBucketQuotaConfigHandler(call(app, "GET", "/api/v1/buckets/photos/quota", &vars)).await).await;
+    let (status, body) = failure(api.get_bucket_quota_config_handler(call(app, "GET", "/api/v1/buckets/photos/quota", &vars)).await).await;
     assert_eq!(status, 503);
     assert!(body["error"].is_string(), "{body}");
-    let (status, _) = failure(api.ReplicationMRFHandler(call(app, "GET", "/api/v1/buckets/photos/replication/mrf?node=n1", &vars)).await).await;
+    let (status, _) = failure(api.replication_mrf_handler(call(app, "GET", "/api/v1/buckets/photos/replication/mrf?node=n1", &vars)).await).await;
     assert_eq!(status, 503);
-    let (status, _) = failure(api.ImportBucketMetadataHandler(call(app, "PUT", "/api/v1/bucket-metadata", &[])).await).await;
+    let (status, _) = failure(api.import_bucket_metadata_handler(call(app, "PUT", "/api/v1/bucket-metadata", &[])).await).await;
     assert_eq!(status, 503);
 }
 
 fn target() -> admin_types::BucketTarget {
-    admin_types::BucketTarget { Endpoint: "remote:9000".into(), TargetBucket: "dst".into(), Secure: true, Path: "auto".into(), BandwidthLimit: 7, ReplicationSync: true, DisableProxy: true, ..Default::default() }
+    admin_types::BucketTarget { endpoint: "remote:9000".into(), target_bucket: "dst".into(), secure: true, path: "auto".into(), bandwidth_limit: 7, replication_sync: true, disable_proxy: true, ..Default::default() }
 }
 
 fn stored() -> admin_types::BucketTarget {
-    admin_types::BucketTarget { Endpoint: "old:9000".into(), TargetBucket: "old".into(), Path: "off".into(), Arn: "arn:1".into(), ..Default::default() }
+    admin_types::BucketTarget { endpoint: "old:9000".into(), target_bucket: "old".into(), path: "off".into(), arn: "arn:1".into(), ..Default::default() }
 }
 
 #[test]
 fn an_update_overlays_only_the_named_operation() {
     let cases: [(admin_types::TargetUpdateType, fn(&admin_types::BucketTarget) -> bool); 5] = [
-        (admin_types::SyncUpdateType, |t| t.ReplicationSync && t.Endpoint == "old:9000" && t.Path == "off"),
-        (admin_types::ProxyUpdateType, |t| t.DisableProxy && !t.ReplicationSync),
-        (admin_types::PathUpdateType, |t| t.Path == "auto" && t.Endpoint == "old:9000"),
-        (admin_types::BandwidthLimitUpdateType, |t| t.BandwidthLimit == 7 && t.Path == "off"),
-        (admin_types::CredentialsUpdateType, |t| t.Endpoint == "remote:9000" && t.TargetBucket == "dst" && t.Secure && t.Path == "off"),
+        (admin_types::SYNC_UPDATE_TYPE, |t| t.replication_sync && t.endpoint == "old:9000" && t.path == "off"),
+        (admin_types::PROXY_UPDATE_TYPE, |t| t.disable_proxy && !t.replication_sync),
+        (admin_types::PATH_UPDATE_TYPE, |t| t.path == "auto" && t.endpoint == "old:9000"),
+        (admin_types::BANDWIDTH_LIMIT_UPDATE_TYPE, |t| t.bandwidth_limit == 7 && t.path == "off"),
+        (admin_types::CREDENTIALS_UPDATE_TYPE, |t| t.endpoint == "remote:9000" && t.target_bucket == "dst" && t.secure && t.path == "off"),
     ];
     for (op, expected) in cases {
         let mut tgt = stored();
-        applyTargetUpdate(&mut tgt, &target(), op, false);
-        assert!(expected(&tgt), "{op}: {} {} {}", tgt.Endpoint, tgt.Path, tgt.BandwidthLimit);
-        assert_eq!(tgt.Arn, "arn:1", "{op}: the ARN stays");
+        apply_target_update(&mut tgt, &target(), op, false);
+        assert!(expected(&tgt), "{op}: {} {} {}", tgt.endpoint, tgt.path, tgt.bandwidth_limit);
+        assert_eq!(tgt.arn, "arn:1", "{op}: the ARN stays");
     }
 }
 
 #[test]
 fn site_replication_credentials_are_never_updated() {
     let mut tgt = stored();
-    applyTargetUpdate(&mut tgt, &target(), admin_types::CredentialsUpdateType, true);
-    assert_eq!((tgt.Endpoint.as_str(), tgt.TargetBucket.as_str(), tgt.Secure), ("old:9000", "old", false));
+    apply_target_update(&mut tgt, &target(), admin_types::CREDENTIALS_UPDATE_TYPE, true);
+    assert_eq!((tgt.endpoint.as_str(), tgt.target_bucket.as_str(), tgt.secure), ("old:9000", "old", false));
 }
 
 #[test]
 fn an_unknown_operation_changes_nothing() {
     let mut tgt = stored();
-    applyTargetUpdate(&mut tgt, &target(), admin_types::ConfigurationUpdateType, false);
-    assert_eq!(tgt.Endpoint, "old:9000");
-    assert_eq!(tgt.Path, "off");
+    apply_target_update(&mut tgt, &target(), admin_types::CONFIGURATION_UPDATE_TYPE, false);
+    assert_eq!(tgt.endpoint, "old:9000");
+    assert_eq!(tgt.path, "off");
 }
 
 #[test]
 fn the_update_operations_are_the_true_query_keys() {
     let c = call(fresh(), "PUT", "/api/v1/buckets/b/replication-targets?update=true&creds=true&path=true&sync=false&bogus=true", &[]);
-    assert_eq!(admin_types::GetTargetUpdateOps(&queryValues(&c)), vec![admin_types::CredentialsUpdateType, admin_types::PathUpdateType]);
+    assert_eq!(admin_types::get_target_update_ops(&query_values(&c)), vec![admin_types::CREDENTIALS_UPDATE_TYPE, admin_types::PATH_UPDATE_TYPE]);
     let none = call(fresh(), "PUT", "/api/v1/buckets/b/replication-targets", &[]);
-    assert!(admin_types::GetTargetUpdateOps(&queryValues(&none)).is_empty());
+    assert!(admin_types::get_target_update_ops(&query_values(&none)).is_empty());
 }
 
 #[test]
 fn a_missing_config_is_absent_and_other_errors_stay() {
     let absent = |e: &anyhow::Error| e.to_string() == "gone";
-    assert_eq!(orAbsent(Ok(5), absent).unwrap(), Some(5));
-    assert_eq!(orAbsent::<i32>(Err(anyhow::anyhow!("gone")), absent).unwrap(), None);
-    assert_eq!(orAbsent::<i32>(Err(anyhow::anyhow!("disk")), absent).unwrap_err().to_string(), "disk");
+    assert_eq!(or_absent(Ok(5), absent).unwrap(), Some(5));
+    assert_eq!(or_absent::<i32>(Err(anyhow::anyhow!("gone")), absent).unwrap(), None);
+    assert_eq!(or_absent::<i32>(Err(anyhow::anyhow!("disk")), absent).unwrap_err().to_string(), "disk");
 }
 
 #[test]
 fn the_streams_write_lines_and_a_space_when_idle() {
-    let line = jsonLines(Frame::Item(serde_json::json!({"bucket": "photos"}))).unwrap();
+    let line = json_lines(Frame::Item(serde_json::json!({"bucket": "photos"}))).unwrap();
     assert_eq!(line.as_ref(), b"{\"bucket\":\"photos\"}\n");
-    assert_eq!(jsonLines::<u8>(Frame::Idle).unwrap().as_ref(), b" ");
+    assert_eq!(json_lines::<u8>(Frame::Idle).unwrap().as_ref(), b" ");
 }
 
 #[test]
 fn the_archive_holds_the_config_files_the_import_reads() {
-    assert_eq!(exportedConfigFiles.len(), 11);
-    for f in [bucketPolicyConfig, bucketLifecycleConfig, bucketQuotaConfigFile, objectLockConfig, bucketVersioningConfig, bucketTargetsFile] {
-        assert!(exportedConfigFiles.contains(&f), "{f}");
+    assert_eq!(EXPORTED_CONFIG_FILES.len(), 11);
+    for f in [BUCKET_POLICY_CONFIG, BUCKET_LIFECYCLE_CONFIG, BUCKET_QUOTA_CONFIG_FILE, OBJECT_LOCK_CONFIG, BUCKET_VERSIONING_CONFIG, BUCKET_TARGETS_FILE] {
+        assert!(EXPORTED_CONFIG_FILES.contains(&f), "{f}");
     }
 }
 
 #[test]
 fn the_import_report_names_the_status_of_each_config() {
-    let mut rpt = importMetaReport::default();
-    rpt.SetStatus("photos", bucketQuotaConfigFile, None);
-    rpt.SetStatus("photos", bucketPolicyConfig, Some(&anyhow::anyhow!("bad")));
-    rpt.SetStatus("odd", "", Some(&anyhow::anyhow!("malformed")));
-    let photos = &rpt.Buckets["photos"];
-    assert!(photos.Quota.IsSet && photos.Quota.Err.is_empty());
-    assert!(photos.Policy.IsSet && photos.Policy.Err == "bad");
-    assert_eq!(rpt.Buckets["odd"].Err, "malformed");
+    let mut rpt = ImportMetaReport::default();
+    rpt.set_status("photos", BUCKET_QUOTA_CONFIG_FILE, None);
+    rpt.set_status("photos", BUCKET_POLICY_CONFIG, Some(&anyhow::anyhow!("bad")));
+    rpt.set_status("odd", "", Some(&anyhow::anyhow!("malformed")));
+    let photos = &rpt.buckets["photos"];
+    assert!(photos.quota.is_set && photos.quota.err.is_empty());
+    assert!(photos.policy.is_set && photos.policy.err == "bad");
+    assert_eq!(rpt.buckets["odd"].err, "malformed");
 }

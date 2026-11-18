@@ -11,7 +11,7 @@ use crate::internal::hash;
 
 impl ObjectInfo {
     // ToLifecycleOpts returns lifecycle.ObjectOpts value for oi.
-    pub fn ToLifecycleOpts(&self) -> lifecycle::ObjectOpts {
+    pub fn to_lifecycle_opts(&self) -> lifecycle::ObjectOpts {
         let oi = self;
         // A time that was never set is Go's zero time.Time (the default Time), which is what the lifecycle package
         // tests with IsZero. ObjectInfo.RestoreExpires is unset for every object that was not restored from a tier
@@ -20,21 +20,21 @@ impl ObjectInfo {
         // DeleteRestored(Version)Action for every version, whatever the rules said (DOS-83: the scanner emptied
         // buckets that had a lifecycle configuration).
         lifecycle::ObjectOpts {
-            Name: oi.Name.clone(),
-            UserTags: oi.UserTags.clone(),
-            VersionID: oi.VersionID.clone(),
-            ModTime: oi.ModTime,
-            Size: oi.Size,
-            IsLatest: oi.IsLatest,
-            NumVersions: oi.NumVersions as isize,
-            DeleteMarker: oi.DeleteMarker,
-            SuccessorModTime: oi.SuccessorModTime,
-            RestoreOngoing: oi.RestoreOngoing,
-            RestoreExpires: oi.RestoreExpires,
-            TransitionStatus: oi.TransitionedObject.Status.clone(),
-            UserDefined: oi.UserDefined.clone(),
-            VersionPurgeStatus: oi.VersionPurgeStatus.clone(),
-            ReplicationStatus: oi.ReplicationStatus.clone(),
+            name: oi.name.clone(),
+            user_tags: oi.user_tags.clone(),
+            version_id: oi.version_id.clone(),
+            mod_time: oi.mod_time,
+            size: oi.size,
+            is_latest: oi.is_latest,
+            num_versions: oi.num_versions as isize,
+            delete_marker: oi.delete_marker,
+            successor_mod_time: oi.successor_mod_time,
+            restore_ongoing: oi.restore_ongoing,
+            restore_expires: oi.restore_expires,
+            transition_status: oi.transitioned_object.status.clone(),
+            user_defined: oi.user_defined.clone(),
+            version_purge_status: oi.version_purge_status.clone(),
+            replication_status: oi.replication_status.clone(),
             ..Default::default()
         }
     }
@@ -43,33 +43,33 @@ impl ObjectInfo {
 impl ObjectInfo {
     // IsRemote returns true if this object version's contents are in its remote
     // tier.
-    pub fn IsRemote(&self) -> bool {
-        if self.TransitionedObject.Status != lifecycle::TransitionComplete {
+    pub fn is_remote(&self) -> bool {
+        if self.transitioned_object.status != lifecycle::TRANSITION_COMPLETE {
             return false;
         }
-        !isRestoredObjectOnDisk(&self.UserDefined)
+        !is_restored_object_on_disk(&self.user_defined)
     }
 }
 
 impl ObjectInfo {
     /// ReplicationState - returns replication state using other internal replication metadata in ObjectInfo
-    pub fn ReplicationState(&self) -> ReplicationState {
+    pub fn replication_state(&self) -> ReplicationState {
         let mut rs = ReplicationState {
-            ReplicationStatusInternal: self.ReplicationStatusInternal.clone(),
-            VersionPurgeStatusInternal: self.VersionPurgeStatusInternal.clone(),
-            ReplicateDecisionStr: self.replicationDecision.clone(),
-            Targets: HashMap::new(),
-            PurgeTargets: HashMap::new(),
-            ResetStatusesMap: HashMap::new(),
+            replication_status_internal: self.replication_status_internal.clone(),
+            version_purge_status_internal: self.version_purge_status_internal.clone(),
+            replicate_decision_str: self.replication_decision.clone(),
+            targets: HashMap::new(),
+            purge_targets: HashMap::new(),
+            reset_statuses_map: HashMap::new(),
             ..Default::default()
         };
-        rs.Targets = replicationStatusesMap(&self.ReplicationStatusInternal);
-        rs.PurgeTargets = versionPurgeStatusesMap(&self.VersionPurgeStatusInternal);
-        for (k, v) in self.UserDefined.iter() {
-            if k.starts_with(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)) {
-                let pfx = format!("{}-", format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset));
+        rs.targets = replication_statuses_map(&self.replication_status_internal);
+        rs.purge_targets = version_purge_statuses_map(&self.version_purge_status_internal);
+        for (k, v) in self.user_defined.iter() {
+            if k.starts_with(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET)) {
+                let pfx = format!("{}-", format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET));
                 let arn = k.strip_prefix(pfx.as_str()).unwrap_or(k.as_str()).to_string();
-                rs.ResetStatusesMap.insert(arn, v.clone());
+                rs.reset_statuses_map.insert(arn, v.clone());
             }
         }
         rs
@@ -78,14 +78,14 @@ impl ObjectInfo {
 
 impl ObjectInfo {
     /// TargetReplicationStatus - returns replication status of a target
-    pub fn TargetReplicationStatus(&self, arn: &str) -> replication::StatusType {
+    pub fn target_replication_status(&self, arn: &str) -> replication::StatusType {
         let status = replication::StatusType::default();
-        for repStatMatch in replStatusRegex.captures_iter(&self.ReplicationStatusInternal) {
-            if repStatMatch.len() != 3 {
+        for rep_stat_match in REPL_STATUS_REGEX.captures_iter(&self.replication_status_internal) {
+            if rep_stat_match.len() != 3 {
                 return status;
             }
-            if &repStatMatch[1] == arn {
-                return replication::StatusType(repStatMatch[2].to_string());
+            if &rep_stat_match[1] == arn {
+                return replication::StatusType(rep_stat_match[2].to_string());
             }
         }
         status
@@ -94,14 +94,14 @@ impl ObjectInfo {
 
 impl ReplicateObjectInfo {
     /// TargetReplicationStatus - returns replication status of a target
-    pub fn TargetReplicationStatus(&self, arn: &str) -> replication::StatusType {
+    pub fn target_replication_status(&self, arn: &str) -> replication::StatusType {
         let status = replication::StatusType::default();
-        for repStatMatch in replStatusRegex.captures_iter(&self.ReplicationStatusInternal) {
-            if repStatMatch.len() != 3 {
+        for rep_stat_match in REPL_STATUS_REGEX.captures_iter(&self.replication_status_internal) {
+            if rep_stat_match.len() != 3 {
                 return status;
             }
-            if &repStatMatch[1] == arn {
-                return replication::StatusType(repStatMatch[2].to_string());
+            if &rep_stat_match[1] == arn {
+                return replication::StatusType(rep_stat_match[2].to_string());
             }
         }
         status
@@ -110,16 +110,16 @@ impl ReplicateObjectInfo {
 
 impl ObjectInfo {
     // IsCompressed returns true if the object is marked as compressed.
-    pub fn IsCompressed(&self) -> bool {
-        self.UserDefined.contains_key(&format!("{}compression", ReservedMetadataPrefix))
+    pub fn is_compressed(&self) -> bool {
+        self.user_defined.contains_key(&format!("{}compression", RESERVED_METADATA_PREFIX))
     }
 
     // IsCompressedOK returns whether the object is compressed and can be decompressed.
-    pub fn IsCompressedOK(&self) -> Result<bool> {
-        let Some(scheme) = self.UserDefined.get(&format!("{}compression", ReservedMetadataPrefix)) else {
+    pub fn is_compressed_ok(&self) -> Result<bool> {
+        let Some(scheme) = self.user_defined.get(&format!("{}compression", RESERVED_METADATA_PREFIX)) else {
             return Ok(false);
         };
-        if scheme == compressionAlgorithmV1 || scheme == compressionAlgorithmV2 {
+        if scheme == COMPRESSION_ALGORITHM_V1 || scheme == COMPRESSION_ALGORITHM_V2 {
             return Ok(true);
         }
         // returns (true, error) in Go
@@ -127,61 +127,61 @@ impl ObjectInfo {
     }
 
     // storedActualSizeValue - the actual size recorded in the metadata, empty when there is none.
-    fn storedActualSizeValue(&self) -> String {
-        self.UserDefined
-            .get(&format!("{}actual-size", ReservedMetadataPrefix))
+    fn stored_actual_size_value(&self) -> String {
+        self.user_defined
+            .get(&format!("{}actual-size", RESERVED_METADATA_PREFIX))
             .cloned()
             .unwrap_or_default()
     }
 
     // compressedActualSize - the actual size of a compressed object.
-    fn compressedActualSize(&self) -> Result<i64> {
-        let sizeStr = self.storedActualSizeValue();
-        if sizeStr != "" {
-            return sizeStr
+    fn compressed_actual_size(&self) -> Result<i64> {
+        let size_str = self.stored_actual_size_value();
+        if size_str != "" {
+            return size_str
                 .parse::<i64>()
                 .map_err(|_| anyhow::Error::new(RequestError::InvalidDecompressedSize));
         }
-        let mut actualSize: i64 = 0;
-        for part in self.Parts.iter() {
-            actualSize += part.ActualSize;
+        let mut actual_size: i64 = 0;
+        for part in self.parts.iter() {
+            actual_size += part.actual_size;
         }
-        if (actualSize == 0) && (actualSize != self.Size) {
+        if (actual_size == 0) && (actual_size != self.size) {
             return Err(anyhow::Error::new(RequestError::InvalidDecompressedSize));
         }
-        Ok(actualSize)
+        Ok(actual_size)
     }
 
     // encryptedActualSize - the actual size of an encrypted object.
-    fn encryptedActualSize(&self) -> Result<i64> {
-        let sizeStr = self.storedActualSizeValue();
-        if sizeStr != "" {
-            return sizeStr
+    fn encrypted_actual_size(&self) -> Result<i64> {
+        let size_str = self.stored_actual_size_value();
+        if size_str != "" {
+            return size_str
                 .parse::<i64>()
                 .map_err(|_| anyhow::Error::new(TamperError::ObjectTampered));
         }
-        let (actualSize, derr) = self.DecryptedSize();
+        let (actual_size, derr) = self.decrypted_size();
         if let Some(e) = derr {
             return Err(e);
         }
-        if (actualSize == 0) && (actualSize != self.Size) {
+        if (actual_size == 0) && (actual_size != self.size) {
             return Err(anyhow::Error::new(TamperError::ObjectTampered));
         }
-        Ok(actualSize)
+        Ok(actual_size)
     }
 
     // GetActualSize - returns the actual size of the stored object
-    pub fn GetActualSize(&self) -> Result<i64> {
-        if let Some(actualSize) = self.ActualSize {
-            return Ok(actualSize);
+    pub fn get_actual_size(&self) -> Result<i64> {
+        if let Some(actual_size) = self.actual_size {
+            return Ok(actual_size);
         }
-        if self.IsCompressed() {
-            return self.compressedActualSize();
+        if self.is_compressed() {
+            return self.compressed_actual_size();
         }
-        if let (_, true) = crypto::IsEncrypted(&self.UserDefined) {
-            return self.encryptedActualSize();
+        if let (_, true) = crypto::is_encrypted(&self.user_defined) {
+            return self.encrypted_actual_size();
         }
-        Ok(self.Size)
+        Ok(self.size)
     }
 }
 
@@ -189,44 +189,44 @@ impl ObjectInfo {
     // isMultipart returns true if the current object is
     // uploaded by the user using multipart mechanism:
     // initiate new multipart, upload part, complete upload
-    pub fn isMultipart(&self) -> bool {
+    pub fn is_multipart(&self) -> bool {
         let o = self;
-        let (_, encrypted) = crypto::IsEncrypted(&o.UserDefined);
-        if encrypted && !(crypto::IsMultiPart(&o.UserDefined) && o.hasDecryptablePartSizes()) {
+        let (_, encrypted) = crypto::is_encrypted(&o.user_defined);
+        if encrypted && !(crypto::is_multi_part(&o.user_defined) && o.has_decryptable_part_sizes()) {
             return false;
         }
 
         // Further check if this object is uploaded using multipart mechanism
         // by the user and it is not about Erasure internally splitting the
         // object into parts in PutObject()
-        o.ETag.len() != 32
+        o.e_tag.len() != 32
     }
 
     // hasDecryptablePartSizes - every part size is a valid encrypted size.
-    fn hasDecryptablePartSizes(&self) -> bool {
-        self.Parts.iter().all(|part| sio::DecryptedSize(part.Size as u64).is_ok())
+    fn has_decryptable_part_sizes(&self) -> bool {
+        self.parts.iter().all(|part| sio::decrypted_size(part.size as u64).is_ok())
     }
 }
 
 impl MultipartInfo {
     // KMSKeyID returns in AWS compatible KMS KeyID() format.
-    pub fn KMSKeyID(&self) -> String {
-        kmsKeyIDFromMetadata(&self.UserDefined)
+    pub fn kms_key_id(&self) -> String {
+        kms_key_id_from_metadata(&self.user_defined)
     }
 }
 
 impl ObjectInfo {
     // KMSKeyID returns in AWS compatible KMS KeyID() format.
-    pub fn KMSKeyID(&self) -> String {
-        kmsKeyIDFromMetadata(&self.UserDefined)
+    pub fn kms_key_id(&self) -> String {
+        kms_key_id_from_metadata(&self.user_defined)
     }
 }
 
 impl ObjectInfo {
     // deleteAllTierRefuses: see tierRefusesDeleteAll.
-    pub fn deleteAllTierRefuses(&self) -> bool {
-        let t = &self.TransitionedObject;
-        tierRefusesDeleteAll(t.FreeVersion, &t.Status, &t.Tier, &t.Name)
+    pub fn delete_all_tier_refuses(&self) -> bool {
+        let t = &self.transitioned_object;
+        tier_refuses_delete_all(t.free_version, &t.status, &t.tier, &t.name)
     }
 }
 
@@ -235,26 +235,26 @@ impl ObjectInfo {
     // DecryptedSize returns the size of the object after decryption in bytes.
     // It returns an error if the object is not encrypted or marked as encrypted
     // but has an invalid size.
-    pub fn DecryptedSize(&self) -> (i64, Option<Error>) {
+    pub fn decrypted_size(&self) -> (i64, Option<Error>) {
         let o = self;
-        let (_, ok) = crypto::IsEncrypted(&o.UserDefined);
+        let (_, ok) = crypto::is_encrypted(&o.user_defined);
         if !ok {
             return (-1, Some(anyhow!("Cannot compute decrypted size of an unencrypted object")));
         }
 
-        if !o.isMultipart() {
-            return match sio::DecryptedSize(o.Size as u64) {
+        if !o.is_multipart() {
+            return match sio::decrypted_size(o.size as u64) {
                 Ok(size) => (size as i64, None),
                 Err(_) => (0, Some(anyhow::Error::new(TamperError::ObjectTampered))), // assign correct error type
             };
         }
 
         let mut size: i64 = 0;
-        for part in o.Parts.iter() {
-            let Ok(partSize) = sio::DecryptedSize(part.Size as u64) else {
+        for part in o.parts.iter() {
+            let Ok(part_size) = sio::decrypted_size(part.size as u64) else {
                 return (-1, Some(anyhow::Error::new(TamperError::ObjectTampered)));
             };
-            size += partSize as i64;
+            size += part_size as i64;
         }
         (size, None)
     }
@@ -266,32 +266,32 @@ impl ObjectInfo {
     // `ssecKey` is the SSE-C customer key. An SSE-C object cannot be opened without it: with an empty key the sealed
     // `Checksum` stays on the object (no doomed unseal, no log line) and `decryptPartsChecksums(headers)` of the request
     // path fills the parts later.
-    pub fn decryptStoredPartsChecksumsWith(&mut self, dec: &dyn MetaDecrypter, ssecKey: &[u8]) {
+    pub fn decrypt_stored_parts_checksums_with(&mut self, dec: &dyn MetaDecrypter, ssec_key: &[u8]) {
         let o = self;
-        let mut data = o.Checksum.clone();
+        let mut data = o.checksum.clone();
         if data.len() == 0 {
             return;
         }
-        let (_, encrypted) = crypto::IsEncrypted(&o.UserDefined);
-        if encrypted && ssecKey.is_empty() && crypto::Type::IsEncrypted(&crypto::SSEC, &o.UserDefined) {
+        let (_, encrypted) = crypto::is_encrypted(&o.user_defined);
+        if encrypted && ssec_key.is_empty() && crypto::Type::is_encrypted(&crypto::SSEC, &o.user_defined) {
             return;
         }
         if encrypted {
             if !dec.decrypts() {
                 return;
             }
-            data = match dec.decrypt_object_meta(o, ssecKey, "object-checksum", data) {
+            data = match dec.decrypt_object_meta(o, ssec_key, "object-checksum", data) {
                 Ok(d) => d,
                 Err(err) => {
-                    logChecksumDecryptError(err);
+                    log_checksum_decrypt_error(err);
                     return;
                 }
             };
         }
-        let cs = hash::ReadPartCheckSums(&data);
-        if cs.len() == o.Parts.len() {
-            for i in 0..o.Parts.len() {
-                o.Parts[i].Checksums = cs[i].clone();
+        let cs = hash::read_part_check_sums(&data);
+        if cs.len() == o.parts.len() {
+            for i in 0..o.parts.len() {
+                o.parts[i].checksums = cs[i].clone();
             }
         }
     }
@@ -299,8 +299,8 @@ impl ObjectInfo {
 
 // logChecksumDecryptError - logs why the object checksum could not be opened, a mismatching
 // secret key is the caller's mistake and not logged.
-fn logChecksumDecryptError(err: Error) {
+fn log_checksum_decrypt_error(err: Error) {
     if !s3lite_errkit::has(&err, &crypto::SseError::SecretKeyMismatch) {
-        encLogIf(&GlobalContext, err, &[]);
+        enc_log_if(&GLOBAL_CONTEXT, err, &[]);
     }
 }

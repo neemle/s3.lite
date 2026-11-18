@@ -15,39 +15,39 @@ use s3lite_kernel::domain::kernel::{units};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
 use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3c;
-use crate::reloc::reserved::ReservedMetadataPrefixLower;
+use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 
 mod msgp_gen;
 mod timed;
 pub use timed::*;
 
 /// ReplicationReset has reset id and timestamp of last reset operation
-pub const ReplicationReset: &str = "replication-reset";
+pub const REPLICATION_RESET: &str = "replication-reset";
 
 /// ReplicationStatus has internal replication status - stringified representation of target's replication status for all replication
 /// activity initiated from this cluster
-pub const ReplicationStatus: &str = "replication-status";
+pub const REPLICATION_STATUS: &str = "replication-status";
 
 /// ReplicationTimestamp - the last time replication was initiated on this cluster for this object version
-pub const ReplicationTimestamp: &str = "replication-timestamp";
+pub const REPLICATION_TIMESTAMP: &str = "replication-timestamp";
 
 /// ReplicaStatus - this header is present if a replica was received by this cluster for this object version
-pub const ReplicaStatus: &str = "replica-status";
+pub const REPLICA_STATUS: &str = "replica-status";
 
 /// ReplicaTimestamp - the last time a replica was received by this cluster for this object version
-pub const ReplicaTimestamp: &str = "replica-timestamp";
+pub const REPLICA_TIMESTAMP: &str = "replica-timestamp";
 
 /// TaggingTimestamp - the last time a tag metadata modification happened on this cluster for this object version
-pub const TaggingTimestamp: &str = "tagging-timestamp";
+pub const TAGGING_TIMESTAMP: &str = "tagging-timestamp";
 
 /// ObjectLockRetentionTimestamp - the last time a object lock metadata modification happened on this cluster for this object version
-pub const ObjectLockRetentionTimestamp: &str = "objectlock-retention-timestamp";
+pub const OBJECT_LOCK_RETENTION_TIMESTAMP: &str = "objectlock-retention-timestamp";
 
 /// ObjectLockLegalHoldTimestamp - the last time a legal hold metadata modification happened on this cluster for this object version
-pub const ObjectLockLegalHoldTimestamp: &str = "objectlock-legalhold-timestamp";
+pub const OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP: &str = "objectlock-legalhold-timestamp";
 
 /// ReplicationSsecChecksumHeader - the encrypted checksum of the SSE-C encrypted object.
-pub const ReplicationSsecChecksumHeader: &str = "X-Minio-Replication-Ssec-Crc";
+pub const REPLICATION_SSEC_CHECKSUM_HEADER: &str = "X-Minio-Replication-Ssec-Crc";
 
 /// matches k1 with all keys, returns 'true' if one of them matches
 pub fn equals(k1: &str, keys: &[&str]) -> bool {
@@ -59,30 +59,35 @@ pub fn equals(k1: &str, keys: &[&str]) -> bool {
     false
 }
 
-pub const minLargeObjSize: i64 = 128 * units::MIB as i64; // 128MiB
+pub const MIN_LARGE_OBJ_SIZE: i64 = 128 * units::MIB as i64; // 128MiB
 
-pub static replStatusRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([^=].*?)=([^,].*?);").unwrap());
+pub static REPL_STATUS_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([^=].*?)=([^,].*?);").unwrap());
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct replicateTargetDecision {
-    pub Replicate: bool,     // Replicate to this target
-    pub Synchronous: bool,   // Synchronous replication configured.
-    pub Arn: String,         // ARN of replication target
-    pub ID: String,
+#[serde(rename = "replicateTargetDecision")]
+pub struct ReplicateTargetDecision {
+    #[serde(rename = "Replicate")]
+    pub replicate: bool,     // Replicate to this target
+    #[serde(rename = "Synchronous")]
+    pub synchronous: bool,   // Synchronous replication configured.
+    #[serde(rename = "Arn")]
+    pub arn: String,         // ARN of replication target
+    #[serde(rename = "ID")]
+    pub id: String,
 }
 
-impl replicateTargetDecision {
-    pub fn String(&self) -> String {
-        format!("{};{};{};{}", self.Replicate, self.Synchronous, self.Arn, self.ID)
+impl ReplicateTargetDecision {
+    pub fn string(&self) -> String {
+        format!("{};{};{};{}", self.replicate, self.synchronous, self.arn, self.id)
     }
 }
 
-pub fn newReplicateTargetDecision(arn: &str, replicate: bool, sync: bool) -> replicateTargetDecision {
+pub fn new_replicate_target_decision(arn: &str, replicate: bool, sync: bool) -> ReplicateTargetDecision {
     
-    replicateTargetDecision {
-        Replicate: replicate,
-        Synchronous: sync,
-        Arn: arn.to_string(),
+    ReplicateTargetDecision {
+        replicate: replicate,
+        synchronous: sync,
+        arn: arn.to_string(),
         ..Default::default()
     }
 }
@@ -90,14 +95,15 @@ pub fn newReplicateTargetDecision(arn: &str, replicate: bool, sync: bool) -> rep
 /// ReplicateDecision represents replication decision for each target
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ReplicateDecision {
-    pub targetsMap: HashMap<String, replicateTargetDecision>,
+    #[serde(rename = "targetsMap")]
+    pub targets_map: HashMap<String, ReplicateTargetDecision>,
 }
 
 impl ReplicateDecision {
     /// ReplicateAny returns true if at least one target qualifies for replication
-    pub fn ReplicateAny(&self) -> bool {
-        for t in self.targetsMap.values() {
-            if t.Replicate {
+    pub fn replicate_any(&self) -> bool {
+        for t in self.targets_map.values() {
+            if t.replicate {
                 return true;
             }
         }
@@ -105,19 +111,19 @@ impl ReplicateDecision {
     }
 
     /// Synchronous returns true if at least one target qualifies for synchronous replication
-    pub fn Synchronous(&self) -> bool {
-        for t in self.targetsMap.values() {
-            if t.Synchronous {
+    pub fn synchronous(&self) -> bool {
+        for t in self.targets_map.values() {
+            if t.synchronous {
                 return true;
             }
         }
         false
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let mut b = String::new();
-        for (key, value) in self.targetsMap.iter() {
-            b.push_str(&format!("{}={},", key, value.String()));
+        for (key, value) in self.targets_map.iter() {
+            b.push_str(&format!("{}={},", key, value.string()));
         }
         match b.strip_suffix(',') {
             Some(s) => s.to_string(),
@@ -126,17 +132,17 @@ impl ReplicateDecision {
     }
 
     /// Set updates ReplicateDecision with target's replication decision
-    pub fn Set(&mut self, t: replicateTargetDecision) {
+    pub fn set(&mut self, t: ReplicateTargetDecision) {
         // (Go: nil map check; HashMap is always initialised)
-        self.targetsMap.insert(t.Arn.clone(), t);
+        self.targets_map.insert(t.arn.clone(), t);
     }
 
     /// PendingStatus returns a stringified representation of internal replication status with all targets marked as `PENDING`
-    pub fn PendingStatus(&self) -> String {
+    pub fn pending_status(&self) -> String {
         let mut b = String::new();
-        for k in self.targetsMap.values() {
-            if k.Replicate {
-                b.push_str(&format!("{}={};", k.Arn, replication::Pending.String()));
+        for k in self.targets_map.values() {
+            if k.replicate {
+                b.push_str(&format!("{}={};", k.arn, replication::PENDING.string()));
             }
         }
         b
@@ -151,234 +157,247 @@ pub struct ResyncDecision {
 
 impl ResyncDecision {
     /// Empty returns true if no targets with resync decision present
-    pub fn Empty(&self) -> bool {
+    pub fn empty(&self) -> bool {
         self.targets.is_none()
     }
 
-    pub fn mustResync(&self) -> bool {
-        self.targets.as_ref().is_some_and(|targets| targets.values().any(|v| v.Replicate))
+    pub fn must_resync(&self) -> bool {
+        self.targets.as_ref().is_some_and(|targets| targets.values().any(|v| v.replicate))
     }
 
-    pub fn mustResyncTarget(&self, tgtArn: &str) -> bool {
+    pub fn must_resync_target(&self, tgt_arn: &str) -> bool {
         let Some(targets) = &self.targets else {
             return false;
         };
-        let v = targets.get(tgtArn);
-        v.is_some_and(|v| v.Replicate)
+        let v = targets.get(tgt_arn);
+        v.is_some_and(|v| v.replicate)
     }
 }
 
 /// ResyncTargetDecision is struct that represents resync decision for this target
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ResyncTargetDecision {
-    pub Replicate: bool,
-    pub ResetID: String,
-    pub ResetBeforeDate: Timestamp,
+    #[serde(rename = "Replicate")]
+    pub replicate: bool,
+    #[serde(rename = "ResetID")]
+    pub reset_id: String,
+    #[serde(rename = "ResetBeforeDate")]
+    pub reset_before_date: Timestamp,
 }
 
 /// ReplicationState represents internal replication state
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ReplicationState {
-    pub ReplicaTimeStamp: Timestamp,         // timestamp when last replica update was received
-    pub ReplicaStatus: replication::StatusType,  // replica statusstringis
-    pub DeleteMarker: bool,                      // represents DeleteMarker replication state
-    pub ReplicationTimeStamp: Timestamp,     // timestamp when last replication activity happened
-    pub ReplicationStatusInternal: String,       // stringified representation of all replication activity
+    #[serde(rename = "ReplicaTimeStamp")]
+    pub replica_time_stamp: Timestamp,         // timestamp when last replica update was received
+    #[serde(rename = "ReplicaStatus")]
+    pub replica_status: replication::StatusType,  // replica statusstringis
+    #[serde(rename = "DeleteMarker")]
+    pub delete_marker: bool,                      // represents DeleteMarker replication state
+    #[serde(rename = "ReplicationTimeStamp")]
+    pub replication_time_stamp: Timestamp,     // timestamp when last replication activity happened
+    #[serde(rename = "ReplicationStatusInternal")]
+    pub replication_status_internal: String,       // stringified representation of all replication activity
     // VersionPurgeStatusInternal is internally in the format "arn1=PENDING;arn2=COMPLETED;"
-    pub VersionPurgeStatusInternal: String,                      // stringified representation of all version purge statuses
-    pub ReplicateDecisionStr: String,                            // stringified representation of replication decision for each target
-    pub Targets: HashMap<String, replication::StatusType>,       // map of ARN->replication status for ongoing replication activity
-    pub PurgeTargets: HashMap<String, VersionPurgeStatusType>,   // map of ARN->VersionPurgeStatus for all the targets
-    pub ResetStatusesMap: HashMap<String, String>,               // map of ARN-> stringified reset id and timestamp for all the targets
+    #[serde(rename = "VersionPurgeStatusInternal")]
+    pub version_purge_status_internal: String,                      // stringified representation of all version purge statuses
+    #[serde(rename = "ReplicateDecisionStr")]
+    pub replicate_decision_str: String,                            // stringified representation of replication decision for each target
+    #[serde(rename = "Targets")]
+    pub targets: HashMap<String, replication::StatusType>,       // map of ARN->replication status for ongoing replication activity
+    #[serde(rename = "PurgeTargets")]
+    pub purge_targets: HashMap<String, VersionPurgeStatusType>,   // map of ARN->VersionPurgeStatus for all the targets
+    #[serde(rename = "ResetStatusesMap")]
+    pub reset_statuses_map: HashMap<String, String>,               // map of ARN-> stringified reset id and timestamp for all the targets
 }
 
 impl ReplicationState {
     /// Equal returns true if replication state is identical for version purge statuses and (replica)tion statuses.
-    pub fn Equal(&self, o: &ReplicationState) -> bool {
-        self.ReplicaStatus == o.ReplicaStatus &&
-            self.ReplicationStatusInternal == o.ReplicationStatusInternal &&
-            self.VersionPurgeStatusInternal == o.VersionPurgeStatusInternal
+    pub fn equal(&self, o: &ReplicationState) -> bool {
+        self.replica_status == o.replica_status &&
+            self.replication_status_internal == o.replication_status_internal &&
+            self.version_purge_status_internal == o.version_purge_status_internal
     }
 
     /// CompositeReplicationStatus returns overall replication status for the object version being replicated.
-    pub fn CompositeReplicationStatus(&self) -> replication::StatusType {
-        if self.ReplicationStatusInternal != "" {
-            let cur = replication::StatusType(self.ReplicationStatusInternal.clone());
-            let known = [&*replication::Pending, &*replication::Completed, &*replication::Failed, &*replication::Replica];
+    pub fn composite_replication_status(&self) -> replication::StatusType {
+        if self.replication_status_internal != "" {
+            let cur = replication::StatusType(self.replication_status_internal.clone());
+            let known = [&*replication::PENDING, &*replication::COMPLETED, &*replication::FAILED, &*replication::REPLICA];
             if known.iter().any(|k| cur == **k) {
                 // for backward compatibility
                 return cur;
             }
-            return self.compositeFromTargets();
+            return self.composite_from_targets();
         }
-        if !self.ReplicaStatus.Empty() {
-            return self.ReplicaStatus.clone();
+        if !self.replica_status.empty() {
+            return self.replica_status.clone();
         }
         replication::StatusType::default()
     }
 
     /// The overall status derived from the per-target statuses.
-    fn compositeFromTargets(&self) -> replication::StatusType {
-        let replStatus = getCompositeReplicationStatus(&self.Targets);
+    fn composite_from_targets(&self) -> replication::StatusType {
+        let repl_status = get_composite_replication_status(&self.targets);
         // return REPLICA status if replica received timestamp is later than replication timestamp
         // provided object replication completed for all targets.
-        if self.ReplicaTimeStamp == Timestamp::epoch() || self.ReplicaTimeStamp.is_zero() {
-            return replStatus;
+        if self.replica_time_stamp == Timestamp::epoch() || self.replica_time_stamp.is_zero() {
+            return repl_status;
         }
-        if replStatus == *replication::Completed && self.ReplicaTimeStamp > self.ReplicationTimeStamp {
-            return self.ReplicaStatus.clone();
+        if repl_status == *replication::COMPLETED && self.replica_time_stamp > self.replication_time_stamp {
+            return self.replica_status.clone();
         }
-        replStatus
+        repl_status
     }
 
     /// CompositeVersionPurgeStatus returns overall replication purge status for the permanent delete being replicated.
-    pub fn CompositeVersionPurgeStatus(&self) -> VersionPurgeStatusType {
-        let cur = replication::VersionPurgeStatusType(self.VersionPurgeStatusInternal.clone());
-        if cur == *replication::VersionPurgePending || cur == *replication::VersionPurgeComplete || cur == *replication::VersionPurgeFailed {
+    pub fn composite_version_purge_status(&self) -> VersionPurgeStatusType {
+        let cur = replication::VersionPurgeStatusType(self.version_purge_status_internal.clone());
+        if cur == *replication::VERSION_PURGE_PENDING || cur == *replication::VERSION_PURGE_COMPLETE || cur == *replication::VERSION_PURGE_FAILED {
             // for backward compatibility
-            replication::VersionPurgeStatusType(self.VersionPurgeStatusInternal.clone())
+            replication::VersionPurgeStatusType(self.version_purge_status_internal.clone())
         } else {
-            getCompositeVersionPurgeStatus(&self.PurgeTargets)
+            get_composite_version_purge_status(&self.purge_targets)
         }
     }
 }
 
 /// constructs a replication status map from string representation
-pub fn replicationStatusesMap(s: &str) -> HashMap<String, replication::StatusType> {
+pub fn replication_statuses_map(s: &str) -> HashMap<String, replication::StatusType> {
     let mut targets: HashMap<String, replication::StatusType> = HashMap::new();
-    for repStatMatch in replStatusRegex.captures_iter(s) {
-        if repStatMatch.len() != 3 {
+    for rep_stat_match in REPL_STATUS_REGEX.captures_iter(s) {
+        if rep_stat_match.len() != 3 {
             continue;
         }
-        let status = replication::StatusType(repStatMatch[2].to_string());
-        targets.insert(repStatMatch[1].to_string(), status);
+        let status = replication::StatusType(rep_stat_match[2].to_string());
+        targets.insert(rep_stat_match[1].to_string(), status);
     }
     targets
 }
 
 /// constructs a version purge status map from string representation
-pub fn versionPurgeStatusesMap(s: &str) -> HashMap<String, VersionPurgeStatusType> {
+pub fn version_purge_statuses_map(s: &str) -> HashMap<String, VersionPurgeStatusType> {
     let mut targets: HashMap<String, VersionPurgeStatusType> = HashMap::new();
-    for purgeStatusMatch in replStatusRegex.captures_iter(s) {
-        if purgeStatusMatch.len() != 3 {
+    for purge_status_match in REPL_STATUS_REGEX.captures_iter(s) {
+        if purge_status_match.len() != 3 {
             continue;
         }
-        targets.insert(purgeStatusMatch[1].to_string(), replication::VersionPurgeStatusType(purgeStatusMatch[2].to_string()));
+        targets.insert(purge_status_match[1].to_string(), replication::VersionPurgeStatusType(purge_status_match[2].to_string()));
     }
     targets
 }
 
 /// return the overall replication status for all the targets
-pub fn getCompositeReplicationStatus(m: &HashMap<String, replication::StatusType>) -> replication::StatusType {
+pub fn get_composite_replication_status(m: &HashMap<String, replication::StatusType>) -> replication::StatusType {
     if m.len() == 0 {
         return replication::StatusType(String::new());
     }
     let mut completed = 0;
     for v in m.values() {
-        if *v == *replication::Failed {
-            return replication::Failed.clone();
-        } else if *v == *replication::Completed {
+        if *v == *replication::FAILED {
+            return replication::FAILED.clone();
+        } else if *v == *replication::COMPLETED {
             completed += 1;
         }
     }
     if completed == m.len() {
-        return replication::Completed.clone();
+        return replication::COMPLETED.clone();
     }
-    replication::Pending.clone()
+    replication::PENDING.clone()
 }
 
 /// return the overall version purge status for all the targets
-pub fn getCompositeVersionPurgeStatus(m: &HashMap<String, VersionPurgeStatusType>) -> VersionPurgeStatusType {
+pub fn get_composite_version_purge_status(m: &HashMap<String, VersionPurgeStatusType>) -> VersionPurgeStatusType {
     if m.len() == 0 {
         return replication::VersionPurgeStatusType(String::new());
     }
     let mut completed = 0;
     for v in m.values() {
-        if *v == *replication::VersionPurgeFailed {
-            return replication::VersionPurgeFailed.clone();
-        } else if *v == *replication::VersionPurgeComplete {
+        if *v == *replication::VERSION_PURGE_FAILED {
+            return replication::VERSION_PURGE_FAILED.clone();
+        } else if *v == *replication::VERSION_PURGE_COMPLETE {
             completed += 1;
         }
     }
     if completed == m.len() {
-        return replication::VersionPurgeComplete.clone();
+        return replication::VERSION_PURGE_COMPLETE.clone();
     }
-    replication::VersionPurgePending.clone()
+    replication::VERSION_PURGE_PENDING.clone()
 }
 
 /// VersionPurgeStatusType represents status of a versioned delete or permanent delete w.r.t bucket replication
 pub type VersionPurgeStatusType = replication::VersionPurgeStatusType;
 
 // beta is the weight used to calculate exponential moving average
-pub const beta: f64 = 0.1; // Number of averages considered = 1/(1-beta)
+pub const BETA: f64 = 0.1; // Number of averages considered = 1/(1-beta)
 
 // rateMeasurementData is the part of rateMeasurement guarded by `lock`.
 // TODO(port): Go keeps these fields next to the mutex; Rust folds them into the lock.
-pub struct rateMeasurementData {
-    pub startTime: Timestamp, // Start time for window
-    pub expMovingAvg: f64, // Previously calculated exponential moving average
+pub struct RateMeasurementData {
+    pub start_time: Timestamp, // Start time for window
+    pub exp_moving_avg: f64, // Previously calculated exponential moving average
 }
 
-pub struct rateMeasurement {
-    pub lock: Mutex<rateMeasurementData>,
-    pub bytesSinceLastWindow: AtomicU64, // Total bytes since last window was processed
+pub struct RateMeasurement {
+    pub lock: Mutex<RateMeasurementData>,
+    pub bytes_since_last_window: AtomicU64, // Total bytes since last window was processed
 }
 
 // newRateMeasurement creates a new instance of the measurement with the initial start time.
-pub fn newRateMeasurement(initTime: Timestamp) -> Arc<rateMeasurement> {
-    Arc::new(rateMeasurement {
-        lock: Mutex::new(rateMeasurementData { startTime: initTime, expMovingAvg: 0.0 }),
-        bytesSinceLastWindow: AtomicU64::new(0),
+pub fn new_rate_measurement(init_time: Timestamp) -> Arc<RateMeasurement> {
+    Arc::new(RateMeasurement {
+        lock: Mutex::new(RateMeasurementData { start_time: init_time, exp_moving_avg: 0.0 }),
+        bytes_since_last_window: AtomicU64::new(0),
     })
 }
 
-impl rateMeasurement {
+impl RateMeasurement {
     // incrementBytes add bytes reported for a bucket/target.
-    pub fn incrementBytes(&self, bytes: u64) {
-        self.bytesSinceLastWindow.fetch_add(bytes, Ordering::SeqCst);
+    pub fn increment_bytes(&self, bytes: u64) {
+        self.bytes_since_last_window.fetch_add(bytes, Ordering::SeqCst);
     }
 
     // updateExponentialMovingAverage processes the measurements captured so far.
-    pub fn updateExponentialMovingAverage(&self, endTime: Timestamp) {
+    pub fn update_exponential_moving_average(&self, end_time: Timestamp) {
         // Calculate aggregate avg bandwidth and exp window avg
         let mut m = self.lock.lock();
         // defer: m.startTime = endTime; m.lock.Unlock()
         let _r: () = (|| {
-            if m.startTime.is_zero() {
+            if m.start_time.is_zero() {
                 return;
             }
 
-            if endTime < m.startTime {
+            if end_time < m.start_time {
                 return;
             }
 
-            let d = endTime - m.startTime;
+            let d = end_time - m.start_time;
             let duration = d.num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9;
 
-            let bytesSinceLastWindow = self.bytesSinceLastWindow.swap(0, Ordering::SeqCst);
+            let bytes_since_last_window = self.bytes_since_last_window.swap(0, Ordering::SeqCst);
 
-            if m.expMovingAvg == 0.0 {
+            if m.exp_moving_avg == 0.0 {
                 // Should address initial calculation and should be fine for resuming from 0
-                m.expMovingAvg = bytesSinceLastWindow as f64 / duration;
+                m.exp_moving_avg = bytes_since_last_window as f64 / duration;
                 return;
             }
 
-            let increment = bytesSinceLastWindow as f64 / duration;
-            m.expMovingAvg = exponentialMovingAverage(beta, m.expMovingAvg, increment);
+            let increment = bytes_since_last_window as f64 / duration;
+            m.exp_moving_avg = exponential_moving_average(BETA, m.exp_moving_avg, increment);
         })();
-        m.startTime = endTime;
+        m.start_time = end_time;
     }
 
     // getExpMovingAvgBytesPerSecond returns the exponential moving average for the bucket/target in bytes
-    pub fn getExpMovingAvgBytesPerSecond(&self) -> f64 {
+    pub fn get_exp_moving_avg_bytes_per_second(&self) -> f64 {
         let m = self.lock.lock();
-        m.expMovingAvg
+        m.exp_moving_avg
     }
 }
 
 // exponentialMovingAverage calculates the exponential moving average
-pub fn exponentialMovingAverage(beta_: f64, previousAvg: f64, incrementAvg: f64) -> f64 {
-    (1.0 - beta_) * incrementAvg + beta_ * previousAvg
+pub fn exponential_moving_average(beta_: f64, previous_avg: f64, increment_avg: f64) -> f64 {
+    (1.0 - beta_) * increment_avg + beta_ * previous_avg
 }
 
 // RunningStat keeps the mean and the maximum of every value reported so far (the replication queue and worker gauges are
@@ -420,11 +439,11 @@ impl Clone for RunningStat {
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct ActiveWorkerStat {
     #[serde(rename = "curr")]
-    pub Curr: i32,
+    pub curr: i32,
     #[serde(rename = "avg")]
-    pub Avg: f32,
+    pub avg: f32,
     #[serde(rename = "max")]
-    pub Max: i32,
+    pub max: i32,
     #[serde(skip)]
     pub hist: RunningStat,
 }
@@ -433,19 +452,19 @@ impl ActiveWorkerStat {
     // update curr and max workers; `curr` is the number of active workers of the replication pool (0 when there is no pool yet).
     pub fn update_from(&mut self, curr: i32) {
         let a = self;
-        a.Curr = curr;
-        a.hist.update(a.Curr as f64);
-        a.Avg = a.hist.mean() as f32;
-        a.Max = a.hist.max() as i32;
+        a.curr = curr;
+        a.hist.update(a.curr as f64);
+        a.avg = a.hist.mean() as f32;
+        a.max = a.hist.max() as i32;
     }
 
     pub fn get(&self) -> ActiveWorkerStat {
         let a = self;
         
         ActiveWorkerStat {
-            Curr: a.Curr,
-            Avg: a.Avg,
-            Max: a.Max,
+            curr: a.curr,
+            avg: a.avg,
+            max: a.max,
             ..Default::default()
         }
     }
@@ -455,9 +474,9 @@ impl ActiveWorkerStat {
 #[derive(Default, Clone, Copy, Serialize, Deserialize)]
 pub struct QStat {
     #[serde(rename = "count", serialize_with = "ser_go_float")]
-    pub Count: f64,
+    pub count: f64,
     #[serde(rename = "bytes", serialize_with = "ser_go_float")]
-    pub Bytes: f64,
+    pub bytes: f64,
 }
 
 /// Go marshals an integral float64 as `12`, not `12.0`.
@@ -467,7 +486,7 @@ fn ser_go_float<S: serde::Serializer>(v: &f64, s: S) -> std::result::Result<S::O
 
 impl QStat {
     pub fn add(&self, o: QStat) -> QStat {
-        QStat { Bytes: self.Bytes + o.Bytes, Count: self.Count + o.Count }
+        QStat { bytes: self.bytes + o.bytes, count: self.count + o.count }
     }
 }
 
@@ -476,20 +495,20 @@ impl QStat {
 #[derive(Default, Clone, Copy, Serialize, Deserialize)]
 pub struct InQueueMetric {
     #[serde(rename = "curr", alias = "cq")]
-    pub Curr: QStat,
+    pub curr: QStat,
     #[serde(rename = "avg", alias = "aq")]
-    pub Avg: QStat,
+    pub avg: QStat,
     #[serde(rename = "max", alias = "pq")]
-    pub Max: QStat,
+    pub max: QStat,
 }
 
 impl InQueueMetric {
     pub fn merge(&self, o: InQueueMetric) -> InQueueMetric {
         let qm = self;
         InQueueMetric {
-            Curr: qm.Curr.add(o.Curr),
-            Avg: qm.Avg.add(o.Avg),
-            Max: qm.Max.add(o.Max),
+            curr: qm.curr.add(o.curr),
+            avg: qm.avg.add(o.avg),
+            max: qm.max.add(o.max),
         }
     }
 }
@@ -498,57 +517,57 @@ impl InQueueMetric {
 #[derive(Default, Serialize, Deserialize)]
 pub struct XferStats {
     #[serde(rename = "currRate", alias = "cr")]
-    pub Curr: f64,
+    pub curr: f64,
     #[serde(rename = "avgRate", alias = "av")]
-    pub Avg: f64,
+    pub avg: f64,
     #[serde(rename = "peakRate", alias = "p")]
-    pub Peak: f64,
+    pub peak: f64,
     #[serde(rename = "n")]
-    pub N: i64,
+    pub n: i64,
     #[serde(skip)]
-    pub measure: Option<Arc<rateMeasurement>>,
+    pub measure: Option<Arc<RateMeasurement>>,
     #[serde(skip)]
     pub sma: Option<SMA>,
 }
 
 impl Clone for XferStats {
     fn clone(&self) -> XferStats {
-        XferStats::Clone(self)
+        XferStats::duplicate(self)
     }
 }
 
 impl XferStats {
     // Clone returns a copy of XferStats
-    pub fn Clone(&self) -> XferStats {
+    pub fn duplicate(&self) -> XferStats {
         let rx = self;
         let curr = rx.curr();
-        let mut peak = rx.Peak;
+        let mut peak = rx.peak;
         if curr > peak {
             peak = curr;
         }
         XferStats {
-            Curr: curr,
-            Avg: rx.Avg,
-            Peak: peak,
-            N: rx.N,
+            curr: curr,
+            avg: rx.avg,
+            peak: peak,
+            n: rx.n,
             measure: rx.measure.clone(),
             sma: None,
         }
     }
 }
 
-pub fn newXferStats() -> XferStats {
+pub fn new_xfer_stats() -> XferStats {
     XferStats {
-        measure: Some(newRateMeasurement(Timestamp::now())),
-        sma: Some(newSMA(50)),
+        measure: Some(new_rate_measurement(Timestamp::now())),
+        sma: Some(new_sma(50)),
         ..Default::default()
     }
 }
 
 impl XferStats {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let rx = self;
-        format!("curr={:.6} avg={:.6}, peak={:.6}", rx.curr(), rx.Avg, rx.Peak)
+        format!("curr={:.6} avg={:.6}, peak={:.6}", rx.curr(), rx.avg, rx.peak)
     }
 
     pub fn curr(&self) -> f64 {
@@ -556,25 +575,25 @@ impl XferStats {
         if rx.measure.is_none() {
             return 0.0;
         }
-        rx.measure.as_ref().unwrap().getExpMovingAvgBytesPerSecond()
+        rx.measure.as_ref().unwrap().get_exp_moving_avg_bytes_per_second()
     }
 
     pub fn merge(&self, o: &XferStats) -> XferStats {
         let rx = self;
-        let curr = calcAvg(rx.curr(), o.curr(), rx.N, o.N);
-        let mut peak = rx.Peak;
-        if o.Peak > peak {
-            peak = o.Peak;
+        let curr = calc_avg(rx.curr(), o.curr(), rx.n, o.n);
+        let mut peak = rx.peak;
+        if o.peak > peak {
+            peak = o.peak;
         }
         if curr > peak {
             peak = curr;
         }
         XferStats {
-            Avg: calcAvg(rx.Avg, o.Avg, rx.N, o.N),
-            Peak: peak,
-            Curr: curr,
+            avg: calc_avg(rx.avg, o.avg, rx.n, o.n),
+            peak: peak,
+            curr: curr,
             measure: rx.measure.clone(),
-            N: rx.N + o.N,
+            n: rx.n + o.n,
             sma: None,
         }
     }
@@ -582,11 +601,11 @@ impl XferStats {
 
 impl std::fmt::Display for XferStats {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
-pub fn calcAvg(x: f64, y: f64, n1: i64, n2: i64) -> f64 {
+pub fn calc_avg(x: f64, y: f64, n1: i64, n2: i64) -> f64 {
     if n1 + n2 == 0 {
         return 0.0;
     }
@@ -596,19 +615,19 @@ pub fn calcAvg(x: f64, y: f64, n1: i64, n2: i64) -> f64 {
 
 impl XferStats {
     // Add a new transfer
-    pub fn addSize(&mut self, sz: i64, _t: Duration) {
+    pub fn add_size(&mut self, sz: i64, _t: Duration) {
         let rx = self;
         if rx.measure.is_none() {
-            rx.measure = Some(newRateMeasurement(Timestamp::now()));
+            rx.measure = Some(new_rate_measurement(Timestamp::now()));
         }
-        rx.measure.as_ref().unwrap().incrementBytes(sz as u64);
-        rx.Curr = rx.measure.as_ref().unwrap().getExpMovingAvgBytesPerSecond();
-        rx.sma.as_mut().unwrap().addSample(rx.Curr);
-        rx.Avg = rx.sma.as_ref().unwrap().simpleMovingAvg();
-        if rx.Curr > rx.Peak {
-            rx.Peak = rx.Curr;
+        rx.measure.as_ref().unwrap().increment_bytes(sz as u64);
+        rx.curr = rx.measure.as_ref().unwrap().get_exp_moving_avg_bytes_per_second();
+        rx.sma.as_mut().unwrap().add_sample(rx.curr);
+        rx.avg = rx.sma.as_ref().unwrap().simple_moving_avg();
+        if rx.curr > rx.peak {
+            rx.peak = rx.curr;
         }
-        rx.N += 1;
+        rx.n += 1;
     }
 }
 
@@ -617,13 +636,13 @@ impl XferStats {
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct ReplicationMRFStats {
     #[serde(rename = "failedCount_last5min")]
-    pub LastFailedCount: u64,
+    pub last_failed_count: u64,
     // Count of unreplicated entries that were dropped after MRF retry limit reached since cluster start.
     #[serde(rename = "droppedCount_since_uptime")]
-    pub TotalDroppedCount: u64,
+    pub total_dropped_count: u64,
     // Bytes of unreplicated entries that were dropped after MRF retry limit reached since cluster start.
     #[serde(rename = "droppedBytes_since_uptime")]
-    pub TotalDroppedBytes: u64,
+    pub total_dropped_bytes: u64,
 }
 
 // SMA struct for calculating simple moving average
@@ -632,15 +651,18 @@ pub struct SMA {
     pub buf: Vec<f64>,
     pub window: usize, // len of buf
     pub idx: usize, // current index in buf
-    pub CAvg: f64, // cumulative average
-    pub prevSMA: f64,
-    pub filledBuf: bool,
+    #[serde(rename = "CAvg")]
+    pub c_avg: f64, // cumulative average
+    #[serde(rename = "prevSMA")]
+    pub prev_sma: f64,
+    #[serde(rename = "filledBuf")]
+    pub filled_buf: bool,
 }
 
-pub fn newSMA(ln: i64) -> SMA {
+pub fn new_sma(ln: i64) -> SMA {
     let mut ln = ln;
     if ln <= 0 {
-        ln = defaultWindowSize as i64;
+        ln = DEFAULT_WINDOW_SIZE as i64;
     }
     SMA {
         buf: vec![0.0; ln as usize],
@@ -651,28 +673,28 @@ pub fn newSMA(ln: i64) -> SMA {
 }
 
 impl SMA {
-    pub(crate) fn addSample(&mut self, next: f64) {
+    pub(crate) fn add_sample(&mut self, next: f64) {
         let s = self;
         let prev = s.buf[s.idx];
         s.buf[s.idx] = next;
 
-        if s.filledBuf {
-            s.prevSMA += (next - prev) / s.window as f64;
-            s.CAvg += (next - s.CAvg) / s.window as f64;
+        if s.filled_buf {
+            s.prev_sma += (next - prev) / s.window as f64;
+            s.c_avg += (next - s.c_avg) / s.window as f64;
         } else {
-            s.CAvg = s.simpleMovingAvg();
-            s.prevSMA = s.CAvg;
+            s.c_avg = s.simple_moving_avg();
+            s.prev_sma = s.c_avg;
         }
         if s.idx == s.window - 1 {
-            s.filledBuf = true;
+            s.filled_buf = true;
         }
         s.idx = (s.idx + 1) % s.window;
     }
 
-    pub(crate) fn simpleMovingAvg(&self) -> f64 {
+    pub(crate) fn simple_moving_avg(&self) -> f64 {
         let s = self;
-        if s.filledBuf {
-            return s.prevSMA;
+        if s.filled_buf {
+            return s.prev_sma;
         }
         let mut tot: f64 = 0.0;
         for r in s.buf.iter() {
@@ -682,8 +704,8 @@ impl SMA {
     }
 }
 
-pub const defaultWindowSize: usize = 10;
+pub const DEFAULT_WINDOW_SIZE: usize = 10;
 
-pub fn targetResetHeader(arn: &str) -> String {
-    format!("{}{}-{}", ReservedMetadataPrefixLower, ReplicationReset, arn)
+pub fn target_reset_header(arn: &str) -> String {
+    format!("{}{}-{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET, arn)
 }

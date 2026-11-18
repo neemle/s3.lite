@@ -8,7 +8,7 @@
 use crate::prelude::*;
 use http_body_util::BodyExt;
 pub use s3lite_kernel::domain::kernel::roundtrip::RoundTripper;
-use s3lite_kernel::domain::kernel::roundtrip::{emptyBody, fullBody, reqBody};
+use s3lite_kernel::domain::kernel::roundtrip::{empty_body, full_body, ReqBody};
 
 /// What `Options<T>::Transport` may be: nothing (`()`, the default reqwest stack), or any way of naming a `RoundTripper`.
 pub trait IntoClientTransport {
@@ -50,20 +50,20 @@ impl std::fmt::Debug for TransportHandle {
 }
 
 /// Sends `req` through `tr`: reqwest request in, reqwest response out.
-pub(super) async fn roundTrip(tr: &dyn RoundTripper, req: reqwest::Request) -> Result<reqwest::Response> {
-    let resp = tr.RoundTripStreaming(toHttpRequest(req)?).await?;
+pub(super) async fn perform_round_trip(tr: &dyn RoundTripper, req: reqwest::Request) -> Result<reqwest::Response> {
+    let resp = tr.round_trip_streaming(to_http_request(req)?).await?;
     Ok(reqwest::Response::from(resp.map(|b| reqwest::Body::wrap_stream(b.into_data_stream()))))
 }
 
-fn toHttpRequest(req: reqwest::Request) -> Result<http::Request<reqBody>> {
+fn to_http_request(req: reqwest::Request) -> Result<http::Request<ReqBody>> {
     let (mut parts, body) = http::Request::<reqwest::Body>::try_from(req)?.into_parts();
     let body = match body.as_bytes() {
         // an empty buffer is no body at all: a stream of zero bytes would go out chunked
-        Some(bytes) if bytes.is_empty() => emptyBody(),
+        Some(bytes) if bytes.is_empty() => empty_body(),
         Some(bytes) => {
             // a known length avoids chunked transfer-encoding for the body
             parts.headers.entry(http::header::CONTENT_LENGTH).or_insert_with(|| http::HeaderValue::from(bytes.len()));
-            fullBody(Bytes::copy_from_slice(bytes))
+            full_body(Bytes::copy_from_slice(bytes))
         }
         None => body.map_err(std::io::Error::other).boxed_unsync(),
     };

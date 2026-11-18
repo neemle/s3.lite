@@ -4,22 +4,22 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl erasureServerPools {
+impl ErasureServerPools {
 
     // Walk a bucket, optionally prefix recursively, until we have returned
     // all the contents of the provided bucket+prefix.
-    pub async fn Walk(&self, ctx: &Ctx, bucket: &str, prefix: &str, results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
+    pub async fn walk(&self, ctx: &Ctx, bucket: &str, prefix: &str, results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
         use futures::future::BoxFuture;
         use rand::seq::SliceRandom;
-        if let Err(err) = checkListObjsArgs(ctx, self.sys(), bucket, prefix, "") {
+        if let Err(err) = check_list_objs_args(ctx, self.sys(), bucket, prefix, "") {
             drop(results); // xioutil.SafeClose(results)
             return Err(err);
         }
-        let parentCtx = ctx.clone();
+        let parent_ctx = ctx.clone();
         // context.WithCancelCause(ctx)
         let ctx = ctx.child();
         let cause: Arc<parking_lot::Mutex<Option<s3lite_errkit::Shared>>> = Arc::new(parking_lot::Mutex::new(None));
-        let cancelCause: Arc<dyn Fn(Option<Error>) + Send + Sync> = {
+        let cancel_cause: Arc<dyn Fn(Option<Error>) + Send + Sync> = {
             let ctx = ctx.clone();
             let cause = cause.clone();
             Arc::new(move |err: Option<Error>| {
@@ -33,123 +33,123 @@ impl erasureServerPools {
             })
         };
         // context.Cause(ctx)
-        let contextCause: Arc<dyn Fn() -> Error + Send + Sync> = {
+        let context_cause: Arc<dyn Fn() -> Error + Send + Sync> = {
             let cause = cause.clone();
             Arc::new(move || match cause.lock().as_ref() {
                 Some(e) => e.error(),
                 None => anyhow::Error::from(s3lite_ctx::CtxError::Canceled),
             })
         };
-        let mut entries: Vec<tokio::sync::mpsc::Receiver<metaCacheEntry>> = Vec::new();
+        let mut entries: Vec<tokio::sync::mpsc::Receiver<MetaCacheEntry>> = Vec::new();
 
-        for (poolIdx, erasureSet) in self.serverPools.iter().enumerate() {
-            for (setIdx, set) in erasureSet.sets.iter().enumerate() {
-                let (listOut, listRx) = tokio::sync::mpsc::channel::<metaCacheEntry>(1);
-                entries.push(listRx);
-                let (mut disks, infos, _) = set.getOnlineDisksWithHealingAndInfo(true).await;
+        for (pool_idx, erasure_set) in self.server_pools.iter().enumerate() {
+            for (set_idx, set) in erasure_set.sets.iter().enumerate() {
+                let (list_out, list_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(1);
+                entries.push(list_rx);
+                let (mut disks, infos, _) = set.get_online_disks_with_healing_and_info(true).await;
                 if disks.is_empty() {
                     drop(results); // xioutil.SafeClose(results)
-                    let err = anyhow!("Walk: no online disks found in (set:{} pool:{}) {}", setIdx, poolIdx, ErasureError::ReadQuorum);
+                    let err = anyhow!("Walk: no online disks found in (set:{} pool:{}) {}", set_idx, pool_idx, ErasureError::ReadQuorum);
                     let err = s3lite_errkit::Shared::new(err);
-                    cancelCause(Some(err.error()));
+                    cancel_cause(Some(err.error()));
                     return Err(err.error());
                 }
                 let set = set.clone();
                 let ctx = ctx.clone();
-                let cancelCause = cancelCause.clone();
+                let cancel_cause = cancel_cause.clone();
                 let bucket = bucket.to_string();
                 let prefix = prefix.to_string();
                 let opts = opts.clone();
                 tokio::spawn(async move {
                     // defer xioutil.SafeClose(listOut) -- listOut is dropped when the task ends
-                    let send: Arc<dyn Fn(metaCacheEntry) -> BoxFuture<'static, ()> + Send + Sync> = {
-                        let listOut = listOut.clone();
+                    let send: Arc<dyn Fn(MetaCacheEntry) -> BoxFuture<'static, ()> + Send + Sync> = {
+                        let list_out = list_out.clone();
                         let ctx = ctx.clone();
-                        Arc::new(move |e: metaCacheEntry| {
-                            let listOut = listOut.clone();
+                        Arc::new(move |e: MetaCacheEntry| {
+                            let list_out = list_out.clone();
                             let ctx = ctx.clone();
                             Box::pin(async move {
-                                if e.isDir() {
+                                if e.is_dir() {
                                     // Ignore directories.
                                     return;
                                 }
                                 tokio::select! {
-                                    _ = listOut.send(e) => {}
+                                    _ = list_out.send(e) => {}
                                     _ = ctx.cancelled() => {}
                                 }
                             })
                         })
                     };
 
-                    let mut askDisks = getListQuorum(&opts.AskDisks, set.setDriveCount as i32);
-                    if askDisks == -1 {
-                        let newDisks = getQuorumDisks(&disks, &infos, disks.len().div_ceil(2) as i32);
-                        if !newDisks.is_empty() {
+                    let mut ask_disks = get_list_quorum(&opts.ask_disks, set.set_drive_count as i32);
+                    if ask_disks == -1 {
+                        let new_disks = get_quorum_disks(&disks, &infos, disks.len().div_ceil(2) as i32);
+                        if !new_disks.is_empty() {
                             // If we found disks signature in quorum, we proceed to list
                             // from a single drive, shuffling of the drives is subsequently.
-                            disks = newDisks;
-                            askDisks = 1;
+                            disks = new_disks;
+                            ask_disks = 1;
                         } else {
                             // If we did not find suitable disks, perform strict quorum listing
                             // as no disk agrees on quorum anymore.
-                            askDisks = getListQuorum("strict", set.setDriveCount as i32);
+                            ask_disks = get_list_quorum("strict", set.set_drive_count as i32);
                         }
                     }
 
                     // Special case: ask all disks if the drive count is 4
-                    if set.setDriveCount == 4 || askDisks > disks.len() as i32 {
-                        askDisks = disks.len() as i32; // use all available drives
+                    if set.set_drive_count == 4 || ask_disks > disks.len() as i32 {
+                        ask_disks = disks.len() as i32; // use all available drives
                     }
 
-                    let mut fallbackDisks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
-                    if askDisks > 0 && disks.len() > askDisks as usize {
+                    let mut fallback_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
+                    if ask_disks > 0 && disks.len() > ask_disks as usize {
                         disks.shuffle(&mut rand::rng());
-                        fallbackDisks = disks[askDisks as usize..].to_vec();
-                        disks.truncate(askDisks as usize);
+                        fallback_disks = disks[ask_disks as usize..].to_vec();
+                        disks.truncate(ask_disks as usize);
                     }
 
-                    let mut requestedVersions = 0;
-                    if opts.LatestOnly {
-                        requestedVersions = 1;
+                    let mut requested_versions = 0;
+                    if opts.latest_only {
+                        requested_versions = 1;
                     }
 
                     // However many we ask, versions must exist on ~50%
-                    let listingQuorum = (askDisks + 1) / 2;
+                    let listing_quorum = (ask_disks + 1) / 2;
 
                     // How to resolve partial results.
-                    let mut resolver = metadataResolutionParams {
-                        dirQuorum: listingQuorum,
-                        objQuorum: listingQuorum,
+                    let mut resolver = MetadataResolutionParams {
+                        dir_quorum: listing_quorum,
+                        obj_quorum: listing_quorum,
                         bucket: bucket.clone(),
-                        requestedVersions: requestedVersions,
+                        requested_versions: requested_versions,
                         ..Default::default()
                     };
 
-                    let path = baseDirFromPrefix(&prefix);
-                    let mut filterPrefix = prefix.strip_prefix(path.as_str()).unwrap_or(&prefix).trim_matches(|c| c == '/').to_string();
+                    let path = base_dir_from_prefix(&prefix);
+                    let mut filter_prefix = prefix.strip_prefix(path.as_str()).unwrap_or(&prefix).trim_matches(|c| c == '/').to_string();
                     if path == prefix {
-                        filterPrefix = String::new();
+                        filter_prefix = String::new();
                     }
 
                     let send_agreed = send.clone();
                     let send_partial = send.clone();
                     let set_partial = set.clone();
-                    let lopts = listPathRawOptions {
+                    let lopts = ListPathRawOptions {
                         disks: disks,
-                        fallbackDisks: fallbackDisks,
+                        fallback_disks: fallback_disks,
                         bucket: bucket.clone(),
                         path: path,
-                        filterPrefix: filterPrefix,
+                        filter_prefix: filter_prefix,
                         recursive: true,
-                        forwardTo: opts.Marker.clone(),
-                        perDiskLimit: opts.Limit,
-                        minDisks: listingQuorum,
-                        reportNotFound: false,
-                        agreed: Some(Box::new(move |e: metaCacheEntry| send_agreed(e))),
-                        partial: Some(Box::new(move |entries: &mut metaCacheEntries, errs: &[Option<Error>]| -> BoxFuture<'static, ()> {
+                        forward_to: opts.marker.clone(),
+                        per_disk_limit: opts.limit,
+                        min_disks: listing_quorum,
+                        report_not_found: false,
+                        agreed: Some(Box::new(move |e: MetaCacheEntry| send_agreed(e))),
+                        partial: Some(Box::new(move |entries: &mut MetaCacheEntries, errs: &[Option<Error>]| -> BoxFuture<'static, ()> {
                             let send = send_partial.clone();
                             // the sync part runs inside the call, the returned future finishes sending
-                            let entry = set_partial.resolveListEntry(entries, errs, &mut resolver);
+                            let entry = set_partial.resolve_list_entry(entries, errs, &mut resolver);
                             Box::pin(async move {
                                 if let Some(entry) = entry {
                                     send(entry).await;
@@ -160,33 +160,33 @@ impl erasureServerPools {
                         ..Default::default()
                     };
 
-                    if let Err(err) = listPathRaw(&ctx, lopts).await {
+                    if let Err(err) = list_path_raw(&ctx, lopts).await {
                         // TODO(port): Go formats opts with %#v
-                        cancelCause(Some(anyhow!("listPathRaw returned {err}: opts(<listPathRawOptions>)")));
+                        cancel_cause(Some(anyhow!("listPathRaw returned {err}: opts(<listPathRawOptions>)")));
                     }
                 });
             }
         }
 
         // Convert and filter merged entries.
-        let (mergedTx, mut mergedRx) = tokio::sync::mpsc::channel::<metaCacheEntry>(100);
-        let vcfg = self.deps.buckets.bucket_versioning_sys.Get(bucket).await.ok();
-        let (errTx, errRx) = tokio::sync::oneshot::channel::<Option<Error>>();
+        let (merged_tx, mut merged_rx) = tokio::sync::mpsc::channel::<MetaCacheEntry>(100);
+        let vcfg = self.deps.buckets.bucket_versioning_sys.get_value(bucket).await.ok();
+        let (err_tx, err_rx) = tokio::sync::oneshot::channel::<Option<Error>>();
         {
             let ctx = ctx.clone();
-            let cancelCause = cancelCause.clone();
-            let contextCause = contextCause.clone();
+            let cancel_cause = cancel_cause.clone();
+            let context_cause = context_cause.clone();
             let bucket = bucket.to_string();
             let opts = opts.clone();
             let dec = self.deps.cfg;
             tokio::spawn(async move {
                 // sendErr: select on results<- or parentCtx.Done()
-                macro_rules! sendErr {
+                macro_rules! send_err {
                     ($err:expr_2021) => {{
                         let err: Error = $err;
                         tokio::select! {
-                            _ = results.send(itemOrErr::<ObjectInfo> { Item: ObjectInfo::default(), Err: Some(err) }) => {}
-                            _ = parentCtx.cancelled() => {}
+                            _ = results.send(ItemOrErr::<ObjectInfo> { item: ObjectInfo::default(), err: Some(err) }) => {}
+                            _ = parent_ctx.cancelled() => {}
                         }
                     }};
                 }
@@ -196,9 +196,9 @@ impl erasureServerPools {
                         let oi: ObjectInfo = $oi;
                         let mut ok = true;
                         tokio::select! {
-                            _ = results.send(itemOrErr::<ObjectInfo> { Item: oi, Err: None }) => {}
+                            _ = results.send(ItemOrErr::<ObjectInfo> { item: oi, err: None }) => {}
                             _ = ctx.cancelled() => {
-                                sendErr!(contextCause());
+                                send_err!(context_cause());
                                 ok = false;
                             }
                         }
@@ -207,60 +207,60 @@ impl erasureServerPools {
                 }
                 // body; the `defer` of the Go goroutine runs once the loop is left
                 let body = async {
-                    while let Some(mut entry) = mergedRx.recv().await {
-                        if opts.LatestOnly {
-                            let fi = match entry.fileInfo(&bucket) {
+                    while let Some(mut entry) = merged_rx.recv().await {
+                        if opts.latest_only {
+                            let fi = match entry.file_info(&bucket) {
                                 Ok(fi) => fi,
                                 Err(err) => {
-                                    sendErr!(err);
+                                    send_err!(err);
                                     return;
                                 }
                             };
-                            if let Some(filter) = &opts.Filter {
+                            if let Some(filter) = &opts.filter {
                                 if filter(fi.clone())
-                                    && !send!(fi.ToObjectInfo(dec, &bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
+                                    && !send!(fi.to_object_info(dec, &bucket, &fi.name, vcfg.as_ref().is_some_and(|v| v.versioned(&fi.name)))) {
                                         return;
                                     }
-                            } else if !send!(fi.ToObjectInfo(dec, &bucket, &fi.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&fi.Name)))) {
+                            } else if !send!(fi.to_object_info(dec, &bucket, &fi.name, vcfg.as_ref().is_some_and(|v| v.versioned(&fi.name)))) {
                                 return;
                             }
                             continue;
                         }
-                        let mut fivs = match entry.fileInfoVersions(&bucket) {
+                        let mut fivs = match entry.file_info_versions(&bucket) {
                             Ok(f) => f,
                             Err(err) => {
-                                sendErr!(err);
+                                send_err!(err);
                                 return;
                             }
                         };
 
                         // Note: entry.fileInfoVersions returns versions sorted in reverse chronological order based on ModTime
-                        if opts.VersionsSort == WalkVersionsSortAsc {
-                            versionsSorter(&mut fivs.Versions).reverse();
+                        if opts.versions_sort == WALK_VERSIONS_SORT_ASC {
+                            VersionsSorter(&mut fivs.versions).reverse();
                         }
 
-                        for version in fivs.Versions.iter() {
-                            if let Some(filter) = &opts.Filter {
+                        for version in fivs.versions.iter() {
+                            if let Some(filter) = &opts.filter {
                                 if filter(version.clone())
-                                    && !send!(version.ToObjectInfo(dec, &bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
+                                    && !send!(version.to_object_info(dec, &bucket, &version.name, vcfg.as_ref().is_some_and(|v| v.versioned(&version.name)))) {
                                         return;
                                     }
-                            } else if !send!(version.ToObjectInfo(dec, &bucket, &version.Name, vcfg.as_ref().is_some_and(|v| v.Versioned(&version.Name)))) {
+                            } else if !send!(version.to_object_info(dec, &bucket, &version.name, vcfg.as_ref().is_some_and(|v| v.versioned(&version.name)))) {
                                 return;
                             }
                         }
                     }
-                    if let Ok(Some(err)) = errRx.await {
-                        sendErr!(err);
+                    if let Ok(Some(err)) = err_rx.await {
+                        send_err!(err);
                     }
                 };
                 body.await;
                 // defer func() { select { case <-ctx.Done(): sendErr(ctx.Err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))) default: }; SafeClose(results); cancelCause(nil) }()
                 if ctx.is_cancelled() {
-                    sendErr!(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
+                    send_err!(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
                 }
                 drop(results);
-                cancelCause(None);
+                cancel_cause(None);
             });
         }
         {
@@ -268,7 +268,7 @@ impl erasureServerPools {
             let bucket = bucket.to_string();
             let z = self.arc();
             let mhost = self.deps.metacache.host();
-            let contextCause = contextCause.clone();
+            let context_cause = context_cause.clone();
             tokio::spawn(async move {
                 // defer close(errCh)
                 // Merge all entries from all disks.
@@ -277,22 +277,22 @@ impl erasureServerPools {
                 let mut entries = entries;
                 let ctx2 = ctx.clone();
                 let ctx3 = ctx.clone();
-                let terminalErr = move |_: usize| -> Result<()> {
+                let terminal_err = move |_: usize| -> Result<()> {
                     if ctx3.is_cancelled() {
-                        return Err(contextCause());
+                        return Err(context_cause());
                     }
                     Ok(())
                 };
-                let mut resolver = move |group: Vec<metaCacheEntry>| -> BoxFuture<'_, Result<Option<metaCacheEntry>>> {
+                let mut resolver = move |group: Vec<MetaCacheEntry>| -> BoxFuture<'_, Result<Option<MetaCacheEntry>>> {
                     let z = z.clone();
                     let ctx = ctx2.clone();
                     let bucket = bucket.clone();
                     Box::pin(async move {
-                        z.resolveListingGroup(&ctx, &bucket, group).await
+                        z.resolve_listing_group(&ctx, &bucket, group).await
                     })
                 };
-                let r = mergeEntryChannelsWithResolver(&*mhost, &ctx, &mut entries, mergedTx, 1, Some(&terminalErr), Some(&mut resolver)).await;
-                let _ = errTx.send(r.err());
+                let r = merge_entry_channels_with_resolver(&*mhost, &ctx, &mut entries, merged_tx, 1, Some(&terminal_err), Some(&mut resolver)).await;
+                let _ = err_tx.send(r.err());
             });
         }
 

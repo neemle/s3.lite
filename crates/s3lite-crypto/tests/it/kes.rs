@@ -89,53 +89,53 @@ pub fn api_key() -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn kes_client_against_mock() {
     let ep = start_mock().await;
-    let key = kes::ParseAPIKey(&api_key()).expect("parse api key");
+    let key = kes::parse_api_key(&api_key()).expect("parse api key");
     // identity = hex(sha256(PKIX public key))
-    assert_eq!(key.Identity().len(), 64);
-    let c = kes::NewClient(&ep, key).expect("client");
+    assert_eq!(key.identity().len(), 64);
+    let c = kes::new_client(&ep, key).expect("client");
 
-    assert_eq!(c.Version().await.unwrap(), "mock-1");
-    let st = c.Status().await.unwrap();
-    assert_eq!((st.Version.as_str(), st.CPUs, st.UsableCPUs), ("mock-1", 8, 4));
-    assert_eq!(st.UpTime, std::time::Duration::from_secs(5));
+    assert_eq!(c.version().await.unwrap(), "mock-1");
+    let st = c.status().await.unwrap();
+    assert_eq!((st.version.as_str(), st.cp_us, st.usable_cp_us), ("mock-1", 8, 4));
+    assert_eq!(st.up_time, std::time::Duration::from_secs(5));
 
-    c.CreateKey("my-key").await.expect("create");
-    c.CreateKey("my-key-2").await.expect("create 2");
-    let dup = c.CreateKey("my-key").await.expect_err("duplicate");
-    assert_eq!(s3lite_errkit::find::<_, kes::Error>(&dup).unwrap().message, kes::ErrKeyExists.message);
+    c.create_key("my-key").await.expect("create");
+    c.create_key("my-key-2").await.expect("create 2");
+    let dup = c.create_key("my-key").await.expect_err("duplicate");
+    assert_eq!(s3lite_errkit::find::<_, kes::Error>(&dup).unwrap().message, kes::ERR_KEY_EXISTS.message);
 
-    let (names, next) = c.ListKeys("my-", 1).await.unwrap();
+    let (names, next) = c.list_keys("my-", 1).await.unwrap();
     assert_eq!(names, vec!["my-key".to_string()]);
     assert_eq!(next, "my-key-2");
-    let (names, next) = c.ListKeys("", 0).await.unwrap();
+    let (names, next) = c.list_keys("", 0).await.unwrap();
     assert_eq!((names.len(), next.as_str()), (2, ""));
 
-    let dek = c.GenerateKey("my-key", b"ctx").await.unwrap();
-    assert_eq!(dek.Plaintext, vec![7u8; 32]);
-    assert_eq!(c.Decrypt("my-key", &dek.Ciphertext, b"ctx").await.unwrap(), dek.Plaintext);
-    let bad = c.Decrypt("my-key", &dek.Ciphertext, b"other").await.expect_err("wrong context");
-    assert_eq!(s3lite_errkit::find::<_, kes::Error>(&bad).unwrap().message, kes::ErrDecrypt.message);
-    let missing = c.GenerateKey("nope", b"").await.expect_err("missing key");
+    let dek = c.generate_key("my-key", b"ctx").await.unwrap();
+    assert_eq!(dek.plaintext, vec![7u8; 32]);
+    assert_eq!(c.decrypt("my-key", &dek.ciphertext, b"ctx").await.unwrap(), dek.plaintext);
+    let bad = c.decrypt("my-key", &dek.ciphertext, b"other").await.expect_err("wrong context");
+    assert_eq!(s3lite_errkit::find::<_, kes::Error>(&bad).unwrap().message, kes::ERR_DECRYPT.message);
+    let missing = c.generate_key("nope", b"").await.expect_err("missing key");
     let e = s3lite_errkit::find::<_, kes::Error>(&missing).unwrap();
-    assert_eq!((e.status, e.message.as_ref()), (404, kes::ErrKeyNotFound.message.as_ref()));
+    assert_eq!((e.status, e.message.as_ref()), (404, kes::ERR_KEY_NOT_FOUND.message.as_ref()));
 
     // connection failure surfaces as ConnError
-    let dead = kes::NewClient("http://127.0.0.1:1", kes::ParseAPIKey(&api_key()).unwrap()).unwrap();
-    let e = dead.Version().await.expect_err("dead endpoint");
-    assert!(kes::IsConnError(&e).is_some(), "{:#}", e);
+    let dead = kes::new_client("http://127.0.0.1:1", kes::parse_api_key(&api_key()).unwrap()).unwrap();
+    let e = dead.version().await.expect_err("dead endpoint");
+    assert!(kes::is_conn_error(&e).is_some(), "{:#}", e);
 }
 
 #[test]
 pub fn api_key_certificate_is_a_valid_self_signed_ed25519_cert() {
     use x509_parser::prelude::*;
-    let key = kes::ParseAPIKey(&api_key()).unwrap();
-    let cert: s3lite_crypto::internal::kms::tls::Certificate = kes::GenerateCertificate(&key).unwrap();
-    assert_eq!(cert.Certificate.len(), 1);
-    let (rest, x509) = parse_x509_certificate(&cert.Certificate[0]).expect("parse generated certificate");
+    let key = kes::parse_api_key(&api_key()).unwrap();
+    let cert: s3lite_crypto::internal::kms::tls::Certificate = kes::generate_certificate(&key).unwrap();
+    assert_eq!(cert.certificate.len(), 1);
+    let (rest, x509) = parse_x509_certificate(&cert.certificate[0]).expect("parse generated certificate");
     assert!(rest.is_empty());
     x509.verify_signature(None).expect("self signature");
     assert_eq!(x509.version(), X509Version::V3);
     let eku = x509.extended_key_usage().unwrap().unwrap().value;
     assert!(eku.client_auth);
-    assert!(kes::ParseAPIKey("not-a-key").is_err());
+    assert!(kes::parse_api_key("not-a-key").is_err());
 }

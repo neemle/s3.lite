@@ -11,16 +11,19 @@ pub use s3lite_ctx::Ctx;
 // KeyVal - appended to ReqInfo.Tags
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct KeyVal {
-    pub Key: String,
-    pub Val: String,
+    #[serde(rename = "Key")]
+    pub key: String,
+    #[serde(rename = "Val")]
+    pub val: String,
 }
 
 // ObjectVersion object version key/versionId
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ObjectVersion {
-    pub ObjectName: String,
+    #[serde(rename = "ObjectName")]
+    pub object_name: String,
     #[serde(rename = "VersionId", default, skip_serializing_if = "String::is_empty")]
-    pub VersionID: String,
+    pub version_id: String,
 }
 
 // ReqField is a ReqInfo field that Go assigns in place through the shared *ReqInfo
@@ -87,7 +90,7 @@ impl<'de, T: serde::Deserialize<'de>> serde::Deserialize<'de> for ReqField<T> {
     }
 }
 
-fn reqFieldIsEmpty(f: &ReqField<String>) -> bool {
+fn req_field_is_empty(f: &ReqField<String>) -> bool {
     f.0.read().is_empty()
 }
 
@@ -97,31 +100,41 @@ fn reqFieldIsEmpty(f: &ReqField<String>) -> bool {
 // place after the ReqInfo is shared (Cred, Owner, Region, BucketName, ObjectName, VersionID) are ReqFields.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct ReqInfo {
-    pub RemoteHost: String,   // Client Host/IP
-    pub Host: String,         // Node Host/IP
-    pub UserAgent: String,    // User Agent
-    pub DeploymentID: String, // x-minio-deployment-id
-    pub RequestID: String,    // x-amz-request-id
-    pub API: String,          // API name - GetObject PutObject NewMultipartUpload etc.
-    #[serde(default, skip_serializing_if = "reqFieldIsEmpty")]
-    pub BucketName: ReqField<String>, // Bucket name
-    #[serde(default, skip_serializing_if = "reqFieldIsEmpty")]
-    pub ObjectName: ReqField<String>, // Object name
-    #[serde(default, skip_serializing_if = "reqFieldIsEmpty")]
-    pub VersionID: ReqField<String>, // corresponding versionID for the object
+    #[serde(rename = "RemoteHost")]
+    pub remote_host: String,   // Client Host/IP
+    #[serde(rename = "Host")]
+    pub host: String,         // Node Host/IP
+    #[serde(rename = "UserAgent")]
+    pub user_agent: String,    // User Agent
+    #[serde(rename = "DeploymentID")]
+    pub deployment_id: String, // x-minio-deployment-id
+    #[serde(rename = "RequestID")]
+    pub request_id: String,    // x-amz-request-id
+    #[serde(rename = "API")]
+    pub api: String,          // API name - GetObject PutObject NewMultipartUpload etc.
+    #[serde(rename = "BucketName")]
+    #[serde(default, skip_serializing_if = "req_field_is_empty")]
+    pub bucket_name: ReqField<String>, // Bucket name
+    #[serde(rename = "ObjectName")]
+    #[serde(default, skip_serializing_if = "req_field_is_empty")]
+    pub object_name: ReqField<String>, // Object name
+    #[serde(rename = "VersionID")]
+    #[serde(default, skip_serializing_if = "req_field_is_empty")]
+    pub version_id: ReqField<String>, // corresponding versionID for the object
+    #[serde(rename = "Objects")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub Objects: Vec<ObjectVersion>, // Only set during MultiObject delete handler.
+    pub objects: Vec<ObjectVersion>, // Only set during MultiObject delete handler.
     #[serde(skip)]
-    pub Cred: ReqField<auth::Credentials>,
+    pub cred: ReqField<auth::Credentials>,
     #[serde(skip)]
-    pub Region: ReqField<String>,
+    pub region: ReqField<String>,
     /// The region of the site (the `Region` of the error documents), set once with the request.
     #[serde(skip)]
-    pub SiteRegion: String,
+    pub site_region: String,
     #[serde(skip)]
-    pub Owner: ReqField<bool>,
+    pub owner: ReqField<bool>,
     #[serde(skip)]
-    pub AuthType: String,
+    pub auth_type: String,
     #[serde(skip)]
     pub tags: parking_lot::RwLock<Vec<KeyVal>>, // Any additional info not accommodated by above fields (guarded by the embedded sync.RWMutex)
 }
@@ -130,107 +143,107 @@ pub struct ReqInfo {
 impl Clone for ReqInfo {
     fn clone(&self) -> ReqInfo {
         ReqInfo {
-            RemoteHost: self.RemoteHost.clone(),
-            Host: self.Host.clone(),
-            UserAgent: self.UserAgent.clone(),
-            DeploymentID: self.DeploymentID.clone(),
-            RequestID: self.RequestID.clone(),
-            API: self.API.clone(),
-            BucketName: self.BucketName.clone(),
-            ObjectName: self.ObjectName.clone(),
-            VersionID: self.VersionID.clone(),
-            Objects: self.Objects.clone(),
-            Cred: self.Cred.clone(),
-            Region: self.Region.clone(),
-            SiteRegion: self.SiteRegion.clone(),
-            Owner: self.Owner.clone(),
-            AuthType: self.AuthType.clone(),
+            remote_host: self.remote_host.clone(),
+            host: self.host.clone(),
+            user_agent: self.user_agent.clone(),
+            deployment_id: self.deployment_id.clone(),
+            request_id: self.request_id.clone(),
+            api: self.api.clone(),
+            bucket_name: self.bucket_name.clone(),
+            object_name: self.object_name.clone(),
+            version_id: self.version_id.clone(),
+            objects: self.objects.clone(),
+            cred: self.cred.clone(),
+            region: self.region.clone(),
+            site_region: self.site_region.clone(),
+            owner: self.owner.clone(),
+            auth_type: self.auth_type.clone(),
             tags: parking_lot::RwLock::new(self.tags.read().clone()),
         }
     }
 }
 
 // NewReqInfo :
-pub fn NewReqInfo(remoteHost: &str, userAgent: &str, deploymentID: &str, requestID: &str, api: &str, bucket: &str, object: &str) -> ReqInfo {
+pub fn new_req_info(remote_host: &str, user_agent: &str, deployment_id: &str, request_id: &str, api: &str, bucket: &str, object: &str) -> ReqInfo {
     ReqInfo {
-        RemoteHost: remoteHost.to_string(),
-        UserAgent: userAgent.to_string(),
-        API: api.to_string(),
-        DeploymentID: deploymentID.to_string(),
-        RequestID: requestID.to_string(),
-        BucketName: bucket.to_string().into(),
-        ObjectName: object.to_string().into(),
+        remote_host: remote_host.to_string(),
+        user_agent: user_agent.to_string(),
+        api: api.to_string(),
+        deployment_id: deployment_id.to_string(),
+        request_id: request_id.to_string(),
+        bucket_name: bucket.to_string().into(),
+        object_name: object.to_string().into(),
         ..Default::default()
     }
 }
 
 impl ReqInfo {
     // RLock - read lock the embedded RWMutex (guards `tags`); drop the guard to RUnlock.
-    pub fn RLock(&self) -> parking_lot::RwLockReadGuard<'_, Vec<KeyVal>> {
+    pub fn r_lock(&self) -> parking_lot::RwLockReadGuard<'_, Vec<KeyVal>> {
         self.tags.read()
     }
 
     // Lock - write lock the embedded RWMutex (guards `tags`); drop the guard to Unlock.
-    pub fn Lock(&self) -> parking_lot::RwLockWriteGuard<'_, Vec<KeyVal>> {
+    pub fn lock_exclusive(&self) -> parking_lot::RwLockWriteGuard<'_, Vec<KeyVal>> {
         self.tags.write()
     }
 
     // AppendTags - appends key/val to ReqInfo.tags
-    pub fn AppendTags(&self, key: &str, val: &str) -> Option<&ReqInfo> {
-        let mut tags = self.Lock();
-        tags.push(KeyVal { Key: key.to_string(), Val: val.to_string() });
+    pub fn append_tags(&self, key: &str, val: &str) -> Option<&ReqInfo> {
+        let mut tags = self.lock_exclusive();
+        tags.push(KeyVal { key: key.to_string(), val: val.to_string() });
         drop(tags);
         Some(self)
     }
 
     // SetTags - sets key/val to ReqInfo.tags
     // (Go ranges over a copy of the tag, so an existing key keeps its old value there; the stored tag is updated here.)
-    pub fn SetTags(&self, key: &str, val: &str) -> Option<&ReqInfo> {
-        let mut tags = self.Lock();
-        match tags.iter_mut().find(|tag| tag.Key == key) {
-            Some(tag) => tag.Val = val.to_string(),
-            None => tags.push(KeyVal { Key: key.to_string(), Val: val.to_string() }),
+    pub fn set_tags(&self, key: &str, val: &str) -> Option<&ReqInfo> {
+        let mut tags = self.lock_exclusive();
+        match tags.iter_mut().find(|tag| tag.key == key) {
+            Some(tag) => tag.val = val.to_string(),
+            None => tags.push(KeyVal { key: key.to_string(), val: val.to_string() }),
         }
         drop(tags);
         Some(self)
     }
 
     // GetTags - returns the user defined tags
-    pub fn GetTags(&self) -> Vec<KeyVal> {
-        let tags = self.RLock();
+    pub fn get_tags(&self) -> Vec<KeyVal> {
+        let tags = self.r_lock();
         let mut v: Vec<KeyVal> = Vec::with_capacity(tags.len());
         v.extend(tags.iter().cloned());
         v
     }
 
     // GetTagsMap - returns the user defined tags in a map structure
-    pub fn GetTagsMap(&self) -> HashMap<String, String> {
-        let tags = self.RLock();
+    pub fn get_tags_map(&self) -> HashMap<String, String> {
+        let tags = self.r_lock();
         let mut m: HashMap<String, String> = HashMap::with_capacity(tags.len());
         for t in tags.iter() {
-            m.insert(t.Key.clone(), t.Val.clone());
+            m.insert(t.key.clone(), t.val.clone());
         }
         m
     }
 
     // PopulateTagsMap - returns the user defined tags in a map structure
-    pub fn PopulateTagsMap(&self, tagsMap: Option<&mut HashMap<String, String>>) {
-        let Some(tagsMap) = tagsMap else { return };
-        let tags = self.RLock();
+    pub fn populate_tags_map(&self, tags_map: Option<&mut HashMap<String, String>>) {
+        let Some(tags_map) = tags_map else { return };
+        let tags = self.r_lock();
         for t in tags.iter() {
-            tagsMap.insert(t.Key.clone(), t.Val.clone());
+            tags_map.insert(t.key.clone(), t.val.clone());
         }
     }
 }
 
 // SetReqInfo sets ReqInfo in the context.
-pub fn SetReqInfo(ctx: &Ctx, req: impl Into<Arc<ReqInfo>>) -> Ctx {
+pub fn set_req_info(ctx: &Ctx, req: impl Into<Arc<ReqInfo>>) -> Ctx {
     let req: Arc<ReqInfo> = req.into();
     ctx.with_value(req)
 }
 
 // GetReqInfo returns ReqInfo if set.
-pub fn GetReqInfo(ctx: &Ctx) -> Option<Arc<ReqInfo>> {
+pub fn get_req_info(ctx: &Ctx) -> Option<Arc<ReqInfo>> {
     match ctx.value::<Arc<ReqInfo>>() {
         Some(r) => Some(r),
         None => Some(Arc::new(ReqInfo::default())),
@@ -240,32 +253,32 @@ pub fn GetReqInfo(ctx: &Ctx) -> Option<Arc<ReqInfo>> {
 /// Go `logger.GetReqInfo(ctx).SetTags(...)` -- GetReqInfo returns `Option<Arc<ReqInfo>>` here; these are the
 /// nil-tolerant method forwards on that pointer.
 pub trait ReqInfoPtr {
-    fn SetTags(&self, key: &str, val: &str);
-    fn AppendTags(&self, key: &str, val: &str);
-    fn GetTags(&self) -> Vec<KeyVal>;
-    fn GetTagsMap(&self) -> HashMap<String, String>;
+    fn set_tags(&self, key: &str, val: &str);
+    fn append_tags(&self, key: &str, val: &str);
+    fn get_tags(&self) -> Vec<KeyVal>;
+    fn get_tags_map(&self) -> HashMap<String, String>;
 }
 
 impl ReqInfoPtr for Option<Arc<ReqInfo>> {
-    fn SetTags(&self, key: &str, val: &str) {
+    fn set_tags(&self, key: &str, val: &str) {
         if let Some(r) = self {
-            r.SetTags(key, val);
+            r.set_tags(key, val);
         }
     }
-    fn AppendTags(&self, key: &str, val: &str) {
+    fn append_tags(&self, key: &str, val: &str) {
         if let Some(r) = self {
-            r.AppendTags(key, val);
+            r.append_tags(key, val);
         }
     }
-    fn GetTags(&self) -> Vec<KeyVal> {
+    fn get_tags(&self) -> Vec<KeyVal> {
         match self {
-            Some(r) => r.GetTags(),
+            Some(r) => r.get_tags(),
             None => Vec::new(),
         }
     }
-    fn GetTagsMap(&self) -> HashMap<String, String> {
+    fn get_tags_map(&self) -> HashMap<String, String> {
         match self {
-            Some(r) => r.GetTagsMap(),
+            Some(r) => r.get_tags_map(),
             None => HashMap::new(),
         }
     }
@@ -275,22 +288,22 @@ impl ReqInfoPtr for Option<Arc<ReqInfo>> {
 // Rust spelling of those assignments (see ReqField).
 impl ReqInfo {
     pub fn set_cred(&self, v: auth::Credentials) {
-        self.Cred.set(v);
+        self.cred.set(v);
     }
     pub fn set_owner(&self, v: bool) {
-        self.Owner.set(v);
+        self.owner.set(v);
     }
     pub fn set_region(&self, v: String) {
-        self.Region.set(v);
+        self.region.set(v);
     }
     pub fn set_bucket_name(&self, v: String) {
-        self.BucketName.set(v);
+        self.bucket_name.set(v);
     }
     pub fn set_object_name(&self, v: String) {
-        self.ObjectName.set(v);
+        self.object_name.set(v);
     }
     pub fn set_version_id(&self, v: String) {
-        self.VersionID.set(v);
+        self.version_id.set(v);
     }
 }
 

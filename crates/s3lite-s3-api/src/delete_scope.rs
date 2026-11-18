@@ -7,10 +7,10 @@ use crate::delete::{target, Sweeper};
 use crate::delete_multi_run::Sweepers;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{EvalMetadataFn, EvalRetentionBypassFn, ObjectOptions};
-use s3lite_services::cmd::{ AuthCtx,checkReplicateDelete, enforceRetentionBypassForDelete, AppState, ObjectToDelete};
-use s3lite_types::cmd::{isErrObjectNotFound, ObjectInfo};
+use s3lite_services::cmd::{ AuthCtx,check_replicate_delete, enforce_retention_bypass_for_delete, AppState, ObjectToDelete};
+use s3lite_types::cmd::{is_err_object_not_found, ObjectInfo};
 use s3lite_types::reloc::replication::ReplicateDecision;
-use s3lite_types::reloc::xl_consts::nullVersionID;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use std::sync::{Arc, PoisonError};
 
 /// What a callback needs from the request, by value.
@@ -68,31 +68,31 @@ impl Scope {
         let dsc = self.decide(opts, &oi, gerr.as_ref()).await;
         if gerr.is_none() {
             // Mutations of objects on versioning suspended buckets affect their null version.
-            sweeper.lock().unwrap_or_else(PoisonError::into_inner).SetTransitionState(oi.TransitionedObject.clone());
+            sweeper.lock().unwrap_or_else(PoisonError::into_inner).set_transition_state(oi.transitioned_object.clone());
         }
         (oi, dsc, None)
     }
 
     pub(crate) async fn decide(&self, opts: &ObjectOptions, oi: &ObjectInfo, gerr: Option<&anyhow::Error>) -> ReplicateDecision {
-        let dobj = target(&self.key, &opts.VersionID);
+        let dobj = target(&self.key, &opts.version_id);
         self.decide_for(&dobj, opts, (oi, gerr)).await
     }
 
     /// The replication decision for the delete of `dobj`, given what the object layer read of the stored version.
     pub(crate) async fn decide_for(&self, dobj: &ObjectToDelete, opts: &ObjectOptions, stored: (&ObjectInfo, Option<&anyhow::Error>)) -> ReplicateDecision {
         let (oi, gerr) = stored;
-        checkReplicateDelete(self.state, &self.ctx, &self.bucket, dobj, oi, opts, gerr).await
+        check_replicate_delete(self.state, &self.ctx, &self.bucket, dobj, oi, opts, gerr).await
     }
 
     /// DeleteObjects: the retention check of one object, refused as it is (a missing object is no exception here).
     pub(crate) fn bypass_fn(&self, object: &ObjectToDelete) -> EvalRetentionBypassFn {
         let (scope, mut object) = (self.clone(), object.clone());
-        if object.VersionID.is_empty() {
-            object.VersionID = nullVersionID.to_string();
+        if object.version_id.is_empty() {
+            object.version_id = NULL_VERSION_ID.to_string();
         }
         Arc::new(move |oi: ObjectInfo, gerr: Option<anyhow::Error>| {
             let (scope, object) = (scope.clone(), object.clone());
-            Box::pin(async move { enforceRetentionBypassForDelete(&AuthCtx::of(scope.state), &scope.ctx, &scope.head, &scope.bucket, &object, &oi, gerr).await })
+            Box::pin(async move { enforce_retention_bypass_for_delete(&AuthCtx::of(scope.state), &scope.ctx, &scope.head, &scope.bucket, &object, &oi, gerr).await })
         })
     }
 
@@ -112,7 +112,7 @@ impl Scope {
         if gerr.is_none() {
             let mut all = sweepers.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(sweeper) = all[index].as_mut() {
-                sweeper.SetTransitionState(oi.TransitionedObject.clone());
+                sweeper.set_transition_state(oi.transitioned_object.clone());
             }
         }
         if !replicate {
@@ -125,12 +125,12 @@ impl Scope {
     /// Arms the retention check of the delete. An unaddressed delete of a locked bucket that does not version must not
     /// replace a locked version (`RefuseLockedOverwrite`).
     pub(crate) fn guard_retention(&self, opts: &mut ObjectOptions, version: &str, locked: bool) {
-        let unaddressed = version.is_empty() && !opts.Versioned && !opts.DeleteMarker && locked;
+        let unaddressed = version.is_empty() && !opts.versioned && !opts.delete_marker && locked;
         if unaddressed {
-            opts.RefuseLockedOverwrite = true;
+            opts.refuse_locked_overwrite = true;
         }
-        let guard = Guard { version: version.to_string(), unaddressed, versioned: opts.Versioned, marker: opts.DeleteMarker };
-        opts.SetEvalRetentionBypassFn(self.retention_fn(guard));
+        let guard = Guard { version: version.to_string(), unaddressed, versioned: opts.versioned, marker: opts.delete_marker };
+        opts.set_eval_retention_bypass_fn(self.retention_fn(guard));
     }
 
     fn retention_fn(&self, guard: Guard) -> EvalRetentionBypassFn {
@@ -145,10 +145,10 @@ impl Scope {
         if !guard.applies(gerr.is_some()) {
             return Ok(());
         }
-        let version = if guard.version.is_empty() { nullVersionID } else { guard.version.as_str() };
+        let version = if guard.version.is_empty() { NULL_VERSION_ID } else { guard.version.as_str() };
         let dobj = target(&self.key, version);
-        match enforceRetentionBypassForDelete(&AuthCtx::of(self.state), &self.ctx, &self.head, &self.bucket, &dobj, &goi, gerr).await {
-            Err(err) if !isErrObjectNotFound(&err) => Err(err),
+        match enforce_retention_bypass_for_delete(&AuthCtx::of(self.state), &self.ctx, &self.head, &self.bucket, &dobj, &goi, gerr).await {
+            Err(err) if !is_err_object_not_found(&err) => Err(err),
             _ => Ok(()),
         }
     }

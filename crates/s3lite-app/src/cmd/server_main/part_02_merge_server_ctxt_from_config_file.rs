@@ -14,180 +14,180 @@ use s3lite_api::pkg::certs;
 use s3lite_api::pkg::env;
 use super::*;
 
-pub(crate) fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) -> Result<()> {
-    let rd = xioutil::ReadFile(configFile)?;
+pub(crate) fn merge_server_ctxt_from_config_file(config_file: &str, ctxt: &mut ServerCtxt) -> Result<()> {
+    let rd = xioutil::read_file(config_file)?;
 
     let cv: config::ServerConfigVersion = serde_yaml_ng::from_slice(&rd)?;
 
-    match cv.Version.as_str() {
+    match cv.version.as_str() {
         "v1" | "v2" => {}
         _ => {
-            return Err(anyhow!("unexpected version: {}", cv.Version));
+            return Err(anyhow!("unexpected version: {}", cv.version));
         }
     }
 
-    let cfCommon: config::ServerConfigCommon = serde_yaml_ng::from_slice(&rd)?;
+    let cf_common: config::ServerConfigCommon = serde_yaml_ng::from_slice(&rd)?;
 
-    configCommonToSrvCtx(cfCommon, ctxt);
+    config_common_to_srv_ctx(cf_common, ctxt);
 
-    let v = env::GetInt(EnvErasureSetDriveCount, 0)?;
-    let setDriveCount = v as u64;
+    let v = env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0)?;
+    let set_drive_count = v as u64;
 
-    let pools = match cv.Version.as_str() {
-        "v1" => poolsOfConfigV1(&rd, setDriveCount)?,
-        "v2" => poolsOfConfigV2(&rd, setDriveCount)?,
+    let pools = match cv.version.as_str() {
+        "v1" => pools_of_config_v1(&rd, set_drive_count)?,
+        "v2" => pools_of_config_v2(&rd, set_drive_count)?,
         _ => Vec::new(),
     };
-    ctxt.Layout = buildDisksLayoutFromConfFile(&pools)?;
+    ctxt.layout = build_disks_layout_from_conf_file(&pools)?;
     Ok(())
 }
 
 /// The pools of a version 1 config file: the list of arguments of each pool.
-fn poolsOfConfigV1(rd: &[u8], setDriveCount: u64) -> Result<Vec<poolArgs>> {
-    let cfV1: config::ServerConfigV1 = serde_yaml_ng::from_slice(rd)?;
+fn pools_of_config_v1(rd: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
+    let cf_v1: config::ServerConfigV1 = serde_yaml_ng::from_slice(rd)?;
 
-    let mut pools = Vec::with_capacity(cfV1.Pools.len());
-    for list in cfV1.Pools.iter() {
-        pools.push(poolArgs {
+    let mut pools = Vec::with_capacity(cf_v1.pools.len());
+    for list in cf_v1.pools.iter() {
+        pools.push(PoolArgs {
             args: list.clone(),
-            setDriveCount: setDriveCount,
+            set_drive_count: set_drive_count,
         });
     }
     Ok(pools)
 }
 
 /// The pools of a version 2 config file: the arguments and the set drive count of each pool (the environment wins).
-fn poolsOfConfigV2(rd: &[u8], setDriveCount: u64) -> Result<Vec<poolArgs>> {
+fn pools_of_config_v2(rd: &[u8], set_drive_count: u64) -> Result<Vec<PoolArgs>> {
     let cf: config::ServerConfig = serde_yaml_ng::from_slice(rd)?;
 
-    let mut pools = Vec::with_capacity(cf.Pools.len());
-    for list in cf.Pools.iter() {
-        let mut driveCount_ = list.SetDriveCount;
-        if setDriveCount > 0 {
-            driveCount_ = setDriveCount;
+    let mut pools = Vec::with_capacity(cf.pools.len());
+    for list in cf.pools.iter() {
+        let mut drive_count_ = list.set_drive_count;
+        if set_drive_count > 0 {
+            drive_count_ = set_drive_count;
         }
-        pools.push(poolArgs {
-            args: list.Args.clone(),
-            setDriveCount: driveCount_,
+        pools.push(PoolArgs {
+            args: list.args.clone(),
+            set_drive_count: drive_count_,
         });
     }
     Ok(pools)
 }
 
-pub(crate) fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
-    handleCommonArgs(app, ctxt.clone());
+pub(crate) fn server_handle_cmd_args(app: App, ctxt: ServerCtxt) {
+    handle_common_args(app, ctxt.clone());
 
-    logger::FatalIf(CheckLocalServerAddr(&app.rt.srv_addr.read()).err().as_ref(), "Unable to validate passed arguments", &[]);
+    logger::fatal_if(check_local_server_addr(&app.rt.srv_addr.read()).err().as_ref(), "Unable to validate passed arguments", &[]);
 
-    loadTLSAndRootCAs(app);
-    setupServerEndpoints(app, &ctxt);
+    load_tls_and_root_c_as(app);
+    setup_server_endpoints(app, &ctxt);
 
-    *app.rt.local_node_name.write() = GetLocalPeer(&app.rt.endpoints.read(), &app.rt.srv_host.read(), &app.rt.srv_port.read());
-    let nodeNameSum = Sha256::digest(app.rt.local_node_name.read().as_bytes());
-    *app.rt.local_node_name_hex.write() = hex::encode(nodeNameSum);
+    *app.rt.local_node_name.write() = get_local_peer(&app.rt.endpoints.read(), &app.rt.srv_host.read(), &app.rt.srv_port.read());
+    let node_name_sum = Sha256::digest(app.rt.local_node_name.read().as_bytes());
+    *app.rt.local_node_name_hex.write() = hex::encode(node_name_sum);
 
     // Initialize, see which NIC the service is running on, and save it as global value
-    setGlobalInternodeInterface(app, &ctxt.Interface);
+    set_global_internode_interface(app, &ctxt.interface);
 
     *app.rt.tcp_options.write() = xhttp::TCPOptions {
-        UserTimeout: ctxt.UserTimeout.as_millis() as i32,
+        user_timeout: ctxt.user_timeout.as_millis() as i32,
         // FIXME: Bring this back when we have valid way to handle deadlines
         //		DriveOPTimeout: globalDriveConfig.read().GetOPTimeout,
-        Interface: ctxt.Interface.clone(),
-        SendBufSize: ctxt.SendBufSize as i32,
-        RecvBufSize: ctxt.RecvBufSize as i32,
-        IdleTimeout: ctxt.IdleTimeout,
+        interface: ctxt.interface.clone(),
+        send_buf_size: ctxt.send_buf_size as i32,
+        recv_buf_size: ctxt.recv_buf_size as i32,
+        idle_timeout: ctxt.idle_timeout,
         ..Default::default()
     };
 
-    setupTransports(app, &ctxt);
+    setup_transports(app, &ctxt);
 
     // If a process already listens on LOCALIPADDR:PORT, net.Listen() may fall back
     // to IPv6 address ie s3.lite will start listening on IPv6 address whereas another
     // (non-)s3.lite process is listening on IPv4 of given port.
     // To avoid this error situation we check for port availability.
-    logger::FatalIf(xhttp::CheckPortAvailability(&app.rt.srv_host.read(), &app.rt.srv_port.read(), app.rt.tcp_options.read().clone()).err().as_ref(), "Unable to start the server", &[]);
+    logger::fatal_if(xhttp::check_port_availability(&app.rt.srv_host.read(), &app.rt.srv_port.read(), app.rt.tcp_options.read().clone()).err().as_ref(), "Unable to start the server", &[]);
 }
 
 /// Check and load the TLS certificates and the Root CAs.
-fn loadTLSAndRootCAs(app: App) {
+fn load_tls_and_root_c_as(app: App) {
     // Check and load TLS certificates.
-    match getTLSConfig(app) {
-        Ok((publicCerts, tlsCerts, isTLS)) => {
-            *app.rt.public_certs.write() = publicCerts;
-            *app.rt.tls_certs.write() = tlsCerts.map(Arc::new);
-            app.rt.is_tls.store(isTLS, Ordering::SeqCst);
+    match get_tls_config(app) {
+        Ok((public_certs, tls_certs, is_tls)) => {
+            *app.rt.public_certs.write() = public_certs;
+            *app.rt.tls_certs.write() = tls_certs.map(Arc::new);
+            app.rt.is_tls.store(is_tls, Ordering::SeqCst);
         }
         Err(err) => {
-            logger::FatalIf(Some(&err), "Unable to load the TLS configuration", &[]);
+            logger::fatal_if(Some(&err), "Unable to load the TLS configuration", &[]);
         }
     }
 
     // Check and load Root CAs.
-    let mut rootCAs = match certs::GetRootCAs(&app.rt.certs_ca_dir.read().Get()) {
+    let mut root_c_as = match certs::get_root_c_as(&app.rt.certs_ca_dir.read().get_value()) {
         Ok(r) => r,
         Err(err) => {
-            logger::FatalIf(Some(&err), "Failed to read root CAs (%v)", &[&err]);
+            logger::fatal_if(Some(&err), "Failed to read root CAs (%v)", &[&err]);
             unreachable!()
         }
     };
 
     // Add the global public crts as part of global root CAs
-    for publicCrt in app.rt.public_certs.read().iter() {
-        rootCAs.AddCert(publicCrt);
+    for public_crt in app.rt.public_certs.read().iter() {
+        root_c_as.add_cert(public_crt);
     }
-    *app.rt.root_c_as.write() = Some(Arc::new(rootCAs.0.clone()));
+    *app.rt.root_c_as.write() = Some(Arc::new(root_c_as.0.clone()));
 
     // Register root CAs for remote ENVs
-    env::RegisterGlobalCAs(&rootCAs.0);
+    env::register_global_c_as(&root_c_as.0);
 }
 
 /// Create the endpoints of the layout and record the setup type they make.
-fn setupServerEndpoints(app: App, ctxt: &serverCtxt) {
-    let setupType: SetupType;
-    match s3lite_services::envs::types_env::withEndpointCtx(app, |srv| createServerEndpoints(&app.rt.srv_addr.read(), &ctxt.Layout.pools, ctxt.Layout.legacy, srv)) {
+fn setup_server_endpoints(app: App, ctxt: &ServerCtxt) {
+    let setup_type: SetupType;
+    match s3lite_services::envs::types_env::with_endpoint_ctx(app, |srv| create_server_endpoints(&app.rt.srv_addr.read(), &ctxt.layout.pools, ctxt.layout.legacy, srv)) {
         Ok((endpoints, st)) => {
             *app.rt.endpoints.write() = endpoints;
-            setupType = st;
+            setup_type = st;
         }
         Err(err) => {
-            logger::FatalIf(Some(&err), "Invalid command line arguments", &[]);
+            logger::fatal_if(Some(&err), "Invalid command line arguments", &[]);
             unreachable!()
         }
     }
-    *app.rt.nodes.write() = app.rt.endpoints.read().GetNodes();
+    *app.rt.nodes.write() = app.rt.endpoints.read().get_nodes();
 
-    app.rt.is_erasure.store(setupType == ErasureSetupType, Ordering::SeqCst);
-    app.rt.is_dist_erasure.store(setupType == DistErasureSetupType, Ordering::SeqCst);
+    app.rt.is_erasure.store(setup_type == ErasureSetupType, Ordering::SeqCst);
+    app.rt.is_dist_erasure.store(setup_type == DistErasureSetupType, Ordering::SeqCst);
     if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
         app.rt.is_erasure.store(true, Ordering::SeqCst);
     }
-    app.rt.is_erasure_sd.store(setupType == ErasureSDSetupType, Ordering::SeqCst);
+    app.rt.is_erasure_sd.store(setup_type == ErasureSDSetupType, Ordering::SeqCst);
     if app.rt.dynamic_api_port.load(Ordering::SeqCst) && app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-        logger::FatalIf(Some(&anyhow::Error::new(RequestError::InvalidArgument)), "Invalid --address=\"%s\", port '0' is not allowed in a distributed erasure coded setup", &[&ctxt.Addr]);
+        logger::fatal_if(Some(&anyhow::Error::new(RequestError::InvalidArgument)), "Invalid --address=\"%s\", port '0' is not allowed in a distributed erasure coded setup", &[&ctxt.addr]);
     }
 }
 
 /// The transports to the other nodes and to the remote targets, the proxy endpoints and the forwarder over them.
-fn setupTransports(app: App, ctxt: &serverCtxt) {
+fn setup_transports(app: App, ctxt: &ServerCtxt) {
     // allow transport to be HTTP/1.1 for proxying.
-    *app.infra.internode_transport.write() = Some(NewInternodeHTTPTransport(&app.rt, ctxt.MaxIdleConnsPerHost as i32)());
-    *app.repl.remote_target_transport.write() = Some(NewRemoteTargetHTTPTransport(&app.rt, false)());
-    *app.rt.proxy_endpoints.write() = GetProxyEndpoints(&app.rt.endpoints.read(), app.repl.remote_target_transport.read().clone());
+    *app.infra.internode_transport.write() = Some(new_internode_http_transport(&app.rt, ctxt.max_idle_conns_per_host as i32)());
+    *app.repl.remote_target_transport.write() = Some(new_remote_target_http_transport(&app.rt, false)());
+    *app.rt.proxy_endpoints.write() = get_proxy_endpoints(&app.rt.endpoints.read(), app.repl.remote_target_transport.read().clone());
 
-    *app.infra.forwarder.write() = Some(Arc::new(handlers::NewForwarder(handlers::Forwarder {
-        PassHost: true,
-        RoundTripper: None, // TODO(compile): Forwarder.RoundTripper is a reqwest::Client (defaults to a new client); should be globalRemoteTargetTransport
-        Logger: Some(Arc::new(|err: &Error| {
-            if !logger::errors_Is_msg(err, "context canceled") {
-                proxyLogIf(&GlobalContext, Some(err), &[]);
+    *app.infra.forwarder.write() = Some(Arc::new(handlers::new_forwarder(handlers::Forwarder {
+        pass_host: true,
+        round_tripper: None, // TODO(compile): Forwarder.RoundTripper is a reqwest::Client (defaults to a new client); should be globalRemoteTargetTransport
+        logger: Some(Arc::new(|err: &Error| {
+            if !logger::errors_is_msg(err, "context canceled") {
+                proxy_log_if(&GLOBAL_CONTEXT, Some(err), &[]);
             }
         })),
         ..Default::default()
     })));
 }
 
-pub(crate) fn fatalServerConfigError(err: &Error) -> bool {
+pub(crate) fn fatal_server_config_error(err: &Error) -> bool {
     if s3lite_errkit::find::<_, config::Err>(&err).is_some() {
         return true;
     }
@@ -196,7 +196,7 @@ pub(crate) fn fatalServerConfigError(err: &Error) -> bool {
 
 
 
-pub(crate) async fn initServerConfig(app: App, ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn initialize_server_config(app: App, ctx: Ctx, new_object: Arc<dyn ObjectLayer>) -> Result<()> {
     let t1 = std::time::Instant::now();
 
     loop {
@@ -208,26 +208,26 @@ pub(crate) async fn initServerConfig(app: App, ctx: Ctx, newObject: Arc<dyn Obje
 
         // These messages only meant primarily for distributed setup, so only log during distributed setup.
         if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-            logger::Info("Waiting for all s3.lite subsystems to initialize...", &[]);
+            logger::info("Waiting for all s3.lite subsystems to initialize...", &[]);
         }
 
         // Upon success migrating the config, initialize all sub-systems
         // if all sub-systems initialized successfully return right away
-        let err = initConfigSubsystem(app, ctx.clone(), newObject.clone()).await;
+        let err = init_config_subsystem(app, ctx.clone(), new_object.clone()).await;
         let err = match err {
             Ok(()) => {
                 // All successful return.
                 if app.rt.is_dist_erasure.load(Ordering::SeqCst) {
                     // These messages only meant primarily for distributed setup, so only log during distributed setup.
-                    logger::Info("All s3.lite subsystems initialized successfully in %s", &[&format!("{:?}", t1.elapsed())]);
+                    logger::info("All s3.lite subsystems initialized successfully in %s", &[&format!("{:?}", t1.elapsed())]);
                 }
                 return Ok(());
             }
             Err(e) => e,
         };
 
-        if configRetriableErrors(Some(&err)) {
-            logger::Info("Waiting for all s3.lite subsystems to initialize; possible cause: %v", &[&err]);
+        if config_retriable_errors(Some(&err)) {
+            logger::info("Waiting for all s3.lite subsystems to initialize; possible cause: %v", &[&err]);
             tokio::time::sleep(Duration::from_secs_f64(rand::random::<f64>() * 5.0)).await;
             continue;
         }
@@ -237,7 +237,7 @@ pub(crate) async fn initServerConfig(app: App, ctx: Ctx, newObject: Arc<dyn Obje
     }
 }
 
-pub(crate) async fn initConfigSubsystem(app: App, ctx: Ctx, newObject: Arc<dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn init_config_subsystem(app: App, ctx: Ctx, new_object: Arc<dyn ObjectLayer>) -> Result<()> {
     // %w is used by all error returns here to make sure
     // we wrap the underlying error, make sure when you
     // are modifying this code that you do so, if and when
@@ -245,17 +245,17 @@ pub(crate) async fn initConfigSubsystem(app: App, ctx: Ctx, newObject: Arc<dyn O
     // ensures top level retry works accordingly.
 
     // Initialize config system.
-    let cfgSys = app.cfg.config_sys.read().clone().unwrap();
-    if let Err(err) = cfgSys.Init(Some(&*newObject)).await {
+    let cfg_sys = app.cfg.config_sys.read().clone().unwrap();
+    if let Err(err) = cfg_sys.initialize(Some(&*new_object)).await {
         // Do not use fatalServerConfigError here: existing config.Err values
         // retain the historical log-and-continue behavior at this boundary.
-        let isMigrationErr = s3lite_errkit::find::<_, notify::LegacyDatabaseTargetError>(&err).is_some();
-        if configRetriableErrors(Some(&err)) || isMigrationErr {
+        let is_migration_err = s3lite_errkit::find::<_, notify::LegacyDatabaseTargetError>(&err).is_some();
+        if config_retriable_errors(Some(&err)) || is_migration_err {
             return Err(err.context("Unable to initialize config system"));
         }
 
         // Any other config errors we simply print a message and proceed forward.
-        configLogIf(&ctx, Some(&err.context("Unable to initialize config, some features may be missing")), &[]);
+        config_log_if(&ctx, Some(&err.context("Unable to initialize config, some features may be missing")), &[]);
     }
 
     Ok(())

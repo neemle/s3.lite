@@ -7,120 +7,120 @@ use crate::internal::config;
 use crate::pkg::policy;
 
 /// The body of a config call (kv text, at most `maxEConfigJSONSize` bytes).
-pub async fn configBody(c: &mut AdminCall) -> std::result::Result<bytes::Bytes, AdminErr> {
-    if c.r.content_length() > maxEConfigJSONSize as i64 || c.r.content_length() == -1 {
-        return Err(c.fail(ErrAdminConfigTooLarge));
+pub async fn config_body(c: &mut AdminCall) -> std::result::Result<bytes::Bytes, AdminErr> {
+    if c.r.content_length() > MAX_E_CONFIG_JSON_SIZE as i64 || c.r.content_length() == -1 {
+        return Err(c.fail(ERR_ADMIN_CONFIG_TOO_LARGE));
     }
-    c.body(maxEConfigJSONSize).await
+    c.body(MAX_E_CONFIG_JSON_SIZE).await
 }
 
 /// 200 with the answer of a config change: whether the server has to restart for it to take effect.
-fn restartReply(c: &AdminCall, restart: bool) -> AdminResult {
+fn restart_reply(c: &AdminCall, restart: bool) -> AdminResult {
     c.ok_json(&serde_json::json!({ "restart": restart }))
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // DelConfigKVHandler - DELETE /api/v1/config/kv
-    pub(crate) async fn DelConfigKVHandler(&self, mut c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
-        let kvBytes = configBody(&mut c).await?;
-        let (subSys, _, _, subSysErr) = config::GetSubSys(&String::from_utf8_lossy(&kvBytes));
-        if let Some(err) = subSysErr {
+    pub(crate) async fn del_config_kv_handler(&self, mut c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let kv_bytes = config_body(&mut c).await?;
+        let (sub_sys, _, _, sub_sys_err) = config::get_sub_sys(&String::from_utf8_lossy(&kv_bytes));
+        if let Some(err) = sub_sys_err {
             return Err(c.fail_err(&err));
         }
-        let mut cfg = readServerConfigWith(self.app, &c.ctx, &*objectAPI, &[]).await.map_err(|err| c.fail_err(&err))?;
-        cfg.DelFrom(&mut std::io::Cursor::new(&kvBytes)).map_err(|err| c.fail_err(&err))?;
-        validateConfig(self.app, &c.ctx, &cfg, &subSys).await.map_err(|err| c.fail_text(ErrAdminConfigBadJSON, &err.to_string()))?;
-        saveServerConfigWith(&self.app.cfg, &c.ctx, &*objectAPI, &cfg).await.map_err(|err| c.fail_err(&err))?;
+        let mut cfg = read_server_config_with(self.app, &c.ctx, &*object_api, &[]).await.map_err(|err| c.fail_err(&err))?;
+        cfg.del_from(&mut std::io::Cursor::new(&kv_bytes)).map_err(|err| c.fail_err(&err))?;
+        validate_config(self.app, &c.ctx, &cfg, &sub_sys).await.map_err(|err| c.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &err.to_string()))?;
+        save_server_config_with(&self.app.cfg, &c.ctx, &*object_api, &cfg).await.map_err(|err| c.fail_err(&err))?;
         // freshly retrieve the config so that default values are loaded for reset config
-        let cfg = getValidConfigWith(self.app, &*objectAPI).await.map_err(|err| c.fail_err(&err))?;
-        let dynamic = config::SubSystemsDynamic.Contains(&subSys);
+        let cfg = get_valid_config_with(self.app, &*object_api).await.map_err(|err| c.fail_err(&err))?;
+        let dynamic = config::SUB_SYSTEMS_DYNAMIC.includes(&sub_sys);
         if dynamic {
-            applyDynamic(self.app, &c.ctx, &*objectAPI, &cfg, &subSys).await.map_err(|err| c.fail_err(&err))?;
+            apply_dynamic(self.app, &c.ctx, &*object_api, &cfg, &sub_sys).await.map_err(|err| c.fail_err(&err))?;
         }
-        restartReply(&c, !dynamic)
+        restart_reply(&c, !dynamic)
     }
 }
 
 /// Applies a changed config of a subsystem that can be applied while the server runs and tells the peers to reload it.
-pub(crate) async fn applyDynamic(app: &'static AppState, _ctx: &Ctx, objectAPI: &dyn ObjectLayer, cfg: &config::Config, subSys: &str) -> Result<()> {
-    ConfigApplier::new(app).applyDynamicConfigForSubSys(&GlobalContext, Some(objectAPI), cfg, subSys).await?;
+pub(crate) async fn apply_dynamic(app: &'static AppState, _ctx: &Ctx, object_api: &dyn ObjectLayer, cfg: &config::Config, sub_sys: &str) -> Result<()> {
+    ConfigApplier::new(app).apply_dynamic_config_for_sub_sys(&GLOBAL_CONTEXT, Some(object_api), cfg, sub_sys).await?;
     // Go ignores the per-peer errors.
-    let _ = app.notify.notification_sys.SignalConfigReload(subSys).await;
+    let _ = app.notify.notification_sys.signal_config_reload(sub_sys).await;
     Ok(())
 }
 
 #[derive(Debug)]
-pub(crate) struct badConfigErr {
-    pub Err: Error,
+pub(crate) struct BadConfigErr {
+    pub err: Error,
 }
 
-impl badConfigErr {
+impl BadConfigErr {
     // Error - return the error message
-    pub fn Error(&self) -> String {
-        self.Err.to_string()
+    pub fn error(&self) -> String {
+        self.err.to_string()
     }
 
 }
 
-impl std::fmt::Display for badConfigErr {
+impl std::fmt::Display for BadConfigErr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
-impl std::error::Error for badConfigErr {
+impl std::error::Error for BadConfigErr {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(self.Err.as_ref())
+        Some(self.err.as_ref())
     }
 }
 
 #[derive(Default)]
-pub(crate) struct setConfigResult {
-    pub Cfg: config::Config,
-    pub SubSys: String,
-    pub Dynamic: bool,
+pub(crate) struct SetConfigResult {
+    pub cfg: config::Config,
+    pub sub_sys: String,
+    pub dynamic: bool,
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // SetConfigKVHandler - PUT /api/v1/config/kv
-    pub(crate) async fn SetConfigKVHandler(&self, mut c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
-        let kvBytes = configBody(&mut c).await?;
-        let result = match setConfigKV(self.app, &c.ctx, &*objectAPI, &kvBytes).await {
+    pub(crate) async fn set_config_kv_handler(&self, mut c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::CONFIG_UPDATE_ADMIN_ACTION).await?;
+        let kv_bytes = config_body(&mut c).await?;
+        let result = match set_config_kv(self.app, &c.ctx, &*object_api, &kv_bytes).await {
             Ok(result) => result,
-            Err(err) if s3lite_errkit::find::<_, badConfigErr>(&err).is_some() => return Err(c.fail_text(ErrAdminConfigBadJSON, &err.to_string())),
+            Err(err) if s3lite_errkit::find::<_, BadConfigErr>(&err).is_some() => return Err(c.fail_text(ERR_ADMIN_CONFIG_BAD_JSON, &err.to_string())),
             Err(err) => return Err(c.fail_err(&err)),
         };
-        if result.Dynamic {
-            applyDynamic(self.app, &c.ctx, &*objectAPI, &result.Cfg, &result.SubSys).await.map_err(|err| c.fail_err(&err))?;
+        if result.dynamic {
+            apply_dynamic(self.app, &c.ctx, &*object_api, &result.cfg, &result.sub_sys).await.map_err(|err| c.fail_err(&err))?;
         }
-        restartReply(&c, !result.Dynamic)
+        restart_reply(&c, !result.dynamic)
     }
 }
 
-pub(crate) async fn setConfigKV(app: &AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, kvBytes: &[u8]) -> Result<setConfigResult> {
+pub(crate) async fn set_config_kv(app: &AppState, ctx: &Ctx, object_api: &dyn ObjectLayer, kv_bytes: &[u8]) -> Result<SetConfigResult> {
     let mut ctx = ctx.clone();
-    let mut result = setConfigResult::default();
-    result.Cfg = readServerConfigWith(app, &ctx, objectAPI, &[]).await?;
+    let mut result = SetConfigResult::default();
+    result.cfg = read_server_config_with(app, &ctx, object_api, &[]).await?;
 
-    result.Dynamic = result.Cfg.ReadConfig(&mut std::io::Cursor::new(kvBytes))?;
+    result.dynamic = result.cfg.read_config(&mut std::io::Cursor::new(kv_bytes))?;
 
-    let (subSys, _, _, subSysErr) = config::GetSubSys(&String::from_utf8_lossy(kvBytes));
-    if let Some(err) = subSysErr {
+    let (sub_sys, _, _, sub_sys_err) = config::get_sub_sys(&String::from_utf8_lossy(kv_bytes));
+    if let Some(err) = sub_sys_err {
         return Err(err);
     }
-    result.SubSys = subSys;
+    result.sub_sys = sub_sys;
 
-    let tgts = config::ParseConfigTargetID(&mut std::io::Cursor::new(kvBytes))?;
+    let tgts = config::parse_config_target_id(&mut std::io::Cursor::new(kv_bytes))?;
     ctx = ctx.with_value(config::TargetsFromConfig(tgts));
-    if let Err(verr) = validateConfig(app, &ctx, &result.Cfg, &result.SubSys).await {
-        return Err(anyhow::Error::new(badConfigErr { Err: verr }));
+    if let Err(verr) = validate_config(app, &ctx, &result.cfg, &result.sub_sys).await {
+        return Err(anyhow::Error::new(BadConfigErr { err: verr }));
     }
 
     // Update the actual server config on disk.
-    saveServerConfigWith(&app.cfg, &ctx, objectAPI, &result.Cfg).await?;
+    save_server_config_with(&app.cfg, &ctx, object_api, &result.cfg).await?;
 
     // Write the config input KV to history.
-    saveServerConfigHistoryWith(&app.cfg, &ctx, objectAPI, kvBytes.to_vec()).await?;
+    save_server_config_history_with(&app.cfg, &ctx, object_api, kv_bytes.to_vec()).await?;
     Ok(result)
 }

@@ -6,30 +6,30 @@ use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::set;
 use super::*;
 
-impl erasureServerPools {
-    pub async fn DeleteObjects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+impl ErasureServerPools {
+    pub async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
         let mut ctx = ctx.clone();
         let mut objects = objects;
         let mut derrs: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
         let mut dobjects: Vec<DeletedObject> = vec![DeletedObject::default(); objects.len()];
-        if opts.DeleteAllVersions {
+        if opts.delete_all_versions {
             for i in 0..derrs.len() {
-                derrs[i] = Some(errDeleteAllUnsupported());
+                derrs[i] = Some(err_delete_all_unsupported());
             }
             return (dobjects, derrs);
         }
-        let mut objSets = set::NewStringSet();
+        let mut obj_sets = set::new_string_set();
         for i in 0..derrs.len() {
-            objects[i].ObjectName = encodeDirObject(&objects[i].ObjectName);
+            objects[i].object_name = encode_dir_object(&objects[i].object_name);
             dobjects[i] = DeletedObject {
-                ObjectName: decodeDirObject(&objects[i].ObjectName),
-                VersionID: objects[i].VersionID.clone(),
-                ReplicationState: objects[i].ReplicationState(),
+                object_name: decode_dir_object(&objects[i].object_name),
+                version_id: objects[i].version_id.clone(),
+                replication_state: objects[i].replication_state(),
                 ..Default::default()
             };
 
-            derrs[i] = checkDelObjArgs(&ctx, self.sys(), bucket, &objects[i].ObjectName).err();
-            objSets.Add(&objects[i].ObjectName);
+            derrs[i] = check_del_obj_args(&ctx, self.sys(), bucket, &objects[i].object_name).err();
+            obj_sets.add_entry(&objects[i].object_name);
         }
 
         // A name that fails the check keeps its error and goes no further. Joined
@@ -47,7 +47,7 @@ impl erasureServerPools {
                 }
             }
             if !valid.is_empty() {
-                let (deleted, errs) = Box::pin(self.DeleteObjects(&ctx, bucket, valid, opts.clone())).await;
+                let (deleted, errs) = Box::pin(self.delete_objects(&ctx, bucket, valid, opts.clone())).await;
                 let mut deleted = deleted.into_iter();
                 let mut errs = errs.into_iter();
                 for (_j, i) in at.iter().enumerate() {
@@ -62,19 +62,19 @@ impl erasureServerPools {
         // set at a time. A single node keeps one lock table for all sets, so it
         // keeps the one bulk lock below: its local lock takes the names one by
         // one and holds the earlier names while it waits.
-        if self.SinglePool() && !self.serverPools[0].sharesLocalNSLock() {
-            self.deleteObjectsInSets(&ctx, bucket, &objects, opts.clone(), &mut dobjects, &mut derrs, &self.deps.operation_timeout).await;
+        if self.single_pool() && !self.server_pools[0].shares_local_ns_lock() {
+            self.delete_objects_in_sets(&ctx, bucket, &objects, opts.clone(), &mut dobjects, &mut derrs, &self.deps.operation_timeout).await;
             for i in 0..dobjects.len() {
-                dobjects[i].ObjectName = decodeDirObject(&dobjects[i].ObjectName);
+                dobjects[i].object_name = decode_dir_object(&dobjects[i].object_name);
             }
             return (dobjects, derrs);
         }
 
         // Acquire a bulk write lock across 'objects'
-        let objNames = objSets.ToSlice();
-        let objNameRefs: Vec<&str> = objNames.iter().map(std::string::String::as_str).collect();
-        let multiDeleteLock = self.NewNSLock(bucket, &objNameRefs);
-        let lkctx = match multiDeleteLock.GetLock(&ctx, &self.deps.operation_timeout).await {
+        let obj_names = obj_sets.to_slice();
+        let obj_name_refs: Vec<&str> = obj_names.iter().map(std::string::String::as_str).collect();
+        let multi_delete_lock = self.new_ns_lock(bucket, &obj_name_refs);
+        let lkctx = match multi_delete_lock.get_lock(&ctx, &self.deps.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
                 let shared = s3lite_errkit::Shared::new(err);
@@ -84,7 +84,7 @@ impl erasureServerPools {
                 return (dobjects, derrs);
             }
         };
-        ctx = lkctx.Context();
+        ctx = lkctx.context();
         // defer multiDeleteLock.Unlock(lkctx)
 
         // Removing data needs the same authoritative-copy protection as a single
@@ -92,14 +92,14 @@ impl erasureServerPools {
         // Keep marker creation after data removal, including when the same request
         // explicitly removes a null version and creates its replacement marker.
         let mut batch: Vec<ObjectToDelete> = objects.clone();
-        let mut batchIdx: Option<Vec<usize>> = None;
-        if !self.SinglePool() {
+        let mut batch_idx: Option<Vec<usize>> = None;
+        if !self.single_pool() {
             batch = Vec::with_capacity(objects.len());
-            let mut bIdx: Vec<usize> = Vec::with_capacity(objects.len());
+            let mut b_idx: Vec<usize> = Vec::with_capacity(objects.len());
             let mut data: Vec<ObjectToDelete> = Vec::with_capacity(objects.len());
-            let mut dataIdx: Vec<usize> = Vec::with_capacity(objects.len());
-            let mut approved: Vec<objectLockState> = Vec::with_capacity(objects.len());
-            let mut ilm: HashMap<String, lifecycleAllPools> = HashMap::new();
+            let mut data_idx: Vec<usize> = Vec::with_capacity(objects.len());
+            let mut approved: Vec<ObjectLockState> = Vec::with_capacity(objects.len());
+            let mut ilm: HashMap<String, LifecycleAllPools> = HashMap::new();
             for (i, obj) in objects.iter().enumerate() {
                 if derrs[i].is_some() {
                     continue;
@@ -108,73 +108,73 @@ impl erasureServerPools {
                 // its object in all pools, see checkExpiryAllPools. When the
                 // expiry no longer applies, nothing is deleted and nothing is
                 // left to replicate.
-                let mut protection = objectLockState::default();
-                let vopts = ObjectOptions { Expiration: opts.Expiration.clone(), VersionID: obj.VersionID.clone(), ..Default::default() };
-                if !obj.VersionID.is_empty() && self.expiryNeedsAllPools(&vopts) {
-                    if !ilm.contains_key(&obj.ObjectName) {
-                        let mut all = lifecycleAllPools::default();
-                        let (versions, events, err) = self.lifecycleEventsAllPools(&ctx, bucket, &obj.ObjectName).await;
+                let mut protection = ObjectLockState::default();
+                let vopts = ObjectOptions { expiration: opts.expiration.clone(), version_id: obj.version_id.clone(), ..Default::default() };
+                if !obj.version_id.is_empty() && self.expiry_needs_all_pools(&vopts) {
+                    if !ilm.contains_key(&obj.object_name) {
+                        let mut all = LifecycleAllPools::default();
+                        let (versions, events, err) = self.lifecycle_events_all_pools(&ctx, bucket, &obj.object_name).await;
                         all.versions = versions;
                         all.events = events;
                         all.err = err.map(s3lite_errkit::Shared::new);
-                        ilm.insert(obj.ObjectName.clone(), all);
+                        ilm.insert(obj.object_name.clone(), all);
                     }
-                    let all = ilm.get(&obj.ObjectName).unwrap();
-                    if let Err(err) = all.expiryApplies(bucket, &obj.ObjectName, &vopts) {
-                        dobjects[i] = DeletedObject { ObjectName: obj.ObjectName.clone(), VersionID: obj.VersionID.clone(), ..Default::default() };
+                    let all = ilm.get(&obj.object_name).unwrap();
+                    if let Err(err) = all.expiry_applies(bucket, &obj.object_name, &vopts) {
+                        dobjects[i] = DeletedObject { object_name: obj.object_name.clone(), version_id: obj.version_id.clone(), ..Default::default() };
                         derrs[i] = Some(err);
                         continue;
                     }
-                    protection = all.protection(&obj.VersionID);
+                    protection = all.protection(&obj.version_id);
                 }
-                if deletesData(obj, &opts) {
-                    if self.copyWithoutDeleteQuorum(&ctx, bucket, &obj.ObjectName, &obj.VersionID).await {
+                if deletes_data(obj, &opts) {
+                    if self.copy_without_delete_quorum(&ctx, bucket, &obj.object_name, &obj.version_id).await {
                         derrs[i] = Some(InsufficientWriteQuorum::default().into());
                         continue;
                     }
                     data.push(obj.clone());
-                    dataIdx.push(i);
+                    data_idx.push(i);
                     approved.push(protection);
                     continue;
                 }
                 batch.push(obj.clone());
-                bIdx.push(i);
+                b_idx.push(i);
             }
-            batchIdx = Some(bIdx);
+            batch_idx = Some(b_idx);
             if !data.is_empty() {
-                let (deleted, errs) = self.deleteObjectsReconciled(&ctx, bucket, &data, &approved, opts.clone()).await;
+                let (deleted, errs) = self.delete_objects_reconciled(&ctx, bucket, &data, &approved, opts.clone()).await;
                 let mut deleted = deleted.into_iter();
                 let mut errs = errs.into_iter();
-                for (_j, i) in dataIdx.iter().enumerate() {
+                for (_j, i) in data_idx.iter().enumerate() {
                     dobjects[*i] = deleted.next().unwrap();
                     derrs[*i] = errs.next().unwrap();
                 }
             }
         }
 
-        let mut dObjectsByPool: Vec<Vec<DeletedObject>> = vec![Vec::new(); self.serverPools.len()];
-        let mut dErrsByPool: Vec<Vec<Option<Error>>> = (0..self.serverPools.len()).map(|_| Vec::new()).collect();
+        let mut d_objects_by_pool: Vec<Vec<DeletedObject>> = vec![Vec::new(); self.server_pools.len()];
+        let mut d_errs_by_pool: Vec<Vec<Option<Error>>> = (0..self.server_pools.len()).map(|_| Vec::new()).collect();
 
         if !batch.is_empty() {
             // errgroup.WithNErrs(len(z.serverPools)).WithConcurrency(len(z.serverPools))
-            let futs = self.serverPools.iter().map(|pool| pool.DeleteObjects(&ctx, bucket, batch.clone(), opts.clone()));
+            let futs = self.server_pools.iter().map(|pool| pool.delete_objects(&ctx, bucket, batch.clone(), opts.clone()));
             let rs = join_all(futs).await; // wait to check all the pools.
             for (i, (d, e)) in rs.into_iter().enumerate() {
-                dObjectsByPool[i] = d;
-                dErrsByPool[i] = e;
+                d_objects_by_pool[i] = d;
+                d_errs_by_pool[i] = e;
             }
         }
 
         for j in 0..batch.len() {
             let mut i = j;
-            if let Some(bi) = &batchIdx {
+            if let Some(bi) = &batch_idx {
                 i = bi[j];
             }
             // Iterate over pools
-            for pool in 0..self.serverPools.len() {
-                if dErrsByPool[pool][j].is_none() && dObjectsByPool[pool][j].found {
+            for pool in 0..self.server_pools.len() {
+                if d_errs_by_pool[pool][j].is_none() && d_objects_by_pool[pool][j].found {
                     // A fast exit when the object is found and removed
-                    dobjects[i] = dObjectsByPool[pool][j].clone();
+                    dobjects[i] = d_objects_by_pool[pool][j].clone();
                     derrs[i] = None;
                     break;
                 }
@@ -182,63 +182,63 @@ impl erasureServerPools {
                     // No error related to this object is found, assign this pool result
                     // whether it is nil because there is no object found or because of
                     // some other errors such erasure quorum errors.
-                    dobjects[i] = dObjectsByPool[pool][j].clone();
-                    derrs[i] = dErrsByPool[pool][j].take();
+                    dobjects[i] = d_objects_by_pool[pool][j].clone();
+                    derrs[i] = d_errs_by_pool[pool][j].take();
                 }
             }
         }
 
         for i in 0..dobjects.len() {
-            dobjects[i].ObjectName = decodeDirObject(&dobjects[i].ObjectName);
+            dobjects[i].object_name = decode_dir_object(&dobjects[i].object_name);
         }
-        multiDeleteLock.Unlock(lkctx); // defer multiDeleteLock.Unlock(lkctx)
+        multi_delete_lock.unlock_exclusive(lkctx); // defer multiDeleteLock.Unlock(lkctx)
         (dobjects, derrs)
     }
 }
 
-pub use s3lite_types::reloc::erasure::copyObjectPlan;
+pub use s3lite_types::reloc::erasure::CopyObjectPlan;
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // prepareCopyObject requires the same source/destination locks as CopyObject.
     // In-place changes address the exact version; new versions retain the normal
     // write placement and rewrite the data when it lives in a different pool.
-    pub async fn prepareCopyObject(&self, ctx: &Ctx, srcBucket: &str, srcObject: &str, dstBucket: &str, dstObject: &str, srcInfo: &ObjectInfo, srcOpts: &ObjectOptions, dstOpts: &ObjectOptions) -> Result<copyObjectPlan> {
-        checkCopyObjArgs(ctx, self.sys(), dstBucket, dstObject)?;
-        let srcObject = encodeDirObject(srcObject);
-        let dstObject = encodeDirObject(dstObject);
-        let sameObject = isStringEqual(&pathJoin(&[srcBucket, &srcObject]), &pathJoin(&[dstBucket, &dstObject]));
-        let reference = sameObject && !copyRewritesObjectData(srcInfo.metadataOnly && !srcInfo.Legacy, srcOpts, dstOpts);
-        let inPlace = reference && (!dstOpts.VersionID.is_empty() && srcOpts.VersionID == dstOpts.VersionID || !dstOpts.Versioned && srcOpts.VersionID.is_empty());
-        if inPlace {
+    pub async fn prepare_copy_object(&self, ctx: &Ctx, src_bucket: &str, src_object: &str, dst_bucket: &str, dst_object: &str, src_info: &ObjectInfo, src_opts: &ObjectOptions, dst_opts: &ObjectOptions) -> Result<CopyObjectPlan> {
+        check_copy_obj_args(ctx, self.sys(), dst_bucket, dst_object)?;
+        let src_object = encode_dir_object(src_object);
+        let dst_object = encode_dir_object(dst_object);
+        let same_object = is_string_equal(&path_join(&[src_bucket, &src_object]), &path_join(&[dst_bucket, &dst_object]));
+        let reference = same_object && !copy_rewrites_object_data(src_info.metadata_only && !src_info.legacy, src_opts, dst_opts);
+        let in_place = reference && (!dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id || !dst_opts.versioned && src_opts.version_id.is_empty());
+        if in_place {
             // Metadata must stay with the authoritative source bytes, including
             // when that pool is draining. Write allocation could select a stale
             // duplicate and later retire the only current copy.
-            let mut sourceOpts = srcOpts.clone();
-            sourceOpts.NoLock = true;
-            sourceOpts.Transition = dstOpts.Transition.clone();
-            let (_, idx, err) = self.getLatestObjectInfoWithIdx(ctx, srcBucket, &srcObject, sourceOpts).await;
+            let mut source_opts = src_opts.clone();
+            source_opts.no_lock = true;
+            source_opts.transition = dst_opts.transition.clone();
+            let (_, idx, err) = self.get_latest_object_info_with_idx(ctx, src_bucket, &src_object, source_opts).await;
             return match err {
                 Some(e) => Err(e),
-                None => Ok(copyObjectPlan { poolIdx: idx, ..Default::default() }),
+                None => Ok(CopyObjectPlan { pool_idx: idx, ..Default::default() }),
             };
         }
-        let idx = self.getPoolIdxNoLock(ctx, dstBucket, &dstObject, srcInfo.Size).await?;
-        let mut plan = copyObjectPlan { poolIdx: idx, ..Default::default() };
-        if reference && !self.SinglePool() {
-            let mut sourceOpts = srcOpts.clone();
-            sourceOpts.NoLock = true;
-            let (_, sourcePool, err) = self.getLatestObjectInfoWithIdx(ctx, srcBucket, &srcObject, sourceOpts).await;
+        let idx = self.get_pool_idx_no_lock(ctx, dst_bucket, &dst_object, src_info.size).await?;
+        let mut plan = CopyObjectPlan { pool_idx: idx, ..Default::default() };
+        if reference && !self.single_pool() {
+            let mut source_opts = src_opts.clone();
+            source_opts.no_lock = true;
+            let (_, source_pool, err) = self.get_latest_object_info_with_idx(ctx, src_bucket, &src_object, source_opts).await;
             if let Some(err) = err {
                 return Err(err);
             }
-            plan.rewrite = sourcePool != idx;
+            plan.rewrite = source_pool != idx;
         }
         Ok(plan)
     }
 }
 
 // Go's path.Dir (local helper)
-pub(super) fn path_Dir(p: &str) -> String {
+pub(super) fn path_dir(p: &str) -> String {
     match p.rfind('/') {
         None => ".".to_string(),
         Some(0) => "/".to_string(),

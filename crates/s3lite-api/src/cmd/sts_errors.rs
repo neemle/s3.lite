@@ -11,43 +11,43 @@ use s3lite_xmlio as xml;
 
 // stsErrorBody is the status and the XML body of the error reply of an STS error code: the message is the one of the
 // error when there is one, else the description of the code.
-pub fn stsErrorBody(requestID: &str, errCode: STSErrorCode, err: Option<&anyhow::Error>) -> (u16, Vec<u8>) {
-    let stsErr = stsErrCodes.ToSTSErr(errCode);
+pub fn sts_error_body(request_id: &str, err_code: STSErrorCode, err: Option<&anyhow::Error>) -> (u16, Vec<u8>) {
+    let sts_err = STS_ERR_CODES.to_sts_err(err_code);
 
     // Generate error response.
-    let mut stsErrorResponse = STSErrorResponse::default();
-    stsErrorResponse.Error.Code = stsErr.Code.clone();
-    stsErrorResponse.RequestID = requestID.to_string();
-    stsErrorResponse.Error.Message = err.map_or(stsErr.Description, ToString::to_string);
-    (stsErr.HTTPStatusCode as u16, encodeResponse(&stsErrorResponse))
+    let mut sts_error_response = STSErrorResponse::default();
+    sts_error_response.error.code = sts_err.code.clone();
+    sts_error_response.request_id = request_id.to_string();
+    sts_error_response.error.message = err.map_or(sts_err.description, ToString::to_string);
+    (sts_err.http_status_code as u16, encode_response(&sts_error_response))
 }
 
 // stsThrottledBody is the XML body of the reply to a throttled login (the status is 429).
-pub fn stsThrottledBody(requestID: &str) -> Vec<u8> {
-    let mut stsErrorResponse = STSErrorResponse::default();
-    stsErrorResponse.Error.Code = "ThrottlingException".to_string();
-    stsErrorResponse.Error.Message = "Request throttled, please retry later.".to_string();
-    stsErrorResponse.RequestID = requestID.to_string();
-    encodeResponse(&stsErrorResponse)
+pub fn sts_throttled_body(request_id: &str) -> Vec<u8> {
+    let mut sts_error_response = STSErrorResponse::default();
+    sts_error_response.error.code = "ThrottlingException".to_string();
+    sts_error_response.error.message = "Request throttled, please retry later.".to_string();
+    sts_error_response.request_id = request_id.to_string();
+    encode_response(&sts_error_response)
 }
 
 // STSError structure
 #[derive(Clone, Default, Debug)]
 pub(crate) struct STSError {
-    pub Code: String,
-    pub Description: String,
-    pub HTTPStatusCode: isize,
+    pub code: String,
+    pub description: String,
+    pub http_status_code: isize,
 }
 
 // Error (anonymous struct in STSErrorResponse)
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct STSErrorResponseError {
     #[serde(rename = "Type")]
-    pub Type: String,
+    pub type_: String,
     #[serde(rename = "Code")]
-    pub Code: String,
+    pub code: String,
     #[serde(rename = "Message")]
-    pub Message: String,
+    pub message: String,
 }
 
 // STSErrorResponse - error response format
@@ -56,11 +56,11 @@ pub struct STSErrorResponseError {
 #[serde(rename = "ErrorResponse")]
 pub struct STSErrorResponse {
     #[serde(skip)]
-    pub XMLName: xml::Name,
+    pub xml_name: xml::Name,
     #[serde(rename = "Error")]
-    pub Error: STSErrorResponseError,
+    pub error: STSErrorResponseError,
     #[serde(rename = "RequestId")]
-    pub RequestID: String,
+    pub request_id: String,
 }
 
 // STSErrorCode type of error status.
@@ -68,147 +68,147 @@ pub(crate) type STSErrorCode = isize;
 
 //go:generate stringer -type=STSErrorCode -trimprefix=Err $GOFILE
 
-pub const ErrSTSAccessDenied: STSErrorCode = 1;
-pub const ErrSTSMissingParameter: STSErrorCode = 2;
-pub const ErrSTSInvalidParameterValue: STSErrorCode = 3;
-pub const ErrSTSWebIdentityExpiredToken: STSErrorCode = 4;
-pub const ErrSTSClientGrantsExpiredToken: STSErrorCode = 5;
-pub const ErrSTSInvalidClientGrantsToken: STSErrorCode = 6;
-pub const ErrSTSMalformedPolicyDocument: STSErrorCode = 7;
-pub const ErrSTSInsecureConnection: STSErrorCode = 8;
-pub const ErrSTSInvalidClientCertificate: STSErrorCode = 9;
-pub const ErrSTSTooManyIntermediateCAs: STSErrorCode = 10;
-pub const ErrSTSNotInitialized: STSErrorCode = 11;
-pub const ErrSTSIAMNotInitialized: STSErrorCode = 12;
-pub const ErrSTSUpstreamError: STSErrorCode = 13;
-pub const ErrSTSInternalError: STSErrorCode = 14;
+pub const ERR_STS_ACCESS_DENIED: STSErrorCode = 1;
+pub const ERR_STS_MISSING_PARAMETER: STSErrorCode = 2;
+pub const ERR_STS_INVALID_PARAMETER_VALUE: STSErrorCode = 3;
+pub const ERR_STS_WEB_IDENTITY_EXPIRED_TOKEN: STSErrorCode = 4;
+pub const ERR_STS_CLIENT_GRANTS_EXPIRED_TOKEN: STSErrorCode = 5;
+pub const ERR_STS_INVALID_CLIENT_GRANTS_TOKEN: STSErrorCode = 6;
+pub const ERR_STS_MALFORMED_POLICY_DOCUMENT: STSErrorCode = 7;
+pub const ERR_STS_INSECURE_CONNECTION: STSErrorCode = 8;
+pub const ERR_STS_INVALID_CLIENT_CERTIFICATE: STSErrorCode = 9;
+pub const ERR_STS_TOO_MANY_INTERMEDIATE_C_AS: STSErrorCode = 10;
+pub const ERR_STS_NOT_INITIALIZED: STSErrorCode = 11;
+pub const ERR_STSIAM_NOT_INITIALIZED: STSErrorCode = 12;
+pub const ERR_STS_UPSTREAM_ERROR: STSErrorCode = 13;
+pub const ERR_STS_INTERNAL_ERROR: STSErrorCode = 14;
 
-pub(crate) struct stsErrorCodeMap(pub HashMap<STSErrorCode, STSError>);
+pub(crate) struct StsErrorCodeMap(pub HashMap<STSErrorCode, STSError>);
 
-impl stsErrorCodeMap {
-    pub(crate) fn ToSTSErr(&self, errCode: STSErrorCode) -> STSError {
-        match self.0.get(&errCode) {
-            None => self.0.get(&ErrSTSInternalError).cloned().unwrap_or_default(),
-            Some(apiErr) => apiErr.clone(),
+impl StsErrorCodeMap {
+    pub(crate) fn to_sts_err(&self, err_code: STSErrorCode) -> STSError {
+        match self.0.get(&err_code) {
+            None => self.0.get(&ERR_STS_INTERNAL_ERROR).cloned().unwrap_or_default(),
+            Some(api_err) => api_err.clone(),
         }
     }
 }
 
 // error code to STSError structure, these fields carry respective
 // descriptions for all the error responses.
-pub(crate) static stsErrCodes: LazyLock<stsErrorCodeMap> = LazyLock::new(|| {
+pub(crate) static STS_ERR_CODES: LazyLock<StsErrorCodeMap> = LazyLock::new(|| {
     let mut m: HashMap<STSErrorCode, STSError> = HashMap::new();
     m.insert(
-        ErrSTSAccessDenied,
+        ERR_STS_ACCESS_DENIED,
         STSError {
-            Code: "AccessDenied".to_string(),
-            Description: "Generating temporary credentials not allowed for this request.".to_string(),
-            HTTPStatusCode: 403,
+            code: "AccessDenied".to_string(),
+            description: "Generating temporary credentials not allowed for this request.".to_string(),
+            http_status_code: 403,
         },
     );
     m.insert(
-        ErrSTSMissingParameter,
+        ERR_STS_MISSING_PARAMETER,
         STSError {
-            Code: "MissingParameter".to_string(),
-            Description: "A required parameter for the specified action is not supplied.".to_string(),
-            HTTPStatusCode: 400,
+            code: "MissingParameter".to_string(),
+            description: "A required parameter for the specified action is not supplied.".to_string(),
+            http_status_code: 400,
         },
     );
     m.insert(
-        ErrSTSInvalidParameterValue,
+        ERR_STS_INVALID_PARAMETER_VALUE,
         STSError {
-            Code: "InvalidParameterValue".to_string(),
-            Description: "An invalid or out-of-range value was supplied for the input parameter.".to_string(),
-            HTTPStatusCode: 400,
+            code: "InvalidParameterValue".to_string(),
+            description: "An invalid or out-of-range value was supplied for the input parameter.".to_string(),
+            http_status_code: 400,
         },
     );
     m.insert(
-        ErrSTSWebIdentityExpiredToken,
+        ERR_STS_WEB_IDENTITY_EXPIRED_TOKEN,
         STSError {
-            Code: "ExpiredToken".to_string(),
-            Description: "The web identity token that was passed is expired or is not valid. Get a new identity token from the identity provider and then retry the request.".to_string(),
-            HTTPStatusCode: 400,
+            code: "ExpiredToken".to_string(),
+            description: "The web identity token that was passed is expired or is not valid. Get a new identity token from the identity provider and then retry the request.".to_string(),
+            http_status_code: 400,
         },
     );
     m.insert(
-        ErrSTSClientGrantsExpiredToken,
+        ERR_STS_CLIENT_GRANTS_EXPIRED_TOKEN,
         STSError {
-            Code: "ExpiredToken".to_string(),
-            Description: "The client grants that was passed is expired or is not valid. Get a new client grants token from the identity provider and then retry the request.".to_string(),
-            HTTPStatusCode: 400,
+            code: "ExpiredToken".to_string(),
+            description: "The client grants that was passed is expired or is not valid. Get a new client grants token from the identity provider and then retry the request.".to_string(),
+            http_status_code: 400,
         },
     );
     m.insert(
-        ErrSTSInvalidClientGrantsToken,
+        ERR_STS_INVALID_CLIENT_GRANTS_TOKEN,
         STSError {
-            Code: "InvalidClientGrantsToken".to_string(),
-            Description: "The client grants token that was passed could not be validated by s3.lite.".to_string(),
-            HTTPStatusCode: 400,
+            code: "InvalidClientGrantsToken".to_string(),
+            description: "The client grants token that was passed could not be validated by s3.lite.".to_string(),
+            http_status_code: 400,
         },
     );
     m.insert(
-        ErrSTSMalformedPolicyDocument,
+        ERR_STS_MALFORMED_POLICY_DOCUMENT,
         STSError {
-            Code: "MalformedPolicyDocument".to_string(),
-            Description: "The request was rejected because the policy document was malformed.".to_string(),
-            HTTPStatusCode: 400,
+            code: "MalformedPolicyDocument".to_string(),
+            description: "The request was rejected because the policy document was malformed.".to_string(),
+            http_status_code: 400,
         },
     );
     m.insert(
-        ErrSTSInsecureConnection,
+        ERR_STS_INSECURE_CONNECTION,
         STSError {
-            Code: "InsecureConnection".to_string(),
-            Description: "The request was made over a plain HTTP connection. A TLS connection is required.".to_string(),
-            HTTPStatusCode: 400,
+            code: "InsecureConnection".to_string(),
+            description: "The request was made over a plain HTTP connection. A TLS connection is required.".to_string(),
+            http_status_code: 400,
         },
     );
     m.insert(
-        ErrSTSInvalidClientCertificate,
+        ERR_STS_INVALID_CLIENT_CERTIFICATE,
         STSError {
-            Code: "InvalidClientCertificate".to_string(),
-            Description: "The provided client certificate is invalid. Retry with a different certificate.".to_string(),
-            HTTPStatusCode: 400,
+            code: "InvalidClientCertificate".to_string(),
+            description: "The provided client certificate is invalid. Retry with a different certificate.".to_string(),
+            http_status_code: 400,
         },
     );
     m.insert(
-        ErrSTSTooManyIntermediateCAs,
+        ERR_STS_TOO_MANY_INTERMEDIATE_C_AS,
         STSError {
-            Code: "TooManyIntermediateCAs".to_string(),
-            Description: "The provided client certificate contains too many intermediate CA certificates".to_string(),
-            HTTPStatusCode: 400,
+            code: "TooManyIntermediateCAs".to_string(),
+            description: "The provided client certificate contains too many intermediate CA certificates".to_string(),
+            http_status_code: 400,
         },
     );
     m.insert(
-        ErrSTSNotInitialized,
+        ERR_STS_NOT_INITIALIZED,
         STSError {
-            Code: "STSNotInitialized".to_string(),
-            Description: "STS API not initialized, please try again.".to_string(),
-            HTTPStatusCode: 503,
+            code: "STSNotInitialized".to_string(),
+            description: "STS API not initialized, please try again.".to_string(),
+            http_status_code: 503,
         },
     );
     m.insert(
-        ErrSTSIAMNotInitialized,
+        ERR_STSIAM_NOT_INITIALIZED,
         STSError {
-            Code: "STSIAMNotInitialized".to_string(),
-            Description: "STS IAM not initialized, please try again.".to_string(),
-            HTTPStatusCode: 503,
+            code: "STSIAMNotInitialized".to_string(),
+            description: "STS IAM not initialized, please try again.".to_string(),
+            http_status_code: 503,
         },
     );
     m.insert(
-        ErrSTSUpstreamError,
+        ERR_STS_UPSTREAM_ERROR,
         STSError {
-            Code: "InternalError".to_string(),
-            Description: "An upstream service required for this operation failed - please try again or contact an administrator.".to_string(),
-            HTTPStatusCode: 500,
+            code: "InternalError".to_string(),
+            description: "An upstream service required for this operation failed - please try again or contact an administrator.".to_string(),
+            http_status_code: 500,
         },
     );
     m.insert(
-        ErrSTSInternalError,
+        ERR_STS_INTERNAL_ERROR,
         STSError {
-            Code: "InternalError".to_string(),
-            Description: "We encountered an internal error generating credentials, please try again.".to_string(),
-            HTTPStatusCode: 500,
+            code: "InternalError".to_string(),
+            description: "We encountered an internal error generating credentials, please try again.".to_string(),
+            http_status_code: 500,
         },
     );
-    stsErrorCodeMap(m)
+    StsErrorCodeMap(m)
 });

@@ -5,7 +5,7 @@ use crate::domain::kernel::{set, wildcard};
 /// Principal - policy principal.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Principal {
-    pub AWS: set::StringSet,
+    pub aws: set::StringSet,
 }
 
 /// IntoPrincipalList - variadic helper for `NewPrincipal`.
@@ -39,47 +39,47 @@ impl<const N: usize> IntoPrincipalList for [&str; N] {
 }
 
 /// NewPrincipal - creates new Principal.
-pub fn NewPrincipal<T: IntoPrincipalList>(principals: T) -> Principal {
-    Principal { AWS: set::CreateStringSet(principals.into_principal_list()) }
+pub fn new_principal<T: IntoPrincipalList>(principals: T) -> Principal {
+    Principal { aws: set::create_string_set(principals.into_principal_list()) }
 }
 
 impl Principal {
     /// IsValid - checks whether Principal is valid or not.
-    pub fn IsValid(&self) -> bool {
-        !self.AWS.is_empty()
+    pub fn is_valid(&self) -> bool {
+        !self.aws.is_empty()
     }
 
     /// Equals - returns true if principals are equal.
-    pub fn Equals(&self, principal: &Principal) -> bool {
-        self.AWS.Equals(&principal.AWS)
+    pub fn equals(&self, principal: &Principal) -> bool {
+        self.aws.equals(&principal.aws)
     }
 
     /// Intersection - returns principals available in both Principal.
-    pub fn Intersection(&self, principal: &Principal) -> set::StringSet {
-        self.AWS.Intersection(&principal.AWS)
+    pub fn intersection(&self, principal: &Principal) -> set::StringSet {
+        self.aws.intersection(&principal.aws)
     }
 
     /// Match - matches given principal is wildcard matching with Principal.
-    pub fn Match(&self, principal: &str) -> bool {
-        self.AWS.ToSlice().iter().any(|pattern| wildcard::MatchSimple(pattern, principal))
+    pub fn match_(&self, principal: &str) -> bool {
+        self.aws.to_slice().iter().any(|pattern| wildcard::match_simple(pattern, principal))
     }
 
     /// Clone clones Principal structure
-    pub fn Clone(&self) -> Principal {
+    pub fn duplicate(&self) -> Principal {
         self.clone()
     }
 
     /// String - fmt.Sprintf("%v", principal): the struct with its set printed as a slice.
-    pub fn String(&self) -> String {
-        format!("{{[{}]}}", self.AWS.0.iter().cloned().collect::<Vec<_>>().join(" "))
+    pub fn string(&self) -> String {
+        format!("{{[{}]}}", self.aws.0.iter().cloned().collect::<Vec<_>>().join(" "))
     }
 
     pub(super) fn marshal(&self, out: &mut String) -> std::result::Result<(), String> {
-        if !self.IsValid() {
-            return Err(format!("invalid principal {}", self.String()));
+        if !self.is_valid() {
+            return Err(format!("invalid principal {}", self.string()));
         }
         out.push_str("{\"AWS\":[");
-        for (i, p) in self.AWS.0.iter().enumerate() {
+        for (i, p) in self.aws.0.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }

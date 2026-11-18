@@ -4,12 +4,12 @@ use crate::convert::non_empty;
 use crate::delete_multi::{Batch, Slot};
 use crate::read::access_event;
 use crate::reply::Sink;
-use s3lite_kernel::domain::kernel::objnames::isDirObject;
-use s3lite_services::cmd::{scheduleReplicationDelete, sendEventTo, DeletedObject, DeletedObjectReplicationInfo, ReplicateIncomingDelete};
+use s3lite_kernel::domain::kernel::objnames::is_dir_object;
+use s3lite_services::cmd::{schedule_replication_delete, send_event_to, DeletedObject, DeletedObjectReplicationInfo, REPLICATE_INCOMING_DELETE};
 use s3lite_services::internal::bucket::replication;
 use s3lite_services::internal::event;
 use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::xl_consts::nullVersionID;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3s::dto::{DeleteObjectsOutput, DeletedObject as Entry};
 use s3s::S3Response;
 use std::sync::PoisonError;
@@ -32,13 +32,13 @@ fn entries(batch: &Batch) -> (Vec<Entry>, Vec<s3s::dto::Error>, Vec<DeletedObjec
     for (index, slot) in batch.slots.iter().enumerate() {
         let asked = &batch.requested[index];
         // Storage normalizes a directory to the null version; the answer keeps the caller's version identity.
-        let dir = isDirObject(&asked.ObjectName);
+        let dir = is_dir_object(&asked.object_name);
         match slot {
-            Slot::Failed(err) => errors.push(restored(err.clone(), dir, &asked.VersionID)),
+            Slot::Failed(err) => errors.push(restored(err.clone(), dir, &asked.version_id)),
             Slot::Done(done) => {
                 let mut done = done.clone();
                 if dir {
-                    done.VersionID = asked.VersionID.clone();
+                    done.version_id = asked.version_id.clone();
                 }
                 deleted.push(entry(&done));
                 if !batch.duplicates.contains_key(&index) {
@@ -59,16 +59,16 @@ fn restored(mut err: s3s::dto::Error, dir: bool, version: &str) -> s3s::dto::Err
 
 fn entry(done: &DeletedObject) -> Entry {
     Entry {
-        delete_marker: done.DeleteMarker.then_some(true),
-        delete_marker_version_id: non_empty(&done.DeleteMarkerVersionID),
-        key: non_empty(&done.ObjectName),
-        version_id: non_empty(&done.VersionID),
+        delete_marker: done.delete_marker.then_some(true),
+        delete_marker_version_id: non_empty(&done.delete_marker_version_id),
+        key: non_empty(&done.object_name),
+        version_id: non_empty(&done.version_id),
     }
 }
 
 /// Replication and the event of every deleted object, then the sweep of the tiered copies of the successful deletes.
 async fn follow_up(batch: &Batch, events: &[DeletedObject]) {
-    for done in events.iter().filter(|d| !d.ObjectName.is_empty()) {
+    for done in events.iter().filter(|d| !d.object_name.is_empty()) {
         if batch.rules.replicate {
             schedule(batch, done);
         }
@@ -79,39 +79,39 @@ async fn follow_up(batch: &Batch, events: &[DeletedObject]) {
 
 /// A delete (marker) or version purge that the replication rules selected is queued for the targets.
 fn schedule(batch: &Batch, done: &DeletedObject) {
-    let pending = done.DeleteMarkerReplicationStatus() == *replication::Pending
-        || done.VersionPurgeStatus() == *replication::VersionPurgePending;
+    let pending = done.delete_marker_replication_status() == *replication::PENDING
+        || done.version_purge_status() == *replication::VERSION_PURGE_PENDING;
     if !pending {
         return;
     }
     let mut done = done.clone();
-    if isDirObject(&done.ObjectName) && done.VersionID.is_empty() {
-        done.VersionID = nullVersionID.to_string(); // re-add the null id
+    if is_dir_object(&done.object_name) && done.version_id.is_empty() {
+        done.version_id = NULL_VERSION_ID.to_string(); // re-add the null id
     }
     let info = DeletedObjectReplicationInfo {
-        DeletedObject: done,
-        Bucket: batch.bucket.clone(),
-        EventType: ReplicateIncomingDelete.to_string(),
+        deleted_object: done,
+        bucket: batch.bucket.clone(),
+        event_type: REPLICATE_INCOMING_DELETE.to_string(),
         ..Default::default()
     };
-    scheduleReplicationDelete(&batch.cx.state.repl, &batch.cx.ctx, info, batch.cx.objects.clone());
+    schedule_replication_delete(&batch.cx.state.repl, &batch.cx.ctx, info, batch.cx.objects.clone());
 }
 
 /// ObjectRemoved:Delete, or ObjectRemoved:DeleteMarkerCreated (with the version of the marker).
 async fn announce(batch: &Batch, done: &DeletedObject) {
     let mut oi = ObjectInfo {
-        Name: done.ObjectName.clone(),
-        VersionID: done.VersionID.clone(),
-        DeleteMarker: done.DeleteMarker,
+        name: done.object_name.clone(),
+        version_id: done.version_id.clone(),
+        delete_marker: done.delete_marker,
         ..Default::default()
     };
-    let mut name = event::ObjectRemovedDelete;
-    if oi.DeleteMarker {
-        oi.VersionID = done.DeleteMarkerVersionID.clone();
-        name = event::ObjectRemovedDeleteMarkerCreated;
+    let mut name = event::OBJECT_REMOVED_DELETE;
+    if oi.delete_marker {
+        oi.version_id = done.delete_marker_version_id.clone();
+        name = event::OBJECT_REMOVED_DELETE_MARKER_CREATED;
     }
     let mut sink = Sink::default();
-    sendEventTo(batch.cx.state, access_event(&batch.cx, &batch.bucket, name, (&oi, &mut sink.headers)).await);
+    send_event_to(batch.cx.state, access_event(&batch.cx, &batch.bucket, name, (&oi, &mut sink.headers)).await);
 }
 
 /// Cleans up the transitioned objects of the deletes that succeeded from the remote tier.
@@ -120,7 +120,7 @@ fn sweep(batch: &Batch) {
     for (index, sweeper) in sweepers.iter_mut().enumerate() {
         let failed = matches!(batch.slots[index], Slot::Failed(_));
         if let Some(sweeper) = sweeper.as_mut().filter(|_| !failed) {
-            sweeper.Sweep(&batch.cx.state.ilm);
+            sweeper.sweep(&batch.cx.state.ilm);
         }
     }
 }

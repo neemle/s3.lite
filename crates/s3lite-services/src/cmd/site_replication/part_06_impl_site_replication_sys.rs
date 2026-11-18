@@ -12,95 +12,95 @@ use super::*;
 impl SiteReplicationSys {
 
     /// PeerBucketMetadataUpdateHandler - merges the bucket metadata, save and ping other nodes
-    pub(crate) async fn PeerBucketMetadataUpdateHandler(&self, mut item: admin_types::SRBucketMeta) -> Result<()> {
-        let Some(objectAPI) = self.deps().infra.object_layer() else { return Err(errSRObjectLayerNotReady.clone().into()) };
+    pub(crate) async fn peer_bucket_metadata_update_handler(&self, mut item: admin_types::SRBucketMeta) -> Result<()> {
+        let Some(object_api) = self.deps().infra.object_layer() else { return Err(ERR_SR_OBJECT_LAYER_NOT_READY.clone().into()) };
 
-        if item.Bucket.is_empty() || timeIsZero(&item.UpdatedAt) {
-            return Err(wrapSRErr(sentinel!(RequestError::InvalidArgument)).into());
+        if item.bucket.is_empty() || time_is_zero(&item.updated_at) {
+            return Err(wrap_sr_err(sentinel!(RequestError::InvalidArgument)).into());
         }
 
-        let mut corsConfigData: Option<Vec<u8>> = None;
-        if item.Cors.is_some() {
-            corsConfigData = match decodeCORSReplicationPayload(item.Cors.as_deref()) {
+        let mut cors_config_data: Option<Vec<u8>> = None;
+        if item.cors.is_some() {
+            cors_config_data = match decode_cors_replication_payload(item.cors.as_deref()) {
                 Ok(d) => d,
-                Err(err) => return Err(wrapSRErr(err).into()),
+                Err(err) => return Err(wrap_sr_err(err).into()),
             };
-            if let Err(err) = validateCORSReplicationPayload(corsConfigData.as_deref()) {
-                return Err(wrapSRErr(err).into());
+            if let Err(err) = validate_cors_replication_payload(cors_config_data.as_deref()) {
+                return Err(wrap_sr_err(err).into());
             }
         }
-        let (_lockCtx, unlock) = match lockBucketMetadata(self.deps().app, &GlobalContext, &objectAPI, &item.Bucket).await {
+        let (_lock_ctx, unlock) = match lock_bucket_metadata(self.deps().app, &GLOBAL_CONTEXT, &object_api, &item.bucket).await {
             Ok(u) => u,
-            Err(err) => return Err(wrapSRErr(err).into()),
+            Err(err) => return Err(wrap_sr_err(err).into()),
         };
         let mut unlock = Some(unlock);
         let res: Result<()> = async {
-            let (mut meta, readErr) = readBucketMetadata(&GlobalContext, &objectAPI, &item.Bucket).await;
-            if let Some(err) = readErr {
-                return Err(wrapSRErr(err).into());
+            let (mut meta, read_err) = read_bucket_metadata(&GLOBAL_CONTEXT, &object_api, &item.bucket).await;
+            if let Some(err) = read_err {
+                return Err(wrap_sr_err(err).into());
             }
 
-            if meta.Created > item.UpdatedAt {
-                if item.Cors.is_some() {
-                    replLogOnceIf(
-                        &GlobalContext, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", item.Bucket, item.UpdatedAt, meta.Created),
-                        &format!("cors-event-before-bucket-creation-{}", item.Bucket), &[],
+            if meta.created > item.updated_at {
+                if item.cors.is_some() {
+                    repl_log_once_if(
+                        &GLOBAL_CONTEXT, anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", item.bucket, item.updated_at, meta.created),
+                        &format!("cors-event-before-bucket-creation-{}", item.bucket), &[],
                     );
                 }
-                item.Cors = None;
+                item.cors = None;
             }
 
             // Presence is separate from content: omitted RawMessage is not a delete;
             // explicit JSON null still goes through the existing policy/quota parser.
-            let mut updates: HashMap<String, Vec<u8>> = HashMap::with_capacity(replicatedBucketConfigs.len());
-            if !item.Policy.is_empty() {
-                updates.insert(bucketPolicyConfig.to_string(), item.Policy.clone());
+            let mut updates: HashMap<String, Vec<u8>> = HashMap::with_capacity(REPLICATED_BUCKET_CONFIGS.len());
+            if !item.policy.is_empty() {
+                updates.insert(BUCKET_POLICY_CONFIG.to_string(), item.policy.clone());
             }
-            if !item.Quota.is_empty() {
-                updates.insert(bucketQuotaConfigFile.to_string(), item.Quota.clone());
+            if !item.quota.is_empty() {
+                updates.insert(BUCKET_QUOTA_CONFIG_FILE.to_string(), item.quota.clone());
             }
             for (file, payload) in [
-                (objectLockConfig, &item.ObjectLockConfig),
-                (bucketVersioningConfig, &item.Versioning),
-                (bucketTaggingConfig, &item.Tags),
-                (bucketSSEConfig, &item.SSEConfig),
+                (OBJECT_LOCK_CONFIG, &item.object_lock_config),
+                (BUCKET_VERSIONING_CONFIG, &item.versioning),
+                (BUCKET_TAGGING_CONFIG, &item.tags),
+                (BUCKET_SSE_CONFIG, &item.sse_config),
             ] {
                 if let Some(payload) = payload {
                     let data = match base64::engine::general_purpose::STANDARD.decode(payload) {
                         Ok(d) => d,
-                        Err(err) => return Err(wrapSRErr(err).into()),
+                        Err(err) => return Err(wrap_sr_err(err).into()),
                     };
                     updates.insert(file.to_string(), data);
                 }
             }
             if !updates.is_empty()
-                && let Err(err) = ensureBucketMetadataCreated(&GlobalContext, &objectAPI, &mut meta).await {
-                    logBucketConfigReplication(&GlobalContext, &item.Bucket, "bulk", "indeterminate", item.UpdatedAt, meta.Created, &err.to_string());
-                    return Err(wrapSRErr(err).into());
+                && let Err(err) = ensure_bucket_metadata_created(&GLOBAL_CONTEXT, &object_api, &mut meta).await {
+                    log_bucket_config_replication(&GLOBAL_CONTEXT, &item.bucket, "bulk", "indeterminate", item.updated_at, meta.created, &err.to_string());
+                    return Err(wrap_sr_err(err).into());
                 }
             let mut changed = false;
-            for file in replicatedBucketConfigs.iter() {
+            for file in REPLICATED_BUCKET_CONFIGS.iter() {
                 let data = match updates.get(*file) {
                     None => continue,
                     Some(d) => d.clone(),
                 };
-                if item.UpdatedAt < meta.Created {
-                    logBucketConfigReplication(&GlobalContext, &item.Bucket, file, "before-created", item.UpdatedAt, meta.Created, "bulk event");
+                if item.updated_at < meta.created {
+                    log_bucket_config_replication(&GLOBAL_CONTEXT, &item.bucket, file, "before-created", item.updated_at, meta.created, "bulk event");
                     continue;
                 }
-                let applied = match applyBucketConfig(&mut meta, file, data, item.UpdatedAt) {
+                let applied = match apply_bucket_config(&mut meta, file, data, item.updated_at) {
                     Ok(a) => a,
-                    Err(err) => return Err(wrapSRErr(err).into()),
+                    Err(err) => return Err(wrap_sr_err(err).into()),
                 };
                 changed = changed || applied;
             }
 
-            if item.Cors.is_some() {
-                let localState = newCORSReplicationState(&meta.CorsConfigXML, meta.CorsConfigUpdatedAt);
-                let incoming = newCORSReplicationState(corsConfigData.as_deref().unwrap_or(&[]), item.UpdatedAt);
-                if compareCORSReplicationStates(&localState, &incoming) < 0 {
-                    meta.CorsConfigXML = corsConfigData.clone().unwrap_or_default();
-                    meta.CorsConfigUpdatedAt = item.UpdatedAt;
+            if item.cors.is_some() {
+                let local_state = new_cors_replication_state(&meta.cors_config_xml, meta.cors_config_updated_at);
+                let incoming = new_cors_replication_state(cors_config_data.as_deref().unwrap_or(&[]), item.updated_at);
+                if compare_cors_replication_states(&local_state, &incoming) < 0 {
+                    meta.cors_config_xml = cors_config_data.clone().unwrap_or_default();
+                    meta.cors_config_updated_at = item.updated_at;
                     changed = true;
                 }
             }
@@ -108,11 +108,11 @@ impl SiteReplicationSys {
             if !changed {
                 return Ok(());
             }
-            self.deps().buckets.bucket_metadata_sys.saveMetadata(&GlobalContext, &objectAPI, &mut meta).await?;
+            self.deps().buckets.bucket_metadata_sys.save_metadata(&GLOBAL_CONTEXT, &object_api, &mut meta).await?;
             if let Some(u) = unlock.take() {
                 u();
             }
-            self.deps().notify.notification_sys.LoadBucketMetadata(&GlobalContext, &item.Bucket).await;
+            self.deps().notify.notification_sys.load_bucket_metadata(&GLOBAL_CONTEXT, &item.bucket).await;
             Ok(())
         }
         .await;
@@ -123,125 +123,125 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketPolicyHandler - copies/deletes policy to local cluster.
-    pub(crate) async fn PeerBucketPolicyHandler(&self, bucket: &str, policy: Option<policy::BucketPolicy>, updatedAt: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_bucket_policy_handler(&self, bucket: &str, policy: Option<policy::BucketPolicy>, updated_at: Timestamp) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(policy) = &policy {
-            data = match canonicalBucketPolicy(policy) {
+            data = match canonical_bucket_policy(policy) {
                 Ok(d) => d.unwrap_or_default(),
-                Err(err) => return Err(wrapSRErr(err).into()),
+                Err(err) => return Err(wrap_sr_err(err).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketPolicyConfig, data, false, false, Some(updatedAt)).await {
-            return Err(wrapSRErr(err).into());
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_POLICY_CONFIG, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(err).into());
         }
         Ok(())
     }
 
     /// PeerBucketTaggingHandler - copies/deletes tags to local cluster.
-    pub(crate) async fn PeerBucketTaggingHandler(&self, bucket: &str, tags: Option<String>, updatedAt: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_bucket_tagging_handler(&self, bucket: &str, tags: Option<String>, updated_at: Timestamp) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(tags) = &tags {
             data = match base64::engine::general_purpose::STANDARD.decode(tags) {
                 Ok(d) => d,
-                Err(err) => return Err(wrapSRErr(err).into()),
+                Err(err) => return Err(wrap_sr_err(err).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketTaggingConfig, data, false, false, Some(updatedAt)).await {
-            return Err(wrapSRErr(err).into());
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_TAGGING_CONFIG, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(err).into());
         }
         Ok(())
     }
 }
 
-pub fn newSRBucketObjectLockMeta(bucket: &str, config: Option<String>, updatedAt: Timestamp) -> admin_types::SRBucketMeta {
+pub fn new_sr_bucket_object_lock_meta(bucket: &str, config: Option<String>, updated_at: Timestamp) -> admin_types::SRBucketMeta {
     admin_types::SRBucketMeta {
-        Type: admin_types::SRBucketMetaTypeObjectLockConfig.to_string(),
-        Bucket: bucket.to_string(),
-        ObjectLockConfig: config,
-        UpdatedAt: updatedAt,
+        type_: admin_types::SR_BUCKET_META_TYPE_OBJECT_LOCK_CONFIG.to_string(),
+        bucket: bucket.to_string(),
+        object_lock_config: config,
+        updated_at: updated_at,
         ..Default::default()
     }
 }
 
-pub(crate) fn srObjectLockPayload(item: &admin_types::SRBucketMeta) -> Option<String> {
-    if item.ObjectLockConfig.is_some() {
-        return item.ObjectLockConfig.clone();
+pub(crate) fn sr_object_lock_payload(item: &admin_types::SRBucketMeta) -> Option<String> {
+    if item.object_lock_config.is_some() {
+        return item.object_lock_config.clone();
     }
-    item.Tags.clone()
+    item.tags.clone()
 }
 
 impl SiteReplicationSys {
-    pub(crate) async fn peerBucketObjectLockConfigItem(&self, item: &admin_types::SRBucketMeta) -> Result<()> {
-        self.PeerBucketObjectLockConfigHandler(&item.Bucket, srObjectLockPayload(item), item.UpdatedAt).await
+    pub(crate) async fn peer_bucket_object_lock_config_item(&self, item: &admin_types::SRBucketMeta) -> Result<()> {
+        self.peer_bucket_object_lock_config_handler(&item.bucket, sr_object_lock_payload(item), item.updated_at).await
     }
 
     /// PeerBucketObjectLockConfigHandler - sets object lock on local bucket.
-    pub(crate) async fn PeerBucketObjectLockConfigHandler(&self, bucket: &str, objectLockData: Option<String>, updatedAt: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_bucket_object_lock_config_handler(&self, bucket: &str, object_lock_data: Option<String>, updated_at: Timestamp) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
-        if let Some(objectLockData) = &objectLockData {
-            data = match base64::engine::general_purpose::STANDARD.decode(objectLockData) {
+        if let Some(object_lock_data) = &object_lock_data {
+            data = match base64::engine::general_purpose::STANDARD.decode(object_lock_data) {
                 Ok(d) => d,
-                Err(err) => return Err(wrapSRErr(err).into()),
+                Err(err) => return Err(wrap_sr_err(err).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, objectLockConfig, data, false, false, Some(updatedAt)).await {
-            return Err(wrapSRErr(err).into());
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, OBJECT_LOCK_CONFIG, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(err).into());
         }
         Ok(())
     }
 
     /// PeerBucketSSEConfigHandler - copies/deletes SSE config to local cluster.
-    pub(crate) async fn PeerBucketSSEConfigHandler(&self, bucket: &str, sseConfig: Option<String>, updatedAt: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_bucket_sse_config_handler(&self, bucket: &str, sse_config: Option<String>, updated_at: Timestamp) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
-        if let Some(sseConfig) = &sseConfig {
-            data = match base64::engine::general_purpose::STANDARD.decode(sseConfig) {
+        if let Some(sse_config) = &sse_config {
+            data = match base64::engine::general_purpose::STANDARD.decode(sse_config) {
                 Ok(d) => d,
-                Err(err) => return Err(wrapSRErr(err).into()),
+                Err(err) => return Err(wrap_sr_err(err).into()),
             };
         }
-        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketSSEConfig, data, false, false, Some(updatedAt)).await {
-            return Err(wrapSRErr(err).into());
+        if let (_, Some(err)) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_SSE_CONFIG, data, false, false, Some(updated_at)).await {
+            return Err(wrap_sr_err(err).into());
         }
         Ok(())
     }
 }
 
-pub(crate) type corsReplicationStateKind = u8;
+pub(crate) type CorsReplicationStateKind = u8;
 
-pub(crate) const corsReplicationBaseline: corsReplicationStateKind = 0;
-pub(crate) const corsReplicationLive: corsReplicationStateKind = 1;
-pub(crate) const corsReplicationTombstone: corsReplicationStateKind = 2;
+pub(crate) const CORS_REPLICATION_BASELINE: CorsReplicationStateKind = 0;
+pub(crate) const CORS_REPLICATION_LIVE: CorsReplicationStateKind = 1;
+pub(crate) const CORS_REPLICATION_TOMBSTONE: CorsReplicationStateKind = 2;
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct corsReplicationState {
-    pub kind: corsReplicationStateKind,
+pub(crate) struct CorsReplicationState {
+    pub kind: CorsReplicationStateKind,
     pub payload: Vec<u8>,
-    pub updatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
-pub(crate) fn newCORSReplicationState(payload: &[u8], updatedAt: Timestamp) -> corsReplicationState {
-    let mut state = corsReplicationState { updatedAt, ..Default::default() };
+pub(crate) fn new_cors_replication_state(payload: &[u8], updated_at: Timestamp) -> CorsReplicationState {
+    let mut state = CorsReplicationState { updated_at, ..Default::default() };
     if !payload.is_empty() {
-        state.kind = corsReplicationLive;
+        state.kind = CORS_REPLICATION_LIVE;
         state.payload = payload.to_vec();
-    } else if timeIsZero(&updatedAt) {
-        state.kind = corsReplicationBaseline;
+    } else if time_is_zero(&updated_at) {
+        state.kind = CORS_REPLICATION_BASELINE;
     } else {
-        state.kind = corsReplicationTombstone;
+        state.kind = CORS_REPLICATION_TOMBSTONE;
     }
     state
 }
 
-pub(crate) fn compareCORSReplicationStates(a: &corsReplicationState, b: &corsReplicationState) -> i32 {
-    if a.updatedAt < b.updatedAt {
+pub(crate) fn compare_cors_replication_states(a: &CorsReplicationState, b: &CorsReplicationState) -> i32 {
+    if a.updated_at < b.updated_at {
         -1
-    } else if a.updatedAt > b.updatedAt {
+    } else if a.updated_at > b.updated_at {
         1
     } else if a.kind < b.kind {
         -1
     } else if a.kind > b.kind {
         1
-    } else if a.kind == corsReplicationLive {
+    } else if a.kind == CORS_REPLICATION_LIVE {
         match a.payload.cmp(&b.payload) {
             std::cmp::Ordering::Less => -1,
             std::cmp::Ordering::Equal => 0,
@@ -252,11 +252,11 @@ pub(crate) fn compareCORSReplicationStates(a: &corsReplicationState, b: &corsRep
     }
 }
 
-pub(crate) fn equalCORSReplicationStates(a: &corsReplicationState, b: &corsReplicationState) -> bool {
-    compareCORSReplicationStates(a, b) == 0
+pub(crate) fn equal_cors_replication_states(a: &CorsReplicationState, b: &CorsReplicationState) -> bool {
+    compare_cors_replication_states(a, b) == 0
 }
 
-pub(crate) fn decodeCORSReplicationPayload(encoded: Option<&str>) -> Result<Option<Vec<u8>>> {
+pub(crate) fn decode_cors_replication_payload(encoded: Option<&str>) -> Result<Option<Vec<u8>>> {
     let Some(encoded) = encoded else { return Ok(None) };
     let payload = match base64::engine::general_purpose::STANDARD.decode(encoded) {
         Ok(p) => p,
@@ -268,35 +268,35 @@ pub(crate) fn decodeCORSReplicationPayload(encoded: Option<&str>) -> Result<Opti
     Ok(Some(payload))
 }
 
-pub fn validateCORSReplicationPayload(payload: Option<&[u8]>) -> Result<()> {
+pub fn validate_cors_replication_payload(payload: Option<&[u8]>) -> Result<()> {
     let Some(payload) = payload else { return Ok(()) };
-    let Ok(config) = cors::ParseBucketCorsConfig(payload) else {
+    let Ok(config) = cors::parse_bucket_cors_config(payload) else {
         return Err(anyhow!("invalid CORS replication payload: {}", RequestError::InvalidArgument));
     };
-    if let Err(err) = config.Validate() {
+    if let Err(err) = config.ensure_valid() {
         return Err(anyhow!("invalid CORS replication payload: {}: {}", RequestError::InvalidArgument, err));
     }
     Ok(())
 }
 
-pub(crate) fn corsReplicationStateFromInfo(info: &admin_types::SRBucketInfo) -> Result<corsReplicationState> {
-    let payload = decodeCORSReplicationPayload(info.CorsConfig.as_deref())?;
-    validateCORSReplicationPayload(payload.as_deref())?;
-    if info.CorsConfig.is_some() && timeIsZero(&info.CorsConfigUpdatedAt) {
+pub(crate) fn cors_replication_state_from_info(info: &admin_types::SRBucketInfo) -> Result<CorsReplicationState> {
+    let payload = decode_cors_replication_payload(info.cors_config.as_deref())?;
+    validate_cors_replication_payload(payload.as_deref())?;
+    if info.cors_config.is_some() && time_is_zero(&info.cors_config_updated_at) {
         return Err(anyhow!("live CORS replication payload has no source timestamp: {}", RequestError::InvalidArgument));
     }
-    Ok(newCORSReplicationState(payload.as_deref().unwrap_or(&[]), info.CorsConfigUpdatedAt))
+    Ok(new_cors_replication_state(payload.as_deref().unwrap_or(&[]), info.cors_config_updated_at))
 }
 
-pub(crate) fn areCORSReplicationStatesEqual(sites: &[srBucketMetaInfo]) -> bool {
+pub(crate) fn are_cors_replication_states_equal(sites: &[SrBucketMetaInfo]) -> bool {
     if sites.is_empty() {
         return true;
     }
-    let Ok(reference) = corsReplicationStateFromInfo(&sites[0].SRBucketInfo) else { return false };
+    let Ok(reference) = cors_replication_state_from_info(&sites[0].sr_bucket_info) else { return false };
     for site in sites[1..].iter() {
-        match corsReplicationStateFromInfo(&site.SRBucketInfo) {
+        match cors_replication_state_from_info(&site.sr_bucket_info) {
             Ok(state) => {
-                if !equalCORSReplicationStates(&reference, &state) {
+                if !equal_cors_replication_states(&reference, &state) {
                     return false;
                 }
             }
@@ -306,9 +306,9 @@ pub(crate) fn areCORSReplicationStatesEqual(sites: &[srBucketMetaInfo]) -> bool 
     true
 }
 
-impl corsReplicationState {
-    pub(crate) fn encodedPayload(&self) -> Option<String> {
-        if self.kind != corsReplicationLive {
+impl CorsReplicationState {
+    pub(crate) fn encoded_payload(&self) -> Option<String> {
+        if self.kind != CORS_REPLICATION_LIVE {
             return None;
         }
         let encoded = base64::engine::general_purpose::STANDARD.encode(&self.payload);
@@ -316,24 +316,24 @@ impl corsReplicationState {
     }
 }
 
-pub fn newBucketCORSReplicationEvent(bucket: &str, meta: &BucketMetadata) -> (admin_types::SRBucketMeta, bool) {
-    if timeIsZero(&meta.CorsConfigUpdatedAt) {
+pub fn new_bucket_cors_replication_event(bucket: &str, meta: &BucketMetadata) -> (admin_types::SRBucketMeta, bool) {
+    if time_is_zero(&meta.cors_config_updated_at) {
         return (admin_types::SRBucketMeta::default(), false);
     }
     (
         admin_types::SRBucketMeta {
-            Type: admin_types::SRBucketMetaTypeCorsConfig.to_string(),
-            Bucket: bucket.to_string(),
-            Cors: newCORSReplicationState(&meta.CorsConfigXML, meta.CorsConfigUpdatedAt).encodedPayload(),
-            UpdatedAt: meta.CorsConfigUpdatedAt,
+            type_: admin_types::SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
+            bucket: bucket.to_string(),
+            cors: new_cors_replication_state(&meta.cors_config_xml, meta.cors_config_updated_at).encoded_payload(),
+            updated_at: meta.cors_config_updated_at,
             ..Default::default()
         },
         true,
     )
 }
 
-pub async fn updateLocalBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, configData: Option<Vec<u8>>) -> Result<Timestamp> {
-    applyBucketCORSMetadata(deps, objectAPI, CorsUpdate { bucket, configData, sourceUpdatedAt: Timestamp::default(), local: true }).await
+pub async fn update_local_bucket_cors_metadata(deps: SrDeps, object_api: &Arc<dyn ObjectLayer>, bucket: &str, config_data: Option<Vec<u8>>) -> Result<Timestamp> {
+    apply_bucket_cors_metadata(deps, object_api, CorsUpdate { bucket, config_data, source_updated_at: Timestamp::default(), local: true }).await
 }
 
 /// localCORSUpdatedAt returns the timestamp a locally originated CORS update
@@ -341,15 +341,15 @@ pub async fn updateLocalBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn Obj
 /// CORS timestamp. A CORS event stamped before bucket creation is discarded as
 /// belonging to an older incarnation of the bucket, so a local write must never
 /// land at or below that floor.
-pub fn localCORSUpdatedAt(meta: &BucketMetadata, now: Timestamp) -> Timestamp {
-    let mut updatedAt = now;
-    let mut floor = meta.Created;
-    let current = meta.CorsConfigUpdatedAt;
+pub fn local_cors_updated_at(meta: &BucketMetadata, now: Timestamp) -> Timestamp {
+    let mut updated_at = now;
+    let mut floor = meta.created;
+    let current = meta.cors_config_updated_at;
     if current > floor {
         floor = current;
     }
-    if !(updatedAt > floor) {
-        updatedAt = floor + chrono::Duration::nanoseconds(1);
+    if !(updated_at > floor) {
+        updated_at = floor + chrono::Duration::nanoseconds(1);
     }
-    updatedAt
+    updated_at
 }

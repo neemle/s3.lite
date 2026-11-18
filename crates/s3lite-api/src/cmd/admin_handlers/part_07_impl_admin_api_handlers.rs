@@ -23,57 +23,57 @@ pub struct ObjectSpeedParams {
     pub size: i64,
     pub concurrent: i64,
     pub duration: Duration,
-    pub storageClass: String,
+    pub storage_class: String,
     pub bucket: String,
     pub autotune: bool,
-    pub noClear: bool,
-    pub enableSha256: bool,
-    pub enableMultipart: bool,
+    pub no_clear: bool,
+    pub enable_sha256: bool,
+    pub enable_multipart: bool,
 }
 
 impl ObjectSpeedParams {
     /// The parameters of a request, with the defaults for what is missing or not a number.
     pub fn parse(form: impl Fn(&str) -> String) -> ObjectSpeedParams {
         ObjectSpeedParams {
-            size: form(peerRESTSize).parse::<i64>().unwrap_or(64 * units::MIB),
-            concurrent: form(peerRESTConcurrent).parse::<i64>().unwrap_or(32),
-            duration: s3lite_time::parse_signed_duration(&form(peerRESTDuration)).map(s3lite_time::SignedDuration::to_std).unwrap_or(Duration::from_secs(10)),
-            storageClass: form(peerRESTStorageClass).trim().to_string(),
-            bucket: form(peerRESTBucket).trim().to_string(),
+            size: form(PEER_REST_SIZE).parse::<i64>().unwrap_or(64 * units::MIB),
+            concurrent: form(PEER_REST_CONCURRENT).parse::<i64>().unwrap_or(32),
+            duration: s3lite_time::parse_signed_duration(&form(PEER_REST_DURATION)).map(s3lite_time::SignedDuration::to_std).unwrap_or(Duration::from_secs(10)),
+            storage_class: form(PEER_REST_STORAGE_CLASS).trim().to_string(),
+            bucket: form(PEER_REST_BUCKET).trim().to_string(),
             autotune: form("autotune") == "true",
-            noClear: form("noclear") == "true",
-            enableSha256: form("enableSha256") == "true",
-            enableMultipart: form("enableMultipart") == "true",
+            no_clear: form("noclear") == "true",
+            enable_sha256: form("enableSha256") == "true",
+            enable_multipart: form("enableMultipart") == "true",
         }
     }
 }
 
 /// The parameters of the drive speed test of a request, with the defaults for what is missing or not a number.
-pub fn driveSpeedTestOpts(form: impl Fn(&str) -> String) -> admin_types::DriveSpeedTestOpts {
+pub fn drive_speed_test_opts(form: impl Fn(&str) -> String) -> admin_types::DriveSpeedTestOpts {
     admin_types::DriveSpeedTestOpts {
-        Serial: form("serial") == "true",
-        BlockSize: form("blocksize").parse::<u64>().unwrap_or(4 * units::MIB as u64),
-        FileSize: form("filesize").parse::<u64>().unwrap_or(units::GIB as u64),
+        serial: form("serial") == "true",
+        block_size: form("blocksize").parse::<u64>().unwrap_or(4 * units::MIB as u64),
+        file_size: form("filesize").parse::<u64>().unwrap_or(units::GIB as u64),
     }
 }
 
 /// The encoder of the stream of an object speed test: every result is a line; while the test has no result yet (or the last
 /// one has no version) the filler is an empty result, afterwards the last result again.
-pub(crate) fn objectSpeedFrames() -> impl FnMut(Frame<admin_types::SpeedTestResult>) -> Option<Bytes> {
+pub(crate) fn object_speed_frames() -> impl FnMut(Frame<admin_types::SpeedTestResult>) -> Option<Bytes> {
     let empty: Bytes = json_line(&admin_types::SpeedTestResult::default()).unwrap_or_default().into();
     let mut last = empty.clone();
     move |frame| match frame {
         Frame::Idle => Some(last.clone()),
         Frame::Item(result) => {
             let line: Bytes = json_line(&result)?.into();
-            last = if result.Version.is_empty() { empty.clone() } else { line.clone() };
+            last = if result.version.is_empty() { empty.clone() } else { line.clone() };
             Some(line)
         }
     }
 }
 
 /// The encoder of the stream of a drive speed test: every result is a line, the filler is an empty result.
-pub(crate) fn driveSpeedFrames() -> impl FnMut(Frame<admin_types::DriveSpeedTestResult>) -> Option<Bytes> {
+pub(crate) fn drive_speed_frames() -> impl FnMut(Frame<admin_types::DriveSpeedTestResult>) -> Option<Bytes> {
     let empty: Bytes = json_line(&admin_types::DriveSpeedTestResult::default()).unwrap_or_default().into();
     move |frame| match frame {
         Frame::Idle => Some(empty.clone()),
@@ -81,144 +81,144 @@ pub(crate) fn driveSpeedFrames() -> impl FnMut(Frame<admin_types::DriveSpeedTest
     }
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     /// Unless the root access is permitted for the speed test, the caller needs read and write access to its bucket.
-    async fn checkPerfBucketAccess(&self, c: &AdminCall, creds: &auth::Credentials) -> std::result::Result<(), AdminErr> {
-        if self.app.cfg.api_config.permitRootAccess() {
+    async fn check_perf_bucket_access(&self, c: &AdminCall, creds: &auth::Credentials) -> std::result::Result<(), AdminErr> {
+        if self.app.cfg.api_config.permit_root_access() {
             return Ok(());
         }
-        let (rd, wr) = isAllowedRWAccess(self.app, c, creds, globalObjectPerfBucket).await;
+        let (rd, wr) = is_allowed_rw_access(self.app, c, creds, GLOBAL_OBJECT_PERF_BUCKET).await;
         if rd && wr {
             return Ok(());
         }
-        let message = format!("{} does not have read and write access to '{}' bucket", creds.AccessKey, globalObjectPerfBucket);
-        Err(c.fail_err(&anyhow::Error::from(AdminError { Code: "XMinioSpeedtestInsufficientPermissions".to_string(), Message: message, StatusCode: STATUS_FORBIDDEN })))
+        let message = format!("{} does not have read and write access to '{}' bucket", creds.access_key, GLOBAL_OBJECT_PERF_BUCKET);
+        Err(c.fail_err(&anyhow::Error::from(AdminError { code: "XMinioSpeedtestInsufficientPermissions".to_string(), message: message, status_code: STATUS_FORBIDDEN })))
     }
 
     /// Makes sure the cluster has the room for the test; the bucket of the test is created when the caller named none.
     /// Returns whether the bucket has to be removed when the test is over, and whether the test may tune its concurrency.
-    async fn prepareObjectSpeedTest(&self, c: &AdminCall, objectAPI: &Arc<dyn ObjectLayer>, p: &mut ObjectSpeedParams) -> std::result::Result<bool, AdminErr> {
-        let storageInfo = objectAPI.StorageInfo(&c.ctx, false).await;
-        let (sufficientCapacity, canAutotune, capacityErrMsg) = validateObjPerfOptions(&c.ctx, &storageInfo, p.concurrent, p.size, p.autotune);
-        if !sufficientCapacity {
-            return Err(c.fail_err(&anyhow::Error::from(AdminError { Code: "XMinioSpeedtestInsufficientCapacity".to_string(), Message: capacityErrMsg, StatusCode: STATUS_INSUFFICIENT_STORAGE })));
+    async fn prepare_object_speed_test(&self, c: &AdminCall, object_api: &Arc<dyn ObjectLayer>, p: &mut ObjectSpeedParams) -> std::result::Result<bool, AdminErr> {
+        let storage_info = object_api.storage_info(&c.ctx, false).await;
+        let (sufficient_capacity, can_autotune, capacity_err_msg) = validate_obj_perf_options(&c.ctx, &storage_info, p.concurrent, p.size, p.autotune);
+        if !sufficient_capacity {
+            return Err(c.fail_err(&anyhow::Error::from(AdminError { code: "XMinioSpeedtestInsufficientCapacity".to_string(), message: capacity_err_msg, status_code: STATUS_INSUFFICIENT_STORAGE })));
         }
-        p.autotune &= canAutotune;
+        p.autotune &= can_autotune;
         if !p.bucket.is_empty() {
             return Ok(false);
         }
-        p.bucket = globalObjectPerfBucket.to_string();
-        let bucketExists = makeObjectPerfBucket(self.app, &c.ctx, &**objectAPI, &p.bucket).await.map_err(|err| c.fail_api(toAPIError(&c.ctx, err)))?;
-        Ok(!p.noClear && !bucketExists)
+        p.bucket = GLOBAL_OBJECT_PERF_BUCKET.to_string();
+        let bucket_exists = make_object_perf_bucket(self.app, &c.ctx, &**object_api, &p.bucket).await.map_err(|err| c.fail_api(to_api_error(&c.ctx, err)))?;
+        Ok(!p.no_clear && !bucket_exists)
     }
 
     // ObjectSpeedTestHandler - reports maximum speed of a cluster by performing PUT and
     // GET operations on the server, supports auto tuning by default by automatically
     // increasing concurrency and stopping when we have reached the limits on the
     // system.
-    pub(crate) async fn ObjectSpeedTestHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, creds) = c.auth(policy::HealthInfoAdminAction).await?;
-        self.checkPerfBucketAccess(&c, &creds).await?;
+    pub(crate) async fn object_speed_test_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, creds) = c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+        self.check_perf_bucket_access(&c, &creds).await?;
         let mut p = ObjectSpeedParams::parse(|key| c.form(key));
-        let dropPerfBucket = self.prepareObjectSpeedTest(&c, &objectAPI, &mut p).await?;
+        let drop_perf_bucket = self.prepare_object_speed_test(&c, &object_api, &mut p).await?;
         let (api, app) = (*self, self.app);
-        let cleanup = scopeguard::guard((objectAPI, p.bucket.clone(), p.noClear), move |(objectAPI, bucket, noClear)| {
-            tokio::spawn(cleanupObjectPerfBucket(app, objectAPI, bucket, noClear, dropPerfBucket));
+        let cleanup = scopeguard::guard((object_api, p.bucket.clone(), p.no_clear), move |(object_api, bucket, no_clear)| {
+            tokio::spawn(cleanup_object_perf_bucket(app, object_api, bucket, no_clear, drop_perf_bucket));
         });
         Ok(stream_reply(&c, StreamKind::JsonLines, move |out, ctx| async move {
             let _cleanup = cleanup;
-            api.runObjectSpeedTest(&out, &ctx, p, creds).await;
+            api.run_object_speed_test(&out, &ctx, p, creds).await;
         }))
     }
 
     /// Freezes the S3 API and streams the results of the object speed test.
-    async fn runObjectSpeedTest(&self, out: &StreamOut, ctx: &Ctx, p: ObjectSpeedParams, creds: auth::Credentials) {
+    async fn run_object_speed_test(&self, out: &StreamOut, ctx: &Ctx, p: ObjectSpeedParams, creds: auth::Credentials) {
         self.freeze_s3(ctx).await;
-        let results = objectSpeedTest(self.app, ctx, speedTestOpts {
-            objectSize: p.size as isize,
-            concurrencyStart: p.concurrent as isize,
+        let results = object_speed_test(self.app, ctx, SpeedTestOpts {
+            object_size: p.size as isize,
+            concurrency_start: p.concurrent as isize,
             duration: p.duration,
             autotune: p.autotune,
-            storageClass: p.storageClass,
-            bucketName: p.bucket,
-            enableSha256: p.enableSha256,
-            enableMultipart: p.enableMultipart,
+            storage_class: p.storage_class,
+            bucket_name: p.bucket,
+            enable_sha256: p.enable_sha256,
+            enable_multipart: p.enable_multipart,
             creds,
             ..Default::default()
         });
-        pump(out, ctx, results, SPEED_TEST_BEAT, objectSpeedFrames()).await;
+        pump(out, ctx, results, SPEED_TEST_BEAT, object_speed_frames()).await;
     }
 
     // DriveSpeedtestHandler - reports throughput of drives available in the cluster
-    pub(crate) async fn DriveSpeedtestHandler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::HealthInfoAdminAction).await?;
-        let opts = driveSpeedTestOpts(|key| c.form(key));
+    pub(crate) async fn drive_speedtest_handler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+        let opts = drive_speed_test_opts(|key| c.form(key));
         let api = *self;
         Ok(stream_reply(&c, StreamKind::JsonLines, move |out, ctx| async move {
             // Freeze all incoming S3 API calls before running speedtest.
             api.freeze_s3(&ctx).await;
-            let results = api.app.notify.notification_sys.DriveSpeedTest(&ctx, opts).await;
-            pump(&out, &ctx, results, SPEED_TEST_BEAT, driveSpeedFrames()).await;
+            let results = api.app.notify.notification_sys.drive_speed_test(&ctx, opts).await;
+            pump(&out, &ctx, results, SPEED_TEST_BEAT, drive_speed_frames()).await;
         }))
     }
 }
 
 /// What runs when the speed test is over: Go runs the prefix clear first and the bucket delete after it (LIFO defers), so
 /// both happen in one task, in that order.
-pub(crate) async fn cleanupObjectPerfBucket(app: &'static AppState, objectAPI: Arc<dyn ObjectLayer>, bucket: String, noClear: bool, dropPerfBucket: bool) {
-    if !noClear {
-        let prefix = speedTest.to_string() + SlashSeparator;
-        let _ = ObjectLayer::DeleteObject(&*objectAPI, &Ctx::background(), &bucket, &prefix, ObjectOptions { DeletePrefix: true, ..Default::default() }).await;
+pub(crate) async fn cleanup_object_perf_bucket(app: &'static AppState, object_api: Arc<dyn ObjectLayer>, bucket: String, no_clear: bool, drop_perf_bucket: bool) {
+    if !no_clear {
+        let prefix = SPEED_TEST.to_string() + SLASH_SEPARATOR;
+        let _ = ObjectLayer::delete_object(&*object_api, &Ctx::background(), &bucket, &prefix, ObjectOptions { delete_prefix: true, ..Default::default() }).await;
     }
-    if dropPerfBucket {
-        deleteObjectPerfBucket(app, &*objectAPI).await;
+    if drop_perf_bucket {
+        delete_object_perf_bucket(app, &*object_api).await;
     }
 }
 
-pub(crate) async fn makeObjectPerfBucket(app: &'static AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, bucketName: &str) -> Result<bool> {
+pub(crate) async fn make_object_perf_bucket(app: &'static AppState, ctx: &Ctx, object_api: &dyn ObjectLayer, bucket_name: &str) -> Result<bool> {
     let repl = &app.repl;
-    let mut bucketExists = false;
-    if let Err(err) = objectAPI.MakeBucket(ctx, bucketName, MakeBucketOptions { VersioningEnabled: repl.site_replication_sys.isEnabled(), ..Default::default() }).await {
+    let mut bucket_exists = false;
+    if let Err(err) = object_api.make_bucket(ctx, bucket_name, MakeBucketOptions { versioning_enabled: repl.site_replication_sys.is_enabled(), ..Default::default() }).await {
         if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {
             // Only BucketExists error can be ignored.
             return Err(err);
         }
-        bucketExists = true;
+        bucket_exists = true;
     }
 
-    if repl.site_replication_sys.isEnabled() {
-        let configData = br#"<VersioningConfiguration><Status>Enabled</Status><ExcludedPrefixes><Prefix>speedtest/*</Prefix></ExcludedPrefixes></VersioningConfiguration>"#.to_vec();
-        app.buckets.bucket_metadata_sys.Update(ctx, bucketName, bucketVersioningConfig, configData).await?;
+    if repl.site_replication_sys.is_enabled() {
+        let config_data = br#"<VersioningConfiguration><Status>Enabled</Status><ExcludedPrefixes><Prefix>speedtest/*</Prefix></ExcludedPrefixes></VersioningConfiguration>"#.to_vec();
+        app.buckets.bucket_metadata_sys.update(ctx, bucket_name, BUCKET_VERSIONING_CONFIG, config_data).await?;
     }
 
-    Ok(bucketExists)
+    Ok(bucket_exists)
 }
 
-pub(crate) async fn deleteObjectPerfBucket(app: &'static AppState, objectAPI: &dyn ObjectLayer) {
+pub(crate) async fn delete_object_perf_bucket(app: &'static AppState, object_api: &dyn ObjectLayer) {
     // Go ignores the DeleteBucket result here.
-    let _ = objectAPI.DeleteBucket(&Ctx::background(), globalObjectPerfBucket, DeleteBucketOptions {
-        Force: true,
-        SRDeleteOp: getSRBucketDeleteOp(app.repl.site_replication_sys.isEnabled()),
+    let _ = object_api.delete_bucket(&Ctx::background(), GLOBAL_OBJECT_PERF_BUCKET, DeleteBucketOptions {
+        force: true,
+        sr_delete_op: get_sr_bucket_delete_op(app.repl.site_replication_sys.is_enabled()),
         ..Default::default()
     }).await;
 }
 
-pub(crate) fn validateObjPerfOptions(_ctx: &Ctx, storageInfo: &admin_types::StorageInfo, concurrent: i64, size: i64, autotune: bool) -> (bool, bool, String) {
-    let capacityNeeded: u64 = (concurrent * size) as u64;
-    let capacity = GetTotalUsableCapacityFree(&storageInfo.Disks, storageInfo);
+pub(crate) fn validate_obj_perf_options(_ctx: &Ctx, storage_info: &admin_types::StorageInfo, concurrent: i64, size: i64, autotune: bool) -> (bool, bool, String) {
+    let capacity_needed: u64 = (concurrent * size) as u64;
+    let capacity = get_total_usable_capacity_free(&storage_info.disks, storage_info);
 
-    if capacity < capacityNeeded {
+    if capacity < capacity_needed {
         return (false, false, format!("not enough usable space available to perform speedtest - expected {}, got {}",
-            units::ibytes(capacityNeeded), units::ibytes(capacity)));
+            units::ibytes(capacity_needed), units::ibytes(capacity)));
     }
 
     // Verify if we can employ autotune without running out of capacity,
     // if we do run out of capacity, make sure to turn-off autotuning
     // in such situations.
     if autotune {
-        let newConcurrent = concurrent + (concurrent + 1) / 2;
-        let autoTunedCapacityNeeded = (newConcurrent * size) as u64;
-        if capacity < autoTunedCapacityNeeded {
+        let new_concurrent = concurrent + (concurrent + 1) / 2;
+        let auto_tuned_capacity_needed = (new_concurrent * size) as u64;
+        if capacity < auto_tuned_capacity_needed {
             // Turn-off auto-tuning if next possible concurrency would reach beyond disk capacity.
             return (true, false, String::new());
         }
@@ -232,28 +232,28 @@ pub(crate) fn validateObjPerfOptions(_ctx: &Ctx, storageInfo: &admin_types::Stor
 // - input entry is not of the type *admin_types.TraceInfo*
 // - errOnly entries are to be traced, not status code 2xx, 3xx.
 // - admin_types.TraceInfo type is asked by opts
-pub(crate) fn shouldTrace(trcInfo: &admin_types::TraceInfo, opts: &admin_types::ServiceTraceOpts) -> bool {
+pub(crate) fn should_trace(trc_info: &admin_types::TraceInfo, opts: &admin_types::ServiceTraceOpts) -> bool {
     // Reject all unwanted types.
-    let want = opts.TraceTypes();
-    if !want.Contains(trcInfo.TraceType) {
+    let want = opts.trace_types();
+    if !want.includes(trc_info.trace_type) {
         return false;
     }
 
-    let isHTTP = trcInfo.TraceType.Overlaps(admin_types::TraceInternal | admin_types::TraceS3) && trcInfo.HTTP.is_some();
+    let is_http = trc_info.trace_type.overlaps(admin_types::TRACE_INTERNAL | admin_types::TRACE_S3) && trc_info.http.is_some();
 
     // Check latency...
-    if opts.Threshold > Duration::ZERO && trcInfo.Duration < opts.Threshold {
+    if opts.threshold > Duration::ZERO && trc_info.duration < opts.threshold {
         return false;
     }
 
     // Check internal path
-    let isInternal = isHTTP && HasPrefix(&trcInfo.HTTP.as_ref().unwrap().ReqInfo.Path, &(sysReservedBucketPath.to_string() + SlashSeparator));
-    if isInternal && !opts.Internal {
+    let is_internal = is_http && has_prefix(&trc_info.http.as_ref().unwrap().req_info.path, &(SYS_RESERVED_BUCKET_PATH.to_string() + SLASH_SEPARATOR));
+    if is_internal && !opts.internal {
         return false;
     }
 
     // Filter non-errors.
-    if isHTTP && opts.OnlyErrors && trcInfo.HTTP.as_ref().unwrap().RespInfo.StatusCode < 400 {
+    if is_http && opts.only_errors && trc_info.http.as_ref().unwrap().resp_info.status_code < 400 {
         return false;
     }
 
@@ -261,9 +261,9 @@ pub(crate) fn shouldTrace(trcInfo: &admin_types::TraceInfo, opts: &admin_types::
 }
 
 /// The trace options of a request (the query parameters).
-pub fn extractTraceOptions(form: impl Fn(&str) -> String) -> (admin_types::ServiceTraceOpts, Result<()>) {
+pub fn extract_trace_options(form: impl Fn(&str) -> String) -> (admin_types::ServiceTraceOpts, Result<()>) {
     let mut opts = admin_types::ServiceTraceOpts::default();
-    if let Err(err) = opts.ParseForm(&form) {
+    if let Err(err) = opts.parse_form(&form) {
         return (opts, Err(err));
     }
     (opts, Ok(()))
@@ -283,8 +283,8 @@ mod tests {
     fn object_speed_params_default_when_missing_or_not_numbers() {
         let p = ObjectSpeedParams::parse(form(&[("size", "x"), ("concurrent", "")]));
         assert_eq!((p.size, p.concurrent, p.duration), (64 * units::MIB, 32, Duration::from_secs(10)));
-        assert!(!p.autotune && !p.noClear && !p.enableSha256 && !p.enableMultipart);
-        assert!(p.bucket.is_empty() && p.storageClass.is_empty());
+        assert!(!p.autotune && !p.no_clear && !p.enable_sha256 && !p.enable_multipart);
+        assert!(p.bucket.is_empty() && p.storage_class.is_empty());
     }
 
     #[test]
@@ -292,24 +292,24 @@ mod tests {
         let q = [("size", "1024"), ("concurrent", "4"), ("duration", "30s"), ("storage-class", " REDUCED_REDUNDANCY "), ("bucket", " b "), ("autotune", "true"), ("noclear", "true"), ("enableSha256", "true"), ("enableMultipart", "true")];
         let p = ObjectSpeedParams::parse(form(&q));
         assert_eq!((p.size, p.concurrent, p.duration), (1024, 4, Duration::from_secs(30)));
-        assert_eq!((p.storageClass.as_str(), p.bucket.as_str()), ("REDUCED_REDUNDANCY", "b"), "trimmed");
-        assert!(p.autotune && p.noClear && p.enableSha256 && p.enableMultipart);
+        assert_eq!((p.storage_class.as_str(), p.bucket.as_str()), ("REDUCED_REDUNDANCY", "b"), "trimmed");
+        assert!(p.autotune && p.no_clear && p.enable_sha256 && p.enable_multipart);
     }
 
     #[test]
     fn drive_speed_opts_default_and_parse() {
-        let d = driveSpeedTestOpts(form(&[]));
-        assert_eq!((d.Serial, d.BlockSize, d.FileSize), (false, 4 * units::MIB as u64, units::GIB as u64));
-        let d = driveSpeedTestOpts(form(&[("serial", "true"), ("blocksize", "512"), ("filesize", "2048")]));
-        assert_eq!((d.Serial, d.BlockSize, d.FileSize), (true, 512, 2048));
+        let d = drive_speed_test_opts(form(&[]));
+        assert_eq!((d.serial, d.block_size, d.file_size), (false, 4 * units::MIB as u64, units::GIB as u64));
+        let d = drive_speed_test_opts(form(&[("serial", "true"), ("blocksize", "512"), ("filesize", "2048")]));
+        assert_eq!((d.serial, d.block_size, d.file_size), (true, 512, 2048));
     }
 
     #[test]
     fn object_speed_frames_repeat_the_last_result() {
-        let mut frames = objectSpeedFrames();
+        let mut frames = object_speed_frames();
         let empty = frames(Frame::Idle).unwrap();
         assert_eq!(empty, Bytes::from(json_line(&admin_types::SpeedTestResult::default()).unwrap()), "no result yet");
-        let result = admin_types::SpeedTestResult { Version: "1".to_string(), ..Default::default() };
+        let result = admin_types::SpeedTestResult { version: "1".to_string(), ..Default::default() };
         let line = frames(Frame::Item(result)).unwrap();
         assert_ne!(line, empty);
         assert_eq!(frames(Frame::Idle).unwrap(), line, "the last result is repeated");
@@ -319,31 +319,31 @@ mod tests {
 
     #[test]
     fn drive_speed_frames_fill_with_an_empty_result() {
-        let mut frames = driveSpeedFrames();
+        let mut frames = drive_speed_frames();
         let filler = frames(Frame::Idle).unwrap();
         assert!(filler.ends_with(b"\n"));
-        let result = admin_types::DriveSpeedTestResult { Version: "2".to_string(), ..Default::default() };
+        let result = admin_types::DriveSpeedTestResult { version: "2".to_string(), ..Default::default() };
         assert_ne!(frames(Frame::Item(result)).unwrap(), filler);
         assert_eq!(frames(Frame::Idle).unwrap(), filler);
     }
 
     #[test]
     fn extract_trace_options_reads_the_flags() {
-        let (opts, res) = extractTraceOptions(form(&[("s3", "true"), ("err", "true"), ("threshold", "2s")]));
-        assert!(res.is_ok() && opts.S3 && opts.OnlyErrors && !opts.Internal);
-        assert_eq!(opts.Threshold, Duration::from_secs(2));
-        assert!(extractTraceOptions(form(&[("threshold", "junk")])).1.is_err());
+        let (opts, res) = extract_trace_options(form(&[("s3", "true"), ("err", "true"), ("threshold", "2s")]));
+        assert!(res.is_ok() && opts.s3 && opts.only_errors && !opts.internal);
+        assert_eq!(opts.threshold, Duration::from_secs(2));
+        assert!(extract_trace_options(form(&[("threshold", "junk")])).1.is_err());
     }
 
     #[test]
     fn should_trace_filters_by_type_threshold_and_status() {
-        let opts = admin_types::ServiceTraceOpts { S3: true, ..Default::default() };
-        let mut info = admin_types::TraceInfo { TraceType: admin_types::TraceS3, ..Default::default() };
-        assert!(shouldTrace(&info, &opts));
-        info.TraceType = admin_types::TraceOS;
-        assert!(!shouldTrace(&info, &opts), "type not asked for");
-        let slow = admin_types::ServiceTraceOpts { S3: true, Threshold: Duration::from_secs(1), ..Default::default() };
-        info.TraceType = admin_types::TraceS3;
-        assert!(!shouldTrace(&info, &slow), "faster than the threshold");
+        let opts = admin_types::ServiceTraceOpts { s3: true, ..Default::default() };
+        let mut info = admin_types::TraceInfo { trace_type: admin_types::TRACE_S3, ..Default::default() };
+        assert!(should_trace(&info, &opts));
+        info.trace_type = admin_types::TRACE_OS;
+        assert!(!should_trace(&info, &opts), "type not asked for");
+        let slow = admin_types::ServiceTraceOpts { s3: true, threshold: Duration::from_secs(1), ..Default::default() };
+        info.trace_type = admin_types::TRACE_S3;
+        assert!(!should_trace(&info, &slow), "faster than the threshold");
     }
 }

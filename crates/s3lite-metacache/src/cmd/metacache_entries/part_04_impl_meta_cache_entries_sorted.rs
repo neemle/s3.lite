@@ -2,17 +2,17 @@
 use super::super::*;
 use super::*;
 
-impl metaCacheEntriesSorted {
+impl MetaCacheEntriesSorted {
     // merge will merge other into m.
     // If the same entries exists in both and metadata matches only one is added,
     // otherwise the entry from m will be placed first.
     // Operation time is expected to be O(n+m).
-    pub fn merge(&mut self, other: metaCacheEntriesSorted, limit: i32) {
-        let mut merged: metaCacheEntries = metaCacheEntries(Vec::with_capacity(self.len() + other.len()));
-        let aOwned: Vec<metaCacheEntry> = self.entries().0.clone();
-        let bOwned: Vec<metaCacheEntry> = other.entries().0.clone();
-        let mut a: &[metaCacheEntry] = &aOwned;
-        let mut b: &[metaCacheEntry] = &bOwned;
+    pub fn merge(&mut self, other: MetaCacheEntriesSorted, limit: i32) {
+        let mut merged: MetaCacheEntries = MetaCacheEntries(Vec::with_capacity(self.len() + other.len()));
+        let a_owned: Vec<MetaCacheEntry> = self.entries().0.clone();
+        let b_owned: Vec<MetaCacheEntry> = other.entries().0.clone();
+        let mut a: &[MetaCacheEntry] = &a_owned;
+        let mut b: &[MetaCacheEntry] = &b_owned;
         while !a.is_empty() && !b.is_empty() {
             if a[0].name == b[0].name && a[0].metadata == b[0].metadata {
                 // Same, discard one.
@@ -39,13 +39,13 @@ impl metaCacheEntriesSorted {
     }
 
     // filterPrefix will filter m to only contain entries with the specified prefix.
-    pub fn filterPrefix(&mut self, s: &str) {
+    pub fn filter_prefix(&mut self, s: &str) {
         if s == "" {
             return;
         }
-        self.forwardTo(s);
+        self.forward_to(s);
         for i in 0..self.o.len() {
-            if !self.o[i].hasPrefix(s) {
+            if !self.o[i].has_prefix(s) {
                 self.o.0.truncate(i);
                 break;
             }
@@ -54,30 +54,30 @@ impl metaCacheEntriesSorted {
 
     // filterObjectsOnly will remove prefix directories.
     // Order is preserved, but the underlying slice is modified.
-    pub fn filterObjectsOnly(&mut self) {
-        self.o.0.retain(|o| !o.isDir());
+    pub fn filter_objects_only(&mut self) {
+        self.o.0.retain(|o| !o.is_dir());
     }
 
     // filterPrefixesOnly will remove objects.
     // Order is preserved, but the underlying slice is modified.
-    pub fn filterPrefixesOnly(&mut self) {
-        self.o.0.retain(super::part_01_os_mode_dir::metaCacheEntry::isDir);
+    pub fn filter_prefixes_only(&mut self) {
+        self.o.0.retain(super::part_01_os_mode_dir::MetaCacheEntry::is_dir);
     }
 
     // filterRecursiveEntries will keep entries only with the prefix that doesn't contain separator.
     // This can be used to remove recursive listings.
     // To return root elements only set prefix to an empty string.
     // Order is preserved, but the underlying slice is modified.
-    pub fn filterRecursiveEntries(&mut self, prefix: &str, separator: &str) {
-        self.forwardTo(prefix);
-        let dst: Vec<metaCacheEntry> = self
+    pub fn filter_recursive_entries(&mut self, prefix: &str, separator: &str) {
+        self.forward_to(prefix);
+        let dst: Vec<MetaCacheEntry> = self
             .o
             .0
             .iter()
             .filter(|o| o.name.strip_prefix(prefix).is_some_and(|ext| !ext.contains(separator)))
             .cloned()
             .collect();
-        self.o = metaCacheEntries(dst);
+        self.o = MetaCacheEntries(dst);
     }
 
     // truncate the number of entries to maximum n.
@@ -87,7 +87,7 @@ impl metaCacheEntriesSorted {
         }
         if self.reuse {
             for entry in &mut self.o.0[n..] {
-                metaDataPoolPut(std::mem::take(&mut entry.metadata));
+                meta_data_pool_put(std::mem::take(&mut entry.metadata));
             }
         }
         self.o.0.truncate(n);
@@ -99,7 +99,7 @@ impl metaCacheEntriesSorted {
     }
 
     // entries returns the underlying objects as is currently represented.
-    pub fn entries(&self) -> &metaCacheEntries {
+    pub fn entries(&self) -> &MetaCacheEntries {
         &self.o
     }
 }

@@ -38,23 +38,23 @@ use s3lite_api::pkg::env;
 // func init()
 pub fn init(app: App) {
     if !std::io::stdout().is_terminal() || !std::io::stderr().is_terminal() {
-        color::TurnOff();
+        color::turn_off();
     }
-    if env::Get("NO_COLOR", "") != "" || env::Get("TERM", "") == "dumb" {
-        color::TurnOff();
+    if env::get_value("NO_COLOR", "") != "" || env::get_value("TERM", "") == "dumb" {
+        color::turn_off();
     }
 
-    logger::Init(GOPATH, GOROOT);
-    logger::RegisterError(Arc::new(|introMsg: &str, err: &Error, jsonFlag: bool| config::FmtError(introMsg, Some(err), jsonFlag)));
+    logger::initialize(GOPATH, GOROOT);
+    logger::register_error(Arc::new(|intro_msg: &str, err: &Error, json_flag: bool| config::fmt_error(intro_msg, Some(err), json_flag)));
 
     // t, _ := srvVersionToReleaseTime(Version); if !t.IsZero()
-    if let Ok(t) = srvVersionToReleaseTime(Version) {
+    if let Ok(t) = srv_version_to_release_time(VERSION) {
         app.rt.version_unix.store(t.timestamp() as u64, Ordering::SeqCst);
     }
 
-    app.rt.is_cicd.store(env::Get("S3LITE_CI_CD", "") != "" || env::Get("CI", "") != "", Ordering::SeqCst);
+    app.rt.is_cicd.store(env::get_value("S3LITE_CI_CD", "") != "" || env::get_value("CI", "") != "", Ordering::SeqCst);
 
-    console::SetColor("Debug", ""); // fcolor.New() (no attributes) == empty SGR prefix
+    console::set_color("Debug", ""); // fcolor.New() (no attributes) == empty SGR prefix
 
     // TODO(port): gob.Register(StorageErr(""))
     // TODO(port): gob.Register(admin_types.TimeInfo{})
@@ -65,27 +65,27 @@ pub fn init(app: App) {
     // All S3 client and madmin-go API operations shall be performed only once, another way to look at this is we
     // are turning off retries: every s3c client is built with `MaxRetries: s3c::NoRetries` (admin_types has no retries).
 
-    *app.life.current_release_time.write() = GetCurrentReleaseTime().unwrap_or_default();
+    *app.life.current_release_time.write() = get_current_release_time().unwrap_or_default();
 }
 
-pub(crate) fn newConfigDir(dir: &str, dirSet: bool, getDefaultDir: impl Fn() -> String) -> Result<Arc<ConfigDir>> {
+pub(crate) fn new_config_dir(dir: &str, dir_set: bool, get_default_dir: impl Fn() -> String) -> Result<Arc<ConfigDir>> {
     let mut dir = dir.to_string();
     if dir == "" {
-        dir = getDefaultDir();
+        dir = get_default_dir();
     }
 
     if dir == "" {
-        if !dirSet {
+        if !dir_set {
             return Err(anyhow!("missing option must be provided"));
         }
         return Err(anyhow!("provided option cannot be empty"));
     }
 
     // Disallow relative paths, figure out absolute paths.
-    let dirAbs = std::path::absolute(&dir)?.to_string_lossy().to_string();
-    if let Err(err) = mkdirAllIgnorePerm(&dirAbs) {
-        return Err(anyhow!("unable to create the directory `{dirAbs}`: {err}"));
+    let dir_abs = std::path::absolute(&dir)?.to_string_lossy().to_string();
+    if let Err(err) = mkdir_all_ignore_perm(&dir_abs) {
+        return Err(anyhow!("unable to create the directory `{dir_abs}`: {err}"));
     }
 
-    Ok(Arc::new(ConfigDir { path: dirAbs }))
+    Ok(Arc::new(ConfigDir { path: dir_abs }))
 }

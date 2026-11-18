@@ -7,161 +7,166 @@ use std::sync::LazyLock;
 use crate::admin_types;
 use s3lite_ctx::Ctx;
 
-pub(crate) const iamRevisionProtocol: i64 = 1;
-pub(crate) const iamUserBoundaryType: &str = "silo-user-revocation";
-pub(crate) const iamGroupBoundaryType: &str = "silo-group-revocation";
-pub(crate) const iamSTSDeleteType: &str = "silo-sts-revocation";
-pub(crate) const maxIAMRevisionBatch: usize = 128;
+pub(crate) const IAM_REVISION_PROTOCOL: i64 = 1;
+pub(crate) const IAM_USER_BOUNDARY_TYPE: &str = "silo-user-revocation";
+pub(crate) const IAM_GROUP_BOUNDARY_TYPE: &str = "silo-group-revocation";
+pub(crate) const IAM_STS_DELETE_TYPE: &str = "silo-sts-revocation";
+pub(crate) const MAX_IAM_REVISION_BATCH: usize = 128;
 
-pub(crate) static iamRevisionInstance: LazyLock<String> = LazyLock::new(mustGetUUID);
+pub(crate) static IAM_REVISION_INSTANCE: LazyLock<String> = LazyLock::new(must_get_uuid);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct iamUserBoundary {
+#[serde(rename = "iamUserBoundary")]
+pub(crate) struct IamUserBoundary {
     #[serde(rename = "user")]
-    pub User: String,
+    pub user: String,
     #[serde(rename = "before")]
-    pub Before: Timestamp,
+    pub before: Timestamp,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct iamGroupBoundary {
+#[serde(rename = "iamGroupBoundary")]
+pub(crate) struct IamGroupBoundary {
     #[serde(rename = "group")]
-    pub Group: String,
+    pub group: String,
     #[serde(rename = "before")]
-    pub Before: Timestamp,
+    pub before: Timestamp,
 }
 
 // The server owns this additive protocol, without changing the client SDK or
 // overloading a policy/document field. Old servers reject the dedicated route
 // before applying any change that would lose revocation or member metadata.
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub(crate) struct iamReplicationItem {
+#[serde(rename = "iamReplicationItem")]
+pub(crate) struct IamReplicationItem {
     #[serde(flatten)]
-    pub SRIAMItem: admin_types::SRIAMItem, // embedded
+    pub sriam_item: admin_types::SRIAMItem, // embedded
     #[serde(rename = "stsExpiresAt", default)]
-    pub STSExpiresAt: Timestamp,
+    pub sts_expires_at: Timestamp,
     #[serde(rename = "groupGrants", default, skip_serializing_if = "HashMap::is_empty")]
-    pub GroupGrants: HashMap<String, Timestamp>,
+    pub group_grants: HashMap<String, Timestamp>,
     #[serde(rename = "groupSnapshot", default, skip_serializing_if = "std::ops::Not::not")]
-    pub GroupSnapshot: bool,
+    pub group_snapshot: bool,
     #[serde(rename = "userRevocation", default, skip_serializing_if = "Option::is_none")]
-    pub UserRevocation: Option<iamUserBoundary>,
+    pub user_revocation: Option<IamUserBoundary>,
     #[serde(rename = "groupRevocation", default, skip_serializing_if = "Option::is_none")]
-    pub GroupRevocation: Option<iamGroupBoundary>,
+    pub group_revocation: Option<IamGroupBoundary>,
     #[serde(rename = "revokedBefore", default)]
-    pub RevokedBefore: Timestamp,
+    pub revoked_before: Timestamp,
 }
 
 // Go embedded-struct field promotion (item.Type, item.Name, ...)
-impl std::ops::Deref for iamReplicationItem {
+impl std::ops::Deref for IamReplicationItem {
     type Target = admin_types::SRIAMItem;
-    fn deref(&self) -> &Self::Target { &self.SRIAMItem }
+    fn deref(&self) -> &Self::Target { &self.sriam_item }
 }
-impl std::ops::DerefMut for iamReplicationItem {
-    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.SRIAMItem }
+impl std::ops::DerefMut for IamReplicationItem {
+    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.sriam_item }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub(crate) struct iamRevisionBatch {
+#[serde(rename = "iamRevisionBatch")]
+pub(crate) struct IamRevisionBatch {
     #[serde(rename = "version")]
-    pub Version: i64,
+    pub version: i64,
     #[serde(rename = "items")]
-    pub Items: Vec<iamReplicationItem>,
+    pub items: Vec<IamReplicationItem>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct iamRevisionStatus {
+#[serde(rename = "iamRevisionStatus")]
+pub(crate) struct IamRevisionStatus {
     #[serde(rename = "version")]
-    pub Version: i64,
+    pub version: i64,
     #[serde(rename = "node")]
-    pub Node: String,
+    pub node: String,
     #[serde(rename = "instance")]
-    pub Instance: String,
+    pub instance: String,
     #[serde(rename = "digest")]
-    pub Digest: String,
+    pub digest: String,
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct iamRevisionBatchError {
+pub(crate) struct IamRevisionBatchError {
     pub failures: Vec<String>,
 }
 
-impl iamRevisionBatchError {
-    pub fn Error(&self) -> String {
+impl IamRevisionBatchError {
+    pub fn error(&self) -> String {
         "IAM revision batch: ".to_string() + &self.failures.join("; ")
     }
 }
 
-impl std::fmt::Display for iamRevisionBatchError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+impl std::fmt::Display for IamRevisionBatchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
-impl std::error::Error for iamRevisionBatchError {}
+impl std::error::Error for IamRevisionBatchError {}
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct iamRevisionProgress {
-    pub Instances: HashMap<String, String>,
-    pub Acknowledged: HashMap<String, String>,
+pub(crate) struct IamRevisionProgress {
+    pub instances: HashMap<String, String>,
+    pub acknowledged: HashMap<String, String>,
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct iamRevisionMetrics {
-    pub healFailures: AtomicU64,
-    pub healLastSuccess: AtomicI64,
-    pub healDurationMillis: AtomicI64,
+pub(crate) struct IamRevisionMetrics {
+    pub heal_failures: AtomicU64,
+    pub heal_last_success: AtomicI64,
+    pub heal_duration_millis: AtomicI64,
 }
 
 impl IAMStoreSys {
-    pub(crate) fn iamRevisionStatus(&self) -> iamRevisionStatus {
+    pub(crate) fn iam_revision_status(&self) -> IamRevisionStatus {
         let store = self;
         let mut node = self.auth.rt.local_node_name.read().clone();
         if node.is_empty() {
             node = "local".to_string();
         }
-        iamRevisionStatus { Version: iamRevisionProtocol, Node: node, Instance: iamRevisionInstance.clone(), Digest: store.revisionIndex().digest() }
+        IamRevisionStatus { version: IAM_REVISION_PROTOCOL, node: node, instance: IAM_REVISION_INSTANCE.clone(), digest: store.revision_index().digest() }
     }
 }
 
 /// One call of the IAM revision protocol to a peer: its status (and, with a batch, the application of the items). The error is
 /// the failure of the call, a peer that does not speak the protocol, or the failures of the items of the batch.
-pub(crate) async fn executeIAMRevisionRequest(client: &SiteClient, batch: Option<&iamRevisionBatch>) -> (iamRevisionStatus, Result<()>) {
+pub(crate) async fn execute_iam_revision_request(client: &SiteClient, batch: Option<&IamRevisionBatch>) -> (IamRevisionStatus, Result<()>) {
     let reply = match client.iam_revisions(batch).await {
         Ok(reply) => reply,
-        Err(err) => return (iamRevisionStatus::default(), Err(err)),
+        Err(err) => return (IamRevisionStatus::default(), Err(err)),
     };
-    let status = iamRevisionStatus { Version: reply.version, Node: reply.node, Instance: reply.instance, Digest: reply.digest };
-    if status.Version != iamRevisionProtocol || status.Node.is_empty() || status.Instance.is_empty() || status.Digest.is_empty() {
+    let status = IamRevisionStatus { version: reply.version, node: reply.node, instance: reply.instance, digest: reply.digest };
+    if status.version != IAM_REVISION_PROTOCOL || status.node.is_empty() || status.instance.is_empty() || status.digest.is_empty() {
         return (status, Err(anyhow!("peer did not acknowledge the IAM revision protocol")));
     }
     if !reply.errors.is_empty() {
-        return (status, Err(iamRevisionBatchError { failures: reply.errors }.into()));
+        return (status, Err(IamRevisionBatchError { failures: reply.errors }.into()));
     }
     (status, Ok(()))
 }
 
 /// Context marker: the group item is a full snapshot.
 #[derive(Clone, Copy)]
-pub(crate) struct iamGroupSnapshot;
+pub(crate) struct IamGroupSnapshot;
 
 impl SiteReplicationSys {
-    pub(crate) async fn replicationItem(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (iamReplicationItem, Result<()>) {
+    pub(crate) async fn replication_item(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (IamReplicationItem, Result<()>) {
         let _c = self;
-        let mut out = iamReplicationItem { SRIAMItem: item.clone(), ..Default::default() };
+        let mut out = IamReplicationItem { sriam_item: item.clone(), ..Default::default() };
         let store = self.deps().iam.iam_sys.read().as_ref().unwrap().store();
-        if item.Type == iamSTSDeleteType {
-            let r = match loadIAMRevision(ctx, store.IAMStorageAPI.as_ref(), &getUserIdentityPath(&item.Name, stsUser)).await {
+        if item.type_ == IAM_STS_DELETE_TYPE {
+            let r = match load_iam_revision(ctx, store.iam_storage_api.as_ref(), &get_user_identity_path(&item.name, STS_USER)).await {
                 Ok(r) => r,
                 Err(err) => return (out, Err(err)),
             };
-            out.STSExpiresAt = r.ExpiresAt.clone();
+            out.sts_expires_at = r.expires_at.clone();
         }
-        if item.Type == admin_types::SRIAMItemSvcAcc
-            && let Some(svc) = item.SvcAccChange.as_ref()
+        if item.type_ == admin_types::SRIAM_ITEM_SVC_ACC
+            && let Some(svc) = item.svc_acc_change.as_ref()
         {
             let mut key = String::new();
-            if let Some(create) = &svc.Create {
-                key = create.AccessKey.clone();
-            } else if let Some(update) = &svc.Update {
-                key = update.AccessKey.clone();
+            if let Some(create) = &svc.create {
+                key = create.access_key.clone();
+            } else if let Some(update) = &svc.update {
+                key = update.access_key.clone();
             }
             if !key.is_empty() {
                 // A create or an edit goes out as the account stored now: the
@@ -172,7 +177,7 @@ impl SiteReplicationSys {
                 // A later write that won before sending goes out in place of
                 // this one.
                 let mut stored: HashMap<String, UserIdentity> = HashMap::with_capacity(1);
-                if let Err(err) = store.IAMStorageAPI.loadUser(ctx, &key, svcUser, &mut stored).await
+                if let Err(err) = store.iam_storage_api.load_user(ctx, &key, SVC_USER, &mut stored).await
                     && !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
                         return (out, Err(err));
                     }
@@ -184,9 +189,9 @@ impl SiteReplicationSys {
                         // A stored token that cannot be read is an error, and the
                         // account is not taken for sent.
                         let mut raw = UserIdentity::default();
-                        let mut err = store.IAMStorageAPI.loadIAMConfig(ctx, &mut raw, &getUserIdentityPath(&key, svcUser)).await;
-                        if err.is_ok() && !raw.Deleted && !raw.Credentials.IsExpired() {
-                            err = extractJWTClaims(&store.auth, &raw).map(|_| ());
+                        let mut err = store.iam_storage_api.load_iam_config(ctx, &mut raw, &get_user_identity_path(&key, SVC_USER)).await;
+                        if err.is_ok() && !raw.deleted && !raw.credentials.is_expired() {
+                            err = extract_jwt_claims(&store.auth, &raw).map(|_| ());
                         }
                         if let Err(err) = err
                             && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -195,161 +200,161 @@ impl SiteReplicationSys {
                         return (out, Err(anyhow::Error::new(IamRevisionError::StaleUpdate)));
                     }
                 };
-                let snapshot = match serviceAccountSnapshot(&store.auth, u.clone()) {
+                let snapshot = match service_account_snapshot(&store.auth, u.clone()) {
                     Ok(s) => s,
                     Err(err) => return (out, Err(err)),
                 };
-                out.SvcAccChange = Some(admin_types::SRSvcAccChange { Create: Some(snapshot), ..Default::default() });
-                out.UpdatedAt = u.UpdatedAt.clone();
-                out.RevokedBefore = u.RevokedBefore.clone();
+                out.svc_acc_change = Some(admin_types::SRSvcAccChange { create: Some(snapshot), ..Default::default() });
+                out.updated_at = u.updated_at.clone();
+                out.revoked_before = u.revoked_before.clone();
             }
         }
-        if item.Type == admin_types::SRIAMItemGroupInfo
-            && let Some(ginfo) = item.GroupInfo.as_ref()
-            && !ginfo.UpdateReq.IsRemove
+        if item.type_ == admin_types::SRIAM_ITEM_GROUP_INFO
+            && let Some(ginfo) = item.group_info.as_ref()
+            && !ginfo.update_req.is_remove
         {
-            out.GroupSnapshot = true;
+            out.group_snapshot = true;
             let mut gi = GroupInfo::default();
-            if let Err(err) = store.IAMStorageAPI.loadIAMConfig(ctx, &mut gi, &getGroupInfoPath(&ginfo.UpdateReq.Group)).await {
+            if let Err(err) = store.iam_storage_api.load_iam_config(ctx, &mut gi, &get_group_info_path(&ginfo.update_req.group)).await {
                 return (out, Err(err));
             }
             // The matching persisted snapshot carries member grant times. If a
             // later write won before sending, propagate that whole newer state.
-            if gi.Deleted {
+            if gi.deleted {
                 return (out, Err(anyhow::Error::new(IamRevisionError::StaleUpdate)));
             }
-            out.UpdatedAt = gi.UpdatedAt.clone();
-            out.RevokedBefore = gi.RevokedBefore.clone();
-            out.GroupInfo = Some(admin_types::SRGroupInfo { UpdateReq: admin_types::GroupAddRemove { Group: ginfo.UpdateReq.Group.clone(), Status: admin_types::GroupStatus::from(gi.Status.clone()), ..Default::default() }, ..Default::default() });
+            out.updated_at = gi.updated_at.clone();
+            out.revoked_before = gi.revoked_before.clone();
+            out.group_info = Some(admin_types::SRGroupInfo { update_req: admin_types::GroupAddRemove { group: ginfo.update_req.group.clone(), status: admin_types::GroupStatus::from(gi.status.clone()), ..Default::default() }, ..Default::default() });
             let cache = store.rlock();
-            out.GroupInfo.as_mut().unwrap().UpdateReq.Members = cache.effectiveGroupMembers(&gi);
+            out.group_info.as_mut().unwrap().update_req.members = cache.effective_group_members(&gi);
             drop(cache);
-            out.GroupGrants = HashMap::with_capacity(out.GroupInfo.as_ref().unwrap().UpdateReq.Members.len());
-            for member in out.GroupInfo.as_ref().unwrap().UpdateReq.Members.clone().iter() {
-                out.GroupGrants.insert(member.clone(), gi.MemberGrants.get(member).cloned().unwrap_or_default());
+            out.group_grants = HashMap::with_capacity(out.group_info.as_ref().unwrap().update_req.members.len());
+            for member in out.group_info.as_ref().unwrap().update_req.members.clone().iter() {
+                out.group_grants.insert(member.clone(), gi.member_grants.get(member).cloned().unwrap_or_default());
             }
         }
-        if item.Type == admin_types::SRIAMItemGroupInfo
-            && let Some(ginfo) = item.GroupInfo.as_ref()
-            && ginfo.UpdateReq.IsRemove
-            && ginfo.UpdateReq.Members.is_empty()
+        if item.type_ == admin_types::SRIAM_ITEM_GROUP_INFO
+            && let Some(ginfo) = item.group_info.as_ref()
+            && ginfo.update_req.is_remove
+            && ginfo.update_req.members.is_empty()
         {
-            let r = match loadIAMRevision(ctx, store.IAMStorageAPI.as_ref(), &getGroupInfoPath(&ginfo.UpdateReq.Group)).await {
+            let r = match load_iam_revision(ctx, store.iam_storage_api.as_ref(), &get_group_info_path(&ginfo.update_req.group)).await {
                 Ok(r) => r,
                 Err(err) => return (out, Err(err)),
             };
-            if !r.Deleted && !r.RevokedBefore.is_zero() {
-                out.Type = iamGroupBoundaryType.to_string();
-                out.GroupInfo = None;
-                out.GroupRevocation = Some(iamGroupBoundary { Group: ginfo.UpdateReq.Group.clone(), Before: r.RevokedBefore.clone() });
-                out.UpdatedAt = r.RevokedBefore.clone();
+            if !r.deleted && !r.revoked_before.is_zero() {
+                out.type_ = IAM_GROUP_BOUNDARY_TYPE.to_string();
+                out.group_info = None;
+                out.group_revocation = Some(IamGroupBoundary { group: ginfo.update_req.group.clone(), before: r.revoked_before.clone() });
+                out.updated_at = r.revoked_before.clone();
             }
         }
-        if item.Type == admin_types::SRIAMItemIAMUser
-            && let Some(iamUser) = item.IAMUser.as_ref()
+        if item.type_ == admin_types::SRIAM_ITEM_IAM_USER
+            && let Some(iam_user) = item.iam_user.as_ref()
         {
-            let r = match loadIAMRevision(ctx, store.IAMStorageAPI.as_ref(), &getUserIdentityPath(&iamUser.AccessKey, regUser)).await {
+            let r = match load_iam_revision(ctx, store.iam_storage_api.as_ref(), &get_user_identity_path(&iam_user.access_key, REG_USER)).await {
                 Ok(r) => r,
                 Err(err) => return (out, Err(err)),
             };
-            if iamUser.IsDeleteReq && !r.Deleted && !r.RevokedBefore.is_zero() {
-                out.Type = iamUserBoundaryType.to_string();
-                out.IAMUser = None;
-                out.UserRevocation = Some(iamUserBoundary { User: iamUser.AccessKey.clone(), Before: r.RevokedBefore.clone() });
-                out.UpdatedAt = r.RevokedBefore.clone();
-            } else if !iamUser.IsDeleteReq {
-                if r.Deleted || r.timestamp().is_after(&item.UpdatedAt) {
+            if iam_user.is_delete_req && !r.deleted && !r.revoked_before.is_zero() {
+                out.type_ = IAM_USER_BOUNDARY_TYPE.to_string();
+                out.iam_user = None;
+                out.user_revocation = Some(IamUserBoundary { user: iam_user.access_key.clone(), before: r.revoked_before.clone() });
+                out.updated_at = r.revoked_before.clone();
+            } else if !iam_user.is_delete_req {
+                if r.deleted || r.timestamp().is_after(&item.updated_at) {
                     return (out, Err(anyhow::Error::new(IamRevisionError::StaleUpdate)));
                 }
-                out.RevokedBefore = r.RevokedBefore.clone();
+                out.revoked_before = r.revoked_before.clone();
             }
         }
         (out, Ok(()))
     }
 }
 
-pub(crate) async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamReplicationItem) -> Result<()> {
+pub(crate) async fn apply_iam_replication_item(auth: &AuthCtx<'_>, ctx: &Ctx, item: IamReplicationItem) -> Result<()> {
     let iam = auth.iam;
     let mut ctx = ctx.clone();
-    if item.GroupInfo.is_some() {
-        if item.GroupSnapshot {
-            ctx = ctx.with_value(iamGroupSnapshot);
+    if item.group_info.is_some() {
+        if item.group_snapshot {
+            ctx = ctx.with_value(IamGroupSnapshot);
         }
         // A nil map also explicitly denotes unknown legacy grants. Do not
         // turn an unrelated group edit into a new grant after a revocation.
-        ctx = withIAMGroupGrants(&ctx, item.GroupGrants.clone());
+        ctx = with_iam_group_grants(&ctx, item.group_grants.clone());
     }
-    if !item.RevokedBefore.is_zero() {
-        if item.RevokedBefore.is_after(&item.UpdatedAt) {
-            return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
+    if !item.revoked_before.is_zero() {
+        if item.revoked_before.is_after(&item.updated_at) {
+            return Err(err_sr_invalid_request(anyhow::Error::new(RequestError::InvalidArgument)));
         }
-        ctx = ctx.with_value(iamRecordBoundary(item.RevokedBefore.clone()));
+        ctx = ctx.with_value(IamRecordBoundary(item.revoked_before.clone()));
     }
-    let iamSys = iam.iam_sys.read().as_ref().unwrap().clone();
-    let ty = item.Type.as_str();
-    if ty == iamSTSDeleteType {
-        if item.Name.is_empty() || item.Name.contains(['/', '\\']) || item.UpdatedAt.is_zero() {
-            return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
+    let iam_sys = iam.iam_sys.read().as_ref().unwrap().clone();
+    let ty = item.type_.as_str();
+    if ty == IAM_STS_DELETE_TYPE {
+        if item.name.is_empty() || item.name.contains(['/', '\\']) || item.updated_at.is_zero() {
+            return Err(err_sr_invalid_request(anyhow::Error::new(RequestError::InvalidArgument)));
         }
-        if let Err(err) = iamSys.store().revokeTempUser(&withIAMReplicationTime(&ctx, item.UpdatedAt.clone()), &item.Name, item.STSExpiresAt.clone()).await {
-            return Err(iamReplicationError(err).unwrap_or_else(|| anyhow!(""))); // TODO(port): Go returns nil when iamReplicationError yields nil
+        if let Err(err) = iam_sys.store().revoke_temp_user(&with_iam_replication_time(&ctx, item.updated_at.clone()), &item.name, item.sts_expires_at.clone()).await {
+            return Err(iam_replication_error(err).unwrap_or_else(|| anyhow!(""))); // TODO(port): Go returns nil when iamReplicationError yields nil
         }
-        iamSys.notifyForUser(&ctx, &item.Name, true).await;
+        iam_sys.notify_for_user(&ctx, &item.name, true).await;
         Ok(())
-    } else if ty == iamUserBoundaryType {
-        if item.UserRevocation.is_none() || item.UserRevocation.as_ref().unwrap().User.is_empty() || item.UserRevocation.as_ref().unwrap().Before.is_zero() {
-            return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
+    } else if ty == IAM_USER_BOUNDARY_TYPE {
+        if item.user_revocation.is_none() || item.user_revocation.as_ref().unwrap().user.is_empty() || item.user_revocation.as_ref().unwrap().before.is_zero() {
+            return Err(err_sr_invalid_request(anyhow::Error::new(RequestError::InvalidArgument)));
         }
-        let ur = item.UserRevocation.as_ref().unwrap();
-        return match iamSys.DeleteUser(&withIAMReplicationTime(&ctx, ur.Before.clone()), &ur.User, true).await {
+        let ur = item.user_revocation.as_ref().unwrap();
+        return match iam_sys.delete_user(&with_iam_replication_time(&ctx, ur.before.clone()), &ur.user, true).await {
             Ok(()) => Ok(()),
-            Err(err) => iamReplicationError(err).map_or(Ok(()), Err),
+            Err(err) => iam_replication_error(err).map_or(Ok(()), Err),
         };
-    } else if ty == iamGroupBoundaryType {
-        if item.GroupRevocation.is_none() || item.GroupRevocation.as_ref().unwrap().Group.is_empty() || item.GroupRevocation.as_ref().unwrap().Before.is_zero() {
-            return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
+    } else if ty == IAM_GROUP_BOUNDARY_TYPE {
+        if item.group_revocation.is_none() || item.group_revocation.as_ref().unwrap().group.is_empty() || item.group_revocation.as_ref().unwrap().before.is_zero() {
+            return Err(err_sr_invalid_request(anyhow::Error::new(RequestError::InvalidArgument)));
         }
-        let gr = item.GroupRevocation.as_ref().unwrap();
-        return match iamSys.RemoveUsersFromGroup(&withIAMReplicationTime(&ctx, gr.Before.clone()), &gr.Group, Vec::new()).await.1 {
+        let gr = item.group_revocation.as_ref().unwrap();
+        return match iam_sys.remove_users_from_group(&with_iam_replication_time(&ctx, gr.before.clone()), &gr.group, Vec::new()).await.1 {
             Ok(_) => Ok(()),
-            Err(err) => iamReplicationError(err).map_or(Ok(()), Err),
+            Err(err) => iam_replication_error(err).map_or(Ok(()), Err),
         };
-    } else if ty == admin_types::SRIAMItemPolicy {
-        if item.Policy.is_empty() {
-            return auth.repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt.clone()).await;
+    } else if ty == admin_types::SRIAM_ITEM_POLICY {
+        if item.policy.is_empty() {
+            return auth.repl.site_replication_sys.peer_add_policy_handler(&item.name, None, item.updated_at.clone()).await;
         }
-        let mut p = Some(parsePolicySnapshotBytes(&item.Policy)?);
-        if p.as_ref().unwrap().IsEmpty() {
+        let mut p = Some(parse_policy_snapshot_bytes(&item.policy)?);
+        if p.as_ref().unwrap().is_blank() {
             p = None;
         }
-        return auth.repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, p, item.UpdatedAt.clone()).await;
-    } else if ty == admin_types::SRIAMItemSvcAcc {
-        return auth.repl.site_replication_sys.PeerSvcAccChangeHandler(item.SvcAccChange.clone(), item.UpdatedAt.clone()).await;
-    } else if ty == admin_types::SRIAMItemPolicyMapping {
-        return auth.repl.site_replication_sys.PeerPolicyMappingHandler(item.PolicyMapping.clone(), item.UpdatedAt.clone()).await;
-    } else if ty == admin_types::SRIAMItemSTSAcc {
-        return auth.repl.site_replication_sys.PeerSTSAccHandler(item.STSCredential.clone(), item.UpdatedAt.clone()).await;
-    } else if ty == admin_types::SRIAMItemIAMUser {
-        return auth.repl.site_replication_sys.PeerIAMUserChangeHandler(item.IAMUser.clone(), item.UpdatedAt.clone()).await;
-    } else if ty == admin_types::SRIAMItemGroupInfo {
-        return auth.repl.site_replication_sys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt.clone()).await;
+        return auth.repl.site_replication_sys.peer_add_policy_handler(&item.name, p, item.updated_at.clone()).await;
+    } else if ty == admin_types::SRIAM_ITEM_SVC_ACC {
+        return auth.repl.site_replication_sys.peer_svc_acc_change_handler(item.svc_acc_change.clone(), item.updated_at.clone()).await;
+    } else if ty == admin_types::SRIAM_ITEM_POLICY_MAPPING {
+        return auth.repl.site_replication_sys.peer_policy_mapping_handler(item.policy_mapping.clone(), item.updated_at.clone()).await;
+    } else if ty == admin_types::SRIAM_ITEM_STS_ACC {
+        return auth.repl.site_replication_sys.peer_sts_acc_handler(item.sts_credential.clone(), item.updated_at.clone()).await;
+    } else if ty == admin_types::SRIAM_ITEM_IAM_USER {
+        return auth.repl.site_replication_sys.peer_iam_user_change_handler(item.iam_user.clone(), item.updated_at.clone()).await;
+    } else if ty == admin_types::SRIAM_ITEM_GROUP_INFO {
+        return auth.repl.site_replication_sys.peer_group_info_change_handler(item.group_info.clone(), item.updated_at.clone()).await;
     } else {
-        Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)))
+        Err(err_sr_invalid_request(anyhow::Error::new(RequestError::InvalidArgument)))
     }
 }
-pub use s3lite_ports::cmd::iam_cache::iamRecordBoundary;
+pub use s3lite_ports::cmd::iam_cache::IamRecordBoundary;
 
-impl iamRevisionProgress {
+impl IamRevisionProgress {
     // A site endpoint can balance requests across nodes sharing durable IAM state.
     // Switching between known node incarnations preserves ACKs; a new incarnation
     // conservatively invalidates them so restoring an old backend cannot inherit
     // acknowledgements from before the restore.
-    pub(crate) fn observePeer(&mut self, status: &iamRevisionStatus) {
+    pub(crate) fn observe_peer(&mut self, status: &IamRevisionStatus) {
         let p = self;
         // if p.Instances == nil { make } -- always initialized in Rust
-        if p.Instances.get(&status.Node) != Some(&status.Instance) {
-            p.Instances.insert(status.Node.clone(), status.Instance.clone());
-            p.Acknowledged = HashMap::new();
+        if p.instances.get(&status.node) != Some(&status.instance) {
+            p.instances.insert(status.node.clone(), status.instance.clone());
+            p.acknowledged = HashMap::new();
         }
         // NOTE: Go also resets when p.Acknowledged == nil; an empty map and nil are indistinguishable here
     }

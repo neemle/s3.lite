@@ -1,14 +1,14 @@
 //! ListMultipartUploads reads the open uploads from the drives. The cache of the uploads this process started
 //! (`mpCache`) is empty after a restart, so a listing built on it lost every open upload. Here the uploads are made on a
 //! drive by one object layer and listed by the scan of a layer that has seen none of them (the state after a restart).
-#![allow(non_snake_case)]
+
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_services::cmd::*;
 use s3lite_ports::cmd::ObjectOptions;
-use s3lite_types::cmd::{Endpoint, ListMultipartsInfo, NewEndpoint};
-use s3lite_xl_storage::cmd::{newXLStorage, newXLStorageDiskIDCheck};
-use s3lite_xl_storage::cmd::osMetrics;
+use s3lite_types::cmd::{Endpoint, ListMultipartsInfo, new_endpoint};
+use s3lite_xl_storage::cmd::{new_xl_storage, new_xl_storage_disk_id_check};
+use s3lite_xl_storage::cmd::OsMetrics;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -22,7 +22,7 @@ impl XlStorageHost for DriveHost {
     fn trace(&self) -> TraceBus {
         self.0.trace()
     }
-    fn os_metrics(&self) -> &osMetrics {
+    fn os_metrics(&self) -> &OsMetrics {
         self.0.os_metrics()
     }
 }
@@ -50,10 +50,10 @@ impl Drop for Fixture {
 }
 
 fn endpoint(dir: &PathBuf, disk: i64) -> Endpoint {
-    let mut ep = NewEndpoint(dir.to_str().unwrap()).expect("local endpoint");
-    ep.PoolIdx = 0;
-    ep.SetIdx = 0;
-    ep.DiskIdx = disk;
+    let mut ep = new_endpoint(dir.to_str().unwrap()).expect("local endpoint");
+    ep.pool_idx = 0;
+    ep.set_idx = 0;
+    ep.disk_idx = disk;
     ep
 }
 
@@ -63,7 +63,7 @@ fn legacy_deps() -> Arc<ObjectLayerDeps> {
 }
 
 // A set of four formatted drives (parity 2) on temporary directories; both buckets exist.
-async fn four_drive_set(tag: &str) -> (Fixture, Arc<erasureObjects>) {
+async fn four_drive_set(tag: &str) -> (Fixture, Arc<ErasureObjects>) {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
     let _ = ctx();
     let (mut dirs, mut drives): (Vec<PathBuf>, Vec<Option<Arc<dyn s3lite_ports::ports::storage::StorageAPI>>>) = (Vec::new(), Vec::new());
@@ -76,37 +76,37 @@ async fn four_drive_set(tag: &str) -> (Fixture, Arc<erasureObjects>) {
         );
         std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
         std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
-        let disk = newXLStorageDiskIDCheck(newXLStorage(endpoint(&dir, i as i64), false, drive_host(), SysDirs::new(".minio.sys").unwrap()).expect("newXLStorage"), false);
-        disk.SetDiskID(&format!("disk-{i}")); // a drive is online once its ID is known
+        let disk = new_xl_storage_disk_id_check(new_xl_storage(endpoint(&dir, i as i64), false, drive_host(), SysDirs::new(".minio.sys").unwrap()).expect("newXLStorage"), false);
+        disk.set_disk_id(&format!("disk-{i}")); // a drive is online once its ID is known
         for volume in ["bkt", "other", ".minio.sys/multipart"] {
-            let _ = disk.MakeVol(&ctx(), volume).await; // the meta volume may exist already
+            let _ = disk.make_vol(&ctx(), volume).await; // the meta volume may exist already
         }
         dirs.push(dir);
         drives.push(Some(disk));
     }
-    let er = erasureObjects {
-        setDriveCount: DRIVES,
-        defaultParityCount: 2,
-        setIndex: 0,
-        poolIndex: 0,
-        getDisks: Arc::new(move || drives.clone()),
-        getLockers: Arc::new(|| (Vec::new(), String::new())),
-        getEndpoints: Arc::new(Vec::new),
-        getEndpointStrings: Arc::new(Vec::new),
-        nsMutex: newNSLock(false),
+    let er = ErasureObjects {
+        set_drive_count: DRIVES,
+        default_parity_count: 2,
+        set_index: 0,
+        pool_index: 0,
+        get_disks: Arc::new(move || drives.clone()),
+        get_lockers: Arc::new(|| (Vec::new(), String::new())),
+        get_endpoints: Arc::new(Vec::new),
+        get_endpoint_strings: Arc::new(Vec::new),
+        ns_mutex: new_ns_lock(false),
         deps: legacy_deps(),
     };
     (Fixture { dirs }, Arc::new(er))
 }
 
-async fn start(er: &erasureObjects, bucket: &str, object: &str) -> String {
-    er.newMultipartUpload(bucket, object, ObjectOptions::default()).await.expect("newMultipartUpload").UploadID
+async fn start(er: &ErasureObjects, bucket: &str, object: &str) -> String {
+    er.perform_new_multipart_upload(bucket, object, ObjectOptions::default()).await.expect("newMultipartUpload").upload_id
 }
 
 // What a listing returns after a restart: the drives are scanned, nothing is remembered.
-async fn listed(er: &erasureObjects, bucket: &str, prefix: &str, delimiter: &str, max: i32) -> ListMultipartsInfo {
-    let stored = scanStoredMultipartUploads(&er.deps.scanner.multipart_scan_slots, &ctx(), bucket, &[(0, 0, er)]).await.expect("scan");
-    paginateMultipartUploads(stored, prefix, "", "", delimiter, max)
+async fn listed(er: &ErasureObjects, bucket: &str, prefix: &str, delimiter: &str, max: i32) -> ListMultipartsInfo {
+    let stored = scan_stored_multipart_uploads(&er.deps.scanner.multipart_scan_slots, &ctx(), bucket, &[(0, 0, er)]).await.expect("scan");
+    paginate_multipart_uploads(stored, prefix, "", "", delimiter, max)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -116,13 +116,13 @@ async fn open_uploads_are_listed_from_the_drives_of_a_layer_that_started_none_of
     let foreign = start(&er, "other", "dir/open-upload").await;
 
     let all = listed(&er, "bkt", "", "", 1000).await;
-    let mut ids: Vec<&str> = all.Uploads.iter().map(|u| u.UploadID.as_str()).collect();
+    let mut ids: Vec<&str> = all.uploads.iter().map(|u| u.upload_id.as_str()).collect();
     ids.sort();
     let mut want = vec![a.as_str(), b.as_str()];
     want.sort();
     assert_eq!(ids, want, "both uploads of the bucket, none of the other bucket ({foreign})");
-    assert!(all.Uploads.iter().all(|u| u.Bucket == "bkt" && !u.Initiated.is_zero()));
-    assert!(!all.IsTruncated);
+    assert!(all.uploads.iter().all(|u| u.bucket == "bkt" && !u.initiated.is_zero()));
+    assert!(!all.is_truncated);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -132,11 +132,11 @@ async fn a_prefix_selects_the_keys_that_start_with_it_not_only_the_key_that_equa
     start(&er, "bkt", "other-dir/x").await;
 
     let by_partial = listed(&er, "bkt", "dir/open", "", 1000).await;
-    assert_eq!(by_partial.Uploads.iter().map(|u| u.UploadID.clone()).collect::<Vec<_>>(), vec![a.clone()]);
+    assert_eq!(by_partial.uploads.iter().map(|u| u.upload_id.clone()).collect::<Vec<_>>(), vec![a.clone()]);
     let by_dir = listed(&er, "bkt", "dir/", "", 1000).await;
-    assert_eq!(by_dir.Uploads.len(), 1);
-    assert_eq!(by_dir.Uploads[0].Object, "dir/open-upload");
-    assert!(listed(&er, "bkt", "nothing", "", 1000).await.Uploads.is_empty());
+    assert_eq!(by_dir.uploads.len(), 1);
+    assert_eq!(by_dir.uploads[0].object, "dir/open-upload");
+    assert!(listed(&er, "bkt", "nothing", "", 1000).await.uploads.is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -147,11 +147,11 @@ async fn the_delimiter_and_the_page_size_apply_to_the_listing_from_the_drives() 
     start(&er, "bkt", "top").await;
 
     let grouped = listed(&er, "bkt", "", "/", 1000).await;
-    assert_eq!(grouped.CommonPrefixes, vec!["dir/".to_string()]);
-    assert_eq!(grouped.Uploads.iter().map(|u| u.Object.as_str()).collect::<Vec<_>>(), vec!["top"]);
+    assert_eq!(grouped.common_prefixes, vec!["dir/".to_string()]);
+    assert_eq!(grouped.uploads.iter().map(|u| u.object.as_str()).collect::<Vec<_>>(), vec!["top"]);
 
     let page = listed(&er, "bkt", "", "", 2).await;
-    assert_eq!(page.Uploads.len(), 2);
-    assert!(page.IsTruncated);
-    assert_eq!(page.NextKeyMarker, "dir/two");
+    assert_eq!(page.uploads.len(), 2);
+    assert!(page.is_truncated);
+    assert_eq!(page.next_key_marker, "dir/two");
 }

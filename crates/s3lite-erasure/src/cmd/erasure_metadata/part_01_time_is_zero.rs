@@ -3,20 +3,20 @@ use s3lite_time::Timestamp;
 use super::super::*;
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 // Object was stored with additional erasure codes due to degraded system at upload time
-pub const s3liteErasureUpgraded: &str = const_format::concatcp!(s3lite_kernel::domain::kernel::metaprefix::LOGICAL_LOWER, "erasure-upgraded");
+pub const S3LITE_ERASURE_UPGRADED: &str = const_format::concatcp!(s3lite_kernel::domain::kernel::metaprefix::LOGICAL_LOWER, "erasure-upgraded");
 
-pub use s3lite_types::reloc::erasure::erasureAlgorithm;
+pub use s3lite_types::reloc::erasure::ERASURE_ALGORITHM;
 
 // objectPartIndex - returns the index of matching object part number.
 // Returns -1 if the part cannot be found.
-pub fn objectPartIndex(parts: &[ObjectPartInfo], partNumber: i64) -> i64 {
+pub fn object_part_index(parts: &[ObjectPartInfo], part_number: i64) -> i64 {
     for (i, part) in parts.iter().enumerate() {
-        if partNumber == part.Number as i64 {
+        if part_number == part.number as i64 {
             return i as i64;
         }
     }
@@ -25,9 +25,9 @@ pub fn objectPartIndex(parts: &[ObjectPartInfo], partNumber: i64) -> i64 {
 
 // objectPartIndexNums returns the index of the specified part number.
 // Returns -1 if the part cannot be found.
-pub fn objectPartIndexNums(parts: &[i64], partNumber: i64) -> i64 {
+pub fn object_part_index_nums(parts: &[i64], part_number: i64) -> i64 {
     for (i, part) in parts.iter().enumerate() {
-        if *part != 0 && partNumber == *part {
+        if *part != 0 && part_number == *part {
             return i as i64;
         }
     }

@@ -40,230 +40,230 @@ use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 
 
 
-pub use s3lite_types::reloc::api_errors::maxEConfigJSONSize; // R8 (W3): the ErrAdminConfigTooLarge text in s3lite-types needs it
-pub(crate) const kubernetesVersionEndpoint: &str = "https://kubernetes.default.svc/version";
-pub(crate) const anonymizeParam: &str = "anonymize";
-pub(crate) const anonymizeStrict: &str = "strict";
+pub use s3lite_types::reloc::api_errors::MAX_E_CONFIG_JSON_SIZE; // R8 (W3): the ErrAdminConfigTooLarge text in s3lite-types needs it
+pub(crate) const KUBERNETES_VERSION_ENDPOINT: &str = "https://kubernetes.default.svc/version";
+pub(crate) const ANONYMIZE_PARAM: &str = "anonymize";
+pub(crate) const ANONYMIZE_STRICT: &str = "strict";
 
 // Only valid query params for mgmt admin APIs.
-pub(crate) const mgmtBucket: &str = "bucket";
-pub(crate) const mgmtPrefix: &str = "prefix";
-pub(crate) const mgmtClientToken: &str = "clientToken";
-pub(crate) const mgmtForceStart: &str = "forceStart";
-pub(crate) const mgmtForceStop: &str = "forceStop";
+pub(crate) const MGMT_BUCKET: &str = "bucket";
+pub(crate) const MGMT_PREFIX: &str = "prefix";
+pub(crate) const MGMT_CLIENT_TOKEN: &str = "clientToken";
+pub(crate) const MGMT_FORCE_START: &str = "forceStart";
+pub(crate) const MGMT_FORCE_STOP: &str = "forceStop";
 
 /// The release an update installs, as the release information of the update URL describes it.
-pub(crate) struct updateRelease {
+pub(crate) struct UpdateRelease {
     pub u: url::URL,
-    pub sha256Sum: Vec<u8>,
-    pub releaseInfo: String,
-    pub lrTime: Timestamp,
+    pub sha256_sum: Vec<u8>,
+    pub release_info: String,
+    pub lr_time: Timestamp,
     pub mode: String,
 }
 
 /// One update of the servers (API V2): the release and what became of this node and its peers.
-pub(crate) struct updateRunV2 {
-    pub rel: updateRelease,
+pub(crate) struct UpdateRunV2 {
+    pub rel: UpdateRelease,
     pub local: String,
     /// The version after the update, as the release tag time.
     pub updated: String,
-    pub dryRun: bool,
+    pub dry_run: bool,
     pub failed: HashSet<usize>,
-    pub peerResults: HashMap<String, admin_types::ServerPeerUpdateStatus>,
+    pub peer_results: HashMap<String, admin_types::ServerPeerUpdateStatus>,
 }
 
-impl updateRunV2 {
+impl UpdateRunV2 {
     /// The status of one node: failed with `err`, or ready to run the new version.
     fn peer(&self, host: &str, err: &str) -> admin_types::ServerPeerUpdateStatus {
         let updated = if err.is_empty() { self.updated.clone() } else { String::new() };
-        admin_types::ServerPeerUpdateStatus { Host: host.to_string(), Err: err.to_string(), CurrentVersion: Version.to_string(), UpdatedVersion: updated, ..Default::default() }
+        admin_types::ServerPeerUpdateStatus { host: host.to_string(), err: err.to_string(), current_version: VERSION.to_string(), updated_version: updated, ..Default::default() }
     }
 }
 
 /// Hands the signal to the process loop once the reply is on its way.
-pub(crate) fn signalAfterReply(app: &'static AppState, sig: serviceSignal) {
+pub(crate) fn signal_after_reply(app: &'static AppState, sig: ServiceSignal) {
     tokio::spawn(async move {
         let _ = app.life.service_signal_ch.send(sig).await;
     });
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     /// Whether the cluster runs on several nodes.
-    pub(crate) fn distErasure(&self) -> bool {
+    pub(crate) fn dist_erasure(&self) -> bool {
         self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// The name of this node in replies ("127.0.0.1" when it has none).
-    pub(crate) fn localHostName(&self) -> String {
+    pub(crate) fn local_host_name(&self) -> String {
         Some(self.app.rt.local_node_name.read().clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| "127.0.0.1".to_string())
     }
 
     /// Reads and checks the release information of the update URL (the `updateURL` query, or the default location).
-    pub(crate) async fn fetchRelease(&self, c: &AdminCall) -> std::result::Result<updateRelease, AdminErr> {
-        let mode = getSrvMode(&self.app.rt);
-        let updateURL = Some(c.form("updateURL")).filter(|u| !u.is_empty()).unwrap_or_else(|| srvReleaseInfoURL.to_string());
-        let u = url::Parse(&updateURL).map_err(|err| c.fail_err(&err))?;
-        let content = downloadReleaseURL(self.app, &u, updateTimeout, &mode).await.map_err(|err| c.fail_err(&err))?;
-        let (sha256Sum, lrTime, releaseInfo) = parseReleaseData(&content).map_err(|err| c.fail_err(&err))?;
-        Ok(updateRelease { u, sha256Sum, releaseInfo, lrTime, mode })
+    pub(crate) async fn fetch_release(&self, c: &AdminCall) -> std::result::Result<UpdateRelease, AdminErr> {
+        let mode = get_srv_mode(&self.app.rt);
+        let update_url = Some(c.form("updateURL")).filter(|u| !u.is_empty()).unwrap_or_else(|| SRV_RELEASE_INFO_URL.to_string());
+        let u = url::parse_text(&update_url).map_err(|err| c.fail_err(&err))?;
+        let content = download_release_url(self.app, &u, UPDATE_TIMEOUT, &mode).await.map_err(|err| c.fail_err(&err))?;
+        let (sha256_sum, lr_time, release_info) = parse_release_data(&content).map_err(|err| c.fail_err(&err))?;
+        Ok(UpdateRelease { u, sha256_sum, release_info, lr_time, mode })
     }
 
     /// Logs a failed update and answers with its error.
-    pub(crate) fn updateFailed(&self, c: &AdminCall, err: &Error) -> AdminErr {
-        adminLogIf(&c.ctx, &anyhow!("server update failed with {}", err), &[]);
+    pub(crate) fn update_failed(&self, c: &AdminCall, err: &Error) -> AdminErr {
+        admin_log_if(&c.ctx, &anyhow!("server update failed with {}", err), &[]);
         c.fail_err(err)
     }
 
     /// The time of the running release, when an in-place update can run at all.
-    fn releaseTimeV2(&self, c: &AdminCall) -> std::result::Result<Timestamp, AdminErr> {
+    fn release_time_v2(&self, c: &AdminCall) -> std::result::Result<Timestamp, AdminErr> {
         if self.app.rt.inplace_update_disabled.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(c.fail(ErrMethodNotAllowed));
+            return Err(c.fail(ERR_METHOD_NOT_ALLOWED));
         }
-        let curReleaseTime = *self.app.life.current_release_time.read();
-        if curReleaseTime.is_zero() || curReleaseTime.is_equal(&*timeSentinel) {
-            let text = format!("unable to perform in-place update, release time is unrecognized: {}", curReleaseTime);
-            return Err(c.fail_text(ErrMethodNotAllowed, &text));
+        let cur_release_time = *self.app.life.current_release_time.read();
+        if cur_release_time.is_zero() || cur_release_time.is_equal(&*TIME_SENTINEL) {
+            let text = format!("unable to perform in-place update, release time is unrecognized: {}", cur_release_time);
+            return Err(c.fail_text(ERR_METHOD_NOT_ALLOWED, &text));
         }
-        Ok(curReleaseTime)
+        Ok(cur_release_time)
     }
 
     /// The reply when the server runs the latest version: every node says so.
-    fn upToDateV2(&self, local: &str, dryRun: bool) -> admin_types::ServerUpdateStatusV2 {
+    fn up_to_date_v2(&self, local: &str, dry_run: bool) -> admin_types::ServerUpdateStatusV2 {
         let latest = |host: &str| admin_types::ServerPeerUpdateStatus {
-            Host: host.to_string(),
-            Err: format!("server is running the latest version: {}", Version),
-            CurrentVersion: Version.to_string(),
+            host: host.to_string(),
+            err: format!("server is running the latest version: {}", VERSION),
+            current_version: VERSION.to_string(),
             ..Default::default()
         };
         let mut results = vec![latest(local)];
-        results.extend(self.app.notify.notification_sys.peerClients.iter().map(|client| latest(&client.as_ref().map(|c| c.String()).unwrap_or_default())));
-        admin_types::ServerUpdateStatusV2 { DryRun: dryRun, Results: results }
+        results.extend(self.app.notify.notification_sys.peer_clients.iter().map(|client| latest(&client.as_ref().map(|c| c.string()).unwrap_or_default())));
+        admin_types::ServerUpdateStatusV2 { dry_run: dry_run, results: results }
     }
 
     // ServerUpdateV2Handler - POST /api/v1/update?updateURL={updateURL}
     // ----------
     // Retained for Admin API compatibility. s3.lite always returns MethodNotAllowed.
-    pub async fn ServerUpdateV2Handler(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ServerUpdateAdminAction).await?;
-        let curReleaseTime = self.releaseTimeV2(&c)?;
-        let dryRun = c.form("dry-run") == "true";
-        let mut rel = self.fetchRelease(&c).await?;
-        let local = self.localHostName();
-        if (rel.lrTime - curReleaseTime).num_nanoseconds().unwrap_or(0) <= 0 {
-            return c.ok_json(&self.upToDateV2(&local, dryRun));
+    pub async fn server_update_v2_handler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::SERVER_UPDATE_ADMIN_ACTION).await?;
+        let cur_release_time = self.release_time_v2(&c)?;
+        let dry_run = c.form("dry-run") == "true";
+        let mut rel = self.fetch_release(&c).await?;
+        let local = self.local_host_name();
+        if (rel.lr_time - cur_release_time).num_nanoseconds().unwrap_or(0) <= 0 {
+            return c.ok_json(&self.up_to_date_v2(&local, dry_run));
         }
-        rel.u.Path = pathx::dir(&rel.u.Path) + SlashSeparator + &rel.releaseInfo;
+        rel.u.path = pathx::dir(&rel.u.path) + SLASH_SEPARATOR + &rel.release_info;
         // Download Binary Once
-        let (binC, bin) = downloadBinary(self.app, &rel.u, &rel.mode).await.map_err(|err| self.updateFailed(&c, &err))?;
-        let updated = rel.lrTime.format(SrvReleaseTagTimeLayout).to_string();
-        let mut run = updateRunV2 { rel, local, updated, dryRun, failed: HashSet::new(), peerResults: HashMap::new() };
-        self.verifyV2(&c, &mut run, (&binC, bin)).await;
-        if !dryRun {
-            self.commitV2(&c, &mut run).await;
+        let (bin_c, bin) = download_binary(self.app, &rel.u, &rel.mode).await.map_err(|err| self.update_failed(&c, &err))?;
+        let updated = rel.lr_time.format(SRV_RELEASE_TAG_TIME_LAYOUT).to_string();
+        let mut run = UpdateRunV2 { rel, local, updated, dry_run, failed: HashSet::new(), peer_results: HashMap::new() };
+        self.verify_v2(&c, &mut run, (&bin_c, bin)).await;
+        if !dry_run {
+            self.commit_v2(&c, &mut run).await;
         }
-        let waitingDrives = waitingDrivesNode(&self.app.infra).await;
-        if let Some(prs) = run.peerResults.get_mut(&run.local) {
-            prs.WaitingDrives = waitingDrives;
+        let waiting_drives = waiting_drives_node(&self.app.infra).await;
+        if let Some(prs) = run.peer_results.get_mut(&run.local) {
+            prs.waiting_drives = waiting_drives;
         }
-        if self.distErasure() {
-            self.restartPeersV2(&c, &mut run).await;
+        if self.dist_erasure() {
+            self.restart_peers_v2(&c, &mut run).await;
         }
         // We restart only on success, not for any failures.
-        let restart = !dryRun && run.peerResults.get(&run.local).is_some_and(|prs| prs.Err.is_empty());
-        let resp = c.ok_json(&admin_types::ServerUpdateStatusV2 { DryRun: dryRun, Results: run.peerResults.values().cloned().collect() });
+        let restart = !dry_run && run.peer_results.get(&run.local).is_some_and(|prs| prs.err.is_empty());
+        let resp = c.ok_json(&admin_types::ServerUpdateStatusV2 { dry_run: dry_run, results: run.peer_results.values().cloned().collect() });
         if restart {
-            signalAfterReply(self.app, serviceRestart);
+            signal_after_reply(self.app, ServiceRestart);
         }
         resp
     }
 
     /// Has the peers and this node check the binary against the release information.
-    async fn verifyV2(&self, c: &AdminCall, run: &mut updateRunV2, binary: (&[u8], Vec<u8>)) {
-        let (binC, bin) = binary;
-        if self.distErasure() {
-            self.verifyPeersV2(c, run, binC).await;
+    async fn verify_v2(&self, c: &AdminCall, run: &mut UpdateRunV2, binary: (&[u8], Vec<u8>)) {
+        let (bin_c, bin) = binary;
+        if self.dist_erasure() {
+            self.verify_peers_v2(c, run, bin_c).await;
         }
-        let verified = verifyBinary(self.app, &run.rel.u, (&run.rel.sha256Sum, &run.rel.releaseInfo), &run.rel.mode, std::io::Cursor::new(bin)).await;
+        let verified = verify_binary(self.app, &run.rel.u, (&run.rel.sha256_sum, &run.rel.release_info), &run.rel.mode, std::io::Cursor::new(bin)).await;
         let status = run.peer(&run.local, &verified.err().map(|err| err.to_string()).unwrap_or_default());
-        run.peerResults.insert(run.local.clone(), status);
+        run.peer_results.insert(run.local.clone(), status);
     }
 
-    async fn verifyPeersV2(&self, c: &AdminCall, run: &mut updateRunV2, binC: &[u8]) {
-        let nerrs = self.app.notify.notification_sys.VerifyBinary(&c.ctx, &run.rel.u, &run.rel.sha256Sum, &run.rel.releaseInfo, binC).await;
+    async fn verify_peers_v2(&self, c: &AdminCall, run: &mut UpdateRunV2, bin_c: &[u8]) {
+        let nerrs = self.app.notify.notification_sys.verify_binary(&c.ctx, &run.rel.u, &run.rel.sha256_sum, &run.rel.release_info, bin_c).await;
         for (idx, nerr) in nerrs.into_iter().enumerate() {
-            let host = nerr.Host.String();
-            let err = nerr.Err.as_ref().map(|err| err.to_string()).unwrap_or_default();
-            if nerr.Err.is_some() {
+            let host = nerr.host.string();
+            let err = nerr.err.as_ref().map(|err| err.to_string()).unwrap_or_default();
+            if nerr.err.is_some() {
                 run.failed.insert(idx);
             }
-            run.peerResults.insert(host.clone(), run.peer(&host, &err));
+            run.peer_results.insert(host.clone(), run.peer(&host, &err));
         }
     }
 
     /// Has the peers and this node commit the verified binary.
-    async fn commitV2(&self, c: &AdminCall, run: &mut updateRunV2) {
-        if self.distErasure() {
-            self.commitPeersV2(c, run).await;
+    async fn commit_v2(&self, c: &AdminCall, run: &mut UpdateRunV2) {
+        if self.dist_erasure() {
+            self.commit_peers_v2(c, run).await;
         }
-        let mut prs = run.peerResults.get(&run.local).cloned().unwrap_or_default();
-        if prs.Err.is_empty() {
-            if let Err(err) = commitBinary(self.app) {
-                prs.Err = err.to_string();
+        let mut prs = run.peer_results.get(&run.local).cloned().unwrap_or_default();
+        if prs.err.is_empty() {
+            if let Err(err) = commit_binary(self.app) {
+                prs.err = err.to_string();
             }
-            run.peerResults.insert(run.local.clone(), prs);
+            run.peer_results.insert(run.local.clone(), prs);
         }
     }
 
-    async fn commitPeersV2(&self, c: &AdminCall, run: &mut updateRunV2) {
-        let peers = &self.app.notify.notification_sys.peerClients;
-        let ng = WithNPeers(peers.len());
+    async fn commit_peers_v2(&self, c: &AdminCall, run: &mut UpdateRunV2) {
+        let peers = &self.app.notify.notification_sys.peer_clients;
+        let ng = with_n_peers(peers.len());
         for (idx, client) in peers.iter().enumerate().filter(|(idx, _)| !run.failed.contains(idx)) {
             let (client, ctx) = (client.clone(), c.ctx.clone());
             let host = client.as_ref().unwrap().host.clone();
-            ng.Go(&c.ctx, move || {
+            ng.go(&c.ctx, move || {
                 let (client, ctx) = (client.clone(), ctx.clone());
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    client.CommitBinary(&ctx).await
+                    client.commit_binary(&ctx).await
                 })
             }, idx, host).await;
         }
-        for nerr in ng.Wait().await {
-            let Some(err) = &nerr.Err else { continue };
-            let host = nerr.Host.String();
-            let mut prs = run.peerResults.remove(&host).unwrap_or_else(|| run.peer(&host, ""));
-            prs.Err = err.to_string();
-            run.peerResults.insert(host, prs);
+        for nerr in ng.wait().await {
+            let Some(err) = &nerr.err else { continue };
+            let host = nerr.host.string();
+            let mut prs = run.peer_results.remove(&host).unwrap_or_else(|| run.peer(&host, ""));
+            prs.err = err.to_string();
+            run.peer_results.insert(host, prs);
         }
     }
 
     /// Has the peers that took the update restart, and reads which drives they wait for.
-    async fn restartPeersV2(&self, c: &AdminCall, run: &mut updateRunV2) {
-        let startTime = Timestamp::now() + chrono::Duration::from_std(restartUpdateDelay).unwrap_or_default();
-        let peers = &self.app.notify.notification_sys.peerClients;
-        let ng = WithNPeers(peers.len());
+    async fn restart_peers_v2(&self, c: &AdminCall, run: &mut UpdateRunV2) {
+        let start_time = Timestamp::now() + chrono::Duration::from_std(RESTART_UPDATE_DELAY).unwrap_or_default();
+        let peers = &self.app.notify.notification_sys.peer_clients;
+        let ng = with_n_peers(peers.len());
         for (idx, client) in peers.iter().enumerate().filter(|(idx, _)| !run.failed.contains(idx)) {
             let client = client.clone();
             let host = client.as_ref().unwrap().host.clone();
             // We restart only on success, not for any failures.
-            let ok = client.as_ref().and_then(|c| run.peerResults.get(&c.String())).is_some_and(|prs| prs.Err.is_empty());
-            let dryRun = run.dryRun;
-            ng.Go(&c.ctx, move || {
+            let ok = client.as_ref().and_then(|c| run.peer_results.get(&c.string())).is_some_and(|prs| prs.err.is_empty());
+            let dry_run = run.dry_run;
+            ng.go(&c.ctx, move || {
                 let client = client.clone();
                 Box::pin(async move {
                     let Some(client) = client else {
                         return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));
                     };
-                    if ok { client.SignalService(serviceRestart, "", dryRun, Some(&startTime)).await } else { Ok(()) }
+                    if ok { client.signal_service(ServiceRestart, "", dry_run, Some(&start_time)).await } else { Ok(()) }
                 })
             }, idx, host).await;
         }
-        for nerr in ng.Wait().await {
-            let waiting = nerr.Err.as_ref().and_then(|err| serde_json::from_str::<HashMap<String, admin_types::DiskMetrics>>(&err.to_string()).ok());
-            if let (Some(waitingDrives), Some(prs)) = (waiting, run.peerResults.get_mut(&nerr.Host.String())) {
-                prs.WaitingDrives = waitingDrives;
+        for nerr in ng.wait().await {
+            let waiting = nerr.err.as_ref().and_then(|err| serde_json::from_str::<HashMap<String, admin_types::DiskMetrics>>(&err.to_string()).ok());
+            if let (Some(waiting_drives), Some(prs)) = (waiting, run.peer_results.get_mut(&nerr.host.string())) {
+                prs.waiting_drives = waiting_drives;
             }
         }
     }

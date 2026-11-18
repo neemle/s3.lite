@@ -11,104 +11,104 @@ use crate::pkg::workers;
 
  // pkg/workers
 
-pub const logSubsys: &str = "notify";
+pub const LOG_SUBSYS: &str = "notify";
 
 // The maximum allowed number of concurrent Send() calls to all configured notifications targets
-pub(crate) const maxConcurrentAsyncSend: usize = 50000;
+pub(crate) const MAX_CONCURRENT_ASYNC_SEND: usize = 50000;
 
 // Target - event target interface (Go `event.Target`); the root crate re-exports it as `ports::events::EventTarget`.
 pub trait EventTarget: Send + Sync {
-    fn ID(&self) -> TargetID;
-    fn IsActive(&self) -> Result<bool>;
-    fn Save(&self, e: Event) -> Result<()>;
-    fn SendFromStore(&self, key: store::Key) -> Result<()>;
-    fn Close(&self) -> Result<()>;
-    fn Store(&self) -> Option<&dyn store::Store<Event>>;
+    fn id(&self) -> TargetID;
+    fn is_active(&self) -> Result<bool>;
+    fn save(&self, e: Event) -> Result<()>;
+    fn send_from_store(&self, key: store::Key) -> Result<()>;
+    fn close(&self) -> Result<()>;
+    fn store(&self) -> Option<&dyn store::Store<Event>>;
 }
 
 pub use EventTarget as Target;
 
 // TargetStore is a shallow version of a target.Store
 pub trait TargetStore: Send + Sync {
-    fn Len(&self) -> usize;
+    fn length(&self) -> usize;
 }
 
 // Stats is a collection of stats for multiple targets.
 #[derive(Debug, Clone, Default)]
 pub struct Stats {
-    pub TotalEvents: i64, // Deprecated
-    pub EventsSkipped: i64,
-    pub CurrentQueuedCalls: i64, // Deprecated
-    pub EventsErrorsTotal: i64,  // Deprecated
-    pub CurrentSendCalls: i64,   // Deprecated
+    pub total_events: i64, // Deprecated
+    pub events_skipped: i64,
+    pub current_queued_calls: i64, // Deprecated
+    pub events_errors_total: i64,  // Deprecated
+    pub current_send_calls: i64,   // Deprecated
 
-    pub TargetStats: HashMap<TargetID, TargetStat>,
+    pub target_stats: HashMap<TargetID, TargetStat>,
 }
 
 // TargetStat is the stats of a single target.
 #[derive(Debug, Clone, Default)]
 pub struct TargetStat {
-    pub CurrentSendCalls: i64, // CurrentSendCalls is the number of concurrent async Send calls to all targets
-    pub CurrentQueue: usize,   // Populated if target has a store.
-    pub TotalEvents: i64,
-    pub FailedEvents: i64, // Number of failed events per target
+    pub current_send_calls: i64, // CurrentSendCalls is the number of concurrent async Send calls to all targets
+    pub current_queue: usize,   // Populated if target has a store.
+    pub total_events: i64,
+    pub failed_events: i64, // Number of failed events per target
 }
 
 // TargetList - holds list of targets indexed by target ID.
 pub struct TargetList {
     // The number of concurrent async Send calls to all targets
-    pub currentSendCalls: AtomicI64,
-    pub totalEvents: AtomicI64,
-    pub eventsSkipped: AtomicI64,
-    pub eventsErrorsTotal: AtomicI64,
+    pub current_send_calls: AtomicI64,
+    pub total_events: AtomicI64,
+    pub events_skipped: AtomicI64,
+    pub events_errors_total: AtomicI64,
 
     // sync.RWMutex (embedded) guards targets
     pub targets: PlRwLock<HashMap<TargetID, Arc<dyn Target>>>,
-    pub(crate) queue: tokio::sync::mpsc::Sender<asyncEvent>,
+    pub(crate) queue: tokio::sync::mpsc::Sender<AsyncEvent>,
     // receiving half of `queue` (Go channel is both); taken by the send workers
-    pub(crate) queueRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<asyncEvent>>>,
+    pub(crate) queue_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<AsyncEvent>>>,
     pub ctx: CancellationToken,
 
-    pub statLock: PlRwLock<()>,
-    pub(crate) targetStats: PlRwLock<HashMap<TargetID, targetStat>>,
+    pub stat_lock: PlRwLock<()>,
+    pub(crate) target_stats: PlRwLock<HashMap<TargetID, TargetStatSnapshot>>,
     // the send workers are started once per list (Go: the `startOnce sync.Once` field)
-    pub startOnce: std::sync::Once,
+    pub start_once: std::sync::Once,
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct targetStat {
+pub(crate) struct TargetStatSnapshot {
     // The number of concurrent async Send calls per targets
-    pub currentSendCalls: i64,
+    pub current_send_calls: i64,
     // The number of total events per target
-    pub totalEvents: i64,
+    pub total_events: i64,
     // The number of failed events per target
-    pub failedEvents: i64,
+    pub failed_events: i64,
 }
 
 impl TargetList {
-    pub(crate) fn getStatsByTargetID(&self, id: &TargetID) -> targetStat {
-        let _g = self.statLock.read();
+    pub(crate) fn get_stats_by_target_id(&self, id: &TargetID) -> TargetStatSnapshot {
+        let _g = self.stat_lock.read();
 
-        self.targetStats.read().get(id).cloned().unwrap_or_default()
+        self.target_stats.read().get(id).cloned().unwrap_or_default()
     }
 
-    pub(crate) fn incCurrentSendCalls(&self, id: &TargetID) {
-        let _g = self.statLock.write();
+    pub(crate) fn inc_current_send_calls(&self, id: &TargetID) {
+        let _g = self.stat_lock.write();
 
-        let mut ts = self.targetStats.write();
+        let mut ts = self.target_stats.write();
         let mut stats = match ts.get(id) {
             Some(s) => s.clone(),
-            None => targetStat::default(),
+            None => TargetStatSnapshot::default(),
         };
 
-        stats.currentSendCalls += 1;
+        stats.current_send_calls += 1;
         ts.insert(id.clone(), stats);
     }
 
-    pub(crate) fn decCurrentSendCalls(&self, id: &TargetID) {
-        let _g = self.statLock.write();
+    pub(crate) fn dec_current_send_calls(&self, id: &TargetID) {
+        let _g = self.stat_lock.write();
 
-        let mut ts = self.targetStats.write();
+        let mut ts = self.target_stats.write();
         let mut stats = match ts.get(id) {
             Some(s) => s.clone(),
             None => {
@@ -117,59 +117,59 @@ impl TargetList {
             }
         };
 
-        stats.currentSendCalls -= 1;
+        stats.current_send_calls -= 1;
         ts.insert(id.clone(), stats);
     }
 
-    pub(crate) fn incFailedEvents(&self, id: &TargetID) {
-        let _g = self.statLock.write();
+    pub(crate) fn inc_failed_events(&self, id: &TargetID) {
+        let _g = self.stat_lock.write();
 
-        let mut ts = self.targetStats.write();
+        let mut ts = self.target_stats.write();
         let mut stats = match ts.get(id) {
             Some(s) => s.clone(),
-            None => targetStat::default(),
+            None => TargetStatSnapshot::default(),
         };
 
-        stats.failedEvents += 1;
+        stats.failed_events += 1;
         ts.insert(id.clone(), stats);
     }
 
-    pub(crate) fn incTotalEvents(&self, id: &TargetID) {
-        let _g = self.statLock.write();
+    pub(crate) fn inc_total_events(&self, id: &TargetID) {
+        let _g = self.stat_lock.write();
 
-        let mut ts = self.targetStats.write();
+        let mut ts = self.target_stats.write();
         let mut stats = match ts.get(id) {
             Some(s) => s.clone(),
-            None => targetStat::default(),
+            None => TargetStatSnapshot::default(),
         };
 
-        stats.totalEvents += 1;
+        stats.total_events += 1;
         ts.insert(id.clone(), stats);
     }
 }
 
-pub(crate) struct asyncEvent {
+pub(crate) struct AsyncEvent {
     pub ev: Event,
-    pub targetSet: TargetIDSet,
+    pub target_set: TargetIDSet,
 }
 
 impl TargetList {
     // Add - adds unique target to target list.
-    pub fn Add(&self, targets: Vec<Arc<dyn Target>>) -> Result<()> {
+    pub fn add_entry(&self, targets: Vec<Arc<dyn Target>>) -> Result<()> {
         let mut g = self.targets.write();
 
         for target in targets {
-            if g.contains_key(&target.ID()) {
-                return Err(anyhow!("target {} already exists", target.ID()));
+            if g.contains_key(&target.id()) {
+                return Err(anyhow!("target {} already exists", target.id()));
             }
-            g.insert(target.ID(), target);
+            g.insert(target.id(), target);
         }
 
         Ok(())
     }
 
     // Exists - checks whether target by target ID exists or not.
-    pub fn Exists(&self, id: &TargetID) -> bool {
+    pub fn exists(&self, id: &TargetID) -> bool {
         let g = self.targets.read();
 
         g.contains_key(id)
@@ -177,19 +177,19 @@ impl TargetList {
 }
 
 impl TargetLookup for TargetList {
-    fn Exists(&self, id: &TargetID) -> bool {
-        TargetList::Exists(self, id)
+    fn exists(&self, id: &TargetID) -> bool {
+        TargetList::exists(self, id)
     }
 }
 
 impl TargetList {
     // Remove - closes and removes targets by given target IDs.
-    pub fn Remove(&self, targetIDSet: &TargetIDSet) {
+    pub fn remove_entries(&self, target_id_set: &TargetIDSet) {
         let mut g = self.targets.write();
 
-        for id in targetIDSet.iter() {
+        for id in target_id_set.iter() {
             if let Some(target) = g.get(id) {
-                let _ = target.Close();
+                let _ = target.close();
                 g.remove(id);
             }
         }
@@ -199,7 +199,7 @@ impl TargetList {
 impl TargetList {
     // Targets - list all targets
     // (Go: nil-receiver safe; use Option<&TargetList> via TargetsOpt if needed)
-    pub fn Targets(&self) -> Vec<Arc<dyn Target>> {
+    pub fn targets(&self) -> Vec<Arc<dyn Target>> {
         let g = self.targets.read();
 
         let mut targets: Vec<Arc<dyn Target>> = vec![];
@@ -211,7 +211,7 @@ impl TargetList {
     }
 
     // List - returns available target IDs.
-    pub fn List(&self) -> Vec<TargetID> {
+    pub fn list_all(&self) -> Vec<TargetID> {
         let g = self.targets.read();
 
         let mut keys: Vec<TargetID> = vec![];
@@ -229,7 +229,7 @@ impl TargetList {
     }
 
     // TargetMap - returns available targets.
-    pub fn TargetMap(&self) -> HashMap<TargetID, Arc<dyn Target>> {
+    pub fn target_map(&self) -> HashMap<TargetID, Arc<dyn Target>> {
         let g = self.targets.read();
 
         let mut ntargets: HashMap<TargetID, Arc<dyn Target>> = HashMap::with_capacity(g.len());
@@ -241,151 +241,151 @@ impl TargetList {
     }
 
     // Send - sends events to targets identified by target IDs.
-    pub fn Send(&self, event: Event, targetIDset: TargetIDSet, sync: bool) {
+    pub fn deliver_entry(&self, event: Event, target_i_dset: TargetIDSet, sync: bool) {
         if sync {
-            self.sendSync(event, targetIDset);
+            self.send_sync(event, target_i_dset);
         } else {
-            self.sendAsync(event, targetIDset);
+            self.send_async(event, target_i_dset);
         }
     }
 
-    pub fn sendSync(&self, event: Event, targetIDset: TargetIDSet) {
+    pub fn send_sync(&self, event: Event, target_i_dset: TargetIDSet) {
         // var wg sync.WaitGroup -> scoped threads join at scope end (wg.Wait())
         std::thread::scope(|wg| {
-            for (id, target) in targetIDset.iter().filter_map(|id| Some((id, self.get(id)?))) {
+            for (id, target) in target_i_dset.iter().filter_map(|id| Some((id, self.get(id)?))) {
                 let event = &event;
-                wg.spawn(move || self.saveToTarget(id, target, event));
+                wg.spawn(move || self.save_to_target(id, target, event));
             }
         });
-        self.totalEvents.fetch_add(1, Ordering::SeqCst);
+        self.total_events.fetch_add(1, Ordering::SeqCst);
     }
 
     // Saves one event to one target, counting the call and the failure.
-    fn saveToTarget(&self, id: &TargetID, target: Arc<dyn Target>, event: &Event) {
-        self.currentSendCalls.fetch_add(1, Ordering::SeqCst);
-        self.incCurrentSendCalls(id);
-        self.incTotalEvents(id);
+    fn save_to_target(&self, id: &TargetID, target: Arc<dyn Target>, event: &Event) {
+        self.current_send_calls.fetch_add(1, Ordering::SeqCst);
+        self.inc_current_send_calls(id);
+        self.inc_total_events(id);
         // defer list.decCurrentSendCalls(id)
         // defer list.currentSendCalls.Add(-1)
         // defer wg.Done()
         struct Deferred<'a>(&'a TargetList, &'a TargetID);
         impl<'a> Drop for Deferred<'a> {
             fn drop(&mut self) {
-                self.0.currentSendCalls.fetch_add(-1, Ordering::SeqCst);
-                self.0.decCurrentSendCalls(self.1);
+                self.0.current_send_calls.fetch_add(-1, Ordering::SeqCst);
+                self.0.dec_current_send_calls(self.1);
             }
         }
         let _deferred = Deferred(self, id);
 
-        if let Err(err) = target.Save(event.clone()) {
-            self.eventsErrorsTotal.fetch_add(1, Ordering::SeqCst);
-            self.incFailedEvents(id);
-            logTargetError(id, &err);
+        if let Err(err) = target.save(event.clone()) {
+            self.events_errors_total.fetch_add(1, Ordering::SeqCst);
+            self.inc_failed_events(id);
+            log_target_error(id, &err);
         }
     }
 
-    pub(crate) fn sendAsync(&self, event: Event, targetIDset: TargetIDSet) {
+    pub(crate) fn send_async(&self, event: Event, target_i_dset: TargetIDSet) {
         // select { case queue <- ...: ; case <-ctx.Done(): ; default: }
         if self.ctx.is_cancelled() {
-            self.eventsSkipped.fetch_add(self.queueLen() as i64, Ordering::SeqCst);
+            self.events_skipped.fetch_add(self.queue_len() as i64, Ordering::SeqCst);
             return;
         }
-        if self.queue.try_send(asyncEvent { ev: event, targetSet: targetIDset.Clone() }).is_err() {
-            self.eventsSkipped.fetch_add(1, Ordering::SeqCst);
-            let err = anyhow!("concurrent target notifications exceeded {maxConcurrentAsyncSend}, configured notification target is too slow to accept events for the incoming request rate");
-            for id in targetIDset.iter() {
-                logTargetError(id, &err);
+        if self.queue.try_send(AsyncEvent { ev: event, target_set: target_i_dset.duplicate() }).is_err() {
+            self.events_skipped.fetch_add(1, Ordering::SeqCst);
+            let err = anyhow!("concurrent target notifications exceeded {MAX_CONCURRENT_ASYNC_SEND}, configured notification target is too slow to accept events for the incoming request rate");
+            for id in target_i_dset.iter() {
+                log_target_error(id, &err);
             }
         }
     }
 
     // len(list.queue)
-    pub(crate) fn queueLen(&self) -> usize {
-        maxConcurrentAsyncSend - self.queue.capacity()
+    pub(crate) fn queue_len(&self) -> usize {
+        MAX_CONCURRENT_ASYNC_SEND - self.queue.capacity()
     }
 
     // Stats returns stats for targets.
     // (Go: nil-receiver returns empty Stats; callers hold Option<&TargetList>)
-    pub fn Stats(&self) -> Stats {
+    pub fn stats(&self) -> Stats {
         let mut t = Stats::default();
-        t.CurrentSendCalls = self.currentSendCalls.load(Ordering::SeqCst);
-        t.EventsSkipped = self.eventsSkipped.load(Ordering::SeqCst);
-        t.TotalEvents = self.totalEvents.load(Ordering::SeqCst);
-        t.CurrentQueuedCalls = self.queueLen() as i64;
-        t.EventsErrorsTotal = self.eventsErrorsTotal.load(Ordering::SeqCst);
+        t.current_send_calls = self.current_send_calls.load(Ordering::SeqCst);
+        t.events_skipped = self.events_skipped.load(Ordering::SeqCst);
+        t.total_events = self.total_events.load(Ordering::SeqCst);
+        t.current_queued_calls = self.queue_len() as i64;
+        t.events_errors_total = self.events_errors_total.load(Ordering::SeqCst);
 
         let g = self.targets.read();
-        t.TargetStats = HashMap::with_capacity(g.len());
+        t.target_stats = HashMap::with_capacity(g.len());
         for (id, target) in g.iter() {
-            let mut currentQueue: usize = 0;
-            if let Some(st) = target.Store() {
-                currentQueue = st.Len() as usize;
+            let mut current_queue: usize = 0;
+            if let Some(st) = target.store() {
+                current_queue = st.length() as usize;
             }
-            let stats = self.getStatsByTargetID(id);
-            t.TargetStats.insert(id.clone(), TargetStat {
-                CurrentSendCalls: stats.currentSendCalls,
-                CurrentQueue: currentQueue,
-                FailedEvents: stats.failedEvents,
-                TotalEvents: stats.totalEvents,
+            let stats = self.get_stats_by_target_id(id);
+            t.target_stats.insert(id.clone(), TargetStat {
+                current_send_calls: stats.current_send_calls,
+                current_queue: current_queue,
+                failed_events: stats.failed_events,
+                total_events: stats.total_events,
             });
         }
 
         t
     }
 
-    pub async fn startSendWorkers(self: Arc<Self>, workerCount: usize) {
-        let mut workerCount = workerCount;
-        if workerCount == 0 {
-            workerCount = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1); // runtime.GOMAXPROCS(0)
+    pub async fn start_send_workers(self: Arc<Self>, worker_count: usize) {
+        let mut worker_count = worker_count;
+        if worker_count == 0 {
+            worker_count = std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1); // runtime.GOMAXPROCS(0)
         }
-        let wk = match workers::New(workerCount as i32) {
+        let wk = match workers::new(worker_count as i32) {
             Ok(wk) => Arc::new(wk),
             Err(err) => panic!("{}", err),
         };
-        for _ in 0..workerCount {
-            wk.Take().await;
+        for _ in 0..worker_count {
+            wk.take().await;
             let list = self.clone();
             let wk = wk.clone();
-            let worker = spawn_supervised("event target send worker", list.ctx.clone(), move || runSendWorker(list.clone()));
+            let worker = spawn_supervised("event target send worker", list.ctx.clone(), move || run_send_worker(list.clone()));
             // defer wk.Give(): once the supervised worker has ended for good (restarts included).
             tokio::spawn(async move {
                 let _ = worker.await;
-                wk.Give();
+                wk.give();
             });
         }
-        wk.Wait().await;
+        wk.wait().await;
     }
 }
 
 impl TargetList {
     // Init initialize target send workers.
-    pub fn Init(self: &Arc<Self>, workers: usize) -> Arc<Self> {
-        self.startOnce.call_once(|| {
+    pub fn initialize(self: &Arc<Self>, workers: usize) -> Arc<Self> {
+        self.start_once.call_once(|| {
             let list = self.clone();
-            tokio::spawn(async move { list.startSendWorkers(workers).await });
+            tokio::spawn(async move { list.start_send_workers(workers).await });
         });
         self.clone()
     }
 }
 
 // Logs (once) a failure of the target `id`, tagged with its ID.
-fn logTargetError(id: &TargetID, err: &Error) {
-    let reqInfo = logger::ReqInfo::default();
-    reqInfo.AppendTags("targetID", &id.String());
+fn log_target_error(id: &TargetID, err: &Error) {
+    let req_info = logger::ReqInfo::default();
+    req_info.append_tags("targetID", &id.string());
     // TODO(port): context.Background() dropped; SetReqInfo(ctx, reqInfo)
-    logger::LogOnceIf(&logger::SetReqInfo(&s3lite_kernel::domain::kernel::global_context::GlobalContext, reqInfo), logSubsys, err, &id.String(), &[]);
+    logger::log_once_if(&logger::set_req_info(&s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT, req_info), LOG_SUBSYS, err, &id.string(), &[]);
 }
 
 // One send worker: takes events off the queue and sends them until the list is cancelled.
-async fn runSendWorker(list: Arc<TargetList>) {
-    while let Some(av) = nextAsyncEvent(&list).await {
-        s3lite_rt::blocking(|| list.sendSync(av.ev, av.targetSet));
+async fn run_send_worker(list: Arc<TargetList>) {
+    while let Some(av) = next_async_event(&list).await {
+        s3lite_rt::blocking(|| list.send_sync(av.ev, av.target_set));
     }
 }
 
 // The next queued event; None once the list is cancelled or the queue closed.
-async fn nextAsyncEvent(list: &TargetList) -> Option<asyncEvent> {
-    let mut rx = list.queueRx.lock().await;
+async fn next_async_event(list: &TargetList) -> Option<AsyncEvent> {
+    let mut rx = list.queue_rx.lock().await;
     tokio::select! {
         av = rx.recv() => av,
         _ = list.ctx.cancelled() => None,

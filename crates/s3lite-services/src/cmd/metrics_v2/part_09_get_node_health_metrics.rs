@@ -6,23 +6,23 @@ use std::sync::atomic::Ordering;
 use crate::internal::logger;
 use super::*;
 
-pub(crate) fn getNodeHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_node_health_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(60),
-        metricsGroupOpts: opts,
+        cache_interval: Duration::from_secs(60),
+        metrics_group_opts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
+    mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(16);
-        let (nodesUp, nodesDown) = app.notify.notification_sys.read().clone().unwrap().GetPeerOnlineCount();
+        let (nodes_up, nodes_down) = app.notify.notification_sys.read().clone().unwrap().get_peer_online_count();
         metrics.push(MetricV2 {
-            Description: getNodeOnlineTotalMD(),
-            Value: nodesUp as f64,
+            description: get_node_online_total_md(),
+            value: nodes_up as f64,
             ..Default::default()
         });
         metrics.push(MetricV2 {
-            Description: getNodeOfflineTotalMD(),
-            Value: nodesDown as f64,
+            description: get_node_offline_total_md(),
+            value: nodes_down as f64,
             ..Default::default()
         });
         metrics
@@ -30,83 +30,83 @@ pub(crate) fn getNodeHealthMetrics(app: &'static AppState, opts: MetricsGroupOpt
     Arc::new(mg)
 }
 
-pub(crate) fn getSrvHealingMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_srv_healing_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
-        metricsGroupOpts: opts,
+        cache_interval: Duration::from_secs(10),
+        metrics_group_opts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
+    mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        let (Some(bgSeq), true) = app.heal.background_heal_state.getHealSequenceByToken(bgHealingUUID) else {
+        let (Some(bg_seq), true) = app.heal.background_heal_state.get_heal_sequence_by_token(BG_HEALING_UUID) else {
             return metrics;
         };
 
-        let Some(lastHealActivity) = bgSeq.lastHealActivity() else { return metrics };
+        let Some(last_heal_activity) = bg_seq.last_heal_activity() else { return metrics };
 
         metrics = Vec::with_capacity(5);
         metrics.push(MetricV2 {
-            Description: getHealLastActivityTimeMD(),
-            Value: timeSinceNanos(lastHealActivity),
+            description: get_heal_last_activity_time_md(),
+            value: time_since_nanos(last_heal_activity),
             ..Default::default()
         });
-        metrics.extend(getObjectsScanned(&bgSeq));
-        metrics.extend(getHealedItems(&bgSeq));
-        metrics.extend(getFailedItems(&bgSeq));
+        metrics.extend(get_objects_scanned(&bg_seq));
+        metrics.extend(get_healed_items(&bg_seq));
+        metrics.extend(get_failed_items(&bg_seq));
         metrics
     });
     Arc::new(mg)
 }
 
-pub(crate) fn getFailedItems(seq: &healSequence) -> Vec<MetricV2> {
-    let items = seq.getHealFailedItemsMap();
+pub(crate) fn get_failed_items(seq: &HealSequence) -> Vec<MetricV2> {
+    let items = seq.get_heal_failed_items_map();
     let mut m: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, v) in items.iter() {
         m.push(MetricV2 {
-            Description: getHealObjectsFailTotalMD(),
-            VariableLabels: HashMap::from([("type".to_string(), k.to_string())]),
-            Value: *v as f64,
+            description: get_heal_objects_fail_total_md(),
+            variable_labels: HashMap::from([("type".to_string(), k.to_string())]),
+            value: *v as f64,
             ..Default::default()
         });
     }
     m
 }
 
-pub(crate) fn getHealedItems(seq: &healSequence) -> Vec<MetricV2> {
-    let items = seq.getHealedItemsMap();
+pub(crate) fn get_healed_items(seq: &HealSequence) -> Vec<MetricV2> {
+    let items = seq.get_healed_items_map();
     let mut m: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, v) in items.iter() {
         m.push(MetricV2 {
-            Description: getHealObjectsHealTotalMD(),
-            VariableLabels: HashMap::from([("type".to_string(), k.to_string())]),
-            Value: *v as f64,
+            description: get_heal_objects_heal_total_md(),
+            variable_labels: HashMap::from([("type".to_string(), k.to_string())]),
+            value: *v as f64,
             ..Default::default()
         });
     }
     m
 }
 
-pub(crate) fn getObjectsScanned(seq: &healSequence) -> Vec<MetricV2> {
-    let items = seq.getScannedItemsMap();
+pub(crate) fn get_objects_scanned(seq: &HealSequence) -> Vec<MetricV2> {
+    let items = seq.get_scanned_items_map();
     let mut m: Vec<MetricV2> = Vec::with_capacity(items.len());
     for (k, v) in items.iter() {
         m.push(MetricV2 {
-            Description: getHealObjectsTotalMD(),
-            VariableLabels: HashMap::from([("type".to_string(), k.to_string())]),
-            Value: *v as f64,
+            description: get_heal_objects_total_md(),
+            variable_labels: HashMap::from([("type".to_string(), k.to_string())]),
+            value: *v as f64,
             ..Default::default()
         });
     }
     m
 }
 
-pub(crate) fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_dist_lock_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(1),
-        metricsGroupOpts: opts,
+        cache_interval: Duration::from_secs(1),
+        metrics_group_opts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
+    mg.register_read(app, move |_ctx: Ctx| async move {
         if !app.rt.is_dist_erasure.load(Ordering::SeqCst) {
             return vec![];
         }
@@ -115,36 +115,36 @@ pub(crate) fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts)
 
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
         metrics.push(MetricV2 {
-            Description: MetricDescription {
-                Namespace: srvNamespace.into(),
-                Subsystem: "locks".into(),
-                Name: "total".into(),
-                Help: "Number of current locks on this peer".to_string(),
-                Type: gaugeMetric,
+            description: MetricDescription {
+                namespace: SRV_NAMESPACE.into(),
+                subsystem: "locks".into(),
+                name: "total".into(),
+                help: "Number of current locks on this peer".to_string(),
+                type_: GAUGE_METRIC,
             },
-            Value: st.Total as f64,
+            value: st.total as f64,
             ..Default::default()
         });
         metrics.push(MetricV2 {
-            Description: MetricDescription {
-                Namespace: srvNamespace.into(),
-                Subsystem: "locks".into(),
-                Name: "write_total".into(),
-                Help: "Number of current WRITE locks on this peer".to_string(),
-                Type: gaugeMetric,
+            description: MetricDescription {
+                namespace: SRV_NAMESPACE.into(),
+                subsystem: "locks".into(),
+                name: "write_total".into(),
+                help: "Number of current WRITE locks on this peer".to_string(),
+                type_: GAUGE_METRIC,
             },
-            Value: st.Writes as f64,
+            value: st.writes as f64,
             ..Default::default()
         });
         metrics.push(MetricV2 {
-            Description: MetricDescription {
-                Namespace: srvNamespace.into(),
-                Subsystem: "locks".into(),
-                Name: "read_total".into(),
-                Help: "Number of current READ locks on this peer".to_string(),
-                Type: gaugeMetric,
+            description: MetricDescription {
+                namespace: SRV_NAMESPACE.into(),
+                subsystem: "locks".into(),
+                name: "read_total".into(),
+                help: "Number of current READ locks on this peer".to_string(),
+                type_: GAUGE_METRIC,
             },
-            Value: st.Reads as f64,
+            value: st.reads as f64,
             ..Default::default()
         });
         metrics
@@ -152,150 +152,150 @@ pub(crate) fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts)
     Arc::new(mg)
 }
 
-pub(crate) fn getNotificationMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
+pub(crate) fn get_notification_metrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
     let mut mg = MetricsGroupV2 {
-        cacheInterval: Duration::from_secs(10),
-        metricsGroupOpts: opts,
+        cache_interval: Duration::from_secs(10),
+        metrics_group_opts: opts,
         ..Default::default()
     };
-    mg.RegisterRead(app, move |_ctx: Ctx| async move {
+    mg.register_read(app, move |_ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::with_capacity(3);
 
-        if let Some(eventNotifier) = app.notify.event_notifier.read().clone() {
-            let nstats = eventNotifier.targetList.Stats();
+        if let Some(event_notifier) = app.notify.event_notifier.read().clone() {
+            let nstats = event_notifier.target_list.stats();
             metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: notifySubsystem,
-                    Name: "current_send_in_progress".into(),
-                    Help: "Number of concurrent async Send calls active to all targets (deprecated, please use 'minio_notify_target_current_send_in_progress' instead)".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: SRV_NAMESPACE.into(),
+                    subsystem: NOTIFY_SUBSYSTEM,
+                    name: "current_send_in_progress".into(),
+                    help: "Number of concurrent async Send calls active to all targets (deprecated, please use 'minio_notify_target_current_send_in_progress' instead)".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                Value: nstats.CurrentSendCalls as f64,
+                value: nstats.current_send_calls as f64,
                 ..Default::default()
             });
             metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: notifySubsystem,
-                    Name: "events_skipped_total".into(),
-                    Help: "Events that were skipped to be sent to the targets due to the in-memory queue being full".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: SRV_NAMESPACE.into(),
+                    subsystem: NOTIFY_SUBSYSTEM,
+                    name: "events_skipped_total".into(),
+                    help: "Events that were skipped to be sent to the targets due to the in-memory queue being full".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: nstats.EventsSkipped as f64,
+                value: nstats.events_skipped as f64,
                 ..Default::default()
             });
             metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: notifySubsystem,
-                    Name: "events_errors_total".into(),
-                    Help: "Events that were failed to be sent to the targets (deprecated, please use 'minio_notify_target_failed_events' instead)".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: SRV_NAMESPACE.into(),
+                    subsystem: NOTIFY_SUBSYSTEM,
+                    name: "events_errors_total".into(),
+                    help: "Events that were failed to be sent to the targets (deprecated, please use 'minio_notify_target_failed_events' instead)".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: nstats.EventsErrorsTotal as f64,
+                value: nstats.events_errors_total as f64,
                 ..Default::default()
             });
             metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: notifySubsystem,
-                    Name: "events_sent_total".into(),
-                    Help: "Total number of events sent to the targets (deprecated, please use 'minio_notify_target_total_events' instead)".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: SRV_NAMESPACE.into(),
+                    subsystem: NOTIFY_SUBSYSTEM,
+                    name: "events_sent_total".into(),
+                    help: "Total number of events sent to the targets (deprecated, please use 'minio_notify_target_total_events' instead)".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                Value: nstats.TotalEvents as f64,
+                value: nstats.total_events as f64,
                 ..Default::default()
             });
-            for (id, st) in nstats.TargetStats.iter() {
+            for (id, st) in nstats.target_stats.iter() {
                 metrics.push(MetricV2 {
-                    Description: MetricDescription {
-                        Namespace: srvNamespace.into(),
-                        Subsystem: notifySubsystem,
-                        Name: "target_total_events".into(),
-                        Help: "Total number of events sent (or) queued to the target".to_string(),
-                        Type: counterMetric,
+                    description: MetricDescription {
+                        namespace: SRV_NAMESPACE.into(),
+                        subsystem: NOTIFY_SUBSYSTEM,
+                        name: "target_total_events".into(),
+                        help: "Total number of events sent (or) queued to the target".to_string(),
+                        type_: COUNTER_METRIC,
                     },
-                    VariableLabels: HashMap::from([("target_id".to_string(), id.ID.clone()), ("target_name".to_string(), id.Name.clone())]),
-                    Value: st.TotalEvents as f64,
+                    variable_labels: HashMap::from([("target_id".to_string(), id.id.clone()), ("target_name".to_string(), id.name.clone())]),
+                    value: st.total_events as f64,
                     ..Default::default()
                 });
                 metrics.push(MetricV2 {
-                    Description: MetricDescription {
-                        Namespace: srvNamespace.into(),
-                        Subsystem: notifySubsystem,
-                        Name: "target_failed_events".into(),
-                        Help: "Number of events failed to be sent (or) queued to the target".to_string(),
-                        Type: counterMetric,
+                    description: MetricDescription {
+                        namespace: SRV_NAMESPACE.into(),
+                        subsystem: NOTIFY_SUBSYSTEM,
+                        name: "target_failed_events".into(),
+                        help: "Number of events failed to be sent (or) queued to the target".to_string(),
+                        type_: COUNTER_METRIC,
                     },
-                    VariableLabels: HashMap::from([("target_id".to_string(), id.ID.clone()), ("target_name".to_string(), id.Name.clone())]),
-                    Value: st.FailedEvents as f64,
+                    variable_labels: HashMap::from([("target_id".to_string(), id.id.clone()), ("target_name".to_string(), id.name.clone())]),
+                    value: st.failed_events as f64,
                     ..Default::default()
                 });
                 metrics.push(MetricV2 {
-                    Description: MetricDescription {
-                        Namespace: srvNamespace.into(),
-                        Subsystem: notifySubsystem,
-                        Name: "target_current_send_in_progress".into(),
-                        Help: "Number of concurrent async Send calls active to the target".to_string(),
-                        Type: gaugeMetric,
+                    description: MetricDescription {
+                        namespace: SRV_NAMESPACE.into(),
+                        subsystem: NOTIFY_SUBSYSTEM,
+                        name: "target_current_send_in_progress".into(),
+                        help: "Number of concurrent async Send calls active to the target".to_string(),
+                        type_: GAUGE_METRIC,
                     },
-                    VariableLabels: HashMap::from([("target_id".to_string(), id.ID.clone()), ("target_name".to_string(), id.Name.clone())]),
-                    Value: st.CurrentSendCalls as f64,
+                    variable_labels: HashMap::from([("target_id".to_string(), id.id.clone()), ("target_name".to_string(), id.name.clone())]),
+                    value: st.current_send_calls as f64,
                     ..Default::default()
                 });
                 metrics.push(MetricV2 {
-                    Description: MetricDescription {
-                        Namespace: srvNamespace.into(),
-                        Subsystem: notifySubsystem,
-                        Name: "target_queue_length".into(),
-                        Help: "Number of events currently staged in the queue_dir configured for the target".to_string(),
-                        Type: gaugeMetric,
+                    description: MetricDescription {
+                        namespace: SRV_NAMESPACE.into(),
+                        subsystem: NOTIFY_SUBSYSTEM,
+                        name: "target_queue_length".into(),
+                        help: "Number of events currently staged in the queue_dir configured for the target".to_string(),
+                        type_: GAUGE_METRIC,
                     },
-                    VariableLabels: HashMap::from([("target_id".to_string(), id.ID.clone()), ("target_name".to_string(), id.Name.clone())]),
-                    Value: st.CurrentQueue as f64,
+                    variable_labels: HashMap::from([("target_id".to_string(), id.id.clone()), ("target_name".to_string(), id.name.clone())]),
+                    value: st.current_queue as f64,
                     ..Default::default()
                 });
             }
         }
 
         // Audit and system:
-        let audit = logger::CurrentStats();
+        let audit = logger::current_stats();
         for (id, st) in audit.iter() {
             metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: auditSubsystem,
-                    Name: "target_queue_length".into(),
-                    Help: "Number of unsent messages in queue for target".to_string(),
-                    Type: gaugeMetric,
+                description: MetricDescription {
+                    namespace: SRV_NAMESPACE.into(),
+                    subsystem: AUDIT_SUBSYSTEM,
+                    name: "target_queue_length".into(),
+                    help: "Number of unsent messages in queue for target".to_string(),
+                    type_: GAUGE_METRIC,
                 },
-                VariableLabels: HashMap::from([("target_id".to_string(), id.clone())]),
-                Value: st.QueueLength as f64,
+                variable_labels: HashMap::from([("target_id".to_string(), id.clone())]),
+                value: st.queue_length as f64,
                 ..Default::default()
             });
             metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: auditSubsystem,
-                    Name: "total_messages".into(),
-                    Help: "Total number of messages sent since start".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: SRV_NAMESPACE.into(),
+                    subsystem: AUDIT_SUBSYSTEM,
+                    name: "total_messages".into(),
+                    help: "Total number of messages sent since start".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                VariableLabels: HashMap::from([("target_id".to_string(), id.clone())]),
-                Value: st.TotalMessages as f64,
+                variable_labels: HashMap::from([("target_id".to_string(), id.clone())]),
+                value: st.total_messages as f64,
                 ..Default::default()
             });
             metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: auditSubsystem,
-                    Name: "failed_messages".into(),
-                    Help: "Total number of messages that failed to send since start".to_string(),
-                    Type: counterMetric,
+                description: MetricDescription {
+                    namespace: SRV_NAMESPACE.into(),
+                    subsystem: AUDIT_SUBSYSTEM,
+                    name: "failed_messages".into(),
+                    help: "Total number of messages that failed to send since start".to_string(),
+                    type_: COUNTER_METRIC,
                 },
-                VariableLabels: HashMap::from([("target_id".to_string(), id.clone())]),
-                Value: st.FailedMessages as f64,
+                variable_labels: HashMap::from([("target_id".to_string(), id.clone())]),
+                value: st.failed_messages as f64,
                 ..Default::default()
             });
         }

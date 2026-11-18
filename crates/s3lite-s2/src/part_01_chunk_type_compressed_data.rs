@@ -4,45 +4,45 @@ use super::*;
 // ---------------------------------------------------------------------------------------------
 // constants / errors
 // ---------------------------------------------------------------------------------------------
-pub(crate) const ChunkTypeCompressedData: u8 = 0x00;
-pub(crate) const ChunkTypeUncompressedData: u8 = 0x01;
-pub(crate) const ChunkTypeIndex: u8 = 0x99;
-pub(crate) const ChunkTypePadding: u8 = 0xfe;
-pub(crate) const ChunkTypeStreamIdentifier: u8 = 0xff;
+pub(crate) const CHUNK_TYPE_COMPRESSED_DATA: u8 = 0x00;
+pub(crate) const CHUNK_TYPE_UNCOMPRESSED_DATA: u8 = 0x01;
+pub(crate) const CHUNK_TYPE_INDEX: u8 = 0x99;
+pub(crate) const CHUNK_TYPE_PADDING: u8 = 0xfe;
+pub(crate) const CHUNK_TYPE_STREAM_IDENTIFIER: u8 = 0xff;
 
-pub(crate) const MaxBlockSize: usize = 4 << 20;
+pub(crate) const MAX_BLOCK_SIZE: usize = 4 << 20;
 
-pub(super) const skippableFrameHeader: usize = 4;
-pub(super) const defaultBlockSize: usize = 1 << 20;
-pub(super) const maxIndexEntries: i64 = 1 << 16;
+pub(super) const SKIPPABLE_FRAME_HEADER: usize = 4;
+pub(super) const DEFAULT_BLOCK_SIZE: usize = 1 << 20;
+pub(super) const MAX_INDEX_ENTRIES: i64 = 1 << 16;
 // If distance is less than this, we do not add the index entry.
-pub(super) const minIndexDist: i64 = 1 << 20;
-pub(super) const minBlockSize: usize = 4 << 10;
-pub(super) const maxSnappyBlockSize: usize = 1 << 16;
-pub(super) const maxChunkSize: usize = (1 << 24) - 1;
+pub(super) const MIN_INDEX_DIST: i64 = 1 << 20;
+pub(super) const MIN_BLOCK_SIZE: usize = 4 << 10;
+pub(super) const MAX_SNAPPY_BLOCK_SIZE: usize = 1 << 16;
+pub(super) const MAX_CHUNK_SIZE: usize = (1 << 24) - 1;
 
-pub(super) const magicChunk: &[u8] = b"\xff\x06\x00\x00S2sTwO";
-pub(super) const magicBody: &[u8] = b"S2sTwO";
-pub(super) const magicBodySnappy: &[u8] = b"sNaPpY";
-pub(super) const s2IndexHeader: &[u8] = b"s2idx\x00";
-pub(super) const s2IndexTrailer: &[u8] = b"\x00xdi2s";
+pub(super) const MAGIC_CHUNK: &[u8] = b"\xff\x06\x00\x00S2sTwO";
+pub(super) const MAGIC_BODY: &[u8] = b"S2sTwO";
+pub(super) const MAGIC_BODY_SNAPPY: &[u8] = b"sNaPpY";
+pub(super) const S2_INDEX_HEADER: &[u8] = b"s2idx\x00";
+pub(super) const S2_INDEX_TRAILER: &[u8] = b"\x00xdi2s";
 
-pub(super) fn ErrCorrupt() -> Error {
+pub(super) fn err_corrupt() -> Error {
     anyhow!("s2: corrupt input")
 }
-pub(super) fn ErrCRC() -> Error {
+pub(super) fn err_crc() -> Error {
     anyhow!("s2: corrupt input, crc mismatch")
 }
-pub(super) fn ErrTooLarge() -> Error {
+pub(super) fn err_too_large() -> Error {
     anyhow!("s2: decoded block is too large")
 }
-pub(super) fn ErrUnsupported() -> Error {
+pub(super) fn err_unsupported() -> Error {
     anyhow!("s2: unsupported input")
 }
-pub(super) fn errUnexpectedEOF() -> Error {
+pub(super) fn err_unexpected_eof() -> Error {
     anyhow::Error::new(s3lite_errkit::unexpected_eof())
 }
-pub(super) fn errEOF() -> Error {
+pub(super) fn err_eof() -> Error {
     anyhow::Error::new(s3lite_errkit::StreamEnd)
 }
 
@@ -100,27 +100,27 @@ pub(super) fn read_varint(b: &[u8]) -> Option<(i64, usize)> {
 // ---------------------------------------------------------------------------------------------
 
 // Encode returns the encoded form of src (a single S2 block).
-pub fn Encode(src: &[u8]) -> Vec<u8> {
+pub fn encode_value(src: &[u8]) -> Vec<u8> {
     let mut dst: Vec<u8> = Vec::with_capacity(src.len() / 2 + 16);
     append_uvarint(&mut dst, src.len() as u64);
     if src.is_empty() {
         return dst;
     }
-    if src.len() >= minNonLiteralBlockSize && src.len() <= u32::MAX as usize {
+    if src.len() >= MIN_NON_LITERAL_BLOCK_SIZE && src.len() <= u32::MAX as usize {
         let mark = dst.len();
-        if encodeBlock(&mut dst, src, false) {
+        if encode_block(&mut dst, src, false) {
             return dst;
         }
         dst.truncate(mark);
     }
     // Not compressible (or too small): a single literal run.
-    emitLiteral(&mut dst, src);
+    emit_literal(&mut dst, src);
     dst
 }
 
 
 // EncodeSnappy returns the encoded form of src as a Snappy compatible block.
-pub fn EncodeSnappy(src: &[u8]) -> Vec<u8> {
+pub fn encode_snappy(src: &[u8]) -> Vec<u8> {
     let mut dst: Vec<u8> = Vec::with_capacity(src.len() / 2 + 16);
     append_uvarint(&mut dst, src.len() as u64);
     if src.is_empty() {
@@ -128,25 +128,25 @@ pub fn EncodeSnappy(src: &[u8]) -> Vec<u8> {
     }
     // Snappy copies cannot reach back further than 64KiB: compress 64KiB windows independently
     // is not possible inside one block, so only compress when the block fits one window.
-    if src.len() >= minNonLiteralBlockSize && src.len() <= 1 << 16 {
+    if src.len() >= MIN_NON_LITERAL_BLOCK_SIZE && src.len() <= 1 << 16 {
         let mark = dst.len();
-        if encodeBlock(&mut dst, src, true) {
+        if encode_block(&mut dst, src, true) {
             return dst;
         }
         dst.truncate(mark);
     }
-    emitLiteral(&mut dst, src);
+    emit_literal(&mut dst, src);
     dst
 }
 
 // MaxEncodedLen returns the maximum length of a block-encoded form of srcLen bytes, or -1 if too large.
-pub fn MaxEncodedLen(srcLen: usize) -> i64 {
-    let n = srcLen as u64;
+pub fn max_encoded_len(src_len: usize) -> i64 {
+    let n = src_len as u64;
     if n > 0xffff_ffff {
         return -1;
     }
     let mut n = n + ((64 - n.leading_zeros() as u64 + 7) / 7);
-    n += match srcLen {
+    n += match src_len {
         0 => 0,
         1..=59 => 1,
         60..=255 => 2,
@@ -161,10 +161,10 @@ pub fn MaxEncodedLen(srcLen: usize) -> i64 {
 }
 
 // DecodedLen returns the length of the decoded block.
-pub fn DecodedLen(src: &[u8]) -> Result<usize> {
-    let (v, _n) = read_uvarint(src).ok_or_else(ErrCorrupt)?;
+pub fn decoded_len(src: &[u8]) -> Result<usize> {
+    let (v, _n) = read_uvarint(src).ok_or_else(err_corrupt)?;
     if v > 0xffff_ffff {
-        return Err(ErrTooLarge());
+        return Err(err_too_large());
     }
     Ok(v as usize)
 }
@@ -173,7 +173,7 @@ pub fn DecodedLen(src: &[u8]) -> Result<usize> {
 #[inline]
 fn read_le(src: &[u8], s: usize, n: usize) -> Result<usize> {
     if s + n > src.len() {
-        return Err(ErrCorrupt());
+        return Err(err_corrupt());
     }
     Ok((0..n).fold(0usize, |v, i| v | (src[s + i] as usize) << (8 * i)))
 }
@@ -185,7 +185,7 @@ fn decode_literal(src: &[u8], s: usize, dst: &mut Vec<u8>, dlen: usize) -> Resul
     let x = (src[s] >> 2) as usize;
     let (length, start) = if x < 60 { (x + 1, s + 1) } else { (read_le(src, s + 1, x - 59)? + 1, s + x - 58) };
     if start + length > src.len() || dst.len() + length > dlen {
-        return Err(ErrCorrupt());
+        return Err(err_corrupt());
     }
     dst.extend_from_slice(&src[start..start + length]);
     Ok(start + length)
@@ -207,7 +207,7 @@ fn decode_repeat_length(src: &[u8], s: usize, length: usize) -> Result<(usize, u
 // The copy element at `s` (tags 1 to 3): (length, offset, position after the element). `lastOffset` is what an
 // S2 repeat code takes the offset from.
 #[inline]
-fn decode_copy(src: &[u8], s: usize, lastOffset: usize) -> Result<(usize, usize, usize)> {
+fn decode_copy(src: &[u8], s: usize, last_offset: usize) -> Result<(usize, usize, usize)> {
     let tag = src[s];
     let length = (tag >> 2) as usize + 1;
     match tag & 3 {
@@ -218,7 +218,7 @@ fn decode_copy(src: &[u8], s: usize, lastOffset: usize) -> Result<(usize, usize,
                 return Ok((length + 4, offset, s + 2));
             }
             let (length, next) = decode_repeat_length(src, s + 2, length)?;
-            Ok((length, lastOffset, next))
+            Ok((length, last_offset, next))
         }
         2 => Ok((length, read_le(src, s + 1, 2)?, s + 3)),
         _ => Ok((length, read_le(src, s + 1, 4)?, s + 5)),
@@ -241,34 +241,34 @@ fn copy_back(dst: &mut Vec<u8>, offset: usize, length: usize) {
 
 // The decoded length of a block (read from the block itself, up to 2 GiB) and the position after it.
 fn decode_header(src: &[u8]) -> Result<(usize, usize)> {
-    let (dlen, s) = read_uvarint(src).ok_or_else(ErrCorrupt)?;
+    let (dlen, s) = read_uvarint(src).ok_or_else(err_corrupt)?;
     if dlen > (1u64 << 31) {
-        return Err(ErrTooLarge());
+        return Err(err_too_large());
     }
     Ok((dlen as usize, s))
 }
 
 // Decode returns the decoded form of src (a single S2/snappy block).
-pub fn Decode(src: &[u8]) -> Result<Vec<u8>> {
+pub fn decode_value(src: &[u8]) -> Result<Vec<u8>> {
     let (dlen, mut s) = decode_header(src)?;
     // `dlen` is read from the block itself (up to 2 GiB): the output grows with the bytes that really decode
     let mut dst: Vec<u8> = Vec::with_capacity(dlen.min(1 << 22));
-    let mut lastOffset: usize = 0;
+    let mut last_offset: usize = 0;
     while s < src.len() {
         if src[s] & 3 == 0 {
             s = decode_literal(src, s, &mut dst, dlen)?;
             continue;
         }
-        let (length, offset, next) = decode_copy(src, s, lastOffset)?;
+        let (length, offset, next) = decode_copy(src, s, last_offset)?;
         s = next;
         if offset == 0 || offset > dst.len() || dst.len() + length > dlen {
-            return Err(ErrCorrupt());
+            return Err(err_corrupt());
         }
-        lastOffset = offset;
+        last_offset = offset;
         copy_back(&mut dst, offset, length);
     }
     if dst.len() != dlen {
-        return Err(ErrCorrupt());
+        return Err(err_corrupt());
     }
     Ok(dst)
 }
@@ -277,16 +277,16 @@ pub fn Decode(src: &[u8]) -> Result<Vec<u8>> {
 // Index
 // ---------------------------------------------------------------------------------------------
 #[derive(Debug, Clone, Default)]
-pub(super) struct indexInfo {
-    pub(super) compressedOffset: i64,
-    pub(super) uncompressedOffset: i64,
+pub(super) struct IndexInfo {
+    pub(super) compressed_offset: i64,
+    pub(super) uncompressed_offset: i64,
 }
 
 // Index represents an S2/Snappy index.
 #[derive(Debug, Clone, Default)]
 pub struct Index {
-    pub TotalUncompressed: i64,
-    pub TotalCompressed: i64,
-    pub(super) info: Vec<indexInfo>,
-    pub(super) estBlockUncomp: i64,
+    pub total_uncompressed: i64,
+    pub total_compressed: i64,
+    pub(super) info: Vec<IndexInfo>,
+    pub(super) est_block_uncomp: i64,
 }

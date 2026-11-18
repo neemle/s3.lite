@@ -11,80 +11,83 @@ use crate::prelude::*;
 /// Tag - a tag for a lifecycle configuration Rule filter.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Tag {
-    pub XMLName: xml_Name, // `xml:"Tag"`
-    pub Key: String,       // `xml:"Key,omitempty"`
-    pub Value: String,     // `xml:"Value,omitempty"`
+    #[serde(rename = "XMLName")]
+    pub xml_name: XmlName, // `xml:"Tag"`
+    #[serde(rename = "Key")]
+    pub key: String,       // `xml:"Key,omitempty"`
+    #[serde(rename = "Value")]
+    pub value: String,     // `xml:"Value,omitempty"`
 }
 
-pub(crate) fn errInvalidTagKey() -> anyhow::Error {
-    Errorf("The TagKey you have provided is invalid".to_string())
+pub(crate) fn err_invalid_tag_key() -> anyhow::Error {
+    errorf("The TagKey you have provided is invalid".to_string())
 }
-pub(crate) fn errInvalidTagValue() -> anyhow::Error {
-    Errorf("The TagValue you have provided is invalid".to_string())
-}
-
-pub(crate) fn errDuplicatedXMLTag() -> anyhow::Error {
-    Errorf("duplicated XML Tag".to_string())
-}
-pub(crate) fn errUnknownXMLTag() -> anyhow::Error {
-    Errorf("unknown XML Tag".to_string())
+pub(crate) fn err_invalid_tag_value() -> anyhow::Error {
+    errorf("The TagValue you have provided is invalid".to_string())
 }
 
-impl xml_Unmarshaler for Tag {
+pub(crate) fn err_duplicated_xml_tag() -> anyhow::Error {
+    errorf("duplicated XML Tag".to_string())
+}
+pub(crate) fn err_unknown_xml_tag() -> anyhow::Error {
+    errorf("unknown XML Tag".to_string())
+}
+
+impl XmlUnmarshaler for Tag {
     /// UnmarshalXML - decodes XML data.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, _start: &xml_StartElement) -> Result<()> {
-        let (mut keyAlreadyParsed, mut valueAlreadyParsed) = (false, false);
-        while let Some(se) = d.NextStart()? {
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, _start: &XmlStartElement) -> Result<()> {
+        let (mut key_already_parsed, mut value_already_parsed) = (false, false);
+        while let Some(se) = d.next_start()? {
             let mut s = String::new();
-            d.DecodeElement(&mut s, &se)?;
-            let (field, alreadyParsed) = match se.Name.Local.as_str() {
-                "Key" => (&mut self.Key, &mut keyAlreadyParsed),
-                "Value" => (&mut self.Value, &mut valueAlreadyParsed),
-                _ => return Err(errUnknownXMLTag()),
+            d.decode_element(&mut s, &se)?;
+            let (field, already_parsed) = match se.name.local.as_str() {
+                "Key" => (&mut self.key, &mut key_already_parsed),
+                "Value" => (&mut self.value, &mut value_already_parsed),
+                _ => return Err(err_unknown_xml_tag()),
             };
-            if *alreadyParsed {
-                return Err(errDuplicatedXMLTag());
+            if *already_parsed {
+                return Err(err_duplicated_xml_tag());
             }
             *field = s;
-            *alreadyParsed = true;
+            *already_parsed = true;
         }
 
         Ok(())
     }
 }
 
-impl xml_Marshaler for Tag {
+impl XmlMarshaler for Tag {
     /// default (reflection based) encoding of Tag
-    fn MarshalXML(&self, e: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
-        e.EncodeStart(&start)?;
-        if self.Key != "" {
-            e.EncodeElement(&self.Key, xml_Start("Key"))?;
+    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        e.encode_start(&start)?;
+        if self.key != "" {
+            e.encode_element(&self.key, xml_start("Key"))?;
         }
-        if self.Value != "" {
-            e.EncodeElement(&self.Value, xml_Start("Value"))?;
+        if self.value != "" {
+            e.encode_element(&self.value, xml_start("Value"))?;
         }
-        e.EncodeEnd(&start.Name)
+        e.encode_end(&start.name)
     }
 }
 
 impl Tag {
-    pub fn String(&self) -> String {
-        self.Key.clone() + "=" + &self.Value
+    pub fn string(&self) -> String {
+        self.key.clone() + "=" + &self.value
     }
 
     /// IsEmpty returns whether this tag is empty or not.
-    pub fn IsEmpty(&self) -> bool {
-        self.Key == ""
+    pub fn is_blank(&self) -> bool {
+        self.key == ""
     }
 
     /// Validate checks this tag.
-    pub fn Validate(&self) -> Result<()> {
-        if self.Key.len() == 0 || self.Key.chars().count() > 128 {
-            return Err(errInvalidTagKey());
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.key.len() == 0 || self.key.chars().count() > 128 {
+            return Err(err_invalid_tag_key());
         }
 
-        if self.Value.chars().count() > 256 {
-            return Err(errInvalidTagValue());
+        if self.value.chars().count() > 256 {
+            return Err(err_invalid_tag_value());
         }
 
         Ok(())
@@ -93,6 +96,6 @@ impl Tag {
 
 impl std::fmt::Display for Tag {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }

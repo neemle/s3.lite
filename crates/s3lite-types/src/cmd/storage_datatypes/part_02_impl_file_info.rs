@@ -6,109 +6,109 @@ use crate::internal::ioutil as xioutil;
 use super::*;
 
 impl FileInfo {
-    pub fn shardSize(&self) -> i64 {
-        ceilFrac(self.Erasure.BlockSize, self.Erasure.DataBlocks as i64)
+    pub fn shard_size(&self) -> i64 {
+        ceil_frac(self.erasure.block_size, self.erasure.data_blocks as i64)
     }
 
     // ShardFileSize - returns final erasure size from original size.
-    pub fn ShardFileSize(&self, totalLength: i64) -> i64 {
-        if totalLength == 0 {
+    pub fn shard_file_size(&self, total_length: i64) -> i64 {
+        if total_length == 0 {
             return 0;
         }
-        if totalLength == -1 {
+        if total_length == -1 {
             return -1;
         }
-        let numShards = totalLength / self.Erasure.BlockSize;
-        let lastBlockSize = totalLength % self.Erasure.BlockSize;
-        let lastShardSize = ceilFrac(lastBlockSize, self.Erasure.DataBlocks as i64);
-        numShards * self.shardSize() + lastShardSize
+        let num_shards = total_length / self.erasure.block_size;
+        let last_block_size = total_length % self.erasure.block_size;
+        let last_shard_size = ceil_frac(last_block_size, self.erasure.data_blocks as i64);
+        num_shards * self.shard_size() + last_shard_size
     }
 
     // ShallowCopy - copies minimal information for READ MRF checks.
-    pub fn ShallowCopy(&self) -> FileInfo {
+    pub fn shallow_copy(&self) -> FileInfo {
         let mut n = FileInfo::default();
-        n.Volume = self.Volume.clone();
-        n.Name = self.Name.clone();
-        n.VersionID = self.VersionID.clone();
-        n.Deleted = self.Deleted;
-        n.Erasure = self.Erasure.clone();
+        n.volume = self.volume.clone();
+        n.name = self.name.clone();
+        n.version_id = self.version_id.clone();
+        n.deleted = self.deleted;
+        n.erasure = self.erasure.clone();
         n
     }
 
     // WriteQuorum returns expected write quorum for this FileInfo
-    pub fn WriteQuorum(&self, dquorum: isize) -> isize {
-        if self.Deleted {
+    pub fn write_quorum(&self, dquorum: isize) -> isize {
+        if self.deleted {
             return dquorum;
         }
-        let mut quorum = self.Erasure.DataBlocks as isize;
-        if self.Erasure.DataBlocks == self.Erasure.ParityBlocks {
+        let mut quorum = self.erasure.data_blocks as isize;
+        if self.erasure.data_blocks == self.erasure.parity_blocks {
             quorum += 1;
         }
         quorum
     }
 
     // ReadQuorum returns expected read quorum for this FileInfo
-    pub fn ReadQuorum(&self, dquorum: isize) -> isize {
-        if self.Deleted {
+    pub fn read_quorum(&self, dquorum: isize) -> isize {
+        if self.deleted {
             return dquorum;
         }
-        self.Erasure.DataBlocks as isize
+        self.erasure.data_blocks as isize
     }
 
     // Equals checks if fi(FileInfo) matches ofi(FileInfo)
-    pub fn Equals(&self, ofi: &FileInfo) -> bool {
-        let (typ1, ok1) = crypto::IsEncrypted(&self.Metadata);
-        let (typ2, ok2) = crypto::IsEncrypted(&ofi.Metadata);
+    pub fn equals(&self, ofi: &FileInfo) -> bool {
+        let (typ1, ok1) = crypto::is_encrypted(&self.metadata);
+        let (typ2, ok2) = crypto::is_encrypted(&ofi.metadata);
         if ok1 != ok2 {
             return false;
         }
-        if typ1.map(s3lite_crypto::internal::crypto::Type::String) != typ2.map(s3lite_crypto::internal::crypto::Type::String) {
+        if typ1.map(s3lite_crypto::internal::crypto::Type::string) != typ2.map(s3lite_crypto::internal::crypto::Type::string) {
             return false;
         }
-        if self.IsCompressed() != ofi.IsCompressed() {
+        if self.is_compressed() != ofi.is_compressed() {
             return false;
         }
-        if !self.TransitionInfoEquals(ofi) {
+        if !self.transition_info_equals(ofi) {
             return false;
         }
-        if self.ModTime != ofi.ModTime {
+        if self.mod_time != ofi.mod_time {
             return false;
         }
-        self.Erasure.Equal(&ofi.Erasure)
+        self.erasure.equal(&ofi.erasure)
     }
 
     // IsCompressed returns true if the object is marked as compressed.
-    pub fn IsCompressed(&self) -> bool {
-        self.Metadata.contains_key(&format!("{}{}", ReservedMetadataPrefix, "compression"))
+    pub fn is_compressed(&self) -> bool {
+        self.metadata.contains_key(&format!("{}{}", RESERVED_METADATA_PREFIX, "compression"))
     }
 
     // InlineData returns true if object contents are inlined alongside its metadata.
-    pub fn InlineData(&self) -> bool {
-        let ok = self.Metadata.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, "inline-data"));
+    pub fn inline_data(&self) -> bool {
+        let ok = self.metadata.contains_key(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "inline-data"));
         // Earlier s3.lite versions didn't reset "x-minio-internal-inline-data"
         // from fi.Metadata when the object was tiered. So, tiered objects
         // would return true for InlineData() in these versions even though the
         // object isn't inlined in xl.meta
-        ok && !self.IsRemote()
+        ok && !self.is_remote()
     }
 
     // SetInlineData marks object (version) as inline.
-    pub fn SetInlineData(&mut self) {
-        self.Metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, "inline-data"), "true".to_string());
+    pub fn set_inline_data(&mut self) {
+        self.metadata.insert(format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, "inline-data"), "true".to_string());
     }
 }
 
-pub use crate::reloc::erasure::VersionPurgeStatusKey;
+pub use crate::reloc::erasure::VERSION_PURGE_STATUS_KEY;
 
 // newFileInfo - initializes new FileInfo, allocates a fresh erasure info.
-pub fn newFileInfo(object: &str, dataBlocks: isize, parityBlocks: isize) -> FileInfo {
+pub fn new_file_info(object: &str, data_blocks: isize, parity_blocks: isize) -> FileInfo {
     let mut fi = FileInfo::default();
-    fi.Erasure = ErasureInfo {
-        Algorithm: erasureAlgorithm.to_string(),
-        DataBlocks: dataBlocks as usize,
-        ParityBlocks: parityBlocks as usize,
-        BlockSize: blockSizeV2,
-        Distribution: hashOrder(object, (dataBlocks + parityBlocks) as i64),
+    fi.erasure = ErasureInfo {
+        algorithm: ERASURE_ALGORITHM.to_string(),
+        data_blocks: data_blocks as usize,
+        parity_blocks: parity_blocks as usize,
+        block_size: BLOCK_SIZE_V2,
+        distribution: hash_order(object, (data_blocks + parity_blocks) as i64),
         ..Default::default()
     };
     fi
@@ -118,112 +118,112 @@ pub fn newFileInfo(object: &str, dataBlocks: isize, parityBlocks: isize) -> File
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DeleteVersionHandlerParams {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "v")]
-    pub Volume: String,
+    pub volume: String,
     #[serde(rename = "fp")]
-    pub FilePath: String,
+    pub file_path: String,
     #[serde(rename = "fdm")]
-    pub ForceDelMarker: bool,
+    pub force_del_marker: bool,
     #[serde(rename = "do")]
-    pub Opts: DeleteOptions,
+    pub opts: DeleteOptions,
     #[serde(rename = "fi")]
-    pub FI: FileInfo,
+    pub fi: FileInfo,
 }
 
 // MetadataHandlerParams is request info for UpdateMetadataHandle and WriteMetadataHandler.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct MetadataHandlerParams {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "v")]
-    pub Volume: String,
+    pub volume: String,
     #[serde(rename = "ov")]
-    pub OrigVolume: String,
+    pub orig_volume: String,
     #[serde(rename = "fp")]
-    pub FilePath: String,
+    pub file_path: String,
     #[serde(rename = "uo")]
-    pub UpdateOpts: UpdateMetadataOpts,
+    pub update_opts: UpdateMetadataOpts,
     #[serde(rename = "fi")]
-    pub FI: FileInfo,
+    pub fi: FileInfo,
 }
 
 // UpdateMetadataOpts provides an optional input to indicate if xl.meta updates need to be fully synced to disk.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct UpdateMetadataOpts {
     #[serde(rename = "np")]
-    pub NoPersistence: bool,
+    pub no_persistence: bool,
 }
 
 // CheckPartsHandlerParams are parameters for CheckPartsHandler
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct CheckPartsHandlerParams {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "v")]
-    pub Volume: String,
+    pub volume: String,
     #[serde(rename = "fp")]
-    pub FilePath: String,
+    pub file_path: String,
     #[serde(rename = "fi")]
-    pub FI: FileInfo,
+    pub fi: FileInfo,
 }
 
 // DeleteFileHandlerParams are parameters for DeleteFileHandler
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DeleteFileHandlerParams {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "v")]
-    pub Volume: String,
+    pub volume: String,
     #[serde(rename = "fp")]
-    pub FilePath: String,
+    pub file_path: String,
     #[serde(rename = "do")]
-    pub Opts: DeleteOptions,
+    pub opts: DeleteOptions,
 }
 
 // RenameDataHandlerParams are parameters for RenameDataHandler.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct RenameDataHandlerParams {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "sv")]
-    pub SrcVolume: String,
+    pub src_volume: String,
     #[serde(rename = "sp")]
-    pub SrcPath: String,
+    pub src_path: String,
     #[serde(rename = "dv")]
-    pub DstVolume: String,
+    pub dst_volume: String,
     #[serde(rename = "dp")]
-    pub DstPath: String,
+    pub dst_path: String,
     #[serde(rename = "fi")]
-    pub FI: FileInfo,
+    pub fi: FileInfo,
     #[serde(rename = "ro")]
-    pub Opts: RenameOptions,
+    pub opts: RenameOptions,
 }
 
 // RenameDataInlineHandlerParams are parameters for RenameDataHandler with a buffer for inline data.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct RenameDataInlineHandlerParams {
     #[serde(rename = "p")]
-    pub RenameDataHandlerParams: RenameDataHandlerParams,
+    pub rename_data_handler_params: RenameDataHandlerParams,
 }
 
-pub fn newRenameDataInlineHandlerParams() -> Box<RenameDataInlineHandlerParams> {
-    let buf = crate::cmd::byte_pool::GetByteBufferCap(32 + (16 << 10));
+pub fn new_rename_data_inline_handler_params() -> Box<RenameDataInlineHandlerParams> {
+    let buf = crate::cmd::byte_pool::get_byte_buffer_cap(32 + (16 << 10));
     let mut fi = FileInfo::default();
-    fi.Data = Some(buf[..0].to_vec());
+    fi.data = Some(buf[..0].to_vec());
     Box::new(RenameDataInlineHandlerParams {
-        RenameDataHandlerParams: RenameDataHandlerParams { FI: fi, ..Default::default() },
+        rename_data_handler_params: RenameDataHandlerParams { fi: fi, ..Default::default() },
     })
 }
 
 impl RenameDataInlineHandlerParams {
     // Recycle will reuse the memory allocated for the FileInfo data.
-    pub fn Recycle(&mut self) {
-        let fi = &mut self.RenameDataHandlerParams.FI;
-        if let Some(d) = &fi.Data
-            && d.capacity() >= xioutil::SmallBlock {
-                crate::cmd::byte_pool::PutByteBuffer(fi.Data.take().unwrap());
-                fi.Data = None;
+    pub fn recycle(&mut self) {
+        let fi = &mut self.rename_data_handler_params.fi;
+        if let Some(d) = &fi.data
+            && d.capacity() >= xioutil::SMALL_BLOCK {
+                crate::cmd::byte_pool::put_byte_buffer(fi.data.take().unwrap());
+                fi.data = None;
             }
     }
 }
@@ -232,58 +232,58 @@ impl RenameDataInlineHandlerParams {
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct RenameFileHandlerParams {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "sv")]
-    pub SrcVolume: String,
+    pub src_volume: String,
     #[serde(rename = "sp")]
-    pub SrcFilePath: String,
+    pub src_file_path: String,
     #[serde(rename = "dv")]
-    pub DstVolume: String,
+    pub dst_volume: String,
     #[serde(rename = "dp")]
-    pub DstFilePath: String,
+    pub dst_file_path: String,
 }
 
 // RenamePartHandlerParams are parameters for RenamePartHandler.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct RenamePartHandlerParams {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "sv")]
-    pub SrcVolume: String,
+    pub src_volume: String,
     #[serde(rename = "sp")]
-    pub SrcFilePath: String,
+    pub src_file_path: String,
     #[serde(rename = "dv")]
-    pub DstVolume: String,
+    pub dst_volume: String,
     #[serde(rename = "dp")]
-    pub DstFilePath: String,
+    pub dst_file_path: String,
     #[serde(rename = "m")]
-    pub Meta: Vec<u8>,
+    pub meta: Vec<u8>,
     #[serde(rename = "kp")]
-    pub SkipParent: String,
+    pub skip_parent: String,
 }
 
 // ReadAllHandlerParams are parameters for ReadAllHandler.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct ReadAllHandlerParams {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "v")]
-    pub Volume: String,
+    pub volume: String,
     #[serde(rename = "fp")]
-    pub FilePath: String,
+    pub file_path: String,
 }
 
 // WriteAllHandlerParams are parameters for WriteAllHandler.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct WriteAllHandlerParams {
     #[serde(rename = "id")]
-    pub DiskID: String,
+    pub disk_id: String,
     #[serde(rename = "v")]
-    pub Volume: String,
+    pub volume: String,
     #[serde(rename = "fp")]
-    pub FilePath: String,
+    pub file_path: String,
     #[serde(rename = "b")]
-    pub Buf: Vec<u8>,
+    pub buf: Vec<u8>,
 }
 
 // RenameDataResp - RenameData()'s response.
@@ -295,61 +295,61 @@ pub struct WriteAllHandlerParams {
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct RenameDataResp {
     #[serde(rename = "s")]
-    pub Sign: Vec<u8>,
+    pub sign: Vec<u8>,
     #[serde(rename = "od")]
-    pub OldDataDir: String, // contains '<uuid>', it is designed to be passed as value to Delete(bucket, pathJoin(object, dataDir))
+    pub old_data_dir: String, // contains '<uuid>', it is designed to be passed as value to Delete(bucket, pathJoin(object, dataDir))
 }
 
-pub const checkPartUnknown: i32 = 0;
+pub const CHECK_PART_UNKNOWN: i32 = 0;
 
 // Changing the order can cause a data loss
 // when running two nodes with incompatible versions
-pub const checkPartSuccess: i32 = 1;
-pub const checkPartDiskNotFound: i32 = 2;
-pub const checkPartVolumeNotFound: i32 = 3;
-pub const checkPartFileNotFound: i32 = 4;
-pub const checkPartFileCorrupt: i32 = 5;
+pub const CHECK_PART_SUCCESS: i32 = 1;
+pub const CHECK_PART_DISK_NOT_FOUND: i32 = 2;
+pub const CHECK_PART_VOLUME_NOT_FOUND: i32 = 3;
+pub const CHECK_PART_FILE_NOT_FOUND: i32 = 4;
+pub const CHECK_PART_FILE_CORRUPT: i32 = 5;
 
 // CheckPartsResp is a response of the storage CheckParts and VerifyFile APIs
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct CheckPartsResp {
     #[serde(rename = "r")]
-    pub Results: Vec<i32>,
+    pub results: Vec<i32>,
 }
 
 // LocalDiskIDs - GetLocalIDs response.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct LocalDiskIDs {
     #[serde(rename = "i")]
-    pub IDs: Vec<String>,
+    pub i_ds: Vec<String>,
 }
 
 // ListDirResult - ListDir()'s response.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct ListDirResult {
     #[serde(rename = "e")]
-    pub Entries: Vec<String>,
+    pub entries: Vec<String>,
 }
 
 // ReadPartsReq - send multiple part paths to read from
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct ReadPartsReq {
     #[serde(rename = "p")]
-    pub Paths: Vec<String>,
+    pub paths: Vec<String>,
 }
 
 // ReadPartsResp - is the response for ReadPartsReq
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct ReadPartsResp {
     #[serde(rename = "is")]
-    pub Infos: Vec<Option<Box<ObjectPartInfo>>>,
+    pub infos: Vec<Option<Box<ObjectPartInfo>>>,
 }
 
 // DeleteBulkReq - send multiple paths in same delete request.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DeleteBulkReq {
     #[serde(rename = "p")]
-    pub Paths: Vec<String>,
+    pub paths: Vec<String>,
 }
 
 // DeleteVersionsErrsResp - collection of delete errors
@@ -357,5 +357,5 @@ pub struct DeleteBulkReq {
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DeleteVersionsErrsResp {
     #[serde(rename = "e")]
-    pub Errs: Vec<String>,
+    pub errs: Vec<String>,
 }

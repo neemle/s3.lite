@@ -7,88 +7,88 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use parking_lot::Mutex as PMutex;
 use tokio::sync::mpsc;
 
-pub struct muxServer {
-    pub ID: u64,
-    pub LastPing: AtomicI64,
-    pub SendSeq: PMutex<u32>, // guarded by sendMu in Go
-    pub RecvSeq: PMutex<u32>,
-    pub Resp: Option<mpsc::Sender<Vec<u8>>>, // chan []byte
-    pub BaseFlags: Flags,
+pub struct MuxServer {
+    pub id: u64,
+    pub last_ping: AtomicI64,
+    pub send_seq: PMutex<u32>, // guarded by sendMu in Go
+    pub recv_seq: PMutex<u32>,
+    pub resp: Option<mpsc::Sender<Vec<u8>>>, // chan []byte
+    pub base_flags: Flags,
     pub ctx: Ctx,
     pub cancel: Ctx, // context.CancelFunc
     pub inbound: PMutex<Option<mpsc::Sender<Vec<u8>>>>, // chan []byte (guarded by recvMu)
     pub inbound_cap: usize,
     pub parent: Arc<Connection>,
-    pub sendMu: tokio::sync::Mutex<()>,
-    pub recvMu: PMutex<()>,
-    pub outBlock: PMutex<Option<mpsc::Sender<()>>>, // chan struct{}
-    pub outBlockRx: PMutex<Option<mpsc::Receiver<()>>>,
-    pub clientPingInterval: Duration,
+    pub send_mu: tokio::sync::Mutex<()>,
+    pub recv_mu: PMutex<()>,
+    pub out_block: PMutex<Option<mpsc::Sender<()>>>, // chan struct{}
+    pub out_block_rx: PMutex<Option<mpsc::Receiver<()>>>,
+    pub client_ping_interval: Duration,
 }
 
-pub(crate) fn newMuxStream(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: StreamHandler) -> Arc<muxServer> {
-    let ctx = streamCtx(ctx, &msg, &c, &handler);
+pub(crate) fn new_mux_stream(ctx: &Ctx, msg: Message, c: Arc<Connection>, handler: StreamHandler) -> Arc<MuxServer> {
+    let ctx = stream_ctx(ctx, &msg, &c, &handler);
     let (send_tx, send_rx) = mpsc::channel::<Vec<u8>>(1); // send := make(chan []byte)
-    let inboundCap = handler.InCapacity;
-    let outboundCap = handler.OutCapacity.max(1);
-    let (ob_tx, ob_rx) = mpsc::channel::<()>(outboundCap as usize);
+    let inbound_cap = handler.in_capacity;
+    let outbound_cap = handler.out_capacity.max(1);
+    let (ob_tx, ob_rx) = mpsc::channel::<()>(outbound_cap as usize);
 
-    let m = Arc::new(streamServer(&msg, &ctx, &c, inboundCap, ob_tx.clone()));
+    let m = Arc::new(stream_server(&msg, &ctx, &c, inbound_cap, ob_tx.clone()));
     // Acknowledge Mux created.
     // Send async.
     let ack = AckGate::new(); // sync.WaitGroup (done after ack sent)
-    spawnAck(&m, &ack);
+    spawn_ack(&m, &ack);
     // Data inbound to the handler
-    let handlerIn = spawnInbound(&m, &c, &ack, inboundCap);
+    let handler_in = spawn_inbound(&m, &c, &ack, inbound_cap);
     // Fill outbound block.
     // Each token represents a message that can be sent to the client without blocking.
     // The client will refill the tokens as they confirm delivery of the messages.
-    for _ in 0..outboundCap {
+    for _ in 0..outbound_cap {
         let _ = ob_tx.try_send(());
     }
 
     // Handler goroutine.
-    let handlerErr = spawnHandler(&m, &ack, msg.clone(), handler, HandlerChannels { send: send_tx, input: handlerIn });
+    let handler_err = spawn_handler(&m, &ack, msg.clone(), handler, HandlerChannels { send: send_tx, input: handler_in });
     // Response sender goroutine...
-    spawnResponseSender(&m, &ack, send_rx, handlerErr, ob_rx);
+    spawn_response_sender(&m, &ack, send_rx, handler_err, ob_rx);
 
     // Remote aliveness check if needed.
-    if msg.DeadlineMS == 0 || msg.DeadlineMS as u128 > (4 * c.connMu.lock().clientPingInterval.as_millis()) as u128 {
-        spawnAliveCheck(&m, &ack);
+    if msg.deadline_ms == 0 || msg.deadline_ms as u128 > (4 * c.conn_mu.lock().client_ping_interval.as_millis()) as u128 {
+        spawn_alive_check(&m, &ack);
     }
     m
 }
 
 // The context of a stream handler: the caller, the subroute and the deadline of the request.
-fn streamCtx(ctx: &Ctx, msg: &message, c: &Connection, handler: &StreamHandler) -> Ctx {
-    let ctx = setCaller(ctx, Some(c.remote.clone()));
-    let ctx = if !handler.Subroute.is_empty() { setSubroute(&ctx, &handler.Subroute) } else { ctx };
-    if msg.DeadlineMS > 0 {
-        let d = Duration::from_millis(msg.DeadlineMS as u64) + *c.addDeadline.lock();
+fn stream_ctx(ctx: &Ctx, msg: &Message, c: &Connection, handler: &StreamHandler) -> Ctx {
+    let ctx = set_caller(ctx, Some(c.remote.clone()));
+    let ctx = if !handler.subroute.is_empty() { set_subroute(&ctx, &handler.subroute) } else { ctx };
+    if msg.deadline_ms > 0 {
+        let d = Duration::from_millis(msg.deadline_ms as u64) + *c.add_deadline.lock();
         ctx.with_timeout(d)
     } else {
         ctx.child()
     }
 }
 
-fn streamServer(msg: &message, ctx: &Ctx, c: &Arc<Connection>, inboundCap: i32, ob_tx: mpsc::Sender<()>) -> muxServer {
-    muxServer {
-        ID: msg.MuxID,
-        RecvSeq: PMutex::new(msg.Seq + 1),
-        SendSeq: PMutex::new(msg.Seq),
+fn stream_server(msg: &Message, ctx: &Ctx, c: &Arc<Connection>, inbound_cap: i32, ob_tx: mpsc::Sender<()>) -> MuxServer {
+    MuxServer {
+        id: msg.mux_id,
+        recv_seq: PMutex::new(msg.seq + 1),
+        send_seq: PMutex::new(msg.seq),
         ctx: ctx.clone(),
         cancel: ctx.clone(),
         parent: c.clone(),
         inbound: PMutex::new(None),
-        inbound_cap: if inboundCap > 0 { inboundCap as usize } else { 0 },
-        outBlock: PMutex::new(Some(ob_tx)),
-        outBlockRx: PMutex::new(None),
-        LastPing: AtomicI64::new(Timestamp::now().timestamp()),
-        BaseFlags: c.baseFlags,
-        clientPingInterval: c.connMu.lock().clientPingInterval,
-        Resp: None,
-        sendMu: tokio::sync::Mutex::new(()),
-        recvMu: PMutex::new(()),
+        inbound_cap: if inbound_cap > 0 { inbound_cap as usize } else { 0 },
+        out_block: PMutex::new(Some(ob_tx)),
+        out_block_rx: PMutex::new(None),
+        last_ping: AtomicI64::new(Timestamp::now().timestamp()),
+        base_flags: c.base_flags,
+        client_ping_interval: c.conn_mu.lock().client_ping_interval,
+        resp: None,
+        send_mu: tokio::sync::Mutex::new(()),
+        recv_mu: PMutex::new(()),
     }
 }
 
@@ -121,15 +121,15 @@ impl AckGate {
     }
 }
 
-fn spawnAck(m: &Arc<muxServer>, ack: &AckGate) {
+fn spawn_ack(m: &Arc<MuxServer>, ack: &AckGate) {
     let (m, ack) = (m.clone(), ack.clone());
     tokio::spawn(async move {
-        let mut msg = message::default();
-        msg.Op = OpAckMux;
-        msg.Flags = m.BaseFlags;
-        msg.MuxID = m.ID;
-        if debugPrint {
-            println!("connected stream mux: {}", msg.MuxID);
+        let mut msg = Message::default();
+        msg.op = OP_ACK_MUX;
+        msg.flags = m.base_flags;
+        msg.mux_id = m.id;
+        if DEBUG_PRINT {
+            println!("connected stream mux: {}", msg.mux_id);
         }
         m.send(msg);
         ack.open();
@@ -137,23 +137,23 @@ fn spawnAck(m: &Arc<muxServer>, ack: &AckGate) {
 }
 
 // Starts forwarding the data inbound to the handler; returns the channel the handler reads it from.
-fn spawnInbound(
-    m: &Arc<muxServer>,
+fn spawn_inbound(
+    m: &Arc<MuxServer>,
     c: &Arc<Connection>,
     ack: &AckGate,
-    inboundCap: i32,
+    inbound_cap: i32,
 ) -> Option<mpsc::Receiver<Vec<u8>>> {
-    if inboundCap <= 0 {
+    if inbound_cap <= 0 {
         return None;
     }
-    let (in_tx, in_rx) = mpsc::channel::<Vec<u8>>(inboundCap as usize);
+    let (in_tx, in_rx) = mpsc::channel::<Vec<u8>>(inbound_cap as usize);
     *m.inbound.lock() = Some(in_tx);
     let (hin_tx, hin_rx) = mpsc::channel::<Vec<u8>>(1);
     let (m, c, ack) = (m.clone(), c.clone(), ack.clone());
     tokio::spawn(async move {
         ack.wait().await;
         // defer xioutil.SafeClose(handlerIn) -> dropped on return
-        m.handleInbound(c, in_rx, hin_tx).await;
+        m.handle_inbound(c, in_rx, hin_tx).await;
     });
     Some(hin_rx)
 }
@@ -165,48 +165,48 @@ struct HandlerChannels {
 }
 
 // Runs the handler; the returned cell receives its error.
-fn spawnHandler(
-    m: &Arc<muxServer>,
+fn spawn_handler(
+    m: &Arc<MuxServer>,
     ack: &AckGate,
-    msg: message,
+    msg: Message,
     handler: StreamHandler,
     io: HandlerChannels,
 ) -> Arc<PMutex<Option<RemoteErr>>> {
-    let handlerErr: Arc<PMutex<Option<RemoteErr>>> = Arc::new(PMutex::new(None)); // atomic.Pointer[RemoteErr]
-    let (m, ack, stored) = (m.clone(), ack.clone(), handlerErr.clone());
+    let handler_err: Arc<PMutex<Option<RemoteErr>>> = Arc::new(PMutex::new(None)); // atomic.Pointer[RemoteErr]
+    let (m, ack, stored) = (m.clone(), ack.clone(), handler_err.clone());
     tokio::spawn(async move {
         ack.wait().await;
         // defer xioutil.SafeClose(send): the handler gets a clone and this task keeps the original until the
         // handler's error is stored, so the response sender (which wakes up when `send` closes) sees it.
-        let err = m.handleRequests(msg, io.send.clone(), handler, io.input).await;
+        let err = m.handle_requests(msg, io.send.clone(), handler, io.input).await;
         if let Some(err) = err {
             *stored.lock() = Some(err);
         }
         drop(io.send);
     });
-    handlerErr
+    handler_err
 }
 
-fn spawnResponseSender(
-    m: &Arc<muxServer>,
+fn spawn_response_sender(
+    m: &Arc<MuxServer>,
     ack: &AckGate,
     send_rx: mpsc::Receiver<Vec<u8>>,
-    handlerErr: Arc<PMutex<Option<RemoteErr>>>,
+    handler_err: Arc<PMutex<Option<RemoteErr>>>,
     ob_rx: mpsc::Receiver<()>,
 ) {
     let (m, ack) = (m.clone(), ack.clone());
     tokio::spawn(async move {
         ack.wait().await;
         // defer m.parent.deleteMux(true, m.ID)
-        m.sendResponses(send_rx, handlerErr, ob_rx).await;
-        m.parent.deleteMux(true, m.ID).await;
+        m.send_responses(send_rx, handler_err, ob_rx).await;
+        m.parent.delete_mux(true, m.id).await;
     });
 }
 
-fn spawnAliveCheck(m: &Arc<muxServer>, ack: &AckGate) {
+fn spawn_alive_check(m: &Arc<MuxServer>, ack: &AckGate) {
     let (m, ack) = (m.clone(), ack.clone());
     tokio::spawn(async move {
         ack.wait().await;
-        m.checkRemoteAlive().await;
+        m.check_remote_alive().await;
     });
 }

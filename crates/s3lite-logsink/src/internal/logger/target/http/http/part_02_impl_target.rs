@@ -12,35 +12,35 @@ use super::queue_worker::QueueWorker;
 impl Target {
 
     // Blocking worker (Go goroutine); run it via spawn_blocking.
-    pub fn startQueueProcessor(self: &Arc<Self>, ctx: CancellationToken, mainWorker: bool) {
+    pub fn start_queue_processor(self: &Arc<Self>, ctx: CancellationToken, main_worker: bool) {
         // h.logChMu.RLock() ... h.logCh == nil
-        let Some(logRx) = self.logCh.read().as_ref().map(|(_, rx)| rx.clone()) else { return };
+        let Some(log_rx) = self.log_ch.read().as_ref().map(|(_, rx)| rx.clone()) else { return };
 
         self.workers.fetch_add(1, Ordering::SeqCst);
 
         let _tracked = self.tracker.token();
 
-        let mut worker = QueueWorker::new(self, ctx, mainWorker, logRx);
+        let mut worker = QueueWorker::new(self, ctx, main_worker, log_rx);
         worker.run();
         // defer func() { ... }()
-        worker.handOverPending();
+        worker.hand_over_pending();
 
         self.workers.fetch_add(-1, Ordering::SeqCst);
     }
 
-    pub(super) fn logOnceIf(&self, ctx: CancellationToken, err: Error, id: &str) {
-        if let Some(f) = &self.config.LogOnceIf {
+    pub(super) fn log_once_if(&self, ctx: CancellationToken, err: Error, id: &str) {
+        if let Some(f) = &self.config.log_once_if {
             f(ctx, &err, id);
         }
     }
 
     // SendFromStore - reads the log from store and sends it to webhook.
-    pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
+    pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         let st = self.store.read().clone().unwrap();
-        let eventData = match st.GetRaw(&key) {
+        let event_data = match st.get_raw(&key) {
             Ok(d) => d,
             Err(err) => {
-                if isNotExist(&err) {
+                if is_not_exist(&err) {
                     return Ok(());
                 }
                 return Err(err);
@@ -48,36 +48,36 @@ impl Target {
         };
 
         let mut count: isize = 1;
-        let v: Vec<&str> = key.Name.split(':').collect();
+        let v: Vec<&str> = key.name.split(':').collect();
         if v.len() == 2 {
             count = v[0].parse::<isize>()?;
         }
 
-        let payload = Payload { bytes: &eventData, count, contentType: &self.payloadType };
-        block_on(self.send(CancellationToken::new(), &payload, self.httpTimeout))?;
+        let payload = Payload { bytes: &event_data, count, content_type: &self.payload_type };
+        block_on(self.send(CancellationToken::new(), &payload, self.http_timeout))?;
 
         // Delete the event from store.
-        st.Del(&key)
+        st.delete_key(&key)
     }
 
     // Send the log message 'entry' to the http target.
     // Messages are queued in the disk if the store is enabled
     // If Cancel has been called the message is ignored.
-    pub fn Send(&self, ctx: CancellationToken, entry: Value) -> Result<()> {
-        if self.status.load(Ordering::SeqCst) == statusClosed {
-            let mt = self.migrateTarget.lock().clone();
+    pub fn deliver_entry(&self, ctx: CancellationToken, entry: Value) -> Result<()> {
+        if self.status.load(Ordering::SeqCst) == STATUS_CLOSED {
+            let mt = self.migrate_target.lock().clone();
             if let Some(mt) = mt {
-                return mt.Send(ctx, entry);
+                return mt.deliver_entry(ctx, entry);
             }
             return Ok(());
         }
 
-        let g = self.logCh.read();
+        let g = self.log_ch.read();
         let Some((tx, _)) = &*g else { return Ok(()) };
 
         match tx.try_send(entry) {
             Ok(()) => {
-                self.totalMessages.fetch_add(1, Ordering::SeqCst);
+                self.total_messages.fetch_add(1, Ordering::SeqCst);
             }
             Err(_) => {
                 if ctx.is_cancelled() {
@@ -85,8 +85,8 @@ impl Target {
                     // TODO(port): CancellationToken cannot tell DeadlineExceeded from Canceled
                     return Ok(());
                 }
-                self.totalMessages.fetch_add(1, Ordering::SeqCst);
-                self.failedMessages.fetch_add(1, Ordering::SeqCst);
+                self.total_messages.fetch_add(1, Ordering::SeqCst);
+                self.failed_messages.fetch_add(1, Ordering::SeqCst);
                 return Err(anyhow!("log buffer full"));
             }
         }
@@ -97,9 +97,9 @@ impl Target {
     // Cancel - cancels the target.
     // All queued messages are flushed and the function returns afterwards.
     // All messages sent to the target after this function has been called will be dropped.
-    pub fn Cancel(&self) {
-        self.status.store(statusClosed, Ordering::SeqCst);
-        if let Some(c) = self.storeCtxCancel.lock().as_ref() {
+    pub fn cancel(&self) {
+        self.status.store(STATUS_CLOSED, Ordering::SeqCst);
+        if let Some(c) = self.store_ctx_cancel.lock().as_ref() {
             c.cancel();
         }
 
@@ -110,20 +110,20 @@ impl Target {
         // This will block all Send operations,
         // and finish the existing ones.
         // All future ones will be discarded.
-        let mut logCh = self.logCh.write();
-        self.handQueuedToMigrateBuffer(&logCh);
+        let mut log_ch = self.log_ch.write();
+        self.hand_queued_to_migrate_buffer(&log_ch);
         // xioutil.SafeClose(h.logCh); h.logCh = nil
-        *logCh = None;
+        *log_ch = None;
     }
 
     // Hand entries that no worker drained to the replacement, for example
     // when the queue store never opened and no worker was started.
-    fn handQueuedToMigrateBuffer(&self, logCh: &Option<LogChan>) {
-        let _l = logChLock.lock();
-        let migrateBuffer = logChBuffers.lock().get(&self.Name()).cloned();
-        let (Some(migrateBuffer), Some((_, rx))) = (migrateBuffer, logCh) else { return };
+    fn hand_queued_to_migrate_buffer(&self, log_ch: &Option<LogChan>) {
+        let _l = LOG_CH_LOCK.lock();
+        let migrate_buffer = LOG_CH_BUFFERS.lock().get(&self.name()).cloned();
+        let (Some(migrate_buffer), Some((_, rx))) = (migrate_buffer, log_ch) else { return };
         while let Ok(v) = rx.try_recv() {
-            if migrateBuffer.0.try_send(v).is_err() {
+            if migrate_buffer.0.try_send(v).is_err() {
                 break;
             }
         }
@@ -131,43 +131,43 @@ impl Target {
 }
 
 impl store::Target for Target {
-    fn Name(&self) -> String {
-        Target::Name(self)
+    fn name(&self) -> String {
+        Target::name(self)
     }
-    fn SendFromStore(&self, key: store::Key) -> Result<()> {
-        Target::SendFromStore(self, key)
+    fn send_from_store(&self, key: store::Key) -> Result<()> {
+        Target::send_from_store(self, key)
     }
 }
 
 // logger::Target interface: forwards to the inherent methods above.
 #[async_trait::async_trait]
 impl crate::internal::logger::Target for Target {
-    fn String(&self) -> String {
-        Target::String(self)
+    fn string(&self) -> String {
+        Target::string(self)
     }
-    fn Endpoint(&self) -> String {
-        Target::Endpoint(self)
+    fn endpoint(&self) -> String {
+        Target::endpoint(self)
     }
-    fn Stats(&self) -> types::TargetStats {
-        Target::Stats(self)
+    fn stats(&self) -> types::TargetStats {
+        Target::stats(self)
     }
-    async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        let Some(me) = self.selfRef.get().and_then(std::sync::Weak::upgrade) else {
+    async fn initialize(&self, ctx: &Ctx) -> Result<()> {
+        let Some(me) = self.self_ref.get().and_then(std::sync::Weak::upgrade) else {
             return Err(anyhow!("target was not created by New"));
         };
-        Target::Init(&me, ctx).await
+        Target::initialize(&me, ctx).await
     }
-    fn IsOnline(&self, ctx: &Ctx) -> bool {
-        Target::IsOnline(self, ctx.to_token())
+    fn is_online(&self, ctx: &Ctx) -> bool {
+        Target::is_online(self, ctx.to_token())
     }
-    fn Cancel(&self) {
-        Target::Cancel(self)
+    fn cancel(&self) {
+        Target::cancel(self)
     }
-    fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
-        Target::Send(self, ctx.to_token(), entryToValue(entry)?)
+    fn deliver_entry(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
+        Target::deliver_entry(self, ctx.to_token(), entry_to_value(entry)?)
     }
-    fn Type(&self) -> types::TargetType {
-        Target::Type(self)
+    fn type_(&self) -> types::TargetType {
+        Target::type_(self)
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -175,7 +175,7 @@ impl crate::internal::logger::Target for Target {
 }
 
 // entryToValue converts a log entry handed to the logger Target interface into its JSON value.
-fn entryToValue(entry: &dyn std::any::Any) -> Result<Value> {
+fn entry_to_value(entry: &dyn std::any::Any) -> Result<Value> {
     if let Some(v) = entry.downcast_ref::<Value>() {
         return Ok(v.clone());
     }

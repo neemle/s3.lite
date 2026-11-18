@@ -12,22 +12,22 @@ use chrono::{DateTime, Utc, NaiveDateTime, TimeZone};
 // RFC3339 a subset of the ISO8601 timestamp format. e.g 2014-04-29T18:30:38Z
 // Reply date format with millisecond precision.
 // TODO(port): Go layout "2006-01-02T15:04:05.000Z" mapped to chrono format
-pub const iso8601TimeFormat: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
+pub const ISO8601_TIME_FORMAT: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 // Reply date format with nanosecond precision.
-pub const iso8601TimeFormatLong: &str = "%Y-%m-%dT%H:%M:%S%.6fZ";
+pub const ISO8601_TIME_FORMAT_LONG: &str = "%Y-%m-%dT%H:%M:%S%.6fZ";
 
 /// ISO8601Format converts time 't' into ISO8601 time format expected in AWS S3 spec.
 ///
 /// This function is needed to avoid a Go's float64 precision bug, where Go avoids
 /// padding the extra '0' before the timezone.
-pub fn ISO8601Format(t: Timestamp) -> String {
+pub fn iso8601_format(t: Timestamp) -> String {
     // chrono pads the fraction to three digits, so the result always has the full layout width
-    t.format(iso8601TimeFormat).to_string()
+    t.format(ISO8601_TIME_FORMAT).to_string()
 }
 
 /// ISO8601Parse parses ISO8601 date string
-pub fn ISO8601Parse(iso8601: &str) -> Result<Timestamp> {
-    for layout in [iso8601TimeFormat, iso8601TimeFormatLong] {
+pub fn iso8601_parse(iso8601: &str) -> Result<Timestamp> {
+    for layout in [ISO8601_TIME_FORMAT, ISO8601_TIME_FORMAT_LONG] {
         if let Ok(t) = NaiveDateTime::parse_from_str(iso8601, layout) {
             return Ok(Timestamp(Utc.from_utc_datetime(&t)));
         }

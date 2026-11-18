@@ -272,8 +272,8 @@ impl StartArgs {
             crossdomain_xml: s.crossdomain_xml.unwrap_or_default(),
             interface: s.interface.unwrap_or_default(),
             conn_user_timeout: s.conn_user_timeout.unwrap_or(Duration::from_mins(10)),
-            idle_timeout: s.idle_timeout.unwrap_or(s3lite_http::internal::http::DefaultIdleTimeout),
-            read_header_timeout: s.read_header_timeout.unwrap_or(s3lite_http::internal::http::DefaultReadHeaderTimeout),
+            idle_timeout: s.idle_timeout.unwrap_or(s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT),
+            read_header_timeout: s.read_header_timeout.unwrap_or(s3lite_http::internal::http::DEFAULT_READ_HEADER_TIMEOUT),
             dns_cache_ttl: s.dns_cache_ttl.unwrap_or_default(),
             send_buf_size: s.send_buf_size.unwrap_or(mib),
             recv_buf_size: s.recv_buf_size.unwrap_or(mib),
@@ -293,7 +293,7 @@ impl StartArgs {
 }
 
 /// The name the binary was started as (the program name of the command line).
-pub(crate) fn appBinaryName() -> String {
+pub(crate) fn app_binary_name() -> String {
     std::env::args().next().and_then(|a| std::path::Path::new(&a).file_name().map(|s| s.to_string_lossy().to_string())).unwrap_or_else(|| "s3lite".to_string())
 }
 
@@ -370,7 +370,7 @@ mod tests {
 
     #[test]
     fn the_default_address_is_the_server_port() {
-        assert_eq!(DEFAULT_ADDRESS, format!(":{}", s3lite_api::cmd::GlobalSrvDefaultPort));
+        assert_eq!(DEFAULT_ADDRESS, format!(":{}", s3lite_api::cmd::GLOBAL_SRV_DEFAULT_PORT));
     }
 
     #[test]
@@ -413,7 +413,7 @@ mod tests {
     fn start_args_carry_the_defaults_of_the_server() {
         let a = StartArgs::server(&GlobalArgs::default(), server("server /d"));
         assert_eq!((a.address.as_str(), a.dirs.len(), a.log_size, a.send_buf_size), (":9000", 1, 10 * 4 * 1024 * 1024, 4 * 1024 * 1024));
-        assert_eq!(a.idle_timeout, s3lite_http::internal::http::DefaultIdleTimeout);
+        assert_eq!(a.idle_timeout, s3lite_http::internal::http::DEFAULT_IDLE_TIMEOUT);
         assert_eq!(a.dns_cache_ttl, Duration::ZERO, "zero selects the default of runDNSCache");
         assert!(a.memlimit.is_none() && a.config_dir.is_none() && a.log_prefix.is_none());
     }

@@ -7,13 +7,13 @@ use super::*;
 
 impl NotificationSys {
     // StorageInfo returns disk information across all peers
-    pub async fn StorageInfo(&self, ctx: &Ctx, objLayer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
+    pub async fn storage_info(&self, ctx: &Ctx, obj_layer: &dyn ObjectLayer, metrics: bool) -> StorageInfo {
         let sys = self;
-        let mut storageInfo = StorageInfo::default();
-        let replies: Arc<Mutex<Vec<StorageInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let mut storage_info = StorageInfo::default();
+        let replies: Arc<Mutex<Vec<StorageInfo>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
 
         let mut wg = tokio::task::JoinSet::new();
-        for (i, client) in sys.peerClients.iter().enumerate() {
+        for (i, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -23,11 +23,11 @@ impl NotificationSys {
                 let client = client.clone();
                 async move {
                     let idx = i;
-                    let info = match client.LocalStorageInfo(&ctx2, metrics).await {
+                    let info = match client.local_storage_info(&ctx2, metrics).await {
                         Ok(info) => info,
                         Err(_) => {
                             let mut info = StorageInfo::default();
-                            info.Disks = getOfflineDisks(&client.host.String(), &app.rt.endpoints.read());
+                            info.disks = get_offline_disks(&client.host.string(), &app.rt.endpoints.read());
                             info
                         }
                     };
@@ -39,22 +39,22 @@ impl NotificationSys {
 
         // Add local to this server.
         let mut replies = std::mem::take(&mut *replies.lock().unwrap());
-        replies.push(objLayer.LocalStorageInfo(ctx, metrics).await);
+        replies.push(obj_layer.local_storage_info(ctx, metrics).await);
 
-        storageInfo.Backend = objLayer.BackendInfo();
+        storage_info.backend = obj_layer.backend_info();
         for sinfo in replies.iter() {
-            storageInfo.Disks.extend(sinfo.Disks.iter().cloned());
+            storage_info.disks.extend(sinfo.disks.iter().cloned());
         }
 
-        storageInfo
+        storage_info
     }
 
     // ServerInfo - calls ServerInfo RPC call on all peers.
-    pub async fn ServerInfo(&self, ctx: &Ctx, metrics: bool) -> Vec<admin_types::ServerProperties> {
+    pub async fn server_info(&self, ctx: &Ctx, metrics: bool) -> Vec<admin_types::ServerProperties> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<admin_types::ServerProperties>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::ServerProperties>>> = Arc::new(Mutex::new(default_vec(sys.peer_clients.len())));
         let mut wg = tokio::task::JoinSet::new();
-        for (i, client) in sys.peerClients.iter().enumerate() {
+        for (i, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
@@ -65,13 +65,13 @@ impl NotificationSys {
                 async move {
                     let idx = i;
                     let ctx = ctx2.with_timeout(Duration::from_secs(10));
-                    let info = match client.ServerInfo(&ctx, metrics).await {
+                    let info = match client.server_info(&ctx, metrics).await {
                         Ok(info) => info,
                         Err(_) => {
                             let mut info = admin_types::ServerProperties::default();
-                            info.Endpoint = client.host.String();
-                            info.State = admin_types::ItemOffline.to_string();
-                            info.Disks = getOfflineDisks(&info.Endpoint, &app.rt.endpoints.read());
+                            info.endpoint = client.host.string();
+                            info.state = admin_types::ITEM_OFFLINE.to_string();
+                            info.disks = get_offline_disks(&info.endpoint, &app.rt.endpoints.read());
                             info
                         }
                     };
@@ -88,53 +88,53 @@ impl NotificationSys {
 
     // restClientFromHash will return a deterministic peerRESTClient based on s.
     // Will return nil if client is local.
-    pub(crate) fn restClientFromHash(&self, s: &str) -> Option<Arc<peerRESTClient>> {
+    pub(crate) fn rest_client_from_hash(&self, s: &str) -> Option<Arc<PeerRESTClient>> {
         let sys = self;
-        if sys.peerClients.is_empty() {
+        if sys.peer_clients.is_empty() {
             return None;
         }
-        let peerClients = &sys.allPeerClients;
-        if peerClients.is_empty() {
+        let peer_clients = &sys.all_peer_clients;
+        if peer_clients.is_empty() {
             return None;
         }
-        let idx = xxhash_rust::xxh64::xxh64(s.as_bytes(), 0) % (peerClients.len() as u64);
-        peerClients[idx as usize].clone()
+        let idx = xxhash_rust::xxh64::xxh64(s.as_bytes(), 0) % (peer_clients.len() as u64);
+        peer_clients[idx as usize].clone()
     }
 
     // GetPeerOnlineCount gets the count of online and offline nodes.
-    pub(crate) fn GetPeerOnlineCount(&self) -> (i32, i32) {
+    pub(crate) fn get_peer_online_count(&self) -> (i32, i32) {
         let sys = self;
-        let mut nodesOnline = 1; // Self is always online.
-        let mut nodesOffline = 0;
-        let mut nodesOnlineIndex = vec![false; sys.peerClients.len()];
+        let mut nodes_online = 1; // Self is always online.
+        let mut nodes_offline = 0;
+        let mut nodes_online_index = vec![false; sys.peer_clients.len()];
         std::thread::scope(|wg| {
-            for (_idx, (slot, client)) in nodesOnlineIndex.iter_mut().zip(sys.peerClients.iter()).enumerate() {
+            for (_idx, (slot, client)) in nodes_online_index.iter_mut().zip(sys.peer_clients.iter()).enumerate() {
                 let Some(client) = client else {
                     continue;
                 };
                 wg.spawn(move || {
-                    *slot = s3lite_rt::block_on(client.restClient.HealthCheckFn());
+                    *slot = s3lite_rt::block_on(client.rest_client.health_check_fn());
                 });
             }
         });
 
-        for online in nodesOnlineIndex.iter() {
+        for online in nodes_online_index.iter() {
             if *online {
-                nodesOnline += 1;
+                nodes_online += 1;
             } else {
-                nodesOffline += 1;
+                nodes_offline += 1;
             }
         }
-        (nodesOnline, nodesOffline)
+        (nodes_online, nodes_offline)
     }
 }
 
 // NewNotificationSys - creates new notification system object.
-pub fn NewNotificationSys(endpoints: EndpointServerPools, app: &'static AppState) -> NotificationSys {
-    let (remote, all) = newPeerRestClients(&endpoints, rpcHostOf(app));
+pub fn new_notification_sys(endpoints: EndpointServerPools, app: &'static AppState) -> NotificationSys {
+    let (remote, all) = new_peer_rest_clients(&endpoints, rpc_host_of(app));
     NotificationSys {
-        peerClients: remote.into_iter().map(Some).collect(),
-        allPeerClients: all,
+        peer_clients: remote.into_iter().map(Some).collect(),
+        all_peer_clients: all,
         app,
     }
 }

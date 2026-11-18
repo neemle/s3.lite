@@ -37,7 +37,7 @@ pub enum Payload<'a> {
 /// A request without an `AWS4-HMAC-SHA256` authorization is `ErrAccessDenied`.
 pub async fn verify_header_v4(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, what: (Scope<'_>, Payload<'_>)) -> (auth::Credentials, bool, APIErrorCode) {
     match verify(auth, ctx, head, what).await {
-        Ok((cred, owner)) => (cred, owner, ErrNone),
+        Ok((cred, owner)) => (cred, owner, ERR_NONE),
         Err(code) => (auth::Credentials::default(), false, code),
     }
 }
@@ -48,11 +48,11 @@ async fn verify(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, (scope, payload):
     check_scope(&authz.credential, scope)?;
     let headers = signed_headers(head, &authz.signed_headers)?;
     let (cred, owner, code) = check_key_valid(auth, ctx, &head.session_token(), authz.credential.access_key_id).await;
-    if code != ErrNone {
+    if code != ERR_NONE {
         return Err(code);
     }
     let date = request_date(head, &authz.credential)?;
-    Signed { head, authz: &authz, headers: &headers, payload_hash: &payload_hash, date: &date }.check(&cred.SecretKey)?;
+    Signed { head, authz: &authz, headers: &headers, payload_hash: &payload_hash, date: &date }.check(&cred.secret_key)?;
     Ok((cred, owner))
 }
 
@@ -61,8 +61,8 @@ fn payload_hash(head: &ReqHead, payload: Payload<'_>) -> Verdict<String> {
     match payload {
         Payload::Body(body) => Ok(hex::encode(Sha256::digest(body))),
         Payload::Declared => match head.header(SHA256_HEADER) {
-            "" => Err(ErrAccessDenied),
-            streaming if streaming.starts_with("STREAMING-") => Err(ErrAccessDenied),
+            "" => Err(ERR_ACCESS_DENIED),
+            streaming if streaming.starts_with("STREAMING-") => Err(ERR_ACCESS_DENIED),
             declared => Ok(declared.to_string()),
         },
     }
@@ -71,13 +71,13 @@ fn payload_hash(head: &ReqHead, payload: Payload<'_>) -> Verdict<String> {
 fn parse_authorization<'a>(head: &'a ReqHead) -> Verdict<AuthorizationV4<'a>> {
     let value = head.header("authorization");
     if !value.starts_with(ALGORITHM) {
-        return Err(ErrAccessDenied);
+        return Err(ERR_ACCESS_DENIED);
     }
     let authz = AuthorizationV4::parse(value).map_err(|err| match err {
-        ParseAuthorizationError::InvalidSignature => ErrSignatureDoesNotMatch,
-        _ => ErrAuthorizationHeaderMalformed,
+        ParseAuthorizationError::InvalidSignature => ERR_SIGNATURE_DOES_NOT_MATCH,
+        _ => ERR_AUTHORIZATION_HEADER_MALFORMED,
     })?;
-    if authz.algorithm == ALGORITHM { Ok(authz) } else { Err(ErrSignatureVersionNotSupported) }
+    if authz.algorithm == ALGORITHM { Ok(authz) } else { Err(ERR_SIGNATURE_VERSION_NOT_SUPPORTED) }
 }
 
 /// The names (lowercase) of the headers a header-signed SigV4 request signed; None for any other request (a presigned one
@@ -92,16 +92,16 @@ pub fn signed_header_names(head: &ReqHead) -> Option<Vec<String>> {
 
 /// The access key, the region and the service of the credential scope.
 fn check_scope(credential: &CredentialV4<'_>, scope: Scope<'_>) -> Verdict<()> {
-    if !auth::IsAccessKeyValid(credential.access_key_id) {
-        return Err(ErrInvalidAccessKeyID);
+    if !auth::is_access_key_valid(credential.access_key_id) {
+        return Err(ERR_INVALID_ACCESS_KEY_ID);
     }
     if !region_matches(credential.aws_region, scope.region) {
-        return Err(ErrAuthorizationHeaderMalformed);
+        return Err(ERR_AUTHORIZATION_HEADER_MALFORMED);
     }
     match (credential.aws_service == scope.service, scope.service) {
         (true, _) => Ok(()),
-        (false, "sts") => Err(ErrInvalidServiceSTS),
-        (false, _) => Err(ErrInvalidServiceS3),
+        (false, "sts") => Err(ERR_INVALID_SERVICE_STS),
+        (false, _) => Err(ERR_INVALID_SERVICE_S3),
     }
 }
 
@@ -110,7 +110,7 @@ fn check_scope(credential: &CredentialV4<'_>, scope: Scope<'_>) -> Verdict<()> {
 fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, String)>> {
     let names: Vec<String> = names.iter().map(|name| name.to_ascii_lowercase()).collect();
     if !names.iter().any(|name| name == "host") {
-        return Err(ErrUnsignedHeaders);
+        return Err(ERR_UNSIGNED_HEADERS);
     }
     let mut pairs = Vec::with_capacity(names.len());
     for name in &names {
@@ -118,7 +118,7 @@ fn signed_headers(head: &ReqHead, names: &[&str]) -> Verdict<Vec<(String, String
     }
     let amz_headers = head.headers.keys().map(|name| name.as_str()).filter(|name| name.starts_with("x-amz-") && *name != SHA256_HEADER);
     if amz_headers.into_iter().any(|name| !names.iter().any(|signed| signed == name)) {
-        return Err(ErrUnsignedHeaders);
+        return Err(ERR_UNSIGNED_HEADERS);
     }
     Ok(pairs)
 }
@@ -133,22 +133,22 @@ fn header_values(head: &ReqHead, name: &str) -> Verdict<Vec<String>> {
         (true, "host") => Ok(vec![head.host.clone()]),
         (true, "expect") => Ok(vec!["100-continue".to_string()]),
         (true, "content-length") => Ok(vec![head.content_length.to_string()]),
-        (true, _) => Err(ErrUnsignedHeaders),
+        (true, _) => Err(ERR_UNSIGNED_HEADERS),
     }
 }
 
 /// The date of the request (`x-amz-date`, else `Date`): it must be the date of the credential scope and within the clock skew
 /// the server allows.
 fn request_date(head: &ReqHead, credential: &CredentialV4<'_>) -> Verdict<AmzDate> {
-    let value = [head.header("x-amz-date"), head.header("date")].into_iter().find(|value| !value.is_empty()).ok_or(ErrMissingDateHeader)?;
-    let date = AmzDate::parse(value).map_err(|_| ErrMalformedDate)?;
+    let value = [head.header("x-amz-date"), head.header("date")].into_iter().find(|value| !value.is_empty()).ok_or(ERR_MISSING_DATE_HEADER)?;
+    let date = AmzDate::parse(value).map_err(|_| ERR_MALFORMED_DATE)?;
     if date.fmt_date().as_str() != credential.date {
-        return Err(ErrSignatureDoesNotMatch);
+        return Err(ERR_SIGNATURE_DOES_NOT_MATCH);
     }
-    let sent = date.to_time().ok_or(ErrMalformedDate)?.as_second();
+    let sent = date.to_time().ok_or(ERR_MALFORMED_DATE)?.as_second();
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX));
-    if now.abs_diff(sent) > globalMaxSkewTime.as_secs() {
-        return Err(ErrRequestTimeTooSkewed);
+    if now.abs_diff(sent) > GLOBAL_MAX_SKEW_TIME.as_secs() {
+        return Err(ERR_REQUEST_TIME_TOO_SKEWED);
     }
     Ok(date)
 }
@@ -166,7 +166,7 @@ impl Signed<'_> {
     /// The canonical request: the method, the decoded path (encoded again by the canonicalization), the query, the signed
     /// headers and the payload hash.
     fn canonical_request(&self) -> String {
-        let path = url::ParseRequestURI(&self.head.target).map(|target| target.Path).unwrap_or_default();
+        let path = url::parse_request_uri(&self.head.target).map(|target| target.path).unwrap_or_default();
         let query: Vec<(&str, &str)> = self.head.form().0.iter().flat_map(|(key, values)| values.iter().map(move |value| (key.as_str(), value.as_str()))).collect();
         let headers: Vec<(&str, &str)> = self.headers.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
         s3s_sigv4::create_canonical_request(self.head.method.as_str(), &path, &query, &headers, s3s_sigv4::Payload::SingleChunk(self.payload_hash))
@@ -177,6 +177,6 @@ impl Signed<'_> {
         let CredentialV4 { aws_region: region, aws_service: service, .. } = self.authz.credential;
         let to_sign = s3s_sigv4::create_string_to_sign(&self.canonical_request(), self.date, region, service);
         let signature = s3s_sigv4::calculate_signature(&to_sign, secret_key, self.date, region, service);
-        if bool::from(signature.as_bytes().ct_eq(self.authz.signature.as_bytes())) { Ok(()) } else { Err(ErrSignatureDoesNotMatch) }
+        if bool::from(signature.as_bytes().ct_eq(self.authz.signature.as_bytes())) { Ok(()) } else { Err(ERR_SIGNATURE_DOES_NOT_MATCH) }
     }
 }

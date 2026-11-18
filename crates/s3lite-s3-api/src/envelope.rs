@@ -10,7 +10,7 @@ use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 use http::{HeaderMap, HeaderName, HeaderValue};
-use s3lite_services::cmd::{AppState, SrvStoreName};
+use s3lite_services::cmd::{AppState, SRV_STORE_NAME};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -87,7 +87,7 @@ fn close(call: &Call, head: Head, received: &Tally, sent: &Tally) {
 /// security headers are set by the `SetResponseHeaderLayer`s of the stack.)
 fn identify(h: &mut HeaderMap, call: &Call) {
     put(h, "x-amz-request-id", &call.id);
-    put(h, "server", SrvStoreName);
+    put(h, "server", SRV_STORE_NAME);
     let host_id = call.state.rt.local_node_name_hex.read().clone();
     if !host_id.is_empty() {
         put(h, "x-amz-id-2", &host_id);

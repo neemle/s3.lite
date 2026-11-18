@@ -17,7 +17,7 @@ impl Default for BatchJobType {
 }
 
 impl BatchJobType {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.to_string()
     }
 
@@ -27,10 +27,10 @@ impl BatchJobType {
 
     fn intern(s: &str) -> BatchJobType {
         match s {
-            "replicate" => BatchJobReplicate,
-            "keyrotate" => BatchJobKeyRotate,
-            "expire" => BatchJobExpire,
-            "catalog" => BatchJobCatalog,
+            "replicate" => BATCH_JOB_REPLICATE,
+            "keyrotate" => BATCH_JOB_KEY_ROTATE,
+            "expire" => BATCH_JOB_EXPIRE,
+            "catalog" => BATCH_JOB_CATALOG,
             "" => BatchJobType(""),
             other => BatchJobType(Box::leak(other.to_string().into_boxed_str())),
         }
@@ -93,30 +93,30 @@ impl<'de> Deserialize<'de> for BatchJobType {
 }
 
 // BatchJobReplicate batch job type for replication
-pub const BatchJobReplicate: BatchJobType = BatchJobType("replicate");
+pub const BATCH_JOB_REPLICATE: BatchJobType = BatchJobType("replicate");
 // BatchJobKeyRotate batch job type for key rotation
-pub const BatchJobKeyRotate: BatchJobType = BatchJobType("keyrotate");
+pub const BATCH_JOB_KEY_ROTATE: BatchJobType = BatchJobType("keyrotate");
 // BatchJobExpire batch job type for expiry
-pub const BatchJobExpire: BatchJobType = BatchJobType("expire");
+pub const BATCH_JOB_EXPIRE: BatchJobType = BatchJobType("expire");
 // BatchJobCatalog batch job type for catalog
-pub const BatchJobCatalog: BatchJobType = BatchJobType("catalog");
+pub const BATCH_JOB_CATALOG: BatchJobType = BatchJobType("catalog");
 
 // SupportedJobTypes supported job types
-pub const SupportedJobTypes: [BatchJobType; 4] = [BatchJobReplicate, BatchJobKeyRotate, BatchJobExpire, BatchJobCatalog];
+pub const SUPPORTED_JOB_TYPES: [BatchJobType; 4] = [BATCH_JOB_REPLICATE, BATCH_JOB_KEY_ROTATE, BATCH_JOB_EXPIRE, BATCH_JOB_CATALOG];
 
 // BatchJobResult returned by StartBatchJob
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BatchJobResult {
     #[serde(rename = "id", default)]
-    pub ID: String,
+    pub id: String,
     #[serde(rename = "type", default)]
-    pub Type: BatchJobType,
+    pub type_: BatchJobType,
     #[serde(rename = "user", default, skip_serializing_if = "String::is_empty")]
-    pub User: String,
+    pub user: String,
     #[serde(rename = "started", default)]
-    pub Started: Timestamp,
+    pub started: Timestamp,
     #[serde(rename = "elapsed", default, skip_serializing_if = "is_zero_duration", with = "super::trace::go_duration")]
-    pub Elapsed: std::time::Duration,
+    pub elapsed: std::time::Duration,
 }
 
 fn is_zero_duration(d: &std::time::Duration) -> bool {
@@ -128,14 +128,14 @@ fn is_zero_duration(d: &std::time::Duration) -> bool {
 pub struct ListBatchJobsResult {
     // Go appends to a nil slice: no jobs is `"jobs": null`
     #[serde(rename = "jobs", default, serialize_with = "crate::gomap::null_if_empty_vec", deserialize_with = "crate::gomap::vec_null_ok")]
-    pub Jobs: Vec<BatchJobResult>,
+    pub jobs: Vec<BatchJobResult>,
 }
 
 // BatchJobStatus returned by DescribeBatchJob / BatchJobStatus
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BatchJobStatus {
     #[serde(rename = "LastMetric", default)]
-    pub LastMetric: JobMetric,
+    pub last_metric: JobMetric,
 }
 
 // BatchJobRequest is the generic request/response envelope used by StartBatchJob/DescribeBatchJob.

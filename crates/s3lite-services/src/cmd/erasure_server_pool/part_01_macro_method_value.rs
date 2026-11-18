@@ -20,157 +20,157 @@ macro_rules! method_value {
     }};
 }
 
-pub struct erasureServerPools {
-    pub poolMetaMutex: tokio::sync::RwLock<()>,
-    pub poolMeta: parking_lot::RwLock<poolMeta>,
+pub struct ErasureServerPools {
+    pub pool_meta_mutex: tokio::sync::RwLock<()>,
+    pub pool_meta: parking_lot::RwLock<PoolMeta>,
 
-    pub rebalMu: tokio::sync::RwLock<()>,
-    pub rebalMeta: parking_lot::RwLock<Option<rebalanceMeta>>,
-    pub rebalCancel: parking_lot::Mutex<Option<Ctx>>,
+    pub rebal_mu: tokio::sync::RwLock<()>,
+    pub rebal_meta: parking_lot::RwLock<Option<RebalanceMeta>>,
+    pub rebal_cancel: parking_lot::Mutex<Option<Ctx>>,
 
-    pub deploymentID: [u8; 16],
-    pub distributionAlgo: String,
+    pub deployment_id: [u8; 16],
+    pub distribution_algo: String,
 
-    pub serverPools: Vec<Arc<erasureSets>>,
+    pub server_pools: Vec<Arc<ErasureSets>>,
 
     // Active decommission canceler
-    pub decommissionCancelers: parking_lot::Mutex<Vec<Option<Ctx>>>,
+    pub decommission_cancelers: parking_lot::Mutex<Vec<Option<Ctx>>>,
 
-    pub s3Peer: Arc<S3PeerSys>,
+    pub s3_peer: Arc<S3PeerSys>,
 
-    pub mpCache: dashmap::DashMap<String, MultipartInfo>,
+    pub mp_cache: dashmap::DashMap<String, MultipartInfo>,
 
     // The shared handles of this object layer (drives, lock timeouts, shard buffer pool).
     pub deps: Arc<ObjectLayerDeps>,
 
     // Rust-only: back-reference so that `&self` methods can obtain the Arc (Go has *erasureServerPools).
-    pub selfRef: std::sync::Weak<erasureServerPools>,
+    pub self_ref: std::sync::Weak<ErasureServerPools>,
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     /// The system directory of this deployment.
     pub fn sys(&self) -> &SysDirs {
         &self.deps.sys
     }
 
     // Rust-only helper: Go passes the *erasureServerPools pointer around freely.
-    pub fn arc(&self) -> Arc<erasureServerPools> {
-        self.selfRef.upgrade().expect("erasureServerPools dropped")
+    pub fn arc(&self) -> Arc<ErasureServerPools> {
+        self.self_ref.upgrade().expect("erasureServerPools dropped")
     }
 
-    pub(crate) fn SinglePool(&self) -> bool {
-        self.serverPools.len() == 1
+    pub(crate) fn single_pool(&self) -> bool {
+        self.server_pools.len() == 1
     }
 }
 
 // Initialize new pool of erasure sets.
-pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServerPools, deps: Arc<ObjectLayerDeps>) -> Result<ObjectLayerParts> {
-    let mut deploymentID = String::new();
-    let mut commonParityDrives = 0;
+pub async fn new_erasure_server_pools(ctx: &Ctx, endpoint_server_pools: EndpointServerPools, deps: Arc<ObjectLayerDeps>) -> Result<ObjectLayerParts> {
+    let mut deployment_id = String::new();
+    let mut common_parity_drives = 0;
     let _err: Option<Error>;
 
-    let mut formats: Vec<Option<formatErasureV3>> = vec![None; endpointServerPools.len()];
-    let mut storageDisks: Vec<Vec<Option<Arc<dyn StorageAPI>>>> = vec![Vec::new(); endpointServerPools.len()];
-    let mut serverPools: Vec<Option<Arc<erasureSets>>> = vec![None; endpointServerPools.len()];
-    let s3Peer = Arc::new(NewS3PeerSys(&endpointServerPools, &deps));
-    let distributionAlgo = formatErasureVersionV3DistributionAlgoV3.to_string();
-    let mut zDeploymentID = [0u8; 16];
+    let mut formats: Vec<Option<FormatErasureV3>> = vec![None; endpoint_server_pools.len()];
+    let mut storage_disks: Vec<Vec<Option<Arc<dyn StorageAPI>>>> = vec![Vec::new(); endpoint_server_pools.len()];
+    let mut server_pools: Vec<Option<Arc<ErasureSets>>> = vec![None; endpoint_server_pools.len()];
+    let s3_peer = Arc::new(new_s3_peer_sys(&endpoint_server_pools, &deps));
+    let distribution_algo = FORMAT_ERASURE_VERSION_V3_DISTRIBUTION_ALGO_V3.to_string();
+    let mut z_deployment_id = [0u8; 16];
 
-    let mut localDrives: Vec<Arc<dyn StorageAPI>> = Vec::new();
-    let local = endpointServerPools.FirstLocal();
-    for (i, ep) in endpointServerPools.iter().enumerate() {
+    let mut local_drives: Vec<Arc<dyn StorageAPI>> = Vec::new();
+    let local = endpoint_server_pools.first_local();
+    for (i, ep) in endpoint_server_pools.iter().enumerate() {
         // If storage class is not set during startup, default values are used
         // -- Default for Reduced Redundancy Storage class is, parity = 2
         // -- Default for Standard Storage class is, parity = 2 - disks 4, 5
         // -- Default for Standard Storage class is, parity = 3 - disks 6, 7
         // -- Default for Standard Storage class is, parity = 4 - disks 8 to 16
-        if commonParityDrives == 0 {
-            commonParityDrives = ecDrivesNoConfig(ep.DrivesPerSet)?;
+        if common_parity_drives == 0 {
+            common_parity_drives = ec_drives_no_config(ep.drives_per_set)?;
         }
 
-        if let Err(e) = storageclass::ValidateParity(commonParityDrives as i32, ep.DrivesPerSet as i32) {
-            return Err(anyhow!("parity validation returned an error: {} <- ({}, {}), for pool({})", e, commonParityDrives, ep.DrivesPerSet, units::ordinal(i + 1)));
+        if let Err(e) = storageclass::validate_parity(common_parity_drives as i32, ep.drives_per_set as i32) {
+            return Err(anyhow!("parity validation returned an error: {} <- ({}, {}), for pool({})", e, common_parity_drives, ep.drives_per_set, units::ordinal(i + 1)));
         }
 
-        let r = bootstrapTrace(&*deps, "waitForFormatErasure: loading disks", async {
-            waitForFormatErasure(&deps, &FormatPool { firstDisk: local, endpoints: &ep.Endpoints, poolCount: i + 1, setCount: ep.SetCount, setDriveCount: ep.DrivesPerSet, deploymentID: &deploymentID }).await
+        let r = bootstrap_trace(&*deps, "waitForFormatErasure: loading disks", async {
+            wait_for_format_erasure(&deps, &FormatPool { first_disk: local, endpoints: &ep.endpoints, pool_count: i + 1, set_count: ep.set_count, set_drive_count: ep.drives_per_set, deployment_id: &deployment_id }).await
         }).await;
         match r {
             Ok((d, f)) => {
-                storageDisks[i] = d;
+                storage_disks[i] = d;
                 formats[i] = Some(f);
             }
             Err(e) => return Err(e),
         }
 
-        if deploymentID.is_empty() {
+        if deployment_id.is_empty() {
             // all pools should have same deployment ID
-            deploymentID = formats[i].as_ref().unwrap().ID.clone();
+            deployment_id = formats[i].as_ref().unwrap().id.clone();
         }
 
         // Validate if users brought different DeploymentID pools.
-        if deploymentID != formats[i].as_ref().unwrap().ID {
-            return Err(anyhow!("all pools must have same deployment ID - expected {}, got {} for pool({})", deploymentID, formats[i].as_ref().unwrap().ID, units::ordinal(i + 1)));
+        if deployment_id != formats[i].as_ref().unwrap().id {
+            return Err(anyhow!("all pools must have same deployment ID - expected {}, got {} for pool({})", deployment_id, formats[i].as_ref().unwrap().id, units::ordinal(i + 1)));
         }
 
-        let r = bootstrapTrace(&*deps, &format!("newErasureSets: initializing {} pool", units::ordinal(i + 1)), async {
-            newErasureSets(ctx, ep.clone(), storageDisks[i].clone(), formats[i].clone().unwrap(), commonParityDrives, i, deps.clone()).await
+        let r = bootstrap_trace(&*deps, &format!("newErasureSets: initializing {} pool", units::ordinal(i + 1)), async {
+            new_erasure_sets(ctx, ep.clone(), storage_disks[i].clone(), formats[i].clone().unwrap(), common_parity_drives, i, deps.clone()).await
         }).await;
-        serverPools[i] = Some(r?);
+        server_pools[i] = Some(r?);
 
         // NOTE: Go compares a 16 byte slice against an empty slice here, which is never equal.
-        if !deploymentID.is_empty() && zDeploymentID[..] == b""[..] {
-            zDeploymentID = *uuid::Uuid::parse_str(&deploymentID).unwrap().as_bytes();
+        if !deployment_id.is_empty() && z_deployment_id[..] == b""[..] {
+            z_deployment_id = *uuid::Uuid::parse_str(&deployment_id).unwrap().as_bytes();
         }
 
-        for storageDisk in storageDisks[i].iter().flatten() {
-            if storageDisk.IsLocal() {
-                localDrives.push(storageDisk.clone());
+        for storage_disk in storage_disks[i].iter().flatten() {
+            if storage_disk.is_local() {
+                local_drives.push(storage_disk.clone());
             }
         }
     }
 
-    let serverPools: Vec<Arc<erasureSets>> = serverPools.into_iter().map(|p| p.unwrap()).collect();
+    let server_pools: Vec<Arc<ErasureSets>> = server_pools.into_iter().map(|p| p.unwrap()).collect();
 
     if !deps.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        let mut m: HashMap<String, Arc<dyn StorageAPI>> = HashMap::with_capacity(localDrives.len());
-        for drive in &localDrives {
-            m.insert(drive.Endpoint().String(), drive.clone());
+        let mut m: HashMap<String, Arc<dyn StorageAPI>> = HashMap::with_capacity(local_drives.len());
+        for drive in &local_drives {
+            m.insert(drive.endpoint().string(), drive.clone());
         }
         deps.drives.replace_map(m); // globalLocalDrivesMap
     }
 
-    let nPools = serverPools.len();
-    let z = Arc::new_cyclic(|w| erasureServerPools {
-        poolMetaMutex: tokio::sync::RwLock::new(()),
-        poolMeta: parking_lot::RwLock::new(poolMeta::default()),
-        rebalMu: tokio::sync::RwLock::new(()),
-        rebalMeta: parking_lot::RwLock::new(None),
-        rebalCancel: parking_lot::Mutex::new(None),
-        deploymentID: zDeploymentID,
-        distributionAlgo: distributionAlgo,
-        serverPools: serverPools,
-        decommissionCancelers: parking_lot::Mutex::new(vec![None; nPools]),
-        s3Peer: s3Peer,
-        mpCache: dashmap::DashMap::new(),
+    let n_pools = server_pools.len();
+    let z = Arc::new_cyclic(|w| ErasureServerPools {
+        pool_meta_mutex: tokio::sync::RwLock::new(()),
+        pool_meta: parking_lot::RwLock::new(PoolMeta::default()),
+        rebal_mu: tokio::sync::RwLock::new(()),
+        rebal_meta: parking_lot::RwLock::new(None),
+        rebal_cancel: parking_lot::Mutex::new(None),
+        deployment_id: z_deployment_id,
+        distribution_algo: distribution_algo,
+        server_pools: server_pools,
+        decommission_cancelers: parking_lot::Mutex::new(vec![None; n_pools]),
+        s3_peer: s3_peer,
+        mp_cache: dashmap::DashMap::new(),
         deps: deps.clone(),
-        selfRef: w.clone(),
+        self_ref: w.clone(),
     });
 
     // Initialize the pool meta, but set it to not save.
     // When z.Init below has loaded the poolmeta will be initialized,
     // and allowed to save.
-    *z.poolMeta.write() = newPoolMeta(&z, &poolMeta::default());
-    z.poolMeta.write().dontSave = true;
+    *z.pool_meta.write() = new_pool_meta(&z, &PoolMeta::default());
+    z.pool_meta.write().dont_save = true;
 
-    let leader_lock = bootstrapTrace(&*deps, "newSharedLock", async {
-        newSharedLock(GlobalContext.clone(), z.clone(), "leader.lock".to_string(), deps.shared_lock_timeout.clone())
+    let leader_lock = bootstrap_trace(&*deps, "newSharedLock", async {
+        new_shared_lock(GLOBAL_CONTEXT.clone(), z.clone(), "leader.lock".to_string(), deps.shared_lock_timeout.clone())
     }).await;
 
     // Start self healing after the object initialization
     // so various tasks will be useful
-    bootstrapTrace(&*deps, "initAutoHeal", async {
-        initAutoHeal(&GlobalContext, z.clone()).await;
+    bootstrap_trace(&*deps, "initAutoHeal", async {
+        init_auto_heal(&GLOBAL_CONTEXT, z.clone()).await;
     }).await;
 
     // initialize the object layer.
@@ -178,15 +178,15 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
 
     let mut attempt = 1;
     loop {
-        let err = bootstrapTrace(&*deps, &format!("poolMeta.Init: loading pool metadata, attempt: {attempt}"), async {
-            z.Init(ctx).await // Initializes all pools.
+        let err = bootstrap_trace(&*deps, &format!("poolMeta.Init: loading pool metadata, attempt: {attempt}"), async {
+            z.initialize(ctx).await // Initializes all pools.
         }).await;
         if let Err(err) = err {
-            if !configRetriableErrors(Some(&err)) {
-                logger::Fatal(&err, "Unable to initialize backend", &[]);
+            if !config_retriable_errors(Some(&err)) {
+                logger::log_fatal(&err, "Unable to initialize backend", &[]);
             }
             let retry = Duration::from_secs_f64(rand::random::<f64>() * 5.0);
-            storageLogIf(ctx, Some(&anyhow!("Unable to initialize backend: {err}, retrying in {retry:?}")), &[]);
+            storage_log_if(ctx, Some(&anyhow!("Unable to initialize backend: {err}, retrying in {retry:?}")), &[]);
             tokio::time::sleep(retry).await;
             attempt += 1;
             continue;
@@ -202,16 +202,16 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
         let ctx = ctx.clone();
         spawn_supervised("stale multipart cache cleanup", ctx.to_token(), move || {
             let (z, ctx) = (z.clone(), ctx.clone());
-            async move { z.cleanupStaleMPCache(&ctx).await }
+            async move { z.cleanup_stale_mp_cache(&ctx).await }
         });
     }
 
     Ok(ObjectLayerParts { objects: z, leader_lock })
 }
 
-impl erasureServerPools {
-    pub(crate) async fn cleanupStaleMPCache(&self, ctx: &Ctx) {
-        let timer = tokio::time::sleep(self.deps.cfg.api_config.getStaleUploadsCleanupInterval());
+impl ErasureServerPools {
+    pub(crate) async fn cleanup_stale_mp_cache(&self, ctx: &Ctx) {
+        let timer = tokio::time::sleep(self.deps.cfg.api_config.get_stale_uploads_cleanup_interval());
         tokio::pin!(timer);
 
         loop {
@@ -221,8 +221,8 @@ impl erasureServerPools {
                 }
                 _ = &mut timer => {
                     // z.mpCache.Range(...)
-                    self.mpCache.retain(|_id, info| {
-                        if Timestamp::now().signed_duration_since(*info.Initiated).to_std().unwrap_or_default() >= self.deps.cfg.api_config.getStaleUploadsExpiry() {
+                    self.mp_cache.retain(|_id, info| {
+                        if Timestamp::now().signed_duration_since(*info.initiated).to_std().unwrap_or_default() >= self.deps.cfg.api_config.get_stale_uploads_expiry() {
                             // z.mpCache.Delete(id)
                             // No need to notify to peers, each node will delete its own cache.
                             return false;
@@ -231,48 +231,48 @@ impl erasureServerPools {
                     });
 
                     // Reset for the next interval
-                    timer.as_mut().reset(tokio::time::Instant::now() + self.deps.cfg.api_config.getStaleUploadsCleanupInterval());
+                    timer.as_mut().reset(tokio::time::Instant::now() + self.deps.cfg.api_config.get_stale_uploads_cleanup_interval());
                 }
             }
         }
     }
 
-    pub fn NewNSLock(&self, bucket: &str, objects: impl crate::cmd::namespace_lock::NsObjects) -> Arc<dyn RWLocker> {
-        self.serverPools[0].NewNSLock(bucket, objects)
+    pub fn new_ns_lock(&self, bucket: &str, objects: impl crate::cmd::namespace_lock::NsObjects) -> Arc<dyn RWLocker> {
+        self.server_pools[0].new_ns_lock(bucket, objects)
     }
 
     // Return the disks belonging to the poolIdx, and setIdx.
-    pub fn GetDisks(&self, poolIdx: usize, setIdx: usize) -> Result<Vec<Option<Arc<dyn StorageAPI>>>> {
-        if poolIdx < self.serverPools.len() && setIdx < self.serverPools[poolIdx].sets.len() {
-            return Ok(self.serverPools[poolIdx].sets[setIdx].getDisks());
+    pub fn get_disks(&self, pool_idx: usize, set_idx: usize) -> Result<Vec<Option<Arc<dyn StorageAPI>>>> {
+        if pool_idx < self.server_pools.len() && set_idx < self.server_pools[pool_idx].sets.len() {
+            return Ok(self.server_pools[pool_idx].sets[set_idx].get_disks());
         }
-        Err(anyhow!("Matching pool {}, set {} not found", units::ordinal(poolIdx + 1), units::ordinal(setIdx + 1)))
+        Err(anyhow!("Matching pool {}, set {} not found", units::ordinal(pool_idx + 1), units::ordinal(set_idx + 1)))
     }
 
     // Return the count of disks in each pool
-    pub fn SetDriveCounts(&self) -> Vec<i32> {
-        let mut setDriveCounts = vec![0i32; self.serverPools.len()];
-        for i in 0..self.serverPools.len() {
-            setDriveCounts[i] = self.serverPools[i].SetDriveCount() as i32;
+    pub fn set_drive_counts(&self) -> Vec<i32> {
+        let mut set_drive_counts = vec![0i32; self.server_pools.len()];
+        for i in 0..self.server_pools.len() {
+            set_drive_counts[i] = self.server_pools[i].set_drive_count() as i32;
         }
-        setDriveCounts
+        set_drive_counts
     }
 }
 
-pub(crate) type serverPoolsAvailableSpace = Vec<poolAvailableSpace>;
+pub(crate) type ServerPoolsAvailableSpace = Vec<PoolAvailableSpace>;
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct poolAvailableSpace {
-    pub Index: usize,
-    pub Available: u64,    // in bytes
-    pub MaxUsedPct: i32,   // Used disk percentage of most filled disk, rounded down.
+pub(crate) struct PoolAvailableSpace {
+    pub index: usize,
+    pub available: u64,    // in bytes
+    pub max_used_pct: i32,   // Used disk percentage of most filled disk, rounded down.
 }
 
 // TotalAvailable - total available space
-pub(crate) fn serverPoolsAvailableSpace_TotalAvailable(p: &serverPoolsAvailableSpace) -> u64 {
+pub(crate) fn server_pools_available_space_total_available(p: &ServerPoolsAvailableSpace) -> u64 {
     let mut total_ = 0u64;
     for z in p.iter() {
-        total_ += z.Available;
+        total_ += z.available;
     }
     total_
 }

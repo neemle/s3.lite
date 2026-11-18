@@ -13,7 +13,7 @@ use futures::future::BoxFuture;
 
 
 // &tls.Config{RootCAs: globalRootCAs, CipherSuites: crypto.TLSCiphers()}
-fn gridTLSConfig(app: &'static AppState) -> Option<Arc<rustls::ClientConfig>> {
+fn grid_tls_config(app: &'static AppState) -> Option<Arc<rustls::ClientConfig>> {
     // TODO(port): CipherSuites: crypto::TLSCiphers() has no direct rustls equivalent here
     let mut roots = rustls::RootCertStore::empty();
     if let Some(cas) = app.rt.root_c_as.read().clone() {
@@ -21,20 +21,20 @@ fn gridTLSConfig(app: &'static AppState) -> Option<Arc<rustls::ClientConfig>> {
             let _ = roots.add(rustls::pki_types::CertificateDer::from(der.clone()));
         }
     }
-    Some(Arc::new(crate::internal::http::RootsClientConfig(roots)))
+    Some(Arc::new(crate::internal::http::roots_client_config(roots)))
 }
 
 // xhttp::Conn (Send only) as a grid NetConn (needs Sync): serialise access through a mutex.
-struct gridSyncConn(std::sync::Mutex<xhttp::Conn>);
+struct GridSyncConn(std::sync::Mutex<xhttp::Conn>);
 
-impl tokio::io::AsyncRead for gridSyncConn {
+impl tokio::io::AsyncRead for GridSyncConn {
     fn poll_read(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut tokio::io::ReadBuf<'_>) -> std::task::Poll<std::io::Result<()>> {
         let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         tokio::io::AsyncRead::poll_read(std::pin::Pin::new(&mut **g), cx, buf)
     }
 }
 
-impl tokio::io::AsyncWrite for gridSyncConn {
+impl tokio::io::AsyncWrite for GridSyncConn {
     fn poll_write(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         let mut g = self.get_mut().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         tokio::io::AsyncWrite::poll_write(std::pin::Pin::new(&mut **g), cx, buf)
@@ -50,8 +50,8 @@ impl tokio::io::AsyncWrite for gridSyncConn {
 }
 
 // globalDNSCache.lookup_host as an xhttp::LookupHost
-fn gridLookupHost() -> xhttp::LookupHost {
-    let resolver = globalDNSCache.clone();
+fn grid_lookup_host() -> xhttp::LookupHost {
+    let resolver = GLOBAL_DNS_CACHE.clone();
     Arc::new(move |_ctx: tokio_util::sync::CancellationToken, host: String| {
         let resolver = resolver.clone();
         Box::pin(async move { resolver.lookup_host(&host).await }) as BoxFuture<'static, Result<Vec<String>>>
@@ -59,23 +59,23 @@ fn gridLookupHost() -> xhttp::LookupHost {
 }
 
 // grid.ContextDialer(xhttp.DialContextWithLookupHost(lookupHost, xhttp.NewInternodeDialContext(..)))
-fn gridContextDialer(app: &'static AppState) -> grid::ContextDialer {
-    let dc = xhttp::DialContextWithLookupHost(
-        Some(gridLookupHost()),
-        Some(xhttp::NewInternodeDialContext(rest::DefaultTimeout, app.rt.tcp_options.read().ForWebsocket())),
+fn grid_context_dialer(app: &'static AppState) -> grid::ContextDialer {
+    let dc = xhttp::dial_context_with_lookup_host(
+        Some(grid_lookup_host()),
+        Some(xhttp::new_internode_dial_context(rest::DEFAULT_TIMEOUT, app.rt.tcp_options.read().for_websocket())),
     );
     grid::ContextDialer(Arc::new(move |ctx: Ctx, network: String, addr: String| {
         let dc = dc.clone();
         Box::pin(async move {
             let conn = dc(ctx.to_token().clone(), network, addr).await?;
-            let nc: grid::NetConn = Box::new(gridSyncConn(std::sync::Mutex::new(conn)));
+            let nc: grid::NetConn = Box::new(GridSyncConn(std::sync::Mutex::new(conn)));
             Ok(nc)
         }) as BoxFuture<'static, Result<grid::NetConn>>
     }))
 }
 
 // A channel-closed style gate: the receiver turns true once `start` is cancelled.
-fn gridBlockConnect(start: &tokio_util::sync::CancellationToken) -> tokio::sync::watch::Receiver<bool> {
+fn grid_block_connect(start: &tokio_util::sync::CancellationToken) -> tokio::sync::watch::Receiver<bool> {
     let (tx, rx) = tokio::sync::watch::channel(start.is_cancelled());
     let start = start.clone();
     tokio::spawn(async move {
@@ -85,59 +85,59 @@ fn gridBlockConnect(start: &tokio_util::sync::CancellationToken) -> tokio::sync:
     rx
 }
 
-pub async fn initGlobalGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
+pub async fn init_global_grid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
     let ctx: Ctx = ctx.clone();
-    let (hosts, local) = eps.GridHosts();
-    let authFn: grid::AuthFn = Arc::from(newCachedAuthToken(&app.iam));
-    let g = grid::NewManager(ctx, grid::ManagerOptions {
+    let (hosts, local) = eps.grid_hosts();
+    let auth_fn: grid::AuthFn = Arc::from(new_cached_auth_token(&app.iam));
+    let g = grid::new_manager(ctx, grid::ManagerOptions {
         // Pass Dialer for websocket grid, make sure we do not
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
-        Dialer: Some(grid::ConnectWS(
-            Some(gridContextDialer(app)),
-            authFn.clone(),
+        dialer: Some(grid::connect_ws(
+            Some(grid_context_dialer(app)),
+            auth_fn.clone(),
             // TODO(port): &tls.Config{RootCAs: globalRootCAs, CipherSuites: crypto.TLSCiphers()}
-            gridTLSConfig(app))),
-        Local: local,
-        Hosts: hosts,
-        AuthToken: Some(Arc::new(move |token: &str| validateStorageRequestToken(&app.iam, token))),
-        AuthFn: Some(authFn),
-        BlockConnect: Some(gridBlockConnect(&app.infra.grid_start)),
+            grid_tls_config(app))),
+        local: local,
+        hosts: hosts,
+        auth_token: Some(Arc::new(move |token: &str| validate_storage_request_token(&app.iam, token))),
+        auth_fn: Some(auth_fn),
+        block_connect: Some(grid_block_connect(&app.infra.grid_start)),
         // Record incoming and outgoing bytes.
-        Incoming: Some(Arc::new(move |n: i64| app.tele.conn_stats.incInternodeInputBytes(n))),
-        Outgoing: Some(Arc::new(move |n: i64| app.tele.conn_stats.incInternodeOutputBytes(n))),
-        TraceTo: Some(Arc::clone(&app.tele.trace)),
-        RoutePath: grid::RoutePath.to_string(),
-        SingleRequestTimeout: None,
+        incoming: Some(Arc::new(move |n: i64| app.tele.conn_stats.inc_internode_input_bytes(n))),
+        outgoing: Some(Arc::new(move |n: i64| app.tele.conn_stats.inc_internode_output_bytes(n))),
+        trace_to: Some(Arc::clone(&app.tele.trace)),
+        route_path: grid::ROUTE_PATH.to_string(),
+        single_request_timeout: None,
     })?;
     app.infra.grid.store(Some(g));
     Ok(())
 }
 
-pub async fn initGlobalLockGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
+pub async fn init_global_lock_grid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
     let ctx: Ctx = ctx.clone();
-    let (hosts, local) = eps.GridHosts();
-    let authFn: grid::AuthFn = Arc::from(newCachedAuthToken(&app.iam));
-    let g = grid::NewManager(ctx, grid::ManagerOptions {
+    let (hosts, local) = eps.grid_hosts();
+    let auth_fn: grid::AuthFn = Arc::from(new_cached_auth_token(&app.iam));
+    let g = grid::new_manager(ctx, grid::ManagerOptions {
         // Pass Dialer for websocket grid, make sure we do not
         // provide any DriveOPTimeout() function, as that is not
         // useful over persistent connections.
-        Dialer: Some(grid::ConnectWSWithRoutePath(
-            Some(gridContextDialer(app)),
-            authFn.clone(),
-            gridTLSConfig(app),
-            grid::RouteLockPath)),
-        Local: local,
-        Hosts: hosts,
-        AuthToken: Some(Arc::new(move |token: &str| validateStorageRequestToken(&app.iam, token))),
-        AuthFn: Some(authFn),
-        BlockConnect: Some(gridBlockConnect(&app.infra.lock_grid_start)),
+        dialer: Some(grid::connect_ws_with_route_path(
+            Some(grid_context_dialer(app)),
+            auth_fn.clone(),
+            grid_tls_config(app),
+            grid::ROUTE_LOCK_PATH)),
+        local: local,
+        hosts: hosts,
+        auth_token: Some(Arc::new(move |token: &str| validate_storage_request_token(&app.iam, token))),
+        auth_fn: Some(auth_fn),
+        block_connect: Some(grid_block_connect(&app.infra.lock_grid_start)),
         // Record incoming and outgoing bytes.
-        Incoming: Some(Arc::new(move |n: i64| app.tele.conn_stats.incInternodeInputBytes(n))),
-        Outgoing: Some(Arc::new(move |n: i64| app.tele.conn_stats.incInternodeOutputBytes(n))),
-        TraceTo: Some(Arc::clone(&app.tele.trace)),
-        RoutePath: grid::RouteLockPath.to_string(),
-        SingleRequestTimeout: None,
+        incoming: Some(Arc::new(move |n: i64| app.tele.conn_stats.inc_internode_input_bytes(n))),
+        outgoing: Some(Arc::new(move |n: i64| app.tele.conn_stats.inc_internode_output_bytes(n))),
+        trace_to: Some(Arc::clone(&app.tele.trace)),
+        route_path: grid::ROUTE_LOCK_PATH.to_string(),
+        single_request_timeout: None,
     })?;
     app.infra.lock_grid.store(Some(g));
     Ok(())
@@ -148,7 +148,7 @@ pub async fn initGlobalLockGrid(app: &'static AppState, ctx: &Ctx, eps: &Endpoin
 // them register them here (the orphan rule allows it: the types are local). The payload types of the lower crates
 // (types, rpc-proto, dsync) are registered by the grid crate itself. When a stem below moves into its own crate the
 // line moves with it.
-crate::impl_RoundTripper_msgp!(
+crate::impl_round_tripper_msgp!(
     ServerSystemConfig,
 );
 

@@ -4,32 +4,32 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-impl erasureObjects {
-    pub(crate) async fn getObjectFileInfo(&self, bucket: &str, object: &str, opts: &ObjectOptions, readData: bool) -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>)> {
-        let setDriveCount = self.setDriveCount as usize;
-        let mut errs0: Vec<Option<Error>> = Vec::with_capacity(setDriveCount);
-        for _ in 0..setDriveCount {
+impl ErasureObjects {
+    pub(crate) async fn get_object_file_info(&self, bucket: &str, object: &str, opts: &ObjectOptions, read_data: bool) -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>)> {
+        let set_drive_count = self.set_drive_count as usize;
+        let mut errs0: Vec<Option<Error>> = Vec::with_capacity(set_drive_count);
+        for _ in 0..set_drive_count {
             errs0.push(Some(anyhow::Error::new(StorageError::DiskOngoingReq)));
         }
         // rw guards (rawArr, metaArr, errs)
         let rw: Arc<std::sync::Mutex<(Vec<RawFileInfo>, Vec<FileInfo>, Vec<Option<Error>>)>> = Arc::new(std::sync::Mutex::new((
-            vec![RawFileInfo::default(); setDriveCount],
-            vec![FileInfo::default(); setDriveCount],
+            vec![RawFileInfo::default(); set_drive_count],
+            vec![FileInfo::default(); set_drive_count],
             errs0,
         )));
 
         let (done_tx, mut done_rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
-        let disks = self.getDisks();
+        let disks = self.get_disks();
 
         let ropts = ReadOptions {
-            ReadData: readData,
-            InclFreeVersions: opts.InclFreeVersions,
-            Healing: false,
+            read_data: read_data,
+            incl_free_versions: opts.incl_free_versions,
+            healing: false,
             ..Default::default()
         };
 
         // mrfCheck: closed (dropped) when this function returns, like `defer xioutil.SafeClose(mrfCheck)`
-        let (mrfCheck_tx, mut mrfCheck_rx) = tokio::sync::mpsc::channel::<FileInfo>(1);
+        let (mrf_check_tx, mut mrf_check_rx) = tokio::sync::mpsc::channel::<FileInfo>(1);
 
         // Ask for all disks first;
         {
@@ -37,8 +37,8 @@ impl erasureObjects {
             let rw = rw.clone();
             let disks = disks.clone();
             let (bucket, object) = (bucket.to_string(), object.to_string());
-            let versionID = opts.VersionID.clone();
-            let inclFreeVersions = opts.InclFreeVersions;
+            let version_id = opts.version_id.clone();
+            let incl_free_versions = opts.incl_free_versions;
             let ropts = ropts.clone();
             tokio::spawn(async move {
                 let mut wg = Vec::new();
@@ -47,31 +47,31 @@ impl erasureObjects {
                         let _ = done_tx.send(false);
                         continue;
                     };
-                    if !disk.IsOnline() {
+                    if !disk.is_online() {
                         let _ = done_tx.send(false);
                         continue;
                     }
                     let disk = disk.clone();
                     let done_tx = done_tx.clone();
                     let rw = rw.clone();
-                    let (bucket, object, versionID, ropts) = (bucket.clone(), object.clone(), versionID.clone(), ropts.clone());
+                    let (bucket, object, version_id, ropts) = (bucket.clone(), object.clone(), version_id.clone(), ropts.clone());
                     wg.push(tokio::spawn(async move {
                         let mut fi = FileInfo::default();
                         let mut rfi = RawFileInfo::default();
                         let mut err: Option<Error> = None;
 
-                        if !versionID.is_empty() {
+                        if !version_id.is_empty() {
                             // Read a specific version ID
-                            match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(bucket.clone(), object.clone()), versionID: versionID.clone() }, ropts.clone()).await {
+                            match disk.read_version(&GLOBAL_CONTEXT, VersionLoc { origvolume: String::new(), path: StoragePath::new(bucket.clone(), object.clone()), version_id: version_id.clone() }, ropts.clone()).await {
                                 Ok(f) => fi = f,
                                 Err(e) => err = Some(e),
                             }
                         } else {
                             // Read the latest version
-                            match disk.ReadXL(&GlobalContext, bucket.clone(), object.clone(), readData).await {
+                            match disk.read_xl(&GLOBAL_CONTEXT, bucket.clone(), object.clone(), read_data).await {
                                 Ok(r) => {
                                     rfi = r;
-                                    match fileInfoFromRaw(&rfi, &bucket, &object, readData, inclFreeVersions) {
+                                    match file_info_from_raw(&rfi, &bucket, &object, read_data, incl_free_versions) {
                                         Ok(f) => fi = f,
                                         Err(e) => err = Some(e),
                                     }
@@ -95,27 +95,27 @@ impl erasureObjects {
                 futures::future::join_all(wg).await;
                 drop(done_tx); // xioutil.SafeClose(done)
 
-                let Some(fi) = mrfCheck_rx.recv().await else {
+                let Some(fi) = mrf_check_rx.recv().await else {
                     return;
                 };
 
-                if fi.Deleted {
+                if fi.deleted {
                     return;
                 }
 
-                let missingBlocks;
+                let missing_blocks;
                 {
                     let g = rw.lock().unwrap();
                     let errs = &g.2;
                     // if one of the disk is offline, return right here no need
                     // to attempt a heal on the object.
-                    if countErrs(errs, Some(&StorageError::DiskNotFound)) > 0 {
+                    if count_errs(errs, Some(&StorageError::DiskNotFound)) > 0 {
                         return;
                     }
 
                     let mut mb = 0;
                     for i in 0..errs.len() {
-                        if errs[i].as_ref().is_some_and(|e| IsErr(e, &[
+                        if errs[i].as_ref().is_some_and(|e| is_err(e, &[
                             &StorageError::FileNotFound,
                             &StorageError::FileVersionNotFound,
                             &StorageError::FileCorrupt,
@@ -123,101 +123,101 @@ impl erasureObjects {
                             mb += 1;
                         }
                     }
-                    missingBlocks = mb;
+                    missing_blocks = mb;
                 }
 
                 // if missing metadata can be reconstructed, attempt to reconstruct.
                 // additionally do not heal delete markers inline, let them be
                 // healed upon regular heal process.
-                if missingBlocks > 0 && missingBlocks < fi.Erasure.DataBlocks {
-                    er.deps.heal.addPartialOp(PartialOperation {
-                        Bucket: fi.Volume.clone(),
-                        Object: fi.Name.clone(),
-                        VersionID: fi.VersionID,
-                        Queued: Timestamp::now(),
-                        SetIndex: er.setIndex as isize,
-                        PoolIndex: er.poolIndex as isize,
+                if missing_blocks > 0 && missing_blocks < fi.erasure.data_blocks {
+                    er.deps.heal.add_partial_op(PartialOperation {
+                        bucket: fi.volume.clone(),
+                        object: fi.name.clone(),
+                        version_id: fi.version_id,
+                        queued: Timestamp::now(),
+                        set_index: er.set_index as isize,
+                        pool_index: er.pool_index as isize,
                         ..Default::default()
                     });
                 }
             });
         }
 
-        let mut validResp: usize = 0;
-        let mut totalResp: usize = 0;
+        let mut valid_resp: usize = 0;
+        let mut total_resp: usize = 0;
 
         // minDisks value is only to reduce the number of calls
         // to the disks; this value is not accurate because we do
         // not know the storage class of the object yet
-        let mut minDisks: usize;
-        let p = self.deps.cfg.storage_class.read().GetParityForSC("") as isize;
-        if p > -1 && p < self.setDriveCount as isize {
-            minDisks = (self.setDriveCount as isize - p) as usize;
+        let mut min_disks: usize;
+        let p = self.deps.cfg.storage_class.read().get_parity_for_sc("") as isize;
+        if p > -1 && p < self.set_drive_count as isize {
+            min_disks = (self.set_drive_count as isize - p) as usize;
         } else {
-            minDisks = self.setDriveCount - self.defaultParityCount;
+            min_disks = self.set_drive_count - self.default_parity_count;
         }
-        if minDisks < 1 {
-            minDisks = 1;
+        if min_disks < 1 {
+            min_disks = 1;
         }
 
-        if minDisks == setDriveCount / 2 {
+        if min_disks == set_drive_count / 2 {
             // when data and parity are same we must atleast
             // wait for response from 1 extra drive to avoid
             // split-brain.
-            minDisks += 1;
+            min_disks += 1;
         }
 
-        let calcQuorum = |metaArr: &Vec<FileInfo>, errs: &mut Vec<Option<Error>>| -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>, Timestamp, String)> {
-            let (readQuorum, _) = objectQuorumFromMeta(&GlobalContext, metaArr, errs, self.defaultParityCount as i64)?;
-            if let Some(e) = reduceReadQuorumErrs(&GlobalContext, errs, &g14_ignoredTargets(), readQuorum) {
+        let calc_quorum = |meta_arr: &Vec<FileInfo>, errs: &mut Vec<Option<Error>>| -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>, Timestamp, String)> {
+            let (read_quorum, _) = object_quorum_from_meta(&GLOBAL_CONTEXT, meta_arr, errs, self.default_parity_count as i64)?;
+            if let Some(e) = reduce_read_quorum_errs(&GLOBAL_CONTEXT, errs, &g14_ignored_targets(), read_quorum) {
                 return Err(e);
             }
-            let (onlineDisks, modTime, etag) = listOnlineDisks(&disks, metaArr, errs, readQuorum);
-            let fi = pickValidFileInfo(&GlobalContext, metaArr, modTime, &etag, readQuorum)?;
+            let (online_disks, mod_time, etag) = list_online_disks(&disks, meta_arr, errs, read_quorum);
+            let fi = pick_valid_file_info(&GLOBAL_CONTEXT, meta_arr, mod_time, &etag, read_quorum)?;
 
-            let mut onlineMeta: Vec<FileInfo> = vec![FileInfo::default(); metaArr.len()];
-            for (i, disk) in onlineDisks.iter().enumerate() {
+            let mut online_meta: Vec<FileInfo> = vec![FileInfo::default(); meta_arr.len()];
+            for (i, disk) in online_disks.iter().enumerate() {
                 if disk.is_some() {
-                    onlineMeta[i] = metaArr[i].clone();
+                    online_meta[i] = meta_arr[i].clone();
                 }
             }
 
-            Ok((fi, onlineMeta, onlineDisks, modTime, etag))
+            Ok((fi, online_meta, online_disks, mod_time, etag))
         };
 
-        let mut modTime = Timestamp::default();
+        let mut mod_time = Timestamp::default();
         let mut etag = String::new();
         let mut fi = FileInfo::default();
-        let mut onlineMeta: Vec<FileInfo> = Vec::new();
-        let mut onlineDisks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
+        let mut online_meta: Vec<FileInfo> = Vec::new();
+        let mut online_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
         let mut err: Option<Error> = None;
 
         while let Some(success) = done_rx.recv().await {
-            totalResp += 1;
+            total_resp += 1;
             if success {
-                validResp += 1;
+                valid_resp += 1;
             }
 
-            if totalResp >= minDisks && opts.FastGetObjInfo {
+            if total_resp >= min_disks && opts.fast_get_obj_info {
                 let ok;
                 {
                     let g = rw.lock().unwrap();
-                    ok = countErrs(&g.2, Some(&StorageError::FileNotFound)) >= minDisks || countErrs(&g.2, Some(&StorageError::FileVersionNotFound)) >= minDisks;
+                    ok = count_errs(&g.2, Some(&StorageError::FileNotFound)) >= min_disks || count_errs(&g.2, Some(&StorageError::FileVersionNotFound)) >= min_disks;
                 }
                 if ok {
                     err = Some(anyhow::Error::new(StorageError::FileNotFound));
-                    if !opts.VersionID.is_empty() {
+                    if !opts.version_id.is_empty() {
                         err = Some(anyhow::Error::new(StorageError::FileVersionNotFound));
                     }
                     break;
                 }
             }
 
-            if totalResp < setDriveCount {
-                if !opts.FastGetObjInfo {
+            if total_resp < set_drive_count {
+                if !opts.fast_get_obj_info {
                     continue;
                 }
-                if validResp < minDisks {
+                if valid_resp < min_disks {
                     continue;
                 }
             }
@@ -227,42 +227,42 @@ impl erasureObjects {
                 let mut g = rw.lock().unwrap();
                 // when its a versioned bucket and empty versionID - at totalResp == setDriveCount
                 // we must use rawFileInfo to resolve versions to figure out the latest version.
-                if opts.VersionID.is_empty() && totalResp == setDriveCount {
+                if opts.version_id.is_empty() && total_resp == set_drive_count {
                     let gm = &mut *g;
-                    let rawArr = &gm.0.clone();
+                    let raw_arr = &gm.0.clone();
                     let errs = &mut gm.2;
-                    let m = pickLatestQuorumFilesInfo(rawArr, errs, bucket, object, readData, opts.InclFreeVersions);
-                    res = calcQuorum(&m, errs);
+                    let m = pick_latest_quorum_files_info(raw_arr, errs, bucket, object, read_data, opts.incl_free_versions);
+                    res = calc_quorum(&m, errs);
                 } else {
                     let gm = &mut *g;
-                    res = calcQuorum(&gm.1, &mut gm.2);
+                    res = calc_quorum(&gm.1, &mut gm.2);
                 }
             }
             match res {
                 Ok((f, om, od, mt, et)) => {
                     fi = f;
-                    onlineMeta = om;
-                    onlineDisks = od;
-                    modTime = mt;
+                    online_meta = om;
+                    online_disks = od;
+                    mod_time = mt;
                     etag = et;
                     err = None;
                 }
                 Err(e) => {
                     fi = FileInfo::default();
-                    onlineMeta = Vec::new();
-                    onlineDisks = Vec::new();
-                    modTime = Timestamp::default();
+                    online_meta = Vec::new();
+                    online_disks = Vec::new();
+                    mod_time = Timestamp::default();
                     etag = String::new();
                     err = Some(e);
                 }
             }
-            if err.is_none() && (fi.InlineData() || fi.Data.as_ref().map_or(0, std::vec::Vec::len) > 0) {
+            if err.is_none() && (fi.inline_data() || fi.data.as_ref().map_or(0, std::vec::Vec::len) > 0) {
                 break;
             }
         }
 
         if let Some(mut e) = err {
-            let (metaArr, errs) = {
+            let (meta_arr, errs) = {
                 let mut g = rw.lock().unwrap();
                 let m = g.1.clone();
                 // Go shares the errs slice with the still-running reader goroutines (and the MRF check): share each failure instead of taking it.
@@ -271,10 +271,10 @@ impl erasureObjects {
             };
             // We can only look for dangling if we received all the responses, if we did
             // not we simply ignore it, since we can't tell for sure if its dangling object.
-            if totalResp == setDriveCount && shouldCheckForDangling(&e, &errs, bucket, self.sys()) {
-                let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, opts).await;
+            if total_resp == set_drive_count && should_check_for_dangling(&e, &errs, bucket, self.sys()) {
+                let derr = self.delete_if_dangling(bucket, object, &meta_arr, &errs, None, opts).await;
                 if derr.is_ok() {
-                    if !opts.VersionID.is_empty() {
+                    if !opts.version_id.is_empty() {
                         e = anyhow::Error::new(StorageError::FileVersionNotFound);
                     } else {
                         e = anyhow::Error::new(StorageError::FileNotFound);
@@ -287,98 +287,98 @@ impl erasureObjects {
             // offline or not yet reconnected may hold the copies that make quorum,
             // and a 404 for an existing object is final to clients.
             if let Some(v) = s3lite_errkit::find::<_, InsufficientReadQuorum>(&e)
-                && v.Type == RQInconsistentMeta && allDrivesAnswered(&errs) {
-                    if !opts.VersionID.is_empty() {
+                && v.type_ == RQ_INCONSISTENT_META && all_drives_answered(&errs) {
+                    if !opts.version_id.is_empty() {
                         e = anyhow::Error::new(StorageError::FileVersionNotFound);
                     } else {
                         e = anyhow::Error::new(StorageError::FileNotFound);
                     }
                 }
-            return Err(toObjectErr(e, &[bucket, object]));
+            return Err(to_object_err(e, &[bucket, object]));
         }
 
-        if !fi.Deleted && fi.Erasure.Distribution.len() != onlineDisks.len() {
+        if !fi.deleted && fi.erasure.distribution.len() != online_disks.len() {
             let err = anyhow!("unexpected file distribution ({:?}) from online disks ({:?}), looks like backend disks have been manually modified refusing to heal {}/{}({})",
-                fi.Erasure.Distribution, onlineDisks.iter().map(|d| d.as_ref().map(|d| d.String())).collect::<Vec<_>>(), bucket, object, opts.VersionID);
-            storageLogOnceIf(&GlobalContext, &err, "get-object-file-info-manually-modified", &[]);
-            return Err(toObjectErr(err, &[bucket, object, &opts.VersionID]));
+                fi.erasure.distribution, online_disks.iter().map(|d| d.as_ref().map(|d| d.string())).collect::<Vec<_>>(), bucket, object, opts.version_id);
+            storage_log_once_if(&GLOBAL_CONTEXT, &err, "get-object-file-info-manually-modified", &[]);
+            return Err(to_object_err(err, &[bucket, object, &opts.version_id]));
         }
 
-        filterOnlineDisksInplace(&fi, &onlineMeta, &mut onlineDisks);
-        for i in 0..onlineMeta.len() {
+        filter_online_disks_inplace(&fi, &online_meta, &mut online_disks);
+        for i in 0..online_meta.len() {
             // verify metadata is valid, it has similar erasure info
             // as well as common modtime, if modtime is not possible
             // verify if it has common "etag" at least.
-            if onlineMeta[i].IsValid() && onlineMeta[i].Erasure.Equal(&fi.Erasure) {
-                let mut ok = onlineMeta[i].ModTime == modTime;
-                if time_IsZero(&modTime) || modTime == *timeSentinel {
-                    ok = !etag.is_empty() && etag == fi.Metadata.get("etag").cloned().unwrap_or_default();
+            if online_meta[i].is_valid() && online_meta[i].erasure.equal(&fi.erasure) {
+                let mut ok = online_meta[i].mod_time == mod_time;
+                if timestamp_is_zero(&mod_time) || mod_time == *TIME_SENTINEL {
+                    ok = !etag.is_empty() && etag == fi.metadata.get("etag").cloned().unwrap_or_default();
                 }
                 if ok {
                     continue;
                 }
             } // in all other cases metadata is corrupt, do not read from it.
 
-            onlineMeta[i] = FileInfo::default();
-            onlineDisks[i] = None;
+            online_meta[i] = FileInfo::default();
+            online_disks[i] = None;
         }
 
         // select { case mrfCheck <- fi.ShallowCopy(): case <-ctx.Done(): }
-        let _ = mrfCheck_tx.send(fi.ShallowCopy()).await;
+        let _ = mrf_check_tx.send(fi.shallow_copy()).await;
 
-        Ok((fi, onlineMeta, onlineDisks))
+        Ok((fi, online_meta, online_disks))
     }
 
     // getObjectInfo - wrapper for reading object metadata and constructs ObjectInfo.
     // Go returns objInfo together with some errors (delete marker); use getObjectInfoFull for that.
-    pub(crate) async fn getObjectInfo(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<ObjectInfo> {
-        let (objInfo, err) = self.getObjectInfoFull(bucket, object, opts).await;
-        err.map_or(Ok(objInfo), Err)
+    pub(crate) async fn read_object_info(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<ObjectInfo> {
+        let (obj_info, err) = self.read_object_info_with_error(bucket, object, opts).await;
+        err.map_or(Ok(obj_info), Err)
     }
 
     // getObjectInfoFull - same as Go getObjectInfo: ObjectInfo is returned together with the error
     // (a delete marker yields its ObjectInfo with StorageError::FileNotFound / RequestError::MethodNotAllowed).
-    pub(crate) async fn getObjectInfoFull(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
-        let (fi, _, _) = match self.getObjectFileInfo(bucket, object, opts, false).await {
+    pub(crate) async fn read_object_info_with_error(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, Option<Error>) {
+        let (fi, _, _) = match self.get_object_file_info(bucket, object, opts, false).await {
             Ok(v) => v,
-            Err(err) => return (ObjectInfo::default(), Some(toObjectErr(err, &[bucket, object]))),
+            Err(err) => return (ObjectInfo::default(), Some(to_object_err(err, &[bucket, object]))),
         };
-        let objInfo = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
-        if fi.Deleted {
-            if opts.VersionID.is_empty() || opts.DeleteMarker {
-                return (objInfo, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
+        let obj_info = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
+        if fi.deleted {
+            if opts.version_id.is_empty() || opts.delete_marker {
+                return (obj_info, Some(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.
-            return (objInfo, Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
+            return (obj_info, Some(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
         }
 
-        (objInfo, None)
+        (obj_info, None)
     }
 
     // getObjectInfoAndQuorum - wrapper for reading object metadata and constructs ObjectInfo, additionally returns write quorum for the object.
-    pub(crate) async fn getObjectInfoAndQuorum(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, isize, Option<Error>) {
-        let mut objInfo = ObjectInfo::default();
-        let (fi, _, _) = match self.getObjectFileInfo(bucket, object, opts, false).await {
+    pub(crate) async fn get_object_info_and_quorum(&self, bucket: &str, object: &str, opts: &ObjectOptions) -> (ObjectInfo, isize, Option<Error>) {
+        let mut obj_info = ObjectInfo::default();
+        let (fi, _, _) = match self.get_object_file_info(bucket, object, opts, false).await {
             Ok(v) => v,
-            Err(err) => return (objInfo, self.defaultWQuorum() as isize, Some(toObjectErr(err, &[bucket, object]))),
+            Err(err) => return (obj_info, self.default_w_quorum() as isize, Some(to_object_err(err, &[bucket, object]))),
         };
 
-        let wquorum = fi.WriteQuorum(self.defaultWQuorum() as isize);
+        let wquorum = fi.write_quorum(self.default_w_quorum() as isize);
 
-        objInfo = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
-        if !fi.VersionPurgeStatus().Empty() && !opts.VersionID.is_empty() {
+        obj_info = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
+        if !fi.version_purge_status().empty() && !opts.version_id.is_empty() {
             // Make sure to return object info to provide extra information.
-            return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
+            return (obj_info, wquorum, Some(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
         }
 
-        if fi.Deleted {
-            if opts.VersionID.is_empty() || opts.DeleteMarker {
-                return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
+        if fi.deleted {
+            if opts.version_id.is_empty() || opts.delete_marker {
+                return (obj_info, wquorum, Some(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, object])));
             }
             // Make sure to return object info to provide extra information.
-            return (objInfo, wquorum, Some(toObjectErr(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
+            return (obj_info, wquorum, Some(to_object_err(anyhow::Error::new(RequestError::MethodNotAllowed), &[bucket, object])));
         }
 
-        (objInfo, wquorum, None)
+        (obj_info, wquorum, None)
     }
 }

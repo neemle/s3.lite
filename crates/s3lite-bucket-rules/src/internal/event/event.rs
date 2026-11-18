@@ -5,16 +5,16 @@ use crate::prelude::*;
 use crate::internal::admin_types; // madmin-go/v3
 
 // NamespaceFormat - namespace log format used in some event targets.
-pub const NamespaceFormat: &str = "namespace";
+pub const NAMESPACE_FORMAT: &str = "namespace";
 
 // AccessFormat - access log format used in some event targets.
-pub const AccessFormat: &str = "access";
+pub const ACCESS_FORMAT: &str = "access";
 
 // AMZTimeFormatChrono - AMZTimeFormat as a chrono format string (the Go layout is not a chrono format).
-pub const AMZTimeFormatChrono: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
+pub const AMZ_TIME_FORMAT_CHRONO: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 
 // StoreExtension - file extension of an event file in store
-pub const StoreExtension: &str = ".event";
+pub const STORE_EXTENSION: &str = ".event";
 
 fn is_zero_i64(v: &i64) -> bool {
     *v == 0
@@ -24,61 +24,61 @@ fn is_zero_i64(v: &i64) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Identity {
     #[serde(rename = "principalId")]
-    pub PrincipalID: String,
+    pub principal_id: String,
 }
 
 // Bucket represents bucket metadata of the event.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Bucket {
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "ownerIdentity")]
-    pub OwnerIdentity: Identity,
+    pub owner_identity: Identity,
     #[serde(rename = "arn")]
-    pub ARN: String,
+    pub arn: String,
 }
 
 // Object represents object metadata of the event.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Object {
     #[serde(rename = "key")]
-    pub Key: String,
+    pub key: String,
     #[serde(rename = "size", default, skip_serializing_if = "is_zero_i64")]
-    pub Size: i64,
+    pub size: i64,
     #[serde(rename = "eTag", default, skip_serializing_if = "String::is_empty")]
-    pub ETag: String,
+    pub e_tag: String,
     #[serde(rename = "contentType", default, skip_serializing_if = "String::is_empty")]
-    pub ContentType: String,
+    pub content_type: String,
     #[serde(rename = "userMetadata", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_map")]
-    pub UserMetadata: HashMap<String, String>,
+    pub user_metadata: HashMap<String, String>,
     #[serde(rename = "versionId", default, skip_serializing_if = "String::is_empty")]
-    pub VersionID: String,
+    pub version_id: String,
     #[serde(rename = "sequencer")]
-    pub Sequencer: String,
+    pub sequencer: String,
 }
 
 // Metadata represents event metadata.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Metadata {
     #[serde(rename = "s3SchemaVersion")]
-    pub SchemaVersion: String,
+    pub schema_version: String,
     #[serde(rename = "configurationId")]
-    pub ConfigurationID: String,
+    pub configuration_id: String,
     #[serde(rename = "bucket")]
-    pub Bucket: Bucket,
+    pub bucket: Bucket,
     #[serde(rename = "object")]
-    pub Object: Object,
+    pub object: Object,
 }
 
 // Source represents client information who triggered the event.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Source {
     #[serde(rename = "host")]
-    pub Host: String,
+    pub host: String,
     #[serde(rename = "port")]
-    pub Port: String,
+    pub port: String,
     #[serde(rename = "userAgent")]
-    pub UserAgent: String,
+    pub user_agent: String,
 }
 
 // encoding/json writes map keys sorted.
@@ -91,46 +91,49 @@ fn sorted_map<S: serde::Serializer>(m: &HashMap<String, String>, s: S) -> std::r
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Event {
     #[serde(rename = "eventVersion")]
-    pub EventVersion: String,
+    pub event_version: String,
     #[serde(rename = "eventSource")]
-    pub EventSource: String,
+    pub event_source: String,
     #[serde(rename = "awsRegion")]
-    pub AwsRegion: String,
+    pub aws_region: String,
     #[serde(rename = "eventTime")]
-    pub EventTime: String,
+    pub event_time: String,
     #[serde(rename = "eventName")]
-    pub EventName: Name,
+    pub event_name: Name,
     #[serde(rename = "userIdentity")]
-    pub UserIdentity: Identity,
+    pub user_identity: Identity,
     #[serde(rename = "requestParameters", serialize_with = "sorted_map")]
-    pub RequestParameters: HashMap<String, String>,
+    pub request_parameters: HashMap<String, String>,
     #[serde(rename = "responseElements", serialize_with = "sorted_map")]
-    pub ResponseElements: HashMap<String, String>,
+    pub response_elements: HashMap<String, String>,
     #[serde(rename = "s3")]
-    pub S3: Metadata,
+    pub s3: Metadata,
     #[serde(rename = "source")]
-    pub Source: Source,
+    pub source: Source,
     #[serde(skip)] // json:"-"
-    pub Type: admin_types::TraceType,
+    pub type_: admin_types::TraceType,
 }
 
 impl Event {
     // Mask returns the type as mask.
-    pub fn Mask(&self) -> u64 {
-        self.EventName.Mask()
+    pub fn mask(&self) -> u64 {
+        self.event_name.mask()
     }
 }
 
 // Log represents event information for some event targets.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Log {
-    pub EventName: Name,
-    pub Key: String,
-    pub Records: Vec<Event>,
+    #[serde(rename = "EventName")]
+    pub event_name: Name,
+    #[serde(rename = "Key")]
+    pub key: String,
+    #[serde(rename = "Records")]
+    pub records: Vec<Event>,
 }
 
 impl crate::internal::pubsub::Maskable for Event {
-    fn Mask(&self) -> u64 {
-        Event::Mask(self)
+    fn mask(&self) -> u64 {
+        Event::mask(self)
     }
 }

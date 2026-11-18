@@ -7,27 +7,27 @@ use crate::internal::jwt_v4 as jwt; // github.com/golang-jwt/jwt/v4
 // (golang.org/x/crypto/sha3 -> sha3 crate)
 
 // Specific instances for RS256 and company
-pub static SigningMethodRS3256: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>> = std::sync::OnceLock::new();
-pub static SigningMethodRS3384: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>> = std::sync::OnceLock::new();
-pub static SigningMethodRS3512: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>> = std::sync::OnceLock::new();
+pub static SIGNING_METHOD_RS3256: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>> = std::sync::OnceLock::new();
+pub static SIGNING_METHOD_RS3384: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>> = std::sync::OnceLock::new();
+pub static SIGNING_METHOD_RS3512: std::sync::OnceLock<Arc<jwt::SigningMethodRSA>> = std::sync::OnceLock::new();
 
 // TODO(port): call at startup (Go init())
 pub fn init() {
     // RS3256
-    let m = Arc::new(jwt::SigningMethodRSA { Name: "RS3256".to_string(), Hash: jwt::crypto::SHA3_256 });
-    let _ = SigningMethodRS3256.set(m.clone()); // Go ignores the returned error
+    let m = Arc::new(jwt::SigningMethodRSA { name: "RS3256".to_string(), hash: jwt::crypto::SHA3_256 });
+    let _ = SIGNING_METHOD_RS3256.set(m.clone()); // Go ignores the returned error
     let m2 = m.clone();
-    jwt::RegisterSigningMethod(&m.Alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
+    jwt::register_signing_method(&m.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
 
     // RS3384
-    let m = Arc::new(jwt::SigningMethodRSA { Name: "RS3384".to_string(), Hash: jwt::crypto::SHA3_384 });
-    let _ = SigningMethodRS3384.set(m.clone()); // Go ignores the returned error
+    let m = Arc::new(jwt::SigningMethodRSA { name: "RS3384".to_string(), hash: jwt::crypto::SHA3_384 });
+    let _ = SIGNING_METHOD_RS3384.set(m.clone()); // Go ignores the returned error
     let m2 = m.clone();
-    jwt::RegisterSigningMethod(&m.Alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
+    jwt::register_signing_method(&m.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
 
     // RS3512
-    let m = Arc::new(jwt::SigningMethodRSA { Name: "RS3512".to_string(), Hash: jwt::crypto::SHA3_512 });
-    let _ = SigningMethodRS3512.set(m.clone()); // Go ignores the returned error
+    let m = Arc::new(jwt::SigningMethodRSA { name: "RS3512".to_string(), hash: jwt::crypto::SHA3_512 });
+    let _ = SIGNING_METHOD_RS3512.set(m.clone()); // Go ignores the returned error
     let m2 = m.clone();
-    jwt::RegisterSigningMethod(&m.Alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
+    jwt::register_signing_method(&m.alg(), Box::new(move || -> Arc<dyn jwt::SigningMethod> { m2.clone() }));
 }

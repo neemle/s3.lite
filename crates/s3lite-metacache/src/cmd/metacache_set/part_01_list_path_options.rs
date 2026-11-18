@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use super::super::metacache::metacache;
+use super::super::metacache::Metacache;
 use s3lite_ctx::Ctx;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
@@ -15,84 +15,102 @@ use tokio::sync::mpsc::Receiver;
 //go:generate msgp -file $GOFILE -unexported
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct listPathOptions {
+#[serde(rename = "listPathOptions")]
+pub struct ListPathOptions {
     // ID of the listing.
     // This will be used to persist the list.
-    pub ID: String,
+    #[serde(rename = "ID")]
+    pub id: String,
 
     // Bucket of the listing.
-    pub Bucket: String,
+    #[serde(rename = "Bucket")]
+    pub bucket: String,
 
     // Directory inside the bucket.
     // When unset listPath will set this based on Prefix
-    pub BaseDir: String,
+    #[serde(rename = "BaseDir")]
+    pub base_dir: String,
 
     // Scan/return only content with prefix.
-    pub Prefix: String,
+    #[serde(rename = "Prefix")]
+    pub prefix: String,
 
     // FilterPrefix will return only results with this prefix when scanning.
     // Should never contain a slash.
     // Prefix should still be set.
-    pub FilterPrefix: String,
+    #[serde(rename = "FilterPrefix")]
+    pub filter_prefix: String,
 
     // Marker to resume listing.
     // The response will be the first entry >= this object name.
-    pub Marker: String,
+    #[serde(rename = "Marker")]
+    pub marker: String,
 
     // Limit the number of results.
-    pub Limit: i32,
+    #[serde(rename = "Limit")]
+    pub limit: i32,
 
     // The number of disks to ask.
-    pub AskDisks: String,
+    #[serde(rename = "AskDisks")]
+    pub ask_disks: String,
 
     // InclDeleted will keep all entries where latest version is a delete marker.
-    pub InclDeleted: bool,
+    #[serde(rename = "InclDeleted")]
+    pub incl_deleted: bool,
 
     // Scan recursively.
     // If false only main directory will be scanned.
     // Should always be true if Separator is n SlashSeparator.
-    pub Recursive: bool,
+    #[serde(rename = "Recursive")]
+    pub recursive: bool,
 
     // Separator to use.
-    pub Separator: String,
+    #[serde(rename = "Separator")]
+    pub separator: String,
 
     // Create indicates that the lister should not attempt to load an existing cache.
-    pub Create: bool,
+    #[serde(rename = "Create")]
+    pub create: bool,
 
     // Include pure directories.
-    pub IncludeDirectories: bool,
+    #[serde(rename = "IncludeDirectories")]
+    pub include_directories: bool,
 
     // Transient is set if the cache is transient due to an error or being a reserved bucket.
     // This means the cache metadata will not be persisted on disk.
     // A transient result will never be returned from the cache so knowing the list id is required.
-    pub Transient: bool,
+    #[serde(rename = "Transient")]
+    pub transient: bool,
 
     // Versioned is this a ListObjectVersions call.
-    pub Versioned: bool,
+    #[serde(rename = "Versioned")]
+    pub versioned: bool,
     // V1 listing type
-    pub V1: bool,
+    #[serde(rename = "V1")]
+    pub v1: bool,
 
     // Versioning config is used for if the path
     // has versioning enabled.
     #[serde(skip)]
-    pub Versioning: Option<versioning::Versioning>,
+    pub versioning: Option<versioning::Versioning>,
 
     // Lifecycle performs filtering based on lifecycle.
     // This will filter out objects if the most recent version should be deleted by lifecycle.
     // Is not transferred across request calls.
     #[serde(skip)]
-    pub Lifecycle: Option<Arc<lifecycle::Lifecycle>>,
+    pub lifecycle: Option<Arc<lifecycle::Lifecycle>>,
 
     // Retention configuration, needed to be passed along with lifecycle if set.
     #[serde(skip)]
-    pub Retention: lock::Retention,
+    pub retention: lock::Retention,
 
     // Replication configuration
     #[serde(skip)]
-    pub Replication: replicationConfig,
+    pub replication: ReplicationConfig,
 
     // StopDiskAtLimit will stop listing on each disk when limit number off objects has been returned.
-    pub StopDiskAtLimit: bool,
+    #[serde(rename = "StopDiskAtLimit")]
+    pub stop_disk_at_limit: bool,
 
     // pool and set of where the cache is located.
     pub pool: i32,
@@ -104,15 +122,15 @@ pub struct listPathOptions {
     pub host: Option<Arc<dyn MetacacheHost>>,
 }
 
-impl std::fmt::Display for listPathOptions {
+impl std::fmt::Display for ListPathOptions {
     // stand-in for Go's %#v
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
             "cmd.listPathOptions{{ID:{:?}, Bucket:{:?}, BaseDir:{:?}, Prefix:{:?}, FilterPrefix:{:?}, Marker:{:?}, Limit:{}, AskDisks:{:?}, InclDeleted:{}, Recursive:{}, Separator:{:?}, Create:{}, IncludeDirectories:{}, Transient:{}, Versioned:{}, V1:{}, StopDiskAtLimit:{}, pool:{}, set:{}}}",
-            self.ID, self.Bucket, self.BaseDir, self.Prefix, self.FilterPrefix, self.Marker, self.Limit, self.AskDisks,
-            self.InclDeleted, self.Recursive, self.Separator, self.Create, self.IncludeDirectories, self.Transient,
-            self.Versioned, self.V1, self.StopDiskAtLimit, self.pool, self.set
+            self.id, self.bucket, self.base_dir, self.prefix, self.filter_prefix, self.marker, self.limit, self.ask_disks,
+            self.incl_deleted, self.recursive, self.separator, self.create, self.include_directories, self.transient,
+            self.versioned, self.v1, self.stop_disk_at_limit, self.pool, self.set
         )
     }
 }
@@ -120,7 +138,7 @@ impl std::fmt::Display for listPathOptions {
 // func init() { gob.Register(listPathOptions{}) }
 // (gob registration is not applicable in Rust)
 
-impl listPathOptions {
+impl ListPathOptions {
     // host is what the listing reads from the server: the host these options were built with, or the pre-start defaults.
     pub fn host(&self) -> &dyn MetacacheHost {
         match &self.host {
@@ -129,72 +147,72 @@ impl listPathOptions {
         }
     }
 
-    pub async fn setBucketMeta(&mut self, ctx: &Ctx) {
+    pub async fn set_bucket_meta(&mut self, ctx: &Ctx) {
         // The lifecycle, versioning, object-lock (retention) and replication configuration of the bucket, from the host.
-        let meta = self.host().bucket_listing_meta(ctx, &self.Bucket).await;
-        self.Lifecycle = meta.lifecycle;
-        self.Versioning = meta.versioning;
-        self.Replication = meta.replication;
-        self.Retention = meta.retention;
+        let meta = self.host().bucket_listing_meta(ctx, &self.bucket).await;
+        self.lifecycle = meta.lifecycle;
+        self.versioning = meta.versioning;
+        self.replication = meta.replication;
+        self.retention = meta.retention;
     }
 
     // newMetacache constructs a new metacache from the options.
-    pub fn newMetacache(&self) -> metacache {
-        metacache {
-            id: self.ID.clone(),
-            bucket: self.Bucket.clone(),
-            root: self.BaseDir.clone(),
-            recursive: self.Recursive,
-            status: scanStateStarted,
+    pub fn new_metacache(&self) -> Metacache {
+        Metacache {
+            id: self.id.clone(),
+            bucket: self.bucket.clone(),
+            root: self.base_dir.clone(),
+            recursive: self.recursive,
+            status: SCAN_STATE_STARTED,
             error: String::new(),
-            started: UTCNow(),
-            lastHandout: UTCNow(),
-            lastUpdate: UTCNow(),
+            started: utc_now(),
+            last_handout: utc_now(),
+            last_update: utc_now(),
             ended: Timestamp::default(),
-            dataVersion: metacacheStreamVersion,
-            filter: self.FilterPrefix.clone(),
+            data_version: METACACHE_STREAM_VERSION,
+            filter: self.filter_prefix.clone(),
             ..Default::default()
         }
     }
 
     pub fn debugf(&self, format: &str, data: &[&dyn std::fmt::Display]) {
         if self.host().debug_log() {
-            console::Debugf_(&(format.to_string() + "\n"), data);
+            console::debugf_(&(format.to_string() + "\n"), data);
         }
     }
 
     pub fn debugln(&self, data: &[&dyn std::fmt::Display]) {
         if self.host().debug_log() {
-            console::Debugln(data);
+            console::debugln(data);
         }
     }
 
-    pub fn shouldSkip(&self, ctx: &Ctx, entry: &mut metaCacheEntry) -> bool {
+    pub fn should_skip(&self, ctx: &Ctx, entry: &mut MetaCacheEntry) -> bool {
         let o = self;
-        if !o.IncludeDirectories && (entry.isDir() || (!o.Versioned && entry.isObjectDir() && entry.isLatestDeletemarker())) {
+        if !o.include_directories && (entry.is_dir() || (!o.versioned && entry.is_object_dir() && entry.is_latest_deletemarker())) {
             return true;
         }
-        if o.Marker != "" && entry.name < o.Marker {
+        if o.marker != "" && entry.name < o.marker {
             return true;
         }
-        if !entry.name.starts_with(&o.Prefix) {
+        if !entry.name.starts_with(&o.prefix) {
             return true;
         }
-        if o.Separator != "" && entry.isDir() && !entry.name.strip_prefix(o.Prefix.as_str()).unwrap_or(&entry.name).contains(o.Separator.as_str()) {
+        if o.separator != "" && entry.is_dir() && !entry.name.strip_prefix(o.prefix.as_str()).unwrap_or(&entry.name).contains(o.separator.as_str()) {
             return true;
         }
-        if !o.Recursive && !entry.isInDir(&o.Prefix, &o.Separator) {
+        if !o.recursive && !entry.is_in_dir(&o.prefix, &o.separator) {
             return true;
         }
-        if !o.InclDeleted && entry.isObject() && entry.isLatestDeletemarker() && !entry.isObjectDir() {
+        if !o.incl_deleted && entry.is_object() && entry.is_latest_deletemarker() && !entry.is_object_dir() {
             return true;
         }
         // Free versions are not versions of the object. Without other versions
         // there is nothing to list, and the entry must not count toward the limit.
-        if o.InclDeleted && entry.isObject() && entry.isAllFreeVersions() {
+        if o.incl_deleted && entry.is_object() && entry.is_all_free_versions() {
             return true;
         }
-        if o.Lifecycle.is_some() || o.Replication.Config.is_some() {
+        if o.lifecycle.is_some() || o.replication.config.is_some() {
             return self.host().trigger_expiry_and_repl(ctx, o, entry);
         }
         false
@@ -202,34 +220,34 @@ impl listPathOptions {
 }
 
 // gatherResultsFn is the func() (metaCacheEntriesSorted, error) returned by gatherResults.
-pub(crate) type gatherResultsFn = Box<dyn FnOnce() -> BoxFuture<'static, (metaCacheEntriesSorted, Option<Error>)> + Send>;
+pub(crate) type GatherResultsFn = Box<dyn FnOnce() -> BoxFuture<'static, (MetaCacheEntriesSorted, Option<Error>)> + Send>;
 
-impl listPathOptions {
+impl ListPathOptions {
     // gatherResults will collect all results on the input channel and filter results according
     // to the options or to the current bucket ILM expiry rules.
     // Caller should close the channel when done.
     // The returned function will return the results once there is enough or input is closed,
     // or the context is canceled.
-    pub fn gatherResults(&self, ctx: &Ctx, r#in: Receiver<metaCacheEntry>) -> gatherResultsFn {
-        let (resultsDone, resultsRx) = tokio::sync::oneshot::channel::<GatheredResults>();
+    pub fn gather_results(&self, ctx: &Ctx, r#in: Receiver<MetaCacheEntry>) -> GatherResultsFn {
+        let (results_done, results_rx) = tokio::sync::oneshot::channel::<GatheredResults>();
         let done = Arc::new(AtomicBool::new(false));
         // Copy so we can mutate
-        tokio::spawn(self.clone().collectResults(ctx.clone(), r#in, resultsDone, done.clone()));
+        tokio::spawn(self.clone().collect_results(ctx.clone(), r#in, results_done, done.clone()));
         let ctx3 = ctx.clone();
-        Box::new(move || Box::pin(awaitResults(ctx3, resultsRx, done)))
+        Box::new(move || Box::pin(await_results(ctx3, results_rx, done)))
     }
 
     // collectResults filters the entries of `in` into the results that are sent on resultsDone once there are enough
     // or the input is closed.
-    async fn collectResults(
+    async fn collect_results(
         self,
         ctx: Ctx,
-        mut r#in: Receiver<metaCacheEntry>,
-        resultsDone: GatheredSender,
+        mut r#in: Receiver<MetaCacheEntry>,
+        results_done: GatheredSender,
         done: Arc<AtomicBool>,
     ) {
-        let mut resCh = Some(resultsDone);
-        let mut results = metaCacheEntriesSorted::default();
+        let mut res_ch = Some(results_done);
+        let mut results = MetaCacheEntriesSorted::default();
         let mut returned = false;
         while let Some(mut entry) = r#in.recv().await {
             if returned {
@@ -238,23 +256,23 @@ impl listPathOptions {
             }
             returned = done.load(Ordering::SeqCst);
             if returned {
-                resCh = None;
+                res_ch = None;
                 continue;
             }
-            if self.shouldSkip(&ctx, &mut entry) {
+            if self.should_skip(&ctx, &mut entry) {
                 // when we have not enough results, record the skipped entry
-                self.recordSkipped(&mut results, &entry);
+                self.record_skipped(&mut results, &entry);
                 continue;
             }
-            if self.Limit > 0 && results.len() as i32 >= self.Limit {
+            if self.limit > 0 && results.len() as i32 >= self.limit {
                 // We have enough and we have more.
                 // Do not return io.EOF
-                returned = sendEnoughResults(&mut resCh, &mut results);
+                returned = send_enough_results(&mut res_ch, &mut results);
                 continue;
             }
             results.o.push(entry);
         }
-        if let Some(tx) = resCh.take()
+        if let Some(tx) = res_ch.take()
             && ctx.err().is_none()
         {
             // Nobody wants it if ctx is done (send fails silently).
@@ -263,9 +281,9 @@ impl listPathOptions {
     }
 
     // recordSkipped remembers the skipped entry as long as there are not enough results.
-    fn recordSkipped(&self, results: &mut metaCacheEntriesSorted, entry: &metaCacheEntry) {
-        if self.Limit > 0 && (results.len() as i32) < self.Limit {
-            results.lastSkippedEntry = entry.name.clone();
+    fn record_skipped(&self, results: &mut MetaCacheEntriesSorted, entry: &MetaCacheEntry) {
+        if self.limit > 0 && (results.len() as i32) < self.limit {
+            results.last_skipped_entry = entry.name.clone();
         }
     }
 
@@ -273,50 +291,50 @@ impl listPathOptions {
     // io.ErrUnexpectedEOF is returned if the place containing the marker hasn't been scanned yet.
     // io.EOF indicates the marker is beyond the end of the stream and does not exist.
     // NOTE: returns (int, error) tuple like Go.
-    pub fn findFirstPart(&self, fi: &FileInfo) -> (i32, Option<Error>) {
+    pub fn find_first_part(&self, fi: &FileInfo) -> (i32, Option<Error>) {
         let o = self;
-        let mut search = o.Marker.clone();
+        let mut search = o.marker.clone();
         if search == "" {
-            search = o.Prefix.clone();
+            search = o.prefix.clone();
         }
         if search == "" {
             return (0, None);
         }
         o.debugln(&[&"searching for ", &search]);
-        let mut tmp = metacacheBlock::default();
+        let mut tmp = MetacacheBlock::default();
         let mut i: i32 = 0;
         loop {
-            let partKey = format!("{ReservedMetadataPrefixLower}-metacache-part-{i}");
-            let Some(v) = fi.Metadata.get(&partKey) else {
+            let part_key = format!("{RESERVED_METADATA_PREFIX_LOWER}-metacache-part-{i}");
+            let Some(v) = fi.metadata.get(&part_key) else {
                 o.debugln(&[&"no match in metadata, waiting"]);
                 return (-1, Some(anyhow::Error::new(s3lite_errkit::unexpected_eof())));
             };
             // Go: err := json.Unmarshal(...); if !ok { ... } -- the error is effectively ignored.
-            if let Ok(t) = serde_json::from_str::<metacacheBlock>(v) {
+            if let Ok(t) = serde_json::from_str::<MetacacheBlock>(v) {
                 tmp = t;
             }
-            if let Some(found) = o.partVerdict(&tmp, &search, v, i) {
+            if let Some(found) = o.part_verdict(&tmp, &search, v, i) {
                 return found;
             }
-            o.debugln(&[&"First ", &tmp.First, &"<", &search, &" search", &i]);
+            o.debugln(&[&"First ", &tmp.first, &"<", &search, &" search", &i]);
             i += 1;
         }
     }
 
     // partVerdict is the result of findFirstPart when part `i`, described by `tmp`, settles the search; None to go on.
-    fn partVerdict(&self, tmp: &metacacheBlock, search: &String, v: &String, i: i32) -> Option<(i32, Option<Error>)> {
-        if tmp.First == "" && tmp.Last == "" && tmp.EOS {
+    fn part_verdict(&self, tmp: &MetacacheBlock, search: &String, v: &String, i: i32) -> Option<(i32, Option<Error>)> {
+        if tmp.first == "" && tmp.last == "" && tmp.eos {
             return Some((0, Some(anyhow::Error::new(StorageError::FileNotFound))));
         }
-        if tmp.First >= *search {
+        if tmp.first >= *search {
             self.debugln(&[&"First >= search", v]);
             return Some((i, None));
         }
-        if tmp.Last >= *search {
+        if tmp.last >= *search {
             self.debugln(&[&"Last >= search", v]);
             return Some((i, None));
         }
-        if tmp.EOS {
+        if tmp.eos {
             self.debugln(&[&"no match, at EOS", v]);
             return Some((-3, Some(anyhow::Error::new(s3lite_errkit::StreamEnd))));
         }
@@ -324,69 +342,69 @@ impl listPathOptions {
     }
 
     // updateMetacacheListing will update the metacache listing.
-    pub async fn updateMetacacheListing(&self, m: metacache, rpc: &MetacachePeerRef) -> Result<metacache> {
-        rpc.UpdateMetacacheListing(&Ctx::background(), m).await
+    pub async fn update_metacache_listing(&self, m: Metacache, rpc: &MetacachePeerRef) -> Result<Metacache> {
+        rpc.update_metacache_listing(&Ctx::background(), m).await
     }
 }
 
 // GatheredResults is what `listPathOptions::gatherResults` hands out: the entries and the error that ended it.
-type GatheredResults = (metaCacheEntriesSorted, Option<Error>);
+type GatheredResults = (MetaCacheEntriesSorted, Option<Error>);
 type GatheredSender = tokio::sync::oneshot::Sender<GatheredResults>;
 type GatheredReceiver = tokio::sync::oneshot::Receiver<GatheredResults>;
 
 // sendEnoughResults hands the results out when there are enough and more are to come; false if already handed out.
-fn sendEnoughResults(resCh: &mut Option<GatheredSender>, results: &mut metaCacheEntriesSorted) -> bool {
-    let Some(tx) = resCh.take() else { return false };
+fn send_enough_results(res_ch: &mut Option<GatheredSender>, results: &mut MetaCacheEntriesSorted) -> bool {
+    let Some(tx) = res_ch.take() else { return false };
     let _ = tx.send((std::mem::take(results), None));
     true
 }
 
 // awaitResults waits for the gathered results, or for the context to end.
-async fn awaitResults(ctx: Ctx, mut resultsRx: GatheredReceiver, done: Arc<AtomicBool>) -> GatheredResults {
-    let ctxErr = || anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
-    let canceled = || (metaCacheEntriesSorted::default(), Some(ctxErr()));
+async fn await_results(ctx: Ctx, mut results_rx: GatheredReceiver, done: Arc<AtomicBool>) -> GatheredResults {
+    let ctx_err = || anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled));
+    let canceled = || (MetaCacheEntriesSorted::default(), Some(ctx_err()));
     tokio::select! {
         _ = ctx.cancelled() => {
             done.store(true, Ordering::SeqCst);
             canceled()
         }
-        r = &mut resultsRx => r.unwrap_or_else(|_| canceled()),
+        r = &mut results_rx => r.unwrap_or_else(|_| canceled()),
     }
 }
 
-pub fn getMetacacheBlockInfo(fi: &FileInfo, block: i32) -> Result<metacacheBlock> {
-    let partKey = format!("{ReservedMetadataPrefixLower}-metacache-part-{block}");
-    let Some(v) = fi.Metadata.get(&partKey) else { return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())) };
-    Ok(serde_json::from_str::<metacacheBlock>(v)?)
+pub fn get_metacache_block_info(fi: &FileInfo, block: i32) -> Result<MetacacheBlock> {
+    let part_key = format!("{RESERVED_METADATA_PREFIX_LOWER}-metacache-part-{block}");
+    let Some(v) = fi.metadata.get(&part_key) else { return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())) };
+    Ok(serde_json::from_str::<MetacacheBlock>(v)?)
 }
 
-pub const metacachePrefix: &str = ".metacache";
+pub const METACACHE_PREFIX: &str = ".metacache";
 
-pub fn metacachePrefixForID(bucket: &str, id: &str) -> String {
-    pathJoin(&[bucketMetaPrefix, bucket, metacachePrefix, id])
+pub fn metacache_prefix_for_id(bucket: &str, id: &str) -> String {
+    path_join(&[BUCKET_META_PREFIX, bucket, METACACHE_PREFIX, id])
 }
 
-impl listPathOptions {
+impl ListPathOptions {
     // objectPath returns the object path of the cache.
-    pub fn objectPath(&self, block: i32) -> String {
-        pathJoin(&[&metacachePrefixForID(&self.Bucket, &self.ID), &format!("block-{block}.s2")])
+    pub fn object_path(&self, block: i32) -> String {
+        path_join(&[&metacache_prefix_for_id(&self.bucket, &self.id), &format!("block-{block}.s2")])
     }
 
-    pub fn SetFilter(&mut self) {
-        if metacacheSharePrefix {
+    pub fn set_filter(&mut self) {
+        if METACACHE_SHARE_PREFIX {
             return;
-        } else if self.Prefix == self.BaseDir {
+        } else if self.prefix == self.base_dir {
             // No additional prefix
             return;
         }
         // Remove basedir.
-        self.FilterPrefix = self.Prefix.strip_prefix(self.BaseDir.as_str()).unwrap_or(&self.Prefix).to_string();
+        self.filter_prefix = self.prefix.strip_prefix(self.base_dir.as_str()).unwrap_or(&self.prefix).to_string();
         // Remove leading and trailing slashes.
-        self.FilterPrefix = self.FilterPrefix.trim_matches(|c| slashSeparator.contains(c)).to_string();
+        self.filter_prefix = self.filter_prefix.trim_matches(|c| SLASH_PATH_SEPARATOR.contains(c)).to_string();
 
-        if self.FilterPrefix.contains(slashSeparator) {
+        if self.filter_prefix.contains(SLASH_PATH_SEPARATOR) {
             // Sanity check, should not happen.
-            self.FilterPrefix = String::new();
+            self.filter_prefix = String::new();
         }
     }
 }

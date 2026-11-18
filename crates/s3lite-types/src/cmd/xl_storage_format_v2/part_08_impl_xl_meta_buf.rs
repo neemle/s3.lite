@@ -3,34 +3,34 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use super::*;
 
-impl xlMetaBuf {
+impl XlMetaBuf {
     /// ToFileInfo converts xlMetaV2 into a common FileInfo datastructure
     /// for consumption across callers.
-    pub fn ToFileInfo(&self, volume: &str, path: &str, versionID: &str, allParts: bool) -> Result<FileInfo> {
+    pub fn to_file_info(&self, volume: &str, path: &str, version_id: &str, all_parts: bool) -> Result<FileInfo> {
         let x = self;
-        let uv = requestedVersionBytes(versionID)?;
-        let (versions, headerV, metaV, buf) = decodeXLHeaders(&x.0)?;
-        let req = FileInfoRequest { volume, path, versionID, inclFreeVers: false, allParts };
+        let uv = requested_version_bytes(version_id)?;
+        let (versions, header_v, meta_v, buf) = decode_xl_headers(&x.0)?;
+        let req = FileInfoRequest { volume, path, version_id, incl_free_vers: false, all_parts };
         let mut scan = BufScan {
-            headerV,
-            metaV,
+            header_v,
+            meta_v,
             uv,
-            header: xlMetaV2VersionHeader::default(),
-            succModTime: 0,
-            isLatest: true,
-            nonFreeVersions: versions as isize,
+            header: XlMetaV2VersionHeader::default(),
+            succ_mod_time: 0,
+            is_latest: true,
+            non_free_versions: versions as isize,
             found: false,
             fi: FileInfo::default(),
         };
-        let err = decodeVersions(buf, versions, |_: usize, hdr: &[u8], meta: &[u8]| scan.visit(&req, hdr, meta));
+        let err = decode_versions(buf, versions, |_: usize, hdr: &[u8], meta: &[u8]| scan.visit(&req, hdr, meta));
         if !scan.found {
-            if versionID == "" {
+            if version_id == "" {
                 return Err(StorageError::FileNotFound.into());
             }
 
             return Err(StorageError::FileVersionNotFound.into());
         }
-        scan.fi.NumVersions = scan.nonFreeVersions;
+        scan.fi.num_versions = scan.non_free_versions;
         err?;
         Ok(scan.fi)
     }
@@ -39,24 +39,24 @@ impl xlMetaBuf {
     /// versions returns error for unexpected entries.
     /// showPendingDeletes is set to true if ListVersions needs to list objects marked deleted
     /// but waiting to be replicated
-    pub fn ListVersions(&self, volume: &str, path: &str, allParts: bool) -> Result<Vec<FileInfo>> {
+    pub fn list_versions(&self, volume: &str, path: &str, all_parts: bool) -> Result<Vec<FileInfo>> {
         let x = self;
-        let (vers, _, metaV, buf) = decodeXLHeaders(&x.0)?;
-        let mut succModTime = Timestamp::default();
-        let mut isLatest = true;
+        let (vers, _, meta_v, buf) = decode_xl_headers(&x.0)?;
+        let mut succ_mod_time = Timestamp::default();
+        let mut is_latest = true;
         let mut dst: Vec<FileInfo> = Vec::with_capacity(vers);
-        let mut xl = xlMetaV2Version::default();
-        decodeVersions(buf, vers, |_idx: usize, _hdr: &[u8], meta: &[u8]| -> Result<()> {
-            xl.unmarshalV(metaV, meta)?;
-            if !xl.Valid() {
+        let mut xl = XlMetaV2Version::default();
+        decode_versions(buf, vers, |_idx: usize, _hdr: &[u8], meta: &[u8]| -> Result<()> {
+            xl.unmarshal_v(meta_v, meta)?;
+            if !xl.valid() {
                 return Err(StorageError::FileCorrupt.into());
             }
-            let mut fi = xl.ToFileInfo(volume, path, allParts)?;
-            fi.IsLatest = isLatest;
-            fi.SuccessorModTime = succModTime.clone();
-            fi.NumVersions = vers as isize;
-            isLatest = false;
-            succModTime = xl.getModTime();
+            let mut fi = xl.to_file_info(volume, path, all_parts)?;
+            fi.is_latest = is_latest;
+            fi.successor_mod_time = succ_mod_time.clone();
+            fi.num_versions = vers as isize;
+            is_latest = false;
+            succ_mod_time = xl.get_mod_time();
 
             dst.push(fi);
             Ok(())
@@ -67,36 +67,36 @@ impl xlMetaBuf {
     /// IsLatestDeleteMarker returns true if latest version is a deletemarker or there are no versions.
     /// Free versions are not versions of the object and are skipped.
     /// If any error occurs false is returned.
-    pub fn IsLatestDeleteMarker(&self) -> bool {
+    pub fn is_latest_delete_marker(&self) -> bool {
         let x = self;
-        let Ok((vers, headerV, _, buf)) = decodeXLHeaders(&x.0) else {
+        let Ok((vers, header_v, _, buf)) = decode_xl_headers(&x.0) else {
             return false;
         };
         if vers == 0 {
             return true;
         }
-        let mut isDeleteMarker = true; // only free versions
+        let mut is_delete_marker = true; // only free versions
 
-        let _ = decodeVersions(buf, vers, |_idx: usize, hdr: &[u8], _: &[u8]| -> Result<()> {
-            let mut xl = xlMetaV2VersionHeader::default();
-            if xl.unmarshalV(headerV, hdr).is_err() {
-                isDeleteMarker = false;
+        let _ = decode_versions(buf, vers, |_idx: usize, hdr: &[u8], _: &[u8]| -> Result<()> {
+            let mut xl = XlMetaV2VersionHeader::default();
+            if xl.unmarshal_v(header_v, hdr).is_err() {
+                is_delete_marker = false;
                 return Err(StorageError::DoneForNow.into());
             }
-            if xl.FreeVersion() {
+            if xl.free_version() {
                 return Ok(());
             }
-            isDeleteMarker = xl.Type == DeleteType;
+            is_delete_marker = xl.type_ == DELETE_TYPE;
             Err(StorageError::DoneForNow.into())
         });
-        isDeleteMarker
+        is_delete_marker
     }
 
     /// AllHidden returns true are no versions that would show up in a listing (ie all free markers)
     /// Optionally also return early if the top version that is not free is a delete marker.
-    pub fn AllHidden(&self, topDeleteMarker: bool) -> bool {
+    pub fn all_hidden(&self, top_delete_marker: bool) -> bool {
         let x = self;
-        let Ok((vers, headerV, _, buf)) = decodeXLHeaders(&x.0) else {
+        let Ok((vers, header_v, _, buf)) = decode_xl_headers(&x.0) else {
             return false;
         };
         if vers == 0 {
@@ -104,16 +104,16 @@ impl xlMetaBuf {
         }
         let mut hidden = true;
 
-        let mut xl = xlMetaV2VersionHeader::default();
-        let _ = decodeVersions(buf, vers, |_idx: usize, hdr: &[u8], _: &[u8]| -> Result<()> {
-            if xl.unmarshalV(headerV, hdr).is_err() {
+        let mut xl = XlMetaV2VersionHeader::default();
+        let _ = decode_versions(buf, vers, |_idx: usize, hdr: &[u8], _: &[u8]| -> Result<()> {
+            if xl.unmarshal_v(header_v, hdr).is_err() {
                 return Err(StorageError::DoneForNow.into());
             }
-            if xl.FreeVersion() {
+            if xl.free_version() {
                 // Check next version
                 return Ok(());
             }
-            hidden = topDeleteMarker && xl.Type == DeleteType;
+            hidden = top_delete_marker && xl.type_ == DELETE_TYPE;
             Err(StorageError::DoneForNow.into())
         });
         hidden
@@ -122,25 +122,25 @@ impl xlMetaBuf {
 
 /// The state of the walk over the versions of an indexed xl.meta looking for the requested one.
 struct BufScan {
-    headerV: u8,
-    metaV: u8,
+    header_v: u8,
+    meta_v: u8,
     uv: [u8; 16],
-    header: xlMetaV2VersionHeader,
-    succModTime: i64,
-    isLatest: bool,
-    nonFreeVersions: isize,
+    header: XlMetaV2VersionHeader,
+    succ_mod_time: i64,
+    is_latest: bool,
+    non_free_versions: isize,
     found: bool,
     fi: FileInfo,
 }
 
 impl BufScan {
     fn visit(&mut self, req: &FileInfoRequest, hdr: &[u8], meta: &[u8]) -> Result<()> {
-        self.header.unmarshalV(self.headerV, hdr)?;
+        self.header.unmarshal_v(self.header_v, hdr)?;
 
         // skip listing free-version unless explicitly requested via versionID
-        if self.header.FreeVersion() {
-            self.nonFreeVersions -= 1;
-            if self.header.VersionID != self.uv {
+        if self.header.free_version() {
+            self.non_free_versions -= 1;
+            if self.header.version_id != self.uv {
                 return Ok(());
             }
         }
@@ -149,20 +149,20 @@ impl BufScan {
         }
 
         // We need a specific version, skip...
-        if req.versionID != "" && self.uv != self.header.VersionID {
-            self.isLatest = false;
-            self.succModTime = self.header.ModTime;
+        if req.version_id != "" && self.uv != self.header.version_id {
+            self.is_latest = false;
+            self.succ_mod_time = self.header.mod_time;
             return Ok(());
         }
 
         // We found what we need.
         self.found = true;
-        let mut version = xlMetaV2Version::default();
-        version.unmarshalV(self.metaV, meta)?;
-        self.fi = version.ToFileInfo(req.volume, req.path, req.allParts)?;
-        self.fi.IsLatest = self.isLatest;
-        if self.succModTime != 0 {
-            self.fi.SuccessorModTime = timeUnixNano(self.succModTime);
+        let mut version = XlMetaV2Version::default();
+        version.unmarshal_v(self.meta_v, meta)?;
+        self.fi = version.to_file_info(req.volume, req.path, req.all_parts)?;
+        self.fi.is_latest = self.is_latest;
+        if self.succ_mod_time != 0 {
+            self.fi.successor_mod_time = time_unix_nano(self.succ_mod_time);
         }
         Ok(())
     }

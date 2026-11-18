@@ -9,132 +9,132 @@ use crate::admin_types;
 use crate::domain::kernel::pathx;
 
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
-pub use s3lite_types::reloc::misc::sysConfigPrefix;
-pub(crate) const kvPrefix: &str = ".kv";
+pub use s3lite_types::reloc::misc::SYS_CONFIG_PREFIX;
+pub(crate) const KV_PREFIX: &str = ".kv";
 
 // Captures all the previous SetKV operations and allows rollback.
-pub(crate) const sysConfigHistoryPrefix: &str = const_format::concatcp!(sysConfigPrefix, "/history");
+pub(crate) const SYS_CONFIG_HISTORY_PREFIX: &str = const_format::concatcp!(SYS_CONFIG_PREFIX, "/history");
 
 // s3.lite configuration file.
-pub(crate) const sysConfigFile: &str = "config.json";
+pub(crate) const SYS_CONFIG_FILE: &str = "config.json";
 
-pub async fn listServerConfigHistory(auth: &AuthCtx<'_>, ctx: &Ctx, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<admin_types::ConfigHistoryEntry>> {
+pub async fn list_server_config_history(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, with_data: bool, count: i32) -> Result<Vec<admin_types::ConfigHistoryEntry>> {
     let mut count = count;
-    let mut configHistory: Vec<admin_types::ConfigHistoryEntry> = Vec::new();
+    let mut config_history: Vec<admin_types::ConfigHistoryEntry> = Vec::new();
 
     // List all kvs
     let mut marker = String::new();
     loop {
-        let res = objAPI.ListObjects(ctx, ListObjectsArgs { bucket: objAPI.sys_dirs().meta(), prefix: sysConfigHistoryPrefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 }).await?;
-        for obj in res.Objects.iter() {
-            let mut cfgEntry = admin_types::ConfigHistoryEntry {
-                RestoreID: pathx::base(&obj.Name).trim_end_matches(kvPrefix).to_string(),
-                CreateTime: obj.ModTime.clone(), // ModTime is createTime for config history entries.
+        let res = obj_api.list_objects(ctx, ListObjectsArgs { bucket: obj_api.sys_dirs().meta(), prefix: SYS_CONFIG_HISTORY_PREFIX, marker: &marker, delimiter: "", max_keys: MAX_OBJECT_LIST as i32 }).await?;
+        for obj in res.objects.iter() {
+            let mut cfg_entry = admin_types::ConfigHistoryEntry {
+                restore_id: pathx::base(&obj.name).trim_end_matches(KV_PREFIX).to_string(),
+                create_time: obj.mod_time.clone(), // ModTime is createTime for config history entries.
                 ..Default::default()
             };
-            if withData {
-                let Ok(data) = readConfig(ctx, &objAPI, &obj.Name).await else {
+            if with_data {
+                let Ok(data) = read_config(ctx, &obj_api, &obj.name).await else {
                     // ignore history file if not readable.
                     continue;
                 };
 
-                let Ok(data) = decryptDataWith(auth, ctx, &data, &obj.Name).await else {
+                let Ok(data) = decrypt_data_with(auth, ctx, &data, &obj.name).await else {
                     // ignore history file that cannot be loaded.
                     continue;
                 };
 
-                cfgEntry.Data = String::from_utf8_lossy(&data).to_string();
+                cfg_entry.data = String::from_utf8_lossy(&data).to_string();
             }
-            configHistory.push(cfgEntry);
+            config_history.push(cfg_entry);
             count -= 1;
             if count == 0 {
                 break;
             }
         }
-        if !res.IsTruncated {
+        if !res.is_truncated {
             // We are done here
             break;
         }
-        marker = res.NextMarker.clone();
+        marker = res.next_marker.clone();
     }
-    configHistory.sort_by(|a, b| a.CreateTime.cmp(&b.CreateTime));
-    Ok(configHistory)
+    config_history.sort_by(|a, b| a.create_time.cmp(&b.create_time));
+    Ok(config_history)
 }
 
-pub async fn delServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<()> {
-    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{uuidKV}{kvPrefix}")]);
-    objAPI.DeleteObject(ctx, objAPI.sys_dirs().meta(), &historyFile, ObjectOptions {
-        DeletePrefix: true,
-        DeletePrefixObject: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
+pub async fn del_server_config_history(ctx: &Ctx, obj_api: &dyn ObjectLayer, uuid_kv: &str) -> Result<()> {
+    let history_file = path_join(&[SYS_CONFIG_HISTORY_PREFIX, &format!("{uuid_kv}{KV_PREFIX}")]);
+    obj_api.delete_object(ctx, obj_api.sys_dirs().meta(), &history_file, ObjectOptions {
+        delete_prefix: true,
+        delete_prefix_object: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
         ..Default::default()
     }).await?;
     Ok(())
 }
 
-pub async fn readServerConfigHistory(auth: &AuthCtx<'_>, ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<Vec<u8>> {
-    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{uuidKV}{kvPrefix}")]);
-    let data = readConfig(ctx, &objAPI, &historyFile).await?;
+pub async fn read_server_config_history(auth: &AuthCtx<'_>, ctx: &Ctx, obj_api: &dyn ObjectLayer, uuid_kv: &str) -> Result<Vec<u8>> {
+    let history_file = path_join(&[SYS_CONFIG_HISTORY_PREFIX, &format!("{uuid_kv}{KV_PREFIX}")]);
+    let data = read_config(ctx, &obj_api, &history_file).await?;
 
-    decryptDataWith(auth, ctx, &data, &historyFile).await
+    decrypt_data_with(auth, ctx, &data, &history_file).await
 }
 
-pub async fn saveServerConfigHistoryWith(cfg: &ConfigState, ctx: &Ctx, objAPI: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
+pub async fn save_server_config_history_with(cfg: &ConfigState, ctx: &Ctx, obj_api: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
     let mut kv = kv;
-    let uuidKV = format!("{}{}", mustGetUUID(), kvPrefix);
-    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &uuidKV]);
+    let uuid_kv = format!("{}{}", must_get_uuid(), KV_PREFIX);
+    let history_file = path_join(&[SYS_CONFIG_HISTORY_PREFIX, &uuid_kv]);
 
-    if let Some(kmsInst) = cfg.kms.read().clone() {
-        kv = config::EncryptBytes(&kmsInst, &kv, &kms::Context::from([
-            (objAPI.sys_dirs().meta().to_string(), pathx::join(&[objAPI.sys_dirs().meta(), &historyFile])),
+    if let Some(kms_inst) = cfg.kms.read().clone() {
+        kv = config::encrypt_bytes(&kms_inst, &kv, &kms::Context::from([
+            (obj_api.sys_dirs().meta().to_string(), pathx::join(&[obj_api.sys_dirs().meta(), &history_file])),
         ])).await?;
     }
-    saveConfig(ctx, &objAPI, &historyFile, &kv).await
+    save_config(ctx, &obj_api, &history_file, &kv).await
 }
 
-pub async fn saveServerConfigWith<T: Serialize + ?Sized>(state: &ConfigState, ctx: &Ctx, objAPI: &dyn ObjectLayer, cfg: &T) -> Result<()> {
+pub async fn save_server_config_with<T: Serialize + ?Sized>(state: &ConfigState, ctx: &Ctx, obj_api: &dyn ObjectLayer, cfg: &T) -> Result<()> {
     let mut data = serde_json::to_vec(cfg)?;
 
-    let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
-    if let Some(kmsInst) = state.kms.read().clone() {
-        data = config::EncryptBytes(&kmsInst, &data, &kms::Context::from([
-            (objAPI.sys_dirs().meta().to_string(), pathx::join(&[objAPI.sys_dirs().meta(), &configFile])),
+    let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
+    if let Some(kms_inst) = state.kms.read().clone() {
+        data = config::encrypt_bytes(&kms_inst, &data, &kms::Context::from([
+            (obj_api.sys_dirs().meta().to_string(), pathx::join(&[obj_api.sys_dirs().meta(), &config_file])),
         ])).await?;
     }
-    saveConfig(ctx, &objAPI, &configFile, &data).await
+    save_config(ctx, &obj_api, &config_file, &data).await
 }
 
 /// data is optional. If nil it will be loaded from backend.
-pub async fn readServerConfigWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
+pub async fn read_server_config_with(app: &AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer, data: &[u8]) -> Result<config::Config> {
     let auth = AuthCtx::of(app);
-    let mut srvCfg = config::New();
+    let mut srv_cfg = config::new();
     let mut data: Vec<u8> = data.to_vec();
     if data.is_empty() {
-        let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
-        data = match readConfig(ctx, &objAPI, &configFile).await {
+        let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
+        data = match read_config(ctx, &obj_api, &config_file).await {
             Ok(d) => d,
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                    ConfigApplier::new(app).lookupConfigs(&mut srvCfg, Some(objAPI)).await;
-                    return Ok(srvCfg);
+                    ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
+                    return Ok(srv_cfg);
                 }
                 return Err(err);
             }
         };
 
-        data = match decryptDataWith(&auth, ctx, &data, &configFile).await {
+        data = match decrypt_data_with(&auth, ctx, &data, &config_file).await {
             Ok(d) => d,
             Err(err) => {
-                ConfigApplier::new(app).lookupConfigs(&mut srvCfg, Some(objAPI)).await;
+                ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
                 return Err(err);
             }
         };
     }
 
     // json := jsoniter.ConfigCompatibleWithStandardLibrary
-    srvCfg = serde_json::from_slice(&data)?;
+    srv_cfg = serde_json::from_slice(&data)?;
 
     // Add any missing entries
-    Ok(srvCfg.Merge())
+    Ok(srv_cfg.merge())
 }
 
 /// ConfigSys - config system.
@@ -144,44 +144,44 @@ pub struct ConfigSys {
 
 impl ConfigSys {
     /// Init - initializes config system from config.json.
-    pub async fn Init(&self, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
-        let Some(objAPI) = objAPI else {
+    pub async fn initialize(&self, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
+        let Some(obj_api) = obj_api else {
             return Err(RequestError::InvalidArgument.into());
         };
 
-        initConfigWith(self.app, Some(objAPI)).await
+        init_config_with(self.app, Some(obj_api)).await
     }
 }
 
 
 /// NewConfigSysWith - creates the config system over the given process state.
-pub fn NewConfigSysWith(app: &'static AppState) -> ConfigSys {
+pub fn new_config_sys_with(app: &'static AppState) -> ConfigSys {
     ConfigSys { app }
 }
 
 /// Initialize and load config from remote etcd or local config directory
-pub(crate) async fn initConfigWith(app: &AppState, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
-    bootstrapTraceMsg(app, "load the configuration");
+pub(crate) async fn init_config_with(app: &AppState, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
+    bootstrap_trace_msg(app, "load the configuration");
     let res: Result<()> = async {
-        let Some(objAPI) = objAPI else {
+        let Some(obj_api) = obj_api else {
             return Err(PeerError::ServerNotInitialized.into());
         };
 
-        let mut srvCfg = readConfigWithoutMigrateWith(app, &GlobalContext, objAPI).await?;
+        let mut srv_cfg = read_config_without_migrate_with(app, &GLOBAL_CONTEXT, obj_api).await?;
 
-        bootstrapTraceMsg(app, "lookup the configuration");
+        bootstrap_trace_msg(app, "lookup the configuration");
 
         // Override any values from ENVs.
-        ConfigApplier::new(app).lookupConfigs(&mut srvCfg, Some(objAPI)).await;
+        ConfigApplier::new(app).lookup_configs(&mut srv_cfg, Some(obj_api)).await;
 
         // hold the mutex lock before a new config is assigned.
-        ConfigApplier::new(app).setServerConfig(srvCfg);
+        ConfigApplier::new(app).set_server_config(srv_cfg);
 
         Ok(())
     }.await;
     // defer func() { if err != nil { bootstrapTraceMsg(app, ...) } }()
     if let Err(err) = &res {
-        bootstrapTraceMsg(app, &format!("loading configuration failed: {err}"));
+        bootstrap_trace_msg(app, &format!("loading configuration failed: {err}"));
     }
     res
 }

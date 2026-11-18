@@ -19,47 +19,47 @@ use crate::prelude::*;
 // error can be returned.
 
 // Fatal error for query processing.
-pub(crate) fn errNestedAggregation() -> Error { anyhow!("Cannot nest aggregations") }
-pub(crate) fn errFunctionNotImplemented() -> Error { anyhow!("Function is not yet implemented") }
-pub(crate) fn errUnexpectedInvalidNode() -> Error { anyhow!("Unexpected node value") }
-pub(crate) fn errInvalidKeypath() -> Error { anyhow!("A provided keypath is invalid") }
+pub(crate) fn err_nested_aggregation() -> Error { anyhow!("Cannot nest aggregations") }
+pub(crate) fn err_function_not_implemented() -> Error { anyhow!("Function is not yet implemented") }
+pub(crate) fn err_unexpected_invalid_node() -> Error { anyhow!("Unexpected node value") }
+pub(crate) fn err_invalid_keypath() -> Error { anyhow!("A provided keypath is invalid") }
 
 // qProp contains analysis info about an SQL term.
 #[derive(Debug, Default)]
-pub(crate) struct qProp {
-    pub isAggregation: bool,
-    pub isRowFunc: bool,
+pub(crate) struct QProp {
+    pub is_aggregation: bool,
+    pub is_row_func: bool,
 
     pub err: Option<Error>,
 }
 
-impl qProp {
+impl QProp {
     // `combine` combines a pair of `qProp`s, so that errors are
     // propagated correctly, and checks that an aggregation is not being
     // combined with a row-function term.
-    pub fn combine(&mut self, q: qProp) {
+    pub fn combine(&mut self, q: QProp) {
         if self.err.is_some() {
             // Do nothing
         } else if q.err.is_some() {
             self.err = q.err;
         } else {
-            self.isAggregation = self.isAggregation || q.isAggregation;
-            self.isRowFunc = self.isRowFunc || q.isRowFunc;
-            if self.isAggregation && self.isRowFunc {
-                self.err = Some(errNestedAggregation());
+            self.is_aggregation = self.is_aggregation || q.is_aggregation;
+            self.is_row_func = self.is_row_func || q.is_row_func;
+            if self.is_aggregation && self.is_row_func {
+                self.err = Some(err_nested_aggregation());
             }
         }
     }
 }
 
 impl SelectExpression {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
-        if self.All {
-            return qProp { isRowFunc: true, ..Default::default() };
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let mut result = QProp::default();
+        if self.all {
+            return QProp { is_row_func: true, ..Default::default() };
         }
 
-        for ex in self.Expressions.iter() {
+        for ex in self.expressions.iter() {
             result.combine(ex.analyze(s));
         }
         result
@@ -67,15 +67,15 @@ impl SelectExpression {
 }
 
 impl AliasedExpression {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        self.Expression.as_ref().unwrap().analyze(s)
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        self.expression.as_ref().unwrap().analyze(s)
     }
 }
 
 impl Expression {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
-        for ac in self.And.iter() {
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let mut result = QProp::default();
+        for ac in self.and.iter() {
             result.combine(ac.analyze(s));
         }
         result
@@ -83,9 +83,9 @@ impl Expression {
 }
 
 impl AndCondition {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
-        for ac in self.Condition.iter() {
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let mut result = QProp::default();
+        for ac in self.condition.iter() {
             result.combine(ac.analyze(s));
         }
         result
@@ -93,21 +93,21 @@ impl AndCondition {
 }
 
 impl Condition {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let result: qProp;
-        if self.Operand.is_some() {
-            result = self.Operand.as_ref().unwrap().analyze(s);
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let result: QProp;
+        if self.operand.is_some() {
+            result = self.operand.as_ref().unwrap().analyze(s);
         } else {
-            result = self.Not.as_ref().unwrap().analyze(s);
+            result = self.not.as_ref().unwrap().analyze(s);
         }
         result
     }
 }
 
 impl ListExpr {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
-        for ac in self.Elements.iter() {
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let mut result = QProp::default();
+        for ac in self.elements.iter() {
             result.combine(ac.analyze(s));
         }
         result
@@ -115,238 +115,238 @@ impl ListExpr {
 }
 
 impl ConditionOperand {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
-        if self.ConditionRHS.is_none() {
-            result = self.Operand.as_ref().unwrap().analyze(s);
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let mut result = QProp::default();
+        if self.condition_rhs.is_none() {
+            result = self.operand.as_ref().unwrap().analyze(s);
         } else {
-            result.combine(self.Operand.as_ref().unwrap().analyze(s));
-            result.combine(self.ConditionRHS.as_ref().unwrap().analyze(s));
+            result.combine(self.operand.as_ref().unwrap().analyze(s));
+            result.combine(self.condition_rhs.as_ref().unwrap().analyze(s));
         }
         result
     }
 }
 
 impl ConditionRHS {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
-        if self.Compare.is_some() {
-            result = self.Compare.as_ref().unwrap().Operand.as_ref().unwrap().analyze(s);
-        } else if self.Between.is_some() {
-            result.combine(self.Between.as_ref().unwrap().Start.as_ref().unwrap().analyze(s));
-            result.combine(self.Between.as_ref().unwrap().End.as_ref().unwrap().analyze(s));
-        } else if self.In.is_some() {
-            result.combine(self.In.as_ref().unwrap().analyze(s));
-        } else if self.Like.is_some() {
-            result.combine(self.Like.as_ref().unwrap().Pattern.as_ref().unwrap().analyze(s));
-            if self.Like.as_ref().unwrap().EscapeChar.is_some() {
-                result.combine(self.Like.as_ref().unwrap().EscapeChar.as_ref().unwrap().analyze(s));
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let mut result = QProp::default();
+        if self.compare.is_some() {
+            result = self.compare.as_ref().unwrap().operand.as_ref().unwrap().analyze(s);
+        } else if self.between.is_some() {
+            result.combine(self.between.as_ref().unwrap().start.as_ref().unwrap().analyze(s));
+            result.combine(self.between.as_ref().unwrap().end.as_ref().unwrap().analyze(s));
+        } else if self.in_.is_some() {
+            result.combine(self.in_.as_ref().unwrap().analyze(s));
+        } else if self.like.is_some() {
+            result.combine(self.like.as_ref().unwrap().pattern.as_ref().unwrap().analyze(s));
+            if self.like.as_ref().unwrap().escape_char.is_some() {
+                result.combine(self.like.as_ref().unwrap().escape_char.as_ref().unwrap().analyze(s));
             }
         } else {
-            result = qProp { err: Some(errUnexpectedInvalidNode()), ..Default::default() };
+            result = QProp { err: Some(err_unexpected_invalid_node()), ..Default::default() };
         }
         result
     }
 }
 
 impl In {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        if self.JPathExpr.is_some() {
-            let jp = self.JPathExpr.as_ref().unwrap();
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        if self.j_path_expr.is_some() {
+            let jp = self.j_path_expr.as_ref().unwrap();
             // Check if the path expression is valid
-            if !jp.PathExpr.is_empty()
-                && jp.BaseKey.as_ref().unwrap().String() != s.From.as_ref().unwrap().As
-                    && jp.BaseKey.as_ref().unwrap().String().to_lowercase() != baseTableName.to_lowercase()
+            if !jp.path_expr.is_empty()
+                && jp.base_key.as_ref().unwrap().string() != s.from.as_ref().unwrap().as_
+                    && jp.base_key.as_ref().unwrap().string().to_lowercase() != BASE_TABLE_NAME.to_lowercase()
                 {
-                    return qProp { err: Some(errInvalidKeypath()), ..Default::default() };
+                    return QProp { err: Some(err_invalid_keypath()), ..Default::default() };
                 }
-            qProp { isRowFunc: true, ..Default::default() }
-        } else if self.ListExpr.is_some() {
-            self.ListExpr.as_ref().unwrap().analyze(s)
+            QProp { is_row_func: true, ..Default::default() }
+        } else if self.list_expr.is_some() {
+            self.list_expr.as_ref().unwrap().analyze(s)
         } else {
-            qProp { err: Some(errUnexpectedInvalidNode()), ..Default::default() }
+            QProp { err: Some(err_unexpected_invalid_node()), ..Default::default() }
         }
     }
 }
 
 impl Operand {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
-        result.combine(self.Left.as_ref().unwrap().analyze(s));
-        for r in self.Right.iter() {
-            result.combine(r.Right.as_ref().unwrap().analyze(s));
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let mut result = QProp::default();
+        result.combine(self.left.as_ref().unwrap().analyze(s));
+        for r in self.right.iter() {
+            result.combine(r.right.as_ref().unwrap().analyze(s));
         }
         result
     }
 }
 
 impl MultOp {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let mut result = qProp::default();
-        result.combine(self.Left.as_ref().unwrap().analyze(s));
-        for r in self.Right.iter() {
-            result.combine(r.Right.as_ref().unwrap().analyze(s));
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let mut result = QProp::default();
+        result.combine(self.left.as_ref().unwrap().analyze(s));
+        for r in self.right.iter() {
+            result.combine(r.right.as_ref().unwrap().analyze(s));
         }
         result
     }
 }
 
 impl UnaryTerm {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let result: qProp;
-        if self.Negated.is_some() {
-            result = self.Negated.as_ref().unwrap().Term.as_ref().unwrap().analyze(s);
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let result: QProp;
+        if self.negated.is_some() {
+            result = self.negated.as_ref().unwrap().term.as_ref().unwrap().analyze(s);
         } else {
-            result = self.Primary.as_ref().unwrap().analyze(s);
+            result = self.primary.as_ref().unwrap().analyze(s);
         }
         result
     }
 }
 
 impl PrimaryTerm {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let result: qProp;
-        if self.Value.is_some() {
-            result = qProp::default();
-        } else if self.JPathExpr.is_some() {
-            let jp = self.JPathExpr.as_ref().unwrap();
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let result: QProp;
+        if self.value.is_some() {
+            result = QProp::default();
+        } else if self.j_path_expr.is_some() {
+            let jp = self.j_path_expr.as_ref().unwrap();
             // Check if the path expression is valid
-            if !jp.PathExpr.is_empty()
-                && jp.BaseKey.as_ref().unwrap().String() != s.From.as_ref().unwrap().As
-                    && jp.BaseKey.as_ref().unwrap().String().to_lowercase() != baseTableName.to_lowercase()
+            if !jp.path_expr.is_empty()
+                && jp.base_key.as_ref().unwrap().string() != s.from.as_ref().unwrap().as_
+                    && jp.base_key.as_ref().unwrap().string().to_lowercase() != BASE_TABLE_NAME.to_lowercase()
                 {
-                    return qProp { err: Some(errInvalidKeypath()), ..Default::default() };
+                    return QProp { err: Some(err_invalid_keypath()), ..Default::default() };
                 }
-            result = qProp { isRowFunc: true, ..Default::default() };
-        } else if self.ListExpr.is_some() {
-            result = self.ListExpr.as_ref().unwrap().analyze(s);
-        } else if self.SubExpression.is_some() {
-            result = self.SubExpression.as_ref().unwrap().analyze(s);
-        } else if self.FuncCall.is_some() {
-            result = self.FuncCall.as_ref().unwrap().analyze(s);
+            result = QProp { is_row_func: true, ..Default::default() };
+        } else if self.list_expr.is_some() {
+            result = self.list_expr.as_ref().unwrap().analyze(s);
+        } else if self.sub_expression.is_some() {
+            result = self.sub_expression.as_ref().unwrap().analyze(s);
+        } else if self.func_call.is_some() {
+            result = self.func_call.as_ref().unwrap().analyze(s);
         } else {
-            result = qProp { err: Some(errUnexpectedInvalidNode()), ..Default::default() };
+            result = QProp { err: Some(err_unexpected_invalid_node()), ..Default::default() };
         }
         result
     }
 }
 
 impl FuncExpr {
-    pub(crate) fn analyze(&self, s: &Select) -> qProp {
-        let funcName = self.getFunctionName();
-        match funcName.as_str() {
-            sqlFnCast => self.Cast.as_ref().unwrap().Expr.as_ref().unwrap().analyze(s),
-            sqlFnExtract => self.Extract.as_ref().unwrap().From.as_ref().unwrap().analyze(s),
-            sqlFnDateAdd => self.analyzeDateAdd(s),
-            sqlFnDateDiff => self.analyzeDateDiff(s),
+    pub(crate) fn analyze(&self, s: &Select) -> QProp {
+        let func_name = self.get_function_name();
+        match func_name.as_str() {
+            SQL_FN_CAST => self.cast.as_ref().unwrap().expr.as_ref().unwrap().analyze(s),
+            SQL_FN_EXTRACT => self.extract.as_ref().unwrap().from.as_ref().unwrap().analyze(s),
+            SQL_FN_DATE_ADD => self.analyze_date_add(s),
+            SQL_FN_DATE_DIFF => self.analyze_date_diff(s),
             // Handle aggregation function calls
-            aggFnAvg | aggFnMax | aggFnMin | aggFnSum | aggFnCount => self.analyzeAggregation(&funcName, s),
-            sqlFnCoalesce => self.analyzeArgs(s, &funcName, "needs at least one argument", |n| n != 0),
-            sqlFnNullIf => self.analyzeArgs(s, &funcName, "needs exactly 2 arguments", |n| n == 2),
-            sqlFnCharLength | sqlFnCharacterLength | sqlFnLower | sqlFnUpper => {
-                self.analyzeArgs(s, &funcName, "needs exactly 2 arguments", |n| n == 1)
+            AGG_FN_AVG | AGG_FN_MAX | AGG_FN_MIN | AGG_FN_SUM | AGG_FN_COUNT => self.analyze_aggregation(&func_name, s),
+            SQL_FN_COALESCE => self.analyze_args(s, &func_name, "needs at least one argument", |n| n != 0),
+            SQL_FN_NULL_IF => self.analyze_args(s, &func_name, "needs exactly 2 arguments", |n| n == 2),
+            SQL_FN_CHAR_LENGTH | SQL_FN_CHARACTER_LENGTH | SQL_FN_LOWER | SQL_FN_UPPER => {
+                self.analyze_args(s, &func_name, "needs exactly 2 arguments", |n| n == 1)
             }
-            sqlFnTrim => self.analyzeTrim(s),
-            sqlFnSubstring => self.analyzeSubstring(&funcName, s),
-            sqlFnUTCNow => self.analyzeUTCNow(&funcName),
+            SQL_FN_TRIM => self.analyze_trim(s),
+            SQL_FN_SUBSTRING => self.analyze_substring(&func_name, s),
+            SQL_FN_UTC_NOW => self.analyze_utc_now(&func_name),
             // TODO: implement other functions
-            _ => qProp { err: Some(errFunctionNotImplemented()), ..Default::default() },
+            _ => QProp { err: Some(err_function_not_implemented()), ..Default::default() },
         }
     }
 
-    fn analyzeDateAdd(&self, s: &Select) -> qProp {
-        let dateAdd = self.DateAdd.as_ref().unwrap();
-        let mut result = qProp::default();
-        result.combine(dateAdd.Quantity.as_ref().unwrap().analyze(s));
-        result.combine(dateAdd.Timestamp.as_ref().unwrap().analyze(s));
+    fn analyze_date_add(&self, s: &Select) -> QProp {
+        let date_add = self.date_add.as_ref().unwrap();
+        let mut result = QProp::default();
+        result.combine(date_add.quantity.as_ref().unwrap().analyze(s));
+        result.combine(date_add.timestamp.as_ref().unwrap().analyze(s));
         result
     }
 
-    fn analyzeDateDiff(&self, s: &Select) -> qProp {
-        let dateDiff = self.DateDiff.as_ref().unwrap();
-        let mut result = qProp::default();
-        result.combine(dateDiff.Timestamp1.as_ref().unwrap().analyze(s));
-        result.combine(dateDiff.Timestamp2.as_ref().unwrap().analyze(s));
+    fn analyze_date_diff(&self, s: &Select) -> QProp {
+        let date_diff = self.date_diff.as_ref().unwrap();
+        let mut result = QProp::default();
+        result.combine(date_diff.timestamp1.as_ref().unwrap().analyze(s));
+        result.combine(date_diff.timestamp2.as_ref().unwrap().analyze(s));
         result
     }
 
-    fn analyzeUTCNow(&self, funcName: &str) -> qProp {
-        let mut result = qProp::default();
-        if !self.SFunc.as_ref().unwrap().ArgsList.is_empty() {
-            result.err = Some(anyhow!("{funcName}() takes no arguments"));
+    fn analyze_utc_now(&self, func_name: &str) -> QProp {
+        let mut result = QProp::default();
+        if !self.s_func.as_ref().unwrap().args_list.is_empty() {
+            result.err = Some(anyhow!("{func_name}() takes no arguments"));
         }
         result
     }
 
     // analyzeAggregation - an aggregation function call: AVG, MAX, MIN, SUM, COUNT.
-    fn analyzeAggregation(&self, funcName: &str, s: &Select) -> qProp {
+    fn analyze_aggregation(&self, func_name: &str, s: &Select) -> QProp {
         // Initialize accumulator
-        *self.aggregate.borrow_mut() = Some(newAggVal(funcName));
+        *self.aggregate.borrow_mut() = Some(new_agg_val(func_name));
 
-        let exprA = if funcName == aggFnCount {
-            let count = self.Count.as_ref().unwrap();
-            if count.StarArg {
-                return qProp { isAggregation: true, ..Default::default() };
+        let expr_a = if func_name == AGG_FN_COUNT {
+            let count = self.count.as_ref().unwrap();
+            if count.star_arg {
+                return QProp { is_aggregation: true, ..Default::default() };
             }
-            count.ExprArg.as_ref().unwrap().analyze(s)
+            count.expr_arg.as_ref().unwrap().analyze(s)
         } else {
-            let args = &self.SFunc.as_ref().unwrap().ArgsList;
+            let args = &self.s_func.as_ref().unwrap().args_list;
             if args.len() != 1 {
-                return qProp { err: Some(anyhow!("{funcName} takes exactly one argument")), ..Default::default() };
+                return QProp { err: Some(anyhow!("{func_name} takes exactly one argument")), ..Default::default() };
             }
             args[0].analyze(s)
         };
 
-        if exprA.err.is_some() {
-            return exprA;
+        if expr_a.err.is_some() {
+            return expr_a;
         }
-        if exprA.isAggregation {
-            return qProp { err: Some(errNestedAggregation()), ..Default::default() };
+        if expr_a.is_aggregation {
+            return QProp { err: Some(err_nested_aggregation()), ..Default::default() };
         }
-        qProp { isAggregation: true, ..Default::default() }
+        QProp { is_aggregation: true, ..Default::default() }
     }
 
     // analyzeArgs - analyzes all arguments of a function whose argument count must satisfy `countOk`.
-    fn analyzeArgs(&self, s: &Select, funcName: &str, requirement: &str, countOk: impl Fn(usize) -> bool) -> qProp {
-        let args = &self.SFunc.as_ref().unwrap().ArgsList;
-        if !countOk(args.len()) {
-            return qProp { err: Some(anyhow!("{funcName} {requirement}")), ..Default::default() };
+    fn analyze_args(&self, s: &Select, func_name: &str, requirement: &str, count_ok: impl Fn(usize) -> bool) -> QProp {
+        let args = &self.s_func.as_ref().unwrap().args_list;
+        if !count_ok(args.len()) {
+            return QProp { err: Some(anyhow!("{func_name} {requirement}")), ..Default::default() };
         }
-        let mut result = qProp::default();
+        let mut result = QProp::default();
         for arg in args.iter() {
             result.combine(arg.analyze(s));
         }
         result
     }
 
-    fn analyzeTrim(&self, s: &Select) -> qProp {
-        let trim = self.Trim.as_ref().unwrap();
-        let mut result = qProp::default();
-        if let Some(chars) = trim.TrimChars.as_ref() {
+    fn analyze_trim(&self, s: &Select) -> QProp {
+        let trim = self.trim.as_ref().unwrap();
+        let mut result = QProp::default();
+        if let Some(chars) = trim.trim_chars.as_ref() {
             result.combine(chars.analyze(s));
         }
-        if let Some(from) = trim.TrimFrom.as_ref() {
+        if let Some(from) = trim.trim_from.as_ref() {
             result.combine(from.analyze(s));
         }
         result
     }
 
-    fn analyzeSubstring(&self, funcName: &str, s: &Select) -> qProp {
-        let sub = self.Substring.as_ref().unwrap();
-        let mut result = qProp::default();
-        result.combine(sub.Expr.as_ref().unwrap().analyze(s));
-        if let Some(from) = sub.From.as_ref() {
+    fn analyze_substring(&self, func_name: &str, s: &Select) -> QProp {
+        let sub = self.substring.as_ref().unwrap();
+        let mut result = QProp::default();
+        result.combine(sub.expr.as_ref().unwrap().analyze(s));
+        if let Some(from) = sub.from.as_ref() {
             result.combine(from.analyze(s));
-            if sub.For.is_some() {
-                result.combine(sub.Expr.as_ref().unwrap().analyze(s));
+            if sub.for_.is_some() {
+                result.combine(sub.expr.as_ref().unwrap().analyze(s));
             }
-        } else if let Some(arg2) = sub.Arg2.as_ref() {
+        } else if let Some(arg2) = sub.arg2.as_ref() {
             result.combine(arg2.analyze(s));
-            if let Some(arg3) = sub.Arg3.as_ref() {
+            if let Some(arg3) = sub.arg3.as_ref() {
                 result.combine(arg3.analyze(s));
             }
         } else {
-            result.err = Some(anyhow!("Invalid argument(s) to {funcName}"));
+            result.err = Some(anyhow!("Invalid argument(s) to {func_name}"));
         }
         result
     }

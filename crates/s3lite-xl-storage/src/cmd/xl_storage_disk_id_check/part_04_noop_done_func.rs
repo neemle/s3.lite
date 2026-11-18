@@ -9,7 +9,7 @@ use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use super::*;
 
-impl xlStorageDiskIDCheck {
+impl XlStorageDiskIDCheck {
     /// TrackDiskHealth for this request.
     /// When a non-nil error is returned 'done' MUST be called
     /// with the status of the response, if it corresponds to disk health.
@@ -17,60 +17,60 @@ impl xlStorageDiskIDCheck {
     /// is either nil or io.EOF the disk is considered good.
     /// So if unsure if the disk status is ok, return nil as a parameter to done.
     /// Shadowing will work as long as return error is named: https://go.dev/play/p/sauq86SsTN2
-    pub(crate) async fn TrackDiskHealth(&self, ctx: &Ctx, s: storageMetric, paths: &[&str]) -> Result<(Ctx, DoneFunc<'_>)> {
+    pub(crate) async fn track_disk_health(&self, ctx: &Ctx, s: StorageMetric, paths: &[&str]) -> Result<(Ctx, DoneFunc<'_>)> {
         let p = self;
         // done = noopDoneFunc (returned alongside errors in Go; callers drop it on error)
-        if contextCanceled(ctx) {
-            return Err(ctxErr(ctx));
+        if context_canceled(ctx) {
+            return Err(ctx_err(ctx));
         }
 
-        if p.health.status.load(Ordering::SeqCst) != diskHealthOK {
+        if p.health.status.load(Ordering::SeqCst) != DISK_HEALTH_OK {
             return Err(StorageError::FaultyDisk.into());
         }
 
         // Verify if the disk is not stale
         // - missing format.json (unformatted drive)
         // - format.json is valid but invalid 'uuid'
-        p.checkDiskStale()?;
+        p.check_disk_stale()?;
 
         // Disallow recursive tracking to avoid deadlocks.
-        if ctx.value::<Arc<healthDiskCtxValue>>().is_some() {
-            let done = p.updateStorageMetrics(s, paths);
+        if ctx.value::<Arc<HealthDiskCtxValue>>().is_some() {
+            let done = p.update_storage_metrics(s, paths);
             return Ok((ctx.clone(), done));
         }
 
-        if contextCanceled(ctx) {
-            return Err(ctxErr(ctx));
+        if context_canceled(ctx) {
+            return Err(ctx_err(ctx));
         }
 
-        p.health.lastStarted.store(nowNano(), Ordering::SeqCst);
+        p.health.last_started.store(now_nano(), Ordering::SeqCst);
         p.health.waiting.fetch_add(1, Ordering::SeqCst);
 
-        let ctx = ctx.with_value(Arc::new(healthDiskCtxValue { lastSuccess: p.health.lastSuccess.clone() }));
-        let si = p.updateStorageMetrics(s, paths);
-        Ok((ctx, p.trackedDone(si)))
+        let ctx = ctx.with_value(Arc::new(HealthDiskCtxValue { last_success: p.health.last_success.clone() }));
+        let si = p.update_storage_metrics(s, paths);
+        Ok((ctx, p.tracked_done(si)))
     }
 
     /// trackedDone wraps the metrics done func of a tracked call: it ends the wait and logs a success once.
-    fn trackedDone<'a>(&'a self, si: DoneFunc<'a>) -> DoneFunc<'a> {
+    fn tracked_done<'a>(&'a self, si: DoneFunc<'a>) -> DoneFunc<'a> {
         let p = self;
         let once = std::sync::Once::new();
         Box::new(move |sz: i64, err: Option<&Error>| {
             p.health.waiting.fetch_sub(1, Ordering::SeqCst);
-            once.call_once(|| p.finishTracked(&si, sz, err));
+            once.call_once(|| p.finish_tracked(&si, sz, err));
         })
     }
 
     /// finishTracked records the outcome of a tracked call: a success (or a stream end) keeps the drive healthy.
-    fn finishTracked(&self, si: &DoneFunc<'_>, sz: i64, err: Option<&Error>) {
+    fn finish_tracked(&self, si: &DoneFunc<'_>, sz: i64, err: Option<&Error>) {
         if err.is_none_or(s3lite_errkit::is_stream_end) {
-            self.health.logSuccess();
+            self.health.log_success();
         }
         si(sz, err);
     }
 }
 
-pub(crate) static toWrite: LazyLock<Vec<u8>> = LazyLock::new(|| {
+pub(crate) static TO_WRITE: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let mut b = vec![0u8; 2049];
     b[2048] = 42;
     b
@@ -80,80 +80,80 @@ pub(crate) static toWrite: LazyLock<Vec<u8>> = LazyLock::new(|| {
 type GoOfflineFn = Arc<dyn Fn(Error, Duration) + Send + Sync>;
 
 // clampToTimeout reduces a check window by a second when the drive max timeout is not larger than the window.
-fn clampToTimeout(window: Duration, maxTimeout: Duration) -> Duration {
-    if maxTimeout > window {
+fn clamp_to_timeout(window: Duration, max_timeout: Duration) -> Duration {
+    if max_timeout > window {
         return window;
     }
-    let reduced = maxTimeout.saturating_sub(Duration::from_secs(1));
-    if reduced.is_zero() { maxTimeout } else { reduced }
+    let reduced = max_timeout.saturating_sub(Duration::from_secs(1));
+    if reduced.is_zero() { max_timeout } else { reduced }
 }
 
 // offlineIfFaulty takes the drive offline when a probe error is a faulty drive error.
-fn offlineIfFaulty(goOffline: &(dyn Fn(Error, Duration) + Send + Sync), what: &str, err: Error) {
+fn offline_if_faulty(go_offline: &(dyn Fn(Error, Duration) + Send + Sync), what: &str, err: Error) {
     let err = s3lite_errkit::Shared::new(err);
-    let fe = osErrToFileErr(Some(err.error()));
+    let fe = os_err_to_file_err(Some(err.error()));
     if fe.is_some_and(|e| e.to_string() == StorageError::FaultyDisk.to_string()) {
-        goOffline(anyhow!("unable to {what}: {err}"), Duration::ZERO);
+        go_offline(anyhow!("unable to {what}: {err}"), Duration::ZERO);
     }
 }
 
-impl xlStorageDiskIDCheck {
+impl XlStorageDiskIDCheck {
     /// monitorDiskStatus should be called once when a drive has been marked offline.
     /// Once the disk has been deemed ok, it will return to online status.
-    pub(crate) async fn monitorDiskStatus(self: Arc<Self>, _spent: Duration, fn_: String) {
+    pub(crate) async fn monitor_disk_status(self: Arc<Self>, _spent: Duration, fn_: String) {
         let p = self;
         let mut t = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(5), Duration::from_secs(5));
 
         loop {
             t.tick().await;
-            if contextCanceled(&p.diskCtx) {
+            if context_canceled(&p.disk_ctx) {
                 return;
             }
 
-            if !p.probeWriteReadDelete(&fn_).await {
+            if !p.probe_write_read_delete(&fn_).await {
                 continue;
             }
 
-            logger::Event(&Ctx::background(), "healthcheck",
-                &format!("node({}): Read/Write/Delete successful, bringing drive {} online", p.storage.host.local_node_name(), p.storage.String()), &[]);
-            p.health.status.store(diskHealthOK, Ordering::SeqCst);
+            logger::event(&Ctx::background(), "healthcheck",
+                &format!("node({}): Read/Write/Delete successful, bringing drive {} online", p.storage.host.local_node_name(), p.storage.string()), &[]);
+            p.health.status.store(DISK_HEALTH_OK, Ordering::SeqCst);
             p.health.waiting.fetch_sub(1, Ordering::SeqCst);
             return;
         }
     }
 
     /// probeWriteReadDelete writes, reads back and deletes the health check file; true when all of it succeeded.
-    async fn probeWriteReadDelete(&self, fn_: &str) -> bool {
+    async fn probe_write_read_delete(&self, fn_: &str) -> bool {
         let p = self;
         let bg = Ctx::background();
-        if p.storage.WriteAll(&bg, p.storage.sys.tmp(), fn_, (*toWrite).clone()).await.is_err() {
+        if p.storage.write_all(&bg, p.storage.sys.tmp(), fn_, (*TO_WRITE).clone()).await.is_err() {
             return false;
         }
 
-        match p.storage.ReadAll(&bg, p.storage.sys.tmp(), fn_).await {
-            Ok(b) if b.len() == toWrite.len() => {}
+        match p.storage.read_all(&bg, p.storage.sys.tmp(), fn_).await {
+            Ok(b) if b.len() == TO_WRITE.len() => {}
             _ => return false,
         }
 
-        let delOpts = DeleteOptions { Recursive: false, Immediate: false, ..Default::default() };
-        p.storage.Delete(&bg, p.storage.sys.tmp(), fn_, delOpts).await.is_ok()
+        let del_opts = DeleteOptions { recursive: false, immediate: false, ..Default::default() };
+        p.storage.delete(&bg, p.storage.sys.tmp(), fn_, del_opts).await.is_ok()
     }
 
     /// monitorDiskStatus should be called once when a drive has been marked offline.
     /// Once the disk has been deemed ok, it will return to online status.
-    pub async fn monitorDiskWritable(self: Arc<Self>, ctx: Ctx) {
+    pub async fn monitor_disk_writable(self: Arc<Self>, ctx: Ctx) {
         let p = self;
         // We check every 15 seconds if the disk is writable and we can read back.
         // If the disk has completed an operation successfully within last 5 seconds, don't check it.
         // If disk max timeout is smaller than these windows reduce them by a second.
-        let maxTimeout = p.storage.host.drive_max_timeout();
-        let checkEvery = clampToTimeout(Duration::from_secs(15), maxTimeout);
-        let skipIfSuccessBefore = clampToTimeout(Duration::from_secs(5), maxTimeout);
+        let max_timeout = p.storage.host.drive_max_timeout();
+        let check_every = clamp_to_timeout(Duration::from_secs(15), max_timeout);
+        let skip_if_success_before = clamp_to_timeout(Duration::from_secs(5), max_timeout);
 
-        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + checkEvery, checkEvery);
-        let fn_ = mustGetUUID();
+        let mut t = tokio::time::interval_at(tokio::time::Instant::now() + check_every, check_every);
+        let fn_ = must_get_uuid();
 
-        let mut rng = rand::rngs::StdRng::seed_from_u64(nowNano() as u64);
+        let mut rng = rand::rngs::StdRng::seed_from_u64(now_nano() as u64);
 
         loop {
             tokio::select! {
@@ -161,7 +161,7 @@ impl xlStorageDiskIDCheck {
                     return;
                 }
                 _ = t.tick() => {
-                    if !p.monitorTick(&ctx, &fn_, skipIfSuccessBefore, &mut rng).await {
+                    if !p.monitor_tick(&ctx, &fn_, skip_if_success_before, &mut rng).await {
                         return;
                     }
                 }
@@ -170,31 +170,31 @@ impl xlStorageDiskIDCheck {
     }
 
     /// monitorTick runs one check of monitorDiskWritable; false stops the monitor.
-    async fn monitorTick(self: &Arc<Self>, ctx: &Ctx, fn_: &str, skipIfSuccessBefore: Duration, rng: &mut rand::rngs::StdRng) -> bool {
+    async fn monitor_tick(self: &Arc<Self>, ctx: &Ctx, fn_: &str, skip_if_success_before: Duration, rng: &mut rand::rngs::StdRng) -> bool {
         let p = self;
-        if contextCanceled(ctx) {
+        if context_canceled(ctx) {
             return false;
         }
 
-        if p.health.status.load(Ordering::SeqCst) != diskHealthOK {
+        if p.health.status.load(Ordering::SeqCst) != DISK_HEALTH_OK {
             return true;
         }
 
-        let sinceSuccess = Duration::from_nanos((nowNano() - p.health.lastSuccess.load(Ordering::SeqCst)).max(0) as u64);
-        if sinceSuccess < skipIfSuccessBefore {
+        let since_success = Duration::from_nanos((now_nano() - p.health.last_success.load(Ordering::SeqCst)).max(0) as u64);
+        if since_success < skip_if_success_before {
             // We recently saw a success - no need to check.
             return true;
         }
 
-        let goOffline = p.goOfflineFn(ctx, fn_);
+        let go_offline = p.go_offline_fn(ctx, fn_);
 
         // Offset checks a bit.
         let jitter: u64 = rng.random_range(0..1_000_000_000u64);
         tokio::time::sleep(Duration::from_nanos(jitter)).await;
 
         let dctx = ctx.child();
-        p.spawnOfflineWatchdog(dctx.clone(), goOffline.clone());
-        p.probeWriteRead(ctx, fn_, &*goOffline).await;
+        p.spawn_offline_watchdog(dctx.clone(), go_offline.clone());
+        p.probe_write_read(ctx, fn_, &*go_offline).await;
         // defer dcancel()
         dctx.cancel();
 
@@ -203,21 +203,21 @@ impl xlStorageDiskIDCheck {
     }
 
     /// goOfflineFn builds the func that marks the drive faulty (once) and starts monitorDiskStatus for it.
-    fn goOfflineFn(self: &Arc<Self>, ctx: &Ctx, fn_: &str) -> GoOfflineFn {
+    fn go_offline_fn(self: &Arc<Self>, ctx: &Ctx, fn_: &str) -> GoOfflineFn {
         let (p, ctx, fn_) = (self.clone(), ctx.clone(), fn_.to_string());
         Arc::new(move |err: Error, spent: Duration| {
-            if p.health.status.compare_exchange(diskHealthOK, diskHealthFaulty, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            if p.health.status.compare_exchange(DISK_HEALTH_OK, DISK_HEALTH_FAULTY, Ordering::SeqCst, Ordering::SeqCst).is_err() {
                 return;
             }
-            let e = anyhow!("node({}): taking drive {} offline: {}", p.storage.host.local_node_name(), p.storage.String(), err);
-            storageLogAlwaysIf(&ctx, Some(&e), &[]);
+            let e = anyhow!("node({}): taking drive {} offline: {}", p.storage.host.local_node_name(), p.storage.string(), err);
+            storage_log_always_if(&ctx, Some(&e), &[]);
             p.health.waiting.fetch_add(1, Ordering::SeqCst);
-            tokio::spawn(p.clone().monitorDiskStatus(spent, fn_.clone()));
+            tokio::spawn(p.clone().monitor_disk_status(spent, fn_.clone()));
         })
     }
 
     /// spawnOfflineWatchdog takes the drive offline when the probe (cancelling dctx when done) outlasts the drive max timeout.
-    fn spawnOfflineWatchdog(&self, dctx: Ctx, goOffline: GoOfflineFn) {
+    fn spawn_offline_watchdog(&self, dctx: Ctx, go_offline: GoOfflineFn) {
         let started = std::time::Instant::now();
         let host = self.storage.host.clone();
         tokio::spawn(async move {
@@ -226,34 +226,34 @@ impl xlStorageDiskIDCheck {
                 _ = dctx.cancelled() => {}
                 _ = timeout => {
                     let spent = started.elapsed();
-                    goOffline(anyhow!("unable to write+read for {:?}", Duration::from_millis(spent.as_millis() as u64)), spent);
+                    go_offline(anyhow!("unable to write+read for {:?}", Duration::from_millis(spent.as_millis() as u64)), spent);
                 }
             }
         });
     }
 
     /// probeWriteRead writes the health check file and reads it back, going offline on faulty drive errors.
-    async fn probeWriteRead(&self, ctx: &Ctx, fn_: &str, goOffline: &(dyn Fn(Error, Duration) + Send + Sync)) {
+    async fn probe_write_read(&self, ctx: &Ctx, fn_: &str, go_offline: &(dyn Fn(Error, Duration) + Send + Sync)) {
         let p = self;
-        if let Err(err) = p.storage.WriteAll(ctx, p.storage.sys.tmp(), fn_, (*toWrite).clone()).await {
-            offlineIfFaulty(goOffline, "write", err);
+        if let Err(err) = p.storage.write_all(ctx, p.storage.sys.tmp(), fn_, (*TO_WRITE).clone()).await {
+            offline_if_faulty(go_offline, "write", err);
             return;
         }
         // A short read has err == nil, and osErrToFileErr(nil) != StorageError::FaultyDisk: nothing to report.
-        if let Err(err) = p.storage.ReadAll(&Ctx::background(), p.storage.sys.tmp(), fn_).await {
-            offlineIfFaulty(goOffline, "read", err);
+        if let Err(err) = p.storage.read_all(&Ctx::background(), p.storage.sys.tmp(), fn_).await {
+            offline_if_faulty(go_offline, "read", err);
         }
     }
 
     /// checkID will check if the disk ID matches the provided ID.
-    pub fn checkID(&self, wantID: &str) -> Result<()> {
+    pub fn check_id(&self, want_id: &str) -> Result<()> {
         let p = self;
-        if wantID == "" {
+        if want_id == "" {
             return Ok(());
         }
-        let id = p.storage.GetDiskID()?;
-        if id != wantID {
-            return Err(anyhow!("disk ID {wantID} does not match. disk reports {id}"));
+        let id = p.storage.get_disk_id()?;
+        if id != want_id {
+            return Err(anyhow!("disk ID {want_id} does not match. disk reports {id}"));
         }
         Ok(())
     }
@@ -263,14 +263,14 @@ impl xlStorageDiskIDCheck {
 /// and update disk status if good.
 /// For convenience a bool is returned to indicate any error state
 /// that is not io.EOF.
-pub fn diskHealthCheckOK(ctx: &Ctx, err: Option<&Error>) -> bool {
+pub fn disk_health_check_ok(ctx: &Ctx, err: Option<&Error>) -> bool {
     // Check if context has a disk health check.
-    let Some(tracker) = ctx.value::<Arc<healthDiskCtxValue>>() else {
+    let Some(tracker) = ctx.value::<Arc<HealthDiskCtxValue>>() else {
         // No tracker, return
         return err.is_none_or(s3lite_errkit::is_stream_end);
     };
     if err.is_none_or(s3lite_errkit::is_stream_end) {
-        tracker.logSuccess();
+        tracker.log_success();
         return true;
     }
     false
@@ -279,13 +279,13 @@ pub fn diskHealthCheckOK(ctx: &Ctx, err: Option<&Error>) -> bool {
 /// diskHealthWrapper provides either a io.Reader or io.Writer
 /// that updates status of the provided tracker.
 /// Use through diskHealthReader or diskHealthWriter.
-pub(crate) struct diskHealthWrapper {
-    pub tracker: Arc<healthDiskCtxValue>,
+pub(crate) struct DiskHealthWrapper {
+    pub tracker: Arc<HealthDiskCtxValue>,
     pub r: Option<Box<dyn std::io::Read + Send>>,
     pub w: Option<Box<dyn std::io::Write + Send>>,
 }
 
-impl std::io::Read for diskHealthWrapper {
+impl std::io::Read for DiskHealthWrapper {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         let d = self;
         let Some(r) = d.r.as_mut() else {
@@ -295,13 +295,13 @@ impl std::io::Read for diskHealthWrapper {
         // err == nil || err == io.EOF && n > 0 (Rust: Ok(0) is EOF)
         if let Ok(n) = res
             && n > 0 {
-                d.tracker.logSuccess();
+                d.tracker.log_success();
             }
         res
     }
 }
 
-impl std::io::Write for diskHealthWrapper {
+impl std::io::Write for DiskHealthWrapper {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
         let d = self;
         let Some(w) = d.w.as_mut() else {
@@ -310,7 +310,7 @@ impl std::io::Write for diskHealthWrapper {
         let res = w.write(p);
         if let Ok(n) = res
             && n == p.len() {
-                d.tracker.logSuccess();
+                d.tracker.log_success();
             }
         res
     }
@@ -327,160 +327,160 @@ impl std::io::Write for diskHealthWrapper {
 /// ctx, on every successful read.
 /// This should only be used directly at the os/syscall level,
 /// otherwise buffered operations may return false health checks.
-pub(crate) fn diskHealthReader(ctx: &Ctx, r: Box<dyn std::io::Read + Send>) -> Box<dyn std::io::Read + Send> {
+pub(crate) fn disk_health_reader(ctx: &Ctx, r: Box<dyn std::io::Read + Send>) -> Box<dyn std::io::Read + Send> {
     // Check if context has a disk health check.
-    let Some(tracker) = ctx.value::<Arc<healthDiskCtxValue>>() else {
+    let Some(tracker) = ctx.value::<Arc<HealthDiskCtxValue>>() else {
         // No need to wrap
         return r;
     };
-    Box::new(diskHealthWrapper { r: Some(r), w: None, tracker: tracker })
+    Box::new(DiskHealthWrapper { r: Some(r), w: None, tracker: tracker })
 }
 
 /// diskHealthWriter provides a wrapper that will update disk health on
 /// ctx, on every successful write.
 /// This should only be used directly at the os/syscall level,
 /// otherwise buffered operations may return false health checks.
-pub(crate) fn diskHealthWriter(ctx: &Ctx, w: Box<dyn std::io::Write + Send>) -> Box<dyn std::io::Write + Send> {
+pub(crate) fn disk_health_writer(ctx: &Ctx, w: Box<dyn std::io::Write + Send>) -> Box<dyn std::io::Write + Send> {
     // Check if context has a disk health check.
-    let Some(tracker) = ctx.value::<Arc<healthDiskCtxValue>>() else {
+    let Some(tracker) = ctx.value::<Arc<HealthDiskCtxValue>>() else {
         // No need to wrap
         return w;
     };
-    Box::new(diskHealthWrapper { r: None, w: Some(w), tracker: tracker })
+    Box::new(DiskHealthWrapper { r: None, w: Some(w), tracker: tracker })
 }
 
 // NOTE(port): impl StorageAPI for xlStorageDiskIDCheck delegating to the inherent methods above (inherent methods win method
 // resolution inside this impl, so the calls below do not recurse).
 #[async_trait::async_trait]
-impl crate::cmd::storage_interface::StorageAPI for xlStorageDiskIDCheck {
-    fn String(&self) -> String {
-        self.String()
+impl crate::cmd::storage_interface::StorageAPI for XlStorageDiskIDCheck {
+    fn string(&self) -> String {
+        self.string()
     }
-    fn IsOnline(&self) -> bool {
-        self.IsOnline()
+    fn is_online(&self) -> bool {
+        self.is_online()
     }
-    fn LastConn(&self) -> Timestamp {
-        self.LastConn()
+    fn last_conn(&self) -> Timestamp {
+        self.last_conn()
     }
-    fn IsLocal(&self) -> bool {
-        self.IsLocal()
+    fn is_local(&self) -> bool {
+        self.is_local()
     }
-    fn Hostname(&self) -> String {
-        self.Hostname()
+    fn hostname(&self) -> String {
+        self.hostname()
     }
-    fn Endpoint(&self) -> Endpoint {
-        self.Endpoint()
+    fn endpoint(&self) -> Endpoint {
+        self.endpoint()
     }
-    fn Close(&self) -> Result<()> {
-        self.Close()
+    fn close(&self) -> Result<()> {
+        self.close()
     }
-    fn GetDiskID(&self) -> Result<String> {
-        self.GetDiskID()
+    fn get_disk_id(&self) -> Result<String> {
+        self.get_disk_id()
     }
-    fn SetDiskID(&self, id: &str) {
-        self.SetDiskID(id)
+    fn set_disk_id(&self, id: &str) {
+        self.set_disk_id(id)
     }
-    fn Healing(&self) -> Option<healingTracker> {
-        self.Healing()
+    fn healing(&self) -> Option<HealingTracker> {
+        self.healing()
     }
-    fn GetDiskLoc(&self) -> (isize, isize, isize) {
-        self.GetDiskLoc()
+    fn get_disk_loc(&self) -> (isize, isize, isize) {
+        self.get_disk_loc()
     }
     fn as_any_arc(self: Arc<Self>) -> Option<Arc<dyn std::any::Any + Send + Sync>> {
         Some(self)
     }
 
-    async fn WalkDir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
-        self.WalkDir(ctx, opts, erase_writer_lifetime(wr)).await
+    async fn walk_dir(&self, ctx: &Ctx, opts: WalkDirOptions, wr: &mut (dyn tokio::io::AsyncWrite + Unpin + Send)) -> Result<()> {
+        self.walk_dir(ctx, opts, erase_writer_lifetime(wr)).await
     }
-    async fn DiskInfo(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
-        self.DiskInfo(ctx, opts).await
+    async fn disk_info(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
+        self.disk_info(ctx, opts).await
     }
-    async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache> {
-        self.NSScanner(ctx, cache, opts).await
+    async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, opts: NSScannerOpts) -> Result<DataUsageCache> {
+        self.ns_scanner(ctx, cache, opts).await
     }
-    async fn MakeVol(&self, ctx: &Ctx, volume: String) -> Result<()> {
-        self.MakeVol(ctx, &volume).await
+    async fn make_vol(&self, ctx: &Ctx, volume: String) -> Result<()> {
+        self.make_vol(ctx, &volume).await
     }
-    async fn MakeVolBulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
-        self.MakeVolBulk(ctx, &volumes).await
+    async fn make_vol_bulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
+        self.make_vol_bulk(ctx, &volumes).await
     }
-    async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
-        self.ListVols(ctx).await
+    async fn list_vols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
+        self.list_vols(ctx).await
     }
-    async fn StatVol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo> {
-        self.StatVol(ctx, &volume).await
+    async fn stat_vol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo> {
+        self.stat_vol(ctx, &volume).await
     }
-    async fn DeleteVol(&self, ctx: &Ctx, volume: String, forceDelete: bool) -> Result<()> {
-        self.DeleteVol(ctx, &volume, forceDelete).await
+    async fn delete_vol(&self, ctx: &Ctx, volume: String, force_delete: bool) -> Result<()> {
+        self.delete_vol(ctx, &volume, force_delete).await
     }
-    async fn DeleteVersion(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
-        self.DeleteVersion(ctx, p, fi, del).await
+    async fn delete_version(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
+        self.delete_version(ctx, p, fi, del).await
     }
-    async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
-        self.DeleteVersions(ctx, &volume, versions, opts).await
+    async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+        self.delete_versions(ctx, &volume, versions, opts).await
     }
-    async fn DeleteBulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
-        self.DeleteBulk(ctx, &volume, &paths).await
+    async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
+        self.delete_bulk(ctx, &volume, &paths).await
     }
-    async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
-        self.WriteMetadata(ctx, &origvolume, p, fi).await
+    async fn write_metadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
+        self.write_metadata(ctx, &origvolume, p, fi).await
     }
-    async fn UpdateMetadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
-        self.UpdateMetadata(ctx, p, fi, opts).await
+    async fn update_metadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+        self.update_metadata(ctx, p, fi, opts).await
     }
-    async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
-        self.ReadVersion(ctx, loc, opts).await
+    async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
+        self.read_version(ctx, loc, opts).await
     }
-    async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
-        self.ReadXL(ctx, &volume, &path, readData).await
+    async fn read_xl(&self, ctx: &Ctx, volume: String, path: String, read_data: bool) -> Result<RawFileInfo> {
+        self.read_xl(ctx, &volume, &path, read_data).await
     }
-    async fn RenameData(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
-        self.RenameData(ctx, mv, fi, opts).await
+    async fn rename_data(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
+        self.rename_data(ctx, mv, fi, opts).await
     }
-    async fn ListDir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
-        self.ListDir(ctx, &origvolume, &dir, count).await
+    async fn list_dir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
+        self.list_dir(ctx, &origvolume, &dir, count).await
     }
-    async fn ReadFile(&self, ctx: &Ctx, p: StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
-        self.ReadFile(ctx, &p, dst, verifier).await
+    async fn read_file(&self, ctx: &Ctx, p: StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
+        self.read_file(ctx, &p, dst, verifier).await
     }
-    async fn AppendFile(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
-        self.AppendFile(ctx, &volume, &path, &buf).await
+    async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
+        self.append_file(ctx, &volume, &path, &buf).await
     }
-    async fn CreateFile(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
-        self.CreateFile(ctx, &origvolume, &p, src).await
+    async fn create_file(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
+        self.create_file(ctx, &origvolume, &p, src).await
     }
-    async fn ReadFileStream(&self, ctx: &Ctx, p: StoragePath, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
-        self.ReadFileStream(ctx, &p, offset, length).await
+    async fn read_file_stream(&self, ctx: &Ctx, p: StoragePath, offset: i64, length: i64) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        self.read_file_stream(ctx, &p, offset, length).await
     }
-    async fn RenameFile(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
-        self.RenameFile(ctx, mv).await
+    async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
+        self.rename_file(ctx, mv).await
     }
-    async fn RenamePart(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()> {
-        self.RenamePart(ctx, mv, meta, &skipParent).await
+    async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skip_parent: String) -> Result<()> {
+        self.rename_part(ctx, mv, meta, &skip_parent).await
     }
-    async fn CheckParts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
-        self.CheckParts(ctx, &volume, &path, fi).await
+    async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+        self.check_parts(ctx, &volume, &path, fi).await
     }
-    async fn Delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
-        self.Delete(ctx, &volume, &path, opts).await
+    async fn delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
+        self.delete(ctx, &volume, &path, opts).await
     }
-    async fn VerifyFile(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
-        self.VerifyFile(ctx, &volume, &path, fi).await
+    async fn verify_file(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+        self.verify_file(ctx, &volume, &path, fi).await
     }
-    async fn StatInfoFile(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
-        self.StatInfoFile(ctx, &volume, &path, glob).await
+    async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
+        self.stat_info_file(ctx, &volume, &path, glob).await
     }
-    async fn ReadParts(&self, ctx: &Ctx, bucket: String, partMetaPaths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
-        self.ReadParts(ctx, &bucket, &partMetaPaths).await
+    async fn read_parts(&self, ctx: &Ctx, bucket: String, part_meta_paths: Vec<String>) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
+        self.read_parts(ctx, &bucket, &part_meta_paths).await
     }
-    async fn CleanAbandonedData(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
-        self.CleanAbandonedData(ctx, &volume, &path).await
+    async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
+        self.clean_abandoned_data(ctx, &volume, &path).await
     }
-    async fn WriteAll(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
-        self.WriteAll(ctx, &volume, &path, &b).await
+    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
+        self.write_all(ctx, &volume, &path, &b).await
     }
-    async fn ReadAll(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
-        self.ReadAll(ctx, &volume, &path).await
+    async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
+        self.read_all(ctx, &volume, &path).await
     }
 }

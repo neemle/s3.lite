@@ -8,7 +8,7 @@ use s3lite_metacache::cmd::*;
 use s3lite_s2 as s2;
 
 fn read_all(b: Vec<u8>) -> Vec<(String, Vec<u8>)> {
-    let mut r = newMetacacheReader(Box::new(std::io::Cursor::new(b)));
+    let mut r = new_metacache_reader(Box::new(std::io::Cursor::new(b)));
     let mut out = Vec::new();
     loop {
         match r.next() {
@@ -32,18 +32,18 @@ fn metacache_go_stream_reads_and_rust_rewrite_is_s2() {
 
     // rewrite with the Rust writer (block size as the walker uses: 128KiB)
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let sink = bytesBufferWriter::default();
+    let sink = BytesBufferWriter::default();
     rt.block_on(async {
-        let mut w = newMetacacheWriter(Box::new(sink.clone()), 0);
-        let objs: Vec<metaCacheEntry> = entries.iter().map(|(n, m)| metaCacheEntry { name: n.clone(), metadata: m.clone(), ..Default::default() }).collect();
+        let mut w = new_metacache_writer(Box::new(sink.clone()), 0);
+        let objs: Vec<MetaCacheEntry> = entries.iter().map(|(n, m)| MetaCacheEntry { name: n.clone(), metadata: m.clone(), ..Default::default() }).collect();
         w.write(objs).await.expect("write");
-        w.Close().await.expect("close");
+        w.close().await.expect("close");
     });
     let out = sink.0.lock().unwrap().clone();
     assert_eq!(&out[..10], b"\xff\x06\x00\x00S2sTwO", "Rust must write S2, not Snappy framing");
     // the first decoded byte is the stream version (2) and the whole stream is plain S2
     let mut raw = Vec::new();
-    std::io::Read::read_to_end(&mut s2::NewReaderSync(std::io::Cursor::new(out.clone())), &mut raw).unwrap();
+    std::io::Read::read_to_end(&mut s2::new_reader_sync(std::io::Cursor::new(out.clone())), &mut raw).unwrap();
     assert_eq!(raw[0], 2, "metacacheStreamVersion");
     assert_eq!(read_all(out), entries, "Rust rewrite reads back entry for entry");
 }

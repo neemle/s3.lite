@@ -2,14 +2,14 @@
 #![warn(unused_must_use)]
 use super::*;
 
-pub(crate) fn timestampCompare(op: &str, left: Time, right: Time) -> bool {
+pub(crate) fn timestamp_compare(op: &str, left: Time, right: Time) -> bool {
     match op {
-        opLt => return left < right,
-        opLte => return left < right || left == right,
-        opGt => return left > right,
-        opGte => return left > right || left == right,
-        opEq => return left == right,
-        opIneq => return !(left == right),
+        OP_LT => return left < right,
+        OP_LTE => return left < right || left == right,
+        OP_GT => return left > right,
+        OP_GTE => return left > right || left == right,
+        OP_EQ => return left == right,
+        OP_INEQ => return !(left == right),
         _ => {}
     }
     // This case does not happen

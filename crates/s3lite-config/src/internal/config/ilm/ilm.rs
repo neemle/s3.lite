@@ -11,16 +11,16 @@ use crate::internal::config::{KV, KVS};
 use crate::pkg::env;
 
 // DefaultKVS default configuration values for ILM subsystem
-pub static DefaultKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
         KV {
-            Key: transitionWorkers.to_string(),
-            Value: "100".to_string(),
+            key: TRANSITION_WORKERS.to_string(),
+            value: "100".to_string(),
             ..Default::default()
         },
         KV {
-            Key: expirationWorkers.to_string(),
-            Value: "100".to_string(),
+            key: EXPIRATION_WORKERS.to_string(),
+            value: "100".to_string(),
             ..Default::default()
         },
     ])
@@ -29,12 +29,12 @@ pub static DefaultKVS: LazyLock<KVS> = LazyLock::new(|| {
 // Config represents the different configuration values for ILM subsystem
 #[derive(Clone, Default)]
 pub struct Config {
-    pub TransitionWorkers: i64,
-    pub ExpirationWorkers: i64,
+    pub transition_workers: i64,
+    pub expiration_workers: i64,
 }
 
 // Accept stored access-tier settings without re-enabling the retired feature.
-pub static deprecatedKeys: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+pub static DEPRECATED_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     vec![
         "access_tiering",
         "access_pools",
@@ -50,27 +50,27 @@ pub static deprecatedKeys: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
 });
 
 // LookupConfig - lookup ilm config and override with valid environment settings if any.
-pub fn LookupConfig(kvs: &KVS) -> (Config, Result<()>) {
+pub fn lookup_config(kvs: &KVS) -> (Config, Result<()>) {
     let mut cfg = Config {
-        TransitionWorkers: 100,
-        ExpirationWorkers: 100,
+        transition_workers: 100,
+        expiration_workers: 100,
     };
 
-    if let Err(err) = config::CheckValidKeys(config::ILMSubSys, kvs, &DefaultKVS, &deprecatedKeys) {
+    if let Err(err) = config::check_valid_keys(config::ILM_SUB_SYS, kvs, &DEFAULT_KVS, &DEPRECATED_KEYS) {
         return (cfg, Err(err));
     }
 
-    let tw: i64 = match env::Get(EnvILMTransitionWorkers, &kvs.GetWithDefault(transitionWorkers, &DefaultKVS)).parse() {
+    let tw: i64 = match env::get_value(ENV_ILM_TRANSITION_WORKERS, &kvs.get_with_default(TRANSITION_WORKERS, &DEFAULT_KVS)).parse() {
         Ok(v) => v,
         Err(err) => return (cfg, Err(err.into())),
     };
 
-    let ew: i64 = match env::Get(EnvILMExpirationWorkers, &kvs.GetWithDefault(expirationWorkers, &DefaultKVS)).parse() {
+    let ew: i64 = match env::get_value(ENV_ILM_EXPIRATION_WORKERS, &kvs.get_with_default(EXPIRATION_WORKERS, &DEFAULT_KVS)).parse() {
         Ok(v) => v,
         Err(err) => return (cfg, Err(err.into())),
     };
 
-    cfg.TransitionWorkers = tw;
-    cfg.ExpirationWorkers = ew;
+    cfg.transition_workers = tw;
+    cfg.expiration_workers = ew;
     (cfg, Ok(()))
 }

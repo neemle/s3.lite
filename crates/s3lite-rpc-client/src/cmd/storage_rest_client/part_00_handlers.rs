@@ -3,73 +3,73 @@ use super::super::*;
 use std::sync::{Arc, LazyLock};
 use crate::internal::grid;
 
-pub static storageCheckPartsRPC: LazyLock<grid::StreamTypeHandler<CheckPartsHandlerParams, grid::NoPayload, CheckPartsResp>> = LazyLock::new(|| {
-    grid::NewStream::<CheckPartsHandlerParams, grid::NoPayload, CheckPartsResp>(
-        grid::HandlerCheckParts3,
+pub static STORAGE_CHECK_PARTS_RPC: LazyLock<grid::StreamTypeHandler<CheckPartsHandlerParams, grid::NoPayload, CheckPartsResp>> = LazyLock::new(|| {
+    grid::new_stream::<CheckPartsHandlerParams, grid::NoPayload, CheckPartsResp>(
+        grid::HANDLER_CHECK_PARTS3,
         Some(Arc::new(CheckPartsHandlerParams::default)),
         None,
         Some(Arc::new(CheckPartsResp::default)),
     )
 });
-pub static storageDeleteFileRPC: LazyLock<grid::SingleHandler<DeleteFileHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<DeleteFileHandlerParams, grid::NoPayload>(grid::HandlerDeleteFile, Arc::new(DeleteFileHandlerParams::default), Arc::new(grid::NewNoPayload))
-        .AllowCallRequestPool(true)
+pub static STORAGE_DELETE_FILE_RPC: LazyLock<grid::SingleHandler<DeleteFileHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
+    grid::new_single_handler::<DeleteFileHandlerParams, grid::NoPayload>(grid::HANDLER_DELETE_FILE, Arc::new(DeleteFileHandlerParams::default), Arc::new(grid::new_no_payload))
+        .allow_call_request_pool(true)
 });
-pub static storageDeleteVersionRPC: LazyLock<grid::SingleHandler<DeleteVersionHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<DeleteVersionHandlerParams, grid::NoPayload>(grid::HandlerDeleteVersion, Arc::new(DeleteVersionHandlerParams::default), Arc::new(grid::NewNoPayload))
+pub static STORAGE_DELETE_VERSION_RPC: LazyLock<grid::SingleHandler<DeleteVersionHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
+    grid::new_single_handler::<DeleteVersionHandlerParams, grid::NoPayload>(grid::HANDLER_DELETE_VERSION, Arc::new(DeleteVersionHandlerParams::default), Arc::new(grid::new_no_payload))
 });
-pub static storageDiskInfoRPC: LazyLock<grid::SingleHandler<DiskInfoOptions, DiskInfo>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<DiskInfoOptions, DiskInfo>(grid::HandlerDiskInfo, Arc::new(DiskInfoOptions::default), Arc::new(DiskInfo::default))
-        .WithSharedResponse()
-        .AllowCallRequestPool(true)
+pub static STORAGE_DISK_INFO_RPC: LazyLock<grid::SingleHandler<DiskInfoOptions, DiskInfo>> = LazyLock::new(|| {
+    grid::new_single_handler::<DiskInfoOptions, DiskInfo>(grid::HANDLER_DISK_INFO, Arc::new(DiskInfoOptions::default), Arc::new(DiskInfo::default))
+        .with_shared_response()
+        .allow_call_request_pool(true)
 });
-pub static storageNSScannerRPC: LazyLock<grid::StreamTypeHandler<nsScannerOptions, grid::NoPayload, nsScannerResp>> = LazyLock::new(|| {
-    grid::NewStream::<nsScannerOptions, grid::NoPayload, nsScannerResp>(
-        grid::HandlerNSScanner,
-        Some(Arc::new(nsScannerOptions::default)),
+pub static STORAGE_NS_SCANNER_RPC: LazyLock<grid::StreamTypeHandler<NsScannerOptions, grid::NoPayload, NsScannerResp>> = LazyLock::new(|| {
+    grid::new_stream::<NsScannerOptions, grid::NoPayload, NsScannerResp>(
+        grid::HANDLER_NS_SCANNER,
+        Some(Arc::new(NsScannerOptions::default)),
         None,
-        Some(Arc::new(nsScannerResp::default)),
+        Some(Arc::new(NsScannerResp::default)),
     )
 });
-pub static storageReadAllRPC: LazyLock<grid::SingleHandler<ReadAllHandlerParams, grid::Bytes>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<ReadAllHandlerParams, grid::Bytes>(grid::HandlerReadAll, Arc::new(ReadAllHandlerParams::default), Arc::new(grid::NewBytes)).AllowCallRequestPool(true)
+pub static STORAGE_READ_ALL_RPC: LazyLock<grid::SingleHandler<ReadAllHandlerParams, grid::Bytes>> = LazyLock::new(|| {
+    grid::new_single_handler::<ReadAllHandlerParams, grid::Bytes>(grid::HANDLER_READ_ALL, Arc::new(ReadAllHandlerParams::default), Arc::new(grid::new_bytes)).allow_call_request_pool(true)
 });
-pub static storageWriteAllRPC: LazyLock<grid::SingleHandler<WriteAllHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<WriteAllHandlerParams, grid::NoPayload>(grid::HandlerWriteAll, Arc::new(WriteAllHandlerParams::default), Arc::new(grid::NewNoPayload))
+pub static STORAGE_WRITE_ALL_RPC: LazyLock<grid::SingleHandler<WriteAllHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
+    grid::new_single_handler::<WriteAllHandlerParams, grid::NoPayload>(grid::HANDLER_WRITE_ALL, Arc::new(WriteAllHandlerParams::default), Arc::new(grid::new_no_payload))
 });
-pub static storageReadVersionRPC: LazyLock<grid::SingleHandler<grid::MSS, FileInfo>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<grid::MSS, FileInfo>(grid::HandlerReadVersion, Arc::new(grid::NewMSS), Arc::new(FileInfo::default))
+pub static STORAGE_READ_VERSION_RPC: LazyLock<grid::SingleHandler<grid::MSS, FileInfo>> = LazyLock::new(|| {
+    grid::new_single_handler::<grid::MSS, FileInfo>(grid::HANDLER_READ_VERSION, Arc::new(grid::new_mss), Arc::new(FileInfo::default))
 });
-pub static storageReadXLRPC: LazyLock<grid::SingleHandler<grid::MSS, RawFileInfo>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<grid::MSS, RawFileInfo>(grid::HandlerReadXL, Arc::new(grid::NewMSS), Arc::new(RawFileInfo::default))
+pub static STORAGE_READ_XLRPC: LazyLock<grid::SingleHandler<grid::MSS, RawFileInfo>> = LazyLock::new(|| {
+    grid::new_single_handler::<grid::MSS, RawFileInfo>(grid::HANDLER_READ_XL, Arc::new(grid::new_mss), Arc::new(RawFileInfo::default))
 });
-pub static storageRenameDataRPC: LazyLock<grid::SingleHandler<RenameDataHandlerParams, RenameDataResp>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<RenameDataHandlerParams, RenameDataResp>(grid::HandlerRenameData2, Arc::new(RenameDataHandlerParams::default), Arc::new(RenameDataResp::default))
+pub static STORAGE_RENAME_DATA_RPC: LazyLock<grid::SingleHandler<RenameDataHandlerParams, RenameDataResp>> = LazyLock::new(|| {
+    grid::new_single_handler::<RenameDataHandlerParams, RenameDataResp>(grid::HANDLER_RENAME_DATA2, Arc::new(RenameDataHandlerParams::default), Arc::new(RenameDataResp::default))
 });
-pub static storageRenameDataInlineRPC: LazyLock<grid::SingleHandler<RenameDataInlineHandlerParams, RenameDataResp>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<RenameDataInlineHandlerParams, RenameDataResp>(
-        grid::HandlerRenameDataInline,
-        Arc::new(|| *newRenameDataInlineHandlerParams()),
+pub static STORAGE_RENAME_DATA_INLINE_RPC: LazyLock<grid::SingleHandler<RenameDataInlineHandlerParams, RenameDataResp>> = LazyLock::new(|| {
+    grid::new_single_handler::<RenameDataInlineHandlerParams, RenameDataResp>(
+        grid::HANDLER_RENAME_DATA_INLINE,
+        Arc::new(|| *new_rename_data_inline_handler_params()),
         Arc::new(RenameDataResp::default),
     )
-    .AllowCallRequestPool(false)
+    .allow_call_request_pool(false)
 });
-pub static storageRenameFileRPC: LazyLock<grid::SingleHandler<RenameFileHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<RenameFileHandlerParams, grid::NoPayload>(grid::HandlerRenameFile, Arc::new(RenameFileHandlerParams::default), Arc::new(grid::NewNoPayload))
-        .AllowCallRequestPool(true)
+pub static STORAGE_RENAME_FILE_RPC: LazyLock<grid::SingleHandler<RenameFileHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
+    grid::new_single_handler::<RenameFileHandlerParams, grid::NoPayload>(grid::HANDLER_RENAME_FILE, Arc::new(RenameFileHandlerParams::default), Arc::new(grid::new_no_payload))
+        .allow_call_request_pool(true)
 });
-pub static storageRenamePartRPC: LazyLock<grid::SingleHandler<RenamePartHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<RenamePartHandlerParams, grid::NoPayload>(grid::HandlerRenamePart, Arc::new(RenamePartHandlerParams::default), Arc::new(grid::NewNoPayload))
+pub static STORAGE_RENAME_PART_RPC: LazyLock<grid::SingleHandler<RenamePartHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
+    grid::new_single_handler::<RenamePartHandlerParams, grid::NoPayload>(grid::HANDLER_RENAME_PART, Arc::new(RenamePartHandlerParams::default), Arc::new(grid::new_no_payload))
 });
-pub static storageStatVolRPC: LazyLock<grid::SingleHandler<grid::MSS, VolInfo>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<grid::MSS, VolInfo>(grid::HandlerStatVol, Arc::new(grid::NewMSS), Arc::new(VolInfo::default))
+pub static STORAGE_STAT_VOL_RPC: LazyLock<grid::SingleHandler<grid::MSS, VolInfo>> = LazyLock::new(|| {
+    grid::new_single_handler::<grid::MSS, VolInfo>(grid::HANDLER_STAT_VOL, Arc::new(grid::new_mss), Arc::new(VolInfo::default))
 });
-pub static storageUpdateMetadataRPC: LazyLock<grid::SingleHandler<MetadataHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<MetadataHandlerParams, grid::NoPayload>(grid::HandlerUpdateMetadata, Arc::new(MetadataHandlerParams::default), Arc::new(grid::NewNoPayload))
+pub static STORAGE_UPDATE_METADATA_RPC: LazyLock<grid::SingleHandler<MetadataHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
+    grid::new_single_handler::<MetadataHandlerParams, grid::NoPayload>(grid::HANDLER_UPDATE_METADATA, Arc::new(MetadataHandlerParams::default), Arc::new(grid::new_no_payload))
 });
-pub static storageWriteMetadataRPC: LazyLock<grid::SingleHandler<MetadataHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
-    grid::NewSingleHandler::<MetadataHandlerParams, grid::NoPayload>(grid::HandlerWriteMetadata, Arc::new(MetadataHandlerParams::default), Arc::new(grid::NewNoPayload))
+pub static STORAGE_WRITE_METADATA_RPC: LazyLock<grid::SingleHandler<MetadataHandlerParams, grid::NoPayload>> = LazyLock::new(|| {
+    grid::new_single_handler::<MetadataHandlerParams, grid::NoPayload>(grid::HANDLER_WRITE_METADATA, Arc::new(MetadataHandlerParams::default), Arc::new(grid::new_no_payload))
 });
-pub static storageListDirRPC: LazyLock<grid::StreamTypeHandler<grid::MSS, grid::NoPayload, ListDirResult>> = LazyLock::new(|| {
-    grid::NewStream::<grid::MSS, grid::NoPayload, ListDirResult>(grid::HandlerListDir, Some(Arc::new(grid::NewMSS)), None, Some(Arc::new(ListDirResult::default))).WithOutCapacity(1)
+pub static STORAGE_LIST_DIR_RPC: LazyLock<grid::StreamTypeHandler<grid::MSS, grid::NoPayload, ListDirResult>> = LazyLock::new(|| {
+    grid::new_stream::<grid::MSS, grid::NoPayload, ListDirResult>(grid::HANDLER_LIST_DIR, Some(Arc::new(grid::new_mss)), None, Some(Arc::new(ListDirResult::default))).with_out_capacity(1)
 });

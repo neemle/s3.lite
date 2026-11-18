@@ -1,19 +1,19 @@
 //! Small contract corners of the helper packages and data types.
 use s3lite_s3client::replication::MetricName;
-use s3lite_s3client::set::{CreateStringSet, StringSet};
-use s3lite_s3client::tags::{self, ErrInvalidTagKeyUnique};
+use s3lite_s3client::set::{create_string_set, StringSet};
+use s3lite_s3client::tags::{self, err_invalid_tag_key_unique};
 use s3lite_s3client::{URL};
 use serde::de::{Deserialize, Deserializer, Visitor};
 use std::collections::{BTreeSet, HashSet};
 
 #[test]
 fn adding_an_existing_tag_with_fail_on_exist_is_a_duplicate_error() {
-    let mut set = tags::tagSet::default();
+    let mut set = tags::TagSet::default();
     set.set("k", "v", true).unwrap();
-    assert_eq!(set.set("k", "other", true).unwrap_err(), ErrInvalidTagKeyUnique());
+    assert_eq!(set.set("k", "other", true).unwrap_err(), err_invalid_tag_key_unique());
     set.set("k", "other", false).unwrap();
     assert_eq!(set.count(), 1);
-    assert_eq!(set.toMap().get("k").map(String::as_str), Some("other"));
+    assert_eq!(set.to_map().get("k").map(String::as_str), Some("other"));
     set.remove("k");
     assert_eq!(set.count(), 0);
 }
@@ -57,12 +57,12 @@ impl<'de, 'a> Deserializer<'de> for OptionLike<'a> {
 #[test]
 fn string_sets_accept_option_like_inputs() {
     assert_eq!(StringSet::deserialize(OptionLike(None)).unwrap(), StringSet::default());
-    assert_eq!(StringSet::deserialize(OptionLike(Some("one"))).unwrap(), CreateStringSet("one"));
+    assert_eq!(StringSet::deserialize(OptionLike(Some("one"))).unwrap(), create_string_set("one"));
 }
 
 #[test]
 fn an_unterminated_ipv6_host_is_returned_as_is() {
-    let u = URL { Host: "[::1".into(), ..Default::default() };
-    assert_eq!(u.Hostname(), "[::1");
-    assert_eq!(u.Port(), "");
+    let u = URL { host: "[::1".into(), ..Default::default() };
+    assert_eq!(u.hostname(), "[::1");
+    assert_eq!(u.port(), "");
 }

@@ -7,20 +7,20 @@ use crate::put_pre::{precondition_failed, Verdict};
 use crate::write::Write;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::amztime;
-use s3lite_kernel::domain::kernel::objnames::path2BucketObject;
+use s3lite_kernel::domain::kernel::objnames::path2_bucket_object;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
 use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
 use s3lite_services::cmd::{ AppState, AuthCtx,
-    authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags,
-    authorizeVersionedRequestWithUnreadTags, canonicalizeETag, trimLeadingSlash, withScopedReqObject, DecryptObjectInfo,
+    authorize_versioned_request_with_existing_tags, authorize_versioned_request_with_potential_tags,
+    authorize_versioned_request_with_unread_tags, canonicalize_e_tag, trim_leading_slash, with_scoped_req_object, decrypt_object_info,
 };
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::pkg::policy;
 use s3lite_time::Timestamp;
 use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo, VersionNotFound};
-use s3lite_types::reloc::api_errors::{APIError, APIErrorCode, ErrInvalidCopySource, ErrNone};
+use s3lite_types::reloc::api_errors::{APIError, APIErrorCode, ERR_INVALID_COPY_SOURCE, ERR_NONE};
 use s3lite_types::reloc::readers::GetObjectReader;
-use s3lite_types::reloc::xl_consts::nullVersionID;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_urlkit as nu;
 use s3s::{S3Error, S3Result};
 use std::pin::Pin;
@@ -39,15 +39,15 @@ pub(crate) struct Source {
 impl Source {
     /// The header is a percent-encoded `/bucket/key?versionId=...`; an empty bucket or key is an invalid source.
     pub(crate) fn parse(cx: &Cx, header: &str, trim_slash: bool) -> S3Result<Source> {
-        let (path, version) = match nu::Parse(header) {
-            Ok(u) => (u.Path.clone(), u.Query().Get(xhttp::VersionID).trim().to_string()),
+        let (path, version) = match nu::parse_text(header) {
+            Ok(u) => (u.path.clone(), u.query().get_value(xhttp::VERSION_ID).trim().to_string()),
             Err(_) => (header.to_string(), String::new()),
         };
-        let (bucket, object) = path2BucketObject(&path);
+        let (bucket, object) = path2_bucket_object(&path);
         if bucket.is_empty() || object.is_empty() {
-            return Err(cx.deny(ErrInvalidCopySource));
+            return Err(cx.deny(ERR_INVALID_COPY_SOURCE));
         }
-        let object = if trim_slash { trimLeadingSlash(&object) } else { object };
+        let object = if trim_slash { trim_leading_slash(&object) } else { object };
         let src = Source { bucket, object, version };
         src.check_version(cx)?;
         Ok(src)
@@ -56,18 +56,18 @@ impl Source {
     /// A version id is `null` or a UUID; anything else names no version.
     fn check_version(&self, cx: &Cx) -> S3Result<()> {
         let v = &self.version;
-        if v.is_empty() || v == nullVersionID || uuid::Uuid::parse_str(v).is_ok() {
+        if v.is_empty() || v == NULL_VERSION_ID || uuid::Uuid::parse_str(v).is_ok() {
             return Ok(());
         }
-        let err = VersionNotFound { Bucket: self.bucket.clone(), Object: self.object.clone(), VersionID: v.clone(), ..Default::default() };
+        let err = VersionNotFound { bucket: self.bucket.clone(), object: self.object.clone(), version_id: v.clone(), ..Default::default() };
         Err(cx.fail(&anyhow::Error::new(err)))
     }
 
     /// GetObject on the source before it is read: the tags the policy may ask for are not known yet, so every candidate counts.
     pub(crate) async fn authorize_potential(&self, cx: &Cx) -> S3Result<()> {
         let auth = cx.auth();
-        let code = withScopedReqObject(&cx.ctx, &self.bucket, &self.object, &self.version, || {
-            authorizeVersionedRequestWithPotentialTags(&auth, &cx.ctx, &cx.head, (policy::GetObjectAction, &self.version))
+        let code = with_scoped_req_object(&cx.ctx, &self.bucket, &self.object, &self.version, || {
+            authorize_versioned_request_with_potential_tags(&auth, &cx.ctx, &cx.head, (policy::GET_OBJECT_ACTION, &self.version))
         })
         .await;
         verdict(code)
@@ -75,23 +75,23 @@ impl Source {
 
     /// GetObject on the source with the tags of the version that was read.
     pub(crate) async fn authorize_existing(&self, auth: &AuthCtx<'_>, (ctx, head): (&Ctx, &ReqHead), tags: &str) -> APIErrorCode {
-        withScopedReqObject(ctx, &self.bucket, &self.object, &self.version, || {
-            authorizeVersionedRequestWithExistingTags(auth, ctx, head, (policy::GetObjectAction, &self.version), tags)
+        with_scoped_req_object(ctx, &self.bucket, &self.object, &self.version, || {
+            authorize_versioned_request_with_existing_tags(auth, ctx, head, (policy::GET_OBJECT_ACTION, &self.version), tags)
         })
         .await
     }
 
     /// The same when the read itself failed: the caller sees AccessDenied unless the policy allows without the tags.
     async fn authorize_unread(&self, auth: &AuthCtx<'_>, (ctx, head): (&Ctx, &ReqHead), err: &anyhow::Error) -> APIErrorCode {
-        withScopedReqObject(ctx, &self.bucket, &self.object, &self.version, || {
-            authorizeVersionedRequestWithUnreadTags(auth, ctx, head, (policy::GetObjectAction, &self.version), err)
+        with_scoped_req_object(ctx, &self.bucket, &self.object, &self.version, || {
+            authorize_versioned_request_with_unread_tags(auth, ctx, head, (policy::GET_OBJECT_ACTION, &self.version), err)
         })
         .await
     }
 }
 
 pub(crate) fn verdict(code: APIErrorCode) -> S3Result<()> {
-    if code == ErrNone { Ok(()) } else { Err(from_code(code)) }
+    if code == ERR_NONE { Ok(()) } else { Err(from_code(code)) }
 }
 
 /// The source object reader shared by the stages of the copy pipeline; whoever ends the copy closes it (idempotent), which
@@ -105,7 +105,7 @@ impl SourceReader {
     }
 
     pub(crate) fn close(&self) {
-        let _ = self.0.lock().unwrap().Close();
+        let _ = self.0.lock().unwrap().close();
     }
 }
 
@@ -155,12 +155,12 @@ struct Seen {
 impl Seen {
     /// Tags authorization, decryption of the stored info, the copy-source preconditions, the range.
     async fn check(&self, mut oi: ObjectInfo) -> Option<S3Error> {
-        *self.tags.lock().unwrap() = Some(oi.UserTags.clone());
-        let code = self.src.authorize_existing(&AuthCtx::of(self.state), (&self.ctx, &self.head), &oi.UserTags).await;
-        if code != ErrNone {
+        *self.tags.lock().unwrap() = Some(oi.user_tags.clone());
+        let code = self.src.authorize_existing(&AuthCtx::of(self.state), (&self.ctx, &self.head), &oi.user_tags).await;
+        if code != ERR_NONE {
             return Some(from_code(code));
         }
-        if let (_, Some(err)) = DecryptObjectInfo((&self.state.cfg, &self.ctx), &mut oi, Some(&*self.head)).await {
+        if let (_, Some(err)) = decrypt_object_info((&self.state.cfg, &self.ctx), &mut oi, Some(&*self.head)).await {
             return Some(from_err(&self.ctx, &err));
         }
         precondition(&self.head, &oi).or_else(|| self.range_err.clone().map(from_api))
@@ -192,9 +192,9 @@ pub(crate) async fn open(w: &Write, src: &Source, ctx: &Ctx, mut plan: ReadPlan)
         verdict: Verdict::default(),
         range_err: plan.range_err.take(),
     };
-    plan.opts.CheckPrecondFn = Some(seen.callback());
+    plan.opts.check_precond_fn = Some(seen.callback());
     let request = ReadRequest { rs: plan.range, h: w.head.headers.clone() };
-    let got = w.cx.objects.GetObjectNInfo(ctx, ObjectRef::new(&src.bucket, &src.object), request, plan.opts).await;
+    let got = w.cx.objects.get_object_n_info(ctx, ObjectRef::new(&src.bucket, &src.object), request, plan.opts).await;
     if let Some(refused) = seen.verdict.lock().unwrap().take() {
         return Err(refused);
     }
@@ -205,11 +205,11 @@ pub(crate) async fn open(w: &Write, src: &Source, ctx: &Ctx, mut plan: ReadPlan)
 }
 
 async fn finish_open(seen: &Seen, gr: GetObjectReader) -> S3Result<Opened> {
-    let info = gr.ObjInfo.clone();
+    let info = gr.obj_info.clone();
     let reader = SourceReader::new(gr);
     let guard = CloseOnDrop(reader.clone());
     if seen.tags.lock().unwrap().is_none() {
-        verdict(seen.src.authorize_existing(&AuthCtx::of(seen.state), (&seen.ctx, &seen.head), &info.UserTags).await)?;
+        verdict(seen.src.authorize_existing(&AuthCtx::of(seen.state), (&seen.ctx, &seen.head), &info.user_tags).await)?;
     }
     Ok(Opened { info, reader, _guard: guard })
 }
@@ -221,7 +221,7 @@ async fn read_failure(w: &Write, seen: &Seen, err: &anyhow::Error) -> S3Error {
         Some(tags) => seen.src.authorize_existing(&AuthCtx::of(seen.state), (&seen.ctx, &seen.head), &tags).await,
         None => seen.src.authorize_unread(&AuthCtx::of(seen.state), (&seen.ctx, &seen.head), err).await,
     };
-    if code != ErrNone {
+    if code != ERR_NONE {
         return from_code(code);
     }
     w.fail(err)
@@ -230,14 +230,14 @@ async fn read_failure(w: &Write, seen: &Seen, err: &anyhow::Error) -> S3Error {
 /// `x-amz-copy-source-if-*`: modified-since, unmodified-since, match and none-match, all answered with 412 (the object's
 /// ETag and Last-Modified go with the refusal). A source without a plausible modification time is not checked.
 pub(crate) fn precondition(head: &ReqHead, oi: &ObjectInfo) -> Option<S3Error> {
-    if oi.ModTime.is_zero() || oi.ModTime.is_equal(Timestamp::from_secs_nanos(0, 0)) {
+    if oi.mod_time.is_zero() || oi.mod_time.is_equal(Timestamp::from_secs_nanos(0, 0)) {
         return None;
     }
     let h = &head.headers;
-    let since = |name: &str| amztime::ParseHeader(&xhttp::hdr::get(h, name)).ok();
-    let failed = since(xhttp::AmzCopySourceIfModifiedSince).is_some_and(|t| !modified_since(&oi.ModTime, t))
-        || since(xhttp::AmzCopySourceIfUnmodifiedSince).is_some_and(|t| modified_since(&oi.ModTime, t))
-        || etag_refused(&oi.ETag, &xhttp::hdr::get(h, xhttp::AmzCopySourceIfMatch), &xhttp::hdr::get(h, xhttp::AmzCopySourceIfNoneMatch));
+    let since = |name: &str| amztime::parse_header(&xhttp::hdr::get(h, name)).ok();
+    let failed = since(xhttp::AMZ_COPY_SOURCE_IF_MODIFIED_SINCE).is_some_and(|t| !modified_since(&oi.mod_time, t))
+        || since(xhttp::AMZ_COPY_SOURCE_IF_UNMODIFIED_SINCE).is_some_and(|t| modified_since(&oi.mod_time, t))
+        || etag_refused(&oi.e_tag, &xhttp::hdr::get(h, xhttp::AMZ_COPY_SOURCE_IF_MATCH), &xhttp::hdr::get(h, xhttp::AMZ_COPY_SOURCE_IF_NONE_MATCH));
     failed.then(|| precondition_failed(oi))
 }
 
@@ -247,6 +247,6 @@ fn modified_since(modified: &Timestamp, given: Timestamp) -> bool {
 }
 
 fn etag_refused(etag: &str, if_match: &str, if_none_match: &str) -> bool {
-    let equal = |right: &str| right.trim() == "*" || canonicalizeETag(etag) == canonicalizeETag(right);
+    let equal = |right: &str| right.trim() == "*" || canonicalize_e_tag(etag) == canonicalize_e_tag(right);
     (!if_match.is_empty() && !equal(if_match)) || (!if_none_match.is_empty() && equal(if_none_match))
 }

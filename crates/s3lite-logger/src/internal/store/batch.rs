@@ -6,9 +6,9 @@ use crate::prelude::*;
 
 // ErrBatchFull indicates that the batch is full
 // (errors.New("batch is full"))
-pub const ErrBatchFull: &str = "batch is full";
+pub const ERR_BATCH_FULL: &str = "batch is full";
 
-pub(crate) const defaultCommitTimeout: Duration = Duration::from_secs(30);
+pub(crate) const DEFAULT_COMMIT_TIMEOUT: Duration = Duration::from_secs(30);
 
 // Batch represents an ordered batch
 pub struct Batch<I> {
@@ -16,25 +16,25 @@ pub struct Batch<I> {
     items: parking_lot::Mutex<Vec<I>>,
     limit: u32,
     store: Option<Arc<dyn Store<I>>>,
-    quitCh: parking_lot::Mutex<Option<std::sync::mpsc::Sender<()>>>,
+    quit_ch: parking_lot::Mutex<Option<std::sync::mpsc::Sender<()>>>,
 }
 
 // BatchConfig represents the batch config
 pub struct BatchConfig<I> {
-    pub Limit: u32,
-    pub Store: Option<Arc<dyn Store<I>>>,
-    pub CommitTimeout: Duration,
-    pub Log: Option<logger>,
+    pub limit: u32,
+    pub store: Option<Arc<dyn Store<I>>>,
+    pub commit_timeout: Duration,
+    pub log: Option<Logger>,
 }
 
 impl<I: Clone + Send + 'static> Batch<I> {
     // Add adds the item to the batch
-    pub fn Add(&self, item: I) -> Result<()> {
+    pub fn add_entry(&self, item: I) -> Result<()> {
         let mut items = self.items.lock();
 
-        if self.isFull(&items) {
+        if self.is_full(&items) {
             if self.store.is_none() {
-                return Err(anyhow!(ErrBatchFull));
+                return Err(anyhow!(ERR_BATCH_FULL));
             }
             // commit batch to store
             self.commit(&mut items)?;
@@ -45,13 +45,13 @@ impl<I: Clone + Send + 'static> Batch<I> {
     }
 
     // Len returns the no of items in the batch
-    pub fn Len(&self) -> i32 {
+    pub fn length(&self) -> i32 {
         let items = self.items.lock();
 
         items.len() as i32
     }
 
-    fn isFull(&self, items: &Vec<I>) -> bool {
+    fn is_full(&self, items: &Vec<I>) -> bool {
         items.len() >= self.limit as usize
     }
 
@@ -62,59 +62,59 @@ impl<I: Clone + Send + 'static> Batch<I> {
             0 => return Ok(()),
             1 => {
                 // _, err := b.store.Put(b.items[0]); return err
-                return store.Put(items[0].clone()).map(|_| ());
+                return store.put(items[0].clone()).map(|_| ());
             }
             _ => {}
         }
-        store.PutMultiple(std::mem::take(items))?;
+        store.put_multiple(std::mem::take(items))?;
         *items = Vec::with_capacity(self.limit as usize);
         Ok(())
     }
 
-    fn commitPending(&self) -> Result<()> {
+    fn commit_pending(&self) -> Result<()> {
         let mut items = self.items.lock();
         self.commit(&mut items)
     }
 
     // runCommitter commits the pending items every `CommitTimeout` until the batch is closed.
-    fn runCommitter(self: Arc<Self>, quitRx: std::sync::mpsc::Receiver<()>, CommitTimeout: Duration, Log: Option<logger>) {
+    fn run_committer(self: Arc<Self>, quit_rx: std::sync::mpsc::Receiver<()>, commit_timeout: Duration, log: Option<Logger>) {
         // <-batch.quitCh ends the loop
-        while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = quitRx.recv_timeout(CommitTimeout) {
-            if let Err(err) = self.commitPending()
-                && let Some(Log) = &Log
+        while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = quit_rx.recv_timeout(commit_timeout) {
+            if let Err(err) = self.commit_pending()
+                && let Some(log) = &log
             {
-                Log(&Ctx::background(), Some(&err), "", &[]);
+                log(&Ctx::background(), Some(&err), "", &[]);
             }
         }
     }
 
     // Close commits the pending items and quits the goroutines
-    pub fn Close(&self) -> Result<()> {
-        let r = self.commitPending();
+    pub fn close(&self) -> Result<()> {
+        let r = self.commit_pending();
         // defer close(b.quitCh)
-        self.quitCh.lock().take();
+        self.quit_ch.lock().take();
         r
     }
 }
 
 // NewBatch creates a new batch
-pub fn NewBatch<I: Clone + Send + 'static>(mut config: BatchConfig<I>) -> Arc<Batch<I>> {
-    if config.CommitTimeout == Duration::ZERO {
-        config.CommitTimeout = defaultCommitTimeout;
+pub fn new_batch<I: Clone + Send + 'static>(mut config: BatchConfig<I>) -> Arc<Batch<I>> {
+    if config.commit_timeout == Duration::ZERO {
+        config.commit_timeout = DEFAULT_COMMIT_TIMEOUT;
     }
-    let (quitTx, quitRx) = std::sync::mpsc::channel::<()>();
+    let (quit_tx, quit_rx) = std::sync::mpsc::channel::<()>();
     let batch = Arc::new(Batch {
-        items: parking_lot::Mutex::new(Vec::with_capacity(config.Limit as usize)),
-        limit: config.Limit,
-        store: config.Store,
-        quitCh: parking_lot::Mutex::new(Some(quitTx)),
+        items: parking_lot::Mutex::new(Vec::with_capacity(config.limit as usize)),
+        limit: config.limit,
+        store: config.store,
+        quit_ch: parking_lot::Mutex::new(Some(quit_tx)),
     });
     if batch.store.is_some() {
         let batch = batch.clone();
-        let CommitTimeout = config.CommitTimeout;
-        let Log = config.Log;
+        let commit_timeout = config.commit_timeout;
+        let log = config.log;
         // goroutine
-        std::thread::spawn(move || batch.runCommitter(quitRx, CommitTimeout, Log));
+        std::thread::spawn(move || batch.run_committer(quit_rx, commit_timeout, log));
     }
     batch
 }

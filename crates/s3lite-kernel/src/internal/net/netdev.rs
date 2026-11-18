@@ -5,83 +5,83 @@ use crate::prelude::*;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct NetDevLine {
     #[serde(rename = "name", default)]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "rx_bytes", default)]
-    pub RxBytes: u64,
+    pub rx_bytes: u64,
     #[serde(rename = "rx_packets", default)]
-    pub RxPackets: u64,
+    pub rx_packets: u64,
     #[serde(rename = "rx_errors", default)]
-    pub RxErrors: u64,
+    pub rx_errors: u64,
     #[serde(rename = "rx_dropped", default)]
-    pub RxDropped: u64,
+    pub rx_dropped: u64,
     #[serde(rename = "rx_fifo", default)]
-    pub RxFIFO: u64,
+    pub rx_fifo: u64,
     #[serde(rename = "rx_frame", default)]
-    pub RxFrame: u64,
+    pub rx_frame: u64,
     #[serde(rename = "rx_compressed", default)]
-    pub RxCompressed: u64,
+    pub rx_compressed: u64,
     #[serde(rename = "rx_multicast", default)]
-    pub RxMulticast: u64,
+    pub rx_multicast: u64,
     #[serde(rename = "tx_bytes", default)]
-    pub TxBytes: u64,
+    pub tx_bytes: u64,
     #[serde(rename = "tx_packets", default)]
-    pub TxPackets: u64,
+    pub tx_packets: u64,
     #[serde(rename = "tx_errors", default)]
-    pub TxErrors: u64,
+    pub tx_errors: u64,
     #[serde(rename = "tx_dropped", default)]
-    pub TxDropped: u64,
+    pub tx_dropped: u64,
     #[serde(rename = "tx_fifo", default)]
-    pub TxFIFO: u64,
+    pub tx_fifo: u64,
     #[serde(rename = "tx_collisions", default)]
-    pub TxCollisions: u64,
+    pub tx_collisions: u64,
     #[serde(rename = "tx_carrier", default)]
-    pub TxCarrier: u64,
+    pub tx_carrier: u64,
     #[serde(rename = "tx_compressed", default)]
-    pub TxCompressed: u64,
+    pub tx_compressed: u64,
 }
 
 impl NetDevLine {
     /// Adds every counter of `o` into `self` (the name is kept as is).
     pub fn add(&mut self, o: &NetDevLine) {
-        self.RxBytes += o.RxBytes;
-        self.RxPackets += o.RxPackets;
-        self.RxErrors += o.RxErrors;
-        self.RxDropped += o.RxDropped;
-        self.RxFIFO += o.RxFIFO;
-        self.RxFrame += o.RxFrame;
-        self.RxCompressed += o.RxCompressed;
-        self.RxMulticast += o.RxMulticast;
-        self.TxBytes += o.TxBytes;
-        self.TxPackets += o.TxPackets;
-        self.TxErrors += o.TxErrors;
-        self.TxDropped += o.TxDropped;
-        self.TxFIFO += o.TxFIFO;
-        self.TxCollisions += o.TxCollisions;
-        self.TxCarrier += o.TxCarrier;
-        self.TxCompressed += o.TxCompressed;
+        self.rx_bytes += o.rx_bytes;
+        self.rx_packets += o.rx_packets;
+        self.rx_errors += o.rx_errors;
+        self.rx_dropped += o.rx_dropped;
+        self.rx_fifo += o.rx_fifo;
+        self.rx_frame += o.rx_frame;
+        self.rx_compressed += o.rx_compressed;
+        self.rx_multicast += o.rx_multicast;
+        self.tx_bytes += o.tx_bytes;
+        self.tx_packets += o.tx_packets;
+        self.tx_errors += o.tx_errors;
+        self.tx_dropped += o.tx_dropped;
+        self.tx_fifo += o.tx_fifo;
+        self.tx_collisions += o.tx_collisions;
+        self.tx_carrier += o.tx_carrier;
+        self.tx_compressed += o.tx_compressed;
     }
 }
 
 impl From<procfs::net::DeviceStatus> for NetDevLine {
     fn from(d: procfs::net::DeviceStatus) -> Self {
         NetDevLine {
-            Name: d.name,
-            RxBytes: d.recv_bytes,
-            RxPackets: d.recv_packets,
-            RxErrors: d.recv_errs,
-            RxDropped: d.recv_drop,
-            RxFIFO: d.recv_fifo,
-            RxFrame: d.recv_frame,
-            RxCompressed: d.recv_compressed,
-            RxMulticast: d.recv_multicast,
-            TxBytes: d.sent_bytes,
-            TxPackets: d.sent_packets,
-            TxErrors: d.sent_errs,
-            TxDropped: d.sent_drop,
-            TxFIFO: d.sent_fifo,
-            TxCollisions: d.sent_colls,
-            TxCarrier: d.sent_carrier,
-            TxCompressed: d.sent_compressed,
+            name: d.name,
+            rx_bytes: d.recv_bytes,
+            rx_packets: d.recv_packets,
+            rx_errors: d.recv_errs,
+            rx_dropped: d.recv_drop,
+            rx_fifo: d.recv_fifo,
+            rx_frame: d.recv_frame,
+            rx_compressed: d.recv_compressed,
+            rx_multicast: d.recv_multicast,
+            tx_bytes: d.sent_bytes,
+            tx_packets: d.sent_packets,
+            tx_errors: d.sent_errs,
+            tx_dropped: d.sent_drop,
+            tx_fifo: d.sent_fifo,
+            tx_collisions: d.sent_colls,
+            tx_carrier: d.sent_carrier,
+            tx_compressed: d.sent_compressed,
         }
     }
 }

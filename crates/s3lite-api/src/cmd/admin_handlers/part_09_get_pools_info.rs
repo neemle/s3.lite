@@ -5,171 +5,171 @@ use s3lite_ctx::Ctx;
 use crate::admin_types;
 use super::*;
 
-pub(crate) async fn getPoolsInfo(objectAPI: &Arc<dyn ObjectLayer>, ctx: &Ctx, allDisks: &[admin_types::Disk]) -> Result<HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>>> {
+pub(crate) async fn get_pools_info(object_api: &Arc<dyn ObjectLayer>, ctx: &Ctx, all_disks: &[admin_types::Disk]) -> Result<HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>>> {
     // TODO(port): type assertion objectAPI.(*erasureServerPools)
-    let z = objectAPI.as_any().downcast_ref::<erasureServerPools>();
+    let z = object_api.as_any().downcast_ref::<ErasureServerPools>();
     if z.is_none() {
         return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
     }
     let z = z.unwrap();
 
-    let mut poolsInfo: HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>> = HashMap::new();
-    for d in allDisks.iter() {
-        let mut poolInfo = poolsInfo.get(&(d.PoolIndex as i64)).cloned().unwrap_or_default();
-        let mut erasureSet: admin_types::ErasureSetInfo;
-        if let Some(es) = poolInfo.get(&(d.SetIndex as i64)) {
-            erasureSet = es.clone();
+    let mut pools_info: HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>> = HashMap::new();
+    for d in all_disks.iter() {
+        let mut pool_info = pools_info.get(&(d.pool_index as i64)).cloned().unwrap_or_default();
+        let mut erasure_set: admin_types::ErasureSetInfo;
+        if let Some(es) = pool_info.get(&(d.set_index as i64)) {
+            erasure_set = es.clone();
         } else {
-            erasureSet = admin_types::ErasureSetInfo::default();
-            erasureSet.ID = d.SetIndex;
-            let mut cache = dataUsageCache::default();
-            if let Ok(()) = cache.load(&ctx.to_token(), z.serverPools[d.PoolIndex as usize].sets[d.SetIndex as usize].clone(), dataUsageCacheName).await {
-                let dataUsageInfo = cache.dui(dataUsageRoot, &[]);
-                erasureSet.ObjectsCount = dataUsageInfo.ObjectsTotalCount;
-                erasureSet.VersionsCount = dataUsageInfo.VersionsTotalCount;
-                erasureSet.DeleteMarkersCount = dataUsageInfo.DeleteMarkersTotalCount;
-                erasureSet.Usage = dataUsageInfo.ObjectsTotalSize;
+            erasure_set = admin_types::ErasureSetInfo::default();
+            erasure_set.id = d.set_index;
+            let mut cache = DataUsageCache::default();
+            if let Ok(()) = cache.load(&ctx.to_token(), z.server_pools[d.pool_index as usize].sets[d.set_index as usize].clone(), DATA_USAGE_CACHE_NAME).await {
+                let data_usage_info = cache.dui(DATA_USAGE_ROOT, &[]);
+                erasure_set.objects_count = data_usage_info.objects_total_count;
+                erasure_set.versions_count = data_usage_info.versions_total_count;
+                erasure_set.delete_markers_count = data_usage_info.delete_markers_total_count;
+                erasure_set.usage = data_usage_info.objects_total_size;
             }
         }
-        erasureSet.RawCapacity += d.TotalSpace;
-        erasureSet.RawUsage += d.UsedSpace;
-        if d.Healing {
-            erasureSet.HealDisks = 1;
+        erasure_set.raw_capacity += d.total_space;
+        erasure_set.raw_usage += d.used_space;
+        if d.healing {
+            erasure_set.heal_disks = 1;
         }
-        poolInfo.insert(d.SetIndex as i64, erasureSet);
-        poolsInfo.insert(d.PoolIndex as i64, poolInfo);
+        pool_info.insert(d.set_index as i64, erasure_set);
+        pools_info.insert(d.pool_index as i64, pool_info);
     }
-    Ok(poolsInfo)
+    Ok(pools_info)
 }
 
 /// The info of the cluster; `host` is the host the caller asked (the name of the local server when it is absent).
-pub(crate) async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, host: Option<&str>) -> admin_types::InfoMessage {
-    const operationTimeout: Duration = Duration::from_secs(10);
+pub(crate) async fn get_server_info(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, host: Option<&str>) -> admin_types::InfoMessage {
+    const OPERATION_TIMEOUT: Duration = Duration::from_secs(10);
     let mut ldap = admin_types::LDAP::default();
-    let ldapCfg = app.iam.iam_sys.LDAPConfig.read().clone();
-    if ldapCfg.Enabled() {
-        match ldapCfg.LDAP.Connect() {
+    let ldap_cfg = app.iam.iam_sys.ldap_config.read().clone();
+    if ldap_cfg.enabled() {
+        match ldap_cfg.ldap.open_connection() {
             Err(_err) => {
-                if ldapCfg.LDAP.ServerAddr == "" {
-                    ldap.Status = "Not Configured".to_string();
+                if ldap_cfg.ldap.server_addr == "" {
+                    ldap.status = "Not Configured".to_string();
                 } else {
-                    ldap.Status = admin_types::ItemOffline.to_string();
+                    ldap.status = admin_types::ITEM_OFFLINE.to_string();
                 }
             }
-            Ok(mut ldapConn) => {
+            Ok(mut ldap_conn) => {
                 // Close ldap connection to avoid leaks.
-                let _ = ldapConn.Close();
-                ldap.Status = admin_types::ItemOnline.to_string();
+                let _ = ldap_conn.close();
+                ldap.status = admin_types::ITEM_ONLINE.to_string();
             }
         }
     }
 
-    let (log, audit) = fetchLoggerInfo(ctx).await;
+    let (log, audit) = fetch_logger_info(ctx).await;
 
     // Get the notification target info
-    let notifyTarget = fetchLambdaInfo(app);
+    let notify_target = fetch_lambda_info(app);
 
-    let endpointsSnap = app.rt.endpoints.read().clone();
-    let local = getLocalServerProperty(app, endpointsSnap, host, metrics).await;
-    let mut servers = app.notify.notification_sys.ServerInfo(ctx, metrics).await;
+    let endpoints_snap = app.rt.endpoints.read().clone();
+    let local = get_local_server_property(app, endpoints_snap, host, metrics).await;
+    let mut servers = app.notify.notification_sys.server_info(ctx, metrics).await;
     servers.push(local);
 
-    let mut poolsInfo: HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>> = HashMap::new();
+    let mut pools_info: HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>> = HashMap::new();
     let mut backend = admin_types::ErasureBackend::default();
 
-    let mut mode = admin_types::ItemInitializing;
+    let mut mode = admin_types::ITEM_INITIALIZING;
 
     let mut buckets = admin_types::Buckets::default();
     let mut objects = admin_types::Objects::default();
     let mut versions = admin_types::Versions::default();
-    let mut deleteMarkers = admin_types::DeleteMarkers::default();
+    let mut delete_markers = admin_types::DeleteMarkers::default();
     let mut usage = admin_types::Usage::default();
 
-    let objectAPI = app.infra.object_layer();
-    if let Some(objectAPI) = objectAPI {
-        mode = admin_types::ItemOnline;
+    let object_api = app.infra.object_layer();
+    if let Some(object_api) = object_api {
+        mode = admin_types::ITEM_ONLINE;
 
         // Load data usage
-        let ctx2 = ctx.with_timeout(operationTimeout); let cancel = ctx2.clone();
-        let dataUsageInfo = loadDataUsageFromBackend(&ctx2.to_token(), objectAPI.clone()).await;
+        let ctx2 = ctx.with_timeout(OPERATION_TIMEOUT); let cancel = ctx2.clone();
+        let data_usage_info = load_data_usage_from_backend(&ctx2.to_token(), object_api.clone()).await;
         cancel.cancel();
-        match dataUsageInfo {
-            Ok(dataUsageInfo) => {
-                buckets = admin_types::Buckets { Count: dataUsageInfo.BucketsCount, ..Default::default() };
-                objects = admin_types::Objects { Count: dataUsageInfo.ObjectsTotalCount, ..Default::default() };
-                versions = admin_types::Versions { Count: dataUsageInfo.VersionsTotalCount, ..Default::default() };
-                deleteMarkers = admin_types::DeleteMarkers { Count: dataUsageInfo.DeleteMarkersTotalCount, ..Default::default() };
-                usage = admin_types::Usage { Size: dataUsageInfo.ObjectsTotalSize, ..Default::default() };
+        match data_usage_info {
+            Ok(data_usage_info) => {
+                buckets = admin_types::Buckets { count: data_usage_info.buckets_count, ..Default::default() };
+                objects = admin_types::Objects { count: data_usage_info.objects_total_count, ..Default::default() };
+                versions = admin_types::Versions { count: data_usage_info.versions_total_count, ..Default::default() };
+                delete_markers = admin_types::DeleteMarkers { count: data_usage_info.delete_markers_total_count, ..Default::default() };
+                usage = admin_types::Usage { size: data_usage_info.objects_total_size, ..Default::default() };
             }
             Err(err) => {
-                buckets = admin_types::Buckets { Error: err.to_string(), ..Default::default() };
-                objects = admin_types::Objects { Error: err.to_string(), ..Default::default() };
-                deleteMarkers = admin_types::DeleteMarkers { Error: err.to_string(), ..Default::default() };
-                usage = admin_types::Usage { Error: err.to_string(), ..Default::default() };
+                buckets = admin_types::Buckets { error: err.to_string(), ..Default::default() };
+                objects = admin_types::Objects { error: err.to_string(), ..Default::default() };
+                delete_markers = admin_types::DeleteMarkers { error: err.to_string(), ..Default::default() };
+                usage = admin_types::Usage { error: err.to_string(), ..Default::default() };
             }
         }
 
         // Fetching the backend information
-        let backendInfo = objectAPI.BackendInfo();
+        let backend_info = object_api.backend_info();
         // Calculate the number of online/offline disks of all nodes
-        let mut allDisks: Vec<admin_types::Disk> = Vec::new();
+        let mut all_disks: Vec<admin_types::Disk> = Vec::new();
         for s in servers.iter() {
-            allDisks.extend(s.Disks.iter().cloned());
+            all_disks.extend(s.disks.iter().cloned());
         }
-        let (onlineDisks, offlineDisks) = getOnlineOfflineDisksStats(&allDisks);
+        let (online_disks, offline_disks) = get_online_offline_disks_stats(&all_disks);
 
         backend = admin_types::ErasureBackend {
-            Type: admin_types::ErasureType,
-            OnlineDisks: onlineDisks.Sum(),
-            OfflineDisks: offlineDisks.Sum(),
-            StandardSCParity: backendInfo.StandardSCParity,
-            RRSCParity: backendInfo.RRSCParity,
-            TotalSets: backendInfo.TotalSets.clone(),
-            DrivesPerSet: backendInfo.DrivesPerSet.clone(),
+            type_: admin_types::ERASURE_TYPE,
+            online_disks: online_disks.sum(),
+            offline_disks: offline_disks.sum(),
+            standard_sc_parity: backend_info.standard_sc_parity,
+            rrsc_parity: backend_info.rrsc_parity,
+            total_sets: backend_info.total_sets.clone(),
+            drives_per_set: backend_info.drives_per_set.clone(),
             ..Default::default()
         };
 
         if pools {
-            let ctx2 = ctx.with_timeout(operationTimeout); let cancel = ctx2.clone();
-            poolsInfo = getPoolsInfo(&objectAPI, &ctx2, &allDisks).await.unwrap_or_default();
+            let ctx2 = ctx.with_timeout(OPERATION_TIMEOUT); let cancel = ctx2.clone();
+            pools_info = get_pools_info(&object_api, &ctx2, &all_disks).await.unwrap_or_default();
             cancel.cancel();
         }
     }
 
     let domain = app.rt.domain_names.read().clone();
     let mut services = admin_types::Services {
-        LDAP: ldap,
-        Logger: log,
-        Audit: audit,
-        Notifications: notifyTarget,
+        ldap: ldap,
+        logger: log,
+        audit: audit,
+        notifications: notify_target,
         ..Default::default()
     };
     {
-        let ctx2 = ctx.with_timeout(operationTimeout);
-        services.KMSStatus = fetchKMSStatus(app, &ctx2).await;
+        let ctx2 = ctx.with_timeout(OPERATION_TIMEOUT);
+        services.kms_status = fetch_kms_status(app, &ctx2).await;
         ctx2.cancel();
     }
 
     admin_types::InfoMessage {
-        Mode: mode.to_string(),
-        Domain: domain,
-        Region: app.cfg.site.read().Region(),
-        SQSARN: app.notify.event_notifier.GetARNList(),
-        DeploymentID: app.rt.deployment_id(),
-        Buckets: buckets,
-        Objects: objects,
-        Versions: versions,
-        DeleteMarkers: deleteMarkers,
-        Usage: usage,
-        Services: services,
-        Backend: backend,
-        Servers: servers,
-        Pools: poolsInfo,
+        mode: mode.to_string(),
+        domain: domain,
+        region: app.cfg.site.read().region(),
+        sqsarn: app.notify.event_notifier.get_arn_list(),
+        deployment_id: app.rt.deployment_id(),
+        buckets: buckets,
+        objects: objects,
+        versions: versions,
+        delete_markers: delete_markers,
+        usage: usage,
+        services: services,
+        backend: backend,
+        servers: servers,
+        pools: pools_info,
         ..Default::default()
     }
 }
 
-pub(crate) async fn getKubernetesInfo(dctx: &Ctx) -> admin_types::KubernetesInfo {
+pub(crate) async fn get_kubernetes_info(dctx: &Ctx) -> admin_types::KubernetesInfo {
     let ctx = dctx.clone().child();
     let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
 
@@ -179,22 +179,22 @@ pub(crate) async fn getKubernetesInfo(dctx: &Ctx) -> admin_types::KubernetesInfo
     let client = match reqwest::Client::builder().timeout(Duration::from_secs(10)).build() {
         Ok(c) => c,
         Err(err) => {
-            ki.Error = err.to_string();
+            ki.error = err.to_string();
             return ki;
         }
     };
 
-    let resp = match client.get(kubernetesVersionEndpoint).send().await {
+    let resp = match client.get(KUBERNETES_VERSION_ENDPOINT).send().await {
         Ok(r) => r,
         Err(err) => {
-            ki.Error = err.to_string();
+            ki.error = err.to_string();
             return ki;
         }
     };
     match resp.json::<admin_types::KubernetesInfo>().await {
         Ok(v) => ki = v,
         Err(err) => {
-            ki.Error = err.to_string();
+            ki.error = err.to_string();
         }
     }
     ki

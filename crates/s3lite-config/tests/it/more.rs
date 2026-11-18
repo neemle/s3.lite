@@ -8,7 +8,7 @@ use std::time::Duration;
 fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {
     let mut k = base.clone();
     for (key, v) in pairs {
-        k.Set(key, v);
+        k.set(key, v);
     }
     k
 }
@@ -16,51 +16,51 @@ fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {
 #[test]
 fn api_object_max_versions_defaults_to_unlimited_when_unset() {
     let _e = clean();
-    let c = api::LookupConfig(&with(&api::DefaultKVS, &[("object_max_versions", "")])).unwrap();
-    assert_eq!(c.ObjectMaxVersions, i64::MAX);
+    let c = api::lookup_config(&with(&api::DEFAULT_KVS, &[("object_max_versions", "")])).unwrap();
+    assert_eq!(c.object_max_versions, i64::MAX);
 }
 
 #[test]
 fn compress_empty_lists_keep_the_defaults_out_of_the_config() {
     let _e = clean();
-    let c = compress::LookupConfig(&with(&compress::DefaultKVS, &[("enable", "on"), ("extensions", ""), ("mime_types", "")])).unwrap();
-    assert!(c.Enabled && c.Extensions.is_empty() && c.MimeTypes.is_empty());
+    let c = compress::lookup_config(&with(&compress::DEFAULT_KVS, &[("enable", "on"), ("extensions", ""), ("mime_types", "")])).unwrap();
+    assert!(c.enabled && c.extensions.is_empty() && c.mime_types.is_empty());
 }
 
 #[test]
 fn drive_without_any_value_uses_thirty_seconds() {
     let _e = clean();
-    let c = drive::LookupConfig(&KVS::default()).unwrap();
-    assert_eq!(c.MaxTimeout, Duration::from_secs(30));
+    let c = drive::lookup_config(&KVS::default()).unwrap();
+    assert_eq!(c.max_timeout, Duration::from_secs(30));
     // a blank value is trimmed away by the env lookup and counts as unset
-    let c = drive::LookupConfig(&with(&drive::DefaultKVS, &[("max_timeout", "   ")])).unwrap();
-    assert_eq!(c.MaxTimeout, Duration::from_secs(30));
+    let c = drive::lookup_config(&with(&drive::DEFAULT_KVS, &[("max_timeout", "   ")])).unwrap();
+    assert_eq!(c.max_timeout, Duration::from_secs(30));
 }
 
 #[test]
 fn storage_class_defaults_without_settings() {
     let _e = clean();
-    assert_eq!(sc::Config::default().InlineBlock(), 128 * 1024);
-    let one = sc::LookupConfig(&with(&sc::DefaultKVS, &[("rrs", "")]), 1).unwrap();
-    assert_eq!((one.Standard.Parity, one.RRS.Parity), (0, 0), "a single drive has no parity at all");
-    let eight = sc::LookupConfig(&with(&sc::DefaultKVS, &[("rrs", "")]), 8).unwrap();
-    assert_eq!((eight.Standard.Parity, eight.RRS.Parity), (4, 1));
-    assert!(sc::validateParity(0, 0, 0).is_ok());
+    assert_eq!(sc::Config::default().inline_block(), 128 * 1024);
+    let one = sc::lookup_config(&with(&sc::DEFAULT_KVS, &[("rrs", "")]), 1).unwrap();
+    assert_eq!((one.standard.parity, one.rrs.parity), (0, 0), "a single drive has no parity at all");
+    let eight = sc::lookup_config(&with(&sc::DEFAULT_KVS, &[("rrs", "")]), 8).unwrap();
+    assert_eq!((eight.standard.parity, eight.rrs.parity), (4, 1));
+    assert!(sc::validate_both_parities(0, 0, 0).is_ok());
 }
 
 #[test]
 fn help_kvs_json_and_mutation() {
     let mut h: HelpKVS = serde_json::from_str(r#"[{"key":"a","type":"string","description":"d","optional":true,"multipleTargets":true}]"#).unwrap();
     assert_eq!(h.len(), 1);
-    assert_eq!((h[0].Key.as_str(), h[0].Optional, h[0].MultipleTargets), ("a", true, true));
-    h.push(HelpKV { Key: "b".into(), ..Default::default() });
-    assert_eq!(h.Lookup("b").0.Key, "b");
-    h[0].Description = "changed".into();
+    assert_eq!((h[0].key.as_str(), h[0].optional, h[0].multiple_targets), ("a", true, true));
+    h.push(HelpKV { key: "b".into(), ..Default::default() });
+    assert_eq!(h.lookup("b").0.key, "b");
+    h[0].description = "changed".into();
     let json = serde_json::to_value(&h).unwrap();
     assert_eq!(json[0]["description"], "changed");
     assert_eq!(json[1]["optional"], false);
     let one: HelpKV = serde_json::from_str(r#"{"key":"k"}"#).unwrap();
-    assert!(!one.Optional && one.Type.is_empty());
+    assert!(!one.optional && one.type_.is_empty());
 }
 
 #[test]
@@ -69,48 +69,48 @@ fn get_kvs_fills_missing_keys_from_the_defaults() {
     let mut c = Config::default();
     c.insert(MULTI.into(), HashMap::from([("t1".to_string(), kvs(&[("endpoint", "http://e")]))]));
     let defaults = HashMap::from([(MULTI.to_string(), kvs(&[("endpoint", "dflt"), ("auth_token", "tok")]))]);
-    let t = c.GetKVS(&format!("{MULTI}:t1"), &defaults).unwrap();
-    assert_eq!(t[0].KVS.Get("endpoint"), "http://e", "stored values win");
-    assert_eq!(t[0].KVS.Get("auth_token"), "tok", "missing keys come from the defaults");
+    let t = c.get_kvs(&format!("{MULTI}:t1"), &defaults).unwrap();
+    assert_eq!(t[0].kvs.get_value("endpoint"), "http://e", "stored values win");
+    assert_eq!(t[0].kvs.get_value("auth_token"), "tok", "missing keys come from the defaults");
     // the whole sub-system: stored targets are completed the same way
-    let all = c.GetKVS(MULTI, &defaults).unwrap();
-    let t1 = all.iter().find(|t| t.SubSystem == format!("{MULTI}:t1")).unwrap();
-    assert_eq!(t1.KVS.Get("auth_token"), "tok");
-    assert!(all.iter().any(|t| t.SubSystem == MULTI), "the empty default target is listed with the defaults");
+    let all = c.get_kvs(MULTI, &defaults).unwrap();
+    let t1 = all.iter().find(|t| t.sub_system == format!("{MULTI}:t1")).unwrap();
+    assert_eq!(t1.kvs.get_value("auth_token"), "tok");
+    assert!(all.iter().any(|t| t.sub_system == MULTI), "the empty default target is listed with the defaults");
 }
 
 #[test]
 fn get_kvs_of_an_unconfigured_sub_system_lists_the_defaults() {
     let _e = clean();
     let c = Config::default();
-    let t = c.GetKVS("api", &HashMap::new()).unwrap();
+    let t = c.get_kvs("api", &HashMap::new()).unwrap();
     assert_eq!(t.len(), 1);
-    assert_eq!(t[0].SubSystem, "api");
-    assert!(t[0].KVS.Empty(), "nothing configured and no defaults given");
+    assert_eq!(t[0].sub_system, "api");
+    assert!(t[0].kvs.empty(), "nothing configured and no defaults given");
     let defaults = HashMap::from([("api".to_string(), kvs(&[("requests_max", "0")]))]);
-    assert_eq!(c.GetKVS("api", &defaults).unwrap()[0].KVS.Get("requests_max"), "0");
+    assert_eq!(c.get_kvs("api", &defaults).unwrap()[0].kvs.get_value("requests_max"), "0");
     // a target of a sub-system the config does not have
-    assert!(c.GetKVS(&format!("{MULTI}:x"), &defaults).unwrap_err().to_string().contains("doesn't exist"));
+    assert!(c.get_kvs(&format!("{MULTI}:x"), &defaults).unwrap_err().to_string().contains("doesn't exist"));
     // stored targets of a sub-system that has no defaults are listed as they are
     let mut stored = Config::default();
     stored.insert(MULTI.into(), HashMap::from([("x".to_string(), kvs(&[("endpoint", "e")]))]));
-    let listed = stored.GetKVS("notify_web", &HashMap::new()).unwrap();
-    assert!(listed.iter().any(|t| t.SubSystem == format!("{MULTI}:x") && t.KVS.Get("endpoint") == "e"));
+    let listed = stored.get_kvs("notify_web", &HashMap::new()).unwrap();
+    assert!(listed.iter().any(|t| t.sub_system == format!("{MULTI}:x") && t.kvs.get_value("endpoint") == "e"));
     // a target when no defaults are registered for the sub-system
     let mut with_target = Config::default();
     with_target.insert(MULTI.into(), HashMap::from([("x".to_string(), kvs(&[("endpoint", "e")]))]));
-    assert_eq!(with_target.GetKVS(&format!("{MULTI}:x"), &HashMap::new()).unwrap()[0].KVS.Get("endpoint"), "e");
+    assert_eq!(with_target.get_kvs(&format!("{MULTI}:x"), &HashMap::new()).unwrap()[0].kvs.get_value("endpoint"), "e");
 }
 
 #[test]
 fn methods_on_a_config_without_the_sub_system() {
     let _e = clean();
     let c = Config::default();
-    c.CheckValidKeys("api", &[]).unwrap();
-    assert_eq!(c.GetAvailableTargets(MULTI).unwrap(), vec!["_"]);
-    let info = c.GetSubsysInfo(MULTI, "", false).unwrap();
+    c.check_valid_keys("api", &[]).unwrap();
+    assert_eq!(c.get_available_targets(MULTI).unwrap(), vec!["_"]);
+    let info = c.get_subsys_info(MULTI, "", false).unwrap();
     assert_eq!(info.len(), 1);
-    assert!(info[0].Config.Empty(), "no stored values for a sub-system the config lacks");
+    assert!(info[0].config.empty(), "no stored values for a sub-system the config lacks");
 }
 
 #[test]
@@ -120,7 +120,7 @@ fn env_targets_with_overlapping_prefixes_pick_the_longest_one() {
         ("S3LITE_NOTIFY_WEBHOOK_ZZ_LONG_t2", "y"),
         ("S3LITE_NOTIFY_WEBHOOK_ENDPOINT_", "empty target names are ignored"),
     ]);
-    let targets = Config::default().GetAvailableTargets(MULTI).unwrap();
+    let targets = Config::default().get_available_targets(MULTI).unwrap();
     assert_eq!(targets, vec!["_", "t1", "t2"]);
 }
 
@@ -129,14 +129,14 @@ fn resolving_for_sub_systems_without_registered_defaults() {
     let _e = clean();
     let c = Config::default();
     // identity_ldap is resolvable but this crate registers no defaults for it
-    assert_eq!(c.ResolveConfigParam("identity_ldap", "_", "server_addr", false).1, config::ValueSourceAbsent);
-    let err = c.GetResolvedConfigParams("identity_ldap", "_", false).unwrap_err().to_string();
+    assert_eq!(c.resolve_config_param("identity_ldap", "_", "server_addr", false).1, config::VALUE_SOURCE_ABSENT);
+    let err = c.get_resolved_config_params("identity_ldap", "_", false).unwrap_err().to_string();
     assert!(err.contains("unknown subsystem"), "{err}");
     // a stored sub-system whose target is missing resolves to the default
     let mut c = Config::default();
     c.insert(SECRETS.into(), HashMap::from([("_".to_string(), kvs(&[("client_id", "x")]))]));
-    let (v, src, _) = c.ResolveConfigParam(SECRETS, "other", "client_id", false);
-    assert_eq!((v.as_str(), src), ("", config::ValueSourceDef));
+    let (v, src, _) = c.resolve_config_param(SECRETS, "other", "client_id", false);
+    assert_eq!((v.as_str(), src), ("", config::VALUE_SOURCE_DEF));
 }
 
 #[test]
@@ -144,33 +144,33 @@ fn resolving_a_secret_that_was_set() {
     let _e = clean();
     let mut c = Config::default();
     c.insert(SECRETS.into(), HashMap::from([("_".to_string(), kvs(&[("client_secret", "s3cr3t")]))]));
-    assert_eq!(c.ResolveConfigParam(SECRETS, "_", "client_secret", false).0, "s3cr3t");
-    let (v, src, red) = c.ResolveConfigParam(SECRETS, "_", "client_secret", true);
-    assert_eq!((v.as_str(), src, red), ("", config::ValueSourceCfg, true));
+    assert_eq!(c.resolve_config_param(SECRETS, "_", "client_secret", false).0, "s3cr3t");
+    let (v, src, red) = c.resolve_config_param(SECRETS, "_", "client_secret", true);
+    assert_eq!((v.as_str(), src, red), ("", config::VALUE_SOURCE_CFG, true));
 }
 
 #[test]
 fn getting_kvs_with_the_prefix_form() {
     let _e = clean();
-    let c = config::New();
-    let d = config::DefaultKVS.read().clone();
+    let c = config::new();
+    let d = config::DEFAULT_KVS.read().clone();
     // "api" is also a prefix of nothing else, "s" matches several sub-systems
-    let t = c.GetKVS("sc", &d).unwrap();
-    assert!(t.iter().any(|t| t.SubSystem == "scanner"), "{:?}", t.iter().map(|t| &t.SubSystem).collect::<Vec<_>>());
-    assert!(t.iter().all(|t| t.SubSystem.starts_with("sc")));
+    let t = c.get_kvs("sc", &d).unwrap();
+    assert!(t.iter().any(|t| t.sub_system == "scanner"), "{:?}", t.iter().map(|t| &t.sub_system).collect::<Vec<_>>());
+    assert!(t.iter().all(|t| t.sub_system.starts_with("sc")));
 }
 
 #[test]
 fn go_open_error_texts() {
-    use s3lite_config::pkg::quick::GoOpenError;
-    let denied = GoOpenError("/x", std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+    use s3lite_config::pkg::quick::go_open_error;
+    let denied = go_open_error("/x", std::io::Error::from(std::io::ErrorKind::PermissionDenied));
     assert_eq!(denied.to_string(), "open /x: permission denied");
     assert_eq!(denied.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::PermissionDenied);
-    let missing = GoOpenError("/y", std::io::Error::from(std::io::ErrorKind::NotFound));
+    let missing = go_open_error("/y", std::io::Error::from(std::io::ErrorKind::NotFound));
     assert_eq!(missing.to_string(), "open /y: no such file or directory");
-    let other = GoOpenError("/z", std::io::Error::other("Disk quota exceeded (os error 122)"));
+    let other = go_open_error("/z", std::io::Error::other("Disk quota exceeded (os error 122)"));
     assert_eq!(other.to_string(), "open /z: disk quota exceeded");
-    let empty = GoOpenError("/w", std::io::Error::other(""));
+    let empty = go_open_error("/w", std::io::Error::other(""));
     assert_eq!(empty.to_string(), "open /w: ");
 }
 
@@ -191,10 +191,10 @@ fn a_stored_config_with_the_deleted_lambda_webhook_sub_system_loads() {
     }"#;
     let loaded: Config = serde_json::from_slice(stored).unwrap();
     assert!(loaded.contains_key("lambda_webhook") && loaded.contains_key("callhome"));
-    let merged = loaded.Merge();
+    let merged = loaded.merge();
     for removed in ["lambda_webhook", "subnet", "callhome"] {
         assert!(!merged.contains_key(removed), "{removed} is no sub-system of this release");
     }
-    assert_eq!(merged.kv("api", "_").Get("requests_max"), "77");
+    assert_eq!(merged.kv("api", "_").get_value("requests_max"), "77");
     assert!(merged.contains_key("notify_webhook") && merged.contains_key("scanner"), "the missing sub-systems get their defaults");
 }

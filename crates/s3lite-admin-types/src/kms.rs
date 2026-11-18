@@ -10,13 +10,13 @@ use crate::prelude::*;
 #[serde(default)]
 pub struct KMSStatus {
     #[serde(rename = "name")]
-    pub Name: String, // Name or type of the KMS
+    pub name: String, // Name or type of the KMS
     #[serde(rename = "default-key-id")]
-    pub DefaultKeyID: String, // The key ID used when no explicit key is specified
+    pub default_key_id: String, // The key ID used when no explicit key is specified
     #[serde(rename = "endpoints")]
-    pub Endpoints: HashMap<String, super::ItemState>, // List of KMS endpoints and their status (online/offline)
+    pub endpoints: HashMap<String, super::ItemState>, // List of KMS endpoints and their status (online/offline)
     #[serde(rename = "state")]
-    pub State: KMSState, // Current KMS server state
+    pub state: KMSState, // Current KMS server state
 }
 
 /// KMSState is a KES server status snapshot (Go: no json tags, so the keys are the field names; durations are ns).
@@ -24,27 +24,27 @@ pub struct KMSStatus {
 #[serde(default)]
 pub struct KMSState {
     #[serde(rename = "Version")]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "KeyStoreLatency")]
-    pub KeyStoreLatency: i64,
+    pub key_store_latency: i64,
     #[serde(rename = "KeyStoreReachable")]
-    pub KeyStoreReachable: bool,
+    pub key_store_reachable: bool,
     #[serde(rename = "KeystoreAvailable")]
-    pub KeystoreAvailable: bool,
+    pub keystore_available: bool,
     #[serde(rename = "OS")]
-    pub OS: String,
+    pub os: String,
     #[serde(rename = "Arch")]
-    pub Arch: String,
+    pub arch: String,
     #[serde(rename = "UpTime")]
-    pub UpTime: i64,
+    pub up_time: i64,
     #[serde(rename = "CPUs")]
-    pub CPUs: i64,
+    pub cp_us: i64,
     #[serde(rename = "UsableCPUs")]
-    pub UsableCPUs: i64,
+    pub usable_cp_us: i64,
     #[serde(rename = "HeapAlloc")]
-    pub HeapAlloc: u64,
+    pub heap_alloc: u64,
     #[serde(rename = "StackAlloc")]
-    pub StackAlloc: u64,
+    pub stack_alloc: u64,
 }
 
 /// KMSKeyStatus contains some status information about a KMS master key.
@@ -56,11 +56,11 @@ pub struct KMSState {
 #[serde(default)]
 pub struct KMSKeyStatus {
     #[serde(rename = "key-id")]
-    pub KeyID: String,
+    pub key_id: String,
     #[serde(rename = "encryption-error", skip_serializing_if = "String::is_empty")]
-    pub EncryptionErr: String, // An empty error == success
+    pub encryption_err: String, // An empty error == success
     #[serde(rename = "decryption-error", skip_serializing_if = "String::is_empty")]
-    pub DecryptionErr: String, // An empty error == success
+    pub decryption_err: String, // An empty error == success
 }
 
 /// KMSMetrics contains metrics about the KMS.
@@ -68,23 +68,23 @@ pub struct KMSKeyStatus {
 #[serde(default)]
 pub struct KMSMetrics {
     #[serde(rename = "kes_req_success")]
-    pub ReqOK: i64,
+    pub req_ok: i64,
     #[serde(rename = "kes_req_error")]
-    pub ReqErr: i64,
+    pub req_err: i64,
     #[serde(rename = "kes_req_failure")]
-    pub ReqFail: i64,
+    pub req_fail: i64,
     #[serde(rename = "kes_system_num_cpu")]
-    pub CPUs: i32,
+    pub cp_us: i32,
     #[serde(rename = "kes_system_num_cpu_used")]
-    pub UsableCPUs: i32,
+    pub usable_cp_us: i32,
     #[serde(rename = "kes_system_mem_heap_used")]
-    pub HeapAlloc: i64,
+    pub heap_alloc: i64,
     #[serde(rename = "kes_system_mem_stack_used")]
-    pub StackAlloc: i64,
+    pub stack_alloc: i64,
     #[serde(rename = "kes_system_up_time")]
-    pub UpTime: i64,
+    pub up_time: i64,
     #[serde(rename = "kes_http_response_time")]
-    pub LatencyHistogram: Vec<KMSLatencyHistogram>,
+    pub latency_histogram: Vec<KMSLatencyHistogram>,
 }
 
 /// KMSLatencyHistogram is a bucket of the KMS latency histogram.
@@ -92,9 +92,9 @@ pub struct KMSMetrics {
 #[serde(default)]
 pub struct KMSLatencyHistogram {
     #[serde(rename = "duration")]
-    pub Duration: Duration,
+    pub duration: Duration,
     #[serde(rename = "total")]
-    pub Total: i64,
+    pub total: i64,
 }
 
 /// KMSAPI describes a KMS API.
@@ -102,13 +102,13 @@ pub struct KMSLatencyHistogram {
 #[serde(default)]
 pub struct KMSAPI {
     #[serde(rename = "Method")]
-    pub Method: String,
+    pub method: String,
     #[serde(rename = "Path")]
-    pub Path: String,
+    pub path: String,
     #[serde(rename = "MaxBody")]
-    pub MaxBody: i64,
+    pub max_body: i64,
     #[serde(rename = "Timeout")]
-    pub Timeout: i64,
+    pub timeout: i64,
 }
 
 /// KMSVersion contains version information about the KMS.
@@ -116,7 +116,7 @@ pub struct KMSAPI {
 #[serde(default)]
 pub struct KMSVersion {
     #[serde(rename = "version")]
-    pub Version: String,
+    pub version: String,
 }
 
 /// KMSKeyInfo contains key metadata
@@ -124,11 +124,11 @@ pub struct KMSVersion {
 #[serde(default)]
 pub struct KMSKeyInfo {
     #[serde(rename = "createdAt")]
-    pub CreatedAt: Timestamp,
+    pub created_at: Timestamp,
     #[serde(rename = "createdBy")]
-    pub CreatedBy: String,
+    pub created_by: String,
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
 }
 
 /// KMS contains KMS status information (info-commands.go).
@@ -136,13 +136,13 @@ pub struct KMSKeyInfo {
 #[serde(default)]
 pub struct KMS {
     #[serde(rename = "status", skip_serializing_if = "String::is_empty")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "encrypt", skip_serializing_if = "String::is_empty")]
-    pub Encrypt: String,
+    pub encrypt: String,
     #[serde(rename = "decrypt", skip_serializing_if = "String::is_empty")]
-    pub Decrypt: String,
+    pub decrypt: String,
     #[serde(rename = "endpoint", skip_serializing_if = "String::is_empty")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "version", skip_serializing_if = "String::is_empty")]
-    pub Version: String,
+    pub version: String,
 }

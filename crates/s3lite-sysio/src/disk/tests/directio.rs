@@ -27,7 +27,7 @@ fn errno(e: &anyhow::Error) -> Option<i32> {
 
 // Some filesystems (tmpfs before Linux 6.6) refuse O_DIRECT at open time with EINVAL.
 fn open_direct(path: &str, flag: i32, perm: u32) -> Option<File> {
-    match OpenFileDirectIO(path, flag, perm) {
+    match open_file_direct_io(path, flag, perm) {
         Ok(f) => Some(f),
         Err(e) => {
             assert_eq!(errno(&e), Some(libc::EINVAL), "only 'O_DIRECT unsupported' may be tolerated: {e}");
@@ -42,7 +42,7 @@ fn direct_open_reads_an_existing_file_with_the_direct_flag_set() {
     let p = d.write("f", &"x".repeat(4096));
     if let Some(mut f) = open_direct(&p, libc::O_RDONLY, 0o644) {
         assert_ne!(fd_flags(&f) & libc::O_DIRECT, 0, "O_DIRECT is added on Linux");
-        let mut buf = AlignedBlock(4096);
+        let mut buf = aligned_block(4096);
         assert_eq!(f.read(&mut buf).unwrap(), 4096);
         assert!(buf.iter().all(|&b| b == b'x'));
     }
@@ -53,7 +53,7 @@ fn direct_open_creates_and_writes_aligned_blocks() {
     let d = TempDir::new("direct-w");
     let p = d.join("new");
     if let Some(mut f) = open_direct(&p, libc::O_WRONLY | libc::O_CREAT, 0o640) {
-        let mut buf = AlignedBlock(4096);
+        let mut buf = aligned_block(4096);
         buf.iter_mut().for_each(|b| *b = 0xAB);
         f.write_all(&buf).unwrap();
         drop(f);
@@ -64,7 +64,7 @@ fn direct_open_creates_and_writes_aligned_blocks() {
 #[test]
 fn direct_open_reports_missing_files() {
     let d = TempDir::new("direct-missing");
-    let e = OpenFileDirectIO(&d.join("absent"), libc::O_RDONLY, 0o644).unwrap_err();
+    let e = open_file_direct_io(&d.join("absent"), libc::O_RDONLY, 0o644).unwrap_err();
     assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().kind(), std::io::ErrorKind::NotFound);
 }
 
@@ -81,10 +81,10 @@ fn disable_direct_io_clears_the_flag_and_keeps_the_rest() {
         }
     };
     assert_ne!(fd_flags(&f) & libc::O_DIRECT, 0);
-    DisableDirectIO(&f).unwrap();
+    disable_direct_io(&f).unwrap();
     assert_eq!(fd_flags(&f) & libc::O_DIRECT, 0);
     assert_ne!(fd_flags(&f) & libc::O_NONBLOCK, 0, "other status flags survive");
-    DisableDirectIO(&f).unwrap();
+    disable_direct_io(&f).unwrap();
 }
 
 #[test]
@@ -92,13 +92,13 @@ fn disable_direct_io_on_a_plain_file_is_a_noop() {
     let d = TempDir::new("direct-plain");
     let f = File::open(d.write("f", "x")).unwrap();
     let before = fd_flags(&f);
-    DisableDirectIO(&f).unwrap();
+    disable_direct_io(&f).unwrap();
     assert_eq!(fd_flags(&f), before);
 }
 
 #[test]
 fn disable_direct_io_reports_bad_descriptors() {
-    let e = DisableDirectIO(&bad_fd()).unwrap_err();
+    let e = disable_direct_io(&bad_fd()).unwrap_err();
     assert_eq!(errno(&e), Some(libc::EBADF));
 }
 
@@ -106,13 +106,13 @@ fn disable_direct_io_reports_bad_descriptors() {
 fn disable_direct_io_reports_a_failing_set_flags() {
     let d = TempDir::new("direct-opath");
     let f = path_only(&d.write("f", "x"));
-    let e = DisableDirectIO(&f).unwrap_err();
+    let e = disable_direct_io(&f).unwrap_err();
     assert_eq!(errno(&e), Some(libc::EBADF));
 }
 
 #[test]
 fn aligned_block_is_an_aligned_zeroed_buffer_of_the_requested_size() {
-    let b = AlignedBlock(16384);
+    let b = aligned_block(16384);
     assert_eq!((b.len(), b.as_ptr() as usize % 4096), (16384, 0));
     assert!(b.iter().all(|&x| x == 0));
 }
@@ -123,15 +123,15 @@ fn fdatasync_flushes_written_data() {
     let p = d.join("f");
     let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(&p).unwrap();
     f.write_all(b"hello").unwrap();
-    Fdatasync(&f).unwrap();
+    fdatasync(&f).unwrap();
     assert_eq!(std::fs::read(&p).unwrap(), b"hello");
 }
 
 #[test]
 fn fdatasync_reports_bad_descriptors() {
-    let e = Fdatasync(&bad_fd()).unwrap_err();
+    let e = fdatasync(&bad_fd()).unwrap_err();
     assert_eq!(errno(&e), Some(libc::EBADF));
     let d = TempDir::new("fdatasync-opath");
-    let e = Fdatasync(&path_only(&d.write("f", "x"))).unwrap_err();
+    let e = fdatasync(&path_only(&d.write("f", "x"))).unwrap_err();
     assert_eq!(errno(&e), Some(libc::EBADF));
 }

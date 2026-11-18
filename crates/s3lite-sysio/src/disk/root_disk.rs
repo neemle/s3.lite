@@ -4,6 +4,6 @@ use super::*;
 use crate::prelude::*;
 
 // IsRootDisk returns if diskPath belongs to root-disk, i.e the disk mounted at "/"
-pub fn IsRootDisk(diskPath: &str, rootDisk: &str) -> Result<bool> {
-    SameDisk(diskPath, rootDisk)
+pub fn is_root_disk(disk_path: &str, root_disk: &str) -> Result<bool> {
+    same_disk(disk_path, root_disk)
 }

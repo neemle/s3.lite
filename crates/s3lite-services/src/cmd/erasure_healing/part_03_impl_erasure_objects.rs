@@ -6,82 +6,82 @@ use crate::admin_types;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl erasureObjects {
+impl ErasureObjects {
 
     // checkAbandonedParts will check if an object has abandoned parts,
     // meaning data-dirs or inlined data that are no longer referenced by the xl.meta
     // Errors are generally ignored by this function.
-    pub(crate) async fn checkAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &admin_types::HealOpts) -> Result<()> {
-        if !opts.Remove || opts.DryRun {
+    pub(crate) async fn check_abandoned_parts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &admin_types::HealOpts) -> Result<()> {
+        if !opts.remove || opts.dry_run {
             return Ok(());
         }
 
-        let startTime = Timestamp::now();
-        let tracing = self.deps.tele.trace.NumSubscribers(admin_types::TraceHealing) > 0;
+        let start_time = Timestamp::now();
+        let tracing = self.deps.tele.trace.num_subscribers(admin_types::TRACE_HEALING) > 0;
         let res: Result<()> = async {
             let mut ctx = ctx.clone();
             let mut locked: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-            if !opts.NoLock {
-                let lk = self.NewNSLock(bucket, object);
-                let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
-                ctx = lkctx.Context();
+            if !opts.no_lock {
+                let lk = self.new_ns_lock(bucket, object);
+                let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
+                ctx = lkctx.context();
                 locked = Some((lk, lkctx));
             }
             let mut wg = Vec::new();
-            for disk in (self.getDisks)().into_iter().flatten() {
+            for disk in (self.get_disks)().into_iter().flatten() {
                 let ctx = &ctx;
                 wg.push(async move {
-                    let _ = disk.CleanAbandonedData(ctx, bucket.to_string(), object.to_string()).await;
+                    let _ = disk.clean_abandoned_data(ctx, bucket.to_string(), object.to_string()).await;
                 });
             }
             futures::future::join_all(wg).await;
             if let Some((lk, lkctx)) = locked {
-                lk.Unlock(lkctx); // defer lk.Unlock(lkctx)
+                lk.unlock_exclusive(lkctx); // defer lk.Unlock(lkctx)
             }
             Ok(())
         }.await;
         if tracing {
-            healTrace(&self.deps, healingMetricCheckAbandonedParts, startTime, bucket, object, None, res.as_ref().err(), None);
+            heal_trace(&self.deps, HEALING_METRIC_CHECK_ABANDONED_PARTS, start_time, bucket, object, None, res.as_ref().err(), None);
         }
         res
     }
 
     // healObjectDir - heals object directory specifically, this special call
     // is needed since we do not have a special backend format for directories.
-    pub(crate) async fn healObjectDir(&self, ctx: &Ctx, bucket: &str, object: &str, dryRun: bool, remove: bool) -> (admin_types::HealResultItem, Option<Error>) {
-        let storageDisks = (self.getDisks)();
-        let storageEndpoints = (self.getEndpoints)();
+    pub(crate) async fn heal_object_dir(&self, ctx: &Ctx, bucket: &str, object: &str, dry_run: bool, remove: bool) -> (admin_types::HealResultItem, Option<Error>) {
+        let storage_disks = (self.get_disks)();
+        let storage_endpoints = (self.get_endpoints)();
 
         // Initialize heal result object
         let mut hr = admin_types::HealResultItem {
-            Type: admin_types::HealItemObject,
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
-            DiskCount: storageDisks.len(),
-            ParityBlocks: self.defaultParityCount,
-            DataBlocks: storageDisks.len() - self.defaultParityCount,
-            ObjectSize: 0,
+            type_: admin_types::HEAL_ITEM_OBJECT,
+            bucket: bucket.to_string(),
+            object: object.to_string(),
+            disk_count: storage_disks.len(),
+            parity_blocks: self.default_parity_count,
+            data_blocks: storage_disks.len() - self.default_parity_count,
+            object_size: 0,
             ..Default::default()
         };
 
-        hr.Before.Drives = vec![admin_types::HealDriveInfo::default(); storageDisks.len()];
-        hr.After.Drives = vec![admin_types::HealDriveInfo::default(); storageDisks.len()];
+        hr.before.drives = vec![admin_types::HealDriveInfo::default(); storage_disks.len()];
+        hr.after.drives = vec![admin_types::HealDriveInfo::default(); storage_disks.len()];
 
-        let errs = statAllDirs(ctx, &storageDisks, bucket, object).await;
-        let danglingObject = isObjectDirDangling(&errs);
-        if danglingObject
-            && !dryRun && remove {
+        let errs = stat_all_dirs(ctx, &storage_disks, bucket, object).await;
+        let dangling_object = is_object_dir_dangling(&errs);
+        if dangling_object
+            && !dry_run && remove {
                 let mut wg = Vec::new();
                 // Remove versions in bulk for each disk
-                for (_index, disk) in storageDisks.iter().enumerate() {
+                for (_index, disk) in storage_disks.iter().enumerate() {
                     if disk.is_none() {
                         continue;
                     }
                     let disk = disk.clone().unwrap();
                     wg.push(async move {
-                        let _ = disk.Delete(ctx, bucket.to_string(), object.to_string(), DeleteOptions {
-                            Recursive: false,
-                            Immediate: false,
+                        let _ = disk.delete(ctx, bucket.to_string(), object.to_string(), DeleteOptions {
+                            recursive: false,
+                            immediate: false,
                             ..Default::default()
                         }).await;
                     });
@@ -91,43 +91,43 @@ impl erasureObjects {
 
         // Prepare object creation in all disks
         for (i, err) in errs.iter().enumerate() {
-            let drive = storageEndpoints[i].String();
+            let drive = storage_endpoints[i].string();
             if err.is_none() {
-                hr.Before.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive.clone(), State: admin_types::DriveStateOk.to_string(), ..Default::default() };
-                hr.After.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive, State: admin_types::DriveStateOk.to_string(), ..Default::default() };
-            } else if errEq(err, &StorageError::DiskNotFound) {
-                hr.Before.Drives[i] = admin_types::HealDriveInfo { State: admin_types::DriveStateOffline.to_string(), ..Default::default() };
-                hr.After.Drives[i] = admin_types::HealDriveInfo { State: admin_types::DriveStateOffline.to_string(), ..Default::default() };
-            } else if errEq(err, &StorageError::VolumeNotFound) || errEq(err, &StorageError::FileNotFound) {
+                hr.before.drives[i] = admin_types::HealDriveInfo { endpoint: drive.clone(), state: admin_types::DRIVE_STATE_OK.to_string(), ..Default::default() };
+                hr.after.drives[i] = admin_types::HealDriveInfo { endpoint: drive, state: admin_types::DRIVE_STATE_OK.to_string(), ..Default::default() };
+            } else if error_equals(err, &StorageError::DiskNotFound) {
+                hr.before.drives[i] = admin_types::HealDriveInfo { state: admin_types::DRIVE_STATE_OFFLINE.to_string(), ..Default::default() };
+                hr.after.drives[i] = admin_types::HealDriveInfo { state: admin_types::DRIVE_STATE_OFFLINE.to_string(), ..Default::default() };
+            } else if error_equals(err, &StorageError::VolumeNotFound) || error_equals(err, &StorageError::FileNotFound) {
                 // Bucket or prefix/directory not found
-                hr.Before.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive.clone(), State: admin_types::DriveStateMissing.to_string(), ..Default::default() };
-                hr.After.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive, State: admin_types::DriveStateMissing.to_string(), ..Default::default() };
+                hr.before.drives[i] = admin_types::HealDriveInfo { endpoint: drive.clone(), state: admin_types::DRIVE_STATE_MISSING.to_string(), ..Default::default() };
+                hr.after.drives[i] = admin_types::HealDriveInfo { endpoint: drive, state: admin_types::DRIVE_STATE_MISSING.to_string(), ..Default::default() };
             } else {
-                hr.Before.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive.clone(), State: admin_types::DriveStateCorrupt.to_string(), ..Default::default() };
-                hr.After.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive, State: admin_types::DriveStateCorrupt.to_string(), ..Default::default() };
+                hr.before.drives[i] = admin_types::HealDriveInfo { endpoint: drive.clone(), state: admin_types::DRIVE_STATE_CORRUPT.to_string(), ..Default::default() };
+                hr.after.drives[i] = admin_types::HealDriveInfo { endpoint: drive, state: admin_types::DRIVE_STATE_CORRUPT.to_string(), ..Default::default() };
             }
         }
-        if danglingObject || isAllNotFound(&errs) {
+        if dangling_object || is_all_not_found(&errs) {
             // Nothing to do, file is already gone.
             return (hr, Some(StorageError::FileNotFound.into()));
         }
 
-        if dryRun {
+        if dry_run {
             // Quit without try to heal the object dir
             return (hr, None);
         }
 
         for (i, err) in errs.iter().enumerate() {
-            if errEq(err, &StorageError::VolumeNotFound) || errEq(err, &StorageError::FileNotFound) {
+            if error_equals(err, &StorageError::VolumeNotFound) || error_equals(err, &StorageError::FileNotFound) {
                 // Bucket or prefix/directory not found
-                let merr = storageDisks[i].as_ref().unwrap().MakeVol(ctx, (pathJoin(&[bucket, object])).to_string()).await;
+                let merr = storage_disks[i].as_ref().unwrap().make_vol(ctx, (path_join(&[bucket, object])).to_string()).await;
                 let merr: Option<Error> = merr.err();
-                if merr.is_none() || errEq(&merr, &StorageError::VolumeExists) {
-                    hr.After.Drives[i].State = admin_types::DriveStateOk.to_string();
-                } else if errEq(&merr, &StorageError::DiskNotFound) {
-                    hr.After.Drives[i].State = admin_types::DriveStateOffline.to_string();
+                if merr.is_none() || error_equals(&merr, &StorageError::VolumeExists) {
+                    hr.after.drives[i].state = admin_types::DRIVE_STATE_OK.to_string();
+                } else if error_equals(&merr, &StorageError::DiskNotFound) {
+                    hr.after.drives[i].state = admin_types::DRIVE_STATE_OFFLINE.to_string();
                 } else {
-                    hr.After.Drives[i].State = admin_types::DriveStateCorrupt.to_string();
+                    hr.after.drives[i].state = admin_types::DRIVE_STATE_CORRUPT.to_string();
                 }
             }
         }
@@ -136,50 +136,50 @@ impl erasureObjects {
 
     // Populates default heal result item entries with possible values when we are returning prematurely.
     // This is to ensure that in any circumstance we are not returning empty arrays with wrong values.
-    pub(crate) fn defaultHealResult(&self, lfi: &FileInfo, storageDisks: &[Option<Arc<dyn StorageAPI>>], storageEndpoints: &[Endpoint], errs: &[Option<Error>], bucket: &str, object: &str, versionID: &str) -> admin_types::HealResultItem {
+    pub(crate) fn default_heal_result(&self, lfi: &FileInfo, storage_disks: &[Option<Arc<dyn StorageAPI>>], storage_endpoints: &[Endpoint], errs: &[Option<Error>], bucket: &str, object: &str, version_id: &str) -> admin_types::HealResultItem {
         // Initialize heal result object
         let mut result = admin_types::HealResultItem {
-            Type: admin_types::HealItemObject,
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
-            ObjectSize: lfi.Size,
-            VersionID: versionID.to_string(),
-            DiskCount: storageDisks.len(),
+            type_: admin_types::HEAL_ITEM_OBJECT,
+            bucket: bucket.to_string(),
+            object: object.to_string(),
+            object_size: lfi.size,
+            version_id: version_id.to_string(),
+            disk_count: storage_disks.len(),
             ..Default::default()
         };
 
-        if lfi.IsValid() {
-            result.ParityBlocks = lfi.Erasure.ParityBlocks;
+        if lfi.is_valid() {
+            result.parity_blocks = lfi.erasure.parity_blocks;
         } else {
             // Default to most common configuration for erasure blocks.
-            result.ParityBlocks = self.defaultParityCount;
+            result.parity_blocks = self.default_parity_count;
         }
-        result.DataBlocks = storageDisks.len() - result.ParityBlocks;
+        result.data_blocks = storage_disks.len() - result.parity_blocks;
 
-        for (index, disk) in storageDisks.iter().enumerate() {
+        for (index, disk) in storage_disks.iter().enumerate() {
             if disk.is_none() {
-                result.Before.Drives.push(admin_types::HealDriveInfo {
-                    UUID: String::new(),
-                    Endpoint: storageEndpoints[index].String(),
-                    State: admin_types::DriveStateOffline.to_string(),
+                result.before.drives.push(admin_types::HealDriveInfo {
+                    uuid: String::new(),
+                    endpoint: storage_endpoints[index].string(),
+                    state: admin_types::DRIVE_STATE_OFFLINE.to_string(),
                 });
-                result.After.Drives.push(admin_types::HealDriveInfo {
-                    UUID: String::new(),
-                    Endpoint: storageEndpoints[index].String(),
-                    State: admin_types::DriveStateOffline.to_string(),
+                result.after.drives.push(admin_types::HealDriveInfo {
+                    uuid: String::new(),
+                    endpoint: storage_endpoints[index].string(),
+                    state: admin_types::DRIVE_STATE_OFFLINE.to_string(),
                 });
                 continue;
             }
-            let driveState = objectErrToDriveState(errs[index].as_ref());
-            result.Before.Drives.push(admin_types::HealDriveInfo {
-                UUID: String::new(),
-                Endpoint: storageEndpoints[index].String(),
-                State: driveState.clone(),
+            let drive_state = object_err_to_drive_state(errs[index].as_ref());
+            result.before.drives.push(admin_types::HealDriveInfo {
+                uuid: String::new(),
+                endpoint: storage_endpoints[index].string(),
+                state: drive_state.clone(),
             });
-            result.After.Drives.push(admin_types::HealDriveInfo {
-                UUID: String::new(),
-                Endpoint: storageEndpoints[index].String(),
-                State: driveState,
+            result.after.drives.push(admin_types::HealDriveInfo {
+                uuid: String::new(),
+                endpoint: storage_endpoints[index].string(),
+                state: drive_state,
             });
         }
 
@@ -188,15 +188,15 @@ impl erasureObjects {
 }
 
 // Stat all directories.
-pub(crate) async fn statAllDirs(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
+pub(crate) async fn stat_all_dirs(ctx: &Ctx, storage_disks: &[Option<Arc<dyn StorageAPI>>], bucket: &str, prefix: &str) -> Vec<Option<Error>> {
     // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
-    let mut futs = Vec::with_capacity(storageDisks.len());
-    for (index, disk) in storageDisks.iter().enumerate() {
+    let mut futs = Vec::with_capacity(storage_disks.len());
+    for (index, disk) in storage_disks.iter().enumerate() {
         futs.push(async move {
             if disk.is_none() {
                 return None;
             }
-            let entries = match storageDisks[index].as_ref().unwrap().ListDir(ctx, "".to_string(), StoragePath::new(bucket.to_string(), prefix.to_string()), 1).await {
+            let entries = match storage_disks[index].as_ref().unwrap().list_dir(ctx, "".to_string(), StoragePath::new(bucket.to_string(), prefix.to_string()), 1).await {
                 Ok(entries) => entries,
                 Err(err) => return Some(err),
             };
@@ -210,14 +210,14 @@ pub(crate) async fn statAllDirs(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Storag
     futures::future::join_all(futs).await
 }
 
-pub(crate) fn isAllVolumeNotFound(errs: &[Option<Error>]) -> bool {
-    countErrs(errs, Some(&StorageError::VolumeNotFound)) as usize == errs.len()
+pub(crate) fn is_all_volume_not_found(errs: &[Option<Error>]) -> bool {
+    count_errs(errs, Some(&StorageError::VolumeNotFound)) as usize == errs.len()
 }
 
 // isAllNotFound will return if any element of the error slice is not
 // StorageError::FileNotFound, StorageError::FileVersionNotFound or StorageError::VolumeNotFound.
 // A 0 length slice will always return false.
-pub(crate) fn isAllNotFound(errs: &[Option<Error>]) -> bool {
+pub(crate) fn is_all_not_found(errs: &[Option<Error>]) -> bool {
     for err in errs {
         if let Some(err) = err {
             let s = err.to_string();
@@ -233,107 +233,107 @@ pub(crate) fn isAllNotFound(errs: &[Option<Error>]) -> bool {
 // isAllBucketsNotFound will return true if all the errors are either StorageError::FileNotFound
 // or StorageError::FileCorrupt
 // A 0 length slice will always return false.
-pub fn isAllBucketsNotFound(errs: &[Option<Error>]) -> bool {
+pub fn is_all_buckets_not_found(errs: &[Option<Error>]) -> bool {
     if errs.is_empty() {
         return false;
     }
-    let mut notFoundCount = 0;
+    let mut not_found_count = 0;
     for err in errs.iter().flatten() {
         if s3lite_errkit::has(err, &StorageError::VolumeNotFound) {
-            notFoundCount += 1;
-        } else if isErrBucketNotFound(err) {
-            notFoundCount += 1;
+            not_found_count += 1;
+        } else if is_err_bucket_not_found(err) {
+            not_found_count += 1;
         }
     }
-    errs.len() == notFoundCount
+    errs.len() == not_found_count
 }
 
 // ObjectDir is considered dangling/corrupted if any only
 // if total disks - a combination of corrupted and missing
 // files is lesser than N/2+1 number of disks.
 // If no files were found false will be returned.
-pub(crate) fn isObjectDirDangling(errs: &[Option<Error>]) -> bool {
+pub(crate) fn is_object_dir_dangling(errs: &[Option<Error>]) -> bool {
     let mut found: i64 = 0;
-    let mut notFound: i64 = 0;
-    let mut foundNotEmpty: i64 = 0;
-    let mut otherFound: i64 = 0;
-    for readErr in errs {
-        if readErr.is_none() {
+    let mut not_found: i64 = 0;
+    let mut found_not_empty: i64 = 0;
+    let mut other_found: i64 = 0;
+    for read_err in errs {
+        if read_err.is_none() {
             found += 1;
-        } else if errEq(readErr, &StorageError::FileNotFound) || errEq(readErr, &StorageError::VolumeNotFound) {
-            notFound += 1;
-        } else if errEq(readErr, &StorageError::VolumeNotEmpty) {
-            foundNotEmpty += 1;
+        } else if error_equals(read_err, &StorageError::FileNotFound) || error_equals(read_err, &StorageError::VolumeNotFound) {
+            not_found += 1;
+        } else if error_equals(read_err, &StorageError::VolumeNotEmpty) {
+            found_not_empty += 1;
         } else {
-            otherFound += 1;
+            other_found += 1;
         }
     }
-    found = found + foundNotEmpty + otherFound;
-    found < notFound && found > 0
+    found = found + found_not_empty + other_found;
+    found < not_found && found > 0
 }
 
-pub(crate) fn danglingMetaErrsCount(cerrs: &[Option<Error>]) -> (i64, i64) {
-    let mut notFoundCount: i64 = 0;
-    let mut nonActionableCount: i64 = 0;
-    for readErr in cerrs {
-        let Some(readErr) = readErr else { continue };
-        if s3lite_errkit::has(readErr, &StorageError::FileNotFound) || s3lite_errkit::has(readErr, &StorageError::FileVersionNotFound) {
-            notFoundCount += 1;
+pub(crate) fn dangling_meta_errs_count(cerrs: &[Option<Error>]) -> (i64, i64) {
+    let mut not_found_count: i64 = 0;
+    let mut non_actionable_count: i64 = 0;
+    for read_err in cerrs {
+        let Some(read_err) = read_err else { continue };
+        if s3lite_errkit::has(read_err, &StorageError::FileNotFound) || s3lite_errkit::has(read_err, &StorageError::FileVersionNotFound) {
+            not_found_count += 1;
         } else {
             // All other errors are non-actionable
-            nonActionableCount += 1;
+            non_actionable_count += 1;
         }
     }
-    (notFoundCount, nonActionableCount)
+    (not_found_count, non_actionable_count)
 }
 
-pub(crate) fn danglingPartErrsCount(results: &[i32]) -> (i64, i64) {
-    let mut notFoundCount: i64 = 0;
-    let mut nonActionableCount: i64 = 0;
-    for partResult in results {
-        if *partResult == checkPartSuccess {
+pub(crate) fn dangling_part_errs_count(results: &[i32]) -> (i64, i64) {
+    let mut not_found_count: i64 = 0;
+    let mut non_actionable_count: i64 = 0;
+    for part_result in results {
+        if *part_result == CHECK_PART_SUCCESS {
             continue;
-        } else if *partResult == checkPartFileNotFound {
-            notFoundCount += 1;
+        } else if *part_result == CHECK_PART_FILE_NOT_FOUND {
+            not_found_count += 1;
         } else {
             // All other errors are non-actionable
-            nonActionableCount += 1;
+            non_actionable_count += 1;
         }
     }
-    (notFoundCount, nonActionableCount)
+    (not_found_count, non_actionable_count)
 }
 
 // Object is considered dangling/corrupted if and only
 // if total disks - a combination of corrupted and missing
 // files is lesser than number of data blocks.
-pub(crate) fn isObjectDangling(metaArr: &[FileInfo], errs: &[Option<Error>], dataErrsByPart: &HashMap<usize, Vec<i32>>) -> (FileInfo, bool) {
-    let mut validMeta = FileInfo::default();
+pub(crate) fn is_object_dangling(meta_arr: &[FileInfo], errs: &[Option<Error>], data_errs_by_part: &HashMap<usize, Vec<i32>>) -> (FileInfo, bool) {
+    let mut valid_meta = FileInfo::default();
     // We can consider an object data not reliable
     // when xl.meta is not found in read quorum disks.
     // or when xl.meta is not readable in read quorum disks.
-    let (notFoundMetaErrs, nonActionableMetaErrs) = danglingMetaErrsCount(errs);
+    let (not_found_meta_errs, non_actionable_meta_errs) = dangling_meta_errs_count(errs);
 
-    let (mut notFoundPartsErrs, mut nonActionablePartsErrs) = (0i64, 0i64);
-    for (_, dataErrs) in dataErrsByPart.iter() {
-        let (nf, na) = danglingPartErrsCount(dataErrs);
-        if nf > notFoundPartsErrs {
-            notFoundPartsErrs = nf;
-            nonActionablePartsErrs = na;
+    let (mut not_found_parts_errs, mut non_actionable_parts_errs) = (0i64, 0i64);
+    for (_, data_errs) in data_errs_by_part.iter() {
+        let (nf, na) = dangling_part_errs_count(data_errs);
+        if nf > not_found_parts_errs {
+            not_found_parts_errs = nf;
+            non_actionable_parts_errs = na;
         }
     }
 
-    for m in metaArr {
-        if m.IsValid() {
-            validMeta = m.clone();
+    for m in meta_arr {
+        if m.is_valid() {
+            valid_meta = m.clone();
             break;
         }
     }
 
-    if !validMeta.IsValid() {
+    if !valid_meta.is_valid() {
         // validMeta is invalid because all xl.meta is missing apparently
         // we should figure out if dataDirs are also missing > dataBlocks.
-        let dataBlocks = metaArr.len().div_ceil(2) as i64;
-        if notFoundPartsErrs > dataBlocks {
+        let data_blocks = meta_arr.len().div_ceil(2) as i64;
+        if not_found_parts_errs > data_blocks {
             // Not using parity to ensure that we do not delete
             // any valid content, if any is recoverable. But if
             // notFoundDataDirs are already greater than the data
@@ -342,23 +342,23 @@ pub(crate) fn isObjectDangling(metaArr: &[FileInfo], errs: &[Option<Error>], dat
             // This is purely a defensive code, ideally parityBlocks
             // is sufficient, however we can't know that since we
             // do have the FileInfo{}.
-            return (validMeta, true);
+            return (valid_meta, true);
         }
 
         // We have no idea what this file is, leave it as is.
-        return (validMeta, false);
+        return (valid_meta, false);
     }
 
-    if nonActionableMetaErrs > 0 || nonActionablePartsErrs > 0 {
-        return (validMeta, false);
+    if non_actionable_meta_errs > 0 || non_actionable_parts_errs > 0 {
+        return (valid_meta, false);
     }
 
-    if validMeta.Deleted {
+    if valid_meta.deleted {
         // notFoundPartsErrs is ignored since
         // - delete marker does not have any parts
-        let dataBlocks = errs.len().div_ceil(2) as i64;
-        let ok = notFoundMetaErrs > dataBlocks;
-        return (validMeta, ok);
+        let data_blocks = errs.len().div_ceil(2) as i64;
+        let ok = not_found_meta_errs > data_blocks;
+        return (valid_meta, ok);
     }
 
     // TODO: It is possible to replay the object via just single
@@ -367,15 +367,15 @@ pub(crate) fn isObjectDangling(metaArr: &[FileInfo], errs: &[Option<Error>], dat
     //
     // However this requires a bit of a rewrite, leave this up for
     // future work.
-    if notFoundMetaErrs > 0 && notFoundMetaErrs > validMeta.Erasure.ParityBlocks as i64 {
+    if not_found_meta_errs > 0 && not_found_meta_errs > valid_meta.erasure.parity_blocks as i64 {
         // All xl.meta is beyond parity blocks missing, this is dangling
-        return (validMeta, true);
+        return (valid_meta, true);
     }
 
-    if !validMeta.IsRemote() && notFoundPartsErrs > 0 && notFoundPartsErrs > validMeta.Erasure.ParityBlocks as i64 {
+    if !valid_meta.is_remote() && not_found_parts_errs > 0 && not_found_parts_errs > valid_meta.erasure.parity_blocks as i64 {
         // All data-dir is beyond parity blocks missing, this is dangling
-        return (validMeta, true);
+        return (valid_meta, true);
     }
 
-    (validMeta, false)
+    (valid_meta, false)
 }

@@ -5,10 +5,10 @@ use serde_json::value::RawValue;
 use crate::pkg::policy;
 
 /// The largest bucket policy document (AWS: 20 KiB).
-pub const maxBucketPolicySize: i64 = 20 * crate::domain::kernel::units::KIB;
+pub const MAX_BUCKET_POLICY_SIZE: i64 = 20 * crate::domain::kernel::units::KIB;
 
 /// The largest CORS configuration document.
-pub const maxBucketCorsSize: i64 = 64 * crate::domain::kernel::units::KIB;
+pub const MAX_BUCKET_CORS_SIZE: i64 = 64 * crate::domain::kernel::units::KIB;
 
 // json.RawMessage
 pub type RawMessage = Option<Box<RawValue>>;
@@ -16,75 +16,80 @@ pub type RawMessage = Option<Box<RawValue>>;
 // TODO(port): `omitempty` on json.RawMessage fields is expressed via skip_serializing_if + default.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct strictIAMStatementWire {
+#[serde(rename = "strictIAMStatementWire")]
+pub(crate) struct StrictIAMStatementWire {
     #[serde(rename = "Sid", default, skip_serializing_if = "policy::ID::is_empty")]
-    pub SID: policy::ID,
+    pub sid: policy::ID,
     #[serde(rename = "Effect", default)]
-    pub Effect: policy::Effect,
+    pub effect: policy::Effect,
     #[serde(rename = "Action", default, skip_serializing_if = "Option::is_none")]
-    pub Actions: RawMessage,
+    pub actions: RawMessage,
     #[serde(rename = "NotAction", default, skip_serializing_if = "Option::is_none")]
-    pub NotActions: RawMessage,
+    pub not_actions: RawMessage,
     #[serde(rename = "Resource", default, skip_serializing_if = "Option::is_none")]
-    pub Resources: RawMessage,
+    pub resources: RawMessage,
     #[serde(rename = "NotResource", default, skip_serializing_if = "Option::is_none")]
-    pub NotResources: RawMessage,
+    pub not_resources: RawMessage,
     #[serde(rename = "Condition", default, skip_serializing_if = "Option::is_none")]
-    pub Conditions: RawMessage,
+    pub conditions: RawMessage,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct strictIAMPolicyWire {
+#[serde(rename = "strictIAMPolicyWire")]
+pub(crate) struct StrictIAMPolicyWire {
     #[serde(rename = "ID", default, skip_serializing_if = "policy::ID::is_empty")]
-    pub ID: policy::ID,
+    pub id: policy::ID,
     #[serde(rename = "Version", default)]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "Statement", default)]
-    pub Statements: Vec<strictIAMStatementWire>,
+    pub statements: Vec<StrictIAMStatementWire>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct strictPrincipalWire {
+#[serde(rename = "strictPrincipalWire")]
+pub(crate) struct StrictPrincipalWire {
     #[serde(rename = "AWS")]
-    pub AWS: Box<RawValue>,
+    pub aws: Box<RawValue>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct strictBucketStatementWire {
+#[serde(rename = "strictBucketStatementWire")]
+pub(crate) struct StrictBucketStatementWire {
     #[serde(rename = "Sid", default, skip_serializing_if = "policy::ID::is_empty")]
-    pub SID: policy::ID,
+    pub sid: policy::ID,
     #[serde(rename = "Effect", default)]
-    pub Effect: policy::Effect,
+    pub effect: policy::Effect,
     #[serde(rename = "Principal", default, skip_serializing_if = "Option::is_none")]
-    pub Principal: RawMessage,
+    pub principal: RawMessage,
     #[serde(rename = "Action", default, skip_serializing_if = "Option::is_none")]
-    pub Actions: RawMessage,
+    pub actions: RawMessage,
     #[serde(rename = "NotAction", default, skip_serializing_if = "Option::is_none")]
-    pub NotActions: RawMessage,
+    pub not_actions: RawMessage,
     #[serde(rename = "Resource", default, skip_serializing_if = "Option::is_none")]
-    pub Resources: RawMessage,
+    pub resources: RawMessage,
     #[serde(rename = "NotResource", default, skip_serializing_if = "Option::is_none")]
-    pub NotResources: RawMessage,
+    pub not_resources: RawMessage,
     #[serde(rename = "Condition", default, skip_serializing_if = "Option::is_none")]
-    pub Conditions: RawMessage,
+    pub conditions: RawMessage,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct strictBucketPolicyWire {
+#[serde(rename = "strictBucketPolicyWire")]
+pub(crate) struct StrictBucketPolicyWire {
     #[serde(rename = "ID", default, skip_serializing_if = "policy::ID::is_empty")]
-    pub ID: policy::ID,
+    pub id: policy::ID,
     #[serde(rename = "Version", default)]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "Statement", default)]
-    pub Statements: Vec<strictBucketStatementWire>,
+    pub statements: Vec<StrictBucketStatementWire>,
 }
 
 // bytes.TrimSpace
-fn bytesTrimSpace(b: &[u8]) -> &[u8] {
+fn bytes_trim_space(b: &[u8]) -> &[u8] {
     let mut s = 0;
     let mut e = b.len();
     while s < e && (b[s] as char).is_ascii_whitespace() {
@@ -96,85 +101,85 @@ fn bytesTrimSpace(b: &[u8]) -> &[u8] {
     &b[s..e]
 }
 
-pub(crate) fn validateStrictIAMPolicyWire(data: &[u8]) -> Result<Vec<u8>> {
-    let trimmed = bytesTrimSpace(data);
+pub(crate) fn validate_strict_iam_policy_wire(data: &[u8]) -> Result<Vec<u8>> {
+    let trimmed = bytes_trim_space(data);
     if trimmed.is_empty() || trimmed[0] != b'{' {
-        return Err(policy::Errorf("policy must be a JSON object"));
+        return Err(policy::errorf("policy must be a JSON object"));
     }
     // dec.DisallowUnknownFields() is expressed with #[serde(deny_unknown_fields)]
     let mut dec = serde_json::Deserializer::from_slice(trimmed);
-    let _wire: strictIAMPolicyWire = match <strictIAMPolicyWire as Deserialize>::deserialize(&mut dec) {
-        Err(err) => return Err(policy::Errorf(&err.to_string())),
+    let _wire: StrictIAMPolicyWire = match <StrictIAMPolicyWire as Deserialize>::deserialize(&mut dec) {
+        Err(err) => return Err(policy::errorf(&err.to_string())),
         Ok(w) => w,
     };
     match <serde_json::Value as Deserialize>::deserialize(&mut dec) {
         Err(err) if err.is_eof() => {}
-        Ok(_) => return Err(policy::Errorf("unexpected trailing JSON data in policy")),
-        Err(err) => return Err(policy::Errorf(&err.to_string())),
+        Ok(_) => return Err(policy::errorf("unexpected trailing JSON data in policy")),
+        Err(err) => return Err(policy::errorf(&err.to_string())),
     }
     Ok(trimmed.to_vec())
 }
 
-pub fn parsePolicyStrictBytes(data: &[u8]) -> Result<policy::Policy> {
-    let trimmed = validateStrictIAMPolicyWire(data)?;
-    let p = policy::ParseConfigStrict(&mut std::io::Cursor::new(trimmed))?;
-    if p.IsEmpty() {
-        return Err(policy::Errorf("empty policies are not allowed"));
+pub fn parse_policy_strict_bytes(data: &[u8]) -> Result<policy::Policy> {
+    let trimmed = validate_strict_iam_policy_wire(data)?;
+    let p = policy::parse_config_strict(&mut std::io::Cursor::new(trimmed))?;
+    if p.is_blank() {
+        return Err(policy::errorf("empty policies are not allowed"));
     }
     Ok(p)
 }
 
-pub fn parseSessionPolicyStrictBytes(data: &[u8]) -> Result<policy::Policy> {
-    let trimmed = validateStrictIAMPolicyWire(data)?;
-    policy::ParseConfigStrict(&mut std::io::Cursor::new(trimmed))
+pub fn parse_session_policy_strict_bytes(data: &[u8]) -> Result<policy::Policy> {
+    let trimmed = validate_strict_iam_policy_wire(data)?;
+    policy::parse_config_strict(&mut std::io::Cursor::new(trimmed))
 }
 
 // Snapshot imports retain supported historical policy semantics while rejecting
 // unknown JSON fields that could silently discard restrictions.
-pub fn parsePolicySnapshotBytes(data: &[u8]) -> Result<policy::Policy> {
-    let trimmed = validateStrictIAMPolicyWire(data)?;
-    policy::ParseConfig(&mut std::io::Cursor::new(trimmed))
+pub fn parse_policy_snapshot_bytes(data: &[u8]) -> Result<policy::Policy> {
+    let trimmed = validate_strict_iam_policy_wire(data)?;
+    policy::parse_config(&mut std::io::Cursor::new(trimmed))
 }
 
-pub(crate) fn validateStrictPrincipalWire(raw: &RawMessage) -> Result<()> {
-    let rawStr: &str = raw.as_ref().map_or("", |r| r.get());
-    let trimmed = bytesTrimSpace(rawStr.as_bytes());
+pub(crate) fn validate_strict_principal_wire(raw: &RawMessage) -> Result<()> {
+    let raw_str: &str = raw.as_ref().map_or("", |r| r.get());
+    let trimmed = bytes_trim_space(raw_str.as_bytes());
     if trimmed.is_empty() || trimmed[0] != b'{' {
         return Ok(());
     }
     let mut dec = serde_json::Deserializer::from_slice(trimmed);
-    let pw: strictPrincipalWire = match <strictPrincipalWire as Deserialize>::deserialize(&mut dec) {
-        Err(err) => return Err(policy::Errorf(&err.to_string())),
+    let pw: StrictPrincipalWire = match <StrictPrincipalWire as Deserialize>::deserialize(&mut dec) {
+        Err(err) => return Err(policy::errorf(&err.to_string())),
         Ok(w) => w,
     };
     match <serde_json::Value as Deserialize>::deserialize(&mut dec) {
         Err(err) if err.is_eof() => {}
-        Ok(_) => return Err(policy::Errorf("unexpected trailing JSON data in principal")),
-        Err(err) => return Err(policy::Errorf(&err.to_string())),
+        Ok(_) => return Err(policy::errorf("unexpected trailing JSON data in principal")),
+        Err(err) => return Err(policy::errorf(&err.to_string())),
     }
-    if bytesTrimSpace(pw.AWS.get().as_bytes()).is_empty() {
-        return Err(policy::Errorf(&format!("invalid principal '{rawStr}'")));
+    if bytes_trim_space(pw.aws.get().as_bytes()).is_empty() {
+        return Err(policy::errorf(&format!("invalid principal '{raw_str}'")));
     }
     Ok(())
 }
 
-pub fn parseBucketPolicyStrictBytes(data: &[u8], bucket: &str) -> Result<policy::BucketPolicy> {
-    let trimmed = bytesTrimSpace(data);
+pub fn parse_bucket_policy_strict_bytes(data: &[u8], bucket: &str) -> Result<policy::BucketPolicy> {
+    let trimmed = bytes_trim_space(data);
     if trimmed.is_empty() || trimmed[0] != b'{' {
-        return Err(policy::Errorf("bucket policy must be a JSON object"));
+        return Err(policy::errorf("bucket policy must be a JSON object"));
     }
     let mut dec = serde_json::Deserializer::from_slice(trimmed);
-    let wire: strictBucketPolicyWire = match <strictBucketPolicyWire as Deserialize>::deserialize(&mut dec) {
-        Err(err) => return Err(policy::Errorf(&err.to_string())),
+    let wire: StrictBucketPolicyWire = match <StrictBucketPolicyWire as Deserialize>::deserialize(&mut dec) {
+        Err(err) => return Err(policy::errorf(&err.to_string())),
         Ok(w) => w,
     };
     match <serde_json::Value as Deserialize>::deserialize(&mut dec) {
         Err(err) if err.is_eof() => {}
-        Ok(_) => return Err(policy::Errorf("unexpected trailing JSON data in bucket policy")),
-        Err(err) => return Err(policy::Errorf(&err.to_string())),
+        Ok(_) => return Err(policy::errorf("unexpected trailing JSON data in bucket policy")),
+        Err(err) => return Err(policy::errorf(&err.to_string())),
     }
-    for st in wire.Statements.iter() {
-        validateStrictPrincipalWire(&st.Principal)?;
+    for st in wire.statements.iter() {
+        validate_strict_principal_wire(&st.principal)?;
     }
-    policy::ParseBucketPolicyConfig(&mut std::io::Cursor::new(trimmed), bucket)
+    policy::parse_bucket_policy_config(&mut std::io::Cursor::new(trimmed), bucket)
 }

@@ -9,17 +9,17 @@ impl std::error::Error for NotImplemented {}
 pub struct UnsupportedMetadata {}
 
 impl UnsupportedMetadata {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "Unsupported headers in Metadata".to_string()
     }
 }
 impl std::fmt::Display for UnsupportedMetadata {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for UnsupportedMetadata {}
 
 // isErrBucketNotFound - Check if error type is BucketNotFound.
-pub fn isErrBucketNotFound(err: &Error) -> bool {
+pub fn is_err_bucket_not_found(err: &Error) -> bool {
     if s3lite_errkit::has(err, &StorageError::VolumeNotFound) {
         return true;
     }
@@ -28,17 +28,17 @@ pub fn isErrBucketNotFound(err: &Error) -> bool {
 }
 
 // isErrReadQuorum check if the error type is InsufficientReadQuorum
-pub fn isErrReadQuorum(err: &Error) -> bool {
+pub fn is_err_read_quorum(err: &Error) -> bool {
     s3lite_errkit::find::<_, InsufficientReadQuorum>(err).is_some()
 }
 
 // isErrWriteQuorum check if the error type is InsufficientWriteQuorum
-pub fn isErrWriteQuorum(err: &Error) -> bool {
+pub fn is_err_write_quorum(err: &Error) -> bool {
     s3lite_errkit::find::<_, InsufficientWriteQuorum>(err).is_some()
 }
 
 // isErrObjectNotFound - Check if error type is ObjectNotFound.
-pub fn isErrObjectNotFound(err: &Error) -> bool {
+pub fn is_err_object_not_found(err: &Error) -> bool {
     if s3lite_errkit::has(err, &StorageError::FileNotFound) {
         return true;
     }
@@ -47,7 +47,7 @@ pub fn isErrObjectNotFound(err: &Error) -> bool {
 }
 
 // isErrVersionNotFound - Check if error type is VersionNotFound.
-pub fn isErrVersionNotFound(err: &Error) -> bool {
+pub fn is_err_version_not_found(err: &Error) -> bool {
     if s3lite_errkit::has(err, &StorageError::FileVersionNotFound) {
         return true;
     }
@@ -56,7 +56,7 @@ pub fn isErrVersionNotFound(err: &Error) -> bool {
 }
 
 // isErrSignatureDoesNotMatch - Check if error type is SignatureDoesNotMatch.
-pub fn isErrSignatureDoesNotMatch(err: &Error) -> bool {
+pub fn is_err_signature_does_not_match(err: &Error) -> bool {
     s3lite_errkit::find::<_, SignatureDoesNotMatch>(err).is_some()
 }
 
@@ -65,25 +65,25 @@ pub fn isErrSignatureDoesNotMatch(err: &Error) -> bool {
 pub struct PreConditionFailed {}
 
 impl PreConditionFailed {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "At least one of the pre-conditions you specified did not hold".to_string()
     }
 }
 impl std::fmt::Display for PreConditionFailed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for PreConditionFailed {}
 
-pub fn isErrPreconditionFailed(err: &Error) -> bool {
+pub fn is_err_precondition_failed(err: &Error) -> bool {
     s3lite_errkit::find::<_, PreConditionFailed>(&err).is_some()
 }
 
 // isErrMethodNotAllowed - Check if error type is MethodNotAllowed.
-pub fn isErrMethodNotAllowed(err: &Error) -> bool {
+pub fn is_err_method_not_allowed(err: &Error) -> bool {
     s3lite_errkit::find::<_, MethodNotAllowed>(err).is_some()
 }
 
-pub fn isErrInvalidRange(err: &Error) -> bool {
+pub fn is_err_invalid_range(err: &Error) -> bool {
     if s3lite_errkit::has(err, &RequestError::InvalidRange) {
         return true;
     }
@@ -95,43 +95,43 @@ pub fn isErrInvalidRange(err: &Error) -> bool {
 pub struct ReplicationPermissionCheck {}
 
 impl ReplicationPermissionCheck {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         "Replication permission validation requests cannot be completed".to_string()
     }
 }
 impl std::fmt::Display for ReplicationPermissionCheck {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.error()) }
 }
 impl std::error::Error for ReplicationPermissionCheck {}
 
-pub fn isReplicationPermissionCheck(err: &Error) -> bool {
+pub fn is_replication_permission_check(err: &Error) -> bool {
     s3lite_errkit::find::<_, ReplicationPermissionCheck>(&err).is_some()
 }
 
 // DataMovementOverwriteErr - captures the error when a data movement activity
 // like rebalance incorrectly tries to overwrite an object.
 // type DataMovementOverwriteErr GenericError
-genericErrorType!(DataMovementOverwriteErr, |de| {
-    let mut objInfoStr = format!("bucket={} object={}", de.Bucket, de.Object);
-    if de.VersionID != "" {
-        objInfoStr = format!("{} version-id={}", objInfoStr, de.VersionID);
+generic_error_type!(DataMovementOverwriteErr, "DataMovementOverwriteErr", |de| {
+    let mut obj_info_str = format!("bucket={} object={}", de.bucket, de.object);
+    if de.version_id != "" {
+        obj_info_str = format!("{} version-id={}", obj_info_str, de.version_id);
     }
-    if de.Err.as_ref().map(|e| s3lite_errkit::has(e, &DataMovementError::DataMovementSuperseded)).unwrap_or(false) {
-        return format!("data movement skipped, another pool holds a newer copy of {}", objInfoStr);
+    if de.err.as_ref().map(|e| s3lite_errkit::has(e, &DataMovementError::DataMovementSuperseded)).unwrap_or(false) {
+        return format!("data movement skipped, another pool holds a newer copy of {}", obj_info_str);
     }
-    format!("invalid data movement operation, source and destination pool are the same for {}", objInfoStr)
+    format!("invalid data movement operation, source and destination pool are the same for {}", obj_info_str)
 });
 
-pub fn isDataMovementOverWriteErr(err: &Error) -> bool {
+pub fn is_data_movement_over_write_err(err: &Error) -> bool {
     s3lite_errkit::find::<_, DataMovementOverwriteErr>(err).is_some()
 }
 
 // isDataMovementSuperseded reports a version that was not moved because
 // another pool already holds a newer copy, which reads return. The source copy
 // is a stale duplicate: the move is complete, and the source may be removed.
-pub fn isDataMovementSuperseded(err: &Error) -> bool {
+pub fn is_data_movement_superseded(err: &Error) -> bool {
     match s3lite_errkit::find::<_, DataMovementOverwriteErr>(err) {
-        Some(de) => de.Err.as_ref().map(|e| s3lite_errkit::has(e, &DataMovementError::DataMovementSuperseded)).unwrap_or(false),
+        Some(de) => de.err.as_ref().map(|e| s3lite_errkit::has(e, &DataMovementError::DataMovementSuperseded)).unwrap_or(false),
         None => false,
     }
 }

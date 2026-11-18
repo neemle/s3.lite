@@ -6,9 +6,12 @@ use crate::prelude::*;
 // ReplDiffOpts holds options for the replication diff call
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ReplDiffOpts {
-    pub ARN: String,
-    pub Verbose: bool,
-    pub Prefix: String,
+    #[serde(rename = "ARN")]
+    pub arn: String,
+    #[serde(rename = "Verbose")]
+    pub verbose: bool,
+    #[serde(rename = "Prefix")]
+    pub prefix: String,
 }
 
 // TgtDiffInfo returns status of unreplicated objects
@@ -16,9 +19,9 @@ pub struct ReplDiffOpts {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct TgtDiffInfo {
     #[serde(rename = "rStatus", default, skip_serializing_if = "String::is_empty")]
-    pub ReplicationStatus: String, // target replication status
+    pub replication_status: String, // target replication status
     #[serde(rename = "drStatus", default, skip_serializing_if = "String::is_empty")]
-    pub DeleteReplicationStatus: String, // target delete replication status
+    pub delete_replication_status: String, // target delete replication status
 }
 
 // DiffInfo represents relevant replication status and last attempt to replicate
@@ -26,38 +29,38 @@ pub struct TgtDiffInfo {
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct DiffInfo {
     #[serde(rename = "object", default)]
-    pub Object: String,
+    pub object: String,
     #[serde(rename = "versionId", default)]
-    pub VersionID: String,
+    pub version_id: String,
     #[serde(rename = "targets", default, skip_serializing_if = "HashMap::is_empty")]
-    pub Targets: HashMap<String, TgtDiffInfo>,
+    pub targets: HashMap<String, TgtDiffInfo>,
     #[serde(skip)] // json:"-"
-    pub Err: Option<Error>,
+    pub err: Option<Error>,
     #[serde(rename = "rStatus", default, skip_serializing_if = "String::is_empty")]
-    pub ReplicationStatus: String, // overall replication status
+    pub replication_status: String, // overall replication status
     #[serde(rename = "dStatus", default, skip_serializing_if = "String::is_empty")]
-    pub DeleteReplicationStatus: String, // overall delete replication status
+    pub delete_replication_status: String, // overall delete replication status
     #[serde(rename = "replTimestamp", default)]
-    pub ReplicationTimestamp: Timestamp,
+    pub replication_timestamp: Timestamp,
     #[serde(rename = "lastModified", default)]
-    pub LastModified: Timestamp,
+    pub last_modified: Timestamp,
     #[serde(rename = "deletemarker", default)]
-    pub IsDeleteMarker: bool,
+    pub is_delete_marker: bool,
 }
 
 // ReplicationMRF represents MRF backlog for a bucket
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ReplicationMRF {
     #[serde(rename = "nodeName", default)]
-    pub NodeName: String,
+    pub node_name: String,
     #[serde(rename = "bucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "object", default)]
-    pub Object: String,
+    pub object: String,
     #[serde(rename = "versionId", default)]
-    pub VersionID: String,
+    pub version_id: String,
     #[serde(rename = "retryCount", default)]
-    pub RetryCount: i32,
+    pub retry_count: i32,
     #[serde(rename = "error", default, skip_serializing_if = "String::is_empty")]
-    pub Err: String,
+    pub err: String,
 }

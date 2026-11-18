@@ -7,98 +7,98 @@ use crate::internal::auth;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;
 
-pub(crate) const copyDirective: &str = "COPY";
-pub(crate) const replaceDirective: &str = "REPLACE";
+pub(crate) const COPY_DIRECTIVE: &str = "COPY";
+pub(crate) const REPLACE_DIRECTIVE: &str = "REPLACE";
 // accessDirective (moved down into s3lite-types, W3 relocation R3).
-pub use s3lite_types::reloc::reserved::accessDirective;
+pub use s3lite_types::reloc::reserved::ACCESS_DIRECTIVE;
 
 // Validates input location is same as configured region
 // of s3.lite server.
-pub fn isValidLocation(cfg: &ConfigState, location: &str) -> bool {
-    let region = cfg.site.read().Region();
+pub fn is_valid_location(cfg: &ConfigState, location: &str) -> bool {
+    let region = cfg.site.read().region();
     region.is_empty() || region == location
 }
 
 // Supported headers that needs to be extracted.
-pub(crate) static supportedHeaders: LazyLock<Vec<String>> = LazyLock::new(|| vec![
+pub(crate) static SUPPORTED_HEADERS: LazyLock<Vec<String>> = LazyLock::new(|| vec![
     "content-type".to_string(),
     "cache-control".to_string(),
     "content-language".to_string(),
     "content-encoding".to_string(),
     "content-disposition".to_string(),
     "x-amz-storage-class".to_string(),
-    xhttp::AmzStorageClass.to_string(),
-    xhttp::AmzObjectTagging.to_string(),
+    xhttp::AMZ_STORAGE_CLASS.to_string(),
+    xhttp::AMZ_OBJECT_TAGGING.to_string(),
     "expires".to_string(),
     "X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string(),
     "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string(),
     "X-Minio-Replication-Server-Side-Encryption-Iv".to_string(),
     "X-Minio-Replication-Encrypted-Multipart".to_string(),
     "X-Minio-Replication-Actual-Object-Size".to_string(),
-    ReplicationSsecChecksumHeader.to_string(),
+    REPLICATION_SSEC_CHECKSUM_HEADER.to_string(),
     // Add more supported headers here.
 ]);
 
 // mapping of internal headers to allowed replication headers
-pub static validSSEReplicationHeaders: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+pub static VALID_SSE_REPLICATION_HEADERS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let mut m = HashMap::new();
-    m.insert(format!("{ReservedMetadataPrefix}Server-Side-Encryption-Sealed-Key"), "X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string());
-    m.insert(format!("{ReservedMetadataPrefix}Server-Side-Encryption-Seal-Algorithm"), "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string());
-    m.insert(format!("{ReservedMetadataPrefix}Server-Side-Encryption-Iv"), "X-Minio-Replication-Server-Side-Encryption-Iv".to_string());
-    m.insert(format!("{ReservedMetadataPrefix}Encrypted-Multipart"), "X-Minio-Replication-Encrypted-Multipart".to_string());
-    m.insert(format!("{ReservedMetadataPrefix}Actual-Object-Size"), "X-Minio-Replication-Actual-Object-Size".to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Sealed-Key"), "X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Seal-Algorithm"), "X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Iv"), "X-Minio-Replication-Server-Side-Encryption-Iv".to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"), "X-Minio-Replication-Encrypted-Multipart".to_string());
+    m.insert(format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"), "X-Minio-Replication-Actual-Object-Size".to_string());
     // Add more supported headers here.
     m
 });
 
 // mapping of replication headers to internal headers
-pub(crate) static replicationToInternalHeaders: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+pub(crate) static REPLICATION_TO_INTERNAL_HEADERS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let mut m = HashMap::new();
-    m.insert("X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string(), format!("{ReservedMetadataPrefix}Server-Side-Encryption-Sealed-Key"));
-    m.insert("X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string(), format!("{ReservedMetadataPrefix}Server-Side-Encryption-Seal-Algorithm"));
-    m.insert("X-Minio-Replication-Server-Side-Encryption-Iv".to_string(), format!("{ReservedMetadataPrefix}Server-Side-Encryption-Iv"));
-    m.insert("X-Minio-Replication-Encrypted-Multipart".to_string(), format!("{ReservedMetadataPrefix}Encrypted-Multipart"));
-    m.insert("X-Minio-Replication-Actual-Object-Size".to_string(), format!("{ReservedMetadataPrefix}Actual-Object-Size"));
-    m.insert(ReplicationSsecChecksumHeader.to_string(), ReplicationSsecChecksumHeader.to_string());
+    m.insert("X-Minio-Replication-Server-Side-Encryption-Sealed-Key".to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Sealed-Key"));
+    m.insert("X-Minio-Replication-Server-Side-Encryption-Seal-Algorithm".to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Seal-Algorithm"));
+    m.insert("X-Minio-Replication-Server-Side-Encryption-Iv".to_string(), format!("{RESERVED_METADATA_PREFIX}Server-Side-Encryption-Iv"));
+    m.insert("X-Minio-Replication-Encrypted-Multipart".to_string(), format!("{RESERVED_METADATA_PREFIX}Encrypted-Multipart"));
+    m.insert("X-Minio-Replication-Actual-Object-Size".to_string(), format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"));
+    m.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), REPLICATION_SSEC_CHECKSUM_HEADER.to_string());
     // Add more supported headers here.
     m
 });
 
 // isDirectiveValid - check if tagging-directive is valid.
-pub fn isDirectiveValid(v: &str) -> bool {
+pub fn is_directive_valid(v: &str) -> bool {
     // Check if set metadata-directive is valid.
-    isDirectiveCopy(v) || isDirectiveReplace(v)
+    is_directive_copy(v) || is_directive_replace(v)
 }
 
 // Check if the directive COPY is requested.
-pub(crate) fn isDirectiveCopy(value: &str) -> bool {
+pub(crate) fn is_directive_copy(value: &str) -> bool {
     // By default if directive is not set we
     // treat it as 'COPY' this function returns true.
-    value == copyDirective || value.is_empty()
+    value == COPY_DIRECTIVE || value.is_empty()
 }
 
 // Check if the directive REPLACE is requested.
-pub fn isDirectiveReplace(value: &str) -> bool {
-    value == replaceDirective
+pub fn is_directive_replace(value: &str) -> bool {
+    value == REPLACE_DIRECTIVE
 }
 
 // userMetadataKeyPrefixes contains the prefixes of used-defined metadata keys.
 // All values stored with a key starting with one of the following prefixes
 // must be extracted from the header.
-pub static userMetadataKeyPrefixes: LazyLock<Vec<String>> = LazyLock::new(|| vec![
+pub static USER_METADATA_KEY_PREFIXES: LazyLock<Vec<String>> = LazyLock::new(|| vec![
     "x-amz-meta-".to_string(),
     "x-minio-meta-".to_string(),
 ]);
 
 // extractMetadataFromReq extracts metadata from HTTP header and HTTP queryString.
-pub fn extractMetadataFromReq(ctx: &Ctx, r: &ReqHead) -> Result<HashMap<String, String>> {
-    let mut metadata = extractMetadata(ctx, &[&r.form().0, &xhttp::hdr::go_map(&r.headers)])?;
+pub fn extract_metadata_from_req(ctx: &Ctx, r: &ReqHead) -> Result<HashMap<String, String>> {
+    let mut metadata = extract_metadata(ctx, &[&r.form().0, &xhttp::hdr::go_map(&r.headers)])?;
 
     // Keep the metadata consumed by object operations in lock-step with policy
     // conditions: an explicitly present header wins, otherwise use the query
     // value accepted by the existing S3-compatible request path.
-    for name in [xhttp::AmzStorageClass, xhttp::AmzObjectTagging] {
-        if let (value, true) = getRequestHeaderOrQueryValue(r, name) {
+    for name in [xhttp::AMZ_STORAGE_CLASS, xhttp::AMZ_OBJECT_TAGGING] {
+        if let (value, true) = get_request_header_or_query_value(r, name) {
             metadata.insert(name.to_string(), value);
         }
     }
@@ -108,22 +108,22 @@ pub fn extractMetadataFromReq(ctx: &Ctx, r: &ReqHead) -> Result<HashMap<String, 
 // getRequestHeaderOrQueryValue returns the effective value of a request field.
 // Header presence takes precedence even when its value is empty. Query lookup
 // remains case-insensitive for compatibility with extractMetadataFromReq.
-pub fn getRequestHeaderOrQueryValue(r: &ReqHead, name: &str) -> (String, bool) {
-    headerOrQueryValue(&xhttp::hdr::go_map(&r.headers), r.form(), name)
+pub fn get_request_header_or_query_value(r: &ReqHead, name: &str) -> (String, bool) {
+    header_or_query_value(&xhttp::hdr::go_map(&r.headers), r.form(), name)
 }
 
 // The effective value of a request field given its headers and form values (see getRequestHeaderOrQueryValue).
-pub(crate) fn headerOrQueryValue(header: &xhttp::hdr::GoMap, form: &s3lite_urlkit::Values, name: &str) -> (String, bool) {
-    if let (Some(values), true) = getRequestValues(header, name, &xhttp::hdr::canonical_key(name)) {
+pub(crate) fn header_or_query_value(header: &xhttp::hdr::GoMap, form: &s3lite_urlkit::Values, name: &str) -> (String, bool) {
+    if let (Some(values), true) = get_request_values(header, name, &xhttp::hdr::canonical_key(name)) {
         return (values.join(","), true);
     }
-    if let (Some(values), true) = getRequestValues(&form.0, name, &name.to_lowercase()) {
+    if let (Some(values), true) = get_request_values(&form.0, name, &name.to_lowercase()) {
         return (values.join(","), true);
     }
     (String::new(), false)
 }
 
-pub(crate) fn getRequestValues(values: &xhttp::hdr::GoMap, name: &str, preferred: &str) -> (Option<Vec<String>>, bool) {
+pub(crate) fn get_request_values(values: &xhttp::hdr::GoMap, name: &str, preferred: &str) -> (Option<Vec<String>>, bool) {
     if let Some(value) = values.get(preferred) {
         return (Some(value.clone()), true);
     }
@@ -152,34 +152,34 @@ pub(crate) fn getRequestValues(values: &xhttp::hdr::GoMap, name: &str, preferred
     (None, false)
 }
 
-pub(crate) fn extractMetadata(ctx: &Ctx, mimesHeader: &[&xhttp::hdr::GoMap]) -> Result<HashMap<String, String>> {
+pub(crate) fn extract_metadata(ctx: &Ctx, mimes_header: &[&xhttp::hdr::GoMap]) -> Result<HashMap<String, String>> {
     let mut metadata: HashMap<String, String> = HashMap::new();
 
-    for hdr in mimesHeader {
+    for hdr in mimes_header {
         // Extract all query values.
-        extractMetadataFromMime(ctx, Some(hdr), &mut metadata)?;
+        extract_metadata_from_mime(ctx, Some(hdr), &mut metadata)?;
     }
 
     // Set content-type to default value if it is not set.
-    if !metadata.contains_key(&xhttp::ContentType.to_lowercase()) {
-        metadata.insert(xhttp::ContentType.to_lowercase(), "binary/octet-stream".to_string());
+    if !metadata.contains_key(&xhttp::CONTENT_TYPE.to_lowercase()) {
+        metadata.insert(xhttp::CONTENT_TYPE.to_lowercase(), "binary/octet-stream".to_string());
     }
 
     // https://github.com/google/security-research/security/advisories/GHSA-76wf-9vgp-pj7w
     let keys: Vec<String> = metadata.keys().cloned().collect();
     for k in keys {
-        if equals(&k, &[xhttp::AmzMetaUnencryptedContentLength, xhttp::AmzMetaUnencryptedContentMD5]) {
+        if equals(&k, &[xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5]) {
             metadata.remove(&k);
         }
     }
 
-    if let Some(contentEncoding) = metadata.get(&xhttp::ContentEncoding.to_lowercase()).cloned() {
-        let contentEncoding = trimAwsChunkedContentEncoding(&contentEncoding);
-        if !contentEncoding.is_empty() {
+    if let Some(content_encoding) = metadata.get(&xhttp::CONTENT_ENCODING.to_lowercase()).cloned() {
+        let content_encoding = trim_aws_chunked_content_encoding(&content_encoding);
+        if !content_encoding.is_empty() {
             // Make sure to trim and save the content-encoding
             // parameter for a streaming signature which is set
             // to a custom value for example: "aws-chunked,gzip".
-            metadata.insert(xhttp::ContentEncoding.to_lowercase(), contentEncoding);
+            metadata.insert(xhttp::CONTENT_ENCODING.to_lowercase(), content_encoding);
         } else {
             // Trimmed content encoding is empty when the header
             // value is set to "aws-chunked" only.
@@ -187,7 +187,7 @@ pub(crate) fn extractMetadata(ctx: &Ctx, mimesHeader: &[&xhttp::hdr::GoMap]) -> 
             // Make sure to delete the content-encoding parameter
             // for a streaming signature which is set to value
             // for example: "aws-chunked"
-            metadata.remove(&xhttp::ContentEncoding.to_lowercase());
+            metadata.remove(&xhttp::CONTENT_ENCODING.to_lowercase());
         }
     }
 
@@ -196,9 +196,9 @@ pub(crate) fn extractMetadata(ctx: &Ctx, mimesHeader: &[&xhttp::hdr::GoMap]) -> 
 }
 
 // extractMetadata extracts metadata from map values.
-pub(crate) fn extractMetadataFromMime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, m: &mut HashMap<String, String>) -> Result<()> {
+pub(crate) fn extract_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, m: &mut HashMap<String, String>) -> Result<()> {
     let Some(v) = v else {
-        bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+        bug_log_if(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     };
 
@@ -210,18 +210,18 @@ pub(crate) fn extractMetadataFromMime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, 
 
     // Save ordinary object metadata. Replication-only headers are restored only
     // after the request has been validated as a trusted replication write.
-    for supportedHeader in supportedHeaders.iter() {
-        if replicationToInternalHeaders.contains_key(supportedHeader) {
+    for supported_header in SUPPORTED_HEADERS.iter() {
+        if REPLICATION_TO_INTERNAL_HEADERS.contains_key(supported_header) {
             continue;
         }
-        if let Some(value) = nv.get(&xhttp::hdr::canonical_key(supportedHeader)) {
-            m.insert(supportedHeader.clone(), value.join(","));
+        if let Some(value) = nv.get(&xhttp::hdr::canonical_key(supported_header)) {
+            m.insert(supported_header.clone(), value.join(","));
         }
     }
 
     for key in v.keys() {
-        for prefix in userMetadataKeyPrefixes.iter() {
-            if !stringsHasPrefixFold(key, prefix) {
+        for prefix in USER_METADATA_KEY_PREFIXES.iter() {
+            if !strings_has_prefix_fold(key, prefix) {
                 continue;
             }
             if let Some(value) = nv.get(&xhttp::hdr::canonical_key(key)) {
@@ -235,9 +235,9 @@ pub(crate) fn extractMetadataFromMime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, 
 
 // extractReplicationMetadataFromMime restores replication-only metadata after the
 // caller has validated that the request is a trusted replication write.
-pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, m: &mut HashMap<String, String>) -> Result<()> {
+pub fn extract_replication_metadata_from_mime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, m: &mut HashMap<String, String>) -> Result<()> {
     let Some(v) = v else {
-        bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
+        bug_log_if(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     };
 
@@ -250,9 +250,9 @@ pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMa
     // Ordinary object metadata belongs to the caller. Re-extracting it would
     // undo normalization (such as removing aws-chunked) or copy an outer
     // Snowball archive's metadata onto its individual entries.
-    for (header, internalHeader) in replicationToInternalHeaders.iter() {
+    for (header, internal_header) in REPLICATION_TO_INTERNAL_HEADERS.iter() {
         if let Some(value) = nv.get(&xhttp::hdr::canonical_key(header)) {
-            m.insert(internalHeader.clone(), value.join(","));
+            m.insert(internal_header.clone(), value.join(","));
         }
     }
     Ok(())
@@ -260,36 +260,36 @@ pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMa
 
 // Extract request params to be sent with event notification: the caller (the credentials the request was authenticated with,
 // empty for an anonymous one), the region of the site and the source of the request.
-pub fn extractReqParams(cred: &auth::Credentials, region: String, r: &ReqHead, ctx: &Ctx) -> HashMap<String, String> {
-    let mut principalID = cred.AccessKey.clone();
-    if !cred.ParentUser.is_empty() {
-        principalID = cred.ParentUser.clone();
+pub fn extract_req_params(cred: &auth::Credentials, region: String, r: &ReqHead, ctx: &Ctx) -> HashMap<String, String> {
+    let mut principal_id = cred.access_key.clone();
+    if !cred.parent_user.is_empty() {
+        principal_id = cred.parent_user.clone();
     }
 
     // Success.
     let mut m: HashMap<String, String> = HashMap::from([
         ("region".to_string(), region),
-        ("principalId".to_string(), principalID),
-        ("sourceIPAddress".to_string(), handlers::GetSourceIP(&r.source())),
+        ("principalId".to_string(), principal_id),
+        ("sourceIPAddress".to_string(), handlers::get_source_ip(&r.source())),
         // Add more fields here.
     ]);
-    let rangeField = xhttp::hdr::get(&r.headers, xhttp::Range);
-    if !rangeField.is_empty() {
-        m.insert("range".to_string(), rangeField);
+    let range_field = xhttp::hdr::get(&r.headers, xhttp::RANGE);
+    if !range_field.is_empty() {
+        m.insert("range".to_string(), range_field);
     }
 
-    if isTrustedReplication(ctx) {
-        m.insert(xhttp::SrvSourceReplicationRequest.to_string(), String::new());
+    if is_trusted_replication(ctx) {
+        m.insert(xhttp::SRV_SOURCE_REPLICATION_REQUEST.to_string(), String::new());
     }
     m
 }
 
 // Extract response elements to be sent with event notification.
-pub fn extractRespElements(h: &::http::HeaderMap) -> HashMap<String, String> {
+pub fn extract_resp_elements(h: &::http::HeaderMap) -> HashMap<String, String> {
     HashMap::from([
-        ("requestId".to_string(), xhttp::hdr::get(h, xhttp::AmzRequestID)),
-        ("nodeId".to_string(), xhttp::hdr::get(h, xhttp::AmzRequestHostID)),
-        ("content-length".to_string(), xhttp::hdr::get(h, xhttp::ContentLength)),
+        ("requestId".to_string(), xhttp::hdr::get(h, xhttp::AMZ_REQUEST_ID)),
+        ("nodeId".to_string(), xhttp::hdr::get(h, xhttp::AMZ_REQUEST_HOST_ID)),
+        ("content-length".to_string(), xhttp::hdr::get(h, xhttp::CONTENT_LENGTH)),
         // Add more fields here.
     ])
 }
@@ -298,16 +298,16 @@ pub fn extractRespElements(h: &::http::HeaderMap) -> HashMap<String, String> {
 // Streaming signature clients can have custom content-encoding such as
 // `aws-chunked,gzip` here we need to only save `gzip`.
 // For more refer http://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-streaming.html
-pub(crate) fn trimAwsChunkedContentEncoding(contentEnc: &str) -> String {
-    if contentEnc.is_empty() {
-        return contentEnc.to_string();
+pub(crate) fn trim_aws_chunked_content_encoding(content_enc: &str) -> String {
+    if content_enc.is_empty() {
+        return content_enc.to_string();
     }
-    let mut newEncs: Vec<String> = Vec::new();
-    for enc in contentEnc.split(',') { // strings.SplitSeq
+    let mut new_encs: Vec<String> = Vec::new();
+    for enc in content_enc.split(',') { // strings.SplitSeq
         if enc != "aws-chunked" {
-            newEncs.push(enc.to_string());
+            new_encs.push(enc.to_string());
         }
     }
-    newEncs.join(",")
+    new_encs.join(",")
 }
 

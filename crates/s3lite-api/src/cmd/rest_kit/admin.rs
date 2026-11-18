@@ -69,30 +69,30 @@ impl AdminCall {
 
     /// The claims of the session token of the request.
     pub fn claims(&self) -> HashMap<String, serde_json::Value> {
-        mustGetClaimsFromHeadWith(&self.auth_ctx(), &self.head)
+        must_get_claims_from_head_with(&self.auth_ctx(), &self.head)
     }
 
     /// Reads the request body, at most `limit` bytes.
     pub async fn body(&mut self, limit: usize) -> std::result::Result<bytes::Bytes, AdminErr> {
-        self.r.body_bytes(limit).await.map_err(|err| self.fail_text(ErrInvalidRequest, &err.to_string()))
+        self.r.body_bytes(limit).await.map_err(|err| self.fail_text(ERR_INVALID_REQUEST, &err.to_string()))
     }
 
     /// Authenticates the request (SigV4) for one of the actions and returns the object layer and the credentials of the
     /// caller. The first action the caller is allowed gives the answer; a denial for all gives AccessDenied.
     pub async fn auth(&self, actions: impl IntoAdminActions) -> std::result::Result<(Arc<dyn ObjectLayer>, auth::Credentials), AdminErr> {
-        let Some(objectAPI) = self.app.infra.object_layer().filter(|_| self.app.notify.notification_sys.is_some()) else {
-            return Err(self.fail(ErrServerNotInitialized));
+        let Some(object_api) = self.app.infra.object_layer().filter(|_| self.app.notify.notification_sys.is_some()) else {
+            return Err(self.fail(ERR_SERVER_NOT_INITIALIZED));
         };
-        let authCtx = self.auth_ctx();
+        let auth_ctx = self.auth_ctx();
         for action in actions.into_actions() {
-            let (cred, err) = checkAdminRequestAuthWith(&authCtx, &self.ctx, &self.head, action, "").await;
+            let (cred, err) = check_admin_request_auth_with(&auth_ctx, &self.ctx, &self.head, action, "").await;
             match err {
-                ErrNone => return Ok((objectAPI, cred)),
-                ErrAccessDenied => continue, // try another
+                ERR_NONE => return Ok((object_api, cred)),
+                ERR_ACCESS_DENIED => continue, // try another
                 _ => return Err(self.fail(err)),
             }
         }
-        Err(self.fail(ErrAccessDenied))
+        Err(self.fail(ERR_ACCESS_DENIED))
     }
 
     /// The JSON error reply of an API error code.
@@ -103,7 +103,7 @@ impl AdminCall {
     /// The table entry of an API error code, worded with the region of the site where the table does (a malformed
     /// authorization header names the expected region).
     fn api_error(&self, code: APIErrorCode) -> APIError {
-        errorCodes.ToAPIErrWithRegion(code, None, &self.app.cfg.site.read().Region())
+        ERROR_CODES.to_api_err_with_region(code, None, &self.app.cfg.site.read().region())
     }
 
     pub(crate) fn fail_api(&self, err: APIError) -> AdminErr {
@@ -113,13 +113,13 @@ impl AdminCall {
     /// An API error code with a message of its own.
     pub(crate) fn fail_text(&self, code: APIErrorCode, text: &str) -> AdminErr {
         let mut err = self.api_error(code);
-        err.Description = text.to_string();
+        err.description = text.to_string();
         self.fail_api(err)
     }
 
     /// The error reply of an error: its admin API error (typed errors keep their code).
     pub(crate) fn fail_err(&self, err: &Error) -> AdminErr {
-        self.fail_api(toAdminAPIErr(&self.ctx, err))
+        self.fail_api(to_admin_api_err(&self.ctx, err))
     }
 
     /// 200 with a JSON body.
@@ -133,7 +133,7 @@ impl AdminCall {
     pub(crate) fn ok_json<T: serde::Serialize>(&self, v: &T) -> AdminResult {
         match serde_json::to_vec(v) {
             Ok(body) => self.ok_bytes(body),
-            Err(err) => Err(self.fail_text(ErrInternalError, &err.to_string())),
+            Err(err) => Err(self.fail_text(ERR_INTERNAL_ERROR, &err.to_string())),
         }
     }
 
@@ -149,13 +149,13 @@ impl AdminCall {
 }
 
 /// The headers every reply of these surfaces carries.
-pub(super) fn standard_headers(resp: &mut Response, app: &AppState, requestID: &str) {
-    set_header(resp, "server", SrvStoreName);
+pub(super) fn standard_headers(resp: &mut Response, app: &AppState, request_id: &str) {
+    set_header(resp, "server", SRV_STORE_NAME);
     set_header(resp, "accept-ranges", "bytes");
     set_header(resp, "x-xss-protection", "1; mode=block"); // Prevents against XSS attacks
     set_header(resp, "x-content-type-options", "nosniff"); // Prevent mime-sniff
     set_header(resp, "strict-transport-security", "max-age=31536000; includeSubDomains"); // HSTS mitigates variants of MITM attacks
-    set_header(resp, "x-amz-request-id", requestID);
+    set_header(resp, "x-amz-request-id", request_id);
     if !app.rt.local_node_name.read().is_empty() {
         set_header(resp, "x-amz-id-2", app.rt.local_node_name_hex.read().as_str());
     }
@@ -164,8 +164,8 @@ pub(super) fn standard_headers(resp: &mut Response, app: &AppState, requestID: &
 /// The audit entry of a finished call: the claims of the call with the keys to leave out, and when the call started.
 pub(super) fn audit(ctx: &Ctx, head: &ReqHead, (claims, filter): (HashMap<String, serde_json::Value>, &[&str]), resp: &Response, (started, clock): (Timestamp, Instant)) {
     let output = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
-    let info = logger::ResponseInfo { StatusCode: resp.status().as_u16(), OutputBytes: output, HeaderBytes: 0, StartTime: started, TTFB: clock.elapsed() };
-    logger::AuditLogWith(ctx, Some((head, resp.headers())), (claims, filter), Some(info));
+    let info = logger::ResponseInfo { status_code: resp.status().as_u16(), output_bytes: output, header_bytes: 0, start_time: started, ttfb: clock.elapsed() };
+    logger::audit_log_with(ctx, Some((head, resp.headers())), (claims, filter), Some(info));
 }
 
 /// Like [`native`], for the routes that need the object layer: they answer ServerNotInitialized before the handler runs (the
@@ -176,7 +176,7 @@ where
 {
     native(app, name, move |c: AdminCall| -> BoxFuture<'static, AdminResult> {
         if c.app.infra.object_layer().is_none() || c.app.notify.notification_sys.is_none() {
-            return Box::pin(std::future::ready(Err(c.fail(ErrServerNotInitialized))));
+            return Box::pin(std::future::ready(Err(c.fail(ERR_SERVER_NOT_INITIALIZED))));
         }
         f(c)
     })
@@ -193,17 +193,17 @@ where
         let f = f.clone();
         Box::pin(async move {
             let (started, clock) = (Timestamp::now(), Instant::now());
-            let requestID = mustGetRequestID(started);
+            let request_id = must_get_request_id(started);
             let api = name.rsplit('.').next().unwrap_or(name);
             let api = api.strip_suffix("Handler").unwrap_or(api);
-            let ctx = request_context(app, api, &r, &vars, &requestID);
+            let ctx = request_context(app, api, &r, &vars, &request_id);
             let head = r.head();
             let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
-            let claims = mustGetClaimsFromHeadWith(&AuthCtx::of(app), &call.head);
+            let claims = must_get_claims_from_head_with(&AuthCtx::of(app), &call.head);
             let mut resp = match f(call).await {
                 Ok(resp) | Err(AdminErr(resp)) => resp,
             };
-            standard_headers(&mut resp, app, &requestID);
+            standard_headers(&mut resp, app, &request_id);
             let resp = named(name, resp);
             audit(&ctx, &head, (claims, &[]), &resp, (started, clock));
             resp
@@ -213,6 +213,6 @@ where
 
 /// The request context of a call: the request info (API name, request id, caller address, host, bucket and object of the
 /// route) that the loggers and the audit read.
-pub(super) fn request_context(app: &AppState, name: &str, r: &RestReq, vars: &StdHashMap<String, String>, requestID: &str) -> Ctx {
-    newContext(app, &r.ctx, &r.head(), &vars.clone().into_iter().collect(), (name, requestID))
+pub(super) fn request_context(app: &AppState, name: &str, r: &RestReq, vars: &StdHashMap<String, String>, request_id: &str) -> Ctx {
+    new_context(app, &r.ctx, &r.head(), &vars.clone().into_iter().collect(), (name, request_id))
 }

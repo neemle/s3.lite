@@ -20,8 +20,8 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 
 // Status represents Enabled/Disabled status
-pub const Enabled: &str = "Enabled";
-pub const Disabled: &str = "Disabled";
+pub const ENABLED: &str = "Enabled";
+pub const DISABLED: &str = "Disabled";
 
 // MetricName represents the name of a replication metric (xfer stats key).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -49,45 +49,45 @@ impl std::fmt::Display for MetricName {
     }
 }
 
-pub const Total: &str = "Total";
+pub const TOTAL: &str = "Total";
 
 // OptionType specifies operation to be performed on config
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct OptionType(pub i32);
 
 // AddOption specifies addition of rule to config
-pub const AddOption: OptionType = OptionType(0);
+pub const ADD_OPTION: OptionType = OptionType(0);
 
 // Options represents options to set a replication configuration rule
 #[derive(Debug, Clone, Default)]
 pub struct Options {
-    pub Op: OptionType,
-    pub RoleArn: String,
-    pub ID: String,
-    pub Prefix: String,
-    pub RuleStatus: String,
-    pub Priority: String,
-    pub TagString: String,
-    pub StorageClass: String,
-    pub DestBucket: String,
-    pub IsTagSet: bool,
-    pub IsSCSet: bool,
-    pub ReplicateDeletes: String, // replicate versioned deletes
-    pub ReplicateDeleteMarkers: String, // replicate soft deletes
-    pub ReplicaSync: String, // replicate replica metadata modifications
-    pub ExistingObjectReplicate: String,
+    pub op: OptionType,
+    pub role_arn: String,
+    pub id: String,
+    pub prefix: String,
+    pub rule_status: String,
+    pub priority: String,
+    pub tag_string: String,
+    pub storage_class: String,
+    pub dest_bucket: String,
+    pub is_tag_set: bool,
+    pub is_sc_set: bool,
+    pub replicate_deletes: String, // replicate versioned deletes
+    pub replicate_delete_markers: String, // replicate soft deletes
+    pub replica_sync: String, // replicate replica metadata modifications
+    pub existing_object_replicate: String,
 }
 
 // Tags returns a slice of tags for a rule
 impl Options {
-    pub fn Tags(&self) -> Result<Vec<Tag>> {
+    pub fn tags(&self) -> Result<Vec<Tag>> {
         let mut tags = Vec::new();
-        let ts = self.TagString.trim();
+        let ts = self.tag_string.trim();
         if ts == "" {
             return Ok(tags);
         }
         for (k, v) in url::form_urlencoded::parse(ts.as_bytes()) {
-            tags.push(Tag { Key: k.into_owned(), Value: v.into_owned() });
+            tags.push(Tag { key: k.into_owned(), value: v.into_owned() });
         }
         Ok(tags)
     }
@@ -96,14 +96,14 @@ impl Options {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tag {
     #[serde(rename = "Key", default)]
-    pub Key: String,
+    pub key: String,
     #[serde(rename = "Value", default)]
-    pub Value: String,
+    pub value: String,
 }
 
 impl Tag {
-    pub fn IsEmpty(&self) -> bool {
-        self.Key == ""
+    pub fn is_blank(&self) -> bool {
+        self.key == ""
     }
 }
 
@@ -111,14 +111,14 @@ impl Tag {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct And {
     #[serde(rename = "Prefix", default, skip_serializing_if = "String::is_empty")]
-    pub Prefix: String,
+    pub prefix: String,
     #[serde(rename = "Tag", default, skip_serializing_if = "Vec::is_empty")]
-    pub Tags: Vec<Tag>,
+    pub tags: Vec<Tag>,
 }
 
 impl And {
-    pub fn isEmpty(&self) -> bool {
-        self.Prefix == "" && self.Tags.is_empty()
+    pub fn is_empty(&self) -> bool {
+        self.prefix == "" && self.tags.is_empty()
     }
 }
 
@@ -126,55 +126,55 @@ impl And {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Filter {
     #[serde(rename = "Prefix", default, skip_serializing_if = "String::is_empty")]
-    pub Prefix: String,
-    #[serde(rename = "And", default, skip_serializing_if = "And::isEmpty")]
-    pub And: And,
-    #[serde(rename = "Tag", default, skip_serializing_if = "Tag::IsEmpty")]
-    pub Tag: Tag,
+    pub prefix: String,
+    #[serde(rename = "And", default, skip_serializing_if = "And::is_empty")]
+    pub and: And,
+    #[serde(rename = "Tag", default, skip_serializing_if = "Tag::is_blank")]
+    pub tag: Tag,
 }
 
 // Destination - destination in ReplicationConfiguration.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Destination {
     #[serde(rename = "Bucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "StorageClass", default, skip_serializing_if = "String::is_empty")]
-    pub StorageClass: String,
+    pub storage_class: String,
 }
 
 // DeleteMarkerReplication - whether delete markers are replicated
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeleteMarkerReplication {
     #[serde(rename = "Status", default)]
-    pub Status: String, // should be set to "Disabled" by default
+    pub status: String, // should be set to "Disabled" by default
 }
 
 // DeleteReplication - whether versioned deletes are replicated
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeleteReplication {
     #[serde(rename = "Status", default)]
-    pub Status: String, // should be set to "Disabled" by default
+    pub status: String, // should be set to "Disabled" by default
 }
 
 // ReplicaModifications specifies if replica modification sync is enabled
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReplicaModifications {
     #[serde(rename = "Status", default)]
-    pub Status: String, // should be set to "Enabled" by default
+    pub status: String, // should be set to "Enabled" by default
 }
 
 // SourceSelectionCriteria - specifies additional source selection criteria in ReplicationConfiguration.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceSelectionCriteria {
     #[serde(rename = "ReplicaModifications", default)]
-    pub ReplicaModifications: ReplicaModifications,
+    pub replica_modifications: ReplicaModifications,
 }
 
 // ExistingObjectReplication - whether existing object replication is enabled
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExistingObjectReplication {
     #[serde(rename = "Status", default)]
-    pub Status: String, // should be set to "Disabled" by default
+    pub status: String, // should be set to "Disabled" by default
 }
 
 // Rule - a rule for replication configuration.
@@ -182,25 +182,25 @@ pub struct ExistingObjectReplication {
 #[serde(rename = "Rule")]
 pub struct Rule {
     #[serde(rename = "ID", default, skip_serializing_if = "String::is_empty")]
-    pub ID: String,
+    pub id: String,
     #[serde(rename = "Status", default)]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "Priority", default)]
-    pub Priority: i32,
+    pub priority: i32,
     #[serde(rename = "DeleteMarkerReplication", default)]
-    pub DeleteMarkerReplication: DeleteMarkerReplication,
+    pub delete_marker_replication: DeleteMarkerReplication,
     #[serde(rename = "DeleteReplication", default)]
-    pub DeleteReplication: DeleteReplication,
+    pub delete_replication: DeleteReplication,
     #[serde(rename = "Destination", default)]
-    pub Destination: Destination,
+    pub destination: Destination,
     #[serde(rename = "Filter", default)]
-    pub Filter: Filter,
+    pub filter: Filter,
     #[serde(rename = "Prefix", default, skip_serializing_if = "String::is_empty")]
-    pub Prefix: String,
+    pub prefix: String,
     #[serde(rename = "SourceSelectionCriteria", default)]
-    pub SourceSelectionCriteria: SourceSelectionCriteria,
+    pub source_selection_criteria: SourceSelectionCriteria,
     #[serde(rename = "ExistingObjectReplication", default)]
-    pub ExistingObjectReplication: ExistingObjectReplication,
+    pub existing_object_replication: ExistingObjectReplication,
 }
 
 // Config - replication configuration specified in
@@ -209,178 +209,178 @@ pub struct Rule {
 #[serde(rename = "ReplicationConfiguration")]
 pub struct Config {
     #[serde(rename = "Rule", default)]
-    pub Rules: Vec<Rule>,
+    pub rules: Vec<Rule>,
     #[serde(rename = "Role", default)]
-    pub Role: String,
+    pub role: String,
 }
 
 // NewConfig returns a new empty Config
-pub fn NewConfig() -> Config {
+pub fn new_config() -> Config {
     Config::default()
 }
 
 // ruleStatusOf maps Options.RuleStatus (S3 client: "enable" | "disable") to the status of the rule; an already spelled out
 // Enabled / Disabled is kept, an empty value means Enabled.
-fn ruleStatusOf(s: &str) -> Result<String> {
+fn rule_status_of(s: &str) -> Result<String> {
     match s {
-        "" | "enable" | "Enabled" => Ok(Enabled.to_string()),
-        "disable" | "Disabled" => Ok(Disabled.to_string()),
+        "" | "enable" | "Enabled" => Ok(ENABLED.to_string()),
+        "disable" | "Disabled" => Ok(DISABLED.to_string()),
         _ => Err(Error::new("rule state should be either [enable|disable]").into()),
     }
 }
 
-fn priorityOf(s: &str) -> Result<i32> {
+fn priority_of(s: &str) -> Result<i32> {
     Ok(s.trim().parse::<i32>().map_err(|_| Error::new("invalid priority"))?)
 }
 
 /// The destination (bucket, optional storage class) and the ID of a new rule; a new rule without ID gets a UUID.
-fn fillDestination(rule: &mut Rule, opts: &Options) -> Result<()> {
-    if opts.DestBucket == "" {
+fn fill_destination(rule: &mut Rule, opts: &Options) -> Result<()> {
+    if opts.dest_bucket == "" {
         return Err(Error::new("destination bucket needed").into());
     }
-    rule.Destination.Bucket = opts.DestBucket.clone();
-    if opts.StorageClass != "" {
-        rule.Destination.StorageClass = opts.StorageClass.clone();
+    rule.destination.bucket = opts.dest_bucket.clone();
+    if opts.storage_class != "" {
+        rule.destination.storage_class = opts.storage_class.clone();
     }
-    if opts.ID == "" {
-        rule.ID = uuid::Uuid::new_v4().to_string();
+    if opts.id == "" {
+        rule.id = uuid::Uuid::new_v4().to_string();
     }
     Ok(())
 }
 
 /// A new rule replicates neither delete markers, deletes nor existing objects, but replica modifications.
-fn setDisabledDefaults(rule: &mut Rule) {
-    rule.DeleteMarkerReplication.Status = Disabled.to_string();
-    rule.DeleteReplication.Status = Disabled.to_string();
-    rule.ExistingObjectReplication.Status = Disabled.to_string();
-    rule.SourceSelectionCriteria.ReplicaModifications.Status = Enabled.to_string();
+fn set_disabled_defaults(rule: &mut Rule) {
+    rule.delete_marker_replication.status = DISABLED.to_string();
+    rule.delete_replication.status = DISABLED.to_string();
+    rule.existing_object_replication.status = DISABLED.to_string();
+    rule.source_selection_criteria.replica_modifications.status = ENABLED.to_string();
 }
 
 impl Config {
     // AddRule adds a new rule to existing replication config right before the comparison does not match.
-    pub fn AddRule(&mut self, opts: &Options) -> Result<()> {
-        let priority = priorityOf(&opts.Priority)?;
-        let mut newRule = Rule {
-            ID: opts.ID.clone(),
-            Priority: priority,
-            Status: ruleStatusOf(&opts.RuleStatus)?,
+    pub fn add_rule(&mut self, opts: &Options) -> Result<()> {
+        let priority = priority_of(&opts.priority)?;
+        let mut new_rule = Rule {
+            id: opts.id.clone(),
+            priority: priority,
+            status: rule_status_of(&opts.rule_status)?,
             ..Default::default()
         };
-        if self.Rules.is_empty() && opts.RoleArn != "" {
-            self.Role = opts.RoleArn.clone();
+        if self.rules.is_empty() && opts.role_arn != "" {
+            self.role = opts.role_arn.clone();
         }
-        fillDestination(&mut newRule, opts)?;
-        self.checkRuleIsNew(&newRule)?;
-        newRule.Filter = self.buildFilter(opts)?;
-        newRule.Prefix = String::new();
-        setDisabledDefaults(&mut newRule);
-        applyToggles(&mut newRule, opts)?;
-        self.Rules.push(newRule);
+        fill_destination(&mut new_rule, opts)?;
+        self.check_rule_is_new(&new_rule)?;
+        new_rule.filter = self.build_filter(opts)?;
+        new_rule.prefix = String::new();
+        set_disabled_defaults(&mut new_rule);
+        apply_toggles(&mut new_rule, opts)?;
+        self.rules.push(new_rule);
         Ok(())
     }
 
     /// No other rule has the ID or the priority of the new rule.
-    fn checkRuleIsNew(&self, newRule: &Rule) -> Result<()> {
-        for r in self.Rules.iter() {
-            if r.ID == newRule.ID {
+    fn check_rule_is_new(&self, new_rule: &Rule) -> Result<()> {
+        for r in self.rules.iter() {
+            if r.id == new_rule.id {
                 return Err(Error::new("a rule exists with this ID").into());
             }
-            if r.Priority == newRule.Priority {
+            if r.priority == new_rule.priority {
                 return Err(Error::new("a rule exists with this priority").into());
             }
         }
         Ok(())
     }
 
-    fn buildFilter(&self, opts: &Options) -> Result<Filter> {
-        let tags = opts.Tags()?;
+    fn build_filter(&self, opts: &Options) -> Result<Filter> {
+        let tags = opts.tags()?;
         let mut f = Filter::default();
-        if opts.Prefix != "" && !tags.is_empty() {
-            f.And = And { Prefix: opts.Prefix.clone(), Tags: tags };
+        if opts.prefix != "" && !tags.is_empty() {
+            f.and = And { prefix: opts.prefix.clone(), tags: tags };
         } else if tags.len() > 1 {
-            f.And = And { Prefix: String::new(), Tags: tags };
+            f.and = And { prefix: String::new(), tags: tags };
         } else if tags.len() == 1 {
-            f.Tag = tags.into_iter().next().unwrap();
+            f.tag = tags.into_iter().next().unwrap();
         } else {
-            f.Prefix = opts.Prefix.clone();
+            f.prefix = opts.prefix.clone();
         }
         Ok(f)
     }
 
     // EditRule modifies an existing rule in replication config
-    pub fn EditRule(&mut self, opts: &Options) -> Result<()> {
-        if opts.ID == "" {
+    pub fn edit_rule(&mut self, opts: &Options) -> Result<()> {
+        if opts.id == "" {
             return Err(Error::new("rule ID missing").into());
         }
-        let Some(rIdx) = self.Rules.iter().position(|r| r.ID == opts.ID) else {
-            return Err(Error::new(&format!("rule with ID {} not found in replication configuration", opts.ID)).into());
+        let Some(r_idx) = self.rules.iter().position(|r| r.id == opts.id) else {
+            return Err(Error::new(&format!("rule with ID {} not found in replication configuration", opts.id)).into());
         };
-        let newPriority = if opts.Priority != "" { priorityOf(&opts.Priority)? } else { self.Rules[rIdx].Priority };
-        if self.Rules.iter().enumerate().any(|(i, r)| i != rIdx && r.Priority == newPriority) {
+        let new_priority = if opts.priority != "" { priority_of(&opts.priority)? } else { self.rules[r_idx].priority };
+        if self.rules.iter().enumerate().any(|(i, r)| i != r_idx && r.priority == new_priority) {
             return Err(Error::new("a rule exists with this priority").into());
         }
-        let mut rule = self.Rules[rIdx].clone();
-        rule.Priority = newPriority;
-        self.applyEdits(&mut rule, opts)?;
-        applyToggles(&mut rule, opts)?;
-        self.Rules[rIdx] = rule;
+        let mut rule = self.rules[r_idx].clone();
+        rule.priority = new_priority;
+        self.apply_edits(&mut rule, opts)?;
+        apply_toggles(&mut rule, opts)?;
+        self.rules[r_idx] = rule;
         Ok(())
     }
 
     /// Applies the status, destination and filter changes that the options ask for.
-    fn applyEdits(&self, rule: &mut Rule, opts: &Options) -> Result<()> {
-        if opts.RuleStatus != "" {
-            rule.Status = ruleStatusOf(&opts.RuleStatus)?;
+    fn apply_edits(&self, rule: &mut Rule, opts: &Options) -> Result<()> {
+        if opts.rule_status != "" {
+            rule.status = rule_status_of(&opts.rule_status)?;
         }
-        if opts.DestBucket != "" {
-            rule.Destination.Bucket = opts.DestBucket.clone();
+        if opts.dest_bucket != "" {
+            rule.destination.bucket = opts.dest_bucket.clone();
         }
-        if opts.IsSCSet {
-            rule.Destination.StorageClass = opts.StorageClass.clone();
+        if opts.is_sc_set {
+            rule.destination.storage_class = opts.storage_class.clone();
         }
-        if opts.Prefix != "" || opts.IsTagSet {
-            rule.Filter = self.buildFilter(opts)?;
+        if opts.prefix != "" || opts.is_tag_set {
+            rule.filter = self.build_filter(opts)?;
         }
         Ok(())
     }
 
     // RemoveRule removes a rule from replication config.
-    pub fn RemoveRule(&mut self, opts: &Options) -> Result<()> {
-        if opts.ID == "" {
+    pub fn remove_rule(&mut self, opts: &Options) -> Result<()> {
+        if opts.id == "" {
             return Err(Error::new("rule ID missing").into());
         }
-        let before = self.Rules.len();
-        self.Rules.retain(|r| r.ID != opts.ID);
-        if self.Rules.len() == before {
+        let before = self.rules.len();
+        self.rules.retain(|r| r.id != opts.id);
+        if self.rules.len() == before {
             return Err(Error::new("rule with given ID not found").into());
         }
-        if self.Rules.is_empty() {
-            self.Role = String::new();
+        if self.rules.is_empty() {
+            self.role = String::new();
         }
         Ok(())
     }
 }
 
-fn applyToggles(rule: &mut Rule, opts: &Options) -> Result<()> {
-    let toStatus = |v: &str| -> Result<Option<String>> {
+fn apply_toggles(rule: &mut Rule, opts: &Options) -> Result<()> {
+    let to_status = |v: &str| -> Result<Option<String>> {
         match v.to_lowercase().as_str() {
             "" => Ok(None),
-            "enable" | "enabled" => Ok(Some(Enabled.to_string())),
-            "disable" | "disabled" => Ok(Some(Disabled.to_string())),
+            "enable" | "enabled" => Ok(Some(ENABLED.to_string())),
+            "disable" | "disabled" => Ok(Some(DISABLED.to_string())),
             other => Err(anyhow::Error::new(Error::new(&format!("invalid value {other}: should be enable or disable")))),
         }
     };
-    if let Some(s) = toStatus(&opts.ReplicateDeletes)? {
-        rule.DeleteReplication.Status = s;
+    if let Some(s) = to_status(&opts.replicate_deletes)? {
+        rule.delete_replication.status = s;
     }
-    if let Some(s) = toStatus(&opts.ReplicateDeleteMarkers)? {
-        rule.DeleteMarkerReplication.Status = s;
+    if let Some(s) = to_status(&opts.replicate_delete_markers)? {
+        rule.delete_marker_replication.status = s;
     }
-    if let Some(s) = toStatus(&opts.ReplicaSync)? {
-        rule.SourceSelectionCriteria.ReplicaModifications.Status = s;
+    if let Some(s) = to_status(&opts.replica_sync)? {
+        rule.source_selection_criteria.replica_modifications.status = s;
     }
-    if let Some(s) = toStatus(&opts.ExistingObjectReplicate)? {
-        rule.ExistingObjectReplication.Status = s;
+    if let Some(s) = to_status(&opts.existing_object_replicate)? {
+        rule.existing_object_replication.status = s;
     }
     Ok(())
 }

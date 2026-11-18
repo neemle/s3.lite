@@ -8,6 +8,6 @@ mod escape;
 mod url;
 mod values;
 
-pub use escape::{escape, s3_escape, unescape, EscapeError, Mode, PathEscape, PathUnescape, QueryEscape, QueryUnescape};
-pub use url::{Parse, ParseRequestURI, Userinfo, URL};
-pub use values::{ParseQuery, ParseQueryPartial, Values};
+pub use escape::{escape, s3_escape, unescape, EscapeError, Mode, path_escape, path_unescape, query_escape, query_unescape};
+pub use url::{parse_text, parse_request_uri, Userinfo, URL};
+pub use values::{parse_query, parse_query_partial, Values};

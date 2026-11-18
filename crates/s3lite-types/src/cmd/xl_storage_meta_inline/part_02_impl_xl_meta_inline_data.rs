@@ -3,31 +3,31 @@ use super::super::*;
 use s3lite_msgp as msgp;
 use super::*;
 
-impl xlMetaInlineData {
+impl XlMetaInlineData {
 
     // remove will remove one or more keys.
     // Returns true if any key was found.
     pub fn remove(&mut self, keys: &[&str]) -> bool {
         let x = self;
         let cur = x.clone();
-        let in_ = cur.afterVersion();
-        let (sz, mut buf) = msgp::ReadMapHeaderBytes(in_).unwrap_or((0, &in_[..0]));
-        let mut newKeys: Vec<&[u8]> = Vec::with_capacity(sz as usize);
-        let mut newVals: Vec<&[u8]> = Vec::with_capacity(sz as usize);
-        let removeKey = removeKeyMatcher(keys, sz);
+        let in_ = cur.after_version();
+        let (sz, mut buf) = msgp::read_map_header_bytes(in_).unwrap_or((0, &in_[..0]));
+        let mut new_keys: Vec<&[u8]> = Vec::with_capacity(sz as usize);
+        let mut new_vals: Vec<&[u8]> = Vec::with_capacity(sz as usize);
+        let remove_key = remove_key_matcher(keys, sz);
 
         // Version plus header...
-        let mut plSize: isize = (1 + msgp::MapHeaderSize) as isize;
+        let mut pl_size: isize = (1 + msgp::MAP_HEADER_SIZE) as isize;
         let mut found = false;
         for _ in 0..sz {
-            let Some((foundKey, foundVal, rest)) = readEntry(buf) else {
+            let Some((found_key, found_val, rest)) = read_entry(buf) else {
                 break;
             };
             buf = rest;
-            if !removeKey(foundKey) {
-                plSize += (msgp::StringPrefixSize + msgp::ArrayHeaderSize + foundKey.len() + foundVal.len()) as isize;
-                newKeys.push(foundKey);
-                newVals.push(foundVal);
+            if !remove_key(found_key) {
+                pl_size += (msgp::STRING_PREFIX_SIZE + msgp::ARRAY_HEADER_SIZE + found_key.len() + found_val.len()) as isize;
+                new_keys.push(found_key);
+                new_vals.push(found_val);
             } else {
                 found = true;
             }
@@ -37,17 +37,17 @@ impl xlMetaInlineData {
             return false;
         }
         // Reserialize (nothing left clears the data)...
-        x.serialize(plSize, &newKeys, &newVals);
+        x.serialize(pl_size, &new_keys, &new_vals);
         true
     }
 }
 
 /// The predicate telling whether an entry key is one of `keys`; a hash set pays off for many keys and entries.
-fn removeKeyMatcher(keys: &[&str], sz: u32) -> Box<dyn Fn(&[u8]) -> bool> {
+fn remove_key_matcher(keys: &[&str], sz: u32) -> Box<dyn Fn(&[u8]) -> bool> {
     // Copy if big number of compares...
     if keys.len() > 5 && sz > 5 {
-        let mKeys: HashSet<String> = keys.iter().map(std::string::ToString::to_string).collect();
-        return Box::new(move |s: &[u8]| -> bool { mKeys.contains(&*String::from_utf8_lossy(s)) });
+        let m_keys: HashSet<String> = keys.iter().map(std::string::ToString::to_string).collect();
+        return Box::new(move |s: &[u8]| -> bool { m_keys.contains(&*String::from_utf8_lossy(s)) });
     }
     let keys2: Vec<String> = keys.iter().map(std::string::ToString::to_string).collect();
     Box::new(move |s: &[u8]| -> bool { keys2.iter().any(|k| k.as_bytes() == s) })

@@ -9,22 +9,22 @@ use crate::internal::bucket::bandwidth;
 use crate::internal::grid;
 use super::*;
 
-impl peerRESTServer {
+impl PeerRESTServer {
 
-    pub(crate) async fn LoadTransitionTierConfigHandler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
+    pub(crate) async fn load_transition_tier_config_handler(&self, _mss: &mut grid::MSS) -> (grid::NoPayload, Option<grid::RemoteErr>) {
         let np = grid::NoPayload::default();
         let nerr: Option<grid::RemoteErr> = None;
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
-        let objAPI = objAPI.unwrap();
+        let obj_api = obj_api.unwrap();
         let app = self.app;
         tokio::spawn(async move {
-            let err = app.tiers.tier_config_mgr.Reload(&Ctx::background(), &*objAPI).await;
+            let err = app.tiers.tier_config_mgr.reload(&Ctx::background(), &*obj_api).await;
             if let Err(err) = err {
-                peersLogIf(&Ctx::background(), Some(&anyhow!("Failed to reload remote tier config {}", err)), &[]);
+                peers_log_if(&Ctx::background(), Some(&anyhow!("Failed to reload remote tier config {}", err)), &[]);
             }
         });
 
@@ -32,15 +32,15 @@ impl peerRESTServer {
     }
 
     // ConsoleLogHandler sends console logs of this node back to peer rest client
-    pub(crate) async fn ConsoleLogHandler(&self, ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
-        let mask = match params.Get(peerRESTLogMask).parse::<isize>() {
+    pub(crate) async fn console_log_handler(&self, ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
+        let mask = match params.get_value(PEER_REST_LOG_MASK).parse::<isize>() {
             Ok(v) => v,
-            Err(_) => admin_types::LogMaskAll.0 as i64 as isize,
+            Err(_) => admin_types::LOG_MASK_ALL.0 as i64 as isize,
         };
-        let (chTx, mut ch) = mpsc::channel::<log::Info>(1000);
-        let err = self.app.tele.console_sys.as_ref().unwrap().Subscribe(chTx, ctx.to_token().clone(), "", 0, admin_types::LogMask(mask as _), None).await;
+        let (ch_tx, mut ch) = mpsc::channel::<log::Info>(1000);
+        let err = self.app.tele.console_sys.as_ref().unwrap().subscribe(ch_tx, ctx.to_token().clone(), "", 0, admin_types::LogMask(mask as _), None).await;
         if let Err(err) = err {
-            return grid::NewRemoteErr(Some(&err));
+            return grid::new_remote_err(Some(&err));
         }
         let mut buf: Vec<u8> = Vec::new();
         loop {
@@ -48,115 +48,115 @@ impl peerRESTServer {
                 entry = ch.recv() => {
                     let entry = match entry {
                         Some(e) => e,
-                        None => return grid::NewRemoteErrString("console log channel closed"),
+                        None => return grid::new_remote_err_string("console log channel closed"),
                     };
-                    if !entry.SendLog("", admin_types::LogMask(mask as _)) {
+                    if !entry.send_log("", admin_types::LogMask(mask as _)) {
                         continue;
                     }
                     buf.clear();
                     // enc.Encode appends a trailing newline
                     if let Err(err) = serde_json::to_writer(&mut buf, &entry) {
-                        return grid::NewRemoteErr(Some(&Error::from(err)));
+                        return grid::new_remote_err(Some(&Error::from(err)));
                     }
                     buf.push(b'\n');
-                    if out.send(grid::NewBytesWithCopyOf(Some(&buf))).await.is_err() {
+                    if out.send(grid::new_bytes_with_copy_of(Some(&buf))).await.is_err() {
                         return None;
                     }
                 }
                 _ = ctx.cancelled() => {
-                    return grid::NewRemoteErr(Some(&anyhow!("context canceled")));
+                    return grid::new_remote_err(Some(&anyhow!("context canceled")));
                 }
             }
         }
     }
 
     // GetBandwidth gets the bandwidth for the buckets requested.
-    pub async fn GetBandwidth(&self, params: &mut grid::URLValues) -> (bandwidth::BucketBandwidthReport, Option<grid::RemoteErr>) {
-        let buckets = params.Values().Get("buckets");
-        let selectBuckets = bandwidth::SelectBuckets(vec![buckets]);
-        (self.app.repl.bucket_monitor.GetReport(&selectBuckets), None)
+    pub async fn get_bandwidth(&self, params: &mut grid::URLValues) -> (bandwidth::BucketBandwidthReport, Option<grid::RemoteErr>) {
+        let buckets = params.get_all_values().get_value("buckets");
+        let select_buckets = bandwidth::select_buckets(vec![buckets]);
+        (self.app.repl.bucket_monitor.get_report(&select_buckets), None)
     }
 
-    pub async fn GetResourceMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
+    pub async fn get_resource_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
         let groups = self.app.tele.resource_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
-        populateAndPublish(&groups, |mut m: MetricV2| {
-            m.VariableLabels.insert(serverName.to_string(), self.app.rt.local_node_name.read().clone());
+        populate_and_publish(&groups, |mut m: MetricV2| {
+            m.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
             res.push(m);
             std::future::ready(true)
         }).await;
-        (aoMetricsGroup.NewWith(res), None)
+        (AO_METRICS_GROUP.new_with(res), None)
     }
 
     // GetPeerMetrics gets the metrics to be federated across peers.
-    pub async fn GetPeerMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
+    pub async fn get_peer_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
         let groups = self.app.tele.peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
-        populateAndPublish(&groups, |mut m: MetricV2| {
-            m.VariableLabels.insert(serverName.to_string(), self.app.rt.local_node_name.read().clone());
+        populate_and_publish(&groups, |mut m: MetricV2| {
+            m.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
             res.push(m);
             std::future::ready(true)
         }).await;
-        (aoMetricsGroup.NewWith(res), None)
+        (AO_METRICS_GROUP.new_with(res), None)
     }
 
     // GetPeerBucketMetrics gets the metrics to be federated across peers.
-    pub async fn GetPeerBucketMetrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
+    pub async fn get_peer_bucket_metrics(&self, _: &mut grid::MSS) -> (grid::Array<MetricV2>, Option<grid::RemoteErr>) {
         let groups = self.app.tele.bucket_peer_metrics_groups.read().clone();
         let mut res: Vec<MetricV2> = Vec::with_capacity(groups.len());
-        populateAndPublish(&groups, |mut m: MetricV2| {
-            m.VariableLabels.insert(serverName.to_string(), self.app.rt.local_node_name.read().clone());
+        populate_and_publish(&groups, |mut m: MetricV2| {
+            m.variable_labels.insert(SERVER_NAME.to_string(), self.app.rt.local_node_name.read().clone());
             res.push(m);
             std::future::ready(true)
         }).await;
-        (aoMetricsGroup.NewWith(res), None)
+        (AO_METRICS_GROUP.new_with(res), None)
     }
 
     // GetLastDayTierStatsHandler - returns per-tier stats in the last 24hrs for this server
-    pub(crate) async fn GetLastDayTierStatsHandler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
-        let objAPI = self.app.infra.object_layer();
-        if objAPI.is_none() || self.app.ilm.transition_state.read().is_none() {
-            return (DailyAllTierStats::default(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+    pub(crate) async fn get_last_day_tier_stats_handler(&self, _: &mut grid::MSS) -> (DailyAllTierStats, Option<grid::RemoteErr>) {
+        let obj_api = self.app.infra.object_layer();
+        if obj_api.is_none() || self.app.ilm.transition_state.read().is_none() {
+            return (DailyAllTierStats::default(), grid::new_remote_err(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
 
-        let result = self.app.ilm.transition_state.read().as_ref().unwrap().getDailyAllTierStats();
+        let result = self.app.ilm.transition_state.read().as_ref().unwrap().get_daily_all_tier_stats();
         (result, None)
     }
 
-    pub(crate) async fn HealBucketHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::HealResultItem>, Option<grid::RemoteErr>) {
-        let np = adminTypesHealResultItem.NewJSON();
-        let bucket = mss.Get(peerS3Bucket);
-        if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
-            return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
+    pub(crate) async fn heal_bucket_handler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::HealResultItem>, Option<grid::RemoteErr>) {
+        let np = ADMIN_TYPES_HEAL_RESULT_ITEM.new_json();
+        let bucket = mss.get_value(PEER_S3_BUCKET);
+        if is_sys_meta_bucket(&self.app.rt.sys_dirs(), &bucket) {
+            return (np, grid::new_remote_err(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
         }
 
-        let bucketDeleted = mss.Get(peerS3BucketDeleted) == "true";
-        let dryRun = mss.Get(peerS3BucketDryRun) == "true";
-        let res = match healBucketLocal(&self.app.infra.drives, &Ctx::background(), &bucket, admin_types::HealOpts {
-            Remove: bucketDeleted,
-            DryRun: dryRun,
+        let bucket_deleted = mss.get_value(PEER_S3_BUCKET_DELETED) == "true";
+        let dry_run = mss.get_value(PEER_S3_BUCKET_DRY_RUN) == "true";
+        let res = match heal_bucket_local(&self.app.infra.drives, &Ctx::background(), &bucket, admin_types::HealOpts {
+            remove: bucket_deleted,
+            dry_run: dry_run,
             ..Default::default()
         }, &self.app.rt.sys_dirs()).await {
             Ok(v) => v,
             Err(err) => {
-                return (np, grid::NewRemoteErr(Some(&err)));
+                return (np, grid::new_remote_err(Some(&err)));
             }
         };
 
-        (adminTypesHealResultItem.NewJSONWith(Box::new(res)), None)
+        (ADMIN_TYPES_HEAL_RESULT_ITEM.new_json_with(Box::new(res)), None)
     }
 
-    pub(crate) async fn ListBucketsHandler(&self, opts: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
-        let buckets = match listBucketsLocal(&self.app.infra.drives, &Ctx::background(), opts.clone(), &self.app.rt.sys_dirs()).await {
+    pub(crate) async fn list_buckets_handler(&self, opts: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {
+        let buckets = match list_buckets_local(&self.app.infra.drives, &Ctx::background(), opts.clone(), &self.app.rt.sys_dirs()).await {
             Ok(v) => v,
             Err(err) => {
-                return (aoBucketInfo.New(), grid::NewRemoteErr(Some(&err)));
+                return (AO_BUCKET_INFO.new(), grid::new_remote_err(Some(&err)));
             }
         };
-        let mut res = aoBucketInfo.New();
+        let mut res = AO_BUCKET_INFO.new();
         for i in 0..buckets.len() {
             let bucket = buckets[i].clone();
-            res.Append(vec![bucket]);
+            res.append(vec![bucket]);
         }
         (res, None)
     }

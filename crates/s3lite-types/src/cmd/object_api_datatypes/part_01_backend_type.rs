@@ -12,7 +12,7 @@ use super::*;
 pub type BackendType = i32;
 
 // Enum for different backend types.
-pub const Unknown: BackendType = admin_types::Unknown as BackendType;
+pub const UNKNOWN: BackendType = admin_types::UNKNOWN as BackendType;
 // Add your own backend.
 
 // StorageInfo - represents total capacity of underlying storage.
@@ -20,34 +20,39 @@ pub type StorageInfo = admin_types::StorageInfo;
 
 // objectHistogramInterval is an interval that will be
 // used to report the histogram of objects data sizes
-pub use crate::reloc::usage_cache::{dataUsageBucketLen, dataUsageBucketLenV1, dataUsageVersionLen, objectHistogramInterval, ObjectsHistogramIntervals, ObjectsHistogramIntervalsV1, ObjectsVersionCountIntervals};
+pub use crate::reloc::usage_cache::{DATA_USAGE_BUCKET_LEN, DATA_USAGE_BUCKET_LEN_V1, DATA_USAGE_VERSION_LEN, ObjectHistogramInterval, OBJECTS_HISTOGRAM_INTERVALS, OBJECTS_HISTOGRAM_INTERVALS_V1, OBJECTS_VERSION_COUNT_INTERVALS};
 
 // BucketInfo - represents bucket metadata.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct BucketInfo {
     // Name of the bucket.
-    pub Name: String,
+    #[serde(rename = "Name")]
+    pub name: String,
 
     // Date and time when the bucket was created.
-    pub Created: Timestamp,
-    pub Deleted: Timestamp,
+    #[serde(rename = "Created")]
+    pub created: Timestamp,
+    #[serde(rename = "Deleted")]
+    pub deleted: Timestamp,
 
     // Bucket features enabled
-    pub Versioning: bool,
-    pub ObjectLocking: bool,
+    #[serde(rename = "Versioning")]
+    pub versioning: bool,
+    #[serde(rename = "ObjectLocking")]
+    pub object_locking: bool,
 }
 
 // ObjectInfo - represents object metadata.
 impl std::fmt::Debug for ObjectInfo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ObjectInfo")
-            .field("Bucket", &self.Bucket)
-            .field("Name", &self.Name)
-            .field("VersionID", &self.VersionID)
-            .field("Size", &self.Size)
-            .field("ETag", &self.ETag)
-            .field("ModTime", &self.ModTime)
-            .field("DeleteMarker", &self.DeleteMarker)
+            .field("Bucket", &self.bucket)
+            .field("Name", &self.name)
+            .field("VersionID", &self.version_id)
+            .field("Size", &self.size)
+            .field("ETag", &self.e_tag)
+            .field("ModTime", &self.mod_time)
+            .field("DeleteMarker", &self.delete_marker)
             .finish_non_exhaustive()
     }
 }
@@ -55,183 +60,219 @@ impl std::fmt::Debug for ObjectInfo {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ObjectInfo {
     // Name of the bucket.
-    pub Bucket: String,
+    #[serde(rename = "Bucket")]
+    pub bucket: String,
 
     // Name of the object.
-    pub Name: String,
+    #[serde(rename = "Name")]
+    pub name: String,
 
     // Date and time when the object was last modified.
-    pub ModTime: Timestamp,
+    #[serde(rename = "ModTime")]
+    pub mod_time: Timestamp,
 
     // Total object size.
-    pub Size: i64,
+    #[serde(rename = "Size")]
+    pub size: i64,
 
     // Actual size is the real size of the object uploaded by client.
-    pub ActualSize: Option<i64>,
+    #[serde(rename = "ActualSize")]
+    pub actual_size: Option<i64>,
 
     // IsDir indicates if the object is prefix.
-    pub IsDir: bool,
+    #[serde(rename = "IsDir")]
+    pub is_dir: bool,
 
     // Hex encoded unique entity tag of the object.
-    pub ETag: String,
+    #[serde(rename = "ETag")]
+    pub e_tag: String,
 
     // Version ID of this object.
-    pub VersionID: String,
+    #[serde(rename = "VersionID")]
+    pub version_id: String,
 
     // IsLatest indicates if this is the latest current version
     // latest can be true for delete marker or a version.
-    pub IsLatest: bool,
+    #[serde(rename = "IsLatest")]
+    pub is_latest: bool,
 
     // DeleteMarker indicates if the versionId corresponds
     // to a delete marker on an object.
-    pub DeleteMarker: bool,
+    #[serde(rename = "DeleteMarker")]
+    pub delete_marker: bool,
 
     // Transitioned object information
-    pub TransitionedObject: TransitionedObject,
+    #[serde(rename = "TransitionedObject")]
+    pub transitioned_object: TransitionedObject,
 
     // RestoreExpires indicates date a restored object expires
-    pub RestoreExpires: Timestamp,
+    #[serde(rename = "RestoreExpires")]
+    pub restore_expires: Timestamp,
 
     // RestoreOngoing indicates if a restore is in progress
-    pub RestoreOngoing: bool,
+    #[serde(rename = "RestoreOngoing")]
+    pub restore_ongoing: bool,
 
     // A standard MIME type describing the format of the object.
-    pub ContentType: String,
+    #[serde(rename = "ContentType")]
+    pub content_type: String,
 
     // Specifies what content encodings have been applied to the object and thus
     // what decoding mechanisms must be applied to obtain the object referenced
     // by the Content-Type header field.
-    pub ContentEncoding: String,
+    #[serde(rename = "ContentEncoding")]
+    pub content_encoding: String,
 
     // Date and time at which the object is no longer able to be cached
-    pub Expires: Timestamp,
+    #[serde(rename = "Expires")]
+    pub expires: Timestamp,
 
     // Cache-Control - Specifies caching behavior along the request/reply chain
-    pub CacheControl: String,
+    #[serde(rename = "CacheControl")]
+    pub cache_control: String,
 
     // Specify object storage class
-    pub StorageClass: String,
+    #[serde(rename = "StorageClass")]
+    pub storage_class: String,
 
-    pub ReplicationStatusInternal: String,
-    pub ReplicationStatus: replication::StatusType,
+    #[serde(rename = "ReplicationStatusInternal")]
+    pub replication_status_internal: String,
+    #[serde(rename = "ReplicationStatus")]
+    pub replication_status: replication::StatusType,
     // User-Defined metadata
-    pub UserDefined: HashMap<String, String>,
+    #[serde(rename = "UserDefined")]
+    pub user_defined: HashMap<String, String>,
 
     // User-Defined object tags
-    pub UserTags: String,
+    #[serde(rename = "UserTags")]
+    pub user_tags: String,
 
     // List of individual parts, maximum size of upto 10,000
     #[serde(skip)]
-    pub Parts: Vec<ObjectPartInfo>,
+    pub parts: Vec<ObjectPartInfo>,
 
     // Implements writer and reader used by CopyObject API
     #[serde(skip)]
-    pub Writer: Option<Arc<tokio::sync::Mutex<Box<dyn tokio::io::AsyncWrite + Unpin + Send>>>>,
+    pub writer: Option<Arc<tokio::sync::Mutex<Box<dyn tokio::io::AsyncWrite + Unpin + Send>>>>,
     #[serde(skip)]
-    pub Reader: Option<Arc<hash::Reader>>,
+    pub reader: Option<Arc<hash::Reader>>,
     #[serde(skip)]
-    pub PutObjReader: Option<Arc<PutObjReader>>,
+    pub put_obj_reader: Option<Arc<PutObjReader>>,
 
-    pub metadataOnly: bool,
-    pub versionOnly: bool, // adds a new version, only used by CopyObject
-    pub keyRotation: bool,
+    #[serde(rename = "metadataOnly")]
+    pub metadata_only: bool,
+    #[serde(rename = "versionOnly")]
+    pub version_only: bool, // adds a new version, only used by CopyObject
+    #[serde(rename = "keyRotation")]
+    pub key_rotation: bool,
 
     // Date and time when the object was last accessed.
-    pub AccTime: Timestamp,
+    #[serde(rename = "AccTime")]
+    pub acc_time: Timestamp,
 
-    pub Legacy: bool, // indicates object on disk is in legacy data format
+    #[serde(rename = "Legacy")]
+    pub legacy: bool, // indicates object on disk is in legacy data format
 
     // internal representation of version purge status
-    pub VersionPurgeStatusInternal: String,
-    pub VersionPurgeStatus: VersionPurgeStatusType,
+    #[serde(rename = "VersionPurgeStatusInternal")]
+    pub version_purge_status_internal: String,
+    #[serde(rename = "VersionPurgeStatus")]
+    pub version_purge_status: VersionPurgeStatusType,
 
-    pub replicationDecision: String, // internal representation of replication decision for use by DeleteObject handler
+    #[serde(rename = "replicationDecision")]
+    pub replication_decision: String, // internal representation of replication decision for use by DeleteObject handler
     // The total count of all versions of this object
-    pub NumVersions: i32,
+    #[serde(rename = "NumVersions")]
+    pub num_versions: i32,
     //  The modtime of the successor object version if any
-    pub SuccessorModTime: Timestamp,
+    #[serde(rename = "SuccessorModTime")]
+    pub successor_mod_time: Timestamp,
 
     // Checksums added on upload.
     // Encoded, maybe encrypted.
-    pub Checksum: Vec<u8>,
+    #[serde(rename = "Checksum")]
+    pub checksum: Vec<u8>,
 
     // Inlined
-    pub Inlined: bool,
+    #[serde(rename = "Inlined")]
+    pub inlined: bool,
 
-    pub DataBlocks: i32,
-    pub ParityBlocks: i32,
+    #[serde(rename = "DataBlocks")]
+    pub data_blocks: i32,
+    #[serde(rename = "ParityBlocks")]
+    pub parity_blocks: i32,
 }
 
 impl ObjectInfo {
     // ExpiresStr returns a stringified version of Expires header in http.TimeFormat
-    pub fn ExpiresStr(&self) -> String {
+    pub fn expires_str(&self) -> String {
         let o = self;
         let mut expires = String::new();
         // !o.Expires.IsZero()
-        if !msgp::timeIsGoZero(&o.Expires) {
-            expires = o.Expires.with_timezone(&Utc).format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        if !msgp::time_is_go_zero(&o.expires) {
+            expires = o.expires.with_timezone(&Utc).format("%a, %d %b %Y %H:%M:%S GMT").to_string();
         }
         expires
     }
 
     // Clone - Returns a cloned copy of current objectInfo
-    pub fn Clone(&self) -> ObjectInfo {
+    pub fn duplicate(&self) -> ObjectInfo {
         let o = self;
         let mut cinfo = ObjectInfo {
-            Bucket: o.Bucket.clone(),
-            Name: o.Name.clone(),
-            ModTime: o.ModTime,
-            Size: o.Size,
-            IsDir: o.IsDir,
-            ETag: o.ETag.clone(),
-            VersionID: o.VersionID.clone(),
-            IsLatest: o.IsLatest,
-            DeleteMarker: o.DeleteMarker,
-            TransitionedObject: o.TransitionedObject.clone(),
-            RestoreExpires: o.RestoreExpires,
-            RestoreOngoing: o.RestoreOngoing,
-            ContentType: o.ContentType.clone(),
-            ContentEncoding: o.ContentEncoding.clone(),
-            Expires: o.Expires,
-            StorageClass: o.StorageClass.clone(),
-            ReplicationStatus: o.ReplicationStatus.clone(),
-            UserTags: o.UserTags.clone(),
+            bucket: o.bucket.clone(),
+            name: o.name.clone(),
+            mod_time: o.mod_time,
+            size: o.size,
+            is_dir: o.is_dir,
+            e_tag: o.e_tag.clone(),
+            version_id: o.version_id.clone(),
+            is_latest: o.is_latest,
+            delete_marker: o.delete_marker,
+            transitioned_object: o.transitioned_object.clone(),
+            restore_expires: o.restore_expires,
+            restore_ongoing: o.restore_ongoing,
+            content_type: o.content_type.clone(),
+            content_encoding: o.content_encoding.clone(),
+            expires: o.expires,
+            storage_class: o.storage_class.clone(),
+            replication_status: o.replication_status.clone(),
+            user_tags: o.user_tags.clone(),
             ..Default::default()
         };
-        cinfo.copyPartsAndStateFrom(o);
-        cinfo.UserDefined = HashMap::with_capacity(o.UserDefined.len());
-        cinfo.UserDefined.extend(o.UserDefined.iter().map(|(k, v)| (k.clone(), v.clone())));
+        cinfo.copy_parts_and_state_from(o);
+        cinfo.user_defined = HashMap::with_capacity(o.user_defined.len());
+        cinfo.user_defined.extend(o.user_defined.iter().map(|(k, v)| (k.clone(), v.clone())));
         cinfo
     }
 
     // copyPartsAndStateFrom - the parts, the streams and the internal state fields of `Clone`.
-    fn copyPartsAndStateFrom(&mut self, o: &ObjectInfo) {
-        self.Parts = o.Parts.clone();
-        self.Writer = o.Writer.clone();
-        self.Reader = o.Reader.clone();
-        self.PutObjReader = o.PutObjReader.clone();
-        self.metadataOnly = o.metadataOnly;
-        self.versionOnly = o.versionOnly;
-        self.keyRotation = o.keyRotation;
-        self.AccTime = o.AccTime;
-        self.Legacy = o.Legacy;
-        self.VersionPurgeStatus = o.VersionPurgeStatus.clone();
-        self.NumVersions = o.NumVersions;
-        self.SuccessorModTime = o.SuccessorModTime;
-        self.ReplicationStatusInternal = o.ReplicationStatusInternal.clone();
-        self.VersionPurgeStatusInternal = o.VersionPurgeStatusInternal.clone();
+    fn copy_parts_and_state_from(&mut self, o: &ObjectInfo) {
+        self.parts = o.parts.clone();
+        self.writer = o.writer.clone();
+        self.reader = o.reader.clone();
+        self.put_obj_reader = o.put_obj_reader.clone();
+        self.metadata_only = o.metadata_only;
+        self.version_only = o.version_only;
+        self.key_rotation = o.key_rotation;
+        self.acc_time = o.acc_time;
+        self.legacy = o.legacy;
+        self.version_purge_status = o.version_purge_status.clone();
+        self.num_versions = o.num_versions;
+        self.successor_mod_time = o.successor_mod_time;
+        self.replication_status_internal = o.replication_status_internal.clone();
+        self.version_purge_status_internal = o.version_purge_status_internal.clone();
     }
 
-    pub fn tierStats(&self) -> tierStats {
+    pub fn tier_stats(&self) -> TierStats {
         let o = self;
-        let mut ts = tierStats {
-            TotalSize: o.Size as u64,
-            NumVersions: 1,
+        let mut ts = TierStats {
+            total_size: o.size as u64,
+            num_versions: 1,
             ..Default::default()
         };
         // the current version of an object is accounted towards objects count
-        if o.IsLatest {
-            ts.NumObjects = 1;
+        if o.is_latest {
+            ts.num_objects = 1;
         }
         ts
     }
@@ -241,23 +282,23 @@ impl ReplicateObjectInfo {
     // ToObjectInfo converts a replication object info to a partial ObjectInfo
     // do not rely on this function to give you correct ObjectInfo, this
     // function is merely and optimization.
-    pub fn ToObjectInfo(&self) -> ObjectInfo {
+    pub fn to_object_info(&self) -> ObjectInfo {
         let ri = self;
         ObjectInfo {
-            Name: ri.Name.clone(),
-            Bucket: ri.Bucket.clone(),
-            VersionID: ri.VersionID.clone(),
-            ModTime: ri.ModTime,
-            UserTags: ri.UserTags.clone(),
-            Size: ri.Size,
-            ActualSize: Some(ri.ActualSize),
-            ReplicationStatus: ri.ReplicationStatus.clone(),
-            ReplicationStatusInternal: ri.ReplicationStatusInternal.clone(),
-            VersionPurgeStatus: ri.VersionPurgeStatus.clone(),
-            VersionPurgeStatusInternal: ri.VersionPurgeStatusInternal.clone(),
-            DeleteMarker: true,
-            UserDefined: HashMap::new(),
-            Checksum: ri.Checksum.clone(),
+            name: ri.name.clone(),
+            bucket: ri.bucket.clone(),
+            version_id: ri.version_id.clone(),
+            mod_time: ri.mod_time,
+            user_tags: ri.user_tags.clone(),
+            size: ri.size,
+            actual_size: Some(ri.actual_size),
+            replication_status: ri.replication_status.clone(),
+            replication_status_internal: ri.replication_status_internal.clone(),
+            version_purge_status: ri.version_purge_status.clone(),
+            version_purge_status_internal: ri.version_purge_status_internal.clone(),
+            delete_marker: true,
+            user_defined: HashMap::new(),
+            checksum: ri.checksum.clone(),
             ..Default::default()
         }
     }
@@ -266,33 +307,59 @@ impl ReplicateObjectInfo {
 // ReplicateObjectInfo represents object info to be replicated
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ReplicateObjectInfo {
-    pub Name: String,
-    pub Bucket: String,
-    pub VersionID: String,
-    pub ETag: String,
-    pub Size: i64,
-    pub ActualSize: i64,
-    pub ModTime: Timestamp,
-    pub UserTags: String,
-    pub SSEC: bool,
-    pub ReplicationStatus: replication::StatusType,
-    pub ReplicationStatusInternal: String,
-    pub VersionPurgeStatusInternal: String,
-    pub VersionPurgeStatus: VersionPurgeStatusType,
-    pub ReplicationState: ReplicationState,
-    pub DeleteMarker: bool,
+    #[serde(rename = "Name")]
+    pub name: String,
+    #[serde(rename = "Bucket")]
+    pub bucket: String,
+    #[serde(rename = "VersionID")]
+    pub version_id: String,
+    #[serde(rename = "ETag")]
+    pub e_tag: String,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "ActualSize")]
+    pub actual_size: i64,
+    #[serde(rename = "ModTime")]
+    pub mod_time: Timestamp,
+    #[serde(rename = "UserTags")]
+    pub user_tags: String,
+    #[serde(rename = "SSEC")]
+    pub ssec: bool,
+    #[serde(rename = "ReplicationStatus")]
+    pub replication_status: replication::StatusType,
+    #[serde(rename = "ReplicationStatusInternal")]
+    pub replication_status_internal: String,
+    #[serde(rename = "VersionPurgeStatusInternal")]
+    pub version_purge_status_internal: String,
+    #[serde(rename = "VersionPurgeStatus")]
+    pub version_purge_status: VersionPurgeStatusType,
+    #[serde(rename = "ReplicationState")]
+    pub replication_state: ReplicationState,
+    #[serde(rename = "DeleteMarker")]
+    pub delete_marker: bool,
 
-    pub OpType: replication::Type,
-    pub EventType: String,
-    pub RetryCount: u32,
-    pub ResetID: String,
-    pub Dsc: ReplicateDecision,
-    pub ExistingObjResync: ResyncDecision,
-    pub TargetArn: String,
-    pub TargetStatuses: HashMap<String, replication::StatusType>,
-    pub TargetPurgeStatuses: HashMap<String, VersionPurgeStatusType>,
-    pub ReplicationTimestamp: Timestamp,
-    pub Checksum: Vec<u8>,
+    #[serde(rename = "OpType")]
+    pub op_type: replication::Type,
+    #[serde(rename = "EventType")]
+    pub event_type: String,
+    #[serde(rename = "RetryCount")]
+    pub retry_count: u32,
+    #[serde(rename = "ResetID")]
+    pub reset_id: String,
+    #[serde(rename = "Dsc")]
+    pub dsc: ReplicateDecision,
+    #[serde(rename = "ExistingObjResync")]
+    pub existing_obj_resync: ResyncDecision,
+    #[serde(rename = "TargetArn")]
+    pub target_arn: String,
+    #[serde(rename = "TargetStatuses")]
+    pub target_statuses: HashMap<String, replication::StatusType>,
+    #[serde(rename = "TargetPurgeStatuses")]
+    pub target_purge_statuses: HashMap<String, VersionPurgeStatusType>,
+    #[serde(rename = "ReplicationTimestamp")]
+    pub replication_timestamp: Timestamp,
+    #[serde(rename = "Checksum")]
+    pub checksum: Vec<u8>,
 }
 
 // MultipartInfo captures metadata information about the uploadId
@@ -303,17 +370,22 @@ pub struct ReplicateObjectInfo {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct MultipartInfo {
     // Name of the bucket.
-    pub Bucket: String,
+    #[serde(rename = "Bucket")]
+    pub bucket: String,
 
     // Name of the object.
-    pub Object: String,
+    #[serde(rename = "Object")]
+    pub object: String,
 
     // Upload ID identifying the multipart upload whose parts are being listed.
-    pub UploadID: String,
+    #[serde(rename = "UploadID")]
+    pub upload_id: String,
 
     // Date and time at which the multipart upload was initiated.
-    pub Initiated: Timestamp,
+    #[serde(rename = "Initiated")]
+    pub initiated: Timestamp,
 
     // Any metadata set during InitMultipartUpload, including encryption headers.
-    pub UserDefined: HashMap<String, String>,
+    #[serde(rename = "UserDefined")]
+    pub user_defined: HashMap<String, String>,
 }

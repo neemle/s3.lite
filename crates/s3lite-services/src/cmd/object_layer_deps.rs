@@ -9,7 +9,7 @@
 use super::*;
 use crate::internal::bpool;
 use crate::internal::grid;
-use s3lite_types::reloc::misc::blockSizeV2;
+use s3lite_types::reloc::misc::BLOCK_SIZE_V2;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::{DefaultEngineHost, EngineHost};
@@ -24,11 +24,11 @@ pub struct ObjectLayerDeps {
     /// The drives local to this node (`globalLocalDrivesMap` and friends).
     pub drives: Arc<LocalDrives>,
     /// Lock acquisition timeout of the namespace locks of object operations (`globalOperationTimeout`).
-    pub operation_timeout: Arc<dynamicTimeout>,
+    pub operation_timeout: Arc<DynamicTimeout>,
     /// Lock acquisition timeout of delete operations (`globalDeleteOperationTimeout`).
-    pub delete_operation_timeout: Arc<dynamicTimeout>,
+    pub delete_operation_timeout: Arc<DynamicTimeout>,
     /// Lock acquisition timeout of the listing recovery (`globalListingOperationTimeout`).
-    pub listing_operation_timeout: Arc<dynamicTimeout>,
+    pub listing_operation_timeout: Arc<DynamicTimeout>,
     /// The shard buffer pool (`globalBytePoolCap`).
     pub byte_pool: Arc<bpool::BytePoolCap>,
     /// What the erasure engine needs from its host: the drive timeout, the drive factory, the renamer and the healing
@@ -41,15 +41,15 @@ pub struct ObjectLayerDeps {
     /// The scanner state the engine reads (cleanup sleepers, scan slots, metrics).
     pub scanner: &'static ScannerState,
     /// The local lock server of this node (`globalLockServer`), empty until the lock REST handlers are registered.
-    pub lock_server: &'static Svc<localLocker>,
+    pub lock_server: &'static Svc<LocalLocker>,
     /// The grid manager of the internode transport (`globalGrid`), empty until `initGlobalGrid` ran.
     pub grid: &'static arc_swap::ArcSwapOption<grid::Manager>,
     /// Lock acquisition timeout of the leader lock (`sharedLockTimeout`).
-    pub shared_lock_timeout: Arc<dynamicTimeout>,
+    pub shared_lock_timeout: Arc<DynamicTimeout>,
     /// What the local drives and the OS helpers of the engine read from the server (`XlStorageHost`).
     pub xl: Arc<dyn XlStorageHost>,
     /// The listing cache manager of this node, with the host its caches read from (`localMetacacheMgr`).
-    pub metacache: Arc<metacacheManager>,
+    pub metacache: Arc<MetacacheManager>,
     /// The bucket metadata and per-bucket configuration systems the engine reads (versioning, object lock, lifecycle).
     pub buckets: &'static BucketsState,
     /// The lifecycle state (lifecycle system, expiry and transition queues).
@@ -98,7 +98,7 @@ impl RootEngineHost {
 #[async_trait::async_trait]
 impl EngineHost for RootEngineHost {
     fn drive_max_timeout(&self) -> Duration {
-        self.app.cfg.drive_config.read().GetMaxTimeout()
+        self.app.cfg.drive_config.read().get_max_timeout()
     }
 
     fn sys_dirs(&self) -> SysDirs {
@@ -106,67 +106,67 @@ impl EngineHost for RootEngineHost {
     }
 
     fn rename_all(&self, src: &str, dst: &str, base_dir: &str) -> Result<()> {
-        renameAll(&*self.xl, src, dst, base_dir)
+        rename_all(&*self.xl, src, dst, base_dir)
     }
 
-    async fn save_healing_tracker(&self, ctx: &Ctx, tracker: &mut healingTracker) -> Result<()> {
+    async fn save_healing_tracker(&self, ctx: &Ctx, tracker: &mut HealingTracker) -> Result<()> {
         tracker.save(self.app, ctx).await
     }
 
-    fn new_storage_api(&self, endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
-        newStorageAPIImpl(endpoint, opts, StorageHosts { rpc: self.rpc.clone(), xl: self.xl.clone(), grid: &self.app.infra.grid, sys: self.app.rt.sys_dirs() })
+    fn new_storage_api(&self, endpoint: Endpoint, opts: StorageOpts) -> Result<Arc<dyn StorageAPI>> {
+        new_storage_api_impl(endpoint, opts, StorageHosts { rpc: self.rpc.clone(), xl: self.xl.clone(), grid: &self.app.infra.grid, sys: self.app.rt.sys_dirs() })
     }
 }
 
 /// The default of `globalOperationTimeout`.
-pub(crate) fn newOperationTimeout() -> Arc<dynamicTimeout> {
-    newDynamicTimeout(Duration::from_secs(10 * 60), Duration::from_secs(5 * 60))
+pub(crate) fn new_operation_timeout() -> Arc<DynamicTimeout> {
+    new_dynamic_timeout(Duration::from_secs(10 * 60), Duration::from_secs(5 * 60))
 }
 
 /// The default of `globalDeleteOperationTimeout`.
-pub(crate) fn newDeleteOperationTimeout() -> Arc<dynamicTimeout> {
-    newDynamicTimeout(Duration::from_secs(5 * 60), Duration::from_secs(60))
+pub(crate) fn new_delete_operation_timeout() -> Arc<DynamicTimeout> {
+    new_dynamic_timeout(Duration::from_secs(5 * 60), Duration::from_secs(60))
 }
 
 /// The default of `sharedLockTimeout`.
-pub(crate) fn newSharedLockTimeout() -> Arc<dynamicTimeout> {
-    newDynamicTimeoutWithOpts(dynamicTimeoutOpts {
+pub(crate) fn new_shared_lock_timeout() -> Arc<DynamicTimeout> {
+    new_dynamic_timeout_with_opts(DynamicTimeoutOpts {
         timeout: Duration::from_secs(30),
         minimum: Duration::from_secs(10),
-        retryInterval: Duration::from_secs(60),
+        retry_interval: Duration::from_secs(60),
     })
 }
 
 /// The default of `globalListingOperationTimeout`: its own failure history and a five-second caller budget.
-pub(crate) fn newListingOperationTimeout() -> Arc<dynamicTimeout> {
-    newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(5))
+pub(crate) fn new_listing_operation_timeout() -> Arc<DynamicTimeout> {
+    new_dynamic_timeout(Duration::from_secs(5), Duration::from_secs(5))
 }
 
 /// The number of shard buffers a node keeps: single node 1024, distributed 2048, at most a quarter of the memory
 /// (half a block per buffer pair), 256 on CI and 32 bit platforms.
-pub fn shardBufferCount(dist: bool, cicd: bool, available_memory: u64) -> u64 {
+pub fn shard_buffer_count(dist: bool, cicd: bool, available_memory: u64) -> u64 {
     let n = if dist { 2048u64 } else { 1024u64 };
-    let n = n.min(available_memory / (blockSizeV2 as u64 * 2));
+    let n = n.min(available_memory / (BLOCK_SIZE_V2 as u64 * 2));
     if cicd || usize::BITS == 32 { 256 } else { n }
 }
 
 /// Builds the shard buffer pool of `n` buffers (pre-populated from 16384 buffers, which is 32 GiB of 2 MiB blocks).
-pub(crate) fn newShardBufferPool(n: u64) -> Arc<bpool::BytePoolCap> {
-    let pool = bpool::NewBytePoolCap(n, blockSizeV2 as isize, blockSizeV2 as isize * 2);
+pub(crate) fn new_shard_buffer_pool(n: u64) -> Arc<bpool::BytePoolCap> {
+    let pool = bpool::new_byte_pool_cap(n, BLOCK_SIZE_V2 as isize, BLOCK_SIZE_V2 as isize * 2);
     if n >= 16384 {
-        pool.Populate();
+        pool.populate();
     }
     Arc::new(pool)
 }
 
 /// The shard buffer pool sized for the node described by `rt` (distributed mode, CI flag, available memory).
-fn shardBufferPoolFor(rt: &RuntimeState) -> Arc<bpool::BytePoolCap> {
-    let n = shardBufferCount(
+fn shard_buffer_pool_for(rt: &RuntimeState) -> Arc<bpool::BytePoolCap> {
+    let n = shard_buffer_count(
         rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst),
         rt.is_cicd.load(std::sync::atomic::Ordering::SeqCst),
-        availableMemory(),
+        available_memory(),
     );
-    newShardBufferPool(n)
+    new_shard_buffer_pool(n)
 }
 
 impl ObjectLayerDeps {
@@ -174,7 +174,7 @@ impl ObjectLayerDeps {
     /// The dependencies of the running server: the handles of the given state, with the shard buffer pool sized
     /// for this node (the coders of the object layer take it with `Erasure::with_pool`).
     pub fn from_state(app: &'static AppState) -> Arc<Self> {
-        let byte_pool = shardBufferPoolFor(&app.rt);
+        let byte_pool = shard_buffer_pool_for(&app.rt);
         Arc::new(Self {
             drives: app.infra.drives.clone(),
             operation_timeout: app.infra.operation_timeout.clone(),
@@ -189,7 +189,7 @@ impl ObjectLayerDeps {
             grid: &app.infra.grid,
             shared_lock_timeout: app.infra.shared_lock_timeout.clone(),
             xl: Arc::new(RootXlStorageHost::of(app)),
-            metacache: metacacheOf(app),
+            metacache: metacache_of(app),
             rt: &app.rt, cfg: &app.cfg, tele: &app.tele, life: &app.life, infra: &app.infra,
             buckets: &app.buckets, ilm: &app.ilm, notify: &app.notify, tiers: &app.tiers, repl: &app.repl,
             sys: app.rt.sys_dirs(),
@@ -211,19 +211,19 @@ impl ObjectLayerDeps {
         let _ = a.rt.set_sys_dirs(sys.clone());
         Arc::new(Self {
             drives: Arc::new(LocalDrives::new()),
-            operation_timeout: newOperationTimeout(),
-            delete_operation_timeout: newDeleteOperationTimeout(),
-            listing_operation_timeout: newListingOperationTimeout(),
-            byte_pool: newShardBufferPool(256),
+            operation_timeout: new_operation_timeout(),
+            delete_operation_timeout: new_delete_operation_timeout(),
+            listing_operation_timeout: new_listing_operation_timeout(),
+            byte_pool: new_shard_buffer_pool(256),
             engine: Arc::new(DefaultEngineHost),
             rpc: Arc::new(DefaultRpcClientHost),
             heal: &a.heal,
             scanner: &a.scanner,
             lock_server: &a.infra.lock_server,
             grid: &a.infra.grid,
-            shared_lock_timeout: newSharedLockTimeout(),
+            shared_lock_timeout: new_shared_lock_timeout(),
             xl: Arc::new(DefaultXlStorageHost::new()),
-            metacache: metacacheManager::new(Arc::new(DefaultMetacacheHost)),
+            metacache: MetacacheManager::new(Arc::new(DefaultMetacacheHost)),
             rt: &a.rt, cfg: &a.cfg, tele: &a.tele, life: &a.life, infra: &a.infra,
             buckets: &a.buckets, ilm: &a.ilm, notify: &a.notify, tiers: &a.tiers, repl: &a.repl,
             sys,
@@ -235,9 +235,9 @@ impl ObjectLayerDeps {
 /// What `newErasureServerPools` produces, for the composition code to publish.
 pub struct ObjectLayerParts {
     /// The object layer.
-    pub objects: Arc<erasureServerPools>,
+    pub objects: Arc<ErasureServerPools>,
     /// The cluster-wide leader lock (`leader.lock`), which runs on `objects`.
-    pub leader_lock: Arc<sharedLock>,
+    pub leader_lock: Arc<SharedLock>,
 }
 
 impl ObjectLayerParts {

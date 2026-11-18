@@ -3,11 +3,11 @@
 use crate::cfg_common::{api_error, b64, from_stored_xml, malformed, require_bucket, site_hook, to_xml};
 use crate::cfg_digest;
 use crate::ctx::Cx;
-use s3lite_services::cmd::{ConfigError, SrDeps, maxBucketCorsSize, updateLocalBucketCORSMetadata};
+use s3lite_services::cmd::{ConfigError, SrDeps, MAX_BUCKET_CORS_SIZE, update_local_bucket_cors_metadata};
 use s3lite_services::internal::bucket::cors;
-use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypeCorsConfig};
+use s3lite_services::admin_types::{SRBucketMeta, SR_BUCKET_META_TYPE_CORS_CONFIG};
 use s3lite_types::reloc::api_errors::{
-    ErrEntityTooLarge, ErrMalformedXML, ErrMissingContentLength, ErrNoSuchCORSConfiguration,
+    ERR_ENTITY_TOO_LARGE, ERR_MALFORMED_XML, ERR_MISSING_CONTENT_LENGTH, ERR_NO_SUCH_CORS_CONFIGURATION,
 };
 use s3s::dto::{
     CORSConfiguration, DeleteBucketCorsInput, DeleteBucketCorsOutput, GetBucketCorsInput, GetBucketCorsOutput,
@@ -22,15 +22,15 @@ pub(crate) async fn put_bucket_cors(req: S3Request<PutBucketCorsInput>) -> S3Res
     check_length(&cx)?;
     cfg_digest::require(&cx, &req)?;
     let data = validated(&req.input.cors_configuration)?;
-    let updated_at = updateLocalBucketCORSMetadata(SrDeps::of(cx.state), &cx.objects, &bucket, Some(data.clone()))
+    let updated_at = update_local_bucket_cors_metadata(SrDeps::of(cx.state), &cx.objects, &bucket, Some(data.clone()))
         .await
         .map_err(|e| cx.fail(&e))?;
     // The XML travels base64 encoded so the site replication payload has no encoding trouble.
     let meta = SRBucketMeta {
-        Type: SRBucketMetaTypeCorsConfig.to_string(),
-        Bucket: bucket,
-        Cors: Some(b64(&data)),
-        UpdatedAt: updated_at,
+        type_: SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
+        bucket: bucket,
+        cors: Some(b64(&data)),
+        updated_at: updated_at,
         ..Default::default()
     };
     site_hook(&cx, meta).await;
@@ -40,8 +40,8 @@ pub(crate) async fn put_bucket_cors(req: S3Request<PutBucketCorsInput>) -> S3Res
 /// A document is there and fits the limit.
 fn check_length(cx: &Cx) -> S3Result<()> {
     match cx.head.content_length {
-        n if n <= 0 => Err(cx.deny(ErrMissingContentLength)),
-        n if n > maxBucketCorsSize => Err(cx.deny(ErrEntityTooLarge)),
+        n if n <= 0 => Err(cx.deny(ERR_MISSING_CONTENT_LENGTH)),
+        n if n > MAX_BUCKET_CORS_SIZE => Err(cx.deny(ERR_ENTITY_TOO_LARGE)),
         _ => Ok(()),
     }
 }
@@ -49,11 +49,11 @@ fn check_length(cx: &Cx) -> S3Result<()> {
 /// The XML to store: well formed, and within the S3 constraints on the rules.
 fn validated(dto: &CORSConfiguration) -> S3Result<Vec<u8>> {
     let xml = to_xml(dto)?;
-    let config = cors::ParseBucketCorsConfig(xml.as_slice())
+    let config = cors::parse_bucket_cors_config(xml.as_slice())
         .map_err(|_| malformed("The XML you provided was not well-formed"))?;
     config
-        .Validate()
-        .map_err(|e| api_error(ErrMalformedXML, None, e.to_string()))?;
+        .ensure_valid()
+        .map_err(|e| api_error(ERR_MALFORMED_XML, None, e.to_string()))?;
     Ok(xml)
 }
 
@@ -61,9 +61,9 @@ pub(crate) async fn get_bucket_cors(req: S3Request<GetBucketCorsInput>) -> S3Res
     let bucket = req.input.bucket.clone();
     let cx = Cx::of("GetBucketCors", &req, &bucket, "")?;
     require_bucket(&cx, &bucket).await?;
-    let (xml, _) = match cx.state.buckets.bucket_metadata_sys.GetCorsConfigXML(&bucket).await {
+    let (xml, _) = match cx.state.buckets.bucket_metadata_sys.get_cors_config_xml(&bucket).await {
         Ok(found) => found,
-        Err(e) if s3lite_errkit::has(&e, &ConfigError::NotFound) => return Err(cx.deny(ErrNoSuchCORSConfiguration)),
+        Err(e) if s3lite_errkit::has(&e, &ConfigError::NotFound) => return Err(cx.deny(ERR_NO_SUCH_CORS_CONFIGURATION)),
         Err(e) => return Err(cx.fail(&e)),
     };
     let dto: CORSConfiguration = from_stored_xml(&xml, &[])?;
@@ -78,14 +78,14 @@ pub(crate) async fn delete_bucket_cors(
     let bucket = req.input.bucket.clone();
     let cx = Cx::of("DeleteBucketCors", &req, &bucket, "")?;
     require_bucket(&cx, &bucket).await?;
-    let updated_at = updateLocalBucketCORSMetadata(SrDeps::of(cx.state), &cx.objects, &bucket, None)
+    let updated_at = update_local_bucket_cors_metadata(SrDeps::of(cx.state), &cx.objects, &bucket, None)
         .await
         .map_err(|e| cx.fail(&e))?;
     let meta = SRBucketMeta {
-        Type: SRBucketMetaTypeCorsConfig.to_string(),
-        Bucket: bucket,
-        Cors: None,
-        UpdatedAt: updated_at,
+        type_: SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
+        bucket: bucket,
+        cors: None,
+        updated_at: updated_at,
         ..Default::default()
     };
     site_hook(&cx, meta).await;

@@ -70,51 +70,54 @@ fn is_zero_int(v: &i32) -> bool {
 //
 // - The current protocol version is 1.0.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct apiEndpoints {
+#[serde(rename = "apiEndpoints")]
+pub struct ApiEndpoints {
     #[serde(rename = "IAMEndpoint")]
-    pub IAMEndpoint: String,
+    pub iam_endpoint: String,
     #[serde(rename = "STSEndpoint")]
-    pub STSEndpoint: String,
+    pub sts_endpoint: String,
 }
 
 // globalVeeamForceSC (now `LifeState::veeam_force_sc`) is set by the environment variable _S3LITE_VEEAM_FORCE_SC
 // anonymous struct in systemInfo.ProtocolCapabilities
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct systemInfoProtocolCapabilities {
+#[serde(rename = "systemInfoProtocolCapabilities")]
+pub(crate) struct SystemInfoProtocolCapabilities {
     #[serde(rename = "CapacityInfo")]
-    pub CapacityInfo: bool,
+    pub capacity_info: bool,
     #[serde(rename = "UploadSessions")]
-    pub UploadSessions: bool,
+    pub upload_sessions: bool,
     #[serde(rename = "IAMSTS")]
-    pub IAMSTS: bool,
+    pub iamsts: bool,
 }
 
 // anonymous struct in systemInfo.SystemRecommendations
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct systemInfoSystemRecommendations {
+#[serde(rename = "systemInfoSystemRecommendations")]
+pub(crate) struct SystemInfoSystemRecommendations {
     #[serde(rename = "S3ConcurrentTaskLimit", skip_serializing_if = "is_zero_int")]
-    pub S3ConcurrentTaskLimit: i32,
+    pub s3_concurrent_task_limit: i32,
     #[serde(rename = "S3MultiObjectDeleteLimit", skip_serializing_if = "is_zero_int")]
-    pub S3MultiObjectDeleteLimit: i32,
+    pub s3_multi_object_delete_limit: i32,
     #[serde(rename = "StorageCurrentTaskLimit", skip_serializing_if = "is_zero_int")]
-    pub StorageCurrentTaskLimit: i32,
+    pub storage_current_task_limit: i32,
     #[serde(rename = "KbBlockSize")]
-    pub KBBlockSize: i32,
+    pub kb_block_size: i32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "SystemInfo")]
-pub(crate) struct systemInfo {
+pub(crate) struct SystemInfo {
     #[serde(rename = "ProtocolVersion")]
-    pub ProtocolVersion: String,
+    pub protocol_version: String,
     #[serde(rename = "ModelName")]
-    pub ModelName: String,
+    pub model_name: String,
     #[serde(rename = "ProtocolCapabilities")] // sic: tagged `mxl:` in the Go source
-    pub ProtocolCapabilities: systemInfoProtocolCapabilities,
+    pub protocol_capabilities: SystemInfoProtocolCapabilities,
     #[serde(rename = "APIEndpoints", skip_serializing_if = "Option::is_none")]
-    pub APIEndpoints: Option<apiEndpoints>,
+    pub api_endpoints: Option<ApiEndpoints>,
     #[serde(rename = "SystemRecommendations")]
-    pub SystemRecommendations: systemInfoSystemRecommendations,
+    pub system_recommendations: SystemInfoSystemRecommendations,
 }
 
 // This optional functionality allows vendors to report space information to Veeam products, and Veeam will make placement
@@ -123,26 +126,26 @@ pub(crate) struct systemInfo {
 // will augment the Veeam user interface and statistics, including free space warnings.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename = "CapacityInfo")]
-pub(crate) struct capacityInfo {
+pub(crate) struct CapacityInfo {
     #[serde(rename = "Capacity")]
-    pub Capacity: i64,
+    pub capacity: i64,
     #[serde(rename = "Available")]
-    pub Available: i64,
+    pub available: i64,
     #[serde(rename = "Used")]
-    pub Used: i64,
+    pub used: i64,
 }
 
-pub(crate) const systemXMLObject: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/system.xml";
-pub(crate) const capacityXMLObject: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/capacity.xml";
-pub(crate) const veeamAgentSubstr: &str = "APN/1.0 Veeam/1.0";
+pub(crate) const SYSTEM_XML_OBJECT: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/system.xml";
+pub(crate) const CAPACITY_XML_OBJECT: &str = ".system-d26a9498-cb7c-4a87-a44a-8ae204f5ba6c/capacity.xml";
+pub(crate) const VEEAM_AGENT_SUBSTR: &str = "APN/1.0 Veeam/1.0";
 
-pub(crate) fn isVeeamSOSAPIObject(object: &str) -> bool {
-    matches!(object, systemXMLObject | capacityXMLObject)
+pub(crate) fn is_veeam_sosapi_object(object: &str) -> bool {
+    matches!(object, SYSTEM_XML_OBJECT | CAPACITY_XML_OBJECT)
 }
 
 // isVeeamClient - returns true if the request is from Veeam client.
-pub(crate) fn isVeeamClient(ctx: &Ctx) -> bool {
-    logger::GetReqInfo(ctx).is_some_and(|ri| ri.UserAgent.contains(veeamAgentSubstr))
+pub(crate) fn is_veeam_client(ctx: &Ctx) -> bool {
+    logger::get_req_info(ctx).is_some_and(|ri| ri.user_agent.contains(VEEAM_AGENT_SUBSTR))
 }
 
 /// What the SOS API answers read: the quota system of the bucket state and the object layer the capacity comes from.
@@ -152,84 +155,84 @@ pub(crate) struct VeeamHost<'a> {
     pub api: &'a dyn ObjectLayer,
 }
 
-pub(crate) async fn veeamSOSAPIHeadObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, opts: ObjectOptions) -> Result<ObjectInfo> {
-    match veeamSOSAPIGetObject(host, ctx, obj, None, opts).await {
+pub(crate) async fn veeam_sosapi_head_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, opts: ObjectOptions) -> Result<ObjectInfo> {
+    match veeam_sosapi_get_object(host, ctx, obj, None, opts).await {
         Ok(mut gr) => {
-            let _ = gr.Close(); // Go ignores the returned error
-            Ok(gr.ObjInfo.clone())
+            let _ = gr.close(); // Go ignores the returned error
+            Ok(gr.obj_info.clone())
         }
         Err(err) => Err(err),
     }
 }
 
-pub(crate) async fn veeamSOSAPIGetObject(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
+pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj: ObjRef<'_>, rs: Option<&HTTPRangeSpec>, opts: ObjectOptions) -> Result<GetObjectReader> {
     let ObjRef { bucket, object } = obj;
     let buf: Vec<u8> = match object {
-        systemXMLObject => {
-            let mut si = systemInfo {
-                ProtocolVersion: "\"1.0\"".to_string(),
-                ModelName: "\"s3.lite ".to_string() + ReleaseTag + "\"",
+        SYSTEM_XML_OBJECT => {
+            let mut si = SystemInfo {
+                protocol_version: "\"1.0\"".to_string(),
+                model_name: "\"s3.lite ".to_string() + RELEASE_TAG + "\"",
                 ..Default::default()
             };
-            si.ProtocolCapabilities.CapacityInfo = true;
+            si.protocol_capabilities.capacity_info = true;
 
             // Default recommended block size with s3.lite.
-            si.SystemRecommendations.KBBlockSize = 4096;
+            si.system_recommendations.kb_block_size = 4096;
 
-            encodeResponse(&si)
+            encode_response(&si)
         }
-        capacityXMLObject => {
-            let objAPI = host.api;
-            let q = host.buckets.bucket_quota_sys.Get(ctx, bucket).await.unwrap_or(None);
-            let binfo = host.buckets.bucket_quota_sys.GetBucketUsageInfo(ctx, bucket).await;
+        CAPACITY_XML_OBJECT => {
+            let obj_api = host.api;
+            let q = host.buckets.bucket_quota_sys.get_value(ctx, bucket).await.unwrap_or(None);
+            let binfo = host.buckets.bucket_quota_sys.get_bucket_usage_info(ctx, bucket).await;
 
-            let mut ci = capacityInfo {
-                Used: binfo.Size as i64,
+            let mut ci = CapacityInfo {
+                used: binfo.size as i64,
                 ..Default::default()
             };
 
-            let quotaSize = getBucketQuotaSize(q.as_deref()) as i64;
+            let quota_size = get_bucket_quota_size(q.as_deref()) as i64;
 
-            if quotaSize == 0 {
-                let mut info = objAPI.StorageInfo(ctx, true).await;
-                info.Backend = objAPI.BackendInfo();
+            if quota_size == 0 {
+                let mut info = obj_api.storage_info(ctx, true).await;
+                info.backend = obj_api.backend_info();
 
-                ci.Capacity = GetTotalUsableCapacity(&info.Disks, &info) as i64;
+                ci.capacity = get_total_usable_capacity(&info.disks, &info) as i64;
             } else {
-                ci.Capacity = quotaSize;
+                ci.capacity = quota_size;
             }
-            ci.Available = ci.Capacity - ci.Used;
+            ci.available = ci.capacity - ci.used;
 
-            encodeResponse(&ci)
+            encode_response(&ci)
         }
         _ => {
             return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
     };
 
-    let etag = getMD5Hash(&buf);
+    let etag = get_md5_hash(&buf);
     let mut r = std::io::Cursor::new(buf);
-    let rSize = r.get_ref().len() as i64;
+    let r_size = r.get_ref().len() as i64;
 
-    let (mut off, mut length) = (0i64, rSize);
+    let (mut off, mut length) = (0i64, r_size);
     if let Some(rs) = rs {
-        let (o, l) = Some(rs.clone()).GetOffsetLength(rSize)?;
+        let (o, l) = Some(rs.clone()).get_offset_length(r_size)?;
         off = o;
         length = l;
     }
     let _ = std::io::Seek::seek(&mut r, std::io::SeekFrom::Start(off as u64)); // r.Seek(off, io.SeekStart)
 
-    NewGetObjectReaderFromReader(
+    new_get_object_reader_from_reader(
         Box::new(tokio::io::AsyncReadExt::take(r, length as u64)), // io.LimitReader(r, length)
         ObjectInfo {
-            Bucket: bucket.to_string(),
-            Name: object.to_string(),
-            Size: rSize,
-            IsLatest: true,
-            ContentType: mimeXML.to_string(),
-            NumVersions: 1,
-            ETag: etag,
-            ModTime: UTCNow(),
+            bucket: bucket.to_string(),
+            name: object.to_string(),
+            size: r_size,
+            is_latest: true,
+            content_type: MIME_XML.to_string(),
+            num_versions: 1,
+            e_tag: etag,
+            mod_time: utc_now(),
             ..Default::default()
         },
         &opts,

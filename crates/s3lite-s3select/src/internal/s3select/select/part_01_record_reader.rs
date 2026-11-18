@@ -31,117 +31,117 @@ use super::*;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub trait recordReader: Send {
+pub trait RecordReader: Send {
     // Read a record.
     // dst is optional but will be used if valid.
-    fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>>;
-    fn Close(&mut self) -> Result<()>;
+    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>>;
+    fn close(&mut self) -> Result<()>;
 }
 
 // recordReader adapters for the format packages (their Read/Close are inherent methods).
-impl recordReader for csv::Reader {
-    fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        csv::Reader::Read(self, dst)
+impl RecordReader for csv::Reader {
+    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+        csv::Reader::read_into(self, dst)
     }
 
-    fn Close(&mut self) -> Result<()> {
-        csv::Reader::Close(self)
-    }
-}
-
-impl recordReader for json::Reader {
-    fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        json::Reader::Read(self, dst)
-    }
-
-    fn Close(&mut self) -> Result<()> {
-        json::Reader::Close(self)
+    fn close(&mut self) -> Result<()> {
+        csv::Reader::close(self)
     }
 }
 
-impl recordReader for json::PReader {
-    fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        json::PReader::Read(self, dst)
+impl RecordReader for json::Reader {
+    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+        json::Reader::read_into(self, dst)
     }
 
-    fn Close(&mut self) -> Result<()> {
-        json::PReader::Close(self)
+    fn close(&mut self) -> Result<()> {
+        json::Reader::close(self)
+    }
+}
+
+impl RecordReader for json::PReader {
+    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+        json::PReader::read_into(self, dst)
+    }
+
+    fn close(&mut self) -> Result<()> {
+        json::PReader::close(self)
     }
 }
 
 #[cfg(feature = "parquet")]
-impl recordReader for parquet::Reader {
-    fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
-        parquet::Reader::Read(self, dst)
+impl RecordReader for parquet::Reader {
+    fn read_into(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
+        parquet::Reader::read_into(self, dst)
     }
 
-    fn Close(&mut self) -> Result<()> {
-        parquet::Reader::Close(self)
+    fn close(&mut self) -> Result<()> {
+        parquet::Reader::close(self)
     }
 }
 
 // newParquetReader opens the Parquet input; builds without the `parquet` feature reject it.
 #[cfg(feature = "parquet")]
-pub(crate) fn newParquetReader(rsc: Box<dyn ReadSeekCloser>, args: &parquet::ReaderArgs) -> Result<Box<dyn recordReader>> {
-    Ok(Box::new(parquet::NewParquetReader(rsc, Some(args))?))
+pub(crate) fn new_parquet_reader(rsc: Box<dyn ReadSeekCloser>, args: &parquet::ReaderArgs) -> Result<Box<dyn RecordReader>> {
+    Ok(Box::new(parquet::new_parquet_reader(rsc, Some(args))?))
 }
 
 #[cfg(not(feature = "parquet"))]
-pub(crate) fn newParquetReader(_: Box<dyn ReadSeekCloser>, _: &parquet::ReaderArgs) -> Result<Box<dyn recordReader>> {
+pub(crate) fn new_parquet_reader(_: Box<dyn ReadSeekCloser>, _: &parquet::ReaderArgs) -> Result<Box<dyn RecordReader>> {
     Err(anyhow!("parquet format parsing is not compiled into this build"))
 }
 
-pub(crate) const csvFormat: &str = "csv";
-pub(crate) const jsonFormat: &str = "json";
-pub(crate) const parquetFormat: &str = "parquet";
+pub(crate) const CSV_FORMAT: &str = "csv";
+pub(crate) const JSON_FORMAT: &str = "json";
+pub(crate) const PARQUET_FORMAT: &str = "parquet";
 
 /// CompressionType - represents value inside <CompressionType/> in request XML.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CompressionType(pub &'static str);
 
-pub(crate) const noneType: CompressionType = CompressionType("none");
-pub(crate) const gzipType: CompressionType = CompressionType("GZIP");
-pub(crate) const bzip2Type: CompressionType = CompressionType("BZIP2");
+pub(crate) const NONE_TYPE: CompressionType = CompressionType("none");
+pub(crate) const GZIP_TYPE: CompressionType = CompressionType("GZIP");
+pub(crate) const BZIP2_TYPE: CompressionType = CompressionType("BZIP2");
 
-pub(crate) const zstdType: CompressionType = CompressionType("ZSTD");
-pub(crate) const lz4Type: CompressionType = CompressionType("LZ4");
-pub const s2Type: CompressionType = CompressionType("S2");
-pub const snappyType: CompressionType = CompressionType("SNAPPY");
+pub(crate) const ZSTD_TYPE: CompressionType = CompressionType("ZSTD");
+pub(crate) const LZ4_TYPE: CompressionType = CompressionType("LZ4");
+pub const S2_TYPE: CompressionType = CompressionType("S2");
+pub const SNAPPY_TYPE: CompressionType = CompressionType("SNAPPY");
 
-pub(crate) const maxRecordSize: usize = 1 << 20; // 1 MiB
+pub(crate) const MAX_RECORD_SIZE: usize = 1 << 20; // 1 MiB
 
-pub static parquetSupport: LazyLock<bool> = LazyLock::new(|| {
+pub static PARQUET_SUPPORT: LazyLock<bool> = LazyLock::new(|| {
     // func init()
-    cfg!(feature = "parquet") && env::Get("S3LITE_API_SELECT_PARQUET", config::EnableOff) == config::EnableOn
+    cfg!(feature = "parquet") && env::get_value("S3LITE_API_SELECT_PARQUET", config::ENABLE_OFF) == config::ENABLE_ON
 });
 
-pub(crate) static bufPool: LazyLock<bpool::Pool<BytesBuffer>> = LazyLock::new(|| bpool::Pool {
-    New: Some(Box::new(|| {
+pub(crate) static BUF_POOL: LazyLock<bpool::Pool<BytesBuffer>> = LazyLock::new(|| bpool::Pool {
+    new: Some(Box::new(|| {
         // make a buffer with a reasonable capacity.
-        BytesBuffer::WithCapacity(maxRecordSize)
+        BytesBuffer::with_capacity(MAX_RECORD_SIZE)
     })),
     p: parking_lot::Mutex::new(Vec::new()),
 });
 
 /// bufio.Writer stand-in: buffers writes; Reset() drops pending data, Flush(dst) moves them to dst.
 #[derive(Default)]
-pub(crate) struct bufioWriter {
+pub(crate) struct BufioWriter {
     pub buf: Vec<u8>,
 }
 
-impl bufioWriter {
-    pub fn Reset(&mut self) {
+impl BufioWriter {
+    pub fn reset(&mut self) {
         self.buf.clear();
     }
 
-    pub fn Flush(&mut self, dst: &mut BytesBuffer) -> Result<()> {
+    pub fn flush_pending(&mut self, dst: &mut BytesBuffer) -> Result<()> {
         dst.write_all(&self.buf)?;
         self.buf.clear();
         Ok(())
     }
 }
 
-impl Write for bufioWriter {
+impl Write for BufioWriter {
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
         self.buf.extend_from_slice(p);
         Ok(p.len())
@@ -152,45 +152,45 @@ impl Write for bufioWriter {
     }
 }
 
-pub(crate) static bufioWriterPool: LazyLock<bpool::Pool<bufioWriter>> = LazyLock::new(|| bpool::Pool {
-    New: Some(Box::new(|| {
+pub(crate) static BUFIO_WRITER_POOL: LazyLock<bpool::Pool<BufioWriter>> = LazyLock::new(|| bpool::Pool {
+    new: Some(Box::new(|| {
         // io.Discard is just used to create the writer. Actual destination
         // writer is set later by Reset() before using it.
-        bufioWriter::default()
+        BufioWriter::default()
     })),
     p: parking_lot::Mutex::new(Vec::new()),
 });
 
 thread_local! {
     // s3Error raised while serde drives the custom (de)serializers below; see stashS3Error.
-    pub(crate) static lastS3Error: RefCell<Option<Error>> = RefCell::new(None);
+    pub(crate) static LAST_S3_ERROR: RefCell<Option<Error>> = RefCell::new(None);
 }
 
-pub(super) fn stashS3Error(err: Error) -> String {
+pub(super) fn stash_s3_error(err: Error) -> String {
     let s = err.to_string();
-    lastS3Error.with(|l| *l.borrow_mut() = Some(err));
+    LAST_S3_ERROR.with(|l| *l.borrow_mut() = Some(err));
     s
 }
 
 impl CompressionType {
-    pub(super) fn fromString(s: &str) -> Result<CompressionType> {
+    pub(super) fn from_string(s: &str) -> Result<CompressionType> {
         let upper = s.to_uppercase();
         Ok(if s == "" || upper == "NONE" {
-            noneType
-        } else if upper == gzipType.0 {
-            gzipType
-        } else if upper == bzip2Type.0 {
-            bzip2Type
-        } else if upper == snappyType.0 {
-            snappyType
-        } else if upper == s2Type.0 {
-            s2Type
-        } else if upper == zstdType.0 {
-            zstdType
-        } else if upper == lz4Type.0 {
-            lz4Type
+            NONE_TYPE
+        } else if upper == GZIP_TYPE.0 {
+            GZIP_TYPE
+        } else if upper == BZIP2_TYPE.0 {
+            BZIP2_TYPE
+        } else if upper == SNAPPY_TYPE.0 {
+            SNAPPY_TYPE
+        } else if upper == S2_TYPE.0 {
+            S2_TYPE
+        } else if upper == ZSTD_TYPE.0 {
+            ZSTD_TYPE
+        } else if upper == LZ4_TYPE.0 {
+            LZ4_TYPE
         } else {
-            return Err(errInvalidCompressionFormat(Some(anyhow!("invalid compression format '{s}'"))).into());
+            return Err(err_invalid_compression_format(Some(anyhow!("invalid compression format '{s}'"))).into());
         })
     }
 }
@@ -199,32 +199,33 @@ impl<'de> Deserialize<'de> for CompressionType {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let s = String::deserialize(deserializer)?;
         // InputSerialization.UnmarshalXML wraps the error of the nested CompressionType decode in errMalformedXML
-        CompressionType::fromString(&s).map_err(|e| D::Error::custom(stashS3Error(errMalformedXML(Some(e)).into())))
+        CompressionType::from_string(&s).map_err(|e| D::Error::custom(stash_s3_error(err_malformed_xml(Some(e)).into())))
     }
 }
 
 /// InputSerialization - represents elements inside <InputSerialization/> in request XML.
 #[derive(Default, Clone)]
 pub struct InputSerialization {
-    pub CompressionType: CompressionType,
-    pub(crate) CSVArgs: csv::ReaderArgs,
-    pub(crate) JSONArgs: json::ReaderArgs,
-    pub(crate) ParquetArgs: parquet::ReaderArgs,
+    pub compression_type: CompressionType,
+    pub(crate) csv_args: csv::ReaderArgs,
+    pub(crate) json_args: json::ReaderArgs,
+    pub(crate) parquet_args: parquet::ReaderArgs,
     pub unmarshaled: bool,
     pub format: String,
 }
 
 /// Make subtype to avoid recursive UnmarshalXML().
 #[derive(Default, Deserialize)]
-pub(crate) struct subInputSerialization {
+#[serde(rename = "subInputSerialization")]
+pub(crate) struct SubInputSerialization {
     #[serde(rename = "CompressionType", default)]
-    pub CompressionType: CompressionType,
+    pub compression_type: CompressionType,
     #[serde(rename = "CSV", default)]
-    pub CSVArgs: csv::ReaderArgs,
+    pub csv_args: csv::ReaderArgs,
     #[serde(rename = "JSON", default)]
-    pub JSONArgs: json::ReaderArgs,
+    pub json_args: json::ReaderArgs,
     #[serde(rename = "Parquet", default)]
-    pub ParquetArgs: parquet::ReaderArgs,
+    pub parquet_args: parquet::ReaderArgs,
     #[serde(skip)]
     pub unmarshaled: bool,
     #[serde(skip)]
@@ -233,51 +234,51 @@ pub(crate) struct subInputSerialization {
 
 impl InputSerialization {
     /// IsEmpty - returns whether input serialization is empty or not.
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         !self.unmarshaled
     }
 
-    pub(super) fn fromSub(&mut self, mut parsedInput: subInputSerialization) -> Result<()> {
+    pub(super) fn from_sub(&mut self, mut parsed_input: SubInputSerialization) -> Result<()> {
         // If no compression is specified, set to noneType
-        if parsedInput.CompressionType.0 == "" {
-            parsedInput.CompressionType = noneType;
+        if parsed_input.compression_type.0 == "" {
+            parsed_input.compression_type = NONE_TYPE;
         }
 
-        parsedInput.format = parsedInput.detectFormat()?;
+        parsed_input.format = parsed_input.detect_format()?;
 
         *self = InputSerialization {
-            CompressionType: parsedInput.CompressionType,
-            CSVArgs: parsedInput.CSVArgs,
-            JSONArgs: parsedInput.JSONArgs,
-            ParquetArgs: parsedInput.ParquetArgs,
-            unmarshaled: parsedInput.unmarshaled,
-            format: parsedInput.format,
+            compression_type: parsed_input.compression_type,
+            csv_args: parsed_input.csv_args,
+            json_args: parsed_input.json_args,
+            parquet_args: parsed_input.parquet_args,
+            unmarshaled: parsed_input.unmarshaled,
+            format: parsed_input.format,
         };
         self.unmarshaled = true;
         Ok(())
     }
 }
 
-impl subInputSerialization {
+impl SubInputSerialization {
     // the format of the one data source the input serialization names
-    fn detectFormat(&self) -> Result<String> {
+    fn detect_format(&self) -> Result<String> {
         let mut found = Vec::new();
-        if !self.CSVArgs.IsEmpty() {
-            found.push(csvFormat);
+        if !self.csv_args.is_blank() {
+            found.push(CSV_FORMAT);
         }
-        if !self.JSONArgs.IsEmpty() {
-            found.push(jsonFormat);
+        if !self.json_args.is_blank() {
+            found.push(JSON_FORMAT);
         }
-        if !self.ParquetArgs.IsEmpty() {
-            if self.CompressionType.0 != "" && self.CompressionType != noneType {
-                return Err(errInvalidRequestParameter(Some(anyhow!("CompressionType must be NONE for Parquet format"))).into());
+        if !self.parquet_args.is_blank() {
+            if self.compression_type.0 != "" && self.compression_type != NONE_TYPE {
+                return Err(err_invalid_request_parameter(Some(anyhow!("CompressionType must be NONE for Parquet format"))).into());
             }
 
-            found.push(parquetFormat);
+            found.push(PARQUET_FORMAT);
         }
 
         let [format] = found[..] else {
-            return Err(errInvalidDataSource(None).into());
+            return Err(err_invalid_data_source(None).into());
         };
         Ok(format.to_string())
     }
@@ -285,9 +286,9 @@ impl subInputSerialization {
 
 impl<'de> Deserialize<'de> for InputSerialization {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let sub = subInputSerialization::deserialize(deserializer)?;
+        let sub = SubInputSerialization::deserialize(deserializer)?;
         let mut input = InputSerialization::default();
-        input.fromSub(sub).map_err(|e| D::Error::custom(stashS3Error(e)))?;
+        input.from_sub(sub).map_err(|e| D::Error::custom(stash_s3_error(e)))?;
         Ok(input)
     }
 }
@@ -295,19 +296,20 @@ impl<'de> Deserialize<'de> for InputSerialization {
 /// OutputSerialization - represents elements inside <OutputSerialization/> in request XML.
 #[derive(Default, Clone)]
 pub struct OutputSerialization {
-    pub(crate) CSVArgs: csv::WriterArgs,
-    pub(crate) JSONArgs: json::WriterArgs,
+    pub(crate) csv_args: csv::WriterArgs,
+    pub(crate) json_args: json::WriterArgs,
     pub unmarshaled: bool,
     pub format: String,
 }
 
 /// Make subtype to avoid recursive UnmarshalXML().
 #[derive(Default, Deserialize)]
-pub(crate) struct subOutputSerialization {
+#[serde(rename = "subOutputSerialization")]
+pub(crate) struct SubOutputSerialization {
     #[serde(rename = "CSV", default)]
-    pub CSVArgs: csv::WriterArgs,
+    pub csv_args: csv::WriterArgs,
     #[serde(rename = "JSON", default)]
-    pub JSONArgs: json::WriterArgs,
+    pub json_args: json::WriterArgs,
     #[serde(skip)]
     pub unmarshaled: bool,
     #[serde(skip)]
@@ -316,29 +318,29 @@ pub(crate) struct subOutputSerialization {
 
 impl OutputSerialization {
     /// IsEmpty - returns whether output serialization is empty or not.
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         !self.unmarshaled
     }
 
-    pub(super) fn fromSub(&mut self, mut parsedOutput: subOutputSerialization) -> Result<()> {
+    pub(super) fn from_sub(&mut self, mut parsed_output: SubOutputSerialization) -> Result<()> {
         let mut found = 0;
-        if !parsedOutput.CSVArgs.IsEmpty() {
-            parsedOutput.format = csvFormat.to_string();
+        if !parsed_output.csv_args.is_blank() {
+            parsed_output.format = CSV_FORMAT.to_string();
             found += 1;
         }
-        if !parsedOutput.JSONArgs.IsEmpty() {
-            parsedOutput.format = jsonFormat.to_string();
+        if !parsed_output.json_args.is_blank() {
+            parsed_output.format = JSON_FORMAT.to_string();
             found += 1;
         }
         if found != 1 {
-            return Err(errObjectSerializationConflict(Some(anyhow!("either CSV or JSON should be present in OutputSerialization"))).into());
+            return Err(err_object_serialization_conflict(Some(anyhow!("either CSV or JSON should be present in OutputSerialization"))).into());
         }
 
         *self = OutputSerialization {
-            CSVArgs: parsedOutput.CSVArgs,
-            JSONArgs: parsedOutput.JSONArgs,
-            unmarshaled: parsedOutput.unmarshaled,
-            format: parsedOutput.format,
+            csv_args: parsed_output.csv_args,
+            json_args: parsed_output.json_args,
+            unmarshaled: parsed_output.unmarshaled,
+            format: parsed_output.format,
         };
         self.unmarshaled = true;
         Ok(())
@@ -347,9 +349,9 @@ impl OutputSerialization {
 
 impl<'de> Deserialize<'de> for OutputSerialization {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let sub = subOutputSerialization::deserialize(deserializer)?;
+        let sub = SubOutputSerialization::deserialize(deserializer)?;
         let mut output = OutputSerialization::default();
-        output.fromSub(sub).map_err(|e| D::Error::custom(stashS3Error(e)))?;
+        output.from_sub(sub).map_err(|e| D::Error::custom(stash_s3_error(e)))?;
         Ok(output)
     }
 }
@@ -358,7 +360,7 @@ impl<'de> Deserialize<'de> for OutputSerialization {
 #[derive(Default, Clone, Deserialize)]
 pub(crate) struct RequestProgress {
     #[serde(rename = "Enabled", default)]
-    pub Enabled: bool,
+    pub enabled: bool,
 }
 
 /// ScanRange represents the ScanRange parameter.
@@ -366,9 +368,9 @@ pub(crate) struct RequestProgress {
 pub struct ScanRange {
     /// Start is the byte offset to read from (from the start of the file).
     #[serde(rename = "Start", default)]
-    pub Start: Option<u64>,
+    pub start: Option<u64>,
     /// End is the offset of the last byte that should be returned when Start
     /// is set, otherwise it is the offset from EOF to start reading.
     #[serde(rename = "End", default)]
-    pub End: Option<u64>,
+    pub end: Option<u64>,
 }

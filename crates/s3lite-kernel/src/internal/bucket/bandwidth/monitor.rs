@@ -29,7 +29,7 @@ pub mod rate {
         pub state: parking_lot::Mutex<(f64, std::time::Instant)>,
     }
 
-    pub(crate) fn NewLimiter(r: Limit, b: i64) -> Limiter {
+    pub(crate) fn new_limiter(r: Limit, b: i64) -> Limiter {
         Limiter { limit: r, burst: b, state: parking_lot::Mutex::new((b as f64, std::time::Instant::now())) }
     }
 
@@ -41,18 +41,18 @@ pub mod rate {
             st.1 = now;
         }
 
-        pub(crate) fn Burst(&self) -> i64 {
+        pub(crate) fn burst(&self) -> i64 {
             self.burst
         }
 
         /// Tokens returns the number of tokens available now.
-        pub fn Tokens(&self) -> f64 {
+        pub fn tokens(&self) -> f64 {
             let mut st = self.state.lock();
             self.advance(&mut st);
             st.0
         }
 
-        pub(crate) async fn WaitN(&self, ctx: &CancellationToken, n: isize) -> Result<()> {
+        pub(crate) async fn wait_n(&self, ctx: &CancellationToken, n: isize) -> Result<()> {
             let n = n as i64;
             if n > self.burst {
                 return Err(anyhow!("rate: Wait(n={}) exceeds limiter's burst {}", n, self.burst));
@@ -61,7 +61,7 @@ pub mod rate {
                 return Err(anyhow!("rate: Wait(n={}) would exceed context deadline", n));
             }
             let wait = self.reserve(n);
-            self.sleepOrGiveBack(ctx, wait, n).await
+            self.sleep_or_give_back(ctx, wait, n).await
         }
 
         /// Takes `n` tokens and returns for how many seconds the caller has to wait for them.
@@ -73,7 +73,7 @@ pub mod rate {
         }
 
         /// Sleeps `wait` seconds; when `ctx` is canceled first the `n` reserved tokens are given back.
-        async fn sleepOrGiveBack(&self, ctx: &CancellationToken, wait: f64, n: i64) -> Result<()> {
+        async fn sleep_or_give_back(&self, ctx: &CancellationToken, wait: f64, n: i64) -> Result<()> {
             if wait <= 0.0 {
                 return Ok(());
             }
@@ -91,52 +91,52 @@ pub mod rate {
     }
 }
 
-pub struct bucketThrottle {
-    pub(crate) Limiter: Option<Arc<rate::Limiter>>, // embedded *rate.Limiter
-    pub NodeBandwidthPerSec: i64,
+pub struct BucketThrottle {
+    pub(crate) limiter: Option<Arc<rate::Limiter>>, // embedded *rate.Limiter
+    pub node_bandwidth_per_sec: i64,
 }
 
-impl Default for bucketThrottle {
+impl Default for BucketThrottle {
     fn default() -> Self {
-        bucketThrottle { Limiter: None, NodeBandwidthPerSec: 0 }
+        BucketThrottle { limiter: None, node_bandwidth_per_sec: 0 }
     }
 }
 
 /// Monitor holds the state of the global bucket monitor
 pub struct Monitor {
     // tlock (mutex for bucket throttling) is folded into bucketsThrottle
-    pub bucketsThrottle: parking_lot::RwLock<HashMap<BucketOptions, Arc<parking_lot::RwLock<bucketThrottle>>>>,
+    pub buckets_throttle: parking_lot::RwLock<HashMap<BucketOptions, Arc<parking_lot::RwLock<BucketThrottle>>>>,
     // mlock (mutex for bucket measurement) is folded into bucketsMeasurement
-    pub bucketsMeasurement: parking_lot::RwLock<HashMap<BucketOptions, Arc<bucketMeasurement>>>, // Buckets with objects in flight
+    pub buckets_measurement: parking_lot::RwLock<HashMap<BucketOptions, Arc<BucketMeasurement>>>, // Buckets with objects in flight
 
-    pub bucketMovingAvgTicker: parking_lot::Mutex<Option<tokio::time::Interval>>, // Ticker for calculating moving averages
+    pub bucket_moving_avg_ticker: parking_lot::Mutex<Option<tokio::time::Interval>>, // Ticker for calculating moving averages
     pub ctx: CancellationToken, // Context for generate
-    pub NodeCount: u64,
+    pub node_count: u64,
 }
 
 /// NewMonitor returns a monitor with defaults.
-pub fn NewMonitor(ctx: CancellationToken, numNodes: u64) -> Arc<Monitor> {
+pub fn new_monitor(ctx: CancellationToken, num_nodes: u64) -> Arc<Monitor> {
     let m = Arc::new(Monitor {
-        bucketsMeasurement: parking_lot::RwLock::new(HashMap::new()),
-        bucketsThrottle: parking_lot::RwLock::new(HashMap::new()),
-        bucketMovingAvgTicker: parking_lot::Mutex::new(Some(tokio::time::interval(Duration::from_secs(2)))),
+        buckets_measurement: parking_lot::RwLock::new(HashMap::new()),
+        buckets_throttle: parking_lot::RwLock::new(HashMap::new()),
+        bucket_moving_avg_ticker: parking_lot::Mutex::new(Some(tokio::time::interval(Duration::from_secs(2)))),
         ctx,
-        NodeCount: numNodes,
+        node_count: num_nodes,
     });
     let m2 = m.clone();
     spawn_supervised("bandwidth moving average", m.ctx.clone(), move || {
         let m2 = m2.clone();
-        async move { m2.trackEWMA().await }
+        async move { m2.track_ewma().await }
     });
     m
 }
 
 impl Monitor {
-    pub(crate) fn updateMeasurement(&self, opts: &BucketOptions, bytes: u64) {
-        let mut mlock = self.bucketsMeasurement.write();
+    pub(crate) fn update_measurement(&self, opts: &BucketOptions, bytes: u64) {
+        let mut mlock = self.buckets_measurement.write();
 
-        let tm = mlock.get(opts).cloned().unwrap_or_else(|| Arc::new(bucketMeasurement::default()));
-        tm.incrementBytes(bytes);
+        let tm = mlock.get(opts).cloned().unwrap_or_else(|| Arc::new(BucketMeasurement::default()));
+        tm.increment_bytes(bytes);
         mlock.insert(opts.clone(), tm);
     }
 }
@@ -145,7 +145,7 @@ impl Monitor {
 pub(crate) type SelectionFunction = Box<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// SelectBuckets will select all the buckets passed in.
-pub fn SelectBuckets(buckets: Vec<String>) -> SelectionFunction {
+pub fn select_buckets(buckets: Vec<String>) -> SelectionFunction {
     if buckets.len() == 0 {
         return Box::new(|_bucket: &str| true);
     }
@@ -156,9 +156,9 @@ pub fn SelectBuckets(buckets: Vec<String>) -> SelectionFunction {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Details {
     #[serde(rename = "limitInBits")]
-    pub LimitInBytesPerSecond: i64,
+    pub limit_in_bytes_per_second: i64,
     #[serde(rename = "currentBandwidth")]
-    pub CurrentBandwidthInBytesPerSecond: f64,
+    pub current_bandwidth_in_bytes_per_second: f64,
 }
 
 /// BucketBandwidthReport captures the details for all buckets.
@@ -166,31 +166,31 @@ pub struct Details {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BucketBandwidthReport {
     #[serde(rename = "bucketStats", default, skip_serializing_if = "HashMap::is_empty")]
-    pub BucketStats: HashMap<BucketOptions, Details>,
+    pub bucket_stats: HashMap<BucketOptions, Details>,
 }
 
 impl Monitor {
     /// GetReport gets the report for all bucket bandwidth details.
-    pub fn GetReport(&self, selectBucket: &SelectionFunction) -> BucketBandwidthReport {
+    pub fn get_report(&self, select_bucket: &SelectionFunction) -> BucketBandwidthReport {
         // mlock.RLock is taken inside getReport (lock folded into the map)
-        self.getReport(selectBucket)
+        self.build_report(select_bucket)
     }
 
-    pub(crate) fn getReport(&self, selectBucket: &SelectionFunction) -> BucketBandwidthReport {
-        let mut report = BucketBandwidthReport { BucketStats: HashMap::new() };
-        let mlock = self.bucketsMeasurement.read();
-        for (bucketOpts, bucketMeasurement) in mlock.iter() {
-            if !selectBucket(&bucketOpts.Name) {
+    pub(crate) fn build_report(&self, select_bucket: &SelectionFunction) -> BucketBandwidthReport {
+        let mut report = BucketBandwidthReport { bucket_stats: HashMap::new() };
+        let mlock = self.buckets_measurement.read();
+        for (bucket_opts, bucket_measurement) in mlock.iter() {
+            if !select_bucket(&bucket_opts.name) {
                 continue;
             }
-            let tlock = self.bucketsThrottle.read();
-            if let Some(tgtThrottle) = tlock.get(bucketOpts) {
-                let currBw = bucketMeasurement.getExpMovingAvgBytesPerSecond();
-                report.BucketStats.insert(
-                    bucketOpts.clone(),
+            let tlock = self.buckets_throttle.read();
+            if let Some(tgt_throttle) = tlock.get(bucket_opts) {
+                let curr_bw = bucket_measurement.get_exp_moving_avg_bytes_per_second();
+                report.bucket_stats.insert(
+                    bucket_opts.clone(),
                     Details {
-                        LimitInBytesPerSecond: tgtThrottle.read().NodeBandwidthPerSec * (self.NodeCount as i64),
-                        CurrentBandwidthInBytesPerSecond: currBw,
+                        limit_in_bytes_per_second: tgt_throttle.read().node_bandwidth_per_sec * (self.node_count as i64),
+                        current_bandwidth_in_bytes_per_second: curr_bw,
                     },
                 );
             }
@@ -198,14 +198,14 @@ impl Monitor {
         report
     }
 
-    pub async fn trackEWMA(&self) {
+    pub async fn track_ewma(&self) {
         // A restart after a panic finds the ticker taken: start a fresh one.
-        let taken = self.bucketMovingAvgTicker.lock().take();
+        let taken = self.bucket_moving_avg_ticker.lock().take();
         let mut ticker = taken.unwrap_or_else(|| tokio::time::interval(Duration::from_secs(2)));
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
-                    self.updateMovingAvg();
+                    self.update_moving_avg();
                 }
                 _ = self.ctx.cancelled() => {
                     return;
@@ -214,65 +214,65 @@ impl Monitor {
         }
     }
 
-    pub fn updateMovingAvg(&self) {
-        let mlock = self.bucketsMeasurement.write();
-        for (_, bucketMeasurement) in mlock.iter() {
-            bucketMeasurement.updateExponentialMovingAverage(Instant::now());
+    pub fn update_moving_avg(&self) {
+        let mlock = self.buckets_measurement.write();
+        for (_, bucket_measurement) in mlock.iter() {
+            bucket_measurement.update_exponential_moving_average(Instant::now());
         }
     }
 
     pub fn init(&self, opts: &BucketOptions) {
-        let mut mlock = self.bucketsMeasurement.write();
+        let mut mlock = self.buckets_measurement.write();
 
         if !mlock.contains_key(opts) {
-            mlock.insert(opts.clone(), Arc::new(newBucketMeasurement(Instant::now())));
+            mlock.insert(opts.clone(), Arc::new(new_bucket_measurement(Instant::now())));
         }
     }
 
     /// DeleteBucket deletes monitoring the 'bucket'
-    pub fn DeleteBucket(&self, bucket: &str) {
+    pub fn delete_bucket(&self, bucket: &str) {
         {
-            let mut tlock = self.bucketsThrottle.write();
-            tlock.retain(|opts, _| !(opts.Name == bucket));
+            let mut tlock = self.buckets_throttle.write();
+            tlock.retain(|opts, _| !(opts.name == bucket));
         }
 
         {
-            let mut mlock = self.bucketsMeasurement.write();
-            mlock.retain(|opts, _| !(opts.Name == bucket));
+            let mut mlock = self.buckets_measurement.write();
+            mlock.retain(|opts, _| !(opts.name == bucket));
         }
     }
 
     /// DeleteBucketThrottle deletes monitoring for a bucket's target
-    pub fn DeleteBucketThrottle(&self, bucket: &str, arn: &str) {
-        let key = BucketOptions { Name: bucket.to_string(), ReplicationARN: arn.to_string() };
-        self.bucketsThrottle.write().remove(&key);
-        self.bucketsMeasurement.write().remove(&key);
+    pub fn delete_bucket_throttle(&self, bucket: &str, arn: &str) {
+        let key = BucketOptions { name: bucket.to_string(), replication_arn: arn.to_string() };
+        self.buckets_throttle.write().remove(&key);
+        self.buckets_measurement.write().remove(&key);
     }
 
     /// throttle returns currently configured throttle for this bucket
-    pub fn throttle(&self, opts: &BucketOptions) -> Option<Arc<parking_lot::RwLock<bucketThrottle>>> {
-        let tlock = self.bucketsThrottle.read();
+    pub fn throttle(&self, opts: &BucketOptions) -> Option<Arc<parking_lot::RwLock<BucketThrottle>>> {
+        let tlock = self.buckets_throttle.read();
         tlock.get(opts).cloned()
     }
 
     /// SetBandwidthLimit sets the bandwidth limit for a bucket
-    pub fn SetBandwidthLimit(&self, bucket: &str, arn: &str, limit: i64) {
-        let mut tlock = self.bucketsThrottle.write();
-        let limitBytes = limit / (self.NodeCount as i64);
-        let key = BucketOptions { Name: bucket.to_string(), ReplicationARN: arn.to_string() };
+    pub fn set_bandwidth_limit(&self, bucket: &str, arn: &str, limit: i64) {
+        let mut tlock = self.buckets_throttle.write();
+        let limit_bytes = limit / (self.node_count as i64);
+        let key = BucketOptions { name: bucket.to_string(), replication_arn: arn.to_string() };
         let throttle =
-            tlock.get(&key).cloned().unwrap_or_else(|| Arc::new(parking_lot::RwLock::new(bucketThrottle::default())));
+            tlock.get(&key).cloned().unwrap_or_else(|| Arc::new(parking_lot::RwLock::new(BucketThrottle::default())));
         {
             let mut t = throttle.write();
-            t.NodeBandwidthPerSec = limitBytes;
-            t.Limiter = Some(Arc::new(rate::NewLimiter(limitBytes as f64, limitBytes)));
+            t.node_bandwidth_per_sec = limit_bytes;
+            t.limiter = Some(Arc::new(rate::new_limiter(limit_bytes as f64, limit_bytes)));
         }
         tlock.insert(key, throttle);
     }
 
     /// IsThrottled returns true if a bucket has bandwidth throttling enabled.
-    pub fn IsThrottled(&self, bucket: &str, arn: &str) -> bool {
-        let tlock = self.bucketsThrottle.read();
-        tlock.contains_key(&BucketOptions { Name: bucket.to_string(), ReplicationARN: arn.to_string() })
+    pub fn is_throttled(&self, bucket: &str, arn: &str) -> bool {
+        let tlock = self.buckets_throttle.read();
+        tlock.contains_key(&BucketOptions { name: bucket.to_string(), replication_arn: arn.to_string() })
     }
 }

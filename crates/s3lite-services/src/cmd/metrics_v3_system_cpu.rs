@@ -6,60 +6,60 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
-pub(crate) const sysCPUAvgIdle: &str = "avg_idle";
-pub(crate) const sysCPUAvgIOWait: &str = "avg_iowait";
-pub(crate) const sysCPULoad: &str = "load";
-pub(crate) const sysCPULoadPerc: &str = "load_perc";
-pub(crate) const sysCPUNice: &str = "nice";
-pub(crate) const sysCPUSteal: &str = "steal";
-pub(crate) const sysCPUSystem: &str = "system";
-pub(crate) const sysCPUUser: &str = "user";
+pub(crate) const SYS_CPU_AVG_IDLE: &str = "avg_idle";
+pub(crate) const SYS_CPU_AVG_IO_WAIT: &str = "avg_iowait";
+pub(crate) const SYS_CPU_LOAD: &str = "load";
+pub(crate) const SYS_CPU_LOAD_PERC: &str = "load_perc";
+pub(crate) const SYS_CPU_NICE: &str = "nice";
+pub(crate) const SYS_CPU_STEAL: &str = "steal";
+pub(crate) const SYS_CPU_SYSTEM: &str = "system";
+pub(crate) const SYS_CPU_USER: &str = "user";
 
-pub(crate) static sysCPUAvgIdleMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUAvgIdle, "Average CPU idle time", &[]));
-pub(crate) static sysCPUAvgIOWaitMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUAvgIOWait, "Average CPU IOWait time", &[]));
-pub(crate) static sysCPULoadMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPULoad, "CPU load average 1min", &[]));
-pub(crate) static sysCPULoadPercMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPULoadPerc, "CPU load average 1min (percentage)", &[]));
-pub(crate) static sysCPUNiceMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUNice, "CPU nice time", &[]));
-pub(crate) static sysCPUStealMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUSteal, "CPU steal time", &[]));
-pub(crate) static sysCPUSystemMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUSystem, "CPU system time", &[]));
-pub(crate) static sysCPUUserMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(sysCPUUser, "CPU user time", &[]));
+pub(crate) static SYS_CPU_AVG_IDLE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_AVG_IDLE, "Average CPU idle time", &[]));
+pub(crate) static SYS_CPU_AVG_IO_WAIT_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_AVG_IO_WAIT, "Average CPU IOWait time", &[]));
+pub(crate) static SYS_CPU_LOAD_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_LOAD, "CPU load average 1min", &[]));
+pub(crate) static SYS_CPU_LOAD_PERC_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_LOAD_PERC, "CPU load average 1min (percentage)", &[]));
+pub(crate) static SYS_CPU_NICE_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_NICE, "CPU nice time", &[]));
+pub(crate) static SYS_CPU_STEAL_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_STEAL, "CPU steal time", &[]));
+pub(crate) static SYS_CPU_SYSTEM_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_SYSTEM, "CPU system time", &[]));
+pub(crate) static SYS_CPU_USER_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(SYS_CPU_USER, "CPU user time", &[]));
 
 /// loadCPUMetrics - `MetricsLoaderFn` for system CPU metrics.
-pub(crate) fn loadCPUMetrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    let cpuMetrics = c.cpuMetrics.Get().unwrap_or_default();
+pub(crate) fn load_cpu_metrics(tele: &'static TeleState, _ctx: &Ctx, m: &mut MetricValues, c: &MetricsCache) -> Result<()> {
+    let cpu_metrics = c.cpu_metrics.get_value().unwrap_or_default();
 
-    if let Some(LoadStat) = &cpuMetrics.LoadStat {
-        m.Set(sysCPULoad, LoadStat.Load1, &[]);
-        let perc = LoadStat.Load1 * 100.0 / cpuMetrics.CPUCount as f64;
-        m.Set(sysCPULoadPerc, (perc * 100.0).round() / 100.0, &[]);
+    if let Some(load_stat) = &cpu_metrics.load_stat {
+        m.set(SYS_CPU_LOAD, load_stat.load1, &[]);
+        let perc = load_stat.load1 * 100.0 / cpu_metrics.cpu_count as f64;
+        m.set(SYS_CPU_LOAD_PERC, (perc * 100.0).round() / 100.0, &[]);
     }
 
-    let ts = &cpuMetrics.TimesStat;
+    let ts = &cpu_metrics.times_stat;
     if let Some(ts) = ts {
-        let tot = ts.User + ts.System + ts.Idle + ts.Iowait + ts.Nice + ts.Steal;
-        let cpuUserVal = (ts.User / tot * 100.0 * 100.0).round() / 100.0;
-        m.Set(sysCPUUser, cpuUserVal, &[]);
-        let cpuSystemVal = (ts.System / tot * 100.0 * 100.0).round() / 100.0;
-        m.Set(sysCPUSystem, cpuSystemVal, &[]);
-        let cpuNiceVal = (ts.Nice / tot * 100.0 * 100.0).round() / 100.0;
-        m.Set(sysCPUNice, cpuNiceVal, &[]);
-        let cpuStealVal = (ts.Steal / tot * 100.0 * 100.0).round() / 100.0;
-        m.Set(sysCPUSteal, cpuStealVal, &[]);
+        let tot = ts.user + ts.system + ts.idle + ts.iowait + ts.nice + ts.steal;
+        let cpu_user_val = (ts.user / tot * 100.0 * 100.0).round() / 100.0;
+        m.set(SYS_CPU_USER, cpu_user_val, &[]);
+        let cpu_system_val = (ts.system / tot * 100.0 * 100.0).round() / 100.0;
+        m.set(SYS_CPU_SYSTEM, cpu_system_val, &[]);
+        let cpu_nice_val = (ts.nice / tot * 100.0 * 100.0).round() / 100.0;
+        m.set(SYS_CPU_NICE, cpu_nice_val, &[]);
+        let cpu_steal_val = (ts.steal / tot * 100.0 * 100.0).round() / 100.0;
+        m.set(SYS_CPU_STEAL, cpu_steal_val, &[]);
     }
 
     // metrics-resource.go runs a job to collect resource metrics including their Avg values and
     // stores them in resourceMetricsMap. We can use it to get the Avg values of CPU idle and IOWait.
     let _g = tele.resource_metrics_map_mu.read();
     let rmm = tele.resource_metrics_map.read();
-    let cpuResourceMetrics = rmm.get(&cpuSubsystem);
-    if let Some(cpuResourceMetrics) = cpuResourceMetrics {
-        if let Some(cpuIdleMetric) = cpuResourceMetrics.get(&getResourceKey(&cpuIdle, &HashMap::new())) {
-            let avgVal = (cpuIdleMetric.Avg * 100.0).round() / 100.0;
-            m.Set(sysCPUAvgIdle, avgVal, &[]);
+    let cpu_resource_metrics = rmm.get(&CPU_SUBSYSTEM);
+    if let Some(cpu_resource_metrics) = cpu_resource_metrics {
+        if let Some(cpu_idle_metric) = cpu_resource_metrics.get(&get_resource_key(&CPU_IDLE, &HashMap::new())) {
+            let avg_val = (cpu_idle_metric.avg * 100.0).round() / 100.0;
+            m.set(SYS_CPU_AVG_IDLE, avg_val, &[]);
         }
-        if let Some(cpuIOWaitMetric) = cpuResourceMetrics.get(&getResourceKey(&cpuIOWait, &HashMap::new())) {
-            let avgVal = (cpuIOWaitMetric.Avg * 100.0).round() / 100.0;
-            m.Set(sysCPUAvgIOWait, avgVal, &[]);
+        if let Some(cpu_io_wait_metric) = cpu_resource_metrics.get(&get_resource_key(&CPU_IO_WAIT, &HashMap::new())) {
+            let avg_val = (cpu_io_wait_metric.avg * 100.0).round() / 100.0;
+            m.set(SYS_CPU_AVG_IO_WAIT, avg_val, &[]);
         }
     }
     Ok(())

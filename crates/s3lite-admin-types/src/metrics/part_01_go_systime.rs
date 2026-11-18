@@ -27,23 +27,23 @@ pub mod go_systime {
 pub struct MetricType(pub u64);
 
 // MetricsNone indicates no metrics.
-pub const MetricsNone: MetricType = MetricType(0);
+pub const METRICS_NONE: MetricType = MetricType(0);
 
 // Go: one const block with `MetricsScanner MetricType = 1 << iota` (iota = 0 here: MetricsNone is declared in
 // another block),
 // so MetricsScanner is bit 0. the metrics call takes these bit values in `types=`.
-pub const MetricsScanner: MetricType = MetricType(1 << 0);
-pub const MetricsDisk: MetricType = MetricType(1 << 1);
-pub const MetricsOS: MetricType = MetricType(1 << 2);
-pub const MetricsBatchJobs: MetricType = MetricType(1 << 3);
-pub const MetricsSiteResync: MetricType = MetricType(1 << 4);
-pub const MetricNet: MetricType = MetricType(1 << 5);
-pub const MetricsMem: MetricType = MetricType(1 << 6);
-pub const MetricsCPU: MetricType = MetricType(1 << 7);
-pub const MetricsRPC: MetricType = MetricType(1 << 8);
-pub const MetricsRuntime: MetricType = MetricType(1 << 9);
+pub const METRICS_SCANNER: MetricType = MetricType(1 << 0);
+pub const METRICS_DISK: MetricType = MetricType(1 << 1);
+pub const METRICS_OS: MetricType = MetricType(1 << 2);
+pub const METRICS_BATCH_JOBS: MetricType = MetricType(1 << 3);
+pub const METRICS_SITE_RESYNC: MetricType = MetricType(1 << 4);
+pub const METRIC_NET: MetricType = MetricType(1 << 5);
+pub const METRICS_MEM: MetricType = MetricType(1 << 6);
+pub const METRICS_CPU: MetricType = MetricType(1 << 7);
+pub const METRICS_RPC: MetricType = MetricType(1 << 8);
+pub const METRICS_RUNTIME: MetricType = MetricType(1 << 9);
 
-pub const MetricsAll: MetricType = MetricType((1 << 10) - 1);
+pub const METRICS_ALL: MetricType = MetricType((1 << 10) - 1);
 
 impl std::ops::BitOr for MetricType {
     type Output = MetricType;
@@ -73,7 +73,7 @@ impl From<u64> for MetricType {
 
 impl MetricType {
     // Contains returns whether m contains all of x.
-    pub fn Contains(&self, x: MetricType) -> bool {
+    pub fn includes(&self, x: MetricType) -> bool {
         self.0 & x.0 == x.0
     }
 }
@@ -81,40 +81,40 @@ impl MetricType {
 // MetricsOptions are options provided to Metrics call.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MetricsOptions {
-    pub Type: MetricType,                 // Return only these metric types. Several types can be combined using |. Leave at 0 to return all.
-    pub N: i32,                           // Maximum number of samples to return. 0 will return endless stream.
-    pub Interval: std::time::Duration,    // Interval between samples. Will be rounded up to 1s.
-    pub Hosts: Vec<String>,               // Leave empty for all
-    pub ByHost: bool,                     // Return metrics by host.
-    pub Disks: Vec<String>,
-    pub ByDisk: bool,
-    pub ByJobID: String,
-    pub ByDepID: String,
+    pub type_: MetricType,                 // Return only these metric types. Several types can be combined using |. Leave at 0 to return all.
+    pub n: i32,                           // Maximum number of samples to return. 0 will return endless stream.
+    pub interval: std::time::Duration,    // Interval between samples. Will be rounded up to 1s.
+    pub hosts: Vec<String>,               // Leave empty for all
+    pub by_host: bool,                     // Return metrics by host.
+    pub disks: Vec<String>,
+    pub by_disk: bool,
+    pub by_job_id: String,
+    pub by_dep_id: String,
 }
 
 // Metrics contains all metric types.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Metrics {
     #[serde(rename = "scanner", default, skip_serializing_if = "Option::is_none")]
-    pub Scanner: Option<ScannerMetrics>,
+    pub scanner: Option<ScannerMetrics>,
     #[serde(rename = "disk", default, skip_serializing_if = "Option::is_none")]
-    pub Disk: Option<DiskMetric>,
+    pub disk: Option<DiskMetric>,
     #[serde(rename = "os", default, skip_serializing_if = "Option::is_none")]
-    pub OS: Option<OSMetrics>,
+    pub os: Option<OSMetrics>,
     #[serde(rename = "batchJobs", default, skip_serializing_if = "Option::is_none")]
-    pub BatchJobs: Option<BatchJobMetrics>,
+    pub batch_jobs: Option<BatchJobMetrics>,
     #[serde(rename = "siteResync", default, skip_serializing_if = "Option::is_none")]
-    pub SiteResync: Option<SiteResyncMetrics>,
+    pub site_resync: Option<SiteResyncMetrics>,
     #[serde(rename = "net", default, skip_serializing_if = "Option::is_none")]
-    pub Net: Option<NetMetrics>,
+    pub net: Option<NetMetrics>,
     #[serde(rename = "mem", default, skip_serializing_if = "Option::is_none")]
-    pub Mem: Option<MemMetrics>,
+    pub mem: Option<MemMetrics>,
     #[serde(rename = "cpu", default, skip_serializing_if = "Option::is_none")]
-    pub CPU: Option<CPUMetrics>,
+    pub cpu: Option<CPUMetrics>,
     #[serde(rename = "rpc", default, skip_serializing_if = "Option::is_none")]
-    pub RPC: Option<RPCMetrics>,
+    pub rpc: Option<RPCMetrics>,
     #[serde(rename = "go", default, skip_serializing_if = "Option::is_none")]
-    pub Go: Option<RuntimeMetrics>,
+    pub go: Option<RuntimeMetrics>,
 }
 
 pub(super) fn is_zero_i32(v: &i32) -> bool {
@@ -171,34 +171,34 @@ where
 pub struct RuntimeMetrics {
     // UintMetrics contains KindUint64 values
     #[serde(rename = "uintMetrics", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub UintMetrics: HashMap<String, u64>,
+    pub uint_metrics: HashMap<String, u64>,
     // FloatMetrics contains KindFloat64 values
     #[serde(rename = "floatMetrics", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub FloatMetrics: HashMap<String, f64>,
+    pub float_metrics: HashMap<String, f64>,
     // HistMetrics contains KindFloat64Histogram values
     #[serde(rename = "histMetrics", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub HistMetrics: HashMap<String, Float64Histogram>,
+    pub hist_metrics: HashMap<String, Float64Histogram>,
     // N tracks the number of merged entries.
     #[serde(rename = "n", default)]
-    pub N: i32,
+    pub n: i32,
 }
 
 // Float64Histogram is the local copy of runtime/metrics.Float64Histogram (localF64H).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Float64Histogram {
     #[serde(rename = "counts", default, skip_serializing_if = "Vec::is_empty")]
-    pub Counts: Vec<u64>,
+    pub counts: Vec<u64>,
     #[serde(rename = "buckets", default, skip_serializing_if = "Vec::is_empty")]
-    pub Buckets: Vec<f64>,
+    pub buckets: Vec<f64>,
 }
 
 impl Float64Histogram {
     // Merge other into the histogram: the first one is taken as is, later ones are added when the buckets agree.
     fn merge(&mut self, other: &Float64Histogram) {
-        if self.Buckets.is_empty() {
+        if self.buckets.is_empty() {
             *self = other.clone();
-        } else if self.Buckets.len() == other.Buckets.len() {
-            for (e, count) in self.Counts.iter_mut().zip(&other.Counts) {
+        } else if self.buckets.len() == other.buckets.len() {
+            for (e, count) in self.counts.iter_mut().zip(&other.counts) {
                 *e += *count;
             }
         }
@@ -207,17 +207,17 @@ impl Float64Histogram {
 
 impl RuntimeMetrics {
     // Merge other into 'm'.
-    pub fn Merge(&mut self, other: &RuntimeMetrics) {
-        for (k, v) in &other.UintMetrics {
-            *self.UintMetrics.entry(k.clone()).or_insert(0) += *v;
+    pub fn merge(&mut self, other: &RuntimeMetrics) {
+        for (k, v) in &other.uint_metrics {
+            *self.uint_metrics.entry(k.clone()).or_insert(0) += *v;
         }
-        for (k, v) in &other.FloatMetrics {
-            *self.FloatMetrics.entry(k.clone()).or_insert(0.0) += *v;
+        for (k, v) in &other.float_metrics {
+            *self.float_metrics.entry(k.clone()).or_insert(0.0) += *v;
         }
-        for (k, v) in &other.HistMetrics {
-            self.HistMetrics.entry(k.clone()).or_default().merge(v);
+        for (k, v) in &other.hist_metrics {
+            self.hist_metrics.entry(k.clone()).or_default().merge(v);
         }
-        self.N += other.N;
+        self.n += other.n;
     }
 }
 
@@ -240,17 +240,17 @@ pub(super) fn merge_opt<T: Clone>(dst: &mut Option<T>, other: &Option<T>, merge:
 
 impl Metrics {
     // Merge other into r.
-    pub fn Merge(&mut self, other: &Metrics) {
-        merge_opt(&mut self.Scanner, &other.Scanner, ScannerMetrics::Merge);
-        merge_opt(&mut self.Disk, &other.Disk, DiskMetric::Merge);
-        merge_opt(&mut self.OS, &other.OS, super::part_02_impl_disk_metric::OSMetrics::Merge);
-        merge_opt(&mut self.BatchJobs, &other.BatchJobs, super::part_02_impl_disk_metric::BatchJobMetrics::Merge);
-        merge_opt(&mut self.SiteResync, &other.SiteResync, super::part_02_impl_disk_metric::SiteResyncMetrics::Merge);
-        merge_opt_new(&mut self.Net, &other.Net, super::part_02_impl_disk_metric::NetMetrics::Merge);
-        merge_opt(&mut self.Mem, &other.Mem, super::part_02_impl_disk_metric::MemMetrics::Merge);
-        merge_opt(&mut self.CPU, &other.CPU, super::part_02_impl_disk_metric::CPUMetrics::Merge);
-        merge_opt_new(&mut self.RPC, &other.RPC, super::part_03_rpc_metrics::RPCMetrics::Merge);
-        merge_opt(&mut self.Go, &other.Go, RuntimeMetrics::Merge);
+    pub fn merge(&mut self, other: &Metrics) {
+        merge_opt(&mut self.scanner, &other.scanner, ScannerMetrics::merge);
+        merge_opt(&mut self.disk, &other.disk, DiskMetric::merge);
+        merge_opt(&mut self.os, &other.os, super::part_02_impl_disk_metric::OSMetrics::merge);
+        merge_opt(&mut self.batch_jobs, &other.batch_jobs, super::part_02_impl_disk_metric::BatchJobMetrics::merge);
+        merge_opt(&mut self.site_resync, &other.site_resync, super::part_02_impl_disk_metric::SiteResyncMetrics::merge);
+        merge_opt_new(&mut self.net, &other.net, super::part_02_impl_disk_metric::NetMetrics::merge);
+        merge_opt(&mut self.mem, &other.mem, super::part_02_impl_disk_metric::MemMetrics::merge);
+        merge_opt(&mut self.cpu, &other.cpu, super::part_02_impl_disk_metric::CPUMetrics::merge);
+        merge_opt_new(&mut self.rpc, &other.rpc, super::part_03_rpc_metrics::RPCMetrics::merge);
+        merge_opt(&mut self.go, &other.go, RuntimeMetrics::merge);
     }
 }
 
@@ -260,58 +260,58 @@ impl Metrics {
 pub struct RealtimeMetrics {
     // Error indicates an error occurred.
     #[serde(rename = "errors", default, skip_serializing_if = "Vec::is_empty")]
-    pub Errors: Vec<String>,
+    pub errors: Vec<String>,
     // Hosts indicates the hosts that were included in the metrics.
     #[serde(rename = "hosts", default)]
-    pub Hosts: Vec<String>,
+    pub hosts: Vec<String>,
     // Aggregated contains aggregated metrics for all hosts.
     #[serde(rename = "aggregated", default)]
-    pub Aggregated: Metrics,
+    pub aggregated: Metrics,
     // ByHost contains metrics for each host if requested.
     #[serde(rename = "by_host", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub ByHost: HashMap<String, Metrics>,
+    pub by_host: HashMap<String, Metrics>,
     // ByDisk contains metrics for each disk if requested.
     #[serde(rename = "by_disk", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub ByDisk: HashMap<String, DiskMetric>,
+    pub by_disk: HashMap<String, DiskMetric>,
     // Final indicates whether this is the final packet and the receiver can exit.
     #[serde(rename = "final", default)]
-    pub Final: bool,
+    pub final_: bool,
 }
 
 impl RealtimeMetrics {
     // Merge will merge other into r.
-    pub fn Merge(&mut self, other: &RealtimeMetrics) {
-        self.Errors.extend(other.Errors.iter().cloned());
-        self.Hosts.extend(other.Hosts.iter().cloned());
-        self.Aggregated.Merge(&other.Aggregated);
-        for (k, v) in &other.ByHost {
-            self.ByHost.insert(k.clone(), v.clone());
+    pub fn merge(&mut self, other: &RealtimeMetrics) {
+        self.errors.extend(other.errors.iter().cloned());
+        self.hosts.extend(other.hosts.iter().cloned());
+        self.aggregated.merge(&other.aggregated);
+        for (k, v) in &other.by_host {
+            self.by_host.insert(k.clone(), v.clone());
         }
-        for (k, v) in &other.ByDisk {
-            match self.ByDisk.get_mut(k) {
-                Some(existing) => existing.Merge(v),
+        for (k, v) in &other.by_disk {
+            match self.by_disk.get_mut(k) {
+                Some(existing) => existing.merge(v),
                 None => {
-                    self.ByDisk.insert(k.clone(), v.clone());
+                    self.by_disk.insert(k.clone(), v.clone());
                 }
             }
         }
-        if other.Final {
-            self.Final = true;
+        if other.final_ {
+            self.final_ = true;
         }
     }
 }
 
 // TimedAction lives in info.rs; this adds the accumulate helper used by Merge.
 pub(super) fn merge_timed(dst: &mut TimedAction, other: &TimedAction) {
-    dst.Count += other.Count;
-    dst.AccTime += other.AccTime;
-    if other.MinTime != 0 && (dst.MinTime == 0 || other.MinTime < dst.MinTime) {
-        dst.MinTime = other.MinTime;
+    dst.count += other.count;
+    dst.acc_time += other.acc_time;
+    if other.min_time != 0 && (dst.min_time == 0 || other.min_time < dst.min_time) {
+        dst.min_time = other.min_time;
     }
-    if other.MaxTime > dst.MaxTime {
-        dst.MaxTime = other.MaxTime;
+    if other.max_time > dst.max_time {
+        dst.max_time = other.max_time;
     }
-    dst.Bytes += other.Bytes;
+    dst.bytes += other.bytes;
 }
 
 pub(super) fn merge_u64_map(dst: &mut HashMap<String, u64>, other: &HashMap<String, u64>) {
@@ -330,9 +330,9 @@ pub(super) fn merge_timed_map(dst: &mut HashMap<String, TimedAction>, other: &Ha
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ScannerMetricsLastMinute {
     #[serde(rename = "actions", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub Actions: HashMap<String, TimedAction>,
+    pub actions: HashMap<String, TimedAction>,
     #[serde(rename = "ilm", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub ILM: HashMap<String, TimedAction>,
+    pub ilm: HashMap<String, TimedAction>,
 }
 
 // ScannerMetrics contains scanner information.
@@ -340,69 +340,69 @@ pub struct ScannerMetricsLastMinute {
 pub struct ScannerMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: Timestamp,
+    pub collected_at: Timestamp,
 
     // Current scanner cycle
     #[serde(rename = "current_cycle", default)]
-    pub CurrentCycle: u64,
+    pub current_cycle: u64,
 
     // Start time of current cycle
     #[serde(rename = "current_started", default)]
-    pub CurrentStarted: Timestamp,
+    pub current_started: Timestamp,
 
     // History of when last cycles completed
     #[serde(rename = "cycle_complete_times", default)]
     #[serde(deserialize_with = "null_default", serialize_with = "nil_if_empty")]
-    pub CyclesCompletedAt: Vec<Timestamp>,
+    pub cycles_completed_at: Vec<Timestamp>,
 
     // Number of accumulated operations by type since server restart.
     #[serde(rename = "ongoing_buckets", default)]
-    pub OngoingBuckets: i32,
+    pub ongoing_buckets: i32,
 
     // Stats per bucket, a map between bucket name and scan stats in all erasure sets (BucketScanInfo has no json tags).
     #[serde(rename = "per_bucket_stats", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub PerBucketStats: HashMap<String, Vec<serde_json::Value>>,
+    pub per_bucket_stats: HashMap<String, Vec<serde_json::Value>>,
 
     // Number of accumulated operations by type since server restart.
     #[serde(rename = "life_time_ops", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub LifeTimeOps: HashMap<String, u64>,
+    pub life_time_ops: HashMap<String, u64>,
 
     // Number of accumulated ILM operations by type since server restart.
     #[serde(rename = "ilm_ops", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub LifeTimeILM: HashMap<String, u64>,
+    pub life_time_ilm: HashMap<String, u64>,
 
     // Last minute operation statistics.
     #[serde(rename = "last_minute", default)]
-    pub LastMinute: ScannerMetricsLastMinute,
+    pub last_minute: ScannerMetricsLastMinute,
 
     // Currently active path(s) being scanned.
     #[serde(rename = "active", default, skip_serializing_if = "Vec::is_empty")]
-    pub ActivePaths: Vec<String>,
+    pub active_paths: Vec<String>,
 }
 
 impl ScannerMetrics {
     // Merge other into 's'.
-    pub fn Merge(&mut self, other: &ScannerMetrics) {
-        if self.CollectedAt < other.CollectedAt {
-            self.CollectedAt = other.CollectedAt;
+    pub fn merge(&mut self, other: &ScannerMetrics) {
+        if self.collected_at < other.collected_at {
+            self.collected_at = other.collected_at;
         }
-        if self.OngoingBuckets < other.OngoingBuckets {
-            self.OngoingBuckets = other.OngoingBuckets;
+        if self.ongoing_buckets < other.ongoing_buckets {
+            self.ongoing_buckets = other.ongoing_buckets;
         }
-        if self.CurrentCycle < other.CurrentCycle {
-            self.CurrentCycle = other.CurrentCycle;
-            self.CyclesCompletedAt = other.CyclesCompletedAt.clone();
-            self.CurrentStarted = other.CurrentStarted;
+        if self.current_cycle < other.current_cycle {
+            self.current_cycle = other.current_cycle;
+            self.cycles_completed_at = other.cycles_completed_at.clone();
+            self.current_started = other.current_started;
         }
-        if other.CurrentCycle == self.CurrentCycle && self.CyclesCompletedAt.len() < other.CyclesCompletedAt.len() {
-            self.CyclesCompletedAt = other.CyclesCompletedAt.clone();
+        if other.current_cycle == self.current_cycle && self.cycles_completed_at.len() < other.cycles_completed_at.len() {
+            self.cycles_completed_at = other.cycles_completed_at.clone();
         }
-        merge_u64_map(&mut self.LifeTimeOps, &other.LifeTimeOps);
-        merge_u64_map(&mut self.LifeTimeILM, &other.LifeTimeILM);
-        merge_timed_map(&mut self.LastMinute.Actions, &other.LastMinute.Actions);
-        merge_timed_map(&mut self.LastMinute.ILM, &other.LastMinute.ILM);
-        self.ActivePaths.extend(other.ActivePaths.iter().cloned());
-        self.ActivePaths.sort();
+        merge_u64_map(&mut self.life_time_ops, &other.life_time_ops);
+        merge_u64_map(&mut self.life_time_ilm, &other.life_time_ilm);
+        merge_timed_map(&mut self.last_minute.actions, &other.last_minute.actions);
+        merge_timed_map(&mut self.last_minute.ilm, &other.last_minute.ilm);
+        self.active_paths.extend(other.active_paths.iter().cloned());
+        self.active_paths.sort();
     }
 }
 
@@ -410,60 +410,60 @@ impl ScannerMetrics {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DiskIOStats {
     #[serde(rename = "read_ios", default)]
-    pub ReadIOs: u64,
+    pub read_i_os: u64,
     #[serde(rename = "read_merges", default)]
-    pub ReadMerges: u64,
+    pub read_merges: u64,
     #[serde(rename = "read_sectors", default)]
-    pub ReadSectors: u64,
+    pub read_sectors: u64,
     #[serde(rename = "read_ticks", default)]
-    pub ReadTicks: u64,
+    pub read_ticks: u64,
     #[serde(rename = "write_ios", default)]
-    pub WriteIOs: u64,
+    pub write_i_os: u64,
     #[serde(rename = "write_merges", default)]
-    pub WriteMerges: u64,
+    pub write_merges: u64,
     #[serde(rename = "wrte_sectors", default)]
-    pub WriteSectors: u64,
+    pub write_sectors: u64,
     #[serde(rename = "write_ticks", default)]
-    pub WriteTicks: u64,
+    pub write_ticks: u64,
     #[serde(rename = "current_ios", default)]
-    pub CurrentIOs: u64,
+    pub current_i_os: u64,
     #[serde(rename = "total_ticks", default)]
-    pub TotalTicks: u64,
+    pub total_ticks: u64,
     #[serde(rename = "req_ticks", default)]
-    pub ReqTicks: u64,
+    pub req_ticks: u64,
     #[serde(rename = "discard_ios", default)]
-    pub DiscardIOs: u64,
+    pub discard_i_os: u64,
     #[serde(rename = "discard_merges", default)]
-    pub DiscardMerges: u64,
+    pub discard_merges: u64,
     #[serde(rename = "discard_secotrs", default)]
-    pub DiscardSectors: u64,
+    pub discard_sectors: u64,
     #[serde(rename = "discard_ticks", default)]
-    pub DiscardTicks: u64,
+    pub discard_ticks: u64,
     #[serde(rename = "flush_ios", default)]
-    pub FlushIOs: u64,
+    pub flush_i_os: u64,
     #[serde(rename = "flush_ticks", default)]
-    pub FlushTicks: u64,
+    pub flush_ticks: u64,
 }
 
 impl DiskIOStats {
     pub(super) fn add(&mut self, o: &DiskIOStats) {
-        self.ReadIOs += o.ReadIOs;
-        self.ReadMerges += o.ReadMerges;
-        self.ReadSectors += o.ReadSectors;
-        self.ReadTicks += o.ReadTicks;
-        self.WriteIOs += o.WriteIOs;
-        self.WriteMerges += o.WriteMerges;
-        self.WriteSectors += o.WriteSectors;
-        self.WriteTicks += o.WriteTicks;
-        self.CurrentIOs += o.CurrentIOs;
-        self.TotalTicks += o.TotalTicks;
-        self.ReqTicks += o.ReqTicks;
-        self.DiscardIOs += o.DiscardIOs;
-        self.DiscardMerges += o.DiscardMerges;
-        self.DiscardSectors += o.DiscardSectors;
-        self.DiscardTicks += o.DiscardTicks;
-        self.FlushIOs += o.FlushIOs;
-        self.FlushTicks += o.FlushTicks;
+        self.read_i_os += o.read_i_os;
+        self.read_merges += o.read_merges;
+        self.read_sectors += o.read_sectors;
+        self.read_ticks += o.read_ticks;
+        self.write_i_os += o.write_i_os;
+        self.write_merges += o.write_merges;
+        self.write_sectors += o.write_sectors;
+        self.write_ticks += o.write_ticks;
+        self.current_i_os += o.current_i_os;
+        self.total_ticks += o.total_ticks;
+        self.req_ticks += o.req_ticks;
+        self.discard_i_os += o.discard_i_os;
+        self.discard_merges += o.discard_merges;
+        self.discard_sectors += o.discard_sectors;
+        self.discard_ticks += o.discard_ticks;
+        self.flush_i_os += o.flush_i_os;
+        self.flush_ticks += o.flush_ticks;
     }
 }
 
@@ -471,7 +471,7 @@ impl DiskIOStats {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DiskMetricLastMinute {
     #[serde(rename = "operations", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub Operations: HashMap<String, TimedAction>,
+    pub operations: HashMap<String, TimedAction>,
 }
 
 // DiskMetric contains metrics for one or more disks.
@@ -479,31 +479,31 @@ pub struct DiskMetricLastMinute {
 pub struct DiskMetric {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: Timestamp,
+    pub collected_at: Timestamp,
 
     // Number of disks
     #[serde(rename = "n_disks", default)]
-    pub NDisks: i32,
+    pub n_disks: i32,
 
     // Offline disks
     #[serde(rename = "offline", default, skip_serializing_if = "is_zero_i32")]
-    pub Offline: i32,
+    pub offline: i32,
 
     // Healing disks
     #[serde(rename = "healing", default, skip_serializing_if = "is_zero_i32")]
-    pub Healing: i32,
+    pub healing: i32,
 
     // Number of accumulated operations by type since server restart.
     #[serde(rename = "life_time_ops", default, skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted")]
-    pub LifeTimeOps: HashMap<String, u64>,
+    pub life_time_ops: HashMap<String, u64>,
 
     // Last minute statistics.
     #[serde(rename = "last_minute", default)]
-    pub LastMinute: DiskMetricLastMinute,
+    pub last_minute: DiskMetricLastMinute,
 
     // IOStats contains IO stats of all disks
     #[serde(rename = "iostats", default)]
-    pub IOStats: DiskIOStats,
+    pub io_stats: DiskIOStats,
 }
 
 #[cfg(test)]

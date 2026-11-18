@@ -10,19 +10,19 @@ use super::*;
 
 
 // srvProfiler - s3.lite profiler interface.
-pub trait srvProfiler: Send + Sync {
+pub trait SrvProfiler: Send + Sync {
     // Return recorded profiles, each profile associated with a distinct generic name.
-    fn Records(&self) -> HashMap<String, Vec<u8>>;
+    fn records(&self) -> HashMap<String, Vec<u8>>;
     // Stop the profiler
-    fn Stop(&self) -> Result<Vec<u8>>;
+    fn stop(&self) -> Result<Vec<u8>>;
     // Return extension of profile
-    fn Extension(&self) -> String;
+    fn extension(&self) -> String;
 }
 
 
 // Returns current profile data, returns error if there is no active
 // profiling in progress. Stops an active profile.
-pub fn getProfileData(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
+pub fn get_profile_data(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
     let _g = tele.profiler_mu.lock();
 
     let mut gp = tele.profiler.lock();
@@ -35,13 +35,13 @@ pub fn getProfileData(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
     for typ in keys {
         let prof = gp.remove(&typ).unwrap();
         // Stop the profiler
-        let res = prof.Stop();
+        let res = prof.stop();
         if let Ok(buf) = res {
-            dst.insert(typ.clone() + "." + &prof.Extension(), buf);
+            dst.insert(typ.clone() + "." + &prof.extension(), buf);
         }
-        for (name, buf) in prof.Records() {
+        for (name, buf) in prof.records() {
             if !buf.is_empty() {
-                dst.insert(typ.clone() + "-" + &name + "." + &prof.Extension(), buf);
+                dst.insert(typ.clone() + "-" + &name + "." + &prof.extension(), buf);
             }
         }
     }
@@ -50,28 +50,28 @@ pub fn getProfileData(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
 
 // Starts a profiler. The Go runtime profilers (runtime/pprof, fgprof, runtime/trace) have no Rust counterpart, so
 // every known profiler type is refused here; the admin handlers report the error per host.
-pub fn startProfiler(profilerType: &str) -> Result<Box<dyn srvProfiler>> {
-    let pt = admin_types::ProfilerType::from(profilerType);
+pub fn start_profiler(profiler_type: &str) -> Result<Box<dyn SrvProfiler>> {
+    let pt = admin_types::ProfilerType::from(profiler_type);
     let known = [
-        &admin_types::ProfilerCPU,
-        &admin_types::ProfilerCPUIO,
-        &admin_types::ProfilerMEM,
-        &admin_types::ProfilerBlock,
-        &admin_types::ProfilerMutex,
-        &admin_types::ProfilerThreads,
-        &admin_types::ProfilerGoroutines,
-        &admin_types::ProfilerTrace,
+        &admin_types::PROFILER_CPU,
+        &admin_types::PROFILER_CPUIO,
+        &admin_types::PROFILER_MEM,
+        &admin_types::PROFILER_BLOCK,
+        &admin_types::PROFILER_MUTEX,
+        &admin_types::PROFILER_THREADS,
+        &admin_types::PROFILER_GOROUTINES,
+        &admin_types::PROFILER_TRACE,
     ];
     if !known.iter().any(|k| pt == **k) {
         return Err(anyhow!("profiler type unknown"));
     }
-    Err(anyhow!("profiler {profilerType} is not supported by this server"))
+    Err(anyhow!("profiler {profiler_type} is not supported by this server"))
 }
 
 
 
 // isFile - returns whether given path is a file or not.
-pub fn isFile(path: &str) -> bool {
+pub fn is_file(path: &str) -> bool {
     if let Ok(fi) = std::fs::metadata(path) {
         return fi.file_type().is_file();
     }
@@ -82,8 +82,8 @@ pub fn isFile(path: &str) -> bool {
 
 
 // globalDNSCache.lookup_host as an xhttp.LookupHost
-pub(super) fn globalDNSCache_LookupHost() -> Option<xhttp::LookupHost> {
-    let c = globalDNSCache.clone();
+pub(super) fn global_dns_cache_lookup_host() -> Option<xhttp::LookupHost> {
+    let c = GLOBAL_DNS_CACHE.clone();
     Some(Arc::new(move |_ctx, host| {
         let c = c.clone();
         Box::pin(async move { c.lookup_host(&host).await })
@@ -92,11 +92,11 @@ pub(super) fn globalDNSCache_LookupHost() -> Option<xhttp::LookupHost> {
 
 // connSettingsOf returns the connection settings every transport of the node starts from: the DNS cache, the
 // trusted roots and the TCP options of the runtime state.
-pub(crate) fn connSettingsOf(rt: &RuntimeState) -> xhttp::ConnSettings {
+pub(crate) fn conn_settings_of(rt: &RuntimeState) -> xhttp::ConnSettings {
     xhttp::ConnSettings {
-        LookupHost: globalDNSCache_LookupHost(),
-        RootCAs: globalRootCertStore(rt).map(|a| (*a).clone()),
-        TCPOptions: rt.tcp_options.read().clone(),
+        lookup_host: global_dns_cache_lookup_host(),
+        root_c_as: global_root_cert_store(rt).map(|a| (*a).clone()),
+        tcp_options: rt.tcp_options.read().clone(),
         ..Default::default()
     }
 }
@@ -104,51 +104,51 @@ pub(crate) fn connSettingsOf(rt: &RuntimeState) -> xhttp::ConnSettings {
 
 // NewInternodeHTTPTransport returns a transport for internode s3.lite
 // connections.
-pub fn NewInternodeHTTPTransport(rt: &RuntimeState, maxIdleConnsPerHost: i32) -> Box<dyn Fn() -> Arc<dyn xhttp::RoundTripper> + Send + Sync> {
+pub fn new_internode_http_transport(rt: &RuntimeState, max_idle_conns_per_host: i32) -> Box<dyn Fn() -> Arc<dyn xhttp::RoundTripper> + Send + Sync> {
     xhttp::ConnSettings {
-        DialTimeout: rest::DefaultTimeout,
-        CipherSuites: crypto::TLSCiphers(),
-        EnableHTTP2: false,
-        ..connSettingsOf(rt)
+        dial_timeout: rest::DEFAULT_TIMEOUT,
+        cipher_suites: crypto::tls_ciphers(),
+        enable_http2: false,
+        ..conn_settings_of(rt)
     }
-    .NewInternodeHTTPTransport(maxIdleConnsPerHost)
+    .new_internode_http_transport(max_idle_conns_per_host)
 }
 
 // NewHTTPTransportWithClientCerts returns a new http configuration
 // used while communicating with the cloud backends.
-pub async fn NewHTTPTransportWithClientCerts(rt: &RuntimeState, clientCert: &str, clientKey: &str) -> Arc<dyn xhttp::RoundTripper> {
+pub async fn new_http_transport_with_client_certs(rt: &RuntimeState, client_cert: &str, client_key: &str) -> Arc<dyn xhttp::RoundTripper> {
     let s = xhttp::ConnSettings {
-        DialTimeout: defaultDialTimeout,
-        CipherSuites: crypto::TLSCiphersBackwardCompatible(),
-        EnableHTTP2: false,
-        ..connSettingsOf(rt)
+        dial_timeout: DEFAULT_DIAL_TIMEOUT,
+        cipher_suites: crypto::tls_ciphers_backward_compatible(),
+        enable_http2: false,
+        ..conn_settings_of(rt)
     };
 
-    if !clientCert.is_empty() && !clientKey.is_empty() {
+    if !client_cert.is_empty() && !client_key.is_empty() {
         let token = tokio_util::sync::CancellationToken::new();
         let ctx = Ctx::from(&token);
         // context.WithTimeout(context.Background(), time.Second); defer cancel()
         let _cancel = token.clone().drop_guard();
-        let transport = match tokio::time::timeout(Duration::from_secs(1), s.NewHTTPTransportWithClientCerts(token.clone(), clientCert, clientKey)).await {
+        let transport = match tokio::time::timeout(Duration::from_secs(1), s.new_http_transport_with_client_certs(token.clone(), client_cert, client_key)).await {
             Ok(Ok(t)) => Some(t),
             Ok(Err(err)) => {
-                internalLogIf(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {err}")), &[]);
+                internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {err}")), &[]);
                 None
             }
             Err(err) => {
-                internalLogIf(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {err}")), &[]);
+                internal_log_if(&ctx, Some(&anyhow!("Unable to load client key and cert, please check your client certificate configuration: {err}")), &[]);
                 None
             }
         };
         match transport {
             None => {
                 // Client certs are not readable return default transport.
-                return Arc::new(s.NewHTTPTransportWithTimeout(Duration::from_secs(60)));
+                return Arc::new(s.new_http_transport_with_timeout(Duration::from_secs(60)));
             }
             Some(t) => return Arc::new(t),
         }
     }
 
     // TODO(port): Go returns globalRemoteTargetTransport (reqwest::Client here is not an xhttp::RoundTripper); use an equivalent default transport.
-    Arc::new(s.NewHTTPTransportWithTimeout(Duration::from_secs(60)))
+    Arc::new(s.new_http_transport_with_timeout(Duration::from_secs(60)))
 }

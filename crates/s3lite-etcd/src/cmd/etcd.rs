@@ -5,58 +5,58 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::client::EtcdClient;
 
-pub fn etcdErrToErr(err: Option<Error>, etcdEndpoints: &[String]) -> Result<()> {
+pub fn etcd_err_to_err(err: Option<Error>, etcd_endpoints: &[String]) -> Result<()> {
     let Some(err) = err else { return Ok(()) };
     // TODO(port): switch err { case context.DeadlineExceeded } -- compared by message
     if err.to_string() == s3lite_ctx::CtxError::DeadlineExceeded.to_string() {
-        Err(anyhow!("{} {:?}", EtcdError::Unreachable, etcdEndpoints))
+        Err(anyhow!("{} {:?}", EtcdError::Unreachable, etcd_endpoints))
     } else {
-        Err(anyhow!("unexpected error {err} from etcd, please check your endpoints {etcdEndpoints:?}"))
+        Err(anyhow!("unexpected error {err} from etcd, please check your endpoints {etcd_endpoints:?}"))
     }
 }
 
 // runs one etcd call under the default context timeout (the deadline of the ctx counts too)
-async fn withTimeout<T>(ctx: &Ctx, fut: impl std::future::Future<Output = Result<T>>) -> Result<T> {
-    let timeoutCtx = ctx.with_timeout(defaultContextTimeout);
-    let _cancel = scopeguard::guard((), |_| timeoutCtx.cancel());
+async fn with_timeout<T>(ctx: &Ctx, fut: impl std::future::Future<Output = Result<T>>) -> Result<T> {
+    let timeout_ctx = ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+    let _cancel = scopeguard::guard((), |_| timeout_ctx.cancel());
     tokio::select! {
         r = fut => r,
-        _ = timeoutCtx.cancelled() => Err(anyhow::Error::new(timeoutCtx.err().unwrap_or(s3lite_ctx::CtxError::DeadlineExceeded))),
+        _ = timeout_ctx.cancelled() => Err(anyhow::Error::new(timeout_ctx.err().unwrap_or(s3lite_ctx::CtxError::DeadlineExceeded))),
     }
 }
 
-pub async fn saveKeyEtcdWithTTL(ctx: &Ctx, client: &EtcdClient, key: &str, data: &[u8], ttl: i64) -> Result<()> {
-    let res = withTimeout(ctx, async {
+pub async fn save_key_etcd_with_ttl(ctx: &Ctx, client: &EtcdClient, key: &str, data: &[u8], ttl: i64) -> Result<()> {
+    let res = with_timeout(ctx, async {
         let lease = client.grant(ttl).await?;
         client.put(key, data, Some(lease)).await
     })
     .await;
-    etcdLogIf(ctx, res.as_ref().err(), &[]);
-    etcdErrToErr(res.err(), &client.endpoints())
+    etcd_log_if(ctx, res.as_ref().err(), &[]);
+    etcd_err_to_err(res.err(), &client.endpoints())
 }
 
-pub async fn saveKeyEtcd(ctx: &Ctx, client: &EtcdClient, key: &str, data: &[u8], opts: &[options]) -> Result<()> {
+pub async fn save_key_etcd(ctx: &Ctx, client: &EtcdClient, key: &str, data: &[u8], opts: &[Options]) -> Result<()> {
     if !opts.is_empty() {
-        return saveKeyEtcdWithTTL(ctx, client, key, data, opts[0].ttl).await;
+        return save_key_etcd_with_ttl(ctx, client, key, data, opts[0].ttl).await;
     }
-    let res = withTimeout(ctx, client.put(key, data, None)).await;
-    etcdLogIf(ctx, res.as_ref().err(), &[]);
-    etcdErrToErr(res.err(), &client.endpoints())
+    let res = with_timeout(ctx, client.put(key, data, None)).await;
+    etcd_log_if(ctx, res.as_ref().err(), &[]);
+    etcd_err_to_err(res.err(), &client.endpoints())
 }
 
-pub async fn deleteKeyEtcd(ctx: &Ctx, client: &EtcdClient, key: &str) -> Result<()> {
-    let res = withTimeout(ctx, client.delete(key)).await;
-    etcdLogIf(ctx, res.as_ref().err(), &[]);
-    etcdErrToErr(res.err(), &client.endpoints())
+pub async fn delete_key_etcd(ctx: &Ctx, client: &EtcdClient, key: &str) -> Result<()> {
+    let res = with_timeout(ctx, client.delete(key)).await;
+    etcd_log_if(ctx, res.as_ref().err(), &[]);
+    etcd_err_to_err(res.err(), &client.endpoints())
 }
 
-pub async fn readKeyEtcd(ctx: &Ctx, client: &EtcdClient, key: &str) -> Result<Vec<u8>> {
-    match withTimeout(ctx, client.get(key)).await {
+pub async fn read_key_etcd(ctx: &Ctx, client: &EtcdClient, key: &str) -> Result<Vec<u8>> {
+    match with_timeout(ctx, client.get(key)).await {
         Ok(Some(value)) => Ok(value),
         Ok(None) => Err(ConfigError::NotFound.into()),
         Err(err) => {
-            etcdLogOnceIf(ctx, Some(&err), "etcd-retrieve-keys", &[]);
-            Err(etcdErrToErr(Some(err), &client.endpoints()).unwrap_err())
+            etcd_log_once_if(ctx, Some(&err), "etcd-retrieve-keys", &[]);
+            Err(etcd_err_to_err(Some(err), &client.endpoints()).unwrap_err())
         }
     }
 }

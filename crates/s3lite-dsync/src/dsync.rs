@@ -7,8 +7,8 @@ use crate::prelude::*;
 // authenticated clients, used to initiate lock REST calls.
 pub struct Dsync {
     // List of rest client objects, one per lock server.
-    pub GetLockers: Arc<dyn Fn() -> (Vec<Option<Arc<dyn NetLocker>>>, String) + Send + Sync>,
+    pub get_lockers: Arc<dyn Fn() -> (Vec<Option<Arc<dyn NetLocker>>>, String) + Send + Sync>,
 
     // Timeouts to apply.
-    pub Timeouts: Timeouts,
+    pub timeouts: Timeouts,
 }

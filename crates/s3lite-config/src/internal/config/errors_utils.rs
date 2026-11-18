@@ -18,7 +18,7 @@ pub struct Err {
 
 impl Err {
     /// Clone returns a new Err struct with the same information
-    pub fn Clone(&self) -> Err {
+    pub fn duplicate(&self) -> Err {
         let u = self;
         Err {
             msg: u.msg.clone(),
@@ -29,7 +29,7 @@ impl Err {
     }
 
     /// Error returns the error message
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         let u = self;
         if u.detail == "" {
             if u.msg != "" {
@@ -41,25 +41,25 @@ impl Err {
     }
 
     /// Msg - Replace the current error's message
-    pub fn Msg(&self, m: &str) -> Err {
-        let mut e = self.Clone();
+    pub fn msg(&self, m: &str) -> Err {
+        let mut e = self.duplicate();
         e.msg = m.to_string();
         e
     }
 
     /// Msgf - Replace the current error's message
     /// (Go's `m string, args ...any`: pass the already formatted string, `hasArgs` tells if args were given)
-    pub fn Msgf(&self, m: impl Into<String>) -> Err {
+    pub fn msgf(&self, m: impl Into<String>) -> Err {
     let m: String = m.into();
-        let mut e = self.Clone();
+        let mut e = self.duplicate();
         e.msg = m;
         e
     }
 
     /// Hint - Replace the current error's message
     /// (Go's `m string, args ...any`: pass the already formatted string)
-    pub fn Hint(&self, m: String) -> Err {
-        let mut e = self.Clone();
+    pub fn hint(&self, m: String) -> Err {
+        let mut e = self.duplicate();
         e.hint = m;
         e
     }
@@ -67,7 +67,7 @@ impl Err {
 
 impl std::fmt::Display for Err {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
@@ -79,7 +79,7 @@ pub(crate) type ErrFn = Arc<dyn Fn(Option<&anyhow::Error>) -> Err + Send + Sync>
 /// Create a UI error generator, this is needed to simplify
 /// the update of the detailed error message in several places
 /// in s3.lite code
-pub fn newErrFn(msg: &str, action: &str, hint: &str) -> ErrFn {
+pub fn new_err_fn(msg: &str, action: &str, hint: &str) -> ErrFn {
     let msg = msg.to_string();
     let action = action.to_string();
     let hint = hint.to_string();
@@ -99,7 +99,7 @@ pub fn newErrFn(msg: &str, action: &str, hint: &str) -> ErrFn {
 
 /// ErrorToErr inspects the passed error and transforms it
 /// to the appropriate UI error.
-pub fn ErrorToErr(err: Option<&anyhow::Error>) -> Err {
+pub fn error_to_err(err: Option<&anyhow::Error>) -> Err {
     let Some(err) = err else {
         return Err::default();
     };
@@ -113,10 +113,10 @@ pub fn ErrorToErr(err: Option<&anyhow::Error>) -> Err {
     if let Some(ioe) = err.downcast_ref::<std::io::Error>() {
         // errors.Is(err, syscall.EADDRINUSE)
         if ioe.kind() == std::io::ErrorKind::AddrInUse {
-            return ErrPortAlreadyInUse(Some(err)).Msg("Specified port is already in use");
+            return err_port_already_in_use(Some(err)).msg("Specified port is already in use");
         } else if ioe.kind() == std::io::ErrorKind::PermissionDenied {
             // TODO(port): Go requires err.(*net.OpError) here
-            return ErrPortAccess(Some(err)).Msg("Insufficient permissions to use specified port");
+            return err_port_access(Some(err)).msg("Insufficient permissions to use specified port");
         }
     }
 
@@ -126,39 +126,39 @@ pub fn ErrorToErr(err: Option<&anyhow::Error>) -> Err {
 
 /// FmtError converts a fatal error message to a more clear error
 /// using some colors
-pub fn FmtError(introMsg: &str, err: Option<&anyhow::Error>, jsonFlag: bool) -> String {
-    let mut introMsg = introMsg.to_string();
-    let mut renderedTxt = String::new();
-    let uiErr = ErrorToErr(err);
+pub fn fmt_error(intro_msg: &str, err: Option<&anyhow::Error>, json_flag: bool) -> String {
+    let mut intro_msg = intro_msg.to_string();
+    let mut rendered_txt = String::new();
+    let ui_err = error_to_err(err);
     // JSON print
-    if jsonFlag {
+    if json_flag {
         // Message text in json should be simple
-        if uiErr.detail != "" {
-            return format!("{}: {}", uiErr.msg, uiErr.detail);
+        if ui_err.detail != "" {
+            return format!("{}: {}", ui_err.msg, ui_err.detail);
         }
-        return uiErr.msg;
+        return ui_err.msg;
     }
     // Pretty print error message
-    introMsg.push_str(": ");
-    if uiErr.msg != "" {
-        introMsg.push_str(&color::Bold(&uiErr.msg));
+    intro_msg.push_str(": ");
+    if ui_err.msg != "" {
+        intro_msg.push_str(&color::bold(&ui_err.msg));
     } else {
-        introMsg.push_str(&color::Bold(&err.map(std::string::ToString::to_string).unwrap_or_default()));
+        intro_msg.push_str(&color::bold(&err.map(std::string::ToString::to_string).unwrap_or_default()));
     }
-    renderedTxt.push_str(&color::Red(&introMsg));
-    renderedTxt.push_str("\n");
+    rendered_txt.push_str(&color::red(&intro_msg));
+    rendered_txt.push_str("\n");
     // Add action message
-    if uiErr.action != "" {
-        renderedTxt.push_str("> ");
-        renderedTxt.push_str(&color::BgYellow(&color::Black(&uiErr.action)));
-        renderedTxt.push_str("\n");
+    if ui_err.action != "" {
+        rendered_txt.push_str("> ");
+        rendered_txt.push_str(&color::bg_yellow(&color::black(&ui_err.action)));
+        rendered_txt.push_str("\n");
     }
     // Add hint
-    if uiErr.hint != "" {
-        renderedTxt.push_str(&color::Bold("HINT:"));
-        renderedTxt.push_str("\n");
-        renderedTxt.push_str("  ");
-        renderedTxt.push_str(&uiErr.hint);
+    if ui_err.hint != "" {
+        rendered_txt.push_str(&color::bold("HINT:"));
+        rendered_txt.push_str("\n");
+        rendered_txt.push_str("  ");
+        rendered_txt.push_str(&ui_err.hint);
     }
-    renderedTxt
+    rendered_txt
 }

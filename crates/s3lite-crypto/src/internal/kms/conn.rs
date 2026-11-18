@@ -30,25 +30,25 @@ use super::Error; // kms::Error (shadows prelude::Error)
 //
 // NOTE: context.Context parameters are dropped.
 #[async_trait::async_trait]
-pub trait conn: Send + Sync {
+pub trait Conn: Send + Sync {
     // Version returns version information about the KMS.
     //
     // TODO(aead): refactor this API call. It does not account
     // for multiple endpoints.
-    async fn Version(&self) -> Result<String>;
+    async fn version(&self) -> Result<String>;
 
     // APIs returns a list of APIs supported by the KMS server.
     //
     // TODO(aead): remove this API call. It's hardly useful.
-    async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>>;
+    async fn ap_is(&self) -> Result<Vec<admin_types::KMSAPI>>;
 
     // Stat returns the current KMS status.
-    async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>>;
+    async fn status(&self) -> Result<HashMap<String, admin_types::ItemState>>;
 
     // CreateKey creates a new key at the KMS with the given key ID.
-    async fn CreateKey(&self, req: &CreateKeyRequest) -> Result<()>;
+    async fn create_key(&self, req: &CreateKeyRequest) -> Result<()>;
 
-    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)>;
+    async fn list_keys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)>;
 
     // GenerateKey generates a new data encryption key using the
     // key referenced by the key ID.
@@ -62,33 +62,33 @@ pub trait conn: Send + Sync {
     // should be decrypted. Therefore, it is the callers
     // responsibility to remember the corresponding context for
     // a particular DEK. The context may be nil.
-    async fn GenerateKey(&self, req: &GenerateKeyRequest) -> Result<DEK>;
+    async fn generate_key(&self, req: &GenerateKeyRequest) -> Result<DEK>;
 
     // DecryptKey decrypts the ciphertext with the key referenced
     // by the key ID. The context must match the context value
     // used to generate the ciphertext.
-    async fn Decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>>;
+    async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>>;
 
     // MAC generates the checksum of the given req.Message using the key
     // with the req.Name at the KMS.
-    async fn MAC(&self, req: &MACRequest) -> Result<Vec<u8>>;
+    async fn mac(&self, req: &MACRequest) -> Result<Vec<u8>>;
 }
 
 // compiler checks
 // var ( _ conn = (*kmsConn)(nil); _ conn = (*kesConn)(nil); _ conn = secretKey{} )
 const _: () = {
-    fn _assert_conn<T: conn>() {}
+    fn _assert_conn<T: Conn>() {}
     fn _checks() {
-        _assert_conn::<kmsConn>();
-        _assert_conn::<kesConn>();
-        _assert_conn::<secretKey>();
+        _assert_conn::<KmsConn>();
+        _assert_conn::<KesConn>();
+        _assert_conn::<SecretKey>();
     }
 };
 
 // Supported KMS types
-pub const MinKMS: Type = Type(1); // s3.lite KMS
-pub const MinKES: Type = Type(2); // s3.lite MinKES
-pub const Builtin: Type = Type(3); // Builtin single key KMS implementation
+pub const MIN_KMS: Type = Type(1); // s3.lite KMS
+pub const MIN_KES: Type = Type(2); // s3.lite MinKES
+pub const BUILTIN: Type = Type(3); // Builtin single key KMS implementation
 
 // Type identifies the KMS type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -96,11 +96,11 @@ pub struct Type(pub u32);
 
 impl Type {
     // String returns the Type's string representation
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         match *self {
-            MinKMS => "s3.lite KMS".to_string(),
-            MinKES => "s3.lite KES".to_string(),
-            Builtin => "s3.lite builtin".to_string(),
+            MIN_KMS => "s3.lite KMS".to_string(),
+            MIN_KES => "s3.lite KES".to_string(),
+            BUILTIN => "s3.lite builtin".to_string(),
             _ => format!("!INVALID:{}", self.0 as i64),
         }
     }
@@ -108,15 +108,15 @@ impl Type {
 
 impl std::fmt::Display for Type {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 // Status describes the current state of a KMS.
 #[derive(Debug, Clone, Default)]
 pub struct Status {
-    pub Online: HashMap<String, ()>,
-    pub Offline: HashMap<String, Error>,
+    pub online: HashMap<String, ()>,
+    pub offline: HashMap<String, Error>,
 }
 
 // DEK is a data encryption key. It consists of a
@@ -130,10 +130,10 @@ pub struct Status {
 // storage.
 #[derive(Debug, Clone, Default)]
 pub struct DEK {
-    pub KeyID: String,      // Name of the master key
-    pub Version: i64,       // Version of the master key (MinKMS only)
-    pub Plaintext: Vec<u8>, // Paintext of the data encryption key
-    pub Ciphertext: Vec<u8>, // Ciphertext of the data encryption key
+    pub key_id: String,      // Name of the master key
+    pub version: i64,       // Version of the master key (MinKMS only)
+    pub plaintext: Vec<u8>, // Paintext of the data encryption key
+    pub ciphertext: Vec<u8>, // Ciphertext of the data encryption key
 }
 
 // var ( _ encoding.TextMarshaler = (*DEK)(nil); _ encoding.TextUnmarshaler = (*DEK)(nil) )
@@ -160,23 +160,23 @@ mod b64bytes {
 impl DEK {
     // MarshalText encodes the DEK's key ID and ciphertext
     // as JSON.
-    pub fn MarshalText(&self) -> Result<Vec<u8>> {
+    pub fn marshal_text(&self) -> Result<Vec<u8>> {
         #[derive(Serialize)]
         struct JSON {
             #[serde(rename = "keyid")]
-            KeyID: String,
+            key_id: String,
             #[serde(rename = "version", skip_serializing_if = "is_zero_u32")]
-            Version: u32,
+            version: u32,
             #[serde(rename = "ciphertext", serialize_with = "b64bytes::serialize")]
-            Ciphertext: Vec<u8>,
+            ciphertext: Vec<u8>,
         }
         fn is_zero_u32(v: &u32) -> bool {
             *v == 0
         }
         Ok(serde_json::to_vec(&JSON {
-            KeyID: self.KeyID.clone(),
-            Version: self.Version as u32,
-            Ciphertext: self.Ciphertext.clone(),
+            key_id: self.key_id.clone(),
+            version: self.version as u32,
+            ciphertext: self.ciphertext.clone(),
         })?)
     }
 
@@ -185,21 +185,21 @@ impl DEK {
     // decoded values.
     //
     // It sets DEK's plaintext to nil.
-    pub fn UnmarshalText(&mut self, text: &[u8]) -> Result<()> {
+    pub fn unmarshal_text(&mut self, text: &[u8]) -> Result<()> {
         #[derive(Deserialize, Default)]
         struct JSON {
             #[serde(rename = "keyid", default)]
-            KeyID: String,
+            key_id: String,
             #[serde(rename = "version", default)]
-            Version: u32,
+            version: u32,
             #[serde(rename = "ciphertext", default, deserialize_with = "b64bytes::deserialize")]
-            Ciphertext: Vec<u8>,
+            ciphertext: Vec<u8>,
         }
         let v: JSON = serde_json::from_slice(text)?;
-        self.KeyID = v.KeyID;
-        self.Version = v.Version as i64;
-        self.Plaintext = Vec::new();
-        self.Ciphertext = v.Ciphertext;
+        self.key_id = v.key_id;
+        self.version = v.version as i64;
+        self.plaintext = Vec::new();
+        self.ciphertext = v.ciphertext;
         Ok(())
     }
 }

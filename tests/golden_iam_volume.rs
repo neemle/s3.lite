@@ -60,10 +60,10 @@ fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, std::collect
         if !p.exists() {
             continue;
         }
-        let mut x = xlMetaV2::default();
-        x.Load(&read(&p)).ok()?;
-        let fi = x.ToFileInfo(".minio.sys", rel, "", false, true).ok()?;
-        let vid = if fi.VersionID.is_empty() { "null".to_string() } else { fi.VersionID.clone() };
+        let mut x = XlMetaV2::default();
+        x.load(&read(&p)).ok()?;
+        let fi = x.to_file_info(".minio.sys", rel, "", false, true).ok()?;
+        let vid = if fi.version_id.is_empty() { "null".to_string() } else { fi.version_id.clone() };
         let inline = x.data.find(&vid).map(<[u8]>::to_vec);
         found.push((fi, inline));
     }
@@ -71,25 +71,25 @@ fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, std::collect
         return None;
     }
     let (fi, _) = found[0].clone();
-    if fi.Size == 0 {
-        return Some((Vec::new(), fi.Metadata));
+    if fi.size == 0 {
+        return Some((Vec::new(), fi.metadata));
     }
-    let e = NewErasure(&Ctx::background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).ok()?;
-    shards.resize(fi.Erasure.DataBlocks + fi.Erasure.ParityBlocks, Vec::new());
+    let e = new_erasure(&Ctx::background(), fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).ok()?;
+    shards.resize(fi.erasure.data_blocks + fi.erasure.parity_blocks, Vec::new());
     for (f, inline) in &found {
         let raw = inline.as_ref()?;
         if raw.len() < 32 {
             continue;
         }
-        let mut h = HighwayHash256S.New();
-        h.Write(&raw[32..]).unwrap();
-        assert_eq!(h.Sum(&[]), &raw[..32], "bitrot hash of {rel} on a drive");
-        shards[f.Erasure.Index - 1] = raw[32..].to_vec();
+        let mut h = HIGHWAY_HASH256_S.new();
+        h.write_from(&raw[32..]).unwrap();
+        assert_eq!(h.sum(&[]), &raw[..32], "bitrot hash of {rel} on a drive");
+        shards[f.erasure.index - 1] = raw[32..].to_vec();
     }
-    e.DecodeDataBlocks(&mut shards).ok()?;
-    let mut out: Vec<u8> = shards[..fi.Erasure.DataBlocks].concat();
-    out.truncate(fi.Size as usize);
-    Some((out, fi.Metadata))
+    e.decode_data_blocks(&mut shards).ok()?;
+    let mut out: Vec<u8> = shards[..fi.erasure.data_blocks].concat();
+    out.truncate(fi.size as usize);
+    Some((out, fi.metadata))
 }
 
 fn must_read(v: &Vol, rel: &str) -> Vec<u8> {
@@ -109,13 +109,13 @@ fn iam_file(v: &Vol, rel: &str, kms: Option<&s3lite_api::internal::kms::KMS>) ->
             assert!(std::str::from_utf8(&raw).is_err() || raw[0] == 1, "{rel} should be encrypted");
             let ctx = s3lite_api::internal::kms::Context::from([(".minio.sys".to_string(), format!(".minio.sys/{rel}"))]);
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            rt.block_on(s3lite_api::internal::config::DecryptBytes(k, &raw, &ctx)).unwrap_or_else(|e| panic!("decrypt {rel}: {e:#}"))
+            rt.block_on(s3lite_api::internal::config::decrypt_bytes(k, &raw, &ctx)).unwrap_or_else(|e| panic!("decrypt {rel}: {e:#}"))
         }
     }
 }
 
 fn kms_for(name: &str) -> Option<Box<s3lite_api::internal::kms::KMS>> {
-    (name == "vol_kms").then(|| s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap())
+    (name == "vol_kms").then(|| s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap())
 }
 
 const VOLS: [&str; 2] = ["vol_plain", "vol_kms"];
@@ -169,16 +169,16 @@ fn format_json_v3() {
         let mut this_ids = Vec::new();
         for d in &v.drives {
             let raw = read(&d.join(".minio.sys").join("format.json"));
-            let f: formatErasureV3 = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("{name}: {e}"));
-            assert_eq!(f.formatMetaV1.Version, "1");
-            assert_eq!(f.formatMetaV1.Format, "xl");
-            assert_eq!(f.Erasure.Version, "3");
-            assert_eq!(f.Erasure.DistributionAlgo, "SIPMOD+PARITY");
-            assert_eq!(f.Erasure.Sets.len(), 1);
-            assert_eq!(f.Erasure.Sets[0].len(), 4);
-            assert!(f.Erasure.Sets[0].contains(&f.Erasure.This));
-            ids.insert(f.formatMetaV1.ID.clone());
-            this_ids.push(f.Erasure.This.clone());
+            let f: FormatErasureV3 = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(f.format_meta_v1.version, "1");
+            assert_eq!(f.format_meta_v1.format, "xl");
+            assert_eq!(f.erasure.version, "3");
+            assert_eq!(f.erasure.distribution_algo, "SIPMOD+PARITY");
+            assert_eq!(f.erasure.sets.len(), 1);
+            assert_eq!(f.erasure.sets[0].len(), 4);
+            assert!(f.erasure.sets[0].contains(&f.erasure.this));
+            ids.insert(f.format_meta_v1.id.clone());
+            this_ids.push(f.erasure.this.clone());
             // Go writes json.Marshal(format): same bytes back
             let again = serde_json::to_vec(&f).unwrap();
             assert_eq!(again, raw, "{}", show_diff("format.json re-encode", &raw, &again));
@@ -199,20 +199,20 @@ fn iam_identity_and_policy_files() {
         let k = kms.as_deref();
         // iam format
         let raw = iam_file(&v, "config/iam/format.json", k);
-        let f: iamFormat = serde_json::from_slice(&raw).unwrap();
-        assert_eq!(f.Version, 1);
+        let f: IamFormat = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(f.version, 1);
 
         // users
         for (user, rec) in v.manifest["users"].as_object().unwrap() {
             let raw = iam_file(&v, &format!("config/iam/users/{user}/identity.json"), k);
             let mut u = UserIdentity::default();
-            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{name} {user}: {e}"));
-            assert_eq!(u.Credentials.AccessKey, *user);
-            assert_eq!(u.Credentials.SecretKey, rec["secret"].as_str().unwrap());
+            unmarshal_iam_any(&raw, &mut u).unwrap_or_else(|e| panic!("{name} {user}: {e}"));
+            assert_eq!(u.credentials.access_key, *user);
+            assert_eq!(u.credentials.secret_key, rec["secret"].as_str().unwrap());
             let want_status = if rec["status"] == "enabled" { "on" } else { "off" };
-            assert_eq!(u.Credentials.Status, want_status, "{user}");
-            assert_eq!(u.Version, 1);
-            let again = marshalIamAny(&u).unwrap();
+            assert_eq!(u.credentials.status, want_status, "{user}");
+            assert_eq!(u.version, 1);
+            let again = marshal_iam_any(&u).unwrap();
             same_json(&format!("{user} identity.json re-encode"), &raw, &again);
         }
 
@@ -221,15 +221,15 @@ fn iam_identity_and_policy_files() {
             let ak = sa["access"].as_str().unwrap();
             let raw = iam_file(&v, &format!("config/iam/service-accounts/{ak}/identity.json"), k);
             let mut u = UserIdentity::default();
-            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{name} svc {ak}: {e}"));
-            assert_eq!(u.Credentials.AccessKey, ak);
-            assert_eq!(u.Credentials.SecretKey, sa["secret"].as_str().unwrap());
-            assert_eq!(u.Credentials.ParentUser, sa["parent"].as_str().unwrap());
-            assert!(u.Credentials.IsServiceAccount(), "{ak} must be a service account (sa-policy claim)");
+            unmarshal_iam_any(&raw, &mut u).unwrap_or_else(|e| panic!("{name} svc {ak}: {e}"));
+            assert_eq!(u.credentials.access_key, ak);
+            assert_eq!(u.credentials.secret_key, sa["secret"].as_str().unwrap());
+            assert_eq!(u.credentials.parent_user, sa["parent"].as_str().unwrap());
+            assert!(u.credentials.is_service_account(), "{ak} must be a service account (sa-policy claim)");
             if sa["inlinePolicy"] == true {
-                assert!(!u.Credentials.IsImpliedPolicy());
+                assert!(!u.credentials.is_implied_policy());
             }
-            let again = marshalIamAny(&u).unwrap();
+            let again = marshal_iam_any(&u).unwrap();
             same_json(&format!("{ak} svc identity.json re-encode"), &raw, &again);
         }
 
@@ -238,12 +238,12 @@ fn iam_identity_and_policy_files() {
             let ak = s["access"].as_str().unwrap();
             let raw = iam_file(&v, &format!("config/iam/sts/{ak}/identity.json"), k);
             let mut u = UserIdentity::default();
-            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{name} sts {ak}: {e}"));
-            assert_eq!(u.Credentials.AccessKey, ak);
-            assert_eq!(u.Credentials.SessionToken, s["token"].as_str().unwrap());
-            assert_eq!(u.Credentials.ParentUser, "alice");
-            assert!(u.Credentials.IsTemp());
-            let again = marshalIamAny(&u).unwrap();
+            unmarshal_iam_any(&raw, &mut u).unwrap_or_else(|e| panic!("{name} sts {ak}: {e}"));
+            assert_eq!(u.credentials.access_key, ak);
+            assert_eq!(u.credentials.session_token, s["token"].as_str().unwrap());
+            assert_eq!(u.credentials.parent_user, "alice");
+            assert!(u.credentials.is_temp());
+            let again = marshal_iam_any(&u).unwrap();
             same_json(&format!("{ak} sts identity.json re-encode"), &raw, &again);
         }
 
@@ -251,14 +251,14 @@ fn iam_identity_and_policy_files() {
         for (g, members) in v.manifest["groups"].as_object().unwrap() {
             let raw = iam_file(&v, &format!("config/iam/groups/{g}/members.json"), k);
             let mut gi = GroupInfo::default();
-            unmarshalIamAny(&raw, &mut gi).unwrap_or_else(|e| panic!("{name} group {g}: {e}"));
+            unmarshal_iam_any(&raw, &mut gi).unwrap_or_else(|e| panic!("{name} group {g}: {e}"));
             let want: Vec<String> = members.as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_string()).collect();
-            let mut got = gi.Members.clone();
+            let mut got = gi.members.clone();
             got.sort();
             let mut w = want;
             w.sort();
             assert_eq!(got, w, "{g} members");
-            let again = marshalIamAny(&gi).unwrap();
+            let again = marshal_iam_any(&gi).unwrap();
             same_json(&format!("{g} members.json re-encode"), &raw, &again);
         }
 
@@ -266,14 +266,14 @@ fn iam_identity_and_policy_files() {
         for (p, body) in v.manifest["policies"].as_object().unwrap() {
             let raw = iam_file(&v, &format!("config/iam/policies/{p}/policy.json"), k);
             let mut doc = PolicyDoc::default();
-            unmarshalIamAny(&raw, &mut doc).unwrap_or_else(|e| panic!("{name} policy {p}: {e}"));
-            assert_eq!(doc.Version, 1);
-            assert!(!doc.Policy.Statements.is_empty());
-            assert!(!doc.CreateDate.is_zero());
-            let again = marshalIamAny(&doc).unwrap();
+            unmarshal_iam_any(&raw, &mut doc).unwrap_or_else(|e| panic!("{name} policy {p}: {e}"));
+            assert_eq!(doc.version, 1);
+            assert!(!doc.policy.statements.is_empty());
+            assert!(!doc.create_date.is_zero());
+            let again = marshal_iam_any(&doc).unwrap();
             same_json(&format!("{p} policy.json re-encode"), &raw, &again);
             // what the admin API stored must round trip through the policy parser as well
-            let parsed = s3lite_api::pkg::policy::ParseConfig(std::io::Cursor::new(body.as_str().unwrap().as_bytes().to_vec()));
+            let parsed = s3lite_api::pkg::policy::parse_config(std::io::Cursor::new(body.as_str().unwrap().as_bytes().to_vec()));
             assert!(parsed.is_ok(), "{}: {:?}", p, parsed.err());
         }
 
@@ -285,17 +285,17 @@ fn iam_identity_and_policy_files() {
             }
             let raw = iam_file(&v, &format!("config/iam/policydb/users/{user}.json"), k);
             let mut mp = MappedPolicy::default();
-            unmarshalIamAny(&raw, &mut mp).unwrap_or_else(|e| panic!("{name} mapping {user}: {e}"));
+            unmarshal_iam_any(&raw, &mut mp).unwrap_or_else(|e| panic!("{name} mapping {user}: {e}"));
             let want: Vec<&str> = pols.iter().map(|p| p.as_str().unwrap()).collect();
-            assert_eq!(mp.Policies, want.join(","));
-            let again = marshalIamAny(&mp).unwrap();
+            assert_eq!(mp.policies, want.join(","));
+            let again = marshal_iam_any(&mp).unwrap();
             same_json(&format!("{user} policydb re-encode"), &raw, &again);
         }
         let raw = iam_file(&v, "config/iam/policydb/groups/devs.json", k);
         let mut mp = MappedPolicy::default();
-        unmarshalIamAny(&raw, &mut mp).unwrap();
-        assert_eq!(mp.Policies, "writedata1");
-        let again = marshalIamAny(&mp).unwrap();
+        unmarshal_iam_any(&raw, &mut mp).unwrap();
+        assert_eq!(mp.policies, "writedata1");
+        let again = marshal_iam_any(&mp).unwrap();
         same_json("group policydb re-encode", &raw, &again);
     }
 }
@@ -311,9 +311,9 @@ fn server_config_and_history() {
         // keys set through the admin API are persisted
         let sc = cfg.0.get("storage_class").expect("storage_class subsystem");
         let kvs = sc.get("_").expect("default target");
-        assert_eq!(kvs.Get("standard"), "EC:2");
+        assert_eq!(kvs.get_value("standard"), "EC:2");
         let api = cfg.0.get("api").unwrap().get("_").unwrap();
-        assert_eq!(api.Get("requests_max"), "1000");
+        assert_eq!(api.get_value("requests_max"), "1000");
         // semantic round trip (Go sorts map keys, Rust's HashMap does not)
         let again = serde_json::to_vec(&cfg).unwrap();
         // Go writes a nil KVS as null and an empty one as []: both are the same configuration
@@ -358,61 +358,61 @@ fn bucket_metadata_bin_from_go() {
             assert_eq!(u16::from_le_bytes([data[0], data[1]]), 1, "format");
             assert_eq!(u16::from_le_bytes([data[2], data[3]]), 1, "version");
             let mut bm = BucketMetadata::default();
-            let rest = bm.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{name} {b}: {e:#}"));
+            let rest = bm.unmarshal_msg(&data[4..]).unwrap_or_else(|e| panic!("{name} {b}: {e:#}"));
             assert!(rest.is_empty());
-            assert_eq!(bm.Name, b);
-            let again = bm.MarshalMsg(Vec::new()).unwrap();
+            assert_eq!(bm.name, b);
+            let again = bm.marshal_msg(Vec::new()).unwrap();
             assert_eq!(again, &data[4..], "{name} {b}: BucketMetadata re-encode must be byte identical");
         }
         // contents semantics
         let data = must_read(&v, "buckets/data1/.metadata.bin");
         let mut bm = BucketMetadata::default();
-        bm.UnmarshalMsg(&data[4..]).unwrap();
-        assert!(String::from_utf8_lossy(&bm.PolicyConfigJSON).contains("data1/public/*"));
-        assert!(String::from_utf8_lossy(&bm.LifecycleConfigXML).contains("expire-tmp"));
-        assert!(String::from_utf8_lossy(&bm.VersioningConfigXML).contains("Enabled"));
-        assert!(String::from_utf8_lossy(&bm.TaggingConfigXML).contains("storage"));
-        assert!(String::from_utf8_lossy(&bm.QuotaConfigJSON).contains("1073741824"));
-        assert!(!bm.BucketTargetsConfigJSON.is_empty(), "replication target stored");
-        assert!(String::from_utf8_lossy(&bm.ReplicationConfigXML).contains("repl-dst") || !bm.ReplicationConfigXML.is_empty());
+        bm.unmarshal_msg(&data[4..]).unwrap();
+        assert!(String::from_utf8_lossy(&bm.policy_config_json).contains("data1/public/*"));
+        assert!(String::from_utf8_lossy(&bm.lifecycle_config_xml).contains("expire-tmp"));
+        assert!(String::from_utf8_lossy(&bm.versioning_config_xml).contains("Enabled"));
+        assert!(String::from_utf8_lossy(&bm.tagging_config_xml).contains("storage"));
+        assert!(String::from_utf8_lossy(&bm.quota_config_json).contains("1073741824"));
+        assert!(!bm.bucket_targets_config_json.is_empty(), "replication target stored");
+        assert!(String::from_utf8_lossy(&bm.replication_config_xml).contains("repl-dst") || !bm.replication_config_xml.is_empty());
         if name == "vol_kms" {
             // remote targets are encrypted with the KMS: DARE payload + SSE-S3 style metadata JSON
-            assert!(!bm.BucketTargetsConfigMetaJSON.is_empty(), "BucketTargetsConfigMetaJSON present with KMS");
-            let meta: std::collections::HashMap<String, String> = serde_json::from_slice(&bm.BucketTargetsConfigMetaJSON).unwrap();
+            assert!(!bm.bucket_targets_config_meta_json.is_empty(), "BucketTargetsConfigMetaJSON present with KMS");
+            let meta: std::collections::HashMap<String, String> = serde_json::from_slice(&bm.bucket_targets_config_meta_json).unwrap();
             assert!(meta.contains_key("X-Minio-Internal-Server-Side-Encryption-S3-Sealed-Key"));
             // and Rust can decrypt them with the same static key (DARE v2.0 payload, sealed key bound to the bucket)
-            let k = s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
+            let k = s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
             let st = own_state();
             *st.cfg.kms.write() = Some(std::sync::Arc::from(k));
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            let dec = rt.block_on(decryptBucketMetadata(&st.cfg, &bm.BucketTargetsConfigJSON, "data1", &meta, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
+            let dec = rt.block_on(decrypt_bucket_metadata(&st.cfg, &bm.bucket_targets_config_json, "data1", &meta, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
             eprintln!("decrypted targets: {}", String::from_utf8_lossy(&dec));
             let targets = rt
-                .block_on(parseBucketTargetConfig(&st.cfg, "data1", &bm.BucketTargetsConfigJSON, &bm.BucketTargetsConfigMetaJSON))
+                .block_on(parse_bucket_target_config(&st.cfg, "data1", &bm.bucket_targets_config_json, &bm.bucket_targets_config_meta_json))
                 .unwrap_or_else(|e| panic!("decrypt bucket targets: {e:#}"))
                 .expect("targets");
-            assert_eq!(targets.Targets.len(), 1);
-            assert_eq!(targets.Targets[0].TargetBucket, "repl-dst");
-            assert_eq!(targets.Targets[0].Credentials.AccessKey, "rootuser");
+            assert_eq!(targets.targets.len(), 1);
+            assert_eq!(targets.targets[0].target_bucket, "repl-dst");
+            assert_eq!(targets.targets[0].credentials.access_key, "rootuser");
             *st.cfg.kms.write() = None;
         } else {
-            assert!(bm.BucketTargetsConfigMetaJSON.is_empty());
-            let t: Value = serde_json::from_slice(&bm.BucketTargetsConfigJSON).expect("plain targets JSON");
+            assert!(bm.bucket_targets_config_meta_json.is_empty());
+            let t: Value = serde_json::from_slice(&bm.bucket_targets_config_json).expect("plain targets JSON");
             assert!(t["targets"].is_array());
         }
         let data = must_read(&v, "buckets/locked/.metadata.bin");
         let mut bm = BucketMetadata::default();
-        bm.UnmarshalMsg(&data[4..]).unwrap();
-        assert!(String::from_utf8_lossy(&bm.ObjectLockConfigXML).contains("GOVERNANCE"));
+        bm.unmarshal_msg(&data[4..]).unwrap();
+        assert!(String::from_utf8_lossy(&bm.object_lock_config_xml).contains("GOVERNANCE"));
         if name == "vol_kms" {
             let data = must_read(&v, "buckets/plain/.metadata.bin");
             let mut bm = BucketMetadata::default();
-            bm.UnmarshalMsg(&data[4..]).unwrap();
-            assert!(String::from_utf8_lossy(&bm.EncryptionConfigXML).contains("AES256"));
+            bm.unmarshal_msg(&data[4..]).unwrap();
+            assert!(String::from_utf8_lossy(&bm.encryption_config_xml).contains("AES256"));
             let data = must_read(&v, "buckets/repl-dst/.metadata.bin");
             let mut bm = BucketMetadata::default();
-            bm.UnmarshalMsg(&data[4..]).unwrap();
-            assert!(String::from_utf8_lossy(&bm.EncryptionConfigXML).contains("aws:kms"));
+            bm.unmarshal_msg(&data[4..]).unwrap();
+            assert!(String::from_utf8_lossy(&bm.encryption_config_xml).contains("aws:kms"));
         }
     }
 }
@@ -426,32 +426,32 @@ fn lifecycle_from_go_evaluates_like_go() {
     let v = volume("vol_plain");
     let data = must_read(&v, "buckets/data1/.metadata.bin");
     let mut bm = BucketMetadata::default();
-    bm.UnmarshalMsg(&data[4..]).unwrap();
-    eprintln!("lifecycle xml: {}", String::from_utf8_lossy(&bm.LifecycleConfigXML));
-    let l = lc::ParseLifecycleConfig(std::io::Cursor::new(bm.LifecycleConfigXML.clone())).expect("lifecycle parse");
+    bm.unmarshal_msg(&data[4..]).unwrap();
+    eprintln!("lifecycle xml: {}", String::from_utf8_lossy(&bm.lifecycle_config_xml));
+    let l = lc::parse_lifecycle_config(std::io::Cursor::new(bm.lifecycle_config_xml.clone())).expect("lifecycle parse");
     let now = Timestamp::now();
     let hour_ago = now - chrono::Duration::hours(1);
     let mut o = lc::ObjectOpts::default();
-    o.Name = "a/one.txt".to_string();
-    o.ModTime = hour_ago;
-    o.IsLatest = true;
-    o.NumVersions = 1;
-    let ev = l.Eval(&o);
-    assert!((ev.Action.0 == 0), "a/one.txt must not be expired, got {:?} (rule {})", ev.Action, ev.RuleID);
+    o.name = "a/one.txt".to_string();
+    o.mod_time = hour_ago;
+    o.is_latest = true;
+    o.num_versions = 1;
+    let ev = l.evaluate(&o);
+    assert!((ev.action.0 == 0), "a/one.txt must not be expired, got {:?} (rule {})", ev.action, ev.rule_id);
     // latest version, 40 days old, under tmp/: expiration rule applies
-    o.Name = "tmp/x".to_string();
-    o.ModTime = now - chrono::Duration::days(40);
-    let ev = l.Eval(&o);
-    assert!(!(ev.Action.0 == 0), "tmp/x older than 30 days must expire");
+    o.name = "tmp/x".to_string();
+    o.mod_time = now - chrono::Duration::days(40);
+    let ev = l.evaluate(&o);
+    assert!(!(ev.action.0 == 0), "tmp/x older than 30 days must expire");
     // non-current version of any object: removed after 7 days only
     let mut nc = lc::ObjectOpts::default();
-    nc.Name = "ver.txt".to_string();
-    nc.ModTime = hour_ago;
-    nc.IsLatest = false;
-    nc.SuccessorModTime = now - chrono::Duration::minutes(30);
-    nc.NumVersions = 2;
-    let ev = l.Eval(&nc);
-    assert!((ev.Action.0 == 0), "a version superseded 30 minutes ago must stay, got {:?}", ev.Action);
+    nc.name = "ver.txt".to_string();
+    nc.mod_time = hour_ago;
+    nc.is_latest = false;
+    nc.successor_mod_time = now - chrono::Duration::minutes(30);
+    nc.num_versions = 2;
+    let ev = l.evaluate(&nc);
+    assert!((ev.action.0 == 0), "a version superseded 30 minutes ago must stay, got {:?}", ev.action);
 }
 
 #[test]
@@ -463,29 +463,29 @@ fn tier_config_bin_from_go() {
             // with a KMS the tier config is an SSE-S3 encrypted object: sealed object key in the object
             // metadata, DARE v2 payload (cmd/tier.go configReader)
             assert!(meta.contains_key("X-S3lite-Internal-Server-Side-Encryption-S3-Sealed-Key"), "{:?}", meta.keys().collect::<Vec<_>>());
-            let k = s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
+            let k = s3lite_api::internal::kms::parse_secret_key("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            let key = rt.block_on(s3lite_api::internal::crypto::S3.UnsealObjectKey(Some(&*k), &meta, ".minio.sys", "config/tier-config.bin")).expect("unseal tier config key");
+            let key = rt.block_on(s3lite_api::internal::crypto::S3.unseal_object_key(Some(&*k), &meta, ".minio.sys", "config/tier-config.bin")).expect("unseal tier config key");
             let mut out = Vec::new();
-            s3lite_sio::Decrypt(&mut out, &mut std::io::Cursor::new(&data), s3lite_sio::Config { Key: key.0.to_vec(), MinVersion: s3lite_sio::Version20, ..Default::default() }).expect("DARE decrypt");
+            s3lite_sio::decrypt(&mut out, &mut std::io::Cursor::new(&data), s3lite_sio::Config { key: key.0.to_vec(), min_version: s3lite_sio::VERSION20, ..Default::default() }).expect("DARE decrypt");
             data = out;
         }
         eprintln!("{}: tier-config.bin {} bytes, head {:02x?}", name, data.len(), &data[..data.len().min(24)]);
         assert_eq!(u16::from_le_bytes([data[0], data[1]]), 1, "tier format");
         assert_eq!(u16::from_le_bytes([data[2], data[3]]), 2, "tier version");
-        let mgr = NewTierConfigMgr(own_state());
-        let rest = mgr.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let mgr = new_tier_config_mgr(own_state());
+        let rest = mgr.unmarshal_msg(&data[4..]).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         assert!(rest.is_empty());
-        let tiers = mgr.Tiers.read();
+        let tiers = mgr.tiers.read();
         let t = tiers.get("WARMTIER").expect("WARMTIER");
-        assert_eq!(t.Name, "WARMTIER");
-        assert_eq!(t.Type.String(), "minio");
-        let m = t.Srv.as_ref().expect("s3.lite tier");
-        assert_eq!(m.Bucket, "tierbkt");
-        assert_eq!(m.Prefix, "tier/");
-        assert_eq!(m.AccessKey, "rootuser");
+        assert_eq!(t.name, "WARMTIER");
+        assert_eq!(t.type_.string(), "minio");
+        let m = t.srv.as_ref().expect("s3.lite tier");
+        assert_eq!(m.bucket, "tierbkt");
+        assert_eq!(m.prefix, "tier/");
+        assert_eq!(m.access_key, "rootuser");
         drop(tiers);
-        let again = mgr.MarshalMsg(Vec::new()).unwrap();
+        let again = mgr.marshal_msg(Vec::new()).unwrap();
         assert_eq!(again, &data[4..], "{name}: tier-config.bin msgp must be byte identical to Go's");
     }
 }
@@ -494,19 +494,19 @@ fn tier_config_bin_from_go() {
 fn site_replication_state_from_go() {
     let v = volume("vol_sr");
     let raw = must_read(&v, "config/site-replication/state.json");
-    let sd: srStateData = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("state.json: {}
+    let sd: SrStateData = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("state.json: {}
 {}", e, String::from_utf8_lossy(&raw)));
-    assert_eq!(sd.Version, 1);
+    assert_eq!(sd.version, 1);
     let want = &v.manifest["siteReplication"];
-    assert_eq!(sd.SRState.Name, want["name"].as_str().unwrap());
-    assert_eq!(sd.SRState.ServiceAccountAccessKey, want["serviceAccountAccessKey"].as_str().unwrap());
-    assert_eq!(sd.SRState.Peers.len(), 2);
-    let mut names: Vec<String> = sd.SRState.Peers.values().map(|p| p.Name.clone()).collect();
+    assert_eq!(sd.sr_state.name, want["name"].as_str().unwrap());
+    assert_eq!(sd.sr_state.service_account_access_key, want["serviceAccountAccessKey"].as_str().unwrap());
+    assert_eq!(sd.sr_state.peers.len(), 2);
+    let mut names: Vec<String> = sd.sr_state.peers.values().map(|p| p.name.clone()).collect();
     names.sort();
     assert_eq!(names, vec!["siteA".to_string(), "siteB".to_string()]);
-    for (dep, p) in &sd.SRState.Peers {
-        assert_eq!(*dep, p.DeploymentID);
-        assert!(p.Endpoint.starts_with("https://127.0.0.1:"), "{}", p.Endpoint);
+    for (dep, p) in &sd.sr_state.peers {
+        assert_eq!(*dep, p.deployment_id);
+        assert!(p.endpoint.starts_with("https://127.0.0.1:"), "{}", p.endpoint);
     }
     // what Rust writes must keep every key Go reads back
     let again = serde_json::to_vec(&sd).unwrap();
@@ -523,8 +523,8 @@ fn site_replication_state_from_go() {
     let sa = want["serviceAccountAccessKey"].as_str().unwrap();
     let raw = must_read(&v, &format!("config/iam/service-accounts/{sa}/identity.json"));
     let mut u = UserIdentity::default();
-    unmarshalIamAny(&raw, &mut u).unwrap();
-    assert_eq!(u.Credentials.AccessKey, sa);
+    unmarshal_iam_any(&raw, &mut u).unwrap();
+    assert_eq!(u.credentials.access_key, sa);
 }
 
 #[test]
@@ -537,81 +537,81 @@ fn legacy_layouts_written_by_old_releases() {
         let f3: Value = serde_json::from_slice(&raw).unwrap();
         let v1 = serde_json::json!({"version":"1","format":"xl","xl":{"version":"1","drive":f3["xl"]["this"],"jbod":f3["xl"]["sets"][0]}});
         let v1 = serde_json::to_vec(&v1).unwrap();
-        assert_eq!(formatGetBackendErasureVersion(&v1).unwrap(), "1");
-        let v2 = formatErasureMigrateV1ToV2(&v1, "1").expect("V1 -> V2");
-        let f: formatErasureV2 = serde_json::from_slice(&v2).unwrap();
-        assert_eq!(f.Erasure.Version, "2");
-        assert_eq!(f.Erasure.DistributionAlgo, "CRCMOD");
-        assert_eq!(f.Erasure.This, f3["xl"]["this"].as_str().unwrap());
-        assert_eq!(f.Erasure.Sets.len(), 1);
-        assert_eq!(serde_json::to_value(&f.Erasure.Sets[0]).unwrap(), f3["xl"]["sets"][0]);
+        assert_eq!(format_get_backend_erasure_version(&v1).unwrap(), "1");
+        let v2 = format_erasure_migrate_v1_to_v2(&v1, "1").expect("V1 -> V2");
+        let f: FormatErasureV2 = serde_json::from_slice(&v2).unwrap();
+        assert_eq!(f.erasure.version, "2");
+        assert_eq!(f.erasure.distribution_algo, "CRCMOD");
+        assert_eq!(f.erasure.this, f3["xl"]["this"].as_str().unwrap());
+        assert_eq!(f.erasure.sets.len(), 1);
+        assert_eq!(serde_json::to_value(&f.erasure.sets[0]).unwrap(), f3["xl"]["sets"][0]);
     }
 
     // legacy per-file bucket configuration folds into BucketMetadata
     let mut bm = BucketMetadata::default();
-    bm.Name = "legacy1".to_string();
+    bm.name = "legacy1".to_string();
     let mut configs = std::collections::HashMap::new();
     for f in ["policy.json", "lifecycle.xml", "notification.xml", "bucket-encryption.xml", "tagging.xml", "quota.json"] {
         configs.insert(f.to_string(), must_read(&v, &format!("buckets/legacy1/{f}")));
     }
-    bm.applyLegacyConfigs(&configs);
-    assert!(String::from_utf8_lossy(&bm.PolicyConfigJSON).contains("legacy1/pub/*"));
-    assert!(String::from_utf8_lossy(&bm.LifecycleConfigXML).contains("<ID>old</ID>"));
-    assert!(String::from_utf8_lossy(&bm.EncryptionConfigXML).contains("AES256"));
-    assert!(String::from_utf8_lossy(&bm.TaggingConfigXML).contains("legacy"));
-    assert!(String::from_utf8_lossy(&bm.QuotaConfigJSON).contains("1048576"));
+    bm.apply_legacy_configs(&configs);
+    assert!(String::from_utf8_lossy(&bm.policy_config_json).contains("legacy1/pub/*"));
+    assert!(String::from_utf8_lossy(&bm.lifecycle_config_xml).contains("<ID>old</ID>"));
+    assert!(String::from_utf8_lossy(&bm.encryption_config_xml).contains("AES256"));
+    assert!(String::from_utf8_lossy(&bm.tagging_config_xml).contains("legacy"));
+    assert!(String::from_utf8_lossy(&bm.quota_config_json).contains("1048576"));
     let mut lk = BucketMetadata::default();
-    lk.Name = "locked-legacy".to_string();
+    lk.name = "locked-legacy".to_string();
     let mut configs = std::collections::HashMap::new();
     // (both files present: Go iterates a map, so which of them wins is random there as well; apply separately)
     configs.insert("object-lock.xml".to_string(), must_read(&v, "buckets/locked-legacy/object-lock.xml"));
-    lk.applyLegacyConfigs(&configs);
+    lk.apply_legacy_configs(&configs);
     let mut lk2 = BucketMetadata::default();
     let mut en = std::collections::HashMap::new();
     en.insert("object-lock-enabled.json".to_string(), must_read(&v, "buckets/locked-legacy/object-lock-enabled.json"));
-    lk2.applyLegacyConfigs(&en);
-    assert!(String::from_utf8_lossy(&lk2.ObjectLockConfigXML).contains("<ObjectLockEnabled>Enabled</ObjectLockEnabled>"));
-    assert!(String::from_utf8_lossy(&lk.ObjectLockConfigXML).contains("COMPLIANCE"));
-    assert!(String::from_utf8_lossy(&lk.VersioningConfigXML).contains("Enabled"), "object lock implies versioning");
+    lk2.apply_legacy_configs(&en);
+    assert!(String::from_utf8_lossy(&lk2.object_lock_config_xml).contains("<ObjectLockEnabled>Enabled</ObjectLockEnabled>"));
+    assert!(String::from_utf8_lossy(&lk.object_lock_config_xml).contains("COMPLIANCE"));
+    assert!(String::from_utf8_lossy(&lk.versioning_config_xml).contains("Enabled"), "object lock implies versioning");
 
     // IAM: bare policy.Policy (pre PolicyDoc) and identities without the newer fields
     let raw = must_read(&v, "config/iam/policies/oldpolicy/policy.json");
     let mut doc = PolicyDoc::default();
-    doc.parseJSON(&raw).expect("old policy format");
-    assert_eq!(doc.Policy.Statements.len(), 1);
-    assert_eq!(doc.Version, 0, "Version 0 marks the old format (Go then takes the mod time as create/update date)");
+    doc.parse_json(&raw).expect("old policy format");
+    assert_eq!(doc.policy.statements.len(), 1);
+    assert_eq!(doc.version, 0, "Version 0 marks the old format (Go then takes the mod time as create/update date)");
     let raw = must_read(&v, "config/iam/users/olduser/identity.json");
     let mut u = UserIdentity::default();
-    unmarshalIamAny(&raw, &mut u).unwrap();
-    assert_eq!(u.Credentials.SecretKey, "oldsecret123");
-    assert!(u.ExpiresAt.is_zero() && u.RevokedBefore.is_zero());
+    unmarshal_iam_any(&raw, &mut u).unwrap();
+    assert_eq!(u.credentials.secret_key, "oldsecret123");
+    assert!(u.expires_at.is_zero() && u.revoked_before.is_zero());
     let raw = must_read(&v, "config/iam/policydb/users/olduser.json");
     let mut mp = MappedPolicy::default();
-    unmarshalIamAny(&raw, &mut mp).unwrap();
-    assert_eq!(mp.Policies, "oldpolicy");
+    unmarshal_iam_any(&raw, &mut mp).unwrap();
+    assert_eq!(mp.policies, "oldpolicy");
 
     // identity encrypted with admin_types.EncryptData under the root credentials: decryptData tries that
     // first when the object is not valid UTF-8
     let raw = must_read(&v, "config/iam/users/encuser/identity.json");
     assert!(std::str::from_utf8(&raw).is_err());
     let st = own_state();
-    *st.iam.active_cred.write() = s3lite_api::internal::auth::Credentials { AccessKey: "rootuser".into(), SecretKey: "rootsecret123".into(), ..Default::default() };
+    *st.iam.active_cred.write() = s3lite_api::internal::auth::Credentials { access_key: "rootuser".into(), secret_key: "rootsecret123".into(), ..Default::default() };
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let plain = rt.block_on(decryptDataWith(&AuthCtx::of(st), &Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
+    let plain = rt.block_on(decrypt_data_with(&AuthCtx::of(st), &Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
     let mut u = UserIdentity::default();
-    unmarshalIamAny(&plain, &mut u).unwrap();
-    assert_eq!(u.Credentials.AccessKey, "encuser");
-    assert_eq!(u.Credentials.SecretKey, "encsecret123");
+    unmarshal_iam_any(&plain, &mut u).unwrap();
+    assert_eq!(u.credentials.access_key, "encuser");
+    assert_eq!(u.credentials.secret_key, "encsecret123");
 
     // legacy config.json (serverConfigV33)
     let raw = must_read(&v, "config/config.json");
     // (Go writes nil maps as null; the loader strips nulls before decoding like encoding/json ignores them)
     let mut jv: Value = serde_json::from_slice(&raw).unwrap();
     strip_json_nulls(&mut jv);
-    let c: serverConfigV33 = serde_json::from_value(jv).expect("serverConfigV33");
-    assert_eq!(c.Version, "33");
-    assert_eq!(c.Region, "us-legacy-1");
-    assert_eq!(c.Credential.AccessKey, "rootuser");
+    let c: ServerConfigV33 = serde_json::from_value(jv).expect("serverConfigV33");
+    assert_eq!(c.version, "33");
+    assert_eq!(c.region, "us-legacy-1");
+    assert_eq!(c.credential.access_key, "rootuser");
 }
 
 #[allow(dead_code)]

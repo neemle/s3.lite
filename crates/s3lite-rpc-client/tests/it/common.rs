@@ -2,10 +2,10 @@
 #![allow(dead_code)]
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid::{
-    dummyNewToken, dummyTokenValidate, ConnectWS, Manager, ManagerOptions, NetDialer, NewManager, RoutePath,
+    dummy_new_token, dummy_token_validate, connect_ws, Manager, ManagerOptions, NetDialer, new_manager, ROUTE_PATH,
 };
 use s3lite_http::internal::http::{ConnSettings, RoundTripper};
-use s3lite_rpc_client::cmd::{newStorageRESTClient, storageRESTClient};
+use s3lite_rpc_client::cmd::{new_storage_rest_client, StorageRESTClient};
 use s3lite_rpc_client::RpcClientHost;
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -248,7 +248,7 @@ impl RpcClientHost for TestEnv {
 pub fn env() -> &'static Arc<TestEnv> {
     static ENV: OnceLock<Arc<TestEnv>> = OnceLock::new();
     ENV.get_or_init(|| {
-        let transport: Arc<dyn RoundTripper> = Arc::new(ConnSettings::default().getDefaultTransport(4));
+        let transport: Arc<dyn RoundTripper> = Arc::new(ConnSettings::default().get_default_transport(4));
         Arc::new(TestEnv {
             transport,
             grid: Mutex::new(None),
@@ -279,31 +279,31 @@ pub async fn eventually(what: &str, secs: u64, mut f: impl FnMut() -> bool) {
 pub fn manager_for(remote: &str) -> Arc<Manager> {
     let local = "http://127.0.0.1:1".to_string();
     let dialer = NetDialer {
-        Timeout: Duration::from_secs(1),
+        timeout: Duration::from_secs(1),
     };
     let (never, blocked) = tokio::sync::watch::channel(false);
     Box::leak(Box::new(never)); // the sender must outlive the manager, or the block is lifted
     let opts = ManagerOptions {
-        Dialer: Some(ConnectWS(Some(dialer.DialContext()), Arc::new(dummyNewToken), None)),
-        Local: local.clone(),
-        Hosts: vec![local, remote.to_string()],
-        AuthFn: Some(Arc::new(dummyNewToken)),
-        AuthToken: Some(Arc::new(dummyTokenValidate)),
-        BlockConnect: Some(blocked),
-        RoutePath: RoutePath.to_string(),
+        dialer: Some(connect_ws(Some(dialer.dial_context()), Arc::new(dummy_new_token), None)),
+        local: local.clone(),
+        hosts: vec![local, remote.to_string()],
+        auth_fn: Some(Arc::new(dummy_new_token)),
+        auth_token: Some(Arc::new(dummy_token_validate)),
+        block_connect: Some(blocked),
+        route_path: ROUTE_PATH.to_string(),
         ..Default::default()
     };
-    NewManager(Ctx::background().child(), opts).unwrap()
+    new_manager(Ctx::background().child(), opts).unwrap()
 }
 
 /// A storage client whose REST side talks to `srv` (the grid side is not connected).
-pub async fn storage_client(srv: &FakeServer, disk: &str, health_check: bool) -> storageRESTClient {
+pub async fn storage_client(srv: &FakeServer, disk: &str, health_check: bool) -> StorageRESTClient {
     storage_client_at(&srv.host(), disk, health_check).await
 }
 
-pub async fn storage_client_at(host: &str, disk: &str, health_check: bool) -> storageRESTClient {
+pub async fn storage_client_at(host: &str, disk: &str, health_check: bool) -> StorageRESTClient {
     env();
     let remote = format!("http://{host}");
-    let ep = s3lite_types::cmd::NewEndpoint(&format!("{remote}{disk}")).unwrap();
-    newStorageRESTClient(ep, health_check, &manager_for(&remote), rpc_host()).unwrap()
+    let ep = s3lite_types::cmd::new_endpoint(&format!("{remote}{disk}")).unwrap();
+    new_storage_rest_client(ep, health_check, &manager_for(&remote), rpc_host()).unwrap()
 }

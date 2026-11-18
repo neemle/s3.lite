@@ -8,9 +8,9 @@ use crate::s3_client;
 use futures::future::BoxFuture;
 use super::*;
 
-impl concErr {
-    pub fn Error(&self) -> String {
-        if let Some(s) = &self.summaryErr {
+impl ConcErr {
+    pub fn error(&self) -> String {
+        if let Some(s) = &self.summary_err {
             return s.to_string();
         }
         "<nil>".to_string()
@@ -21,15 +21,15 @@ impl concErr {
 pub(crate) type SelfActionFn<'a> = Box<dyn Fn() -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
 pub(crate) type PeerActionFn<'a> = Box<dyn Fn(String, admin_types::PeerInfo) -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
 
-impl srState {
-    pub(crate) fn toErrorFromErrMap(&self, errMap: &HashMap<String, Result<()>>, actionName: &str) -> Result<()> {
-        if errMap.is_empty() {
+impl SrState {
+    pub(crate) fn to_error_from_err_map(&self, err_map: &HashMap<String, Result<()>>, action_name: &str) -> Result<()> {
+        if err_map.is_empty() {
             return Ok(());
         }
 
         // Get ordered list of keys of errMap
         let mut keys: Vec<String> = Vec::new();
-        for d in errMap.keys() {
+        for d in err_map.keys() {
             keys.push(d.clone());
         }
         keys.sort();
@@ -37,15 +37,15 @@ impl srState {
         let mut success = 0;
         let mut msgs: Vec<String> = Vec::new();
         for d in keys.iter() {
-            let name = self.Peers.get(d).map_or_default(|p| p.Name.clone());
-            let err = &errMap[d];
+            let name = self.peers.get(d).map_or_default(|p| p.name.clone());
+            let err = &err_map[d];
             match err {
                 Ok(()) => {
-                    msgs.push(format!("'{actionName}' on site {name} ({d}): succeeded"));
+                    msgs.push(format!("'{action_name}' on site {name} ({d}): succeeded"));
                     success += 1;
                 }
                 Err(err) => {
-                    msgs.push(format!("'{actionName}' on site {name} ({d}): failed({err})"));
+                    msgs.push(format!("'{action_name}' on site {name} ({d}): failed({err})"));
                 }
             }
         }
@@ -55,90 +55,90 @@ impl srState {
         Err(anyhow!("Site replication error(s): \n{}", msgs.join("\n")))
     }
 
-    pub(crate) fn newConcErr(&self, errMap: &HashMap<String, Result<()>>, actionName: &str) -> concErr {
-        let summaryErr = self.toErrorFromErrMap(errMap, actionName).err().map(Arc::new);
-        concErr { summaryErr }
+    pub(crate) fn new_conc_err(&self, err_map: &HashMap<String, Result<()>>, action_name: &str) -> ConcErr {
+        let summary_err = self.to_error_from_err_map(err_map, action_name).err().map(Arc::new);
+        ConcErr { summary_err }
     }
 
     /// concDo calls actions concurrently. selfActionFn is run for the current
     /// cluster and peerActionFn is run for each peer replication cluster. The state
     /// must be a snapshot or remain protected by the caller throughout the call.
-    pub(crate) async fn concDo(&self, repl: &ReplState, selfActionFn: Option<SelfActionFn<'_>>, peerActionFn: PeerActionFn<'_>, actionName: &str) -> Result<()> {
-        let mut depIDs: Vec<String> = Vec::with_capacity(self.Peers.len());
-        for d in self.Peers.keys() {
-            depIDs.push(d.clone());
+    pub(crate) async fn conc_do(&self, repl: &ReplState, self_action_fn: Option<SelfActionFn<'_>>, peer_action_fn: PeerActionFn<'_>, action_name: &str) -> Result<()> {
+        let mut dep_i_ds: Vec<String> = Vec::with_capacity(self.peers.len());
+        for d in self.peers.keys() {
+            dep_i_ds.push(d.clone());
         }
-        let selfID = repl.site_replication_sys.deployment_id();
-        let futs = depIDs.iter().map(|depID| {
-            let selfID = &selfID;
-            let selfActionFn = &selfActionFn;
-            let peerActionFn = &peerActionFn;
+        let self_id = repl.site_replication_sys.deployment_id();
+        let futs = dep_i_ds.iter().map(|dep_id| {
+            let self_id = &self_id;
+            let self_action_fn = &self_action_fn;
+            let peer_action_fn = &peer_action_fn;
             async move {
-                if depID == selfID {
-                    match selfActionFn {
+                if dep_id == self_id {
+                    match self_action_fn {
                         Some(f) => f().await,
                         None => Ok(()),
                     }
                 } else {
-                    peerActionFn(depID.clone(), self.Peers[depID].clone()).await
+                    peer_action_fn(dep_id.clone(), self.peers[dep_id].clone()).await
                 }
             }
         });
         let errs: Vec<Result<()>> = futures::future::join_all(futs).await;
-        let mut errMap: HashMap<String, Result<()>> = HashMap::with_capacity(self.Peers.len());
+        let mut err_map: HashMap<String, Result<()>> = HashMap::with_capacity(self.peers.len());
         for (i, err) in errs.into_iter().enumerate() {
-            let depID = &depIDs[i];
+            let dep_id = &dep_i_ds[i];
             if let Err(e) = &err
-                && s3_client::IsNetworkOrHostDown(e, true) {
-                    let ep = self.Peers[depID].Endpoint.clone();
-                    if let Ok(epURL) = url::Url::parse(&ep)
-                        && !repl.bucket_target_sys.isOffline(&epURL) {
-                            repl.bucket_target_sys.markOffline(&epURL);
+                && s3_client::is_network_or_host_down(e, true) {
+                    let ep = self.peers[dep_id].endpoint.clone();
+                    if let Ok(ep_url) = url::Url::parse(&ep)
+                        && !repl.bucket_target_sys.is_offline(&ep_url) {
+                            repl.bucket_target_sys.mark_offline(&ep_url);
                         }
                 }
-            errMap.insert(depID.clone(), err);
+            err_map.insert(dep_id.clone(), err);
         }
-        Err(self.newConcErr(&errMap, actionName).into())
+        Err(self.new_conc_err(&err_map, action_name).into())
     }
 
-    pub(crate) fn annotateErr(&self, annotation: &str, err: Result<()>) -> Result<()> {
+    pub(crate) fn annotate_err(&self, annotation: &str, err: Result<()>) -> Result<()> {
         match err {
             Ok(()) => Ok(()),
-            Err(err) => Err(anyhow!("{}: {}: {}", self.Name, annotation, err)),
+            Err(err) => Err(anyhow!("{}: {}: {}", self.name, annotation, err)),
         }
     }
 
-    pub(crate) fn annotatePeerErr(&self, dstPeer: &str, annotation: &str, err: Result<()>) -> Result<()> {
+    pub(crate) fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, err: Result<()>) -> Result<()> {
         match err {
             Ok(()) => Ok(()),
-            Err(err) => Err(anyhow!("{}->{}: {}: {}", self.Name, dstPeer, annotation, err)),
+            Err(err) => Err(anyhow!("{}->{}: {}: {}", self.name, dst_peer, annotation, err)),
         }
     }
 }
 
 impl SiteReplicationSys {
-    pub fn siteName(&self) -> String {
-        let _g = self.RLock();
-        self.state.read().Name.clone()
+    pub fn site_name(&self) -> String {
+        let _g = self.r_lock();
+        self.state.read().name.clone()
     }
 
-    pub(crate) fn annotateErr(&self, annotation: &str, err: Result<()>) -> Result<()> {
+    pub(crate) fn annotate_err(&self, annotation: &str, err: Result<()>) -> Result<()> {
         match err {
             Ok(()) => Ok(()),
-            Err(err) => Err(anyhow!("{}: {}: {}", self.siteName(), annotation, err)),
+            Err(err) => Err(anyhow!("{}: {}: {}", self.site_name(), annotation, err)),
         }
     }
 
-    pub(crate) fn annotatePeerErr(&self, dstPeer: &str, annotation: &str, err: Result<()>) -> Result<()> {
+    pub(crate) fn annotate_peer_err(&self, dst_peer: &str, annotation: &str, err: Result<()>) -> Result<()> {
         match err {
             Ok(()) => Ok(()),
-            Err(err) => Err(anyhow!("{}->{}: {}: {}", self.siteName(), dstPeer, annotation, err)),
+            Err(err) => Err(anyhow!("{}->{}: {}: {}", self.site_name(), dst_peer, annotation, err)),
         }
     }
 
     /// isEnabled returns true if site replication is enabled
-    pub fn isEnabled(&self) -> bool {
-        let _g = self.RLock();
+    pub fn is_enabled(&self) -> bool {
+        let _g = self.r_lock();
         *self.enabled.read()
     }
 }

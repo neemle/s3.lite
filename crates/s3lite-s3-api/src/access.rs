@@ -1,15 +1,15 @@
 //! The hooks of our IAM: the secret key of an access key (`S3Auth`, s3s verifies the signature with it) and the
 //! authorization of the operation (`S3Access`: session token, IAM and bucket policy through the existing functions).
 use s3lite_types::reloc::api_errors::{
-    ErrAccessDenied, ErrAccessKeyDisabled, ErrAuthorizationHeaderMalformed, ErrIAMNotInitialized, ErrInvalidAccessKeyID, ErrNone,
-    ErrServerNotInitialized,
+    ERR_ACCESS_DENIED, ERR_ACCESS_KEY_DISABLED, ERR_AUTHORIZATION_HEADER_MALFORMED, ERR_IAM_NOT_INITIALIZED, ERR_INVALID_ACCESS_KEY_ID, ERR_NONE,
+    ERR_SERVER_NOT_INITIALIZED,
 };
 use crate::access_table::{actions_of, api_name};
 use crate::call::{Call, SharedCall};
 use crate::ctx::{new_ctx, Prepared};
 use crate::errors::{from_code, from_code_in};
 use s3lite_ctx::Ctx;
-use s3lite_services::cmd::{authorizeRequestWith, sigv4_verify, AppState, AuthCtx, ReqHead};
+use s3lite_services::cmd::{authorize_request_with, sigv4_verify, AppState, AuthCtx, ReqHead};
 use s3lite_services::internal::{auth, logger};
 use s3s::access::{S3Access, S3AccessContext};
 use s3s::auth::{S3Auth, SecretKey};
@@ -32,19 +32,19 @@ impl S3Auth for IamAuth {
     async fn get_secret_key(&self, access_key: &str) -> S3Result<SecretKey> {
         let state = self.state;
         let root = state.iam.active_cred.read().clone();
-        if root.AccessKey == access_key {
-            return Ok(SecretKey::from(root.SecretKey));
+        if root.access_key == access_key {
+            return Ok(SecretKey::from(root.secret_key));
         }
-        let iam = state.iam.iam_sys.read().clone().ok_or_else(|| from_code(ErrServerNotInitialized))?;
-        if !iam.Initialized() {
-            return Err(from_code(ErrIAMNotInitialized)); // clients retry the 503 while the server comes up
+        let iam = state.iam.iam_sys.read().clone().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
+        if !iam.initialized() {
+            return Err(from_code(ERR_IAM_NOT_INITIALIZED)); // clients retry the 503 while the server comes up
         }
-        match iam.CheckKey(&Ctx::background(), access_key).await {
-            Ok((user, true)) => Ok(SecretKey::from(user.Credentials.SecretKey.clone())),
+        match iam.check_key(&Ctx::background(), access_key).await {
+            Ok((user, true)) => Ok(SecretKey::from(user.credentials.secret_key.clone())),
             // valid credentials of a disabled account answer differently from an unknown key
-            Ok((user, false)) if user.Credentials.Status == auth::AccountOff => Err(from_code(ErrAccessKeyDisabled)),
-            Ok(_) => Err(from_code(ErrInvalidAccessKeyID)),
-            Err(_) => Err(from_code(ErrIAMNotInitialized)),
+            Ok((user, false)) if user.credentials.status == auth::ACCOUNT_OFF => Err(from_code(ERR_ACCESS_KEY_DISABLED)),
+            Ok(_) => Err(from_code(ERR_INVALID_ACCESS_KEY_ID)),
+            Err(_) => Err(from_code(ERR_IAM_NOT_INITIALIZED)),
         }
     }
 }
@@ -83,14 +83,14 @@ impl S3Access for IamAccess {
         if op == "PostObject" {
             return Ok(()); // the form is signed by its fields: `post::post_object` identifies and authorizes the caller
         }
-        let call: SharedCall = cx.extensions_mut().get::<SharedCall>().cloned().ok_or_else(|| from_code(ErrServerNotInitialized))?;
+        let call: SharedCall = cx.extensions_mut().get::<SharedCall>().cloned().ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
         let (bucket, key) = split(cx.s3_path());
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);
         check_region(self.state, &prepared.head, &op)?;
         let access_key = cx.credentials().map(|c| c.access_key.clone());
         let caller = identify(self.state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
-        if op == "ListBuckets" && caller.cred.AccessKey.is_empty() {
+        if op == "ListBuckets" && caller.cred.access_key.is_empty() {
             return Err(s3_error!(AccessDenied));
         }
         if op != "ListBuckets" && !SELF_AUTHORIZING.contains(&op.as_str()) {
@@ -115,13 +115,13 @@ fn split(path: &S3Path) -> (String, String) {
 
 /// The credentials of the access key (session token and claims are checked here), recorded in the request info.
 pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access_key: Option<&str>) -> S3Result<Caller> {
-    let info = logger::GetReqInfo(ctx).ok_or_else(|| from_code(ErrServerNotInitialized))?;
-    info.set_region(state.cfg.site.read().Region());
+    let info = logger::get_req_info(ctx).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
+    info.set_region(state.cfg.site.read().region());
     let Some(ak) = access_key else {
         return Ok(Caller { cred: auth::Credentials::default(), owner: false });
     };
     let (cred, owner, err) = sigv4_verify::check_key_valid(&AuthCtx::of(state), ctx, &head.session_token(), ak).await;
-    if err != ErrNone {
+    if err != ERR_NONE {
         return Err(from_code(err));
     }
     info.set_cred(cred.clone());
@@ -135,14 +135,14 @@ async fn authorize(state: &AppState, ctx: &Ctx, head: &ReqHead, op: &str) -> S3R
     if actions.is_empty() {
         return Err(s3_error!(NotImplemented));
     }
-    if let Some(info) = logger::GetReqInfo(ctx) {
+    if let Some(info) = logger::get_req_info(ctx) {
         info.set_region(String::new()); // the location constraint belongs to CreateBucket alone
     }
     let auth = AuthCtx::of(state);
-    let mut verdict = ErrAccessDenied;
+    let mut verdict = ERR_ACCESS_DENIED;
     for action in actions {
-        match authorizeRequestWith(&auth, ctx, head, action).await {
-            ErrNone => return Ok(()),
+        match authorize_request_with(&auth, ctx, head, action).await {
+            ERR_NONE => return Ok(()),
             denied => verdict = denied,
         }
     }
@@ -151,9 +151,9 @@ async fn authorize(state: &AppState, ctx: &Ctx, head: &ReqHead, op: &str) -> S3R
 
 /// The credential of a browser form (`x-amz-credential`) is in the region of the site as well.
 pub(crate) fn check_form_region(state: &AppState, credential: &str) -> S3Result<()> {
-    let site = state.cfg.site.read().Region();
+    let site = state.cfg.site.read().region();
     match sigv4_verify::credential_region(credential) {
-        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code_in(&site, ErrAuthorizationHeaderMalformed)),
+        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code_in(&site, ERR_AUTHORIZATION_HEADER_MALFORMED)),
         _ => Ok(()),
     }
 }
@@ -161,9 +161,9 @@ pub(crate) fn check_form_region(state: &AppState, credential: &str) -> S3Result<
 /// The signing region must be the one of the site (an empty site region accepts any); ListBuckets and GetBucketLocation take
 /// a signature of any region, as the clients that look the region up sign with a default.
 fn check_region(state: &AppState, head: &ReqHead, op: &str) -> S3Result<()> {
-    let site = if matches!(op, "ListBuckets" | "GetBucketLocation") { String::new() } else { state.cfg.site.read().Region() };
+    let site = if matches!(op, "ListBuckets" | "GetBucketLocation") { String::new() } else { state.cfg.site.read().region() };
     match sigv4_verify::signed_region(head) {
-        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code_in(&site, ErrAuthorizationHeaderMalformed)),
+        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code_in(&site, ERR_AUTHORIZATION_HEADER_MALFORMED)),
         _ => Ok(()),
     }
 }

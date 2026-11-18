@@ -5,11 +5,11 @@ use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::{Endpoint, NewEndpoint};
+use s3lite_types::cmd::{Endpoint, new_endpoint};
 use s3lite_types::reloc::erasure::WalkDirOptions;
-use s3lite_types::reloc::usage_cache::dataUsageCache;
-use s3lite_xl_storage::cmd::{newXLStorage, newXLStorageDiskIDCheck, xlStorage, xlStorageDiskIDCheck};
-use s3lite_xl_storage::cmd::osMetrics;
+use s3lite_types::reloc::usage_cache::DataUsageCache;
+use s3lite_xl_storage::cmd::{new_xl_storage, new_xl_storage_disk_id_check, XlStorage, XlStorageDiskIDCheck};
+use s3lite_xl_storage::cmd::OsMetrics;
 use s3lite_xl_storage::host::{NsScanRequest, TraceBus, WalkDirWriter, XlStorageHost};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 /// name, one shared trace bus and recording engine hooks.
 pub struct TestEnv {
     pub bus: TraceBus,
-    pub os: osMetrics,
+    pub os: OsMetrics,
     pub scans: AtomicUsize,
     pub walks: AtomicUsize,
     pub migrations: Mutex<Vec<String>>,
@@ -39,7 +39,7 @@ impl XlStorageHost for TestEnv {
     fn trace(&self) -> TraceBus {
         self.bus.clone()
     }
-    fn os_metrics(&self) -> &osMetrics {
+    fn os_metrics(&self) -> &OsMetrics {
         &self.os
     }
     fn get_byte_buffer(&self, cap: usize) -> Vec<u8> {
@@ -49,10 +49,10 @@ impl XlStorageHost for TestEnv {
     }
     async fn ns_scanner(
         &self,
-        disk: &Arc<xlStorage>,
+        disk: &Arc<XlStorage>,
         _ctx: &Ctx,
         req: NsScanRequest,
-    ) -> anyhow::Result<dataUsageCache> {
+    ) -> anyhow::Result<DataUsageCache> {
         self.scans.fetch_add(1, Ordering::SeqCst);
         if self.panic_in_scanner.load(Ordering::SeqCst) {
             panic!("scanner boom");
@@ -66,7 +66,7 @@ impl XlStorageHost for TestEnv {
         drop(req.updates);
         Ok(req.cache)
     }
-    async fn walk_dir(&self, _: &xlStorage, _: &Ctx, _opts: WalkDirOptions, wr: WalkDirWriter) -> anyhow::Result<()> {
+    async fn walk_dir(&self, _: &XlStorage, _: &Ctx, _opts: WalkDirOptions, wr: WalkDirWriter) -> anyhow::Result<()> {
         self.walks.fetch_add(1, Ordering::SeqCst);
         if self.panic_in_walker.load(Ordering::SeqCst) {
             panic!("walker boom");
@@ -90,8 +90,8 @@ impl TestEnv {
     /// the counters, the bus and the flags of [`TEST_ENV`] are shared by every test running in parallel.
     pub fn new() -> Arc<TestEnv> {
         Arc::new(TestEnv {
-            bus: s3lite_kernel::domain::kernel::pubsub::New(8),
-            os: osMetrics::default(),
+            bus: s3lite_kernel::domain::kernel::pubsub::new(8),
+            os: OsMetrics::default(),
             scans: AtomicUsize::new(0),
             walks: AtomicUsize::new(0),
             migrations: Mutex::new(Vec::new()),
@@ -121,8 +121,8 @@ pub fn ctx() -> Ctx {
 /// A drive on a unique temporary directory, removed on drop.
 pub struct Drive {
     pub dir: PathBuf,
-    pub xl: Arc<xlStorage>,
-    pub disk: Arc<xlStorageDiskIDCheck>,
+    pub xl: Arc<XlStorage>,
+    pub disk: Arc<XlStorageDiskIDCheck>,
 }
 
 impl Drop for Drive {
@@ -152,10 +152,10 @@ fn unique_dir(tag: &str) -> PathBuf {
 
 /// The endpoint of a local directory at the given position of the pool / set / drive layout.
 pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
-    let mut ep = NewEndpoint(dir.to_str().unwrap()).expect("local endpoint");
-    ep.PoolIdx = pool;
-    ep.SetIdx = set;
-    ep.DiskIdx = disk;
+    let mut ep = new_endpoint(dir.to_str().unwrap()).expect("local endpoint");
+    ep.pool_idx = pool;
+    ep.set_idx = set;
+    ep.disk_idx = disk;
     ep
 }
 
@@ -180,8 +180,8 @@ pub fn open_at(dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> D
 
 /// [`open_at`] on the given host instead of the shared one.
 pub fn open_at_on(host: &Arc<TestEnv>, dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
-    let xl = newXLStorage(endpoint(&dir, pool, set, disk), cleanup, host.clone(), sys()).expect("newXLStorage");
-    let disk = newXLStorageDiskIDCheck(xl.clone(), false);
+    let xl = new_xl_storage(endpoint(&dir, pool, set, disk), cleanup, host.clone(), sys()).expect("newXLStorage");
+    let disk = new_xl_storage_disk_id_check(xl.clone(), false);
     Drive { dir, xl, disk }
 }
 
@@ -218,9 +218,9 @@ pub fn open_formatted_on(host: &Arc<TestEnv>, tag: &str, format: &str, pool: i64
     std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
     std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
     let ep = endpoint(&dir, pool, set, disk);
-    match newXLStorage(ep, false, host.clone(), sys()) {
+    match new_xl_storage(ep, false, host.clone(), sys()) {
         Ok(xl) => {
-            let disk = newXLStorageDiskIDCheck(xl.clone(), false);
+            let disk = new_xl_storage_disk_id_check(xl.clone(), false);
             Ok(Drive { dir, xl, disk })
         }
         Err(e) => {

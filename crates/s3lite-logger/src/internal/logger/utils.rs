@@ -6,29 +6,29 @@ use std::sync::LazyLock;
 
 use crate::internal::color;
 
-pub(crate) static ansiRE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(\x1b[^m]*m)").unwrap());
+pub(crate) static ANSI_RE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new("(\x1b[^m]*m)").unwrap());
 
 // Print ANSI Control escape
-pub(crate) fn ansiEscape(format: &str, args: &[&dyn std::fmt::Display]) {
-    let Esc = "\x1b";
-    print!("{}{}", Esc, fmt_Sprintf(format, args));
+pub(crate) fn ansi_escape(format: &str, args: &[&dyn std::fmt::Display]) {
+    let esc = "\x1b";
+    print!("{}{}", esc, fmt_sprintf(format, args));
 }
 
-pub(crate) fn ansiMoveRight(n: usize) {
-    if color::IsTerminal() {
-        ansiEscape("[%dC", &[&n]);
+pub(crate) fn ansi_move_right(n: usize) {
+    if color::is_terminal() {
+        ansi_escape("[%dC", &[&n]);
     }
 }
 
-pub(crate) fn ansiSaveAttributes() {
-    if color::IsTerminal() {
-        ansiEscape("7", &[]);
+pub(crate) fn ansi_save_attributes() {
+    if color::is_terminal() {
+        ansi_escape("7", &[]);
     }
 }
 
-pub(crate) fn ansiRestoreAttributes() {
-    if color::IsTerminal() {
-        ansiEscape("8", &[]);
+pub(crate) fn ansi_restore_attributes() {
+    if color::is_terminal() {
+        ansi_escape("8", &[]);
     }
 }
 
@@ -54,29 +54,29 @@ impl<T: AsLogErr + ?Sized> AsLogErr for &T {
 }
 
 // logIgnoreError if true,the error will ignore.
-pub(crate) fn logIgnoreError(err: Option<&Error>) -> bool {
+pub(crate) fn log_ignore_error(err: Option<&Error>) -> bool {
     let Some(err) = err else { return true };
     // errors.Is(err, context.Canceled) || errors.Is(err, http.ErrServerClosed) || err.Error() == "drive not found"
-    errors_Is_msg(err, "context canceled")
-        || errors_Is_msg(err, "http: Server closed")
+    errors_is_msg(err, "context canceled")
+        || errors_is_msg(err, "http: Server closed")
         || err.to_string() == "drive not found"
 }
 
 // ---- helpers standing in for Go stdlib (fmt / errors) ----
 
 // errors_Is_msg - stand-in for errors.Is(err, sentinel): walks the error chain comparing messages.
-pub fn errors_Is_msg(err: &Error, msg: &str) -> bool {
+pub fn errors_is_msg(err: &Error, msg: &str) -> bool {
     err.chain().any(|c| c.to_string() == msg)
 }
 
 // errors_Is - stand-in for errors.Is(err, target)
-pub fn errors_Is(err: &Error, target: &Error) -> bool {
+pub fn error_matches(err: &Error, target: &Error) -> bool {
     let t = target.to_string();
     err.chain().any(|c| c.to_string() == t)
 }
 
 // fmt_Sprintf - minimal stand-in for fmt.Sprintf (verbs consume args in order).
-pub fn fmt_Sprintf(format: &str, args: &[&dyn std::fmt::Display]) -> String {
+pub fn fmt_sprintf(format: &str, args: &[&dyn std::fmt::Display]) -> String {
     let mut out = String::new();
     let mut it = format.chars().peekable();
     let mut ai = 0usize;
@@ -90,7 +90,7 @@ pub fn fmt_Sprintf(format: &str, args: &[&dyn std::fmt::Display]) -> String {
             None => out.push_str("%!(NOVERB)"),
             Some('%') => out.push('%'),
             Some(v) => {
-                out.push_str(&formatVerb(v, args.get(ai)));
+                out.push_str(&format_verb(v, args.get(ai)));
                 ai += usize::from(ai < args.len());
             }
         }
@@ -99,13 +99,13 @@ pub fn fmt_Sprintf(format: &str, args: &[&dyn std::fmt::Display]) -> String {
 }
 
 // formatVerb renders the argument of one verb; `%q` quotes it, a missing argument is reported in the output.
-fn formatVerb(verb: char, arg: Option<&&dyn std::fmt::Display>) -> String {
+fn format_verb(verb: char, arg: Option<&&dyn std::fmt::Display>) -> String {
     let Some(arg) = arg else { return format!("%!{verb}(MISSING)") };
     let s = arg.to_string();
     if verb == 'q' { format!("{s:?}") } else { s }
 }
 
 // fmt_Sprint - stand-in for fmt.Sprint(args...)
-pub fn fmt_Sprint(args: &[&dyn std::fmt::Display]) -> String {
+pub fn fmt_sprint(args: &[&dyn std::fmt::Display]) -> String {
     args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("")
 }

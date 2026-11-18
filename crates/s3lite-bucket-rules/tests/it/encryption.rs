@@ -11,18 +11,18 @@ fn rule(algo: &str, key: &str) -> String {
 }
 
 fn parse(body: &str) -> anyhow::Result<BucketSSEConfig> {
-    ParseBucketSSEConfig(s3_doc("ServerSideEncryptionConfiguration", body).as_bytes())
+    parse_bucket_sse_config(s3_doc("ServerSideEncryptionConfiguration", body).as_bytes())
 }
 
 #[test]
 fn aes256_and_kms_documents_parse() {
     let aes = parse(&rule("AES256", "")).unwrap();
-    assert_eq!((aes.Algo().String(), aes.KeyID().as_str()), ("AES256", ""));
-    assert_eq!(aes.XMLNS, "http://s3.amazonaws.com/doc/2006-03-01/");
+    assert_eq!((aes.algo().string(), aes.key_id().as_str()), ("AES256", ""));
+    assert_eq!(aes.xmlns, "http://s3.amazonaws.com/doc/2006-03-01/");
     let kms = parse(&rule("aws:kms", "arn:aws:kms:us-east-1:111122223333:key/my-key")).unwrap();
-    assert_eq!(kms.Algo().String(), "aws:kms");
+    assert_eq!(kms.algo().string(), "aws:kms");
     assert_eq!(
-        kms.KeyID(),
+        kms.key_id(),
         "us-east-1:111122223333:key/my-key",
         "the `arn:aws:kms:` prefix is cut, the rest is the key id"
     );
@@ -31,7 +31,7 @@ fn aes256_and_kms_documents_parse() {
 #[test]
 fn the_key_id_drops_the_server_arn_prefix() {
     let cfg = parse(&rule("aws:kms", "arn:aws:kms:my-key")).unwrap();
-    assert_eq!(cfg.KeyID(), "my-key");
+    assert_eq!(cfg.key_id(), "my-key");
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn serialization_keeps_the_on_disk_root_element() {
         xml.contains("<SSEAlgorithm>aws:kms</SSEAlgorithm>") && xml.contains("<KMSMasterKeyID>k1</KMSMasterKeyID>"),
         "{xml}"
     );
-    assert_eq!(ParseBucketSSEConfig(xml.as_bytes()).unwrap().KeyID(), "k1");
+    assert_eq!(parse_bucket_sse_config(xml.as_bytes()).unwrap().key_id(), "k1");
 }
 
 /// The first value of a header, "" when it is absent.
@@ -71,7 +71,7 @@ fn apply(cfg: Option<&BucketSSEConfig>, headers: &[(&str, &str)], auto: bool) ->
     for (k, v) in headers {
         h.insert(HeaderName::from_bytes(k.as_bytes()).unwrap(), HeaderValue::from_str(v).unwrap());
     }
-    BucketSSEConfig::Apply(cfg, &mut h, ApplyOptions { AutoEncrypt: auto });
+    BucketSSEConfig::apply(cfg, &mut h, ApplyOptions { auto_encrypt: auto });
     h
 }
 

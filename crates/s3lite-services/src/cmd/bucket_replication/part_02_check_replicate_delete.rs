@@ -8,11 +8,11 @@ use crate::internal::event;
 use super::*;
 
 /// returns whether object version is a deletemarker and if object qualifies for replication
-pub async fn checkReplicateDelete(app: &'static AppState, ctx: &Ctx, bucket: &str, dobj: &ObjectToDelete, oi: &ObjectInfo, delOpts: &ObjectOptions, gerr: Option<&Error>) -> ReplicateDecision {
+pub async fn check_replicate_delete(app: &'static AppState, ctx: &Ctx, bucket: &str, dobj: &ObjectToDelete, oi: &ObjectInfo, del_opts: &ObjectOptions, gerr: Option<&Error>) -> ReplicateDecision {
     let mut dsc = ReplicateDecision::default();
-    let rcfg = match getReplicationConfig(&app.buckets, ctx, bucket).await {
+    let rcfg = match get_replication_config(&app.buckets, ctx, bucket).await {
         Err(err) => {
-            replLogOnceIf(ctx, err, bucket, &[]);
+            repl_log_once_if(ctx, err, bucket, &[]);
             return dsc;
         }
         Ok(None) => {
@@ -21,61 +21,61 @@ pub async fn checkReplicateDelete(app: &'static AppState, ctx: &Ctx, bucket: &st
         Ok(Some(rcfg)) => rcfg,
     };
     // If incoming request is a replication request, it does not need to be re-replicated.
-    if delOpts.ReplicationRequest {
+    if del_opts.replication_request {
         return dsc;
     }
     // Skip replication if this object's prefix is excluded from being
     // versioned.
-    if !delOpts.Versioned {
+    if !del_opts.versioned {
         return dsc;
     }
     let mut opts = replication::ObjectOpts {
-        Name: dobj.ObjectV.ObjectName.clone(),
-        SSEC: crypto::SSEC.IsEncrypted(&oi.UserDefined),
-        UserTags: oi.UserTags.clone(),
-        DeleteMarker: oi.DeleteMarker,
-        VersionID: dobj.ObjectV.VersionID.clone(),
-        OpType: replication::DeleteReplicationType,
+        name: dobj.object_v.object_name.clone(),
+        ssec: crypto::SSEC.is_encrypted(&oi.user_defined),
+        user_tags: oi.user_tags.clone(),
+        delete_marker: oi.delete_marker,
+        version_id: dobj.object_v.version_id.clone(),
+        op_type: replication::DELETE_REPLICATION_TYPE,
         ..Default::default()
     };
-    let tgtArns = rcfg.FilterTargetArns(&opts);
-    dsc.targetsMap = HashMap::with_capacity(tgtArns.len());
-    if tgtArns.is_empty() {
+    let tgt_arns = rcfg.filter_target_arns(&opts);
+    dsc.targets_map = HashMap::with_capacity(tgt_arns.len());
+    if tgt_arns.is_empty() {
         return dsc;
     }
     let sync = false;
     let mut replicate: bool;
-    for tgtArn in tgtArns.iter() {
-        opts.TargetArn = tgtArn.clone();
-        replicate = rcfg.Replicate(&opts);
+    for tgt_arn in tgt_arns.iter() {
+        opts.target_arn = tgt_arn.clone();
+        replicate = rcfg.replicate(&opts);
         // when incoming delete is removal of a delete marker(a.k.a versioned delete),
         // GetObjectInfo returns extra information even though it returns StorageError::FileNotFound
         if gerr.is_some() {
-            let mut validReplStatus = false;
-            let st = oi.TargetReplicationStatus(tgtArn);
-            if st == *replication::Pending || st == *replication::Completed || st == *replication::Failed {
-                validReplStatus = true;
+            let mut valid_repl_status = false;
+            let st = oi.target_replication_status(tgt_arn);
+            if st == *replication::PENDING || st == *replication::COMPLETED || st == *replication::FAILED {
+                valid_repl_status = true;
             }
-            if oi.DeleteMarker && (validReplStatus || replicate) {
-                dsc.Set(newReplicateTargetDecision(tgtArn, replicate, sync));
+            if oi.delete_marker && (valid_repl_status || replicate) {
+                dsc.set(new_replicate_target_decision(tgt_arn, replicate, sync));
                 continue;
             }
             // can be the case that other cluster is down and duplicate a version delete
             // is issued - this still needs to be replicated back to the other target
-            if !oi.VersionPurgeStatus.Empty() {
-                replicate = oi.VersionPurgeStatus == *replication::VersionPurgePending || oi.VersionPurgeStatus == *replication::VersionPurgeFailed;
-                dsc.Set(newReplicateTargetDecision(tgtArn, replicate, sync));
+            if !oi.version_purge_status.empty() {
+                replicate = oi.version_purge_status == *replication::VERSION_PURGE_PENDING || oi.version_purge_status == *replication::VERSION_PURGE_FAILED;
+                dsc.set(new_replicate_target_decision(tgt_arn, replicate, sync));
             }
             continue;
         }
-        let tgt = app.repl.bucket_target_sys.GetRemoteTargetClient(bucket, tgtArn);
+        let tgt = app.repl.bucket_target_sys.get_remote_target_client(bucket, tgt_arn);
         // the target online status should not be used here while deciding
         // whether to replicate deletes as the target could be temporarily down
-        let mut tgtDsc = newReplicateTargetDecision(tgtArn, false, false);
+        let mut tgt_dsc = new_replicate_target_decision(tgt_arn, false, false);
         if let Some(tgt) = &tgt {
-            tgtDsc = newReplicateTargetDecision(tgtArn, replicate, tgt.replicateSync);
+            tgt_dsc = new_replicate_target_decision(tgt_arn, replicate, tgt.replicate_sync);
         }
-        dsc.Set(tgtDsc);
+        dsc.set(tgt_dsc);
     }
     dsc
 }
@@ -95,158 +95,158 @@ pub async fn checkReplicateDelete(app: &'static AppState, ctx: &Ctx, bucket: &st
 /// that only trigger replication may ignore the return value; the resync path
 /// uses it to classify success/failure per target rather than inferring it from
 /// the mere presence or absence of the target version.
-pub(crate) async fn replicateDelete(app: &'static AppState, ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, objectAPI: Arc<dyn ObjectLayer>) -> replicatedInfos {
+pub(crate) async fn replicate_delete(app: &'static AppState, ctx: &Ctx, mut dobj: DeletedObjectReplicationInfo, object_api: Arc<dyn ObjectLayer>) -> ReplicatedInfos {
     let repl = &app.repl;
     let mut ctx = ctx.clone();
-    let mut replicationStatus_ = replication::StatusType::default();
-    let isPurge = dobj.isVersionPurge();
-    let bucket = dobj.Bucket.clone();
-    let mut versionID = dobj.DeletedObject.DeleteMarkerVersionID.clone();
-    if versionID.is_empty() {
-        versionID = dobj.DeletedObject.VersionID.clone();
+    let mut replication_status_ = replication::StatusType::default();
+    let is_purge = dobj.is_version_purge();
+    let bucket = dobj.bucket.clone();
+    let mut version_id = dobj.deleted_object.delete_marker_version_id.clone();
+    if version_id.is_empty() {
+        version_id = dobj.deleted_object.version_id.clone();
     }
 
     // TODO(port): Go `defer func(){...}()` emulated by running the body in an async block and running the deferred code after it.
     let __ret = async {
-        let _rcfg = match getReplicationConfig(&app.buckets, &ctx, &bucket).await {
+        let _rcfg = match get_replication_config(&app.buckets, &ctx, &bucket).await {
             Ok(Some(rcfg)) => rcfg,
             res => {
                 let err = res.err();
-                replLogOnceIf(&ctx, anyhow!("unable to obtain replication config for bucket: {}: err: {}", bucket, match &err { Some(e) => e.to_string(), None => "<nil>".to_string() }), &bucket, &[]);
-                sendEventTo(app, eventArgs {
-                    BucketName: bucket.clone(),
-                    Object: ObjectInfo {
-                        Bucket: bucket.clone(),
-                        Name: dobj.DeletedObject.ObjectName.clone(),
-                        VersionID: versionID.clone(),
-                        DeleteMarker: dobj.DeletedObject.DeleteMarker,
+                repl_log_once_if(&ctx, anyhow!("unable to obtain replication config for bucket: {}: err: {}", bucket, match &err { Some(e) => e.to_string(), None => "<nil>".to_string() }), &bucket, &[]);
+                send_event_to(app, EventArgs {
+                    bucket_name: bucket.clone(),
+                    object: ObjectInfo {
+                        bucket: bucket.clone(),
+                        name: dobj.deleted_object.object_name.clone(),
+                        version_id: version_id.clone(),
+                        delete_marker: dobj.deleted_object.delete_marker,
                         ..Default::default()
                     },
-                    UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app.rt.local_node_name.read().clone(),
-                    EventName: event::ObjectReplicationNotTracked,
+                    user_agent: "Internal: [Replication]".to_string(),
+                    host: app.rt.local_node_name.read().clone(),
+                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
                     ..Default::default()
                 });
-                return replicatedInfos::default();
+                return ReplicatedInfos::default();
             }
         };
-        let (dsc, err) = parseReplicateDecision(&ctx, &bucket, &dobj.DeletedObject.ReplicationState.ReplicateDecisionStr);
+        let (dsc, err) = parse_replicate_decision(&ctx, &bucket, &dobj.deleted_object.replication_state.replicate_decision_str);
         if let Some(err) = err {
-            replLogOnceIf(&ctx, anyhow!("unable to parse replication decision parameters for bucket: {}, err: {}, decision: {}",
-                bucket, err, dobj.DeletedObject.ReplicationState.ReplicateDecisionStr), &dobj.DeletedObject.ReplicationState.ReplicateDecisionStr, &[]);
-            sendEventTo(app, eventArgs {
-                BucketName: bucket.clone(),
-                Object: ObjectInfo {
-                    Bucket: bucket.clone(),
-                    Name: dobj.DeletedObject.ObjectName.clone(),
-                    VersionID: versionID.clone(),
-                    DeleteMarker: dobj.DeletedObject.DeleteMarker,
+            repl_log_once_if(&ctx, anyhow!("unable to parse replication decision parameters for bucket: {}, err: {}, decision: {}",
+                bucket, err, dobj.deleted_object.replication_state.replicate_decision_str), &dobj.deleted_object.replication_state.replicate_decision_str, &[]);
+            send_event_to(app, EventArgs {
+                bucket_name: bucket.clone(),
+                object: ObjectInfo {
+                    bucket: bucket.clone(),
+                    name: dobj.deleted_object.object_name.clone(),
+                    version_id: version_id.clone(),
+                    delete_marker: dobj.deleted_object.delete_marker,
                     ..Default::default()
                 },
-                UserAgent: "Internal: [Replication]".to_string(),
-                Host: app.rt.local_node_name.read().clone(),
-                EventName: event::ObjectReplicationNotTracked,
+                user_agent: "Internal: [Replication]".to_string(),
+                host: app.rt.local_node_name.read().clone(),
+                event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
                 ..Default::default()
             });
-            return replicatedInfos::default();
+            return ReplicatedInfos::default();
         }
 
         // Lock the object name before starting replication operation.
         // Use separate lock that doesn't collide with regular objects.
-        let lk = objectAPI.NewNSLock(&bucket, &[&format!("/[replicate]/{}", dobj.DeletedObject.ObjectName)]);
-        let lkctx = match lk.GetLock(&ctx, &app.infra.operation_timeout).await {
+        let lk = object_api.new_ns_lock(&bucket, &[&format!("/[replicate]/{}", dobj.deleted_object.object_name)]);
+        let lkctx = match lk.get_lock(&ctx, &app.infra.operation_timeout).await {
             Err(_err) => {
-                dobj.RetryCount += 1;
-                repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());
-                sendEventTo(app, eventArgs {
-                    BucketName: bucket.clone(),
-                    Object: ObjectInfo {
-                        Bucket: bucket.clone(),
-                        Name: dobj.DeletedObject.ObjectName.clone(),
-                        VersionID: versionID.clone(),
-                        DeleteMarker: dobj.DeletedObject.DeleteMarker,
+                dobj.retry_count += 1;
+                repl.replication_pool.get_value().await.unwrap().queue_mrf_save(dobj.to_mrf_entry());
+                send_event_to(app, EventArgs {
+                    bucket_name: bucket.clone(),
+                    object: ObjectInfo {
+                        bucket: bucket.clone(),
+                        name: dobj.deleted_object.object_name.clone(),
+                        version_id: version_id.clone(),
+                        delete_marker: dobj.deleted_object.delete_marker,
                         ..Default::default()
                     },
-                    UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app.rt.local_node_name.read().clone(),
-                    EventName: event::ObjectReplicationNotTracked,
+                    user_agent: "Internal: [Replication]".to_string(),
+                    host: app.rt.local_node_name.read().clone(),
+                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
                     ..Default::default()
                 });
-                return replicatedInfos::default();
+                return ReplicatedInfos::default();
             }
             Ok(l) => l,
         };
-        ctx = lkctx.Context();
+        ctx = lkctx.context();
         // defer lk.Unlock(lkctx)  -> emulated by the Unlock calls before every return below
-        let __unlock_lk = || lk.Unlock(lkctx.clone());
+        let __unlock_lk = || lk.unlock_exclusive(lkctx.clone());
 
-        if !isPurge && !dobj.DeletedObject.DeleteMarkerVersionID.is_empty() {
+        if !is_purge && !dobj.deleted_object.delete_marker_version_id.is_empty() {
             // A creation task carries the marker as it looked when it was queued
             // by the DELETE handler, a GET/HEAD/LIST heal, the scanner or MRF.
             // While it waited for this lock, another frontend may have purged the
             // marker and replicated that purge. The targets no longer hold the
             // marker, so the queued creation would recreate it from the stale
             // snapshot. Confirm the source version under the lock first.
-            let st = deleteMarkerCreationState(&app.buckets, &ctx, objectAPI.clone(), &dobj).await;
-            if st == creationStale {
+            let st = delete_marker_creation_state(&app.buckets, &ctx, object_api.clone(), &dobj).await;
+            if st == CREATION_STALE {
                 __unlock_lk();
-                return replicatedInfos::default();
-            } else if st == creationUnverified {
-                dobj.RetryCount += 1;
-                repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());
-                sendEventTo(app, eventArgs {
-                    BucketName: bucket.clone(),
-                    Object: ObjectInfo {
-                        Bucket: bucket.clone(),
-                        Name: dobj.DeletedObject.ObjectName.clone(),
-                        VersionID: versionID.clone(),
-                        DeleteMarker: dobj.DeletedObject.DeleteMarker,
+                return ReplicatedInfos::default();
+            } else if st == CREATION_UNVERIFIED {
+                dobj.retry_count += 1;
+                repl.replication_pool.get_value().await.unwrap().queue_mrf_save(dobj.to_mrf_entry());
+                send_event_to(app, EventArgs {
+                    bucket_name: bucket.clone(),
+                    object: ObjectInfo {
+                        bucket: bucket.clone(),
+                        name: dobj.deleted_object.object_name.clone(),
+                        version_id: version_id.clone(),
+                        delete_marker: dobj.deleted_object.delete_marker,
                         ..Default::default()
                     },
-                    UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app.rt.local_node_name.read().clone(),
-                    EventName: event::ObjectReplicationNotTracked,
+                    user_agent: "Internal: [Replication]".to_string(),
+                    host: app.rt.local_node_name.read().clone(),
+                    event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
                     ..Default::default()
                 });
                 __unlock_lk();
-                return replicatedInfos::default();
+                return ReplicatedInfos::default();
             }
         }
 
-        let mut rinfos = replicatedInfos { Targets: Vec::with_capacity(dsc.targetsMap.len()), ..Default::default() };
+        let mut rinfos = ReplicatedInfos { targets: Vec::with_capacity(dsc.targets_map.len()), ..Default::default() };
         // var wg sync.WaitGroup / var mu sync.Mutex -> futures::future::join_all
         let mut futs = Vec::new();
-        for tgtEntry in dsc.targetsMap.values() {
-            if !tgtEntry.Replicate {
+        for tgt_entry in dsc.targets_map.values() {
+            if !tgt_entry.replicate {
                 continue;
             }
             // if dobj.TargetArn is not empty string, this is a case of specific target being re-synced.
-            if !dobj.TargetArn.is_empty() && dobj.TargetArn != tgtEntry.Arn {
+            if !dobj.target_arn.is_empty() && dobj.target_arn != tgt_entry.arn {
                 continue;
             }
-            let tgtClnt = repl.bucket_target_sys.GetRemoteTargetClient(&bucket, &tgtEntry.Arn);
-            let Some(tgtClnt) = tgtClnt else {
+            let tgt_clnt = repl.bucket_target_sys.get_remote_target_client(&bucket, &tgt_entry.arn);
+            let Some(tgt_clnt) = tgt_clnt else {
                 // Skip stale targets if any and log them to be missing at least once.
-                replLogOnceIf(
+                repl_log_once_if(
                     &ctx,
-                    anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgtEntry.Arn),
-                    &tgtEntry.Arn,
+                    anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgt_entry.arn),
+                    &tgt_entry.arn,
                     &[],
                 );
-                sendEventTo(
+                send_event_to(
                     app,
-                    eventArgs {
-                        EventName: event::ObjectReplicationNotTracked,
-                        BucketName: bucket.clone(),
-                        Object: ObjectInfo {
-                            Bucket: bucket.clone(),
-                            Name: dobj.DeletedObject.ObjectName.clone(),
-                            VersionID: versionID.clone(),
-                            DeleteMarker: dobj.DeletedObject.DeleteMarker,
+                    EventArgs {
+                        event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
+                        bucket_name: bucket.clone(),
+                        object: ObjectInfo {
+                            bucket: bucket.clone(),
+                            name: dobj.deleted_object.object_name.clone(),
+                            version_id: version_id.clone(),
+                            delete_marker: dobj.deleted_object.delete_marker,
                             ..Default::default()
                         },
-                        UserAgent: "Internal: [Replication]".to_string(),
-                        Host: app.rt.local_node_name.read().clone(),
+                        user_agent: "Internal: [Replication]".to_string(),
+                        host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
                     },
                 );
@@ -256,88 +256,88 @@ pub(crate) async fn replicateDelete(app: &'static AppState, ctx: &Ctx, mut dobj:
             let dobj_ref = &dobj;
             futs.push(async move {
                 
-                replicateDeleteToTarget(app, ctx_ref, dobj_ref, &tgtClnt).await
+                replicate_delete_to_target(app, ctx_ref, dobj_ref, &tgt_clnt).await
             });
         }
-        rinfos.Targets.extend(futures::future::join_all(futs).await);
+        rinfos.targets.extend(futures::future::join_all(futs).await);
 
-        replicationStatus_ = rinfos.ReplicationStatus();
-        let mut prevStatus = dobj.DeletedObject.DeleteMarkerReplicationStatus();
+        replication_status_ = rinfos.replication_status();
+        let mut prev_status = dobj.deleted_object.delete_marker_replication_status();
 
-        if isPurge {
-            prevStatus = purgeReplicationStatus(dobj.DeletedObject.VersionPurgeStatus());
-            replicationStatus_ = purgeReplicationStatus(rinfos.VersionPurgeStatus());
+        if is_purge {
+            prev_status = purge_replication_status(dobj.deleted_object.version_purge_status());
+            replication_status_ = purge_replication_status(rinfos.version_purge_status());
         }
 
         // to decrement pending count later.
-        for rinfo in rinfos.Targets.iter() {
-            let (mut status, mut previous) = (rinfo.ReplicationStatus.clone(), rinfo.PrevReplicationStatus.clone());
-            if isPurge {
-                status = purgeReplicationStatus(rinfo.VersionPurgeStatus.clone());
-                previous = purgeReplicationStatus(dobj.DeletedObject.ReplicationState.PurgeTargets.get(&rinfo.Arn).cloned().unwrap_or_default());
+        for rinfo in rinfos.targets.iter() {
+            let (mut status, mut previous) = (rinfo.replication_status.clone(), rinfo.prev_replication_status.clone());
+            if is_purge {
+                status = purge_replication_status(rinfo.version_purge_status.clone());
+                previous = purge_replication_status(dobj.deleted_object.replication_state.purge_targets.get(&rinfo.arn).cloned().unwrap_or_default());
             }
             if status != previous {
-                currentReplicationStats(&app.repl).Update(&dobj.Bucket, rinfo, status, previous).await;
+                current_replication_stats(&app.repl).update(&dobj.bucket, rinfo, status, previous).await;
             }
         }
 
-        let mut eventName = event::ObjectReplicationComplete;
-        if replicationStatus_ == *replication::Failed {
-            eventName = event::ObjectReplicationFailed;
-            dobj.RetryCount += 1;
-            repl.replication_pool.Get().await.unwrap().queueMRFSave(dobj.ToMRFEntry());
+        let mut event_name = event::OBJECT_REPLICATION_COMPLETE;
+        if replication_status_ == *replication::FAILED {
+            event_name = event::OBJECT_REPLICATION_FAILED;
+            dobj.retry_count += 1;
+            repl.replication_pool.get_value().await.unwrap().queue_mrf_save(dobj.to_mrf_entry());
         }
-        let mut drs = getReplicationState(&rinfos, &dobj.DeletedObject.ReplicationState, &dobj.DeletedObject.VersionID);
-        if isPurge {
+        let mut drs = get_replication_state(&rinfos, &dobj.deleted_object.replication_state, &dobj.deleted_object.version_id);
+        if is_purge {
             // A purge must not rewrite the marker's creation/replica metadata.
             // Multiple serialized empty target statuses can parse as nonempty,
             // so explicitly send an empty creation update to the metadata writer.
-            drs.ReplicationStatusInternal = "".to_string();
-            drs.Targets = HashMap::new(); // nil
-            drs.ReplicaStatus = replication::StatusType("".to_string());
+            drs.replication_status_internal = "".to_string();
+            drs.targets = HashMap::new(); // nil
+            drs.replica_status = replication::StatusType("".to_string());
         }
-        if replicationStatus_ != prevStatus {
-            drs.ReplicationTimeStamp = UTCNow();
+        if replication_status_ != prev_status {
+            drs.replication_time_stamp = utc_now();
         }
 
-        let res = ObjectLayer::DeleteObject(&objectAPI, &ctx, &bucket, &dobj.DeletedObject.ObjectName, ObjectOptions {
-            VersionID: versionID.clone(),
-            MTime: dobj.DeletedObject.DeleteMarkerMTime.Time.unwrap_or_default(),
-            DeleteReplication: drs,
-            Versioned: app.buckets.bucket_versioning_sys.PrefixEnabled(&bucket, &dobj.DeletedObject.ObjectName).await,
+        let res = ObjectLayer::delete_object(&object_api, &ctx, &bucket, &dobj.deleted_object.object_name, ObjectOptions {
+            version_id: version_id.clone(),
+            m_time: dobj.deleted_object.delete_marker_m_time.time.unwrap_or_default(),
+            delete_replication: drs,
+            versioned: app.buckets.bucket_versioning_sys.prefix_enabled(&bucket, &dobj.deleted_object.object_name).await,
             // Objects matching prefixes should not leave delete markers,
             // dramatically reduces namespace pollution while keeping the
             // benefits of replication, make sure to apply version suspension
             // only at bucket level instead.
-            VersionSuspended: app.buckets.bucket_versioning_sys.Suspended(&bucket).await,
+            version_suspended: app.buckets.bucket_versioning_sys.suspended(&bucket).await,
             ..Default::default()
         }).await;
         match res {
-            Err(err) if !isErrVersionNotFound(&err) => {
+            Err(err) if !is_err_version_not_found(&err) => {
                 // VersionNotFound would be reported by pool that object version is missing on.
-                sendEventTo(app, eventArgs {
-                    BucketName: bucket.clone(),
-                    Object: ObjectInfo {
-                        Bucket: bucket.clone(),
-                        Name: dobj.DeletedObject.ObjectName.clone(),
-                        VersionID: versionID.clone(),
-                        DeleteMarker: dobj.DeletedObject.DeleteMarker,
+                send_event_to(app, EventArgs {
+                    bucket_name: bucket.clone(),
+                    object: ObjectInfo {
+                        bucket: bucket.clone(),
+                        name: dobj.deleted_object.object_name.clone(),
+                        version_id: version_id.clone(),
+                        delete_marker: dobj.deleted_object.delete_marker,
                         ..Default::default()
                     },
-                    UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app.rt.local_node_name.read().clone(),
-                    EventName: eventName,
+                    user_agent: "Internal: [Replication]".to_string(),
+                    host: app.rt.local_node_name.read().clone(),
+                    event_name: event_name,
                     ..Default::default()
                 });
             }
             res => {
-                let dobjInfo = res.unwrap_or_default();
-                sendEventTo(app, eventArgs {
-                    BucketName: bucket.clone(),
-                    Object: dobjInfo,
-                    UserAgent: "Internal: [Replication]".to_string(),
-                    Host: app.rt.local_node_name.read().clone(),
-                    EventName: eventName,
+                let dobj_info = res.unwrap_or_default();
+                send_event_to(app, EventArgs {
+                    bucket_name: bucket.clone(),
+                    object: dobj_info,
+                    user_agent: "Internal: [Replication]".to_string(),
+                    host: app.rt.local_node_name.read().clone(),
+                    event_name: event_name,
                     ..Default::default()
                 });
             }
@@ -347,21 +347,21 @@ pub(crate) async fn replicateDelete(app: &'static AppState, ctx: &Ctx, mut dobj:
     }.await;
 
     // deferred: audit log
-    let replStatus = replicationStatus_.0.clone();
-    auditLogInternal(&app.rt, &Ctx::background(), AuditLogOptions {
-        Event: dobj.EventType.clone(),
-        APIName: ReplicateDeleteAPI.to_string(),
-        Bucket: bucket.clone(),
-        Object: dobj.DeletedObject.ObjectName.clone(),
-        VersionID: versionID.clone(),
-        Status: replStatus,
+    let repl_status = replication_status_.0.clone();
+    audit_log_internal(&app.rt, &Ctx::background(), AuditLogOptions {
+        event: dobj.event_type.clone(),
+        api_name: REPLICATE_DELETE_API.to_string(),
+        bucket: bucket.clone(),
+        object: dobj.deleted_object.object_name.clone(),
+        version_id: version_id.clone(),
+        status: repl_status,
         ..Default::default()
     });
     __ret
 }
 
 // Adapter for Go's nil-tolerant isErrXxx(err) helpers: applies the Rust `fn(&Error) -> bool` predicate to an optional error.
-pub(super) fn serrIs(f: fn(&Error) -> bool, serr: &Option<Error>) -> bool {
+pub(super) fn serr_is(f: fn(&Error) -> bool, serr: &Option<Error>) -> bool {
     match serr {
         Some(e) => f(e),
         None => false,

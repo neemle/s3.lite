@@ -9,7 +9,7 @@ s3lite_state::state_struct! {
     /// Bucket metadata and per-bucket configuration systems.
     pub struct BucketsState {
         /// Was `static bucketMetadataMigrationTimeout`.
-        pub bucket_metadata_migration_timeout: LazyLock<Arc<dynamicTimeout>> = LazyLock::new(|| newDynamicTimeout(Duration::from_secs(5), Duration::from_secs(1)));
+        pub bucket_metadata_migration_timeout: LazyLock<Arc<DynamicTimeout>> = LazyLock::new(|| new_dynamic_timeout(Duration::from_secs(5), Duration::from_secs(1)));
         /// lockBucketMetadataAcquireHook, when set, is invoked at the start of every
         /// metadata.lock acquisition, immediately before the blocking Lock() call. It is
         /// nil in production (a single atomic load, no behavior change) and exists only
@@ -19,7 +19,7 @@ s3lite_state::state_struct! {
         /// Was `static lockBucketMetadataAcquireHook`.
         pub lock_bucket_metadata_acquire_hook: LazyLock<arc_swap::ArcSwapOption<Box<dyn Fn(&str) + Send + Sync>>> = LazyLock::new(arc_swap::ArcSwapOption::empty);
         /// Was `static bucketStorageCache`.
-        pub bucket_storage_cache: LazyLock<Arc<cachevalue::Cache<DataUsageInfo>>> = LazyLock::new(cachevalue::New::<DataUsageInfo>);
+        pub bucket_storage_cache: LazyLock<Arc<cachevalue::Cache<DataUsageInfo>>> = LazyLock::new(cachevalue::new::<DataUsageInfo>);
         /// Was `static globalBucketMetadataSys`.
         pub bucket_metadata_sys: Svc<BucketMetadataSys> = Svc::new();
         /// Was `static globalBucketObjectLockSys`.

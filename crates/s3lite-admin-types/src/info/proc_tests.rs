@@ -50,7 +50,7 @@ fn small_parsers() {
     assert_eq!(stat_u64(&["1".to_string()], 3), 1);
     assert_eq!(stat_u64(&[], 9), 0);
     assert_eq!(stat_u64(&["x".to_string()], 3), 0);
-    let t = ProcTimesStat { User: 1.0, System: 2.0, Idle: 3.0, Nice: 4.0, Iowait: 5.0, Irq: 6.0, Softirq: 7.0, Steal: 8.0, ..Default::default() };
+    let t = ProcTimesStat { user: 1.0, system: 2.0, idle: 3.0, nice: 4.0, iowait: 5.0, irq: 6.0, softirq: 7.0, steal: 8.0, ..Default::default() };
     assert_eq!(times_total(&t), 36.0);
     assert!(clock_ticks() > 0.0 && page_size() >= 4096);
 }
@@ -65,7 +65,7 @@ fn process_statistics_are_read_from_proc() {
     assert_eq!(boot_time(), 1000);
     let t = proc_times(PID).unwrap();
     let hz = clock_ticks();
-    assert_eq!((t.User, t.System, t.Iowait), (200.0 / hz, 100.0 / hz, 50.0 / hz));
+    assert_eq!((t.user, t.system, t.iowait), (200.0 / hz, 100.0 / hz, 50.0 / hz));
     assert_eq!(create_time(PID).unwrap(), ((10.0 / hz) as i64 + 1000) * 1000);
     assert!(cpu_percent(PID).unwrap() > 0.0);
     // a process "created in the future" has no meaningful rate
@@ -78,11 +78,11 @@ fn process_statistics_are_read_from_proc() {
 fn io_and_memory_counters() {
     let _fx = full_fixture("procio");
     let io = io_counters(PID).unwrap();
-    assert_eq!((io.ReadCount, io.WriteCount, io.ReadBytes, io.WriteBytes), (1, 2, 3, 4));
+    assert_eq!((io.read_count, io.write_count, io.read_bytes, io.write_bytes), (1, 2, 3, 4));
     assert!(io_counters(1).is_err());
     let ps = page_size();
     let mi = memory_info(PID).unwrap();
-    assert_eq!((mi.VMS, mi.RSS), (300 * ps, 100 * ps));
+    assert_eq!((mi.vms, mi.rss), (300 * ps, 100 * ps));
     assert!(memory_info(1).is_err());
 }
 
@@ -91,8 +91,8 @@ fn memory_maps_percent_and_status_files() {
     let _fx = full_fixture("procfiles");
     let ps = page_size();
     let maps = memory_maps(PID).unwrap();
-    assert_eq!((maps[0].Size, maps[0].Rss, maps[0].Pss, maps[0].Swap, maps[0].SharedClean, maps[0].SharedDirty), (20, 10, 9, 1, 2, 3));
-    assert_eq!((maps[0].PrivateClean, maps[0].PrivateDirty, maps[0].Referenced, maps[0].Anonymous), (4, 5, 6, 7));
+    assert_eq!((maps[0].size, maps[0].rss, maps[0].pss, maps[0].swap, maps[0].shared_clean, maps[0].shared_dirty), (20, 10, 9, 1, 2, 3));
+    assert_eq!((maps[0].private_clean, maps[0].private_dirty, maps[0].referenced, maps[0].anonymous), (4, 5, 6, 7));
     assert_eq!(mem_total(), 1024 * 1024);
     let pct = memory_percent(PID).unwrap();
     assert!((pct as f64 - 100.0 * (100 * ps) as f64 / (1024.0 * 1024.0)).abs() < 0.01);
@@ -105,7 +105,7 @@ fn memory_maps_percent_and_status_files() {
 fn smaps_is_the_fallback_of_the_rollup() {
     let fx = full_fixture("smaps");
     fx.remove(&format!("/proc/{PID}/smaps_rollup")).write(&format!("/proc/{PID}/smaps"), "Rss: 3 kB\n");
-    assert_eq!(memory_maps(PID).unwrap()[0].Rss, 3);
+    assert_eq!(memory_maps(PID).unwrap()[0].rss, 3);
     fx.remove(&format!("/proc/{PID}/smaps"));
     assert!(memory_maps(PID).is_err());
 }
@@ -142,21 +142,21 @@ fn process_info_of_a_fixture_process() {
     std::os::unix::fs::symlink("/usr/bin/fixture", root.join(format!("proc/{PID}/exe"))).unwrap();
     let mut p = ProcInfo::default();
     fill_proc_identity(PID, &mut p).unwrap();
-    assert!(!p.IsBackground && p.CmdLine == "/usr/bin/fixture --flag value" && p.ExecPath == "/usr/bin/fixture");
-    assert!(p.Cwd.ends_with("cwd-target") && p.CreateTime > 0 && p.NumConnections == 0 && p.ChildrenPIDs.is_empty());
+    assert!(!p.is_background && p.cmd_line == "/usr/bin/fixture --flag value" && p.exec_path == "/usr/bin/fixture");
+    assert!(p.cwd.ends_with("cwd-target") && p.create_time > 0 && p.num_connections == 0 && p.children_pi_ds.is_empty());
     fill_proc_resources(PID, &mut p).unwrap();
-    assert_eq!((p.Name.as_str(), p.GIDs.clone(), p.IsRunning, p.IOCounters.WriteBytes), ("fixture", vec![100; 4], true, 4));
+    assert_eq!((p.name.as_str(), p.gi_ds.clone(), p.is_running, p.io_counters.write_bytes), ("fixture", vec![100; 4], true, 4));
     fill_proc_counters(PID, &mut p).unwrap();
-    assert_eq!((p.Nice, p.NumThreads, p.TGID, p.PPID, p.Status.as_str(), p.NumFDs), (0, 9, PID, 1, "sleep", 0));
-    assert_eq!((p.NumCtxSwitches.Voluntary, p.NumCtxSwitches.Involuntary), (5, 6));
-    assert_eq!((p.PageFaults.MinorFaults, p.PageFaults.ChildMinorFaults, p.PageFaults.MajorFaults, p.PageFaults.ChildMajorFaults), (11, 12, 13, 14));
+    assert_eq!((p.nice, p.num_threads, p.tgid, p.ppid, p.status.as_str(), p.num_f_ds), (0, 9, PID, 1, "sleep", 0));
+    assert_eq!((p.num_ctx_switches.voluntary, p.num_ctx_switches.involuntary), (5, 6));
+    assert_eq!((p.page_faults.minor_faults, p.page_faults.child_minor_faults, p.page_faults.major_faults, p.page_faults.child_major_faults), (11, 12, 13, 14));
     fill_proc_owner(PID, &mut p).unwrap();
-    assert_eq!((p.UIDs.clone(), p.Username.as_str()), (vec![1000; 4], "bob"));
-    assert!(p.Times.User > 0.0);
+    assert_eq!((p.ui_ds.clone(), p.username.as_str()), (vec![1000; 4], "bob"));
+    assert!(p.times.user > 0.0);
     // foreground process group differs from the terminal's: background
     fx.write(&format!("/proc/{PID}/stat"), &stat_line('R', 1, 7, 8, 10));
     fill_proc_identity(PID, &mut p).unwrap();
-    assert!(p.IsBackground);
+    assert!(p.is_background);
 }
 
 /// A fixture in which the process under inspection (this one) has the files of the PID fixture.
@@ -182,16 +182,16 @@ fn link_cwd_and_exe(fx: &Fixture, me: i32) {
 #[test]
 fn a_missing_cwd_or_exe_is_reported_not_fatal() {
     let (fx, me) = fixture_of_self("procerr-links");
-    let broken = block_on(GetProcInfo(&(), "n"));
-    assert_eq!(broken.PID, me);
-    assert!(broken.NodeCommon.Error.starts_with("readlink ") && broken.NodeCommon.Error.contains("cwd"), "{}", broken.NodeCommon.Error);
+    let broken = block_on(get_proc_info(&(), "n"));
+    assert_eq!(broken.pid, me);
+    assert!(broken.node_common.error.starts_with("readlink ") && broken.node_common.error.contains("cwd"), "{}", broken.node_common.error);
     std::os::unix::fs::symlink("/tmp", fx.root.join(format!("proc/{me}/cwd"))).unwrap();
-    assert!(block_on(GetProcInfo(&(), "n")).NodeCommon.Error.contains("exe"));
+    assert!(block_on(get_proc_info(&(), "n")).node_common.error.contains("exe"));
     std::os::unix::fs::symlink("/usr/bin/fixture", fx.root.join(format!("proc/{me}/exe"))).unwrap();
-    let ok = block_on(GetProcInfo(&(), "n:9000"));
-    assert_eq!(ok.NodeCommon.Addr, "n:9000");
-    assert!(ok.NodeCommon.Error.is_empty(), "{}", ok.NodeCommon.Error);
-    assert_eq!(ok.Name, "fixture");
+    let ok = block_on(get_proc_info(&(), "n:9000"));
+    assert_eq!(ok.node_common.addr, "n:9000");
+    assert!(ok.node_common.error.is_empty(), "{}", ok.node_common.error);
+    assert_eq!(ok.name, "fixture");
 }
 
 #[test]
@@ -199,9 +199,9 @@ fn a_missing_io_status_or_stat_file_is_reported_not_fatal() {
     let (fx, me) = fixture_of_self("procerr-files");
     link_cwd_and_exe(&fx, me);
     fx.remove(&format!("/proc/{me}/io"));
-    assert!(block_on(GetProcInfo(&(), "n")).NodeCommon.Error.contains("/io"));
+    assert!(block_on(get_proc_info(&(), "n")).node_common.error.contains("/io"));
     fx.remove(&format!("/proc/{me}/status"));
-    assert!(block_on(GetProcInfo(&(), "n")).NodeCommon.Error.contains("/status"));
+    assert!(block_on(get_proc_info(&(), "n")).node_common.error.contains("/status"));
     fx.remove(&format!("/proc/{me}/stat"));
-    assert!(block_on(GetProcInfo(&(), "n")).NodeCommon.Error.contains("/stat"));
+    assert!(block_on(get_proc_info(&(), "n")).node_common.error.contains("/stat"));
 }

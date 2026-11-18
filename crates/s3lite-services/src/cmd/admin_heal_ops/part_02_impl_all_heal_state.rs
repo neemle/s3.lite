@@ -8,13 +8,13 @@ use tokio::sync::mpsc;
 use parking_lot::RwLock as RWMutex;
 use super::*;
 
-impl allHealState {
+impl AllHealState {
     // getLocalHealingDisks returns local healing disks indexed by endpoint.
-    pub(crate) fn getLocalHealingDisks(&self) -> HashMap<String, admin_types::HealingDisk> {
-        let ahs = self.RWMutex.read();
-        let mut dst: HashMap<String, admin_types::HealingDisk> = HashMap::with_capacity(ahs.healStatus.len());
-        for (_, v) in ahs.healStatus.iter() {
-            dst.insert(v.Endpoint.clone(), v.toHealingDisk());
+    pub(crate) fn get_local_healing_disks(&self) -> HashMap<String, admin_types::HealingDisk> {
+        let ahs = self.rw_mutex.read();
+        let mut dst: HashMap<String, admin_types::HealingDisk> = HashMap::with_capacity(ahs.heal_status.len());
+        for (_, v) in ahs.heal_status.iter() {
+            dst.insert(v.endpoint.clone(), v.to_healing_disk());
         }
 
         dst
@@ -22,11 +22,11 @@ impl allHealState {
 
     // getHealLocalDiskEndpoints() returns the list of disks that need
     // to be healed but there is no healing routine in progress on them.
-    pub(crate) fn getHealLocalDiskEndpoints(&self) -> Endpoints {
-        let ahs = self.RWMutex.read();
+    pub(crate) fn get_heal_local_disk_endpoints(&self) -> Endpoints {
+        let ahs = self.rw_mutex.read();
 
         let mut endpoints: Endpoints = Default::default();
-        for (ep, healing) in ahs.healLocalDisks.iter() {
+        for (ep, healing) in ahs.heal_local_disks.iter() {
             if !*healing {
                 endpoints.push(ep.clone());
             }
@@ -35,42 +35,42 @@ impl allHealState {
     }
 
     // Set, in the memory, the state of the disk as currently healing or not
-    pub(crate) fn setDiskHealingStatus(&self, ep: Endpoint, healing: bool) {
-        let mut ahs = self.RWMutex.write();
+    pub(crate) fn set_disk_healing_status(&self, ep: Endpoint, healing: bool) {
+        let mut ahs = self.rw_mutex.write();
 
-        ahs.healLocalDisks.insert(ep, healing);
+        ahs.heal_local_disks.insert(ep, healing);
     }
 
-    pub(crate) fn pushHealLocalDisks(&self, healLocalDisks: &[Endpoint]) {
-        let mut ahs = self.RWMutex.write();
+    pub(crate) fn push_heal_local_disks(&self, heal_local_disks: &[Endpoint]) {
+        let mut ahs = self.rw_mutex.write();
 
-        for ep in healLocalDisks {
-            ahs.healLocalDisks.insert(ep.clone(), false);
+        for ep in heal_local_disks {
+            ahs.heal_local_disks.insert(ep.clone(), false);
         }
     }
 
-    pub(crate) async fn periodicHealSeqsClean(&self, ctx: Ctx) {
+    pub(crate) async fn periodic_heal_seqs_clean(&self, ctx: Ctx) {
         // Launch clean-up routine to remove this heal sequence (after
         // it ends) from the global state after timeout has elapsed.
-        let periodicTimer = tokio::time::sleep(Duration::from_secs(60 * 5));
-        tokio::pin!(periodicTimer);
+        let periodic_timer = tokio::time::sleep(Duration::from_secs(60 * 5));
+        tokio::pin!(periodic_timer);
 
         loop {
             tokio::select! {
-                _ = &mut periodicTimer => {
-                    let now = UTCNow();
+                _ = &mut periodic_timer => {
+                    let now = utc_now();
                     {
-                        let mut ahs = self.RWMutex.write();
-                        let paths: Vec<String> = ahs.healSeqMap.keys().cloned().collect();
+                        let mut ahs = self.rw_mutex.write();
+                        let paths: Vec<String> = ahs.heal_seq_map.keys().cloned().collect();
                         for path in paths {
-                            let h = &ahs.healSeqMap[&path];
-                            if h.hasEnded() && h.endTime().unwrap() + chrono::Duration::from_std(keepHealSeqStateDuration).unwrap() < now {
-                                ahs.healSeqMap.remove(&path);
+                            let h = &ahs.heal_seq_map[&path];
+                            if h.has_ended() && h.end_time().unwrap() + chrono::Duration::from_std(KEEP_HEAL_SEQ_STATE_DURATION).unwrap() < now {
+                                ahs.heal_seq_map.remove(&path);
                             }
                         }
                     }
 
-                    periodicTimer.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(60 * 5));
+                    periodic_timer.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(60 * 5));
                 }
                 _ = ctx.cancelled() => {
                     // server could be restarting - need
@@ -83,11 +83,11 @@ impl allHealState {
 
     // getHealSequenceByToken - Retrieve a heal sequence by token. The second
     // argument returns if a heal sequence actually exists.
-    pub(crate) fn getHealSequenceByToken(&self, token: &str) -> (Option<Arc<healSequence>>, bool) {
-        let ahs = self.RWMutex.read();
-        for (_, healSeq) in ahs.healSeqMap.iter() {
-            if healSeq.clientToken == token {
-                return (Some(healSeq.clone()), true);
+    pub(crate) fn get_heal_sequence_by_token(&self, token: &str) -> (Option<Arc<HealSequence>>, bool) {
+        let ahs = self.rw_mutex.read();
+        for (_, heal_seq) in ahs.heal_seq_map.iter() {
+            if heal_seq.client_token == token {
+                return (Some(heal_seq.clone()), true);
             }
         }
         (None, false)
@@ -95,51 +95,51 @@ impl allHealState {
 
     // getHealSequence - Retrieve a heal sequence by path. The second
     // argument returns if a heal sequence actually exists.
-    pub fn getHealSequence(&self, path: &str) -> (Option<Arc<healSequence>>, bool) {
-        let ahs = self.RWMutex.read();
-        let h = ahs.healSeqMap.get(path).cloned();
+    pub fn get_heal_sequence(&self, path: &str) -> (Option<Arc<HealSequence>>, bool) {
+        let ahs = self.rw_mutex.read();
+        let h = ahs.heal_seq_map.get(path).cloned();
         let exists = h.is_some();
         (h, exists)
     }
 
-    pub async fn stopHealSequence(&self, rt: &RuntimeState, path: &str) -> (Vec<u8>, APIError) {
+    pub async fn stop_heal_sequence(&self, rt: &RuntimeState, path: &str) -> (Vec<u8>, APIError) {
         let hsp: admin_types::HealStopSuccess;
-        let (he, exists) = self.getHealSequence(path);
+        let (he, exists) = self.get_heal_sequence(path);
         if !exists {
             hsp = admin_types::HealStopSuccess {
-                ClientToken: "unknown".to_string(),
-                StartTime: UTCNow(),
+                client_token: "unknown".to_string(),
+                start_time: utc_now(),
                 ..Default::default()
             };
         } else {
             let he = he.unwrap();
-            let mut clientToken = he.clientToken.clone();
+            let mut client_token = he.client_token.clone();
             if rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                clientToken = format!("{}{}{}", he.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&rt.proxy_endpoints.read()));
+                client_token = format!("{}{}{}", he.client_token, get_key_separator(), get_proxy_endpoint_local_index(&rt.proxy_endpoints.read()));
             }
 
             hsp = admin_types::HealStopSuccess {
-                ClientToken: clientToken,
-                ClientAddress: he.clientAddress.clone(),
-                StartTime: he.startTime,
+                client_token: client_token,
+                client_address: he.client_address.clone(),
+                start_time: he.start_time,
                 ..Default::default()
             };
 
             he.stop();
-            while !he.hasEnded() {
+            while !he.has_ended() {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
             // defer ahs.Unlock(): the (non-Send) guard is scoped so it is never held across an await point.
             {
-                let mut ahs = self.RWMutex.write();
+                let mut ahs = self.rw_mutex.write();
                 // Heal sequence explicitly stopped, remove it.
-                ahs.healSeqMap.remove(path);
+                ahs.heal_seq_map.remove(path);
             }
         }
 
         match serde_json::to_vec(&hsp) {
-            Ok(b) => (b, noError.clone()),
-            Err(err) => (Vec::new(), toAdminAPIErr(&GlobalContext, anyhow::Error::from(err))),
+            Ok(b) => (b, NO_ERROR.clone()),
+            Err(err) => (Vec::new(), to_admin_api_err(&GLOBAL_CONTEXT, anyhow::Error::from(err))),
         }
     }
 
@@ -153,69 +153,69 @@ impl allHealState {
     // `keepHealSeqStateDuration`. This function also launches a
     // background routine to clean up heal results after the
     // aforementioned duration.
-    pub async fn LaunchNewHealSequence(&self, rt: &RuntimeState, h: Arc<healSequence>, objAPI: Arc<dyn ObjectLayer>) -> (
+    pub async fn launch_new_heal_sequence(&self, rt: &RuntimeState, h: Arc<HealSequence>, obj_api: Arc<dyn ObjectLayer>) -> (
         Vec<u8>, APIError, String,
     ) {
-        let respBytes: Vec<u8> = Vec::new();
-        let apiErr: APIError;
-        let errMsg: String;
-        if h.forceStarted {
-            let (_, e) = self.stopHealSequence(rt, &pathJoin(&[&h.bucket, &h.object])).await;
-            apiErr = e;
-            if !apiErr.Code.is_empty() {
-                return (respBytes, apiErr, "".to_string());
+        let resp_bytes: Vec<u8> = Vec::new();
+        let api_err: APIError;
+        let err_msg: String;
+        if h.force_started {
+            let (_, e) = self.stop_heal_sequence(rt, &path_join(&[&h.bucket, &h.object])).await;
+            api_err = e;
+            if !api_err.code.is_empty() {
+                return (resp_bytes, api_err, "".to_string());
             }
         } else {
-            let (oh, exists) = self.getHealSequence(&pathJoin(&[&h.bucket, &h.object]));
-            if exists && !oh.as_ref().unwrap().hasEnded() {
-                errMsg = "Heal is already running on the given path ".to_string() +
+            let (oh, exists) = self.get_heal_sequence(&path_join(&[&h.bucket, &h.object]));
+            if exists && !oh.as_ref().unwrap().has_ended() {
+                err_msg = "Heal is already running on the given path ".to_string() +
                     "(use force-start option to stop and start afresh). " +
                     &format!("The heal was started by IP {} at {}, token is {}",
-                        h.clientAddress, h.startTime.to_http_date(), h.clientToken);
-                return (Vec::new(), errorCodes.ToAPIErr(ErrHealAlreadyRunning), errMsg);
+                        h.client_address, h.start_time.to_http_date(), h.client_token);
+                return (Vec::new(), ERROR_CODES.to_api_err(ERR_HEAL_ALREADY_RUNNING), err_msg);
             }
         }
 
-        let mut ahs = self.RWMutex.write();
+        let mut ahs = self.rw_mutex.write();
 
         // Check if new heal sequence to be started overlaps with any
         // existing, running sequence
-        let hpath = pathJoin(&[&h.bucket, &h.object]);
-        for (k, hSeq) in ahs.healSeqMap.iter() {
-            if !hSeq.hasEnded() && (HasPrefix(k, &hpath) || HasPrefix(&hpath, k)) {
-                errMsg = "The provided heal sequence path overlaps with an existing ".to_string() +
+        let hpath = path_join(&[&h.bucket, &h.object]);
+        for (k, h_seq) in ahs.heal_seq_map.iter() {
+            if !h_seq.has_ended() && (has_prefix(k, &hpath) || has_prefix(&hpath, k)) {
+                err_msg = "The provided heal sequence path overlaps with an existing ".to_string() +
                     &format!("heal path: {k}");
-                return (Vec::new(), errorCodes.ToAPIErr(ErrHealOverlappingPaths), errMsg);
+                return (Vec::new(), ERROR_CODES.to_api_err(ERR_HEAL_OVERLAPPING_PATHS), err_msg);
             }
         }
 
         // Add heal state and start sequence
-        ahs.healSeqMap.insert(hpath, h.clone());
+        ahs.heal_seq_map.insert(hpath, h.clone());
 
-        let mut clientToken = h.clientToken.clone();
+        let mut client_token = h.client_token.clone();
         if rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            clientToken = format!("{}{}{}", h.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&rt.proxy_endpoints.read()));
+            client_token = format!("{}{}{}", h.client_token, get_key_separator(), get_proxy_endpoint_local_index(&rt.proxy_endpoints.read()));
         }
 
-        if h.clientToken == bgHealingUUID {
+        if h.client_token == BG_HEALING_UUID {
             // For background heal do nothing, do not spawn an unnecessary goroutine.
         } else {
             // Launch top-level background heal go-routine
             let h2 = h.clone();
-            tokio::spawn(async move { h2.healSequenceStart(objAPI).await });
+            tokio::spawn(async move { h2.heal_sequence_start(obj_api).await });
         }
 
         match serde_json::to_vec(&admin_types::HealStartSuccess {
-            ClientToken: clientToken,
-            ClientAddress: h.clientAddress.clone(),
-            StartTime: h.startTime,
+            client_token: client_token,
+            client_address: h.client_address.clone(),
+            start_time: h.start_time,
             ..Default::default()
         }) {
-            Ok(b) => (b, noError.clone(), "".to_string()),
+            Ok(b) => (b, NO_ERROR.clone(), "".to_string()),
             Err(err) => {
                 let err: Error = err.into();
-                bugLogIf(&h.ctx, &err, &[]);
-                (Vec::new(), toAdminAPIErr(&h.ctx, err), "".to_string())
+                bug_log_if(&h.ctx, &err, &[]);
+                (Vec::new(), to_admin_api_err(&h.ctx, err), "".to_string())
             }
         }
     }
@@ -224,107 +224,107 @@ impl allHealState {
     // status results from global state and returns its JSON
     // representation. The clientToken helps ensure there aren't
     // conflicting clients fetching status.
-    pub fn PopHealStatusJSON(&self, hpath: &str,
-        clientToken: &str) -> (Vec<u8>, APIErrorCode,
+    pub fn pop_heal_status_json(&self, hpath: &str,
+        client_token: &str) -> (Vec<u8>, APIErrorCode,
     ) {
         // fetch heal state for given path
-        let (h, exists) = self.getHealSequence(hpath);
+        let (h, exists) = self.get_heal_sequence(hpath);
         if !exists {
             // heal sequence doesn't exist, must have finished.
-            return match serde_json::to_vec(&healSequenceStatus {
-                Summary: healFinishedStatus.to_string(),
+            return match serde_json::to_vec(&HealSequenceStatus {
+                summary: HEAL_FINISHED_STATUS.to_string(),
                 ..Default::default()
             }) {
-                Ok(jbytes) => (jbytes, ErrNone),
-                Err(err) => (Vec::new(), toAdminAPIErrCode(&GlobalContext, &err.into())),
+                Ok(jbytes) => (jbytes, ERR_NONE),
+                Err(err) => (Vec::new(), to_admin_api_err_code(&GLOBAL_CONTEXT, &err.into())),
             };
         }
         let h = h.unwrap();
 
         // Check if client-token is valid
-        if clientToken != h.clientToken {
-            return (Vec::new(), ErrHealInvalidClientToken);
+        if client_token != h.client_token {
+            return (Vec::new(), ERR_HEAL_INVALID_CLIENT_TOKEN);
         }
 
         // Take lock to access and update the heal-sequence
         let mut hm = h.mutex.write();
 
-        let numItems = hm.currentStatus.Items.len();
+        let num_items = hm.current_status.items.len();
 
         // calculate index of most recently available heal result
         // record.
-        let mut lastResultIndex = hm.lastSentResultIndex;
-        if numItems > 0 {
-            lastResultIndex = hm.currentStatus.Items[numItems - 1].ResultIndex;
+        let mut last_result_index = hm.last_sent_result_index;
+        if num_items > 0 {
+            last_result_index = hm.current_status.items[num_items - 1].result_index;
         }
 
-        hm.lastSentResultIndex = lastResultIndex;
+        hm.last_sent_result_index = last_result_index;
 
-        let jbytes = match serde_json::to_vec(&hm.currentStatus) {
+        let jbytes = match serde_json::to_vec(&hm.current_status) {
             Ok(jbytes) => jbytes,
             Err(err) => {
-                hm.currentStatus.Items = Vec::new();
+                hm.current_status.items = Vec::new();
 
-                bugLogIf(&h.ctx, anyhow::Error::from(err), &[]);
-                return (Vec::new(), ErrInternalError);
+                bug_log_if(&h.ctx, anyhow::Error::from(err), &[]);
+                return (Vec::new(), ERR_INTERNAL_ERROR);
             }
         };
 
-        hm.currentStatus.Items = Vec::new();
+        hm.current_status.items = Vec::new();
 
-        (jbytes, ErrNone)
+        (jbytes, ERR_NONE)
     }
 }
 
 // healSource denotes single entity and heal option.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct healSource {
+pub(crate) struct HealSource {
     pub bucket: String,
     pub object: String,
-    pub versionID: String,
-    pub noWait: bool,                     // a non blocking call, if task queue is full return right away.
+    pub version_id: String,
+    pub no_wait: bool,                     // a non blocking call, if task queue is full return right away.
     pub opts: Option<admin_types::HealOpts>,   // optional heal option overrides default setting
 }
 
 // Go chan error with close semantics (sender side may be closed once)
-pub(crate) struct healDoneCh {
+pub(crate) struct HealDoneCh {
     pub tx: parking_lot::Mutex<Option<mpsc::Sender<Option<Error>>>>,
     pub rx: tokio::sync::Mutex<mpsc::Receiver<Option<Error>>>,
 }
 
 // healSequence - state for each heal sequence initiated on the
 // server.
-pub struct healSequence {
+pub struct HealSequence {
     // bucket, and object on which heal seq. was initiated
     pub bucket: String,
     pub object: String,
 
     // Report healing progress
-    pub reportProgress: bool,
+    pub report_progress: bool,
 
     // time at which heal sequence was started
-    pub startTime: Timestamp,
+    pub start_time: Timestamp,
 
     // Heal client info
-    pub clientToken: String,
-    pub clientAddress: String,
+    pub client_token: String,
+    pub client_address: String,
 
     // was this heal sequence force started?
-    pub forceStarted: bool,
+    pub force_started: bool,
 
     // channel signaled by background routine when traversal has
     // completed
-    pub(crate) traverseAndHealDoneCh: healDoneCh,
+    pub(crate) traverse_and_heal_done_ch: HealDoneCh,
 
     // canceler to cancel heal sequence.
-    pub cancelCtx: Ctx,
+    pub cancel_ctx: Ctx,
 
     // Holds the request-info for logging
     pub ctx: Ctx,
 
     // used to lock this structure as it is concurrently accessed; the fields
     // that Go mutates under it (see healSequenceState) are folded into the lock here.
-    pub mutex: RWMutex<healSequenceState>,
+    pub mutex: RWMutex<HealSequenceState>,
 
     // the heal state whose background routine runs this sequence's tasks
     pub heal: &'static HealState,
@@ -333,45 +333,45 @@ pub struct healSequence {
 }
 
 // Fields of healSequence that are guarded by `healSequence.mutex`.
-pub struct healSequenceState {
+pub struct HealSequenceState {
     // time at which heal sequence has ended
-    pub endTime: Option<Timestamp>, // None == zero time
+    pub end_time: Option<Timestamp>, // None == zero time
 
     // heal settings applied to this heal sequence
     pub settings: admin_types::HealOpts,
 
     // current accumulated status of the heal sequence
-    pub currentStatus: healSequenceStatus,
+    pub current_status: HealSequenceStatus,
 
     // the last result index sent to client
-    pub lastSentResultIndex: i64,
+    pub last_sent_result_index: i64,
 
     // Number of total items scanned against item type
-    pub scannedItemsMap: HashMap<admin_types::HealItemType, i64>,
+    pub scanned_items_map: HashMap<admin_types::HealItemType, i64>,
 
     // Number of total items healed against item type
-    pub healedItemsMap: HashMap<admin_types::HealItemType, i64>,
+    pub healed_items_map: HashMap<admin_types::HealItemType, i64>,
 
     // Number of total items where healing failed against item type
-    pub healFailedItemsMap: HashMap<admin_types::HealItemType, i64>,
+    pub heal_failed_items_map: HashMap<admin_types::HealItemType, i64>,
 
     // The time of the last scan/heal activity
-    pub lastHealActivity: Option<Timestamp>, // None == zero time
+    pub last_heal_activity: Option<Timestamp>, // None == zero time
 }
 
-impl healSequence {
+impl HealSequence {
     // settings - snapshot of the heal settings applied to this heal sequence.
     pub fn settings(&self) -> admin_types::HealOpts {
         self.mutex.read().settings.clone()
     }
 
     // endTime - time at which the heal sequence has ended (None == zero time).
-    pub fn endTime(&self) -> Option<Timestamp> {
-        self.mutex.read().endTime
+    pub fn end_time(&self) -> Option<Timestamp> {
+        self.mutex.read().end_time
     }
 
     // lastHealActivity - time of the last scan/heal activity (None == zero time).
-    pub(crate) fn lastHealActivity(&self) -> Option<Timestamp> {
-        self.mutex.read().lastHealActivity
+    pub(crate) fn last_heal_activity(&self) -> Option<Timestamp> {
+        self.mutex.read().last_heal_activity
     }
 }

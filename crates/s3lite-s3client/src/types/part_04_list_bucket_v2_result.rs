@@ -6,29 +6,29 @@ use super::*;
 pub struct ListBucketV2Result {
     // A response can contain CommonPrefixes only if you have
     // specified a delimiter.
-    pub CommonPrefixes: Vec<CommonPrefix>,
+    pub common_prefixes: Vec<CommonPrefix>,
     // Metadata about each object returned.
-    pub Contents: Vec<ObjectInfo>,
-    pub Delimiter: String,
+    pub contents: Vec<ObjectInfo>,
+    pub delimiter: String,
 
     // Encoding type used to encode object keys in the response.
-    pub EncodingType: String,
+    pub encoding_type: String,
 
     // A flag that indicates whether or not ListObjects returned all of the results
     // that satisfied the search criteria.
-    pub IsTruncated: bool,
-    pub MaxKeys: i64,
-    pub Name: String,
+    pub is_truncated: bool,
+    pub max_keys: i64,
+    pub name: String,
 
     // Hold the token that will be sent in the next request to fetch the next group of keys
-    pub NextContinuationToken: String,
+    pub next_continuation_token: String,
 
-    pub ContinuationToken: String,
-    pub Prefix: String,
+    pub continuation_token: String,
+    pub prefix: String,
 
     // FetchOwner and StartAfter are currently not used
-    pub FetchOwner: String,
-    pub StartAfter: String,
+    pub fetch_owner: String,
+    pub start_after: String,
 }
 
 /// ListBucketResult (V1) - Core.ListObjects.

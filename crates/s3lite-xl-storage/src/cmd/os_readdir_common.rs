@@ -6,19 +6,19 @@ use crate::host::XlStorageHost;
 
 // Options for readDir function call
 #[derive(Clone, Default, Debug)]
-pub(crate) struct readDirOpts {
+pub(crate) struct ReadDirOpts {
     // The maximum number of entries to return
     pub count: isize,
     // Follow directory symlink
-    pub followDirSymlink: bool,
+    pub follow_dir_symlink: bool,
 }
 
 // Return all the entries at the directory dirPath.
-pub fn readDir(host: &dyn XlStorageHost, dirPath: &str) -> Result<Vec<String>> {
-    readDirWithOpts(host, dirPath, readDirOpts { count: -1, ..Default::default() })
+pub fn read_dir(host: &dyn XlStorageHost, dir_path: &str) -> Result<Vec<String>> {
+    read_dir_with_opts(host, dir_path, ReadDirOpts { count: -1, ..Default::default() })
 }
 
 // Return up to count entries at the directory dirPath.
-pub fn readDirN(host: &dyn XlStorageHost, dirPath: &str, count: isize) -> Result<Vec<String>> {
-    readDirWithOpts(host, dirPath, readDirOpts { count, ..Default::default() })
+pub fn read_dir_n(host: &dyn XlStorageHost, dir_path: &str, count: isize) -> Result<Vec<String>> {
+    read_dir_with_opts(host, dir_path, ReadDirOpts { count, ..Default::default() })
 }

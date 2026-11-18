@@ -2,7 +2,7 @@
 //! `Send + Sync`, and the facade re-exports name the traits of their owner crates (so an implementer written against the
 //! old path and one written against the owner crate are the same trait).
 use crate::common::*;
-use s3lite_ports::cmd::iam_cache::iamMappingLoader;
+use s3lite_ports::cmd::iam_cache::IamMappingLoader;
 use s3lite_ports::ports::iam::{IAMStorageAPI, IamConfigWatcher};
 use s3lite_ports::ports::locking::{NetLocker, RWLocker};
 use s3lite_ports::ports::object::ObjectLayer;
@@ -25,7 +25,7 @@ struct TraitObjects {
     iam_watcher: Option<Arc<dyn IamConfigWatcher>>,
     warm_backend: Option<Box<dyn WarmBackend>>,
     warm_backend_arc: Option<Arc<dyn WarmBackend + Send + Sync>>,
-    mapping_loader: Option<Box<dyn iamMappingLoader>>,
+    mapping_loader: Option<Box<dyn IamMappingLoader>>,
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn ports_are_object_safe_and_thread_safe() {
     assert_send_sync::<dyn IAMStorageAPI>();
     assert_send_sync::<dyn IamConfigWatcher>();
     assert_send_sync::<dyn WarmBackend>();
-    assert_send_sync::<dyn iamMappingLoader>();
+    assert_send_sync::<dyn IamMappingLoader>();
     let none = TraitObjects {
         object_layer: None,
         object_layer_sync: None,
@@ -63,11 +63,11 @@ fn the_fakes_coerce_to_the_trait_objects_the_root_crate_uses() {
     let wb: Box<dyn WarmBackend> = Box::new(FakeWarmBackend::default());
     // an Arc<dyn ObjectLayer> is itself an ObjectLayer (forwarding impl), so generic code accepts both
     fn takes_layer<L: ObjectLayer + ?Sized>(l: &L) -> bool {
-        l.Legacy()
+        l.legacy()
     }
     assert!(takes_layer(&ol));
     assert!(takes_layer(&*ol));
-    assert_eq!(st.String(), "d");
+    assert_eq!(st.string(), "d");
     drop((lk, iam, wb));
 }
 

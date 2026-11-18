@@ -13,107 +13,107 @@ use super::*;
 // `claims` a handler fills go to its audit entry (the kit writes it when the reply is built).
 
 /// The error reply of a request that is not of the API version of STS.
-pub(super) fn checkSTSVersion(c: &AdminCall, form: &url::Values) -> std::result::Result<(), AdminErr> {
-    let version = form.Get(stsVersion);
-    if version != stsAPIVersion {
-        return Err(c.sts_fail_msg(ErrSTSMissingParameter, format!("Invalid STS API version {version}, expecting {stsAPIVersion}")));
+pub(super) fn check_sts_version(c: &AdminCall, form: &url::Values) -> std::result::Result<(), AdminErr> {
+    let version = form.get_value(STS_VERSION);
+    if version != STS_API_VERSION {
+        return Err(c.sts_fail_msg(ERR_STS_MISSING_PARAMETER, format!("Invalid STS API version {version}, expecting {STS_API_VERSION}")));
     }
     Ok(())
 }
 
 /// The error reply of a request for an action that the handler does not serve.
-pub(super) fn checkSTSAction(c: &AdminCall, action: &str, served: &[&str]) -> std::result::Result<(), AdminErr> {
+pub(super) fn check_sts_action(c: &AdminCall, action: &str, served: &[&str]) -> std::result::Result<(), AdminErr> {
     if served.contains(&action) {
         return Ok(());
     }
-    Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, format!("Unsupported action {action}")))
+    Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, format!("Unsupported action {action}")))
 }
 
-impl stsAPIHandlers {
+impl StsAPIHandlers {
     /// The temporary credentials for the claims, signed with the signing key of the server.
-    pub(super) fn newTempCred(&self, c: &AdminCall, claims: &stsClaims) -> std::result::Result<auth::Credentials, AdminErr> {
-        let secret = getTokenSigningKey(&self.auth()).map_err(|err| c.sts_fail(ErrSTSInternalError, &err))?;
-        auth::GetNewCredentialsWithMetadata(&mut claims.to_map(), &secret).map_err(|err| c.sts_fail(ErrSTSInternalError, &err))
+    pub(super) fn new_temp_cred(&self, c: &AdminCall, claims: &StsClaims) -> std::result::Result<auth::Credentials, AdminErr> {
+        let secret = get_token_signing_key(&self.auth()).map_err(|err| c.sts_fail(ERR_STS_INTERNAL_ERROR, &err))?;
+        auth::get_new_credentials_with_metadata(&mut claims.to_map(), &secret).map_err(|err| c.sts_fail(ERR_STS_INTERNAL_ERROR, &err))
     }
 
     /// Stores the temporary credentials (with the policy they are bound to, if any) and returns the time of the update.
-    pub(super) async fn storeTempCred(&self, c: &AdminCall, cred: &auth::Credentials, policyName: &str) -> std::result::Result<Timestamp, AdminErr> {
-        self.app.iam.iam_sys.SetTempUser(&c.ctx, &cred.AccessKey, cred.clone(), policyName).await.map_err(|err| c.sts_fail(ErrSTSInternalError, &err))
+    pub(super) async fn store_temp_cred(&self, c: &AdminCall, cred: &auth::Credentials, policy_name: &str) -> std::result::Result<Timestamp, AdminErr> {
+        self.app.iam.iam_sys.set_temp_user(&c.ctx, &cred.access_key, cred.clone(), policy_name).await.map_err(|err| c.sts_fail(ERR_STS_INTERNAL_ERROR, &err))
     }
 
     /// Tells the other sites of a site replication about the credentials (a failure of that is logged, the login goes on).
-    pub(super) async fn replicateTempCred(&self, ctx: &Ctx, cred: &auth::Credentials, policyName: &str, updatedAt: Timestamp) {
+    pub(super) async fn replicate_temp_cred(&self, ctx: &Ctx, cred: &auth::Credentials, policy_name: &str, updated_at: Timestamp) {
         let item = admin_types::SRIAMItem {
-            Type: admin_types::SRIAMItemSTSAcc.to_string(),
-            STSCredential: Some(admin_types::SRSTSCredential {
-                AccessKey: cred.AccessKey.clone(),
-                SecretKey: cred.SecretKey.clone(),
-                SessionToken: cred.SessionToken.clone(),
-                ParentUser: cred.ParentUser.clone(),
-                ParentPolicyMapping: policyName.to_string(),
+            type_: admin_types::SRIAM_ITEM_STS_ACC.to_string(),
+            sts_credential: Some(admin_types::SRSTSCredential {
+                access_key: cred.access_key.clone(),
+                secret_key: cred.secret_key.clone(),
+                session_token: cred.session_token.clone(),
+                parent_user: cred.parent_user.clone(),
+                parent_policy_mapping: policy_name.to_string(),
             }),
-            UpdatedAt: updatedAt,
+            updated_at: updated_at,
             ..Default::default()
         };
-        replLogIf(ctx, self.app.repl.site_replication_sys.IAMChangeHook(item).await.err().as_ref(), &[]);
+        repl_log_if(ctx, self.app.repl.site_replication_sys.iam_change_hook(item).await.err().as_ref(), &[]);
     }
 
     // AssumeRole - implementation of AWS STS API AssumeRole to get temporary
     // credentials for regular users on s3.lite.
     // https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html
-    pub async fn AssumeRole(&self, mut c: AdminCall, claims: &mut stsClaims) -> AdminResult {
+    pub async fn assume_role(&self, mut c: AdminCall, claims: &mut StsClaims) -> AdminResult {
         // Check auth here (the form is parsed after it), but return failure only after we are able to validate that it is a
         // valid STS request, so that we are able to send an appropriate audit log.
-        let body = c.sts_body().await.map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
-        let (user, apiErrCode) = signedSTSCaller(&self.auth(), &c.ctx, &c.head, &body).await;
-        let form = c.sts_form(&body).map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
-        checkSTSVersion(&c, &form)?;
-        checkSTSAction(&c, &form.Get(stsAction), &[assumeRole])?;
+        let body = c.sts_body().await.map_err(|err| c.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
+        let (user, api_err_code) = signed_sts_caller(&self.auth(), &c.ctx, &c.head, &body).await;
+        let form = c.sts_form(&body).map_err(|err| c.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
+        check_sts_version(&c, &form)?;
+        check_sts_action(&c, &form.get_value(STS_ACTION), &[ASSUME_ROLE])?;
 
         // Validate the authentication result here so that failures will be audit-logged.
-        if apiErrCode != ErrNone {
+        if api_err_code != ERR_NONE {
             // Borrow the description error from the API error code
-            return Err(c.sts_fail_msg(apiToSTSError(apiErrCode), errorCodes.ToAPIErr(apiErrCode).Description));
+            return Err(c.sts_fail_msg(api_to_sts_error(api_err_code), ERROR_CODES.to_api_err(api_err_code).description));
         }
 
-        let cred = self.assumeRoleCred(&c, &form, &user, claims).await?;
-        let updatedAt = self.storeTempCred(&c, &cred, "").await?;
+        let cred = self.assume_role_cred(&c, &form, &user, claims).await?;
+        let updated_at = self.store_temp_cred(&c, &cred, "").await?;
         // Call hook for site replication.
-        if cred.ParentUser != self.app.iam.active_cred.read().AccessKey {
-            self.replicateTempCred(&c.ctx, &cred, "", updatedAt).await;
+        if cred.parent_user != self.app.iam.active_cred.read().access_key {
+            self.replicate_temp_cred(&c.ctx, &cred, "", updated_at).await;
         }
 
-        let mut assumeRoleResponse = AssumeRoleResponse { Result: AssumeRoleResult { Credentials: cred, ..Default::default() }, ..Default::default() };
-        assumeRoleResponse.ResponseMetadata.RequestID = c.request_id();
-        c.ok_xml(encodeResponse(&assumeRoleResponse))
+        let mut assume_role_response = AssumeRoleResponse { result: AssumeRoleResult { credentials: cred, ..Default::default() }, ..Default::default() };
+        assume_role_response.response_metadata.request_id = c.request_id();
+        c.ok_xml(encode_response(&assume_role_response))
     }
 
     /// The claims of the temporary credentials of the user and the credentials: their parent is the user, so that the access
     /// policy is inherited from `user.AccessKey`.
-    async fn assumeRoleCred(&self, c: &AdminCall, form: &url::Values, user: &auth::Credentials, claims: &mut stsClaims) -> std::result::Result<auth::Credentials, AdminErr> {
-        claims.populateSessionPolicy(form).map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
-        let duration = openid::GetDefaultExpiration(&form.Get(stsDurationSeconds)).map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
+    async fn assume_role_cred(&self, c: &AdminCall, form: &url::Values, user: &auth::Credentials, claims: &mut StsClaims) -> std::result::Result<auth::Credentials, AdminErr> {
+        claims.populate_session_policy(form).map_err(|err| c.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
+        let duration = openid::get_default_expiration(&form.get_value(STS_DURATION_SECONDS)).map_err(|err| c.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
 
-        claims.insert(expClaim.to_string(), serde_json::json!((UTCNow() + chrono::Duration::from_std(duration).unwrap_or_default()).timestamp()));
-        claims.insert(parentClaim.to_string(), serde_json::json!(user.AccessKey));
-        let iamStore = self.app.iam.iam_sys.store.read().clone();
-        let Some(iamStore) = iamStore else {
-            return Err(c.sts_fail(ErrSTSIAMNotInitialized, &anyhow::Error::new(IamError::IAMNotInitialized)));
+        claims.insert(EXP_CLAIM.to_string(), serde_json::json!((utc_now() + chrono::Duration::from_std(duration).unwrap_or_default()).timestamp()));
+        claims.insert(PARENT_CLAIM.to_string(), serde_json::json!(user.access_key));
+        let iam_store = self.app.iam.iam_sys.store.read().clone();
+        let Some(iam_store) = iam_store else {
+            return Err(c.sts_fail(ERR_STSIAM_NOT_INITIALIZED, &anyhow::Error::new(IamError::IAMNotInitialized)));
         };
-        setIAMParentRevocationClaim(&self.auth(), &c.ctx, &*iamStore.IAMStorageAPI, &user.AccessKey, &mut claims.0).await.map_err(|err| c.sts_fail(ErrSTSInternalError, &err))?;
-        claims.populateRevokeType(form);
+        set_iam_parent_revocation_claim(&self.auth(), &c.ctx, &*iam_store.iam_storage_api, &user.access_key, &mut claims.0).await.map_err(|err| c.sts_fail(ERR_STS_INTERNAL_ERROR, &err))?;
+        claims.populate_revoke_type(form);
 
         // Validate that user.AccessKey's policies can be retrieved - it may not
         // be in case the user is disabled.
-        self.app.iam.iam_sys.PolicyDBGet(&user.AccessKey, &user.Groups).await.map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
+        self.app.iam.iam_sys.policy_db_get(&user.access_key, &user.groups).await.map_err(|err| c.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
 
-        let mut cred = self.newTempCred(c, claims)?;
-        cred.ParentUser = user.AccessKey.clone();
+        let mut cred = self.new_temp_cred(c, claims)?;
+        cred.parent_user = user.access_key.clone();
         Ok(cred)
     }
 
-    pub async fn AssumeRoleWithSSO(&self, mut c: AdminCall, claims: &mut stsClaims) -> AdminResult {
+    pub async fn assume_role_with_sso(&self, mut c: AdminCall, claims: &mut StsClaims) -> AdminResult {
         let form = c.sts_read_form().await?;
-        self.assumeRoleSSO(&c, &form, claims).await
+        self.assume_role_sso(&c, &form, claims).await
     }
 }

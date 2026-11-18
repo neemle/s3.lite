@@ -4,53 +4,53 @@ use s3lite_rpc_proto::cmd::*;
 
 /// (name, value in this crate, value on the wire)
 const WIRE: &[(&str, &str, &str)] = &[
-    ("peerRESTVersion", peerRESTVersion, "v39"),
-    ("peerRESTMethodHealth", peerRESTMethodHealth, "/health"),
-    ("peerRESTMethodVerifyBinary", peerRESTMethodVerifyBinary, "/verifybinary"),
-    ("peerRESTMethodCommitBinary", peerRESTMethodCommitBinary, "/commitbinary"),
-    ("peerRESTMethodStartProfiling", peerRESTMethodStartProfiling, "/startprofiling"),
-    ("peerRESTMethodDownloadProfilingData", peerRESTMethodDownloadProfilingData, "/downloadprofilingdata"),
-    ("peerRESTMethodSpeedTest", peerRESTMethodSpeedTest, "/speedtest"),
-    ("peerRESTMethodDriveSpeedTest", peerRESTMethodDriveSpeedTest, "/drivespeedtest"),
-    ("peerRESTMethodDevNull", peerRESTMethodDevNull, "/devnull"),
-    ("peerRESTMethodNetperf", peerRESTMethodNetperf, "/netperf"),
-    ("peerRESTMethodGetReplicationMRF", peerRESTMethodGetReplicationMRF, "/getreplicationmrf"),
-    ("peerRESTBucket", peerRESTBucket, "bucket"),
-    ("peerRESTBuckets", peerRESTBuckets, "buckets"),
-    ("peerRESTUser", peerRESTUser, "user"),
-    ("peerRESTGroup", peerRESTGroup, "group"),
-    ("peerRESTUserTemp", peerRESTUserTemp, "user-temp"),
-    ("peerRESTPolicy", peerRESTPolicy, "policy"),
-    ("peerRESTUserOrGroup", peerRESTUserOrGroup, "user-or-group"),
-    ("peerRESTUserType", peerRESTUserType, "user-type"),
-    ("peerRESTIsGroup", peerRESTIsGroup, "is-group"),
-    ("peerRESTSignal", peerRESTSignal, "signal"),
-    ("peerRESTSubSys", peerRESTSubSys, "sub-sys"),
-    ("peerRESTProfiler", peerRESTProfiler, "profiler"),
-    ("peerRESTSize", peerRESTSize, "size"),
-    ("peerRESTConcurrent", peerRESTConcurrent, "concurrent"),
-    ("peerRESTDuration", peerRESTDuration, "duration"),
-    ("peerRESTStorageClass", peerRESTStorageClass, "storage-class"),
-    ("peerRESTEnableSha256", peerRESTEnableSha256, "enableSha256"),
-    ("peerRESTEnableMultipart", peerRESTEnableMultipart, "enableMultipart"),
-    ("peerRESTAccessKey", peerRESTAccessKey, "access-key"),
-    ("peerRESTMetricsTypes", peerRESTMetricsTypes, "types"),
-    ("peerRESTDisk", peerRESTDisk, "disk"),
-    ("peerRESTHost", peerRESTHost, "host"),
-    ("peerRESTJobID", peerRESTJobID, "job-id"),
-    ("peerRESTDepID", peerRESTDepID, "depID"),
-    ("peerRESTStartRebalance", peerRESTStartRebalance, "start-rebalance"),
-    ("peerRESTMetrics", peerRESTMetrics, "metrics"),
-    ("peerRESTDryRun", peerRESTDryRun, "dry-run"),
-    ("peerRESTUploadID", peerRESTUploadID, "up-id"),
-    ("peerRESTURL", peerRESTURL, "url"),
-    ("peerRESTSha256Sum", peerRESTSha256Sum, "sha256sum"),
-    ("peerRESTReleaseInfo", peerRESTReleaseInfo, "releaseinfo"),
-    ("peerRESTExecAt", peerRESTExecAt, "exec-at"),
-    ("peerRESTLogMask", peerRESTLogMask, "log-mask"),
-    ("peerRESTVersionPrefix", peerRESTVersionPrefix, "/v39"),
-    ("peerRESTPrefix", peerRESTPrefix, "/minio/peer"),
-    ("peerRESTPath", peerRESTPath, "/minio/peer/v39"),
+    ("peerRESTVersion", PEER_REST_VERSION, "v39"),
+    ("peerRESTMethodHealth", PEER_REST_METHOD_HEALTH, "/health"),
+    ("peerRESTMethodVerifyBinary", PEER_REST_METHOD_VERIFY_BINARY, "/verifybinary"),
+    ("peerRESTMethodCommitBinary", PEER_REST_METHOD_COMMIT_BINARY, "/commitbinary"),
+    ("peerRESTMethodStartProfiling", PEER_REST_METHOD_START_PROFILING, "/startprofiling"),
+    ("peerRESTMethodDownloadProfilingData", PEER_REST_METHOD_DOWNLOAD_PROFILING_DATA, "/downloadprofilingdata"),
+    ("peerRESTMethodSpeedTest", PEER_REST_METHOD_SPEED_TEST, "/speedtest"),
+    ("peerRESTMethodDriveSpeedTest", PEER_REST_METHOD_DRIVE_SPEED_TEST, "/drivespeedtest"),
+    ("peerRESTMethodDevNull", PEER_REST_METHOD_DEV_NULL, "/devnull"),
+    ("peerRESTMethodNetperf", PEER_REST_METHOD_NETPERF, "/netperf"),
+    ("peerRESTMethodGetReplicationMRF", PEER_REST_METHOD_GET_REPLICATION_MRF, "/getreplicationmrf"),
+    ("peerRESTBucket", PEER_REST_BUCKET, "bucket"),
+    ("peerRESTBuckets", PEER_REST_BUCKETS, "buckets"),
+    ("peerRESTUser", PEER_REST_USER, "user"),
+    ("peerRESTGroup", PEER_REST_GROUP, "group"),
+    ("peerRESTUserTemp", PEER_REST_USER_TEMP, "user-temp"),
+    ("peerRESTPolicy", PEER_REST_POLICY, "policy"),
+    ("peerRESTUserOrGroup", PEER_REST_USER_OR_GROUP, "user-or-group"),
+    ("peerRESTUserType", PEER_REST_USER_TYPE, "user-type"),
+    ("peerRESTIsGroup", PEER_REST_IS_GROUP, "is-group"),
+    ("peerRESTSignal", PEER_REST_SIGNAL, "signal"),
+    ("peerRESTSubSys", PEER_REST_SUB_SYS, "sub-sys"),
+    ("peerRESTProfiler", PEER_REST_PROFILER, "profiler"),
+    ("peerRESTSize", PEER_REST_SIZE, "size"),
+    ("peerRESTConcurrent", PEER_REST_CONCURRENT, "concurrent"),
+    ("peerRESTDuration", PEER_REST_DURATION, "duration"),
+    ("peerRESTStorageClass", PEER_REST_STORAGE_CLASS, "storage-class"),
+    ("peerRESTEnableSha256", PEER_REST_ENABLE_SHA256, "enableSha256"),
+    ("peerRESTEnableMultipart", PEER_REST_ENABLE_MULTIPART, "enableMultipart"),
+    ("peerRESTAccessKey", PEER_REST_ACCESS_KEY, "access-key"),
+    ("peerRESTMetricsTypes", PEER_REST_METRICS_TYPES, "types"),
+    ("peerRESTDisk", PEER_REST_DISK, "disk"),
+    ("peerRESTHost", PEER_REST_HOST, "host"),
+    ("peerRESTJobID", PEER_REST_JOB_ID, "job-id"),
+    ("peerRESTDepID", PEER_REST_DEP_ID, "depID"),
+    ("peerRESTStartRebalance", PEER_REST_START_REBALANCE, "start-rebalance"),
+    ("peerRESTMetrics", PEER_REST_METRICS, "metrics"),
+    ("peerRESTDryRun", PEER_REST_DRY_RUN, "dry-run"),
+    ("peerRESTUploadID", PEER_REST_UPLOAD_ID, "up-id"),
+    ("peerRESTURL", PEER_RESTURL, "url"),
+    ("peerRESTSha256Sum", PEER_REST_SHA256_SUM, "sha256sum"),
+    ("peerRESTReleaseInfo", PEER_REST_RELEASE_INFO, "releaseinfo"),
+    ("peerRESTExecAt", PEER_REST_EXEC_AT, "exec-at"),
+    ("peerRESTLogMask", PEER_REST_LOG_MASK, "log-mask"),
+    ("peerRESTVersionPrefix", PEER_REST_VERSION_PREFIX, "/v39"),
+    ("peerRESTPrefix", PEER_REST_PREFIX, "/minio/peer"),
+    ("peerRESTPath", PEER_REST_PATH, "/minio/peer/v39"),
 ];
 
 fn wire_table() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
@@ -66,10 +66,10 @@ fn every_peer_constant_has_its_wire_value() {
 
 #[test]
 fn peer_version_and_paths_compose() {
-    assert_eq!(peerRESTVersion, "v39");
-    assert_eq!(peerRESTVersionPrefix, format!("/{peerRESTVersion}"));
-    assert_eq!(peerRESTPrefix, "/minio/peer");
-    assert_eq!(peerRESTPath, format!("{peerRESTPrefix}{peerRESTVersionPrefix}"));
+    assert_eq!(PEER_REST_VERSION, "v39");
+    assert_eq!(PEER_REST_VERSION_PREFIX, format!("/{PEER_REST_VERSION}"));
+    assert_eq!(PEER_REST_PREFIX, "/minio/peer");
+    assert_eq!(PEER_REST_PATH, format!("{PEER_REST_PREFIX}{PEER_REST_VERSION_PREFIX}"));
 }
 
 #[test]
@@ -82,5 +82,5 @@ fn peer_route_suffixes_are_slash_prefixed_and_unique() {
 
 #[test]
 fn restart_update_delay_is_250_ms() {
-    assert_eq!(restartUpdateDelay, std::time::Duration::from_millis(250));
+    assert_eq!(RESTART_UPDATE_DELAY, std::time::Duration::from_millis(250));
 }

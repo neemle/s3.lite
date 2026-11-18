@@ -17,33 +17,33 @@ fn decode_claims<T: serde::de::DeserializeOwned>(data: &[u8]) -> Result<T> {
 
 impl Claims for RegisteredClaims {
     // Valid validates time based claims "exp, iat, nbf". There is no accounting for clock skew.
-    fn Valid(&self) -> Result<()> {
+    fn valid(&self) -> Result<()> {
         let now = Timestamp::now();
         let mut flags = 0u32;
         let mut text = String::new();
-        if !self.VerifyExpiresAt(now, false) {
+        if !self.verify_expires_at(now, false) {
             text = "token is expired".to_string();
-            flags |= ValidationErrorExpired;
+            flags |= VALIDATION_ERROR_EXPIRED;
         }
-        if !self.VerifyIssuedAt(now, false) {
+        if !self.verify_issued_at(now, false) {
             text = "token used before issued".to_string();
-            flags |= ValidationErrorIssuedAt;
+            flags |= VALIDATION_ERROR_ISSUED_AT;
         }
-        if !self.VerifyNotBefore(now, false) {
+        if !self.verify_not_before(now, false) {
             text = "token is not valid yet".to_string();
-            flags |= ValidationErrorNotValidYet;
+            flags |= VALIDATION_ERROR_NOT_VALID_YET;
         }
         if flags == 0 {
             return Ok(());
         }
-        Err(vErr(&text, flags))
+        Err(v_err(&text, flags))
     }
 
-    fn ToJSON(&self) -> Result<Vec<u8>> {
+    fn to_json(&self) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(self)?)
     }
 
-    fn FromJSON(&mut self, data: &[u8]) -> Result<()> {
+    fn from_json(&mut self, data: &[u8]) -> Result<()> {
         *self = decode_claims(data)?;
         Ok(())
     }
@@ -55,19 +55,19 @@ impl Claims for RegisteredClaims {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StandardClaims {
     #[serde(rename = "aud", default, skip_serializing_if = "String::is_empty")]
-    pub Audience: String,
+    pub audience: String,
     #[serde(rename = "exp", default, skip_serializing_if = "is_zero_i64")]
-    pub ExpiresAt: i64,
+    pub expires_at: i64,
     #[serde(rename = "jti", default, skip_serializing_if = "String::is_empty")]
-    pub Id: String,
+    pub id: String,
     #[serde(rename = "iat", default, skip_serializing_if = "is_zero_i64")]
-    pub IssuedAt: i64,
+    pub issued_at: i64,
     #[serde(rename = "iss", default, skip_serializing_if = "String::is_empty")]
-    pub Issuer: String,
+    pub issuer: String,
     #[serde(rename = "nbf", default, skip_serializing_if = "is_zero_i64")]
-    pub NotBefore: i64,
+    pub not_before: i64,
     #[serde(rename = "sub", default, skip_serializing_if = "String::is_empty")]
-    pub Subject: String,
+    pub subject: String,
 }
 
 pub(super) fn is_zero_i64(v: &i64) -> bool {
@@ -75,73 +75,73 @@ pub(super) fn is_zero_i64(v: &i64) -> bool {
 }
 
 impl StandardClaims {
-    pub fn VerifyAudience(&self, cmp: &str, req: bool) -> bool {
-        if self.Audience == "" {
+    pub fn verify_audience(&self, cmp: &str, req: bool) -> bool {
+        if self.audience == "" {
             !req
         } else {
-            self.Audience == cmp
+            self.audience == cmp
         }
     }
-    pub fn VerifyExpiresAt(&self, cmp: i64, req: bool) -> bool {
-        if self.ExpiresAt == 0 {
+    pub fn verify_expires_at(&self, cmp: i64, req: bool) -> bool {
+        if self.expires_at == 0 {
             !req
         } else {
-            cmp <= self.ExpiresAt
+            cmp <= self.expires_at
         }
     }
-    pub fn VerifyIssuedAt(&self, cmp: i64, req: bool) -> bool {
-        if self.IssuedAt == 0 {
+    pub fn verify_issued_at(&self, cmp: i64, req: bool) -> bool {
+        if self.issued_at == 0 {
             !req
         } else {
-            cmp >= self.IssuedAt
+            cmp >= self.issued_at
         }
     }
-    pub fn VerifyNotBefore(&self, cmp: i64, req: bool) -> bool {
-        if self.NotBefore == 0 {
+    pub fn verify_not_before(&self, cmp: i64, req: bool) -> bool {
+        if self.not_before == 0 {
             !req
         } else {
-            cmp >= self.NotBefore
+            cmp >= self.not_before
         }
     }
-    pub fn VerifyIssuer(&self, cmp: &str, req: bool) -> bool {
-        if self.Issuer == "" {
+    pub fn verify_issuer(&self, cmp: &str, req: bool) -> bool {
+        if self.issuer == "" {
             !req
         } else {
-            self.Issuer == cmp
+            self.issuer == cmp
         }
     }
 }
 
 impl Claims for StandardClaims {
     // Valid validates time based claims "exp, iat, nbf". There is no accounting for clock skew.
-    fn Valid(&self) -> Result<()> {
-        let now = nowUnix();
+    fn valid(&self) -> Result<()> {
+        let now = now_unix();
         let mut flags = 0u32;
         let mut text = String::new();
-        if !self.VerifyExpiresAt(now, false) {
-            let delta = now - self.ExpiresAt;
+        if !self.verify_expires_at(now, false) {
+            let delta = now - self.expires_at;
             text = format!("token is expired by {}s", delta);
-            flags |= ValidationErrorExpired;
+            flags |= VALIDATION_ERROR_EXPIRED;
         }
-        if !self.VerifyIssuedAt(now, false) {
+        if !self.verify_issued_at(now, false) {
             text = "Token used before issued".to_string();
-            flags |= ValidationErrorIssuedAt;
+            flags |= VALIDATION_ERROR_ISSUED_AT;
         }
-        if !self.VerifyNotBefore(now, false) {
+        if !self.verify_not_before(now, false) {
             text = "Token is not valid yet".to_string();
-            flags |= ValidationErrorNotValidYet;
+            flags |= VALIDATION_ERROR_NOT_VALID_YET;
         }
         if flags == 0 {
             return Ok(());
         }
-        Err(vErr(&text, flags))
+        Err(v_err(&text, flags))
     }
 
-    fn ToJSON(&self) -> Result<Vec<u8>> {
+    fn to_json(&self) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec(self)?)
     }
 
-    fn FromJSON(&mut self, data: &[u8]) -> Result<()> {
+    fn from_json(&mut self, data: &[u8]) -> Result<()> {
         *self = decode_claims(data)?;
         Ok(())
     }
@@ -154,77 +154,77 @@ impl Claims for StandardClaims {
 /// parsing/verifying a token.
 #[derive(Clone)]
 pub struct Token {
-    pub Raw: String,                            // The raw token.  Populated when you Parse a token
-    pub Method: Option<Arc<dyn SigningMethod>>, // The signing method used or to be used
-    pub Header: Map<String, Value>,             // The first segment of the token
-    pub Claims: Value,                          // JSON copy of the second segment of the token
-    pub Signature: String,                      // The third segment of the token.  Populated when you Parse a token
-    pub Valid: bool,                            // Is the token valid?  Populated when you Parse/Verify a token
-    pub(super) claimsJSON: Vec<u8>,
+    pub raw: String,                            // The raw token.  Populated when you Parse a token
+    pub method: Option<Arc<dyn SigningMethod>>, // The signing method used or to be used
+    pub header: Map<String, Value>,             // The first segment of the token
+    pub claims: Value,                          // JSON copy of the second segment of the token
+    pub signature: String,                      // The third segment of the token.  Populated when you Parse a token
+    pub valid: bool,                            // Is the token valid?  Populated when you Parse/Verify a token
+    pub(super) claims_json: Vec<u8>,
 }
 
 impl std::fmt::Debug for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Token")
-            .field("Raw", &self.Raw)
-            .field("Valid", &self.Valid)
+            .field("Raw", &self.raw)
+            .field("Valid", &self.valid)
             .finish()
     }
 }
 
 /// New creates a new Token with the specified signing method and an empty map of claims.
-pub fn New(method: &dyn SigningMethod) -> Token {
-    NewWithClaims_json(method, b"{}".to_vec())
+pub fn new(method: &dyn SigningMethod) -> Token {
+    new_with_claims_json(method, b"{}".to_vec())
 }
 
 /// NewWithClaims creates a new Token with the specified signing method and claims.
-pub fn NewWithClaims(method: &dyn SigningMethod, claims: &dyn Claims) -> Token {
-    let js = claims.ToJSON().unwrap_or_else(|_| b"{}".to_vec());
-    NewWithClaims_json(method, js)
+pub fn new_with_claims(method: &dyn SigningMethod, claims: &dyn Claims) -> Token {
+    let js = claims.to_json().unwrap_or_else(|_| b"{}".to_vec());
+    new_with_claims_json(method, js)
 }
 
-pub(super) fn NewWithClaims_json(method: &dyn SigningMethod, claimsJSON: Vec<u8>) -> Token {
+pub(super) fn new_with_claims_json(method: &dyn SigningMethod, claims_json: Vec<u8>) -> Token {
     let mut header = Map::new();
     header.insert("typ".to_string(), Value::String("JWT".to_string()));
-    header.insert("alg".to_string(), Value::String(method.Alg()));
+    header.insert("alg".to_string(), Value::String(method.alg()));
     // Go marshals header maps with sorted keys.
     let mut sorted = Map::new();
     sorted.insert("alg".to_string(), header["alg"].clone());
     sorted.insert("typ".to_string(), header["typ"].clone());
     Token {
-        Raw: String::new(),
-        Method: Some(method.clone_arc()),
-        Header: sorted,
-        Claims: serde_json::from_slice(&claimsJSON).unwrap_or(Value::Null),
-        Signature: String::new(),
-        Valid: false,
-        claimsJSON,
+        raw: String::new(),
+        method: Some(method.clone_arc()),
+        header: sorted,
+        claims: serde_json::from_slice(&claims_json).unwrap_or(Value::Null),
+        signature: String::new(),
+        valid: false,
+        claims_json,
     }
 }
 
 impl Token {
     /// SignedString gets the complete, signed token.
-    pub fn SignedString<K: IntoKey>(&self, key: K) -> Result<String> {
-        let sstr = self.SigningString()?;
+    pub fn signed_string<K: IntoKey>(&self, key: K) -> Result<String> {
+        let sstr = self.signing_string()?;
         let method = self
-            .Method
+            .method
             .as_ref()
             .ok_or_else(|| anyhow!("jwt: token has no signing method"))?;
         let boxed = key.into_key();
-        let sig = method.Sign(&sstr, &*boxed)?;
+        let sig = method.sign(&sstr, &*boxed)?;
         Ok(format!("{}.{}", sstr, sig))
     }
 
     /// SigningString generates the signing string. This is the most expensive part of the whole deal.
     /// Unless you need this for something special, just go straight for SignedString.
-    pub fn SigningString(&self) -> Result<String> {
-        let h = serde_json::to_vec(&self.Header)?;
-        let c = if self.claimsJSON.is_empty() {
-            serde_json::to_vec(&self.Claims)?
+    pub fn signing_string(&self) -> Result<String> {
+        let h = serde_json::to_vec(&self.header)?;
+        let c = if self.claims_json.is_empty() {
+            serde_json::to_vec(&self.claims)?
         } else {
-            self.claimsJSON.clone()
+            self.claims_json.clone()
         };
-        Ok(format!("{}.{}", EncodeSegment(&h), EncodeSegment(&c)))
+        Ok(format!("{}.{}", encode_segment(&h), encode_segment(&c)))
     }
 }
 
@@ -239,11 +239,11 @@ pub type Keyfunc<K> = dyn Fn(&Token) -> Result<K>;
 #[derive(Debug, Clone, Default)]
 pub struct Parser {
     // If populated, only these methods will be considered valid.
-    pub ValidMethods: Vec<String>,
+    pub valid_methods: Vec<String>,
     // Use JSON Number format in JSON decoder.
-    pub UseJSONNumber: bool,
+    pub use_json_number: bool,
     // Skip claims validation during token parsing.
-    pub SkipClaimsValidation: bool,
+    pub skip_claims_validation: bool,
 }
 
 /// ParserOption is used to implement functional-style options that modify the behavior of the parser.
@@ -251,102 +251,102 @@ pub type ParserOption = Box<dyn Fn(&mut Parser)>;
 
 impl Parser {
     /// Parse parses, validates, verifies the signature and returns the parsed token (claims as MapClaims).
-    pub fn Parse<K: Any, F: Fn(&Token) -> Result<K>>(
+    pub fn parse_text<K: Any, F: Fn(&Token) -> Result<K>>(
         &self,
-        tokenString: &str,
-        keyFunc: F,
+        token_string: &str,
+        key_func: F,
     ) -> Result<(Token, MapClaims)> {
         let mut claims = MapClaims::new();
-        let token = self.ParseWithClaims(tokenString, &mut claims, keyFunc)?;
+        let token = self.parse_with_claims(token_string, &mut claims, key_func)?;
         Ok((token, claims))
     }
 
     /// ParseWithClaims parses, validates, and verifies like Parse, but supplies a default object
     /// implementing the Claims interface. The claims are decoded into `claims`.
-    pub fn ParseWithClaims<C: Claims + ?Sized, K: Any, F: Fn(&Token) -> Result<K>>(
+    pub fn parse_with_claims<C: Claims + ?Sized, K: Any, F: Fn(&Token) -> Result<K>>(
         &self,
-        tokenString: &str,
+        token_string: &str,
         claims: &mut C,
-        keyFunc: F,
+        key_func: F,
     ) -> Result<Token> {
-        let (mut token, parts) = self.ParseUnverified(tokenString, claims)?;
+        let (mut token, parts) = self.parse_unverified(token_string, claims)?;
         self.check_valid_method(&token)?;
-        let key = lookup_key(&token, keyFunc)?;
+        let key = lookup_key(&token, key_func)?;
 
         // Validate Claims
-        let mut vErrOut = if self.SkipClaimsValidation {
+        let mut v_err_out = if self.skip_claims_validation {
             ValidationError::default()
         } else {
             validate_claims(claims)
         };
 
         // Perform validation
-        token.Signature = parts[2].clone();
+        token.signature = parts[2].clone();
         if let Some(err) = signature_error(&token, &parts, &key) {
-            vErrOut.Inner = Some(err);
-            vErrOut.Errors |= ValidationErrorSignatureInvalid;
+            v_err_out.inner = Some(err);
+            v_err_out.errors |= VALIDATION_ERROR_SIGNATURE_INVALID;
         }
 
-        if vErrOut.valid() {
-            token.Valid = true;
+        if v_err_out.valid() {
+            token.valid = true;
             return Ok(token);
         }
 
-        Err(anyhow::Error::new(vErrOut))
+        Err(anyhow::Error::new(v_err_out))
     }
 
     /// check_valid_method - the token's signing method must be one of the required set (when configured).
     fn check_valid_method(&self, token: &Token) -> Result<()> {
-        if self.ValidMethods.is_empty() {
+        if self.valid_methods.is_empty() {
             return Ok(());
         }
-        let alg = token.Method.as_ref().map(|m| m.Alg()).unwrap_or_default();
-        if self.ValidMethods.contains(&alg) {
+        let alg = token.method.as_ref().map(|m| m.alg()).unwrap_or_default();
+        if self.valid_methods.contains(&alg) {
             return Ok(());
         }
-        Err(vErr(
+        Err(v_err(
             &format!("signing method {} is invalid", alg),
-            ValidationErrorSignatureInvalid,
+            VALIDATION_ERROR_SIGNATURE_INVALID,
         ))
     }
 
     /// ParseUnverified parses the token but doesn't validate the signature.
     ///
     /// WARNING: Don't use this method unless you know what you're doing.
-    pub fn ParseUnverified<C: Claims + ?Sized>(
+    pub fn parse_unverified<C: Claims + ?Sized>(
         &self,
-        tokenString: &str,
+        token_string: &str,
         claims: &mut C,
     ) -> Result<(Token, Vec<String>)> {
-        let parts: Vec<String> = tokenString.split('.').map(std::string::ToString::to_string).collect();
+        let parts: Vec<String> = token_string.split('.').map(std::string::ToString::to_string).collect();
         if parts.len() != 3 {
-            return Err(vErr(
+            return Err(v_err(
                 "token contains an invalid number of segments",
-                ValidationErrorMalformed,
+                VALIDATION_ERROR_MALFORMED,
             ));
         }
 
         let mut token = Token {
-            Raw: tokenString.to_string(),
-            Method: None,
-            Header: Map::new(),
-            Claims: Value::Null,
-            Signature: String::new(),
-            Valid: false,
-            claimsJSON: Vec::new(),
+            raw: token_string.to_string(),
+            method: None,
+            header: Map::new(),
+            claims: Value::Null,
+            signature: String::new(),
+            valid: false,
+            claims_json: Vec::new(),
         };
 
         // parse Header
-        token.Header = parse_header_segment(tokenString, &parts[0])?;
+        token.header = parse_header_segment(token_string, &parts[0])?;
 
         // parse Claims
-        let claimBytes = DecodeSegment(&parts[1]).map_err(malformed)?;
-        claims.FromJSON(&claimBytes).map_err(malformed)?;
-        token.Claims = serde_json::from_slice(&claimBytes).unwrap_or(Value::Null);
-        token.claimsJSON = claimBytes;
+        let claim_bytes = decode_segment(&parts[1]).map_err(malformed)?;
+        claims.from_json(&claim_bytes).map_err(malformed)?;
+        token.claims = serde_json::from_slice(&claim_bytes).unwrap_or(Value::Null);
+        token.claims_json = claim_bytes;
 
         // Lookup signature method
-        token.Method = Some(signing_method_of(&token.Header)?);
+        token.method = Some(signing_method_of(&token.header)?);
 
         Ok((token, parts))
     }
@@ -354,57 +354,57 @@ impl Parser {
 
 /// signature_error - why the token's signature does not verify with `key`; None when it does.
 fn signature_error(token: &Token, parts: &[String], key: &dyn Any) -> Option<anyhow::Error> {
-    let method = token.Method.as_ref()?;
-    let signingString = format!("{}.{}", parts[0], parts[1]);
-    method.Verify(&signingString, &token.Signature, key).err()
+    let method = token.method.as_ref()?;
+    let signing_string = format!("{}.{}", parts[0], parts[1]);
+    method.verify(&signing_string, &token.signature, key).err()
 }
 
 /// malformed - wraps a decoding error into a "malformed" validation error.
 fn malformed(e: anyhow::Error) -> anyhow::Error {
     anyhow::Error::new(ValidationError {
-        Inner: Some(e),
-        Errors: ValidationErrorMalformed,
+        inner: Some(e),
+        errors: VALIDATION_ERROR_MALFORMED,
         text: String::new(),
     })
 }
 
 /// parse_header_segment - decodes the base64 JSON header segment of a token.
-fn parse_header_segment(tokenString: &str, segment: &str) -> Result<Map<String, Value>> {
-    let headerBytes = match DecodeSegment(segment) {
+fn parse_header_segment(token_string: &str, segment: &str) -> Result<Map<String, Value>> {
+    let header_bytes = match decode_segment(segment) {
         Ok(b) => b,
-        Err(_) if tokenString.starts_with("Bearer ") => {
-            return Err(vErr(
+        Err(_) if token_string.starts_with("Bearer ") => {
+            return Err(v_err(
                 "tokenstring should not contain 'bearer '",
-                ValidationErrorMalformed,
+                VALIDATION_ERROR_MALFORMED,
             ));
         }
         Err(e) => return Err(malformed(e)),
     };
-    serde_json::from_slice(&headerBytes).map_err(|e| malformed(e.into()))
+    serde_json::from_slice(&header_bytes).map_err(|e| malformed(e.into()))
 }
 
 /// signing_method_of - the signing method named by the header's "alg" member.
 fn signing_method_of(header: &Map<String, Value>) -> Result<Arc<dyn SigningMethod>> {
     match header.get("alg") {
-        Some(Value::String(alg)) => GetSigningMethod(alg)
-            .ok_or_else(|| vErr("signing method (alg) is unavailable.", ValidationErrorUnverifiable)),
-        _ => Err(vErr(
+        Some(Value::String(alg)) => get_signing_method(alg)
+            .ok_or_else(|| v_err("signing method (alg) is unavailable.", VALIDATION_ERROR_UNVERIFIABLE)),
+        _ => Err(v_err(
             "signing method (alg) is unspecified.",
-            ValidationErrorUnverifiable,
+            VALIDATION_ERROR_UNVERIFIABLE,
         )),
     }
 }
 
 /// lookup_key - asks `keyFunc` for the verification key; any non-validation error becomes "unverifiable".
-fn lookup_key<K: Any, F: Fn(&Token) -> Result<K>>(token: &Token, keyFunc: F) -> Result<K> {
-    keyFunc(token).map_err(|e| {
+fn lookup_key<K: Any, F: Fn(&Token) -> Result<K>>(token: &Token, key_func: F) -> Result<K> {
+    key_func(token).map_err(|e| {
         // keyFunc returned an error
         if e.downcast_ref::<ValidationError>().is_some() {
             return e;
         }
         anyhow::Error::new(ValidationError {
-            Inner: Some(e),
-            Errors: ValidationErrorUnverifiable,
+            inner: Some(e),
+            errors: VALIDATION_ERROR_UNVERIFIABLE,
             text: String::new(),
         })
     })
@@ -412,7 +412,7 @@ fn lookup_key<K: Any, F: Fn(&Token) -> Result<K>>(token: &Token, keyFunc: F) -> 
 
 /// validate_claims - the validation error for the claims' own Valid(); a plain error is flagged as "claims invalid".
 fn validate_claims<C: Claims + ?Sized>(claims: &C) -> ValidationError {
-    let Err(err) = claims.Valid() else {
+    let Err(err) = claims.valid() else {
         return ValidationError::default();
     };
     // If the Claims Valid returned an error, check if it is a validation error,
@@ -420,28 +420,28 @@ fn validate_claims<C: Claims + ?Sized>(claims: &C) -> ValidationError {
     match err.downcast::<ValidationError>() {
         Ok(e) => e,
         Err(err) => ValidationError {
-            Inner: Some(err),
-            Errors: ValidationErrorClaimsInvalid,
+            inner: Some(err),
+            errors: VALIDATION_ERROR_CLAIMS_INVALID,
             text: String::new(),
         },
     }
 }
 
 /// Parse parses, validates, verifies the signature and returns the parsed token with MapClaims.
-pub fn Parse<K: Any, F: Fn(&Token) -> Result<K>>(tokenString: &str, keyFunc: F) -> Result<(Token, MapClaims)> {
-    Parser::default().Parse(tokenString, keyFunc)
+pub fn parse_text<K: Any, F: Fn(&Token) -> Result<K>>(token_string: &str, key_func: F) -> Result<(Token, MapClaims)> {
+    Parser::default().parse_text(token_string, key_func)
 }
 
 /// ParseWithClaims is a shortcut for NewParser().ParseWithClaims().
-pub fn ParseWithClaims<C: Claims + ?Sized, K: Any, F: Fn(&Token) -> Result<K>>(
-    tokenString: &str,
+pub fn parse_with_claims<C: Claims + ?Sized, K: Any, F: Fn(&Token) -> Result<K>>(
+    token_string: &str,
     claims: &mut C,
-    keyFunc: F,
+    key_func: F,
 ) -> Result<Token> {
-    Parser::default().ParseWithClaims(tokenString, claims, keyFunc)
+    Parser::default().parse_with_claims(token_string, claims, key_func)
 }
 
 /// ParseUnverified is a shortcut for NewParser().ParseUnverified().
-pub fn ParseUnverified<C: Claims + ?Sized>(tokenString: &str, claims: &mut C) -> Result<(Token, Vec<String>)> {
-    Parser::default().ParseUnverified(tokenString, claims)
+pub fn parse_unverified<C: Claims + ?Sized>(token_string: &str, claims: &mut C) -> Result<(Token, Vec<String>)> {
+    Parser::default().parse_unverified(token_string, claims)
 }

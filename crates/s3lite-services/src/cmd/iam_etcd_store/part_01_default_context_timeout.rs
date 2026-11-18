@@ -14,12 +14,12 @@ use s3lite_etcd::{EtcdClient, KeyValue};
 
 // defaultContextTimeout lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
-pub(crate) fn etcdKvsToSet(prefix: &str, kvs: &[KeyValue]) -> set::StringSet {
-    let mut users = set::NewStringSet();
+pub(crate) fn etcd_kvs_to_set(prefix: &str, kvs: &[KeyValue]) -> set::StringSet {
+    let mut users = set::new_string_set();
     for kv in kvs {
         let key = kv.key.clone();
-        let user = extractPathPrefixAndSuffix(&key, prefix, &pathx::base(&key));
-        users.Add(&user);
+        let user = extract_path_prefix_and_suffix(&key, prefix, &pathx::base(&key));
+        users.add_entry(&user);
     }
     users
 }
@@ -31,37 +31,37 @@ pub(crate) fn etcdKvsToSet(prefix: &str, kvs: &[KeyValue]) -> set::StringSet {
 //	prefix := "config/iam/users/"
 //	suffix := "config.json"
 //	result is foo
-pub(crate) fn extractPathPrefixAndSuffix(s: &str, prefix: &str, suffix: &str) -> String {
+pub(crate) fn extract_path_prefix_and_suffix(s: &str, prefix: &str, suffix: &str) -> String {
     let t = s.strip_prefix(prefix).unwrap_or(s);
     let t = t.strip_suffix(suffix).unwrap_or(t);
-    pathClean(t)
+    path_clean(t)
 }
 
 // IAMEtcdStore implements IAMStorageAPI
 pub struct IAMEtcdStore {
     // Protect access to storage within the current server.
     // sync.RWMutex (embedded) + *iamCache (embedded): the lock owns the cache.
-    pub iamCache: Arc<parking_lot::RwLock<iamCache>>,
-    pub index: Arc<iamRevisionIndex>,
+    pub iam_cache: Arc<parking_lot::RwLock<IamCache>>,
+    pub index: Arc<IamRevisionIndex>,
 
-    pub usersSysType: UsersSysType,
+    pub users_sys_type: UsersSysType,
 
     pub client: Arc<EtcdClient>,
 
     pub auth: AuthCtx<'static>,
 }
 
-pub(crate) fn newIAMEtcdStore(client: Arc<EtcdClient>, usersSysType: UsersSysType, auth: AuthCtx<'static>) -> IAMEtcdStore {
-    let mut cache = newIamCache();
-    let index = Arc::new(iamRevisionIndex::default());
+pub(crate) fn new_iam_etcd_store(client: Arc<EtcdClient>, users_sys_type: UsersSysType, auth: AuthCtx<'static>) -> IAMEtcdStore {
+    let mut cache = new_iam_cache();
+    let index = Arc::new(IamRevisionIndex::default());
     // store.revisions = &store.index
     cache.revisions = Some(index.clone());
     
     IAMEtcdStore {
-        iamCache: Arc::new(parking_lot::RwLock::new(cache)),
+        iam_cache: Arc::new(parking_lot::RwLock::new(cache)),
         index: index,
         client: client,
-        usersSysType: usersSysType,
+        users_sys_type: users_sys_type,
         auth,
     }
 }

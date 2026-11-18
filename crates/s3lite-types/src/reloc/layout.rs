@@ -3,45 +3,45 @@
 use std::time::Duration;
 
 #[derive(Debug, Clone, Default)]
-pub struct poolDisksLayout {
+pub struct PoolDisksLayout {
     pub cmdline: String,
     pub layout: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct disksLayout {
+pub struct DisksLayout {
     pub legacy: bool,
-    pub pools: Vec<poolDisksLayout>,
+    pub pools: Vec<PoolDisksLayout>,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct serverCtxt {
-    pub JSON: bool,
-    pub Quiet: bool,
-    pub Anonymous: bool,
-    pub StrictS3Compat: bool,
-    pub Addr: String,
+pub struct ServerCtxt {
+    pub json: bool,
+    pub quiet: bool,
+    pub anonymous: bool,
+    pub strict_s3_compat: bool,
+    pub addr: String,
     /// The address of the management APIs (admin, KMS) when they have a listener of their own.
-    pub AdminAddr: String,
-    pub ConfigDir: String,
-    pub CertsDir: String,
-    pub configDirSet: bool,
-    pub certsDirSet: bool,
-    pub Interface: String,
+    pub admin_addr: String,
+    pub config_dir: String,
+    pub certs_dir: String,
+    pub config_dir_set: bool,
+    pub certs_dir_set: bool,
+    pub interface: String,
 
-    pub RootUser: String,
-    pub RootPwd: String,
+    pub root_user: String,
+    pub root_pwd: String,
 
-    pub MemLimit: u64,
+    pub mem_limit: u64,
 
-    pub UserTimeout: Duration,
-    pub IdleTimeout: Duration,
-    pub ReadHeaderTimeout: Duration,
-    pub MaxIdleConnsPerHost: isize,
+    pub user_timeout: Duration,
+    pub idle_timeout: Duration,
+    pub read_header_timeout: Duration,
+    pub max_idle_conns_per_host: isize,
 
-    pub SendBufSize: isize,
-    pub RecvBufSize: isize,
-    pub CrossDomainXML: String,
+    pub send_buf_size: isize,
+    pub recv_buf_size: isize,
+    pub cross_domain_xml: String,
     // The layout of disks as interpreted
-    pub Layout: disksLayout,
+    pub layout: DisksLayout,
 }

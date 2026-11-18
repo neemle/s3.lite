@@ -1,6 +1,6 @@
 //! The Rust field names of these types are free to change, the names on the wire are not: admin JSON keys,
 //! the xl.json v1 key and the bootstrap peer system config (JSON and msgp). Each test pins the exact key of one field.
-use s3lite_types::cmd::xlMetaV1Object;
+use s3lite_types::cmd::XlMetaV1Object;
 use s3lite_api::cmd::ServerSystemConfig;
 use s3lite_admin_types::{ClusterInfo, HealthInfo, OpenIDUserAccessKeys, ServerProperties, TierConfig, TierSrv};
 use std::collections::HashMap;
@@ -15,18 +15,18 @@ fn env() -> HashMap<String, String> {
 
 #[test]
 fn server_properties_keeps_its_env_key() {
-    let v = json(&ServerProperties { SrvEnvVars: env(), ..Default::default() });
+    let v = json(&ServerProperties { srv_env_vars: env(), ..Default::default() });
     assert_eq!(v["minio_env_vars"]["K"], "v");
     let back: ServerProperties = serde_json::from_value(v).unwrap();
-    assert_eq!(back.SrvEnvVars, env());
+    assert_eq!(back.srv_env_vars, env());
 }
 
 #[test]
 fn cluster_info_keeps_its_version_key() {
-    let v = json(&ClusterInfo { SrvVersion: "RELEASE.x".into(), ..Default::default() });
+    let v = json(&ClusterInfo { srv_version: "RELEASE.x".into(), ..Default::default() });
     assert_eq!(v["minio_version"], "RELEASE.x");
     let back: ClusterInfo = serde_json::from_value(v).unwrap();
-    assert_eq!(back.SrvVersion, "RELEASE.x");
+    assert_eq!(back.srv_version, "RELEASE.x");
 }
 
 #[test]
@@ -38,39 +38,39 @@ fn health_info_keeps_its_server_section_key() {
 
 #[test]
 fn openid_access_keys_keep_their_key() {
-    let v = json(&OpenIDUserAccessKeys { SrvAccessKey: "AK".into(), ..Default::default() });
+    let v = json(&OpenIDUserAccessKeys { srv_access_key: "AK".into(), ..Default::default() });
     assert_eq!(v["minioAccessKey"], "AK");
     let back: OpenIDUserAccessKeys = serde_json::from_value(v).unwrap();
-    assert_eq!(back.SrvAccessKey, "AK");
+    assert_eq!(back.srv_access_key, "AK");
 }
 
 #[test]
 fn tier_config_keeps_its_section_key() {
-    let v = json(&TierConfig { Srv: Some(TierSrv { Bucket: "b".into(), ..Default::default() }), ..Default::default() });
+    let v = json(&TierConfig { srv: Some(TierSrv { bucket: "b".into(), ..Default::default() }), ..Default::default() });
     assert_eq!(v["MinIO"]["Bucket"], "b");
     let back: TierConfig = serde_json::from_value(v).unwrap();
-    assert_eq!(back.Srv.unwrap().Bucket, "b");
+    assert_eq!(back.srv.unwrap().bucket, "b");
 }
 
 #[test]
 fn xl_json_v1_keeps_its_release_section_key() {
-    let mut x = xlMetaV1Object::default();
-    x.Srv.Release = "RELEASE.y".into();
+    let mut x = XlMetaV1Object::default();
+    x.srv.release = "RELEASE.y".into();
     let v = json(&x);
     assert_eq!(v["minio"]["release"], "RELEASE.y");
-    let back: xlMetaV1Object = serde_json::from_value(v).unwrap();
-    assert_eq!(back.Srv.Release, "RELEASE.y");
+    let back: XlMetaV1Object = serde_json::from_value(v).unwrap();
+    assert_eq!(back.srv.release, "RELEASE.y");
 }
 
 #[test]
 fn bootstrap_system_config_keeps_its_env_field_name() {
-    let cfg = ServerSystemConfig { NEndpoints: 2, CmdLines: vec!["c".into()], SrvEnv: env(), Checksum: "x".into() };
+    let cfg = ServerSystemConfig { n_endpoints: 2, cmd_lines: vec!["c".into()], srv_env: env(), checksum: "x".into() };
     let v = json(&cfg);
     assert_eq!(v["MinioEnv"]["K"], "v");
     assert!(v.get("SrvEnv").is_none());
-    let packed = cfg.MarshalMsg(Vec::new()).unwrap();
+    let packed = cfg.marshal_msg(Vec::new()).unwrap();
     assert!(packed.windows(8).any(|w| w == b"MinioEnv"), "msgp field name");
     let mut back = ServerSystemConfig::default();
-    assert!(back.UnmarshalMsg(&packed).unwrap().is_empty());
-    assert_eq!(back.SrvEnv, env());
+    assert!(back.unmarshal_msg(&packed).unwrap().is_empty());
+    assert_eq!(back.srv_env, env());
 }

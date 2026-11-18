@@ -9,7 +9,7 @@ const A: &str = "/api/v1";
 
 async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
     let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
-    adminRoutes(app).oneshot(req).await.unwrap()
+    admin_routes(app).oneshot(req).await.unwrap()
 }
 
 async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
@@ -90,27 +90,27 @@ fn call(method: &str, uri: &str, length: Option<usize>) -> AdminCall {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_config_body_above_the_limit_is_refused_as_json() {
     let mut c = call("PUT", &format!("{A}/config/kv"), Some(300_000));
-    let AdminErr(resp) = configBody(&mut c).await.err().expect("an error reply");
+    let AdminErr(resp) = config_body(&mut c).await.err().expect("an error reply");
     assert_eq!(resp.status().as_u16(), 400);
     let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
     assert!(String::from_utf8_lossy(&body).starts_with("{\"error\":"));
     let mut c = call("PUT", &format!("{A}/config/kv"), Some(0));
-    assert!(configBody(&mut c).await.is_ok(), "an empty body passes");
+    assert!(config_body(&mut c).await.is_ok(), "an empty body passes");
 }
 
 #[test]
 fn a_config_key_names_its_subsystem_and_target() {
-    assert_eq!(splitSubSysKey("api"), ("api".to_string(), String::new()), "all targets");
-    assert_eq!(splitSubSysKey("notify_webhook:1"), ("notify_webhook".to_string(), "1".to_string()));
-    let (sub, target) = splitSubSysKey("identity_openid:");
-    assert_eq!((sub.as_str(), target.as_str()), ("identity_openid", s3lite_api::admin_types::Default), "the default target");
-    assert_eq!(splitSubSysKey(""), (String::new(), String::new()));
+    assert_eq!(split_sub_sys_key("api"), ("api".to_string(), String::new()), "all targets");
+    assert_eq!(split_sub_sys_key("notify_webhook:1"), ("notify_webhook".to_string(), "1".to_string()));
+    let (sub, target) = split_sub_sys_key("identity_openid:");
+    assert_eq!((sub.as_str(), target.as_str()), ("identity_openid", s3lite_api::admin_types::DEFAULT), "the default target");
+    assert_eq!(split_sub_sys_key(""), (String::new(), String::new()));
 }
 
 #[test]
 fn the_history_count_defaults_to_ten() {
-    assert_eq!(parseHistoryCount(""), Ok(10));
-    assert_eq!(parseHistoryCount("3"), Ok(3));
-    assert_eq!(parseHistoryCount("-1"), Ok(-1));
-    assert!(parseHistoryCount("many").is_err());
+    assert_eq!(parse_history_count(""), Ok(10));
+    assert_eq!(parse_history_count("3"), Ok(3));
+    assert_eq!(parse_history_count("-1"), Ok(-1));
+    assert!(parse_history_count("many").is_err());
 }

@@ -3,8 +3,8 @@ use aes_gcm::aead::{Aead, KeyInit, Payload};
 use s3lite_sio::*;
 use std::io::{Read, Write};
 
-pub const V10: u8 = Version10;
-pub const V20: u8 = Version20;
+pub const V10: u8 = VERSION10;
+pub const V20: u8 = VERSION20;
 pub const PKG: usize = 65536 + 32;
 
 pub fn key() -> Vec<u8> {
@@ -13,12 +13,12 @@ pub fn key() -> Vec<u8> {
 
 /// Encryption config pinned to one version and cipher with a fixed nonce (deterministic output).
 pub fn cfg(version: u8, cipher: u8) -> Config {
-    Config { Key: key(), MinVersion: version, MaxVersion: version, CipherSuites: vec![cipher], Nonce: Some([7; 12]), ..Default::default() }
+    Config { key: key(), min_version: version, max_version: version, cipher_suites: vec![cipher], nonce: Some([7; 12]), ..Default::default() }
 }
 
 /// Decryption config that accepts everything.
 pub fn open_cfg() -> Config {
-    Config { Key: key(), ..Default::default() }
+    Config { key: key(), ..Default::default() }
 }
 
 pub fn data(n: usize) -> Vec<u8> {
@@ -26,11 +26,11 @@ pub fn data(n: usize) -> Vec<u8> {
 }
 
 pub fn seal(c: Config, plain: &[u8]) -> Vec<u8> {
-    EncryptBuffer(Vec::new(), plain, c).expect("encrypt")
+    encrypt_buffer(Vec::new(), plain, c).expect("encrypt")
 }
 
 pub fn open(ct: &[u8]) -> anyhow::Result<Vec<u8>> {
-    DecryptBuffer(Vec::new(), ct, open_cfg())
+    decrypt_buffer(Vec::new(), ct, open_cfg())
 }
 
 /// The SioError at the root of an error: returned directly (configuration errors) or wrapped in a

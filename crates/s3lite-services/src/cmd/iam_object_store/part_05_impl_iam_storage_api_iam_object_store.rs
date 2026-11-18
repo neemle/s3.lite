@@ -9,28 +9,28 @@ use super::*;
 #[async_trait::async_trait]
 impl IAMStorageAPI for IAMObjectStore {
     fn as_any(&self) -> &dyn Any { self }
-    fn cacheLock(&self) -> &Arc<parking_lot::RwLock<iamCache>> { &self.iamCache }
-    fn getUsersSysType(&self) -> UsersSysType { IAMObjectStore::getUsersSysType(self) }
-    async fn loadPolicyDoc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMObjectStore::loadPolicyDoc(self, ctx, policy, m).await }
-    async fn loadPolicyDocWithRetry(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>, retries: i64) -> Result<()> { IAMObjectStore::loadPolicyDocWithRetry(self, ctx, policy, m, retries).await }
-    async fn loadPolicyDocs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMObjectStore::loadPolicyDocs(self, ctx, m).await }
-    async fn loadUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMObjectStore::loadUser(self, ctx, user, userType, m).await }
-    async fn loadSecretKey(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> Result<String> { IAMObjectStore::loadSecretKey(self, ctx, user, userType).await }
-    async fn loadUsers(&self, ctx: &Ctx, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMObjectStore::loadUsers(self, ctx, userType, m).await }
-    async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::loadGroup(self, ctx, group, m).await }
-    async fn loadGroups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::loadGroups(self, ctx, m).await }
-    async fn loadMappedPolicy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &MappedPolicyMap) -> Result<()> {
+    fn cache_lock(&self) -> &Arc<parking_lot::RwLock<IamCache>> { &self.iam_cache }
+    fn get_users_sys_type(&self) -> UsersSysType { IAMObjectStore::get_users_sys_type(self) }
+    async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMObjectStore::load_policy_doc(self, ctx, policy, m).await }
+    async fn load_policy_doc_with_retry(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>, retries: i64) -> Result<()> { IAMObjectStore::load_policy_doc_with_retry(self, ctx, policy, m, retries).await }
+    async fn load_policy_docs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> { IAMObjectStore::load_policy_docs(self, ctx, m).await }
+    async fn load_user(&self, ctx: &Ctx, user: &str, user_type: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMObjectStore::load_user(self, ctx, user, user_type, m).await }
+    async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> { IAMObjectStore::load_secret_key(self, ctx, user, user_type).await }
+    async fn load_users(&self, ctx: &Ctx, user_type: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> { IAMObjectStore::load_users(self, ctx, user_type, m).await }
+    async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::load_group(self, ctx, group, m).await }
+    async fn load_groups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> { IAMObjectStore::load_groups(self, ctx, m).await }
+    async fn load_mapped_policy(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &MappedPolicyMap) -> Result<()> {
         let name = key.name;
-        let userType = key.userType;
-        let isGroup = key.isGroup; IAMObjectStore::loadMappedPolicy(self, ctx, name, userType, isGroup, m).await }
-    async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &MappedPolicyMap, retries: i64) -> Result<()> {
+        let user_type = key.user_type;
+        let is_group = key.is_group; IAMObjectStore::load_mapped_policy(self, ctx, name, user_type, is_group, m).await }
+    async fn load_mapped_policy_with_retry(&self, ctx: &Ctx, key: MappedPolicyKey<'_>, m: &MappedPolicyMap, retries: i64) -> Result<()> {
         let name = key.name;
-        let userType = key.userType;
-        let isGroup = key.isGroup; IAMObjectStore::loadMappedPolicyWithRetry(self, ctx, name, userType, isGroup, m, retries).await }
-    async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> { IAMObjectStore::loadMappedPolicies(self, ctx, userType, isGroup, m).await }
-    async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), path: &str, opts: Vec<options>) -> Result<()> { IAMObjectStore::saveIAMConfig(self, ctx, item, path, opts).await }
-    async fn loadIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> { IAMObjectStore::loadIAMConfig(self, ctx, item, path).await }
-    async fn deleteIAMConfig(&self, ctx: &Ctx, path: &str) -> Result<()> { IAMObjectStore::deleteIAMConfig(self, ctx, path).await }
-    async fn listIAMConfigPaths(&self, ctx: &Ctx) -> Result<Vec<String>> { IAMObjectStore::listIAMConfigPaths(self, ctx).await }
-    fn revisionIndex(&self) -> Arc<iamRevisionIndex> { IAMObjectStore::revisionIndex(self) }
+        let user_type = key.user_type;
+        let is_group = key.is_group; IAMObjectStore::load_mapped_policy_with_retry(self, ctx, name, user_type, is_group, m, retries).await }
+    async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> { IAMObjectStore::load_mapped_policies(self, ctx, user_type, is_group, m).await }
+    async fn save_iam_config(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), path: &str, opts: Vec<Options>) -> Result<()> { IAMObjectStore::save_iam_config(self, ctx, item, path, opts).await }
+    async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> { IAMObjectStore::load_iam_config(self, ctx, item, path).await }
+    async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> { IAMObjectStore::delete_iam_config(self, ctx, path).await }
+    async fn list_iam_config_paths(&self, ctx: &Ctx) -> Result<Vec<String>> { IAMObjectStore::list_iam_config_paths(self, ctx).await }
+    fn revision_index(&self) -> Arc<IamRevisionIndex> { IAMObjectStore::revision_index(self) }
 }

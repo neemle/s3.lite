@@ -8,9 +8,9 @@ use crate::internal::disk;
 use crate::internal::ioutil as xioutil;
 use super::*;
 
-impl std::io::Read for sendFileReader {
+impl std::io::Read for SendFileReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.Reader.read(buf)
+        self.reader.read(buf)
     }
 }
 
@@ -32,10 +32,10 @@ pub(crate) struct SyncFileSource<'a> {
 /// topmost parent directory that is not created ("" is the drive root) and whether a size mismatch truncates the file.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DirectWrite<'a> {
-    pub filePath: &'a str,
-    pub fileSize: i64,
+    pub file_path: &'a str,
+    pub file_size: i64,
     pub flags: i32,
-    pub skipParent: &'a str,
+    pub skip_parent: &'a str,
     pub truncate: bool,
 }
 
@@ -45,38 +45,38 @@ pub(crate) struct DirectWrite<'a> {
 pub(crate) struct WriteSpec<'a> {
     pub b: &'a [u8],
     pub sync: bool,
-    pub skipParent: &'a str,
+    pub skip_parent: &'a str,
 }
 
 /// PartCheck names the part file checkPart looks at: part `partNum` below `path`/`dataDir` of `volumeDir`, expected
 /// to hold `expectedSize` bytes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PartCheck<'a> {
-    pub volumeDir: &'a str,
+    pub volume_dir: &'a str,
     pub path: &'a str,
-    pub dataDir: &'a str,
-    pub partNum: isize,
-    pub expectedSize: i64,
-    pub skipAccessCheck: bool,
+    pub data_dir: &'a str,
+    pub part_num: isize,
+    pub expected_size: i64,
+    pub skip_access_check: bool,
 }
 
-impl xlStorage {
+impl XlStorage {
     // ReadFileStream - Returns the read stream of the file.
-    pub(crate) async fn ReadFileStream(&self, _ctx: &Ctx, volume: &str, path: &str, range: ByteRange) -> Result<Box<dyn std::io::Read + Send>> {
+    pub(crate) async fn read_file_stream(&self, _ctx: &Ctx, volume: &str, path: &str, range: ByteRange) -> Result<Box<dyn std::io::Read + Send>> {
         let s = self;
         let ByteRange { offset, length } = range;
         if offset < 0 {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
         // Validate effective path length before reading.
-        let filePath = pathJoin(&[&volumeDir, path]);
-        checkPathLength(&filePath)?;
+        let file_path = path_join(&[&volume_dir, path]);
+        check_path_length(&file_path)?;
 
-        let mut file = OpenFile(&*s.host, &filePath, readMode, FileMode(0o666))
-            .map_err(|err| s.streamOpenError(err, volume, &volumeDir))?;
+        let mut file = open_file(&*s.host, &file_path, READ_MODE, FileMode(0o666))
+            .map_err(|err| s.stream_open_error(err, volume, &volume_dir))?;
 
         if length < 0 {
             return Ok(Box::new(file));
@@ -99,80 +99,80 @@ impl xlStorage {
         if offset > 0 {
             std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(offset as u64))?;
         }
-        Ok(Box::new(sendFileReader { Reader: Box::new(std::io::Read::take(file, length.max(0) as u64)) }))
+        Ok(Box::new(SendFileReader { reader: Box::new(std::io::Read::take(file, length.max(0) as u64)) }))
     }
 
     /// streamOpenError maps the error of opening the file of ReadFileStream.
-    fn streamOpenError(&self, err: Error, volume: &str, volumeDir: &str) -> Error {
-        if osIsNotExist(&err) {
-            self.notFoundOrVolumeMissing(volume, volumeDir)
-        } else if isSysErrNotDir(&err) {
+    fn stream_open_error(&self, err: Error, volume: &str, volume_dir: &str) -> Error {
+        if os_is_not_exist(&err) {
+            self.not_found_or_volume_missing(volume, volume_dir)
+        } else if is_sys_err_not_dir(&err) {
             StorageError::FileAccessDenied.into()
-        } else if isSysErrInvalidArg(&err) {
+        } else if is_sys_err_invalid_arg(&err) {
             StorageError::UnsupportedDisk.into()
         } else {
-            commonOpenError(err)
+            common_open_error(err)
         }
     }
 
     // CreateFile - creates the file.
-    pub(crate) async fn CreateFile(&self, ctx: &Ctx, origvolume: &str, p: &StoragePath, src: SyncFileSource<'_>) -> Result<()> {
+    pub(crate) async fn create_file(&self, ctx: &Ctx, origvolume: &str, p: &StoragePath, src: SyncFileSource<'_>) -> Result<()> {
         let s = self;
-        s.checkOrigVolume(origvolume)?;
+        s.check_orig_volume(origvolume)?;
 
-        let volumeDir = s.getVolDir(&p.volume)?;
+        let volume_dir = s.get_vol_dir(&p.volume)?;
 
-        let filePath = pathJoin(&[&volumeDir, &p.path]);
-        checkPathLength(&filePath)?;
+        let file_path = path_join(&[&volume_dir, &p.path]);
+        check_path_length(&file_path)?;
 
-        let parentFilePath = pathx::dir(&filePath);
+        let parent_file_path = pathx::dir(&file_path);
         let flags = oflag::CREATE | oflag::WRONLY | oflag::EXCL;
-        let target = DirectWrite { filePath: &filePath, fileSize: src.size, flags, skipParent: &volumeDir, truncate: false };
-        let err = s.writeAllDirect(ctx, target, src.reader);
+        let target = DirectWrite { file_path: &file_path, file_size: src.size, flags, skip_parent: &volume_dir, truncate: false };
+        let err = s.write_all_direct(ctx, target, src.reader);
         // defer func() { if err != nil { if volume == sysMetaTmpBucket { removeAll(parentFilePath) } } }()
         if err.is_err()
             && p.volume == s.sys.tmp() {
                 // only cleanup parent path if the
                 // parent volume name is the tmp volume
-                let _ = removeAll(&*s.host, &parentFilePath);
+                let _ = remove_directory_tree(&*s.host, &parent_file_path);
             }
         err
     }
 
-    pub(crate) fn writeAllDirect(&self, ctx: &Ctx, target: DirectWrite<'_>, r: &mut dyn std::io::Read) -> Result<()> {
+    pub(crate) fn write_all_direct(&self, ctx: &Ctx, target: DirectWrite<'_>, r: &mut dyn std::io::Read) -> Result<()> {
         let s = self;
-        if contextCanceled(ctx) {
+        if context_canceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        let skipParent = if target.skipParent == "" { s.drivePath.as_str() } else { target.skipParent };
+        let skip_parent = if target.skip_parent == "" { s.drive_path.as_str() } else { target.skip_parent };
 
-        let fileSize = target.fileSize;
-        let odirectEnabled = s.host.odirect_enabled() && s.oDirect && fileSize > 0;
+        let file_size = target.file_size;
+        let odirect_enabled = s.host.odirect_enabled() && s.o_direct && file_size > 0;
 
         // Create top level directories if they don't exist, then open the file.
-        let w = match openFileAll(&*s.host, target.filePath, target.flags, odirectEnabled, skipParent) {
+        let w = match open_file_all(&*s.host, target.file_path, target.flags, odirect_enabled, skip_parent) {
             Ok(w) => w,
-            Err(err) => return Err(osErrToFileErr(Some(err)).unwrap()),
+            Err(err) => return Err(os_err_to_file_err(Some(err)).unwrap()),
         };
 
-        let small = fileSize <= xioutil::SmallBlock as i64;
-        let mut bufp: Box<disk::AlignedBuf> = if small { xioutil::ODirectPoolSmall.Get() } else { xioutil::ODirectPoolLarge.Get() };
+        let small = file_size <= xioutil::SMALL_BLOCK as i64;
+        let mut bufp: Box<disk::AlignedBuf> = if small { xioutil::O_DIRECT_POOL_SMALL.get_value() } else { xioutil::O_DIRECT_POOL_LARGE.get_value() };
 
         let res: Result<()> = (|| {
             // diskHealthWriter takes ownership of a writer, so hand it a dup of the descriptor.
-            let mut hw = diskHealthWriter(ctx, Box::new(w.try_clone()?));
-            let written = if odirectEnabled {
-                xioutil::CopyAligned(&mut hw, r, &mut bufp[..], fileSize, &w)?
+            let mut hw = disk_health_writer(ctx, Box::new(w.try_clone()?));
+            let written = if odirect_enabled {
+                xioutil::copy_aligned(&mut hw, r, &mut bufp[..], file_size, &w)?
             } else {
-                xioutil::io_CopyBuffer(&mut hw, r, &mut bufp[..])?
+                xioutil::io_copy_buffer(&mut hw, r, &mut bufp[..])?
             };
 
             // (Go closes w and returns err on copy failure; w closes on drop here.)
-            checkWritten(&w, written, &target)?;
+            check_written(&w, written, &target)?;
 
             // Only interested in flushing the size_t not mtime/atime
-            Fdatasync(&*s.host, &w, target.filePath)?;
+            fdatasync(&*s.host, &w, target.file_path)?;
 
             // Dealing with error returns from close() - 'man 2 close'
             //
@@ -186,44 +186,44 @@ impl xlStorage {
         })();
         // defer xioutil.ODirectPool{Small,Large}.Put(bufp)
         if small {
-            xioutil::ODirectPoolSmall.Put(bufp);
+            xioutil::O_DIRECT_POOL_SMALL.put(bufp);
         } else {
-            xioutil::ODirectPoolLarge.Put(bufp);
+            xioutil::O_DIRECT_POOL_LARGE.put(bufp);
         }
         res
     }
 
     // writeAllMeta - writes all metadata to a temp file and then links it to the final destination.
-    pub(crate) async fn writeAllMeta(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
+    pub(crate) async fn write_all_meta(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
         let s = self;
-        if contextCanceled(ctx) {
+        if context_canceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
-        let filePath = pathJoin(&[&volumeDir, path]);
-        checkPathLength(&filePath)?;
+        let file_path = path_join(&[&volume_dir, path]);
+        check_path_length(&file_path)?;
 
-        let tmpVolumeDir = s.getVolDir(s.sys.tmp())?;
+        let tmp_volume_dir = s.get_vol_dir(s.sys.tmp())?;
 
-        let tmpFilePath = pathJoin(&[&tmpVolumeDir, &mustGetUUID()]);
+        let tmp_file_path = path_join(&[&tmp_volume_dir, &must_get_uuid()]);
         let err: Result<()> = (|| {
-            s.writeAllInternal(ctx, &tmpFilePath, WriteSpec { skipParent: &tmpVolumeDir, ..w })?;
+            s.write_all_internal(ctx, &tmp_file_path, WriteSpec { skip_parent: &tmp_volume_dir, ..w })?;
 
-            renameAll(&*s.host, &tmpFilePath, &filePath, &volumeDir)
+            rename_all(&*s.host, &tmp_file_path, &file_path, &volume_dir)
         })();
         // defer func() { if err != nil { Remove(tmpFilePath) } }()
         if err.is_err() {
-            let _ = Remove(&*s.host, &tmpFilePath);
+            let _ = remove_entries(&*s.host, &tmp_file_path);
         }
         err
     }
 
     // Create or truncate an existing file before writing
-    pub(crate) fn writeAllInternal(&self, ctx: &Ctx, filePath: &str, w: WriteSpec<'_>) -> Result<()> {
+    pub(crate) fn write_all_internal(&self, ctx: &Ctx, file_path: &str, w: WriteSpec<'_>) -> Result<()> {
         let s = self;
-        let WriteSpec { b, sync, skipParent } = w;
+        let WriteSpec { b, sync, skip_parent } = w;
         let flags = oflag::CREATE | oflag::WRONLY | oflag::TRUNC;
 
         let mut w: std::fs::File;
@@ -233,14 +233,14 @@ impl xlStorage {
             // fdatasync() at the end instead of opening the file with O_DSYNC.
             //
             // This is an optimization mainly to ensure faster I/O.
-            if b.len() > xioutil::DirectioAlignSize as usize {
+            if b.len() > xioutil::DIRECTIO_ALIGN_SIZE as usize {
                 let mut r = std::io::Cursor::new(b);
-                let target = DirectWrite { filePath, fileSize: b.len() as i64, flags, skipParent, truncate: true };
-                return s.writeAllDirect(ctx, target, &mut r);
+                let target = DirectWrite { file_path, file_size: b.len() as i64, flags, skip_parent, truncate: true };
+                return s.write_all_direct(ctx, target, &mut r);
             }
-            w = s.openFileSync(filePath, flags, skipParent)?;
+            w = s.open_file_sync(file_path, flags, skip_parent)?;
         } else {
-            w = s.openFile(filePath, flags, skipParent)?;
+            w = s.open_file(file_path, flags, skip_parent)?;
         }
 
         if let Err(err) = std::io::Write::write_all(&mut w, b) {
@@ -259,49 +259,49 @@ impl xlStorage {
         fsops::close(w).map_err(Into::into)
     }
 
-    pub(crate) async fn writeAll(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
+    pub(crate) async fn write_whole_file(&self, ctx: &Ctx, volume: &str, path: &str, w: WriteSpec<'_>) -> Result<()> {
         let s = self;
-        if contextCanceled(ctx) {
+        if context_canceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
         }
 
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
-        let filePath = pathJoin(&[&volumeDir, path]);
-        checkPathLength(&filePath)?;
+        let file_path = path_join(&[&volume_dir, path]);
+        check_path_length(&file_path)?;
 
-        s.writeAllInternal(ctx, &filePath, w)
+        s.write_all_internal(ctx, &file_path, w)
     }
 
-    pub async fn WriteAll(&self, ctx: &Ctx, volume: &str, path: &str, b: Vec<u8>) -> Result<()> {
+    pub async fn write_all(&self, ctx: &Ctx, volume: &str, path: &str, b: Vec<u8>) -> Result<()> {
         let s = self;
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
-        if volume == s.sys.meta() && path == formatConfigFile {
-            let mut g = s.Lock();
-            g.formatData = b.clone();
+        if volume == s.sys.meta() && path == FORMAT_CONFIG_FILE {
+            let mut g = s.lock_exclusive();
+            g.format_data = b.clone();
         }
 
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
-        s.writeAll(ctx, volume, path, WriteSpec { b: &b, sync: true, skipParent: &volumeDir }).await
+        s.write_whole_file(ctx, volume, path, WriteSpec { b: &b, sync: true, skip_parent: &volume_dir }).await
     }
 
     // AppendFile - append a byte array at path, if file doesn't exist at
     // path this call explicitly creates it.
-    pub async fn AppendFile(&self, _ctx: &Ctx, volume: &str, path: &str, buf: Vec<u8>) -> Result<()> {
+    pub async fn append_file(&self, _ctx: &Ctx, volume: &str, path: &str, buf: Vec<u8>) -> Result<()> {
         let s = self;
-        let volumeDir = s.getVolDir(volume)?;
+        let volume_dir = s.get_vol_dir(volume)?;
 
         // Stat a volume entry.
-        s.checkVolumeAccess(volume, &volumeDir, StorageError::VolumeAccessDenied)?;
+        s.check_volume_access(volume, &volume_dir, StorageError::VolumeAccessDenied)?;
 
-        let filePath = pathJoin(&[&volumeDir, path]);
-        checkPathLength(&filePath)?;
+        let file_path = path_join(&[&volume_dir, path]);
+        check_path_length(&file_path)?;
 
         // Create file if not found. Not doing O_DIRECT here to avoid the code that does buffer aligned writes.
         // AppendFile() is only used by healing code to heal objects written in old format.
-        let mut w = s.openFileSync(&filePath, oflag::CREATE | oflag::APPEND | oflag::WRONLY, &volumeDir)?;
+        let mut w = s.open_file_sync(&file_path, oflag::CREATE | oflag::APPEND | oflag::WRONLY, &volume_dir)?;
         // defer w.Close() -- closed on drop
 
         std::io::Write::write_all(&mut w, &buf)?;
@@ -311,47 +311,47 @@ impl xlStorage {
 
     // checkPart is a light check of an existing and size of a part, without doing a bitrot operation
     // For any unexpected error, return checkPartUnknown (zero)
-    pub(crate) fn checkPart(&self, c: &PartCheck<'_>) -> i32 {
+    pub(crate) fn check_part(&self, c: &PartCheck<'_>) -> i32 {
         let s = self;
-        let partPath = pathJoin(&[c.path, c.dataDir, &format!("part.{}", c.partNum)]);
-        let filePath = pathJoin(&[c.volumeDir, &partPath]);
-        let st = match Lstat(&*s.host, &filePath) {
+        let part_path = path_join(&[c.path, c.data_dir, &format!("part.{}", c.part_num)]);
+        let file_path = path_join(&[c.volume_dir, &part_path]);
+        let st = match lstat(&*s.host, &file_path) {
             Ok(st) => st,
-            Err(err) => return s.checkPartLstatError(c, err),
+            Err(err) => return s.check_part_lstat_error(c, err),
         };
         if st.is_dir() {
-            return checkPartFileNotFound;
+            return CHECK_PART_FILE_NOT_FOUND;
         }
         // Check if shard is truncated.
-        if (st.len() as i64) < c.expectedSize {
-            return checkPartFileCorrupt;
+        if (st.len() as i64) < c.expected_size {
+            return CHECK_PART_FILE_CORRUPT;
         }
-        checkPartSuccess
+        CHECK_PART_SUCCESS
     }
 
     /// checkPartLstatError classifies why the part file could not be stat'ed.
-    fn checkPartLstatError(&self, c: &PartCheck<'_>, err: Error) -> i32 {
+    fn check_part_lstat_error(&self, c: &PartCheck<'_>, err: Error) -> i32 {
         // Stat a volume entry.
-        if osIsNotExist(&err) && !c.skipAccessCheck && let Err(verr) = Access(&*self.host, c.volumeDir) {
-            return if osIsNotExist(&verr) { checkPartVolumeNotFound } else { checkPartUnknown };
+        if os_is_not_exist(&err) && !c.skip_access_check && let Err(verr) = check_access(&*self.host, c.volume_dir) {
+            return if os_is_not_exist(&verr) { CHECK_PART_VOLUME_NOT_FOUND } else { CHECK_PART_UNKNOWN };
         }
-        match osErrToFileErr(Some(err)) {
-            Some(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => checkPartFileNotFound,
-            _ => checkPartUnknown,
+        match os_err_to_file_err(Some(err)) {
+            Some(e) if s3lite_errkit::has(&e, &StorageError::FileNotFound) => CHECK_PART_FILE_NOT_FOUND,
+            _ => CHECK_PART_UNKNOWN,
         }
     }
 }
 
 /// checkWritten verifies that exactly `target.fileSize` bytes were written (a negative size accepts any amount); a
 /// mismatch zeroes the file when `target.truncate` is set so that it reads as unreadable.
-fn checkWritten(file: &std::fs::File, written: i64, target: &DirectWrite<'_>) -> Result<()> {
-    let fileSize = target.fileSize;
-    if fileSize < 0 || written == fileSize {
+fn check_written(file: &std::fs::File, written: i64, target: &DirectWrite<'_>) -> Result<()> {
+    let file_size = target.file_size;
+    if file_size < 0 || written == file_size {
         return Ok(());
     }
     if target.truncate {
         let _ = file.set_len(0); // zero-in the file size to indicate that its unreadable
     }
-    let err = if written < fileSize { StorageError::LessData } else { StorageError::MoreData };
+    let err = if written < file_size { StorageError::LessData } else { StorageError::MoreData };
     Err(err.into())
 }

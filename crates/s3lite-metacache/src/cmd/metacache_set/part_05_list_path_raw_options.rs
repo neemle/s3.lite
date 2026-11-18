@@ -6,39 +6,39 @@ use futures::future::BoxFuture;
 
 //msgp:ignore listPathRawOptions
 #[derive(Default)]
-pub struct listPathRawOptions {
+pub struct ListPathRawOptions {
     pub disks: Vec<Option<Arc<dyn StorageAPI>>>,
-    pub fallbackDisks: Vec<Option<Arc<dyn StorageAPI>>>,
+    pub fallback_disks: Vec<Option<Arc<dyn StorageAPI>>>,
     pub bucket: String,
     pub path: String,
     pub recursive: bool,
 
     // Only return results with this prefix.
-    pub filterPrefix: String,
+    pub filter_prefix: String,
 
     // Forward to this prefix before returning results.
-    pub forwardTo: String,
+    pub forward_to: String,
 
     // Minimum number of good disks to continue.
     // An error will be returned if this many disks returned an error.
-    pub minDisks: i32,
-    pub reportNotFound: bool,
+    pub min_disks: i32,
+    pub report_not_found: bool,
 
     // perDiskLimit will limit each disk to return n objects.
     // If <= 0 all results will be returned until canceled.
-    pub perDiskLimit: i32,
+    pub per_disk_limit: i32,
 
     // Callbacks with results:
     // If set to nil, it will not be called.
 
     // agreed is called if all disks agreed.
-    pub agreed: Option<Box<dyn FnMut(metaCacheEntry) -> BoxFuture<'static, ()> + Send>>,
+    pub agreed: Option<Box<dyn FnMut(MetaCacheEntry) -> BoxFuture<'static, ()> + Send>>,
 
     // partial will be called when there is disagreement between disks.
     // if disk did not return any result, but also haven't errored
     // the entry will be empty and errs will
     // (the sync part runs inside the call, the returned future finishes sending)
-    pub partial: Option<Box<dyn FnMut(&mut metaCacheEntries, &[Option<Error>]) -> BoxFuture<'static, ()> + Send>>,
+    pub partial: Option<Box<dyn FnMut(&mut MetaCacheEntries, &[Option<Error>]) -> BoxFuture<'static, ()> + Send>>,
 
     // finished will be called when all streams have finished and
     // more than one disk returned an error.
@@ -51,32 +51,32 @@ pub struct listPathRawOptions {
 // Directories are always returned.
 // Cache will be bypassed.
 // Context cancellation will be respected but may take a while to effectuate.
-pub async fn listPathRaw(ctx: &Ctx, opts: listPathRawOptions) -> Result<()> {
+pub async fn list_path_raw(ctx: &Ctx, opts: ListPathRawOptions) -> Result<()> {
     if opts.disks.is_empty() {
         return Err(anyhow!("listPathRaw: 0 drives provided"));
     }
 
     // Cancel upstream if we finish before we expect.
     let ctx = ctx.child();
-    let r = listPathRaw_inner(&ctx, opts).await;
+    let r = list_path_raw_inner(&ctx, opts).await;
     // defer cancel()
     ctx.cancel();
     r
 }
 
-pub(super) async fn listPathRaw_inner(ctx: &Ctx, opts: listPathRawOptions) -> Result<()> {
+pub(super) async fn list_path_raw_inner(ctx: &Ctx, opts: ListPathRawOptions) -> Result<()> {
     let disks = opts.disks.clone();
 
     // Keep track of fallback disks
-    let fds: FallbackDisks = Arc::new(std::sync::Mutex::new(opts.fallbackDisks.clone()));
-    let readers = spawnWalkers(ctx, &opts, &disks, &fds);
-    let topEntries = metaCacheEntries(vec![metaCacheEntry::default(); readers.len()]);
+    let fds: FallbackDisks = Arc::new(std::sync::Mutex::new(opts.fallback_disks.clone()));
+    let readers = spawn_walkers(ctx, &opts, &disks, &fds);
+    let top_entries = MetaCacheEntries(vec![MetaCacheEntry::default(); readers.len()]);
     let errs: Vec<Option<Error>> = (0..readers.len()).map(|_| None).collect();
-    let mut listing = RawListing { opts, disks, readers, topEntries, errs };
+    let mut listing = RawListing { opts, disks, readers, top_entries, errs };
     let ret = listing.run(ctx).await;
     // defer: for _, r := range readers { r.Close() }
     for r in listing.readers.iter_mut() {
-        let _ = r.Close();
+        let _ = r.close();
     }
     ret
 }
@@ -102,7 +102,7 @@ fn fallback(fds: &FallbackDisks, err: &Option<Error>) -> Option<Arc<dyn StorageA
         // Grab a fallback disk
         let fd = g.remove(0);
         if let Some(fd) = fd
-            && fd.IsOnline()
+            && fd.is_online()
         {
             return Some(fd);
         }
@@ -111,35 +111,35 @@ fn fallback(fds: &FallbackDisks, err: &Option<Error>) -> Option<Arc<dyn StorageA
 }
 
 // spawnWalkers starts a walk of every disk and returns the readers of their listings.
-fn spawnWalkers(ctx: &Ctx, opts: &listPathRawOptions, disks: &[Disk], fds: &FallbackDisks) -> Vec<metacacheReader> {
-    let mut readers: Vec<metacacheReader> = Vec::with_capacity(disks.len());
+fn spawn_walkers(ctx: &Ctx, opts: &ListPathRawOptions, disks: &[Disk], fds: &FallbackDisks) -> Vec<MetacacheReader> {
+    let mut readers: Vec<MetacacheReader> = Vec::with_capacity(disks.len());
     for d in disks {
         // Dropping the reader closes the pipe, so blocked writes do not stay around.
         let (r, w) = s3lite_rt::io::pipe(16);
 
-        readers.push(newMetacacheReader(Box::new(s3lite_rt::io::BlockOnRead(r))));
+        readers.push(new_metacache_reader(Box::new(s3lite_rt::io::BlockOnRead(r))));
 
         // Send request to each disk.
         let wopts = WalkDirOptions {
-            Limit: opts.perDiskLimit,
-            Bucket: opts.bucket.clone(),
-            BaseDir: opts.path.clone(),
-            Recursive: opts.recursive,
-            ReportNotFound: opts.reportNotFound,
-            FilterPrefix: opts.filterPrefix.clone(),
-            ForwardTo: opts.forwardTo.clone(),
+            limit: opts.per_disk_limit,
+            bucket: opts.bucket.clone(),
+            base_dir: opts.path.clone(),
+            recursive: opts.recursive,
+            report_not_found: opts.report_not_found,
+            filter_prefix: opts.filter_prefix.clone(),
+            forward_to: opts.forward_to.clone(),
             ..Default::default()
         };
-        tokio::spawn(walkWithFallback(d.clone(), ctx.clone(), wopts, fds.clone(), w));
+        tokio::spawn(walk_with_fallback(d.clone(), ctx.clone(), wopts, fds.clone(), w));
     }
     readers
 }
 
 // walkWithFallback walks the disk into w, and the fallback disks when it fails with a storage error.
-async fn walkWithFallback(d: Disk, ctx: Ctx, wopts: WalkDirOptions, fds: FallbackDisks, mut w: PipeWriter) {
+async fn walk_with_fallback(d: Disk, ctx: Ctx, wopts: WalkDirOptions, fds: FallbackDisks, mut w: PipeWriter) {
     let mut werr: Option<Error> = match &d {
         None => Some(anyhow::Error::new(StorageError::DiskNotFound)),
-        Some(d) => d.WalkDir(&ctx, wopts.clone(), &mut w).await.err(),
+        Some(d) => d.walk_dir(&ctx, wopts.clone(), &mut w).await.err(),
     };
 
     // fallback only when set.
@@ -147,7 +147,7 @@ async fn walkWithFallback(d: Disk, ctx: Ctx, wopts: WalkDirOptions, fds: Fallbac
         // This fallback is only set when
         // askDisks is less than total
         // number of disks per set.
-        werr = fd.WalkDir(&ctx, wopts.clone(), &mut w).await.err();
+        werr = fd.walk_dir(&ctx, wopts.clone(), &mut w).await.err();
         if werr.is_none() {
             break;
         }
@@ -157,11 +157,11 @@ async fn walkWithFallback(d: Disk, ctx: Ctx, wopts: WalkDirOptions, fds: Fallbac
 
 // RawListing is the state of one `listPathRaw` run.
 struct RawListing {
-    opts: listPathRawOptions,
+    opts: ListPathRawOptions,
     disks: Vec<Option<Arc<dyn StorageAPI>>>,
-    readers: Vec<metacacheReader>,
+    readers: Vec<MetacacheReader>,
     // topEntries is the entry of every reader that takes part in the current round.
-    topEntries: metaCacheEntries,
+    top_entries: MetaCacheEntries,
     errs: Vec<Option<Error>>,
 }
 
@@ -169,17 +169,17 @@ struct RawListing {
 #[derive(Default)]
 struct RawRound {
     // current is the smallest entry of the round.
-    current: metaCacheEntry,
-    atEOF: i32,
+    current: MetaCacheEntry,
+    at_eof: i32,
     fnf: i32,
     vnf: i32,
-    hasErr: i32,
+    has_err: i32,
     agree: i32,
 }
 
 impl RawRound {
     // place adds the entry of reader i to the round.
-    fn place(&mut self, top: &mut metaCacheEntries, i: usize, mut entry: metaCacheEntry) {
+    fn place(&mut self, top: &mut MetaCacheEntries, i: usize, mut entry: MetaCacheEntry) {
         // If no current, add it.
         if self.current.name == "" {
             top[i] = entry.clone();
@@ -188,7 +188,7 @@ impl RawRound {
             return;
         }
         // If exact match, we agree.
-        let (_, ok) = unsafe { self.current.matches(&mut entry as *mut metaCacheEntry, true) };
+        let (_, ok) = unsafe { self.current.matches(&mut entry as *mut MetaCacheEntry, true) };
         if ok {
             top[i] = entry;
             self.agree += 1;
@@ -206,7 +206,7 @@ impl RawRound {
         // We got a new, better current.
         // Clear existing entries.
         for slot in top.0[..i].iter_mut() {
-            *slot = metaCacheEntry::default();
+            *slot = MetaCacheEntry::default();
         }
         self.agree = 1;
         self.current = entry.clone();
@@ -214,26 +214,26 @@ impl RawRound {
     }
 
     // recordPeekError counts the error of reader i; real errors are kept in `slot` (the error of that reader).
-    fn recordPeekError(&mut self, err: Error, drive: &Option<Arc<dyn StorageAPI>>, slot: &mut Option<Error>) {
+    fn record_peek_error(&mut self, err: Error, drive: &Option<Arc<dyn StorageAPI>>, slot: &mut Option<Error>) {
         if s3lite_errkit::is_stream_end(&err) {
-            self.atEOF += 1;
+            self.at_eof += 1;
             return;
         }
         let es = err.to_string();
         if es == StorageError::FileNotFound.to_string() {
-            self.atEOF += 1;
+            self.at_eof += 1;
             self.fnf += 1;
             return;
         }
         if es == StorageError::VolumeNotFound.to_string() {
-            self.atEOF += 1;
+            self.at_eof += 1;
             self.fnf += 1;
             self.vnf += 1;
             return;
         }
-        self.hasErr += 1;
+        self.has_err += 1;
         let dstr = match drive {
-            Some(d) => d.String(),
+            Some(d) => d.string(),
             None => "<nil>".to_string(),
         };
         *slot = Some(anyhow!("drive: {dstr} returned err: {err}"));
@@ -243,70 +243,70 @@ impl RawRound {
 impl RawListing {
     async fn run(&mut self, ctx: &Ctx) -> Result<()> {
         loop {
-            let round = self.scanRound(ctx)?;
-            self.checkQuorum(&round)?;
+            let round = self.scan_round(ctx)?;
+            self.check_quorum(&round)?;
 
             // Break if all at EOF or error.
-            if round.atEOF + round.hasErr == self.readers.len() as i32 {
-                return self.endOfListing(&round);
+            if round.at_eof + round.has_err == self.readers.len() as i32 {
+                return self.end_of_listing(&round);
             }
             self.deliver(round).await;
         }
     }
 
     // endOfListing ends the listing when all readers are at EOF or failed.
-    fn endOfListing(&mut self, round: &RawRound) -> Result<()> {
-        if round.hasErr > 0 {
-            self.reportFinished();
+    fn end_of_listing(&mut self, round: &RawRound) -> Result<()> {
+        if round.has_err > 0 {
+            self.report_finished();
         }
         Ok(())
     }
 
     // reportFinished tells the finished callback about the errors of the readers.
-    fn reportFinished(&mut self) {
+    fn report_finished(&mut self) {
         if let Some(finished) = self.opts.finished.as_mut() {
             finished(&self.errs);
         }
     }
 
     // scanRound gets the top entry from each reader.
-    fn scanRound(&mut self, ctx: &Ctx) -> Result<RawRound> {
-        for slot in self.topEntries.0.iter_mut() {
-            *slot = metaCacheEntry::default();
+    fn scan_round(&mut self, ctx: &Ctx) -> Result<RawRound> {
+        for slot in self.top_entries.0.iter_mut() {
+            *slot = MetaCacheEntry::default();
         }
-        if contextCanceled(ctx) {
+        if context_canceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
         }
         let mut round = RawRound::default();
         for i in 0..self.readers.len() {
             if self.errs[i].is_some() {
-                round.hasErr += 1;
+                round.has_err += 1;
                 continue;
             }
             let r = &mut self.readers[i];
             match s3lite_rt::blocking(|| r.peek()) {
-                Ok(entry) => round.place(&mut self.topEntries, i, entry),
-                Err(err) => round.recordPeekError(err, &self.disks[i], &mut self.errs[i]),
+                Ok(entry) => round.place(&mut self.top_entries, i, entry),
+                Err(err) => round.record_peek_error(err, &self.disks[i], &mut self.errs[i]),
             }
         }
         Ok(round)
     }
 
     // checkQuorum fails when too many readers have no such volume or file, or failed.
-    fn checkQuorum(&mut self, round: &RawRound) -> Result<()> {
-        let minDisks = self.opts.minDisks;
+    fn check_quorum(&mut self, round: &RawRound) -> Result<()> {
+        let min_disks = self.opts.min_disks;
         // Since minDisks is set to quorum, we return if we have enough.
-        if round.vnf > 0 && round.vnf >= self.readers.len() as i32 - minDisks {
+        if round.vnf > 0 && round.vnf >= self.readers.len() as i32 - min_disks {
             return Err(anyhow::Error::new(StorageError::VolumeNotFound));
         }
         // Since minDisks is set to quorum, we return if we have enough.
-        if round.fnf > 0 && round.fnf >= self.readers.len() as i32 - minDisks {
+        if round.fnf > 0 && round.fnf >= self.readers.len() as i32 - min_disks {
             return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
 
         // Stop if we exceed number of bad disks.
-        if round.hasErr > 0 && round.hasErr + round.fnf > self.disks.len() as i32 - minDisks {
-            self.reportFinished();
+        if round.has_err > 0 && round.has_err + round.fnf > self.disks.len() as i32 - min_disks {
+            self.report_finished();
             // errors.Join(errs...)
             let errs = self.errs.iter().flatten();
             let joined: Vec<String> = errs.map(std::string::ToString::to_string).collect();
@@ -328,11 +328,11 @@ impl RawListing {
             return;
         }
         if let Some(partial) = self.opts.partial.as_mut() {
-            partial(&mut self.topEntries, &self.errs).await;
+            partial(&mut self.top_entries, &self.errs).await;
         }
         // Skip the inputs we used.
         for (i, r) in self.readers.iter_mut().enumerate() {
-            if self.topEntries[i].name != "" {
+            if self.top_entries[i].name != "" {
                 let _ = s3lite_rt::blocking(|| r.skip(1));
             }
         }

@@ -8,91 +8,91 @@ use super::*;
 
 /// The expiry in seconds of the credentials of a custom token login: the minimum of the requested value (when there is one)
 /// and the value allowed by the authentication plugin.
-pub fn customTokenExpiry(requested: Option<i64>, maxValiditySeconds: i64) -> i64 {
-    requested.map_or(maxValiditySeconds, |requested| requested.min(maxValiditySeconds))
+pub fn custom_token_expiry(requested: Option<i64>, max_validity_seconds: i64) -> i64 {
+    requested.map_or(max_validity_seconds, |requested| requested.min(max_validity_seconds))
 }
 
-impl stsAPIHandlers {
+impl StsAPIHandlers {
     // AssumeRoleWithCustomToken implements user authentication with custom tokens.
     // These tokens are opaque to s3.lite and are verified by a configured (external)
     // Identity Management Plugin.
     //
     // API endpoint: https://s3.lite:9000?Action=AssumeRoleWithCustomToken&Token=xxx
-    pub async fn AssumeRoleWithCustomToken(&self, mut c: AdminCall, claims: &mut stsClaims) -> AdminResult {
+    pub async fn assume_role_with_custom_token(&self, mut c: AdminCall, claims: &mut StsClaims) -> AdminResult {
         let form = c.sts_read_form().await?;
-        let (roleArn, res, requested) = self.authenticateCustomToken(&c, &form).await?;
+        let (role_arn, res, requested) = self.authenticate_custom_token(&c, &form).await?;
         // If authentication failed, return the error message to the user.
-        if let Some(failure) = res.Failure.as_ref() {
-            return Err(c.sts_fail_msg(ErrSTSUpstreamError, &failure.Reason));
+        if let Some(failure) = res.failure.as_ref() {
+            return Err(c.sts_fail_msg(ERR_STS_UPSTREAM_ERROR, &failure.reason));
         }
         // It is required that parent user be set.
-        let Some(success) = res.Success.as_ref().filter(|success| success.User != "") else {
-            return Err(c.sts_fail_msg(ErrSTSUpstreamError, "A valid user was not returned by the authenticator."));
+        let Some(success) = res.success.as_ref().filter(|success| success.user != "") else {
+            return Err(c.sts_fail_msg(ERR_STS_UPSTREAM_ERROR, "A valid user was not returned by the authenticator."));
         };
 
-        let parentUser = "custom".to_string() + &getKeySeparator() + &success.User;
-        customTokenClaims(claims, success, &roleArn, &parentUser, customTokenExpiry(requested, success.MaxValiditySeconds));
-        claims.populateRevokeType(&form);
+        let parent_user = "custom".to_string() + &get_key_separator() + &success.user;
+        custom_token_claims(claims, success, &role_arn, &parent_user, custom_token_expiry(requested, success.max_validity_seconds));
+        claims.populate_revoke_type(&form);
 
-        let mut cred = self.newTempCred(&c, claims)?;
-        cred.ParentUser = parentUser.clone();
-        let updatedAt = self.storeTempCred(&c, &cred, "").await?;
+        let mut cred = self.new_temp_cred(&c, claims)?;
+        cred.parent_user = parent_user.clone();
+        let updated_at = self.store_temp_cred(&c, &cred, "").await?;
         // Call hook for site replication.
-        self.replicateTempCred(&c.ctx, &cred, "", updatedAt).await;
+        self.replicate_temp_cred(&c.ctx, &cred, "", updated_at).await;
 
         let mut response = AssumeRoleWithCustomTokenResponse::default();
-        response.Result.Credentials = cred;
-        response.Result.AssumedUser = parentUser;
-        response.Metadata.RequestID = c.request_id();
-        c.ok_xml(encodeResponse(&response))
+        response.result.credentials = cred;
+        response.result.assumed_user = parent_user;
+        response.metadata.request_id = c.request_id();
+        c.ok_xml(encode_response(&response))
     }
 
     /// Asks the authentication plugin about the token of the request: the role the token is for, what the plugin answers and
     /// the duration the request asks for.
-    async fn authenticateCustomToken(&self, c: &AdminCall, form: &url::Values) -> std::result::Result<(arn::ARN, idplugin::AuthNResponse, Option<i64>), AdminErr> {
-        if !self.app.iam.iam_sys.Initialized() {
-            return Err(c.sts_fail(ErrSTSIAMNotInitialized, &anyhow::Error::new(IamError::IAMNotInitialized)));
+    async fn authenticate_custom_token(&self, c: &AdminCall, form: &url::Values) -> std::result::Result<(arn::ARN, idplugin::AuthNResponse, Option<i64>), AdminErr> {
+        if !self.app.iam.iam_sys.initialized() {
+            return Err(c.sts_fail(ERR_STSIAM_NOT_INITIALIZED, &anyhow::Error::new(IamError::IAMNotInitialized)));
         }
         let Some(authn) = self.app.iam.authn_plugin() else {
-            return Err(c.sts_fail_msg(ErrSTSNotInitialized, "STS API 'AssumeRoleWithCustomToken' is disabled"));
+            return Err(c.sts_fail_msg(ERR_STS_NOT_INITIALIZED, "STS API 'AssumeRoleWithCustomToken' is disabled"));
         };
-        checkSTSAction(c, &form.Get(stsAction), &[customTokenIdentity])?;
-        let token = form.Get(stsToken);
+        check_sts_action(c, &form.get_value(STS_ACTION), &[CUSTOM_TOKEN_IDENTITY])?;
+        let token = form.get_value(STS_TOKEN);
         if token == "" {
-            return Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, "Invalid empty `Token` parameter provided"));
+            return Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, "Invalid empty `Token` parameter provided"));
         }
-        let requested = Self::requestedDuration(c, form)?;
+        let requested = Self::requested_duration(c, form)?;
 
-        let roleArnStr = form.Get(stsRoleArn);
-        let (roleArn, _) = self.app.iam.iam_sys.GetRolePolicy(&roleArnStr).map_err(|err| c.sts_fail_msg(ErrSTSInvalidParameterValue, format!("Error processing parameter {stsRoleArn}: {err}")))?;
+        let role_arn_str = form.get_value(STS_ROLE_ARN);
+        let (role_arn, _) = self.app.iam.iam_sys.get_role_policy(&role_arn_str).map_err(|err| c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, format!("Error processing parameter {STS_ROLE_ARN}: {err}")))?;
         // if authZ is not set - we expect the policyname to be present.
-        self.rolePolicy(c, &roleArnStr).await?;
+        self.role_policy(c, &role_arn_str).await?;
 
-        let res = authn.Authenticate(roleArn.clone(), &token).await.map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
-        Ok((roleArn, res, requested))
+        let res = authn.authenticate(role_arn.clone(), &token).await.map_err(|err| c.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
+        Ok((role_arn, res, requested))
     }
 
     /// The duration the request asks for, if it asks for one.
-    fn requestedDuration(c: &AdminCall, form: &url::Values) -> std::result::Result<Option<i64>, AdminErr> {
-        let durationParam = form.Get(stsDurationSeconds);
-        if durationParam == "" {
+    fn requested_duration(c: &AdminCall, form: &url::Values) -> std::result::Result<Option<i64>, AdminErr> {
+        let duration_param = form.get_value(STS_DURATION_SECONDS);
+        if duration_param == "" {
             return Ok(None);
         }
-        match durationParam.parse::<i64>() {
+        match duration_param.parse::<i64>() {
             Ok(seconds) => Ok(Some(seconds)),
-            Err(_) => Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, format!("Invalid requested duration: {durationParam}"))),
+            Err(_) => Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, format!("Invalid requested duration: {duration_param}"))),
         }
     }
 }
 
 /// The claims of the credentials of a custom token login: the expiry, the user, the role, and all the claims of the plugin
 /// that do not replace one of these.
-fn customTokenClaims(claims: &mut stsClaims, success: &idplugin::AuthNSuccessResponse, roleArn: &arn::ARN, parentUser: &str, expiry: i64) {
-    claims.insert(expClaim.to_string(), serde_json::json!((UTCNow() + chrono::Duration::seconds(expiry)).timestamp()));
-    claims.insert(subClaim.to_string(), serde_json::json!(parentUser));
-    claims.insert(roleArnClaim.to_string(), serde_json::json!(roleArn.String()));
-    claims.insert(parentClaim.to_string(), serde_json::json!(parentUser));
-    for (k, v) in &success.Claims {
+fn custom_token_claims(claims: &mut StsClaims, success: &idplugin::AuthNSuccessResponse, role_arn: &arn::ARN, parent_user: &str, expiry: i64) {
+    claims.insert(EXP_CLAIM.to_string(), serde_json::json!((utc_now() + chrono::Duration::seconds(expiry)).timestamp()));
+    claims.insert(SUB_CLAIM.to_string(), serde_json::json!(parent_user));
+    claims.insert(ROLE_ARN_CLAIM.to_string(), serde_json::json!(role_arn.string()));
+    claims.insert(PARENT_CLAIM.to_string(), serde_json::json!(parent_user));
+    for (k, v) in &success.claims {
         claims.entry(k.clone()).or_insert_with(|| v.clone());
     }
 }

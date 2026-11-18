@@ -1,6 +1,5 @@
 //! upstream #241: a replayed or stale bucket create must not resurrect a bucket that was deleted on this site.
 //! The receiving site compares the create time with the deletion tombstone (`.minio.sys/buckets/.deleted/<bucket>`).
-#![allow(non_snake_case)]
 use s3lite_services::cmd::*;
 use s3lite_time::Timestamp;
 
@@ -11,37 +10,37 @@ fn at(secs: i64) -> Timestamp {
 #[test]
 fn a_create_older_than_the_deletion_is_stale() {
     // site A deleted the bucket at 2000; site B replays the create it made at 1000
-    assert!(isStaleBucketCreate(at(1000), at(2000)));
+    assert!(is_stale_bucket_create(at(1000), at(2000)));
 }
 
 #[test]
 fn a_create_newer_than_the_deletion_is_a_real_recreate() {
-    assert!(!isStaleBucketCreate(at(3000), at(2000)));
+    assert!(!is_stale_bucket_create(at(3000), at(2000)));
 }
 
 #[test]
 fn a_create_at_the_instant_of_the_deletion_wins_like_in_the_status_view() {
     // the status view calls a bucket deleted only when the deletion is strictly newer
-    assert!(!isStaleBucketCreate(at(2000), at(2000)));
+    assert!(!is_stale_bucket_create(at(2000), at(2000)));
 }
 
 #[test]
 fn a_create_without_a_usable_time_cannot_bypass_the_tombstone() {
-    assert!(isStaleBucketCreate(Timestamp::default(), at(2000)));
+    assert!(is_stale_bucket_create(Timestamp::default(), at(2000)));
     // what the admin handler substitutes when the createdAt form value does not parse
-    assert!(isStaleBucketCreate(Timestamp::epoch(), at(2000)));
+    assert!(is_stale_bucket_create(Timestamp::epoch(), at(2000)));
 }
 
 #[test]
 fn without_a_tombstone_every_create_is_accepted() {
-    assert!(!isStaleBucketCreate(at(1000), Timestamp::default()));
-    assert!(!isStaleBucketCreate(Timestamp::default(), Timestamp::default()));
-    assert!(!isStaleBucketCreate(Timestamp::epoch(), Timestamp::default()));
+    assert!(!is_stale_bucket_create(at(1000), Timestamp::default()));
+    assert!(!is_stale_bucket_create(Timestamp::default(), Timestamp::default()));
+    assert!(!is_stale_bucket_create(Timestamp::epoch(), Timestamp::default()));
 }
 
 #[test]
 fn the_error_is_a_site_replication_invalid_request() {
-    let e = anyhow::Error::new(errSRStaleBucketCreate.clone());
+    let e = anyhow::Error::new(ERR_SR_STALE_BUCKET_CREATE.clone());
     assert!(e.to_string().contains("older than the bucket deletion"), "{e}");
-    assert_eq!(errSRStaleBucketCreate.Code, ErrSiteReplicationInvalidRequest);
+    assert_eq!(ERR_SR_STALE_BUCKET_CREATE.code, ERR_SITE_REPLICATION_INVALID_REQUEST);
 }

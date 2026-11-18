@@ -6,35 +6,35 @@ use s3lite_ctx::Ctx;
 use tokio::io::AsyncRead;
 
 // Writes to multiple writers
-pub(crate) struct multiWriter {
+pub(crate) struct MultiWriter {
     pub writers: Vec<Option<ShardWriter>>,
-    pub writeQuorum: i64,
+    pub write_quorum: i64,
     pub errs: Vec<Option<Error>>,
 }
 
-impl multiWriter {
+impl MultiWriter {
     // Write writes data to writers.
-    pub async fn Write(&mut self, ctx: &Ctx, blocks: &[Vec<u8>]) -> Result<()> {
+    pub async fn write_from(&mut self, ctx: &Ctx, blocks: &[Vec<u8>]) -> Result<()> {
         for i in 0..self.writers.len() {
             if self.errs[i].is_some() {
                 continue;
             }
-            self.writeShard(i, &blocks[i]).await;
+            self.write_shard(i, &blocks[i]).await;
         }
 
         // If nilCount >= p.writeQuorum, we return nil. This is because HealFile() uses
         // CreateFile with p.writeQuorum=1 to accommodate healing of single disk.
         // i.e if we do no return here in such a case, reduceWriteQuorumErrs() would
         // return a quorum error to HealFile().
-        let nilCount = countErrs(&self.errs, None) as i64;
-        if nilCount >= self.writeQuorum {
+        let nil_count = count_errs(&self.errs, None) as i64;
+        if nil_count >= self.write_quorum {
             return Ok(());
         }
-        Err(self.quorumError(ctx))
+        Err(self.quorum_error(ctx))
     }
 
     // Writes one block to the writer of shard `i`; a failed or short write drops that writer.
-    async fn writeShard(&mut self, i: usize, block: &[u8]) {
+    async fn write_shard(&mut self, i: usize, block: &[u8]) {
         let Some(writer) = self.writers[i].as_mut() else {
             self.errs[i] = Some(StorageError::DiskNotFound.into());
             return;
@@ -53,30 +53,30 @@ impl multiWriter {
     }
 
     // The write quorum was not reached: the reduced error with the offline-disk count appended.
-    fn quorumError(&mut self, ctx: &Ctx) -> Error {
-        let writeErr = reduceWriteQuorumErrs(ctx, &mut self.errs, &objectOpIgnoredErrs, self.writeQuorum);
+    fn quorum_error(&mut self, ctx: &Ctx) -> Error {
+        let write_err = reduce_write_quorum_errs(ctx, &mut self.errs, &OBJECT_OP_IGNORED_ERRS, self.write_quorum);
         // fmt.Errorf("%w (offline-disks=%d/%d)", writeErr, ...): the quorum error stays reachable (errors.Is), which is
         // what makes the start-up retry loop (configRetriableErrors) treat it as retriable.
-        let msg = format!("{} (offline-disks={}/{})", writeErr.as_ref().map(std::string::ToString::to_string).unwrap_or_default(), countErrs(&self.errs, Some(&StorageError::DiskNotFound)), self.writers.len());
-        anyhow::Error::new(wrappedErr { msg, err: writeErr })
+        let msg = format!("{} (offline-disks={}/{})", write_err.as_ref().map(std::string::ToString::to_string).unwrap_or_default(), count_errs(&self.errs, Some(&StorageError::DiskNotFound)), self.writers.len());
+        anyhow::Error::new(WrappedErr { msg, err: write_err })
     }
 }
 
 // wrappedErr is an error created with fmt.Errorf("...%w...", err): its message is `msg`, `err` is the wrapped error
 // that errors.Is / chain() find.
 #[derive(Debug)]
-pub(crate) struct wrappedErr {
+pub(crate) struct WrappedErr {
     pub msg: String,
     pub err: Option<anyhow::Error>,
 }
 
-impl std::fmt::Display for wrappedErr {
+impl std::fmt::Display for WrappedErr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.msg)
     }
 }
 
-impl std::error::Error for wrappedErr {
+impl std::error::Error for WrappedErr {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         self.err.as_ref().map(|e| {
             let r: &(dyn std::error::Error + Send + Sync + 'static) = e.as_ref();
@@ -87,20 +87,20 @@ impl std::error::Error for wrappedErr {
 
 impl Erasure {
     // Encode reads from the reader, erasure-encodes the data and writes to the writers.
-    pub async fn Encode(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writers: &mut Vec<Option<ShardWriter>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
+    pub async fn encode_value(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writers: &mut Vec<Option<ShardWriter>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
         let nw = writers.len();
-        let mut writer = multiWriter {
+        let mut writer = MultiWriter {
             writers: std::mem::take(writers),
-            writeQuorum: quorum,
+            write_quorum: quorum,
             errs: (0..nw).map(|_| None).collect(),
         };
-        let res = self.encodeBlocks(ctx, src, &mut writer, buf).await;
+        let res = self.encode_blocks(ctx, src, &mut writer, buf).await;
         *writers = std::mem::take(&mut writer.writers); // writers slice is shared with the caller in Go
         res
     }
 
     // The block loop of Encode: returns the number of bytes read from `src`.
-    async fn encodeBlocks(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writer: &mut multiWriter, buf: &mut [u8]) -> Result<i64> {
+    async fn encode_blocks(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writer: &mut MultiWriter, buf: &mut [u8]) -> Result<i64> {
         let mut total_: i64 = 0;
         loop {
             // a block that is not full means the source ended inside it
@@ -112,8 +112,8 @@ impl Erasure {
             }
 
             // We take care of the situation where if n == 0 and total_ == 0 by creating empty data and parity files.
-            let blocks = self.EncodeData(ctx, &buf[..n])?;
-            writer.Write(ctx, &blocks).await?;
+            let blocks = self.encode_data(ctx, &buf[..n])?;
+            writer.write_from(ctx, &blocks).await?;
 
             total_ += n as i64;
             if eof {

@@ -32,17 +32,17 @@ impl ParsedTime {
         }
         if self.yday >= 0 && self.month < 0 {
             let nd = NaiveDate::from_yo_opt(self.year as i32, self.yday as u32)
-                .ok_or_else(|| anyhow!("parsing time {}: day-of-year out of range", goTimeQuote(value)))?;
+                .ok_or_else(|| anyhow!("parsing time {}: day-of-year out of range", go_time_quote(value)))?;
             self.month = nd.month() as i64;
             self.day = nd.day() as i64;
         }
         let month = if self.month < 0 { 1 } else { self.month };
         let day = if self.day < 0 { 1 } else { self.day };
         let date = NaiveDate::from_ymd_opt(self.year as i32, month as u32, day as u32)
-            .ok_or_else(|| anyhow!("parsing time {}: day out of range", goTimeQuote(value)))?;
+            .ok_or_else(|| anyhow!("parsing time {}: day out of range", go_time_quote(value)))?;
         let ndt = date
             .and_hms_nano_opt(self.hour as u32, self.min as u32, self.sec as u32, self.nsec as u32)
-            .ok_or_else(|| anyhow!("parsing time {}: time out of range", goTimeQuote(value)))?;
+            .ok_or_else(|| anyhow!("parsing time {}: time out of range", go_time_quote(value)))?;
         let utc = DateTime::<Utc>::from_naive_utc_and_offset(ndt, Utc);
         Ok(Time(utc - chrono::Duration::seconds(self.offset_secs)))
     }
@@ -91,7 +91,7 @@ impl<'a> Parser<'a> {
     }
 
     fn out_of_range(&self, what: &str) -> Error {
-        anyhow!("parsing time {}: {what} out of range", goTimeQuote(self.value))
+        anyhow!("parsing time {}: {what} out of range", go_time_quote(self.value))
     }
 
     /// Consumes `min..=max` digits.
@@ -224,7 +224,7 @@ impl<'a> Parser<'a> {
     }
 
     fn out_of_range_zone(&self) -> Error {
-        anyhow!("parsing time {}: time zone offset out of range", goTimeQuote(self.value))
+        anyhow!("parsing time {}: time zone offset out of range", go_time_quote(self.value))
     }
 
     /// `.000`: exactly `n` digits.
@@ -312,14 +312,14 @@ impl<'a> Parser<'a> {
 
     fn finish(self) -> Result<Time> {
         if !self.v.is_empty() {
-            return Err(anyhow!("parsing time {}: extra text: {}", goTimeQuote(self.value), goTimeQuote(self.v)));
+            return Err(anyhow!("parsing time {}: extra text: {}", go_time_quote(self.value), go_time_quote(self.v)));
         }
         self.t.resolve(self.value)
     }
 }
 
 /// time.Parse(layout, value) -- result is always UTC.
-pub fn Parse(layout: &str, value: &str) -> Result<Time> {
+pub fn parse_text(layout: &str, value: &str) -> Result<Time> {
     let toks = tokenize(layout);
     let mut p = Parser { layout, value, v: value, before: value, t: ParsedTime::new() };
     for (idx, tok) in toks.iter().enumerate() {
@@ -340,6 +340,6 @@ pub(super) fn frac_to_nanos(digits: &str) -> i64 {
 }
 
 /// Go `time.Time.Format`-style free function.
-pub fn Format(t: &Time, layout: &str) -> String {
+pub fn format(t: &Time, layout: &str) -> String {
     format_time(t, layout)
 }

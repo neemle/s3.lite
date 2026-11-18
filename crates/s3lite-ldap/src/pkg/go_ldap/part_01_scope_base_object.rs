@@ -7,162 +7,162 @@ use super::*;
 // ------------------------------------------------------------------------------------------------
 
 // Search scopes
-pub const ScopeBaseObject: i32 = 0;
-pub const ScopeWholeSubtree: i32 = 2;
+pub const SCOPE_BASE_OBJECT: i32 = 0;
+pub const SCOPE_WHOLE_SUBTREE: i32 = 2;
 
 
 // LDAP result codes
-pub(crate) const LDAPResultSuccess: u16 = 0;
-pub(crate) const LDAPResultOperationsError: u16 = 1;
-pub(crate) const LDAPResultProtocolError: u16 = 2;
-pub(crate) const LDAPResultTimeLimitExceeded: u16 = 3;
-pub(crate) const LDAPResultSizeLimitExceeded: u16 = 4;
-pub(crate) const LDAPResultCompareFalse: u16 = 5;
-pub(crate) const LDAPResultCompareTrue: u16 = 6;
-pub(crate) const LDAPResultAuthMethodNotSupported: u16 = 7;
-pub(crate) const LDAPResultStrongAuthRequired: u16 = 8;
-pub const LDAPResultReferral: u16 = 10;
-pub const LDAPResultAdminLimitExceeded: u16 = 11;
-pub(crate) const LDAPResultUnavailableCriticalExtension: u16 = 12;
-pub(crate) const LDAPResultConfidentialityRequired: u16 = 13;
-pub(crate) const LDAPResultSaslBindInProgress: u16 = 14;
-pub(crate) const LDAPResultNoSuchAttribute: u16 = 16;
-pub(crate) const LDAPResultUndefinedAttributeType: u16 = 17;
-pub(crate) const LDAPResultInappropriateMatching: u16 = 18;
-pub(crate) const LDAPResultConstraintViolation: u16 = 19;
-pub(crate) const LDAPResultAttributeOrValueExists: u16 = 20;
-pub(crate) const LDAPResultInvalidAttributeSyntax: u16 = 21;
-pub const LDAPResultNoSuchObject: u16 = 32;
-pub(crate) const LDAPResultAliasProblem: u16 = 33;
-pub const LDAPResultInvalidDNSyntax: u16 = 34;
-pub(crate) const LDAPResultIsLeaf: u16 = 35;
-pub(crate) const LDAPResultAliasDereferencingProblem: u16 = 36;
-pub(crate) const LDAPResultInappropriateAuthentication: u16 = 48;
-pub const LDAPResultInvalidCredentials: u16 = 49;
-pub(crate) const LDAPResultInsufficientAccessRights: u16 = 50;
-pub(crate) const LDAPResultBusy: u16 = 51;
-pub(crate) const LDAPResultUnavailable: u16 = 52;
-pub const LDAPResultUnwillingToPerform: u16 = 53;
-pub(crate) const LDAPResultLoopDetect: u16 = 54;
-pub(crate) const LDAPResultNamingViolation: u16 = 64;
-pub(crate) const LDAPResultObjectClassViolation: u16 = 65;
-pub(crate) const LDAPResultNotAllowedOnNonLeaf: u16 = 66;
-pub(crate) const LDAPResultNotAllowedOnRDN: u16 = 67;
-pub(crate) const LDAPResultEntryAlreadyExists: u16 = 68;
-pub(crate) const LDAPResultObjectClassModsProhibited: u16 = 69;
-pub(crate) const LDAPResultAffectsMultipleDSAs: u16 = 71;
-pub(crate) const LDAPResultOther: u16 = 80;
-pub(crate) const LDAPResultServerDown: u16 = 81;
-pub(crate) const LDAPResultLocalError: u16 = 82;
-pub(crate) const LDAPResultEncodingError: u16 = 83;
-pub(crate) const LDAPResultDecodingError: u16 = 84;
-pub const LDAPResultTimeout: u16 = 85;
-pub(crate) const LDAPResultAuthUnknown: u16 = 86;
-pub(crate) const LDAPResultFilterError: u16 = 87;
-pub(crate) const LDAPResultUserCanceled: u16 = 88;
-pub(crate) const LDAPResultParamError: u16 = 89;
-pub(crate) const LDAPResultNoMemory: u16 = 90;
-pub const LDAPResultConnectError: u16 = 91;
-pub(crate) const LDAPResultNotSupported: u16 = 92;
-pub(crate) const LDAPResultControlNotFound: u16 = 93;
-pub(crate) const LDAPResultNoResultsReturned: u16 = 94;
-pub(crate) const LDAPResultMoreResultsToReturn: u16 = 95;
-pub(crate) const LDAPResultClientLoop: u16 = 96;
-pub(crate) const LDAPResultReferralLimitExceeded: u16 = 97;
-pub(crate) const LDAPResultCanceled: u16 = 118;
-pub(crate) const LDAPResultNoSuchOperation: u16 = 119;
-pub(crate) const LDAPResultTooLate: u16 = 120;
-pub(crate) const LDAPResultCannotCancel: u16 = 121;
-pub(crate) const LDAPResultAssertionFailed: u16 = 122;
-pub(crate) const LDAPResultAuthorizationDenied: u16 = 123;
-pub(crate) const LDAPResultSyncRefreshRequired: u16 = 4096;
+pub(crate) const LDAP_RESULT_SUCCESS: u16 = 0;
+pub(crate) const LDAP_RESULT_OPERATIONS_ERROR: u16 = 1;
+pub(crate) const LDAP_RESULT_PROTOCOL_ERROR: u16 = 2;
+pub(crate) const LDAP_RESULT_TIME_LIMIT_EXCEEDED: u16 = 3;
+pub(crate) const LDAP_RESULT_SIZE_LIMIT_EXCEEDED: u16 = 4;
+pub(crate) const LDAP_RESULT_COMPARE_FALSE: u16 = 5;
+pub(crate) const LDAP_RESULT_COMPARE_TRUE: u16 = 6;
+pub(crate) const LDAP_RESULT_AUTH_METHOD_NOT_SUPPORTED: u16 = 7;
+pub(crate) const LDAP_RESULT_STRONG_AUTH_REQUIRED: u16 = 8;
+pub const LDAP_RESULT_REFERRAL: u16 = 10;
+pub const LDAP_RESULT_ADMIN_LIMIT_EXCEEDED: u16 = 11;
+pub(crate) const LDAP_RESULT_UNAVAILABLE_CRITICAL_EXTENSION: u16 = 12;
+pub(crate) const LDAP_RESULT_CONFIDENTIALITY_REQUIRED: u16 = 13;
+pub(crate) const LDAP_RESULT_SASL_BIND_IN_PROGRESS: u16 = 14;
+pub(crate) const LDAP_RESULT_NO_SUCH_ATTRIBUTE: u16 = 16;
+pub(crate) const LDAP_RESULT_UNDEFINED_ATTRIBUTE_TYPE: u16 = 17;
+pub(crate) const LDAP_RESULT_INAPPROPRIATE_MATCHING: u16 = 18;
+pub(crate) const LDAP_RESULT_CONSTRAINT_VIOLATION: u16 = 19;
+pub(crate) const LDAP_RESULT_ATTRIBUTE_OR_VALUE_EXISTS: u16 = 20;
+pub(crate) const LDAP_RESULT_INVALID_ATTRIBUTE_SYNTAX: u16 = 21;
+pub const LDAP_RESULT_NO_SUCH_OBJECT: u16 = 32;
+pub(crate) const LDAP_RESULT_ALIAS_PROBLEM: u16 = 33;
+pub const LDAP_RESULT_INVALID_DN_SYNTAX: u16 = 34;
+pub(crate) const LDAP_RESULT_IS_LEAF: u16 = 35;
+pub(crate) const LDAP_RESULT_ALIAS_DEREFERENCING_PROBLEM: u16 = 36;
+pub(crate) const LDAP_RESULT_INAPPROPRIATE_AUTHENTICATION: u16 = 48;
+pub const LDAP_RESULT_INVALID_CREDENTIALS: u16 = 49;
+pub(crate) const LDAP_RESULT_INSUFFICIENT_ACCESS_RIGHTS: u16 = 50;
+pub(crate) const LDAP_RESULT_BUSY: u16 = 51;
+pub(crate) const LDAP_RESULT_UNAVAILABLE: u16 = 52;
+pub const LDAP_RESULT_UNWILLING_TO_PERFORM: u16 = 53;
+pub(crate) const LDAP_RESULT_LOOP_DETECT: u16 = 54;
+pub(crate) const LDAP_RESULT_NAMING_VIOLATION: u16 = 64;
+pub(crate) const LDAP_RESULT_OBJECT_CLASS_VIOLATION: u16 = 65;
+pub(crate) const LDAP_RESULT_NOT_ALLOWED_ON_NON_LEAF: u16 = 66;
+pub(crate) const LDAP_RESULT_NOT_ALLOWED_ON_RDN: u16 = 67;
+pub(crate) const LDAP_RESULT_ENTRY_ALREADY_EXISTS: u16 = 68;
+pub(crate) const LDAP_RESULT_OBJECT_CLASS_MODS_PROHIBITED: u16 = 69;
+pub(crate) const LDAP_RESULT_AFFECTS_MULTIPLE_DS_AS: u16 = 71;
+pub(crate) const LDAP_RESULT_OTHER: u16 = 80;
+pub(crate) const LDAP_RESULT_SERVER_DOWN: u16 = 81;
+pub(crate) const LDAP_RESULT_LOCAL_ERROR: u16 = 82;
+pub(crate) const LDAP_RESULT_ENCODING_ERROR: u16 = 83;
+pub(crate) const LDAP_RESULT_DECODING_ERROR: u16 = 84;
+pub const LDAP_RESULT_TIMEOUT: u16 = 85;
+pub(crate) const LDAP_RESULT_AUTH_UNKNOWN: u16 = 86;
+pub(crate) const LDAP_RESULT_FILTER_ERROR: u16 = 87;
+pub(crate) const LDAP_RESULT_USER_CANCELED: u16 = 88;
+pub(crate) const LDAP_RESULT_PARAM_ERROR: u16 = 89;
+pub(crate) const LDAP_RESULT_NO_MEMORY: u16 = 90;
+pub const LDAP_RESULT_CONNECT_ERROR: u16 = 91;
+pub(crate) const LDAP_RESULT_NOT_SUPPORTED: u16 = 92;
+pub(crate) const LDAP_RESULT_CONTROL_NOT_FOUND: u16 = 93;
+pub(crate) const LDAP_RESULT_NO_RESULTS_RETURNED: u16 = 94;
+pub(crate) const LDAP_RESULT_MORE_RESULTS_TO_RETURN: u16 = 95;
+pub(crate) const LDAP_RESULT_CLIENT_LOOP: u16 = 96;
+pub(crate) const LDAP_RESULT_REFERRAL_LIMIT_EXCEEDED: u16 = 97;
+pub(crate) const LDAP_RESULT_CANCELED: u16 = 118;
+pub(crate) const LDAP_RESULT_NO_SUCH_OPERATION: u16 = 119;
+pub(crate) const LDAP_RESULT_TOO_LATE: u16 = 120;
+pub(crate) const LDAP_RESULT_CANNOT_CANCEL: u16 = 121;
+pub(crate) const LDAP_RESULT_ASSERTION_FAILED: u16 = 122;
+pub(crate) const LDAP_RESULT_AUTHORIZATION_DENIED: u16 = 123;
+pub(crate) const LDAP_RESULT_SYNC_REFRESH_REQUIRED: u16 = 4096;
 
 // Client-side error codes
-pub const ErrorNetwork: u16 = 200;
-pub const ErrorFilterCompile: u16 = 201;
-pub(crate) const ErrorFilterDecompile: u16 = 202;
-pub(crate) const ErrorDebugging: u16 = 203;
-pub(crate) const ErrorUnexpectedMessage: u16 = 204;
-pub const ErrorUnexpectedResponse: u16 = 205;
-pub const ErrorEmptyPassword: u16 = 206;
+pub const ERROR_NETWORK: u16 = 200;
+pub const ERROR_FILTER_COMPILE: u16 = 201;
+pub(crate) const ERROR_FILTER_DECOMPILE: u16 = 202;
+pub(crate) const ERROR_DEBUGGING: u16 = 203;
+pub(crate) const ERROR_UNEXPECTED_MESSAGE: u16 = 204;
+pub const ERROR_UNEXPECTED_RESPONSE: u16 = 205;
+pub const ERROR_EMPTY_PASSWORD: u16 = 206;
 
 /// Human readable names of the result codes (see `LDAPResultCodeMap`).
 const RESULT_CODE_NAMES: &[(u16, &str)] = &[
-    (LDAPResultSuccess, "Success"),
-    (LDAPResultOperationsError, "Operations Error"),
-    (LDAPResultProtocolError, "Protocol Error"),
-    (LDAPResultTimeLimitExceeded, "Time Limit Exceeded"),
-    (LDAPResultSizeLimitExceeded, "Size Limit Exceeded"),
-    (LDAPResultCompareFalse, "Compare False"),
-    (LDAPResultCompareTrue, "Compare True"),
-    (LDAPResultAuthMethodNotSupported, "Auth Method Not Supported"),
-    (LDAPResultStrongAuthRequired, "Strong Auth Required"),
-    (LDAPResultReferral, "Referral"),
-    (LDAPResultAdminLimitExceeded, "Admin Limit Exceeded"),
-    (LDAPResultUnavailableCriticalExtension, "Unavailable Critical Extension"),
-    (LDAPResultConfidentialityRequired, "Confidentiality Required"),
-    (LDAPResultSaslBindInProgress, "Sasl Bind In Progress"),
-    (LDAPResultNoSuchAttribute, "No Such Attribute"),
-    (LDAPResultUndefinedAttributeType, "Undefined Attribute Type"),
-    (LDAPResultInappropriateMatching, "Inappropriate Matching"),
-    (LDAPResultConstraintViolation, "Constraint Violation"),
-    (LDAPResultAttributeOrValueExists, "Attribute Or Value Exists"),
-    (LDAPResultInvalidAttributeSyntax, "Invalid Attribute Syntax"),
-    (LDAPResultNoSuchObject, "No Such Object"),
-    (LDAPResultAliasProblem, "Alias Problem"),
-    (LDAPResultInvalidDNSyntax, "Invalid DN Syntax"),
-    (LDAPResultIsLeaf, "Is Leaf"),
-    (LDAPResultAliasDereferencingProblem, "Alias Dereferencing Problem"),
-    (LDAPResultInappropriateAuthentication, "Inappropriate Authentication"),
-    (LDAPResultInvalidCredentials, "Invalid Credentials"),
-    (LDAPResultInsufficientAccessRights, "Insufficient Access Rights"),
-    (LDAPResultBusy, "Busy"),
-    (LDAPResultUnavailable, "Unavailable"),
-    (LDAPResultUnwillingToPerform, "Unwilling To Perform"),
-    (LDAPResultLoopDetect, "Loop Detect"),
-    (LDAPResultNamingViolation, "Naming Violation"),
-    (LDAPResultObjectClassViolation, "Object Class Violation"),
-    (LDAPResultNotAllowedOnNonLeaf, "Not Allowed On Non Leaf"),
-    (LDAPResultNotAllowedOnRDN, "Not Allowed On RDN"),
-    (LDAPResultEntryAlreadyExists, "Entry Already Exists"),
-    (LDAPResultObjectClassModsProhibited, "Object Class Mods Prohibited"),
-    (LDAPResultAffectsMultipleDSAs, "Affects Multiple DSAs"),
-    (LDAPResultOther, "Other"),
-    (LDAPResultServerDown, "Server Down"),
-    (LDAPResultLocalError, "Local Error"),
-    (LDAPResultEncodingError, "Encoding Error"),
-    (LDAPResultDecodingError, "Decoding Error"),
-    (LDAPResultTimeout, "Timeout"),
-    (LDAPResultAuthUnknown, "Auth Unknown"),
-    (LDAPResultFilterError, "Filter Error"),
-    (LDAPResultUserCanceled, "User Canceled"),
-    (LDAPResultParamError, "Param Error"),
-    (LDAPResultNoMemory, "No Memory"),
-    (LDAPResultConnectError, "Connect Error"),
-    (LDAPResultNotSupported, "Not Supported"),
-    (LDAPResultControlNotFound, "Control Not Found"),
-    (LDAPResultNoResultsReturned, "No Results Returned"),
-    (LDAPResultMoreResultsToReturn, "More Results To Return"),
-    (LDAPResultClientLoop, "Client Loop"),
-    (LDAPResultReferralLimitExceeded, "Referral Limit Exceeded"),
-    (LDAPResultCanceled, "Canceled"),
-    (LDAPResultNoSuchOperation, "No Such Operation"),
-    (LDAPResultTooLate, "Too Late"),
-    (LDAPResultCannotCancel, "Cannot Cancel"),
-    (LDAPResultAssertionFailed, "Assertion Failed"),
-    (LDAPResultAuthorizationDenied, "Authorization Denied"),
-    (LDAPResultSyncRefreshRequired, "Sync Refresh Required"),
-    (ErrorNetwork, "Network Error"),
-    (ErrorFilterCompile, "Filter Compile Error"),
-    (ErrorFilterDecompile, "Filter Decompile Error"),
-    (ErrorDebugging, "Debugging Error"),
-    (ErrorUnexpectedMessage, "Unexpected Message"),
-    (ErrorUnexpectedResponse, "Unexpected Response"),
-    (ErrorEmptyPassword, "Empty password not allowed by the client"),
+    (LDAP_RESULT_SUCCESS, "Success"),
+    (LDAP_RESULT_OPERATIONS_ERROR, "Operations Error"),
+    (LDAP_RESULT_PROTOCOL_ERROR, "Protocol Error"),
+    (LDAP_RESULT_TIME_LIMIT_EXCEEDED, "Time Limit Exceeded"),
+    (LDAP_RESULT_SIZE_LIMIT_EXCEEDED, "Size Limit Exceeded"),
+    (LDAP_RESULT_COMPARE_FALSE, "Compare False"),
+    (LDAP_RESULT_COMPARE_TRUE, "Compare True"),
+    (LDAP_RESULT_AUTH_METHOD_NOT_SUPPORTED, "Auth Method Not Supported"),
+    (LDAP_RESULT_STRONG_AUTH_REQUIRED, "Strong Auth Required"),
+    (LDAP_RESULT_REFERRAL, "Referral"),
+    (LDAP_RESULT_ADMIN_LIMIT_EXCEEDED, "Admin Limit Exceeded"),
+    (LDAP_RESULT_UNAVAILABLE_CRITICAL_EXTENSION, "Unavailable Critical Extension"),
+    (LDAP_RESULT_CONFIDENTIALITY_REQUIRED, "Confidentiality Required"),
+    (LDAP_RESULT_SASL_BIND_IN_PROGRESS, "Sasl Bind In Progress"),
+    (LDAP_RESULT_NO_SUCH_ATTRIBUTE, "No Such Attribute"),
+    (LDAP_RESULT_UNDEFINED_ATTRIBUTE_TYPE, "Undefined Attribute Type"),
+    (LDAP_RESULT_INAPPROPRIATE_MATCHING, "Inappropriate Matching"),
+    (LDAP_RESULT_CONSTRAINT_VIOLATION, "Constraint Violation"),
+    (LDAP_RESULT_ATTRIBUTE_OR_VALUE_EXISTS, "Attribute Or Value Exists"),
+    (LDAP_RESULT_INVALID_ATTRIBUTE_SYNTAX, "Invalid Attribute Syntax"),
+    (LDAP_RESULT_NO_SUCH_OBJECT, "No Such Object"),
+    (LDAP_RESULT_ALIAS_PROBLEM, "Alias Problem"),
+    (LDAP_RESULT_INVALID_DN_SYNTAX, "Invalid DN Syntax"),
+    (LDAP_RESULT_IS_LEAF, "Is Leaf"),
+    (LDAP_RESULT_ALIAS_DEREFERENCING_PROBLEM, "Alias Dereferencing Problem"),
+    (LDAP_RESULT_INAPPROPRIATE_AUTHENTICATION, "Inappropriate Authentication"),
+    (LDAP_RESULT_INVALID_CREDENTIALS, "Invalid Credentials"),
+    (LDAP_RESULT_INSUFFICIENT_ACCESS_RIGHTS, "Insufficient Access Rights"),
+    (LDAP_RESULT_BUSY, "Busy"),
+    (LDAP_RESULT_UNAVAILABLE, "Unavailable"),
+    (LDAP_RESULT_UNWILLING_TO_PERFORM, "Unwilling To Perform"),
+    (LDAP_RESULT_LOOP_DETECT, "Loop Detect"),
+    (LDAP_RESULT_NAMING_VIOLATION, "Naming Violation"),
+    (LDAP_RESULT_OBJECT_CLASS_VIOLATION, "Object Class Violation"),
+    (LDAP_RESULT_NOT_ALLOWED_ON_NON_LEAF, "Not Allowed On Non Leaf"),
+    (LDAP_RESULT_NOT_ALLOWED_ON_RDN, "Not Allowed On RDN"),
+    (LDAP_RESULT_ENTRY_ALREADY_EXISTS, "Entry Already Exists"),
+    (LDAP_RESULT_OBJECT_CLASS_MODS_PROHIBITED, "Object Class Mods Prohibited"),
+    (LDAP_RESULT_AFFECTS_MULTIPLE_DS_AS, "Affects Multiple DSAs"),
+    (LDAP_RESULT_OTHER, "Other"),
+    (LDAP_RESULT_SERVER_DOWN, "Server Down"),
+    (LDAP_RESULT_LOCAL_ERROR, "Local Error"),
+    (LDAP_RESULT_ENCODING_ERROR, "Encoding Error"),
+    (LDAP_RESULT_DECODING_ERROR, "Decoding Error"),
+    (LDAP_RESULT_TIMEOUT, "Timeout"),
+    (LDAP_RESULT_AUTH_UNKNOWN, "Auth Unknown"),
+    (LDAP_RESULT_FILTER_ERROR, "Filter Error"),
+    (LDAP_RESULT_USER_CANCELED, "User Canceled"),
+    (LDAP_RESULT_PARAM_ERROR, "Param Error"),
+    (LDAP_RESULT_NO_MEMORY, "No Memory"),
+    (LDAP_RESULT_CONNECT_ERROR, "Connect Error"),
+    (LDAP_RESULT_NOT_SUPPORTED, "Not Supported"),
+    (LDAP_RESULT_CONTROL_NOT_FOUND, "Control Not Found"),
+    (LDAP_RESULT_NO_RESULTS_RETURNED, "No Results Returned"),
+    (LDAP_RESULT_MORE_RESULTS_TO_RETURN, "More Results To Return"),
+    (LDAP_RESULT_CLIENT_LOOP, "Client Loop"),
+    (LDAP_RESULT_REFERRAL_LIMIT_EXCEEDED, "Referral Limit Exceeded"),
+    (LDAP_RESULT_CANCELED, "Canceled"),
+    (LDAP_RESULT_NO_SUCH_OPERATION, "No Such Operation"),
+    (LDAP_RESULT_TOO_LATE, "Too Late"),
+    (LDAP_RESULT_CANNOT_CANCEL, "Cannot Cancel"),
+    (LDAP_RESULT_ASSERTION_FAILED, "Assertion Failed"),
+    (LDAP_RESULT_AUTHORIZATION_DENIED, "Authorization Denied"),
+    (LDAP_RESULT_SYNC_REFRESH_REQUIRED, "Sync Refresh Required"),
+    (ERROR_NETWORK, "Network Error"),
+    (ERROR_FILTER_COMPILE, "Filter Compile Error"),
+    (ERROR_FILTER_DECOMPILE, "Filter Decompile Error"),
+    (ERROR_DEBUGGING, "Debugging Error"),
+    (ERROR_UNEXPECTED_MESSAGE, "Unexpected Message"),
+    (ERROR_UNEXPECTED_RESPONSE, "Unexpected Response"),
+    (ERROR_EMPTY_PASSWORD, "Empty password not allowed by the client"),
 ];
 
 /// LDAPResultCodeMap - human readable names for result codes.
-pub fn LDAPResultCodeMap(code: u16) -> Option<&'static str> {
+pub fn ldap_result_code_map(code: u16) -> Option<&'static str> {
     RESULT_CODE_NAMES.iter().find(|(c, _)| *c == code).map(|(_, name)| *name)
 }
 
@@ -174,48 +174,48 @@ pub fn LDAPResultCodeMap(code: u16) -> Option<&'static str> {
 #[derive(Clone, Debug, Default)]
 pub struct Error {
     /// Err is the underlying error
-    pub Err: Option<String>,
+    pub err: Option<String>,
     /// ResultCode is the LDAP error code
-    pub ResultCode: u16,
+    pub result_code: u16,
     /// MatchedDN is the matchedDN returned if any
-    pub MatchedDN: String,
+    pub matched_dn: String,
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.Err {
-            Some(e) => write!(f, "LDAP Result Code {} {:?}: {}", self.ResultCode, LDAPResultCodeMap(self.ResultCode).unwrap_or(""), e),
-            None => write!(f, "LDAP Result Code {} {:?}", self.ResultCode, LDAPResultCodeMap(self.ResultCode).unwrap_or("")),
+        match &self.err {
+            Some(e) => write!(f, "LDAP Result Code {} {:?}: {}", self.result_code, ldap_result_code_map(self.result_code).unwrap_or(""), e),
+            None => write!(f, "LDAP Result Code {} {:?}", self.result_code, ldap_result_code_map(self.result_code).unwrap_or("")),
         }
     }
 }
 impl std::error::Error for Error {}
 
 impl Error {
-    pub fn Unwrap(&self) -> Option<&str> {
-        self.Err.as_deref()
+    pub fn unwrap(&self) -> Option<&str> {
+        self.err.as_deref()
     }
 }
 
 /// NewError - creates an LDAP error with the given code and underlying error.
-pub fn NewError(resultCode: u16, err: impl fmt::Display) -> anyhow::Error {
-    anyhow::Error::new(Error { Err: Some(err.to_string()), ResultCode: resultCode, MatchedDN: String::new() })
+pub fn new_error(result_code: u16, err: impl fmt::Display) -> anyhow::Error {
+    anyhow::Error::new(Error { err: Some(err.to_string()), result_code: result_code, matched_dn: String::new() })
 }
 
 /// GetLDAPError - returns the *ldap.Error held in the error (if any).
-pub fn GetLDAPError(err: &anyhow::Error) -> Option<&Error> {
+pub fn get_ldap_error(err: &anyhow::Error) -> Option<&Error> {
     err.downcast_ref::<Error>()
 }
 
 /// IsErrorAnyOf - returns true if the given error is an LDAP error with any one of the given error codes.
-pub fn IsErrorAnyOf(err: &anyhow::Error, codes: &[u16]) -> bool {
+pub fn is_error_any_of(err: &anyhow::Error, codes: &[u16]) -> bool {
     err.downcast_ref::<Error>()
-        .is_some_and(|e| codes.contains(&e.ResultCode))
+        .is_some_and(|e| codes.contains(&e.result_code))
 }
 
 /// IsErrorWithCode - returns true if the given error is an LDAP error with the given error code.
-pub fn IsErrorWithCode(err: &anyhow::Error, desiredResultCode: u16) -> bool {
-    IsErrorAnyOf(err, &[desiredResultCode])
+pub fn is_error_with_code(err: &anyhow::Error, desired_result_code: u16) -> bool {
+    is_error_any_of(err, &[desired_result_code])
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -226,37 +226,37 @@ pub fn IsErrorWithCode(err: &anyhow::Error, desiredResultCode: u16) -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct AttributeTypeAndValue {
     /// Type is the attribute type
-    pub Type: String,
+    pub type_: String,
     /// Value is the attribute value
-    pub Value: String,
+    pub value: String,
 }
 
 impl AttributeTypeAndValue {
     /// Equal returns true if the AttributeTypeAndValue is equivalent to the specified AttributeTypeAndValue.
     /// Case of the attribute type is not significant, the value is compared exactly.
-    pub fn Equal(&self, other: &AttributeTypeAndValue) -> bool {
-        goEqualFold(&self.Type, &other.Type) && self.Value == other.Value
+    pub fn equal(&self, other: &AttributeTypeAndValue) -> bool {
+        go_equal_fold(&self.type_, &other.type_) && self.value == other.value
     }
 
     /// EqualFold returns true if the AttributeTypeAndValue is equivalent to the specified
     /// AttributeTypeAndValue. Case of the attribute type and value is not significant.
-    pub fn EqualFold(&self, other: &AttributeTypeAndValue) -> bool {
-        goEqualFold(&self.Type, &other.Type) && goEqualFold(&self.Value, &other.Value)
+    pub fn equal_fold(&self, other: &AttributeTypeAndValue) -> bool {
+        go_equal_fold(&self.type_, &other.type_) && go_equal_fold(&self.value, &other.value)
     }
 
-    pub fn String(&self) -> String {
-        format!("{}={}", encodeString(&foldString(&self.Type), false), encodeString(&self.Value, true))
+    pub fn string(&self) -> String {
+        format!("{}={}", encode_string(&fold_string(&self.type_), false), encode_string(&self.value, true))
     }
 }
 
 // strings.EqualFold (Unicode simple folding approximated with lower/upper case mapping).
-fn goEqualFold(a: &str, b: &str) -> bool {
+fn go_equal_fold(a: &str, b: &str) -> bool {
     let (mut x, mut y) = (a.chars(), b.chars());
     loop {
         match (x.next(), y.next()) {
             (None, None) => return true,
             (Some(c), Some(d)) => {
-                if c != d && foldRune(c) != foldRune(d) {
+                if c != d && fold_rune(c) != fold_rune(d) {
                     return false;
                 }
             }
@@ -266,7 +266,7 @@ fn goEqualFold(a: &str, b: &str) -> bool {
 }
 
 // foldRune returns the smallest rune for all runes in the same fold set (approximation of unicode.SimpleFold).
-fn foldRune(r: char) -> char {
+fn fold_rune(r: char) -> char {
     match r {
         '\u{212a}' => return 'K',
         '\u{17f}' => return 'S',
@@ -286,27 +286,27 @@ fn foldRune(r: char) -> char {
 
 // foldString returns a folded string such that foldString(x) == foldString(y) is identical to bytes.EqualFold(x, y):
 // ASCII is lower-cased, other runes map to the smallest rune of their fold set.
-pub(super) fn foldString(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii() { c.to_ascii_lowercase() } else { foldRune(c) }).collect()
+pub(super) fn fold_string(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii() { c.to_ascii_lowercase() } else { fold_rune(c) }).collect()
 }
 
 impl fmt::Display for AttributeTypeAndValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }
 
 /// RelativeDN - a set of attribute type/value pairs (joined with '+').
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct RelativeDN {
-    pub Attributes: Vec<AttributeTypeAndValue>,
+    pub attributes: Vec<AttributeTypeAndValue>,
 }
 
 impl RelativeDN {
-    pub(super) fn hasAllAttributes(&self, attrs: &[AttributeTypeAndValue], eq: impl Fn(&AttributeTypeAndValue, &AttributeTypeAndValue) -> bool) -> bool {
-        let mut matched = vec![false; self.Attributes.len()];
+    pub(super) fn has_all_attributes(&self, attrs: &[AttributeTypeAndValue], eq: impl Fn(&AttributeTypeAndValue, &AttributeTypeAndValue) -> bool) -> bool {
+        let mut matched = vec![false; self.attributes.len()];
         for attr in attrs {
-            let free = self.Attributes.iter().enumerate().position(|(i, mine)| !matched[i] && eq(mine, attr));
+            let free = self.attributes.iter().enumerate().position(|(i, mine)| !matched[i] && eq(mine, attr));
             let Some(i) = free else {
                 return false;
             };
@@ -317,23 +317,23 @@ impl RelativeDN {
 
     /// Equal returns true if the RelativeDN is equivalent to the specified RelativeDN.
     /// Order of attributes is not significant.
-    pub fn Equal(&self, other: &RelativeDN) -> bool {
-        if self.Attributes.len() != other.Attributes.len() {
+    pub fn equal(&self, other: &RelativeDN) -> bool {
+        if self.attributes.len() != other.attributes.len() {
             return false;
         }
-        self.hasAllAttributes(&other.Attributes, AttributeTypeAndValue::Equal) && other.hasAllAttributes(&self.Attributes, AttributeTypeAndValue::Equal)
+        self.has_all_attributes(&other.attributes, AttributeTypeAndValue::equal) && other.has_all_attributes(&self.attributes, AttributeTypeAndValue::equal)
     }
 
     /// EqualFold is like Equal but ignores case.
-    pub fn EqualFold(&self, other: &RelativeDN) -> bool {
-        if self.Attributes.len() != other.Attributes.len() {
+    pub fn equal_fold(&self, other: &RelativeDN) -> bool {
+        if self.attributes.len() != other.attributes.len() {
             return false;
         }
-        self.hasAllAttributes(&other.Attributes, AttributeTypeAndValue::EqualFold) && other.hasAllAttributes(&self.Attributes, AttributeTypeAndValue::EqualFold)
+        self.has_all_attributes(&other.attributes, AttributeTypeAndValue::equal_fold) && other.has_all_attributes(&self.attributes, AttributeTypeAndValue::equal_fold)
     }
 
-    pub fn String(&self) -> String {
-        let mut attrs: Vec<String> = self.Attributes.iter().map(AttributeTypeAndValue::String).collect();
+    pub fn string(&self) -> String {
+        let mut attrs: Vec<String> = self.attributes.iter().map(AttributeTypeAndValue::string).collect();
         attrs.sort();
         attrs.join("+")
     }
@@ -341,24 +341,24 @@ impl RelativeDN {
 
 impl fmt::Display for RelativeDN {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }
 
 /// DN - a distinguished name made of RDNs (most specific first, as written).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct DN {
-    pub RDNs: Vec<RelativeDN>,
+    pub rd_ns: Vec<RelativeDN>,
 }
 
 impl DN {
     /// Equal returns true if the DNs are equal as defined by rfc4517 4.2.15 (distinguishedNameMatch).
-    pub fn Equal(&self, other: &DN) -> bool {
-        if self.RDNs.len() != other.RDNs.len() {
+    pub fn equal(&self, other: &DN) -> bool {
+        if self.rd_ns.len() != other.rd_ns.len() {
             return false;
         }
-        for i in 0..self.RDNs.len() {
-            if !self.RDNs[i].Equal(&other.RDNs[i]) {
+        for i in 0..self.rd_ns.len() {
+            if !self.rd_ns[i].equal(&other.rd_ns[i]) {
                 return false;
             }
         }
@@ -366,12 +366,12 @@ impl DN {
     }
 
     /// EqualFold returns true if the DNs are equal ignoring case.
-    pub fn EqualFold(&self, other: &DN) -> bool {
-        if self.RDNs.len() != other.RDNs.len() {
+    pub fn equal_fold(&self, other: &DN) -> bool {
+        if self.rd_ns.len() != other.rd_ns.len() {
             return false;
         }
-        for i in 0..self.RDNs.len() {
-            if !self.RDNs[i].EqualFold(&other.RDNs[i]) {
+        for i in 0..self.rd_ns.len() {
+            if !self.rd_ns[i].equal_fold(&other.rd_ns[i]) {
                 return false;
             }
         }
@@ -380,14 +380,14 @@ impl DN {
 
     /// AncestorOf returns true if the other DN consists of at least one RDN followed by all the RDNs of the current DN.
     /// "ou=widgets,o=acme.com" is an ancestor of "ou=sprockets,ou=widgets,o=acme.com"
-    pub fn AncestorOf(&self, other: &DN) -> bool {
-        if self.RDNs.len() >= other.RDNs.len() {
+    pub fn ancestor_of(&self, other: &DN) -> bool {
+        if self.rd_ns.len() >= other.rd_ns.len() {
             return false;
         }
         // Take the last `len(d.RDNs)` RDNs from the other DN to compare against
-        let otherRDNs = &other.RDNs[other.RDNs.len() - self.RDNs.len()..];
-        for i in 0..self.RDNs.len() {
-            if !self.RDNs[i].Equal(&otherRDNs[i]) {
+        let other_rd_ns = &other.rd_ns[other.rd_ns.len() - self.rd_ns.len()..];
+        for i in 0..self.rd_ns.len() {
+            if !self.rd_ns[i].equal(&other_rd_ns[i]) {
                 return false;
             }
         }
@@ -395,13 +395,13 @@ impl DN {
     }
 
     /// AncestorOfFold is AncestorOf ignoring case.
-    pub fn AncestorOfFold(&self, other: &DN) -> bool {
-        if self.RDNs.len() >= other.RDNs.len() {
+    pub fn ancestor_of_fold(&self, other: &DN) -> bool {
+        if self.rd_ns.len() >= other.rd_ns.len() {
             return false;
         }
-        let otherRDNs = &other.RDNs[other.RDNs.len() - self.RDNs.len()..];
-        for i in 0..self.RDNs.len() {
-            if !self.RDNs[i].EqualFold(&otherRDNs[i]) {
+        let other_rd_ns = &other.rd_ns[other.rd_ns.len() - self.rd_ns.len()..];
+        for i in 0..self.rd_ns.len() {
+            if !self.rd_ns[i].equal_fold(&other_rd_ns[i]) {
                 return false;
             }
         }
@@ -410,13 +410,13 @@ impl DN {
 
     /// String returns a normalized string representation of this DN which is the
     /// join of all attributes (sorted in the order they were parsed) with escaped values.
-    pub fn String(&self) -> String {
-        self.RDNs.iter().map(RelativeDN::String).collect::<Vec<_>>().join(",")
+    pub fn string(&self) -> String {
+        self.rd_ns.iter().map(RelativeDN::string).collect::<Vec<_>>().join(",")
     }
 }
 
 impl fmt::Display for DN {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }

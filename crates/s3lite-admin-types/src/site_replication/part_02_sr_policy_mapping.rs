@@ -14,15 +14,15 @@ use crate::gomap::GoMap;
 #[serde(default)]
 pub struct SRPolicyMapping {
     #[serde(rename = "userOrGroup")]
-    pub UserOrGroup: String,
+    pub user_or_group: String,
     #[serde(rename = "userType")]
-    pub UserType: i32,
+    pub user_type: i32,
     #[serde(rename = "isGroup")]
-    pub IsGroup: bool,
+    pub is_group: bool,
     #[serde(rename = "policy")]
-    pub Policy: String,
+    pub policy: String,
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// SRIAMPolicy - represents an IAM policy.
@@ -30,9 +30,9 @@ pub struct SRPolicyMapping {
 #[serde(default)]
 pub struct SRIAMPolicy {
     #[serde(rename = "policy", with = "admin_rawjson")]
-    pub Policy: Vec<u8>, // json.RawMessage
+    pub policy: Vec<u8>, // json.RawMessage
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// SRIAMUser - represents a regular (IAM) user to be replicated. A nil UserReq
@@ -41,11 +41,11 @@ pub struct SRIAMPolicy {
 #[serde(default)]
 pub struct SRIAMUser {
     #[serde(rename = "accessKey")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "isDeleteReq")]
-    pub IsDeleteReq: bool,
+    pub is_delete_req: bool,
     #[serde(rename = "userReq")]
-    pub UserReq: Option<AddOrUpdateUserReq>,
+    pub user_req: Option<AddOrUpdateUserReq>,
 }
 
 /// SRGroupInfo - represents a regular (IAM) user to be replicated.
@@ -53,7 +53,7 @@ pub struct SRIAMUser {
 #[serde(default)]
 pub struct SRGroupInfo {
     #[serde(rename = "updateReq")]
-    pub UpdateReq: GroupAddRemove,
+    pub update_req: GroupAddRemove,
 }
 
 /// SRSessionPolicy - represents a session policy to be replicated.
@@ -65,27 +65,27 @@ pub type SRSessionPolicy = Vec<u8>;
 #[serde(default)]
 pub struct SRSvcAccCreate {
     #[serde(rename = "parent")]
-    pub Parent: String,
+    pub parent: String,
     #[serde(rename = "accessKey")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "secretKey")]
-    pub SecretKey: String,
+    pub secret_key: String,
     #[serde(rename = "groups")]
-    pub Groups: Vec<String>,
+    pub groups: Vec<String>,
     #[serde(rename = "claims")]
-    pub Claims: HashMap<String, serde_json::Value>,
+    pub claims: HashMap<String, serde_json::Value>,
     #[serde(rename = "sessionPolicy", with = "admin_rawjson")]
-    pub SessionPolicy: SRSessionPolicy,
+    pub session_policy: SRSessionPolicy,
     #[serde(rename = "status")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "description")]
-    pub Description: String,
+    pub description: String,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<Timestamp>,
+    pub expiration: Option<Timestamp>,
     #[serde(rename = "apiVersion", skip_serializing_if = "String::is_empty")]
-    pub APIVersion: String,
+    pub api_version: String,
 }
 
 /// SRSvcAccUpdate - update operation
@@ -93,19 +93,19 @@ pub struct SRSvcAccCreate {
 #[serde(default)]
 pub struct SRSvcAccUpdate {
     #[serde(rename = "accessKey")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "secretKey")]
-    pub SecretKey: String,
+    pub secret_key: String,
     #[serde(rename = "status")]
-    pub Status: String,
+    pub status: String,
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "description")]
-    pub Description: String,
+    pub description: String,
     #[serde(rename = "sessionPolicy", with = "admin_rawjson")]
-    pub SessionPolicy: SRSessionPolicy,
+    pub session_policy: SRSessionPolicy,
     #[serde(rename = "expiration", skip_serializing_if = "Option::is_none")]
-    pub Expiration: Option<Timestamp>,
+    pub expiration: Option<Timestamp>,
 }
 
 /// SRSvcAccDelete - delete operation
@@ -113,7 +113,7 @@ pub struct SRSvcAccUpdate {
 #[serde(default)]
 pub struct SRSvcAccDelete {
     #[serde(rename = "accessKey")]
-    pub AccessKey: String,
+    pub access_key: String,
 }
 
 /// SRSvcAccChange - sum-type to represent an svc account change.
@@ -121,11 +121,11 @@ pub struct SRSvcAccDelete {
 #[serde(default)]
 pub struct SRSvcAccChange {
     #[serde(rename = "crSvcAccCreate")]
-    pub Create: Option<SRSvcAccCreate>,
+    pub create: Option<SRSvcAccCreate>,
     #[serde(rename = "crSvcAccUpdate")]
-    pub Update: Option<SRSvcAccUpdate>,
+    pub update: Option<SRSvcAccUpdate>,
     #[serde(rename = "crSvcAccDelete")]
-    pub Delete: Option<SRSvcAccDelete>,
+    pub delete: Option<SRSvcAccDelete>,
 }
 
 /// SRSTSCredential - represents an STS credential to be replicated.
@@ -133,15 +133,15 @@ pub struct SRSvcAccChange {
 #[serde(default)]
 pub struct SRSTSCredential {
     #[serde(rename = "accessKey")]
-    pub AccessKey: String,
+    pub access_key: String,
     #[serde(rename = "secretKey")]
-    pub SecretKey: String,
+    pub secret_key: String,
     #[serde(rename = "sessionToken")]
-    pub SessionToken: String,
+    pub session_token: String,
     #[serde(rename = "parentUser")]
-    pub ParentUser: String,
+    pub parent_user: String,
     #[serde(rename = "parentPolicyMapping")]
-    pub ParentPolicyMapping: String,
+    pub parent_policy_mapping: String,
 }
 
 /// ILMExpiryRule - represents an ILM expiry rule
@@ -149,11 +149,11 @@ pub struct SRSTSCredential {
 #[serde(default)]
 pub struct ILMExpiryRule {
     #[serde(rename = "ilm-rule")]
-    pub ILMRule: String,
+    pub ilm_rule: String,
     #[serde(rename = "bucket")]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// SRIAMItem - represents an IAM object that will be copied to a peer.
@@ -161,41 +161,41 @@ pub struct ILMExpiryRule {
 #[serde(default)]
 pub struct SRIAMItem {
     #[serde(rename = "type")]
-    pub Type: String,
+    pub type_: String,
 
     // Name and Policy
     #[serde(rename = "name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "policy", with = "admin_rawjson", skip_serializing_if = "Vec::is_empty")]
-    pub Policy: Vec<u8>, // json.RawMessage
+    pub policy: Vec<u8>, // json.RawMessage
 
     // Policy mapping
     #[serde(rename = "policyMapping")]
-    pub PolicyMapping: Option<SRPolicyMapping>,
+    pub policy_mapping: Option<SRPolicyMapping>,
 
     // CreateUser/UpdateUser/DeleteUser
     #[serde(rename = "iamUser")]
-    pub IAMUser: Option<SRIAMUser>,
+    pub iam_user: Option<SRIAMUser>,
 
     // GroupInfo - used for group creation and membership changes
     #[serde(rename = "groupInfo")]
-    pub GroupInfo: Option<SRGroupInfo>,
+    pub group_info: Option<SRGroupInfo>,
 
     // ServiceAccountChange - service account update
     #[serde(rename = "serviceAccountChange")]
-    pub SvcAccChange: Option<SRSvcAccChange>,
+    pub svc_acc_change: Option<SRSvcAccChange>,
 
     // STSCredential - STS account info
     #[serde(rename = "stsCredential")]
-    pub STSCredential: Option<SRSTSCredential>,
+    pub sts_credential: Option<SRSTSCredential>,
 
     // ILMExpiryRule - ILM expiry rule
     #[serde(rename = "ilmExpiryRule", skip_serializing_if = "Option::is_none")]
-    pub ILMExpiryRule: Option<ILMExpiryRule>,
+    pub ilm_expiry_rule: Option<ILMExpiryRule>,
 
     // Time at which the entity was updated
     #[serde(rename = "updatedAt", serialize_with = "ser_go_time")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -207,31 +207,31 @@ pub struct SRIAMItem {
 #[serde(default)]
 pub struct SRInfo {
     #[serde(rename = "Enabled")]
-    pub Enabled: bool,
+    pub enabled: bool,
     #[serde(rename = "Name")]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "DeploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "Buckets")]
-    pub Buckets: GoMap<String, SRBucketInfo>, // map of bucket metadata info
+    pub buckets: GoMap<String, SRBucketInfo>, // map of bucket metadata info
     #[serde(rename = "Policies")]
-    pub Policies: GoMap<String, SRIAMPolicy>, // map of IAM policy name to content
+    pub policies: GoMap<String, SRIAMPolicy>, // map of IAM policy name to content
     #[serde(rename = "UserPolicies")]
-    pub UserPolicies: GoMap<String, SRPolicyMapping>, // map of username -> user policy mapping
+    pub user_policies: GoMap<String, SRPolicyMapping>, // map of username -> user policy mapping
     #[serde(rename = "UserInfoMap")]
-    pub UserInfoMap: GoMap<String, UserInfo>, // map of user name to UserInfo
+    pub user_info_map: GoMap<String, UserInfo>, // map of user name to UserInfo
     #[serde(rename = "GroupDescMap")]
-    pub GroupDescMap: GoMap<String, GroupDesc>, // map of group name to GroupDesc
+    pub group_desc_map: GoMap<String, GroupDesc>, // map of group name to GroupDesc
     #[serde(rename = "GroupPolicies")]
-    pub GroupPolicies: GoMap<String, SRPolicyMapping>, // map of groupname -> group policy mapping
+    pub group_policies: GoMap<String, SRPolicyMapping>, // map of groupname -> group policy mapping
     #[serde(rename = "ReplicationCfg")]
-    pub ReplicationCfg: GoMap<String, serde_json::Value>, // map of bucket -> replication config (never populated by the server: always nil)
+    pub replication_cfg: GoMap<String, serde_json::Value>, // map of bucket -> replication config (never populated by the server: always nil)
     #[serde(rename = "ILMExpiryRules")]
-    pub ILMExpiryRules: GoMap<String, ILMExpiryRule>, // map of ILM expiry rule ID -> rule
+    pub ilm_expiry_rules: GoMap<String, ILMExpiryRule>, // map of ILM expiry rule ID -> rule
     #[serde(rename = "State")]
-    pub State: SRStateInfo, // peer state
+    pub state: SRStateInfo, // peer state
     #[serde(rename = "apiVersion", skip_serializing_if = "String::is_empty")]
-    pub APIVersion: String,
+    pub api_version: String,
 }
 
 /// SRStatusOptions holds SR status options
@@ -239,25 +239,25 @@ pub struct SRInfo {
 #[serde(default)]
 pub struct SRStatusOptions {
     #[serde(rename = "Buckets")]
-    pub Buckets: bool,
+    pub buckets: bool,
     #[serde(rename = "Policies")]
-    pub Policies: bool,
+    pub policies: bool,
     #[serde(rename = "Users")]
-    pub Users: bool,
+    pub users: bool,
     #[serde(rename = "Groups")]
-    pub Groups: bool,
+    pub groups: bool,
     #[serde(rename = "Metrics")]
-    pub Metrics: bool,
+    pub metrics: bool,
     #[serde(rename = "PeerState")]
-    pub PeerState: bool,
+    pub peer_state: bool,
     #[serde(rename = "ILMExpiryRules")]
-    pub ILMExpiryRules: bool,
+    pub ilm_expiry_rules: bool,
     #[serde(rename = "ShowDeleted")]
-    pub ShowDeleted: bool,
+    pub show_deleted: bool,
     #[serde(rename = "Entity")]
-    pub Entity: SREntityType,
+    pub entity: SREntityType,
     #[serde(rename = "EntityValue")]
-    pub EntityValue: String,
+    pub entity_value: String,
 }
 
 /// SRBucketStatsSummary has status of bucket metadata replication
@@ -265,45 +265,45 @@ pub struct SRStatusOptions {
 #[serde(default)]
 pub struct SRBucketStatsSummary {
     #[serde(rename = "DeploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "HasBucket")]
-    pub HasBucket: bool,
+    pub has_bucket: bool,
     #[serde(rename = "BucketMarkedDeleted")]
-    pub BucketMarkedDeleted: bool,
+    pub bucket_marked_deleted: bool,
 
     #[serde(rename = "TagMismatch")]
-    pub TagMismatch: bool,
+    pub tag_mismatch: bool,
     #[serde(rename = "VersioningConfigMismatch")]
-    pub VersioningConfigMismatch: bool,
+    pub versioning_config_mismatch: bool,
     #[serde(rename = "OLockConfigMismatch")]
-    pub OLockConfigMismatch: bool,
+    pub o_lock_config_mismatch: bool,
     #[serde(rename = "PolicyMismatch")]
-    pub PolicyMismatch: bool,
+    pub policy_mismatch: bool,
     #[serde(rename = "SSEConfigMismatch")]
-    pub SSEConfigMismatch: bool,
+    pub sse_config_mismatch: bool,
     #[serde(rename = "ReplicationCfgMismatch")]
-    pub ReplicationCfgMismatch: bool,
+    pub replication_cfg_mismatch: bool,
     #[serde(rename = "QuotaCfgMismatch")]
-    pub QuotaCfgMismatch: bool,
+    pub quota_cfg_mismatch: bool,
     #[serde(rename = "CorsCfgMismatch")]
-    pub CorsCfgMismatch: bool,
+    pub cors_cfg_mismatch: bool,
 
     #[serde(rename = "HasTagsSet")]
-    pub HasTagsSet: bool,
+    pub has_tags_set: bool,
     #[serde(rename = "HasOLockConfigSet")]
-    pub HasOLockConfigSet: bool,
+    pub has_o_lock_config_set: bool,
     #[serde(rename = "HasPolicySet")]
-    pub HasPolicySet: bool,
+    pub has_policy_set: bool,
     #[serde(rename = "HasSSECfgSet")]
-    pub HasSSECfgSet: bool,
+    pub has_sse_cfg_set: bool,
     #[serde(rename = "HasReplicationCfg")]
-    pub HasReplicationCfg: bool,
+    pub has_replication_cfg: bool,
     #[serde(rename = "HasQuotaCfgSet")]
-    pub HasQuotaCfgSet: bool,
+    pub has_quota_cfg_set: bool,
     #[serde(rename = "HasCorsCfgSet")]
-    pub HasCorsCfgSet: bool,
+    pub has_cors_cfg_set: bool,
     #[serde(rename = "APIVersion")]
-    pub APIVersion: String,
+    pub api_version: String,
 }
 
 /// SRPolicyStatsSummary has status of policy replication
@@ -311,13 +311,13 @@ pub struct SRBucketStatsSummary {
 #[serde(default)]
 pub struct SRPolicyStatsSummary {
     #[serde(rename = "DeploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "PolicyMismatch")]
-    pub PolicyMismatch: bool,
+    pub policy_mismatch: bool,
     #[serde(rename = "HasPolicy")]
-    pub HasPolicy: bool,
+    pub has_policy: bool,
     #[serde(rename = "APIVersion")]
-    pub APIVersion: String,
+    pub api_version: String,
 }
 
 /// SRUserStatsSummary has status of user replication
@@ -325,17 +325,17 @@ pub struct SRPolicyStatsSummary {
 #[serde(default)]
 pub struct SRUserStatsSummary {
     #[serde(rename = "DeploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "PolicyMismatch")]
-    pub PolicyMismatch: bool,
+    pub policy_mismatch: bool,
     #[serde(rename = "UserInfoMismatch")]
-    pub UserInfoMismatch: bool,
+    pub user_info_mismatch: bool,
     #[serde(rename = "HasUser")]
-    pub HasUser: bool,
+    pub has_user: bool,
     #[serde(rename = "HasPolicyMapping")]
-    pub HasPolicyMapping: bool,
+    pub has_policy_mapping: bool,
     #[serde(rename = "APIVersion")]
-    pub APIVersion: String,
+    pub api_version: String,
 }
 
 /// SRGroupStatsSummary has status of group replication
@@ -343,17 +343,17 @@ pub struct SRUserStatsSummary {
 #[serde(default)]
 pub struct SRGroupStatsSummary {
     #[serde(rename = "DeploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "PolicyMismatch")]
-    pub PolicyMismatch: bool,
+    pub policy_mismatch: bool,
     #[serde(rename = "HasGroup")]
-    pub HasGroup: bool,
+    pub has_group: bool,
     #[serde(rename = "GroupDescMismatch")]
-    pub GroupDescMismatch: bool,
+    pub group_desc_mismatch: bool,
     #[serde(rename = "HasPolicyMapping")]
-    pub HasPolicyMapping: bool,
+    pub has_policy_mapping: bool,
     #[serde(rename = "APIVersion")]
-    pub APIVersion: String,
+    pub api_version: String,
 }
 
 /// SRILMExpiryStatsSummary has status of ILM Expiry rules metadata replication
@@ -361,11 +361,11 @@ pub struct SRGroupStatsSummary {
 #[serde(default)]
 pub struct SRILMExpiryStatsSummary {
     #[serde(rename = "DeploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "ILMExpiryRuleMismatch")]
-    pub ILMExpiryRuleMismatch: bool,
+    pub ilm_expiry_rule_mismatch: bool,
     #[serde(rename = "HasILMExpiryRules")]
-    pub HasILMExpiryRules: bool,
+    pub has_ilm_expiry_rules: bool,
     #[serde(rename = "APIVersion")]
-    pub APIVersion: String,
+    pub api_version: String,
 }

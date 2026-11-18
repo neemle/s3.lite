@@ -3,45 +3,45 @@ use super::super::*;
 use crate::prelude::*;
 use crate::internal::http as xhttp;
 
-impl erasureObjects {
+impl ErasureObjects {
 
     // DecomTieredObject - moves tiered object to another pool during decommissioning.
-    pub async fn DecomTieredObject(&self, bucket: &str, object: &str, mut fi: FileInfo, opts: ObjectOptions) -> Result<()> {
+    pub async fn decom_tiered_object(&self, bucket: &str, object: &str, mut fi: FileInfo, opts: ObjectOptions) -> Result<()> {
         // No metadata is set, allocate a new one. (UserDefined is a plain HashMap; nil check is a no-op)
         // overlay Erasure info for this set of disks
-        let storageDisks = self.getDisks();
+        let storage_disks = self.get_disks();
         // Get parity and data drive count based on storage class metadata
-        let mut parityDrives = self.deps.cfg.storage_class.read().GetParityForSC(&opts.UserDefined.get(xhttp::AmzStorageClass).cloned().unwrap_or_default());
-        if parityDrives < 0 {
-            parityDrives = self.defaultParityCount as i32;
+        let mut parity_drives = self.deps.cfg.storage_class.read().get_parity_for_sc(&opts.user_defined.get(xhttp::AMZ_STORAGE_CLASS).cloned().unwrap_or_default());
+        if parity_drives < 0 {
+            parity_drives = self.default_parity_count as i32;
         }
-        let dataDrives = storageDisks.len() as i32 - parityDrives;
+        let data_drives = storage_disks.len() as i32 - parity_drives;
 
         // we now know the number of blocks this object needs for data and parity.
         // writeQuorum is dataBlocks + 1
-        let mut writeQuorum = dataDrives;
-        if dataDrives == parityDrives {
-            writeQuorum += 1;
+        let mut write_quorum = data_drives;
+        if data_drives == parity_drives {
+            write_quorum += 1;
         }
 
         // Initialize parts metadata
-        let mut partsMetadata: Vec<FileInfo> = vec![FileInfo::default(); storageDisks.len()];
+        let mut parts_metadata: Vec<FileInfo> = vec![FileInfo::default(); storage_disks.len()];
 
-        let fi2 = newFileInfo(&pathJoin(&[bucket, object]), dataDrives as isize, parityDrives as isize);
-        fi.Erasure = fi2.Erasure.clone();
+        let fi2 = new_file_info(&path_join(&[bucket, object]), data_drives as isize, parity_drives as isize);
+        fi.erasure = fi2.erasure.clone();
         // Initialize erasure metadata.
-        for index in 0..partsMetadata.len() {
-            partsMetadata[index] = fi.clone();
-            partsMetadata[index].Erasure.Index = index + 1;
+        for index in 0..parts_metadata.len() {
+            parts_metadata[index] = fi.clone();
+            parts_metadata[index].erasure.index = index + 1;
         }
 
         // Order disks according to erasure distribution
-        let (onlineDisks, pm) = shuffleDisksAndPartsMetadata(&storageDisks, &partsMetadata, &fi);
-        partsMetadata = pm;
+        let (online_disks, pm) = shuffle_disks_and_parts_metadata(&storage_disks, &parts_metadata, &fi);
+        parts_metadata = pm;
 
-        let (_, werr) = writeUniqueFileInfo(&GlobalContext, &onlineDisks, "", bucket, object, &partsMetadata, writeQuorum as i64).await;
+        let (_, werr) = write_unique_file_info(&GLOBAL_CONTEXT, &online_disks, "", bucket, object, &parts_metadata, write_quorum as i64).await;
         if let Some(err) = werr {
-            return Err(toObjectErr(err, &[bucket, object]));
+            return Err(to_object_err(err, &[bucket, object]));
         }
 
         Ok(())

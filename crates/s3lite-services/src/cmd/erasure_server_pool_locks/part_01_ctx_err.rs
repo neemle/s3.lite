@@ -10,12 +10,12 @@ use s3lite_ctx::Ctx;
 
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
+pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     ctx.err().map(Into::into)
 }
 
 // context.WithTimeout on a CancellationToken
-pub(super) fn ctx_WithTimeout(parent: &Ctx, d: Duration) -> (Ctx, Box<dyn FnOnce() + Send>) {
+pub(super) fn ctx_with_timeout(parent: &Ctx, d: Duration) -> (Ctx, Box<dyn FnOnce() + Send>) {
     let c = parent.with_timeout(d);
     let canceller = c.clone();
     (c, Box::new(move || canceller.cancel()))
@@ -38,38 +38,38 @@ pub(super) fn ctx_WithTimeout(parent: &Ctx, d: Duration) -> (Ctx, Box<dyn FnOnce
 // bucket and IAM metadata locks, format and leader coordination, and the
 // /[replicate]/ serializer.
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // NewObjectNSLock returns the lock of one object in the lock domain that its
     // writes use: in a single pool the object's own erasure set, otherwise the
     // pools lock. Directory objects are named as storage names them.
-    pub fn NewObjectNSLock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
+    pub fn new_object_ns_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
         let mut object = object.to_string();
-        if self.SinglePool() {
-            object = encodeDirObject(&object);
+        if self.single_pool() {
+            object = encode_dir_object(&object);
         }
-        self.objectNSLock(bucket, &object, &object)
+        self.object_ns_lock(bucket, &object, &object)
     }
 
     // uploadIDNSLock returns the guard of one upload ID. It is chosen by the
     // upload's object, as PutObjectPart locks it in that object's set; the name
     // locked stays object/uploadID.
-    pub(crate) fn uploadIDNSLock(&self, bucket: &str, object: &str, uploadID: &str) -> Arc<dyn RWLocker> {
-        self.objectNSLock(bucket, object, &pathJoin(&[object, uploadID]))
+    pub(crate) fn upload_idns_lock(&self, bucket: &str, object: &str, upload_id: &str) -> Arc<dyn RWLocker> {
+        self.object_ns_lock(bucket, object, &path_join(&[object, upload_id]))
     }
 
     // objectNSLock returns the lock of resource, a name owned by object, in the
     // lock domain of object.
-    pub(crate) fn objectNSLock(&self, bucket: &str, object: &str, resource: &str) -> Arc<dyn RWLocker> {
-        if self.SinglePool() {
-            return self.serverPools[0].getHashedSet(&encodeDirObject(object)).NewNSLock(bucket, resource);
+    pub(crate) fn object_ns_lock(&self, bucket: &str, object: &str, resource: &str) -> Arc<dyn RWLocker> {
+        if self.single_pool() {
+            return self.server_pools[0].get_hashed_set(&encode_dir_object(object)).new_ns_lock(bucket, resource);
         }
-        self.NewNSLock(bucket, resource)
+        self.new_ns_lock(bucket, resource)
     }
 }
 
-pub use s3lite_types::reloc::erasure::objectLockRequest;
+pub use s3lite_types::reloc::erasure::ObjectLockRequest;
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // lockObjects takes the locks of several objects, such as the source and
     // destination of a copy, before any of them is read. A name that appears twice
     // gets one lock, a write lock if either asks for one. The locks are taken in
@@ -78,10 +78,10 @@ impl erasureServerPools {
     // that orders its locks differently, cannot hold each other forever. The
     // returned context ends when any of the locks is lost; the returned function
     // releases them all.
-    pub async fn lockObjects(&self, ctx: &Ctx, reqs: Vec<objectLockRequest>) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+    pub async fn lock_objects(&self, ctx: &Ctx, reqs: Vec<ObjectLockRequest>) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
         #[derive(Clone)]
-        struct entry {
-            objectLockRequest: objectLockRequest,
+        struct Entry {
+            object_lock_request: ObjectLockRequest,
             domain: i64,
             resource: String,
         }
@@ -89,21 +89,21 @@ impl erasureServerPools {
         // name the lockers see; the domain is the set whose lockers grant it,
         // or 0 where every set shares one local table or the pools lock
         // applies.
-        let splitDomains = self.SinglePool() && !self.serverPools[0].sharesLocalNSLock();
-        let mut locks: Vec<entry> = Vec::with_capacity(reqs.len());
+        let split_domains = self.single_pool() && !self.server_pools[0].shares_local_ns_lock();
+        let mut locks: Vec<Entry> = Vec::with_capacity(reqs.len());
         for mut r in reqs {
-            r.object = encodeDirObject(&r.object);
+            r.object = encode_dir_object(&r.object);
             let mut domain: i64 = 0;
-            if splitDomains {
-                domain = self.serverPools[0].getHashedSetIndex(&r.object) as i64;
+            if split_domains {
+                domain = self.server_pools[0].get_hashed_set_index(&r.object) as i64;
             }
-            let resource = pathJoin(&[&r.bucket, &r.object]);
+            let resource = path_join(&[&r.bucket, &r.object]);
             let i = locks.iter().position(|e| e.domain == domain && e.resource == resource);
             if let Some(i) = i {
-                locks[i].objectLockRequest.write = locks[i].objectLockRequest.write || r.write;
+                locks[i].object_lock_request.write = locks[i].object_lock_request.write || r.write;
                 continue;
             }
-            locks.push(entry { objectLockRequest: r, domain, resource });
+            locks.push(Entry { object_lock_request: r, domain, resource });
         }
         locks.sort_by(|a, b| {
             if a.domain != b.domain {
@@ -111,27 +111,27 @@ impl erasureServerPools {
             }
             a.resource.cmp(&b.resource)
         });
-        let mut nsLocks: Vec<nsLockRequest> = Vec::with_capacity(locks.len());
+        let mut ns_locks: Vec<NsLockRequest> = Vec::with_capacity(locks.len());
         for l in locks.iter() {
-            let bucket = l.objectLockRequest.bucket.clone();
-            let object = l.objectLockRequest.object.clone();
-            nsLocks.push(nsLockRequest {
-                newLock: Box::new(move || self.NewObjectNSLock(&bucket, &object)),
-                write: l.objectLockRequest.write,
+            let bucket = l.object_lock_request.bucket.clone();
+            let object = l.object_lock_request.object.clone();
+            ns_locks.push(NsLockRequest {
+                new_lock: Box::new(move || self.new_object_ns_lock(&bucket, &object)),
+                write: l.object_lock_request.write,
                 atomic: true,
             });
         }
-        getNSLocks(ctx, nsLocks, &self.deps.operation_timeout).await
+        get_ns_locks(ctx, ns_locks, &self.deps.operation_timeout).await
     }
 }
 
 // nsLockRequest is one lock of a transactional acquisition.
-pub(crate) struct nsLockRequest<'a> {
+pub(crate) struct NsLockRequest<'a> {
     // newLock returns a new instance of the lock for each attempt. An
     // instance names its holder, and a distributed unlock retries in the
     // background; a later attempt with the same instance could be released
     // by such a retry of the attempt before.
-    pub newLock: Box<dyn Fn() -> Arc<dyn RWLocker> + Send + Sync + 'a>,
+    pub new_lock: Box<dyn Fn() -> Arc<dyn RWLocker> + Send + Sync + 'a>,
     pub write: bool,
     // atomic: the lock is granted as a whole or not at all. A distributed
     // lock is, also over several names. The local backend takes several
@@ -141,9 +141,9 @@ pub(crate) struct nsLockRequest<'a> {
 }
 
 // nsLockTryTimeout bounds each wait for a lock while holding another.
-pub(crate) const nsLockTryTimeout: Duration = Duration::from_secs(2);
+pub(crate) const NS_LOCK_TRY_TIMEOUT: Duration = Duration::from_secs(2);
 // nsLockRetryWait is the longest random pause before a new attempt.
-pub(crate) const nsLockRetryWait: Duration = Duration::from_millis(250);
+pub(crate) const NS_LOCK_RETRY_WAIT: Duration = Duration::from_millis(250);
 
 // getNSLocks acquires every lock of locks, in their order, or none. While it
 // holds a lock it waits for the next one only up to nsLockTryTimeout; then it
@@ -156,61 +156,61 @@ pub(crate) const nsLockRetryWait: Duration = Duration::from_millis(250);
 // holds nothing can last for the rest of the timeout. Each lock is taken in
 // the context of the one before, so the returned context ends when any
 // lease is lost.
-pub(crate) async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dynamicTimeout) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
-    struct held {
+pub(crate) async fn get_ns_locks(ctx: &Ctx, locks: Vec<NsLockRequest<'_>>, timeout: &DynamicTimeout) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+    struct Held {
         lock: Arc<dyn RWLocker>,
         write: bool,
         lkctx: LockContext,
     }
-    fn release(hs: Vec<held>) {
+    fn release(hs: Vec<Held>) {
         for h in hs.into_iter().rev() {
             if h.write {
-                h.lock.Unlock(h.lkctx);
+                h.lock.unlock_exclusive(h.lkctx);
             } else {
-                h.lock.RUnlock(h.lkctx);
+                h.lock.r_unlock(h.lkctx);
             }
         }
     }
     // Fail as a single lock does: a canceled request with its own error,
     // anything else as a timeout.
     let failed = || -> Error {
-        if let Some(err) = ctx_Err(ctx)
+        if let Some(err) = context_error(ctx)
             && s3lite_ctx::is_canceled(&err) {
                 return err;
             }
         Error::from(OperationTimedOut {})
     };
     let start = std::time::Instant::now();
-    let deadline = start + timeout.Timeout();
+    let deadline = start + timeout.timeout();
     loop {
-        let mut hs: Vec<held> = Vec::with_capacity(locks.len());
+        let mut hs: Vec<Held> = Vec::with_capacity(locks.len());
         let mut lctx = ctx.clone();
         let mut err: Option<Error> = None;
         let mut blocked: i64 = -1;
         for (k, l) in locks.iter().enumerate() {
             let mut wait = deadline.saturating_duration_since(std::time::Instant::now());
             if !hs.is_empty() || !l.atomic {
-                wait = std::cmp::min(wait, nsLockTryTimeout);
+                wait = std::cmp::min(wait, NS_LOCK_TRY_TIMEOUT);
             }
             if wait.is_zero() {
                 err = Some(Error::from(OperationTimedOut {}));
                 break;
             }
-            let lk = (l.newLock)();
-            let r#try = newDynamicTimeout(wait, wait);
+            let lk = (l.new_lock)();
+            let r#try = new_dynamic_timeout(wait, wait);
             // The local backend waits up to the timeout for each name: bound
             // the whole attempt by its context instead.
             let mut tctx = lctx.clone();
             let mut cancel: Option<Box<dyn FnOnce() + Send>> = None;
             if !l.atomic {
-                let (c, f) = ctx_WithTimeout(&lctx, wait);
+                let (c, f) = ctx_with_timeout(&lctx, wait);
                 tctx = c;
                 cancel = Some(f);
             }
             let res = if l.write {
-                lk.GetLock(&tctx, &r#try).await
+                lk.get_lock(&tctx, &r#try).await
             } else {
-                lk.GetRLock(&tctx, &r#try).await
+                lk.get_r_lock(&tctx, &r#try).await
             };
             if let Some(cancel) = cancel {
                 cancel();
@@ -228,11 +228,11 @@ pub(crate) async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout
             if !l.atomic {
                 lkctx.ctx = lctx.clone();
             }
-            lctx = lkctx.Context();
-            hs.push(held { lock: lk, write: l.write, lkctx });
+            lctx = lkctx.context();
+            hs.push(Held { lock: lk, write: l.write, lkctx });
         }
         let Some(e) = err else {
-            timeout.LogSuccess(start.elapsed());
+            timeout.log_success(start.elapsed());
             if hs.is_empty() {
                 return Ok((
                     LockContext {
@@ -253,7 +253,7 @@ pub(crate) async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout
         release(hs);
         // A lost lease cancels the context of a later wait; only the
         // request's own context ends the attempts.
-        if ctx_Err(ctx).is_some() || (s3lite_errkit::find::<_, OperationTimedOut>(&e).is_none() && !s3lite_ctx::is_canceled(&e)) {
+        if context_error(ctx).is_some() || (s3lite_errkit::find::<_, OperationTimedOut>(&e).is_none() && !s3lite_ctx::is_canceled(&e)) {
             return Err(e);
         }
         if blocked >= 0 {
@@ -264,37 +264,37 @@ pub(crate) async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout
             let l = &locks[blocked];
             let wait = deadline.saturating_duration_since(std::time::Instant::now());
             if wait.is_zero() {
-                timeout.LogFailure();
+                timeout.log_failure();
                 return Err(Error::from(OperationTimedOut {}));
             }
-            let lk = (l.newLock)();
-            let r#try = newDynamicTimeout(wait, wait);
+            let lk = (l.new_lock)();
+            let r#try = new_dynamic_timeout(wait, wait);
             let res = if l.write {
-                lk.GetLock(ctx, &r#try).await
+                lk.get_lock(ctx, &r#try).await
             } else {
-                lk.GetRLock(ctx, &r#try).await
+                lk.get_r_lock(ctx, &r#try).await
             };
             let lkctx = match res {
                 Ok(lkctx) => lkctx,
                 Err(e) => {
-                    if ctx_Err(ctx).is_some() {
+                    if context_error(ctx).is_some() {
                         return Err(failed());
                     }
                     if s3lite_errkit::find::<_, OperationTimedOut>(&e).is_some() {
-                        timeout.LogFailure();
+                        timeout.log_failure();
                     }
                     return Err(e);
                 }
             };
             if l.write {
-                lk.Unlock(lkctx);
+                lk.unlock_exclusive(lkctx);
             } else {
-                lk.RUnlock(lkctx);
+                lk.r_unlock(lkctx);
             }
         }
-        let pause = Duration::from_nanos(rand::rng().random_range(0..nsLockRetryWait.as_nanos() as u64)) + Duration::from_millis(1);
+        let pause = Duration::from_nanos(rand::rng().random_range(0..NS_LOCK_RETRY_WAIT.as_nanos() as u64)) + Duration::from_millis(1);
         if deadline.saturating_duration_since(std::time::Instant::now()) <= pause {
-            timeout.LogFailure();
+            timeout.log_failure();
             return Err(Error::from(OperationTimedOut {}));
         }
         tokio::select! {
@@ -306,16 +306,16 @@ pub(crate) async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout
     }
 }
 
-impl erasureSets {
+impl ErasureSets {
     // sharesLocalNSLock reports whether every set of the pool uses one local lock
     // table, as a single node does: there all sets are one lock domain.
-    pub(crate) fn sharesLocalNSLock(&self) -> bool {
-        let first = &self.sets[0].nsMutex;
-        if first.isDistErasure {
+    pub(crate) fn shares_local_ns_lock(&self) -> bool {
+        let first = &self.sets[0].ns_mutex;
+        if first.is_dist_erasure {
             return false;
         }
         for set in &self.sets[1..] {
-            if !Arc::ptr_eq(&set.nsMutex, first) {
+            if !Arc::ptr_eq(&set.ns_mutex, first) {
                 return false;
             }
         }
@@ -323,7 +323,7 @@ impl erasureSets {
     }
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // deleteObjectsInSets is the bulk delete of a single pool whose sets do not
     // share one lock table. The names are grouped by the set they hash to, the
     // lock domain of their writers. The groups run concurrently, up to
@@ -338,11 +338,11 @@ impl erasureServerPools {
     // Each result is written only by the group of its object and keeps its
     // position in objects. Replication, events and auditing stay with the
     // callers, on the merged results.
-    pub(crate) async fn deleteObjectsInSets(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], opts: ObjectOptions, dobjects: &mut Vec<DeletedObject>, derrs: &mut Vec<Option<Error>>, timeout: &dynamicTimeout) {
-        let pool = &self.serverPools[0];
+    pub(crate) async fn delete_objects_in_sets(&self, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete], opts: ObjectOptions, dobjects: &mut Vec<DeletedObject>, derrs: &mut Vec<Option<Error>>, timeout: &DynamicTimeout) {
+        let pool = &self.server_pools[0];
         let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
         for (i, obj) in objects.iter().enumerate() {
-            let idx = pool.getHashedSetIndex(&obj.ObjectName) as usize;
+            let idx = pool.get_hashed_set_index(&obj.object_name) as usize;
             groups.entry(idx).or_default().push(i);
         }
         let mut order: Vec<usize> = Vec::with_capacity(groups.len());
@@ -354,7 +354,7 @@ impl erasureServerPools {
         // Each result is written only by the group of its object: the shared
         // slices are guarded by a mutex that is held only to write.
         let shared = parking_lot::Mutex::new((std::mem::take(dobjects), std::mem::take(derrs)));
-        let sem = tokio::sync::Semaphore::new(std::cmp::min(order.len(), deleteSetGroupsDefault as usize));
+        let sem = tokio::sync::Semaphore::new(std::cmp::min(order.len(), DELETE_SET_GROUPS_DEFAULT as usize));
         futures::future::join_all(order.iter().map(|idx| {
             let members = &groups[idx];
             let sem = &sem;
@@ -362,7 +362,7 @@ impl erasureServerPools {
             let opts = opts.clone();
             async move {
                 let _permit = sem.acquire().await.unwrap();
-                self.deleteObjectsInSet(ctx, bucket, &pool.sets[*idx], objects, members, opts, shared, timeout).await;
+                self.delete_objects_in_set(ctx, bucket, &pool.sets[*idx], objects, members, opts, shared, timeout).await;
             }
         })).await;
         let (d, e) = shared.into_inner();
@@ -373,5 +373,5 @@ impl erasureServerPools {
 
 // deleteSetGroupsDefault bounds how many sets a bulk delete of one pool works
 // on at once; a test can lower it through deleteSetGroupsLimit.
-pub(crate) const deleteSetGroupsDefault: i32 = 16;
+pub(crate) const DELETE_SET_GROUPS_DEFAULT: i32 = 16;
 

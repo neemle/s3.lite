@@ -19,12 +19,12 @@ use crate::internal::ioutil::IoReadCloser;
 // io.EOF is std::io::ErrorKind::UnexpectedEof (same convention as ioutil::io_ReadFull).
 
 /// io.EOF
-pub fn io_EOF() -> Error {
+pub fn io_eof() -> Error {
     Error::new(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "EOF"))
 }
 
 /// err == io.EOF
-pub fn isEOF(err: &Error) -> bool {
+pub fn is_eof(err: &Error) -> bool {
     s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|e| e.kind() == std::io::ErrorKind::UnexpectedEof)
 }
 
@@ -38,13 +38,13 @@ impl Read for SharedRC {
 }
 
 /// bufio.ErrBufferFull / other errors returned by ReadSlice
-pub(crate) enum bufio_Err {
+pub(crate) enum BufioErr {
     ErrBufferFull,
     Other(Error),
 }
 
 /// bufio.Reader - only the parts used here (ReadSlice and Read).
-pub(crate) struct bufio_Reader {
+pub(crate) struct BufioReader {
     pub(super) buf: Vec<u8>,
     pub(super) rd: Box<dyn Read + Send>,
     pub(super) r: usize,
@@ -53,12 +53,12 @@ pub(crate) struct bufio_Reader {
 }
 
 /// bufio.NewReaderSize
-pub(crate) fn bufio_NewReaderSize(rd: Box<dyn Read + Send>, size: usize) -> bufio_Reader {
+pub(crate) fn bufio_new_reader_size(rd: Box<dyn Read + Send>, size: usize) -> BufioReader {
     let size = if size < 16 { 16 } else { size };
-    bufio_Reader { buf: vec![0u8; size], rd, r: 0, w: 0, err: None }
+    BufioReader { buf: vec![0u8; size], rd, r: 0, w: 0, err: None }
 }
 
-impl bufio_Reader {
+impl BufioReader {
     pub(super) fn fill(&mut self) {
         // Slide existing data to beginning.
         if self.r > 0 {
@@ -79,16 +79,16 @@ impl bufio_Reader {
         }
     }
 
-    pub(super) fn readErr(&mut self) -> Option<std::io::Error> {
+    pub(super) fn read_err(&mut self) -> Option<std::io::Error> {
         self.err.take()
     }
 
     /// ReadSlice reads until the first occurrence of delim in the input.
     /// The returned data is a copy (Go returns a slice of the internal buffer).
-    pub(crate) fn ReadSlice(&mut self, delim: u8) -> (Vec<u8>, Option<bufio_Err>) {
+    pub(crate) fn read_slice(&mut self, delim: u8) -> (Vec<u8>, Option<BufioErr>) {
         let mut s = 0; // search start index
         let line: Vec<u8>;
-        let mut err: Option<bufio_Err> = None;
+        let mut err: Option<BufioErr> = None;
         loop {
             // Search buffer.
             if let Some(i) = self.buf[self.r + s..self.w].iter().position(|&b| b == delim) {
@@ -102,7 +102,7 @@ impl bufio_Reader {
             if self.err.is_some() {
                 line = self.buf[self.r..self.w].to_vec();
                 self.r = self.w;
-                err = self.readErr().map(|e| bufio_Err::Other(Error::new(e)));
+                err = self.read_err().map(|e| BufioErr::Other(Error::new(e)));
                 break;
             }
 
@@ -110,7 +110,7 @@ impl bufio_Reader {
             if self.w - self.r >= self.buf.len() {
                 self.r = self.w;
                 line = self.buf.clone();
-                err = Some(bufio_Err::ErrBufferFull);
+                err = Some(BufioErr::ErrBufferFull);
                 break;
             }
 
@@ -122,14 +122,14 @@ impl bufio_Reader {
     }
 }
 
-impl Read for bufio_Reader {
+impl Read for BufioReader {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         let n = p.len();
         if n == 0 {
             return Ok(0);
         }
         if self.r == self.w {
-            if let Some(e) = self.readErr() {
+            if let Some(e) = self.read_err() {
                 // io.EOF reads as zero bytes, any other error is returned
                 return (e.kind() == std::io::ErrorKind::UnexpectedEof).then_some(0).ok_or(e);
             }
@@ -161,23 +161,23 @@ impl Read for bufio_Reader {
 /// Reader - CSV record reader for S3Select.
 pub struct Reader {
     pub(super) args: Arc<ReaderArgs>,
-    pub(super) readCloser: Arc<PMutex<Box<dyn IoReadCloser + Send>>>, // raw input
-    pub(super) buf: Arc<PMutex<bufio_Reader>>,                         // input to the splitter
-    pub(super) columnNames: Option<Arc<Vec<String>>>,                  // names of columns
-    pub(super) nameIndexMap: Option<Arc<HashMap<String, i64>>>,        // name to column index
+    pub(super) read_closer: Arc<PMutex<Box<dyn IoReadCloser + Send>>>, // raw input
+    pub(super) buf: Arc<PMutex<BufioReader>>,                         // input to the splitter
+    pub(super) column_names: Option<Arc<Vec<String>>>,                  // names of columns
+    pub(super) name_index_map: Option<Arc<HashMap<String, i64>>>,        // name to column index
     pub(super) current: Vec<Vec<String>>,                              // current block of results to be returned
-    pub(super) recordsRead: usize,                                     // number of records read in current slice
-    pub(super) input: Option<Receiver<Arc<queueItem>>>,                // input for workers
-    pub(super) queue: Option<Receiver<Arc<queueItem>>>,                // output from workers in order
+    pub(super) records_read: usize,                                     // number of records read in current slice
+    pub(super) input: Option<Receiver<Arc<QueueItem>>>,                // input for workers
+    pub(super) queue: Option<Receiver<Arc<QueueItem>>>,                // output from workers in order
     pub(super) err: Option<s3lite_errkit::Shared>,                    // global error state, only touched by Reader.Read
-    pub(super) bufferPool: Arc<bpool::Pool<Vec<u8>>>,                  // pool of []byte objects for input
-    pub(super) csvDstPool: Arc<bpool::Pool<Vec<Vec<String>>>>,         // pool of [][]string used for output
+    pub(super) buffer_pool: Arc<bpool::Pool<Vec<u8>>>,                  // pool of []byte objects for input
+    pub(super) csv_dst_pool: Arc<bpool::Pool<Vec<Vec<String>>>>,         // pool of [][]string used for output
     pub(super) close: Option<Sender<()>>,                              // used for shutting down the splitter before end of stream
-    pub(super) readerWg: Option<std::thread::JoinHandle<()>>,          // used to keep track of async reader.
+    pub(super) reader_wg: Option<std::thread::JoinHandle<()>>,          // used to keep track of async reader.
 }
 
 /// queueItem is an item in the queue.
-pub(crate) struct queueItem {
+pub(crate) struct QueueItem {
     pub(super) input: PMutex<Option<Vec<u8>>>,               // raw input sent to the worker
     pub(super) dst: (Sender<Vec<Vec<String>>>, Receiver<Vec<Vec<String>>>), // result of block decode
     pub(super) err: PMutex<Option<Error>>,                   // any error encountered will be set here

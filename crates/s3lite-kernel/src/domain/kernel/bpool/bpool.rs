@@ -9,7 +9,7 @@ use crate::prelude::*;
 
 // "github.com/klauspost/reedsolomon" -> reedsolomon.AllocAligned replaced by plain Vec::with_capacity
 // TODO(port): reedsolomon.AllocAligned gives 64-byte aligned buffers; plain Vec is used here.
-fn AllocAligned(n: usize, each: usize) -> Vec<Vec<u8>> {
+fn alloc_aligned(n: usize, each: usize) -> Vec<Vec<u8>> {
     let mut out = Vec::with_capacity(n);
     for _ in 0..n {
         let mut v: Vec<u8> = Vec::with_capacity(each);
@@ -30,7 +30,7 @@ pub struct BytePoolCap {
 
 /// NewBytePoolCap creates a new BytePool bounded to the given maxSize, with new
 /// byte arrays sized based on width.
-pub fn NewBytePoolCap(maxSize: u64, width: isize, capwidth: isize) -> BytePoolCap {
+pub fn new_byte_pool_cap(max_size: u64, width: isize, capwidth: isize) -> BytePoolCap {
     if capwidth <= 0 {
         panic!("total buffer capacity must be provided");
     }
@@ -42,7 +42,7 @@ pub fn NewBytePoolCap(maxSize: u64, width: isize, capwidth: isize) -> BytePoolCa
     }
     BytePoolCap {
         c: parking_lot::Mutex::new(VecDeque::new()),
-        c_cap: maxSize as usize,
+        c_cap: max_size as usize,
         w: width as usize,
         wcap: capwidth as usize,
     }
@@ -50,28 +50,28 @@ pub fn NewBytePoolCap(maxSize: u64, width: isize, capwidth: isize) -> BytePoolCa
 
 impl BytePoolCap {
     /// Populate - populates and pre-warms the byte pool, this function is non-blocking.
-    pub fn Populate(&self) {
-        for mut buf in AllocAligned(self.c_cap, self.wcap) {
+    pub fn populate(&self) {
+        for mut buf in alloc_aligned(self.c_cap, self.wcap) {
             buf.truncate(self.w);
-            self.Put(buf);
+            self.put(buf);
         }
     }
 
     /// Get gets a []byte from the BytePool, or creates a new one if none are
     /// available in the pool.
-    pub fn Get(&self) -> Vec<u8> {
+    pub fn get_value(&self) -> Vec<u8> {
         // (Go: `if bp == nil { return nil }` - no nil receivers in Rust)
         let popped = self.c.lock().pop_front();
         popped.unwrap_or_else(|| {
             // create new aligned buffer
-            let mut b = AllocAligned(1, self.wcap).remove(0);
+            let mut b = alloc_aligned(1, self.wcap).remove(0);
             b.truncate(self.w);
             b
         })
     }
 
     /// Put returns the given Buffer to the BytePool.
-    pub fn Put(&self, mut b: Vec<u8>) {
+    pub fn put(&self, mut b: Vec<u8>) {
         // (Go: `if bp == nil { return }` - no nil receivers in Rust)
 
         if b.capacity() != self.wcap {
@@ -93,17 +93,17 @@ impl BytePoolCap {
     }
 
     /// Width returns the width of the byte arrays in this pool.
-    pub fn Width(&self) -> usize {
+    pub fn width(&self) -> usize {
         self.w
     }
 
     /// WidthCap returns the cap width of the byte arrays in this pool.
-    pub fn WidthCap(&self) -> usize {
+    pub fn width_cap(&self) -> usize {
         self.wcap
     }
 
     /// CurrentSize returns current size of buffer pool
-    pub fn CurrentSize(&self) -> usize {
+    pub fn current_size(&self) -> usize {
         self.c.lock().len() * self.w
     }
 }

@@ -2,27 +2,27 @@ use super::super::*;
 
 fn sample_info() -> Info {
     Info {
-        Total: 100,
-        Free: 40,
-        Used: 60,
-        Files: 10,
-        Ffree: 4,
-        FSType: "EXT4".to_string(),
-        Major: 8,
-        Minor: 1,
-        Name: "sda1".to_string(),
-        Rotational: Some(true),
-        NRRequests: 64,
+        total: 100,
+        free: 40,
+        used: 60,
+        files: 10,
+        ffree: 4,
+        fs_type: "EXT4".to_string(),
+        major: 8,
+        minor: 1,
+        name: "sda1".to_string(),
+        rotational: Some(true),
+        nr_requests: 64,
     }
 }
 
 #[test]
 fn info_default_is_all_zero() {
     let i = Info::default();
-    assert_eq!((i.Total, i.Free, i.Used, i.Files, i.Ffree, i.Major, i.Minor, i.NRRequests), (0, 0, 0, 0, 0, 0, 0, 0));
-    assert_eq!(i.FSType, "");
-    assert_eq!(i.Name, "");
-    assert_eq!(i.Rotational, None);
+    assert_eq!((i.total, i.free, i.used, i.files, i.ffree, i.major, i.minor, i.nr_requests), (0, 0, 0, 0, 0, 0, 0, 0));
+    assert_eq!(i.fs_type, "");
+    assert_eq!(i.name, "");
+    assert_eq!(i.rotational, None);
 }
 
 #[test]
@@ -40,11 +40,11 @@ fn info_round_trips_through_json_text_and_sequences() {
     let i = sample_info();
     let text = serde_json::to_string(&i).unwrap();
     let back: Info = serde_json::from_str(&text).unwrap();
-    assert_eq!((back.Total, back.Free, back.Used, back.Name.as_str(), back.Rotational), (100, 40, 60, "sda1", Some(true)));
+    assert_eq!((back.total, back.free, back.used, back.name.as_str(), back.rotational), (100, 40, 60, "sda1", Some(true)));
     // positional form (what compact formats use): same field order as the struct
     let seq: Info = serde_json::from_str(r#"[1,2,3,4,5,"XFS",6,7,"nvme0n1",null,9]"#).unwrap();
-    assert_eq!((seq.Total, seq.Free, seq.Used, seq.Files, seq.Ffree), (1, 2, 3, 4, 5));
-    assert_eq!((seq.FSType.as_str(), seq.Major, seq.Minor, seq.Name.as_str(), seq.Rotational, seq.NRRequests), ("XFS", 6, 7, "nvme0n1", None, 9));
+    assert_eq!((seq.total, seq.free, seq.used, seq.files, seq.ffree), (1, 2, 3, 4, 5));
+    assert_eq!((seq.fs_type.as_str(), seq.major, seq.minor, seq.name.as_str(), seq.rotational, seq.nr_requests), ("XFS", 6, 7, "nvme0n1", None, 9));
 }
 
 #[test]
@@ -58,42 +58,42 @@ fn info_rejects_wrong_types_and_missing_fields() {
 fn info_clone_and_debug() {
     let i = sample_info();
     let c = i.clone();
-    assert_eq!(c.Name, i.Name);
-    assert_eq!(c.Total, i.Total);
+    assert_eq!(c.name, i.name);
+    assert_eq!(c.total, i.total);
     let d = format!("{:?}", i);
-    assert!(d.starts_with("Info {") && d.contains("FSType: \"EXT4\""), "{d}");
+    assert!(d.starts_with("Info {") && d.contains("fs_type: \"EXT4\""), "{d}");
 }
 
 fn sample_stats() -> IOStats {
     IOStats {
-        ReadIOs: 1,
-        ReadMerges: 2,
-        ReadSectors: 3,
-        ReadTicks: 4,
-        WriteIOs: 5,
-        WriteMerges: 6,
-        WriteSectors: 7,
-        WriteTicks: 8,
-        CurrentIOs: 9,
-        TotalTicks: 10,
-        ReqTicks: 11,
-        DiscardIOs: 12,
-        DiscardMerges: 13,
-        DiscardSectors: 14,
-        DiscardTicks: 15,
-        FlushIOs: 16,
-        FlushTicks: 17,
+        read_i_os: 1,
+        read_merges: 2,
+        read_sectors: 3,
+        read_ticks: 4,
+        write_i_os: 5,
+        write_merges: 6,
+        write_sectors: 7,
+        write_ticks: 8,
+        current_i_os: 9,
+        total_ticks: 10,
+        req_ticks: 11,
+        discard_i_os: 12,
+        discard_merges: 13,
+        discard_sectors: 14,
+        discard_ticks: 15,
+        flush_i_os: 16,
+        flush_ticks: 17,
     }
 }
 
 #[test]
 fn iostats_default_is_zero_and_clone_debug_work() {
     let z = IOStats::default();
-    assert_eq!((z.ReadIOs, z.TotalTicks, z.FlushTicks), (0, 0, 0));
+    assert_eq!((z.read_i_os, z.total_ticks, z.flush_ticks), (0, 0, 0));
     let s = sample_stats();
     let c = s.clone();
-    assert_eq!(c.FlushTicks, 17);
-    assert!(format!("{:?}", s).contains("DiscardSectors: 14"));
+    assert_eq!(c.flush_ticks, 17);
+    assert!(format!("{:?}", s).contains("discard_sectors: 14"));
 }
 
 #[test]
@@ -109,8 +109,8 @@ fn iostats_round_trip_keeps_every_counter() {
         assert_eq!(obj[*key], serde_json::json!(i + 1), "{key}");
     }
     let back: IOStats = serde_json::from_value(v).unwrap();
-    assert_eq!((back.ReadIOs, back.CurrentIOs, back.DiscardTicks, back.FlushTicks), (1, 9, 15, 17));
+    assert_eq!((back.read_i_os, back.current_i_os, back.discard_ticks, back.flush_ticks), (1, 9, 15, 17));
     let seq: IOStats = serde_json::from_str("[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]").unwrap();
-    assert_eq!((seq.ReadIOs, seq.ReqTicks, seq.FlushTicks), (1, 11, 17));
+    assert_eq!((seq.read_i_os, seq.req_ticks, seq.flush_ticks), (1, 11, 17));
     assert!(serde_json::from_str::<IOStats>(r#"{"ReadIOs":-1}"#).is_err());
 }

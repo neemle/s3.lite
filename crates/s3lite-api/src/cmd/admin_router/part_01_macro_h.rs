@@ -4,12 +4,12 @@ use super::super::*;
 
 // adminAPIHandlers provides HTTP handlers for s3.lite admin API.
 #[derive(Clone, Copy)]
-pub struct adminAPIHandlers {
+pub struct AdminAPIHandlers {
     /// The process state the admin handlers read (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     /// What authentication and authorization read: the IAM and configuration state of this handler set.
     pub fn auth(&self) -> AuthCtx<'static> {
         AuthCtx::of(self.app)

@@ -6,7 +6,7 @@ use s3lite_msgp as msgp;
 use indexmap::IndexMap;
 
 /// t.UTC().Format(time.RFC3339Nano): the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
-fn goRFC3339Nano(t: &Timestamp) -> String {
+fn go_rfc3339_nano(t: &Timestamp) -> String {
     let s = t.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
     match s.find('.') {
         Some(dot) => {
@@ -18,117 +18,117 @@ fn goRFC3339Nano(t: &Timestamp) -> String {
 }
 
 /// Rewrites the RFC 3339 timestamp stored under `key` (logical spelling; the upstream spelling is found as well) to UTC.
-fn utcTimestampKey(sys: &mut msgp::Nilable<IndexMap<String, Vec<u8>>>, key: &str) {
+fn utc_timestamp_key(sys: &mut msgp::Nilable<IndexMap<String, Vec<u8>>>, key: &str) {
     let stored = [key.to_string(), MetaPrefix::Upstream.to_stored(key).into_owned()];
     let Some(key) = stored.into_iter().find(|k| sys.contains_key(k)) else {
         return;
     };
     let val = sys[&key].clone();
     if let Ok(tm) = chrono::DateTime::parse_from_rfc3339(&String::from_utf8_lossy(&val)) {
-        sys.insert(key, goRFC3339Nano(&Timestamp(tm.with_timezone(&chrono::Utc))).into_bytes());
+        sys.insert(key, go_rfc3339_nano(&Timestamp(tm.with_timezone(&chrono::Utc))).into_bytes());
     }
 }
 
-impl xlMetaV2VersionHeader {
+impl XlMetaV2VersionHeader {
     /// unmarshalV unmarshals with a specific header version.
-    pub fn unmarshalV<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_v<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
         let x = self;
         if v == 1 {
-            return x.unmarshalV1(bts);
+            return x.unmarshal_v1(bts);
         } else if v == 2 {
-            let mut x2 = xlMetaV2VersionHeaderV2 { xlMetaV2VersionHeader: x };
-            return x2.UnmarshalMsg(bts);
-        } else if v == xlHeaderVersion {
-            return x.UnmarshalMsg(bts);
+            let mut x2 = XlMetaV2VersionHeaderV2 { xl_meta_v2_version_header: x };
+            return x2.unmarshal_msg(bts);
+        } else if v == XL_HEADER_VERSION {
+            return x.unmarshal_msg(bts);
         }
         Err(anyhow::anyhow!("unknown xlHeaderVersion: {}", v))
     }
 
     /// unmarshalV1 decodes version 1, never released.
-    pub(crate) fn unmarshalV1<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn unmarshal_v1<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let x = self;
         // Fields absent from the V1 wire format must be reset since the
         // header may be reused across decodes.
-        x.Signature = [0u8; 4];
-        x.EcN = 0;
-        x.EcM = 0;
-        let (zb0001, mut bts) = msgp::ReadArrayHeaderBytes(bts).map_err(|err| msgp::WrapError(err, &[]))?;
+        x.signature = [0u8; 4];
+        x.ec_n = 0;
+        x.ec_m = 0;
+        let (zb0001, mut bts) = msgp::read_array_header_bytes(bts).map_err(|err| msgp::wrap_error(err, &[]))?;
         if zb0001 != 4 {
-            return Err(anyhow::Error::new(msgp::ArrayError { Wanted: 4, Got: zb0001 }));
+            return Err(anyhow::Error::new(msgp::ArrayError { wanted: 4, got: zb0001 }));
         }
-        bts = msgp::ReadExactBytes(bts, &mut x.VersionID[..]).map_err(|err| msgp::WrapError(err, &["VersionID"]))?;
-        (x.ModTime, bts) = msgp::ReadInt64Bytes(bts).map_err(|err| msgp::WrapError(err, &["ModTime"]))?;
-        let (zb0002, rest) = msgp::ReadUint8Bytes(bts).map_err(|err| msgp::WrapError(err, &["Type"]))?;
-        x.Type = VersionType(zb0002);
-        let (zb0003, rest) = msgp::ReadUint8Bytes(rest).map_err(|err| msgp::WrapError(err, &["Flags"]))?;
-        x.Flags = xlFlags(zb0003);
+        bts = msgp::read_exact_bytes(bts, &mut x.version_id[..]).map_err(|err| msgp::wrap_error(err, &["VersionID"]))?;
+        (x.mod_time, bts) = msgp::read_int64_bytes(bts).map_err(|err| msgp::wrap_error(err, &["ModTime"]))?;
+        let (zb0002, rest) = msgp::read_uint8_bytes(bts).map_err(|err| msgp::wrap_error(err, &["Type"]))?;
+        x.type_ = VersionType(zb0002);
+        let (zb0003, rest) = msgp::read_uint8_bytes(rest).map_err(|err| msgp::wrap_error(err, &["Flags"]))?;
+        x.flags = XlFlags(zb0003);
         Ok(rest)
     }
 }
 
-impl xlMetaV2Version {
+impl XlMetaV2Version {
     /// unmarshalV unmarshals with a specific metadata version. The process works with the logical prefix of internal
     /// keys, so the version is returned with it whichever spelling is stored (see `xl_storage_meta_prefix`).
-    pub fn unmarshalV<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let rest = self.unmarshalVRaw(v, bts)?;
+    pub fn unmarshal_v<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let rest = self.unmarshal_v_raw(v, bts)?;
         self.rekey(MetaPrefix::S3lite);
         Ok(rest)
     }
 
     /// unmarshalVRaw is unmarshalV with the keys as stored (for a header that has to match the stored bytes).
-    pub(crate) fn unmarshalVRaw<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn unmarshal_v_raw<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
         let j = self;
-        if v > xlMetaVersion {
+        if v > XL_META_VERSION {
             return Err(anyhow::anyhow!("unknown xlMetaVersion: {}", v));
         }
 
         // Clear omitempty fields:
-        if let Some(o2) = j.ObjectV2.as_mut()
-            && o2.PartIndices.len() > 0 {
-                o2.PartIndices.truncate(0);
+        if let Some(o2) = j.object_v2.as_mut()
+            && o2.part_indices.len() > 0 {
+                o2.part_indices.truncate(0);
             }
-        let r = j.UnmarshalMsg(bts);
+        let r = j.unmarshal_msg(bts);
 
         // Fix inconsistent x-minio-internal-replication-timestamp by converting to UTC.
         // Fixed in version 2 or later
-        if r.is_ok() && j.Type == DeleteType && v < 2
-            && let Some(dm) = j.DeleteMarker.as_mut() {
-                utcTimestampKey(&mut dm.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp));
-                utcTimestampKey(&mut dm.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp));
+        if r.is_ok() && j.type_ == DELETE_TYPE && v < 2
+            && let Some(dm) = j.delete_marker.as_mut() {
+                utc_timestamp_key(&mut dm.meta_sys, &format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP));
+                utc_timestamp_key(&mut dm.meta_sys, &format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_TIMESTAMP));
             }
 
         // Clean up PartEtags on v1
-        if let Some(o2) = j.ObjectV2.as_mut()
-            && o2.PartETags.iter().all(|tag| tag.len() == 0)
+        if let Some(o2) = j.object_v2.as_mut()
+            && o2.part_e_tags.iter().all(|tag| tag.len() == 0)
         {
-            o2.PartETags = msgp::Nilable::nil();
+            o2.part_e_tags = msgp::Nilable::nil();
         }
         r
     }
 }
 
 /// xlMetaV2VersionHeaderV2 is a version 2 of xlMetaV2VersionHeader before EcN and EcM were added.
-pub(crate) struct xlMetaV2VersionHeaderV2<'h> {
-    pub xlMetaV2VersionHeader: &'h mut xlMetaV2VersionHeader,
+pub(crate) struct XlMetaV2VersionHeaderV2<'h> {
+    pub xl_meta_v2_version_header: &'h mut XlMetaV2VersionHeader,
 }
 
-impl<'h> xlMetaV2VersionHeaderV2<'h> {
+impl<'h> XlMetaV2VersionHeaderV2<'h> {
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let z = &mut *self.xlMetaV2VersionHeader;
-        z.EcN = 0;
-        z.EcM = 0;
-        let (zb0001, mut bts) = msgp::ReadArrayHeaderBytes(bts).map_err(|err| msgp::WrapError(err, &[]))?;
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+        let z = &mut *self.xl_meta_v2_version_header;
+        z.ec_n = 0;
+        z.ec_m = 0;
+        let (zb0001, mut bts) = msgp::read_array_header_bytes(bts).map_err(|err| msgp::wrap_error(err, &[]))?;
         if zb0001 != 5 {
-            return Err(anyhow::Error::new(msgp::ArrayError { Wanted: 5, Got: zb0001 }));
+            return Err(anyhow::Error::new(msgp::ArrayError { wanted: 5, got: zb0001 }));
         }
-        bts = msgp::ReadExactBytes(bts, &mut z.VersionID[..]).map_err(|err| msgp::WrapError(err, &["VersionID"]))?;
-        (z.ModTime, bts) = msgp::ReadInt64Bytes(bts).map_err(|err| msgp::WrapError(err, &["ModTime"]))?;
-        bts = msgp::ReadExactBytes(bts, &mut z.Signature[..]).map_err(|err| msgp::WrapError(err, &["Signature"]))?;
-        let (zb0002, rest) = msgp::ReadUint8Bytes(bts).map_err(|err| msgp::WrapError(err, &["Type"]))?;
-        z.Type = VersionType(zb0002);
-        let (zb0003, rest) = msgp::ReadUint8Bytes(rest).map_err(|err| msgp::WrapError(err, &["Flags"]))?;
-        z.Flags = xlFlags(zb0003);
+        bts = msgp::read_exact_bytes(bts, &mut z.version_id[..]).map_err(|err| msgp::wrap_error(err, &["VersionID"]))?;
+        (z.mod_time, bts) = msgp::read_int64_bytes(bts).map_err(|err| msgp::wrap_error(err, &["ModTime"]))?;
+        bts = msgp::read_exact_bytes(bts, &mut z.signature[..]).map_err(|err| msgp::wrap_error(err, &["Signature"]))?;
+        let (zb0002, rest) = msgp::read_uint8_bytes(bts).map_err(|err| msgp::wrap_error(err, &["Type"]))?;
+        z.type_ = VersionType(zb0002);
+        let (zb0003, rest) = msgp::read_uint8_bytes(rest).map_err(|err| msgp::wrap_error(err, &["Flags"]))?;
+        z.flags = XlFlags(zb0003);
         Ok(rest)
     }
 

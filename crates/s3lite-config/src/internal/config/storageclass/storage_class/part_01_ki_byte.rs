@@ -4,7 +4,7 @@ use crate::internal::config;
 use std::sync::LazyLock;
 
 // humanize.KiByte
-pub(super) const KiByte: u64 = 1024;
+pub(super) const KI_BYTE: u64 = 1024;
 
 // Standard constants for all storage class
 // Reduced redundancy storage class
@@ -13,17 +13,17 @@ pub const RRS: &str = "REDUCED_REDUNDANCY";
 pub const STANDARD: &str = "STANDARD";
 
 // Standard constants for config info storage class
-pub(crate) const ClassStandard: &str = "standard";
-pub(crate) const ClassRRS: &str = "rrs";
-pub const Optimize: &str = "optimize";
-pub const InlineBlock: &str = "inline_block";
+pub(crate) const CLASS_STANDARD: &str = "standard";
+pub(crate) const CLASS_RRS: &str = "rrs";
+pub const OPTIMIZE: &str = "optimize";
+pub const INLINE_BLOCK: &str = "inline_block";
 
 // Reduced redundancy storage class environment variable
-pub(crate) const RRSEnv: &str = "S3LITE_STORAGE_CLASS_RRS";
+pub(crate) const RRS_ENV: &str = "S3LITE_STORAGE_CLASS_RRS";
 // Standard storage class environment variable
-pub(crate) const StandardEnv: &str = "S3LITE_STORAGE_CLASS_STANDARD";
+pub(crate) const STANDARD_ENV: &str = "S3LITE_STORAGE_CLASS_STANDARD";
 // Optimize storage class environment variable
-pub(crate) const OptimizeEnv: &str = "S3LITE_STORAGE_CLASS_OPTIMIZE";
+pub(crate) const OPTIMIZE_ENV: &str = "S3LITE_STORAGE_CLASS_OPTIMIZE";
 // Inline block indicates the size of the shard
 // that is considered for inlining, remember this
 // shard value is the value per drive shard it
@@ -31,36 +31,36 @@ pub(crate) const OptimizeEnv: &str = "S3LITE_STORAGE_CLASS_OPTIMIZE";
 // for the STANDARD storage_class.
 // inlining means data and metadata are written
 // together in a single file i.e xl.meta
-pub(crate) const InlineBlockEnv: &str = "S3LITE_STORAGE_CLASS_INLINE_BLOCK";
+pub(crate) const INLINE_BLOCK_ENV: &str = "S3LITE_STORAGE_CLASS_INLINE_BLOCK";
 
 // Supported storage class scheme is EC
-pub(crate) const schemePrefix: &str = "EC";
+pub(crate) const SCHEME_PREFIX: &str = "EC";
 
 // Default RRS parity is always minimum parity.
-pub(crate) const defaultRRSParity: i32 = 1;
+pub(crate) const DEFAULT_RRS_PARITY: i32 = 1;
 
 // DefaultKVS - default storage class config
-pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
+pub static DEFAULT_KVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
-            Key: ClassStandard.to_string(),
-            Value: String::new(),
+            key: CLASS_STANDARD.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         config::KV {
-            Key: ClassRRS.to_string(),
-            Value: "EC:1".to_string(),
+            key: CLASS_RRS.to_string(),
+            value: "EC:1".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: Optimize.to_string(),
-            Value: "availability".to_string(),
+            key: OPTIMIZE.to_string(),
+            value: "availability".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: InlineBlock.to_string(),
-            Value: String::new(),
-            HiddenIfEmpty: true,
+            key: INLINE_BLOCK.to_string(),
+            value: String::new(),
+            hidden_if_empty: true,
             ..Default::default()
         },
     ])
@@ -69,13 +69,13 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
 // StorageClass - holds storage class information
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct StorageClass {
-    pub Parity: i32,
+    pub parity: i32,
 }
 
 // text (de)serialization, mirrors MarshalText/UnmarshalText used by encoding/json
 impl Serialize for StorageClass {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.String())
+        serializer.serialize_str(&self.string())
     }
 }
 
@@ -83,7 +83,7 @@ impl<'de> Deserialize<'de> for StorageClass {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
         let s = String::deserialize(deserializer)?;
         let mut sc = StorageClass::default();
-        sc.UnmarshalText(s.as_bytes()).map_err(serde::de::Error::custom)?;
+        sc.unmarshal_text(s.as_bytes()).map_err(serde::de::Error::custom)?;
         Ok(sc)
     }
 }
@@ -93,13 +93,13 @@ impl<'de> Deserialize<'de> for StorageClass {
 #[serde(default)]
 pub struct Config {
     #[serde(rename = "standard")]
-    pub Standard: StorageClass,
+    pub standard: StorageClass,
     #[serde(rename = "rrs")]
-    pub RRS: StorageClass,
+    pub rrs: StorageClass,
     #[serde(rename = "optimize")]
-    pub Optimize: String,
+    pub optimize: String,
     #[serde(skip)]
-    pub(super) inlineBlock: i64,
+    pub(super) inline_block: i64,
 
     #[serde(skip)]
     pub(super) initialized: bool,
@@ -107,26 +107,26 @@ pub struct Config {
 
 impl Config {
     // UnmarshalJSON - Validate SS and RRS parity when unmarshalling JSON.
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         // type Alias Config; aux embeds *Alias so absent fields keep their current value.
         #[derive(Deserialize)]
         struct Alias {
             #[serde(rename = "standard")]
-            Standard: Option<StorageClass>,
+            standard: Option<StorageClass>,
             #[serde(rename = "rrs")]
-            RRS: Option<StorageClass>,
+            rrs: Option<StorageClass>,
             #[serde(rename = "optimize")]
-            Optimize: Option<String>,
+            optimize: Option<String>,
         }
         let aux: Alias = serde_json::from_slice(data)?;
-        if let Some(v) = aux.Standard {
-            self.Standard = v;
+        if let Some(v) = aux.standard {
+            self.standard = v;
         }
-        if let Some(v) = aux.RRS {
-            self.RRS = v;
+        if let Some(v) = aux.rrs {
+            self.rrs = v;
         }
-        if let Some(v) = aux.Optimize {
-            self.Optimize = v;
+        if let Some(v) = aux.optimize {
+            self.optimize = v;
         }
         Ok(())
     }
@@ -134,34 +134,34 @@ impl Config {
 
 // IsValid - returns true if input string is a valid
 // storage class kind supported.
-pub fn IsValid(sc: &str) -> bool {
+pub fn is_valid(sc: &str) -> bool {
     sc == RRS || sc == STANDARD
 }
 
 impl StorageClass {
     // UnmarshalText unmarshals storage class from its textual form into
     // storageClass structure.
-    pub fn UnmarshalText(&mut self, b: &[u8]) -> Result<()> {
-        let scStr = String::from_utf8_lossy(b).to_string();
-        if scStr == "" {
+    pub fn unmarshal_text(&mut self, b: &[u8]) -> Result<()> {
+        let sc_str = String::from_utf8_lossy(b).to_string();
+        if sc_str == "" {
             return Ok(());
         }
-        let s = parseStorageClass(&scStr)?;
-        self.Parity = s.Parity;
+        let s = parse_storage_class(&sc_str)?;
+        self.parity = s.parity;
         Ok(())
     }
 
     // MarshalText - marshals storage class string.
-    pub fn MarshalText(&self) -> Result<Vec<u8>> {
-        if self.Parity != 0 {
-            return Ok(format!("{}:{}", schemePrefix, self.Parity).into_bytes());
+    pub fn marshal_text(&self) -> Result<Vec<u8>> {
+        if self.parity != 0 {
+            return Ok(format!("{}:{}", SCHEME_PREFIX, self.parity).into_bytes());
         }
         Ok(vec![])
     }
 
-    pub fn String(&self) -> String {
-        if self.Parity != 0 {
-            return format!("{}:{}", schemePrefix, self.Parity);
+    pub fn string(&self) -> String {
+        if self.parity != 0 {
+            return format!("{}:{}", SCHEME_PREFIX, self.parity);
         }
         String::new()
     }
@@ -170,63 +170,63 @@ impl StorageClass {
 // Parses given storageClassEnv and returns a storageClass structure.
 // Supported Storage Class format is "Scheme:Number of parity drives".
 // Currently only supported scheme is "EC".
-pub fn parseStorageClass(storageClassEnv: &str) -> Result<StorageClass> {
-    let s: Vec<&str> = storageClassEnv.split(':').collect();
+pub fn parse_storage_class(storage_class_env: &str) -> Result<StorageClass> {
+    let s: Vec<&str> = storage_class_env.split(':').collect();
 
     // only two elements allowed in the string - "scheme" and "number of parity drives"
     if s.len() > 2 {
-        return Err(config::ErrStorageClassValue(None).Msg(&format!("{}{}", "Too many sections in ", storageClassEnv)).into());
+        return Err(config::err_storage_class_value(None).msg(&format!("{}{}", "Too many sections in ", storage_class_env)).into());
     } else if s.len() < 2 {
-        return Err(config::ErrStorageClassValue(None).Msg(&format!("{}{}", "Too few sections in ", storageClassEnv)).into());
+        return Err(config::err_storage_class_value(None).msg(&format!("{}{}", "Too few sections in ", storage_class_env)).into());
     }
 
     // only allowed scheme is "EC"
-    if s[0] != schemePrefix {
-        return Err(config::ErrStorageClassValue(None).Msg(&format!("Unsupported scheme {}. Supported scheme is EC", s[0])).into());
+    if s[0] != SCHEME_PREFIX {
+        return Err(config::err_storage_class_value(None).msg(&format!("Unsupported scheme {}. Supported scheme is EC", s[0])).into());
     }
 
     // Number of parity drives should be integer
-    let parityDrives: i32 = match s[1].parse::<i32>() {
+    let parity_drives: i32 = match s[1].parse::<i32>() {
         Ok(v) => v,
         Err(err) => {
             let err: anyhow::Error = err.into();
-            return Err(config::ErrStorageClassValue(Some(&err)).into());
+            return Err(config::err_storage_class_value(Some(&err)).into());
         }
     };
-    if parityDrives < 0 {
-        return Err(config::ErrStorageClassValue(None).Msg(&format!("Unsupported parity value {} provided", s[1])).into());
+    if parity_drives < 0 {
+        return Err(config::err_storage_class_value(None).msg(&format!("Unsupported parity value {} provided", s[1])).into());
     }
     Ok(StorageClass {
-        Parity: parityDrives,
+        parity: parity_drives,
     })
 }
 
 // ValidateParity validate standard storage class parity.
-pub fn ValidateParity(ssParity: i32, setDriveCount: i32) -> Result<()> {
+pub fn validate_parity(ss_parity: i32, set_drive_count: i32) -> Result<()> {
     // minParityDrives is 0, so a parity below it cannot occur.
-    if ssParity > setDriveCount / 2 {
-        return Err(anyhow!("parity {} should be less than or equal to {}", ssParity, setDriveCount / 2));
+    if ss_parity > set_drive_count / 2 {
+        return Err(anyhow!("parity {} should be less than or equal to {}", ss_parity, set_drive_count / 2));
     }
 
     Ok(())
 }
 
 // Validates the parity drives.
-pub fn validateParity(ssParity: i32, rrsParity: i32, setDriveCount: i32) -> Result<()> {
+pub fn validate_both_parities(ss_parity: i32, rrs_parity: i32, set_drive_count: i32) -> Result<()> {
     // minParityDrives is 0, so a parity below it cannot occur.
-    if setDriveCount > 2 {
-        if ssParity > setDriveCount / 2 {
-            return Err(anyhow!("Standard storage class parity {} should be less than or equal to {}", ssParity, setDriveCount / 2));
+    if set_drive_count > 2 {
+        if ss_parity > set_drive_count / 2 {
+            return Err(anyhow!("Standard storage class parity {} should be less than or equal to {}", ss_parity, set_drive_count / 2));
         }
 
-        if rrsParity > setDriveCount / 2 {
-            return Err(anyhow!("Reduced redundancy storage class parity {} should be less than or equal to {}", rrsParity, setDriveCount / 2));
+        if rrs_parity > set_drive_count / 2 {
+            return Err(anyhow!("Reduced redundancy storage class parity {} should be less than or equal to {}", rrs_parity, set_drive_count / 2));
         }
     }
 
-    if ssParity > 0 && rrsParity > 0
-        && ssParity < rrsParity {
-            return Err(anyhow!("Standard storage class parity drives {} should be greater than or equal to Reduced redundancy storage class parity drives {}", ssParity, rrsParity));
+    if ss_parity > 0 && rrs_parity > 0
+        && ss_parity < rrs_parity {
+            return Err(anyhow!("Standard storage class parity drives {} should be greater than or equal to Reduced redundancy storage class parity drives {}", ss_parity, rrs_parity));
         }
     Ok(())
 }
@@ -248,19 +248,19 @@ impl Config {
     //
     //	is returned, the caller is expected to choose the right parity
     //	at that point.
-    pub fn GetParityForSC(&self, sc: &str) -> i32 {
+    pub fn get_parity_for_sc(&self, sc: &str) -> i32 {
         match sc.trim() {
             RRS => {
                 if !self.initialized {
                     return -1;
                 }
-                self.RRS.Parity
+                self.rrs.parity
             }
             _ => {
                 if !self.initialized {
                     return -1;
                 }
-                self.Standard.Parity
+                self.standard.parity
             }
         }
     }
@@ -268,45 +268,45 @@ impl Config {
     // ShouldInline returns true if the shardSize is worthy of inline
     // if versioned is true then we chosen 1/8th inline block size
     // to satisfy the same constraints.
-    pub fn ShouldInline(&self, shardSize: i64, versioned: bool) -> bool {
-        if shardSize < 0 {
+    pub fn should_inline(&self, shard_size: i64, versioned: bool) -> bool {
+        if shard_size < 0 {
             return false;
         }
 
-        let mut inlineBlock: i64;
+        let mut inline_block: i64;
         {
-            inlineBlock = (128 * KiByte) as i64;
+            inline_block = (128 * KI_BYTE) as i64;
             if self.initialized {
-                inlineBlock = self.inlineBlock;
+                inline_block = self.inline_block;
             }
         }
 
         if versioned {
-            return shardSize <= inlineBlock / 8;
+            return shard_size <= inline_block / 8;
         }
-        shardSize <= inlineBlock
+        shard_size <= inline_block
     }
 
     // InlineBlock indicates the size of the block which will be used to inline
     // an erasure shard and written along with xl.meta on the drive, on a versioned
     // bucket this value is automatically chosen to 1/8th of the this value, make
     // sure to put this into consideration when choosing this value.
-    pub fn InlineBlock(&self) -> i64 {
+    pub fn inline_block(&self) -> i64 {
         if !self.initialized {
-            return (128 * KiByte) as i64;
+            return (128 * KI_BYTE) as i64;
         }
-        self.inlineBlock
+        self.inline_block
     }
 
     // CapacityOptimized - returns true if the storage-class is capacity optimized
     // meaning we will not use additional parities when drives are offline.
     //
     // Default is "availability" optimized, unless this is configured.
-    pub fn CapacityOptimized(&self) -> bool {
+    pub fn capacity_optimized(&self) -> bool {
         if !self.initialized {
             return false;
         }
-        self.Optimize == "capacity"
+        self.optimize == "capacity"
     }
 
     // AvailabilityOptimized - returns true if the storage-class is availability
@@ -314,32 +314,32 @@ impl Config {
     // to retain parity SLA.
     //
     // Default is "availability" optimized.
-    pub fn AvailabilityOptimized(&self) -> bool {
+    pub fn availability_optimized(&self) -> bool {
         if !self.initialized {
             return true;
         }
-        self.Optimize == "availability" || self.Optimize == ""
+        self.optimize == "availability" || self.optimize == ""
     }
 
     // Update update storage-class with new config
-    pub fn Update(&mut self, newCfg: Config) {
-        self.RRS = newCfg.RRS;
-        self.Standard = newCfg.Standard;
-        self.Optimize = newCfg.Optimize;
-        self.inlineBlock = newCfg.inlineBlock;
+    pub fn update(&mut self, new_cfg: Config) {
+        self.rrs = new_cfg.rrs;
+        self.standard = new_cfg.standard;
+        self.optimize = new_cfg.optimize;
+        self.inline_block = new_cfg.inline_block;
         self.initialized = true;
     }
 }
 
 // Enabled returns if storageClass is enabled is enabled.
-pub fn Enabled(kvs: &config::KVS) -> bool {
-    let ssc = kvs.Get(ClassStandard);
-    let rrsc = kvs.Get(ClassRRS);
+pub fn enabled(kvs: &config::KVS) -> bool {
+    let ssc = kvs.get_value(CLASS_STANDARD);
+    let rrsc = kvs.get_value(CLASS_RRS);
     ssc != "" || rrsc != ""
 }
 
 // DefaultParityBlocks returns default parity blocks for 'drive' count
-pub fn DefaultParityBlocks(drive: i32) -> i32 {
+pub fn default_parity_blocks(drive: i32) -> i32 {
     match drive {
         1 => 0,
         3 | 2 => 1,

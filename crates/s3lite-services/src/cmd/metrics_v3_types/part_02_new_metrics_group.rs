@@ -9,16 +9,16 @@ use super::*;
 /// metrics with a `bucket` dimension (label), use `NewBucketMetricsGroup`.
 ///
 /// The `loader` function loads metrics from the cache and the system.
-pub(crate) fn NewMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescriptor>, loader: MetricsLoaderFn) -> MetricsGroup {
+pub(crate) fn new_metrics_group(path: CollectorPath, descriptors: Vec<MetricDescriptor>, loader: MetricsLoaderFn) -> MetricsGroup {
     let mut mg = MetricsGroup {
-        CollectorPath: path,
-        Descriptors: descriptors,
-        ExtraLabels: HashMap::new(),
+        collector_path: path,
+        descriptors: descriptors,
+        extra_labels: HashMap::new(),
         loader: Some(loader),
-        bucketLoader: None,
+        bucket_loader: None,
         cache: None,
-        descriptorMap: HashMap::new(),
-        bucketsLock: parking_lot::Mutex::new(()),
+        descriptor_map: HashMap::new(),
+        buckets_lock: parking_lot::Mutex::new(()),
         buckets: parking_lot::RwLock::new(Vec::new()),
         descs: std::sync::OnceLock::new(),
     };
@@ -31,16 +31,16 @@ pub(crate) fn NewMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescri
 ///
 /// The `loader` function loads metrics from the cache and the system for a given
 /// list of buckets.
-pub(crate) fn NewBucketMetricsGroup(path: collectorPath, descriptors: Vec<MetricDescriptor>, loader: BucketMetricsLoaderFn) -> MetricsGroup {
+pub(crate) fn new_bucket_metrics_group(path: CollectorPath, descriptors: Vec<MetricDescriptor>, loader: BucketMetricsLoaderFn) -> MetricsGroup {
     let mut mg = MetricsGroup {
-        CollectorPath: path,
-        Descriptors: descriptors,
-        ExtraLabels: HashMap::new(),
+        collector_path: path,
+        descriptors: descriptors,
+        extra_labels: HashMap::new(),
         loader: None,
-        bucketLoader: Some(loader),
+        bucket_loader: Some(loader),
         cache: None,
-        descriptorMap: HashMap::new(),
-        bucketsLock: parking_lot::Mutex::new(()),
+        descriptor_map: HashMap::new(),
+        buckets_lock: parking_lot::Mutex::new(()),
         buckets: parking_lot::RwLock::new(Vec::new()),
         descs: std::sync::OnceLock::new(),
     };
@@ -52,57 +52,57 @@ impl MetricsGroup {
     /// AddExtraLabels - adds extra (constant) label KV pairs to the metrics group.
     /// This is a helper to initialize the `ExtraLabels` field. The argument is a
     /// list of ordered label name and value pairs.
-    pub(crate) fn AddExtraLabels(&mut self, labels: &[&str]) {
+    pub(crate) fn add_extra_labels(&mut self, labels: &[&str]) {
         if !labels.len().is_multiple_of(2) {
             panic!("Labels must be an ordered list of name value pairs");
         }
         let mut i = 0;
         while i < labels.len() {
-            self.ExtraLabels.insert(labels[i].to_string(), labels[i + 1].to_string());
+            self.extra_labels.insert(labels[i].to_string(), labels[i + 1].to_string());
             i += 2;
         }
     }
 
     /// IsBucketMetricsGroup - returns true if the given MetricsGroup is a bucket
     /// metrics group.
-    pub(crate) fn IsBucketMetricsGroup(&self) -> bool {
-        self.bucketLoader.is_some()
+    pub(crate) fn is_bucket_metrics_group(&self) -> bool {
+        self.bucket_loader.is_some()
     }
 
     /// Describe - the descriptors of all metrics of the group.
-    pub(crate) fn Describe(&self) -> Vec<prom::Desc> {
-        let prefix = self.CollectorPath.metricPrefix();
-        self.Descriptors.iter().map(|d| d.toPromDesc(&prefix, &self.ExtraLabels)).collect()
+    pub(crate) fn describe(&self) -> Vec<prom::Desc> {
+        let prefix = self.collector_path.metric_prefix();
+        self.descriptors.iter().map(|d| d.to_prom_desc(&prefix, &self.extra_labels)).collect()
     }
 
     /// Collect - loads the metrics of the group.
-    pub fn Collect(&self) -> Vec<prom::Sample> {
-        let mut metricValues = newMetricValues(self.descriptorMap.clone());
+    pub fn collect_samples(&self) -> Vec<prom::Sample> {
+        let mut metric_values = new_metric_values(self.descriptor_map.clone());
 
         let cache = self.cache.as_ref().expect("metrics cache not set");
-        let err: Result<()> = if self.IsBucketMetricsGroup() {
-            (self.bucketLoader.as_ref().unwrap())(&GlobalContext, &mut metricValues, cache, &self.buckets.read())
+        let err: Result<()> = if self.is_bucket_metrics_group() {
+            (self.bucket_loader.as_ref().unwrap())(&GLOBAL_CONTEXT, &mut metric_values, cache, &self.buckets.read())
         } else {
-            (self.loader.as_ref().unwrap())(&GlobalContext, &mut metricValues, cache)
+            (self.loader.as_ref().unwrap())(&GLOBAL_CONTEXT, &mut metric_values, cache)
         };
 
         // There is no way to handle errors here, so we panic the current goroutine
         // and the Metrics API handler returns a 500 HTTP status code. This should
         // normally not happen, and usually indicates a bug.
         let werr = err.err().map(|e| e.context("failed to get metrics"));
-        logger::CriticalIf(&GlobalContext, werr.as_ref(), &[]);
+        logger::critical_if(&GLOBAL_CONTEXT, werr.as_ref(), &[]);
 
-        metricValues.ToPromMetrics(&self.CollectorPath.metricPrefix(), &self.ExtraLabels)
+        metric_values.to_prom_metrics(&self.collector_path.metric_prefix(), &self.extra_labels)
     }
 
     /// LockAndSetBuckets - locks the buckets and sets the given buckets. It returns
     /// a function to unlock the buckets.
-    pub fn LockAndSetBuckets(&self, buckets: Vec<String>) -> Box<dyn FnOnce()> {
+    pub fn lock_and_set_buckets(&self, buckets: Vec<String>) -> Box<dyn FnOnce()> {
         // TODO(port): Go holds bucketsLock until the returned unlock fn is called;
         // the guard is leaked here and released in the returned closure via force_unlock.
-        std::mem::forget(self.bucketsLock.lock());
+        std::mem::forget(self.buckets_lock.lock());
         *self.buckets.write() = buckets;
-        let lock: *const parking_lot::Mutex<()> = &self.bucketsLock;
+        let lock: *const parking_lot::Mutex<()> = &self.buckets_lock;
         let lock = SendPtr(lock);
         Box::new(move || {
             let lock = lock;
@@ -111,31 +111,31 @@ impl MetricsGroup {
     }
 
     /// MetricFQN - returns the fully qualified name for the given metric name.
-    pub fn MetricFQN(&self, name: impl Into<MetricName>) -> String {
+    pub fn metric_fqn(&self, name: impl Into<MetricName>) -> String {
         let name: MetricName = name.into();
-        let Some(v) = self.descriptorMap.get(&name) else { return String::new() };
-        v.toPromName(&self.CollectorPath.metricPrefix())
+        let Some(v) = self.descriptor_map.get(&name) else { return String::new() };
+        v.to_prom_name(&self.collector_path.metric_prefix())
     }
 
     pub fn validate(&mut self) {
-        if self.Descriptors.is_empty() {
+        if self.descriptors.is_empty() {
             panic!("Descriptors must be set");
         }
 
         // For bools A and B, A XOR B <=> A != B.
-        let isExactlyOneSet = self.loader.is_none() != self.bucketLoader.is_none();
-        if !isExactlyOneSet {
+        let is_exactly_one_set = self.loader.is_none() != self.bucket_loader.is_none();
+        if !is_exactly_one_set {
             panic!("Exactly one Loader function must be set");
         }
 
-        self.descriptorMap = HashMap::with_capacity(self.Descriptors.len());
-        for desc in &self.Descriptors {
-            self.descriptorMap.insert(desc.Name.clone(), desc.clone());
+        self.descriptor_map = HashMap::with_capacity(self.descriptors.len());
+        for desc in &self.descriptors {
+            self.descriptor_map.insert(desc.name.clone(), desc.clone());
         }
     }
 
     /// SetCache is a helper to initialize MetricsGroup. It sets the cache object.
-    pub(crate) fn SetCache(&mut self, c: Arc<metricsCache>) {
+    pub(crate) fn set_cache(&mut self, c: Arc<MetricsCache>) {
         self.cache = Some(c);
     }
 }
@@ -145,10 +145,10 @@ unsafe impl Send for SendPtr {}
 
 impl prom::Collector for MetricsGroup {
     fn desc(&self) -> Vec<&prom::Desc> {
-        self.descs.get_or_init(|| self.Describe()).iter().collect()
+        self.descs.get_or_init(|| self.describe()).iter().collect()
     }
 
     fn collect(&self) -> Vec<prom::MetricFamily> {
-        prom::families(self.Collect())
+        prom::families(self.collect_samples())
     }
 }

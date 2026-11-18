@@ -8,108 +8,113 @@ use crate::prelude::*;
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-pub(crate) fn errDuplicateTagKey() -> anyhow::Error {
-    Errorf("Duplicate Tag Keys are not allowed".to_string())
+pub(crate) fn err_duplicate_tag_key() -> anyhow::Error {
+    errorf("Duplicate Tag Keys are not allowed".to_string())
 }
 
 /// And - a tag to combine a prefix and multiple tags for lifecycle configuration rule.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct And {
-    pub XMLName: xml_Name,             // `xml:"And"`
-    pub ObjectSizeGreaterThan: i64,    // `xml:"ObjectSizeGreaterThan,omitempty"`
-    pub ObjectSizeLessThan: i64,       // `xml:"ObjectSizeLessThan,omitempty"`
-    pub Prefix: Prefix,                // `xml:"Prefix,omitempty"`
-    pub Tags: Vec<Tag>,                // `xml:"Tag,omitempty"`
+    #[serde(rename = "XMLName")]
+    pub xml_name: XmlName,             // `xml:"And"`
+    #[serde(rename = "ObjectSizeGreaterThan")]
+    pub object_size_greater_than: i64,    // `xml:"ObjectSizeGreaterThan,omitempty"`
+    #[serde(rename = "ObjectSizeLessThan")]
+    pub object_size_less_than: i64,       // `xml:"ObjectSizeLessThan,omitempty"`
+    #[serde(rename = "Prefix")]
+    pub prefix: Prefix,                // `xml:"Prefix,omitempty"`
+    #[serde(rename = "Tags")]
+    pub tags: Vec<Tag>,                // `xml:"Tag,omitempty"`
 }
 
-impl xml_Unmarshaler for And {
+impl XmlUnmarshaler for And {
     /// default (reflection based) decoding of And
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
-        self.XMLName = start.Name.clone();
-        while let Some(se) = d.NextStart()? {
-            match se.Name.Local.as_str() {
-                "ObjectSizeGreaterThan" => d.DecodeElement(&mut self.ObjectSizeGreaterThan, &se)?,
-                "ObjectSizeLessThan" => d.DecodeElement(&mut self.ObjectSizeLessThan, &se)?,
-                "Prefix" => d.DecodeElement(&mut self.Prefix, &se)?,
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
+        self.xml_name = start.name.clone();
+        while let Some(se) = d.next_start()? {
+            match se.name.local.as_str() {
+                "ObjectSizeGreaterThan" => d.decode_element(&mut self.object_size_greater_than, &se)?,
+                "ObjectSizeLessThan" => d.decode_element(&mut self.object_size_less_than, &se)?,
+                "Prefix" => d.decode_element(&mut self.prefix, &se)?,
                 "Tag" => {
                     let mut t = Tag::default();
-                    d.DecodeElement(&mut t, &se)?;
-                    self.Tags.push(t);
+                    d.decode_element(&mut t, &se)?;
+                    self.tags.push(t);
                 }
-                _ => d.Skip()?,
+                _ => d.skip()?,
             }
         }
         Ok(())
     }
 }
 
-impl xml_Marshaler for And {
+impl XmlMarshaler for And {
     /// default (reflection based) encoding of And
-    fn MarshalXML(&self, e: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
-        e.EncodeStart(&start)?;
-        if self.ObjectSizeGreaterThan != 0 {
-            e.EncodeElement(&self.ObjectSizeGreaterThan, xml_Start("ObjectSizeGreaterThan"))?;
+    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        e.encode_start(&start)?;
+        if self.object_size_greater_than != 0 {
+            e.encode_element(&self.object_size_greater_than, xml_start("ObjectSizeGreaterThan"))?;
         }
-        if self.ObjectSizeLessThan != 0 {
-            e.EncodeElement(&self.ObjectSizeLessThan, xml_Start("ObjectSizeLessThan"))?;
+        if self.object_size_less_than != 0 {
+            e.encode_element(&self.object_size_less_than, xml_start("ObjectSizeLessThan"))?;
         }
-        e.EncodeElement(&self.Prefix, xml_Start("Prefix"))?;
-        for t in &self.Tags {
-            e.EncodeElement(t, xml_Start("Tag"))?;
+        e.encode_element(&self.prefix, xml_start("Prefix"))?;
+        for t in &self.tags {
+            e.encode_element(t, xml_start("Tag"))?;
         }
-        e.EncodeEnd(&start.Name)
+        e.encode_end(&start.name)
     }
 }
 
 impl And {
     /// isEmpty returns true if Tags field is null
-    pub fn isEmpty(&self) -> bool {
-        self.Tags.len() == 0 && !self.Prefix.set && self.ObjectSizeGreaterThan == 0 && self.ObjectSizeLessThan == 0
+    pub fn is_empty(&self) -> bool {
+        self.tags.len() == 0 && !self.prefix.set && self.object_size_greater_than == 0 && self.object_size_less_than == 0
     }
 
     /// Validate - validates the And field
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         // > This is used in a Lifecycle Rule Filter to apply a logical AND to two or more predicates.
         // ref: https://docs.aws.amazon.com/AmazonS3/latest/API/API_LifecycleRuleAndOperator.html
         // i.e, predCount >= 2
-        let mut predCount: usize = 0;
-        if self.Prefix.set {
-            predCount += 1;
+        let mut pred_count: usize = 0;
+        if self.prefix.set {
+            pred_count += 1;
         }
-        predCount += self.Tags.len();
-        if self.ObjectSizeGreaterThan > 0 {
-            predCount += 1;
+        pred_count += self.tags.len();
+        if self.object_size_greater_than > 0 {
+            pred_count += 1;
         }
-        if self.ObjectSizeLessThan > 0 {
-            predCount += 1;
-        }
-
-        if predCount < 2 {
-            return Err(errXMLNotWellFormed());
+        if self.object_size_less_than > 0 {
+            pred_count += 1;
         }
 
-        if self.ContainsDuplicateTag() {
-            return Err(errDuplicateTagKey());
-        }
-        for t in &self.Tags {
-            t.Validate()?;
+        if pred_count < 2 {
+            return Err(err_xml_not_well_formed());
         }
 
-        if self.ObjectSizeGreaterThan < 0 || self.ObjectSizeLessThan < 0 {
-            return Err(errXMLNotWellFormed());
+        if self.contains_duplicate_tag() {
+            return Err(err_duplicate_tag_key());
+        }
+        for t in &self.tags {
+            t.ensure_valid()?;
+        }
+
+        if self.object_size_greater_than < 0 || self.object_size_less_than < 0 {
+            return Err(err_xml_not_well_formed());
         }
         Ok(())
     }
 
     /// ContainsDuplicateTag - returns true if duplicate keys are present in And
-    pub(crate) fn ContainsDuplicateTag(&self) -> bool {
-        let mut x: HashSet<String> = HashSet::with_capacity(self.Tags.len());
+    pub(crate) fn contains_duplicate_tag(&self) -> bool {
+        let mut x: HashSet<String> = HashSet::with_capacity(self.tags.len());
 
-        for t in &self.Tags {
-            if x.contains(&t.Key) {
+        for t in &self.tags {
+            if x.contains(&t.key) {
                 return true;
             }
-            x.insert(t.Key.clone());
+            x.insert(t.key.clone());
         }
 
         false
@@ -119,11 +124,11 @@ impl And {
     /// ObjectSizeLessThan/ObjectSizeGreaterthan or a logical AND of these predicates
     /// Note: And combines size and other predicates like Tags, Prefix, etc. This
     /// method applies exclusively to size predicates only.
-    pub(crate) fn BySize(&self, sz: i64) -> bool {
-        if self.ObjectSizeGreaterThan > 0 && sz <= self.ObjectSizeGreaterThan {
+    pub(crate) fn by_size(&self, sz: i64) -> bool {
+        if self.object_size_greater_than > 0 && sz <= self.object_size_greater_than {
             return false;
         }
-        if self.ObjectSizeLessThan > 0 && sz >= self.ObjectSizeLessThan {
+        if self.object_size_less_than > 0 && sz >= self.object_size_less_than {
             return false;
         }
         true

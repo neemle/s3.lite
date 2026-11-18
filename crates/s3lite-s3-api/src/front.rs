@@ -59,9 +59,9 @@ mod tests {
     use axum::body::Body;
     use axum::extract::Request;
     use http::{header, Method, StatusCode};
-    use s3lite_services::cmd::{errorCodeMapExt, requestsPool, validSSEReplicationHeaders};
-    use s3lite_types::reloc::api_errors::{errorCodes, ErrInvalidResourceName};
-    use s3lite_types::reloc::reserved::ReservedMetadataPrefix;
+    use s3lite_services::cmd::{ErrorCodeMapExt, RequestsPool, VALID_SSE_REPLICATION_HEADERS};
+    use s3lite_types::reloc::api_errors::{ERROR_CODES, ERR_INVALID_RESOURCE_NAME};
+    use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX;
     use std::sync::Arc;
 
     /// The stack over a state that has no services installed: what is answered before an operation runs (headers,
@@ -102,15 +102,15 @@ mod tests {
         let (state, stack) = stack_of();
         let (head, body) = answer(&stack, request(Method::GET, "/photos/a/../b", &[])).await;
         assert_eq!(head.status, StatusCode::BAD_REQUEST);
-        let code = errorCodes.ToAPIErr(ErrInvalidResourceName).Code;
+        let code = ERROR_CODES.to_api_err(ERR_INVALID_RESOURCE_NAME).code;
         assert!(body.contains(&format!("<Code>{code}</Code>")), "{body}");
-        assert_eq!(state.tele.http_stats.rejectedRequestsInvalid.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(state.tele.http_stats.rejected_requests_invalid.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
     async fn a_reserved_metadata_header_is_refused() {
         let (_, stack) = stack_of();
-        let name = format!("{ReservedMetadataPrefix}Anything");
+        let name = format!("{RESERVED_METADATA_PREFIX}Anything");
         let (head, body) = answer(&stack, request(Method::PUT, "/photos/cat.png", &[(name.as_str(), "x")])).await;
         assert_eq!(head.status, StatusCode::BAD_REQUEST);
         assert!(body.contains("<Code>InvalidArgument</Code>"), "{body}");
@@ -140,8 +140,8 @@ mod tests {
     #[tokio::test]
     async fn a_replication_header_does_not_excuse_a_reserved_one() {
         let (_, stack) = stack_of();
-        let replica = validSSEReplicationHeaders.keys().next().unwrap().clone();
-        let reserved = format!("{ReservedMetadataPrefix}Anything");
+        let replica = VALID_SSE_REPLICATION_HEADERS.keys().next().unwrap().clone();
+        let reserved = format!("{RESERVED_METADATA_PREFIX}Anything");
         let headers = [(replica.as_str(), "x"), (reserved.as_str(), "y")];
         let (head, _) = answer(&stack, request(Method::PUT, "/photos/cat.png", &headers)).await;
         assert_eq!(head.status, StatusCode::BAD_REQUEST);
@@ -215,8 +215,8 @@ mod tests {
     #[tokio::test]
     async fn the_throttle_answers_with_its_limits_and_gives_the_slot_back() {
         let (state, stack) = stack_of();
-        let pool = Arc::new(requestsPool::new(3));
-        state.cfg.api_config.mu.write().requestsPool = Some(pool.clone());
+        let pool = Arc::new(RequestsPool::new(3));
+        state.cfg.api_config.mu.write().requests_pool = Some(pool.clone());
         let resp = stack.clone().oneshot(request(Method::GET, "/photos/cat.png", &[])).await.unwrap();
         assert_eq!(resp.headers()["x-ratelimit-limit"], "3");
         drop(resp);
@@ -227,8 +227,8 @@ mod tests {
     async fn the_api_statistics_count_an_identified_request() {
         let (state, stack) = stack_of();
         let (head, _) = answer(&stack, request(Method::GET, "/photos/cat.png", &[])).await;
-        let stats = state.tele.http_stats.toServerHTTPStats(false);
-        assert_eq!(stats.TotalS3Requests.APIStats.get("GetObject"), Some(&1), "{:?} {}", stats.TotalS3Requests, head.status);
-        assert_eq!(stats.CurrentS3Requests.APIStats.get("GetObject").copied().unwrap_or(0), 0);
+        let stats = state.tele.http_stats.to_server_http_stats(false);
+        assert_eq!(stats.total_s3_requests.api_stats.get("GetObject"), Some(&1), "{:?} {}", stats.total_s3_requests, head.status);
+        assert_eq!(stats.current_s3_requests.api_stats.get("GetObject").copied().unwrap_or(0), 0);
     }
 }

@@ -61,16 +61,17 @@ use crate::pkg::policy;
 // batchJobSubmitter is the server-assigned identity of the credential that
 // submitted a batch job.
 #[derive(Clone, Default, Serialize, Deserialize)]
-pub struct batchJobSubmitter {
+#[serde(rename = "batchJobSubmitter")]
+pub struct BatchJobSubmitter {
     #[serde(rename = "v")]
-    pub Version: i64,
+    pub version: i64,
     #[serde(rename = "t")]
-    pub Type: String,
+    pub type_: String,
     #[serde(rename = "ak")]
-    pub AccessKey: String,
+    pub access_key: String,
     // ParentUser is the parent of a derived credential.
     #[serde(rename = "pu")]
-    pub ParentUser: String,
+    pub parent_user: String,
     // UpdatedAt is the revision of the identity record at submission. It is
     // recorded for diagnosis only: an edit that keeps the credential, such as
     // a description, a later expiry or an LDAP group refresh, changes it and
@@ -79,23 +80,23 @@ pub struct batchJobSubmitter {
     // created again under the access key does not match. Both are unset for
     // root.
     #[serde(rename = "ua")]
-    pub UpdatedAt: Timestamp,
+    pub updated_at: Timestamp,
     #[serde(rename = "rb")]
-    pub RevokedBefore: Timestamp,
+    pub revoked_before: Timestamp,
     // Binding is a keyed fingerprint of the credential itself, see
     // batchSubmitterBinding.
     #[serde(rename = "bd")]
-    pub Binding: Vec<u8>,
+    pub binding: Vec<u8>,
 }
 
-pub(crate) const batchJobSubmitterVersion: i64 = 1;
+pub(crate) const BATCH_JOB_SUBMITTER_VERSION: i64 = 1;
 
 // Submitter types. A credential is classified in the order IsAllowed
 // evaluates it.
-pub(crate) const batchSubmitterRoot: &str = "root";
-pub(crate) const batchSubmitterUser: &str = "user";
-pub(crate) const batchSubmitterTemporary: &str = "temporary";
-pub(crate) const batchSubmitterService: &str = "service-account";
+pub(crate) const BATCH_SUBMITTER_ROOT: &str = "root";
+pub(crate) const BATCH_SUBMITTER_USER: &str = "user";
+pub(crate) const BATCH_SUBMITTER_TEMPORARY: &str = "temporary";
+pub(crate) const BATCH_SUBMITTER_SERVICE: &str = "service-account";
 
 //msgp:ignore batchJobAuthzError
 
@@ -103,48 +104,48 @@ pub(crate) const batchSubmitterService: &str = "service-account";
 // submitter. It ends the job: it is persisted as the job's failure and is
 // never retried.
 #[derive(Clone, Debug, Default)]
-pub struct batchJobAuthzError {
+pub struct BatchJobAuthzError {
     pub reason: String,
 }
 
-impl std::fmt::Display for batchJobAuthzError {
+impl std::fmt::Display for BatchJobAuthzError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
-impl std::error::Error for batchJobAuthzError {}
+impl std::error::Error for BatchJobAuthzError {}
 
-impl batchJobAuthzError {
-    pub fn Error(&self) -> String {
+impl BatchJobAuthzError {
+    pub fn error(&self) -> String {
         self.reason.clone()
     }
 }
 
-pub fn isBatchJobAuthzError(err: &Error) -> bool {
-    err.chain().any(|e| s3lite_errkit::find::<_, batchJobAuthzError>(&e).is_some())
+pub fn is_batch_job_authz_error(err: &Error) -> bool {
+    err.chain().any(|e| s3lite_errkit::find::<_, BatchJobAuthzError>(&e).is_some())
 }
 
-pub(crate) static errBatchJobResubmit: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });
-pub(crate) static errBatchJobChanged: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job has changed since submission; submit it again".to_string() });
-pub(crate) static errBatchJobInvalid: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "the credential that submitted the batch job is no longer valid".to_string() });
+pub(crate) static ERR_BATCH_JOB_RESUBMIT: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the batch job does not record who submitted it; submit it again".to_string() });
+pub(crate) static ERR_BATCH_JOB_CHANGED: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the credential that submitted the batch job has changed since submission; submit it again".to_string() });
+pub(crate) static ERR_BATCH_JOB_INVALID: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "the credential that submitted the batch job is no longer valid".to_string() });
 
-pub(crate) fn batchSubmitterType(cred: &auth::Credentials) -> String {
-    if cred.IsTemp() {
-        batchSubmitterTemporary.to_string()
-    } else if cred.IsServiceAccount() {
-        batchSubmitterService.to_string()
+pub(crate) fn batch_submitter_type(cred: &auth::Credentials) -> String {
+    if cred.is_temp() {
+        BATCH_SUBMITTER_TEMPORARY.to_string()
+    } else if cred.is_service_account() {
+        BATCH_SUBMITTER_SERVICE.to_string()
     } else {
-        batchSubmitterUser.to_string()
+        BATCH_SUBMITTER_USER.to_string()
     }
 }
 
 // batchSubmitterBinding is a fingerprint of one credential keyed with its own
 // secret. It changes when the secret, the session token or the parent
 // changes, and a new credential that reuses the access key does not have it.
-pub(crate) fn batchSubmitterBinding(typ: &str, cred: &auth::Credentials) -> Vec<u8> {
-    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(cred.SecretKey.as_bytes()).unwrap();
-    for s in ["s3.lite batch-job submitter v1", typ, &cred.AccessKey, &cred.ParentUser, &cred.SessionToken] {
+pub(crate) fn batch_submitter_binding(typ: &str, cred: &auth::Credentials) -> Vec<u8> {
+    let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(cred.secret_key.as_bytes()).unwrap();
+    for s in ["s3.lite batch-job submitter v1", typ, &cred.access_key, &cred.parent_user, &cred.session_token] {
         let n: [u8; 8] = (s.len() as u64).to_be_bytes();
         mac.update(&n);
         mac.update(s.as_bytes());
@@ -153,59 +154,59 @@ pub(crate) fn batchSubmitterBinding(typ: &str, cred: &auth::Credentials) -> Vec<
 }
 
 // hmac.Equal
-pub(super) fn hmacEqual(a: &[u8], b: &[u8]) -> bool {
+pub(super) fn hmac_equal(a: &[u8], b: &[u8]) -> bool {
     bool::from(a.ct_eq(b))
 }
 
 impl IAMSys {
     // identityRecord returns the stored identity of a non-root access key.
-    pub(crate) fn identityRecord(&self, accessKey: &str) -> Result<(UserIdentity, bool)> {
-        if !self.Initialized() {
+    pub(crate) fn identity_record(&self, access_key: &str) -> Result<(UserIdentity, bool)> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
-        let (u, ok) = self.store().GetUser(accessKey);
+        let (u, ok) = self.store().get_user(access_key);
         Ok((u, ok))
     }
 }
 
 // newBatchJobSubmitter binds the credential that authenticated a
 // StartBatchJob request.
-pub fn newBatchJobSubmitterWith(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<batchJobSubmitter> {
+pub fn new_batch_job_submitter_with(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<BatchJobSubmitter> {
     let root = auth.iam.active_cred.read().clone();
-    if cred.AccessKey.is_empty() {
-        return Err((*errBatchJobInvalid).clone().into());
+    if cred.access_key.is_empty() {
+        return Err((*ERR_BATCH_JOB_INVALID).clone().into());
     }
-    if cred.AccessKey == root.AccessKey {
-        if !bool::from(cred.SecretKey.as_bytes().ct_eq(root.SecretKey.as_bytes())) {
-            return Err((*errBatchJobChanged).clone().into());
+    if cred.access_key == root.access_key {
+        if !bool::from(cred.secret_key.as_bytes().ct_eq(root.secret_key.as_bytes())) {
+            return Err((*ERR_BATCH_JOB_CHANGED).clone().into());
         }
-        return Ok(batchJobSubmitter {
-            Version: batchJobSubmitterVersion,
-            Type: batchSubmitterRoot.to_string(),
-            AccessKey: root.AccessKey.clone(),
-            Binding: batchSubmitterBinding(batchSubmitterRoot, &root),
+        return Ok(BatchJobSubmitter {
+            version: BATCH_JOB_SUBMITTER_VERSION,
+            type_: BATCH_SUBMITTER_ROOT.to_string(),
+            access_key: root.access_key.clone(),
+            binding: batch_submitter_binding(BATCH_SUBMITTER_ROOT, &root),
             ..Default::default()
         });
     }
-    let (u, ok) = match auth.iam.iam_sys.identityRecord(&cred.AccessKey) {
+    let (u, ok) = match auth.iam.iam_sys.identity_record(&cred.access_key) {
         Ok(r) => r,
-        Err(err) => return Err(batchUnavailable("IAM identity lookup", Some(err)).unwrap()),
+        Err(err) => return Err(batch_unavailable("IAM identity lookup", Some(err)).unwrap()),
     };
     // The record must be the one the request was authenticated with.
-    if !ok || u.Credentials.AccessKey != cred.AccessKey || u.Credentials.ParentUser != cred.ParentUser ||
-        !bool::from(u.Credentials.SecretKey.as_bytes().ct_eq(cred.SecretKey.as_bytes())) ||
-        !bool::from(u.Credentials.SessionToken.as_bytes().ct_eq(cred.SessionToken.as_bytes())) {
-        return Err((*errBatchJobChanged).clone().into());
+    if !ok || u.credentials.access_key != cred.access_key || u.credentials.parent_user != cred.parent_user ||
+        !bool::from(u.credentials.secret_key.as_bytes().ct_eq(cred.secret_key.as_bytes())) ||
+        !bool::from(u.credentials.session_token.as_bytes().ct_eq(cred.session_token.as_bytes())) {
+        return Err((*ERR_BATCH_JOB_CHANGED).clone().into());
     }
-    let typ = batchSubmitterType(&u.Credentials);
-    Ok(batchJobSubmitter {
-        Version: batchJobSubmitterVersion,
-        Type: typ.clone(),
-        AccessKey: u.Credentials.AccessKey.clone(),
-        ParentUser: u.Credentials.ParentUser.clone(),
-        UpdatedAt: u.UpdatedAt,
-        RevokedBefore: u.RevokedBefore,
-        Binding: batchSubmitterBinding(&typ, &u.Credentials),
+    let typ = batch_submitter_type(&u.credentials);
+    Ok(BatchJobSubmitter {
+        version: BATCH_JOB_SUBMITTER_VERSION,
+        type_: typ.clone(),
+        access_key: u.credentials.access_key.clone(),
+        parent_user: u.credentials.parent_user.clone(),
+        updated_at: u.updated_at,
+        revoked_before: u.revoked_before,
+        binding: batch_submitter_binding(&typ, &u.credentials),
     })
 }
 
@@ -213,13 +214,13 @@ pub fn newBatchJobSubmitterWith(auth: &AuthCtx<'_>, cred: &auth::Credentials) ->
 
 // batchJobPrincipal is a submitter resolved against current IAM state.
 #[derive(Clone, Default)]
-pub struct batchJobPrincipal {
+pub struct BatchJobPrincipal {
     pub ctx: Option<Ctx>,
     // What the evaluation reads (IAM, configuration); set by the submitter that resolves the principal.
     pub auth: Option<AuthCtx<'static>>,
     pub typ: String,
-    pub accessKey: String,
-    pub parentUser: String,
+    pub access_key: String,
+    pub parent_user: String,
     pub groups: Vec<String>,
     pub claims: HashMap<String, serde_json::Value>,
     pub owner: bool,
@@ -229,104 +230,104 @@ pub struct batchJobPrincipal {
 
 // Go methods with a pointer receiver that may be nil (`(*batchJobSubmitter)(nil).principal`)
 // are implemented on Option<batchJobSubmitter>.
-pub trait batchJobSubmitterPtr {
-    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>>;
-    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>;
+pub trait BatchJobSubmitterPtr {
+    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<BatchJobPrincipal>> + Send + '_>>;
+    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>>;
 }
 
-impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
+impl BatchJobSubmitterPtr for Option<BatchJobSubmitter> {
     // principal resolves the binding against current IAM state. It fails if the
     // credential no longer exists, is no longer valid, or is no longer the one
     // that was bound.
-    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
+    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<BatchJobPrincipal>> + Send + '_>> {
         let ctx = ctx.clone();
         Box::pin(async move {
             let s = match self {
-                None => return Err((*errBatchJobResubmit).clone().into()),
-                Some(s) if s.AccessKey.is_empty() => return Err((*errBatchJobResubmit).clone().into()),
+                None => return Err((*ERR_BATCH_JOB_RESUBMIT).clone().into()),
+                Some(s) if s.access_key.is_empty() => return Err((*ERR_BATCH_JOB_RESUBMIT).clone().into()),
                 Some(s) => s,
             };
-            if s.Version != batchJobSubmitterVersion {
-                return Err(batchJobAuthzError { reason: format!("unsupported batch job submitter version {}; submit the job again", s.Version) }.into());
+            if s.version != BATCH_JOB_SUBMITTER_VERSION {
+                return Err(BatchJobAuthzError { reason: format!("unsupported batch job submitter version {}; submit the job again", s.version) }.into());
             }
-            if !batchIAMReady(auth.iam) {
-                return Err(batchUnavailable("IAM is not initialized", Some(PeerError::ServerNotInitialized.into())).unwrap());
+            if !batch_iam_ready(auth.iam) {
+                return Err(batch_unavailable("IAM is not initialized", Some(PeerError::ServerNotInitialized.into())).unwrap());
             }
             let root = auth.iam.active_cred.read().clone();
-            if s.Type == batchSubmitterRoot {
-                if s.AccessKey != root.AccessKey || !hmacEqual(&s.Binding, &batchSubmitterBinding(batchSubmitterRoot, &root)) {
-                    return Err((*errBatchJobChanged).clone().into());
+            if s.type_ == BATCH_SUBMITTER_ROOT {
+                if s.access_key != root.access_key || !hmac_equal(&s.binding, &batch_submitter_binding(BATCH_SUBMITTER_ROOT, &root)) {
+                    return Err((*ERR_BATCH_JOB_CHANGED).clone().into());
                 }
-                if !auth.cfg.api_config.permitRootAccess() {
-                    return Err((*errBatchJobInvalid).clone().into());
+                if !auth.cfg.api_config.permit_root_access() {
+                    return Err((*ERR_BATCH_JOB_INVALID).clone().into());
                 }
-                return Ok(batchJobPrincipal { ctx: Some(ctx), auth: Some(auth), typ: batchSubmitterRoot.to_string(), accessKey: root.AccessKey.clone(), owner: true, ..Default::default() });
+                return Ok(BatchJobPrincipal { ctx: Some(ctx), auth: Some(auth), typ: BATCH_SUBMITTER_ROOT.to_string(), access_key: root.access_key.clone(), owner: true, ..Default::default() });
             }
-            match s.Type.as_str() {
-                batchSubmitterUser | batchSubmitterTemporary | batchSubmitterService => {}
+            match s.type_.as_str() {
+                BATCH_SUBMITTER_USER | BATCH_SUBMITTER_TEMPORARY | BATCH_SUBMITTER_SERVICE => {}
                 _ => {
-                    return Err((*errBatchJobResubmit).clone().into());
+                    return Err((*ERR_BATCH_JOB_RESUBMIT).clone().into());
                 }
             }
-            if s.AccessKey == root.AccessKey {
-                return Err((*errBatchJobChanged).clone().into());
+            if s.access_key == root.access_key {
+                return Err((*ERR_BATCH_JOB_CHANGED).clone().into());
             }
-            let (u, ok) = match auth.iam.iam_sys.CheckKey(&ctx, &s.AccessKey).await {
+            let (u, ok) = match auth.iam.iam_sys.check_key(&ctx, &s.access_key).await {
                 Ok(r) => r,
-                Err(err) => return Err(batchUnavailable("IAM credential lookup", Some(err)).unwrap()),
+                Err(err) => return Err(batch_unavailable("IAM credential lookup", Some(err)).unwrap()),
             };
             if !ok {
                 // Deleted, disabled, expired or revoked.
-                return Err((*errBatchJobInvalid).clone().into());
+                return Err((*ERR_BATCH_JOB_INVALID).clone().into());
             }
-            let cred = u.Credentials.clone();
-            let typ = batchSubmitterType(&cred);
+            let cred = u.credentials.clone();
+            let typ = batch_submitter_type(&cred);
             // The binding covers the secret, the session token and the parent, so a
             // rotated or reissued credential does not match it. The rest of the
             // identity record (UpdatedAt) changes with edits that keep the
             // credential and is not compared; what those edits decide, status,
             // expiry, groups and policies, is evaluated below and per action.
-            if typ != s.Type || cred.AccessKey != s.AccessKey || cred.ParentUser != s.ParentUser ||
-                u.RevokedBefore != s.RevokedBefore ||
-                !hmacEqual(&s.Binding, &batchSubmitterBinding(&typ, &cred)) {
-                return Err((*errBatchJobChanged).clone().into());
+            if typ != s.type_ || cred.access_key != s.access_key || cred.parent_user != s.parent_user ||
+                u.revoked_before != s.revoked_before ||
+                !hmac_equal(&s.binding, &batch_submitter_binding(&typ, &cred)) {
+                return Err((*ERR_BATCH_JOB_CHANGED).clone().into());
             }
-            if cred.IsExpired() || cred.Status == auth::AccountOff {
-                return Err((*errBatchJobInvalid).clone().into());
+            if cred.is_expired() || cred.status == auth::ACCOUNT_OFF {
+                return Err((*ERR_BATCH_JOB_INVALID).clone().into());
             }
-            let mut p = batchJobPrincipal {
+            let mut p = BatchJobPrincipal {
                 ctx: Some(ctx.clone()),
                 auth: Some(auth),
                 typ: typ.clone(),
-                accessKey: cred.AccessKey.clone(),
-                parentUser: cred.ParentUser.clone(),
-                groups: cred.Groups.clone(),
+                access_key: cred.access_key.clone(),
+                parent_user: cred.parent_user.clone(),
+                groups: cred.groups.clone(),
                 claims: HashMap::new(),
-                temp: cred.IsTemp(),
-                service: !cred.IsTemp() && cred.IsServiceAccount(),
+                temp: cred.is_temp(),
+                service: !cred.is_temp() && cred.is_service_account(),
                 owner: false,
             };
-            if typ != batchSubmitterUser {
+            if typ != BATCH_SUBMITTER_USER {
                 // Verify the token as a request would, with the current signing keys.
-                let jwtClaims = match extractJWTClaims(&auth, &u) {
+                let jwt_claims = match extract_jwt_claims(&auth, &u) {
                     Ok(c) => c,
                     Err(err) => {
                         if s3lite_errkit::has(&err, &TokenKeyError::SigningKeyUnavailable) {
-                            return Err(batchUnavailable("token signing key", Some(err)).unwrap());
+                            return Err(batch_unavailable("token signing key", Some(err)).unwrap());
                         }
-                        return Err((*errBatchJobInvalid).clone().into());
+                        return Err((*ERR_BATCH_JOB_INVALID).clone().into());
                     }
                 };
-                p.claims = jwtClaims.Map().into_iter().collect();
-                if let Err(_err) = decodeBatchSessionPolicy(&mut p.claims) {
-                    return Err((*errBatchJobInvalid).clone().into());
+                p.claims = jwt_claims.map().into_iter().collect();
+                if let Err(_err) = decode_batch_session_policy(&mut p.claims) {
+                    return Err((*ERR_BATCH_JOB_INVALID).clone().into());
                 }
             }
-            p.owner = cred.ParentUser == root.AccessKey && cred.AccessKey != siteReplicatorSvcAcc;
-            if p.owner && !auth.cfg.api_config.permitRootAccess() {
-                return Err((*errBatchJobInvalid).clone().into());
+            p.owner = cred.parent_user == root.access_key && cred.access_key != SITE_REPLICATOR_SVC_ACC;
+            if p.owner && !auth.cfg.api_config.permit_root_access() {
+                return Err((*ERR_BATCH_JOB_INVALID).clone().into());
             }
-            if p.claims.contains_key(policy::SessionPolicyName) {
+            if p.claims.contains_key(policy::SESSION_POLICY_NAME) {
                 p.owner = false;
             }
             Ok(p)
@@ -334,7 +335,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
     }
 
     // authorize resolves the submitter and evaluates each request.
-    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         Box::pin(async move {
             let p = self.principal(auth, ctx).await?;
             for req in reqs.iter() {
@@ -347,35 +348,35 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
 
 // The same methods for the other pointer shapes Go call sites hold: *batchJobSubmitter held as a
 // value, behind an Arc, or as an optional Arc (nil-able field).
-impl batchJobSubmitterPtr for batchJobSubmitter {
-    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
+impl BatchJobSubmitterPtr for BatchJobSubmitter {
+    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<BatchJobPrincipal>> + Send + '_>> {
         let ctx = ctx.clone();
         let o = Some(self.clone());
         Box::pin(async move { o.principal(auth, &ctx).await })
     }
-    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         let o = Some(self.clone());
         Box::pin(async move { o.authorize(auth, ctx, reqs).await })
     }
 }
 
-impl batchJobSubmitterPtr for Arc<batchJobSubmitter> {
-    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
+impl BatchJobSubmitterPtr for Arc<BatchJobSubmitter> {
+    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<BatchJobPrincipal>> + Send + '_>> {
         (**self).principal(auth, ctx)
     }
-    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
         (**self).authorize(auth, ctx, reqs)
     }
 }
 
-impl batchJobSubmitterPtr for Option<Arc<batchJobSubmitter>> {
-    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<batchJobPrincipal>> + Send + '_>> {
+impl BatchJobSubmitterPtr for Option<Arc<BatchJobSubmitter>> {
+    fn principal(&self, auth: AuthCtx<'static>, ctx: &Ctx) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<BatchJobPrincipal>> + Send + '_>> {
         let ctx = ctx.clone();
-        let o: Option<batchJobSubmitter> = self.as_ref().map(|a| (**a).clone());
+        let o: Option<BatchJobSubmitter> = self.as_ref().map(|a| (**a).clone());
         Box::pin(async move { o.principal(auth, &ctx).await })
     }
-    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [batchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
-        let o: Option<batchJobSubmitter> = self.as_ref().map(|a| (**a).clone());
+    fn authorize<'a>(&'a self, auth: AuthCtx<'static>, ctx: &'a Ctx, reqs: &'a [BatchAuthzRequest]) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+        let o: Option<BatchJobSubmitter> = self.as_ref().map(|a| (**a).clone());
         Box::pin(async move { o.authorize(auth, ctx, reqs).await })
     }
 }
@@ -384,8 +385,8 @@ impl batchJobSubmitterPtr for Option<Arc<batchJobSubmitter>> {
 // A request decodes it while verifying its token, except when an
 // authorization plugin is configured; a batch job decodes it always, so the
 // session policy also limits what the plugin allows.
-pub(crate) fn decodeBatchSessionPolicy(claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
-    let sp = match claims.get(policy::SessionPolicyName) {
+pub(crate) fn decode_batch_session_policy(claims: &mut HashMap<String, serde_json::Value>) -> Result<()> {
+    let sp = match claims.get(policy::SESSION_POLICY_NAME) {
         Some(sp) => sp.clone(),
         None => return Ok(()),
     };
@@ -397,23 +398,23 @@ pub(crate) fn decodeBatchSessionPolicy(claims: &mut HashMap<String, serde_json::
         Ok(b) => b,
         Err(_err) => return Err(AuthTokenError::Authentication.into()),
     };
-    claims.insert(sessionPolicyNameExtracted.to_string(), serde_json::Value::String(String::from_utf8_lossy(&b).to_string()));
+    claims.insert(SESSION_POLICY_NAME_EXTRACTED.to_string(), serde_json::Value::String(String::from_utf8_lossy(&b).to_string()));
     Ok(())
 }
 
 // batchAuthzRequest is one action a batch job is about to take.
 #[derive(Clone, Default)]
-pub struct batchAuthzRequest {
+pub struct BatchAuthzRequest {
     pub action: policy::Action,
     pub bucket: String,
     pub object: String, // empty for a bucket action
     // versionID is the version an object version action addresses.
-    pub versionID: String,
+    pub version_id: String,
     // tags are the current tags of the object version acted on.
     pub tags: String,
     // tagsUnknown is set when the job does not read the version it acts
     // on, so s3:ExistingObjectTag is context it does not have.
-    pub tagsUnknown: bool,
+    pub tags_unknown: bool,
     // values are request values the job supplies itself, such as the
     // listing prefix or the encryption and retention it writes, keyed by
     // condition key name.
@@ -422,4 +423,4 @@ pub struct batchAuthzRequest {
 
 // batchAuthzMarker marks the condition values of a batch job for an
 // authorization plugin. Requests cannot set s3:authType.
-pub(crate) const batchAuthzMarker: &str = "batch-job";
+pub(crate) const BATCH_AUTHZ_MARKER: &str = "batch-job";

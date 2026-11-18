@@ -13,31 +13,31 @@ use super::*;
 
 impl IAMSys {
     // GetTemporaryAccount - wrapper method to get information about a temporary account
-    pub async fn GetTemporaryAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(auth::Credentials, Option<policy::Policy>)> {
-        if !self.Initialized() {
+    pub async fn get_temporary_account(&self, ctx: &Ctx, access_key: &str) -> Result<(auth::Credentials, Option<policy::Policy>)> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
-        let (mut tmpAcc, embeddedPolicy) = match self.getTempAccount(ctx, accessKey).await {
+        let (mut tmp_acc, embedded_policy) = match self.get_temp_account(ctx, access_key).await {
             Ok(v) => v,
             Err(err) => {
                 let mut r = Err(err);
                 if let Err(e) = &r
                     && e.to_string() == IamError::NoSuchTempAccount.to_string() {
-                        let _ = self.store().LoadUser(ctx, accessKey).await; // Go ignores the returned error
-                        r = self.getTempAccount(ctx, accessKey).await;
+                        let _ = self.store().load_user_by_access_key(ctx, access_key).await; // Go ignores the returned error
+                        r = self.get_temp_account(ctx, access_key).await;
                     }
                 r?
             }
         };
         // Hide secret & session keys
-        tmpAcc.Credentials.SecretKey = String::new();
-        tmpAcc.Credentials.SessionToken = String::new();
-        Ok((tmpAcc.Credentials, embeddedPolicy))
+        tmp_acc.credentials.secret_key = String::new();
+        tmp_acc.credentials.session_token = String::new();
+        Ok((tmp_acc.credentials, embedded_policy))
     }
 
-    pub(crate) async fn getTempAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+    pub(crate) async fn get_temp_account(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
         use base64::Engine;
-        let (tmpAcc, claims) = match self.getAccountWithClaims(ctx, accessKey).await {
+        let (tmp_acc, claims) = match self.get_account_with_claims(ctx, access_key).await {
             Ok(v) => v,
             Err(err) => {
                 if err.to_string() == IamError::NoSuchAccount.to_string() {
@@ -46,56 +46,56 @@ impl IAMSys {
                 return Err(err);
             }
         };
-        if !tmpAcc.Credentials.IsTemp() {
+        if !tmp_acc.credentials.is_temp() {
             return Err(IamError::NoSuchTempAccount.into());
         }
 
-        let mut embeddedPolicy: Option<policy::Policy> = None;
+        let mut embedded_policy: Option<policy::Policy> = None;
 
-        let (sp, spok) = claims.Lookup(policy::SessionPolicyName);
+        let (sp, spok) = claims.lookup(policy::SESSION_POLICY_NAME);
         if spok {
-            let policyBytes = base64::engine::general_purpose::STANDARD.decode(&sp)?;
-            embeddedPolicy = Some(policy::ParseConfig(&mut std::io::Cursor::new(policyBytes))?);
+            let policy_bytes = base64::engine::general_purpose::STANDARD.decode(&sp)?;
+            embedded_policy = Some(policy::parse_config(&mut std::io::Cursor::new(policy_bytes))?);
         }
 
-        Ok((tmpAcc, embeddedPolicy))
+        Ok((tmp_acc, embedded_policy))
     }
 
     // getAccountWithClaims - gets information about an account with claims
-    pub(crate) async fn getAccountWithClaims(&self, _ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
-        if !self.Initialized() {
+    pub(crate) async fn get_account_with_claims(&self, _ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, jwt::MapClaims)> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let (acc, ok) = self.store().GetUser(accessKey);
+        let (acc, ok) = self.store().get_user(access_key);
         if !ok {
             return Err(IamError::NoSuchAccount.into());
         }
 
-        let jwtClaims = extractJWTClaims(&self.auth, &acc)?;
+        let jwt_claims = extract_jwt_claims(&self.auth, &acc)?;
 
-        Ok((acc, jwtClaims))
+        Ok((acc, jwt_claims))
     }
 
     // DeleteServiceAccount - delete a service account
-    pub async fn DeleteServiceAccount(&self, ctx: &Ctx, accessKey: &str, notifyPeers: bool) -> Result<()> {
-        if !self.Initialized() {
+    pub async fn delete_service_account(&self, ctx: &Ctx, access_key: &str, notify_peers: bool) -> Result<()> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let (sa, ok) = self.store().GetUser(accessKey);
-        let (_, replicated) = iamReplicationTime(ctx);
-        if (!ok || !sa.Credentials.IsServiceAccount()) && !replicated {
+        let (sa, ok) = self.store().get_user(access_key);
+        let (_, replicated) = iam_replication_time(ctx);
+        if (!ok || !sa.credentials.is_service_account()) && !replicated {
             return Ok(());
         }
 
-        self.store().DeleteUser(ctx, accessKey, svcUser).await?;
+        self.store().delete_user(ctx, access_key, SVC_USER).await?;
 
-        if notifyPeers && !self.HasWatcher() {
-            for nerr in self.auth.notify.notification_sys.DeleteServiceAccount(ctx, accessKey).await.iter() {
-                if let Some(e) = &nerr.Err {
-                    logger::GetReqInfo(ctx).SetTags("peerAddress", &nerr.Host.String());
-                    iamLogIf(ctx, Some(e), &[]);
+        if notify_peers && !self.has_watcher() {
+            for nerr in self.auth.notify.notification_sys.delete_service_account(ctx, access_key).await.iter() {
+                if let Some(e) = &nerr.err {
+                    logger::get_req_info(ctx).set_tags("peerAddress", &nerr.host.string());
+                    iam_log_if(ctx, Some(e), &[]);
                 }
             }
         }
@@ -105,35 +105,35 @@ impl IAMSys {
 
     // CreateUser - create new user credentials and policy, if user already exists
     // they shall be rewritten with new inputs.
-    pub async fn CreateUser(&self, ctx: &Ctx, accessKey: &str, ureq: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
-        if !self.Initialized() {
+    pub async fn create_user(&self, ctx: &Ctx, access_key: &str, ureq: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        if !auth::IsAccessKeyValid(accessKey) {
+        if !auth::is_access_key_valid(access_key) {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidAccessKeyLength));
         }
 
-        if auth::ContainsReservedChars(accessKey) {
+        if auth::contains_reserved_chars(access_key) {
             return Err(anyhow::Error::new(auth::CredentialError::ContainsReservedChars));
         }
 
-        if !auth::IsSecretKeyValid(&ureq.SecretKey) {
+        if !auth::is_secret_key_valid(&ureq.secret_key) {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength));
         }
 
-        let updatedAt = self.store().AddUser(ctx, accessKey, ureq).await?;
+        let updated_at = self.store().add_user(ctx, access_key, ureq).await?;
 
-        self.notifyForUser(ctx, accessKey, false).await;
-        Ok(updatedAt)
+        self.notify_for_user(ctx, access_key, false).await;
+        Ok(updated_at)
     }
 
     // purgeExpiredCredentialsForExternalSSO - validates if local credentials are still valid
     // by checking remote IDP if the relevant users are still active and present.
-    pub(crate) async fn purgeExpiredCredentialsForExternalSSO(&self, ctx: &Ctx) {
-        let parentUsersMap = self.store().GetAllParentUsers();
-        let mut expiredUsers: Vec<String> = Vec::new();
-        for (parentUser, puInfo) in parentUsersMap.iter() {
+    pub(crate) async fn purge_expired_credentials_for_external_sso(&self, ctx: &Ctx) {
+        let parent_users_map = self.store().get_all_parent_users();
+        let mut expired_users: Vec<String> = Vec::new();
+        for (parent_user, pu_info) in parent_users_map.iter() {
             // There are multiple role ARNs for parent user only when there
             // are multiple openid provider configurations with the same ID
             // provider. We lookup the provider associated with some one of
@@ -143,164 +143,164 @@ impl IAMSys {
             //
             // If there is no roleARN mapped to the user, the user may be
             // coming from a policy claim based openid provider.
-            let roleArns = puInfo.roleArns.ToSlice();
-            if roleArns.is_empty() {
-                iamLogIf(&GlobalContext, Some(&anyhow!("parentUser: {parentUser} had no roleArns mapped!")), &[]);
+            let role_arns = pu_info.role_arns.to_slice();
+            if role_arns.is_empty() {
+                iam_log_if(&GLOBAL_CONTEXT, Some(&anyhow!("parentUser: {parent_user} had no roleArns mapped!")), &[]);
                 continue;
             }
-            let roleArn = roleArns[0].clone();
-            let openIDCfg = self.OpenIDConfig.read().Clone();
-            let u = match openIDCfg.LookupUser(&roleArn, &puInfo.subClaimValue).await {
+            let role_arn = role_arns[0].clone();
+            let open_id_cfg = self.open_id_config.read().duplicate();
+            let u = match open_id_cfg.lookup_user(&role_arn, &pu_info.sub_claim_value).await {
                 Ok(u) => u,
                 Err(err) => {
-                    iamLogIf(&GlobalContext, Some(&err), &[]);
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
                     continue;
                 }
             };
             // If user is set to "disabled", we will remove them
             // subsequently.
-            if !u.Enabled {
-                expiredUsers.push(parentUser.clone());
+            if !u.enabled {
+                expired_users.push(parent_user.clone());
             }
         }
 
         // Keep failed revocations visible so the next purge can retry.
-        iamLogIf(ctx, self.store().DeleteUsers(ctx, expiredUsers.clone()).await.err().as_ref(), &[]);
+        iam_log_if(ctx, self.store().delete_users(ctx, expired_users.clone()).await.err().as_ref(), &[]);
     }
 
     // purgeExpiredCredentialsForLDAP - validates if local credentials are still
     // valid by checking LDAP server if the relevant users are still present.
-    pub(crate) async fn purgeExpiredCredentialsForLDAP(&self, ctx: &Ctx) {
-        let parentUsers = self.store().GetAllParentUsers();
-        let mut allDistNames: Vec<String> = Vec::new();
-        for (parentUser, info) in parentUsers.iter() {
-            if !self.LDAPConfig.read().IsLDAPUserDN(parentUser) {
+    pub(crate) async fn purge_expired_credentials_for_ldap(&self, ctx: &Ctx) {
+        let parent_users = self.store().get_all_parent_users();
+        let mut all_dist_names: Vec<String> = Vec::new();
+        for (parent_user, info) in parent_users.iter() {
+            if !self.ldap_config.read().is_ldap_user_dn(parent_user) {
                 continue;
             }
 
-            if !info.subClaimValue.is_empty() {
+            if !info.sub_claim_value.is_empty() {
                 // we need to ask LDAP about the actual user DN not normalized DN.
-                allDistNames.push(info.subClaimValue.clone());
+                all_dist_names.push(info.sub_claim_value.clone());
             } else {
-                allDistNames.push(parentUser.clone());
+                all_dist_names.push(parent_user.clone());
             }
         }
 
-        let expiredUsers = match self.LDAPConfig.read().GetNonEligibleUserDistNames(&allDistNames) {
+        let expired_users = match self.ldap_config.read().get_non_eligible_user_dist_names(&all_dist_names) {
             Ok(v) => v,
             Err(err) => {
                 // Log and return on error - perhaps it'll work the next time.
-                iamLogIf(&GlobalContext, Some(&err), &[]);
+                iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
                 return;
             }
         };
 
         // Keep failed revocations visible so the next purge can retry.
-        iamLogIf(ctx, self.store().DeleteUsers(ctx, expiredUsers.clone()).await.err().as_ref(), &[]);
+        iam_log_if(ctx, self.store().delete_users(ctx, expired_users.clone()).await.err().as_ref(), &[]);
     }
 
     // updateGroupMembershipsForLDAP - updates the list of groups associated with the credential.
-    pub(crate) async fn updateGroupMembershipsForLDAP(&self, ctx: &Ctx) {
+    pub(crate) async fn update_group_memberships_for_ldap(&self, ctx: &Ctx) {
         // 1. Collect all LDAP users with active creds.
-        let allCreds = self.store().GetSTSAndServiceAccounts();
+        let all_creds = self.store().get_sts_and_service_accounts();
         // List of unique LDAP (parent) user DNs that have active creds
-        let mut parentUserActualDNList: Vec<String> = Vec::new();
+        let mut parent_user_actual_dn_list: Vec<String> = Vec::new();
         // Map of LDAP user (internal representation) to list of active credential objects
-        let mut parentUserToCredsMap: HashMap<String, Vec<auth::Credentials>> = HashMap::new();
+        let mut parent_user_to_creds_map: HashMap<String, Vec<auth::Credentials>> = HashMap::new();
         // DN to ldap username mapping for each LDAP user
-        let mut actualDNToLDAPUsernameMap: HashMap<String, String> = HashMap::new();
+        let mut actual_dn_to_ldap_username_map: HashMap<String, String> = HashMap::new();
         // External (actual) LDAP DN to internal normalized representation
-        let mut actualDNToParentUserMap: HashMap<String, String> = HashMap::new();
-        for cred in allCreds.iter() {
+        let mut actual_dn_to_parent_user_map: HashMap<String, String> = HashMap::new();
+        for cred in all_creds.iter() {
             // Expired credentials don't need parent user updates.
-            if cred.IsExpired() {
+            if cred.is_expired() {
                 continue;
             }
 
-            if !self.LDAPConfig.read().IsLDAPUserDN(&cred.ParentUser) {
+            if !self.ldap_config.read().is_ldap_user_dn(&cred.parent_user) {
                 continue;
             }
 
             // Check if this is the first time we are
             // encountering this LDAP user.
-            if !parentUserToCredsMap.contains_key(&cred.ParentUser) {
+            if !parent_user_to_creds_map.contains_key(&cred.parent_user) {
                 // Try to find the ldapUsername for this
                 // parentUser by extracting JWT claims
-                let jwtClaims: Result<jwt::MapClaims>;
+                let jwt_claims: Result<jwt::MapClaims>;
 
-                if cred.SessionToken.is_empty() {
+                if cred.session_token.is_empty() {
                     continue;
                 }
 
-                if cred.IsServiceAccount() {
-                    let mut r = auth::ExtractClaims(&cred.SessionToken, &cred.SecretKey);
+                if cred.is_service_account() {
+                    let mut r = auth::extract_claims(&cred.session_token, &cred.secret_key);
                     if r.is_err() {
-                        r = auth::ExtractClaims(&cred.SessionToken, &self.auth.iam.active_cred.read().SecretKey);
+                        r = auth::extract_claims(&cred.session_token, &self.auth.iam.active_cred.read().secret_key);
                     }
-                    jwtClaims = r;
+                    jwt_claims = r;
                 } else {
-                    let Ok(secretKey) = getTokenSigningKey(&self.auth) else { continue };
-                    jwtClaims = auth::ExtractClaims(&cred.SessionToken, &secretKey);
+                    let Ok(secret_key) = get_token_signing_key(&self.auth) else { continue };
+                    jwt_claims = auth::extract_claims(&cred.session_token, &secret_key);
                 }
-                let Ok(jwtClaims) = jwtClaims else {
+                let Ok(jwt_claims) = jwt_claims else {
                     // skip this cred - session token seems invalid
                     continue;
                 };
 
-                let (ldapUsername, okUserN) = jwtClaims.Lookup(ldapUserN);
-                let (ldapActualDN, okDN) = jwtClaims.Lookup(ldapActualUser);
-                if !okUserN || !okDN {
+                let (ldap_username, ok_user_n) = jwt_claims.lookup(LDAP_USER_N);
+                let (ldap_actual_dn, ok_dn) = jwt_claims.lookup(LDAP_ACTUAL_USER);
+                if !ok_user_n || !ok_dn {
                     // skip this cred - we dont have the
                     // username info needed
                     continue;
                 }
 
                 // Collect each new cred.ParentUser into parentUsers
-                parentUserActualDNList.push(ldapActualDN.clone());
+                parent_user_actual_dn_list.push(ldap_actual_dn.clone());
 
                 // Update the ldapUsernameMap
-                actualDNToLDAPUsernameMap.insert(ldapActualDN.clone(), ldapUsername);
+                actual_dn_to_ldap_username_map.insert(ldap_actual_dn.clone(), ldap_username);
 
                 // Update the actualDNToParentUserMap
-                actualDNToParentUserMap.insert(ldapActualDN, cred.ParentUser.clone());
+                actual_dn_to_parent_user_map.insert(ldap_actual_dn, cred.parent_user.clone());
             }
-            parentUserToCredsMap.entry(cred.ParentUser.clone()).or_default().push(cred.clone());
+            parent_user_to_creds_map.entry(cred.parent_user.clone()).or_default().push(cred.clone());
         }
 
         // 2. Query LDAP server for groups of the LDAP users collected.
-        let updatedGroups = match self.LDAPConfig.read().LookupGroupMemberships(&parentUserActualDNList, &actualDNToLDAPUsernameMap) {
+        let updated_groups = match self.ldap_config.read().lookup_group_memberships(&parent_user_actual_dn_list, &actual_dn_to_ldap_username_map) {
             Ok(g) => g,
             Err(err) => {
                 // Log and return on error - perhaps it'll work the next time.
-                iamLogIf(&GlobalContext, Some(&err), &[]);
+                iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
                 return;
             }
         };
 
         // 3. Update creds for those users whose groups are changed
-        for parentActualDN in parentUserActualDNList.iter() {
-            let currGroupsSet = updatedGroups.get(parentActualDN).cloned().unwrap_or_default();
-            let parentUser = actualDNToParentUserMap.get(parentActualDN).cloned().unwrap_or_default();
-            let currGroups = currGroupsSet.ToSlice();
-            for cred in parentUserToCredsMap.get(&parentUser).cloned().unwrap_or_default().iter() {
-                let gSet = set::CreateStringSet(&cred.Groups);
-                if gSet.Equals(&currGroupsSet) {
+        for parent_actual_dn in parent_user_actual_dn_list.iter() {
+            let curr_groups_set = updated_groups.get(parent_actual_dn).cloned().unwrap_or_default();
+            let parent_user = actual_dn_to_parent_user_map.get(parent_actual_dn).cloned().unwrap_or_default();
+            let curr_groups = curr_groups_set.to_slice();
+            for cred in parent_user_to_creds_map.get(&parent_user).cloned().unwrap_or_default().iter() {
+                let g_set = set::create_string_set(&cred.groups);
+                if g_set.equals(&curr_groups_set) {
                     // No change to groups memberships for this
                     // credential.
                     continue;
                 }
 
                 // Expired credentials don't need group membership updates.
-                if cred.IsExpired() {
+                if cred.is_expired() {
                     continue;
                 }
 
                 // Only the groups change, on the credential as it is stored now:
                 // cred is a snapshot from before the lookup, and a rotation, an
                 // edit or a deletion since then must stand.
-                if let Err(err) = self.store().RefreshUserGroups(ctx, cred.clone(), currGroups.clone()).await {
+                if let Err(err) = self.store().refresh_user_groups(ctx, cred.clone(), curr_groups.clone()).await {
                     // Log and continue error - perhaps it'll work the next time.
-                    iamLogIf(&GlobalContext, Some(&err), &[]);
+                    iam_log_if(&GLOBAL_CONTEXT, Some(&err), &[]);
                 }
             }
         }

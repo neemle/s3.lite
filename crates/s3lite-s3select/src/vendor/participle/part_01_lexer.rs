@@ -14,16 +14,16 @@ pub(crate) mod lexer {
     /// A lexed token.
     #[derive(Debug, Clone, Default)]
     pub struct Token {
-        pub Type: String,
-        pub Value: String,
-        pub Offset: usize,
-        pub Line: usize,
-        pub Column: usize,
+        pub type_: String,
+        pub value: String,
+        pub offset: usize,
+        pub line: usize,
+        pub column: usize,
     }
 
     impl Token {
-        pub fn EOF(&self) -> bool {
-            self.Type == "EOF"
+        pub fn eof(&self) -> bool {
+            self.type_ == "EOF"
         }
     }
 
@@ -37,27 +37,27 @@ pub(crate) mod lexer {
 
     impl Definition {
         /// Symbols returns the symbol names defined by the lexer.
-        pub(crate) fn Symbols(&self) -> Vec<String> {
+        pub(crate) fn symbols(&self) -> Vec<String> {
             self.names.iter().filter(|n| !n.is_empty()).cloned().collect()
         }
 
         /// Lex the whole input into tokens (a trailing EOF token is appended).
-        pub(crate) fn Lex(&self, input: &str) -> Result<Vec<Token>> {
+        pub(crate) fn lex(&self, input: &str) -> Result<Vec<Token>> {
             let mut out: Vec<Token> = Vec::new();
             let mut pos = Position { offset: 0, line: 1, col: 1 };
             while pos.offset < input.len() {
                 let rest = &input[pos.offset..];
-                let (ttype, mlen) = self.matchToken(rest, &pos)?;
+                let (ttype, mlen) = self.match_token(rest, &pos)?;
                 let text = &rest[..mlen];
-                out.extend(ttype.map(|t| Token { Type: t, Value: text.to_string(), Offset: pos.offset, Line: pos.line, Column: pos.col }));
+                out.extend(ttype.map(|t| Token { type_: t, value: text.to_string(), offset: pos.offset, line: pos.line, column: pos.col }));
                 pos.advance(text);
             }
-            out.push(Token { Type: "EOF".to_string(), Value: String::new(), Offset: pos.offset, Line: pos.line, Column: pos.col });
+            out.push(Token { type_: "EOF".to_string(), value: String::new(), offset: pos.offset, line: pos.line, column: pos.col });
             Ok(out)
         }
 
         /// matchToken matches one token at the start of `rest`: its type (None when it is discarded) and length.
-        fn matchToken(&self, rest: &str, pos: &Position) -> Result<(Option<String>, usize)> {
+        fn match_token(&self, rest: &str, pos: &Position) -> Result<(Option<String>, usize)> {
             let invalid = || {
                 let ch = rest.chars().next().unwrap_or(' ');
                 anyhow!("{}:{}: invalid token {}", pos.line, pos.col, engine::quote_rune(ch))
@@ -97,14 +97,14 @@ pub(crate) mod lexer {
     /// lexer.Regexp creates a lexer definition from a regular expression.
     /// Each named sub-expression in the regular expression matches a token. Anonymous sub-expressions
     /// will be matched and discarded.
-    pub(crate) fn Regexp(pattern: &str) -> Result<Definition> {
+    pub(crate) fn regexp(pattern: &str) -> Result<Definition> {
         let re = regex::Regex::new(&format!("^(?:{pattern})")).map_err(|e| anyhow!("{e}"))?;
         let names: Vec<String> = re.capture_names().map(|n| n.unwrap_or("").to_string()).collect();
         Ok(Definition { re: StdArc::new(re), names: StdArc::new(names) })
     }
 
     /// lexer.Must panics if the definition could not be built.
-    pub fn Must(def: Result<Definition>) -> Definition {
+    pub fn must(def: Result<Definition>) -> Definition {
         match def {
             Ok(d) => d,
             Err(e) => panic!("{}", e),
@@ -132,28 +132,28 @@ pub enum ParserOption {
     Engine(StdArc<engine::Grammar>),
 }
 
-pub(crate) fn Lexer(def: &lexer::Definition) -> ParserOption {
+pub(crate) fn lexer(def: &lexer::Definition) -> ParserOption {
     ParserOption::Lexer(def.clone())
 }
 
-pub(crate) fn CaseInsensitive(tokens: &str) -> ParserOption {
+pub(crate) fn case_insensitive(tokens: &str) -> ParserOption {
     ParserOption::CaseInsensitive(vec![tokens.to_string()])
 }
 
-pub fn Engine(g: StdArc<engine::Grammar>) -> ParserOption {
+pub fn engine(g: StdArc<engine::Grammar>) -> ParserOption {
     ParserOption::Engine(g)
 }
 
 /// participle.Parser
 pub struct Parser<T> {
     pub(super) lexer: lexer::Definition,
-    pub(super) caseInsensitive: HashSet<String>,
+    pub(super) case_insensitive: HashSet<String>,
     pub(super) engine: Option<StdArc<engine::Grammar>>,
     pub(super) _m: PhantomData<fn() -> T>,
 }
 
 /// participle.Build
-pub fn Build<T: Grammar>(options: Vec<ParserOption>) -> Result<Parser<T>> {
+pub fn build<T: Grammar>(options: Vec<ParserOption>) -> Result<Parser<T>> {
     let mut def: Option<lexer::Definition> = None;
     let mut ci: HashSet<String> = HashSet::new();
     let mut eng = None;
@@ -170,12 +170,12 @@ pub fn Build<T: Grammar>(options: Vec<ParserOption>) -> Result<Parser<T>> {
         }
     }
     let lexer = def.ok_or_else(|| anyhow!("participle: a lexer must be provided"))?;
-    Ok(Parser { lexer, caseInsensitive: ci, engine: eng, _m: PhantomData })
+    Ok(Parser { lexer, case_insensitive: ci, engine: eng, _m: PhantomData })
 }
 
 /// participle.MustBuild
-pub(crate) fn MustBuild<T: Grammar>(options: Vec<ParserOption>) -> Parser<T> {
-    match Build::<T>(options) {
+pub(crate) fn must_build<T: Grammar>(options: Vec<ParserOption>) -> Parser<T> {
+    match build::<T>(options) {
         Ok(p) => p,
         Err(e) => panic!("{}", e),
     }
@@ -183,16 +183,16 @@ pub(crate) fn MustBuild<T: Grammar>(options: Vec<ParserOption>) -> Parser<T> {
 
 impl<T: Grammar> Parser<T> {
     /// ParseString parses s into v.
-    pub fn ParseString(&self, s: &str, v: &mut T) -> Result<()> {
-        let toks = self.lexer.Lex(s)?;
+    pub fn parse_string(&self, s: &str, v: &mut T) -> Result<()> {
+        let toks = self.lexer.lex(s)?;
         check_nesting(&toks)?;
         if let Some(g) = &self.engine {
-            engine::parse(g, &toks, &self.caseInsensitive).map_err(|m| anyhow!("{m}"))?;
+            engine::parse(g, &toks, &self.case_insensitive).map_err(|m| anyhow!("{m}"))?;
         }
-        let mut ctx = Ctx { toks: &toks, pos: 0, far: 0, ci: &self.caseInsensitive };
+        let mut ctx = Ctx { toks: &toks, pos: 0, far: 0, ci: &self.case_insensitive };
         match T::parse_root(&mut ctx) {
             Some(r) => {
-                if !ctx.peek().EOF() {
+                if !ctx.peek().eof() {
                     ctx.note_fail();
                     return Err(ctx.error());
                 }
@@ -204,15 +204,15 @@ impl<T: Grammar> Parser<T> {
     }
 
     /// ParseBytes parses b into v.
-    pub fn ParseBytes(&self, b: &[u8], v: &mut T) -> Result<()> {
-        self.ParseString(&String::from_utf8_lossy(b), v)
+    pub fn parse_bytes(&self, b: &[u8], v: &mut T) -> Result<()> {
+        self.parse_string(&String::from_utf8_lossy(b), v)
     }
 
     /// Parse reads all of r and parses it into v.
-    pub fn Parse(&self, r: &mut dyn std::io::Read, v: &mut T) -> Result<()> {
+    pub fn parse_text(&self, r: &mut dyn std::io::Read, v: &mut T) -> Result<()> {
         let mut s = String::new();
         r.read_to_string(&mut s)?;
-        self.ParseString(&s, v)
+        self.parse_string(&s, v)
     }
 }
 
@@ -229,24 +229,24 @@ pub struct Ctx<'a> {
 /// Deepest nesting of `(` / `[` (sub-expressions, function calls, lists) a statement may have. The recursive-descent
 /// parser and the grammar engine use ~20 KiB of stack per level in a debug build; without a bound a query of a few
 /// hundred parentheses aborts the whole process with a stack overflow. Real queries nest a handful of levels.
-pub(crate) const MaxNesting: usize = 32;
+pub(crate) const MAX_NESTING: usize = 32;
 
 /// Longest run of consecutive `NOT` keywords (`NOT NOT NOT x`), each one a recursion level of the condition grammar.
-pub(crate) const MaxNotRun: usize = 200;
+pub(crate) const MAX_NOT_RUN: usize = 200;
 
 /// check_nesting rejects a token stream that nests deeper than the parser can recurse. Linear time, so the check
 /// is also what keeps the backtracking parser away from pathological input.
 fn check_nesting(toks: &[lexer::Token]) -> Result<()> {
     let (mut depth, mut not_run) = (0usize, 0usize);
     for t in toks {
-        match t.Value.as_str() {
+        match t.value.as_str() {
             "(" | "[" => depth += 1,
             ")" | "]" => depth = depth.saturating_sub(1),
             _ => {}
         }
-        not_run = if t.Value.eq_ignore_ascii_case("not") { not_run + 1 } else { 0 };
-        if depth > MaxNesting || not_run > MaxNotRun {
-            return Err(anyhow!("{}:{}: expression is nested too deeply", t.Line, t.Column));
+        not_run = if t.value.eq_ignore_ascii_case("not") { not_run + 1 } else { 0 };
+        if depth > MAX_NESTING || not_run > MAX_NOT_RUN {
+            return Err(anyhow!("{}:{}: expression is nested too deeply", t.line, t.column));
         }
     }
     Ok(())

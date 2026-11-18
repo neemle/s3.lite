@@ -14,13 +14,13 @@ str_newtype!(
 );
 
 /// ServiceActionRestart represents restart action
-pub const ServiceActionRestart: ServiceAction = ServiceAction::from_static("restart");
+pub const SERVICE_ACTION_RESTART: ServiceAction = ServiceAction::from_static("restart");
 /// ServiceActionStop represents stop action
-pub const ServiceActionStop: ServiceAction = ServiceAction::from_static("stop");
+pub const SERVICE_ACTION_STOP: ServiceAction = ServiceAction::from_static("stop");
 /// ServiceActionFreeze represents freeze action
-pub const ServiceActionFreeze: ServiceAction = ServiceAction::from_static("freeze");
+pub const SERVICE_ACTION_FREEZE: ServiceAction = ServiceAction::from_static("freeze");
 /// ServiceActionUnfreeze represents unfreeze a previous freeze action
-pub const ServiceActionUnfreeze: ServiceAction = ServiceAction::from_static("unfreeze");
+pub const SERVICE_ACTION_UNFREEZE: ServiceAction = ServiceAction::from_static("unfreeze");
 
 // ---------------------------------------------------------------------------------------------
 // Notification targets (info-commands.go)

@@ -11,21 +11,21 @@ use crate::prelude::*;
 pub struct ReplicateInfo {
     // Last bucket/object batch replicated
     #[serde(rename = "lastBucket")]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "lastObject")]
-    pub Object: String,
+    pub object: String,
 
     // Verbose information
     #[serde(rename = "objects")]
-    pub Objects: i64,
+    pub objects: i64,
     #[serde(rename = "objectsFailed")]
-    pub ObjectsFailed: i64,
+    pub objects_failed: i64,
     #[serde(rename = "deleteMarkers")]
-    pub DeleteMarkers: i64,
+    pub delete_markers: i64,
     #[serde(rename = "deleteMarkersFailed")]
-    pub DeleteMarkersFailed: i64,
+    pub delete_markers_failed: i64,
     #[serde(rename = "bytesTransferred")]
-    pub BytesTransferred: i64,
+    pub bytes_transferred: i64,
     #[serde(rename = "bytesFailed")]
-    pub BytesFailed: i64,
+    pub bytes_failed: i64,
 }

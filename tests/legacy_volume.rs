@@ -31,46 +31,46 @@ fn time_eq(rust: &Timestamp, go: &str) -> bool {
 
 /// check_fi compares everything Go prints for a FileInfo with the Rust FileInfo.
 fn check_fi(what: &str, fi: &FileInfo, go: &Value) {
-    assert_eq!(fi.Volume, s(go, "volume"), "{what}: volume");
-    assert_eq!(fi.Name, s(go, "name"), "{what}: name");
-    assert_eq!(fi.VersionID, s(go, "versionId"), "{what}: versionId");
-    assert_eq!(fi.IsLatest, go["isLatest"].as_bool().unwrap(), "{what}: isLatest");
-    assert_eq!(fi.Deleted, go["deleted"].as_bool().unwrap(), "{what}: deleted");
-    assert_eq!(fi.DataDir, s(go, "dataDir"), "{what}: dataDir");
-    assert_eq!(fi.XLV1, go["xlv1"].as_bool().unwrap(), "{what}: xlv1");
-    assert!(time_eq(&fi.ModTime, s(go, "modTime")), "{what}: modTime {:?} vs {}", fi.ModTime, s(go, "modTime"));
-    assert_eq!(fi.Size, go["size"].as_i64().unwrap(), "{what}: size");
+    assert_eq!(fi.volume, s(go, "volume"), "{what}: volume");
+    assert_eq!(fi.name, s(go, "name"), "{what}: name");
+    assert_eq!(fi.version_id, s(go, "versionId"), "{what}: versionId");
+    assert_eq!(fi.is_latest, go["isLatest"].as_bool().unwrap(), "{what}: isLatest");
+    assert_eq!(fi.deleted, go["deleted"].as_bool().unwrap(), "{what}: deleted");
+    assert_eq!(fi.data_dir, s(go, "dataDir"), "{what}: dataDir");
+    assert_eq!(fi.xlv1, go["xlv1"].as_bool().unwrap(), "{what}: xlv1");
+    assert!(time_eq(&fi.mod_time, s(go, "modTime")), "{what}: modTime {:?} vs {}", fi.mod_time, s(go, "modTime"));
+    assert_eq!(fi.size, go["size"].as_i64().unwrap(), "{what}: size");
     let want: std::collections::BTreeMap<String, String> = match go["metadata"].as_object() {
         // the Go fixture spells internal keys with the upstream prefix; FileInfo carries the logical one
         Some(m) => m.iter().map(|(k, v)| (s3lite_types::reloc::reserved::to_logical(k).into_owned(), v.as_str().unwrap().to_string())).collect(),
         None => Default::default(),
     };
-    let got: std::collections::BTreeMap<String, String> = fi.Metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let got: std::collections::BTreeMap<String, String> = fi.metadata.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     assert_eq!(got, want, "{what}: metadata");
     let parts = go["parts"].as_array().cloned().unwrap_or_default();
-    assert_eq!(fi.Parts.len(), parts.len(), "{what}: parts");
-    for (p, g) in fi.Parts.iter().zip(parts.iter()) {
-        assert_eq!(p.Number as i64, g["number"].as_i64().unwrap(), "{what}: part number");
-        assert_eq!(p.ETag, s(g, "etag"), "{what}: part etag");
-        assert_eq!(p.Size, g["size"].as_i64().unwrap(), "{what}: part size");
-        assert_eq!(p.ActualSize, g["actualSize"].as_i64().unwrap(), "{what}: part actualSize");
+    assert_eq!(fi.parts.len(), parts.len(), "{what}: parts");
+    for (p, g) in fi.parts.iter().zip(parts.iter()) {
+        assert_eq!(p.number as i64, g["number"].as_i64().unwrap(), "{what}: part number");
+        assert_eq!(p.e_tag, s(g, "etag"), "{what}: part etag");
+        assert_eq!(p.size, g["size"].as_i64().unwrap(), "{what}: part size");
+        assert_eq!(p.actual_size, g["actualSize"].as_i64().unwrap(), "{what}: part actualSize");
     }
-    let e = &fi.Erasure;
-    assert_eq!(e.Algorithm, s(go, "algorithm"), "{what}: algorithm");
-    assert_eq!(e.DataBlocks as i64, go["data"].as_i64().unwrap(), "{what}: data");
-    assert_eq!(e.ParityBlocks as i64, go["parity"].as_i64().unwrap(), "{what}: parity");
-    assert_eq!(e.BlockSize, go["blockSize"].as_i64().unwrap(), "{what}: blockSize");
-    assert_eq!(e.Index as i64, go["index"].as_i64().unwrap(), "{what}: index");
+    let e = &fi.erasure;
+    assert_eq!(e.algorithm, s(go, "algorithm"), "{what}: algorithm");
+    assert_eq!(e.data_blocks as i64, go["data"].as_i64().unwrap(), "{what}: data");
+    assert_eq!(e.parity_blocks as i64, go["parity"].as_i64().unwrap(), "{what}: parity");
+    assert_eq!(e.block_size, go["blockSize"].as_i64().unwrap(), "{what}: blockSize");
+    assert_eq!(e.index as i64, go["index"].as_i64().unwrap(), "{what}: index");
     let dist: Vec<i64> = go["distribution"].as_array().cloned().unwrap_or_default().iter().map(|v| v.as_i64().unwrap()).collect();
-    assert_eq!(e.Distribution.iter().map(|d| *d as i64).collect::<Vec<_>>(), dist, "{what}: distribution");
+    assert_eq!(e.distribution.iter().map(|d| *d as i64).collect::<Vec<_>>(), dist, "{what}: distribution");
     let sums = go["checksums"].as_array().cloned().unwrap_or_default();
-    assert_eq!(e.Checksums.len(), sums.len(), "{what}: checksums");
-    for (c, g) in e.Checksums.iter().zip(sums.iter()) {
-        assert_eq!(c.PartNumber as i64, g["part"].as_i64().unwrap(), "{what}: checksum part");
-        assert_eq!(c.Algorithm.String(), s(g, "algorithm"), "{what}: checksum algorithm");
-        assert_eq!(hex::encode(&c.Hash), s(g, "hash"), "{what}: checksum hash");
+    assert_eq!(e.checksums.len(), sums.len(), "{what}: checksums");
+    for (c, g) in e.checksums.iter().zip(sums.iter()) {
+        assert_eq!(c.part_number as i64, g["part"].as_i64().unwrap(), "{what}: checksum part");
+        assert_eq!(c.algorithm.string(), s(g, "algorithm"), "{what}: checksum algorithm");
+        assert_eq!(hex::encode(&c.hash), s(g, "hash"), "{what}: checksum hash");
     }
-    assert_eq!(fi.NumVersions as i64, go["numVersions"].as_i64().unwrap(), "{what}: numVersions");
+    assert_eq!(fi.num_versions as i64, go["numVersions"].as_i64().unwrap(), "{what}: numVersions");
 }
 
 #[test]
@@ -82,20 +82,20 @@ fn legacy_xl_json_decodes_like_go() {
         let what = format!("{}/{} on {}", s(d, "bucket"), s(d, "name"), s(d, "drive"));
         let buf = s(d, "xlJson").as_bytes();
         // the document is not the msgp container: the loader must convert it
-        assert!(!isXL2V1Format(buf), "{what}: xl.json taken for xl.meta");
-        let fi = getFileInfo(buf, s(d, "bucket"), s(d, "name"), "", fileInfoOpts::default()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(!is_xl2_v1_format(buf), "{what}: xl.json taken for xl.meta");
+        let fi = get_file_info(buf, s(d, "bucket"), s(d, "name"), "", FileInfoOpts::default()).unwrap_or_else(|e| panic!("{what}: {e}"));
         check_fi(&what, &fi, &d["fileInfo"]);
-        let fivs = getAllFileInfoVersions(buf, s(d, "bucket"), s(d, "name"), true).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let fivs = get_all_file_info_versions(buf, s(d, "bucket"), s(d, "name"), true).unwrap_or_else(|e| panic!("{what}: {e}"));
         let want = d["versions"].as_array().unwrap();
-        assert_eq!(fivs.Versions.len(), want.len(), "{what}: versions");
-        for (fi, g) in fivs.Versions.iter().zip(want.iter()) {
+        assert_eq!(fivs.versions.len(), want.len(), "{what}: versions");
+        for (fi, g) in fivs.versions.iter().zip(want.iter()) {
             check_fi(&format!("{what} (versions)"), fi, g);
         }
-        assert_eq!(fivs.Versions.len(), 1, "{what}: a legacy object has exactly one version");
+        assert_eq!(fivs.versions.len(), 1, "{what}: a legacy object has exactly one version");
         // the xl.meta Go writes when the legacy object is converted: the legacy version in a v2 container
-        let mut xl = xlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
-        xl.LoadOrConvert(buf).unwrap();
-        let rust = xl.AppendTo(Vec::new()).unwrap();
+        let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
+        xl.load_or_convert(buf).unwrap();
+        let rust = xl.append_to(Vec::new()).unwrap();
         let go = hex::decode(s(d, "xlMetaHex")).unwrap();
         assert!(xl_meta_same(&rust, &go), "{what}: xl.meta bytes after conversion: {}", first_diff(&rust, &go));
     }
@@ -107,7 +107,7 @@ fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
     for d in v["documents"].as_array().unwrap() {
         let name = s(d, "name");
         let buf = s(d, "xlJson").as_bytes();
-        let r = getFileInfo(buf, "bkt", "obj", "", fileInfoOpts::default());
+        let r = get_file_info(buf, "bkt", "obj", "", FileInfoOpts::default());
         match d.get("error").and_then(|e| e.as_str()) {
             Some(err) => {
                 let got = r.expect_err(&format!("{name}: Go rejects this document, Rust accepted it"));
@@ -116,9 +116,9 @@ fn legacy_xl_json_variants_and_invalid_documents_behave_like_go() {
             None => {
                 let fi = r.unwrap_or_else(|e| panic!("{name}: Go accepts this document, Rust says {e}"));
                 check_fi(name, &fi, &d["fileInfo"]);
-                let mut xl = xlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
-                xl.LoadOrConvert(buf).unwrap();
-                let rust = xl.AppendTo(Vec::new()).unwrap();
+                let mut xl = XlMetaV2::with_prefix(s3lite_kernel::domain::kernel::metaprefix::MetaPrefix::Upstream); // the bytes Go writes carry the upstream prefix
+                xl.load_or_convert(buf).unwrap();
+                let rust = xl.append_to(Vec::new()).unwrap();
                 let go = hex::decode(s(d, "xlMetaHex")).unwrap();
                 assert!(xl_meta_same(&rust, &go), "{name}: xl.meta bytes: {}", first_diff(&rust, &go));
             }
@@ -213,7 +213,7 @@ fn format_json_migration_matches_go() {
         let name = s(f, "name");
         let drive = Drive::new(&name.replace(' ', "-"), s(f, "input"));
         let dir = drive.0.to_string_lossy().to_string();
-        let r = formatErasureMigrate(&dir, &LegacyHost);
+        let r = format_erasure_migrate(&dir, &LegacyHost);
         match f.get("error").and_then(|e| e.as_str()) {
             Some(err) => {
                 let got = r.expect_err(&format!("{name}: Go refuses this format.json"));
@@ -252,27 +252,27 @@ fn legacy_config_json_v33_written_by_go_decodes() {
         if k == "notify" {
             for (nk, nv) in val.as_object().unwrap() {
                 let doc = serde_json::json!({"version": "33", "notify": {nk.clone(): nv.clone()}});
-                if let Err(e) = serde_json::from_value::<serverConfigV33>(doc) {
+                if let Err(e) = serde_json::from_value::<ServerConfigV33>(doc) {
                     bad.push(format!("notify.{nk}: {e}"));
                 }
             }
             continue;
         }
         let doc = serde_json::json!({"version": "33", k.clone(): val.clone()});
-        if let Err(e) = serde_json::from_value::<serverConfigV33>(doc) {
+        if let Err(e) = serde_json::from_value::<ServerConfigV33>(doc) {
             bad.push(format!("{k}: {e}"));
         }
     }
     assert!(bad.is_empty(), "sections of the Go-written config.json that serverConfigV33 cannot decode: {bad:?}");
-    let cfg: serverConfigV33 = serde_json::from_value(v).unwrap_or_else(|e| panic!("serverConfigV33: {e}"));
-    assert_eq!(cfg.Version, "33");
-    assert_eq!(cfg.Region, "eu-west-1");
-    assert_eq!(cfg.StorageClass.Standard.Parity, 2);
-    assert_eq!(cfg.StorageClass.RRS.Parity, 1);
-    assert!(cfg.Compression.Enabled);
-    assert_eq!(cfg.Compression.Extensions, vec![".txt".to_string(), ".log".to_string()]);
-    assert_eq!(cfg.Compression.MimeTypes, vec!["text/*".to_string(), "application/json".to_string()]);
-    let hook = cfg.Notify.Webhook.get("legacy").expect("webhook target legacy");
-    assert!(hook.Enable);
-    assert_eq!(hook.AuthToken, "legacy-token");
+    let cfg: ServerConfigV33 = serde_json::from_value(v).unwrap_or_else(|e| panic!("serverConfigV33: {e}"));
+    assert_eq!(cfg.version, "33");
+    assert_eq!(cfg.region, "eu-west-1");
+    assert_eq!(cfg.storage_class.standard.parity, 2);
+    assert_eq!(cfg.storage_class.rrs.parity, 1);
+    assert!(cfg.compression.enabled);
+    assert_eq!(cfg.compression.extensions, vec![".txt".to_string(), ".log".to_string()]);
+    assert_eq!(cfg.compression.mime_types, vec!["text/*".to_string(), "application/json".to_string()]);
+    let hook = cfg.notify.webhook.get("legacy").expect("webhook target legacy");
+    assert!(hook.enable);
+    assert_eq!(hook.auth_token, "legacy-token");
 }

@@ -49,7 +49,7 @@ mod nsq {
     }
 
     fn publish(addr: String) -> anyhow::Result<()> {
-        NSQProducer::NewProducer(&addr, &NSQConfig::default())?.Publish("t", b"hello")
+        NSQProducer::new_producer(&addr, &NSQConfig::default())?.publish("t", b"hello")
     }
 
     #[test]

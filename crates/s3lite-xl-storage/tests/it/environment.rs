@@ -4,9 +4,9 @@ use crate::common::*;
 use async_trait::async_trait;
 use s3lite_admin_types as admin_types;
 use s3lite_ports::ports::storage::{NSScannerOpts, StoragePath};
-use s3lite_types::cmd::{newFileInfo, StorageError as SE};
+use s3lite_types::cmd::{new_file_info, StorageError as SE};
 use s3lite_types::reloc::erasure::WalkDirOptions;
-use s3lite_types::reloc::usage_cache::dataUsageCache;
+use s3lite_types::reloc::usage_cache::DataUsageCache;
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, XlStorageHost};
 use std::sync::Arc;
@@ -29,15 +29,15 @@ impl XlStorageHost for Named {
     fn trace(&self) -> s3lite_xl_storage::host::TraceBus {
         self.0.trace()
     }
-    fn os_metrics(&self) -> &s3lite_xl_storage::cmd::osMetrics {
+    fn os_metrics(&self) -> &s3lite_xl_storage::cmd::OsMetrics {
         self.0.os_metrics()
     }
 }
 
 fn drive_of(host: Arc<dyn XlStorageHost>, tag: &str) -> Drive {
     let dir = std::env::temp_dir().join(format!("s3lite-xl-it-host-{}-{}", tag, std::process::id()));
-    let xl = s3lite_xl_storage::cmd::newXLStorage(endpoint(&dir, 0, 0, 0), false, host, sys()).expect("newXLStorage");
-    let disk = s3lite_xl_storage::cmd::newXLStorageDiskIDCheck(xl.clone(), false);
+    let xl = s3lite_xl_storage::cmd::new_xl_storage(endpoint(&dir, 0, 0, 0), false, host, sys()).expect("newXLStorage");
+    let disk = s3lite_xl_storage::cmd::new_xl_storage_disk_id_check(xl.clone(), false);
     Drive { dir, xl, disk }
 }
 
@@ -69,13 +69,13 @@ async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environmen
     let (tx, mut rx) = mpsc::channel::<admin_types::TraceInfo>(64);
     let done = CancellationToken::new();
     env.bus
-        .Subscribe(admin_types::TraceStorage, tx, done.clone(), None)
+        .subscribe(admin_types::TRACE_STORAGE, tx, done.clone(), None)
         .unwrap();
 
     // The bus belongs to this test alone: no other test's storage calls can fill the channel (a full channel drops events).
-    d.api().MakeVol(&ctx(), "trace-vol".into()).await.unwrap();
+    d.api().make_vol(&ctx(), "trace-vol".into()).await.unwrap();
     d.api()
-        .WriteAll(&ctx(), "trace-vol".into(), "f".into(), b"abc".to_vec())
+        .write_all(&ctx(), "trace-vol".into(), "f".into(), b"abc".to_vec())
         .await
         .unwrap();
 
@@ -84,12 +84,12 @@ async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environmen
         let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await else {
             break;
         };
-        if !ev.Path.contains("trace-vol") {
+        if !ev.path.contains("trace-vol") {
             continue;
         }
-        assert_eq!(ev.NodeName, "node-1");
-        assert_eq!(ev.TraceType, admin_types::TraceStorage);
-        funcs.push(ev.FuncName);
+        assert_eq!(ev.node_name, "node-1");
+        assert_eq!(ev.trace_type, admin_types::TRACE_STORAGE);
+        funcs.push(ev.func_name);
     }
     done.cancel();
     assert!(funcs.contains(&"storage.MakeVol".to_string()), "{funcs:?}");
@@ -101,26 +101,26 @@ async fn os_calls_publish_os_trace_events_only_while_somebody_listens() {
     let env = TestEnv::new();
     let d = open_drive_on(&env, "ostrace");
     assert_eq!(
-        env.bus.NumSubscribers(admin_types::TraceOS),
+        env.bus.num_subscribers(admin_types::TRACE_OS),
         0,
         "nobody listens: no event is built"
     );
     let (tx, mut rx) = mpsc::channel::<admin_types::TraceInfo>(4096);
     let done = CancellationToken::new();
-    env.bus.Subscribe(admin_types::TraceOS, tx, done.clone(), None).unwrap();
-    d.api().MakeVol(&ctx(), "bucket-os".into()).await.unwrap();
+    env.bus.subscribe(admin_types::TRACE_OS, tx, done.clone(), None).unwrap();
+    d.api().make_vol(&ctx(), "bucket-os".into()).await.unwrap();
     let mut mine = None;
     while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await {
-        if ev.Path.contains("bucket-os") {
+        if ev.path.contains("bucket-os") {
             mine = Some(ev);
             break;
         }
     }
     done.cancel();
     let ev = mine.expect("an os event for this drive");
-    assert!(ev.FuncName.starts_with("os."), "{}", ev.FuncName);
-    assert_eq!(ev.TraceType, admin_types::TraceOS);
-    assert_eq!(ev.NodeName, "node-1");
+    assert!(ev.func_name.starts_with("os."), "{}", ev.func_name);
+    assert_eq!(ev.trace_type, admin_types::TRACE_OS);
+    assert_eq!(ev.node_name, "node-1");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -162,11 +162,11 @@ async fn the_scanner_hook_runs_through_the_wrapper_and_the_updates_channel_is_re
     let (tx, mut rx) = mpsc::channel(4);
     let opts = NSScannerOpts {
         updates: Some(tx),
-        scanMode: admin_types::HealScanMode::default(),
-        shouldSleep: Box::new(|| false),
+        scan_mode: admin_types::HealScanMode::default(),
+        should_sleep: Box::new(|| false),
     };
     d.api()
-        .NSScanner(&ctx(), dataUsageCache::default(), opts)
+        .ns_scanner(&ctx(), DataUsageCache::default(), opts)
         .await
         .unwrap();
     assert_eq!(env.scans.load(Ordering::SeqCst), 1, "this host's hook ran once");
@@ -183,12 +183,12 @@ async fn a_cancelled_scan_never_reaches_the_hook_and_still_releases_the_channel(
     let (tx, mut rx) = mpsc::channel(4);
     let opts = NSScannerOpts {
         updates: Some(tx),
-        scanMode: admin_types::HealScanMode::default(),
-        shouldSleep: Box::new(|| false),
+        scan_mode: admin_types::HealScanMode::default(),
+        should_sleep: Box::new(|| false),
     };
     let err = d
         .api()
-        .NSScanner(&c, dataUsageCache::default(), opts)
+        .ns_scanner(&c, DataUsageCache::default(), opts)
         .await
         .unwrap_err();
     assert!(!err.to_string().is_empty());
@@ -208,16 +208,16 @@ async fn the_walker_hook_runs_through_the_wrapper_after_the_disk_id_check() {
         0,
     )
     .unwrap();
-    d.disk.SetDiskID("disk-a");
+    d.disk.set_disk_id("disk-a");
     let mut sink = tokio::io::sink();
     let mut opts = WalkDirOptions::default();
-    opts.Bucket = "bucket-a".into();
-    opts.DiskID = "disk-a".into();
-    d.api().WalkDir(&ctx(), opts.clone(), &mut sink).await.unwrap();
+    opts.bucket = "bucket-a".into();
+    opts.disk_id = "disk-a".into();
+    d.api().walk_dir(&ctx(), opts.clone(), &mut sink).await.unwrap();
     assert_eq!(env.walks.load(Ordering::SeqCst), 1);
 
-    opts.DiskID = "some-other-disk".into();
-    let err = d.api().WalkDir(&ctx(), opts, &mut sink).await.unwrap_err();
+    opts.disk_id = "some-other-disk".into();
+    let err = d.api().walk_dir(&ctx(), opts, &mut sink).await.unwrap_err();
     assert!(err.to_string().contains("does not match"), "{err:#}");
     assert_eq!(
         env.walks.load(Ordering::SeqCst),
@@ -230,44 +230,44 @@ async fn the_walker_hook_runs_through_the_wrapper_after_the_disk_id_check() {
 async fn inline_data_is_copied_into_a_clean_buffer_from_the_environment_pool() {
     // The test environment hands out a buffer whose first byte is stale (0xAB): the object must not pick it up.
     let d = open_drive("inline");
-    d.api().MakeVol(&ctx(), "bucket-a".into()).await.unwrap();
-    let mut fi = newFileInfo("small", 2, 2);
-    fi.Volume = "bucket-a".into();
-    fi.Name = "small".into();
-    fi.DataDir = uuid::Uuid::new_v4().to_string();
-    fi.Size = 5;
-    fi.ModTime = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
-    fi.Erasure.Index = 1;
-    fi.Parts = vec![s3lite_types::cmd::ObjectPartInfo {
-        Number: 1,
-        Size: 5,
-        ActualSize: 5,
+    d.api().make_vol(&ctx(), "bucket-a".into()).await.unwrap();
+    let mut fi = new_file_info("small", 2, 2);
+    fi.volume = "bucket-a".into();
+    fi.name = "small".into();
+    fi.data_dir = uuid::Uuid::new_v4().to_string();
+    fi.size = 5;
+    fi.mod_time = s3lite_time::Timestamp::from_secs_nanos(1_700_000_000, 0);
+    fi.erasure.index = 1;
+    fi.parts = vec![s3lite_types::cmd::ObjectPartInfo {
+        number: 1,
+        size: 5,
+        actual_size: 5,
         ..Default::default()
     }];
-    fi.SetInlineData();
-    fi.Data = Some(vec![5, 4, 3, 2, 1]);
+    fi.set_inline_data();
+    fi.data = Some(vec![5, 4, 3, 2, 1]);
     let mv = s3lite_ports::ports::storage::RenameMove {
         src: StoragePath::new(".minio.sys/tmp", "stage-inline"),
         dst: StoragePath::new("bucket-a", "small"),
     };
-    d.api().RenameData(&ctx(), mv, fi, Default::default()).await.unwrap();
+    d.api().rename_data(&ctx(), mv, fi, Default::default()).await.unwrap();
     let loc = s3lite_ports::ports::storage::VersionLoc {
         origvolume: String::new(),
         path: StoragePath::new("bucket-a", "small"),
-        versionID: String::new(),
+        version_id: String::new(),
     };
     let got = d
         .api()
-        .ReadVersion(
+        .read_version(
             &ctx(),
             loc,
             ReadOptions {
-                ReadData: true,
+                read_data: true,
                 ..Default::default()
             },
         )
         .await
         .unwrap();
-    assert_eq!(got.Data.unwrap(), vec![5, 4, 3, 2, 1]);
+    assert_eq!(got.data.unwrap(), vec![5, 4, 3, 2, 1]);
     let _ = SE::FileNotFound;
 }

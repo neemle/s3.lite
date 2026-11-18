@@ -25,49 +25,49 @@ use s3lite_api::domain::kernel::units;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub(crate) fn oldLinux() -> bool {
-    let currentKernel = kernel::CurrentKernelVersion();
+pub(crate) fn old_linux() -> bool {
+    let current_kernel = kernel::current_kernel_version();
 
-    if currentKernel == 0 {
+    if current_kernel == 0 {
         // We could not get any valid value return false
         return false;
     }
 
     // legacy linux indicator for printing warnings
     // about older Linux kernels and Go runtime.
-    currentKernel < kernel::VersionFromRelease("4.0.0")
+    current_kernel < kernel::version_from_release("4.0.0")
 }
 
-pub(crate) fn setMaxResources(ctx: &serverCtxt) -> Result<()> {
+pub(crate) fn set_max_resources(ctx: &ServerCtxt) -> Result<()> {
     // Set the Go runtime max threads threshold to 90% of kernel setting.
     //nolint:staticcheck // The setrlimit call can fail.
-    let sysMaxThreads = sys::GetMaxThreads();
+    let sys_max_threads = sys::get_max_threads();
     //nolint:staticcheck // Keep the shared cross-platform error handling.
-    if let Ok(sysMaxThreads) = sysMaxThreads {
-        let srvMaxThreads = (sysMaxThreads * 90) / 100;
+    if let Ok(sys_max_threads) = sys_max_threads {
+        let srv_max_threads = (sys_max_threads * 90) / 100;
         // Only set max threads if it is greater than the default one
-        if srvMaxThreads > 10000 {
+        if srv_max_threads > 10000 {
             // TODO(port): debug.SetMaxThreads(srvMaxThreads) has no Rust equivalent
         }
     }
 
     // Set open files limit to maximum.
-    let (_, maxLimit) = sys::GetMaxOpenFileLimit()?;
+    let (_, max_limit) = sys::get_max_open_file_limit()?;
 
-    if maxLimit < 4096 {
-        logger::Info(&format!("WARNING: maximum file descriptor limit {maxLimit} is too low for production servers. At least 4096 is recommended. Fix with \"ulimit -n 4096\""), &[]);
+    if max_limit < 4096 {
+        logger::info(&format!("WARNING: maximum file descriptor limit {max_limit} is too low for production servers. At least 4096 is recommended. Fix with \"ulimit -n 4096\""), &[]);
     }
 
-    sys::SetMaxOpenFileLimit(maxLimit, maxLimit)?;
+    sys::set_max_open_file_limit(max_limit, max_limit)?;
 
-    let (_, vssLimit) = sys::GetMaxMemoryLimit()?;
+    let (_, vss_limit) = sys::get_max_memory_limit()?;
 
-    if vssLimit > 0 && vssLimit < units::GIB as u64 {
-        logger::Info(&format!("WARNING: maximum virtual memory limit ({}) is too small for 'go runtime', please consider setting `ulimit -v` to unlimited",
-            units::ibytes(vssLimit)), &[]);
+    if vss_limit > 0 && vss_limit < units::GIB as u64 {
+        logger::info(&format!("WARNING: maximum virtual memory limit ({}) is too small for 'go runtime', please consider setting `ulimit -v` to unlimited",
+            units::ibytes(vss_limit)), &[]);
     }
 
-    if ctx.MemLimit > 0 {
+    if ctx.mem_limit > 0 {
         // TODO(port): debug.SetMemoryLimit(int64(ctx.MemLimit)) has no Rust equivalent
     }
 

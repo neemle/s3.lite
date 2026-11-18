@@ -7,7 +7,7 @@ use serde::ser::Serializer;
 use std::fmt;
 
 macro_rules! perr {
-    ($($t:tt)*) => { Errorf(&format!($($t)*)) };
+    ($($t:tt)*) => { errorf(&format!($($t)*)) };
 }
 
 macro_rules! str_newtype {
@@ -16,7 +16,7 @@ macro_rules! str_newtype {
         pub struct $name(pub &'static str);
 
         impl $name {
-            pub fn String(&self) -> String {
+            pub fn string(&self) -> String {
                 self.0.to_string()
             }
             pub fn as_str(&self) -> &'static str {
@@ -157,10 +157,10 @@ pub struct Error {
 }
 
 impl Error {
-    pub fn Error(&self) -> String {
+    pub fn error(&self) -> String {
         self.err.clone()
     }
-    pub fn Unwrap(&self) -> String {
+    pub fn unwrap(&self) -> String {
         self.err.clone()
     }
 }
@@ -175,7 +175,7 @@ impl std::error::Error for Error {}
 
 /// Errorf - formats the message into a policy `Error` (boxed in an anyhow error so callers can
 /// `downcast_ref::<Error>()`).
-pub fn Errorf(msg: &str) -> anyhow::Error {
+pub fn errorf(msg: &str) -> anyhow::Error {
     anyhow::Error::new(Error { err: msg.to_string() })
 }
 
@@ -192,14 +192,14 @@ impl ID {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         self.0.is_empty()
     }
     /// IsValid - checks if ID is valid or not (utf8.ValidString: a Rust String is always valid).
-    pub fn IsValid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         true
     }
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.clone()
     }
 }
@@ -240,9 +240,9 @@ impl From<String> for ID {
 pub struct Effect(pub &'static str);
 
 /// Allow - allow effect.
-pub const Allow: Effect = Effect("Allow");
+pub const ALLOW: Effect = Effect("Allow");
 /// Deny - deny effect.
-pub const Deny: Effect = Effect("Deny");
+pub const DENY: Effect = Effect("Deny");
 
 impl Default for Effect {
     fn default() -> Effect {
@@ -252,18 +252,18 @@ impl Default for Effect {
 
 impl Effect {
     /// IsAllowed - returns if given check is allowed or not.
-    pub fn IsAllowed(&self, b: bool) -> bool {
-        if *self == Allow {
+    pub fn is_allowed(&self, b: bool) -> bool {
+        if *self == ALLOW {
             b
         } else {
             !b
         }
     }
     /// IsValid - checks if Effect is valid or not
-    pub fn IsValid(&self) -> bool {
-        *self == Allow || *self == Deny
+    pub fn is_valid(&self) -> bool {
+        *self == ALLOW || *self == DENY
     }
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.to_string()
     }
 }

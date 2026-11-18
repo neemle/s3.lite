@@ -6,26 +6,26 @@ use crate::internal::event::target;
 use super::*;
 
 // SetNotifyMQTT - helper for config migration from older config.
-pub fn SetNotifyMQTT(s: &mut config::Config, mqttName: &str, cfg: target::MQTTArgs) -> Result<()> {
-    if !cfg.Enable {
+pub fn set_notify_mqtt(s: &mut config::Config, mqtt_name: &str, cfg: target::MQTTArgs) -> Result<()> {
+    if !cfg.enable {
         return Ok(());
     }
 
-    cfg.Validate()?;
+    cfg.ensure_valid()?;
 
-    s.get_mut(config::NotifyMQTTSubSys).unwrap().insert(
-        mqttName.to_string(),
+    s.get_mut(config::NOTIFY_MQTT_SUB_SYS).unwrap().insert(
+        mqtt_name.to_string(),
         KVS(vec![
-            kv(config::Enable, config::EnableOn.to_string()),
-            kv(target::MqttBroker, cfg.Broker.String()),
-            kv(target::MqttTopic, cfg.Topic.clone()),
-            kv(target::MqttQoS, format!("{}", cfg.QoS)),
-            kv(target::MqttUsername, cfg.User.clone()),
-            kv(target::MqttPassword, cfg.Password.clone()),
-            kv(target::MqttReconnectInterval, goDurationString(cfg.MaxReconnectInterval)),
-            kv(target::MqttKeepAliveInterval, goDurationString(cfg.KeepAlive)),
-            kv(target::MqttQueueDir, cfg.QueueDir.clone()),
-            kv(target::MqttQueueLimit, (cfg.QueueLimit as i64).to_string()),
+            kv(config::ENABLE, config::ENABLE_ON.to_string()),
+            kv(target::MQTT_BROKER, cfg.broker.string()),
+            kv(target::MQTT_TOPIC, cfg.topic.clone()),
+            kv(target::MQTT_QO_S, format!("{}", cfg.qo_s)),
+            kv(target::MQTT_USERNAME, cfg.user.clone()),
+            kv(target::MQTT_PASSWORD, cfg.password.clone()),
+            kv(target::MQTT_RECONNECT_INTERVAL, go_duration_string(cfg.max_reconnect_interval)),
+            kv(target::MQTT_KEEP_ALIVE_INTERVAL, go_duration_string(cfg.keep_alive)),
+            kv(target::MQTT_QUEUE_DIR, cfg.queue_dir.clone()),
+            kv(target::MQTT_QUEUE_LIMIT, (cfg.queue_limit as i64).to_string()),
         ]),
     );
 

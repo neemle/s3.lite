@@ -238,7 +238,7 @@ pub(super) fn format_time(t: &Time, layout: &str) -> String {
 // ---------------------------------------------------------------------------------------------
 
 // goTimeQuote - time.quote: `"` and `\` escaped with a backslash, control and non-ASCII bytes as `\xHH`
-pub(super) fn goTimeQuote(s: &str) -> String {
+pub(super) fn go_time_quote(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
         if (c as u32) < 0x20 || (c as u32) >= 0x80 {
@@ -258,7 +258,7 @@ pub(super) fn goTimeQuote(s: &str) -> String {
 }
 
 pub(super) fn parse_err(layout: &str, value: &str, elem: &str, vrest: &str) -> Error {
-    anyhow!("parsing time {} as {}: cannot parse {} as {}", goTimeQuote(value), goTimeQuote(layout), goTimeQuote(vrest), goTimeQuote(elem))
+    anyhow!("parsing time {} as {}: cannot parse {} as {}", go_time_quote(value), go_time_quote(layout), go_time_quote(vrest), go_time_quote(elem))
 }
 
 pub(super) fn take_digits(v: &str, min: usize, max: usize) -> Option<(i64, &str)> {

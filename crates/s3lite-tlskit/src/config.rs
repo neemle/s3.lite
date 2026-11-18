@@ -8,8 +8,8 @@ use std::sync::Arc;
 /// ClientHello rustls does not hand to a resolver).
 #[derive(Clone, Debug, Default)]
 pub struct ClientHelloInfo {
-    pub ServerName: String,
-    pub LocalAddr: String,
+    pub server_name: String,
+    pub local_addr: String,
 }
 
 /// The server certificate of a connection, by SNI and local address (hot reloaded certificates).
@@ -68,17 +68,17 @@ impl std::fmt::Debug for ServerTlsConfig {
 /// Client side TLS settings (`RootCAs: None` = the system roots).
 #[derive(Clone, Default)]
 pub struct TlsConfig {
-    pub RootCAs: Option<RootCertStore>,
+    pub root_c_as: Option<RootCertStore>,
     /// Only restricts the TLS 1.2 suites.
-    pub CipherSuites: Vec<u16>,
+    pub cipher_suites: Vec<u16>,
     /// Capacity of the in-memory session cache (0 = off).
-    pub ClientSessionCache: usize,
-    pub InsecureSkipVerify: bool,
-    pub GetClientCertificate: Option<GetClientCertificateFunc>,
+    pub client_session_cache: usize,
+    pub insecure_skip_verify: bool,
+    pub get_client_certificate: Option<GetClientCertificateFunc>,
 }
 
 impl std::fmt::Debug for TlsConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TlsConfig").field("InsecureSkipVerify", &self.InsecureSkipVerify).finish_non_exhaustive()
+        f.debug_struct("TlsConfig").field("InsecureSkipVerify", &self.insecure_skip_verify).finish_non_exhaustive()
     }
 }

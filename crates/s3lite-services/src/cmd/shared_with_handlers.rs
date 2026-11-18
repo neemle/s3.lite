@@ -2,14 +2,14 @@
 //! handlers, ...) but that the services need: relocated here so the services never depend on the inbound crate.
 #![warn(unused_must_use)]
 use super::*;
-use s3lite_metacache::cmd::metacache::metacache;
+use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::DateTime;
 use chrono::Utc;
 use crate::admin_types;
 use crate::s3_client as s3client;
-use crate::domain::kernel::objnames::sysReservedBucket;
+use crate::domain::kernel::objnames::SYS_RESERVED_BUCKET;
 use crate::internal::config;
 use crate::internal::event;
 use crate::internal::grid;
@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 /// contextCanceled returns whether a context is canceled.
-pub fn contextCanceled(ctx: &Ctx) -> bool {
+pub fn context_canceled(ctx: &Ctx) -> bool {
     ctx.is_cancelled()
 }
 
@@ -37,12 +37,12 @@ pub fn contextCanceled(ctx: &Ctx) -> bool {
 /// not propagate from parent.
 /// Context values are preserved.
 /// This can be used for goroutines that live beyond the parent context.
-pub fn bgContext(parent: &Ctx) -> Ctx {
+pub fn bg_context(parent: &Ctx) -> Ctx {
     parent.without_cancel()
 }
 
 // serverDebugLog will enable debug printing
-pub static serverDebugLog: LazyLock<bool> = LazyLock::new(|| env::Get("_S3LITE_SERVER_DEBUG", config::EnableOff) == config::EnableOn);
+pub static SERVER_DEBUG_LOG: LazyLock<bool> = LazyLock::new(|| env::get_value("_S3LITE_SERVER_DEBUG", config::ENABLE_OFF) == config::ENABLE_ON);
 
 /// What a bootstrap trace event needs: the node name and the places the event goes to. Built from the process state
 /// (`app`) or from the handles of an object layer (`&ObjectLayerDeps`).
@@ -70,33 +70,33 @@ impl<'a> From<&AuthCtx<'a>> for BootTrace<'a> {
     }
 }
 
-pub fn bootstrapTraceMsg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
+pub fn bootstrap_trace_msg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
     let app = bt.into();
     let info = admin_types::TraceInfo {
-        TraceType: admin_types::TraceBootstrap,
-        Time: UTCNow(),
-        NodeName: app.rt.local_node_name.read().clone(),
-        FuncName: "BOOTSTRAP".to_string(),
-        Message: format!("{} {}", logger::getSource(2), msg),
+        trace_type: admin_types::TRACE_BOOTSTRAP,
+        time: utc_now(),
+        node_name: app.rt.local_node_name.read().clone(),
+        func_name: "BOOTSTRAP".to_string(),
+        message: format!("{} {}", logger::get_source(2), msg),
         ..Default::default()
     };
-    app.tele.bootstrap_tracer.Record(info.clone());
+    app.tele.bootstrap_tracer.record(info.clone());
 
-    if *serverDebugLog {
+    if *SERVER_DEBUG_LOG {
         println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
     }
 
-    let noSubs = app.tele.trace.NumSubscribers(admin_types::TraceBootstrap) == 0;
-    if noSubs {
+    let no_subs = app.tele.trace.num_subscribers(admin_types::TRACE_BOOTSTRAP) == 0;
+    if no_subs {
         return;
     }
 
-    app.tele.trace.Publish(info);
+    app.tele.trace.publish(info);
 }
 
-pub async fn bootstrapTrace<'a, T>(bt: impl Into<BootTrace<'a>>, msg: &str, worker: impl std::future::Future<Output = T>) -> T {
+pub async fn bootstrap_trace<'a, T>(bt: impl Into<BootTrace<'a>>, msg: &str, worker: impl std::future::Future<Output = T>) -> T {
     let app = bt.into();
-    if *serverDebugLog {
+    if *SERVER_DEBUG_LOG {
         println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
     }
 
@@ -105,27 +105,27 @@ pub async fn bootstrapTrace<'a, T>(bt: impl Into<BootTrace<'a>>, msg: &str, work
     let dur = now.elapsed();
 
     let info = admin_types::TraceInfo {
-        TraceType: admin_types::TraceBootstrap,
-        Time: UTCNow(),
-        NodeName: app.rt.local_node_name.read().clone(),
-        FuncName: "BOOTSTRAP".to_string(),
-        Message: format!("{} {} (duration: {:?})", logger::getSource(2), msg, dur),
+        trace_type: admin_types::TRACE_BOOTSTRAP,
+        time: utc_now(),
+        node_name: app.rt.local_node_name.read().clone(),
+        func_name: "BOOTSTRAP".to_string(),
+        message: format!("{} {} (duration: {:?})", logger::get_source(2), msg, dur),
         ..Default::default()
     };
-    app.tele.bootstrap_tracer.Record(info.clone());
+    app.tele.bootstrap_tracer.record(info.clone());
 
-    if app.tele.trace.NumSubscribers(admin_types::TraceBootstrap) == 0 {
+    if app.tele.trace.num_subscribers(admin_types::TRACE_BOOTSTRAP) == 0 {
         return ret;
     }
 
-    app.tele.trace.Publish(info);
+    app.tele.trace.publish(info);
     ret
 }
 
-pub fn configRetriableErrors(err: Option<&Error>) -> bool {
+pub fn config_retriable_errors(err: Option<&Error>) -> bool {
     let Some(err) = err else { return false };
 
-    let notInitialized = err.to_string().contains("Server not initialized, please try again") ||
+    let not_initialized = err.to_string().contains("Server not initialized, please try again") ||
         s3lite_errkit::has(err, &PeerError::ServerNotInitialized);
 
     // Initializing sub-systems needs a retry mechanism for
@@ -136,42 +136,42 @@ pub fn configRetriableErrors(err: Option<&Error>) -> bool {
     //    version is needed, migration is needed etc.
 
     // One of these retriable errors shall be retried.
-    logger::errors_Is_msg(err, &StorageError::DiskNotFound.to_string()) ||
-        logger::errors_Is_msg(err, &ConfigError::NotFound.to_string()) ||
-        logger::errors_Is_msg(err, "context deadline exceeded") ||
-        logger::errors_Is_msg(err, &ErasureError::WriteQuorum.to_string()) ||
-        logger::errors_Is_msg(err, &ErasureError::ReadQuorum.to_string()) ||
-        logger::errors_Is_msg(err, "unexpected EOF") ||
+    logger::errors_is_msg(err, &StorageError::DiskNotFound.to_string()) ||
+        logger::errors_is_msg(err, &ConfigError::NotFound.to_string()) ||
+        logger::errors_is_msg(err, "context deadline exceeded") ||
+        logger::errors_is_msg(err, &ErasureError::WriteQuorum.to_string()) ||
+        logger::errors_is_msg(err, &ErasureError::ReadQuorum.to_string()) ||
+        logger::errors_is_msg(err, "unexpected EOF") ||
         s3lite_errkit::find::<_, InsufficientReadQuorum>(&err).is_some() ||
         s3lite_errkit::find::<_, InsufficientWriteQuorum>(&err).is_some() ||
-        isErrObjectNotFound(err) ||
-        isErrBucketNotFound(err) ||
-        logger::errors_Is_msg(err, "i/o timeout") || // os.ErrDeadlineExceeded
-        notInitialized
+        is_err_object_not_found(err) ||
+        is_err_bucket_not_found(err) ||
+        logger::errors_is_msg(err, "i/o timeout") || // os.ErrDeadlineExceeded
+        not_initialized
 }
 
-pub const bucketTargetsFile: &str = "bucket-targets.json";
+pub const BUCKET_TARGETS_FILE: &str = "bucket-targets.json";
 
-pub const bucketQuotaConfigFile: &str = "quota.json";
+pub const BUCKET_QUOTA_CONFIG_FILE: &str = "quota.json";
 
-pub const objectLockConfig: &str = "object-lock.xml";
+pub const OBJECT_LOCK_CONFIG: &str = "object-lock.xml";
 
-pub const bucketTaggingConfig: &str = "tagging.xml";
+pub const BUCKET_TAGGING_CONFIG: &str = "tagging.xml";
 
-pub const bucketReplicationConfig: &str = "replication.xml";
+pub const BUCKET_REPLICATION_CONFIG: &str = "replication.xml";
 
-pub const bucketVersioningConfig: &str = "versioning.xml";
+pub const BUCKET_VERSIONING_CONFIG: &str = "versioning.xml";
 
 // Policy configuration file.
-pub const bucketPolicyConfig: &str = "policy.json";
+pub const BUCKET_POLICY_CONFIG: &str = "policy.json";
 
 // Bucket Encryption configuration file name.
-pub const bucketSSEConfig: &str = "bucket-encryption.xml";
+pub const BUCKET_SSE_CONFIG: &str = "bucket-encryption.xml";
 
 // Lifecycle configuration file.
-pub const bucketLifecycleConfig: &str = "lifecycle.xml";
+pub const BUCKET_LIFECYCLE_CONFIG: &str = "lifecycle.xml";
 
-pub const bucketNotificationConfig: &str = "notification.xml";
+pub const BUCKET_NOTIFICATION_CONFIG: &str = "notification.xml";
 
 // PoolOpError - why a decommission or rebalance request is refused or stops.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
@@ -191,30 +191,30 @@ pub enum PoolOpError {
 }
 
 // getTokenSigningKey returns secret key used to sign JWT session tokens
-pub fn getTokenSigningKey(auth: &AuthCtx) -> Result<String> {
+pub fn get_token_signing_key(auth: &AuthCtx) -> Result<String> {
     let repl = auth.repl;
-    let secret = auth.iam.active_cred.read().SecretKey.clone();
-    if repl.site_replication_sys.isEnabled() {
+    let secret = auth.iam.active_cred.read().secret_key.clone();
+    if repl.site_replication_sys.is_enabled() {
         // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
         // claim extraction, a batch_authz trait impl): bridged with the shared helper.
-        let secretKey = s3lite_rt::block_on(repl.site_replicator_cred.Get(auth.iam))?;
-        return Ok(secretKey);
+        let secret_key = s3lite_rt::block_on(repl.site_replicator_cred.get_value(auth.iam))?;
+        return Ok(secret_key);
     }
     Ok(secret)
 }
 
-pub const subClaim: &str = "sub";
+pub const SUB_CLAIM: &str = "sub";
 
 // JWT claim to check the parent user
-pub const parentClaim: &str = "parent";
+pub const PARENT_CLAIM: &str = "parent";
 
 // Role Claim key
-pub const roleArnClaim: &str = "roleArn";
+pub const ROLE_ARN_CLAIM: &str = "roleArn";
 
 // STS revoke type claim key
-pub const tokenRevokeTypeClaim: &str = "tokenRevokeType";
+pub const TOKEN_REVOKE_TYPE_CLAIM: &str = "tokenRevokeType";
 
-pub const stsRequestBodyLimit: i64 = 10 * (1 << 20); // 10 MiB
+pub const STS_REQUEST_BODY_LIMIT: i64 = 10 * (1 << 20); // 10 MiB
 
 
 // copyRewritesObjectData reports whether the object layer stores new object data
@@ -222,70 +222,70 @@ pub const stsRequestBodyLimit: i64 = 10 * (1 << 20); // 10 MiB
 // self-referential version. The selected pool must contain the source data to
 // add a reference. metadataOnly already excludes legacy sources, which the
 // object layer always rewrites.
-pub fn copyRewritesObjectData(metadataOnly: bool, srcOpts: &ObjectOptions, dstOpts: &ObjectOptions) -> bool {
-    if !metadataOnly || dstOpts.copyPlan.as_ref().is_some_and(|v| v.rewrite) {
+pub fn copy_rewrites_object_data(metadata_only: bool, src_opts: &ObjectOptions, dst_opts: &ObjectOptions) -> bool {
+    if !metadata_only || dst_opts.copy_plan.as_ref().is_some_and(|v| v.rewrite) {
         return true;
     }
-    if !dstOpts.VersionID.is_empty() && srcOpts.VersionID == dstOpts.VersionID {
+    if !dst_opts.version_id.is_empty() && src_opts.version_id == dst_opts.version_id {
         // In-place update of the addressed version.
         return false;
-    } else if !dstOpts.Versioned && srcOpts.VersionID.is_empty() {
+    } else if !dst_opts.versioned && src_opts.version_id.is_empty() {
         // In-place update of an unversioned object.
         return false;
-    } else if dstOpts.Versioned && srcOpts.VersionID != dstOpts.VersionID {
+    } else if dst_opts.versioned && src_opts.version_id != dst_opts.version_id {
         // A new version referencing the existing data.
         return false;
     }
     true
 }
 
-pub(crate) fn isRemoteTaggingNotFound(err: Option<&Error>) -> bool {
+pub(crate) fn is_remote_tagging_not_found(err: Option<&Error>) -> bool {
     if err.is_none() {
         return false;
     }
-    let code = s3client::ToErrorResponse(err.unwrap()).Code;
+    let code = s3client::to_error_response(err.unwrap()).code;
     code == "NoSuchKey" || code == "NoSuchVersion"
 }
 
 
 // When an upload exceeds encryptBufferThreshold ...
-pub const encryptBufferThreshold: i64 = 1 << 20;
+pub const ENCRYPT_BUFFER_THRESHOLD: i64 = 1 << 20;
 
 // add an input buffer of this size.
-pub const encryptBufferSize: i64 = 1 << 20;
+pub const ENCRYPT_BUFFER_SIZE: i64 = 1 << 20;
 
 
 
 
 // error returned when remote tier is not found
-pub(crate) static errTierNotFound: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierNotFound".to_string(),
-    Message: "Specified remote tier was not found".to_string(),
-    StatusCode: 404, // http.StatusNotFound
+pub(crate) static ERR_TIER_NOT_FOUND: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+    code: "XMinioAdminTierNotFound".to_string(),
+    message: "Specified remote tier was not found".to_string(),
+    status_code: 404, // http.StatusNotFound
 });
 
 // error returned when remote tier name is not in uppercase
-pub(crate) static errTierNameNotUppercase: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierNameNotUpperCase".to_string(),
-    Message: "Tier name must be in uppercase".to_string(),
-    StatusCode: 400, // http.StatusBadRequest
+pub(crate) static ERR_TIER_NAME_NOT_UPPERCASE: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+    code: "XMinioAdminTierNameNotUpperCase".to_string(),
+    message: "Tier name must be in uppercase".to_string(),
+    status_code: 400, // http.StatusBadRequest
 });
 
 // error returned when remote tier already exists
-pub(crate) static errTierAlreadyExists: LazyLock<AdminError> = LazyLock::new(|| AdminError {
-    Code: "XMinioAdminTierAlreadyExists".to_string(),
-    Message: "Specified remote tier already exists".to_string(),
-    StatusCode: 409, // http.StatusConflict
+pub(crate) static ERR_TIER_ALREADY_EXISTS: LazyLock<AdminError> = LazyLock::new(|| AdminError {
+    code: "XMinioAdminTierAlreadyExists".to_string(),
+    message: "Specified remote tier already exists".to_string(),
+    status_code: 409, // http.StatusConflict
 });
 
 
-pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Error> {
+pub fn check_disk_fatal_errs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Error> {
     // This returns a common error if all errors are
     // same errors, then there is no point starting
     // the server.
     macro_rules! chk {
         ($e:expr_2021) => {
-            if countErrs(errs, Some(&$e as &dyn s3lite_errkit::ErrMatch)) == errs.len() {
+            if count_errs(errs, Some(&$e as &dyn s3lite_errkit::ErrMatch)) == errs.len() {
                 return Some($e.into());
             }
         };
@@ -304,114 +304,114 @@ pub fn checkDiskFatalErrs(errs: &[Option<anyhow::Error>]) -> Option<anyhow::Erro
 // only, whose arguments the server itself constructed. Anything serving a
 // remote peer must go through storageRESTServer.getStorage(), which wraps this
 // in guardedStorage to reject traversal in wire-supplied paths.
-pub fn getStorageViaEndpoint(drives: &LocalDrives, endpoint: &Endpoint) -> Option<Arc<dyn StorageAPI>> {
+pub fn get_storage_via_endpoint(drives: &LocalDrives, endpoint: &Endpoint) -> Option<Arc<dyn StorageAPI>> {
     drives.via_endpoint(endpoint)
 }
 
 // canonicalizeETag returns ETag with leading and trailing double-quotes removed,
 // if any present
-pub fn canonicalizeETag(etag: &str) -> String {
-    etagRegex.replace_all(etag, "$1").to_string()
+pub fn canonicalize_e_tag(etag: &str) -> String {
+    ETAG_REGEX.replace_all(etag, "$1").to_string()
 }
 
-pub(crate) async fn deleteObjectVersions(
+pub(crate) async fn delete_object_versions(
     app: &AppState,
     o: &dyn ObjectLayer,
     bucket: &str,
-    toDel: Vec<ObjectToDelete>,
-    lcEvent: &[lifecycle::Event],
+    to_del: Vec<ObjectToDelete>,
+    lc_event: &[lifecycle::Event],
 ) {
-    let mut toDel = toDel;
-    let mut remaining = toDel.clone();
+    let mut to_del = to_del;
+    let mut remaining = to_del.clone();
     while !remaining.is_empty() {
-        if toDel.len() > maxDeleteList as usize {
-            remaining = toDel[maxDeleteList as usize..].to_vec();
-            toDel.truncate(maxDeleteList as usize);
+        if to_del.len() > MAX_DELETE_LIST as usize {
+            remaining = to_del[MAX_DELETE_LIST as usize..].to_vec();
+            to_del.truncate(MAX_DELETE_LIST as usize);
         } else {
             remaining = Vec::new();
         }
-        let vc = app.buckets.bucket_versioning_sys.Get(bucket).await.unwrap_or_default();
-        let (deletedObjs, errs) = o
-            .DeleteObjects(
-                &GlobalContext, bucket,
-                toDel.clone(),
+        let vc = app.buckets.bucket_versioning_sys.get_value(bucket).await.unwrap_or_default();
+        let (deleted_objs, errs) = o
+            .delete_objects(
+                &GLOBAL_CONTEXT, bucket,
+                to_del.clone(),
                 ObjectOptions {
-                    PrefixEnabledFn: Some({
+                    prefix_enabled_fn: Some({
                         let vc = vc.clone();
-                        Arc::new(move |prefix: &str| vc.PrefixEnabled(prefix))
+                        Arc::new(move |prefix: &str| vc.prefix_enabled(prefix))
                     }),
-                    VersionSuspended: vc.Suspended(),
-                    Expiration: ExpirationOptions { Expire: true, ..Default::default() },
+                    version_suspended: vc.suspended(),
+                    expiration: ExpirationOptions { expire: true, ..Default::default() },
                     ..Default::default()
                 },
             )
             .await;
 
-        for (i, dobj) in deletedObjs.iter().enumerate() {
+        for (i, dobj) in deleted_objs.iter().enumerate() {
             if let Some(err) = errs[i].as_ref()
-                && !isErrObjectNotFound(err) && !isErrVersionNotFound(err) {
+                && !is_err_object_not_found(err) && !is_err_version_not_found(err) {
                     // Only a completed delete, or one confirmed already absent, is
                     // a removal. After a refusal, a quorum, configuration or any
                     // other error the version may remain; never announce it as
                     // removed. Report it as not done; the next scan re-evaluates
                     // it.
                     let oi = ObjectInfo {
-                        Bucket: bucket.to_string(),
-                        Name: toDel[i].ObjectName.clone(),
-                        VersionID: toDel[i].VersionID.clone(),
+                        bucket: bucket.to_string(),
+                        name: to_del[i].object_name.clone(),
+                        version_id: to_del[i].version_id.clone(),
                         ..Default::default()
                     };
-                    let traceFn = app.ilm.lifecycle_sys.trace(oi.clone());
-                    reportILMExpiryNotDone(
-                        app, &GlobalContext, &oi,
-                        lcEvent[i].clone(),
-                        lcEventSrc_Scanner,
+                    let trace_fn = app.ilm.lifecycle_sys.trace(oi.clone());
+                    report_ilm_expiry_not_done(
+                        app, &GLOBAL_CONTEXT, &oi,
+                        lc_event[i].clone(),
+                        LC_EVENT_SRC_SCANNER,
                         Some(err),
-                        &format!("noncurrent-expiry{}", oi.Name),
-                        &|event: &str, metadata: HashMap<String, String>, e: Option<&Error>| traceFn(event, Some(metadata), e),
+                        &format!("noncurrent-expiry{}", oi.name),
+                        &|event: &str, metadata: HashMap<String, String>, e: Option<&Error>| trace_fn(event, Some(metadata), e),
                     );
                     continue;
                 }
             let oi = ObjectInfo {
-                Bucket: bucket.to_string(),
-                Name: dobj.ObjectName.clone(),
-                VersionID: dobj.VersionID.clone(),
+                bucket: bucket.to_string(),
+                name: dobj.object_name.clone(),
+                version_id: dobj.version_id.clone(),
                 ..Default::default()
             };
-            let traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app.ilm.lifecycle_sys.trace(oi.clone()));
-            let tags = newLifecycleAuditEvent(lcEventSrc_Scanner, lcEvent[i].clone()).Tags();
+            let trace_fn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> = Arc::from(app.ilm.lifecycle_sys.trace(oi.clone()));
+            let tags = new_lifecycle_audit_event(LC_EVENT_SRC_SCANNER, lc_event[i].clone()).tags();
 
             // Send audit for the lifecycle delete operation
-            auditLogLifecycle(&app.rt, &GlobalContext, oi, (ILMExpiry, tags), traceFn);
+            audit_log_lifecycle(&app.rt, &GLOBAL_CONTEXT, oi, (ILM_EXPIRY, tags), trace_fn);
 
-            let mut evArgs = eventArgs {
-                EventName: event::ObjectRemovedDelete,
-                BucketName: bucket.to_string(),
-                Object: ObjectInfo {
-                    Name: dobj.ObjectName.clone(),
-                    VersionID: dobj.VersionID.clone(),
+            let mut ev_args = EventArgs {
+                event_name: event::OBJECT_REMOVED_DELETE,
+                bucket_name: bucket.to_string(),
+                object: ObjectInfo {
+                    name: dobj.object_name.clone(),
+                    version_id: dobj.version_id.clone(),
                     ..Default::default()
                 },
-                UserAgent: "Internal: [ILM-Expiry]".to_string(),
-                Host: app.rt.local_node_name.read().clone(),
+                user_agent: "Internal: [ILM-Expiry]".to_string(),
+                host: app.rt.local_node_name.read().clone(),
                 ..Default::default()
             };
             if let Some(err) = errs[i].as_ref() {
-                evArgs.RespElements = HashMap::from([(
+                ev_args.resp_elements = HashMap::from([(
                     "error".to_string(),
-                    format!("failed to delete {}({}), with error {}", dobj.ObjectName, dobj.VersionID, err),
+                    format!("failed to delete {}({}), with error {}", dobj.object_name, dobj.version_id, err),
                 )]);
             }
-            sendEventTo(app, evArgs);
+            send_event_to(app, ev_args);
         }
-        toDel = remaining.clone();
+        to_del = remaining.clone();
     }
 }
-pub const healthCheckPathPrefix: &str = "/minio/health"; // sysReservedBucketPath + healthCheckPath
+pub const HEALTH_CHECK_PATH_PREFIX: &str = "/minio/health"; // sysReservedBucketPath + healthCheckPath
 
-pub const healthCheckReadinessPath: &str = "/ready";
+pub const HEALTH_CHECK_READINESS_PATH: &str = "/ready";
 
-pub const healthCheckLivenessPath: &str = "/live";
+pub const HEALTH_CHECK_LIVENESS_PATH: &str = "/live";
 
 
 
@@ -423,75 +423,75 @@ pub const healthCheckLivenessPath: &str = "/live";
 // the maintained product. The style is:
 //
 //	s3.lite (<OS>; <ARCH>[; <MODE>][; dcos][; kubernetes][; docker][; source]) <VERSION> <RELEASE-TAG> <COMMIT-ID> [universe-<PACKAGE-NAME>] [helm-<HELM-VERSION>]
-pub fn getUserAgent(mode: impl AsRef<str>) -> String {
+pub fn get_user_agent(mode: impl AsRef<str>) -> String {
     let mode: &str = mode.as_ref();
-    let mut userAgentParts: Vec<String> = vec![];
+    let mut user_agent_parts: Vec<String> = vec![];
     // Helper function to concisely append a pair of strings to a
     // the user-agent slice.
-    let mut uaAppend = |p: &str, q: &str| {
-        userAgentParts.push(p.to_string());
-        userAgentParts.push(q.to_string());
+    let mut ua_append = |p: &str, q: &str| {
+        user_agent_parts.push(p.to_string());
+        user_agent_parts.push(q.to_string());
     };
-    uaAppend(SrvUAName, " (");
-    uaAppend("", std::env::consts::OS);
-    uaAppend("; ", std::env::consts::ARCH);
+    ua_append(SRV_UA_NAME, " (");
+    ua_append("", std::env::consts::OS);
+    ua_append("; ", std::env::consts::ARCH);
     if !mode.is_empty() {
-        uaAppend("; ", mode);
+        ua_append("; ", mode);
     }
-    if IsDCOS() {
-        uaAppend("; ", "dcos");
+    if is_dcos() {
+        ua_append("; ", "dcos");
     }
-    if IsKubernetes() {
-        uaAppend("; ", "kubernetes");
+    if is_kubernetes() {
+        ua_append("; ", "kubernetes");
     }
-    if IsDocker() {
-        uaAppend("; ", "docker");
+    if is_docker() {
+        ua_append("; ", "docker");
     }
-    if IsBOSH() {
-        uaAppend("; ", "bosh");
+    if is_bosh() {
+        ua_append("; ", "bosh");
     }
-    if IsSourceBuild() {
-        uaAppend("; ", "source");
+    if is_source_build() {
+        ua_append("; ", "source");
     }
 
-    uaAppend(" ", Version);
-    uaAppend(" ", ReleaseTag);
-    uaAppend(" ", CommitID);
-    if IsDCOS() {
-        let universePkgVersion = env::Get("MARATHON_APP_LABEL_DCOS_PACKAGE_VERSION", "");
+    ua_append(" ", VERSION);
+    ua_append(" ", RELEASE_TAG);
+    ua_append(" ", COMMIT_ID);
+    if is_dcos() {
+        let universe_pkg_version = env::get_value("MARATHON_APP_LABEL_DCOS_PACKAGE_VERSION", "");
         // On DC/OS environment try to the get universe package version.
-        if !universePkgVersion.is_empty() {
-            uaAppend(" universe-", &universePkgVersion);
+        if !universe_pkg_version.is_empty() {
+            ua_append(" universe-", &universe_pkg_version);
         }
     }
 
-    if IsKubernetes() {
+    if is_kubernetes() {
         // In Kubernetes environment, try to fetch the helm package version
-        let helmChartVersion = getHelmVersion("/podinfo/labels");
-        if !helmChartVersion.is_empty() {
-            uaAppend(" helm-", &helmChartVersion);
+        let helm_chart_version = get_helm_version("/podinfo/labels");
+        if !helm_chart_version.is_empty() {
+            ua_append(" helm-", &helm_chart_version);
         }
         // In Kubernetes environment, try to fetch the Operator, VSPHERE plugin version
-        let opVersion = env::Get("S3LITE_OPERATOR_VERSION", "");
-        if !opVersion.is_empty() {
-            uaAppend(" operator-", &opVersion);
+        let op_version = env::get_value("S3LITE_OPERATOR_VERSION", "");
+        if !op_version.is_empty() {
+            ua_append(" operator-", &op_version);
         }
-        let vsphereVersion = env::Get("S3LITE_VSPHERE_PLUGIN_VERSION", "");
-        if !vsphereVersion.is_empty() {
-            uaAppend(" vsphere-plugin-", &vsphereVersion);
+        let vsphere_version = env::get_value("S3LITE_VSPHERE_PLUGIN_VERSION", "");
+        if !vsphere_version.is_empty() {
+            ua_append(" vsphere-plugin-", &vsphere_version);
         }
     }
 
-    if IsPCFTile() {
-        let pcfTileVersion = env::Get("S3LITE_PCF_TILE_VERSION", "");
-        if !pcfTileVersion.is_empty() {
-            uaAppend(" pcf-tile-", &pcfTileVersion);
+    if is_pcf_tile() {
+        let pcf_tile_version = env::get_value("S3LITE_PCF_TILE_VERSION", "");
+        if !pcf_tile_version.is_empty() {
+            ua_append(" pcf-tile-", &pcf_tile_version);
         }
     }
-    uaAppend("; ", "");
+    ua_append("; ", "");
 
     if let Some(cpu) = host_stats::cpu_model() {
-        uaAppend(
+        ua_append(
             " CPU ",
             &format!(
                 "(total_cpus:{}, total_cores:{}; vendor:{}; family:{}; model:{}; stepping:{}; model_name:{})",
@@ -499,18 +499,18 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
             ),
         );
     }
-    uaAppend(")", "");
+    ua_append(")", "");
 
-    userAgentParts.join("")
+    user_agent_parts.join("")
 }
 
 // serverConnStats holds transferred bytes from/to the server
 #[derive(Debug, Clone, Default)]
-pub(crate) struct serverConnStats {
-    pub internodeInputBytes: u64,
-    pub internodeOutputBytes: u64,
-    pub s3InputBytes: u64,
-    pub s3OutputBytes: u64,
+pub(crate) struct ServerConnStats {
+    pub internode_input_bytes: u64,
+    pub internode_output_bytes: u64,
+    pub s3_input_bytes: u64,
+    pub s3_output_bytes: u64,
 }
 
 // ServerHTTPAPIStats holds total number of HTTP operations from/to the server,
@@ -518,7 +518,7 @@ pub(crate) struct serverConnStats {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ServerHTTPAPIStats {
     #[serde(rename = "apiStats")]
-    pub APIStats: HashMap<String, i64>,
+    pub api_stats: HashMap<String, i64>,
 }
 
 // ServerHTTPStats holds all type of http operations performed to/from the server
@@ -526,36 +526,36 @@ pub struct ServerHTTPAPIStats {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ServerHTTPStats {
     #[serde(rename = "s3RequestsInQueue")]
-    pub S3RequestsInQueue: i32,
+    pub s3_requests_in_queue: i32,
     #[serde(rename = "s3RequestsIncoming")]
-    pub S3RequestsIncoming: u64,
+    pub s3_requests_incoming: u64,
     #[serde(rename = "currentS3Requests")]
-    pub CurrentS3Requests: ServerHTTPAPIStats,
+    pub current_s3_requests: ServerHTTPAPIStats,
     #[serde(rename = "totalS3Requests")]
-    pub TotalS3Requests: ServerHTTPAPIStats,
+    pub total_s3_requests: ServerHTTPAPIStats,
     #[serde(rename = "totalS3Errors")]
-    pub TotalS3Errors: ServerHTTPAPIStats,
+    pub total_s3_errors: ServerHTTPAPIStats,
     #[serde(rename = "totalS35xxErrors")]
-    pub TotalS35xxErrors: ServerHTTPAPIStats,
+    pub total_s35xx_errors: ServerHTTPAPIStats,
     #[serde(rename = "totalS34xxErrors")]
-    pub TotalS34xxErrors: ServerHTTPAPIStats,
+    pub total_s34xx_errors: ServerHTTPAPIStats,
     #[serde(rename = "totalS3Canceled")]
-    pub TotalS3Canceled: ServerHTTPAPIStats,
+    pub total_s3_canceled: ServerHTTPAPIStats,
     #[serde(rename = "totalS3RejectedAuth")]
-    pub TotalS3RejectedAuth: u64,
+    pub total_s3_rejected_auth: u64,
     #[serde(rename = "totalS3RejectedTime")]
-    pub TotalS3RejectedTime: u64,
+    pub total_s3_rejected_time: u64,
     #[serde(rename = "totalS3RejectedHeader")]
-    pub TotalS3RejectedHeader: u64,
+    pub total_s3_rejected_header: u64,
     #[serde(rename = "totalS3RejectedInvalid")]
-    pub TotalS3RejectedInvalid: u64,
+    pub total_s3_rejected_invalid: u64,
 }
 
 // PeerLocks holds server information result of one node
 #[derive(Debug, Clone, Default)]
 pub struct PeerLocks {
-    pub Addr: String,
-    pub Locks: HashMap<String, Vec<lockRequesterInfo>>,
+    pub addr: String,
+    pub locks: HashMap<String, Vec<LockRequesterInfo>>,
 }
 
 // ServerProperties holds some server information such as, version, region
@@ -563,22 +563,22 @@ pub struct PeerLocks {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ServerProperties {
     #[serde(rename = "uptime")]
-    pub Uptime: i64,
+    pub uptime: i64,
     #[serde(rename = "version")]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "commitID")]
-    pub CommitID: String,
+    pub commit_id: String,
     #[serde(rename = "deploymentID")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "region")]
-    pub Region: String,
+    pub region: String,
     #[serde(rename = "sqsARN")]
-    pub SQSARN: Vec<String>,
+    pub sqsarn: Vec<String>,
 }
 
-pub fn embedFileInZip(zipWriter: &mut ZipOut, name: &str, data: &[u8], fileMode: FileMode) -> Result<()> {
+pub fn embed_file_in_zip(zip_writer: &mut ZipOut, name: &str, data: &[u8], file_mode: FileMode) -> Result<()> {
     // Send profiling data to zip as file
-    zipWriter.add(name, fileMode.0, UTCNow(), &mut std::io::Cursor::new(data))
+    zip_writer.add(name, file_mode.0, utc_now(), &mut std::io::Cursor::new(data))
 }
 
 /// ZipOut streams the admin exports (inspect, bucket and IAM metadata, profiles) as a zip. Entries carry data
@@ -587,7 +587,7 @@ pub struct ZipOut {
     zw: Option<zip::ZipWriter<zip::write::StreamWriter<Box<dyn std::io::Write + Send>>>>,
 }
 
-fn zipEntryOptions(mode: u32, mtime: Timestamp) -> zip::write::SimpleFileOptions {
+fn zip_entry_options(mode: u32, mtime: Timestamp) -> zip::write::SimpleFileOptions {
     let part = |v: u32| u8::try_from(v).unwrap_or(0);
     let year = u16::try_from(chrono::Datelike::year(&*mtime)).unwrap_or(1980);
     let stamp = zip::DateTime::from_date_and_time(
@@ -612,7 +612,7 @@ impl ZipOut {
 
     /// add writes one entry (a name that ends in a slash is a directory).
     pub fn add(&mut self, name: &str, mode: u32, mtime: Timestamp, r: &mut dyn std::io::Read) -> Result<()> {
-        let opts = zipEntryOptions(mode, mtime);
+        let opts = zip_entry_options(mode, mtime);
         let zw = self.zw.as_mut().ok_or_else(|| anyhow!("zip: writer closed"))?;
         if name.ends_with('/') {
             zw.add_directory(name, opts)?;
@@ -660,90 +660,90 @@ impl ZipIn {
 
 
 
-pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptions, sys: &SysDirs) -> Result<Vec<BucketInfo>> {
-    let localDrives = drives.snapshot();
+pub async fn list_buckets_local(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptions, sys: &SysDirs) -> Result<Vec<BucketInfo>> {
+    let local_drives = drives.snapshot();
 
-    let quorum = localDrives.len() / 2;
+    let quorum = local_drives.len() / 2;
 
     let mut buckets: Vec<BucketInfo> = Vec::with_capacity(32);
-    let healBuckets = dashmap::DashMap::<String, VolInfo>::new();
+    let heal_buckets = dashmap::DashMap::<String, VolInfo>::new();
 
     // lists all unique buckets across drives.
-    listAllBuckets(ctx, &localDrives, &healBuckets, quorum as i64, sys).await?;
+    list_all_buckets(ctx, &local_drives, &heal_buckets, quorum as i64, sys).await?;
 
     // include deleted buckets in listBuckets output
-    let deletedBuckets = dashmap::DashMap::<String, VolInfo>::new();
+    let deleted_buckets = dashmap::DashMap::<String, VolInfo>::new();
 
-    if opts.Deleted {
+    if opts.deleted {
         // lists all deleted buckets across drives.
-        listDeletedBuckets(ctx, &localDrives, &deletedBuckets, quorum, sys).await?;
+        list_deleted_buckets(ctx, &local_drives, &deleted_buckets, quorum, sys).await?;
     }
 
-    for entry in healBuckets.iter() {
-        let volInfo = entry.value();
-        let mut bi = BucketInfo { Name: volInfo.Name.clone(), Created: volInfo.Created, ..Default::default() };
-        if let Some(vi) = deletedBuckets.get(&volInfo.Name) {
-            bi.Deleted = vi.Created;
+    for entry in heal_buckets.iter() {
+        let vol_info = entry.value();
+        let mut bi = BucketInfo { name: vol_info.name.clone(), created: vol_info.created, ..Default::default() };
+        if let Some(vi) = deleted_buckets.get(&vol_info.name) {
+            bi.deleted = vi.created;
         }
         buckets.push(bi);
     }
 
-    for entry in deletedBuckets.iter() {
+    for entry in deleted_buckets.iter() {
         let v = entry.value();
-        if !healBuckets.contains_key(&v.Name) {
-            buckets.push(BucketInfo { Name: v.Name.clone(), Deleted: v.Created, ..Default::default() });
+        if !heal_buckets.contains_key(&v.name) {
+            buckets.push(BucketInfo { name: v.name.clone(), deleted: v.created, ..Default::default() });
         }
     }
 
     Ok(buckets)
 }
 
-pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts, sys: &SysDirs) -> Result<admin_types::HealResultItem> {
-    let localDrives = drives.snapshot();
+pub async fn heal_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts, sys: &SysDirs) -> Result<admin_types::HealResultItem> {
+    let local_drives = drives.snapshot();
 
     // Initialize sync waitgroup.
-    let g = errgroup::WithNErrs(localDrives.len());
+    let g = errgroup::with_n_errs(local_drives.len());
 
     // Disk states slices
-    let beforeState: Arc<parking_lot::Mutex<Vec<String>>> = Arc::new(parking_lot::Mutex::new(vec![String::new(); localDrives.len()]));
-    let afterState: Arc<parking_lot::Mutex<Vec<String>>> = Arc::new(parking_lot::Mutex::new(vec![String::new(); localDrives.len()]));
+    let before_state: Arc<parking_lot::Mutex<Vec<String>>> = Arc::new(parking_lot::Mutex::new(vec![String::new(); local_drives.len()]));
+    let after_state: Arc<parking_lot::Mutex<Vec<String>>> = Arc::new(parking_lot::Mutex::new(vec![String::new(); local_drives.len()]));
 
     // Make a volume entry on all underlying storage disks.
-    for index in 0..localDrives.len() {
-        let localDrive = localDrives[index].clone();
+    for index in 0..local_drives.len() {
+        let local_drive = local_drives[index].clone();
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
-        let beforeState = beforeState.clone();
-        let afterState = afterState.clone();
-        g.Go(async move {
-            let Some(localDrive) = localDrive else {
-                beforeState.lock()[index] = admin_types::DriveStateOffline.to_string();
-                afterState.lock()[index] = admin_types::DriveStateOffline.to_string();
+        let before_state = before_state.clone();
+        let after_state = after_state.clone();
+        g.go(async move {
+            let Some(local_drive) = local_drive else {
+                before_state.lock()[index] = admin_types::DRIVE_STATE_OFFLINE.to_string();
+                after_state.lock()[index] = admin_types::DRIVE_STATE_OFFLINE.to_string();
                 return Err(StorageError::DiskNotFound.into());
             };
 
-            beforeState.lock()[index] = admin_types::DriveStateOk.to_string();
-            afterState.lock()[index] = admin_types::DriveStateOk.to_string();
+            before_state.lock()[index] = admin_types::DRIVE_STATE_OK.to_string();
+            after_state.lock()[index] = admin_types::DRIVE_STATE_OK.to_string();
 
-            if bucket == sysReservedBucket {
+            if bucket == SYS_RESERVED_BUCKET {
                 return Ok(());
             }
 
-            let serr = localDrive.StatVol(&ctx, bucket.clone()).await;
+            let serr = local_drive.stat_vol(&ctx, bucket.clone()).await;
             if let Err(serr) = serr {
                 if s3lite_errkit::has(&serr, &StorageError::DiskNotFound) {
-                    beforeState.lock()[index] = admin_types::DriveStateOffline.to_string();
-                    afterState.lock()[index] = admin_types::DriveStateOffline.to_string();
+                    before_state.lock()[index] = admin_types::DRIVE_STATE_OFFLINE.to_string();
+                    after_state.lock()[index] = admin_types::DRIVE_STATE_OFFLINE.to_string();
                     return Err(serr);
                 }
                 if !s3lite_errkit::has(&serr, &StorageError::VolumeNotFound) {
-                    beforeState.lock()[index] = admin_types::DriveStateCorrupt.to_string();
-                    afterState.lock()[index] = admin_types::DriveStateCorrupt.to_string();
+                    before_state.lock()[index] = admin_types::DRIVE_STATE_CORRUPT.to_string();
+                    after_state.lock()[index] = admin_types::DRIVE_STATE_CORRUPT.to_string();
                     return Err(serr);
                 }
 
-                beforeState.lock()[index] = admin_types::DriveStateMissing.to_string();
-                afterState.lock()[index] = admin_types::DriveStateMissing.to_string();
+                before_state.lock()[index] = admin_types::DRIVE_STATE_MISSING.to_string();
+                after_state.lock()[index] = admin_types::DRIVE_STATE_MISSING.to_string();
 
                 return Err(serr);
             }
@@ -751,111 +751,111 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
         }, index);
     }
 
-    let mut errs = g.Wait().await;
+    let mut errs = g.wait().await;
 
     // Initialize heal result info
     let mut res = admin_types::HealResultItem {
-        Type: admin_types::HealItemBucket,
-        Bucket: bucket.to_string(),
-        DiskCount: localDrives.len(),
-        SetCount: -1, // explicitly set an invalid value -1, for bucket heal scenario
+        type_: admin_types::HEAL_ITEM_BUCKET,
+        bucket: bucket.to_string(),
+        disk_count: local_drives.len(),
+        set_count: -1, // explicitly set an invalid value -1, for bucket heal scenario
         ..Default::default()
     };
 
     // mutate only if not a dry-run
-    if opts.DryRun {
+    if opts.dry_run {
         return Ok(res);
     }
 
-    let beforeStateV = beforeState.lock().clone();
-    for i in 0..beforeStateV.len() {
-        res.Before.Drives.push(admin_types::HealDriveInfo {
-            UUID: String::new(),
-            Endpoint: localDrives[i].as_ref().unwrap().Endpoint().String(),
-            State: beforeStateV[i].clone(),
+    let before_state_v = before_state.lock().clone();
+    for i in 0..before_state_v.len() {
+        res.before.drives.push(admin_types::HealDriveInfo {
+            uuid: String::new(),
+            endpoint: local_drives[i].as_ref().unwrap().endpoint().string(),
+            state: before_state_v[i].clone(),
         });
     }
 
     // check dangling and delete bucket only if its not a meta bucket
-    if !sys.is_meta_bucket(bucket) && !isAllBucketsNotFound(&errs) && opts.Remove {
-        let g = errgroup::WithNErrs(localDrives.len());
-        for index in 0..localDrives.len() {
-            let localDrive = localDrives[index].clone();
+    if !sys.is_meta_bucket(bucket) && !is_all_buckets_not_found(&errs) && opts.remove {
+        let g = errgroup::with_n_errs(local_drives.len());
+        for index in 0..local_drives.len() {
+            let local_drive = local_drives[index].clone();
             let ctx = ctx.clone();
             let bucket = bucket.to_string();
-            g.Go(async move {
-                let localDrive = localDrive.ok_or_else(|| anyhow::Error::from(StorageError::DiskNotFound))?;
-                let _ = localDrive.DeleteVol(&ctx, bucket.clone(), false).await;
+            g.go(async move {
+                let local_drive = local_drive.ok_or_else(|| anyhow::Error::from(StorageError::DiskNotFound))?;
+                let _ = local_drive.delete_vol(&ctx, bucket.clone(), false).await;
                 Ok(())
             }, index);
         }
 
-        g.Wait().await;
+        g.wait().await;
     }
 
     // Create the lost volume only if its not marked for delete
-    if !opts.Remove {
+    if !opts.remove {
         // Initialize sync waitgroup.
-        let g = errgroup::WithNErrs(localDrives.len());
+        let g = errgroup::with_n_errs(local_drives.len());
 
         // Make a volume entry on all underlying storage disks.
-        for index in 0..localDrives.len() {
-            let localDrive = localDrives[index].clone();
+        for index in 0..local_drives.len() {
+            let local_drive = local_drives[index].clone();
             let ctx = ctx.clone();
             let bucket = bucket.to_string();
-            let beforeState = beforeState.clone();
-            let afterState = afterState.clone();
-            let errIndex = s3lite_errkit::share_slot(&mut errs[index]);
-            g.Go(async move {
-                if beforeState.lock()[index] == admin_types::DriveStateMissing {
-                    let err = localDrive.unwrap().MakeVol(&ctx, bucket.clone()).await;
+            let before_state = before_state.clone();
+            let after_state = after_state.clone();
+            let err_index = s3lite_errkit::share_slot(&mut errs[index]);
+            g.go(async move {
+                if before_state.lock()[index] == admin_types::DRIVE_STATE_MISSING {
+                    let err = local_drive.unwrap().make_vol(&ctx, bucket.clone()).await;
                     if err.is_ok() {
-                        afterState.lock()[index] = admin_types::DriveStateOk.to_string();
+                        after_state.lock()[index] = admin_types::DRIVE_STATE_OK.to_string();
                     }
                     return err;
                 }
-                errIndex.map_or(Ok(()), Err)
+                err_index.map_or(Ok(()), Err)
             }, index);
         }
 
-        g.Wait().await;
+        g.wait().await;
     }
 
-    let afterStateV = afterState.lock().clone();
-    for i in 0..afterStateV.len() {
-        res.After.Drives.push(admin_types::HealDriveInfo {
-            UUID: String::new(),
-            Endpoint: localDrives[i].as_ref().unwrap().Endpoint().String(),
-            State: afterStateV[i].clone(),
+    let after_state_v = after_state.lock().clone();
+    for i in 0..after_state_v.len() {
+        res.after.drives.push(admin_types::HealDriveInfo {
+            uuid: String::new(),
+            endpoint: local_drives[i].as_ref().unwrap().endpoint().string(),
+            state: after_state_v[i].clone(),
         });
     }
     Ok(res)
 }
 
-pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: BucketOptions, sys: &SysDirs) -> Result<BucketInfo> {
-    let localDrives = drives.snapshot();
+pub async fn get_bucket_info_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: BucketOptions, sys: &SysDirs) -> Result<BucketInfo> {
+    let local_drives = drives.snapshot();
 
-    let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
-    let bucketsInfo: Arc<parking_lot::Mutex<Vec<BucketInfo>>> = Arc::new(parking_lot::Mutex::new(vec![BucketInfo::default(); localDrives.len()]));
+    let g = errgroup::with_n_errs(local_drives.len()).with_concurrency(32);
+    let buckets_info: Arc<parking_lot::Mutex<Vec<BucketInfo>>> = Arc::new(parking_lot::Mutex::new(vec![BucketInfo::default(); local_drives.len()]));
 
     // Make a volume entry on all underlying storage disks.
-    for index in 0..localDrives.len() {
-        let localDrive = localDrives[index].clone();
+    for index in 0..local_drives.len() {
+        let local_drive = local_drives[index].clone();
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
         let opts = opts.clone();
         let sys = sys.clone();
-        let bucketsInfo = bucketsInfo.clone();
-        g.Go(async move {
-            let Some(localDrive) = localDrive else { return Err(StorageError::DiskNotFound.into()) };
-            let volInfo = match localDrive.StatVol(&ctx, bucket.clone()).await {
+        let buckets_info = buckets_info.clone();
+        g.go(async move {
+            let Some(local_drive) = local_drive else { return Err(StorageError::DiskNotFound.into()) };
+            let vol_info = match local_drive.stat_vol(&ctx, bucket.clone()).await {
                 Err(err) => {
-                    if opts.Deleted {
-                        let dvi = localDrive.StatVol(&ctx, (pathJoin(&[sys.meta(), bucketMetaPrefix, deletedBucketsPrefix, &bucket])).clone()).await;
+                    if opts.deleted {
+                        let dvi = local_drive.stat_vol(&ctx, (path_join(&[sys.meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, &bucket])).clone()).await;
                         match dvi {
                             Err(_derr) => return Err(err),
                             Ok(dvi) => {
-                                bucketsInfo.lock()[index] = BucketInfo { Name: bucket.clone(), Deleted: dvi.Created, ..Default::default() };
+                                buckets_info.lock()[index] = BucketInfo { name: bucket.clone(), deleted: dvi.created, ..Default::default() };
                                 return Ok(());
                             }
                         }
@@ -865,45 +865,45 @@ pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, o
                 Ok(v) => v,
             };
 
-            bucketsInfo.lock()[index] = BucketInfo { Name: bucket.clone(), Created: volInfo.Created, ..Default::default() };
+            buckets_info.lock()[index] = BucketInfo { name: bucket.clone(), created: vol_info.created, ..Default::default() };
             Ok(())
         }, index);
     }
 
-    let mut errs = g.Wait().await;
-    let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
-    if let Some(err) = reduceReadQuorumErrs(ctx, &mut errs, &ignored, (localDrives.len() / 2) as i64) {
+    let mut errs = g.wait().await;
+    let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = BUCKET_OP_IGNORED_ERRS.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
+    if let Some(err) = reduce_read_quorum_errs(ctx, &mut errs, &ignored, (local_drives.len() / 2) as i64) {
         return Err(err);
     }
 
-    let bucketsInfo = bucketsInfo.lock().clone();
-    let mut bucketInfo = BucketInfo::default();
+    let buckets_info = buckets_info.lock().clone();
+    let mut bucket_info = BucketInfo::default();
     for (i, err) in errs.iter().enumerate() {
         if err.is_none() {
-            bucketInfo = bucketsInfo[i].clone();
+            bucket_info = buckets_info[i].clone();
             break;
         }
     }
 
-    Ok(bucketInfo)
+    Ok(bucket_info)
 }
 
-pub async fn makeBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-    let localDrives = drives.snapshot();
+pub async fn make_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+    let local_drives = drives.snapshot();
 
-    let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
+    let g = errgroup::with_n_errs(local_drives.len()).with_concurrency(32);
 
     // Make a volume entry on all underlying storage disks.
-    for index in 0..localDrives.len() {
-        let localDrive = localDrives[index].clone();
+    for index in 0..local_drives.len() {
+        let local_drive = local_drives[index].clone();
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
         let opts = opts.clone();
-        g.Go(async move {
-            let Some(localDrive) = localDrive else { return Err(StorageError::DiskNotFound.into()) };
-            let err = localDrive.MakeVol(&ctx, bucket.clone()).await;
+        g.go(async move {
+            let Some(local_drive) = local_drive else { return Err(StorageError::DiskNotFound.into()) };
+            let err = local_drive.make_vol(&ctx, bucket.clone()).await;
             if let Err(e) = &err
-                && opts.ForceCreate && s3lite_errkit::has(e, &StorageError::VolumeExists) {
+                && opts.force_create && s3lite_errkit::has(e, &StorageError::VolumeExists) {
                     // No need to return error when force create was
                     // requested.
                     return Ok(());
@@ -912,40 +912,40 @@ pub async fn makeBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
         }, index);
     }
 
-    let mut errs = g.Wait().await;
-    let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
-    reduceWriteQuorumErrs(ctx, &mut errs, &ignored, ((localDrives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
+    let mut errs = g.wait().await;
+    let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = BUCKET_OP_IGNORED_ERRS.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
+    reduce_write_quorum_errs(ctx, &mut errs, &ignored, ((local_drives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
 }
 
-pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-    let localDrives = drives.snapshot();
+pub async fn delete_bucket_local(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    let local_drives = drives.snapshot();
 
-    let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
+    let g = errgroup::with_n_errs(local_drives.len()).with_concurrency(32);
 
     // Make a volume entry on all underlying storage disks.
-    for index in 0..localDrives.len() {
-        let localDrive = localDrives[index].clone();
+    for index in 0..local_drives.len() {
+        let local_drive = local_drives[index].clone();
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
         let opts = opts.clone();
-        g.Go(async move {
-            let Some(localDrive) = localDrive else { return Err(StorageError::DiskNotFound.into()) };
-            localDrive.DeleteVol(&ctx, bucket.clone(), opts.Force).await
+        g.go(async move {
+            let Some(local_drive) = local_drive else { return Err(StorageError::DiskNotFound.into()) };
+            local_drive.delete_vol(&ctx, bucket.clone(), opts.force).await
         }, index);
     }
 
-    let mut waited = g.Wait().await;
-    let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
-    reduceWriteQuorumErrs(ctx, &mut waited, &ignored, ((localDrives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
+    let mut waited = g.wait().await;
+    let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = BUCKET_OP_IGNORED_ERRS.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
+    reduce_write_quorum_errs(ctx, &mut waited, &ignored, ((local_drives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
 }
 
 /// The HTTP server of `app` (the slot is guarded like the object layer slot).
-pub fn newHTTPServerOf(app: &AppState) -> Option<Arc<xhttp::Server>> {
+pub fn new_http_server_of(app: &AppState) -> Option<Arc<xhttp::Server>> {
     let _g = app.infra.obj_layer_mutex.read();
     app.life.http_server.read().clone()
 }
 
-pub fn setHTTPServer(app: &AppState, h: Option<Arc<xhttp::Server>>) {
+pub fn set_http_server(app: &AppState, h: Option<Arc<xhttp::Server>>) {
     let _g = app.infra.obj_layer_mutex.write();
     *app.life.http_server.write() = h;
 }
@@ -953,42 +953,42 @@ pub fn setHTTPServer(app: &AppState, h: Option<Arc<xhttp::Server>>) {
 // multipartChecksumType returns the base checksum type recorded when a
 // multipart upload was created. The boolean reports whether an algorithm was
 // recorded at all.
-pub fn multipartChecksumType(metadata: &HashMap<String, String>) -> (hash::ChecksumType, bool) {
-    let algorithm = metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default();
+pub fn multipart_checksum_type(metadata: &HashMap<String, String>) -> (hash::ChecksumType, bool) {
+    let algorithm = metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default();
     if algorithm.is_empty() {
-        return (hash::ChecksumNone, false);
+        return (hash::CHECKSUM_NONE, false);
     }
-    let t = hash::NewChecksumType(&algorithm, &metadata.get(hash::SrvMultipartChecksumType).cloned().unwrap_or_default());
-    if !t.IsSet() {
+    let t = hash::new_checksum_type(&algorithm, &metadata.get(hash::SRV_MULTIPART_CHECKSUM_TYPE).cloned().unwrap_or_default());
+    if !t.is_set() {
         return (t, true);
     }
-    (t.Base(), true)
+    (t.base(), true)
 }
 
 // prepareMultipartChecksumReader validates a supplied part checksum algorithm,
 // or installs a server-side hasher when the client omitted the optional
 // checksum. It must run before compression or encryption can consume reader.
-pub fn prepareMultipartChecksumReader(reader: &hash::Reader, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<()> {
-    let (want, ok) = multipartChecksumType(metadata);
+pub fn prepare_multipart_checksum_reader(reader: &hash::Reader, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<()> {
+    let (want, ok) = multipart_checksum_type(metadata);
     if !ok {
         return Ok(());
     }
 
-    let mut got = reader.ContentCRCType();
-    if !got.IsSet() && reader.ServerSideChecksumType().IsSet() {
-        got = reader.ServerSideChecksumType();
+    let mut got = reader.content_crc_type();
+    if !got.is_set() && reader.server_side_checksum_type().is_set() {
+        got = reader.server_side_checksum_type();
     }
-    if !want.IsSet() || (got.IsSet() && got.Base() != want) {
+    if !want.is_set() || (got.is_set() && got.base() != want) {
         return Err(anyhow::Error::new(InvalidArgument {
-            Bucket: bucket.to_string(),
-            Object: object.to_string(),
-            Err: Some(anyhow!("checksum missing, want {:?}, got {:?}",
-                metadata.get(hash::SrvMultipartChecksum).cloned().unwrap_or_default(), got.String()).into()),
+            bucket: bucket.to_string(),
+            object: object.to_string(),
+            err: Some(anyhow!("checksum missing, want {:?}, got {:?}",
+                metadata.get(hash::SRV_MULTIPART_CHECKSUM).cloned().unwrap_or_default(), got.string()).into()),
             ..Default::default()
         }));
     }
-    if !got.IsSet() {
-        reader.AddServerSideChecksumHasher(want);
+    if !got.is_set() {
+        reader.add_server_side_checksum_hasher(want);
     }
     Ok(())
 }
@@ -997,19 +997,19 @@ pub fn prepareMultipartChecksumReader(reader: &hash::Reader, metadata: &HashMap<
 // returns it.
 // This is not a critical function, and it is allowed
 // to fail with a ten seconds timeout, returning nil.
-pub(crate) async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec<u8> {
-    let objectAPI = app.infra.objects.clone();
-    if objectAPI.is_none() {
+pub(crate) async fn get_cluster_meta_info(app: &'static AppState, ctx: &Ctx) -> Vec<u8> {
+    let object_api = app.infra.objects.clone();
+    if object_api.is_none() {
         return Vec::new();
     }
-    let objectAPI = objectAPI.unwrap();
+    let object_api = object_api.unwrap();
 
     // Add a ten seconds timeout because getting profiling data
     // is critical for debugging, in contrary to getting cluster info
     let ctx = ctx.with_timeout(Duration::from_secs(10)); let cancel = ctx.clone();
     let _cancel = scopeguard::guard((), |_| { cancel.cancel(); });
 
-    let (resultTx, mut resultCh) = mpsc::channel::<admin_types::ClusterRegistrationInfo>(1); // TODO(port): unbuffered Go channel
+    let (result_tx, mut result_ch) = mpsc::channel::<admin_types::ClusterRegistrationInfo>(1); // TODO(port): unbuffered Go channel
 
     {
         let ctx = ctx.clone();
@@ -1018,32 +1018,32 @@ pub(crate) async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec
 
             let mut ci = admin_types::ClusterRegistrationInfo::default();
             let rt = &app.rt;
-            ci.Info.NoOfServerPools = rt.endpoints.read().len() as i64;
-            ci.Info.NoOfServers = totalNodeCount(rt);
-            ci.Info.SrvVersion = Version.to_string();
+            ci.info.no_of_server_pools = rt.endpoints.read().len() as i64;
+            ci.info.no_of_servers = total_node_count(rt);
+            ci.info.srv_version = VERSION.to_string();
 
             // `si` is scoped so it is not kept alive across the later await points.
             {
-                let si = objectAPI.StorageInfo(&ctx, false).await;
+                let si = object_api.storage_info(&ctx, false).await;
 
-                ci.Info.NoOfDrives = si.Disks.len() as i64;
-                for disk in si.Disks.iter() {
-                    ci.Info.TotalDriveSpace += disk.TotalSpace;
-                    ci.Info.UsedDriveSpace += disk.UsedSpace;
+                ci.info.no_of_drives = si.disks.len() as i64;
+                for disk in si.disks.iter() {
+                    ci.info.total_drive_space += disk.total_space;
+                    ci.info.used_drive_space += disk.used_space;
                 }
             }
 
-            let dataUsageInfo = loadDataUsageFromBackend(&ctx.to_token(), objectAPI.clone()).await.unwrap_or_default();
+            let data_usage_info = load_data_usage_from_backend(&ctx.to_token(), object_api.clone()).await.unwrap_or_default();
 
-            ci.UsedCapacity = dataUsageInfo.ObjectsTotalSize;
-            ci.Info.NoOfBuckets = dataUsageInfo.BucketsCount;
-            ci.Info.NoOfObjects = dataUsageInfo.ObjectsTotalCount;
+            ci.used_capacity = data_usage_info.objects_total_size;
+            ci.info.no_of_buckets = data_usage_info.buckets_count;
+            ci.info.no_of_objects = data_usage_info.objects_total_count;
 
-            ci.DeploymentID = app.rt.deployment_id();
-            ci.ClusterName = format!("{}-servers-{}-disks-{}", ci.Info.NoOfServers, ci.Info.NoOfDrives, ci.Info.SrvVersion);
+            ci.deployment_id = app.rt.deployment_id();
+            ci.cluster_name = format!("{}-servers-{}-disks-{}", ci.info.no_of_servers, ci.info.no_of_drives, ci.info.srv_version);
 
             tokio::select! {
-                _ = resultTx.send(ci) => {}
+                _ = result_tx.send(ci) => {}
                 _ = ctx.cancelled() => {
                     return;
                 }
@@ -1055,13 +1055,13 @@ pub(crate) async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec
         _ = ctx.cancelled() => {
             Vec::new()
         }
-        ci = resultCh.recv() => {
+        ci = result_ch.recv() => {
             let ci = ci.unwrap_or_default();
             // json.MarshalIndent(ci, "", "  ")
             match serde_json::to_vec_pretty(&ci) {
                 Ok(out) => out,
                 Err(err) => {
-                    bugLogIf(&ctx, anyhow::Error::from(err), &[]);
+                    bug_log_if(&ctx, anyhow::Error::from(err), &[]);
                     Vec::new()
                 }
             }
@@ -1070,11 +1070,11 @@ pub(crate) async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec
 }
 
 // Admin API errors
-pub const AdminUpdateUnexpectedFailure: &str = "XMinioAdminUpdateUnexpectedFailure";
+pub const ADMIN_UPDATE_UNEXPECTED_FAILURE: &str = "XMinioAdminUpdateUnexpectedFailure";
 
-pub const AdminUpdateURLNotReachable: &str = "XMinioAdminUpdateURLNotReachable";
+pub const ADMIN_UPDATE_URL_NOT_REACHABLE: &str = "XMinioAdminUpdateURLNotReachable";
 
-pub const AdminUpdateApplyFailure: &str = "XMinioAdminUpdateApplyFailure";
+pub const ADMIN_UPDATE_APPLY_FAILURE: &str = "XMinioAdminUpdateApplyFailure";
 
 /// What a proxied request needs from the node it runs on: the proxy endpoints (`rt`) and the context of the request.
 pub struct ProxyCtx<'a> {
@@ -1098,25 +1098,25 @@ pub struct Proxied {
     pub reply: Option<ProxiedReply>,
 }
 
-pub(crate) async fn proxyRequestByToken(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), token: &str, returnErr: bool) -> (String, Proxied) {
-    let (subToken, nodeIndex) = parseRequestToken(token);
-    if nodeIndex < 0 {
-        return (subToken, Proxied::default());
+pub(crate) async fn proxy_request_by_token(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), token: &str, return_err: bool) -> (String, Proxied) {
+    let (sub_token, node_index) = parse_request_token(token);
+    if node_index < 0 {
+        return (sub_token, Proxied::default());
     }
-    (subToken, proxyRequestByNodeIndex(pc, call, nodeIndex, returnErr).await)
+    (sub_token, proxy_request_by_node_index(pc, call, node_index, return_err).await)
 }
 
-pub fn parseRequestToken(token: &str) -> (String, i32) {
+pub fn parse_request_token(token: &str) -> (String, i32) {
     if token.is_empty() {
         return (token.to_string(), -1);
     }
-    let sep = getKeySeparator();
+    let sep = get_key_separator();
     let Some(i) = token.find(&sep) else {
         return (token.to_string(), -1);
     };
-    let Ok(nodeIndex) = token[(i + sep.len())..].parse::<isize>() else { return (token.to_string(), -1) };
-    let subToken = token[..i].to_string();
-    (subToken, nodeIndex as i32)
+    let Ok(node_index) = token[(i + sep.len())..].parse::<isize>() else { return (token.to_string(), -1) };
+    let sub_token = token[..i].to_string();
+    (sub_token, node_index as i32)
 }
 
 
@@ -1125,15 +1125,15 @@ pub fn parseRequestToken(token: &str) -> (String, i32) {
 
 
 
-pub(crate) static etagRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
+pub(crate) static ETAG_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
 
 
-pub(crate) async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, returnErr: bool) -> Proxied {
+pub(crate) async fn proxy_request_by_node_index(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, return_err: bool) -> Proxied {
     let endpoint = usize::try_from(index).ok().and_then(|i| pc.rt.proxy_endpoints.read().get(i).cloned());
-    let Some(ep) = endpoint.filter(|ep| !ep.IsLocal) else {
+    let Some(ep) = endpoint.filter(|ep| !ep.is_local) else {
         return Proxied::default();
     };
-    let (success, reply) = proxyRequest(pc, call.0, call.1, ep, returnErr).await;
+    let (success, reply) = proxy_request(pc, call.0, call.1, ep, return_err).await;
     Proxied { proxied: true, success, reply }
 }
 
@@ -1145,7 +1145,7 @@ pub(crate) async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, call: (&ReqHead, 
 //
 //	"/.dockerenv":        "file",
 //	"/run/.containerenv": "file",
-pub fn IsDocker() -> bool {
+pub fn is_docker() -> bool {
     let mut err: Option<Error> = None;
     for envfile in ["/.dockerenv", "/run/.containerenv"] {
         match std::fs::metadata(envfile) {
@@ -1157,46 +1157,46 @@ pub fn IsDocker() -> bool {
             }
         }
     }
-    if err.as_ref().is_some_and(osIsNotExist) {
+    if err.as_ref().is_some_and(os_is_not_exist) {
         // if none of the files are present we may be running inside
         // CRI-O, Containerd etc..
         // Fallback to our container specific ENVs if they are set.
-        return env::IsSet("S3LITE_ACCESS_KEY_FILE");
+        return env::is_set("S3LITE_ACCESS_KEY_FILE");
     }
 
     // Log error, as we will not propagate it to caller
-    internalLogIf(&GlobalContext, err.as_ref(), &[]);
+    internal_log_if(&GLOBAL_CONTEXT, err.as_ref(), &[]);
 
     err.is_none()
 }
 
 // IsDCOS returns true if s3.lite is running in DCOS.
-pub(crate) fn IsDCOS() -> bool {
+pub(crate) fn is_dcos() -> bool {
     // http://mesos.apache.org/documentation/latest/docker-containerizer/
     // Mesos docker containerizer sets this value
-    !env::Get("MESOS_CONTAINER_NAME", "").is_empty()
+    !env::get_value("MESOS_CONTAINER_NAME", "").is_empty()
 }
 
 // IsKubernetes returns true if s3.lite is running in kubernetes.
-pub fn IsKubernetes() -> bool {
+pub fn is_kubernetes() -> bool {
     // Kubernetes env used to validate if we are
     // indeed running inside a kubernetes pod
     // is KUBERNETES_SERVICE_HOST
     // https://github.com/kubernetes/kubernetes/blob/master/pkg/kubelet/kubelet_pods.go#L541
-    !env::Get("KUBERNETES_SERVICE_HOST", "").is_empty()
+    !env::get_value("KUBERNETES_SERVICE_HOST", "").is_empty()
 }
 
 // IsBOSH returns true if s3.lite is deployed from a bosh package
-pub(crate) fn IsBOSH() -> bool {
+pub(crate) fn is_bosh() -> bool {
     // "/var/vcap/bosh" exists in BOSH deployed instance.
     let res = std::fs::metadata("/var/vcap/bosh");
     let err: Option<Error> = res.err().map(std::convert::Into::into);
-    if err.as_ref().is_some_and(osIsNotExist) {
+    if err.as_ref().is_some_and(os_is_not_exist) {
         return false;
     }
 
     // Log error, as we will not propagate it to caller
-    internalLogIf(&GlobalContext, err.as_ref(), &[]);
+    internal_log_if(&GLOBAL_CONTEXT, err.as_ref(), &[]);
 
     err.is_none()
 }
@@ -1204,30 +1204,30 @@ pub(crate) fn IsBOSH() -> bool {
 // s3.lite Helm chart uses DownwardAPIFile to write pod label info to /podinfo/labels
 // More info: https://kubernetes.io/docs/tasks/inject-data-application/downward-api-volume-expose-pod-information/#store-pod-fields
 // Check if this is Helm package installation and report helm chart version
-pub(crate) fn getHelmVersion(helmInfoFilePath: &str) -> String {
+pub(crate) fn get_helm_version(helm_info_file_path: &str) -> String {
     // Read the file exists.
-    let helmInfoFile = match Open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), helmInfoFilePath) {
+    let helm_info_file = match open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), helm_info_file_path) {
         Ok(f) => f,
         Err(err) => {
             // Log errors and return "" as s3.lite can be deployed
             // without Helm charts as well.
-            if !osIsNotExist(&err) {
-                let reqInfo = Arc::new(logger::ReqInfo::default());
-                reqInfo.AppendTags("helmInfoFilePath", helmInfoFilePath);
-                let ctx = logger::SetReqInfo(&GlobalContext, reqInfo);
-                internalLogIf(&ctx, Some(&err), &[]);
+            if !os_is_not_exist(&err) {
+                let req_info = Arc::new(logger::ReqInfo::default());
+                req_info.append_tags("helmInfoFilePath", helm_info_file_path);
+                let ctx = logger::set_req_info(&GLOBAL_CONTEXT, req_info);
+                internal_log_if(&ctx, Some(&err), &[]);
             }
             return String::new();
         }
     };
     // defer helmInfoFile.Close()
-    let scanner = std::io::BufReader::new(helmInfoFile);
+    let scanner = std::io::BufReader::new(helm_info_file);
     for line in scanner.lines() {
         let Ok(line) = line else { break };
         if line.contains("chart=") {
-            let helmChartVersion = line.strip_prefix("chart=").unwrap_or(&line);
+            let helm_chart_version = line.strip_prefix("chart=").unwrap_or(&line);
             // remove quotes from the chart version
-            return helmChartVersion.trim_matches('"').to_string();
+            return helm_chart_version.trim_matches('"').to_string();
         }
     }
 
@@ -1236,54 +1236,54 @@ pub(crate) fn getHelmVersion(helmInfoFilePath: &str) -> String {
 
 // IsSourceBuild - returns if this binary is a non-official build from
 // source code.
-pub(crate) fn IsSourceBuild() -> bool {
-    let err = srvVersionToReleaseTime(Version).err();
+pub(crate) fn is_source_build() -> bool {
+    let err = srv_version_to_release_time(VERSION).err();
     err.is_some()
 }
 
 // IsPCFTile returns if server is running in PCF
-pub(crate) fn IsPCFTile() -> bool {
-    !env::Get("S3LITE_PCF_TILE_VERSION", "").is_empty()
+pub(crate) fn is_pcf_tile() -> bool {
+    !env::get_value("S3LITE_PCF_TILE_VERSION", "").is_empty()
 }
 
-pub static getLocksRPC: LazyLock<grid::SingleHandler<grid::MSS, localLockMap>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, localLockMap>(grid::HandlerGetLocks, Arc::new(grid::NewMSS), Arc::new(localLockMap::default)));
+pub static GET_LOCKS_RPC: LazyLock<grid::SingleHandler<grid::MSS, LocalLockMap>> = LazyLock::new(|| grid::new_single_handler::<grid::MSS, LocalLockMap>(grid::HANDLER_GET_LOCKS, Arc::new(grid::new_mss), Arc::new(LocalLockMap::default)));
 
-pub static getMetricsRPC: LazyLock<grid::SingleHandler<grid::URLValues, grid::JSON<realtimeMetrics>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::URLValues, grid::JSON<realtimeMetrics>>(grid::HandlerGetMetrics, Arc::new(grid::NewURLValues), Arc::new(|| adminTypesRealtimeMetrics.NewJSON())));
+pub static GET_METRICS_RPC: LazyLock<grid::SingleHandler<grid::URLValues, grid::JSON<RealtimeMetrics>>> = LazyLock::new(|| grid::new_single_handler::<grid::URLValues, grid::JSON<RealtimeMetrics>>(grid::HANDLER_GET_METRICS, Arc::new(grid::new_url_values), Arc::new(|| ADMIN_TYPES_REALTIME_METRICS.new_json())));
 
-pub static getSRMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, SRMetricsSummary>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, SRMetricsSummary>(grid::HandlerGetSRMetrics, Arc::new(grid::NewMSS), Arc::new(SRMetricsSummary::default)));
+pub static GET_SR_METRICS_RPC: LazyLock<grid::SingleHandler<grid::MSS, SRMetricsSummary>> = LazyLock::new(|| grid::new_single_handler::<grid::MSS, SRMetricsSummary>(grid::HANDLER_GET_SR_METRICS, Arc::new(grid::new_mss), Arc::new(SRMetricsSummary::default)));
 
-pub static getMetacacheListingRPC: LazyLock<grid::SingleHandler<listPathOptions, metacache>> = LazyLock::new(|| grid::NewSingleHandler::<listPathOptions, metacache>(grid::HandlerGetMetacacheListing, Arc::new(listPathOptions::default), Arc::new(metacache::default)));
+pub static GET_METACACHE_LISTING_RPC: LazyLock<grid::SingleHandler<ListPathOptions, Metacache>> = LazyLock::new(|| grid::new_single_handler::<ListPathOptions, Metacache>(grid::HANDLER_GET_METACACHE_LISTING, Arc::new(ListPathOptions::default), Arc::new(Metacache::default)));
 
-pub static updateMetacacheListingRPC: LazyLock<grid::SingleHandler<metacache, metacache>> = LazyLock::new(|| grid::NewSingleHandler::<metacache, metacache>(grid::HandlerUpdateMetacacheListing, Arc::new(metacache::default), Arc::new(metacache::default)));
+pub static UPDATE_METACACHE_LISTING_RPC: LazyLock<grid::SingleHandler<Metacache, Metacache>> = LazyLock::new(|| grid::new_single_handler::<Metacache, Metacache>(grid::HANDLER_UPDATE_METACACHE_LISTING, Arc::new(Metacache::default), Arc::new(Metacache::default)));
 
-pub static getResourceMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetResourceMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
+pub static GET_RESOURCE_METRICS_RPC: LazyLock<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = LazyLock::new(|| grid::new_single_handler::<grid::MSS, grid::Array<MetricV2>>(grid::HANDLER_GET_RESOURCE_METRICS, Arc::new(grid::new_mss), Arc::new(|| AO_METRICS_GROUP.new())));
 
-pub static getPeerMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetPeerMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
+pub static GET_PEER_METRICS_RPC: LazyLock<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = LazyLock::new(|| grid::new_single_handler::<grid::MSS, grid::Array<MetricV2>>(grid::HANDLER_GET_PEER_METRICS, Arc::new(grid::new_mss), Arc::new(|| AO_METRICS_GROUP.new())));
 
-pub static getPeerBucketMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, grid::Array<MetricV2>>(grid::HandlerGetPeerBucketMetrics, Arc::new(grid::NewMSS), Arc::new(|| aoMetricsGroup.New())));
+pub static GET_PEER_BUCKET_METRICS_RPC: LazyLock<grid::SingleHandler<grid::MSS, grid::Array<MetricV2>>> = LazyLock::new(|| grid::new_single_handler::<grid::MSS, grid::Array<MetricV2>>(grid::HANDLER_GET_PEER_BUCKET_METRICS, Arc::new(grid::new_mss), Arc::new(|| AO_METRICS_GROUP.new())));
 
 // Request -> Response RPC calls
-pub static getLastDayTierStatsRPC: LazyLock<grid::SingleHandler<grid::MSS, DailyAllTierStats>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, DailyAllTierStats>(grid::HandlerGetLastDayTierStats, Arc::new(grid::NewMSS), Arc::new(DailyAllTierStats::default)));
+pub static GET_LAST_DAY_TIER_STATS_RPC: LazyLock<grid::SingleHandler<grid::MSS, DailyAllTierStats>> = LazyLock::new(|| grid::new_single_handler::<grid::MSS, DailyAllTierStats>(grid::HANDLER_GET_LAST_DAY_TIER_STATS, Arc::new(grid::new_mss), Arc::new(DailyAllTierStats::default)));
 
-pub static adminTypesRealtimeMetrics: LazyLock<Arc<grid::JSONPool<realtimeMetrics>>> = LazyLock::new(grid::NewJSONPool::<realtimeMetrics>);
+pub static ADMIN_TYPES_REALTIME_METRICS: LazyLock<Arc<grid::JSONPool<RealtimeMetrics>>> = LazyLock::new(grid::new_json_pool::<RealtimeMetrics>);
 
 // The typed handler definitions whose payload types live in s3lite-types / s3lite-admin-types moved to s3lite-rpc-client
 // (cmd::peer_rest_client::part_00_handlers, re-exported through the cmd namespace); the ones below name root-only types.
 // Types & Wrappers
-pub static aoMetricsGroup: LazyLock<Arc<grid::ArrayOf<MetricV2>>> = LazyLock::new(|| grid::NewArrayOf(MetricV2::default));
+pub static AO_METRICS_GROUP: LazyLock<Arc<grid::ArrayOf<MetricV2>>> = LazyLock::new(|| grid::new_array_of(MetricV2::default));
 
 // srvVersionToReleaseTime - parses a standard official release
 // s3.lite version string.
 //
 // An official binary's version string is the release time formatted
 // with RFC3339 (in UTC) - e.g. `2017-09-29T19:16:56Z`
-pub fn srvVersionToReleaseTime(version: &str) -> Result<Timestamp> {
+pub fn srv_version_to_release_time(version: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(version)?.with_timezone(&Utc))) // time.Parse(time.RFC3339, version)
 }
 
 // Grid payload codecs of the service types (the transport crate owns `RoundTripper` but must not name these types).
-crate::impl_RoundTripper_msgp!(
-    lockRequesterInfo,
+crate::impl_round_tripper_msgp!(
+    LockRequesterInfo,
     MetricV2,
     SRMetricsSummary,
     DailyAllTierStats,
@@ -1291,8 +1291,8 @@ crate::impl_RoundTripper_msgp!(
 
 // realtimeMetrics is not ported to a Go-compatible msgp codec yet: rmp-serde named maps (fine between Rust nodes;
 // the admin `metrics` stream and getMetricsRPC carry it as JSON, see tests/golden_peer_vectors.rs).
-crate::impl_RoundTripper_serde!(realtimeMetrics);
+crate::impl_round_tripper_serde!(RealtimeMetrics);
 
-pub use s3lite_types::reloc::misc::getURLScheme;
+pub use s3lite_types::reloc::misc::get_url_scheme;
 
-pub static orchestrated: LazyLock<bool> = LazyLock::new(|| IsKubernetes() || IsDocker());
+pub static ORCHESTRATED: LazyLock<bool> = LazyLock::new(|| is_kubernetes() || is_docker());

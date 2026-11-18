@@ -9,19 +9,19 @@ use super::*;
 #[serde(default)]
 pub struct KubernetesInfo {
     #[serde(rename = "major", skip_serializing_if = "String::is_empty")]
-    pub Major: String,
+    pub major: String,
     #[serde(rename = "minor", skip_serializing_if = "String::is_empty")]
-    pub Minor: String,
+    pub minor: String,
     #[serde(rename = "gitVersion", skip_serializing_if = "String::is_empty")]
-    pub GitVersion: String,
+    pub git_version: String,
     #[serde(rename = "gitCommit", skip_serializing_if = "String::is_empty")]
-    pub GitCommit: String,
+    pub git_commit: String,
     #[serde(rename = "buildDate")]
-    pub BuildDate: Timestamp,
+    pub build_date: Timestamp,
     #[serde(rename = "platform", skip_serializing_if = "String::is_empty")]
-    pub Platform: String,
+    pub platform: String,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
 }
 
 /// SysHealthInfo - Includes hardware and system information of the s3.lite cluster
@@ -29,25 +29,25 @@ pub struct KubernetesInfo {
 #[serde(default)]
 pub struct SysHealthInfo {
     #[serde(rename = "cpus", skip_serializing_if = "Vec::is_empty")]
-    pub CPUInfo: Vec<CPUs>,
+    pub cpu_info: Vec<CPUs>,
     #[serde(rename = "partitions", skip_serializing_if = "Vec::is_empty")]
-    pub Partitions: Vec<Partitions>,
+    pub partitions: Vec<Partitions>,
     #[serde(rename = "osinfo", skip_serializing_if = "Vec::is_empty")]
-    pub OSInfo: Vec<OSInfo>,
+    pub os_info: Vec<OSInfo>,
     #[serde(rename = "meminfo", skip_serializing_if = "Vec::is_empty")]
-    pub MemInfo: Vec<MemInfo>,
+    pub mem_info: Vec<MemInfo>,
     #[serde(rename = "procinfo", skip_serializing_if = "Vec::is_empty")]
-    pub ProcInfo: Vec<ProcInfo>,
+    pub proc_info: Vec<ProcInfo>,
     #[serde(rename = "netinfo", skip_serializing_if = "Vec::is_empty")]
-    pub NetInfo: Vec<NetInfo>,
+    pub net_info: Vec<NetInfo>,
     #[serde(rename = "errors", skip_serializing_if = "Vec::is_empty")]
-    pub SysErrs: Vec<SysErrors>,
+    pub sys_errs: Vec<SysErrors>,
     #[serde(rename = "services", skip_serializing_if = "Vec::is_empty")]
-    pub SysServices: Vec<SysServices>,
+    pub sys_services: Vec<SysServices>,
     #[serde(rename = "config", skip_serializing_if = "Vec::is_empty")]
-    pub SysConfig: Vec<SysConfig>,
+    pub sys_config: Vec<SysConfig>,
     #[serde(rename = "kubernetes")]
-    pub KubernetesInfo: KubernetesInfo,
+    pub kubernetes_info: KubernetesInfo,
 }
 
 /// SrvConfig contains s3.lite configuration of a node.
@@ -55,9 +55,9 @@ pub struct SysHealthInfo {
 #[serde(default)]
 pub struct SrvConfig {
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
     #[serde(rename = "config", skip_serializing_if = "serde_json::Value::is_null")]
-    pub Config: serde_json::Value,
+    pub config: serde_json::Value,
 }
 
 /// TLSCert - details of a TLS certificate (hashed identity).
@@ -65,15 +65,15 @@ pub struct SrvConfig {
 #[serde(default)]
 pub struct TLSCert {
     #[serde(rename = "pub_key_algo")]
-    pub PubKeyAlgo: String,
+    pub pub_key_algo: String,
     #[serde(rename = "signature_algo")]
-    pub SignatureAlgo: String,
+    pub signature_algo: String,
     #[serde(rename = "not_before")]
-    pub NotBefore: Timestamp,
+    pub not_before: Timestamp,
     #[serde(rename = "not_after")]
-    pub NotAfter: Timestamp,
+    pub not_after: Timestamp,
     #[serde(rename = "checksum")]
-    pub Checksum: String,
+    pub checksum: String,
 }
 
 /// TLSInfo - TLS status of the server
@@ -81,9 +81,9 @@ pub struct TLSCert {
 #[serde(default)]
 pub struct TLSInfo {
     #[serde(rename = "tls_enabled")]
-    pub TLSEnabled: bool,
+    pub tls_enabled: bool,
     #[serde(rename = "certs", skip_serializing_if = "Vec::is_empty")]
-    pub Certs: Vec<TLSCert>,
+    pub certs: Vec<TLSCert>,
 }
 
 /// ServerInfo holds server information
@@ -91,38 +91,38 @@ pub struct TLSInfo {
 #[serde(default)]
 pub struct ServerInfo {
     #[serde(rename = "state", skip_serializing_if = "String::is_empty")]
-    pub State: String,
+    pub state: String,
     #[serde(rename = "endpoint", skip_serializing_if = "String::is_empty")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "uptime", skip_serializing_if = "is_zero_i64")]
-    pub Uptime: i64,
+    pub uptime: i64,
     #[serde(rename = "version", skip_serializing_if = "String::is_empty")]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "commitID", skip_serializing_if = "String::is_empty")]
-    pub CommitID: String,
+    pub commit_id: String,
     #[serde(rename = "network", skip_serializing_if = "HashMap::is_empty")]
-    pub Network: HashMap<String, String>,
+    pub network: HashMap<String, String>,
     #[serde(rename = "drives", skip_serializing_if = "Vec::is_empty")]
-    pub Drives: Vec<Disk>,
+    pub drives: Vec<Disk>,
     #[serde(rename = "poolNumber", skip_serializing_if = "is_zero_i64")]
-    pub PoolNumber: i64,
+    pub pool_number: i64,
     #[serde(rename = "poolNumbers", skip_serializing_if = "Vec::is_empty")]
-    pub PoolNumbers: Vec<i64>,
+    pub pool_numbers: Vec<i64>,
     #[serde(rename = "mem_stats")]
-    pub MemStats: MemStats,
+    pub mem_stats: MemStats,
     #[serde(rename = "go_max_procs")]
-    pub GoMaxProcs: isize,
+    pub go_max_procs: isize,
     #[serde(rename = "num_cpu")]
-    pub NumCPU: isize,
+    pub num_cpu: isize,
     #[serde(rename = "runtime_version")]
-    pub RuntimeVersion: String,
+    pub runtime_version: String,
     #[serde(rename = "gc_stats", skip_serializing_if = "Option::is_none")]
-    pub GCStats: Option<GCStats>,
+    pub gc_stats: Option<GCStats>,
     #[serde(rename = "minio_env_vars", skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_string_map")]
-    pub SrvEnvVars: HashMap<String, String>,
+    pub srv_env_vars: HashMap<String, String>,
     // no omitempty: `"edition":""` is part of every healthinfo server entry
     #[serde(rename = "edition")]
-    pub Edition: String,
+    pub edition: String,
 }
 
 // encoding/json writes map keys sorted.
@@ -135,35 +135,35 @@ fn sorted_string_map<S: serde::Serializer>(m: &HashMap<String, String>, s: S) ->
 #[serde(default)]
 pub struct SrvInfo {
     #[serde(rename = "mode", skip_serializing_if = "String::is_empty")]
-    pub Mode: String,
+    pub mode: String,
     #[serde(rename = "domain", skip_serializing_if = "Vec::is_empty")]
-    pub Domain: Vec<String>,
+    pub domain: Vec<String>,
     #[serde(rename = "region", skip_serializing_if = "String::is_empty")]
-    pub Region: String,
+    pub region: String,
     #[serde(rename = "sqsARN", skip_serializing_if = "Vec::is_empty")]
-    pub SQSARN: Vec<String>,
+    pub sqsarn: Vec<String>,
     #[serde(rename = "deploymentID", skip_serializing_if = "String::is_empty")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "buckets")]
-    pub Buckets: Buckets,
+    pub buckets: Buckets,
     #[serde(rename = "objects")]
-    pub Objects: Objects,
+    pub objects: Objects,
     #[serde(rename = "usage")]
-    pub Usage: Usage,
+    pub usage: Usage,
     #[serde(rename = "services")]
-    pub Services: Services,
+    pub services: Services,
     #[serde(rename = "backend")]
-    pub Backend: ErasureBackend,
+    pub backend: ErasureBackend,
     #[serde(rename = "servers", skip_serializing_if = "Vec::is_empty")]
-    pub Servers: Vec<ServerInfo>,
+    pub servers: Vec<ServerInfo>,
     #[serde(rename = "tls")]
-    pub TLS: Option<TLSInfo>,
+    pub tls: Option<TLSInfo>,
     #[serde(rename = "is_kubernetes")]
-    pub IsKubernetes: Option<bool>,
+    pub is_kubernetes: Option<bool>,
     #[serde(rename = "is_docker")]
-    pub IsDocker: Option<bool>,
+    pub is_docker: Option<bool>,
     #[serde(rename = "metrics", skip_serializing_if = "Option::is_none")]
-    pub Metrics: Option<super::super::RealtimeMetrics>,
+    pub metrics: Option<super::super::RealtimeMetrics>,
 }
 
 /// SrvHealthInfo - Includes s3.lite confifuration information
@@ -171,11 +171,11 @@ pub struct SrvInfo {
 #[serde(default)]
 pub struct SrvHealthInfo {
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
     #[serde(rename = "config")]
-    pub Config: SrvConfig,
+    pub config: SrvConfig,
     #[serde(rename = "info")]
-    pub Info: SrvInfo,
+    pub info: SrvInfo,
 }
 
 /// HealthInfo - s3.lite cluster's health Info
@@ -183,15 +183,15 @@ pub struct SrvHealthInfo {
 #[serde(default)]
 pub struct HealthInfo {
     #[serde(rename = "version")]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "error", skip_serializing_if = "String::is_empty")]
-    pub Error: String,
+    pub error: String,
     #[serde(rename = "timestamp")]
-    pub TimeStamp: Timestamp,
+    pub time_stamp: Timestamp,
     #[serde(rename = "sys")]
-    pub Sys: SysHealthInfo,
+    pub sys: SysHealthInfo,
     #[serde(rename = "minio")]
-    pub Srv: SrvHealthInfo,
+    pub srv: SrvHealthInfo,
 }
 
 // ---------------------------------------------------------------------------
@@ -203,21 +203,21 @@ pub struct HealthInfo {
 #[serde(default)]
 pub struct ClusterInfo {
     #[serde(rename = "minio_version")]
-    pub SrvVersion: String,
+    pub srv_version: String,
     #[serde(rename = "no_of_server_pools")]
-    pub NoOfServerPools: i64,
+    pub no_of_server_pools: i64,
     #[serde(rename = "no_of_servers")]
-    pub NoOfServers: usize,
+    pub no_of_servers: usize,
     #[serde(rename = "no_of_drives")]
-    pub NoOfDrives: i64,
+    pub no_of_drives: i64,
     #[serde(rename = "no_of_buckets")]
-    pub NoOfBuckets: u64,
+    pub no_of_buckets: u64,
     #[serde(rename = "no_of_objects")]
-    pub NoOfObjects: u64,
+    pub no_of_objects: u64,
     #[serde(rename = "total_drive_space")]
-    pub TotalDriveSpace: u64,
+    pub total_drive_space: u64,
     #[serde(rename = "used_drive_space")]
-    pub UsedDriveSpace: u64,
+    pub used_drive_space: u64,
 }
 
 /// ClusterRegistrationInfo - Information to be sent to the SUBNET to register a cluster
@@ -225,13 +225,13 @@ pub struct ClusterInfo {
 #[serde(default)]
 pub struct ClusterRegistrationInfo {
     #[serde(rename = "deployment_id")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "cluster_name")]
-    pub ClusterName: String,
+    pub cluster_name: String,
     #[serde(rename = "used_capacity")]
-    pub UsedCapacity: u64,
+    pub used_capacity: u64,
     #[serde(rename = "info")]
-    pub Info: ClusterInfo,
+    pub info: ClusterInfo,
 }
 
 // ---------------------------------------------------------------------------
@@ -245,24 +245,24 @@ pub struct ClusterRegistrationInfo {
 #[serde(default)]
 pub struct LockEntry {
     #[serde(rename = "time")]
-    pub Timestamp: Timestamp, // When the lock was first granted
+    pub timestamp: Timestamp, // When the lock was first granted
     #[serde(rename = "elapsed", with = "dur_ns")]
-    pub Elapsed: StdDuration, // Duration for which lock has been held
+    pub elapsed: StdDuration, // Duration for which lock has been held
     #[serde(rename = "resource")]
-    pub Resource: String, // Resource contains info like bucket+object
+    pub resource: String, // Resource contains info like bucket+object
     #[serde(rename = "type")]
-    pub Type: String, // Type indicates if 'Write' or 'Read' lock
+    pub type_: String, // Type indicates if 'Write' or 'Read' lock
     #[serde(rename = "source")]
-    pub Source: String, // Source at which lock was granted
+    pub source: String, // Source at which lock was granted
     #[serde(rename = "serverlist")]
-    pub ServerList: Vec<String>, // List of servers participating in the lock.
+    pub server_list: Vec<String>, // List of servers participating in the lock.
     #[serde(rename = "owner")]
-    pub Owner: String, // Owner UUID indicates server owns the lock.
+    pub owner: String, // Owner UUID indicates server owns the lock.
     #[serde(rename = "id")]
-    pub ID: String, // UID to uniquely identify request of client.
+    pub id: String, // UID to uniquely identify request of client.
     // Represents quorum number of servers required to hold this lock, used to look for stale locks.
     #[serde(rename = "quorum")]
-    pub Quorum: i64,
+    pub quorum: i64,
 }
 
 /// LockEntries - To sort the locks (by time stamp, newest first)
@@ -285,7 +285,7 @@ impl std::ops::DerefMut for LockEntries {
 impl LockEntries {
     /// sort.Sort(lockEntries): by timestamp, oldest first.
     pub fn sort(&mut self) {
-        self.0.sort_by_key(|a| a.Timestamp);
+        self.0.sort_by_key(|a| a.timestamp);
     }
 }
 
@@ -308,18 +308,18 @@ impl From<String> for ProfilerType {
 }
 
 /// ProfilerCPU represents CPU profiler type
-pub const ProfilerCPU: ProfilerType = ProfilerType("cpu");
+pub const PROFILER_CPU: ProfilerType = ProfilerType("cpu");
 /// ProfilerCPUIO represents CPU with IO (fgprof) profiler type
-pub const ProfilerCPUIO: ProfilerType = ProfilerType("cpuio");
+pub const PROFILER_CPUIO: ProfilerType = ProfilerType("cpuio");
 /// ProfilerMEM represents MEM profiler type
-pub const ProfilerMEM: ProfilerType = ProfilerType("mem");
+pub const PROFILER_MEM: ProfilerType = ProfilerType("mem");
 /// ProfilerBlock represents Block profiler type
-pub const ProfilerBlock: ProfilerType = ProfilerType("block");
+pub const PROFILER_BLOCK: ProfilerType = ProfilerType("block");
 /// ProfilerMutex represents Mutex profiler type
-pub const ProfilerMutex: ProfilerType = ProfilerType("mutex");
+pub const PROFILER_MUTEX: ProfilerType = ProfilerType("mutex");
 /// ProfilerTrace represents Trace profiler type
-pub const ProfilerTrace: ProfilerType = ProfilerType("trace");
+pub const PROFILER_TRACE: ProfilerType = ProfilerType("trace");
 /// ProfilerThreads represents ThreadCreate profiler type
-pub const ProfilerThreads: ProfilerType = ProfilerType("threads");
+pub const PROFILER_THREADS: ProfilerType = ProfilerType("threads");
 /// ProfilerGoroutines represents Goroutine dumps.
-pub const ProfilerGoroutines: ProfilerType = ProfilerType("goroutines");
+pub const PROFILER_GOROUTINES: ProfilerType = ProfilerType("goroutines");

@@ -1,20 +1,20 @@
 //! In-memory test doubles of the port traits, written against the public API of `s3lite-ports` only. Every method a
 //! test does not need answers with a descriptive error (`unsupported`), so a test that wanders off the covered subset
 //! fails loudly instead of observing a made-up value.
-#![allow(dead_code, unused_imports, unused_variables, non_snake_case)]
+#![allow(dead_code, unused_imports, unused_variables)]
 use s3lite_time::Timestamp;
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
-use s3lite_kernel::domain::kernel::dynamic_timeouts::dynamicTimeout;
-use s3lite_kernel::domain::kernel::miscutil::itemOrErr;
-use s3lite_ports::cmd::engine_vocab::{objectLockState, restoreRequestStatus};
-use s3lite_ports::cmd::healing_tracker::healingTracker;
-use s3lite_ports::cmd::iam_cache::{iamCache, newIamCache};
+use s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout;
+use s3lite_kernel::domain::kernel::miscutil::ItemOrErr;
+use s3lite_ports::cmd::engine_vocab::{ObjectLockState, RestoreRequestStatus};
+use s3lite_ports::cmd::healing_tracker::HealingTracker;
+use s3lite_ports::cmd::iam_cache::{IamCache, new_iam_cache};
 use s3lite_ports::cmd::object_api_interface::{
     BucketOptions, DeleteBucketOptions, MakeBucketOptions, ObjectOptions, WalkOptions,
 };
-use s3lite_ports::cmd::warm_backend::{remoteVersionID, WarmBackendGetOpts};
+use s3lite_ports::cmd::warm_backend::{RemoteVersionID, WarmBackendGetOpts};
 use s3lite_ports::ports::iam::{IAMStorageAPI, MappedPolicyKey};
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::object::*;
@@ -26,20 +26,20 @@ use s3lite_types::cmd::{
     ListPartsInfo, MultipartInfo, NewMultipartUploadResult, ObjectInfo, ObjectPartInfo, PartInfo, RawFileInfo,
     RenameDataResp, RenameOptions, StatInfo, StorageInfo, UpdateMetadataOpts, VolInfo,
 };
-use s3lite_types::reloc::erasure::{copyObjectPlan, objectLockRequest, BitrotVerifier, HealObjectFn, HealthOptions, HealthResult, WalkDirOptions};
+use s3lite_types::reloc::erasure::{CopyObjectPlan, ObjectLockRequest, BitrotVerifier, HealObjectFn, HealthOptions, HealthResult, WalkDirOptions};
 use s3lite_types::reloc::iam::{
-    iamRevisionIndex, iamWatchEvent, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity, UsersSysType,
+    IamRevisionIndex, IamWatchEvent, GroupInfo, IAMUserType, MappedPolicy, MappedPolicyMap, PolicyDoc, UserIdentity, UsersSysType,
 };
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
 use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
-use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
+use s3lite_types::reloc::usage_cache::{DataUsageCache, DataUsageEntry};
 use s3lite_types::reloc::xl_consts::ReadOptions;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncRead, AsyncWrite};
 use s3lite_admin_types as admin_types;
-use s3lite_etcd::cmd::options;
+use s3lite_etcd::cmd::Options;
 use std::any::Any;
 use s3lite_s3client::pkg::tags;
 
@@ -81,144 +81,144 @@ impl FakeStorage {
 
 #[async_trait]
 impl StorageAPI for FakeStorage {
-    fn String(&self) -> String {
+    fn string(&self) -> String {
         self.name.clone()
     }
-    fn IsOnline(&self) -> bool {
+    fn is_online(&self) -> bool {
         true
     }
-    fn LastConn(&self) -> Timestamp {
+    fn last_conn(&self) -> Timestamp {
         Timestamp::default()
     }
-    fn IsLocal(&self) -> bool {
+    fn is_local(&self) -> bool {
         true
     }
-    fn Hostname(&self) -> String {
+    fn hostname(&self) -> String {
         String::new()
     }
-    fn Endpoint(&self) -> Endpoint {
-        Endpoint { URL: s3lite_urlkit::URL { Path: self.name.clone(), ..Default::default() }, IsLocal: true, ..Default::default() }
+    fn endpoint(&self) -> Endpoint {
+        Endpoint { url: s3lite_urlkit::URL { path: self.name.clone(), ..Default::default() }, is_local: true, ..Default::default() }
     }
-    fn Close(&self) -> Result<()> {
+    fn close(&self) -> Result<()> {
         Ok(())
     }
-    fn GetDiskID(&self) -> Result<String> {
+    fn get_disk_id(&self) -> Result<String> {
         Ok(self.id.lock().unwrap().clone())
     }
-    fn SetDiskID(&self, id: &str) {
+    fn set_disk_id(&self, id: &str) {
         *self.id.lock().unwrap() = id.to_string();
     }
-    fn Healing(&self) -> Option<healingTracker> {
+    fn healing(&self) -> Option<HealingTracker> {
         None
     }
-    fn GetDiskLoc(&self) -> (isize, isize, isize) {
+    fn get_disk_loc(&self) -> (isize, isize, isize) {
         self.loc
     }
-    async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
+    async fn delete_versions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         versions.iter().map(|_| None).collect()
     }
-    async fn MakeVol(&self, ctx: &Ctx, volume: String) -> Result<()> {
+    async fn make_vol(&self, ctx: &Ctx, volume: String) -> Result<()> {
         self.vols.lock().unwrap().push(volume);
         Ok(())
     }
-    async fn ListVols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
-        Ok(self.vols.lock().unwrap().iter().map(|v| VolInfo { Name: v.clone(), ..Default::default() }).collect())
+    async fn list_vols(&self, ctx: &Ctx) -> Result<Vec<VolInfo>> {
+        Ok(self.vols.lock().unwrap().iter().map(|v| VolInfo { name: v.clone(), ..Default::default() }).collect())
     }
-    async fn StatVol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo> {
+    async fn stat_vol(&self, ctx: &Ctx, volume: String) -> Result<VolInfo> {
         if self.vols.lock().unwrap().contains(&volume) {
-            Ok(VolInfo { Name: volume, ..Default::default() })
+            Ok(VolInfo { name: volume, ..Default::default() })
         } else {
             Err(anyhow!("volume not found: {volume}"))
         }
     }
-    async fn DeleteVol(&self, ctx: &Ctx, volume: String, forceDelete: bool) -> Result<()> {
+    async fn delete_vol(&self, ctx: &Ctx, volume: String, force_delete: bool) -> Result<()> {
         self.vols.lock().unwrap().retain(|v| *v != volume);
         Ok(())
     }
-    async fn Delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
-        self.deletes.lock().unwrap().push((volume.clone(), path.clone(), opts.Recursive));
+    async fn delete(&self, ctx: &Ctx, volume: String, path: String, opts: DeleteOptions) -> Result<()> {
+        self.deletes.lock().unwrap().push((volume.clone(), path.clone(), opts.recursive));
         match self.files.lock().unwrap().remove(&(volume, path)) {
             Some(_) => Ok(()),
             None => Err(anyhow!("file not found")),
         }
     }
-    async fn WriteAll(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
+    async fn write_all(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
         self.files.lock().unwrap().insert((volume, path), b);
         Ok(())
     }
-    async fn ReadAll(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
+    async fn read_all(&self, ctx: &Ctx, volume: String, path: String) -> Result<Vec<u8>> {
         match self.files.lock().unwrap().get(&(volume.clone(), path.clone())) {
             Some(b) => Ok(b.clone()),
             None => Err(anyhow!("file not found: {volume}/{path}")),
         }
     }
-    async fn DiskInfo(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
+    async fn disk_info(&self, ctx: &Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
         unsupported("DiskInfo")
     }
-    async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache> {
+    async fn ns_scanner(&self, ctx: &Ctx, cache: DataUsageCache, opts: NSScannerOpts) -> Result<DataUsageCache> {
         unsupported("NSScanner")
     }
-    async fn MakeVolBulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
+    async fn make_vol_bulk(&self, ctx: &Ctx, volumes: Vec<String>) -> Result<()> {
         unsupported("MakeVolBulk")
     }
-    async fn WalkDir(     &self,     ctx: &Ctx,     opts: WalkDirOptions,     wr: &mut (dyn AsyncWrite + Unpin + Send),   ) -> Result<()> {
+    async fn walk_dir(     &self,     ctx: &Ctx,     opts: WalkDirOptions,     wr: &mut (dyn AsyncWrite + Unpin + Send),   ) -> Result<()> {
         unsupported("WalkDir")
     }
-    async fn DeleteVersion(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
+    async fn delete_version(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
         unsupported("DeleteVersion")
     }
-    async fn DeleteBulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
+    async fn delete_bulk(&self, ctx: &Ctx, volume: String, paths: Vec<String>) -> Result<()> {
         unsupported("DeleteBulk")
     }
-    async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
+    async fn write_metadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
         unsupported("WriteMetadata")
     }
-    async fn UpdateMetadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts)     -> Result<()> {
+    async fn update_metadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts)     -> Result<()> {
         unsupported("UpdateMetadata")
     }
-    async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
+    async fn read_version(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
         unsupported("ReadVersion")
     }
-    async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
+    async fn read_xl(&self, ctx: &Ctx, volume: String, path: String, read_data: bool) -> Result<RawFileInfo> {
         unsupported("ReadXL")
     }
-    async fn RenameData(     &self,     ctx: &Ctx,     mv: RenameMove,     fi: FileInfo,     opts: RenameOptions,   ) -> Result<RenameDataResp> {
+    async fn rename_data(     &self,     ctx: &Ctx,     mv: RenameMove,     fi: FileInfo,     opts: RenameOptions,   ) -> Result<RenameDataResp> {
         unsupported("RenameData")
     }
-    async fn ListDir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
+    async fn list_dir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
         unsupported("ListDir")
     }
-    async fn ReadFile(     &self,     ctx: &Ctx,     p: StoragePath,     dst: FileSlice<'_>,     verifier: Option<&mut BitrotVerifier>,   ) -> Result<i64> {
+    async fn read_file(     &self,     ctx: &Ctx,     p: StoragePath,     dst: FileSlice<'_>,     verifier: Option<&mut BitrotVerifier>,   ) -> Result<i64> {
         unsupported("ReadFile")
     }
-    async fn AppendFile(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
+    async fn append_file(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
         unsupported("AppendFile")
     }
-    async fn CreateFile(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
+    async fn create_file(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
         unsupported("CreateFile")
     }
-    async fn ReadFileStream(     &self,     ctx: &Ctx,     p: StoragePath,     offset: i64,     length: i64,   ) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+    async fn read_file_stream(     &self,     ctx: &Ctx,     p: StoragePath,     offset: i64,     length: i64,   ) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
         unsupported("ReadFileStream")
     }
-    async fn RenameFile(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
+    async fn rename_file(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         unsupported("RenameFile")
     }
-    async fn RenamePart(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()> {
+    async fn rename_part(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skip_parent: String) -> Result<()> {
         unsupported("RenamePart")
     }
-    async fn CheckParts(     &self,     ctx: &Ctx,     volume: String,     path: String,     fi: FileInfo,   ) -> Result<Box<CheckPartsResp>> {
+    async fn check_parts(     &self,     ctx: &Ctx,     volume: String,     path: String,     fi: FileInfo,   ) -> Result<Box<CheckPartsResp>> {
         unsupported("CheckParts")
     }
-    async fn VerifyFile(     &self,     ctx: &Ctx,     volume: String,     path: String,     fi: FileInfo,   ) -> Result<Box<CheckPartsResp>> {
+    async fn verify_file(     &self,     ctx: &Ctx,     volume: String,     path: String,     fi: FileInfo,   ) -> Result<Box<CheckPartsResp>> {
         unsupported("VerifyFile")
     }
-    async fn StatInfoFile(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
+    async fn stat_info_file(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
         unsupported("StatInfoFile")
     }
-    async fn ReadParts(     &self,     ctx: &Ctx,     bucket: String,     partMetaPaths: Vec<String>,   ) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
+    async fn read_parts(     &self,     ctx: &Ctx,     bucket: String,     part_meta_paths: Vec<String>,   ) -> Result<Vec<Option<Box<ObjectPartInfo>>>> {
         unsupported("ReadParts")
     }
-    async fn CleanAbandonedData(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
+    async fn clean_abandoned_data(&self, ctx: &Ctx, volume: String, path: String) -> Result<()> {
         unsupported("CleanAbandonedData")
     }
 }
@@ -236,18 +236,18 @@ pub struct FakeRWLocker {
 
 #[async_trait]
 impl RWLocker for FakeRWLocker {
-    async fn GetLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext> {
+    async fn get_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
         *self.locks.lock().unwrap() += 1;
         Ok(LockContext::default())
     }
-    fn Unlock(&self, lkCtx: LockContext) {
+    fn unlock_exclusive(&self, lk_ctx: LockContext) {
         *self.unlocks.lock().unwrap() += 1;
     }
-    async fn GetRLock(&self, ctx: &Ctx, timeout: &dynamicTimeout) -> Result<LockContext> {
+    async fn get_r_lock(&self, ctx: &Ctx, timeout: &DynamicTimeout) -> Result<LockContext> {
         *self.rlocks.lock().unwrap() += 1;
         Ok(LockContext::default())
     }
-    fn RUnlock(&self, lkCtx: LockContext) {
+    fn r_unlock(&self, lk_ctx: LockContext) {
         *self.runlocks.lock().unwrap() += 1;
     }
 }
@@ -283,64 +283,64 @@ impl ObjectLayer for FakeObjectLayer {
         static SYS: std::sync::OnceLock<s3lite_kernel::domain::kernel::sysdirs::SysDirs> = std::sync::OnceLock::new();
         SYS.get_or_init(|| s3lite_kernel::domain::kernel::sysdirs::SysDirs::new(".minio.sys").unwrap())
     }
-    fn NewNSLock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
+    fn new_ns_lock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
         self.record(format!("NewNSLock {bucket} {}", objects.join(",")));
         Arc::new(FakeRWLocker::default())
     }
-    fn NewObjectNSLock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
+    fn new_object_ns_lock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
         self.record(format!("NewObjectNSLock {bucket}/{object}"));
         Arc::new(FakeRWLocker::default())
     }
-    async fn Shutdown(&self, ctx: &Ctx) -> Result<()> {
+    async fn shutdown(&self, ctx: &Ctx) -> Result<()> {
         self.record("Shutdown");
         Ok(())
     }
-    fn BackendInfo(&self) -> admin_types::BackendInfo {
+    fn backend_info(&self) -> admin_types::BackendInfo {
         self.record("BackendInfo");
         admin_types::BackendInfo::default()
     }
-    fn Legacy(&self) -> bool {
+    fn legacy(&self) -> bool {
         self.record("Legacy");
         true
     }
-    fn SetDriveCounts(&self) -> Vec<i32> {
+    fn set_drive_counts(&self) -> Vec<i32> {
         self.record("SetDriveCounts");
         vec![4, 8]
     }
-    fn GetDisks(&self, poolIdx: i32, setIdx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
-        self.record(format!("GetDisks {poolIdx} {setIdx}"));
+    fn get_disks(&self, pool_idx: i32, set_idx: i32) -> Result<Vec<Arc<dyn StorageAPI>>> {
+        self.record(format!("GetDisks {pool_idx} {set_idx}"));
         Ok(vec![Arc::new(FakeStorage::new("d1")), Arc::new(FakeStorage::new("d2"))])
     }
-    async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
-        self.record(format!("MakeBucket {bucket} lock={} versioning={}", opts.LockEnabled, opts.VersioningEnabled));
+    async fn make_bucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
+        self.record(format!("MakeBucket {bucket} lock={} versioning={}", opts.lock_enabled, opts.versioning_enabled));
         self.buckets.lock().unwrap().push(bucket.to_string());
         Ok(())
     }
-    async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
-        self.record(format!("GetBucketInfo {bucket} deleted={}", opts.Deleted));
+    async fn get_bucket_info(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+        self.record(format!("GetBucketInfo {bucket} deleted={}", opts.deleted));
         if self.buckets.lock().unwrap().iter().any(|b| b == bucket) {
-            Ok(BucketInfo { Name: bucket.to_string(), ..Default::default() })
+            Ok(BucketInfo { name: bucket.to_string(), ..Default::default() })
         } else {
             Err(anyhow!("bucket not found: {bucket}"))
         }
     }
-    async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+    async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         self.record("ListBuckets");
-        Ok(self.buckets.lock().unwrap().iter().map(|b| BucketInfo { Name: b.clone(), ..Default::default() }).collect())
+        Ok(self.buckets.lock().unwrap().iter().map(|b| BucketInfo { name: b.clone(), ..Default::default() }).collect())
     }
-    async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
-        self.record(format!("DeleteBucket {bucket} force={}", opts.Force));
+    async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+        self.record(format!("DeleteBucket {bucket} force={}", opts.force));
         self.buckets.lock().unwrap().retain(|b| b != bucket);
         Ok(())
     }
-    async fn GetObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
-        self.record(format!("GetObjectInfo {bucket}/{object} version={}", opts.VersionID));
+    async fn get_object_info(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+        self.record(format!("GetObjectInfo {bucket}/{object} version={}", opts.version_id));
         *self.last_opts.lock().unwrap() = Some(opts);
-        Ok(ObjectInfo { Bucket: bucket.to_string(), Name: object.to_string(), Size: self.body.lock().unwrap().len() as i64, ..Default::default() })
+        Ok(ObjectInfo { bucket: bucket.to_string(), name: object.to_string(), size: self.body.lock().unwrap().len() as i64, ..Default::default() })
     }
-    async fn GetObjectNInfo(&self, ctx: &Ctx, obj: ObjectRef<'_>, req: ReadRequest, opts: ObjectOptions) -> Result<GetObjectReader> {
+    async fn get_object_n_info(&self, ctx: &Ctx, obj: ObjectRef<'_>, req: ReadRequest, opts: ObjectOptions) -> Result<GetObjectReader> {
         let range = match &req.rs {
-            Some(r) => format!("{}-{}", r.Start, r.End),
+            Some(r) => format!("{}-{}", r.start, r.end),
             None => "-".to_string(),
         };
         self.record(format!("GetObjectNInfo {}/{} etag={} range={range}", obj.bucket, obj.object, req.h.get("etag").and_then(|v| v.to_str().ok()).unwrap_or_default()));
@@ -349,9 +349,9 @@ impl ObjectLayer for FakeObjectLayer {
         }
         let slice = self.body.lock().unwrap().clone();
         Ok(GetObjectReader {
-            Reader: Box::new(std::io::Cursor::new(slice)),
-            ObjInfo: ObjectInfo { Bucket: obj.bucket.to_string(), Name: obj.object.to_string(), ..Default::default() },
-            cleanUpFns: {
+            reader: Box::new(std::io::Cursor::new(slice)),
+            obj_info: ObjectInfo { bucket: obj.bucket.to_string(), name: obj.object.to_string(), ..Default::default() },
+            clean_up_fns: {
                 let closed = self.closed.clone();
                 vec![Box::new(move || {
                     closed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -360,116 +360,116 @@ impl ObjectLayer for FakeObjectLayer {
             once: std::sync::Once::new(),
         })
     }
-    async fn DeleteObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
+    async fn delete_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         self.record(format!("DeleteObject {bucket}/{object}"));
-        Ok(ObjectInfo { Bucket: bucket.to_string(), Name: object.to_string(), DeleteMarker: opts.Versioned, ..Default::default() })
+        Ok(ObjectInfo { bucket: bucket.to_string(), name: object.to_string(), delete_marker: opts.versioned, ..Default::default() })
     }
-    async fn DeleteObjects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<anyhow::Error>>) {
+    async fn delete_objects(&self, ctx: &Ctx, bucket: &str, objects: Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<anyhow::Error>>) {
         self.record(format!("DeleteObjects {bucket} n={}", objects.len()));
         let n = objects.len();
         (vec![DeletedObject::default(); n], (0..n).map(|_| None).collect())
     }
-    async fn StorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
+    async fn storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
         self.record(format!("StorageInfo metrics={metrics}"));
         StorageInfo::default()
     }
-    async fn LocalStorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
+    async fn local_storage_info(&self, ctx: &Ctx, metrics: bool) -> StorageInfo {
         self.record(format!("LocalStorageInfo metrics={metrics}"));
         StorageInfo::default()
     }
-    async fn HealObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<anyhow::Error>) {
-        self.record(format!("HealObject {}/{} {versionID}", obj.bucket, obj.object));
-        (admin_types::HealResultItem { Bucket: obj.bucket.to_string(), Object: obj.object.to_string(), ..Default::default() }, Some(anyhow!("heal failed")))
+    async fn heal_object(&self, ctx: &Ctx, obj: ObjectRef<'_>, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<anyhow::Error>) {
+        self.record(format!("HealObject {}/{} {version_id}", obj.bucket, obj.object));
+        (admin_types::HealResultItem { bucket: obj.bucket.to_string(), object: obj.object.to_string(), ..Default::default() }, Some(anyhow!("heal failed")))
     }
-    async fn Health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
+    async fn health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
         self.record("Health");
         HealthResult::default()
     }
-    async fn lockObjects(     &self,     ctx: &Ctx,     reqs: &[objectLockRequest],   ) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
+    async fn lock_objects(     &self,     ctx: &Ctx,     reqs: &[ObjectLockRequest],   ) -> Result<(LockContext, Box<dyn FnOnce() + Send>)> {
         unsupported("lockObjects")
     }
-    async fn prepareCopyObject(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<copyObjectPlan> {
+    async fn prepare_copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<CopyObjectPlan> {
         unsupported("prepareCopyObject")
     }
-    async fn NSScanner(     &self,     ctx: &Ctx,     updates: tokio::sync::mpsc::Sender<DataUsageInfo>,     wantCycle: u32,     scanMode: admin_types::HealScanMode,   ) -> Result<()> {
+    async fn ns_scanner(     &self,     ctx: &Ctx,     updates: tokio::sync::mpsc::Sender<DataUsageInfo>,     want_cycle: u32,     scan_mode: admin_types::HealScanMode,   ) -> Result<()> {
         unsupported("NSScanner")
     }
-    async fn ListObjects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
+    async fn list_objects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
         unsupported("ListObjects")
     }
-    async fn ListObjectsV2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
+    async fn list_objects_v2(&self, ctx: &Ctx, args: ListObjectsV2Args<'_>) -> Result<ListObjectsV2Info> {
         unsupported("ListObjectsV2")
     }
-    async fn ListObjectVersions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
+    async fn list_object_versions(&self, ctx: &Ctx, args: ListVersionsArgs<'_>) -> Result<ListObjectVersionsInfo> {
         unsupported("ListObjectVersions")
     }
-    async fn Walk(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>,     opts: WalkOptions,   ) -> Result<()> {
+    async fn walk(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     results: tokio::sync::mpsc::Sender<ItemOrErr<ObjectInfo>>,     opts: WalkOptions,   ) -> Result<()> {
         unsupported("Walk")
     }
-    async fn PutObject(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     data: PutObjReader,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn put_object(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     data: PutObjReader,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("PutObject")
     }
-    async fn CopyObject(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
+    async fn copy_object(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<ObjectInfo> {
         unsupported("CopyObject")
     }
-    async fn TransitionObject(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
+    async fn transition_object(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<()> {
         unsupported("TransitionObject")
     }
-    async fn RestoreTransitionedObject(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<()> {
+    async fn restore_transitioned_object(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<()> {
         unsupported("RestoreTransitionedObject")
     }
-    async fn restoreRequest(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     opts: ObjectOptions,     target: ObjectInfo,   ) -> Result<restoreRequestStatus> {
+    async fn restore_request(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     opts: ObjectOptions,     target: ObjectInfo,   ) -> Result<RestoreRequestStatus> {
         unsupported("restoreRequest")
     }
-    async fn ListMultipartUploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
+    async fn list_multipart_uploads(&self, ctx: &Ctx, args: ListUploadsArgs<'_>) -> Result<ListMultipartsInfo> {
         unsupported("ListMultipartUploads")
     }
-    async fn NewMultipartUpload(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<NewMultipartUploadResult> {
+    async fn new_multipart_upload(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<NewMultipartUploadResult> {
         unsupported("NewMultipartUpload")
     }
-    async fn CopyObjectPart(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
+    async fn copy_object_part(&self, ctx: &Ctx, spec: CopyPartSpec<'_>) -> Result<PartInfo> {
         unsupported("CopyObjectPart")
     }
-    async fn PutObjectPart(     &self,     ctx: &Ctx,     part: PartRef<'_>,     data: PutObjReader,     opts: ObjectOptions,   ) -> Result<PartInfo> {
+    async fn put_object_part(     &self,     ctx: &Ctx,     part: PartRef<'_>,     data: PutObjReader,     opts: ObjectOptions,   ) -> Result<PartInfo> {
         unsupported("PutObjectPart")
     }
-    async fn GetMultipartInfo(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     opts: ObjectOptions,   ) -> Result<MultipartInfo> {
+    async fn get_multipart_info(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     opts: ObjectOptions,   ) -> Result<MultipartInfo> {
         unsupported("GetMultipartInfo")
     }
-    async fn ListObjectParts(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     page: PartsPage,     opts: ObjectOptions,   ) -> Result<ListPartsInfo> {
+    async fn list_object_parts(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     page: PartsPage,     opts: ObjectOptions,   ) -> Result<ListPartsInfo> {
         unsupported("ListObjectParts")
     }
-    async fn AbortMultipartUpload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()> {
+    async fn abort_multipart_upload(&self, ctx: &Ctx, upload: UploadRef<'_>, opts: ObjectOptions) -> Result<()> {
         unsupported("AbortMultipartUpload")
     }
-    async fn CompleteMultipartUpload(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     uploadedParts: Vec<CompletePart>,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn complete_multipart_upload(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     uploaded_parts: Vec<CompletePart>,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("CompleteMultipartUpload")
     }
-    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<admin_types::HealResultItem> {
+    async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
         unsupported("HealFormat")
     }
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         unsupported("HealBucket")
     }
-    async fn HealObjects(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     opts: admin_types::HealOpts,     f: HealObjectFn,   ) -> Result<()> {
+    async fn heal_objects(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     opts: admin_types::HealOpts,     f: HealObjectFn,   ) -> Result<()> {
         unsupported("HealObjects")
     }
-    async fn CheckAbandonedParts(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: admin_types::HealOpts,   ) -> Result<()> {
+    async fn check_abandoned_parts(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: admin_types::HealOpts,   ) -> Result<()> {
         unsupported("CheckAbandonedParts")
     }
-    async fn PutObjectMetadata(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn put_object_metadata(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("PutObjectMetadata")
     }
-    async fn DecomTieredObject(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     fi: FileInfo,     opts: ObjectOptions,   ) -> Result<()> {
+    async fn decom_tiered_object(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     fi: FileInfo,     opts: ObjectOptions,   ) -> Result<()> {
         unsupported("DecomTieredObject")
     }
-    async fn PutObjectTags(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     tags: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn put_object_tags(     &self,     ctx: &Ctx,     obj: ObjectRef<'_>,     tags: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("PutObjectTags")
     }
-    async fn GetObjectTags(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<Option<tags::Tags>> {
+    async fn get_object_tags(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<Option<tags::Tags>> {
         unsupported("GetObjectTags")
     }
-    async fn DeleteObjectTags(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
+    async fn delete_object_tags(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("DeleteObjectTags")
     }
 }
@@ -488,7 +488,7 @@ pub struct FakeWarmBackend {
 
 #[async_trait]
 impl WarmBackend for FakeWarmBackend {
-    async fn Put(&self, object: &str, r: Box<dyn AsyncRead + Unpin + Send>, length: i64) -> Result<remoteVersionID> {
+    async fn put(&self, object: &str, r: Box<dyn AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
         self.calls.lock().unwrap().push(format!("Put {object} {length}"));
         if let Some(e) = self.put_err {
             return Err(e());
@@ -497,26 +497,26 @@ impl WarmBackend for FakeWarmBackend {
         let mut buf = Vec::new();
         tokio::io::AsyncReadExt::read_to_end(&mut r, &mut buf).await?;
         *self.stored.lock().unwrap() = buf;
-        Ok(remoteVersionID("v-1".to_string()))
+        Ok(RemoteVersionID("v-1".to_string()))
     }
-    async fn PutWithMeta(&self, object: &str, r: Box<dyn AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
-        self.Put(object, r, length).await
+    async fn put_with_meta(&self, object: &str, r: Box<dyn AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<RemoteVersionID> {
+        self.put(object, r, length).await
     }
-    async fn Get(&self, object: &str, rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+    async fn get_value(&self, object: &str, rv: RemoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
         self.calls.lock().unwrap().push(format!("Get {object} [{rv}]"));
         if let Some(e) = self.get_err {
             return Err(e());
         }
         Ok(Box::new(std::io::Cursor::new(self.stored.lock().unwrap().clone())))
     }
-    async fn Remove(&self, object: &str, rv: remoteVersionID) -> Result<()> {
+    async fn remove_entries(&self, object: &str, rv: RemoteVersionID) -> Result<()> {
         self.calls.lock().unwrap().push(format!("Remove {object} [{rv}]"));
         match self.remove_err {
             Some(e) => Err(e()),
             None => Ok(()),
         }
     }
-    async fn InUse(&self) -> Result<bool> {
+    async fn in_use(&self) -> Result<bool> {
         Ok(false)
     }
 }
@@ -525,12 +525,12 @@ impl WarmBackend for FakeWarmBackend {
 // FakeIamStore: the IAM storage port with an empty cache; the loaders are not part of the double.
 // ---------------------------------------------------------------------------------------------------------------
 pub struct FakeIamStore {
-    pub cache: Arc<parking_lot::RwLock<iamCache>>,
+    pub cache: Arc<parking_lot::RwLock<IamCache>>,
 }
 
 impl FakeIamStore {
     pub fn new() -> Self {
-        FakeIamStore { cache: Arc::new(parking_lot::RwLock::new(newIamCache())) }
+        FakeIamStore { cache: Arc::new(parking_lot::RwLock::new(new_iam_cache())) }
     }
 }
 
@@ -539,58 +539,58 @@ impl IAMStorageAPI for FakeIamStore {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
-    fn cacheLock(&self) -> &Arc<parking_lot::RwLock<iamCache>> {
+    fn cache_lock(&self) -> &Arc<parking_lot::RwLock<IamCache>> {
         &self.cache
     }
-    fn getUsersSysType(&self) -> UsersSysType {
+    fn get_users_sys_type(&self) -> UsersSysType {
         UsersSysType::default()
     }
-    fn revisionIndex(&self) -> Arc<iamRevisionIndex> {
-        Arc::new(iamRevisionIndex::default())
+    fn revision_index(&self) -> Arc<IamRevisionIndex> {
+        Arc::new(IamRevisionIndex::default())
     }
-    async fn loadPolicyDoc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    async fn load_policy_doc(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         unsupported("loadPolicyDoc")
     }
-    async fn loadPolicyDocWithRetry(     &self,     ctx: &Ctx,     policy: &str,     m: &mut HashMap<String, PolicyDoc>,     retries: i64,   ) -> Result<()> {
+    async fn load_policy_doc_with_retry(     &self,     ctx: &Ctx,     policy: &str,     m: &mut HashMap<String, PolicyDoc>,     retries: i64,   ) -> Result<()> {
         unsupported("loadPolicyDocWithRetry")
     }
-    async fn loadPolicyDocs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+    async fn load_policy_docs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
         unsupported("loadPolicyDocs")
     }
-    async fn loadUser(     &self,     ctx: &Ctx,     user: &str,     userType: IAMUserType,     m: &mut HashMap<String, UserIdentity>,   ) -> Result<()> {
+    async fn load_user(     &self,     ctx: &Ctx,     user: &str,     user_type: IAMUserType,     m: &mut HashMap<String, UserIdentity>,   ) -> Result<()> {
         unsupported("loadUser")
     }
-    async fn loadSecretKey(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> Result<String> {
+    async fn load_secret_key(&self, ctx: &Ctx, user: &str, user_type: IAMUserType) -> Result<String> {
         unsupported("loadSecretKey")
     }
-    async fn loadUsers(     &self,     ctx: &Ctx,     userType: IAMUserType,     m: &mut HashMap<String, UserIdentity>,   ) -> Result<()> {
+    async fn load_users(     &self,     ctx: &Ctx,     user_type: IAMUserType,     m: &mut HashMap<String, UserIdentity>,   ) -> Result<()> {
         unsupported("loadUsers")
     }
-    async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         unsupported("loadGroup")
     }
-    async fn loadGroups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    async fn load_groups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         unsupported("loadGroups")
     }
-    async fn loadMappedPolicy(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &MappedPolicyMap,   ) -> Result<()> {
+    async fn load_mapped_policy(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &MappedPolicyMap,   ) -> Result<()> {
         unsupported("loadMappedPolicy")
     }
-    async fn loadMappedPolicyWithRetry(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &MappedPolicyMap,     retries: i64,   ) -> Result<()> {
+    async fn load_mapped_policy_with_retry(     &self,     ctx: &Ctx,     key: MappedPolicyKey<'_>,     m: &MappedPolicyMap,     retries: i64,   ) -> Result<()> {
         unsupported("loadMappedPolicyWithRetry")
     }
-    async fn loadMappedPolicies(     &self,     ctx: &Ctx,     userType: IAMUserType,     isGroup: bool,     m: &MappedPolicyMap,   ) -> Result<()> {
+    async fn load_mapped_policies(     &self,     ctx: &Ctx,     user_type: IAMUserType,     is_group: bool,     m: &MappedPolicyMap,   ) -> Result<()> {
         unsupported("loadMappedPolicies")
     }
-    async fn saveIAMConfig(     &self,     ctx: &Ctx,     item: &(dyn Any + Send + Sync),     path: &str,     opts: Vec<options>,   ) -> Result<()> {
+    async fn save_iam_config(     &self,     ctx: &Ctx,     item: &(dyn Any + Send + Sync),     path: &str,     opts: Vec<Options>,   ) -> Result<()> {
         unsupported("saveIAMConfig")
     }
-    async fn loadIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> {
+    async fn load_iam_config(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> {
         unsupported("loadIAMConfig")
     }
-    async fn deleteIAMConfig(&self, ctx: &Ctx, path: &str) -> Result<()> {
+    async fn delete_iam_config(&self, ctx: &Ctx, path: &str) -> Result<()> {
         unsupported("deleteIAMConfig")
     }
-    async fn listIAMConfigPaths(&self, ctx: &Ctx) -> Result<Vec<String>> {
+    async fn list_iam_config_paths(&self, ctx: &Ctx) -> Result<Vec<String>> {
         unsupported("listIAMConfigPaths")
     }
 }
@@ -606,44 +606,44 @@ pub struct FakeNetLocker {
 
 #[async_trait]
 impl s3lite_ports::ports::locking::NetLocker for FakeNetLocker {
-    async fn RLock(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
+    async fn r_lock(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
         Ok(true)
     }
-    async fn Lock(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
+    async fn lock_exclusive(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
         let mut held = self.held.lock().unwrap();
-        if args.Resources.iter().any(|r| held.contains(r)) {
+        if args.resources.iter().any(|r| held.contains(r)) {
             return Ok(false);
         }
-        held.extend(args.Resources.iter().cloned());
+        held.extend(args.resources.iter().cloned());
         Ok(true)
     }
-    async fn RUnlock(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
+    async fn r_unlock(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
         Ok(true)
     }
-    async fn Unlock(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
+    async fn unlock_exclusive(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
         let mut held = self.held.lock().unwrap();
         let before = held.len();
-        held.retain(|r| !args.Resources.contains(r));
+        held.retain(|r| !args.resources.contains(r));
         Ok(held.len() != before)
     }
-    async fn Refresh(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
-        Ok(args.Resources.iter().all(|r| self.held.lock().unwrap().contains(r)))
+    async fn refresh(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
+        Ok(args.resources.iter().all(|r| self.held.lock().unwrap().contains(r)))
     }
-    async fn ForceUnlock(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
+    async fn force_unlock(&self, ctx: tokio_util::sync::CancellationToken, args: s3lite_dsync::LockArgs) -> Result<bool> {
         self.held.lock().unwrap().clear();
         Ok(true)
     }
-    fn String(&self) -> String {
+    fn string(&self) -> String {
         "fake-locker".to_string()
     }
-    fn Close(&self) -> Result<()> {
+    fn close(&self) -> Result<()> {
         *self.closed.lock().unwrap() = true;
         Ok(())
     }
-    fn IsOnline(&self) -> bool {
+    fn is_online(&self) -> bool {
         !*self.closed.lock().unwrap()
     }
-    fn IsLocal(&self) -> bool {
+    fn is_local(&self) -> bool {
         true
     }
 }

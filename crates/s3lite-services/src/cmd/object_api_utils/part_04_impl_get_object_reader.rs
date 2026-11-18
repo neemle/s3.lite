@@ -12,7 +12,7 @@ use super::*;
 
 // compressionIndexEncrypter returns a function that will read data from input,
 // encrypt it using the provided key and return the result.
-pub fn compressionIndexEncrypter(
+pub fn compression_index_encrypter(
     key: crypto::ObjectKey,
     mut input: Box<dyn FnMut() -> Vec<u8> + Send>,
 ) -> Box<dyn FnMut() -> Vec<u8> + Send> {
@@ -23,29 +23,29 @@ pub fn compressionIndexEncrypter(
             data = input();
             fetched = true;
         }
-        metadataEncrypter(key)("compression-index", &data)
+        metadata_encrypter(key)("compression-index", &data)
     })
 }
 
 #[expect(async_fn_in_trait, reason = "only implemented for ObjectInfo and never used as a trait object")]
 pub trait ObjectInfoCompressionIndex {
-    async fn compressionIndexDecrypt(&self, cfg: &'static ConfigState, input: &[u8], h: &::http::HeaderMap) -> Result<Vec<u8>>;
+    async fn compression_index_decrypt(&self, cfg: &'static ConfigState, input: &[u8], h: &::http::HeaderMap) -> Result<Vec<u8>>;
 }
 
 impl ObjectInfoCompressionIndex for ObjectInfo {
     // compressionIndexDecrypt reverses compressionIndexEncrypter.
-    async fn compressionIndexDecrypt(&self, cfg: &'static ConfigState, input: &[u8], h: &::http::HeaderMap) -> Result<Vec<u8>> {
-        self.metadataDecrypter(cfg, h)("compression-index".to_string(), input.to_vec()).await
+    async fn compression_index_decrypt(&self, cfg: &'static ConfigState, input: &[u8], h: &::http::HeaderMap) -> Result<Vec<u8>> {
+        self.metadata_decrypter(cfg, h)("compression-index".to_string(), input.to_vec()).await
     }
 }
 
 // compressOpts are the options for writing compressed data.
 // func init(): on amd64 we have assembly and can use stronger compression.
-pub static compressOpts: LazyLock<Vec<s2::WriterOption>> = LazyLock::new(|| {
+pub static COMPRESS_OPTS: LazyLock<Vec<s2::WriterOption>> = LazyLock::new(|| {
     let mut opts: Vec<s2::WriterOption> = Vec::new();
     if std::env::consts::ARCH == "x86_64" {
         // On amd64 we have assembly and can use stronger compression.
-        opts.push(s2::WriterBetterCompression());
+        opts.push(s2::writer_better_compression());
     }
     opts
 });
@@ -65,68 +65,68 @@ pub struct S2Compressed {
 // input 'on' is always recommended such that this function works
 // properly, because we do not wish to create an object even if
 // client closed the stream prematurely.
-pub fn newS2CompressStream(r: Box<dyn tokio::io::AsyncRead + Send + Unpin>, on: i64, encrypted: bool) -> S2Compressed {
+pub fn new_s2_compress_stream(r: Box<dyn tokio::io::AsyncRead + Send + Unpin>, on: i64, encrypted: bool) -> S2Compressed {
     let (pr, pw) = s3lite_rt::io::pipe(8);
     let finisher = pw.finisher();
-    let mut comp = s2::NewWriter(pw, compressWriterOptions(encrypted));
-    let (indexCh_tx, indexCh_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(1);
+    let mut comp = s2::new_writer(pw, compress_writer_options(encrypted));
+    let (index_ch_tx, index_ch_rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(1);
     let mut r = r;
     tokio::spawn(async move {
         // the index sender is dropped on exit (xioutil.SafeClose(indexCh))
-        let res = compressStream(&mut comp, &mut *r, on, &indexCh_tx).await;
+        let res = compress_stream(&mut comp, &mut *r, on, &index_ch_tx).await;
         finisher.finish(res.err().map(s3lite_errkit::Shared::into_io)).await;
     });
-    let mut gotIdx: Option<Vec<u8>> = None;
+    let mut got_idx: Option<Vec<u8>> = None;
     let index = Box::new(move || {
-        if let Some(g) = gotIdx.as_ref() {
+        if let Some(g) = got_idx.as_ref() {
             return g.clone();
         }
         // Will get index or nil if closed.
-        let v = indexCh_rx.recv().unwrap_or_default();
-        gotIdx = Some(v.clone());
+        let v = index_ch_rx.recv().unwrap_or_default();
+        got_idx = Some(v.clone());
         v
     });
     S2Compressed { pipe: pr.handle(), reader: pr, index }
 }
 
-fn compressWriterOptions(encrypted: bool) -> Vec<s2::WriterOption> {
-    let mut opts: Vec<s2::WriterOption> = compressOpts.clone();
+fn compress_writer_options(encrypted: bool) -> Vec<s2::WriterOption> {
+    let mut opts: Vec<s2::WriterOption> = COMPRESS_OPTS.clone();
     if encrypted {
         // The values used for padding are not a security concern,
         // but we choose pseudo-random numbers instead of just zeros.
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos() as u64);
-        let mut o = vec![s2::WriterPadding(compPadEncrypted), s2::WriterPaddingSeed(seed)];
-        o.extend(compressOpts.iter().cloned());
+        let mut o = vec![s2::writer_padding(COMP_PAD_ENCRYPTED), s2::writer_padding_seed(seed)];
+        o.extend(COMPRESS_OPTS.iter().cloned());
         opts = o;
     }
     opts
 }
 
 // compressStream runs the compressor over the whole input; the index goes to `index` when one was generated.
-async fn compressStream(comp: &mut s2::Writer, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), on: i64, index: &std::sync::mpsc::SyncSender<Vec<u8>>) -> Result<()> {
+async fn compress_stream(comp: &mut s2::Writer, r: &mut (dyn tokio::io::AsyncRead + Send + Unpin), on: i64, index: &std::sync::mpsc::SyncSender<Vec<u8>>) -> Result<()> {
     let cn = match comp.copy_from(r).await {
         Ok(cn) => cn,
         Err(err) => {
-            let _ = comp.Close().await; // Go ignores the returned error
+            let _ = comp.close().await; // Go ignores the returned error
             return Err(err);
         }
     };
     if on > 0 && on != cn {
         // if client didn't sent all data
         // from the client verify here.
-        let _ = comp.Close().await; // Go ignores the returned error
+        let _ = comp.close().await; // Go ignores the returned error
         return Err(IncompleteBody { ..Default::default() }.into());
     }
     // Close the stream.
     // If more than compMinIndexSize was written, generate index.
-    if cn > compMinIndexSize {
-        let (idx, res) = comp.CloseIndex().await;
-        let _ = index.send(s2::RemoveIndexHeaders(&idx));
+    if cn > COMP_MIN_INDEX_SIZE {
+        let (idx, res) = comp.close_index().await;
+        let _ = index.send(s2::remove_index_headers(&idx));
         return res;
     }
-    comp.Close().await
+    comp.close().await
 }
 
 // S2ReadCloser is the blocking `ReadCloser` view of an S2Compressed stream (what the object handlers hold on to).
@@ -136,13 +136,13 @@ struct S2ReadCloser {
 }
 
 impl io::ReadCloser for S2ReadCloser {
-    fn Read(&self, p: &mut [u8]) -> Result<usize> {
+    fn read_into(&self, p: &mut [u8]) -> Result<usize> {
         use tokio::io::AsyncReadExt;
         let mut rd = self.reader.lock().unwrap();
         Ok(s3lite_rt::block_on(rd.read(p))?)
     }
 
-    fn Close(&self) -> Result<()> {
+    fn close(&self) -> Result<()> {
         self.pipe.close();
         Ok(())
     }
@@ -150,12 +150,12 @@ impl io::ReadCloser for S2ReadCloser {
 
 // newS2CompressReader is newS2CompressStream as a blocking ReadCloser; Close ends the compression of an incomplete
 // stream and releases its resources.
-pub fn newS2CompressReader(
+pub fn new_s2_compress_reader(
     r: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
     on: i64,
     encrypted: bool,
 ) -> (Box<dyn io::ReadCloser>, Box<dyn FnMut() -> Vec<u8> + Send>) {
-    let S2Compressed { reader, pipe, index } = newS2CompressStream(r, on, encrypted);
+    let S2Compressed { reader, pipe, index } = new_s2_compress_stream(r, on, encrypted);
     (Box::new(S2ReadCloser { reader: std::sync::Mutex::new(reader), pipe }), index)
 }
 
@@ -165,7 +165,7 @@ pub fn newS2CompressReader(
 //
 // compressSelfTest tries to catch any issue in the compression implementation
 // early instead of silently corrupting data.
-pub async fn compressSelfTest() {
+pub async fn compress_self_test() {
     // 4 MB block.
     // Approx runtime ~30ms
     let mut data = vec![0u8; 4 << 20];
@@ -174,37 +174,37 @@ pub async fn compressSelfTest() {
         // Generate compressible stream...
         data[i] = (rng.random::<u64>() & 3) as u8;
     }
-    let failOnErr = |err: Option<&Error>| {
+    let fail_on_err = |err: Option<&Error>| {
         if let Some(err) = err {
-            logger::Fatal(anyhow::Error::new(SelfTestError::Failure), &format!("compress: error on self-test: {err}"), &[]);
+            logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), &format!("compress: error on self-test: {err}"), &[]);
         }
     };
-    const skip: usize = (2 << 20) + 511;
-    let mut stream = newS2CompressStream(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, true);
+    const SKIP: usize = (2 << 20) + 511;
+    let mut stream = new_s2_compress_stream(Box::new(std::io::Cursor::new(data.clone())), data.len() as i64, true);
     let b = s3lite_rt::io::read_all(&mut stream.reader).await.map_err(anyhow::Error::from);
-    failOnErr(b.as_ref().err());
+    fail_on_err(b.as_ref().err());
     let b = b.unwrap_or_default();
     stream.pipe.close();
     // Decompression reader.
-    let mut s2Reader = s2::NewReader(Box::new(std::io::Cursor::new(b)), Vec::new());
+    let mut s2_reader = s2::new_reader(Box::new(std::io::Cursor::new(b)), Vec::new());
     // Apply the skipLen on the decompressed stream.
-    failOnErr(s2Reader.Skip(skip as i64).err().as_ref());
-    let got = s3lite_rt::io::read_all(&mut s2Reader).await.map_err(anyhow::Error::from);
-    failOnErr(got.as_ref().err());
+    fail_on_err(s2_reader.skip(SKIP as i64).err().as_ref());
+    let got = s3lite_rt::io::read_all(&mut s2_reader).await.map_err(anyhow::Error::from);
+    fail_on_err(got.as_ref().err());
     let got = got.unwrap_or_default();
-    if got != data[skip..] {
-        logger::Fatal(anyhow::Error::new(SelfTestError::Failure), "compress: self-test roundtrip mismatch.", &[]);
+    if got != data[SKIP..] {
+        logger::log_fatal(anyhow::Error::new(SelfTestError::Failure), "compress: self-test roundtrip mismatch.", &[]);
     }
 }
 
 // getDiskInfos returns the disk information for the provided disks.
 // If a disk is nil or an error is returned the result will be nil as well.
-pub(crate) async fn getDiskInfos(disks: &[Option<Arc<dyn StorageAPI>>]) -> Vec<Option<DiskInfo>> {
+pub(crate) async fn get_disk_infos(disks: &[Option<Arc<dyn StorageAPI>>]) -> Vec<Option<DiskInfo>> {
     let mut res: Vec<Option<DiskInfo>> = vec![None; disks.len()];
     let opts = DiskInfoOptions::default();
     for (i, disk) in disks.iter().enumerate() {
         let Some(disk) = disk else { continue };
-        if let Ok(di) = disk.DiskInfo(&GlobalContext, opts.clone()).await {
+        if let Ok(di) = disk.disk_info(&GLOBAL_CONTEXT, opts.clone()).await {
             res[i] = Some(di);
         }
     }

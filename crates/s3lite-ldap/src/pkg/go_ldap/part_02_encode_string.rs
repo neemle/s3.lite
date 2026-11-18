@@ -4,18 +4,18 @@ use std::fmt;
 use super::*;
 
 /// needsBackslash - whether the byte at `i` of an `n` byte string is escaped with a backslash.
-fn needsBackslash(c: u8, i: usize, n: usize, isValue: bool) -> bool {
+fn needs_backslash(c: u8, i: usize, n: usize, is_value: bool) -> bool {
     let edge = (i == 0 && (c == b' ' || c == b'#')) || (i == n - 1 && c == b' ');
-    edge || matches!(c, b'"' | b'+' | b',' | b';' | b'<' | b'>' | b'\\') || (!isValue && c == b'=')
+    edge || matches!(c, b'"' | b'+' | b',' | b';' | b'<' | b'>' | b'\\') || (!is_value && c == b'=')
 }
 
 /// encodeString - escapes a value for use inside a DN string (go-ldap v3.4.15 dn.go: byte-wise, everything outside
 /// ' '..='~' is hex escaped).
-pub(super) fn encodeString(value: &str, isValue: bool) -> String {
+pub(super) fn encode_string(value: &str, is_value: bool) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(value.len());
     let bytes = value.as_bytes();
     for (i, &c) in bytes.iter().enumerate() {
-        if needsBackslash(c, i, bytes.len(), isValue) {
+        if needs_backslash(c, i, bytes.len(), is_value) {
             out.push(b'\\');
             out.push(c);
         } else if !(b' '..=b'~').contains(&c) {
@@ -30,7 +30,7 @@ pub(super) fn encodeString(value: &str, isValue: bool) -> String {
 // EscapeDN escapes distinguished names as described in RFC4514. Characters in the set `"+,;<>\` are escaped by
 /// prepending a backslash, which is also done for leading/trailing spaces or a leading `#`. Null bytes are replaced
 /// with `\00`.
-pub fn EscapeDN(dn: &str) -> String {
+pub fn escape_dn(dn: &str) -> String {
     if dn.is_empty() {
         return String::new();
     }
@@ -64,7 +64,7 @@ pub fn EscapeDN(dn: &str) -> String {
 }
 
 /// EscapeFilter - escapes from the string all characters that have special meaning in an LDAP filter (RFC 4515).
-pub fn EscapeFilter(filter: &str) -> String {
+pub fn escape_filter(filter: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(filter.len());
     for &b in filter.as_bytes() {
@@ -95,7 +95,7 @@ pub(super) fn hexval(c: u8) -> Option<u8> {
 }
 
 // fmt's %#U of a rune: "U+007A 'z'" (the character is only shown when printable).
-fn fmtSharpU(c: char) -> String {
+fn fmt_sharp_u(c: char) -> String {
     if c.is_control() || (c as u32) < 0x20 {
         format!("U+{:04X}", c as u32)
     } else {
@@ -104,37 +104,37 @@ fn fmtSharpU(c: char) -> String {
 }
 
 /// invalidHexByte - the hex.InvalidByteError text of a byte.
-fn invalidHexByte(c: u8) -> String {
-    format!("encoding/hex: invalid byte: {}", fmtSharpU(c as char))
+fn invalid_hex_byte(c: u8) -> String {
+    format!("encoding/hex: invalid byte: {}", fmt_sharp_u(c as char))
 }
 
 // hexByte - the byte of two hex digits, or the hex.InvalidByteError text of the first bad one.
-fn hexByte(a: u8, b: u8) -> std::result::Result<u8, String> {
+fn hex_byte(a: u8, b: u8) -> std::result::Result<u8, String> {
     match (hexval(a), hexval(b)) {
         (Some(h), Some(l)) => Ok((h << 4) | l),
-        (None, _) => Err(invalidHexByte(a)),
-        (_, None) => Err(invalidHexByte(b)),
+        (None, _) => Err(invalid_hex_byte(a)),
+        (_, None) => Err(invalid_hex_byte(b)),
     }
 }
 
 // hexDecode - hex.DecodeString: an odd length is reported after checking the bytes that are there.
-fn hexDecode(data: &str) -> std::result::Result<Vec<u8>, String> {
+fn hex_decode(data: &str) -> std::result::Result<Vec<u8>, String> {
     let mut raw = Vec::with_capacity(data.len() / 2);
     for p in data.as_bytes().chunks(2) {
         let &[a, b] = p else {
             return Err(match hexval(p[0]) {
-                None => invalidHexByte(p[0]),
+                None => invalid_hex_byte(p[0]),
                 Some(_) => "encoding/hex: odd length hex string".to_string(),
             });
         };
-        raw.push(hexByte(a, b)?);
+        raw.push(hex_byte(a, b)?);
     }
     Ok(raw)
 }
 
 // berHeader - (start, length) of the content of a minimal BER value: identifier (1 byte, low tags only), length
 // (short or long form), content.
-fn berHeader(raw: &[u8]) -> Result<(usize, usize)> {
+fn ber_header(raw: &[u8]) -> Result<(usize, usize)> {
     let first = raw[1];
     if first & 0x80 == 0 {
         return Ok((2, first as usize));
@@ -148,12 +148,12 @@ fn berHeader(raw: &[u8]) -> Result<(usize, usize)> {
 }
 
 /// Decodes the hex data of a "#<hex>" (BER encoded) attribute value and returns the packet's data as string.
-pub(super) fn decodeBERValue(data: &str) -> Result<String> {
-    let raw = hexDecode(data).map_err(|e| anyhow!("failed to decode BER encoding: {}", e))?;
+pub(super) fn decode_ber_value(data: &str) -> Result<String> {
+    let raw = hex_decode(data).map_err(|e| anyhow!("failed to decode BER encoding: {}", e))?;
     if raw.len() < 2 {
         return Err(anyhow!("failed to decode BER encoding: unexpected EOF"));
     }
-    let (i, len) = berHeader(&raw)?;
+    let (i, len) = ber_header(&raw)?;
     if i + len > raw.len() {
         return Err(anyhow!("failed to decode BER encoding: unexpected EOF"));
     }
@@ -164,11 +164,11 @@ pub(super) fn decodeBERValue(data: &str) -> Result<String> {
 }
 
 // stripLeadingAndTrailingSpaces: strings.Trim(inVal, " ") that keeps an escaped trailing space.
-fn stripLeadingAndTrailingSpaces(inVal: &str) -> String {
-    let noSpaces = inVal.trim_matches(' ');
-    let mut out = noSpaces.to_string();
-    if !noSpaces.is_empty() && inVal.ends_with(' ') {
-        let backslashes = noSpaces.bytes().rev().take_while(|b| *b == b'\\').count();
+fn strip_leading_and_trailing_spaces(in_val: &str) -> String {
+    let no_spaces = in_val.trim_matches(' ');
+    let mut out = no_spaces.to_string();
+    if !no_spaces.is_empty() && in_val.ends_with(' ') {
+        let backslashes = no_spaces.bytes().rev().take_while(|b| *b == b'\\').count();
         if backslashes % 2 == 1 {
             out.push(' ');
         }
@@ -177,7 +177,7 @@ fn stripLeadingAndTrailingSpaces(inVal: &str) -> String {
 }
 
 // pushUnescapedChar - a character that is not an escape character goes to the builder as is (a few must be escaped).
-fn pushUnescapedChar(c: char, builder: &mut Vec<u8>) -> Result<()> {
+fn push_unescaped_char(c: char, builder: &mut Vec<u8>) -> Result<()> {
     match c {
         '"' | ';' | '<' | '>' => return Err(anyhow!("got unescaped character: '{}'", c)),
         '\0' => return Err(anyhow!("got unescaped NULL character")),
@@ -189,7 +189,7 @@ fn pushUnescapedChar(c: char, builder: &mut Vec<u8>) -> Result<()> {
 }
 
 // decodeEscape - the escape sequence at s[i] (a backslash) goes to the builder, returns the number of runes it took.
-fn decodeEscape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
+fn decode_escape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
     // If the escape character is the last character, it's a corrupted escaped character
     if i + 1 >= s.len() {
         let all: String = s.iter().collect();
@@ -210,31 +210,31 @@ fn decodeEscape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
     if xx.len() != 2 {
         return Err(anyhow!("failed to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx)));
     }
-    builder.push(hexByte(xx[0], xx[1]).map_err(|e| anyhow!("failed to decode escaped character: {}", e))?);
+    builder.push(hex_byte(xx[0], xx[1]).map_err(|e| anyhow!("failed to decode escaped character: {}", e))?);
     Ok(3)
 }
 
 // decodeString: remove leading and trailing spaces and unescape (go-ldap v3.4.15).
-fn decodeString(str_: &str) -> Result<String> {
-    let s: Vec<char> = stripLeadingAndTrailingSpaces(str_).chars().collect();
+fn decode_string(str_: &str) -> Result<String> {
+    let s: Vec<char> = strip_leading_and_trailing_spaces(str_).chars().collect();
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
     while i < s.len() {
         if s[i] == '\\' {
-            i += decodeEscape(&s, i, &mut builder)?;
+            i += decode_escape(&s, i, &mut builder)?;
         } else {
-            pushUnescapedChar(s[i], &mut builder)?;
+            push_unescaped_char(s[i], &mut builder)?;
             i += 1;
         }
     }
     Ok(String::from_utf8_lossy(&builder).into_owned())
 }
 
-fn setValue(s: &str) -> Result<String> {
+fn set_value(s: &str) -> Result<String> {
     if s.len() > 0 && s.as_bytes()[0] == b'#' {
-        decodeBERValue(&s[1..])
+        decode_ber_value(&s[1..])
     } else {
-        decodeString(s)
+        decode_string(s)
     }
 }
 
@@ -245,7 +245,7 @@ struct DnParser<'a> {
     rdn: RelativeDN,
     attr: AttributeTypeAndValue,
     escaping: bool,
-    startPos: usize,
+    start_pos: usize,
 }
 
 impl DnParser<'_> {
@@ -255,43 +255,43 @@ impl DnParser<'_> {
             self.escaping = false;
         } else if c == b'\\' {
             self.escaping = true;
-        } else if c == b'=' && self.attr.Type.is_empty() {
-            self.attr.Type = decodeString(&self.src[self.startPos..i])?;
-            self.startPos = i + 1;
+        } else if c == b'=' && self.attr.type_.is_empty() {
+            self.attr.type_ = decode_string(&self.src[self.start_pos..i])?;
+            self.start_pos = i + 1;
         } else if matches!(c, b',' | b'+' | b';') {
-            self.endPair(i, c)?;
+            self.end_pair(i, c)?;
         }
         Ok(())
     }
 
     // endPair - the type, value pair ends at the separator `c` at position `i`.
-    fn endPair(&mut self, i: usize, c: u8) -> Result<()> {
-        if self.attr.Type.is_empty() {
+    fn end_pair(&mut self, i: usize, c: u8) -> Result<()> {
+        if self.attr.type_.is_empty() {
             return Err(anyhow!("incomplete type, value pair"));
         }
-        self.attr.Value = setValue(&self.src[self.startPos..i])?;
-        self.startPos = i + 1;
-        self.rdn.Attributes.push(std::mem::take(&mut self.attr));
+        self.attr.value = set_value(&self.src[self.start_pos..i])?;
+        self.start_pos = i + 1;
+        self.rdn.attributes.push(std::mem::take(&mut self.attr));
         if c != b'+' {
-            self.dn.RDNs.push(std::mem::take(&mut self.rdn));
+            self.dn.rd_ns.push(std::mem::take(&mut self.rdn));
         }
         Ok(())
     }
 
     // finish - the last pair runs to the end of the string.
     fn finish(mut self) -> Result<DN> {
-        if self.attr.Type.is_empty() {
+        if self.attr.type_.is_empty() {
             return Err(anyhow!("DN ended with incomplete type, value pair"));
         }
-        self.attr.Value = setValue(&self.src[self.startPos..])?;
-        self.rdn.Attributes.push(self.attr);
-        self.dn.RDNs.push(self.rdn);
+        self.attr.value = set_value(&self.src[self.start_pos..])?;
+        self.rdn.attributes.push(self.attr);
+        self.dn.rd_ns.push(self.rdn);
         Ok(self.dn)
     }
 }
 
 /// ParseDN returns a distinguishedName or an error (go-ldap v3.4.15, RFC 4514).
-pub fn ParseDN(str_: &str) -> Result<DN> {
+pub fn parse_dn(str_: &str) -> Result<DN> {
     if str_.trim_matches(|c: char| c.is_whitespace()).is_empty() {
         return Ok(DN::default());
     }
@@ -301,7 +301,7 @@ pub fn ParseDN(str_: &str) -> Result<DN> {
         rdn: RelativeDN::default(),
         attr: AttributeTypeAndValue::default(),
         escaping: false,
-        startPos: 0,
+        start_pos: 0,
     };
     for (i, &c) in str_.as_bytes().iter().enumerate() {
         parser.feed(i, c)?;
@@ -315,7 +315,7 @@ pub fn ParseDN(str_: &str) -> Result<DN> {
 
 /// Control - LDAP request/response control marker.
 pub trait Control: Send + Sync {
-    fn GetControlType(&self) -> String;
+    fn get_control_type(&self) -> String;
     /// The ControlString view of this control (the only kind the client can send).
     fn as_control_string(&self) -> Option<&ControlString> {
         None
@@ -325,13 +325,13 @@ pub trait Control: Send + Sync {
 /// ControlString - simple control carrying an OID and an optional string value.
 #[derive(Clone, Debug, Default)]
 pub struct ControlString {
-    pub ControlType: String,
-    pub Criticality: bool,
-    pub ControlValue: String,
+    pub control_type: String,
+    pub criticality: bool,
+    pub control_value: String,
 }
 impl Control for ControlString {
-    fn GetControlType(&self) -> String {
-        self.ControlType.clone()
+    fn get_control_type(&self) -> String {
+        self.control_type.clone()
     }
     fn as_control_string(&self) -> Option<&ControlString> {
         Some(self)
@@ -341,26 +341,26 @@ impl Control for ControlString {
 /// SearchRequest - search request parameters.
 #[derive(Default)]
 pub struct SearchRequest {
-    pub BaseDN: String,
-    pub Scope: i32,
-    pub DerefAliases: i32,
-    pub SizeLimit: i32,
-    pub TimeLimit: i32,
-    pub TypesOnly: bool,
-    pub Filter: String,
-    pub Attributes: Vec<String>,
-    pub Controls: Vec<Box<dyn Control>>,
+    pub base_dn: String,
+    pub scope: i32,
+    pub deref_aliases: i32,
+    pub size_limit: i32,
+    pub time_limit: i32,
+    pub types_only: bool,
+    pub filter: String,
+    pub attributes: Vec<String>,
+    pub controls: Vec<Box<dyn Control>>,
 }
 
 /// EntryAttribute - holds a single attribute.
 #[derive(Clone, Debug, Default)]
 pub struct EntryAttribute {
     /// Name is the name of the attribute
-    pub Name: String,
+    pub name: String,
     /// Values contain the string values of the attribute
-    pub Values: Vec<String>,
+    pub values: Vec<String>,
     /// ByteValues contain the raw values of the attribute
-    pub ByteValues: Vec<Vec<u8>>,
+    pub byte_values: Vec<Vec<u8>>,
 }
 
 
@@ -368,25 +368,25 @@ pub struct EntryAttribute {
 #[derive(Clone, Debug, Default)]
 pub struct Entry {
     /// DN is the distinguished name of the entry
-    pub DN: String,
+    pub dn: String,
     /// Attributes are the returned attributes for the entry
-    pub Attributes: Vec<EntryAttribute>,
+    pub attributes: Vec<EntryAttribute>,
 }
 
 impl Entry {
     /// GetAttributeValues returns the values for the named attribute, or an empty list.
-    pub(crate) fn GetAttributeValues(&self, attribute: &str) -> Vec<String> {
-        for attr in &self.Attributes {
-            if attr.Name == attribute {
-                return attr.Values.clone();
+    pub(crate) fn get_attribute_values(&self, attribute: &str) -> Vec<String> {
+        for attr in &self.attributes {
+            if attr.name == attribute {
+                return attr.values.clone();
             }
         }
         vec![]
     }
 
     /// GetAttributeValue returns the first value for the named attribute, or "".
-    pub fn GetAttributeValue(&self, attribute: &str) -> String {
-        self.GetAttributeValues(attribute).into_iter().next().unwrap_or_default()
+    pub fn get_attribute_value(&self, attribute: &str) -> String {
+        self.get_attribute_values(attribute).into_iter().next().unwrap_or_default()
     }
 
 }
@@ -395,17 +395,17 @@ impl Entry {
 #[derive(Default)]
 pub struct SearchResult {
     /// Entries are the returned entries
-    pub Entries: Vec<Entry>,
+    pub entries: Vec<Entry>,
     /// Referrals are the returned referrals
-    pub Referrals: Vec<String>,
+    pub referrals: Vec<String>,
     /// Controls are the returned controls
-    pub Controls: Vec<Box<dyn Control>>,
+    pub controls: Vec<Box<dyn Control>>,
 }
 
 impl fmt::Debug for SearchResult {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let controls: Vec<String> = self.Controls.iter().map(|c| c.GetControlType()).collect();
-        f.debug_struct("SearchResult").field("Entries", &self.Entries).field("Referrals", &self.Referrals).field("Controls", &controls).finish()
+        let controls: Vec<String> = self.controls.iter().map(|c| c.get_control_type()).collect();
+        f.debug_struct("SearchResult").field("Entries", &self.entries).field("Referrals", &self.referrals).field("Controls", &controls).finish()
     }
 }
 
@@ -428,15 +428,15 @@ pub enum DialOpt {
 #[derive(Default)]
 pub struct Conn {
     pub(super) stream: Option<ConnStream>,
-    pub(super) msgID: i32,
+    pub(super) msg_id: i32,
     pub(super) host: String,
-    pub(super) insecureSkipVerify: bool,
-    pub(super) isTLS: bool,
+    pub(super) insecure_skip_verify: bool,
+    pub(super) is_tls: bool,
     pub(super) timeout: Duration,
 }
 
 impl std::fmt::Debug for Conn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Conn").field("host", &self.host).field("isTLS", &self.isTLS).field("open", &self.stream.is_some()).finish()
+        f.debug_struct("Conn").field("host", &self.host).field("isTLS", &self.is_tls).field("open", &self.stream.is_some()).finish()
     }
 }

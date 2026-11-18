@@ -3,7 +3,7 @@ use super::common::*;
 use s3lite_hash::internal::hash::*;
 
 fn reader(data: &[u8]) -> Reader {
-    NewReader(&ctx(), src(data), data.len() as i64, "", "", data.len() as i64).unwrap()
+    new_reader(&ctx(), src(data), data.len() as i64, "", "", data.len() as i64).unwrap()
 }
 
 fn header(name: &str, value: &str) -> http::HeaderMap {
@@ -19,55 +19,55 @@ fn matching_content_checksums_pass_for_every_algorithm() {
     ];
     for (name, value) in cases {
         let r = reader(DIGITS);
-        r.AddChecksumNoTrailer(&header(name, value), false).unwrap();
+        r.add_checksum_no_trailer(&header(name, value), false).unwrap();
         assert_eq!(read_all(&mut &r).unwrap(), DIGITS, "{name}");
-        let got = r.ContentCRC().expect("verified checksum is reported");
+        let got = r.content_crc().expect("verified checksum is reported");
         assert!(got.values().any(|v| v == value), "{name}: {got:?}");
-        assert!(r.ContentCRCType().IsSet());
+        assert!(r.content_crc_type().is_set());
     }
 }
 
 #[test]
 fn a_wrong_checksum_fails_the_read_with_a_typed_mismatch() {
     let r = reader(DIGITS);
-    r.AddChecksumNoTrailer(&header("x-amz-checksum-crc32", "AAAAAA=="), false).unwrap();
+    r.add_checksum_no_trailer(&header("x-amz-checksum-crc32", "AAAAAA=="), false).unwrap();
     let err = read_all(&mut &r).expect_err("checksum differs");
     let m = cause::<ChecksumMismatch>(&err).expect("ChecksumMismatch");
-    assert_eq!((m.Algorithm.as_str(), m.Want.as_str(), m.Got.as_str()), ("CRC32", "AAAAAA==", DIGITS_CRC32_B64));
+    assert_eq!((m.algorithm.as_str(), m.want.as_str(), m.got.as_str()), ("CRC32", "AAAAAA==", DIGITS_CRC32_B64));
 }
 
 #[test]
 fn a_truncated_stream_fails_a_content_checksum() {
-    let r = NewReader(&ctx(), src(&DIGITS[..5]), 9, "", "", 9).unwrap();
-    r.AddChecksumNoTrailer(&header("x-amz-checksum-crc32", DIGITS_CRC32_B64), false).unwrap();
+    let r = new_reader(&ctx(), src(&DIGITS[..5]), 9, "", "", 9).unwrap();
+    r.add_checksum_no_trailer(&header("x-amz-checksum-crc32", DIGITS_CRC32_B64), false).unwrap();
     assert!(cause::<ChecksumMismatch>(&read_all(&mut &r).unwrap_err()).is_some());
 }
 
 #[test]
 fn ignore_value_transfers_the_checksum_without_verifying() {
     let r = reader(DIGITS);
-    r.AddChecksumNoTrailer(&header("x-amz-checksum-crc32", "AAAAAA=="), true).unwrap();
+    r.add_checksum_no_trailer(&header("x-amz-checksum-crc32", "AAAAAA=="), true).unwrap();
     assert_eq!(read_all(&mut &r).unwrap(), DIGITS);
-    assert_eq!(r.Checksum().unwrap().Encoded, "AAAAAA==");
+    assert_eq!(r.checksum().unwrap().encoded, "AAAAAA==");
 }
 
 #[test]
 fn invalid_checksum_headers_are_rejected_when_added() {
     let r = reader(DIGITS);
     for bad in [header("x-amz-checksum-crc32", "AAAA"), header("x-amz-checksum-bogus", "x")] {
-        let err = r.AddChecksumNoTrailer(&bad, false).unwrap_err();
+        let err = r.add_checksum_no_trailer(&bad, false).unwrap_err();
         assert!(s3lite_errkit::find::<_, InvalidChecksumError>(&err).is_some());
     }
-    assert!(r.AddChecksumNoTrailer(&http::HeaderMap::new(), false).is_ok(), "no checksum requested");
-    assert!(r.AddNonTrailingChecksum(None, false).is_ok());
-    let no_hasher = Checksum { Type: ChecksumInvalid, ..Default::default() };
-    assert!(r.AddNonTrailingChecksum(Some(&no_hasher), false).is_err(), "nothing can hash this type");
+    assert!(r.add_checksum_no_trailer(&http::HeaderMap::new(), false).is_ok(), "no checksum requested");
+    assert!(r.add_non_trailing_checksum(None, false).is_ok());
+    let no_hasher = Checksum { type_: CHECKSUM_INVALID, ..Default::default() };
+    assert!(r.add_non_trailing_checksum(Some(&no_hasher), false).is_err(), "nothing can hash this type");
 }
 
 #[test]
 fn trailing_checksum_without_a_trailer_is_a_mismatch() {
     let r = reader(DIGITS);
-    r.AddChecksumNoTrailer(&header("x-amz-trailer", "x-amz-checksum-crc32"), false).unwrap();
+    r.add_checksum_no_trailer(&header("x-amz-trailer", "x-amz-checksum-crc32"), false).unwrap();
     let err = read_all(&mut &r).expect_err("the trailer never arrived");
     assert!(cause::<ChecksumMismatch>(&err).is_some());
 }
@@ -75,28 +75,28 @@ fn trailing_checksum_without_a_trailer_is_a_mismatch() {
 #[test]
 fn server_side_checksum_is_computed_at_eof() {
     let r = reader(DIGITS);
-    assert_eq!(r.ServerSideChecksumType(), ChecksumNone);
-    r.AddServerSideChecksumHasher(ChecksumCRC32C);
-    assert_eq!(r.ServerSideChecksumType(), ChecksumCRC32C);
-    assert!(r.ServerSideChecksumResult().is_none(), "not before the stream ended");
+    assert_eq!(r.server_side_checksum_type(), CHECKSUM_NONE);
+    r.add_server_side_checksum_hasher(CHECKSUM_CRC32_C);
+    assert_eq!(r.server_side_checksum_type(), CHECKSUM_CRC32_C);
+    assert!(r.server_side_checksum_result().is_none(), "not before the stream ended");
     read_all(&mut &r).unwrap();
-    assert_eq!(r.ServerSideChecksumResult().unwrap().Encoded, DIGITS_CRC32C_B64);
+    assert_eq!(r.server_side_checksum_result().unwrap().encoded, DIGITS_CRC32C_B64);
 }
 
 #[test]
 fn server_side_hasher_for_an_unset_type_is_ignored() {
     let r = reader(DIGITS);
-    r.AddServerSideChecksumHasher(ChecksumNone);
-    assert_eq!(r.ServerSideChecksumType(), ChecksumNone);
+    r.add_server_side_checksum_hasher(CHECKSUM_NONE);
+    assert_eq!(r.server_side_checksum_type(), CHECKSUM_NONE);
     read_all(&mut &r).unwrap();
-    assert!(r.ServerSideChecksumResult().is_none());
+    assert!(r.server_side_checksum_result().is_none());
 }
 
 #[test]
 fn a_client_checksum_takes_precedence_over_the_server_side_one() {
     let r = reader(DIGITS);
-    r.AddServerSideChecksumHasher(ChecksumSHA256);
-    r.AddChecksumNoTrailer(&header("x-amz-checksum-crc32", DIGITS_CRC32_B64), false).unwrap();
+    r.add_server_side_checksum_hasher(CHECKSUM_SHA256);
+    r.add_checksum_no_trailer(&header("x-amz-checksum-crc32", DIGITS_CRC32_B64), false).unwrap();
     read_all(&mut &r).unwrap();
-    assert!(r.ServerSideChecksumResult().is_none(), "only one of the two hashers is fed");
+    assert!(r.server_side_checksum_result().is_none(), "only one of the two hashers is fed");
 }

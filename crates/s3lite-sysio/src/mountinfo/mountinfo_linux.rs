@@ -9,12 +9,12 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 // Number of fields per line in /proc/mounts as per the fstab man page.
-pub(crate) const expectedNumFieldsPerLine: usize = 6;
+pub(crate) const EXPECTED_NUM_FIELDS_PER_LINE: usize = 6;
 // Location of the mount file to use
-pub(crate) const procMountsPath: &str = "/proc/mounts";
+pub(crate) const PROC_MOUNTS_PATH: &str = "/proc/mounts";
 
 // IsLikelyMountPoint determines if a directory is a mountpoint.
-pub fn IsLikelyMountPoint(path: &str) -> bool {
+pub fn is_likely_mount_point(path: &str) -> bool {
     let Ok(s1) = std::fs::symlink_metadata(path) else {
         return false;
     };
@@ -43,31 +43,31 @@ pub fn IsLikelyMountPoint(path: &str) -> bool {
 }
 
 // CheckCrossDevice - check if any list of paths has any sub-mounts at /proc/mounts.
-pub fn CheckCrossDevice(absPaths: &[String]) -> Result<()> {
-    checkCrossDevice(absPaths, procMountsPath)
+pub fn check_cross_device(abs_paths: &[String]) -> Result<()> {
+    check_cross_device_in_mounts(abs_paths, PROC_MOUNTS_PATH)
 }
 
 // Check cross device is an internal function.
-pub(crate) fn checkCrossDevice(absPaths: &[String], mountsPath: &str) -> Result<()> {
-    let mounts = readProcMounts(mountsPath)?;
-    for path in absPaths {
-        mounts.checkCrossMounts(path)?;
+pub(crate) fn check_cross_device_in_mounts(abs_paths: &[String], mounts_path: &str) -> Result<()> {
+    let mounts = read_proc_mounts(mounts_path)?;
+    for path in abs_paths {
+        mounts.check_cross_mounts(path)?;
     }
     Ok(())
 }
 
-impl mountInfos {
+impl MountInfos {
     // CheckCrossDevice - check if given path has any sub-mounts in the input mounts list.
-    pub(crate) fn checkCrossMounts(&self, path: &str) -> Result<()> {
+    pub(crate) fn check_cross_mounts(&self, path: &str) -> Result<()> {
         if !Path::new(path).is_absolute() {
             return Err(anyhow!("Invalid argument, path ({}) is expected to be absolute", path));
         }
         let ppath = path.strip_suffix("/").unwrap_or(path).to_string() + "/";
-        let crossMounts: Vec<mountInfo> = self.0.iter().filter(|mount| isCrossMount(mount, path, &ppath)).cloned().collect();
+        let cross_mounts: Vec<MountInfo> = self.0.iter().filter(|mount| is_cross_mount(mount, path, &ppath)).cloned().collect();
         let _msg = "Cross-device mounts detected on path ({}) at following locations {}. Export path should not have any sub-mounts, refusing to start.";
-        if crossMounts.len() > 0 {
+        if cross_mounts.len() > 0 {
             // if paths didn't match then we do have cross-device mount.
-            let list = crossMounts.iter().map(super::mountinfo::mountInfo::String).collect::<Vec<_>>().join(" ");
+            let list = cross_mounts.iter().map(super::mountinfo::MountInfo::string).collect::<Vec<_>>().join(" ");
             return Err(anyhow!("Cross-device mounts detected on path ({}) at following locations [{}]. Export path should not have any sub-mounts, refusing to start.", path, list));
         }
         Ok(())
@@ -81,20 +81,20 @@ impl mountInfos {
 // `/tmp/fs/` to be a common prefix amount other mounts.
 // If the mount point has a common prefix, mount.Path matching `path` exactly means no error;
 // otherwise it is a cross-device mount.
-fn isCrossMount(mount: &mountInfo, path: &str, ppath: &str) -> bool {
-    let mpath = mount.Path.strip_suffix("/").unwrap_or(&mount.Path).to_string() + "/";
-    mpath.starts_with(ppath) && mount.Path != path
+fn is_cross_mount(mount: &MountInfo, path: &str, ppath: &str) -> bool {
+    let mpath = mount.path.strip_suffix("/").unwrap_or(&mount.path).to_string() + "/";
+    mpath.starts_with(ppath) && mount.path != path
 }
 
 // readProcMounts reads the given mountFilePath (normally /proc/mounts) and produces a hash
 // of the contents.  If the out argument is not nil, this fills it with MountPoint structs.
-pub(crate) fn readProcMounts(mountFilePath: &str) -> Result<mountInfos> {
-    let mut file = std::fs::File::open(mountFilePath)?;
-    parseMountFrom(&mut file)
+pub(crate) fn read_proc_mounts(mount_file_path: &str) -> Result<MountInfos> {
+    let mut file = std::fs::File::open(mount_file_path)?;
+    parse_mount_from(&mut file)
 }
 
-pub(crate) fn parseMountFrom(file: &mut dyn Read) -> Result<mountInfos> {
-    let mut mounts = mountInfos::default();
+pub(crate) fn parse_mount_from(file: &mut dyn Read) -> Result<MountInfos> {
+    let mut mounts = MountInfos::default();
     let mut scanner = std::io::BufReader::new(file);
     loop {
         let mut line = String::new();
@@ -105,7 +105,7 @@ pub(crate) fn parseMountFrom(file: &mut dyn Read) -> Result<mountInfos> {
         }
 
         let fields: Vec<&str> = line.split_whitespace().collect();
-        if fields.len() != expectedNumFieldsPerLine {
+        if fields.len() != EXPECTED_NUM_FIELDS_PER_LINE {
             // ignore incorrect lines.
             continue;
         }
@@ -120,8 +120,8 @@ pub(crate) fn parseMountFrom(file: &mut dyn Read) -> Result<mountInfos> {
             return Err(e.into());
         }
 
-        mounts.0.push(mountInfo {
-            Path: fields[1].to_string(),
+        mounts.0.push(MountInfo {
+            path: fields[1].to_string(),
         });
     }
     Ok(mounts)

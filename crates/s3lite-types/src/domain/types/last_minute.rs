@@ -7,41 +7,41 @@ use std::time::Duration;
 
 use s3lite_admin_types as admin_types;
 
-pub(crate) const sizeLessThan1KiB: usize = 0;
-pub(crate) const sizeLessThan1MiB: usize = 1;
-pub(crate) const sizeLessThan10MiB: usize = 2;
-pub(crate) const sizeLessThan100MiB: usize = 3;
-pub(crate) const sizeLessThan1GiB: usize = 4;
-pub(crate) const sizeGreaterThan1GiB: usize = 5;
+pub(crate) const SIZE_LESS_THAN1_KI_B: usize = 0;
+pub(crate) const SIZE_LESS_THAN1_MI_B: usize = 1;
+pub(crate) const SIZE_LESS_THAN10_MI_B: usize = 2;
+pub(crate) const SIZE_LESS_THAN100_MI_B: usize = 3;
+pub(crate) const SIZE_LESS_THAN1_GI_B: usize = 4;
+pub(crate) const SIZE_GREATER_THAN1_GI_B: usize = 5;
 // Add new entries here
 
-pub(crate) const sizeLastElemMarker: usize = 6;
+pub(crate) const SIZE_LAST_ELEM_MARKER: usize = 6;
 
 // sizeToTag converts a size to a tag.
-pub(crate) fn sizeToTag(size: i64) -> usize {
+pub(crate) fn size_to_tag(size: i64) -> usize {
     if size < 1024 {
-        sizeLessThan1KiB
+        SIZE_LESS_THAN1_KI_B
     } else if size < 1024 * 1024 {
-        sizeLessThan1MiB
+        SIZE_LESS_THAN1_MI_B
     } else if size < 10 * 1024 * 1024 {
-        sizeLessThan10MiB
+        SIZE_LESS_THAN10_MI_B
     } else if size < 100 * 1024 * 1024 {
-        sizeLessThan100MiB
+        SIZE_LESS_THAN100_MI_B
     } else if size < 1024 * 1024 * 1024 {
-        sizeLessThan1GiB
+        SIZE_LESS_THAN1_GI_B
     } else {
-        sizeGreaterThan1GiB
+        SIZE_GREATER_THAN1_GI_B
     }
 }
 
-pub(crate) fn sizeTagToString(tag: usize) -> String {
+pub(crate) fn size_tag_to_string(tag: usize) -> String {
     match tag {
-        sizeLessThan1KiB => "LESS_THAN_1_KiB".to_string(),
-        sizeLessThan1MiB => "LESS_THAN_1_MiB".to_string(),
-        sizeLessThan10MiB => "LESS_THAN_10_MiB".to_string(),
-        sizeLessThan100MiB => "LESS_THAN_100_MiB".to_string(),
-        sizeLessThan1GiB => "LESS_THAN_1_GiB".to_string(),
-        sizeGreaterThan1GiB => "GREATER_THAN_1_GiB".to_string(),
+        SIZE_LESS_THAN1_KI_B => "LESS_THAN_1_KiB".to_string(),
+        SIZE_LESS_THAN1_MI_B => "LESS_THAN_1_MiB".to_string(),
+        SIZE_LESS_THAN10_MI_B => "LESS_THAN_10_MiB".to_string(),
+        SIZE_LESS_THAN100_MI_B => "LESS_THAN_100_MiB".to_string(),
+        SIZE_LESS_THAN1_GI_B => "LESS_THAN_1_GiB".to_string(),
+        SIZE_GREATER_THAN1_GI_B => "GREATER_THAN_1_GiB".to_string(),
         _ => "unknown".to_string(),
     }
 }
@@ -49,47 +49,50 @@ pub(crate) fn sizeTagToString(tag: usize) -> String {
 // AccElem holds information for calculating an average value
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct AccElem {
-    pub Total: i64,
-    pub Size: i64,
-    pub N: i64,
+    #[serde(rename = "Total")]
+    pub total: i64,
+    #[serde(rename = "Size")]
+    pub size: i64,
+    #[serde(rename = "N")]
+    pub n: i64,
 }
 
 impl AccElem {
     // Add a duration to a single element.
     pub fn add(&mut self, dur: Duration) {
         // NOTE: std Duration cannot be negative, so the Go `if dur < 0 { dur = 0 }` clamp is implicit.
-        self.Total += dur.as_nanos() as i64;
-        self.N += 1;
+        self.total += dur.as_nanos() as i64;
+        self.n += 1;
     }
 
     // Merge b into a.
     pub fn merge(&mut self, b: AccElem) {
-        self.N += b.N;
-        self.Total += b.Total;
-        self.Size += b.Size;
+        self.n += b.n;
+        self.total += b.total;
+        self.size += b.size;
     }
 
     // Avg returns average time spent.
     pub fn avg(&self) -> Duration {
-        if self.N >= 1 && self.Total > 0 {
-            return Duration::from_nanos((self.Total / self.N) as u64);
+        if self.n >= 1 && self.total > 0 {
+            return Duration::from_nanos((self.total / self.n) as u64);
         }
         Duration::from_nanos(0)
     }
 
     // asTimedAction returns the element as a admin_types.TimedAction.
-    pub fn asTimedAction(&self) -> admin_types::TimedAction {
+    pub fn as_timed_action(&self) -> admin_types::TimedAction {
         admin_types::TimedAction {
-            AccTime: self.Total as u64,
-            Count: self.N as u64,
-            Bytes: self.Size as u64,
+            acc_time: self.total as u64,
+            count: self.n as u64,
+            bytes: self.size as u64,
             ..Default::default()
         }
     }
 }
 
 // [60]AccElem (serde only derives arrays up to 32 elements)
-mod accElem60 {
+mod acc_elem60 {
     use super::AccElem;
     use serde::{Deserialize, Deserializer, Serializer};
 
@@ -106,39 +109,42 @@ mod accElem60 {
 
 // lastMinuteLatency keeps track of last minute latency.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-pub struct lastMinuteLatency {
-    #[serde(with = "accElem60")]
-    pub Totals: [AccElem; 60],
-    pub LastSec: i64,
+#[serde(rename = "lastMinuteLatency")]
+pub struct LastMinuteLatency {
+    #[serde(rename = "Totals")]
+    #[serde(with = "acc_elem60")]
+    pub totals: [AccElem; 60],
+    #[serde(rename = "LastSec")]
+    pub last_sec: i64,
 }
 
-impl Default for lastMinuteLatency {
+impl Default for LastMinuteLatency {
     fn default() -> Self {
-        lastMinuteLatency {
-            Totals: [AccElem::default(); 60],
-            LastSec: 0,
+        LastMinuteLatency {
+            totals: [AccElem::default(); 60],
+            last_sec: 0,
         }
     }
 }
 
-impl lastMinuteLatency {
+impl LastMinuteLatency {
     // Merge data of two lastMinuteLatency structure
-    pub fn merge(mut self, mut o: lastMinuteLatency) -> lastMinuteLatency {
-        let mut merged = lastMinuteLatency::default();
+    pub fn merge(mut self, mut o: LastMinuteLatency) -> LastMinuteLatency {
+        let mut merged = LastMinuteLatency::default();
         let l = &mut self;
-        if l.LastSec > o.LastSec {
-            o.forwardTo(l.LastSec);
-            merged.LastSec = l.LastSec;
+        if l.last_sec > o.last_sec {
+            o.forward_to(l.last_sec);
+            merged.last_sec = l.last_sec;
         } else {
-            l.forwardTo(o.LastSec);
-            merged.LastSec = o.LastSec;
+            l.forward_to(o.last_sec);
+            merged.last_sec = o.last_sec;
         }
 
-        for i in 0..merged.Totals.len() {
-            merged.Totals[i] = AccElem {
-                Total: l.Totals[i].Total + o.Totals[i].Total,
-                N: l.Totals[i].N + o.Totals[i].N,
-                Size: l.Totals[i].Size + o.Totals[i].Size,
+        for i in 0..merged.totals.len() {
+            merged.totals[i] = AccElem {
+                total: l.totals[i].total + o.totals[i].total,
+                n: l.totals[i].n + o.totals[i].n,
+                size: l.totals[i].size + o.totals[i].size,
             };
         }
         merged
@@ -150,59 +156,59 @@ impl lastMinuteLatency {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs() as i64;
-        self.forwardTo(sec);
-        let winIdx = sec % 60;
-        self.Totals[winIdx as usize].add(t);
-        self.LastSec = sec;
+        self.forward_to(sec);
+        let win_idx = sec % 60;
+        self.totals[win_idx as usize].add(t);
+        self.last_sec = sec;
     }
 
     // Add  a new duration data
-    pub fn addAll(&mut self, sec: i64, a: AccElem) {
-        self.forwardTo(sec);
-        let winIdx = sec % 60;
-        self.Totals[winIdx as usize].merge(a);
-        self.LastSec = sec;
+    pub fn add_all(&mut self, sec: i64, a: AccElem) {
+        self.forward_to(sec);
+        let win_idx = sec % 60;
+        self.totals[win_idx as usize].merge(a);
+        self.last_sec = sec;
     }
 
     // Merge all recorded latencies of last minute into one
-    pub fn getTotal(&mut self) -> AccElem {
+    pub fn get_total(&mut self) -> AccElem {
         let mut res = AccElem::default();
         let sec = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs() as i64;
-        self.forwardTo(sec);
-        for elem in self.Totals.iter() {
+        self.forward_to(sec);
+        for elem in self.totals.iter() {
             res.merge(*elem);
         }
         res
     }
 
     // forwardTo time t, clearing any entries in between.
-    pub fn forwardTo(&mut self, t: i64) {
-        if self.LastSec >= t {
+    pub fn forward_to(&mut self, t: i64) {
+        if self.last_sec >= t {
             return;
         }
-        if t - self.LastSec >= 60 {
-            self.Totals = [AccElem::default(); 60];
+        if t - self.last_sec >= 60 {
+            self.totals = [AccElem::default(); 60];
             return;
         }
-        while self.LastSec != t {
+        while self.last_sec != t {
             // Clear next element.
-            let idx = (self.LastSec + 1) % 60;
-            self.Totals[idx as usize] = AccElem::default();
-            self.LastSec += 1;
+            let idx = (self.last_sec + 1) % 60;
+            self.totals[idx as usize] = AccElem::default();
+            self.last_sec += 1;
         }
     }
 }
 
 // LastMinuteHistogram keeps track of last minute sizes added.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
-pub struct LastMinuteHistogram(pub [lastMinuteLatency; sizeLastElemMarker]);
+pub struct LastMinuteHistogram(pub [LastMinuteLatency; SIZE_LAST_ELEM_MARKER]);
 
 impl LastMinuteHistogram {
     // Merge safely merges two LastMinuteHistogram structures into one
-    pub fn Merge(&self, o: LastMinuteHistogram) -> LastMinuteHistogram {
+    pub fn merge(&self, o: LastMinuteHistogram) -> LastMinuteHistogram {
         let mut merged = LastMinuteHistogram::default();
         for i in 0..self.0.len() {
             merged.0[i] = self.0[i].merge(o.0[i]);
@@ -211,16 +217,16 @@ impl LastMinuteHistogram {
     }
 
     // Add latency t from object with the specified size.
-    pub fn Add(&mut self, size: i64, t: Duration) {
-        self.0[sizeToTag(size)].add(t);
+    pub fn add_entry(&mut self, size: i64, t: Duration) {
+        self.0[size_to_tag(size)].add(t);
     }
 
     // GetAvgData will return the average for each bucket from the last time minute.
     // The number of objects is also included.
-    pub(crate) fn GetAvgData(&mut self) -> [AccElem; sizeLastElemMarker] {
-        let mut res = [AccElem::default(); sizeLastElemMarker];
+    pub(crate) fn get_avg_data(&mut self) -> [AccElem; SIZE_LAST_ELEM_MARKER] {
+        let mut res = [AccElem::default(); SIZE_LAST_ELEM_MARKER];
         for (i, elem) in self.0.iter_mut().enumerate() {
-            res[i] = elem.getTotal();
+            res[i] = elem.get_total();
         }
         res
     }

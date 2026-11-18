@@ -13,81 +13,81 @@ use super::*;
 pub mod wsutil {
     use super::*;
 
-    pub(crate) fn ioEOF() -> std::io::Error {
+    pub(crate) fn io_eof() -> std::io::Error {
         std::io::Error::new(std::io::ErrorKind::Other, "EOF")
     }
 
     // errors.Is(err, io.EOF)
-    pub fn IsEOF(e: &std::io::Error) -> bool {
+    pub fn is_eof(e: &std::io::Error) -> bool {
         e.kind() == std::io::ErrorKind::Other && e.to_string() == "EOF"
     }
 
     #[derive(Debug)]
     pub(crate) struct ClosedError {
-        pub Code: u16,
-        pub Reason: String,
+        pub code: u16,
+        pub reason: String,
     }
     impl std::fmt::Display for ClosedError {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            write!(f, "ws closed: {} {}", self.Code, self.Reason)
+            write!(f, "ws closed: {} {}", self.code, self.reason)
         }
     }
     impl std::error::Error for ClosedError {}
 
     // Reader reads message payload frame by frame (wsutil.Reader).
     pub struct Reader<'a, S> {
-        pub Source: S,
-        pub State: ws::State,
-        pub CheckUTF8: bool,
-        pub SkipHeaderCheck: bool,
-        pub OnIntermediate: Option<ConnWriterRef<'a>>, // control frame handler writer
+        pub source: S,
+        pub state: ws::State,
+        pub check_utf8: bool,
+        pub skip_header_check: bool,
+        pub on_intermediate: Option<ConnWriterRef<'a>>, // control frame handler writer
         pub frame: Option<ws::Header>,
         pub remain: i64,
-        pub maskPos: usize,
+        pub mask_pos: usize,
     }
 
     impl<'a, S: tokio::io::AsyncRead + Unpin + Send> Reader<'a, S> {
         pub fn new(source: S, state: ws::State, ctrl: Option<ConnWriterRef<'a>>) -> Reader<'a, S> {
-            Reader { Source: source, State: state, CheckUTF8: true, SkipHeaderCheck: false, OnIntermediate: ctrl, frame: None, remain: 0, maskPos: 0 }
+            Reader { source: source, state: state, check_utf8: true, skip_header_check: false, on_intermediate: ctrl, frame: None, remain: 0, mask_pos: 0 }
         }
 
         // NextFrame prepares r to read the next frame. Remaining unread payload is discarded.
-        pub(crate) async fn NextFrame(&mut self) -> std::io::Result<ws::Header> {
+        pub(crate) async fn next_frame(&mut self) -> std::io::Result<ws::Header> {
             if self.frame.is_some() && self.remain > 0 {
-                self.Discard().await?;
+                self.discard().await?;
             }
-            let h = ws::ReadHeader(&mut self.Source).await?;
+            let h = ws::read_header(&mut self.source).await?;
             self.frame = Some(h);
-            self.remain = h.Length;
-            self.maskPos = 0;
+            self.remain = h.length;
+            self.mask_pos = 0;
             Ok(h)
         }
 
         // Discard the rest of the current frame.
-        pub async fn Discard(&mut self) -> std::io::Result<()> {
+        pub async fn discard(&mut self) -> std::io::Result<()> {
             let mut tmp = [0u8; 1024];
             while self.remain > 0 {
                 let n = std::cmp::min(self.remain as usize, tmp.len());
-                self.Source.read_exact(&mut tmp[..n]).await?;
+                self.source.read_exact(&mut tmp[..n]).await?;
                 self.remain -= n as i64;
             }
             Ok(())
         }
 
         // Read data of the current message (spans continuation frames); io.EOF at end of message.
-        pub async fn Read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-            let mut hdr = self.frame.ok_or_else(ioEOF)?;
+        pub async fn read_into(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
+            let mut hdr = self.frame.ok_or_else(io_eof)?;
             while self.remain == 0 {
-                hdr = self.nextContinuation(hdr).await?;
+                hdr = self.next_continuation(hdr).await?;
             }
             let n = std::cmp::min(p.len() as i64, self.remain) as usize;
             if n == 0 {
                 return Ok(0);
             }
-            self.Source.read_exact(&mut p[..n]).await?;
-            if hdr.Masked {
-                ws::Cipher(&mut p[..n], hdr.Mask, self.maskPos);
-                self.maskPos += n;
+            self.source.read_exact(&mut p[..n]).await?;
+            if hdr.masked {
+                ws::cipher(&mut p[..n], hdr.mask, self.mask_pos);
+                self.mask_pos += n;
             }
             self.remain -= n as i64;
             Ok(n)
@@ -95,72 +95,72 @@ pub mod wsutil {
 
         // The current frame is used up: io.EOF after the final one, else moves on to the next continuation frame
         // (handling control frames in between); returns the header of the frame now being read.
-        async fn nextContinuation(&mut self, hdr: ws::Header) -> std::io::Result<ws::Header> {
-            if hdr.Fin {
-                return Err(ioEOF());
+        async fn next_continuation(&mut self, hdr: ws::Header) -> std::io::Result<ws::Header> {
+            if hdr.fin {
+                return Err(io_eof());
             }
             // continuation
-            let nh = ws::ReadHeader(&mut self.Source).await?;
-            if nh.OpCode.IsControl() {
-                self.handleControl(nh).await?;
+            let nh = ws::read_header(&mut self.source).await?;
+            if nh.op_code.is_control() {
+                self.handle_control(nh).await?;
                 return Ok(hdr);
             }
-            let next = ws::Header { OpCode: hdr.OpCode, ..nh };
+            let next = ws::Header { op_code: hdr.op_code, ..nh };
             self.frame = Some(next);
-            self.remain = nh.Length;
-            self.maskPos = 0;
+            self.remain = nh.length;
+            self.mask_pos = 0;
             Ok(next)
         }
 
         // ControlFrameHandler for a control frame header already read from Source.
-        pub(crate) async fn handleControl(&mut self, hdr: ws::Header) -> std::io::Result<()> {
-            let mut payload = readPayload(&mut self.Source, hdr.Length).await?;
-            if hdr.Masked {
-                ws::Cipher(&mut payload, hdr.Mask, 0);
+        pub(crate) async fn handle_control(&mut self, hdr: ws::Header) -> std::io::Result<()> {
+            let mut payload = read_payload(&mut self.source, hdr.length).await?;
+            if hdr.masked {
+                ws::cipher(&mut payload, hdr.mask, 0);
             }
             self.remain = 0;
-            match hdr.OpCode {
-                ws::OpPing => Self::answerPing(self.OnIntermediate.clone(), self.State, &mut payload).await,
-                ws::OpClose => Err(Self::answerClose(self.OnIntermediate.clone(), self.State, payload).await),
+            match hdr.op_code {
+                ws::OP_PING => Self::answer_ping(self.on_intermediate.clone(), self.state, &mut payload).await,
+                ws::OP_CLOSE => Err(Self::answer_close(self.on_intermediate.clone(), self.state, payload).await),
                 _ => Ok(()),
             }
         }
 
         // Answers a ping with a pong of the same payload.
-        async fn answerPing(w: Option<ConnWriterRef<'_>>, s: ws::State, payload: &mut [u8]) -> std::io::Result<()> {
+        async fn answer_ping(w: Option<ConnWriterRef<'_>>, s: ws::State, payload: &mut [u8]) -> std::io::Result<()> {
             let Some(w) = w else {
                 return Ok(());
             };
             let mut w = w.lock().await;
             let mut out = Vec::new();
-            writeFrame(&mut out, s, ws::OpPong, payload);
+            write_frame(&mut out, s, ws::OP_PONG, payload);
             w.write_all(&out).await
         }
 
         // Echoes the close frame back and returns the error that ends the reader.
-        async fn answerClose(w: Option<ConnWriterRef<'_>>, s: ws::State, mut payload: Vec<u8>) -> std::io::Error {
-            let (code, reason) = closeReason(&payload);
+        async fn answer_close(w: Option<ConnWriterRef<'_>>, s: ws::State, mut payload: Vec<u8>) -> std::io::Error {
+            let (code, reason) = close_reason(&payload);
             if let Some(w) = w {
                 let mut w = w.lock().await;
                 let mut out = Vec::new();
-                writeFrame(&mut out, s, ws::OpClose, &mut payload);
+                write_frame(&mut out, s, ws::OP_CLOSE, &mut payload);
                 let _ = w.write_all(&out).await;
             }
-            std::io::Error::new(std::io::ErrorKind::ConnectionAborted, ClosedError { Code: code, Reason: reason })
+            std::io::Error::new(std::io::ErrorKind::ConnectionAborted, ClosedError { code: code, reason: reason })
         }
     }
 
     // frame (bytes) for state s
-    pub(crate) fn writeFrame(out: &mut Vec<u8>, s: ws::State, op: ws::OpCode, p: &mut [u8]) {
-        let mut ww = wsWriter { tmp: [0u8; ws::MaxHeaderSize] };
-        let frame = if s.ClientSide() { ws::MaskFrameInPlace(ws::NewFrame(op, true, p)) } else { ws::NewFrame(op, true, p) };
-        let _ = ww.writeFrame(out, frame);
+    pub(crate) fn write_frame(out: &mut Vec<u8>, s: ws::State, op: ws::OpCode, p: &mut [u8]) {
+        let mut ww = WsWriter { tmp: [0u8; ws::MAX_HEADER_SIZE] };
+        let frame = if s.client_side() { ws::mask_frame_in_place(ws::new_frame(op, true, p)) } else { ws::new_frame(op, true, p) };
+        let _ = ww.write_frame(out, frame);
     }
 
     // readPayload reads exactly n bytes; the buffer grows with the bytes that arrive instead of being sized from the
     // (peer-controlled) announced length.
-    pub(crate) async fn readPayload<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n: i64) -> std::io::Result<Vec<u8>> {
-        let mut payload = Vec::with_capacity((n as usize).min(ws::MaxPrealloc));
+    pub(crate) async fn read_payload<R: tokio::io::AsyncRead + Unpin>(r: &mut R, n: i64) -> std::io::Result<Vec<u8>> {
+        let mut payload = Vec::with_capacity((n as usize).min(ws::MAX_PREALLOC));
         let got = r.take(n as u64).read_to_end(&mut payload).await?;
         if got as i64 != n {
             return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
@@ -169,45 +169,45 @@ pub mod wsutil {
     }
 
     // ReadData reads the next data message from rw.
-    pub async fn ReadData<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(rw: &mut RW, s: ws::State) -> Result<(Vec<u8>, ws::OpCode)> {
+    pub async fn read_data<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(rw: &mut RW, s: ws::State) -> Result<(Vec<u8>, ws::OpCode)> {
         let mut data: Vec<u8> = Vec::new();
-        let mut op = ws::OpContinuation;
+        let mut op = ws::OP_CONTINUATION;
         loop {
-            let h = ws::ReadHeader(rw).await?;
-            let mut payload = readPayload(rw, h.Length).await?;
-            if h.Masked {
-                ws::Cipher(&mut payload, h.Mask, 0);
+            let h = ws::read_header(rw).await?;
+            let mut payload = read_payload(rw, h.length).await?;
+            if h.masked {
+                ws::cipher(&mut payload, h.mask, 0);
             }
-            if h.OpCode.IsControl() {
-                answerControl(rw, s, h.OpCode, &mut payload).await?;
+            if h.op_code.is_control() {
+                answer_control(rw, s, h.op_code, &mut payload).await?;
                 continue;
             }
-            if h.OpCode != ws::OpContinuation {
-                op = h.OpCode;
+            if h.op_code != ws::OP_CONTINUATION {
+                op = h.op_code;
             }
             data.extend_from_slice(&payload);
-            if h.Fin {
+            if h.fin {
                 return Ok((data, op));
             }
         }
     }
 
     // Answers a control frame read by ReadData: pongs a ping, fails on close.
-    async fn answerControl<W: tokio::io::AsyncWrite + Unpin>(
+    async fn answer_control<W: tokio::io::AsyncWrite + Unpin>(
         w: &mut W,
         s: ws::State,
         op: ws::OpCode,
         payload: &mut [u8],
     ) -> Result<()> {
         match op {
-            ws::OpPing => {
+            ws::OP_PING => {
                 let mut out = Vec::new();
-                writeFrame(&mut out, s, ws::OpPong, payload);
+                write_frame(&mut out, s, ws::OP_PONG, payload);
                 w.write_all(&out).await?;
             }
-            ws::OpClose => {
-                let (code, reason) = closeReason(payload);
-                return Err(ClosedError { Code: code, Reason: reason }.into());
+            ws::OP_CLOSE => {
+                let (code, reason) = close_reason(payload);
+                return Err(ClosedError { code: code, reason: reason }.into());
             }
             _ => {}
         }
@@ -215,49 +215,49 @@ pub mod wsutil {
     }
 
     // The status code and the reason text of a close frame payload.
-    fn closeReason(payload: &[u8]) -> (u16, String) {
+    fn close_reason(payload: &[u8]) -> (u16, String) {
         let code = if payload.len() >= 2 { u16::from_be_bytes([payload[0], payload[1]]) } else { 1005 };
         let reason = if payload.len() > 2 { String::from_utf8_lossy(&payload[2..]).to_string() } else { String::new() };
         (code, reason)
     }
 
     // ReadClientData reads the next data message from a client (server side).
-    pub async fn ReadClientData<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(rw: &mut RW) -> Result<(Vec<u8>, ws::OpCode)> {
-        ReadData(rw, ws::StateServerSide).await
+    pub async fn read_client_data<RW: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(rw: &mut RW) -> Result<(Vec<u8>, ws::OpCode)> {
+        read_data(rw, ws::STATE_SERVER_SIDE).await
     }
 
     // WriteMessage writes a single frame with payload p.
-    pub async fn WriteMessage<W: tokio::io::AsyncWrite + Unpin>(w: &mut W, s: ws::State, op: ws::OpCode, mut p: Vec<u8>) -> Result<()> {
-        let mut out = Vec::with_capacity(p.len() + ws::MaxHeaderSize);
-        writeFrame(&mut out, s, op, &mut p);
+    pub async fn write_message<W: tokio::io::AsyncWrite + Unpin>(w: &mut W, s: ws::State, op: ws::OpCode, mut p: Vec<u8>) -> Result<()> {
+        let mut out = Vec::with_capacity(p.len() + ws::MAX_HEADER_SIZE);
+        write_frame(&mut out, s, op, &mut p);
         w.write_all(&out).await?;
         Ok(())
     }
 }
 
-pub(crate) fn gridLogIf(ctx: &Ctx, err: impl GridErr) {
+pub(crate) fn grid_log_if(ctx: &Ctx, err: impl GridErr) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if let Some(e) = err.as_err() {
-        logger::LogIf(ctx, "grid", e, &[]);
+        logger::log_if(ctx, "grid", e, &[]);
     }
 }
 
-pub(crate) fn gridLogIfNot(ctx: &Ctx, err: impl GridErr, ignored: &[&str]) {
+pub(crate) fn grid_log_if_not(ctx: &Ctx, err: impl GridErr, ignored: &[&str]) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if let Some(e) = err.as_err() {
         // the ignorable errors of the socket layer exist only as text (net.ErrClosed, a closed peer)
         let texts: Vec<s3lite_errkit::ErrText> = ignored.iter().map(|s| s3lite_errkit::ErrText(s)).collect();
-        logger::LogIfNot(ctx, "grid", Some(e), &s3lite_errkit::as_matchers(&texts));
+        logger::log_if_not(ctx, "grid", Some(e), &s3lite_errkit::as_matchers(&texts));
     }
 }
 
-pub(crate) fn gridLogOnceIf(ctx: &Ctx, err: impl GridErr, id: &str) {
+pub(crate) fn grid_log_once_if(ctx: &Ctx, err: impl GridErr, id: &str) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if let Some(e) = err.as_err() {
-        logger::LogOnceIf(ctx, "grid", e, id, &[]);
+        logger::log_once_if(ctx, "grid", e, id, &[]);
     }
 }
 
@@ -266,8 +266,8 @@ pub(crate) fn gridLogOnceIf(ctx: &Ctx, err: impl GridErr, id: &str) {
 // this server or from the remote.
 pub struct Connection {
     // Non-atomic
-    pub Remote: String,
-    pub Local: String,
+    pub remote_host: String,
+    pub local: String,
 
     // ID of this connection instance.
     pub id: uuid::Uuid,
@@ -276,145 +276,145 @@ pub struct Connection {
     pub ctx: Ctx,
 
     // Active mux connections.
-    pub outgoing: MapOf<u64, Arc<muxClient>>,
+    pub outgoing: MapOf<u64, Arc<MuxClient>>,
 
     // Incoming streams
-    pub inStream: MapOf<u64, Arc<muxServer>>,
+    pub in_stream: MapOf<u64, Arc<MuxServer>>,
 
     // outQueue is the output queue
-    pub outQueueTx: mpsc::Sender<Vec<u8>>,
-    pub outQueueRx: tokio::sync::Mutex<mpsc::Receiver<Vec<u8>>>,
+    pub out_queue_tx: mpsc::Sender<Vec<u8>>,
+    pub out_queue_rx: tokio::sync::Mutex<mpsc::Receiver<Vec<u8>>>,
 
     // Client or serverside.
     pub side: ws::State,
 
     // Dialer for outgoing connections.
     pub dial: ConnDialer,
-    pub authFn: AuthFn,
+    pub auth_fn: AuthFn,
 
-    pub handlers: Arc<parking_lot::RwLock<super::super::handlers::handlers>>,
+    pub handlers: Arc<parking_lot::RwLock<super::super::handlers::Handlers>>,
 
     pub remote: Arc<RemoteClient>,
     // clientPingInterval / connPingInterval / debug*Conn / blockMessages live under connMu (see connDebug).
-    pub blockConnect: Option<tokio::sync::watch::Receiver<bool>>,
+    pub block_connect: Option<tokio::sync::watch::Receiver<bool>>,
 
-    pub incomingBytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record incoming bytes.
-    pub outgoingBytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record outgoing bytes.
-    pub trace: Option<Arc<tracer>>,                            // tracer for this connection.
-    pub baseFlags: Flags,
+    pub incoming_bytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record incoming bytes.
+    pub outgoing_bytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record outgoing bytes.
+    pub trace: Option<Arc<Tracer>>,                            // tracer for this connection.
+    pub base_flags: Flags,
     // Deadline of a single (non streaming) request whose context has none (ManagerOptions::SingleRequestTimeout).
-    pub singleRequestTimeout: Duration,
+    pub single_request_timeout: Duration,
 
-    pub(crate) connMu: parking_lot::Mutex<connDebug>,
+    pub(crate) conn_mu: parking_lot::Mutex<ConnDebug>,
 
     // Counters and synchronization state, all idle in a new connection. Like the fields of a Go embedded
     // struct their names are promoted: c.state is c.runtime.state (see the Deref impl).
-    pub runtime: connRuntime,
+    pub runtime: ConnRuntime,
 }
 
 // The part of a Connection that starts out idle.
-pub struct connRuntime {
+pub struct ConnRuntime {
     // NextID is the next ID that can be used (atomic).
-    pub NextID: AtomicU64,
+    pub next_id: AtomicU64,
 
     // LastPong is last pong time (atomic)
     // Only valid when StateConnected.
-    pub LastPong: AtomicI64,
+    pub last_pong: AtomicI64,
 
     // State of the connection (atomic)
     pub state: AtomicU32,
 
     // Remote uuid, if we have been connected.
-    pub remoteID: parking_lot::Mutex<Option<uuid::Uuid>>,
+    pub remote_id: parking_lot::Mutex<Option<uuid::Uuid>>,
     // held across handleMessages hand-off: use raw lock/force_unlock.
-    pub reconnectMu: parking_lot::Mutex<()>,
+    pub reconnect_mu: parking_lot::Mutex<()>,
 
-    pub handleMsgWg: WaitGroup,
+    pub handle_msg_wg: WaitGroup,
 
     // connChange will be signaled whenever State has been updated, or at regular intervals.
     // Holding the lock allows safe reads of State, and guarantees that changes will be detected.
-    pub connChange: tokio::sync::Notify,
-    pub connChangeL: parking_lot::Mutex<()>,
+    pub conn_change: tokio::sync::Notify,
+    pub conn_change_l: parking_lot::Mutex<()>,
 
-    pub outBytes: Arc<AtomicI64>,
-    pub inBytes: Arc<AtomicI64>,
-    pub inMessages: AtomicI64,
-    pub outMessages: AtomicI64,
+    pub out_bytes: Arc<AtomicI64>,
+    pub in_bytes: Arc<AtomicI64>,
+    pub in_messages: AtomicI64,
+    pub out_messages: AtomicI64,
     pub reconnects: AtomicI64,
-    pub lastConnect: parking_lot::Mutex<Option<SystemTime>>,
-    pub lastPingDur: AtomicI64,
+    pub last_connect: parking_lot::Mutex<Option<SystemTime>>,
+    pub last_ping_dur: AtomicI64,
 
     // For testing only
-    pub addDeadline: parking_lot::Mutex<Duration>,
+    pub add_deadline: parking_lot::Mutex<Duration>,
 
     // weak self reference (Go has pointer identity for free)
     pub me: std::sync::Weak<Connection>,
 }
 
-impl Default for connRuntime {
+impl Default for ConnRuntime {
     fn default() -> Self {
         Self {
-            NextID: AtomicU64::new(0),
-            LastPong: AtomicI64::new(0),
-            state: AtomicU32::new(StateUnconnected),
-            remoteID: parking_lot::Mutex::new(None),
-            reconnectMu: parking_lot::Mutex::new(()),
-            handleMsgWg: WaitGroup::default(),
-            connChange: tokio::sync::Notify::new(),
-            connChangeL: parking_lot::Mutex::new(()),
-            outBytes: Arc::new(AtomicI64::new(0)),
-            inBytes: Arc::new(AtomicI64::new(0)),
-            inMessages: AtomicI64::new(0),
-            outMessages: AtomicI64::new(0),
+            next_id: AtomicU64::new(0),
+            last_pong: AtomicI64::new(0),
+            state: AtomicU32::new(STATE_UNCONNECTED),
+            remote_id: parking_lot::Mutex::new(None),
+            reconnect_mu: parking_lot::Mutex::new(()),
+            handle_msg_wg: WaitGroup::default(),
+            conn_change: tokio::sync::Notify::new(),
+            conn_change_l: parking_lot::Mutex::new(()),
+            out_bytes: Arc::new(AtomicI64::new(0)),
+            in_bytes: Arc::new(AtomicI64::new(0)),
+            in_messages: AtomicI64::new(0),
+            out_messages: AtomicI64::new(0),
             reconnects: AtomicI64::new(0),
-            lastConnect: parking_lot::Mutex::new(None),
-            lastPingDur: AtomicI64::new(0),
-            addDeadline: parking_lot::Mutex::new(Duration::ZERO),
+            last_connect: parking_lot::Mutex::new(None),
+            last_ping_dur: AtomicI64::new(0),
+            add_deadline: parking_lot::Mutex::new(Duration::ZERO),
             me: std::sync::Weak::new(),
         }
     }
 }
 
 impl std::ops::Deref for Connection {
-    type Target = connRuntime;
-    fn deref(&self) -> &connRuntime {
+    type Target = ConnRuntime;
+    fn deref(&self) -> &ConnRuntime {
         &self.runtime
     }
 }
 
 // State guarded by connMu.
-pub(crate) struct connDebug {
-    pub clientPingInterval: Duration,
-    pub connPingInterval: Duration,
-    pub debugInConn: Option<ConnHandle>,
-    pub debugOutConn: Option<ConnHandle>,
-    pub blockMessages: Option<tokio::sync::watch::Receiver<bool>>,
+pub(crate) struct ConnDebug {
+    pub client_ping_interval: Duration,
+    pub conn_ping_interval: Duration,
+    pub debug_in_conn: Option<ConnHandle>,
+    pub debug_out_conn: Option<ConnHandle>,
+    pub block_messages: Option<tokio::sync::watch::Receiver<bool>>,
 }
 
 // Subroute is a connection subroute that can be used to route to a specific handler with the same handler ID.
 pub struct Subroute {
-    pub Connection: Arc<Connection>, // embedded *Connection
-    pub trace: Option<Arc<tracer>>,
+    pub connection: Arc<Connection>, // embedded *Connection
+    pub trace: Option<Arc<Tracer>>,
     pub route: String,
-    pub subID: subHandlerID,
+    pub sub_id: SubHandlerID,
 }
 
 impl std::ops::Deref for Subroute {
     type Target = Connection;
     fn deref(&self) -> &Connection {
-        &self.Connection
+        &self.connection
     }
 }
 
 impl Connection {
     // String returns a string representation of the connection.
-    pub fn String(&self) -> String {
-        format!("{}->{}", self.Local, self.Remote)
+    pub fn string(&self) -> String {
+        format!("{}->{}", self.local, self.remote_host)
     }
 
     // StringReverse returns a string representation of the reverse connection.
-    pub(crate) fn StringReverse(&self) -> String {
-        format!("{}->{}", self.Remote, self.Local)
+    pub(crate) fn string_reverse(&self) -> String {
+        format!("{}->{}", self.remote_host, self.local)
     }
 
     pub fn arc(&self) -> Arc<Connection> {
@@ -429,27 +429,27 @@ pub type State = u32;
 
 // StateUnconnected is the initial state of a connection.
 // When the first message is sent it will attempt to connect.
-pub(crate) const StateUnconnected: State = 0;
+pub(crate) const STATE_UNCONNECTED: State = 0;
 
 // StateConnecting is the state from StateUnconnected while the connection is attempted to be established.
 // After this connection will be StateConnected or StateConnectionError.
-pub(crate) const StateConnecting: State = 1;
+pub(crate) const STATE_CONNECTING: State = 1;
 
 // StateConnected is the state when the connection has been established and is considered stable.
 // If the connection is lost, state will switch to StateConnecting.
-pub const StateConnected: State = 2;
+pub const STATE_CONNECTED: State = 2;
 
 // StateConnectionError is the state once a connection attempt has been made, and it failed.
 // The connection will remain in this stat until the connection has been successfully re-established.
-pub(crate) const StateConnectionError: State = 3;
+pub(crate) const STATE_CONNECTION_ERROR: State = 3;
 
 // StateShutdown is the state when the server has been shut down.
 // This will not be used under normal operation.
-pub(crate) const StateShutdown: State = 4;
+pub(crate) const STATE_SHUTDOWN: State = 4;
 
 // MaxDeadline is the maximum deadline allowed,
 // Approx 49 days.
-pub(crate) const MaxDeadline: Duration = Duration::from_millis(u32::MAX as u64);
+pub(crate) const MAX_DEADLINE: Duration = Duration::from_millis(u32::MAX as u64);
 
 // ContextDialer is a dialer that can be used to dial a remote.
 #[derive(Clone)]
@@ -457,14 +457,14 @@ pub struct ContextDialer(pub Arc<dyn Fn(Ctx, String, String) -> BoxFuture<'stati
 
 impl ContextDialer {
     // DialContext implements the Dialer interface.
-    pub async fn DialContext(&self, ctx: Ctx, network: String, address: String) -> Result<NetConn> {
+    pub async fn dial_context(&self, ctx: Ctx, network: String, address: String) -> Result<NetConn> {
         (self.0)(ctx, network, address).await
     }
 }
 
-pub(crate) const defaultOutQueue: usize = 65535; // kind of close to max open fds per user
-pub(crate) const readBufferSize: usize = 32 << 10; // 32 KiB is the most optimal on Linux
-pub(crate) const writeBufferSize: usize = 32 << 10; // 32 KiB is the most optimal on Linux
-pub const defaultDialTimeout: Duration = Duration::from_secs(2);
-pub const connPingInterval: Duration = Duration::from_secs(10);
-pub const connWriteTimeout: Duration = Duration::from_secs(3);
+pub(crate) const DEFAULT_OUT_QUEUE: usize = 65535; // kind of close to max open fds per user
+pub(crate) const READ_BUFFER_SIZE: usize = 32 << 10; // 32 KiB is the most optimal on Linux
+pub(crate) const WRITE_BUFFER_SIZE: usize = 32 << 10; // 32 KiB is the most optimal on Linux
+pub const DEFAULT_DIAL_TIMEOUT: Duration = Duration::from_secs(2);
+pub const CONN_PING_INTERVAL: Duration = Duration::from_secs(10);
+pub const CONN_WRITE_TIMEOUT: Duration = Duration::from_secs(3);

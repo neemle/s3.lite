@@ -97,13 +97,13 @@ pub struct BatchJobExpirePurge {
     #[serde(skip)]
     pub col: i64,
     #[serde(rename = "retainVersions", default)]
-    pub RetainVersions: i64,
+    pub retain_versions: i64,
 }
 
 impl BatchJobExpirePurge {
     // Validate returns nil if value is valid, ie > 0.
-    pub fn Validate(&self) -> Result<()> {
-        if self.RetainVersions < 0 {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.retain_versions < 0 {
             return Err(BatchJobYamlErr {
                 line: self.line,
                 col: self.col,
@@ -122,69 +122,69 @@ pub struct BatchJobExpireFilter {
     #[serde(skip)]
     pub col: i64,
     #[serde(rename = "olderThan", default)]
-    pub OlderThan: xtime::Duration,
+    pub older_than: xtime::Duration,
     #[serde(rename = "createdBefore", default)]
-    pub CreatedBefore: Option<Timestamp>,
+    pub created_before: Option<Timestamp>,
     #[serde(rename = "tags", default)]
-    pub Tags: Vec<BatchJobKV>,
+    pub tags: Vec<BatchJobKV>,
     #[serde(rename = "metadata", default)]
-    pub Metadata: Vec<BatchJobKV>,
+    pub metadata: Vec<BatchJobKV>,
     #[serde(rename = "size", default)]
-    pub Size: BatchJobSizeFilter,
+    pub size: BatchJobSizeFilter,
     #[serde(rename = "type", default)]
-    pub Type: String,
+    pub type_: String,
     #[serde(rename = "name", default)]
-    pub Name: String,
+    pub name: String,
     #[serde(rename = "purge", default)]
-    pub Purge: BatchJobExpirePurge,
+    pub purge: BatchJobExpirePurge,
 }
 
 impl BatchJobExpireFilter {
     // Matches returns true if obj matches the filter conditions specified in ef.
-    pub fn Matches(&self, obj: &ObjectInfo, now: Timestamp) -> bool {
-        if self.Type == BatchJobExpireObject {
-            if obj.DeleteMarker {
+    pub fn matches(&self, obj: &ObjectInfo, now: Timestamp) -> bool {
+        if self.type_ == BATCH_JOB_EXPIRE_OBJECT {
+            if obj.delete_marker {
                 return false;
             }
-        } else if self.Type == BatchJobExpireDeleted {
-            if !obj.DeleteMarker {
+        } else if self.type_ == BATCH_JOB_EXPIRE_DELETED {
+            if !obj.delete_marker {
                 return false;
             }
         } else {
             // we should never come here, Validate should have caught this.
-            batchLogOnceIf(&Ctx::default(), anyhow!("invalid filter type: {}", self.Type), &self.Type, &[]);
+            batch_log_once_if(&Ctx::default(), anyhow!("invalid filter type: {}", self.type_), &self.type_, &[]);
             return false;
         }
 
-        if !self.Name.is_empty() && !wildcard::Match(&self.Name, &obj.Name) {
+        if !self.name.is_empty() && !wildcard::match_(&self.name, &obj.name) {
             return false;
         }
-        if self.OlderThan.D() > Duration::ZERO && now.signed_duration_since(*obj.ModTime) <= chrono::Duration::from_std(self.OlderThan.D()).unwrap() {
+        if self.older_than.d() > Duration::ZERO && now.signed_duration_since(*obj.mod_time) <= chrono::Duration::from_std(self.older_than.d()).unwrap() {
             return false;
         }
 
-        if let Some(createdBefore) = self.CreatedBefore.as_ref()
-            && !(obj.ModTime < *createdBefore) {
+        if let Some(created_before) = self.created_before.as_ref()
+            && !(obj.mod_time < *created_before) {
                 return false;
             }
 
-        if !self.Tags.is_empty() && !obj.DeleteMarker {
+        if !self.tags.is_empty() && !obj.delete_marker {
             // Only parse object tags if tags filter is specified.
-            let mut tagMap: HashMap<String, String> = HashMap::new();
-            if !obj.UserTags.is_empty() {
-                let t = match tags::ParseObjectTags(&obj.UserTags) {
+            let mut tag_map: HashMap<String, String> = HashMap::new();
+            if !obj.user_tags.is_empty() {
+                let t = match tags::parse_object_tags(&obj.user_tags) {
                     Ok(t) => t,
                     Err(_err) => return false,
                 };
-                tagMap = t.ToMap();
+                tag_map = t.to_map();
             }
 
-            for kv in self.Tags.iter() {
+            for kv in self.tags.iter() {
                 // Object (version) must match all tags specified in
                 // the filter
                 let mut matched = false;
-                for (t, v) in tagMap.iter() {
-                    if kv.Match(&BatchJobKV { Key: t.clone(), Value: v.clone(), ..Default::default() }) {
+                for (t, v) in tag_map.iter() {
+                    if kv.match_(&BatchJobKV { key: t.clone(), value: v.clone(), ..Default::default() }) {
                         matched = true;
                     }
                 }
@@ -194,18 +194,18 @@ impl BatchJobExpireFilter {
             }
         }
 
-        if !self.Metadata.is_empty() && !obj.DeleteMarker {
-            for kv in self.Metadata.iter() {
+        if !self.metadata.is_empty() && !obj.delete_marker {
+            for kv in self.metadata.iter() {
                 // Object (version) must match all x-amz-meta and
                 // standard metadata headers
                 // specified in the filter
                 let mut matched = false;
-                for (k, v) in obj.UserDefined.iter() {
-                    if !stringsHasPrefixFold(k, "x-amz-meta-") && !isStandardHeader(k) {
+                for (k, v) in obj.user_defined.iter() {
+                    if !strings_has_prefix_fold(k, "x-amz-meta-") && !is_standard_header(k) {
                         continue;
                     }
                     // We only need to match x-amz-meta or standardHeaders
-                    if kv.Match(&BatchJobKV { Key: k.clone(), Value: v.clone(), ..Default::default() }) {
+                    if kv.match_(&BatchJobKV { key: k.clone(), value: v.clone(), ..Default::default() }) {
                         matched = true;
                     }
                 }
@@ -215,14 +215,14 @@ impl BatchJobExpireFilter {
             }
         }
 
-        self.Size.InRange(obj.Size)
+        self.size.in_range(obj.size)
     }
 
     // Validate returns nil if ef has valid fields, validation error otherwise.
-    pub fn Validate(&self) -> Result<()> {
-        if self.Type == BatchJobExpireObject {
-        } else if self.Type == BatchJobExpireDeleted {
-            if !self.Tags.is_empty() || !self.Metadata.is_empty() {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.type_ == BATCH_JOB_EXPIRE_OBJECT {
+        } else if self.type_ == BATCH_JOB_EXPIRE_DELETED {
+            if !self.tags.is_empty() || !self.metadata.is_empty() {
                 return Err(BatchJobYamlErr {
                     line: self.line,
                     col: self.col,
@@ -237,17 +237,17 @@ impl BatchJobExpireFilter {
             }.into());
         }
 
-        for tag in self.Tags.iter() {
-            tag.Validate()?;
+        for tag in self.tags.iter() {
+            tag.ensure_valid()?;
         }
 
-        for meta in self.Metadata.iter() {
-            meta.Validate()?;
+        for meta in self.metadata.iter() {
+            meta.ensure_valid()?;
         }
-        self.Purge.Validate()?;
-        self.Size.Validate()?;
-        if let Some(createdBefore) = self.CreatedBefore.as_ref()
-            && !(*createdBefore < Timestamp::now()) {
+        self.purge.ensure_valid()?;
+        self.size.ensure_valid()?;
+        if let Some(created_before) = self.created_before.as_ref()
+            && !(*created_before < Timestamp::now()) {
                 return Err(BatchJobYamlErr {
                     line: self.line,
                     col: self.col,
@@ -259,9 +259,9 @@ impl BatchJobExpireFilter {
 }
 
 // BatchJobExpireObject - object type
-pub(crate) const BatchJobExpireObject: &str = "object";
+pub(crate) const BATCH_JOB_EXPIRE_OBJECT: &str = "object";
 // BatchJobExpireDeleted - delete marker type
-pub(crate) const BatchJobExpireDeleted: &str = "deleted";
+pub(crate) const BATCH_JOB_EXPIRE_DELETED: &str = "deleted";
 
 // BatchJobExpire represents configuration parameters for a batch expiration
 // job typically supplied in yaml form
@@ -272,37 +272,37 @@ pub struct BatchJobExpire {
     #[serde(skip)]
     pub col: i64,
     #[serde(rename = "apiVersion", default)]
-    pub APIVersion: String,
+    pub api_version: String,
     #[serde(rename = "bucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "prefix", default)]
-    pub(crate) Prefix: BatchJobPrefix,
+    pub(crate) prefix: BatchJobPrefix,
     #[serde(rename = "notify", default)]
-    pub NotificationCfg: BatchJobNotification,
+    pub notification_cfg: BatchJobNotification,
     #[serde(rename = "retry", default)]
-    pub Retry: BatchJobRetry,
+    pub retry: BatchJobRetry,
     #[serde(rename = "rules", default)]
-    pub Rules: Vec<BatchJobExpireFilter>,
+    pub rules: Vec<BatchJobExpireFilter>,
 }
 
 impl BatchJobExpire {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn Notify(&self, repl: &ReplState, ctx: &Ctx, body: Vec<u8>) -> Result<()> {
-        if self.NotificationCfg.Endpoint.is_empty() {
+    pub async fn notify(&self, repl: &ReplState, ctx: &Ctx, body: Vec<u8>) -> Result<()> {
+        if self.notification_cfg.endpoint.is_empty() {
             return Ok(());
         }
 
         // context.WithTimeout(ctx, 10*time.Second)
         let fut = async {
-            let mut req = ::http::Request::post(self.NotificationCfg.Endpoint.as_str());
-            if !self.NotificationCfg.Token.is_empty() {
-                req = req.header("Authorization", self.NotificationCfg.Token.as_str());
+            let mut req = ::http::Request::post(self.notification_cfg.endpoint.as_str());
+            if !self.notification_cfg.token.is_empty() {
+                req = req.header("Authorization", self.notification_cfg.token.as_str());
             }
 
             let Some(clnt) = repl.instance_transport() else {
                 return Err(anyhow!("remote instance transport is not initialized"));
             };
-            let resp = clnt.RoundTrip(req.body(Bytes::from(body))?).await?;
+            let resp = clnt.round_trip(req.body(Bytes::from(body))?).await?;
 
             if resp.status() != ::http::StatusCode::OK {
                 return Err(anyhow!("{}", resp.status()));
@@ -319,25 +319,25 @@ impl BatchJobExpire {
     }
 }
 
-pub(crate) const batchExpireName: &str = "batch-expire.bin";
-pub(crate) const batchExpireFormat: u16 = 1;
-pub(crate) const batchExpireVersionV1: u16 = 1;
-pub(crate) const batchExpireVersion: u16 = batchExpireVersionV1;
-pub(crate) const batchExpireAPIVersion: &str = "v1";
-pub(crate) const batchExpireJobDefaultRetries: i64 = 3;
-pub(crate) const batchExpireJobDefaultRetryDelay: Duration = Duration::from_millis(250);
+pub(crate) const BATCH_EXPIRE_NAME: &str = "batch-expire.bin";
+pub(crate) const BATCH_EXPIRE_FORMAT: u16 = 1;
+pub(crate) const BATCH_EXPIRE_VERSION_V1: u16 = 1;
+pub(crate) const BATCH_EXPIRE_VERSION: u16 = BATCH_EXPIRE_VERSION_V1;
+pub(crate) const BATCH_EXPIRE_API_VERSION: &str = "v1";
+pub(crate) const BATCH_EXPIRE_JOB_DEFAULT_RETRIES: i64 = 3;
+pub(crate) const BATCH_EXPIRE_JOB_DEFAULT_RETRY_DELAY: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Default)]
-pub(crate) struct expireObjInfo {
-    pub ObjectInfo: ObjectInfo,
-    pub ExpireAll: bool,
-    pub DeleteMarkerCount: i64,
+pub(crate) struct ExpireObjInfo {
+    pub object_info: ObjectInfo,
+    pub expire_all: bool,
+    pub delete_marker_count: i64,
 }
 
 // embedded ObjectInfo
-impl std::ops::Deref for expireObjInfo {
+impl std::ops::Deref for ExpireObjInfo {
     type Target = ObjectInfo;
     fn deref(&self) -> &ObjectInfo {
-        &self.ObjectInfo
+        &self.object_info
     }
 }

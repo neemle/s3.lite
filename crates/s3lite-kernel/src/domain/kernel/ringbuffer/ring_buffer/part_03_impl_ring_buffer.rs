@@ -6,25 +6,25 @@ use crate::prelude::*;
 impl RingBuffer {
     /// CloseWriter closes the writer.
     /// Reads will return any remaining bytes and io.EOF.
-    pub fn CloseWriter(&self) {
-        self.setErr(None, Some(RbErr::EOF));
+    pub fn close_writer(&self) {
+        self.set_err(None, Some(RbErr::EOF));
     }
 
     /// Flush waits for the buffer to be empty and fully read.
     /// If not blocking ErrIsNotEmpty will be returned if the buffer still contains data.
-    pub fn Flush(&self) -> Option<RbErr> {
+    pub fn flush_pending(&self) -> Option<RbErr> {
         let mut g = self.mu.lock();
-        while g.w != g.r || g.isFull {
-            if let Some(err) = self.readErr(Some(&g)) {
+        while g.w != g.r || g.is_full {
+            if let Some(err) = self.read_err(Some(&g)) {
                 return (err != RbErr::EOF).then_some(err);
             }
             if !g.block {
-                return Some(ErrIsNotEmpty);
+                return Some(ERR_IS_NOT_EMPTY);
             }
-            self.readCond.wait(&mut g);
+            self.read_cond.wait(&mut g);
         }
 
-        let err = self.readErr(Some(&g));
+        let err = self.read_err(Some(&g));
         if err == Some(RbErr::EOF) {
             return None;
         }
@@ -32,50 +32,50 @@ impl RingBuffer {
     }
 
     /// Reset the read pointer and writer pointer to zero.
-    pub fn Reset(&self) {
+    pub fn reset(&self) {
         let mut g = self.mu.lock();
 
         // Set error so any readers/writers will return immediately.
-        self.setErr(Some(&mut *g), Some(RbErr::Other("reset called".to_string())));
+        self.set_err(Some(&mut *g), Some(RbErr::Other("reset called".to_string())));
         if g.block {
-            self.readCond.notify_all();
-            self.writeCond.notify_all();
+            self.read_cond.notify_all();
+            self.write_cond.notify_all();
         }
 
         // Unlock the mutex so readers/writers can finish.
         // r.mu.Unlock(); r.wg.Wait(); r.mu.Lock()
         while g.wg > 0 {
-            self.wgCond.wait(&mut g);
+            self.wg_cond.wait(&mut g);
         }
         g.r = 0;
         g.w = 0;
         g.err = None;
-        g.isFull = false;
+        g.is_full = false;
     }
 
     /// WriteCloser returns a WriteCloser that writes to the ring buffer.
     /// When the returned WriteCloser is closed, it will wait for all data to be read before returning.
-    pub fn WriteCloser(self: &Arc<Self>) -> Box<dyn IoWriteCloser + Send> {
-        Box::new(writeCloser {
-            RingBuffer: self.clone(),
+    pub fn write_closer(self: &Arc<Self>) -> Box<dyn IoWriteCloser + Send> {
+        Box::new(WriteCloser {
+            ring_buffer: self.clone(),
         })
     }
 }
 
-pub(crate) struct writeCloser {
-    pub RingBuffer: Arc<RingBuffer>,
+pub(crate) struct WriteCloser {
+    pub ring_buffer: Arc<RingBuffer>,
 }
 
-impl std::ops::Deref for writeCloser {
+impl std::ops::Deref for WriteCloser {
     type Target = RingBuffer;
     fn deref(&self) -> &RingBuffer {
-        &self.RingBuffer
+        &self.ring_buffer
     }
 }
 
-impl std::io::Write for writeCloser {
+impl std::io::Write for WriteCloser {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let (n, err) = self.RingBuffer.Write(buf);
+        let (n, err) = self.ring_buffer.write_from(buf);
         err.map_or(Ok(n), |e| Err(std::io::Error::other(e)))
     }
 
@@ -84,12 +84,12 @@ impl std::io::Write for writeCloser {
     }
 }
 
-impl IoWriter for writeCloser {}
+impl IoWriter for WriteCloser {}
 
-impl IoCloser for writeCloser {
+impl IoCloser for WriteCloser {
     /// Close provides a close method for the WriteCloser.
-    fn Close(&mut self) -> Result<()> {
-        self.CloseWriter();
-        self.Flush().map_or_else(|| Ok(()), |e| Err(e.into()))
+    fn close(&mut self) -> Result<()> {
+        self.close_writer();
+        self.flush_pending().map_or_else(|| Ok(()), |e| Err(e.into()))
     }
 }

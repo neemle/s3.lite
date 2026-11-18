@@ -4,27 +4,27 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl erasureObjects {
-    pub(crate) async fn readMultipartUploadCandidate(&self, s: &multipartScan, bucket: &str, candidate: &str, source: Option<&dyn StorageAPI>) -> Result<(MultipartInfo, bool, bool)> {
+impl ErasureObjects {
+    pub(crate) async fn read_multipart_upload_candidate(&self, s: &MultipartScan, bucket: &str, candidate: &str, source: Option<&dyn StorageAPI>) -> Result<(MultipartInfo, bool, bool)> {
         if s.ctx.err().is_some() {
             return Err(SlowDown {}.into());
         }
         // strings.Cut(candidate, SlashSeparator)
-        let (shaDir, uploadUUID, ok) = match candidate.split_once(SlashSeparator) {
+        let (sha_dir, upload_uuid, ok) = match candidate.split_once(SLASH_SEPARATOR) {
             Some((a, b)) => (a, b, true),
             None => (candidate, "", false),
         };
-        if !ok || shaDir.is_empty() || uploadUUID.is_empty() || uploadUUID.contains(SlashSeparator) {
+        if !ok || sha_dir.is_empty() || upload_uuid.is_empty() || upload_uuid.contains(SLASH_SEPARATOR) {
             return Err(MultipartListingError::MultipartListingIdentity.into());
         }
         if !s.preflight
             && !bucket.is_empty()
             && let Some(source) = source
         {
-            let fi = source.ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
+            let fi = source.read_version(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), candidate.to_string()), version_id: "".to_string() }, ReadOptions::default()).await;
             if let Ok(fi) = fi {
-                let (storedBucket, _, valid) = self.multipartIdentity(&fi, shaDir);
-                if valid && storedBucket != bucket {
+                let (stored_bucket, _, valid) = self.multipart_identity(&fi, sha_dir);
+                if valid && stored_bucket != bucket {
                     return Ok((MultipartInfo::default(), false, false));
                 }
             }
@@ -34,19 +34,19 @@ impl erasureObjects {
         }
         // defer func() { <-s.metadataSlots }() -- the permit is dropped on return
         let _permit = tokio::select! {
-            p = s.metadataSlots.acquire() => p.unwrap(),
+            p = s.metadata_slots.acquire() => p.unwrap(),
             _ = s.ctx.cancelled() => {
                 return Err(SlowDown {}.into());
             }
         };
-        let disks = (self.getDisks)();
-        let (metadata, mut errs) = readAllFileInfo(&s.ctx, &disks, bucket, self.sys().multipart(), candidate, "", false, false).await;
+        let disks = (self.get_disks)();
+        let (metadata, mut errs) = read_all_file_info(&s.ctx, &disks, bucket, self.sys().multipart(), candidate, "", false, false).await;
         if s.preflight {
             // The diagnostic counts even a single readable legacy copy. It does not
             // gate listing; unreadable copies still prevent a complete diagnosis.
             let mut oldest = MultipartInfo::default();
             let mut legacy = false;
-            let nativeID = multipartUploadTime(uploadUUID).is_some();
+            let native_id = multipart_upload_time(upload_uuid).is_some();
             for i in 0..errs.len() {
                 if let Some(err) = errs[i].take() {
                     if s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileVersionNotFound) {
@@ -56,14 +56,14 @@ impl erasureObjects {
                     return Err(err);
                 }
                 let fi = &metadata[i];
-                let (storedBucket, storedObject, valid) = self.multipartIdentity(fi, shaDir);
-                let isLegacy = multipartLegacyIdentity(fi);
-                if !isLegacy && (!valid || !nativeID) {
+                let (stored_bucket, stored_object, valid) = self.multipart_identity(fi, sha_dir);
+                let is_legacy = multipart_legacy_identity(fi);
+                if !is_legacy && (!valid || !native_id) {
                     return Err(anyhow::Error::new(MultipartListingError::MultipartListingIdentity));
                 }
-                if isLegacy {
-                    let info = multipartUploadInfo(&self.deps.rt.deployment_id(), &storedBucket, &storedObject, uploadUUID, fi.ModTime.clone());
-                    if !legacy || info.Initiated < oldest.Initiated {
+                if is_legacy {
+                    let info = multipart_upload_info(&self.deps.rt.deployment_id(), &stored_bucket, &stored_object, upload_uuid, fi.mod_time.clone());
+                    if !legacy || info.initiated < oldest.initiated {
                         oldest = info;
                     }
                     legacy = true;
@@ -73,47 +73,47 @@ impl erasureObjects {
                 return Ok((oldest, false, true));
             }
         }
-        let (readQuorum, _) = objectQuorumFromMeta(&s.ctx, &metadata, &mut errs, self.defaultParityCount as i64)?;
-        let (_, modTime, etag) = listOnlineDisks(&disks, &metadata, &errs, readQuorum);
-        if let Some(err) = reduceReadQuorumErrs(&s.ctx, &mut errs, &objectOpIgnoredErrs, readQuorum) {
+        let (read_quorum, _) = object_quorum_from_meta(&s.ctx, &metadata, &mut errs, self.default_parity_count as i64)?;
+        let (_, mod_time, etag) = list_online_disks(&disks, &metadata, &errs, read_quorum);
+        if let Some(err) = reduce_read_quorum_errs(&s.ctx, &mut errs, &OBJECT_OP_IGNORED_ERRS, read_quorum) {
             return Err(err);
         }
-        let fi = pickValidFileInfo(&s.ctx, &metadata, modTime, &etag, readQuorum)?;
+        let fi = pick_valid_file_info(&s.ctx, &metadata, mod_time, &etag, read_quorum)?;
         // The generic metadata quorum does not compare these identity fields.
         // Contradictory readable copies cannot certify a historical upload: picking
         // a copy with missing fields must not silently hide a new-format record.
-        let legacy = multipartLegacyIdentity(&fi);
-        let (storedBucket, storedObject, valid) = self.multipartIdentity(&fi, shaDir);
+        let legacy = multipart_legacy_identity(&fi);
+        let (stored_bucket, stored_object, valid) = self.multipart_identity(&fi, sha_dir);
         for (i, other) in metadata.iter().enumerate() {
-            if errs[i].is_some() || !other.IsValid() {
+            if errs[i].is_some() || !other.is_valid() {
                 continue;
             }
-            if multipartLegacyIdentity(other) != legacy ||
-                (!legacy && (other.Metadata.get(multipartMetaBucket).cloned().unwrap_or_default() != storedBucket || other.Metadata.get(multipartMetaObject).cloned().unwrap_or_default() != storedObject)) {
+            if multipart_legacy_identity(other) != legacy ||
+                (!legacy && (other.metadata.get(MULTIPART_META_BUCKET).cloned().unwrap_or_default() != stored_bucket || other.metadata.get(MULTIPART_META_OBJECT).cloned().unwrap_or_default() != stored_object)) {
                 return Err(anyhow!("{}: inconsistent copies at {}", MultipartListingError::MultipartListingIdentity, candidate));
             }
         }
-        let info = multipartUploadInfo(&self.deps.rt.deployment_id(), &storedBucket, &storedObject, uploadUUID, fi.ModTime.clone());
+        let info = multipart_upload_info(&self.deps.rt.deployment_id(), &stored_bucket, &stored_object, upload_uuid, fi.mod_time.clone());
         if legacy {
             return Ok((info, false, true));
         }
         if !valid {
             return Err(anyhow!("{}: {}", MultipartListingError::MultipartListingIdentity, candidate));
         }
-        let ok = multipartUploadTime(uploadUUID).is_some();
+        let ok = multipart_upload_time(upload_uuid).is_some();
         if !ok {
             return Err(anyhow!("{}: {}", MultipartListingError::MultipartListingIdentity, candidate));
         }
-        if !bucket.is_empty() && bucket != storedBucket {
+        if !bucket.is_empty() && bucket != stored_bucket {
             return Ok((MultipartInfo::default(), false, false));
         }
         Ok((info, true, false))
     }
 
-    pub(crate) async fn scanMultipartUploads(&self, s: &multipartScan, bucket: &str, poolIdx: i64, setIdx: i64) -> Result<Vec<MultipartInfo>> {
-        let disks = (self.getDisks)();
-        let mut report = multipartScanSet { Pool: poolIdx, Set: setIdx, Drives: self.setDriveCount as i64, ..Default::default() };
-        let mut resultErr: Option<Error> = None;
+    pub(crate) async fn scan_multipart_uploads(&self, s: &MultipartScan, bucket: &str, pool_idx: i64, set_idx: i64) -> Result<Vec<MultipartInfo>> {
+        let disks = (self.get_disks)();
+        let mut report = MultipartScanSet { pool: pool_idx, set: set_idx, drives: self.set_drive_count as i64, ..Default::default() };
+        let mut result_err: Option<Error> = None;
         // The Go `defer` (append report to s.sets) runs after this labeled block, once resultErr is final.
         let mut uploads: Vec<MultipartInfo> = Vec::new();
         'body: {
@@ -123,10 +123,10 @@ impl erasureObjects {
             let mut futs = Vec::new();
             for (i, disk) in disks.iter().enumerate() {
                 futs.push(async move {
-                    if disk.is_none() || !disk.as_ref().unwrap().IsOnline() {
+                    if disk.is_none() || !disk.as_ref().unwrap().is_online() {
                         return (i, Some(StorageError::DiskNotFound.into()), Vec::new());
                     }
-                    let paths = s.listUploadDirs(&**disk.as_ref().unwrap(), bucket, self.sys()).await;
+                    let paths = s.list_upload_dirs(&**disk.as_ref().unwrap(), bucket, self.sys()).await;
                     match paths {
                         Err(err) => (i, Some(err), Vec::new()),
                         Ok(paths) => (i, None, paths),
@@ -144,32 +144,32 @@ impl erasureObjects {
             }
             for (i, err) in errs.into_iter().enumerate() {
                 match err {
-                    None => report.ScannedDrives += 1,
+                    None => report.scanned_drives += 1,
                     Some(err) => {
-                        report.UncoveredDrives.push(i as i64);
+                        report.uncovered_drives.push(i as i64);
                         if s3lite_errkit::find::<_, SlowDown>(&err).is_some() {
-                            resultErr = Some(err);
+                            result_err = Some(err);
                         }
                     }
                 }
             }
-            report.Candidates = candidates.len() as i64;
+            report.candidates = candidates.len() as i64;
             // A successful scan must intersect every metadata read quorum, including
             // records left with R copies by a partially failed cancellation.
-            if report.ScannedDrives < (self.setDriveCount as i64) / 2 + 1 && resultErr.is_none() {
-                resultErr = Some(toObjectErr(ErasureError::ReadQuorum.into(), &[bucket]));
+            if report.scanned_drives < (self.set_drive_count as i64) / 2 + 1 && result_err.is_none() {
+                result_err = Some(to_object_err(ErasureError::ReadQuorum.into(), &[bucket]));
             }
-            if resultErr.is_some() {
+            if result_err.is_some() {
                 break 'body;
             }
-            struct candidate {
+            struct Candidate {
                 path: String,
                 source: Arc<dyn StorageAPI>,
             }
-            let (jobs_tx, jobs_rx) = tokio::sync::mpsc::channel::<candidate>(1);
+            let (jobs_tx, jobs_rx) = tokio::sync::mpsc::channel::<Candidate>(1);
             let jobs_rx = tokio::sync::Mutex::new(jobs_rx);
             // mu guards resultErr, report and uploads (shared between the workers)
-            let mu = parking_lot::Mutex::new((resultErr.take(), report.clone(), Vec::<MultipartInfo>::new()));
+            let mu = parking_lot::Mutex::new((result_err.take(), report.clone(), Vec::<MultipartInfo>::new()));
             let mut workers = Vec::new();
             for _ in 0..std::cmp::min(16, candidates.len()) {
                 workers.push(async {
@@ -186,7 +186,7 @@ impl erasureObjects {
                         if stopped || s.ctx.err().is_some() {
                             continue;
                         }
-                        let res = self.readMultipartUploadCandidate(s, bucket, &c.path, Some(&*c.source)).await;
+                        let res = self.read_multipart_upload_candidate(s, bucket, &c.path, Some(&*c.source)).await;
                         let (upload, found, legacy, err) = match res {
                             Ok((u, f, l)) => (u, f, l, None),
                             Err(e) => (MultipartInfo::default(), false, false, Some(e)),
@@ -199,9 +199,9 @@ impl erasureObjects {
                         if err.is_some() && g.0.is_none() {
                             g.0 = err;
                         } else if legacy {
-                            g.1.LegacyUploads += 1;
-                            if time_IsZero(&g.1.OldestLegacy) || upload.Initiated < g.1.OldestLegacy {
-                                g.1.OldestLegacy = upload.Initiated.clone();
+                            g.1.legacy_uploads += 1;
+                            if timestamp_is_zero(&g.1.oldest_legacy) || upload.initiated < g.1.oldest_legacy {
+                                g.1.oldest_legacy = upload.initiated.clone();
                             }
                         } else if found && !s.preflight {
                             g.2.push(upload);
@@ -212,7 +212,7 @@ impl erasureObjects {
             let dispatcher = async {
                 'dispatch: for (p, source) in candidates.iter() {
                     tokio::select! {
-                        r = jobs_tx.send(candidate { path: p.clone(), source: source.clone() }) => {
+                        r = jobs_tx.send(Candidate { path: p.clone(), source: source.clone() }) => {
                             if r.is_err() { break 'dispatch; }
                         }
                         _ = s.ctx.cancelled() => {
@@ -224,30 +224,30 @@ impl erasureObjects {
             };
             futures::join!(futures::future::join_all(workers), dispatcher); // wg.Wait()
             let (re, rep, ups) = mu.into_inner();
-            resultErr = re;
+            result_err = re;
             report = rep;
             uploads = ups;
             if s.ctx.err().is_some() {
-                resultErr = Some(SlowDown {}.into());
+                result_err = Some(SlowDown {}.into());
             }
         }
         // deferred: record the report
-        if let Some(e) = &resultErr {
-            report.Error = e.to_string();
+        if let Some(e) = &result_err {
+            report.error = e.to_string();
         }
         s.sets.lock().push(report);
-        resultErr.map_or(Ok(uploads), Err)
+        result_err.map_or(Ok(uploads), Err)
     }
 }
 
 // scanStoredMultipartUploads reads the open uploads of `bucket` from the drives of the given sets (pool, set index and
 // the set). The scan budget and the admission slot are those of one request (see startMultipartScan).
-pub async fn scanStoredMultipartUploads(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, bucket: &str, sets: &[(i64, i64, &erasureObjects)]) -> Result<Vec<MultipartInfo>> {
-    let s = startMultipartScan(slots, ctx, false).await?;
+pub async fn scan_stored_multipart_uploads(slots: &'static tokio::sync::Semaphore, ctx: &Ctx, bucket: &str, sets: &[(i64, i64, &ErasureObjects)]) -> Result<Vec<MultipartInfo>> {
+    let s = start_multipart_scan(slots, ctx, false).await?;
     let mut all: Vec<MultipartInfo> = Vec::new();
     let mut failure: Option<Error> = None;
     for (pool, set, er) in sets {
-        match er.scanMultipartUploads(&s, bucket, *pool, *set).await {
+        match er.scan_multipart_uploads(&s, bucket, *pool, *set).await {
             Ok(mut uploads) => all.append(&mut uploads),
             Err(err) => {
                 failure = Some(err);
@@ -259,26 +259,26 @@ pub async fn scanStoredMultipartUploads(slots: &'static tokio::sync::Semaphore, 
     failure.map_or(Ok(all), Err)
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // listStoredMultipartUploads returns the open uploads of the bucket that are on the drives of every set of every
     // pool: the persistent view, which does not depend on what this process has seen since it started.
-    pub(crate) async fn listStoredMultipartUploads(&self, ctx: &Ctx, bucket: &str) -> Result<Vec<MultipartInfo>> {
-        let mut sets: Vec<(i64, i64, &erasureObjects)> = Vec::new();
-        for (p, pool) in self.serverPools.iter().enumerate() {
+    pub(crate) async fn list_stored_multipart_uploads(&self, ctx: &Ctx, bucket: &str) -> Result<Vec<MultipartInfo>> {
+        let mut sets: Vec<(i64, i64, &ErasureObjects)> = Vec::new();
+        for (p, pool) in self.server_pools.iter().enumerate() {
             for (i, set) in pool.sets.iter().enumerate() {
                 sets.push((p as i64, i as i64, &**set));
             }
         }
-        scanStoredMultipartUploads(&self.deps.scanner.multipart_scan_slots, ctx, bucket, &sets).await
+        scan_stored_multipart_uploads(&self.deps.scanner.multipart_scan_slots, ctx, bucket, &sets).await
     }
 
     // listKeyMultipartUploads asks the hashed set of the key the prefix names (as a whole) for its uploads. The scan
     // lists only uploads that carry an identity record; this lookup also finds the ones written without it.
-    pub(crate) async fn listKeyMultipartUploads(&self, bucket: &str, key: &str) -> Result<Vec<MultipartInfo>> {
+    pub(crate) async fn list_key_multipart_uploads(&self, bucket: &str, key: &str) -> Result<Vec<MultipartInfo>> {
         let mut found: Vec<MultipartInfo> = Vec::new();
-        for pool in self.serverPools.iter() {
-            let r = pool.getHashedSet(key).listMultipartUploadsExact(bucket, key, "", "", "", maxUploadsList as i32).await?;
-            found.extend(r.Uploads);
+        for pool in self.server_pools.iter() {
+            let r = pool.get_hashed_set(key).list_multipart_uploads_exact(bucket, key, "", "", "", MAX_UPLOADS_LIST as i32).await?;
+            found.extend(r.uploads);
         }
         Ok(found)
     }

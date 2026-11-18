@@ -4,65 +4,65 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl batchExpireJobError {
-    pub fn Error(&self) -> String {
-        self.Description.clone()
+impl BatchExpireJobError {
+    pub fn error(&self) -> String {
+        self.description.clone()
     }
 }
 
-impl std::fmt::Display for batchExpireJobError {
+impl std::fmt::Display for BatchExpireJobError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.Error())
+        write!(f, "{}", self.error())
     }
 }
 
-impl std::error::Error for batchExpireJobError {}
+impl std::error::Error for BatchExpireJobError {}
 
 // maxBatchRules maximum number of rules a batch-expiry job supports
-pub(crate) const maxBatchRules: usize = 50;
+pub(crate) const MAX_BATCH_RULES: usize = 50;
 
 impl BatchJobExpire {
     // Validate validates the job definition input
     // (Go allows a nil receiver here; callers holding an Option should skip the call)
-    pub async fn Validate(&self, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
-        if self.APIVersion != batchExpireAPIVersion {
-            return Err(batchExpireJobError {
-                Description: "Unsupported batch expire API version".to_string(),
+    pub async fn ensure_valid(&self, ctx: &Ctx, _job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+        if self.api_version != BATCH_EXPIRE_API_VERSION {
+            return Err(BatchExpireJobError {
+                description: "Unsupported batch expire API version".to_string(),
             }.into());
         }
 
-        if self.Bucket.is_empty() {
-            return Err(batchExpireJobError {
-                Description: "Bucket argument missing".to_string(),
+        if self.bucket.is_empty() {
+            return Err(BatchExpireJobError {
+                description: "Bucket argument missing".to_string(),
             }.into());
         }
 
-        if let Err(err) = o.GetBucketInfo(ctx, &self.Bucket, BucketOptions::default()).await {
-            if isErrBucketNotFound(&err) {
-                return Err(batchExpireJobError {
-                    Description: "The specified source bucket does not exist".to_string(),
+        if let Err(err) = o.get_bucket_info(ctx, &self.bucket, BucketOptions::default()).await {
+            if is_err_bucket_not_found(&err) {
+                return Err(BatchExpireJobError {
+                    description: "The specified source bucket does not exist".to_string(),
                 }.into());
             }
             return Err(err);
         }
 
-        if self.Rules.len() > maxBatchRules {
-            return Err(batchExpireJobError {
-                Description: "Too many rules. Batch expire job can't have more than 100 rules".to_string(),
+        if self.rules.len() > MAX_BATCH_RULES {
+            return Err(BatchExpireJobError {
+                description: "Too many rules. Batch expire job can't have more than 100 rules".to_string(),
             }.into());
         }
 
-        for rule in self.Rules.iter() {
-            if let Err(err) = rule.Validate() {
-                return Err(batchExpireJobError {
-                    Description: format!("Invalid batch expire rule: {err}"),
+        for rule in self.rules.iter() {
+            if let Err(err) = rule.ensure_valid() {
+                return Err(BatchExpireJobError {
+                    description: format!("Invalid batch expire rule: {err}"),
                 }.into());
             }
         }
 
-        if let Err(err) = self.Retry.Validate() {
-            return Err(batchExpireJobError {
-                Description: format!("Invalid batch expire retry configuration: {err}"),
+        if let Err(err) = self.retry.ensure_valid() {
+            return Err(BatchExpireJobError {
+                description: format!("Invalid batch expire retry configuration: {err}"),
             }.into());
         }
         Ok(())

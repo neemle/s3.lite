@@ -5,10 +5,10 @@ use crate::convert::{non_empty, ts};
 use crate::ctx::Cx;
 use crate::list_common::owner;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
-use s3lite_services::cmd::{authorizeRequestWith, getConditionValues, AuthCtx};
+use s3lite_services::cmd::{authorize_request_with, get_condition_values, AuthCtx};
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::BucketInfo;
-use s3lite_types::reloc::api_errors::{ErrAccessDenied, ErrNone};
+use s3lite_types::reloc::api_errors::{ERR_ACCESS_DENIED, ERR_NONE};
 use s3s::dto::{Bucket, ListBucketsInput, ListBucketsOutput};
 use s3s::{s3_error, S3Request, S3Response, S3Result};
 
@@ -17,17 +17,17 @@ const MAX_BUCKETS: i32 = 10_000;
 
 pub(crate) async fn list_buckets(req: S3Request<ListBucketsInput>) -> S3Result<S3Response<ListBucketsOutput>> {
     let cx = Cx::of("ListBuckets", &req, "", "")?;
-    let caller = req.extensions.get::<Caller>().cloned().ok_or_else(|| cx.deny(ErrAccessDenied))?;
+    let caller = req.extensions.get::<Caller>().cloned().ok_or_else(|| cx.deny(ERR_ACCESS_DENIED))?;
     let page = Paging::of(&req.input)?;
-    let code = authorizeRequestWith(&AuthCtx::of(cx.state), &cx.ctx, &cx.head, policy::ListAllMyBucketsAction).await;
-    if code != ErrNone && code != ErrAccessDenied {
+    let code = authorize_request_with(&AuthCtx::of(cx.state), &cx.ctx, &cx.head, policy::LIST_ALL_MY_BUCKETS_ACTION).await;
+    if code != ERR_NONE && code != ERR_ACCESS_DENIED {
         return Err(cx.deny(code));
     }
-    let mut all = cx.objects.ListBuckets(&cx.ctx, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
-    if code == ErrAccessDenied {
+    let mut all = cx.objects.list_buckets(&cx.ctx, BucketOptions::default()).await.map_err(|e| cx.fail(&e))?;
+    if code == ERR_ACCESS_DENIED {
         all = visible(&cx, &caller, all).await;
         if all.is_empty() {
-            return Err(cx.deny(ErrAccessDenied));
+            return Err(cx.deny(ERR_ACCESS_DENIED));
         }
     }
     Ok(S3Response::new(output(&cx, &page, all)))
@@ -60,24 +60,24 @@ impl Paging {
         if !self.region.is_empty() && self.region != region {
             return (Vec::new(), None);
         }
-        all.sort_by(|a, b| a.Name.cmp(&b.Name));
+        all.sort_by(|a, b| a.name.cmp(&b.name));
         let mut rest: Vec<BucketInfo> =
-            all.into_iter().filter(|b| b.Name.starts_with(&self.prefix) && b.Name > self.after).collect();
+            all.into_iter().filter(|b| b.name.starts_with(&self.prefix) && b.name > self.after).collect();
         let more = rest.len() > self.max;
         rest.truncate(self.max);
-        let next = more.then(|| rest.last().map(|b| b.Name.clone())).flatten();
+        let next = more.then(|| rest.last().map(|b| b.name.clone())).flatten();
         (rest, next)
     }
 }
 
 fn output(cx: &Cx, page: &Paging, all: Vec<BucketInfo>) -> ListBucketsOutput {
-    let region = non_empty(&cx.state.cfg.site.read().Region()).unwrap_or_else(|| "us-east-1".to_string());
+    let region = non_empty(&cx.state.cfg.site.read().region()).unwrap_or_else(|| "us-east-1".to_string());
     let (shown, next) = page.select(all, &region);
     let buckets = shown
         .iter()
         .map(|b| Bucket {
-            name: Some(b.Name.clone()),
-            creation_date: Some(ts(&b.Created)),
+            name: Some(b.name.clone()),
+            creation_date: Some(ts(&b.created)),
             bucket_region: Some(region.clone()),
             ..Default::default()
         })
@@ -95,19 +95,19 @@ fn output(cx: &Cx, page: &Paging, all: Vec<BucketInfo>) -> ListBucketsOutput {
 async fn visible(cx: &Cx, caller: &Caller, all: Vec<BucketInfo>) -> Vec<BucketInfo> {
     let Some(iam) = cx.state.iam.iam_sys.read().clone() else { return Vec::new() };
     let args = |bucket: &str, action: policy::Action| policy::Args {
-        AccountName: caller.cred.AccessKey.clone(),
-        Groups: caller.cred.Groups.clone(),
-        Action: action,
-        BucketName: bucket.to_string(),
-        ConditionValues: getConditionValues(&cx.state.iam, &cx.head, "", &caller.cred),
-        IsOwner: caller.owner,
-        ObjectName: String::new(),
-        Claims: caller.cred.Claims.clone(),
+        account_name: caller.cred.access_key.clone(),
+        groups: caller.cred.groups.clone(),
+        action: action,
+        bucket_name: bucket.to_string(),
+        condition_values: get_condition_values(&cx.state.iam, &cx.head, "", &caller.cred),
+        is_owner: caller.owner,
+        object_name: String::new(),
+        claims: caller.cred.claims.clone(),
         ..Default::default()
     };
     let mut out = Vec::new();
     for b in all {
-        if iam.IsAllowed(args(&b.Name, policy::ListBucketAction)).await || iam.IsAllowed(args(&b.Name, policy::GetBucketLocationAction)).await {
+        if iam.is_allowed(args(&b.name, policy::LIST_BUCKET_ACTION)).await || iam.is_allowed(args(&b.name, policy::GET_BUCKET_LOCATION_ACTION)).await {
             out.push(b);
         }
     }

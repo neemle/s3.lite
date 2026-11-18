@@ -2,15 +2,15 @@
 //! through the ports re-export.
 use crate::common::*;
 use s3lite_dsync::LockArgs;
-use s3lite_ports::cmd::engine_vocab::{restoreOwner, restoreRequestStatus};
+use s3lite_ports::cmd::engine_vocab::{RestoreOwner, RestoreRequestStatus};
 use s3lite_ports::ports::locking::{NetLocker, RWLocker};
 use s3lite_types::reloc::locking::LockContext;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-fn owner(lk: Arc<FakeRWLocker>) -> (Arc<restoreOwner>, s3lite_ctx::Ctx) {
+fn owner(lk: Arc<FakeRWLocker>) -> (Arc<RestoreOwner>, s3lite_ctx::Ctx) {
     let octx = ctx().child();
-    let o = restoreOwner::new(lk as Arc<dyn RWLocker>, LockContext::default(), octx.clone(), octx.clone());
+    let o = RestoreOwner::new(lk as Arc<dyn RWLocker>, LockContext::default(), octx.clone(), octx.clone());
     (Arc::new(o), octx)
 }
 
@@ -49,23 +49,23 @@ fn a_panicking_unlock_leaves_the_release_retryable() {
     struct Boom(std::sync::atomic::AtomicUsize);
     #[async_trait::async_trait]
     impl RWLocker for Boom {
-        async fn GetLock(&self, _: &s3lite_ctx::Ctx, _: &s3lite_kernel::domain::kernel::dynamic_timeouts::dynamicTimeout) -> anyhow::Result<LockContext> {
+        async fn get_lock(&self, _: &s3lite_ctx::Ctx, _: &s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout) -> anyhow::Result<LockContext> {
             Ok(LockContext::default())
         }
-        fn Unlock(&self, _: LockContext) {
+        fn unlock_exclusive(&self, _: LockContext) {
             // the first call explodes, the retry goes through
             if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
                 panic!("unlock exploded");
             }
         }
-        async fn GetRLock(&self, _: &s3lite_ctx::Ctx, _: &s3lite_kernel::domain::kernel::dynamic_timeouts::dynamicTimeout) -> anyhow::Result<LockContext> {
+        async fn get_r_lock(&self, _: &s3lite_ctx::Ctx, _: &s3lite_kernel::domain::kernel::dynamic_timeouts::DynamicTimeout) -> anyhow::Result<LockContext> {
             Ok(LockContext::default())
         }
-        fn RUnlock(&self, _: LockContext) {}
+        fn r_unlock(&self, _: LockContext) {}
     }
     let octx = ctx().child();
     let boom = Arc::new(Boom(Default::default()));
-    let o = restoreOwner::new(boom.clone(), LockContext::default(), octx.clone(), octx.clone());
+    let o = RestoreOwner::new(boom.clone(), LockContext::default(), octx.clone(), octx.clone());
     let first = s3lite_testkit::catch_panic(|| o.release());
     assert_eq!(first, Err("unlock exploded".to_string()), "the panic of a user callback reaches the caller");
     assert!(octx.is_cancelled(), "the context was cancelled before the unlock ran");
@@ -77,33 +77,33 @@ fn a_panicking_unlock_leaves_the_release_retryable() {
 
 #[test]
 fn a_restore_request_status_starts_empty() {
-    let st = restoreRequestStatus::default();
+    let st = RestoreRequestStatus::default();
     assert!(st.attempt.is_none() && st.owner.is_none());
     assert_eq!(st.date, "");
-    assert_eq!(st.objInfo.Name, "");
+    assert_eq!(st.obj_info.name, "");
 }
 
 #[tokio::test]
 async fn the_namespace_locker_hands_out_lock_contexts_and_takes_them_back() {
     let lk: Arc<dyn RWLocker> = Arc::new(FakeRWLocker::default());
-    let t = s3lite_kernel::domain::kernel::dynamic_timeouts::newDynamicTimeout(std::time::Duration::from_secs(1), std::time::Duration::from_millis(100));
-    let l = lk.GetLock(&ctx(), &*t).await.unwrap();
-    lk.Unlock(l);
-    let r = lk.GetRLock(&ctx(), &*t).await.unwrap();
-    lk.RUnlock(r);
+    let t = s3lite_kernel::domain::kernel::dynamic_timeouts::new_dynamic_timeout(std::time::Duration::from_secs(1), std::time::Duration::from_millis(100));
+    let l = lk.get_lock(&ctx(), &*t).await.unwrap();
+    lk.unlock_exclusive(l);
+    let r = lk.get_r_lock(&ctx(), &*t).await.unwrap();
+    lk.r_unlock(r);
 }
 
 #[tokio::test]
 async fn a_net_locker_works_through_the_ports_re_export() {
     let l: Arc<dyn NetLocker> = Arc::new(FakeNetLocker::default());
-    let args = |res: &str| LockArgs { UID: "u".into(), Resources: vec![res.to_string()], Owner: "me".into(), ..Default::default() };
-    assert!(l.Lock(CancellationToken::new(), args("a")).await.unwrap());
-    assert!(!l.Lock(CancellationToken::new(), args("a")).await.unwrap(), "a second writer is refused");
-    assert!(l.Refresh(CancellationToken::new(), args("a")).await.unwrap());
-    assert!(l.Unlock(CancellationToken::new(), args("a")).await.unwrap());
-    assert!(!l.Refresh(CancellationToken::new(), args("a")).await.unwrap(), "an unlocked resource cannot be refreshed");
-    assert!(l.IsOnline() && l.IsLocal());
-    l.Close().unwrap();
-    assert!(!l.IsOnline());
-    assert_eq!(l.String(), "fake-locker");
+    let args = |res: &str| LockArgs { uid: "u".into(), resources: vec![res.to_string()], owner: "me".into(), ..Default::default() };
+    assert!(l.lock_exclusive(CancellationToken::new(), args("a")).await.unwrap());
+    assert!(!l.lock_exclusive(CancellationToken::new(), args("a")).await.unwrap(), "a second writer is refused");
+    assert!(l.refresh(CancellationToken::new(), args("a")).await.unwrap());
+    assert!(l.unlock_exclusive(CancellationToken::new(), args("a")).await.unwrap());
+    assert!(!l.refresh(CancellationToken::new(), args("a")).await.unwrap(), "an unlocked resource cannot be refreshed");
+    assert!(l.is_online() && l.is_local());
+    l.close().unwrap();
+    assert!(!l.is_online());
+    assert_eq!(l.string(), "fake-locker");
 }

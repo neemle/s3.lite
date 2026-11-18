@@ -11,16 +11,16 @@ use futures::StreamExt;
 use std::sync::Arc;
 use std::time::Duration;
 
-const stanDefaultDiscoverPrefix: &str = "_STAN.discover";
-const stanProtocolOne: i32 = 1;
-const stanDefaultPingInterval: i32 = 5;
-const stanDefaultPingMaxOut: i32 = 3;
-const stanDefaultAckWait: Duration = Duration::from_secs(30);
-const stanDefaultConnectWait: Duration = Duration::from_secs(2);
+const STAN_DEFAULT_DISCOVER_PREFIX: &str = "_STAN.discover";
+const STAN_PROTOCOL_ONE: i32 = 1;
+const STAN_DEFAULT_PING_INTERVAL: i32 = 5;
+const STAN_DEFAULT_PING_MAX_OUT: i32 = 3;
+const STAN_DEFAULT_ACK_WAIT: Duration = Duration::from_secs(30);
+const STAN_DEFAULT_CONNECT_WAIT: Duration = Duration::from_secs(2);
 
 // ---- protobuf wire helpers ----
 
-fn pbVarint(out: &mut Vec<u8>, mut v: u64) {
+fn pb_varint(out: &mut Vec<u8>, mut v: u64) {
     while v >= 0x80 {
         out.push((v as u8) | 0x80);
         v >>= 7;
@@ -28,24 +28,24 @@ fn pbVarint(out: &mut Vec<u8>, mut v: u64) {
     out.push(v as u8);
 }
 
-fn pbBytes(out: &mut Vec<u8>, field: u32, v: &[u8]) {
+fn pb_bytes(out: &mut Vec<u8>, field: u32, v: &[u8]) {
     if v.is_empty() {
         return; // proto3 default value is not encoded
     }
-    pbVarint(out, ((field as u64) << 3) | 2);
-    pbVarint(out, v.len() as u64);
+    pb_varint(out, ((field as u64) << 3) | 2);
+    pb_varint(out, v.len() as u64);
     out.extend_from_slice(v);
 }
 
-fn pbInt(out: &mut Vec<u8>, field: u32, v: i32) {
+fn pb_int(out: &mut Vec<u8>, field: u32, v: i32) {
     if v == 0 {
         return;
     }
-    pbVarint(out, (field as u64) << 3);
-    pbVarint(out, v as i64 as u64);
+    pb_varint(out, (field as u64) << 3);
+    pb_varint(out, v as i64 as u64);
 }
 
-fn pbReadVarint(b: &mut &[u8]) -> Result<u64> {
+fn pb_read_varint(b: &mut &[u8]) -> Result<u64> {
     let (mut v, mut shift) = (0u64, 0u32);
     loop {
         let (c, rest) = b.split_first().ok_or_else(|| anyhow!("stan: truncated protobuf message"))?;
@@ -62,7 +62,7 @@ fn pbReadVarint(b: &mut &[u8]) -> Result<u64> {
 }
 
 // pbTake - splits the next n bytes off the message.
-fn pbTake<'a>(b: &mut &'a [u8], n: usize) -> Result<&'a [u8]> {
+fn pb_take<'a>(b: &mut &'a [u8], n: usize) -> Result<&'a [u8]> {
     if b.len() < n {
         return Err(anyhow!("stan: truncated protobuf field"));
     }
@@ -72,22 +72,22 @@ fn pbTake<'a>(b: &mut &'a [u8], n: usize) -> Result<&'a [u8]> {
 }
 
 // pbParse - decodes a message into (field number, varint value, bytes value) triples.
-fn pbParse(mut b: &[u8]) -> Result<Vec<(u32, u64, Vec<u8>)>> {
+fn pb_parse(mut b: &[u8]) -> Result<Vec<(u32, u64, Vec<u8>)>> {
     let mut out = Vec::new();
     while !b.is_empty() {
-        let key = pbReadVarint(&mut b)?;
+        let key = pb_read_varint(&mut b)?;
         let (field, wire) = ((key >> 3) as u32, key & 7);
         match wire {
-            0 => out.push((field, pbReadVarint(&mut b)?, Vec::new())),
+            0 => out.push((field, pb_read_varint(&mut b)?, Vec::new())),
             2 => {
-                let n = pbReadVarint(&mut b)? as usize;
-                out.push((field, 0, pbTake(&mut b, n)?.to_vec()));
+                let n = pb_read_varint(&mut b)? as usize;
+                out.push((field, 0, pb_take(&mut b, n)?.to_vec()));
             }
             1 => {
-                pbTake(&mut b, 8)?;
+                pb_take(&mut b, 8)?;
             }
             5 => {
-                pbTake(&mut b, 4)?;
+                pb_take(&mut b, 4)?;
             }
             w => return Err(anyhow!("stan: unsupported protobuf wire type {w}")),
         }
@@ -95,45 +95,45 @@ fn pbParse(mut b: &[u8]) -> Result<Vec<(u32, u64, Vec<u8>)>> {
     Ok(out)
 }
 
-fn pbString(fields: &[(u32, u64, Vec<u8>)], n: u32) -> String {
+fn pb_string(fields: &[(u32, u64, Vec<u8>)], n: u32) -> String {
     fields.iter().find(|f| f.0 == n).map(|f| String::from_utf8_lossy(&f.2).into_owned()).unwrap_or_default()
 }
 
-fn pbI32(fields: &[(u32, u64, Vec<u8>)], n: u32) -> i32 {
+fn pb_i32(fields: &[(u32, u64, Vec<u8>)], n: u32) -> i32 {
     fields.iter().find(|f| f.0 == n).map(|f| f.1 as i32).unwrap_or(0)
 }
 
 // ---- messages ----
 
-pub(super) fn encodeConnectRequest(clientID: &str, hbInbox: &str, connID: &[u8], pingInterval: i32, pingMaxOut: i32) -> Vec<u8> {
+pub(super) fn encode_connect_request(client_id: &str, hb_inbox: &str, conn_id: &[u8], ping_interval: i32, ping_max_out: i32) -> Vec<u8> {
     let mut b = Vec::new();
-    pbBytes(&mut b, 1, clientID.as_bytes());
-    pbBytes(&mut b, 2, hbInbox.as_bytes());
-    pbInt(&mut b, 3, stanProtocolOne);
-    pbBytes(&mut b, 4, connID);
-    pbInt(&mut b, 5, pingInterval);
-    pbInt(&mut b, 6, pingMaxOut);
+    pb_bytes(&mut b, 1, client_id.as_bytes());
+    pb_bytes(&mut b, 2, hb_inbox.as_bytes());
+    pb_int(&mut b, 3, STAN_PROTOCOL_ONE);
+    pb_bytes(&mut b, 4, conn_id);
+    pb_int(&mut b, 5, ping_interval);
+    pb_int(&mut b, 6, ping_max_out);
     b
 }
 
-pub(super) fn encodePubMsg(clientID: &str, guid: &str, subject: &str, data: &[u8], connID: &[u8]) -> Vec<u8> {
+pub(super) fn encode_pub_msg(client_id: &str, guid: &str, subject: &str, data: &[u8], conn_id: &[u8]) -> Vec<u8> {
     let mut b = Vec::new();
-    pbBytes(&mut b, 1, clientID.as_bytes());
-    pbBytes(&mut b, 2, guid.as_bytes());
-    pbBytes(&mut b, 3, subject.as_bytes());
-    pbBytes(&mut b, 5, data);
-    pbBytes(&mut b, 6, connID);
+    pb_bytes(&mut b, 1, client_id.as_bytes());
+    pb_bytes(&mut b, 2, guid.as_bytes());
+    pb_bytes(&mut b, 3, subject.as_bytes());
+    pb_bytes(&mut b, 5, data);
+    pb_bytes(&mut b, 6, conn_id);
     b
 }
 
 // StanConn - stan.Conn.
 pub struct StanConn {
     nc: NatsConn,
-    clientID: String,
-    connID: Vec<u8>,
-    pubPrefix: String,
-    closeRequests: String,
-    ackWait: Duration,
+    client_id: String,
+    conn_id: Vec<u8>,
+    pub_prefix: String,
+    close_requests: String,
+    ack_wait: Duration,
     tasks: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
     inflight: Arc<tokio::sync::Semaphore>,
     closed: std::sync::atomic::AtomicBool,
@@ -141,61 +141,61 @@ pub struct StanConn {
 
 impl StanConn {
     // connect - stan.Connect over an established NATS connection.
-    pub fn connect(nc: NatsConn, clusterID: &str, clientID: &str, maxPubAcksInflight: i32) -> Result<StanConn> {
-        natsBlock(Self::connectAsync(nc, clusterID, clientID, maxPubAcksInflight))
+    pub fn connect(nc: NatsConn, cluster_id: &str, client_id: &str, max_pub_acks_inflight: i32) -> Result<StanConn> {
+        nats_block(Self::connect_async(nc, cluster_id, client_id, max_pub_acks_inflight))
     }
 
-    async fn connectAsync(nc: NatsConn, clusterID: &str, clientID: &str, maxPubAcksInflight: i32) -> Result<StanConn> {
-        let connID = uuid::Uuid::new_v4().to_string().into_bytes();
-        let hbInbox = nc.new_inbox();
-        let hbTask = spawnHeartbeatResponder(&nc, &hbInbox).await?;
-        let f = match stanHandshake(&nc, clusterID, clientID, &hbInbox, &connID).await {
+    async fn connect_async(nc: NatsConn, cluster_id: &str, client_id: &str, max_pub_acks_inflight: i32) -> Result<StanConn> {
+        let conn_id = uuid::Uuid::new_v4().to_string().into_bytes();
+        let hb_inbox = nc.new_inbox();
+        let hb_task = spawn_heartbeat_responder(&nc, &hb_inbox).await?;
+        let f = match stan_handshake(&nc, cluster_id, client_id, &hb_inbox, &conn_id).await {
             Ok(f) => f,
             Err(e) => {
-                hbTask.abort();
+                hb_task.abort();
                 return Err(e);
             }
         };
-        let pingRequests = pbString(&f, 7);
-        let mut tasks = vec![hbTask];
+        let ping_requests = pb_string(&f, 7);
+        let mut tasks = vec![hb_task];
         // protocol >= 1: the client pings the server; otherwise heartbeats suffice.
-        if !pingRequests.is_empty() {
-            tasks.push(spawnPinger(nc.clone(), pingRequests, connID.clone(), stanPingInterval(&f)));
+        if !ping_requests.is_empty() {
+            tasks.push(spawn_pinger(nc.clone(), ping_requests, conn_id.clone(), stan_ping_interval(&f)));
         }
-        let permits = if maxPubAcksInflight > 0 { maxPubAcksInflight as usize } else { 16384 };
+        let permits = if max_pub_acks_inflight > 0 { max_pub_acks_inflight as usize } else { 16384 };
         Ok(StanConn {
             nc,
-            clientID: clientID.to_string(),
-            connID,
-            pubPrefix: pbString(&f, 1),
-            closeRequests: pbString(&f, 4),
-            ackWait: stanDefaultAckWait,
+            client_id: client_id.to_string(),
+            conn_id,
+            pub_prefix: pb_string(&f, 1),
+            close_requests: pb_string(&f, 4),
+            ack_wait: STAN_DEFAULT_ACK_WAIT,
             tasks: std::sync::Mutex::new(tasks),
             inflight: Arc::new(tokio::sync::Semaphore::new(permits)),
             closed: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
-    fn pubMsg(&self, subject: &str, data: &[u8]) -> (String, String, bytes::Bytes) {
+    fn pub_msg(&self, subject: &str, data: &[u8]) -> (String, String, bytes::Bytes) {
         let guid = uuid::Uuid::new_v4().simple().to_string();
-        let msg = encodePubMsg(&self.clientID, &guid, subject, data, &self.connID);
-        (guid, format!("{}.{}", self.pubPrefix, subject), msg.into())
+        let msg = encode_pub_msg(&self.client_id, &guid, subject, data, &self.conn_id);
+        (guid, format!("{}.{}", self.pub_prefix, subject), msg.into())
     }
 
-    fn checkAck(guid: &str, payload: &[u8]) -> Result<()> {
-        let f = pbParse(payload)?;
-        let e = pbString(&f, 2);
+    fn check_ack(guid: &str, payload: &[u8]) -> Result<()> {
+        let f = pb_parse(payload)?;
+        let e = pb_string(&f, 2);
         if !e.is_empty() {
             return Err(anyhow!("stan: {e}"));
         }
-        let g = pbString(&f, 1);
+        let g = pb_string(&f, 1);
         if g != guid {
             return Err(anyhow!("stan: unexpected publish ack guid {g:?}"));
         }
         Ok(())
     }
 
-    pub fn NatsConn(&self) -> Option<&NatsConn> {
+    pub fn nats_conn(&self) -> Option<&NatsConn> {
         if self.closed.load(std::sync::atomic::Ordering::SeqCst) {
             None
         } else {
@@ -204,36 +204,36 @@ impl StanConn {
     }
 
     // PublishAsync - publishes without waiting for the ack; the ack is checked in the background. Returns the GUID.
-    pub fn PublishAsync(&self, subject: &str, data: &[u8]) -> Result<String> {
-        let (guid, subj, msg) = self.pubMsg(subject, data);
+    pub fn publish_async(&self, subject: &str, data: &[u8]) -> Result<String> {
+        let (guid, subj, msg) = self.pub_msg(subject, data);
         let nc = self.nc.clone();
         let sem = self.inflight.clone();
-        let ackWait = self.ackWait;
+        let ack_wait = self.ack_wait;
         let g = guid.clone();
         // MaxPubAcksInflight: block the publisher while too many acks are outstanding.
-        let permit = natsBlock(sem.acquire_owned()).map_err(|e| anyhow!("stan: {e}"))?;
+        let permit = nats_block(sem.acquire_owned()).map_err(|e| anyhow!("stan: {e}"))?;
         tokio::spawn(async move {
             let _permit = permit;
-            checkAsyncPublishAck(nc, subj, msg, ackWait, g).await;
+            check_async_publish_ack(nc, subj, msg, ack_wait, g).await;
         });
         Ok(guid)
     }
 
     // Publish - publishes and waits for the server ack.
-    pub fn Publish(&self, subject: &str, data: &[u8]) -> Result<()> {
-        let (guid, subj, msg) = self.pubMsg(subject, data);
-        let ackWait = self.ackWait;
+    pub fn publish(&self, subject: &str, data: &[u8]) -> Result<()> {
+        let (guid, subj, msg) = self.pub_msg(subject, data);
+        let ack_wait = self.ack_wait;
         let nc = self.nc.clone();
-        let resp = natsBlock(async move { tokio::time::timeout(ackWait, nc.request(subj, msg)).await });
+        let resp = nats_block(async move { tokio::time::timeout(ack_wait, nc.request(subj, msg)).await });
         match resp {
-            Ok(Ok(m)) => Self::checkAck(&guid, &m.payload),
+            Ok(Ok(m)) => Self::check_ack(&guid, &m.payload),
             Ok(Err(e)) => Err(anyhow!("stan: publish failed: {e}")),
             Err(_) => Err(anyhow!("stan: publish ack timeout")),
         }
     }
 
     // Close - sends the CloseRequest and stops the background tasks.
-    pub fn Close(&self) -> Result<()> {
+    pub fn close(&self) -> Result<()> {
         if self.closed.swap(true, std::sync::atomic::Ordering::SeqCst) {
             return Ok(());
         }
@@ -241,15 +241,15 @@ impl StanConn {
             t.abort();
         }
         let mut req = Vec::new();
-        pbBytes(&mut req, 1, self.clientID.as_bytes());
-        let (nc, subj) = (self.nc.clone(), self.closeRequests.clone());
+        pb_bytes(&mut req, 1, self.client_id.as_bytes());
+        let (nc, subj) = (self.nc.clone(), self.close_requests.clone());
         if subj.is_empty() {
             return Ok(());
         }
-        let resp = natsBlock(async move { tokio::time::timeout(stanDefaultConnectWait, nc.request(subj, req.into())).await });
+        let resp = nats_block(async move { tokio::time::timeout(STAN_DEFAULT_CONNECT_WAIT, nc.request(subj, req.into())).await });
         match resp {
             Ok(Ok(m)) => {
-                let e = pbString(&pbParse(&m.payload)?, 1);
+                let e = pb_string(&pb_parse(&m.payload)?, 1);
                 if e.is_empty() {
                     Ok(())
                 } else {
@@ -263,49 +263,49 @@ impl StanConn {
 }
 
 // The ping interval in seconds the server asked for in its ConnectResponse.
-fn stanPingInterval(f: &[(u32, u64, Vec<u8>)]) -> i32 {
-    match pbI32(f, 8) {
+fn stan_ping_interval(f: &[(u32, u64, Vec<u8>)]) -> i32 {
+    match pb_i32(f, 8) {
         n if n > 0 => n,
-        _ => stanDefaultPingInterval,
+        _ => STAN_DEFAULT_PING_INTERVAL,
     }
 }
 
 // Answers the heartbeats the server sends to the client's heartbeat inbox.
-async fn spawnHeartbeatResponder(nc: &NatsConn, hbInbox: &str) -> Result<tokio::task::JoinHandle<()>> {
-    let mut hb = nc.subscribe(hbInbox.to_string()).await.map_err(|e| anyhow!("stan: {e}"))?;
-    let hbClient = nc.clone();
+async fn spawn_heartbeat_responder(nc: &NatsConn, hb_inbox: &str) -> Result<tokio::task::JoinHandle<()>> {
+    let mut hb = nc.subscribe(hb_inbox.to_string()).await.map_err(|e| anyhow!("stan: {e}"))?;
+    let hb_client = nc.clone();
     Ok(tokio::spawn(async move {
         while let Some(m) = hb.next().await {
             if let Some(reply) = m.reply {
-                let _ = hbClient.publish(reply, bytes::Bytes::new()).await;
+                let _ = hb_client.publish(reply, bytes::Bytes::new()).await;
             }
         }
     }))
 }
 
 // The connect request/response exchange; returns the decoded ConnectResponse.
-async fn stanHandshake(nc: &NatsConn, clusterID: &str, clientID: &str, hbInbox: &str, connID: &[u8]) -> Result<Vec<(u32, u64, Vec<u8>)>> {
-    let req = encodeConnectRequest(clientID, hbInbox, connID, stanDefaultPingInterval, stanDefaultPingMaxOut);
-    let subject = format!("{stanDefaultDiscoverPrefix}.{clusterID}");
-    let resp = match tokio::time::timeout(stanDefaultConnectWait, nc.request(subject, req.into())).await {
+async fn stan_handshake(nc: &NatsConn, cluster_id: &str, client_id: &str, hb_inbox: &str, conn_id: &[u8]) -> Result<Vec<(u32, u64, Vec<u8>)>> {
+    let req = encode_connect_request(client_id, hb_inbox, conn_id, STAN_DEFAULT_PING_INTERVAL, STAN_DEFAULT_PING_MAX_OUT);
+    let subject = format!("{STAN_DEFAULT_DISCOVER_PREFIX}.{cluster_id}");
+    let resp = match tokio::time::timeout(STAN_DEFAULT_CONNECT_WAIT, nc.request(subject, req.into())).await {
         Ok(Ok(m)) => m,
         Ok(Err(e)) => return Err(anyhow!("stan: connect request failed: {e} (nats: no responders / bad cluster id?)")),
-        Err(_) => return Err(anyhow!("stan: connect request timeout (cluster id {clusterID:?})")),
+        Err(_) => return Err(anyhow!("stan: connect request timeout (cluster id {cluster_id:?})")),
     };
-    let f = pbParse(&resp.payload)?;
-    let errStr = pbString(&f, 5);
-    if !errStr.is_empty() {
-        return Err(anyhow!("stan: {errStr}"));
+    let f = pb_parse(&resp.payload)?;
+    let err_str = pb_string(&f, 5);
+    if !err_str.is_empty() {
+        return Err(anyhow!("stan: {err_str}"));
     }
     Ok(f)
 }
 
 // Pings the server every `interval` seconds; a missed ping response is retried on the next tick, the server
 // closes dead clients itself.
-fn spawnPinger(c: NatsConn, subj: String, id: Vec<u8>, interval: i32) -> tokio::task::JoinHandle<()> {
+fn spawn_pinger(c: NatsConn, subj: String, id: Vec<u8>, interval: i32) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut ping = Vec::new();
-        pbBytes(&mut ping, 1, &id);
+        pb_bytes(&mut ping, 1, &id);
         loop {
             tokio::time::sleep(Duration::from_secs(interval as u64)).await;
             let _ = tokio::time::timeout(Duration::from_secs(interval as u64), c.request(subj.clone(), ping.clone().into())).await;
@@ -314,10 +314,10 @@ fn spawnPinger(c: NatsConn, subj: String, id: Vec<u8>, interval: i32) -> tokio::
 }
 
 // Waits for the ack of an async publish and reports a failure.
-async fn checkAsyncPublishAck(nc: NatsConn, subj: String, msg: bytes::Bytes, ackWait: Duration, guid: String) {
-    match tokio::time::timeout(ackWait, nc.request(subj, msg)).await {
+async fn check_async_publish_ack(nc: NatsConn, subj: String, msg: bytes::Bytes, ack_wait: Duration, guid: String) {
+    match tokio::time::timeout(ack_wait, nc.request(subj, msg)).await {
         Ok(Ok(m)) => {
-            if let Err(e) = StanConn::checkAck(&guid, &m.payload) {
+            if let Err(e) = StanConn::check_ack(&guid, &m.payload) {
                 eprintln!("stan: async publish {guid} failed: {e}");
             }
         }
@@ -331,36 +331,36 @@ mod stan_tests {
     use super::*;
 
     #[test]
-    fn connectRequestRoundTrip() {
-        let b = encodeConnectRequest("cid", "_INBOX.x", b"conn-1", 5, 3);
-        let f = pbParse(&b).unwrap();
-        assert_eq!(pbString(&f, 1), "cid");
-        assert_eq!(pbString(&f, 2), "_INBOX.x");
-        assert_eq!(pbI32(&f, 3), 1);
-        assert_eq!(pbString(&f, 4), "conn-1");
-        assert_eq!(pbI32(&f, 5), 5);
-        assert_eq!(pbI32(&f, 6), 3);
+    fn connect_request_round_trip() {
+        let b = encode_connect_request("cid", "_INBOX.x", b"conn-1", 5, 3);
+        let f = pb_parse(&b).unwrap();
+        assert_eq!(pb_string(&f, 1), "cid");
+        assert_eq!(pb_string(&f, 2), "_INBOX.x");
+        assert_eq!(pb_i32(&f, 3), 1);
+        assert_eq!(pb_string(&f, 4), "conn-1");
+        assert_eq!(pb_i32(&f, 5), 5);
+        assert_eq!(pb_i32(&f, 6), 3);
     }
 
     #[test]
-    fn pubMsgRoundTrip() {
-        let p = encodePubMsg("cid", "g1", "subj", &[1, 2, 3], b"c");
-        let f = pbParse(&p).unwrap();
-        assert_eq!(pbString(&f, 2), "g1");
-        assert_eq!(pbString(&f, 3), "subj");
+    fn pub_msg_round_trip() {
+        let p = encode_pub_msg("cid", "g1", "subj", &[1, 2, 3], b"c");
+        let f = pb_parse(&p).unwrap();
+        assert_eq!(pb_string(&f, 2), "g1");
+        assert_eq!(pb_string(&f, 3), "subj");
         assert_eq!(f.iter().find(|x| x.0 == 5).unwrap().2, vec![1, 2, 3]);
-        assert!(pbParse(&[0x0a, 0x05, 1]).is_err());
+        assert!(pb_parse(&[0x0a, 0x05, 1]).is_err());
     }
 
     #[test]
-    fn publishAcks() {
+    fn publish_acks() {
         // PubAck{guid:"g1"} ok, PubAck{error} fails
         let mut ack = Vec::new();
-        pbBytes(&mut ack, 1, b"g1");
-        assert!(StanConn::checkAck("g1", &ack).is_ok());
-        assert!(StanConn::checkAck("g2", &ack).is_err());
+        pb_bytes(&mut ack, 1, b"g1");
+        assert!(StanConn::check_ack("g1", &ack).is_ok());
+        assert!(StanConn::check_ack("g2", &ack).is_err());
         let mut nack = Vec::new();
-        pbBytes(&mut nack, 2, b"bad subject");
-        assert!(StanConn::checkAck("g1", &nack).unwrap_err().to_string().contains("bad subject"));
+        pb_bytes(&mut nack, 2, b"bad subject");
+        assert!(StanConn::check_ack("g1", &nack).unwrap_err().to_string().contains("bad subject"));
     }
 }

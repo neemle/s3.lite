@@ -4,7 +4,7 @@
 //! signed with the root credentials passes the authentication.
 use axum::body::Body;
 use s3lite_api::cmd::*;
-use s3lite_s3client::signer::{SignRequest, SignV4, emptySHA256};
+use s3lite_s3client::signer::{SignRequest, sign_v4, EMPTY_SHA256};
 use s3lite_time::Timestamp;
 use tower::ServiceExt;
 
@@ -27,8 +27,8 @@ const ROUTES: &[(&str, &str)] = &[
 fn fresh() -> &'static AppState {
     let st: &'static AppState = Box::leak(Box::new(AppState::new()));
     let mut cred = st.iam.active_cred.write();
-    cred.AccessKey = ACCESS.to_string();
-    cred.SecretKey = SECRET.to_string();
+    cred.access_key = ACCESS.to_string();
+    cred.secret_key = SECRET.to_string();
     drop(cred);
     st
 }
@@ -46,9 +46,9 @@ fn signed(method: &str, uri: &str, secret: &str) -> http::Request<Body> {
         host: HOST.to_string(),
         path: path.to_string(),
         query: pairs.map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-        headers: vec![("X-Amz-Content-Sha256".to_string(), emptySHA256.to_string())],
+        headers: vec![("X-Amz-Content-Sha256".to_string(), EMPTY_SHA256.to_string())],
     };
-    SignV4(&mut sr, ACCESS, secret, "", "us-east-1", emptySHA256, Timestamp::now());
+    sign_v4(&mut sr, ACCESS, secret, "", "us-east-1", EMPTY_SHA256, Timestamp::now());
     let mut req = unsigned(method, uri);
     for (k, v) in &sr.headers {
         req.headers_mut().insert(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), v.parse().unwrap());
@@ -58,7 +58,7 @@ fn signed(method: &str, uri: &str, secret: &str) -> http::Request<Body> {
 
 /// The status, the content type and the JSON body of the reply.
 async fn reply(st: &'static AppState, req: http::Request<Body>) -> (u16, Option<String>, serde_json::Value) {
-    let resp = adminRoutes(st).oneshot(req).await.unwrap();
+    let resp = admin_routes(st).oneshot(req).await.unwrap();
     let status = resp.status().as_u16();
     let content_type = resp.headers().get("content-type").map(|v| v.to_str().unwrap().to_string());
     let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();

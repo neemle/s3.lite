@@ -9,7 +9,7 @@ use s3lite_kernel::pkg::envname;
 use crate::pkg::net as xnet;
 
 // residentSetBytes is the resident set size of the process (0 where /proc is unavailable).
-fn residentSetBytes() -> u64 {
+fn resident_set_bytes() -> u64 {
     let statm = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
     let pages = statm.split_whitespace().nth(1).and_then(|p| p.parse::<u64>().ok());
     pages.map_or(0, |p| p * 4096)
@@ -17,7 +17,7 @@ fn residentSetBytes() -> u64 {
 
 // getLocalServerProperty - returns admin_types.ServerProperties for only the
 // local endpoints from given list of endpoints
-pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: EndpointServerPools, host: Option<&str>, metrics: bool) -> admin_types::ServerProperties {
+pub async fn get_local_server_property(app: &AppState, endpoint_server_pools: EndpointServerPools, host: Option<&str>, metrics: bool) -> admin_types::ServerProperties {
     let mut addr = app.rt.local_node_name.read().clone();
     if let Some(host) = host {
         addr = host.to_string();
@@ -25,33 +25,33 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
     if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         addr = app.rt.local_node_name.read().clone();
     }
-    let mut poolNumbers: HashSet<i64> = HashSet::new();
+    let mut pool_numbers: HashSet<i64> = HashSet::new();
     let mut network: HashMap<String, String> = HashMap::new();
-    for ep in endpointServerPools.iter() {
-        for endpoint in ep.Endpoints.iter() {
-            if endpoint.IsLocal {
-                poolNumbers.insert(endpoint.PoolIdx as i64 + 1);
+    for ep in endpoint_server_pools.iter() {
+        for endpoint in ep.endpoints.iter() {
+            if endpoint.is_local {
+                pool_numbers.insert(endpoint.pool_idx as i64 + 1);
             }
-            let mut nodeName = endpoint.Host.clone();
-            if nodeName.is_empty() {
-                nodeName = addr.clone();
+            let mut node_name = endpoint.host.clone();
+            if node_name.is_empty() {
+                node_name = addr.clone();
             }
-            if endpoint.IsLocal {
+            if endpoint.is_local {
                 // Only proceed for local endpoints
-                network.insert(nodeName.clone(), admin_types::ItemOnline.to_string());
+                network.insert(node_name.clone(), admin_types::ITEM_ONLINE.to_string());
                 continue;
             }
-            let present = network.contains_key(&nodeName);
+            let present = network.contains_key(&node_name);
             if !present {
-                match isServerResolvable(&app.infra, endpoint, Duration::from_secs(5)).await {
+                match is_server_resolvable(&app.infra, endpoint, Duration::from_secs(5)).await {
                     Ok(()) => {
-                        network.insert(nodeName.clone(), admin_types::ItemOnline.to_string());
+                        network.insert(node_name.clone(), admin_types::ITEM_ONLINE.to_string());
                     }
                     Err(err) => {
-                        if xnet::IsNetworkOrHostDown(&err, false) {
-                            network.insert(nodeName.clone(), admin_types::ItemOffline.to_string());
-                        } else if xnet::IsNetworkOrHostDown(&err, true) {
-                            network.insert(nodeName.clone(), "connection attempt timedout".to_string());
+                        if xnet::is_network_or_host_down(&err, false) {
+                            network.insert(node_name.clone(), admin_types::ITEM_OFFLINE.to_string());
+                        } else if xnet::is_network_or_host_down(&err, true) {
+                            network.insert(node_name.clone(), "connection attempt timedout".to_string());
                         }
                     }
                 }
@@ -60,48 +60,48 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
     }
 
     // Rust has no allocator statistics like Go's MemStats: report the resident set size.
-    let resident = residentSetBytes();
+    let resident = resident_set_bytes();
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as isize);
 
     let mut props = admin_types::ServerProperties {
-        Endpoint: addr.clone(),
-        Uptime: UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app.life.boot_time).timestamp(),
-        Version: Version.to_string(),
-        CommitID: CommitID.to_string(),
-        Network: network,
-        MemStats: admin_types::MemStats {
-            Alloc: resident,
-            TotalAlloc: 0,
-            Mallocs: 0,
-            Frees: 0,
-            HeapAlloc: resident,
+        endpoint: addr.clone(),
+        uptime: utc_now().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app.life.boot_time).timestamp(),
+        version: VERSION.to_string(),
+        commit_id: COMMIT_ID.to_string(),
+        network: network,
+        mem_stats: admin_types::MemStats {
+            alloc: resident,
+            total_alloc: 0,
+            mallocs: 0,
+            frees: 0,
+            heap_alloc: resident,
         },
-        GoMaxProcs: cpus,
-        NumCPU: cpus,
-        RuntimeVersion: format!("rustc/{}", option_env!("CARGO_PKG_RUST_VERSION").unwrap_or("unknown")),
+        go_max_procs: cpus,
+        num_cpu: cpus,
+        runtime_version: format!("rustc/{}", option_env!("CARGO_PKG_RUST_VERSION").unwrap_or("unknown")),
         // Rust has no garbage collector: report an empty GC history.
-        GCStats: Some(admin_types::GCStats::default()),
-        SrvEnvVars: HashMap::with_capacity(10),
+        gc_stats: Some(admin_types::GCStats::default()),
+        srv_env_vars: HashMap::with_capacity(10),
         ..Default::default()
     };
 
-    for poolNumber in poolNumbers.iter() {
-        props.PoolNumbers.push(*poolNumber);
+    for pool_number in pool_numbers.iter() {
+        props.pool_numbers.push(*pool_number);
     }
-    props.PoolNumbers.sort();
-    props.PoolNumber = (|| {
-        if props.PoolNumbers.len() == 1 {
-            return props.PoolNumbers[0];
+    props.pool_numbers.sort();
+    props.pool_number = (|| {
+        if props.pool_numbers.len() == 1 {
+            return props.pool_numbers[0];
         }
         i64::MAX // this indicates that its unset.
     })();
 
     let sensitive: HashSet<&str> = [
-        config::EnvAccessKey,
-        config::EnvSecretKey,
-        config::EnvRootUser,
-        config::EnvRootPassword,
-        kms::EnvKMSSecretKey,
+        config::ENV_ACCESS_KEY,
+        config::ENV_SECRET_KEY,
+        config::ENV_ROOT_USER,
+        config::ENV_ROOT_PASSWORD,
+        kms::ENV_KMS_SECRET_KEY,
     ].into_iter().collect();
     for (key, value) in std::env::vars() {
         let v = format!("{key}={value}");
@@ -118,20 +118,20 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
 
         // Do not send sensitive creds.
         if sensitive.contains(envname::canonical(key).as_ref()) || key.to_lowercase().contains("password") || key.to_lowercase().ends_with("key") {
-            props.SrvEnvVars.insert(key.to_string(), "*** EXISTS, REDACTED ***".to_string());
+            props.srv_env_vars.insert(key.to_string(), "*** EXISTS, REDACTED ***".to_string());
             continue;
         }
-        props.SrvEnvVars.insert(key.to_string(), value.to_string());
+        props.srv_env_vars.insert(key.to_string(), value.to_string());
     }
 
-    let objLayer = app.infra.object_layer();
-    if let Some(objLayer) = objLayer {
-        let storageInfo = objLayer.LocalStorageInfo(&GlobalContext, metrics).await;
-        props.State = admin_types::ItemOnline.to_string();
-        props.Disks = storageInfo.Disks;
+    let obj_layer = app.infra.object_layer();
+    if let Some(obj_layer) = obj_layer {
+        let storage_info = obj_layer.local_storage_info(&GLOBAL_CONTEXT, metrics).await;
+        props.state = admin_types::ITEM_ONLINE.to_string();
+        props.disks = storage_info.disks;
     } else {
-        props.State = admin_types::ItemInitializing.to_string();
-        props.Disks = getOfflineDisks("", &app.rt.endpoints.read());
+        props.state = admin_types::ITEM_INITIALIZING.to_string();
+        props.disks = get_offline_disks("", &app.rt.endpoints.read());
     }
 
     props

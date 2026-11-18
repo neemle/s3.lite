@@ -7,27 +7,27 @@ use crate::prelude::*;
 
 #[async_trait::async_trait]
 impl RoundTripper for reqwest::Client {
-    async fn RoundTrip(&self, req: HttpRequest) -> Result<HttpResponse> {
-        let method = reqwest::Method::from_bytes(req.Method.as_bytes())?;
-        let mut b = self.request(method, req.URL.clone()).headers(req.Header.clone());
-        if let Some(mut body) = req.Body {
-            b = b.body(readAll(&mut body)?);
+    async fn round_trip(&self, req: HttpRequest) -> Result<HttpResponse> {
+        let method = reqwest::Method::from_bytes(req.method.as_bytes())?;
+        let mut b = self.request(method, req.url.clone()).headers(req.header.clone());
+        if let Some(mut body) = req.body {
+            b = b.body(read_all(&mut body)?);
         }
         let resp = b.send().await?;
         let status = resp.status();
         let header = resp.headers().clone();
         let data = resp.bytes().await?;
         Ok(HttpResponse {
-            Status: status.to_string(),
-            StatusCode: status.as_u16(),
-            Header: header,
-            Body: Box::new(NopCloser(std::io::Cursor::new(data))),
+            status: status.to_string(),
+            status_code: status.as_u16(),
+            header: header,
+            body: Box::new(NopCloser(std::io::Cursor::new(data))),
         })
     }
 }
 
 // readAll drains a request body into memory (reqwest needs the whole body to retry/redirect).
-fn readAll(body: &mut dyn std::io::Read) -> Result<Vec<u8>> {
+fn read_all(body: &mut dyn std::io::Read) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     body.read_to_end(&mut buf)?;
     Ok(buf)

@@ -15,35 +15,35 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     let root = go_src().join("buildscripts").join("cicd-corpus");
     // Use the two-version drive's latest version as the reference metadata (all drives agree on the object).
     let meta = read(&root.join("disk2/bucket/testobj/xl.meta"));
-    let mut x = xlMetaV2::default();
-    x.Load(&meta).unwrap();
-    let fi = x.ToFileInfo("bucket", "testobj", "", false, true).unwrap();
-    let dd = fi.DataDir.clone();
-    assert_eq!(fi.Erasure.DataBlocks, 3);
-    assert_eq!(fi.Erasure.ParityBlocks, 2);
-    assert_eq!(fi.Size, 644520);
-    let e = NewErasure(&Ctx::background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).unwrap();
-    let shard_size = e.ShardSize() as usize;
-    let algo = HighwayHash256S;
+    let mut x = XlMetaV2::default();
+    x.load(&meta).unwrap();
+    let fi = x.to_file_info("bucket", "testobj", "", false, true).unwrap();
+    let dd = fi.data_dir.clone();
+    assert_eq!(fi.erasure.data_blocks, 3);
+    assert_eq!(fi.erasure.parity_blocks, 2);
+    assert_eq!(fi.size, 644520);
+    let e = new_erasure(&Ctx::background(), fi.erasure.data_blocks, fi.erasure.parity_blocks, fi.erasure.block_size).unwrap();
+    let shard_size = e.shard_size() as usize;
+    let algo = HIGHWAY_HASH256_S;
     // disk i (1-based) holds shard Distribution[i-1] (1-based).
     let mut shards: Vec<Vec<u8>> = vec![Vec::new(); 5];
     for d in 1..=5usize {
         let p = root.join(format!("disk{}/bucket/testobj/{}/part.1", d, dd));
         let raw = read(&p);
-        assert_eq!(raw.len() as i64, bitrotShardFileSize(e.ShardFileSize(fi.Size), shard_size as i64, algo), "shard file size on disk{}", d);
+        assert_eq!(raw.len() as i64, bitrot_shard_file_size(e.shard_file_size(fi.size), shard_size as i64, algo), "shard file size on disk{}", d);
         let mut data = Vec::new();
         let mut off = 0;
         while off < raw.len() {
             let sum = &raw[off..off + 32];
             let end = (off + 32 + shard_size).min(raw.len());
             let block = &raw[off + 32..end];
-            let mut h = algo.New();
-            h.Write(block).unwrap();
-            assert_eq!(h.Sum(&[]), sum, "bitrot hash mismatch disk{} at offset {}", d, off);
+            let mut h = algo.new();
+            h.write_from(block).unwrap();
+            assert_eq!(h.sum(&[]), sum, "bitrot hash mismatch disk{} at offset {}", d, off);
             data.extend_from_slice(block);
             off = end;
         }
-        let idx = fi.Erasure.Distribution[d - 1] - 1;
+        let idx = fi.erasure.distribution[d - 1] - 1;
         shards[idx] = data;
     }
     let all = shards.clone();
@@ -51,20 +51,20 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     let mut lossy = shards.clone();
     lossy[0].clear();
     lossy[2].clear();
-    e.DecodeDataBlocks(&mut lossy).unwrap();
+    e.decode_data_blocks(&mut lossy).unwrap();
     for i in 0..3 {
         assert_eq!(lossy[i], all[i], "reconstructed data shard {}", i);
     }
     // Parity written by Go must equal parity computed by Rust from the data.
     let mut obj: Vec<u8> = all[..3].concat();
-    obj.truncate(fi.Size as usize);
-    let reenc = e.EncodeData(&Ctx::background(), &obj).unwrap();
+    obj.truncate(fi.size as usize);
+    let reenc = e.encode_data(&Ctx::background(), &obj).unwrap();
     for i in 0..5 {
         assert_eq!(reenc[i], all[i], "shard {} (RS encode of the decoded object) differs from Go's shard", i);
     }
     use md5::{Digest, Md5};
     let md5 = hex::encode(Md5::digest(&obj));
-    let etag = fi.Metadata.get("etag").cloned().unwrap_or_default();
+    let etag = fi.metadata.get("etag").cloned().unwrap_or_default();
     assert_eq!(md5, etag, "object md5 must equal the ETag stored by Go");
     eprintln!("ok corpus object read through erasure+bitrot: {} bytes, etag {}", obj.len(), etag);
 }
@@ -87,9 +87,9 @@ fn golden_undeleteable_object_read_through_erasure() {
             return;
         }
     };
-    eprintln!("bucket/2: size {} (xl.meta says {}), {}+{} on {} drives, etag {:?}", data.len(), fi.Size, fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, dirs.len(), fi.Metadata.get("etag"));
-    assert_eq!(data.len() as i64, fi.Size);
-    if let Some(etag) = fi.Metadata.get("etag") {
+    eprintln!("bucket/2: size {} (xl.meta says {}), {}+{} on {} drives, etag {:?}", data.len(), fi.size, fi.erasure.data_blocks, fi.erasure.parity_blocks, dirs.len(), fi.metadata.get("etag"));
+    assert_eq!(data.len() as i64, fi.size);
+    if let Some(etag) = fi.metadata.get("etag") {
         if etag.len() == 32 {
             use md5::{Digest, Md5};
             assert_eq!(&hex::encode(Md5::digest(&data)), etag);

@@ -3,35 +3,35 @@ use super::super::*;
 use crate::prelude::*;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as RawURLEncoding;
 
-impl erasureObjects {
+impl ErasureObjects {
 
     // abortMultipartUpload retains read-quorum validation and best-effort cleanup.
     // It does not fence creation writes still executing after a storage timeout.
-    pub async fn abortMultipartUpload(&self, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<bool> {
-        if !opts.NoAuditLog {
-            auditObjectErasureSet(&GlobalContext, "AbortMultipartUpload", object, self);
+    pub async fn perform_abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, opts: ObjectOptions) -> Result<bool> {
+        if !opts.no_audit_log {
+            audit_object_erasure_set(&GLOBAL_CONTEXT, "AbortMultipartUpload", object, self);
         }
-        let Ok(b) = RawURLEncoding.decode(uploadID) else {
+        let Ok(b) = RawURLEncoding.decode(upload_id) else {
             return Err(MalformedUploadID {
-                UploadID: uploadID.to_string(),
+                upload_id: upload_id.to_string(),
             }
             .into());
         };
         let bs = String::from_utf8_lossy(&b).to_string();
-        let internalID = match bs.split_once('.') {
+        let internal_id = match bs.split_once('.') {
             Some((_, id)) => id.to_string(),
             None => String::new(),
         };
         let ok = bs.split_once('.').is_some();
-        if !ok || internalID.is_empty() || internalID == "." || internalID == ".." || internalID.contains(['/', '\\']) {
-            return Err(InvalidUploadID { Bucket: bucket.to_string(), Object: object.to_string(), UploadID: uploadID.to_string() }.into());
+        if !ok || internal_id.is_empty() || internal_id == "." || internal_id == ".." || internal_id.contains(['/', '\\']) {
+            return Err(InvalidUploadID { bucket: bucket.to_string(), object: object.to_string(), upload_id: upload_id.to_string() }.into());
         }
         // defer er.deleteAll(...) is emulated at the end
-        let r = self.checkUploadIDExists(bucket, object, uploadID, false).await;
+        let r = self.check_upload_id_exists(bucket, object, upload_id, false).await;
         let out: Result<bool> = match r {
             Ok(_) => Ok(true),
             Err(err) => {
-                let err = toObjectErr(err, &[bucket, object, uploadID]);
+                let err = to_object_err(err, &[bucket, object, upload_id]);
                 if s3lite_errkit::find::<_, InvalidUploadID>(&err).is_some() {
                     Ok(false)
                 } else {
@@ -39,16 +39,16 @@ impl erasureObjects {
                 }
             }
         };
-        self.deleteAll(self.sys().multipart(), &self.getUploadIDDir(bucket, object, uploadID)).await;
+        self.delete_all(self.sys().multipart(), &self.get_upload_id_dir(bucket, object, upload_id)).await;
         out
     }
 
     // AbortMultipartUpload cancels an upload using read-quorum validation.
     // Offline part data may still need stale-upload cleanup after its drives return.
-    pub async fn AbortMultipartUpload(&self, bucket: &str, object: &str, uploadID: &str, opts: ObjectOptions) -> Result<()> {
-        let found = self.abortMultipartUpload(bucket, object, uploadID, opts).await?;
+    pub async fn abort_multipart_upload(&self, bucket: &str, object: &str, upload_id: &str, opts: ObjectOptions) -> Result<()> {
+        let found = self.perform_abort_multipart_upload(bucket, object, upload_id, opts).await?;
         if !found {
-            return Err(InvalidUploadID { Bucket: bucket.to_string(), Object: object.to_string(), UploadID: uploadID.to_string() }.into());
+            return Err(InvalidUploadID { bucket: bucket.to_string(), object: object.to_string(), upload_id: upload_id.to_string() }.into());
         }
         Ok(())
     }

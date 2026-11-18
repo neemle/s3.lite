@@ -2,13 +2,13 @@ use crate::prelude::*;
 use s3lite_kernel::domain::kernel::units;
 use super::*;
 
-impl sizeHistogram {
+impl SizeHistogram {
     // add a size to the histogram.
     pub fn add(&mut self, size: i64) {
         let h = self;
         // Fetch the histogram interval corresponding
         // to the passed object size.
-        for (i, interval) in ObjectsHistogramIntervals.iter().enumerate() {
+        for (i, interval) in OBJECTS_HISTOGRAM_INTERVALS.iter().enumerate() {
             if size >= interval.start && size <= interval.end {
                 h.0[i] += 1;
                 break;
@@ -18,13 +18,13 @@ impl sizeHistogram {
 
     // mergeV1 is used to migrate data usage cache from sizeHistogramV1 to
     // sizeHistogram
-    pub(crate) fn mergeV1(&mut self, v: &sizeHistogramV1) {
+    pub(crate) fn merge_v1(&mut self, v: &SizeHistogramV1) {
         let h = self;
         let (mut oidx, mut nidx): (usize, usize) = (0, 0);
         while oidx < v.0.len() {
-            let (intOld, intNew) = (&ObjectsHistogramIntervalsV1[oidx], &ObjectsHistogramIntervals[nidx]);
+            let (int_old, int_new) = (&OBJECTS_HISTOGRAM_INTERVALS_V1[oidx], &OBJECTS_HISTOGRAM_INTERVALS[nidx]);
             // skip intervals that aren't common to both histograms
-            if intOld.start != intNew.start || intOld.end != intNew.end {
+            if int_old.start != int_new.start || int_old.end != int_new.end {
                 nidx += 1;
                 continue;
             }
@@ -35,37 +35,37 @@ impl sizeHistogram {
     }
 
     // toMap returns the map to a map[string]uint64.
-    pub fn toMap(&self) -> HashMap<String, u64> {
+    pub fn to_map(&self) -> HashMap<String, u64> {
         let h = self;
-        let mut res: HashMap<String, u64> = HashMap::with_capacity(dataUsageBucketLen);
-        let mut splCount: u64 = 0;
+        let mut res: HashMap<String, u64> = HashMap::with_capacity(DATA_USAGE_BUCKET_LEN);
+        let mut spl_count: u64 = 0;
         for (i, count) in h.0.iter().copied().enumerate() {
-            let szInt = &ObjectsHistogramIntervals[i];
-            if units::KIB as i64 == szInt.start && szInt.end == units::MIB as i64 - 1 {
+            let sz_int = &OBJECTS_HISTOGRAM_INTERVALS[i];
+            if units::KIB as i64 == sz_int.start && sz_int.end == units::MIB as i64 - 1 {
                 // spl interval: [1024B, 1MiB)
-                res.insert(szInt.name.to_string(), splCount);
-            } else if units::KIB as i64 <= szInt.start && szInt.end <= units::MIB as i64 - 1 {
+                res.insert(sz_int.name.to_string(), spl_count);
+            } else if units::KIB as i64 <= sz_int.start && sz_int.end <= units::MIB as i64 - 1 {
                 // intervals that fall within the spl interval above; they
                 // appear earlier in this array of intervals, see
                 // ObjectsHistogramIntervals
-                splCount += count;
+                spl_count += count;
                 // fallthrough
-                res.insert(szInt.name.to_string(), count);
+                res.insert(sz_int.name.to_string(), count);
             } else {
-                res.insert(szInt.name.to_string(), count);
+                res.insert(sz_int.name.to_string(), count);
             }
         }
         res
     }
 }
 
-impl versionsHistogram {
+impl VersionsHistogram {
     // add a version count to the histogram.
     pub fn add(&mut self, versions: u64) {
         let h = self;
         // Fetch the histogram interval corresponding
         // to the passed object size.
-        for (i, interval) in ObjectsVersionCountIntervals.iter().enumerate() {
+        for (i, interval) in OBJECTS_VERSION_COUNT_INTERVALS.iter().enumerate() {
             if versions >= interval.start as u64 && versions <= interval.end as u64 {
                 h.0[i] += 1;
                 break;
@@ -74,21 +74,21 @@ impl versionsHistogram {
     }
 
     // toMap returns the map to a map[string]uint64.
-    pub fn toMap(&self) -> HashMap<String, u64> {
+    pub fn to_map(&self) -> HashMap<String, u64> {
         let h = self;
-        let mut res: HashMap<String, u64> = HashMap::with_capacity(dataUsageVersionLen);
+        let mut res: HashMap<String, u64> = HashMap::with_capacity(DATA_USAGE_VERSION_LEN);
         for (i, count) in h.0.iter().copied().enumerate() {
-            res.insert(ObjectsVersionCountIntervals[i].name.to_string(), count);
+            res.insert(OBJECTS_VERSION_COUNT_INTERVALS[i].name.to_string(), count);
         }
         res
     }
 }
 
-impl dataUsageCache {
+impl DataUsageCache {
     // sizeRecursive returns the path as a flattened entry.
-    pub fn sizeRecursive(&self, path: &str) -> Option<dataUsageEntry> {
+    pub fn size_recursive(&self, path: &str) -> Option<DataUsageEntry> {
         let root = self.find(path);
-        if root.as_ref().is_none_or(|r| r.Children.len() == 0) {
+        if root.as_ref().is_none_or(|r| r.children.len() == 0) {
             return root;
         }
         let flat = self.flatten(root.unwrap());
@@ -96,37 +96,37 @@ impl dataUsageCache {
     }
 
     // totalChildrenRec returns the total number of children recorded.
-    pub(crate) fn totalChildrenRec(&self, path: &str) -> usize {
+    pub(crate) fn total_children_rec(&self, path: &str) -> usize {
         let root = self.find(path);
-        if root.as_ref().is_none_or(|r| r.Children.len() == 0) {
+        if root.as_ref().is_none_or(|r| r.children.len() == 0) {
             return 0;
         }
         let root = root.unwrap();
-        let mut n = root.Children.len();
-        for ch in root.Children.iter() {
-            n += self.totalChildrenRec(ch);
+        let mut n = root.children.len();
+        for ch in root.children.iter() {
+            n += self.total_children_rec(ch);
         }
         n
     }
 
     // root returns the root of the cache.
-    pub fn root(&self) -> Option<dataUsageEntry> {
-        self.find(&self.Info.Name)
+    pub fn root(&self) -> Option<DataUsageEntry> {
+        self.find(&self.info.name)
     }
 
     // rootHash returns the root of the cache.
-    pub(crate) fn rootHash(&self) -> dataUsageHash {
-        hashPath(&self.Info.Name)
+    pub(crate) fn root_hash(&self) -> DataUsageHash {
+        hash_path(&self.info.name)
     }
 
     // clone returns a copy of the cache with no references to the existing.
-    pub fn clone_(&self) -> dataUsageCache {
-        let mut clone = dataUsageCache {
-            Info: self.Info.clone(),
-            Cache: HashMap::with_capacity(self.Cache.len()),
+    pub fn clone_(&self) -> DataUsageCache {
+        let mut clone = DataUsageCache {
+            info: self.info.clone(),
+            cache: HashMap::with_capacity(self.cache.len()),
         };
-        for (k, v) in self.Cache.iter() {
-            clone.Cache.insert(k.clone(), v.clone_());
+        for (k, v) in self.cache.iter() {
+            clone.cache.insert(k.clone(), v.clone_());
         }
         clone
     }
@@ -134,33 +134,33 @@ impl dataUsageCache {
     // merge root of other into d.
     // children of root will be flattened before being merged.
     // Last update time will be set to the last updated.
-    pub fn merge(&mut self, other: dataUsageCache) {
+    pub fn merge(&mut self, other: DataUsageCache) {
         let d = self;
-        let mut existingRoot = d.root();
-        let otherRoot = other.root();
-        if existingRoot.is_none() && otherRoot.is_none() {
+        let mut existing_root = d.root();
+        let other_root = other.root();
+        if existing_root.is_none() && other_root.is_none() {
             return;
         }
-        if otherRoot.is_none() {
+        if other_root.is_none() {
             return;
         }
-        let otherRoot = otherRoot.unwrap();
-        if existingRoot.is_none() {
+        let other_root = other_root.unwrap();
+        if existing_root.is_none() {
             *d = other.clone_();
             return;
         }
-        if other.Info.LastUpdate > d.Info.LastUpdate {
-            d.Info.LastUpdate = other.Info.LastUpdate;
+        if other.info.last_update > d.info.last_update {
+            d.info.last_update = other.info.last_update;
         }
-        existingRoot.as_mut().unwrap().merge(otherRoot.clone());
-        let eHash = d.rootHash();
-        for key in otherRoot.Children.iter() {
-            let entry = other.Cache.get(key).cloned().unwrap_or_default();
+        existing_root.as_mut().unwrap().merge(other_root.clone());
+        let e_hash = d.root_hash();
+        for key in other_root.children.iter() {
+            let entry = other.cache.get(key).cloned().unwrap_or_default();
             let flat = other.flatten(entry);
-            let mut existing = d.Cache.get(key).cloned().unwrap_or_default();
+            let mut existing = d.cache.get(key).cloned().unwrap_or_default();
             // If not found, merging simply adds.
             existing.merge(flat);
-            d.replaceHashed(&dataUsageHash(key.clone()), Some(&eHash), existing);
+            d.replace_hashed(&DataUsageHash(key.clone()), Some(&e_hash), existing);
         }
     }
 }
@@ -168,12 +168,12 @@ impl dataUsageCache {
 // dataUsageCacheVer indicates the cache version.
 // Bumping the cache version will drop data from previous versions
 // and write new data with the new version.
-pub(crate) const dataUsageCacheVerCurrent: u8 = 8;
-pub(crate) const dataUsageCacheVerV9: u8 = 9; // Retired access-tier cache; only adds the ignored "hts" entry key.
-pub(crate) const dataUsageCacheVerV7: u8 = 7;
-pub(crate) const dataUsageCacheVerV6: u8 = 6;
-pub(crate) const dataUsageCacheVerV5: u8 = 5;
-pub(crate) const dataUsageCacheVerV4: u8 = 4;
-pub(crate) const dataUsageCacheVerV3: u8 = 3;
-pub(crate) const dataUsageCacheVerV2: u8 = 2;
-pub(crate) const dataUsageCacheVerV1: u8 = 1;
+pub(crate) const DATA_USAGE_CACHE_VER_CURRENT: u8 = 8;
+pub(crate) const DATA_USAGE_CACHE_VER_V9: u8 = 9; // Retired access-tier cache; only adds the ignored "hts" entry key.
+pub(crate) const DATA_USAGE_CACHE_VER_V7: u8 = 7;
+pub(crate) const DATA_USAGE_CACHE_VER_V6: u8 = 6;
+pub(crate) const DATA_USAGE_CACHE_VER_V5: u8 = 5;
+pub(crate) const DATA_USAGE_CACHE_VER_V4: u8 = 4;
+pub(crate) const DATA_USAGE_CACHE_VER_V3: u8 = 3;
+pub(crate) const DATA_USAGE_CACHE_VER_V2: u8 = 2;
+pub(crate) const DATA_USAGE_CACHE_VER_V1: u8 = 1;

@@ -2,10 +2,10 @@
 #![allow(dead_code)]
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
-use s3lite_metacache::cmd::metacache::metacache;
+use s3lite_metacache::cmd::metacache::Metacache;
 use s3lite_metacache::cmd::*;
 use s3lite_metacache::{BucketListingMeta, DeleteAllSupport, MetacacheHost, MetacachePeer};
-use s3lite_types::cmd::{xlMetaV2, ErasureInfo, FileInfo, ObjectPartInfo};
+use s3lite_types::cmd::{XlMetaV2, ErasureInfo, FileInfo, ObjectPartInfo};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -44,7 +44,7 @@ impl MetacacheHost for FakeEnv {
         self.meta_calls.fetch_add(1, Ordering::SeqCst);
         BucketListingMeta::default()
     }
-    fn trigger_expiry_and_repl(&self, _ctx: &Ctx, _o: &listPathOptions, entry: &mut metaCacheEntry) -> bool {
+    fn trigger_expiry_and_repl(&self, _ctx: &Ctx, _o: &ListPathOptions, entry: &mut MetaCacheEntry) -> bool {
         if entry.name == "panic-entry" {
             panic!("expiry hook panicked");
         }
@@ -54,7 +54,7 @@ impl MetacacheHost for FakeEnv {
 }
 
 static ENV: OnceLock<Arc<FakeEnv>> = OnceLock::new();
-static MGR: OnceLock<Arc<metacacheManager>> = OnceLock::new();
+static MGR: OnceLock<Arc<MetacacheManager>> = OnceLock::new();
 
 fn shared() -> &'static Arc<FakeEnv> {
     ENV.get_or_init(|| {
@@ -76,33 +76,33 @@ pub fn host() -> Arc<dyn MetacacheHost> {
 }
 
 /// The manager of this binary, built over [`host`] (the old process-wide `localMetacacheMgr`).
-pub fn manager() -> &'static Arc<metacacheManager> {
-    MGR.get_or_init(|| metacacheManager::new(host()))
+pub fn manager() -> &'static Arc<MetacacheManager> {
+    MGR.get_or_init(|| MetacacheManager::new(host()))
 }
 
 /// Remote peer double that answers from a shared in-memory cache table and counts calls.
 #[derive(Default)]
 pub struct FakePeer {
-    pub updates: Mutex<Vec<metacache>>,
+    pub updates: Mutex<Vec<Metacache>>,
     pub gets: Mutex<Vec<String>>,
-    pub answer: Mutex<Option<metacache>>,
+    pub answer: Mutex<Option<Metacache>>,
     pub fail: AtomicBool,
 }
 
 #[async_trait]
 impl MetacachePeer for FakePeer {
-    async fn UpdateMetacacheListing(&self, _ctx: &Ctx, m: metacache) -> anyhow::Result<metacache> {
+    async fn update_metacache_listing(&self, _ctx: &Ctx, m: Metacache) -> anyhow::Result<Metacache> {
         if self.fail.load(Ordering::SeqCst) {
             return Err(anyhow::anyhow!("peer down"));
         }
         self.updates.lock().unwrap().push(m.clone());
         Ok(self.answer.lock().unwrap().clone().unwrap_or(m))
     }
-    async fn GetMetacacheListing(&self, _ctx: &Ctx, o: listPathOptions) -> anyhow::Result<metacache> {
+    async fn get_metacache_listing(&self, _ctx: &Ctx, o: ListPathOptions) -> anyhow::Result<Metacache> {
         if self.fail.load(Ordering::SeqCst) {
             return Err(anyhow::anyhow!("peer down"));
         }
-        self.gets.lock().unwrap().push(o.ID);
+        self.gets.lock().unwrap().push(o.id);
         Ok(self.answer.lock().unwrap().clone().unwrap_or_default())
     }
 }
@@ -117,84 +117,84 @@ pub type Ver = (u128, i64, bool);
 fn file_info(name: &str, v: Ver) -> FileInfo {
     let (n, mt, del) = v;
     let mut fi = FileInfo {
-        Volume: "bucket".to_string(),
-        Name: name.to_string(),
-        VersionID: vid(n),
-        ModTime: s3lite_time::Timestamp::from_secs_nanos(mt, 0),
-        Deleted: del,
+        volume: "bucket".to_string(),
+        name: name.to_string(),
+        version_id: vid(n),
+        mod_time: s3lite_time::Timestamp::from_secs_nanos(mt, 0),
+        deleted: del,
         ..Default::default()
     };
     if !del {
-        fi.DataDir = vid(1000 + n);
-        fi.Size = 10;
-        fi.Erasure = ErasureInfo {
-            Algorithm: "ReedSolomon".to_string(),
-            DataBlocks: 2,
-            ParityBlocks: 2,
-            BlockSize: 1 << 20,
-            Index: 1,
-            Distribution: vec![1, 2, 3, 4],
+        fi.data_dir = vid(1000 + n);
+        fi.size = 10;
+        fi.erasure = ErasureInfo {
+            algorithm: "ReedSolomon".to_string(),
+            data_blocks: 2,
+            parity_blocks: 2,
+            block_size: 1 << 20,
+            index: 1,
+            distribution: vec![1, 2, 3, 4],
             ..Default::default()
         };
-        fi.Parts = vec![ObjectPartInfo { Number: 1, Size: 10, ActualSize: 10, ETag: "etag".to_string(), ..Default::default() }];
+        fi.parts = vec![ObjectPartInfo { number: 1, size: 10, actual_size: 10, e_tag: "etag".to_string(), ..Default::default() }];
     }
     fi
 }
 
 /// xl.meta bytes with the given versions.
 pub fn xl_bytes(name: &str, versions: &[Ver]) -> Vec<u8> {
-    let mut xl = xlMetaV2::default();
+    let mut xl = XlMetaV2::default();
     for v in versions {
-        xl.AddVersion(file_info(name, *v)).expect("AddVersion");
+        xl.add_version(file_info(name, *v)).expect("AddVersion");
     }
-    xl.AppendTo(Vec::new()).expect("AppendTo")
+    xl.append_to(Vec::new()).expect("AppendTo")
 }
 
 /// An object entry with real xl.meta.
-pub fn obj(name: &str, versions: &[Ver]) -> metaCacheEntry {
-    metaCacheEntry { name: name.to_string(), metadata: xl_bytes(name, versions), ..Default::default() }
+pub fn obj(name: &str, versions: &[Ver]) -> MetaCacheEntry {
+    MetaCacheEntry { name: name.to_string(), metadata: xl_bytes(name, versions), ..Default::default() }
 }
 
 /// A live single-version object.
-pub fn live(name: &str) -> metaCacheEntry {
+pub fn live(name: &str) -> MetaCacheEntry {
     obj(name, &[(1, 100, false)])
 }
 
 /// An object whose latest version is a delete marker.
-pub fn deleted(name: &str) -> metaCacheEntry {
+pub fn deleted(name: &str) -> MetaCacheEntry {
     obj(name, &[(2, 200, true), (1, 100, false)])
 }
 
 /// A prefix directory entry (trailing slash, no metadata).
-pub fn dir(name: &str) -> metaCacheEntry {
+pub fn dir(name: &str) -> MetaCacheEntry {
     assert!(name.ends_with('/'));
-    metaCacheEntry { name: name.to_string(), ..Default::default() }
+    MetaCacheEntry { name: name.to_string(), ..Default::default() }
 }
 
-pub fn names(es: &[metaCacheEntry]) -> Vec<String> {
+pub fn names(es: &[MetaCacheEntry]) -> Vec<String> {
     es.iter().map(|e| e.name.clone()).collect()
 }
 
-pub fn sorted(entries: Vec<metaCacheEntry>) -> metaCacheEntriesSorted {
-    metaCacheEntries(entries).sort()
+pub fn sorted(entries: Vec<MetaCacheEntry>) -> MetaCacheEntriesSorted {
+    MetaCacheEntries(entries).sort()
 }
 
 /// Writes `entries` into a stream and returns the bytes.
-pub async fn write_stream(entries: Vec<metaCacheEntry>) -> Vec<u8> {
-    let sink = bytesBufferWriter::default();
-    let mut w = newMetacacheWriter(Box::new(sink.clone()), 0);
+pub async fn write_stream(entries: Vec<MetaCacheEntry>) -> Vec<u8> {
+    let sink = BytesBufferWriter::default();
+    let mut w = new_metacache_writer(Box::new(sink.clone()), 0);
     w.write(entries).await.expect("write");
-    w.Close().await.expect("close");
+    w.close().await.expect("close");
     
     sink.0.lock().unwrap().clone()
 }
 
-pub fn reader(bytes: Vec<u8>) -> metacacheReader {
-    newMetacacheReader(Box::new(std::io::Cursor::new(bytes)))
+pub fn reader(bytes: Vec<u8>) -> MetacacheReader {
+    new_metacache_reader(Box::new(std::io::Cursor::new(bytes)))
 }
 
-pub fn opts(bucket: &str) -> listPathOptions {
-    listPathOptions { Bucket: bucket.to_string(), Recursive: true, host: Some(host()), ..Default::default() }
+pub fn opts(bucket: &str) -> ListPathOptions {
+    ListPathOptions { bucket: bucket.to_string(), recursive: true, host: Some(host()), ..Default::default() }
 }
 
 pub fn is_eof(e: &anyhow::Error) -> bool {

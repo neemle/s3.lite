@@ -13,149 +13,149 @@ use crate::pkg::net as xnet;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Console {
     #[serde(rename = "enabled")]
-    pub Enabled: bool,
+    pub enabled: bool,
 }
 
 // Audit/Logger constants
-pub const Endpoint: &str = "endpoint";
-pub const AuthToken: &str = "auth_token";
-pub const ClientCert: &str = "client_cert";
-pub const ClientKey: &str = "client_key";
-pub const BatchSize: &str = "batch_size";
-pub const QueueSize: &str = "queue_size";
-pub const QueueDir: &str = "queue_dir";
-pub const MaxRetry: &str = "max_retry";
-pub const RetryInterval: &str = "retry_interval";
-pub const Proxy: &str = "proxy";
-pub(crate) const httpTimeout: &str = "http_timeout";
+pub const ENDPOINT: &str = "endpoint";
+pub const AUTH_TOKEN: &str = "auth_token";
+pub const CLIENT_CERT: &str = "client_cert";
+pub const CLIENT_KEY: &str = "client_key";
+pub const BATCH_SIZE: &str = "batch_size";
+pub const QUEUE_SIZE: &str = "queue_size";
+pub const QUEUE_DIR: &str = "queue_dir";
+pub const MAX_RETRY: &str = "max_retry";
+pub const RETRY_INTERVAL: &str = "retry_interval";
+pub const PROXY: &str = "proxy";
+pub(crate) const HTTP_TIMEOUT: &str = "http_timeout";
 
-pub const KafkaBrokers: &str = "brokers";
-pub const KafkaTopic: &str = "topic";
-pub const KafkaTLS: &str = "tls";
-pub const KafkaTLSSkipVerify: &str = "tls_skip_verify";
-pub const KafkaTLSClientAuth: &str = "tls_client_auth";
-pub const KafkaSASL: &str = "sasl";
-pub const KafkaSASLUsername: &str = "sasl_username";
-pub const KafkaSASLPassword: &str = "sasl_password";
-pub const KafkaSASLMechanism: &str = "sasl_mechanism";
-pub const KafkaClientTLSCert: &str = "client_tls_cert";
-pub const KafkaClientTLSKey: &str = "client_tls_key";
-pub const KafkaVersion: &str = "version";
-pub const KafkaQueueDir: &str = "queue_dir";
-pub(crate) const KafkaQueueSize: &str = "queue_size";
+pub const KAFKA_BROKERS: &str = "brokers";
+pub const KAFKA_TOPIC: &str = "topic";
+pub const KAFKA_TLS: &str = "tls";
+pub const KAFKA_TLS_SKIP_VERIFY: &str = "tls_skip_verify";
+pub const KAFKA_TLS_CLIENT_AUTH: &str = "tls_client_auth";
+pub const KAFKA_SASL: &str = "sasl";
+pub const KAFKA_SASL_USERNAME: &str = "sasl_username";
+pub const KAFKA_SASL_PASSWORD: &str = "sasl_password";
+pub const KAFKA_SASL_MECHANISM: &str = "sasl_mechanism";
+pub const KAFKA_CLIENT_TLS_CERT: &str = "client_tls_cert";
+pub const KAFKA_CLIENT_TLS_KEY: &str = "client_tls_key";
+pub const KAFKA_VERSION: &str = "version";
+pub const KAFKA_QUEUE_DIR: &str = "queue_dir";
+pub(crate) const KAFKA_QUEUE_SIZE: &str = "queue_size";
 
-pub(crate) const EnvLoggerWebhookEnable: &str = "S3LITE_LOGGER_WEBHOOK_ENABLE";
-pub(crate) const EnvLoggerWebhookEndpoint: &str = "S3LITE_LOGGER_WEBHOOK_ENDPOINT";
-pub(crate) const EnvLoggerWebhookAuthToken: &str = "S3LITE_LOGGER_WEBHOOK_AUTH_TOKEN";
-pub(crate) const EnvLoggerWebhookClientCert: &str = "S3LITE_LOGGER_WEBHOOK_CLIENT_CERT";
-pub(crate) const EnvLoggerWebhookClientKey: &str = "S3LITE_LOGGER_WEBHOOK_CLIENT_KEY";
-pub(crate) const EnvLoggerWebhookProxy: &str = "S3LITE_LOGGER_WEBHOOK_PROXY";
-pub(crate) const EnvLoggerWebhookBatchSize: &str = "S3LITE_LOGGER_WEBHOOK_BATCH_SIZE";
-pub(crate) const EnvLoggerWebhookQueueSize: &str = "S3LITE_LOGGER_WEBHOOK_QUEUE_SIZE";
-pub(crate) const EnvLoggerWebhookQueueDir: &str = "S3LITE_LOGGER_WEBHOOK_QUEUE_DIR";
-pub(crate) const EnvLoggerWebhookMaxRetry: &str = "S3LITE_LOGGER_WEBHOOK_MAX_RETRY";
-pub(crate) const EnvLoggerWebhookRetryInterval: &str = "S3LITE_LOGGER_WEBHOOK_RETRY_INTERVAL";
-pub(crate) const EnvLoggerWebhookHTTPTimeout: &str = "S3LITE_LOGGER_WEBHOOK_HTTP_TIMEOUT";
+pub(crate) const ENV_LOGGER_WEBHOOK_ENABLE: &str = "S3LITE_LOGGER_WEBHOOK_ENABLE";
+pub(crate) const ENV_LOGGER_WEBHOOK_ENDPOINT: &str = "S3LITE_LOGGER_WEBHOOK_ENDPOINT";
+pub(crate) const ENV_LOGGER_WEBHOOK_AUTH_TOKEN: &str = "S3LITE_LOGGER_WEBHOOK_AUTH_TOKEN";
+pub(crate) const ENV_LOGGER_WEBHOOK_CLIENT_CERT: &str = "S3LITE_LOGGER_WEBHOOK_CLIENT_CERT";
+pub(crate) const ENV_LOGGER_WEBHOOK_CLIENT_KEY: &str = "S3LITE_LOGGER_WEBHOOK_CLIENT_KEY";
+pub(crate) const ENV_LOGGER_WEBHOOK_PROXY: &str = "S3LITE_LOGGER_WEBHOOK_PROXY";
+pub(crate) const ENV_LOGGER_WEBHOOK_BATCH_SIZE: &str = "S3LITE_LOGGER_WEBHOOK_BATCH_SIZE";
+pub(crate) const ENV_LOGGER_WEBHOOK_QUEUE_SIZE: &str = "S3LITE_LOGGER_WEBHOOK_QUEUE_SIZE";
+pub(crate) const ENV_LOGGER_WEBHOOK_QUEUE_DIR: &str = "S3LITE_LOGGER_WEBHOOK_QUEUE_DIR";
+pub(crate) const ENV_LOGGER_WEBHOOK_MAX_RETRY: &str = "S3LITE_LOGGER_WEBHOOK_MAX_RETRY";
+pub(crate) const ENV_LOGGER_WEBHOOK_RETRY_INTERVAL: &str = "S3LITE_LOGGER_WEBHOOK_RETRY_INTERVAL";
+pub(crate) const ENV_LOGGER_WEBHOOK_HTTP_TIMEOUT: &str = "S3LITE_LOGGER_WEBHOOK_HTTP_TIMEOUT";
 
-pub(crate) const EnvAuditWebhookEnable: &str = "S3LITE_AUDIT_WEBHOOK_ENABLE";
-pub(crate) const EnvAuditWebhookEndpoint: &str = "S3LITE_AUDIT_WEBHOOK_ENDPOINT";
-pub(crate) const EnvAuditWebhookAuthToken: &str = "S3LITE_AUDIT_WEBHOOK_AUTH_TOKEN";
-pub(crate) const EnvAuditWebhookClientCert: &str = "S3LITE_AUDIT_WEBHOOK_CLIENT_CERT";
-pub(crate) const EnvAuditWebhookClientKey: &str = "S3LITE_AUDIT_WEBHOOK_CLIENT_KEY";
-pub(crate) const EnvAuditWebhookBatchSize: &str = "S3LITE_AUDIT_WEBHOOK_BATCH_SIZE";
-pub(crate) const EnvAuditWebhookQueueSize: &str = "S3LITE_AUDIT_WEBHOOK_QUEUE_SIZE";
-pub(crate) const EnvAuditWebhookQueueDir: &str = "S3LITE_AUDIT_WEBHOOK_QUEUE_DIR";
-pub(crate) const EnvAuditWebhookMaxRetry: &str = "S3LITE_AUDIT_WEBHOOK_MAX_RETRY";
-pub(crate) const EnvAuditWebhookRetryInterval: &str = "S3LITE_AUDIT_WEBHOOK_RETRY_INTERVAL";
-pub(crate) const EnvAuditWebhookHTTPTimeout: &str = "S3LITE_AUDIT_WEBHOOK_HTTP_TIMEOUT";
+pub(crate) const ENV_AUDIT_WEBHOOK_ENABLE: &str = "S3LITE_AUDIT_WEBHOOK_ENABLE";
+pub(crate) const ENV_AUDIT_WEBHOOK_ENDPOINT: &str = "S3LITE_AUDIT_WEBHOOK_ENDPOINT";
+pub(crate) const ENV_AUDIT_WEBHOOK_AUTH_TOKEN: &str = "S3LITE_AUDIT_WEBHOOK_AUTH_TOKEN";
+pub(crate) const ENV_AUDIT_WEBHOOK_CLIENT_CERT: &str = "S3LITE_AUDIT_WEBHOOK_CLIENT_CERT";
+pub(crate) const ENV_AUDIT_WEBHOOK_CLIENT_KEY: &str = "S3LITE_AUDIT_WEBHOOK_CLIENT_KEY";
+pub(crate) const ENV_AUDIT_WEBHOOK_BATCH_SIZE: &str = "S3LITE_AUDIT_WEBHOOK_BATCH_SIZE";
+pub(crate) const ENV_AUDIT_WEBHOOK_QUEUE_SIZE: &str = "S3LITE_AUDIT_WEBHOOK_QUEUE_SIZE";
+pub(crate) const ENV_AUDIT_WEBHOOK_QUEUE_DIR: &str = "S3LITE_AUDIT_WEBHOOK_QUEUE_DIR";
+pub(crate) const ENV_AUDIT_WEBHOOK_MAX_RETRY: &str = "S3LITE_AUDIT_WEBHOOK_MAX_RETRY";
+pub(crate) const ENV_AUDIT_WEBHOOK_RETRY_INTERVAL: &str = "S3LITE_AUDIT_WEBHOOK_RETRY_INTERVAL";
+pub(crate) const ENV_AUDIT_WEBHOOK_HTTP_TIMEOUT: &str = "S3LITE_AUDIT_WEBHOOK_HTTP_TIMEOUT";
 
-pub const EnvKafkaEnable: &str = "S3LITE_AUDIT_KAFKA_ENABLE";
-pub const EnvKafkaBrokers: &str = "S3LITE_AUDIT_KAFKA_BROKERS";
-pub const EnvKafkaTopic: &str = "S3LITE_AUDIT_KAFKA_TOPIC";
-pub const EnvKafkaTLS: &str = "S3LITE_AUDIT_KAFKA_TLS";
-pub const EnvKafkaTLSSkipVerify: &str = "S3LITE_AUDIT_KAFKA_TLS_SKIP_VERIFY";
-pub const EnvKafkaTLSClientAuth: &str = "S3LITE_AUDIT_KAFKA_TLS_CLIENT_AUTH";
-pub const EnvKafkaSASLEnable: &str = "S3LITE_AUDIT_KAFKA_SASL";
-pub const EnvKafkaSASLUsername: &str = "S3LITE_AUDIT_KAFKA_SASL_USERNAME";
-pub const EnvKafkaSASLPassword: &str = "S3LITE_AUDIT_KAFKA_SASL_PASSWORD";
-pub const EnvKafkaSASLMechanism: &str = "S3LITE_AUDIT_KAFKA_SASL_MECHANISM";
-pub const EnvKafkaClientTLSCert: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_CERT";
-pub const EnvKafkaClientTLSKey: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_KEY";
-pub const EnvKafkaVersion: &str = "S3LITE_AUDIT_KAFKA_VERSION";
-pub const EnvKafkaQueueDir: &str = "S3LITE_AUDIT_KAFKA_QUEUE_DIR";
-pub(crate) const EnvKafkaQueueSize: &str = "S3LITE_AUDIT_KAFKA_QUEUE_SIZE";
+pub const ENV_KAFKA_ENABLE: &str = "S3LITE_AUDIT_KAFKA_ENABLE";
+pub const ENV_KAFKA_BROKERS: &str = "S3LITE_AUDIT_KAFKA_BROKERS";
+pub const ENV_KAFKA_TOPIC: &str = "S3LITE_AUDIT_KAFKA_TOPIC";
+pub const ENV_KAFKA_TLS: &str = "S3LITE_AUDIT_KAFKA_TLS";
+pub const ENV_KAFKA_TLS_SKIP_VERIFY: &str = "S3LITE_AUDIT_KAFKA_TLS_SKIP_VERIFY";
+pub const ENV_KAFKA_TLS_CLIENT_AUTH: &str = "S3LITE_AUDIT_KAFKA_TLS_CLIENT_AUTH";
+pub const ENV_KAFKA_SASL_ENABLE: &str = "S3LITE_AUDIT_KAFKA_SASL";
+pub const ENV_KAFKA_SASL_USERNAME: &str = "S3LITE_AUDIT_KAFKA_SASL_USERNAME";
+pub const ENV_KAFKA_SASL_PASSWORD: &str = "S3LITE_AUDIT_KAFKA_SASL_PASSWORD";
+pub const ENV_KAFKA_SASL_MECHANISM: &str = "S3LITE_AUDIT_KAFKA_SASL_MECHANISM";
+pub const ENV_KAFKA_CLIENT_TLS_CERT: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_CERT";
+pub const ENV_KAFKA_CLIENT_TLS_KEY: &str = "S3LITE_AUDIT_KAFKA_CLIENT_TLS_KEY";
+pub const ENV_KAFKA_VERSION: &str = "S3LITE_AUDIT_KAFKA_VERSION";
+pub const ENV_KAFKA_QUEUE_DIR: &str = "S3LITE_AUDIT_KAFKA_QUEUE_DIR";
+pub(crate) const ENV_KAFKA_QUEUE_SIZE: &str = "S3LITE_AUDIT_KAFKA_QUEUE_SIZE";
 
-pub(crate) const loggerTargetNamePrefix: &str = "logger-";
-pub(crate) const auditTargetNamePrefix: &str = "audit-";
+pub(crate) const LOGGER_TARGET_NAME_PREFIX: &str = "logger-";
+pub(crate) const AUDIT_TARGET_NAME_PREFIX: &str = "audit-";
 
 
-pub(crate) fn errInvalidQueueSize() -> Error {
+pub(crate) fn err_invalid_queue_size() -> Error {
     anyhow!("invalid queue_size value")
 }
-pub(crate) fn errInvalidBatchSize() -> Error {
+pub(crate) fn err_invalid_batch_size() -> Error {
     anyhow!("invalid batch_size value")
 }
 
 // config.KV{Key, Value} literal shorthand.
-pub(super) fn kv(Key: &str, Value: &str) -> KV {
+pub(super) fn kv(key: &str, value: &str) -> KV {
     KV {
-        Key: Key.to_string(),
-        Value: Value.to_string(),
+        key: key.to_string(),
+        value: value.to_string(),
         ..Default::default()
     }
 }
 
 // Default KVS for loggerHTTP and loggerAuditHTTP
-pub static DefaultLoggerWebhookKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_LOGGER_WEBHOOK_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        kv(config::Enable, config::EnableOff),
-        kv(Endpoint, ""),
-        kv(AuthToken, ""),
-        kv(ClientCert, ""),
-        kv(ClientKey, ""),
-        kv(Proxy, ""),
-        kv(BatchSize, "1"),
-        kv(QueueSize, "100000"),
-        kv(QueueDir, ""),
-        kv(MaxRetry, "0"),
-        kv(RetryInterval, "3s"),
-        kv(httpTimeout, "5s"),
+        kv(config::ENABLE, config::ENABLE_OFF),
+        kv(ENDPOINT, ""),
+        kv(AUTH_TOKEN, ""),
+        kv(CLIENT_CERT, ""),
+        kv(CLIENT_KEY, ""),
+        kv(PROXY, ""),
+        kv(BATCH_SIZE, "1"),
+        kv(QUEUE_SIZE, "100000"),
+        kv(QUEUE_DIR, ""),
+        kv(MAX_RETRY, "0"),
+        kv(RETRY_INTERVAL, "3s"),
+        kv(HTTP_TIMEOUT, "5s"),
     ])
 });
 
-pub static DefaultAuditWebhookKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_AUDIT_WEBHOOK_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        kv(config::Enable, config::EnableOff),
-        kv(Endpoint, ""),
-        kv(AuthToken, ""),
-        kv(ClientCert, ""),
-        kv(ClientKey, ""),
-        kv(BatchSize, "1"),
-        kv(QueueSize, "100000"),
-        kv(QueueDir, ""),
-        kv(MaxRetry, "0"),
-        kv(RetryInterval, "3s"),
-        kv(httpTimeout, "5s"),
+        kv(config::ENABLE, config::ENABLE_OFF),
+        kv(ENDPOINT, ""),
+        kv(AUTH_TOKEN, ""),
+        kv(CLIENT_CERT, ""),
+        kv(CLIENT_KEY, ""),
+        kv(BATCH_SIZE, "1"),
+        kv(QUEUE_SIZE, "100000"),
+        kv(QUEUE_DIR, ""),
+        kv(MAX_RETRY, "0"),
+        kv(RETRY_INTERVAL, "3s"),
+        kv(HTTP_TIMEOUT, "5s"),
     ])
 });
 
-pub static DefaultAuditKafkaKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub static DEFAULT_AUDIT_KAFKA_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        kv(config::Enable, config::EnableOff),
-        kv(KafkaTopic, ""),
-        kv(KafkaBrokers, ""),
-        kv(KafkaSASLUsername, ""),
-        kv(KafkaSASLPassword, ""),
-        kv(KafkaSASLMechanism, "plain"),
-        kv(KafkaClientTLSCert, ""),
-        kv(KafkaClientTLSKey, ""),
-        kv(KafkaTLSClientAuth, "0"),
-        kv(KafkaSASL, config::EnableOff),
-        kv(KafkaTLS, config::EnableOff),
-        kv(KafkaTLSSkipVerify, config::EnableOff),
-        kv(KafkaVersion, ""),
-        kv(QueueSize, "100000"),
-        kv(QueueDir, ""),
+        kv(config::ENABLE, config::ENABLE_OFF),
+        kv(KAFKA_TOPIC, ""),
+        kv(KAFKA_BROKERS, ""),
+        kv(KAFKA_SASL_USERNAME, ""),
+        kv(KAFKA_SASL_PASSWORD, ""),
+        kv(KAFKA_SASL_MECHANISM, "plain"),
+        kv(KAFKA_CLIENT_TLS_CERT, ""),
+        kv(KAFKA_CLIENT_TLS_KEY, ""),
+        kv(KAFKA_TLS_CLIENT_AUTH, "0"),
+        kv(KAFKA_SASL, config::ENABLE_OFF),
+        kv(KAFKA_TLS, config::ENABLE_OFF),
+        kv(KAFKA_TLS_SKIP_VERIFY, config::ENABLE_OFF),
+        kv(KAFKA_VERSION, ""),
+        kv(QUEUE_SIZE, "100000"),
+        kv(QUEUE_DIR, ""),
     ])
 });
 
@@ -164,136 +164,136 @@ pub static DefaultAuditKafkaKVS: LazyLock<KVS> = LazyLock::new(|| {
 #[serde(default)]
 pub struct Config {
     #[serde(rename = "console")]
-    pub Console: Console,
+    pub console: Console,
     #[serde(rename = "http")]
-    pub HTTP: HashMap<String, http::Config>,
+    pub http: HashMap<String, http::Config>,
     #[serde(rename = "audit")]
-    pub AuditWebhook: HashMap<String, http::Config>,
+    pub audit_webhook: HashMap<String, http::Config>,
     #[serde(rename = "audit_kafka")]
-    pub AuditKafka: HashMap<String, kafka::Config>,
+    pub audit_kafka: HashMap<String, kafka::Config>,
 }
 
 // NewConfig - initialize new logger config.
-pub fn NewConfig() -> Config {
+pub fn new_config() -> Config {
     
 
     Config {
         // Console logging is on by default
-        Console: Console { Enabled: true },
-        HTTP: HashMap::new(),
-        AuditWebhook: HashMap::new(),
-        AuditKafka: HashMap::new(),
+        console: Console { enabled: true },
+        http: HashMap::new(),
+        audit_webhook: HashMap::new(),
+        audit_kafka: HashMap::new(),
     }
 }
 
-pub fn getCfgVal(envName: &str, key: &str, defaultValue: &str) -> String {
-    let mut envName = envName.to_string();
-    if key != config::Default {
-        envName = envName + config::Default + key;
+pub fn get_cfg_val(env_name: &str, key: &str, default_value: &str) -> String {
+    let mut env_name = env_name.to_string();
+    if key != config::DEFAULT {
+        env_name = env_name + config::DEFAULT + key;
     }
-    env::Get(&envName, defaultValue)
+    env::get_value(&env_name, default_value)
 }
 
-pub(crate) fn lookupLegacyConfigForSubSys(ctx: &Ctx, subSys: &str) -> Config {
-    let mut cfg = NewConfig();
-    if subSys == config::LoggerWebhookSubSys {
+pub(crate) fn lookup_legacy_config_for_sub_sys(ctx: &Ctx, sub_sys: &str) -> Config {
+    let mut cfg = new_config();
+    if sub_sys == config::LOGGER_WEBHOOK_SUB_SYS {
         // Load HTTP logger from the environment if found
-        loadLegacyHTTPTargets(ctx, legacyEnvLoggerHTTPEndpoint, "logger-webhook-", &mut cfg.HTTP);
-    } else if subSys == config::AuditWebhookSubSys {
-        loadLegacyHTTPTargets(ctx, legacyEnvAuditLoggerHTTPEndpoint, "audit-webhook-", &mut cfg.AuditWebhook);
+        load_legacy_http_targets(ctx, LEGACY_ENV_LOGGER_HTTP_ENDPOINT, "logger-webhook-", &mut cfg.http);
+    } else if sub_sys == config::AUDIT_WEBHOOK_SUB_SYS {
+        load_legacy_http_targets(ctx, LEGACY_ENV_AUDIT_LOGGER_HTTP_ENDPOINT, "audit-webhook-", &mut cfg.audit_webhook);
     }
     cfg
 }
 
 // legacyTargetNames lists the targets named by the legacy endpoint ENVs of `envName`.
-fn legacyTargetNames(envName: &str) -> Vec<String> {
-    let prefix = format!("{}{}", envName, config::Default);
+fn legacy_target_names(env_name: &str) -> Vec<String> {
+    let prefix = format!("{}{}", env_name, config::DEFAULT);
     let mut targets: Vec<String> = Vec::new();
-    for k in env::List(envName).iter() {
+    for k in env::list_all(env_name).iter() {
         let target = k.strip_prefix(&prefix).unwrap_or(k);
-        targets.push(if target == envName { config::Default.to_string() } else { target.to_string() });
+        targets.push(if target == env_name { config::DEFAULT.to_string() } else { target.to_string() });
     }
     targets
 }
 
 // loadLegacyHTTPTargets adds the enabled legacy ENV targets of `envName` to `targets`; an endpoint that does not
 // parse is logged (once, under `logIDPrefix`) and skipped.
-fn loadLegacyHTTPTargets(ctx: &Ctx, envName: &str, logIDPrefix: &str, targets: &mut HashMap<String, http::Config>) {
-    for target in legacyTargetNames(envName) {
-        let endpoint = getCfgVal(envName, &target, "");
+fn load_legacy_http_targets(ctx: &Ctx, env_name: &str, log_id_prefix: &str, targets: &mut HashMap<String, http::Config>) {
+    for target in legacy_target_names(env_name) {
+        let endpoint = get_cfg_val(env_name, &target, "");
         if endpoint == "" {
             continue;
         }
-        match xnet::ParseHTTPURL(&endpoint) {
+        match xnet::parse_httpurl(&endpoint) {
             Ok(url) => {
-                targets.insert(target, http::Config { Enabled: true, Endpoint: Some(url), ..Default::default() });
+                targets.insert(target, http::Config { enabled: true, endpoint: Some(url), ..Default::default() });
             }
-            Err(err) => LogOnceIf(ctx, "logging", Some(&err), &(logIDPrefix.to_string() + &endpoint), &[]),
+            Err(err) => log_once_if(ctx, "logging", Some(&err), &(log_id_prefix.to_string() + &endpoint), &[]),
         }
     }
 }
 
-pub(crate) fn lookupAuditKafkaConfig(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
-    let sub = scfg.get(config::AuditKafkaSubSys).cloned().unwrap_or_default();
-    for (k, kv) in config::Merge(&sub, EnvKafkaEnable, &DefaultAuditKafkaKVS) {
-        let enabledCfgVal = getCfgVal(EnvKafkaEnable, &k, &kv.Get(config::Enable));
-        let enabled = config::ParseBool(&enabledCfgVal)?;
+pub(crate) fn lookup_audit_kafka_config(scfg: &config::Config, mut cfg: Config) -> Result<Config> {
+    let sub = scfg.get(config::AUDIT_KAFKA_SUB_SYS).cloned().unwrap_or_default();
+    for (k, kv) in config::merge(&sub, ENV_KAFKA_ENABLE, &DEFAULT_AUDIT_KAFKA_KVS) {
+        let enabled_cfg_val = get_cfg_val(ENV_KAFKA_ENABLE, &k, &kv.get_value(config::ENABLE));
+        let enabled = config::parse_bool(&enabled_cfg_val)?;
         if !enabled {
             continue;
         }
-        let kafkaArgs = kafkaTargetConfig(&k, &kv)?;
-        cfg.AuditKafka.insert(k, kafkaArgs);
+        let kafka_args = kafka_target_config(&k, &kv)?;
+        cfg.audit_kafka.insert(k, kafka_args);
     }
 
     Ok(cfg)
 }
 
 // kafkaTargetConfig reads the settings of the enabled kafka target `k` (the ENVs override the stored values).
-fn kafkaTargetConfig(k: &str, kv: &KVS) -> Result<kafka::Config> {
-    let kafkaBrokers = getCfgVal(EnvKafkaBrokers, k, &kv.Get(KafkaBrokers));
-    if kafkaBrokers.is_empty() {
-        return Err(config::Errorf("kafka 'brokers' cannot be empty".to_string()).into());
+fn kafka_target_config(k: &str, kv: &KVS) -> Result<kafka::Config> {
+    let kafka_brokers = get_cfg_val(ENV_KAFKA_BROKERS, k, &kv.get_value(KAFKA_BROKERS));
+    if kafka_brokers.is_empty() {
+        return Err(config::errorf("kafka 'brokers' cannot be empty".to_string()).into());
     }
     let mut brokers: Vec<xnet::Host> = Vec::new();
-    for s in kafkaBrokers.split(config::ValueSeparator) {
-        brokers.push(xnet::ParseHost(s)?);
+    for s in kafka_brokers.split(config::VALUE_SEPARATOR) {
+        brokers.push(xnet::parse_host(s)?);
     }
 
-    let clientAuthCfgVal = getCfgVal(EnvKafkaTLSClientAuth, k, &kv.Get(KafkaTLSClientAuth));
-    let clientAuth: isize = clientAuthCfgVal.parse()?;
+    let client_auth_cfg_val = get_cfg_val(ENV_KAFKA_TLS_CLIENT_AUTH, k, &kv.get_value(KAFKA_TLS_CLIENT_AUTH));
+    let client_auth: isize = client_auth_cfg_val.parse()?;
 
-    let mut kafkaArgs = kafka::Config {
-        Enabled: true,
-        Brokers: brokers,
-        Topic: getCfgVal(EnvKafkaTopic, k, &kv.Get(KafkaTopic)),
-        Version: getCfgVal(EnvKafkaVersion, k, &kv.Get(KafkaVersion)),
+    let mut kafka_args = kafka::Config {
+        enabled: true,
+        brokers: brokers,
+        topic: get_cfg_val(ENV_KAFKA_TOPIC, k, &kv.get_value(KAFKA_TOPIC)),
+        version: get_cfg_val(ENV_KAFKA_VERSION, k, &kv.get_value(KAFKA_VERSION)),
         ..Default::default()
     };
-    applyKafkaTLS(&mut kafkaArgs, k, kv, clientAuth);
-    applyKafkaSASL(&mut kafkaArgs, k, kv);
+    apply_kafka_tls(&mut kafka_args, k, kv, client_auth);
+    apply_kafka_sasl(&mut kafka_args, k, kv);
 
-    kafkaArgs.QueueDir = getCfgVal(EnvKafkaQueueDir, k, &kv.Get(KafkaQueueDir));
+    kafka_args.queue_dir = get_cfg_val(ENV_KAFKA_QUEUE_DIR, k, &kv.get_value(KAFKA_QUEUE_DIR));
 
-    let queueSizeCfgVal = getCfgVal(EnvKafkaQueueSize, k, &kv.Get(KafkaQueueSize));
-    let queueSize: isize = queueSizeCfgVal.parse()?;
-    if queueSize <= 0 {
-        return Err(errInvalidQueueSize());
+    let queue_size_cfg_val = get_cfg_val(ENV_KAFKA_QUEUE_SIZE, k, &kv.get_value(KAFKA_QUEUE_SIZE));
+    let queue_size: isize = queue_size_cfg_val.parse()?;
+    if queue_size <= 0 {
+        return Err(err_invalid_queue_size());
     }
-    kafkaArgs.QueueSize = queueSize as _;
-    Ok(kafkaArgs)
+    kafka_args.queue_size = queue_size as _;
+    Ok(kafka_args)
 }
 
-fn applyKafkaTLS(kafkaArgs: &mut kafka::Config, k: &str, kv: &KVS, clientAuth: isize) {
-    kafkaArgs.TLS.Enable = getCfgVal(EnvKafkaTLS, k, &kv.Get(KafkaTLS)) == config::EnableOn;
-    kafkaArgs.TLS.SkipVerify = getCfgVal(EnvKafkaTLSSkipVerify, k, &kv.Get(KafkaTLSSkipVerify)) == config::EnableOn;
-    kafkaArgs.TLS.ClientAuth = clientAuth as _; // tls.ClientAuthType(clientAuth)
-    kafkaArgs.TLS.ClientTLSCert = getCfgVal(EnvKafkaClientTLSCert, k, &kv.Get(KafkaClientTLSCert));
-    kafkaArgs.TLS.ClientTLSKey = getCfgVal(EnvKafkaClientTLSKey, k, &kv.Get(KafkaClientTLSKey));
+fn apply_kafka_tls(kafka_args: &mut kafka::Config, k: &str, kv: &KVS, client_auth: isize) {
+    kafka_args.tls.enable = get_cfg_val(ENV_KAFKA_TLS, k, &kv.get_value(KAFKA_TLS)) == config::ENABLE_ON;
+    kafka_args.tls.skip_verify = get_cfg_val(ENV_KAFKA_TLS_SKIP_VERIFY, k, &kv.get_value(KAFKA_TLS_SKIP_VERIFY)) == config::ENABLE_ON;
+    kafka_args.tls.client_auth = client_auth as _; // tls.ClientAuthType(clientAuth)
+    kafka_args.tls.client_tls_cert = get_cfg_val(ENV_KAFKA_CLIENT_TLS_CERT, k, &kv.get_value(KAFKA_CLIENT_TLS_CERT));
+    kafka_args.tls.client_tls_key = get_cfg_val(ENV_KAFKA_CLIENT_TLS_KEY, k, &kv.get_value(KAFKA_CLIENT_TLS_KEY));
 }
 
-fn applyKafkaSASL(kafkaArgs: &mut kafka::Config, k: &str, kv: &KVS) {
-    kafkaArgs.SASL.Enable = getCfgVal(EnvKafkaSASLEnable, k, &kv.Get(KafkaSASL)) == config::EnableOn;
-    kafkaArgs.SASL.User = getCfgVal(EnvKafkaSASLUsername, k, &kv.Get(KafkaSASLUsername));
-    kafkaArgs.SASL.Password = getCfgVal(EnvKafkaSASLPassword, k, &kv.Get(KafkaSASLPassword));
-    kafkaArgs.SASL.Mechanism = getCfgVal(EnvKafkaSASLMechanism, k, &kv.Get(KafkaSASLMechanism));
+fn apply_kafka_sasl(kafka_args: &mut kafka::Config, k: &str, kv: &KVS) {
+    kafka_args.sasl.enable = get_cfg_val(ENV_KAFKA_SASL_ENABLE, k, &kv.get_value(KAFKA_SASL)) == config::ENABLE_ON;
+    kafka_args.sasl.user = get_cfg_val(ENV_KAFKA_SASL_USERNAME, k, &kv.get_value(KAFKA_SASL_USERNAME));
+    kafka_args.sasl.password = get_cfg_val(ENV_KAFKA_SASL_PASSWORD, k, &kv.get_value(KAFKA_SASL_PASSWORD));
+    kafka_args.sasl.mechanism = get_cfg_val(ENV_KAFKA_SASL_MECHANISM, k, &kv.get_value(KAFKA_SASL_MECHANISM));
 }

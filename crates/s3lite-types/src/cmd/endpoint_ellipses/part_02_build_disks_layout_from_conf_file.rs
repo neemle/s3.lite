@@ -5,17 +5,17 @@ use crate::pkg::env;
 use super::*;
 
 // addArgToEndpointsList - expands one argument (list, ellipses or plain) into the endpoints list.
-fn addArgToEndpointsList(list: &mut endpointsList, arg: &str) -> Result<()> {
-    if ellipses::HasList(arg) {
-        let patterns = ellipses::FindListPatterns(arg)?;
-        for exp in patterns.Expand() {
+fn add_arg_to_endpoints_list(list: &mut EndpointsList, arg: &str) -> Result<()> {
+    if ellipses::has_list(arg) {
+        let patterns = ellipses::find_list_patterns(arg)?;
+        for exp in patterns.expand() {
             for ep in exp.iter() {
                 list.add(ep)?;
             }
         }
-    } else if ellipses::HasEllipses(&[arg]) {
-        let patterns = ellipses::FindEllipsesPatterns(arg)?;
-        for exp in patterns.Expand() {
+    } else if ellipses::has_ellipses(&[arg]) {
+        let patterns = ellipses::find_ellipses_patterns(arg)?;
+        for exp in patterns.expand() {
             list.add(&exp.join(""))?;
         }
     } else {
@@ -26,7 +26,7 @@ fn addArgToEndpointsList(list: &mut endpointsList, arg: &str) -> Result<()> {
 
 // pushDisksAtIndex - appends the disk number `i` of every node to `eps`.
 // Returns true once a node has no disk number `i` anymore.
-fn pushDisksAtIndex(nodes: &endpointsList, i: usize, eps: &mut Vec<String>) -> Result<bool> {
+fn push_disks_at_index(nodes: &EndpointsList, i: usize, eps: &mut Vec<String>) -> Result<bool> {
     let mut stopping = false;
     for node in nodes.iter() {
         if node.disks.len() <= i {
@@ -42,116 +42,116 @@ fn pushDisksAtIndex(nodes: &endpointsList, i: usize, eps: &mut Vec<String>) -> R
 }
 
 // poolLayoutFromArgs - the disks layout of one pool of the config file.
-fn poolLayoutFromArgs(list: &poolArgs) -> Result<poolDisksLayout> {
-    let mut endpointsList: endpointsList = Vec::new();
+fn pool_layout_from_args(list: &PoolArgs) -> Result<PoolDisksLayout> {
+    let mut endpoints_list: EndpointsList = Vec::new();
     for arg in list.args.iter() {
-        addArgToEndpointsList(&mut endpointsList, arg)?;
+        add_arg_to_endpoints_list(&mut endpoints_list, arg)?;
     }
 
     let mut eps: Vec<String> = Vec::new();
     let mut i = 0;
-    while !pushDisksAtIndex(&endpointsList, i, &mut eps)? {
+    while !push_disks_at_index(&endpoints_list, i, &mut eps)? {
         i += 1;
     }
 
-    let singleNode = endpointsList.iter().any(|node| node.nodeName == "");
-    if singleNode && endpointsList.iter().any(|node| node.nodeName != "") {
+    let single_node = endpoints_list.iter().any(|node| node.node_name == "");
+    if single_node && endpoints_list.iter().any(|node| node.node_name != "") {
         return Err(anyhow!("all arguments must but either single node or distributed"));
     }
 
-    let setArgs = GetAllSets(list.setDriveCount, &eps)?;
+    let set_args = get_all_sets(list.set_drive_count, &eps)?;
 
     let mut h = xxhash_rust::xxh64::Xxh64::new(0);
-    for d in setArgs.iter().flatten() {
+    for d in set_args.iter().flatten() {
         h.update(d.as_bytes());
     }
 
-    Ok(poolDisksLayout {
+    Ok(PoolDisksLayout {
         cmdline: format!("hash:{:016x}", h.digest()),
-        layout: setArgs,
+        layout: set_args,
     })
 }
 
 // buildDisksLayoutFromConfFile supports with and without ellipses transparently.
-pub fn buildDisksLayoutFromConfFile(pools: &[poolArgs]) -> Result<disksLayout> {
-    let mut layout = disksLayout::default();
+pub fn build_disks_layout_from_conf_file(pools: &[PoolArgs]) -> Result<DisksLayout> {
+    let mut layout = DisksLayout::default();
     if pools.len() == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     for list in pools.iter() {
-        layout.pools.push(poolLayoutFromArgs(list)?);
+        layout.pools.push(pool_layout_from_args(list)?);
     }
     Ok(layout)
 }
 
 // mergeDisksLayoutFromArgs supports with and without ellipses transparently.
-pub fn mergeDisksLayoutFromArgs(args: &[String], ctxt: &mut serverCtxt) -> Result<()> {
+pub fn merge_disks_layout_from_args(args: &[String], ctxt: &mut ServerCtxt) -> Result<()> {
     if args.len() == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
     let mut ok = true;
     for arg in args.iter() {
-        ok = ok && !ellipses::HasEllipses(&[arg.as_str()]);
+        ok = ok && !ellipses::has_ellipses(&[arg.as_str()]);
     }
 
-    let mut setArgs: Vec<Vec<String>>;
+    let mut set_args: Vec<Vec<String>>;
 
-    let v = env::GetInt(EnvErasureSetDriveCount, 0)?;
-    let setDriveCount = v as u64;
+    let v = env::get_int(ENV_ERASURE_SET_DRIVE_COUNT, 0)?;
+    let set_drive_count = v as u64;
 
     // None of the args have ellipses use the old style.
     if ok {
-        setArgs = GetAllSets(setDriveCount, args)?;
-        ctxt.Layout = disksLayout {
+        set_args = get_all_sets(set_drive_count, args)?;
+        ctxt.layout = DisksLayout {
             legacy: true,
-            pools: vec![poolDisksLayout { layout: setArgs, cmdline: args.join(" ") }],
+            pools: vec![PoolDisksLayout { layout: set_args, cmdline: args.join(" ") }],
         };
         return Ok(());
     }
 
     for arg in args.iter() {
-        if !ellipses::HasEllipses(&[arg.as_str()]) && args.len() > 1 {
+        if !ellipses::has_ellipses(&[arg.as_str()]) && args.len() > 1 {
             // TODO: support SNSD deployments to be decommissioned in future
             return Err(anyhow!(
                 "all args must have ellipses for pool expansion ({}) args: {}",
                 RequestError::InvalidArgument,
-                fmtSliceS(args)
+                fmt_slice_s(args)
             ));
         }
-        setArgs = GetAllSets(setDriveCount, &[arg.clone()])?;
-        ctxt.Layout.pools.push(poolDisksLayout { cmdline: arg.clone(), layout: setArgs });
+        set_args = get_all_sets(set_drive_count, &[arg.clone()])?;
+        ctxt.layout.pools.push(PoolDisksLayout { cmdline: arg.clone(), layout: set_args });
     }
     Ok(())
 }
 
 // CreateServerEndpoints - validates and creates new endpoints from input args, supports
 // both ellipses and without ellipses transparently.
-pub fn createServerEndpoints(
-    serverAddr: &str,
-    poolArgs: &[poolDisksLayout],
+pub fn create_server_endpoints(
+    server_addr: &str,
+    pool_args: &[PoolDisksLayout],
     legacy: bool,
     srv: &EndpointCtx,
 ) -> Result<(EndpointServerPools, SetupType)> {
-    let mut endpointServerPools = EndpointServerPools::default();
-    if poolArgs.len() == 0 {
+    let mut endpoint_server_pools = EndpointServerPools::default();
+    if pool_args.len() == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
-    let (poolEndpoints, setupType) = CreatePoolEndpoints(serverAddr, poolArgs, srv)?;
+    let (pool_endpoints, setup_type) = create_pool_endpoints(server_addr, pool_args, srv)?;
 
-    for (i, endpointList) in poolEndpoints.into_iter().enumerate() {
-        endpointServerPools.Add(PoolEndpoints {
-            Legacy: legacy,
-            SetCount: poolArgs[i].layout.len() as usize,
-            DrivesPerSet: poolArgs[i].layout[0].len() as usize,
-            Endpoints: endpointList,
-            Platform: format!("OS: {} | Arch: {}", std::env::consts::OS, std::env::consts::ARCH),
-            CmdLine: poolArgs[i].cmdline.clone(),
+    for (i, endpoint_list) in pool_endpoints.into_iter().enumerate() {
+        endpoint_server_pools.add_entry(PoolEndpoints {
+            legacy: legacy,
+            set_count: pool_args[i].layout.len() as usize,
+            drives_per_set: pool_args[i].layout[0].len() as usize,
+            endpoints: endpoint_list,
+            platform: format!("OS: {} | Arch: {}", std::env::consts::OS, std::env::consts::ARCH),
+            cmd_line: pool_args[i].cmdline.clone(),
             ..Default::default()
         })?;
     }
 
-    Ok((endpointServerPools, setupType))
+    Ok((endpoint_server_pools, setup_type))
 }

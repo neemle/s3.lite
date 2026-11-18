@@ -13,25 +13,25 @@ use std::io::{BufReader, Read};
 // its validation, and origin/method/header matching helpers.
 
 /// maxCORSRules is the maximum number of rules allowed per bucket (AWS S3 limit).
-pub(crate) const maxCORSRules: usize = 100;
+pub(crate) const MAX_CORS_RULES: usize = 100;
 
 /// maxCORSRuleIDLen is the maximum length of a CORSRule <ID> (AWS S3 limit).
-pub(crate) const maxCORSRuleIDLen: usize = 255;
+pub(crate) const MAX_CORS_RULE_ID_LEN: usize = 255;
 
 /// maxCORSMaxAgeSeconds is the largest value representable by the int32
 /// MaxAgeSeconds shape used by the S3 API model.
-pub(crate) const maxCORSMaxAgeSeconds: i64 = (1i64 << 31) - 1;
+pub(crate) const MAX_CORS_MAX_AGE_SECONDS: i64 = (1i64 << 31) - 1;
 
 /// supportedMethods are the HTTP methods permitted in an AllowedMethod element.
-pub(crate) fn supportedMethods(m: &str) -> bool {
+pub(crate) fn supported_methods(m: &str) -> bool {
     matches!(m, "GET" | "PUT" | "HEAD" | "POST" | "DELETE")
 }
 
 /// encoding/xml.Name
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct xml_Name {
-    pub Space: String,
-    pub Local: String,
+pub struct XmlName {
+    pub space: String,
+    pub local: String,
 }
 
 /// Config is the S3 <CORSConfiguration> document.
@@ -39,60 +39,60 @@ pub struct xml_Name {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     #[serde(skip)]
-    pub XMLName: xml_Name, // `xml:"CORSConfiguration"`
+    pub xml_name: XmlName, // `xml:"CORSConfiguration"`
     #[serde(rename = "CORSRule", default)]
-    pub CORSRules: Vec<Rule>,
+    pub cors_rules: Vec<Rule>,
 }
 
 /// Rule is a single <CORSRule>.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Rule {
     #[serde(rename = "ID", default, skip_serializing_if = "String::is_empty")]
-    pub ID: String,
+    pub id: String,
     #[serde(rename = "AllowedHeader", default)]
-    pub AllowedHeaders: Vec<String>,
+    pub allowed_headers: Vec<String>,
     #[serde(rename = "AllowedMethod", default)]
-    pub AllowedMethods: Vec<String>,
+    pub allowed_methods: Vec<String>,
     #[serde(rename = "AllowedOrigin", default)]
-    pub AllowedOrigins: Vec<String>,
+    pub allowed_origins: Vec<String>,
     #[serde(rename = "ExposeHeader", default)]
-    pub ExposeHeaders: Vec<String>,
+    pub expose_headers: Vec<String>,
     #[serde(rename = "MaxAgeSeconds", default)]
-    pub MaxAgeSeconds: i64,
+    pub max_age_seconds: i64,
 
     #[serde(skip)]
-    pub maxAgeSecondsSet: bool,
+    pub max_age_seconds_set: bool,
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct corsXMLUnknown {
-    pub XMLName: xml_Name,
+pub(crate) struct CorsXMLUnknown {
+    pub xml_name: XmlName,
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct corsXMLValue {
-    pub Text: String,                 // `xml:",chardata"`
-    pub Unknown: Vec<corsXMLUnknown>, // `xml:",any"`
+pub(crate) struct CorsXMLValue {
+    pub text: String,                 // `xml:",chardata"`
+    pub unknown: Vec<CorsXMLUnknown>, // `xml:",any"`
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct configXML {
-    pub XMLName: xml_Name,            // `xml:"CORSConfiguration"`
-    pub(crate) CORSRules: Vec<ruleXML>,      // `xml:"CORSRule"`
-    pub Text: String,                 // `xml:",chardata"`
-    pub(crate) Unknown: Vec<corsXMLUnknown>, // `xml:",any"`
+pub(crate) struct ConfigXML {
+    pub xml_name: XmlName,            // `xml:"CORSConfiguration"`
+    pub(crate) cors_rules: Vec<RuleXML>,      // `xml:"CORSRule"`
+    pub text: String,                 // `xml:",chardata"`
+    pub(crate) unknown: Vec<CorsXMLUnknown>, // `xml:",any"`
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ruleXML {
-    pub ID: Vec<corsXMLValue>,             // `xml:"ID"`
-    pub AllowedHeaders: Vec<corsXMLValue>, // `xml:"AllowedHeader"`
-    pub AllowedMethods: Vec<corsXMLValue>, // `xml:"AllowedMethod"`
-    pub AllowedOrigins: Vec<corsXMLValue>, // `xml:"AllowedOrigin"`
-    pub ExposeHeaders: Vec<corsXMLValue>,  // `xml:"ExposeHeader"`
-    pub MaxAgeSeconds: Vec<corsXMLValue>,  // `xml:"MaxAgeSeconds"`
-    pub Text: String,                      // `xml:",chardata"`
-    pub Unknown: Vec<corsXMLUnknown>,      // `xml:",any"`
+pub(crate) struct RuleXML {
+    pub id: Vec<CorsXMLValue>,             // `xml:"ID"`
+    pub allowed_headers: Vec<CorsXMLValue>, // `xml:"AllowedHeader"`
+    pub allowed_methods: Vec<CorsXMLValue>, // `xml:"AllowedMethod"`
+    pub allowed_origins: Vec<CorsXMLValue>, // `xml:"AllowedOrigin"`
+    pub expose_headers: Vec<CorsXMLValue>,  // `xml:"ExposeHeader"`
+    pub max_age_seconds: Vec<CorsXMLValue>,  // `xml:"MaxAgeSeconds"`
+    pub text: String,                      // `xml:",chardata"`
+    pub unknown: Vec<CorsXMLUnknown>,      // `xml:",any"`
 }
 
 // ---- minimal element tree used to emulate encoding/xml's Decode into the structs above ----
@@ -114,11 +114,11 @@ impl XElem {
 
 /// Deepest element nesting accepted in a CORS document. A valid document is three levels deep
 /// (CORSConfiguration, CORSRule, AllowedOrigin); the bound keeps a hostile body from exhausting the stack.
-pub(super) const maxXMLDepth: usize = 16;
+pub(super) const MAX_XML_DEPTH: usize = 16;
 
 pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: String, buf: &mut Vec<u8>, depth: usize) -> Result<XElem> {
-    if depth > maxXMLDepth {
-        return Err(anyhow!("XML syntax error: elements nested deeper than {} levels", maxXMLDepth));
+    if depth > MAX_XML_DEPTH {
+        return Err(anyhow!("XML syntax error: elements nested deeper than {} levels", MAX_XML_DEPTH));
     }
     let mut el = XElem::leaf(name);
     loop {
@@ -143,37 +143,37 @@ pub(super) fn read_elem<R: std::io::BufRead>(reader: &mut Reader<R>, name: Strin
     }
 }
 
-pub(super) fn to_value(e: &XElem) -> corsXMLValue {
-    corsXMLValue {
-        Text: e.text.clone(),
-        Unknown: e
+pub(super) fn to_value(e: &XElem) -> CorsXMLValue {
+    CorsXMLValue {
+        text: e.text.clone(),
+        unknown: e
             .children
             .iter()
-            .map(|c| corsXMLUnknown {
-                XMLName: xml_Name {
-                    Space: String::new(),
-                    Local: c.name.clone(),
+            .map(|c| CorsXMLUnknown {
+                xml_name: XmlName {
+                    space: String::new(),
+                    local: c.name.clone(),
                 },
             })
             .collect(),
     }
 }
 
-pub(super) fn to_rule_xml(e: &XElem) -> ruleXML {
-    let mut r = ruleXML::default();
-    r.Text = e.text.clone();
+pub(super) fn to_rule_xml(e: &XElem) -> RuleXML {
+    let mut r = RuleXML::default();
+    r.text = e.text.clone();
     for c in &e.children {
         match c.name.as_str() {
-            "ID" => r.ID.push(to_value(c)),
-            "AllowedHeader" => r.AllowedHeaders.push(to_value(c)),
-            "AllowedMethod" => r.AllowedMethods.push(to_value(c)),
-            "AllowedOrigin" => r.AllowedOrigins.push(to_value(c)),
-            "ExposeHeader" => r.ExposeHeaders.push(to_value(c)),
-            "MaxAgeSeconds" => r.MaxAgeSeconds.push(to_value(c)),
-            _ => r.Unknown.push(corsXMLUnknown {
-                XMLName: xml_Name {
-                    Space: String::new(),
-                    Local: c.name.clone(),
+            "ID" => r.id.push(to_value(c)),
+            "AllowedHeader" => r.allowed_headers.push(to_value(c)),
+            "AllowedMethod" => r.allowed_methods.push(to_value(c)),
+            "AllowedOrigin" => r.allowed_origins.push(to_value(c)),
+            "ExposeHeader" => r.expose_headers.push(to_value(c)),
+            "MaxAgeSeconds" => r.max_age_seconds.push(to_value(c)),
+            _ => r.unknown.push(CorsXMLUnknown {
+                xml_name: XmlName {
+                    space: String::new(),
+                    local: c.name.clone(),
                 },
             }),
         }
@@ -182,18 +182,18 @@ pub(super) fn to_rule_xml(e: &XElem) -> ruleXML {
 }
 
 /// ParseBucketCorsConfig parses a CORS configuration from the given reader.
-pub fn ParseBucketCorsConfig<R: Read>(r: R) -> Result<Config> {
+pub fn parse_bucket_cors_config<R: Read>(r: R) -> Result<Config> {
     let mut decoder = Reader::from_reader(BufReader::new(r));
     let mut buf = Vec::new();
     let parsed = read_config_xml(&mut decoder, &mut buf)?;
     check_config_xml(&parsed)?;
 
     let mut c = Config {
-        XMLName: parsed.XMLName.clone(),
-        CORSRules: Vec::with_capacity(parsed.CORSRules.len()),
+        xml_name: parsed.xml_name.clone(),
+        cors_rules: Vec::with_capacity(parsed.cors_rules.len()),
     };
-    for rule_xml in parsed.CORSRules.iter() {
-        c.CORSRules.push(parseCORSRuleXML(rule_xml)?);
+    for rule_xml in parsed.cors_rules.iter() {
+        c.cors_rules.push(parse_cors_rule_xml(rule_xml)?);
     }
 
     expect_document_end(&mut decoder, &mut buf)?;
@@ -201,7 +201,7 @@ pub fn ParseBucketCorsConfig<R: Read>(r: R) -> Result<Config> {
 }
 
 /// read_config_xml - decoder.Decode(&parsed): skips to the first start element and decodes it.
-fn read_config_xml<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut Vec<u8>) -> Result<configXML> {
+fn read_config_xml<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut Vec<u8>) -> Result<ConfigXML> {
     loop {
         buf.clear();
         match decoder.read_event_into(buf)? {
@@ -216,10 +216,10 @@ fn read_config_xml<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut Vec<u
                 if n != "CORSConfiguration" {
                     return Err(anyhow!("expected element type <CORSConfiguration> but have <{}>", n));
                 }
-                let mut parsed = configXML::default();
-                parsed.XMLName = xml_Name {
-                    Space: String::new(),
-                    Local: n,
+                let mut parsed = ConfigXML::default();
+                parsed.xml_name = XmlName {
+                    space: String::new(),
+                    local: n,
                 };
                 return Ok(parsed);
             }
@@ -230,27 +230,27 @@ fn read_config_xml<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut Vec<u
 }
 
 /// config_xml_from_elem - the document element must be <CORSConfiguration>.
-fn config_xml_from_elem(el: &XElem) -> Result<configXML> {
+fn config_xml_from_elem(el: &XElem) -> Result<ConfigXML> {
     if el.name != "CORSConfiguration" {
         return Err(anyhow!(
             "expected element type <CORSConfiguration> but have <{}>",
             el.name
         ));
     }
-    let mut parsed = configXML::default();
-    parsed.XMLName = xml_Name {
-        Space: String::new(),
-        Local: el.name.clone(),
+    let mut parsed = ConfigXML::default();
+    parsed.xml_name = XmlName {
+        space: String::new(),
+        local: el.name.clone(),
     };
-    parsed.Text = el.text.clone();
+    parsed.text = el.text.clone();
     for c in &el.children {
         if c.name == "CORSRule" {
-            parsed.CORSRules.push(to_rule_xml(c));
+            parsed.cors_rules.push(to_rule_xml(c));
         } else {
-            parsed.Unknown.push(corsXMLUnknown {
-                XMLName: xml_Name {
-                    Space: String::new(),
-                    Local: c.name.clone(),
+            parsed.unknown.push(CorsXMLUnknown {
+                xml_name: XmlName {
+                    space: String::new(),
+                    local: c.name.clone(),
                 },
             });
         }
@@ -259,14 +259,14 @@ fn config_xml_from_elem(el: &XElem) -> Result<configXML> {
 }
 
 /// check_config_xml - no character data and no unknown elements directly inside <CORSConfiguration>.
-fn check_config_xml(parsed: &configXML) -> Result<()> {
-    if parsed.Text.trim() != "" {
+fn check_config_xml(parsed: &ConfigXML) -> Result<()> {
+    if parsed.text.trim() != "" {
         return Err(anyhow!("unexpected character data in CORSConfiguration"));
     }
-    if parsed.Unknown.len() > 0 {
+    if parsed.unknown.len() > 0 {
         return Err(anyhow!(
             "unexpected element <{}> in CORSConfiguration",
-            parsed.Unknown[0].XMLName.Local
+            parsed.unknown[0].xml_name.local
         ));
     }
     Ok(())
@@ -292,75 +292,75 @@ fn expect_document_end<R: std::io::BufRead>(decoder: &mut Reader<R>, buf: &mut V
 }
 
 /// check_rule_xml - a <CORSRule> has no character data, no unknown elements and at most one ID / MaxAgeSeconds.
-fn check_rule_xml(parsed: &ruleXML) -> Result<()> {
-    if parsed.Text.trim() != "" {
+fn check_rule_xml(parsed: &RuleXML) -> Result<()> {
+    if parsed.text.trim() != "" {
         return Err(anyhow!("unexpected character data in CORSRule"));
     }
-    if let Some(unknown) = parsed.Unknown.first() {
-        return Err(anyhow!("unexpected element <{}> in CORSRule", unknown.XMLName.Local));
+    if let Some(unknown) = parsed.unknown.first() {
+        return Err(anyhow!("unexpected element <{}> in CORSRule", unknown.xml_name.local));
     }
-    if parsed.ID.len() > 1 {
+    if parsed.id.len() > 1 {
         return Err(anyhow!("duplicate ID element in CORSRule"));
     }
-    if parsed.MaxAgeSeconds.len() > 1 {
+    if parsed.max_age_seconds.len() > 1 {
         return Err(anyhow!("duplicate MaxAgeSeconds element in CORSRule"));
     }
     Ok(())
 }
 
-pub(crate) fn parseCORSRuleXML(parsed: &ruleXML) -> Result<Rule> {
+pub(crate) fn parse_cors_rule_xml(parsed: &RuleXML) -> Result<Rule> {
     check_rule_xml(parsed)?;
 
     let mut rule = Rule::default();
-    if parsed.ID.len() == 1 {
-        rule.ID = corsXMLText("ID", &parsed.ID[0])?;
+    if parsed.id.len() == 1 {
+        rule.id = cors_xml_text("ID", &parsed.id[0])?;
     }
-    rule.AllowedHeaders = corsXMLTexts("AllowedHeader", &parsed.AllowedHeaders)?;
-    rule.AllowedMethods = corsXMLTexts("AllowedMethod", &parsed.AllowedMethods)?;
-    rule.AllowedOrigins = corsXMLTexts("AllowedOrigin", &parsed.AllowedOrigins)?;
-    rule.ExposeHeaders = corsXMLTexts("ExposeHeader", &parsed.ExposeHeaders)?;
-    if parsed.MaxAgeSeconds.len() == 1 {
-        let value = corsXMLText("MaxAgeSeconds", &parsed.MaxAgeSeconds[0])?;
+    rule.allowed_headers = cors_xml_texts("AllowedHeader", &parsed.allowed_headers)?;
+    rule.allowed_methods = cors_xml_texts("AllowedMethod", &parsed.allowed_methods)?;
+    rule.allowed_origins = cors_xml_texts("AllowedOrigin", &parsed.allowed_origins)?;
+    rule.expose_headers = cors_xml_texts("ExposeHeader", &parsed.expose_headers)?;
+    if parsed.max_age_seconds.len() == 1 {
+        let value = cors_xml_text("MaxAgeSeconds", &parsed.max_age_seconds[0])?;
         // strconv.ParseInt(.., 10, 32)
         let Ok(age) = value.trim().parse::<i32>() else {
             return Err(anyhow!("invalid MaxAgeSeconds value"));
         };
-        rule.MaxAgeSeconds = age as i64;
-        rule.maxAgeSecondsSet = true;
+        rule.max_age_seconds = age as i64;
+        rule.max_age_seconds_set = true;
     }
     Ok(rule)
 }
 
-pub(crate) fn corsXMLTexts(name: &str, values: &[corsXMLValue]) -> Result<Vec<String>> {
+pub(crate) fn cors_xml_texts(name: &str, values: &[CorsXMLValue]) -> Result<Vec<String>> {
     let mut result = Vec::with_capacity(values.len());
     for i in 0..values.len() {
-        let value = corsXMLText(name, &values[i])?;
+        let value = cors_xml_text(name, &values[i])?;
         result.push(value);
     }
     Ok(result)
 }
 
-pub(crate) fn corsXMLText(name: &str, value: &corsXMLValue) -> Result<String> {
-    if value.Unknown.len() > 0 {
+pub(crate) fn cors_xml_text(name: &str, value: &CorsXMLValue) -> Result<String> {
+    if value.unknown.len() > 0 {
         return Err(anyhow!(
             "element <{}> must not contain child element <{}>",
             name,
-            value.Unknown[0].XMLName.Local
+            value.unknown[0].xml_name.local
         ));
     }
-    Ok(value.Text.clone())
+    Ok(value.text.clone())
 }
 
 impl Config {
     /// Validate checks the config against the S3 constraints.
-    pub fn Validate(&self) -> Result<()> {
-        if self.CORSRules.len() == 0 {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if self.cors_rules.len() == 0 {
             return Err(anyhow!("CORSConfiguration must contain at least one rule"));
         }
-        if self.CORSRules.len() > maxCORSRules {
+        if self.cors_rules.len() > MAX_CORS_RULES {
             return Err(anyhow!("CORSConfiguration exceeds the maximum number of rules"));
         }
-        for r in &self.CORSRules {
+        for r in &self.cors_rules {
             validate_cors_rule(r)?;
         }
         Ok(())
@@ -370,31 +370,31 @@ impl Config {
 /// validate_cors_rule - checks one rule against the S3 constraints.
 fn validate_cors_rule(r: &Rule) -> Result<()> {
     // utf8.ValidString(r.ID): always true for Rust strings
-    if r.ID.chars().count() > maxCORSRuleIDLen {
+    if r.id.chars().count() > MAX_CORS_RULE_ID_LEN {
         return Err(anyhow!("CORSRule ID exceeds the maximum length of 255 characters"));
     }
-    if r.AllowedOrigins.len() == 0 {
+    if r.allowed_origins.len() == 0 {
         return Err(anyhow!("CORSRule must contain at least one AllowedOrigin"));
     }
-    if r.AllowedMethods.len() == 0 {
+    if r.allowed_methods.len() == 0 {
         return Err(anyhow!("CORSRule must contain at least one AllowedMethod"));
     }
-    for o in &r.AllowedOrigins {
+    for o in &r.allowed_origins {
         validate_wildcard_value("AllowedOrigin", o)?;
     }
-    if let Some(m) = r.AllowedMethods.iter().find(|m| !supportedMethods(m)) {
+    if let Some(m) = r.allowed_methods.iter().find(|m| !supported_methods(m)) {
         return Err(anyhow!("unsupported method in CORSRule: {}", m));
     }
-    for h in &r.AllowedHeaders {
+    for h in &r.allowed_headers {
         validate_wildcard_value("AllowedHeader", h)?;
     }
-    if r.ExposeHeaders.iter().any(|h| h == "") {
+    if r.expose_headers.iter().any(|h| h == "") {
         return Err(anyhow!("ExposeHeader must not be empty"));
     }
-    if r.MaxAgeSeconds < 0 {
+    if r.max_age_seconds < 0 {
         return Err(anyhow!("MaxAgeSeconds must not be negative"));
     }
-    if r.MaxAgeSeconds > maxCORSMaxAgeSeconds {
+    if r.max_age_seconds > MAX_CORS_MAX_AGE_SECONDS {
         return Err(anyhow!("MaxAgeSeconds exceeds the maximum S3 integer value"));
     }
     Ok(())
@@ -414,7 +414,7 @@ fn validate_wildcard_value(what: &str, v: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn matchSingleWildcard(pattern: &str, value: &str) -> bool {
+pub fn match_single_wildcard(pattern: &str, value: &str) -> bool {
     let (prefix, suffix, found) = match pattern.split_once('*') {
         Some((p, s)) => (p, s, true),
         None => (pattern, "", false),

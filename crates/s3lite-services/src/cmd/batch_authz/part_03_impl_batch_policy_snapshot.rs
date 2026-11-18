@@ -9,7 +9,7 @@ use crate::pkg::policy;
 use crate::pkg::policy::condition;
 use super::*;
 
-impl batchPolicySnapshot {
+impl BatchPolicySnapshot {
     // read runs one storage read, bounded by the job's context and batchIAMLoadTimeout. The snapshot keeps
     // its cache read lock for the whole read (see batchPolicySnapshot): no writer can be waiting for it.
     pub async fn read<F, Fut>(&self, fn_: F) -> Result<()>
@@ -18,46 +18,46 @@ impl batchPolicySnapshot {
         Fut: std::future::Future<Output = Result<()>>,
     {
         // context.WithTimeout(s.ctx, batchIAMLoadTimeout)
-        let ctx = self.ctx.with_timeout(batchIAMLoadTimeout);
+        let ctx = self.ctx.with_timeout(BATCH_IAM_LOAD_TIMEOUT);
         scopeguard::defer! { ctx.cancel(); }
         fn_(ctx.clone()).await
     }
 
     // The cache the snapshot holds the read lock of. policyDBGet stores lazily loaded
     // mappings into it under that read lock, as in Go (the mapping maps are concurrent maps).
-    pub fn cache(&self) -> &iamCache {
+    pub fn cache(&self) -> &IamCache {
         &self.cache
     }
 
     // mappedPolicies returns the policies mapped to name and to the groups.
-    pub(crate) async fn mappedPolicies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
+    pub(crate) async fn mapped_policies(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
         let cache = self.cache();
-        let (mut names, _) = cache.policyDBGet(self, name, false, false).await?;
-        let g = cache.policyDBGetGroups(self, !names.is_empty(), groups).await?;
+        let (mut names, _) = cache.policy_db_get(self, name, false, false).await?;
+        let g = cache.policy_db_get_groups(self, !names.is_empty(), groups).await?;
         names.extend(g);
         Ok(names)
     }
 
-    pub async fn loadPolicyDoc(&self, name: &str, out: &mut HashMap<String, PolicyDoc>) -> Result<()> {
-        self.read(|ctx| async move { self.IAMStoreSys.IAMStorageAPI.loadPolicyDoc(&ctx, name, out).await }).await
+    pub async fn load_policy_doc(&self, name: &str, out: &mut HashMap<String, PolicyDoc>) -> Result<()> {
+        self.read(|ctx| async move { self.iam_store_sys.iam_storage_api.load_policy_doc(&ctx, name, out).await }).await
     }
 }
 
 #[async_trait::async_trait]
-impl iamMappingLoader for batchPolicySnapshot {
-    fn getUsersSysType(&self) -> UsersSysType {
-        self.IAMStoreSys.IAMStorageAPI.getUsersSysType()
+impl IamMappingLoader for BatchPolicySnapshot {
+    fn get_users_sys_type(&self) -> UsersSysType {
+        self.iam_store_sys.iam_storage_api.get_users_sys_type()
     }
 
-    async fn loadMappedPolicy(&self, _ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
+    async fn load_mapped_policy(&self, _ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
         self.read(|ctx| async move {
-            self.IAMStoreSys.IAMStorageAPI.loadMappedPolicy(&ctx, MappedPolicyKey { name, userType, isGroup }, m).await
+            self.iam_store_sys.iam_storage_api.load_mapped_policy(&ctx, MappedPolicyKey { name, user_type, is_group }, m).await
         }).await
     }
 
     // loadGroup would write the cache under the read lock. The snapshot resolves
     // the policies of users, which never loads a group.
-    async fn loadGroup(&self, _ctx: &Ctx, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    async fn load_group(&self, _ctx: &Ctx, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         Err(anyhow!("batch authorization does not load groups"))
     }
 }
@@ -67,48 +67,48 @@ impl IAMSys {
     // decision on args: mapped, the mapped policies merged as IsAllowed would
     // merge them, when withMapped is set (no authorization plugin), and session,
     // the session policy. Each is nil when it takes no part.
-    pub(crate) async fn batchLocalPolicies(&self, p: &batchJobPrincipal, args: &policy::Args, withMapped: bool, snap: Option<&batchPolicySnapshot>) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
+    pub(crate) async fn batch_local_policies(&self, p: &BatchJobPrincipal, args: &policy::Args, with_mapped: bool, snap: Option<&BatchPolicySnapshot>) -> Result<(Option<policy::Policy>, Option<policy::Policy>)> {
         let mut mapped: Option<policy::Policy> = None;
         let mut session: Option<policy::Policy> = None;
-        if withMapped && args.IsOwner {
+        if with_mapped && args.is_owner {
             // IsAllowed does not evaluate any policy for the owner.
             return Ok((None, None));
         }
-        if withMapped {
+        if with_mapped {
             // The caller holds snap through evaluation. LazyLock mapping loads and
             // selected documents therefore belong to one cache revision.
             let snap = snap.unwrap();
             let cache = snap.cache();
             let mut names: Vec<String> = Vec::new();
-            let ownerDerived = (p.temp || p.service) && p.parentUser == self.auth.iam.active_cred.read().AccessKey;
-            if p.typ == batchSubmitterRoot || ownerDerived {
+            let owner_derived = (p.temp || p.service) && p.parent_user == self.auth.iam.active_cred.read().access_key;
+            if p.typ == BATCH_SUBMITTER_ROOT || owner_derived {
             } else if p.temp || p.service {
-                let roleArn = args.GetRoleArn();
-                if !roleArn.is_empty() {
-                    let a = arn::Parse(&roleArn)?;
-                    names.extend(newMappedPolicy(&self.rolesMap.read().get(&a).cloned().unwrap_or_default()).toSlice());
+                let role_arn = args.get_role_arn();
+                if !role_arn.is_empty() {
+                    let a = arn::parse_text(&role_arn)?;
+                    names.extend(new_mapped_policy(&self.roles_map.read().get(&a).cloned().unwrap_or_default()).to_slice());
                 } else {
-                    let parent = snap.mappedPolicies(&p.parentUser, &args.Groups).await?;
+                    let parent = snap.mapped_policies(&p.parent_user, &args.groups).await?;
                     names.extend(parent.iter().cloned());
                     // The claimed policies apply only when nothing is mapped.
                     if parent.is_empty() {
-                        let (claimed, ok) = policy::GetPoliciesFromClaims(&args.Claims, &self.iamPolicyClaimNameOpenID());
+                        let (claimed, ok) = policy::get_policies_from_claims(&args.claims, &self.iam_policy_claim_name_open_id());
                         if ok {
-                            names.extend(claimed.ToSlice());
+                            names.extend(claimed.to_slice());
                         }
                     }
                 }
             } else {
-                let own = snap.mappedPolicies(&p.accessKey, &args.Groups).await?;
+                let own = snap.mapped_policies(&p.access_key, &args.groups).await?;
                 names.extend(own);
             }
             let mut selected: Vec<policy::Policy> = Vec::new();
             for name in names.iter() {
-                let doc = match cache.iamPolicyDocsMap.get(name) {
+                let doc = match cache.iam_policy_docs_map.get(name) {
                     Some(doc) => doc.clone(),
                     None => {
                         let mut loaded: HashMap<String, PolicyDoc> = HashMap::new();
-                        let err = snap.loadPolicyDoc(name, &mut loaded).await;
+                        let err = snap.load_policy_doc(name, &mut loaded).await;
                         if let Err(err) = err {
                             if err.chain().any(|e| e.to_string() == IamError::NoSuchPolicy.to_string()) {
                                 // Confirmed absent, as when a mapping still names a
@@ -124,21 +124,21 @@ impl IAMSys {
                         }
                     }
                 };
-                selected.push(doc.Policy);
+                selected.push(doc.policy);
             }
-            let merged = policy::MergePolicies(&selected);
+            let merged = policy::merge_all_policies(&selected);
             mapped = Some(merged);
         }
         if p.temp || p.service {
-            if p.service && p.claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()) == Some(inheritedPolicyType) {
+            if p.service && p.claims.get(&iam_policy_claim_name_sa()).and_then(|v| v.as_str()) == Some(INHERITED_POLICY_TYPE) {
                 return Ok((mapped, None));
             }
-            if let Some(sp) = p.claims.get(&*sessionPolicyNameExtracted) {
+            if let Some(sp) = p.claims.get(&*SESSION_POLICY_NAME_EXTRACTED) {
                 let s = match sp.as_str() {
                     Some(s) => s,
                     None => return Err(AuthTokenError::Authentication.into()),
                 };
-                let parsed = policy::ParseConfig(&mut std::io::Cursor::new(s.as_bytes()))?;
+                let parsed = policy::parse_config(&mut std::io::Cursor::new(s.as_bytes()))?;
                 session = Some(parsed);
             }
         }
@@ -156,31 +156,31 @@ impl IAMSys {
 // to apply whenever it might. A statement whose resources rule args out
 // does not apply, whatever its conditions need. One whose resources hold a
 // variable the job does not supply might match, so it may apply.
-pub(crate) fn batchStatementNeedsRequest(st: &policy::Statement, args: &policy::Args, supplied: &HashMap<String, bool>) -> bool {
-    if (!st.Actions.Match(args.Action) && !st.Actions.IsEmpty()) || st.NotActions.Match(args.Action) {
+pub(crate) fn batch_statement_needs_request(st: &policy::Statement, args: &policy::Args, supplied: &HashMap<String, bool>) -> bool {
+    if (!st.actions.match_(args.action) && !st.actions.is_blank()) || st.not_actions.match_(args.action) {
         return false;
     }
-    for resources in [&st.Resources, &st.NotResources] {
+    for resources in [&st.resources, &st.not_resources] {
         for r in resources.iter() {
-            if batchUnsuppliedVariable(&r.Pattern, supplied) {
+            if batch_unsupplied_variable(&r.pattern, supplied) {
                 return true;
             }
         }
     }
-    if !batchStatementMayApply(st, args) {
+    if !batch_statement_may_apply(st, args) {
         return false;
     }
-    for key in st.Conditions.Keys().iter() {
-        if !batchKeySupplied(supplied, &key.String()) {
+    for key in st.conditions.key_list().iter() {
+        if !batch_key_supplied(supplied, &key.string()) {
             return true;
         }
     }
     // Policy variables in condition values.
-    if !st.Conditions.is_empty() {
-        match serde_json::to_vec(&st.Conditions) {
+    if !st.conditions.is_empty() {
+        match serde_json::to_vec(&st.conditions) {
             Err(_err) => return true,
             Ok(data) => {
-                if batchConditionsNeedVariables(&data, supplied) {
+                if batch_conditions_need_variables(&data, supplied) {
                     return true;
                 }
             }
@@ -191,13 +191,13 @@ pub(crate) fn batchStatementNeedsRequest(st: &policy::Statement, args: &policy::
 
 // batchUnsuppliedVariable follows Resource.Match: only CommonKeys are expanded,
 // and an unsupported ${...} sequence (including its nested text) stays literal.
-pub(crate) fn batchUnsuppliedVariable(s: &str, supplied: &HashMap<String, bool>) -> bool {
+pub(crate) fn batch_unsupplied_variable(s: &str, supplied: &HashMap<String, bool>) -> bool {
     let mut s = s;
     loop {
         let Some(i) = s.find("${") else { return false };
         s = &s[i + 2..];
         let Some(j) = s.find('}') else { return false };
-        if condition::CommonKeysMap.get(&condition::KeyName::from(&s[..j])).copied().unwrap_or(false) && !batchKeySupplied(supplied, &s[..j]) {
+        if condition::COMMON_KEYS_MAP.get(&condition::KeyName::from(&s[..j])).copied().unwrap_or(false) && !batch_key_supplied(supplied, &s[..j]) {
             return true;
         }
         s = &s[j + 1..];
@@ -207,7 +207,7 @@ pub(crate) fn batchUnsuppliedVariable(s: &str, supplied: &HashMap<String, bool>)
 // Conditions replace each recognized variable wherever it occurs in a string
 // value, unlike the resource parser. Inspect values only, not condition keys,
 // and decode BinaryEquals as the policy evaluator does before substitution.
-pub(crate) fn batchConditionsNeedVariables(data: &[u8], supplied: &HashMap<String, bool>) -> bool {
+pub(crate) fn batch_conditions_need_variables(data: &[u8], supplied: &HashMap<String, bool>) -> bool {
     let conditions: HashMap<String, HashMap<String, condition::ValueSet>> = match serde_json::from_slice(data) {
         Ok(c) => c,
         Err(_err) => return true,
@@ -222,7 +222,7 @@ pub(crate) fn batchConditionsNeedVariables(data: &[u8], supplied: &HashMap<Strin
         }
         for (_, values) in keys.iter() {
             for value in values.iter() {
-                let mut s = match value.GetString() {
+                let mut s = match value.get_string() {
                     Ok(s) => s,
                     Err(_err) => return true,
                 };
@@ -233,8 +233,8 @@ pub(crate) fn batchConditionsNeedVariables(data: &[u8], supplied: &HashMap<Strin
                     };
                     s = String::from_utf8_lossy(&decoded).to_string();
                 }
-                for key in condition::CommonKeys.iter() {
-                    if s.contains(&key.VarName()) && !batchKeySupplied(supplied, &key.to_string()) {
+                for key in condition::COMMON_KEYS.iter() {
+                    if s.contains(&key.var_name()) && !batch_key_supplied(supplied, &key.to_string()) {
                         return true;
                     }
                 }
@@ -248,30 +248,30 @@ pub(crate) fn batchConditionsNeedVariables(data: &[u8], supplied: &HashMap<Strin
 // a bucket request can take. A statement whose resources the evaluator
 // translates (S3 Tables and vectors actions cover S3 data actions) is taken
 // to apply.
-pub(crate) fn batchStatementMayApply(st: &policy::Statement, args: &policy::Args) -> bool {
-    for actions in [&st.Actions, &st.NotActions] {
+pub(crate) fn batch_statement_may_apply(st: &policy::Statement, args: &policy::Args) -> bool {
+    for actions in [&st.actions, &st.not_actions] {
         for action in actions.iter() {
-            if policy::TableAction(action.clone()).IsValid() || policy::VectorsAction(action.clone()).IsValid() {
+            if policy::TableAction(action.clone()).is_valid() || policy::VectorsAction(action.clone()).is_valid() {
                 return true;
             }
         }
     }
-    for resources in [&st.Resources, &st.NotResources] {
+    for resources in [&st.resources, &st.not_resources] {
         for r in resources.iter() {
-            if r.Type != policy::ResourceARNS3 && r.Type != policy::ResourceARNAll {
+            if r.type_ != policy::RESOURCE_ARNS3 && r.type_ != policy::RESOURCE_ARN_ALL {
                 return true;
             }
         }
     }
-    let mut resources: Vec<String> = vec![args.BucketName.clone() + "/" + args.ObjectName.trim_start_matches('/')];
-    if args.ObjectName.is_empty() {
-        resources = vec![args.BucketName.clone(), args.BucketName.clone() + "/"];
+    let mut resources: Vec<String> = vec![args.bucket_name.clone() + "/" + args.object_name.trim_start_matches('/')];
+    if args.object_name.is_empty() {
+        resources = vec![args.bucket_name.clone(), args.bucket_name.clone() + "/"];
     }
     for resource in resources.iter() {
-        if !st.Resources.is_empty() && !st.Resources.Match(resource, &args.ConditionValues) {
+        if !st.resources.is_empty() && !st.resources.match_(resource, &args.condition_values) {
             continue;
         }
-        if !st.NotResources.is_empty() && st.NotResources.Match(resource, &args.ConditionValues) {
+        if !st.not_resources.is_empty() && st.not_resources.match_(resource, &args.condition_values) {
             continue;
         }
         return true;
@@ -282,38 +282,38 @@ pub(crate) fn batchStatementMayApply(st: &policy::Statement, args: &policy::Args
 impl BatchJobRequest {
     // startAuthzRequests are the bucket actions a job needs before it acts on any
     // object: the listings it walks. Object actions are authorized per object.
-    pub fn startAuthzRequests(&self) -> Vec<batchAuthzRequest> {
-        let list = |bucket: &str, prefixes: Vec<String>| -> Vec<batchAuthzRequest> {
+    pub fn start_authz_requests(&self) -> Vec<BatchAuthzRequest> {
+        let list = |bucket: &str, prefixes: Vec<String>| -> Vec<BatchAuthzRequest> {
             let mut prefixes = prefixes;
             if prefixes.is_empty() {
                 prefixes = vec![String::new()];
             }
-            let mut reqs: Vec<batchAuthzRequest> = Vec::new();
+            let mut reqs: Vec<BatchAuthzRequest> = Vec::new();
             for prefix in prefixes.iter() {
                 let mut values: HashMap<String, Vec<String>> = HashMap::new();
-                values.insert(condition::S3Prefix.Name(), vec![prefix.clone()]);
-                reqs.push(batchAuthzRequest { action: policy::ListBucketAction, bucket: bucket.to_string(), values: values.clone(), ..Default::default() });
-                reqs.push(batchAuthzRequest { action: policy::ListBucketVersionsAction, bucket: bucket.to_string(), values: values.clone(), ..Default::default() });
+                values.insert(condition::S3_PREFIX.name(), vec![prefix.clone()]);
+                reqs.push(BatchAuthzRequest { action: policy::LIST_BUCKET_ACTION, bucket: bucket.to_string(), values: values.clone(), ..Default::default() });
+                reqs.push(BatchAuthzRequest { action: policy::LIST_BUCKET_VERSIONS_ACTION, bucket: bucket.to_string(), values: values.clone(), ..Default::default() });
             }
             reqs
         };
         // The same order as Type() and the job pool.
-        if let Some(replicate) = self.Replicate.as_ref() {
-            if !replicate.RemoteToLocal() {
-                return list(&replicate.Source.Bucket, replicate.Source.Prefix.F());
+        if let Some(replicate) = self.replicate.as_ref() {
+            if !replicate.remote_to_local() {
+                return list(&replicate.source.bucket, replicate.source.prefix.f());
             }
-        } else if let Some(keyRotate) = self.KeyRotate.as_ref() {
-            return list(&keyRotate.Bucket, vec![keyRotate.Prefix.clone()]);
-        } else if let Some(expire) = self.Expire.as_ref() {
-            return list(&expire.Bucket, batchCanonicalPrefixes(&expire.Prefix.F()));
+        } else if let Some(key_rotate) = self.key_rotate.as_ref() {
+            return list(&key_rotate.bucket, vec![key_rotate.prefix.clone()]);
+        } else if let Some(expire) = self.expire.as_ref() {
+            return list(&expire.bucket, batch_canonical_prefixes(&expire.prefix.f()));
         }
         Vec::new()
     }
 
     // jobSections counts the job types a definition holds. A job is one of them.
-    pub fn jobSections(&self) -> i64 {
+    pub fn job_sections(&self) -> i64 {
         let mut n = 0;
-        for set in [self.Replicate.is_some(), self.KeyRotate.is_some(), self.Expire.is_some()] {
+        for set in [self.replicate.is_some(), self.key_rotate.is_some(), self.expire.is_some()] {
             if set {
                 n += 1;
             }
@@ -322,4 +322,4 @@ impl BatchJobRequest {
     }
 }
 
-pub static errBatchJobSections: LazyLock<batchJobAuthzError> = LazyLock::new(|| batchJobAuthzError { reason: "a batch job must define exactly one job type".to_string() });
+pub static ERR_BATCH_JOB_SECTIONS: LazyLock<BatchJobAuthzError> = LazyLock::new(|| BatchJobAuthzError { reason: "a batch job must define exactly one job type".to_string() });

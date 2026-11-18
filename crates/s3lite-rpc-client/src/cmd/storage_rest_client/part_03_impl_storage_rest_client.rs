@@ -7,78 +7,78 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl storageRESTClient {
+impl StorageRESTClient {
 
     // WriteAll - write all data to a file.
-    pub async fn WriteAll(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
+    pub async fn write_all(&self, ctx: &Ctx, volume: String, path: String, b: Vec<u8>) -> Result<()> {
         let ctx: Ctx = ctx.clone();
-        let (ctx, _cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let (ctx, _cancel) = context_with_timeout(&ctx, self.host.drive_max_timeout());
 
-        storageWriteAllRPC
-            .Call(
+        STORAGE_WRITE_ALL_RPC
+            .call(
                 ctx,
-                Some(&*self.gridConn),
+                Some(&*self.grid_conn),
                 WriteAllHandlerParams {
-                    DiskID: self.diskID.read().clone(),
-                    Volume: volume,
-                    FilePath: path,
-                    Buf: b,
+                    disk_id: self.disk_id.read().clone(),
+                    volume: volume,
+                    file_path: path,
+                    buf: b,
                 },
             )
             .await
             .map(|_| ())
-            .map_err(toStorageErr)
+            .map_err(to_storage_err)
     }
 
     // CheckParts - stat all file parts.
-    pub async fn CheckParts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
+    pub async fn check_parts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         let ctx: Ctx = ctx.clone();
         let resp: Arc<Mutex<Option<Box<CheckPartsResp>>>> = Arc::new(Mutex::new(None));
-        let params = CheckPartsHandlerParams { DiskID: self.diskID.read().clone(), Volume: volume, FilePath: path, FI: fi };
-        let mut st = match storageCheckPartsRPC.Call(ctx, Some(&*self.gridConn), params).await {
-            Err(err) => return Err(toStorageErr(err)),
+        let params = CheckPartsHandlerParams { disk_id: self.disk_id.read().clone(), volume: volume, file_path: path, fi: fi };
+        let mut st = match STORAGE_CHECK_PARTS_RPC.call(ctx, Some(&*self.grid_conn), params).await {
+            Err(err) => return Err(to_storage_err(err)),
             Ok(st) => st,
         };
         let resp2 = resp.clone();
         let r = st
-            .Results(move |r: CheckPartsResp| -> Result<()> {
+            .results(move |r: CheckPartsResp| -> Result<()> {
                 *resp2.lock() = Some(Box::new(r));
                 Ok(())
             })
             .await;
         match r {
-            Err(err) => Err(toStorageErr(err)),
+            Err(err) => Err(to_storage_err(err)),
             Ok(()) => Ok(resp.lock().take().unwrap_or_default()),
         }
     }
 
     // RenameData - rename source path to destination path atomically, metadata and data file.
-    pub async fn RenameData(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
+    pub async fn rename_data(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
         let ctx: Ctx = ctx.clone();
-        let has_data = fi.Data.is_some();
+        let has_data = fi.data.is_some();
         let params = RenameDataHandlerParams {
-            DiskID: self.diskID.read().clone(),
-            SrcVolume: mv.src.volume,
-            SrcPath: mv.src.path,
-            DstPath: mv.dst.path,
-            DstVolume: mv.dst.volume,
-            FI: fi,
-            Opts: opts,
+            disk_id: self.disk_id.read().clone(),
+            src_volume: mv.src.volume,
+            src_path: mv.src.path,
+            dst_path: mv.dst.path,
+            dst_volume: mv.dst.volume,
+            fi: fi,
+            opts: opts,
         };
         let resp = if !has_data {
-            storageRenameDataRPC.Call(ctx, Some(&*self.gridConn), params).await
+            STORAGE_RENAME_DATA_RPC.call(ctx, Some(&*self.grid_conn), params).await
         } else {
-            storageRenameDataInlineRPC
-                .Call(ctx, Some(&*self.gridConn), RenameDataInlineHandlerParams { RenameDataHandlerParams: params })
+            STORAGE_RENAME_DATA_INLINE_RPC
+                .call(ctx, Some(&*self.grid_conn), RenameDataInlineHandlerParams { rename_data_handler_params: params })
                 .await
         };
         let resp = match resp {
-            Err(err) => return Err(toStorageErr(err)),
+            Err(err) => return Err(to_storage_err(err)),
             Ok(r) => r,
         };
 
         let res = resp.clone();
-        storageRenameDataRPC.PutResponse(resp); // defer
+        STORAGE_RENAME_DATA_RPC.put_response(resp); // defer
         Ok(res)
     }
 }
@@ -100,10 +100,10 @@ macro_rules! msgp_type {
         $(
             impl MsgpType for $t {
                 fn msgp_marshal(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-                    self.MarshalMsg(b)
+                    self.marshal_msg(b)
                 }
                 fn msgp_unmarshal<'a>(&mut self, b: &'a [u8]) -> Result<&'a [u8]> {
-                    self.UnmarshalMsg(b)
+                    self.unmarshal_msg(b)
                 }
             }
         )*
@@ -113,12 +113,12 @@ macro_rules! msgp_type {
 msgp_type!(FileInfo, RawFileInfo, FileInfoVersions, DeleteVersionsErrsResp, ReadPartsReq, ReadPartsResp, CheckPartsResp, StatInfo, DeleteBulkReq);
 
 /// msgpMarshal is `v.MarshalMsg(nil)`.
-pub fn msgpMarshal<T: MsgpType>(v: &T) -> Result<Vec<u8>> {
+pub fn msgp_marshal<T: MsgpType>(v: &T) -> Result<Vec<u8>> {
     v.msgp_marshal(Vec::new())
 }
 
 /// msgpDecode is `v.DecodeMsg(dec)`: decodes one msgp object at the reader position and advances past it.
-pub fn msgpDecode<T: MsgpType>(dec: &mut MsgpReader) -> Result<T> {
+pub fn msgp_decode<T: MsgpType>(dec: &mut MsgpReader) -> Result<T> {
     let pos = (dec.position() as usize).min(dec.get_ref().len());
     let mut v = T::default();
     let rest_len = {
@@ -132,7 +132,7 @@ pub fn msgpDecode<T: MsgpType>(dec: &mut MsgpReader) -> Result<T> {
 
 /// msgpDecodeBytes is `msgp.Decode(r.Body, &v)` over a buffered body: the first object is decoded, anything
 /// after it is ignored (the Go reader stops after one object as well).
-pub fn msgpDecodeBytes<T: MsgpType>(raw: &[u8]) -> Result<T> {
+pub fn msgp_decode_bytes<T: MsgpType>(raw: &[u8]) -> Result<T> {
     let mut v = T::default();
     v.msgp_unmarshal(raw)?;
     Ok(v)
@@ -141,7 +141,7 @@ pub fn msgpDecodeBytes<T: MsgpType>(raw: &[u8]) -> Result<T> {
 // mspNewReader returns a *Reader that reads from the provided reader.
 // The reader will be buffered.
 // Return with readMsgpReaderPoolPut when done.
-pub(crate) async fn msgpNewReader(r: &mut (dyn AsyncRead + Unpin + Send)) -> Result<MsgpReader> {
+pub(crate) async fn msgp_new_reader(r: &mut (dyn AsyncRead + Unpin + Send)) -> Result<MsgpReader> {
     // TODO(port): streaming decode; whole stream is buffered here.
     let mut buf = Vec::new();
     r.read_to_end(&mut buf).await?;
@@ -149,6 +149,6 @@ pub(crate) async fn msgpNewReader(r: &mut (dyn AsyncRead + Unpin + Send)) -> Res
 }
 
 // readMsgpReaderPoolPut can be used to reuse a *msgp.Reader.
-pub fn readMsgpReaderPoolPut(_r: Option<MsgpReader>) {
+pub fn read_msgp_reader_pool_put(_r: Option<MsgpReader>) {
     // nothing to pool
 }

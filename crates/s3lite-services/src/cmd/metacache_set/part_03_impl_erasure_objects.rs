@@ -4,39 +4,39 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 
 // streamState holds the variables captured by the closures in streamMetadataParts.
-pub(super) struct streamState {
+pub(super) struct StreamState {
     pub(super) retries: i32,
-    pub(super) lastStateCheck: Option<std::time::Instant>,
-    pub(super) nextProbeDisk: usize,
+    pub(super) last_state_check: Option<std::time::Instant>,
+    pub(super) next_probe_disk: usize,
 }
 
-impl erasureObjects {
-    pub async fn streamMetadataParts(&self, ctx: &Ctx, o: listPathOptions) -> (metaCacheEntriesSorted, Option<Error>) {
+impl ErasureObjects {
+    pub async fn stream_metadata_parts(&self, ctx: &Ctx, o: ListPathOptions) -> (MetaCacheEntriesSorted, Option<Error>) {
         let er = self;
-        let mut entries = metaCacheEntriesSorted::default();
-        let rpc = metacachePeer(self.deps.notify.notification_sys.restClientFromHash(&pathJoin(&[&o.Bucket, &o.Prefix])), &er.deps.metacache);
+        let mut entries = MetaCacheEntriesSorted::default();
+        let rpc = metacache_peer(self.deps.notify.notification_sys.rest_client_from_hash(&path_join(&[&o.bucket, &o.prefix])), &er.deps.metacache);
 
-        const retryDelay: Duration = Duration::from_millis(50);
-        const retryDelay250: Duration = Duration::from_millis(250);
-        let mut st = streamState { retries: 0, lastStateCheck: None, nextProbeDisk: 0 };
+        const RETRY_DELAY: Duration = Duration::from_millis(50);
+        const RETRY_DELAY250: Duration = Duration::from_millis(250);
+        let mut st = StreamState { retries: 0, last_state_check: None, next_probe_disk: 0 };
 
         // retryWait (closure in Go)
-        async fn retryWait(st: &mut streamState, ctx: &Ctx, o: &listPathOptions, rpc: &MetacachePeerRef) -> Result<()> {
-            if contextCanceled(ctx) {
+        async fn retry_wait(st: &mut StreamState, ctx: &Ctx, o: &ListPathOptions, rpc: &MetacachePeerRef) -> Result<()> {
+            if context_canceled(ctx) {
                 return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
             }
             // A failed producer cannot publish another block. Check on the first
             // failure, then at most once per retry interval while it is still running.
-            if st.lastStateCheck.is_none_or(|t| t.elapsed() >= retryDelay250) {
-                st.lastStateCheck = Some(std::time::Instant::now());
-                if let Err(err) = o.checkMetacacheState(ctx, rpc).await {
+            if st.last_state_check.is_none_or(|t| t.elapsed() >= RETRY_DELAY250) {
+                st.last_state_check = Some(std::time::Instant::now());
+                if let Err(err) = o.check_metacache_state(ctx, rpc).await {
                     return Err(anyhow!("remote listing canceled: {err}"));
                 }
             }
             st.retries += 1;
-            let mut delay = retryDelay250;
+            let mut delay = RETRY_DELAY250;
             if st.retries == 1 {
-                delay = retryDelay;
+                delay = RETRY_DELAY;
             }
             tokio::select! {
                 _ = ctx.cancelled() => {
@@ -52,47 +52,47 @@ impl erasureObjects {
         // establishes absence or replaces the quorum read after a probe succeeds.
         // This bounds missing-block I/O without sleeping once for every disk.
         // probePart (closure in Go)
-        async fn probePart(st: &mut streamState, er: &erasureObjects, ctx: &Ctx, o: &listPathOptions, part: i32) -> bool {
-            let disks = er.getDisks();
+        async fn probe_part(st: &mut StreamState, er: &ErasureObjects, ctx: &Ctx, o: &ListPathOptions, part: i32) -> bool {
+            let disks = er.get_disks();
             for _ in 0..disks.len() {
-                if contextCanceled(ctx) {
+                if context_canceled(ctx) {
                     return false;
                 }
-                let i = st.nextProbeDisk % disks.len();
-                st.nextProbeDisk = i + 1;
+                let i = st.next_probe_disk % disks.len();
+                st.next_probe_disk = i + 1;
                 let disk = &disks[i];
                 let disk = match disk {
-                    Some(d) if d.IsOnline() => d,
+                    Some(d) if d.is_online() => d,
                     _ => continue,
                 };
-                let r = disk.ReadVersion(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(er.sys().meta().to_string(), o.objectPath(part)), versionID: String::new() }, ReadOptions::default()).await;
+                let r = disk.read_version(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(er.sys().meta().to_string(), o.object_path(part)), version_id: String::new() }, ReadOptions::default()).await;
                 return r.is_ok();
             }
             false
         }
 
-        let mut retryOtherError = false;
+        let mut retry_other_error = false;
         loop {
-            if contextCanceled(ctx) {
+            if context_canceled(ctx) {
                 return (entries, ctx.err().map(Into::into));
             }
 
             // All operations are performed without locks, so we must be careful and allow for failures.
-            if st.retries > 0 && !retryOtherError && !probePart(&mut st, er, ctx, &o, 0).await {
-                if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
+            if st.retries > 0 && !retry_other_error && !probe_part(&mut st, er, ctx, &o, 0).await {
+                if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
                     return (entries, Some(err));
                 }
                 continue;
             }
             // Load first part metadata...
             // Read metadata associated with the object from all disks.
-            retryOtherError = false;
-            let (mut fi, mut metaArr, mut onlineDisks) = match er.getObjectFileInfo(er.sys().meta(), &o.objectPath(0), &ObjectOptions::default(), true).await {
+            retry_other_error = false;
+            let (mut fi, mut meta_arr, mut online_disks) = match er.get_object_file_info(er.sys().meta(), &o.object_path(0), &ObjectOptions::default(), true).await {
                 Ok(v) => v,
                 Err(err) => {
-                    let oerr = toObjectErr(err, &[er.sys().meta(), &o.objectPath(0)]);
+                    let oerr = to_object_err(err, &[er.sys().meta(), &o.object_path(0)]);
                     if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() || s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr).is_some() {
-                        if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
+                        if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
                             return (entries, Some(err));
                         }
                         continue;
@@ -101,19 +101,19 @@ impl erasureObjects {
                     if st.retries > 0 {
                         return (entries, Some(anyhow!("reading first part metadata: {oerr}")));
                     }
-                    retryOtherError = true;
-                    if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
+                    retry_other_error = true;
+                    if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
                         return (entries, Some(err));
                     }
                     continue;
                 }
             };
 
-            let (mut partN, perr) = o.findFirstPart(&fi);
+            let (mut part_n, perr) = o.find_first_part(&fi);
             match perr {
                 None => {}
                 Some(e) if s3lite_errkit::is_unexpected_eof(&e) => {
-                    if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
+                    if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
                         return (entries, Some(err));
                     }
                     continue;
@@ -125,39 +125,39 @@ impl erasureObjects {
             }
 
             // We got a stream to start at.
-            let mut loadedPart: i32 = 0;
+            let mut loaded_part: i32 = 0;
             loop {
-                if contextCanceled(ctx) {
+                if context_canceled(ctx) {
                     return (entries, ctx.err().map(Into::into));
                 }
 
-                if partN != loadedPart {
-                    if st.retries > 0 && !probePart(&mut st, er, ctx, &o, partN).await {
-                        if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
+                if part_n != loaded_part {
+                    if st.retries > 0 && !probe_part(&mut st, er, ctx, &o, part_n).await {
+                        if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
                             return (entries, Some(err));
                         }
                         continue;
                     }
 
                     // Load partN metadata...
-                    match er.getObjectFileInfo(er.sys().meta(), &o.objectPath(partN), &ObjectOptions::default(), true).await {
+                    match er.get_object_file_info(er.sys().meta(), &o.object_path(part_n), &ObjectOptions::default(), true).await {
                         Ok((f, m, d)) => {
                             fi = f;
-                            metaArr = m;
-                            onlineDisks = d;
+                            meta_arr = m;
+                            online_disks = d;
                         }
                         Err(_) => {
-                            if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
+                            if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
                                 return (entries, Some(err));
                             }
                             continue;
                         }
                     }
-                    loadedPart = partN;
-                    let bi = getMetacacheBlockInfo(&fi, partN);
-                    internalLogIf(ctx, bi.as_ref().err(), &[]);
+                    loaded_part = part_n;
+                    let bi = get_metacache_block_info(&fi, part_n);
+                    internal_log_if(ctx, bi.as_ref().err(), &[]);
                     if let Ok(bi) = &bi
-                        && bi.pastPrefix(&o.Prefix) {
+                        && bi.past_prefix(&o.prefix) {
                             return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                         }
                 }
@@ -167,18 +167,18 @@ impl erasureObjects {
                 // the listing, or failed) closes the pipe and stops the writer.
                 let o2 = o.clone();
                 let handle = tokio::task::spawn_blocking(move || {
-                    let mut tmp = newMetacacheReader(Box::new(s3lite_rt::io::BlockOnRead(pr)));
+                    let mut tmp = new_metacache_reader(Box::new(s3lite_rt::io::BlockOnRead(pr)));
                     let (e, err) = tmp.filter(o2);
-                    let _ = tmp.Close(); // Go ignores the returned error
+                    let _ = tmp.close(); // Go ignores the returned error
                     (e, err)
                 });
-                let werr = er.getObjectWithFileInfo(er.sys().meta(), &o.objectPath(partN), 0, fi.Size, &mut pw, &fi, metaArr.clone(), onlineDisks.clone()).await;
+                let werr = er.get_object_with_file_info(er.sys().meta(), &o.object_path(part_n), 0, fi.size, &mut pw, &fi, meta_arr.clone(), online_disks.clone()).await;
                 pw.finish(werr.err().map(s3lite_errkit::Shared::into_io)).await;
 
                 let (e, err) = handle.await.unwrap();
                 entries.o.extend(e.o.0);
-                if o.Limit > 0 && entries.len() as i32 > o.Limit {
-                    entries.truncate(o.Limit as usize);
+                if o.limit > 0 && entries.len() as i32 > o.limit {
+                    entries.truncate(o.limit as usize);
                     return (entries, None);
                 }
                 if err.is_none() {
@@ -187,40 +187,40 @@ impl erasureObjects {
                 }
                 if let Some(err) = err
                     && !s3lite_errkit::is_stream_end(&err) {
-                        let oerr = toObjectErr(err, &[er.sys().meta(), &o.objectPath(partN)]);
+                        let oerr = to_object_err(err, &[er.sys().meta(), &o.object_path(part_n)]);
                         if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() {
-                            if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
+                            if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
                                 return (entries, Some(err));
                             }
                             continue;
                         } else if s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr).is_some() {
-                            loadedPart = -1;
-                            if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
+                            loaded_part = -1;
+                            if let Err(err) = retry_wait(&mut st, ctx, &o, &rpc).await {
                                 return (entries, Some(err));
                             }
                             continue;
                         } else {
-                            internalLogIf(ctx, Some(&oerr), &[]);
+                            internal_log_if(ctx, Some(&oerr), &[]);
                             return (entries, Some(oerr));
                         }
                     }
 
                 // We finished at the end of the block.
                 // And should not expect any more results.
-                let bi = getMetacacheBlockInfo(&fi, partN);
-                internalLogIf(ctx, bi.as_ref().err(), &[]);
+                let bi = get_metacache_block_info(&fi, part_n);
+                internal_log_if(ctx, bi.as_ref().err(), &[]);
                 let bi = match bi {
-                    Ok(bi) if !bi.EOS => bi,
+                    Ok(bi) if !bi.eos => bi,
                     _ => {
                         // We are done and there are no more parts.
                         return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                     }
                 };
-                if bi.endedPrefix(&o.Prefix) {
+                if bi.ended_prefix(&o.prefix) {
                     // Nothing more for prefix.
                     return (entries, Some(anyhow::Error::new(s3lite_errkit::StreamEnd)));
                 }
-                partN += 1;
+                part_n += 1;
                 st.retries = 0;
             }
         }
@@ -229,7 +229,7 @@ impl erasureObjects {
 
 // getListQuorum interprets list quorum values and returns appropriate
 // acceptable quorum expected for list operations
-pub(crate) fn getListQuorum(quorum: &str, drive_count: i32) -> i32 {
+pub(crate) fn get_list_quorum(quorum: &str, drive_count: i32) -> i32 {
     match quorum {
         "disk" => return 1,
         "reduced" => return 2,
@@ -241,81 +241,81 @@ pub(crate) fn getListQuorum(quorum: &str, drive_count: i32) -> i32 {
     drive_count
 }
 
-pub(crate) fn calcCommonWritesDeletes(infos: &[DiskInfo], readQuorum: i32) -> (u64, u64) {
+pub(crate) fn calc_common_writes_deletes(infos: &[DiskInfo], read_quorum: i32) -> (u64, u64) {
     let mut deletes: Vec<u64> = vec![0; infos.len()];
     let mut writes: Vec<u64> = vec![0; infos.len()];
     for (index, di) in infos.iter().enumerate() {
-        deletes[index] = di.Metrics.TotalDeletes;
-        writes[index] = di.Metrics.TotalWrites;
+        deletes[index] = di.metrics.total_deletes;
+        writes[index] = di.metrics.total_writes;
     }
 
     let filter = |list: &Vec<u64>| -> u64 {
-        let mut commonCount: u64 = 0;
-        let mut maxCnt: i32 = 0;
-        let mut signatureMap: HashMap<u64, i32> = HashMap::new();
+        let mut common_count: u64 = 0;
+        let mut max_cnt: i32 = 0;
+        let mut signature_map: HashMap<u64, i32> = HashMap::new();
         for v in list.iter() {
-            *signatureMap.entry(*v).or_insert(0) += 1;
+            *signature_map.entry(*v).or_insert(0) += 1;
         }
-        for (ops, count) in signatureMap.iter() {
-            if maxCnt < *count && commonCount < *ops {
-                maxCnt = *count;
-                commonCount = *ops;
+        for (ops, count) in signature_map.iter() {
+            if max_cnt < *count && common_count < *ops {
+                max_cnt = *count;
+                common_count = *ops;
             }
         }
-        if maxCnt < readQuorum {
+        if max_cnt < read_quorum {
             return 0;
         }
-        commonCount
+        common_count
     };
 
-    let commonWrite = filter(&writes);
-    let commonDelete = filter(&deletes);
-    (commonWrite, commonDelete)
+    let common_write = filter(&writes);
+    let common_delete = filter(&deletes);
+    (common_write, common_delete)
 }
 
-pub(crate) fn calcCommonCounter(infos: &[DiskInfo], readQuorum: i32) -> u64 {
+pub(crate) fn calc_common_counter(infos: &[DiskInfo], read_quorum: i32) -> u64 {
     let filter = || -> u64 {
-        let mut commonCount: u64 = 0;
-        let mut maxCnt: i32 = 0;
-        let mut signatureMap: HashMap<u64, i32> = HashMap::new();
+        let mut common_count: u64 = 0;
+        let mut max_cnt: i32 = 0;
+        let mut signature_map: HashMap<u64, i32> = HashMap::new();
         for info in infos.iter() {
-            if !info.Error.is_empty() {
+            if !info.error.is_empty() {
                 continue;
             }
-            let mutations = info.Metrics.TotalDeletes + info.Metrics.TotalWrites;
-            *signatureMap.entry(mutations).or_insert(0) += 1;
+            let mutations = info.metrics.total_deletes + info.metrics.total_writes;
+            *signature_map.entry(mutations).or_insert(0) += 1;
         }
-        for (ops, count) in signatureMap.iter() {
-            if maxCnt < *count && commonCount < *ops {
-                maxCnt = *count;
-                commonCount = *ops;
+        for (ops, count) in signature_map.iter() {
+            if max_cnt < *count && common_count < *ops {
+                max_cnt = *count;
+                common_count = *ops;
             }
         }
-        if maxCnt < readQuorum {
+        if max_cnt < read_quorum {
             return 0;
         }
-        commonCount
+        common_count
     };
 
     filter()
 }
 
-pub(crate) fn getQuorumDiskInfos(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], readQuorum: i32) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>) {
-    let mut newDisks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
-    let mut newInfos: Vec<DiskInfo> = Vec::new();
-    let commonMutations = calcCommonCounter(infos, readQuorum);
+pub(crate) fn get_quorum_disk_infos(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], read_quorum: i32) -> (Vec<Option<Arc<dyn StorageAPI>>>, Vec<DiskInfo>) {
+    let mut new_disks: Vec<Option<Arc<dyn StorageAPI>>> = Vec::new();
+    let mut new_infos: Vec<DiskInfo> = Vec::new();
+    let common_mutations = calc_common_counter(infos, read_quorum);
     for (i, info) in infos.iter().enumerate() {
-        let mutations = info.Metrics.TotalDeletes + info.Metrics.TotalWrites;
-        if mutations >= commonMutations {
-            newDisks.push(disks[i].clone());
-            newInfos.push(infos[i].clone());
+        let mutations = info.metrics.total_deletes + info.metrics.total_writes;
+        if mutations >= common_mutations {
+            new_disks.push(disks[i].clone());
+            new_infos.push(infos[i].clone());
         }
     }
 
-    (newDisks, newInfos)
+    (new_disks, new_infos)
 }
 
-pub(crate) fn getQuorumDisks(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], readQuorum: i32) -> Vec<Option<Arc<dyn StorageAPI>>> {
-    let (newDisks, _) = getQuorumDiskInfos(disks, infos, readQuorum);
-    newDisks
+pub(crate) fn get_quorum_disks(disks: &[Option<Arc<dyn StorageAPI>>], infos: &[DiskInfo], read_quorum: i32) -> Vec<Option<Arc<dyn StorageAPI>>> {
+    let (new_disks, _) = get_quorum_disk_infos(disks, infos, read_quorum);
+    new_disks
 }

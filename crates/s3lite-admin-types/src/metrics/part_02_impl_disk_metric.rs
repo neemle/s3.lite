@@ -6,16 +6,16 @@ use super::*;
 
 impl DiskMetric {
     // Merge other into 's'.
-    pub fn Merge(&mut self, other: &DiskMetric) {
-        if self.CollectedAt < other.CollectedAt {
-            self.CollectedAt = other.CollectedAt;
+    pub fn merge(&mut self, other: &DiskMetric) {
+        if self.collected_at < other.collected_at {
+            self.collected_at = other.collected_at;
         }
-        self.NDisks += other.NDisks;
-        self.Offline += other.Offline;
-        self.Healing += other.Healing;
-        merge_u64_map(&mut self.LifeTimeOps, &other.LifeTimeOps);
-        merge_timed_map(&mut self.LastMinute.Operations, &other.LastMinute.Operations);
-        self.IOStats.add(&other.IOStats);
+        self.n_disks += other.n_disks;
+        self.offline += other.offline;
+        self.healing += other.healing;
+        merge_u64_map(&mut self.life_time_ops, &other.life_time_ops);
+        merge_timed_map(&mut self.last_minute.operations, &other.last_minute.operations);
+        self.io_stats.add(&other.io_stats);
     }
 }
 
@@ -28,7 +28,7 @@ fn opt_map_is_empty<V>(m: &Option<HashMap<String, V>>) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OSMetricsLastMinute {
     #[serde(rename = "operations", default, skip_serializing_if = "opt_map_is_empty", serialize_with = "sorted_opt")]
-    pub Operations: Option<HashMap<String, TimedAction>>,
+    pub operations: Option<HashMap<String, TimedAction>>,
 }
 
 // OSMetrics contains metrics for OS operations.
@@ -36,28 +36,28 @@ pub struct OSMetricsLastMinute {
 pub struct OSMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: Timestamp,
+    pub collected_at: Timestamp,
 
     // Number of accumulated operations by type since server restart.
     #[serde(rename = "life_time_ops", default, skip_serializing_if = "opt_map_is_empty", serialize_with = "sorted_opt")]
-    pub LifeTimeOps: Option<HashMap<String, u64>>,
+    pub life_time_ops: Option<HashMap<String, u64>>,
 
     // Last minute statistics.
     #[serde(rename = "last_minute", default)]
-    pub LastMinute: OSMetricsLastMinute,
+    pub last_minute: OSMetricsLastMinute,
 }
 
 impl OSMetrics {
     // Merge other into 'o'.
-    pub fn Merge(&mut self, other: &OSMetrics) {
-        if self.CollectedAt < other.CollectedAt {
-            self.CollectedAt = other.CollectedAt;
+    pub fn merge(&mut self, other: &OSMetrics) {
+        if self.collected_at < other.collected_at {
+            self.collected_at = other.collected_at;
         }
-        if let Some(o) = &other.LifeTimeOps {
-            merge_u64_map(self.LifeTimeOps.get_or_insert_with(HashMap::new), o);
+        if let Some(o) = &other.life_time_ops {
+            merge_u64_map(self.life_time_ops.get_or_insert_with(HashMap::new), o);
         }
-        if let Some(o) = &other.LastMinute.Operations {
-            merge_timed_map(self.LastMinute.Operations.get_or_insert_with(HashMap::new), o);
+        if let Some(o) = &other.last_minute.operations {
+            merge_timed_map(self.last_minute.operations.get_or_insert_with(HashMap::new), o);
         }
     }
 }
@@ -66,22 +66,22 @@ impl OSMetrics {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BatchJobMetrics {
     #[serde(rename = "collected", default)]
-    pub CollectedAt: Timestamp,
+    pub collected_at: Timestamp,
     #[serde(rename = "Jobs", default, deserialize_with = "null_default")]
-    pub Jobs: HashMap<String, JobMetric>,
+    pub jobs: HashMap<String, JobMetric>,
 }
 
 impl BatchJobMetrics {
     // Merge other into 'o'.
-    pub fn Merge(&mut self, other: &BatchJobMetrics) {
-        if self.CollectedAt < other.CollectedAt {
-            self.CollectedAt = other.CollectedAt;
+    pub fn merge(&mut self, other: &BatchJobMetrics) {
+        if self.collected_at < other.collected_at {
+            self.collected_at = other.collected_at;
         }
-        for (k, v) in &other.Jobs {
-            match self.Jobs.get(k) {
-                Some(cur) if !(v.LastUpdate >= cur.LastUpdate) => {}
+        for (k, v) in &other.jobs {
+            match self.jobs.get(k) {
+                Some(cur) if !(v.last_update >= cur.last_update) => {}
                 _ => {
-                    self.Jobs.insert(k.clone(), v.clone());
+                    self.jobs.insert(k.clone(), v.clone());
                 }
             }
         }
@@ -92,30 +92,30 @@ impl BatchJobMetrics {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct JobMetric {
     #[serde(rename = "jobID", default)]
-    pub JobID: String,
+    pub job_id: String,
     #[serde(rename = "jobType", default)]
-    pub JobType: String,
+    pub job_type: String,
     #[serde(rename = "startTime", default)]
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
     #[serde(rename = "lastUpdate", default)]
-    pub LastUpdate: Timestamp,
+    pub last_update: Timestamp,
     #[serde(rename = "retryAttempts", default)]
-    pub RetryAttempts: i32,
+    pub retry_attempts: i32,
 
     #[serde(rename = "complete", default)]
-    pub Complete: bool,
+    pub complete: bool,
     #[serde(rename = "failed", default)]
-    pub Failed: bool,
+    pub failed: bool,
 
     // Specific job type data:
     #[serde(rename = "replicate", default, skip_serializing_if = "Option::is_none")]
-    pub Replicate: Option<ReplicateInfo>,
+    pub replicate: Option<ReplicateInfo>,
     #[serde(rename = "rotation", default, skip_serializing_if = "Option::is_none")]
-    pub KeyRotate: Option<KeyRotationInfo>,
+    pub key_rotate: Option<KeyRotationInfo>,
     #[serde(rename = "expired", default, skip_serializing_if = "Option::is_none")]
-    pub Expired: Option<ExpirationInfo>,
+    pub expired: Option<ExpirationInfo>,
     #[serde(rename = "catalog", default, skip_serializing_if = "Option::is_none")]
-    pub Catalog: Option<CatalogInfo>,
+    pub catalog: Option<CatalogInfo>,
 }
 
 // KeyRotationInfo - batch key rotation progress info
@@ -123,15 +123,15 @@ pub struct JobMetric {
 pub struct KeyRotationInfo {
     // Last bucket/object key rotated
     #[serde(rename = "lastBucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "lastObject", default)]
-    pub Object: String,
+    pub object: String,
 
     // Verbose information
     #[serde(rename = "objects", default)]
-    pub Objects: i64,
+    pub objects: i64,
     #[serde(rename = "objectsFailed", default)]
-    pub ObjectsFailed: i64,
+    pub objects_failed: i64,
 }
 
 // ExpirationInfo - batch expiration progress info
@@ -139,93 +139,93 @@ pub struct KeyRotationInfo {
 pub struct ExpirationInfo {
     // Last bucket/object key rotated
     #[serde(rename = "lastBucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "lastObject", default)]
-    pub Object: String,
+    pub object: String,
 
     // Verbose information
     #[serde(rename = "objects", default)]
-    pub Objects: i64,
+    pub objects: i64,
     #[serde(rename = "objectsFailed", default)]
-    pub ObjectsFailed: i64,
+    pub objects_failed: i64,
     #[serde(rename = "deleteMarkers", default)]
-    pub DeleteMarkers: i64,
+    pub delete_markers: i64,
     #[serde(rename = "deleteMarkersFailed", default)]
-    pub DeleteMarkersFailed: i64,
+    pub delete_markers_failed: i64,
 }
 
 // CatalogInfo - batch catalog progress info
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CatalogInfo {
     #[serde(rename = "lastBucketScanned", default)]
-    pub LastBucketScanned: String,
+    pub last_bucket_scanned: String,
     #[serde(rename = "lastObjectScanned", default)]
-    pub LastObjectScanned: String,
+    pub last_object_scanned: String,
     #[serde(rename = "lastBucketMatched", default)]
-    pub LastBucketMatched: String,
+    pub last_bucket_matched: String,
     #[serde(rename = "lastObjectMatched", default)]
-    pub LastObjectMatched: String,
+    pub last_object_matched: String,
     #[serde(rename = "objectsScannedCount", default)]
-    pub ObjectsScannedCount: u64,
+    pub objects_scanned_count: u64,
     #[serde(rename = "objectsMatchedCount", default)]
-    pub ObjectsMatchedCount: u64,
+    pub objects_matched_count: u64,
     #[serde(rename = "recordsWrittenCount", default)]
-    pub RecordsWrittenCount: u64,
+    pub records_written_count: u64,
     #[serde(rename = "outputObjectsCount", default)]
-    pub OutputObjectsCount: u64,
+    pub output_objects_count: u64,
     #[serde(rename = "manifestPathBucket", default)]
-    pub ManifestPathBucket: String,
+    pub manifest_path_bucket: String,
     #[serde(rename = "manifestPathObject", default)]
-    pub ManifestPathObject: String,
+    pub manifest_path_object: String,
     #[serde(rename = "errorMsg", default)]
-    pub ErrorMsg: String,
+    pub error_msg: String,
 }
 
 // SiteResyncMetrics contains metrics for site resync operation
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SiteResyncMetrics {
     #[serde(rename = "collected", default)]
-    pub CollectedAt: Timestamp,
+    pub collected_at: Timestamp,
     // Status of resync operation
     #[serde(rename = "resyncStatus", default, skip_serializing_if = "String::is_empty")]
-    pub ResyncStatus: String,
+    pub resync_status: String,
     #[serde(rename = "startTime", default)]
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
     #[serde(rename = "lastUpdate", default)]
-    pub LastUpdate: Timestamp,
+    pub last_update: Timestamp,
     #[serde(rename = "numBuckets", default)]
-    pub NumBuckets: i64,
+    pub num_buckets: i64,
     #[serde(rename = "resyncID", default)]
-    pub ResyncID: String,
+    pub resync_id: String,
     #[serde(rename = "deplID", default)]
-    pub DeplID: String,
+    pub depl_id: String,
 
     // Completed size in bytes
     #[serde(rename = "completedReplicationSize", default)]
-    pub ReplicatedSize: i64,
+    pub replicated_size: i64,
     // Total number of objects replicated
     #[serde(rename = "replicationCount", default)]
-    pub ReplicatedCount: i64,
+    pub replicated_count: i64,
     // Failed size in bytes
     #[serde(rename = "failedReplicationSize", default)]
-    pub FailedSize: i64,
+    pub failed_size: i64,
     // Total number of failed operations
     #[serde(rename = "failedReplicationCount", default)]
-    pub FailedCount: i64,
+    pub failed_count: i64,
     // Buckets that could not be synced
     #[serde(rename = "failedBuckets", default, deserialize_with = "null_default")]
-    pub FailedBuckets: Vec<String>,
+    pub failed_buckets: Vec<String>,
     // Last bucket/object replicated.
     #[serde(rename = "bucket", default, skip_serializing_if = "String::is_empty")]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "object", default, skip_serializing_if = "String::is_empty")]
-    pub Object: String,
+    pub object: String,
 }
 
 impl SiteResyncMetrics {
     // Merge other into 'o'.
-    pub fn Merge(&mut self, other: &SiteResyncMetrics) {
-        if self.CollectedAt < other.CollectedAt {
+    pub fn merge(&mut self, other: &SiteResyncMetrics) {
+        if self.collected_at < other.collected_at {
             *self = other.clone();
         }
     }
@@ -239,24 +239,24 @@ pub use s3lite_kernel::internal::net::NetDevLine;
 pub struct NetMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: Timestamp,
+    pub collected_at: Timestamp,
 
     // net of Interface
     #[serde(rename = "interfaceName", default)]
-    pub InterfaceName: String,
+    pub interface_name: String,
 
     #[serde(rename = "netstats", default)]
-    pub NetStats: NetDevLine,
+    pub net_stats: NetDevLine,
 }
 
 impl NetMetrics {
     // Merge other into 'n'.
-    pub fn Merge(&mut self, other: &NetMetrics) {
-        if self.CollectedAt < other.CollectedAt {
-            self.CollectedAt = other.CollectedAt;
+    pub fn merge(&mut self, other: &NetMetrics) {
+        if self.collected_at < other.collected_at {
+            self.collected_at = other.collected_at;
         }
         // Go's Merge only sums the counters: the merged (aggregated) entry has no interface name.
-        self.NetStats.add(&other.NetStats);
+        self.net_stats.add(&other.net_stats);
     }
 }
 
@@ -265,25 +265,25 @@ impl NetMetrics {
 pub struct MemMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: Timestamp,
+    pub collected_at: Timestamp,
 
     #[serde(rename = "memInfo", default)]
-    pub Info: MemInfo,
+    pub info: MemInfo,
 }
 
 impl MemMetrics {
     // Merge other into 'm'.
-    pub fn Merge(&mut self, other: &MemMetrics) {
-        if self.CollectedAt < other.CollectedAt {
-            self.CollectedAt = other.CollectedAt;
+    pub fn merge(&mut self, other: &MemMetrics) {
+        if self.collected_at < other.collected_at {
+            self.collected_at = other.collected_at;
         }
-        self.Info.Total = self.Info.Total.wrapping_add(other.Info.Total);
-        self.Info.Used = self.Info.Used.wrapping_add(other.Info.Used);
-        self.Info.Free = self.Info.Free.wrapping_add(other.Info.Free);
-        self.Info.Available = self.Info.Available.wrapping_add(other.Info.Available);
-        self.Info.Shared = self.Info.Shared.wrapping_add(other.Info.Shared);
-        self.Info.Cache = self.Info.Cache.wrapping_add(other.Info.Cache);
-        self.Info.Buffers = self.Info.Buffers.wrapping_add(other.Info.Buffers);
+        self.info.total = self.info.total.wrapping_add(other.info.total);
+        self.info.used = self.info.used.wrapping_add(other.info.used);
+        self.info.free = self.info.free.wrapping_add(other.info.free);
+        self.info.available = self.info.available.wrapping_add(other.info.available);
+        self.info.shared = self.info.shared.wrapping_add(other.info.shared);
+        self.info.cache = self.info.cache.wrapping_add(other.info.cache);
+        self.info.buffers = self.info.buffers.wrapping_add(other.info.buffers);
     }
 }
 
@@ -292,52 +292,52 @@ impl MemMetrics {
 pub struct CPUMetrics {
     // Time these metrics were collected
     #[serde(rename = "collected", default)]
-    pub CollectedAt: Timestamp,
+    pub collected_at: Timestamp,
 
     // Times Stat
     #[serde(rename = "timesStat", default)]
-    pub TimesStat: Option<TimesStat>,
+    pub times_stat: Option<TimesStat>,
 
     // Load Stat
     #[serde(rename = "loadStat", default)]
-    pub LoadStat: Option<AvgStat>,
+    pub load_stat: Option<AvgStat>,
 
     // CPU Count
     #[serde(rename = "cpuCount", default)]
-    pub CPUCount: i32,
+    pub cpu_count: i32,
 }
 
 impl CPUMetrics {
     // Merge other into 'm'.
-    pub fn Merge(&mut self, other: &CPUMetrics) {
-        if self.CollectedAt < other.CollectedAt {
-            self.CollectedAt = other.CollectedAt;
+    pub fn merge(&mut self, other: &CPUMetrics) {
+        if self.collected_at < other.collected_at {
+            self.collected_at = other.collected_at;
         }
-        match (self.TimesStat.as_mut(), &other.TimesStat) {
+        match (self.times_stat.as_mut(), &other.times_stat) {
             (_, None) => {}
-            (None, Some(o)) => self.TimesStat = Some(o.clone()),
+            (None, Some(o)) => self.times_stat = Some(o.clone()),
             (Some(t), Some(o)) => {
-                t.User += o.User;
-                t.System += o.System;
-                t.Idle += o.Idle;
-                t.Nice += o.Nice;
-                t.Iowait += o.Iowait;
-                t.Irq += o.Irq;
-                t.Softirq += o.Softirq;
-                t.Steal += o.Steal;
-                t.Guest += o.Guest;
-                t.GuestNice += o.GuestNice;
+                t.user += o.user;
+                t.system += o.system;
+                t.idle += o.idle;
+                t.nice += o.nice;
+                t.iowait += o.iowait;
+                t.irq += o.irq;
+                t.softirq += o.softirq;
+                t.steal += o.steal;
+                t.guest += o.guest;
+                t.guest_nice += o.guest_nice;
             }
         }
-        match (self.LoadStat.as_mut(), &other.LoadStat) {
+        match (self.load_stat.as_mut(), &other.load_stat) {
             (_, None) => {}
-            (None, Some(o)) => self.LoadStat = Some(o.clone()),
+            (None, Some(o)) => self.load_stat = Some(o.clone()),
             (Some(l), Some(o)) => {
-                l.Load1 += o.Load1;
-                l.Load5 += o.Load5;
-                l.Load15 += o.Load15;
+                l.load1 += o.load1;
+                l.load5 += o.load5;
+                l.load15 += o.load15;
             }
         }
-        self.CPUCount += other.CPUCount;
+        self.cpu_count += other.cpu_count;
     }
 }

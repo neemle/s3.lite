@@ -12,187 +12,187 @@ use super::*;
 // updatedServiceAccountCredentials returns cr, the stored credential of
 // service account accessKey, with the edits of opts and a session token
 // signed again for them.
-pub(crate) fn updatedServiceAccountCredentials(auth: &AuthCtx, ctx: &Ctx, accessKey: &str, cr: auth::Credentials, opts: &updateServiceAccountOpts) -> Result<auth::Credentials> {
+pub(crate) fn updated_service_account_credentials(auth: &AuthCtx, ctx: &Ctx, access_key: &str, cr: auth::Credentials, opts: &UpdateServiceAccountOpts) -> Result<auth::Credentials> {
     let mut cr = cr;
-    let currentSecretKey = cr.SecretKey.clone();
-    if !opts.secretKey.is_empty() {
-        if !auth::IsSecretKeyValid(&opts.secretKey) {
+    let current_secret_key = cr.secret_key.clone();
+    if !opts.secret_key.is_empty() {
+        if !auth::is_secret_key_valid(&opts.secret_key) {
             return Err(anyhow::Error::new(auth::CredentialError::InvalidSecretKeyLength));
         }
-        cr.SecretKey = opts.secretKey.clone();
+        cr.secret_key = opts.secret_key.clone();
     }
 
     if !opts.name.is_empty() {
-        cr.Name = opts.name.clone();
+        cr.name = opts.name.clone();
     }
 
     if !opts.description.is_empty() {
-        cr.Description = opts.description.clone();
+        cr.description = opts.description.clone();
     }
 
     if let Some(expiration) = &opts.expiration {
-        let expirationInUTC = *expiration;
-        validateSvcExpirationInUTC(ctx, expirationInUTC.clone())?;
-        cr.Expiration = expirationInUTC;
+        let expiration_in_utc = *expiration;
+        validate_svc_expiration_in_utc(ctx, expiration_in_utc.clone())?;
+        cr.expiration = expiration_in_utc;
     }
 
     // The caller did not ask to update status account, do nothing
     if opts.status.is_empty() {
-    } else if opts.status == admin_types::AccountEnabled.to_string() {
-        cr.Status = auth::AccountOn.to_string();
-    } else if opts.status == admin_types::AccountDisabled.to_string() {
-        cr.Status = auth::AccountOff.to_string();
+    } else if opts.status == admin_types::ACCOUNT_ENABLED.to_string() {
+        cr.status = auth::ACCOUNT_ON.to_string();
+    } else if opts.status == admin_types::ACCOUNT_DISABLED.to_string() {
+        cr.status = auth::ACCOUNT_OFF.to_string();
     // Update account status
-    } else if opts.status == auth::AccountOn || opts.status == auth::AccountOff {
-        cr.Status = opts.status.clone();
+    } else if opts.status == auth::ACCOUNT_ON || opts.status == auth::ACCOUNT_OFF {
+        cr.status = opts.status.clone();
     } else {
         return Err(anyhow::Error::msg("unknown account status value"));
     }
 
-    let mut m = match getClaimsFromTokenWithSecretWith(auth, &cr.SessionToken, &currentSecretKey) {
+    let mut m = match get_claims_from_token_with_secret_with(auth, &cr.session_token, &current_secret_key) {
         Err(err) => return Err(anyhow!("unable to get svc acc claims: {err}")),
         Ok(m) => m,
     };
 
     // Extracted session policy name string can be removed as its not useful
     // at this point.
-    m.Delete(&sessionPolicyNameExtracted);
+    m.delete(&SESSION_POLICY_NAME_EXTRACTED);
 
     // A nil sessionPolicy is an edit that does not concern the policy, and
     // the embedded one stays. Only a policy that was given, and is empty,
     // removes it: the account then has all its parent is allowed, which is
     // usually more.
-    if opts.sessionPolicy.is_some() {
-        let policyBuf = marshalServiceAccountPolicy(opts.sessionPolicy.as_ref())?.unwrap_or_default();
-        if policyBuf.is_empty() {
-            m.Delete(policy::SessionPolicyName);
-            m.Set(&iamPolicyClaimNameSA(), inheritedPolicyType.into());
+    if opts.session_policy.is_some() {
+        let policy_buf = marshal_service_account_policy(opts.session_policy.as_ref())?.unwrap_or_default();
+        if policy_buf.is_empty() {
+            m.delete(policy::SESSION_POLICY_NAME);
+            m.set(&iam_policy_claim_name_sa(), INHERITED_POLICY_TYPE.into());
         } else {
             // Overwrite session policy claims.
             use base64::Engine as _;
-            let encodedPolicy = base64::engine::general_purpose::STANDARD.encode(&policyBuf);
-            m.Set(policy::SessionPolicyName, encodedPolicy.into());
-            m.Set(&iamPolicyClaimNameSA(), embeddedPolicyType.into());
+            let encoded_policy = base64::engine::general_purpose::STANDARD.encode(&policy_buf);
+            m.set(policy::SESSION_POLICY_NAME, encoded_policy.into());
+            m.set(&iam_policy_claim_name_sa(), EMBEDDED_POLICY_TYPE.into());
         }
     }
 
-    cr.SessionToken = auth::JWTSignWithAccessKey(accessKey, &mut m.Map(), &cr.SecretKey)?;
+    cr.session_token = auth::jwt_sign_with_access_key(access_key, &mut m.map(), &cr.secret_key)?;
     // The stored claims are those of the new token; the save extracts them.
-    cr.Claims = Default::default();
+    cr.claims = Default::default();
     Ok(cr)
 }
 
 impl IAMStoreSys {
 
     // ListServiceAccounts - lists only service accounts from the cache.
-    pub async fn ListServiceAccounts(&self, _ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
+    pub async fn list_service_accounts(&self, _ctx: &Ctx, access_key: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
-        let mut serviceAccounts: Vec<auth::Credentials> = Vec::new();
-        for (_, u) in &cache.iamUsersMap {
-            let mut v = u.Credentials.clone();
-            if !accessKey.is_empty() && v.ParentUser == accessKey
-                && v.IsServiceAccount() {
+        let mut service_accounts: Vec<auth::Credentials> = Vec::new();
+        for (_, u) in &cache.iam_users_map {
+            let mut v = u.credentials.clone();
+            if !access_key.is_empty() && v.parent_user == access_key
+                && v.is_service_account() {
                     // Hide secret key & session key here
-                    v.SecretKey = String::new();
-                    v.SessionToken = String::new();
-                    serviceAccounts.push(v);
+                    v.secret_key = String::new();
+                    v.session_token = String::new();
+                    service_accounts.push(v);
                 }
         }
 
-        Ok(serviceAccounts)
+        Ok(service_accounts)
     }
 
     // ListSTSAccounts - lists only STS accounts from the cache.
-    pub async fn ListSTSAccounts(&self, _ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
+    pub async fn list_sts_accounts(&self, _ctx: &Ctx, access_key: &str) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
-        let mut stsAccounts: Vec<auth::Credentials> = Vec::new();
-        for (_, u) in &cache.iamSTSAccountsMap {
-            let mut v = u.Credentials.clone();
-            if !accessKey.is_empty() && v.ParentUser == accessKey
-                && v.IsTemp() {
+        let mut sts_accounts: Vec<auth::Credentials> = Vec::new();
+        for (_, u) in &cache.iam_sts_accounts_map {
+            let mut v = u.credentials.clone();
+            if !access_key.is_empty() && v.parent_user == access_key
+                && v.is_temp() {
                     // Hide secret key & session key here
-                    v.SecretKey = String::new();
-                    v.SessionToken = String::new();
-                    stsAccounts.push(v);
+                    v.secret_key = String::new();
+                    v.session_token = String::new();
+                    sts_accounts.push(v);
                 }
         }
 
-        Ok(stsAccounts)
+        Ok(sts_accounts)
     }
 
     // ListAccessKeys - lists all access keys (sts/service accounts)
-    pub(crate) async fn ListAccessKeys(&self, _ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
+    pub(crate) async fn list_access_keys(&self, _ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
         let cache = self.rlock();
 
-        let mut accessKeys = self.getSTSAndServiceAccounts(&cache);
-        for i in 0..accessKeys.len() {
-            accessKeys[i].SecretKey = String::new();
-            if accessKeys[i].IsTemp() {
-                let secret = getTokenSigningKey(&self.auth)?;
-                let claims = match getClaimsFromTokenWithSecretWith(&self.auth, &accessKeys[i].SessionToken, &secret) {
+        let mut access_keys = self.collect_sts_and_service_accounts(&cache);
+        for i in 0..access_keys.len() {
+            access_keys[i].secret_key = String::new();
+            if access_keys[i].is_temp() {
+                let secret = get_token_signing_key(&self.auth)?;
+                let claims = match get_claims_from_token_with_secret_with(&self.auth, &access_keys[i].session_token, &secret) {
                     Err(_) => continue, // ignore invalid session tokens
                     Ok(c) => c,
                 };
-                accessKeys[i].Claims = claims.MapClaims.into_iter().collect();
+                access_keys[i].claims = claims.map_claims.into_iter().collect();
             }
-            accessKeys[i].SessionToken = String::new();
+            access_keys[i].session_token = String::new();
         }
 
-        Ok(accessKeys)
+        Ok(access_keys)
     }
 
     // AddUser - adds/updates long term user account to storage.
-    pub async fn AddUser(&self, ctx: &Ctx, accessKey: &str, ureq: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
+    pub async fn add_user(&self, ctx: &Ctx, access_key: &str, ureq: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
         let mut cache = self.lock().await;
 
-        cache.updatedAt = Timestamp::now();
+        cache.updated_at = Timestamp::now();
 
-        let ui = cache.iamUsersMap.get(accessKey).cloned();
+        let ui = cache.iam_users_map.get(access_key).cloned();
 
         // It is not possible to update an STS account.
         if let Some(ui) = &ui
-            && ui.Credentials.IsTemp() {
+            && ui.credentials.is_temp() {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
 
-        let mut u = newUserIdentity(auth::Credentials {
-            AccessKey: accessKey.to_string(),
-            SecretKey: ureq.SecretKey.clone(),
-            Status: (|| -> String {
-                let s = ureq.Status.to_string();
-                if s == admin_types::AccountEnabled.to_string() || s == auth::AccountOn {
-                    return auth::AccountOn.to_string();
+        let mut u = new_user_identity(auth::Credentials {
+            access_key: access_key.to_string(),
+            secret_key: ureq.secret_key.clone(),
+            status: (|| -> String {
+                let s = ureq.status.to_string();
+                if s == admin_types::ACCOUNT_ENABLED.to_string() || s == auth::ACCOUNT_ON {
+                    return auth::ACCOUNT_ON.to_string();
                 }
-                auth::AccountOff.to_string()
+                auth::ACCOUNT_OFF.to_string()
             })(),
             ..Default::default()
         });
 
-        self.saveUserIdentity(ctx, &mut cache, accessKey, regUser, &mut u, vec![]).await?;
-        cache.updateUserWithClaims(accessKey, u.clone(), &|u| extractJWTClaims(&self.auth, u))?;
+        self.save_user_identity(ctx, &mut cache, access_key, REG_USER, &mut u, vec![]).await?;
+        cache.update_user_with_claims(access_key, u.clone(), &|u| extract_jwt_claims(&self.auth, u))?;
 
-        Ok(u.UpdatedAt.clone())
+        Ok(u.updated_at.clone())
     }
 
     // GetSTSAndServiceAccounts - returns all STS and Service account credentials.
-    pub(crate) fn GetSTSAndServiceAccounts(&self) -> Vec<auth::Credentials> {
+    pub(crate) fn get_sts_and_service_accounts(&self) -> Vec<auth::Credentials> {
         let cache = self.rlock();
 
-        self.getSTSAndServiceAccounts(&cache)
+        self.collect_sts_and_service_accounts(&cache)
     }
 
-    pub(crate) fn getSTSAndServiceAccounts(&self, cache: &iamCache) -> Vec<auth::Credentials> {
+    pub(crate) fn collect_sts_and_service_accounts(&self, cache: &IamCache) -> Vec<auth::Credentials> {
         let mut res: Vec<auth::Credentials> = Vec::new();
-        for (_, u) in &cache.iamUsersMap {
-            let cred = u.Credentials.clone();
-            if cred.IsServiceAccount() {
+        for (_, u) in &cache.iam_users_map {
+            let cred = u.credentials.clone();
+            if cred.is_service_account() {
                 res.push(cred);
             }
         }
-        for (_, u) in &cache.iamSTSAccountsMap {
-            res.push(u.Credentials.clone());
+        for (_, u) in &cache.iam_sts_accounts_map {
+            res.push(u.credentials.clone());
         }
 
         res
@@ -204,26 +204,26 @@ impl IAMStoreSys {
     // credential that is gone, expired or now has another parent, whose groups
     // the directory lookup did not compute, is left alone in storage and
     // dropped from the cache. It reports whether it wrote.
-    pub(crate) async fn RefreshUserGroups(&self, ctx: &Ctx, cred: auth::Credentials, groups: Vec<String>) -> Result<bool> {
+    pub(crate) async fn refresh_user_groups(&self, ctx: &Ctx, cred: auth::Credentials, groups: Vec<String>) -> Result<bool> {
         let mut cache = self.lock().await;
 
-        let mut userType = svcUser;
-        if !cred.IsServiceAccount() {
-            if !cred.IsTemp() {
+        let mut user_type = SVC_USER;
+        if !cred.is_service_account() {
+            if !cred.is_temp() {
                 return Err(anyhow::Error::new(RequestError::InvalidArgument));
             }
-            userType = stsUser;
+            user_type = STS_USER;
         }
-        let parentUser = cred.ParentUser.clone();
+        let parent_user = cred.parent_user.clone();
         let groups2 = groups.clone();
-        let r = self.editStoredIdentity(ctx, &mut cache, &cred.AccessKey, userType, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
-            if stored.Credentials.ParentUser != parentUser || stored.Credentials.IsExpired() {
+        let r = self.edit_stored_identity(ctx, &mut cache, &cred.access_key, user_type, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
+            if stored.credentials.parent_user != parent_user || stored.credentials.is_expired() {
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
-            if set::CreateStringSet(stored.Credentials.Groups.clone()).Equals(set::CreateStringSet(groups2.clone())) {
+            if set::create_string_set(stored.credentials.groups.clone()).equals(set::create_string_set(groups2.clone())) {
                 return Err(anyhow::Error::new(IamRevisionError::IdentityUnchanged));
             }
-            stored.Credentials.Groups = groups2.clone();
+            stored.credentials.groups = groups2.clone();
             Ok(())
         })).await;
         match r {
@@ -245,41 +245,41 @@ impl IAMStoreSys {
     // returned; a replicated edit older than what is stored returns
     // IamRevisionError::StaleUpdate. Either way storage holds something else than the
     // cached copy, which is dropped, so a lookup loads what is stored.
-    pub(crate) async fn editStoredIdentity(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, accessKey: &str, userType: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
-        let mut op = iamIdentityEdit { UserIdentity: UserIdentity::default(), accessKey: accessKey.to_string(), edit: edit, unchanged: false };
-        let err = self.saveIAMRevision(ctx, cache, iamRevisionTarget { path: &getUserIdentityPath(accessKey, userType), opts: vec![] }, &mut op).await;
+    pub(crate) async fn edit_stored_identity(&self, ctx: &Ctx, cache: &mut IamWriteGuard<'_>, access_key: &str, user_type: IAMUserType, edit: Box<dyn Fn(&mut UserIdentity) -> Result<()> + Send + Sync>) -> Result<(UserIdentity, bool)> {
+        let mut op = IamIdentityEdit { user_identity: UserIdentity::default(), access_key: access_key.to_string(), edit: edit, unchanged: false };
+        let err = self.save_iam_revision(ctx, cache, IamRevisionTarget { path: &get_user_identity_path(access_key, user_type), opts: vec![] }, &mut op).await;
         if let Err(e) = &err
             && (s3lite_errkit::has(e, &IamRevisionError::IdentityGone) || s3lite_errkit::has(e, &IamRevisionError::StaleUpdate)) {
                 // Storage holds something else than the cached copy: drop it.
-                self.forgetCachedIdentity(cache, accessKey, userType);
+                self.forget_cached_identity(cache, access_key, user_type);
             }
         err?;
-        if let Err(err) = cache.updateUserWithClaims(accessKey, op.UserIdentity.clone(), &|u| extractJWTClaims(&self.auth, u)) {
+        if let Err(err) = cache.update_user_with_claims(access_key, op.user_identity.clone(), &|u| extract_jwt_claims(&self.auth, u)) {
             // Stored but not cached: a lookup loads it.
-            self.forgetCachedIdentity(cache, accessKey, userType);
+            self.forget_cached_identity(cache, access_key, user_type);
             return Err(err);
         }
-        Ok((op.UserIdentity.clone(), op.unchanged))
+        Ok((op.user_identity.clone(), op.unchanged))
     }
 
     // forgetCachedIdentity drops identity accessKey of userType from the cache;
     // a lookup then loads it from storage. Users and service accounts share a
     // map, so an entry of the other kind under the same key is kept.
-    pub(crate) fn forgetCachedIdentity(&self, cache: &mut iamCache, accessKey: &str, userType: IAMUserType) {
-        match userType {
-            stsUser => {
-                cache.iamSTSAccountsMap.remove(accessKey);
+    pub(crate) fn forget_cached_identity(&self, cache: &mut IamCache, access_key: &str, user_type: IAMUserType) {
+        match user_type {
+            STS_USER => {
+                cache.iam_sts_accounts_map.remove(access_key);
             }
             _ => {
-                if let Some(ui) = cache.iamUsersMap.get(accessKey)
-                    && ui.Credentials.IsServiceAccount() == (userType == svcUser) {
-                        cache.iamUsersMap.remove(accessKey);
+                if let Some(ui) = cache.iam_users_map.get(access_key)
+                    && ui.credentials.is_service_account() == (user_type == SVC_USER) {
+                        cache.iam_users_map.remove(access_key);
                     }
             }
         }
-        cache.updatedAt = Timestamp::now();
+        cache.updated_at = Timestamp::now();
         if let Some(g) = &self.group {
-            g.forget(accessKey);
+            g.forget(access_key);
         }
     }
 }

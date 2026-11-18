@@ -5,53 +5,53 @@ use super::*;
 
 // paginateMultipartUploads applies the S3 ordering, prefix, delimiter, marker,
 // and page rules exactly once after all pools and sets have been merged.
-pub fn paginateMultipartUploads(uploads: Vec<MultipartInfo>, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, mut maxUploads: i32) -> ListMultipartsInfo {
-    if maxUploads > maxUploadsList as i32 {
-        maxUploads = maxUploadsList as i32;
+pub fn paginate_multipart_uploads(uploads: Vec<MultipartInfo>, prefix: &str, key_marker: &str, upload_id_marker: &str, delimiter: &str, mut max_uploads: i32) -> ListMultipartsInfo {
+    if max_uploads > MAX_UPLOADS_LIST as i32 {
+        max_uploads = MAX_UPLOADS_LIST as i32;
     }
     let mut result = ListMultipartsInfo {
-        MaxUploads: maxUploads,
-        KeyMarker: keyMarker.to_string(),
-        UploadIDMarker: uploadIDMarker.to_string(),
-        Prefix: prefix.to_string(),
-        Delimiter: delimiter.to_string(),
+        max_uploads: max_uploads,
+        key_marker: key_marker.to_string(),
+        upload_id_marker: upload_id_marker.to_string(),
+        prefix: prefix.to_string(),
+        delimiter: delimiter.to_string(),
         ..Default::default()
     };
 
     let mut deduplicated: Vec<MultipartInfo> = Vec::with_capacity(uploads.len());
-    let mut seenUploads: HashSet<String> = HashSet::with_capacity(uploads.len());
+    let mut seen_uploads: HashSet<String> = HashSet::with_capacity(uploads.len());
     for upload in uploads.iter() {
-        let identity = format!("{}\x00{}\x00{}", upload.Bucket, upload.Object, upload.UploadID);
-        if seenUploads.contains(&identity) {
+        let identity = format!("{}\x00{}\x00{}", upload.bucket, upload.object, upload.upload_id);
+        if seen_uploads.contains(&identity) {
             continue;
         }
-        seenUploads.insert(identity);
+        seen_uploads.insert(identity);
         deduplicated.push(upload.clone());
     }
     deduplicated.sort_by(|a, b| {
-        if a.Object != b.Object {
-            return a.Object.cmp(&b.Object);
+        if a.object != b.object {
+            return a.object.cmp(&b.object);
         }
-        if a.Initiated != b.Initiated {
-            return a.Initiated.cmp(&b.Initiated);
+        if a.initiated != b.initiated {
+            return a.initiated.cmp(&b.initiated);
         }
-        a.UploadID.cmp(&b.UploadID)
+        a.upload_id.cmp(&b.upload_id)
     });
 
-    let markerTime = multipartMarkerTime(uploadIDMarker).unwrap_or_default();
-    let mut seenPrefixes: HashSet<String> = HashSet::new();
-    let mut entries: Vec<multipartListEntry> = Vec::with_capacity(deduplicated.len());
+    let marker_time = multipart_marker_time(upload_id_marker).unwrap_or_default();
+    let mut seen_prefixes: HashSet<String> = HashSet::new();
+    let mut entries: Vec<MultipartListEntry> = Vec::with_capacity(deduplicated.len());
     for i in 0..deduplicated.len() {
         let upload = &deduplicated[i];
-        if !upload.Object.starts_with(prefix) {
+        if !upload.object.starts_with(prefix) {
             continue;
         }
-        if !keyMarker.is_empty() {
-            match upload.Object.as_str().cmp(keyMarker) {
+        if !key_marker.is_empty() {
+            match upload.object.as_str().cmp(key_marker) {
                 std::cmp::Ordering::Less => continue,
                 std::cmp::Ordering::Equal => {
-                    if uploadIDMarker.is_empty() || upload.Initiated < markerTime ||
-                        (upload.Initiated == markerTime && upload.UploadID.as_str() <= uploadIDMarker) {
+                    if upload_id_marker.is_empty() || upload.initiated < marker_time ||
+                        (upload.initiated == marker_time && upload.upload_id.as_str() <= upload_id_marker) {
                         continue;
                     }
                 }
@@ -60,42 +60,42 @@ pub fn paginateMultipartUploads(uploads: Vec<MultipartInfo>, prefix: &str, keyMa
         }
 
         if !delimiter.is_empty() {
-            let remainder = upload.Object.strip_prefix(prefix).unwrap_or(&upload.Object);
+            let remainder = upload.object.strip_prefix(prefix).unwrap_or(&upload.object);
             if let Some(i) = remainder.find(delimiter) {
-                let commonPrefix = format!("{}{}", prefix, &remainder[..i + delimiter.len()]);
-                if !keyMarker.is_empty() && commonPrefix.as_str() <= keyMarker {
+                let common_prefix = format!("{}{}", prefix, &remainder[..i + delimiter.len()]);
+                if !key_marker.is_empty() && common_prefix.as_str() <= key_marker {
                     continue;
                 }
-                if seenPrefixes.contains(&commonPrefix) {
+                if seen_prefixes.contains(&common_prefix) {
                     continue;
                 }
-                seenPrefixes.insert(commonPrefix.clone());
-                entries.push(multipartListEntry { upload: None, commonPrefix: commonPrefix });
+                seen_prefixes.insert(common_prefix.clone());
+                entries.push(MultipartListEntry { upload: None, common_prefix: common_prefix });
                 continue;
             }
         }
-        entries.push(multipartListEntry { upload: Some(upload.clone()), commonPrefix: String::new() });
+        entries.push(MultipartListEntry { upload: Some(upload.clone()), common_prefix: String::new() });
     }
 
-    if maxUploads <= 0 {
+    if max_uploads <= 0 {
         return result;
     }
-    let pageSize = std::cmp::min(maxUploads as usize, entries.len());
-    for entry in entries[..pageSize].iter() {
+    let page_size = std::cmp::min(max_uploads as usize, entries.len());
+    for entry in entries[..page_size].iter() {
         if let Some(u) = &entry.upload {
-            result.Uploads.push(u.clone());
+            result.uploads.push(u.clone());
             continue;
         }
-        result.CommonPrefixes.push(entry.commonPrefix.clone());
+        result.common_prefixes.push(entry.common_prefix.clone());
     }
-    result.IsTruncated = pageSize < entries.len();
-    if result.IsTruncated && pageSize > 0 {
-        let last = &entries[pageSize - 1];
+    result.is_truncated = page_size < entries.len();
+    if result.is_truncated && page_size > 0 {
+        let last = &entries[page_size - 1];
         if let Some(u) = &last.upload {
-            result.NextKeyMarker = u.Object.clone();
-            result.NextUploadIDMarker = u.UploadID.clone();
+            result.next_key_marker = u.object.clone();
+            result.next_upload_id_marker = u.upload_id.clone();
         } else {
-            result.NextKeyMarker = last.commonPrefix.clone();
+            result.next_key_marker = last.common_prefix.clone();
         }
     }
     result

@@ -4,7 +4,7 @@ use crate::prelude::*;
 use super::*;
 
 // os.ModeDir
-pub(super) const os_ModeDir: u32 = 1u32 << 31;
+pub(super) const OS_MODE_DIR: u32 = 1u32 << 31;
 
 // ListingSet is the handle of the set that produced an unresolved walk entry. The cache only tests it for presence;
 // the engine that created it (`erasureObjects`) downcasts it back with `Arc::downcast`.
@@ -12,7 +12,7 @@ pub type ListingSet = Arc<dyn std::any::Any + Send + Sync>;
 
 // metaCacheEntry is an object or a directory within an unknown bucket.
 #[derive(Clone, Default)]
-pub struct metaCacheEntry {
+pub struct MetaCacheEntry {
     // name is the full name of the object including prefixes
     pub name: String,
     // Metadata. If none is present it is not an object but only a prefix.
@@ -22,33 +22,33 @@ pub struct metaCacheEntry {
     // listingSet marks an eligible unresolved walk entry. It is consumed by the
     // pool merger before any cache serialization or downstream filtering.
     // The engine's erasure set is opaque to the cache (an `Arc<erasureObjects>` in the root crate, see [`ListingSet`]).
-    pub listingSet: Option<ListingSet>,
+    pub listing_set: Option<ListingSet>,
 
     // cached contains the metadata if decoded.
-    pub cached: Option<Box<xlMetaV2>>,
+    pub cached: Option<Box<XlMetaV2>>,
 
     // Indicates the entry can be reused and only one reference to metadata is expected.
     pub reusable: bool,
 }
 
-impl metaCacheEntry {
+impl MetaCacheEntry {
     // isDir returns if the entry is representing a prefix directory.
-    pub fn isDir(&self) -> bool {
-        self.listingSet.is_none() && self.metadata.is_empty() && self.name.ends_with(slashSeparator)
+    pub fn is_dir(&self) -> bool {
+        self.listing_set.is_none() && self.metadata.is_empty() && self.name.ends_with(SLASH_PATH_SEPARATOR)
     }
 
     // isObject returns if the entry is representing an object.
-    pub fn isObject(&self) -> bool {
-        self.listingSet.is_some() || !self.metadata.is_empty()
+    pub fn is_object(&self) -> bool {
+        self.listing_set.is_some() || !self.metadata.is_empty()
     }
 
     // isObjectDir returns if the entry is representing an object/
-    pub fn isObjectDir(&self) -> bool {
-        (self.listingSet.is_some() || !self.metadata.is_empty()) && self.name.ends_with(slashSeparator)
+    pub fn is_object_dir(&self) -> bool {
+        (self.listing_set.is_some() || !self.metadata.is_empty()) && self.name.ends_with(SLASH_PATH_SEPARATOR)
     }
 
     // hasPrefix returns whether an entry has a specific prefix
-    pub fn hasPrefix(&self, s: &str) -> bool {
+    pub fn has_prefix(&self, s: &str) -> bool {
         self.name.starts_with(s)
     }
 
@@ -56,8 +56,8 @@ impl metaCacheEntry {
     // If strict is false we allow signatures to mismatch.
     // TODO(port): Go uses *metaCacheEntry for receiver/other/prefer (nil-able); raw pointers kept for 1:1 semantics.
     // `other` may be null; the receiver is never null in Rust. The returned prefer is null for Go's nil.
-    pub unsafe fn matches(&mut self, other: *mut metaCacheEntry, strict: bool) -> (*mut metaCacheEntry, bool) { unsafe {
-        let e: *mut metaCacheEntry = self as *mut metaCacheEntry;
+    pub unsafe fn matches(&mut self, other: *mut MetaCacheEntry, strict: bool) -> (*mut MetaCacheEntry, bool) { unsafe {
+        let e: *mut MetaCacheEntry = self as *mut MetaCacheEntry;
         // if e == nil && other == nil { return nil, true }  (e can't be nil here)
         // if e == nil { return other, false }
         if other.is_null() {
@@ -70,20 +70,20 @@ impl metaCacheEntry {
             return (preferred, false);
         }
 
-        if (*other).isDir() || (*e).isDir() {
-            let preferred = if (*e).isDir() { e } else { other };
-            return (preferred, (*other).isDir() == (*e).isDir());
+        if (*other).is_dir() || (*e).is_dir() {
+            let preferred = if (*e).is_dir() { e } else { other };
+            return (preferred, (*other).is_dir() == (*e).is_dir());
         }
-        let eVers = (*e).xlmeta();
-        let oVers = (*other).xlmeta();
-        let (Ok(eVers), Ok(oVers)) = (eVers, oVers) else { return (std::ptr::null_mut(), false) };
+        let e_vers = (*e).xlmeta();
+        let o_vers = (*other).xlmeta();
+        let (Ok(e_vers), Ok(o_vers)) = (e_vers, o_vers) else { return (std::ptr::null_mut(), false) };
 
-        let (side, ok) = compareVersionLists(eVers, oVers, strict);
+        let (side, ok) = compare_version_lists(e_vers, o_vers, strict);
         (if side == MatchSide::This { e } else { other }, ok)
     }}
 
     // isInDir returns whether the entry is in the dir when considering the separator.
-    pub fn isInDir(&self, dir: &str, separator: &str) -> bool {
+    pub fn is_in_dir(&self, dir: &str, separator: &str) -> bool {
         if dir.is_empty() {
             // Root
             let idx = self.name.find(separator).map(|v| v as isize).unwrap_or(-1);
@@ -102,16 +102,16 @@ impl metaCacheEntry {
     // Free versions are not versions of the object and are skipped.
     // If metadata is NOT versioned false will always be returned.
     // If v2 and UNABLE to load metadata true will be returned.
-    pub fn isLatestDeletemarker(&mut self) -> bool {
+    pub fn is_latest_deletemarker(&mut self) -> bool {
         if let Some(cached) = &self.cached {
-            return cached.isLatestDeleteMarker();
+            return cached.is_latest_delete_marker();
         }
-        if !isXL2V1Format(&self.metadata) {
+        if !is_xl2_v1_format(&self.metadata) {
             return false;
         }
-        match isIndexedMetaV2(&self.metadata) {
+        match is_indexed_meta_v2(&self.metadata) {
             Ok((Some(meta), _)) => {
-                return meta.IsLatestDeleteMarker();
+                return meta.is_latest_delete_marker();
             }
             Err(_) => {
                 return true;
@@ -119,23 +119,23 @@ impl metaCacheEntry {
             _ => {}
         }
         // Fall back...
-        let Ok(xlMeta) = self.xlmeta() else { return true };
-        xlMeta.isLatestDeleteMarker()
+        let Ok(xl_meta) = self.xlmeta() else { return true };
+        xl_meta.is_latest_delete_marker()
     }
 
     // isAllFreeVersions returns if all objects are free versions.
     // If metadata is NOT versioned false will always be returned.
     // If v2 and UNABLE to load metadata true will be returned.
-    pub fn isAllFreeVersions(&mut self) -> bool {
+    pub fn is_all_free_versions(&mut self) -> bool {
         if let Some(cached) = &self.cached {
-            return cached.versions.iter().all(|v| v.header.FreeVersion());
+            return cached.versions.iter().all(|v| v.header.free_version());
         }
-        if !isXL2V1Format(&self.metadata) {
+        if !is_xl2_v1_format(&self.metadata) {
             return false;
         }
-        match isIndexedMetaV2(&self.metadata) {
+        match is_indexed_meta_v2(&self.metadata) {
             Ok((Some(meta), _)) => {
-                return meta.AllHidden(false);
+                return meta.all_hidden(false);
             }
             Err(_) => {
                 return true;
@@ -145,23 +145,23 @@ impl metaCacheEntry {
         // Fall back...
         match self.xlmeta() {
             Err(_) => return true,
-            Ok(xlMeta) if xlMeta.versions.is_empty() => return true,
+            Ok(xl_meta) if xl_meta.versions.is_empty() => return true,
             _ => {}
         }
         // Check versions..
         // NOTE: Go iterates e.cached.versions here (e.cached may be nil -> panic in Go too).
-        self.cached.as_ref().unwrap().versions.iter().all(|v| v.header.FreeVersion())
+        self.cached.as_ref().unwrap().versions.iter().all(|v| v.header.free_version())
     }
 
     // fileInfo returns the decoded metadata.
     // If entry is a directory it is returned as that.
     // If versioned the latest version will be returned.
-    pub fn fileInfo(&mut self, bucket: &str) -> Result<FileInfo> {
-        if self.isDir() {
+    pub fn file_info(&mut self, bucket: &str) -> Result<FileInfo> {
+        if self.is_dir() {
             return Ok(FileInfo {
-                Volume: bucket.to_string(),
-                Name: self.name.clone(),
-                Mode: os_ModeDir,
+                volume: bucket.to_string(),
+                name: self.name.clone(),
+                mode: OS_MODE_DIR,
                 ..Default::default()
             });
         }
@@ -169,24 +169,24 @@ impl metaCacheEntry {
             if cached.versions.is_empty() {
                 // This special case is needed to handle xlMeta.versions == 0
                 return Ok(FileInfo {
-                    Volume: bucket.to_string(),
-                    Name: self.name.clone(),
-                    Deleted: true,
-                    IsLatest: true,
-                    ModTime: timeSentinel1970.clone(),
+                    volume: bucket.to_string(),
+                    name: self.name.clone(),
+                    deleted: true,
+                    is_latest: true,
+                    mod_time: TIME_SENTINEL1970.clone(),
                     ..Default::default()
                 });
             }
-            let req = FileInfoRequest { volume: bucket, path: &self.name, versionID: "", inclFreeVers: false, allParts: true };
-            return cached.ToFileInfoFor(&req);
+            let req = FileInfoRequest { volume: bucket, path: &self.name, version_id: "", incl_free_vers: false, all_parts: true };
+            return cached.to_file_info_for(&req);
         }
-        getFileInfo(&self.metadata, bucket, &self.name, "", fileInfoOpts::default())
+        get_file_info(&self.metadata, bucket, &self.name, "", FileInfoOpts::default())
     }
 
     // xlmeta returns the decoded metadata.
     // This should not be called on directories.
-    pub fn xlmeta(&mut self) -> Result<&mut xlMetaV2> {
-        if self.isDir() {
+    pub fn xlmeta(&mut self) -> Result<&mut XlMetaV2> {
+        if self.is_dir() {
             return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
         if self.cached.is_none() {
@@ -194,8 +194,8 @@ impl metaCacheEntry {
                 // only happens if the entry is not found.
                 return Err(anyhow::Error::new(StorageError::FileNotFound));
             }
-            let mut xl = xlMetaV2::default();
-            xl.LoadOrConvert(&self.metadata)?;
+            let mut xl = XlMetaV2::default();
+            xl.load_or_convert(&self.metadata)?;
             self.cached = Some(Box::new(xl));
         }
         Ok(self.cached.as_mut().unwrap())
@@ -205,32 +205,32 @@ impl metaCacheEntry {
     // versions of deleted tiered versions are not versions of the object; they
     // are in FreeVersions.
     // If entry is a directory it is returned as that.
-    pub fn fileInfoVersions(&mut self, bucket: &str) -> Result<FileInfoVersions> {
-        self.getFileInfoVersions(bucket, false)
+    pub fn file_info_versions(&mut self, bucket: &str) -> Result<FileInfoVersions> {
+        self.get_file_info_versions(bucket, false)
     }
 
     // allFileInfoVersions returns the metadata as FileInfoVersions with the free
     // versions among the versions, for healing.
-    pub fn allFileInfoVersions(&mut self, bucket: &str) -> Result<FileInfoVersions> {
-        self.getFileInfoVersions(bucket, true)
+    pub fn all_file_info_versions(&mut self, bucket: &str) -> Result<FileInfoVersions> {
+        self.get_file_info_versions(bucket, true)
     }
 
-    pub fn getFileInfoVersions(&mut self, bucket: &str, inclFreeVersions: bool) -> Result<FileInfoVersions> {
-        if self.isDir() {
+    pub fn get_file_info_versions(&mut self, bucket: &str, incl_free_versions: bool) -> Result<FileInfoVersions> {
+        if self.is_dir() {
             return Ok(FileInfoVersions {
-                Volume: bucket.to_string(),
-                Name: self.name.clone(),
-                Versions: vec![FileInfo {
-                    Volume: bucket.to_string(),
-                    Name: self.name.clone(),
-                    Mode: os_ModeDir,
+                volume: bucket.to_string(),
+                name: self.name.clone(),
+                versions: vec![FileInfo {
+                    volume: bucket.to_string(),
+                    name: self.name.clone(),
+                    mode: OS_MODE_DIR,
                     ..Default::default()
                 }],
                 ..Default::default()
             });
         }
         // Too small gains to reuse cache here.
-        getFileInfoVersions(&self.metadata, bucket, &self.name, inclFreeVersions)
+        get_file_info_versions(&self.metadata, bucket, &self.name, incl_free_versions)
     }
 }
 
@@ -243,21 +243,21 @@ enum MatchSide {
 
 // compareVersionLists decides between two decoded entries of the same name: which side is preferred and whether
 // the version lists match. If strict is false we allow signatures to mismatch.
-fn compareVersionLists(eVers: &xlMetaV2, oVers: &xlMetaV2, strict: bool) -> (MatchSide, bool) {
+fn compare_version_lists(e_vers: &XlMetaV2, o_vers: &XlMetaV2, strict: bool) -> (MatchSide, bool) {
     // check both fileInfo's have same number of versions, if not skip
     // the `other` entry.
-    if eVers.versions.len() != oVers.versions.len() {
-        return (preferByLatestModtime(eVers, oVers), false);
+    if e_vers.versions.len() != o_vers.versions.len() {
+        return (prefer_by_latest_modtime(e_vers, o_vers), false);
     }
 
     // Check if each version matches...
     let mut prefer: Option<MatchSide> = None;
-    for (eVer, oVer) in eVers.versions.iter().zip(oVers.versions.iter()) {
-        if eVer.header == oVer.header || headersEqualIgnoringEc(&eVer.header, &oVer.header) {
+    for (e_ver, o_ver) in e_vers.versions.iter().zip(o_vers.versions.iter()) {
+        if e_ver.header == o_ver.header || headers_equal_ignoring_ec(&e_ver.header, &o_ver.header) {
             continue;
         }
-        let side = if eVer.header.sortsBefore(oVer.header) { MatchSide::This } else { MatchSide::Other };
-        if !strict && eVer.header.matchesNotStrict(oVer.header) {
+        let side = if e_ver.header.sorts_before(o_ver.header) { MatchSide::This } else { MatchSide::Other };
+        if !strict && e_ver.header.matches_not_strict(o_ver.header) {
             prefer.get_or_insert(side);
             continue;
         }
@@ -268,54 +268,54 @@ fn compareVersionLists(eVers: &xlMetaV2, oVers: &xlMetaV2, strict: bool) -> (Mat
 }
 
 // preferByLatestModtime picks the entry with the newest modtime, then the one with more versions.
-fn preferByLatestModtime(eVers: &xlMetaV2, oVers: &xlMetaV2) -> MatchSide {
-    let eTime = eVers.latestModtime();
-    let oTime = oVers.latestModtime();
-    if eTime != oTime {
-        return if eTime > oTime { MatchSide::This } else { MatchSide::Other };
+fn prefer_by_latest_modtime(e_vers: &XlMetaV2, o_vers: &XlMetaV2) -> MatchSide {
+    let e_time = e_vers.latest_modtime();
+    let o_time = o_vers.latest_modtime();
+    if e_time != o_time {
+        return if e_time > o_time { MatchSide::This } else { MatchSide::Other };
     }
     // Tiebreak on version count.
-    if eVers.versions.len() > oVers.versions.len() { MatchSide::This } else { MatchSide::Other }
+    if e_vers.versions.len() > o_vers.versions.len() { MatchSide::This } else { MatchSide::Other }
 }
 
 // headersEqualIgnoringEc reports whether the headers only differ in their erasure coding parameters.
 // One version has EC and the other doesn't - may have been written later.
-fn headersEqualIgnoringEc(e: &xlMetaV2VersionHeader, o: &xlMetaV2VersionHeader) -> bool {
-    if e.hasEC() == o.hasEC() {
+fn headers_equal_ignoring_ec(e: &XlMetaV2VersionHeader, o: &XlMetaV2VersionHeader) -> bool {
+    if e.has_ec() == o.has_ec() {
         return false;
     }
     let (mut a, mut b) = (e.clone(), o.clone());
-    a.EcN = 0;
-    a.EcM = 0;
-    b.EcN = 0;
-    b.EcM = 0;
+    a.ec_n = 0;
+    a.ec_m = 0;
+    b.ec_n = 0;
+    b.ec_m = 0;
     a == b
 }
 
 // metaCacheEntries is a slice of metacache entries.
 #[derive(Clone, Default)]
-pub struct metaCacheEntries(pub Vec<metaCacheEntry>);
+pub struct MetaCacheEntries(pub Vec<MetaCacheEntry>);
 
-impl std::ops::Deref for metaCacheEntries {
-    type Target = Vec<metaCacheEntry>;
+impl std::ops::Deref for MetaCacheEntries {
+    type Target = Vec<MetaCacheEntry>;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
 }
 
-impl std::ops::DerefMut for metaCacheEntries {
+impl std::ops::DerefMut for MetaCacheEntries {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.0
     }
 }
 
-impl From<Vec<metaCacheEntry>> for metaCacheEntries {
-    fn from(v: Vec<metaCacheEntry>) -> Self {
-        metaCacheEntries(v)
+impl From<Vec<MetaCacheEntry>> for MetaCacheEntries {
+    fn from(v: Vec<MetaCacheEntry>) -> Self {
+        MetaCacheEntries(v)
     }
 }
 
-impl metaCacheEntries {
+impl MetaCacheEntries {
     // less function for sorting.
     pub fn less(&self, i: usize, j: usize) -> bool {
         self.0[i].name < self.0[j].name
@@ -325,41 +325,41 @@ impl metaCacheEntries {
     // m is sorted and a sorted metadata object is returned.
     // Changes to m will also be reflected in the returned object.
     // TODO(port): Go shares the backing array; here the sorted object takes ownership of m.
-    pub fn sort(mut self) -> metaCacheEntriesSorted {
-        if self.isSorted() {
-            return metaCacheEntriesSorted { o: self, ..Default::default() };
+    pub fn sort(mut self) -> MetaCacheEntriesSorted {
+        if self.is_sorted() {
+            return MetaCacheEntriesSorted { o: self, ..Default::default() };
         }
         self.0.sort_by(|a, b| a.name.cmp(&b.name));
-        metaCacheEntriesSorted { o: self, ..Default::default() }
+        MetaCacheEntriesSorted { o: self, ..Default::default() }
     }
 
     // isSorted returns whether the objects are sorted.
     // This is usually orders of magnitude faster than actually sorting.
-    pub fn isSorted(&self) -> bool {
+    pub fn is_sorted(&self) -> bool {
         self.0.windows(2).all(|w| !(w[1].name < w[0].name))
     }
 
     // shallowClone will create a shallow clone of the array objects,
     // but object metadata will not be cloned.
-    pub fn shallowClone(&self) -> metaCacheEntries {
+    pub fn shallow_clone(&self) -> MetaCacheEntries {
         let dst = self.0.clone();
-        metaCacheEntries(dst)
+        MetaCacheEntries(dst)
     }
 }
 
 #[derive(Default)]
-pub struct metadataResolutionParams {
-    pub dirQuorum: i32, // Number if disks needed for a directory to 'exist'.
-    pub objQuorum: i32, // Number of disks needed for an object to 'exist'.
+pub struct MetadataResolutionParams {
+    pub dir_quorum: i32, // Number if disks needed for a directory to 'exist'.
+    pub obj_quorum: i32, // Number of disks needed for an object to 'exist'.
 
     // An optimization request only an 'n' amount of versions from xl.meta
     // to avoid resolving all versions to figure out the latest 'version'
     // for ListObjects, ListObjectsV2
-    pub requestedVersions: i32,
+    pub requested_versions: i32,
 
     pub bucket: String, // Name of the bucket. Used for generating cached fileinfo.
     pub strict: bool,   // Versions must match exactly, including all metadata.
 
     // Reusable slice for resolution
-    pub candidates: Vec<Vec<xlMetaV2ShallowVersion>>,
+    pub candidates: Vec<Vec<XlMetaV2ShallowVersion>>,
 }

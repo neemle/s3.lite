@@ -7,52 +7,54 @@ use crate::prelude::*;
 use s3lite_types::cmd::storage_errors::StorageError;
 
 /// `formatErasureVersionV2DistributionAlgoV1`: the legacy distribution algorithm of format version 2.
-pub(crate) const distributionAlgoCRCMOD: &str = "CRCMOD";
+pub(crate) const DISTRIBUTION_ALGO_CRCMOD: &str = "CRCMOD";
 
 /// `offlineDiskUUID`: the ID that stands for an offline drive inside a set layout.
-pub(crate) const offlineDiskUUID: &str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+pub(crate) const OFFLINE_DISK_UUID: &str = "ffffffff-ffff-ffff-ffff-ffffffffffff";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct diskFormatErasure {
+#[serde(rename = "diskFormatErasure")]
+pub(crate) struct DiskFormatErasure {
     /// The drive's own ID.
     #[serde(rename = "this", default)]
-    pub This: String,
+    pub this: String,
     /// The drive IDs of every set, in layout order.
     #[serde(rename = "sets", default)]
-    pub Sets: Vec<Vec<String>>,
+    pub sets: Vec<Vec<String>>,
     /// The distribution algorithm of the layout.
     #[serde(rename = "distributionAlgo", default)]
-    pub DistributionAlgo: String,
+    pub distribution_algo: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct diskFormat {
+#[serde(rename = "diskFormat")]
+pub(crate) struct DiskFormat {
     #[serde(rename = "xl", default)]
-    pub Erasure: diskFormatErasure,
+    pub erasure: DiskFormatErasure,
 }
 
-impl diskFormat {
+impl DiskFormat {
     /// Whether the layout uses the legacy CRCMOD distribution.
     pub(crate) fn legacy(&self) -> bool {
-        self.Erasure.DistributionAlgo == distributionAlgoCRCMOD
+        self.erasure.distribution_algo == DISTRIBUTION_ALGO_CRCMOD
     }
 }
 
 /// findDiskIndex - returns the i,j'th position of `diskID` in the set layout: i is the set index, j the drive index in
 /// the set (same answers as the erasure layer's `findDiskIndexByDiskID`).
-pub(crate) fn diskFormatIndexOf(format: &diskFormat, diskID: &str) -> Result<(i32, i32)> {
-    if diskID == "" {
+pub(crate) fn disk_format_index_of(format: &DiskFormat, disk_id: &str) -> Result<(i32, i32)> {
+    if disk_id == "" {
         return Err(StorageError::DiskNotFound.into());
     }
-    if diskID == offlineDiskUUID {
-        return Err(anyhow!("DriveID: {diskID} is offline"));
+    if disk_id == OFFLINE_DISK_UUID {
+        return Err(anyhow!("DriveID: {disk_id} is offline"));
     }
-    for (i, set) in format.Erasure.Sets.iter().enumerate() {
+    for (i, set) in format.erasure.sets.iter().enumerate() {
         // The Go loop bounds every set by the length of the first one; sets of one layout have equal length.
-        let width = format.Erasure.Sets[0].len().min(set.len());
-        if let Some(j) = set[..width].iter().position(|id| id == diskID) {
+        let width = format.erasure.sets[0].len().min(set.len());
+        if let Some(j) = set[..width].iter().position(|id| id == disk_id) {
             return Ok((i as i32, j as i32));
         }
     }
-    Err(anyhow!("DriveID: {diskID} not found"))
+    Err(anyhow!("DriveID: {disk_id} not found"))
 }

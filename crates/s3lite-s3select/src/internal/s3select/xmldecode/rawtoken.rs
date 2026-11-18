@@ -5,7 +5,7 @@ type Raw = Result<Token, XmlErr>;
 
 impl<'a> Decoder<'a> {
     fn fail(&mut self, msg: &str) -> XmlErr {
-        let e = self.syntaxError(msg);
+        let e = self.syntax_error(msg);
         self.err = Some(e.clone());
         e
     }
@@ -14,14 +14,14 @@ impl<'a> Decoder<'a> {
         self.err.clone().unwrap_or(XmlErr::Eof)
     }
 
-    pub(super) fn rawToken(&mut self) -> Raw {
+    pub(super) fn raw_token(&mut self) -> Raw {
         if let Some(e) = &self.err {
             return Err(e.clone());
         }
         if self.need_close {
             // the last element read was self-closing and only its start was returned
             self.need_close = false;
-            return Ok(Token::EndElement(EndElement { Name: self.to_close.clone() }));
+            return Ok(Token::EndElement(EndElement { name: self.to_close.clone() }));
         }
         let b = self.getc().ok_or_else(|| self.pending())?;
         if b != b'<' {
@@ -53,9 +53,9 @@ impl<'a> Decoder<'a> {
         self.space();
         let b = self.mustgetc().ok_or_else(|| self.pending())?;
         if b != b'>' {
-            return Err(self.fail(&format!("invalid characters between </{} and >", name.Local)));
+            return Err(self.fail(&format!("invalid characters between </{} and >", name.local)));
         }
-        Ok(Token::EndElement(EndElement { Name: name }))
+        Ok(Token::EndElement(EndElement { name: name }))
     }
 
     // <?target data?>
@@ -224,7 +224,7 @@ impl<'a> Decoder<'a> {
             self.ungetc(b);
             attr.push(self.attribute()?);
         }
-        Ok(Token::StartElement(StartElement { Name: name, Attr: attr }))
+        Ok(Token::StartElement(StartElement { name: name, attr: attr }))
     }
 
     fn empty_tag_end(&mut self, name: Name, attr: Vec<Attr>) -> Raw {
@@ -234,7 +234,7 @@ impl<'a> Decoder<'a> {
         }
         self.need_close = true;
         self.to_close = name.clone();
-        Ok(Token::StartElement(StartElement { Name: name, Attr: attr }))
+        Ok(Token::StartElement(StartElement { name: name, attr: attr }))
     }
 
     fn attribute(&mut self) -> Result<Attr, XmlErr> {
@@ -250,7 +250,7 @@ impl<'a> Decoder<'a> {
         }
         self.space();
         let value = self.attrval()?;
-        Ok(Attr { Name: name, Value: String::from_utf8_lossy(&value).into_owned() })
+        Ok(Attr { name: name, value: String::from_utf8_lossy(&value).into_owned() })
     }
 
     fn attrval(&mut self) -> Result<Vec<u8>, XmlErr> {

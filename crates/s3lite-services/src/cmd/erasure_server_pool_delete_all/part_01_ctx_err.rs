@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
  // Go stdlib errors: Is, As
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
+pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     if ctx.is_cancelled() {
         Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
     } else {
@@ -46,32 +46,32 @@ pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
 // errDeleteAllHistoryUnavailable: a drive that may hold a revision of
 // an approved version could not be read or decoded. Callers see a
 // write quorum error.
-pub(crate) fn errDeleteAllHistoryUnavailable() -> Error {
+pub(crate) fn err_delete_all_history_unavailable() -> Error {
     Error::new(InsufficientWriteQuorum { ..Default::default() }).context("a drive that may hold a version of the key cannot be read or decoded")
 }
 // errDeleteAllUnsupported: only a single-object delete of the pools
 // purges all versions. Any other layer would turn the request into
 // another delete.
-pub(crate) fn errDeleteAllUnsupported() -> Error {
-    Error::new(NotImplemented { Message: "purge of all versions is a single-object delete of the pools".to_string(), ..Default::default() })
+pub(crate) fn err_delete_all_unsupported() -> Error {
+    Error::new(NotImplemented { message: "purge of all versions is a single-object delete of the pools".to_string(), ..Default::default() })
 }
 
 // deleteAllBudget bounds one purge, which holds the object lock while it
 // runs. It stops before the next version once it removed versions versions
 // or ran for duration, its reads and checks included.
-pub(crate) struct deleteAllBudgetT {
+pub(crate) struct DeleteAllBudgetT {
     pub versions: usize,
     pub duration: Duration,
 }
-pub(crate) static deleteAllBudget: deleteAllBudgetT = deleteAllBudgetT { versions: 1000, duration: Duration::from_secs(60) };
+pub(crate) static DELETE_ALL_BUDGET: DeleteAllBudgetT = DeleteAllBudgetT { versions: 1000, duration: Duration::from_secs(60) };
 
 // deleteAllRetries bounds how often a version delete that reached its write
 // quorum is repeated on the drives that failed it.
-pub(crate) const deleteAllRetries: usize = 2;
+pub(crate) const DELETE_ALL_RETRIES: usize = 2;
 
 
 // time.Time.IsZero(): only Go's zero time (year 1, Jan 1 00:00:00 UTC) is zero; the 1970 epoch is a real time.
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
@@ -83,11 +83,11 @@ mod time_is_zero_tests {
     #[test]
     fn only_year_one_is_zero() {
         let t = |s, n| Timestamp(Utc.timestamp_opt(s, n).unwrap());
-        assert!(time_IsZero(&Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())));
-        assert!(!time_IsZero(&t(0, 0)));
-        assert!(time_IsZero(&Timestamp::default()));
-        assert!(!time_IsZero(&t(0, 1)));
-        assert!(!time_IsZero(&t(1_700_000_000, 0)));
+        assert!(timestamp_is_zero(&Timestamp(Utc.with_ymd_and_hms(1, 1, 1, 0, 0, 0).unwrap())));
+        assert!(!timestamp_is_zero(&t(0, 0)));
+        assert!(timestamp_is_zero(&Timestamp::default()));
+        assert!(!timestamp_is_zero(&t(0, 1)));
+        assert!(!timestamp_is_zero(&t(1_700_000_000, 0)));
     }
 }
 
@@ -97,7 +97,7 @@ mod time_is_zero_tests {
 // writes a new data dir. Other writes of a version ID, such as null versions
 // written in several pools, have another ModTime.
 #[derive(Clone)]
-pub struct deleteAllCopy {
+pub struct DeleteAllCopy {
     pub pool: usize,
     pub fi: FileInfo,
 }
@@ -106,65 +106,65 @@ pub struct deleteAllCopy {
 // its copies in all pools, the newest write first and, on equal times, the
 // lower pool first. The first copy is the one reads choose.
 #[derive(Clone)]
-pub struct deleteAllVersion {
+pub struct DeleteAllVersion {
     pub id: String,
-    pub copies: Vec<deleteAllCopy>,
+    pub copies: Vec<DeleteAllCopy>,
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // deleteAllHistory returns the versions of object in all pools, newest first,
     // with the copies of each, from the authoritative history of each pool. It
     // fails when a pool cannot tell the history.
-    pub async fn deleteAllHistory(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<deleteAllVersion>> {
+    pub async fn delete_all_history(&self, ctx: &Ctx, bucket: &str, object: &str) -> Result<Vec<DeleteAllVersion>> {
         // TODO(port): Go uses goroutines + WaitGroup; emulated with join_all
-        let results: Vec<Result<Vec<FileInfo>>> = futures::future::join_all(self.serverPools.iter().map(|pool| {
-            let set = pool.getHashedSet(object);
+        let results: Vec<Result<Vec<FileInfo>>> = futures::future::join_all(self.server_pools.iter().map(|pool| {
+            let set = pool.get_hashed_set(object);
             async move {
-                set.objectVersions(ctx, bucket, object).await
+                set.object_versions(ctx, bucket, object).await
             }
         })).await;
-        let mut poolVersions: Vec<Vec<FileInfo>> = Vec::with_capacity(self.serverPools.len());
-        let mut errs: Vec<Option<Error>> = Vec::with_capacity(self.serverPools.len());
+        let mut pool_versions: Vec<Vec<FileInfo>> = Vec::with_capacity(self.server_pools.len());
+        let mut errs: Vec<Option<Error>> = Vec::with_capacity(self.server_pools.len());
         for r in results {
             match r {
-                Ok(v) => { poolVersions.push(v); errs.push(None); }
-                Err(e) => { poolVersions.push(Vec::new()); errs.push(Some(e)); }
+                Ok(v) => { pool_versions.push(v); errs.push(None); }
+                Err(e) => { pool_versions.push(Vec::new()); errs.push(Some(e)); }
             }
         }
         for err in errs.into_iter().flatten() {
             return Err(err);
         }
 
-        let mut all: Vec<deleteAllCopy> = Vec::new();
-        for (pool, versions) in poolVersions.iter().enumerate() {
+        let mut all: Vec<DeleteAllCopy> = Vec::new();
+        for (pool, versions) in pool_versions.iter().enumerate() {
             for fi in versions {
-                if time_IsZero(&fi.ModTime) {
+                if timestamp_is_zero(&fi.mod_time) {
                     // A write that cannot be ordered cannot be deleted in order.
-                    return Err(toObjectErr(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]));
+                    return Err(to_object_err(anyhow::Error::new(ErasureError::ReadQuorum), &[bucket, object]));
                 }
-                all.push(deleteAllCopy { pool, fi: fi.clone() });
+                all.push(DeleteAllCopy { pool, fi: fi.clone() });
             }
         }
         // The order of lifecycleEventsAllPools and of reads.
         all.sort_by(|a, b| {
-            if a.fi.ModTime > b.fi.ModTime {
+            if a.fi.mod_time > b.fi.mod_time {
                 std::cmp::Ordering::Less
-            } else if b.fi.ModTime > a.fi.ModTime {
+            } else if b.fi.mod_time > a.fi.mod_time {
                 std::cmp::Ordering::Greater
             } else {
                 std::cmp::Ordering::Equal
             }
         });
         let mut index: HashMap<String, usize> = HashMap::with_capacity(all.len());
-        let mut history: Vec<deleteAllVersion> = Vec::new();
+        let mut history: Vec<DeleteAllVersion> = Vec::new();
         for c in all {
-            let id = deleteAllVersionID(&c.fi.VersionID);
+            let id = delete_all_version_id(&c.fi.version_id);
             if let Some(i) = index.get(&id) {
                 history[*i].copies.push(c);
                 continue;
             }
             index.insert(id.clone(), history.len());
-            history.push(deleteAllVersion { id, copies: vec![c] });
+            history.push(DeleteAllVersion { id, copies: vec![c] });
         }
         Ok(history)
     }
@@ -172,15 +172,15 @@ impl erasureServerPools {
 
 // deleteAllApproved reports whether history holds exactly the versions that
 // the ILM evaluation approved, in the same order, the same writes chosen.
-pub fn deleteAllApproved(history: &[deleteAllVersion], approved: &[ObjectInfo]) -> bool {
+pub fn delete_all_approved(history: &[DeleteAllVersion], approved: &[ObjectInfo]) -> bool {
     if history.len() != approved.len() {
         return false;
     }
     for (i, v) in history.iter().enumerate() {
-        let got = v.copies[0].fi.ToObjectInfo(&s3lite_types::cmd::NoDecrypter, "", "", false);
+        let got = v.copies[0].fi.to_object_info(&s3lite_types::cmd::NoDecrypter, "", "", false);
         let want = &approved[i];
-        if v.id != deleteAllVersionID(&want.VersionID) || got.ModTime != want.ModTime ||
-            got.DeleteMarker != want.DeleteMarker || got.ETag != want.ETag || got.Size != want.Size {
+        if v.id != delete_all_version_id(&want.version_id) || got.mod_time != want.mod_time ||
+            got.delete_marker != want.delete_marker || got.e_tag != want.e_tag || got.size != want.size {
             return false;
         }
     }
@@ -205,4 +205,4 @@ pub enum DeleteAllError {
     DeleteAllTiered,
 }
 
-pub use s3lite_ports::cmd::engine_vocab::{deleteAllMatch, deleteAllResult, deleteAllVersionID};
+pub use s3lite_ports::cmd::engine_vocab::{DeleteAllMatch, DeleteAllResult, delete_all_version_id};

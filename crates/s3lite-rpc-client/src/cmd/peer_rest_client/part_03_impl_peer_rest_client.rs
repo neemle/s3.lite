@@ -9,120 +9,120 @@ use crate::internal::grid;
 use crate::internal::logger;
 use super::*;
 
-impl peerRESTClient {
+impl PeerRESTClient {
 
-    pub async fn ReloadPoolMeta(&self, ctx: &grid::Ctx) -> Result<()> {
-        let conn = (self.gridConn)();
+    pub async fn reload_pool_meta(&self, ctx: &grid::Ctx) -> Result<()> {
+        let conn = (self.grid_conn)();
         if conn.is_none() {
             return Ok(());
         }
-        reloadPoolMetaRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::new())).await?;
+        RELOAD_POOL_META_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::new())).await?;
         Ok(())
     }
 
-    pub async fn DeleteUploadID(&self, ctx: &grid::Ctx, uploadID: &str) -> Result<()> {
-        let conn = (self.gridConn)();
+    pub async fn delete_upload_id(&self, ctx: &grid::Ctx, upload_id: &str) -> Result<()> {
+        let conn = (self.grid_conn)();
         if conn.is_none() {
             return Ok(());
         }
-        cleanupUploadIDCacheMetaRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::from([
-            (peerRESTUploadID.to_string(), uploadID.to_string()),
+        CLEANUP_UPLOAD_ID_CACHE_META_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+            (PEER_REST_UPLOAD_ID.to_string(), upload_id.to_string()),
         ]))).await?;
         Ok(())
     }
 
-    pub async fn StopRebalance(&self, ctx: &grid::Ctx) -> Result<()> {
-        let conn = (self.gridConn)();
+    pub async fn stop_rebalance(&self, ctx: &grid::Ctx) -> Result<()> {
+        let conn = (self.grid_conn)();
         if conn.is_none() {
             return Ok(());
         }
-        stopRebalanceRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::new())).await?;
+        STOP_REBALANCE_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::new())).await?;
         Ok(())
     }
 
-    pub async fn LoadRebalanceMeta(&self, ctx: &grid::Ctx, startRebalance: bool) -> Result<()> {
-        let conn = (self.gridConn)();
+    pub async fn load_rebalance_meta(&self, ctx: &grid::Ctx, start_rebalance: bool) -> Result<()> {
+        let conn = (self.grid_conn)();
         if conn.is_none() {
             return Ok(());
         }
-        loadRebalanceMetaRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::from([
-            (peerRESTStartRebalance.to_string(), startRebalance.to_string()),
+        LOAD_REBALANCE_META_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::from([
+            (PEER_REST_START_REBALANCE.to_string(), start_rebalance.to_string()),
         ]))).await?;
         Ok(())
     }
 
-    pub async fn LoadTransitionTierConfig(&self, ctx: &grid::Ctx) -> Result<()> {
-        let conn = (self.gridConn)();
+    pub async fn load_transition_tier_config(&self, ctx: &grid::Ctx) -> Result<()> {
+        let conn = (self.grid_conn)();
         if conn.is_none() {
             return Ok(());
         }
-        loadTransitionTierConfigRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::new())).await?;
+        LOAD_TRANSITION_TIER_CONFIG_RPC.call(ctx.clone(), as_requester(&conn), grid::new_mss_with(HashMap::new())).await?;
         Ok(())
     }
 
-    pub(crate) async fn doTrace(&self, ctx: &grid::Ctx, traceCh: &mpsc::Sender<Vec<u8>>, traceOpts: admin_types::ServiceTraceOpts) {
-        let gridConn = (self.gridConn)();
-        if gridConn.is_none() {
+    pub(crate) async fn do_trace(&self, ctx: &grid::Ctx, trace_ch: &mpsc::Sender<Vec<u8>>, trace_opts: admin_types::ServiceTraceOpts) {
+        let grid_conn = (self.grid_conn)();
+        if grid_conn.is_none() {
             return;
         }
 
-        let payload = match gojson::to_vec(&traceOpts).map_err(anyhow::Error::from) {
+        let payload = match gojson::to_vec(&trace_opts).map_err(anyhow::Error::from) {
             Ok(p) => p,
             Err(err) => {
-                bugLogIf(&Ctx::background(), Some(&err), &[]);
+                bug_log_if(&Ctx::background(), Some(&err), &[]);
                 return;
             }
         };
 
-        let st = asStreamer(&gridConn).unwrap().NewStream(ctx.clone(), grid::HandlerTrace, &payload).await;
+        let st = as_streamer(&grid_conn).unwrap().new_stream(ctx.clone(), grid::HANDLER_TRACE, &payload).await;
         let mut st = match st {
             Ok(s) => s,
             Err(_err) => return,
         };
         // Go ignores the stream error (the stream ends when the connection closes).
-        let _ = st.Results(|b: Vec<u8>| -> Result<()> {
-            forwardTraceFrame(traceCh, b);
+        let _ = st.results(|b: Vec<u8>| -> Result<()> {
+            forward_trace_frame(trace_ch, b);
             Ok(())
         }).await;
     }
 
     // Trace - send http trace request to peer nodes
-    pub fn Trace(self: &Arc<Self>, ctx: grid::Ctx, traceCh: mpsc::Sender<Vec<u8>>, traceOpts: admin_types::ServiceTraceOpts) {
+    pub fn trace(self: &Arc<Self>, ctx: grid::Ctx, trace_ch: mpsc::Sender<Vec<u8>>, trace_opts: admin_types::ServiceTraceOpts) {
         let client = self.clone();
         tokio::spawn(async move {
             let mut again = true;
             while again {
                 // Blocks until context is canceled or an error occurs.
-                client.doTrace(&ctx, &traceCh, traceOpts.clone()).await;
-                again = pauseBeforeRetry(&ctx).await;
+                client.do_trace(&ctx, &trace_ch, trace_opts.clone()).await;
+                again = pause_before_retry(&ctx).await;
             }
         });
     }
 
-    pub(crate) async fn doConsoleLog(&self, ctx: &grid::Ctx, kind: admin_types::LogMask, logCh: &mpsc::Sender<Vec<u8>>) {
-        let conn = (self.gridConn)();
-        let st = consoleLogRPC.Call(ctx.clone(), asStreamer(&conn), grid::NewMSSWith(HashMap::from([
-            (peerRESTLogMask.to_string(), (kind.0 as isize).to_string()),
+    pub(crate) async fn do_console_log(&self, ctx: &grid::Ctx, kind: admin_types::LogMask, log_ch: &mpsc::Sender<Vec<u8>>) {
+        let conn = (self.grid_conn)();
+        let st = CONSOLE_LOG_RPC.call(ctx.clone(), as_streamer(&conn), grid::new_mss_with(HashMap::from([
+            (PEER_REST_LOG_MASK.to_string(), (kind.0 as isize).to_string()),
         ]))).await;
         let mut st = match st {
             Ok(s) => s,
             Err(_err) => return,
         };
         // Go ignores the stream error (the stream ends when the connection closes).
-        let _ = st.Results(|b: grid::Bytes| -> Result<()> {
-            forwardLogFrame(logCh, b);
+        let _ = st.results(|b: grid::Bytes| -> Result<()> {
+            forward_log_frame(log_ch, b);
             Ok(())
         }).await;
     }
 
     // ConsoleLog - sends request to peer nodes to get console logs
-    pub fn ConsoleLog(self: &Arc<Self>, ctx: grid::Ctx, kind: admin_types::LogMask, logCh: mpsc::Sender<Vec<u8>>) {
+    pub fn console_log(self: &Arc<Self>, ctx: grid::Ctx, kind: admin_types::LogMask, log_ch: mpsc::Sender<Vec<u8>>) {
         let client = self.clone();
         tokio::spawn(async move {
             let mut again = true;
             while again {
-                client.doConsoleLog(&ctx, kind.clone(), &logCh).await;
-                again = pauseBeforeRetry(&ctx).await;
+                client.do_console_log(&ctx, kind.clone(), &log_ch).await;
+                again = pause_before_retry(&ctx).await;
             }
         });
     }
@@ -130,7 +130,7 @@ impl peerRESTClient {
 
 // After a stream ended: false when the context is done, else (there was error in the REST request) the retry comes after
 // sometime as probably the peer is down.
-async fn pauseBeforeRetry(ctx: &grid::Ctx) -> bool {
+async fn pause_before_retry(ctx: &grid::Ctx) -> bool {
     if ctx.is_cancelled() {
         return false;
     }
@@ -139,17 +139,17 @@ async fn pauseBeforeRetry(ctx: &grid::Ctx) -> bool {
 }
 
 // A trace frame goes to the receiver; a slow receiver does not block, the buffer is just recycled.
-fn forwardTraceFrame(traceCh: &mpsc::Sender<Vec<u8>>, b: Vec<u8>) {
-    if let Err(mpsc::error::TrySendError::Full(b) | mpsc::error::TrySendError::Closed(b)) = traceCh.try_send(b) {
-        grid::PutByteBuffer(b);
+fn forward_trace_frame(trace_ch: &mpsc::Sender<Vec<u8>>, b: Vec<u8>) {
+    if let Err(mpsc::error::TrySendError::Full(b) | mpsc::error::TrySendError::Closed(b)) = trace_ch.try_send(b) {
+        grid::put_byte_buffer(b);
     }
 }
 
 // A console log frame goes to the receiver; a slow receiver does not block, the response is just recycled.
-fn forwardLogFrame(logCh: &mpsc::Sender<Vec<u8>>, mut b: grid::Bytes) {
+fn forward_log_frame(log_ch: &mpsc::Sender<Vec<u8>>, mut b: grid::Bytes) {
     let data = b.0.take().unwrap_or_default();
-    if logCh.try_send(data).is_err() {
-        consoleLogRPC.PutResponse(b);
+    if log_ch.try_send(data).is_err() {
+        CONSOLE_LOG_RPC.put_response(b);
     }
 }
 
@@ -157,25 +157,25 @@ fn forwardLogFrame(logCh: &mpsc::Sender<Vec<u8>>, mut b: grid::Bytes) {
 // The two slices will point to the same clients,
 // but 'all' will contain nil entry for local client.
 // The 'all' slice will be in the same order across the cluster.
-pub fn newPeerRestClients(endpoints: &EndpointServerPools, rpc: Arc<dyn RpcClientHost>) -> (Vec<Arc<peerRESTClient>>, Vec<Option<Arc<peerRESTClient>>>) {
+pub fn new_peer_rest_clients(endpoints: &EndpointServerPools, rpc: Arc<dyn RpcClientHost>) -> (Vec<Arc<PeerRESTClient>>, Vec<Option<Arc<PeerRESTClient>>>) {
     if !rpc.is_dist_erasure() {
         // Only useful in distributed setups
         return (Vec::new(), Vec::new());
     }
 
-    let hosts = endpoints.hostsSorted(&rpc.srv_port());
-    let mut remote: Vec<Arc<peerRESTClient>> = Vec::with_capacity(hosts.len());
-    let mut all: Vec<Option<Arc<peerRESTClient>>> = (0..hosts.len()).map(|_| None).collect();
+    let hosts = endpoints.hosts_sorted(&rpc.srv_port());
+    let mut remote: Vec<Arc<PeerRESTClient>> = Vec::with_capacity(hosts.len());
+    let mut all: Vec<Option<Arc<PeerRESTClient>>> = (0..hosts.len()).map(|_| None).collect();
     for (i, host) in hosts.iter().enumerate() {
         if host.is_none() {
             continue;
         }
         let host = host.as_ref().unwrap();
-        all[i] = Some(Arc::new(newPeerRESTClient(host, &endpoints.FindGridHostsFromPeer(Some(host)), rpc.clone())));
+        all[i] = Some(Arc::new(new_peer_rest_client(host, &endpoints.find_grid_hosts_from_peer(Some(host)), rpc.clone())));
         remote.push(all[i].clone().unwrap());
     }
     if all.len() != remote.len() + 1 {
-        peersLogIf(&Ctx::background(), Some(&anyhow!("Expected number of all hosts ({}) to be remote +1 ({})", all.len(), remote.len())), &[logger::WarningKind]);
+        peers_log_if(&Ctx::background(), Some(&anyhow!("Expected number of all hosts ({}) to be remote +1 ({})", all.len(), remote.len())), &[logger::WARNING_KIND]);
     }
     (remote, all)
 }

@@ -65,11 +65,11 @@ impl Idp {
 
     /// An ES256 ID token with the given claims, `kid` header `kid`.
     pub fn token_with_kid(&self, claims: Value, kid: &str) -> String {
-        let m = jwt::GetSigningMethod("ES256").unwrap();
+        let m = jwt::get_signing_method("ES256").unwrap();
         let claims: jwt::MapClaims = claims.as_object().unwrap().clone();
-        let mut t = jwt::NewWithClaims(&*m, &claims);
-        t.Header.insert("kid".into(), json!(kid));
-        t.SignedString(Box::new(jwt::EcdsaPrivateKey::P256(self.sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap()
+        let mut t = jwt::new_with_claims(&*m, &claims);
+        t.header.insert("kid".into(), json!(kid));
+        t.signed_string(Box::new(jwt::EcdsaPrivateKey::P256(self.sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap()
     }
 
     pub fn token(&self, claims: Value) -> String {

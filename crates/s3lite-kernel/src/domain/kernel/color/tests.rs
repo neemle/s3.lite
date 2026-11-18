@@ -8,57 +8,57 @@ static SWITCH: Mutex<()> = parking_lot::Mutex::new(());
 
 #[test]
 fn paint_if_wraps_text_in_sgr_sequences_only_when_enabled() {
-    assert_eq!(paintIf(true, &[31], "x"), "\x1b[31mx\x1b[0m");
-    assert_eq!(paintIf(true, &[31, 1], "x"), "\x1b[31;1mx\x1b[0m");
-    assert_eq!(paintIf(true, &[], "x"), "\x1b[mx\x1b[0m");
-    assert_eq!(paintIf(false, &[31, 1], "x"), "x");
-    assert_eq!(paintIf(true, &[1], ""), "\x1b[1m\x1b[0m");
+    assert_eq!(paint_if(true, &[31], "x"), "\x1b[31mx\x1b[0m");
+    assert_eq!(paint_if(true, &[31, 1], "x"), "\x1b[31;1mx\x1b[0m");
+    assert_eq!(paint_if(true, &[], "x"), "\x1b[mx\x1b[0m");
+    assert_eq!(paint_if(false, &[31, 1], "x"), "x");
+    assert_eq!(paint_if(true, &[1], ""), "\x1b[1m\x1b[0m");
 }
 
 #[test]
 fn every_helper_paints_with_its_own_attributes() {
     let _g = SWITCH.lock();
     // whether colors are really on depends on stdout being a terminal when the process started
-    let enabled = *initialIsTerminal && IsTerminal();
+    let enabled = *INITIAL_IS_TERMINAL && is_terminal();
     let table: [(Painter, &[u8]); 12] = [
-        (Bold, &[Bold_]),
-        (RedBold, &[FgRed_, Bold_]),
-        (Red, &[FgRed_]),
-        (Blue, &[FgBlue]),
-        (Yellow, &[FgYellow]),
-        (Green, &[FgGreen]),
-        (YellowBold, &[FgYellow, Bold_]),
-        (BgYellow, &[BgYellow_]),
-        (Black, &[FgBlack]),
-        (FgRed, &[FgRed_]),
-        (BgRed, &[BgRed_]),
-        (FgWhite, &[FgWhite_]),
+        (bold, &[BOLD_]),
+        (red_bold, &[FG_RED_, BOLD_]),
+        (red, &[FG_RED_]),
+        (blue, &[FG_BLUE]),
+        (yellow, &[FG_YELLOW]),
+        (green, &[FG_GREEN]),
+        (yellow_bold, &[FG_YELLOW, BOLD_]),
+        (bg_yellow, &[BG_YELLOW_]),
+        (black, &[FG_BLACK]),
+        (fg_red, &[FG_RED_]),
+        (bg_red, &[BG_RED_]),
+        (fg_white, &[FG_WHITE_]),
     ];
     for (f, attrs) in table {
-        assert_eq!(f("body"), paintIf(enabled, attrs, "body"));
+        assert_eq!(f("body"), paint_if(enabled, attrs, "body"));
     }
 }
 
 #[test]
 fn turn_off_disables_every_helper() {
     let _g = SWITCH.lock();
-    TurnOff();
-    assert!(!IsTerminal());
-    for f in [Bold, Red, RedBold, BgRed] {
+    turn_off();
+    assert!(!is_terminal());
+    for f in [bold, red, red_bold, bg_red] {
         assert_eq!(f("body"), "body");
     }
 }
 
 #[test]
 fn the_sgr_codes_are_the_ansi_ones() {
-    assert_eq!((Bold_, FgBlack, FgRed_, FgGreen, FgYellow, FgBlue, FgWhite_, BgRed_, BgYellow_), (1, 30, 31, 32, 33, 34, 37, 41, 43));
+    assert_eq!((BOLD_, FG_BLACK, FG_RED_, FG_GREEN, FG_YELLOW, FG_BLUE, FG_WHITE_, BG_RED_, BG_YELLOW_), (1, 30, 31, 32, 33, 34, 37, 41, 43));
 }
 
 #[test]
 fn colors_are_off_for_dumb_terminals_no_color_and_pipes() {
-    assert!(!noColorAtStartup(Some("xterm-256color"), false, true));
-    assert!(!noColorAtStartup(None, false, true));
-    assert!(noColorAtStartup(Some("dumb"), false, true));
-    assert!(noColorAtStartup(Some("xterm"), true, true));
-    assert!(noColorAtStartup(None, false, false));
+    assert!(!no_color_at_startup(Some("xterm-256color"), false, true));
+    assert!(!no_color_at_startup(None, false, true));
+    assert!(no_color_at_startup(Some("dumb"), false, true));
+    assert!(no_color_at_startup(Some("xterm"), true, true));
+    assert!(no_color_at_startup(None, false, false));
 }

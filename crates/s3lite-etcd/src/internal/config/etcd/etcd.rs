@@ -7,48 +7,48 @@ use crate::pkg::net as xnet;
 use crate::client::{EtcdClient, EtcdConfig, EtcdTls};
 
 // Default values used while communicating with etcd.
-pub const defaultDialTimeout: Duration = Duration::from_secs(5);
-pub const defaultDialKeepAlive: Duration = Duration::from_secs(30);
+pub const DEFAULT_DIAL_TIMEOUT: Duration = Duration::from_secs(5);
+pub const DEFAULT_DIAL_KEEP_ALIVE: Duration = Duration::from_secs(30);
 
 // etcd environment values
-pub const Endpoints: &str = "endpoints";
-pub const PathPrefix: &str = "path_prefix";
-pub const CoreDNSPath: &str = "coredns_path";
-pub const ClientCert: &str = "client_cert";
-pub(crate) const ClientCertKey: &str = "client_cert_key";
+pub const ENDPOINTS: &str = "endpoints";
+pub const PATH_PREFIX: &str = "path_prefix";
+pub const CORE_DNS_PATH: &str = "coredns_path";
+pub const CLIENT_CERT: &str = "client_cert";
+pub(crate) const CLIENT_CERT_KEY: &str = "client_cert_key";
 
-pub const EnvEtcdEndpoints: &str = "S3LITE_ETCD_ENDPOINTS";
-pub const EnvEtcdPathPrefix: &str = "S3LITE_ETCD_PATH_PREFIX";
-pub const EnvEtcdCoreDNSPath: &str = "S3LITE_ETCD_COREDNS_PATH";
-pub const EnvEtcdClientCert: &str = "S3LITE_ETCD_CLIENT_CERT";
-pub const EnvEtcdClientCertKey: &str = "S3LITE_ETCD_CLIENT_CERT_KEY";
+pub const ENV_ETCD_ENDPOINTS: &str = "S3LITE_ETCD_ENDPOINTS";
+pub const ENV_ETCD_PATH_PREFIX: &str = "S3LITE_ETCD_PATH_PREFIX";
+pub const ENV_ETCD_CORE_DNS_PATH: &str = "S3LITE_ETCD_COREDNS_PATH";
+pub const ENV_ETCD_CLIENT_CERT: &str = "S3LITE_ETCD_CLIENT_CERT";
+pub const ENV_ETCD_CLIENT_CERT_KEY: &str = "S3LITE_ETCD_CLIENT_CERT_KEY";
 
 // DefaultKVS - default KV settings for etcd.
-pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
+pub static DEFAULT_KVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
-            Key: Endpoints.to_string(),
-            Value: String::new(),
+            key: ENDPOINTS.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         config::KV {
-            Key: PathPrefix.to_string(),
-            Value: String::new(),
+            key: PATH_PREFIX.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         config::KV {
-            Key: CoreDNSPath.to_string(),
-            Value: "/skydns".to_string(),
+            key: CORE_DNS_PATH.to_string(),
+            value: "/skydns".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: ClientCert.to_string(),
-            Value: String::new(),
+            key: CLIENT_CERT.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         config::KV {
-            Key: ClientCertKey.to_string(),
-            Value: String::new(),
+            key: CLIENT_CERT_KEY.to_string(),
+            value: String::new(),
             ..Default::default()
         },
     ])
@@ -57,69 +57,69 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
 // Config - server etcd config.
 #[derive(Clone, Default)]
 pub struct Config {
-    pub Enabled: bool,
-    pub PathPrefix: String,
-    pub CoreDNSPath: String,
-    pub Config: EtcdConfig,
+    pub enabled: bool,
+    pub path_prefix: String,
+    pub core_dns_path: String,
+    pub config: EtcdConfig,
 }
 
 // New - initialize new etcd client: every key it touches lives below the path prefix.
-pub async fn New(cfg: Config) -> Result<Option<EtcdClient>> {
-    if !cfg.Enabled {
+pub async fn new(cfg: Config) -> Result<Option<EtcdClient>> {
+    if !cfg.enabled {
         return Ok(None);
     }
-    Ok(Some(EtcdClient::connect(&cfg.Config, &cfg.PathPrefix).await?))
+    Ok(Some(EtcdClient::connect(&cfg.config, &cfg.path_prefix).await?))
 }
 
-pub fn parseEndpoints(endpoints: &str) -> Result<(Vec<String>, bool)> {
-    let etcdEndpoints: Vec<String> = endpoints.split(config::ValueSeparator).map(std::string::ToString::to_string).collect();
+pub fn parse_endpoints(endpoints: &str) -> Result<(Vec<String>, bool)> {
+    let etcd_endpoints: Vec<String> = endpoints.split(config::VALUE_SEPARATOR).map(std::string::ToString::to_string).collect();
 
-    let mut etcdSecure: bool = false;
-    for endpoint in &etcdEndpoints {
-        let u = xnet::ParseHTTPURL(endpoint)?;
-        if etcdSecure && u.Scheme.as_str() == "http" {
-            return Err(config::Errorf(&format!("all endpoints should be https or http: {endpoint}")).into());
+    let mut etcd_secure: bool = false;
+    for endpoint in &etcd_endpoints {
+        let u = xnet::parse_httpurl(endpoint)?;
+        if etcd_secure && u.scheme.as_str() == "http" {
+            return Err(config::errorf(&format!("all endpoints should be https or http: {endpoint}")).into());
         }
         // If one of the endpoint is https, we will use https directly.
-        etcdSecure = etcdSecure || u.Scheme.as_str() == "https";
+        etcd_secure = etcd_secure || u.scheme.as_str() == "https";
     }
 
-    Ok((etcdEndpoints, etcdSecure))
+    Ok((etcd_endpoints, etcd_secure))
 }
 
 // Enabled returns if etcd is enabled.
-pub fn Enabled(kvs: &config::KVS) -> bool {
-    let endpoints = kvs.Get(Endpoints);
+pub fn enabled(kvs: &config::KVS) -> bool {
+    let endpoints = kvs.get_value(ENDPOINTS);
     endpoints != ""
 }
 
 // LookupConfig - Initialize new etcd config.
-pub fn LookupConfig(kvs: &config::KVS, rootCAs: Option<Vec<Vec<u8>>>) -> Result<Config> {
+pub fn lookup_config(kvs: &config::KVS, root_c_as: Option<Vec<Vec<u8>>>) -> Result<Config> {
     let kvs: config::KVS = kvs.clone();
     let mut cfg = Config::default();
-    config::CheckValidKeys(config::EtcdSubSys, &kvs, &DefaultKVS, &[])?;
+    config::check_valid_keys(config::ETCD_SUB_SYS, &kvs, &DEFAULT_KVS, &[])?;
 
-    let endpoints = env::Get(EnvEtcdEndpoints, &kvs.Get(Endpoints));
+    let endpoints = env::get_value(ENV_ETCD_ENDPOINTS, &kvs.get_value(ENDPOINTS));
     if endpoints == "" {
         return Ok(cfg);
     }
 
-    let (etcdEndpoints, etcdSecure) = parseEndpoints(&endpoints)?;
+    let (etcd_endpoints, etcd_secure) = parse_endpoints(&endpoints)?;
 
-    cfg.Enabled = true;
-    cfg.Config.dial_timeout = defaultDialTimeout;
-    cfg.Config.keep_alive_time = defaultDialKeepAlive;
-    cfg.Config.keep_alive_timeout = defaultDialTimeout;
+    cfg.enabled = true;
+    cfg.config.dial_timeout = DEFAULT_DIAL_TIMEOUT;
+    cfg.config.keep_alive_time = DEFAULT_DIAL_KEEP_ALIVE;
+    cfg.config.keep_alive_timeout = DEFAULT_DIAL_TIMEOUT;
     // Disable etcd client SDK logging, etcd client
     // incorrectly starts logging in unexpected data
     // format.
     // TODO(port): cfg.LogConfig = &zap.Config{Level: zap.NewAtomicLevelAt(zap.FatalLevel), Encoding: "console"}
-    cfg.Config.endpoints = etcdEndpoints;
-    cfg.CoreDNSPath = env::Get(EnvEtcdCoreDNSPath, &kvs.Get(CoreDNSPath));
+    cfg.config.endpoints = etcd_endpoints;
+    cfg.core_dns_path = env::get_value(ENV_ETCD_CORE_DNS_PATH, &kvs.get_value(CORE_DNS_PATH));
     // Default path prefix for all keys on etcd, other than CoreDNSPath.
-    cfg.PathPrefix = env::Get(EnvEtcdPathPrefix, &kvs.Get(PathPrefix));
-    if etcdSecure {
-        cfg.Config.tls = Some(lookupTLS(&kvs, rootCAs)?);
+    cfg.path_prefix = env::get_value(ENV_ETCD_PATH_PREFIX, &kvs.get_value(PATH_PREFIX));
+    if etcd_secure {
+        cfg.config.tls = Some(lookup_tls(&kvs, root_c_as)?);
     }
     Ok(cfg)
 }
@@ -127,20 +127,20 @@ pub fn LookupConfig(kvs: &config::KVS, rootCAs: Option<Vec<Vec<u8>>>) -> Result<
 // The TLS material of an https etcd: the root CAs (DER certificates, the system roots when there are none) and, for client
 // certificate authentication (https://coreos.com/etcd/docs/latest/op-guide/security.html), the certificate and key files
 // when both are set (they are read when the client connects).
-fn lookupTLS(kvs: &config::KVS, rootCAs: Option<Vec<Vec<u8>>>) -> Result<EtcdTls> {
+fn lookup_tls(kvs: &config::KVS, root_c_as: Option<Vec<Vec<u8>>>) -> Result<EtcdTls> {
     let mut tls = EtcdTls::default();
-    tls.ca_pem = rootCAs.map(|ders| pemCertificates(&ders)).unwrap_or_default();
-    let etcdClientCertFile = env::Get(EnvEtcdClientCert, &kvs.Get(ClientCert));
-    let etcdClientCertKey = env::Get(EnvEtcdClientCertKey, &kvs.Get(ClientCertKey));
-    if etcdClientCertFile != "" && etcdClientCertKey != "" {
-        tls.client_cert_file = etcdClientCertFile;
-        tls.client_key_file = etcdClientCertKey;
+    tls.ca_pem = root_c_as.map(|ders| pem_certificates(&ders)).unwrap_or_default();
+    let etcd_client_cert_file = env::get_value(ENV_ETCD_CLIENT_CERT, &kvs.get_value(CLIENT_CERT));
+    let etcd_client_cert_key = env::get_value(ENV_ETCD_CLIENT_CERT_KEY, &kvs.get_value(CLIENT_CERT_KEY));
+    if etcd_client_cert_file != "" && etcd_client_cert_key != "" {
+        tls.client_cert_file = etcd_client_cert_file;
+        tls.client_key_file = etcd_client_cert_key;
     }
     Ok(tls)
 }
 
 // DER certificates as one PEM bundle
-pub(crate) fn pemCertificates(ders: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn pem_certificates(ders: &[Vec<u8>]) -> Vec<u8> {
     let mut out = String::new();
     for der in ders {
         out.push_str("-----BEGIN CERTIFICATE-----\n");

@@ -22,7 +22,7 @@ fn doc(body: &str) -> String {
 }
 
 fn parse(body: &str, region: &str, targets: &Targets) -> anyhow::Result<Config> {
-    ParseConfig(doc(body).as_bytes(), region, targets)
+    parse_config(doc(body).as_bytes(), region, targets)
 }
 
 fn known() -> Targets {
@@ -40,32 +40,32 @@ fn an_aws_shaped_document_parses_and_builds_the_rules_map() {
         &filter(&[("prefix", "images/"), ("suffix", ".jpg")]),
     );
     let cfg = parse(&body, "", &known()).unwrap();
-    assert_eq!(cfg.XMLNS, NS);
-    assert_eq!(cfg.QueueList.len(), 1);
-    let map = cfg.ToRulesMap();
-    assert!(map.MatchSimple(ObjectCreatedPut, "images/cat.jpg"));
-    assert!(map.MatchSimple(ObjectRemovedDelete, "images/cat.jpg"));
-    assert!(!map.MatchSimple(ObjectCreatedPut, "images/cat.png"));
-    assert!(!map.MatchSimple(ObjectRemovedDeleteMarkerCreated, "images/cat.jpg"));
-    assert_eq!(map.Match(ObjectCreatedPut, "images/cat.jpg").len(), 1);
+    assert_eq!(cfg.xmlns, NS);
+    assert_eq!(cfg.queue_list.len(), 1);
+    let map = cfg.to_rules_map();
+    assert!(map.match_simple(OBJECT_CREATED_PUT, "images/cat.jpg"));
+    assert!(map.match_simple(OBJECT_REMOVED_DELETE, "images/cat.jpg"));
+    assert!(!map.match_simple(OBJECT_CREATED_PUT, "images/cat.png"));
+    assert!(!map.match_simple(OBJECT_REMOVED_DELETE_MARKER_CREATED, "images/cat.jpg"));
+    assert_eq!(map.match_(OBJECT_CREATED_PUT, "images/cat.jpg").len(), 1);
 }
 
 #[test]
 fn the_server_region_is_stamped_on_every_arn() {
     let cfg = parse(&queue("q", ARN1, &["s3:ObjectCreated:*"], ""), "us-east-1", &known()).unwrap();
-    assert_eq!(cfg.QueueList[0].ARN.String(), "arn:minio:sqs:us-east-1:1:webhook");
+    assert_eq!(cfg.queue_list[0].arn.string(), "arn:minio:sqs:us-east-1:1:webhook");
 }
 
 #[test]
 fn validation_checks_target_existence_and_region() {
     let body = queue("q", "arn:minio:sqs:us-east-1:1:webhook", &["s3:ObjectCreated:*"], "");
     let cfg = parse(&body, "us-east-1", &known()).unwrap();
-    cfg.Validate("us-east-1", &known()).unwrap();
-    cfg.Validate("", &known()).unwrap();
-    let err = cfg.Validate("eu-west-1", &known()).expect_err("foreign region");
+    cfg.ensure_valid("us-east-1", &known()).unwrap();
+    cfg.ensure_valid("", &known()).unwrap();
+    let err = cfg.ensure_valid("eu-west-1", &known()).expect_err("foreign region");
     assert!(err.to_string().contains("us-east-1"), "{err}");
-    let err = cfg.Validate("us-east-1", &Targets::of(&[])).expect_err("unknown target");
-    assert!(IsEventError(&err) && err.to_string().contains("arn:minio:sqs:us-east-1:1:webhook"), "{err}");
+    let err = cfg.ensure_valid("us-east-1", &Targets::of(&[])).expect_err("unknown target");
+    assert!(is_event_error(&err) && err.to_string().contains("arn:minio:sqs:us-east-1:1:webhook"), "{err}");
 }
 
 #[test]
@@ -80,17 +80,17 @@ fn the_lookup_may_be_shared_or_borrowed() {
     let shared = Arc::new(known());
     let by_ref = &known();
     let body = queue("q", ARN1, &["s3:ObjectCreated:*"], "");
-    ParseConfig(doc(&body).as_bytes(), "", &shared).unwrap();
-    ParseConfig(doc(&body).as_bytes(), "", by_ref).unwrap();
+    parse_config(doc(&body).as_bytes(), "", &shared).unwrap();
+    parse_config(doc(&body).as_bytes(), "", by_ref).unwrap();
     let dynamic: &dyn TargetLookup = &known();
-    ParseConfig(doc(&body).as_bytes(), "", dynamic).unwrap();
+    parse_config(doc(&body).as_bytes(), "", dynamic).unwrap();
 }
 
 #[test]
 fn an_empty_notification_configuration_clears_the_bucket_rules() {
     let cfg = parse("", "", &known()).unwrap();
-    assert!(cfg.QueueList.is_empty());
-    assert!(cfg.ToRulesMap().is_empty());
+    assert!(cfg.queue_list.is_empty());
+    assert!(cfg.to_rules_map().is_empty());
 }
 
 #[test]
@@ -123,12 +123,12 @@ fn structural_errors_name_what_is_wrong() {
 #[test]
 fn filter_values_are_validated() {
     for ok in ["images/2024/", "a//b", ""] {
-        assert!(ValidateFilterRuleValue(ok).is_ok(), "{ok:?}");
+        assert!(validate_filter_rule_value(ok).is_ok(), "{ok:?}");
     }
     for bad in [".", "..", "a/./b", "a/../b", "a\\b"] {
-        assert!(ValidateFilterRuleValue(bad).is_err(), "{bad:?}");
+        assert!(validate_filter_rule_value(bad).is_err(), "{bad:?}");
     }
-    assert!(ValidateFilterRuleValue(&"x".repeat(1025)).is_err(), "longer than a key");
+    assert!(validate_filter_rule_value(&"x".repeat(1025)).is_err(), "longer than a key");
 }
 
 #[test]
@@ -146,5 +146,5 @@ fn serializing_a_configuration_keeps_the_aws_element_names() {
     ] {
         assert!(xml.contains(part), "{part} in {xml}");
     }
-    assert_eq!(ParseConfig(xml.as_bytes(), "", &known()).unwrap(), cfg);
+    assert_eq!(parse_config(xml.as_bytes(), "", &known()).unwrap(), cfg);
 }

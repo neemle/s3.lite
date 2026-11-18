@@ -6,7 +6,7 @@ use super::*;
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct ReplicationQueueStats {
     #[serde(rename = "nodes")]
-    pub Nodes: Vec<ReplQNodeStats>,
+    pub nodes: Vec<ReplQNodeStats>,
     #[serde(rename = "uptime")]
-    pub Uptime: i64,
+    pub uptime: i64,
 }

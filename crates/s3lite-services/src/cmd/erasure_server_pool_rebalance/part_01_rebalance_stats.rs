@@ -10,87 +10,91 @@ use s3lite_ctx::Ctx;
 // rebalanceStats contains per-pool rebalance statistics like number of objects,
 // versions and bytes rebalanced out of a pool
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct rebalanceStats {
+#[serde(rename = "rebalanceStats")]
+pub struct RebalanceStats {
     #[serde(rename = "ifs")]
-    pub InitFreeSpace: u64, // Pool free space at the start of rebalance
+    pub init_free_space: u64, // Pool free space at the start of rebalance
     #[serde(rename = "ic")]
-    pub InitCapacity: u64, // Pool capacity at the start of rebalance
+    pub init_capacity: u64, // Pool capacity at the start of rebalance
 
     #[serde(rename = "bus")]
-    pub Buckets: Vec<String>, // buckets being rebalanced or to be rebalanced
+    pub buckets: Vec<String>, // buckets being rebalanced or to be rebalanced
     #[serde(rename = "rbs")]
-    pub RebalancedBuckets: Vec<String>, // buckets rebalanced
+    pub rebalanced_buckets: Vec<String>, // buckets rebalanced
     #[serde(rename = "bu")]
-    pub Bucket: String, // Last rebalanced bucket
+    pub bucket: String, // Last rebalanced bucket
     #[serde(rename = "ob")]
-    pub Object: String, // Last rebalanced object
+    pub object: String, // Last rebalanced object
     #[serde(rename = "no")]
-    pub NumObjects: u64, // Number of objects rebalanced
+    pub num_objects: u64, // Number of objects rebalanced
     #[serde(rename = "nv")]
-    pub NumVersions: u64, // Number of versions rebalanced
+    pub num_versions: u64, // Number of versions rebalanced
     #[serde(rename = "bs")]
-    pub Bytes: u64, // Number of bytes rebalanced
+    pub bytes: u64, // Number of bytes rebalanced
     #[serde(rename = "par")]
-    pub Participating: bool,
+    pub participating: bool,
     #[serde(rename = "inf")]
-    pub Info: rebalanceInfo,
+    pub info: RebalanceInfo,
 }
 
-impl rebalanceStats {
+impl RebalanceStats {
     pub fn update(&mut self, bucket: &str, fi: &FileInfo) {
         let rs = self;
-        if fi.IsLatest {
-            rs.NumObjects += 1;
+        if fi.is_latest {
+            rs.num_objects += 1;
         }
 
-        rs.NumVersions += 1;
-        let mut onDiskSz = 0i64;
+        rs.num_versions += 1;
+        let mut on_disk_sz = 0i64;
         // DataBlocks comes from xl.meta and only fi.Deleted is checked above, so a
         // zero here is an integer divide-by-zero rather than a bad statistic. This
         // path does not build an Erasure, so NewErasure's validation does not cover
         // it; leave the size at zero for metadata that cannot describe a layout.
-        if !fi.Deleted && fi.Erasure.DataBlocks > 0 {
-            onDiskSz = fi.Size * (fi.Erasure.DataBlocks + fi.Erasure.ParityBlocks) as i64 / fi.Erasure.DataBlocks as i64;
+        if !fi.deleted && fi.erasure.data_blocks > 0 {
+            on_disk_sz = fi.size * (fi.erasure.data_blocks + fi.erasure.parity_blocks) as i64 / fi.erasure.data_blocks as i64;
         }
-        rs.Bytes += onDiskSz as u64;
-        rs.Bucket = bucket.to_string();
-        rs.Object = fi.Name.clone();
+        rs.bytes += on_disk_sz as u64;
+        rs.bucket = bucket.to_string();
+        rs.object = fi.name.clone();
     }
 }
 
-pub type rstats = Vec<Option<rebalanceStats>>;
+pub type Rstats = Vec<Option<RebalanceStats>>;
 
 // go:generate stringer -type=rebalStatus -trimprefix=rebal $GOFILE
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct rebalStatus(pub u8);
+#[serde(rename = "rebalStatus")]
+pub struct RebalStatus(pub u8);
 
-pub const rebalNone: rebalStatus = rebalStatus(0);
-pub(crate) const rebalStarted: rebalStatus = rebalStatus(1);
-pub(crate) const rebalCompleted: rebalStatus = rebalStatus(2);
-pub const rebalStopped: rebalStatus = rebalStatus(3);
-pub(crate) const rebalFailed: rebalStatus = rebalStatus(4);
+pub const REBAL_NONE: RebalStatus = RebalStatus(0);
+pub(crate) const REBAL_STARTED: RebalStatus = RebalStatus(1);
+pub(crate) const REBAL_COMPLETED: RebalStatus = RebalStatus(2);
+pub const REBAL_STOPPED: RebalStatus = RebalStatus(3);
+pub(crate) const REBAL_FAILED: RebalStatus = RebalStatus(4);
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct rebalanceInfo {
+#[serde(rename = "rebalanceInfo")]
+pub struct RebalanceInfo {
     #[serde(rename = "startTs")]
-    pub StartTime: Timestamp, // Time at which rebalance-start was issued
+    pub start_time: Timestamp, // Time at which rebalance-start was issued
     #[serde(rename = "stopTs")]
-    pub EndTime: Timestamp, // Time at which rebalance operation completed or rebalance-stop was called
+    pub end_time: Timestamp, // Time at which rebalance operation completed or rebalance-stop was called
     #[serde(rename = "status")]
-    pub Status: rebalStatus, // Current state of rebalance operation. One of Started|Stopped|Completed|Failed.
+    pub status: RebalStatus, // Current state of rebalance operation. One of Started|Stopped|Completed|Failed.
 }
 
 // rebalanceMeta contains information pertaining to an ongoing rebalance operation.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct rebalanceMeta {
+#[serde(rename = "rebalanceMeta")]
+pub struct RebalanceMeta {
     #[serde(rename = "stopTs")]
-    pub StoppedAt: Timestamp, // Time when rebalance-stop was issued.
+    pub stopped_at: Timestamp, // Time when rebalance-stop was issued.
     #[serde(rename = "id")]
-    pub ID: String, // ID of the ongoing rebalance operation
+    pub id: String, // ID of the ongoing rebalance operation
     #[serde(rename = "pf")]
-    pub PercentFreeGoal: f64, // Computed from total free space and capacity at the start of rebalance
+    pub percent_free_goal: f64, // Computed from total free space and capacity at the start of rebalance
     #[serde(rename = "rss")]
-    pub PoolStats: Vec<Option<rebalanceStats>>, // Per-pool rebalance stats keyed by pool index
+    pub pool_stats: Vec<Option<RebalanceStats>>, // Per-pool rebalance stats keyed by pool index
 }
 
 // Go time.Time zero value.
@@ -99,17 +103,17 @@ pub(super) fn rebal_time_is_zero(t: &Timestamp) -> bool {
 }
 
 
-impl erasureServerPools {
-    pub async fn loadRebalanceMeta(&self, ctx: &Ctx) -> Result<()> {
-        let mut r = rebalanceMeta::default();
-        let res = r.load(ctx, self.serverPools[0].as_ref()).await;
+impl ErasureServerPools {
+    pub async fn load_rebalance_meta(&self, ctx: &Ctx) -> Result<()> {
+        let mut r = RebalanceMeta::default();
+        let res = r.load(ctx, self.server_pools[0].as_ref()).await;
         if res.is_ok() {
-            let _g = self.rebalMu.write().await;
-            *self.rebalMeta.write() = Some(r);
-            let _ = self.updateRebalanceStats(ctx).await; // Go ignores the returned error
+            let _g = self.rebal_mu.write().await;
+            *self.rebal_meta.write() = Some(r);
+            let _ = self.update_rebalance_stats(ctx).await; // Go ignores the returned error
         } else if let Err(err) = &res
             && !s3lite_errkit::has(err, &ConfigError::NotFound) {
-                rebalanceLogIf(ctx, Some(&anyhow!("failed to load rebalance metadata, continue to restart rebalance as needed: {err}")), &[]);
+                rebalance_log_if(ctx, Some(&anyhow!("failed to load rebalance metadata, continue to restart rebalance as needed: {err}")), &[]);
             }
         Ok(())
     }
@@ -121,22 +125,22 @@ impl erasureServerPools {
     //
     // since we do not explicitly disallow it, but it is okay for them
     // expand and then we continue to rebalance.
-    pub(crate) async fn updateRebalanceStats(&self, ctx: &Ctx) -> Result<()> {
+    pub(crate) async fn update_rebalance_stats(&self, ctx: &Ctx) -> Result<()> {
         let mut ok = false;
-        for i in 0..self.serverPools.len() {
-            if self.findIndex(i as i32) == -1 {
+        for i in 0..self.server_pools.len() {
+            if self.find_index(i as i32) == -1 {
                 // Also ensure to initialize rebalanceStats to indicate
                 // its a new pool that can receive rebalanced data.
-                if let Some(m) = self.rebalMeta.write().as_mut() {
-                    m.PoolStats.push(Some(rebalanceStats::default()));
+                if let Some(m) = self.rebal_meta.write().as_mut() {
+                    m.pool_stats.push(Some(RebalanceStats::default()));
                 }
                 ok = true;
             }
         }
         if ok {
-            let snapshot = self.rebalMeta.read().clone();
+            let snapshot = self.rebal_meta.read().clone();
             return match snapshot {
-                Some(m) => m.save(ctx, self.serverPools[0].as_ref()).await,
+                Some(m) => m.save(ctx, self.server_pools[0].as_ref()).await,
                 None => Ok(()), // nil receiver save is a no-op
             };
         }
@@ -144,10 +148,10 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub(crate) fn findIndex(&self, index: i32) -> i32 {
-        let guard = self.rebalMeta.read();
-        let Some(rebalMeta) = guard.as_ref() else { return 0 };
-        for i in 0..rebalMeta.PoolStats.len() {
+    pub(crate) fn find_index(&self, index: i32) -> i32 {
+        let guard = self.rebal_meta.read();
+        let Some(rebal_meta) = guard.as_ref() else { return 0 };
+        for i in 0..rebal_meta.pool_stats.len() {
             if i as i32 == index {
                 return index;
             }
@@ -157,130 +161,130 @@ impl erasureServerPools {
 
     // initRebalanceMeta initializes rebalance metadata for a new rebalance
     // operation and saves it in the object store.
-    pub async fn initRebalanceMeta(&self, ctx: &Ctx, buckets: &[String]) -> Result<String> {
+    pub async fn init_rebalance_meta(&self, ctx: &Ctx, buckets: &[String]) -> Result<String> {
         let _arn = String::new();
-        let mut r = rebalanceMeta {
-            ID: crate::domain::kernel::ids::short_uuid(),
-            PoolStats: vec![None; self.serverPools.len()],
+        let mut r = RebalanceMeta {
+            id: crate::domain::kernel::ids::short_uuid(),
+            pool_stats: vec![None; self.server_pools.len()],
             ..Default::default()
         };
 
         // Fetch disk capacity and available space.
-        let si = self.StorageInfo(ctx, true).await;
+        let si = self.storage_info(ctx, true).await;
         #[derive(Clone, Default)]
-        struct diskStat {
-            AvailableSpace: u64,
-            TotalSpace: u64,
+        struct DiskStat {
+            available_space: u64,
+            total_space: u64,
         }
-        let mut diskStats: Vec<diskStat> = vec![diskStat::default(); self.serverPools.len()];
-        let mut totalCap = 0u64;
-        let mut totalFree = 0u64;
-        for disk in &si.Disks {
+        let mut disk_stats: Vec<DiskStat> = vec![DiskStat::default(); self.server_pools.len()];
+        let mut total_cap = 0u64;
+        let mut total_free = 0u64;
+        for disk in &si.disks {
             // Ignore invalid.
-            if disk.PoolIndex < 0 || diskStats.len() <= disk.PoolIndex as usize {
+            if disk.pool_index < 0 || disk_stats.len() <= disk.pool_index as usize {
                 // upstream issue 16500
                 continue;
             }
-            totalCap += disk.TotalSpace;
-            totalFree += disk.AvailableSpace;
+            total_cap += disk.total_space;
+            total_free += disk.available_space;
 
-            diskStats[disk.PoolIndex as usize].AvailableSpace += disk.AvailableSpace;
-            diskStats[disk.PoolIndex as usize].TotalSpace += disk.TotalSpace;
+            disk_stats[disk.pool_index as usize].available_space += disk.available_space;
+            disk_stats[disk.pool_index as usize].total_space += disk.total_space;
         }
-        r.PercentFreeGoal = totalFree as f64 / totalCap as f64;
+        r.percent_free_goal = total_free as f64 / total_cap as f64;
 
         let now = Timestamp::now();
-        for idx in 0..self.serverPools.len() {
-            r.PoolStats[idx] = Some(rebalanceStats {
-                Buckets: buckets.to_vec(),
-                RebalancedBuckets: Vec::with_capacity(buckets.len()),
-                InitFreeSpace: diskStats[idx].AvailableSpace,
-                InitCapacity: diskStats[idx].TotalSpace,
+        for idx in 0..self.server_pools.len() {
+            r.pool_stats[idx] = Some(RebalanceStats {
+                buckets: buckets.to_vec(),
+                rebalanced_buckets: Vec::with_capacity(buckets.len()),
+                init_free_space: disk_stats[idx].available_space,
+                init_capacity: disk_stats[idx].total_space,
                 ..Default::default()
             });
 
-            let pfi = diskStats[idx].AvailableSpace as f64 / diskStats[idx].TotalSpace as f64;
-            if pfi < r.PercentFreeGoal {
-                let ps = r.PoolStats[idx].as_mut().unwrap();
-                ps.Participating = true;
-                ps.Info = rebalanceInfo {
-                    StartTime: now,
-                    Status: rebalStarted,
+            let pfi = disk_stats[idx].available_space as f64 / disk_stats[idx].total_space as f64;
+            if pfi < r.percent_free_goal {
+                let ps = r.pool_stats[idx].as_mut().unwrap();
+                ps.participating = true;
+                ps.info = RebalanceInfo {
+                    start_time: now,
+                    status: REBAL_STARTED,
                     ..Default::default()
                 };
             }
         }
 
-        r.save(ctx, self.serverPools[0].as_ref()).await?;
+        r.save(ctx, self.server_pools[0].as_ref()).await?;
 
-        let id = r.ID.clone();
-        *self.rebalMeta.write() = Some(r);
+        let id = r.id.clone();
+        *self.rebal_meta.write() = Some(r);
         Ok(id)
     }
 
-    pub(crate) fn updatePoolStats(&self, poolIdx: usize, bucket: &str, fi: &FileInfo) {
-        let mut guard = self.rebalMeta.write();
+    pub(crate) fn update_pool_stats(&self, pool_idx: usize, bucket: &str, fi: &FileInfo) {
+        let mut guard = self.rebal_meta.write();
 
         let Some(r) = guard.as_mut() else { return };
 
-        r.PoolStats[poolIdx].as_mut().unwrap().update(bucket, fi);
+        r.pool_stats[pool_idx].as_mut().unwrap().update(bucket, fi);
     }
 }
 
-pub(crate) const rebalMetaName: &str = "rebalance.bin";
-pub const rebalMetaFmt: u16 = 1;
-pub(crate) const rebalMetaVer: u16 = 1;
+pub(crate) const REBAL_META_NAME: &str = "rebalance.bin";
+pub const REBAL_META_FMT: u16 = 1;
+pub(crate) const REBAL_META_VER: u16 = 1;
 
-impl erasureServerPools {
-    pub(crate) fn nextRebalBucket(&self, poolIdx: usize) -> (String, bool) {
-        let guard = self.rebalMeta.read();
+impl ErasureServerPools {
+    pub(crate) fn next_rebal_bucket(&self, pool_idx: usize) -> (String, bool) {
+        let guard = self.rebal_meta.read();
 
         let Some(r) = guard.as_ref() else {
             return (String::new(), false);
         };
 
-        let Some(ps) = &r.PoolStats[poolIdx] else {
+        let Some(ps) = &r.pool_stats[pool_idx] else {
             return (String::new(), false);
         };
 
-        if ps.Info.Status == rebalCompleted || !ps.Participating {
+        if ps.info.status == REBAL_COMPLETED || !ps.participating {
             return (String::new(), false);
         }
 
-        if ps.Buckets.is_empty() {
+        if ps.buckets.is_empty() {
             return (String::new(), false);
         }
 
-        (ps.Buckets[0].clone(), true)
+        (ps.buckets[0].clone(), true)
     }
 
-    pub(crate) fn bucketRebalanceDone(&self, bucket: &str, poolIdx: usize) {
-        let mut guard = self.rebalMeta.write();
+    pub(crate) fn bucket_rebalance_done(&self, bucket: &str, pool_idx: usize) {
+        let mut guard = self.rebal_meta.write();
 
-        let Some(rebalMeta) = guard.as_mut() else { return };
+        let Some(rebal_meta) = guard.as_mut() else { return };
 
-        let Some(ps) = rebalMeta.PoolStats[poolIdx].as_mut() else {
+        let Some(ps) = rebal_meta.pool_stats[pool_idx].as_mut() else {
             return;
         };
 
-        for i in 0..ps.Buckets.len() {
-            let b = &ps.Buckets[i];
+        for i in 0..ps.buckets.len() {
+            let b = &ps.buckets[i];
             if b == bucket {
-                ps.Buckets.remove(i);
-                ps.RebalancedBuckets.push(bucket.to_string());
+                ps.buckets.remove(i);
+                ps.rebalanced_buckets.push(bucket.to_string());
                 break;
             }
         }
     }
 }
 
-impl rebalanceMeta {
-    pub async fn load(&mut self, ctx: &Ctx, store: &dyn objectIO) -> Result<()> {
-        self.loadWithOpts(ctx, store, ObjectOptions::default()).await
+impl RebalanceMeta {
+    pub async fn load(&mut self, ctx: &Ctx, store: &dyn ObjectIO) -> Result<()> {
+        self.load_with_opts(ctx, store, ObjectOptions::default()).await
     }
 
-    pub(crate) async fn loadWithOpts(&mut self, ctx: &Ctx, store: &dyn objectIO, opts: ObjectOptions) -> Result<()> {
-        let (data, _) = readConfigWithMetadata(ctx, store, rebalMetaName, opts).await?;
+    pub(crate) async fn load_with_opts(&mut self, ctx: &Ctx, store: &dyn ObjectIO, opts: ObjectOptions) -> Result<()> {
+        let (data, _) = read_config_with_metadata(ctx, store, REBAL_META_NAME, opts).await?;
 
         if data.is_empty() {
             return Ok(());
@@ -291,38 +295,38 @@ impl rebalanceMeta {
 
         // Read header
         match u16::from_le_bytes([data[0], data[1]]) {
-            rebalMetaFmt => {}
+            REBAL_META_FMT => {}
             _ => {
                 return Err(anyhow!("rebalanceMeta: unknown format: {}", u16::from_le_bytes([data[0], data[1]])));
             }
         }
         match u16::from_le_bytes([data[2], data[3]]) {
-            rebalMetaVer => {}
+            REBAL_META_VER => {}
             _ => {
                 return Err(anyhow!("rebalanceMeta: unknown version: {}", u16::from_le_bytes([data[2], data[3]])));
             }
         }
 
         // OK, parse data.
-        msgp::DecodeGuard("rebalanceMeta", || self.UnmarshalMsg(&data[4..]).map(|_| ()))?;
+        msgp::decode_guard("rebalanceMeta", || self.unmarshal_msg(&data[4..]).map(|_| ()))?;
 
         Ok(())
     }
 
-    pub(crate) async fn saveWithOpts(&self, ctx: &Ctx, store: &dyn objectIO, opts: ObjectOptions) -> Result<()> {
+    pub(crate) async fn save_with_opts(&self, ctx: &Ctx, store: &dyn ObjectIO, opts: ObjectOptions) -> Result<()> {
         let mut data: Vec<u8> = Vec::with_capacity(4);
         data.resize(4, 0);
 
         // Initialize the header.
-        data[0..2].copy_from_slice(&rebalMetaFmt.to_le_bytes());
-        data[2..4].copy_from_slice(&rebalMetaVer.to_le_bytes());
+        data[0..2].copy_from_slice(&REBAL_META_FMT.to_le_bytes());
+        data[2..4].copy_from_slice(&REBAL_META_VER.to_le_bytes());
 
-        let buf = self.MarshalMsg(data)?;
+        let buf = self.marshal_msg(data)?;
 
-        saveConfigWithOpts(ctx, store, rebalMetaName, &buf, opts).await
+        save_config_with_opts(ctx, store, REBAL_META_NAME, &buf, opts).await
     }
 
-    pub async fn save(&self, ctx: &Ctx, store: &dyn objectIO) -> Result<()> {
-        self.saveWithOpts(ctx, store, ObjectOptions::default()).await
+    pub async fn save(&self, ctx: &Ctx, store: &dyn ObjectIO) -> Result<()> {
+        self.save_with_opts(ctx, store, ObjectOptions::default()).await
     }
 }

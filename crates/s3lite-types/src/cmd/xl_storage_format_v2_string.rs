@@ -5,58 +5,58 @@ use super::*;
 
 // func _() { var x [1]struct{}; _ = x[invalidVersionType-0] ... } compile-time constant checks
 const _: () = {
-    assert!(invalidVersionType.0 == 0);
-    assert!(ObjectType.0 == 1);
-    assert!(DeleteType.0 == 2);
-    assert!(LegacyType.0 == 3);
-    assert!(lastVersionType.0 == 4);
+    assert!(INVALID_VERSION_TYPE.0 == 0);
+    assert!(OBJECT_TYPE.0 == 1);
+    assert!(DELETE_TYPE.0 == 2);
+    assert!(LEGACY_TYPE.0 == 3);
+    assert!(LAST_VERSION_TYPE.0 == 4);
 };
 
-const _VersionType_name: &str = "invalidVersionTypeObjectTypeDeleteTypeLegacyTypelastVersionType";
+const _VERSION_TYPE_NAME: &str = "invalidVersionTypeObjectTypeDeleteTypeLegacyTypelastVersionType";
 
-const _VersionType_index: [u8; 6] = [0, 18, 28, 38, 48, 63];
+const _VERSION_TYPE_INDEX: [u8; 6] = [0, 18, 28, 38, 48, 63];
 
 impl VersionType {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let i = *self;
         let idx = (i.0 as i64 - 0) as usize;
-        if idx >= _VersionType_index.len() - 1 {
+        if idx >= _VERSION_TYPE_INDEX.len() - 1 {
             return "VersionType(".to_string() + &(i.0 as i64).to_string() + ")";
         }
-        _VersionType_name[_VersionType_index[idx] as usize.._VersionType_index[idx + 1] as usize].to_string()
+        _VERSION_TYPE_NAME[_VERSION_TYPE_INDEX[idx] as usize.._VERSION_TYPE_INDEX[idx + 1] as usize].to_string()
     }
 }
 
 impl std::fmt::Display for VersionType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
 // func _() { var x [1]struct{}; _ = x[invalidErasureAlgo-0] ... } compile-time constant checks
 const _: () = {
-    assert!(invalidErasureAlgo.0 == 0);
-    assert!(ReedSolomon.0 == 1);
-    assert!(lastErasureAlgo.0 == 2);
+    assert!(INVALID_ERASURE_ALGO.0 == 0);
+    assert!(REED_SOLOMON.0 == 1);
+    assert!(LAST_ERASURE_ALGO.0 == 2);
 };
 
-const _ErasureAlgo_name: &str = "invalidErasureAlgoReedSolomonlastErasureAlgo";
+const _ERASURE_ALGO_NAME: &str = "invalidErasureAlgoReedSolomonlastErasureAlgo";
 
-const _ErasureAlgo_index: [u8; 4] = [0, 18, 29, 44];
+const _ERASURE_ALGO_INDEX: [u8; 4] = [0, 18, 29, 44];
 
 impl ErasureAlgo {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let i = *self;
         let idx = (i.0 as i64 - 0) as usize;
-        if idx >= _ErasureAlgo_index.len() - 1 {
+        if idx >= _ERASURE_ALGO_INDEX.len() - 1 {
             return "ErasureAlgo(".to_string() + &(i.0 as i64).to_string() + ")";
         }
-        _ErasureAlgo_name[_ErasureAlgo_index[idx] as usize.._ErasureAlgo_index[idx + 1] as usize].to_string()
+        _ERASURE_ALGO_NAME[_ERASURE_ALGO_INDEX[idx] as usize.._ERASURE_ALGO_INDEX[idx + 1] as usize].to_string()
     }
 }
 
 impl std::fmt::Display for ErasureAlgo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }

@@ -3,7 +3,7 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use super::conn::conn;
+use super::conn::Conn;
 
 // Copyright (c) 2015-2024 MinIO, Inc.
 //
@@ -31,23 +31,23 @@ use crate::internal::admin_types;
 use crate::internal::pkg::wildcard;
 
 // StubCreatedAt is a constant timestamp for testing
-pub(crate) static StubCreatedAt: LazyLock<Timestamp> =
+pub(crate) static STUB_CREATED_AT: LazyLock<Timestamp> =
     LazyLock::new(|| Timestamp(chrono::Utc.with_ymd_and_hms(2024, 1, 1, 15, 0, 0).unwrap()));
 // StubCreatedBy is a constant created identity for testing
-pub static StubCreatedBy: &str = "s3.lite";
+pub static STUB_CREATED_BY: &str = "s3.lite";
 
 // NewStub returns a stub of KMS for testing
-pub fn NewStub(defaultKeyName: &str) -> Box<KMS> {
+pub fn new_stub(default_key_name: &str) -> Box<KMS> {
     Box::new(KMS {
-        Type: Builtin,
-        DefaultKey: defaultKeyName.to_string(),
-        reqOK: AtomicU64::new(0),
-        reqErr: AtomicU64::new(0),
-        reqFail: AtomicU64::new(0),
-        latencyBuckets: defaultLatencyBuckets.clone(),
-        latency: (0..defaultLatencyBuckets.len()).map(|_| AtomicU64::new(0)).collect(),
+        type_: BUILTIN,
+        default_key: default_key_name.to_string(),
+        req_ok: AtomicU64::new(0),
+        req_err: AtomicU64::new(0),
+        req_fail: AtomicU64::new(0),
+        latency_buckets: DEFAULT_LATENCY_BUCKETS.clone(),
+        latency: (0..DEFAULT_LATENCY_BUCKETS.len()).map(|_| AtomicU64::new(0)).collect(),
         conn: Box::new(StubKMS {
-            KeyNames: PLMutex::new(vec![defaultKeyName.to_string()]),
+            key_names: PLMutex::new(vec![default_key_name.to_string()]),
         }),
     })
 }
@@ -55,48 +55,48 @@ pub fn NewStub(defaultKeyName: &str) -> Box<KMS> {
 // StubKMS is a KMS implementation for tests
 // TODO(port): KeyNames is behind a Mutex because CreateKey mutates it through &self.
 pub(crate) struct StubKMS {
-    pub KeyNames: PLMutex<Vec<String>>,
+    pub key_names: PLMutex<Vec<String>>,
 }
 
 // NOTE: context.Context parameters are dropped (see PORTING.md).
 #[async_trait::async_trait]
-impl conn for StubKMS {
+impl Conn for StubKMS {
     // Version returns the type of the KMS.
-    async fn Version(&self) -> Result<String> {
+    async fn version(&self) -> Result<String> {
         Ok("stub".to_string())
     }
 
     // APIs returns supported APIs
-    async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>> {
+    async fn ap_is(&self) -> Result<Vec<admin_types::KMSAPI>> {
         Ok(vec![admin_types::KMSAPI {
-            Method: "GET".to_string(), // http.MethodGet
-            Path: "stub/path".to_string(),
+            method: "GET".to_string(), // http.MethodGet
+            path: "stub/path".to_string(),
             ..Default::default()
         }])
     }
 
     // Status returns a set of endpoints and their KMS status.
-    async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
+    async fn status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
         let mut m = HashMap::new();
-        m.insert("127.0.0.1".to_string(), admin_types::ItemOnline);
+        m.insert("127.0.0.1".to_string(), admin_types::ITEM_ONLINE);
         Ok(m)
     }
 
     // ListKeys returns a list of keys with metadata.
-    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+    async fn list_keys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let s = self;
         let mut matches: Vec<admin_types::KMSKeyInfo> = Vec::new();
-        let mut prefix = req.Prefix.clone();
+        let mut prefix = req.prefix.clone();
         if prefix == "" {
             prefix = "*".to_string();
         }
         // TODO(port): Go mutates req.Prefix in place; req is shared & immutable here
-        for keyName in s.KeyNames.lock().iter() {
-            if wildcard::MatchAsPatternPrefix(&prefix, keyName) {
+        for key_name in s.key_names.lock().iter() {
+            if wildcard::match_as_pattern_prefix(&prefix, key_name) {
                 matches.push(admin_types::KMSKeyInfo {
-                    Name: keyName.clone(),
-                    CreatedAt: *StubCreatedAt,
-                    CreatedBy: StubCreatedBy.to_string(),
+                    name: key_name.clone(),
+                    created_at: *STUB_CREATED_AT,
+                    created_by: STUB_CREATED_BY.to_string(),
                 });
             }
         }
@@ -105,43 +105,43 @@ impl conn for StubKMS {
     }
 
     // CreateKey creates a new key with the given name.
-    async fn CreateKey(&self, req: &CreateKeyRequest) -> Result<()> {
+    async fn create_key(&self, req: &CreateKeyRequest) -> Result<()> {
         let s = self;
-        if s.containsKeyName(&req.Name) {
-            return Err(ErrKeyExists.into());
+        if s.contains_key_name(&req.name) {
+            return Err(ERR_KEY_EXISTS.into());
         }
-        s.KeyNames.lock().push(req.Name.clone());
+        s.key_names.lock().push(req.name.clone());
         Ok(())
     }
 
     // GenerateKey is a non-functional stub.
-    async fn GenerateKey(&self, req: &GenerateKeyRequest) -> Result<DEK> {
+    async fn generate_key(&self, req: &GenerateKeyRequest) -> Result<DEK> {
         let s = self;
-        if !s.containsKeyName(&req.Name) {
-            return Err(ErrKeyNotFound.into());
+        if !s.contains_key_name(&req.name) {
+            return Err(ERR_KEY_NOT_FOUND.into());
         }
         Ok(DEK {
-            KeyID: req.Name.clone(),
-            Version: 0,
-            Plaintext: b"stubplaincharswhichare32bytelong".to_vec(),
-            Ciphertext: b"stubplaincharswhichare32bytelong".to_vec(),
+            key_id: req.name.clone(),
+            version: 0,
+            plaintext: b"stubplaincharswhichare32bytelong".to_vec(),
+            ciphertext: b"stubplaincharswhichare32bytelong".to_vec(),
         })
     }
 
     // Decrypt is a non-functional stub.
-    async fn Decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
-        Ok(req.Ciphertext.clone())
+    async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
+        Ok(req.ciphertext.clone())
     }
 
     // MAC is a non-functional stub.
-    async fn MAC(&self, m: &MACRequest) -> Result<Vec<u8>> {
-        Ok(m.Message.clone())
+    async fn mac(&self, m: &MACRequest) -> Result<Vec<u8>> {
+        Ok(m.message.clone())
     }
 }
 
 impl StubKMS {
     // containsKeyName returns true if the given key name exists in the stub KMS.
-    pub(crate) fn containsKeyName(&self, keyName: &str) -> bool {
-        self.KeyNames.lock().iter().any(|k| k == keyName)
+    pub(crate) fn contains_key_name(&self, key_name: &str) -> bool {
+        self.key_names.lock().iter().any(|k| k == key_name)
     }
 }

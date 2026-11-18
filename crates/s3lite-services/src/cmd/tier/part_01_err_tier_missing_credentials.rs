@@ -30,64 +30,64 @@ use s3lite_promkit as prom;
 
 //go:generate msgp -file $GOFILE
 
-pub use s3lite_types::reloc::usage::{errTierBackendInUse, errTierBackendNotEmpty, errTierInvalidConfig, errTierMissingCredentials, errTierTypeUnsupported};
+pub use s3lite_types::reloc::usage::{ERR_TIER_BACKEND_IN_USE, ERR_TIER_BACKEND_NOT_EMPTY, ERR_TIER_INVALID_CONFIG, ERR_TIER_MISSING_CREDENTIALS, ERR_TIER_TYPE_UNSUPPORTED};
 
-pub(crate) const tierConfigFile: &str = "tier-config.bin";
-pub(crate) const tierConfigFormat: u16 = 1;
-pub(crate) const tierConfigV1: u16 = 1;
-pub(crate) const tierConfigVersion: u16 = 2;
+pub(crate) const TIER_CONFIG_FILE: &str = "tier-config.bin";
+pub(crate) const TIER_CONFIG_FORMAT: u16 = 1;
+pub(crate) const TIER_CONFIG_V1: u16 = 1;
+pub(crate) const TIER_CONFIG_VERSION: u16 = 2;
 
 // tierConfigPath refers to remote tier config object name
-pub(crate) static tierConfigPath: LazyLock<String> = LazyLock::new(|| pathJoin(&[sysConfigPrefix, tierConfigFile])); // path.Join
+pub(crate) static TIER_CONFIG_PATH: LazyLock<String> = LazyLock::new(|| path_join(&[SYS_CONFIG_PREFIX, TIER_CONFIG_FILE])); // path.Join
 
-pub const tierCfgRefreshAtHdr: &str = "X-MinIO-TierCfg-RefreshedAt";
+pub const TIER_CFG_REFRESH_AT_HDR: &str = "X-MinIO-TierCfg-RefreshedAt";
 
 // TierConfigMgr holds the collection of remote tiers configured in this deployment.
 // TODO(port): sync.RWMutex embedded in the Go struct is replaced by per-field locks (interior mutability).
 pub struct TierConfigMgr {
-    pub RWMutex: PLRwLock<()>, // `msg:"-"`
+    pub rw_mutex: PLRwLock<()>, // `msg:"-"`
     pub drivercache: PLRwLock<HashMap<String, Arc<dyn WarmBackend>>>, // `msg:"-"`
 
-    pub Tiers: PLRwLock<HashMap<String, admin_types::TierConfig>>, // `json:"tiers"`
-    pub lastRefreshedAt: PLRwLock<Timestamp>, // `msg:"-"`
+    pub tiers: PLRwLock<HashMap<String, admin_types::TierConfig>>, // `json:"tiers"`
+    pub last_refreshed_at: PLRwLock<Timestamp>, // `msg:"-"`
     /// The process state the manager reads: the replication transport of the remote tiers, the KMS and the mode flags.
     pub app: &'static AppState,
 }
 
 // struct { success, failure int64 }
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct tierRequestsStat {
+pub(crate) struct TierRequestsStat {
     pub success: i64,
     pub failure: i64,
 }
 
-pub(crate) struct tierMetrics {
-    pub RWMutex: PLRwLock<()>, // protects requestsCount only
-    pub requestsCount: PLRwLock<HashMap<String, tierRequestsStat>>,
+pub(crate) struct TierMetrics {
+    pub rw_mutex: PLRwLock<()>, // protects requestsCount only
+    pub requests_count: PLRwLock<HashMap<String, TierRequestsStat>>,
     pub histogram: prom::HistogramVec,
 }
 
 
-impl tierMetrics {
-    pub(crate) fn Observe(&self, tier: &str, dur: Duration) {
+impl TierMetrics {
+    pub(crate) fn observe(&self, tier: &str, dur: Duration) {
         self.histogram
             .with_label_values(&[tier])
             .observe(dur.as_secs_f64());
     }
 
-    pub fn logSuccess(&self, tier: &str) {
-        let _g = self.RWMutex.write();
+    pub fn log_success(&self, tier: &str) {
+        let _g = self.rw_mutex.write();
 
-        let mut rc = self.requestsCount.write();
+        let mut rc = self.requests_count.write();
         let mut stat = rc.get(tier).copied().unwrap_or_default();
         stat.success += 1;
         rc.insert(tier.to_string(), stat);
     }
 
-    pub(crate) fn logFailure(&self, tier: &str) {
-        let _g = self.RWMutex.write();
+    pub(crate) fn log_failure(&self, tier: &str) {
+        let _g = self.rw_mutex.write();
 
-        let mut rc = self.requestsCount.write();
+        let mut rc = self.requests_count.write();
         let mut stat = rc.get(tier).copied().unwrap_or_default();
         stat.failure += 1;
         rc.insert(tier.to_string(), stat);
@@ -95,46 +95,46 @@ impl tierMetrics {
 }
 
 // {srv_node}_{tier}_{ttlb_seconds_distribution}
-pub(crate) static tierTTLBMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
-    Namespace: nodeMetricNamespace,
-    Subsystem: tierSubsystem,
-    Name: ttlbDistribution,
-    Help: "Distribution of time to last byte for objects downloaded from warm tier".to_string(),
-    Type: gaugeMetric,
+pub(crate) static TIER_TTLBMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
+    namespace: NODE_METRIC_NAMESPACE,
+    subsystem: TIER_SUBSYSTEM,
+    name: TTLB_DISTRIBUTION,
+    help: "Distribution of time to last byte for objects downloaded from warm tier".to_string(),
+    type_: GAUGE_METRIC,
 });
 
 // {srv_node}_{tier}_{requests_success}
-pub(crate) static tierRequestsSuccessMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
-    Namespace: nodeMetricNamespace,
-    Subsystem: tierSubsystem,
-    Name: tierRequestsSuccess,
-    Help: "Number of requests to download object from warm tier that were successful".to_string(),
-    Type: counterMetric,
+pub(crate) static TIER_REQUESTS_SUCCESS_MD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
+    namespace: NODE_METRIC_NAMESPACE,
+    subsystem: TIER_SUBSYSTEM,
+    name: TIER_REQUESTS_SUCCESS,
+    help: "Number of requests to download object from warm tier that were successful".to_string(),
+    type_: COUNTER_METRIC,
 });
 // {srv_node}_{tier}_{requests_failure}
-pub(crate) static tierRequestsFailureMD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
-    Namespace: nodeMetricNamespace,
-    Subsystem: tierSubsystem,
-    Name: tierRequestsFailure,
-    Help: "Number of requests to download object from warm tier that failed".to_string(),
-    Type: counterMetric,
+pub(crate) static TIER_REQUESTS_FAILURE_MD: LazyLock<MetricDescription> = LazyLock::new(|| MetricDescription {
+    namespace: NODE_METRIC_NAMESPACE,
+    subsystem: TIER_SUBSYSTEM,
+    name: TIER_REQUESTS_FAILURE,
+    help: "Number of requests to download object from warm tier that failed".to_string(),
+    type_: COUNTER_METRIC,
 });
 
-impl tierMetrics {
-    pub async fn Report(&self) -> Vec<MetricV2> {
-        let mut metrics = getHistogramMetrics(&self.histogram, tierTTLBMD.clone(), true, true);
-        let _g = self.RWMutex.read();
-        for (tier, stat) in self.requestsCount.read().iter() {
+impl TierMetrics {
+    pub async fn report(&self) -> Vec<MetricV2> {
+        let mut metrics = get_histogram_metrics(&self.histogram, TIER_TTLBMD.clone(), true, true);
+        let _g = self.rw_mutex.read();
+        for (tier, stat) in self.requests_count.read().iter() {
             metrics.push(MetricV2 {
-                Description: tierRequestsSuccessMD.clone(),
-                Value: stat.success as f64,
-                VariableLabels: HashMap::from([("tier".to_string(), tier.clone())]),
+                description: TIER_REQUESTS_SUCCESS_MD.clone(),
+                value: stat.success as f64,
+                variable_labels: HashMap::from([("tier".to_string(), tier.clone())]),
                 ..Default::default()
             });
             metrics.push(MetricV2 {
-                Description: tierRequestsFailureMD.clone(),
-                Value: stat.failure as f64,
-                VariableLabels: HashMap::from([("tier".to_string(), tier.clone())]),
+                description: TIER_REQUESTS_FAILURE_MD.clone(),
+                value: stat.failure as f64,
+                variable_labels: HashMap::from([("tier".to_string(), tier.clone())]),
                 ..Default::default()
             });
         }

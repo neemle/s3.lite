@@ -5,60 +5,60 @@ use std::time::Duration;
 use s3lite_ctx::Ctx;
 use super::*;
 
-impl batchJobInfo {
+impl BatchJobInfo {
     // refuse ends the job for its submitter.
     // TODO(port): batchJobInfo is shared via Arc in batch-expire.go; field writes need interior mutability
     pub fn refuse(&mut self, err: &Error) {
         let _g = self.mu.write();
-        if self.FailureReason.is_empty() {
-            self.FailureReason = err.to_string();
+        if self.failure_reason.is_empty() {
+            self.failure_reason = err.to_string();
         }
-        self.Complete = false;
-        self.Failed = true;
-        self.PausedReason = String::new();
+        self.complete = false;
+        self.failed = true;
+        self.paused_reason = String::new();
     }
 
     pub fn refused(&self) -> bool {
         let _g = self.mu.read();
-        !self.FailureReason.is_empty()
+        !self.failure_reason.is_empty()
     }
 
     // startAuthorized checks the submitter of a job that is about to run. It
     // returns done for a job that must not run now: one refused before, which
     // stays refused, or one refused now, which is persisted as failed first.
     // An error that is not a decision leaves the job to a later start.
-    pub(crate) async fn startAuthorized(&mut self, app: &'static AppState, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
+    pub(crate) async fn start_authorized(&mut self, app: &'static AppState, ctx: &Ctx, api: &dyn ObjectLayer, job: &BatchJobRequest) -> (bool, Option<Error>) {
         if !self.refused() {
-            let reqs = job.startAuthzRequests();
-            let mut err: Option<Error> = job.Submitter.authorize(AuthCtx::of(app), ctx, &reqs).await.err();
-            if err.is_none() && job.jobSections() != 1 {
-                err = Some((*errBatchJobSections).clone().into());
+            let reqs = job.start_authz_requests();
+            let mut err: Option<Error> = job.submitter.authorize(AuthCtx::of(app), ctx, &reqs).await.err();
+            if err.is_none() && job.job_sections() != 1 {
+                err = Some((*ERR_BATCH_JOB_SECTIONS).clone().into());
             }
             if err.is_none() {
                 {
                     let _g = self.mu.write();
-                    self.PausedReason = String::new();
+                    self.paused_reason = String::new();
                 }
                 // Persist the report version before acting. Older binaries must not
                 // resume an authorization-bearing job with server authority.
-                if let Err(err) = self.updateAfter(ctx, api, Duration::ZERO, job).await {
-                    return (true, batchUnavailable("saving job progress", Some(err)));
+                if let Err(err) = self.update_after(ctx, api, Duration::ZERO, job).await {
+                    return (true, batch_unavailable("saving job progress", Some(err)));
                 }
                 return (false, None);
             }
             let err = err.unwrap();
-            if isBatchJobUnavailable(&err) {
-                return (true, self.savePaused(app, BatchRun { ctx, api, job }, err).await.err());
+            if is_batch_job_unavailable(&err) {
+                return (true, self.save_paused(app, BatchRun { ctx, api, job }, err).await.err());
             }
-            if !isBatchJobAuthzError(&err) {
+            if !is_batch_job_authz_error(&err) {
                 return (true, Some(err));
             }
             self.refuse(&err);
-            batchLogIf(ctx, anyhow!("batch job {} refused: {}", job.ID, err), &[]);
+            batch_log_if(ctx, anyhow!("batch job {} refused: {}", job.id, err), &[]);
         }
-        app.batch.batch_jobs_metrics.save(&job.ID, self);
-        if let Err(err) = self.updateAfter(ctx, api, Duration::ZERO, job).await {
-            return (true, batchUnavailable("saving job refusal", Some(err)));
+        app.batch.batch_jobs_metrics.save(&job.id, self);
+        if let Err(err) = self.update_after(ctx, api, Duration::ZERO, job).await {
+            return (true, batch_unavailable("saving job refusal", Some(err)));
         }
         (true, None)
     }

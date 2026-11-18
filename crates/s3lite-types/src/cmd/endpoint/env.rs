@@ -7,37 +7,37 @@
 #![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::set::StringSet;
 
-fn noSignal() -> bool {
+fn no_signal() -> bool {
     false
 }
 
-fn dropDomainIPs(_: StringSet) {}
+fn drop_domain_i_ps(_: StringSet) {}
 
 /// The server facts endpoint resolution depends on (see the module documentation).
 pub struct EndpointCtx<'a> {
     /// `globalSrvPort`: the port the server listens on.
-    pub srvPort: String,
+    pub srv_port: String,
     /// `globalSrvHost`: the host the server listens on (empty: all interfaces).
-    pub srvHost: String,
+    pub srv_host: String,
     /// `globalIsTLS`: true when the server was started with TLS.
-    pub isTLS: bool,
+    pub is_tls: bool,
     /// `orchestrated`: running under Kubernetes or Docker (hosts that resolve to localhost are retried).
     pub orchestrated: bool,
     /// A termination signal is waiting in `globalOSSignalCh` (consumes it, like the non-blocking receive of the Go code).
-    pub osSignalPending: &'a dyn Fn() -> bool,
+    pub os_signal_pending: &'a dyn Fn() -> bool,
     /// Stores the root-domain IPs of a distributed deployment (`globalDomainIPs`).
-    pub setDomainIPs: &'a dyn Fn(StringSet),
+    pub set_domain_i_ps: &'a dyn Fn(StringSet),
 }
 
 impl Default for EndpointCtx<'static> {
     fn default() -> Self {
         EndpointCtx {
-            srvPort: "9000".to_string(),
-            srvHost: String::new(),
-            isTLS: false,
+            srv_port: "9000".to_string(),
+            srv_host: String::new(),
+            is_tls: false,
             orchestrated: false,
-            osSignalPending: &noSignal,
-            setDomainIPs: &dropDomainIPs,
+            os_signal_pending: &no_signal,
+            set_domain_i_ps: &drop_domain_i_ps,
         }
     }
 }

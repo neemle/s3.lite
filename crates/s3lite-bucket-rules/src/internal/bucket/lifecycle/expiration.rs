@@ -10,51 +10,51 @@ use chrono::{DateTime, Utc, Timelike};
 // This file is part of the s3.lite object storage server
 // (GNU AGPLv3, see original source header)
 
-pub(crate) fn errLifecycleInvalidDate() -> anyhow::Error {
-    Errorf("Date must be provided in ISO 8601 format".to_string())
+pub(crate) fn err_lifecycle_invalid_date() -> anyhow::Error {
+    errorf("Date must be provided in ISO 8601 format".to_string())
 }
-pub(crate) fn errLifecycleInvalidDays() -> anyhow::Error {
-    Errorf("Days must be positive integer when used with Expiration".to_string())
+pub(crate) fn err_lifecycle_invalid_days() -> anyhow::Error {
+    errorf("Days must be positive integer when used with Expiration".to_string())
 }
-pub(crate) fn errLifecycleInvalidExpiration() -> anyhow::Error {
-    Errorf("Exactly one of Days (positive integer) or Date (positive ISO 8601 format) should be present inside Expiration.".to_string())
+pub(crate) fn err_lifecycle_invalid_expiration() -> anyhow::Error {
+    errorf("Exactly one of Days (positive integer) or Date (positive ISO 8601 format) should be present inside Expiration.".to_string())
 }
-pub(crate) fn errLifecycleInvalidDeleteMarker() -> anyhow::Error {
-    Errorf("Delete marker cannot be specified with Days or Date in a Lifecycle Expiration Policy".to_string())
+pub(crate) fn err_lifecycle_invalid_delete_marker() -> anyhow::Error {
+    errorf("Delete marker cannot be specified with Days or Date in a Lifecycle Expiration Policy".to_string())
 }
-pub(crate) fn errLifecycleDateNotMidnight() -> anyhow::Error {
-    Errorf("'Date' must be at midnight GMT".to_string())
+pub(crate) fn err_lifecycle_date_not_midnight() -> anyhow::Error {
+    errorf("'Date' must be at midnight GMT".to_string())
 }
-pub(crate) fn errLifecycleInvalidDeleteAll() -> anyhow::Error {
-    Errorf("Days (positive integer) should be present inside Expiration with ExpiredObjectAllVersions.".to_string())
+pub(crate) fn err_lifecycle_invalid_delete_all() -> anyhow::Error {
+    errorf("Days (positive integer) should be present inside Expiration with ExpiredObjectAllVersions.".to_string())
 }
 
 /// ExpirationDays is a type alias to unmarshal Days in Expiration
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExpirationDays(pub isize);
 
-impl xml_Unmarshaler for ExpirationDays {
+impl XmlUnmarshaler for ExpirationDays {
     /// UnmarshalXML parses number of days from Expiration and validates if
     /// greater than zero
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
-        let mut numDays: isize = 0;
-        d.DecodeElement(&mut numDays, startElement)?;
-        if numDays <= 0 {
-            return Err(errLifecycleInvalidDays());
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+        let mut num_days: isize = 0;
+        d.decode_element(&mut num_days, start_element)?;
+        if num_days <= 0 {
+            return Err(err_lifecycle_invalid_days());
         }
-        *self = ExpirationDays(numDays);
+        *self = ExpirationDays(num_days);
         Ok(())
     }
 }
 
-impl xml_Marshaler for ExpirationDays {
+impl XmlMarshaler for ExpirationDays {
     /// MarshalXML encodes number of days to expire if it is non-zero and
     /// encodes empty string otherwise
-    fn MarshalXML(&self, e: &mut xml_Encoder, startElement: xml_StartElement) -> Result<()> {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
         if self.0 == 0 {
             return Ok(());
         }
-        e.EncodeElement(&self.0, startElement)
+        e.encode_element(&self.0, start_element)
     }
 }
 
@@ -62,86 +62,88 @@ impl xml_Marshaler for ExpirationDays {
 /// Date in Expiration
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct ExpirationDate {
-    pub Time: Timestamp,
+    #[serde(rename = "Time")]
+    pub time: Timestamp,
 }
 
 impl Default for ExpirationDate {
     fn default() -> Self {
-        ExpirationDate { Time: zeroTime() }
+        ExpirationDate { time: zero_time() }
     }
 }
 
 impl ExpirationDate {
     /// time.Time.IsZero (promoted)
-    pub fn IsZero(&self) -> bool {
-        isZeroTime(&self.Time)
+    pub fn is_zero(&self) -> bool {
+        is_zero_time(&self.time)
     }
 }
 
-impl xml_Unmarshaler for ExpirationDate {
+impl XmlUnmarshaler for ExpirationDate {
     /// UnmarshalXML parses date from Expiration and validates date format
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
-        let mut dateStr = String::new();
-        d.DecodeElement(&mut dateStr, startElement)?;
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+        let mut date_str = String::new();
+        d.decode_element(&mut date_str, start_element)?;
         // While AWS documentation mentions that the date specified
         // must be present in ISO 8601 format, in reality they allow
         // users to provide RFC 3339 compliant dates.
-        let Ok(expDate) = DateTime::parse_from_rfc3339(&dateStr) else {
-            return Err(errLifecycleInvalidDate());
+        let Ok(exp_date) = DateTime::parse_from_rfc3339(&date_str) else {
+            return Err(err_lifecycle_invalid_date());
         };
         // Allow only date timestamp specifying midnight GMT
-        let (hr, m, sec) = (expDate.hour(), expDate.minute(), expDate.second());
-        let nsec = expDate.nanosecond();
+        let (hr, m, sec) = (exp_date.hour(), exp_date.minute(), exp_date.second());
+        let nsec = exp_date.nanosecond();
         // loc.String() != time.UTC.String(): only the literal "Z" zone is UTC in Go
-        let isUTC = dateStr.ends_with('Z') || dateStr.ends_with('z');
-        if hr != 0 || m != 0 || sec != 0 || nsec != 0 || !isUTC {
-            return Err(errLifecycleDateNotMidnight());
+        let is_utc = date_str.ends_with('Z') || date_str.ends_with('z');
+        if hr != 0 || m != 0 || sec != 0 || nsec != 0 || !is_utc {
+            return Err(err_lifecycle_date_not_midnight());
         }
 
-        *self = ExpirationDate { Time: Timestamp(expDate.with_timezone(&Utc)) };
+        *self = ExpirationDate { time: Timestamp(exp_date.with_timezone(&Utc)) };
         Ok(())
     }
 }
 
-impl xml_Marshaler for ExpirationDate {
+impl XmlMarshaler for ExpirationDate {
     /// MarshalXML encodes expiration date if it is non-zero and encodes
     /// empty string otherwise
-    fn MarshalXML(&self, e: &mut xml_Encoder, startElement: xml_StartElement) -> Result<()> {
-        if self.IsZero() {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+        if self.is_zero() {
             return Ok(());
         }
-        e.EncodeElement(&self.Time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), startElement)
+        e.encode_element(&self.time.format("%Y-%m-%dT%H:%M:%SZ").to_string(), start_element)
     }
 }
 
 /// ExpireDeleteMarker represents value of ExpiredObjectDeleteMarker field in Expiration XML element.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(crate) struct ExpireDeleteMarker {
-    pub Boolean: Boolean, // embedded
+    #[serde(rename = "Boolean")]
+    pub boolean: Boolean, // embedded
 }
 
 // embedded-field promotion (e.DeleteMarker.set / .val)
 impl std::ops::Deref for ExpireDeleteMarker {
     type Target = Boolean;
     fn deref(&self) -> &Boolean {
-        &self.Boolean
+        &self.boolean
     }
 }
 impl std::ops::DerefMut for ExpireDeleteMarker {
     fn deref_mut(&mut self) -> &mut Boolean {
-        &mut self.Boolean
+        &mut self.boolean
     }
 }
 
-impl xml_Marshaler for ExpireDeleteMarker {
-    fn MarshalXML(&self, e: &mut xml_Encoder, startElement: xml_StartElement) -> Result<()> {
-        self.Boolean.MarshalXML(e, startElement)
+impl XmlMarshaler for ExpireDeleteMarker {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
+        self.boolean.marshal_xml(e, start_element)
     }
 }
 
-impl xml_Unmarshaler for ExpireDeleteMarker {
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
-        self.Boolean.UnmarshalXML(d, startElement)
+impl XmlUnmarshaler for ExpireDeleteMarker {
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
+        self.boolean.unmarshal_xml(d, start_element)
     }
 }
 
@@ -150,76 +152,82 @@ impl xml_Unmarshaler for ExpireDeleteMarker {
 pub struct Boolean {
     pub val: bool,
     pub set: bool,
-    pub Unused: (), // Needed for GOB compatibility
+    #[serde(rename = "Unused")]
+    pub unused: (), // Needed for GOB compatibility
 }
 
 /// Expiration - expiration actions for a rule in lifecycle configuration.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Expiration {
-    pub XMLName: xml_Name,                // `xml:"Expiration"`
-    pub Days: ExpirationDays,             // `xml:"Days,omitempty"`
-    pub(crate) Date: ExpirationDate,             // `xml:"Date,omitempty"`
-    pub(crate) DeleteMarker: ExpireDeleteMarker, // `xml:"ExpiredObjectDeleteMarker"`
+    #[serde(rename = "XMLName")]
+    pub xml_name: XmlName,                // `xml:"Expiration"`
+    #[serde(rename = "Days")]
+    pub days: ExpirationDays,             // `xml:"Days,omitempty"`
+    #[serde(rename = "Date")]
+    pub(crate) date: ExpirationDate,             // `xml:"Date,omitempty"`
+    #[serde(rename = "DeleteMarker")]
+    pub(crate) delete_marker: ExpireDeleteMarker, // `xml:"ExpiredObjectDeleteMarker"`
     // Indicates whether s3.lite will remove all versions. If set to true, all versions will be deleted;
     // if set to false the policy takes no action. This action uses the Days/Date to expire objects.
     // This check is verified for latest version of the object.
-    pub DeleteAll: Boolean, // `xml:"ExpiredObjectAllVersions"`
+    #[serde(rename = "DeleteAll")]
+    pub delete_all: Boolean, // `xml:"ExpiredObjectAllVersions"`
 
     pub set: bool,
 }
 
-impl xml_Marshaler for Boolean {
+impl XmlMarshaler for Boolean {
     /// MarshalXML encodes delete marker boolean into an XML form.
-    fn MarshalXML(&self, e: &mut xml_Encoder, startElement: xml_StartElement) -> Result<()> {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
         if !self.set {
             return Ok(());
         }
-        e.EncodeElement(&self.val, startElement)
+        e.encode_element(&self.val, start_element)
     }
 }
 
-impl xml_Unmarshaler for Boolean {
+impl XmlUnmarshaler for Boolean {
     /// UnmarshalXML decodes delete marker boolean from the XML form.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         let mut exp = false;
-        d.DecodeElement(&mut exp, startElement)?;
+        d.decode_element(&mut exp, start_element)?;
         self.val = exp;
         self.set = true;
         Ok(())
     }
 }
 
-impl xml_Marshaler for Expiration {
+impl XmlMarshaler for Expiration {
     /// MarshalXML encodes expiration field into an XML form.
-    fn MarshalXML(&self, enc: &mut xml_Encoder, startElement: xml_StartElement) -> Result<()> {
+    fn marshal_xml(&self, enc: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
         if !self.set {
             return Ok(());
         }
         // type expirationWrapper Expiration ; enc.EncodeElement(expirationWrapper(e), startElement)
-        enc.EncodeStart(&startElement)?;
-        if self.Days.0 != 0 {
-            enc.EncodeElement(&self.Days, xml_Start("Days"))?;
+        enc.encode_start(&start_element)?;
+        if self.days.0 != 0 {
+            enc.encode_element(&self.days, xml_start("Days"))?;
         }
-        enc.EncodeElement(&self.Date, xml_Start("Date"))?;
-        enc.EncodeElement(&self.DeleteMarker, xml_Start("ExpiredObjectDeleteMarker"))?;
-        enc.EncodeElement(&self.DeleteAll, xml_Start("ExpiredObjectAllVersions"))?;
-        enc.EncodeEnd(&startElement.Name)
+        enc.encode_element(&self.date, xml_start("Date"))?;
+        enc.encode_element(&self.delete_marker, xml_start("ExpiredObjectDeleteMarker"))?;
+        enc.encode_element(&self.delete_all, xml_start("ExpiredObjectAllVersions"))?;
+        enc.encode_end(&start_element.name)
     }
 }
 
-impl xml_Unmarshaler for Expiration {
+impl XmlUnmarshaler for Expiration {
     /// UnmarshalXML decodes expiration field from the XML form.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start_element: &XmlStartElement) -> Result<()> {
         // type expirationWrapper Expiration ; var exp expirationWrapper
         let mut exp = Expiration::default();
-        exp.XMLName = startElement.Name.clone();
-        while let Some(se) = d.NextStart()? {
-            match se.Name.Local.as_str() {
-                "Days" => d.DecodeElement(&mut exp.Days, &se)?,
-                "Date" => d.DecodeElement(&mut exp.Date, &se)?,
-                "ExpiredObjectDeleteMarker" => d.DecodeElement(&mut exp.DeleteMarker, &se)?,
-                "ExpiredObjectAllVersions" => d.DecodeElement(&mut exp.DeleteAll, &se)?,
-                _ => d.Skip()?,
+        exp.xml_name = start_element.name.clone();
+        while let Some(se) = d.next_start()? {
+            match se.name.local.as_str() {
+                "Days" => d.decode_element(&mut exp.days, &se)?,
+                "Date" => d.decode_element(&mut exp.date, &se)?,
+                "ExpiredObjectDeleteMarker" => d.decode_element(&mut exp.delete_marker, &se)?,
+                "ExpiredObjectAllVersions" => d.decode_element(&mut exp.delete_all, &se)?,
+                _ => d.skip()?,
             }
         }
         *self = exp;
@@ -230,45 +238,45 @@ impl xml_Unmarshaler for Expiration {
 
 impl Expiration {
     /// Validate - validates the "Expiration" element
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         if !self.set {
             return Ok(());
         }
 
         // DeleteMarker cannot be specified if date or dates are specified.
-        if (!self.IsDaysNull() || !self.IsDateNull()) && self.DeleteMarker.set {
-            return Err(errLifecycleInvalidDeleteMarker());
+        if (!self.is_days_null() || !self.is_date_null()) && self.delete_marker.set {
+            return Err(err_lifecycle_invalid_delete_marker());
         }
 
-        if !self.DeleteMarker.set && !self.DeleteAll.set && self.IsDaysNull() && self.IsDateNull() {
-            return Err(errXMLNotWellFormed());
+        if !self.delete_marker.set && !self.delete_all.set && self.is_days_null() && self.is_date_null() {
+            return Err(err_xml_not_well_formed());
         }
 
         // Both expiration days and date are specified
-        if !self.IsDaysNull() && !self.IsDateNull() {
-            return Err(errLifecycleInvalidExpiration());
+        if !self.is_days_null() && !self.is_date_null() {
+            return Err(err_lifecycle_invalid_expiration());
         }
 
         // DeleteAll set without expiration days
-        if self.DeleteAll.set && self.IsDaysNull() {
-            return Err(errLifecycleInvalidDeleteAll());
+        if self.delete_all.set && self.is_days_null() {
+            return Err(err_lifecycle_invalid_delete_all());
         }
 
         Ok(())
     }
 
     /// IsDaysNull returns true if days field is null
-    pub(crate) fn IsDaysNull(&self) -> bool {
-        self.Days == ExpirationDays(0)
+    pub(crate) fn is_days_null(&self) -> bool {
+        self.days == ExpirationDays(0)
     }
 
     /// IsDateNull returns true if date field is null
-    pub(crate) fn IsDateNull(&self) -> bool {
-        self.Date.IsZero()
+    pub(crate) fn is_date_null(&self) -> bool {
+        self.date.is_zero()
     }
 
     /// IsNull returns true if both date and days fields are null
-    pub fn IsNull(&self) -> bool {
-        self.IsDaysNull() && self.IsDateNull()
+    pub fn is_null(&self) -> bool {
+        self.is_days_null() && self.is_date_null()
     }
 }

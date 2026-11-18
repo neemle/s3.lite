@@ -69,9 +69,9 @@ pub trait RpcClientHost: Send + Sync + 'static {
 pub struct DefaultRpcClientHost;
 impl RpcClientHost for DefaultRpcClientHost {}
 
-pub fn internodeTransport(host: &dyn RpcClientHost) -> Arc<dyn crate::internal::rest::RoundTripper> {
+pub fn internode_transport(host: &dyn RpcClientHost) -> Arc<dyn crate::internal::rest::RoundTripper> {
     match host.internode_transport() {
-        Some(t) => Arc::new(xhttp::restAdapter(t)),
+        Some(t) => Arc::new(xhttp::RestAdapter(t)),
         None => Arc::new(NoTransport),
     }
 }
@@ -80,7 +80,7 @@ struct NoTransport;
 
 #[async_trait::async_trait]
 impl crate::internal::rest::RoundTripper for NoTransport {
-    async fn RoundTrip(
+    async fn round_trip(
         &self,
         _req: crate::internal::rest::HttpRequest,
     ) -> anyhow::Result<crate::internal::rest::HttpResponse> {

@@ -7,7 +7,7 @@ use super::*;
 
 // FilterMaxUsed will filter out any pools that has used percent bigger than max,
 // unless all have that, in which case all are preserved.
-pub(crate) fn serverPoolsAvailableSpace_FilterMaxUsed(p: &mut serverPoolsAvailableSpace, maxUsed: i32) {
+pub(crate) fn server_pools_available_space_filter_max_used(p: &mut ServerPoolsAvailableSpace, max_used: i32) {
     // We aren't modifying p, only entries in it, so we don't need to receive a pointer.
     if p.len() <= 1 {
         // Nothing to do.
@@ -15,7 +15,7 @@ pub(crate) fn serverPoolsAvailableSpace_FilterMaxUsed(p: &mut serverPoolsAvailab
     }
     let mut ok = false;
     for z in p.iter() {
-        if z.Available > 0 && z.MaxUsedPct < maxUsed {
+        if z.available > 0 && z.max_used_pct < max_used {
             ok = true;
             break;
         }
@@ -29,49 +29,49 @@ pub(crate) fn serverPoolsAvailableSpace_FilterMaxUsed(p: &mut serverPoolsAvailab
     // Remove entries that are above.
     for i in 0..p.len() {
         let z = p[i].clone();
-        if z.Available > 0 && z.MaxUsedPct < maxUsed {
+        if z.available > 0 && z.max_used_pct < max_used {
             continue;
         }
-        p[i].Available = 0;
+        p[i].available = 0;
     }
 }
 
 // Method-call syntax for the Go methods on the serverPoolsAvailableSpace slice type.
-pub trait serverPoolsAvailableSpaceExt {
-    fn TotalAvailable(&self) -> u64;
-    fn FilterMaxUsed(&mut self, maxUsed: i32);
+pub trait ServerPoolsAvailableSpaceExt {
+    fn total_available(&self) -> u64;
+    fn filter_max_used(&mut self, max_used: i32);
 }
 
-impl serverPoolsAvailableSpaceExt for serverPoolsAvailableSpace {
-    fn TotalAvailable(&self) -> u64 {
-        serverPoolsAvailableSpace_TotalAvailable(self)
+impl ServerPoolsAvailableSpaceExt for ServerPoolsAvailableSpace {
+    fn total_available(&self) -> u64 {
+        server_pools_available_space_total_available(self)
     }
-    fn FilterMaxUsed(&mut self, maxUsed: i32) {
-        serverPoolsAvailableSpace_FilterMaxUsed(self, maxUsed)
+    fn filter_max_used(&mut self, max_used: i32) {
+        server_pools_available_space_filter_max_used(self, max_used)
     }
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // getAvailablePoolIdx will return an index that can hold size bytes.
     // -1 is returned if no serverPools have available space for the size given.
-    pub(crate) async fn getAvailablePoolIdx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> i32 {
-        let mut serverPools = self.getServerPoolsAvailableSpace(ctx, bucket, object, size).await;
-        serverPools.FilterMaxUsed(100 - (100.0 * diskReserveFraction) as i32);
-        let total = serverPools.TotalAvailable();
+    pub(crate) async fn get_available_pool_idx(&self, ctx: &Ctx, bucket: &str, object: &str, size: i64) -> i32 {
+        let mut server_pools = self.get_server_pools_available_space(ctx, bucket, object, size).await;
+        server_pools.filter_max_used(100 - (100.0 * DISK_RESERVE_FRACTION) as i32);
+        let total = server_pools.total_available();
         if total == 0 {
             return -1;
         }
         // choose when we reach this many
         let choose = rand::random::<u64>() % total;
-        let mut atTotal = 0u64;
-        for pool in serverPools.iter() {
-            atTotal += pool.Available;
-            if atTotal > choose && pool.Available > 0 {
-                return pool.Index as i32;
+        let mut at_total = 0u64;
+        for pool in server_pools.iter() {
+            at_total += pool.available;
+            if at_total > choose && pool.available > 0 {
+                return pool.index as i32;
             }
         }
         // Should not happen, but print values just in case.
-        storageLogIf(ctx, Some(&anyhow!("reached end of serverPools (total: {total}, atTotal: {atTotal}, choose: {choose})")), &[]);
+        storage_log_if(ctx, Some(&anyhow!("reached end of serverPools (total: {total}, atTotal: {at_total}, choose: {choose})")), &[]);
         -1
     }
 
@@ -79,64 +79,64 @@ impl erasureServerPools {
     // If there is not enough space the pool will return 0 bytes available.
     // The size of each will be multiplied by the number of sets.
     // Negative sizes are seen as 0 bytes.
-    pub(crate) async fn getServerPoolsAvailableSpace(&self, _ctx: &Ctx, bucket: &str, object: &str, size: i64) -> serverPoolsAvailableSpace {
-        let mut serverPools: serverPoolsAvailableSpace = vec![poolAvailableSpace::default(); self.serverPools.len()];
+    pub(crate) async fn get_server_pools_available_space(&self, _ctx: &Ctx, bucket: &str, object: &str, size: i64) -> ServerPoolsAvailableSpace {
+        let mut server_pools: ServerPoolsAvailableSpace = vec![PoolAvailableSpace::default(); self.server_pools.len()];
 
-        let mut storageInfos: Vec<Option<Vec<Option<DiskInfo>>>> = vec![None; self.serverPools.len()];
-        let mut nSets = vec![0usize; self.serverPools.len()];
+        let mut storage_infos: Vec<Option<Vec<Option<DiskInfo>>>> = vec![None; self.server_pools.len()];
+        let mut n_sets = vec![0usize; self.server_pools.len()];
         let mut futs = Vec::new();
-        for index in 0..self.serverPools.len() {
+        for index in 0..self.server_pools.len() {
             // Skip suspended pools or pools participating in rebalance for any new
             // I/O.
-            if self.IsSuspended(index) || self.IsPoolRebalancing(index) {
+            if self.is_suspended(index) || self.is_pool_rebalancing(index) {
                 continue;
             }
-            let pool = self.serverPools[index].clone();
-            nSets[index] = pool.setCount;
+            let pool = self.server_pools[index].clone();
+            n_sets[index] = pool.set_count;
             futs.push(async move {
                 // Get the set where it would be placed.
-                (index, getDiskInfos(&pool.getHashedSet(object).getDisks()).await)
+                (index, get_disk_infos(&pool.get_hashed_set(object).get_disks()).await)
             });
         }
 
         // Wait for the go routines.
         for (index, infos) in join_all(futs).await {
-            storageInfos[index] = Some(infos);
+            storage_infos[index] = Some(infos);
         }
 
-        for (i, zinfo) in storageInfos.iter().enumerate() {
+        for (i, zinfo) in storage_infos.iter().enumerate() {
             let Some(zinfo) = zinfo else {
-                serverPools[i] = poolAvailableSpace {
-                    Index: i,
+                server_pools[i] = PoolAvailableSpace {
+                    index: i,
                     ..Default::default()
                 };
                 continue;
             };
             let mut available = 0u64;
             if !self.sys().is_meta_bucket(bucket) {
-                match hasSpaceFor(self.deps.rt, zinfo, size) {
+                match has_space_for(self.deps.rt, zinfo, size) {
                     Ok(true) => {}
                     _ => {
-                        serverPools[i] = poolAvailableSpace { Index: i, ..Default::default() };
+                        server_pools[i] = PoolAvailableSpace { index: i, ..Default::default() };
                         continue;
                     }
                 }
             }
-            let mut maxUsedPct = 0;
+            let mut max_used_pct = 0;
             for disk in zinfo.iter() {
                 let disk = match disk {
                     None => continue,
                     Some(d) => d,
                 };
-                if disk.Total == 0 {
+                if disk.total == 0 {
                     continue;
                 }
-                available += disk.Total - disk.Used;
+                available += disk.total - disk.used;
 
                 // set maxUsedPct to the value from the disk with the least space percentage.
-                let pctUsed = (disk.Used * 100 / disk.Total) as i32;
-                if pctUsed > maxUsedPct {
-                    maxUsedPct = pctUsed;
+                let pct_used = (disk.used * 100 / disk.total) as i32;
+                if pct_used > max_used_pct {
+                    max_used_pct = pct_used;
                 }
             }
 
@@ -145,34 +145,34 @@ impl erasureServerPools {
             // This will compensate for differences in set sizes
             // when choosing destination pool.
             // Different set sizes are already compensated by less disks.
-            available *= nSets[i] as u64;
+            available *= n_sets[i] as u64;
 
-            serverPools[i] = poolAvailableSpace {
-                Index: i,
-                Available: available,
-                MaxUsedPct: maxUsedPct,
+            server_pools[i] = PoolAvailableSpace {
+                index: i,
+                available: available,
+                max_used_pct: max_used_pct,
             };
         }
-        serverPools
+        server_pools
     }
 }
 
 // PoolObjInfo represents the state of current object version per pool
 #[derive(Clone)]
 pub(crate) struct PoolObjInfo {
-    pub Index: usize,
-    pub ObjInfo: ObjectInfo,
-    pub Err: Option<s3lite_errkit::Shared>,
+    pub index: usize,
+    pub obj_info: ObjectInfo,
+    pub err: Option<s3lite_errkit::Shared>,
 }
 
 impl Default for PoolObjInfo {
     fn default() -> Self {
-        PoolObjInfo { Index: 0, ObjInfo: ObjectInfo::default(), Err: None }
+        PoolObjInfo { index: 0, obj_info: ObjectInfo::default(), err: None }
     }
 }
 
 #[derive(Clone)]
-pub(crate) struct poolErrs {
-    pub Index: usize,
-    pub Err: Option<s3lite_errkit::Shared>,
+pub(crate) struct PoolErrs {
+    pub index: usize,
+    pub err: Option<s3lite_errkit::Shared>,
 }

@@ -5,9 +5,9 @@ use s3lite_hash::internal::hash::*;
 #[test]
 fn single_checksum_header_is_decoded() {
     let h = headers(&[("x-amz-checksum-crc32", DIGITS_CRC32_B64)]);
-    let c = GetContentChecksum(&h).unwrap().expect("checksum");
-    assert_eq!((c.Type, c.Encoded.as_str(), c.Raw.len()), (ChecksumCRC32, DIGITS_CRC32_B64, 4));
-    assert!(GetContentChecksum(&http::HeaderMap::new()).unwrap().is_none(), "no header, no checksum");
+    let c = get_content_checksum(&h).unwrap().expect("checksum");
+    assert_eq!((c.type_, c.encoded.as_str(), c.raw.len()), (CHECKSUM_CRC32, DIGITS_CRC32_B64, 4));
+    assert!(get_content_checksum(&http::HeaderMap::new()).unwrap().is_none(), "no header, no checksum");
 }
 
 #[test]
@@ -17,7 +17,7 @@ fn malformed_values_and_unknown_checksum_headers_are_invalid() {
     let unknown = headers(&[("x-amz-checksum-md5", "AAAA")]);
     let algo_only = headers(&[("x-amz-checksum-algorithm", "FOO")]);
     for h in [wrong_len, not_b64, unknown, algo_only] {
-        let err = GetContentChecksum(&h).unwrap_err();
+        let err = get_content_checksum(&h).unwrap_err();
         assert!(s3lite_errkit::find::<_, InvalidChecksumError>(&err).is_some(), "{err}");
     }
 }
@@ -25,58 +25,58 @@ fn malformed_values_and_unknown_checksum_headers_are_invalid() {
 #[test]
 fn full_object_type_requires_a_mergeable_algorithm() {
     let ok = headers(&[("x-amz-checksum-algorithm", "CRC32C"), ("x-amz-checksum-type", "FULL_OBJECT"), ("x-amz-checksum-crc32c", DIGITS_CRC32C_B64)]);
-    let c = GetContentChecksum(&ok).unwrap().unwrap();
-    assert!(c.Type.FullObjectRequested() && c.Type.Is(ChecksumCRC32C));
+    let c = get_content_checksum(&ok).unwrap().unwrap();
+    assert!(c.type_.full_object_requested() && c.type_.is(CHECKSUM_CRC32_C));
     let sha = headers(&[("x-amz-checksum-algorithm", "SHA256"), ("x-amz-checksum-type", "FULL_OBJECT"), ("x-amz-checksum-sha256", "AAAA")]);
-    assert!(GetContentChecksum(&sha).is_err());
+    assert!(get_content_checksum(&sha).is_err());
     let crc64_composite = headers(&[("x-amz-checksum-algorithm", "CRC64NVME"), ("x-amz-checksum-type", "COMPOSITE")]);
-    assert!(GetContentChecksum(&crc64_composite).is_err());
+    assert!(get_content_checksum(&crc64_composite).is_err());
 }
 
 #[test]
 fn trailer_announces_a_trailing_checksum() {
     let h = headers(&[("x-amz-trailer", "x-amz-checksum-crc32c")]);
-    let c = GetContentChecksum(&h).unwrap().unwrap();
-    assert!(c.Type.Trailing() && c.Type.Is(ChecksumCRC32C));
-    assert!(c.Encoded.is_empty(), "the value arrives with the trailer");
+    let c = get_content_checksum(&h).unwrap().unwrap();
+    assert!(c.type_.trailing() && c.type_.is(CHECKSUM_CRC32_C));
+    assert!(c.encoded.is_empty(), "the value arrives with the trailer");
 }
 
 #[test]
 fn trailer_with_a_value_already_in_the_headers_uses_it() {
     let h = headers(&[("x-amz-trailer", "x-amz-checksum-crc32"), ("x-amz-checksum-crc32", DIGITS_CRC32_B64)]);
-    let c = GetContentChecksum(&h).unwrap().unwrap();
-    assert!(!c.Type.Trailing());
-    assert_eq!(c.Encoded, DIGITS_CRC32_B64);
+    let c = get_content_checksum(&h).unwrap().unwrap();
+    assert!(!c.type_.trailing());
+    assert_eq!(c.encoded, DIGITS_CRC32_B64);
     let bad = headers(&[("x-amz-trailer", "x-amz-checksum-crc32"), ("x-amz-checksum-crc32", "AAAA")]);
-    assert!(GetContentChecksum(&bad).is_err(), "an unparsable client value is an error, not a skipped check");
+    assert!(get_content_checksum(&bad).is_err(), "an unparsable client value is an error, not a skipped check");
 }
 
 #[test]
 fn trailer_with_duplicate_or_unknown_checksums_is_rejected() {
     let dup = headers(&[("x-amz-trailer", "x-amz-checksum-crc32, x-amz-checksum-crc32c")]);
-    assert!(GetContentChecksum(&dup).is_err(), "only one checksum may be announced");
+    assert!(get_content_checksum(&dup).is_err(), "only one checksum may be announced");
     let unknown = headers(&[("x-amz-trailer", "x-amz-checksum-bogus")]);
-    assert!(GetContentChecksum(&unknown).is_err());
+    assert!(get_content_checksum(&unknown).is_err());
     let bad_type = headers(&[("x-amz-trailer", "x-amz-checksum-crc32"), ("x-amz-checksum-type", "NOPE")]);
-    assert!(GetContentChecksum(&bad_type).is_err());
+    assert!(get_content_checksum(&bad_type).is_err());
 }
 
 #[test]
 fn header_derived_types() {
     let h = headers(&[("x-amz-checksum-algorithm", "crc32"), ("x-amz-checksum-type", "FULL_OBJECT")]);
-    assert_eq!(NewChecksumHeader(&h), ChecksumCRC32 | ChecksumFullObject);
-    assert!(isSupportedChecksumHeader("X-Amz-Checksum-Mode"));
-    assert!(isSupportedChecksumHeader("x-amz-checksum-sha1"));
-    assert!(!isSupportedChecksumHeader("x-amz-checksum-md5"));
-    assert!(hasUnsupportedChecksumHeader(&headers(&[("x-amz-checksum-md5", "x")])));
-    assert!(!hasUnsupportedChecksumHeader(&headers(&[("x-amz-checksum-crc32", "x")])));
+    assert_eq!(new_checksum_header(&h), CHECKSUM_CRC32 | CHECKSUM_FULL_OBJECT);
+    assert!(is_supported_checksum_header("X-Amz-Checksum-Mode"));
+    assert!(is_supported_checksum_header("x-amz-checksum-sha1"));
+    assert!(!is_supported_checksum_header("x-amz-checksum-md5"));
+    assert!(has_unsupported_checksum_header(&headers(&[("x-amz-checksum-md5", "x")])));
+    assert!(!has_unsupported_checksum_header(&headers(&[("x-amz-checksum-crc32", "x")])));
 }
 
 #[test]
 fn checksum_map_view_is_empty_for_invalid_checksums() {
-    let c = NewChecksumFromData(ChecksumCRC32, DIGITS).unwrap();
-    let m = c.AsMap().unwrap();
+    let c = new_checksum_from_data(CHECKSUM_CRC32, DIGITS).unwrap();
+    let m = c.as_map().unwrap();
     assert_eq!(m["CRC32"], DIGITS_CRC32_B64);
     assert_eq!(m["x-amz-checksum-type"], "FULL_OBJECT");
-    assert!(Checksum { Type: ChecksumInvalid, ..Default::default() }.AsMap().is_none());
+    assert!(Checksum { type_: CHECKSUM_INVALID, ..Default::default() }.as_map().is_none());
 }

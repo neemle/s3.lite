@@ -13,137 +13,137 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use super::*;
 
-pub(crate) const throttleDeadline: Duration = Duration::from_secs(3600);
-pub use s3lite_types::reloc::replication::{ObjectLockLegalHoldTimestamp, ObjectLockRetentionTimestamp, ReplicaStatus, ReplicaTimestamp, ReplicationReset, ReplicationSsecChecksumHeader, ReplicationStatus, ReplicationTimestamp, TaggingTimestamp};
+pub(crate) const THROTTLE_DEADLINE: Duration = Duration::from_secs(3600);
+pub use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP, REPLICA_STATUS, REPLICA_TIMESTAMP, REPLICATION_RESET, REPLICATION_SSEC_CHECKSUM_HEADER, REPLICATION_STATUS, REPLICATION_TIMESTAMP, TAGGING_TIMESTAMP};
 // time.Time zero value is s3lite_time::Timestamp::default() (year 1) in this port.
-pub(super) fn tIsZero(t: &Timestamp) -> bool {
+pub(super) fn t_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 /// gets replication config associated to a given bucket name.
-pub async fn getReplicationConfig(buckets: &BucketsState, ctx: &Ctx, bucketName: &str) -> Result<Option<replication::Config>> {
-    let (rCfg, _) = match buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucketName).await {
+pub async fn get_replication_config(buckets: &BucketsState, ctx: &Ctx, bucket_name: &str) -> Result<Option<replication::Config>> {
+    let (r_cfg, _) = match buckets.bucket_metadata_sys.get_replication_config(ctx, bucket_name).await {
         Ok(v) => v,
         Err(err) => {
-            if !s3lite_errkit::has(&err, &BucketReplicationConfigNotFound { Bucket: bucketName.to_string(), ..Default::default() }) {
+            if !s3lite_errkit::has(&err, &BucketReplicationConfigNotFound { bucket: bucket_name.to_string(), ..Default::default() }) {
                 return Err(err);
             }
             return Ok(None);
         }
     };
-    Ok(Some(rCfg.as_ref().clone()))
+    Ok(Some(r_cfg.as_ref().clone()))
 }
 
 /// validateReplicationDestination returns error if replication destination bucket missing or not configured
 /// It also returns true if replication destination is same as this server.
-pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, bucket: &str, rCfg: &replication::Config, opts: Option<&validateReplicationDestinationOptions>) -> (bool, APIError) {
+pub async fn validate_replication_destination(app: &'static AppState, ctx: &Ctx, bucket: &str, r_cfg: &replication::Config, opts: Option<&ValidateReplicationDestinationOptions>) -> (bool, APIError) {
     let repl = &app.repl;
-    let default_opts = validateReplicationDestinationOptions::default();
+    let default_opts = ValidateReplicationDestinationOptions::default();
     let opts = opts.unwrap_or(&default_opts);
     let mut arns: Vec<String> = Vec::new();
-    if !rCfg.RoleArn.is_empty() {
-        arns.push(rCfg.RoleArn.clone());
+    if !r_cfg.role_arn.is_empty() {
+        arns.push(r_cfg.role_arn.clone());
     } else {
-        for rule in rCfg.Rules.iter() {
-            arns.push(rule.Destination.String());
+        for rule in r_cfg.rules.iter() {
+            arns.push(rule.destination.string());
         }
     }
-    let mut sameTarget = false;
-    for arnStr in arns.iter() {
-        let arn = match admin_types::ParseARN(arnStr) {
+    let mut same_target = false;
+    for arn_str in arns.iter() {
+        let arn = match admin_types::parse_arn(arn_str) {
             Ok(a) => a,
             Err(err) => {
-                return (sameTarget, errorCodes.ToAPIErrWithErr(ErrBucketRemoteArnInvalid, Some(&err)));
+                return (same_target, ERROR_CODES.to_api_err_with_err(ERR_BUCKET_REMOTE_ARN_INVALID, Some(&err)));
             }
         };
-        if arn.Type != admin_types::ReplicationService {
-            return (sameTarget, toAPIError(ctx, &anyhow::Error::new(BucketRemoteArnTypeInvalid { Bucket: bucket.to_string(), ..Default::default() })));
+        if arn.type_ != admin_types::REPLICATION_SERVICE {
+            return (same_target, to_api_error(ctx, &anyhow::Error::new(BucketRemoteArnTypeInvalid { bucket: bucket.to_string(), ..Default::default() })));
         }
-        let clnt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, arnStr);
+        let clnt = repl.bucket_target_sys.get_remote_target_client(bucket, arn_str);
         let Some(clnt) = clnt else {
             return (
-                sameTarget,
-                toAPIError(
+                same_target,
+                to_api_error(
                     ctx,
                     &anyhow::Error::new(BucketRemoteTargetNotFound {
-                        Bucket: bucket.to_string(),
+                        bucket: bucket.to_string(),
                         ..Default::default()
                     }),
                 ),
             );
         };
-        if opts.CheckRemoteBucket {
+        if opts.check_remote_bucket {
             // validate remote bucket
-            let found = match clnt.BucketExists(ctx, &arn.Bucket).await {
+            let found = match clnt.bucket_exists(ctx, &arn.bucket).await {
                 Ok(f) => f,
                 Err(err) => {
-                    return (sameTarget, errorCodes.ToAPIErrWithErr(ErrRemoteDestinationNotFoundError, Some(&err)));
+                    return (same_target, ERROR_CODES.to_api_err_with_err(ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, Some(&err)));
                 }
             };
             if !found {
-                return (sameTarget, errorCodes.ToAPIErrWithErr(ErrRemoteDestinationNotFoundError, Some(&anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: arn.Bucket.clone(), ..Default::default() }))));
+                return (same_target, ERROR_CODES.to_api_err_with_err(ERR_REMOTE_DESTINATION_NOT_FOUND_ERROR, Some(&anyhow::Error::new(BucketRemoteTargetNotFound { bucket: arn.bucket.clone(), ..Default::default() }))));
             }
-            if let Ok(ret) = app.buckets.bucket_object_lock_sys.Get(bucket).await
-                && ret.LockEnabled {
-                    let lock = match clnt.GetObjectLockConfig(ctx, &arn.Bucket).await {
+            if let Ok(ret) = app.buckets.bucket_object_lock_sys.get_value(bucket).await
+                && ret.lock_enabled {
+                    let lock = match clnt.get_object_lock_config(ctx, &arn.bucket).await {
                         Ok((lock, _, _, _)) => lock,
                         Err(err) => {
-                            return (sameTarget, errorCodes.ToAPIErrWithErr(ErrReplicationDestinationMissingLock, Some(&err)));
+                            return (same_target, ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_DESTINATION_MISSING_LOCK, Some(&err)));
                         }
                     };
-                    if lock != objectlock::Enabled {
-                        return (sameTarget, errorCodes.ToAPIErrWithErr(ErrReplicationDestinationMissingLock, None));
+                    if lock != objectlock::ENABLED {
+                        return (same_target, ERROR_CODES.to_api_err_with_err(ERR_REPLICATION_DESTINATION_MISSING_LOCK, None));
                     }
                 }
         }
         // if checked bucket, then check the ready is unnecessary
-        if !opts.CheckRemoteBucket && opts.CheckReady {
-            let endpoint = clnt.EndpointURL().String();
-            let err: Option<Arc<Error>> = match opts.checkReadyErr.get(&endpoint) {
+        if !opts.check_remote_bucket && opts.check_ready {
+            let endpoint = clnt.endpoint_url().string();
+            let err: Option<Arc<Error>> = match opts.check_ready_err.get(&endpoint) {
                 None => {
-                    let err = checkRemoteEndpoint(app, ctx, &clnt.EndpointURL().to_net_url()).await.err().map(Arc::new);
-                    opts.checkReadyErr.insert(endpoint.clone(), err.clone());
+                    let err = check_remote_endpoint(app, ctx, &clnt.endpoint_url().to_net_url()).await.err().map(Arc::new);
+                    opts.check_ready_err.insert(endpoint.clone(), err.clone());
                     err
                 }
-                Some(errInt) => errInt.value().clone(),
+                Some(err_int) => err_int.value().clone(),
             };
             if let Some(e) = &err
                 && e.is::<BucketRemoteIdenticalToSource>() {
-                    return (true, errorCodes.ToAPIErrWithErr(ErrBucketRemoteIdenticalToSource, Some(&anyhow!("remote target endpoint {} is self referential", clnt.EndpointURL().String()))));
+                    return (true, ERROR_CODES.to_api_err_with_err(ERR_BUCKET_REMOTE_IDENTICAL_TO_SOURCE, Some(&anyhow!("remote target endpoint {} is self referential", clnt.endpoint_url().string()))));
                 }
         }
         // validate replication ARN against target endpoint
-        let selfTarget = isLocalHost(&clnt.EndpointURL().Hostname(), &clnt.EndpointURL().Port(), &app.rt.srv_port.read()).unwrap_or(false);
-        if !sameTarget {
-            sameTarget = selfTarget;
+        let self_target = is_local_host(&clnt.endpoint_url().hostname(), &clnt.endpoint_url().port(), &app.rt.srv_port.read()).unwrap_or(false);
+        if !same_target {
+            same_target = self_target;
         }
     }
 
     if arns.is_empty() {
-        return (false, toAPIError(ctx, &anyhow::Error::new(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() })));
+        return (false, to_api_error(ctx, &anyhow::Error::new(BucketRemoteTargetNotFound { bucket: bucket.to_string(), ..Default::default() })));
     }
-    (sameTarget, noError.clone()) // toAPIError(ctx, nil)
+    (same_target, NO_ERROR.clone()) // toAPIError(ctx, nil)
 }
 
 /// performs a http request to remote endpoint to check if deployment id of remote endpoint is same as
 /// local cluster deployment id. This is to prevent replication to self, especially in case of a loadbalancer
 /// in front of s3.lite.
-pub(crate) async fn checkRemoteEndpoint(app: &'static AppState, ctx: &Ctx, epURL: &url::URL) -> Result<()> {
+pub(crate) async fn check_remote_endpoint(app: &'static AppState, ctx: &Ctx, ep_url: &url::URL) -> Result<()> {
     let repl = &app.repl;
-    let reqURL = url::URL {
-        Scheme: epURL.Scheme.clone(),
-        Host: epURL.Host.clone(),
-        Path: format!("{healthCheckPathPrefix}{healthCheckReadinessPath}"),
+    let req_url = url::URL {
+        scheme: ep_url.scheme.clone(),
+        host: ep_url.host.clone(),
+        path: format!("{HEALTH_CHECK_PATH_PREFIX}{HEALTH_CHECK_READINESS_PATH}"),
         ..Default::default()
     };
 
-    let req = http::Request::get(reqURL.String()).body(Bytes::new())?;
-    let client = repl.remote_target_transport.clone().unwrap_or_else(|| xhttp::DefaultTransport.clone());
-    let resp = xhttp::roundTripCtx(&*client, &ctx.with_timeout(Duration::from_secs(10)), req).await?;
-    let amzid = resp.headers().get(xhttp::AmzRequestHostID).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let req = http::Request::get(req_url.string()).body(Bytes::new())?;
+    let client = repl.remote_target_transport.clone().unwrap_or_else(|| xhttp::DEFAULT_TRANSPORT.clone());
+    let resp = xhttp::round_trip_ctx(&*client, &ctx.with_timeout(Duration::from_secs(10)), req).await?;
+    let amzid = resp.headers().get(xhttp::AMZ_REQUEST_HOST_ID).and_then(|v| v.to_str().ok()).unwrap_or_default();
     if app.rt.node_names_hex.read().contains_key(amzid) {
         return Err(anyhow::Error::new(BucketRemoteIdenticalToSource {
-            Endpoint: epURL.String(),
+            endpoint: ep_url.string(),
             ..Default::default()
         }));
     }
@@ -151,58 +151,58 @@ pub(crate) async fn checkRemoteEndpoint(app: &'static AppState, ctx: &Ctx, epURL
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct mustReplicateOptions {
+pub struct MustReplicateOptions {
     pub meta: HashMap<String, String>,
     pub status: replication::StatusType,
-    pub opType: replication::Type,
-    pub replicationRequest: bool, // incoming request is a replication request
+    pub op_type: replication::Type,
+    pub replication_request: bool, // incoming request is a replication request
 }
 
-impl mustReplicateOptions {
-    pub fn ReplicationStatus(&self) -> replication::StatusType {
+impl MustReplicateOptions {
+    pub fn replication_status(&self) -> replication::StatusType {
         let s = replication::StatusType::default();
-        if let Some(rs) = self.meta.get(xhttp::AmzBucketReplicationStatus) {
+        if let Some(rs) = self.meta.get(xhttp::AMZ_BUCKET_REPLICATION_STATUS) {
             return replication::StatusType(rs.clone());
         }
         s
     }
 
-    pub(crate) fn isExistingObjectReplication(&self) -> bool {
-        self.opType == replication::ExistingObjectReplicationType
+    pub(crate) fn is_existing_object_replication(&self) -> bool {
+        self.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE
     }
 
-    pub(crate) fn isMetadataReplication(&self) -> bool {
-        self.opType == replication::MetadataReplicationType
+    pub(crate) fn is_metadata_replication(&self) -> bool {
+        self.op_type == replication::METADATA_REPLICATION_TYPE
     }
 }
 
 pub trait ObjectInfoMustReplicate {
-    fn getMustReplicateOptions(&self, op: replication::Type, opts: &ObjectOptions) -> mustReplicateOptions;
+    fn get_must_replicate_options(&self, op: replication::Type, opts: &ObjectOptions) -> MustReplicateOptions;
 }
 
 impl ObjectInfoMustReplicate for ObjectInfo {
-    fn getMustReplicateOptions(&self, op: replication::Type, opts: &ObjectOptions) -> mustReplicateOptions {
-        getMustReplicateOptions(&self.UserDefined, &self.UserTags, self.ReplicationStatus.clone(), op, opts)
+    fn get_must_replicate_options(&self, op: replication::Type, opts: &ObjectOptions) -> MustReplicateOptions {
+        get_must_replicate_options(&self.user_defined, &self.user_tags, self.replication_status.clone(), op, opts)
     }
 }
 
-pub fn getMustReplicateOptions(userDefined: &HashMap<String, String>, userTags: &str, status: replication::StatusType, op: replication::Type, opts: &ObjectOptions) -> mustReplicateOptions {
-    let mut meta = cloneMSS(userDefined);
-    if !userTags.is_empty() {
-        meta.insert(xhttp::AmzObjectTagging.to_string(), userTags.to_string());
+pub fn get_must_replicate_options(user_defined: &HashMap<String, String>, user_tags: &str, status: replication::StatusType, op: replication::Type, opts: &ObjectOptions) -> MustReplicateOptions {
+    let mut meta = clone_mss(user_defined);
+    if !user_tags.is_empty() {
+        meta.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), user_tags.to_string());
     }
 
-    mustReplicateOptions {
+    MustReplicateOptions {
         meta: meta,
         status: status,
-        opType: op,
-        replicationRequest: opts.ReplicationRequest,
+        op_type: op,
+        replication_request: opts.replication_request,
     }
 }
 
 /// mustReplicate returns 2 booleans - true if object meets replication criteria and true if replication is to be done in
 /// a synchronous manner.
-pub async fn mustReplicate(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, mopts: mustReplicateOptions) -> ReplicateDecision {
+pub async fn must_replicate(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, mopts: MustReplicateOptions) -> ReplicateDecision {
     let mut dsc = ReplicateDecision::default();
     // object layer not initialized we return with no decision.
     if app.infra.objects.clone().is_none() {
@@ -211,23 +211,23 @@ pub async fn mustReplicate(app: &'static AppState, ctx: &Ctx, bucket: &str, obje
 
     // Disable server-side replication on object prefixes which are excluded
     // from versioning via the s3.lite bucket versioning extension.
-    if !app.buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await {
+    if !app.buckets.bucket_versioning_sys.prefix_enabled(bucket, object).await {
         return dsc;
     }
 
-    let replStatus = mopts.ReplicationStatus();
-    if replStatus == *replication::Replica && !mopts.isMetadataReplication() {
+    let repl_status = mopts.replication_status();
+    if repl_status == *replication::REPLICA && !mopts.is_metadata_replication() {
         return dsc;
     }
 
-    if mopts.replicationRequest {
+    if mopts.replication_request {
         // incoming replication request on target cluster
         return dsc;
     }
 
-    let cfg = match getReplicationConfig(&app.buckets, ctx, bucket).await {
+    let cfg = match get_replication_config(&app.buckets, ctx, bucket).await {
         Err(err) => {
-            replLogOnceIf(ctx, err, bucket, &[]);
+            repl_log_once_if(ctx, err, bucket, &[]);
             return dsc;
         }
         Ok(None) => {
@@ -237,53 +237,53 @@ pub async fn mustReplicate(app: &'static AppState, ctx: &Ctx, bucket: &str, obje
     };
 
     let mut opts = replication::ObjectOpts {
-        Name: object.to_string(),
-        SSEC: crypto::SSEC.IsEncrypted(&mopts.meta),
-        Replica: replStatus == *replication::Replica,
-        ExistingObject: mopts.isExistingObjectReplication(),
+        name: object.to_string(),
+        ssec: crypto::SSEC.is_encrypted(&mopts.meta),
+        replica: repl_status == *replication::REPLICA,
+        existing_object: mopts.is_existing_object_replication(),
         ..Default::default()
     };
-    if let Some(tagStr) = mopts.meta.get(xhttp::AmzObjectTagging) {
-        opts.UserTags = tagStr.clone();
+    if let Some(tag_str) = mopts.meta.get(xhttp::AMZ_OBJECT_TAGGING) {
+        opts.user_tags = tag_str.clone();
     }
-    let tgtArns = cfg.FilterTargetArns(&opts);
-    for tgtArn in tgtArns.iter() {
-        let tgt = app.repl.bucket_target_sys.GetRemoteTargetClient(bucket, tgtArn);
+    let tgt_arns = cfg.filter_target_arns(&opts);
+    for tgt_arn in tgt_arns.iter() {
+        let tgt = app.repl.bucket_target_sys.get_remote_target_client(bucket, tgt_arn);
         // the target online status should not be used here while deciding
         // whether to replicate as the target could be temporarily down
-        opts.TargetArn = tgtArn.clone();
-        let replicate = cfg.Replicate(&opts);
+        opts.target_arn = tgt_arn.clone();
+        let replicate = cfg.replicate(&opts);
         let mut synchronous = false;
         if let Some(tgt) = &tgt {
-            synchronous = tgt.replicateSync;
+            synchronous = tgt.replicate_sync;
         }
-        dsc.Set(newReplicateTargetDecision(tgtArn, replicate, synchronous));
+        dsc.set(new_replicate_target_decision(tgt_arn, replicate, synchronous));
     }
     dsc
 }
 
 /// Standard headers that needs to be extracted from User metadata.
-pub(crate) static standardHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![
-    xhttp::ContentType,
-    xhttp::CacheControl,
-    xhttp::ContentEncoding,
-    xhttp::ContentLanguage,
-    xhttp::ContentDisposition,
-    xhttp::AmzStorageClass,
-    xhttp::AmzObjectTagging,
-    xhttp::AmzBucketReplicationStatus,
-    xhttp::AmzObjectLockMode,
-    xhttp::AmzObjectLockRetainUntilDate,
-    xhttp::AmzObjectLockLegalHold,
-    xhttp::AmzTagCount,
-    xhttp::AmzServerSideEncryption,
+pub(crate) static STANDARD_HEADERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![
+    xhttp::CONTENT_TYPE,
+    xhttp::CACHE_CONTROL,
+    xhttp::CONTENT_ENCODING,
+    xhttp::CONTENT_LANGUAGE,
+    xhttp::CONTENT_DISPOSITION,
+    xhttp::AMZ_STORAGE_CLASS,
+    xhttp::AMZ_OBJECT_TAGGING,
+    xhttp::AMZ_BUCKET_REPLICATION_STATUS,
+    xhttp::AMZ_OBJECT_LOCK_MODE,
+    xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE,
+    xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD,
+    xhttp::AMZ_TAG_COUNT,
+    xhttp::AMZ_SERVER_SIDE_ENCRYPTION,
 ]);
 
 /// returns true if any of the objects being deleted qualifies for replication.
-pub async fn hasReplicationRules(buckets: &BucketsState, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete]) -> bool {
-    let c = match getReplicationConfig(buckets, ctx, bucket).await {
+pub async fn has_replication_rules(buckets: &BucketsState, ctx: &Ctx, bucket: &str, objects: &[ObjectToDelete]) -> bool {
+    let c = match get_replication_config(buckets, ctx, bucket).await {
         Err(err) => {
-            replLogOnceIf(ctx, err, bucket, &[]);
+            repl_log_once_if(ctx, err, bucket, &[]);
             return false;
         }
         Ok(None) => {
@@ -292,7 +292,7 @@ pub async fn hasReplicationRules(buckets: &BucketsState, ctx: &Ctx, bucket: &str
         Ok(Some(c)) => c,
     };
     for obj in objects.iter() {
-        if c.HasActiveRules(&obj.ObjectV.ObjectName, true) {
+        if c.has_active_rules(&obj.object_v.object_name, true) {
             return true;
         }
     }
@@ -300,8 +300,8 @@ pub async fn hasReplicationRules(buckets: &BucketsState, ctx: &Ctx, bucket: &str
 }
 
 /// isStandardHeader returns true if header is a supported header and not a custom header
-pub fn isStandardHeader(matchHeaderKey: &str) -> bool {
-    equals(matchHeaderKey, &standardHeaders)
+pub fn is_standard_header(match_header_key: &str) -> bool {
+    equals(match_header_key, &STANDARD_HEADERS)
 }
 
 // BucketTargetSys::isOffline/markOffline take `&url::Url` (the url crate) and isOffline takes `self: &Arc<Self>`; the
@@ -318,28 +318,28 @@ impl AsStdUrl for s3c::URL {
 }
 impl AsStdUrl for url::URL {
     fn as_std_url(&self) -> ::url::Url {
-        ::url::Url::parse(&self.String()).unwrap_or_else(|_| ::url::Url::parse("http://invalid.invalid").unwrap())
+        ::url::Url::parse(&self.string()).unwrap_or_else(|_| ::url::Url::parse("http://invalid.invalid").unwrap())
     }
 }
 
 /// Go-style `globalBucketTargetSys.isOffline(url)` on the (possibly unset) slot: an unset slot reports online.
 /// (`Svc` lives in `s3lite-state`, so the methods are a trait here instead of inherent ones.)
 pub trait BucketTargetSysSlot {
-    fn isOffline<U: AsStdUrl>(&self, ep: &U) -> bool;
-    fn markOffline<U: AsStdUrl>(&self, ep: &U);
+    fn is_offline<U: AsStdUrl>(&self, ep: &U) -> bool;
+    fn mark_offline<U: AsStdUrl>(&self, ep: &U);
 }
 
 impl BucketTargetSysSlot for Svc<BucketTargetSys> {
-    fn isOffline<U: AsStdUrl>(&self, ep: &U) -> bool {
+    fn is_offline<U: AsStdUrl>(&self, ep: &U) -> bool {
         match self.as_ref() {
-            Some(sys) => sys.isOffline(&ep.as_std_url()),
+            Some(sys) => sys.is_offline(&ep.as_std_url()),
             None => false,
         }
     }
 
-    fn markOffline<U: AsStdUrl>(&self, ep: &U) {
+    fn mark_offline<U: AsStdUrl>(&self, ep: &U) {
         if let Some(sys) = self.as_ref() {
-            sys.markOffline(&ep.as_std_url());
+            sys.mark_offline(&ep.as_std_url());
         }
     }
 }

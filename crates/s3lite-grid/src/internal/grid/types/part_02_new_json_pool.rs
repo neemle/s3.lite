@@ -6,7 +6,7 @@ use crate::internal::bpool;
 use super::*;
 
 // NewJSONPool returns a new JSONPool.
-pub fn NewJSONPool<T: Default + Serialize + serde::de::DeserializeOwned>() -> Arc<JSONPool<T>> {
+pub fn new_json_pool<T: Default + Serialize + serde::de::DeserializeOwned>() -> Arc<JSONPool<T>> {
     let t = T::default();
     let mut sz = 128;
     match serde_json::to_vec(&t) {
@@ -18,7 +18,7 @@ pub fn NewJSONPool<T: Default + Serialize + serde::de::DeserializeOwned>() -> Ar
     }
     Arc::new(JSONPool {
         pool: PMutex::new(Vec::new()),
-        emptySz: sz,
+        empty_sz: sz,
     })
 }
 
@@ -34,13 +34,13 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned> JSONPool<T> {
 
     // NewJSON returns a new JSONPool.
     // No initial value is set.
-    pub fn NewJSON(self: &Arc<Self>) -> JSON<T> {
+    pub fn new_json(self: &Arc<Self>) -> JSON<T> {
         
         JSON { p: self.clone(), val: None }
     }
 
     // NewJSONWith returns a new JSON with the provided value.
-    pub fn NewJSONWith(self: &Arc<Self>, val: Box<T>) -> JSON<T> {
+    pub fn new_json_with(self: &Arc<Self>, val: Box<T>) -> JSON<T> {
         JSON { p: self.clone(), val: Some(val) }
     }
 }
@@ -55,7 +55,7 @@ pub struct JSON<T> {
 impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
     // Value returns the underlying value.
     // If not set yet, a new value is created.
-    pub fn Value(&mut self) -> &mut T {
+    pub fn value(&mut self) -> &mut T {
         if self.val.is_none() {
             self.val = Some(self.p.new());
         }
@@ -64,7 +64,7 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
 
     // ValueOrZero returns the underlying value.
     // If the underlying value is nil, a zero value is returned.
-    pub fn ValueOrZero(&self) -> T {
+    pub fn value_or_zero(&self) -> T {
         match &self.val {
             None => T::default(),
             Some(v) => (**v).clone(),
@@ -72,44 +72,44 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
     }
 
     // Set the underlying value.
-    pub fn Set(&mut self, v: Option<Box<T>>) {
+    pub fn set(&mut self, v: Option<Box<T>>) {
         self.val = v;
     }
 
     // Recycle the underlying value.
-    pub fn Recycle(&mut self) {
+    pub fn recycle(&mut self) {
         if let Some(v) = self.val.take() {
             self.p.pool.lock().push(v);
         }
     }
 
     // MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let Some(val) = &self.val else { return Ok(msgp_AppendNil(b)) };
-        let mut buf = GetByteBuffer();
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+        let Some(val) = &self.val else { return Ok(msgp_append_nil(b)) };
+        let mut buf = get_byte_buffer();
         buf.truncate(0);
         // enc.Encode appends a trailing newline
         let r = serde_json::to_writer(&mut buf, &**val);
         buf.push(b'\n');
         let res = match r {
             Err(err) => Err(Error::from(err)),
-            Ok(()) => Ok(msgp_AppendBytes(b, &buf)),
+            Ok(()) => Ok(msgp_append_bytes(b, &buf)),
         };
-        PutByteBuffer(buf);
+        put_byte_buffer(buf);
         res
     }
 
     // UnmarshalMsg will JSON marshal the value and wrap as a msgp byte array.
     // Nil values are supported.
-    pub fn UnmarshalMsg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        if let Ok(bytes) = msgp_ReadNilBytes(bytes) {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        if let Ok(bytes) = msgp_read_nil_bytes(bytes) {
             if let Some(v) = self.val.take() {
                 self.p.pool.lock().push(v);
             }
             self.val = None;
             return Ok(bytes);
         }
-        let (val, bytes) = msgp_ReadBytesZC(bytes)?;
+        let (val, bytes) = msgp_read_bytes_zc(bytes)?;
         if self.val.is_none() {
             self.val = Some(self.p.new());
         } else {
@@ -126,8 +126,8 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
     }
 
     // Msgsize returns the size of an empty JSON object.
-    pub fn Msgsize(&self) -> usize {
-        self.p.emptySz
+    pub fn msgsize(&self) -> usize {
+        self.p.empty_sz
     }
 }
 
@@ -137,51 +137,51 @@ pub struct NoPayload {}
 
 impl NoPayload {
     // Msgsize returns 0.
-    pub fn Msgsize(&self) -> usize {
+    pub fn msgsize(&self) -> usize {
         0
     }
 
     // UnmarshalMsg satisfies the interface, but is a no-op.
-    pub fn UnmarshalMsg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
         Ok(bytes)
     }
 
     // MarshalMsg satisfies the interface, but is a no-op.
-    pub fn MarshalMsg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
         Ok(bytes)
     }
 
     // Recycle is a no-op.
-    pub fn Recycle(&mut self) {}
+    pub fn recycle(&mut self) {}
 }
 
 // NewNoPayload returns an empty NoPayload struct.
-pub fn NewNoPayload() -> NoPayload {
+pub fn new_no_payload() -> NoPayload {
     NoPayload {}
 }
 
 impl Recycler for NoPayload {
-    fn Recycle(&mut self) {}
+    fn recycle(&mut self) {}
 }
 
 // ArrayOf wraps an array of Messagepack compatible objects.
 pub struct ArrayOf<T: RoundTripper> {
-    pub aPool: PMutex<Vec<Vec<T>>>, // Arrays
-    pub ePool: bpool::Pool<T>,      // Elements
+    pub a_pool: PMutex<Vec<Vec<T>>>, // Arrays
+    pub e_pool: bpool::Pool<T>,      // Elements
 }
 
 // NewArrayOf returns a new ArrayOf.
 // You must provide a function that returns a new instance of T.
-pub fn NewArrayOf<T: RoundTripper + 'static>(newFn: impl Fn() -> T + Send + Sync + 'static) -> Arc<ArrayOf<T>> {
+pub fn new_array_of<T: RoundTripper + 'static>(new_fn: impl Fn() -> T + Send + Sync + 'static) -> Arc<ArrayOf<T>> {
     Arc::new(ArrayOf {
-        aPool: PMutex::new(Vec::new()),
-        ePool: bpool::Pool { New: Some(Box::new(newFn)), ..Default::default() },
+        a_pool: PMutex::new(Vec::new()),
+        e_pool: bpool::Pool { new: Some(Box::new(new_fn)), ..Default::default() },
     })
 }
 
 impl<T: RoundTripper> ArrayOf<T> {
     // New returns a new empty Array.
-    pub fn New(self: &Arc<Self>) -> Array<T> {
+    pub fn new(self: &Arc<Self>) -> Array<T> {
         Array {
             p: self.clone(),
             val: None,
@@ -189,15 +189,15 @@ impl<T: RoundTripper> ArrayOf<T> {
     }
 
     // NewWith returns a new Array with the provided value (not copied).
-    pub fn NewWith(self: &Arc<Self>, val: Vec<T>) -> Array<T> {
+    pub fn new_with(self: &Arc<Self>, val: Vec<T>) -> Array<T> {
         Array {
             p: self.clone(),
             val: Some(val),
         }
     }
 
-    pub(crate) fn newA(&self, sz: u32) -> Vec<T> {
-        match self.aPool.lock().pop() {
+    pub(crate) fn new_a(&self, sz: u32) -> Vec<T> {
+        match self.a_pool.lock().pop() {
             None => Vec::with_capacity(sz as usize),
             Some(mut t2) => {
                 t2.clear();
@@ -206,17 +206,17 @@ impl<T: RoundTripper> ArrayOf<T> {
         }
     }
 
-    pub(crate) fn putA(&self, mut v: Vec<T>) {
+    pub(crate) fn put_a(&self, mut v: Vec<T>) {
         // var zero T // nil
         for t in v.drain(..) {
-            self.ePool.Put(t);
+            self.e_pool.put(t);
         }
         // v = v[:0]; aPool.Put(&v)
-        self.aPool.lock().push(v);
+        self.a_pool.lock().push(v);
     }
 
-    pub(crate) fn newE(&self) -> T {
-        self.ePool.Get()
+    pub(crate) fn new_e(&self) -> T {
+        self.e_pool.get_value()
     }
 }
 
@@ -228,11 +228,11 @@ pub struct Array<T: RoundTripper> {
 
 impl<T: RoundTripper> Array<T> {
     // Msgsize returns the size of the array in bytes.
-    pub fn Msgsize(&self) -> usize {
-        let Some(val) = &self.val else { return msgp_NilSize };
-        let mut sz = msgp_ArrayHeaderSize;
+    pub fn msgsize(&self) -> usize {
+        let Some(val) = &self.val else { return MSGP_NIL_SIZE };
+        let mut sz = MSGP_ARRAY_HEADER_SIZE;
         for v in val.iter() {
-            sz += v.Msgsize();
+            sz += v.msgsize();
         }
         sz
     }
@@ -240,67 +240,67 @@ impl<T: RoundTripper> Array<T> {
     // Value returns the underlying value.
     // Regular append mechanics should be observed.
     // If no value has been set yet, a new array is created.
-    pub fn Value(&mut self) -> &mut Vec<T> {
+    pub fn value(&mut self) -> &mut Vec<T> {
         if self.val.is_none() {
-            self.val = Some(self.p.newA(10));
+            self.val = Some(self.p.new_a(10));
         }
         self.val.as_mut().unwrap()
     }
 
     // Append a value to the underlying array.
     // The returned Array is always the same as the one called.
-    pub fn Append(&mut self, v: Vec<T>) -> &mut Self {
+    pub fn append(&mut self, v: Vec<T>) -> &mut Self {
         if self.val.is_none() {
-            self.val = Some(self.p.newA(v.len() as u32));
+            self.val = Some(self.p.new_a(v.len() as u32));
         }
         self.val.as_mut().unwrap().extend(v);
         self
     }
 
     // Set the underlying value.
-    pub fn Set(&mut self, val: Option<Vec<T>>) {
+    pub fn set(&mut self, val: Option<Vec<T>>) {
         self.val = val;
     }
 
     // Recycle the underlying value.
-    pub fn Recycle(&mut self) {
+    pub fn recycle(&mut self) {
         if let Some(v) = self.val.take() {
-            self.p.putA(v);
+            self.p.put_a(v);
         }
     }
 
     // MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let Some(val) = &self.val else { return Ok(msgp_AppendNil(b)) };
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+        let Some(val) = &self.val else { return Ok(msgp_append_nil(b)) };
         if val.len() as u64 > u32::MAX as u64 {
             return Err(anyhow!("array: length of array exceeds math.MaxUint32"));
         }
-        let mut b = msgp_AppendArrayHeader(b, val.len() as u32);
+        let mut b = msgp_append_array_header(b, val.len() as u32);
         for v in val.iter() {
-            b = v.MarshalMsg(b)?;
+            b = v.marshal_msg(b)?;
         }
         Ok(b)
     }
 
     // UnmarshalMsg will JSON marshal the value and wrap as a msgp byte array.
     // Nil values are supported.
-    pub fn UnmarshalMsg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
-        if let Ok(bytes) = msgp_ReadNilBytes(bytes) {
+    pub fn unmarshal_msg<'a>(&mut self, bytes: &'a [u8]) -> Result<&'a [u8]> {
+        if let Ok(bytes) = msgp_read_nil_bytes(bytes) {
             if let Some(v) = self.val.take() {
-                self.p.putA(v);
+                self.p.put_a(v);
             }
             self.val = None;
             return Ok(bytes);
         }
-        let (l, mut bytes) = msgp_ReadArrayHeaderBytes(bytes)?;
+        let (l, mut bytes) = msgp_read_array_header_bytes(bytes)?;
         if self.val.is_none() {
-            self.val = Some(self.p.newA(l));
+            self.val = Some(self.p.new_a(l));
         } else {
             self.val.as_mut().unwrap().clear();
         }
         for _ in 0..l {
-            let mut v = self.p.newE();
-            bytes = v.UnmarshalMsg(bytes)?;
+            let mut v = self.p.new_e();
+            bytes = v.unmarshal_msg(bytes)?;
             self.val.as_mut().unwrap().push(v);
         }
         Ok(bytes)
@@ -311,36 +311,36 @@ impl<T: RoundTripper> Array<T> {
 // Rust-side support for tinylib/msgp and net/url used above (no Go counterpart).
 // TODO(port): replace with a shared msgp helper module once one exists.
 // ---------------------------------------------------------------------------
-pub(crate) const msgp_NilSize: usize = 1;
-pub(crate) const msgp_MapHeaderSize: usize = 5;
-pub(crate) const msgp_ArrayHeaderSize: usize = 5;
-pub(crate) const msgp_StringPrefixSize: usize = 5;
+pub(crate) const MSGP_NIL_SIZE: usize = 1;
+pub(crate) const MSGP_MAP_HEADER_SIZE: usize = 5;
+pub(crate) const MSGP_ARRAY_HEADER_SIZE: usize = 5;
+pub(crate) const MSGP_STRING_PREFIX_SIZE: usize = 5;
 
-pub(crate) fn msgp_IsNil(b: &[u8]) -> bool {
+pub(crate) fn msgp_is_nil(b: &[u8]) -> bool {
     !b.is_empty() && b[0] == 0xc0
 }
 
-pub(crate) fn msgp_AppendNil(mut b: Vec<u8>) -> Vec<u8> {
+pub(crate) fn msgp_append_nil(mut b: Vec<u8>) -> Vec<u8> {
     b.push(0xc0);
     b
 }
 
-pub(crate) fn msgp_AppendMapHeader(mut b: Vec<u8>, n: u32) -> Vec<u8> {
+pub(crate) fn msgp_append_map_header(mut b: Vec<u8>, n: u32) -> Vec<u8> {
     rmp::encode::write_map_len(&mut b, n).unwrap();
     b
 }
 
-pub(crate) fn msgp_AppendArrayHeader(mut b: Vec<u8>, n: u32) -> Vec<u8> {
+pub(crate) fn msgp_append_array_header(mut b: Vec<u8>, n: u32) -> Vec<u8> {
     rmp::encode::write_array_len(&mut b, n).unwrap();
     b
 }
 
-pub(crate) fn msgp_AppendString(mut b: Vec<u8>, s: &str) -> Vec<u8> {
+pub(crate) fn msgp_append_string(mut b: Vec<u8>, s: &str) -> Vec<u8> {
     rmp::encode::write_str(&mut b, s).unwrap();
     b
 }
 
-pub(crate) fn msgp_AppendBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
+pub(crate) fn msgp_append_bytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
     rmp::encode::write_bin(&mut b, s).unwrap();
     b
 }
@@ -348,26 +348,26 @@ pub(crate) fn msgp_AppendBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
 // msgp_BoundedCount passes a decoded map/array count through only when `n * min_each` bytes can still follow: every
 // array element takes at least 1 byte and every map entry at least 2. The count is the peer's claim and callers size
 // collections from it (`HashMap::with_capacity(u32::MAX)` is a 392 GB allocation request that aborts the process).
-pub(crate) fn msgp_BoundedCount(n: u32, min_each: u64, rest: &[u8]) -> Result<u32> {
+pub(crate) fn msgp_bounded_count(n: u32, min_each: u64, rest: &[u8]) -> Result<u32> {
     if n as u64 * min_each > rest.len() as u64 {
         bail!("msgp: too few bytes left to read object");
     }
     Ok(n)
 }
 
-pub(crate) fn msgp_ReadMapHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
+pub(crate) fn msgp_read_map_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_map_len(&mut rd).map_err(anyhow::Error::new)?;
-    Ok((msgp_BoundedCount(n, 2, rd)?, rd))
+    Ok((msgp_bounded_count(n, 2, rd)?, rd))
 }
 
-pub(crate) fn msgp_ReadArrayHeaderBytes(b: &[u8]) -> Result<(u32, &[u8])> {
+pub(crate) fn msgp_read_array_header_bytes(b: &[u8]) -> Result<(u32, &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_array_len(&mut rd).map_err(anyhow::Error::new)?;
-    Ok((msgp_BoundedCount(n, 1, rd)?, rd))
+    Ok((msgp_bounded_count(n, 1, rd)?, rd))
 }
 
-pub(crate) fn msgp_ReadStringBytes(b: &[u8]) -> Result<(String, &[u8])> {
+pub(crate) fn msgp_read_string_bytes(b: &[u8]) -> Result<(String, &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_str_len(&mut rd).map_err(anyhow::Error::new)? as usize;
     if rd.len() < n {
@@ -377,15 +377,15 @@ pub(crate) fn msgp_ReadStringBytes(b: &[u8]) -> Result<(String, &[u8])> {
     Ok((s, &rd[n..]))
 }
 
-pub(crate) fn msgp_ReadNilBytes(b: &[u8]) -> Result<&[u8]> {
-    if msgp_IsNil(b) {
+pub(crate) fn msgp_read_nil_bytes(b: &[u8]) -> Result<&[u8]> {
+    if msgp_is_nil(b) {
         Ok(&b[1..])
     } else {
         Err(anyhow!("msgp: not nil"))
     }
 }
 
-pub(crate) fn msgp_ReadBytesZC(b: &[u8]) -> Result<(&[u8], &[u8])> {
+pub(crate) fn msgp_read_bytes_zc(b: &[u8]) -> Result<(&[u8], &[u8])> {
     let mut rd = b;
     let n = rmp::decode::read_bin_len(&mut rd).map_err(anyhow::Error::new)? as usize;
     if rd.len() < n {

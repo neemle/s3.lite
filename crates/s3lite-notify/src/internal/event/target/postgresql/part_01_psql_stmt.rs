@@ -20,100 +20,100 @@ use super::*;
 pub type PsqlStmt = String;
 
 // Go blocking calls -> async tokio-postgres; bridge with block_on.
-pub(super) fn psqlBlock<F: std::future::Future>(f: F) -> F::Output {
+pub(super) fn psql_block<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
 }
 
 // "%s" replaced with the table name.
-pub const psqlTableExists: &str = "SELECT 1 FROM %s;";
-pub const psqlCreateNamespaceTable: &str = "CREATE TABLE %s (key VARCHAR PRIMARY KEY, value JSONB);";
-pub const psqlCreateAccessTable: &str = "CREATE TABLE %s (event_time TIMESTAMP WITH TIME ZONE NOT NULL, event_data JSONB);";
+pub const PSQL_TABLE_EXISTS: &str = "SELECT 1 FROM %s;";
+pub const PSQL_CREATE_NAMESPACE_TABLE: &str = "CREATE TABLE %s (key VARCHAR PRIMARY KEY, value JSONB);";
+pub const PSQL_CREATE_ACCESS_TABLE: &str = "CREATE TABLE %s (event_time TIMESTAMP WITH TIME ZONE NOT NULL, event_data JSONB);";
 
-pub const psqlUpdateRow: &str = "INSERT INTO %s (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;";
-pub const psqlDeleteRow: &str = "DELETE FROM %s WHERE key = $1;";
-pub const psqlInsertRow: &str = "INSERT INTO %s (event_time, event_data) VALUES ($1, $2);";
+pub const PSQL_UPDATE_ROW: &str = "INSERT INTO %s (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;";
+pub const PSQL_DELETE_ROW: &str = "DELETE FROM %s WHERE key = $1;";
+pub const PSQL_INSERT_ROW: &str = "INSERT INTO %s (event_time, event_data) VALUES ($1, $2);";
 
 // fmt.Sprintf(tmpl, table) for the single-%s templates above
-pub(super) fn psqlFmt(tmpl: &str, table: &str) -> String {
+pub(super) fn psql_fmt(tmpl: &str, table: &str) -> String {
     tmpl.replacen("%s", table, 1)
 }
 
 // Postgres constants
-pub const PostgresFormat: &str = "format";
-pub const PostgresConnectionString: &str = "connection_string";
-pub const PostgresTable: &str = "table";
-pub const PostgresHost: &str = "host";
-pub const PostgresPort: &str = "port";
-pub const PostgresUsername: &str = "username";
-pub const PostgresPassword: &str = "password";
-pub const PostgresDatabase: &str = "database";
-pub const PostgresQueueDir: &str = "queue_dir";
-pub const PostgresQueueLimit: &str = "queue_limit";
-pub const PostgresMaxOpenConnections: &str = "max_open_connections";
+pub const POSTGRES_FORMAT: &str = "format";
+pub const POSTGRES_CONNECTION_STRING: &str = "connection_string";
+pub const POSTGRES_TABLE: &str = "table";
+pub const POSTGRES_HOST: &str = "host";
+pub const POSTGRES_PORT: &str = "port";
+pub const POSTGRES_USERNAME: &str = "username";
+pub const POSTGRES_PASSWORD: &str = "password";
+pub const POSTGRES_DATABASE: &str = "database";
+pub const POSTGRES_QUEUE_DIR: &str = "queue_dir";
+pub const POSTGRES_QUEUE_LIMIT: &str = "queue_limit";
+pub const POSTGRES_MAX_OPEN_CONNECTIONS: &str = "max_open_connections";
 
-pub const EnvPostgresEnable: &str = "S3LITE_NOTIFY_POSTGRES_ENABLE";
-pub const EnvPostgresFormat: &str = "S3LITE_NOTIFY_POSTGRES_FORMAT";
-pub const EnvPostgresConnectionString: &str = "S3LITE_NOTIFY_POSTGRES_CONNECTION_STRING";
-pub const EnvPostgresTable: &str = "S3LITE_NOTIFY_POSTGRES_TABLE";
-pub const EnvPostgresQueueDir: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_DIR";
-pub const EnvPostgresQueueLimit: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_LIMIT";
-pub const EnvPostgresMaxOpenConnections: &str = "S3LITE_NOTIFY_POSTGRES_MAX_OPEN_CONNECTIONS";
+pub const ENV_POSTGRES_ENABLE: &str = "S3LITE_NOTIFY_POSTGRES_ENABLE";
+pub const ENV_POSTGRES_FORMAT: &str = "S3LITE_NOTIFY_POSTGRES_FORMAT";
+pub const ENV_POSTGRES_CONNECTION_STRING: &str = "S3LITE_NOTIFY_POSTGRES_CONNECTION_STRING";
+pub const ENV_POSTGRES_TABLE: &str = "S3LITE_NOTIFY_POSTGRES_TABLE";
+pub const ENV_POSTGRES_QUEUE_DIR: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_DIR";
+pub const ENV_POSTGRES_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_POSTGRES_QUEUE_LIMIT";
+pub const ENV_POSTGRES_MAX_OPEN_CONNECTIONS: &str = "S3LITE_NOTIFY_POSTGRES_MAX_OPEN_CONNECTIONS";
 
 // PostgreSQLArgs - PostgreSQL target arguments.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct PostgreSQLArgs {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "format")]
-    pub Format: String,
+    pub format: String,
     #[serde(rename = "connectionString")]
-    pub ConnectionString: String,
+    pub connection_string: String,
     #[serde(rename = "table")]
-    pub Table: String,
+    pub table: String,
     #[serde(rename = "host")]
-    pub Host: xnet::Host, // default: localhost
+    pub host: xnet::Host, // default: localhost
     #[serde(rename = "port")]
-    pub Port: String, // default: 5432
+    pub port: String, // default: 5432
     #[serde(rename = "username")]
-    pub Username: String, // default: user running s3.lite
+    pub username: String, // default: user running s3.lite
     #[serde(rename = "password")]
-    pub Password: String, // default: no password
+    pub password: String, // default: no password
     #[serde(rename = "database")]
-    pub Database: String, // default: same as user
+    pub database: String, // default: same as user
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
     #[serde(rename = "queueLimit")]
-    pub QueueLimit: u64,
+    pub queue_limit: u64,
     #[serde(rename = "maxOpenConnections")]
-    pub MaxOpenConnections: i32,
+    pub max_open_connections: i32,
 }
 
 impl PostgreSQLArgs {
     // Validate PostgreSQLArgs fields
-    pub fn Validate(&self) -> Result<()> {
-        if !self.Enable {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.enable {
             return Ok(());
         }
-        if self.Table == "" {
+        if self.table == "" {
             return Err(anyhow!("empty table name"));
         }
-        validatePsqlTableName(&self.Table)?;
+        validate_psql_table_name(&self.table)?;
 
-        if self.Format != "" {
-            let f = self.Format.to_lowercase();
-            if f != event::NamespaceFormat && f != event::AccessFormat {
+        if self.format != "" {
+            let f = self.format.to_lowercase();
+            if f != event::NAMESPACE_FORMAT && f != event::ACCESS_FORMAT {
                 return Err(anyhow!("unrecognized format value"));
             }
         }
 
-        self.validateConnection()?;
+        self.validate_connection()?;
 
-        if self.QueueDir != ""
-            && !Path::new(&self.QueueDir).is_absolute() {
+        if self.queue_dir != ""
+            && !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
 
-        if self.MaxOpenConnections < 0 {
+        if self.max_open_connections < 0 {
             return Err(anyhow!("maxOpenConnections cannot be less than zero"));
         }
 
@@ -124,17 +124,17 @@ impl PostgreSQLArgs {
 impl PostgreSQLArgs {
     // Some fields need to be specified when ConnectionString is unspecified. No pq API helps to validate a
     // connection string prior to connecting, so there is no validation of it for now.
-    fn validateConnection(&self) -> Result<()> {
-        if self.ConnectionString != "" {
+    fn validate_connection(&self) -> Result<()> {
+        if self.connection_string != "" {
             return Ok(());
         }
-        if self.Port == "" {
+        if self.port == "" {
             return Err(anyhow!("unspecified port"));
         }
-        if self.Port.parse::<i64>().is_err() {
+        if self.port.parse::<i64>().is_err() {
             return Err(anyhow!("invalid port"));
         }
-        if self.Database == "" {
+        if self.database == "" {
             return Err(anyhow!("database unspecified"));
         }
         Ok(())
@@ -144,39 +144,39 @@ impl PostgreSQLArgs {
 // PostgreSQLTarget - PostgreSQL target.
 #[cfg(feature = "postgres")]
 pub struct PostgreSQLTarget {
-    pub initOnce: once::Init,
+    pub init_once: once::Init,
 
     pub id: event::TargetID,
     pub args: PostgreSQLArgs,
-    pub updateStmt: std::sync::Mutex<Option<PsqlStmt>>,
-    pub deleteStmt: std::sync::Mutex<Option<PsqlStmt>>,
-    pub insertStmt: std::sync::Mutex<Option<PsqlStmt>>,
+    pub update_stmt: std::sync::Mutex<Option<PsqlStmt>>,
+    pub delete_stmt: std::sync::Mutex<Option<PsqlStmt>>,
+    pub insert_stmt: std::sync::Mutex<Option<PsqlStmt>>,
     pub db: std::sync::Mutex<Option<Arc<tokio_postgres::Client>>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub firstPing: AtomicBool,
-    pub connString: String,
-    pub loggerOnce: logger::LogOnce,
-    pub quitCh: tokio_util::sync::CancellationToken,
+    pub first_ping: AtomicBool,
+    pub conn_string: String,
+    pub logger_once: logger::LogOnce,
+    pub quit_ch: tokio_util::sync::CancellationToken,
 }
 
 #[cfg(feature = "postgres")]
 impl PostgreSQLTarget {
     // ID - returns target ID.
-    pub fn ID(&self) -> event::TargetID {
+    pub fn id(&self) -> event::TargetID {
         self.id.clone()
     }
 
     // Name - returns the Name of the target.
-    pub fn Name(&self) -> String {
-        self.ID().String()
+    pub fn name(&self) -> String {
+        self.id().string()
     }
 
     // Store returns any underlying store if set.
-    pub fn Store(&self) -> Option<&dyn store::Store<event::Event>> {
+    pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
         self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
     }
 
-    pub(super) fn dbClient(&self) -> Result<Arc<tokio_postgres::Client>> {
+    pub(super) fn db_client(&self) -> Result<Arc<tokio_postgres::Client>> {
         match self.db.lock().unwrap().clone() {
             Some(c) => Ok(c),
             None => Err(anyhow!("sql: database is closed")),
@@ -184,24 +184,24 @@ impl PostgreSQLTarget {
     }
 
     // db.Ping()
-    pub(super) fn dbPing(&self) -> Result<()> {
-        let c = self.dbClient()?;
+    pub(super) fn db_ping(&self) -> Result<()> {
+        let c = self.db_client()?;
         if c.is_closed() {
             return Err(anyhow!("invalid connection"));
         }
-        psqlBlock(c.simple_query("SELECT 1"))?;
+        psql_block(c.simple_query("SELECT 1"))?;
         Ok(())
     }
 
     // IsActive - Return true if target is up and active
-    pub fn IsActive(&self) -> Result<bool> {
+    pub fn is_active(&self) -> Result<bool> {
         self.init()?;
-        self.isActive()
+        self.check_active()
     }
 
-    pub fn isActive(&self) -> Result<bool> {
-        if let Err(err) = self.dbPing() {
-            if IsConnErr(&err) {
+    pub fn check_active(&self) -> Result<bool> {
+        if let Err(err) = self.db_ping() {
+            if is_conn_err(&err) {
                 return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
@@ -210,104 +210,104 @@ impl PostgreSQLTarget {
     }
 
     // Save - saves the events to the store if questore is configured, which will be replayed when the PostgreSQL connection is active.
-    pub fn Save(&self, eventData: event::Event) -> Result<()> {
+    pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(st) = &self.store {
-            st.Put(eventData)?;
+            st.put(event_data)?;
             return Ok(());
         }
 
         self.init()?;
 
-        self.isActive()?;
-        self.send(eventData)
+        self.check_active()?;
+        self.send(event_data)
     }
 
     // send - sends an event to the PostgreSQL.
-    pub fn send(&self, eventData: event::Event) -> Result<()> {
-        if self.args.Format == event::NamespaceFormat {
-            let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
-            let key = eventData.S3.Bucket.Name.clone() + "/" + &objectName;
+    pub fn send(&self, event_data: event::Event) -> Result<()> {
+        if self.args.format == event::NAMESPACE_FORMAT {
+            let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
+            let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
 
-            let c = self.dbClient()?;
-            if eventData.EventName == event::ObjectRemovedDelete {
-                let stmt = self.deleteStmt.lock().unwrap().clone().unwrap();
-                psqlBlock(c.execute(stmt.as_str(), &[&key]))?;
+            let c = self.db_client()?;
+            if event_data.event_name == event::OBJECT_REMOVED_DELETE {
+                let stmt = self.delete_stmt.lock().unwrap().clone().unwrap();
+                psql_block(c.execute(stmt.as_str(), &[&key]))?;
             } else {
-                let data = serde_json::json!({ "Records": vec![eventData] });
+                let data = serde_json::json!({ "Records": vec![event_data] });
 
-                let stmt = self.updateStmt.lock().unwrap().clone().unwrap();
-                psqlBlock(c.execute(stmt.as_str(), &[&key, &data]))?;
+                let stmt = self.update_stmt.lock().unwrap().clone().unwrap();
+                psql_block(c.execute(stmt.as_str(), &[&key, &data]))?;
             }
             return Ok(());
         }
 
-        if self.args.Format == event::AccessFormat {
+        if self.args.format == event::ACCESS_FORMAT {
             // time.Parse(event.AMZTimeFormat, ...)
-            let eventTime = chrono::NaiveDateTime::parse_from_str(&eventData.EventTime, "%Y-%m-%dT%H:%M:%S%.3fZ")?;
-            let eventTime = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(eventTime, chrono::Utc);
+            let event_time = chrono::NaiveDateTime::parse_from_str(&event_data.event_time, "%Y-%m-%dT%H:%M:%S%.3fZ")?;
+            let event_time = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(event_time, chrono::Utc);
 
-            let data = serde_json::json!({ "Records": vec![eventData] });
+            let data = serde_json::json!({ "Records": vec![event_data] });
 
-            let c = self.dbClient()?;
-            let stmt = self.insertStmt.lock().unwrap().clone().unwrap();
-            psqlBlock(c.execute(stmt.as_str(), &[&eventTime, &data]))?;
+            let c = self.db_client()?;
+            let stmt = self.insert_stmt.lock().unwrap().clone().unwrap();
+            psql_block(c.execute(stmt.as_str(), &[&event_time, &data]))?;
         }
 
         Ok(())
     }
 
     // SendFromStore - reads an event from store and sends it to PostgreSQL.
-    pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
+    pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         self.init()?;
 
-        self.isActive()?;
-        if !self.firstPing.load(Ordering::SeqCst)
-            && let Err(err) = self.executeStmts() {
-                if IsConnErr(&err) {
+        self.check_active()?;
+        if !self.first_ping.load(Ordering::SeqCst)
+            && let Err(err) = self.execute_stmts() {
+                if is_conn_err(&err) {
                     return Err(store::StoreError::NotConnected.into());
                 }
                 return Err(err);
             }
 
-        let eventData = match self.store.as_ref().unwrap().Get(&key) {
+        let event_data = match self.store.as_ref().unwrap().get_value(&key) {
             Ok(v) => v,
-            Err(eErr) => {
+            Err(e_err) => {
                 // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
                 // Such events will not exist and wouldve been already been sent successfully.
-                if crate::pkg::os::IsNotExist(&eErr) {
+                if crate::pkg::os::is_not_exist(&e_err) {
                     return Ok(());
                 }
-                return Err(eErr);
+                return Err(e_err);
             }
         };
 
-        if let Err(err) = self.send(eventData) {
-            if IsConnErr(&err) {
+        if let Err(err) = self.send(event_data) {
+            if is_conn_err(&err) {
                 return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
 
         // Delete the event from store.
-        self.store.as_ref().unwrap().Del(&key)
+        self.store.as_ref().unwrap().delete_key(&key)
     }
 
     // Close - closes underneath connections to PostgreSQL database.
-    pub fn Close(&self) -> Result<()> {
-        let _ = self.quitCh.cancel(); // close(target.quitCh)
-        if self.updateStmt.lock().unwrap().is_some() {
+    pub fn close(&self) -> Result<()> {
+        let _ = self.quit_ch.cancel(); // close(target.quitCh)
+        if self.update_stmt.lock().unwrap().is_some() {
             // FIXME: log returned error. ignore time being.
-            *self.updateStmt.lock().unwrap() = None;
+            *self.update_stmt.lock().unwrap() = None;
         }
 
-        if self.deleteStmt.lock().unwrap().is_some() {
+        if self.delete_stmt.lock().unwrap().is_some() {
             // FIXME: log returned error. ignore time being.
-            *self.deleteStmt.lock().unwrap() = None;
+            *self.delete_stmt.lock().unwrap() = None;
         }
 
-        if self.insertStmt.lock().unwrap().is_some() {
+        if self.insert_stmt.lock().unwrap().is_some() {
             // FIXME: log returned error. ignore time being.
-            *self.insertStmt.lock().unwrap() = None;
+            *self.insert_stmt.lock().unwrap() = None;
         }
 
         if self.db.lock().unwrap().is_some() {
@@ -318,28 +318,28 @@ impl PostgreSQLTarget {
     }
 
     // Executes the table creation statements.
-    pub fn executeStmts(&self) -> Result<()> {
-        let c = self.dbClient()?;
-        let r = psqlBlock(c.execute(psqlFmt(psqlTableExists, &self.args.Table).as_str(), &[]));
+    pub fn execute_stmts(&self) -> Result<()> {
+        let c = self.db_client()?;
+        let r = psql_block(c.execute(psql_fmt(PSQL_TABLE_EXISTS, &self.args.table).as_str(), &[]));
         if r.is_err() {
-            let mut createStmt = psqlCreateNamespaceTable;
-            if self.args.Format == event::AccessFormat {
-                createStmt = psqlCreateAccessTable;
+            let mut create_stmt = PSQL_CREATE_NAMESPACE_TABLE;
+            if self.args.format == event::ACCESS_FORMAT {
+                create_stmt = PSQL_CREATE_ACCESS_TABLE;
             }
 
-            psqlBlock(c.execute(psqlFmt(createStmt, &self.args.Table).as_str(), &[]))?;
+            psql_block(c.execute(psql_fmt(create_stmt, &self.args.table).as_str(), &[]))?;
         }
 
-        match self.args.Format.as_str() {
-            event::NamespaceFormat => {
+        match self.args.format.as_str() {
+            event::NAMESPACE_FORMAT => {
                 // insert or update statement
-                *self.updateStmt.lock().unwrap() = Some(psqlFmt(psqlUpdateRow, &self.args.Table)); // db.Prepare
+                *self.update_stmt.lock().unwrap() = Some(psql_fmt(PSQL_UPDATE_ROW, &self.args.table)); // db.Prepare
                 // delete statement
-                *self.deleteStmt.lock().unwrap() = Some(psqlFmt(psqlDeleteRow, &self.args.Table)); // db.Prepare
+                *self.delete_stmt.lock().unwrap() = Some(psql_fmt(PSQL_DELETE_ROW, &self.args.table)); // db.Prepare
             }
-            event::AccessFormat => {
+            event::ACCESS_FORMAT => {
                 // insert statement
-                *self.insertStmt.lock().unwrap() = Some(psqlFmt(psqlInsertRow, &self.args.Table)); // db.Prepare
+                *self.insert_stmt.lock().unwrap() = Some(psql_fmt(PSQL_INSERT_ROW, &self.args.table)); // db.Prepare
             }
             _ => {}
         }
@@ -348,24 +348,24 @@ impl PostgreSQLTarget {
     }
 
     pub fn init(&self) -> Result<()> {
-        self.initOnce.Do(|| self.initPostgreSQL())
+        self.init_once.execute(|| self.init_postgre_sql())
     }
 
-    pub fn initPostgreSQL(&self) -> Result<()> {
+    pub fn init_postgre_sql(&self) -> Result<()> {
         let client = self.connect()?;
         *self.db.lock().unwrap() = Some(Arc::new(client));
 
-        if self.args.MaxOpenConnections > 0 {
+        if self.args.max_open_connections > 0 {
             // Set the maximum connections limit
             // TODO(port): SetMaxOpenConns - a single connection is used
         }
 
-        if let Some(err) = self.pingAndPrepare() {
+        if let Some(err) = self.ping_and_prepare() {
             *self.db.lock().unwrap() = None; // target.db.Close()
             return Err(err);
         }
 
-        let yes = self.isActive()?;
+        let yes = self.check_active()?;
         if !yes {
             return Err(store::StoreError::NotConnected.into());
         }
@@ -377,9 +377,9 @@ impl PostgreSQLTarget {
     // TODO(port): lib/pq sslmode handling; NoTls is used here
     // the connection task must be spawned from inside the runtime context (init runs on a plain thread)
     fn connect(&self) -> Result<tokio_postgres::Client> {
-        let connString = self.connString.clone();
-        Ok(psqlBlock(async move {
-            let (client, connection) = tokio_postgres::connect(&connString, tokio_postgres::NoTls).await?;
+        let conn_string = self.conn_string.clone();
+        Ok(psql_block(async move {
+            let (client, connection) = tokio_postgres::connect(&conn_string, tokio_postgres::NoTls).await?;
             tokio::spawn(async move {
                 let _ = connection.await;
             });
@@ -389,29 +389,29 @@ impl PostgreSQLTarget {
 
     // Pings the server, then creates the tables and statements; the error of the first step that fails.
     // A refused or reset connection is the normal "target offline" case and not logged.
-    fn pingAndPrepare(&self) -> Option<Error> {
-        if let Some(e) = self.dbPing().err() {
-            if !xnet::IsConnRefusedErr(&e) && !xnet::IsConnResetErr(&e) {
-                self.logFailure(&e);
+    fn ping_and_prepare(&self) -> Option<Error> {
+        if let Some(e) = self.db_ping().err() {
+            if !xnet::is_conn_refused_err(&e) && !xnet::is_conn_reset_err(&e) {
+                self.log_failure(&e);
             }
             return Some(e);
         }
-        if let Some(e) = self.executeStmts().err() {
-            self.logFailure(&e);
+        if let Some(e) = self.execute_stmts().err() {
+            self.log_failure(&e);
             return Some(e);
         }
-        self.firstPing.store(true, Ordering::SeqCst);
+        self.first_ping.store(true, Ordering::SeqCst);
         None
     }
 
-    fn logFailure(&self, err: &Error) {
-        (self.loggerOnce)(&Ctx::background(), Some(err), &self.ID().String(), &[]);
+    fn log_failure(&self, err: &Error) {
+        (self.logger_once)(&Ctx::background(), Some(err), &self.id().string(), &[]);
     }
 }
 
 // IsConnErr - To detect a connection error.
-pub fn IsConnErr(err: &Error) -> bool {
-    xnet::IsConnRefusedErr(err)
+pub fn is_conn_err(err: &Error) -> bool {
+    xnet::is_conn_refused_err(err)
         || err.to_string() == "sql: database is closed"
         || err.to_string() == "sql: statement is closed"
         || err.to_string() == "invalid connection"

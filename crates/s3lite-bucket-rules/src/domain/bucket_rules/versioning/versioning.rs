@@ -10,15 +10,15 @@ use crate::pkg::wildcard;
 pub type State = String;
 
 // Various supported states
-pub const Enabled: &str = "Enabled";
+pub const ENABLED: &str = "Enabled";
 // Disabled  State = "Disabled" only used by MFA Delete not supported yet.
-pub const Suspended: &str = "Suspended";
+pub const SUSPENDED: &str = "Suspended";
 
 /// ExcludedPrefix - holds individual prefixes excluded from being versioned.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ExcludedPrefix {
     #[serde(rename = "Prefix", default)]
-    pub Prefix: String,
+    pub prefix: String,
 }
 
 /// Versioning - Configuration for bucket versioning.
@@ -27,21 +27,21 @@ pub struct ExcludedPrefix {
 #[serde(rename = "VersioningConfiguration")]
 pub struct Versioning {
     #[serde(rename = "@xmlns", default, skip_serializing_if = "String::is_empty")]
-    pub XMLNS: String,
+    pub xmlns: String,
     // MFADelete State    `xml:"MFADelete,omitempty"` // not supported yet.
     #[serde(rename = "Status", default, skip_serializing_if = "String::is_empty")]
-    pub Status: State,
+    pub status: State,
     // s3.lite extension - allows selective, prefix-level versioning exclusion.
     // Requires versioning to be enabled
     #[serde(rename = "ExcludedPrefixes", default, skip_serializing_if = "Vec::is_empty")]
-    pub ExcludedPrefixes: Vec<ExcludedPrefix>,
+    pub excluded_prefixes: Vec<ExcludedPrefix>,
     #[serde(rename = "ExcludeFolders", default, skip_serializing_if = "std::ops::Not::not")]
-    pub ExcludeFolders: bool,
+    pub exclude_folders: bool,
 }
 
 impl Versioning {
     /// Validate - validates the versioning configuration
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         let v = self;
         // Not supported yet
         // switch v.MFADelete {
@@ -49,56 +49,56 @@ impl Versioning {
         // default:
         // 	return Errorf("unsupported MFADelete state %s", v.MFADelete)
         // }
-        match v.Status.as_str() {
-            Enabled => {
-                const maxExcludedPrefixes: usize = 10;
-                if v.ExcludedPrefixes.len() > maxExcludedPrefixes {
-                    return Err(errClone(&VersioningError::TooManyExcludedPrefixes));
+        match v.status.as_str() {
+            ENABLED => {
+                const MAX_EXCLUDED_PREFIXES: usize = 10;
+                if v.excluded_prefixes.len() > MAX_EXCLUDED_PREFIXES {
+                    return Err(err_clone(&VersioningError::TooManyExcludedPrefixes));
                 }
             }
-            Suspended => {
-                if v.ExcludedPrefixes.len() > 0 {
-                    return Err(errClone(&VersioningError::ExcludedPrefixNotSupported));
+            SUSPENDED => {
+                if v.excluded_prefixes.len() > 0 {
+                    return Err(err_clone(&VersioningError::ExcludedPrefixNotSupported));
                 }
             }
             _ => {
-                return Err(Errorf(format!("unsupported Versioning status {}", v.Status)));
+                return Err(errorf(format!("unsupported Versioning status {}", v.status)));
             }
         }
         Ok(())
     }
 
     /// Enabled - returns true if versioning is enabled
-    pub fn Enabled(&self) -> bool {
-        self.Status == Enabled
+    pub fn enabled(&self) -> bool {
+        self.status == ENABLED
     }
 
     /// Versioned returns if 'prefix' has versioning enabled or suspended.
-    pub fn Versioned(&self, prefix: &str) -> bool {
-        self.PrefixEnabled(prefix) || self.PrefixSuspended(prefix)
+    pub fn versioned(&self, prefix: &str) -> bool {
+        self.prefix_enabled(prefix) || self.prefix_suspended(prefix)
     }
 
     /// PrefixEnabled - returns true if versioning is enabled at the bucket and given
     /// prefix, false otherwise.
-    pub fn PrefixEnabled(&self, prefix: &str) -> bool {
+    pub fn prefix_enabled(&self, prefix: &str) -> bool {
         let v = self;
-        if v.Status != Enabled {
+        if v.status != ENABLED {
             return false;
         }
 
         if prefix == "" {
             return true;
         }
-        if v.ExcludeFolders && prefix.ends_with('/') {
+        if v.exclude_folders && prefix.ends_with('/') {
             return false;
         }
 
-        for sprefix in v.ExcludedPrefixes.iter() {
+        for sprefix in v.excluded_prefixes.iter() {
             // Note: all excluded prefix patterns end with `/` (See Validate)
-            let mut sp = sprefix.Prefix.clone();
+            let mut sp = sprefix.prefix.clone();
             sp.push_str("*");
 
-            let matched = wildcard::MatchSimple(&sp, prefix);
+            let matched = wildcard::match_simple(&sp, prefix);
             if matched {
                 return false;
             }
@@ -107,43 +107,43 @@ impl Versioning {
     }
 
     /// Suspended - returns true if versioning is suspended
-    pub fn Suspended(&self) -> bool {
-        self.Status == Suspended
+    pub fn suspended(&self) -> bool {
+        self.status == SUSPENDED
     }
 
     /// PrefixSuspended - returns true if versioning is suspended at the bucket level
     /// or suspended on the given prefix.
-    pub fn PrefixSuspended(&self, prefix: &str) -> bool {
+    pub fn prefix_suspended(&self, prefix: &str) -> bool {
         let v = self;
-        if v.Status == Suspended {
+        if v.status == SUSPENDED {
             return true;
         }
-        if v.Status != Enabled || prefix == "" {
+        if v.status != ENABLED || prefix == "" {
             return false;
         }
-        if v.ExcludeFolders && prefix.ends_with('/') {
+        if v.exclude_folders && prefix.ends_with('/') {
             return true;
         }
 
         // Note: all excluded prefix patterns end with `/` (See Validate)
-        v.ExcludedPrefixes
+        v.excluded_prefixes
             .iter()
-            .any(|sprefix| wildcard::MatchSimple(&format!("{}*", sprefix.Prefix), prefix))
+            .any(|sprefix| wildcard::match_simple(&format!("{}*", sprefix.prefix), prefix))
     }
 
     /// PrefixesExcluded returns true if v contains one or more excluded object
     /// prefixes or if ExcludeFolders is true.
-    pub fn PrefixesExcluded(&self) -> bool {
-        self.ExcludedPrefixes.len() > 0 || self.ExcludeFolders
+    pub fn prefixes_excluded(&self) -> bool {
+        self.excluded_prefixes.len() > 0 || self.exclude_folders
     }
 }
 
 /// ParseConfig - parses data in given reader to VersioningConfiguration.
-pub fn ParseConfig(reader: &mut dyn std::io::Read) -> Result<Versioning> {
+pub fn parse_config(reader: &mut dyn std::io::Read) -> Result<Versioning> {
     let mut buf = String::new();
     reader.read_to_string(&mut buf)?;
     let v: Versioning = quick_xml::de::from_str(&buf)?;
-    v.Validate()?;
+    v.ensure_valid()?;
     Ok(v)
 }
 

@@ -167,43 +167,43 @@ impl s3lite_errkit::WireCode for StorageError {
 }
 
 // Collection of basic errors.
-pub(crate) const baseErrs: [StorageError; 3] = [StorageError::DiskNotFound, StorageError::FaultyDisk, StorageError::FaultyRemoteDisk];
+pub(crate) const BASE_ERRS: [StorageError; 3] = [StorageError::DiskNotFound, StorageError::FaultyDisk, StorageError::FaultyRemoteDisk];
 
-pub const baseIgnoredErrs: [StorageError; 3] = baseErrs;
+pub const BASE_IGNORED_ERRS: [StorageError; 3] = BASE_ERRS;
 
 // Is a one place function which converts all os.PathError
 // into a more FS object layer friendly form, converts
 // known errors into their typed form for top level
 // interpretation.
-pub fn osErrToFileErr(err: impl Into<Option<anyhow::Error>>) -> Option<anyhow::Error> {
+pub fn os_err_to_file_err(err: impl Into<Option<anyhow::Error>>) -> Option<anyhow::Error> {
     let err: Option<anyhow::Error> = err.into();
     let err = err?;
-    if osIsNotExist(&err) {
+    if os_is_not_exist(&err) {
         return Some(StorageError::FileNotFound.into());
     }
-    if osIsPermission(&err) {
+    if os_is_permission(&err) {
         return Some(StorageError::FileAccessDenied.into());
     }
-    if isSysErrNotDir(&err) || isSysErrIsDir(&err) {
+    if is_sys_err_not_dir(&err) || is_sys_err_is_dir(&err) {
         return Some(StorageError::FileNotFound.into());
     }
-    if isSysErrPathNotFound(&err) {
+    if is_sys_err_path_not_found(&err) {
         return Some(StorageError::FileNotFound.into());
     }
-    if isSysErrTooManyFiles(&err) {
+    if is_sys_err_too_many_files(&err) {
         return Some(StorageError::TooManyOpenFiles.into());
     }
-    if isSysErrIO(&err) {
+    if is_sys_err_io(&err) {
         return Some(StorageError::FaultyDisk.into());
     }
-    if isSysErrInvalidArg(&err) {
-        storageLogIf(&GlobalContext, &err, &[]);
+    if is_sys_err_invalid_arg(&err) {
+        storage_log_if(&GLOBAL_CONTEXT, &err, &[]);
         // For some odd calls with O_DIRECT reads
         // filesystems can return EINVAL, handle
         // these as FileNotFound instead.
         return Some(StorageError::FileNotFound.into());
     }
-    if isSysErrNoSpace(&err) {
+    if is_sys_err_no_space(&err) {
         return Some(StorageError::DiskFull.into());
     }
     Some(err)

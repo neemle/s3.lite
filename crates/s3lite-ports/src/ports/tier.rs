@@ -1,5 +1,5 @@
 //! Tiering port. Replaces Go `WarmBackend` (cmd/warm-backend.go).
-use crate::cmd::warm_backend::{remoteVersionID, WarmBackendGetOpts};
+use crate::cmd::warm_backend::{RemoteVersionID, WarmBackendGetOpts};
 use crate::prelude::*;
 use async_trait::async_trait;
 use std::collections::HashMap;
@@ -7,25 +7,25 @@ use std::collections::HashMap;
 /// WarmBackend provides interface to be implemented by remote tier backends
 #[async_trait]
 pub trait WarmBackend: Send + Sync {
-    async fn Put(
+    async fn put(
         &self,
         object: &str,
         r: Box<dyn tokio::io::AsyncRead + Unpin + Send>,
         length: i64,
-    ) -> Result<remoteVersionID>;
-    async fn PutWithMeta(
+    ) -> Result<RemoteVersionID>;
+    async fn put_with_meta(
         &self,
         object: &str,
         r: Box<dyn tokio::io::AsyncRead + Unpin + Send>,
         length: i64,
         meta: HashMap<String, String>,
-    ) -> Result<remoteVersionID>;
-    async fn Get(
+    ) -> Result<RemoteVersionID>;
+    async fn get_value(
         &self,
         object: &str,
-        rv: remoteVersionID,
+        rv: RemoteVersionID,
         opts: WarmBackendGetOpts,
     ) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>>;
-    async fn Remove(&self, object: &str, rv: remoteVersionID) -> Result<()>;
-    async fn InUse(&self) -> Result<bool>;
+    async fn remove_entries(&self, object: &str, rv: RemoteVersionID) -> Result<()>;
+    async fn in_use(&self) -> Result<bool>;
 }

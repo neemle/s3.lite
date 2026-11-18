@@ -14,21 +14,21 @@ impl IAMStoreSys {
     // parent user. The dummy role ARN is associated with parent users from
     // policy-claim based OpenID providers. The root credential as a parent
     // user is not included in the result.
-    pub(crate) fn GetAllParentUsers(&self) -> HashMap<String, ParentUserInfo> {
+    pub(crate) fn get_all_parent_users(&self) -> HashMap<String, ParentUserInfo> {
         let cache = self.rlock();
 
-        self.getParentUsers(&cache)
+        self.get_parent_users(&cache)
     }
 
     // assumes store is locked by caller.
-    pub(crate) fn getParentUsers(&self, cache: &iamCache) -> HashMap<String, ParentUserInfo> {
+    pub(crate) fn get_parent_users(&self, cache: &IamCache) -> HashMap<String, ParentUserInfo> {
         let mut res: HashMap<String, ParentUserInfo> = HashMap::new();
-        for (_, ui) in &cache.iamUsersMap {
-            let cred = &ui.Credentials;
+        for (_, ui) in &cache.iam_users_map {
+            let cred = &ui.credentials;
             // Only consider service account or STS credentials with
             // non-empty session tokens.
-            if (!cred.IsServiceAccount() && !cred.IsTemp()) ||
-                cred.SessionToken.is_empty()
+            if (!cred.is_service_account() && !cred.is_temp()) ||
+                cred.session_token.is_empty()
             {
                 continue;
             }
@@ -36,17 +36,17 @@ impl IAMStoreSys {
             let mut err: Option<Error> = None;
             let mut claims: Option<jwt::MapClaims> = None;
 
-            if cred.IsServiceAccount() {
-                match getClaimsFromTokenWithSecretWith(&self.auth, &cred.SessionToken, &cred.SecretKey) {
+            if cred.is_service_account() {
+                match get_claims_from_token_with_secret_with(&self.auth, &cred.session_token, &cred.secret_key) {
                     Ok(c) => claims = Some(c),
                     Err(e) => err = Some(e),
                 }
-            } else if cred.IsTemp() {
-                let secretKey = match getTokenSigningKey(&self.auth) {
+            } else if cred.is_temp() {
+                let secret_key = match get_token_signing_key(&self.auth) {
                     Err(_) => continue,
                     Ok(s) => s,
                 };
-                match getClaimsFromTokenWithSecretWith(&self.auth, &cred.SessionToken, &secretKey) {
+                match get_claims_from_token_with_secret_with(&self.auth, &cred.session_token, &secret_key) {
                     Ok(c) => claims = Some(c),
                     Err(e) => err = Some(e),
                 }
@@ -56,35 +56,35 @@ impl IAMStoreSys {
                 continue;
             }
             let claims = claims.unwrap();
-            if cred.ParentUser.is_empty() || cred.ParentUser == self.auth.iam.active_cred.read().AccessKey {
+            if cred.parent_user.is_empty() || cred.parent_user == self.auth.iam.active_cred.read().access_key {
                 continue;
             }
 
-            let mut subClaimValue = cred.ParentUser.clone();
-            let (v, ok) = claims.Lookup(subClaim);
+            let mut sub_claim_value = cred.parent_user.clone();
+            let (v, ok) = claims.lookup(SUB_CLAIM);
             if ok {
-                subClaimValue = v;
+                sub_claim_value = v;
             }
-            let (v, ok) = claims.Lookup(ldapActualUser);
+            let (v, ok) = claims.lookup(LDAP_ACTUAL_USER);
             if ok {
-                subClaimValue = v;
+                sub_claim_value = v;
             }
 
-            let mut roleArn = openid::DummyRoleARN.String();
-            let (s, ok) = claims.Lookup(roleArnClaim);
+            let mut role_arn = openid::DUMMY_ROLE_ARN.string();
+            let (s, ok) = claims.lookup(ROLE_ARN_CLAIM);
             if ok {
-                roleArn = s;
+                role_arn = s;
             }
-            let existing = res.get(&cred.ParentUser).cloned();
+            let existing = res.get(&cred.parent_user).cloned();
             if let Some(v) = existing {
-                res.insert(cred.ParentUser.clone(), ParentUserInfo {
-                    subClaimValue: subClaimValue,
-                    roleArns: v.roleArns.Union(set::CreateStringSet(vec![roleArn])),
+                res.insert(cred.parent_user.clone(), ParentUserInfo {
+                    sub_claim_value: sub_claim_value,
+                    role_arns: v.role_arns.union(set::create_string_set(vec![role_arn])),
                 });
             } else {
-                res.insert(cred.ParentUser.clone(), ParentUserInfo {
-                    subClaimValue: subClaimValue,
-                    roleArns: set::CreateStringSet(vec![roleArn]),
+                res.insert(cred.parent_user.clone(), ParentUserInfo {
+                    sub_claim_value: sub_claim_value,
+                    role_arns: set::create_string_set(vec![role_arn]),
                 });
             }
         }
@@ -95,137 +95,137 @@ impl IAMStoreSys {
     // GetAllSTSUserMappings - Loads all STS user policy mappings from storage and
     // returns them. Also gets any STS users that do not have policy mappings but have
     // Service Accounts or STS keys (This is useful if the user is part of a group)
-    pub(crate) async fn GetAllSTSUserMappings(&self, userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>) -> Result<HashMap<String, String>> {
+    pub(crate) async fn get_all_sts_user_mappings(&self, user_predicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>) -> Result<HashMap<String, String>> {
         let cache = self.rlock();
 
-        let mut stsMap: HashMap<String, String> = HashMap::new();
+        let mut sts_map: HashMap<String, String> = HashMap::new();
         let m = MappedPolicyMap::new();
-        self.loadMappedPolicies(&Ctx::background(), stsUser, false, &m).await?;
+        self.load_mapped_policies(&Ctx::background(), STS_USER, false, &m).await?;
 
-        for (user, mappedPolicy) in snapshot(&m) {
-            if let Some(p) = userPredicate
+        for (user, mapped_policy) in snapshot(&m) {
+            if let Some(p) = user_predicate
                 && !p(&user) {
                     continue;
                 }
-            stsMap.insert(user, mappedPolicy.Policies);
+            sts_map.insert(user, mapped_policy.policies);
         }
 
-        for (user, _) in self.getParentUsers(&cache) {
-            if !stsMap.contains_key(&user) {
-                if let Some(p) = userPredicate
+        for (user, _) in self.get_parent_users(&cache) {
+            if !sts_map.contains_key(&user) {
+                if let Some(p) = user_predicate
                     && !p(&user) {
                         continue;
                     }
-                stsMap.insert(user, String::new());
+                sts_map.insert(user, String::new());
             }
         }
-        Ok(stsMap)
+        Ok(sts_map)
     }
 
     // Assumes store is locked by caller. If userMap is empty, returns all user mappings.
-    pub(crate) async fn listUserPolicyMappings(&self, cache: &iamCache, userMap: &HashMap<String, set::StringSet>,
-        userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
+    pub(crate) async fn list_user_policy_mappings(&self, cache: &IamCache, user_map: &HashMap<String, set::StringSet>,
+        user_predicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decode_func: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
     ) -> Vec<admin_types::UserPolicyEntities> {
-        let stsMap = MappedPolicyMap::new();
-        let mut resMap: HashMap<String, admin_types::UserPolicyEntities> = HashMap::with_capacity(userMap.len());
+        let sts_map = MappedPolicyMap::new();
+        let mut res_map: HashMap<String, admin_types::UserPolicyEntities> = HashMap::with_capacity(user_map.len());
 
-        for (user, groupSet) in userMap {
+        for (user, group_set) in user_map {
             // Attempt to load parent user mapping for STS accounts
-            let _ = self.loadMappedPolicy(&Ctx::background(), user, stsUser, false, &stsMap).await;
-            let mut decodeUser = user.clone();
-            if let Some(f) = decodeFunc {
-                decodeUser = f(user);
+            let _ = self.load_mapped_policy(&Ctx::background(), user, STS_USER, false, &sts_map).await;
+            let mut decode_user = user.clone();
+            if let Some(f) = decode_func {
+                decode_user = f(user);
             }
-            let mut blankEntities = admin_types::UserPolicyEntities { User: decodeUser, ..Default::default() };
-            if !groupSet.IsEmpty() {
-                blankEntities.MemberOfMappings = Some(self.listGroupPolicyMappings(cache, groupSet.clone(), None, decodeFunc));
+            let mut blank_entities = admin_types::UserPolicyEntities { user: decode_user, ..Default::default() };
+            if !group_set.is_blank() {
+                blank_entities.member_of_mappings = Some(self.list_group_policy_mappings(cache, group_set.clone(), None, decode_func));
             }
-            resMap.insert(user.clone(), blankEntities);
+            res_map.insert(user.clone(), blank_entities);
         }
 
         let mut r: Vec<admin_types::UserPolicyEntities> = Vec::new();
-        for (user, mappedPolicy) in snapshot(&cache.iamUserPolicyMap) {
-            if let Some(p) = userPredicate
+        for (user, mapped_policy) in snapshot(&cache.iam_user_policy_map) {
+            if let Some(p) = user_predicate
                 && !p(&user) {
                     continue;
                 }
 
-            let mut entitiesWithMemberOf = match resMap.get(&user) {
+            let mut entities_with_member_of = match res_map.get(&user) {
                 Some(e) => e.clone(),
                 None => {
-                    if !userMap.is_empty() {
+                    if !user_map.is_empty() {
                         continue;
                     }
-                    let mut decodeUser = user.clone();
-                    if let Some(f) = decodeFunc {
-                        decodeUser = f(&user);
+                    let mut decode_user = user.clone();
+                    if let Some(f) = decode_func {
+                        decode_user = f(&user);
                     }
-                    admin_types::UserPolicyEntities { User: decodeUser, ..Default::default() }
+                    admin_types::UserPolicyEntities { user: decode_user, ..Default::default() }
                 }
             };
 
-            let mut ps = mappedPolicy.toSlice();
+            let mut ps = mapped_policy.to_slice();
             ps.sort();
-            entitiesWithMemberOf.Policies = Some(ps);
-            resMap.insert(user, entitiesWithMemberOf);
+            entities_with_member_of.policies = Some(ps);
+            res_map.insert(user, entities_with_member_of);
         }
 
-        for (user, mappedPolicy) in snapshot(&stsMap) {
-            if let Some(p) = userPredicate
+        for (user, mapped_policy) in snapshot(&sts_map) {
+            if let Some(p) = user_predicate
                 && !p(&user) {
                     continue;
                 }
 
-            let mut entitiesWithMemberOf = resMap.get(&user).cloned().unwrap_or_default();
+            let mut entities_with_member_of = res_map.get(&user).cloned().unwrap_or_default();
 
-            let mut ps = mappedPolicy.toSlice();
+            let mut ps = mapped_policy.to_slice();
             ps.sort();
-            entitiesWithMemberOf.Policies = Some(ps);
-            resMap.insert(user, entitiesWithMemberOf);
+            entities_with_member_of.policies = Some(ps);
+            res_map.insert(user, entities_with_member_of);
         }
 
-        for (_, v) in &resMap {
-            if v.Policies.is_some() || v.MemberOfMappings.is_some() {
+        for (_, v) in &res_map {
+            if v.policies.is_some() || v.member_of_mappings.is_some() {
                 r.push(v.clone());
             }
         }
 
-        r.sort_by(|a, b| a.User.cmp(&b.User));
+        r.sort_by(|a, b| a.user.cmp(&b.user));
 
         r
     }
 
     // Assumes store is locked by caller. If groups is empty, returns all group mappings.
-    pub(crate) fn listGroupPolicyMappings(&self, cache: &iamCache, groupsSet: set::StringSet,
-        groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
+    pub(crate) fn list_group_policy_mappings(&self, cache: &IamCache, groups_set: set::StringSet,
+        group_predicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decode_func: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
     ) -> Vec<admin_types::GroupPolicyEntities> {
         let mut r: Vec<admin_types::GroupPolicyEntities> = Vec::new();
 
-        for (group, mappedPolicy) in snapshot(&cache.iamGroupPolicyMap) {
-            if let Some(p) = groupPredicate
+        for (group, mapped_policy) in snapshot(&cache.iam_group_policy_map) {
+            if let Some(p) = group_predicate
                 && !p(&group) {
                     continue;
                 }
 
-            if !groupsSet.IsEmpty() && !groupsSet.Contains(&group) {
+            if !groups_set.is_blank() && !groups_set.includes(&group) {
                 continue;
             }
 
-            let mut decodeGroup = group.clone();
-            if let Some(f) = decodeFunc {
-                decodeGroup = f(&group);
+            let mut decode_group = group.clone();
+            if let Some(f) = decode_func {
+                decode_group = f(&group);
             }
 
-            let mut ps = mappedPolicy.toSlice();
+            let mut ps = mapped_policy.to_slice();
             ps.sort();
             r.push(admin_types::GroupPolicyEntities {
-                Group: decodeGroup,
-                Policies: ps,
+                group: decode_group,
+                policies: ps,
                 ..Default::default()
             });
         }
 
-        r.sort_by(|a, b| a.Group.cmp(&b.Group));
+        r.sort_by(|a, b| a.group.cmp(&b.group));
 
         r
     }

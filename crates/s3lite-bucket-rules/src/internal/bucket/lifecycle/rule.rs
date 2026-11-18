@@ -12,111 +12,121 @@ use crate::prelude::*;
 pub type Status = String;
 
 // Supported status types
-pub const Enabled: &str = "Enabled";
-pub const Disabled: &str = "Disabled";
+pub const ENABLED: &str = "Enabled";
+pub const DISABLED: &str = "Disabled";
 
 /// Rule - a rule for lifecycle configuration.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Rule {
-    pub XMLName: xml_Name,                                   // `xml:"Rule"`
-    pub ID: String,                                          // `xml:"ID,omitempty"`
-    pub Status: Status,                                      // `xml:"Status"`
-    pub Filter: Filter,                                      // `xml:"Filter,omitempty"`
-    pub Prefix: Prefix,                                      // `xml:"Prefix,omitempty"`
-    pub Expiration: Expiration,                              // `xml:"Expiration,omitempty"`
-    pub Transition: Transition,                              // `xml:"Transition,omitempty"`
-    pub DelMarkerExpiration: DelMarkerExpiration,            // `xml:"DelMarkerExpiration,omitempty"`
+    #[serde(rename = "XMLName")]
+    pub xml_name: XmlName,                                   // `xml:"Rule"`
+    #[serde(rename = "ID")]
+    pub id: String,                                          // `xml:"ID,omitempty"`
+    #[serde(rename = "Status")]
+    pub status: Status,                                      // `xml:"Status"`
+    #[serde(rename = "Filter")]
+    pub filter: Filter,                                      // `xml:"Filter,omitempty"`
+    #[serde(rename = "Prefix")]
+    pub prefix: Prefix,                                      // `xml:"Prefix,omitempty"`
+    #[serde(rename = "Expiration")]
+    pub expiration: Expiration,                              // `xml:"Expiration,omitempty"`
+    #[serde(rename = "Transition")]
+    pub transition: Transition,                              // `xml:"Transition,omitempty"`
+    #[serde(rename = "DelMarkerExpiration")]
+    pub del_marker_expiration: DelMarkerExpiration,            // `xml:"DelMarkerExpiration,omitempty"`
     // FIXME: add a type to catch unsupported AbortIncompleteMultipartUpload AbortIncompleteMultipartUpload `xml:"AbortIncompleteMultipartUpload,omitempty"`
-    pub NoncurrentVersionExpiration: NoncurrentVersionExpiration, // `xml:"NoncurrentVersionExpiration,omitempty"`
-    pub NoncurrentVersionTransition: NoncurrentVersionTransition, // `xml:"NoncurrentVersionTransition,omitempty"`
+    #[serde(rename = "NoncurrentVersionExpiration")]
+    pub noncurrent_version_expiration: NoncurrentVersionExpiration, // `xml:"NoncurrentVersionExpiration,omitempty"`
+    #[serde(rename = "NoncurrentVersionTransition")]
+    pub noncurrent_version_transition: NoncurrentVersionTransition, // `xml:"NoncurrentVersionTransition,omitempty"`
 }
 
-impl xml_Unmarshaler for Rule {
+impl XmlUnmarshaler for Rule {
     /// default (reflection based) decoding of Rule
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
-        self.XMLName = start.Name.clone();
-        while let Some(se) = d.NextStart()? {
-            match se.Name.Local.as_str() {
-                "ID" => d.DecodeElement(&mut self.ID, &se)?,
-                "Status" => d.DecodeElement(&mut self.Status, &se)?,
-                "Filter" => d.DecodeElement(&mut self.Filter, &se)?,
-                "Prefix" => d.DecodeElement(&mut self.Prefix, &se)?,
-                "Expiration" => d.DecodeElement(&mut self.Expiration, &se)?,
-                "Transition" => d.DecodeElement(&mut self.Transition, &se)?,
-                "DelMarkerExpiration" => d.DecodeElement(&mut self.DelMarkerExpiration, &se)?,
-                "NoncurrentVersionExpiration" => d.DecodeElement(&mut self.NoncurrentVersionExpiration, &se)?,
-                "NoncurrentVersionTransition" => d.DecodeElement(&mut self.NoncurrentVersionTransition, &se)?,
-                _ => d.Skip()?,
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
+        self.xml_name = start.name.clone();
+        while let Some(se) = d.next_start()? {
+            match se.name.local.as_str() {
+                "ID" => d.decode_element(&mut self.id, &se)?,
+                "Status" => d.decode_element(&mut self.status, &se)?,
+                "Filter" => d.decode_element(&mut self.filter, &se)?,
+                "Prefix" => d.decode_element(&mut self.prefix, &se)?,
+                "Expiration" => d.decode_element(&mut self.expiration, &se)?,
+                "Transition" => d.decode_element(&mut self.transition, &se)?,
+                "DelMarkerExpiration" => d.decode_element(&mut self.del_marker_expiration, &se)?,
+                "NoncurrentVersionExpiration" => d.decode_element(&mut self.noncurrent_version_expiration, &se)?,
+                "NoncurrentVersionTransition" => d.decode_element(&mut self.noncurrent_version_transition, &se)?,
+                _ => d.skip()?,
             }
         }
         Ok(())
     }
 }
 
-impl xml_Marshaler for Rule {
+impl XmlMarshaler for Rule {
     /// default (reflection based) encoding of Rule
-    fn MarshalXML(&self, e: &mut xml_Encoder, start: xml_StartElement) -> Result<()> {
-        e.EncodeStart(&start)?;
-        if self.ID != "" {
-            e.EncodeElement(&self.ID, xml_Start("ID"))?;
+    fn marshal_xml(&self, e: &mut XmlEncoder, start: XmlStartElement) -> Result<()> {
+        e.encode_start(&start)?;
+        if self.id != "" {
+            e.encode_element(&self.id, xml_start("ID"))?;
         }
-        e.EncodeElement(&self.Status, xml_Start("Status"))?;
-        e.EncodeElement(&self.Filter, xml_Start("Filter"))?;
-        e.EncodeElement(&self.Prefix, xml_Start("Prefix"))?;
-        e.EncodeElement(&self.Expiration, xml_Start("Expiration"))?;
-        e.EncodeElement(&self.Transition, xml_Start("Transition"))?;
-        e.EncodeElement(&self.DelMarkerExpiration, xml_Start("DelMarkerExpiration"))?;
-        e.EncodeElement(&self.NoncurrentVersionExpiration, xml_Start("NoncurrentVersionExpiration"))?;
-        e.EncodeElement(&self.NoncurrentVersionTransition, xml_Start("NoncurrentVersionTransition"))?;
-        e.EncodeEnd(&start.Name)
+        e.encode_element(&self.status, xml_start("Status"))?;
+        e.encode_element(&self.filter, xml_start("Filter"))?;
+        e.encode_element(&self.prefix, xml_start("Prefix"))?;
+        e.encode_element(&self.expiration, xml_start("Expiration"))?;
+        e.encode_element(&self.transition, xml_start("Transition"))?;
+        e.encode_element(&self.del_marker_expiration, xml_start("DelMarkerExpiration"))?;
+        e.encode_element(&self.noncurrent_version_expiration, xml_start("NoncurrentVersionExpiration"))?;
+        e.encode_element(&self.noncurrent_version_transition, xml_start("NoncurrentVersionTransition"))?;
+        e.encode_end(&start.name)
     }
 }
 
-pub(crate) fn errInvalidRuleID() -> anyhow::Error {
-    Errorf("ID length is limited to 255 characters".to_string())
+pub(crate) fn err_invalid_rule_id() -> anyhow::Error {
+    errorf("ID length is limited to 255 characters".to_string())
 }
-pub(crate) fn errEmptyRuleStatus() -> anyhow::Error {
-    Errorf("Status should not be empty".to_string())
+pub(crate) fn err_empty_rule_status() -> anyhow::Error {
+    errorf("Status should not be empty".to_string())
 }
-pub(crate) fn errInvalidRuleStatus() -> anyhow::Error {
-    Errorf("Status must be set to either Enabled or Disabled".to_string())
+pub(crate) fn err_invalid_rule_status() -> anyhow::Error {
+    errorf("Status must be set to either Enabled or Disabled".to_string())
 }
-pub(crate) fn errInvalidRuleDelMarkerExpiration() -> anyhow::Error {
-    Errorf("Rule with DelMarkerExpiration cannot have tags based filtering".to_string())
+pub(crate) fn err_invalid_rule_del_marker_expiration() -> anyhow::Error {
+    errorf("Rule with DelMarkerExpiration cannot have tags based filtering".to_string())
 }
 
 impl Rule {
     /// validateID - checks if ID is valid or not.
-    pub(crate) fn validateID(&self) -> Result<()> {
-        if self.ID.len() > 255 {
-            return Err(errInvalidRuleID());
+    pub(crate) fn validate_id(&self) -> Result<()> {
+        if self.id.len() > 255 {
+            return Err(err_invalid_rule_id());
         }
         Ok(())
     }
 
     /// validateStatus - checks if status is valid or not.
-    pub(crate) fn validateStatus(&self) -> Result<()> {
+    pub(crate) fn validate_status(&self) -> Result<()> {
         // Status can't be empty
-        if self.Status.len() == 0 {
-            return Err(errEmptyRuleStatus());
+        if self.status.len() == 0 {
+            return Err(err_empty_rule_status());
         }
 
         // Status must be one of Enabled or Disabled
-        if self.Status != Enabled && self.Status != Disabled {
-            return Err(errInvalidRuleStatus());
+        if self.status != ENABLED && self.status != DISABLED {
+            return Err(err_invalid_rule_status());
         }
         Ok(())
     }
 
-    pub(crate) fn validateExpiration(&self) -> Result<()> {
-        self.Expiration.Validate()
+    pub(crate) fn validate_expiration(&self) -> Result<()> {
+        self.expiration.ensure_valid()
     }
 
-    pub(crate) fn validateNoncurrentExpiration(&self) -> Result<()> {
-        self.NoncurrentVersionExpiration.Validate()
+    pub(crate) fn validate_noncurrent_expiration(&self) -> Result<()> {
+        self.noncurrent_version_expiration.ensure_valid()
     }
 
-    pub(crate) fn validatePrefixAndFilter(&self) -> Result<()> {
+    pub(crate) fn validate_prefix_and_filter(&self) -> Result<()> {
         // In the now deprecated PutBucketLifecycle API, Rule had a mandatory Prefix element and there existed no Filter field.
         // See https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketLifecycle.html
         // In the newer PutBucketLifecycleConfiguration API, Rule has a prefix field that is deprecated, and there exists an optional
@@ -127,37 +137,37 @@ impl Rule {
         // Prefix validation below may check that either Rule.Prefix or Rule.Filter.Prefix exist but not both.
         // Here, we assume the pre-existing rule created using PutBucketLifecycle API is already valid and won't fail the validation if Rule.Prefix is empty.
 
-        if self.Prefix.set && !self.Filter.IsEmpty() && self.Filter.Prefix.set {
-            return Err(errXMLNotWellFormed());
+        if self.prefix.set && !self.filter.is_blank() && self.filter.prefix.set {
+            return Err(err_xml_not_well_formed());
         }
 
-        if self.Filter.set {
-            return self.Filter.Validate();
+        if self.filter.set {
+            return self.filter.ensure_valid();
         }
         Ok(())
     }
 
-    pub(crate) fn validateTransition(&self) -> Result<()> {
-        self.Transition.Validate()
+    pub(crate) fn validate_transition(&self) -> Result<()> {
+        self.transition.ensure_valid()
     }
 
-    pub(crate) fn validateNoncurrentTransition(&self) -> Result<()> {
-        self.NoncurrentVersionTransition.Validate()
+    pub(crate) fn validate_noncurrent_transition(&self) -> Result<()> {
+        self.noncurrent_version_transition.ensure_valid()
     }
 
     /// GetPrefix - a rule can either have prefix under <rule></rule>, <filter></filter>
     /// or under <filter><and></and></filter>. This method returns the prefix from the
     /// location where it is available.
-    pub fn GetPrefix(&self) -> String {
-        let p = self.Prefix.String();
+    pub fn get_prefix(&self) -> String {
+        let p = self.prefix.string();
         if p != "" {
             return p;
         }
-        let p = self.Filter.Prefix.String();
+        let p = self.filter.prefix.string();
         if p != "" {
             return p;
         }
-        let p = self.Filter.And.Prefix.String();
+        let p = self.filter.and.prefix.string();
         if p != "" {
             return p;
         }
@@ -167,46 +177,46 @@ impl Rule {
     /// Tags - a rule can either have tag under <filter></filter> or under
     /// <filter><and></and></filter>. This method returns all the tags from the
     /// rule in the format tag1=value1&tag2=value2
-    pub fn Tags(&self) -> String {
-        if !self.Filter.Tag.IsEmpty() {
-            return self.Filter.Tag.String();
+    pub fn tags(&self) -> String {
+        if !self.filter.tag.is_blank() {
+            return self.filter.tag.string();
         }
-        self.Filter.And.Tags.iter().map(Tag::String).collect::<Vec<_>>().join("&")
+        self.filter.and.tags.iter().map(Tag::string).collect::<Vec<_>>().join("&")
     }
 
     /// Validate - validates the rule element
-    pub fn Validate(&self) -> Result<()> {
-        self.validateID()?;
-        self.validateStatus()?;
-        self.validateExpiration()?;
-        self.validateNoncurrentExpiration()?;
-        self.validatePrefixAndFilter()?;
-        self.validateTransition()?;
-        self.validateNoncurrentTransition()?;
-        if (!self.Filter.Tag.IsEmpty() || self.Filter.And.Tags.len() != 0) && !self.DelMarkerExpiration.Empty() {
-            return Err(errInvalidRuleDelMarkerExpiration());
+    pub fn ensure_valid(&self) -> Result<()> {
+        self.validate_id()?;
+        self.validate_status()?;
+        self.validate_expiration()?;
+        self.validate_noncurrent_expiration()?;
+        self.validate_prefix_and_filter()?;
+        self.validate_transition()?;
+        self.validate_noncurrent_transition()?;
+        if (!self.filter.tag.is_blank() || self.filter.and.tags.len() != 0) && !self.del_marker_expiration.empty() {
+            return Err(err_invalid_rule_del_marker_expiration());
         }
-        if !self.Expiration.set
-            && !self.Transition.set
-            && !self.NoncurrentVersionExpiration.set
-            && !self.NoncurrentVersionTransition.set
-            && self.DelMarkerExpiration.Empty()
+        if !self.expiration.set
+            && !self.transition.set
+            && !self.noncurrent_version_expiration.set
+            && !self.noncurrent_version_transition.set
+            && self.del_marker_expiration.empty()
         {
-            return Err(errXMLNotWellFormed());
+            return Err(err_xml_not_well_formed());
         }
         Ok(())
     }
 
     /// CloneNonTransition - returns a clone of the object containing non transition rules
-    pub fn CloneNonTransition(&self) -> Rule {
+    pub fn clone_non_transition(&self) -> Rule {
         Rule {
-            XMLName: self.XMLName.clone(),
-            ID: self.ID.clone(),
-            Status: self.Status.clone(),
-            Filter: self.Filter.clone(),
-            Prefix: self.Prefix.clone(),
-            Expiration: self.Expiration.clone(),
-            NoncurrentVersionExpiration: self.NoncurrentVersionExpiration.clone(),
+            xml_name: self.xml_name.clone(),
+            id: self.id.clone(),
+            status: self.status.clone(),
+            filter: self.filter.clone(),
+            prefix: self.prefix.clone(),
+            expiration: self.expiration.clone(),
+            noncurrent_version_expiration: self.noncurrent_version_expiration.clone(),
             ..Default::default()
         }
     }

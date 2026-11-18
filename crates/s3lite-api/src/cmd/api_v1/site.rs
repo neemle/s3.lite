@@ -6,19 +6,19 @@ use ::http::Method;
 
 /// A native route handler of the admin API handlers.
 macro_rules! n {
-    ($app:expr_2021, $api:expr_2021, $name:ident) => {{
+    ($app:expr_2021, $api:expr_2021, $name:ident, $name_label:literal) => {{
         let api = $api;
-        rest_kit::native_checked($app, concat!("adminAPIHandlers.", stringify!($name)), move |c| Box::pin(async move { api.$name(c).await }))
+        rest_kit::native_checked($app, concat!("adminAPIHandlers.", $name_label), move |c| Box::pin(async move { api.$name(c).await }))
     }};
 }
 
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
-    let api = adminAPIHandlers { app };
-    table.route(&[Method::PUT], "/site-replication").native(n!(app, api, SiteReplicationAdd));
-    table.route(&[Method::DELETE], "/site-replication").native(n!(app, api, SiteReplicationRemove));
-    table.route(&[Method::GET], "/site-replication").native(n!(app, api, SiteReplicationInfo));
-    table.route(&[Method::GET], "/site-replication/status").native(n!(app, api, SiteReplicationStatus));
-    table.route(&[Method::PUT], "/site-replication/edit").native(n!(app, api, SiteReplicationEdit));
-    table.route(&[Method::POST], "/site-replication/resync/{operation}").native(n!(app, api, SiteReplicationResyncOp));
+    let api = AdminAPIHandlers { app };
+    table.route(&[Method::PUT], "/site-replication").native(n!(app, api, site_replication_add, "SiteReplicationAdd"));
+    table.route(&[Method::DELETE], "/site-replication").native(n!(app, api, site_replication_remove, "SiteReplicationRemove"));
+    table.route(&[Method::GET], "/site-replication").native(n!(app, api, site_replication_info, "SiteReplicationInfo"));
+    table.route(&[Method::GET], "/site-replication/status").native(n!(app, api, site_replication_status, "SiteReplicationStatus"));
+    table.route(&[Method::PUT], "/site-replication/edit").native(n!(app, api, site_replication_edit, "SiteReplicationEdit"));
+    table.route(&[Method::POST], "/site-replication/resync/{operation}").native(n!(app, api, site_replication_resync_op, "SiteReplicationResyncOp"));
 }

@@ -14,30 +14,30 @@ use crate::internal::pubsub;
 use crate::pkg::net as xnet;
 
 /// number of log messages to buffer
-pub(crate) const defaultLogBufferCount: usize = 10000;
+pub(crate) const DEFAULT_LOG_BUFFER_COUNT: usize = 10000;
 
 /// Minimal stand-in for Go's container/ring (fixed-size circular list).
 // TODO(port): container/ring has no std equivalent; this keeps the same Value/Next/Do semantics.
-pub(crate) struct ring_Ring {
+pub(crate) struct RingRing {
     pub buf: Vec<Option<log::Info>>,
     pub pos: usize,
 }
 
-impl ring_Ring {
-    pub fn New(n: usize) -> ring_Ring {
-        ring_Ring { buf: vec![None; n], pos: 0 }
+impl RingRing {
+    pub fn new(n: usize) -> RingRing {
+        RingRing { buf: vec![None; n], pos: 0 }
     }
     /// r.Value = v
-    pub(crate) fn SetValue(&mut self, v: log::Info) {
+    pub(crate) fn set_value(&mut self, v: log::Info) {
         let p = self.pos;
         self.buf[p] = Some(v);
     }
     /// r = r.Next()
-    pub fn Next(&mut self) {
+    pub fn next(&mut self) {
         self.pos = (self.pos + 1) % self.buf.len();
     }
     /// r.Do(f): calls f on each element starting at the current position
-    pub fn Do<F: FnMut(Option<&log::Info>)>(&self, mut f: F) {
+    pub fn execute<F: FnMut(Option<&log::Info>)>(&self, mut f: F) {
         let n = self.buf.len();
         for i in 0..n {
             f(self.buf[(self.pos + i) % n].as_ref());
@@ -48,86 +48,86 @@ impl ring_Ring {
 /// HTTPConsoleLoggerSys holds global console logger state
 // TODO(port): embedded sync.RWMutex is kept as a marker; mutable fields have their own inner locks.
 pub struct HTTPConsoleLoggerSys {
-    pub totalMessages: AtomicI64,
-    pub failedMessages: AtomicI64,
+    pub total_messages: AtomicI64,
+    pub failed_messages: AtomicI64,
 
-    pub RWMutex: parking_lot::RwLock<()>,
+    pub rw_mutex: parking_lot::RwLock<()>,
     pub pubsub: Arc<pubsub::PubSub<log::Info, admin_types::LogMask>>,
     pub console: Box<console::Target>,
-    pub nodeName: parking_lot::Mutex<String>,
-    pub(crate) logBuf: parking_lot::Mutex<ring_Ring>,
+    pub node_name: parking_lot::Mutex<String>,
+    pub(crate) log_buf: parking_lot::Mutex<RingRing>,
 }
 
 /// NewConsoleLogger - creates new HTTPConsoleLoggerSys with all nodes subscribed to
 /// the console logging pub sub system
-pub fn NewConsoleLogger(_ctx: &Ctx, w: Box<dyn std::io::Write + Send + Sync>) -> Arc<HTTPConsoleLoggerSys> {
+pub fn new_console_logger(_ctx: &Ctx, w: Box<dyn std::io::Write + Send + Sync>) -> Arc<HTTPConsoleLoggerSys> {
     Arc::new(HTTPConsoleLoggerSys {
-        totalMessages: AtomicI64::new(0),
-        failedMessages: AtomicI64::new(0),
-        RWMutex: parking_lot::RwLock::new(()),
-        pubsub: pubsub::New::<log::Info, admin_types::LogMask>(8),
-        console: console::New(w),
-        nodeName: parking_lot::Mutex::new(String::new()),
-        logBuf: parking_lot::Mutex::new(ring_Ring::New(defaultLogBufferCount)),
+        total_messages: AtomicI64::new(0),
+        failed_messages: AtomicI64::new(0),
+        rw_mutex: parking_lot::RwLock::new(()),
+        pubsub: pubsub::new::<log::Info, admin_types::LogMask>(8),
+        console: console::new(w),
+        node_name: parking_lot::Mutex::new(String::new()),
+        log_buf: parking_lot::Mutex::new(RingRing::new(DEFAULT_LOG_BUFFER_COUNT)),
     })
 }
 
 impl HTTPConsoleLoggerSys {
     /// IsOnline always true in case of console logger
-    pub fn IsOnline(&self, _ctx: &Ctx) -> bool {
+    pub fn is_online(&self, _ctx: &Ctx) -> bool {
         true
     }
 
     /// SetNodeName - sets the node name if any after distributed setup has initialized
-    pub fn SetNodeName(&self, rt: &RuntimeState) {
+    pub fn set_node_name(&self, rt: &RuntimeState) {
         let sys = self;
         if !rt.is_dist_erasure.load(Ordering::SeqCst) {
-            *sys.nodeName.lock() = String::new();
+            *sys.node_name.lock() = String::new();
             return;
         }
 
-        let host = match xnet::ParseHost(&rt.local_node_name.read()) {
+        let host = match xnet::parse_host(&rt.local_node_name.read()) {
             Ok(h) => h,
             Err(err) => {
-                logger::FatalIf(Some(&err), "Unable to start console logging subsystem", &[]);
+                logger::fatal_if(Some(&err), "Unable to start console logging subsystem", &[]);
                 return;
             }
         };
 
-        *sys.nodeName.lock() = host.Name;
+        *sys.node_name.lock() = host.name;
     }
 
     /// HasLogListeners returns true if console log listeners are registered
     /// for this node or peers
-    pub(crate) fn HasLogListeners(&self) -> bool {
+    pub(crate) fn has_log_listeners(&self) -> bool {
         // sys != nil && ...
-        self.pubsub.Subscribers() > 0
+        self.pubsub.subscribers() > 0
     }
 
     /// Subscribe starts console logging for this node.
-    pub async fn Subscribe(self: &Arc<Self>, subCh: tokio::sync::mpsc::Sender<log::Info>, doneCh: CancellationToken, node: &str, last: i32, logKind: admin_types::LogMask, filter: Option<Box<dyn Fn(&log::Info) -> bool + Send + Sync>>) -> Result<()> {
+    pub async fn subscribe(self: &Arc<Self>, sub_ch: tokio::sync::mpsc::Sender<log::Info>, done_ch: CancellationToken, node: &str, last: i32, log_kind: admin_types::LogMask, filter: Option<Box<dyn Fn(&log::Info) -> bool + Send + Sync>>) -> Result<()> {
         let sys = self;
         let mut last = last;
         // Enable console logging for remote client.
-        if !sys.HasLogListeners() {
-            let _ = logger::AddSystemTarget(&GlobalContext, sys.clone()).await;
+        if !sys.has_log_listeners() {
+            let _ = logger::add_system_target(&GLOBAL_CONTEXT, sys.clone()).await;
         }
 
         let mut cnt: usize = 0;
         // by default send all console logs in the ring buffer unless node or limit query parameters
         // are set.
-        if last > defaultLogBufferCount as i32 || last <= 0 {
-            last = defaultLogBufferCount as i32;
+        if last > DEFAULT_LOG_BUFFER_COUNT as i32 || last <= 0 {
+            last = DEFAULT_LOG_BUFFER_COUNT as i32;
         }
         let last = last as usize;
 
-        let mut lastN: Vec<log::Info> = vec![log::Info::default(); last];
+        let mut last_n: Vec<log::Info> = vec![log::Info::default(); last];
         {
-            let _g = sys.RWMutex.read();
-            sys.logBuf.lock().Do(|p| {
+            let _g = sys.rw_mutex.read();
+            sys.log_buf.lock().execute(|p| {
                 if let Some(lg) = p
-                    && lg.SendLog(node, logKind) {
-                        lastN[cnt % last] = lg.clone();
+                    && lg.send_log(node, log_kind) {
+                        last_n[cnt % last] = lg.clone();
                         cnt += 1;
                     }
             });
@@ -135,56 +135,56 @@ impl HTTPConsoleLoggerSys {
         // send last n console log messages in order filtered by node
         if cnt > 0 {
             for i in 0..last {
-                let entry = lastN[(cnt + i) % last].clone();
+                let entry = last_n[(cnt + i) % last].clone();
                 if entry == log::Info::default() {
                     continue;
                 }
                 tokio::select! {
-                    _ = subCh.send(entry) => {}
-                    _ = doneCh.cancelled() => {
+                    _ = sub_ch.send(entry) => {}
+                    _ = done_ch.cancelled() => {
                         return Ok(());
                     }
                 }
             }
         }
-        sys.pubsub.Subscribe(admin_types::LogMaskAll, subCh, doneCh, filter.map(|f| -> Arc<dyn Fn(&log::Info) -> bool + Send + Sync> { Arc::from(f) }))
+        sys.pubsub.subscribe(admin_types::LOG_MASK_ALL, sub_ch, done_ch, filter.map(|f| -> Arc<dyn Fn(&log::Info) -> bool + Send + Sync> { Arc::from(f) }))
     }
 
     /// Init if HTTPConsoleLoggerSys is valid, always returns nil right now
-    pub fn Init(&self, _ctx: &Ctx) -> Result<()> {
+    pub fn initialize(&self, _ctx: &Ctx) -> Result<()> {
         Ok(())
     }
 
     /// Endpoint - dummy function for interface compatibility
-    pub fn Endpoint(&self) -> String {
-        self.console.Endpoint()
+    pub fn endpoint(&self) -> String {
+        self.console.endpoint()
     }
 
     /// String - stringer function for interface compatibility
-    pub fn String(&self) -> String {
-        logger::ConsoleLoggerTgt.to_string()
+    pub fn string(&self) -> String {
+        logger::CONSOLE_LOGGER_TGT.to_string()
     }
 
     /// Stats returns the target statistics.
-    pub fn Stats(&self) -> types::TargetStats {
+    pub fn stats(&self) -> types::TargetStats {
         types::TargetStats {
-            TotalMessages: self.totalMessages.load(Ordering::SeqCst),
-            FailedMessages: self.failedMessages.load(Ordering::SeqCst),
-            QueueLength: 0,
+            total_messages: self.total_messages.load(Ordering::SeqCst),
+            failed_messages: self.failed_messages.load(Ordering::SeqCst),
+            queue_length: 0,
             ..Default::default()
         }
     }
 
     /// Content returns the console stdout log
-    pub fn Content(&self) -> Vec<log::Entry> {
+    pub fn content(&self) -> Vec<log::Entry> {
         let sys = self;
         let mut logs: Vec<log::Entry> = Vec::new();
         {
-            let _g = sys.RWMutex.read();
-            sys.logBuf.lock().Do(|p| {
+            let _g = sys.rw_mutex.read();
+            sys.log_buf.lock().execute(|p| {
                 if let Some(lg) = p
-                    && lg.Entry != log::Entry::default() {
-                        logs.push(lg.Entry.clone());
+                    && lg.entry != log::Entry::default() {
+                        logs.push(lg.entry.clone());
                     }
             });
         }
@@ -193,42 +193,42 @@ impl HTTPConsoleLoggerSys {
     }
 
     /// Cancel - cancels the target
-    pub fn Cancel(&self) {
+    pub fn cancel(&self) {
     }
 
     /// Type - returns type of the target
-    pub fn Type(&self) -> types::TargetType {
-        types::TargetConsole
+    pub fn type_(&self) -> types::TargetType {
+        types::TARGET_CONSOLE
     }
 
     /// Send log message 'e' to console and publish to console
     /// log pubsub system
     // entry is `any` in Go: either a log.Entry or a String.
-    pub async fn Send(&self, ctx: &Ctx, entry: &(dyn std::any::Any + Send + Sync)) -> Result<()> {
-        self.sendEntry(ctx, entry)
+    pub async fn deliver_entry(&self, ctx: &Ctx, entry: &(dyn std::any::Any + Send + Sync)) -> Result<()> {
+        self.send_entry(ctx, entry)
     }
 
-    fn sendEntry(&self, _ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
+    fn send_entry(&self, _ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
         let sys = self;
         let mut lg = log::Info::default();
         if let Some(e) = entry.downcast_ref::<log::Entry>() {
-            lg = log::Info { Entry: e.clone(), NodeName: sys.nodeName.lock().clone(), ..Default::default() };
+            lg = log::Info { entry: e.clone(), node_name: sys.node_name.lock().clone(), ..Default::default() };
         } else if let Some(e) = entry.downcast_ref::<String>() {
-            lg = log::Info { ConsoleMsg: e.clone(), NodeName: sys.nodeName.lock().clone(), ..Default::default() };
+            lg = log::Info { console_msg: e.clone(), node_name: sys.node_name.lock().clone(), ..Default::default() };
         }
-        sys.totalMessages.fetch_add(1, Ordering::SeqCst);
+        sys.total_messages.fetch_add(1, Ordering::SeqCst);
 
-        sys.pubsub.Publish(lg.clone());
+        sys.pubsub.publish(lg.clone());
         {
-            let _g = sys.RWMutex.write();
+            let _g = sys.rw_mutex.write();
             // add log to ring buffer
-            let mut buf = sys.logBuf.lock();
-            buf.SetValue(lg);
-            buf.Next();
+            let mut buf = sys.log_buf.lock();
+            buf.set_value(lg);
+            buf.next();
         }
-        let err = sys.console.Send(entry);
+        let err = sys.console.deliver_entry(entry);
         if err.is_err() {
-            sys.failedMessages.fetch_add(1, Ordering::SeqCst);
+            sys.failed_messages.fetch_add(1, Ordering::SeqCst);
         }
         err
     }
@@ -237,29 +237,29 @@ impl HTTPConsoleLoggerSys {
 // Target interface (logger::Target): forwards to the inherent methods above.
 #[async_trait::async_trait]
 impl logger::Target for HTTPConsoleLoggerSys {
-    fn String(&self) -> String {
-        HTTPConsoleLoggerSys::String(self)
+    fn string(&self) -> String {
+        HTTPConsoleLoggerSys::string(self)
     }
-    fn Endpoint(&self) -> String {
-        HTTPConsoleLoggerSys::Endpoint(self)
+    fn endpoint(&self) -> String {
+        HTTPConsoleLoggerSys::endpoint(self)
     }
-    fn Stats(&self) -> types::TargetStats {
-        HTTPConsoleLoggerSys::Stats(self)
+    fn stats(&self) -> types::TargetStats {
+        HTTPConsoleLoggerSys::stats(self)
     }
-    async fn Init(&self, ctx: &Ctx) -> Result<()> {
-        HTTPConsoleLoggerSys::Init(self, ctx)
+    async fn initialize(&self, ctx: &Ctx) -> Result<()> {
+        HTTPConsoleLoggerSys::initialize(self, ctx)
     }
-    fn IsOnline(&self, ctx: &Ctx) -> bool {
-        HTTPConsoleLoggerSys::IsOnline(self, ctx)
+    fn is_online(&self, ctx: &Ctx) -> bool {
+        HTTPConsoleLoggerSys::is_online(self, ctx)
     }
-    fn Cancel(&self) {
-        HTTPConsoleLoggerSys::Cancel(self)
+    fn cancel(&self) {
+        HTTPConsoleLoggerSys::cancel(self)
     }
-    fn Send(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
-        self.sendEntry(ctx, entry)
+    fn deliver_entry(&self, ctx: &Ctx, entry: &dyn std::any::Any) -> Result<()> {
+        self.send_entry(ctx, entry)
     }
-    fn Type(&self) -> types::TargetType {
-        HTTPConsoleLoggerSys::Type(self)
+    fn type_(&self) -> types::TargetType {
+        HTTPConsoleLoggerSys::type_(self)
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self

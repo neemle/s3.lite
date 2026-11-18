@@ -9,16 +9,16 @@ use std::sync::atomic::Ordering;
 
 /// Runs `f` with the endpoint context of `app`: the listen address and TLS flag, the orchestration flag, the OS signal
 /// channel (a pending signal is consumed) and the sink of the resolved domain IPs.
-pub fn withEndpointCtx<R>(app: &AppState, f: impl FnOnce(&EndpointCtx) -> R) -> R {
-    let signalPending = || app.life.os_signal_ch.1.try_lock().is_ok_and(|mut g| g.try_recv().is_ok());
-    let setDomainIPs = |ips: StringSet| *app.rt.domain_i_ps.write() = ips;
+pub fn with_endpoint_ctx<R>(app: &AppState, f: impl FnOnce(&EndpointCtx) -> R) -> R {
+    let signal_pending = || app.life.os_signal_ch.1.try_lock().is_ok_and(|mut g| g.try_recv().is_ok());
+    let set_domain_i_ps = |ips: StringSet| *app.rt.domain_i_ps.write() = ips;
     let ctx = EndpointCtx {
-        srvPort: app.rt.srv_port.read().clone(),
-        srvHost: app.rt.srv_host.read().clone(),
-        isTLS: app.rt.is_tls.load(Ordering::SeqCst),
-        orchestrated: *orchestrated,
-        osSignalPending: &signalPending,
-        setDomainIPs: &setDomainIPs,
+        srv_port: app.rt.srv_port.read().clone(),
+        srv_host: app.rt.srv_host.read().clone(),
+        is_tls: app.rt.is_tls.load(Ordering::SeqCst),
+        orchestrated: *ORCHESTRATED,
+        os_signal_pending: &signal_pending,
+        set_domain_i_ps: &set_domain_i_ps,
     };
     f(&ctx)
 }

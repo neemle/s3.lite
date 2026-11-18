@@ -13,29 +13,29 @@ use http_body_util::BodyExt as _;
 
 // http.RoundTripper and the request / response types it works on: one transport abstraction for every layer.
 pub use s3lite_kernel::domain::kernel::roundtrip::{
-    asyncReaderBody, bodyReader, collectResponse, emptyBody, fullBody, reqBody, roundTripCtx, DefaultTransport,
+    async_reader_body, body_reader, collect_response, empty_body, full_body, ReqBody, round_trip_ctx, DEFAULT_TRANSPORT,
     HttpRequest, HttpResponse, RoundTripper,
 };
 
 // x509.CertPool
-pub(crate) type x509_CertPool = rustls::RootCertStore;
+pub(crate) type X509CertPool = rustls::RootCertStore;
 
 // http.Transport (only the fields used here)
 #[derive(Default)]
 pub struct Transport {
-    pub ProxyFromEnvironment: bool, // Proxy: http.ProxyFromEnvironment
-    pub DialContext: Option<DialContext>,
-    pub MaxIdleConnsPerHost: i32,
-    pub WriteBufferSize: usize,
-    pub ReadBufferSize: usize,
-    pub IdleConnTimeout: Duration,
-    pub ResponseHeaderTimeout: Duration,
-    pub TLSHandshakeTimeout: Duration,
-    pub TLSClientConfig: Option<Box<TlsConfig>>,
-    pub ForceAttemptHTTP2: bool,
-    pub DisableCompression: bool,
+    pub proxy_from_environment: bool, // Proxy: http.ProxyFromEnvironment
+    pub dial_context: Option<DialContext>,
+    pub max_idle_conns_per_host: i32,
+    pub write_buffer_size: usize,
+    pub read_buffer_size: usize,
+    pub idle_conn_timeout: Duration,
+    pub response_header_timeout: Duration,
+    pub tls_handshake_timeout: Duration,
+    pub tls_client_config: Option<Box<TlsConfig>>,
+    pub force_attempt_http2: bool,
+    pub disable_compression: bool,
     // Rust-only: the connection pool (hyper client), built from the fields above on the first RoundTrip.
-    pool: transportPool,
+    pool: TransportPool,
 }
 
 // A copy of a Transport is configured independently (Go copies the struct before `tr.Field = ..` tweaks), so it
@@ -43,18 +43,18 @@ pub struct Transport {
 impl Clone for Transport {
     fn clone(&self) -> Self {
         Transport {
-            ProxyFromEnvironment: self.ProxyFromEnvironment,
-            DialContext: self.DialContext.clone(),
-            MaxIdleConnsPerHost: self.MaxIdleConnsPerHost,
-            WriteBufferSize: self.WriteBufferSize,
-            ReadBufferSize: self.ReadBufferSize,
-            IdleConnTimeout: self.IdleConnTimeout,
-            ResponseHeaderTimeout: self.ResponseHeaderTimeout,
-            TLSHandshakeTimeout: self.TLSHandshakeTimeout,
-            TLSClientConfig: self.TLSClientConfig.clone(),
-            ForceAttemptHTTP2: self.ForceAttemptHTTP2,
-            DisableCompression: self.DisableCompression,
-            pool: transportPool::default(),
+            proxy_from_environment: self.proxy_from_environment,
+            dial_context: self.dial_context.clone(),
+            max_idle_conns_per_host: self.max_idle_conns_per_host,
+            write_buffer_size: self.write_buffer_size,
+            read_buffer_size: self.read_buffer_size,
+            idle_conn_timeout: self.idle_conn_timeout,
+            response_header_timeout: self.response_header_timeout,
+            tls_handshake_timeout: self.tls_handshake_timeout,
+            tls_client_config: self.tls_client_config.clone(),
+            force_attempt_http2: self.force_attempt_http2,
+            disable_compression: self.disable_compression,
+            pool: TransportPool::default(),
         }
     }
 }
@@ -63,22 +63,22 @@ impl Clone for Transport {
 impl RoundTripper for Transport {
     // The streaming exchange: the request body is streamed from the caller, the response body to the caller (no
     // gzip decoding, the caller sees the bytes the peer sent).
-    async fn RoundTripStreaming(&self, req: http::Request<reqBody>) -> Result<http::Response<reqBody>> {
+    async fn round_trip_streaming(&self, req: http::Request<ReqBody>) -> Result<http::Response<ReqBody>> {
         let (parts, body) = req.into_parts();
         let (sent_tx, sent_rx) = tokio::sync::oneshot::channel::<()>();
-        let body: reqBody = sentSignal::new(body, sent_tx).boxed_unsync();
+        let body: ReqBody = SentSignal::new(body, sent_tx).boxed_unsync();
         let resp = self.send(hyper::Request::from_parts(parts, body), Some(sent_rx)).await?;
         Ok(resp.map(|b| b.map_err(std::io::Error::other).boxed_unsync()))
     }
 
     // The buffered exchange: the response body is read to the end here and a gzip body decoded.
-    async fn RoundTripStream(&self, req: http::Request<reqBody>) -> Result<HttpResponse> {
+    async fn round_trip_stream(&self, req: http::Request<ReqBody>) -> Result<HttpResponse> {
         use http_body_util::BodyExt;
         let (mut parts, body) = req.into_parts();
         // Transport.DisableCompression == false: ask for gzip and transparently decode it (Go does the same unless
         // the caller set Accept-Encoding or Range itself).
         let mut gunzip = false;
-        if !self.DisableCompression
+        if !self.disable_compression
             && parts.method != http::Method::HEAD
             && !parts.headers.contains_key(http::header::ACCEPT_ENCODING)
             && !parts.headers.contains_key(http::header::RANGE)
@@ -87,7 +87,7 @@ impl RoundTripper for Transport {
             gunzip = true;
         }
         let (sent_tx, sent_rx) = tokio::sync::oneshot::channel::<()>();
-        let body: reqBody = sentSignal::new(body, sent_tx).boxed_unsync();
+        let body: ReqBody = SentSignal::new(body, sent_tx).boxed_unsync();
         let hreq = hyper::Request::from_parts(parts, body);
         let resp = self.send(hreq, Some(sent_rx)).await?;
         let (mut parts, body) = resp.into_parts();
@@ -105,71 +105,71 @@ impl RoundTripper for Transport {
 }
 
 // tlsClientSessionCacheSize is the cache size for client sessions.
-pub static tlsClientSessionCacheSize: usize = 100;
+pub static TLS_CLIENT_SESSION_CACHE_SIZE: usize = 100;
 
 // WriteBufferSize 64KiB moving up from 4KiB default
-pub const WriteBufferSize: usize = 64 << 10;
+pub const WRITE_BUFFER_SIZE: usize = 64 << 10;
 
 // ReadBufferSize 64KiB moving up from 4KiB default
-pub const ReadBufferSize: usize = 64 << 10;
+pub const READ_BUFFER_SIZE: usize = 64 << 10;
 
 // ConnSettings - contains connection settings.
 #[derive(Clone, Default)]
 pub struct ConnSettings {
-    pub DialContext: Option<DialContext>, // Custom dialContext, DialTimeout is ignored if this is already setup.
-    pub LookupHost: Option<LookupHost>,   // Custom lookupHost, is nil on containerized deployments.
-    pub DialTimeout: Duration,
+    pub dial_context: Option<DialContext>, // Custom dialContext, DialTimeout is ignored if this is already setup.
+    pub lookup_host: Option<LookupHost>,   // Custom lookupHost, is nil on containerized deployments.
+    pub dial_timeout: Duration,
 
     // TLS Settings
-    pub RootCAs: Option<x509_CertPool>,
-    pub CipherSuites: Vec<u16>,
+    pub root_c_as: Option<X509CertPool>,
+    pub cipher_suites: Vec<u16>,
 
     // HTTP2
-    pub EnableHTTP2: bool,
+    pub enable_http2: bool,
 
     // TCP Options
-    pub TCPOptions: TCPOptions,
+    pub tcp_options: TCPOptions,
 }
 
 impl ConnSettings {
-    pub fn getDefaultTransport(&self, mut maxIdleConnsPerHost: i32) -> Transport {
-        if maxIdleConnsPerHost <= 0 {
-            maxIdleConnsPerHost = 1024;
+    pub fn get_default_transport(&self, mut max_idle_conns_per_host: i32) -> Transport {
+        if max_idle_conns_per_host <= 0 {
+            max_idle_conns_per_host = 1024;
         }
 
-        let mut dialContext = self.DialContext.clone();
-        if dialContext.is_none() {
-            dialContext = Some(DialContextWithLookupHost(
-                self.LookupHost.clone(),
-                Some(NewInternodeDialContext(self.DialTimeout, self.TCPOptions.clone())),
+        let mut dial_context = self.dial_context.clone();
+        if dial_context.is_none() {
+            dial_context = Some(dial_context_with_lookup_host(
+                self.lookup_host.clone(),
+                Some(new_internode_dial_context(self.dial_timeout, self.tcp_options.clone())),
             ));
         }
 
-        let tlsClientConfig = TlsConfig {
-            RootCAs: self.RootCAs.clone(),
-            CipherSuites: self.CipherSuites.clone(),
-            ClientSessionCache: tlsClientSessionCacheSize,
-            InsecureSkipVerify: false,
-            GetClientCertificate: None,
+        let tls_client_config = TlsConfig {
+            root_c_as: self.root_c_as.clone(),
+            cipher_suites: self.cipher_suites.clone(),
+            client_session_cache: TLS_CLIENT_SESSION_CACHE_SIZE,
+            insecure_skip_verify: false,
+            get_client_certificate: None,
         };
 
         // For more details about various values used here refer
         // https://golang.org/pkg/net/http/#Transport documentation
         let tr = Transport {
-            ProxyFromEnvironment: true,
-            DialContext: dialContext,
-            MaxIdleConnsPerHost: maxIdleConnsPerHost,
-            WriteBufferSize: WriteBufferSize,
-            ReadBufferSize: ReadBufferSize,
-            IdleConnTimeout: Duration::from_secs(15),
-            ResponseHeaderTimeout: Duration::from_secs(15 * 60), // Conservative timeout is the default (for s3.lite internode)
-            TLSHandshakeTimeout: Duration::from_secs(10),
-            TLSClientConfig: Some(Box::new(tlsClientConfig)),
-            ForceAttemptHTTP2: self.EnableHTTP2,
+            proxy_from_environment: true,
+            dial_context: dial_context,
+            max_idle_conns_per_host: max_idle_conns_per_host,
+            write_buffer_size: WRITE_BUFFER_SIZE,
+            read_buffer_size: READ_BUFFER_SIZE,
+            idle_conn_timeout: Duration::from_secs(15),
+            response_header_timeout: Duration::from_secs(15 * 60), // Conservative timeout is the default (for s3.lite internode)
+            tls_handshake_timeout: Duration::from_secs(10),
+            tls_client_config: Some(Box::new(tls_client_config)),
+            force_attempt_http2: self.enable_http2,
             // Go net/http automatically unzip if content-type is
             // gzip disable this feature, as we are always interested
             // in raw stream.
-            DisableCompression: true,
+            disable_compression: true,
             ..Default::default()
         };
 
@@ -198,11 +198,11 @@ impl ConnSettings {
     }
 
     // NewInternodeHTTPTransport returns transport for internode s3.lite connections.
-    pub fn NewInternodeHTTPTransport(&self, maxIdleConnsPerHost: i32) -> Box<dyn Fn() -> Arc<dyn RoundTripper> + Send + Sync> {
-        let mut tr = self.getDefaultTransport(maxIdleConnsPerHost);
+    pub fn new_internode_http_transport(&self, max_idle_conns_per_host: i32) -> Box<dyn Fn() -> Arc<dyn RoundTripper> + Send + Sync> {
+        let mut tr = self.get_default_transport(max_idle_conns_per_host);
 
         // Settings specific to internode requests.
-        tr.TLSHandshakeTimeout = Duration::from_secs(15);
+        tr.tls_handshake_timeout = Duration::from_secs(15);
 
         let tr: Arc<Transport> = Arc::new(tr);
         Box::new(move || tr.clone() as Arc<dyn RoundTripper>)
@@ -210,49 +210,49 @@ impl ConnSettings {
 
     // NewCustomHTTPProxyTransport is used only for proxied requests, specifically
     // only supports HTTP/1.1
-    pub fn NewCustomHTTPProxyTransport(&self) -> Box<dyn Fn() -> Arc<Transport> + Send + Sync> {
+    pub fn new_custom_http_proxy_transport(&self) -> Box<dyn Fn() -> Arc<Transport> + Send + Sync> {
         let mut s = self.clone();
-        s.EnableHTTP2 = false;
-        let mut tr = s.getDefaultTransport(0);
+        s.enable_http2 = false;
+        let mut tr = s.get_default_transport(0);
 
         // Settings specific to proxied requests.
-        tr.ResponseHeaderTimeout = Duration::from_secs(30 * 60);
+        tr.response_header_timeout = Duration::from_secs(30 * 60);
 
         let tr: Arc<Transport> = Arc::new(tr);
         Box::new(move || tr.clone())
     }
 
     // NewHTTPTransportWithTimeout allows setting a timeout for response headers
-    pub fn NewHTTPTransportWithTimeout(&self, timeout: Duration) -> Transport {
-        let mut tr = self.getDefaultTransport(0);
+    pub fn new_http_transport_with_timeout(&self, timeout: Duration) -> Transport {
+        let mut tr = self.get_default_transport(0);
 
         // Settings specific to this transport.
-        tr.ResponseHeaderTimeout = timeout;
+        tr.response_header_timeout = timeout;
         tr
     }
 
     // NewHTTPTransportWithClientCerts returns a new http configuration used for
     // communicating with client cert authentication.
-    pub async fn NewHTTPTransportWithClientCerts(&self, ctx: CancellationToken, clientCert: &str, clientKey: &str) -> Result<Transport> {
-        let mut transport = self.NewHTTPTransportWithTimeout(Duration::from_secs(60));
-        if clientCert != "" && clientKey != "" {
+    pub async fn new_http_transport_with_client_certs(&self, ctx: CancellationToken, client_cert: &str, client_key: &str) -> Result<Transport> {
+        let mut transport = self.new_http_transport_with_timeout(Duration::from_secs(60));
+        if client_cert != "" && client_key != "" {
             // tls.LoadX509KeyPair is config::LoadX509KeyPair here (it yields the TlsCertificate the manager serves).
-            let c = crate::pkg::certs::NewManager(&Ctx::from(&ctx), clientCert, clientKey, crate::internal::config::LoadX509KeyPair)?;
-            c.UpdateReloadDuration(Duration::from_secs(10));
-            c.ReloadOnSignal(crate::pkg::certs::SIGHUP); // allow reloads upon SIGHUP
-            transport.TLSClientConfig.as_mut().unwrap().GetClientCertificate = Some(Arc::new(move || c.GetClientCertificate()));
+            let c = crate::pkg::certs::new_manager(&Ctx::from(&ctx), client_cert, client_key, crate::internal::config::load_x509_key_pair)?;
+            c.update_reload_duration(Duration::from_secs(10));
+            c.reload_on_signal(crate::pkg::certs::SIGHUP); // allow reloads upon SIGHUP
+            transport.tls_client_config.as_mut().unwrap().get_client_certificate = Some(Arc::new(move || c.get_client_certificate()));
         }
         Ok(transport)
     }
 
     // NewRemoteTargetHTTPTransport returns a new http configuration
     // used while communicating with the remote replication targets.
-    pub fn NewRemoteTargetHTTPTransport(&self, insecure: bool) -> Box<dyn Fn() -> Arc<Transport> + Send + Sync> {
-        let mut tr = self.getDefaultTransport(0);
+    pub fn new_remote_target_http_transport(&self, insecure: bool) -> Box<dyn Fn() -> Arc<Transport> + Send + Sync> {
+        let mut tr = self.get_default_transport(0);
 
-        tr.TLSHandshakeTimeout = Duration::from_secs(10);
-        tr.ResponseHeaderTimeout = Duration::ZERO;
-        tr.TLSClientConfig.as_mut().unwrap().InsecureSkipVerify = insecure;
+        tr.tls_handshake_timeout = Duration::from_secs(10);
+        tr.response_header_timeout = Duration::ZERO;
+        tr.tls_client_config.as_mut().unwrap().insecure_skip_verify = insecure;
 
         let tr: Arc<Transport> = Arc::new(tr);
         Box::new(move || tr.clone())
@@ -260,34 +260,34 @@ impl ConnSettings {
 }
 
 // uaTransport - User-Agent  transport
-pub(crate) struct uaTransport {
+pub(crate) struct UaTransport {
     pub ua: String,
     pub rt: Arc<dyn RoundTripper>,
 }
 
 #[async_trait]
-impl RoundTripper for uaTransport {
-    async fn RoundTrip(&self, req: HttpRequest) -> Result<HttpResponse> {
+impl RoundTripper for UaTransport {
+    async fn round_trip(&self, req: HttpRequest) -> Result<HttpResponse> {
         let mut req2 = req.clone();
         req2.headers_mut().insert(http::header::USER_AGENT, http::HeaderValue::from_str(&self.ua)?);
-        self.rt.RoundTrip(req2).await
+        self.rt.round_trip(req2).await
     }
 
-    async fn RoundTripStream(&self, mut req: http::Request<reqBody>) -> Result<HttpResponse> {
+    async fn round_trip_stream(&self, mut req: http::Request<ReqBody>) -> Result<HttpResponse> {
         req.headers_mut().insert(http::header::USER_AGENT, http::HeaderValue::from_str(&self.ua)?);
-        self.rt.RoundTripStream(req).await
+        self.rt.round_trip_stream(req).await
     }
 
-    async fn RoundTripStreaming(&self, mut req: http::Request<reqBody>) -> Result<http::Response<reqBody>> {
+    async fn round_trip_streaming(&self, mut req: http::Request<ReqBody>) -> Result<http::Response<ReqBody>> {
         req.headers_mut().insert(http::header::USER_AGENT, http::HeaderValue::from_str(&self.ua)?);
-        self.rt.RoundTripStreaming(req).await
+        self.rt.round_trip_streaming(req).await
     }
 }
 
 // WithUserAgent wraps an existing transport with custom User-Agent
-pub fn WithUserAgent(rt: Arc<dyn RoundTripper>, getUA: impl Fn() -> String) -> Arc<dyn RoundTripper> {
-    Arc::new(uaTransport {
-        ua: getUA(),
+pub fn with_user_agent(rt: Arc<dyn RoundTripper>, get_ua: impl Fn() -> String) -> Arc<dyn RoundTripper> {
+    Arc::new(UaTransport {
+        ua: get_ua(),
         rt,
     })
 }
@@ -310,29 +310,29 @@ pub fn WithUserAgent(rt: Arc<dyn RoundTripper>, getUA: impl Fn() -> String) -> A
 
 use hyper_util::client::legacy::connect::{Connected, Connection};
 
-type hyperClient = hyper_util::client::legacy::Client<transportConnector, reqBody>;
+type HyperClient = hyper_util::client::legacy::Client<TransportConnector, ReqBody>;
 
-struct poolInner {
-    client: hyperClient,
+struct PoolInner {
+    client: HyperClient,
     proxy: Option<Arc<hyper_util::client::proxy::matcher::Matcher>>,
 }
 
 #[derive(Default)]
-struct transportPool(std::sync::Mutex<Option<Arc<poolInner>>>);
+struct TransportPool(std::sync::Mutex<Option<Arc<PoolInner>>>);
 
 // sentSignal - reports when the request body has been fully handed to the connection (or failed).
-struct sentSignal {
-    inner: reqBody,
+struct SentSignal {
+    inner: ReqBody,
     tx: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
-impl sentSignal {
-    fn new(inner: reqBody, tx: tokio::sync::oneshot::Sender<()>) -> sentSignal {
-        sentSignal { inner, tx: Some(tx) }
+impl SentSignal {
+    fn new(inner: ReqBody, tx: tokio::sync::oneshot::Sender<()>) -> SentSignal {
+        SentSignal { inner, tx: Some(tx) }
     }
 }
 
-impl hyper::body::Body for sentSignal {
+impl hyper::body::Body for SentSignal {
     type Data = Bytes;
     type Error = std::io::Error;
     fn poll_frame(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<std::result::Result<hyper::body::Frame<Bytes>, std::io::Error>>> {
@@ -352,7 +352,7 @@ impl hyper::body::Body for sentSignal {
     }
 }
 
-impl Drop for sentSignal {
+impl Drop for SentSignal {
     fn drop(&mut self) {
         if let Some(tx) = self.tx.take() {
             let _ = tx.send(());
@@ -361,19 +361,19 @@ impl Drop for sentSignal {
 }
 
 // transportConn - a dialed (and TLS wrapped) connection with what the pool needs to know about it.
-pub(crate) struct transportConn {
+pub(crate) struct TransportConn {
     io: hyper_util::rt::TokioIo<Conn>,
-    viaProxy: bool,  // plain http through a forward proxy: absolute-form request line
-    negotiatedH2: bool, // ALPN selected h2
+    via_proxy: bool,  // plain http through a forward proxy: absolute-form request line
+    negotiated_h2: bool, // ALPN selected h2
 }
 
-impl hyper::rt::Read for transportConn {
+impl hyper::rt::Read for TransportConn {
     fn poll_read(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: hyper::rt::ReadBufCursor<'_>) -> std::task::Poll<std::io::Result<()>> {
         std::pin::Pin::new(&mut self.io).poll_read(cx, buf)
     }
 }
 
-impl hyper::rt::Write for transportConn {
+impl hyper::rt::Write for TransportConn {
     fn poll_write(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> std::task::Poll<std::io::Result<usize>> {
         std::pin::Pin::new(&mut self.io).poll_write(cx, buf)
     }
@@ -391,33 +391,33 @@ impl hyper::rt::Write for transportConn {
     }
 }
 
-impl Connection for transportConn {
+impl Connection for TransportConn {
     fn connected(&self) -> Connected {
         let mut c = Connected::new();
-        if self.viaProxy {
+        if self.via_proxy {
             c = c.proxy(true);
         }
-        if self.negotiatedH2 {
+        if self.negotiated_h2 {
             c = c.negotiated_h2();
         }
         c
     }
 }
 
-struct connSettings {
+struct TransportConnSettings {
     dial: DialContext,
     tls: Arc<rustls::ClientConfig>,
-    tlsHandshakeTimeout: Duration,
+    tls_handshake_timeout: Duration,
     proxy: Option<Arc<hyper_util::client::proxy::matcher::Matcher>>,
 }
 
 #[derive(Clone)]
-pub(crate) struct transportConnector(Arc<connSettings>);
+pub(crate) struct TransportConnector(Arc<TransportConnSettings>);
 
-impl tower::Service<http::Uri> for transportConnector {
-    type Response = transportConn;
+impl tower::Service<http::Uri> for TransportConnector {
+    type Response = TransportConn;
     type Error = Error;
-    type Future = BoxFuture<'static, Result<transportConn>>;
+    type Future = BoxFuture<'static, Result<TransportConn>>;
 
     fn poll_ready(&mut self, _: &mut std::task::Context<'_>) -> std::task::Poll<std::result::Result<(), Error>> {
         std::task::Poll::Ready(Ok(()))
@@ -429,12 +429,12 @@ impl tower::Service<http::Uri> for transportConnector {
     }
 }
 
-fn isLoopbackHost(host: &str) -> bool {
+fn is_loopback_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().map(|ip| ip.is_loopback()).unwrap_or(false)
 }
 
 // proxyTunnel - HTTP CONNECT through a forward proxy (`c` is the connection to the proxy).
-async fn proxyTunnel(c: &mut Conn, target: &str, auth: Option<&http::HeaderValue>) -> Result<()> {
+async fn proxy_tunnel(c: &mut Conn, target: &str, auth: Option<&http::HeaderValue>) -> Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut req = format!("CONNECT {t} HTTP/1.1\r\nHost: {t}\r\n", t = target);
     if let Some(a) = auth {
@@ -461,8 +461,8 @@ async fn proxyTunnel(c: &mut Conn, target: &str, auth: Option<&http::HeaderValue
     Ok(())
 }
 
-impl connSettings {
-    async fn connect(&self, uri: http::Uri) -> Result<transportConn> {
+impl TransportConnSettings {
+    async fn connect(&self, uri: http::Uri) -> Result<TransportConn> {
         let https = match uri.scheme_str() {
             Some("https") => true,
             Some("http") => false,
@@ -470,14 +470,14 @@ impl connSettings {
         };
         let host = uri.host().ok_or_else(|| anyhow!("net/http: no Host in request URL"))?.trim_start_matches('[').trim_end_matches(']').to_string();
         let port = uri.port_u16().unwrap_or(if https { 443 } else { 80 });
-        let target = net_JoinHostPort(&host, &port.to_string());
-        let proxy = if isLoopbackHost(&host) { None } else { self.proxy.as_ref().and_then(|m| m.intercept(&uri)) };
+        let target = net_join_host_port(&host, &port.to_string());
+        let proxy = if is_loopback_host(&host) { None } else { self.proxy.as_ref().and_then(|m| m.intercept(&uri)) };
         let ctx = CancellationToken::new();
-        let mut viaProxy = false;
-        let mut negotiatedH2 = false;
+        let mut via_proxy = false;
+        let mut negotiated_h2 = false;
 
         let mut conn: Conn = match &proxy {
-            None => (self.dial)(ctx, "tcp".to_string(), target.clone()).await.map_err(|e| goDialError(&target, e))?,
+            None => (self.dial)(ctx, "tcp".to_string(), target.clone()).await.map_err(|e| go_dial_error(&target, e))?,
             Some(px) => {
                 let pu = px.uri();
                 if pu.scheme_str().map(|s| s != "http").unwrap_or(false) {
@@ -485,11 +485,11 @@ impl connSettings {
                 }
                 let phost = pu.host().ok_or_else(|| anyhow!("net/http: proxy URL has no host"))?.trim_start_matches('[').trim_end_matches(']').to_string();
                 let pport = pu.port_u16().unwrap_or(80);
-                let mut c = (self.dial)(ctx, "tcp".to_string(), net_JoinHostPort(&phost, &pport.to_string())).await?;
+                let mut c = (self.dial)(ctx, "tcp".to_string(), net_join_host_port(&phost, &pport.to_string())).await?;
                 if https {
-                    proxyTunnel(&mut c, &target, px.basic_auth()).await?;
+                    proxy_tunnel(&mut c, &target, px.basic_auth()).await?;
                 } else {
-                    viaProxy = true;
+                    via_proxy = true;
                 }
                 c
             }
@@ -498,23 +498,23 @@ impl connSettings {
         if https {
             let name = rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| anyhow!("tls: invalid server name {:?}: {}", host, e))?;
             let hs = tokio_rustls::TlsConnector::from(self.tls.clone()).connect(name, conn);
-            let stream = if self.tlsHandshakeTimeout.is_zero() {
-                hs.await.map_err(goTlsConnectError)?
+            let stream = if self.tls_handshake_timeout.is_zero() {
+                hs.await.map_err(go_tls_connect_error)?
             } else {
-                tokio::time::timeout(self.tlsHandshakeTimeout, hs).await.map_err(|_| anyhow!("net/http: TLS handshake timeout"))?.map_err(goTlsConnectError)?
+                tokio::time::timeout(self.tls_handshake_timeout, hs).await.map_err(|_| anyhow!("net/http: TLS handshake timeout"))?.map_err(go_tls_connect_error)?
             };
             if stream.get_ref().1.alpn_protocol() == Some(b"h2".as_slice()) {
-                negotiatedH2 = true;
+                negotiated_h2 = true;
             }
             conn = Box::new(stream);
         }
-        Ok(transportConn { io: hyper_util::rt::TokioIo::new(conn), viaProxy, negotiatedH2 })
+        Ok(TransportConn { io: hyper_util::rt::TokioIo::new(conn), via_proxy, negotiated_h2 })
     }
 }
 
 // transportError - a failed round trip with the whole cause chain in its message (like Go's
 // `Get "http://x": dial tcp 1.2.3.4:80: connect: connection refused`); an io::Error in the chain keeps its kind.
-fn transportError(e: hyper_util::client::legacy::Error, method: &http::Method, uri: &str) -> Error {
+fn transport_error(e: hyper_util::client::legacy::Error, method: &http::Method, uri: &str) -> Error {
     // net/http: *url.Error{Op: "Get", URL: ..., Err: ...} reads `Get "https://host/path?query": cause`; a connect error
     // has no text of its own (the dial or TLS error is the cause).
     let mut msg = if e.is_connect() { String::new() } else { e.to_string() };
@@ -540,47 +540,47 @@ fn transportError(e: hyper_util::client::legacy::Error, method: &http::Method, u
 }
 
 impl Transport {
-    fn pool(&self) -> Result<Arc<poolInner>> {
+    fn pool(&self) -> Result<Arc<PoolInner>> {
         let mut g = self.pool.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(p) = &*g {
             return Ok(p.clone());
         }
-        let tlsCfg = self.TLSClientConfig.as_deref().cloned().unwrap_or_default();
-        let proxy = if self.ProxyFromEnvironment { Some(Arc::new(hyper_util::client::proxy::matcher::Matcher::from_env())) } else { None };
-        let connector = transportConnector(Arc::new(connSettings {
+        let tls_cfg = self.tls_client_config.as_deref().cloned().unwrap_or_default();
+        let proxy = if self.proxy_from_environment { Some(Arc::new(hyper_util::client::proxy::matcher::Matcher::from_env())) } else { None };
+        let connector = TransportConnector(Arc::new(TransportConnSettings {
             // http.DefaultTransport dials with a 30s net.Dialer; a configured DialContext replaces it.
-            dial: self.DialContext.clone().unwrap_or_else(|| DialContextWithLookupHost(None, None)),
-            tls: Arc::new(NewClientConfig(&tlsCfg, self.ForceAttemptHTTP2)?),
-            tlsHandshakeTimeout: self.TLSHandshakeTimeout,
+            dial: self.dial_context.clone().unwrap_or_else(|| dial_context_with_lookup_host(None, None)),
+            tls: Arc::new(new_client_config(&tls_cfg, self.force_attempt_http2)?),
+            tls_handshake_timeout: self.tls_handshake_timeout,
             proxy: proxy.clone(),
         }));
         let mut b = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new());
         b.timer(hyper_util::rt::TokioTimer::new()).pool_timer(hyper_util::rt::TokioTimer::new());
-        b.pool_max_idle_per_host(if self.MaxIdleConnsPerHost > 0 { self.MaxIdleConnsPerHost as usize } else { 2 });
-        b.pool_idle_timeout(if self.IdleConnTimeout.is_zero() { None } else { Some(self.IdleConnTimeout) });
-        if self.ReadBufferSize >= 8192 {
-            b.http1_read_buf_exact_size(self.ReadBufferSize);
+        b.pool_max_idle_per_host(if self.max_idle_conns_per_host > 0 { self.max_idle_conns_per_host as usize } else { 2 });
+        b.pool_idle_timeout(if self.idle_conn_timeout.is_zero() { None } else { Some(self.idle_conn_timeout) });
+        if self.read_buffer_size >= 8192 {
+            b.http1_read_buf_exact_size(self.read_buffer_size);
         }
-        let p = Arc::new(poolInner { client: b.build(connector), proxy });
+        let p = Arc::new(PoolInner { client: b.build(connector), proxy });
         *g = Some(p.clone());
         Ok(p)
     }
 
     // send - RoundTrip on the pool. `sent` fires when the request body has been written; ResponseHeaderTimeout
     // counts from there (immediately when there is no signal).
-    async fn send(&self, mut req: hyper::Request<reqBody>, sent: Option<tokio::sync::oneshot::Receiver<()>>) -> Result<hyper::Response<hyper::body::Incoming>> {
+    async fn send(&self, mut req: hyper::Request<ReqBody>, sent: Option<tokio::sync::oneshot::Receiver<()>>) -> Result<hyper::Response<hyper::body::Incoming>> {
         let pool = self.pool()?;
         // forward proxy for plain http: credentials travel in a header of the request itself
         if let Some(m) = &pool.proxy
-            && req.uri().scheme_str() == Some("http") && !req.uri().host().map(isLoopbackHost).unwrap_or(false)
+            && req.uri().scheme_str() == Some("http") && !req.uri().host().map(is_loopback_host).unwrap_or(false)
                 && let Some(a) = m.intercept(req.uri()).and_then(|i| i.basic_auth().cloned()) {
                     req.headers_mut().insert(http::header::PROXY_AUTHORIZATION, a);
                 }
         let (method, uri) = (req.method().clone(), req.uri().to_string());
         let fut = pool.client.request(req);
-        let rht = self.ResponseHeaderTimeout;
+        let rht = self.response_header_timeout;
         if rht.is_zero() {
-            return fut.await.map_err(|e| transportError(e, &method, &uri));
+            return fut.await.map_err(|e| transport_error(e, &method, &uri));
         }
         tokio::pin!(fut);
         let timeout = async move {
@@ -590,7 +590,7 @@ impl Transport {
             tokio::time::sleep(rht).await
         };
         tokio::select! {
-            r = &mut fut => r.map_err(|e| transportError(e, &method, &uri)),
+            r = &mut fut => r.map_err(|e| transport_error(e, &method, &uri)),
             _ = timeout => Err(anyhow!("net/http: timeout awaiting response headers")),
         }
     }
@@ -599,39 +599,39 @@ impl Transport {
 // ---- adapter between the RoundTripper traits (internal::http, rest::client) ----
 
 // restAdapter lets an internal::http RoundTripper (globalInternodeTransport) be used by rest::NewClient.
-pub struct restAdapter(pub Arc<dyn RoundTripper>);
+pub struct RestAdapter(pub Arc<dyn RoundTripper>);
 
 #[async_trait]
-impl crate::internal::rest::RoundTripper for restAdapter {
-    async fn RoundTrip(&self, mut req: crate::internal::rest::HttpRequest) -> Result<crate::internal::rest::HttpResponse> {
+impl crate::internal::rest::RoundTripper for RestAdapter {
+    async fn round_trip(&self, mut req: crate::internal::rest::HttpRequest) -> Result<crate::internal::rest::HttpResponse> {
         use std::io::Read;
-        let mut builder = http::Request::builder().method(req.Method.as_str()).uri(req.URL.to_string());
+        let mut builder = http::Request::builder().method(req.method.as_str()).uri(req.url.to_string());
         if let Some(h) = builder.headers_mut() {
-            *h = req.Header.clone();
+            *h = req.header.clone();
         }
         // A reader of unknown length (no GetBody, no ContentLength: the netperf reader) is streamed.
-        let streamed = req.Body.is_some() && req.GetBody.is_none() && req.ContentLength <= 0;
+        let streamed = req.body.is_some() && req.get_body.is_none() && req.content_length <= 0;
         let resp = if streamed {
-            self.0.RoundTripStream(builder.body(readerBody(req.Body.take().unwrap()))?).await?
+            self.0.round_trip_stream(builder.body(reader_body(req.body.take().unwrap()))?).await?
         } else {
             let mut data = Vec::new();
-            if let Some(mut b) = req.Body.take() {
+            if let Some(mut b) = req.body.take() {
                 b.read_to_end(&mut data)?;
             }
-            self.0.RoundTrip(builder.body(Bytes::from(data))?).await?
+            self.0.round_trip(builder.body(Bytes::from(data))?).await?
         };
         let (parts, data) = resp.into_parts();
         Ok(crate::internal::rest::HttpResponse {
-            Status: parts.status.to_string(),
-            StatusCode: parts.status.as_u16(),
-            Header: parts.headers,
-            Body: Box::new(crate::internal::rest::NopCloser(std::io::Cursor::new(data))),
+            status: parts.status.to_string(),
+            status_code: parts.status.as_u16(),
+            header: parts.headers,
+            body: Box::new(crate::internal::rest::NopCloser(std::io::Cursor::new(data))),
         })
     }
 }
 
 // readerBody streams a blocking reader as a request body, 128 KiB per frame, until it returns EOF.
-fn readerBody(r: Box<dyn crate::internal::ioutil::IoReadCloser + Send>) -> reqBody {
+fn reader_body(r: Box<dyn crate::internal::ioutil::IoReadCloser + Send>) -> ReqBody {
     let frames = futures::stream::unfold(r, |mut r| async move {
         use std::io::Read;
         let mut buf = vec![0u8; 128 * 1024];

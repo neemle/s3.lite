@@ -5,33 +5,33 @@ use crate::internal::config;
 use std::sync::LazyLock;
 
 // Help template for OPA policy feature.
-pub fn defaultHelpPostfix(key: &str) -> String {
-    config::DefaultHelpPostfix(&DefaultKVS, key)
+pub fn default_help_postfix(key: &str) -> String {
+    config::default_help_postfix(&DEFAULT_KVS, key)
 }
 
-pub static Help: LazyLock<config::HelpKVS> = LazyLock::new(|| {
+pub static HELP: LazyLock<config::HelpKVS> = LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
-            Key: URL.to_string(),
-            Description: format!("{}{}", r#"[DEPRECATED] OPA HTTP(s) endpoint e.g. "http://localhost:8181/v1/data/httpapi/authz/allow""#, defaultHelpPostfix(URL)),
-            Type: "url".to_string(),
-            Sensitive: true,
+            key: URL.to_string(),
+            description: format!("{}{}", r#"[DEPRECATED] OPA HTTP(s) endpoint e.g. "http://localhost:8181/v1/data/httpapi/authz/allow""#, default_help_postfix(URL)),
+            type_: "url".to_string(),
+            sensitive: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: AuthToken.to_string(),
-            Description: format!("{}{}", "[DEPRECATED] authorization token for OPA endpoint", defaultHelpPostfix(AuthToken)),
-            Optional: true,
-            Type: "string".to_string(),
-            Sensitive: true,
-            Secret: true,
+            key: AUTH_TOKEN.to_string(),
+            description: format!("{}{}", "[DEPRECATED] authorization token for OPA endpoint", default_help_postfix(AUTH_TOKEN)),
+            optional: true,
+            type_: "string".to_string(),
+            sensitive: true,
+            secret: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: config::Comment.to_string(),
-            Description: config::DefaultComment.to_string(),
-            Optional: true,
-            Type: "sentence".to_string(),
+            key: config::COMMENT.to_string(),
+            description: config::DEFAULT_COMMENT.to_string(),
+            optional: true,
+            type_: "sentence".to_string(),
             ..Default::default()
         },
     ])

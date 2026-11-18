@@ -13,167 +13,167 @@ use super::*;
 /// The parent user of the credentials of an OpenID login: the hash of the subject and the issuer. The issuer is typically
 /// the provider URL, with `/` characters, so it is hashed and encoded here: there is a policy mapping stored on drives whose
 /// file name is this parent user, so it needs to have only valid file name characters and a bounded length.
-pub fn openidParentUser(subject: &str, issuer: &str) -> String {
+pub fn openid_parent_user(subject: &str, issuer: &str) -> String {
     use base64::Engine;
     let digest = Sha256::digest(format!("openid:{subject}:{issuer}").as_bytes());
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest)
 }
 
 /// The error code of a token that did not validate: an expired token has the code of the API it was sent to.
-pub fn ssoTokenErrCode(err: &Error, action: &str) -> STSErrorCode {
+pub fn sso_token_err_code(err: &Error, action: &str) -> STSErrorCode {
     if s3lite_errkit::find::<_, openid::ErrTokenExpiredT>(err).is_none() {
-        return ErrSTSInvalidParameterValue;
+        return ERR_STS_INVALID_PARAMETER_VALUE;
     }
-    if action == clientGrants { ErrSTSClientGrantsExpiredToken } else { ErrSTSWebIdentityExpiredToken }
+    if action == CLIENT_GRANTS { ERR_STS_CLIENT_GRANTS_EXPIRED_TOKEN } else { ERR_STS_WEB_IDENTITY_EXPIRED_TOKEN }
 }
 
 /// A string claim, "" when it is missing or not a string.
-fn stringClaim(claims: &stsClaims, name: &str) -> String {
+fn string_claim(claims: &StsClaims, name: &str) -> String {
     claims.get(name).and_then(serde_json::Value::as_str).unwrap_or_default().to_string()
 }
 
 /// The response of the SSO login: its shape is the one of the action.
-fn ssoResponse(action: &str, cred: auth::Credentials, subject: String, requestID: String) -> Vec<u8> {
-    if action == clientGrants {
-        let mut resp = AssumeRoleWithClientGrantsResponse { Result: ClientGrantsResult { Credentials: cred, SubjectFromToken: subject, ..Default::default() }, ..Default::default() };
-        resp.ResponseMetadata.RequestID = requestID;
-        return encodeResponse(&resp);
+fn sso_response(action: &str, cred: auth::Credentials, subject: String, request_id: String) -> Vec<u8> {
+    if action == CLIENT_GRANTS {
+        let mut resp = AssumeRoleWithClientGrantsResponse { result: ClientGrantsResult { credentials: cred, subject_from_token: subject, ..Default::default() }, ..Default::default() };
+        resp.response_metadata.request_id = request_id;
+        return encode_response(&resp);
     }
-    let mut resp = AssumeRoleWithWebIdentityResponse { Result: WebIdentityResult { Credentials: cred, SubjectFromWebIdentityToken: subject, ..Default::default() }, ..Default::default() };
-    resp.ResponseMetadata.RequestID = requestID;
-    encodeResponse(&resp)
+    let mut resp = AssumeRoleWithWebIdentityResponse { result: WebIdentityResult { credentials: cred, subject_from_web_identity_token: subject, ..Default::default() }, ..Default::default() };
+    resp.response_metadata.request_id = request_id;
+    encode_response(&resp)
 }
 
-impl stsAPIHandlers {
+impl StsAPIHandlers {
     /// The role of the request and whether its policy applies. RoleARN parameter processing: If a role ARN is given in the
     /// request, we use that and validate the authentication request. If not, we assume this is an STS request for a claim
     /// based IDP (if one is present) and use `openid.DummyRoleARN`. Currently, we do not support multiple claim based IDPs,
     /// as there is no defined parameter to disambiguate the intended IDP in this STS request.
-    fn ssoRole(&self, c: &AdminCall, form: &url::Values) -> std::result::Result<(arn::ARN, bool), AdminErr> {
-        let roleArnStr = form.Get(stsRoleArn);
-        if roleArnStr == "" {
-            return Ok((openid::DummyRoleARN.clone(), false));
+    fn sso_role(&self, c: &AdminCall, form: &url::Values) -> std::result::Result<(arn::ARN, bool), AdminErr> {
+        let role_arn_str = form.get_value(STS_ROLE_ARN);
+        if role_arn_str == "" {
+            return Ok((openid::DUMMY_ROLE_ARN.clone(), false));
         }
-        match self.app.iam.iam_sys.GetRolePolicy(&roleArnStr) {
-            Ok((roleArn, _)) => Ok((roleArn, true)),
+        match self.app.iam.iam_sys.get_role_policy(&role_arn_str) {
+            Ok((role_arn, _)) => Ok((role_arn, true)),
             // If there is no claim-based provider configured, then an unrecognized roleArn is an error.
-            Err(err) if self.app.iam.iam_sys.iamPolicyClaimNameOpenID().trim() == "" => Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, format!("Error processing {stsRoleArn} parameter: {err}"))),
+            Err(err) if self.app.iam.iam_sys.iam_policy_claim_name_open_id().trim() == "" => Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, format!("Error processing {STS_ROLE_ARN} parameter: {err}"))),
             // If there *is* a claim-based provider configured, then treat an unrecognized roleArn the same as no roleArn at
             // all. This is to support clients like the AWS SDKs or CLI that will not allow an AssumeRoleWithWebIdentity call
             // without a RoleARN parameter - for these cases the user can supply a dummy ARN, which s3.lite will ignore.
-            Err(_) => Ok((openid::DummyRoleARN.clone(), false)),
+            Err(_) => Ok((openid::DUMMY_ROLE_ARN.clone(), false)),
         }
     }
 
     /// Validates the token (JWT) of the request: the client ID in the claims must match the one associated with the role ARN.
     /// The claims of the token are added to `claims`.
-    async fn validateSSOToken(&self, c: &AdminCall, form: &url::Values, roleArn: arn::ARN, claims: &mut stsClaims) -> std::result::Result<(), AdminErr> {
-        let mut token = form.Get(stsToken);
+    async fn validate_sso_token(&self, c: &AdminCall, form: &url::Values, role_arn: arn::ARN, claims: &mut StsClaims) -> std::result::Result<(), AdminErr> {
+        let mut token = form.get_value(STS_TOKEN);
         if token == "" {
-            token = form.Get(stsWebIdentityToken);
+            token = form.get_value(STS_WEB_IDENTITY_TOKEN);
         }
-        let accessToken = form.Get(stsWebIdentityAccessToken);
-        let dsecs = form.Get(stsDurationSeconds);
+        let access_token = form.get_value(STS_WEB_IDENTITY_ACCESS_TOKEN);
+        let dsecs = form.get_value(STS_DURATION_SECONDS);
         // Validate takes a serde_json::Map and is async: awaited while holding the config read lock, as Go does.
-        let mut claimsMap = claims.to_map();
+        let mut claims_map = claims.to_map();
         let validated = {
-            let cfg = self.app.iam.iam_sys.OpenIDConfig.read();
-            cfg.Validate(roleArn, &token, &accessToken, &dsecs, &mut claimsMap).await
+            let cfg = self.app.iam.iam_sys.open_id_config.read();
+            cfg.ensure_valid(role_arn, &token, &access_token, &dsecs, &mut claims_map).await
         };
-        claims.0.extend(claimsMap);
-        validated.map_err(|err| c.sts_fail(ssoTokenErrCode(&err, &form.Get(stsAction)), &err))
+        claims.0.extend(claims_map);
+        validated.map_err(|err| c.sts_fail(sso_token_err_code(&err, &form.get_value(STS_ACTION)), &err))
     }
 
     /// The policy of the credentials, as the name the claims of the login carry. With a role policy provider the role is a
     /// claim and the policy of the role applies (the name is empty). Otherwise the policies come from the claims of the JWT:
     /// this is a s3.lite STS API specific value, that should be set and configured on the identity provider as part of the
     /// JWT custom claims.
-    async fn ssoPolicy(&self, c: &AdminCall, roleArn: &arn::ARN, isRolePolicyProvider: bool, claims: &mut stsClaims) -> std::result::Result<String, AdminErr> {
-        if isRolePolicyProvider {
+    async fn sso_policy(&self, c: &AdminCall, role_arn: &arn::ARN, is_role_policy_provider: bool, claims: &mut StsClaims) -> std::result::Result<String, AdminErr> {
+        if is_role_policy_provider {
             // If roleArn is used, we set it as a claim, and use the associated policy when credentials are used.
-            claims.insert(roleArnClaim.to_string(), serde_json::json!(roleArn.String()));
+            claims.insert(ROLE_ARN_CLAIM.to_string(), serde_json::json!(role_arn.string()));
             return Ok(String::new());
         }
-        let claimName = self.app.iam.iam_sys.iamPolicyClaimNameOpenID();
-        let (policySet, ok) = policy::GetPoliciesFromClaims(&claims.0, &claimName);
-        let policies = policySet.ToSlice().join(",");
-        let policyName = if ok { self.app.iam.iam_sys.CurrentPolicies(&policies).await.map_err(|err| c.sts_fail(ErrSTSInternalError, &err))? } else { String::new() };
+        let claim_name = self.app.iam.iam_sys.iam_policy_claim_name_open_id();
+        let (policy_set, ok) = policy::get_policies_from_claims(&claims.0, &claim_name);
+        let policies = policy_set.to_slice().join(",");
+        let policy_name = if ok { self.app.iam.iam_sys.current_policies(&policies).await.map_err(|err| c.sts_fail(ERR_STS_INTERNAL_ERROR, &err))? } else { String::new() };
         if self.app.iam.authz_plugin().is_none() {
             if !ok {
-                return Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, format!("{claimName} claim missing from the JWT token, credentials will not be generated")));
+                return Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, format!("{claim_name} claim missing from the JWT token, credentials will not be generated")));
             }
-            if policyName == "" {
-                return Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, format!("None of the given policies (`{policies}`) are defined, credentials will not be generated")));
+            if policy_name == "" {
+                return Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, format!("None of the given policies (`{policies}`) are defined, credentials will not be generated")));
             }
         }
-        claims.insert(claimName, serde_json::json!(policyName));
-        Ok(policyName)
+        claims.insert(claim_name, serde_json::json!(policy_name));
+        Ok(policy_name)
     }
 
     /// The policies of a role, which must be defined when there is no authorization plugin.
-    pub(super) async fn rolePolicy(&self, c: &AdminCall, roleArnStr: &str) -> std::result::Result<String, AdminErr> {
-        let (_, policyName) = self.app.iam.iam_sys.GetRolePolicy(roleArnStr).map_err(|err| c.sts_fail(ErrSTSAccessDenied, &err))?;
+    pub(super) async fn role_policy(&self, c: &AdminCall, role_arn_str: &str) -> std::result::Result<String, AdminErr> {
+        let (_, policy_name) = self.app.iam.iam_sys.get_role_policy(role_arn_str).map_err(|err| c.sts_fail(ERR_STS_ACCESS_DENIED, &err))?;
         if self.app.iam.authz_plugin().is_none() {
             // if authZ is not set - we expect the policies to be present.
-            let current = self.app.iam.iam_sys.CurrentPolicies(&policyName).await.map_err(|err| c.sts_fail(ErrSTSInternalError, &err))?;
+            let current = self.app.iam.iam_sys.current_policies(&policy_name).await.map_err(|err| c.sts_fail(ERR_STS_INTERNAL_ERROR, &err))?;
             if current == "" {
-                return Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, format!("None of the given policies (`{policyName}`) are defined, credentials will not be generated")));
+                return Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, format!("None of the given policies (`{policy_name}`) are defined, credentials will not be generated")));
             }
         }
-        Ok(policyName)
+        Ok(policy_name)
     }
 
     /// Denies the request when the policy that the user intends to bind has a `sts:DurationSeconds` condition that is not
     /// satisfied.
-    async fn checkSSODuration(&self, c: &AdminCall, form: &url::Values, policyName: &str, cred: &auth::Credentials) -> std::result::Result<(), AdminErr> {
-        let policy = if policyName == "" { self.rolePolicy(c, &form.Get(stsRoleArn)).await? } else { policyName.to_string() };
+    async fn check_sso_duration(&self, c: &AdminCall, form: &url::Values, policy_name: &str, cred: &auth::Credentials) -> std::result::Result<(), AdminErr> {
+        let policy = if policy_name == "" { self.role_policy(c, &form.get_value(STS_ROLE_ARN)).await? } else { policy_name.to_string() };
         let args = policy::Args {
-            DenyOnly: true,
-            Action: policy::AssumeRoleWithWebIdentityAction.into(),
-            ConditionValues: getSTSConditionValues(form, "", cred),
-            Claims: cred.Claims.clone(),
+            deny_only: true,
+            action: policy::ASSUME_ROLE_WITH_WEB_IDENTITY_ACTION.into(),
+            condition_values: get_sts_condition_values(form, "", cred),
+            claims: cred.claims.clone(),
             ..Default::default()
         };
-        if !self.app.iam.iam_sys.doesPolicyAllow(&policy, args).await {
-            return Err(c.sts_fail_msg(ErrSTSAccessDenied, "this user does not have enough permission"));
+        if !self.app.iam.iam_sys.does_policy_allow(&policy, args).await {
+            return Err(c.sts_fail_msg(ERR_STS_ACCESS_DENIED, "this user does not have enough permission"));
         }
         Ok(())
     }
 
     /// AssumeRoleWithSSO, with the form of the request parsed: the login with the token of an identity provider (client grants
     /// or web identity), or an LDAP login that came as a form post.
-    pub(super) async fn assumeRoleSSO(&self, c: &AdminCall, form: &url::Values, claims: &mut stsClaims) -> AdminResult {
-        checkSTSVersion(c, form)?;
-        let action = form.Get(stsAction);
-        if action == ldapIdentity {
-            return self.ldapLogin(c, form, claims).await;
+    pub(super) async fn assume_role_sso(&self, c: &AdminCall, form: &url::Values, claims: &mut StsClaims) -> AdminResult {
+        check_sts_version(c, form)?;
+        let action = form.get_value(STS_ACTION);
+        if action == LDAP_IDENTITY {
+            return self.ldap_login(c, form, claims).await;
         }
-        checkSTSAction(c, &action, &[clientGrants, webIdentity])?;
+        check_sts_action(c, &action, &[CLIENT_GRANTS, WEB_IDENTITY])?;
 
-        let (roleArn, isRolePolicyProvider) = self.ssoRole(c, form)?;
-        if !self.app.iam.iam_sys.Initialized() {
-            return Err(c.sts_fail(ErrSTSIAMNotInitialized, &anyhow::Error::new(IamError::IAMNotInitialized)));
+        let (role_arn, is_role_policy_provider) = self.sso_role(c, form)?;
+        if !self.app.iam.iam_sys.initialized() {
+            return Err(c.sts_fail(ERR_STSIAM_NOT_INITIALIZED, &anyhow::Error::new(IamError::IAMNotInitialized)));
         }
-        self.validateSSOToken(c, form, roleArn.clone(), claims).await?;
-        let policyName = self.ssoPolicy(c, &roleArn, isRolePolicyProvider, claims).await?;
-        claims.populateRevokeType(form);
-        claims.populateSessionPolicy(form).map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
-        let mut cred = self.newTempCred(c, claims)?;
+        self.validate_sso_token(c, form, role_arn.clone(), claims).await?;
+        let policy_name = self.sso_policy(c, &role_arn, is_role_policy_provider, claims).await?;
+        claims.populate_revoke_type(form);
+        claims.populate_session_policy(form).map_err(|err| c.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
+        let mut cred = self.new_temp_cred(c, claims)?;
 
         // https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability
         // claim is only considered stable when subject and iss are used together this is to ensure that ParentUser doesn't
         // change and we get to use parentUser as per the requirements for service accounts for OpenID based logins.
-        let subFromToken = stringClaim(claims, subClaim);
-        if subFromToken == "" {
-            return Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, "STS JWT Token has `sub` claim missing, `sub` claim is mandatory"));
+        let sub_from_token = string_claim(claims, SUB_CLAIM);
+        if sub_from_token == "" {
+            return Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, "STS JWT Token has `sub` claim missing, `sub` claim is mandatory"));
         }
-        cred.ParentUser = openidParentUser(&subFromToken, &stringClaim(claims, issClaim));
-        self.checkSSODuration(c, form, &policyName, &cred).await?;
+        cred.parent_user = openid_parent_user(&sub_from_token, &string_claim(claims, ISS_CLAIM));
+        self.check_sso_duration(c, form, &policy_name, &cred).await?;
 
-        let updatedAt = self.storeTempCred(c, &cred, &policyName).await?;
+        let updated_at = self.store_temp_cred(c, &cred, &policy_name).await?;
         // Call hook for site replication.
-        self.replicateTempCred(&c.ctx, &cred, &policyName, updatedAt).await;
-        c.ok_xml(ssoResponse(&action, cred, subFromToken, c.request_id()))
+        self.replicate_temp_cred(&c.ctx, &cred, &policy_name, updated_at).await;
+        c.ok_xml(sso_response(&action, cred, sub_from_token, c.request_id()))
     }
 
     // AssumeRoleWithWebIdentity - implementation of AWS STS API supporting OAuth2.0
@@ -183,8 +183,8 @@ impl stsAPIHandlers {
     // Eg:-
     //
     //	$ curl https://s3.lite:9000/?Action=AssumeRoleWithWebIdentity&WebIdentityToken=<jwt>
-    pub async fn AssumeRoleWithWebIdentity(&self, c: AdminCall, claims: &mut stsClaims) -> AdminResult {
-        self.AssumeRoleWithSSO(c, claims).await
+    pub async fn assume_role_with_web_identity(&self, c: AdminCall, claims: &mut StsClaims) -> AdminResult {
+        self.assume_role_with_sso(c, claims).await
     }
 
     // AssumeRoleWithClientGrants - implementation of AWS STS extension API supporting
@@ -193,7 +193,7 @@ impl stsAPIHandlers {
     // Eg:-
     //
     //	$ curl https://s3.lite:9000/?Action=AssumeRoleWithClientGrants&Token=<jwt>
-    pub async fn AssumeRoleWithClientGrants(&self, c: AdminCall, claims: &mut stsClaims) -> AdminResult {
-        self.AssumeRoleWithSSO(c, claims).await
+    pub async fn assume_role_with_client_grants(&self, c: AdminCall, claims: &mut StsClaims) -> AdminResult {
+        self.assume_role_with_sso(c, claims).await
     }
 }

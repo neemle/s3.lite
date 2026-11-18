@@ -4,16 +4,16 @@
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::{self, Subsys};
 
-pub(crate) fn bugLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, Subsys::INTERNAL, err, errKind);
+pub(crate) fn bug_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, Subsys::INTERNAL, err, err_kind);
 }
 
-pub(crate) fn internalLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
-    logger::SubsysLogIf(ctx, Subsys::INTERNAL, err, errKind);
+pub(crate) fn internal_log_if(ctx: &Ctx, err: impl logger::AsLogErr, err_kind: &[&str]) {
+    logger::subsys_log_if(ctx, Subsys::INTERNAL, err, err_kind);
 }
 
 /// contextCanceled returns whether a context is canceled.
-pub(crate) fn contextCanceled(ctx: &Ctx) -> bool {
+pub(crate) fn context_canceled(ctx: &Ctx) -> bool {
     ctx.is_cancelled()
 }
 

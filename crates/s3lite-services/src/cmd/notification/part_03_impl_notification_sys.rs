@@ -6,42 +6,42 @@ use super::*;
 impl NotificationSys {
 
     // SignalService - calls signal service RPC call on all peers.
-    pub async fn SignalService(&self, sig: serviceSignal) -> Vec<NotificationPeerErr> {
+    pub async fn signal_service(&self, sig: ServiceSignal) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
             let c = client.clone();
-            ng.Go(&GlobalContext, move || {
+            ng.go(&GLOBAL_CONTEXT, move || {
                 let client = c.clone();
                 Box::pin(async move {
                     // force == true preserves the current behavior
-                    client.SignalService(sig, "", false, None).await
+                    client.signal_service(sig, "", false, None).await
                 })
             }, idx, client.host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 
     // SignalServiceV2 - calls signal service RPC call on all peers with v2 API
-    pub async fn SignalServiceV2(&self, sig: serviceSignal, dryRun: bool, execAt: Option<Timestamp>) -> Vec<NotificationPeerErr> {
+    pub async fn signal_service_v2(&self, sig: ServiceSignal, dry_run: bool, exec_at: Option<Timestamp>) -> Vec<NotificationPeerErr> {
         let sys = self;
-        let ng = WithNPeers(sys.peerClients.len());
-        for (idx, client) in sys.peerClients.iter().enumerate() {
+        let ng = with_n_peers(sys.peer_clients.len());
+        for (idx, client) in sys.peer_clients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
             };
             let client = client.clone();
             let c = client.clone();
-            ng.Go(&GlobalContext, move || {
+            ng.go(&GLOBAL_CONTEXT, move || {
                 let client = c.clone();
-                Box::pin(async move { client.SignalService(sig, "", dryRun, execAt.as_ref()).await })
+                Box::pin(async move { client.signal_service(sig, "", dry_run, exec_at.as_ref()).await })
             }, idx, client.host.clone()).await;
         }
-        ng.Wait().await
+        ng.wait().await
     }
 }
 

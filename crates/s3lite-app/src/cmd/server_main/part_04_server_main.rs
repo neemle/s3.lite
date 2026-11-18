@@ -2,6 +2,6 @@
 use super::super::*;
 
 // serverMain handles the 's3lite server' command: boot (stages S0-S14), then run (S15-S21) until a termination signal.
-pub async fn serverMain(app: App, ctx: &StartArgs) {
+pub async fn server_main(app: App, ctx: &StartArgs) {
     build(app, BootArgs { server: ctx }).await.run().await;
 }

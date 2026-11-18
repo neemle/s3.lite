@@ -14,13 +14,13 @@ use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
 /// Environment variable that overrides the largest range one `/rfile` call may ask for, in bytes.
-pub(crate) const maxReadFileLengthEnv: &str = "S3LITE_STORAGE_READ_FILE_MAX";
+pub(crate) const MAX_READ_FILE_LENGTH_ENV: &str = "S3LITE_STORAGE_READ_FILE_MAX";
 
 /// The ceiling in force: the environment value when it parses to a positive number, else `maxReadFileLength`.
-pub fn configuredMaxReadFileLength() -> i64 {
+pub fn configured_max_read_file_length() -> i64 {
     static MAX: LazyLock<i64> = LazyLock::new(|| {
-        let set = std::env::var(maxReadFileLengthEnv).ok().and_then(|v| v.trim().parse::<i64>().ok());
-        set.filter(|v| *v > 0).unwrap_or(maxReadFileLength)
+        let set = std::env::var(MAX_READ_FILE_LENGTH_ENV).ok().and_then(|v| v.trim().parse::<i64>().ok());
+        set.filter(|v| *v > 0).unwrap_or(MAX_READ_FILE_LENGTH)
     });
     *MAX
 }
@@ -37,7 +37,7 @@ pub struct ReadRange {
 /// Number of bytes to reserve for `length` bytes at `offset` of a file of `size` bytes, or why the call is refused:
 /// a negative or over-`max` request is `InvalidArgument`, a range that leaves the file is an unexpected EOF. Nothing
 /// is sized from `length` before it passed these checks, and the sum cannot overflow.
-pub fn planReadFile(offset: i64, length: i64, size: i64, max: i64) -> Result<usize> {
+pub fn plan_read_file(offset: i64, length: i64, size: i64, max: i64) -> Result<usize> {
     if offset < 0 || length < 0 || length > max {
         return Err(RequestError::InvalidArgument.into());
     }
@@ -48,28 +48,28 @@ pub fn planReadFile(offset: i64, length: i64, size: i64, max: i64) -> Result<usi
 }
 
 /// The zeroed answer buffer of one `/rfile` call, reserved only for a range that exists in the file.
-pub(crate) async fn reserveReadFileBuffer(st: &guardedStorage, ctx: &Ctx, range: &ReadRange) -> Result<Vec<u8>> {
-    let max = configuredMaxReadFileLength();
+pub(crate) async fn reserve_read_file_buffer(st: &GuardedStorage, ctx: &Ctx, range: &ReadRange) -> Result<Vec<u8>> {
+    let max = configured_max_read_file_length();
     if range.length > max || range.length < 0 || range.offset < 0 {
         return Err(RequestError::InvalidArgument.into());
     }
     if range.length == 0 {
         return Ok(Vec::new());
     }
-    let stat = st.StatInfoFile(ctx, range.volume.clone(), range.path.clone(), false).await;
-    let size = match stat.as_ref().ok().and_then(|infos| infos.first()).filter(|i| !i.Dir) {
-        Some(info) => info.Size,
-        None => return Err(explainUnreadable(st, ctx, range, stat.err()).await),
+    let stat = st.stat_info_file(ctx, range.volume.clone(), range.path.clone(), false).await;
+    let size = match stat.as_ref().ok().and_then(|infos| infos.first()).filter(|i| !i.dir) {
+        Some(info) => info.size,
+        None => return Err(explain_unreadable(st, ctx, range, stat.err()).await),
     };
-    Ok(vec![0u8; planReadFile(range.offset, range.length, size, max)?])
+    Ok(vec![0u8; plan_read_file(range.offset, range.length, size, max)?])
 }
 
 // The file cannot be sized (missing, a directory, no access): an empty read gives the error `ReadFile` itself would
 // have answered (FileNotFound, IsNotRegular, ...), so peers see the same typed error as before.
-async fn explainUnreadable(st: &guardedStorage, ctx: &Ctx, range: &ReadRange, statErr: Option<anyhow::Error>) -> anyhow::Error {
-    let probe = st.ReadFile(ctx, range.volume.clone(), range.path.clone(), range.offset, &mut [], None).await;
+async fn explain_unreadable(st: &GuardedStorage, ctx: &Ctx, range: &ReadRange, stat_err: Option<anyhow::Error>) -> anyhow::Error {
+    let probe = st.read_file(ctx, range.volume.clone(), range.path.clone(), range.offset, &mut [], None).await;
     match probe {
         Err(err) => err,
-        Ok(_) => statErr.unwrap_or_else(|| StorageError::PathNotFound.into()),
+        Ok(_) => stat_err.unwrap_or_else(|| StorageError::PathNotFound.into()),
     }
 }

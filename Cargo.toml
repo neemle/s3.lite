@@ -191,10 +191,9 @@ workspace = true
 
 # Rulebook chapter 301 limits (warn until the violation baseline is ratcheted down).
 [workspace.lints.rust]
-# The Go names of the ported code (types, functions, fields, constants) are kept on purpose.
-non_snake_case = "allow"
-non_camel_case_types = "allow"
-non_upper_case_globals = "allow"
+non_snake_case = "deny"
+non_camel_case_types = "deny"
+non_upper_case_globals = "deny"
 
 [workspace.lints.clippy]
 too_many_arguments = "warn"

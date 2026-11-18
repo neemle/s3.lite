@@ -9,74 +9,74 @@ use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 
 /// The claims of the session token of the request (empty when it carries none or the token is not valid).
-pub fn mustGetClaimsFromHeadWith(auth: &AuthCtx<'_>, head: &ReqHead) -> HashMap<String, serde_json::Value> {
-    getClaimsFromTokenWith(auth, &head.session_token()).unwrap_or_default()
+pub fn must_get_claims_from_head_with(auth: &AuthCtx<'_>, head: &ReqHead) -> HashMap<String, serde_json::Value> {
+    get_claims_from_token_with(auth, &head.session_token()).unwrap_or_default()
 }
 
 /// The caller of an STS request signed with SigV4 (AssumeRole): the signature is checked against the body that was read,
 /// the caller must not be a temporary account or a service account, and the request must not bring a session token.
-pub async fn signedSTSCaller(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, body: &Bytes) -> (auth::Credentials, APIErrorCode) {
-    let region = auth.cfg.site.read().Region();
+pub async fn signed_sts_caller(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, body: &Bytes) -> (auth::Credentials, APIErrorCode) {
+    let region = auth.cfg.site.read().region();
     let what = (Scope { service: "sts", region: &region }, Payload::Body(body));
-    let (user, _, s3Err) = verify_header_v4(auth, ctx, head, what).await;
-    if s3Err != ErrNone {
-        return (auth::Credentials::default(), s3Err);
+    let (user, _, s3_err) = verify_header_v4(auth, ctx, head, what).await;
+    if s3_err != ERR_NONE {
+        return (auth::Credentials::default(), s3_err);
     }
     // Temporary credentials or service accounts cannot generate further temporary credentials, and session tokens are
     // not allowed in AssumeRole requests.
-    if user.IsTemp() || user.IsServiceAccount() || !head.session_token().is_empty() {
-        return (auth::Credentials::default(), ErrAccessDenied);
+    if user.is_temp() || user.is_service_account() || !head.session_token().is_empty() {
+        return (auth::Credentials::default(), ERR_ACCESS_DENIED);
     }
-    (user, ErrNone)
+    (user, ERR_NONE)
 }
 
 /// The caller of a request to the admin surfaces (admin REST, KMS, batch jobs): SigV4 in the header for the service `s3`,
 /// over the payload hash the client declares. Anything else (presigned, SigV2, anonymous, JWT) is denied. The caller is
 /// recorded in the request info of the context.
-pub async fn validateAdminSignatureWith(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
+pub async fn validate_admin_signature_with(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
     let what = (Scope { service: "s3", region }, Payload::Declared);
-    let (cred, owner, s3Err) = verify_header_v4(auth, ctx, head, what).await;
-    if s3Err != ErrNone {
-        return (cred, owner, s3Err);
+    let (cred, owner, s3_err) = verify_header_v4(auth, ctx, head, what).await;
+    if s3_err != ERR_NONE {
+        return (cred, owner, s3_err);
     }
-    if let Some(info) = logger::GetReqInfo(ctx) {
+    if let Some(info) = logger::get_req_info(ctx) {
         info.set_cred(cred.clone());
         info.set_owner(owner);
-        info.set_region(auth.cfg.site.read().Region());
+        info.set_region(auth.cfg.site.read().region());
     }
-    (cred, owner, ErrNone)
+    (cred, owner, ERR_NONE)
 }
 
 /// The caller of an admin request when its signature is right and the IAM allows it the admin action.
-pub async fn checkAdminRequestAuthWith(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
-    let (cred, owner, s3Err) = validateAdminSignatureWith(auth, ctx, head, region).await;
-    if s3Err != ErrNone {
-        return (cred, s3Err);
+pub async fn check_admin_request_auth_with(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
+    let (cred, owner, s3_err) = validate_admin_signature_with(auth, ctx, head, region).await;
+    if s3_err != ERR_NONE {
+        return (cred, s3_err);
     }
     let args = policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: policy::Action::from(action),
-        ConditionValues: getConditionValues(auth.iam, head, "", &cred),
-        IsOwner: owner,
-        Claims: cred.Claims.clone(),
+        account_name: cred.access_key.clone(),
+        groups: cred.groups.clone(),
+        action: policy::Action::from(action),
+        condition_values: get_condition_values(auth.iam, head, "", &cred),
+        is_owner: owner,
+        claims: cred.claims.clone(),
         ..Default::default()
     };
-    let allowed = auth.iam.iam_sys.IsAllowed(args).await;
-    (cred, if allowed { ErrNone } else { ErrAccessDenied })
+    let allowed = auth.iam.iam_sys.is_allowed(args).await;
+    (cred, if allowed { ERR_NONE } else { ERR_ACCESS_DENIED })
 }
 
 /// Sends the request, with its body, to the node a token points to (`token` carries the index of the node after the key
 /// separator). Returns the token without the node index, and the reply of the other node when one was produced: its answer,
 /// or with `return_err` the error of the failed proxying. None when the token points to this node (or to none).
-pub async fn proxyHeadByToken(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, token: &str, returnErr: bool) -> (String, Option<ProxiedReply>) {
-    let (subToken, proxied) = proxyRequestByToken(pc, (head, body), token, returnErr).await;
-    (subToken, proxied.reply)
+pub async fn proxy_head_by_token(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, token: &str, return_err: bool) -> (String, Option<ProxiedReply>) {
+    let (sub_token, proxied) = proxy_request_by_token(pc, (head, body), token, return_err).await;
+    (sub_token, proxied.reply)
 }
 
 /// Sends the request to the node with the index in the proxy endpoints (another node only). The reply of that node when the
 /// proxying worked.
-pub async fn proxyHeadByNodeIndex(pc: &ProxyCtx<'_>, head: &ReqHead, index: i32, returnErr: bool) -> Option<ProxiedReply> {
-    let proxied = proxyRequestByNodeIndex(pc, (head, &Bytes::new()), index, returnErr).await;
+pub async fn proxy_head_by_node_index(pc: &ProxyCtx<'_>, head: &ReqHead, index: i32, return_err: bool) -> Option<ProxiedReply> {
+    let proxied = proxy_request_by_node_index(pc, (head, &Bytes::new()), index, return_err).await;
     proxied.reply.filter(|_| proxied.proxied && proxied.success)
 }

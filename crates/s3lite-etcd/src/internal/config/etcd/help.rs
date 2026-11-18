@@ -4,54 +4,54 @@ use super::*;
 use crate::internal::config;
 
 // etcd config documented in default config
-pub fn defaultHelpPostfix(key: &str) -> String {
-    config::DefaultHelpPostfix(&DefaultKVS, key)
+pub fn default_help_postfix(key: &str) -> String {
+    config::default_help_postfix(&DEFAULT_KVS, key)
 }
 
-pub static Help: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
+pub static HELP: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
-            Key: Endpoints.to_string(),
-            Description: "comma separated list of etcd endpoints".to_string() + &defaultHelpPostfix(Endpoints),
-            Type: "csv".to_string(),
-            Sensitive: true,
+            key: ENDPOINTS.to_string(),
+            description: "comma separated list of etcd endpoints".to_string() + &default_help_postfix(ENDPOINTS),
+            type_: "csv".to_string(),
+            sensitive: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: PathPrefix.to_string(),
-            Description: "namespace prefix to isolate tenants".to_string() + &defaultHelpPostfix(PathPrefix),
-            Optional: true,
-            Type: "path".to_string(),
+            key: PATH_PREFIX.to_string(),
+            description: "namespace prefix to isolate tenants".to_string() + &default_help_postfix(PATH_PREFIX),
+            optional: true,
+            type_: "path".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: CoreDNSPath.to_string(),
-            Description: "shared bucket DNS records".to_string() + &defaultHelpPostfix(CoreDNSPath),
-            Optional: true,
-            Type: "path".to_string(),
+            key: CORE_DNS_PATH.to_string(),
+            description: "shared bucket DNS records".to_string() + &default_help_postfix(CORE_DNS_PATH),
+            optional: true,
+            type_: "path".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: ClientCert.to_string(),
-            Description: "client cert for mTLS authentication".to_string() + &defaultHelpPostfix(ClientCert),
-            Optional: true,
-            Type: "path".to_string(),
-            Sensitive: true,
+            key: CLIENT_CERT.to_string(),
+            description: "client cert for mTLS authentication".to_string() + &default_help_postfix(CLIENT_CERT),
+            optional: true,
+            type_: "path".to_string(),
+            sensitive: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: ClientCertKey.to_string(),
-            Description: "client cert key for mTLS authentication".to_string() + &defaultHelpPostfix(ClientCertKey),
-            Optional: true,
-            Type: "path".to_string(),
-            Sensitive: true,
+            key: CLIENT_CERT_KEY.to_string(),
+            description: "client cert key for mTLS authentication".to_string() + &default_help_postfix(CLIENT_CERT_KEY),
+            optional: true,
+            type_: "path".to_string(),
+            sensitive: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: config::Comment.to_string(),
-            Description: config::DefaultComment.to_string(),
-            Optional: true,
-            Type: "sentence".to_string(),
+            key: config::COMMENT.to_string(),
+            description: config::DEFAULT_COMMENT.to_string(),
+            optional: true,
+            type_: "sentence".to_string(),
             ..Default::default()
         },
     ])

@@ -14,9 +14,9 @@ use crate::errors::from_code;
 use crate::post_fields::FormFields;
 use crate::put::{put_object_as, Origin};
 use http::{HeaderMap, HeaderName, HeaderValue};
-use s3lite_services::cmd::{getObjectLocation, trimLeadingSlash};
+use s3lite_services::cmd::{get_object_location, trim_leading_slash};
 use s3lite_services::s3_client::pkg::tags;
-use s3lite_types::reloc::api_errors::{ErrMalformedPOSTRequest, ErrNotImplemented, ErrServerNotInitialized};
+use s3lite_types::reloc::api_errors::{ERR_MALFORMED_POST_REQUEST, ERR_NOT_IMPLEMENTED, ERR_SERVER_NOT_INITIALIZED};
 use s3s::dto::{ETag, PostObjectInput, PostObjectOutput, PutObjectInput, PutObjectOutput};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::BTreeMap;
@@ -47,7 +47,7 @@ const FANOUT_FIELD: &str = "x-minio-fanout-list";
 pub(crate) async fn post_object(mut req: S3Request<PostObjectInput>) -> S3Result<S3Response<PostObjectOutput>> {
     let fields = form_fields(&req);
     if fields.contains_key(FANOUT_FIELD) {
-        return Err(from_code(ErrNotImplemented));
+        return Err(from_code(ERR_NOT_IMPLEMENTED));
     }
     form_headers(&mut req.headers, &fields)?;
     sign_in(&mut req).await?;
@@ -63,7 +63,7 @@ pub(crate) async fn post_object(mut req: S3Request<PostObjectInput>) -> S3Result
 fn put_input(i: PostObjectInput) -> PutObjectInput {
     PutObjectInput {
         bucket: i.bucket,
-        key: trimLeadingSlash(&i.key),
+        key: trim_leading_slash(&i.key),
         body: i.body,
         content_length: i.content_length.or(Some(0)),
         ..Default::default()
@@ -123,8 +123,8 @@ fn form_headers(headers: &mut HeaderMap, fields: &BTreeMap<String, String>) -> S
         set_header(headers, name, value)?;
     }
     if let Some(xml) = fields.get("tagging").filter(|x| !x.is_empty()) {
-        let parsed = tags::ParseObjectXML(std::io::Cursor::new(xml.as_bytes())).map_err(|_| malformed())?;
-        set_header(headers, "x-amz-tagging", &parsed.String())?;
+        let parsed = tags::parse_object_xml(std::io::Cursor::new(xml.as_bytes())).map_err(|_| malformed())?;
+        set_header(headers, "x-amz-tagging", &parsed.string())?;
     }
     Ok(())
 }
@@ -136,14 +136,14 @@ fn set_header(headers: &mut HeaderMap, name: &str, value: &str) -> S3Result<()> 
 }
 
 fn malformed() -> S3Error {
-    from_code(ErrMalformedPOSTRequest)
+    from_code(ERR_MALFORMED_POST_REQUEST)
 }
 
 /// Resolves the signed caller (the session token of the form is a header of the request by now) for the write.
 async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let id = req.extensions.get::<RequestId>().map(|r| r.0.clone());
     let head = head_of(&req.method, &req.uri, &req.headers, &conn_of(&req.extensions));
-    let state = req.extensions.get::<SharedCall>().map(|call| call.state).ok_or_else(|| from_code(ErrServerNotInitialized))?;
+    let state = req.extensions.get::<SharedCall>().map(|call| call.state).ok_or_else(|| from_code(ERR_SERVER_NOT_INITIALIZED))?;
     if let Some(credential) = req.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
         check_form_region(state, credential)?; // the form is signed for the region of the site
     }
@@ -162,9 +162,9 @@ async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
 /// The URL of the new object for the Location header.
 fn location_of(req: &S3Request<PostObjectInput>) -> String {
     let Some(prepared) = req.extensions.get::<Prepared>() else { return String::new() };
-    let key = trimLeadingSlash(&req.input.key);
+    let key = trim_leading_slash(&req.input.key);
     let (state, secure) = (prepared.state, prepared.state.rt.is_tls.load(Ordering::SeqCst));
-    getObjectLocation(&prepared.head, secure, &state.rt.domain_names.read(), &req.input.bucket, &key)
+    get_object_location(&prepared.head, secure, &state.rt.domain_names.read(), &req.input.bucket, &key)
 }
 
 /// The reply of the write as the reply of the form: s3s builds the redirect / status body from the output, which carries

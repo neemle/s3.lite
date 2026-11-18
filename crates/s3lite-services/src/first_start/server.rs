@@ -8,7 +8,7 @@ use super::apply::{apply, BootstrapPorts, BucketOutcome, KeyState, ReportItem};
 use super::spec::{parse_env, AccessKeySpec, BootstrapSpec, BucketSpec};
 use crate::cmd::*;
 use s3lite_state::Svc;
-use s3lite_kernel::domain::kernel::global_context::GlobalContext;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use s3lite_ports::cmd::MakeBucketOptions;
 use s3lite_ports::ports::object::ObjectLayer;
 use s3lite_types::cmd::BucketExists;
@@ -27,7 +27,7 @@ const KEY_DESCRIPTION: &str = "created at first start from S3LITE_DEFAULT_ACCESS
 // Every bootstrap variable is an `S3LITE_` name; `pkg::env` also reads its legacy spellings (the first non-blank one of
 // the primary and the legacy spellings wins, see s3lite_kernel::pkg::envname).
 fn process_env(key: &str) -> Option<String> {
-    Some(env::Get(key, "")).filter(|v| !v.is_empty())
+    Some(env::get_value(key, "")).filter(|v| !v.is_empty())
 }
 
 /// spec_from_process_env parses and validates the bootstrap variables. `None` means none of them is set,
@@ -44,7 +44,7 @@ pub fn spec_from_process_env(root_access_key: &str) -> Option<BootstrapSpec> {
 }
 
 fn fatal_start(err: &anyhow::Error) -> ! {
-    logger::Fatal(err, "Invalid first-start bootstrap configuration", &[]);
+    logger::log_fatal(err, "Invalid first-start bootstrap configuration", &[]);
     std::process::exit(1)
 }
 
@@ -63,7 +63,7 @@ impl BootstrapEnv {
     pub fn of(app: &'static AppState) -> BootstrapEnv {
         BootstrapEnv {
             federated: app.cfg.dns_config.read().is_some(),
-            root_access_key: app.iam.active_cred.read().AccessKey.clone(),
+            root_access_key: app.iam.active_cred.read().access_key.clone(),
             notify: &app.notify.notification_sys,
         }
     }
@@ -84,11 +84,11 @@ pub async fn run_server_bootstrap(spec: &BootstrapSpec, obj: Arc<dyn ObjectLayer
 
 fn log_item(item: &ReportItem) {
     match item {
-        ReportItem::BucketCreated(n) => logger::Info("Bootstrap: created bucket '%s'", &[n]),
-        ReportItem::BucketExists(n) => logger::Info("Bootstrap: bucket '%s' already exists, left unchanged", &[n]),
-        ReportItem::KeyCreated(n) => logger::Info("Bootstrap: created access key '%s'", &[n]),
-        ReportItem::KeyExists(n) => logger::Info("Bootstrap: access key '%s' already exists, left unchanged", &[n]),
-        ReportItem::KeyExistsWithOtherSecret(n) => logger::Warning(
+        ReportItem::BucketCreated(n) => logger::info("Bootstrap: created bucket '%s'", &[n]),
+        ReportItem::BucketExists(n) => logger::info("Bootstrap: bucket '%s' already exists, left unchanged", &[n]),
+        ReportItem::KeyCreated(n) => logger::info("Bootstrap: created access key '%s'", &[n]),
+        ReportItem::KeyExists(n) => logger::info("Bootstrap: access key '%s' already exists, left unchanged", &[n]),
+        ReportItem::KeyExistsWithOtherSecret(n) => logger::warning(
             "Bootstrap: access key '%s' already exists with a different secret; it was not modified",
             &[n],
         ),
@@ -117,28 +117,28 @@ impl ServerPorts {
 #[async_trait]
 impl BootstrapPorts for ServerPorts {
     async fn lock(&self) -> Result<()> {
-        let locker = self.obj.NewNSLock(self.obj.sys_dirs().meta(), &[LOCK_RESOURCE]);
-        let timeout = newDynamicTimeout(LOCK_WAIT, Duration::from_secs(10));
-        let lk = locker.GetLock(&GlobalContext, &timeout).await?;
+        let locker = self.obj.new_ns_lock(self.obj.sys_dirs().meta(), &[LOCK_RESOURCE]);
+        let timeout = new_dynamic_timeout(LOCK_WAIT, Duration::from_secs(10));
+        let lk = locker.get_lock(&GLOBAL_CONTEXT, &timeout).await?;
         *self.held.lock().unwrap() = Some((locker, lk));
         Ok(())
     }
 
     async fn unlock(&self) {
         if let Some((locker, lk)) = self.held.lock().unwrap().take() {
-            locker.Unlock(lk);
+            locker.unlock_exclusive(lk);
         }
     }
 
     async fn make_bucket(&self, b: &BucketSpec) -> Result<BucketOutcome> {
         let opts = MakeBucketOptions {
-            LockEnabled: b.object_lock,
-            VersioningEnabled: b.versioning,
+            lock_enabled: b.object_lock,
+            versioning_enabled: b.versioning,
             ..Default::default()
         };
-        match self.obj.MakeBucket(&GlobalContext, &b.name, opts).await {
+        match self.obj.make_bucket(&GLOBAL_CONTEXT, &b.name, opts).await {
             Ok(()) => {
-                self.notify.LoadBucketMetadata(&GlobalContext, &b.name).await;
+                self.notify.load_bucket_metadata(&GLOBAL_CONTEXT, &b.name).await;
                 Ok(BucketOutcome::Created)
             }
             Err(e) if s3lite_errkit::find::<_, BucketExists>(&e).is_some() => Ok(BucketOutcome::AlreadyExists),
@@ -149,28 +149,28 @@ impl BootstrapPorts for ServerPorts {
     async fn key_state(&self, key: &AccessKeySpec) -> Result<KeyState> {
         let store = self.iam.store();
         // Refresh from storage so a key created meanwhile by another node is seen (best effort).
-        let _ = store.LoadUser(&GlobalContext, &key.access_key).await;
-        let (user, found) = store.GetUser(&key.access_key);
+        let _ = store.load_user_by_access_key(&GLOBAL_CONTEXT, &key.access_key).await;
+        let (user, found) = store.get_user(&key.access_key);
         if !found {
             return Ok(KeyState::Absent);
         }
-        let cred = &user.Credentials;
+        let cred = &user.credentials;
         Ok(KeyState::Present {
-            parent: cred.ParentUser.clone(),
-            secret_matches: cred.SecretKey == key.secret_key.expose(),
+            parent: cred.parent_user.clone(),
+            secret_matches: cred.secret_key == key.secret_key.expose(),
         })
     }
 
     async fn create_key(&self, key: &AccessKeySpec, parent: &str) -> Result<()> {
-        let opts = newServiceAccountOpts {
-            accessKey: key.access_key.clone(),
-            secretKey: key.secret_key.expose().to_string(),
+        let opts = NewServiceAccountOpts {
+            access_key: key.access_key.clone(),
+            secret_key: key.secret_key.expose().to_string(),
             name: KEY_NAME.to_string(),
             description: KEY_DESCRIPTION.to_string(),
             ..Default::default()
         };
         self.iam
-            .NewServiceAccount(&GlobalContext, parent, Vec::new(), opts)
+            .new_service_account(&GLOBAL_CONTEXT, parent, Vec::new(), opts)
             .await
             .map(|_| ())
     }

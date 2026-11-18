@@ -8,15 +8,15 @@ use crate::internal::logger::target::http;
 use crate::internal::logger::target::kafka;
 use crate::internal::logger::target::loggertypes as types;
 
-pub(crate) async fn initKafkaTargets(ctx: &Ctx, cfgMap: &HashMap<String, kafka::Config>) -> (Vec<Arc<dyn Target>>, Vec<Error>) {
+pub(crate) async fn init_kafka_targets(ctx: &Ctx, cfg_map: &HashMap<String, kafka::Config>) -> (Vec<Arc<dyn Target>>, Vec<Error>) {
     let mut tgts: Vec<Arc<dyn Target>> = Vec::new();
     let mut errs: Vec<Error> = Vec::new();
-    for (_, l) in cfgMap.iter() {
-        if l.Enabled {
-            let t = kafka::New(l.clone());
+    for (_, l) in cfg_map.iter() {
+        if l.enabled {
+            let t = kafka::new(l.clone());
             tgts.push(t.clone());
 
-            let e = t.Init(ctx).await;
+            let e = t.initialize(ctx).await;
             if let Err(e) = e {
                 errs.push(e);
             }
@@ -26,45 +26,45 @@ pub(crate) async fn initKafkaTargets(ctx: &Ctx, cfgMap: &HashMap<String, kafka::
 }
 
 // UpdateHTTPWebhooks swaps system webhook targets with newly loaded ones from the cfg
-pub async fn UpdateHTTPWebhooks(ctx: &Ctx, cfgs: &HashMap<String, http::Config>) -> Vec<Error> {
-    updateHTTPTargets(ctx, cfgs, &systemTargets).await
+pub async fn update_http_webhooks(ctx: &Ctx, cfgs: &HashMap<String, http::Config>) -> Vec<Error> {
+    update_http_targets(ctx, cfgs, &SYSTEM_TARGETS).await
 }
 
 // UpdateAuditWebhooks swaps audit webhook targets with newly loaded ones from the cfg
-pub async fn UpdateAuditWebhooks(ctx: &Ctx, cfgs: &HashMap<String, http::Config>) -> Vec<Error> {
-    updateHTTPTargets(ctx, cfgs, &auditTargets).await
+pub async fn update_audit_webhooks(ctx: &Ctx, cfgs: &HashMap<String, http::Config>) -> Vec<Error> {
+    update_http_targets(ctx, cfgs, &AUDIT_TARGETS).await
 }
 
-pub async fn updateHTTPTargets(ctx: &Ctx, cfgs: &HashMap<String, http::Config>, targetsList: &targetsList) -> Vec<Error> {
-    let (tgts, mut errs) = newHTTPTargets(cfgs);
-    let mut newWebhooks: Vec<Arc<dyn Target>> = tgts.iter().map(|t| t.clone() as Arc<dyn Target>).collect();
+pub async fn update_http_targets(ctx: &Ctx, cfgs: &HashMap<String, http::Config>, targets_list: &TargetsList) -> Vec<Error> {
+    let (tgts, mut errs) = new_http_targets(cfgs);
+    let mut new_webhooks: Vec<Arc<dyn Target>> = tgts.iter().map(|t| t.clone() as Arc<dyn Target>).collect();
 
-    let (oldTargets, others) = splitTargets(&targetsList.get(), types::TargetHTTP);
-    newWebhooks.extend(others);
+    let (old_targets, others) = split_targets(&targets_list.get(), types::TARGET_HTTP);
+    new_webhooks.extend(others);
 
-    migrateToNewTargets(&oldTargets, &tgts);
+    migrate_to_new_targets(&old_targets, &tgts);
 
     for t in tgts.iter() {
-        let err = t.Init(ctx).await;
+        let err = t.initialize(ctx).await;
         if let Err(err) = err {
             errs.push(err);
         }
     }
 
-    targetsList.set(newWebhooks);
+    targets_list.set(new_webhooks);
 
-    cancelTargets(&oldTargets);
+    cancel_targets(&old_targets);
 
     errs
 }
 
 // newHTTPTargets creates the enabled http targets of cfgs; a target that cannot be created is reported instead.
-fn newHTTPTargets(cfgs: &HashMap<String, http::Config>) -> (Vec<Arc<http::Target>>, Vec<Error>) {
+fn new_http_targets(cfgs: &HashMap<String, http::Config>) -> (Vec<Arc<http::Target>>, Vec<Error>) {
     let mut errs: Vec<Error> = Vec::new();
     let mut tgts: Vec<Arc<http::Target>> = Vec::new();
-    for (_, cfg) in cfgs.iter().filter(|(_, cfg)| cfg.Enabled) {
+    for (_, cfg) in cfgs.iter().filter(|(_, cfg)| cfg.enabled) {
         // NOTE(port): Go appends `t` even when http.New returned an error; we skip it here.
-        match http::New(cfg.clone()) {
+        match http::new(cfg.clone()) {
             Ok(t) => tgts.push(t),
             Err(err) => errs.push(err),
         }
@@ -73,25 +73,25 @@ fn newHTTPTargets(cfgs: &HashMap<String, http::Config>) -> (Vec<Arc<http::Target
 }
 
 // migrateToNewTargets points each old http target at the new target of the same name and moves its queued entries.
-fn migrateToNewTargets(oldTargets: &[Arc<dyn Target>], tgts: &[Arc<http::Target>]) {
-    for old in oldTargets {
-        let Some(currentTgt) = old.as_any().downcast_ref::<http::Target>() else { continue };
-        if let Some(newTgt) = tgts.iter().find(|t| currentTgt.Name() == t.Name()) {
-            currentTgt.AssignMigrateTarget(newTgt.clone());
-            http::CreateOrAdjustGlobalBuffer(currentTgt, newTgt);
+fn migrate_to_new_targets(old_targets: &[Arc<dyn Target>], tgts: &[Arc<http::Target>]) {
+    for old in old_targets {
+        let Some(current_tgt) = old.as_any().downcast_ref::<http::Target>() else { continue };
+        if let Some(new_tgt) = tgts.iter().find(|t| current_tgt.name() == t.name()) {
+            current_tgt.assign_migrate_target(new_tgt.clone());
+            http::create_or_adjust_global_buffer(current_tgt, new_tgt);
         }
     }
 }
 
 // UpdateAuditKafkaTargets swaps audit kafka targets with newly loaded ones from the cfg
-pub async fn UpdateAuditKafkaTargets(ctx: &Ctx, cfg: &Config) -> Vec<Error> {
-    let (mut newKafkaTgts, errs) = initKafkaTargets(ctx, &cfg.AuditKafka).await;
+pub async fn update_audit_kafka_targets(ctx: &Ctx, cfg: &Config) -> Vec<Error> {
+    let (mut new_kafka_tgts, errs) = init_kafka_targets(ctx, &cfg.audit_kafka).await;
 
     // Retain webhook targets
-    let (oldKafkaTgts, otherTgts) = splitTargets(&auditTargets.get(), types::TargetKafka);
-    newKafkaTgts.extend(otherTgts);
-    auditTargets.set(newKafkaTgts);
+    let (old_kafka_tgts, other_tgts) = split_targets(&AUDIT_TARGETS.get(), types::TARGET_KAFKA);
+    new_kafka_tgts.extend(other_tgts);
+    AUDIT_TARGETS.set(new_kafka_tgts);
 
-    cancelTargets(&oldKafkaTgts); // cancel running targets
+    cancel_targets(&old_kafka_tgts); // cancel running targets
     errs
 }

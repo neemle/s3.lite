@@ -3,10 +3,6 @@
 
 mod append_file_nix;
 pub use append_file_nix::*;
-#[expect(
-    hidden_glob_reexports,
-    reason = "the unit struct `discard` is re-exported by the glob; its module name is private"
-)]
 mod discard;
 pub use discard::*;
 mod hardlimitreader;

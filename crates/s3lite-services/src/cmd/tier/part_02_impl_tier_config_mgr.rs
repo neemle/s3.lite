@@ -13,16 +13,16 @@ use base64::Engine;
 use super::*;
 
 impl TierConfigMgr {
-    pub fn refreshedAt(&self) -> Timestamp {
-        let _g = self.RWMutex.read();
-        *self.lastRefreshedAt.read()
+    pub fn refreshed_at(&self) -> Timestamp {
+        let _g = self.rw_mutex.read();
+        *self.last_refreshed_at.read()
     }
 
     // IsTierValid returns true if there exists a remote tier by name tierName,
     // otherwise returns false.
-    pub(crate) fn IsTierValid(&self, tierName: &str) -> bool {
-        let _g = self.RWMutex.read();
-        let (_, valid) = self.isTierNameInUse(tierName);
+    pub(crate) fn is_tier_valid(&self, tier_name: &str) -> bool {
+        let _g = self.rw_mutex.read();
+        let (_, valid) = self.is_tier_name_in_use(tier_name);
         valid
     }
 
@@ -30,202 +30,202 @@ impl TierConfigMgr {
     // name tierName, otherwise returns admin_types.Unsupported and false. N B this
     // function is meant for internal use, where the caller is expected to take
     // appropriate locks.
-    pub(crate) fn isTierNameInUse(&self, tierName: &str) -> (admin_types::TierType, bool) {
-        if let Some(t) = self.Tiers.read().get(tierName) {
-            return (t.Type, true);
+    pub(crate) fn is_tier_name_in_use(&self, tier_name: &str) -> (admin_types::TierType, bool) {
+        if let Some(t) = self.tiers.read().get(tier_name) {
+            return (t.type_, true);
         }
-        (admin_types::Unsupported, false)
+        (admin_types::UNSUPPORTED, false)
     }
 
     // Add adds tier to config if it passes all validations.
-    pub async fn Add(&self, _ctx: &Ctx, tier: admin_types::TierConfig, ignoreInUse: bool) -> Result<()> {
+    pub async fn add_entry(&self, _ctx: &Ctx, tier: admin_types::TierConfig, ignore_in_use: bool) -> Result<()> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // check if tier name is in all caps
-        let tierName = tier.Name.clone();
-        if tierName != tierName.to_uppercase() {
-            return Err(Error::new(errTierNameNotUppercase.clone()));
+        let tier_name = tier.name.clone();
+        if tier_name != tier_name.to_uppercase() {
+            return Err(Error::new(ERR_TIER_NAME_NOT_UPPERCASE.clone()));
         }
 
         // check if tier name already in use
-        let (_, exists) = self.isTierNameInUse(&tierName);
+        let (_, exists) = self.is_tier_name_in_use(&tier_name);
         if exists {
-            return Err(Error::new(errTierAlreadyExists.clone()));
+            return Err(Error::new(ERR_TIER_ALREADY_EXISTS.clone()));
         }
 
-        let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(&self.app.repl, tier.clone(), true).await?);
+        let d: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, tier.clone(), true).await?);
 
-        if !ignoreInUse {
+        if !ignore_in_use {
             // Check if warmbackend is in use by other s3.lite tenants
-            let inUse = d.InUse().await?;
-            if inUse {
-                return Err(Error::new(errTierBackendInUse.clone()));
+            let in_use = d.in_use().await?;
+            if in_use {
+                return Err(Error::new(ERR_TIER_BACKEND_IN_USE.clone()));
             }
         }
 
-        self.Tiers.write().insert(tierName.clone(), tier);
-        self.drivercache.write().insert(tierName, d);
+        self.tiers.write().insert(tier_name.clone(), tier);
+        self.drivercache.write().insert(tier_name, d);
 
         Ok(())
     }
 
     // Remove removes tier if it is empty.
-    pub async fn Remove(&self, ctx: &Ctx, tier: &str, force: bool) -> Result<()> {
-        let d = match self.getDriver(ctx, tier).await {
+    pub async fn remove_entries(&self, ctx: &Ctx, tier: &str, force: bool) -> Result<()> {
+        let d = match self.get_driver(ctx, tier).await {
             Ok(d) => d,
             Err(err) => {
-                if s3lite_errkit::find::<_, AdminError>(&err).is_some_and(|e| e.Code == errTierNotFound.Code) {
+                if s3lite_errkit::find::<_, AdminError>(&err).is_some_and(|e| e.code == ERR_TIER_NOT_FOUND.code) {
                     return Ok(());
                 }
                 return Err(err);
             }
         };
         if !force {
-            match d.InUse().await {
+            match d.in_use().await {
                 Err(err) => return Err(err),
                 Ok(inuse) => {
                     if inuse {
-                        return Err(Error::new(errTierBackendNotEmpty.clone()));
+                        return Err(Error::new(ERR_TIER_BACKEND_NOT_EMPTY.clone()));
                     }
                 }
             }
         }
-        let _g = self.RWMutex.write();
-        self.Tiers.write().remove(tier);
+        let _g = self.rw_mutex.write();
+        self.tiers.write().remove(tier);
         self.drivercache.write().remove(tier);
         Ok(())
     }
 
     // Verify verifies if tier's config is valid by performing all supported
     // operations on the corresponding warmbackend.
-    pub async fn Verify(&self, ctx: &Ctx, tier: &str) -> Result<()> {
-        let d = self.getDriver(ctx, tier).await?;
-        checkWarmBackend(&*d).await
+    pub async fn verify(&self, ctx: &Ctx, tier: &str) -> Result<()> {
+        let d = self.get_driver(ctx, tier).await?;
+        check_warm_backend(&*d).await
     }
 
     // Empty returns if tier targets are empty
-    pub fn Empty(&self) -> bool {
+    pub fn empty(&self) -> bool {
         // if config == nil { return true } -- receiver is never nil in Rust
-        self.ListTiers().is_empty()
+        self.list_tiers().is_empty()
     }
 
     // TierType returns the type of tier
-    pub fn TierType(&self, name: &str) -> String {
-        let _g = self.RWMutex.read();
+    pub fn tier_type(&self, name: &str) -> String {
+        let _g = self.rw_mutex.read();
 
-        let tiers = self.Tiers.read();
+        let tiers = self.tiers.read();
         let Some(cfg) = tiers.get(name) else { return "internal".to_string() };
-        cfg.Type.String()
+        cfg.type_.string()
     }
 
     // ListTiers lists remote tiers configured in this deployment.
-    pub fn ListTiers(&self) -> Vec<admin_types::TierConfig> {
+    pub fn list_tiers(&self) -> Vec<admin_types::TierConfig> {
         // if config == nil { return nil } -- receiver is never nil in Rust
 
-        let _g = self.RWMutex.read();
+        let _g = self.rw_mutex.read();
 
-        let mut tierCfgs: Vec<admin_types::TierConfig> = Vec::new();
-        for tier in self.Tiers.read().values() {
+        let mut tier_cfgs: Vec<admin_types::TierConfig> = Vec::new();
+        for tier in self.tiers.read().values() {
             // This makes a local copy of tier config before
             // passing a reference to it.
-            let tier = tier.Clone();
-            tierCfgs.push(tier);
+            let tier = tier.duplicate();
+            tier_cfgs.push(tier);
         }
-        tierCfgs
+        tier_cfgs
     }
 
     // Edit replaces the credentials of the remote tier specified by tierName with creds.
-    pub async fn Edit(&self, _ctx: &Ctx, tierName: &str, creds: admin_types::TierCreds) -> Result<()> {
+    pub async fn edit(&self, _ctx: &Ctx, tier_name: &str, creds: admin_types::TierCreds) -> Result<()> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // check if tier by this name exists
-        let (tierType, exists) = self.isTierNameInUse(tierName);
+        let (tier_type, exists) = self.is_tier_name_in_use(tier_name);
         if !exists {
-            return Err(Error::new(errTierNotFound.clone()));
+            return Err(Error::new(ERR_TIER_NOT_FOUND.clone()));
         }
 
-        let mut cfg = self.Tiers.read().get(tierName).cloned().unwrap_or_default();
-        if tierType == admin_types::S3 {
-            if creds.AWSRole {
-                cfg.S3.as_mut().unwrap().AWSRole = true;
+        let mut cfg = self.tiers.read().get(tier_name).cloned().unwrap_or_default();
+        if tier_type == admin_types::S3 {
+            if creds.aws_role {
+                cfg.s3.as_mut().unwrap().aws_role = true;
             }
-            if !creds.AWSRoleWebIdentityTokenFile.is_empty() && !creds.AWSRoleARN.is_empty() {
-                cfg.S3.as_mut().unwrap().AWSRoleARN = creds.AWSRoleARN.clone();
-                cfg.S3.as_mut().unwrap().AWSRoleWebIdentityTokenFile = creds.AWSRoleWebIdentityTokenFile.clone();
+            if !creds.aws_role_web_identity_token_file.is_empty() && !creds.aws_role_arn.is_empty() {
+                cfg.s3.as_mut().unwrap().aws_role_arn = creds.aws_role_arn.clone();
+                cfg.s3.as_mut().unwrap().aws_role_web_identity_token_file = creds.aws_role_web_identity_token_file.clone();
             }
-            if !creds.AccessKey.is_empty() && !creds.SecretKey.is_empty() {
-                cfg.S3.as_mut().unwrap().AccessKey = creds.AccessKey.clone();
-                cfg.S3.as_mut().unwrap().SecretKey = creds.SecretKey.clone();
+            if !creds.access_key.is_empty() && !creds.secret_key.is_empty() {
+                cfg.s3.as_mut().unwrap().access_key = creds.access_key.clone();
+                cfg.s3.as_mut().unwrap().secret_key = creds.secret_key.clone();
             }
-        } else if tierType == admin_types::Azure {
-            if !creds.SecretKey.is_empty() {
-                cfg.Azure.as_mut().unwrap().AccountKey = creds.SecretKey.clone();
+        } else if tier_type == admin_types::AZURE {
+            if !creds.secret_key.is_empty() {
+                cfg.azure.as_mut().unwrap().account_key = creds.secret_key.clone();
             }
-            if !creds.AzSP.TenantID.is_empty() {
-                cfg.Azure.as_mut().unwrap().SPAuth.TenantID = creds.AzSP.TenantID.clone();
+            if !creds.az_sp.tenant_id.is_empty() {
+                cfg.azure.as_mut().unwrap().sp_auth.tenant_id = creds.az_sp.tenant_id.clone();
             }
-            if !creds.AzSP.ClientID.is_empty() {
-                cfg.Azure.as_mut().unwrap().SPAuth.ClientID = creds.AzSP.ClientID.clone();
+            if !creds.az_sp.client_id.is_empty() {
+                cfg.azure.as_mut().unwrap().sp_auth.client_id = creds.az_sp.client_id.clone();
             }
-            if !creds.AzSP.ClientSecret.is_empty() {
-                cfg.Azure.as_mut().unwrap().SPAuth.ClientSecret = creds.AzSP.ClientSecret.clone();
+            if !creds.az_sp.client_secret.is_empty() {
+                cfg.azure.as_mut().unwrap().sp_auth.client_secret = creds.az_sp.client_secret.clone();
             }
-        } else if tierType == admin_types::GCS {
-            if creds.CredsJSON.is_empty() {
+        } else if tier_type == admin_types::GCS {
+            if creds.creds_json.is_empty() {
                 // creds.CredsJSON == nil
-                return Err(Error::new(errTierMissingCredentials.clone()));
+                return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
             }
-            cfg.GCS.as_mut().unwrap().Creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.CredsJSON);
-        } else if tierType == admin_types::Srv {
-            if creds.AccessKey.is_empty() || creds.SecretKey.is_empty() {
-                return Err(Error::new(errTierMissingCredentials.clone()));
+            cfg.gcs.as_mut().unwrap().creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.creds_json);
+        } else if tier_type == admin_types::SRV {
+            if creds.access_key.is_empty() || creds.secret_key.is_empty() {
+                return Err(Error::new(ERR_TIER_MISSING_CREDENTIALS.clone()));
             }
-            cfg.Srv.as_mut().unwrap().AccessKey = creds.AccessKey.clone();
-            cfg.Srv.as_mut().unwrap().SecretKey = creds.SecretKey.clone();
+            cfg.srv.as_mut().unwrap().access_key = creds.access_key.clone();
+            cfg.srv.as_mut().unwrap().secret_key = creds.secret_key.clone();
         }
 
-        let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(&self.app.repl, cfg.clone(), true).await?);
-        self.Tiers.write().insert(tierName.to_string(), cfg);
-        self.drivercache.write().insert(tierName.to_string(), d);
+        let d: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, cfg.clone(), true).await?);
+        self.tiers.write().insert(tier_name.to_string(), cfg);
+        self.drivercache.write().insert(tier_name.to_string(), d);
         Ok(())
     }
 
     // Bytes returns msgpack encoded config with format and version headers.
-    pub fn Bytes(&self) -> Result<Vec<u8>> {
-        let _g = self.RWMutex.read();
-        let mut data: Vec<u8> = Vec::with_capacity(self.Msgsize() + 4);
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        let _g = self.rw_mutex.read();
+        let mut data: Vec<u8> = Vec::with_capacity(self.msgsize() + 4);
         data.extend_from_slice(&[0u8; 4]);
 
         // Initialize the header.
-        data[0..2].copy_from_slice(&tierConfigFormat.to_le_bytes());
-        data[2..4].copy_from_slice(&tierConfigVersion.to_le_bytes());
+        data[0..2].copy_from_slice(&TIER_CONFIG_FORMAT.to_le_bytes());
+        data[2..4].copy_from_slice(&TIER_CONFIG_VERSION.to_le_bytes());
 
         // Marshal the tier config
-        self.MarshalMsg(data)
+        self.marshal_msg(data)
     }
 
     // MarshalMsg / UnmarshalMsg: see tier_gen.rs (hand port of tier_gen.go)
 
-    pub fn Msgsize(&self) -> usize {
+    pub fn msgsize(&self) -> usize {
         // TODO(port): msgp computes an upper bound; this is a rough estimate
-        64 + self.Tiers.read().len() * 512
+        64 + self.tiers.read().len() * 512
     }
 
     // getDriver returns a warmBackend interface object initialized with remote tier config matching tierName
-    pub(crate) async fn getDriver(&self, _ctx: &Ctx, tierName: &str) -> Result<Arc<dyn WarmBackend>> {
+    pub(crate) async fn get_driver(&self, _ctx: &Ctx, tier_name: &str) -> Result<Arc<dyn WarmBackend>> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // Lookup in-memory drivercache
-        let cached = self.drivercache.read().get(tierName).cloned();
+        let cached = self.drivercache.read().get(tier_name).cloned();
         if let Some(d) = cached {
             return Ok(d);
         }
 
         // Initialize driver from tier config matching tierName
-        let t = self.Tiers.read().get(tierName).cloned();
-        let Some(t) = t else { return Err(Error::new(errTierNotFound.clone())) };
-        let d: Arc<dyn WarmBackend> = Arc::from(newWarmBackend(&self.app.repl, t, false).await?);
-        self.drivercache.write().insert(tierName.to_string(), d.clone());
+        let t = self.tiers.read().get(tier_name).cloned();
+        let Some(t) = t else { return Err(Error::new(ERR_TIER_NOT_FOUND.clone())) };
+        let d: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, t, false).await?);
+        self.drivercache.write().insert(tier_name.to_string(), d.clone());
         Ok(d)
     }
 
@@ -233,14 +233,14 @@ impl TierConfigMgr {
     // using a PutObject API. PutObjReader encrypts json encoded tier configurations
     // if KMS is enabled, otherwise simply yields the json encoded bytes as is.
     // Similarly, ObjectOptions value depends on KMS' status.
-    pub async fn configReader(&self, ctx: &Ctx, sys: &SysDirs) -> Result<(PutObjReader, ObjectOptions)> {
-        let b = self.Bytes()?;
+    pub async fn config_reader(&self, ctx: &Ctx, sys: &SysDirs) -> Result<(PutObjReader, ObjectOptions)> {
+        let b = self.bytes()?;
 
-        let payloadSize = b.len() as i64;
+        let payload_size = b.len() as i64;
         let br = std::io::Cursor::new(b);
-        let hr = Arc::new(hash::NewReader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), payloadSize, "", "", payloadSize)?);
+        let hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), payload_size, "", "", payload_size)?);
         if self.app.cfg.kms.read().is_none() {
-            return Ok((NewPutObjReader(hr), ObjectOptions { MaxParity: true, ..Default::default() }));
+            return Ok((new_put_obj_reader(hr), ObjectOptions { max_parity: true, ..Default::default() }));
         }
 
         // Note: Local variables with names ek, oek, etc are named inline with
@@ -249,41 +249,41 @@ impl TierConfigMgr {
 
         // Encrypt json encoded tier configurations
         let mut metadata: HashMap<String, String> = HashMap::new();
-        let (encBr, oek) = newEncryptReader(&self.app.cfg, &GlobalContext.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sys.meta(), &tierConfigPath, &mut metadata, kms::Context::default()).await?;
+        let (enc_br, oek) = new_encrypt_reader(&self.app.cfg, &GLOBAL_CONTEXT.to_token(), Box::new(hash::ArcReaderIo(hr.clone())), Some(&crypto::S3 as &'static dyn crypto::Type), "", &[], sys.meta(), &TIER_CONFIG_PATH, &mut metadata, kms::Context::default()).await?;
 
         let info = ObjectInfo {
-            Size: payloadSize,
+            size: payload_size,
             ..Default::default()
         };
-        let encSize = info.EncryptedSize();
-        let encHr = Arc::new(hash::NewReader(&ctx.clone(), Box::new(hash::PlainReader(encBr)), encSize, "", "", encSize)?);
+        let enc_size = info.encrypted_size();
+        let enc_hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(enc_br)), enc_size, "", "", enc_size)?);
 
-        let mut pReader = NewPutObjReader(hr);
-        pReader.WithEncryption(encHr, &oek)?;
+        let mut p_reader = new_put_obj_reader(hr);
+        p_reader.with_encryption(enc_hr, &oek)?;
         let opts = ObjectOptions {
-            UserDefined: metadata,
-            MTime: UTCNow(),
-            MaxParity: true,
+            user_defined: metadata,
+            m_time: utc_now(),
+            max_parity: true,
             ..Default::default()
         };
 
-        Ok((pReader, opts))
+        Ok((p_reader, opts))
     }
 
     // Reload updates config by reloading remote tier config from config store.
-    pub async fn Reload(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<()> {
-        let newConfig = loadTierConfig(self.app, ctx, objAPI).await;
+    pub async fn reload(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<()> {
+        let new_config = load_tier_config(self.app, ctx, obj_api).await;
 
-        let _g = self.RWMutex.write();
+        let _g = self.rw_mutex.write();
 
-        let newConfig = match newConfig {
+        let new_config = match new_config {
             Ok(c) => c,
             Err(err) => {
                 if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                     // nothing to reload
                     // To maintain the invariance that lastRefreshedAt records the
                     // timestamp of last successful refresh
-                    *self.lastRefreshedAt.write() = UTCNow();
+                    *self.last_refreshed_at.write() = utc_now();
                     return Ok(());
                 }
                 return Err(err);
@@ -293,76 +293,76 @@ impl TierConfigMgr {
         // Reset drivercache built using current config
         self.drivercache.write().clear();
         // Remove existing tier configs
-        self.Tiers.write().clear();
+        self.tiers.write().clear();
         // Copy over the new tier configs
-        for (k, v) in newConfig.Tiers.read().iter() {
-            self.Tiers.write().insert(k.clone(), v.clone());
+        for (k, v) in new_config.tiers.read().iter() {
+            self.tiers.write().insert(k.clone(), v.clone());
         }
-        *self.lastRefreshedAt.write() = UTCNow();
+        *self.last_refreshed_at.write() = utc_now();
         Ok(())
     }
 
     // Save saves tier configuration onto objAPI
-    pub async fn Save(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<()> {
+    pub async fn save(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<()> {
         // if objAPI == nil { return PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
-        let (pr, opts) = self.configReader(ctx, objAPI.sys_dirs()).await?;
+        let (pr, opts) = self.config_reader(ctx, obj_api.sys_dirs()).await?;
 
-        objAPI.PutObject(ctx, ObjectRef::new(objAPI.sys_dirs().meta(), &tierConfigPath), pr, opts).await?;
+        obj_api.put_object(ctx, ObjectRef::new(obj_api.sys_dirs().meta(), &TIER_CONFIG_PATH), pr, opts).await?;
         Ok(())
     }
 
-    pub(crate) async fn refreshTierConfig(&self, ctx: &Ctx, objAPI: &dyn ObjectLayer) {
-        const tierCfgRefresh: Duration = Duration::from_secs(15 * 60);
-        let randInterval = || -> Duration {
+    pub(crate) async fn refresh_tier_config(&self, ctx: &Ctx, obj_api: &dyn ObjectLayer) {
+        const TIER_CFG_REFRESH: Duration = Duration::from_secs(15 * 60);
+        let rand_interval = || -> Duration {
             Duration::from_secs_f64(rand::random::<f64>() * 5.0)
         };
 
         // To avoid all s3.lite nodes reading the tier config object at the same
         // time.
-        let mut t = Box::pin(tokio::time::sleep(tierCfgRefresh + randInterval()));
+        let mut t = Box::pin(tokio::time::sleep(TIER_CFG_REFRESH + rand_interval()));
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
                 _ = &mut t => {
-                    let err = self.Reload(ctx, objAPI).await;
+                    let err = self.reload(ctx, obj_api).await;
                     if let Err(err) = err {
-                        tierLogIf(ctx, Some(&err), &[]);
+                        tier_log_if(ctx, Some(&err), &[]);
                     }
                 }
             }
-            t = Box::pin(tokio::time::sleep(tierCfgRefresh + randInterval()));
+            t = Box::pin(tokio::time::sleep(TIER_CFG_REFRESH + rand_interval()));
         }
     }
 
     // Init initializes tier configuration reading from objAPI
-    pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> Result<()> {
-        let err = self.Reload(ctx, &*objAPI).await;
+    pub async fn initialize(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) -> Result<()> {
+        let err = self.reload(ctx, &*obj_api).await;
         if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            self.spawnRefresh(ctx, objAPI);
+            self.spawn_refresh(ctx, obj_api);
         }
         err
     }
 
     /// The periodic refresh of the tier config of a distributed setup, supervised: a panic restarts it.
-    fn spawnRefresh(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
+    fn spawn_refresh(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
         let (config, c) = (self.clone(), ctx.clone());
         spawn_supervised("tier config refresh", ctx.to_token(), move || {
-            let (config, c, objAPI) = (config.clone(), c.clone(), objAPI.clone());
-            async move { config.refreshTierConfig(&c, &*objAPI).await }
+            let (config, c, obj_api) = (config.clone(), c.clone(), obj_api.clone());
+            async move { config.refresh_tier_config(&c, &*obj_api).await }
         });
     }
 }
 
 // NewTierConfigMgr - creates new tier configuration manager,
-pub fn NewTierConfigMgr(app: &'static AppState) -> TierConfigMgr {
+pub fn new_tier_config_mgr(app: &'static AppState) -> TierConfigMgr {
     TierConfigMgr {
         app,
-        RWMutex: PLRwLock::new(()),
+        rw_mutex: PLRwLock::new(()),
         drivercache: PLRwLock::new(HashMap::new()),
-        Tiers: PLRwLock::new(HashMap::new()),
-        lastRefreshedAt: PLRwLock::new(Timestamp::default()),
+        tiers: PLRwLock::new(HashMap::new()),
+        last_refreshed_at: PLRwLock::new(Timestamp::default()),
     }
 }

@@ -42,7 +42,7 @@ impl<T: Send + 'static> ChanTx<T> {
     }
 
     // Close the channel (SafeClose).
-    pub fn Close(&self) {
+    pub fn close(&self) {
         self.inner.lock().take();
     }
 
@@ -79,7 +79,7 @@ impl<T: Send + 'static> ChanTx<T> {
 }
 
 // Optional ticker: pending forever when None (nil channel).
-pub(crate) async fn tickOpt(t: &mut Option<tokio::time::Interval>) {
+pub(crate) async fn tick_opt(t: &mut Option<tokio::time::Interval>) {
     match t {
         Some(t) => {
             t.tick().await;
@@ -95,67 +95,67 @@ pub(crate) struct OutBlock {
 }
 
 // State guarded by respMu.
-pub(crate) struct muxClientResp {
-    pub respWait: Option<ChanTx<Response>>,
+pub(crate) struct MuxClientResp {
+    pub resp_wait: Option<ChanTx<Response>>,
     pub closed: bool,
 }
 
 // muxClient is a stateful connection to a remote.
-pub struct muxClient {
-    pub MuxID: AtomicU64,
-    pub SendSeq: AtomicU32,
-    pub RecvSeq: AtomicU32,
-    pub LastPong: AtomicI64,
-    pub BaseFlags: Flags,
+pub struct MuxClient {
+    pub mux_id: AtomicU64,
+    pub send_seq: AtomicU32,
+    pub recv_seq: AtomicU32,
+    pub last_pong: AtomicI64,
+    pub base_flags: Flags,
     pub ctx: Ctx,
-    pub cancelFn: Ctx,
+    pub cancel_fn: Ctx,
     pub parent: Arc<Connection>,
-    pub(crate) respMu: parking_lot::Mutex<muxClientResp>, // guards respWait + closed
-    pub singleResp: AtomicBool,
+    pub(crate) resp_mu: parking_lot::Mutex<MuxClientResp>, // guards respWait + closed
+    pub single_resp: AtomicBool,
     pub stateless: AtomicBool,
     pub acked: AtomicBool,
     pub init: AtomicBool,
     pub deadline: parking_lot::Mutex<Duration>,
-    pub(crate) outBlock: parking_lot::Mutex<Option<Arc<OutBlock>>>,
-    pub subroute: parking_lot::Mutex<Option<subHandlerID>>,
-    pub respErr: parking_lot::Mutex<Option<Arc<Error>>>,
-    pub clientPingInterval: Duration,
+    pub(crate) out_block: parking_lot::Mutex<Option<Arc<OutBlock>>>,
+    pub subroute: parking_lot::Mutex<Option<SubHandlerID>>,
+    pub resp_err: parking_lot::Mutex<Option<Arc<Error>>>,
+    pub client_ping_interval: Duration,
 }
 
 // Response is a response from the server.
 pub struct Response {
-    pub Msg: Option<Vec<u8>>,
-    pub Err: Option<Error>,
+    pub msg: Option<Vec<u8>>,
+    pub err: Option<Error>,
 }
 
 impl Default for Response {
     fn default() -> Self {
-        Response { Msg: None, Err: None }
+        Response { msg: None, err: None }
     }
 }
 
-pub fn newMuxClient(ctx: Ctx, muxID: u64, parent: Arc<Connection>) -> Arc<muxClient> {
+pub fn new_mux_client(ctx: Ctx, mux_id: u64, parent: Arc<Connection>) -> Arc<MuxClient> {
     let ctx = ctx.child();
-    let cancelFn = ctx.clone();
-    let cpi = parent.connMu.lock().clientPingInterval;
-    Arc::new(muxClient {
-        MuxID: AtomicU64::new(muxID),
-        SendSeq: AtomicU32::new(0),
-        RecvSeq: AtomicU32::new(0),
-        LastPong: AtomicI64::new(unix_nano_now()),
-        BaseFlags: parent.baseFlags,
+    let cancel_fn = ctx.clone();
+    let cpi = parent.conn_mu.lock().client_ping_interval;
+    Arc::new(MuxClient {
+        mux_id: AtomicU64::new(mux_id),
+        send_seq: AtomicU32::new(0),
+        recv_seq: AtomicU32::new(0),
+        last_pong: AtomicI64::new(unix_nano_now()),
+        base_flags: parent.base_flags,
         ctx,
-        cancelFn,
-        respMu: parking_lot::Mutex::new(muxClientResp { respWait: None, closed: false }),
-        singleResp: AtomicBool::new(false),
+        cancel_fn,
+        resp_mu: parking_lot::Mutex::new(MuxClientResp { resp_wait: None, closed: false }),
+        single_resp: AtomicBool::new(false),
         stateless: AtomicBool::new(false),
         acked: AtomicBool::new(false),
         init: AtomicBool::new(false),
         deadline: parking_lot::Mutex::new(Duration::ZERO),
-        outBlock: parking_lot::Mutex::new(None),
+        out_block: parking_lot::Mutex::new(None),
         subroute: parking_lot::Mutex::new(None),
-        respErr: parking_lot::Mutex::new(None),
-        clientPingInterval: cpi,
+        resp_err: parking_lot::Mutex::new(None),
+        client_ping_interval: cpi,
         parent,
     })
 }
@@ -163,15 +163,15 @@ pub fn newMuxClient(ctx: Ctx, muxID: u64, parent: Arc<Connection>) -> Arc<muxCli
 impl Connection {
     // Non-blocking enqueue used while a muxClient lock is held (Go blocks on the channel instead).
     // TODO(port): ordering is not guaranteed once the out queue is full.
-    pub fn sendSync(&self, ctx: &Ctx, msg: Vec<u8>) -> Result<()> {
+    pub fn send_sync(&self, ctx: &Ctx, msg: Vec<u8>) -> Result<()> {
         if ctx.is_cancelled() {
             // Returning error here is too noisy.
             return Ok(());
         }
-        match self.outQueueTx.try_send(msg) {
+        match self.out_queue_tx.try_send(msg) {
             Ok(()) => Ok(()),
             Err(mpsc::error::TrySendError::Full(msg)) => {
-                let tx = self.outQueueTx.clone();
+                let tx = self.out_queue_tx.clone();
                 let ctx = ctx.clone();
                 tokio::spawn(async move {
                     tokio::select! {

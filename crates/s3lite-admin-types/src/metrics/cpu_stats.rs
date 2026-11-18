@@ -5,33 +5,33 @@ use crate::prelude::*;
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct TimesStat {
     #[serde(rename = "cpu")]
-    pub CPU: String,
+    pub cpu: String,
     #[serde(rename = "user")]
-    pub User: f64,
+    pub user: f64,
     #[serde(rename = "system")]
-    pub System: f64,
+    pub system: f64,
     #[serde(rename = "idle")]
-    pub Idle: f64,
+    pub idle: f64,
     #[serde(rename = "nice")]
-    pub Nice: f64,
+    pub nice: f64,
     #[serde(rename = "iowait")]
-    pub Iowait: f64,
+    pub iowait: f64,
     #[serde(rename = "irq")]
-    pub Irq: f64,
+    pub irq: f64,
     #[serde(rename = "softirq")]
-    pub Softirq: f64,
+    pub softirq: f64,
     #[serde(rename = "steal")]
-    pub Steal: f64,
+    pub steal: f64,
     #[serde(rename = "guest")]
-    pub Guest: f64,
+    pub guest: f64,
     #[serde(rename = "guestNice")]
-    pub GuestNice: f64,
+    pub guest_nice: f64,
 }
 
 impl TimesStat {
     /// Total returns the total number of seconds in a CPUTimesStat.
-    pub fn Total(&self) -> f64 {
-        self.User + self.System + self.Nice + self.Iowait + self.Irq + self.Softirq + self.Steal
+    pub fn total(&self) -> f64 {
+        self.user + self.system + self.nice + self.iowait + self.irq + self.softirq + self.steal
     }
 }
 
@@ -39,9 +39,9 @@ impl TimesStat {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct AvgStat {
     #[serde(rename = "load1")]
-    pub Load1: f64,
+    pub load1: f64,
     #[serde(rename = "load5")]
-    pub Load5: f64,
+    pub load5: f64,
     #[serde(rename = "load15")]
-    pub Load15: f64,
+    pub load15: f64,
 }

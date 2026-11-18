@@ -29,12 +29,12 @@ use super::super::*;
 // Grid handlers are sync closures in the Rust grid port while the handlers below are async;
 // bridge with block_in_place + block_on (same approach as lock-rest-server).
 // TODO(port): revisit once grid handlers can be async.
-pub(super) fn peerBlockOn<F: std::future::Future>(f: F) -> F::Output {
+pub(super) fn peer_block_on<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
 }
 
 // To abstract a node over network.
-pub(crate) struct peerRESTServer {
+pub(crate) struct PeerRESTServer {
     /// The process state this server reads (an explicit dependency, not a process-wide accessor).
     pub app: &'static AppState,
 }

@@ -4,26 +4,26 @@ use super::*;
 use crate::internal::config;
 
 // Legacy OPA envs
-pub(crate) const EnvIamOpaURL: &str = "S3LITE_IAM_OPA_URL";
-pub(crate) const EnvIamOpaAuthToken: &str = "S3LITE_IAM_OPA_AUTHTOKEN";
+pub(crate) const ENV_IAM_OPA_URL: &str = "S3LITE_IAM_OPA_URL";
+pub(crate) const ENV_IAM_OPA_AUTH_TOKEN: &str = "S3LITE_IAM_OPA_AUTHTOKEN";
 
 // SetPolicyOPAConfig - One time migration code needed, for migrating from older config to new for PolicyOPAConfig.
-pub fn SetPolicyOPAConfig(s: &mut config::Config, opaArgs: &Args) {
-    if opaArgs.URL.as_ref().is_none_or(|u| u.String() == "") {
+pub fn set_policy_opa_config(s: &mut config::Config, opa_args: &Args) {
+    if opa_args.url.as_ref().is_none_or(|u| u.string() == "") {
         // Do not enable if opaArgs was empty.
         return;
     }
-    s.get_mut(config::PolicyOPASubSys).unwrap().insert(
-        config::Default.to_string(),
+    s.get_mut(config::POLICY_OPA_SUB_SYS).unwrap().insert(
+        config::DEFAULT.to_string(),
         config::KVS(vec![
             config::KV {
-                Key: URL.to_string(),
-                Value: opaArgs.URL.as_ref().unwrap().String(),
+                key: URL.to_string(),
+                value: opa_args.url.as_ref().unwrap().string(),
                 ..Default::default()
             },
             config::KV {
-                Key: AuthToken.to_string(),
-                Value: opaArgs.AuthToken.clone(),
+                key: AUTH_TOKEN.to_string(),
+                value: opa_args.auth_token.clone(),
                 ..Default::default()
             },
         ]),

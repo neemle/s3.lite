@@ -12,18 +12,18 @@ use super::*;
 
 // marshalServiceAccountPolicy validates a supplied policy and normalizes its
 // version without changing the caller's policy. An empty policy means inheritance.
-pub(crate) fn marshalServiceAccountPolicy(sp: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
+pub(crate) fn marshal_service_account_policy(sp: Option<&policy::Policy>) -> Result<Option<Vec<u8>>> {
     let Some(sp) = sp else { return Ok(None) };
     let mut p = sp.clone();
-    if p.Version.is_empty() {
-        p.Version = policy::DefaultVersion.to_string();
+    if p.version.is_empty() {
+        p.version = policy::DEFAULT_VERSION.to_string();
     }
-    p.Validate()?;
-    if p.IsEmpty() {
+    p.ensure_valid()?;
+    if p.is_blank() {
         return Ok(None);
     }
     let buf = serde_json::to_vec(&p)?;
-    if buf.len() > maxSVCSessionPolicySize {
+    if buf.len() > MAX_SVC_SESSION_POLICY_SIZE {
         return Err(IamError::SessionPolicyTooLarge.into());
     }
     Ok(Some(buf))
@@ -31,156 +31,156 @@ pub(crate) fn marshalServiceAccountPolicy(sp: Option<&policy::Policy>) -> Result
 
 impl IAMSys {
     // NewServiceAccount - create a new service account
-    pub async fn NewServiceAccount(&self, ctx: &Ctx, parentUser: &str, groups: Vec<String>, opts: newServiceAccountOpts) -> Result<(auth::Credentials, Timestamp)> {
+    pub async fn new_service_account(&self, ctx: &Ctx, parent_user: &str, groups: Vec<String>, opts: NewServiceAccountOpts) -> Result<(auth::Credentials, Timestamp)> {
         use base64::Engine;
-        if !self.Initialized() {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        if parentUser.is_empty() {
+        if parent_user.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        if !opts.accessKey.is_empty() && opts.secretKey.is_empty() {
+        if !opts.access_key.is_empty() && opts.secret_key.is_empty() {
             return Err(anyhow::Error::new(auth::CredentialError::NoSecretKeyWithAccessKey));
         }
-        if !opts.secretKey.is_empty() && opts.accessKey.is_empty() {
+        if !opts.secret_key.is_empty() && opts.access_key.is_empty() {
             return Err(anyhow::Error::new(auth::CredentialError::NoAccessKeyWithSecretKey));
         }
 
-        let policyBuf = marshalServiceAccountPolicy(opts.sessionPolicy.as_ref())?.unwrap_or_default();
+        let policy_buf = marshal_service_account_policy(opts.session_policy.as_ref())?.unwrap_or_default();
 
         // found newly requested service account, to be same as
         // parentUser, reject such operations.
-        if parentUser == opts.accessKey {
+        if parent_user == opts.access_key {
             return Err(IamError::IAMActionNotAllowed.into());
         }
-        if siteReplicatorSvcAcc == opts.accessKey && !opts.allowSiteReplicatorAccount {
+        if SITE_REPLICATOR_SVC_ACC == opts.access_key && !opts.allow_site_replicator_account {
             return Err(IamError::IAMActionNotAllowed.into());
         }
         let mut m: serde_json::Map<String, serde_json::Value> = serde_json::Map::new();
-        m.insert(parentClaim.to_string(), serde_json::Value::String(parentUser.to_string()));
+        m.insert(PARENT_CLAIM.to_string(), serde_json::Value::String(parent_user.to_string()));
 
-        if !policyBuf.is_empty() {
-            m.insert(policy::SessionPolicyName.to_string(), serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&policyBuf)));
-            m.insert(iamPolicyClaimNameSA(), serde_json::Value::String(embeddedPolicyType.to_string()));
-        } else if opts.preserveEmptyEmbeddedPolicy {
-            if let Some(sessionPolicy) = &opts.sessionPolicy {
-                let mut p = sessionPolicy.clone();
-                if p.Version.is_empty() {
-                    p.Version = policy::DefaultVersion.to_string();
+        if !policy_buf.is_empty() {
+            m.insert(policy::SESSION_POLICY_NAME.to_string(), serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&policy_buf)));
+            m.insert(iam_policy_claim_name_sa(), serde_json::Value::String(EMBEDDED_POLICY_TYPE.to_string()));
+        } else if opts.preserve_empty_embedded_policy {
+            if let Some(session_policy) = &opts.session_policy {
+                let mut p = session_policy.clone();
+                if p.version.is_empty() {
+                    p.version = policy::DEFAULT_VERSION.to_string();
                 }
                 let buf = serde_json::to_vec(&p)?;
-                m.insert(policy::SessionPolicyName.to_string(), serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&buf)));
-                m.insert(iamPolicyClaimNameSA(), serde_json::Value::String(embeddedPolicyType.to_string()));
+                m.insert(policy::SESSION_POLICY_NAME.to_string(), serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(&buf)));
+                m.insert(iam_policy_claim_name_sa(), serde_json::Value::String(EMBEDDED_POLICY_TYPE.to_string()));
             } else {
-                match opts.claims.get(policy::SessionPolicyName).and_then(|v| v.as_str()) {
+                match opts.claims.get(policy::SESSION_POLICY_NAME).and_then(|v| v.as_str()) {
                     Some(raw) if !raw.is_empty() => {
-                        m.insert(policy::SessionPolicyName.to_string(), serde_json::Value::String(raw.to_string()));
-                        m.insert(iamPolicyClaimNameSA(), serde_json::Value::String(embeddedPolicyType.to_string()));
+                        m.insert(policy::SESSION_POLICY_NAME.to_string(), serde_json::Value::String(raw.to_string()));
+                        m.insert(iam_policy_claim_name_sa(), serde_json::Value::String(EMBEDDED_POLICY_TYPE.to_string()));
                     }
                     _ => {
-                        m.insert(iamPolicyClaimNameSA(), serde_json::Value::String(inheritedPolicyType.to_string()));
+                        m.insert(iam_policy_claim_name_sa(), serde_json::Value::String(INHERITED_POLICY_TYPE.to_string()));
                     }
                 }
             }
         } else {
-            m.insert(iamPolicyClaimNameSA(), serde_json::Value::String(inheritedPolicyType.to_string()));
+            m.insert(iam_policy_claim_name_sa(), serde_json::Value::String(INHERITED_POLICY_TYPE.to_string()));
         }
 
         // Add all the necessary claims for the service account.
         for (k, v) in opts.claims.iter() {
             // Older snapshots may carry this cache-only, decoded policy claim.
-            if k.as_str() == sessionPolicyNameExtracted.as_str() {
+            if k.as_str() == SESSION_POLICY_NAME_EXTRACTED.as_str() {
                 continue;
             }
             // An explicit policy, including an empty one, owns this claim.
-            if k == policy::SessionPolicyName && opts.sessionPolicy.is_some() {
+            if k == policy::SESSION_POLICY_NAME && opts.session_policy.is_some() {
                 continue;
             }
             if !m.contains_key(k) {
                 m.insert(k.clone(), v.clone());
             }
         }
-        let (_, replicated) = iamReplicationTime(ctx);
+        let (_, replicated) = iam_replication_time(ctx);
         if !replicated {
-            let iamStore = self.store();
-            let mut claimsMap: HashMap<String, serde_json::Value> = m.clone().into_iter().collect();
-            setIAMParentRevocationClaim(&self.auth, ctx, &*iamStore.IAMStorageAPI, parentUser, &mut claimsMap).await?;
-            m = claimsMap.into_iter().collect();
+            let iam_store = self.store();
+            let mut claims_map: HashMap<String, serde_json::Value> = m.clone().into_iter().collect();
+            set_iam_parent_revocation_claim(&self.auth, ctx, &*iam_store.iam_storage_api, parent_user, &mut claims_map).await?;
+            m = claims_map.into_iter().collect();
         }
 
-        let accessKey: String;
-        let secretKey: String;
-        if !opts.accessKey.is_empty() || !opts.secretKey.is_empty() {
-            accessKey = opts.accessKey.clone();
-            secretKey = opts.secretKey.clone();
+        let access_key: String;
+        let secret_key: String;
+        if !opts.access_key.is_empty() || !opts.secret_key.is_empty() {
+            access_key = opts.access_key.clone();
+            secret_key = opts.secret_key.clone();
         } else {
-            let (a, s) = auth::GenerateCredentials()?;
-            accessKey = a;
-            secretKey = s;
+            let (a, s) = auth::generate_credentials()?;
+            access_key = a;
+            secret_key = s;
         }
-        let mut cred = auth::CreateNewCredentialsWithMetadata(&accessKey, &secretKey, &mut m, &secretKey)?;
-        cred.ParentUser = parentUser.to_string();
-        cred.Groups = groups;
-        cred.Status = auth::AccountOn.to_string();
-        if opts.status.is_empty() || opts.status == auth::AccountOn || opts.status == admin_types::AccountEnabled.to_string() {
-        } else if opts.status == auth::AccountOff || opts.status == admin_types::AccountDisabled.to_string() {
-            cred.Status = auth::AccountOff.to_string();
+        let mut cred = auth::create_new_credentials_with_metadata(&access_key, &secret_key, &mut m, &secret_key)?;
+        cred.parent_user = parent_user.to_string();
+        cred.groups = groups;
+        cred.status = auth::ACCOUNT_ON.to_string();
+        if opts.status.is_empty() || opts.status == auth::ACCOUNT_ON || opts.status == admin_types::ACCOUNT_ENABLED.to_string() {
+        } else if opts.status == auth::ACCOUNT_OFF || opts.status == admin_types::ACCOUNT_DISABLED.to_string() {
+            cred.status = auth::ACCOUNT_OFF.to_string();
         } else {
             return Err(RequestError::InvalidArgument.into());
         }
-        cred.Name = opts.name.clone();
-        cred.Description = opts.description.clone();
+        cred.name = opts.name.clone();
+        cred.description = opts.description.clone();
 
         if let Some(expiration) = &opts.expiration {
-            let expirationInUTC = expiration.with_timezone(&Utc);
-            validateSvcExpirationInUTC(ctx, Timestamp(expirationInUTC))?;
-            cred.Expiration = Timestamp(expirationInUTC);
+            let expiration_in_utc = expiration.with_timezone(&Utc);
+            validate_svc_expiration_in_utc(ctx, Timestamp(expiration_in_utc))?;
+            cred.expiration = Timestamp(expiration_in_utc);
         }
 
-        let updatedAt = self.store().AddServiceAccount(ctx, cred.clone()).await?;
+        let updated_at = self.store().add_service_account(ctx, cred.clone()).await?;
 
-        self.notifyForServiceAccount(ctx, &cred.AccessKey).await;
-        Ok((cred, updatedAt))
+        self.notify_for_service_account(ctx, &cred.access_key).await;
+        Ok((cred, updated_at))
     }
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct updateServiceAccountOpts {
-    pub sessionPolicy: Option<policy::Policy>,
-    pub secretKey: String,
+pub struct UpdateServiceAccountOpts {
+    pub session_policy: Option<policy::Policy>,
+    pub secret_key: String,
     pub status: String,
     pub name: String,
     pub description: String,
     pub expiration: Option<Timestamp>,
     // parentUser, when set, is the parent the caller was authorized for; an
     // account stored under another parent is refused as absent.
-    pub parentUser: String,
+    pub parent_user: String,
 }
 
 impl IAMSys {
     // UpdateServiceAccount - edit a service account
-    pub async fn UpdateServiceAccount(&self, ctx: &Ctx, accessKey: &str, opts: updateServiceAccountOpts) -> Result<Timestamp> {
-        if !self.Initialized() {
+    pub async fn update_service_account(&self, ctx: &Ctx, access_key: &str, opts: UpdateServiceAccountOpts) -> Result<Timestamp> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
-        let updatedAt = self.store().UpdateServiceAccount(ctx, accessKey, opts).await?;
+        let updated_at = self.store().update_service_account(ctx, access_key, opts).await?;
 
-        self.notifyForServiceAccount(ctx, accessKey).await;
-        Ok(updatedAt)
+        self.notify_for_service_account(ctx, access_key).await;
+        Ok(updated_at)
     }
 
     // ListServiceAccounts - lists all service accounts associated to a specific user
-    pub async fn ListServiceAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
-        if !self.Initialized() {
+    pub async fn list_service_accounts(&self, ctx: &Ctx, access_key: &str) -> Result<Vec<auth::Credentials>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                self.store().ListServiceAccounts(ctx, accessKey).await
+            _ = self.config_loaded.cancelled() => {
+                self.store().list_service_accounts(ctx, access_key).await
             }
             _ = ctx.cancelled() => {
                 Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
@@ -189,14 +189,14 @@ impl IAMSys {
     }
 
     // ListSTSAccounts - lists all STS accounts associated to a specific user
-    pub async fn ListSTSAccounts(&self, ctx: &Ctx, accessKey: &str) -> Result<Vec<auth::Credentials>> {
-        if !self.Initialized() {
+    pub async fn list_sts_accounts(&self, ctx: &Ctx, access_key: &str) -> Result<Vec<auth::Credentials>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                self.store().ListSTSAccounts(ctx, accessKey).await
+            _ = self.config_loaded.cancelled() => {
+                self.store().list_sts_accounts(ctx, access_key).await
             }
             _ = ctx.cancelled() => {
                 Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
@@ -205,14 +205,14 @@ impl IAMSys {
     }
 
     // ListAllAccessKeys - lists all access keys (sts/service accounts)
-    pub async fn ListAllAccessKeys(&self, ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
-        if !self.Initialized() {
+    pub async fn list_all_access_keys(&self, ctx: &Ctx) -> Result<Vec<auth::Credentials>> {
+        if !self.initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
 
         tokio::select! {
-            _ = self.configLoaded.cancelled() => {
-                self.store().ListAccessKeys(ctx).await
+            _ = self.config_loaded.cancelled() => {
+                self.store().list_access_keys(ctx).await
             }
             _ = ctx.cancelled() => {
                 Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)))
@@ -221,16 +221,16 @@ impl IAMSys {
     }
 
     // GetServiceAccount - wrapper method to get information about a service account
-    pub async fn GetServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(auth::Credentials, Option<policy::Policy>)> {
-        let (mut sa, embeddedPolicy) = self.getServiceAccount(ctx, accessKey).await?;
+    pub async fn get_service_account(&self, ctx: &Ctx, access_key: &str) -> Result<(auth::Credentials, Option<policy::Policy>)> {
+        let (mut sa, embedded_policy) = self.get_service_account_identity(ctx, access_key).await?;
         // Hide secret & session keys
-        sa.Credentials.SecretKey = String::new();
-        sa.Credentials.SessionToken = String::new();
-        Ok((sa.Credentials, embeddedPolicy))
+        sa.credentials.secret_key = String::new();
+        sa.credentials.session_token = String::new();
+        Ok((sa.credentials, embedded_policy))
     }
 
-    pub(crate) async fn getServiceAccount(&self, ctx: &Ctx, accessKey: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
-        let (sa, jwtClaims) = match self.getAccountWithClaims(ctx, accessKey).await {
+    pub(crate) async fn get_service_account_identity(&self, ctx: &Ctx, access_key: &str) -> Result<(UserIdentity, Option<policy::Policy>)> {
+        let (sa, jwt_claims) = match self.get_account_with_claims(ctx, access_key).await {
             Ok(v) => v,
             Err(err) => {
                 if err.to_string() == IamError::NoSuchAccount.to_string() {
@@ -239,26 +239,26 @@ impl IAMSys {
                 return Err(err);
             }
         };
-        if !sa.Credentials.IsServiceAccount() {
+        if !sa.credentials.is_service_account() {
             return Err(IamError::NoSuchServiceAccount.into());
         }
 
-        let embeddedPolicy = embeddedServiceAccountPolicy(&jwtClaims)?;
-        Ok((sa, embeddedPolicy))
+        let embedded_policy = embedded_service_account_policy(&jwt_claims)?;
+        Ok((sa, embedded_policy))
     }
 }
 
 // embeddedServiceAccountPolicy returns the policy embedded in the token of a
 // service account, or nil when the account has the policies of its parent.
-pub(crate) fn embeddedServiceAccountPolicy(jwtClaims: &jwt::MapClaims) -> Result<Option<policy::Policy>> {
+pub(crate) fn embedded_service_account_policy(jwt_claims: &jwt::MapClaims) -> Result<Option<policy::Policy>> {
     use base64::Engine;
-    let (pt, ptok) = jwtClaims.Lookup(&iamPolicyClaimNameSA());
-    let (sp, spok) = jwtClaims.Lookup(policy::SessionPolicyName);
-    if !ptok || !spok || pt != embeddedPolicyType {
+    let (pt, ptok) = jwt_claims.lookup(&iam_policy_claim_name_sa());
+    let (sp, spok) = jwt_claims.lookup(policy::SESSION_POLICY_NAME);
+    if !ptok || !spok || pt != EMBEDDED_POLICY_TYPE {
         return Ok(None);
     }
-    let policyBytes = base64::engine::general_purpose::STANDARD.decode(&sp)?;
-    Ok(Some(policy::ParseConfig(&mut std::io::Cursor::new(policyBytes))?))
+    let policy_bytes = base64::engine::general_purpose::STANDARD.decode(&sp)?;
+    Ok(Some(policy::parse_config(&mut std::io::Cursor::new(policy_bytes))?))
 }
 
 // serviceAccountSnapshot returns service account u, a record loaded from
@@ -267,28 +267,28 @@ pub(crate) fn embeddedServiceAccountPolicy(jwtClaims: &jwt::MapClaims) -> Result
 // record, so that every part of the snapshot is of one revision: a server's
 // cache may hold the account as it was before an edit made through another
 // server.
-pub fn serviceAccountSnapshot(auth: &AuthCtx, u: UserIdentity) -> Result<admin_types::SRSvcAccCreate> {
-    let mut jwtClaims = extractJWTClaims(auth, &u)?;
+pub fn service_account_snapshot(auth: &AuthCtx, u: UserIdentity) -> Result<admin_types::SRSvcAccCreate> {
+    let mut jwt_claims = extract_jwt_claims(auth, &u)?;
     // Extraction adds a decoded policy for local authorization. Transport only
     // the token's claims, so peers and imports do not sign this derived value.
-    jwtClaims.Delete(sessionPolicyNameExtracted.as_str());
-    let embeddedPolicy = embeddedServiceAccountPolicy(&jwtClaims)?;
-    let mut policyJSON: Vec<u8> = Vec::new();
-    if let Some(embeddedPolicy) = &embeddedPolicy {
-        policyJSON = serde_json::to_vec(embeddedPolicy)?;
+    jwt_claims.delete(SESSION_POLICY_NAME_EXTRACTED.as_str());
+    let embedded_policy = embedded_service_account_policy(&jwt_claims)?;
+    let mut policy_json: Vec<u8> = Vec::new();
+    if let Some(embedded_policy) = &embedded_policy {
+        policy_json = serde_json::to_vec(embedded_policy)?;
     }
-    let cr = u.Credentials;
+    let cr = u.credentials;
     Ok(admin_types::SRSvcAccCreate {
-        Parent: cr.ParentUser.clone(),
-        AccessKey: cr.AccessKey.clone(),
-        SecretKey: cr.SecretKey.clone(),
-        Groups: cr.Groups.clone(),
-        Claims: jwtClaims.Map().into_iter().collect(),
-        SessionPolicy: policyJSON,
-        Status: cr.Status.clone(),
-        Name: cr.Name.clone(),
-        Description: cr.Description.clone(),
-        Expiration: Some(cr.Expiration),
+        parent: cr.parent_user.clone(),
+        access_key: cr.access_key.clone(),
+        secret_key: cr.secret_key.clone(),
+        groups: cr.groups.clone(),
+        claims: jwt_claims.map().into_iter().collect(),
+        session_policy: policy_json,
+        status: cr.status.clone(),
+        name: cr.name.clone(),
+        description: cr.description.clone(),
+        expiration: Some(cr.expiration),
         ..Default::default()
     })
 }

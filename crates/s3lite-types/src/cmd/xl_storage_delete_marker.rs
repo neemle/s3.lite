@@ -7,18 +7,18 @@ use std::collections::HashMap;
 /// healing. The parsed ReplicationState is lossy; even absent raw keys must not
 /// be reconstructed from it. Only creation writers without stored metadata
 /// use typed state, and never invent timestamps.
-pub(crate) fn deleteMarkerMetadata(fi: FileInfo) -> HashMap<String, Vec<u8>> {
-    let mut meta: HashMap<String, Vec<u8>> = HashMap::with_capacity(fi.Metadata.len());
-    for (k, v) in fi.Metadata.iter() {
+pub(crate) fn delete_marker_metadata(fi: FileInfo) -> HashMap<String, Vec<u8>> {
+    let mut meta: HashMap<String, Vec<u8>> = HashMap::with_capacity(fi.metadata.len());
+    for (k, v) in fi.metadata.iter() {
         if is_transient_marker_key(k) {
             continue;
         }
         meta.insert(k.clone(), v.clone().into_bytes());
     }
-    if !meta.is_empty() || fi.Healing() || fi.DataMov() {
+    if !meta.is_empty() || fi.healing() || fi.data_mov() {
         return meta;
     }
-    insert_typed_replication_state(&mut meta, &fi.ReplicationState);
+    insert_typed_replication_state(&mut meta, &fi.replication_state);
     meta
 }
 
@@ -27,11 +27,11 @@ pub(crate) fn deleteMarkerMetadata(fi: FileInfo) -> HashMap<String, Vec<u8>> {
 fn is_transient_marker_key(key: &str) -> bool {
     let logical = to_logical(key);
     let k_: &str = &logical;
-    k_ == xSrvHealing.as_str()
-        || k_ == xSrvDataMov.as_str()
-        || k_ == format!("{}{}", ReservedMetadataPrefixLower, tierFVID)
-        || k_ == format!("{}{}", ReservedMetadataPrefixLower, tierFVMarker)
-        || k_ == format!("{}{}", ReservedMetadataPrefixLower, tierSkipFVID)
+    k_ == X_SRV_HEALING.as_str()
+        || k_ == X_SRV_DATA_MOV.as_str()
+        || k_ == format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FVID)
+        || k_ == format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_FV_MARKER)
+        || k_ == format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, TIER_SKIP_FVID)
 }
 
 fn marker_timestamp(ts: &s3lite_time::Timestamp) -> Vec<u8> {
@@ -40,27 +40,27 @@ fn marker_timestamp(ts: &s3lite_time::Timestamp) -> Vec<u8> {
 
 /// Writes the typed replication state of a creation writer that carries no stored marker metadata.
 fn insert_typed_replication_state(meta: &mut HashMap<String, Vec<u8>>, rs: &ReplicationState) {
-    if !rs.ReplicaStatus.Empty() {
-        meta.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicaStatus), rs.ReplicaStatus.to_string().into_bytes());
-        if !rs.ReplicaTimeStamp.is_zero() {
-            let key = format!("{}{}", ReservedMetadataPrefixLower, ReplicaTimestamp);
-            meta.insert(key, marker_timestamp(&rs.ReplicaTimeStamp));
+    if !rs.replica_status.empty() {
+        meta.insert(format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_STATUS), rs.replica_status.to_string().into_bytes());
+        if !rs.replica_time_stamp.is_zero() {
+            let key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICA_TIMESTAMP);
+            meta.insert(key, marker_timestamp(&rs.replica_time_stamp));
         }
     }
-    if rs.ReplicationStatusInternal != "" {
-        meta.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), rs.ReplicationStatusInternal.clone().into_bytes());
-        if !rs.ReplicationTimeStamp.is_zero() {
-            let key = format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp);
-            meta.insert(key, marker_timestamp(&rs.ReplicationTimeStamp));
+    if rs.replication_status_internal != "" {
+        meta.insert(format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_STATUS), rs.replication_status_internal.clone().into_bytes());
+        if !rs.replication_time_stamp.is_zero() {
+            let key = format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_TIMESTAMP);
+            meta.insert(key, marker_timestamp(&rs.replication_time_stamp));
         }
     }
-    if rs.VersionPurgeStatusInternal != "" {
-        meta.insert(VersionPurgeStatusKey.to_string(), rs.VersionPurgeStatusInternal.clone().into_bytes());
+    if rs.version_purge_status_internal != "" {
+        meta.insert(VERSION_PURGE_STATUS_KEY.to_string(), rs.version_purge_status_internal.clone().into_bytes());
     }
-    for (k, v) in rs.ResetStatusesMap.iter() {
+    for (k, v) in rs.reset_statuses_map.iter() {
         let mut k = k.clone();
-        if !k.starts_with(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)) {
-            k = targetResetHeader(&k);
+        if !k.starts_with(&format!("{}{}", RESERVED_METADATA_PREFIX_LOWER, REPLICATION_RESET)) {
+            k = target_reset_header(&k);
         }
         meta.insert(k, v.clone().into_bytes());
     }

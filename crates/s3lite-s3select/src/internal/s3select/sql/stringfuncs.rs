@@ -2,74 +2,74 @@
 #![warn(unused_must_use)]
 use crate::prelude::*;
 
-pub(crate) fn errMalformedEscapeSequence() -> Error { anyhow!("Malformed escape sequence in LIKE clause") }
-pub(crate) fn errInvalidTrimArg() -> Error { anyhow!("Trim argument is invalid - this should not happen") }
-pub(crate) fn errInvalidSubstringIndexLen() -> Error { anyhow!("Substring start index or length falls outside the string") }
+pub(crate) fn err_malformed_escape_sequence() -> Error { anyhow!("Malformed escape sequence in LIKE clause") }
+pub(crate) fn err_invalid_trim_arg() -> Error { anyhow!("Trim argument is invalid - this should not happen") }
+pub(crate) fn err_invalid_substring_index_len() -> Error { anyhow!("Substring start index or length falls outside the string") }
 
-pub const percent: char = '%';
-pub const underscore: char = '_';
-pub(crate) const runeZero: char = '\0';
+pub const PERCENT: char = '%';
+pub const UNDERSCORE: char = '_';
+pub(crate) const RUNE_ZERO: char = '\0';
 
 // likeMatcher is the state of evalSQLLike: the remaining text, the literal run of the pattern seen since the
 // last wildcard, the previous pattern character and whether a leading `%` applies to that literal run.
-struct likeMatcher {
+struct LikeMatcher {
     text: String,
     s: Vec<char>,
     prev: char,
-    hasLeadingPercent: bool,
+    has_leading_percent: bool,
 }
 
-impl likeMatcher {
+impl LikeMatcher {
     // escaped handles the character that follows an escape character.
     fn escaped(&mut self, r: char, escape: char) -> Result<()> {
-        if r != percent && r != escape && r != underscore {
-            return Err(errMalformedEscapeSequence());
+        if r != PERCENT && r != escape && r != UNDERSCORE {
+            return Err(err_malformed_escape_sequence());
         }
         self.s.push(r);
-        self.prev = if r == escape { runeZero } else { r };
+        self.prev = if r == escape { RUNE_ZERO } else { r };
         Ok(())
     }
 
     // matchPending matches the pending literal run against the text.
-    fn matchPending(&mut self) -> bool {
+    fn match_pending(&mut self) -> bool {
         let sstr: String = self.s.iter().collect();
-        let (text, ok) = matcher(&self.text, &sstr, self.hasLeadingPercent);
+        let (text, ok) = matcher(&self.text, &sstr, self.has_leading_percent);
         self.text = text;
         ok
     }
 
-    fn dropOne(&mut self) -> bool {
-        let (text, ok) = dropRune(&self.text);
+    fn drop_one(&mut self) -> bool {
+        let (text, ok) = drop_rune(&self.text);
         self.text = text;
         ok
     }
 
     // onPercent returns Some(result) when the match is decided.
-    fn onPercent(&mut self, i: usize, patLen: usize) -> Option<bool> {
+    fn on_percent(&mut self, i: usize, pat_len: usize) -> Option<bool> {
         if self.s.is_empty() {
-            self.hasLeadingPercent = true;
+            self.has_leading_percent = true;
             return None;
         }
-        if !self.matchPending() {
+        if !self.match_pending() {
             return Some(false);
         }
-        self.hasLeadingPercent = true;
+        self.has_leading_percent = true;
         self.s = Vec::new();
 
         // Last pattern character is a %, so we are done.
-        (i == patLen - 1).then_some(true)
+        (i == pat_len - 1).then_some(true)
     }
 
-    fn onUnderscore(&mut self) -> Option<bool> {
+    fn on_underscore(&mut self) -> Option<bool> {
         if self.s.is_empty() {
-            return (!self.dropOne()).then_some(false);
+            return (!self.drop_one()).then_some(false);
         }
-        if !self.matchPending() {
+        if !self.match_pending() {
             return Some(false);
         }
-        self.hasLeadingPercent = false;
+        self.has_leading_percent = false;
 
-        if !self.dropOne() {
+        if !self.drop_one() {
             return Some(false);
         }
         self.s = Vec::new();
@@ -77,7 +77,7 @@ impl likeMatcher {
     }
 
     // step consumes one pattern character; Some(result) when the match is decided.
-    fn step(&mut self, i: usize, r: char, escape: char, patLen: usize) -> Result<Option<bool>> {
+    fn step(&mut self, i: usize, r: char, escape: char, pat_len: usize) -> Result<Option<bool>> {
         if i > 0 && self.prev == escape {
             self.escaped(r, escape)?;
             return Ok(None);
@@ -85,13 +85,13 @@ impl likeMatcher {
 
         self.prev = r;
 
-        if r == percent {
-            Ok(self.onPercent(i, patLen))
-        } else if r == underscore {
-            Ok(self.onUnderscore())
+        if r == PERCENT {
+            Ok(self.on_percent(i, pat_len))
+        } else if r == UNDERSCORE {
+            Ok(self.on_underscore())
         } else if r == escape {
-            if i == patLen - 1 {
-                return Err(errMalformedEscapeSequence());
+            if i == pat_len - 1 {
+                return Err(err_malformed_escape_sequence());
             }
             // Otherwise do nothing.
             Ok(None)
@@ -103,18 +103,18 @@ impl likeMatcher {
 
     fn finish(&self) -> bool {
         let sstr: String = self.s.iter().collect();
-        if self.hasLeadingPercent {
+        if self.has_leading_percent {
             return self.text.ends_with(&sstr);
         }
         sstr == self.text
     }
 }
 
-pub(crate) fn evalSQLLike(text: &str, pattern: &str, escape: char) -> Result<bool> {
-    let mut m = likeMatcher { text: text.to_string(), s: Vec::new(), prev: runeZero, hasLeadingPercent: false };
-    let patLen = pattern.chars().count();
+pub(crate) fn eval_sql_like(text: &str, pattern: &str, escape: char) -> Result<bool> {
+    let mut m = LikeMatcher { text: text.to_string(), s: Vec::new(), prev: RUNE_ZERO, has_leading_percent: false };
+    let pat_len = pattern.chars().count();
     for (i, r) in pattern.char_indices() {
-        if let Some(decided) = m.step(i, r, escape, patLen)? {
+        if let Some(decided) = m.step(i, r, escape, pat_len)? {
             return Ok(decided);
         }
     }
@@ -124,9 +124,9 @@ pub(crate) fn evalSQLLike(text: &str, pattern: &str, escape: char) -> Result<boo
 // matcher - Finds `pat` in `text`, and returns the part remainder of
 // `text`, after the match. If leadingPercent is false, `pat` must be
 // the prefix of `text`, otherwise it must be a substring.
-pub fn matcher(text: &str, pat: &str, leadingPercent: bool) -> (String, bool) {
+pub fn matcher(text: &str, pat: &str, leading_percent: bool) -> (String, bool) {
     let res: String;
-    if !leadingPercent {
+    if !leading_percent {
         res = text.strip_prefix(pat).unwrap_or(text).to_string();
         if text.len() == res.len() {
             return (String::new(), false);
@@ -141,7 +141,7 @@ pub fn matcher(text: &str, pat: &str, leadingPercent: bool) -> (String, bool) {
     (res, true)
 }
 
-pub(crate) fn dropRune(text: &str) -> (String, bool) {
+pub(crate) fn drop_rune(text: &str) -> (String, bool) {
     let r: Vec<char> = text.chars().collect();
     if r.is_empty() {
         return (String::new(), false);
@@ -149,62 +149,62 @@ pub(crate) fn dropRune(text: &str) -> (String, bool) {
     (r[1..].iter().collect(), true)
 }
 
-pub(crate) fn evalSQLSubstring(s: &str, startIdx: i64, length: i64) -> Result<String> {
-    let mut startIdx = startIdx;
+pub(crate) fn eval_sql_substring(s: &str, start_idx: i64, length: i64) -> Result<String> {
+    let mut start_idx = start_idx;
     let mut length = length;
     let rs: Vec<char> = s.chars().collect();
 
     // According to s3 document, if startIdx < 1, it is set to 1.
-    if startIdx < 1 {
-        startIdx = 1;
+    if start_idx < 1 {
+        start_idx = 1;
     }
 
-    if startIdx > rs.len() as i64 {
-        startIdx = rs.len() as i64 + 1;
+    if start_idx > rs.len() as i64 {
+        start_idx = rs.len() as i64 + 1;
     }
 
     // StartIdx is 1-based in the input
-    startIdx -= 1;
-    let mut endIdx = rs.len() as i64;
+    start_idx -= 1;
+    let mut end_idx = rs.len() as i64;
     if length != -1 {
         if length < 0 {
-            return Err(errInvalidSubstringIndexLen());
+            return Err(err_invalid_substring_index_len());
         }
 
-        if length > (endIdx - startIdx) {
-            length = endIdx - startIdx;
+        if length > (end_idx - start_idx) {
+            length = end_idx - start_idx;
         }
 
-        endIdx = startIdx + length;
+        end_idx = start_idx + length;
     }
 
-    Ok(rs[startIdx as usize..endIdx as usize].iter().collect())
+    Ok(rs[start_idx as usize..end_idx as usize].iter().collect())
 }
 
-pub(crate) const trimLeading: &str = "LEADING";
-pub(crate) const trimTrailing: &str = "TRAILING";
-pub(crate) const trimBoth: &str = "BOTH";
+pub(crate) const TRIM_LEADING: &str = "LEADING";
+pub(crate) const TRIM_TRAILING: &str = "TRAILING";
+pub(crate) const TRIM_BOTH: &str = "BOTH";
 
-pub(crate) fn evalSQLTrim(r#where: Option<&str>, trimChars: &str, text: &str) -> Result<String> {
-    let mut cutSet = " ";
-    if trimChars != "" {
-        cutSet = trimChars;
+pub(crate) fn eval_sql_trim(r#where: Option<&str>, trim_chars: &str, text: &str) -> Result<String> {
+    let mut cut_set = " ";
+    if trim_chars != "" {
+        cut_set = trim_chars;
     }
 
     // 0 = Trim, 1 = TrimLeft, 2 = TrimRight
-    let mut trimFunc = 0;
+    let mut trim_func = 0;
     match r#where {
         None => {}
-        Some(w) if w == trimBoth => {}
-        Some(w) if w == trimLeading => trimFunc = 1,
-        Some(w) if w == trimTrailing => trimFunc = 2,
-        _ => return Err(errInvalidTrimArg()),
+        Some(w) if w == TRIM_BOTH => {}
+        Some(w) if w == TRIM_LEADING => trim_func = 1,
+        Some(w) if w == TRIM_TRAILING => trim_func = 2,
+        _ => return Err(err_invalid_trim_arg()),
     }
 
-    let inSet = |c: char| cutSet.contains(c);
-    Ok(match trimFunc {
-        1 => text.trim_start_matches(inSet).to_string(),
-        2 => text.trim_end_matches(inSet).to_string(),
-        _ => text.trim_matches(inSet).to_string(),
+    let in_set = |c: char| cut_set.contains(c);
+    Ok(match trim_func {
+        1 => text.trim_start_matches(in_set).to_string(),
+        2 => text.trim_end_matches(in_set).to_string(),
+        _ => text.trim_matches(in_set).to_string(),
     })
 }

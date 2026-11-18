@@ -178,18 +178,18 @@ impl tokio::io::AsyncWrite for Sink {
 /// Compress like s3.lite's newS2CompressReader: io.Copy in 32KiB writes, then CloseIndex.
 fn rust_compress(plain: &[u8], opts: Vec<s2::WriterOption>, chunk: usize) -> (Vec<u8>, Vec<u8>) {
     let sink = Sink::default();
-    let mut w = s2::NewWriter(sink.clone(), opts);
+    let mut w = s2::new_writer(sink.clone(), opts);
     for c in plain.chunks(chunk.max(1)) {
-        block_on(w.Write(c)).expect("write");
+        block_on(w.write_from(c)).expect("write");
     }
-    let (idx, r) = block_on(w.CloseIndex());
+    let (idx, r) = block_on(w.close_index());
     r.expect("close");
     let out = sink.0.lock().unwrap().clone();
     (out, idx)
 }
 
 fn decode_all(stream: &[u8]) -> Vec<u8> {
-    let mut r = s2::NewReaderSync(std::io::Cursor::new(stream.to_vec()));
+    let mut r = s2::new_reader_sync(std::io::Cursor::new(stream.to_vec()));
     let mut out = Vec::new();
     r.read_to_end(&mut out).expect("s2 stream decode");
     out
@@ -199,10 +199,10 @@ fn decode_all(stream: &[u8]) -> Vec<u8> {
 /// stream with ReaderIgnoreStreamIdentifier + Skip -> LimitReader.
 fn range_read(stream: &[u8], stripped_index: &[u8], off: i64, n: usize) -> Vec<u8> {
     let mut idx = s2::Index::default();
-    idx.Load(&s2::RestoreIndexHeaders(stripped_index)).expect("index load");
-    let (co, uo) = idx.Find(off).expect("find");
-    let mut r = s2::NewReaderSyncOpts(std::io::Cursor::new(stream[co as usize..].to_vec()), vec![s2::ReaderIgnoreStreamIdentifier()]);
-    r.Skip(off - uo).expect("skip");
+    idx.load(&s2::restore_index_headers(stripped_index)).expect("index load");
+    let (co, uo) = idx.find(off).expect("find");
+    let mut r = s2::new_reader_sync_opts(std::io::Cursor::new(stream[co as usize..].to_vec()), vec![s2::reader_ignore_stream_identifier()]);
+    r.skip(off - uo).expect("skip");
     let mut out = Vec::new();
     r.take(n as u64).read_to_end(&mut out).expect("range read");
     out
@@ -237,8 +237,8 @@ fn go_streams_decode() {
 
         // async reader with lazy Skip (GetObjectReader path)
         let skip = (plain.len() / 3) as i64;
-        let mut ar = s2::NewReader(Box::new(std::io::Cursor::new(stream)), Vec::new());
-        ar.Skip(skip).unwrap();
+        let mut ar = s2::new_reader(Box::new(std::io::Cursor::new(stream)), Vec::new());
+        ar.skip(skip).unwrap();
         let mut rest = Vec::new();
         block_on(tokio::io::AsyncReadExt::read_to_end(&mut ar, &mut rest)).unwrap_or_else(|e| panic!("{}: async skip read: {:#}", c.name, e));
         assert!(rest == plain[skip as usize..], "{}: async reader after Skip({})", c.name, skip);
@@ -281,17 +281,17 @@ fn go_indexes_load_find_and_range_read() {
         let stripped = read(c.index_stripped_file.as_ref().unwrap());
 
         let mut idx = s2::Index::default();
-        let rest = idx.Load(&full).unwrap_or_else(|e| panic!("{}: Load: {:#}", c.name, e));
+        let rest = idx.load(&full).unwrap_or_else(|e| panic!("{}: Load: {:#}", c.name, e));
         assert!(rest.is_empty(), "{}", c.name);
-        assert_eq!(idx.TotalUncompressed, c.index_total_uncompressed, "{}", c.name);
-        assert_eq!(idx.TotalCompressed, c.index_total_compressed, "{}: TotalCompressed (-1 when padded)", c.name);
+        assert_eq!(idx.total_uncompressed, c.index_total_uncompressed, "{}", c.name);
+        assert_eq!(idx.total_compressed, c.index_total_compressed, "{}: TotalCompressed (-1 when padded)", c.name);
 
         // what s3.lite stores in Parts[].Index and restores on read
-        assert_eq!(s2::RemoveIndexHeaders(&full), stripped, "{}: RemoveIndexHeaders", c.name);
-        assert_eq!(s2::RestoreIndexHeaders(&stripped), full, "{}: RestoreIndexHeaders", c.name);
+        assert_eq!(s2::remove_index_headers(&full), stripped, "{}: RemoveIndexHeaders", c.name);
+        assert_eq!(s2::restore_index_headers(&stripped), full, "{}: RestoreIndexHeaders", c.name);
 
         for f in &c.finds {
-            let (co, uo) = idx.Find(f.offset).unwrap();
+            let (co, uo) = idx.find(f.offset).unwrap();
             assert_eq!((co, uo), (f.compressed, f.uncompressed), "{}: Find({})", c.name, f.offset);
         }
         for off in offsets(plain.len()) {
@@ -310,8 +310,8 @@ fn go_trailing_index_stream() {
     let c = manifest().cases.into_iter().find(|c| c.name == "mixed1100k_addindex").unwrap();
     let stream = read(&c.file);
     let mut idx = s2::Index::default();
-    idx.LoadStream(&stream).expect("LoadStream");
-    assert_eq!(idx.TotalUncompressed, c.plain.size as i64);
+    idx.load_stream(&stream).expect("LoadStream");
+    assert_eq!(idx.total_uncompressed, c.plain.size as i64);
     assert_eq!(decode_all(&stream), c.plain.bytes(), "trailing index chunk must be skipped by readers");
 }
 
@@ -321,8 +321,8 @@ fn go_blocks_decode() {
     for c in manifest().cases.iter().filter(|c| c.kind == "s2block" || c.kind == "snappyblock") {
         let b = read(&c.file);
         let plain = c.plain.bytes();
-        assert_eq!(s2::DecodedLen(&b).unwrap(), plain.len(), "{}", c.name);
-        let got = s2::Decode(&b).unwrap_or_else(|e| panic!("{} ({}): {:#}", c.name, c.opts, e));
+        assert_eq!(s2::decoded_len(&b).unwrap(), plain.len(), "{}", c.name);
+        let got = s2::decode_value(&b).unwrap_or_else(|e| panic!("{} ({}): {:#}", c.name, c.opts, e));
         assert!(got == plain, "{} ({})", c.name, c.opts);
         n += 1;
     }
@@ -357,14 +357,14 @@ fn s2_decoder_rejects_corruption() {
     let at = bad.len() / 2;
     bad[at] ^= 0x55;
     let mut out = Vec::new();
-    let res = s2::NewReaderSync(std::io::Cursor::new(bad)).read_to_end(&mut out);
+    let res = s2::new_reader_sync(std::io::Cursor::new(bad)).read_to_end(&mut out);
     assert!(res.is_err() || out != plain, "corruption must be detected");
     assert!(res.is_err(), "CRC must catch a flipped byte");
     // truncated stream
-    let res = s2::NewReaderSync(std::io::Cursor::new(good[..good.len() - 7].to_vec())).read_to_end(&mut Vec::new());
+    let res = s2::new_reader_sync(std::io::Cursor::new(good[..good.len() - 7].to_vec())).read_to_end(&mut Vec::new());
     assert!(res.is_err());
     // not an s2 stream at all
-    assert!(s2::NewReaderSync(std::io::Cursor::new(b"hello world".to_vec())).read_to_end(&mut Vec::new()).is_err());
+    assert!(s2::new_reader_sync(std::io::Cursor::new(b"hello world".to_vec())).read_to_end(&mut Vec::new()).is_err());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -376,7 +376,7 @@ fn uncompressed_writer_is_byte_identical_to_go() {
     // WriterUncompressed has no heuristics: framing, CRCs and the index must equal Go's bytes exactly.
     let c = manifest().cases.into_iter().find(|c| c.name == "mixed40k_uncompressed").unwrap();
     let plain = c.plain.bytes();
-    let (out, idx) = rust_compress(&plain, vec![s2::WriterUncompressed()], 32 << 10);
+    let (out, idx) = rust_compress(&plain, vec![s2::writer_uncompressed()], 32 << 10);
     assert_eq!(out, read(&c.file), "stream bytes");
     assert_eq!(idx, read(c.index_file.as_ref().unwrap()), "index bytes");
 }
@@ -391,7 +391,7 @@ fn rust_streams_roundtrip_all_variants() {
                 assert_eq!(&out[..10], b"\xff\x06\x00\x00sNaPpY");
             }
             if !idx.is_empty() {
-                let stripped = s2::RemoveIndexHeaders(&idx);
+                let stripped = s2::remove_index_headers(&idx);
                 assert!(!stripped.is_empty(), "{}", name);
                 for off in offsets(plain.len()) {
                     let n = 20_000.min(plain.len() - off as usize);
@@ -406,30 +406,30 @@ fn rust_streams_roundtrip_all_variants() {
 fn rust_writer_matches_go_semantics() {
     let plain = Plain { r#gen: "mixed".into(), size: 1_100_000, seed: 7, seg: 0 }.bytes();
     // padding: output is a multiple of 256, index says TotalCompressed = -1, padding is a skippable chunk
-    let (out, idx) = rust_compress(&plain, vec![s2::WriterPadding(256), s2::WriterBetterCompression()], 32 << 10);
+    let (out, idx) = rust_compress(&plain, vec![s2::writer_padding(256), s2::writer_better_compression()], 32 << 10);
     assert_eq!(out.len() % 256, 0);
     assert_eq!(decode_all(&out), plain);
     let mut ix = s2::Index::default();
-    ix.Load(&idx).unwrap();
-    assert_eq!((ix.TotalUncompressed, ix.TotalCompressed), (plain.len() as i64, -1));
+    ix.load(&idx).unwrap();
+    assert_eq!((ix.total_uncompressed, ix.total_compressed), (plain.len() as i64, -1));
     // CloseIndex without WriterAddIndex does not put the index into the stream (s3.lite stores it in xl.meta)
-    let (out, idx) = rust_compress(&plain, vec![s2::WriterBetterCompression()], 32 << 10);
+    let (out, idx) = rust_compress(&plain, vec![s2::writer_better_compression()], 32 << 10);
     let mut ix = s2::Index::default();
-    ix.Load(&idx).unwrap();
-    assert_eq!(ix.TotalCompressed, out.len() as i64);
-    assert!(ix.LoadStream(&out).is_err(), "no trailing index expected");
+    ix.load(&idx).unwrap();
+    assert_eq!(ix.total_compressed, out.len() as i64);
+    assert!(ix.load_stream(&out).is_err(), "no trailing index expected");
     // WriterAddIndex does
-    let (out2, _) = rust_compress(&plain, vec![s2::WriterBetterCompression(), s2::WriterAddIndex()], 32 << 10);
+    let (out2, _) = rust_compress(&plain, vec![s2::writer_better_compression(), s2::writer_add_index()], 32 << 10);
     let mut ix2 = s2::Index::default();
-    ix2.LoadStream(&out2).unwrap();
-    assert_eq!(ix2.TotalUncompressed, plain.len() as i64);
+    ix2.load_stream(&out2).unwrap();
+    assert_eq!(ix2.total_uncompressed, plain.len() as i64);
     // block size bounds follow Go (>= 4KiB, <= 4MiB, snappy <= 64KiB) and are reported on first use
-    let mut w = s2::NewWriter(Sink::default(), vec![s2::WriterBlockSize(1024)]);
-    assert!(block_on(w.Write(b"x")).is_err());
-    let mut w = s2::NewWriter(Sink::default(), vec![s2::WriterSnappyCompat(), s2::WriterBlockSize(1 << 20)]);
-    assert!(block_on(w.Write(b"x")).is_err());
+    let mut w = s2::new_writer(Sink::default(), vec![s2::writer_block_size(1024)]);
+    assert!(block_on(w.write_from(b"x")).is_err());
+    let mut w = s2::new_writer(Sink::default(), vec![s2::writer_snappy_compat(), s2::writer_block_size(1 << 20)]);
+    assert!(block_on(w.write_from(b"x")).is_err());
     // empty stream writes nothing, like Go
-    let (out, _) = rust_compress(&[], vec![s2::WriterBetterCompression()], 1);
+    let (out, _) = rust_compress(&[], vec![s2::writer_better_compression()], 1);
     assert!(out.is_empty());
 }
 
@@ -447,24 +447,24 @@ fn rust_blocks_roundtrip() {
         vec![0u8; 5 << 20],
     ];
     for p in inputs {
-        let e = s2::Encode(&p);
-        assert_eq!(s2::Decode(&e).unwrap(), p, "Encode len {}", p.len());
-        assert!(e.len() as i64 <= s2::MaxEncodedLen(p.len()));
+        let e = s2::encode_value(&p);
+        assert_eq!(s2::decode_value(&e).unwrap(), p, "Encode len {}", p.len());
+        assert!(e.len() as i64 <= s2::max_encoded_len(p.len()));
         if p.len() <= 1 << 16 {
-            assert_eq!(s2::Decode(&s2::EncodeSnappy(&p)).unwrap(), p);
+            assert_eq!(s2::decode_value(&s2::encode_snappy(&p)).unwrap(), p);
         }
     }
     // repeats and long offsets must actually be used (compression ratio proves it)
-    let l = s2::Encode(&gen_repeat(1_000_000, 8, 70_000)).len();
+    let l = s2::encode_value(&gen_repeat(1_000_000, 8, 70_000)).len();
     assert!(l < 120_000, "long-offset repeat block is {l} bytes");
-    assert!(s2::Encode(&gen_repeat(3_000_000, 9, 1000)).len() < 3_000);
+    assert!(s2::encode_value(&gen_repeat(3_000_000, 9, 1000)).len() < 3_000);
 }
 
 #[test]
 fn queue_store_block_roundtrip_with_go_block() {
     // internal/store/queuestore.go: os.WriteFile(path, s2.Encode(nil, b)) / s2.Decode on load.
     let c = manifest().cases.into_iter().find(|c| c.name == "block_encode_text100").unwrap();
-    assert_eq!(s2::Decode(&read(&c.file)).unwrap(), c.plain.bytes());
+    assert_eq!(s2::decode_value(&read(&c.file)).unwrap(), c.plain.bytes());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -476,24 +476,24 @@ type OptsFn = Box<dyn Fn() -> Vec<s2::WriterOption>>;
 fn variants() -> Vec<(String, Vec<u8>, OptsFn, bool)> {
     let mixed = |n| Plain { r#gen: "mixed".into(), size: n, seed: 7, seg: 0 }.bytes();
     let mut v: Vec<(String, Vec<u8>, OptsFn, bool)> = Vec::new();
-    let s3c: OptsFn = Box::new(|| vec![s2::WriterBetterCompression()]);
+    let s3c: OptsFn = Box::new(|| vec![s2::writer_better_compression()]);
     v.push(("srv_text100k".into(), gen_text_v(100_000, 5, 64), s3c, false));
-    v.push(("srv_mixed2200k".into(), mixed(2_200_000), Box::new(|| vec![s2::WriterBetterCompression()]), false));
+    v.push(("srv_mixed2200k".into(), mixed(2_200_000), Box::new(|| vec![s2::writer_better_compression()]), false));
     v.push(("fast_mixed1200k".into(), mixed(1_200_000), Box::new(Vec::new), false));
-    v.push(("best_mixed900k".into(), mixed(900_000), Box::new(|| vec![s2::WriterBestCompression()]), false));
-    v.push(("snappycompat_mixed900k".into(), mixed(900_000), Box::new(|| vec![s2::WriterSnappyCompat()]), true));
-    v.push(("pad256_mixed1100k".into(), mixed(1_100_000), Box::new(|| vec![s2::WriterPadding(256), s2::WriterBetterCompression()]), false));
-    v.push(("pad256_tiny100".into(), gen_text_v(100, 4, 64), Box::new(|| vec![s2::WriterPadding(256), s2::WriterBetterCompression()]), false));
-    v.push(("uncompressed_mixed300k".into(), mixed(300_000), Box::new(|| vec![s2::WriterUncompressed()]), false));
-    v.push(("meta128k_mixed1m".into(), mixed(1_000_000), Box::new(|| vec![s2::WriterBlockSize(128 << 10), s2::WriterConcurrency(2)]), false));
-    v.push(("addindex_mixed1100k".into(), mixed(1_100_000), Box::new(|| vec![s2::WriterAddIndex(), s2::WriterBetterCompression()]), false));
-    v.push(("blk4k_mixed200k".into(), mixed(200_000), Box::new(|| vec![s2::WriterBlockSize(4 << 10)]), false));
-    v.push(("repeat_long_offsets".into(), gen_repeat(1_000_000, 8, 70_000), Box::new(|| vec![s2::WriterBetterCompression()]), false));
-    v.push(("repeat_period1000_4mblock".into(), gen_repeat(3_000_000, 9, 1000), Box::new(|| vec![s2::WriterBlockSize(4 << 20), s2::WriterBetterCompression()]), false));
-    v.push(("random66k".into(), gen_random(66_000, 6), Box::new(|| vec![s2::WriterBetterCompression()]), false));
-    v.push(("tiny1".into(), gen_random(1, 2), Box::new(|| vec![s2::WriterBetterCompression()]), false));
-    v.push(("tiny31_32_33".into(), gen_text_v(33, 3, 64), Box::new(|| vec![s2::WriterBetterCompression()]), false));
-    v.push(("flushonwrite_text100k".into(), gen_text_v(100_000, 5, 64), Box::new(|| vec![s2::WriterFlushOnWrite()]), false));
+    v.push(("best_mixed900k".into(), mixed(900_000), Box::new(|| vec![s2::writer_best_compression()]), false));
+    v.push(("snappycompat_mixed900k".into(), mixed(900_000), Box::new(|| vec![s2::writer_snappy_compat()]), true));
+    v.push(("pad256_mixed1100k".into(), mixed(1_100_000), Box::new(|| vec![s2::writer_padding(256), s2::writer_better_compression()]), false));
+    v.push(("pad256_tiny100".into(), gen_text_v(100, 4, 64), Box::new(|| vec![s2::writer_padding(256), s2::writer_better_compression()]), false));
+    v.push(("uncompressed_mixed300k".into(), mixed(300_000), Box::new(|| vec![s2::writer_uncompressed()]), false));
+    v.push(("meta128k_mixed1m".into(), mixed(1_000_000), Box::new(|| vec![s2::writer_block_size(128 << 10), s2::writer_concurrency(2)]), false));
+    v.push(("addindex_mixed1100k".into(), mixed(1_100_000), Box::new(|| vec![s2::writer_add_index(), s2::writer_better_compression()]), false));
+    v.push(("blk4k_mixed200k".into(), mixed(200_000), Box::new(|| vec![s2::writer_block_size(4 << 10)]), false));
+    v.push(("repeat_long_offsets".into(), gen_repeat(1_000_000, 8, 70_000), Box::new(|| vec![s2::writer_better_compression()]), false));
+    v.push(("repeat_period1000_4mblock".into(), gen_repeat(3_000_000, 9, 1000), Box::new(|| vec![s2::writer_block_size(4 << 20), s2::writer_better_compression()]), false));
+    v.push(("random66k".into(), gen_random(66_000, 6), Box::new(|| vec![s2::writer_better_compression()]), false));
+    v.push(("tiny1".into(), gen_random(1, 2), Box::new(|| vec![s2::writer_better_compression()]), false));
+    v.push(("tiny31_32_33".into(), gen_text_v(33, 3, 64), Box::new(|| vec![s2::writer_better_compression()]), false));
+    v.push(("flushonwrite_text100k".into(), gen_text_v(100_000, 5, 64), Box::new(|| vec![s2::writer_flush_on_write()]), false));
     v
 }
 
@@ -571,11 +571,11 @@ fn rust_outputs_for_go_verification() {
     {
         let b = p.bytes();
         let name = format!("rust_block_{i}");
-        write(&format!("{name}.s2b"), &s2::Encode(&b));
+        write(&format!("{name}.s2b"), &s2::encode_value(&b));
         cases.push(RustCase { name: name.clone(), kind: "s2block".into(), file: format!("{name}.s2b"), plain: p.clone(), opts: "rust s2::Encode".into(), index_file: None });
         if b.len() <= 1 << 16 {
             let name = format!("rust_snappyblock_{i}");
-            write(&format!("{name}.szb"), &s2::EncodeSnappy(&b));
+            write(&format!("{name}.szb"), &s2::encode_snappy(&b));
             cases.push(RustCase { name: name.clone(), kind: "snappyblock".into(), file: format!("{name}.szb"), plain: p.clone(), opts: "rust s2::EncodeSnappy".into(), index_file: None });
         }
     }

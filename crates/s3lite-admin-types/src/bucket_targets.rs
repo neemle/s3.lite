@@ -34,12 +34,12 @@ str_newtype!(
 );
 
 /// ReplicationService specifies replication service
-pub const ReplicationService: ServiceType = ServiceType::from_static("replication");
+pub const REPLICATION_SERVICE: ServiceType = ServiceType::from_static("replication");
 
 impl ServiceType {
     /// IsValid returns true if ARN type represents replication
-    pub fn IsValid(&self) -> bool {
-        *self == ReplicationService
+    pub fn is_valid(&self) -> bool {
+        *self == REPLICATION_SERVICE
     }
 }
 
@@ -47,32 +47,36 @@ impl ServiceType {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ARN {
-    pub Type: ServiceType,
-    pub ID: String,
-    pub Region: String,
-    pub Bucket: String,
+    #[serde(rename = "Type")]
+    pub type_: ServiceType,
+    #[serde(rename = "ID")]
+    pub id: String,
+    #[serde(rename = "Region")]
+    pub region: String,
+    #[serde(rename = "Bucket")]
+    pub bucket: String,
 }
 
 impl ARN {
     /// Empty returns true if arn is empty
-    pub fn Empty(&self) -> bool {
-        self.ID == ""
+    pub fn empty(&self) -> bool {
+        self.id == ""
     }
 
     /// String returns string representation of the ARN
-    pub fn String(&self) -> String {
-        format!("arn:minio:{}:{}:{}:{}", self.Type, self.Region, self.ID, self.Bucket)
+    pub fn string(&self) -> String {
+        format!("arn:minio:{}:{}:{}:{}", self.type_, self.region, self.id, self.bucket)
     }
 }
 
 impl std::fmt::Display for ARN {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.String())
+        f.write_str(&self.string())
     }
 }
 
 /// ParseARN return ARN struct from string in arn format.
-pub fn ParseARN(s: &str) -> Result<ARN> {
+pub fn parse_arn(s: &str) -> Result<ARN> {
     // ARN must be in the format of arn:minio:<Type>:<REGION>:<ID>:<remote-bucket>
     if !s.starts_with("arn:minio:") {
         return Err(anyhow!("Invalid ARN {s}"));
@@ -88,10 +92,10 @@ pub fn ParseARN(s: &str) -> Result<ARN> {
     }
 
     Ok(ARN {
-        Type: ServiceType::from(tokens[2]),
-        Region: tokens[3].to_string(),
-        ID: tokens[4].to_string(),
-        Bucket: tokens[5].to_string(),
+        type_: ServiceType::from(tokens[2]),
+        region: tokens[3].to_string(),
+        id: tokens[4].to_string(),
+        bucket: tokens[5].to_string(),
     })
 }
 
@@ -106,55 +110,55 @@ pub fn ParseARN(s: &str) -> Result<ARN> {
 #[serde(default)]
 pub struct BucketTarget {
     #[serde(rename = "sourcebucket")]
-    pub SourceBucket: String,
+    pub source_bucket: String,
     #[serde(rename = "endpoint")]
-    pub Endpoint: String,
+    pub endpoint: String,
     #[serde(rename = "credentials")]
-    pub Credentials: Credentials,
+    pub credentials: Credentials,
     #[serde(rename = "targetbucket")]
-    pub TargetBucket: String,
+    pub target_bucket: String,
     #[serde(rename = "secure")]
-    pub Secure: bool,
+    pub secure: bool,
     #[serde(rename = "path", skip_serializing_if = "String::is_empty")]
-    pub Path: String,
+    pub path: String,
     #[serde(rename = "api", skip_serializing_if = "String::is_empty")]
-    pub API: String,
+    pub api: String,
     #[serde(rename = "arn", skip_serializing_if = "String::is_empty")]
-    pub Arn: String,
+    pub arn: String,
     #[serde(rename = "type")]
-    pub Type: ServiceType,
+    pub type_: ServiceType,
     #[serde(rename = "region", skip_serializing_if = "String::is_empty")]
-    pub Region: String,
+    pub region: String,
     #[serde(rename = "bandwidthlimit", skip_serializing_if = "is_zero_i64")]
-    pub BandwidthLimit: i64,
+    pub bandwidth_limit: i64,
     #[serde(rename = "replicationSync")]
-    pub ReplicationSync: bool,
+    pub replication_sync: bool,
     #[serde(rename = "storageclass", skip_serializing_if = "String::is_empty")]
-    pub StorageClass: String,
+    pub storage_class: String,
     #[serde(rename = "healthCheckDuration", with = "admin_duration_ns", skip_serializing_if = "admin_duration_ns::is_zero")]
-    pub HealthCheckDuration: Duration,
+    pub health_check_duration: Duration,
     #[serde(rename = "disableProxy")]
-    pub DisableProxy: bool,
+    pub disable_proxy: bool,
     #[serde(rename = "resetBeforeDate", serialize_with = "ser_go_time")]
-    pub ResetBeforeDate: Timestamp,
+    pub reset_before_date: Timestamp,
     #[serde(rename = "resetID", skip_serializing_if = "String::is_empty")]
-    pub ResetID: String,
+    pub reset_id: String,
     #[serde(rename = "totalDowntime", with = "admin_duration_ns")]
-    pub TotalDowntime: Duration,
+    pub total_downtime: Duration,
     #[serde(rename = "lastOnline")]
-    pub LastOnline: Timestamp,
+    pub last_online: Timestamp,
     #[serde(rename = "isOnline")]
-    pub Online: bool,
+    pub online: bool,
     #[serde(rename = "latency")]
-    pub Latency: LatencyStat,
+    pub latency: LatencyStat,
     #[serde(rename = "deploymentID", skip_serializing_if = "String::is_empty")]
-    pub DeploymentID: String,
+    pub deployment_id: String,
     #[serde(rename = "edge")]
-    pub Edge: bool, // target is recipient of edge traffic
+    pub edge: bool, // target is recipient of edge traffic
     #[serde(rename = "edgeSyncBeforeExpiry")]
-    pub EdgeSyncBeforeExpiry: bool, // must be synced to this target before ILM expiry
+    pub edge_sync_before_expiry: bool, // must be synced to this target before ILM expiry
     #[serde(rename = "offlineCount")]
-    pub OfflineCount: i64,
+    pub offline_count: i64,
 }
 
 fn is_zero_i64(v: &i64) -> bool {
@@ -163,37 +167,37 @@ fn is_zero_i64(v: &i64) -> bool {
 
 impl BucketTarget {
     /// Clone returns shallow clone of BucketTarget without secret key in credentials
-    pub fn Clone(&self) -> BucketTarget {
+    pub fn duplicate(&self) -> BucketTarget {
         self.clone()
     }
 
     /// URL returns target url
-    pub fn URL(&self) -> s3lite_urlkit::URL {
+    pub fn url(&self) -> s3lite_urlkit::URL {
         let mut scheme = "http";
-        if self.Secure {
+        if self.secure {
             scheme = "https";
         }
         s3lite_urlkit::URL {
-            Scheme: scheme.to_string(),
-            Host: self.Endpoint.clone(),
+            scheme: scheme.to_string(),
+            host: self.endpoint.clone(),
             ..Default::default()
         }
     }
 
     /// String returns "<endpoint> <target bucket>"
-    pub fn String(&self) -> String {
-        format!("{} {}", self.Endpoint, self.TargetBucket)
+    pub fn string(&self) -> String {
+        format!("{} {}", self.endpoint, self.target_bucket)
     }
 
     /// Empty returns true if struct is empty.
-    pub fn Empty(&self) -> bool {
-        self.String() == "" || self.Credentials == Credentials::default()
+    pub fn empty(&self) -> bool {
+        self.string() == "" || self.credentials == Credentials::default()
     }
 }
 
 impl std::fmt::Display for BucketTarget {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&BucketTarget::String(self))
+        f.write_str(&BucketTarget::string(self))
     }
 }
 
@@ -203,7 +207,7 @@ impl std::fmt::Display for BucketTarget {
 pub struct BucketTargets {
     // madmin-go: `json:"targets"` (the port used "Targets", which dropped every remote target stored by Go)
     #[serde(rename = "targets", alias = "Targets", deserialize_with = "targets_from_json")]
-    pub Targets: Vec<BucketTarget>,
+    pub targets: Vec<BucketTarget>,
 }
 
 fn targets_from_json<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<BucketTarget>, D::Error> {
@@ -213,12 +217,12 @@ fn targets_from_json<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Res
 
 impl BucketTargets {
     /// Empty returns true if struct is empty.
-    pub fn Empty(&self) -> bool {
-        if self.Targets.is_empty() || (self.Targets.len() == 1 && self.Targets[0].Empty()) {
+    pub fn empty(&self) -> bool {
+        if self.targets.is_empty() || (self.targets.len() == 1 && self.targets[0].empty()) {
             return true;
         }
-        for t in self.Targets.iter() {
-            if !t.Empty() {
+        for t in self.targets.iter() {
+            if !t.empty() {
                 return false;
             }
         }
@@ -235,16 +239,16 @@ impl BucketTargets {
 pub struct TargetUpdateType(pub &'static str);
 
 /// ConfigurationUpdateType (placeholder for "no specific op")
-pub const ConfigurationUpdateType: TargetUpdateType = TargetUpdateType("");
-pub const CredentialsUpdateType: TargetUpdateType = TargetUpdateType("creds");
-pub const SyncUpdateType: TargetUpdateType = TargetUpdateType("sync");
-pub const ProxyUpdateType: TargetUpdateType = TargetUpdateType("proxy");
-pub const BandwidthLimitUpdateType: TargetUpdateType = TargetUpdateType("bandwidth");
-pub const HealthCheckDurationUpdateType: TargetUpdateType = TargetUpdateType("healthcheck");
-pub const PathUpdateType: TargetUpdateType = TargetUpdateType("path");
+pub const CONFIGURATION_UPDATE_TYPE: TargetUpdateType = TargetUpdateType("");
+pub const CREDENTIALS_UPDATE_TYPE: TargetUpdateType = TargetUpdateType("creds");
+pub const SYNC_UPDATE_TYPE: TargetUpdateType = TargetUpdateType("sync");
+pub const PROXY_UPDATE_TYPE: TargetUpdateType = TargetUpdateType("proxy");
+pub const BANDWIDTH_LIMIT_UPDATE_TYPE: TargetUpdateType = TargetUpdateType("bandwidth");
+pub const HEALTH_CHECK_DURATION_UPDATE_TYPE: TargetUpdateType = TargetUpdateType("healthcheck");
+pub const PATH_UPDATE_TYPE: TargetUpdateType = TargetUpdateType("path");
 
 impl TargetUpdateType {
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.0.to_string()
     }
 }
@@ -256,17 +260,17 @@ impl std::fmt::Display for TargetUpdateType {
 }
 
 /// GetTargetUpdateOps returns the update operations requested in the query values.
-pub fn GetTargetUpdateOps(values: &s3lite_urlkit::Values) -> Vec<TargetUpdateType> {
+pub fn get_target_update_ops(values: &s3lite_urlkit::Values) -> Vec<TargetUpdateType> {
     let mut ops: Vec<TargetUpdateType> = Vec::new();
     for op in [
-        CredentialsUpdateType,
-        SyncUpdateType,
-        ProxyUpdateType,
-        BandwidthLimitUpdateType,
-        HealthCheckDurationUpdateType,
-        PathUpdateType,
+        CREDENTIALS_UPDATE_TYPE,
+        SYNC_UPDATE_TYPE,
+        PROXY_UPDATE_TYPE,
+        BANDWIDTH_LIMIT_UPDATE_TYPE,
+        HEALTH_CHECK_DURATION_UPDATE_TYPE,
+        PATH_UPDATE_TYPE,
     ] {
-        if values.Get(op.0) == "true" {
+        if values.get_value(op.0) == "true" {
             ops.push(op);
         }
     }
@@ -283,12 +287,12 @@ str_newtype!(
 );
 
 /// HardQuota specifies a hard quota of usage for bucket
-pub const HardQuota: QuotaType = QuotaType::from_static("hard");
+pub const HARD_QUOTA: QuotaType = QuotaType::from_static("hard");
 
 impl QuotaType {
     /// IsValid returns true if quota type is one of Hard
-    pub fn IsValid(&self) -> bool {
-        *self == HardQuota
+    pub fn is_valid(&self) -> bool {
+        *self == HARD_QUOTA
     }
 }
 
@@ -297,23 +301,23 @@ impl QuotaType {
 #[serde(default)]
 pub struct BucketQuota {
     #[serde(rename = "quota")]
-    pub Quota: u64, // Deprecated Sep 2022
+    pub quota: u64, // Deprecated Sep 2022
     #[serde(rename = "size")]
-    pub Size: u64, // Indicates maximum size allowed per bucket
+    pub size: u64, // Indicates maximum size allowed per bucket
     #[serde(rename = "rate")]
-    pub Rate: u64, // Indicates bandwidth rate allowed per bucket
+    pub rate: u64, // Indicates bandwidth rate allowed per bucket
     #[serde(rename = "requests")]
-    pub Requests: u64, // Indicates number of requests allowed per bucket
+    pub requests: u64, // Indicates number of requests allowed per bucket
     #[serde(rename = "quotatype", skip_serializing_if = "QuotaType::is_empty")]
-    pub Type: QuotaType,
+    pub type_: QuotaType,
 }
 
 impl BucketQuota {
     /// IsValid returns false if quota is invalid
     /// empty quota when Quota == 0 is always true.
-    pub fn IsValid(&self) -> bool {
-        if self.Quota > 0 {
-            return self.Type.IsValid();
+    pub fn is_valid(&self) -> bool {
+        if self.quota > 0 {
+            return self.type_.is_valid();
         }
         // Empty configs are valid.
         true

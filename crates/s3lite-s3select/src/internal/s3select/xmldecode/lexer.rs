@@ -35,7 +35,7 @@ impl<'a> Decoder<'a> {
     pub(super) fn mustgetc(&mut self) -> Option<u8> {
         let b = self.getc();
         if b.is_none() && self.err == Some(XmlErr::Eof) {
-            self.err = Some(self.syntaxError("unexpected EOF"));
+            self.err = Some(self.syntax_error("unexpected EOF"));
         }
         b
     }
@@ -59,16 +59,16 @@ impl<'a> Decoder<'a> {
     }
 
     /// readName reads a name and appends its bytes to buf; false when there is none.
-    pub(super) fn readName(&mut self) -> bool {
+    pub(super) fn read_name(&mut self) -> bool {
         let Some(first) = self.mustgetc() else { return false };
-        if first < 0x80 && !isNameByte(first) {
+        if first < 0x80 && !is_name_byte(first) {
             self.ungetc(first);
             return false;
         }
         self.buf.push(first);
         loop {
             let Some(b) = self.mustgetc() else { return false };
-            if b < 0x80 && !isNameByte(b) {
+            if b < 0x80 && !is_name_byte(b) {
                 self.ungetc(b);
                 return true;
             }
@@ -79,12 +79,12 @@ impl<'a> Decoder<'a> {
     /// name: /first(first|second)*/. The error stays unset when the name is missing (the caller words it).
     pub(super) fn name(&mut self) -> Option<String> {
         self.buf.clear();
-        if !self.readName() {
+        if !self.read_name() {
             return None;
         }
-        if !isName(&self.buf) {
+        if !is_name(&self.buf) {
             let msg = format!("invalid XML name: {}", String::from_utf8_lossy(&self.buf));
-            self.err = Some(self.syntaxError(&msg));
+            self.err = Some(self.syntax_error(&msg));
             return None;
         }
         Some(String::from_utf8_lossy(&self.buf).into_owned())
@@ -98,16 +98,16 @@ impl<'a> Decoder<'a> {
         }
         match s.split_once(':') {
             Some((space, local)) if !space.is_empty() && !local.is_empty() => {
-                Some(Name { Space: space.to_string(), Local: local.to_string() })
+                Some(Name { space: space.to_string(), local: local.to_string() })
             }
-            _ => Some(Name { Space: String::new(), Local: s }),
+            _ => Some(Name { space: String::new(), local: s }),
         }
     }
 
     // the input ended inside <![CDATA[ ... ]]>: a plain EOF becomes a syntax error; no text either way
     fn unterminated_cdata(&mut self) -> Option<Vec<u8>> {
         if self.err == Some(XmlErr::Eof) {
-            self.err = Some(self.syntaxError("unexpected EOF in CDATA section"));
+            self.err = Some(self.syntax_error("unexpected EOF in CDATA section"));
         }
         None
     }
@@ -145,12 +145,12 @@ impl<'a> Decoder<'a> {
             if cdata {
                 return Step::DoneTrunc;
             }
-            self.err = Some(self.syntaxError("unescaped ]]> not in CDATA section"));
+            self.err = Some(self.syntax_error("unescaped ]]> not in CDATA section"));
             return Step::Fail;
         }
         if b == b'<' && !cdata {
             if quote >= 0 {
-                self.err = Some(self.syntaxError("unescaped < inside quoted string"));
+                self.err = Some(self.syntax_error("unescaped < inside quoted string"));
                 return Step::Fail;
             }
             self.ungetc(b'<');
@@ -177,12 +177,12 @@ impl<'a> Decoder<'a> {
         while !rest.is_empty() {
             let (r, size) = decode_rune(rest);
             if r == 0xFFFD && size == 1 {
-                self.err = Some(self.syntaxError("invalid UTF-8"));
+                self.err = Some(self.syntax_error("invalid UTF-8"));
                 return None;
             }
             rest = &rest[size..];
-            if !isInCharacterRange(r) {
-                self.err = Some(self.syntaxError(&format!("illegal character code U+{r:04X}")));
+            if !is_in_character_range(r) {
+                self.err = Some(self.syntax_error(&format!("illegal character code U+{r:04X}")));
                 return None;
             }
         }
@@ -216,7 +216,7 @@ impl<'a> Decoder<'a> {
         if !ent.ends_with(';') {
             ent.push_str(" (no semicolon)");
         }
-        self.err = Some(self.syntaxError(&format!("invalid character entity {ent}")));
+        self.err = Some(self.syntax_error(&format!("invalid character entity {ent}")));
         false
     }
 
@@ -246,7 +246,7 @@ impl<'a> Decoder<'a> {
 
     // &name; : the five predefined entities
     fn named_ref(&mut self, before: usize) -> Result<Option<String>, ()> {
-        if !self.readName() && self.err.is_some() {
+        if !self.read_name() && self.err.is_some() {
             return Err(());
         }
         let b = self.mustgetc().ok_or(())?;
@@ -256,7 +256,7 @@ impl<'a> Decoder<'a> {
         }
         let name = self.buf[before + 1..].to_vec();
         self.buf.push(b';');
-        if !isName(&name) {
+        if !is_name(&name) {
             return Ok(None);
         }
         Ok(match name.as_slice() {

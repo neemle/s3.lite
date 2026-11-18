@@ -11,19 +11,19 @@ mod server;
 mod site;
 mod site_rpc;
 
-pub use site_rpc::{SiteRpc, actionOf, siteRpcRoutes, statusOf};
+pub use site_rpc::{SiteRpc, action_of, site_rpc_routes, status_of};
 
 /// The path prefix of the API.
-pub(crate) const apiV1Prefix: &str = "/api/v1";
+pub(crate) const API_V1_PREFIX: &str = "/api/v1";
 
 /// The admin surface: the API routes and the site replication service; a path nobody serves answers the JSON 404.
-pub fn adminRoutes(app: &'static super::AppState) -> axum::Router {
-    apiV1Routes(app).merge(siteRpcRoutes(app))
+pub fn admin_routes(app: &'static super::AppState) -> axum::Router {
+    api_v1_routes(app).merge(site_rpc_routes(app))
 }
 
 /// The router of the API: the route tables of all families, traced and compressed.
-fn apiV1Routes(app: &'static super::AppState) -> axum::Router {
-    let mut table = RouteTable::new(apiV1Prefix);
+fn api_v1_routes(app: &'static super::AppState) -> axum::Router {
+    let mut table = RouteTable::new(API_V1_PREFIX);
     server::register(&mut table, app);
     config::register(&mut table, app);
     iam::register(&mut table, app);

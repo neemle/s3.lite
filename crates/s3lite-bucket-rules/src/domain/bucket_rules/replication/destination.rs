@@ -6,89 +6,90 @@ use crate::prelude::*;
 use crate::pkg::wildcard;
 
 /// DestinationARNPrefix - destination ARN prefix as per AWS S3 specification.
-pub(crate) const DestinationARNPrefix: &str = "arn:aws:s3:::";
+pub(crate) const DESTINATION_ARN_PREFIX: &str = "arn:aws:s3:::";
 
 /// DestinationARNSrvPrefix - destination ARN prefix for s3.lite.
-pub(crate) const DestinationARNSrvPrefix: &str = "arn:minio:replication:";
+pub(crate) const DESTINATION_ARN_SRV_PREFIX: &str = "arn:minio:replication:";
 
 /// Destination - destination in ReplicationConfiguration.
 // XMLName `xml:"Destination" json:"Destination"` is expressed with serde rename.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Destination {
-    pub Bucket: String,
-    pub StorageClass: String,
-    pub ARN: String,
+    pub bucket: String,
+    pub storage_class: String,
+    pub arn: String,
     // EncryptionConfiguration TODO: not needed for s3.lite
 }
 
 /// type destination Destination (sub-type without the custom (de)serializers)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct destination {
+#[serde(rename = "destination")]
+struct PlainDestination {
     #[serde(rename = "Bucket", default)]
-    pub Bucket: String,
+    pub bucket: String,
     #[serde(rename = "StorageClass", default)]
-    pub StorageClass: String,
+    pub storage_class: String,
 }
 
 impl Destination {
-    pub(crate) fn isValidStorageClass(&self) -> bool {
+    pub(crate) fn is_valid_storage_class(&self) -> bool {
         let d = self;
-        if d.StorageClass == "" {
+        if d.storage_class == "" {
             return true;
         }
-        d.StorageClass == "STANDARD" || d.StorageClass == "REDUCED_REDUNDANCY"
+        d.storage_class == "STANDARD" || d.storage_class == "REDUCED_REDUNDANCY"
     }
 
     /// IsValid - checks whether Destination is valid or not.
-    pub fn IsValid(&self) -> bool {
-        self.Bucket != "" || !self.isValidStorageClass()
+    pub fn is_valid(&self) -> bool {
+        self.bucket != "" || !self.is_valid_storage_class()
     }
 
-    pub fn String(&self) -> String {
-        self.ARN.clone()
+    pub fn string(&self) -> String {
+        self.arn.clone()
     }
 
     /// LegacyArn returns true if arn format has prefix "arn:aws:s3:::" which was
     /// used prior to multi-destination
-    pub fn LegacyArn(&self) -> bool {
-        self.ARN.starts_with(DestinationARNPrefix)
+    pub fn legacy_arn(&self) -> bool {
+        self.arn.starts_with(DESTINATION_ARN_PREFIX)
     }
 
     /// TargetArn returns true if arn format has prefix  "arn:minio:replication:::"
     /// used for multi-destination targets
-    pub fn TargetArn(&self) -> bool {
-        self.ARN.starts_with(DestinationARNSrvPrefix)
+    pub fn target_arn(&self) -> bool {
+        self.arn.starts_with(DESTINATION_ARN_SRV_PREFIX)
     }
 
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, xmlStr: &str) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
-        let dest: destination = quick_xml::de::from_str(xmlStr)?;
-        *self = Destination::fromSub(dest)?;
+        let dest: PlainDestination = quick_xml::de::from_str(xml_str)?;
+        *self = Destination::from_sub(dest)?;
         Ok(())
     }
 
-    fn fromSub(dest: destination) -> Result<Destination> {
-        let mut parsedDest = parseDestination(&dest.Bucket)?;
-        if dest.StorageClass != "" {
-            match dest.StorageClass.as_str() {
+    fn from_sub(dest: PlainDestination) -> Result<Destination> {
+        let mut parsed_dest = parse_destination(&dest.bucket)?;
+        if dest.storage_class != "" {
+            match dest.storage_class.as_str() {
                 "STANDARD" | "REDUCED_REDUNDANCY" => {}
-                _ => return Err(anyhow!("unknown storage class {}", dest.StorageClass)),
+                _ => return Err(anyhow!("unknown storage class {}", dest.storage_class)),
             }
         }
-        parsedDest.StorageClass = dest.StorageClass;
-        Ok(parsedDest)
+        parsed_dest.storage_class = dest.storage_class;
+        Ok(parsed_dest)
     }
 
     /// Validate - validates Resource is for given bucket or not.
-    pub fn Validate(&self, bucketName: &str) -> Result<()> {
+    pub fn ensure_valid(&self, bucket_name: &str) -> Result<()> {
         let d = self;
-        if !d.IsValid() {
-            return Err(Errorf("invalid destination".to_string()));
+        if !d.is_valid() {
+            return Err(errorf("invalid destination".to_string()));
         }
 
-        if !wildcard::Match(&d.Bucket, bucketName) {
-            return Err(Errorf("bucket name does not match".to_string()));
+        if !wildcard::match_(&d.bucket, bucket_name) {
+            return Err(errorf("bucket name does not match".to_string()));
         }
         Ok(())
     }
@@ -96,7 +97,7 @@ impl Destination {
 
 impl std::fmt::Display for Destination {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.ARN)
+        write!(f, "{}", self.arn)
     }
 }
 
@@ -105,11 +106,11 @@ impl Serialize for Destination {
     fn serialize<S: serde::Serializer>(&self, ser: S) -> std::result::Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let d = self;
-        let n = if d.StorageClass != "" { 2 } else { 1 };
+        let n = if d.storage_class != "" { 2 } else { 1 };
         let mut st = ser.serialize_struct("Destination", n)?;
-        st.serialize_field("Bucket", &d.String())?;
-        if d.StorageClass != "" {
-            st.serialize_field("StorageClass", &d.StorageClass)?;
+        st.serialize_field("Bucket", &d.string())?;
+        if d.storage_class != "" {
+            st.serialize_field("StorageClass", &d.storage_class)?;
         }
         st.end()
     }
@@ -117,22 +118,22 @@ impl Serialize for Destination {
 
 impl<'de> Deserialize<'de> for Destination {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> std::result::Result<Self, D::Error> {
-        let dest = destination::deserialize(de)?;
-        Destination::fromSub(dest).map_err(serde::de::Error::custom)
+        let dest = PlainDestination::deserialize(de)?;
+        Destination::from_sub(dest).map_err(serde::de::Error::custom)
     }
 }
 
 /// parseDestination - parses string to Destination.
-pub(crate) fn parseDestination(s: &str) -> Result<Destination> {
-    if !s.starts_with(DestinationARNPrefix) && !s.starts_with(DestinationARNSrvPrefix) {
-        return Err(Errorf(format!("invalid destination '{}'", s)));
+pub(crate) fn parse_destination(s: &str) -> Result<Destination> {
+    if !s.starts_with(DESTINATION_ARN_PREFIX) && !s.starts_with(DESTINATION_ARN_SRV_PREFIX) {
+        return Err(errorf(format!("invalid destination '{}'", s)));
     }
 
-    let bucketName = s.strip_prefix(DestinationARNPrefix).unwrap_or(s);
+    let bucket_name = s.strip_prefix(DESTINATION_ARN_PREFIX).unwrap_or(s);
 
     Ok(Destination {
-        Bucket: bucketName.to_string(),
-        ARN: s.to_string(),
+        bucket: bucket_name.to_string(),
+        arn: s.to_string(),
         ..Default::default()
     })
 }

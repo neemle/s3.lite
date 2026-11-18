@@ -16,17 +16,17 @@ const GO_USAGE_JSON: &str = r#"{"lastUpdate":"2026-11-13T21:50:00.123456789Z","o
 #[test]
 fn go_usage_json_with_null_maps_loads() {
     let dui: DataUsageInfo = serde_json::from_str(GO_USAGE_JSON).unwrap_or_else(|e| panic!("decode Go .usage.json: {e}"));
-    assert_eq!(dui.BucketsUsage.len(), 2);
-    assert_eq!(dui.BucketsUsage["quota-bucket"].Size, 1024);
-    assert_eq!(dui.BucketsUsage["quota-bucket"].ObjectSizesHistogram["LESS_THAN_1024_B"], 2);
-    assert!(dui.BucketsUsage["empty"].ObjectSizesHistogram.is_empty());
-    assert_eq!(dui.BucketSizes["quota-bucket"], 1024);
-    assert!(dui.ReplicationInfo.is_empty());
-    assert_eq!(dui.TierStats.as_ref().unwrap().Tiers["COLD"].TotalSize, 65536);
+    assert_eq!(dui.buckets_usage.len(), 2);
+    assert_eq!(dui.buckets_usage["quota-bucket"].size, 1024);
+    assert_eq!(dui.buckets_usage["quota-bucket"].object_sizes_histogram["LESS_THAN_1024_B"], 2);
+    assert!(dui.buckets_usage["empty"].object_sizes_histogram.is_empty());
+    assert_eq!(dui.bucket_sizes["quota-bucket"], 1024);
+    assert!(dui.replication_info.is_empty());
+    assert_eq!(dui.tier_stats.as_ref().unwrap().tiers["COLD"].total_size, 65536);
 }
 
 #[test]
 fn go_usage_json_null_top_level_maps() {
     let dui: DataUsageInfo = serde_json::from_str(r#"{"lastUpdate":"0001-01-01T00:00:00Z","bucketsUsageInfo":null,"bucketsSizes":null,"objectsReplicationInfo":null}"#).unwrap();
-    assert!(dui.BucketsUsage.is_empty() && dui.BucketSizes.is_empty());
+    assert!(dui.buckets_usage.is_empty() && dui.bucket_sizes.is_empty());
 }

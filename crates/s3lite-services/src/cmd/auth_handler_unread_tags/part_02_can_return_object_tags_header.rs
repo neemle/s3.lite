@@ -12,30 +12,30 @@ use crate::pkg::policy::condition;
 use s3lite_ctx::Ctx;
 use super::*;
 
-pub async fn canReturnObjectTagsHeader(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, versionID: &str, existingTags: &str) -> bool {
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
+pub async fn can_return_object_tags_header(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, version_id: &str, existing_tags: &str) -> bool {
+    let req_info = logger::get_req_info(ctx);
+    if req_info.is_none() {
         return false;
     }
-    let reqInfo = reqInfo.unwrap();
-    let prevVID = reqInfo.VersionID.get();
-    reqInfo.set_version_id(versionID.to_string());
-    scopeguard::defer! { reqInfo.set_version_id(prevVID); }
+    let req_info = req_info.unwrap();
+    let prev_vid = req_info.version_id.get();
+    req_info.set_version_id(version_id.to_string());
+    scopeguard::defer! { req_info.set_version_id(prev_vid); }
 
-    if isActionExplicitlyDeniedWith(auth, ctx, r, policy::GetObjectTaggingAction, TagCtx { existing: existingTags, request: None }).await {
+    if is_action_explicitly_denied_with(auth, ctx, r, policy::GET_OBJECT_TAGGING_ACTION, TagCtx { existing: existing_tags, request: None }).await {
         return false;
     }
-    let (verAction, ok) = objectVersionAction(policy::GetObjectTaggingAction, versionID);
+    let (ver_action, ok) = object_version_action(policy::GET_OBJECT_TAGGING_ACTION, version_id);
     if ok
-        && isActionExplicitlyDeniedWith(auth, ctx, r, verAction, TagCtx { existing: existingTags, request: None }).await {
+        && is_action_explicitly_denied_with(auth, ctx, r, ver_action, TagCtx { existing: existing_tags, request: None }).await {
             return false;
         }
-    if authorizeVersionedRequestWithExistingTags(auth, ctx, r, (policy::GetObjectTaggingAction, versionID), existingTags).await == ErrNone {
+    if authorize_versioned_request_with_existing_tags(auth, ctx, r, (policy::GET_OBJECT_TAGGING_ACTION, version_id), existing_tags).await == ERR_NONE {
         return true;
     }
-    !reqInfo.Cred.read().AccessKey.is_empty() &&
+    !req_info.cred.read().access_key.is_empty() &&
         sigv4_verify::signed_header_names(r).is_some() &&
-        authorizeRequestWithExistingTagsWith(auth, ctx, r, policy::ReplicateTagsAction, existingTags).await == ErrNone
+        authorize_request_with_existing_tags_with(auth, ctx, r, policy::REPLICATE_TAGS_ACTION, existing_tags).await == ERR_NONE
 }
 
 // authorizeRequestWithUnreadTags decides whether to disclose readErr for an
@@ -48,27 +48,27 @@ pub async fn canReturnObjectTagsHeader(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHea
 // policies and return the storage error if normal authorization accepts one.
 // If no candidate passes, keep AccessDenied. This is not an exhaustive policy
 // solver. For any other error, NoSuchKey among them, the tags stay empty.
-pub async fn authorizeRequestWithUnreadTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
+pub async fn authorize_request_with_unread_tags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, read_err: impl std::borrow::Borrow<Error>) -> APIErrorCode {
     
-    let s3Err = authorizeRequestWith(auth, ctx, r, action).await;
-    if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
-        return s3Err;
+    let s3_err = authorize_request_with(auth, ctx, r, action).await;
+    if s3_err == ERR_NONE || to_api_error(ctx, read_err).http_status_code < http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
+        return s3_err;
     }
-    authorizeRequestWithTagCandidates(auth, ctx, r, action, s3Err).await
+    authorize_request_with_tag_candidates(auth, ctx, r, action, s3_err).await
 }
 
-pub(crate) async fn authorizeRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, s3Err: APIErrorCode) -> APIErrorCode {
-    for existingTags in policyExistingObjectTagsWith(auth, ctx, r, action).await.iter() {
-        if authorizeRequestWithExistingTagsWith(auth, ctx, r, action, existingTags).await == ErrNone {
-            return ErrNone;
+pub(crate) async fn authorize_request_with_tag_candidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, s3_err: APIErrorCode) -> APIErrorCode {
+    for existing_tags in policy_existing_object_tags_with(auth, ctx, r, action).await.iter() {
+        if authorize_request_with_existing_tags_with(auth, ctx, r, action, existing_tags).await == ERR_NONE {
+            return ERR_NONE;
         }
     }
-    s3Err
+    s3_err
 }
 
 // maxExistingTagCandidates bounds the tag sets tried for one request; each
 // one costs an authorization.
-pub(crate) const maxExistingTagCandidates: usize = 64;
+pub(crate) const MAX_EXISTING_TAG_CANDIDATES: usize = 64;
 
 // policyExistingObjectTags returns tag sets under which the policies that
 // authorize the request may let action through on its object: the bucket
@@ -78,88 +78,88 @@ pub(crate) const maxExistingTagCandidates: usize = 64;
 // as far as the same tags allow, keeps the Deny statements that test tags from
 // matching. The tag sets are only candidates; the regular authorization
 // decides what they allow.
-pub(crate) async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> Vec<String> {
-    let reqInfo = logger::GetReqInfo(ctx);
-    if reqInfo.is_none() {
+pub(crate) async fn policy_existing_object_tags_with(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> Vec<String> {
+    let req_info = logger::get_req_info(ctx);
+    if req_info.is_none() {
         return Vec::new();
     }
-    let reqInfo = reqInfo.unwrap();
-    let (bucket, object) = (reqInfo.BucketName.get(), reqInfo.ObjectName.get());
+    let req_info = req_info.unwrap();
+    let (bucket, object) = (req_info.bucket_name.get(), req_info.object_name.get());
     let mut allows: Vec<Vec<HashMap<String, String>>> = Vec::new(); // per policy set, the tags its Allow statements ask for
     let mut denies: Vec<Vec<HashMap<String, String>>> = Vec::new(); // per Deny statement, alternative tags that keep it from matching
     // add collects the tags of a statement that applies to action on the
     // object, whatever its conditions.
-    let add = |denies: &mut Vec<Vec<HashMap<String, String>>>, effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>, fromSet: &mut Vec<HashMap<String, String>>| {
-        let candidates = existingObjectTagsCandidatesFor(effect, conditions, values);
-        if effect == policy::Allow {
-            fromSet.extend(candidates);
+    let add = |denies: &mut Vec<Vec<HashMap<String, String>>>, effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>, from_set: &mut Vec<HashMap<String, String>>| {
+        let candidates = existing_object_tags_candidates_for(effect, conditions, values);
+        if effect == policy::ALLOW {
+            from_set.extend(candidates);
         } else if !candidates.is_empty() {
             denies.push(candidates);
         }
     };
-    if reqInfo.Cred.read().AccessKey.is_empty() {
-        let p = match auth.buckets.policy_sys.Get(&bucket).await {
+    if req_info.cred.read().access_key.is_empty() {
+        let p = match auth.buckets.policy_sys.get_value(&bucket).await {
             Ok(p) => p,
             Err(_err) => return Vec::new(),
         };
-        let values = getConditionValues(auth.iam, r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
-        let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
-        for st in p.Statements.iter() {
-            let mut matchSt = st.clone();
-            matchSt.Effect = policy::Allow;
-            matchSt.Conditions = Default::default();
-            if matchSt.IsAllowed(&policy::BucketPolicyArgs { Action: action, BucketName: bucket.clone(), ObjectName: object.clone(), ConditionValues: values.clone(), ..Default::default() }) {
-                add(&mut denies, st.Effect, &st.Conditions, &values, &mut fromSet);
+        let values = get_condition_values(auth.iam, r, &req_info.region.get(), &auth::anonymous_credentials());
+        let mut from_set: Vec<HashMap<String, String>> = Vec::new();
+        for st in p.statements.iter() {
+            let mut match_st = st.clone();
+            match_st.effect = policy::ALLOW;
+            match_st.conditions = Default::default();
+            if match_st.is_allowed(&policy::BucketPolicyArgs { action: action, bucket_name: bucket.clone(), object_name: object.clone(), condition_values: values.clone(), ..Default::default() }) {
+                add(&mut denies, st.effect, &st.conditions, &values, &mut from_set);
             }
         }
-        allows.push(fromSet);
-    } else if auth.iam.authz_plugin().is_none() && auth.iam.iam_sys.Initialized() {
-        let values = getConditionValues(auth.iam, r, "", &reqInfo.Cred.get());
-        let policySets = auth.iam.iam_sys.unreadTagPolicySets(&reqInfo.Cred.get()).await;
-        for policies in policySets.iter() {
-            let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
+        allows.push(from_set);
+    } else if auth.iam.authz_plugin().is_none() && auth.iam.iam_sys.initialized() {
+        let values = get_condition_values(auth.iam, r, "", &req_info.cred.get());
+        let policy_sets = auth.iam.iam_sys.unread_tag_policy_sets(&req_info.cred.get()).await;
+        for policies in policy_sets.iter() {
+            let mut from_set: Vec<HashMap<String, String>> = Vec::new();
             for p in policies.iter() {
-                for st in p.Statements.iter() {
-                    let mut matchSt = st.clone();
-                    matchSt.Effect = policy::Allow;
-                    matchSt.Conditions = Default::default();
-                    if matchSt.IsAllowed(&policy::Args { Action: action, BucketName: bucket.clone(), ObjectName: object.clone(), ConditionValues: values.clone(), ..Default::default() }) {
-                        add(&mut denies, st.Effect, &st.Conditions, &values, &mut fromSet);
+                for st in p.statements.iter() {
+                    let mut match_st = st.clone();
+                    match_st.effect = policy::ALLOW;
+                    match_st.conditions = Default::default();
+                    if match_st.is_allowed(&policy::Args { action: action, bucket_name: bucket.clone(), object_name: object.clone(), condition_values: values.clone(), ..Default::default() }) {
+                        add(&mut denies, st.effect, &st.conditions, &values, &mut from_set);
                     }
                 }
             }
-            allows.push(fromSet);
+            allows.push(from_set);
         }
     }
     allows.extend(denies);
-    combineExistingObjectTags(allows)
+    combine_existing_object_tags(allows)
 }
 
 // unreadTagMappings reuses the normal user/group mapping lookup without lazy
 // storage reads. Missing cache entries contribute no candidates; the regular
 // authorization still decides whether any candidate is allowed.
-pub(crate) struct unreadTagMappings {
-    pub IAMStoreSys: Arc<IAMStoreSys>,
+pub(crate) struct UnreadTagMappings {
+    pub iam_store_sys: Arc<IAMStoreSys>,
 }
 
-impl std::ops::Deref for unreadTagMappings {
+impl std::ops::Deref for UnreadTagMappings {
     type Target = IAMStoreSys;
     fn deref(&self) -> &IAMStoreSys {
-        &self.IAMStoreSys
+        &self.iam_store_sys
     }
 }
 
 #[async_trait::async_trait]
-impl iamMappingLoader for unreadTagMappings {
-    fn getUsersSysType(&self) -> UsersSysType {
-        self.IAMStoreSys.IAMStorageAPI.getUsersSysType()
+impl IamMappingLoader for UnreadTagMappings {
+    fn get_users_sys_type(&self) -> UsersSysType {
+        self.iam_store_sys.iam_storage_api.get_users_sys_type()
     }
 
-    async fn loadMappedPolicy(&self, _ctx: &Ctx, _name: &str, _userType: IAMUserType, _isGroup: bool, _m: &MappedPolicyMap) -> Result<()> {
+    async fn load_mapped_policy(&self, _ctx: &Ctx, _name: &str, _user_type: IAMUserType, _is_group: bool, _m: &MappedPolicyMap) -> Result<()> {
         Err(IamError::NoSuchPolicy.into())
     }
 
-    async fn loadGroup(&self, _ctx: &Ctx, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+    async fn load_group(&self, _ctx: &Ctx, _name: &str, _m: &mut HashMap<String, GroupInfo>) -> Result<()> {
         Err(IamError::NoSuchGroup.into())
     }
 }
@@ -169,37 +169,37 @@ impl IAMSys {
     // and session policies remain separate because both must allow the request.
     // This only supplies candidates, so identity, claims and policy validity are
     // left to the normal authorization on each candidate.
-    pub(crate) async fn unreadTagPolicySets(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
-        let derived = cred.IsTemp() || cred.IsServiceAccount();
-        let mut name = cred.AccessKey.clone();
+    pub(crate) async fn unread_tag_policy_sets(&self, cred: &auth::Credentials) -> Vec<Vec<policy::Policy>> {
+        let derived = cred.is_temp() || cred.is_service_account();
+        let mut name = cred.access_key.clone();
         if derived {
-            name = cred.ParentUser.clone();
+            name = cred.parent_user.clone();
         }
         let store = self.store();
         let cache = store.rlock();
         let mut names: Vec<String> = Vec::new();
-        let roleARN = (policy::Args { Claims: cred.Claims.clone(), ..Default::default() }).GetRoleArn();
-        if name == self.auth.iam.active_cred.read().AccessKey {
-        } else if derived && !roleARN.is_empty() {
-            let parsed = match arn::Parse(&roleARN) {
+        let role_arn = (policy::Args { claims: cred.claims.clone(), ..Default::default() }).get_role_arn();
+        if name == self.auth.iam.active_cred.read().access_key {
+        } else if derived && !role_arn.is_empty() {
+            let parsed = match arn::parse_text(&role_arn) {
                 Ok(p) => p,
                 Err(_err) => return Vec::new(),
             };
-            names = newMappedPolicy(&self.rolesMap.read().get(&parsed).cloned().unwrap_or_default()).toSlice();
+            names = new_mapped_policy(&self.roles_map.read().get(&parsed).cloned().unwrap_or_default()).to_slice();
         } else {
-            let loader = unreadTagMappings { IAMStoreSys: store.clone() };
-            match cache.policyDBGet(&loader, &name, false, false).await {
+            let loader = UnreadTagMappings { iam_store_sys: store.clone() };
+            match cache.policy_db_get(&loader, &name, false, false).await {
                 Ok((n, _)) => names = n,
                 Err(_err) => return Vec::new(),
             }
-            let groups = match cache.policyDBGetGroups(&loader, !names.is_empty(), &cred.Groups).await {
+            let groups = match cache.policy_db_get_groups(&loader, !names.is_empty(), &cred.groups).await {
                 Ok(g) => g,
                 Err(_err) => return Vec::new(),
             };
             names.extend(groups);
             if derived && names.is_empty() {
-                let (claims, _) = policy::GetPoliciesFromClaims(&cred.Claims, &self.iamPolicyClaimNameOpenID());
-                names = claims.ToSlice();
+                let (claims, _) = policy::get_policies_from_claims(&cred.claims, &self.iam_policy_claim_name_open_id());
+                names = claims.to_slice();
             }
         }
 
@@ -207,13 +207,13 @@ impl IAMSys {
         names.sort();
         names.dedup();
         for name in names.iter() {
-            if let Some(doc) = cache.iamPolicyDocsMap.get(name) {
-                sets[0].push(doc.Policy.clone());
+            if let Some(doc) = cache.iam_policy_docs_map.get(name) {
+                sets[0].push(doc.policy.clone());
             }
         }
-        if derived && (cred.IsTemp() || cred.Claims.get(&iamPolicyClaimNameSA()).and_then(|v| v.as_str()) != Some(inheritedPolicyType))
-            && let Some(sp) = cred.Claims.get(sessionPolicyNameExtracted.as_str()).and_then(|v| v.as_str())
-                && let Ok(p) = policy::ParseConfig(&mut std::io::Cursor::new(sp.as_bytes())) {
+        if derived && (cred.is_temp() || cred.claims.get(&iam_policy_claim_name_sa()).and_then(|v| v.as_str()) != Some(INHERITED_POLICY_TYPE))
+            && let Some(sp) = cred.claims.get(SESSION_POLICY_NAME_EXTRACTED.as_str()).and_then(|v| v.as_str())
+                && let Ok(p) = policy::parse_config(&mut std::io::Cursor::new(sp.as_bytes())) {
                     sets.push(vec![p]);
                 }
         sets
@@ -224,15 +224,15 @@ impl IAMSys {
 // Allow set and each tag-dependent Deny. A set may also contribute no tags:
 // another statement or another set may already supply what it needs. First
 // values win conflicts; the normal authorization decides whether they work.
-pub(crate) fn combineExistingObjectTags(sets: Vec<Vec<HashMap<String, String>>>) -> Vec<String> {
+pub(crate) fn combine_existing_object_tags(sets: Vec<Vec<HashMap<String, String>>>) -> Vec<String> {
     let mut combos: Vec<HashMap<String, String>> = vec![HashMap::new()];
-    for fromSet in sets {
-        let mut fromSet: Vec<Option<HashMap<String, String>>> = uniqueExistingObjectTagMaps(fromSet).into_iter().map(Some).collect();
-        fromSet.push(None);
+    for from_set in sets {
+        let mut from_set: Vec<Option<HashMap<String, String>>> = unique_existing_object_tag_maps(from_set).into_iter().map(Some).collect();
+        from_set.push(None);
         let mut next: Vec<HashMap<String, String>> = Vec::new();
-        let mut seen = set::NewStringSet();
+        let mut seen = set::new_string_set();
         'combinations: for combo in combos.iter() {
-            for addition in fromSet.iter() {
+            for addition in from_set.iter() {
                 let mut merged = combo.clone();
                 if let Some(addition) = addition {
                     for (k, v) in addition.iter() {
@@ -241,16 +241,16 @@ pub(crate) fn combineExistingObjectTags(sets: Vec<Vec<HashMap<String, String>>>)
                         }
                     }
                 }
-                let t = match tags::MapToObjectTags(&merged) {
+                let t = match tags::map_to_object_tags(&merged) {
                     Ok(t) => t,
                     Err(_err) => continue,
                 };
-                if seen.Contains(&t.String()) {
+                if seen.includes(&t.string()) {
                     continue;
                 }
-                seen.Add(t.String());
+                seen.add_entry(t.string());
                 next.push(merged);
-                if next.len() == maxExistingTagCandidates {
+                if next.len() == MAX_EXISTING_TAG_CANDIDATES {
                     break 'combinations;
                 }
             }
@@ -260,8 +260,8 @@ pub(crate) fn combineExistingObjectTags(sets: Vec<Vec<HashMap<String, String>>>)
     let mut candidates: Vec<String> = Vec::new();
     for combo in combos.iter() {
         if !combo.is_empty() { // empty tags were already authorized
-            let t = tags::MapToObjectTags(combo).unwrap();
-            candidates.push(t.String());
+            let t = tags::map_to_object_tags(combo).unwrap();
+            candidates.push(t.string());
         }
     }
     candidates
@@ -274,73 +274,73 @@ pub(crate) fn combineExistingObjectTags(sets: Vec<Vec<HashMap<String, String>>>)
 // one failing key. It tries the values named in the conditions, with policy
 // variables resolved, wildcard fillers, and absence, then lets the policy
 // engine decide whether each candidate really satisfies the conditions.
-pub(crate) fn existingObjectTagsCandidatesFor(effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Vec<HashMap<String, String>> {
+pub(crate) fn existing_object_tags_candidates_for(effect: policy::Effect, conditions: &condition::Functions, values: &HashMap<String, Vec<String>>) -> Vec<HashMap<String, String>> {
     // Each function tests one key, so the tests of one tag pass or fail
     // whatever the other tags are.
-    let mut byKey: HashMap<String, condition::Functions> = HashMap::new();
+    let mut by_key: HashMap<String, condition::Functions> = HashMap::new();
     for f in conditions.iter() {
-        for key in condition::NewFunctions(f.clone()).Keys().iter() {
-            if key.Is(condition::ExistingObjectTag) {
-                byKey.entry(key.Name()).or_default().push(f.clone());
+        for key in condition::new_functions(f.clone()).key_list().iter() {
+            if key.is(condition::EXISTING_OBJECT_TAG) {
+                by_key.entry(key.name()).or_default().push(f.clone());
             }
         }
     }
-    if byKey.is_empty() {
+    if by_key.is_empty() {
         return Vec::new();
     }
 
-    let mut keys: Vec<String> = byKey.keys().cloned().collect();
+    let mut keys: Vec<String> = by_key.keys().cloned().collect();
     keys.sort();
     // existingObjectTagValues mutates values; work on a copy per call
-    if effect == policy::Deny {
+    if effect == policy::DENY {
         let mut candidates: Vec<HashMap<String, String>> = Vec::new();
         for key in keys.iter() {
             let mut vals = values.clone();
-            candidates.extend(existingObjectTagValues(key, key.trim_start_matches(&(condition::ExistingObjectTag.Name() + "/")), &byKey[key], &mut vals, false));
+            candidates.extend(existing_object_tag_values(key, key.trim_start_matches(&(condition::EXISTING_OBJECT_TAG.name() + "/")), &by_key[key], &mut vals, false));
         }
-        return uniqueExistingObjectTagMaps(candidates);
+        return unique_existing_object_tag_maps(candidates);
     }
 
     let mut candidates: Vec<HashMap<String, String>> = vec![HashMap::new()];
     for key in keys.iter() {
         let mut vals = values.clone();
-        let keyCandidates = existingObjectTagValues(key, key.trim_start_matches(&(condition::ExistingObjectTag.Name() + "/")), &byKey[key], &mut vals, true);
-        if keyCandidates.is_empty() {
+        let key_candidates = existing_object_tag_values(key, key.trim_start_matches(&(condition::EXISTING_OBJECT_TAG.name() + "/")), &by_key[key], &mut vals, true);
+        if key_candidates.is_empty() {
             return Vec::new();
         }
-        let mut next: Vec<HashMap<String, String>> = Vec::with_capacity(std::cmp::min(maxExistingTagCandidates, candidates.len() * keyCandidates.len()));
+        let mut next: Vec<HashMap<String, String>> = Vec::with_capacity(std::cmp::min(MAX_EXISTING_TAG_CANDIDATES, candidates.len() * key_candidates.len()));
         for base in candidates.iter() {
-            for keyCandidate in keyCandidates.iter() {
+            for key_candidate in key_candidates.iter() {
                 let mut merged = base.clone();
-                for (k, v) in keyCandidate.iter() {
+                for (k, v) in key_candidate.iter() {
                     merged.insert(k.clone(), v.clone());
                 }
                 next.push(merged);
-                if next.len() == maxExistingTagCandidates {
+                if next.len() == MAX_EXISTING_TAG_CANDIDATES {
                     break;
                 }
             }
-            if next.len() == maxExistingTagCandidates {
+            if next.len() == MAX_EXISTING_TAG_CANDIDATES {
                 break;
             }
         }
         candidates = next;
     }
-    uniqueExistingObjectTagMaps(candidates)
+    unique_existing_object_tag_maps(candidates)
 }
 
-pub(crate) fn uniqueExistingObjectTagMaps(candidates: Vec<HashMap<String, String>>) -> Vec<HashMap<String, String>> {
-    let mut seen = set::NewStringSet();
+pub(crate) fn unique_existing_object_tag_maps(candidates: Vec<HashMap<String, String>>) -> Vec<HashMap<String, String>> {
+    let mut seen = set::new_string_set();
     let mut unique: Vec<HashMap<String, String>> = Vec::with_capacity(candidates.len());
     for candidate in candidates {
-        let t = match tags::MapToObjectTags(&candidate) {
+        let t = match tags::map_to_object_tags(&candidate) {
             Ok(t) => t,
             Err(_err) => continue,
         };
-        if seen.Contains(&t.String()) {
+        if seen.includes(&t.string()) {
             continue;
         }
-        seen.Add(t.String());
+        seen.add_entry(t.string());
         unique.push(candidate);
     }
     unique

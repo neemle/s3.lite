@@ -10,102 +10,102 @@ use crate::internal::logger;
 use super::*;
 
 impl ReplicationPool {
-    pub(crate) async fn persistMRF(self: Arc<Self>) {
+    pub(crate) async fn persist_mrf(self: Arc<Self>) {
         let p = self;
         if !p.initialized() {
             return;
         }
 
         let mut entries: HashMap<String, MRFReplicateEntry> = HashMap::new();
-        let mTimer = tokio::time::sleep(mrfSaveInterval);
-        tokio::pin!(mTimer);
+        let m_timer = tokio::time::sleep(MRF_SAVE_INTERVAL);
+        tokio::pin!(m_timer);
 
         // saveMRFToDisk closure of the Go source, as a local async fn over (p, entries)
-        async fn saveMRFToDisk(p: &Arc<ReplicationPool>, entries: &mut HashMap<String, MRFReplicateEntry>) {
+        async fn save_mrf_to_disk(p: &Arc<ReplicationPool>, entries: &mut HashMap<String, MRFReplicateEntry>) {
             if entries.is_empty() {
                 return;
             }
 
             // queue all entries for healing before overwriting the node mrf file
-            if !contextCanceled(&p.ctx) {
-                let _ = p.queueMRFHeal().await;
+            if !context_canceled(&p.ctx) {
+                let _ = p.queue_mrf_heal().await;
             }
 
-            p.saveMRFEntries(&p.ctx, entries).await;
+            p.save_mrf_entries(&p.ctx, entries).await;
 
             *entries = HashMap::new();
         }
         loop {
-            let saveRx = p.mrfSaveChRx.clone();
+            let save_rx = p.mrf_save_ch_rx.clone();
             tokio::select! {
-                _ = &mut mTimer => {
-                    saveMRFToDisk(&p, &mut entries).await;
-                    mTimer.set(tokio::time::sleep(mrfSaveInterval));
+                _ = &mut m_timer => {
+                    save_mrf_to_disk(&p, &mut entries).await;
+                    m_timer.set(tokio::time::sleep(MRF_SAVE_INTERVAL));
                 }
                 _ = p.ctx.cancelled() => {
-                    let _ = p.mrfStopCh.try_send(());
-                    saveRx.lock().await.close(); // xioutil.SafeClose(p.mrfSaveCh)
+                    let _ = p.mrf_stop_ch.try_send(());
+                    save_rx.lock().await.close(); // xioutil.SafeClose(p.mrfSaveCh)
                     // We try to save if possible, but we don't care beyond that.
-                    saveMRFToDisk(&p, &mut entries).await;
+                    save_mrf_to_disk(&p, &mut entries).await;
                     return;
                 }
-                e = async { saveRx.lock().await.recv().await } => {
+                e = async { save_rx.lock().await.recv().await } => {
                     let Some(e) = e else { return };
-                    entries.insert(e.versionID.clone(), e);
+                    entries.insert(e.version_id.clone(), e);
 
-                    if entries.len() >= mrfMaxEntries {
-                        saveMRFToDisk(&p, &mut entries).await;
+                    if entries.len() >= MRF_MAX_ENTRIES {
+                        save_mrf_to_disk(&p, &mut entries).await;
                     }
                 }
             }
         }
     }
 
-    pub(crate) fn queueMRFSave(&self, entry: MRFReplicateEntry) {
+    pub(crate) fn queue_mrf_save(&self, entry: MRFReplicateEntry) {
         let p = self;
         if !p.initialized() {
             return;
         }
-        if entry.RetryCount > mrfRetryLimit {
+        if entry.retry_count > MRF_RETRY_LIMIT {
             // let scanner catch up if retry count exceeded
-            p.stats.mrfStats.TotalDroppedCount.fetch_add(1, Ordering::SeqCst);
-            p.stats.mrfStats.TotalDroppedBytes.fetch_add(entry.sz as u64, Ordering::SeqCst);
-            replLogOnceIf(&GlobalContext, anyhow!("Replication MRF retry limit reached; further repair is deferred to the scanner"), "replication-mrf-retry-limit", &[logger::WarningKind]);
+            p.stats.mrf_stats.total_dropped_count.fetch_add(1, Ordering::SeqCst);
+            p.stats.mrf_stats.total_dropped_bytes.fetch_add(entry.sz as u64, Ordering::SeqCst);
+            repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Replication MRF retry limit reached; further repair is deferred to the scanner"), "replication-mrf-retry-limit", &[logger::WARNING_KIND]);
             return;
         }
 
         // select { case <-GlobalContext.Done(): return; case <-p.mrfStopCh: return; default: ... }
-        if GlobalContext.err().is_some() {
+        if GLOBAL_CONTEXT.err().is_some() {
             return;
         }
-        if let Ok(mut rx) = p.mrfStopChRx.try_lock()
+        if let Ok(mut rx) = p.mrf_stop_ch_rx.try_lock()
             && rx.try_recv().is_ok() {
                 return;
             }
-        if p.mrfSaveCh.try_send(entry.clone()).is_err() {
-            p.stats.mrfStats.TotalDroppedCount.fetch_add(1, Ordering::SeqCst);
-            p.stats.mrfStats.TotalDroppedBytes.fetch_add(entry.sz as u64, Ordering::SeqCst);
-            replLogOnceIf(&GlobalContext, anyhow!("Replication MRF queue is full; dropped entries will need scanner repair"), "replication-mrf-queue-full", &[logger::WarningKind]);
+        if p.mrf_save_ch.try_send(entry.clone()).is_err() {
+            p.stats.mrf_stats.total_dropped_count.fetch_add(1, Ordering::SeqCst);
+            p.stats.mrf_stats.total_dropped_bytes.fetch_add(entry.sz as u64, Ordering::SeqCst);
+            repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Replication MRF queue is full; dropped entries will need scanner repair"), "replication-mrf-queue-full", &[logger::WARNING_KIND]);
         }
     }
 
-    pub(crate) async fn persistToDrive(&self, ctx: &Ctx, v: MRFReplicateEntries) {
+    pub(crate) async fn persist_to_drive(&self, ctx: &Ctx, v: MRFReplicateEntries) {
         // TODO(port): io.Pipe + msgp.Writer goroutine replaced by an in-memory buffer (4-byte header + msgpack body).
-        let newReader = || -> std::io::Cursor<Vec<u8>> {
+        let new_reader = || -> std::io::Cursor<Vec<u8>> {
             // Initialize MRF meta header.
             let mut data: Vec<u8> = vec![0u8; 4];
-            data[0..2].copy_from_slice(&(mrfMetaFormat as u16).to_le_bytes());
-            data[2..4].copy_from_slice(&(mrfMetaVersion as u16).to_le_bytes());
-            let body = v.MarshalMsg(Vec::new()).unwrap_or_default(); // v.EncodeMsg(mw)
+            data[0..2].copy_from_slice(&(MRF_META_FORMAT as u16).to_le_bytes());
+            data[2..4].copy_from_slice(&(MRF_META_VERSION as u16).to_le_bytes());
+            let body = v.marshal_msg(Vec::new()).unwrap_or_default(); // v.EncodeMsg(mw)
             data.extend_from_slice(&body);
             std::io::Cursor::new(data)
         };
 
-        let localDrives = self.app.infra.drives.snapshot();
+        let local_drives = self.app.infra.drives.snapshot();
 
-        for localDrive in localDrives.iter().flatten() {
-            let mut r = newReader();
-            let err = localDrive.CreateFile(ctx, String::new(), StoragePath::new(self.objLayer.sys_dirs().meta().to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", self.app.rt.local_node_name_hex.read())])), FileSource { size: -1, reader: &mut r }).await;
+        for local_drive in local_drives.iter().flatten() {
+            let mut r = new_reader();
+            let err = local_drive.create_file(ctx, String::new(), StoragePath::new(self.obj_layer.sys_dirs().meta().to_string(), path_join(&[&REPLICATION_MRF_DIR, &format!("{}.bin", self.app.rt.local_node_name_hex.read())])), FileSource { size: -1, reader: &mut r }).await;
             if err.is_ok() {
                 break;
             }
@@ -113,29 +113,29 @@ impl ReplicationPool {
     }
 
     /// save mrf entries to nodenamehex.bin
-    pub(crate) async fn saveMRFEntries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
+    pub(crate) async fn save_mrf_entries(&self, ctx: &Ctx, entries: &HashMap<String, MRFReplicateEntry>) {
         let p = self;
         if !p.initialized() {
             return;
         }
-        p.stats.mrfStats.LastFailedCount.store(entries.len() as u64, Ordering::SeqCst);
+        p.stats.mrf_stats.last_failed_count.store(entries.len() as u64, Ordering::SeqCst);
         if entries.is_empty() {
             return;
         }
 
         let v = MRFReplicateEntries {
-            Entries: entries.clone(),
-            Version: mrfMetaVersion,
+            entries: entries.clone(),
+            version: MRF_META_VERSION,
         };
 
-        p.persistToDrive(ctx, v).await;
+        p.persist_to_drive(ctx, v).await;
     }
 
     /// load mrf entries from disk
-    pub(crate) async fn loadMRF(&self) -> Result<MRFReplicateEntries> {
+    pub(crate) async fn load_mrf(&self) -> Result<MRFReplicateEntries> {
         let p = self;
-        let mut mrfRec = MRFReplicateEntries::default();
-        let loadMRF = |mut rc: Box<dyn tokio::io::AsyncRead + Unpin + Send>| async move {
+        let mut mrf_rec = MRFReplicateEntries::default();
+        let load_mrf = |mut rc: Box<dyn tokio::io::AsyncRead + Unpin + Send>| async move {
             // defer rc.Close(): dropped on return
             let mut re = MRFReplicateEntries::default();
             if !p.initialized() {
@@ -148,12 +148,12 @@ impl ReplicationPool {
             }
             // Read resync meta header
             let format = u16::from_le_bytes([data[0], data[1]]);
-            if format as i32 == mrfMetaFormat {
+            if format as i32 == MRF_META_FORMAT {
             } else {
                 return Err(anyhow!("replication mrf: unknown format: {format}"));
             }
             let version = u16::from_le_bytes([data[2], data[3]]);
-            if version as i32 == mrfMetaVersion {
+            if version as i32 == MRF_META_VERSION {
             } else {
                 return Err(anyhow!("replication mrf: unknown version: {version}"));
             }
@@ -163,23 +163,23 @@ impl ReplicationPool {
             let mut rest: Vec<u8> = Vec::new();
             let _ = tokio::io::AsyncReadExt::read_to_end(&mut rc, &mut rest).await;
             let mut parsed = MRFReplicateEntries::default();
-            if parsed.UnmarshalMsg(&rest).is_ok() {
+            if parsed.unmarshal_msg(&rest).is_ok() {
                 re = parsed; // re.DecodeMsg(msgp.NewReader(rc))
             }
 
             Ok(re)
         };
 
-        let localDrives = p.app.infra.drives.snapshot();
+        let local_drives = p.app.infra.drives.snapshot();
 
-        for localDrive in localDrives.iter().flatten() {
-            let Ok(rc) = localDrive
-                .ReadFileStream(
+        for local_drive in local_drives.iter().flatten() {
+            let Ok(rc) = local_drive
+                .read_file_stream(
                     &p.ctx,
                     StoragePath::new(
-                        p.objLayer.sys_dirs().meta().to_string(),
-                        pathJoin(&[
-                            &replicationMRFDir,
+                        p.obj_layer.sys_dirs().meta().to_string(),
+                        path_join(&[
+                            &REPLICATION_MRF_DIR,
                             &format!("{}.bin", p.app.rt.local_node_name_hex.read()),
                         ]),
                     ),
@@ -191,46 +191,46 @@ impl ReplicationPool {
                 continue;
             };
 
-            mrfRec = match loadMRF(rc).await {
+            mrf_rec = match load_mrf(rc).await {
                 Err(_) => continue,
                 Ok(r) => r,
             };
 
             // finally delete the file after processing mrf entries
-            let _ = localDrive.Delete(&p.ctx, p.objLayer.sys_dirs().meta().to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", p.app.rt.local_node_name_hex.read())]), DeleteOptions::default()).await;
+            let _ = local_drive.delete(&p.ctx, p.obj_layer.sys_dirs().meta().to_string(), path_join(&[&REPLICATION_MRF_DIR, &format!("{}.bin", p.app.rt.local_node_name_hex.read())]), DeleteOptions::default()).await;
             break;
         }
 
-        Ok(mrfRec)
+        Ok(mrf_rec)
     }
 
-    pub(crate) async fn processMRF(self: Arc<Self>) {
+    pub(crate) async fn process_mrf(self: Arc<Self>) {
         let p = self;
         if !p.initialized() {
             return;
         }
-        let pTimer = tokio::time::sleep(mrfQueueInterval);
-        tokio::pin!(pTimer);
+        let p_timer = tokio::time::sleep(MRF_QUEUE_INTERVAL);
+        tokio::pin!(p_timer);
         loop {
             tokio::select! {
-                _ = &mut pTimer => {
+                _ = &mut p_timer => {
                     // skip healing if all targets are offline
-                    let mut offlineCnt = 0;
-                    let tgts = p.app.repl.bucket_target_sys.ListTargets(&p.ctx, "", "");
+                    let mut offline_cnt = 0;
+                    let tgts = p.app.repl.bucket_target_sys.list_targets(&p.ctx, "", "");
                     for tgt in tgts.iter() {
-                        if p.app.repl.bucket_target_sys.isOffline(&tgt.URL()) {
-                            offlineCnt += 1;
+                        if p.app.repl.bucket_target_sys.is_offline(&tgt.url()) {
+                            offline_cnt += 1;
                         }
                     }
-                    if tgts.len() == offlineCnt {
-                        pTimer.set(tokio::time::sleep(mrfQueueInterval));
+                    if tgts.len() == offline_cnt {
+                        p_timer.set(tokio::time::sleep(MRF_QUEUE_INTERVAL));
                         continue;
                     }
-                    if let Err(err) = p.queueMRFHeal().await
-                        && !osIsNotExist(&err) {
-                            replLogIf(&p.ctx, err, &[]);
+                    if let Err(err) = p.queue_mrf_heal().await
+                        && !os_is_not_exist(&err) {
+                            repl_log_if(&p.ctx, err, &[]);
                         }
-                    pTimer.set(tokio::time::sleep(mrfQueueInterval));
+                    p_timer.set(tokio::time::sleep(MRF_QUEUE_INTERVAL));
                 }
                 _ = p.ctx.cancelled() => {
                     return;
@@ -240,43 +240,43 @@ impl ReplicationPool {
     }
 
     /// process sends error logs to the heal channel for an attempt to heal replication.
-    pub(crate) async fn queueMRFHeal(self: &Arc<Self>) -> Result<()> {
+    pub(crate) async fn queue_mrf_heal(self: &Arc<Self>) -> Result<()> {
         let p = self;
-        let _g = p.mrfMU.lock().await;
+        let _g = p.mrf_mu.lock().await;
 
         if !p.initialized() {
             return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
         }
 
-        let mrfRec = p.loadMRF().await?;
+        let mrf_rec = p.load_mrf().await?;
 
         // queue replication heal in a goroutine to avoid holding up mrf save routine
         let p2 = p.clone();
         tokio::spawn(async move {
             let p = p2;
-            for (vID, e) in mrfRec.Entries.iter() {
+            for (v_id, e) in mrf_rec.entries.iter() {
                 let ctx = p.ctx.with_timeout(Duration::from_secs(1)); // Do not waste more than a second on this.
 
-                let res = p.objLayer.GetObjectInfo(&ctx, &e.Bucket, &e.Object, ObjectOptions {
-                    VersionID: vID.clone(),
+                let res = p.obj_layer.get_object_info(&ctx, &e.bucket, &e.object, ObjectOptions {
+                    version_id: v_id.clone(),
                     ..Default::default()
                 }).await;
                 ctx.cancel();
                 // TODO(port): Go returns the populated ObjectInfo together with the 405 error; Result<ObjectInfo> cannot carry both.
                 let (oi, err) = match res {
                     Ok(oi) => (oi, None),
-                    Err(e) => (objectInfoOfErr(&e).unwrap_or_default(), Some(e)),
+                    Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
                 };
                 // A versioned marker lookup returns its metadata with a 405. Only
                 // accept that error with a real, matching marker identity.
-                let validMarker = err.as_ref().is_some_and(isErrMethodNotAllowed) && oi.DeleteMarker &&
-                    !vID.is_empty() && oi.VersionID == *vID && !tIsZero(&oi.ModTime) &&
-                    oi.Bucket == e.Bucket && !oi.Name.is_empty() && oi.Name == decodeDirObject(&e.Object);
-                if err.is_some() && !validMarker || oi.Name.is_empty() {
+                let valid_marker = err.as_ref().is_some_and(is_err_method_not_allowed) && oi.delete_marker &&
+                    !v_id.is_empty() && oi.version_id == *v_id && !t_is_zero(&oi.mod_time) &&
+                    oi.bucket == e.bucket && !oi.name.is_empty() && oi.name == decode_dir_object(&e.object);
+                if err.is_some() && !valid_marker || oi.name.is_empty() {
                     continue;
                 }
 
-                QueueReplicationHeal(p.app, &p.ctx, &e.Bucket, oi, e.RetryCount).await;
+                queue_replication_heal(p.app, &p.ctx, &e.bucket, oi, e.retry_count).await;
             }
         });
 
@@ -289,26 +289,26 @@ impl ReplicationPool {
     }
 
     /// getMRF returns MRF entries for this node.
-    pub async fn getMRF(&self, ctx: &Ctx, bucket: &str) -> Result<tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>> {
-        let mrfRec = self.loadMRF().await?;
+    pub async fn get_mrf(&self, ctx: &Ctx, bucket: &str) -> Result<tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>> {
+        let mrf_rec = self.load_mrf().await?;
 
-        let (mrfCh, mrfRx) = tokio::sync::mpsc::channel::<admin_types::ReplicationMRF>(100);
+        let (mrf_ch, mrf_rx) = tokio::sync::mpsc::channel::<admin_types::ReplicationMRF>(100);
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
         let app = self.app;
         tokio::spawn(async move {
             // defer xioutil.SafeClose(mrfCh): dropped at task end
-            for (vID, e) in mrfRec.Entries.iter() {
-                if !bucket.is_empty() && e.Bucket != bucket {
+            for (v_id, e) in mrf_rec.entries.iter() {
+                if !bucket.is_empty() && e.bucket != bucket {
                     continue;
                 }
                 tokio::select! {
-                    _ = mrfCh.send(admin_types::ReplicationMRF {
-                        NodeName: app.rt.local_node_name.read().clone(),
-                        Object: e.Object.clone(),
-                        VersionID: vID.clone(),
-                        Bucket: e.Bucket.clone(),
-                        RetryCount: e.RetryCount,
+                    _ = mrf_ch.send(admin_types::ReplicationMRF {
+                        node_name: app.rt.local_node_name.read().clone(),
+                        object: e.object.clone(),
+                        version_id: v_id.clone(),
+                        bucket: e.bucket.clone(),
+                        retry_count: e.retry_count,
                         ..Default::default()
                     }) => {}
                     _ = ctx.cancelled() => {
@@ -318,39 +318,39 @@ impl ReplicationPool {
             }
         });
 
-        Ok(mrfRx)
+        Ok(mrf_rx)
     }
 }
 
 /// validateReplicationDestinationOptions is used to configure the validation of the replication destination.
 /// validateReplicationDestination uses this to configure the validation.
 #[derive(Default)]
-pub struct validateReplicationDestinationOptions {
-    pub CheckRemoteBucket: bool,
-    pub CheckReady: bool,
+pub struct ValidateReplicationDestinationOptions {
+    pub check_remote_bucket: bool,
+    pub check_ready: bool,
 
-    pub checkReadyErr: dashmap::DashMap<String, Option<Arc<Error>>>, // sync.Map
+    pub check_ready_err: dashmap::DashMap<String, Option<Arc<Error>>>, // sync.Map
 }
 
-pub(crate) async fn getCRCMeta(cfg: &'static ConfigState, oi: &ObjectInfo, partNum: i32, h: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
+pub(crate) async fn get_crc_meta(cfg: &'static ConfigState, oi: &ObjectInfo, part_num: i32, h: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
     let mut meta: HashMap<String, String> = HashMap::new();
     let hdr = h.cloned().unwrap_or_default();
-    let (cs, isMP) = oi.decryptChecksums(cfg, partNum, &hdr).await;
+    let (cs, is_mp) = oi.decrypt_checksums(cfg, part_num, &hdr).await;
     let cs = cs.unwrap_or_default();
     for (k, v) in cs.iter() {
-        if k == xhttp::AmzChecksumType {
+        if k == xhttp::AMZ_CHECKSUM_TYPE {
             continue;
         }
-        let cktype = hash::ChecksumStringToType(k);
-        if cktype.IsSet() {
-            meta.insert(cktype.Key(), v.clone());
-            meta.insert(xhttp::AmzChecksumAlgo.to_string(), cktype.String());
+        let cktype = hash::checksum_string_to_type(k);
+        if cktype.is_set() {
+            meta.insert(cktype.key(), v.clone());
+            meta.insert(xhttp::AMZ_CHECKSUM_ALGO.to_string(), cktype.string());
             // Without the type the target creates a COMPOSITE multipart
             // upload and rejects the full object CRC on completion.
-            if isMP && cktype.CanMerge() && cs.get(xhttp::AmzChecksumType).map(std::string::String::as_str) == Some(xhttp::AmzChecksumTypeFullObject) {
-                meta.insert(xhttp::AmzChecksumType.to_string(), xhttp::AmzChecksumTypeFullObject.to_string());
+            if is_mp && cktype.can_merge() && cs.get(xhttp::AMZ_CHECKSUM_TYPE).map(std::string::String::as_str) == Some(xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT) {
+                meta.insert(xhttp::AMZ_CHECKSUM_TYPE.to_string(), xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT.to_string());
             }
         }
     }
-    (meta, isMP)
+    (meta, is_mp)
 }

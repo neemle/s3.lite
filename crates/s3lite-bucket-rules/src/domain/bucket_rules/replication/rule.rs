@@ -8,31 +8,31 @@ use crate::prelude::*;
 pub type Status = String;
 
 // Supported status types
-pub const Enabled: &str = "Enabled";
-pub const Disabled: &str = "Disabled";
+pub const ENABLED: &str = "Enabled";
+pub const DISABLED: &str = "Disabled";
 
 /// DeleteMarkerReplication - whether delete markers are replicated:
 /// https://docs.aws.amazon.com/AmazonS3/latest/dev/replication-add-config.html
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeleteMarkerReplication {
     #[serde(rename = "Status", default)]
-    pub Status: Status, // should be set to "Disabled" by default
+    pub status: Status, // should be set to "Disabled" by default
 }
 
 impl DeleteMarkerReplication {
     /// IsEmpty returns true if DeleteMarkerReplication is not set
-    pub fn IsEmpty(&self) -> bool {
-        self.Status.len() == 0
+    pub fn is_blank(&self) -> bool {
+        self.status.len() == 0
     }
 
     /// Validate validates whether the status is disabled.
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         let d = self;
-        if d.IsEmpty() {
-            return Err(errClone(&ReplicationRuleError::DeleteMarkerReplicationMissing));
+        if d.is_blank() {
+            return Err(err_clone(&ReplicationRuleError::DeleteMarkerReplicationMissing));
         }
-        if d.Status != Disabled && d.Status != Enabled {
-            return Err(errClone(&ReplicationRuleError::InvalidDeleteMarkerReplicationStatus));
+        if d.status != DISABLED && d.status != ENABLED {
+            return Err(err_clone(&ReplicationRuleError::InvalidDeleteMarkerReplicationStatus));
         }
         Ok(())
     }
@@ -43,53 +43,54 @@ impl DeleteMarkerReplication {
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct DeleteReplication {
     #[serde(rename = "Status")]
-    pub Status: Status, // should be set to "Disabled" by default
+    pub status: Status, // should be set to "Disabled" by default
 }
 
 /// type deleteReplication DeleteReplication (sub-type without the custom UnmarshalXML)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct deleteReplication {
+#[serde(rename = "deleteReplication")]
+pub(crate) struct PlainDeleteReplication {
     #[serde(rename = "Status", default)]
-    pub Status: Status,
+    pub status: Status,
 }
 
 impl DeleteReplication {
     /// IsEmpty returns true if DeleteReplication is not set
-    pub fn IsEmpty(&self) -> bool {
-        self.Status.len() == 0
+    pub fn is_blank(&self) -> bool {
+        self.status.len() == 0
     }
 
     /// Validate validates whether the status is disabled.
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         let d = self;
-        if d.IsEmpty() {
-            return Err(errClone(&ReplicationRuleError::DeleteReplicationMissing));
+        if d.is_blank() {
+            return Err(err_clone(&ReplicationRuleError::DeleteReplicationMissing));
         }
-        if d.Status != Disabled && d.Status != Enabled {
-            return Err(errClone(&ReplicationRuleError::InvalidDeleteReplicationStatus));
+        if d.status != DISABLED && d.status != ENABLED {
+            return Err(err_clone(&ReplicationRuleError::InvalidDeleteReplicationStatus));
         }
         Ok(())
     }
 
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, xmlStr: &str) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
-        let mut drep: deleteReplication = quick_xml::de::from_str(xmlStr)?;
-        if drep.Status.len() == 0 {
-            drep.Status = Disabled.to_string();
+        let mut drep: PlainDeleteReplication = quick_xml::de::from_str(xml_str)?;
+        if drep.status.len() == 0 {
+            drep.status = DISABLED.to_string();
         }
-        self.Status = drep.Status;
+        self.status = drep.status;
         Ok(())
     }
 }
 
 impl<'de> Deserialize<'de> for DeleteReplication {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> std::result::Result<Self, D::Error> {
-        let mut drep = deleteReplication::deserialize(de)?;
-        if drep.Status.len() == 0 {
-            drep.Status = Disabled.to_string();
+        let mut drep = PlainDeleteReplication::deserialize(de)?;
+        if drep.status.len() == 0 {
+            drep.status = DISABLED.to_string();
         }
-        Ok(DeleteReplication { Status: drep.Status })
+        Ok(DeleteReplication { status: drep.status })
     }
 }
 
@@ -97,53 +98,54 @@ impl<'de> Deserialize<'de> for DeleteReplication {
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct ExistingObjectReplication {
     #[serde(rename = "Status")]
-    pub Status: Status, // should be set to "Disabled" by default
+    pub status: Status, // should be set to "Disabled" by default
 }
 
 /// type existingObjectReplication ExistingObjectReplication (sub-type without the custom UnmarshalXML)
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct existingObjectReplication {
+#[serde(rename = "existingObjectReplication")]
+pub(crate) struct PlainExistingObjectReplication {
     #[serde(rename = "Status", default)]
-    pub Status: Status,
+    pub status: Status,
 }
 
 impl ExistingObjectReplication {
     /// IsEmpty returns true if ExistingObjectReplication is not set
-    pub fn IsEmpty(&self) -> bool {
-        self.Status.len() == 0
+    pub fn is_blank(&self) -> bool {
+        self.status.len() == 0
     }
 
     /// Validate validates whether the status is disabled.
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         let e = self;
-        if e.IsEmpty() {
+        if e.is_blank() {
             return Ok(());
         }
-        if e.Status != Disabled && e.Status != Enabled {
-            return Err(errClone(&ReplicationRuleError::InvalidExistingObjectReplicationStatus));
+        if e.status != DISABLED && e.status != ENABLED {
+            return Err(err_clone(&ReplicationRuleError::InvalidExistingObjectReplicationStatus));
         }
         Ok(())
     }
 
     /// UnmarshalXML - decodes XML data. Default to Disabled unless specified
-    pub fn UnmarshalXML(&mut self, xmlStr: &str) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
-        let mut erep: existingObjectReplication = quick_xml::de::from_str(xmlStr)?;
-        if erep.Status.len() == 0 {
-            erep.Status = Disabled.to_string();
+        let mut erep: PlainExistingObjectReplication = quick_xml::de::from_str(xml_str)?;
+        if erep.status.len() == 0 {
+            erep.status = DISABLED.to_string();
         }
-        self.Status = erep.Status;
+        self.status = erep.status;
         Ok(())
     }
 }
 
 impl<'de> Deserialize<'de> for ExistingObjectReplication {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> std::result::Result<Self, D::Error> {
-        let mut erep = existingObjectReplication::deserialize(de)?;
-        if erep.Status.len() == 0 {
-            erep.Status = Disabled.to_string();
+        let mut erep = PlainExistingObjectReplication::deserialize(de)?;
+        if erep.status.len() == 0 {
+            erep.status = DISABLED.to_string();
         }
-        Ok(ExistingObjectReplication { Status: erep.Status })
+        Ok(ExistingObjectReplication { status: erep.status })
     }
 }
 
@@ -153,111 +155,111 @@ impl<'de> Deserialize<'de> for ExistingObjectReplication {
 #[serde(rename = "Rule")]
 pub struct Rule {
     #[serde(rename = "ID", default, skip_serializing_if = "String::is_empty")]
-    pub ID: String,
+    pub id: String,
     #[serde(rename = "Status", default)]
-    pub Status: Status,
+    pub status: Status,
     #[serde(rename = "Priority", default)]
-    pub Priority: i32,
+    pub priority: i32,
     #[serde(rename = "DeleteMarkerReplication", default)]
-    pub DeleteMarkerReplication: DeleteMarkerReplication,
+    pub delete_marker_replication: DeleteMarkerReplication,
     // s3.lite extension to replicate versioned deletes
     #[serde(rename = "DeleteReplication", default)]
-    pub DeleteReplication: DeleteReplication,
+    pub delete_replication: DeleteReplication,
     #[serde(rename = "Destination", default)]
-    pub Destination: Destination,
+    pub destination: Destination,
     #[serde(rename = "SourceSelectionCriteria", default)]
-    pub SourceSelectionCriteria: SourceSelectionCriteria,
+    pub source_selection_criteria: SourceSelectionCriteria,
     #[serde(rename = "Filter", default)]
-    pub Filter: Filter,
+    pub filter: Filter,
     #[serde(rename = "ExistingObjectReplication", default)]
-    pub ExistingObjectReplication: ExistingObjectReplication,
+    pub existing_object_replication: ExistingObjectReplication,
 }
 
 impl Rule {
     /// validateID - checks if ID is valid or not.
-    pub(crate) fn validateID(&self) -> Result<()> {
+    pub(crate) fn validate_id(&self) -> Result<()> {
         // cannot be longer than 255 characters
-        if self.ID.len() > 255 {
-            return Err(errClone(&ReplicationRuleError::InvalidRuleID));
+        if self.id.len() > 255 {
+            return Err(err_clone(&ReplicationRuleError::InvalidRuleID));
         }
         Ok(())
     }
 
     /// validateStatus - checks if status is valid or not.
-    pub(crate) fn validateStatus(&self) -> Result<()> {
+    pub(crate) fn validate_status(&self) -> Result<()> {
         let r = self;
         // Status can't be empty
-        if r.Status.len() == 0 {
-            return Err(errClone(&ReplicationRuleError::EmptyRuleStatus));
+        if r.status.len() == 0 {
+            return Err(err_clone(&ReplicationRuleError::EmptyRuleStatus));
         }
 
         // Status must be one of Enabled or Disabled
-        if r.Status != Enabled && r.Status != Disabled {
-            return Err(errClone(&ReplicationRuleError::InvalidRuleStatus));
+        if r.status != ENABLED && r.status != DISABLED {
+            return Err(err_clone(&ReplicationRuleError::InvalidRuleStatus));
         }
         Ok(())
     }
 
-    pub(crate) fn validateFilter(&self) -> Result<()> {
-        self.Filter.Validate()
+    pub(crate) fn validate_filter(&self) -> Result<()> {
+        self.filter.ensure_valid()
     }
 
     /// Prefix - a rule can either have prefix under <filter></filter> or under
     /// <filter><and></and></filter>. This method returns the prefix from the
     /// location where it is available
-    pub fn Prefix(&self) -> String {
+    pub fn prefix(&self) -> String {
         let r = self;
-        if r.Filter.Prefix != "" {
-            return r.Filter.Prefix.clone();
+        if r.filter.prefix != "" {
+            return r.filter.prefix.clone();
         }
-        r.Filter.And.Prefix.clone()
+        r.filter.and.prefix.clone()
     }
 
     /// Tags - a rule can either have tag under <filter></filter> or under
     /// <filter><and></and></filter>. This method returns all the tags from the
     /// rule in the format tag1=value1&tag2=value2
-    pub fn Tags(&self) -> String {
+    pub fn tags(&self) -> String {
         let r = self;
-        if !r.Filter.Tag.IsEmpty() {
-            return r.Filter.Tag.to_string();
+        if !r.filter.tag.is_blank() {
+            return r.filter.tag.to_string();
         }
-        if r.Filter.And.Tags.len() != 0 {
-            let tags: Vec<String> = r.Filter.And.Tags.iter().map(std::string::ToString::to_string).collect();
+        if r.filter.and.tags.len() != 0 {
+            let tags: Vec<String> = r.filter.and.tags.iter().map(std::string::ToString::to_string).collect();
             return tags.join("&");
         }
         String::new()
     }
 
     /// Validate - validates the rule element
-    pub fn Validate(&self, bucket: &str, sameTarget: bool) -> Result<()> {
+    pub fn ensure_valid(&self, bucket: &str, same_target: bool) -> Result<()> {
         let r = self;
-        r.validateID()?;
-        r.validateStatus()?;
-        r.validateFilter()?;
-        r.DeleteMarkerReplication.Validate()?;
-        r.DeleteReplication.Validate()?;
-        r.SourceSelectionCriteria.Validate()?;
+        r.validate_id()?;
+        r.validate_status()?;
+        r.validate_filter()?;
+        r.delete_marker_replication.ensure_valid()?;
+        r.delete_replication.ensure_valid()?;
+        r.source_selection_criteria.ensure_valid()?;
 
-        if r.Priority < 0 {
-            return Err(errClone(&ReplicationRuleError::PriorityMissing));
+        if r.priority < 0 {
+            return Err(err_clone(&ReplicationRuleError::PriorityMissing));
         }
-        if r.Destination.Bucket == bucket && sameTarget {
-            return Err(errClone(&ReplicationRuleError::DestinationSourceIdentical));
+        if r.destination.bucket == bucket && same_target {
+            return Err(err_clone(&ReplicationRuleError::DestinationSourceIdentical));
         }
-        if !r.Filter.Tag.IsEmpty() && (r.DeleteMarkerReplication.Status == Enabled) {
-            return Err(errClone(&ReplicationRuleError::TagsDeleteMarkerReplicationDisallowed));
+        if !r.filter.tag.is_blank() && (r.delete_marker_replication.status == ENABLED) {
+            return Err(err_clone(&ReplicationRuleError::TagsDeleteMarkerReplicationDisallowed));
         }
-        r.ExistingObjectReplication.Validate()
+        r.existing_object_replication.ensure_valid()
     }
 
     /// MetadataReplicate  returns true if object is not a replica or in the case of replicas,
     /// replica modification sync is enabled.
-    pub(crate) fn MetadataReplicate(&self, obj: &ObjectOpts) -> bool {
+    pub(crate) fn metadata_replicate(&self, obj: &ObjectOpts) -> bool {
         let r = self;
-        if !obj.Replica {
+        if !obj.replica {
             return true;
         }
-        obj.Replica && r.SourceSelectionCriteria.ReplicaModifications.Status == Enabled
+        obj.replica && r.source_selection_criteria.replica_modifications.status == ENABLED
     }
 }
 

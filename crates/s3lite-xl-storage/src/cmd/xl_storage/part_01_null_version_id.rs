@@ -14,25 +14,25 @@ use crate::internal::ioutil as xioutil;
 use super::*;
 
 // nullVersionID / ReadOptions (moved down into s3lite-types, W3 relocation R6).
-pub use s3lite_types::reloc::xl_consts::{ReadOptions, nullVersionID};
+pub use s3lite_types::reloc::xl_consts::{ReadOptions, NULL_VERSION_ID};
 
 // For hardrives it is possible to set this to a lower value to avoid any
 // spike in latency. But currently we are simply keeping it optimal for SSDs.
 
 // bigFileThreshold is the point where we add readahead to put operations.
-pub const bigFileThreshold: i64 = 128 * units::MIB;
+pub const BIG_FILE_THRESHOLD: i64 = 128 * units::MIB;
 
 // XL metadata file carries per object metadata (defined in s3lite-types, the erasure layer reads it too).
-pub use s3lite_types::reloc::xl_consts::xlStorageFormatFile;
+pub use s3lite_types::reloc::xl_consts::XL_STORAGE_FORMAT_FILE;
 
 // XL metadata file backup file carries previous per object metadata.
-pub(crate) const xlStorageFormatFileBackup: &str = "xl.meta.bkp";
+pub(crate) const XL_STORAGE_FORMAT_FILE_BACKUP: &str = "xl.meta.bkp";
 
-pub(crate) const almostFilledPercent: f64 = 0.05;
+pub(crate) const ALMOST_FILLED_PERCENT: f64 = 0.05;
 
-pub static alignedBuf: LazyLock<disk::AlignedBuf> = LazyLock::new(|| {
+pub static ALIGNED_BUF: LazyLock<disk::AlignedBuf> = LazyLock::new(|| {
     // func init()
-    let mut b = disk::AlignedBlock(xioutil::DirectioAlignSize as usize);
+    let mut b = disk::aligned_block(xioutil::DIRECTIO_ALIGN_SIZE as usize);
     use rand::Rng;
     rand::rng().fill_bytes(&mut b);
     b
@@ -40,7 +40,7 @@ pub static alignedBuf: LazyLock<disk::AlignedBuf> = LazyLock::new(|| {
 
 // isValidVolname verifies a volname name in accordance with object
 // layer requirements.
-pub(crate) fn isValidVolname(volname: &str) -> bool {
+pub(crate) fn is_valid_volname(volname: &str) -> bool {
     if volname.len() < 3 {
         return false;
     }
@@ -50,75 +50,75 @@ pub(crate) fn isValidVolname(volname: &str) -> bool {
 
 // xlStorageFormatState is the state of xlStorage guarded by its embedded sync.RWMutex.
 #[derive(Default)]
-pub struct xlStorageFormatState {
-    pub diskID: String,
+pub struct XlStorageFormatState {
+    pub disk_id: String,
 
-    pub formatFileInfo: Option<Arc<std::fs::Metadata>>,
-    pub formatLegacy: bool,
-    pub formatLastCheck: Timestamp,
-    pub formatData: Vec<u8>,
+    pub format_file_info: Option<Arc<std::fs::Metadata>>,
+    pub format_legacy: bool,
+    pub format_last_check: Timestamp,
+    pub format_data: Vec<u8>,
 }
 
 // xlStorage - implements StorageAPI interface.
-pub struct xlStorage {
+pub struct XlStorage {
     // Indicate of NSScanner is in progress in this disk
     pub scanning: AtomicI32,
 
-    pub drivePath: String,
+    pub drive_path: String,
     pub endpoint: Endpoint,
     /// What the drive reads from the server that owns it (config values, trace bus, OS counters, engine hooks).
     pub host: Arc<dyn XlStorageHost>,
     /// The system directory of this deployment (`format.json`, `config/`, `tmp/`, `multipart/` live below it).
     pub sys: SysDirs,
 
-    pub globalSync: bool,
-    pub oDirect: bool, // indicates if this disk supports ODirect
+    pub global_sync: bool,
+    pub o_direct: bool, // indicates if this disk supports ODirect
 
-    pub formatFile: String,
+    pub format_file: String,
 
-    pub diskInfoCache: Arc<cachevalue::Cache<DiskInfo>>,
+    pub disk_info_cache: Arc<cachevalue::Cache<DiskInfo>>,
     // embedded sync.RWMutex; Go keeps the fields it guards (diskID, formatFileInfo, formatLegacy,
     // formatLastCheck, formatData) next to it, they are folded into the lock here.
-    pub RWMutex: parking_lot::RwLock<xlStorageFormatState>,
+    pub rw_mutex: parking_lot::RwLock<XlStorageFormatState>,
 
-    pub nrRequests: u64,
+    pub nr_requests: u64,
     pub major: u32,
     pub minor: u32,
-    pub fsType: String,
+    pub fs_type: String,
 
-    pub immediatePurge: mpsc::Sender<String>,
+    pub immediate_purge: mpsc::Sender<String>,
     // receiving half of immediatePurge (Go channel is bidirectional)
-    pub immediatePurgeRx: parking_lot::Mutex<Option<mpsc::Receiver<String>>>,
-    pub immediatePurgeCancel: Ctx,
+    pub immediate_purge_rx: parking_lot::Mutex<Option<mpsc::Receiver<String>>>,
+    pub immediate_purge_cancel: Ctx,
 
     // mutex to prevent concurrent read operations overloading walks.
     pub rotational: bool,
-    pub walkMu: Option<Arc<tokio::sync::Mutex<()>>>,
-    pub walkReadMu: Option<Arc<tokio::sync::Mutex<()>>>,
+    pub walk_mu: Option<Arc<tokio::sync::Mutex<()>>>,
+    pub walk_read_mu: Option<Arc<tokio::sync::Mutex<()>>>,
 }
 
-impl xlStorage {
+impl XlStorage {
     // embedded sync.RWMutex methods
-    pub fn RLock(&self) -> parking_lot::RwLockReadGuard<'_, xlStorageFormatState> {
-        self.RWMutex.read()
+    pub fn r_lock(&self) -> parking_lot::RwLockReadGuard<'_, XlStorageFormatState> {
+        self.rw_mutex.read()
     }
 
-    pub fn Lock(&self) -> parking_lot::RwLockWriteGuard<'_, xlStorageFormatState> {
-        self.RWMutex.write()
+    pub fn lock_exclusive(&self) -> parking_lot::RwLockWriteGuard<'_, XlStorageFormatState> {
+        self.rw_mutex.write()
     }
 }
 
 // checkPathLength - returns error if given path name length more than 255
-pub(crate) fn checkPathLength(pathName: &str) -> Result<()> {
+pub(crate) fn check_path_length(path_name: &str) -> Result<()> {
     // We reject paths if they are just '.', '..' or '/'
-    if pathName == "." || pathName == ".." || pathName == slashSeparator {
+    if path_name == "." || path_name == ".." || path_name == SLASH_PATH_SEPARATOR {
         return Err(StorageError::FileAccessDenied.into());
     }
 
     // Check each path segment length is > 255, look for this value as NAME_MAX in
     // /usr/include/linux/limits.h
     let mut count: i64 = 0;
-    for p in pathName.chars() {
+    for p in path_name.chars() {
         match p {
             '/' => {
                 count = 0; // Reset
@@ -134,7 +134,7 @@ pub(crate) fn checkPathLength(pathName: &str) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn getValidPath(host: &dyn XlStorageHost, path: &str) -> Result<String> {
+pub(crate) fn get_valid_path(host: &dyn XlStorageHost, path: &str) -> Result<String> {
     if path == "" {
         return Err(RequestError::InvalidArgument.into());
     }
@@ -142,14 +142,14 @@ pub(crate) fn getValidPath(host: &dyn XlStorageHost, path: &str) -> Result<Strin
     // Disallow relative paths, figure out absolute paths.
     let path = pathx::abs(path)?;
 
-    let fi = Lstat(host, &path);
-    if fi.as_ref().is_err_and(|err| !osIsNotExist(err)) {
+    let fi = lstat(host, &path);
+    if fi.as_ref().is_err_and(|err| !os_is_not_exist(err)) {
         return fi.map(|_| path);
     }
     if let Err(err) = &fi
-        && osIsNotExist(err) {
+        && os_is_not_exist(err) {
             // Disk not found create it.
-            mkdirAll(host, &path, FileMode(0o777), "")?;
+            make_all_directories(host, &path, FileMode(0o777), "")?;
         }
     if let Ok(fi) = &fi
         && !fi.is_dir() {
@@ -160,7 +160,7 @@ pub(crate) fn getValidPath(host: &dyn XlStorageHost, path: &str) -> Result<Strin
 }
 
 // Make Erasure backend meta volumes.
-pub(crate) async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Result<()> {
+pub(crate) async fn make_format_erasure_meta_volumes(disk: Option<&XlStorage>) -> Result<()> {
     // TODO(port): Go takes the StorageAPI interface; only xlStorage is passed here.
     let Some(disk) = disk else { return Err(StorageError::DiskNotFound.into()) };
     let sys = &disk.sys;
@@ -171,53 +171,53 @@ pub(crate) async fn makeFormatErasureMetaVolumes(disk: Option<&xlStorage>) -> Re
         sys.config().to_string(), // creates <sys>/config
     ];
     // Attempt to create s3.lite internal buckets.
-    disk.MakeVolBulk(&Ctx::background(), volumes).await
+    disk.make_vol_bulk(&Ctx::background(), volumes).await
 }
 
 // The xlStorage of a drive that is not set up yet (not opened, no format loaded).
-fn newXlStorageUnset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys: SysDirs, cancel: Ctx) -> xlStorage {
-    let immediatePurgeQueue: usize = if host.is_testing() || host.is_cicd() { 1 } else { 100000 };
-    let (purgeTx, purgeRx) = mpsc::channel::<String>(immediatePurgeQueue);
-    xlStorage {
+fn new_xl_storage_unset(ep: &Endpoint, host: Arc<dyn XlStorageHost>, sys: SysDirs, cancel: Ctx) -> XlStorage {
+    let immediate_purge_queue: usize = if host.is_testing() || host.is_cicd() { 1 } else { 100000 };
+    let (purge_tx, purge_rx) = mpsc::channel::<String>(immediate_purge_queue);
+    XlStorage {
         scanning: AtomicI32::new(0),
-        drivePath: ep.Path.clone(),
+        drive_path: ep.path.clone(),
         endpoint: ep.clone(),
-        globalSync: host.fs_osync(),
+        global_sync: host.fs_osync(),
         host,
         sys,
-        oDirect: false,
-        formatFile: String::new(),
-        diskInfoCache: cachevalue::New::<DiskInfo>(),
-        RWMutex: parking_lot::RwLock::new(xlStorageFormatState::default()),
-        nrRequests: 0,
+        o_direct: false,
+        format_file: String::new(),
+        disk_info_cache: cachevalue::new::<DiskInfo>(),
+        rw_mutex: parking_lot::RwLock::new(XlStorageFormatState::default()),
+        nr_requests: 0,
         major: 0,
         minor: 0,
-        fsType: String::new(),
-        immediatePurge: purgeTx,
-        immediatePurgeRx: parking_lot::Mutex::new(Some(purgeRx)),
-        immediatePurgeCancel: cancel,
+        fs_type: String::new(),
+        immediate_purge: purge_tx,
+        immediate_purge_rx: parking_lot::Mutex::new(Some(purge_rx)),
+        immediate_purge_cancel: cancel,
         rotational: false,
-        walkMu: None,
-        walkReadMu: None,
+        walk_mu: None,
+        walk_read_mu: None,
     }
 }
 
 // Initialize a new storage disk.
-pub fn newXLStorage(ep: Endpoint, cleanUp: bool, host: Arc<dyn XlStorageHost>, sys: SysDirs) -> Result<Arc<xlStorage>> {
-    let ctx = GlobalContext.child(); let cancel = ctx.clone();
+pub fn new_xl_storage(ep: Endpoint, clean_up: bool, host: Arc<dyn XlStorageHost>, sys: SysDirs) -> Result<Arc<XlStorage>> {
+    let ctx = GLOBAL_CONTEXT.child(); let cancel = ctx.clone();
 
-    let mut s = newXlStorageUnset(&ep, host, sys, cancel);
+    let mut s = new_xl_storage_unset(&ep, host, sys, cancel);
 
     // defer func() { if cleanUp && err == nil { go s.cleanupTrashImmediateCallers(ctx) } }()
     // The struct is set up while it is still exclusively owned, the DiskInfo cache needs the shared pointer.
-    let mut r = newXLStorageInner(&mut s, &ep, cleanUp);
+    let mut r = new_xl_storage_inner(&mut s, &ep, clean_up);
     let s = Arc::new(s);
     if r.is_ok() {
-        r = newXLStorageDiskInfoCache(&s);
+        r = new_xl_storage_disk_info_cache(&s);
     }
-    if cleanUp && r.is_ok() {
+    if clean_up && r.is_ok() {
         let s2 = s.clone();
-        tokio::spawn(async move { s2.cleanupTrashImmediateCallers(&ctx).await });
+        tokio::spawn(async move { s2.cleanup_trash_immediate_callers(&ctx).await });
     }
     r?;
     Ok(s)

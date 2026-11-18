@@ -11,16 +11,16 @@ use base64::Engine as _;
 use quick_xml::events::Event;
 use quick_xml::{Reader, Writer};
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
-use s3lite_services::cmd::{errorCodeMapExt, replLogIf};
+use s3lite_services::cmd::{ErrorCodeMapExt, repl_log_if};
 use s3lite_services::admin_types::SRBucketMeta;
-use s3lite_types::reloc::api_errors::{APIError, ErrMalformedXML, errorCodes};
+use s3lite_types::reloc::api_errors::{APIError, ERR_MALFORMED_XML, ERROR_CODES};
 use s3s::xml::{Deserialize, Deserializer, Serialize, Serializer};
 use s3s::{S3Error, S3Result};
 
 /// The bucket must exist: the first step after the authorization of every config operation.
 pub(crate) async fn require_bucket(cx: &Cx, bucket: &str) -> S3Result<()> {
     cx.objects
-        .GetBucketInfo(&cx.ctx, bucket, BucketOptions::default())
+        .get_bucket_info(&cx.ctx, bucket, BucketOptions::default())
         .await
         .map(drop)
         .map_err(|e| cx.fail(&e))
@@ -32,17 +32,17 @@ pub(crate) fn api_error(
     code: Option<&str>,
     description: String,
 ) -> S3Error {
-    let mut api: APIError = errorCodes.ToAPIErr(base);
+    let mut api: APIError = ERROR_CODES.to_api_err(base);
     if let Some(code) = code {
-        api.Code = code.to_string();
+        api.code = code.to_string();
     }
-    api.Description = description;
+    api.description = description;
     from_api(api)
 }
 
 /// `MalformedXML` (400) with the reason of the failure as its description.
 pub(crate) fn malformed(reason: &str) -> S3Error {
-    api_error(ErrMalformedXML, None, reason.to_string())
+    api_error(ERR_MALFORMED_XML, None, reason.to_string())
 }
 
 /// The request DTO as the XML document the old parser of this configuration reads.
@@ -103,9 +103,9 @@ pub(crate) fn b64(data: &[u8]) -> String {
 
 /// The site replication hook of a changed bucket configuration; a failure is logged, the request still succeeds.
 pub(crate) async fn site_hook(cx: &Cx, meta: SRBucketMeta) {
-    replLogIf(
+    repl_log_if(
         &cx.ctx,
-        cx.state.repl.site_replication_sys.BucketMetaHook(meta).await,
+        cx.state.repl.site_replication_sys.bucket_meta_hook(meta).await,
         &[],
     );
 }

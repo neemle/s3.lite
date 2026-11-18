@@ -3,74 +3,74 @@
 use http::HeaderMap;
 use crate::errors::from_code;
 use crate::write::Write;
-use s3lite_kernel::domain::kernel::miscutil::UTCNow;
+use s3lite_kernel::domain::kernel::miscutil::utc_now;
 use s3lite_services::cmd::{
-    extractMetadataFromReq, extractReplicationMetadataFromMime, getRequestHeaderOrQueryValue, isDirectiveReplace,
-    isDirectiveValid, monotonicMetadataTimestamp, reconcileStoredObjectTags,
+    extract_metadata_from_req, extract_replication_metadata_from_mime, get_request_header_or_query_value, is_directive_replace,
+    is_directive_valid, monotonic_metadata_timestamp, reconcile_stored_object_tags,
 };
 use s3lite_services::internal::config::storageclass;
 use s3lite_services::internal::{bucket::replication, crypto, http as xhttp};
 use s3lite_services::s3_client::pkg::tags;
-use s3lite_types::cmd::{metaTierName, metaTierObjName, metaTierStatus, metaTierVersionID, ObjectInfo};
-use s3lite_types::reloc::api_errors::{ErrInvalidMetadataDirective, ErrInvalidStorageClass, ErrInvalidTagDirective};
-use s3lite_types::reloc::replication::{ReplicaStatus, ReplicaTimestamp, TaggingTimestamp};
-use s3lite_types::reloc::reserved::ReservedMetadataPrefixLower;
+use s3lite_types::cmd::{META_TIER_NAME, META_TIER_OBJ_NAME, META_TIER_STATUS, META_TIER_VERSION_ID, ObjectInfo};
+use s3lite_types::reloc::api_errors::{ERR_INVALID_METADATA_DIRECTIVE, ERR_INVALID_STORAGE_CLASS, ERR_INVALID_TAG_DIRECTIVE};
+use s3lite_types::reloc::replication::{REPLICA_STATUS, REPLICA_TIMESTAMP, TAGGING_TIMESTAMP};
+use s3lite_types::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3s::S3Result;
 use std::collections::HashMap;
 
 /// The directives and the storage class of the request must be valid.
 pub(crate) fn validate_request(w: &Write) -> S3Result<()> {
     let h = &w.head.headers;
-    if !isDirectiveValid(&xhttp::hdr::get(h, xhttp::AmzMetadataDirective)) {
-        return Err(from_code(ErrInvalidMetadataDirective));
+    if !is_directive_valid(&xhttp::hdr::get(h, xhttp::AMZ_METADATA_DIRECTIVE)) {
+        return Err(from_code(ERR_INVALID_METADATA_DIRECTIVE));
     }
-    if !isDirectiveValid(&xhttp::hdr::get(h, xhttp::AmzTagDirective)) {
-        return Err(from_code(ErrInvalidTagDirective));
+    if !is_directive_valid(&xhttp::hdr::get(h, xhttp::AMZ_TAG_DIRECTIVE)) {
+        return Err(from_code(ERR_INVALID_TAG_DIRECTIVE));
     }
-    let class = xhttp::hdr::get(h, xhttp::AmzStorageClass);
-    if !class.is_empty() && !storageclass::IsValid(&class) {
-        return Err(from_code(ErrInvalidStorageClass));
+    let class = xhttp::hdr::get(h, xhttp::AMZ_STORAGE_CLASS);
+    if !class.is_empty() && !storageclass::is_valid(&class) {
+        return Err(from_code(ERR_INVALID_STORAGE_CLASS));
     }
     Ok(())
 }
 
 /// The storage class the request asks for (header or query), empty for none.
 pub(crate) fn requested_class(w: &Write) -> String {
-    getRequestHeaderOrQueryValue(&w.head, xhttp::AmzStorageClass).0
+    get_request_header_or_query_value(&w.head, xhttp::AMZ_STORAGE_CLASS).0
 }
 
 pub(crate) fn tag_replace(h: &HeaderMap) -> bool {
-    isDirectiveReplace(&xhttp::hdr::get(h, xhttp::AmzTagDirective))
+    is_directive_replace(&xhttp::hdr::get(h, xhttp::AMZ_TAG_DIRECTIVE))
 }
 
 pub(crate) fn meta_replace(h: &HeaderMap) -> bool {
-    isDirectiveReplace(&xhttp::hdr::get(h, xhttp::AmzMetadataDirective))
+    is_directive_replace(&xhttp::hdr::get(h, xhttp::AMZ_METADATA_DIRECTIVE))
 }
 
 /// The destination metadata: with REPLACE the request's (plus the replica markers of a trusted replica), otherwise the
 /// source's minus its tiering state and SSE headers; the requested storage class wins either way.
 pub(crate) fn destination_metadata(w: &Write, source: &HashMap<String, String>) -> S3Result<HashMap<String, String>> {
-    let (class, _) = getRequestHeaderOrQueryValue(&w.head, xhttp::AmzStorageClass);
+    let (class, _) = get_request_header_or_query_value(&w.head, xhttp::AMZ_STORAGE_CLASS);
     let mut metadata = if meta_replace(&w.head.headers) { requested(w)? } else { inherited(source) };
     if !class.is_empty() {
-        metadata.insert(xhttp::AmzStorageClass.to_string(), class);
+        metadata.insert(xhttp::AMZ_STORAGE_CLASS.to_string(), class);
     }
     Ok(metadata)
 }
 
 fn requested(w: &Write) -> S3Result<HashMap<String, String>> {
-    let mut metadata = extractMetadataFromReq(&w.cx.ctx, &w.head).map_err(|e| w.fail(&e))?;
+    let mut metadata = extract_metadata_from_req(&w.cx.ctx, &w.head).map_err(|e| w.fail(&e))?;
     if w.trust.replica {
-        extractReplicationMetadataFromMime(&w.cx.ctx, Some(&xhttp::hdr::go_map(&w.head.headers)), &mut metadata).map_err(|e| w.fail(&e))?;
+        extract_replication_metadata_from_mime(&w.cx.ctx, Some(&xhttp::hdr::go_map(&w.head.headers)), &mut metadata).map_err(|e| w.fail(&e))?;
     }
     Ok(metadata)
 }
 
 fn inherited(source: &HashMap<String, String>) -> HashMap<String, String> {
-    let tiering = [metaTierName.as_str(), metaTierStatus.as_str(), metaTierObjName.as_str(), metaTierVersionID.as_str()];
+    let tiering = [META_TIER_NAME.as_str(), META_TIER_STATUS.as_str(), META_TIER_OBJ_NAME.as_str(), META_TIER_VERSION_ID.as_str()];
     let mut metadata: HashMap<String, String> =
         source.iter().filter(|(k, _)| !tiering.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
-    crypto::RemoveSSEHeaders(&mut metadata);
+    crypto::remove_sse_headers(&mut metadata);
     metadata
 }
 
@@ -79,8 +79,8 @@ pub(crate) fn destination_tags(w: &Write, source_tags: &str) -> S3Result<String>
     if !tag_replace(&w.head.headers) {
         return Ok(source_tags.to_string());
     }
-    let requested = w.head.value(xhttp::AmzObjectTagging);
-    tags::ParseObjectTags(&requested).map_err(|e| w.fail(&e))?;
+    let requested = w.head.value(xhttp::AMZ_OBJECT_TAGGING);
+    tags::parse_object_tags(&requested).map_err(|e| w.fail(&e))?;
     Ok(requested)
 }
 
@@ -95,17 +95,17 @@ pub(crate) struct TagState<'a> {
 }
 
 pub(crate) fn stamp_tags(metadata: &mut HashMap<String, String>, replica: bool, t: &TagState<'_>) {
-    let stamp_key = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
+    let stamp_key = format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}");
     if !replica {
-        metadata.insert(xhttp::AmzObjectTagging.to_string(), t.tags.to_string());
-        metadata.insert(stamp_key, monotonicMetadataTimestamp(&UTCNow().to_rfc3339_nano(), t.local_stamp));
+        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), t.tags.to_string());
+        metadata.insert(stamp_key, monotonic_metadata_timestamp(&utc_now().to_rfc3339_nano(), t.local_stamp));
     } else if !t.source_stamp.is_zero() {
         // an empty value with a timestamp is an ordered deletion
         metadata.insert(stamp_key, t.source_stamp.to_rfc3339_nano());
-        metadata.insert(xhttp::AmzObjectTagging.to_string(), t.tags.to_string());
-        reconcileStoredObjectTags(metadata, t.stored_tags, t.stored_stamp);
+        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), t.tags.to_string());
+        reconcile_stored_object_tags(metadata, t.stored_tags, t.stored_stamp);
     } else {
-        metadata.insert(xhttp::AmzObjectTagging.to_string(), t.stored_tags.to_string());
+        metadata.insert(xhttp::AMZ_OBJECT_TAGGING.to_string(), t.stored_tags.to_string());
         if t.stored_stamp.is_empty() {
             metadata.remove(&stamp_key);
         } else {
@@ -116,13 +116,13 @@ pub(crate) fn stamp_tags(metadata: &mut HashMap<String, String>, replica: bool, 
 
 /// The REPLICA markers of a write by a trusted replication source.
 pub(crate) fn replica_markers(metadata: &mut HashMap<String, String>) {
-    let (prefix, replica) = (ReservedMetadataPrefixLower, replication::Replica.to_string());
-    metadata.insert(format!("{prefix}{ReplicaStatus}"), replica.clone());
-    metadata.insert(format!("{prefix}{ReplicaTimestamp}"), UTCNow().to_rfc3339_nano());
-    metadata.insert(xhttp::AmzBucketReplicationStatus.to_string(), replica);
+    let (prefix, replica) = (RESERVED_METADATA_PREFIX_LOWER, replication::REPLICA.to_string());
+    metadata.insert(format!("{prefix}{REPLICA_STATUS}"), replica.clone());
+    metadata.insert(format!("{prefix}{REPLICA_TIMESTAMP}"), utc_now().to_rfc3339_nano());
+    metadata.insert(xhttp::AMZ_BUCKET_REPLICATION_STATUS.to_string(), replica);
 }
 
 /// The stored tag state of the version a replica copy rewrites.
 pub(crate) fn stored_stamp(info: &ObjectInfo) -> String {
-    info.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}")).cloned().unwrap_or_default()
+    info.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}")).cloned().unwrap_or_default()
 }

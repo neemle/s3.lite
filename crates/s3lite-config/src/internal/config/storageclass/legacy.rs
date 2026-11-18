@@ -4,22 +4,22 @@ use super::*;
 use crate::internal::config;
 
 // SetStorageClass - One time migration code needed, for migrating from older config to new for StorageClass.
-pub fn SetStorageClass(s: &mut config::Config, cfg: &Config) {
-    if cfg.Standard.String().len() == 0 && cfg.RRS.String().len() == 0 {
+pub fn set_storage_class(s: &mut config::Config, cfg: &Config) {
+    if cfg.standard.string().len() == 0 && cfg.rrs.string().len() == 0 {
         // Do not enable storage-class if no settings found.
         return;
     }
-    s.entry(config::StorageClassSubSys.to_string()).or_default().insert(
-        config::Default.to_string(),
+    s.entry(config::STORAGE_CLASS_SUB_SYS.to_string()).or_default().insert(
+        config::DEFAULT.to_string(),
         config::KVS(vec![
             config::KV {
-                Key: ClassStandard.to_string(),
-                Value: cfg.Standard.String(),
+                key: CLASS_STANDARD.to_string(),
+                value: cfg.standard.string(),
                 ..Default::default()
             },
             config::KV {
-                Key: ClassRRS.to_string(),
-                Value: cfg.RRS.String(),
+                key: CLASS_RRS.to_string(),
+                value: cfg.rrs.string(),
                 ..Default::default()
             },
         ]),

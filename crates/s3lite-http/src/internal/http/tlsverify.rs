@@ -29,11 +29,11 @@ impl std::error::Error for CertificateVerificationError {}
 
 // goVerifier - the webpki server verifier; a rejected certificate carries the text of Go's crypto/x509.
 #[derive(Debug)]
-pub(crate) struct goVerifier {
+pub(crate) struct GoVerifier {
     pub inner: Arc<dyn ServerCertVerifier>,
 }
 
-impl ServerCertVerifier for goVerifier {
+impl ServerCertVerifier for GoVerifier {
     fn verify_server_cert(
         &self,
         end_entity: &CertificateDer<'_>,
@@ -45,7 +45,7 @@ impl ServerCertVerifier for goVerifier {
         let r = self.inner.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now);
         r.map_err(|e| match e {
             TlsError::InvalidCertificate(ce) => {
-                let text = x509Text(&ce, end_entity.as_ref(), &server_name.to_str(), now.as_secs());
+                let text = x509_text(&ce, end_entity.as_ref(), &server_name.to_str(), now.as_secs());
                 TlsError::InvalidCertificate(CertificateError::Other(OtherError(Arc::new(CertificateVerificationError(text)))))
             }
             other => other,
@@ -63,11 +63,11 @@ impl ServerCertVerifier for goVerifier {
 }
 
 // x509Text - the crypto/x509 error text for a certificate webpki rejected.
-fn x509Text(ce: &CertificateError, leaf: &[u8], host: &str, now: u64) -> String {
+fn x509_text(ce: &CertificateError, leaf: &[u8], host: &str, now: u64) -> String {
     match ce {
-        CertificateError::Expired | CertificateError::ExpiredContext { .. } => validityText(leaf, now),
-        CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. } => validityText(leaf, now),
-        CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => hostnameText(leaf, host),
+        CertificateError::Expired | CertificateError::ExpiredContext { .. } => validity_text(leaf, now),
+        CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. } => validity_text(leaf, now),
+        CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => hostname_text(leaf, host),
         CertificateError::InvalidPurpose | CertificateError::InvalidPurposeContext { .. } => {
             "x509: certificate specifies an incompatible key usage".to_string()
         }
@@ -84,7 +84,7 @@ fn rfc3339(secs: i64) -> String {
 }
 
 // validityText - x509.CertificateInvalidError{Reason: Expired}: "current time X is after|before Y".
-fn validityText(der: &[u8], now: u64) -> String {
+fn validity_text(der: &[u8], now: u64) -> String {
     let head = "x509: certificate has expired or is not yet valid";
     let (_, cert) = match x509_parser::parse_x509_certificate(der) {
         Ok(c) => c,
@@ -99,30 +99,30 @@ fn validityText(der: &[u8], now: u64) -> String {
 }
 
 // hostnameText - x509.HostnameError.Error().
-fn hostnameText(der: &[u8], host: &str) -> String {
+fn hostname_text(der: &[u8], host: &str) -> String {
     use x509_parser::extensions::GeneralName;
     let (_, cert) = match x509_parser::parse_x509_certificate(der) {
         Ok(c) => c,
         Err(_) => return format!("x509: certificate is not valid for any names, but wanted to match {}", host),
     };
     let names: Vec<GeneralName> = cert.subject_alternative_name().ok().flatten().map(|s| s.value.general_names.clone()).unwrap_or_default();
-    let isIp = host.trim_matches(|c| c == '[' || c == ']').parse::<std::net::IpAddr>().is_ok();
+    let is_ip = host.trim_matches(|c| c == '[' || c == ']').parse::<std::net::IpAddr>().is_ok();
     if cert.subject_alternative_name().ok().flatten().is_none() && cert.subject().iter_common_name().any(|c| c.as_str().map(|s| s == host).unwrap_or(false)) {
         return "x509: certificate relies on legacy Common Name field, use SANs instead".to_string();
     }
-    let ips: Vec<String> = names.iter().filter_map(|n| ipText(n)).collect();
+    let ips: Vec<String> = names.iter().filter_map(|n| ip_text(n)).collect();
     let dns: Vec<String> = names.iter().filter_map(|n| if let GeneralName::DNSName(d) = n { Some(d.to_string()) } else { None }).collect();
-    if isIp && ips.is_empty() {
+    if is_ip && ips.is_empty() {
         return format!("x509: cannot validate certificate for {} because it doesn't contain any IP SANs", host);
     }
-    let valid = if isIp { ips.join(", ") } else { dns.join(", ") };
+    let valid = if is_ip { ips.join(", ") } else { dns.join(", ") };
     if valid.is_empty() {
         return format!("x509: certificate is not valid for any names, but wanted to match {}", host);
     }
     format!("x509: certificate is valid for {}, not {}", valid, host)
 }
 
-fn ipText(n: &x509_parser::extensions::GeneralName) -> Option<String> {
+fn ip_text(n: &x509_parser::extensions::GeneralName) -> Option<String> {
     match n {
         x509_parser::extensions::GeneralName::IPAddress(b) => match b.len() {
             4 => Some(std::net::Ipv4Addr::new(b[0], b[1], b[2], b[3]).to_string()),
@@ -134,7 +134,7 @@ fn ipText(n: &x509_parser::extensions::GeneralName) -> Option<String> {
 }
 
 // goAlert - crypto/tls alert.String() of a TLS alert the peer sent.
-fn goAlert(a: &AlertDescription) -> String {
+fn go_alert(a: &AlertDescription) -> String {
     let s = match a {
         AlertDescription::CloseNotify => "close notify",
         AlertDescription::UnexpectedMessage => "unexpected message",
@@ -160,7 +160,7 @@ fn goAlert(a: &AlertDescription) -> String {
 }
 
 // goErrType - the Go %T of an error that is logged with its type, e.g. "(*tls.CertificateVerificationError)".
-pub fn goErrType(e: &anyhow::Error) -> String {
+pub fn go_err_type(e: &anyhow::Error) -> String {
     if e.downcast_ref::<CertificateVerificationError>().is_some() {
         return "*tls.CertificateVerificationError".to_string();
     }
@@ -181,7 +181,7 @@ pub fn goErrType(e: &anyhow::Error) -> String {
 }
 
 // goDialError - net.OpError text of a failed dial ("dial tcp host:port: connect: connection refused").
-pub fn goDialError(addr: &str, e: anyhow::Error) -> anyhow::Error {
+pub fn go_dial_error(addr: &str, e: anyhow::Error) -> anyhow::Error {
     let kind = match e.downcast_ref::<std::io::Error>().map(std::io::Error::kind) {
         Some(k) => k,
         None => return e,
@@ -195,7 +195,7 @@ pub fn goDialError(addr: &str, e: anyhow::Error) -> anyhow::Error {
 }
 
 // goTlsConnectError - the error of a failed client handshake, as Go's crypto/tls words it.
-pub fn goTlsConnectError(e: std::io::Error) -> anyhow::Error {
+pub fn go_tls_connect_error(e: std::io::Error) -> anyhow::Error {
     let tls = e.get_ref().and_then(|i| i.downcast_ref::<TlsError>());
     match tls {
         Some(TlsError::InvalidCertificate(CertificateError::Other(o))) => {
@@ -206,7 +206,7 @@ pub fn goTlsConnectError(e: std::io::Error) -> anyhow::Error {
         Some(TlsError::InvalidMessage(InvalidMessage::InvalidContentType)) => {
             return anyhow!("tls: first record does not look like a TLS handshake");
         }
-        Some(TlsError::AlertReceived(a)) => return anyhow!("{}", goAlert(a)),
+        Some(TlsError::AlertReceived(a)) => return anyhow!("{}", go_alert(a)),
         _ => {}
     }
     anyhow::Error::new(e)
@@ -215,18 +215,18 @@ pub fn goTlsConnectError(e: std::io::Error) -> anyhow::Error {
 // ---- plain HTTP on a TLS port ----
 
 // tlsRecordHeaderLooksLikeHTTP - net/http: the first 5 bytes of a plain HTTP request.
-fn tlsRecordHeaderLooksLikeHTTP(h: &[u8; 5]) -> bool {
+fn tls_record_header_looks_like_http(h: &[u8; 5]) -> bool {
     matches!(h, b"GET /" | b"HEAD " | b"POST " | b"PUT /" | b"OPTIO")
 }
 
 // rewindConn - the 5 bytes already read from a connection, then the connection itself.
-pub struct rewindConn {
+pub struct RewindConn {
     pre: Vec<u8>,
     pos: usize,
     inner: Conn,
 }
 
-impl AsyncRead for rewindConn {
+impl AsyncRead for RewindConn {
     fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
         if self.pos < self.pre.len() {
             let n = std::cmp::min(buf.remaining(), self.pre.len() - self.pos);
@@ -239,7 +239,7 @@ impl AsyncRead for rewindConn {
     }
 }
 
-impl AsyncWrite for rewindConn {
+impl AsyncWrite for RewindConn {
     fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
         Pin::new(&mut self.inner).poll_write(cx, buf)
     }
@@ -253,14 +253,14 @@ impl AsyncWrite for rewindConn {
 
 // acceptTls - reads the ClientHello of a TLS connection. Like net/http, a plain HTTP request on a TLS port is answered
 // with `400 Client sent an HTTP request to an HTTPS server.` before the connection is closed.
-pub async fn acceptTls(mut conn: Conn) -> Result<tokio_rustls::StartHandshake<rewindConn>> {
+pub async fn accept_tls(mut conn: Conn) -> Result<tokio_rustls::StartHandshake<RewindConn>> {
     let mut hdr = [0u8; 5];
     conn.read_exact(&mut hdr).await?;
-    if tlsRecordHeaderLooksLikeHTTP(&hdr) {
+    if tls_record_header_looks_like_http(&hdr) {
         let _ = conn.write_all(b"HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n").await;
         let _ = conn.shutdown().await;
         bail!("tls: first record does not look like a TLS handshake");
     }
-    let io = rewindConn { pre: hdr.to_vec(), pos: 0, inner: conn };
+    let io = RewindConn { pre: hdr.to_vec(), pos: 0, inner: conn };
     Ok(tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), io).await?)
 }

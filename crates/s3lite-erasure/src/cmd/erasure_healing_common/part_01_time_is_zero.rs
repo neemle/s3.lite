@@ -6,21 +6,21 @@ use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
-pub fn commonETags(etags: &[String]) -> (String, i64) {
-    let mut etagOccurrenceMap: Vec<(String, i64)> = Vec::with_capacity(etags.len());
+pub fn common_e_tags(etags: &[String]) -> (String, i64) {
+    let mut etag_occurrence_map: Vec<(String, i64)> = Vec::with_capacity(etags.len());
 
     // Ignore the uuid sentinel and count the rest.
     for etag in etags {
         if etag == "" {
             continue;
         }
-        match etagOccurrenceMap.iter_mut().find(|e| &e.0 == etag) {
+        match etag_occurrence_map.iter_mut().find(|e| &e.0 == etag) {
             Some(e) => e.1 += 1,
-            None => etagOccurrenceMap.push((etag.clone(), 1)),
+            None => etag_occurrence_map.push((etag.clone(), 1)),
         }
     }
 
@@ -29,7 +29,7 @@ pub fn commonETags(etags: &[String]) -> (String, i64) {
 
     // Find the common cardinality from previously collected
     // occurrences of elements.
-    for (etag, count) in etagOccurrenceMap.iter() {
+    for (etag, count) in etag_occurrence_map.iter() {
         if *count < maxima {
             continue;
         }
@@ -46,34 +46,34 @@ pub fn commonETags(etags: &[String]) -> (String, i64) {
 }
 
 // Counts the time `nano` for every other time that is within `groupNano` of it.
-fn countTimesWithinGroup(timeOccurrenceMap: &mut HashMap<i64, i64>, nano: i64, groupNano: i64) {
-    for (k, count) in timeOccurrenceMap.iter_mut() {
+fn count_times_within_group(time_occurrence_map: &mut HashMap<i64, i64>, nano: i64, group_nano: i64) {
+    for (k, count) in time_occurrence_map.iter_mut() {
         if *k == nano {
             // We add to ourself later
             continue;
         }
         // We are within the limit
-        if (*k - nano).abs() < groupNano {
+        if (*k - nano).abs() < group_nano {
             *count += 1;
         }
     }
 }
 
 // commonTime returns a maximally occurring time from a list of time.
-pub(crate) fn commonTimeAndOccurrence(times: &[Timestamp], group: Duration) -> (Timestamp, i64) {
-    let mut timeOccurrenceMap: HashMap<i64, i64> = HashMap::with_capacity(times.len());
-    let groupNano = group.as_nanos() as i64;
+pub(crate) fn common_time_and_occurrence(times: &[Timestamp], group: Duration) -> (Timestamp, i64) {
+    let mut time_occurrence_map: HashMap<i64, i64> = HashMap::with_capacity(times.len());
+    let group_nano = group.as_nanos() as i64;
     // Ignore the uuid sentinel and count the rest.
     for t in times {
-        if *t == *timeSentinel || time_IsZero(t) {
+        if *t == *TIME_SENTINEL || timestamp_is_zero(t) {
             continue;
         }
         let nano = t.timestamp_nanos_opt().unwrap_or(0);
         if group > Duration::ZERO {
-            countTimesWithinGroup(&mut timeOccurrenceMap, nano, groupNano);
+            count_times_within_group(&mut time_occurrence_map, nano, group_nano);
         }
         // Add ourself...
-        *timeOccurrenceMap.entry(nano).or_insert(0) += 1;
+        *time_occurrence_map.entry(nano).or_insert(0) += 1;
     }
 
     let mut maxima: i64 = 0; // Counter for remembering max occurrence of elements.
@@ -81,7 +81,7 @@ pub(crate) fn commonTimeAndOccurrence(times: &[Timestamp], group: Duration) -> (
 
     // Find the common cardinality from previously collected
     // occurrences of elements.
-    for (nano, count) in timeOccurrenceMap.iter() {
+    for (nano, count) in time_occurrence_map.iter() {
         if *count < maxima {
             continue;
         }
@@ -99,17 +99,17 @@ pub(crate) fn commonTimeAndOccurrence(times: &[Timestamp], group: Duration) -> (
 
 // commonTime returns a maximally occurring time from a list of time if it
 // occurs >= quorum, else return timeSentinel
-pub fn commonTime(modTimes: &[Timestamp], quorum: i64) -> Timestamp {
-    let (modTime, count) = commonTimeAndOccurrence(modTimes, Duration::ZERO);
+pub fn common_time(mod_times: &[Timestamp], quorum: i64) -> Timestamp {
+    let (mod_time, count) = common_time_and_occurrence(mod_times, Duration::ZERO);
     if count >= quorum {
-        return modTime;
+        return mod_time;
     }
 
-    timeSentinel.clone()
+    TIME_SENTINEL.clone()
 }
 
-pub fn commonETag(etags: &[String], quorum: i64) -> String {
-    let (etag, count) = commonETags(etags);
+pub fn common_e_tag(etags: &[String], quorum: i64) -> String {
+    let (etag, count) = common_e_tags(etags);
     if count >= quorum {
         return etag;
     }
@@ -117,35 +117,35 @@ pub fn commonETag(etags: &[String], quorum: i64) -> String {
 }
 
 // Beginning of unix time is treated as sentinel value here.
-pub static timeSentinel: LazyLock<Timestamp> = LazyLock::new(Timestamp::epoch);
-pub use s3lite_types::reloc::erasure::timeSentinel1970;
+pub static TIME_SENTINEL: LazyLock<Timestamp> = LazyLock::new(Timestamp::epoch);
+pub use s3lite_types::reloc::erasure::TIME_SENTINEL1970;
 
 // Boot modTimes up to disk count, setting the value to time sentinel.
-pub fn bootModtimes(diskCount: usize) -> Vec<Timestamp> {
-    let mut modTimes: Vec<Timestamp> = vec![timeSentinel.clone(); diskCount];
+pub fn boot_modtimes(disk_count: usize) -> Vec<Timestamp> {
+    let mut mod_times: Vec<Timestamp> = vec![TIME_SENTINEL.clone(); disk_count];
     // Boots up all the modtimes.
-    for i in 0..modTimes.len() {
-        modTimes[i] = timeSentinel.clone();
+    for i in 0..mod_times.len() {
+        mod_times[i] = TIME_SENTINEL.clone();
     }
-    modTimes
+    mod_times
 }
 
-pub(crate) fn listObjectETags(partsMetadata: &[FileInfo], errs: &[Option<Error>], quorum: i64) -> Vec<String> {
-    let mut etags: Vec<String> = vec![String::new(); partsMetadata.len()];
-    let mut vidMap: HashMap<String, i64> = HashMap::new();
-    for (index, metadata) in partsMetadata.iter().enumerate() {
+pub(crate) fn list_object_e_tags(parts_metadata: &[FileInfo], errs: &[Option<Error>], quorum: i64) -> Vec<String> {
+    let mut etags: Vec<String> = vec![String::new(); parts_metadata.len()];
+    let mut vid_map: HashMap<String, i64> = HashMap::new();
+    for (index, metadata) in parts_metadata.iter().enumerate() {
         if errs[index].is_some() {
             continue;
         }
-        let mut vid = metadata.VersionID.clone();
-        if metadata.VersionID == "" {
-            vid = nullVersionID.to_string();
+        let mut vid = metadata.version_id.clone();
+        if metadata.version_id == "" {
+            vid = NULL_VERSION_ID.to_string();
         }
-        *vidMap.entry(vid).or_insert(0) += 1;
-        etags[index] = metadata.Metadata.get("etag").cloned().unwrap_or_default();
+        *vid_map.entry(vid).or_insert(0) += 1;
+        etags[index] = metadata.metadata.get("etag").cloned().unwrap_or_default();
     }
 
-    for (_, count) in vidMap.iter() {
+    for (_, count) in vid_map.iter() {
         // do we have enough common versions
         // that have enough quorum to satisfy
         // the etag.
@@ -154,29 +154,29 @@ pub(crate) fn listObjectETags(partsMetadata: &[FileInfo], errs: &[Option<Error>]
         }
     }
 
-    vec![String::new(); partsMetadata.len()]
+    vec![String::new(); parts_metadata.len()]
 }
 
 // Extracts list of times from FileInfo slice and returns, skips
 // slice elements which have errors.
-pub(crate) fn listObjectModtimes(partsMetadata: &[FileInfo], errs: &[Option<Error>]) -> Vec<Timestamp> {
-    let mut modTimes = bootModtimes(partsMetadata.len());
-    for (index, metadata) in partsMetadata.iter().enumerate() {
+pub(crate) fn list_object_modtimes(parts_metadata: &[FileInfo], errs: &[Option<Error>]) -> Vec<Timestamp> {
+    let mut mod_times = boot_modtimes(parts_metadata.len());
+    for (index, metadata) in parts_metadata.iter().enumerate() {
         if errs[index].is_some() {
             continue;
         }
         // Once the file is found, save the uuid saved on disk.
-        modTimes[index] = metadata.ModTime.clone();
+        mod_times[index] = metadata.mod_time.clone();
     }
-    modTimes
+    mod_times
 }
 
-pub fn filterOnlineDisksInplace(fi: &FileInfo, partsMetadata: &[FileInfo], onlineDisks: &mut [Option<Arc<dyn StorageAPI>>]) {
-    for (i, meta) in partsMetadata.iter().enumerate() {
-        if fi.XLV1 == meta.XLV1 {
+pub fn filter_online_disks_inplace(fi: &FileInfo, parts_metadata: &[FileInfo], online_disks: &mut [Option<Arc<dyn StorageAPI>>]) {
+    for (i, meta) in parts_metadata.iter().enumerate() {
+        if fi.xlv1 == meta.xlv1 {
             continue;
         }
-        onlineDisks[i] = None;
+        online_disks[i] = None;
     }
 }
 
@@ -204,47 +204,47 @@ pub fn filterOnlineDisksInplace(fi: &FileInfo, partsMetadata: &[FileInfo], onlin
 // - a slice of disks where disk having 'older' xl.meta (or nothing)
 // are set to nil.
 // - latest (in time) of the maximally occurring modTime(s), which has at least quorum occurrences.
-pub fn listOnlineDisks(disks: &[Option<Arc<dyn StorageAPI>>], partsMetadata: &[FileInfo], errs: &[Option<Error>], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Timestamp, String) {
-    let mut onlineDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
+pub fn list_online_disks(disks: &[Option<Arc<dyn StorageAPI>>], parts_metadata: &[FileInfo], errs: &[Option<Error>], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Timestamp, String) {
+    let mut online_disks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
 
     // List all the file commit ids from parts metadata.
-    let modTimes = listObjectModtimes(partsMetadata, errs);
+    let mod_times = list_object_modtimes(parts_metadata, errs);
 
     // Reduce list of UUIDs to a single common value.
-    let modTime = commonTime(&modTimes, quorum);
+    let mod_time = common_time(&mod_times, quorum);
 
-    if time_IsZero(&modTime) || modTime == *timeSentinel {
-        let etags = listObjectETags(partsMetadata, errs, quorum);
+    if timestamp_is_zero(&mod_time) || mod_time == *TIME_SENTINEL {
+        let etags = list_object_e_tags(parts_metadata, errs, quorum);
 
-        let etag = commonETag(&etags, quorum);
+        let etag = common_e_tag(&etags, quorum);
 
         if etag != "" {
             // allow this fallback only if a non-empty etag is found.
-            pickOnlineDisks(&mut onlineDisks, disks, partsMetadata, etags.iter().map(|e| *e == etag));
-            return (onlineDisks, modTime, etag);
+            pick_online_disks(&mut online_disks, disks, parts_metadata, etags.iter().map(|e| *e == etag));
+            return (online_disks, mod_time, etag);
         }
     }
 
     // Create a new online disks slice, which have common uuid.
-    pickOnlineDisks(&mut onlineDisks, disks, partsMetadata, modTimes.iter().map(|t| *t == modTime));
+    pick_online_disks(&mut online_disks, disks, parts_metadata, mod_times.iter().map(|t| *t == mod_time));
 
-    (onlineDisks, modTime, String::new())
+    (online_disks, mod_time, String::new())
 }
 
 // Keeps the disks whose metadata is valid and which `common` says carry the common value (one flag per disk).
-fn pickOnlineDisks(onlineDisks: &mut [Option<Arc<dyn StorageAPI>>], disks: &[Option<Arc<dyn StorageAPI>>], partsMetadata: &[FileInfo], common: impl Iterator<Item = bool>) {
-    for (index, isCommon) in common.enumerate() {
-        onlineDisks[index] = if partsMetadata[index].IsValid() && isCommon { disks[index].clone() } else { None };
+fn pick_online_disks(online_disks: &mut [Option<Arc<dyn StorageAPI>>], disks: &[Option<Arc<dyn StorageAPI>>], parts_metadata: &[FileInfo], common: impl Iterator<Item = bool>) {
+    for (index, is_common) in common.enumerate() {
+        online_disks[index] = if parts_metadata[index].is_valid() && is_common { disks[index].clone() } else { None };
     }
 }
 
 // convPartErrToInt moved down into s3lite-types (reloc::erasure): the local drive's CheckParts returns its result.
-pub use s3lite_types::reloc::erasure::convPartErrToInt;
+pub use s3lite_types::reloc::erasure::conv_part_err_to_int;
 
-pub fn countPartNotSuccess(partErrs: &[i32]) -> i64 {
+pub fn count_part_not_success(part_errs: &[i32]) -> i64 {
     let mut c = 0;
-    for pe in partErrs {
-        if *pe != checkPartSuccess {
+    for pe in part_errs {
+        if *pe != CHECK_PART_SUCCESS {
             c += 1;
         }
     }

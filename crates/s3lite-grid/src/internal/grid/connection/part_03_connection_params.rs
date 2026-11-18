@@ -6,97 +6,97 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use tokio::sync::mpsc;
 use super::*;
 
-pub(crate) struct connectionParams {
+pub(crate) struct ConnectionParams {
     pub ctx: Ctx,
     pub id: uuid::Uuid,
     pub local: String,
     pub remote: String,
-    pub handlers: Arc<parking_lot::RwLock<super::super::handlers::handlers>>,
-    pub incomingBytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record incoming bytes.
-    pub outgoingBytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record outgoing bytes.
+    pub handlers: Arc<parking_lot::RwLock<super::super::handlers::Handlers>>,
+    pub incoming_bytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record incoming bytes.
+    pub outgoing_bytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record outgoing bytes.
     pub publisher: Option<Arc<pubsub::PubSub<crate::admin_types::TraceInfo, crate::admin_types::TraceType>>>,
     pub dialer: ConnDialer,
-    pub authFn: AuthFn,
+    pub auth_fn: AuthFn,
 
-    pub blockConnect: Option<tokio::sync::watch::Receiver<bool>>,
+    pub block_connect: Option<tokio::sync::watch::Receiver<bool>>,
 
     // Deadline of a single request that carries none (defaultSingleRequestTimeout when None).
-    pub singleRequestTimeout: Option<Duration>,
+    pub single_request_timeout: Option<Duration>,
 }
 
 // newConnection will create an unconnected connection to a remote.
-pub(crate) fn newConnection(o: connectionParams) -> Arc<Connection> {
-    let (outTx, outRx) = mpsc::channel::<Vec<u8>>(defaultOutQueue);
+pub(crate) fn new_connection(o: ConnectionParams) -> Arc<Connection> {
+    let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>(DEFAULT_OUT_QUEUE);
     let mut c = Connection {
-        Remote: o.remote.clone(),
-        Local: o.local.clone(),
+        remote_host: o.remote.clone(),
+        local: o.local.clone(),
         id: o.id,
         ctx: o.ctx.clone(),
-        outgoing: MapOf::NewMapOfPresized(1000),
-        inStream: MapOf::NewMapOfPresized(1000),
-        outQueueTx: outTx,
-        outQueueRx: tokio::sync::Mutex::new(outRx),
-        side: ws::StateServerSide,
+        outgoing: MapOf::new_map_of_presized(1000),
+        in_stream: MapOf::new_map_of_presized(1000),
+        out_queue_tx: out_tx,
+        out_queue_rx: tokio::sync::Mutex::new(out_rx),
+        side: ws::STATE_SERVER_SIDE,
         dial: o.dialer.clone(),
-        authFn: o.authFn.clone(),
+        auth_fn: o.auth_fn.clone(),
         handlers: o.handlers.clone(),
-        remote: Arc::new(RemoteClient { Name: o.remote.clone() }),
-        blockConnect: o.blockConnect.clone(),
-        incomingBytes: None,
-        outgoingBytes: None,
+        remote: Arc::new(RemoteClient { name: o.remote.clone() }),
+        block_connect: o.block_connect.clone(),
+        incoming_bytes: None,
+        outgoing_bytes: None,
         trace: None,
-        baseFlags: Flags(0),
-        singleRequestTimeout: o.singleRequestTimeout.unwrap_or(defaultSingleRequestTimeout),
-        connMu: parking_lot::Mutex::new(connDebug::new()),
-        runtime: connRuntime::default(),
+        base_flags: Flags(0),
+        single_request_timeout: o.single_request_timeout.unwrap_or(DEFAULT_SINGLE_REQUEST_TIMEOUT),
+        conn_mu: parking_lot::Mutex::new(ConnDebug::new()),
+        runtime: ConnRuntime::default(),
     };
     c.configure(&o);
-    startConnection(c, &o)
+    start_connection(c, &o)
 }
 
-impl connDebug {
+impl ConnDebug {
     fn new() -> Self {
         Self {
-            clientPingInterval: clientPingInterval,
-            connPingInterval: connPingInterval,
-            debugInConn: None,
-            debugOutConn: None,
-            blockMessages: None,
+            client_ping_interval: CLIENT_PING_INTERVAL,
+            conn_ping_interval: CONN_PING_INTERVAL,
+            debug_in_conn: None,
+            debug_out_conn: None,
+            block_messages: None,
         }
     }
 }
 
 impl Connection {
     // Sets up what the parameters decide: stats hooks, checksums, tracing and the side of the connection.
-    fn configure(&mut self, o: &connectionParams) {
-        if debugPrint {
+    fn configure(&mut self, o: &ConnectionParams) {
+        if DEBUG_PRINT {
             // Random Mux ID
-            self.runtime.NextID = AtomicU64::new(rand::random::<u64>());
+            self.runtime.next_id = AtomicU64::new(rand::random::<u64>());
         }
 
         // Record per connection stats.
-        self.outgoingBytes = Some(countingHook(o.outgoingBytes.clone(), self.outBytes.clone()));
-        self.incomingBytes = Some(countingHook(o.incomingBytes.clone(), self.inBytes.clone()));
-        if !isSecureHost(&o.remote) {
-            self.baseFlags |= FlagCRCxxh3;
+        self.outgoing_bytes = Some(counting_hook(o.outgoing_bytes.clone(), self.out_bytes.clone()));
+        self.incoming_bytes = Some(counting_hook(o.incoming_bytes.clone(), self.in_bytes.clone()));
+        if !is_secure_host(&o.remote) {
+            self.base_flags |= FLAG_CR_CXXH3;
         }
-        if !isSecureHost(&o.local) {
-            self.baseFlags |= FlagCRCxxh3;
+        if !is_secure_host(&o.local) {
+            self.base_flags |= FLAG_CR_CXXH3;
         }
         if let Some(p) = &o.publisher {
-            self.traceRequests(p.clone());
+            self.trace_requests(p.clone());
         }
         if o.local == o.remote {
             panic!("equal hosts");
         }
-        if self.shouldConnect() {
-            self.side = ws::StateClientSide;
+        if self.should_connect() {
+            self.side = ws::STATE_CLIENT_SIDE;
         }
     }
 }
 
 // A byte counter that also reports to `outer`.
-fn countingHook(outer: Option<Arc<dyn Fn(i64) + Send + Sync>>, own: Arc<AtomicI64>) -> Arc<dyn Fn(i64) + Send + Sync> {
+fn counting_hook(outer: Option<Arc<dyn Fn(i64) + Send + Sync>>, own: Arc<AtomicI64>) -> Arc<dyn Fn(i64) + Send + Sync> {
     Arc::new(move |n: i64| {
         if let Some(f) = &outer {
             f(n);
@@ -105,37 +105,37 @@ fn countingHook(outer: Option<Arc<dyn Fn(i64) + Send + Sync>>, own: Arc<AtomicI6
     })
 }
 
-fn isSecureHost(host: &str) -> bool {
+fn is_secure_host(host: &str) -> bool {
     host.starts_with("https://") || host.starts_with("wss://")
 }
 
 // Shares the connection and, on the side that dials, starts connecting once connects are allowed.
-fn startConnection(c: Connection, o: &connectionParams) -> Arc<Connection> {
-    let shouldConnect = c.shouldConnect();
+fn start_connection(c: Connection, o: &ConnectionParams) -> Arc<Connection> {
+    let should_connect = c.should_connect();
     let c = Arc::new_cyclic(move |w| {
         let mut c = c;
         c.runtime.me = w.clone();
         c
     });
-    if shouldConnect {
+    if should_connect {
         let c2 = c.clone();
-        let blockConnect = o.blockConnect.clone();
+        let block_connect = o.block_connect.clone();
         tokio::spawn(async move {
-            waitUntilTrue(blockConnect).await;
+            wait_until_true(block_connect).await;
             c2.connect().await;
         });
     }
-    if debugPrint {
-        println!("{} -> {} Should local connect: {} side: {:?}", c.Local, c.Remote, c.shouldConnect(), c.side);
+    if DEBUG_PRINT {
+        println!("{} -> {} Should local connect: {} side: {:?}", c.local, c.remote_host, c.should_connect(), c.side);
     }
-    if debugReqs {
-        println!("Created connection {}", c.String());
+    if DEBUG_REQS {
+        println!("Created connection {}", c.string());
     }
     c
 }
 
 // Waits until the watched value is true, or its sender is gone; returns at once without a receiver.
-pub(super) async fn waitUntilTrue(rx: Option<tokio::sync::watch::Receiver<bool>>) {
+pub(super) async fn wait_until_true(rx: Option<tokio::sync::watch::Receiver<bool>>) {
     let Some(mut rx) = rx else {
         return;
     };
@@ -148,12 +148,12 @@ pub(super) async fn waitUntilTrue(rx: Option<tokio::sync::watch::Receiver<bool>>
 
 impl Connection {
     // Subroute returns a static subroute for the connection.
-    pub fn Subroute(self: &Arc<Self>, s: &str) -> Option<Subroute> {
+    pub fn subroute(self: &Arc<Self>, s: &str) -> Option<Subroute> {
         Some(Subroute {
-            Connection: self.clone(),
+            connection: self.clone(),
             route: s.to_string(),
-            subID: makeSubHandlerID(HandlerID(0), s),
-            trace: self.trace.as_ref().and_then(|t| tracer::subroute(Some(t.as_ref()), s)),
+            sub_id: make_sub_handler_id(HandlerID(0), s),
+            trace: self.trace.as_ref().and_then(|t| Tracer::subroute(Some(t.as_ref()), s)),
         })
     }
 }
@@ -161,12 +161,12 @@ impl Connection {
 impl Subroute {
     // Subroute adds a subroute to the subroute.
     // The subroutes are combined with '/'.
-    pub fn Subroute(&self, s: &str) -> Subroute {
+    pub fn subroute(&self, s: &str) -> Subroute {
         let route = [self.route.as_str(), s].join("/");
         Subroute {
-            Connection: self.Connection.clone(),
-            subID: makeSubHandlerID(HandlerID(0), &route),
-            trace: self.trace.as_ref().and_then(|t| tracer::subroute(Some(t.as_ref()), &route)),
+            connection: self.connection.clone(),
+            sub_id: make_sub_handler_id(HandlerID(0), &route),
+            trace: self.trace.as_ref().and_then(|t| Tracer::subroute(Some(t.as_ref()), &route)),
             route,
         }
     }
@@ -174,32 +174,32 @@ impl Subroute {
 
 impl Connection {
     // newMuxClient returns a mux client for manual use.
-    pub fn newMuxClient(self: &Arc<Self>, ctx: Ctx) -> Result<Arc<muxClient>> {
-        let client = newMuxClient(ctx.clone(), self.NextID.fetch_add(1, Ordering::SeqCst) + 1, self.clone());
+    pub fn new_mux_client(self: &Arc<Self>, ctx: Ctx) -> Result<Arc<MuxClient>> {
+        let client = new_mux_client(ctx.clone(), self.next_id.fetch_add(1, Ordering::SeqCst) + 1, self.clone());
         if let Some(dl) = ctx.deadline() {
-            let d = getDeadline(dl.saturating_duration_since(tokio::time::Instant::now()));
+            let d = get_deadline(dl.saturating_duration_since(tokio::time::Instant::now()));
             *client.deadline.lock() = d;
             if d == Duration::ZERO {
-                client.cancelFn.cancel_with_cause(Some(GridCtxError::DeadlineExceeded.to_string().into_err()));
+                client.cancel_fn.cancel_with_cause(Some(GridCtxError::DeadlineExceeded.to_string().into_err()));
                 return Err(anyhow!("context deadline exceeded"));
             }
         }
         loop {
             // Handle the extremely unlikely scenario that we wrapped.
-            let id = client.MuxID.load(Ordering::SeqCst);
-            let (_, loaded) = self.outgoing.LoadOrStore(id, client.clone());
+            let id = client.mux_id.load(Ordering::SeqCst);
+            let (_, loaded) = self.outgoing.load_or_store(id, client.clone());
             if id != 0 && !loaded {
-                self.debugMuxReloaded(id, loaded);
+                self.debug_mux_reloaded(id, loaded);
                 return Ok(client);
             }
-            client.MuxID.store(self.NextID.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            client.mux_id.store(self.next_id.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
         }
     }
 
-    fn debugMuxReloaded(&self, id: u64, loaded: bool) {
-        if debugReqs {
-            let found = self.outgoing.Load(&id).is_some();
-            let name = self.String();
+    fn debug_mux_reloaded(&self, id: u64, loaded: bool) {
+        if DEBUG_REQS {
+            let found = self.outgoing.load(&id).is_some();
+            let name = self.string();
             println!("{} {} Connection.newMuxClient: RELOADED MUX. loaded: {} found: {}", id, name, loaded, found);
         }
     }
@@ -217,9 +217,9 @@ impl IntoErr for String {
 
 impl Subroute {
     // newMuxClient returns a mux client for manual use.
-    pub fn newMuxClient(&self, ctx: Ctx) -> Result<Arc<muxClient>> {
-        let cl = self.Connection.newMuxClient(ctx)?;
-        *cl.subroute.lock() = Some(self.subID);
+    pub fn new_mux_client(&self, ctx: Ctx) -> Result<Arc<MuxClient>> {
+        let cl = self.connection.new_mux_client(ctx)?;
+        *cl.subroute.lock() = Some(self.sub_id);
         Ok(cl)
     }
 }
@@ -228,23 +228,23 @@ impl Connection {
     // Request allows to do a single remote request.
     // 'req' will not be used after the call and caller can reuse.
     // If no deadline is set on ctx, a 1-minute deadline will be added.
-    pub async fn Request(self: &Arc<Self>, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+    pub async fn request(self: &Arc<Self>, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         if !h.valid() {
             return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }
-        if self.State() != StateConnected {
-            return Err(errDisconnected());
+        if self.state() != STATE_CONNECTED {
+            return Err(err_disconnected());
         }
         // Create mux client and call.
-        let client = self.newMuxClient(ctx.clone())?;
-        let res = client.traceRoundtrip(&ctx, self.trace.clone(), h, req.to_vec()).await;
+        let client = self.new_mux_client(ctx.clone())?;
+        let res = client.trace_roundtrip(&ctx, self.trace.clone(), h, req.to_vec()).await;
         // defer
-        if debugReqs {
-            let ok = self.outgoing.Load(&client.MuxID.load(Ordering::SeqCst)).is_some();
-            println!("{} {} Connection.Request: DELETING MUX. Exists: {}", client.MuxID.load(Ordering::SeqCst), self.String(), ok);
+        if DEBUG_REQS {
+            let ok = self.outgoing.load(&client.mux_id.load(Ordering::SeqCst)).is_some();
+            println!("{} {} Connection.Request: DELETING MUX. Exists: {}", client.mux_id.load(Ordering::SeqCst), self.string(), ok);
         }
-        client.cancelFn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
-        self.outgoing.Delete(&client.MuxID.load(Ordering::SeqCst));
+        client.cancel_fn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
+        self.outgoing.delete(&client.mux_id.load(Ordering::SeqCst));
         res
     }
 }
@@ -253,118 +253,118 @@ impl Subroute {
     // Request allows to do a single remote request.
     // 'req' will not be used after the call and caller can reuse.
     // If no deadline is set on ctx, a 1-minute deadline will be added.
-    pub async fn Request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+    pub async fn request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
         if !h.valid() {
             return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }
-        if self.State() != StateConnected {
-            return Err(errDisconnected());
+        if self.state() != STATE_CONNECTED {
+            return Err(err_disconnected());
         }
         // Create mux client and call.
-        let client = self.newMuxClient(ctx.clone())?;
-        *client.subroute.lock() = Some(self.subID);
-        let res = client.traceRoundtrip(&ctx, self.trace.clone(), h, req.to_vec()).await;
-        if debugReqs {
-            println!("{} {} Subroute.Request: DELETING MUX", client.MuxID.load(Ordering::SeqCst), self.String());
+        let client = self.new_mux_client(ctx.clone())?;
+        *client.subroute.lock() = Some(self.sub_id);
+        let res = client.trace_roundtrip(&ctx, self.trace.clone(), h, req.to_vec()).await;
+        if DEBUG_REQS {
+            println!("{} {} Subroute.Request: DELETING MUX", client.mux_id.load(Ordering::SeqCst), self.string());
         }
-        client.cancelFn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
-        self.outgoing.Delete(&client.MuxID.load(Ordering::SeqCst));
+        client.cancel_fn.cancel_with_cause(Some(GridCtxError::Canceled.to_string().into_err()));
+        self.outgoing.delete(&client.mux_id.load(Ordering::SeqCst));
         res
     }
 }
 
 #[async_trait::async_trait]
 impl Requester for Connection {
-    async fn Request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
-        self.arc().Request(ctx, h, req).await
+    async fn request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+        self.arc().request(ctx, h, req).await
     }
 }
 
 #[async_trait::async_trait]
 impl Requester for Subroute {
-    async fn Request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
-        Subroute::Request(self, ctx, h, req).await
+    async fn request(&self, ctx: Ctx, h: HandlerID, req: &[u8]) -> Result<Vec<u8>> {
+        Subroute::request(self, ctx, h, req).await
     }
 }
 
 impl Connection {
     // NewStream creates a new stream.
     // Initial payload can be reused by the caller.
-    pub async fn NewStream(self: &Arc<Self>, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
+    pub async fn new_stream(self: &Arc<Self>, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
         if !h.valid() {
             return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }
-        if self.State() != StateConnected {
-            return Err(errDisconnected());
+        if self.state() != STATE_CONNECTED {
+            return Err(err_disconnected());
         }
         let handler = self.handlers.read().streams[h.0 as usize].clone();
         let Some(handler) = handler else { return Err(MuxProtoError::UnknownHandler.to_string().into_err()) };
 
         let mut requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)> = None;
         let responses: (mpsc::Sender<Response>, mpsc::Receiver<Response>);
-        if handler.InCapacity > 0 {
-            let (t, r) = mpsc::channel::<Vec<u8>>(handler.InCapacity as usize);
-            requests = Some((t, r, handler.InCapacity as usize));
+        if handler.in_capacity > 0 {
+            let (t, r) = mpsc::channel::<Vec<u8>>(handler.in_capacity as usize);
+            requests = Some((t, r, handler.in_capacity as usize));
         }
-        if handler.OutCapacity > 0 {
-            responses = mpsc::channel::<Response>(handler.OutCapacity as usize);
+        if handler.out_capacity > 0 {
+            responses = mpsc::channel::<Response>(handler.out_capacity as usize);
         } else {
             responses = mpsc::channel::<Response>(1);
         }
 
-        let cl = self.newMuxClient(ctx)?;
+        let cl = self.new_mux_client(ctx)?;
 
-        cl.RequestStream(h, payload, requests, Some(responses)).await
+        cl.request_stream(h, payload, requests, Some(responses)).await
     }
 }
 
 impl Subroute {
     // NewStream creates a new stream.
     // Initial payload can be reused by the caller.
-    pub async fn NewStream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
+    pub async fn new_stream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
         if !h.valid() {
             return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         }
-        if self.State() != StateConnected {
-            return Err(errDisconnected());
+        if self.state() != STATE_CONNECTED {
+            return Err(err_disconnected());
         }
-        let handler = self.handlers.read().subStreams.get(&makeZeroSubHandlerID(h)).cloned();
+        let handler = self.handlers.read().sub_streams.get(&make_zero_sub_handler_id(h)).cloned();
         let Some(handler) = handler else {
-            if debugPrint {
-                println!("want {:?} {} got {:?}", makeZeroSubHandlerID(h), self.route, self.handlers.read().subStreams.keys().collect::<Vec<_>>());
+            if DEBUG_PRINT {
+                println!("want {:?} {} got {:?}", make_zero_sub_handler_id(h), self.route, self.handlers.read().sub_streams.keys().collect::<Vec<_>>());
             }
             return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         };
 
         let mut requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)> = None;
         let responses: (mpsc::Sender<Response>, mpsc::Receiver<Response>);
-        if handler.InCapacity > 0 {
-            let (t, r) = mpsc::channel::<Vec<u8>>(handler.InCapacity as usize);
-            requests = Some((t, r, handler.InCapacity as usize));
+        if handler.in_capacity > 0 {
+            let (t, r) = mpsc::channel::<Vec<u8>>(handler.in_capacity as usize);
+            requests = Some((t, r, handler.in_capacity as usize));
         }
-        if handler.OutCapacity > 0 {
-            responses = mpsc::channel::<Response>(handler.OutCapacity as usize);
+        if handler.out_capacity > 0 {
+            responses = mpsc::channel::<Response>(handler.out_capacity as usize);
         } else {
             responses = mpsc::channel::<Response>(1);
         }
 
-        let cl = self.newMuxClient(ctx)?;
-        *cl.subroute.lock() = Some(self.subID);
+        let cl = self.new_mux_client(ctx)?;
+        *cl.subroute.lock() = Some(self.sub_id);
 
-        cl.RequestStream(h, payload, requests, Some(responses)).await
+        cl.request_stream(h, payload, requests, Some(responses)).await
     }
 }
 
 #[async_trait::async_trait]
 impl Streamer for Connection {
-    async fn NewStream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
-        self.arc().NewStream(ctx, h, payload).await
+    async fn new_stream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
+        self.arc().new_stream(ctx, h, payload).await
     }
 }
 
 #[async_trait::async_trait]
 impl Streamer for Subroute {
-    async fn NewStream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
-        Subroute::NewStream(self, ctx, h, payload).await
+    async fn new_stream(&self, ctx: Ctx, h: HandlerID, payload: &[u8]) -> Result<Stream> {
+        Subroute::new_stream(self, ctx, h, payload).await
     }
 }

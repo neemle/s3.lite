@@ -8,44 +8,44 @@ use crate::prelude::*;
 use axum::response::Response;
 use http::Method;
 
-pub const unavailable: &str = "offline";
+pub const UNAVAILABLE: &str = "offline";
 
 /// The reply of a probe that failed with an API error: HEAD carries the status only.
 fn failed(r: &RestReq, err: APIError) -> Response {
     if r.method == Method::HEAD {
-        return status_reply(err.HTTPStatusCode as u16);
+        return status_reply(err.http_status_code as u16);
     }
     json_error(&r.ctx, err, r.uri.path())
 }
 
 /// The object layer, once the server, the bucket metadata and IAM are initialized; else the 503 that says what is
 /// missing.
-pub fn checkHealth(app: &AppState) -> std::result::Result<Arc<dyn ObjectLayer>, Response> {
-    let notReady = |status: &str| {
+pub fn check_health(app: &AppState) -> std::result::Result<Arc<dyn ObjectLayer>, Response> {
+    let not_ready = |status: &str| {
         let mut resp = status_reply(503);
-        set_header(&mut resp, xhttp::SrvServerStatus, status);
+        set_header(&mut resp, xhttp::SRV_SERVER_STATUS, status);
         Err(resp)
     };
-    let Some(objLayer) = app.infra.object_layer() else {
-        return notReady(unavailable);
+    let Some(obj_layer) = app.infra.object_layer() else {
+        return not_ready(UNAVAILABLE);
     };
     // a nil sys (Go: nil receiver) is not initialized
-    if !app.buckets.bucket_metadata_sys.read().as_ref().is_some_and(|sys| sys.Initialized()) {
-        return notReady("bucket-metadata-offline");
+    if !app.buckets.bucket_metadata_sys.read().as_ref().is_some_and(|sys| sys.initialized()) {
+        return not_ready("bucket-metadata-offline");
     }
-    if !app.iam.iam_sys.read().as_ref().is_some_and(|sys| sys.Initialized()) {
-        return notReady("iam-offline");
+    if !app.iam.iam_sys.read().as_ref().is_some_and(|sys| sys.initialized()) {
+        return not_ready("iam-offline");
     }
-    Ok(objLayer)
+    Ok(obj_layer)
 }
 
-fn healthOptions(r: &RestReq) -> HealthOptions {
-    HealthOptions { Maintenance: r.form("maintenance") == "true", DeploymentType: r.form("deployment-type"), ..Default::default() }
+fn health_options(r: &RestReq) -> HealthOptions {
+    HealthOptions { maintenance: r.form("maintenance") == "true", deployment_type: r.form("deployment-type"), ..Default::default() }
 }
 
 /// The answer of a cluster probe: 200 when healthy; else 503, or 412 when the probe is a maintenance check (the
 /// orchestrator asks whether the server can be taken down).
-fn clusterAnswer(healthy: bool, maintenance: bool) -> Response {
+fn cluster_answer(healthy: bool, maintenance: bool) -> Response {
     match (healthy, maintenance) {
         (true, _) => status_reply(200),
         (false, true) => status_reply(412),
@@ -53,78 +53,78 @@ fn clusterAnswer(healthy: bool, maintenance: bool) -> Response {
     }
 }
 
-fn clusterHeaders(resp: &mut Response, quorumHeader: &str, quorum: i32, usingDefaults: bool, healingDrives: i32) {
-    set_header(resp, quorumHeader, &quorum.to_string());
-    set_header(resp, xhttp::SrvStorageClassDefaults, &usingDefaults.to_string());
+fn cluster_headers(resp: &mut Response, quorum_header: &str, quorum: i32, using_defaults: bool, healing_drives: i32) {
+    set_header(resp, quorum_header, &quorum.to_string());
+    set_header(resp, xhttp::SRV_STORAGE_CLASS_DEFAULTS, &using_defaults.to_string());
     // return how many drives are being healed if any
-    if healingDrives > 0 {
-        set_header(resp, xhttp::SrvHealingDrives, &healingDrives.to_string());
+    if healing_drives > 0 {
+        set_header(resp, xhttp::SRV_HEALING_DRIVES, &healing_drives.to_string());
     }
 }
 
 // ClusterCheckHandler returns if the server is ready for requests.
-pub(crate) async fn ClusterCheckHandler(app: &AppState, r: RestReq) -> Response {
-    let objLayer = match checkHealth(app) {
+pub(crate) async fn cluster_check_handler(app: &AppState, r: RestReq) -> Response {
+    let obj_layer = match check_health(app) {
         Ok(o) => o,
         Err(resp) => return named("health.Cluster", resp),
     };
-    let ctx = r.ctx.with_timeout(app.cfg.api_config.getClusterDeadline());
-    let opts = healthOptions(&r);
-    let result = objLayer.Health(&ctx, opts.clone()).await;
+    let ctx = r.ctx.with_timeout(app.cfg.api_config.get_cluster_deadline());
+    let opts = health_options(&r);
+    let result = obj_layer.health(&ctx, opts.clone()).await;
     ctx.cancel();
-    let mut resp = clusterAnswer(result.Healthy, opts.Maintenance);
-    clusterHeaders(&mut resp, xhttp::SrvWriteQuorum, result.WriteQuorum as i32, result.UsingDefaults, result.HealingDrives as i32);
+    let mut resp = cluster_answer(result.healthy, opts.maintenance);
+    cluster_headers(&mut resp, xhttp::SRV_WRITE_QUORUM, result.write_quorum as i32, result.using_defaults, result.healing_drives as i32);
     named("health.Cluster", resp)
 }
 
 // ClusterReadCheckHandler returns if the server is ready for read requests.
-pub(crate) async fn ClusterReadCheckHandler(app: &AppState, r: RestReq) -> Response {
-    let objLayer = match checkHealth(app) {
+pub(crate) async fn cluster_read_check_handler(app: &AppState, r: RestReq) -> Response {
+    let obj_layer = match check_health(app) {
         Ok(o) => o,
         Err(resp) => return named("health.ClusterRead", resp),
     };
-    let ctx = r.ctx.with_timeout(app.cfg.api_config.getClusterDeadline());
-    let opts = healthOptions(&r);
-    let result = objLayer.Health(&ctx, opts.clone()).await;
+    let ctx = r.ctx.with_timeout(app.cfg.api_config.get_cluster_deadline());
+    let opts = health_options(&r);
+    let result = obj_layer.health(&ctx, opts.clone()).await;
     ctx.cancel();
-    let mut resp = clusterAnswer(result.HealthyRead, opts.Maintenance);
-    clusterHeaders(&mut resp, xhttp::SrvReadQuorum, result.ReadQuorum as i32, result.UsingDefaults, result.HealingDrives as i32);
+    let mut resp = cluster_answer(result.healthy_read, opts.maintenance);
+    cluster_headers(&mut resp, xhttp::SRV_READ_QUORUM, result.read_quorum as i32, result.using_defaults, result.healing_drives as i32);
     named("health.ClusterRead", resp)
 }
 
 /// 503 when the request queue is over capacity.
 fn busy(app: &AppState, r: &RestReq) -> Option<Response> {
-    ((app.tele.http_stats.loadRequestsInQueue() as isize) > app.cfg.api_config.getRequestsPoolCapacity()).then(|| failed(r, getAPIError(ErrBusy)))
+    ((app.tele.http_stats.load_requests_in_queue() as isize) > app.cfg.api_config.get_requests_pool_capacity()).then(|| failed(r, get_api_error(ERR_BUSY)))
 }
 
 /// A reply that says the server is not initialized yet (the probes still answer).
-fn flagOffline(app: &AppState, mut resp: Response) -> Response {
+fn flag_offline(app: &AppState, mut resp: Response) -> Response {
     if app.infra.object_layer().is_none() {
-        set_header(&mut resp, xhttp::SrvServerStatus, unavailable);
+        set_header(&mut resp, xhttp::SRV_SERVER_STATUS, UNAVAILABLE);
     }
     resp
 }
 
 /// Whether the dependencies the server is configured with answer: KMS and etcd.
-async fn dependenciesReady(app: &AppState, r: &RestReq) -> std::result::Result<(), Response> {
+async fn dependencies_ready(app: &AppState, r: &RestReq) -> std::result::Result<(), Response> {
     let gkms = app.cfg.kms.read().clone();
     if let Some(gkms) = gkms {
         let ctx = r.ctx.with_timeout(Duration::from_secs(60));
-        let request = &mut kms::GenerateKeyRequest { AssociatedData: kms::Context::from([("healthcheck".to_string(), String::new())]), ..Default::default() };
-        let res = gkms.GenerateKey(request).await;
+        let request = &mut kms::GenerateKeyRequest { associated_data: kms::Context::from([("healthcheck".to_string(), String::new())]), ..Default::default() };
+        let res = gkms.generate_key(request).await;
         ctx.cancel();
         if let Err(err) = res {
-            return Err(failed(r, toAPIError(&r.ctx, &err)));
+            return Err(failed(r, to_api_error(&r.ctx, &err)));
         }
     }
-    let etcdClient = app.cfg.etcd_client.read().clone();
-    if let Some(etcdClient) = etcdClient {
+    let etcd_client = app.cfg.etcd_client.read().clone();
+    if let Some(etcd_client) = etcd_client {
         // Borrowed from https://github.com/etcd-io/etcd/blob/main/etcdctl/ctlv3/command/ep_command.go#L118
-        let ctx = r.ctx.with_timeout(defaultContextTimeout);
-        let res = etcdClient.get("health").await;
+        let ctx = r.ctx.with_timeout(DEFAULT_CONTEXT_TIMEOUT);
+        let res = etcd_client.get("health").await;
         ctx.cancel();
         if let Err(err) = res {
-            return Err(failed(r, toAPIError(&r.ctx, &err)));
+            return Err(failed(r, to_api_error(&r.ctx, &err)));
         }
     }
     Ok(())
@@ -132,20 +132,20 @@ async fn dependenciesReady(app: &AppState, r: &RestReq) -> std::result::Result<(
 
 // ReadinessCheckHandler checks whether s3.lite is up and ready to serve requests.
 // It also checks whether the KMS is available and whether etcd is reachable, if configured.
-pub(crate) async fn ReadinessCheckHandler(app: &AppState, r: RestReq) -> Response {
-    let resp = if r.header(xhttp::SrvPeerCall) != "" {
+pub(crate) async fn readiness_check_handler(app: &AppState, r: RestReq) -> Response {
+    let resp = if r.header(xhttp::SRV_PEER_CALL) != "" {
         status_reply(200)
     } else if let Some(resp) = busy(app, &r) {
         resp
     } else {
-        dependenciesReady(app, &r).await.map_or_else(|resp| resp, |()| status_reply(200))
+        dependencies_ready(app, &r).await.map_or_else(|resp| resp, |()| status_reply(200))
     };
-    named("health.Readiness", flagOffline(app, resp))
+    named("health.Readiness", flag_offline(app, resp))
 }
 
 // LivenessCheckHandler checks whether s3.lite is up. It differs from the readiness handler since a failing liveness
 // check causes pod restarts in K8S environments. Therefore, it does not contact external systems.
-pub(crate) async fn LivenessCheckHandler(app: &AppState, r: RestReq) -> Response {
-    let resp = if r.header(xhttp::SrvPeerCall) != "" { status_reply(200) } else { busy(app, &r).unwrap_or_else(|| status_reply(200)) };
-    named("health.Liveness", flagOffline(app, resp))
+pub(crate) async fn liveness_check_handler(app: &AppState, r: RestReq) -> Response {
+    let resp = if r.header(xhttp::SRV_PEER_CALL) != "" { status_reply(200) } else { busy(app, &r).unwrap_or_else(|| status_reply(200)) };
+    named("health.Liveness", flag_offline(app, resp))
 }

@@ -6,7 +6,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[tokio::test]
 async fn the_not_found_fallback_answers_like_net_http() {
-    let (_srv, addr) = serve(xhttp::NotFoundFallback()).await;
+    let (_srv, addr) = serve(xhttp::not_found_fallback()).await;
     let r = get(addr, "/anything").await;
     assert_eq!((r.status, r.text().as_str()), (404, "404 page not found\n"));
     assert_eq!(r.header("content-type"), Some("text/plain; charset=utf-8"));
@@ -15,8 +15,8 @@ async fn the_not_found_fallback_answers_like_net_http() {
 
 #[tokio::test]
 async fn a_server_without_a_fallback_refuses_to_serve() {
-    let srv = std::sync::Arc::new(xhttp::NewServer(vec!["127.0.0.1:0".to_string()]));
-    let run = srv.Init(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
+    let srv = std::sync::Arc::new(xhttp::new_server(vec!["127.0.0.1:0".to_string()]));
+    let run = srv.initialize(&s3lite_ctx::Ctx::background(), |a: &str, e: &anyhow::Error| panic!("listen {a}: {e}")).await.unwrap();
     assert_eq!(run().await.unwrap_err().to_string(), "http: nil Handler");
 }
 

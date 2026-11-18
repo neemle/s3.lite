@@ -10,74 +10,74 @@ use crate::prelude::*;
 // ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
 
 // PORTED(msgp): scanStatus is a Go uint8 type, an alias of u8 here: free functions.
-pub fn scanStatus_MarshalMsg(z: &scanStatus, b: Vec<u8>) -> Result<Vec<u8>> {
-    Ok(msgp::AppendUint8(b, *z))
+pub fn scan_status_marshal_msg(z: &ScanStatus, b: Vec<u8>) -> Result<Vec<u8>> {
+    Ok(msgp::append_uint8(b, *z))
 }
 
-pub fn scanStatus_UnmarshalMsg<'a>(z: &mut scanStatus, bts: &'a [u8]) -> Result<&'a [u8]> {
-    let (v, r) = msgp::Wrap(msgp::ReadUint8Bytes(bts), &[])?;
+pub fn scan_status_unmarshal_msg<'a>(z: &mut ScanStatus, bts: &'a [u8]) -> Result<&'a [u8]> {
+    let (v, r) = msgp::wrap(msgp::read_uint8_bytes(bts), &[])?;
     *z = v;
     Ok(r)
 }
 
 // PORTED(msgp): metacache (Go: map of 13, -unexported; short keys). The Rust type lives in the module of the same
 // name, so the impl is addressed by its full path.
-impl crate::cmd::metacache::metacache {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+impl crate::cmd::metacache::Metacache {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 13);
-        o = msgp::AppendString(o, "end");
-        o = msgp::AppendGoTime(o, z.ended);
-        o = msgp::AppendString(o, "st");
-        o = msgp::AppendGoTime(o, z.started);
-        o = msgp::AppendString(o, "lh");
-        o = msgp::AppendGoTime(o, z.lastHandout);
-        o = msgp::AppendString(o, "u");
-        o = msgp::AppendGoTime(o, z.lastUpdate);
-        o = msgp::AppendString(o, "b");
-        o = msgp::AppendString(o, &z.bucket);
-        o = msgp::AppendString(o, "flt");
-        o = msgp::AppendString(o, &z.filter);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.id);
-        o = msgp::AppendString(o, "err");
-        o = msgp::AppendString(o, &z.error);
-        o = msgp::AppendString(o, "root");
-        o = msgp::AppendString(o, &z.root);
-        o = msgp::AppendString(o, "fnf");
-        o = msgp::AppendBool(o, z.fileNotFound);
-        o = msgp::AppendString(o, "stat");
-        o = msgp::AppendUint8(o, z.status);
-        o = msgp::AppendString(o, "rec");
-        o = msgp::AppendBool(o, z.recursive);
-        o = msgp::AppendString(o, "v");
-        o = msgp::AppendUint8(o, z.dataVersion);
+        o = msgp::append_map_header(o, 13);
+        o = msgp::append_string(o, "end");
+        o = msgp::append_go_time(o, z.ended);
+        o = msgp::append_string(o, "st");
+        o = msgp::append_go_time(o, z.started);
+        o = msgp::append_string(o, "lh");
+        o = msgp::append_go_time(o, z.last_handout);
+        o = msgp::append_string(o, "u");
+        o = msgp::append_go_time(o, z.last_update);
+        o = msgp::append_string(o, "b");
+        o = msgp::append_string(o, &z.bucket);
+        o = msgp::append_string(o, "flt");
+        o = msgp::append_string(o, &z.filter);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.id);
+        o = msgp::append_string(o, "err");
+        o = msgp::append_string(o, &z.error);
+        o = msgp::append_string(o, "root");
+        o = msgp::append_string(o, &z.root);
+        o = msgp::append_string(o, "fnf");
+        o = msgp::append_bool(o, z.file_not_found);
+        o = msgp::append_string(o, "stat");
+        o = msgp::append_uint8(o, z.status);
+        o = msgp::append_string(o, "rec");
+        o = msgp::append_bool(o, z.recursive);
+        o = msgp::append_string(o, "v");
+        o = msgp::append_uint8(o, z.data_version);
         Ok(o)
     }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut n, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut n, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while n > 0 {
             n -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
-                "end" => (z.ended, bts) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["ended"])?,
-                "st" => (z.started, bts) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["started"])?,
-                "lh" => (z.lastHandout, bts) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["lastHandout"])?,
-                "u" => (z.lastUpdate, bts) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["lastUpdate"])?,
-                "b" => (z.bucket, bts) = msgp::Wrap(msgp::ReadStringBytes(bts), &["bucket"])?,
-                "flt" => (z.filter, bts) = msgp::Wrap(msgp::ReadStringBytes(bts), &["filter"])?,
-                "id" => (z.id, bts) = msgp::Wrap(msgp::ReadStringBytes(bts), &["id"])?,
-                "err" => (z.error, bts) = msgp::Wrap(msgp::ReadStringBytes(bts), &["error"])?,
-                "root" => (z.root, bts) = msgp::Wrap(msgp::ReadStringBytes(bts), &["root"])?,
-                "fnf" => (z.fileNotFound, bts) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["fileNotFound"])?,
-                "stat" => (z.status, bts) = msgp::Wrap(msgp::ReadUint8Bytes(bts), &["status"])?,
-                "rec" => (z.recursive, bts) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["recursive"])?,
-                "v" => (z.dataVersion, bts) = msgp::Wrap(msgp::ReadUint8Bytes(bts), &["dataVersion"])?,
-                _ => bts = msgp::Wrap(msgp::Skip(bts), &[])?,
+            match msgp::unsafe_string(field) {
+                "end" => (z.ended, bts) = msgp::wrap(msgp::read_go_time_bytes(bts), &["ended"])?,
+                "st" => (z.started, bts) = msgp::wrap(msgp::read_go_time_bytes(bts), &["started"])?,
+                "lh" => (z.last_handout, bts) = msgp::wrap(msgp::read_go_time_bytes(bts), &["lastHandout"])?,
+                "u" => (z.last_update, bts) = msgp::wrap(msgp::read_go_time_bytes(bts), &["lastUpdate"])?,
+                "b" => (z.bucket, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["bucket"])?,
+                "flt" => (z.filter, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["filter"])?,
+                "id" => (z.id, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["id"])?,
+                "err" => (z.error, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["error"])?,
+                "root" => (z.root, bts) = msgp::wrap(msgp::read_string_bytes(bts), &["root"])?,
+                "fnf" => (z.file_not_found, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["fileNotFound"])?,
+                "stat" => (z.status, bts) = msgp::wrap(msgp::read_uint8_bytes(bts), &["status"])?,
+                "rec" => (z.recursive, bts) = msgp::wrap(msgp::read_bool_bytes(bts), &["recursive"])?,
+                "v" => (z.data_version, bts) = msgp::wrap(msgp::read_uint8_bytes(bts), &["dataVersion"])?,
+                _ => bts = msgp::wrap(msgp::skip(bts), &[])?,
             }
         }
         Ok(bts)
@@ -116,14 +116,14 @@ mod hand_port_tests {
     /// captured from a Go server.
     #[test]
     fn metacache_bytes_follow_the_go_body() {
-        let mut c = crate::cmd::metacache::metacache::default();
+        let mut c = crate::cmd::metacache::Metacache::default();
         c.bucket = "b".into();
         c.id = "i".into();
         c.root = "r/".into();
         c.status = 2;
-        c.dataVersion = 2;
+        c.data_version = 2;
         c.recursive = true;
-        let got = c.MarshalMsg(Vec::new()).unwrap();
+        let got = c.marshal_msg(Vec::new()).unwrap();
         let want = cat(&[
             &[0x8d],
             &s("end"), &zero_t(), &s("st"), &zero_t(), &s("lh"), &zero_t(), &s("u"), &zero_t(),
@@ -131,13 +131,13 @@ mod hand_port_tests {
             &s("fnf"), &[0xc2], &s("stat"), &[0x02], &s("rec"), &[0xc3], &s("v"), &[0x02],
         ]);
         assert_eq!(got, want);
-        let mut back = crate::cmd::metacache::metacache::default();
-        assert!(back.UnmarshalMsg(&got).unwrap().is_empty());
+        let mut back = crate::cmd::metacache::Metacache::default();
+        assert!(back.unmarshal_msg(&got).unwrap().is_empty());
         assert_eq!((back.bucket.as_str(), back.id.as_str(), back.root.as_str(), back.status, back.recursive), ("b", "i", "r/", 2, true));
-        assert_eq!(back.MarshalMsg(Vec::new()).unwrap(), want);
+        assert_eq!(back.marshal_msg(Vec::new()).unwrap(), want);
         // damaged input is an error
         for cut in 0..got.len() {
-            let _ = crate::cmd::metacache::metacache::default().UnmarshalMsg(&got[..cut]);
+            let _ = crate::cmd::metacache::Metacache::default().unmarshal_msg(&got[..cut]);
         }
     }
 }

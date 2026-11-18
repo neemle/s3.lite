@@ -3,50 +3,50 @@ use super::super::*;
 use crate::prelude::*;
 use super::*;
 
-impl siteResyncMetrics {
+impl SiteResyncMetrics {
     // update resync metrics per object
-    pub(crate) fn updateMetric(&self, repl: &ReplState, r: &TargetReplicationResyncStatus, resyncID: &str) {
+    pub(crate) fn update_metric(&self, repl: &ReplState, r: &TargetReplicationResyncStatus, resync_id: &str) {
         let sm = self;
-        if !repl.site_replication_sys.isEnabled() {
+        if !repl.site_replication_sys.is_enabled() {
             return;
         }
-        let mut g = sm.RWMutex.write(); // defer sm.Unlock()
-        let s = g.resyncStatus.entry(resyncID.to_string()).or_default();
-        if r.ReplicatedCount > 0 {
-            s.ReplicatedCount += 1;
-            s.ReplicatedSize += r.ReplicatedSize;
+        let mut g = sm.rw_mutex.write(); // defer sm.Unlock()
+        let s = g.resync_status.entry(resync_id.to_string()).or_default();
+        if r.replicated_count > 0 {
+            s.replicated_count += 1;
+            s.replicated_size += r.replicated_size;
         } else {
-            s.FailedCount += 1;
-            s.FailedSize += r.FailedSize;
+            s.failed_count += 1;
+            s.failed_size += r.failed_size;
         }
-        s.Bucket = r.Bucket.clone();
-        s.Object = r.Object.clone();
-        s.LastUpdate = UTCNow();
+        s.bucket = r.bucket.clone();
+        s.object = r.object.clone();
+        s.last_update = utc_now();
     }
 
     // Status returns current in-memory resync status for this deployment
-    pub fn status(&self, dID: &str) -> Result<SiteResyncStatus> {
+    pub fn status(&self, d_id: &str) -> Result<SiteResyncStatus> {
         let sm = self;
-        let g = sm.RWMutex.read(); // defer sm.RUnlock()
-        if let Some(rst) = g.peerResyncMap.get(dID)
-            && let Some(st) = g.resyncStatus.get(&rst.resyncID) {
+        let g = sm.rw_mutex.read(); // defer sm.RUnlock()
+        if let Some(rst) = g.peer_resync_map.get(d_id)
+            && let Some(st) = g.resync_status.get(&rst.resync_id) {
                 return Ok(st.clone());
             }
-        Err(errSRNoResync.clone().into())
+        Err(ERR_SR_NO_RESYNC.clone().into())
     }
 
     // Status returns latest resync status for this deployment
-    pub(crate) async fn siteStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, dID: &str) -> Result<SiteResyncStatus> {
+    pub(crate) async fn site_status(&self, repl: &ReplState, obj_api: &Arc<dyn ObjectLayer>, d_id: &str) -> Result<SiteResyncStatus> {
         let sm = self;
-        if !repl.site_replication_sys.isEnabled() {
-            return Err(errSRNotEnabled.clone().into());
+        if !repl.site_replication_sys.is_enabled() {
+            return Err(ERR_SR_NOT_ENABLED.clone().into());
         }
         // check in-memory status
-        if let Ok(rs) = sm.status(dID) {
+        if let Ok(rs) = sm.status(d_id) {
             return Ok(rs);
         }
         // check disk resync status
-        match loadSiteResyncMetadata(objAPI, dID).await {
+        match load_site_resync_metadata(obj_api, d_id).await {
             Ok(rs) => Ok(rs),
             Err(err) => {
                 if err.to_string() == ConfigError::NotFound.to_string() {

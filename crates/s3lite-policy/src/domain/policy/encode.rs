@@ -98,13 +98,13 @@ fn marshal_statements<T>(items: &[T], out: &mut String, item: impl Fn(&T, &mut S
 impl Statement {
     pub(super) fn marshal(&self, out: &mut String) -> MR {
         let mut o = Obj::open(out);
-        o.string_field("Sid", &self.SID.0, true)?;
-        o.string_field("Effect", self.Effect.0, false)?;
-        o.optional("Action", self.Actions.is_empty(), |out| self.Actions.marshal_field(out))?;
-        o.optional("NotAction", self.NotActions.is_empty(), |out| self.NotActions.marshal_field(out))?;
-        o.optional("Resource", self.Resources.is_empty(), |out| self.Resources.marshal_field(out))?;
-        o.optional("NotResource", self.NotResources.is_empty(), |out| self.NotResources.marshal_field(out))?;
-        o.optional("Condition", self.Conditions.is_empty(), |out| marshal_conditions(&self.Conditions, out))?;
+        o.string_field("Sid", &self.sid.0, true)?;
+        o.string_field("Effect", self.effect.0, false)?;
+        o.optional("Action", self.actions.is_empty(), |out| self.actions.marshal_field(out))?;
+        o.optional("NotAction", self.not_actions.is_empty(), |out| self.not_actions.marshal_field(out))?;
+        o.optional("Resource", self.resources.is_empty(), |out| self.resources.marshal_field(out))?;
+        o.optional("NotResource", self.not_resources.is_empty(), |out| self.not_resources.marshal_field(out))?;
+        o.optional("Condition", self.conditions.is_empty(), |out| marshal_conditions(&self.conditions, out))?;
         o.close();
         Ok(())
     }
@@ -114,9 +114,9 @@ impl Policy {
     /// marshal - json.Marshal(Policy): ID (omitempty), Version, Statement ("null" when there are none).
     pub(super) fn marshal(&self, out: &mut String) -> MR {
         let mut o = Obj::open(out);
-        o.string_field("ID", &self.ID.0, true)?;
-        o.string_field("Version", &self.Version, false)?;
-        o.field("Statement", |out| marshal_statements(&self.Statements, out, super::statement::Statement::marshal))?;
+        o.string_field("ID", &self.id.0, true)?;
+        o.string_field("Version", &self.version, false)?;
+        o.field("Statement", |out| marshal_statements(&self.statements, out, super::statement::Statement::marshal))?;
         o.close();
         Ok(())
     }
@@ -125,14 +125,14 @@ impl Policy {
 impl BPStatement {
     pub(super) fn marshal(&self, out: &mut String) -> MR {
         let mut o = Obj::open(out);
-        o.string_field("Sid", &self.SID.0, true)?;
-        o.string_field("Effect", self.Effect.0, false)?;
-        o.field("Principal", |out| self.Principal.marshal(out).map_err(|e| marshaler_err("*policy.Principal", &e)))?;
-        o.field("Action", |out| self.Actions.marshal_field(out))?;
-        o.optional("NotAction", self.NotActions.is_empty(), |out| self.NotActions.marshal_field(out))?;
-        o.field("Resource", |out| self.Resources.marshal_field(out))?;
-        o.optional("NotResource", self.NotResources.is_empty(), |out| self.NotResources.marshal_field(out))?;
-        o.optional("Condition", self.Conditions.is_empty(), |out| marshal_conditions(&self.Conditions, out))?;
+        o.string_field("Sid", &self.sid.0, true)?;
+        o.string_field("Effect", self.effect.0, false)?;
+        o.field("Principal", |out| self.principal.marshal(out).map_err(|e| marshaler_err("*policy.Principal", &e)))?;
+        o.field("Action", |out| self.actions.marshal_field(out))?;
+        o.optional("NotAction", self.not_actions.is_empty(), |out| self.not_actions.marshal_field(out))?;
+        o.field("Resource", |out| self.resources.marshal_field(out))?;
+        o.optional("NotResource", self.not_resources.is_empty(), |out| self.not_resources.marshal_field(out))?;
+        o.optional("Condition", self.conditions.is_empty(), |out| marshal_conditions(&self.conditions, out))?;
         o.close();
         Ok(())
     }
@@ -141,15 +141,15 @@ impl BPStatement {
 impl BucketPolicy {
     /// marshal - BucketPolicy.MarshalJSON: validates first, then encodes ID (omitempty), Version, Statement.
     pub(super) fn marshal(&self, out: &mut String) -> MR {
-        self.isValid().map_err(|e| marshaler_err("*policy.BucketPolicy", &e.to_string()))?;
+        self.is_valid().map_err(|e| marshaler_err("*policy.BucketPolicy", &e.to_string()))?;
         self.marshal_body(out).map_err(|e| marshaler_err("*policy.BucketPolicy", &e))
     }
 
     fn marshal_body(&self, out: &mut String) -> MR {
         let mut o = Obj::open(out);
-        o.string_field("ID", &self.ID.0, true)?;
-        o.string_field("Version", &self.Version, false)?;
-        o.field("Statement", |out| marshal_statements(&self.Statements, out, super::bucket_policy::BPStatement::marshal))?;
+        o.string_field("ID", &self.id.0, true)?;
+        o.string_field("Version", &self.version, false)?;
+        o.field("Statement", |out| marshal_statements(&self.statements, out, super::bucket_policy::BPStatement::marshal))?;
         o.close();
         Ok(())
     }

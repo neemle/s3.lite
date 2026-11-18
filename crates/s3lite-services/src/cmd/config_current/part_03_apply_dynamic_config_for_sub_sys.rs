@@ -6,21 +6,21 @@ use crate::admin_types;
 use crate::internal::config;
 
 // configLogOnceConsoleFn adapts configLogOnceConsoleIf to the logger targets' LogOnce callback.
-pub(crate) fn configLogOnceConsoleFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+pub(crate) fn config_log_once_console_fn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
     Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
-        configLogOnceConsoleIf(&Ctx::from(ctx), err, id, &[]);
+        config_log_once_console_if(&Ctx::from(ctx), err, id, &[]);
     })
 }
 
 // configLogOnceFn adapts configLogOnceIf to the logger targets' LogOnce callback.
-pub(crate) fn configLogOnceFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+pub(crate) fn config_log_once_fn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
     Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
-        configLogOnceIf(&Ctx::from(ctx), err, id, &[]);
+        config_log_once_if(&Ctx::from(ctx), err, id, &[]);
     })
 }
 
-fn helpLookup(h: &config::HelpKVS, key: &str) -> Option<config::HelpKV> {
-    let (v, ok) = h.Lookup(key);
+fn help_lookup(h: &config::HelpKVS, key: &str) -> Option<config::HelpKV> {
+    let (v, ok) = h.lookup(key);
     if ok { Some(v) } else { None }
 }
 
@@ -28,44 +28,44 @@ fn helpLookup(h: &config::HelpKVS, key: &str) -> Option<config::HelpKV> {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Help {
     #[serde(rename = "subSys")]
-    pub SubSys: String,
+    pub sub_sys: String,
     #[serde(rename = "description")]
-    pub Description: String,
+    pub description: String,
     #[serde(rename = "multipleTargets")]
-    pub MultipleTargets: bool,
+    pub multiple_targets: bool,
     #[serde(rename = "keysHelp")]
-    pub KeysHelp: config::HelpKVS,
+    pub keys_help: config::HelpKVS,
 }
 
 /// GetHelp - returns help for sub-sys, a key for a sub-system or all the help.
-pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
-    if subSys.is_empty() {
-        return Ok(Help { KeysHelp: config::HelpSubSysMap.read().get(subSys).cloned().unwrap_or_default(), ..Default::default() });
+pub fn get_help(sub_sys: &str, key: &str, env_only: bool) -> Result<Help> {
+    if sub_sys.is_empty() {
+        return Ok(Help { keys_help: config::HELP_SUB_SYS_MAP.read().get(sub_sys).cloned().unwrap_or_default(), ..Default::default() });
     }
-    let subSystemValue: Vec<&str> = subSys.splitn(2, config::SubSystemSeparator).collect();
-    if subSystemValue.is_empty() {
-        return Err(config::Errorf(&format!("invalid number of arguments {subSys}")));
+    let sub_system_value: Vec<&str> = sub_sys.splitn(2, config::SUB_SYSTEM_SEPARATOR).collect();
+    if sub_system_value.is_empty() {
+        return Err(config::errorf(&format!("invalid number of arguments {sub_sys}")));
     }
 
-    let subSys = subSystemValue[0];
+    let sub_sys = sub_system_value[0];
 
-    let subSysHelp = match helpLookup(&config::HelpSubSysMap.read().get("").cloned().unwrap_or_default(), subSys) {
+    let sub_sys_help = match help_lookup(&config::HELP_SUB_SYS_MAP.read().get("").cloned().unwrap_or_default(), sub_sys) {
         Some(h) => h,
-        None => match config::HelpDeprecatedSubSysMap.read().get(subSys).cloned() {
+        None => match config::HELP_DEPRECATED_SUB_SYS_MAP.read().get(sub_sys).cloned() {
             Some(h) => h,
             None => {
-                return Err(config::Errorf(&format!("unknown sub-system {subSys}")));
+                return Err(config::errorf(&format!("unknown sub-system {sub_sys}")));
             }
         },
     };
 
-    let Some(mut h) = config::HelpSubSysMap.read().get(subSys).cloned() else {
-        return Err(config::Errorf(&format!("unknown sub-system {subSys}")));
+    let Some(mut h) = config::HELP_SUB_SYS_MAP.read().get(sub_sys).cloned() else {
+        return Err(config::errorf(&format!("unknown sub-system {sub_sys}")));
     };
     if !key.is_empty() {
-        let Some(value) = helpLookup(&h, key) else {
-            return Err(config::Errorf(&format!(
-                "unknown key {key} for sub-system {subSys}"
+        let Some(value) = help_lookup(&h, key) else {
+            return Err(config::errorf(&format!(
+                "unknown key {key} for sub-system {sub_sys}"
             )));
         };
         h = config::HelpKVS(vec![value]);
@@ -76,47 +76,47 @@ pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
     // Only for multiple targets, make sure
     // to list the ENV, for regular k/v EnableKey is
     // implicit, for ENVs we cannot make it implicit.
-    if subSysHelp.MultipleTargets {
-        let mut key = admin_types::EnableKey.to_string();
-        if envOnly {
-            key = format!("{}{}{}{}", config::EnvPrefix, subSys.to_uppercase(), config::EnvWordDelimiter, admin_types::EnableKey.to_uppercase());
+    if sub_sys_help.multiple_targets {
+        let mut key = admin_types::ENABLE_KEY.to_string();
+        if env_only {
+            key = format!("{}{}{}{}", config::ENV_PREFIX, sub_sys.to_uppercase(), config::ENV_WORD_DELIMITER, admin_types::ENABLE_KEY.to_uppercase());
         }
         help.0.push(config::HelpKV {
-            Key: key,
-            Description: format!("enable {subSys} target, default is 'off'"),
-            Optional: false,
-            Type: "on|off".to_string(),
+            key: key,
+            description: format!("enable {sub_sys} target, default is 'off'"),
+            optional: false,
+            type_: "on|off".to_string(),
             ..Default::default()
         });
     }
 
     for hkv in h.0.iter() {
-        let mut key = hkv.Key.clone();
-        if envOnly {
-            key = format!("{}{}{}{}", config::EnvPrefix, subSys.to_uppercase(), config::EnvWordDelimiter, hkv.Key.to_uppercase());
+        let mut key = hkv.key.clone();
+        if env_only {
+            key = format!("{}{}{}{}", config::ENV_PREFIX, sub_sys.to_uppercase(), config::ENV_WORD_DELIMITER, hkv.key.to_uppercase());
         }
         help.0.push(config::HelpKV {
-            Key: key,
-            Description: hkv.Description.clone(),
-            Optional: hkv.Optional,
-            Type: hkv.Type.clone(),
+            key: key,
+            description: hkv.description.clone(),
+            optional: hkv.optional,
+            type_: hkv.type_.clone(),
             ..Default::default()
         });
     }
 
     Ok(Help {
-        SubSys: subSys.to_string(),
-        Description: subSysHelp.Description.clone(),
-        MultipleTargets: subSysHelp.MultipleTargets,
-        KeysHelp: help,
+        sub_sys: sub_sys.to_string(),
+        description: sub_sys_help.description.clone(),
+        multiple_targets: sub_sys_help.multiple_targets,
+        keys_help: help,
     })
 }
 
-pub fn newServerConfig() -> config::Config {
-    config::New()
+pub fn new_server_config() -> config::Config {
+    config::new()
 }
 
 
-pub async fn getValidConfigWith(app: &AppState, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
-    readServerConfigWith(app, &GlobalContext, objAPI, &[]).await
+pub async fn get_valid_config_with(app: &AppState, obj_api: &dyn ObjectLayer) -> Result<config::Config> {
+    read_server_config_with(app, &GLOBAL_CONTEXT, obj_api, &[]).await
 }

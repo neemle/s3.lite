@@ -12,7 +12,7 @@ use crate::prelude::*;
 //
 // The aim of fdatasync() is to reduce disk activity for applications that
 // do not require all metadata to be synchronized with the disk.
-pub fn Fdatasync(f: &std::fs::File) -> Result<()> {
+pub fn fdatasync(f: &std::fs::File) -> Result<()> {
     use std::os::unix::io::AsRawFd;
     let r = unsafe { libc::fdatasync(f.as_raw_fd()) };
     if r < 0 {

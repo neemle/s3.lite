@@ -6,13 +6,13 @@ use super::*;
 
 // anyEnvPresent reports whether at least one of the
 // given env. variables is present.
-fn anyEnvPresent(vars: &[&str]) -> bool {
+fn any_env_present(vars: &[&str]) -> bool {
     vars.iter().any(|v| envname::var_os(v).is_some())
 }
 
 // requireEnv fails if the given env. variable of the named KMS kind is missing.
-fn requireEnv(kind: &str, var: &str) -> Result<()> {
-    if !anyEnvPresent(&[var]) {
+fn require_env(kind: &str, var: &str) -> Result<()> {
+    if !any_env_present(&[var]) {
         return Err(anyhow!("kms: incomplete {} configuration: missing '{}'", kind, var));
     }
     Ok(())
@@ -34,38 +34,38 @@ fn requireEnv(kind: &str, var: &str) -> Result<()> {
 // the server does not complain and start without a KMS config.
 //
 // Until the container image changes, this behavior has to be preserved.
-fn dropImplicitStaticKeyEnv() {
-    if anyEnvPresent(&[EnvKMSSecretKey]) && envname::var(EnvKMSSecretKey).unwrap_or_default() == "" {
-        envname::remove_var(EnvKMSSecretKey);
+fn drop_implicit_static_key_env() {
+    if any_env_present(&[ENV_KMS_SECRET_KEY]) && envname::var(ENV_KMS_SECRET_KEY).unwrap_or_default() == "" {
+        envname::remove_var(ENV_KMS_SECRET_KEY);
     }
-    if !anyEnvPresent(&[EnvKMSSecretKeyFile]) {
+    if !any_env_present(&[ENV_KMS_SECRET_KEY_FILE]) {
         return;
     }
-    let filename = envname::var(EnvKMSSecretKeyFile).unwrap_or_default();
+    let filename = envname::var(ENV_KMS_SECRET_KEY_FILE).unwrap_or_default();
     if filename == "" {
-        envname::remove_var(EnvKMSSecretKeyFile);
+        envname::remove_var(ENV_KMS_SECRET_KEY_FILE);
     } else if let Err(err) = std::fs::metadata(&filename)
         && err.kind() == std::io::ErrorKind::NotFound
     {
-        envname::remove_var(EnvKMSSecretKeyFile);
+        envname::remove_var(ENV_KMS_SECRET_KEY_FILE);
     }
 }
 
 // checkKmsComplete verifies that all required s3.lite KMS variables are present.
-fn checkKmsComplete() -> Result<()> {
-    for var in [EnvKMSEndpoint, EnvKMSEnclave, EnvKMSDefaultKey, EnvKMSAPIKey] {
-        requireEnv("KMS", var)?;
+fn check_kms_complete() -> Result<()> {
+    for var in [ENV_KMS_ENDPOINT, ENV_KMS_ENCLAVE, ENV_KMS_DEFAULT_KEY, ENV_KMSAPI_KEY] {
+        require_env("KMS", var)?;
     }
     Ok(())
 }
 
 // checkStaticKeyComplete verifies that the static key is configured only once.
-fn checkStaticKeyComplete() -> Result<()> {
-    if anyEnvPresent(&[EnvKMSSecretKey]) && anyEnvPresent(&[EnvKMSSecretKeyFile]) {
+fn check_static_key_complete() -> Result<()> {
+    if any_env_present(&[ENV_KMS_SECRET_KEY]) && any_env_present(&[ENV_KMS_SECRET_KEY_FILE]) {
         return Err(anyhow!(
             "kms: invalid configuration for static KMS key: '{}' and '{}' are present",
-            EnvKMSSecretKey,
-            EnvKMSSecretKeyFile
+            ENV_KMS_SECRET_KEY,
+            ENV_KMS_SECRET_KEY_FILE
         ));
     }
     Ok(())
@@ -73,37 +73,37 @@ fn checkStaticKeyComplete() -> Result<()> {
 
 // checkKesAuthComplete verifies the KES authentication method: either an
 // API key or a client certificate with its key, never both.
-fn checkKesAuthComplete() -> Result<()> {
-    if !anyEnvPresent(&[EnvKESClientKey, EnvKESClientCert, EnvKESClientPassword]) {
-        if !anyEnvPresent(&[EnvKESAPIKey]) {
+fn check_kes_auth_complete() -> Result<()> {
+    if !any_env_present(&[ENV_KES_CLIENT_KEY, ENV_KES_CLIENT_CERT, ENV_KES_CLIENT_PASSWORD]) {
+        if !any_env_present(&[ENV_KESAPI_KEY]) {
             return Err(anyhow!("kms: incomplete KES configuration: missing authentication method"));
         }
         return Ok(());
     }
-    if anyEnvPresent(&[EnvKESAPIKey]) {
+    if any_env_present(&[ENV_KESAPI_KEY]) {
         return Err(anyhow!(
             "kms: invalid KES configuration: '{}' and client certificate are both present",
-            EnvKESAPIKey
+            ENV_KESAPI_KEY
         ));
     }
-    requireEnv("KES", EnvKESClientCert)?;
-    requireEnv("KES", EnvKESClientKey)
+    require_env("KES", ENV_KES_CLIENT_CERT)?;
+    require_env("KES", ENV_KES_CLIENT_KEY)
 }
 
 // checkKesComplete verifies that all required KES variables are present.
-fn checkKesComplete() -> Result<()> {
-    requireEnv("KES", EnvKESEndpoint)?;
-    requireEnv("KES", EnvKESDefaultKey)?;
-    checkKesAuthComplete()
+fn check_kes_complete() -> Result<()> {
+    require_env("KES", ENV_KES_ENDPOINT)?;
+    require_env("KES", ENV_KES_DEFAULT_KEY)?;
+    check_kes_auth_complete()
 }
 
 // checkSingleBackend fails if more than one KMS backend is configured.
-fn checkSingleBackend(kmsPresent: bool, kesPresent: bool, staticKeyPresent: bool) -> Result<()> {
-    if kmsPresent && kesPresent {
+fn check_single_backend(kms_present: bool, kes_present: bool, static_key_present: bool) -> Result<()> {
+    if kms_present && kes_present {
         return Err(anyhow!("kms: both KMS and KES configuration are present"));
-    } else if kmsPresent && staticKeyPresent {
+    } else if kms_present && static_key_present {
         return Err(anyhow!("kms: both KMS and static-key configuration are present"));
-    } else if kesPresent && staticKeyPresent {
+    } else if kes_present && static_key_present {
         return Err(anyhow!("kms: both KES and static-key configuration are present"));
     }
     Ok(())
@@ -112,58 +112,58 @@ fn checkSingleBackend(kmsPresent: bool, kesPresent: bool, staticKeyPresent: bool
 // IsPresent reports whether a KMS configuration is present.
 // It returns an error if multiple KMS configurations are
 // present or if one configuration is incomplete.
-pub fn IsPresent() -> Result<bool> {
+pub fn is_present() -> Result<bool> {
     // First, check which KMS/KES env. variables are present.
     // Only one set, either KMS, KES or static key must be
     // present.
-    let kmsPresent = anyEnvPresent(&[EnvKMSEndpoint, EnvKMSEnclave, EnvKMSAPIKey, EnvKMSDefaultKey]);
-    let kesPresent = anyEnvPresent(&[
-        EnvKESEndpoint,
-        EnvKESDefaultKey,
-        EnvKESAPIKey,
-        EnvKESClientKey,
-        EnvKESClientCert,
-        EnvKESClientPassword,
-        EnvKESServerCA,
+    let kms_present = any_env_present(&[ENV_KMS_ENDPOINT, ENV_KMS_ENCLAVE, ENV_KMSAPI_KEY, ENV_KMS_DEFAULT_KEY]);
+    let kes_present = any_env_present(&[
+        ENV_KES_ENDPOINT,
+        ENV_KES_DEFAULT_KEY,
+        ENV_KESAPI_KEY,
+        ENV_KES_CLIENT_KEY,
+        ENV_KES_CLIENT_CERT,
+        ENV_KES_CLIENT_PASSWORD,
+        ENV_KES_SERVER_CA,
     ]);
-    dropImplicitStaticKeyEnv();
+    drop_implicit_static_key_env();
     // Now, the static key env. vars are only present if they contain explicit
     // values.
-    let staticKeyPresent = anyEnvPresent(&[EnvKMSSecretKey, EnvKMSSecretKeyFile]);
-    checkSingleBackend(kmsPresent, kesPresent, staticKeyPresent)?;
+    let static_key_present = any_env_present(&[ENV_KMS_SECRET_KEY, ENV_KMS_SECRET_KEY_FILE]);
+    check_single_backend(kms_present, kes_present, static_key_present)?;
 
     // Next, we check that all required configuration for the concrete
     // KMS is present.
     // For example, the s3.lite KMS requires an endpoint or a list of
     // endpoints and authentication credentials. However, a path to
     // CA certificates is optional.
-    if kmsPresent {
-        checkKmsComplete()?;
-    } else if staticKeyPresent {
-        checkStaticKeyComplete()?;
-    } else if kesPresent {
-        checkKesComplete()?;
+    if kms_present {
+        check_kms_complete()?;
+    } else if static_key_present {
+        check_static_key_complete()?;
+    } else if kes_present {
+        check_kes_complete()?;
     }
-    Ok(kmsPresent || staticKeyPresent || kesPresent)
+    Ok(kms_present || static_key_present || kes_present)
 }
 
-pub fn expandEndpoints(s: &str) -> Result<Vec<String>> {
+pub fn expand_endpoints(s: &str) -> Result<Vec<String>> {
     let mut endpoints: Vec<String> = Vec::new();
     for endpoint in s.split(',') {
         let endpoint = endpoint.trim();
         if endpoint == "" {
             continue;
         }
-        if !ellipses::HasEllipses(&[endpoint]) {
+        if !ellipses::has_ellipses(&[endpoint]) {
             endpoints.push(endpoint.to_string());
             continue;
         }
 
-        let pattern = match ellipses::FindEllipsesPatterns(endpoint) {
+        let pattern = match ellipses::find_ellipses_patterns(endpoint) {
             Ok(p) => p,
             Err(err) => return Err(anyhow!("kms: invalid endpoint '{}': {}", endpoint, err)),
         };
-        for p in pattern.Expand() {
+        for p in pattern.expand() {
             endpoints.push(p.join(""));
         }
     }

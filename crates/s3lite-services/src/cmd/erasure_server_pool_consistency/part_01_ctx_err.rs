@@ -18,7 +18,7 @@ use super::*;
 
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
+pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     if ctx.is_cancelled() {
         Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
     } else {
@@ -28,59 +28,59 @@ pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
 
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-pub(super) fn time_IsZero(t: &Timestamp) -> bool {
+pub(super) fn timestamp_is_zero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 
 // time.Parse(time.RFC3339Nano, s)
-pub(super) fn time_ParseRFC3339Nano(s: &str) -> Result<Timestamp> {
+pub(super) fn time_parse_rfc3339_nano(s: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
 }
 
 // zero time.Time{}
-pub(super) fn time_Zero() -> Timestamp {
+pub(super) fn time_zero() -> Timestamp {
     Timestamp(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
 }
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // objectPoolInfos reads the addressed version in every pool, including pools
     // draining their contents. The caller must hold the pools-layer object lock.
     // An unreadable pool may contain a newer version or metadata; it is not absence.
-    pub(crate) async fn objectPoolInfos(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
+    pub(crate) async fn object_pool_infos(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<Vec<PoolObjInfo>> {
         let mut opts = opts;
-        opts.NoLock = true;
-        opts.CheckPrecondFn = None;
+        opts.no_lock = true;
+        opts.check_precond_fn = None;
         let mut copies: Vec<PoolObjInfo> = Vec::new();
-        for (i, pool) in self.serverPools.iter().enumerate() {
+        for (i, pool) in self.server_pools.iter().enumerate() {
             // Go's GetObjectInfo returns the ObjectInfo of a delete marker together with the error
-            let (oi, err) = match pool.GetObjectInfo(ctx, bucket, object, opts.clone()).await {
+            let (oi, err) = match pool.get_object_info(ctx, bucket, object, opts.clone()).await {
                 Ok(oi) => (oi, None),
-                Err(e) => (objectInfoOfErr(&e).unwrap_or_default(), Some(e)),
+                Err(e) => (object_info_of_err(&e).unwrap_or_default(), Some(e)),
             };
-            if err.is_none() || (oi.DeleteMarker && (isErrObjectNotFound(err.as_ref().unwrap()) || isErrMethodNotAllowed(err.as_ref().unwrap()))) {
-                copies.push(PoolObjInfo { Index: i, ObjInfo: oi, ..Default::default() });
+            if err.is_none() || (oi.delete_marker && (is_err_object_not_found(err.as_ref().unwrap()) || is_err_method_not_allowed(err.as_ref().unwrap()))) {
+                copies.push(PoolObjInfo { index: i, obj_info: oi, ..Default::default() });
                 continue;
             }
             let err = err.unwrap();
-            if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) {
+            if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) {
                 return Err(err);
             }
         }
         copies.sort_by(|a, b| {
-            if a.ObjInfo.ModTime == b.ObjInfo.ModTime {
-                return a.Index.cmp(&b.Index);
+            if a.obj_info.mod_time == b.obj_info.mod_time {
+                return a.index.cmp(&b.index);
             }
-            if a.ObjInfo.ModTime > b.ObjInfo.ModTime {
+            if a.obj_info.mod_time > b.obj_info.mod_time {
                 std::cmp::Ordering::Less
             } else {
                 std::cmp::Ordering::Greater
             }
         });
         if copies.is_empty() {
-            if !opts.VersionID.is_empty() {
-                return Err(Error::new(VersionNotFound { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: opts.VersionID.clone(), ..Default::default() }));
+            if !opts.version_id.is_empty() {
+                return Err(Error::new(VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: opts.version_id.clone(), ..Default::default() }));
             }
-            return Err(Error::new(ObjectNotFound { Bucket: bucket.to_string(), Object: decodeDirObject(object), ..Default::default() }));
+            return Err(Error::new(ObjectNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), ..Default::default() }));
         }
         Ok(copies)
     }
@@ -95,30 +95,30 @@ impl erasureServerPools {
     // evaluating the condition. The caller must hold the pools-layer object lock
     // and, once the condition is accepted, clear the callback so the destination
     // does not evaluate it again against its local copy.
-    pub(crate) async fn checkCurrentPreconditions(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
-        let r = self.objectPoolInfos(ctx, bucket, object, ObjectOptions {
-            VersionID: "".to_string(), // Compare the current object, not the write's version.
-            Versioned: opts.Versioned,
-            VersionSuspended: opts.VersionSuspended,
-            NoAuditLog: true,
+    pub(crate) async fn check_current_preconditions(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> Result<()> {
+        let r = self.object_pool_infos(ctx, bucket, object, ObjectOptions {
+            version_id: "".to_string(), // Compare the current object, not the write's version.
+            versioned: opts.versioned,
+            version_suspended: opts.version_suspended,
+            no_audit_log: true,
             ..Default::default()
         }).await;
         let (copies, mut err) = match r {
             Ok(copies) => (copies, None),
             Err(e) => (Vec::new(), Some(e)),
         };
-        if err.is_none() && copies[0].ObjInfo.DeleteMarker {
-            err = Some(toObjectErr(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &decodeDirObject(object)]));
+        if err.is_none() && copies[0].obj_info.delete_marker {
+            err = Some(to_object_err(anyhow::Error::new(StorageError::FileNotFound), &[bucket, &decode_dir_object(object)]));
         }
         match err {
             None => {
-                if (opts.CheckPrecondFn.as_ref().unwrap())(copies[0].ObjInfo.clone()).await {
+                if (opts.check_precond_fn.as_ref().unwrap())(copies[0].obj_info.clone()).await {
                     return Err(Error::new(PreConditionFailed {}));
                 }
                 Ok(())
             }
-            Some(err) if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) => Err(err),
-            Some(err) if opts.HasIfMatch => Err(err),
+            Some(err) if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) => Err(err),
+            Some(err) if opts.has_if_match => Err(err),
             Some(_) => Ok(()),
         }
     }
@@ -131,54 +131,54 @@ impl erasureServerPools {
     // pools-layer object lock, the returned resolver serves the set layer's
     // reconciliation of this version from the same reads. Without opts.NoLock
     // it takes the read lock itself.
-    pub(crate) async fn checkDataMovementCopies(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<GetObjectInfoFn> {
-        if time_IsZero(&opts.MTime) {
+    pub(crate) async fn check_data_movement_copies(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<GetObjectInfoFn> {
+        if timestamp_is_zero(&opts.m_time) {
             // The set layer would stamp the moved copy as the newest one.
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let mut ctx_owned: Ctx = ctx.clone();
         let mut held: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.NoLock {
-            let lk = self.NewNSLock(bucket, object);
-            let lkctx = lk.GetRLock(ctx, &self.deps.operation_timeout).await?;
-            ctx_owned = lkctx.Context();
+        if !opts.no_lock {
+            let lk = self.new_ns_lock(bucket, object);
+            let lkctx = lk.get_r_lock(ctx, &self.deps.operation_timeout).await?;
+            ctx_owned = lkctx.context();
             held = Some((lk, lkctx));
         }
         let ctx = &ctx_owned;
         let res: Result<GetObjectInfoFn> = async {
-            let mut versionID = opts.VersionID.clone();
-            if versionID.is_empty() {
-                versionID = nullVersionID.to_string();
+            let mut version_id = opts.version_id.clone();
+            if version_id.is_empty() {
+                version_id = NULL_VERSION_ID.to_string();
             }
-            let (copies, err) = match self.objectPoolInfos(ctx, bucket, object, ObjectOptions { VersionID: versionID.clone(), NoAuditLog: true, ..Default::default() }).await {
+            let (copies, err) = match self.object_pool_infos(ctx, bucket, object, ObjectOptions { version_id: version_id.clone(), no_audit_log: true, ..Default::default() }).await {
                 Ok(copies) => (copies, None),
                 Err(e) => (Vec::new(), Some(e)),
             };
             let err = match err {
-                Some(err) if !isErrObjectNotFound(&err) && !isErrVersionNotFound(&err) => return Err(err),
+                Some(err) if !is_err_object_not_found(&err) && !is_err_version_not_found(&err) => return Err(err),
                 other => other.map(s3lite_errkit::Shared::new),
             };
             // The snapshot may have been purged or replaced after the reader opened.
             // In that case the walker must leave the current source state alone.
-            let mut sourcePresent = false;
+            let mut source_present = false;
             for copy in &copies {
-                if copy.Index as i64 == opts.SrcPoolIdx as i64 && copy.ObjInfo.ModTime == opts.MTime && copy.ObjInfo.DeleteMarker == opts.DeleteMarker {
-                    sourcePresent = true;
+                if copy.index as i64 == opts.src_pool_idx as i64 && copy.obj_info.mod_time == opts.m_time && copy.obj_info.delete_marker == opts.delete_marker {
+                    source_present = true;
                 }
             }
-            if !sourcePresent {
-                return Err(Error::new(VersionNotFound { Bucket: bucket.to_string(), Object: decodeDirObject(object), VersionID: versionID.clone(), ..Default::default() }));
+            if !source_present {
+                return Err(Error::new(VersionNotFound { bucket: bucket.to_string(), object: decode_dir_object(object), version_id: version_id.clone(), ..Default::default() }));
             }
             for copy in &copies {
-                if copy.Index as i64 != opts.SrcPoolIdx as i64 && copy.ObjInfo.ModTime > opts.MTime {
-                    return Err(Error::new(DataMovementOverwriteErr { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: opts.VersionID.clone(), Err: Some(anyhow::Error::new(DataMovementError::DataMovementSuperseded).into()), ..Default::default() }));
+                if copy.index as i64 != opts.src_pool_idx as i64 && copy.obj_info.mod_time > opts.m_time {
+                    return Err(Error::new(DataMovementOverwriteErr { bucket: bucket.to_string(), object: object.to_string(), version_id: opts.version_id.clone(), err: Some(anyhow::Error::new(DataMovementError::DataMovementSuperseded).into()), ..Default::default() }));
                 }
             }
             let winner = &copies[0];
-            if winner.Index as i64 != opts.SrcPoolIdx as i64 && winner.ObjInfo.ModTime == opts.MTime {
+            if winner.index as i64 != opts.src_pool_idx as i64 && winner.obj_info.mod_time == opts.m_time {
                 for copy in &copies {
-                    if copy.Index as i64 == opts.SrcPoolIdx as i64 && (copy.ObjInfo.ETag != winner.ObjInfo.ETag || copy.ObjInfo.DeleteMarker != winner.ObjInfo.DeleteMarker || copy.ObjInfo.Size != winner.ObjInfo.Size) {
-                        return Err(Error::new(DataMovementOverwriteErr { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: opts.VersionID.clone(), Err: Some(anyhow::Error::new(DataMovementError::DataMovementSuperseded).into()), ..Default::default() }));
+                    if copy.index as i64 == opts.src_pool_idx as i64 && (copy.obj_info.e_tag != winner.obj_info.e_tag || copy.obj_info.delete_marker != winner.obj_info.delete_marker || copy.obj_info.size != winner.obj_info.size) {
+                        return Err(Error::new(DataMovementOverwriteErr { bucket: bucket.to_string(), object: object.to_string(), version_id: opts.version_id.clone(), err: Some(anyhow::Error::new(DataMovementError::DataMovementSuperseded).into()), ..Default::default() }));
                     }
                 }
             }
@@ -187,31 +187,31 @@ impl erasureServerPools {
             let object = object.to_string();
             let copies = Arc::new(copies);
                         let resolver: GetObjectInfoFn = Arc::new(move |ctx: Ctx, b: String, o: String, ropts: ObjectOptions| -> BoxFuture<'static, Result<ObjectInfo>> {
-                let (z, bucket, object, versionID, copies, err) = (z.clone(), bucket.clone(), object.clone(), versionID.clone(), copies.clone(), err.clone());
+                let (z, bucket, object, version_id, copies, err) = (z.clone(), bucket.clone(), object.clone(), version_id.clone(), copies.clone(), err.clone());
                 Box::pin(async move {
                     let mut ropts = ropts;
-                    if ropts.VersionID.is_empty() {
-                        ropts.VersionID = nullVersionID.to_string();
+                    if ropts.version_id.is_empty() {
+                        ropts.version_id = NULL_VERSION_ID.to_string();
                     }
-                    if b != bucket || o != object || ropts.VersionID != versionID {
-                        return z.replicaObjectInfo(&ctx, &b, &o, ropts).await;
+                    if b != bucket || o != object || ropts.version_id != version_id {
+                        return z.replica_object_info(&ctx, &b, &o, ropts).await;
                     }
-                    replicaCopiesInfo(&copies, err.as_ref().map(s3lite_errkit::Shared::error), &bucket, &object, &versionID)
+                    replica_copies_info(&copies, err.as_ref().map(s3lite_errkit::Shared::error), &bucket, &object, &version_id)
                 })
             });
             Ok(resolver)
         }.await;
         if let Some((lk, lkctx)) = held {
-            lk.RUnlock(lkctx);
+            lk.r_unlock(lkctx);
         }
         res
     }
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct migrationExpiredVersion {
+pub(crate) struct MigrationExpiredVersion {
     pub version: FileInfo,
     pub event: lifecycle::Event,
-    pub lifecycleUpdatedAt: Timestamp,
-    pub source: lcEventSrc,
+    pub lifecycle_updated_at: Timestamp,
+    pub source: LcEventSrc,
 }

@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use super::*;
 
-pub(crate) const byteRangePrefix: &str = "bytes=";
+pub(crate) const BYTE_RANGE_PREFIX: &str = "bytes=";
 
 // HTTPRangeSpec represents a range specification as supported by S3 GET
 // object request.
@@ -14,95 +14,95 @@ pub(crate) const byteRangePrefix: &str = "bytes=";
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct HTTPRangeSpec {
     // Does the range spec refer to a suffix of the object?
-    pub IsSuffixLength: bool,
+    pub is_suffix_length: bool,
 
     // Start and end offset specified in range spec
-    pub Start: i64,
-    pub End: i64,
+    pub start: i64,
+    pub end: i64,
 }
 
 // NOTE(port): Go methods have a *HTTPRangeSpec receiver that may be nil; here they are
 // implemented on Option<HTTPRangeSpec> (nil == None) via this trait.
 pub trait HTTPRangeSpecMethods {
-    fn GetLength(&self, resourceSize: i64) -> Result<i64>;
-    fn GetOffsetLength(&self, resourceSize: i64) -> Result<(i64, i64)>;
-    fn String(&self, resourceSize: i64) -> String;
-    fn ToHeader(&self) -> Result<String>;
+    fn get_length(&self, resource_size: i64) -> Result<i64>;
+    fn get_offset_length(&self, resource_size: i64) -> Result<(i64, i64)>;
+    fn string(&self, resource_size: i64) -> String;
+    fn to_header(&self) -> Result<String>;
 }
 
 impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
     // GetLength - get length of range
-    fn GetLength(&self, resourceSize: i64) -> Result<i64> {
-        if resourceSize < 0 {
+    fn get_length(&self, resource_size: i64) -> Result<i64> {
+        if resource_size < 0 {
             return Err(anyhow!("Resource size cannot be negative"));
         }
         let Some(h) = self else {
-            return Ok(resourceSize);
+            return Ok(resource_size);
         };
-        if h.IsSuffixLength {
-            let specifiedLen = -h.Start;
-            return Ok(std::cmp::min(specifiedLen, resourceSize));
+        if h.is_suffix_length {
+            let specified_len = -h.start;
+            return Ok(std::cmp::min(specified_len, resource_size));
         }
-        if h.Start >= resourceSize {
+        if h.start >= resource_size {
             return Err(InvalidRange {
-                OffsetBegin: h.Start,
-                OffsetEnd: h.End,
-                ResourceSize: resourceSize,
+                offset_begin: h.start,
+                offset_end: h.end,
+                resource_size: resource_size,
             }.into());
         }
-        if h.End > -1 {
-            let end = std::cmp::min(h.End, resourceSize - 1);
-            return Ok(end - h.Start + 1);
+        if h.end > -1 {
+            let end = std::cmp::min(h.end, resource_size - 1);
+            return Ok(end - h.start + 1);
         }
-        if h.End == -1 {
-            return Ok(resourceSize - h.Start);
+        if h.end == -1 {
+            return Ok(resource_size - h.start);
         }
         Err(anyhow!("Unexpected range specification case"))
     }
 
     // GetOffsetLength computes the start offset and length of the range
     // given the size of the resource
-    fn GetOffsetLength(&self, resourceSize: i64) -> Result<(i64, i64)> {
+    fn get_offset_length(&self, resource_size: i64) -> Result<(i64, i64)> {
         let Some(h) = self else {
             // No range specified, implies whole object.
-            return Ok((0, resourceSize));
+            return Ok((0, resource_size));
         };
 
-        let length = self.GetLength(resourceSize)?;
+        let length = self.get_length(resource_size)?;
 
-        let mut start = h.Start;
-        if h.IsSuffixLength {
-            start = std::cmp::max(resourceSize + h.Start, 0);
+        let mut start = h.start;
+        if h.is_suffix_length {
+            start = std::cmp::max(resource_size + h.start, 0);
         }
         Ok((start, length))
     }
 
     // String returns stringified representation of range for a particular resource size.
-    fn String(&self, resourceSize: i64) -> String {
+    fn string(&self, resource_size: i64) -> String {
         if self.is_none() {
             return String::new();
         }
-        let Ok((off, length)) = self.GetOffsetLength(resourceSize) else {
+        let Ok((off, length)) = self.get_offset_length(resource_size) else {
             return String::new();
         };
         format!("{}-{}", off, off + length - 1)
     }
 
     // ToHeader returns the Range header value.
-    fn ToHeader(&self) -> Result<String> {
+    fn to_header(&self) -> Result<String> {
         let Some(h) = self else {
             return Ok(String::new());
         };
-        let mut start = (h.Start as isize).to_string();
-        let mut end = (h.End as isize).to_string();
-        if h.Start >= 0 && h.End >= 0 {
-            if h.Start > h.End {
+        let mut start = (h.start as isize).to_string();
+        let mut end = (h.end as isize).to_string();
+        if h.start >= 0 && h.end >= 0 {
+            if h.start > h.end {
                 return Err(anyhow::Error::new(RequestError::InvalidRange));
             }
-        } else if h.IsSuffixLength {
-            end = ((h.Start * -1) as isize).to_string();
+        } else if h.is_suffix_length {
+            end = ((h.start * -1) as isize).to_string();
             start = String::new();
-        } else if h.Start > -1 {
+        } else if h.start > -1 {
             end = String::new();
         } else {
             return Err(anyhow!("does not have valid range value"));
@@ -126,7 +126,7 @@ impl BytePosition {
         }
     }
 
-    fn capitalizedName(self) -> &'static str {
+    fn capitalized_name(self) -> &'static str {
         match self {
             BytePosition::First => "First",
             BytePosition::Last => "Last",
@@ -135,7 +135,7 @@ impl BytePosition {
 }
 
 // parseBytePosition - parses one end of a byte range, -1 when it is empty (unspecified).
-fn parseBytePosition(position: &str, rangeString: &str, which: BytePosition) -> Result<i64> {
+fn parse_byte_position(position: &str, range_string: &str, which: BytePosition) -> Result<i64> {
     // Convert the position only if its not empty.
     if position.is_empty() {
         return Ok(-1);
@@ -144,45 +144,45 @@ fn parseBytePosition(position: &str, rangeString: &str, which: BytePosition) -> 
         return Err(anyhow!("Byte position ('{}') must not have a sign", position));
     }
     let Ok(value) = position.parse::<i64>() else {
-        return Err(anyhow!("'{}' does not have a valid {} byte position value", rangeString, which.name()));
+        return Err(anyhow!("'{}' does not have a valid {} byte position value", range_string, which.name()));
     };
     if value < 0 {
-        return Err(anyhow!("{} byte position is negative ('{}')", which.capitalizedName(), value));
+        return Err(anyhow!("{} byte position is negative ('{}')", which.capitalized_name(), value));
     }
     Ok(value)
 }
 
 // Parse a HTTP range header value into a HTTPRangeSpec
-pub fn parseRequestRangeSpec(rangeString: &str) -> Result<HTTPRangeSpec> {
+pub fn parse_request_range_spec(range_string: &str) -> Result<HTTPRangeSpec> {
     // Return error if given range string doesn't start with byte range prefix.
-    if !rangeString.starts_with(byteRangePrefix) {
-        return Err(anyhow!("'{}' does not start with '{}'", rangeString, byteRangePrefix));
+    if !range_string.starts_with(BYTE_RANGE_PREFIX) {
+        return Err(anyhow!("'{}' does not start with '{}'", range_string, BYTE_RANGE_PREFIX));
     }
 
     // Trim byte range prefix.
-    let byteRangeString = rangeString.strip_prefix(byteRangePrefix).unwrap_or(rangeString);
+    let byte_range_string = range_string.strip_prefix(BYTE_RANGE_PREFIX).unwrap_or(range_string);
 
     // Check if range string contains delimiter '-', else return error. eg. "bytes=8"
-    let Some(sepIndex) = byteRangeString.find('-') else {
-        return Err(anyhow!("'{}' does not have a valid range value", rangeString));
+    let Some(sep_index) = byte_range_string.find('-') else {
+        return Err(anyhow!("'{}' does not have a valid range value", range_string));
     };
 
-    let offsetBegin = parseBytePosition(&byteRangeString[..sepIndex], rangeString, BytePosition::First)?;
-    let offsetEnd = parseBytePosition(&byteRangeString[sepIndex + 1..], rangeString, BytePosition::Last)?;
-    if offsetBegin > -1 && offsetEnd > -1 {
-        if offsetBegin > offsetEnd {
+    let offset_begin = parse_byte_position(&byte_range_string[..sep_index], range_string, BytePosition::First)?;
+    let offset_end = parse_byte_position(&byte_range_string[sep_index + 1..], range_string, BytePosition::Last)?;
+    if offset_begin > -1 && offset_end > -1 {
+        if offset_begin > offset_end {
             return Err(anyhow::Error::new(RequestError::InvalidRange));
         }
-        Ok(HTTPRangeSpec { IsSuffixLength: false, Start: offsetBegin, End: offsetEnd })
-    } else if offsetBegin > -1 {
-        Ok(HTTPRangeSpec { IsSuffixLength: false, Start: offsetBegin, End: -1 })
-    } else if offsetEnd > -1 {
-        if offsetEnd == 0 {
+        Ok(HTTPRangeSpec { is_suffix_length: false, start: offset_begin, end: offset_end })
+    } else if offset_begin > -1 {
+        Ok(HTTPRangeSpec { is_suffix_length: false, start: offset_begin, end: -1 })
+    } else if offset_end > -1 {
+        if offset_end == 0 {
             return Err(anyhow::Error::new(RequestError::InvalidRange));
         }
-        Ok(HTTPRangeSpec { IsSuffixLength: true, Start: -offsetEnd, End: -1 })
+        Ok(HTTPRangeSpec { is_suffix_length: true, start: -offset_end, end: -1 })
     } else {
         // rangeString contains first and last byte positions missing. eg. "bytes=-"
-        Err(anyhow!("'{}' does not have valid range value", rangeString))
+        Err(anyhow!("'{}' does not have valid range value", range_string))
     }
 }

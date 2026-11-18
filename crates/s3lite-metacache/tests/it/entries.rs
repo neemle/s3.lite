@@ -4,35 +4,35 @@ use super::common::*;
 use s3lite_metacache::cmd::*;
 use std::sync::Arc;
 
-fn es(entries: Vec<metaCacheEntry>) -> metaCacheEntries {
-    metaCacheEntries(entries)
+fn es(entries: Vec<MetaCacheEntry>) -> MetaCacheEntries {
+    MetaCacheEntries(entries)
 }
 
-fn pending(name: &str) -> metaCacheEntry {
-    metaCacheEntry { name: name.to_string(), listingSet: Some(Arc::new(0u8)), ..Default::default() }
+fn pending(name: &str) -> MetaCacheEntry {
+    MetaCacheEntry { name: name.to_string(), listing_set: Some(Arc::new(0u8)), ..Default::default() }
 }
 
 #[test]
 fn sorting_orders_by_name_bytes_and_a_sorted_input_is_kept() {
     let sorted_in = es(vec![dir("a/"), live("b"), live("c")]);
-    assert!(sorted_in.isSorted());
+    assert!(sorted_in.is_sorted());
     let s = es(vec![live("b"), dir("a/"), live("B"), live("c/d")]).sort();
     assert_eq!(names(&s.o), ["B", "a/", "b", "c/d"], "byte order: upper case first");
-    assert!(s.o.isSorted());
-    assert!(!es(vec![live("b"), live("a")]).isSorted());
-    assert!(es(vec![]).isSorted(), "an empty list is sorted");
-    assert!(es(vec![live("a"), live("a")]).isSorted(), "duplicates do not break order");
+    assert!(s.o.is_sorted());
+    assert!(!es(vec![live("b"), live("a")]).is_sorted());
+    assert!(es(vec![]).is_sorted(), "an empty list is sorted");
+    assert!(es(vec![live("a"), live("a")]).is_sorted(), "duplicates do not break order");
 }
 
 #[test]
 fn names_and_first_found_skip_empty_slots() {
-    let e = es(vec![metaCacheEntry::default(), live("x"), metaCacheEntry::default(), live("y")]);
+    let e = es(vec![MetaCacheEntry::default(), live("x"), MetaCacheEntry::default(), live("y")]);
     assert_eq!(e.names(), ["", "x", "", "y"]);
-    let (first, n) = e.firstFound();
+    let (first, n) = e.first_found();
     assert_eq!(first.map(|f| f.name.as_str()), Some("x"));
     assert_eq!(n, 2, "two slots are set");
-    let blank = es(vec![metaCacheEntry::default()]);
-    let (none, n) = blank.firstFound();
+    let blank = es(vec![MetaCacheEntry::default()]);
+    let (none, n) = blank.first_found();
     assert!(none.is_none());
     assert_eq!(n, 0);
 }
@@ -40,7 +40,7 @@ fn names_and_first_found_skip_empty_slots() {
 #[test]
 fn shallow_clone_copies_the_list_but_not_the_order_dependence() {
     let a = es(vec![live("a"), live("b")]);
-    let mut b = a.shallowClone();
+    let mut b = a.shallow_clone();
     b.0.pop();
     assert_eq!(a.len(), 2, "the clone is independent");
     assert_eq!(b.len(), 1);
@@ -50,16 +50,16 @@ fn shallow_clone_copies_the_list_but_not_the_order_dependence() {
 fn forward_to_keeps_entries_at_or_after_the_name() {
     let base = || sorted(vec![live("a"), live("c"), live("e")]);
     let mut s = base();
-    s.forwardTo("c");
+    s.forward_to("c");
     assert_eq!(names(&s.o), ["c", "e"], "an exact match is kept");
     let mut s = base();
-    s.forwardTo("b");
+    s.forward_to("b");
     assert_eq!(names(&s.o), ["c", "e"]);
     let mut s = base();
-    s.forwardTo("");
+    s.forward_to("");
     assert_eq!(s.len(), 3, "an empty name does not forward");
     let mut s = base();
-    s.forwardTo("z");
+    s.forward_to("z");
     assert_eq!(s.len(), 0, "past the end");
 }
 
@@ -67,26 +67,26 @@ fn forward_to_keeps_entries_at_or_after_the_name() {
 fn forward_past_drops_the_name_itself() {
     let base = || sorted(vec![live("a"), live("c"), live("e")]);
     let mut s = base();
-    s.forwardPast("c");
+    s.forward_past("c");
     assert_eq!(names(&s.o), ["e"]);
     let mut s = base();
-    s.forwardPast("b");
+    s.forward_past("b");
     assert_eq!(names(&s.o), ["c", "e"]);
     let mut s = base();
-    s.forwardPast("");
+    s.forward_past("");
     assert_eq!(s.len(), 3);
 }
 
 #[test]
 fn filter_prefix_keeps_the_contiguous_run_with_the_prefix() {
     let mut s = sorted(vec![live("a"), live("ab"), live("ac/x"), live("b"), live("ba")]);
-    s.filterPrefix("a");
+    s.filter_prefix("a");
     assert_eq!(names(&s.o), ["a", "ab", "ac/x"]);
     let mut s = sorted(vec![live("a"), live("b")]);
-    s.filterPrefix("c");
+    s.filter_prefix("c");
     assert_eq!(s.len(), 0, "no entry has the prefix");
     let mut s = sorted(vec![live("a"), live("b")]);
-    s.filterPrefix("");
+    s.filter_prefix("");
     assert_eq!(s.len(), 2, "an empty prefix keeps everything");
 }
 
@@ -94,10 +94,10 @@ fn filter_prefix_keeps_the_contiguous_run_with_the_prefix() {
 fn objects_only_and_prefixes_only_split_the_list_by_kind() {
     let all = || sorted(vec![dir("a/"), live("b"), dir("c/"), live("d")]);
     let mut s = all();
-    s.filterObjectsOnly();
+    s.filter_objects_only();
     assert_eq!(names(&s.o), ["b", "d"]);
     let mut s = all();
-    s.filterPrefixesOnly();
+    s.filter_prefixes_only();
     assert_eq!(names(&s.o), ["a/", "c/"]);
 }
 
@@ -105,10 +105,10 @@ fn objects_only_and_prefixes_only_split_the_list_by_kind() {
 fn filter_recursive_entries_keeps_one_level_below_the_prefix() {
     let all = || sorted(vec![live("a"), dir("a/"), live("a/b"), dir("a/b/"), live("a/b/c"), live("b")]);
     let mut s = all();
-    s.filterRecursiveEntries("a/", "/");
+    s.filter_recursive_entries("a/", "/");
     assert_eq!(names(&s.o), ["a/", "a/b"], "entries without a separator below the prefix");
     let mut s = all();
-    s.filterRecursiveEntries("", "/");
+    s.filter_recursive_entries("", "/");
     assert_eq!(names(&s.o), ["a", "b"], "root listing: names without a separator");
 }
 
@@ -182,8 +182,8 @@ fn merging_with_an_empty_side_returns_the_other() {
 #[test]
 fn a_name_is_in_a_directory_when_no_separator_follows_the_directory() {
     let t = |name: &str, dir: &str, want: bool| {
-        let e = metaCacheEntry { name: name.to_string(), ..Default::default() };
-        assert_eq!(e.isInDir(dir, "/"), want, "name {name:?} dir {dir:?}");
+        let e = MetaCacheEntry { name: name.to_string(), ..Default::default() };
+        assert_eq!(e.is_in_dir(dir, "/"), want, "name {name:?} dir {dir:?}");
     };
     // root
     t("a", "", true);
@@ -200,40 +200,40 @@ fn a_name_is_in_a_directory_when_no_separator_follows_the_directory() {
 #[test]
 fn entry_kinds_follow_name_suffix_metadata_and_pending_state() {
     let d = dir("a/");
-    assert!(d.isDir() && !d.isObject() && !d.isObjectDir());
+    assert!(d.is_dir() && !d.is_object() && !d.is_object_dir());
     let o = live("a");
-    assert!(!o.isDir() && o.isObject() && !o.isObjectDir());
+    assert!(!o.is_dir() && o.is_object() && !o.is_object_dir());
     let od = live("a/");
-    assert!(!od.isDir(), "metadata makes it an object");
-    assert!(od.isObject() && od.isObjectDir(), "an object whose name ends with a slash");
+    assert!(!od.is_dir(), "metadata makes it an object");
+    assert!(od.is_object() && od.is_object_dir(), "an object whose name ends with a slash");
     let p = pending("x");
-    assert!(p.isObject() && !p.isDir(), "an unresolved walk entry counts as an object");
-    assert!(live("abc").hasPrefix("ab") && !live("abc").hasPrefix("b"));
+    assert!(p.is_object() && !p.is_dir(), "an unresolved walk entry counts as an object");
+    assert!(live("abc").has_prefix("ab") && !live("abc").has_prefix("b"));
 }
 
 #[test]
 fn a_directory_decodes_to_a_directory_file_info_and_has_no_xl_meta() {
     let mut d = dir("a/");
-    let fi = d.fileInfo("bkt").unwrap();
-    assert_eq!((fi.Volume.as_str(), fi.Name.as_str()), ("bkt", "a/"));
-    assert_eq!(fi.Mode, 1u32 << 31, "os.ModeDir");
+    let fi = d.file_info("bkt").unwrap();
+    assert_eq!((fi.volume.as_str(), fi.name.as_str()), ("bkt", "a/"));
+    assert_eq!(fi.mode, 1u32 << 31, "os.ModeDir");
     assert!(d.xlmeta().is_err(), "a directory has no xl.meta");
-    let v = d.fileInfoVersions("bkt").unwrap();
-    assert_eq!(v.Versions.len(), 1);
-    assert_eq!(v.Versions[0].Mode, 1u32 << 31);
+    let v = d.file_info_versions("bkt").unwrap();
+    assert_eq!(v.versions.len(), 1);
+    assert_eq!(v.versions[0].mode, 1u32 << 31);
 }
 
 #[test]
 fn an_object_decodes_its_latest_version_and_all_versions() {
     let mut o = obj("k", &[(1, 100, false), (2, 300, false), (3, 200, false)]);
-    let fi = o.fileInfo("bkt").unwrap();
-    assert_eq!(fi.VersionID, vid(2), "the newest mod time is the latest version");
-    assert_eq!(fi.Size, 10);
-    assert!(!fi.Deleted);
-    let all = o.fileInfoVersions("bkt").unwrap();
-    let order: Vec<String> = all.Versions.iter().map(|f| f.VersionID.clone()).collect();
+    let fi = o.file_info("bkt").unwrap();
+    assert_eq!(fi.version_id, vid(2), "the newest mod time is the latest version");
+    assert_eq!(fi.size, 10);
+    assert!(!fi.deleted);
+    let all = o.file_info_versions("bkt").unwrap();
+    let order: Vec<String> = all.versions.iter().map(|f| f.version_id.clone()).collect();
     assert_eq!(order, [vid(2), vid(3), vid(1)], "versions are newest first");
-    assert_eq!(all.Versions[0].IsLatest, true);
+    assert_eq!(all.versions[0].is_latest, true);
     assert!(o.cached.is_none(), "decoding for a file info does not keep the xl.meta");
     assert_eq!(o.xlmeta().unwrap().versions.len(), 3);
     assert!(o.cached.is_some(), "xlmeta() caches the decoded value on the entry");
@@ -242,20 +242,20 @@ fn an_object_decodes_its_latest_version_and_all_versions() {
 #[test]
 fn a_delete_marker_is_the_latest_version_when_it_is_newest() {
     let mut d = deleted("k");
-    assert!(d.isLatestDeletemarker());
-    assert!(d.fileInfo("b").unwrap().Deleted);
+    assert!(d.is_latest_deletemarker());
+    assert!(d.file_info("b").unwrap().deleted);
     let mut l = live("k");
-    assert!(!l.isLatestDeletemarker());
+    assert!(!l.is_latest_deletemarker());
     // an older delete marker below a live version does not hide the object
     let mut revived = obj("k", &[(1, 100, true), (2, 200, false)]);
-    assert!(!revived.isLatestDeletemarker());
+    assert!(!revived.is_latest_deletemarker());
 }
 
 #[test]
 fn an_entry_without_metadata_that_is_not_a_directory_has_no_xl_meta() {
-    let mut e = metaCacheEntry { name: "plain".to_string(), ..Default::default() };
+    let mut e = MetaCacheEntry { name: "plain".to_string(), ..Default::default() };
     assert!(e.xlmeta().is_err());
-    assert!(e.fileInfo("b").is_err());
+    assert!(e.file_info("b").is_err());
 }
 
 #[test]
@@ -265,7 +265,7 @@ fn matching_compares_names_then_directory_state_then_versions() {
         let mut b = obj("k", &[(1, 100, false)]);
         let (prefer, ok) = a.matches(&mut b, true);
         assert!(ok, "identical metadata matches");
-        assert_eq!(prefer as *const _, &a as *const metaCacheEntry);
+        assert_eq!(prefer as *const _, &a as *const MetaCacheEntry);
 
         // different names: the smaller name is returned, never a match
         let mut c = obj("l", &[(1, 100, false)]);
@@ -279,7 +279,7 @@ fn matching_compares_names_then_directory_state_then_versions() {
         // no other entry
         let (prefer, ok) = a.matches(std::ptr::null_mut(), true);
         assert!(!ok);
-        assert_eq!(prefer as *const _, &a as *const metaCacheEntry);
+        assert_eq!(prefer as *const _, &a as *const MetaCacheEntry);
 
         // two directories agree, a directory and an object do not
         let mut d1 = dir("d/");
@@ -288,7 +288,7 @@ fn matching_compares_names_then_directory_state_then_versions() {
         let mut o = live("d/");
         let (prefer, ok) = d1.matches(&mut o, true);
         assert!(!ok);
-        assert_eq!(prefer as *const _, &d1 as *const metaCacheEntry, "the directory is preferred");
+        assert_eq!(prefer as *const _, &d1 as *const MetaCacheEntry, "the directory is preferred");
     }
 }
 
@@ -299,10 +299,10 @@ fn matching_prefers_the_entry_with_the_newest_latest_version_when_version_counts
         let mut new = obj("k", &[(1, 100, false), (2, 200, false)]);
         let (prefer, ok) = old.matches(&mut new, true);
         assert!(!ok);
-        assert_eq!(prefer as *const _, &new as *const metaCacheEntry, "newer latest mod time wins");
+        assert_eq!(prefer as *const _, &new as *const MetaCacheEntry, "newer latest mod time wins");
         let (prefer, ok) = new.matches(&mut old, true);
         assert!(!ok);
-        assert_eq!(prefer as *const _, &new as *const metaCacheEntry);
+        assert_eq!(prefer as *const _, &new as *const MetaCacheEntry);
     }
 }
 
@@ -310,15 +310,15 @@ fn matching_prefers_the_entry_with_the_newest_latest_version_when_version_counts
 fn matching_with_unreadable_metadata_answers_nothing() {
     unsafe {
         let mut a = live("k");
-        let mut broken = metaCacheEntry { name: "k".to_string(), metadata: vec![1, 2, 3], ..Default::default() };
+        let mut broken = MetaCacheEntry { name: "k".to_string(), metadata: vec![1, 2, 3], ..Default::default() };
         let (prefer, ok) = a.matches(&mut broken, true);
         assert!(!ok);
         assert!(prefer.is_null(), "neither side can be preferred");
     }
 }
 
-fn params(dir_q: i32, obj_q: i32) -> metadataResolutionParams {
-    metadataResolutionParams { dirQuorum: dir_q, objQuorum: obj_q, bucket: "bkt".to_string(), strict: false, ..Default::default() }
+fn params(dir_q: i32, obj_q: i32) -> MetadataResolutionParams {
+    MetadataResolutionParams { dir_quorum: dir_q, obj_quorum: obj_q, bucket: "bkt".to_string(), strict: false, ..Default::default() }
 }
 
 #[test]
@@ -327,9 +327,9 @@ fn resolving_directories_needs_the_directory_quorum() {
     let (got, ok) = es(vec![dir("d/"), dir("d/")]).resolve(&mut r);
     assert!(ok);
     assert_eq!(got.unwrap().name, "d/");
-    let (got, ok) = es(vec![dir("d/"), metaCacheEntry::default()]).resolve(&mut params(2, 1));
+    let (got, ok) = es(vec![dir("d/"), MetaCacheEntry::default()]).resolve(&mut params(2, 1));
     assert!(!ok && got.is_none(), "one directory out of two drives is below the quorum of two");
-    let (got, ok) = es(vec![dir("d/"), metaCacheEntry::default()]).resolve(&mut params(1, 1));
+    let (got, ok) = es(vec![dir("d/"), MetaCacheEntry::default()]).resolve(&mut params(1, 1));
     assert!(ok && got.is_some(), "quorum of one");
 }
 
@@ -344,7 +344,7 @@ fn resolving_agreeing_objects_returns_the_first_unchanged() {
 
 #[test]
 fn resolving_below_the_object_quorum_finds_nothing() {
-    let (got, ok) = es(vec![live("k"), metaCacheEntry::default(), metaCacheEntry::default()]).resolve(&mut params(1, 2));
+    let (got, ok) = es(vec![live("k"), MetaCacheEntry::default(), MetaCacheEntry::default()]).resolve(&mut params(1, 2));
     assert!(!ok && got.is_none());
 }
 
@@ -371,17 +371,17 @@ fn resolving_a_disagreement_keeps_the_versions_that_reach_the_quorum() {
     assert!(ok);
     let mut merged = got.unwrap();
     assert_eq!(merged.xlmeta().unwrap().versions.len(), 1);
-    assert_eq!(merged.fileInfo("bkt").unwrap().VersionID, vid(1));
+    assert_eq!(merged.file_info("bkt").unwrap().version_id, vid(1));
 }
 
 #[test]
 fn resolving_a_group_without_any_readable_entry_is_not_a_crash() {
     // Real bug (fixed): with quorum 0 and no directory and no decodable entry `selected` stayed null and the function
     // dereferenced it (undefined behaviour; Go panics with a nil pointer dereference).
-    let blank = || metaCacheEntry::default();
+    let blank = || MetaCacheEntry::default();
     let (got, ok) = es(vec![blank(), blank()]).resolve(&mut params(1, 0));
     assert!(!ok && got.is_none(), "all slots empty");
-    let broken = metaCacheEntry { name: "k".to_string(), metadata: vec![9, 9, 9], ..Default::default() };
+    let broken = MetaCacheEntry { name: "k".to_string(), metadata: vec![9, 9, 9], ..Default::default() };
     let (got, ok) = es(vec![broken.clone(), broken]).resolve(&mut params(1, 0));
     assert!(!ok && got.is_none(), "all slots undecodable");
 }

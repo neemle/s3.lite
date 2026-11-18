@@ -12,7 +12,7 @@ use crate::internal::http as xhttp;
 pub struct ContextTraceType(pub &'static str);
 
 // ContextTraceKey is the key of TraceCtxt saved in a Golang context
-pub const ContextTraceKey: ContextTraceType = ContextTraceType("ctx-trace-info");
+pub const CONTEXT_TRACE_KEY: ContextTraceType = ContextTraceType("ctx-trace-info");
 
 // TraceCtxt holds related tracing data of a http request.
 //
@@ -20,28 +20,28 @@ pub const ContextTraceKey: ContextTraceType = ContextTraceType("ctx-trace-info")
 // place, so FuncName sits behind a lock here and the recorders are the shared (internally synchronized) halves.
 #[derive(Default)]
 pub struct TraceCtxt {
-    pub RequestRecorder: Option<Arc<xhttp::RequestStats>>,
-    pub ResponseRecorder: Option<Arc<xhttp::ResponseStats>>,
+    pub request_recorder: Option<Arc<xhttp::RequestStats>>,
+    pub response_recorder: Option<Arc<xhttp::ResponseStats>>,
 
-    pub FuncName: parking_lot::Mutex<String>,
-    pub AmzReqID: String,
+    pub func_name: parking_lot::Mutex<String>,
+    pub amz_req_id: String,
 }
 
 impl TraceCtxt {
     // tc.FuncName = name
-    pub fn SetFuncName(&self, name: impl Into<String>) {
-        *self.FuncName.lock() = name.into();
+    pub fn set_func_name(&self, name: impl Into<String>) {
+        *self.func_name.lock() = name.into();
     }
 
     // tc.FuncName
-    pub fn GetFuncName(&self) -> String {
-        self.FuncName.lock().clone()
+    pub fn get_func_name(&self) -> String {
+        self.func_name.lock().clone()
     }
 
     // tc.ResponseRecorder.LogErrBody = true
-    pub fn SetLogErrBody(&self) {
-        if let Some(rr) = &self.ResponseRecorder {
-            rr.SetLogErrBody(true);
+    pub fn set_log_err_body(&self) {
+        if let Some(rr) = &self.response_recorder {
+            rr.set_log_err_body(true);
         }
     }
 }
@@ -49,10 +49,10 @@ impl TraceCtxt {
 impl Clone for TraceCtxt {
     fn clone(&self) -> Self {
         TraceCtxt {
-            RequestRecorder: self.RequestRecorder.clone(),
-            ResponseRecorder: self.ResponseRecorder.clone(),
-            FuncName: parking_lot::Mutex::new(self.GetFuncName()),
-            AmzReqID: self.AmzReqID.clone(),
+            request_recorder: self.request_recorder.clone(),
+            response_recorder: self.response_recorder.clone(),
+            func_name: parking_lot::Mutex::new(self.get_func_name()),
+            amz_req_id: self.amz_req_id.clone(),
         }
     }
 }

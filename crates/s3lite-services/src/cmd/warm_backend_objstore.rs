@@ -7,7 +7,6 @@
 //! * the remote version id is whatever the store reports for the upload (Azure: the blob version id, GCS: none);
 //! * the provider error codes (`ContainerNotFound`, GCS `reason`) are only used to tell a missing bucket from a missing
 //!   object; other failures keep the provider text as the cause.
-#![allow(non_snake_case)]
 use super::*;
 use crate::prelude::*;
 use futures::{StreamExt, TryStreamExt};
@@ -28,38 +27,38 @@ const UPLOAD_CONCURRENCY: usize = 4;
 /// (empty: the default of the store).
 pub struct CloudTier {
     pub store: Arc<dyn ObjectStore>,
-    pub Bucket: String,
-    pub Prefix: String,
-    pub StorageClass: String,
+    pub bucket: String,
+    pub prefix: String,
+    pub storage_class: String,
 }
 
 /// The retry policy of the cloud clients: a few quick retries, so an unreachable endpoint fails the tier probe in
 /// seconds and not in minutes.
-pub(crate) fn tierRetryConfig() -> object_store::RetryConfig {
+pub(crate) fn tier_retry_config() -> object_store::RetryConfig {
     object_store::RetryConfig { max_retries: 3, retry_timeout: Duration::from_secs(30), ..Default::default() }
 }
 
 /// The HTTP client options of the cloud clients: no total request timeout (objects can be large), 30 s to connect.
-pub(crate) fn tierClientOptions() -> object_store::ClientOptions {
+pub(crate) fn tier_client_options() -> object_store::ClientOptions {
     object_store::ClientOptions::new().with_timeout_disabled().with_connect_timeout(Duration::from_secs(30))
 }
 
-async fn readChunk(r: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<Vec<u8>> {
+async fn read_chunk(r: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<Vec<u8>> {
     let mut buf = Vec::with_capacity(n.min(CHUNK));
     r.take(n as u64).read_to_end(&mut buf).await?;
     Ok(buf)
 }
 
 impl CloudTier {
-    pub(crate) fn getDest(&self, object: &str) -> String {
-        match self.Prefix.as_str() {
+    pub(crate) fn get_dest(&self, object: &str) -> String {
+        match self.prefix.as_str() {
             "" => object.to_string(),
             p => format!("{p}/{object}"),
         }
     }
 
     fn path(&self, object: &str) -> StorePath {
-        StorePath::from(self.getDest(object))
+        StorePath::from(self.get_dest(object))
     }
 
     // the user metadata and the storage class (the Azure access tier) of an upload
@@ -68,8 +67,8 @@ impl CloudTier {
         for (k, v) in meta {
             attrs.insert(Attribute::Metadata(k.into()), AttributeValue::from(v));
         }
-        if !self.StorageClass.is_empty() {
-            attrs.insert(Attribute::StorageClass, AttributeValue::from(self.StorageClass.clone()));
+        if !self.storage_class.is_empty() {
+            attrs.insert(Attribute::StorageClass, AttributeValue::from(self.storage_class.clone()));
         }
         attrs
     }
@@ -85,18 +84,18 @@ impl CloudTier {
         let path = self.path(object);
         let attributes = self.attributes(meta);
         let mut r = r.take(length.max(0) as u64);
-        let first = readChunk(&mut r, CHUNK).await?;
+        let first = read_chunk(&mut r, CHUNK).await?;
         let res = if first.len() < CHUNK {
             let opts = PutOptions { attributes, ..Default::default() };
             self.store.put_opts(&path, PutPayload::from(first), opts).await
         } else {
-            self.putMultipart(&path, attributes, first, &mut r).await
+            self.put_multipart(&path, attributes, first, &mut r).await
         };
-        let res = res.map_err(|e| self.toObjectError(e, object))?;
+        let res = res.map_err(|e| self.to_object_error(e, object))?;
         Ok(res.version.unwrap_or_default())
     }
 
-    async fn putMultipart(
+    async fn put_multipart(
         &self,
         path: &StorePath,
         attributes: Attributes,
@@ -110,7 +109,7 @@ impl CloudTier {
         while !chunk.is_empty() {
             w.wait_for_capacity(UPLOAD_CONCURRENCY).await?;
             w.write(&chunk);
-            chunk = match readChunk(r, CHUNK).await {
+            chunk = match read_chunk(r, CHUNK).await {
                 Ok(c) => c,
                 Err(e) => {
                     let _ = w.abort().await;
@@ -123,14 +122,14 @@ impl CloudTier {
 
     /// Streams the object, or the `[startOffset, startOffset+length)` range of it (the rest of it when `length` is not
     /// positive).
-    pub async fn get(&self, object: &str, startOffset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-        let range = match (startOffset, length) {
+    pub async fn get(&self, object: &str, start_offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+        let range = match (start_offset, length) {
             (s, l) if l > 0 => Some(GetRange::Bounded(s as u64..(s + l) as u64)),
             (s, _) if s > 0 => Some(GetRange::Offset(s as u64)),
             _ => None,
         };
         let opts = GetOptions { range, ..Default::default() };
-        let res = self.store.get_opts(&self.path(object), opts).await.map_err(|e| self.toObjectError(e, object))?;
+        let res = self.store.get_opts(&self.path(object), opts).await.map_err(|e| self.to_object_error(e, object))?;
         let stream = res.into_stream().map_err(std::io::Error::from);
         Ok(Box::new(tokio_util::io::StreamReader::new(stream)))
     }
@@ -138,38 +137,38 @@ impl CloudTier {
     pub async fn remove(&self, object: &str) -> Result<()> {
         match self.store.delete(&self.path(object)).await {
             Ok(()) => Ok(()),
-            Err(e) => Err(self.toObjectError(e, object)),
+            Err(e) => Err(self.to_object_error(e, object)),
         }
     }
 
     /// Whether any object lives below the tier prefix.
-    pub async fn inUse(&self) -> Result<bool> {
-        let prefix = (!self.Prefix.is_empty()).then(|| StorePath::from(self.Prefix.clone()));
+    pub async fn in_use(&self) -> Result<bool> {
+        let prefix = (!self.prefix.is_empty()).then(|| StorePath::from(self.prefix.clone()));
         match self.store.list(prefix.as_ref()).next().await {
             None => Ok(false),
             Some(Ok(_)) => Ok(true),
-            Some(Err(e)) => Err(self.toObjectError(e, "")),
+            Some(Err(e)) => Err(self.to_object_error(e, "")),
         }
     }
 
     /// Translates a store error to the object layer errors the tier code and the S3 API understand: a missing bucket
     /// (container) is told from a missing object by the provider's message, access failures become `PrefixAccessDenied`.
-    pub fn toObjectError(&self, err: object_store::Error, object: &str) -> anyhow::Error {
-        let (bucket, object) = (self.Bucket.clone(), object.to_string());
+    pub fn to_object_error(&self, err: object_store::Error, object: &str) -> anyhow::Error {
+        let (bucket, object) = (self.bucket.clone(), object.to_string());
         let text = format!("{err}");
-        let missingBucket = ["ContainerNotFound", "ContainerBeingDeleted", "NoSuchBucket", "bucket does not exist"];
-        if missingBucket.iter().any(|m| text.contains(m)) {
-            return anyhow::Error::new(BucketNotFound { Bucket: bucket, ..Default::default() });
+        let missing_bucket = ["ContainerNotFound", "ContainerBeingDeleted", "NoSuchBucket", "bucket does not exist"];
+        if missing_bucket.iter().any(|m| text.contains(m)) {
+            return anyhow::Error::new(BucketNotFound { bucket: bucket, ..Default::default() });
         }
         match err {
             object_store::Error::NotFound { .. } if object.is_empty() => {
-                anyhow::Error::new(BucketNotFound { Bucket: bucket, ..Default::default() })
+                anyhow::Error::new(BucketNotFound { bucket: bucket, ..Default::default() })
             }
             object_store::Error::NotFound { .. } => {
-                anyhow::Error::new(ObjectNotFound { Bucket: bucket, Object: object, ..Default::default() })
+                anyhow::Error::new(ObjectNotFound { bucket: bucket, object: object, ..Default::default() })
             }
             object_store::Error::PermissionDenied { .. } | object_store::Error::Unauthenticated { .. } => {
-                anyhow::Error::new(PrefixAccessDenied { Bucket: bucket, Object: object, ..Default::default() })
+                anyhow::Error::new(PrefixAccessDenied { bucket: bucket, object: object, ..Default::default() })
             }
             other => anyhow::Error::new(other),
         }

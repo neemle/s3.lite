@@ -9,29 +9,29 @@
 /// Pool is a single type sync.Pool with a few extra properties:
 /// If New is not set Get may return the zero value of T.
 pub struct Pool<T> {
-    pub New: Option<Box<dyn Fn() -> T + Send + Sync>>,
+    pub new: Option<Box<dyn Fn() -> T + Send + Sync>>,
     // p sync.Pool
     pub p: parking_lot::Mutex<Vec<T>>,
 }
 
 impl<T> Default for Pool<T> {
     fn default() -> Self {
-        Pool { New: None, p: parking_lot::Mutex::new(Vec::new()) }
+        Pool { new: None, p: parking_lot::Mutex::new(Vec::new()) }
     }
 }
 
 impl<T: Default> Pool<T> {
     /// Get will retuen a new T
-    pub fn Get(&self) -> T {
+    pub fn get_value(&self) -> T {
         let v = self.p.lock().pop();
         if let Some(v) = v {
             return v;
         }
-        self.New.as_ref().map_or_else(T::default, |New| New())
+        self.new.as_ref().map_or_else(T::default, |new| new())
     }
 
     /// Put a used T.
-    pub fn Put(&self, t: T) {
+    pub fn put(&self, t: T) {
         self.p.lock().push(t);
     }
 }

@@ -11,21 +11,21 @@ use crate::internal::http as xhttp;
 pub use s3lite_types::cmd::restore_attempt::*;
 
 pub trait RestoreAttemptGeneration {
-    fn ownsGeneration(&self, r#gen: &restoreGeneration, bucket: &str, object: &str) -> bool;
+    fn owns_generation(&self, r#gen: &RestoreGeneration, bucket: &str, object: &str) -> bool;
 }
 
-impl RestoreAttemptGeneration for restoreAttempt {
+impl RestoreAttemptGeneration for RestoreAttempt {
     // ownsGeneration reports whether the attempt owns the authoritative
     // generation of the version. Where the drives disagree only in their restore
     // fields, see restoreGeneration, it owns the version only when its marker is
     // the only ongoing marker there: holding one of several is not enough.
-    fn ownsGeneration(&self, r#gen: &restoreGeneration, bucket: &str, object: &str) -> bool {
+    fn owns_generation(&self, r#gen: &RestoreGeneration, bucket: &str, object: &str) -> bool {
         let a = self;
-        let oi = r#gen.fi.ToObjectInfo(&s3lite_types::cmd::NoDecrypter, bucket, object, false);
+        let oi = r#gen.fi.to_object_info(&s3lite_types::cmd::NoDecrypter, bucket, object, false);
         if !r#gen.split {
             return a.owns(&oi);
         }
-        a.targets(&oi) && r#gen.ongoing.len() == 1 && r#gen.ongoing.get(&a.ID).copied().unwrap_or(false)
+        a.targets(&oi) && r#gen.ongoing.len() == 1 && r#gen.ongoing.get(&a.id).copied().unwrap_or(false)
     }
 }
 
@@ -48,35 +48,35 @@ impl RestoreAttemptGeneration for restoreAttempt {
 // drive does not hold the version or cannot be read. A native restore's
 // commit compares the drives against it later, see restorePublication.
 #[derive(Clone, Default)]
-pub struct restoreGeneration {
+pub struct RestoreGeneration {
     pub fi: FileInfo,
     pub drives: Vec<FileInfo>,
     pub disks: Vec<Option<Arc<dyn StorageAPI>>>,
     pub split: bool,
     pub ongoing: HashMap<String, bool>,
-    pub(crate) revs: Vec<Option<revisionKey>>,
+    pub(crate) revs: Vec<Option<RevisionKey>>,
 }
 
 // restoreFieldKeys are the metadata keys a restore status write sets.
-pub(crate) static restoreFieldKeys: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![xhttp::AmzRestore, xhttp::AmzRestoreExpiryDays, xhttp::AmzRestoreRequestDate, restoreAttemptKey]);
+pub(crate) static RESTORE_FIELD_KEYS: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec![xhttp::AMZ_RESTORE, xhttp::AMZ_RESTORE_EXPIRY_DAYS, xhttp::AMZ_RESTORE_REQUEST_DATE, RESTORE_ATTEMPT_KEY]);
 
 // restoreHealMeta returns latest, the metadata heal copies to drives that
 // lack the version, with the restore fields that at least quorum drives of
 // that version hold. When some drive holds restore fields and no set of
 // them has the quorum, healing the version waits.
-pub(crate) fn restoreHealMeta(metas: &[FileInfo], latest: FileInfo, quorum: usize) -> (FileInfo, Option<Error>) {
+pub(crate) fn restore_heal_meta(metas: &[FileInfo], latest: FileInfo, quorum: usize) -> (FileInfo, Option<Error>) {
     let mut latest = latest;
     let mut counts: HashMap<String, usize> = HashMap::new();
     let mut fields: HashMap<String, HashMap<String, String>> = HashMap::new();
     let mut restoring = false;
     for m in metas.iter() {
-        if !m.IsValid() || m.Deleted || m.ModTime != latest.ModTime {
+        if !m.is_valid() || m.deleted || m.mod_time != latest.mod_time {
             continue;
         }
         let mut f: HashMap<String, String> = HashMap::new();
         let mut key = String::new();
-        for k in restoreFieldKeys.iter() {
-            if let Some(v) = m.Metadata.get(*k) {
+        for k in RESTORE_FIELD_KEYS.iter() {
+            if let Some(v) = m.metadata.get(*k) {
                 f.insert(k.to_string(), v.clone());
                 key.push_str(&format!("{}:{}={}:{};", k.len(), k, v.len(), v));
                 restoring = true;
@@ -88,45 +88,45 @@ pub(crate) fn restoreHealMeta(metas: &[FileInfo], latest: FileInfo, quorum: usiz
     if !restoring {
         return (latest, None);
     }
-    let (mut best, mut bestCount) = (String::new(), 0usize);
+    let (mut best, mut best_count) = (String::new(), 0usize);
     for (key, c) in counts.iter() {
-        if *c > bestCount {
+        if *c > best_count {
             best = key.clone();
-            bestCount = *c;
+            best_count = *c;
         }
     }
-    if bestCount < quorum {
+    if best_count < quorum {
         return (latest, Some(ErasureError::ReadQuorum.into()));
     }
-    for k in restoreFieldKeys.iter() {
-        latest.Metadata.remove(*k);
+    for k in RESTORE_FIELD_KEYS.iter() {
+        latest.metadata.remove(*k);
     }
     for (k, v) in fields[&best].iter() {
-        latest.Metadata.insert(k.clone(), v.clone());
+        latest.metadata.insert(k.clone(), v.clone());
     }
     (latest, None)
 }
 
 // restoreNeutralRevision is the revision of ver without its restore fields.
-pub(crate) fn restoreNeutralRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> (revisionKey, bool) {
-    let mut v = xlMetaV2Version::default();
-    if v.unmarshalV(metaV, &ver.meta).is_err() || v.Type != ObjectType || v.ObjectV2.is_none() {
-        return (revisionKey::default(), false);
+pub(crate) fn restore_neutral_revision(ver: &XlMetaV2ShallowVersion, meta_v: u8) -> (RevisionKey, bool) {
+    let mut v = XlMetaV2Version::default();
+    if v.unmarshal_v(meta_v, &ver.meta).is_err() || v.type_ != OBJECT_TYPE || v.object_v2.is_none() {
+        return (RevisionKey::default(), false);
     }
-    let mut o = (**v.ObjectV2.as_ref().unwrap()).clone();
-    for k in restoreFieldKeys.iter() {
-        o.MetaUser.swap_remove(*k);
-        o.MetaSys.shift_remove(*k);
+    let mut o = (**v.object_v2.as_ref().unwrap()).clone();
+    for k in RESTORE_FIELD_KEYS.iter() {
+        o.meta_user.swap_remove(*k);
+        o.meta_sys.shift_remove(*k);
     }
-    v.ObjectV2 = Some(Box::new(o));
-    let Ok(meta) = v.MarshalMsg(Vec::new()) else { return (revisionKey::default(), false) };
-    (versionRevision(&xlMetaV2ShallowVersion { header: v.header(), meta }, xlMetaVersion), true)
+    v.object_v2 = Some(Box::new(o));
+    let Ok(meta) = v.marshal_msg(Vec::new()) else { return (RevisionKey::default(), false) };
+    (version_revision(&XlMetaV2ShallowVersion { header: v.header(), meta }, XL_META_VERSION), true)
 }
 
 // local type revision struct { ver, metaV, count } of readRestoreGeneration
 #[derive(Clone)]
-pub(super) struct revision {
-    pub(super) ver: xlMetaV2ShallowVersion,
-    pub(super) metaV: u8,
+pub(super) struct Revision {
+    pub(super) ver: XlMetaV2ShallowVersion,
+    pub(super) meta_v: u8,
     pub(super) count: usize,
 }

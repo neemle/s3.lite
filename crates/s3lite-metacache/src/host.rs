@@ -12,10 +12,10 @@
 //! [`DefaultMetacacheHost`] (library use, unit tests of this crate) answers with what the static has before the server
 //! starts: debug logging off, no object layer, no bucket configuration, no lifecycle or replication action.
 #![warn(unused_must_use)]
-use super::cmd::{listPathOptions, metaCacheEntry};
+use super::cmd::{ListPathOptions, MetaCacheEntry};
 use crate::internal::bucket::{lifecycle, object::lock, versioning};
 use s3lite_ctx::Ctx;
-use s3lite_types::reloc::usage_cache::replicationConfig;
+use s3lite_types::reloc::usage_cache::ReplicationConfig;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use std::sync::Arc;
 
@@ -29,7 +29,7 @@ pub struct BucketListingMeta {
     /// Object-lock retention (passed along with lifecycle).
     pub retention: lock::Retention,
     /// Replication configuration and its remote targets.
-    pub replication: replicationConfig,
+    pub replication: ReplicationConfig,
 }
 
 /// Whether the object layer can delete whole prefixes (Go: `objAPI.(deleteAllStorager)`).
@@ -80,7 +80,7 @@ pub trait MetacacheHost: Send + Sync + 'static {
     }
     /// `triggerExpiryAndRepl`: applies lifecycle expiry and replication healing to a listed entry; true when the entry
     /// must be skipped (the listing is not versioned and the object is expired).
-    fn trigger_expiry_and_repl(&self, _ctx: &Ctx, _o: &listPathOptions, _entry: &mut metaCacheEntry) -> bool {
+    fn trigger_expiry_and_repl(&self, _ctx: &Ctx, _o: &ListPathOptions, _entry: &mut MetaCacheEntry) -> bool {
         false
     }
 }

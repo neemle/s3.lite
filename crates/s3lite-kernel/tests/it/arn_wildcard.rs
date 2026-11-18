@@ -2,27 +2,27 @@ use s3lite_kernel::domain::kernel::{arn, wildcard};
 
 #[test]
 fn iam_role_arn_string_and_parse_roundtrip() {
-    let a = arn::NewIAMRoleARN("my-role/x.y_z", "us-east-1").unwrap();
-    assert_eq!(a.Partition, "minio");
-    assert_eq!(a.Service, "iam");
-    assert_eq!(a.ResourceType, "role");
-    assert_eq!(a.String(), "arn:minio:iam:us-east-1::role/my-role/x.y_z");
-    assert_eq!(a.to_string(), a.String());
-    assert_eq!(arn::Parse(&a.String()).unwrap(), a);
+    let a = arn::new_iam_role_arn("my-role/x.y_z", "us-east-1").unwrap();
+    assert_eq!(a.partition, "minio");
+    assert_eq!(a.service, "iam");
+    assert_eq!(a.resource_type, "role");
+    assert_eq!(a.string(), "arn:minio:iam:us-east-1::role/my-role/x.y_z");
+    assert_eq!(a.to_string(), a.string());
+    assert_eq!(arn::parse_text(&a.string()).unwrap(), a);
     // empty region is allowed
-    let b = arn::NewIAMRoleARN("r", "").unwrap();
-    assert_eq!(b.String(), "arn:minio:iam:::role/r");
-    assert_eq!(arn::Parse("arn:minio:iam:::role/r").unwrap(), b);
+    let b = arn::new_iam_role_arn("r", "").unwrap();
+    assert_eq!(b.string(), "arn:minio:iam:::role/r");
+    assert_eq!(arn::parse_text("arn:minio:iam:::role/r").unwrap(), b);
 }
 
 #[test]
 fn new_arn_rejects_ids_not_ending_in_the_valid_alphabet() {
     // the regexp is anchored at the end only, so the last character decides
-    assert!(arn::NewIAMRoleARN("ok", "").is_ok());
-    assert!(arn::NewIAMRoleARN("has space ok", "").is_ok());
-    let e = arn::NewIAMRoleARN("bad id!", "").unwrap_err();
+    assert!(arn::new_iam_role_arn("ok", "").is_ok());
+    assert!(arn::new_iam_role_arn("has space ok", "").is_ok());
+    let e = arn::new_iam_role_arn("bad id!", "").unwrap_err();
     assert_eq!(e.to_string(), "invalid resource ID: bad id!");
-    assert_eq!(arn::NewIAMRoleARN("", "").unwrap_err().to_string(), "invalid resource ID: ");
+    assert_eq!(arn::new_iam_role_arn("", "").unwrap_err().to_string(), "invalid resource ID: ");
 }
 
 #[test]
@@ -40,73 +40,73 @@ fn parse_reports_the_first_bad_field() {
         ("arn:minio:iam:us::role/bad!", "invalid resource ID: bad!"),
     ];
     for (input, want) in cases {
-        assert_eq!(arn::Parse(input).unwrap_err().to_string(), want, "{input:?}");
+        assert_eq!(arn::parse_text(input).unwrap_err().to_string(), want, "{input:?}");
     }
 }
 
 #[test]
 fn parse_keeps_slashes_inside_the_resource_id() {
-    let a = arn::Parse("arn:minio:iam:eu::role/a/b/c").unwrap();
-    assert_eq!(a.ResourceID, "a/b/c");
-    assert_eq!(a.Region, "eu");
+    let a = arn::parse_text("arn:minio:iam:eu::role/a/b/c").unwrap();
+    assert_eq!(a.resource_id, "a/b/c");
+    assert_eq!(a.region, "eu");
 }
 
 #[test]
 fn wildcard_match_basics() {
-    use wildcard::Match;
-    assert!(Match("", ""));
-    assert!(!Match("", "a"));
-    assert!(Match("*", ""));
-    assert!(Match("*", "anything/at/all"));
-    assert!(Match("a*", "a"));
-    assert!(Match("a*", "abc"));
-    assert!(!Match("a*", "ba"));
-    assert!(Match("*c", "abc"));
-    assert!(!Match("*c", "abd"));
-    assert!(Match("a*c", "abbbc"));
-    assert!(Match("a*b*c", "aXXbYYc"));
-    assert!(!Match("a*b*c", "aXXbYY"));
-    assert!(Match("a?c", "abc"));
-    assert!(!Match("a?c", "ac"));
-    assert!(!Match("a?c", "abbc"));
-    assert!(Match("a**b", "axxb"));
-    assert!(Match("bucket/*/obj", "bucket/dir/sub/obj"));
-    assert!(!Match("exact", "exact2"));
+    use wildcard::match_;
+    assert!(match_("", ""));
+    assert!(!match_("", "a"));
+    assert!(match_("*", ""));
+    assert!(match_("*", "anything/at/all"));
+    assert!(match_("a*", "a"));
+    assert!(match_("a*", "abc"));
+    assert!(!match_("a*", "ba"));
+    assert!(match_("*c", "abc"));
+    assert!(!match_("*c", "abd"));
+    assert!(match_("a*c", "abbbc"));
+    assert!(match_("a*b*c", "aXXbYYc"));
+    assert!(!match_("a*b*c", "aXXbYY"));
+    assert!(match_("a?c", "abc"));
+    assert!(!match_("a?c", "ac"));
+    assert!(!match_("a?c", "abbc"));
+    assert!(match_("a**b", "axxb"));
+    assert!(match_("bucket/*/obj", "bucket/dir/sub/obj"));
+    assert!(!match_("exact", "exact2"));
 }
 
 #[test]
 fn wildcard_go_table_cases() {
-    use wildcard::{Match, MatchSimple};
-    assert!(!Match("a?", "a"));
-    assert!(!Match("my-bucket/mnop*?", "my-bucket/mnop"));
-    assert!(Match("my-bucket/mnop*?and", "my-bucket/mnopqand"));
-    assert!(Match("my-bucket/mnop*?and?", "my-bucket/mnopqanda"));
-    assert!(!Match("my-bucket/abc????", "my-bucket/abcde"));
-    assert!(Match("my-bucket/In*/Ka*/Ban", "my-bucket/India/State1/State2/Karnataka/Area1/Area2/Area3/Ban"));
+    use wildcard::{match_, match_simple};
+    assert!(!match_("a?", "a"));
+    assert!(!match_("my-bucket/mnop*?", "my-bucket/mnop"));
+    assert!(match_("my-bucket/mnop*?and", "my-bucket/mnopqand"));
+    assert!(match_("my-bucket/mnop*?and?", "my-bucket/mnopqanda"));
+    assert!(!match_("my-bucket/abc????", "my-bucket/abcde"));
+    assert!(match_("my-bucket/In*/Ka*/Ban", "my-bucket/India/State1/State2/Karnataka/Area1/Area2/Area3/Ban"));
     // MatchSimple lets a trailing '?' run out of input and keeps '*?' tails working
-    assert!(MatchSimple("a?", "a"));
-    assert!(MatchSimple("a?b", "a"));
-    assert!(MatchSimple("a*?b", "aXb"));
-    assert!(MatchSimple("*", "x"));
-    assert!(MatchSimple("", ""));
-    assert!(!MatchSimple("", "x"));
-    assert!(!MatchSimple("abc", "abd"));
+    assert!(match_simple("a?", "a"));
+    assert!(match_simple("a?b", "a"));
+    assert!(match_simple("a*?b", "aXb"));
+    assert!(match_simple("*", "x"));
+    assert!(match_simple("", ""));
+    assert!(!match_simple("", "x"));
+    assert!(!match_simple("abc", "abd"));
     // '?' consumes one byte, not one character
-    assert!(!Match("?", "é"));
-    assert!(Match("??", "é"));
+    assert!(!match_("?", "é"));
+    assert!(match_("??", "é"));
 }
 
 #[test]
 fn wildcard_has() {
-    assert!(wildcard::Has("a*"));
-    assert!(wildcard::Has("?"));
-    assert!(!wildcard::Has("plain/path"));
-    assert!(!wildcard::Has(""));
+    assert!(wildcard::has("a*"));
+    assert!(wildcard::has("?"));
+    assert!(!wildcard::has("plain/path"));
+    assert!(!wildcard::has(""));
 }
 
 #[test]
 fn wildcard_prefix_matching() {
-    use wildcard::MatchAsPatternPrefix as m;
+    use wildcard::match_as_pattern_prefix as m;
     assert!(m("abc*", "ab"));
     assert!(m("abc*", "abcdef"), "a star accepts anything after it");
     assert!(m("abc", "abc"));

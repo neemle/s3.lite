@@ -12,8 +12,8 @@ use crate::sio;
 ///
 /// The same context must be provided when decrypting the
 /// ciphertext.
-pub async fn EncryptBytes(k: &kms::KMS, plaintext: &[u8], context: &kms::Context) -> Result<Vec<u8>> {
-    let mut ciphertext = Encrypt(k, Box::new(std::io::Cursor::new(plaintext.to_vec())), context).await?;
+pub async fn encrypt_bytes(k: &kms::KMS, plaintext: &[u8], context: &kms::Context) -> Result<Vec<u8>> {
+    let mut ciphertext = encrypt(k, Box::new(std::io::Cursor::new(plaintext.to_vec())), context).await?;
     let mut out = Vec::new();
     ciphertext.read_to_end(&mut out)?;
     Ok(out)
@@ -22,9 +22,9 @@ pub async fn EncryptBytes(k: &kms::KMS, plaintext: &[u8], context: &kms::Context
 /// DecryptBytes decrypts the ciphertext using a key managed by the KMS.
 /// The same context that have been used during encryption must be
 /// provided.
-pub async fn DecryptBytes(k: &kms::KMS, ciphertext: &[u8], associatedData: &kms::Context) -> Result<Vec<u8>> {
+pub async fn decrypt_bytes(k: &kms::KMS, ciphertext: &[u8], associated_data: &kms::Context) -> Result<Vec<u8>> {
     // context.Context dropped
-    let mut plaintext = Decrypt(k, Box::new(std::io::Cursor::new(ciphertext.to_vec())), associatedData).await?;
+    let mut plaintext = decrypt(k, Box::new(std::io::Cursor::new(ciphertext.to_vec())), associated_data).await?;
     let mut out = Vec::new();
     plaintext.read_to_end(&mut out)?;
     Ok(out)
@@ -35,78 +35,78 @@ pub async fn DecryptBytes(k: &kms::KMS, ciphertext: &[u8], associatedData: &kms:
 ///
 /// The same context must be provided when decrypting the
 /// ciphertext.
-pub async fn Encrypt(k: &kms::KMS, plaintext: Box<dyn Read + Send>, ctx: &kms::Context) -> Result<Box<dyn Read + Send>> {
+pub async fn encrypt(k: &kms::KMS, plaintext: Box<dyn Read + Send>, ctx: &kms::Context) -> Result<Box<dyn Read + Send>> {
     let mut algorithm = sio::AES_256_GCM;
     // TODO(port): sioutil.NativeAES()
-    if !sio::sioutil::NativeAES() {
-        algorithm = sio::ChaCha20Poly1305;
+    if !sio::sioutil::native_aes() {
+        algorithm = sio::CHA_CHA20_POLY1305;
     }
 
     // TODO(port): kms call is sync here; may be async in the kms port
-    let key = k.GenerateKey(&mut kms::GenerateKeyRequest { AssociatedData: ctx.clone(), ..Default::default() }).await?;
+    let key = k.generate_key(&mut kms::GenerateKeyRequest { associated_data: ctx.clone(), ..Default::default() }).await?;
     // TODO(port): algorithm.Stream(key.Plaintext)
-    let stream = algorithm.Stream(&key.Plaintext)?;
-    let mut nonce = vec![0u8; stream.NonceSize()];
+    let stream = algorithm.stream(&key.plaintext)?;
+    let mut nonce = vec![0u8; stream.nonce_size()];
     {
         use rand::Rng;
         rand::rng().fill_bytes(&mut nonce);
     }
 
-    const MaxMetadataSize: usize = 1 << 20; // max. size of the metadata
-    const Version: u8 = 1;
+    const MAX_METADATA_SIZE: usize = 1 << 20; // max. size of the metadata
+    const VERSION: u8 = 1;
     let mut header = [0u8; 5];
     let mut buffer: Vec<u8> = Vec::new();
-    let metadata = serde_json::to_vec(&encryptedObject {
-        KeyID: key.KeyID.clone(),
-        KMSKey: key.Ciphertext,
-        Algorithm: algorithm.clone(),
-        Nonce: nonce.clone(),
+    let metadata = serde_json::to_vec(&EncryptedObject {
+        key_id: key.key_id.clone(),
+        kms_key: key.ciphertext,
+        algorithm: algorithm.clone(),
+        nonce: nonce.clone(),
     })?;
-    if metadata.len() > MaxMetadataSize {
+    if metadata.len() > MAX_METADATA_SIZE {
         return Err(anyhow!("config: encryption metadata is too large"));
     }
-    header[0] = Version;
+    header[0] = VERSION;
     header[1..5].copy_from_slice(&(metadata.len() as u32).to_le_bytes());
     buffer.extend_from_slice(&header);
     buffer.extend_from_slice(&metadata);
 
     // TODO(port): stream.EncryptReader(plaintext, nonce, nil)
-    Ok(Box::new(std::io::Cursor::new(buffer).chain(stream.EncryptReader(plaintext, &nonce, None))))
+    Ok(Box::new(std::io::Cursor::new(buffer).chain(stream.encrypt_reader(plaintext, &nonce, None))))
 }
 
 /// Decrypt decrypts the ciphertext using a key managed by the KMS.
 /// The same context that have been used during encryption must be
 /// provided.
-pub async fn Decrypt(k: &kms::KMS, mut ciphertext: Box<dyn Read + Send>, associatedData: &kms::Context) -> Result<Box<dyn Read + Send>> {
+pub async fn decrypt(k: &kms::KMS, mut ciphertext: Box<dyn Read + Send>, associated_data: &kms::Context) -> Result<Box<dyn Read + Send>> {
     // ctx.Err() check dropped with context.Context
-    const MaxMetadataSize: u32 = 1 << 20; // max. size of the metadata
-    const Version: u8 = 1;
+    const MAX_METADATA_SIZE: u32 = 1 << 20; // max. size of the metadata
+    const VERSION: u8 = 1;
 
     let mut header = [0u8; 5];
     ciphertext.read_exact(&mut header)?;
-    if header[0] != Version {
+    if header[0] != VERSION {
         return Err(anyhow!("config: unknown ciphertext version {}", header[0]));
     }
     let size = u32::from_le_bytes([header[1], header[2], header[3], header[4]]);
-    if size > MaxMetadataSize {
+    if size > MAX_METADATA_SIZE {
         return Err(anyhow!("config: encryption metadata is too large"));
     }
 
-    let mut metadataBuffer = vec![0u8; size as usize];
-    ciphertext.read_exact(&mut metadataBuffer)?;
-    let metadata: encryptedObject = serde_json::from_slice(&metadataBuffer)?;
+    let mut metadata_buffer = vec![0u8; size as usize];
+    ciphertext.read_exact(&mut metadata_buffer)?;
+    let metadata: EncryptedObject = serde_json::from_slice(&metadata_buffer)?;
 
     // TODO(port): kms call is sync here; may be async in the kms port
-    let key = k.Decrypt(&kms::DecryptRequest {
-        Name: metadata.KeyID.clone(),
-        Ciphertext: metadata.KMSKey.clone(),
-        AssociatedData: associatedData.clone(), ..Default::default()
+    let key = k.decrypt(&kms::DecryptRequest {
+        name: metadata.key_id.clone(),
+        ciphertext: metadata.kms_key.clone(),
+        associated_data: associated_data.clone(), ..Default::default()
     }).await?;
-    let stream = metadata.Algorithm.Stream(&key)?;
-    if stream.NonceSize() != metadata.Nonce.len() {
-        return Err(anyhow::Error::new(sio::NotAuthentic));
+    let stream = metadata.algorithm.stream(&key)?;
+    if stream.nonce_size() != metadata.nonce.len() {
+        return Err(anyhow::Error::new(sio::NOT_AUTHENTIC));
     }
-    Ok(Box::new(stream.DecryptReader(ciphertext, &metadata.Nonce, None)))
+    Ok(Box::new(stream.decrypt_reader(ciphertext, &metadata.nonce, None)))
 }
 
 mod b64bytes {
@@ -122,14 +122,15 @@ mod b64bytes {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct encryptedObject {
+#[serde(rename = "encryptedObject")]
+pub(crate) struct EncryptedObject {
     #[serde(rename = "keyid")]
-    pub KeyID: String,
+    pub key_id: String,
     #[serde(rename = "kmskey", with = "b64bytes")]
-    pub KMSKey: Vec<u8>,
+    pub kms_key: Vec<u8>,
 
     #[serde(rename = "algorithm")]
-    pub Algorithm: sio::Algorithm,
+    pub algorithm: sio::Algorithm,
     #[serde(rename = "nonce", with = "b64bytes")]
-    pub Nonce: Vec<u8>,
+    pub nonce: Vec<u8>,
 }

@@ -8,14 +8,14 @@ use crate::transport::{IntoClientTransport, TransportHandle};
 impl<T: IntoClientTransport> IntoOptions for Options<T> {
     fn into_options(self) -> ClientOptions {
         ClientOptions {
-            Creds: self.Creds,
-            Secure: self.Secure,
-            Region: self.Region,
-            BucketLookup: self.BucketLookup,
-            TrailingHeaders: self.TrailingHeaders,
-            MaxRetries: self.MaxRetries,
-            TLS: self.TLS,
-            Transport: TransportHandle(self.Transport.into_client_transport()),
+            creds: self.creds,
+            secure: self.secure,
+            region: self.region,
+            bucket_lookup: self.bucket_lookup,
+            trailing_headers: self.trailing_headers,
+            max_retries: self.max_retries,
+            tls: self.tls,
+            transport: TransportHandle(self.transport.into_client_transport()),
         }
     }
 }
@@ -23,14 +23,14 @@ impl<T: IntoClientTransport> IntoOptions for Options<T> {
 impl<'a, T: IntoClientTransport + Clone> IntoOptions for &'a Options<T> {
     fn into_options(self) -> ClientOptions {
         ClientOptions {
-            Creds: self.Creds.clone(),
-            Secure: self.Secure,
-            Region: self.Region.clone(),
-            BucketLookup: self.BucketLookup,
-            TrailingHeaders: self.TrailingHeaders,
-            MaxRetries: self.MaxRetries,
-            TLS: self.TLS.clone(),
-            Transport: TransportHandle(self.Transport.clone().into_client_transport()),
+            creds: self.creds.clone(),
+            secure: self.secure,
+            region: self.region.clone(),
+            bucket_lookup: self.bucket_lookup,
+            trailing_headers: self.trailing_headers,
+            max_retries: self.max_retries,
+            tls: self.tls.clone(),
+            transport: TransportHandle(self.transport.clone().into_client_transport()),
         }
     }
 }
@@ -40,36 +40,36 @@ impl<'a, T: IntoClientTransport + Clone> IntoOptions for &'a Options<T> {
 
 #[derive(Debug, Clone, Default)]
 pub struct AdvancedGetOptions {
-    pub ReplicationDeleteMarker: bool,
-    pub IsReplicationReadyForDeleteMarker: bool,
-    pub ReplicationProxyRequest: String,
+    pub replication_delete_marker: bool,
+    pub is_replication_ready_for_delete_marker: bool,
+    pub replication_proxy_request: String,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct AdvancedPutOptions {
-    pub SourceVersionID: String,
-    pub SourceETag: String,
-    pub ReplicationStatus: ReplicationStatus,
-    pub SourceMTime: Timestamp,
-    pub ReplicationRequest: bool,
-    pub RetentionTimestamp: Timestamp,
-    pub TaggingTimestamp: Timestamp,
-    pub LegalholdTimestamp: Timestamp,
-    pub ReplicationValidityCheck: bool,
+    pub source_version_id: String,
+    pub source_e_tag: String,
+    pub replication_status: ReplicationStatus,
+    pub source_m_time: Timestamp,
+    pub replication_request: bool,
+    pub retention_timestamp: Timestamp,
+    pub tagging_timestamp: Timestamp,
+    pub legalhold_timestamp: Timestamp,
+    pub replication_validity_check: bool,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct AdvancedRemoveOptions {
-    pub ReplicationDeleteMarker: bool,
-    pub ReplicationStatus: ReplicationStatus,
-    pub ReplicationMTime: Timestamp,
-    pub ReplicationRequest: bool,
-    pub ReplicationValidityCheck: bool,
+    pub replication_delete_marker: bool,
+    pub replication_status: ReplicationStatus,
+    pub replication_m_time: Timestamp,
+    pub replication_request: bool,
+    pub replication_validity_check: bool,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct AdvancedObjectTaggingOptions {
-    pub ReplicationProxyRequest: String,
+    pub replication_proxy_request: String,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -80,28 +80,28 @@ pub struct AdvancedObjectTaggingOptions {
 #[derive(Debug, Clone, Default)]
 pub struct GetObjectOptions {
     pub headers: HashMap<String, String>,
-    pub reqParams: HashMap<String, Vec<String>>,
-    pub ServerSideEncryption: Option<ServerSide>,
-    pub VersionID: String,
-    pub PartNumber: i32,
+    pub req_params: HashMap<String, Vec<String>>,
+    pub server_side_encryption: Option<ServerSide>,
+    pub version_id: String,
+    pub part_number: i32,
     // Include any checksums, if object was uploaded with checksum.
     // For multipart objects this returns checksum for the full object.
-    pub Checksum: bool,
+    pub checksum: bool,
     // To be not used by external applications
-    pub Internal: AdvancedGetOptions,
+    pub internal: AdvancedGetOptions,
 }
 
 pub type StatObjectOptions = GetObjectOptions;
 
 impl GetObjectOptions {
     /// Header returns the http.Header representation of the GET options.
-    pub fn Header(&self) -> HashMap<String, Vec<String>> {
+    pub fn header(&self) -> HashMap<String, Vec<String>> {
         let mut headers: HashMap<String, Vec<String>> = HashMap::new();
         for (k, v) in self.headers.iter() {
             headers.entry(k.clone()).or_default().push(v.clone());
         }
-        if let Some(sse) = &self.ServerSideEncryption {
-            sse.MarshalTo(|k, v| {
+        if let Some(sse) = &self.server_side_encryption {
+            sse.marshal_to(|k, v| {
                 headers.entry(k.to_string()).or_default().push(v.to_string());
             });
         }
@@ -111,29 +111,29 @@ impl GetObjectOptions {
     /// Set adds a key value pair to the options. The
     /// key-value pair will be part of the HTTP GET request
     /// headers.
-    pub fn Set(&mut self, key: &str, value: &str) {
+    pub fn set(&mut self, key: &str, value: &str) {
         self.headers.insert(key.to_string(), value.to_string());
     }
 
     /// SetMatchETag - set match etag.
-    pub fn SetMatchETag(&mut self, etag: &str) -> Result<()> {
-        self.Set("If-Match", &format!("\"{etag}\""));
+    pub fn set_match_e_tag(&mut self, etag: &str) -> Result<()> {
+        self.set("If-Match", &format!("\"{etag}\""));
         Ok(())
     }
 
     /// SetRange - set the start and end offset of the object to be read.
     /// See https://tools.ietf.org/html/rfc7233#section-3.1 for reference.
-    pub fn SetRange(&mut self, start: i64, end: i64) -> Result<()> {
+    pub fn set_range(&mut self, start: i64, end: i64) -> Result<()> {
         // Set the start and end offsets.
         if start == 0 && end < 0 {
             // Read last '-end' bytes. `bytes=-N`.
-            self.Set("Range", &format!("bytes={end}"));
+            self.set("Range", &format!("bytes={end}"));
         } else if 0 < start && end == 0 {
             // Read everything starting from offset 'start'. `bytes=N-`.
-            self.Set("Range", &format!("bytes={start}-"));
+            self.set("Range", &format!("bytes={start}-"));
         } else if 0 <= start && start <= end {
             // Read everything starting at 'start' till the 'end'. `bytes=N-M`
-            self.Set("Range", &format!("bytes={start}-{end}"));
+            self.set("Range", &format!("bytes={start}-{end}"));
         } else {
             // All other cases such as
             // bytes=-3-
@@ -143,9 +143,9 @@ impl GetObjectOptions {
             // bytes=-3--2
             // are invalid.
             return Err(anyhow::Error::new(ErrorResponse {
-                StatusCode: 416,
-                Code: "InvalidRange".to_string(),
-                Message: format!("Invalid range specified: start={start} end={end}"),
+                status_code: 416,
+                code: "InvalidRange".to_string(),
+                message: format!("Invalid range specified: start={start} end={end}"),
                 ..Default::default()
             }));
         }
@@ -156,69 +156,69 @@ impl GetObjectOptions {
 /// PutObjectOptions represents options specified by user for PutObject call
 #[derive(Debug, Clone, Default)]
 pub struct PutObjectOptions {
-    pub UserMetadata: HashMap<String, String>,
-    pub UserTags: HashMap<String, String>,
-    pub ContentType: String,
-    pub ContentEncoding: String,
-    pub ContentDisposition: String,
-    pub ContentLanguage: String,
-    pub CacheControl: String,
-    pub Expires: Timestamp,
-    pub Mode: RetentionMode,
-    pub RetainUntilDate: Timestamp,
-    pub ServerSideEncryption: Option<ServerSide>,
-    pub NumThreads: u32,
-    pub StorageClass: String,
-    pub WebsiteRedirectLocation: String,
-    pub PartSize: u64,
-    pub LegalHold: LegalHoldStatus,
-    pub SendContentMd5: bool,
-    pub DisableContentSha256: bool,
-    pub DisableMultipart: bool,
+    pub user_metadata: HashMap<String, String>,
+    pub user_tags: HashMap<String, String>,
+    pub content_type: String,
+    pub content_encoding: String,
+    pub content_disposition: String,
+    pub content_language: String,
+    pub cache_control: String,
+    pub expires: Timestamp,
+    pub mode: RetentionMode,
+    pub retain_until_date: Timestamp,
+    pub server_side_encryption: Option<ServerSide>,
+    pub num_threads: u32,
+    pub storage_class: String,
+    pub website_redirect_location: String,
+    pub part_size: u64,
+    pub legal_hold: LegalHoldStatus,
+    pub send_content_md5: bool,
+    pub disable_content_sha256: bool,
+    pub disable_multipart: bool,
     // AutoChecksum is the type of checksum that will be added if no other checksum is added,
     // like MD5 or SHA256 streaming checksum, and it is feasible for the upload type.
     // If none is specified CRC32C is used, since it is generally the fastest.
-    pub AutoChecksum: ChecksumType,
+    pub auto_checksum: ChecksumType,
     // Checksum will force a checksum of the specific type.
     // This requires that the client was created with "TrailingHeaders:true" option,
     // and that the destination server supports it.
     // Unavailable with V2 signatures & Google endpoints.
     // This will disable content MD5 checksums if set.
-    pub Checksum: ChecksumType,
+    pub checksum: ChecksumType,
     // ConcurrentStreamParts will create NumThreads buffers of PartSize bytes,
     // fill them serially and upload them in parallel.
     // This can be used for faster uploads on non-seekable or slow-to-seek input.
-    pub ConcurrentStreamParts: bool,
-    pub Internal: AdvancedPutOptions,
-    pub CustomHeaders: HashMap<String, Vec<String>>,
+    pub concurrent_stream_parts: bool,
+    pub internal: AdvancedPutOptions,
+    pub custom_headers: HashMap<String, Vec<String>>,
 }
 
 impl PutObjectOptions {
     /// Header - constructs the headers from metadata entered by user in
     /// PutObjectOptions struct
-    pub fn Header(&self) -> HashMap<String, Vec<String>> {
+    pub fn header(&self) -> HashMap<String, Vec<String>> {
         let mut header: HashMap<String, Vec<String>> = HashMap::new();
         let mut set = |k: &str, v: &str| {
             header.insert(k.to_string(), vec![v.to_string()]);
         };
 
-        let contentType = if self.ContentType == "" { "application/octet-stream" } else { self.ContentType.as_str() };
-        set("Content-Type", contentType);
-        for (k, v) in self.plainHeaders() {
+        let content_type = if self.content_type == "" { "application/octet-stream" } else { self.content_type.as_str() };
+        set("Content-Type", content_type);
+        for (k, v) in self.plain_headers() {
             set(k, &v);
         }
-        for (k, v) in self.UserMetadata.iter() {
-            set(&userMetadataHeader(k), v);
+        for (k, v) in self.user_metadata.iter() {
+            set(&user_metadata_header(k), v);
         }
         // s3.lite internal (replication) headers, as S3 client PutObjectOptions.Header().
-        for (k, v) in self.Internal.headers() {
+        for (k, v) in self.internal.headers() {
             set(k, &v);
         }
-        for (k, v) in self.CustomHeaders.iter() {
+        for (k, v) in self.custom_headers.iter() {
             header.insert(k.clone(), v.clone());
         }
-        if let Some(sse) = &self.ServerSideEncryption {
-            sse.MarshalTo(|k, v| {
+        if let Some(sse) = &self.server_side_encryption {
+            sse.marshal_to(|k, v| {
                 header.insert(k.to_string(), vec![v.to_string()]);
             });
         }
@@ -227,21 +227,21 @@ impl PutObjectOptions {
 
     /// The headers of the plain options that are set (empty ones are left out): content headers, object lock,
     /// storage class, website redirect and tags.
-    fn plainHeaders(&self) -> Vec<(&'static str, String)> {
-        let httpTime = |t: &Timestamp, format: &str| if t.is_zero() { String::new() } else { t.format(format).to_string() };
+    fn plain_headers(&self) -> Vec<(&'static str, String)> {
+        let http_time = |t: &Timestamp, format: &str| if t.is_zero() { String::new() } else { t.format(format).to_string() };
         let candidates = [
-            ("Content-Encoding", self.ContentEncoding.clone()),
-            ("Content-Disposition", self.ContentDisposition.clone()),
-            ("Content-Language", self.ContentLanguage.clone()),
-            ("Cache-Control", self.CacheControl.clone()),
-            ("Expires", httpTime(&self.Expires, "%a, %d %b %Y %H:%M:%S GMT")),
-            ("X-Amz-Object-Lock-Mode", self.Mode.0.clone()),
-            ("X-Amz-Object-Lock-Retain-Until-Date", httpTime(&self.RetainUntilDate, "%Y-%m-%dT%H:%M:%SZ")),
-            ("X-Amz-Object-Lock-Legal-Hold", self.LegalHold.0.clone()),
-            ("X-Amz-Storage-Class", self.StorageClass.clone()),
-            ("X-Amz-Website-Redirect-Location", self.WebsiteRedirectLocation.clone()),
+            ("Content-Encoding", self.content_encoding.clone()),
+            ("Content-Disposition", self.content_disposition.clone()),
+            ("Content-Language", self.content_language.clone()),
+            ("Cache-Control", self.cache_control.clone()),
+            ("Expires", http_time(&self.expires, "%a, %d %b %Y %H:%M:%S GMT")),
+            ("X-Amz-Object-Lock-Mode", self.mode.0.clone()),
+            ("X-Amz-Object-Lock-Retain-Until-Date", http_time(&self.retain_until_date, "%Y-%m-%dT%H:%M:%SZ")),
+            ("X-Amz-Object-Lock-Legal-Hold", self.legal_hold.0.clone()),
+            ("X-Amz-Storage-Class", self.storage_class.clone()),
+            ("X-Amz-Website-Redirect-Location", self.website_redirect_location.clone()),
             // Tag keys/values are validated server side.
-            ("X-Amz-Tagging", encodeUserTags(&self.UserTags)),
+            ("X-Amz-Tagging", encode_user_tags(&self.user_tags)),
         ];
         candidates.into_iter().filter(|(_, v)| !v.is_empty()).collect()
     }
@@ -253,21 +253,21 @@ impl AdvancedPutOptions {
         let time = |t: &Timestamp| if t.is_zero() { String::new() } else { t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true) };
         let flag = |b: bool| if b { "true".to_string() } else { String::new() };
         let candidates = [
-            ("X-Amz-Replication-Status", self.ReplicationStatus.0.to_string()),
-            ("X-Minio-Source-Mtime", time(&self.SourceMTime)),
-            ("X-Minio-Source-Etag", self.SourceETag.clone()),
-            ("X-Minio-Source-Replication-Request", flag(self.ReplicationRequest)),
-            ("X-Minio-Source-Replication-Check", flag(self.ReplicationValidityCheck)),
-            ("X-Minio-Source-Replication-LegalHold-Timestamp", time(&self.LegalholdTimestamp)),
-            ("X-Minio-Source-Replication-Retention-Timestamp", time(&self.RetentionTimestamp)),
-            ("X-Minio-Source-Replication-Tagging-Timestamp", time(&self.TaggingTimestamp)),
+            ("X-Amz-Replication-Status", self.replication_status.0.to_string()),
+            ("X-Minio-Source-Mtime", time(&self.source_m_time)),
+            ("X-Minio-Source-Etag", self.source_e_tag.clone()),
+            ("X-Minio-Source-Replication-Request", flag(self.replication_request)),
+            ("X-Minio-Source-Replication-Check", flag(self.replication_validity_check)),
+            ("X-Minio-Source-Replication-LegalHold-Timestamp", time(&self.legalhold_timestamp)),
+            ("X-Minio-Source-Replication-Retention-Timestamp", time(&self.retention_timestamp)),
+            ("X-Minio-Source-Replication-Tagging-Timestamp", time(&self.tagging_timestamp)),
         ];
         candidates.into_iter().filter(|(_, v)| !v.is_empty()).collect()
     }
 }
 
 /// Tags as a sorted url-encoded query string ("" without tags).
-pub(crate) fn encodeUserTags(tags: &HashMap<String, String>) -> String {
+pub(crate) fn encode_user_tags(tags: &HashMap<String, String>) -> String {
     let mut pairs: Vec<(&String, &String)> = tags.iter().collect();
     pairs.sort();
     let mut ser = url::form_urlencoded::Serializer::new(String::new());
@@ -278,28 +278,28 @@ pub(crate) fn encodeUserTags(tags: &HashMap<String, String>) -> String {
 }
 
 /// Header of a user metadata entry: standard, amz and s3.lite headers keep their name, the rest gets `X-Amz-Meta-`.
-fn userMetadataHeader(k: &str) -> String {
+fn user_metadata_header(k: &str) -> String {
     let lk = k.to_lowercase();
-    if isAmzHeader(&lk) || isStandardHeader(&lk) || isStorageClassHeader(&lk) || isSrvHeader(&lk) {
+    if is_amz_header(&lk) || is_standard_header(&lk) || is_storage_class_header(&lk) || is_srv_header(&lk) {
         k.to_string()
     } else {
         format!("X-Amz-Meta-{k}")
     }
 }
 
-pub(super) fn isAmzHeader(lk: &str) -> bool {
+pub(super) fn is_amz_header(lk: &str) -> bool {
     lk.starts_with("x-amz-meta-") || lk.starts_with("x-amz-grant-") || lk == "x-amz-acl" || lk.starts_with("x-amz-server-side-encryption-") || lk == "x-amz-server-side-encryption"
 }
 
-pub(super) fn isStorageClassHeader(lk: &str) -> bool {
+pub(super) fn is_storage_class_header(lk: &str) -> bool {
     lk == "x-amz-storage-class"
 }
 
-pub(super) fn isSrvHeader(lk: &str) -> bool {
+pub(super) fn is_srv_header(lk: &str) -> bool {
     lk.starts_with("x-minio-")
 }
 
-pub(super) fn isStandardHeader(lk: &str) -> bool {
+pub(super) fn is_standard_header(lk: &str) -> bool {
     matches!(
         lk,
         "content-type" | "cache-control" | "content-encoding" | "content-disposition" | "content-language" | "x-amz-website-redirect-location" | "x-amz-object-lock-mode" | "x-amz-metadata-directive" | "x-amz-object-lock-retain-until-date" | "expires" | "x-amz-tagging"
@@ -309,69 +309,69 @@ pub(super) fn isStandardHeader(lk: &str) -> bool {
 /// RemoveObjectOptions represents options specified by user for RemoveObject call
 #[derive(Debug, Clone, Default)]
 pub struct RemoveObjectOptions {
-    pub ForceDelete: bool,
-    pub GovernanceBypass: bool,
-    pub VersionID: String,
-    pub Internal: AdvancedRemoveOptions,
+    pub force_delete: bool,
+    pub governance_bypass: bool,
+    pub version_id: String,
+    pub internal: AdvancedRemoveOptions,
 }
 
 /// RemoveObjectsOptions represents options specified by user for RemoveObjects call
 #[derive(Debug, Clone, Default)]
 pub struct RemoveObjectsOptions {
-    pub GovernanceBypass: bool,
+    pub governance_bypass: bool,
 }
 
 /// RemoveObjectError - container of Multi Delete S3 API error
 #[derive(Debug, Default)]
 pub struct RemoveObjectError {
-    pub ObjectName: String,
-    pub VersionID: String,
-    pub Err: Option<anyhow::Error>,
+    pub object_name: String,
+    pub version_id: String,
+    pub err: Option<anyhow::Error>,
 }
 
 /// ListObjectsOptions holds all options of a list object request
 #[derive(Debug, Clone, Default)]
 pub struct ListObjectsOptions {
     // Include objects versions in the listing
-    pub WithVersions: bool,
+    pub with_versions: bool,
     // Only list objects with the prefix
-    pub Prefix: String,
+    pub prefix: String,
     // Ignore '/' delimiter
-    pub Recursive: bool,
+    pub recursive: bool,
     // The maximum number of objects requested per
     // batch, advanced use-case not useful for most
     // applications
-    pub MaxKeys: i32,
+    pub max_keys: i32,
     // StartAfter start listing lexically at this
     // object onwards, this value can also be set
     // for Marker when `UseV1` is set to true.
-    pub StartAfter: String,
+    pub start_after: String,
     // Use the deprecated list objects V1 API
-    pub UseV1: bool,
+    pub use_v1: bool,
 }
 
 /// MakeBucketOptions holds all options to make a bucket
 #[derive(Debug, Clone, Default)]
 pub struct MakeBucketOptions {
-    pub Region: String,
-    pub ObjectLocking: bool,
-    pub ForceCreate: bool,
+    pub region: String,
+    pub object_locking: bool,
+    pub force_create: bool,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct GetObjectTaggingOptions {
-    pub VersionID: String,
-    pub Internal: AdvancedObjectTaggingOptions,
+    pub version_id: String,
+    pub internal: AdvancedObjectTaggingOptions,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct PutObjectTaggingOptions {
-    pub VersionID: String,
-    pub Internal: AdvancedObjectTaggingOptions,
+    pub version_id: String,
+    pub internal: AdvancedObjectTaggingOptions,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct RemoveObjectTaggingOptions {
-    pub VersionID: String,
-    pub Internal: AdvancedObjectTaggingOptions,
+    pub version_id: String,
+    pub internal: AdvancedObjectTaggingOptions,
 }

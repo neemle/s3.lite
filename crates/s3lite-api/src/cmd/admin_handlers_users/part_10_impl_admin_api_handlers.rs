@@ -9,76 +9,76 @@ use crate::admin_types;
 use crate::pkg::policy;
 use super::*;
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // ExportIAM - GET /api/v1/iam/export: all IAM info as a zipped file
-    pub async fn ExportIAM(&self, c: AdminCall) -> AdminResult {
-        c.auth(policy::ExportIAMAction).await?;
+    pub async fn export_iam(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::EXPORT_IAM_ACTION).await?;
         // The zip of the IAM documents, written whole: a failing file gives an error reply, not a broken zip.
-        let mut zipWriter = ZipBuf::new();
-        for f in iamExportFiles.iter() {
-            let iamFile = pathJoin(&[iamAssetsDir, f]);
-            let data = self.iamExportData(&c.ctx, f).await.map_err(|err| c.fail_api(exportError(&c.ctx, &err, &iamFile, "")))?;
-            if let Err(err) = zipWriter.add(&iamFile, 0o600, Timestamp::now(), &data) {
-                adminLogIf(&c.ctx, &err, &[]);
+        let mut zip_writer = ZipBuf::new();
+        for f in IAM_EXPORT_FILES.iter() {
+            let iam_file = path_join(&[IAM_ASSETS_DIR, f]);
+            let data = self.iam_export_data(&c.ctx, f).await.map_err(|err| c.fail_api(export_error(&c.ctx, &err, &iam_file, "")))?;
+            if let Err(err) = zip_writer.add(&iam_file, 0o600, Timestamp::now(), &data) {
+                admin_log_if(&c.ctx, &err, &[]);
             }
         }
-        match zipWriter.into_reply() {
+        match zip_writer.into_reply() {
             Ok(resp) => Ok(resp),
-            Err(err) => Err(c.fail_api(exportError(&c.ctx, &err, iamAssetsDir, ""))),
+            Err(err) => Err(c.fail_api(export_error(&c.ctx, &err, IAM_ASSETS_DIR, ""))),
         }
     }
 
     /// The JSON document of one file of the IAM export.
-    async fn iamExportData(&self, ctx: &Ctx, file: &str) -> Result<Vec<u8>> {
+    async fn iam_export_data(&self, ctx: &Ctx, file: &str) -> Result<Vec<u8>> {
         let iam = &self.app.iam.iam_sys;
         let data = match file {
-            allPoliciesFile => serde_json::to_vec(&iam.ListPolicies(ctx, "").await.inspect_err(|err| adminLogIf(ctx, err, &[]))?)?,
-            allUsersFile => serde_json::to_vec(&self.exportedUsers(ctx).await?)?,
-            allGroupsFile => {
+            ALL_POLICIES_FILE => serde_json::to_vec(&iam.list_policies(ctx, "").await.inspect_err(|err| admin_log_if(ctx, err, &[]))?)?,
+            ALL_USERS_FILE => serde_json::to_vec(&self.exported_users(ctx).await?)?,
+            ALL_GROUPS_FILE => {
                 let mut groups: HashMap<String, GroupInfo> = HashMap::new();
-                iam.store().loadGroups(ctx, &mut groups).await?;
+                iam.store().load_groups(ctx, &mut groups).await?;
                 serde_json::to_vec(&groups)?
             }
-            allSvcAcctsFile => serde_json::to_vec(&self.exportedServiceAccounts(ctx).await?)?,
-            userPolicyMappingsFile => serde_json::to_vec(&self.exportedMappings(ctx, regUser, false).await?)?,
-            groupPolicyMappingsFile => serde_json::to_vec(&self.exportedMappings(ctx, regUser, true).await?)?,
-            stsUserPolicyMappingsFile => serde_json::to_vec(&self.exportedMappings(ctx, stsUser, false).await?)?,
+            ALL_SVC_ACCTS_FILE => serde_json::to_vec(&self.exported_service_accounts(ctx).await?)?,
+            USER_POLICY_MAPPINGS_FILE => serde_json::to_vec(&self.exported_mappings(ctx, REG_USER, false).await?)?,
+            GROUP_POLICY_MAPPINGS_FILE => serde_json::to_vec(&self.exported_mappings(ctx, REG_USER, true).await?)?,
+            STS_USER_POLICY_MAPPINGS_FILE => serde_json::to_vec(&self.exported_mappings(ctx, STS_USER, false).await?)?,
             _ => bail!("unknown IAM export file {file}"),
         };
         Ok(data)
     }
 
     /// The built-in users with their secret keys and the status the credential has now.
-    async fn exportedUsers(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::AddOrUpdateUserReq>> {
-        let mut userIdentities: HashMap<String, UserIdentity> = HashMap::new();
-        self.app.iam.iam_sys.store().loadUsers(ctx, regUser, &mut userIdentities).await?;
-        Ok(userIdentities
+    async fn exported_users(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::AddOrUpdateUserReq>> {
+        let mut user_identities: HashMap<String, UserIdentity> = HashMap::new();
+        self.app.iam.iam_sys.store().load_users(ctx, REG_USER, &mut user_identities).await?;
+        Ok(user_identities
             .iter()
             .map(|(u, uid)| {
                 // Export current credential status
-                let status = if uid.Credentials.Status == auth::AccountOff { admin_types::AccountDisabled } else { admin_types::AccountEnabled };
-                (u.clone(), admin_types::AddOrUpdateUserReq { SecretKey: uid.Credentials.SecretKey.clone(), Status: status, ..Default::default() })
+                let status = if uid.credentials.status == auth::ACCOUNT_OFF { admin_types::ACCOUNT_DISABLED } else { admin_types::ACCOUNT_ENABLED };
+                (u.clone(), admin_types::AddOrUpdateUserReq { secret_key: uid.credentials.secret_key.clone(), status: status, ..Default::default() })
             })
             .collect())
     }
 
     /// The service accounts as the site replication creation requests, without the account of the replication itself.
-    async fn exportedServiceAccounts(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::SRSvcAccCreate>> {
-        let mut serviceAccounts: HashMap<String, UserIdentity> = HashMap::new();
-        self.app.iam.iam_sys.store().loadUsers(ctx, svcUser, &mut serviceAccounts).await?;
-        let mut svcAccts: HashMap<String, admin_types::SRSvcAccCreate> = HashMap::new();
-        for (user, acc) in serviceAccounts.iter().filter(|(user, _)| **user != siteReplicatorSvcAcc) {
+    async fn exported_service_accounts(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::SRSvcAccCreate>> {
+        let mut service_accounts: HashMap<String, UserIdentity> = HashMap::new();
+        self.app.iam.iam_sys.store().load_users(ctx, SVC_USER, &mut service_accounts).await?;
+        let mut svc_accts: HashMap<String, admin_types::SRSvcAccCreate> = HashMap::new();
+        for (user, acc) in service_accounts.iter().filter(|(user, _)| **user != SITE_REPLICATOR_SVC_ACC) {
             // The stored record only: this server's cache may not have
             // heard of an edit made through another server.
-            svcAccts.insert(user.clone(), serviceAccountSnapshot(&self.auth(), acc.clone())?);
+            svc_accts.insert(user.clone(), service_account_snapshot(&self.auth(), acc.clone())?);
         }
-        Ok(svcAccts)
+        Ok(svc_accts)
     }
 
     /// The policy mappings of the users or the groups of one user type.
-    async fn exportedMappings(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool) -> Result<HashMap<String, MappedPolicy>> {
-        let policyMap = MappedPolicyMap::new();
-        self.app.iam.iam_sys.store().loadMappedPolicies(ctx, userType, isGroup, &policyMap).await?;
-        Ok(mappedPoliciesToMap(&policyMap))
+    async fn exported_mappings(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool) -> Result<HashMap<String, MappedPolicy>> {
+        let policy_map = MappedPolicyMap::new();
+        self.app.iam.iam_sys.store().load_mapped_policies(ctx, user_type, is_group, &policy_map).await?;
+        Ok(mapped_policies_to_map(&policy_map))
     }
 }

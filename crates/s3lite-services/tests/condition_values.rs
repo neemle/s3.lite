@@ -1,6 +1,5 @@
 //! The policy condition values of a request given as plain data (`ReqHead`): what a policy condition can read of the
 //! request, the credentials and the tags, and what a client cannot make it read.
-#![allow(non_snake_case)]
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
 use s3lite_services::cmd::*;
 use s3lite_services::internal::auth;
@@ -18,12 +17,12 @@ fn head(method: &str, target: &str, headers: &[(&str, &str)], secure: bool) -> R
 
 fn state() -> &'static AppState {
     let state: &'static AppState = Box::leak(Box::new(AppState::new()));
-    *state.iam.active_cred.write() = auth::Credentials { AccessKey: "root".to_string(), SecretKey: "rootsecret".to_string(), ..Default::default() };
+    *state.iam.active_cred.write() = auth::Credentials { access_key: "root".to_string(), secret_key: "rootsecret".to_string(), ..Default::default() };
     state
 }
 
 fn values(head: &ReqHead, cred: &auth::Credentials) -> Values {
-    getConditionValues(&state().iam, head, "", cred)
+    get_condition_values(&state().iam, head, "", cred)
 }
 
 fn one<'a>(v: &'a Values, key: &str) -> Option<&'a str> {
@@ -31,12 +30,12 @@ fn one<'a>(v: &'a Values, key: &str) -> Option<&'a str> {
 }
 
 fn user(name: &str) -> auth::Credentials {
-    auth::Credentials { AccessKey: name.to_string(), SecretKey: "secret".to_string(), ..Default::default() }
+    auth::Credentials { access_key: name.to_string(), secret_key: "secret".to_string(), ..Default::default() }
 }
 
 #[test]
 fn transport_and_caller_values() {
-    let anon = values(&head("GET", "/b/k", &[("host", "h"), ("user-agent", "ua/1"), ("referer", "http://r/")], true), &auth::AnonymousCredentials());
+    let anon = values(&head("GET", "/b/k", &[("host", "h"), ("user-agent", "ua/1"), ("referer", "http://r/")], true), &auth::anonymous_credentials());
     assert_eq!(one(&anon, "SecureTransport"), Some("true"));
     assert_eq!((one(&anon, "SourceIp"), one(&anon, "UserAgent"), one(&anon, "Referer")), (Some("10.1.2.3"), Some("ua/1"), Some("http://r/")));
     assert_eq!(one(&anon, "principaltype"), Some("Anonymous"));
@@ -48,9 +47,9 @@ fn transport_and_caller_values() {
 #[test]
 fn principal_of_a_service_account_is_its_parent() {
     let mut cred = user("svckey");
-    cred.ParentUser = "parent".to_string();
-    cred.Claims.insert("sa-policy".to_string(), serde_json::json!("inherited"));
-    cred.Claims.insert("sub".to_string(), serde_json::json!("subject"));
+    cred.parent_user = "parent".to_string();
+    cred.claims.insert("sa-policy".to_string(), serde_json::json!("inherited"));
+    cred.claims.insert("sub".to_string(), serde_json::json!("subject"));
     let v = values(&head("GET", "/", &[], false), &cred);
     assert_eq!((one(&v, "username"), one(&v, "userid"), one(&v, "principaltype")), (Some("parent"), Some("parent"), Some("AssumedRole")));
     assert_eq!(one(&v, "sub"), Some("subject"));
@@ -68,14 +67,14 @@ fn signature_values_follow_the_kind_of_authentication() {
     let v = values(&presigned, &user("a"));
     assert_eq!((one(&v, "signatureversion"), one(&v, "authType")), (Some("AWS4-HMAC-SHA256"), Some("REST-QUERY-STRING")));
     assert!(one(&v, "signatureAge").is_some());
-    let anonymous = values(&head("GET", "/b/k", &[], false), &auth::AnonymousCredentials());
+    let anonymous = values(&head("GET", "/b/k", &[], false), &auth::anonymous_credentials());
     assert_eq!((one(&anonymous, "signatureversion"), one(&anonymous, "authType")), (Some(""), Some("")));
 }
 
 #[test]
 fn unsigned_trailer_is_sigv4_only_with_an_authorization_header() {
     let target = [("x-amz-content-sha256", "STREAMING-UNSIGNED-PAYLOAD-TRAILER")];
-    let anonymous = values(&head("PUT", "/b/k", &target, false), &auth::AnonymousCredentials());
+    let anonymous = values(&head("PUT", "/b/k", &target, false), &auth::anonymous_credentials());
     assert_eq!(one(&anonymous, "signatureversion"), Some(""));
     let signed = [target[0], ("authorization", "AWS4-HMAC-SHA256 Credential=a/b")];
     assert_eq!(one(&values(&head("PUT", "/b/k", &signed, false), &user("a")), "signatureversion"), Some("AWS4-HMAC-SHA256"));
@@ -109,14 +108,14 @@ fn storage_class_comes_from_the_header_or_the_query() {
 #[test]
 fn tags_and_object_lock_values() {
     let h = head("PUT", "/b/k", &[("x-amz-tagging", "a=1&b=2"), ("x-amz-object-lock-mode", "GOVERNANCE")], false);
-    let v = getConditionValuesWithExistingTags(&state().iam, &h, "", &user("a"), "old=x");
+    let v = get_condition_values_with_existing_tags(&state().iam, &h, "", &user("a"), "old=x");
     assert_eq!((one(&v, "RequestObjectTag/a"), one(&v, "RequestObjectTag/b"), one(&v, "ExistingObjectTag/old")), (Some("1"), Some("2"), Some("x")));
     let mut keys = v["RequestObjectTagKeys"].clone();
     keys.sort();
     assert_eq!(keys, ["a", "b"]);
     assert_eq!(one(&v, "Object-Lock-Mode"), Some("GOVERNANCE"));
     assert!(v.get("X-Amz-Tagging").is_none(), "the tag header is not offered as a client value");
-    let requested = getConditionValuesWithTags(&state().iam, &h, "eu", &user("a"), TagCtx { existing: "", request: Some("c=3") });
+    let requested = get_condition_values_with_tags(&state().iam, &h, "eu", &user("a"), TagCtx { existing: "", request: Some("c=3") });
     assert_eq!((one(&requested, "RequestObjectTag/c"), one(&requested, "LocationConstraint")), (Some("3"), Some("eu")));
     assert!(requested.get("RequestObjectTag/a").is_none(), "the tags of the call replace the header");
 }
@@ -124,15 +123,15 @@ fn tags_and_object_lock_values() {
 #[test]
 fn groups_come_from_the_claim_else_from_the_credentials() {
     let mut cred = user("a");
-    cred.Groups = vec!["g1".to_string()];
+    cred.groups = vec!["g1".to_string()];
     assert_eq!(values(&head("GET", "/", &[], false), &cred)["groups"], ["g1"]);
-    cred.Claims.insert("groups".to_string(), serde_json::json!(["c1", "c2"]));
+    cred.claims.insert("groups".to_string(), serde_json::json!(["c1", "c2"]));
     assert_eq!(values(&head("GET", "/", &[], false), &cred)["groups"], ["c1", "c2"]);
 }
 
 #[test]
 fn sts_values_carry_the_duration() {
     let mut form = s3lite_urlkit::Values::new();
-    form.Set("DurationSeconds", "900");
-    assert_eq!(getSTSConditionValues(&form, "", &user("a"))["DurationSeconds"], ["900"]);
+    form.set("DurationSeconds", "900");
+    assert_eq!(get_sts_condition_values(&form, "", &user("a"))["DurationSeconds"], ["900"]);
 }

@@ -6,107 +6,107 @@ use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // ListLDAPPolicyMappingEntities lists users/groups mapped to given/all policies.
     //
     // GET /api/v1/ldap/policy-mappings?[query-params]
     //
     // Query params (all repeatable): `user`, `group` and `policy` select what to query for; without any, the mappings of
     // all policies are returned.
-    pub(crate) async fn ListLDAPPolicyMappingEntities(&self, c: AdminCall) -> AdminResult {
-        c.auth([policy::ListGroupsAdminAction, policy::ListUsersAdminAction, policy::ListUserPoliciesAdminAction]).await?;
+    pub(crate) async fn list_ldap_policy_mapping_entities(&self, c: AdminCall) -> AdminResult {
+        c.auth([policy::LIST_GROUPS_ADMIN_ACTION, policy::LIST_USERS_ADMIN_ACTION, policy::LIST_USER_POLICIES_ADMIN_ACTION]).await?;
         let q = admin_types::PolicyEntitiesQuery {
-            Users: c.r.form_values("user"),
-            Groups: c.r.form_values("group"),
-            Policy: c.r.form_values("policy"),
+            users: c.r.form_values("user"),
+            groups: c.r.form_values("group"),
+            policy: c.r.form_values("policy"),
             ..Default::default()
         };
-        let res = c.or_fail(self.app.iam.iam_sys.QueryLDAPPolicyEntities(&c.ctx, q).await)?;
+        let res = c.or_fail(self.app.iam.iam_sys.query_ldap_policy_entities(&c.ctx, q).await)?;
         c.ok_json(&res)
     }
 
     // AttachDetachPolicyLDAP attaches or detaches policies from an LDAP entity (user or group).
     //
     // POST /api/v1/ldap/policy-mappings/{operation}
-    pub(crate) async fn AttachDetachPolicyLDAP(&self, mut c: AdminCall) -> AdminResult {
-        c.auth(policy::UpdatePolicyAssociationAction).await?;
+    pub(crate) async fn attach_detach_policy_ldap(&self, mut c: AdminCall) -> AdminResult {
+        c.auth(policy::UPDATE_POLICY_ASSOCIATION_ACTION).await?;
         // fail if ldap is not enabled
-        if !self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
-            return Err(c.fail(ErrAdminLDAPNotEnabled));
+        if !self.app.iam.iam_sys.ldap_config.read().enabled() {
+            return Err(c.fail(ERR_ADMIN_LDAP_NOT_ENABLED));
         }
-        let isAttach = isAttachOperation(&c)?;
-        let par: admin_types::PolicyAssociationReq = c.json_body(maxEConfigJSONSize).await?;
-        par.IsValid().map_err(|_| c.fail(ErrAdminConfigBadJSON))?;
-        let (updatedAt, addedOrRemoved, _) = c.or_fail(self.app.iam.iam_sys.PolicyDBUpdateLDAP(&c.ctx, isAttach, par).await)?;
-        c.ok_json(&policyAssociationResp(isAttach, updatedAt, addedOrRemoved))
+        let is_attach = is_attach_operation(&c)?;
+        let par: admin_types::PolicyAssociationReq = c.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
+        par.is_valid().map_err(|_| c.fail(ERR_ADMIN_CONFIG_BAD_JSON))?;
+        let (updated_at, added_or_removed, _) = c.or_fail(self.app.iam.iam_sys.policy_db_update_ldap(&c.ctx, is_attach, par).await)?;
+        c.ok_json(&policy_association_resp(is_attach, updated_at, added_or_removed))
     }
 
     // AddServiceAccountLDAP adds a new service account for provided LDAP username or DN
     //
     // PUT /api/v1/ldap/service-accounts
-    pub(crate) async fn AddServiceAccountLDAP(&self, mut c: AdminCall) -> AdminResult {
-        let ServiceAccountCall { cred, mut opts, createReq, mut targetUser } = self.readServiceAccountCall(&mut c, true).await?;
+    pub(crate) async fn add_service_account_ldap(&self, mut c: AdminCall) -> AdminResult {
+        let ServiceAccountCall { cred, mut opts, create_req, mut target_user } = self.read_service_account_call(&mut c, true).await?;
         // fail if ldap is not enabled
-        if !self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
-            return Err(c.fail(ErrAdminLDAPNotEnabled));
+        if !self.app.iam.iam_sys.ldap_config.read().enabled() {
+            return Err(c.fail(ERR_ADMIN_LDAP_NOT_ENABLED));
         }
         // Check if we are creating svc account for request sender.
-        let targetGroups = if targetUser == cred.AccessKey || targetUser == parent_or_self(&cred) {
-            self.ldapSelfTarget(&c, &cred, &mut targetUser, &mut opts)?
+        let target_groups = if target_user == cred.access_key || target_user == parent_or_self(&cred) {
+            self.ldap_self_target(&c, &cred, &mut target_user, &mut opts)?
         } else {
-            self.ldapOtherTarget(&c, &mut targetUser, &mut opts).await?
+            self.ldap_other_target(&c, &mut target_user, &mut opts).await?
         };
-        let (newCred, updatedAt) = c.or_fail(self.app.iam.iam_sys.NewServiceAccount(&c.ctx, &targetUser, targetGroups, opts.clone()).await)?;
+        let (new_cred, updated_at) = c.or_fail(self.app.iam.iam_sys.new_service_account(&c.ctx, &target_user, target_groups, opts.clone()).await)?;
         // Call hook for cluster-replication if the service account is not for a root user.
-        if newCred.ParentUser != self.app.iam.active_cred.read().AccessKey {
-            c.iam_hook(newServiceAccountItem(&newCred, &opts, &createReq, updatedAt)).await;
+        if new_cred.parent_user != self.app.iam.active_cred.read().access_key {
+            c.iam_hook(new_service_account_item(&new_cred, &opts, &create_req, updated_at)).await;
         }
-        c.ok_json(&addServiceAccountResp(&newCred))
+        c.ok_json(&add_service_account_resp(&new_cred))
     }
 
     /// The service account is for the requestor itself, which must be a real user (not a derived credential) that exists
     /// on the LDAP server.
-    fn ldapSelfTarget(&self, c: &AdminCall, cred: &auth::Credentials, targetUser: &mut String, opts: &mut newServiceAccountOpts) -> std::result::Result<Vec<String>, AdminErr> {
-        let groups = self.ownServiceAccount(c, cred, opts, targetUser)?;
+    fn ldap_self_target(&self, c: &AdminCall, cred: &auth::Credentials, target_user: &mut String, opts: &mut NewServiceAccountOpts) -> std::result::Result<Vec<String>, AdminErr> {
+        let groups = self.own_service_account(c, cred, opts, target_user)?;
         // Deny if the target user is not LDAP
-        let found = c.or_fail(self.app.iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(targetUser))?;
+        let found = c.or_fail(self.app.iam.iam_sys.ldap_config.read().get_validated_dn_for_username(target_user))?;
         if found.is_none() {
             let err = anyhow!("Specified user does not exist on LDAP server");
-            return Err(c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminNoSuchUser, Some(&err))));
+            return Err(c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_NO_SUCH_USER, Some(&err))));
         }
         Ok(groups)
     }
 
     /// The service account is for another user: the user must be a valid LDAP user (given by its login name, not a DN) with
     /// a policy applied to it or its groups. The target becomes its DN, the claims carry what the LDAP server knows of it.
-    async fn ldapOtherTarget(&self, c: &AdminCall, targetUser: &mut String, opts: &mut newServiceAccountOpts) -> std::result::Result<Vec<String>, AdminErr> {
-        let isDN = self.app.iam.iam_sys.LDAPConfig.read().ParsesAsDN(targetUser);
-        opts.claims.insert(ldapUserN.to_string(), targetUser.clone().into()); // simple username
-        let lookupUser = targetUser.clone();
-        let ldapConfig: &'static _ = &self.app.iam.iam_sys.LDAPConfig;
-        let (lookupResult, targetGroups) = match ldapOffRuntime(ldapConfig, move |c| c.LookupUserDN(&lookupUser)).await {
+    async fn ldap_other_target(&self, c: &AdminCall, target_user: &mut String, opts: &mut NewServiceAccountOpts) -> std::result::Result<Vec<String>, AdminErr> {
+        let is_dn = self.app.iam.iam_sys.ldap_config.read().parses_as_dn(target_user);
+        opts.claims.insert(LDAP_USER_N.to_string(), target_user.clone().into()); // simple username
+        let lookup_user = target_user.clone();
+        let ldap_config: &'static _ = &self.app.iam.iam_sys.ldap_config;
+        let (lookup_result, target_groups) = match ldap_off_runtime(ldap_config, move |c| c.lookup_user_dn(&lookup_user)).await {
             Ok(found) => found,
             // if not found, check if DN: warn user that DNs are not allowed
             Err(err) if err.to_string().to_lowercase().contains("user dn not found for:") => {
-                let code = if isDN { ErrAdminLDAPExpectedLoginName } else { ErrAdminNoSuchUser };
-                return Err(c.fail_api(errorCodes.ToAPIErrWithErr(code, Some(&err))));
+                let code = if is_dn { ERR_ADMIN_LDAP_EXPECTED_LOGIN_NAME } else { ERR_ADMIN_NO_SUCH_USER };
+                return Err(c.fail_api(ERROR_CODES.to_api_err_with_err(code, Some(&err))));
             }
             Err(err) => return Err(c.fail_err(&err)),
         };
-        *targetUser = lookupResult.NormDN.clone();
-        opts.claims.insert(ldapUser.to_string(), targetUser.clone().into()); // DN
-        opts.claims.insert(ldapActualUser.to_string(), lookupResult.ActualDN.clone().into());
+        *target_user = lookup_result.norm_dn.clone();
+        opts.claims.insert(LDAP_USER.to_string(), target_user.clone().into()); // DN
+        opts.claims.insert(LDAP_ACTUAL_USER.to_string(), lookup_result.actual_dn.clone().into());
 
         // Check if this user or their groups have a policy applied.
-        let ldapPolicies = c.or_fail(self.app.iam.iam_sys.PolicyDBGet(targetUser, &targetGroups).await)?;
-        if ldapPolicies.is_empty() {
-            let err = anyhow!("No policy set for user `{}` or any of their groups: `{}`", opts.claims[ldapActualUser], targetGroups.join("`,`"));
-            return Err(c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminNoSuchUser, Some(&err))));
+        let ldap_policies = c.or_fail(self.app.iam.iam_sys.policy_db_get(target_user, &target_groups).await)?;
+        if ldap_policies.is_empty() {
+            let err = anyhow!("No policy set for user `{}` or any of their groups: `{}`", opts.claims[LDAP_ACTUAL_USER], target_groups.join("`,`"));
+            return Err(c.fail_api(ERROR_CODES.to_api_err_with_err(ERR_ADMIN_NO_SUCH_USER, Some(&err))));
         }
         // Add LDAP attributes that were looked up into the claims.
-        for (attribKey, attribValue) in &lookupResult.Attributes {
-            opts.claims.insert(format!("{ldapAttribPrefix}{attribKey}"), attribValue.clone().into());
+        for (attrib_key, attrib_value) in &lookup_result.attributes {
+            opts.claims.insert(format!("{LDAP_ATTRIB_PREFIX}{attrib_key}"), attrib_value.clone().into());
         }
-        Ok(targetGroups)
+        Ok(target_groups)
     }
 }

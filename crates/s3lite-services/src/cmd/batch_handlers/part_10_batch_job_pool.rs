@@ -8,86 +8,86 @@ use super::*;
 // BatchJobPool batch job pool
 pub struct BatchJobPool {
     pub ctx: Ctx,
-    pub objLayer: Arc<dyn ObjectLayer>,
+    pub obj_layer: Arc<dyn ObjectLayer>,
     pub mu: parking_lot::Mutex<()>,
-    pub jobCh: tokio::sync::mpsc::Sender<Arc<BatchJobRequest>>,
-    pub jobChRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Arc<BatchJobRequest>>>>,
-    pub(crate) jmu: parking_lot::Mutex<batchJobPoolState>, // protects jobOwners and discoveryDone
-    pub workerKillCh: tokio::sync::mpsc::Sender<()>,
-    pub workerKillRx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
-    pub workerSize: std::sync::atomic::AtomicI64,
+    pub job_ch: tokio::sync::mpsc::Sender<Arc<BatchJobRequest>>,
+    pub job_ch_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<Arc<BatchJobRequest>>>>,
+    pub(crate) jmu: parking_lot::Mutex<BatchJobPoolState>, // protects jobOwners and discoveryDone
+    pub worker_kill_ch: tokio::sync::mpsc::Sender<()>,
+    pub worker_kill_rx: Arc<tokio::sync::Mutex<tokio::sync::mpsc::Receiver<()>>>,
+    pub worker_size: std::sync::atomic::AtomicI64,
     // The state the jobs of this pool report to and read (batch metrics and config, bucket systems, IAM).
     pub app: &'static AppState,
 }
 
 
 // newBatchJobPool creates a pool of job manifest workers of specified size whose jobs work on the given state.
-pub fn newBatchJobPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64, app: &'static AppState) -> Arc<BatchJobPool> {
-    let (jobCh, jobChRx) = tokio::sync::mpsc::channel::<Arc<BatchJobRequest>>(10000);
-    let (workerKillCh, workerKillRx) = tokio::sync::mpsc::channel::<()>(std::cmp::max(workers, 1) as usize);
+pub fn new_batch_job_pool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64, app: &'static AppState) -> Arc<BatchJobPool> {
+    let (job_ch, job_ch_rx) = tokio::sync::mpsc::channel::<Arc<BatchJobRequest>>(10000);
+    let (worker_kill_ch, worker_kill_rx) = tokio::sync::mpsc::channel::<()>(std::cmp::max(workers, 1) as usize);
     let jpool = Arc::new(BatchJobPool {
         ctx: ctx,
-        objLayer: o,
+        obj_layer: o,
         mu: parking_lot::Mutex::new(()),
-        jobCh: jobCh,
-        jobChRx: Arc::new(tokio::sync::Mutex::new(jobChRx)),
-        jmu: parking_lot::Mutex::new(batchJobPoolState::default()),
-        workerKillCh: workerKillCh,
-        workerKillRx: Arc::new(tokio::sync::Mutex::new(workerKillRx)),
-        workerSize: std::sync::atomic::AtomicI64::new(0),
+        job_ch: job_ch,
+        job_ch_rx: Arc::new(tokio::sync::Mutex::new(job_ch_rx)),
+        jmu: parking_lot::Mutex::new(BatchJobPoolState::default()),
+        worker_kill_ch: worker_kill_ch,
+        worker_kill_rx: Arc::new(tokio::sync::Mutex::new(worker_kill_rx)),
+        worker_size: std::sync::atomic::AtomicI64::new(0),
         app,
     });
-    jpool.ResizeWorkers(workers);
-    spawnRetryLoop(&jpool);
+    jpool.resize_workers(workers);
+    spawn_retry_loop(&jpool);
 
-    let randomWait: Arc<dyn Fn() -> Duration + Send + Sync> = Arc::new(|| {
+    let random_wait: Arc<dyn Fn() -> Duration + Send + Sync> = Arc::new(|| {
         // randomWait depends on the number of nodes to avoid triggering resume and cleanups at the same time.
-        Duration::from_secs_f64(rand::random::<f64>() * (app.rt.endpoints.read().NEndpoints() as f64) * 3600.0)
+        Duration::from_secs_f64(rand::random::<f64>() * (app.rt.endpoints.read().n_endpoints() as f64) * 3600.0)
     });
 
-    spawnResumeAndCleanup(&jpool, randomWait);
+    spawn_resume_and_cleanup(&jpool, random_wait);
 
     jpool
 }
 
 /// The retry loop of the pool, supervised: a panic restarts it.
-fn spawnRetryLoop(jpool: &Arc<BatchJobPool>) {
+fn spawn_retry_loop(jpool: &Arc<BatchJobPool>) {
     let jp = jpool.clone();
     spawn_supervised("batch retry loop", jpool.ctx.to_token(), move || {
         let jp = jp.clone();
-        async move { jp.retryLoop().await }
+        async move { jp.retry_loop().await }
     });
 }
 
 type BatchRandomWait = Arc<dyn Fn() -> Duration + Send + Sync>;
 
 /// Resume runs once (a restart after a panic must not resume the jobs again); the report cleanup loops.
-fn spawnResumeAndCleanup(jpool: &Arc<BatchJobPool>, randomWait: BatchRandomWait) {
+fn spawn_resume_and_cleanup(jpool: &Arc<BatchJobPool>, random_wait: BatchRandomWait) {
     let (jp, resumed) = (jpool.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)));
     spawn_supervised("batch resume and report cleanup", jpool.ctx.to_token(), move || {
-        let (jp, resumed, wait) = (jp.clone(), resumed.clone(), randomWait.clone());
+        let (jp, resumed, wait) = (jp.clone(), resumed.clone(), random_wait.clone());
         async move {
             if !resumed.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 jp.resume(&*wait).await;
             }
-            jp.cleanupReports(&*wait).await;
+            jp.cleanup_reports(&*wait).await;
         }
     });
 }
 
 /// One job worker of the pool, supervised: a panic restarts it.
-fn spawnBatchWorker(j: &Arc<BatchJobPool>) {
+fn spawn_batch_worker(j: &Arc<BatchJobPool>) {
     let jj = j.clone();
     spawn_supervised("batch job worker", j.ctx.to_token(), move || {
         let jj = jj.clone();
-        async move { jj.AddWorker().await }
+        async move { jj.add_worker().await }
     });
 }
 
 impl BatchJobPool {
-    pub(crate) async fn cleanupReports(&self, randomWait: &(dyn Fn() -> Duration + Send + Sync)) {
+    pub(crate) async fn cleanup_reports(&self, random_wait: &(dyn Fn() -> Duration + Send + Sync)) {
         let j = self;
-        let mut wait = randomWait();
+        let mut wait = random_wait();
 
         loop {
             tokio::select! {
@@ -95,47 +95,47 @@ impl BatchJobPool {
                     return;
                 }
                 _ = tokio::time::sleep(wait) => {
-                    let (resultsTx, mut results) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
+                    let (results_tx, mut results) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
                     let ctx = j.ctx.child();
-                    if let Err(err) = j.objLayer.Walk(&ctx, BucketPrefix::new(j.objLayer.sys_dirs().meta(), batchJobReportsPrefix), resultsTx, WalkOptions::default()).await {
-                        batchLogIf(&j.ctx, Some(&err), &[]);
+                    if let Err(err) = j.obj_layer.walk(&ctx, BucketPrefix::new(j.obj_layer.sys_dirs().meta(), BATCH_JOB_REPORTS_PREFIX), results_tx, WalkOptions::default()).await {
+                        batch_log_if(&j.ctx, Some(&err), &[]);
                         ctx.cancel();
-                        wait = randomWait();
+                        wait = random_wait();
                         continue;
                     }
                     while let Some(result) = results.recv().await {
-                        if let Some(err) = &result.Err {
-                            batchLogIf(&j.ctx, Some(err), &[]);
+                        if let Some(err) = &result.err {
+                            batch_log_if(&j.ctx, Some(err), &[]);
                             continue;
                         }
-                        let mut ri = batchJobInfo::default();
-                        if let Err(err) = ri.loadByPath(&ctx, &*j.objLayer, &result.Item.Name).await {
-                            batchLogIf(&ctx, Some(&err), &[]);
+                        let mut ri = BatchJobInfo::default();
+                        if let Err(err) = ri.load_by_path(&ctx, &*j.obj_layer, &result.item.name).await {
+                            batch_log_if(&ctx, Some(&err), &[]);
                             continue;
                         }
-                        if (ri.Complete || ri.Failed) && batchTimeSince(ri.LastUpdate) > oldJobsExpiration {
+                        if (ri.complete || ri.failed) && batch_time_since(ri.last_update) > OLD_JOBS_EXPIRATION {
                             // Remove the job before its report, so that a finished
                             // job is never resumed without its outcome.
-                            if !ri.JobID.is_empty()
-                                && let Err(err) = (BatchJobRequest { ID: ri.JobID.clone(), ..Default::default() }).delete(&ctx, &*j.objLayer).await {
-                                    batchLogIf(&ctx, Some(&err), &[]);
+                            if !ri.job_id.is_empty()
+                                && let Err(err) = (BatchJobRequest { id: ri.job_id.clone(), ..Default::default() }).delete(&ctx, &*j.obj_layer).await {
+                                    batch_log_if(&ctx, Some(&err), &[]);
                                     continue;
                                 }
-                            let _ = deleteConfig(&ctx, &j.objLayer, &result.Item.Name).await;
+                            let _ = delete_config(&ctx, &j.obj_layer, &result.item.name).await;
                         }
                     }
 
                     ctx.cancel();
-                    wait = randomWait();
+                    wait = random_wait();
                 }
             }
         }
     }
 
-    pub async fn resume(&self, randomWait: &(dyn Fn() -> Duration + Send + Sync)) {
+    pub async fn resume(&self, random_wait: &(dyn Fn() -> Duration + Send + Sync)) {
         let j = self;
         // defer j.finishDiscovery()
-        let mut wait = randomWait();
+        let mut wait = random_wait();
         // A retry scans the manifest prefix again, but only unadmitted paths may
         // create owners. A worker can finish (and release ownership) before a
         // later scan; re-admitting that manifest could rerun a failed partial job.
@@ -144,35 +144,35 @@ impl BatchJobPool {
         loop {
             tokio::select! {
                 _ = j.ctx.cancelled() => {
-                    j.finishDiscovery();
+                    j.finish_discovery();
                     return;
                 }
                 _ = tokio::time::sleep(wait) => {}
             }
-            if !j.resumeOnce(&mut admitted).await {
-                j.finishDiscovery();
+            if !j.resume_once(&mut admitted).await {
+                j.finish_discovery();
                 return;
             }
-            wait = batchJobRetryDelay(retries);
+            wait = batch_job_retry_delay(retries);
             retries += 1;
         }
     }
 
     // resumeOnce returns whether discovery was incomplete. Already removed or
     // canceled manifests are settled; uncertain reads remain eligible for retry.
-    pub(crate) async fn resumeOnce(&self, admitted: &mut HashSet<String>) -> bool {
+    pub(crate) async fn resume_once(&self, admitted: &mut HashSet<String>) -> bool {
         let j = self;
-        let (resultsTx, mut results) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
+        let (results_tx, mut results) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(100);
         let ctx = j.ctx.child();
         // defer cancel() -- called at each return below
-        if let Err(err) = j.objLayer.Walk(&ctx, BucketPrefix::new(j.objLayer.sys_dirs().meta(), batchJobPrefix), resultsTx, WalkOptions::default()).await {
-            batchLogIf(&j.ctx, Some(&err), &[]);
+        if let Err(err) = j.obj_layer.walk(&ctx, BucketPrefix::new(j.obj_layer.sys_dirs().meta(), BATCH_JOB_PREFIX), results_tx, WalkOptions::default()).await {
+            batch_log_if(&j.ctx, Some(&err), &[]);
             ctx.cancel();
             return true;
         }
         let mut incomplete = false;
         loop {
-            let result: itemOrErr<ObjectInfo>;
+            let result: ItemOrErr<ObjectInfo>;
             tokio::select! {
                 _ = ctx.cancelled() => {
                     ctx.cancel();
@@ -190,25 +190,25 @@ impl BatchJobPool {
                     }
                 }
             }
-            if let Some(err) = &result.Err {
-                batchLogIf(&j.ctx, Some(err), &[]);
+            if let Some(err) = &result.err {
+                batch_log_if(&j.ctx, Some(err), &[]);
                 incomplete = true;
                 continue;
             }
-            if result.Item.Name.starts_with(&format!("{batchJobReportsPrefix}{slashSeparator}")) {
+            if result.item.name.starts_with(&format!("{BATCH_JOB_REPORTS_PREFIX}{SLASH_PATH_SEPARATOR}")) {
                 continue;
             }
             // ignore batch-replicate.bin and batch-rotate.bin entries
-            if result.Item.Name.ends_with(slashSeparator) {
+            if result.item.name.ends_with(SLASH_PATH_SEPARATOR) {
                 continue;
             }
-            if admitted.contains(&result.Item.Name) {
+            if admitted.contains(&result.item.name) {
                 continue;
             }
             let mut req = BatchJobRequest::default();
-            if let Err(err) = req.load(&ctx, &*j.objLayer, &result.Item.Name).await {
+            if let Err(err) = req.load(&ctx, &*j.obj_layer, &result.item.name).await {
                 if !s3lite_errkit::has(&err, &BatchError::NoSuchJob) {
-                    batchLogIf(&ctx, Some(&err), &[]);
+                    batch_log_if(&ctx, Some(&err), &[]);
                     // Unsupported or malformed definitions cannot recover through
                     // another storage read. Keep them on disk for inspection, but
                     // do not let one prevent discovery and report cleanup finishing.
@@ -218,56 +218,56 @@ impl BatchJobPool {
                 }
                 continue;
             }
-            let (_, nodeIdx) = parseRequestToken(&req.ID);
-            if nodeIdx > -1 && GetProxyEndpointLocalIndex(&j.app.rt.proxy_endpoints.read()) != nodeIdx as i64 {
+            let (_, node_idx) = parse_request_token(&req.id);
+            if node_idx > -1 && get_proxy_endpoint_local_index(&j.app.rt.proxy_endpoints.read()) != node_idx as i64 {
                 // This job doesn't belong on this node.
                 continue;
             }
-            if let Err(err) = j.queueJob(req) {
+            if let Err(err) = j.queue_job(req) {
                 if s3lite_ctx::is_canceled(&err) {
                     // A tombstone is authoritative even if Walk saw the manifest
                     // before cancellation removed it from storage.
                     continue;
                 }
-                batchLogIf(&ctx, Some(&err), &[]);
+                batch_log_if(&ctx, Some(&err), &[]);
                 incomplete = true;
                 continue;
             }
-            admitted.insert(result.Item.Name.clone());
+            admitted.insert(result.item.name.clone());
         }
     }
 
     // AddWorker adds a replication worker to the pool
-    pub(crate) async fn AddWorker(&self) {
+    pub(crate) async fn add_worker(&self) {
         let j = self;
         loop {
             tokio::select! {
                 _ = j.ctx.cancelled() => {
                     return;
                 }
-                job = async { j.jobChRx.lock().await.recv().await } => {
+                job = async { j.job_ch_rx.lock().await.recv().await } => {
                     let Some(job) = job else { return };
-                    if !j.beginJob(&job) {
+                    if !j.begin_job(&job) {
                         continue;
                     }
                     let mut err: Option<Error> = None;
-                    if let Some(r) = job.Replicate.as_ref() {
-                        if r.RemoteToLocal() {
-                            err = r.StartFromSource(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
+                    if let Some(r) = job.replicate.as_ref() {
+                        if r.remote_to_local() {
+                            err = r.start_from_source(&job.ctx, j.obj_layer.clone(), (*job).clone(), j.app).await.err();
                         } else {
-                            err = r.Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
+                            err = r.start(&job.ctx, j.obj_layer.clone(), (*job).clone(), j.app).await.err();
                         }
-                    } else if let Some(k) = job.KeyRotate.as_ref() {
-                        err = k.Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
-                    } else if let Some(e) = job.Expire.as_ref() {
-                        err = e.Start(&job.ctx, j.objLayer.clone(), &job, j.app).await.err();
+                    } else if let Some(k) = job.key_rotate.as_ref() {
+                        err = k.start(&job.ctx, j.obj_layer.clone(), (*job).clone(), j.app).await.err();
+                    } else if let Some(e) = job.expire.as_ref() {
+                        err = e.start(&job.ctx, j.obj_layer.clone(), &job, j.app).await.err();
                     }
                     if let Some(e) = &err {
-                        batchLogIf(&j.ctx, Some(e), &[]);
+                        batch_log_if(&j.ctx, Some(e), &[]);
                     }
-                    j.finishJob(&job, err.as_ref());
+                    j.finish_job(&job, err.as_ref());
                 }
-                _ = async { j.workerKillRx.lock().await.recv().await } => {
+                _ = async { j.worker_kill_rx.lock().await.recv().await } => {
                     return;
                 }
             }
@@ -277,37 +277,37 @@ impl BatchJobPool {
 
 impl BatchJobPool {
     // ResizeWorkers sets replication workers pool to new size
-    pub(crate) fn ResizeWorkers(self: &Arc<Self>, n: i64) {
+    pub(crate) fn resize_workers(self: &Arc<Self>, n: i64) {
         let j = self;
 
         let _g = j.mu.lock();
 
-        while j.workerSize.load(std::sync::atomic::Ordering::SeqCst) < n {
-            j.workerSize.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            spawnBatchWorker(j);
+        while j.worker_size.load(std::sync::atomic::Ordering::SeqCst) < n {
+            j.worker_size.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            spawn_batch_worker(j);
         }
-        while j.workerSize.load(std::sync::atomic::Ordering::SeqCst) > n {
-            j.workerSize.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        while j.worker_size.load(std::sync::atomic::Ordering::SeqCst) > n {
+            j.worker_size.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
             let jj = j.clone();
             tokio::spawn(async move {
                 tokio::select! {
-                    _ = jj.workerKillCh.send(()) => {}
+                    _ = jj.worker_kill_ch.send(()) => {}
                     _ = jj.ctx.cancelled() => {}
                 }
             });
         }
     }
 
-    pub fn queueJob(&self, mut req: BatchJobRequest) -> Result<()> {
+    pub fn queue_job(&self, mut req: BatchJobRequest) -> Result<()> {
         let j = self;
-        if req.ID.is_empty() {
+        if req.id.is_empty() {
             return Err(RequestError::InvalidArgument.into());
         }
         let mut st = j.jmu.lock();
         if let Some(err) = j.ctx.err() {
             return Err(err.into());
         }
-        if let Some(owner) = st.jobOwners.get(&req.ID) {
+        if let Some(owner) = st.job_owners.get(&req.id) {
             if owner.state == "canceled" {
                 return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
             }
@@ -315,40 +315,40 @@ impl BatchJobPool {
         }
         let jctx = j.ctx.child(); let jcancel = jctx.clone();
         req.ctx = jctx;
-        let id = req.ID.clone();
+        let id = req.id.clone();
         let req = Arc::new(req);
-        let mut owner = batchJobOwner { req: Some(req.clone()), cancel: Some(jcancel), state: "queued".to_string(), ..Default::default() };
+        let mut owner = BatchJobOwner { req: Some(req.clone()), cancel: Some(jcancel), state: "queued".to_string(), ..Default::default() };
         // A full channel retains explicit pending work owned by the scheduler.
         // The durable submission still succeeds and cannot become ownerless.
-        match j.jobCh.try_send(req) {
+        match j.job_ch.try_send(req) {
             Ok(()) => {}
             Err(_) => {
                 owner.state = "paused".to_string();
             }
         }
-        st.jobOwners.insert(id, owner);
+        st.job_owners.insert(id, owner);
         Ok(())
     }
 
-    pub fn canceler(&self, jobID: &str, cancel: bool) -> Result<()> {
+    pub fn canceler(&self, job_id: &str, cancel: bool) -> Result<()> {
         let j = self;
         let mut st = j.jmu.lock();
         if !cancel {
             return Ok(());
         } // Worker completion uses its generation token.
-        if let Some(owner) = st.jobOwners.get(jobID) {
+        if let Some(owner) = st.job_owners.get(job_id) {
             if let Some(c) = &owner.cancel {
                 c.cancel();
             }
-            st.jobOwners.insert(jobID.to_string(), batchJobOwner { state: "canceled".to_string(), ..Default::default() });
+            st.job_owners.insert(job_id.to_string(), BatchJobOwner { state: "canceled".to_string(), ..Default::default() });
             return Ok(());
         }
         // Only startup discovery admits a manifest this node does not own yet.
         // A cancellation before that admission leaves a record that fences it;
         // once discovery has finished, nothing admits the ID again (submissions
         // use new IDs), so an unknown ID leaves no record to accumulate.
-        if !st.discoveryDone {
-            st.jobOwners.insert(jobID.to_string(), batchJobOwner { state: "canceled".to_string(), ..Default::default() });
+        if !st.discovery_done {
+            st.job_owners.insert(job_id.to_string(), BatchJobOwner { state: "canceled".to_string(), ..Default::default() });
         }
         Ok(())
     }
@@ -356,16 +356,16 @@ impl BatchJobPool {
 
 //msgp:ignore batchJobMetrics
 #[derive(Default)]
-pub struct batchJobMetrics {
+pub struct BatchJobMetrics {
     // sync.RWMutex embedded in Go; the lock wraps the map here
-    pub metrics: parking_lot::RwLock<HashMap<String, batchJobInfo>>,
+    pub metrics: parking_lot::RwLock<HashMap<String, BatchJobInfo>>,
 }
 
 //msgp:ignore batchJobMetric
 //go:generate stringer -type=batchJobMetric -trimprefix=batchJobMetric $GOFILE
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) struct batchJobMetric(pub u8);
+pub(crate) struct BatchJobMetric(pub u8);
 
-pub(crate) const batchJobMetricReplication: batchJobMetric = batchJobMetric(0);
-pub(crate) const batchJobMetricKeyRotation: batchJobMetric = batchJobMetric(1);
-pub(crate) const batchJobMetricExpire: batchJobMetric = batchJobMetric(2);
+pub(crate) const BATCH_JOB_METRIC_REPLICATION: BatchJobMetric = BatchJobMetric(0);
+pub(crate) const BATCH_JOB_METRIC_KEY_ROTATION: BatchJobMetric = BatchJobMetric(1);
+pub(crate) const BATCH_JOB_METRIC_EXPIRE: BatchJobMetric = BatchJobMetric(2);

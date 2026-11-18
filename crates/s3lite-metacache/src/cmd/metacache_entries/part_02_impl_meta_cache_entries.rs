@@ -6,12 +6,12 @@ use crate::internal::bucket::versioning;
 use tokio::sync::mpsc::{Receiver, Sender};
 use super::*;
 
-impl metaCacheEntries {
+impl MetaCacheEntries {
     // resolve multiple entries.
     // entries are resolved by majority, then if tied by mod-time and versions.
     // Names must match on all entries in m.
     // TODO(port): Go returns a pointer into m (or a new entry); here a clone of the selected entry is returned.
-    pub fn resolve(&mut self, r: &mut metadataResolutionParams) -> (Option<metaCacheEntry>, bool) {
+    pub fn resolve(&mut self, r: &mut MetadataResolutionParams) -> (Option<MetaCacheEntry>, bool) {
         let m = &mut self.0;
         if m.is_empty() {
             return (None, false);
@@ -30,14 +30,14 @@ impl metaCacheEntries {
 
         // Return dir entries, if enough...
         if let Some(selected) = selected
-            && selected.isDir()
-            && scan.dirExists >= r.dirQuorum
+            && selected.is_dir()
+            && scan.dir_exists >= r.dir_quorum
         {
             return (Some(selected.clone()), true);
         }
 
         // If we would never be able to reach read quorum.
-        if scan.objsValid < r.objQuorum {
+        if scan.objs_valid < r.obj_quorum {
             return (None, false);
         }
 
@@ -46,14 +46,14 @@ impl metaCacheEntries {
         let Some(selected) = selected else { return (None, false) };
 
         // If all objects agree.
-        if scan.objsAgree == scan.objsValid {
+        if scan.objs_agree == scan.objs_valid {
             return (Some(selected.clone()), true);
         }
-        mergeDisagreeing(selected, r)
+        merge_disagreeing(selected, r)
     }
 
     // firstFound returns the first found and the number of set entries.
-    pub fn firstFound(&self) -> (Option<&metaCacheEntry>, usize) {
+    pub fn first_found(&self) -> (Option<&MetaCacheEntry>, usize) {
         let mut named = self.0.iter().filter(|entry| !entry.name.is_empty());
         let first = named.next();
         (first, usize::from(first.is_some()) + named.count())
@@ -73,29 +73,29 @@ impl metaCacheEntries {
 // ResolveScan is the outcome of the first pass of `metaCacheEntries::resolve` over the entries.
 struct ResolveScan {
     // selected is the directory or the object the others are compared with; null if there is none.
-    selected: *mut metaCacheEntry,
-    dirExists: i32,
-    objsAgree: i32,
-    objsValid: i32,
+    selected: *mut MetaCacheEntry,
+    dir_exists: i32,
+    objs_agree: i32,
+    objs_valid: i32,
 }
 
 impl Default for ResolveScan {
     fn default() -> Self {
-        ResolveScan { selected: std::ptr::null_mut(), dirExists: 0, objsAgree: 0, objsValid: 0 }
+        ResolveScan { selected: std::ptr::null_mut(), dir_exists: 0, objs_agree: 0, objs_valid: 0 }
     }
 }
 
 impl ResolveScan {
     // consider counts one entry and updates the selection. All entries have to belong to the same slice, which
     // outlives the scan, and are not moved while it is used.
-    fn consider(&mut self, entry: &mut metaCacheEntry, r: &mut metadataResolutionParams) {
+    fn consider(&mut self, entry: &mut MetaCacheEntry, r: &mut MetadataResolutionParams) {
         // Empty entry
         if entry.name.is_empty() {
             return;
         }
 
-        if entry.isDir() {
-            self.dirExists += 1;
+        if entry.is_dir() {
+            self.dir_exists += 1;
             self.selected = entry;
             return;
         }
@@ -103,7 +103,7 @@ impl ResolveScan {
         // Get new entry metadata,
         // shallow decode.
         let Ok(xl) = entry.xlmeta() else { return };
-        self.objsValid += 1;
+        self.objs_valid += 1;
 
         // Add all valid to candidates.
         r.candidates.push(xl.versions.clone());
@@ -112,7 +112,7 @@ impl ResolveScan {
         // This is to quickly identify if all agree.
         if self.selected.is_null() {
             self.selected = entry;
-            self.objsAgree = 1;
+            self.objs_agree = 1;
             return;
         }
         // Names match, check meta...
@@ -120,52 +120,52 @@ impl ResolveScan {
         let (prefer, ok) = unsafe { entry.matches(self.selected, r.strict) };
         if ok {
             self.selected = prefer;
-            self.objsAgree += 1;
+            self.objs_agree += 1;
         }
     }
 }
 
 // mergeDisagreeing merges the versions of the candidates into a new entry for when the entries disagree.
-fn mergeDisagreeing(selected: &metaCacheEntry, r: &metadataResolutionParams) -> (Option<metaCacheEntry>, bool) {
+fn merge_disagreeing(selected: &MetaCacheEntry, r: &MetadataResolutionParams) -> (Option<MetaCacheEntry>, bool) {
     // If cached is nil we shall skip the entry.
     let Some(cached) = selected.cached.as_ref() else { return (None, false) };
 
     // Merge if we have disagreement.
     // Create a new merged result.
-    let mut merged = xlMetaV2 { metaV: cached.metaV.clone(), ..Default::default() };
-    merged.versions = mergeXLV2Versions(r.objQuorum as usize, r.strict, r.requestedVersions as usize, &r.candidates);
+    let mut merged = XlMetaV2 { meta_v: cached.meta_v.clone(), ..Default::default() };
+    merged.versions = merge_xlv2_versions(r.obj_quorum as usize, r.strict, r.requested_versions as usize, &r.candidates);
     if merged.versions.is_empty() {
         return (None, false);
     }
 
     // Reserialize
-    let metadata = match merged.AppendTo(metaDataPoolGet()) {
+    let metadata = match merged.append_to(meta_data_pool_get()) {
         Ok(b) => b,
         Err(err) => {
-            bugLogIf(&Ctx::background(), Some(&err), &[]);
+            bug_log_if(&Ctx::background(), Some(&err), &[]);
             return (None, false);
         }
     };
-    let newSelected = metaCacheEntry {
+    let new_selected = MetaCacheEntry {
         name: selected.name.clone(),
         reusable: true,
         cached: Some(Box::new(merged)),
         metadata,
         ..Default::default()
     };
-    (Some(newSelected), true)
+    (Some(new_selected), true)
 }
 
 // metaCacheEntriesSorted contains metacache entries that are sorted.
 #[derive(Clone, Default)]
-pub struct metaCacheEntriesSorted {
-    pub o: metaCacheEntries,
+pub struct MetaCacheEntriesSorted {
+    pub o: MetaCacheEntries,
     // list id is not serialized
-    pub listID: String,
+    pub list_id: String,
     // Reuse buffers
     pub reuse: bool,
     // Contain the last skipped object after an ILM expiry evaluation
-    pub lastSkippedEntry: String,
+    pub last_skipped_entry: String,
 }
 
 // ListScope is what a delimiter listing of `metaCacheEntriesSorted` is about: the bucket, the prefix and delimiter of the
@@ -178,29 +178,29 @@ pub struct ListScope<'a> {
     pub delimiter: &'a str,
 }
 
-impl metaCacheEntriesSorted {
+impl MetaCacheEntriesSorted {
     // shallowClone will create a shallow clone of the array objects,
     // but object metadata will not be cloned.
-    pub fn shallowClone(&self) -> metaCacheEntriesSorted {
+    pub fn shallow_clone(&self) -> MetaCacheEntriesSorted {
         // We have value receiver so we already have a copy.
         let mut m = self.clone();
-        m.o = m.o.shallowClone();
+        m.o = m.o.shallow_clone();
         m
     }
 
     // fileInfoVersions converts the metadata to FileInfoVersions where possible.
     // Metadata that cannot be decoded is skipped.
-    pub async fn fileInfoVersions(&mut self, scope: &ListScope<'_>, afterV: &str) -> Vec<ObjectInfo> {
-        let mut afterV = afterV.to_string();
+    pub async fn file_info_versions(&mut self, scope: &ListScope<'_>, after_v: &str) -> Vec<ObjectInfo> {
+        let mut after_v = after_v.to_string();
         let mut listing = ObjectListing::new(scope, self.len()).await;
 
         for entry in self.o.0.iter_mut() {
-            if !listing.rollUp(entry) {
+            if !listing.roll_up(entry) {
                 continue;
             }
-            let Ok(fiv) = entry.fileInfoVersions(scope.bucket) else { continue };
-            for version in versionsAfter(&fiv, &mut afterV).iter().filter(|v| v.VersionPurgeStatus().Empty()) {
-                listing.pushObject(version, &entry.name);
+            let Ok(fiv) = entry.file_info_versions(scope.bucket) else { continue };
+            for version in versions_after(&fiv, &mut after_v).iter().filter(|v| v.version_purge_status().empty()) {
+                listing.push_object(version, &entry.name);
             }
         }
 
@@ -209,17 +209,17 @@ impl metaCacheEntriesSorted {
 
     // fileInfos converts the metadata to ObjectInfo where possible.
     // Metadata that cannot be decoded is skipped.
-    pub async fn fileInfos(&mut self, scope: &ListScope<'_>) -> Vec<ObjectInfo> {
+    pub async fn file_infos(&mut self, scope: &ListScope<'_>) -> Vec<ObjectInfo> {
         let mut listing = ObjectListing::new(scope, self.len()).await;
 
         for entry in self.o.0.iter_mut() {
-            if !listing.rollUp(entry) {
+            if !listing.roll_up(entry) {
                 continue;
             }
-            if let Ok(fi) = entry.fileInfo(scope.bucket)
-                && fi.VersionPurgeStatus().Empty()
+            if let Ok(fi) = entry.file_info(scope.bucket)
+                && fi.version_purge_status().empty()
             {
-                listing.pushObject(&fi, &entry.name);
+                listing.push_object(&fi, &entry.name);
             }
         }
 
@@ -227,7 +227,7 @@ impl metaCacheEntriesSorted {
     }
 
     // forwardTo will truncate m so only entries that are s or after is in the list.
-    pub fn forwardTo(&mut self, s: &str) {
+    pub fn forward_to(&mut self, s: &str) {
         if s == "" {
             return;
         }
@@ -235,7 +235,7 @@ impl metaCacheEntriesSorted {
         if self.reuse {
             for i in 0..idx {
                 let entry = &mut self.o.0[i];
-                metaDataPoolPut(std::mem::take(&mut entry.metadata));
+                meta_data_pool_put(std::mem::take(&mut entry.metadata));
             }
         }
 
@@ -243,7 +243,7 @@ impl metaCacheEntriesSorted {
     }
 
     // forwardPast will truncate m so only entries that are after s is in the list.
-    pub fn forwardPast(&mut self, s: &str) {
+    pub fn forward_past(&mut self, s: &str) {
         if s == "" {
             return;
         }
@@ -251,7 +251,7 @@ impl metaCacheEntriesSorted {
         if self.reuse {
             for i in 0..idx {
                 let entry = &mut self.o.0[i];
-                metaDataPoolPut(std::mem::take(&mut entry.metadata));
+                meta_data_pool_put(std::mem::take(&mut entry.metadata));
             }
         }
         self.o.0.drain(..idx);
@@ -260,58 +260,58 @@ impl metaCacheEntriesSorted {
 
 // versionsAfter returns the versions after the marker `afterV`, which is only valid for the first object that has
 // versions; all versions if the marker is empty or not among them.
-fn versionsAfter<'v>(fiv: &'v FileInfoVersions, afterV: &mut String) -> &'v [FileInfo] {
-    let mut fiVersions: &[FileInfo] = &fiv.Versions;
-    if !afterV.is_empty() {
-        let vidMarkerIdx = fiv.findVersionIndex(afterV);
-        if vidMarkerIdx >= 0 {
-            fiVersions = &fiVersions[(vidMarkerIdx + 1) as usize..];
+fn versions_after<'v>(fiv: &'v FileInfoVersions, after_v: &mut String) -> &'v [FileInfo] {
+    let mut fi_versions: &[FileInfo] = &fiv.versions;
+    if !after_v.is_empty() {
+        let vid_marker_idx = fiv.find_version_index(after_v);
+        if vid_marker_idx >= 0 {
+            fi_versions = &fi_versions[(vid_marker_idx + 1) as usize..];
         }
-        afterV.clear();
+        after_v.clear();
     }
-    fiVersions
+    fi_versions
 }
 
 // ObjectListing collects the objects and common prefixes of a delimiter listing of sorted entries.
 struct ObjectListing<'a> {
     scope: &'a ListScope<'a>,
     vcfg: Option<versioning::Versioning>,
-    prevPrefix: String,
+    prev_prefix: String,
     objects: Vec<ObjectInfo>,
 }
 
 impl<'a> ObjectListing<'a> {
     async fn new(scope: &'a ListScope<'a>, capacity: usize) -> Self {
         let vcfg = scope.host.bucket_versioning(scope.bucket).await;
-        ObjectListing { scope, vcfg, prevPrefix: String::new(), objects: Vec::with_capacity(capacity) }
+        ObjectListing { scope, vcfg, prev_prefix: String::new(), objects: Vec::with_capacity(capacity) }
     }
 
     // rollUp rolls the entry up into its common prefix when the delimiter occurs after the listing prefix.
     // Returns whether the entry is an object that is still to be listed.
-    fn rollUp(&mut self, entry: &metaCacheEntry) -> bool {
-        let isObject = entry.isObject();
-        if !isObject && !entry.isDir() {
+    fn roll_up(&mut self, entry: &MetaCacheEntry) -> bool {
+        let is_object = entry.is_object();
+        if !is_object && !entry.is_dir() {
             return false;
         }
         let ListScope { bucket, prefix, delimiter, .. } = *self.scope;
         let trimmed = entry.name.strip_prefix(prefix).unwrap_or(&entry.name);
         let found = if delimiter.is_empty() { None } else { trimmed.find(delimiter) };
-        let Some(idx) = found else { return isObject };
+        let Some(idx) = found else { return is_object };
         let idx = prefix.len() + idx + delimiter.len();
-        let currPrefix = entry.name[..idx].to_string();
-        if currPrefix != self.prevPrefix {
-            self.prevPrefix = currPrefix.clone();
-            let dir = ObjectInfo { IsDir: true, Bucket: bucket.to_string(), Name: currPrefix, ..Default::default() };
+        let curr_prefix = entry.name[..idx].to_string();
+        if curr_prefix != self.prev_prefix {
+            self.prev_prefix = curr_prefix.clone();
+            let dir = ObjectInfo { is_dir: true, bucket: bucket.to_string(), name: curr_prefix, ..Default::default() };
             self.objects.push(dir);
         }
         false
     }
 
     // pushObject lists one version of the object `name`.
-    fn pushObject(&mut self, fi: &FileInfo, name: &str) {
+    fn push_object(&mut self, fi: &FileInfo, name: &str) {
         let ListScope { host, bucket, .. } = *self.scope;
-        let versioned = self.vcfg.as_ref().is_some_and(|v| v.Versioned(name));
-        self.objects.push(fi.ToObjectInfo(host.decrypter(), bucket, name, versioned));
+        let versioned = self.vcfg.as_ref().is_some_and(|v| v.versioned(name));
+        self.objects.push(fi.to_object_info(host.decrypter(), bucket, name, versioned));
     }
 }
 
@@ -322,6 +322,6 @@ impl<'a> ObjectListing<'a> {
 // The entry not chosen will be discarded.
 // If the context is canceled the function will return the error,
 // otherwise the function will return nil.
-pub async fn mergeEntryChannels(host: &dyn MetacacheHost, ctx: &Ctx, in_: &mut Vec<Receiver<metaCacheEntry>>, out: Sender<metaCacheEntry>, readQuorum: i32) -> Result<()> {
-    mergeEntryChannelsWithResolver(host, ctx, in_, out, readQuorum, None, None).await
+pub async fn merge_entry_channels(host: &dyn MetacacheHost, ctx: &Ctx, in_: &mut Vec<Receiver<MetaCacheEntry>>, out: Sender<MetaCacheEntry>, read_quorum: i32) -> Result<()> {
+    merge_entry_channels_with_resolver(host, ctx, in_, out, read_quorum, None, None).await
 }

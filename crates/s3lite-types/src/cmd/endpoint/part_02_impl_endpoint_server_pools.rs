@@ -10,15 +10,15 @@ use super::*;
 
 impl Node {
     // fromEndpoint - the node a (remote or local) endpoint belongs to, without any pool recorded yet.
-    fn fromEndpoint(ep: &Endpoint) -> Node {
+    fn from_endpoint(ep: &Endpoint) -> Node {
         Node {
-            IsLocal: ep.IsLocal,
-            URL: url::URL {
-                Scheme: ep.URL.Scheme.clone(),
-                Host: ep.URL.Host.clone(),
+            is_local: ep.is_local,
+            url: url::URL {
+                scheme: ep.url.scheme.clone(),
+                host: ep.url.host.clone(),
                 ..Default::default()
             },
-            GridHost: ep.GridHost(),
+            grid_host: ep.grid_host(),
             ..Default::default()
         }
     }
@@ -26,50 +26,50 @@ impl Node {
 
 impl EndpointServerPools {
     // allEndpoints iterates over the endpoints of every pool, in pool order.
-    fn allEndpoints(&self) -> impl Iterator<Item = &Endpoint> {
-        self.iter().flat_map(|pool| pool.Endpoints.iter())
+    fn all_endpoints(&self) -> impl Iterator<Item = &Endpoint> {
+        self.iter().flat_map(|pool| pool.endpoints.iter())
     }
 
     // ESCount returns the total number of erasure sets in this cluster
-    pub fn ESCount(&self) -> usize {
-        self.iter().map(|p| p.SetCount).sum()
+    pub fn es_count(&self) -> usize {
+        self.iter().map(|p| p.set_count).sum()
     }
 
     // GetNodes returns a sorted list of nodes in this cluster
-    pub fn GetNodes(&self) -> Vec<Node> {
-        let mut nodesMap: HashMap<String, Node> = HashMap::new();
-        for ep in self.allEndpoints() {
-            let node = nodesMap.entry(ep.URL.Host.clone()).or_insert_with(|| Node::fromEndpoint(ep));
-            if !node.Pools.contains(&ep.PoolIdx) {
-                node.Pools.push(ep.PoolIdx);
+    pub fn get_nodes(&self) -> Vec<Node> {
+        let mut nodes_map: HashMap<String, Node> = HashMap::new();
+        for ep in self.all_endpoints() {
+            let node = nodes_map.entry(ep.url.host.clone()).or_insert_with(|| Node::from_endpoint(ep));
+            if !node.pools.contains(&ep.pool_idx) {
+                node.pools.push(ep.pool_idx);
             }
         }
-        let mut nodes: Vec<Node> = nodesMap.into_values().collect();
-        nodes.sort_by(|a, b| a.URL.Host.cmp(&b.URL.Host));
+        let mut nodes: Vec<Node> = nodes_map.into_values().collect();
+        nodes.sort_by(|a, b| a.url.host.cmp(&b.url.host));
         nodes
     }
 
     // GetPoolIdx return pool index
-    pub fn GetPoolIdx(&self, pool: &str) -> i64 {
-        self.iter().position(|ep| ep.CmdLine == pool).map_or(-1, |id| id as i64)
+    pub fn get_pool_idx(&self, pool: &str) -> i64 {
+        self.iter().position(|ep| ep.cmd_line == pool).map_or(-1, |id| id as i64)
     }
 
     // Legacy returns 'true' if the s3.lite server commandline was
     // provided with no ellipses pattern, those are considered
     // legacy deployments.
-    pub fn Legacy(&self) -> bool {
-        self.len() == 1 && self[0].Legacy
+    pub fn legacy(&self) -> bool {
+        self.len() == 1 && self[0].legacy
     }
 
     // Add add pool endpoints
-    pub fn Add(&mut self, zeps: PoolEndpoints) -> Result<()> {
-        let mut existSet = set::NewStringSet();
-        for ep in self.allEndpoints() {
-            existSet.Add(ep.String());
+    pub fn add_entry(&mut self, zeps: PoolEndpoints) -> Result<()> {
+        let mut exist_set = set::new_string_set();
+        for ep in self.all_endpoints() {
+            exist_set.add_entry(ep.string());
         }
         // Validate if there are duplicate endpoints across serverPools
-        for ep in zeps.Endpoints.iter() {
-            if existSet.Contains(ep.String()) {
+        for ep in zeps.endpoints.iter() {
+            if exist_set.includes(ep.string()) {
                 return Err(anyhow!("duplicate endpoints found"));
             }
         }
@@ -78,110 +78,110 @@ impl EndpointServerPools {
     }
 
     // Localhost - returns the local hostname from list of endpoints
-    pub fn Localhost(&self, srv: &EndpointCtx) -> String {
-        if let Some(endpoint) = self.allEndpoints().find(|e| e.IsLocal && e.URL.Host != "") {
+    pub fn localhost(&self, srv: &EndpointCtx) -> String {
+        if let Some(endpoint) = self.all_endpoints().find(|e| e.is_local && e.url.host != "") {
             let u = url::URL {
-                Scheme: endpoint.URL.Scheme.clone(),
-                Host: endpoint.URL.Host.clone(),
+                scheme: endpoint.url.scheme.clone(),
+                host: endpoint.url.host.clone(),
                 ..Default::default()
             };
-            return u.String();
+            return u.string();
         }
-        let mut host = srv.srvHost.clone();
+        let mut host = srv.srv_host.clone();
         if host == "" {
-            host = sortIPs(localIP4.ToSlice())[0].clone();
+            host = sort_i_ps(LOCAL_IP4.to_slice())[0].clone();
         }
-        format!("{}://{}", getURLScheme(srv.isTLS), net::join_host_port(&host, &srv.srvPort))
+        format!("{}://{}", get_url_scheme(srv.is_tls), net::join_host_port(&host, &srv.srv_port))
     }
 
     // LocalDisksPaths returns the disk paths of the local disks
-    pub fn LocalDisksPaths(&self) -> Vec<String> {
-        self.allEndpoints().filter(|e| e.IsLocal).map(|e| e.URL.Path.clone()).collect()
+    pub fn local_disks_paths(&self) -> Vec<String> {
+        self.all_endpoints().filter(|e| e.is_local).map(|e| e.url.path.clone()).collect()
     }
 
     // NLocalDisksPathsPerPool returns the disk paths of the local disks per pool
-    pub fn NLocalDisksPathsPerPool(&self) -> Vec<usize> {
-        self.iter().map(|pool| pool.Endpoints.iter().filter(|e| e.IsLocal).count()).collect()
+    pub fn n_local_disks_paths_per_pool(&self) -> Vec<usize> {
+        self.iter().map(|pool| pool.endpoints.iter().filter(|e| e.is_local).count()).collect()
     }
 
     // FirstLocal returns true if the first endpoint is local.
-    pub fn FirstLocal(&self) -> bool {
-        self[0].Endpoints[0].IsLocal
+    pub fn first_local(&self) -> bool {
+        self[0].endpoints[0].is_local
     }
 
     // HTTPS - returns true if secure for URLEndpointType.
-    pub fn HTTPS(&self) -> bool {
-        self[0].Endpoints.HTTPS()
+    pub fn https(&self) -> bool {
+        self[0].endpoints.https()
     }
 
     // NEndpoints - returns number of endpoints
-    pub fn NEndpoints(&self) -> usize {
-        self.iter().map(|ep| ep.Endpoints.len()).sum()
+    pub fn n_endpoints(&self) -> usize {
+        self.iter().map(|ep| ep.endpoints.len()).sum()
     }
 
     // GridHosts will return all peers, including local.
     // in websocket grid compatible format, The local peer
     // is returned as a separate string.
-    pub fn GridHosts(&self) -> (Vec<String>, String) {
-        let mut gridHosts: Vec<String> = Vec::new();
-        let mut gridLocal = String::new();
-        let mut seenHosts = set::NewStringSet();
-        for endpoint in self.allEndpoints() {
-            let u = endpoint.GridHost();
-            if seenHosts.Contains(&u) {
+    pub fn grid_hosts(&self) -> (Vec<String>, String) {
+        let mut grid_hosts: Vec<String> = Vec::new();
+        let mut grid_local = String::new();
+        let mut seen_hosts = set::new_string_set();
+        for endpoint in self.all_endpoints() {
+            let u = endpoint.grid_host();
+            if seen_hosts.includes(&u) {
                 continue;
             }
-            seenHosts.Add(u.clone());
+            seen_hosts.add_entry(u.clone());
 
             // Set local endpoint
-            if endpoint.IsLocal {
-                gridLocal = u.clone();
+            if endpoint.is_local {
+                grid_local = u.clone();
             }
 
-            gridHosts.push(u);
+            grid_hosts.push(u);
         }
 
-        (gridHosts, gridLocal)
+        (grid_hosts, grid_local)
     }
 
     // FindGridHostsFromPeer will return a matching peer from provided peer.
-    pub fn FindGridHostsFromPeer(&self, peer: Option<&xnet::Host>) -> String {
+    pub fn find_grid_hosts_from_peer(&self, peer: Option<&xnet::Host>) -> String {
         let Some(peer) = peer else {
             return String::new();
         };
-        let isPeer = |e: &&Endpoint| {
-            !e.IsLocal && xnet::ParseHost(&e.URL.Host).is_ok_and(|host| host.String() == peer.String())
+        let is_peer = |e: &&Endpoint| {
+            !e.is_local && xnet::parse_host(&e.url.host).is_ok_and(|host| host.string() == peer.string())
         };
-        self.allEndpoints().find(isPeer).map_or_else(String::new, |e| e.GridHost())
+        self.all_endpoints().find(is_peer).map_or_else(String::new, |e| e.grid_host())
     }
 
     // Hostnames - returns list of unique hostnames
-    pub fn Hostnames(&self) -> Vec<String> {
-        let mut foundSet = set::NewStringSet();
-        for endpoint in self.allEndpoints() {
-            if foundSet.Contains(endpoint.URL.Hostname()) {
+    pub fn hostnames(&self) -> Vec<String> {
+        let mut found_set = set::new_string_set();
+        for endpoint in self.all_endpoints() {
+            if found_set.includes(endpoint.url.hostname()) {
                 continue;
             }
-            foundSet.Add(endpoint.URL.Hostname());
+            found_set.add_entry(endpoint.url.hostname());
         }
-        foundSet.ToSlice()
+        found_set.to_slice()
     }
 
     // hostsSorted will return all hosts found.
     // The LOCAL host will be nil, but the indexes of all hosts should
     // remain consistent across the cluster.
-    pub fn hostsSorted(&self, srvPort: &str) -> Vec<Option<xnet::Host>> {
-        let (mut peers, localPeer) = self.peers(srvPort);
+    pub fn hosts_sorted(&self, srv_port: &str) -> Vec<Option<xnet::Host>> {
+        let (mut peers, local_peer) = self.peers(srv_port);
         peers.sort();
         let mut hosts: Vec<Option<xnet::Host>> = (0..peers.len()).map(|_| None).collect();
-        for (i, hostStr) in peers.iter().enumerate() {
-            if *hostStr == localPeer {
+        for (i, host_str) in peers.iter().enumerate() {
+            if *host_str == local_peer {
                 continue;
             }
-            let host = match xnet::ParseHost(hostStr) {
+            let host = match xnet::parse_host(host_str) {
                 Ok(h) => h,
                 Err(err) => {
-                    internalLogIf(&GlobalContext, err, &[]);
+                    internal_log_if(&GLOBAL_CONTEXT, err, &[]);
                     continue;
                 }
             };
@@ -193,30 +193,30 @@ impl EndpointServerPools {
 
     // peers will return all peers, including local.
     // The local peer is returned as a separate string.
-    pub fn peers(&self, srvPort: &str) -> (Vec<String>, String) {
+    pub fn peers(&self, srv_port: &str) -> (Vec<String>, String) {
         let mut local = String::new();
-        let mut allSet = set::NewStringSet();
-        for endpoint in self.allEndpoints() {
-            if endpoint.Type() != URLEndpointType {
+        let mut all_set = set::new_string_set();
+        for endpoint in self.all_endpoints() {
+            if endpoint.type_() != URL_ENDPOINT_TYPE {
                 continue;
             }
 
-            let peer = endpoint.URL.Host.clone();
-            if endpoint.IsLocal && peerServesPort(&peer, srvPort) && local == "" {
+            let peer = endpoint.url.host.clone();
+            if endpoint.is_local && peer_serves_port(&peer, srv_port) && local == "" {
                 local = peer.clone();
             }
 
-            allSet.Add(peer);
+            all_set.add_entry(peer);
         }
 
-        (allSet.ToSlice(), local)
+        (all_set.to_slice(), local)
     }
 }
 
 // peerServesPort - true if the "host:port" peer address uses the given server port.
-fn peerServesPort(peer: &str, srvPort: &str) -> bool {
-    let (_, port) = mustSplitHostPort(peer);
-    port == srvPort
+fn peer_serves_port(peer: &str, srv_port: &str) -> bool {
+    let (_, port) = must_split_host_port(peer);
+    port == srv_port
 }
 
 // Endpoints - list of same type of endpoint.
@@ -237,30 +237,30 @@ impl DerefMut for Endpoints {
 
 impl Endpoints {
     // HTTPS - returns true if secure for URLEndpointType.
-    pub fn HTTPS(&self) -> bool {
-        self[0].HTTPS()
+    pub fn https(&self) -> bool {
+        self[0].https()
     }
 
     // GetString - returns endpoint string of i-th endpoint (0-based),
     // and empty string for invalid indexes.
-    pub fn GetString(&self, i: i64) -> String {
+    pub fn get_string(&self, i: i64) -> String {
         if i < 0 || i >= self.len() as i64 {
             return String::new();
         }
-        self[i as usize].String()
+        self[i as usize].string()
     }
 
 }
 
-pub(crate) fn hostResolveToLocalhost(endpoint: &Endpoint) -> bool {
-    let Ok(hostIPs) = getHostIP(&endpoint.URL.Hostname()) else {
+pub(crate) fn host_resolve_to_localhost(endpoint: &Endpoint) -> bool {
+    let Ok(host_i_ps) = get_host_ip(&endpoint.url.hostname()) else {
         return false;
     };
     let mut loopback = 0;
-    for hostIP in hostIPs.ToSlice() {
-        if hostIP.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) {
+    for host_ip in host_i_ps.to_slice() {
+        if host_ip.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) {
             loopback += 1;
         }
     }
-    loopback == hostIPs.ToSlice().len()
+    loopback == host_i_ps.to_slice().len()
 }

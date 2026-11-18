@@ -1,39 +1,39 @@
 //! Error mapping: our API error table onto `s3s::S3Error` (code, message, HTTP status, request id).
-use s3lite_types::reloc::api_errors::{APIErrorCode, errorCodes};
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERROR_CODES};
 use s3lite_ctx::Ctx;
-use s3lite_services::cmd::{errorCodeMapExt, toAPIError};
+use s3lite_services::cmd::{ErrorCodeMapExt, to_api_error};
 use s3lite_services::internal::logger;
 use s3lite_types::reloc::api_errors::APIError;
 use s3s::stream::aws_chunked_stream::AwsChunkedStreamError;
 use s3s::{S3Error, S3ErrorCode};
 
 pub(crate) fn from_api(api: APIError) -> S3Error {
-    let code = S3ErrorCode::from_bytes(api.Code.as_bytes()).unwrap_or(S3ErrorCode::InternalError);
-    let mut e = S3Error::with_message(code, api.Description);
-    if let Ok(status) = http::StatusCode::from_u16(api.HTTPStatusCode as u16) {
+    let code = S3ErrorCode::from_bytes(api.code.as_bytes()).unwrap_or(S3ErrorCode::InternalError);
+    let mut e = S3Error::with_message(code, api.description);
+    if let Ok(status) = http::StatusCode::from_u16(api.http_status_code as u16) {
         e.set_status_code(status);
     }
     e
 }
 
 pub(crate) fn from_code(code: APIErrorCode) -> S3Error {
-    from_api(errorCodes.ToAPIErr(code))
+    from_api(ERROR_CODES.to_api_err(code))
 }
 
 /// The table entry of `code` worded with the region of the site where the table does (a malformed authorization header
 /// names the expected region).
 pub(crate) fn from_code_in(region: &str, code: APIErrorCode) -> S3Error {
-    from_api(errorCodes.ToAPIErrWithRegion(code, None, region))
+    from_api(ERROR_CODES.to_api_err_with_region(code, None, region))
 }
 
 /// An error of the object layer or of a helper, mapped through the table; the request id of `ctx` goes into the document.
 pub(crate) fn from_err(ctx: &Ctx, err: &anyhow::Error) -> S3Error {
     let mut e = match chunked_failure(err) {
         Some(failure) => from_chunked(failure),
-        None => from_api(toAPIError(ctx, err)),
+        None => from_api(to_api_error(ctx, err)),
     };
-    if let Some(info) = logger::GetReqInfo(ctx) {
-        e.set_request_id(info.RequestID.clone());
+    if let Some(info) = logger::get_req_info(ctx) {
+        e.set_request_id(info.request_id.clone());
     }
     e
 }

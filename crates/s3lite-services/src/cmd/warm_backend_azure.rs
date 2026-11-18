@@ -12,60 +12,60 @@ use std::sync::Arc;
 const AZURE_ACCESS_TIERS: [&str; 16] =
     ["Archive", "Cold", "Cool", "Hot", "P10", "P15", "P20", "P30", "P4", "P40", "P50", "P6", "P60", "P70", "P80", "Premium"];
 
-pub struct warmBackendAzure {
+pub struct WarmBackendAzure {
     pub tier: CloudTier,
 }
 
 // the configured storage class as an Azure access tier (empty when unset or not a known tier)
-fn accessTier(storageClass: &str) -> String {
-    AZURE_ACCESS_TIERS.iter().find(|t| t.eq_ignore_ascii_case(storageClass)).map_or_default(std::string::ToString::to_string)
+fn access_tier(storage_class: &str) -> String {
+    AZURE_ACCESS_TIERS.iter().find(|t| t.eq_ignore_ascii_case(storage_class)).map_or_default(std::string::ToString::to_string)
 }
 
 
 #[async_trait]
-impl WarmBackend for warmBackendAzure {
-    async fn PutWithMeta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
+impl WarmBackend for WarmBackendAzure {
+    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<RemoteVersionID> {
         let vid = self.tier.put(object, r, length, meta).await?;
-        Ok(remoteVersionID(vid))
+        Ok(RemoteVersionID(vid))
     }
 
-    async fn Put(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<remoteVersionID> {
-        self.PutWithMeta(object, r, length, HashMap::new()).await
+    async fn put(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
+        self.put_with_meta(object, r, length, HashMap::new()).await
     }
 
-    async fn Get(&self, object: &str, _rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
-        if opts.startOffset < 0 {
+    async fn get_value(&self, object: &str, _rv: RemoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+        if opts.start_offset < 0 {
             return Err(anyhow::Error::new(InvalidRange::default()));
         }
-        self.tier.get(object, opts.startOffset, opts.length).await
+        self.tier.get(object, opts.start_offset, opts.length).await
     }
 
-    async fn Remove(&self, object: &str, _rv: remoteVersionID) -> Result<()> {
+    async fn remove_entries(&self, object: &str, _rv: RemoteVersionID) -> Result<()> {
         self.tier.remove(object).await
     }
 
-    async fn InUse(&self) -> Result<bool> {
-        self.tier.inUse().await
+    async fn in_use(&self) -> Result<bool> {
+        self.tier.in_use().await
     }
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct azureConf {
-    pub TierAzure: admin_types::TierAzure,
+pub(crate) struct AzureConf {
+    pub tier_azure: admin_types::TierAzure,
 }
 
-impl azureConf {
-    pub fn Validate(&self) -> Result<()> {
-        let conf = &self.TierAzure;
-        if conf.AccountName.is_empty() {
+impl AzureConf {
+    pub fn ensure_valid(&self) -> Result<()> {
+        let conf = &self.tier_azure;
+        if conf.account_name.is_empty() {
             return Err(anyhow::anyhow!("the account name is required"));
-        } else if !conf.AccountKey.is_empty() && (!conf.SPAuth.TenantID.is_empty() || !conf.SPAuth.ClientID.is_empty() || !conf.SPAuth.ClientSecret.is_empty()) {
+        } else if !conf.account_key.is_empty() && (!conf.sp_auth.tenant_id.is_empty() || !conf.sp_auth.client_id.is_empty() || !conf.sp_auth.client_secret.is_empty()) {
             return Err(anyhow::anyhow!("multiple authentication mechanisms are provided"));
-        } else if conf.AccountKey.is_empty() && (conf.SPAuth.TenantID.is_empty() || conf.SPAuth.ClientID.is_empty() || conf.SPAuth.ClientSecret.is_empty()) {
+        } else if conf.account_key.is_empty() && (conf.sp_auth.tenant_id.is_empty() || conf.sp_auth.client_id.is_empty() || conf.sp_auth.client_secret.is_empty()) {
             return Err(anyhow::anyhow!("no authentication mechanism was provided"));
         }
 
-        if conf.Bucket.is_empty() {
+        if conf.bucket.is_empty() {
             return Err(anyhow::anyhow!("no bucket name was provided"));
         }
 
@@ -74,36 +74,36 @@ impl azureConf {
 
     /// The blob store of the configuration: shared key or service principal credentials, the default or the given
     /// endpoint (plain HTTP endpoints, as of the emulators and test servers, are allowed).
-    pub(crate) fn NewStore(&self) -> Result<Arc<dyn object_store::ObjectStore>> {
-        let conf = &self.TierAzure;
-        self.Validate()?;
+    pub(crate) fn new_store(&self) -> Result<Arc<dyn object_store::ObjectStore>> {
+        let conf = &self.tier_azure;
+        self.ensure_valid()?;
 
         let mut b = MicrosoftAzureBuilder::new()
-            .with_account(conf.AccountName.clone())
-            .with_container_name(conf.Bucket.clone())
-            .with_retry(tierRetryConfig())
-            .with_client_options(tierClientOptions());
-        if !conf.Endpoint.is_empty() {
-            b = b.with_endpoint(conf.Endpoint.clone()).with_allow_http(conf.Endpoint.starts_with("http://"));
+            .with_account(conf.account_name.clone())
+            .with_container_name(conf.bucket.clone())
+            .with_retry(tier_retry_config())
+            .with_client_options(tier_client_options());
+        if !conf.endpoint.is_empty() {
+            b = b.with_endpoint(conf.endpoint.clone()).with_allow_http(conf.endpoint.starts_with("http://"));
         }
-        b = if conf.IsSPEnabled() {
-            b.with_client_secret_authorization(conf.SPAuth.ClientID.clone(), conf.SPAuth.ClientSecret.clone(), conf.SPAuth.TenantID.clone())
+        b = if conf.is_sp_enabled() {
+            b.with_client_secret_authorization(conf.sp_auth.client_id.clone(), conf.sp_auth.client_secret.clone(), conf.sp_auth.tenant_id.clone())
         } else {
-            b.with_access_key(conf.AccountKey.clone())
+            b.with_access_key(conf.account_key.clone())
         };
         Ok(Arc::new(b.build()?))
     }
 }
 
-pub(crate) fn newWarmBackendAzure(conf: admin_types::TierAzure, _: &str) -> Result<warmBackendAzure> {
-    let store = azureConf { TierAzure: conf.clone() }.NewStore()?;
+pub(crate) fn new_warm_backend_azure(conf: admin_types::TierAzure, _: &str) -> Result<WarmBackendAzure> {
+    let store = AzureConf { tier_azure: conf.clone() }.new_store()?;
 
-    Ok(warmBackendAzure {
+    Ok(WarmBackendAzure {
         tier: CloudTier {
             store,
-            Bucket: conf.Bucket.clone(),
-            Prefix: conf.Prefix.trim_end_matches(slashSeparator).to_string(),
-            StorageClass: accessTier(&conf.StorageClass),
+            bucket: conf.bucket.clone(),
+            prefix: conf.prefix.trim_end_matches(SLASH_PATH_SEPARATOR).to_string(),
+            storage_class: access_tier(&conf.storage_class),
         },
     })
 }

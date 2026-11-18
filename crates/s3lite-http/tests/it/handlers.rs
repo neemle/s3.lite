@@ -14,16 +14,16 @@ struct Policy {
 impl Policy {
     /// Installs the policy for `S3LITE_API_TRUSTED_PROXIES=value` ("" = unset) and returns it with the verdict.
     fn set(value: &str) -> (Policy, anyhow::Result<()>) {
-        let guard = env::LockSetEnv();
-        env::SetEnvOn();
+        let guard = env::lock_set_env();
+        env::set_env_on();
         if value.is_empty() {
             // FIXME: Audit that the environment access only happens in single-threaded code.
-            unsafe { std::env::remove_var(h::EnvTrustedProxies) };
+            unsafe { std::env::remove_var(h::ENV_TRUSTED_PROXIES) };
         } else {
             // FIXME: Audit that the environment access only happens in single-threaded code.
-            unsafe { std::env::set_var(h::EnvTrustedProxies, value) };
+            unsafe { std::env::set_var(h::ENV_TRUSTED_PROXIES, value) };
         }
-        let verdict = h::ConfigureSourceIPTrust();
+        let verdict = h::configure_source_ip_trust();
         (Policy { _guard: guard }, verdict)
     }
 }
@@ -31,8 +31,8 @@ impl Policy {
 impl Drop for Policy {
     fn drop(&mut self) {
         // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::remove_var(h::EnvTrustedProxies) };
-        let _ = h::ConfigureSourceIPTrust();
+        unsafe { std::env::remove_var(h::ENV_TRUSTED_PROXIES) };
+        let _ = h::configure_source_ip_trust();
     }
 }
 
@@ -60,53 +60,53 @@ fn request(remote: &str, headers: &[(&str, &str)]) -> Req {
 mod src {
     use super::{h, Req};
 
-    pub fn GetSourceIP(r: &Req) -> String {
-        h::GetSourceIP(&r.view())
+    pub fn get_source_ip(r: &Req) -> String {
+        h::get_source_ip(&r.view())
     }
-    pub fn GetSourceIPRaw(r: &Req) -> String {
-        h::GetSourceIPRaw(&r.view())
+    pub fn get_source_ip_raw(r: &Req) -> String {
+        h::get_source_ip_raw(&r.view())
     }
-    pub fn GetSourceScheme(r: &Req) -> String {
-        h::GetSourceScheme(&r.view())
+    pub fn get_source_scheme(r: &Req) -> String {
+        h::get_source_scheme(&r.view())
     }
-    pub fn TrustsForwardedHeaders(r: &Req) -> bool {
-        h::TrustsForwardedHeaders(&r.view())
+    pub fn trusts_forwarded_headers(r: &Req) -> bool {
+        h::trusts_forwarded_headers(&r.view())
     }
 }
 
 #[test]
 fn an_empty_policy_value_trusts_every_peer() {
-    let (p, trust, err) = h::lookupSourceIPTrust("");
-    assert_eq!(p, h::sourceIPTrust::trustAnyPeer);
+    let (p, trust, err) = h::lookup_source_ip_trust("");
+    assert_eq!(p, h::SourceIPTrust::TrustAnyPeer);
     assert!(err.is_none());
-    assert!(!trust.Contains("1.2.3.4"));
+    assert!(!trust.includes("1.2.3.4"));
 }
 
 #[test]
 fn none_and_off_trust_no_peer_in_any_case_and_spacing() {
     for v in ["none", " NONE ", "off", "Off"] {
-        let (p, _, err) = h::lookupSourceIPTrust(v);
-        assert_eq!(p, h::sourceIPTrust::trustNoPeer, "{v:?}");
+        let (p, _, err) = h::lookup_source_ip_trust(v);
+        assert_eq!(p, h::SourceIPTrust::TrustNoPeer, "{v:?}");
         assert!(err.is_none(), "{v:?}");
     }
 }
 
 #[test]
 fn a_list_of_addresses_and_blocks_trusts_listed_peers_only() {
-    let (p, trust, err) = h::lookupSourceIPTrust("10.0.0.0/8, 192.168.1.7");
-    assert_eq!(p, h::sourceIPTrust::trustListedPeers);
+    let (p, trust, err) = h::lookup_source_ip_trust("10.0.0.0/8, 192.168.1.7");
+    assert_eq!(p, h::SourceIPTrust::TrustListedPeers);
     assert!(err.is_none());
-    assert!(trust.Contains("10.2.3.4") && trust.Contains("192.168.1.7"));
-    assert!(!trust.Contains("192.168.1.8") && !trust.Contains("11.0.0.1"));
+    assert!(trust.includes("10.2.3.4") && trust.includes("192.168.1.7"));
+    assert!(!trust.includes("192.168.1.8") && !trust.includes("11.0.0.1"));
 }
 
 #[test]
 fn a_malformed_list_fails_closed_with_an_error() {
     for v in ["not-an-address", "10.0.0.0/8, nonsense", ",,", " ; "] {
-        let (p, trust, err) = h::lookupSourceIPTrust(v);
-        assert_eq!(p, h::sourceIPTrust::trustNoPeer, "{v:?}");
+        let (p, trust, err) = h::lookup_source_ip_trust(v);
+        assert_eq!(p, h::SourceIPTrust::TrustNoPeer, "{v:?}");
         assert!(err.is_some(), "{v:?} must report an error");
-        assert!(!trust.Contains("10.1.1.1"));
+        assert!(!trust.includes("10.1.1.1"));
     }
 }
 
@@ -115,8 +115,8 @@ fn configure_installs_the_policy_from_the_environment() {
     let (_p, verdict) = Policy::set("none");
     verdict.unwrap();
     let r = request("203.0.113.9:5555", &[("X-Forwarded-For", "1.2.3.4")]);
-    assert!(!src::TrustsForwardedHeaders(&r));
-    assert_eq!(src::GetSourceIP(&r), "203.0.113.9", "no header is believed");
+    assert!(!src::trusts_forwarded_headers(&r));
+    assert_eq!(src::get_source_ip(&r), "203.0.113.9", "no header is believed");
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn configure_reports_a_bad_list_and_leaves_the_server_closed() {
     let (_p, verdict) = Policy::set("bogus");
     assert!(verdict.is_err());
     let r = request("203.0.113.9:5555", &[("X-Forwarded-For", "1.2.3.4")]);
-    assert_eq!(src::GetSourceIP(&r), "203.0.113.9");
+    assert_eq!(src::get_source_ip(&r), "203.0.113.9");
 }
 
 #[test]
@@ -132,8 +132,8 @@ fn default_policy_takes_the_leftmost_forwarded_for_entry() {
     let (_p, v) = Policy::set("");
     v.unwrap();
     let r = request("10.0.0.2:1000", &[("X-Forwarded-For", "198.51.100.1, 10.0.0.9")]);
-    assert_eq!(src::GetSourceIP(&r), "198.51.100.1");
-    assert!(src::TrustsForwardedHeaders(&r));
+    assert_eq!(src::get_source_ip(&r), "198.51.100.1");
+    assert!(src::trusts_forwarded_headers(&r));
 }
 
 #[test]
@@ -141,13 +141,13 @@ fn default_policy_falls_back_to_real_ip_then_rfc7239_then_the_peer() {
     let (_p, v) = Policy::set("");
     v.unwrap();
     let real = request("10.0.0.2:1", &[("X-Real-IP", "198.51.100.7")]);
-    assert_eq!(src::GetSourceIP(&real), "198.51.100.7");
+    assert_eq!(src::get_source_ip(&real), "198.51.100.7");
     let fwd = request("10.0.0.2:1", &[("Forwarded", "for=198.51.100.8;proto=https, for=10.0.0.1")]);
-    assert_eq!(src::GetSourceIP(&fwd), "198.51.100.8");
+    assert_eq!(src::get_source_ip(&fwd), "198.51.100.8");
     let quoted = request("10.0.0.2:1", &[("Forwarded", "for=\"2001:db8::5\"")]);
-    assert_eq!(src::GetSourceIP(&quoted), "[2001:db8::5]", "IPv6 comes back in brackets, quotes stripped");
+    assert_eq!(src::get_source_ip(&quoted), "[2001:db8::5]", "IPv6 comes back in brackets, quotes stripped");
     let none = request("10.0.0.2:1", &[]);
-    assert_eq!(src::GetSourceIP(&none), "10.0.0.2");
+    assert_eq!(src::get_source_ip(&none), "10.0.0.2");
 }
 
 #[test]
@@ -155,15 +155,15 @@ fn ipv6_peers_are_bracketed_and_raw_form_is_not() {
     let (_p, v) = Policy::set("");
     v.unwrap();
     let r = request("[2001:db8::1]:9000", &[]);
-    assert_eq!(src::GetSourceIP(&r), "[2001:db8::1]");
-    assert_eq!(src::GetSourceIPRaw(&r), "2001:db8::1");
+    assert_eq!(src::get_source_ip(&r), "[2001:db8::1]");
+    assert_eq!(src::get_source_ip_raw(&r), "2001:db8::1");
 }
 
 #[test]
 fn a_peer_without_a_port_is_returned_as_is() {
     let (_p, v) = Policy::set("");
     v.unwrap();
-    assert_eq!(src::GetSourceIPRaw(&request("10.1.1.1", &[])), "10.1.1.1");
+    assert_eq!(src::get_source_ip_raw(&request("10.1.1.1", &[])), "10.1.1.1");
 }
 
 #[test]
@@ -171,8 +171,8 @@ fn listed_policy_ignores_headers_from_unlisted_peers() {
     let (_p, v) = Policy::set("10.0.0.0/8");
     v.unwrap();
     let r = request("192.0.2.50:4000", &[("X-Forwarded-For", "6.6.6.6"), ("X-Real-IP", "7.7.7.7")]);
-    assert!(!src::TrustsForwardedHeaders(&r));
-    assert_eq!(src::GetSourceIP(&r), "192.0.2.50");
+    assert!(!src::trusts_forwarded_headers(&r));
+    assert_eq!(src::get_source_ip(&r), "192.0.2.50");
 }
 
 #[test]
@@ -181,8 +181,8 @@ fn listed_policy_reads_the_chain_right_to_left_and_skips_trusted_hops() {
     v.unwrap();
     // the client claims 6.6.6.6 at the left, the real client 198.51.100.4 was appended by the proxy at 10.0.0.1
     let r = request("10.0.0.2:4000", &[("X-Forwarded-For", "6.6.6.6, 198.51.100.4, 10.0.0.1")]);
-    assert!(src::TrustsForwardedHeaders(&r));
-    assert_eq!(src::GetSourceIP(&r), "198.51.100.4", "a forged left-most entry must not win");
+    assert!(src::trusts_forwarded_headers(&r));
+    assert_eq!(src::get_source_ip(&r), "198.51.100.4", "a forged left-most entry must not win");
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn listed_policy_trusts_loopback_peers() {
     let (_p, v) = Policy::set("10.0.0.0/8");
     v.unwrap();
     let r = request("127.0.0.1:4000", &[("X-Real-IP", "198.51.100.9")]);
-    assert_eq!(src::GetSourceIP(&r), "198.51.100.9");
+    assert_eq!(src::get_source_ip(&r), "198.51.100.9");
 }
 
 #[test]
@@ -198,9 +198,9 @@ fn listed_policy_uses_the_last_real_ip_value_and_rfc7239_hops() {
     let (_p, v) = Policy::set("10.0.0.0/8");
     v.unwrap();
     let real = request("10.0.0.2:1", &[("X-Real-IP", "1.1.1.1"), ("X-Real-IP", "198.51.100.10")]);
-    assert_eq!(src::GetSourceIP(&real), "198.51.100.10");
+    assert_eq!(src::get_source_ip(&real), "198.51.100.10");
     let fwd = request("10.0.0.2:1", &[("Forwarded", "for=6.6.6.6, for=198.51.100.11, for=10.0.0.3")]);
-    assert_eq!(src::GetSourceIP(&fwd), "198.51.100.11");
+    assert_eq!(src::get_source_ip(&fwd), "198.51.100.11");
 }
 
 #[test]
@@ -209,40 +209,40 @@ fn listed_policy_gives_up_after_the_hop_budget() {
     v.unwrap();
     let chain = format!("9.9.9.9{}", ", 10.0.0.1".repeat(150));
     let r = request("10.0.0.2:1", &[("X-Forwarded-For", &chain)]);
-    assert_eq!(src::GetSourceIP(&r), "10.0.0.2", "an unreadable chain falls back to the peer, never to the claim");
+    assert_eq!(src::get_source_ip(&r), "10.0.0.2", "an unreadable chain falls back to the peer, never to the claim");
 }
 
 #[test]
 fn canonical_source_ips() {
-    assert_eq!(h::canonicalSourceIP("1.2.3.4:80"), "1.2.3.4");
-    assert_eq!(h::canonicalSourceIP("[2001:db8::1]:443"), "2001:db8::1");
-    assert_eq!(h::canonicalSourceIP("[2001:db8::1]"), "2001:db8::1");
-    assert_eq!(h::canonicalSourceIP("fe80::1%eth0"), "fe80::1");
-    assert_eq!(h::canonicalSourceIP("::ffff:1.2.3.4"), "1.2.3.4");
-    assert_eq!(h::canonicalSourceIP(" 5.6.7.8 "), "5.6.7.8");
-    assert_eq!(h::canonicalSourceIP("unknown"), "");
-    assert_eq!(h::canonicalSourceIP(""), "");
+    assert_eq!(h::canonical_source_ip("1.2.3.4:80"), "1.2.3.4");
+    assert_eq!(h::canonical_source_ip("[2001:db8::1]:443"), "2001:db8::1");
+    assert_eq!(h::canonical_source_ip("[2001:db8::1]"), "2001:db8::1");
+    assert_eq!(h::canonical_source_ip("fe80::1%eth0"), "fe80::1");
+    assert_eq!(h::canonical_source_ip("::ffff:1.2.3.4"), "1.2.3.4");
+    assert_eq!(h::canonical_source_ip(" 5.6.7.8 "), "5.6.7.8");
+    assert_eq!(h::canonical_source_ip("unknown"), "");
+    assert_eq!(h::canonical_source_ip(""), "");
 }
 
 #[test]
 fn split_host_port_follows_net_split_host_port() {
-    assert_eq!(h::net_SplitHostPort("a:1"), Some(("a".into(), "1".into())));
-    assert_eq!(h::net_SplitHostPort("[::1]:80"), Some(("::1".into(), "80".into())));
-    assert_eq!(h::net_SplitHostPort("a"), None);
-    assert_eq!(h::net_SplitHostPort("::1"), None);
-    assert_eq!(h::net_SplitHostPort("[::1]"), None);
-    assert_eq!(h::net_SplitHostPort("[::1]x:1"), None);
+    assert_eq!(h::net_split_host_port("a:1"), Some(("a".into(), "1".into())));
+    assert_eq!(h::net_split_host_port("[::1]:80"), Some(("::1".into(), "80".into())));
+    assert_eq!(h::net_split_host_port("a"), None);
+    assert_eq!(h::net_split_host_port("::1"), None);
+    assert_eq!(h::net_split_host_port("[::1]"), None);
+    assert_eq!(h::net_split_host_port("[::1]x:1"), None);
 }
 
 #[test]
 fn the_scheme_comes_from_the_forwarding_headers_in_order() {
-    assert_eq!(src::GetSourceScheme(&request("a:1", &[("X-Forwarded-Proto", "HTTPS")])), "https");
-    assert_eq!(src::GetSourceScheme(&request("a:1", &[("X-Forwarded-Scheme", "Http")])), "http");
-    assert_eq!(src::GetSourceScheme(&request("a:1", &[("Forwarded", "for=1.2.3.4;proto=https")])), "https");
-    assert_eq!(src::GetSourceScheme(&request("a:1", &[("Forwarded", "for=1.2.3.4")])), "");
-    assert_eq!(src::GetSourceScheme(&request("a:1", &[])), "");
+    assert_eq!(src::get_source_scheme(&request("a:1", &[("X-Forwarded-Proto", "HTTPS")])), "https");
+    assert_eq!(src::get_source_scheme(&request("a:1", &[("X-Forwarded-Scheme", "Http")])), "http");
+    assert_eq!(src::get_source_scheme(&request("a:1", &[("Forwarded", "for=1.2.3.4;proto=https")])), "https");
+    assert_eq!(src::get_source_scheme(&request("a:1", &[("Forwarded", "for=1.2.3.4")])), "");
+    assert_eq!(src::get_source_scheme(&request("a:1", &[])), "");
     let both = request("a:1", &[("X-Forwarded-Proto", "http"), ("Forwarded", "for=1.2.3.4;proto=https")]);
-    assert_eq!(src::GetSourceScheme(&both), "http", "X-Forwarded-Proto wins over Forwarded");
+    assert_eq!(src::get_source_scheme(&both), "http", "X-Forwarded-Proto wins over Forwarded");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -278,8 +278,8 @@ async fn the_forwarder_relays_the_request_and_adds_the_forwarding_headers() {
     let (_p, v) = Policy::set("");
     v.unwrap();
     let (_srv, addr) = serve(upstream()).await;
-    let f = h::NewForwarder(h::Forwarder::default());
-    let resp = f.ServeHTTP(proxied(addr, "203.0.113.5:4444", &[("X-Custom", "keep")])).await;
+    let f = h::new_forwarder(h::Forwarder::default());
+    let resp = f.serve_http(proxied(addr, "203.0.113.5:4444", &[("X-Custom", "keep")])).await;
     assert_eq!(resp.status(), 200);
     let got = lines(&resp);
     assert_eq!(got[0], "POST /obj/a?x=1");
@@ -296,8 +296,8 @@ async fn an_existing_real_ip_is_kept_when_forwarded_headers_are_trusted() {
     let (_p, v) = Policy::set("");
     v.unwrap();
     let (_srv, addr) = serve(upstream()).await;
-    let f = h::NewForwarder(h::Forwarder::default());
-    let resp = f.ServeHTTP(proxied(addr, "203.0.113.5:4444", &[("X-Real-IP", "198.51.100.2")])).await;
+    let f = h::new_forwarder(h::Forwarder::default());
+    let resp = f.serve_http(proxied(addr, "203.0.113.5:4444", &[("X-Real-IP", "198.51.100.2")])).await;
     assert_eq!(lines(&resp)[2], "X-Real-IP=198.51.100.2");
 }
 
@@ -306,8 +306,8 @@ async fn an_untrusted_client_cannot_inject_a_real_ip() {
     let (_p, v) = Policy::set("none");
     v.unwrap();
     let (_srv, addr) = serve(upstream()).await;
-    let f = h::NewForwarder(h::Forwarder::default());
-    let resp = f.ServeHTTP(proxied(addr, "203.0.113.5:4444", &[("X-Real-IP", "6.6.6.6")])).await;
+    let f = h::new_forwarder(h::Forwarder::default());
+    let resp = f.serve_http(proxied(addr, "203.0.113.5:4444", &[("X-Real-IP", "6.6.6.6")])).await;
     assert_eq!(lines(&resp)[2], "X-Real-IP=203.0.113.5", "the claim is replaced by the TCP peer");
 }
 
@@ -316,8 +316,8 @@ async fn pass_host_keeps_the_original_host_header() {
     let (_p, v) = Policy::set("");
     v.unwrap();
     let (_srv, addr) = serve(upstream()).await;
-    let f = h::NewForwarder(h::Forwarder { PassHost: true, ..Default::default() });
-    let resp = f.ServeHTTP(proxied(addr, "203.0.113.5:1", &[("Host", "public.example:8443")])).await;
+    let f = h::new_forwarder(h::Forwarder { pass_host: true, ..Default::default() });
+    let resp = f.serve_http(proxied(addr, "203.0.113.5:1", &[("Host", "public.example:8443")])).await;
     assert_eq!(lines(&resp)[1], "Host=public.example:8443");
 }
 
@@ -329,8 +329,8 @@ async fn a_dead_upstream_is_a_502_reported_to_the_logger() {
     };
     let logged = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
     let sink = logged.clone();
-    let f = h::NewForwarder(h::Forwarder { Logger: Some(Arc::new(move |e| sink.lock().push(e.to_string()))), ..Default::default() });
-    let resp = f.ServeHTTP(proxied(dead, "203.0.113.5:1", &[])).await;
+    let f = h::new_forwarder(h::Forwarder { logger: Some(Arc::new(move |e| sink.lock().push(e.to_string()))), ..Default::default() });
+    let resp = f.serve_http(proxied(dead, "203.0.113.5:1", &[])).await;
     assert_eq!(resp.status(), 502);
     assert_eq!(logged.lock().len(), 1);
 }
@@ -342,8 +342,8 @@ async fn a_custom_error_handler_decides_the_answer() {
         l.local_addr().unwrap()
     };
     let eh: h::ForwarderErrorHandler = Arc::new(|_req, _err| http::Response::builder().status(504).body(Bytes::from_static(b"custom")).unwrap());
-    let f = h::NewForwarder(h::Forwarder { ErrorHandler: Some(eh), ..Default::default() });
-    let resp = f.ServeHTTP(proxied(dead, "203.0.113.5:1", &[])).await;
+    let f = h::new_forwarder(h::Forwarder { error_handler: Some(eh), ..Default::default() });
+    let resp = f.serve_http(proxied(dead, "203.0.113.5:1", &[])).await;
     assert_eq!((resp.status().as_u16(), resp.body().as_ref()), (504, &b"custom"[..]));
 }
 
@@ -355,10 +355,10 @@ fn ipv6_zones_are_dropped_from_client_addresses() {
 
 #[test]
 fn the_buffer_pool_hands_out_buffers_of_the_requested_size() {
-    let pool = h::newBufPool(1024);
-    let b = pool.Get();
+    let pool = h::new_buf_pool(1024);
+    let b = pool.get_value();
     assert_eq!(b.len(), 1024);
-    pool.Put(b);
-    let again = pool.Get();
+    pool.put(b);
+    let again = pool.get_value();
     assert_eq!(again.len(), 1024);
 }

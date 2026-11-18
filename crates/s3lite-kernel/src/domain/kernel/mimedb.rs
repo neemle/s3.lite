@@ -11,14 +11,14 @@ static DB: LazyLock<HashMap<&'static str, (&'static str, bool)>> = LazyLock::new
 
 /// TypeByExtension resolves the extension to its respective content-type
 /// ("application/octet-stream" when unknown). Like Go only ONE leading dot is removed and the lookup is lower-cased.
-pub fn TypeByExtension(ext: &str) -> String {
+pub fn type_by_extension(ext: &str) -> String {
     // Set default to "application/octet-stream".
-    let mut contentType = "application/octet-stream";
+    let mut content_type = "application/octet-stream";
     if !ext.is_empty() {
         let e = ext.strip_prefix('.').unwrap_or(ext).to_lowercase();
         if let Some((ct, _)) = DB.get(e.as_str()) {
-            contentType = ct;
+            content_type = ct;
         }
     }
-    contentType.to_string()
+    content_type.to_string()
 }

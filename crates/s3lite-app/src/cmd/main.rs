@@ -15,42 +15,42 @@ use s3lite_api::pkg::words;
 use super::cli;
 
 /// The names of the commands close to a mistyped one: prefix matches plus the ones one or two typos away.
-fn findClosestCommands(command: &str) -> Vec<String> {
-    let mut tree = trie::NewTrie();
+fn find_closest_commands(command: &str) -> Vec<String> {
+    let mut tree = trie::new_trie();
     for name in cli::COMMAND_NAMES {
-        tree.Insert(name);
+        tree.insert(name);
     }
-    let mut closestCommands: Vec<String> = tree.PrefixMatch(command);
-    closestCommands.sort();
+    let mut closest_commands: Vec<String> = tree.prefix_match(command);
+    closest_commands.sort();
     // Suggest other close commands - allow missed, wrongly added and even transposed characters
-    for value in tree.Walk(tree.Root()) {
-        if closestCommands.partition_point(|s| s.as_str() < value.as_str()) < closestCommands.len() {
+    for value in tree.walk(tree.root()) {
+        if closest_commands.partition_point(|s| s.as_str() < value.as_str()) < closest_commands.len() {
             continue;
         }
         // 2 is arbitrary and represents the max allowed number of typed errors
-        if words::DamerauLevenshteinDistance(command, &value) < 2 {
-            closestCommands.push(value);
+        if words::damerau_levenshtein_distance(command, &value) < 2 {
+            closest_commands.push(value);
         }
     }
-    closestCommands
+    closest_commands
 }
 
 /// The message of an unknown command, with the commands it may have meant.
-fn commandNotFound(appName: &str, command: &str) {
-    console::Printf(&format!("\u{2018}{command}\u{2019} is not a {appName} sub-command. See \u{2018}{appName} --help\u{2019}.\n"));
-    let closestCommands = findClosestCommands(command);
-    if !closestCommands.is_empty() {
-        console::Println("");
-        console::Println("Did you mean one of these?");
-        for cmd in closestCommands.iter() {
-            console::Printf(&format!("\t\u{2018}{cmd}\u{2019}\n"));
+fn command_not_found(app_name: &str, command: &str) {
+    console::printf(&format!("\u{2018}{command}\u{2019} is not a {app_name} sub-command. See \u{2018}{app_name} --help\u{2019}.\n"));
+    let closest_commands = find_closest_commands(command);
+    if !closest_commands.is_empty() {
+        console::println("");
+        console::println("Did you mean one of these?");
+        for cmd in closest_commands.iter() {
+            console::printf(&format!("\t\u{2018}{cmd}\u{2019}\n"));
         }
     }
 }
 
 /// Parses the command line and runs the command it names.
-fn run(app: App, appName: &str, args: &[String]) -> Result<()> {
-    let parsed = match cli::parse(appName, args) {
+fn run(app: App, app_name: &str, args: &[String]) -> Result<()> {
+    let parsed = match cli::parse(app_name, args) {
         Ok(Some(parsed)) => parsed,
         Ok(None) => return Ok(()),
         Err(err) => {
@@ -59,63 +59,63 @@ fn run(app: App, appName: &str, args: &[String]) -> Result<()> {
         }
     };
     if parsed.version {
-        printSrvVersion(appName);
+        print_srv_version(app_name);
         return Ok(());
     }
     match parsed.command {
-        Some(command) => runCommand(app, appName, &parsed.global, command),
+        Some(command) => run_command(app, app_name, &parsed.global, command),
         None => {
-            let _ = cli::command(appName).print_help();
+            let _ = cli::command(app_name).print_help();
         }
     }
     Ok(())
 }
 
 /// Runs one sub-command of the command line.
-fn runCommand(app: App, appName: &str, global: &cli::GlobalArgs, command: cli::Commands) {
+fn run_command(app: App, app_name: &str, global: &cli::GlobalArgs, command: cli::Commands) {
     match command {
         // serverMain is async in the Rust port; run it to completion from the (sync) command.
-        cli::Commands::Server(server) => s3lite_rt::block_on(serverMain(app, &cli::StartArgs::server(global, server))),
-        cli::Commands::FmtGen(fmtGen) => fmtGenMain(app, &cli::StartArgs::fmt_gen(global, &fmtGen), &fmtGen.deployment_id),
-        cli::Commands::Healthcheck(health) => healthcheckMain(app, global, &health),
+        cli::Commands::Server(server) => s3lite_rt::block_on(server_main(app, &cli::StartArgs::server(global, server))),
+        cli::Commands::FmtGen(fmt_gen) => fmt_gen_main(app, &cli::StartArgs::fmt_gen(global, &fmt_gen), &fmt_gen.deployment_id),
+        cli::Commands::Healthcheck(health) => healthcheck_main(app, global, &health),
         cli::Commands::External(command) => {
-            commandNotFound(appName, command.first().map(String::as_str).unwrap_or(""));
+            command_not_found(app_name, command.first().map(String::as_str).unwrap_or(""));
             std::process::exit(1);
         }
     }
 }
 
-pub(crate) fn startupBanner(banner: &mut dyn std::io::Write) {
-    let _ = writeln!(banner, "{}", color::Blue("Copyright:") + &color::Bold(&format!(" 2015-{upstreamCopyrightEndYear} MinIO, Inc.")));
-    let _ = writeln!(banner, "{}", color::Blue("Modifications:") + &color::Bold(&format!(" Copyright {}-{} PGSTY", forkCopyrightStartYear, copyrightEndYear())));
-    let _ = writeln!(banner, "{}", color::Blue("License:") + &color::Bold(&format!(" {SrvLicense}")));
-    let _ = writeln!(banner, "{}", color::Blue("Version:") + &color::Bold(&format!(" {} ({} {}/{})", ReleaseTag, "rustc", std::env::consts::OS, std::env::consts::ARCH))); // runtime.Version() -> no Rust counterpart
+pub(crate) fn startup_banner(banner: &mut dyn std::io::Write) {
+    let _ = writeln!(banner, "{}", color::blue("Copyright:") + &color::bold(&format!(" 2015-{UPSTREAM_COPYRIGHT_END_YEAR} MinIO, Inc.")));
+    let _ = writeln!(banner, "{}", color::blue("Modifications:") + &color::bold(&format!(" Copyright {}-{} PGSTY", FORK_COPYRIGHT_START_YEAR, copyright_end_year())));
+    let _ = writeln!(banner, "{}", color::blue("License:") + &color::bold(&format!(" {SRV_LICENSE}")));
+    let _ = writeln!(banner, "{}", color::blue("Version:") + &color::bold(&format!(" {} ({} {}/{})", RELEASE_TAG, "rustc", std::env::consts::OS, std::env::consts::ARCH))); // runtime.Version() -> no Rust counterpart
 }
 
-pub(crate) fn versionBanner(appName: &str) -> std::io::Cursor<Vec<u8>> {
+pub(crate) fn version_banner(app_name: &str) -> std::io::Cursor<Vec<u8>> {
     let mut banner = String::new();
-    banner.push_str(&format!("{}\n", color::Bold(&format!("{appName} version {ReleaseTag} (commit-id={CommitID})"))));
-    banner.push_str(&format!("{}\n", color::Blue("Runtime:") + &color::Bold(&format!(" {} {}/{}", "rustc", std::env::consts::OS, std::env::consts::ARCH)))); // runtime.Version() -> no Rust counterpart
-    banner.push_str(&format!("{}\n", color::Blue("License:") + &color::Bold(" GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html")));
-    banner.push_str(&format!("{}\n", color::Blue("Copyright:") + &color::Bold(&format!(" 2015-{upstreamCopyrightEndYear} MinIO, Inc."))));
-    banner.push_str(&format!("{}\n", color::Blue("Modifications:") + &color::Bold(&format!(" Copyright {}-{} PGSTY", forkCopyrightStartYear, copyrightEndYear()))));
-    banner.push_str(&format!("{}\n", color::Blue("Source compatibility:") + &color::Bold(" based on s3.lite technology")));
+    banner.push_str(&format!("{}\n", color::bold(&format!("{app_name} version {RELEASE_TAG} (commit-id={COMMIT_ID})"))));
+    banner.push_str(&format!("{}\n", color::blue("Runtime:") + &color::bold(&format!(" {} {}/{}", "rustc", std::env::consts::OS, std::env::consts::ARCH)))); // runtime.Version() -> no Rust counterpart
+    banner.push_str(&format!("{}\n", color::blue("License:") + &color::bold(" GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html")));
+    banner.push_str(&format!("{}\n", color::blue("Copyright:") + &color::bold(&format!(" 2015-{UPSTREAM_COPYRIGHT_END_YEAR} MinIO, Inc."))));
+    banner.push_str(&format!("{}\n", color::blue("Modifications:") + &color::bold(&format!(" Copyright {}-{} PGSTY", FORK_COPYRIGHT_START_YEAR, copyright_end_year()))));
+    banner.push_str(&format!("{}\n", color::blue("Source compatibility:") + &color::bold(" based on s3.lite technology")));
     std::io::Cursor::new(banner.into_bytes())
 }
 
-pub(crate) fn printSrvVersion(appName: &str) {
-    let mut r = versionBanner(appName);
+pub(crate) fn print_srv_version(app_name: &str) {
+    let mut r = version_banner(app_name);
     let _ = std::io::copy(&mut r, &mut std::io::stdout());
 }
 
-pub(crate) static debugNoExit: LazyLock<bool> = LazyLock::new(|| env::Get("_S3LITE_DEBUG_NO_EXIT", "") != "");
+pub(crate) static DEBUG_NO_EXIT: LazyLock<bool> = LazyLock::new(|| env::get_value("_S3LITE_DEBUG_NO_EXIT", "") != "");
 
 // Main is the s3.lite server entry point.
-pub(crate) fn Main(app: App, args: Vec<String>) {
+pub(crate) fn main(app: App, args: Vec<String>) {
     // Set the s3.lite app name.
-    let appName = std::path::Path::new(&args[0]).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let app_name = std::path::Path::new(&args[0]).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
 
-    if *debugNoExit {
+    if *DEBUG_NO_EXIT {
         let freeze = |_: i32| {
             // Infinite blocking op
             loop {
@@ -124,12 +124,12 @@ pub(crate) fn Main(app: App, args: Vec<String>) {
         };
 
         // Override the logger os.Exit()
-        *logger::ExitFunc.write() = Arc::new(freeze);
+        *logger::EXIT_FUNC.write() = Arc::new(freeze);
 
         // defer func() { if err := recover(); ... freeze(-1) }()
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             // Run the app - exit on error.
-            if let Err(_err) = run(app, &appName, &args) {
+            if let Err(_err) = run(app, &app_name, &args) {
                 std::process::exit(1);
             }
         }));
@@ -143,7 +143,7 @@ pub(crate) fn Main(app: App, args: Vec<String>) {
     }
 
     // Run the app - exit on error.
-    if let Err(_err) = run(app, &appName, &args) {
+    if let Err(_err) = run(app, &app_name, &args) {
         std::process::exit(1); //nolint:gocritic
     }
 }

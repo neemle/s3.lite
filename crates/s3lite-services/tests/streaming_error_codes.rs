@@ -2,7 +2,6 @@
 //! through the object layer; `toAPIErrorCode` must still see the typed error. Found by the live smoke
 //! (scripts/smoke/chunked_cases.py): a bad chunk signature answered 500 InternalError instead of 403 because the typed
 //! copy `toAPIErrorCode` takes first flattened the `Shared` payload to its text.
-#![allow(non_snake_case)]
 use s3lite_ctx::Ctx;
 use s3lite_errkit::Shared;
 use s3lite_kernel::internal::ioutil::HardLimitError;
@@ -16,20 +15,20 @@ fn as_read_error(err: anyhow::Error) -> anyhow::Error {
 #[test]
 fn bad_chunk_signature_from_a_reader_is_signature_does_not_match() {
     let err = as_read_error(RequestError::SignatureMismatch.into());
-    assert_eq!(toAPIErrorCode(&Ctx::background(), &err), ErrSignatureDoesNotMatch);
-    assert_eq!(toAPIError(&Ctx::background(), &err).Code, "SignatureDoesNotMatch");
+    assert_eq!(to_api_error_code(&Ctx::background(), &err), ERR_SIGNATURE_DOES_NOT_MATCH);
+    assert_eq!(to_api_error(&Ctx::background(), &err).code, "SignatureDoesNotMatch");
 }
 
 #[test]
 fn shared_error_itself_maps_like_the_original() {
     let err = Shared::new(RequestError::SignatureMismatch.into()).error();
-    assert_eq!(toAPIErrorCode(&Ctx::background(), &err), ErrSignatureDoesNotMatch);
+    assert_eq!(to_api_error_code(&Ctx::background(), &err), ERR_SIGNATURE_DOES_NOT_MATCH);
 }
 
 #[test]
 fn decoded_length_overread_from_a_reader_is_excess_data() {
     let err = as_read_error(HardLimitError::Overread.into());
-    assert_eq!(toAPIErrorCode(&Ctx::background(), &err), ErrExcessData);
+    assert_eq!(to_api_error_code(&Ctx::background(), &err), ERR_EXCESS_DATA);
 }
 
 // The copy `toAPIErrorCode` used to take kept registered types only: a plain typed error that was not registered became 500.
@@ -37,25 +36,25 @@ fn decoded_length_overread_from_a_reader_is_excess_data() {
 fn plain_typed_errors_keep_their_api_code() {
     let ctx = Ctx::background();
     let cases: Vec<(anyhow::Error, APIErrorCode)> = vec![
-        (RequestError::SignatureMismatch.into(), ErrSignatureDoesNotMatch),
-        (RequestError::InvalidArgument.into(), ErrAdminInvalidArgument),
-        (RequestError::DataTooLarge.into(), ErrEntityTooLarge),
-        (IamError::NoSuchUser.into(), ErrAdminNoSuchUser),
-        (IamError::NoSuchPolicy.into(), ErrAdminNoSuchPolicy),
-        (HardLimitError::Overread.into(), ErrExcessData),
-        (anyhow::Error::from(std::io::Error::other(HardLimitError::Overread)), ErrExcessData),
-        (anyhow::Error::from(std::io::Error::other(RequestError::SignatureMismatch)), ErrSignatureDoesNotMatch),
-        (anyhow::Error::new(IamError::NoSuchUser).context("while loading"), ErrAdminNoSuchUser),
+        (RequestError::SignatureMismatch.into(), ERR_SIGNATURE_DOES_NOT_MATCH),
+        (RequestError::InvalidArgument.into(), ERR_ADMIN_INVALID_ARGUMENT),
+        (RequestError::DataTooLarge.into(), ERR_ENTITY_TOO_LARGE),
+        (IamError::NoSuchUser.into(), ERR_ADMIN_NO_SUCH_USER),
+        (IamError::NoSuchPolicy.into(), ERR_ADMIN_NO_SUCH_POLICY),
+        (HardLimitError::Overread.into(), ERR_EXCESS_DATA),
+        (anyhow::Error::from(std::io::Error::other(HardLimitError::Overread)), ERR_EXCESS_DATA),
+        (anyhow::Error::from(std::io::Error::other(RequestError::SignatureMismatch)), ERR_SIGNATURE_DOES_NOT_MATCH),
+        (anyhow::Error::new(IamError::NoSuchUser).context("while loading"), ERR_ADMIN_NO_SUCH_USER),
     ];
     for (err, want) in cases {
-        assert_eq!(toAPIErrorCode(&ctx, &err), want, "{err:?}");
+        assert_eq!(to_api_error_code(&ctx, &err), want, "{err:?}");
     }
 }
 
 #[test]
 fn hard_limit_reader_overread_is_typed_all_the_way_to_excess_data() {
     use std::io::Read;
-    let mut r = s3lite_kernel::internal::ioutil::HardLimitReader(Box::new(std::io::Cursor::new(vec![7u8; 10])), 5);
+    let mut r = s3lite_kernel::internal::ioutil::hard_limit_reader(Box::new(std::io::Cursor::new(vec![7u8; 10])), 5);
     let mut buf = [0u8; 64];
     let err = loop {
         match r.read(&mut buf) {
@@ -64,5 +63,5 @@ fn hard_limit_reader_overread_is_typed_all_the_way_to_excess_data() {
             Err(e) => break anyhow::Error::from(e),
         }
     };
-    assert_eq!(toAPIErrorCode(&Ctx::background(), &err), ErrExcessData);
+    assert_eq!(to_api_error_code(&Ctx::background(), &err), ERR_EXCESS_DATA);
 }

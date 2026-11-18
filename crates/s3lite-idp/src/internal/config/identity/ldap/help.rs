@@ -4,112 +4,112 @@ use super::*;
 use crate::internal::config;
 
 // Help template for LDAP identity feature.
-pub fn defaultHelpPostfix(key: &str) -> String {
-    config::DefaultHelpPostfix(&DefaultKVS, key)
+pub fn default_help_postfix(key: &str) -> String {
+    config::default_help_postfix(&DEFAULT_KVS, key)
 }
 
-pub static Help: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
+pub static HELP: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
-            Key: ServerAddr.to_string(),
-            Description: format!("{}{}", r#"AD/LDAP server address e.g. "myldap.com" or "myldapserver.com:636""#, defaultHelpPostfix(ServerAddr)),
-            Type: "address".to_string(),
-            Sensitive: true,
+            key: SERVER_ADDR.to_string(),
+            description: format!("{}{}", r#"AD/LDAP server address e.g. "myldap.com" or "myldapserver.com:636""#, default_help_postfix(SERVER_ADDR)),
+            type_: "address".to_string(),
+            sensitive: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: SRVRecordName.to_string(),
-            Description: format!("{}{}", r#"DNS SRV record name for LDAP service, if given, must be one of "ldap", "ldaps" or "on""#, defaultHelpPostfix(SRVRecordName)),
-            Optional: true,
-            Type: "string".to_string(),
-            Sensitive: false,
+            key: SRV_RECORD_NAME.to_string(),
+            description: format!("{}{}", r#"DNS SRV record name for LDAP service, if given, must be one of "ldap", "ldaps" or "on""#, default_help_postfix(SRV_RECORD_NAME)),
+            optional: true,
+            type_: "string".to_string(),
+            sensitive: false,
             ..Default::default()
         },
         config::HelpKV {
-            Key: LookupBindDN.to_string(),
-            Description: format!("{}{}", "DN for LDAP read-only service account used to perform DN and group lookups", defaultHelpPostfix(LookupBindDN)),
-            Optional: true,
-            Type: "string".to_string(),
-            Sensitive: true,
+            key: LOOKUP_BIND_DN.to_string(),
+            description: format!("{}{}", "DN for LDAP read-only service account used to perform DN and group lookups", default_help_postfix(LOOKUP_BIND_DN)),
+            optional: true,
+            type_: "string".to_string(),
+            sensitive: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: LookupBindPassword.to_string(),
-            Description: format!("{}{}", "Password for LDAP read-only service account used to perform DN and group lookups", defaultHelpPostfix(LookupBindPassword)),
-            Optional: true,
-            Type: "string".to_string(),
-            Sensitive: true,
-            Secret: true,
+            key: LOOKUP_BIND_PASSWORD.to_string(),
+            description: format!("{}{}", "Password for LDAP read-only service account used to perform DN and group lookups", default_help_postfix(LOOKUP_BIND_PASSWORD)),
+            optional: true,
+            type_: "string".to_string(),
+            sensitive: true,
+            secret: true,
             ..Default::default()
         },
         config::HelpKV {
-            Key: UserDNSearchBaseDN.to_string(),
-            Description: format!("{}{}", r#"";" separated list of user search base DNs e.g. "dc=myldapserver,dc=com""#, defaultHelpPostfix(UserDNSearchBaseDN)),
-            Optional: true,
-            Type: "list".to_string(),
+            key: USER_DN_SEARCH_BASE_DN.to_string(),
+            description: format!("{}{}", r#"";" separated list of user search base DNs e.g. "dc=myldapserver,dc=com""#, default_help_postfix(USER_DN_SEARCH_BASE_DN)),
+            optional: true,
+            type_: "list".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: UserDNSearchFilter.to_string(),
-            Description: format!("{}{}", "Search filter to lookup user DN", defaultHelpPostfix(UserDNSearchFilter)),
-            Optional: true,
-            Type: "string".to_string(),
+            key: USER_DN_SEARCH_FILTER.to_string(),
+            description: format!("{}{}", "Search filter to lookup user DN", default_help_postfix(USER_DN_SEARCH_FILTER)),
+            optional: true,
+            type_: "string".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: UserDNAttributes.to_string(),
-            Description: format!("{}{}", r#""," separated list of user DN attributes e.g. "uid,cn,mail,sshPublicKey""#, defaultHelpPostfix(UserDNAttributes)),
-            Optional: true,
-            Type: "list".to_string(),
+            key: USER_DN_ATTRIBUTES.to_string(),
+            description: format!("{}{}", r#""," separated list of user DN attributes e.g. "uid,cn,mail,sshPublicKey""#, default_help_postfix(USER_DN_ATTRIBUTES)),
+            optional: true,
+            type_: "list".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: GroupSearchFilter.to_string(),
-            Description: format!("{}{}", r#"search filter for groups e.g. "(&(objectclass=groupOfNames)(memberUid=%s))""#, defaultHelpPostfix(GroupSearchFilter)),
-            Optional: true,
-            Type: "string".to_string(),
+            key: GROUP_SEARCH_FILTER.to_string(),
+            description: format!("{}{}", r#"search filter for groups e.g. "(&(objectclass=groupOfNames)(memberUid=%s))""#, default_help_postfix(GROUP_SEARCH_FILTER)),
+            optional: true,
+            type_: "string".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: GroupSearchBaseDN.to_string(),
-            Description: format!("{}{}", r#"";" separated list of group search base DNs e.g. "dc=myldapserver,dc=com""#, defaultHelpPostfix(GroupSearchBaseDN)),
-            Optional: true,
-            Type: "list".to_string(),
+            key: GROUP_SEARCH_BASE_DN.to_string(),
+            description: format!("{}{}", r#"";" separated list of group search base DNs e.g. "dc=myldapserver,dc=com""#, default_help_postfix(GROUP_SEARCH_BASE_DN)),
+            optional: true,
+            type_: "list".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: TLSSkipVerify.to_string(),
-            Description: format!("{}{}", "trust server TLS without verification", defaultHelpPostfix(TLSSkipVerify)),
-            Optional: true,
-            Type: "on|off".to_string(),
+            key: TLS_SKIP_VERIFY.to_string(),
+            description: format!("{}{}", "trust server TLS without verification", default_help_postfix(TLS_SKIP_VERIFY)),
+            optional: true,
+            type_: "on|off".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: ServerInsecure.to_string(),
-            Description: format!("{}{}", "allow plain text connection to AD/LDAP server", defaultHelpPostfix(ServerInsecure)),
-            Optional: true,
-            Type: "on|off".to_string(),
+            key: SERVER_INSECURE.to_string(),
+            description: format!("{}{}", "allow plain text connection to AD/LDAP server", default_help_postfix(SERVER_INSECURE)),
+            optional: true,
+            type_: "on|off".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: ServerStartTLS.to_string(),
-            Description: format!("{}{}", "use StartTLS connection to AD/LDAP server", defaultHelpPostfix(ServerStartTLS)),
-            Optional: true,
-            Type: "on|off".to_string(),
+            key: SERVER_START_TLS.to_string(),
+            description: format!("{}{}", "use StartTLS connection to AD/LDAP server", default_help_postfix(SERVER_START_TLS)),
+            optional: true,
+            type_: "on|off".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: STSTrustedProxies.to_string(),
-            Description: format!("{}{}", "comma/semicolon/whitespace-separated list of trusted proxy IPs or CIDRs whose forwarded client IP headers may be used for LDAP STS rate limiting", defaultHelpPostfix(STSTrustedProxies)),
-            Optional: true,
-            Type: "list".to_string(),
+            key: STS_TRUSTED_PROXIES.to_string(),
+            description: format!("{}{}", "comma/semicolon/whitespace-separated list of trusted proxy IPs or CIDRs whose forwarded client IP headers may be used for LDAP STS rate limiting", default_help_postfix(STS_TRUSTED_PROXIES)),
+            optional: true,
+            type_: "list".to_string(),
             ..Default::default()
         },
         config::HelpKV {
-            Key: config::Comment.to_string(),
-            Description: config::DefaultComment.to_string(),
-            Optional: true,
-            Type: "sentence".to_string(),
+            key: config::COMMENT.to_string(),
+            description: config::DEFAULT_COMMENT.to_string(),
+            optional: true,
+            type_: "sentence".to_string(),
             ..Default::default()
         },
     ])

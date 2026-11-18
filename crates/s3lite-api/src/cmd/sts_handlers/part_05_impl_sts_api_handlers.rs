@@ -8,96 +8,96 @@ use super::*;
 
 /// The claims of the credentials of an LDAP login: the expiry, the user (normalized DN, actual DN and login name) and the
 /// attributes the lookup found (as `ldap:<attribute>`).
-fn ldapClaims(claims: &mut stsClaims, lookup: &xldap::DNSearchResult, username: &str, expiry: std::time::Duration) {
-    claims.insert(expClaim.to_string(), serde_json::json!((UTCNow() + chrono::Duration::from_std(expiry).unwrap_or_default()).timestamp()));
-    claims.insert(ldapUser.to_string(), serde_json::json!(lookup.NormDN));
-    claims.insert(ldapActualUser.to_string(), serde_json::json!(lookup.ActualDN));
-    claims.insert(ldapUserN.to_string(), serde_json::json!(username));
+fn ldap_claims(claims: &mut StsClaims, lookup: &xldap::DNSearchResult, username: &str, expiry: std::time::Duration) {
+    claims.insert(EXP_CLAIM.to_string(), serde_json::json!((utc_now() + chrono::Duration::from_std(expiry).unwrap_or_default()).timestamp()));
+    claims.insert(LDAP_USER.to_string(), serde_json::json!(lookup.norm_dn));
+    claims.insert(LDAP_ACTUAL_USER.to_string(), serde_json::json!(lookup.actual_dn));
+    claims.insert(LDAP_USER_N.to_string(), serde_json::json!(username));
     // Add lookup up LDAP attributes as claims.
-    for (attrib, value) in &lookup.Attributes {
-        claims.insert(ldapAttribPrefix.to_string() + attrib, serde_json::json!(value));
+    for (attrib, value) in &lookup.attributes {
+        claims.insert(LDAP_ATTRIB_PREFIX.to_string() + attrib, serde_json::json!(value));
     }
 }
 
-impl stsAPIHandlers {
+impl StsAPIHandlers {
     // AssumeRoleWithLDAPIdentity - implements user auth against LDAP server
-    pub async fn AssumeRoleWithLDAPIdentity(&self, mut c: AdminCall, claims: &mut stsClaims) -> AdminResult {
+    pub async fn assume_role_with_ldap_identity(&self, mut c: AdminCall, claims: &mut StsClaims) -> AdminResult {
         let form = c.sts_read_form().await?;
-        self.ldapLogin(&c, &form, claims).await
+        self.ldap_login(&c, &form, claims).await
     }
 
     /// Binds the user to the LDAP server, within the limit of login attempts of the source: the bind and the lookups of the
     /// user and its groups. A bind that fails because of the user or the password counts as an attempt, one that fails
     /// because of the server does not.
-    async fn ldapBind(&self, c: &AdminCall, username: &str, password: &str) -> std::result::Result<(xldap::DNSearchResult, Vec<String>), AdminErr> {
-        let Some(loginReservation) = reserveSTSLDAPLogin(self.ldapLoginLimiter, &self.app.iam, &c.r) else {
+    async fn ldap_bind(&self, c: &AdminCall, username: &str, password: &str) -> std::result::Result<(xldap::DNSearchResult, Vec<String>), AdminErr> {
+        let Some(login_reservation) = reserve_stsldap_login(self.ldap_login_limiter, &self.app.iam, &c.r) else {
             return Err(c.sts_throttled());
         };
         // defer loginReservation.Cancel()
-        let mut loginReservation = scopeguard::guard(loginReservation, |mut lr| lr.Cancel());
+        let mut login_reservation = scopeguard::guard(login_reservation, |mut lr| lr.cancel());
 
-        let (bindUser, bindPassword) = (username.to_string(), password.to_string());
-        let ldapConfig: &'static _ = &self.app.iam.iam_sys.LDAPConfig;
-        let bound = ldapOffRuntime(ldapConfig, move |config| config.Bind(&bindUser, &bindPassword)).await;
+        let (bind_user, bind_password) = (username.to_string(), password.to_string());
+        let ldap_config: &'static _ = &self.app.iam.iam_sys.ldap_config;
+        let bound = ldap_off_runtime(ldap_config, move |config| config.bind(&bind_user, &bind_password)).await;
         let err = match bound {
             Ok(found) => {
-                loginReservation.Cancel();
+                login_reservation.cancel();
                 return Ok(found);
             }
             Err(err) => err,
         };
-        let (errCode, errResp) = ldapBindErrorToSTS(&err);
-        if errCode == ErrSTSUpstreamError {
-            loginReservation.Cancel();
-            stsLogIf(&c.ctx, Some(&err), &[logger::ErrorKind]);
+        let (err_code, err_resp) = ldap_bind_error_to_sts(&err);
+        if err_code == ERR_STS_UPSTREAM_ERROR {
+            login_reservation.cancel();
+            sts_log_if(&c.ctx, Some(&err), &[logger::ERROR_KIND]);
         } else {
-            loginReservation.Commit();
+            login_reservation.commit();
         }
-        Err(c.sts_fail_opt(errCode, errResp.as_ref()))
+        Err(c.sts_fail_opt(err_code, err_resp.as_ref()))
     }
 
     /// The LDAP login, with the form of the request parsed.
-    pub(super) async fn ldapLogin(&self, c: &AdminCall, form: &url::Values, claims: &mut stsClaims) -> AdminResult {
-        checkSTSVersion(c, form)?;
-        let (ldapUsername, ldapPassword) = (form.Get(stsLDAPUsername), form.Get(stsLDAPPassword));
-        if ldapUsername == "" || ldapPassword == "" {
-            return Err(c.sts_fail_msg(ErrSTSMissingParameter, "LDAPUsername and LDAPPassword cannot be empty"));
+    pub(super) async fn ldap_login(&self, c: &AdminCall, form: &url::Values, claims: &mut StsClaims) -> AdminResult {
+        check_sts_version(c, form)?;
+        let (ldap_username, ldap_password) = (form.get_value(STS_LDAP_USERNAME), form.get_value(STS_LDAP_PASSWORD));
+        if ldap_username == "" || ldap_password == "" {
+            return Err(c.sts_fail_msg(ERR_STS_MISSING_PARAMETER, "LDAPUsername and LDAPPassword cannot be empty"));
         }
-        checkSTSAction(c, &form.Get(stsAction), &[ldapIdentity])?;
-        claims.populateSessionPolicy(form).map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
-        if !self.app.iam.iam_sys.Initialized() {
-            return Err(c.sts_fail(ErrSTSIAMNotInitialized, &anyhow::Error::new(IamError::IAMNotInitialized)));
+        check_sts_action(c, &form.get_value(STS_ACTION), &[LDAP_IDENTITY])?;
+        claims.populate_session_policy(form).map_err(|err| c.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
+        if !self.app.iam.iam_sys.initialized() {
+            return Err(c.sts_fail(ERR_STSIAM_NOT_INITIALIZED, &anyhow::Error::new(IamError::IAMNotInitialized)));
         }
 
-        let (lookupResult, groupDistNames) = self.ldapBind(c, &ldapUsername, &ldapPassword).await?;
-        self.checkLDAPPolicies(c, &lookupResult, &groupDistNames).await?;
+        let (lookup_result, group_dist_names) = self.ldap_bind(c, &ldap_username, &ldap_password).await?;
+        self.check_ldap_policies(c, &lookup_result, &group_dist_names).await?;
 
-        let expiryDur = self.app.iam.iam_sys.LDAPConfig.read().GetExpiryDuration(&form.Get(stsDurationSeconds)).map_err(|err| c.sts_fail(ErrSTSInvalidParameterValue, &err))?;
-        ldapClaims(claims, &lookupResult, &ldapUsername, expiryDur);
-        claims.populateRevokeType(form);
-        let mut cred = self.newTempCred(c, claims)?;
+        let expiry_dur = self.app.iam.iam_sys.ldap_config.read().get_expiry_duration(&form.get_value(STS_DURATION_SECONDS)).map_err(|err| c.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
+        ldap_claims(claims, &lookup_result, &ldap_username, expiry_dur);
+        claims.populate_revoke_type(form);
+        let mut cred = self.new_temp_cred(c, claims)?;
         // Set the parent of the temporary access key, this is useful in obtaining service accounts by this cred.
-        cred.ParentUser = lookupResult.NormDN.clone();
+        cred.parent_user = lookup_result.norm_dn.clone();
         // Set this value to LDAP groups, LDAP user can be part of large number of groups
-        cred.Groups = groupDistNames;
+        cred.groups = group_dist_names;
 
         // Set the newly generated credentials, policyName is empty on purpose LDAP policies are applied automatically using
         // their ldapUser, ldapGroups mapping.
-        let updatedAt = self.storeTempCred(c, &cred, "").await?;
+        let updated_at = self.store_temp_cred(c, &cred, "").await?;
         // Call hook for site replication.
-        self.replicateTempCred(&c.ctx, &cred, "", updatedAt).await;
+        self.replicate_temp_cred(&c.ctx, &cred, "", updated_at).await;
 
-        let mut ldapIdentityResponse = AssumeRoleWithLDAPResponse { Result: LDAPIdentityResult { Credentials: cred, ..Default::default() }, ..Default::default() };
-        ldapIdentityResponse.ResponseMetadata.RequestID = c.request_id();
-        c.ok_xml(encodeResponse(&ldapIdentityResponse))
+        let mut ldap_identity_response = AssumeRoleWithLDAPResponse { result: LDAPIdentityResult { credentials: cred, ..Default::default() }, ..Default::default() };
+        ldap_identity_response.response_metadata.request_id = c.request_id();
+        c.ok_xml(encode_response(&ldap_identity_response))
     }
 
     /// Checks that this user or their groups have a policy applied (unless an authorization plugin decides).
-    async fn checkLDAPPolicies(&self, c: &AdminCall, lookup: &xldap::DNSearchResult, groupDistNames: &[String]) -> std::result::Result<(), AdminErr> {
-        let ldapPolicies = self.app.iam.iam_sys.PolicyDBGet(&lookup.NormDN, groupDistNames).await.map_err(|err| c.sts_fail(ErrSTSInternalError, &err))?;
-        if ldapPolicies.is_empty() && self.app.iam.authz_plugin().is_none() {
-            let message = format!("expecting a policy to be set for user `{}` or one of their groups: `{}` - rejecting this request", lookup.ActualDN, groupDistNames.join("`,`"));
-            return Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, message));
+    async fn check_ldap_policies(&self, c: &AdminCall, lookup: &xldap::DNSearchResult, group_dist_names: &[String]) -> std::result::Result<(), AdminErr> {
+        let ldap_policies = self.app.iam.iam_sys.policy_db_get(&lookup.norm_dn, group_dist_names).await.map_err(|err| c.sts_fail(ERR_STS_INTERNAL_ERROR, &err))?;
+        if ldap_policies.is_empty() && self.app.iam.authz_plugin().is_none() {
+            let message = format!("expecting a policy to be set for user `{}` or one of their groups: `{}` - rejecting this request", lookup.actual_dn, group_dist_names.join("`,`"));
+            return Err(c.sts_fail_msg(ERR_STS_INVALID_PARAMETER_VALUE, message));
         }
         Ok(())
     }

@@ -6,20 +6,20 @@ use s3lite_sysio::sys;
 #[test]
 fn max_threads_is_the_kernel_threads_max() {
     let want: i64 = std::fs::read_to_string("/proc/sys/kernel/threads-max").unwrap().trim().parse().unwrap();
-    assert_eq!(sys::GetMaxThreads().unwrap(), want);
+    assert_eq!(sys::get_max_threads().unwrap(), want);
 }
 
 #[test]
 fn open_file_limit_round_trip() {
-    let (cur, max) = sys::GetMaxOpenFileLimit().unwrap();
+    let (cur, max) = sys::get_max_open_file_limit().unwrap();
     assert!(cur <= max);
     // server-rlimit.go: SetMaxOpenFileLimit(maxLimit, maxLimit) raises the soft limit to the hard limit
-    sys::SetMaxOpenFileLimit(max, max).unwrap();
-    assert_eq!(sys::GetMaxOpenFileLimit().unwrap(), (max, max));
+    sys::set_max_open_file_limit(max, max).unwrap();
+    assert_eq!(sys::get_max_open_file_limit().unwrap(), (max, max));
 }
 
 #[test]
 fn memory_limit_reports_address_space() {
-    let (cur, max) = sys::GetMaxMemoryLimit().unwrap();
+    let (cur, max) = sys::get_max_memory_limit().unwrap();
     assert!(cur <= max);
 }

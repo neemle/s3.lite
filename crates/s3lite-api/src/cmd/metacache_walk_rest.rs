@@ -4,27 +4,27 @@ use s3lite_ctx::Ctx;
 use crate::internal::grid;
 use tokio::sync::mpsc::{Receiver, Sender};
 
-impl storageRESTServer {
+impl StorageRESTServer {
     // WalkDirHandler - remote caller to list files and folders in a requested directory path.
-    pub(crate) async fn WalkDirHandler(&self, ctx: Ctx, payload: Vec<u8>, _: Option<Receiver<Vec<u8>>>, out: Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
+    pub(crate) async fn walk_dir_handler(&self, ctx: Ctx, payload: Vec<u8>, _: Option<Receiver<Vec<u8>>>, out: Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
         let s = self;
         let mut opts = WalkDirOptions::default();
-        if let Err(err) = opts.UnmarshalMsg(&payload) {
-            return grid::NewRemoteErr(Some(&err));
+        if let Err(err) = opts.unmarshal_msg(&payload) {
+            return grid::new_remote_err(Some(&err));
         }
 
-        if !s.checkID(&opts.DiskID) {
-            return grid::NewRemoteErr(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
+        if !s.check_id(&opts.disk_id) {
+            return grid::new_remote_err(Some(&anyhow::Error::new(StorageError::DiskNotFound)));
         }
 
         let ctx = ctx.child();
-        let w: WalkDirWriter = Box::new(grid::WriterToChannel(ctx.clone(), out));
+        let w: WalkDirWriter = Box::new(grid::writer_to_channel(ctx.clone(), out));
         let mut w = w;
-        let r = match s.getStorage() {
-            Some(st) => st.WalkDir(&ctx, opts, &mut *w).await,
+        let r = match s.get_storage() {
+            Some(st) => st.walk_dir(&ctx, opts, &mut *w).await,
             None => Err(anyhow::Error::new(StorageError::DiskNotFound)),
         };
         ctx.cancel();
-        grid::NewRemoteErr(r.as_ref().err())
+        grid::new_remote_err(r.as_ref().err())
     }
 }

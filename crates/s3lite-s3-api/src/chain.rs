@@ -4,7 +4,7 @@
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_rt::io;
 use s3lite_services::internal::{crypto, etag, hash};
-use s3lite_services::cmd::compressionIndexEncrypter;
+use s3lite_services::cmd::compression_index_encrypter;
 use std::sync::Arc;
 
 pub(crate) type IndexFn = Arc<dyn Fn() -> Vec<u8> + Send + Sync>;
@@ -22,8 +22,8 @@ impl std::io::Read for ArcHashRead {
 struct HashTagger(Arc<hash::Reader>);
 
 impl etag::Tagger for HashTagger {
-    fn ETag(&self) -> etag::ETag {
-        self.0.ETag()
+    fn e_tag(&self) -> etag::ETag {
+        self.0.e_tag()
     }
 }
 
@@ -32,7 +32,7 @@ pub(crate) struct CloserRead(pub Arc<dyn io::ReadCloser>);
 
 impl std::io::Read for CloserRead {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.Read(buf).map_err(std::io::Error::other)
+        self.0.read_into(buf).map_err(std::io::Error::other)
     }
 }
 
@@ -60,12 +60,12 @@ impl std::io::Read for Chain {
 }
 
 impl hash::AnyReader for Chain {
-    fn isTagger(&self) -> bool {
+    fn is_tagger(&self) -> bool {
         self.tag.is_some()
     }
 
-    fn taggerETag(&self) -> Option<etag::ETag> {
-        self.tag.as_ref().map(|t| t.ETag())
+    fn tagger_e_tag(&self) -> Option<etag::ETag> {
+        self.tag.as_ref().map(|t| t.e_tag())
     }
 }
 
@@ -78,13 +78,13 @@ pub(crate) fn index_fn(cb: Box<dyn FnMut() -> Vec<u8> + Send>) -> IndexFn {
 /// The compression index sealed with the object key (what the encryptor does to a compressed object).
 pub(crate) fn seal_index(key: crypto::ObjectKey, cb: IndexFn) -> IndexFn {
     let boxed: Box<dyn FnMut() -> Vec<u8> + Send> = Box::new(move || cb());
-    index_fn(compressionIndexEncrypter(key, boxed))
+    index_fn(compression_index_encrypter(key, boxed))
 }
 
 /// Seals the compression index of the options when the object is encrypted.
 pub(crate) fn seal_options_index(opts: &mut ObjectOptions, key: &crypto::ObjectKey) {
-    if let Some(cb) = opts.IndexCB.take() {
-        opts.IndexCB = Some(seal_index(key.clone(), cb));
+    if let Some(cb) = opts.index_cb.take() {
+        opts.index_cb = Some(seal_index(key.clone(), cb));
     }
 }
 
@@ -94,7 +94,7 @@ pub(crate) struct CloseGuard(pub Option<Arc<dyn io::ReadCloser>>);
 impl Drop for CloseGuard {
     fn drop(&mut self) {
         if let Some(c) = self.0.as_ref() {
-            let _ = c.Close();
+            let _ = c.close();
         }
     }
 }

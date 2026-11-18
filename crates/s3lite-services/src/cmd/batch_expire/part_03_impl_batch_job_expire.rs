@@ -14,48 +14,48 @@ use super::*;
 
 impl BatchJobExpire {
     // Start the batch expiration job, resumes if there was a pending job via "job.ID"
-    pub async fn Start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, app: &'static AppState) -> Result<()> {
+    pub async fn start(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, app: &'static AppState) -> Result<()> {
         let r = Arc::new(self.clone());
-        let mut riBox = Box::new(batchJobInfo {
-            JobID: job.ID.clone(),
-            JobType: job.Type().to_string(),
-            StartTime: job.Started,
+        let mut ri_box = Box::new(BatchJobInfo {
+            job_id: job.id.clone(),
+            job_type: job.type_().to_string(),
+            start_time: job.started,
             ..Default::default()
         });
         // Go shares *batchJobInfo between goroutines (see batchJobInfoRef).
-        let ri = batchJobInfoRef(&mut *riBox as *mut batchJobInfo);
-        if let Err(err) = ri.get().loadOrInit(ctx, &*api, job).await {
-            return Err(batchUnavailable("loading job progress", Some(err)).unwrap());
+        let ri = BatchJobInfoRef(&mut *ri_box as *mut BatchJobInfo);
+        if let Err(err) = ri.get().load_or_init(ctx, &*api, job).await {
+            return Err(batch_unavailable("loading job progress", Some(err)).unwrap());
         }
         // A completed job is not run again, as replication and key rotation
         // jobs are not: its submitter is not checked again either, so a
         // credential that expired since cannot turn it into a failed job.
-        if ri.get().Complete {
+        if ri.get().complete {
             return Ok(());
         }
-        let (done, err) = ri.get().startAuthorized(app, ctx, &*api, job).await;
+        let (done, err) = ri.get().start_authorized(app, ctx, &*api, job).await;
         if done || err.is_some() {
             return err.map_or(Ok(()), Err);
         }
 
-        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
-        let lastObject = ri.get().Object.clone();
+        app.batch.batch_jobs_metrics.save(&job.id, ri.get());
+        let last_object = ri.get().object.clone();
         let job = Arc::new(job.clone());
 
         let now = Timestamp::now();
 
-        let workerSize: usize = env::Get("_S3LITE_BATCH_EXPIRATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<usize>()?;
+        let worker_size: usize = env::get_value("_S3LITE_BATCH_EXPIRATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<usize>()?;
 
-        let wk = Arc::new(workers::New(workerSize)?);
+        let wk = Arc::new(workers::new(worker_size)?);
 
         // context.WithCancelCause(ctx)
         let ctx = ctx.child();
-        let causeSlot: Arc<parking_lot::Mutex<Option<s3lite_errkit::Shared>>> = Arc::new(parking_lot::Mutex::new(None));
-        let cancelCause: Arc<dyn Fn(Option<Error>) + Send + Sync> = {
-            let (ctx, causeSlot) = (ctx.clone(), causeSlot.clone());
+        let cause_slot: Arc<parking_lot::Mutex<Option<s3lite_errkit::Shared>>> = Arc::new(parking_lot::Mutex::new(None));
+        let cancel_cause: Arc<dyn Fn(Option<Error>) + Send + Sync> = {
+            let (ctx, cause_slot) = (ctx.clone(), cause_slot.clone());
             Arc::new(move |err: Option<Error>| {
                 {
-                    let mut c = causeSlot.lock();
+                    let mut c = cause_slot.lock();
                     if c.is_none() {
                         *c = err.map(s3lite_errkit::Shared::new);
                     }
@@ -64,68 +64,68 @@ impl BatchJobExpire {
             })
         };
         // context.Cause(ctx): nil while ctx is live
-        let contextCause = {
-            let (ctx, causeSlot) = (ctx.clone(), causeSlot.clone());
+        let context_cause = {
+            let (ctx, cause_slot) = (ctx.clone(), cause_slot.clone());
             move || -> Option<Error> {
                 if !ctx.is_cancelled() {
                     return None;
                 }
-                match causeSlot.lock().as_ref() {
+                match cause_slot.lock().as_ref() {
                     Some(e) => Some(e.error()),
                     None => Some(anyhow!("context canceled")),
                 }
             }
         };
-        scopeguard::defer! { cancelCause(None); }
+        scopeguard::defer! { cancel_cause(None); }
         // refuse ends the job for its submitter: record why before stopping.
         let refuse: Arc<dyn Fn(Error) + Send + Sync> = {
-            let (ri, cancelCause) = (ri, cancelCause.clone());
+            let (ri, cancel_cause) = (ri, cancel_cause.clone());
             Arc::new(move |err: Error| {
-                if isBatchJobUnavailable(&err) {
+                if is_batch_job_unavailable(&err) {
                     ri.get().pause(&err);
                 } else {
                     ri.get().refuse(&err);
                 }
-                cancelCause(Some(err));
+                cancel_cause(Some(err));
             })
         };
 
         // The walk stops at a listing failure: work after it is left to a later
         // run, so the cursor cannot move past what was not listed.
-        let walkCtx = ctx.child();
-        let stopWalk = {
-            let walkCtx = walkCtx.clone();
-            move || walkCtx.cancel()
+        let walk_ctx = ctx.child();
+        let stop_walk = {
+            let walk_ctx = walk_ctx.clone();
+            move || walk_ctx.cancel()
         };
-        scopeguard::defer! { walkCtx.cancel(); }
-        let (resultsTx, mut results) = mpsc::channel::<itemOrErr<ObjectInfo>>(workerSize);
+        scopeguard::defer! { walk_ctx.cancel(); }
+        let (results_tx, mut results) = mpsc::channel::<ItemOrErr<ObjectInfo>>(worker_size);
         {
-            let (api, walkCtx, cancelCause, r, lastObject) = (api.clone(), walkCtx.clone(), cancelCause.clone(), r.clone(), lastObject.clone());
+            let (api, walk_ctx, cancel_cause, r, last_object) = (api.clone(), walk_ctx.clone(), cancel_cause.clone(), r.clone(), last_object.clone());
             tokio::spawn(async move {
                 // One ascending walk over disjoint prefixes, which the cursor
                 // describes.
-                for prefix in batchCanonicalPrefixes(&r.Prefix.F()) {
-                    if walkCtx.is_cancelled() {
+                for prefix in batch_canonical_prefixes(&r.prefix.f()) {
+                    if walk_ctx.is_cancelled() {
                         break;
                     }
-                    let (prefixResultTx, mut prefixResultCh) = mpsc::channel::<itemOrErr<ObjectInfo>>(workerSize);
-                    let err = api.Walk(&walkCtx, BucketPrefix::new(&r.Bucket, &prefix), prefixResultTx, WalkOptions {
-                        Marker: lastObject.clone(),
-                        LatestOnly: false, // we need to visit all versions of the object to implement purge: retainVersions
-                        VersionsSort: WalkVersionsSortDesc,
+                    let (prefix_result_tx, mut prefix_result_ch) = mpsc::channel::<ItemOrErr<ObjectInfo>>(worker_size);
+                    let err = api.walk(&walk_ctx, BucketPrefix::new(&r.bucket, &prefix), prefix_result_tx, WalkOptions {
+                        marker: last_object.clone(),
+                        latest_only: false, // we need to visit all versions of the object to implement purge: retainVersions
+                        versions_sort: WALK_VERSIONS_SORT_DESC,
                         ..Default::default()
                     }).await;
                     if let Err(err) = err {
-                        if !walkCtx.is_cancelled() {
-                            cancelCause(batchListingError(err));
+                        if !walk_ctx.is_cancelled() {
+                            cancel_cause(batch_listing_error(err));
                         }
                         // xioutil.SafeClose(results)
                         return;
                     }
-                    while let Some(result) = prefixResultCh.recv().await {
+                    while let Some(result) = prefix_result_ch.recv().await {
                         tokio::select! {
-                            _ = resultsTx.send(result) => {}
-                            _ = walkCtx.cancelled() => {
+                            _ = results_tx.send(result) => {}
+                            _ = walk_ctx.cancelled() => {
                                 // Stopped: let the walk end without a reader.
                             }
                         }
@@ -136,18 +136,18 @@ impl BatchJobExpire {
         }
 
         // Goroutine to periodically save batch-expire job's in-memory state
-        let saverQuitCh = CancellationToken::new();
-        let saverDoneCh = {
-            let (ctx, saverQuitCh, ri, api, job) = (ctx.clone(), saverQuitCh.clone(), ri, api.clone(), job.clone());
+        let saver_quit_ch = CancellationToken::new();
+        let saver_done_ch = {
+            let (ctx, saver_quit_ch, ri, api, job) = (ctx.clone(), saver_quit_ch.clone(), ri, api.clone(), job.clone());
             tokio::spawn(async move {
-                let mut saveTicker = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(10), Duration::from_secs(10));
+                let mut save_ticker = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(10), Duration::from_secs(10));
                 let mut quit = false;
                 let mut after = Duration::from_secs(60);
                 while !quit {
                     tokio::select! {
-                        _ = saveTicker.tick() => {}
+                        _ = save_ticker.tick() => {}
                         _ = ctx.cancelled() => { quit = true; }
-                        _ = saverQuitCh.cancelled() => { quit = true; }
+                        _ = saver_quit_ch.cancelled() => { quit = true; }
                     }
 
                     if quit {
@@ -155,10 +155,10 @@ impl BatchJobExpire {
                         after = Duration::ZERO;
                     }
 
-                    let ctx = Ctx::from(GlobalContext.to_token()); // independent context
-                    match tokio::time::timeout(Duration::from_secs(30), ri.get().updateAfter(&ctx, &*api, after, &job)).await {
-                        Ok(Err(e)) => batchLogIf(&ctx, e, &[]),
-                        Err(_) => batchLogIf(&ctx, anyhow!("context deadline exceeded"), &[]),
+                    let ctx = Ctx::from(GLOBAL_CONTEXT.to_token()); // independent context
+                    match tokio::time::timeout(Duration::from_secs(30), ri.get().update_after(&ctx, &*api, after, &job)).await {
+                        Ok(Err(e)) => batch_log_if(&ctx, e, &[]),
+                        Err(_) => batch_log_if(&ctx, anyhow!("context deadline exceeded"), &[]),
                         _ => {}
                     }
                     ctx.cancel();
@@ -166,42 +166,42 @@ impl BatchJobExpire {
             })
         };
 
-        let (expireTx, expireCh) = mpsc::channel::<Vec<expireObjInfo>>(workerSize);
-        let walkDone = Arc::new(AtomicBool::new(false));
-        let expireDoneCh = {
-            let (ctx, refuse, r, ri, job, api, wk, walkDone) = (ctx.clone(), refuse.clone(), r.clone(), ri, job.clone(), api.clone(), wk.clone(), walkDone.clone());
+        let (expire_tx, expire_ch) = mpsc::channel::<Vec<ExpireObjInfo>>(worker_size);
+        let walk_done = Arc::new(AtomicBool::new(false));
+        let expire_done_ch = {
+            let (ctx, refuse, r, ri, job, api, wk, walk_done) = (ctx.clone(), refuse.clone(), r.clone(), ri, job.clone(), api.clone(), wk.clone(), walk_done.clone());
             tokio::spawn(async move {
-                batchObjsForDelete(ctx, refuse, Arc::new(move || walkDone.load(Ordering::SeqCst)), r, ri, job, api, wk, expireCh, app).await;
+                batch_objs_for_delete(ctx, refuse, Arc::new(move || walk_done.load(Ordering::SeqCst)), r, ri, job, api, wk, expire_ch, app).await;
             })
         };
 
-        let mut prevObj = ObjectInfo::default();
-        let mut matchedFilter = BatchJobExpireFilter::default();
-        let mut versionsCount: i64 = 0;
-        let mut toDel: Vec<expireObjInfo> = Vec::new();
+        let mut prev_obj = ObjectInfo::default();
+        let mut matched_filter = BatchJobExpireFilter::default();
+        let mut versions_count: i64 = 0;
+        let mut to_del: Vec<ExpireObjInfo> = Vec::new();
         let mut failed = false;
         let mut done = false;
-        let mut deleteMarkerCountMap: HashMap<String, i64> = HashMap::new();
+        let mut delete_marker_count_map: HashMap<String, i64> = HashMap::new();
         // pushToExpire is called between keys only, so that a batch holds all
         // the versions of its keys and its last key is done with it.
-        async fn pushToExpire(ctx: &Ctx, expireCh: &mpsc::Sender<Vec<expireObjInfo>>, toDel: &mut Vec<expireObjInfo>, deleteMarkerCountMap: &mut HashMap<String, i64>, done: &mut bool) {
+        async fn push_to_expire(ctx: &Ctx, expire_ch: &mpsc::Sender<Vec<ExpireObjInfo>>, to_del: &mut Vec<ExpireObjInfo>, delete_marker_count_map: &mut HashMap<String, i64>, done: &mut bool) {
             // set preObject deleteMarkerCount
-            if !toDel.is_empty() {
-                let lastDelIndex = toDel.len() - 1;
-                let lastDel = toDel[lastDelIndex].clone();
-                if lastDel.ExpireAll {
-                    toDel[lastDelIndex].DeleteMarkerCount = deleteMarkerCountMap.get(&lastDel.Name).copied().unwrap_or(0);
+            if !to_del.is_empty() {
+                let last_del_index = to_del.len() - 1;
+                let last_del = to_del[last_del_index].clone();
+                if last_del.expire_all {
+                    to_del[last_del_index].delete_marker_count = delete_marker_count_map.get(&last_del.name).copied().unwrap_or(0);
                     // delete the key
-                    deleteMarkerCountMap.remove(&lastDel.Name);
+                    delete_marker_count_map.remove(&last_del.name);
                 }
             }
             // send down filtered entries to be deleted using
             // DeleteObjects method
-            if toDel.len() > 10 { // batch up to 10 objects/versions to be expired simultaneously.
-                let xfer: Vec<expireObjInfo> = toDel.clone();
+            if to_del.len() > 10 { // batch up to 10 objects/versions to be expired simultaneously.
+                let xfer: Vec<ExpireObjInfo> = to_del.clone();
                 tokio::select! {
-                    _r = expireCh.send(xfer) => {
-                        toDel.clear(); // resetting toDel
+                    _r = expire_ch.send(xfer) => {
+                        to_del.clear(); // resetting toDel
                     }
                     _ = ctx.cancelled() => {
                         *done = true;
@@ -209,7 +209,7 @@ impl BatchJobExpire {
                 }
             }
         }
-        let mut listingErr: Option<Error> = None;
+        let mut listing_err: Option<Error> = None;
         loop {
             let msg = tokio::select! {
                 result = results.recv() => Some(result),
@@ -224,30 +224,30 @@ impl BatchJobExpire {
                         done = true;
                         break 'sel;
                     };
-                    if let Some(rerr) = result.Err {
+                    if let Some(rerr) = result.err {
                         failed = true;
-                        batchLogIf(&ctx, &rerr, &[]);
-                        listingErr = batchListingError(rerr);
-                        stopWalk();
+                        batch_log_if(&ctx, &rerr, &[]);
+                        listing_err = batch_listing_error(rerr);
+                        stop_walk();
                         done = true;
                         break 'sel;
                     }
-                    if !batchResumeAfter(&lastObject, &result.Item.Name) {
+                    if !batch_resume_after(&last_object, &result.item.name) {
                         // Completed by the run that set the cursor.
                         break 'sel;
                     }
-                    if result.Item.DeleteMarker {
-                        *deleteMarkerCountMap.entry(result.Item.Name.clone()).or_insert(0) += 1;
+                    if result.item.delete_marker {
+                        *delete_marker_count_map.entry(result.item.name.clone()).or_insert(0) += 1;
                     }
                     // Apply filter to find the matching rule to apply expiry
                     // actions accordingly.
                     // nolint:gocritic
-                    if result.Item.IsLatest {
-                        let mut matchF = BatchJobExpireFilter::default();
+                    if result.item.is_latest {
+                        let mut match_f = BatchJobExpireFilter::default();
                         let mut found = false;
-                        for rule in r.Rules.iter() {
-                            if rule.Matches(&result.Item, now) {
-                                matchF = rule.clone();
+                        for rule in r.rules.iter() {
+                            if rule.matches(&result.item, now) {
+                                match_f = rule.clone();
                                 found = true;
                                 break;
                             }
@@ -256,41 +256,41 @@ impl BatchJobExpire {
                             break 'sel;
                         }
 
-                        if prevObj.Name != result.Item.Name {
+                        if prev_obj.name != result.item.name {
                             // switch the object
-                            pushToExpire(&ctx, &expireTx, &mut toDel, &mut deleteMarkerCountMap, &mut done).await;
+                            push_to_expire(&ctx, &expire_tx, &mut to_del, &mut delete_marker_count_map, &mut done).await;
                         }
 
-                        prevObj = result.Item.clone();
-                        matchedFilter = matchF;
-                        versionsCount = 1;
+                        prev_obj = result.item.clone();
+                        matched_filter = match_f;
+                        versions_count = 1;
                         // Include the latest version
-                        if matchedFilter.Purge.RetainVersions == 0 {
-                            toDel.push(expireObjInfo {
-                                ObjectInfo: result.Item.clone(),
-                                ExpireAll: true,
+                        if matched_filter.purge.retain_versions == 0 {
+                            to_del.push(ExpireObjInfo {
+                                object_info: result.item.clone(),
+                                expire_all: true,
                                 ..Default::default()
                             });
                             break 'sel;
                         }
-                    } else if prevObj.Name == result.Item.Name {
-                        if matchedFilter.Purge.RetainVersions == 0 {
+                    } else if prev_obj.name == result.item.name {
+                        if matched_filter.purge.retain_versions == 0 {
                             break 'sel; // including latest version in toDel suffices, skipping other versions
                         }
-                        versionsCount += 1;
+                        versions_count += 1;
                     } else {
                         // switch the object
-                        pushToExpire(&ctx, &expireTx, &mut toDel, &mut deleteMarkerCountMap, &mut done).await;
+                        push_to_expire(&ctx, &expire_tx, &mut to_del, &mut delete_marker_count_map, &mut done).await;
                         // a file switched with no LatestVersion, logging it
-                        batchLogIf(&ctx, anyhow!("skipping object {}, no latest version found", result.Item.Name), &[]);
+                        batch_log_if(&ctx, anyhow!("skipping object {}, no latest version found", result.item.name), &[]);
                         break 'sel;
                     }
 
-                    if versionsCount <= matchedFilter.Purge.RetainVersions {
+                    if versions_count <= matched_filter.purge.retain_versions {
                         break 'sel; // retain versions
                     }
-                    toDel.push(expireObjInfo {
-                        ObjectInfo: result.Item.clone(),
+                    to_del.push(ExpireObjInfo {
+                        object_info: result.item.clone(),
                         ..Default::default()
                     });
                 }
@@ -300,73 +300,73 @@ impl BatchJobExpire {
             }
         }
 
-        if contextCause().is_none() {
-            walkDone.store(!failed, Ordering::SeqCst);
-            pushToExpire(&ctx, &expireTx, &mut toDel, &mut deleteMarkerCountMap, &mut done).await;
+        if context_cause().is_none() {
+            walk_done.store(!failed, Ordering::SeqCst);
+            push_to_expire(&ctx, &expire_tx, &mut to_del, &mut delete_marker_count_map, &mut done).await;
             // Send any remaining objects downstream
-            if !toDel.is_empty() {
+            if !to_del.is_empty() {
                 tokio::select! {
                     _ = ctx.cancelled() => {}
-                    _ = expireTx.send(toDel.clone()) => {}
+                    _ = expire_tx.send(to_del.clone()) => {}
                 }
             }
         }
-        drop(expireTx); // xioutil.SafeClose(expireCh)
+        drop(expire_tx); // xioutil.SafeClose(expireCh)
 
-        let _ = expireDoneCh.await; // waits for the expire goroutine to complete
-        wk.Wait().await; // waits for all expire workers to retire
+        let _ = expire_done_ch.await; // waits for the expire goroutine to complete
+        wk.wait().await; // waits for all expire workers to retire
 
         // Persist the final state once the saver has stopped, so that its last
         // save cannot overwrite it.
-        saverQuitCh.cancel(); // xioutil.SafeClose(saverQuitCh)
-        let _ = saverDoneCh.await;
+        saver_quit_ch.cancel(); // xioutil.SafeClose(saverQuitCh)
+        let _ = saver_done_ch.await;
         let refused = ri.get().refused();
-        let mut cause = contextCause();
+        let mut cause = context_cause();
         if cause.is_none() {
-            cause = listingErr;
+            cause = listing_err;
         }
         if let Some(cause) = cause
             && !refused
         {
-            if isBatchJobUnavailable(&cause) {
-                return ri.get().savePaused(app, BatchRun { ctx: &ctx, api: &*api, job: &job }, cause).await;
+            if is_batch_job_unavailable(&cause) {
+                return ri.get().save_paused(app, BatchRun { ctx: &ctx, api: &*api, job: &job }, cause).await;
             }
-            if isErrBucketNotFound(&cause) {
+            if is_err_bucket_not_found(&cause) {
                 let mu = ri.get().mu.clone();
                 let _g = mu.write();
-                ri.get().Failed = true;
+                ri.get().failed = true;
             }
-            let saveCtx = Ctx::from(GlobalContext.to_token());
-            match tokio::time::timeout(Duration::from_secs(30), ri.get().updateAfter(&saveCtx, &*api, Duration::ZERO, &job)).await {
-                Ok(Err(e)) => batchLogIf(&saveCtx, e, &[]),
-                Err(_) => batchLogIf(&saveCtx, anyhow!("context deadline exceeded"), &[]),
+            let save_ctx = Ctx::from(GLOBAL_CONTEXT.to_token());
+            match tokio::time::timeout(Duration::from_secs(30), ri.get().update_after(&save_ctx, &*api, Duration::ZERO, &job)).await {
+                Ok(Err(e)) => batch_log_if(&save_ctx, e, &[]),
+                Err(_) => batch_log_if(&save_ctx, anyhow!("context deadline exceeded"), &[]),
                 _ => {}
             }
-            saveCtx.cancel();
-            app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
+            save_ctx.cancel();
+            app.batch.batch_jobs_metrics.save(&job.id, ri.get());
             return Err(cause);
         }
 
         {
             let mu = ri.get().mu.clone();
             let _g = mu.write();
-            let itemsFailed = ri.get().expireFailures();
-            ri.get().Complete = !refused && !failed && !itemsFailed;
-            ri.get().Failed = refused || failed || itemsFailed;
+            let items_failed = ri.get().expire_failures();
+            ri.get().complete = !refused && !failed && !items_failed;
+            ri.get().failed = refused || failed || items_failed;
         }
-        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
-        let saveCtx = Ctx::from(GlobalContext.to_token());
-        match tokio::time::timeout(Duration::from_secs(30), ri.get().updateAfter(&saveCtx, &*api, Duration::ZERO, &job)).await {
-            Ok(Err(e)) => batchLogIf(&saveCtx, e, &[]),
-            Err(_) => batchLogIf(&saveCtx, anyhow!("context deadline exceeded"), &[]),
+        app.batch.batch_jobs_metrics.save(&job.id, ri.get());
+        let save_ctx = Ctx::from(GLOBAL_CONTEXT.to_token());
+        match tokio::time::timeout(Duration::from_secs(30), ri.get().update_after(&save_ctx, &*api, Duration::ZERO, &job)).await {
+            Ok(Err(e)) => batch_log_if(&save_ctx, e, &[]),
+            Err(_) => batch_log_if(&save_ctx, anyhow!("context deadline exceeded"), &[]),
             _ => {}
         }
-        saveCtx.cancel();
+        save_ctx.cancel();
 
         // Notify expire jobs final status to the configured endpoint
         let buf = serde_json::to_vec(&*ri.get()).unwrap_or_default();
-        if let Err(err) = r.Notify(&app.repl, &Ctx::default(), buf).await {
-            batchLogIf(&Ctx::default(), anyhow!("unable to notify {err}"), &[]);
+        if let Err(err) = r.notify(&app.repl, &Ctx::default(), buf).await {
+            batch_log_if(&Ctx::default(), anyhow!("unable to notify {err}"), &[]);
         }
 
         Ok(())
@@ -375,6 +375,6 @@ impl BatchJobExpire {
 
 //msgp:ignore batchExpireJobError
 #[derive(Clone, Debug, Default)]
-pub(crate) struct batchExpireJobError {
-    pub Description: String,
+pub(crate) struct BatchExpireJobError {
+    pub description: String,
 }

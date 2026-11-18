@@ -11,59 +11,59 @@ use std::path::Path;
 use super::*;
 
 pub struct KafkaTarget {
-    pub initOnce: once::Init,
+    pub init_once: once::Init,
 
     pub id: event::TargetID,
     pub args: KafkaArgs,
     pub producer: std::sync::Mutex<Option<Arc<sk::Producer>>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
     pub batch: Option<Arc<store::Batch<event::Event>>>,
-    pub loggerOnce: logger::LogOnce,
-    pub quitCh: tokio_util::sync::CancellationToken,
+    pub logger_once: logger::LogOnce,
+    pub quit_ch: tokio_util::sync::CancellationToken,
 }
 
 // the settings of the producer: SASL, TLS and compression from the target arguments
-fn producerConfig(args: &KafkaArgs) -> sk::KafkaConfig {
-    let mut cfg = sk::KafkaConfig::new(args.Brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::String).collect());
-    if args.SASL.Enable {
+fn producer_config(args: &KafkaArgs) -> sk::KafkaConfig {
+    let mut cfg = sk::KafkaConfig::new(args.brokers.iter().map(s3lite_kernel::domain::kernel::net::Host::string).collect());
+    if args.sasl.enable {
         cfg.sasl = Some(sk::SaslConfig {
-            mechanism: sk::SaslMechanism::from_setting(&args.SASL.Mechanism),
-            username: args.SASL.User.clone(),
-            password: args.SASL.Password.clone(),
+            mechanism: sk::SaslMechanism::from_setting(&args.sasl.mechanism),
+            username: args.sasl.user.clone(),
+            password: args.sasl.password.clone(),
         });
     }
-    if args.TLS.Enable {
+    if args.tls.enable {
         cfg.tls = Some(sk::TlsSettings {
-            skip_verify: args.TLS.SkipVerify,
-            root_cas_pem: args.TLS.RootCAs.clone(),
-            client_cert_file: args.TLS.ClientTLSCert.clone(),
-            client_key_file: args.TLS.ClientTLSKey.clone(),
+            skip_verify: args.tls.skip_verify,
+            root_cas_pem: args.tls.root_c_as.clone(),
+            client_cert_file: args.tls.client_tls_cert.clone(),
+            client_key_file: args.tls.client_tls_key.clone(),
         });
     }
-    cfg.compression = sk::Compression::from_setting(&args.Producer.Compression).unwrap_or_default();
+    cfg.compression = sk::Compression::from_setting(&args.producer.compression).unwrap_or_default();
     cfg.deadline = Duration::from_secs(5);
     cfg
 }
 
 impl KafkaTarget {
-    pub fn ID(&self) -> event::TargetID {
+    pub fn id(&self) -> event::TargetID {
         self.id.clone()
     }
 
-    pub fn Name(&self) -> String {
-        self.ID().String()
+    pub fn name(&self) -> String {
+        self.id().string()
     }
 
-    pub fn Store(&self) -> Option<&dyn store::Store<event::Event>> {
+    pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
         self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
     }
 
-    pub fn IsActive(&self) -> Result<bool> {
+    pub fn is_active(&self) -> Result<bool> {
         self.init()?;
-        self.isActive()
+        self.check_active()
     }
 
-    pub fn isActive(&self) -> Result<bool> {
+    pub fn check_active(&self) -> Result<bool> {
         if self.producer.lock().unwrap().is_none() {
             return Err(store::StoreError::NotConnected.into());
         }
@@ -72,19 +72,19 @@ impl KafkaTarget {
 
     // Save - saves the events to the store if queuestore is configured, which will be replayed when the kafka connection
     // is active.
-    pub fn Save(&self, eventData: event::Event) -> Result<()> {
+    pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(st) = &self.store {
             if let Some(batch) = &self.batch {
-                return batch.Add(eventData);
+                return batch.add_entry(event_data);
             }
-            st.Put(eventData)?;
+            st.put(event_data)?;
             return Ok(());
         }
         self.init()?;
-        self.send(eventData)
+        self.send(event_data)
     }
 
-    fn producerOrOffline(&self) -> Result<Arc<sk::Producer>> {
+    fn producer_or_offline(&self) -> Result<Arc<sk::Producer>> {
         match self.producer.lock().unwrap().clone() {
             Some(p) => Ok(p),
             None => Err(store::StoreError::NotConnected.into()),
@@ -92,63 +92,63 @@ impl KafkaTarget {
     }
 
     // send - sends an event to the kafka.
-    pub fn send(&self, eventData: event::Event) -> Result<()> {
-        let producer = self.producerOrOffline()?;
-        let (key, data) = self.toProducerMessage(eventData)?;
-        kafkaBlock(producer.send(&self.args.Topic, key.as_bytes(), data))?;
+    pub fn send(&self, event_data: event::Event) -> Result<()> {
+        let producer = self.producer_or_offline()?;
+        let (key, data) = self.to_producer_message(event_data)?;
+        kafka_block(producer.send(&self.args.topic, key.as_bytes(), data))?;
         Ok(())
     }
 
     // sendMultiple sends multiple messages to the kafka.
-    pub fn sendMultiple(&self, events: Vec<event::Event>) -> Result<()> {
-        let producer = self.producerOrOffline()?;
+    pub fn send_multiple(&self, events: Vec<event::Event>) -> Result<()> {
+        let producer = self.producer_or_offline()?;
         let mut msgs: Vec<(String, Vec<u8>)> = vec![];
         for event in events {
-            msgs.push(self.toProducerMessage(event)?);
+            msgs.push(self.to_producer_message(event)?);
         }
         for (key, data) in msgs {
-            kafkaBlock(producer.send(&self.args.Topic, key.as_bytes(), data))?;
+            kafka_block(producer.send(&self.args.topic, key.as_bytes(), data))?;
         }
         Ok(())
     }
 
     // SendFromStore - reads an event from store and sends it to Kafka.
-    pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
+    pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         self.init()?;
         let queue = self.store.as_ref().unwrap();
-        let mut sendErr: Option<Error> = None;
-        if key.ItemCount == 1 {
-            let Some(event) = existingOnly(queue.Get(&key))? else { return Ok(()) };
-            sendErr = self.send(event).err();
-        } else if key.ItemCount > 1 {
-            let Some(events) = existingOnly(queue.GetMultiple(&key))? else { return Ok(()) };
-            sendErr = self.sendMultiple(events).err();
+        let mut send_err: Option<Error> = None;
+        if key.item_count == 1 {
+            let Some(event) = existing_only(queue.get_value(&key))? else { return Ok(()) };
+            send_err = self.send(event).err();
+        } else if key.item_count > 1 {
+            let Some(events) = existing_only(queue.get_multiple(&key))? else { return Ok(()) };
+            send_err = self.send_multiple(events).err();
         }
-        if let Some(err) = sendErr {
-            if isKafkaConnErr(&err) {
+        if let Some(err) = send_err {
+            if is_kafka_conn_err(&err) {
                 return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
-        queue.Del(&key)
+        queue.delete_key(&key)
     }
 
     // the message key (bucket/object) and the JSON payload of an event
-    pub fn toProducerMessage(&self, eventData: event::Event) -> Result<(String, Vec<u8>)> {
-        let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
+    pub fn to_producer_message(&self, event_data: event::Event) -> Result<(String, Vec<u8>)> {
+        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
 
-        let key = eventData.S3.Bucket.Name.clone() + "/" + &objectName;
-        let data = serde_json::to_vec(&event::Log { EventName: eventData.EventName, Key: key.clone(), Records: vec![eventData] })?;
+        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
+        let data = serde_json::to_vec(&event::Log { event_name: event_data.event_name, key: key.clone(), records: vec![event_data] })?;
 
         Ok((key, data))
     }
 
     // Close - closes underneath kafka connection.
-    pub fn Close(&self) -> Result<()> {
-        let _ = self.quitCh.cancel(); // close(target.quitCh)
+    pub fn close(&self) -> Result<()> {
+        let _ = self.quit_ch.cancel(); // close(target.quitCh)
 
         if let Some(batch) = &self.batch {
-            let _ = batch.Close(); // Go's batch.Close() has no result
+            let _ = batch.close(); // Go's batch.Close() has no result
         }
 
         self.producer.lock().unwrap().take();
@@ -156,31 +156,31 @@ impl KafkaTarget {
     }
 
     pub fn init(&self) -> Result<()> {
-        self.initOnce.Do(|| self.initKafka())
+        self.init_once.execute(|| self.init_kafka())
     }
 
-    pub fn initKafka(&self) -> Result<()> {
+    pub fn init_kafka(&self) -> Result<()> {
         let args = &self.args;
-        if args.Version != ""
-            && let Err(err) = ParseKafkaVersion(&args.Version) {
-                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
+        if args.version != ""
+            && let Err(err) = parse_kafka_version(&args.version) {
+                (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
                 return Err(err);
             }
 
-        let producer = match kafkaBlock(sk::Producer::connect(&producerConfig(args))) {
+        let producer = match kafka_block(sk::Producer::connect(&producer_config(args))) {
             Ok(p) => p,
             Err(err) => {
                 // a broker that cannot be reached is the normal "target offline" case and not logged
                 if !err.is_connection() {
                     let err = anyhow!("{err}");
-                    (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
+                    (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
                 }
                 return Err(err.into());
             }
         };
         *self.producer.lock().unwrap() = Some(Arc::new(producer));
 
-        let yes = self.isActive()?;
+        let yes = self.check_active()?;
         if !yes {
             return Err(store::StoreError::NotConnected.into());
         }
@@ -190,79 +190,79 @@ impl KafkaTarget {
 }
 
 // NewKafkaTarget - creates new Kafka target.
-pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) -> Result<Arc<KafkaTarget>> {
-    let queueStore = openKafkaQueueStore(id, &args)?;
-    let batch = newKafkaBatch(&args, &queueStore, &loggerOnce);
+pub fn new_kafka_target(id: &str, args: KafkaArgs, logger_once: logger::LogOnce) -> Result<Arc<KafkaTarget>> {
+    let queue_store = open_kafka_queue_store(id, &args)?;
+    let batch = new_kafka_batch(&args, &queue_store, &logger_once);
 
-    let quitCh = tokio_util::sync::CancellationToken::new();
+    let quit_ch = tokio_util::sync::CancellationToken::new();
     let target = Arc::new(KafkaTarget {
-        initOnce: Default::default(),
-        id: event::TargetID { ID: id.to_string(), Name: "kafka".to_string() },
+        init_once: Default::default(),
+        id: event::TargetID { id: id.to_string(), name: "kafka".to_string() },
         args,
         producer: std::sync::Mutex::new(None),
-        store: queueStore,
+        store: queue_store,
         batch,
-        loggerOnce,
-        quitCh,
+        logger_once,
+        quit_ch,
     });
     if target.store.is_some() {
-        store::StreamItems(target.store.clone().unwrap(), target.clone(), target.quitCh.clone(), target.loggerOnce.clone());
+        store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());
     }
 
     Ok(target)
 }
 
 // The queue store of the target; None when no queue dir is configured.
-fn openKafkaQueueStore(id: &str, args: &KafkaArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
-    if args.QueueDir.is_empty() {
+fn open_kafka_queue_store(id: &str, args: &KafkaArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
+    if args.queue_dir.is_empty() {
         return Ok(None);
     }
-    let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-kafka-", id));
-    let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-    if let Err(err) = qs.Open() {
+    let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-kafka-", id));
+    let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
+    if let Err(err) = qs.open() {
         return Err(anyhow!("unable to initialize the queue store of Kafka `{id}`: {err}"));
     }
     Ok(Some(Arc::new(qs)))
 }
 
 // The batch that groups queued events; only used with a queue store and a batch size above one.
-fn newKafkaBatch(
+fn new_kafka_batch(
     args: &KafkaArgs,
-    queueStore: &Option<Arc<dyn store::Store<event::Event>>>,
-    loggerOnce: &logger::LogOnce,
+    queue_store: &Option<Arc<dyn store::Store<event::Event>>>,
+    logger_once: &logger::LogOnce,
 ) -> Option<Arc<store::Batch<event::Event>>> {
-    if queueStore.is_none() || args.BatchSize <= 1 {
+    if queue_store.is_none() || args.batch_size <= 1 {
         return None;
     }
-    Some(store::NewBatch::<event::Event>(store::BatchConfig {
-        Limit: args.BatchSize,
-        Log: Some(loggerOnce.clone()),
-        Store: queueStore.clone(),
-        CommitTimeout: args.BatchCommitTimeout,
+    Some(store::new_batch::<event::Event>(store::BatchConfig {
+        limit: args.batch_size,
+        log: Some(logger_once.clone()),
+        store: queue_store.clone(),
+        commit_timeout: args.batch_commit_timeout,
     }))
 }
 
 // The last event key in a successful batch is sent in the channel at most once by the replayEvents(); such events
 // do not exist anymore and were already sent successfully: a missing item is None, not an error.
-fn existingOnly<T>(read: Result<T>) -> Result<Option<T>> {
+fn existing_only<T>(read: Result<T>) -> Result<Option<T>> {
     match read {
         Ok(v) => Ok(Some(v)),
-        Err(e) if crate::pkg::os::IsNotExist(&e) => Ok(None),
+        Err(e) if crate::pkg::os::is_not_exist(&e) => Ok(None),
         Err(e) => Err(e),
     }
 }
 
 impl store::Target for KafkaTarget {
-    fn Name(&self) -> String {
-        KafkaTarget::Name(self)
+    fn name(&self) -> String {
+        KafkaTarget::name(self)
     }
-    fn SendFromStore(&self, key: store::Key) -> Result<()> {
-        KafkaTarget::SendFromStore(self, key)
+    fn send_from_store(&self, key: store::Key) -> Result<()> {
+        KafkaTarget::send_from_store(self, key)
     }
 }
 
 // isKafkaConnErr - a produce error that means the broker is (still) unavailable.
-pub fn isKafkaConnErr(err: &Error) -> bool {
+pub fn is_kafka_conn_err(err: &Error) -> bool {
     let s = err.to_string();
     s.contains("LeaderNotAvailable") || s.contains("Connection error") || s.contains("Retry exceeded deadline")
 }

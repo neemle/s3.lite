@@ -4,11 +4,11 @@ use s3lite_policy::domain::policy::condition::*;
 
 #[test]
 fn plain_key_names() {
-    let k = NewKey(AWSUsername, "");
-    assert_eq!(k.Name(), "username");
-    assert_eq!(k.String(), "aws:username");
-    assert_eq!(k.VarName(), "${aws:username}");
-    assert!(!NewKey(KeyName::from("zzz:nothing"), "").IsValid());
+    let k = new_key(AWS_USERNAME, "");
+    assert_eq!(k.name(), "username");
+    assert_eq!(k.string(), "aws:username");
+    assert_eq!(k.var_name(), "${aws:username}");
+    assert!(!new_key(KeyName::from("zzz:nothing"), "").is_valid());
 }
 
 #[test]
@@ -25,61 +25,61 @@ fn key_name_strips_the_namespace_prefixes() {
         ("nocolon", "nocolon"),
         ("a:b:c", "a:b:c"),
     ] {
-        assert_eq!(KeyName::from(full).Name(), short, "{full}");
+        assert_eq!(KeyName::from(full).name(), short, "{full}");
     }
     let n = KeyName::from(String::from("aws:SourceIp"));
-    assert_eq!(n.String(), "aws:SourceIp");
+    assert_eq!(n.string(), "aws:SourceIp");
     assert_eq!(n.to_string(), "aws:SourceIp");
-    assert_eq!(n.VarName(), "${aws:SourceIp}");
-    assert_eq!(n.ToKey(), NewKey(AWSSourceIP, ""));
-    assert!(n.IsValid());
-    assert!(!KeyName::from("aws:nothing").IsValid());
+    assert_eq!(n.var_name(), "${aws:SourceIp}");
+    assert_eq!(n.to_key(), new_key(AWS_SOURCE_IP, ""));
+    assert!(n.is_valid());
+    assert!(!KeyName::from("aws:nothing").is_valid());
 }
 
 #[test]
 fn well_known_key_lists() {
-    assert!(AllSupportedKeys.contains(&S3Prefix));
-    assert!(AllSupportedKeys.contains(&AWSSourceIP));
-    assert!(AllSupportedKeys.contains(&JWTSub));
-    assert!(CommonKeys.contains(&AWSSourceIP));
-    assert!(!CommonKeys.contains(&S3Prefix));
-    assert!(CommonKeysMap.get(&AWSSourceIP).copied().unwrap_or(false));
-    assert!(!CommonKeysMap.contains_key(&S3Prefix));
-    assert!(JWTKeys.contains(&JWTSub) && JWTKeys.contains(&JWTClientID));
-    assert!(AllSupportedAdminKeys.contains(&AWSSourceIP));
-    assert!(AllSupportedSTSKeys.contains(&STSDurationSeconds) && AllSupportedSTSKeys.contains(&LDAPUser));
-    assert!(!AllSupportedSTSKeys.contains(&S3Prefix));
-    assert_eq!(KeyName::from("s3:prefix").String(), S3Prefix.String());
+    assert!(ALL_SUPPORTED_KEYS.contains(&S3_PREFIX));
+    assert!(ALL_SUPPORTED_KEYS.contains(&AWS_SOURCE_IP));
+    assert!(ALL_SUPPORTED_KEYS.contains(&JWT_SUB));
+    assert!(COMMON_KEYS.contains(&AWS_SOURCE_IP));
+    assert!(!COMMON_KEYS.contains(&S3_PREFIX));
+    assert!(COMMON_KEYS_MAP.get(&AWS_SOURCE_IP).copied().unwrap_or(false));
+    assert!(!COMMON_KEYS_MAP.contains_key(&S3_PREFIX));
+    assert!(JWT_KEYS.contains(&JWT_SUB) && JWT_KEYS.contains(&JWT_CLIENT_ID));
+    assert!(ALL_SUPPORTED_ADMIN_KEYS.contains(&AWS_SOURCE_IP));
+    assert!(ALL_SUPPORTED_STS_KEYS.contains(&STS_DURATION_SECONDS) && ALL_SUPPORTED_STS_KEYS.contains(&LDAP_USER));
+    assert!(!ALL_SUPPORTED_STS_KEYS.contains(&S3_PREFIX));
+    assert_eq!(KeyName::from("s3:prefix").string(), S3_PREFIX.string());
 }
 
 #[test]
 fn operator_names_and_qualifiers() {
-    assert_eq!(Names.len(), 24);
-    assert!(Names.contains(&stringEquals) && Names.contains(&dateGreaterThanEquals));
-    assert_eq!(Qualifiers, &[forAllValues, forAnyValue]);
-    let plain = Name::plain(stringEquals);
-    assert_eq!(plain.String(), "StringEquals");
+    assert_eq!(NAMES.len(), 24);
+    assert!(NAMES.contains(&STRING_EQUALS) && NAMES.contains(&DATE_GREATER_THAN_EQUALS));
+    assert_eq!(QUALIFIERS, &[FOR_ALL_VALUES, FOR_ANY_VALUE]);
+    let plain = Name::plain(STRING_EQUALS);
+    assert_eq!(plain.string(), "StringEquals");
     assert_eq!(plain.to_string(), "StringEquals");
-    assert!(plain.IsValid());
-    let q = Name { qualifier: forAllValues.into(), name: stringLike.into() };
-    assert_eq!(q.String(), "ForAllValues:StringLike");
-    assert!(q.IsValid());
-    assert!(!Name { qualifier: "ForSome".into(), name: stringLike.into() }.IsValid());
-    assert!(!Name::plain("Nope").IsValid());
-    assert_eq!(Name::default().String(), "");
+    assert!(plain.is_valid());
+    let q = Name { qualifier: FOR_ALL_VALUES.into(), name: STRING_LIKE.into() };
+    assert_eq!(q.string(), "ForAllValues:StringLike");
+    assert!(q.is_valid());
+    assert!(!Name { qualifier: "ForSome".into(), name: STRING_LIKE.into() }.is_valid());
+    assert!(!Name::plain("Nope").is_valid());
+    assert_eq!(Name::default().string(), "");
 
-    assert_eq!(parseName("StringEquals").unwrap(), plain);
-    assert_eq!(parseName("ForAnyValue:StringEquals").unwrap(), Name { qualifier: forAnyValue.into(), name: stringEquals.into() });
-    assert_eq!(parseName("a:b:c").unwrap_err(), "invalid condition name 'a:b:c'");
-    assert_eq!(parseName("Nope").unwrap_err(), "invalid condition name 'Nope'");
-    assert_eq!(parseName("ForSome:StringEquals").unwrap_err(), "invalid condition name 'ForSome:StringEquals'");
+    assert_eq!(parse_name("StringEquals").unwrap(), plain);
+    assert_eq!(parse_name("ForAnyValue:StringEquals").unwrap(), Name { qualifier: FOR_ANY_VALUE.into(), name: STRING_EQUALS.into() });
+    assert_eq!(parse_name("a:b:c").unwrap_err(), "invalid condition name 'a:b:c'");
+    assert_eq!(parse_name("Nope").unwrap_err(), "invalid condition name 'Nope'");
+    assert_eq!(parse_name("ForSome:StringEquals").unwrap_err(), "invalid condition name 'ForSome:StringEquals'");
 }
 
 #[test]
 fn values_serialise_by_type() {
-    assert_eq!(serde_json::to_string(&NewStringValue("a\"b")).unwrap(), r#""a\"b""#);
-    assert_eq!(serde_json::to_string(&NewIntValue(5)).unwrap(), "5");
-    assert_eq!(serde_json::to_string(&NewBoolValue(false)).unwrap(), "false");
+    assert_eq!(serde_json::to_string(&new_string_value("a\"b")).unwrap(), r#""a\"b""#);
+    assert_eq!(serde_json::to_string(&new_int_value(5)).unwrap(), "5");
+    assert_eq!(serde_json::to_string(&new_bool_value(false)).unwrap(), "false");
     assert_eq!(serde_json::from_str::<Value>("true").unwrap(), Value::Bool(true));
     assert_eq!(serde_json::from_str::<Value>("null").unwrap(), Value::Bool(false), "null is the zero bool, like Go");
     assert_eq!(serde_json::from_str::<Value>("12").unwrap(), Value::Int(12));
@@ -92,25 +92,25 @@ fn values_serialise_by_type() {
 
 #[test]
 fn value_sets() {
-    let mut s = NewValueSet([NewStringValue("b"), NewStringValue("a"), NewStringValue("a")]);
+    let mut s = new_value_set([new_string_value("b"), new_string_value("a"), new_string_value("a")]);
     assert_eq!(s.len(), 2);
-    assert!(!s.IsEmpty());
-    s.Add(NewIntValue(3));
-    assert_eq!(s.ToSlice(), vec![Value::Str("a".into()), Value::Str("b".into()), Value::Int(3)]);
-    assert_eq!(s.Clone(), s);
+    assert!(!s.is_blank());
+    s.add_entry(new_int_value(3));
+    assert_eq!(s.to_slice(), vec![Value::Str("a".into()), Value::Str("b".into()), Value::Int(3)]);
+    assert_eq!(s.duplicate(), s);
 
     assert_eq!((&s).into_iter().count(), 3);
     s.clear(); // DerefMut
-    assert!(s.IsEmpty());
+    assert!(s.is_blank());
     assert_eq!(serde_json::to_string(&s).unwrap_err().to_string(), "invalid value set map[]");
-    let two = NewValueSet([NewStringValue("a"), NewBoolValue(true)]);
+    let two = new_value_set([new_string_value("a"), new_bool_value(true)]);
     assert_eq!(serde_json::to_string(&two).unwrap(), r#"["a",true]"#);
 }
 
 #[test]
 fn value_set_decoding() {
     let one: ValueSet = serde_json::from_str(r#""x""#).unwrap();
-    assert_eq!(one, NewValueSet([NewStringValue("x")]));
+    assert_eq!(one, new_value_set([new_string_value("x")]));
     let three: ValueSet = serde_json::from_str(r#"["x", 2, false]"#).unwrap();
     assert_eq!(three.len(), 3);
     let e = serde_json::from_str::<ValueSet>(r#"["x","x"]"#).unwrap_err().to_string();
@@ -125,20 +125,20 @@ fn value_set_decoding() {
 
 #[test]
 fn request_values_are_found_by_name_or_mime_form() {
-    let key = NewKey(S3XAmzCopySource, "");
-    assert_eq!(getValuesByKey(&cv(&[("x-amz-copy-source", &["a"])]), &key), vec!["a"]);
-    assert_eq!(getValuesByKey(&cv(&[("X-Amz-Copy-Source", &["b"])]), &key), vec!["b"]);
-    assert!(getValuesByKey(&cv(&[("other", &["c"])]), &key).is_empty());
+    let key = new_key(S3_X_AMZ_COPY_SOURCE, "");
+    assert_eq!(get_values_by_key(&cv(&[("x-amz-copy-source", &["a"])]), &key), vec!["a"]);
+    assert_eq!(get_values_by_key(&cv(&[("X-Amz-Copy-Source", &["b"])]), &key), vec!["b"]);
+    assert!(get_values_by_key(&cv(&[("other", &["c"])]), &key).is_empty());
     // the exact name wins over the canonical header form
-    assert_eq!(getValuesByKey(&cv(&[("x-amz-copy-source", &["a"]), ("X-Amz-Copy-Source", &["b"])]), &key), vec!["a"]);
+    assert_eq!(get_values_by_key(&cv(&[("x-amz-copy-source", &["a"]), ("X-Amz-Copy-Source", &["b"])]), &key), vec!["a"]);
 }
 
 #[test]
 fn paths_split_into_bucket_and_object() {
-    assert_eq!(path2BucketAndObject("/b/o/x"), ("b".to_string(), "o/x".to_string()));
-    assert_eq!(path2BucketAndObject("b/o"), ("b".to_string(), "o".to_string()));
-    assert_eq!(path2BucketAndObject("/b"), ("b".to_string(), String::new()));
-    assert_eq!(path2BucketAndObject(""), (String::new(), String::new()));
+    assert_eq!(path2_bucket_and_object("/b/o/x"), ("b".to_string(), "o/x".to_string()));
+    assert_eq!(path2_bucket_and_object("b/o"), ("b".to_string(), "o".to_string()));
+    assert_eq!(path2_bucket_and_object("/b"), ("b".to_string(), String::new()));
+    assert_eq!(path2_bucket_and_object(""), (String::new(), String::new()));
 }
 
 #[test]

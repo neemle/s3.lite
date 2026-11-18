@@ -85,7 +85,7 @@ impl IntoActionList for () {
 }
 
 /// NewActionSet - creates new action set.
-pub fn NewActionSet<T: IntoActionList>(actions: T) -> ActionSet {
+pub fn new_action_set<T: IntoActionList>(actions: T) -> ActionSet {
     ActionSet(actions.into_action_list().into_iter().collect())
 }
 
@@ -99,57 +99,57 @@ impl ActionSet {
         self.0.is_empty()
     }
     /// IsEmpty - returns if the current action set is empty
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         self.0.is_empty()
     }
 
     /// Clone clones ActionSet structure
-    pub fn Clone(&self) -> ActionSet {
+    pub fn duplicate(&self) -> ActionSet {
         self.clone()
     }
 
     /// Add - add action to the set.
-    pub fn Add(&mut self, action: Action) {
+    pub fn add_entry(&mut self, action: Action) {
         self.0.insert(action);
     }
 
     /// Contains - checks given action exists in the action set.
-    pub fn Contains(&self, action: Action) -> bool {
+    pub fn includes(&self, action: Action) -> bool {
         self.0.contains(&action)
     }
 
     /// Match - matches object name with anyone of action pattern in action set.
-    pub fn Match(&self, action: Action) -> bool {
+    pub fn match_(&self, action: Action) -> bool {
         self.0.iter().any(|r| {
-            r.Match(action) || IMPLICIT.get(r.0).is_some_and(|implicits| implicits.contains(action.0))
+            r.match_(action) || IMPLICIT.get(r.0).is_some_and(|implicits| implicits.contains(action.0))
         })
     }
 
     /// Equals - checks whether given action set is equal to current action set or not.
-    pub fn Equals(&self, other: &ActionSet) -> bool {
+    pub fn equals(&self, other: &ActionSet) -> bool {
         self.0 == other.0
     }
 
     /// Intersection - returns actions available in both ActionSet.
-    pub fn Intersection(&self, other: &ActionSet) -> ActionSet {
+    pub fn intersection(&self, other: &ActionSet) -> ActionSet {
         ActionSet(self.0.intersection(&other.0).copied().collect())
     }
 
     /// String - fmt.Sprintf("%v", sorted actions).
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         let v: Vec<&str> = self.0.iter().map(|a| a.0).collect();
         format!("[{}]", v.join(" "))
     }
 
     /// ToSlice - returns slice of actions from the action set.
-    pub fn ToSlice(&self) -> Vec<Action> {
+    pub fn to_slice(&self) -> Vec<Action> {
         self.0.iter().copied().collect()
     }
 
     /// ValidateAdmin checks if all actions are valid Admin actions
-    pub(crate) fn ValidateAdmin(&self) -> Result<()> {
+    pub(crate) fn validate_admin(&self) -> Result<()> {
         for action in self.0.iter() {
-            if !AdminAction(action.0).IsValid() {
+            if !AdminAction(action.0).is_valid() {
                 return Err(perr!("unsupported admin action '{}'", action));
             }
         }
@@ -157,9 +157,9 @@ impl ActionSet {
     }
 
     /// ValidateSTS checks if all actions are valid STS actions
-    pub(crate) fn ValidateSTS(&self) -> Result<()> {
+    pub(crate) fn validate_sts(&self) -> Result<()> {
         for action in self.0.iter() {
-            if !STSAction(*action).IsValid() {
+            if !STSAction(*action).is_valid() {
                 return Err(perr!("unsupported STS action '{}'", action));
             }
         }
@@ -167,9 +167,9 @@ impl ActionSet {
     }
 
     /// ValidateKMS checks if all actions are valid KMS actions
-    pub fn ValidateKMS(&self) -> Result<()> {
+    pub fn validate_kms(&self) -> Result<()> {
         for action in self.0.iter() {
-            if !KMSActionIsValid(action.0) {
+            if !kms_action_is_valid(action.0) {
                 return Err(perr!("unsupported KMS action '{}'", action));
             }
         }
@@ -177,9 +177,9 @@ impl ActionSet {
     }
 
     /// ValidateTable checks if all actions are valid Table actions
-    pub fn ValidateTable(&self) -> Result<()> {
+    pub fn validate_table(&self) -> Result<()> {
         for action in self.0.iter() {
-            if !TableAction(*action).IsValid() {
+            if !TableAction(*action).is_valid() {
                 return Err(perr!("unsupported table action '{}'", action));
             }
         }
@@ -187,9 +187,9 @@ impl ActionSet {
     }
 
     /// ValidateVectors checks if all actions are valid Vectors actions
-    pub fn ValidateVectors(&self) -> Result<()> {
+    pub fn validate_vectors(&self) -> Result<()> {
         for action in self.0.iter() {
-            if !VectorsAction(*action).IsValid() {
+            if !VectorsAction(*action).is_valid() {
                 return Err(perr!("unsupported vectors action '{}'", action));
             }
         }
@@ -197,9 +197,9 @@ impl ActionSet {
     }
 
     /// Validate checks if all actions are valid
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         for action in self.0.iter() {
-            if !action.IsValid() {
+            if !action.is_valid() {
                 return Err(perr!("unsupported action '{}'", action));
             }
         }

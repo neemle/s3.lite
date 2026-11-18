@@ -6,51 +6,51 @@ use crate::prelude::*;
  // s3client/pkg/set
 
 #[derive(Debug)]
-pub(crate) struct errAuthenticationT;
-impl std::fmt::Display for errAuthenticationT {
+pub(crate) struct ErrAuthenticationT;
+impl std::fmt::Display for ErrAuthenticationT {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "ldap authentication failed")
     }
 }
-impl std::error::Error for errAuthenticationT {}
-pub fn errAuthentication() -> Error {
-    anyhow::Error::new(errAuthenticationT)
+impl std::error::Error for ErrAuthenticationT {}
+pub fn err_authentication() -> Error {
+    anyhow::Error::new(ErrAuthenticationT)
 }
 
-pub fn isUserDNNotFoundError(err: Option<&Error>) -> bool {
+pub fn is_user_dn_not_found_error(err: Option<&Error>) -> bool {
     err.is_some_and(|e| e.to_string().to_lowercase().contains("user dn not found for"))
 }
 
 /// authError marks authentication failures without changing the returned
 /// message, so callers can distinguish auth failures from upstream outages.
 #[derive(Debug)]
-pub(crate) struct authError {
+pub(crate) struct AuthError {
     pub err: Error,
 }
 
-impl std::fmt::Display for authError {
+impl std::fmt::Display for AuthError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.err)
     }
 }
 
-impl std::error::Error for authError {
+impl std::error::Error for AuthError {
     // Unwrap
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(self.err.as_ref())
     }
 }
 
-impl authError {
+impl AuthError {
 
 }
 
-pub fn wrapAuthError(err: Option<Error>) -> Option<Error> {
-    err.map(|err| anyhow::Error::new(authError { err }))
+pub fn wrap_auth_error(err: Option<Error>) -> Option<Error> {
+    err.map(|err| anyhow::Error::new(AuthError { err }))
 }
 
 /// IsAuthError reports whether err is an LDAP authentication failure.
-pub fn IsAuthError(err: &Error) -> bool {
+pub fn is_auth_error(err: &Error) -> bool {
     // errors.Is(err, errAuthentication): authError.Is matches errAuthentication
-    err.chain().any(|e| e.downcast_ref::<authError>().is_some() || e.downcast_ref::<errAuthenticationT>().is_some())
+    err.chain().any(|e| e.downcast_ref::<AuthError>().is_some() || e.downcast_ref::<ErrAuthenticationT>().is_some())
 }

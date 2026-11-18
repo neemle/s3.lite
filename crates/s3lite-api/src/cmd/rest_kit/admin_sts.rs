@@ -32,15 +32,15 @@ where
         let f = f.clone();
         Box::pin(async move {
             let (started, clock) = (Timestamp::now(), Instant::now());
-            let requestID = mustGetRequestID(started);
-            let ctx = request_context(app, api, &r, &vars, &requestID);
+            let request_id = must_get_request_id(started);
+            let ctx = request_context(app, api, &r, &vars, &request_id);
             let head = r.head();
             let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
             let (result, claims) = f(call).await;
             let mut resp = match result {
                 Ok(resp) | Err(AdminErr(resp)) => resp,
             };
-            standard_headers(&mut resp, app, &requestID);
+            standard_headers(&mut resp, app, &request_id);
             let resp = super::trace::named(name, resp);
             audit(&ctx, &head, (claims, filter), &resp, (started, clock));
             resp
@@ -49,21 +49,21 @@ where
 }
 
 /// Whether the content type is the one of an HTML form (parameters of the type are ignored).
-pub fn isFormContentType(contentType: &str) -> bool {
-    contentType.split(';').next().is_some_and(|media| media.trim().eq_ignore_ascii_case("application/x-www-form-urlencoded"))
+pub fn is_form_content_type(content_type: &str) -> bool {
+    content_type.split(';').next().is_some_and(|media| media.trim().eq_ignore_ascii_case("application/x-www-form-urlencoded"))
 }
 
 /// The form of a request as `ParseForm` builds it: the values of a form body first (so they win on `Get`), then those of the
 /// query. A malformed pair is the error, the values before it are kept by the parser but not returned.
-pub fn stsFormValues(rawQuery: &str, contentType: &str, body: &[u8]) -> Result<url::Values> {
+pub fn sts_form_values(raw_query: &str, content_type: &str, body: &[u8]) -> Result<url::Values> {
     let mut form = url::Values::new();
     let mut err = None;
-    if isFormContentType(contentType) {
-        let (post, e) = url::ParseQueryPartial(&String::from_utf8_lossy(body));
+    if is_form_content_type(content_type) {
+        let (post, e) = url::parse_query_partial(&String::from_utf8_lossy(body));
         form.0.extend(post.0);
         err = e;
     }
-    let (query, e) = url::ParseQueryPartial(rawQuery);
+    let (query, e) = url::parse_query_partial(raw_query);
     for (key, values) in query.0 {
         form.0.entry(key).or_default().extend(values);
     }
@@ -77,34 +77,34 @@ pub fn stsFormValues(rawQuery: &str, contentType: &str, body: &[u8]) -> Result<u
 fn xml_reply(status: u16, body: Vec<u8>) -> Response {
     let mut resp = Response::new(Body::from(body));
     *resp.status_mut() = ::http::StatusCode::from_u16(status).unwrap_or(::http::StatusCode::INTERNAL_SERVER_ERROR);
-    set_header(&mut resp, "content-type", mimeXML);
+    set_header(&mut resp, "content-type", MIME_XML);
     resp
 }
 
 impl AdminCall {
     /// The body of a form post (empty for another content type), at most the limit of the STS requests.
     pub async fn sts_body(&mut self) -> Result<Bytes> {
-        if !isFormContentType(self.r.header("content-type")) {
+        if !is_form_content_type(self.r.header("content-type")) {
             return Ok(Bytes::new());
         }
-        let limit = usize::try_from(stsRequestBodyLimit).unwrap_or(usize::MAX);
+        let limit = usize::try_from(STS_REQUEST_BODY_LIMIT).unwrap_or(usize::MAX);
         self.r.body_bytes(limit).await.map_err(|err| if err.to_string().contains("length limit") { anyhow!("http: POST too large") } else { err })
     }
 
     /// The form of the request: its query and the body that `sts_body` read.
     pub(crate) fn sts_form(&self, body: &[u8]) -> Result<url::Values> {
-        stsFormValues(self.r.uri.query().unwrap_or_default(), self.r.header("content-type"), body)
+        sts_form_values(self.r.uri.query().unwrap_or_default(), self.r.header("content-type"), body)
     }
 
     /// Reads the body and parses the form, or the reply of the failure.
     pub async fn sts_read_form(&mut self) -> std::result::Result<url::Values, AdminErr> {
-        let body = self.sts_body().await.map_err(|err| self.sts_fail(ErrSTSInvalidParameterValue, &err))?;
-        self.sts_form(&body).map_err(|err| self.sts_fail(ErrSTSInvalidParameterValue, &err))
+        let body = self.sts_body().await.map_err(|err| self.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))?;
+        self.sts_form(&body).map_err(|err| self.sts_fail(ERR_STS_INVALID_PARAMETER_VALUE, &err))
     }
 
     /// The id of the request, as the replies and the logs name it.
     pub fn request_id(&self) -> String {
-        logger::GetReqInfo(&self.ctx).map(|info| info.RequestID.clone()).unwrap_or_default()
+        logger::get_req_info(&self.ctx).map(|info| info.request_id.clone()).unwrap_or_default()
     }
 
     /// The STS error reply of a code with the message of the error.
@@ -119,17 +119,17 @@ impl AdminCall {
 
     /// The STS error reply of a code with the message of the error when there is one, else the description of the code.
     pub(crate) fn sts_fail_opt(&self, code: STSErrorCode, err: Option<&Error>) -> AdminErr {
-        if code == ErrSTSInternalError || code == ErrSTSUpstreamError {
-            stsLogIf(&self.ctx, err, &[logger::ErrorKind]);
+        if code == ERR_STS_INTERNAL_ERROR || code == ERR_STS_UPSTREAM_ERROR {
+            sts_log_if(&self.ctx, err, &[logger::ERROR_KIND]);
         }
-        let (status, body) = stsErrorBody(&self.request_id(), code, err);
+        let (status, body) = sts_error_body(&self.request_id(), code, err);
         AdminErr(xml_reply(status, body))
     }
 
     /// The reply to a login that is throttled: 429 and the time to wait.
     pub(crate) fn sts_throttled(&self) -> AdminErr {
-        let mut resp = xml_reply(429, stsThrottledBody(&self.request_id()));
-        set_header(&mut resp, "retry-after", &stsLDAPLoginRetryAfterSec.to_string());
+        let mut resp = xml_reply(429, sts_throttled_body(&self.request_id()));
+        set_header(&mut resp, "retry-after", &STS_LDAP_LOGIN_RETRY_AFTER_SEC.to_string());
         AdminErr(resp)
     }
 

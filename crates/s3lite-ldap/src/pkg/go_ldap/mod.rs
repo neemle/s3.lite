@@ -10,4 +10,4 @@ mod part_04_ber;
 pub use part_01_scope_base_object::*;
 pub use part_02_encode_string::*;
 pub use part_03_dial_url::*;
-pub use part_04_ber::CompileFilter;
+pub use part_04_ber::compile_filter;

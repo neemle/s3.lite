@@ -5,20 +5,20 @@ use ::http::Method;
 
 /// A native route handler for a method of the KMS handler set.
 macro_rules! n {
-    ($app:expr, $api:expr, $name:ident) => {{
+    ($app:expr, $api:expr, $name:ident, $name_label:literal) => {{
         let api = $api;
-        rest_kit::native($app, concat!("kmsAPIHandlers.", stringify!($name)), move |c| Box::pin(async move { api.$name(c).await }))
+        rest_kit::native($app, concat!("kmsAPIHandlers.", $name_label), move |c| Box::pin(async move { api.$name(c).await }))
     }};
 }
 
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
-    let kmsAPI = kmsAPIHandlers { app };
-    table.route(&[Method::GET], "/kms/status").native(n!(app, kmsAPI, KMSStatusHandler));
-    table.route(&[Method::GET], "/kms/metrics").native(n!(app, kmsAPI, KMSMetricsHandler));
-    table.route(&[Method::GET], "/kms/apis").native(n!(app, kmsAPI, KMSAPIsHandler));
-    table.route(&[Method::GET], "/kms/version").native(n!(app, kmsAPI, KMSVersionHandler));
-    table.route(&[Method::GET], "/kms/keys").native(n!(app, kmsAPI, KMSListKeysHandler));
-    table.route(&[Method::POST], "/kms/keys/{key-id}").native(n!(app, kmsAPI, KMSCreateKeyHandler));
-    table.route(&[Method::GET], "/kms/keys/{key-id}/status").native(n!(app, kmsAPI, KMSKeyStatusHandler));
+    let kms_api = KmsAPIHandlers { app };
+    table.route(&[Method::GET], "/kms/status").native(n!(app, kms_api, kms_status_handler, "KMSStatusHandler"));
+    table.route(&[Method::GET], "/kms/metrics").native(n!(app, kms_api, kms_metrics_handler, "KMSMetricsHandler"));
+    table.route(&[Method::GET], "/kms/apis").native(n!(app, kms_api, kmsap_is_handler, "KMSAPIsHandler"));
+    table.route(&[Method::GET], "/kms/version").native(n!(app, kms_api, kms_version_handler, "KMSVersionHandler"));
+    table.route(&[Method::GET], "/kms/keys").native(n!(app, kms_api, kms_list_keys_handler, "KMSListKeysHandler"));
+    table.route(&[Method::POST], "/kms/keys/{key-id}").native(n!(app, kms_api, kms_create_key_handler, "KMSCreateKeyHandler"));
+    table.route(&[Method::GET], "/kms/keys/{key-id}/status").native(n!(app, kms_api, kms_key_status_handler, "KMSKeyStatusHandler"));
 }

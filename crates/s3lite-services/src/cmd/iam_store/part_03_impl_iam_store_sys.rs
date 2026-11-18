@@ -9,62 +9,62 @@ use super::*;
 impl IAMStoreSys {
     // LoadIAMCache reads all IAM items and populates a new iamCache object and
     // replaces the in-memory cache object.
-    pub(crate) async fn LoadIAMCache(&self, ctx: &Ctx, firstTime: bool) -> Result<()> {
-        let ctx = withIAMExpirationCleanup(ctx);
-        let bootstrapTraceMsgFirstTime = |s: &str| {
-            if firstTime {
-                bootstrapTraceMsg(&self.auth, s);
+    pub(crate) async fn load_iam_cache(&self, ctx: &Ctx, first_time: bool) -> Result<()> {
+        let ctx = with_iam_expiration_cleanup(ctx);
+        let bootstrap_trace_msg_first_time = |s: &str| {
+            if first_time {
+                bootstrap_trace_msg(&self.auth, s);
             }
         };
-        bootstrapTraceMsgFirstTime("loading IAM data");
+        bootstrap_trace_msg_first_time("loading IAM data");
 
-        let mut newCache = newIamCache();
-        newCache.revisions = Some(self.revisionIndex());
+        let mut new_cache = new_iam_cache();
+        new_cache.revisions = Some(self.revision_index());
 
-        let loadedAt = Timestamp::now();
+        let loaded_at = Timestamp::now();
 
-        if let Some(iamOS) = self.IAMStorageAPI.as_any().downcast_ref::<IAMObjectStore>() {
-            iamOS.loadAllFromObjStore(&ctx, &mut newCache, firstTime).await?;
+        if let Some(iam_os) = self.iam_storage_api.as_any().downcast_ref::<IAMObjectStore>() {
+            iam_os.load_all_from_obj_store(&ctx, &mut new_cache, first_time).await?;
         } else {
             // Only non-object IAM store (i.e. only etcd backend).
-            bootstrapTraceMsgFirstTime("loading policy documents");
-            self.loadPolicyDocs(&ctx, &mut newCache.iamPolicyDocsMap).await?;
+            bootstrap_trace_msg_first_time("loading policy documents");
+            self.load_policy_docs(&ctx, &mut new_cache.iam_policy_docs_map).await?;
 
             // Sets default canned policies, if none are set.
-            setDefaultCannedPolicies(&mut newCache.iamPolicyDocsMap);
+            set_default_canned_policies(&mut new_cache.iam_policy_docs_map);
 
-            if self.getUsersSysType() == SrvUsersSysType {
-                bootstrapTraceMsgFirstTime("loading regular users");
-                self.loadUsers(&ctx, regUser, &mut newCache.iamUsersMap).await?;
-                bootstrapTraceMsgFirstTime("loading regular groups");
-                self.loadGroups(&ctx, &mut newCache.iamGroupsMap).await?;
+            if self.get_users_sys_type() == SRV_USERS_SYS_TYPE {
+                bootstrap_trace_msg_first_time("loading regular users");
+                self.load_users(&ctx, REG_USER, &mut new_cache.iam_users_map).await?;
+                bootstrap_trace_msg_first_time("loading regular groups");
+                self.load_groups(&ctx, &mut new_cache.iam_groups_map).await?;
             }
 
-            bootstrapTraceMsgFirstTime("loading user policy mapping");
+            bootstrap_trace_msg_first_time("loading user policy mapping");
             // load polices mapped to users
-            self.loadMappedPolicies(&ctx, regUser, false, &newCache.iamUserPolicyMap).await?;
+            self.load_mapped_policies(&ctx, REG_USER, false, &new_cache.iam_user_policy_map).await?;
             // External-IDP mappings are durable authorization records even when
             // no local service account currently refers to their parent.
-            self.loadMappedPolicies(&ctx, stsUser, false, &newCache.iamSTSPolicyMap).await?;
+            self.load_mapped_policies(&ctx, STS_USER, false, &new_cache.iam_sts_policy_map).await?;
 
-            bootstrapTraceMsgFirstTime("loading group policy mapping");
+            bootstrap_trace_msg_first_time("loading group policy mapping");
             // load policies mapped to groups
-            self.loadMappedPolicies(&ctx, regUser, true, &newCache.iamGroupPolicyMap).await?;
+            self.load_mapped_policies(&ctx, REG_USER, true, &new_cache.iam_group_policy_map).await?;
 
-            bootstrapTraceMsgFirstTime("loading service accounts");
+            bootstrap_trace_msg_first_time("loading service accounts");
             // load service accounts
-            self.loadUsers(&ctx, svcUser, &mut newCache.iamUsersMap).await?;
+            self.load_users(&ctx, SVC_USER, &mut new_cache.iam_users_map).await?;
             // Rebuild STS revisions as well: a missed etcd watch event must not
             // leave a cached token valid or hide its tombstone after a restart.
-            self.loadUsers(&ctx, stsUser, &mut newCache.iamSTSAccountsMap).await?;
+            self.load_users(&ctx, STS_USER, &mut new_cache.iam_sts_accounts_map).await?;
 
-            newCache.buildUserGroupMemberships();
+            new_cache.build_user_group_memberships();
         }
 
-        let names: Vec<String> = newCache.iamPolicyDocsMap.keys().cloned().collect();
+        let names: Vec<String> = new_cache.iam_policy_docs_map.keys().cloned().collect();
         for name in names {
-            if self.revisionIndex().get(&getPolicyDocPath(&name)).Deleted {
-                removePolicyFromCache(&name, &mut newCache.iamPolicyDocsMap);
+            if self.revision_index().get(&get_policy_doc_path(&name)).deleted {
+                remove_policy_from_cache(&name, &mut new_cache.iam_policy_docs_map);
             }
         }
 
@@ -78,33 +78,33 @@ impl IAMStoreSys {
         // An in-memory cache must be replaced only if we know for sure that the
         // values loaded from disk are not stale. They might be stale if the
         // cached.updatedAt is more recent than the refresh cycle began.
-        if cache.updatedAt.is_before(&loadedAt) || firstTime {
+        if cache.updated_at.is_before(&loaded_at) || first_time {
             // No one has updated anything since the config was loaded,
             // so we just replace whatever is on the disk into memory.
-            cache.iamGroupPolicyMap = newCache.iamGroupPolicyMap.clone();
-            cache.iamGroupsMap = newCache.iamGroupsMap.clone();
-            cache.iamPolicyDocsMap = newCache.iamPolicyDocsMap.clone();
-            cache.iamUserGroupMemberships = newCache.iamUserGroupMemberships.clone();
-            cache.iamUserPolicyMap = newCache.iamUserPolicyMap.clone();
-            cache.iamUsersMap = newCache.iamUsersMap.clone();
+            cache.iam_group_policy_map = new_cache.iam_group_policy_map.clone();
+            cache.iam_groups_map = new_cache.iam_groups_map.clone();
+            cache.iam_policy_docs_map = new_cache.iam_policy_docs_map.clone();
+            cache.iam_user_group_memberships = new_cache.iam_user_group_memberships.clone();
+            cache.iam_user_policy_map = new_cache.iam_user_policy_map.clone();
+            cache.iam_users_map = new_cache.iam_users_map.clone();
             // For STS policy map, we need to merge the new cache with the existing
             // cache because the periodic IAM reload is partial. The periodic load
             // here is to account for STS policy mapping changes that should apply
             // for service accounts derived from such STS accounts (i.e. LDAP STS
             // accounts).
-            for (k, v) in snapshot(&newCache.iamSTSPolicyMap) {
-                cache.iamSTSPolicyMap.insert(k, v);
+            for (k, v) in snapshot(&new_cache.iam_sts_policy_map) {
+                cache.iam_sts_policy_map.insert(k, v);
             }
 
-            cache.updatedAt = Timestamp::now();
+            cache.updated_at = Timestamp::now();
         }
 
         // Revision loading is independent of cache replacement. Even if ongoing
         // IAM writes defer the full swap, a missed STS notification must converge.
-        let keys: Vec<String> = cache.iamSTSAccountsMap.keys().cloned().collect();
+        let keys: Vec<String> = cache.iam_sts_accounts_map.keys().cloned().collect();
         for key in keys {
-            if self.revisionIndex().get(&getUserIdentityPath(&key, stsUser)).Deleted {
-                cache.iamSTSAccountsMap.remove(&key);
+            if self.revision_index().get(&get_user_identity_path(&key, STS_USER)).deleted {
+                cache.iam_sts_accounts_map.remove(&key);
             }
         }
 
@@ -115,13 +115,13 @@ impl IAMStoreSys {
 // IAMStoreSys contains IAMStorageAPI to add higher-level methods on the storage
 // layer.
 pub struct IAMStoreSys {
-    pub IAMStorageAPI: Arc<dyn IAMStorageAPI>, // embedded interface
+    pub iam_storage_api: Arc<dyn IAMStorageAPI>, // embedded interface
 
     // Serialize cache writers independently of readers, so persistence can
     // release the cache lock without another writer invalidating its state.
     // It is an async mutex: a writer holds it across its storage awaits, and a queued writer must wait for it without
     // parking an async worker (with every worker parked on this mutex the holder could never be polled again).
-    pub writeMu: Arc<tokio::sync::Mutex<()>>,
+    pub write_mu: Arc<tokio::sync::Mutex<()>>,
 
     pub group: Option<Arc<s3lite_rt::singleflight::Group<std::result::Result<(), s3lite_errkit::Shared>>>>,
     pub policy: Option<Arc<s3lite_rt::singleflight::Group<std::result::Result<Vec<String>, s3lite_errkit::Shared>>>>,
@@ -133,21 +133,21 @@ pub struct IAMStoreSys {
 impl std::ops::Deref for IAMStoreSys {
     type Target = dyn IAMStorageAPI;
     fn deref(&self) -> &Self::Target {
-        &*self.IAMStorageAPI
+        &*self.iam_storage_api
     }
 }
 
 // *IAMStoreSys satisfies iamMappingLoader through the embedded IAMStorageAPI.
 #[async_trait::async_trait]
-impl iamMappingLoader for IAMStoreSys {
-    fn getUsersSysType(&self) -> UsersSysType {
-        self.IAMStorageAPI.getUsersSysType()
+impl IamMappingLoader for IAMStoreSys {
+    fn get_users_sys_type(&self) -> UsersSysType {
+        self.iam_storage_api.get_users_sys_type()
     }
-    async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
-        self.IAMStorageAPI.loadGroup(ctx, group, m).await
+    async fn load_group(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
+        self.iam_storage_api.load_group(ctx, group, m).await
     }
-    async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
-        self.IAMStorageAPI.loadMappedPolicy(ctx, MappedPolicyKey { name, userType, isGroup }, m).await
+    async fn load_mapped_policy(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
+        self.iam_storage_api.load_mapped_policy(ctx, MappedPolicyKey { name, user_type, is_group }, m).await
     }
 }
 
@@ -155,68 +155,68 @@ impl iamMappingLoader for IAMStoreSys {
 /// taken first, then the cache write lock, and both are released on drop (cache first, then `writeMu`), exactly
 /// the order of Go's `lock()`/`unlock()`. `unlockCache`/`relockCache` are Go's temporary `IAMStorageAPI.unlock()` /
 /// `IAMStorageAPI.lock()` around a storage read that keeps `writeMu` (writers stay serialized, readers proceed).
-pub(crate) struct iamWriteGuard<'a> {
-    cache: Option<parking_lot::RwLockWriteGuard<'a, iamCache>>,
-    lock: &'a parking_lot::RwLock<iamCache>,
-    _writeMu: tokio::sync::MutexGuard<'a, ()>,
+pub(crate) struct IamWriteGuard<'a> {
+    cache: Option<parking_lot::RwLockWriteGuard<'a, IamCache>>,
+    lock: &'a parking_lot::RwLock<IamCache>,
+    _write_mu: tokio::sync::MutexGuard<'a, ()>,
 }
 
 /// onMultiThreadRuntime reports whether the caller runs inside a multi-thread tokio runtime (where a thread that has to
 /// wait for a lock must say so with `block_in_place`, which hands its scheduler slot to another thread).
-fn onMultiThreadRuntime() -> bool {
+fn on_multi_thread_runtime() -> bool {
     matches!(tokio::runtime::Handle::try_current().map(|h| h.runtime_flavor()), Ok(tokio::runtime::RuntimeFlavor::MultiThread))
 }
 
 /// How long a cache lock is awaited as a plain spin-then-park before the wait is announced to the runtime: the critical
 /// sections of the cache are in-memory map updates that take microseconds.
-const cacheLockPatience: std::time::Duration = std::time::Duration::from_micros(200);
+const CACHE_LOCK_PATIENCE: std::time::Duration = std::time::Duration::from_micros(200);
 
 /// readCache takes the cache read lock. A wait longer than `cacheLockPatience` (a holder suspended across an await)
 /// runs under `block_in_place`, so waiting authentications can never occupy every worker the holder needs to resume.
-fn readCache(lock: &parking_lot::RwLock<iamCache>) -> parking_lot::RwLockReadGuard<'_, iamCache> {
-    if let Some(g) = lock.try_read_for(cacheLockPatience) {
+fn read_cache(lock: &parking_lot::RwLock<IamCache>) -> parking_lot::RwLockReadGuard<'_, IamCache> {
+    if let Some(g) = lock.try_read_for(CACHE_LOCK_PATIENCE) {
         return g;
     }
-    if onMultiThreadRuntime() {
+    if on_multi_thread_runtime() {
         return tokio::task::block_in_place(|| lock.read());
     }
     lock.read()
 }
 
 /// writeCache is `readCache` for the cache write lock.
-fn writeCache(lock: &parking_lot::RwLock<iamCache>) -> parking_lot::RwLockWriteGuard<'_, iamCache> {
-    if let Some(g) = lock.try_write_for(cacheLockPatience) {
+fn write_cache(lock: &parking_lot::RwLock<IamCache>) -> parking_lot::RwLockWriteGuard<'_, IamCache> {
+    if let Some(g) = lock.try_write_for(CACHE_LOCK_PATIENCE) {
         return g;
     }
-    if onMultiThreadRuntime() {
+    if on_multi_thread_runtime() {
         return tokio::task::block_in_place(|| lock.write());
     }
     lock.write()
 }
 
-impl iamWriteGuard<'_> {
+impl IamWriteGuard<'_> {
     /// Releases the cache lock only; `writeMu` stays held. The cache is unreachable until `relockCache`.
-    pub(crate) fn unlockCache(&mut self) {
+    pub(crate) fn unlock_cache(&mut self) {
         self.cache = None;
     }
 
     /// Takes the cache write lock back after `unlockCache`.
-    pub(crate) fn relockCache(&mut self) {
+    pub(crate) fn relock_cache(&mut self) {
         if self.cache.is_none() {
-            self.cache = Some(writeCache(self.lock));
+            self.cache = Some(write_cache(self.lock));
         }
     }
 }
 
-impl std::ops::Deref for iamWriteGuard<'_> {
-    type Target = iamCache;
-    fn deref(&self) -> &iamCache {
+impl std::ops::Deref for IamWriteGuard<'_> {
+    type Target = IamCache;
+    fn deref(&self) -> &IamCache {
         self.cache.as_deref().expect("IAM cache lock released: relockCache before touching the cache")
     }
 }
 
-impl std::ops::DerefMut for iamWriteGuard<'_> {
-    fn deref_mut(&mut self) -> &mut iamCache {
+impl std::ops::DerefMut for IamWriteGuard<'_> {
+    fn deref_mut(&mut self) -> &mut IamCache {
         self.cache.as_deref_mut().expect("IAM cache lock released: relockCache before touching the cache")
     }
 }
@@ -224,38 +224,38 @@ impl std::ops::DerefMut for iamWriteGuard<'_> {
 impl IAMStoreSys {
     /// Go's `store.lock()`: `writeMu`, then the cache write lock; released when the guard drops. Waiting for another
     /// writer suspends the task (the holder keeps `writeMu` across its storage awaits); it never parks a worker.
-    pub(crate) async fn lock(&self) -> iamWriteGuard<'_> {
-        let writeMu = self.writeMu.lock().await;
-        let lock: &parking_lot::RwLock<iamCache> = self.IAMStorageAPI.cacheLock();
-        iamWriteGuard { cache: Some(writeCache(lock)), lock, _writeMu: writeMu }
+    pub(crate) async fn lock(&self) -> IamWriteGuard<'_> {
+        let write_mu = self.write_mu.lock().await;
+        let lock: &parking_lot::RwLock<IamCache> = self.iam_storage_api.cache_lock();
+        IamWriteGuard { cache: Some(write_cache(lock)), lock, _write_mu: write_mu }
     }
 
     /// The cache read lock (Go's `store.rlock()`; it does not take `writeMu`); released when the guard drops.
-    pub fn rlock(&self) -> parking_lot::RwLockReadGuard<'_, iamCache> {
-        readCache(self.IAMStorageAPI.cacheLock())
+    pub fn rlock(&self) -> parking_lot::RwLockReadGuard<'_, IamCache> {
+        read_cache(self.iam_storage_api.cache_lock())
     }
 
     // HasWatcher - returns if the storage system has a watcher.
-    pub(crate) fn HasWatcher(&self) -> bool {
+    pub(crate) fn has_watcher(&self) -> bool {
         // TODO(port): Go interface assertion `.(iamStorageWatcher)`
-        self.IAMStorageAPI.as_any().is::<IAMEtcdStore>()
+        self.iam_storage_api.as_any().is::<IAMEtcdStore>()
     }
 
     // GetUser - fetches credential from memory.
-    pub fn GetUser(&self, user: &str) -> (UserIdentity, bool) {
+    pub fn get_user(&self, user: &str) -> (UserIdentity, bool) {
         let cache = self.rlock();
 
-        let mut u = cache.iamUsersMap.get(user).cloned();
+        let mut u = cache.iam_users_map.get(user).cloned();
         if u.is_none() {
             // Check the sts map
-            u = cache.iamSTSAccountsMap.get(user).cloned();
+            u = cache.iam_sts_accounts_map.get(user).cloned();
         }
         let ok = u.is_some();
         let u = u.unwrap_or_default();
-        if ok && !u.Credentials.ParentUser.is_empty() {
-            let r = cache.userRevocation(&u.Credentials.ParentUser);
-            let revoked = r.Deleted || !iamCredentialSurvivesRevocation(&u.Credentials, r.RevokedBefore.clone());
-            if revoked || cache.parentDisabled(&u.Credentials) {
+        if ok && !u.credentials.parent_user.is_empty() {
+            let r = cache.user_revocation(&u.credentials.parent_user);
+            let revoked = r.deleted || !iam_credential_survives_revocation(&u.credentials, r.revoked_before.clone());
+            if revoked || cache.parent_disabled(&u.credentials) {
                 return (UserIdentity::default(), false);
             }
         }
@@ -263,42 +263,42 @@ impl IAMStoreSys {
     }
 
     // GetMappedPolicy - fetches mapped policy from memory.
-    pub(crate) fn GetMappedPolicy(&self, name: &str, isGroup: bool) -> (MappedPolicy, bool) {
+    pub(crate) fn get_mapped_policy(&self, name: &str, is_group: bool) -> (MappedPolicy, bool) {
         let cache = self.rlock();
 
-        if isGroup {
-            let (v, ok) = cache.cachedMappedPolicy(name, regUser, true);
+        if is_group {
+            let (v, ok) = cache.cached_mapped_policy(name, REG_USER, true);
             return (v, ok);
         }
-        cache.cachedMappedPolicy(name, regUser, false)
+        cache.cached_mapped_policy(name, REG_USER, false)
     }
 
     // GroupNotificationHandler - updates in-memory cache on notification of
     // change (e.g. peer notification for object storage and etcd watch
     // notification).
-    pub(crate) async fn GroupNotificationHandler(&self, ctx: &Ctx, group: &str) -> Result<()> {
+    pub(crate) async fn group_notification_handler(&self, ctx: &Ctx, group: &str) -> Result<()> {
         let mut cache = self.lock().await;
 
-        let err = self.loadGroup(ctx, group, &mut cache.iamGroupsMap).await;
-        let isNoSuchGroup = match &err {
+        let err = self.load_group(ctx, group, &mut cache.iam_groups_map).await;
+        let is_no_such_group = match &err {
             Err(e) => s3lite_errkit::has(e, &IamError::NoSuchGroup),
             Ok(_) => false,
         };
-        if err.is_err() && !isNoSuchGroup {
+        if err.is_err() && !is_no_such_group {
             return err;
         }
 
-        if isNoSuchGroup {
+        if is_no_such_group {
             // group does not exist - so remove from memory.
-            cache.removeGroupFromMembershipsMap(group);
-            cache.iamGroupsMap.remove(group);
-            cache.iamGroupPolicyMap.remove(group);
+            cache.remove_group_from_memberships_map(group);
+            cache.iam_groups_map.remove(group);
+            cache.iam_group_policy_map.remove(group);
 
-            cache.updatedAt = Timestamp::now();
+            cache.updated_at = Timestamp::now();
             return Ok(());
         }
 
-        let gi = cache.iamGroupsMap.get(group).cloned().unwrap_or_default();
+        let gi = cache.iam_groups_map.get(group).cloned().unwrap_or_default();
 
         // Updating the group memberships cache happens in two steps:
         //
@@ -307,106 +307,106 @@ impl IAMStoreSys {
         //
         // This ensures that regardless of members being added or
         // removed, the cache stays current.
-        cache.removeGroupFromMembershipsMap(group);
-        cache.updateGroupMembershipsMap(group, Some(&gi));
-        cache.updatedAt = Timestamp::now();
+        cache.remove_group_from_memberships_map(group);
+        cache.update_group_memberships_map(group, Some(&gi));
+        cache.updated_at = Timestamp::now();
         Ok(())
     }
 
     // PolicyDBGet - fetches policies associated with the given user or group, and
     // additional groups if provided.
-    pub async fn PolicyDBGet(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
+    pub async fn policy_db_get(&self, name: &str, groups: &[String]) -> Result<Vec<String>> {
         if name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let cache = self.rlock();
 
-        let getPolicies = || async {
+        let get_policies = || async {
             // The read lock taken above is the one that covers this access (taking another one here, and never
             // releasing it, leaked a shared lock per call, which blocked every later writer).
-            let (mut policies, _) = cache.policyDBGet(self, name, false, false).await?;
+            let (mut policies, _) = cache.policy_db_get(self, name, false, false).await?;
 
-            let userPolicyPresent = !policies.is_empty();
+            let user_policy_present = !policies.is_empty();
 
-            let groupPolicies = cache.policyDBGetGroups(self, userPolicyPresent, groups).await?;
+            let group_policies = cache.policy_db_get_groups(self, user_policy_present, groups).await?;
 
-            policies.extend(groupPolicies);
+            policies.extend(group_policies);
             Ok::<Vec<String>, Error>(policies)
         };
         if let Some(sf) = &self.policy {
-            let (res, _) = sf.work(name, || async { getPolicies().await.map_err(s3lite_errkit::Shared::new) }).await;
+            let (res, _) = sf.work(name, || async { get_policies().await.map_err(s3lite_errkit::Shared::new) }).await;
             return res.map_err(|e| e.error());
         }
-        getPolicies().await
+        get_policies().await
     }
 
     // AddUsersToGroup - adds users to group, creating the group if needed.
-    pub async fn AddUsersToGroup(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> Result<Timestamp> {
+    pub async fn add_users_to_group(&self, ctx: &Ctx, group: &str, members: Vec<String>) -> Result<Timestamp> {
         if group.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let mut cache = self.lock().await;
 
-        self.checkIAMRevision(ctx, &mut cache, &getGroupInfoPath(group), false).await?;
+        self.check_iam_revision(ctx, &mut cache, &get_group_info_path(group), false).await?;
 
-        let mut gi = match cache.iamGroupsMap.get(group) {
+        let mut gi = match cache.iam_groups_map.get(group) {
             Some(gi) => gi.clone(),
             None => {
                 // Set group as enabled by default when it doesn't
                 // exist.
-                newGroupInfo(Vec::new())
+                new_group_info(Vec::new())
             }
         };
-        let r = self.revisionIndex().get(&getGroupInfoPath(group));
-        if r.RevokedBefore.is_after(&gi.RevokedBefore) {
-            gi.RevokedBefore = r.RevokedBefore.clone();
+        let r = self.revision_index().get(&get_group_info_path(group));
+        if r.revoked_before.is_after(&gi.revoked_before) {
+            gi.revoked_before = r.revoked_before.clone();
         }
-        let (ngi, aerr) = cache.addGroupMembers(ctx, gi, &members);
+        let (ngi, aerr) = cache.add_group_members(ctx, gi, &members);
         aerr?;
         gi = ngi;
 
-        self.saveGroupInfo(&ctx.with_value(iamGroupMutation { Members: members.clone(), ..Default::default() }), &mut cache, group, &mut gi).await?;
+        self.save_group_info(&ctx.with_value(IamGroupMutation { members: members.clone(), ..Default::default() }), &mut cache, group, &mut gi).await?;
 
-        cache.iamGroupsMap.insert(group.to_string(), gi.clone());
+        cache.iam_groups_map.insert(group.to_string(), gi.clone());
 
-        cache.removeGroupFromMembershipsMap(group);
-        cache.updateGroupMembershipsMap(group, Some(&gi));
+        cache.remove_group_from_memberships_map(group);
+        cache.update_group_memberships_map(group, Some(&gi));
 
-        cache.updatedAt = Timestamp::now();
-        Ok(gi.UpdatedAt.clone())
+        cache.updated_at = Timestamp::now();
+        Ok(gi.updated_at.clone())
     }
 }
 
 // helper function - does not take any locks. Updates only cache if
 // updateCacheOnly is set.
-pub(crate) async fn removeMembersFromGroup(ctx: &Ctx, store: &IAMStoreSys, cache: &mut iamWriteGuard<'_>, group: &str, members: &[String], updateCacheOnly: bool) -> Result<Timestamp> {
-    let mut gi = match cache.iamGroupsMap.get(group) {
+pub(crate) async fn remove_members_from_group(ctx: &Ctx, store: &IAMStoreSys, cache: &mut IamWriteGuard<'_>, group: &str, members: &[String], update_cache_only: bool) -> Result<Timestamp> {
+    let mut gi = match cache.iam_groups_map.get(group) {
         None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
         Some(gi) => gi.clone(),
     };
 
-    let s = set::CreateStringSet(gi.Members.clone());
-    let d = set::CreateStringSet(members.to_vec());
-    gi.Members = s.Difference(d).ToSlice();
+    let s = set::create_string_set(gi.members.clone());
+    let d = set::create_string_set(members.to_vec());
+    gi.members = s.difference(d).to_slice();
 
-    gi.UpdatedAt = UTCNow();
-    if !updateCacheOnly {
-        store.saveGroupInfo(&ctx.with_value(iamGroupMutation { Members: members.to_vec(), Remove: true, ..Default::default() }), cache, group, &mut gi).await?;
+    gi.updated_at = utc_now();
+    if !update_cache_only {
+        store.save_group_info(&ctx.with_value(IamGroupMutation { members: members.to_vec(), remove: true, ..Default::default() }), cache, group, &mut gi).await?;
     }
-    cache.iamGroupsMap.insert(group.to_string(), gi.clone());
+    cache.iam_groups_map.insert(group.to_string(), gi.clone());
 
     // update user-group membership map
     for member in members {
-        let mut gset = match cache.iamUserGroupMemberships.get(member) {
+        let mut gset = match cache.iam_user_group_memberships.get(member) {
             None => continue,
             Some(g) => g.clone(),
         };
-        gset.Remove(group);
-        cache.iamUserGroupMemberships.insert(member.clone(), gset);
+        gset.remove_entries(group);
+        cache.iam_user_group_memberships.insert(member.clone(), gset);
     }
 
-    cache.updatedAt = Timestamp::now();
-    Ok(gi.UpdatedAt.clone())
+    cache.updated_at = Timestamp::now();
+    Ok(gi.updated_at.clone())
 }

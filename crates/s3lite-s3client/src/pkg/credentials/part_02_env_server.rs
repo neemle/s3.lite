@@ -5,20 +5,20 @@ use super::*;
 // A Chain will search for a provider which returns credentials
 // and cache that provider until Retrieve is called again.
 pub struct Chain {
-    pub Providers: Vec<Box<dyn Provider>>,
+    pub providers: Vec<Box<dyn Provider>>,
 }
 
 impl Provider for Chain {
-    fn Retrieve(&self) -> Result<Value> {
-        for p in self.Providers.iter() {
-            if let Ok(creds) = p.Retrieve()
-                && creds.AccessKeyID != "" {
+    fn retrieve(&self) -> Result<Value> {
+        for p in self.providers.iter() {
+            if let Ok(creds) = p.retrieve()
+                && creds.access_key_id != "" {
                     return Ok(creds);
                 }
         }
-        Ok(Value { SignerType: SignatureAnonymous, ..Default::default() })
+        Ok(Value { signer_type: SIGNATURE_ANONYMOUS, ..Default::default() })
     }
-    fn IsExpired(&self) -> bool {
+    fn is_expired(&self) -> bool {
         false
     }
 }

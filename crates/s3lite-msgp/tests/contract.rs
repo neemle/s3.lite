@@ -7,53 +7,53 @@ use s3lite_time::Timestamp;
 
 #[test]
 fn a_struct_shaped_map_round_trips_and_leaves_no_remainder() {
-    let mut o = msgp::AppendMapHeader(Vec::new(), 3);
-    o = msgp::AppendString(o, "ID");
-    o = msgp::AppendBytes(o, &[1, 2, 3]);
-    o = msgp::AppendString(o, "Size");
-    o = msgp::AppendInt64(o, -5);
-    o = msgp::AppendString(o, "On");
-    o = msgp::AppendBool(o, true);
+    let mut o = msgp::append_map_header(Vec::new(), 3);
+    o = msgp::append_string(o, "ID");
+    o = msgp::append_bytes(o, &[1, 2, 3]);
+    o = msgp::append_string(o, "Size");
+    o = msgp::append_int64(o, -5);
+    o = msgp::append_string(o, "On");
+    o = msgp::append_bool(o, true);
 
-    let (n, mut rest) = msgp::ReadMapHeaderBytes(&o).unwrap();
+    let (n, mut rest) = msgp::read_map_header_bytes(&o).unwrap();
     assert_eq!(n, 3);
-    let (k, r) = msgp::ReadMapKeyZC(rest).unwrap();
+    let (k, r) = msgp::read_map_key_zc(rest).unwrap();
     assert_eq!(k, b"ID");
-    let (id, r) = msgp::ReadBytesBytes(r).unwrap();
+    let (id, r) = msgp::read_bytes_bytes(r).unwrap();
     assert_eq!(id, vec![1, 2, 3]);
     rest = r;
-    let (k, r) = msgp::ReadMapKeyZC(rest).unwrap();
+    let (k, r) = msgp::read_map_key_zc(rest).unwrap();
     assert_eq!(k, b"Size");
-    let (size, r) = msgp::ReadInt64Bytes(r).unwrap();
+    let (size, r) = msgp::read_int64_bytes(r).unwrap();
     assert_eq!(size, -5);
-    let (k, r) = msgp::ReadMapKeyZC(r).unwrap();
+    let (k, r) = msgp::read_map_key_zc(r).unwrap();
     assert_eq!(k, b"On");
-    let (on, r) = msgp::ReadBoolBytes(r).unwrap();
+    let (on, r) = msgp::read_bool_bytes(r).unwrap();
     assert!(on);
     assert!(r.is_empty());
 }
 
 #[test]
 fn skip_steps_over_a_whole_nested_value() {
-    let mut o = msgp::AppendArrayHeader(Vec::new(), 2);
-    o = msgp::AppendMapHeader(o, 1);
-    o = msgp::AppendString(o, "k");
-    o = msgp::AppendUint64(o, u64::MAX);
-    o = msgp::AppendNil(o);
-    let tail = msgp::AppendString(Vec::new(), "after");
+    let mut o = msgp::append_array_header(Vec::new(), 2);
+    o = msgp::append_map_header(o, 1);
+    o = msgp::append_string(o, "k");
+    o = msgp::append_uint64(o, u64::MAX);
+    o = msgp::append_nil(o);
+    let tail = msgp::append_string(Vec::new(), "after");
     o.extend_from_slice(&tail);
 
-    let rest = msgp::Skip(&o).unwrap();
+    let rest = msgp::skip(&o).unwrap();
     assert_eq!(rest, &tail[..]);
-    assert_eq!(msgp::ReadStringBytes(rest).unwrap().0, "after");
+    assert_eq!(msgp::read_string_bytes(rest).unwrap().0, "after");
 }
 
 #[test]
 fn integers_use_the_smallest_width_and_unsigned_values_read_back() {
-    assert_eq!(msgp::AppendUint64(Vec::new(), 5), vec![0x05]);
-    assert_eq!(msgp::AppendUint64(Vec::new(), 300), vec![0xcd, 0x01, 0x2c]);
-    assert_eq!(msgp::AppendInt64(Vec::new(), -1), vec![0xff]);
-    let (v, r) = msgp::ReadUint64Bytes(&[0xcd, 0x01, 0x2c]).unwrap();
+    assert_eq!(msgp::append_uint64(Vec::new(), 5), vec![0x05]);
+    assert_eq!(msgp::append_uint64(Vec::new(), 300), vec![0xcd, 0x01, 0x2c]);
+    assert_eq!(msgp::append_int64(Vec::new(), -1), vec![0xff]);
+    let (v, r) = msgp::read_uint64_bytes(&[0xcd, 0x01, 0x2c]).unwrap();
     assert_eq!((v, r.len()), (300, 0));
 }
 
@@ -62,8 +62,8 @@ fn maps_of_strings_round_trip() {
     let mut m = HashMap::new();
     m.insert("a".to_string(), "1".to_string());
     m.insert("b".to_string(), "2".to_string());
-    let o = msgp::AppendMapStrStr(Vec::new(), &m);
-    let (back, rest) = msgp::ReadMapStrStrBytes(&o).unwrap();
+    let o = msgp::append_map_str_str(Vec::new(), &m);
+    let (back, rest) = msgp::read_map_str_str_bytes(&o).unwrap();
     assert_eq!(back, m);
     assert!(rest.is_empty());
 }
@@ -71,18 +71,18 @@ fn maps_of_strings_round_trip() {
 #[test]
 fn the_time_extension_round_trips_with_nanosecond_precision() {
     let t = Timestamp::from_secs_nanos(1_700_000_000, 123_456_789);
-    let o = msgp::AppendTime(Vec::new(), t.clone());
-    let (back, rest) = msgp::ReadTimeBytes(&o).unwrap();
+    let o = msgp::append_time(Vec::new(), t.clone());
+    let (back, rest) = msgp::read_time_bytes(&o).unwrap();
     assert!(rest.is_empty());
     assert_eq!(back, t);
 }
 
 #[test]
 fn truncated_and_mistyped_input_is_an_error_not_a_panic() {
-    let o = msgp::AppendString(Vec::new(), "hello");
-    assert!(msgp::ReadStringBytes(&o[..3]).is_err());
-    assert!(msgp::ReadInt64Bytes(&o).is_err());
-    assert!(msgp::ReadMapHeaderBytes(&[]).is_err());
+    let o = msgp::append_string(Vec::new(), "hello");
+    assert!(msgp::read_string_bytes(&o[..3]).is_err());
+    assert!(msgp::read_int64_bytes(&o).is_err());
+    assert!(msgp::read_map_header_bytes(&[]).is_err());
     // A corrupt 32-bit array count must not be accepted as a size.
-    assert!(msgp::ReadArrayHeaderBytes(&[0xdd, 0xff, 0xff, 0xff, 0xff]).is_err());
+    assert!(msgp::read_array_header_bytes(&[0xdd, 0xff, 0xff, 0xff, 0xff]).is_err());
 }

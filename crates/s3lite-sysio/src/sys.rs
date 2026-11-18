@@ -28,33 +28,33 @@ fn setrlimit(resource: i32, cur: u64, max: u64) -> Result<()> {
 }
 
 /// GetMaxOpenFileLimit - returns the maximum file descriptor number that can be opened by this process (current, max).
-pub fn GetMaxOpenFileLimit() -> Result<(u64, u64)> {
+pub fn get_max_open_file_limit() -> Result<(u64, u64)> {
     getrlimit(libc::RLIMIT_NOFILE as i32)
 }
 
 /// SetMaxOpenFileLimit - sets the maximum file descriptor number that can be opened by this process.
-pub fn SetMaxOpenFileLimit(curLimit: u64, maxLimit: u64) -> Result<()> {
-    setrlimit(libc::RLIMIT_NOFILE as i32, curLimit, maxLimit)
+pub fn set_max_open_file_limit(cur_limit: u64, max_limit: u64) -> Result<()> {
+    setrlimit(libc::RLIMIT_NOFILE as i32, cur_limit, max_limit)
 }
 
 /// GetMaxMemoryLimit - returns the maximum size of the process's virtual memory (address space) in bytes.
-pub fn GetMaxMemoryLimit() -> Result<(u64, u64)> {
+pub fn get_max_memory_limit() -> Result<(u64, u64)> {
     getrlimit(libc::RLIMIT_AS as i32)
 }
 
 /// SetMaxMemoryLimit - sets the maximum size of the process's virtual memory (address space) in bytes.
-pub fn SetMaxMemoryLimit(curLimit: u64, maxLimit: u64) -> Result<()> {
-    setrlimit(libc::RLIMIT_AS as i32, curLimit, maxLimit)
+pub fn set_max_memory_limit(cur_limit: u64, max_limit: u64) -> Result<()> {
+    setrlimit(libc::RLIMIT_AS as i32, cur_limit, max_limit)
 }
 
 /// GetMaxThreads - returns the maximum number of threads that the system can create (/proc/sys/kernel/threads-max).
-pub fn GetMaxThreads() -> Result<i64> {
+pub fn get_max_threads() -> Result<i64> {
     let b = std::fs::read_to_string("/proc/sys/kernel/threads-max")?;
-    parseAtoi(&b)
+    parse_atoi(&b)
 }
 
 // strconv.Atoi on the trimmed text: an optional sign and decimal digits, with Go's error texts.
-fn parseAtoi(text: &str) -> Result<i64> {
+fn parse_atoi(text: &str) -> Result<i64> {
     let t = text.trim();
     t.parse::<i64>().map_err(|_| {
         let digits = t.strip_prefix(['+', '-']).unwrap_or(t);

@@ -9,171 +9,171 @@ use futures::FutureExt;
 use super::*;
 
 // iamReplicationResult is `return iamReplicationError(err)`: a stale update (nil) maps to Ok.
-pub(super) fn iamReplicationResult(err: Error) -> Result<()> {
-    iamReplicationError(err).map_or(Ok(()), Err)
+pub(super) fn iam_replication_result(err: Error) -> Result<()> {
+    iam_replication_error(err).map_or(Ok(()), Err)
 }
 
 impl SiteReplicationSys {
     /// PeerIAMUserChangeHandler - copies IAM user to local.
-    pub(crate) async fn PeerIAMUserChangeHandler(&self, change: Option<admin_types::SRIAMUser>, updatedAt: Timestamp) -> Result<()> {
-        let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
+    pub(crate) async fn peer_iam_user_change_handler(&self, change: Option<admin_types::SRIAMUser>, updated_at: Timestamp) -> Result<()> {
+        let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let Some(change) = change else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
+            return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
         };
         // skip overwrite of local update if peer sent stale info
-        if !change.IsDeleteReq && !timeIsZero(&updatedAt)
-            && let Ok(ui) = self.deps().iam.iam_sys.GetUserInfo(&ctx, &change.AccessKey).await
-                && ui.UpdatedAt > updatedAt {
+        if !change.is_delete_req && !time_is_zero(&updated_at)
+            && let Ok(ui) = self.deps().iam.iam_sys.get_user_info(&ctx, &change.access_key).await
+                && ui.updated_at > updated_at {
                     return Ok(());
                 }
 
         let err: Result<()>;
-        if change.IsDeleteReq {
-            err = self.deps().iam.iam_sys.DeleteUser(&ctx, &change.AccessKey, true).await;
+        if change.is_delete_req {
+            err = self.deps().iam.iam_sys.delete_user(&ctx, &change.access_key, true).await;
         } else {
-            let userReq = match &change.UserReq {
-                None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument))),
+            let user_req = match &change.user_req {
+                None => return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument))),
                 Some(u) => u.clone(),
             };
-            if !userReq.Status.is_empty() && userReq.SecretKey.is_empty() {
+            if !user_req.status.is_empty() && user_req.secret_key.is_empty() {
                 // Status is set without secretKey updates means we are
                 // only changing the account status.
-                err = self.deps().iam.iam_sys.SetUserStatus(&ctx, &change.AccessKey, userReq.Status.clone()).await.map(|_| ());
+                err = self.deps().iam.iam_sys.set_user_status(&ctx, &change.access_key, user_req.status.clone()).await.map(|_| ());
             } else {
                 // We don't allow internal user creation with LDAP enabled for now
                 // (both sites must have LDAP disabled).
-                if self.deps().iam.iam_sys.LDAPConfig.read().Enabled() {
+                if self.deps().iam.iam_sys.ldap_config.read().enabled() {
                     err = Err(sentinel!(IamError::IAMActionNotAllowed));
                 } else {
-                    err = self.deps().iam.iam_sys.CreateUser(&ctx, &change.AccessKey, userReq).await.map(|_| ());
+                    err = self.deps().iam.iam_sys.create_user(&ctx, &change.access_key, user_req).await.map(|_| ());
                 }
             }
         }
         if let Err(err) = err {
-            return iamReplicationResult(err);
+            return iam_replication_result(err);
         }
         Ok(())
     }
 
     /// PeerGroupInfoChangeHandler - copies group changes to local.
-    pub(crate) async fn PeerGroupInfoChangeHandler(&self, change: Option<admin_types::SRGroupInfo>, updatedAt: Timestamp) -> Result<()> {
-        let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
+    pub(crate) async fn peer_group_info_change_handler(&self, change: Option<admin_types::SRGroupInfo>, updated_at: Timestamp) -> Result<()> {
+        let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let Some(change) = change else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
+            return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
         };
-        let updReq = change.UpdateReq.clone();
+        let upd_req = change.update_req.clone();
         let mut err: Result<()>;
 
         // skip overwrite of local update if peer sent stale info
-        if !timeIsZero(&updatedAt) && (!updReq.IsRemove || !updReq.Members.is_empty())
-            && let Ok(gd) = self.deps().iam.iam_sys.GetGroupDescription(&updReq.Group).await
-                && gd.UpdatedAt > updatedAt {
+        if !time_is_zero(&updated_at) && (!upd_req.is_remove || !upd_req.members.is_empty())
+            && let Ok(gd) = self.deps().iam.iam_sys.get_group_description(&upd_req.group).await
+                && gd.updated_at > updated_at {
                     return Ok(());
                 }
 
-        if updReq.IsRemove {
-            err = self.deps().iam.iam_sys.RemoveUsersFromGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.1;
+        if upd_req.is_remove {
+            err = self.deps().iam.iam_sys.remove_users_from_group(&ctx, &upd_req.group, upd_req.members.clone()).await.1;
         } else {
-            let snapshot: bool = ctx.value::<iamGroupSnapshot>().is_some();
-            if !snapshot && !updReq.Status.is_empty() && updReq.Members.is_empty() {
-                err = self.deps().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == admin_types::GroupEnabled).await.map(|_| ());
+            let snapshot: bool = ctx.value::<IamGroupSnapshot>().is_some();
+            if !snapshot && !upd_req.status.is_empty() && upd_req.members.is_empty() {
+                err = self.deps().iam.iam_sys.set_group_status(&ctx, &upd_req.group, upd_req.status == admin_types::GROUP_ENABLED).await.map(|_| ());
             } else {
-                if self.deps().iam.iam_sys.LDAPConfig.read().Enabled() {
+                if self.deps().iam.iam_sys.ldap_config.read().enabled() {
                     // We don't allow internal group manipulation in this API when
                     // LDAP is enabled for now (both sites must have LDAP disabled).
                     err = Err(sentinel!(IamError::IAMActionNotAllowed));
                 } else {
-                    err = self.deps().iam.iam_sys.AddUsersToGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.map(|_| ());
+                    err = self.deps().iam.iam_sys.add_users_to_group(&ctx, &upd_req.group, upd_req.members.clone()).await.map(|_| ());
                 }
-                if err.is_ok() && !updReq.Status.is_empty() {
-                    err = self.deps().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == admin_types::GroupEnabled).await.map(|_| ());
+                if err.is_ok() && !upd_req.status.is_empty() {
+                    err = self.deps().iam.iam_sys.set_group_status(&ctx, &upd_req.group, upd_req.status == admin_types::GROUP_ENABLED).await.map(|_| ());
                 }
             }
         }
         if let Err(err) = err
             && !s3lite_errkit::has(&err, &IamError::NoSuchGroup) {
-                return iamReplicationResult(err);
+                return iam_replication_result(err);
             }
         Ok(())
     }
 
     /// PeerSvcAccChangeHandler - copies service-account change to local.
-    pub(crate) async fn PeerSvcAccChangeHandler(&self, change: Option<admin_types::SRSvcAccChange>, updatedAt: Timestamp) -> Result<()> {
-        let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
+    pub(crate) async fn peer_svc_acc_change_handler(&self, change: Option<admin_types::SRSvcAccChange>, updated_at: Timestamp) -> Result<()> {
+        let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let Some(change) = change else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
+            return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
         };
-        if let Some(create) = &change.Create {
+        if let Some(create) = &change.create {
             let mut sp: Option<policy::Policy> = None;
-            if !create.SessionPolicy.is_empty() {
-                let trimmedSP = create.SessionPolicy.trim_ascii();
-                if !trimmedSP.is_empty() && trimmedSP != b"null" {
-                    match parsePolicySnapshotBytes(trimmedSP) {
+            if !create.session_policy.is_empty() {
+                let trimmed_sp = create.session_policy.trim_ascii();
+                if !trimmed_sp.is_empty() && trimmed_sp != b"null" {
+                    match parse_policy_snapshot_bytes(trimmed_sp) {
                         Ok(p) => sp = Some(p),
-                        Err(err) => return iamReplicationResult(err),
+                        Err(err) => return iam_replication_result(err),
                     }
                 }
             }
             // skip overwrite of local update if peer sent stale info
-            if !timeIsZero(&updatedAt) && !create.AccessKey.is_empty()
-                && let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &create.AccessKey).await
-                    && sa.UpdatedAt > updatedAt {
+            if !time_is_zero(&updated_at) && !create.access_key.is_empty()
+                && let Ok((sa, _)) = self.deps().iam.iam_sys.get_service_account_identity(&ctx, &create.access_key).await
+                    && sa.updated_at > updated_at {
                         return Ok(());
                     }
-            let opts = newServiceAccountOpts {
-                accessKey: create.AccessKey.clone(),
-                secretKey: create.SecretKey.clone(),
-                status: create.Status.clone(),
-                sessionPolicy: sp,
-                claims: create.Claims.clone().into_iter().collect(),
-                name: create.Name.clone(),
-                description: create.Description.clone(),
-                expiration: create.Expiration,
-                preserveEmptyEmbeddedPolicy: svcAcctClaimsHaveEmbeddedPolicy(&create.Claims.clone().into_iter().collect()),
+            let opts = NewServiceAccountOpts {
+                access_key: create.access_key.clone(),
+                secret_key: create.secret_key.clone(),
+                status: create.status.clone(),
+                session_policy: sp,
+                claims: create.claims.clone().into_iter().collect(),
+                name: create.name.clone(),
+                description: create.description.clone(),
+                expiration: create.expiration,
+                preserve_empty_embedded_policy: svc_acct_claims_have_embedded_policy(&create.claims.clone().into_iter().collect()),
                 ..Default::default()
             };
-            if let Err(err) = self.deps().iam.iam_sys.NewServiceAccount(&ctx, &create.Parent, create.Groups.clone(), opts).await {
-                return iamReplicationResult(err);
+            if let Err(err) = self.deps().iam.iam_sys.new_service_account(&ctx, &create.parent, create.groups.clone(), opts).await {
+                return iam_replication_result(err);
             }
-        } else if let Some(update) = &change.Update {
+        } else if let Some(update) = &change.update {
             let mut sp: Option<policy::Policy> = None;
-            if !update.SessionPolicy.is_empty() {
-                let trimmedSP = update.SessionPolicy.trim_ascii();
-                if !trimmedSP.is_empty() && trimmedSP != b"null" {
-                    match parsePolicySnapshotBytes(trimmedSP) {
+            if !update.session_policy.is_empty() {
+                let trimmed_sp = update.session_policy.trim_ascii();
+                if !trimmed_sp.is_empty() && trimmed_sp != b"null" {
+                    match parse_policy_snapshot_bytes(trimmed_sp) {
                         Ok(p) => sp = Some(p),
-                        Err(err) => return iamReplicationResult(err),
+                        Err(err) => return iam_replication_result(err),
                     }
                 }
             }
             // skip overwrite of local update if peer sent stale info
-            if !timeIsZero(&updatedAt)
-                && let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &update.AccessKey).await
-                    && sa.UpdatedAt > updatedAt {
+            if !time_is_zero(&updated_at)
+                && let Ok((sa, _)) = self.deps().iam.iam_sys.get_service_account_identity(&ctx, &update.access_key).await
+                    && sa.updated_at > updated_at {
                         return Ok(());
                     }
-            let opts = updateServiceAccountOpts {
-                secretKey: update.SecretKey.clone(),
-                status: update.Status.clone(),
-                name: update.Name.clone(),
-                description: update.Description.clone(),
-                sessionPolicy: sp,
-                expiration: update.Expiration,
+            let opts = UpdateServiceAccountOpts {
+                secret_key: update.secret_key.clone(),
+                status: update.status.clone(),
+                name: update.name.clone(),
+                description: update.description.clone(),
+                session_policy: sp,
+                expiration: update.expiration,
                 ..Default::default()
             };
 
-            if let Err(err) = self.deps().iam.iam_sys.UpdateServiceAccount(&ctx, &update.AccessKey, opts).await {
-                return iamReplicationResult(err);
+            if let Err(err) = self.deps().iam.iam_sys.update_service_account(&ctx, &update.access_key, opts).await {
+                return iam_replication_result(err);
             }
-        } else if let Some(delete) = &change.Delete {
+        } else if let Some(delete) = &change.delete {
             // skip overwrite of local update if peer sent stale info
-            if !timeIsZero(&updatedAt)
-                && let Ok((sa, _)) = self.deps().iam.iam_sys.getServiceAccount(&ctx, &delete.AccessKey).await
-                    && sa.UpdatedAt > updatedAt {
+            if !time_is_zero(&updated_at)
+                && let Ok((sa, _)) = self.deps().iam.iam_sys.get_service_account_identity(&ctx, &delete.access_key).await
+                    && sa.updated_at > updated_at {
                         return Ok(());
                     }
-            if let Err(err) = self.deps().iam.iam_sys.DeleteServiceAccount(&ctx, &delete.AccessKey, true).await {
-                return iamReplicationResult(err);
+            if let Err(err) = self.deps().iam.iam_sys.delete_service_account(&ctx, &delete.access_key, true).await {
+                return iam_replication_result(err);
             }
         }
 
@@ -181,113 +181,113 @@ impl SiteReplicationSys {
     }
 
     /// PeerPolicyMappingHandler - copies policy mapping to local.
-    pub(crate) async fn PeerPolicyMappingHandler(&self, mapping: Option<admin_types::SRPolicyMapping>, updatedAt: Timestamp) -> Result<()> {
-        let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
+    pub(crate) async fn peer_policy_mapping_handler(&self, mapping: Option<admin_types::SRPolicyMapping>, updated_at: Timestamp) -> Result<()> {
+        let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
         let Some(mapping) = mapping else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
+            return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
         };
         // When LDAP is enabled, we verify that the user or group exists in LDAP and
         // use the normalized form of the entityName (which will be an LDAP DN).
-        let userType = mapping.UserType as IAMUserType;
-        let isGroup = mapping.IsGroup;
-        let mut entityName = mapping.UserOrGroup.clone();
+        let user_type = mapping.user_type as IAMUserType;
+        let is_group = mapping.is_group;
+        let mut entity_name = mapping.user_or_group.clone();
 
-        if !mapping.Policy.is_empty() && self.deps().iam.iam_sys.GetUsersSysType() == LDAPUsersSysType && userType == stsUser {
+        if !mapping.policy.is_empty() && self.deps().iam.iam_sys.get_users_sys_type() == LDAP_USERS_SYS_TYPE && user_type == STS_USER {
             // Validate that the user or group exists in LDAP and use the normalized
             // form of the entityName (which will be an LDAP DN).
             let err: Result<()> = Ok(());
-            if isGroup {
-                match self.deps().iam.iam_sys.LDAPConfig.read().GetValidatedGroupDN(None, &entityName) {
+            if is_group {
+                match self.deps().iam.iam_sys.ldap_config.read().get_validated_group_dn(None, &entity_name) {
                     Err(e) => {
-                        iamLogIf(&ctx, e, &[]);
+                        iam_log_if(&ctx, e, &[]);
                         // TODO(port): Go dereferences the nil result here (foundGroupDN.NormDN) after logging
                     }
-                    Ok((foundGroupDN, underBaseDN)) => {
-                        match foundGroupDN {
-                            Some(f) if underBaseDN => {
-                                entityName = f.NormDN;
+                    Ok((found_group_dn, under_base_dn)) => {
+                        match found_group_dn {
+                            Some(f) if under_base_dn => {
+                                entity_name = f.norm_dn;
                             }
-                            _ => return Err(wrapSRErr(sentinel!(IamError::NoSuchGroup)).into()),
+                            _ => return Err(wrap_sr_err(sentinel!(IamError::NoSuchGroup)).into()),
                         }
                     }
                 }
             } else {
-                match self.deps().iam.iam_sys.LDAPConfig.read().GetValidatedDNForUsername(&entityName) {
+                match self.deps().iam.iam_sys.ldap_config.read().get_validated_dn_for_username(&entity_name) {
                     Err(e) => {
-                        iamLogIf(&ctx, e, &[]);
+                        iam_log_if(&ctx, e, &[]);
                         // TODO(port): Go dereferences the nil result here (foundUserDN.NormDN) after logging
                     }
-                    Ok(None) => return Err(wrapSRErr(sentinel!(IamError::NoSuchUser)).into()),
+                    Ok(None) => return Err(wrap_sr_err(sentinel!(IamError::NoSuchUser)).into()),
                     Ok(Some(f)) => {
-                        entityName = f.NormDN;
+                        entity_name = f.norm_dn;
                     }
                 }
             }
             if let Err(err) = err {
-                return iamReplicationResult(err);
+                return iam_replication_result(err);
             }
         }
 
-        if let Err(err) = self.deps().iam.iam_sys.PolicyDBSet(&ctx, &entityName, &mapping.Policy, userType, isGroup).await {
-            return iamReplicationResult(err);
+        if let Err(err) = self.deps().iam.iam_sys.policy_db_set(&ctx, &entity_name, &mapping.policy, user_type, is_group).await {
+            return iam_replication_result(err);
         }
         Ok(())
     }
 
     /// PeerSTSAccHandler - replicates STS credential locally.
-    pub(crate) async fn PeerSTSAccHandler(&self, stsCred: Option<admin_types::SRSTSCredential>, updatedAt: Timestamp) -> Result<()> {
-        let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
-        let Some(stsCred) = stsCred else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
+    pub(crate) async fn peer_sts_acc_handler(&self, sts_cred: Option<admin_types::SRSTSCredential>, updated_at: Timestamp) -> Result<()> {
+        let ctx = with_iam_replication_time(&GLOBAL_CONTEXT, updated_at);
+        let Some(sts_cred) = sts_cred else {
+            return Err(err_sr_invalid_request(sentinel!(RequestError::InvalidArgument)));
         };
         // skip overwrite of local update if peer sent stale info
-        if !timeIsZero(&updatedAt)
-            && let Ok((u, _)) = self.deps().iam.iam_sys.getTempAccount(&ctx, &stsCred.AccessKey).await
-                && u.UpdatedAt > updatedAt {
+        if !time_is_zero(&updated_at)
+            && let Ok((u, _)) = self.deps().iam.iam_sys.get_temp_account(&ctx, &sts_cred.access_key).await
+                && u.updated_at > updated_at {
                     return Ok(());
                 }
-        let secretKey = match getTokenSigningKey(&AuthCtx::of(self.deps().app)) {
+        let secret_key = match get_token_signing_key(&AuthCtx::of(self.deps().app)) {
             Ok(k) => k,
-            Err(err) => return Err(errSRInvalidRequest(err)),
+            Err(err) => return Err(err_sr_invalid_request(err)),
         };
 
         // Verify the session token of the stsCred
-        let claims = match auth::ExtractClaims(&stsCred.SessionToken, &secretKey) {
+        let claims = match auth::extract_claims(&sts_cred.session_token, &secret_key) {
             Ok(c) => c,
             Err(err) => return Err(anyhow!("STS credential could not be verified: {err}")),
         };
 
-        let mapClaims = claims.Map();
-        let expiry = match auth::ExpToInt64(mapClaims.get("exp").map_or(auth::ExpAny::Nil, auth::ExpAny::from)) {
+        let map_claims = claims.map();
+        let expiry = match auth::exp_to_int64(map_claims.get("exp").map_or(auth::ExpAny::Nil, auth::ExpAny::from)) {
             Ok(e) => e,
-            Err(err) => return Err(anyhow!("Expiry claim was not found: {mapClaims:?}: {err}")),
+            Err(err) => return Err(anyhow!("Expiry claim was not found: {map_claims:?}: {err}")),
         };
 
         let mut cred = auth::Credentials {
-            AccessKey: stsCred.AccessKey.clone(),
-            SecretKey: stsCred.SecretKey.clone(),
-            Expiration: Timestamp(chrono::DateTime::from_timestamp(expiry, 0).unwrap()),
-            SessionToken: stsCred.SessionToken.clone(),
-            ParentUser: stsCred.ParentUser.clone(),
-            Status: auth::AccountOn.to_string(),
+            access_key: sts_cred.access_key.clone(),
+            secret_key: sts_cred.secret_key.clone(),
+            expiration: Timestamp(chrono::DateTime::from_timestamp(expiry, 0).unwrap()),
+            session_token: sts_cred.session_token.clone(),
+            parent_user: sts_cred.parent_user.clone(),
+            status: auth::ACCOUNT_ON.to_string(),
             ..Default::default()
         };
 
         // Extract the username and lookup DN and groups in LDAP.
-        let (ldapUserName, isLDAPSTS) = claims.Lookup(ldapUserN);
-        if isLDAPSTS {
+        let (ldap_user_name, is_ldapsts) = claims.lookup(LDAP_USER_N);
+        if is_ldapsts {
             // Need to lookup the groups from LDAP.
-            let (_, ldapGroups) = match self.deps().iam.iam_sys.LDAPConfig.read().LookupUserDN(&ldapUserName) {
+            let (_, ldap_groups) = match self.deps().iam.iam_sys.ldap_config.read().lookup_user_dn(&ldap_user_name) {
                 Ok(v) => v,
-                Err(err) => return Err(anyhow!("unable to query LDAP server for {ldapUserName}: {err}")),
+                Err(err) => return Err(anyhow!("unable to query LDAP server for {ldap_user_name}: {err}")),
             };
 
-            cred.Groups = ldapGroups;
+            cred.groups = ldap_groups;
         }
 
         // Set these credentials to IAM.
-        if let Err(err) = self.deps().iam.iam_sys.SetTempUser(&ctx, &cred.AccessKey.clone(), cred, &stsCred.ParentPolicyMapping).await {
-            return iamReplicationResult(anyhow!("unable to save STS credential and/or parent policy mapping: {err}"));
+        if let Err(err) = self.deps().iam.iam_sys.set_temp_user(&ctx, &cred.access_key.clone(), cred, &sts_cred.parent_policy_mapping).await {
+            return iam_replication_result(anyhow!("unable to save STS credential and/or parent policy mapping: {err}"));
         }
 
         Ok(())
@@ -295,52 +295,52 @@ impl SiteReplicationSys {
 
     /// BucketMetaHook - called when bucket meta changes happen and need to be
     /// replicated to peer clusters.
-    pub async fn BucketMetaHook(&self, item: admin_types::SRBucketMeta) -> Result<()> {
+    pub async fn bucket_meta_hook(&self, item: admin_types::SRBucketMeta) -> Result<()> {
         let deps = self.deps();
         // The change has already been applied to the local cluster at this
         // point, and only needs to be updated on all remote peer clusters.
 
-        let (state, ok) = self.stateSnapshot();
+        let (state, ok) = self.state_snapshot();
         if !ok {
             return Ok(());
         }
 
-        let stateRef = &state;
-        let itemRef = &item;
+        let state_ref = &state;
+        let item_ref = &item;
         let cerr = state
-            .concDo(
+            .conc_do(
                 deps.repl,
                 None,
                 Box::new(|d: String, p: admin_types::PeerInfo| {
                     async move {
-                        let state = stateRef;
-                        let siteClient = match state.getSiteClient(deps, &d) {
+                        let state = state_ref;
+                        let site_client = match state.get_site_client(deps, &d) {
                             Ok(c) => c,
-                            Err(err) => return Err(wrapSRErr(err).into()),
+                            Err(err) => return Err(wrap_sr_err(err).into()),
                         };
 
-                        state.annotatePeerErr(&p.Name, replicateBucketMetadata, siteClient.replicate_bucket_meta(itemRef.clone()).await)
+                        state.annotate_peer_err(&p.name, REPLICATE_BUCKET_METADATA, site_client.replicate_bucket_meta(item_ref.clone()).await)
                     }
                     .boxed()
                 }),
-                replicateBucketMetadata,
+                REPLICATE_BUCKET_METADATA,
             )
             .await;
-        errors_Unwrap(cerr)
+        errors_unwrap(cerr)
     }
 
     /// PeerBucketVersioningHandler - updates versioning config to local cluster.
-    pub(crate) async fn PeerBucketVersioningHandler(&self, bucket: &str, versioning: Option<String>, updatedAt: Timestamp) -> Result<()> {
+    pub(crate) async fn peer_bucket_versioning_handler(&self, bucket: &str, versioning: Option<String>, updated_at: Timestamp) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(versioning) = &versioning {
             data = match base64::engine::general_purpose::STANDARD.decode(versioning) {
                 Ok(d) => d,
-                Err(err) => return Err(wrapSRErr(err).into()),
+                Err(err) => return Err(wrap_sr_err(err).into()),
             };
         }
-        let (_, updateErr) = self.deps().buckets.bucket_metadata_sys.updateAndParseMetadata(&GlobalContext, bucket, bucketVersioningConfig, data, false, false, Some(updatedAt)).await;
-        if let Some(err) = updateErr {
-            return Err(wrapSRErr(err).into());
+        let (_, update_err) = self.deps().buckets.bucket_metadata_sys.update_and_parse_metadata(&GLOBAL_CONTEXT, bucket, BUCKET_VERSIONING_CONFIG, data, false, false, Some(updated_at)).await;
+        if let Some(err) = update_err {
+            return Err(wrap_sr_err(err).into());
         }
         Ok(())
     }

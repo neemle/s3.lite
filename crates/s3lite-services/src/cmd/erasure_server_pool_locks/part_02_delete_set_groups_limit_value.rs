@@ -6,10 +6,10 @@ use crate::s3_client::pkg::set;
 use super::*;
 
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // deleteObjectsInSet deletes the members of objects, which all hash to er,
     // under er's lock, and writes their results. Nothing else writes them.
-    pub(crate) async fn deleteObjectsInSet(&self, ctx: &Ctx, bucket: &str, er: &erasureObjects, objects: &[ObjectToDelete], members: &[usize], opts: ObjectOptions, shared: &parking_lot::Mutex<(Vec<DeletedObject>, Vec<Option<Error>>)>, timeout: &dynamicTimeout) {
+    pub(crate) async fn delete_objects_in_set(&self, ctx: &Ctx, bucket: &str, er: &ErasureObjects, objects: &[ObjectToDelete], members: &[usize], opts: ObjectOptions, shared: &parking_lot::Mutex<(Vec<DeletedObject>, Vec<Option<Error>>)>, timeout: &DynamicTimeout) {
         // dobjects, derrs := &shared.0, &shared.1
         let fail = |err: Error| {
             let err = s3lite_errkit::Shared::new(err);
@@ -18,21 +18,21 @@ impl erasureServerPools {
                 g.1[*i] = Some(err.error());
             }
         };
-        if let Some(err) = ctx_Err(ctx) {
+        if let Some(err) = context_error(ctx) {
             fail(err);
             return;
         }
-        let mut names = set::NewStringSet();
+        let mut names = set::new_string_set();
         let mut batch: Vec<ObjectToDelete> = Vec::with_capacity(members.len());
         for (_j, i) in members.iter().enumerate() {
-            names.Add(objects[*i].ObjectName.clone());
+            names.add_entry(objects[*i].object_name.clone());
             batch.push(objects[*i].clone());
         }
-        let resources = names.ToSlice();
-        let (_lkctx, unlock) = match getNSLocks(ctx, vec![nsLockRequest {
-            newLock: Box::new(|| er.NewNSLock(bucket, &resources)), // TODO(port): variadic NewNSLock(bucket, resources...)
+        let resources = names.to_slice();
+        let (_lkctx, unlock) = match get_ns_locks(ctx, vec![NsLockRequest {
+            new_lock: Box::new(|| er.new_ns_lock(bucket, &resources)), // TODO(port): variadic NewNSLock(bucket, resources...)
             write: true,
-            atomic: er.nsMutex.isDistErasure || resources.len() == 1,
+            atomic: er.ns_mutex.is_dist_erasure || resources.len() == 1,
         }], timeout).await {
             Ok(v) => v,
             Err(err) => {
@@ -40,7 +40,7 @@ impl erasureServerPools {
                 return;
             }
         };
-        let (deleted, mut errs) = er.DeleteObjects(bucket, &batch, opts).await;
+        let (deleted, mut errs) = er.delete_objects(bucket, &batch, opts).await;
         unlock();
         // Merge as the pools loop of DeleteObjects does for one pool.
         let mut g = shared.lock();

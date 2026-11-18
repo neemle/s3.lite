@@ -46,32 +46,32 @@ impl Function {
             Function::Ip(f) => f.n.clone(),
             Function::Numeric(f) => f.n.clone(),
             Function::Date(f) => f.n.clone(),
-            Function::Bool(_) => Name::plain(boolean),
-            Function::Null(_) => Name::plain(null),
+            Function::Bool(_) => Name::plain(BOOLEAN),
+            Function::Null(_) => Name::plain(NULL),
         }
     }
 
     /// String - returns string representation of function.
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         match self {
-            Function::Str(f) => f.String(),
-            Function::Ip(f) => f.String(),
-            Function::Numeric(f) => f.String(),
-            Function::Date(f) => f.String(),
-            Function::Bool(f) => f.String(),
-            Function::Null(f) => f.String(),
+            Function::Str(f) => f.string(),
+            Function::Ip(f) => f.string(),
+            Function::Numeric(f) => f.string(),
+            Function::Date(f) => f.string(),
+            Function::Bool(f) => f.string(),
+            Function::Null(f) => f.string(),
         }
     }
 
     /// toMap - returns map representation of this function.
-    pub fn toMap(&self) -> HashMap<Key, ValueSet> {
+    pub fn to_map(&self) -> HashMap<Key, ValueSet> {
         match self {
-            Function::Str(f) => f.toMap(),
-            Function::Ip(f) => f.toMap(),
-            Function::Numeric(f) => f.toMap(),
-            Function::Date(f) => f.toMap(),
-            Function::Bool(f) => f.toMap(),
-            Function::Null(f) => f.toMap(),
+            Function::Str(f) => f.to_map(),
+            Function::Ip(f) => f.to_map(),
+            Function::Numeric(f) => f.to_map(),
+            Function::Date(f) => f.to_map(),
+            Function::Bool(f) => f.to_map(),
+            Function::Null(f) => f.to_map(),
         }
     }
 
@@ -79,7 +79,7 @@ impl Function {
 
 impl fmt::Display for Function {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
@@ -144,7 +144,7 @@ impl IntoFunctionList for () {
 }
 
 /// NewFunctions - returns new Functions with given function list.
-pub fn NewFunctions<T: IntoFunctionList>(functions: T) -> Functions {
+pub fn new_functions<T: IntoFunctionList>(functions: T) -> Functions {
     Functions(functions.into_function_list())
 }
 
@@ -152,49 +152,49 @@ impl Functions {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-    pub fn IsEmpty(&self) -> bool {
+    pub fn is_blank(&self) -> bool {
         self.0.is_empty()
     }
 
     /// Evaluate - evaluates all functions with given values map. Each function is evaluated
     /// sequencely and next function is called only if current function succeeds.
-    pub fn Evaluate(&self, values: &HashMap<String, Vec<String>>) -> bool {
+    pub fn evaluate(&self, values: &HashMap<String, Vec<String>>) -> bool {
         self.0.iter().all(|f| f.evaluate(values))
     }
 
     /// Keys - returns list of keys used in all functions.
-    pub fn Keys(&self) -> KeySet {
-        let mut set = NewKeySet(std::iter::empty());
+    pub fn key_list(&self) -> KeySet {
+        let mut set = new_key_set(std::iter::empty());
         for f in self.0.iter() {
-            set.Add(f.key());
+            set.add_entry(f.key());
         }
         set
     }
 
     /// Clone clones Functions structure
-    pub fn Clone(&self) -> Functions {
+    pub fn duplicate(&self) -> Functions {
         self.clone()
     }
 
     /// Equals returns true if two Functions structures are equal
-    pub fn Equals(&self, funcs: &Functions) -> bool {
+    pub fn equals(&self, funcs: &Functions) -> bool {
         if self.0.len() != funcs.0.len() {
             return false;
         }
         self.0.iter().all(|fi| {
-            let fistr = fi.String();
-            funcs.0.iter().any(|fj| fistr == fj.String())
+            let fistr = fi.string();
+            funcs.0.iter().any(|fj| fistr == fj.string())
         })
     }
 
     /// Add - appends a function.
-    pub fn Add(&mut self, f: Function) {
+    pub fn add_entry(&mut self, f: Function) {
         self.0.push(f);
     }
 
     /// String - sorted function strings, formatted like a Go []string.
-    pub fn String(&self) -> String {
-        let mut v: Vec<String> = self.0.iter().map(Function::String).collect();
+    pub fn string(&self) -> String {
+        let mut v: Vec<String> = self.0.iter().map(Function::string).collect();
         v.sort();
         format!("[{}]", v.join(" "))
     }
@@ -203,9 +203,9 @@ impl Functions {
     pub(crate) fn marshal(&self, out: &mut String) -> std::result::Result<(), String> {
         let mut nm: BTreeMap<String, BTreeMap<String, ValueSet>> = BTreeMap::new();
         for f in self.0.iter() {
-            let entry = nm.entry(f.name().String()).or_default();
-            for (k, v) in f.toMap() {
-                entry.insert(k.String(), v);
+            let entry = nm.entry(f.name().string()).or_default();
+            for (k, v) in f.to_map() {
+                entry.insert(k.string(), v);
             }
         }
         out.push('{');
@@ -222,7 +222,7 @@ impl Functions {
     }
 
     /// MarshalJSON - encodes Functions to JSON data.
-    pub fn MarshalJSON(&self) -> Result<Vec<u8>> {
+    pub fn marshal_json(&self) -> Result<Vec<u8>> {
         let mut s = String::new();
         self.marshal(&mut s).map_err(|e| anyhow!("{}", e))?;
         Ok(s.into_bytes())
@@ -263,34 +263,34 @@ type Ctor = fn(Key, &ValueSet, &str) -> std::result::Result<Function, String>;
 
 /// conditionFuncMap - the constructor of every condition name.
 static CONDITION_FUNC_MAP: &[(&str, Ctor)] = &[
-    (stringEquals, newStringEqualsFunc),
-    (stringNotEquals, newStringNotEqualsFunc),
-    (stringEqualsIgnoreCase, newStringEqualsIgnoreCaseFunc),
-    (stringNotEqualsIgnoreCase, newStringNotEqualsIgnoreCaseFunc),
-    (binaryEquals, newBinaryEqualsFunc),
-    (stringLike, newStringLikeFunc),
-    (stringNotLike, newStringNotLikeFunc),
-    (ipAddress, newIPAddressFunc),
-    (notIPAddress, newNotIPAddressFunc),
-    (null, newNullFunc),
-    (boolean, newBooleanFunc),
-    (numericEquals, newNumericEqualsFunc),
-    (numericNotEquals, newNumericNotEqualsFunc),
-    (numericLessThan, newNumericLessThanFunc),
-    (numericLessThanEquals, newNumericLessThanEqualsFunc),
-    (numericGreaterThan, newNumericGreaterThanFunc),
-    (numericGreaterThanIfExists, newNumericGreaterThanIfExistsFunc),
-    (numericGreaterThanEquals, newNumericGreaterThanEqualsFunc),
-    (dateEquals, newDateEqualsFunc),
-    (dateNotEquals, newDateNotEqualsFunc),
-    (dateLessThan, newDateLessThanFunc),
-    (dateLessThanEquals, newDateLessThanEqualsFunc),
-    (dateGreaterThan, newDateGreaterThanFunc),
-    (dateGreaterThanEquals, newDateGreaterThanEqualsFunc),
+    (STRING_EQUALS, parse_string_equals_func),
+    (STRING_NOT_EQUALS, parse_string_not_equals_func),
+    (STRING_EQUALS_IGNORE_CASE, parse_string_equals_ignore_case_func),
+    (STRING_NOT_EQUALS_IGNORE_CASE, parse_string_not_equals_ignore_case_func),
+    (BINARY_EQUALS, parse_binary_equals_func),
+    (STRING_LIKE, parse_string_like_func),
+    (STRING_NOT_LIKE, parse_string_not_like_func),
+    (IP_ADDRESS, parse_ip_address_func),
+    (NOT_IP_ADDRESS, parse_not_ip_address_func),
+    (NULL, new_null_func),
+    (BOOLEAN, new_boolean_func),
+    (NUMERIC_EQUALS, new_numeric_equals_func),
+    (NUMERIC_NOT_EQUALS, new_numeric_not_equals_func),
+    (NUMERIC_LESS_THAN, new_numeric_less_than_func),
+    (NUMERIC_LESS_THAN_EQUALS, new_numeric_less_than_equals_func),
+    (NUMERIC_GREATER_THAN, new_numeric_greater_than_func),
+    (NUMERIC_GREATER_THAN_IF_EXISTS, new_numeric_greater_than_if_exists_func),
+    (NUMERIC_GREATER_THAN_EQUALS, new_numeric_greater_than_equals_func),
+    (DATE_EQUALS, new_date_equals_func),
+    (DATE_NOT_EQUALS, new_date_not_equals_func),
+    (DATE_LESS_THAN, new_date_less_than_func),
+    (DATE_LESS_THAN_EQUALS, new_date_less_than_equals_func),
+    (DATE_GREATER_THAN, new_date_greater_than_func),
+    (DATE_GREATER_THAN_EQUALS, new_date_greater_than_equals_func),
 ];
 
 /// newFunction - conditionFuncMap[name](key, values, qualifier).
-pub(crate) fn newFunction(n: &Name, key: Key, values: &ValueSet) -> std::result::Result<Function, String> {
+pub(crate) fn new_function(n: &Name, key: Key, values: &ValueSet) -> std::result::Result<Function, String> {
     match CONDITION_FUNC_MAP.iter().find(|(name, _)| *name == n.name) {
         Some((_, ctor)) => ctor(key, values, &n.qualifier),
         None => Err(format!("condition {} is not handled", n)),

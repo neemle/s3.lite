@@ -9,25 +9,25 @@ impl<'a> Writer<'a> {
     }
 
     /// Write writes a single CSV record to w along with any necessary quoting.
-    pub fn Write(&mut self, record: &[String]) -> Result<()> {
+    pub fn write_from(&mut self, record: &[String]) -> Result<()> {
         // validDelim: not NUL, `"`, CR, LF or the replacement character
-        if matches!(self.Comma, '\0' | '"' | '\r' | '\n' | '\u{FFFD}') {
+        if matches!(self.comma, '\0' | '"' | '\r' | '\n' | '\u{FFFD}') {
             return Err(anyhow!("csv: invalid field or comment delimiter"));
         }
         for (n, field) in record.iter().enumerate() {
             if n > 0 {
-                self.put(self.Comma);
+                self.put(self.comma);
             }
 
             // If we don't have to have a quoted field then just write out the field and
             // continue to the next field.
-            if !self.AlwaysQuote && !self.fieldNeedsQuotes(field) {
+            if !self.always_quote && !self.field_needs_quotes(field) {
                 self.buf.extend_from_slice(field.as_bytes());
                 continue;
             }
-            self.writeQuoted(field);
+            self.write_quoted(field);
         }
-        if self.UseCRLF {
+        if self.use_crlf {
             self.buf.extend_from_slice(b"\r\n");
         } else {
             self.buf.push(b'\n');
@@ -36,24 +36,24 @@ impl<'a> Writer<'a> {
     }
 
     // writeQuoted writes the field in quotes, escaping the quote characters and converting the line breaks.
-    fn writeQuoted(&mut self, field: &str) {
+    fn write_quoted(&mut self, field: &str) {
         // a NUL quote character is an ordinary quote character (S3 Select output with an empty <QuoteCharacter/>)
-        self.put(self.Quote);
+        self.put(self.quote);
         for c in field.chars() {
-            self.putQuotedChar(c);
+            self.put_quoted_char(c);
         }
-        self.put(self.Quote);
+        self.put(self.quote);
     }
 
-    fn putQuotedChar(&mut self, c: char) {
-        if c == self.Quote {
-            self.put(self.QuoteEscape);
+    fn put_quoted_char(&mut self, c: char) {
+        if c == self.quote {
+            self.put(self.quote_escape);
             self.put(c);
         } else if c == '\r' {
-            if !self.UseCRLF {
+            if !self.use_crlf {
                 self.put(c);
             }
-        } else if c == '\n' && self.UseCRLF {
+        } else if c == '\n' && self.use_crlf {
             self.buf.extend_from_slice(b"\r\n");
         } else {
             self.put(c);
@@ -62,7 +62,7 @@ impl<'a> Writer<'a> {
 
     /// Flush writes any buffered data to the underlying writer.
     /// To check if an error occurred during the Flush, call Error.
-    pub fn Flush(&mut self) {
+    pub fn flush_pending(&mut self) {
         if self.err.is_none() && !self.buf.is_empty() {
             if let Err(e) = self.w.write_all(&self.buf) {
                 self.err = Some(e);
@@ -74,7 +74,7 @@ impl<'a> Writer<'a> {
     }
 
     /// Error reports any error that has occurred during a previous Write or Flush.
-    pub fn Error(&mut self) -> Result<()> {
+    pub fn error(&mut self) -> Result<()> {
         match self.err.take() {
             Some(e) => Err(Error::new(e)),
             None => Ok(()),
@@ -82,7 +82,7 @@ impl<'a> Writer<'a> {
     }
 
     /// fieldNeedsQuotes reports whether our field must be enclosed in quotes.
-    pub(super) fn fieldNeedsQuotes(&self, field: &str) -> bool {
+    pub(super) fn field_needs_quotes(&self, field: &str) -> bool {
         // a NUL quote character is an ordinary quote character (the S3 Select output with an empty <QuoteCharacter/>)
         if field.is_empty() {
             return false;
@@ -90,7 +90,7 @@ impl<'a> Writer<'a> {
         if field == "\\." {
             return true;
         }
-        if field.contains(self.Comma) || field.contains(self.Quote) || field.contains('\n') || field.contains('\r') {
+        if field.contains(self.comma) || field.contains(self.quote) || field.contains('\n') || field.contains('\r') {
             return true;
         }
         field.chars().next().is_some_and(|r1| r1.is_whitespace())

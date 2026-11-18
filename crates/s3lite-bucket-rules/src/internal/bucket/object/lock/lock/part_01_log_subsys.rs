@@ -6,31 +6,31 @@ use std::sync::LazyLock;
 use crate::internal::amztime;
 use crate::internal::logger;
 use crate::pkg::env;
-use crate::domain::kernel::global_context::GlobalContext;
+use crate::domain::kernel::global_context::GLOBAL_CONTEXT;
 
-pub const logSubsys: &str = "locking";
+pub const LOG_SUBSYS: &str = "locking";
 
-pub(crate) fn lockLogIf(err: Error) {
+pub(crate) fn lock_log_if(err: Error) {
     // TODO(port): ctx dropped
-    logger::LogIf(&GlobalContext, logSubsys, &err, &[]);
+    logger::log_if(&GLOBAL_CONTEXT, LOG_SUBSYS, &err, &[]);
 }
 
 /// Enabled indicates object locking is enabled
-pub const Enabled: &str = "Enabled";
+pub const ENABLED: &str = "Enabled";
 
 /// RetMode - object retention mode.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct RetMode(pub String);
 
 /// RetGovernance - governance mode.
-pub static RetGovernance: LazyLock<RetMode> = LazyLock::new(|| RetMode("GOVERNANCE".to_string()));
+pub static RET_GOVERNANCE: LazyLock<RetMode> = LazyLock::new(|| RetMode("GOVERNANCE".to_string()));
 
 /// RetCompliance - compliance mode.
-pub static RetCompliance: LazyLock<RetMode> = LazyLock::new(|| RetMode("COMPLIANCE".to_string()));
+pub static RET_COMPLIANCE: LazyLock<RetMode> = LazyLock::new(|| RetMode("COMPLIANCE".to_string()));
 
 impl RetMode {
     /// Valid - returns if retention mode is valid
-    pub fn Valid(&self) -> bool {
+    pub fn valid(&self) -> bool {
         matches!(self.0.as_str(), "GOVERNANCE" | "COMPLIANCE")
     }
 }
@@ -41,14 +41,14 @@ impl std::fmt::Display for RetMode {
     }
 }
 
-pub fn parseRetMode(modeStr: &str) -> RetMode {
+pub fn parse_ret_mode(mode_str: &str) -> RetMode {
     let mut mode = RetMode::default();
-    match modeStr.to_uppercase().as_str() {
+    match mode_str.to_uppercase().as_str() {
         "GOVERNANCE" => {
-            mode = RetGovernance.clone();
+            mode = RET_GOVERNANCE.clone();
         }
         "COMPLIANCE" => {
-            mode = RetCompliance.clone();
+            mode = RET_COMPLIANCE.clone();
         }
         _ => {}
     }
@@ -60,14 +60,14 @@ pub fn parseRetMode(modeStr: &str) -> RetMode {
 pub struct LegalHoldStatus(pub String);
 
 /// LegalHoldOn - legal hold is on.
-pub static LegalHoldOn: LazyLock<LegalHoldStatus> = LazyLock::new(|| LegalHoldStatus("ON".to_string()));
+pub static LEGAL_HOLD_ON: LazyLock<LegalHoldStatus> = LazyLock::new(|| LegalHoldStatus("ON".to_string()));
 
 /// LegalHoldOff - legal hold is off.
-pub static LegalHoldOff: LazyLock<LegalHoldStatus> = LazyLock::new(|| LegalHoldStatus("OFF".to_string()));
+pub static LEGAL_HOLD_OFF: LazyLock<LegalHoldStatus> = LazyLock::new(|| LegalHoldStatus("OFF".to_string()));
 
 impl LegalHoldStatus {
     /// Valid - returns true if legal hold status has valid values
-    pub fn Valid(&self) -> bool {
+    pub fn valid(&self) -> bool {
         matches!(self.0.as_str(), "ON" | "OFF")
     }
 }
@@ -78,14 +78,14 @@ impl std::fmt::Display for LegalHoldStatus {
     }
 }
 
-pub fn parseLegalHoldStatus(holdStr: &str) -> LegalHoldStatus {
+pub fn parse_legal_hold_status(hold_str: &str) -> LegalHoldStatus {
     let mut st = LegalHoldStatus::default();
-    match holdStr.to_uppercase().as_str() {
+    match hold_str.to_uppercase().as_str() {
         "ON" => {
-            st = LegalHoldOn.clone();
+            st = LEGAL_HOLD_ON.clone();
         }
         "OFF" => {
-            st = LegalHoldOff.clone();
+            st = LEGAL_HOLD_OFF.clone();
         }
         _ => {}
     }
@@ -93,39 +93,39 @@ pub fn parseLegalHoldStatus(holdStr: &str) -> LegalHoldStatus {
 }
 
 // Bypass retention governance header.
-pub const AmzObjectLockBypassRetGovernance: &str = "X-Amz-Bypass-Governance-Retention";
-pub const AmzObjectLockRetainUntilDate: &str = "X-Amz-Object-Lock-Retain-Until-Date";
-pub const AmzObjectLockMode: &str = "X-Amz-Object-Lock-Mode";
-pub const AmzObjectLockLegalHold: &str = "X-Amz-Object-Lock-Legal-Hold";
+pub const AMZ_OBJECT_LOCK_BYPASS_RET_GOVERNANCE: &str = "X-Amz-Bypass-Governance-Retention";
+pub const AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE: &str = "X-Amz-Object-Lock-Retain-Until-Date";
+pub const AMZ_OBJECT_LOCK_MODE: &str = "X-Amz-Object-Lock-Mode";
+pub const AMZ_OBJECT_LOCK_LEGAL_HOLD: &str = "X-Amz-Object-Lock-Legal-Hold";
 
-pub(super) fn errOf(e: &ObjectLockError) -> Error {
+pub(super) fn err_of(e: &ObjectLockError) -> Error {
     anyhow::Error::new(*e)
 }
 
-pub(crate) const ntpServerEnv: &str = "S3LITE_NTP_SERVER";
+pub(crate) const NTP_SERVER_ENV: &str = "S3LITE_NTP_SERVER";
 
-pub(crate) static ntpServer: LazyLock<String> = LazyLock::new(|| env::Get(ntpServerEnv, ""));
+pub(crate) static NTP_SERVER: LazyLock<String> = LazyLock::new(|| env::get_value(NTP_SERVER_ENV, ""));
 
 /// UTCNowNTP - is similar in functionality to UTCNow()
 /// but only used when we do not wish to rely on system
 /// time.
-pub fn UTCNowNTP() -> Result<Timestamp> {
+pub fn utc_now_ntp() -> Result<Timestamp> {
     // ntp server is disabled
-    if ntpServer.is_empty() {
+    if NTP_SERVER.is_empty() {
         return Ok(Timestamp::now());
     }
     // ntp.Time(ntpServer): the local clock corrected by the offset measured against the server
-    let (offset, serverAhead) = ntpTime(&ntpServer, Duration::from_secs(5))?;
+    let (offset, server_ahead) = ntp_time(&NTP_SERVER, Duration::from_secs(5))?;
     let d = chrono::Duration::from_std(offset).unwrap_or_else(|_| chrono::Duration::zero());
-    Ok(Timestamp::now() + if serverAhead { d } else { -d })
+    Ok(Timestamp::now() + if server_ahead { d } else { -d })
 }
 
 // NTP era 0 starts at 1900-01-01: 2208988800 s before the Unix epoch
-const ntpEpochOffset: i128 = 2_208_988_800;
+const NTP_EPOCH_OFFSET: i128 = 2_208_988_800;
 
-fn toNtp(t: std::time::SystemTime) -> [u8; 8] {
+fn to_ntp(t: std::time::SystemTime) -> [u8; 8] {
     let d = t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    let secs = (d.as_secs() as u128 + ntpEpochOffset as u128) as u32;
+    let secs = (d.as_secs() as u128 + NTP_EPOCH_OFFSET as u128) as u32;
     let frac = ((d.subsec_nanos() as u64) << 32) / 1_000_000_000;
     let mut b = [0u8; 8];
     b[..4].copy_from_slice(&secs.to_be_bytes());
@@ -134,18 +134,18 @@ fn toNtp(t: std::time::SystemTime) -> [u8; 8] {
 }
 
 // nanoseconds since the Unix epoch
-fn fromNtp(b: &[u8]) -> i128 {
-    let secs = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i128 - ntpEpochOffset;
+fn from_ntp(b: &[u8]) -> i128 {
+    let secs = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as i128 - NTP_EPOCH_OFFSET;
     let frac = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as i128;
     secs * 1_000_000_000 + ((frac * 1_000_000_000) >> 32)
 }
 
-fn unixNanos(t: std::time::SystemTime) -> i128 {
+fn unix_nanos(t: std::time::SystemTime) -> i128 {
     t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as i128
 }
 
 // ntpConnect - a UDP socket with the given timeouts and the resolved address of the NTP server.
-fn ntpConnect(server: &str, timeout: Duration) -> Result<(std::net::UdpSocket, std::net::SocketAddr)> {
+fn ntp_connect(server: &str, timeout: Duration) -> Result<(std::net::UdpSocket, std::net::SocketAddr)> {
     use std::net::{ToSocketAddrs, UdpSocket};
     let addr = if server.starts_with('[') || server.matches(':').count() == 1 { server.to_string() } else { format!("{}:123", server) };
     let remote = addr.to_socket_addrs()?.next().ok_or_else(|| anyhow!("ntp: cannot resolve {}", server))?;
@@ -156,12 +156,12 @@ fn ntpConnect(server: &str, timeout: Duration) -> Result<(std::net::UdpSocket, s
 }
 
 // ntpTime - one SNTP (RFC 4330) exchange; returns |offset| and whether the server clock is ahead.
-fn ntpTime(server: &str, timeout: Duration) -> Result<(Duration, bool)> {
-    let (sock, remote) = ntpConnect(server, timeout)?;
+fn ntp_time(server: &str, timeout: Duration) -> Result<(Duration, bool)> {
+    let (sock, remote) = ntp_connect(server, timeout)?;
     let mut req = [0u8; 48];
     req[0] = 0x23; // LI 0, version 4, mode 3 (client)
     let t1 = std::time::SystemTime::now();
-    req[40..48].copy_from_slice(&toNtp(t1));
+    req[40..48].copy_from_slice(&to_ntp(t1));
     sock.send_to(&req, remote)?;
     let mut resp = [0u8; 48];
     let (n, _) = sock.recv_from(&mut resp)?;
@@ -170,8 +170,8 @@ fn ntpTime(server: &str, timeout: Duration) -> Result<(Duration, bool)> {
     if n < 48 || (mode != 4 && mode != 5) || resp[1] == 0 {
         return Err(anyhow!("ntp: invalid response from {}", server));
     }
-    let (t1, t4) = (unixNanos(t1), unixNanos(t4));
-    let (t2, t3) = (fromNtp(&resp[32..40]), fromNtp(&resp[40..48]));
+    let (t1, t4) = (unix_nanos(t1), unix_nanos(t4));
+    let (t2, t3) = (from_ntp(&resp[32..40]), from_ntp(&resp[40..48]));
     // offset = ((T2 - T1) + (T3 - T4)) / 2
     let offset = i128::midpoint(t2 - t1, t3 - t4);
     Ok((Duration::from_nanos(offset.unsigned_abs().min(u64::MAX as u128) as u64), offset >= 0))
@@ -182,7 +182,7 @@ mod ntp_tests {
     use super::*;
 
     #[test]
-    fn offsetAgainstMockServer() {
+    fn offset_against_mock_server() {
         let srv = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
         let addr = srv.local_addr().unwrap();
         // server clock is one hour ahead
@@ -199,7 +199,7 @@ mod ntp_tests {
             r[40..44].copy_from_slice(&secs.to_be_bytes());
             srv.send_to(&r, from).unwrap();
         });
-        let (off, ahead) = ntpTime(&addr.to_string(), Duration::from_secs(2)).unwrap();
+        let (off, ahead) = ntp_time(&addr.to_string(), Duration::from_secs(2)).unwrap();
         assert!(ahead);
         assert!(off > Duration::from_secs(3598) && off < Duration::from_secs(3602), "{:?}", off);
     }
@@ -208,29 +208,29 @@ mod ntp_tests {
 /// Retention - bucket level retention configuration.
 #[derive(Debug, Clone)]
 pub struct Retention {
-    pub Mode: RetMode,
-    pub Validity: chrono::Duration,
-    pub LockEnabled: bool,
+    pub mode: RetMode,
+    pub validity: chrono::Duration,
+    pub lock_enabled: bool,
 }
 
 impl Default for Retention {
     fn default() -> Self {
-        Retention { Mode: RetMode::default(), Validity: chrono::Duration::zero(), LockEnabled: false }
+        Retention { mode: RetMode::default(), validity: chrono::Duration::zero(), lock_enabled: false }
     }
 }
 
 impl Retention {
     /// Retain - check whether given date is retainable by validity time.
-    pub fn Retain(&self, created: Timestamp) -> bool {
-        let t = match UTCNowNTP() {
+    pub fn retain(&self, created: Timestamp) -> bool {
+        let t = match utc_now_ntp() {
             Ok(t) => t,
             Err(err) => {
-                lockLogIf(err);
+                lock_log_if(err);
                 // Retain
                 return true;
             }
         };
-        created + self.Validity > t
+        created + self.validity > t
     }
 }
 
@@ -239,23 +239,23 @@ impl Retention {
 #[serde(rename = "DefaultRetention")]
 pub struct DefaultRetention {
     #[serde(rename = "Mode", default)]
-    pub Mode: RetMode,
+    pub mode: RetMode,
     #[serde(rename = "Days", default, skip_serializing_if = "Option::is_none")]
-    pub Days: Option<u64>,
+    pub days: Option<u64>,
     #[serde(rename = "Years", default, skip_serializing_if = "Option::is_none")]
-    pub Years: Option<u64>,
+    pub years: Option<u64>,
 }
 
 // Maximum support retention days and years supported by AWS S3.
 // This is tested through the object lock API
-pub const maximumRetentionDays: u64 = 36500;
-pub const maximumRetentionYears: u64 = 100;
+pub const MAXIMUM_RETENTION_DAYS: u64 = 36500;
+pub const MAXIMUM_RETENTION_YEARS: u64 = 100;
 
 impl DefaultRetention {
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, xmlStr: &str) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
-        let retention: DefaultRetention = quick_xml::de::from_str(xmlStr)?;
+        let retention: DefaultRetention = quick_xml::de::from_str(xml_str)?;
         retention.validate()?;
         *self = retention;
         Ok(())
@@ -263,30 +263,30 @@ impl DefaultRetention {
 
     pub(super) fn validate(&self) -> Result<()> {
         let retention = self;
-        match retention.Mode.0.as_str() {
+        match retention.mode.0.as_str() {
             "GOVERNANCE" | "COMPLIANCE" => {}
-            _ => return Err(anyhow!("unknown retention mode {}", retention.Mode)),
+            _ => return Err(anyhow!("unknown retention mode {}", retention.mode)),
         }
 
-        if retention.Days.is_none() && retention.Years.is_none() {
+        if retention.days.is_none() && retention.years.is_none() {
             return Err(anyhow!("either Days or Years must be specified"));
         }
 
-        if retention.Days.is_some() && retention.Years.is_some() {
+        if retention.days.is_some() && retention.years.is_some() {
             return Err(anyhow!("either Days or Years must be specified, not both"));
         }
 
-        if let Some(days) = retention.Days {
+        if let Some(days) = retention.days {
             if days == 0 {
                 return Err(anyhow!("Default retention period must be a positive integer value for 'Days'"));
             }
-            if days > maximumRetentionDays {
+            if days > MAXIMUM_RETENTION_DAYS {
                 return Err(anyhow!("Default retention period too large for 'Days' {}", days));
             }
-        } else if retention.Years.unwrap() == 0 {
+        } else if retention.years.unwrap() == 0 {
             return Err(anyhow!("Default retention period must be a positive integer value for 'Years'"));
-        } else if retention.Years.unwrap() > maximumRetentionYears {
-            return Err(anyhow!("Default retention period too large for 'Years' {}", retention.Years.unwrap()));
+        } else if retention.years.unwrap() > MAXIMUM_RETENTION_YEARS {
+            return Err(anyhow!("Default retention period too large for 'Years' {}", retention.years.unwrap()));
         }
         Ok(())
     }
@@ -295,7 +295,7 @@ impl DefaultRetention {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ConfigRule {
     #[serde(rename = "DefaultRetention")]
-    pub DefaultRetention: DefaultRetention,
+    pub default_retention: DefaultRetention,
 }
 
 /// Config - object lock configuration specified in
@@ -304,26 +304,26 @@ pub struct ConfigRule {
 #[serde(rename = "ObjectLockConfiguration")]
 pub struct Config {
     #[serde(rename = "@xmlns", default, skip_serializing_if = "String::is_empty")]
-    pub XMLNS: String,
+    pub xmlns: String,
     #[serde(rename = "ObjectLockEnabled", default)]
-    pub ObjectLockEnabled: String,
+    pub object_lock_enabled: String,
     #[serde(rename = "Rule", default, skip_serializing_if = "Option::is_none")]
-    pub Rule: Option<ConfigRule>,
+    pub rule: Option<ConfigRule>,
 }
 
 impl std::fmt::Display for Config {
     /// String returns the human readable format of object lock configuration, used in audit logs.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let config = self;
-        let mut parts: Vec<String> = vec![format!("Enabled: {}", config.Enabled())];
-        if let Some(rule) = &config.Rule {
-            if !rule.DefaultRetention.Mode.0.is_empty() {
-                parts.push(format!("Mode: {}", rule.DefaultRetention.Mode));
+        let mut parts: Vec<String> = vec![format!("Enabled: {}", config.enabled())];
+        if let Some(rule) = &config.rule {
+            if !rule.default_retention.mode.0.is_empty() {
+                parts.push(format!("Mode: {}", rule.default_retention.mode));
             }
-            if let Some(d) = rule.DefaultRetention.Days {
+            if let Some(d) = rule.default_retention.days {
                 parts.push(format!("Days: {}", d));
             }
-            if let Some(y) = rule.DefaultRetention.Years {
+            if let Some(y) = rule.default_retention.years {
                 parts.push(format!("Years: {}", y));
             }
         }
@@ -333,51 +333,51 @@ impl std::fmt::Display for Config {
 
 impl Config {
     /// Enabled returns true if config.ObjectLockEnabled is set to Enabled
-    pub fn Enabled(&self) -> bool {
-        self.ObjectLockEnabled == Enabled
+    pub fn enabled(&self) -> bool {
+        self.object_lock_enabled == ENABLED
     }
 
     /// UnmarshalXML - decodes XML data.
-    pub fn UnmarshalXML(&mut self, xmlStr: &str) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, xml_str: &str) -> Result<()> {
         // Make subtype to avoid recursive UnmarshalXML().
-        let parsedConfig: Config = quick_xml::de::from_str(xmlStr)?;
+        let parsed_config: Config = quick_xml::de::from_str(xml_str)?;
 
-        if parsedConfig.ObjectLockEnabled != Enabled {
+        if parsed_config.object_lock_enabled != ENABLED {
             return Err(anyhow!("only 'Enabled' value is allowed to ObjectLockEnabled element"));
         }
-        if let Some(rule) = &parsedConfig.Rule {
-            rule.DefaultRetention.validate()?;
+        if let Some(rule) = &parsed_config.rule {
+            rule.default_retention.validate()?;
         }
 
-        *self = parsedConfig;
+        *self = parsed_config;
         Ok(())
     }
 
     /// ToRetention - convert to Retention type.
-    pub fn ToRetention(&self) -> Retention {
+    pub fn to_retention(&self) -> Retention {
         let config = self;
         let mut r = Retention {
-            LockEnabled: config.ObjectLockEnabled == Enabled,
+            lock_enabled: config.object_lock_enabled == ENABLED,
             ..Default::default()
         };
-        if let Some(rule) = &config.Rule {
-            r.Mode = rule.DefaultRetention.Mode.clone();
+        if let Some(rule) = &config.rule {
+            r.mode = rule.default_retention.mode.clone();
 
-            let t = match UTCNowNTP() {
+            let t = match utc_now_ntp() {
                 Ok(t) => t,
                 Err(err) => {
-                    lockLogIf(err);
+                    lock_log_if(err);
                     // Do not change any configuration
                     // upon NTP failure.
                     return r;
                 }
             };
 
-            if let Some(days) = rule.DefaultRetention.Days {
-                r.Validity = (t.0 + chrono::Days::new(days)) - t.0;
+            if let Some(days) = rule.default_retention.days {
+                r.validity = (t.0 + chrono::Days::new(days)) - t.0;
             } else {
-                let years = rule.DefaultRetention.Years.unwrap_or(0) as u32;
-                r.Validity = (t.0 + chrono::Months::new(years * 12)) - t.0;
+                let years = rule.default_retention.years.unwrap_or(0) as u32;
+                r.validity = (t.0 + chrono::Months::new(years * 12)) - t.0;
             }
         }
 
@@ -386,22 +386,22 @@ impl Config {
 }
 
 // Maximum 4KiB size per object lock config.
-pub const maxObjectLockConfigSize: u64 = 1 << 12;
+pub const MAX_OBJECT_LOCK_CONFIG_SIZE: u64 = 1 << 12;
 
 /// ParseObjectLockConfig parses ObjectLockConfig from xml
-pub fn ParseObjectLockConfig(reader: &mut dyn std::io::Read) -> Result<Config> {
+pub fn parse_object_lock_config(reader: &mut dyn std::io::Read) -> Result<Config> {
     let mut buf = String::new();
-    reader.take(maxObjectLockConfigSize).read_to_string(&mut buf)?;
+    reader.take(MAX_OBJECT_LOCK_CONFIG_SIZE).read_to_string(&mut buf)?;
     let mut config = Config::default();
-    config.UnmarshalXML(&buf)?;
+    config.unmarshal_xml(&buf)?;
 
     Ok(config)
 }
 
 /// NewObjectLockConfig returns a initialized lock.Config struct
-pub fn NewObjectLockConfig() -> Config {
+pub fn new_object_lock_config() -> Config {
     Config {
-        ObjectLockEnabled: Enabled.to_string(),
+        object_lock_enabled: ENABLED.to_string(),
         ..Default::default()
     }
 }
@@ -410,44 +410,44 @@ pub fn NewObjectLockConfig() -> Config {
 /// Date in Retention
 #[derive(Debug, Clone, Default)]
 pub struct RetentionDate {
-    pub Time: Option<Timestamp>,
+    pub time: Option<Timestamp>,
 }
 
 impl RetentionDate {
-    pub fn IsZero(&self) -> bool {
-        self.Time.is_none()
+    pub fn is_zero(&self) -> bool {
+        self.time.is_none()
     }
 
-    pub fn Before(&self, t: Timestamp) -> bool {
-        self.Time.is_none_or(|x| x < t)
+    pub fn before(&self, t: Timestamp) -> bool {
+        self.time.is_none_or(|x| x < t)
     }
 
     /// UnmarshalXML parses date from Retention and validates date format
-    pub fn UnmarshalXML(&mut self, dateStr: &str) -> Result<()> {
+    pub fn unmarshal_xml(&mut self, date_str: &str) -> Result<()> {
         // While AWS documentation mentions that the date specified
         // must be present in ISO 8601 format, in reality they allow
         // users to provide RFC 3339 compliant dates.
-        let Ok(retDate) = amztime::ISO8601Parse(dateStr) else {
-            return Err(errOf(&ObjectLockError::InvalidRetentionDate));
+        let Ok(ret_date) = amztime::iso8601_parse(date_str) else {
+            return Err(err_of(&ObjectLockError::InvalidRetentionDate));
         };
 
-        *self = RetentionDate { Time: Some(retDate) };
+        *self = RetentionDate { time: Some(ret_date) };
         Ok(())
     }
 
     /// MarshalXML encodes expiration date if it is non-zero and encodes
     /// empty string otherwise
-    pub fn MarshalXML(&self) -> Option<String> {
-        if self.IsZero() {
+    pub fn marshal_xml(&self) -> Option<String> {
+        if self.is_zero() {
             return None;
         }
-        Some(amztime::ISO8601Format(self.Time.unwrap()))
+        Some(amztime::iso8601_format(self.time.unwrap()))
     }
 }
 
 impl Serialize for RetentionDate {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        match self.MarshalXML() {
+        match self.marshal_xml() {
             Some(v) => s.serialize_str(&v),
             None => s.serialize_str(""),
         }

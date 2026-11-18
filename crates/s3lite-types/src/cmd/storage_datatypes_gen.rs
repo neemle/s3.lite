@@ -5,24 +5,24 @@ use super::*;
 
 impl BaseOptions {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let _z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 0);
+        o = msgp::append_map_header(o, 0);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let _z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -32,50 +32,50 @@ impl BaseOptions {
 
 impl CheckPartsHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 4);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "v");
-        o = msgp::AppendString(o, &z.Volume);
-        o = msgp::AppendString(o, "fp");
-        o = msgp::AppendString(o, &z.FilePath);
-        o = msgp::AppendString(o, "fi");
-        o = msgp::Wrap(z.FI.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 4);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "v");
+        o = msgp::append_string(o, &z.volume);
+        o = msgp::append_string(o, "fp");
+        o = msgp::append_string(o, &z.file_path);
+        o = msgp::append_string(o, "fi");
+        o = msgp::wrap(z.fi.marshal_msg(o), &[])?;
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "v" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Volume"])?;
-                    z.Volume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Volume"])?;
+                    z.volume = v.into();
                     bts = r;
                 }
                 "fp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["FilePath"])?;
-                    z.FilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["FilePath"])?;
+                    z.file_path = v.into();
                     bts = r;
                 }
                 "fi" => {
-                    bts = msgp::Wrap(z.FI.UnmarshalMsg(bts), &["FI"])?;
+                    bts = msgp::wrap(z.fi.unmarshal_msg(bts), &["FI"])?;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -85,45 +85,45 @@ impl CheckPartsHandlerParams {
 
 impl CheckPartsResp {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "r");
-        o = msgp::AppendArrayHeader(o, z.Results.len() as u32);
-        for zv1 in z.Results.iter() {
-            o = msgp::AppendInt(o, (*zv1) as i64);
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "r");
+        o = msgp::append_array_header(o, z.results.len() as u32);
+        for zv1 in z.results.iter() {
+            o = msgp::append_int(o, (*zv1) as i64);
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "r" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Results"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Results"])?;
                         bts = r;
-                        let mut zv3 = std::mem::take(&mut z.Results);
+                        let mut zv3 = std::mem::take(&mut z.results);
                         zv3.clear();
                         for zv4 in 0..n {
                             let mut zv2 = msgp::vec_default(&zv3);
-                            let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["Results", &zv4.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Results", &zv4.to_string()])?;
                             zv2 = v as _;
                             bts = r;
                             zv3.push(zv2);
                         }
-                        z.Results = zv3;
+                        z.results = zv3;
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -133,45 +133,45 @@ impl CheckPartsResp {
 
 impl DeleteBulkReq {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "p");
-        o = msgp::AppendArrayHeader(o, z.Paths.len() as u32);
-        for zv1 in z.Paths.iter() {
-            o = msgp::AppendString(o, zv1);
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "p");
+        o = msgp::append_array_header(o, z.paths.len() as u32);
+        for zv1 in z.paths.iter() {
+            o = msgp::append_string(o, zv1);
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "p" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Paths"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Paths"])?;
                         bts = r;
-                        let mut zv3 = std::mem::take(&mut z.Paths);
+                        let mut zv3 = std::mem::take(&mut z.paths);
                         zv3.clear();
                         for zv4 in 0..n {
                             let mut zv2 = msgp::vec_default(&zv3);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Paths", &zv4.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Paths", &zv4.to_string()])?;
                             zv2 = v.into();
                             bts = r;
                             zv3.push(zv2);
                         }
-                        z.Paths = zv3;
+                        z.paths = zv3;
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -181,50 +181,50 @@ impl DeleteBulkReq {
 
 impl DeleteFileHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 4);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "v");
-        o = msgp::AppendString(o, &z.Volume);
-        o = msgp::AppendString(o, "fp");
-        o = msgp::AppendString(o, &z.FilePath);
-        o = msgp::AppendString(o, "do");
-        o = msgp::Wrap(z.Opts.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 4);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "v");
+        o = msgp::append_string(o, &z.volume);
+        o = msgp::append_string(o, "fp");
+        o = msgp::append_string(o, &z.file_path);
+        o = msgp::append_string(o, "do");
+        o = msgp::wrap(z.opts.marshal_msg(o), &[])?;
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "v" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Volume"])?;
-                    z.Volume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Volume"])?;
+                    z.volume = v.into();
                     bts = r;
                 }
                 "fp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["FilePath"])?;
-                    z.FilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["FilePath"])?;
+                    z.file_path = v.into();
                     bts = r;
                 }
                 "do" => {
-                    bts = msgp::Wrap(z.Opts.UnmarshalMsg(bts), &["Opts"])?;
+                    bts = msgp::wrap(z.opts.unmarshal_msg(bts), &["Opts"])?;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -234,72 +234,72 @@ impl DeleteFileHandlerParams {
 
 impl DeleteOptions {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        let mut zb0001Len: u32 = 5;
-        let omitOldDataDir = z.OldDataDir.is_empty();
-        if omitOldDataDir {
-            zb0001Len -= 1;
+        let mut zb0001_len: u32 = 5;
+        let omit_old_data_dir = z.old_data_dir.is_empty();
+        if omit_old_data_dir {
+            zb0001_len -= 1;
         }
-        o = msgp::AppendMapHeader(o, zb0001Len);
-        o = msgp::AppendString(o, "BaseOptions");
-        o = msgp::Wrap(z.BaseOptions.MarshalMsg(o), &[])?;
-        o = msgp::AppendString(o, "r");
-        o = msgp::AppendBool(o, *(&z.Recursive));
-        o = msgp::AppendString(o, "i");
-        o = msgp::AppendBool(o, *(&z.Immediate));
-        o = msgp::AppendString(o, "u");
-        o = msgp::AppendBool(o, *(&z.UndoWrite));
-        if !omitOldDataDir {
-            o = msgp::AppendString(o, "o");
-            o = msgp::AppendString(o, &z.OldDataDir);
+        o = msgp::append_map_header(o, zb0001_len);
+        o = msgp::append_string(o, "BaseOptions");
+        o = msgp::wrap(z.base_options.marshal_msg(o), &[])?;
+        o = msgp::append_string(o, "r");
+        o = msgp::append_bool(o, *(&z.recursive));
+        o = msgp::append_string(o, "i");
+        o = msgp::append_bool(o, *(&z.immediate));
+        o = msgp::append_string(o, "u");
+        o = msgp::append_bool(o, *(&z.undo_write));
+        if !omit_old_data_dir {
+            o = msgp::append_string(o, "o");
+            o = msgp::append_string(o, &z.old_data_dir);
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        let mut zb0001Mask: u32 = 0;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
+        let mut zb0001_mask: u32 = 0;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "BaseOptions" => {
-                    bts = msgp::Wrap(z.BaseOptions.UnmarshalMsg(bts), &["BaseOptions"])?;
+                    bts = msgp::wrap(z.base_options.unmarshal_msg(bts), &["BaseOptions"])?;
                 }
                 "r" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Recursive"])?;
-                    z.Recursive = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Recursive"])?;
+                    z.recursive = v;
                     bts = r;
                 }
                 "i" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Immediate"])?;
-                    z.Immediate = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Immediate"])?;
+                    z.immediate = v;
                     bts = r;
                 }
                 "u" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["UndoWrite"])?;
-                    z.UndoWrite = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["UndoWrite"])?;
+                    z.undo_write = v;
                     bts = r;
                 }
                 "o" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["OldDataDir"])?;
-                    z.OldDataDir = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["OldDataDir"])?;
+                    z.old_data_dir = v.into();
                     bts = r;
-                    zb0001Mask |= 0x1;
+                    zb0001_mask |= 0x1;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
         // Clear omitted fields.
-        if (zb0001Mask & 0x1) == 0 {
-            z.OldDataDir = Default::default();
+        if (zb0001_mask & 0x1) == 0 {
+            z.old_data_dir = Default::default();
         }
         Ok(bts)
     }
@@ -307,62 +307,62 @@ impl DeleteOptions {
 
 impl DeleteVersionHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 6);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "v");
-        o = msgp::AppendString(o, &z.Volume);
-        o = msgp::AppendString(o, "fp");
-        o = msgp::AppendString(o, &z.FilePath);
-        o = msgp::AppendString(o, "fdm");
-        o = msgp::AppendBool(o, *(&z.ForceDelMarker));
-        o = msgp::AppendString(o, "do");
-        o = msgp::Wrap(z.Opts.MarshalMsg(o), &[])?;
-        o = msgp::AppendString(o, "fi");
-        o = msgp::Wrap(z.FI.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 6);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "v");
+        o = msgp::append_string(o, &z.volume);
+        o = msgp::append_string(o, "fp");
+        o = msgp::append_string(o, &z.file_path);
+        o = msgp::append_string(o, "fdm");
+        o = msgp::append_bool(o, *(&z.force_del_marker));
+        o = msgp::append_string(o, "do");
+        o = msgp::wrap(z.opts.marshal_msg(o), &[])?;
+        o = msgp::append_string(o, "fi");
+        o = msgp::wrap(z.fi.marshal_msg(o), &[])?;
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "v" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Volume"])?;
-                    z.Volume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Volume"])?;
+                    z.volume = v.into();
                     bts = r;
                 }
                 "fp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["FilePath"])?;
-                    z.FilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["FilePath"])?;
+                    z.file_path = v.into();
                     bts = r;
                 }
                 "fdm" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["ForceDelMarker"])?;
-                    z.ForceDelMarker = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["ForceDelMarker"])?;
+                    z.force_del_marker = v;
                     bts = r;
                 }
                 "do" => {
-                    bts = msgp::Wrap(z.Opts.UnmarshalMsg(bts), &["Opts"])?;
+                    bts = msgp::wrap(z.opts.unmarshal_msg(bts), &["Opts"])?;
                 }
                 "fi" => {
-                    bts = msgp::Wrap(z.FI.UnmarshalMsg(bts), &["FI"])?;
+                    bts = msgp::wrap(z.fi.unmarshal_msg(bts), &["FI"])?;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -372,45 +372,45 @@ impl DeleteVersionHandlerParams {
 
 impl DeleteVersionsErrsResp {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "e");
-        o = msgp::AppendArrayHeader(o, z.Errs.len() as u32);
-        for zv1 in z.Errs.iter() {
-            o = msgp::AppendString(o, zv1);
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "e");
+        o = msgp::append_array_header(o, z.errs.len() as u32);
+        for zv1 in z.errs.iter() {
+            o = msgp::append_string(o, zv1);
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "e" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Errs"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Errs"])?;
                         bts = r;
-                        let mut zv3 = std::mem::take(&mut z.Errs);
+                        let mut zv3 = std::mem::take(&mut z.errs);
                         zv3.clear();
                         for zv4 in 0..n {
                             let mut zv2 = msgp::vec_default(&zv3);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Errs", &zv4.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Errs", &zv4.to_string()])?;
                             zv2 = v.into();
                             bts = r;
                             zv3.push(zv2);
                         }
-                        z.Errs = zv3;
+                        z.errs = zv3;
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -420,89 +420,89 @@ impl DeleteVersionsErrsResp {
 
 impl DiskInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, 18);
-        o = msgp::AppendUint64(o, (*(&z.Total)) as u64);
-        o = msgp::AppendUint64(o, (*(&z.Free)) as u64);
-        o = msgp::AppendUint64(o, (*(&z.Used)) as u64);
-        o = msgp::AppendUint64(o, (*(&z.UsedInodes)) as u64);
-        o = msgp::AppendUint64(o, (*(&z.FreeInodes)) as u64);
-        o = msgp::AppendUint32(o, (*(&z.Major)) as u32);
-        o = msgp::AppendUint32(o, (*(&z.Minor)) as u32);
-        o = msgp::AppendUint64(o, (*(&z.NRRequests)) as u64);
-        o = msgp::AppendString(o, &z.FSType);
-        o = msgp::AppendBool(o, *(&z.RootDisk));
-        o = msgp::AppendBool(o, *(&z.Healing));
-        o = msgp::AppendBool(o, *(&z.Scanning));
-        o = msgp::AppendString(o, &z.Endpoint);
-        o = msgp::AppendString(o, &z.MountPath);
-        o = msgp::AppendString(o, &z.ID);
-        o = msgp::AppendBool(o, *(&z.Rotational));
-        o = msgp::Wrap(z.Metrics.MarshalMsg(o), &[])?;
-        o = msgp::AppendString(o, &z.Error);
+        o = msgp::append_array_header(o, 18);
+        o = msgp::append_uint64(o, (*(&z.total)) as u64);
+        o = msgp::append_uint64(o, (*(&z.free)) as u64);
+        o = msgp::append_uint64(o, (*(&z.used)) as u64);
+        o = msgp::append_uint64(o, (*(&z.used_inodes)) as u64);
+        o = msgp::append_uint64(o, (*(&z.free_inodes)) as u64);
+        o = msgp::append_uint32(o, (*(&z.major)) as u32);
+        o = msgp::append_uint32(o, (*(&z.minor)) as u32);
+        o = msgp::append_uint64(o, (*(&z.nr_requests)) as u64);
+        o = msgp::append_string(o, &z.fs_type);
+        o = msgp::append_bool(o, *(&z.root_disk));
+        o = msgp::append_bool(o, *(&z.healing));
+        o = msgp::append_bool(o, *(&z.scanning));
+        o = msgp::append_string(o, &z.endpoint);
+        o = msgp::append_string(o, &z.mount_path);
+        o = msgp::append_string(o, &z.id);
+        o = msgp::append_bool(o, *(&z.rotational));
+        o = msgp::wrap(z.metrics.marshal_msg(o), &[])?;
+        o = msgp::append_string(o, &z.error);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (zb0001, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
+        let (zb0001, mut bts) = msgp::wrap(msgp::read_array_header_bytes(bts), &[])?;
         if zb0001 != 18 {
-            return Err(Error::new(msgp::ArrayError { Wanted: 18, Got: zb0001 }));
+            return Err(Error::new(msgp::ArrayError { wanted: 18, got: zb0001 }));
         }
-        let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Total"])?;
-        z.Total = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["Total"])?;
+        z.total = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Free"])?;
-        z.Free = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["Free"])?;
+        z.free = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["Used"])?;
-        z.Used = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["Used"])?;
+        z.used = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["UsedInodes"])?;
-        z.UsedInodes = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["UsedInodes"])?;
+        z.used_inodes = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["FreeInodes"])?;
-        z.FreeInodes = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["FreeInodes"])?;
+        z.free_inodes = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadUint32Bytes(bts), &["Major"])?;
-        z.Major = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint32_bytes(bts), &["Major"])?;
+        z.major = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadUint32Bytes(bts), &["Minor"])?;
-        z.Minor = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint32_bytes(bts), &["Minor"])?;
+        z.minor = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["NRRequests"])?;
-        z.NRRequests = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["NRRequests"])?;
+        z.nr_requests = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["FSType"])?;
-        z.FSType = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["FSType"])?;
+        z.fs_type = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["RootDisk"])?;
-        z.RootDisk = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["RootDisk"])?;
+        z.root_disk = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Healing"])?;
-        z.Healing = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Healing"])?;
+        z.healing = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Scanning"])?;
-        z.Scanning = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Scanning"])?;
+        z.scanning = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Endpoint"])?;
-        z.Endpoint = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Endpoint"])?;
+        z.endpoint = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["MountPath"])?;
-        z.MountPath = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["MountPath"])?;
+        z.mount_path = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["ID"])?;
-        z.ID = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["ID"])?;
+        z.id = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Rotational"])?;
-        z.Rotational = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Rotational"])?;
+        z.rotational = v;
         bts = r;
-        bts = msgp::Wrap(z.Metrics.UnmarshalMsg(bts), &["Metrics"])?;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Error"])?;
-        z.Error = v.into();
+        bts = msgp::wrap(z.metrics.unmarshal_msg(bts), &["Metrics"])?;
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Error"])?;
+        z.error = v.into();
         bts = r;
         Ok(bts)
     }
@@ -510,45 +510,45 @@ impl DiskInfo {
 
 impl DiskInfoOptions {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 3);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "m");
-        o = msgp::AppendBool(o, *(&z.Metrics));
-        o = msgp::AppendString(o, "np");
-        o = msgp::AppendBool(o, *(&z.NoOp));
+        o = msgp::append_map_header(o, 3);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "m");
+        o = msgp::append_bool(o, *(&z.metrics));
+        o = msgp::append_string(o, "np");
+        o = msgp::append_bool(o, *(&z.no_op));
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "m" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Metrics"])?;
-                    z.Metrics = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Metrics"])?;
+                    z.metrics = v;
                     bts = r;
                 }
                 "np" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["NoOp"])?;
-                    z.NoOp = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["NoOp"])?;
+                    z.no_op = v;
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -558,109 +558,109 @@ impl DiskInfoOptions {
 
 impl DiskMetrics {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 7);
-        o = msgp::AppendString(o, "LastMinute");
-        o = msgp::AppendMapHeader(o, z.LastMinute.len() as u32);
-        for (zv1, zv2) in z.LastMinute.iter() {
-            o = msgp::AppendString(o, zv1);
-            o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 7);
+        o = msgp::append_string(o, "LastMinute");
+        o = msgp::append_map_header(o, z.last_minute.len() as u32);
+        for (zv1, zv2) in z.last_minute.iter() {
+            o = msgp::append_string(o, zv1);
+            o = msgp::wrap(zv2.marshal_msg(o), &[])?;
         }
-        o = msgp::AppendString(o, "APICalls");
-        o = msgp::AppendMapHeader(o, z.APICalls.len() as u32);
-        for (zv3, zv4) in z.APICalls.iter() {
-            o = msgp::AppendString(o, zv3);
-            o = msgp::AppendUint64(o, (*zv4) as u64);
+        o = msgp::append_string(o, "APICalls");
+        o = msgp::append_map_header(o, z.api_calls.len() as u32);
+        for (zv3, zv4) in z.api_calls.iter() {
+            o = msgp::append_string(o, zv3);
+            o = msgp::append_uint64(o, (*zv4) as u64);
         }
-        o = msgp::AppendString(o, "TotalWaiting");
-        o = msgp::AppendUint32(o, (*(&z.TotalWaiting)) as u32);
-        o = msgp::AppendString(o, "TotalErrorsAvailability");
-        o = msgp::AppendUint64(o, (*(&z.TotalErrorsAvailability)) as u64);
-        o = msgp::AppendString(o, "TotalErrorsTimeout");
-        o = msgp::AppendUint64(o, (*(&z.TotalErrorsTimeout)) as u64);
-        o = msgp::AppendString(o, "TotalWrites");
-        o = msgp::AppendUint64(o, (*(&z.TotalWrites)) as u64);
-        o = msgp::AppendString(o, "TotalDeletes");
-        o = msgp::AppendUint64(o, (*(&z.TotalDeletes)) as u64);
+        o = msgp::append_string(o, "TotalWaiting");
+        o = msgp::append_uint32(o, (*(&z.total_waiting)) as u32);
+        o = msgp::append_string(o, "TotalErrorsAvailability");
+        o = msgp::append_uint64(o, (*(&z.total_errors_availability)) as u64);
+        o = msgp::append_string(o, "TotalErrorsTimeout");
+        o = msgp::append_uint64(o, (*(&z.total_errors_timeout)) as u64);
+        o = msgp::append_string(o, "TotalWrites");
+        o = msgp::append_uint64(o, (*(&z.total_writes)) as u64);
+        o = msgp::append_string(o, "TotalDeletes");
+        o = msgp::append_uint64(o, (*(&z.total_deletes)) as u64);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "LastMinute" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["LastMinute"])?;
+                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["LastMinute"])?;
                         bts = r;
-                        let mut zv7 = std::mem::take(&mut z.LastMinute);
+                        let mut zv7 = std::mem::take(&mut z.last_minute);
                         zv7.clear();
                         for _ in 0..n {
                             let mut zv5 = msgp::KeyDefault::key_default(&zv7);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["LastMinute"])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["LastMinute"])?;
                             zv5 = v.into();
                             bts = r;
                             let mut zv6 = msgp::ValDefault::val_default(&zv7);
-                            bts = msgp::Wrap(zv6.UnmarshalMsg(bts), &["LastMinute"])?;
+                            bts = msgp::wrap(zv6.unmarshal_msg(bts), &["LastMinute"])?;
                             zv7.insert(zv5, zv6);
                         }
-                        z.LastMinute = zv7;
+                        z.last_minute = zv7;
                     }
                 }
                 "APICalls" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["APICalls"])?;
+                        let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["APICalls"])?;
                         bts = r;
-                        let mut zv10 = std::mem::take(&mut z.APICalls);
+                        let mut zv10 = std::mem::take(&mut z.api_calls);
                         zv10.clear();
                         for _ in 0..n {
                             let mut zv8 = msgp::KeyDefault::key_default(&zv10);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["APICalls"])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["APICalls"])?;
                             zv8 = v.into();
                             bts = r;
                             let mut zv9 = msgp::ValDefault::val_default(&zv10);
-                            let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["APICalls"])?;
+                            let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["APICalls"])?;
                             zv9 = v as _;
                             bts = r;
                             zv10.insert(zv8, zv9);
                         }
-                        z.APICalls = zv10;
+                        z.api_calls = zv10;
                     }
                 }
                 "TotalWaiting" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint32Bytes(bts), &["TotalWaiting"])?;
-                    z.TotalWaiting = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint32_bytes(bts), &["TotalWaiting"])?;
+                    z.total_waiting = v as _;
                     bts = r;
                 }
                 "TotalErrorsAvailability" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["TotalErrorsAvailability"])?;
-                    z.TotalErrorsAvailability = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["TotalErrorsAvailability"])?;
+                    z.total_errors_availability = v as _;
                     bts = r;
                 }
                 "TotalErrorsTimeout" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["TotalErrorsTimeout"])?;
-                    z.TotalErrorsTimeout = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["TotalErrorsTimeout"])?;
+                    z.total_errors_timeout = v as _;
                     bts = r;
                 }
                 "TotalWrites" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["TotalWrites"])?;
-                    z.TotalWrites = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["TotalWrites"])?;
+                    z.total_writes = v as _;
                     bts = r;
                 }
                 "TotalDeletes" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["TotalDeletes"])?;
-                    z.TotalDeletes = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["TotalDeletes"])?;
+                    z.total_deletes = v as _;
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -670,186 +670,186 @@ impl DiskMetrics {
 
 impl FileInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, 28);
-        o = msgp::AppendString(o, &z.Volume);
-        o = msgp::AppendString(o, &z.Name);
-        o = msgp::AppendString(o, &z.VersionID);
-        o = msgp::AppendBool(o, *(&z.IsLatest));
-        o = msgp::AppendBool(o, *(&z.Deleted));
-        o = msgp::AppendString(o, &z.TransitionStatus);
-        o = msgp::AppendString(o, &z.TransitionedObjName);
-        o = msgp::AppendString(o, &z.TransitionTier);
-        o = msgp::AppendString(o, &z.TransitionVersionID);
-        o = msgp::AppendBool(o, *(&z.ExpireRestored));
-        o = msgp::AppendString(o, &z.DataDir);
-        o = msgp::AppendBool(o, *(&z.XLV1));
-        o = msgp::AppendGoTime(o, (*(&z.ModTime)).clone());
-        o = msgp::AppendInt64(o, (*(&z.Size)) as i64);
-        o = msgp::AppendUint32(o, (*(&z.Mode)) as u32);
-        o = msgp::AppendUint64(o, (*(&z.WrittenByVersion)) as u64);
-        o = msgp::AppendMapHeader(o, z.Metadata.len() as u32);
-        for (zv1, zv2) in z.Metadata.iter() {
-            o = msgp::AppendString(o, zv1);
-            o = msgp::AppendString(o, zv2);
+        o = msgp::append_array_header(o, 28);
+        o = msgp::append_string(o, &z.volume);
+        o = msgp::append_string(o, &z.name);
+        o = msgp::append_string(o, &z.version_id);
+        o = msgp::append_bool(o, *(&z.is_latest));
+        o = msgp::append_bool(o, *(&z.deleted));
+        o = msgp::append_string(o, &z.transition_status);
+        o = msgp::append_string(o, &z.transitioned_obj_name);
+        o = msgp::append_string(o, &z.transition_tier);
+        o = msgp::append_string(o, &z.transition_version_id);
+        o = msgp::append_bool(o, *(&z.expire_restored));
+        o = msgp::append_string(o, &z.data_dir);
+        o = msgp::append_bool(o, *(&z.xlv1));
+        o = msgp::append_go_time(o, (*(&z.mod_time)).clone());
+        o = msgp::append_int64(o, (*(&z.size)) as i64);
+        o = msgp::append_uint32(o, (*(&z.mode)) as u32);
+        o = msgp::append_uint64(o, (*(&z.written_by_version)) as u64);
+        o = msgp::append_map_header(o, z.metadata.len() as u32);
+        for (zv1, zv2) in z.metadata.iter() {
+            o = msgp::append_string(o, zv1);
+            o = msgp::append_string(o, zv2);
         }
-        o = msgp::AppendArrayHeader(o, z.Parts.len() as u32);
-        for zv3 in z.Parts.iter() {
-            o = msgp::Wrap(zv3.MarshalMsg(o), &[])?;
+        o = msgp::append_array_header(o, z.parts.len() as u32);
+        for zv3 in z.parts.iter() {
+            o = msgp::wrap(zv3.marshal_msg(o), &[])?;
         }
-        o = msgp::Wrap(z.Erasure.MarshalMsg(o), &[])?;
-        o = msgp::AppendBool(o, *(&z.MarkDeleted));
-        o = msgp::Wrap(z.ReplicationState.MarshalMsg(o), &[])?;
-        match z.Data.as_ref() {
+        o = msgp::wrap(z.erasure.marshal_msg(o), &[])?;
+        o = msgp::append_bool(o, *(&z.mark_deleted));
+        o = msgp::wrap(z.replication_state.marshal_msg(o), &[])?;
+        match z.data.as_ref() {
             None => {
-            o = msgp::AppendNil(o);
+            o = msgp::append_nil(o);
             }
             Some(zv4) => {
-            o = msgp::AppendBytes(o, &zv4[..]);
+            o = msgp::append_bytes(o, &zv4[..]);
             }
         }
-        o = msgp::AppendInt(o, (*(&z.NumVersions)) as i64);
-        o = msgp::AppendGoTime(o, (*(&z.SuccessorModTime)).clone());
-        o = msgp::AppendBool(o, *(&z.Fresh));
-        o = msgp::AppendInt(o, (*(&z.Idx)) as i64);
-        match z.Checksum.as_ref() {
+        o = msgp::append_int(o, (*(&z.num_versions)) as i64);
+        o = msgp::append_go_time(o, (*(&z.successor_mod_time)).clone());
+        o = msgp::append_bool(o, *(&z.fresh));
+        o = msgp::append_int(o, (*(&z.idx)) as i64);
+        match z.checksum.as_ref() {
             None => {
-            o = msgp::AppendNil(o);
+            o = msgp::append_nil(o);
             }
             Some(zv5) => {
-            o = msgp::AppendBytes(o, &zv5[..]);
+            o = msgp::append_bytes(o, &zv5[..]);
             }
         }
-        o = msgp::AppendBool(o, *(&z.Versioned));
+        o = msgp::append_bool(o, *(&z.versioned));
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (zb0001, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
+        let (zb0001, mut bts) = msgp::wrap(msgp::read_array_header_bytes(bts), &[])?;
         if zb0001 != 28 {
-            return Err(Error::new(msgp::ArrayError { Wanted: 28, Got: zb0001 }));
+            return Err(Error::new(msgp::ArrayError { wanted: 28, got: zb0001 }));
         }
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Volume"])?;
-        z.Volume = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Volume"])?;
+        z.volume = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Name"])?;
-        z.Name = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Name"])?;
+        z.name = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["VersionID"])?;
-        z.VersionID = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["VersionID"])?;
+        z.version_id = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["IsLatest"])?;
-        z.IsLatest = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["IsLatest"])?;
+        z.is_latest = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Deleted"])?;
-        z.Deleted = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Deleted"])?;
+        z.deleted = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["TransitionStatus"])?;
-        z.TransitionStatus = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["TransitionStatus"])?;
+        z.transition_status = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["TransitionedObjName"])?;
-        z.TransitionedObjName = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["TransitionedObjName"])?;
+        z.transitioned_obj_name = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["TransitionTier"])?;
-        z.TransitionTier = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["TransitionTier"])?;
+        z.transition_tier = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["TransitionVersionID"])?;
-        z.TransitionVersionID = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["TransitionVersionID"])?;
+        z.transition_version_id = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["ExpireRestored"])?;
-        z.ExpireRestored = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["ExpireRestored"])?;
+        z.expire_restored = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DataDir"])?;
-        z.DataDir = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DataDir"])?;
+        z.data_dir = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["XLV1"])?;
-        z.XLV1 = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["XLV1"])?;
+        z.xlv1 = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["ModTime"])?;
-        z.ModTime = v;
+        let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["ModTime"])?;
+        z.mod_time = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?;
-        z.Size = v as _;
+        let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["Size"])?;
+        z.size = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadUint32Bytes(bts), &["Mode"])?;
-        z.Mode = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint32_bytes(bts), &["Mode"])?;
+        z.mode = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadUint64Bytes(bts), &["WrittenByVersion"])?;
-        z.WrittenByVersion = v as _;
+        let (v, r) = msgp::wrap(msgp::read_uint64_bytes(bts), &["WrittenByVersion"])?;
+        z.written_by_version = v as _;
         bts = r;
         {
-            let (n, r) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &["Metadata"])?;
+            let (n, r) = msgp::wrap(msgp::read_map_header_bytes(bts), &["Metadata"])?;
             bts = r;
-            let mut zv8 = std::mem::take(&mut z.Metadata);
+            let mut zv8 = std::mem::take(&mut z.metadata);
             zv8.clear();
             for _ in 0..n {
                 let mut zv6 = msgp::KeyDefault::key_default(&zv8);
-                let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Metadata"])?;
+                let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Metadata"])?;
                 zv6 = v.into();
                 bts = r;
                 let mut zv7 = msgp::ValDefault::val_default(&zv8);
-                let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Metadata"])?;
+                let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Metadata"])?;
                 zv7 = v.into();
                 bts = r;
                 zv8.insert(zv6, zv7);
             }
-            z.Metadata = zv8;
+            z.metadata = zv8;
         }
         {
-            let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Parts"])?;
+            let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Parts"])?;
             bts = r;
-            let mut zv10 = std::mem::take(&mut z.Parts);
+            let mut zv10 = std::mem::take(&mut z.parts);
             zv10.clear();
             for zv11 in 0..n {
                 let mut zv9 = msgp::vec_default(&zv10);
-                bts = msgp::Wrap(zv9.UnmarshalMsg(bts), &["Parts", &zv11.to_string()])?;
+                bts = msgp::wrap(zv9.unmarshal_msg(bts), &["Parts", &zv11.to_string()])?;
                 zv10.push(zv9);
             }
-            z.Parts = zv10;
+            z.parts = zv10;
         }
-        bts = msgp::Wrap(z.Erasure.UnmarshalMsg(bts), &["Erasure"])?;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["MarkDeleted"])?;
-        z.MarkDeleted = v;
+        bts = msgp::wrap(z.erasure.unmarshal_msg(bts), &["Erasure"])?;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["MarkDeleted"])?;
+        z.mark_deleted = v;
         bts = r;
-        bts = msgp::Wrap(z.ReplicationState.UnmarshalMsg(bts), &["ReplicationState"])?;
-        if msgp::IsNil(bts) {
+        bts = msgp::wrap(z.replication_state.unmarshal_msg(bts), &["ReplicationState"])?;
+        if msgp::is_nil(bts) {
             bts = &bts[1..];
-            z.Data = None;
+            z.data = None;
         } else {
-            let mut zv12 = msgp::opt_default(&z.Data);
-            let (v, r) = msgp::Wrap(msgp::ReadBytesBytes(bts), &["Data"])?;
+            let mut zv12 = msgp::opt_default(&z.data);
+            let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["Data"])?;
             zv12 = v;
             bts = r;
-            z.Data = Some(zv12);
+            z.data = Some(zv12);
         }
-        let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["NumVersions"])?;
-        z.NumVersions = v as _;
+        let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["NumVersions"])?;
+        z.num_versions = v as _;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["SuccessorModTime"])?;
-        z.SuccessorModTime = v;
+        let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["SuccessorModTime"])?;
+        z.successor_mod_time = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Fresh"])?;
-        z.Fresh = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Fresh"])?;
+        z.fresh = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadIntBytes(bts), &["Idx"])?;
-        z.Idx = v as _;
+        let (v, r) = msgp::wrap(msgp::read_int_bytes(bts), &["Idx"])?;
+        z.idx = v as _;
         bts = r;
-        if msgp::IsNil(bts) {
+        if msgp::is_nil(bts) {
             bts = &bts[1..];
-            z.Checksum = None;
+            z.checksum = None;
         } else {
-            let mut zv13 = msgp::opt_default(&z.Checksum);
-            let (v, r) = msgp::Wrap(msgp::ReadBytesBytes(bts), &["Checksum"])?;
+            let mut zv13 = msgp::opt_default(&z.checksum);
+            let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["Checksum"])?;
             zv13 = v;
             bts = r;
-            z.Checksum = Some(zv13);
+            z.checksum = Some(zv13);
         }
-        let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["Versioned"])?;
-        z.Versioned = v;
+        let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["Versioned"])?;
+        z.versioned = v;
         bts = r;
         Ok(bts)
     }
@@ -857,63 +857,63 @@ impl FileInfo {
 
 impl FileInfoVersions {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, 5);
-        o = msgp::AppendString(o, &z.Volume);
-        o = msgp::AppendString(o, &z.Name);
-        o = msgp::AppendGoTime(o, (*(&z.LatestModTime)).clone());
-        o = msgp::AppendArrayHeader(o, z.Versions.len() as u32);
-        for zv1 in z.Versions.iter() {
-            o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
+        o = msgp::append_array_header(o, 5);
+        o = msgp::append_string(o, &z.volume);
+        o = msgp::append_string(o, &z.name);
+        o = msgp::append_go_time(o, (*(&z.latest_mod_time)).clone());
+        o = msgp::append_array_header(o, z.versions.len() as u32);
+        for zv1 in z.versions.iter() {
+            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
         }
-        o = msgp::AppendArrayHeader(o, z.FreeVersions.len() as u32);
-        for zv2 in z.FreeVersions.iter() {
-            o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
+        o = msgp::append_array_header(o, z.free_versions.len() as u32);
+        for zv2 in z.free_versions.iter() {
+            o = msgp::wrap(zv2.marshal_msg(o), &[])?;
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (zb0001, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
+        let (zb0001, mut bts) = msgp::wrap(msgp::read_array_header_bytes(bts), &[])?;
         if zb0001 != 5 {
-            return Err(Error::new(msgp::ArrayError { Wanted: 5, Got: zb0001 }));
+            return Err(Error::new(msgp::ArrayError { wanted: 5, got: zb0001 }));
         }
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Volume"])?;
-        z.Volume = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Volume"])?;
+        z.volume = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Name"])?;
-        z.Name = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Name"])?;
+        z.name = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["LatestModTime"])?;
-        z.LatestModTime = v;
+        let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["LatestModTime"])?;
+        z.latest_mod_time = v;
         bts = r;
         {
-            let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Versions"])?;
+            let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Versions"])?;
             bts = r;
-            let mut zv4 = std::mem::take(&mut z.Versions);
+            let mut zv4 = std::mem::take(&mut z.versions);
             zv4.clear();
             for zv5 in 0..n {
                 let mut zv3 = msgp::vec_default(&zv4);
-                bts = msgp::Wrap(zv3.UnmarshalMsg(bts), &["Versions", &zv5.to_string()])?;
+                bts = msgp::wrap(zv3.unmarshal_msg(bts), &["Versions", &zv5.to_string()])?;
                 zv4.push(zv3);
             }
-            z.Versions = zv4;
+            z.versions = zv4;
         }
         {
-            let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["FreeVersions"])?;
+            let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["FreeVersions"])?;
             bts = r;
-            let mut zv7 = std::mem::take(&mut z.FreeVersions);
+            let mut zv7 = std::mem::take(&mut z.free_versions);
             zv7.clear();
             for zv8 in 0..n {
                 let mut zv6 = msgp::vec_default(&zv7);
-                bts = msgp::Wrap(zv6.UnmarshalMsg(bts), &["FreeVersions", &zv8.to_string()])?;
+                bts = msgp::wrap(zv6.unmarshal_msg(bts), &["FreeVersions", &zv8.to_string()])?;
                 zv7.push(zv6);
             }
-            z.FreeVersions = zv7;
+            z.free_versions = zv7;
         }
         Ok(bts)
     }
@@ -921,50 +921,50 @@ impl FileInfoVersions {
 
 impl FilesInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 2);
-        o = msgp::AppendString(o, "Files");
-        o = msgp::AppendArrayHeader(o, z.Files.len() as u32);
-        for zv1 in z.Files.iter() {
-            o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 2);
+        o = msgp::append_string(o, "Files");
+        o = msgp::append_array_header(o, z.files.len() as u32);
+        for zv1 in z.files.iter() {
+            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
         }
-        o = msgp::AppendString(o, "IsTruncated");
-        o = msgp::AppendBool(o, *(&z.IsTruncated));
+        o = msgp::append_string(o, "IsTruncated");
+        o = msgp::append_bool(o, *(&z.is_truncated));
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "Files" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Files"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Files"])?;
                         bts = r;
-                        let mut zv3 = std::mem::take(&mut z.Files);
+                        let mut zv3 = std::mem::take(&mut z.files);
                         zv3.clear();
                         for zv4 in 0..n {
                             let mut zv2 = msgp::vec_default(&zv3);
-                            bts = msgp::Wrap(zv2.UnmarshalMsg(bts), &["Files", &zv4.to_string()])?;
+                            bts = msgp::wrap(zv2.unmarshal_msg(bts), &["Files", &zv4.to_string()])?;
                             zv3.push(zv2);
                         }
-                        z.Files = zv3;
+                        z.files = zv3;
                     }
                 }
                 "IsTruncated" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["IsTruncated"])?;
-                    z.IsTruncated = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["IsTruncated"])?;
+                    z.is_truncated = v;
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -974,45 +974,45 @@ impl FilesInfo {
 
 impl ListDirResult {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "e");
-        o = msgp::AppendArrayHeader(o, z.Entries.len() as u32);
-        for zv1 in z.Entries.iter() {
-            o = msgp::AppendString(o, zv1);
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "e");
+        o = msgp::append_array_header(o, z.entries.len() as u32);
+        for zv1 in z.entries.iter() {
+            o = msgp::append_string(o, zv1);
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "e" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Entries"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Entries"])?;
                         bts = r;
-                        let mut zv3 = std::mem::take(&mut z.Entries);
+                        let mut zv3 = std::mem::take(&mut z.entries);
                         zv3.clear();
                         for zv4 in 0..n {
                             let mut zv2 = msgp::vec_default(&zv3);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Entries", &zv4.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Entries", &zv4.to_string()])?;
                             zv2 = v.into();
                             bts = r;
                             zv3.push(zv2);
                         }
-                        z.Entries = zv3;
+                        z.entries = zv3;
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1022,45 +1022,45 @@ impl ListDirResult {
 
 impl LocalDiskIDs {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "i");
-        o = msgp::AppendArrayHeader(o, z.IDs.len() as u32);
-        for zv1 in z.IDs.iter() {
-            o = msgp::AppendString(o, zv1);
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "i");
+        o = msgp::append_array_header(o, z.i_ds.len() as u32);
+        for zv1 in z.i_ds.iter() {
+            o = msgp::append_string(o, zv1);
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "i" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["IDs"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["IDs"])?;
                         bts = r;
-                        let mut zv3 = std::mem::take(&mut z.IDs);
+                        let mut zv3 = std::mem::take(&mut z.i_ds);
                         zv3.clear();
                         for zv4 in 0..n {
                             let mut zv2 = msgp::vec_default(&zv3);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["IDs", &zv4.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["IDs", &zv4.to_string()])?;
                             zv2 = v.into();
                             bts = r;
                             zv3.push(zv2);
                         }
-                        z.IDs = zv3;
+                        z.i_ds = zv3;
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1070,62 +1070,62 @@ impl LocalDiskIDs {
 
 impl MetadataHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 6);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "v");
-        o = msgp::AppendString(o, &z.Volume);
-        o = msgp::AppendString(o, "ov");
-        o = msgp::AppendString(o, &z.OrigVolume);
-        o = msgp::AppendString(o, "fp");
-        o = msgp::AppendString(o, &z.FilePath);
-        o = msgp::AppendString(o, "uo");
-        o = msgp::Wrap(z.UpdateOpts.MarshalMsg(o), &[])?;
-        o = msgp::AppendString(o, "fi");
-        o = msgp::Wrap(z.FI.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 6);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "v");
+        o = msgp::append_string(o, &z.volume);
+        o = msgp::append_string(o, "ov");
+        o = msgp::append_string(o, &z.orig_volume);
+        o = msgp::append_string(o, "fp");
+        o = msgp::append_string(o, &z.file_path);
+        o = msgp::append_string(o, "uo");
+        o = msgp::wrap(z.update_opts.marshal_msg(o), &[])?;
+        o = msgp::append_string(o, "fi");
+        o = msgp::wrap(z.fi.marshal_msg(o), &[])?;
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "v" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Volume"])?;
-                    z.Volume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Volume"])?;
+                    z.volume = v.into();
                     bts = r;
                 }
                 "ov" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["OrigVolume"])?;
-                    z.OrigVolume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["OrigVolume"])?;
+                    z.orig_volume = v.into();
                     bts = r;
                 }
                 "fp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["FilePath"])?;
-                    z.FilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["FilePath"])?;
+                    z.file_path = v.into();
                     bts = r;
                 }
                 "uo" => {
-                    bts = msgp::Wrap(z.UpdateOpts.UnmarshalMsg(bts), &["UpdateOpts"])?;
+                    bts = msgp::wrap(z.update_opts.unmarshal_msg(bts), &["UpdateOpts"])?;
                 }
                 "fi" => {
-                    bts = msgp::Wrap(z.FI.UnmarshalMsg(bts), &["FI"])?;
+                    bts = msgp::wrap(z.fi.unmarshal_msg(bts), &["FI"])?;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1135,45 +1135,45 @@ impl MetadataHandlerParams {
 
 impl RawFileInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "b");
-        match z.Buf.as_ref() {
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "b");
+        match z.buf.as_ref() {
             None => {
-            o = msgp::AppendNil(o);
+            o = msgp::append_nil(o);
             }
             Some(zv1) => {
-            o = msgp::AppendBytes(o, &zv1[..]);
+            o = msgp::append_bytes(o, &zv1[..]);
             }
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "b" => {
-                    if msgp::IsNil(bts) {
+                    if msgp::is_nil(bts) {
                         bts = &bts[1..];
-                        z.Buf = None;
+                        z.buf = None;
                     } else {
-                        let mut zv2 = msgp::opt_default(&z.Buf);
-                        let (v, r) = msgp::Wrap(msgp::ReadBytesBytes(bts), &["Buf"])?;
+                        let mut zv2 = msgp::opt_default(&z.buf);
+                        let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["Buf"])?;
                         zv2 = v;
                         bts = r;
-                        z.Buf = Some(zv2);
+                        z.buf = Some(zv2);
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1183,45 +1183,45 @@ impl RawFileInfo {
 
 impl ReadAllHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 3);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "v");
-        o = msgp::AppendString(o, &z.Volume);
-        o = msgp::AppendString(o, "fp");
-        o = msgp::AppendString(o, &z.FilePath);
+        o = msgp::append_map_header(o, 3);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "v");
+        o = msgp::append_string(o, &z.volume);
+        o = msgp::append_string(o, "fp");
+        o = msgp::append_string(o, &z.file_path);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "v" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Volume"])?;
-                    z.Volume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Volume"])?;
+                    z.volume = v.into();
                     bts = r;
                 }
                 "fp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["FilePath"])?;
-                    z.FilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["FilePath"])?;
+                    z.file_path = v.into();
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1231,45 +1231,45 @@ impl ReadAllHandlerParams {
 
 impl ReadPartsReq {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "p");
-        o = msgp::AppendArrayHeader(o, z.Paths.len() as u32);
-        for zv1 in z.Paths.iter() {
-            o = msgp::AppendString(o, zv1);
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "p");
+        o = msgp::append_array_header(o, z.paths.len() as u32);
+        for zv1 in z.paths.iter() {
+            o = msgp::append_string(o, zv1);
         }
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "p" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Paths"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Paths"])?;
                         bts = r;
-                        let mut zv3 = std::mem::take(&mut z.Paths);
+                        let mut zv3 = std::mem::take(&mut z.paths);
                         zv3.clear();
                         for zv4 in 0..n {
                             let mut zv2 = msgp::vec_default(&zv3);
-                            let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Paths", &zv4.to_string()])?;
+                            let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Paths", &zv4.to_string()])?;
                             zv2 = v.into();
                             bts = r;
                             zv3.push(zv2);
                         }
-                        z.Paths = zv3;
+                        z.paths = zv3;
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1279,17 +1279,17 @@ impl ReadPartsReq {
 
 impl ReadPartsResp {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "is");
-        o = msgp::AppendArrayHeader(o, z.Infos.len() as u32);
-        for zv1 in z.Infos.iter() {
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "is");
+        o = msgp::append_array_header(o, z.infos.len() as u32);
+        for zv1 in z.infos.iter() {
             match zv1.as_ref() {
-                None => { o = msgp::AppendNil(o); }
+                None => { o = msgp::append_nil(o); }
                 Some(zv2) => {
-                o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
+                o = msgp::wrap(zv2.marshal_msg(o), &[])?;
                 }
             }
         }
@@ -1297,37 +1297,37 @@ impl ReadPartsResp {
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "is" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Infos"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Infos"])?;
                         bts = r;
-                        let mut zv4 = std::mem::take(&mut z.Infos);
+                        let mut zv4 = std::mem::take(&mut z.infos);
                         zv4.clear();
                         for zv5 in 0..n {
                             let mut zv3 = msgp::vec_default(&zv4);
-                            if msgp::IsNil(bts) {
-                                bts = msgp::ReadNilBytes(bts)?;
+                            if msgp::is_nil(bts) {
+                                bts = msgp::read_nil_bytes(bts)?;
                                 zv3 = None;
                             } else {
                                 let mut zv6 = msgp::opt_box_default(&zv3);
-                                bts = msgp::Wrap(zv6.UnmarshalMsg(bts), &["Infos", &zv5.to_string()])?;
+                                bts = msgp::wrap(zv6.unmarshal_msg(bts), &["Infos", &zv5.to_string()])?;
                                 zv3 = Some(Box::new(zv6));
                             }
                             zv4.push(zv3);
                         }
-                        z.Infos = zv4;
+                        z.infos = zv4;
                     }
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1337,69 +1337,69 @@ impl ReadPartsResp {
 
 impl RenameDataHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 7);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "sv");
-        o = msgp::AppendString(o, &z.SrcVolume);
-        o = msgp::AppendString(o, "sp");
-        o = msgp::AppendString(o, &z.SrcPath);
-        o = msgp::AppendString(o, "dv");
-        o = msgp::AppendString(o, &z.DstVolume);
-        o = msgp::AppendString(o, "dp");
-        o = msgp::AppendString(o, &z.DstPath);
-        o = msgp::AppendString(o, "fi");
-        o = msgp::Wrap(z.FI.MarshalMsg(o), &[])?;
-        o = msgp::AppendString(o, "ro");
-        o = msgp::Wrap(z.Opts.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 7);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "sv");
+        o = msgp::append_string(o, &z.src_volume);
+        o = msgp::append_string(o, "sp");
+        o = msgp::append_string(o, &z.src_path);
+        o = msgp::append_string(o, "dv");
+        o = msgp::append_string(o, &z.dst_volume);
+        o = msgp::append_string(o, "dp");
+        o = msgp::append_string(o, &z.dst_path);
+        o = msgp::append_string(o, "fi");
+        o = msgp::wrap(z.fi.marshal_msg(o), &[])?;
+        o = msgp::append_string(o, "ro");
+        o = msgp::wrap(z.opts.marshal_msg(o), &[])?;
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "sv" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["SrcVolume"])?;
-                    z.SrcVolume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["SrcVolume"])?;
+                    z.src_volume = v.into();
                     bts = r;
                 }
                 "sp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["SrcPath"])?;
-                    z.SrcPath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["SrcPath"])?;
+                    z.src_path = v.into();
                     bts = r;
                 }
                 "dv" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DstVolume"])?;
-                    z.DstVolume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DstVolume"])?;
+                    z.dst_volume = v.into();
                     bts = r;
                 }
                 "dp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DstPath"])?;
-                    z.DstPath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DstPath"])?;
+                    z.dst_path = v.into();
                     bts = r;
                 }
                 "fi" => {
-                    bts = msgp::Wrap(z.FI.UnmarshalMsg(bts), &["FI"])?;
+                    bts = msgp::wrap(z.fi.unmarshal_msg(bts), &["FI"])?;
                 }
                 "ro" => {
-                    bts = msgp::Wrap(z.Opts.UnmarshalMsg(bts), &["Opts"])?;
+                    bts = msgp::wrap(z.opts.unmarshal_msg(bts), &["Opts"])?;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1409,29 +1409,29 @@ impl RenameDataHandlerParams {
 
 impl RenameDataInlineHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "p");
-        o = msgp::Wrap(z.RenameDataHandlerParams.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "p");
+        o = msgp::wrap(z.rename_data_handler_params.marshal_msg(o), &[])?;
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "p" => {
-                    bts = msgp::Wrap(z.RenameDataHandlerParams.UnmarshalMsg(bts), &["RenameDataHandlerParams"])?;
+                    bts = msgp::wrap(z.rename_data_handler_params.unmarshal_msg(bts), &["RenameDataHandlerParams"])?;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1441,38 +1441,38 @@ impl RenameDataInlineHandlerParams {
 
 impl RenameDataResp {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 2);
-        o = msgp::AppendString(o, "s");
-        o = msgp::AppendBytes(o, &(&z.Sign)[..]);
-        o = msgp::AppendString(o, "od");
-        o = msgp::AppendString(o, &z.OldDataDir);
+        o = msgp::append_map_header(o, 2);
+        o = msgp::append_string(o, "s");
+        o = msgp::append_bytes(o, &(&z.sign)[..]);
+        o = msgp::append_string(o, "od");
+        o = msgp::append_string(o, &z.old_data_dir);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "s" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBytesBytes(bts), &["Sign"])?;
-                    z.Sign = v;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["Sign"])?;
+                    z.sign = v;
                     bts = r;
                 }
                 "od" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["OldDataDir"])?;
-                    z.OldDataDir = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["OldDataDir"])?;
+                    z.old_data_dir = v.into();
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1482,59 +1482,59 @@ impl RenameDataResp {
 
 impl RenameFileHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 5);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "sv");
-        o = msgp::AppendString(o, &z.SrcVolume);
-        o = msgp::AppendString(o, "sp");
-        o = msgp::AppendString(o, &z.SrcFilePath);
-        o = msgp::AppendString(o, "dv");
-        o = msgp::AppendString(o, &z.DstVolume);
-        o = msgp::AppendString(o, "dp");
-        o = msgp::AppendString(o, &z.DstFilePath);
+        o = msgp::append_map_header(o, 5);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "sv");
+        o = msgp::append_string(o, &z.src_volume);
+        o = msgp::append_string(o, "sp");
+        o = msgp::append_string(o, &z.src_file_path);
+        o = msgp::append_string(o, "dv");
+        o = msgp::append_string(o, &z.dst_volume);
+        o = msgp::append_string(o, "dp");
+        o = msgp::append_string(o, &z.dst_file_path);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "sv" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["SrcVolume"])?;
-                    z.SrcVolume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["SrcVolume"])?;
+                    z.src_volume = v.into();
                     bts = r;
                 }
                 "sp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["SrcFilePath"])?;
-                    z.SrcFilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["SrcFilePath"])?;
+                    z.src_file_path = v.into();
                     bts = r;
                 }
                 "dv" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DstVolume"])?;
-                    z.DstVolume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DstVolume"])?;
+                    z.dst_volume = v.into();
                     bts = r;
                 }
                 "dp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DstFilePath"])?;
-                    z.DstFilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DstFilePath"])?;
+                    z.dst_file_path = v.into();
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1544,29 +1544,29 @@ impl RenameFileHandlerParams {
 
 impl RenameOptions {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "BaseOptions");
-        o = msgp::Wrap(z.BaseOptions.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "BaseOptions");
+        o = msgp::wrap(z.base_options.marshal_msg(o), &[])?;
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "BaseOptions" => {
-                    bts = msgp::Wrap(z.BaseOptions.UnmarshalMsg(bts), &["BaseOptions"])?;
+                    bts = msgp::wrap(z.base_options.unmarshal_msg(bts), &["BaseOptions"])?;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1576,73 +1576,73 @@ impl RenameOptions {
 
 impl RenamePartHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 7);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "sv");
-        o = msgp::AppendString(o, &z.SrcVolume);
-        o = msgp::AppendString(o, "sp");
-        o = msgp::AppendString(o, &z.SrcFilePath);
-        o = msgp::AppendString(o, "dv");
-        o = msgp::AppendString(o, &z.DstVolume);
-        o = msgp::AppendString(o, "dp");
-        o = msgp::AppendString(o, &z.DstFilePath);
-        o = msgp::AppendString(o, "m");
-        o = msgp::AppendBytes(o, &(&z.Meta)[..]);
-        o = msgp::AppendString(o, "kp");
-        o = msgp::AppendString(o, &z.SkipParent);
+        o = msgp::append_map_header(o, 7);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "sv");
+        o = msgp::append_string(o, &z.src_volume);
+        o = msgp::append_string(o, "sp");
+        o = msgp::append_string(o, &z.src_file_path);
+        o = msgp::append_string(o, "dv");
+        o = msgp::append_string(o, &z.dst_volume);
+        o = msgp::append_string(o, "dp");
+        o = msgp::append_string(o, &z.dst_file_path);
+        o = msgp::append_string(o, "m");
+        o = msgp::append_bytes(o, &(&z.meta)[..]);
+        o = msgp::append_string(o, "kp");
+        o = msgp::append_string(o, &z.skip_parent);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "sv" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["SrcVolume"])?;
-                    z.SrcVolume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["SrcVolume"])?;
+                    z.src_volume = v.into();
                     bts = r;
                 }
                 "sp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["SrcFilePath"])?;
-                    z.SrcFilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["SrcFilePath"])?;
+                    z.src_file_path = v.into();
                     bts = r;
                 }
                 "dv" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DstVolume"])?;
-                    z.DstVolume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DstVolume"])?;
+                    z.dst_volume = v.into();
                     bts = r;
                 }
                 "dp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DstFilePath"])?;
-                    z.DstFilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DstFilePath"])?;
+                    z.dst_file_path = v.into();
                     bts = r;
                 }
                 "m" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBytesBytes(bts), &["Meta"])?;
-                    z.Meta = v;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["Meta"])?;
+                    z.meta = v;
                     bts = r;
                 }
                 "kp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["SkipParent"])?;
-                    z.SkipParent = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["SkipParent"])?;
+                    z.skip_parent = v.into();
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1652,31 +1652,31 @@ impl RenamePartHandlerParams {
 
 impl UpdateMetadataOpts {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 1);
-        o = msgp::AppendString(o, "np");
-        o = msgp::AppendBool(o, *(&z.NoPersistence));
+        o = msgp::append_map_header(o, 1);
+        o = msgp::append_string(o, "np");
+        o = msgp::append_bool(o, *(&z.no_persistence));
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "np" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBoolBytes(bts), &["NoPersistence"])?;
-                    z.NoPersistence = v;
+                    let (v, r) = msgp::wrap(msgp::read_bool_bytes(bts), &["NoPersistence"])?;
+                    z.no_persistence = v;
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1686,31 +1686,31 @@ impl UpdateMetadataOpts {
 
 impl VolInfo {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, 3);
-        o = msgp::AppendString(o, &z.Name);
-        o = msgp::AppendGoTime(o, (*(&z.Created)).clone());
-        o = msgp::AppendGoTime(o, (*(&z.Deleted)).clone());
+        o = msgp::append_array_header(o, 3);
+        o = msgp::append_string(o, &z.name);
+        o = msgp::append_go_time(o, (*(&z.created)).clone());
+        o = msgp::append_go_time(o, (*(&z.deleted)).clone());
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (zb0001, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
+        let (zb0001, mut bts) = msgp::wrap(msgp::read_array_header_bytes(bts), &[])?;
         if zb0001 != 3 {
-            return Err(Error::new(msgp::ArrayError { Wanted: 3, Got: zb0001 }));
+            return Err(Error::new(msgp::ArrayError { wanted: 3, got: zb0001 }));
         }
-        let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Name"])?;
-        z.Name = v.into();
+        let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Name"])?;
+        z.name = v.into();
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["Created"])?;
-        z.Created = v;
+        let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["Created"])?;
+        z.created = v;
         bts = r;
-        let (v, r) = msgp::Wrap(msgp::ReadGoTimeBytes(bts), &["Deleted"])?;
-        z.Deleted = v;
+        let (v, r) = msgp::wrap(msgp::read_go_time_bytes(bts), &["Deleted"])?;
+        z.deleted = v;
         bts = r;
         Ok(bts)
     }
@@ -1718,52 +1718,52 @@ impl VolInfo {
 
 impl WriteAllHandlerParams {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 4);
-        o = msgp::AppendString(o, "id");
-        o = msgp::AppendString(o, &z.DiskID);
-        o = msgp::AppendString(o, "v");
-        o = msgp::AppendString(o, &z.Volume);
-        o = msgp::AppendString(o, "fp");
-        o = msgp::AppendString(o, &z.FilePath);
-        o = msgp::AppendString(o, "b");
-        o = msgp::AppendBytes(o, &(&z.Buf)[..]);
+        o = msgp::append_map_header(o, 4);
+        o = msgp::append_string(o, "id");
+        o = msgp::append_string(o, &z.disk_id);
+        o = msgp::append_string(o, "v");
+        o = msgp::append_string(o, &z.volume);
+        o = msgp::append_string(o, "fp");
+        o = msgp::append_string(o, &z.file_path);
+        o = msgp::append_string(o, "b");
+        o = msgp::append_bytes(o, &(&z.buf)[..]);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "id" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["DiskID"])?;
-                    z.DiskID = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["DiskID"])?;
+                    z.disk_id = v.into();
                     bts = r;
                 }
                 "v" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Volume"])?;
-                    z.Volume = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["Volume"])?;
+                    z.volume = v.into();
                     bts = r;
                 }
                 "fp" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["FilePath"])?;
-                    z.FilePath = v.into();
+                    let (v, r) = msgp::wrap(msgp::read_string_bytes(bts), &["FilePath"])?;
+                    z.file_path = v.into();
                     bts = r;
                 }
                 "b" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadBytesBytes(bts), &["Buf"])?;
-                    z.Buf = v;
+                    let (v, r) = msgp::wrap(msgp::read_bytes_bytes(bts), &["Buf"])?;
+                    z.buf = v;
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -1777,38 +1777,38 @@ impl WriteAllHandlerParams {
 
 // PORTED(msgp): VolsInfo is a Go slice type ([]VolInfo); the Rust alias of Vec<VolInfo> cannot carry methods, so
 // the codec is a pair of free functions. Every element is a tuple (array of 3): Name, Created, Deleted.
-pub fn VolsInfo_MarshalMsg(z: &VolsInfo, b: Vec<u8>) -> Result<Vec<u8>> {
+pub fn vols_info_marshal_msg(z: &VolsInfo, b: Vec<u8>) -> Result<Vec<u8>> {
     let mut o = b;
-    o = msgp::AppendArrayHeader(o, z.len() as u32);
+    o = msgp::append_array_header(o, z.len() as u32);
     for v in z.iter() {
         // array header, size 3
         o.push(0x93);
-        o = msgp::AppendString(o, &v.Name);
-        o = msgp::AppendGoTime(o, v.Created);
-        o = msgp::AppendGoTime(o, v.Deleted);
+        o = msgp::append_string(o, &v.name);
+        o = msgp::append_go_time(o, v.created);
+        o = msgp::append_go_time(o, v.deleted);
     }
     Ok(o)
 }
 
-pub fn VolsInfo_UnmarshalMsg<'a>(z: &mut VolsInfo, bts: &'a [u8]) -> Result<&'a [u8]> {
-    let (n, mut bts) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[])?;
+pub fn vols_info_unmarshal_msg<'a>(z: &mut VolsInfo, bts: &'a [u8]) -> Result<&'a [u8]> {
+    let (n, mut bts) = msgp::wrap(msgp::read_array_header_bytes(bts), &[])?;
     // every element takes at least one byte: a length larger than the input is a truncated message
     if n as usize > bts.len() {
-        return Err(msgp::ErrShortBytes());
+        return Err(msgp::err_short_bytes());
     }
     z.clear();
     for i in 0..n {
-        let (sz, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &[&i.to_string()])?;
+        let (sz, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &[&i.to_string()])?;
         if sz != 3 {
-            return Err(Error::new(msgp::ArrayError { Wanted: 3, Got: sz }));
+            return Err(Error::new(msgp::ArrayError { wanted: 3, got: sz }));
         }
         let mut v = VolInfo::default();
-        let (name, r) = msgp::Wrap(msgp::ReadStringBytes(r), &[&i.to_string(), "Name"])?;
-        v.Name = name;
-        let (c, r) = msgp::Wrap(msgp::ReadGoTimeBytes(r), &[&i.to_string(), "Created"])?;
-        v.Created = c;
-        let (d, r) = msgp::Wrap(msgp::ReadGoTimeBytes(r), &[&i.to_string(), "Deleted"])?;
-        v.Deleted = d;
+        let (name, r) = msgp::wrap(msgp::read_string_bytes(r), &[&i.to_string(), "Name"])?;
+        v.name = name;
+        let (c, r) = msgp::wrap(msgp::read_go_time_bytes(r), &[&i.to_string(), "Created"])?;
+        v.created = c;
+        let (d, r) = msgp::wrap(msgp::read_go_time_bytes(r), &[&i.to_string(), "Deleted"])?;
+        v.deleted = d;
         bts = r;
         z.push(v);
     }

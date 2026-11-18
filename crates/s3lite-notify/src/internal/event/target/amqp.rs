@@ -44,13 +44,13 @@ fn de_amqp_uri<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<A
     }
     Ok(match Repr::deserialize(de)? {
         Repr::Str(s) => s,
-        Repr::Obj(o) => amqpURIString(&o),
+        Repr::Obj(o) => amqp_uri_string(&o),
     })
 }
 
 /// amqpURIString is amqp091.URI.String(): guest/guest and the default port of the scheme are left out, the default
 /// vhost "/" is the path "/".
-fn amqpURIString(o: &AmqpUriObj) -> String {
+fn amqp_uri_string(o: &AmqpUriObj) -> String {
     let AmqpUriObj { scheme, host, port, username, password, vhost } = o;
     let port = *port;
     if scheme.is_empty() && host.is_empty() {
@@ -79,7 +79,7 @@ fn amqpURIString(o: &AmqpUriObj) -> String {
 /// amqpDialURI - amqp091.Dial parses the URL with ParseURI: an empty path is the default vhost "/" (lapin keeps it empty,
 /// which the broker rejects as `vhost  not found`).
 #[cfg(feature = "amqp")]
-fn amqpDialURI(url: &str) -> lapin::uri::AMQPUri {
+fn amqp_dial_uri(url: &str) -> lapin::uri::AMQPUri {
     let mut u = lapin::uri::AMQPUri::from_str(url).unwrap_or_default();
     if u.vhost.is_empty() {
         u.vhost = "/".to_string();
@@ -94,20 +94,20 @@ pub type AmqpChannel = lapin::Channel;
 
 // err == amqp091.ErrClosed || net.OpError "use of closed network connection"
 #[cfg(feature = "amqp")]
-fn isAMQPClosedErr(err: &Error) -> bool {
+fn is_amqp_closed_err(err: &Error) -> bool {
     let s = err.to_string();
     s.contains("closed") || s.contains("use of closed network connection")
 }
 
 // Opens a connection to the broker.
 #[cfg(feature = "amqp")]
-fn dialAMQP(url: &str) -> Result<AmqpConnection> {
-    Ok(amqpBlock(lapin::Connection::connect_uri(amqpDialURI(url), lapin::ConnectionProperties::default()))?)
+fn dial_amqp(url: &str) -> Result<AmqpConnection> {
+    Ok(amqp_block(lapin::Connection::connect_uri(amqp_dial_uri(url), lapin::ConnectionProperties::default()))?)
 }
 
 // lapin is async; Go code is blocking. Bridge with block_on.
 #[cfg(feature = "amqp")]
-fn amqpBlock<F: std::future::Future>(f: F) -> F::Output {
+fn amqp_block<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
 }
 
@@ -115,35 +115,35 @@ fn amqpBlock<F: std::future::Future>(f: F) -> F::Output {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct AMQPArgs {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "url", deserialize_with = "de_amqp_uri")]
-    pub URL: AmqpURI,
+    pub url: AmqpURI,
     #[serde(rename = "exchange")]
-    pub Exchange: String,
+    pub exchange: String,
     #[serde(rename = "routingKey")]
-    pub RoutingKey: String,
+    pub routing_key: String,
     #[serde(rename = "exchangeType")]
-    pub ExchangeType: String,
+    pub exchange_type: String,
     #[serde(rename = "deliveryMode")]
-    pub DeliveryMode: u8,
+    pub delivery_mode: u8,
     #[serde(rename = "mandatory")]
-    pub Mandatory: bool,
+    pub mandatory: bool,
     #[serde(rename = "immediate")]
-    pub Immediate: bool,
+    pub immediate: bool,
     #[serde(rename = "durable")]
-    pub Durable: bool,
+    pub durable: bool,
     #[serde(rename = "internal")]
-    pub Internal: bool,
+    pub internal: bool,
     #[serde(rename = "noWait")]
-    pub NoWait: bool,
+    pub no_wait: bool,
     #[serde(rename = "autoDeleted")]
-    pub AutoDeleted: bool,
+    pub auto_deleted: bool,
     #[serde(rename = "publisherConfirms")]
-    pub PublisherConfirms: bool,
+    pub publisher_confirms: bool,
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
     #[serde(rename = "queueLimit")]
-    pub QueueLimit: u64,
+    pub queue_limit: u64,
 }
 
 // AMQP input constants.
@@ -151,53 +151,53 @@ pub struct AMQPArgs {
 // ST1003 We cannot change these exported names.
 //
 //nolint:staticcheck
-pub const AmqpQueueDir: &str = "queue_dir";
-pub const AmqpQueueLimit: &str = "queue_limit";
+pub const AMQP_QUEUE_DIR: &str = "queue_dir";
+pub const AMQP_QUEUE_LIMIT: &str = "queue_limit";
 
-pub const AmqpURL: &str = "url";
-pub const AmqpExchange: &str = "exchange";
-pub const AmqpRoutingKey: &str = "routing_key";
-pub const AmqpExchangeType: &str = "exchange_type";
-pub const AmqpDeliveryMode: &str = "delivery_mode";
-pub const AmqpMandatory: &str = "mandatory";
-pub const AmqpImmediate: &str = "immediate";
-pub const AmqpDurable: &str = "durable";
-pub const AmqpInternal: &str = "internal";
-pub const AmqpNoWait: &str = "no_wait";
-pub const AmqpAutoDeleted: &str = "auto_deleted";
-pub const AmqpArguments: &str = "arguments";
-pub const AmqpPublisherConfirms: &str = "publisher_confirms";
+pub const AMQP_URL: &str = "url";
+pub const AMQP_EXCHANGE: &str = "exchange";
+pub const AMQP_ROUTING_KEY: &str = "routing_key";
+pub const AMQP_EXCHANGE_TYPE: &str = "exchange_type";
+pub const AMQP_DELIVERY_MODE: &str = "delivery_mode";
+pub const AMQP_MANDATORY: &str = "mandatory";
+pub const AMQP_IMMEDIATE: &str = "immediate";
+pub const AMQP_DURABLE: &str = "durable";
+pub const AMQP_INTERNAL: &str = "internal";
+pub const AMQP_NO_WAIT: &str = "no_wait";
+pub const AMQP_AUTO_DELETED: &str = "auto_deleted";
+pub const AMQP_ARGUMENTS: &str = "arguments";
+pub const AMQP_PUBLISHER_CONFIRMS: &str = "publisher_confirms";
 
-pub const EnvAMQPEnable: &str = "S3LITE_NOTIFY_AMQP_ENABLE";
-pub const EnvAMQPURL: &str = "S3LITE_NOTIFY_AMQP_URL";
-pub const EnvAMQPExchange: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE";
-pub const EnvAMQPRoutingKey: &str = "S3LITE_NOTIFY_AMQP_ROUTING_KEY";
-pub const EnvAMQPExchangeType: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE_TYPE";
-pub const EnvAMQPDeliveryMode: &str = "S3LITE_NOTIFY_AMQP_DELIVERY_MODE";
-pub const EnvAMQPMandatory: &str = "S3LITE_NOTIFY_AMQP_MANDATORY";
-pub const EnvAMQPImmediate: &str = "S3LITE_NOTIFY_AMQP_IMMEDIATE";
-pub const EnvAMQPDurable: &str = "S3LITE_NOTIFY_AMQP_DURABLE";
-pub const EnvAMQPInternal: &str = "S3LITE_NOTIFY_AMQP_INTERNAL";
-pub const EnvAMQPNoWait: &str = "S3LITE_NOTIFY_AMQP_NO_WAIT";
-pub const EnvAMQPAutoDeleted: &str = "S3LITE_NOTIFY_AMQP_AUTO_DELETED";
-pub const EnvAMQPArguments: &str = "S3LITE_NOTIFY_AMQP_ARGUMENTS";
-pub const EnvAMQPPublisherConfirms: &str = "S3LITE_NOTIFY_AMQP_PUBLISHING_CONFIRMS";
-pub const EnvAMQPQueueDir: &str = "S3LITE_NOTIFY_AMQP_QUEUE_DIR";
-pub const EnvAMQPQueueLimit: &str = "S3LITE_NOTIFY_AMQP_QUEUE_LIMIT";
+pub const ENV_AMQP_ENABLE: &str = "S3LITE_NOTIFY_AMQP_ENABLE";
+pub const ENV_AMQPURL: &str = "S3LITE_NOTIFY_AMQP_URL";
+pub const ENV_AMQP_EXCHANGE: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE";
+pub const ENV_AMQP_ROUTING_KEY: &str = "S3LITE_NOTIFY_AMQP_ROUTING_KEY";
+pub const ENV_AMQP_EXCHANGE_TYPE: &str = "S3LITE_NOTIFY_AMQP_EXCHANGE_TYPE";
+pub const ENV_AMQP_DELIVERY_MODE: &str = "S3LITE_NOTIFY_AMQP_DELIVERY_MODE";
+pub const ENV_AMQP_MANDATORY: &str = "S3LITE_NOTIFY_AMQP_MANDATORY";
+pub const ENV_AMQP_IMMEDIATE: &str = "S3LITE_NOTIFY_AMQP_IMMEDIATE";
+pub const ENV_AMQP_DURABLE: &str = "S3LITE_NOTIFY_AMQP_DURABLE";
+pub const ENV_AMQP_INTERNAL: &str = "S3LITE_NOTIFY_AMQP_INTERNAL";
+pub const ENV_AMQP_NO_WAIT: &str = "S3LITE_NOTIFY_AMQP_NO_WAIT";
+pub const ENV_AMQP_AUTO_DELETED: &str = "S3LITE_NOTIFY_AMQP_AUTO_DELETED";
+pub const ENV_AMQP_ARGUMENTS: &str = "S3LITE_NOTIFY_AMQP_ARGUMENTS";
+pub const ENV_AMQP_PUBLISHER_CONFIRMS: &str = "S3LITE_NOTIFY_AMQP_PUBLISHING_CONFIRMS";
+pub const ENV_AMQP_QUEUE_DIR: &str = "S3LITE_NOTIFY_AMQP_QUEUE_DIR";
+pub const ENV_AMQP_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_AMQP_QUEUE_LIMIT";
 
 impl AMQPArgs {
     // Validate AMQP arguments
-    pub fn Validate(&self) -> Result<()> {
-        if !self.Enable {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.enable {
             return Ok(());
         }
         // amqp091.ParseURI(a.URL.String())
         #[cfg(feature = "amqp")]
-        lapin::uri::AMQPUri::from_str(&self.URL).map_err(|e| anyhow!("{e}"))?;
+        lapin::uri::AMQPUri::from_str(&self.url).map_err(|e| anyhow!("{e}"))?;
         #[cfg(not(feature = "amqp"))]
-        validateAmqpURLWithoutClient(&self.URL)?;
-        if self.QueueDir != ""
-            && !Path::new(&self.QueueDir).is_absolute() {
+        validate_amqp_url_without_client(&self.url)?;
+        if self.queue_dir != ""
+            && !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
 
@@ -208,124 +208,124 @@ impl AMQPArgs {
 // AMQPTarget - AMQP target
 #[cfg(feature = "amqp")]
 pub struct AMQPTarget {
-    pub initOnce: once::Init,
+    pub init_once: once::Init,
 
     pub id: event::TargetID,
     pub args: AMQPArgs,
     // conn + connMutex sync.Mutex
     pub conn: std::sync::Mutex<Option<AmqpConnection>>,
     pub store: Option<Arc<dyn store::Store<event::Event>>>,
-    pub loggerOnce: logger::LogOnce,
+    pub logger_once: logger::LogOnce,
 
-    pub quitCh: tokio_util::sync::CancellationToken,
+    pub quit_ch: tokio_util::sync::CancellationToken,
 }
 
 #[cfg(feature = "amqp")]
 impl AMQPTarget {
     // ID - returns TargetID.
-    pub fn ID(&self) -> event::TargetID {
+    pub fn id(&self) -> event::TargetID {
         self.id.clone()
     }
 
     // Name - returns the Name of the target.
-    pub fn Name(&self) -> String {
-        self.ID().String()
+    pub fn name(&self) -> String {
+        self.id().string()
     }
 
     // Store returns any underlying store if set.
-    pub fn Store(&self) -> Option<&dyn store::Store<event::Event>> {
+    pub fn store(&self) -> Option<&dyn store::Store<event::Event>> {
         self.store.as_deref().map(|s| s as &dyn store::Store<event::Event>)
     }
 
     // IsActive - Return true if target is up and active
-    pub fn IsActive(&self) -> Result<bool> {
+    pub fn is_active(&self) -> Result<bool> {
         self.init()?;
 
-        self.isActive()
+        self.check_active()
     }
 
-    pub fn isActive(&self) -> Result<bool> {
+    pub fn check_active(&self) -> Result<bool> {
         let (ch, _) = self.channel()?;
         // defer ch.Close()
-        let _ = amqpBlock(ch.close(200, "OK".into()));
+        let _ = amqp_block(ch.close(200, "OK".into()));
         Ok(true)
     }
 
     // TODO(port): Go returns `chan amqp091.Confirmation` as the second value; lapin returns confirmations
     // from basic_publish, so a bool ("confirms enabled") is returned instead.
     pub fn channel(&self) -> Result<(AmqpChannel, bool)> {
-        let mut connGuard = self.conn.lock().unwrap(); // connMutex.Lock(); defer Unlock()
+        let mut conn_guard = self.conn.lock().unwrap(); // connMutex.Lock(); defer Unlock()
 
-        if let Some(conn) = connGuard.as_ref()
-            && let Some(opened) = self.channelOnOpenConn(conn)?
+        if let Some(conn) = conn_guard.as_ref()
+            && let Some(opened) = self.channel_on_open_conn(conn)?
         {
             return Ok(opened);
         }
 
-        let conn = match dialAMQP(&self.args.URL) {
+        let conn = match dial_amqp(&self.args.url) {
             Ok(c) => c,
-            Err(err) if xnet::IsConnRefusedErr(&err) => return Err(store::StoreError::NotConnected.into()),
+            Err(err) if xnet::is_conn_refused_err(&err) => return Err(store::StoreError::NotConnected.into()),
             Err(err) => return Err(err),
         };
 
-        let ch = amqpBlock(conn.create_channel())?;
+        let ch = amqp_block(conn.create_channel())?;
 
-        *connGuard = Some(conn);
+        *conn_guard = Some(conn);
 
-        self.withPublisherConfirms(ch)
+        self.with_publisher_confirms(ch)
     }
 
     // A channel of the already open connection; None when that connection turned out to be closed
     // (it is closed for good then, and the caller dials a new one).
-    fn channelOnOpenConn(&self, conn: &AmqpConnection) -> Result<Option<(AmqpChannel, bool)>> {
-        match amqpBlock(conn.create_channel()) {
-            Ok(ch) => Ok(Some(self.withPublisherConfirms(ch)?)),
+    fn channel_on_open_conn(&self, conn: &AmqpConnection) -> Result<Option<(AmqpChannel, bool)>> {
+        match amqp_block(conn.create_channel()) {
+            Ok(ch) => Ok(Some(self.with_publisher_confirms(ch)?)),
             Err(err) => {
                 let err: Error = err.into();
-                if !isAMQPClosedErr(&err) {
+                if !is_amqp_closed_err(&err) {
                     return Err(err);
                 }
 
                 // close when we know this is a network error.
-                let _ = amqpBlock(conn.close(200, "OK".into()));
+                let _ = amqp_block(conn.close(200, "OK".into()));
                 Ok(None)
             }
         }
     }
 
     // Switches the channel to publisher confirms when they are enabled.
-    fn withPublisherConfirms(&self, ch: AmqpChannel) -> Result<(AmqpChannel, bool)> {
-        if !self.args.PublisherConfirms {
+    fn with_publisher_confirms(&self, ch: AmqpChannel) -> Result<(AmqpChannel, bool)> {
+        if !self.args.publisher_confirms {
             return Ok((ch, false));
         }
         // confirms := ch.NotifyPublish(make(chan amqp091.Confirmation, 1))
-        if let Err(err) = amqpBlock(ch.confirm_select(lapin::options::ConfirmSelectOptions::default())) {
-            let _ = amqpBlock(ch.close(200, "OK".into()));
+        if let Err(err) = amqp_block(ch.confirm_select(lapin::options::ConfirmSelectOptions::default())) {
+            let _ = amqp_block(ch.close(200, "OK".into()));
             return Err(err.into());
         }
         Ok((ch, true))
     }
 
     // send - sends an event to the AMQP091.
-    pub fn send(&self, eventData: event::Event, ch: &AmqpChannel, _confirms: bool) -> Result<()> {
-        let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
-        let key = eventData.S3.Bucket.Name.clone() + "/" + &objectName;
+    pub fn send(&self, event_data: event::Event, ch: &AmqpChannel, _confirms: bool) -> Result<()> {
+        let object_name = crate::pkg::url::query_unescape(&event_data.s3.object.key)?;
+        let key = event_data.s3.bucket.name.clone() + "/" + &object_name;
 
-        let data = serde_json::to_vec(&event::Log { EventName: eventData.EventName, Key: key, Records: vec![eventData.clone()] })?;
+        let data = serde_json::to_vec(&event::Log { event_name: event_data.event_name, key: key, records: vec![event_data.clone()] })?;
 
-        self.declareExchange(ch)?;
+        self.declare_exchange(ch)?;
 
-        let confirm = amqpBlock(ch.basic_publish(
-            self.args.Exchange.as_str().into(),
-            self.args.RoutingKey.as_str().into(),
-            lapin::options::BasicPublishOptions { mandatory: self.args.Mandatory, immediate: self.args.Immediate },
+        let confirm = amqp_block(ch.basic_publish(
+            self.args.exchange.as_str().into(),
+            self.args.routing_key.as_str().into(),
+            lapin::options::BasicPublishOptions { mandatory: self.args.mandatory, immediate: self.args.immediate },
             &data,
-            self.publishProperties(&eventData),
+            self.publish_properties(&event_data),
         ))?;
 
         // check for publisher confirms only if its enabled
-        if self.args.PublisherConfirms {
-            let confirmed = amqpBlock(confirm)?;
+        if self.args.publisher_confirms {
+            let confirmed = amqp_block(confirm)?;
             if !confirmed.is_ack() {
                 // TODO(port): amqp091.Confirmation.DeliveryTag has no direct lapin equivalent
                 return Err(anyhow!("failed delivery of delivery tag: {}", 0));
@@ -335,93 +335,93 @@ impl AMQPTarget {
         Ok(())
     }
 
-    fn declareExchange(&self, ch: &AmqpChannel) -> Result<()> {
-        amqpBlock(ch.exchange_declare(
-            self.args.Exchange.as_str().into(),
-            lapin::ExchangeKind::Custom(self.args.ExchangeType.clone()),
+    fn declare_exchange(&self, ch: &AmqpChannel) -> Result<()> {
+        amqp_block(ch.exchange_declare(
+            self.args.exchange.as_str().into(),
+            lapin::ExchangeKind::Custom(self.args.exchange_type.clone()),
             lapin::options::ExchangeDeclareOptions {
                 passive: false,
-                durable: self.args.Durable,
-                auto_delete: self.args.AutoDeleted,
-                internal: self.args.Internal,
-                nowait: self.args.NoWait,
+                durable: self.args.durable,
+                auto_delete: self.args.auto_deleted,
+                internal: self.args.internal,
+                nowait: self.args.no_wait,
             },
             lapin::types::FieldTable::default(),
         ))?;
         Ok(())
     }
 
-    fn publishProperties(&self, eventData: &event::Event) -> lapin::BasicProperties {
+    fn publish_properties(&self, event_data: &event::Event) -> lapin::BasicProperties {
         let mut headers = lapin::types::FieldTable::default(); // amqp091.Table
         // Add more information here as required, but be aware to not overload headers
-        headers.insert("minio-bucket".into(), lapin::types::AMQPValue::LongString(eventData.S3.Bucket.Name.clone().into()));
-        headers.insert("minio-event".into(), lapin::types::AMQPValue::LongString(eventData.EventName.String().into()));
+        headers.insert("minio-bucket".into(), lapin::types::AMQPValue::LongString(event_data.s3.bucket.name.clone().into()));
+        headers.insert("minio-event".into(), lapin::types::AMQPValue::LongString(event_data.event_name.string().into()));
         lapin::BasicProperties::default()
             .with_headers(headers)
             .with_content_type("application/json".into())
-            .with_delivery_mode(self.args.DeliveryMode)
+            .with_delivery_mode(self.args.delivery_mode)
     }
 
     // Save - saves the events to the store which will be replayed when the amqp connection is active.
-    pub fn Save(&self, eventData: event::Event) -> Result<()> {
+    pub fn save(&self, event_data: event::Event) -> Result<()> {
         if let Some(st) = &self.store {
-            st.Put(eventData)?;
+            st.put(event_data)?;
             return Ok(());
         }
         self.init()?;
         let (ch, confirms) = self.channel()?;
         // defer ch.Close()
-        let r = self.send(eventData, &ch, confirms);
-        let _ = amqpBlock(ch.close(200, "OK".into()));
+        let r = self.send(event_data, &ch, confirms);
+        let _ = amqp_block(ch.close(200, "OK".into()));
         r
     }
 
     // SendFromStore - reads an event from store and sends it to AMQP091.
-    pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
+    pub fn send_from_store(&self, key: store::Key) -> Result<()> {
         self.init()?;
 
         let (ch, confirms) = self.channel()?;
         // defer ch.Close()
-        let r = self.sendStored(&key, &ch, confirms);
-        let _ = amqpBlock(ch.close(200, "OK".into()));
+        let r = self.send_stored(&key, &ch, confirms);
+        let _ = amqp_block(ch.close(200, "OK".into()));
         r
     }
 
-    fn sendStored(&self, key: &store::Key, ch: &AmqpChannel, confirms: bool) -> Result<()> {
+    fn send_stored(&self, key: &store::Key, ch: &AmqpChannel, confirms: bool) -> Result<()> {
         let queue = self.store.as_ref().unwrap();
-        let eventData = match queue.Get(key) {
+        let event_data = match queue.get_value(key) {
             Ok(v) => v,
             // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
             // Such events will not exist and wouldve been already been sent successfully.
-            Err(eErr) if crate::pkg::os::IsNotExist(&eErr) => return Ok(()),
-            Err(eErr) => return Err(eErr),
+            Err(e_err) if crate::pkg::os::is_not_exist(&e_err) => return Ok(()),
+            Err(e_err) => return Err(e_err),
         };
 
-        self.send(eventData, ch, confirms)?;
+        self.send(event_data, ch, confirms)?;
 
         // Delete the event from store.
-        queue.Del(key)
+        queue.delete_key(key)
     }
 
     // Close - does nothing and available for interface compatibility.
-    pub fn Close(&self) -> Result<()> {
-        let _ = self.quitCh.cancel(); // close(target.quitCh)
+    pub fn close(&self) -> Result<()> {
+        let _ = self.quit_ch.cancel(); // close(target.quitCh)
         if let Some(conn) = self.conn.lock().unwrap().as_ref() {
-            return amqpBlock(conn.close(200, "OK".into())).map_err(std::convert::Into::into);
+            return amqp_block(conn.close(200, "OK".into())).map_err(std::convert::Into::into);
         }
         Ok(())
     }
 
     pub fn init(&self) -> Result<()> {
-        self.initOnce.Do(|| self.initAMQP())
+        self.init_once.execute(|| self.init_amqp())
     }
 
-    pub fn initAMQP(&self) -> Result<()> {
-        let conn = match dialAMQP(&self.args.URL) {
+    pub fn init_amqp(&self) -> Result<()> {
+        let conn = match dial_amqp(&self.args.url) {
             Ok(c) => c,
             Err(err) => {
-                if xnet::IsConnRefusedErr(&err) || xnet::IsConnResetErr(&err) {
-                    (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
+                if xnet::is_conn_refused_err(&err) || xnet::is_conn_reset_err(&err) {
+                    (self.logger_once)(&Ctx::background(), Some(&err), &self.id().string(), &[]);
                 }
                 return Err(err);
             }
@@ -434,30 +434,30 @@ impl AMQPTarget {
 
 // NewAMQPTarget - creates new AMQP target.
 #[cfg(feature = "amqp")]
-pub fn NewAMQPTarget(id: &str, args: AMQPArgs, loggerOnce: logger::LogOnce) -> Result<Arc<AMQPTarget>> {
-    let mut queueStore: Option<Arc<dyn store::Store<event::Event>>> = None;
-    if args.QueueDir != "" {
-        let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-amqp-", id));
-        let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-        if let Err(err) = qs.Open() {
+pub fn new_amqp_target(id: &str, args: AMQPArgs, logger_once: logger::LogOnce) -> Result<Arc<AMQPTarget>> {
+    let mut queue_store: Option<Arc<dyn store::Store<event::Event>>> = None;
+    if args.queue_dir != "" {
+        let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-amqp-", id));
+        let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
+        if let Err(err) = qs.open() {
             return Err(anyhow!("unable to initialize the queue store of AMQP `{id}`: {err}"));
         }
-        queueStore = Some(Arc::new(qs));
+        queue_store = Some(Arc::new(qs));
     }
 
-    let quitCh = tokio_util::sync::CancellationToken::new();
+    let quit_ch = tokio_util::sync::CancellationToken::new();
     let target = Arc::new(AMQPTarget {
-        initOnce: Default::default(),
-        id: event::TargetID { ID: id.to_string(), Name: "amqp".to_string() },
+        init_once: Default::default(),
+        id: event::TargetID { id: id.to_string(), name: "amqp".to_string() },
         args,
         conn: std::sync::Mutex::new(None),
-        loggerOnce,
-        store: queueStore,
-        quitCh,
+        logger_once,
+        store: queue_store,
+        quit_ch,
     });
 
     if target.store.is_some() {
-        store::StreamItems(target.store.clone().unwrap(), target.clone(), target.quitCh.clone(), target.loggerOnce.clone());
+        store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());
     }
 
     Ok(target)
@@ -465,18 +465,18 @@ pub fn NewAMQPTarget(id: &str, args: AMQPArgs, loggerOnce: logger::LogOnce) -> R
 
 #[cfg(feature = "amqp")]
 impl store::Target for AMQPTarget {
-    fn Name(&self) -> String {
-        AMQPTarget::Name(self)
+    fn name(&self) -> String {
+        AMQPTarget::name(self)
     }
-    fn SendFromStore(&self, key: store::Key) -> Result<()> {
-        AMQPTarget::SendFromStore(self, key)
+    fn send_from_store(&self, key: store::Key) -> Result<()> {
+        AMQPTarget::send_from_store(self, key)
     }
 }
 
 /// Without the `amqp` feature there is no AMQP client to parse the URL with: accept what the client would at least
 /// need, an `amqp://` or `amqps://` URL with a host.
 #[cfg(not(feature = "amqp"))]
-fn validateAmqpURLWithoutClient(raw: &str) -> Result<()> {
+fn validate_amqp_url_without_client(raw: &str) -> Result<()> {
     let u = url::Url::parse(raw).map_err(|e| anyhow!("{}", e))?;
     if u.scheme() != "amqp" && u.scheme() != "amqps" {
         return Err(anyhow!("AMQP scheme must be amqp or amqps"));

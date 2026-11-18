@@ -19,31 +19,31 @@ fn hostile_counts() -> Vec<Vec<u8>> {
 #[test]
 fn a_hostile_map_or_array_count_is_an_error_for_the_registered_containers() {
     for junk in hostile_counts() {
-        assert!(MSS::default().UnmarshalMsg(&junk).is_err(), "MSS {junk:02x?}");
-        assert!(URLValues::default().UnmarshalMsg(&junk).is_err(), "URLValues {junk:02x?}");
-        let mut arr = NewArrayOf(MSS::default).New();
-        assert!(arr.UnmarshalMsg(&junk).is_err(), "Array {junk:02x?}");
+        assert!(MSS::default().unmarshal_msg(&junk).is_err(), "MSS {junk:02x?}");
+        assert!(URLValues::default().unmarshal_msg(&junk).is_err(), "URLValues {junk:02x?}");
+        let mut arr = new_array_of(MSS::default).new();
+        assert!(arr.unmarshal_msg(&junk).is_err(), "Array {junk:02x?}");
     }
     // the same inside a value: one URLValues key announcing 2^32-1 strings
     let mut nested = b"\x81\xa1k".to_vec();
     nested.extend_from_slice(b"\xdd\xff\xff\xff\xff");
-    assert!(URLValues::default().UnmarshalMsg(&nested).is_err());
+    assert!(URLValues::default().unmarshal_msg(&nested).is_err());
 }
 
 #[test]
 fn a_count_that_matches_the_bytes_behind_it_still_decodes() {
     let mut m = MSS::default();
-    m.Set("a", "1");
-    m.Set("bb", "22");
-    let b = m.MarshalMsg(Vec::new()).unwrap();
+    m.set("a", "1");
+    m.set("bb", "22");
+    let b = m.marshal_msg(Vec::new()).unwrap();
     let mut back = MSS::default();
-    assert!(back.UnmarshalMsg(&b).unwrap().is_empty());
-    assert_eq!(back.Get("bb"), "22");
+    assert!(back.unmarshal_msg(&b).unwrap().is_empty());
+    assert_eq!(back.get_value("bb"), "22");
     // the tightest legal arrays/maps: one byte per element, two bytes per entry
-    let mut arr = NewArrayOf(MSS::default).New();
-    assert!(arr.UnmarshalMsg(b"\x93\xc0\xc0\xc0").unwrap().is_empty());
-    assert!(arr.UnmarshalMsg(b"\xdc\x00\x02\xc0\xc0").unwrap().is_empty());
-    assert!(URLValues::default().UnmarshalMsg(b"\xde\x00\x01\xa1k\x90").unwrap().is_empty());
+    let mut arr = new_array_of(MSS::default).new();
+    assert!(arr.unmarshal_msg(b"\x93\xc0\xc0\xc0").unwrap().is_empty());
+    assert!(arr.unmarshal_msg(b"\xdc\x00\x02\xc0\xc0").unwrap().is_empty());
+    assert!(URLValues::default().unmarshal_msg(b"\xde\x00\x01\xa1k\x90").unwrap().is_empty());
 }
 
 fn header(first: u8, len: u64) -> Vec<u8> {
@@ -55,14 +55,14 @@ fn header(first: u8, len: u64) -> Vec<u8> {
 #[tokio::test]
 async fn a_websocket_frame_header_cannot_announce_more_than_the_cap() {
     for len in [(1u64 << 30) + 1, 1 << 40, 374_139_373_355, u64::MAX >> 1] {
-        let r = ws::ReadHeader(&mut &header(0x82, len)[..]).await;
+        let r = ws::read_header(&mut &header(0x82, len)[..]).await;
         assert_eq!(r.unwrap_err().kind(), std::io::ErrorKind::InvalidData, "len {len}");
     }
-    let ok = ws::ReadHeader(&mut &header(0x82, 1 << 30)[..]).await.unwrap();
-    assert_eq!(ok.Length, 1 << 30);
+    let ok = ws::read_header(&mut &header(0x82, 1 << 30)[..]).await.unwrap();
+    assert_eq!(ok.length, 1 << 30);
     // control frames carry at most 125 bytes (RFC 6455 5.5)
-    assert!(ws::ReadHeader(&mut &[0x89u8, 126, 0, 126][..]).await.is_err());
-    assert_eq!(ws::ReadHeader(&mut &[0x89u8, 125][..]).await.unwrap().Length, 125);
+    assert!(ws::read_header(&mut &[0x89u8, 126, 0, 126][..]).await.is_err());
+    assert_eq!(ws::read_header(&mut &[0x89u8, 125][..]).await.unwrap().length, 125);
 }
 
 #[tokio::test]
@@ -74,7 +74,7 @@ async fn an_announced_length_does_not_reserve_memory_before_the_bytes_arrive() {
     peer.write_all(&frame).await.unwrap();
     drop(peer);
     // 512 MiB announced, 3 bytes sent, then EOF: a clean error, nothing sized from the header
-    let err = wsutil::ReadData(&mut local, ws::StateServerSide).await.unwrap_err();
+    let err = wsutil::read_data(&mut local, ws::STATE_SERVER_SIDE).await.unwrap_err();
     let io = err.downcast_ref::<std::io::Error>().expect("an io error");
     assert_eq!(io.kind(), std::io::ErrorKind::UnexpectedEof);
 }
@@ -87,8 +87,8 @@ async fn a_frame_below_the_cap_is_read_unchanged() {
     let mut frame = header(0x82, body.len() as u64);
     frame.extend_from_slice(&body);
     let writer = tokio::spawn(async move { peer.write_all(&frame).await.unwrap() });
-    let (got, op) = wsutil::ReadData(&mut local, ws::StateServerSide).await.unwrap();
+    let (got, op) = wsutil::read_data(&mut local, ws::STATE_SERVER_SIDE).await.unwrap();
     writer.await.unwrap();
-    assert_eq!(op, ws::OpBinary);
+    assert_eq!(op, ws::OP_BINARY);
     assert_eq!(got, body);
 }

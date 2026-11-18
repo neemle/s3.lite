@@ -2,156 +2,156 @@
 use super::super::*;
 use crate::prelude::*;
 use crate::kms_go::kms as kmsgo;
-use super::super::conn::conn;
+use super::super::conn::Conn;
 use crate::internal::admin_types;
 use super::*;
 
 // failOnKeyAccessError turns the well-known KMS key errors (unknown key,
 // missing permission) into their kms counterparts.
-fn failOnKeyAccessError(err: &anyhow::Error) -> Result<()> {
-    if s3lite_errkit::has(err, &kmsgo::ErrKeyNotFound) {
-        return Err(ErrKeyNotFound.into());
+fn fail_on_key_access_error(err: &anyhow::Error) -> Result<()> {
+    if s3lite_errkit::has(err, &kmsgo::ERR_KEY_NOT_FOUND) {
+        return Err(ERR_KEY_NOT_FOUND.into());
     }
-    if s3lite_errkit::has(err, &kmsgo::ErrPermission) {
-        return Err(ErrPermission.into());
+    if s3lite_errkit::has(err, &kmsgo::ERR_PERMISSION) {
+        return Err(ERR_PERMISSION.into());
     }
     Ok(())
 }
 
 #[async_trait::async_trait]
-impl conn for kmsConn {
-    async fn Version(&self) -> Result<String> {
+impl Conn for KmsConn {
+    async fn version(&self) -> Result<String> {
         let c = self;
-        let (resp, err) = c.client.Version(&kmsgo::VersionRequest::default()).await;
+        let (resp, err) = c.client.version(&kmsgo::VersionRequest::default()).await;
         if resp.len() == 0 && err.is_some() {
             return Err(err.unwrap());
         }
-        Ok(resp[0].Version.clone())
+        Ok(resp[0].version.clone())
     }
 
-    async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>> {
-        Err(ErrNotSupported.into())
+    async fn ap_is(&self) -> Result<Vec<admin_types::KMSAPI>> {
+        Err(ERR_NOT_SUPPORTED.into())
     }
 
-    async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
+    async fn status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
         let c = self;
         let mut stat: HashMap<String, admin_types::ItemState> = HashMap::with_capacity(c.endpoints.len());
-        let (resp, err) = c.client.Version(&kmsgo::VersionRequest::default()).await;
+        let (resp, err) = c.client.version(&kmsgo::VersionRequest::default()).await;
 
         for r in resp.iter() {
-            stat.insert(r.Host.clone(), admin_types::ItemOnline);
+            stat.insert(r.host.clone(), admin_types::ITEM_ONLINE);
         }
-        for e in kmsgo::UnwrapHostErrors(err.as_ref()) {
-            stat.insert(e.Host, admin_types::ItemOffline);
+        for e in kmsgo::unwrap_host_errors(err.as_ref()) {
+            stat.insert(e.host, admin_types::ITEM_OFFLINE);
         }
         Ok(stat)
     }
 
-    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
+    async fn list_keys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let c = self;
         let resp = match c
             .client
-            .ListKeys(&kmsgo::ListRequest {
-                Enclave: c.enclave.clone(),
-                Prefix: req.Prefix.clone(),
-                ContinueAt: req.ContinueAt.clone(),
-                Limit: req.Limit,
+            .list_keys(&kmsgo::ListRequest {
+                enclave: c.enclave.clone(),
+                prefix: req.prefix.clone(),
+                continue_at: req.continue_at.clone(),
+                limit: req.limit,
             })
             .await
         {
             Ok(r) => r,
-            Err(err) => return Err(errListingKeysFailed(err).into()),
+            Err(err) => return Err(err_listing_keys_failed(err).into()),
         };
 
-        let mut keyInfos: Vec<admin_types::KMSKeyInfo> = (0..resp.Items.len()).map(|_| Default::default()).collect();
-        for (i, v) in resp.Items.iter().enumerate() {
-            keyInfos[i].Name = v.Name.clone();
-            keyInfos[i].CreatedAt = v.CreatedAt;
-            keyInfos[i].CreatedBy = v.CreatedBy.String();
+        let mut key_infos: Vec<admin_types::KMSKeyInfo> = (0..resp.items.len()).map(|_| Default::default()).collect();
+        for (i, v) in resp.items.iter().enumerate() {
+            key_infos[i].name = v.name.clone();
+            key_infos[i].created_at = v.created_at;
+            key_infos[i].created_by = v.created_by.string();
         }
-        Ok((keyInfos, resp.ContinueAt))
+        Ok((key_infos, resp.continue_at))
     }
 
-    async fn CreateKey(&self, req: &CreateKeyRequest) -> Result<()> {
+    async fn create_key(&self, req: &CreateKeyRequest) -> Result<()> {
         let c = self;
         if let Err(err) = c
             .client
-            .CreateKey(&c.enclave, &kmsgo::CreateKeyRequest { Name: req.Name.clone() })
+            .create_key(&c.enclave, &kmsgo::CreateKeyRequest { name: req.name.clone() })
             .await
         {
-            if s3lite_errkit::has(&err, &kmsgo::ErrKeyExists) {
-                return Err(ErrKeyExists.into());
+            if s3lite_errkit::has(&err, &kmsgo::ERR_KEY_EXISTS) {
+                return Err(ERR_KEY_EXISTS.into());
             }
-            if s3lite_errkit::has(&err, &kmsgo::ErrPermission) {
-                return Err(ErrPermission.into());
+            if s3lite_errkit::has(&err, &kmsgo::ERR_PERMISSION) {
+                return Err(ERR_PERMISSION.into());
             }
-            return Err(errKeyCreationFailed(err).into());
+            return Err(err_key_creation_failed(err).into());
         }
         Ok(())
     }
 
-    async fn GenerateKey(&self, req: &GenerateKeyRequest) -> Result<DEK> {
+    async fn generate_key(&self, req: &GenerateKeyRequest) -> Result<DEK> {
         let c = self;
-        let aad = req.AssociatedData.MarshalText()?;
+        let aad = req.associated_data.marshal_text()?;
 
-        let name = if req.Name == "" { c.defaultKey.clone() } else { req.Name.clone() };
+        let name = if req.name == "" { c.default_key.clone() } else { req.name.clone() };
 
         let resp = match c
             .client
-            .GenerateKey(
+            .generate_key(
                 &c.enclave,
                 &kmsgo::GenerateKeyRequest {
-                    Name: name.clone(),
-                    AssociatedData: aad,
-                    Length: 32,
+                    name: name.clone(),
+                    associated_data: aad,
+                    length: 32,
                 },
             )
             .await
         {
             Ok(r) => r,
             Err(err) => {
-                failOnKeyAccessError(&err)?;
-                return Err(errKeyGenerationFailed(err).into());
+                fail_on_key_access_error(&err)?;
+                return Err(err_key_generation_failed(err).into());
             }
         };
 
         Ok(DEK {
-            KeyID: name,
-            Version: resp[0].Version as i64,
-            Plaintext: resp[0].Plaintext.clone(),
-            Ciphertext: resp[0].Ciphertext.clone(),
+            key_id: name,
+            version: resp[0].version as i64,
+            plaintext: resp[0].plaintext.clone(),
+            ciphertext: resp[0].ciphertext.clone(),
         })
     }
 
-    async fn Decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
+    async fn decrypt(&self, req: &DecryptRequest) -> Result<Vec<u8>> {
         let c = self;
-        let aad = req.AssociatedData.MarshalText()?;
+        let aad = req.associated_data.marshal_text()?;
 
-        let (ciphertext, _) = parseCiphertext(&req.Ciphertext);
+        let (ciphertext, _) = parse_ciphertext(&req.ciphertext);
         let resp = match c
             .client
-            .Decrypt(
+            .decrypt(
                 &c.enclave,
                 &kmsgo::DecryptRequest {
-                    Name: req.Name.clone(),
-                    Ciphertext: ciphertext,
-                    AssociatedData: aad,
+                    name: req.name.clone(),
+                    ciphertext: ciphertext,
+                    associated_data: aad,
                 },
             )
             .await
         {
             Ok(r) => r,
             Err(err) => {
-                failOnKeyAccessError(&err)?;
-                return Err(errDecryptionFailed(err).into());
+                fail_on_key_access_error(&err)?;
+                return Err(err_decryption_failed(err).into());
             }
         };
-        Ok(resp[0].Plaintext.clone())
+        Ok(resp[0].plaintext.clone())
     }
 
     // MAC generates the checksum of the given req.Message using the key
     // with the req.Name at the KMS.
-    async fn MAC(&self, _: &MACRequest) -> Result<Vec<u8>> {
-        Err(ErrNotSupported.into())
+    async fn mac(&self, _: &MACRequest) -> Result<Vec<u8>> {
+        Err(ERR_NOT_SUPPORTED.into())
     }
 }

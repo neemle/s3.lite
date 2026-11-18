@@ -7,18 +7,18 @@ use std::io::{Read, Write};
 fn enc(ad: Option<&[u8]>, data: &[u8]) -> Vec<u8> {
     let key: Vec<u8> = (0u8..32).collect();
     let nonce: Vec<u8> = (100u8..108).collect();
-    let stream = AES_256_GCM.Stream(&key).unwrap();
+    let stream = AES_256_GCM.stream(&key).unwrap();
     let mut out = Vec::new();
-    stream.EncryptReader(std::io::Cursor::new(data.to_vec()), &nonce, ad).read_to_end(&mut out).unwrap();
+    stream.encrypt_reader(std::io::Cursor::new(data.to_vec()), &nonce, ad).read_to_end(&mut out).unwrap();
     out
 }
 
 fn dec(ad: Option<&[u8]>, data: &[u8]) -> Vec<u8> {
     let key: Vec<u8> = (0u8..32).collect();
     let nonce: Vec<u8> = (100u8..108).collect();
-    let stream = AES_256_GCM.Stream(&key).unwrap();
+    let stream = AES_256_GCM.stream(&key).unwrap();
     let mut out = Vec::new();
-    stream.DecryptReader(std::io::Cursor::new(data.to_vec()), &nonce, ad).read_to_end(&mut out).unwrap();
+    stream.decrypt_reader(std::io::Cursor::new(data.to_vec()), &nonce, ad).read_to_end(&mut out).unwrap();
     out
 }
 
@@ -32,21 +32,21 @@ fn dare20_vectors() {
     for (i, b) in rand.iter_mut().enumerate() {
         *b = 50 + i as u8;
     }
-    let cfg = || Config { Key: key.clone(), Nonce: Some(rand), ..Default::default() };
+    let cfg = || Config { key: key.clone(), nonce: Some(rand), ..Default::default() };
     let mut out = Vec::new();
-    Encrypt(&mut out, &mut std::io::Cursor::new(b"hello dare".to_vec()), cfg()).unwrap();
+    encrypt(&mut out, &mut std::io::Cursor::new(b"hello dare".to_vec()), cfg()).unwrap();
     assert_eq!(hex::encode(&out), "20000900b2333435363738393a3b3c3d4611af410ab1919c01c0ae6bf74c0ecb671407dce1409ea6d99f");
     let mut plain = Vec::new();
-    Decrypt(&mut plain, &mut std::io::Cursor::new(out), cfg()).unwrap();
+    decrypt(&mut plain, &mut std::io::Cursor::new(out), cfg()).unwrap();
     assert_eq!(plain, b"hello dare");
 
     let data: Vec<u8> = (0..150000u32).map(|i| ((i * 13 + 1) & 0xff) as u8).collect();
     let mut out = Vec::new();
-    Encrypt(&mut out, &mut std::io::Cursor::new(data.clone()), cfg()).unwrap();
+    encrypt(&mut out, &mut std::io::Cursor::new(data.clone()), cfg()).unwrap();
     assert_eq!(out.len(), 150096);
     assert_eq!(hex::encode(sha2::Sha256::digest(&out)), "888a96d189ada1203fd64ca72e1930dd65afc39447f2976b8914c7a91e22dc12");
     let mut plain = Vec::new();
-    Decrypt(&mut plain, &mut std::io::Cursor::new(out), cfg()).unwrap();
+    decrypt(&mut plain, &mut std::io::Cursor::new(out), cfg()).unwrap();
     assert_eq!(plain, data);
 }
 
@@ -82,36 +82,36 @@ mod internals {
 
     #[test]
     fn default_suites_put_the_accelerated_cipher_first() {
-        assert_eq!(defaultCipherSuites(true), vec![AES_GCM, CHACHA20_POLY1305]);
-        assert_eq!(defaultCipherSuites(false), vec![CHACHA20_POLY1305, AES_GCM]);
+        assert_eq!(default_cipher_suites(true), vec![AES_GCM, CHACHA20_POLY1305]);
+        assert_eq!(default_cipher_suites(false), vec![CHACHA20_POLY1305, AES_GCM]);
     }
 
     #[test]
     fn aead_construction_rejects_unknown_ciphers_and_bad_keys() {
-        assert_eq!(AEAD::new(2, &[0; 32]).err(), Some(ErrUnsupportedCipher));
-        assert_eq!(AEAD::new(AES_GCM, &[0; 5]).err(), Some(ErrInvalidKeySize));
-        assert_eq!(AEAD::new(CHACHA20_POLY1305, &[0; 33]).err(), Some(ErrInvalidKeySize));
+        assert_eq!(AEAD::new(2, &[0; 32]).err(), Some(ERR_UNSUPPORTED_CIPHER));
+        assert_eq!(AEAD::new(AES_GCM, &[0; 5]).err(), Some(ERR_INVALID_KEY_SIZE));
+        assert_eq!(AEAD::new(CHACHA20_POLY1305, &[0; 33]).err(), Some(ERR_INVALID_KEY_SIZE));
     }
 
     #[test]
     fn the_decrypt_core_refuses_cipher_ids_outside_its_table() {
-        let mut core = DecCore::new(&Config { Key: vec![0; 32], ..Default::default() }).unwrap();
-        assert_eq!(core.aead(2).err(), Some(ErrUnsupportedCipher), "not in the configured list");
+        let mut core = DecCore::new(&Config { key: vec![0; 32], ..Default::default() }).unwrap();
+        assert_eq!(core.aead(2).err(), Some(ERR_UNSUPPORTED_CIPHER), "not in the configured list");
         core.ciphers.push(5); // cannot happen through Config::validate, the table bound is a second line of defence
-        assert_eq!(core.aead(5).err(), Some(ErrUnsupportedCipher));
+        assert_eq!(core.aead(5).err(), Some(ERR_UNSUPPORTED_CIPHER));
         assert!(core.aead(AES_GCM).is_ok() && core.aead(AES_GCM).is_ok(), "the cipher is built once and reused");
     }
 
     #[test]
     fn the_decrypt_core_reports_a_key_that_became_invalid() {
-        let mut core = DecCore::new(&Config { Key: vec![0; 32], ..Default::default() }).unwrap();
+        let mut core = DecCore::new(&Config { key: vec![0; 32], ..Default::default() }).unwrap();
         core.key.truncate(5);
-        assert_eq!(core.aead(AES_GCM).err(), Some(ErrInvalidKeySize));
+        assert_eq!(core.aead(AES_GCM).err(), Some(ERR_INVALID_KEY_SIZE));
     }
 
     #[test]
     fn finishing_the_encrypt_core_twice_changes_nothing() {
-        let mut core = EncCore::new(&Config { Key: vec![0; 32], Nonce: Some([1; 12]), ..Default::default() }).unwrap();
+        let mut core = EncCore::new(&Config { key: vec![0; 32], nonce: Some([1; 12]), ..Default::default() }).unwrap();
         core.feed(b"abc");
         assert!(core.drained(), "a short tail is only sealed by finish()");
         core.finish();
@@ -131,36 +131,36 @@ mod internals {
         let ok = aead.seal(&[0; 12], b"", b"x");
         assert_eq!(ok.len(), 17);
         assert_eq!(aead.open(&[0; 12], b"", &ok).unwrap(), b"x");
-        assert_eq!(aead.open(&[0; 12], b"other", &ok).unwrap_err(), NotAuthentic);
+        assert_eq!(aead.open(&[0; 12], b"other", &ok).unwrap_err(), NOT_AUTHENTIC);
     }
 
     #[test]
     fn io_errors_keep_the_format_error_as_source() {
-        let eof = ioErr(ErrUnexpectedEOF);
+        let eof = io_err(ERR_UNEXPECTED_EOF);
         assert_eq!(eof.kind(), std::io::ErrorKind::UnexpectedEof);
-        let other = ioErr(NotAuthentic);
+        let other = io_err(NOT_AUTHENTIC);
         assert_eq!(other.kind(), std::io::ErrorKind::InvalidData);
-        assert_eq!(other.get_ref().unwrap().downcast_ref::<SioError>(), Some(&NotAuthentic));
+        assert_eq!(other.get_ref().unwrap().downcast_ref::<SioError>(), Some(&NOT_AUTHENTIC));
     }
 
     #[test]
     fn the_stream_writer_produces_the_bytes_of_the_stream_reader() {
-        let stream = AES_256_GCM.Stream(&[7; 32]).unwrap();
+        let stream = AES_256_GCM.stream(&[7; 32]).unwrap();
         let nonce = [3u8; 8];
-        for n in [0usize, 1, DefaultBufSize - 1, DefaultBufSize, DefaultBufSize + 1, 3 * DefaultBufSize, 3 * DefaultBufSize + 5] {
+        for n in [0usize, 1, DEFAULT_BUF_SIZE - 1, DEFAULT_BUF_SIZE, DEFAULT_BUF_SIZE + 1, 3 * DEFAULT_BUF_SIZE, 3 * DEFAULT_BUF_SIZE + 5] {
             let plain: Vec<u8> = (0..n).map(|i| (i * 31 % 251) as u8).collect();
             let mut want = Vec::new();
-            stream.EncryptReader(&plain[..], &nonce, Some(b"ad")).read_to_end(&mut want).unwrap();
-            let mut w = stream.EncryptWriter(Vec::new(), &nonce, Some(b"ad"));
+            stream.encrypt_reader(&plain[..], &nonce, Some(b"ad")).read_to_end(&mut want).unwrap();
+            let mut w = stream.encrypt_writer(Vec::new(), &nonce, Some(b"ad"));
             for part in plain.chunks(1000) {
                 w.write_all(part).unwrap();
             }
-            w.Close().unwrap();
-            w.Close().unwrap();
+            w.close().unwrap();
+            w.close().unwrap();
             assert!(w.write(b"x").is_err());
             assert_eq!(w.dst, want, "n={n}");
             let mut back = Vec::new();
-            stream.DecryptReader(&want[..], &nonce, Some(b"ad")).read_to_end(&mut back).unwrap();
+            stream.decrypt_reader(&want[..], &nonce, Some(b"ad")).read_to_end(&mut back).unwrap();
             assert_eq!(back, plain, "n={n}");
         }
     }

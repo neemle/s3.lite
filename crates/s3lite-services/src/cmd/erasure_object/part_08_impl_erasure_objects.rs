@@ -6,25 +6,25 @@ use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
 use super::*;
 
-impl erasureObjects {
+impl ErasureObjects {
     // DeleteObject - deletes an object, this call doesn't necessary reply
     // any error as it is not necessary for the handler to reply back a
     // response to the client request.
     // TODO(port): Go returns objInfo alongside several error paths (e.g. `return goi, LifecycleError::LifecycleNotApplicable`); only the error is returned here.
-    pub async fn DeleteObject(&self, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<ObjectInfo> {
-        if opts.DeleteAllVersions {
-            return Err(errDeleteAllUnsupported());
+    pub async fn delete_object(&self, bucket: &str, object: &str, mut opts: ObjectOptions) -> Result<ObjectInfo> {
+        if opts.delete_all_versions {
+            return Err(err_delete_all_unsupported());
         }
-        if !opts.NoAuditLog {
-            auditObjectErasureSet(&GlobalContext, "DeleteObject", object, self);
+        if !opts.no_audit_log {
+            audit_object_erasure_set(&GLOBAL_CONTEXT, "DeleteObject", object, self);
         }
 
         let mut lc: Option<lifecycle::Lifecycle> = None;
         let mut rcfg = lock::Retention::default();
         let mut replcfg: Option<replication::Config> = None;
-        if opts.Expiration.Expire {
+        if opts.expiration.expire {
             // Check if the current bucket has a configured lifecycle policy
-            match self.deps.ilm.lifecycle_sys.Get(bucket).await {
+            match self.deps.ilm.lifecycle_sys.get_value(bucket).await {
                 Ok(l) => lc = Some(l),
                 Err(err) => {
                     if s3lite_errkit::find::<_, BucketLifecycleNotFound>(&err).is_none() {
@@ -32,42 +32,42 @@ impl erasureObjects {
                     }
                 }
             }
-            rcfg = self.deps.buckets.bucket_object_lock_sys.Get(bucket).await?;
-            replcfg = getReplicationConfig(self.deps.buckets, &GlobalContext, bucket).await?;
+            rcfg = self.deps.buckets.bucket_object_lock_sys.get_value(bucket).await?;
+            replcfg = get_replication_config(self.deps.buckets, &GLOBAL_CONTEXT, bucket).await?;
         }
 
         // expiration attempted on a bucket with no lifecycle
         // rules shall be rejected.
-        if lc.is_none() && opts.Expiration.Expire {
-            if !opts.Transition.ExpireRestored {
+        if lc.is_none() && opts.expiration.expire {
+            if !opts.transition.expire_restored {
                 return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
             }
-            if !opts.VersionID.is_empty() {
+            if !opts.version_id.is_empty() {
                 return Err(VersionNotFound {
-                    Bucket: bucket.to_string(),
-                    Object: object.to_string(),
-                    VersionID: opts.VersionID.clone(), ..Default::default()
+                    bucket: bucket.to_string(),
+                    object: object.to_string(),
+                    version_id: opts.version_id.clone(), ..Default::default()
                 }.into());
             }
             return Err(ObjectNotFound {
-                Bucket: bucket.to_string(),
-                Object: object.to_string(),
+                bucket: bucket.to_string(),
+                object: object.to_string(),
                 ..Default::default()
             }.into());
         }
 
-        if opts.DeletePrefix {
-            if opts.Expiration.Expire {
+        if opts.delete_prefix {
+            if opts.expiration.expire {
                 // Expire all versions expiration must still verify the state() on disk
                 // via a getObjectInfo() call as follows, any read quorum issues we
                 // must not proceed further for safety reasons. attempt a MRF heal
                 // while we see such quorum errors.
-                let (goi, _, gerr) = self.getObjectInfoAndQuorum(bucket, object, &opts).await;
-                if gerr.is_some() && goi.Name.is_empty() {
+                let (goi, _, gerr) = self.get_object_info_and_quorum(bucket, object, &opts).await;
+                if gerr.is_some() && goi.name.is_empty() {
                     let gerr = gerr.unwrap();
                     if s3lite_errkit::find::<_, InsufficientReadQuorum>(&gerr).is_some() {
                         // Add an MRF heal for next time.
-                        self.addPartial(bucket, object, &opts.VersionID);
+                        self.add_partial(bucket, object, &opts.version_id);
 
                         return Err(InsufficientWriteQuorum::default().into());
                     }
@@ -78,69 +78,69 @@ impl erasureObjects {
                 // based on the latest objectInfo and see if the object still
                 // qualifies for deletion.
                 if gerr.is_none() {
-                    let mut isErr = false;
-                    let evt = evalActionFromLifecycle(&GlobalContext, lc.clone().unwrap(), rcfg.clone(), replcfg.as_ref(), goi.clone()).await;
-                    if evt.Action == lifecycle::DeleteAllVersionsAction || evt.Action == lifecycle::DelMarkerDeleteAllVersionsAction {
+                    let mut is_err = false;
+                    let evt = eval_action_from_lifecycle(&GLOBAL_CONTEXT, lc.clone().unwrap(), rcfg.clone(), replcfg.as_ref(), goi.clone()).await;
+                    if evt.action == lifecycle::DELETE_ALL_VERSIONS_ACTION || evt.action == lifecycle::DEL_MARKER_DELETE_ALL_VERSIONS_ACTION {
                         // opts.DeletePrefix is used only in the above lifecycle Expiration actions.
                     } else {
                         // object has been modified since lifecycle action was previously evaluated
-                        isErr = true;
+                        is_err = true;
                     }
-                    if isErr {
-                        if !opts.Transition.ExpireRestored {
+                    if is_err {
+                        if !opts.transition.expire_restored {
                             return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
                         }
-                        if !goi.VersionID.is_empty() {
+                        if !goi.version_id.is_empty() {
                             return Err(VersionNotFound {
-                                Bucket: bucket.to_string(),
-                                Object: object.to_string(),
-                                VersionID: goi.VersionID.clone(), ..Default::default()
+                                bucket: bucket.to_string(),
+                                object: object.to_string(),
+                                version_id: goi.version_id.clone(), ..Default::default()
                             }.into());
                         }
                         return Err(ObjectNotFound {
-                            Bucket: bucket.to_string(),
-                            Object: object.to_string(),
+                            bucket: bucket.to_string(),
+                            object: object.to_string(),
                             ..Default::default()
                         }.into());
                     }
                 }
             } // Delete marker and any latest that qualifies shall be expired permanently.
 
-            return match self.deletePrefix(bucket, object).await {
+            return match self.delete_prefix(bucket, object).await {
                 Ok(()) => Ok(ObjectInfo::default()),
-                Err(e) => Err(toObjectErr(e, &[bucket, object])),
+                Err(e) => Err(to_object_err(e, &[bucket, object])),
             };
         }
 
         // An ILM version expiry that the pools checked with the versions in all
         // pools; the set still guards the protection it reads, see
         // checkedExpiryRefused.
-        let checkedExpiry = opts.Expiration.Expire && opts.Expiration.CheckedAllPools && !opts.VersionID.is_empty() && !opts.Transition.ExpireRestored;
+        let checked_expiry = opts.expiration.expire && opts.expiration.checked_all_pools && !opts.version_id.is_empty() && !opts.transition.expire_restored;
 
-        let storageDisks = self.getDisks();
-        let mut versionFound = true;
-        let _objInfo = ObjectInfo { VersionID: opts.VersionID.clone(), ..Default::default() }; // version id needed in Delete API response.
-        let (mut goi, _, gerr) = self.getObjectInfoAndQuorum(bucket, object, &opts).await;
-        let mut tryDel = false;
-        if gerr.is_some() && goi.Name.is_empty() {
+        let storage_disks = self.get_disks();
+        let mut version_found = true;
+        let _obj_info = ObjectInfo { version_id: opts.version_id.clone(), ..Default::default() }; // version id needed in Delete API response.
+        let (mut goi, _, gerr) = self.get_object_info_and_quorum(bucket, object, &opts).await;
+        let mut try_del = false;
+        if gerr.is_some() && goi.name.is_empty() {
             let gerr_ref = gerr.as_ref().unwrap();
             if s3lite_errkit::find::<_, InsufficientReadQuorum>(&gerr_ref).is_some() {
                 // A restored-copy expiry needs fresh metadata to confirm its target
                 // and deadline, a checked expiry to guard its protection; ordinary
                 // unversioned DELETE may still try a blind delete.
-                if opts.Transition.ExpireRestored || checkedExpiry || opts.Versioned || opts.VersionSuspended || opts.RefuseLockedOverwrite || countOnlineDisks(&storageDisks) < storageDisks.len() / 2 + 1 {
+                if opts.transition.expire_restored || checked_expiry || opts.versioned || opts.version_suspended || opts.refuse_locked_overwrite || count_online_disks(&storage_disks) < storage_disks.len() / 2 + 1 {
                     // Add an MRF heal for next time.
-                    self.addPartial(bucket, object, &opts.VersionID);
+                    self.add_partial(bucket, object, &opts.version_id);
                     return Err(InsufficientWriteQuorum::default().into());
                 }
-                tryDel = true; // only for unversioned objects if there is write quorum
+                try_del = true; // only for unversioned objects if there is write quorum
             }
             // For delete marker replication, versionID being replicated will not exist on disk
-            if opts.DeleteMarker {
-                versionFound = false;
-            } else if !tryDel {
-                if opts.isVersionPurge() && (isErrObjectNotFound(gerr_ref) || isErrVersionNotFound(gerr_ref)) {
-                    self.checkPurgeAbsent(&GlobalContext, bucket, object, &opts.VersionID).await?;
+            if opts.delete_marker {
+                version_found = false;
+            } else if !try_del {
+                if opts.is_version_purge() && (is_err_object_not_found(gerr_ref) || is_err_version_not_found(gerr_ref)) {
+                    self.check_purge_absent(&GLOBAL_CONTEXT, bucket, object, &opts.version_id).await?;
                 }
                 return Err(gerr.unwrap());
             }
@@ -150,113 +150,113 @@ impl erasureObjects {
         let gerr = gerr.map(s3lite_errkit::Shared::new);
         // A queued null restore may now address a replacement delete marker.
         // Such errors carry ObjectInfo, but never authorize cache cleanup.
-        if opts.Transition.ExpireRestored && (gerr.is_some() || goi.DeleteMarker) {
-            return Err(VersionNotFound { Bucket: bucket.to_string(), Object: object.to_string(), VersionID: opts.VersionID.clone(), ..Default::default() }.into());
+        if opts.transition.expire_restored && (gerr.is_some() || goi.delete_marker) {
+            return Err(VersionNotFound { bucket: bucket.to_string(), object: object.to_string(), version_id: opts.version_id.clone(), ..Default::default() }.into());
         }
         // A restored copy expires only by its own reason, decided on the
         // version's authoritative generation: a drive that missed a renewal or a
         // later POST must not authorize removing the cache, nor drives that
         // disagree on the restore status. Another lifecycle deletion falling due,
         // or the all-pools check of an ordinary expiry, does not stand in for it.
-        if opts.Transition.ExpireRestored {
-            let r#gen = self.readRestoreGeneration(&GlobalContext, bucket, object, &opts.VersionID).await;
+        if opts.transition.expire_restored {
+            let r#gen = self.read_restore_generation(&GLOBAL_CONTEXT, bucket, object, &opts.version_id).await;
             let r#gen = match r#gen {
-                Ok(g) if !g.split && !g.fi.Deleted && lc.is_some() => g,
+                Ok(g) if !g.split && !g.fi.deleted && lc.is_some() => g,
                 _ => return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable)),
             };
-            if !restoredCopyExpires(&GlobalContext, lc.as_ref().unwrap(), rcfg.clone(), replcfg.as_ref(), &r#gen.fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended)).await {
+            if !restored_copy_expires(&GLOBAL_CONTEXT, lc.as_ref().unwrap(), rcfg.clone(), replcfg.as_ref(), &r#gen.fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended)).await {
                 return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
             }
         }
 
-        if let Some(evalFn) = opts.EvalMetadataFn.clone() {
-            let (updated, dsc, evalErr) = evalFn(std::mem::take(&mut goi), gerr.as_ref().map(s3lite_errkit::Shared::error)).await;
+        if let Some(eval_fn) = opts.eval_metadata_fn.clone() {
+            let (updated, dsc, eval_err) = eval_fn(std::mem::take(&mut goi), gerr.as_ref().map(s3lite_errkit::Shared::error)).await;
             goi = updated;
-            if let Some(e) = evalErr {
+            if let Some(e) = eval_err {
                 return Err(e);
             }
-            if dsc.ReplicateAny() {
-                opts.SetDeleteReplicationState(dsc, &opts.VersionID.clone());
-                goi.replicationDecision = opts.DeleteReplication.ReplicateDecisionStr.clone();
+            if dsc.replicate_any() {
+                opts.set_delete_replication_state(dsc, &opts.version_id.clone());
+                goi.replication_decision = opts.delete_replication.replicate_decision_str.clone();
             }
         }
 
         // When versioning is disabled or suspended for this key, an unaddressed
         // delete overwrites or removes the null version even if a newer non-null
         // version is returned as latest by getObjectInfoAndQuorum above.
-        let mut retOI = goi.clone();
-        let mut retErr: Option<s3lite_errkit::Shared> = gerr.clone();
-        if !opts.Versioned && !opts.DeleteMarker && opts.VersionID.is_empty() && (opts.EvalRetentionBypassFn.is_some() || opts.RefuseLockedOverwrite)
-            && gerr.is_none() && !goi.VersionID.is_empty() && goi.VersionID != nullVersionID {
-                let mut nullOpts = opts.clone();
-                nullOpts.VersionID = nullVersionID.to_string();
-                let (a, _, c) = self.getObjectInfoAndQuorum(bucket, object, &nullOpts).await;
-                retOI = a;
-                retErr = c.map(s3lite_errkit::Shared::new);
-                if retErr.as_deref().is_some_and(|e| s3lite_errkit::find::<_, InsufficientReadQuorum>(e).is_some()) && opts.RefuseLockedOverwrite {
-                    self.addPartial(bucket, object, nullVersionID);
+        let mut ret_oi = goi.clone();
+        let mut ret_err: Option<s3lite_errkit::Shared> = gerr.clone();
+        if !opts.versioned && !opts.delete_marker && opts.version_id.is_empty() && (opts.eval_retention_bypass_fn.is_some() || opts.refuse_locked_overwrite)
+            && gerr.is_none() && !goi.version_id.is_empty() && goi.version_id != NULL_VERSION_ID {
+                let mut null_opts = opts.clone();
+                null_opts.version_id = NULL_VERSION_ID.to_string();
+                let (a, _, c) = self.get_object_info_and_quorum(bucket, object, &null_opts).await;
+                ret_oi = a;
+                ret_err = c.map(s3lite_errkit::Shared::new);
+                if ret_err.as_deref().is_some_and(|e| s3lite_errkit::find::<_, InsufficientReadQuorum>(e).is_some()) && opts.refuse_locked_overwrite {
+                    self.add_partial(bucket, object, NULL_VERSION_ID);
                     return Err(InsufficientWriteQuorum::default().into());
                 }
             }
 
-        if let Some(f) = &opts.EvalRetentionBypassFn {
-            f(retOI.clone(), retErr.as_ref().map(s3lite_errkit::Shared::error)).await?;
-        } else if opts.RefuseLockedOverwrite && !opts.Versioned && !opts.DeleteMarker && opts.VersionID.is_empty() {
-            refuseLockedMarkerOverwrite(&GlobalContext, bucket, object, nullVersionID, &retOI, retErr.as_ref())?;
+        if let Some(f) = &opts.eval_retention_bypass_fn {
+            f(ret_oi.clone(), ret_err.as_ref().map(s3lite_errkit::Shared::error)).await?;
+        } else if opts.refuse_locked_overwrite && !opts.versioned && !opts.delete_marker && opts.version_id.is_empty() {
+            refuse_locked_marker_overwrite(&GLOBAL_CONTEXT, bucket, object, NULL_VERSION_ID, &ret_oi, ret_err.as_ref())?;
         }
 
         // A delete marker that names a stored version replaces it.
-        if opts.RefuseLockedOverwrite && opts.DeleteMarker && !opts.VersionID.is_empty() {
-            refuseLockedMarkerOverwrite(&GlobalContext, bucket, object, &opts.VersionID, &goi, gerr.as_ref())?;
+        if opts.refuse_locked_overwrite && opts.delete_marker && !opts.version_id.is_empty() {
+            refuse_locked_marker_overwrite(&GLOBAL_CONTEXT, bucket, object, &opts.version_id, &goi, gerr.as_ref())?;
         }
 
-        if opts.Expiration.Expire && !opts.Expiration.CheckedAllPools {
+        if opts.expiration.expire && !opts.expiration.checked_all_pools {
             if gerr.is_none() {
-                let evt = evalActionFromLifecycle(&GlobalContext, lc.clone().unwrap(), rcfg.clone(), replcfg.as_ref(), goi.clone()).await;
-                let mut isErr = false;
-                if evt.Action == lifecycle::NoneAction {
-                    isErr = true;
-                } else if evt.Action == lifecycle::TransitionAction || evt.Action == lifecycle::TransitionVersionAction {
-                    isErr = true;
+                let evt = eval_action_from_lifecycle(&GLOBAL_CONTEXT, lc.clone().unwrap(), rcfg.clone(), replcfg.as_ref(), goi.clone()).await;
+                let mut is_err = false;
+                if evt.action == lifecycle::NONE_ACTION {
+                    is_err = true;
+                } else if evt.action == lifecycle::TRANSITION_ACTION || evt.action == lifecycle::TRANSITION_VERSION_ACTION {
+                    is_err = true;
                 }
-                if isErr {
-                    if !opts.Transition.ExpireRestored {
+                if is_err {
+                    if !opts.transition.expire_restored {
                         return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
                     }
-                    if !goi.VersionID.is_empty() {
+                    if !goi.version_id.is_empty() {
                         return Err(VersionNotFound {
-                            Bucket: bucket.to_string(),
-                            Object: object.to_string(),
-                            VersionID: goi.VersionID.clone(), ..Default::default()
+                            bucket: bucket.to_string(),
+                            object: object.to_string(),
+                            version_id: goi.version_id.clone(), ..Default::default()
                         }.into());
                     }
                     return Err(ObjectNotFound {
-                        Bucket: bucket.to_string(),
-                        Object: object.to_string(),
+                        bucket: bucket.to_string(),
+                        object: object.to_string(),
                         ..Default::default()
                     }.into());
                 }
             }
-        } else if checkedExpiry && checkedExpiryRefused(lc.as_ref().unwrap(), &rcfg, &replcfg, &goi, &opts.Expiration.ApprovedProtection) {
+        } else if checked_expiry && checked_expiry_refused(lc.as_ref().unwrap(), &rcfg, &replcfg, &goi, &opts.expiration.approved_protection) {
             return Err(anyhow::Error::new(LifecycleError::LifecycleNotApplicable));
         }
 
         //  Determine whether to mark object deleted for replication
-        let mut markDelete = !goi.VersionID.is_empty();
+        let mut mark_delete = !goi.version_id.is_empty();
 
         // Default deleteMarker to true if object is under versioning
-        let mut deleteMarker = opts.Versioned;
+        let mut delete_marker = opts.versioned;
 
-        if !opts.VersionID.is_empty() {
+        if !opts.version_id.is_empty() {
             // case where replica version needs to be deleted on target cluster
-            if versionFound && opts.DeleteMarkerReplicationStatus() == *replication::Replica {
-                markDelete = false;
+            if version_found && opts.delete_marker_replication_status() == *replication::REPLICA {
+                mark_delete = false;
             }
-            if opts.VersionPurgeStatus().Empty() && opts.DeleteMarkerReplicationStatus().Empty() {
-                markDelete = false;
+            if opts.version_purge_status().empty() && opts.delete_marker_replication_status().empty() {
+                mark_delete = false;
             }
-            if opts.VersionPurgeStatus() == *replication::VersionPurgeComplete {
-                markDelete = false;
+            if opts.version_purge_status() == *replication::VERSION_PURGE_COMPLETE {
+                mark_delete = false;
             }
             // now.clone().clone(), since VersionPurgeStatus() is already set, we can let the
             // lower layers decide this. This fixes a regression that was introduced
@@ -267,114 +267,114 @@ impl erasureObjects {
             // ends up creating a new delete marker that is spurious and unnecessary.
             //
             // Regression introduced by #14555 was reintroduced in #15564
-            if versionFound {
-                if !goi.VersionPurgeStatus.Empty() {
-                    deleteMarker = false;
-                } else if !goi.DeleteMarker { // implies a versioned delete of object
-                    deleteMarker = false;
+            if version_found {
+                if !goi.version_purge_status.empty() {
+                    delete_marker = false;
+                } else if !goi.delete_marker { // implies a versioned delete of object
+                    delete_marker = false;
                 }
             }
         }
 
-        if opts.DataMovement && opts.DeleteMarker {
+        if opts.data_movement && opts.delete_marker {
             // Moving a null marker replaces any older null data/marker. Moving
             // a UUID marker preserves it on retries instead of purging it.
-            deleteMarker = true;
-            markDelete = opts.VersionID != nullVersionID;
+            delete_marker = true;
+            mark_delete = opts.version_id != NULL_VERSION_ID;
         }
 
-        let purge = opts.isVersionPurge();
+        let purge = opts.is_version_purge();
         if purge {
             // A delete marker describes the version being removed; it is not an
             // instruction to create that marker on disks which already lack it.
-            markDelete = false;
-            deleteMarker = false;
+            mark_delete = false;
+            delete_marker = false;
         }
 
-        let mut modTime = opts.MTime;
-        if time_IsZero(&opts.MTime) {
-            modTime = UTCNow();
+        let mut mod_time = opts.m_time;
+        if timestamp_is_zero(&opts.m_time) {
+            mod_time = utc_now();
         }
-        let fvID = mustGetUUID();
+        let fv_id = must_get_uuid();
 
         // defer: attempt a heal before returning if there are offline disks
         // for both del marker and permanent delete situations. (emulated after the block)
         let res: Result<ObjectInfo> = async {
-            if markDelete && (opts.Versioned || opts.VersionSuspended) {
-                if !deleteMarker {
+            if mark_delete && (opts.versioned || opts.version_suspended) {
+                if !delete_marker {
                     // versioning suspended means we add `null` version as
                     // delete marker, if its not decided already.
-                    deleteMarker = opts.VersionSuspended && opts.VersionID.is_empty();
+                    delete_marker = opts.version_suspended && opts.version_id.is_empty();
                 }
                 let mut fi = FileInfo {
-                    Name: object.to_string(),
-                    Deleted: deleteMarker,
-                    MarkDeleted: markDelete,
-                    ModTime: modTime,
-                    ReplicationState: opts.DeleteReplication.clone(),
-                    TransitionStatus: opts.Transition.Status.clone(),
-                    ExpireRestored: opts.Transition.ExpireRestored,
+                    name: object.to_string(),
+                    deleted: delete_marker,
+                    mark_deleted: mark_delete,
+                    mod_time: mod_time,
+                    replication_state: opts.delete_replication.clone(),
+                    transition_status: opts.transition.status.clone(),
+                    expire_restored: opts.transition.expire_restored,
                     ..Default::default()
                 };
-                fi.SetTierFreeVersionID(&fvID);
-                if opts.SkipFreeVersion {
-                    fi.SetSkipTierFreeVersion();
+                fi.set_tier_free_version_id(&fv_id);
+                if opts.skip_free_version {
+                    fi.set_skip_tier_free_version();
                 }
-                if !opts.VersionID.is_empty() {
-                    fi.VersionID = opts.VersionID.clone();
-                } else if opts.Versioned {
-                    fi.VersionID = mustGetUUID();
+                if !opts.version_id.is_empty() {
+                    fi.version_id = opts.version_id.clone();
+                } else if opts.versioned {
+                    fi.version_id = must_get_uuid();
                 }
                 // versioning suspended means we add `null` version as
                 // delete marker. Add delete marker, since we don't have
                 // any version specified explicitly. Or if a particular
                 // version id needs to be replicated.
-                if let Err(err) = self.deleteObjectVersion(bucket, object, &fi, opts.DeleteMarker, false).await {
-                    return Err(toObjectErr(err, &[bucket, object]));
+                if let Err(err) = self.delete_object_version(bucket, object, &fi, opts.delete_marker, false).await {
+                    return Err(to_object_err(err, &[bucket, object]));
                 }
-                let mut oi = fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
-                oi.replicationDecision = goi.replicationDecision.clone();
+                let mut oi = fi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
+                oi.replication_decision = goi.replication_decision.clone();
                 return Ok(oi);
             }
 
             // Delete the object version on all disks.
             let mut dfi = FileInfo {
-                Name: object.to_string(),
-                VersionID: opts.VersionID.clone(),
-                MarkDeleted: markDelete,
-                Deleted: deleteMarker,
-                ModTime: modTime,
-                ReplicationState: opts.DeleteReplication.clone(),
-                TransitionStatus: opts.Transition.Status.clone(),
-                ExpireRestored: opts.Transition.ExpireRestored,
+                name: object.to_string(),
+                version_id: opts.version_id.clone(),
+                mark_deleted: mark_delete,
+                deleted: delete_marker,
+                mod_time: mod_time,
+                replication_state: opts.delete_replication.clone(),
+                transition_status: opts.transition.status.clone(),
+                expire_restored: opts.transition.expire_restored,
                 ..Default::default()
             };
-            dfi.SetTierFreeVersionID(&fvID);
-            if opts.SkipFreeVersion {
-                dfi.SetSkipTierFreeVersion();
+            dfi.set_tier_free_version_id(&fv_id);
+            if opts.skip_free_version {
+                dfi.set_skip_tier_free_version();
             }
-            if let Err(err) = self.deleteObjectVersion(bucket, object, &dfi, opts.DeleteMarker, purge).await {
-                return Err(toObjectErr(err, &[bucket, object]));
+            if let Err(err) = self.delete_object_version(bucket, object, &dfi, opts.delete_marker, purge).await {
+                return Err(to_object_err(err, &[bucket, object]));
             }
 
-            let mut oi = dfi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended);
+            let mut oi = dfi.to_object_info(self.deps.cfg, bucket, object, opts.versioned || opts.version_suspended);
             if purge {
                 // Preserve the DELETE response's identity without reusing it as a disk
                 // instruction to create a marker. The lookup also exposes a data
                 // version pending purge as deleted for visibility; only a stored
                 // marker, which carries no erasure layout, is reported as one.
-                oi.DeleteMarker = goi.DeleteMarker && goi.DataBlocks == 0;
+                oi.delete_marker = goi.delete_marker && goi.data_blocks == 0;
             }
             Ok(oi)
         }.await;
         // attempt a heal before returning if there are offline disks
         // for both del marker and permanent delete situations.
-        for disk in storageDisks.iter() {
+        for disk in storage_disks.iter() {
             if let Some(d) = disk
-                && d.IsOnline() {
+                && d.is_online() {
                     continue;
                 }
-            self.addPartial(bucket, object, &opts.VersionID);
+            self.add_partial(bucket, object, &opts.version_id);
             break;
         }
         res

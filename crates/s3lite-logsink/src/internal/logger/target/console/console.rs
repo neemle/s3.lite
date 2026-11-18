@@ -17,63 +17,63 @@ pub struct Target {
 
 impl Target {
     // Validate - validate if the tty can be written to
-    pub fn Validate(&self) -> Result<()> {
+    pub fn ensure_valid(&self) -> Result<()> {
         Ok(())
     }
 
     // Endpoint returns the backend endpoint
-    pub fn Endpoint(&self) -> String {
+    pub fn endpoint(&self) -> String {
         String::new()
     }
 
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         "console".to_string()
     }
 
     // Send log message 'e' to console
-    pub fn Send(&self, e: &dyn std::any::Any) -> Result<()> {
+    pub fn deliver_entry(&self, e: &dyn std::any::Any) -> Result<()> {
         let Some(entry) = e.downcast_ref::<log::Entry>() else { return Err(anyhow!("Uexpected log entry structure")) };
         let mut out = self.output.lock();
-        if logger::IsJSON() {
-            let logJSON = serde_json::to_string(&entry)?;
-            writeln!(out, "{logJSON}")?;
+        if logger::is_json() {
+            let log_json = serde_json::to_string(&entry)?;
+            writeln!(out, "{log_json}")?;
             return Ok(());
         }
 
-        if entry.Level == logger::EventKind {
-            writeln!(out, "{}", entry.Message)?;
+        if entry.level == logger::EVENT_KIND {
+            writeln!(out, "{}", entry.message)?;
             return Ok(());
         }
 
-        writeln!(out, "{}", formatPlain(entry))?;
+        writeln!(out, "{}", format_plain(entry))?;
         Ok(())
     }
 }
 
 // formatPlain renders an entry as the multi-line text the console prints.
-fn formatPlain(entry: &log::Entry) -> String {
+fn format_plain(entry: &log::Entry) -> String {
     // an entry has no trace when no stack frames could be resolved (stripped binaries): print it without one
-    let noTrace;
-    let eTrace = match entry.Trace.as_ref() {
+    let no_trace;
+    let e_trace = match entry.trace.as_ref() {
         Some(t) => t,
         None => {
-            noTrace = log::Trace { Message: entry.Message.clone(), ..Default::default() };
-            &noTrace
+            no_trace = log::Trace { message: entry.message.clone(), ..Default::default() };
+            &no_trace
         }
     };
-    let timeString = "Time: ".to_string() + &entry.Time.format(logger::TimeFormat).to_string();
+    let time_string = "Time: ".to_string() + &entry.time.format(logger::TIME_FORMAT).to_string();
     let headers = [
-        labeled("DeploymentID", &entry.DeploymentID),
-        labeled("RequestID", &entry.RequestID),
-        labeled("RemoteHost", &entry.RemoteHost),
-        labeled("Host", &entry.Host),
-        labeled("UserAgent", &entry.UserAgent),
+        labeled("DeploymentID", &entry.deployment_id),
+        labeled("RequestID", &entry.request_id),
+        labeled("RemoteHost", &entry.remote_host),
+        labeled("Host", &entry.host),
+        labeled("UserAgent", &entry.user_agent),
     ]
     .concat();
-    let msg = color::RedBold(&eTrace.Message);
+    let msg = color::red_bold(&e_trace.message);
     format!(
         "\n{}\n{}{}\nError: {}{}\n{}",
-        formatAPI(entry.API.as_ref()), timeString, headers, msg, formatTags(eTrace), formatSource(&eTrace.Source)
+        format_api(entry.api.as_ref()), time_string, headers, msg, format_tags(e_trace), format_source(&e_trace.source)
     )
 }
 
@@ -83,20 +83,20 @@ fn labeled(label: &str, value: &str) -> String {
 }
 
 // formatSource numbers the stack frames; no formatting is required for the first entry.
-fn formatSource(source: &[String]) -> String {
-    let traceLength = source.len();
+fn format_source(source: &[String]) -> String {
+    let trace_length = source.len();
     let trace: Vec<String> =
-        source.iter().enumerate().map(|(i, element)| format!("{:>8}: {}", traceLength - i, element)).collect();
+        source.iter().enumerate().map(|(i, element)| format!("{:>8}: {}", trace_length - i, element)).collect();
     trace.join("\n")
 }
 
 // formatTags lists the non-empty trace variables on a line of their own, empty when the trace has none.
-fn formatTags(eTrace: &log::Trace) -> String {
-    if eTrace.Variables.is_empty() {
+fn format_tags(e_trace: &log::Trace) -> String {
+    if e_trace.variables.is_empty() {
         return String::new();
     }
     let mut tags: Vec<String> = Vec::new();
-    for (key, value) in eTrace.Variables.iter().filter(|(_, value)| *value != "") {
+    for (key, value) in e_trace.variables.iter().filter(|(_, value)| *value != "") {
         // Go: fmt.Sprintf("%s=%#v", key, value) -- a string is quoted, other JSON scalars print bare
         tags.push(match value {
             serde_json::Value::String(sv) => format!("{key}={sv:?}"),
@@ -106,26 +106,26 @@ fn formatTags(eTrace: &log::Trace) -> String {
     "\n       ".to_string() + &tags.join(", ")
 }
 
-fn formatAPI(api: Option<&log::API>) -> String {
+fn format_api(api: Option<&log::API>) -> String {
     let Some(api) = api else { return "INTERNAL".to_string() };
-    let apiString = "API: ".to_string() + &api.Name;
-    let a = api.Args.as_ref().map(formatAPIArgs).unwrap_or_default();
-    if a.is_empty() { apiString } else { apiString + "(" + &a + ")" }
+    let api_string = "API: ".to_string() + &api.name;
+    let a = api.args.as_ref().map(format_api_args).unwrap_or_default();
+    if a.is_empty() { api_string } else { api_string + "(" + &a + ")" }
 }
 
-fn formatAPIArgs(args: &log::Args) -> String {
+fn format_api_args(args: &log::Args) -> String {
     let mut a = String::new();
-    if args.Bucket != "" {
-        a = a + "bucket=" + &args.Bucket;
+    if args.bucket != "" {
+        a = a + "bucket=" + &args.bucket;
     }
-    if args.Object != "" {
-        a = a + ", object=" + &args.Object;
+    if args.object != "" {
+        a = a + ", object=" + &args.object;
     }
-    if args.VersionID != "" {
-        a = a + ", versionId=" + &args.VersionID;
+    if args.version_id != "" {
+        a = a + ", versionId=" + &args.version_id;
     }
-    if !args.Objects.is_empty() {
-        a = a + ", multiObject=true, numberOfObjects=" + &args.Objects.len().to_string();
+    if !args.objects.is_empty() {
+        a = a + ", multiObject=true, numberOfObjects=" + &args.objects.len().to_string();
     }
     a
 }
@@ -133,6 +133,6 @@ fn formatAPIArgs(args: &log::Args) -> String {
 // New initializes a new logger target
 // which prints log directly in the standard
 // output.
-pub fn New(w: Box<dyn Write + Send>) -> Box<Target> {
+pub fn new(w: Box<dyn Write + Send>) -> Box<Target> {
     Box::new(Target { output: parking_lot::Mutex::new(w) })
 }

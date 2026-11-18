@@ -8,143 +8,143 @@ use crate::pkg::net as xnet;
 use super::*;
 
 // GetNotifyNATS - returns a map of registered notification 'nats' targets
-pub(crate) fn GetNotifyNATS(natsKVS: &HashMap<String, KVS>, rootCAs: Option<Vec<u8>>) -> Result<HashMap<String, target::NATSArgs>> {
-    collectTargets(natsKVS, target::EnvNATSEnable, &DefaultNATSKVS, |e| natsArgsFrom(e, rootCAs.clone()))
+pub(crate) fn get_notify_nats(nats_kvs: &HashMap<String, KVS>, root_c_as: Option<Vec<u8>>) -> Result<HashMap<String, target::NATSArgs>> {
+    collect_targets(nats_kvs, target::ENV_NATS_ENABLE, &DEFAULT_NATSKVS, |e| nats_args_from(e, root_c_as.clone()))
 }
 
-fn natsArgsFrom(e: &TargetEnv, rootCAs: Option<Vec<u8>>) -> Result<target::NATSArgs> {
-    let address = xnet::ParseHost(&e.get(target::EnvNATSAddress, target::NATSAddress))?;
-    let pingInterval: i64 = e.parse(target::EnvNATSPingInterval, target::NATSPingInterval)?;
-    let queueLimit: u64 = e.parse(target::EnvNATSQueueLimit, target::NATSQueueLimit)?;
+fn nats_args_from(e: &TargetEnv, root_c_as: Option<Vec<u8>>) -> Result<target::NATSArgs> {
+    let address = xnet::parse_host(&e.get(target::ENV_NATS_ADDRESS, target::NATS_ADDRESS))?;
+    let ping_interval: i64 = e.parse(target::ENV_NATS_PING_INTERVAL, target::NATS_PING_INTERVAL)?;
+    let queue_limit: u64 = e.parse(target::ENV_NATS_QUEUE_LIMIT, target::NATS_QUEUE_LIMIT)?;
 
-    let mut natsArgs = target::NATSArgs {
-        Enable: true,
-        Address: address,
-        Subject: e.get(target::EnvNATSSubject, target::NATSSubject),
-        Username: e.get(target::EnvNATSUsername, target::NATSUsername),
-        UserCredentials: e.orEnv(target::EnvNATSUserCredentials, &natsUserCredentials(e)),
-        Password: e.get(target::EnvNATSPassword, target::NATSPassword),
-        CertAuthority: e.get(target::EnvNATSCertAuthority, target::NATSCertAuthority),
-        ClientCert: e.get(target::EnvNATSClientCert, target::NATSClientCert),
-        ClientKey: e.get(target::EnvNATSClientKey, target::NATSClientKey),
-        Token: e.get(target::EnvNATSToken, target::NATSToken),
-        NKeySeed: e.get(target::EnvNATSNKeySeed, target::NATSNKeySeed),
-        TLS: e.isOn(target::EnvNATSTLS, target::NATSTLS),
-        TLSSkipVerify: e.isOn(target::EnvNATSTLSSkipVerify, target::NATSTLSSkipVerify),
-        TLSHandshakeFirst: e.isOn(target::EnvNatsTLSHandshakeFirst, target::NATSTLSHandshakeFirst),
-        PingInterval: pingInterval,
-        QueueDir: e.get(target::EnvNATSQueueDir, target::NATSQueueDir),
-        QueueLimit: queueLimit,
-        RootCAs: rootCAs,
+    let mut nats_args = target::NATSArgs {
+        enable: true,
+        address: address,
+        subject: e.get(target::ENV_NATS_SUBJECT, target::NATS_SUBJECT),
+        username: e.get(target::ENV_NATS_USERNAME, target::NATS_USERNAME),
+        user_credentials: e.or_env(target::ENV_NATS_USER_CREDENTIALS, &nats_user_credentials(e)),
+        password: e.get(target::ENV_NATS_PASSWORD, target::NATS_PASSWORD),
+        cert_authority: e.get(target::ENV_NATS_CERT_AUTHORITY, target::NATS_CERT_AUTHORITY),
+        client_cert: e.get(target::ENV_NATS_CLIENT_CERT, target::NATS_CLIENT_CERT),
+        client_key: e.get(target::ENV_NATS_CLIENT_KEY, target::NATS_CLIENT_KEY),
+        token: e.get(target::ENV_NATS_TOKEN, target::NATS_TOKEN),
+        n_key_seed: e.get(target::ENV_NATSN_KEY_SEED, target::NATSN_KEY_SEED),
+        tls: e.is_on(target::ENV_NATSTLS, target::NATSTLS),
+        tls_skip_verify: e.is_on(target::ENV_NATSTLS_SKIP_VERIFY, target::NATSTLS_SKIP_VERIFY),
+        tls_handshake_first: e.is_on(target::ENV_NATS_TLS_HANDSHAKE_FIRST, target::NATSTLS_HANDSHAKE_FIRST),
+        ping_interval: ping_interval,
+        queue_dir: e.get(target::ENV_NATS_QUEUE_DIR, target::NATS_QUEUE_DIR),
+        queue_limit: queue_limit,
+        root_c_as: root_c_as,
         ..Default::default()
     };
-    natsArgs.JetStream.Enable = e.isOn(target::EnvNATSJetStream, target::NATSJetStream);
-    applyNatsStreaming(e, &mut natsArgs)?;
-    natsArgs.Validate()?;
-    Ok(natsArgs)
+    nats_args.jet_stream.enable = e.is_on(target::ENV_NATS_JET_STREAM, target::NATS_JET_STREAM);
+    apply_nats_streaming(e, &mut nats_args)?;
+    nats_args.ensure_valid()?;
+    Ok(nats_args)
 }
 
 // The user credentials from the config; falls back to the legacy key written by pre-fix migration
 // code, tolerated for compatibility. The proper user_credentials key wins when both are present,
 // and the environment still overrides both.
-fn natsUserCredentials(e: &TargetEnv) -> String {
-    let userCredentials = e.raw(target::NATSUserCredentials);
-    if userCredentials.is_empty() { e.raw(legacyNATSUserCredentialsKey) } else { userCredentials }
+fn nats_user_credentials(e: &TargetEnv) -> String {
+    let user_credentials = e.raw(target::NATS_USER_CREDENTIALS);
+    if user_credentials.is_empty() { e.raw(LEGACY_NATS_USER_CREDENTIALS_KEY) } else { user_credentials }
 }
 
-fn applyNatsStreaming(e: &TargetEnv, natsArgs: &mut target::NATSArgs) -> Result<()> {
-    if !e.isOn(target::EnvNATSStreaming, target::NATSStreaming) {
+fn apply_nats_streaming(e: &TargetEnv, nats_args: &mut target::NATSArgs) -> Result<()> {
+    if !e.is_on(target::ENV_NATS_STREAMING, target::NATS_STREAMING) {
         return Ok(());
     }
-    let maxPubAcksInflight: i64 = e.parse(target::EnvNATSStreamingMaxPubAcksInFlight, target::NATSStreamingMaxPubAcksInFlight)?;
-    natsArgs.Streaming.Enable = true;
-    natsArgs.Streaming.ClusterID = e.get(target::EnvNATSStreamingClusterID, target::NATSStreamingClusterID);
-    natsArgs.Streaming.Async = e.isOn(target::EnvNATSStreamingAsync, target::NATSStreamingAsync);
-    natsArgs.Streaming.MaxPubAcksInflight = maxPubAcksInflight as _;
+    let max_pub_acks_inflight: i64 = e.parse(target::ENV_NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT, target::NATS_STREAMING_MAX_PUB_ACKS_IN_FLIGHT)?;
+    nats_args.streaming.enable = true;
+    nats_args.streaming.cluster_id = e.get(target::ENV_NATS_STREAMING_CLUSTER_ID, target::NATS_STREAMING_CLUSTER_ID);
+    nats_args.streaming.async_ = e.is_on(target::ENV_NATS_STREAMING_ASYNC, target::NATS_STREAMING_ASYNC);
+    nats_args.streaming.max_pub_acks_inflight = max_pub_acks_inflight as _;
     Ok(())
 }
 
 // DefaultNSQKVS - NSQ KV for config
-pub(crate) static DefaultNSQKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DEFAULT_NSQKVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::NSQAddress, ""),
-        KVp(target::NSQTopic, ""),
-        KVp(target::NSQTLS, config::EnableOff),
-        KVp(target::NSQTLSSkipVerify, config::EnableOff),
-        KVp(target::NSQQueueDir, ""),
-        KVp(target::NSQQueueLimit, "0"),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::NSQ_ADDRESS, ""),
+        k_vp(target::NSQ_TOPIC, ""),
+        k_vp(target::NSQTLS, config::ENABLE_OFF),
+        k_vp(target::NSQTLS_SKIP_VERIFY, config::ENABLE_OFF),
+        k_vp(target::NSQ_QUEUE_DIR, ""),
+        k_vp(target::NSQ_QUEUE_LIMIT, "0"),
     ])
 });
 
 // GetNotifyNSQ - returns a map of registered notification 'nsq' targets
-pub(crate) fn GetNotifyNSQ(nsqKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::NSQArgs>> {
-    collectTargets(nsqKVS, target::EnvNSQEnable, &DefaultNSQKVS, nsqArgsFrom)
+pub(crate) fn get_notify_nsq(nsq_kvs: &HashMap<String, KVS>) -> Result<HashMap<String, target::NSQArgs>> {
+    collect_targets(nsq_kvs, target::ENV_NSQ_ENABLE, &DEFAULT_NSQKVS, nsq_args_from)
 }
 
-fn nsqArgsFrom(e: &TargetEnv) -> Result<target::NSQArgs> {
-    let nsqdAddress = xnet::ParseHost(&e.get(target::EnvNSQAddress, target::NSQAddress))?;
-    let queueLimit: u64 = e.parse(target::EnvNSQQueueLimit, target::NSQQueueLimit)?;
+fn nsq_args_from(e: &TargetEnv) -> Result<target::NSQArgs> {
+    let nsqd_address = xnet::parse_host(&e.get(target::ENV_NSQ_ADDRESS, target::NSQ_ADDRESS))?;
+    let queue_limit: u64 = e.parse(target::ENV_NSQ_QUEUE_LIMIT, target::NSQ_QUEUE_LIMIT)?;
 
-    let mut nsqArgs = target::NSQArgs {
-        Enable: true,
-        NSQDAddress: nsqdAddress,
-        Topic: e.get(target::EnvNSQTopic, target::NSQTopic),
-        QueueDir: e.get(target::EnvNSQQueueDir, target::NSQQueueDir),
-        QueueLimit: queueLimit,
+    let mut nsq_args = target::NSQArgs {
+        enable: true,
+        nsqd_address: nsqd_address,
+        topic: e.get(target::ENV_NSQ_TOPIC, target::NSQ_TOPIC),
+        queue_dir: e.get(target::ENV_NSQ_QUEUE_DIR, target::NSQ_QUEUE_DIR),
+        queue_limit: queue_limit,
         ..Default::default()
     };
-    nsqArgs.TLS.Enable = e.isOn(target::EnvNSQTLS, target::NSQTLS);
-    nsqArgs.TLS.SkipVerify = e.isOn(target::EnvNSQTLSSkipVerify, target::NSQTLSSkipVerify);
-    nsqArgs.Validate()?;
-    Ok(nsqArgs)
+    nsq_args.tls.enable = e.is_on(target::ENV_NSQTLS, target::NSQTLS);
+    nsq_args.tls.skip_verify = e.is_on(target::ENV_NSQTLS_SKIP_VERIFY, target::NSQTLS_SKIP_VERIFY);
+    nsq_args.ensure_valid()?;
+    Ok(nsq_args)
 }
 
 // DefaultPostgresKVS - default Postgres KV for server config.
-pub(crate) static DefaultPostgresKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DEFAULT_POSTGRES_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::PostgresFormat, formatNamespace),
-        KVp(target::PostgresConnectionString, ""),
-        KVp(target::PostgresTable, ""),
-        KVp(target::PostgresQueueDir, ""),
-        KVp(target::PostgresQueueLimit, "0"),
-        KVp(target::PostgresMaxOpenConnections, "2"),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::POSTGRES_FORMAT, FORMAT_NAMESPACE),
+        k_vp(target::POSTGRES_CONNECTION_STRING, ""),
+        k_vp(target::POSTGRES_TABLE, ""),
+        k_vp(target::POSTGRES_QUEUE_DIR, ""),
+        k_vp(target::POSTGRES_QUEUE_LIMIT, "0"),
+        k_vp(target::POSTGRES_MAX_OPEN_CONNECTIONS, "2"),
     ])
 });
 
 // GetNotifyPostgres - returns a map of registered notification 'postgres' targets
-pub(crate) fn GetNotifyPostgres(postgresKVS: &HashMap<String, KVS>) -> Result<HashMap<String, target::PostgreSQLArgs>> {
-    collectTargets(postgresKVS, target::EnvPostgresEnable, &DefaultPostgresKVS, psqlArgsFrom)
+pub(crate) fn get_notify_postgres(postgres_kvs: &HashMap<String, KVS>) -> Result<HashMap<String, target::PostgreSQLArgs>> {
+    collect_targets(postgres_kvs, target::ENV_POSTGRES_ENABLE, &DEFAULT_POSTGRES_KVS, psql_args_from)
 }
 
-fn psqlArgsFrom(e: &TargetEnv) -> Result<target::PostgreSQLArgs> {
-    let queueLimit: i64 = e.parse(target::EnvPostgresQueueLimit, target::PostgresQueueLimit)?;
-    let maxOpenConnections: i64 = e.parse(target::EnvPostgresMaxOpenConnections, target::PostgresMaxOpenConnections)?;
-    let psqlArgs = target::PostgreSQLArgs {
-        Enable: true,
-        Format: e.get(target::EnvPostgresFormat, target::PostgresFormat),
-        ConnectionString: e.get(target::EnvPostgresConnectionString, target::PostgresConnectionString),
-        Table: e.get(target::EnvPostgresTable, target::PostgresTable),
-        QueueDir: e.get(target::EnvPostgresQueueDir, target::PostgresQueueDir),
-        QueueLimit: queueLimit as u64,
-        MaxOpenConnections: maxOpenConnections as _,
+fn psql_args_from(e: &TargetEnv) -> Result<target::PostgreSQLArgs> {
+    let queue_limit: i64 = e.parse(target::ENV_POSTGRES_QUEUE_LIMIT, target::POSTGRES_QUEUE_LIMIT)?;
+    let max_open_connections: i64 = e.parse(target::ENV_POSTGRES_MAX_OPEN_CONNECTIONS, target::POSTGRES_MAX_OPEN_CONNECTIONS)?;
+    let psql_args = target::PostgreSQLArgs {
+        enable: true,
+        format: e.get(target::ENV_POSTGRES_FORMAT, target::POSTGRES_FORMAT),
+        connection_string: e.get(target::ENV_POSTGRES_CONNECTION_STRING, target::POSTGRES_CONNECTION_STRING),
+        table: e.get(target::ENV_POSTGRES_TABLE, target::POSTGRES_TABLE),
+        queue_dir: e.get(target::ENV_POSTGRES_QUEUE_DIR, target::POSTGRES_QUEUE_DIR),
+        queue_limit: queue_limit as u64,
+        max_open_connections: max_open_connections as _,
         ..Default::default()
     };
-    psqlArgs.Validate()?;
-    Ok(psqlArgs)
+    psql_args.ensure_valid()?;
+    Ok(psql_args)
 }
 
 // DefaultRedisKVS - default KV for redis config
-pub(crate) static DefaultRedisKVS: LazyLock<KVS> = LazyLock::new(|| {
+pub(crate) static DEFAULT_REDIS_KVS: LazyLock<KVS> = LazyLock::new(|| {
     KVS(vec![
-        KVp(config::Enable, config::EnableOff),
-        KVp(target::RedisFormat, formatNamespace),
-        KVp(target::RedisAddress, ""),
-        KVp(target::RedisKey, ""),
-        KVp(target::RedisPassword, ""),
-        KVp(target::RedisUser, ""),
-        KVp(target::RedisQueueDir, ""),
-        KVp(target::RedisQueueLimit, "0"),
+        k_vp(config::ENABLE, config::ENABLE_OFF),
+        k_vp(target::REDIS_FORMAT, FORMAT_NAMESPACE),
+        k_vp(target::REDIS_ADDRESS, ""),
+        k_vp(target::REDIS_KEY, ""),
+        k_vp(target::REDIS_PASSWORD, ""),
+        k_vp(target::REDIS_USER, ""),
+        k_vp(target::REDIS_QUEUE_DIR, ""),
+        k_vp(target::REDIS_QUEUE_LIMIT, "0"),
     ])
 });

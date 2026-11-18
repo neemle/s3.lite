@@ -15,12 +15,12 @@ fn blocking<R>(f: impl FnOnce() -> R) -> R {
 
 // sync_WaitGroup - stand-in for sync.WaitGroup
 #[derive(Clone, Default)]
-pub struct sync_WaitGroup {
+pub struct SyncWaitGroup {
     inner: Arc<(StdMutex<i64>, Condvar)>,
 }
 
-impl sync_WaitGroup {
-    pub fn Add(&self, delta: i64) {
+impl SyncWaitGroup {
+    pub fn add_entry(&self, delta: i64) {
         let (m, cv) = &*self.inner;
         let mut n = m.lock().unwrap();
         *n += delta;
@@ -28,10 +28,10 @@ impl sync_WaitGroup {
             cv.notify_all();
         }
     }
-    pub fn Done(&self) {
-        self.Add(-1);
+    pub fn done(&self) {
+        self.add_entry(-1);
     }
-    pub fn Wait(&self) {
+    pub fn wait(&self) {
         let (m, cv) = &*self.inner;
         let mut n = m.lock().unwrap();
         while *n > 0 {
@@ -42,32 +42,32 @@ impl sync_WaitGroup {
 
 // pipeState - shared state of a synchronous in-memory pipe
 #[derive(Default)]
-pub(crate) struct pipeState {
+pub(crate) struct PipeState {
     data: Vec<u8>,
     has_data: bool,
     rerr: Option<String>,   // reader closed with this error (None = still open)
     werr: Option<Option<String>>, // writer closed: Some(None) == io.EOF, Some(Some(e)) == custom error
 }
 
-type PipeShared = Arc<(StdMutex<pipeState>, Condvar)>;
+type PipeShared = Arc<(StdMutex<PipeState>, Condvar)>;
 
 // io_PipeReader - stand-in for *io.PipeReader
-pub struct io_PipeReader {
+pub struct IoPipeReader {
     p: PipeShared,
 }
 
 // io_PipeWriter - stand-in for *io.PipeWriter
-pub struct io_PipeWriter {
+pub struct IoPipeWriter {
     p: PipeShared,
 }
 
 // io_Pipe - stand-in for io.Pipe (synchronous, unbuffered)
-pub fn io_Pipe() -> (io_PipeReader, io_PipeWriter) {
-    let p: PipeShared = Arc::new((StdMutex::new(pipeState::default()), Condvar::new()));
-    (io_PipeReader { p: p.clone() }, io_PipeWriter { p })
+pub fn io_pipe() -> (IoPipeReader, IoPipeWriter) {
+    let p: PipeShared = Arc::new((StdMutex::new(PipeState::default()), Condvar::new()));
+    (IoPipeReader { p: p.clone() }, IoPipeWriter { p })
 }
 
-impl pipeState {
+impl PipeState {
     // take_data - moves up to buf.len() pending bytes into buf and clears has_data once drained.
     fn take_data(&mut self, buf: &mut [u8]) -> usize {
         let n = std::cmp::min(buf.len(), self.data.len());
@@ -81,15 +81,15 @@ impl pipeState {
 }
 
 // writerEndResult - what a reader sees once the writer side is closed: EOF or the writer's error.
-fn writerEndResult(werr: &Option<String>) -> std::io::Result<usize> {
+fn writer_end_result(werr: &Option<String>) -> std::io::Result<usize> {
     match werr {
         None => Ok(0), // io.EOF
         Some(e) => Err(std::io::Error::other(e.clone())),
     }
 }
 
-impl io_PipeReader {
-    pub fn Read(&self, buf: &mut [u8]) -> std::io::Result<usize> {
+impl IoPipeReader {
+    pub fn read_into(&self, buf: &mut [u8]) -> std::io::Result<usize> {
         let (m, cv) = &*self.p;
         let mut s = m.lock().unwrap();
         loop {
@@ -102,13 +102,13 @@ impl io_PipeReader {
                 return Ok(n);
             }
             if let Some(w) = &s.werr {
-                return writerEndResult(w);
+                return writer_end_result(w);
             }
             s = blocking(|| cv.wait(s).unwrap());
         }
     }
 
-    pub fn CloseWithError(&self, err: Option<Error>) -> Result<()> {
+    pub fn close_with_error(&self, err: Option<Error>) -> Result<()> {
         let (m, cv) = &*self.p;
         let mut s = m.lock().unwrap();
         if s.rerr.is_none() {
@@ -121,19 +121,19 @@ impl io_PipeReader {
         Ok(())
     }
 
-    pub fn Close(&self) -> Result<()> {
-        self.CloseWithError(None)
+    pub fn close(&self) -> Result<()> {
+        self.close_with_error(None)
     }
 }
 
-impl Read for io_PipeReader {
+impl Read for IoPipeReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        io_PipeReader::Read(self, buf)
+        IoPipeReader::read_into(self, buf)
     }
 }
 
-impl io_PipeWriter {
-    pub fn Write(&self, b: &[u8]) -> std::io::Result<usize> {
+impl IoPipeWriter {
+    pub fn write_from(&self, b: &[u8]) -> std::io::Result<usize> {
         let (m, cv) = &*self.p;
         let mut s = m.lock().unwrap();
         if s.werr.is_some() {
@@ -166,7 +166,7 @@ impl io_PipeWriter {
         Ok(total)
     }
 
-    pub fn CloseWithError(&self, err: Option<Error>) -> Result<()> {
+    pub fn close_with_error(&self, err: Option<Error>) -> Result<()> {
         let (m, cv) = &*self.p;
         let mut s = m.lock().unwrap();
         if s.werr.is_none() {
@@ -176,14 +176,14 @@ impl io_PipeWriter {
         Ok(())
     }
 
-    pub fn Close(&self) -> Result<()> {
-        self.CloseWithError(None)
+    pub fn close(&self) -> Result<()> {
+        self.close_with_error(None)
     }
 }
 
-impl Write for io_PipeWriter {
+impl Write for IoPipeWriter {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        io_PipeWriter::Write(self, b)
+        IoPipeWriter::write_from(self, b)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -192,15 +192,15 @@ impl Write for io_PipeWriter {
 
 // PipeWriter is similar to io.PipeWriter with wait group
 pub struct PipeWriter {
-    pub PipeWriter: io_PipeWriter,
+    pub pipe_writer: IoPipeWriter,
     pub once: std::sync::Once,
     pub done: Box<dyn Fn() + Send + Sync>,
 }
 
 impl PipeWriter {
     // CloseWithError close with supplied error the writer end.
-    pub fn CloseWithError(&self, err: Option<Error>) -> Result<()> {
-        let err = self.PipeWriter.CloseWithError(err);
+    pub fn close_with_error(&self, err: Option<Error>) -> Result<()> {
+        let err = self.pipe_writer.close_with_error(err);
         self.once.call_once(|| {
             (self.done)();
         });
@@ -209,15 +209,15 @@ impl PipeWriter {
 }
 
 impl std::ops::Deref for PipeWriter {
-    type Target = io_PipeWriter;
-    fn deref(&self) -> &io_PipeWriter {
-        &self.PipeWriter
+    type Target = IoPipeWriter;
+    fn deref(&self) -> &IoPipeWriter {
+        &self.pipe_writer
     }
 }
 
 impl Write for PipeWriter {
     fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.PipeWriter.Write(b)
+        self.pipe_writer.write_from(b)
     }
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
@@ -226,41 +226,41 @@ impl Write for PipeWriter {
 
 // PipeReader is similar to io.PipeReader with wait group
 pub struct PipeReader {
-    pub PipeReader: io_PipeReader,
+    pub pipe_reader: IoPipeReader,
     pub wait: Box<dyn Fn() + Send + Sync>,
 }
 
 impl PipeReader {
     // CloseWithError close with supplied error the reader end
-    pub fn CloseWithError(&self, err: Option<Error>) -> Result<()> {
-        let err = self.PipeReader.CloseWithError(err);
+    pub fn close_with_error(&self, err: Option<Error>) -> Result<()> {
+        let err = self.pipe_reader.close_with_error(err);
         (self.wait)();
         err
     }
 }
 
 impl std::ops::Deref for PipeReader {
-    type Target = io_PipeReader;
-    fn deref(&self) -> &io_PipeReader {
-        &self.PipeReader
+    type Target = IoPipeReader;
+    fn deref(&self) -> &IoPipeReader {
+        &self.pipe_reader
     }
 }
 
 impl Read for PipeReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.PipeReader.Read(buf)
+        self.pipe_reader.read_into(buf)
     }
 }
 
 // WaitPipe implements wait-group backend io.Pipe to provide
 // synchronization between read() end with write() end.
-pub fn WaitPipe() -> (PipeReader, PipeWriter) {
-    let (r, w) = io_Pipe();
-    let wg = sync_WaitGroup::default();
-    wg.Add(1);
+pub fn wait_pipe() -> (PipeReader, PipeWriter) {
+    let (r, w) = io_pipe();
+    let wg = SyncWaitGroup::default();
+    wg.add_entry(1);
     let wg_wait = wg.clone();
     let wg_done = wg;
-    let pr = PipeReader { PipeReader: r, wait: Box::new(move || wg_wait.Wait()) };
-    let pw = PipeWriter { PipeWriter: w, once: std::sync::Once::new(), done: Box::new(move || wg_done.Done()) };
+    let pr = PipeReader { pipe_reader: r, wait: Box::new(move || wg_wait.wait()) };
+    let pw = PipeWriter { pipe_writer: w, once: std::sync::Once::new(), done: Box::new(move || wg_done.done()) };
     (pr, pw)
 }

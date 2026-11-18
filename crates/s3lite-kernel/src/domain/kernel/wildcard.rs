@@ -5,20 +5,20 @@
 /// supports '*' wildcard in the pattern and ? for single characters.
 /// Unlike Match, reaching '?' after name is exhausted accepts the rest of the
 /// pattern. For example, both "a?" and "a?b" match "a".
-pub fn MatchSimple(pattern: &str, name: &str) -> bool {
+pub fn match_simple(pattern: &str, name: &str) -> bool {
     if pattern.is_empty() {
         return name == pattern;
     }
     if pattern == "*" {
         return true;
     }
-    deepMatchRune(name, pattern, true)
+    deep_match_rune(name, pattern, true)
 }
 
 /// Match - finds whether the text matches/satisfies the pattern string.
 /// supports  '*' and '?' wildcards in the pattern string.
 /// unlike path.Match(), considers a path as a flat name space while matching the pattern.
-pub fn Match(pattern: &str, name: &str) -> bool {
+pub fn match_(pattern: &str, name: &str) -> bool {
     if pattern.is_empty() {
         return name == pattern;
     }
@@ -26,11 +26,11 @@ pub fn Match(pattern: &str, name: &str) -> bool {
         return true;
     }
     // Do an extended wildcard '*' and '?' match.
-    deepMatchRune(name, pattern, false)
+    deep_match_rune(name, pattern, false)
 }
 
 /// Has returns true if the input pattern has a wildcard (pattern).
-pub fn Has(pattern: &str) -> bool {
+pub fn has(pattern: &str) -> bool {
     pattern.contains(['*', '?'])
 }
 
@@ -85,7 +85,7 @@ impl Matcher<'_> {
         if self.p == self.pattern.len() {
             return Step::Done(true);
         }
-        if self.simple && self.segmentReachesQuestionAtEnd() {
+        if self.simple && self.segment_reaches_question_at_end() {
             return Step::Done(true);
         }
         Step::Next
@@ -93,11 +93,11 @@ impl Matcher<'_> {
 
     /// Before a later '*' replaces this one, check whether its star-free segment can reach '?'
     /// with the name exhausted.
-    fn segmentReachesQuestionAtEnd(&self) -> bool {
+    fn segment_reaches_question_at_end(&self) -> bool {
         let rest = &self.str_[self.s..];
         let mut end = self.p;
         while end < self.pattern.len() && self.pattern[end] != b'*' && end - self.p <= rest.len() {
-            if self.pattern[end] == b'?' && matchFixedSuffix(rest, &self.pattern[self.p..end]) {
+            if self.pattern[end] == b'?' && match_fixed_suffix(rest, &self.pattern[self.p..end]) {
                 return true;
             }
             end += 1;
@@ -122,7 +122,7 @@ impl Matcher<'_> {
 
 /// Keep one backtracking point instead of recursively exploring both
 /// alternatives for every '*'. Like Go, '?' consumes one BYTE (not one rune).
-pub(crate) fn deepMatchRune(str_: &str, pattern: &str, simple: bool) -> bool {
+pub(crate) fn deep_match_rune(str_: &str, pattern: &str, simple: bool) -> bool {
     let mut m = Matcher { str_: str_.as_bytes(), pattern: pattern.as_bytes(), simple, s: 0, p: 0, star: None, mark: 0 };
     while m.s < m.str_.len() || m.p < m.pattern.len() {
         match m.step() {
@@ -136,7 +136,7 @@ pub(crate) fn deepMatchRune(str_: &str, pattern: &str, simple: bool) -> bool {
 }
 
 /// matchFixedSuffix checks a star-free pattern already known to fit in str.
-fn matchFixedSuffix(str_: &[u8], pattern: &[u8]) -> bool {
+fn match_fixed_suffix(str_: &[u8], pattern: &[u8]) -> bool {
     let str_ = &str_[str_.len() - pattern.len()..];
     for i in (0..pattern.len()).rev() {
         if pattern[i] != b'?' && pattern[i] != str_[i] {
@@ -148,7 +148,7 @@ fn matchFixedSuffix(str_: &[u8], pattern: &[u8]) -> bool {
 
 /// MatchAsPatternPrefix matches text as a prefix of the given pattern. Pattern may contain
 /// "*" and "?" wildcards.
-pub fn MatchAsPatternPrefix(pattern: &str, text: &str) -> bool {
+pub fn match_as_pattern_prefix(pattern: &str, text: &str) -> bool {
     let p = pattern.as_bytes();
     let t = text.as_bytes();
     let mut i = 0;

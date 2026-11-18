@@ -6,140 +6,145 @@ use std::sync::LazyLock;
 use crate::pkg::env;
 
 // Compression environment variables
-pub(crate) const Speed: &str = "speed";
-pub(crate) const EnvSpeed: &str = "S3LITE_SCANNER_SPEED";
+pub(crate) const SPEED: &str = "speed";
+pub(crate) const ENV_SPEED: &str = "S3LITE_SCANNER_SPEED";
 
-pub(crate) const IdleSpeed: &str = "idle_speed";
-pub(crate) const EnvIdleSpeed: &str = "S3LITE_SCANNER_IDLE_SPEED";
+pub(crate) const IDLE_SPEED: &str = "idle_speed";
+pub(crate) const ENV_IDLE_SPEED: &str = "S3LITE_SCANNER_IDLE_SPEED";
 
-pub const ExcessVersions: &str = "alert_excess_versions";
-pub(crate) const EnvExcessVersions: &str = "S3LITE_SCANNER_ALERT_EXCESS_VERSIONS";
+pub const EXCESS_VERSIONS: &str = "alert_excess_versions";
+pub(crate) const ENV_EXCESS_VERSIONS: &str = "S3LITE_SCANNER_ALERT_EXCESS_VERSIONS";
 
-pub const ExcessFolders: &str = "alert_excess_folders";
-pub(crate) const EnvExcessFolders: &str = "S3LITE_SCANNER_ALERT_EXCESS_FOLDERS";
+pub const EXCESS_FOLDERS: &str = "alert_excess_folders";
+pub(crate) const ENV_EXCESS_FOLDERS: &str = "S3LITE_SCANNER_ALERT_EXCESS_FOLDERS";
 
 // All below are deprecated in October 2022 and
 // replaced them with a single speed parameter
-pub const Delay: &str = "delay";
-pub const MaxWait: &str = "max_wait";
-pub const Cycle: &str = "cycle";
-pub(crate) const EnvDelay: &str = "S3LITE_SCANNER_DELAY";
-pub(crate) const EnvCycle: &str = "S3LITE_SCANNER_CYCLE";
-pub(crate) const EnvDelayLegacy: &str = "S3LITE_CRAWLER_DELAY";
-pub(crate) const EnvMaxWait: &str = "S3LITE_SCANNER_MAX_WAIT";
-pub(crate) const EnvMaxWaitLegacy: &str = "S3LITE_CRAWLER_MAX_WAIT";
+pub const DELAY: &str = "delay";
+pub const MAX_WAIT: &str = "max_wait";
+pub const CYCLE: &str = "cycle";
+pub(crate) const ENV_DELAY: &str = "S3LITE_SCANNER_DELAY";
+pub(crate) const ENV_CYCLE: &str = "S3LITE_SCANNER_CYCLE";
+pub(crate) const ENV_DELAY_LEGACY: &str = "S3LITE_CRAWLER_DELAY";
+pub(crate) const ENV_MAX_WAIT: &str = "S3LITE_SCANNER_MAX_WAIT";
+pub(crate) const ENV_MAX_WAIT_LEGACY: &str = "S3LITE_CRAWLER_MAX_WAIT";
 
 // Config represents the heal settings.
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct Config {
     // Delay is the sleep multiplier.
     #[serde(rename = "delay")]
-    pub Delay: f64,
+    pub delay: f64,
 
     // Sleep always or based on incoming S3 requests.
-    pub IdleMode: i32, // 0 => on, 1 => off
+    #[serde(rename = "IdleMode")]
+    pub idle_mode: i32, // 0 => on, 1 => off
 
     // Alert upon this many excess object versions
-    pub ExcessVersions: i64, // 100
+    #[serde(rename = "ExcessVersions")]
+    pub excess_versions: i64, // 100
 
     // Alert upon this many excess sub-folders per folder in an erasure set.
-    pub ExcessFolders: i64, // 50000
+    #[serde(rename = "ExcessFolders")]
+    pub excess_folders: i64, // 50000
 
     // MaxWait is maximum wait time between operations
-    pub MaxWait: Duration,
+    #[serde(rename = "MaxWait")]
+    pub max_wait: Duration,
     // Cycle is the time.Duration between each scanner cycles
-    pub Cycle: Duration,
+    #[serde(rename = "Cycle")]
+    pub cycle: Duration,
 }
 
 // DefaultKVS - default KV config for heal settings
-pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
+pub static DEFAULT_KVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
-            Key: Speed.to_string(),
-            Value: "default".to_string(),
+            key: SPEED.to_string(),
+            value: "default".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: IdleSpeed.to_string(),
-            Value: String::new(),
-            HiddenIfEmpty: true,
+            key: IDLE_SPEED.to_string(),
+            value: String::new(),
+            hidden_if_empty: true,
             ..Default::default()
         },
         config::KV {
-            Key: ExcessVersions.to_string(),
-            Value: "100".to_string(),
+            key: EXCESS_VERSIONS.to_string(),
+            value: "100".to_string(),
             ..Default::default()
         },
         config::KV {
-            Key: ExcessFolders.to_string(),
-            Value: "50000".to_string(),
-            ..Default::default()
-        },
-        // Deprecated Oct 2022
-        config::KV {
-            Key: Delay.to_string(),
-            Value: String::new(),
-            HiddenIfEmpty: true,
+            key: EXCESS_FOLDERS.to_string(),
+            value: "50000".to_string(),
             ..Default::default()
         },
         // Deprecated Oct 2022
         config::KV {
-            Key: MaxWait.to_string(),
-            Value: String::new(),
-            HiddenIfEmpty: true,
+            key: DELAY.to_string(),
+            value: String::new(),
+            hidden_if_empty: true,
             ..Default::default()
         },
         // Deprecated Oct 2022
         config::KV {
-            Key: Cycle.to_string(),
-            Value: String::new(),
-            HiddenIfEmpty: true,
+            key: MAX_WAIT.to_string(),
+            value: String::new(),
+            hidden_if_empty: true,
+            ..Default::default()
+        },
+        // Deprecated Oct 2022
+        config::KV {
+            key: CYCLE.to_string(),
+            value: String::new(),
+            hidden_if_empty: true,
             ..Default::default()
         },
     ])
 });
 
 // LookupConfig - lookup config and override with valid environment settings if any.
-pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
+pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
     let mut cfg = Config {
-        ExcessVersions: 100,
-        ExcessFolders: 50000,
-        IdleMode: 0, // Default is on
+        excess_versions: 100,
+        excess_folders: 50000,
+        idle_mode: 0, // Default is on
         ..Default::default()
     };
 
-    config::CheckValidKeys(config::ScannerSubSys, kvs, &DefaultKVS, &[])?;
+    config::check_valid_keys(config::SCANNER_SUB_SYS, kvs, &DEFAULT_KVS, &[])?;
 
-    let excessVersions: i64 = env::Get(EnvExcessVersions, &kvs.GetWithDefault(ExcessVersions, &DefaultKVS)).parse()?;
-    cfg.ExcessVersions = excessVersions;
+    let excess_versions: i64 = env::get_value(ENV_EXCESS_VERSIONS, &kvs.get_with_default(EXCESS_VERSIONS, &DEFAULT_KVS)).parse()?;
+    cfg.excess_versions = excess_versions;
 
-    let excessFolders: i64 = env::Get(EnvExcessFolders, &kvs.GetWithDefault(ExcessFolders, &DefaultKVS)).parse()?;
-    cfg.ExcessFolders = excessFolders;
+    let excess_folders: i64 = env::get_value(ENV_EXCESS_FOLDERS, &kvs.get_with_default(EXCESS_FOLDERS, &DEFAULT_KVS)).parse()?;
+    cfg.excess_folders = excess_folders;
 
-    let idleSpeed = env::Get(EnvIdleSpeed, &kvs.GetWithDefault(IdleSpeed, &DefaultKVS));
-    cfg.IdleMode = match idleSpeed.as_str() {
-        "" | config::EnableOn => 0,
-        config::EnableOff => 1,
-        _ => return Err(anyhow!("unknown value: '{}'", idleSpeed)),
+    let idle_speed = env::get_value(ENV_IDLE_SPEED, &kvs.get_with_default(IDLE_SPEED, &DEFAULT_KVS));
+    cfg.idle_mode = match idle_speed.as_str() {
+        "" | config::ENABLE_ON => 0,
+        config::ENABLE_OFF => 1,
+        _ => return Err(anyhow!("unknown value: '{}'", idle_speed)),
     };
 
     // Stick to loading deprecated config/env if they are already set, and the Speed value
     // has not been changed from its "default" value, if it has been changed honor new settings.
-    if kvs.GetWithDefault(Speed, &DefaultKVS) == "default" && kvs.Get(Delay) != "" && kvs.Get(MaxWait) != "" {
-        lookupDeprecatedScannerConfig(kvs, &mut cfg)?;
+    if kvs.get_with_default(SPEED, &DEFAULT_KVS) == "default" && kvs.get_value(DELAY) != "" && kvs.get_value(MAX_WAIT) != "" {
+        lookup_deprecated_scanner_config(kvs, &mut cfg)?;
     }
 
-    let speed = env::Get(EnvSpeed, &kvs.GetWithDefault(Speed, &DefaultKVS));
-    let Some((delay, maxWait, cycle)) = speedPreset(&speed) else {
+    let speed = env::get_value(ENV_SPEED, &kvs.get_with_default(SPEED, &DEFAULT_KVS));
+    let Some((delay, max_wait, cycle)) = speed_preset(&speed) else {
         return Err(anyhow!("unknown '{}' value", speed));
     };
-    (cfg.Delay, cfg.MaxWait, cfg.Cycle) = (delay, maxWait, cycle);
+    (cfg.delay, cfg.max_wait, cfg.cycle) = (delay, max_wait, cycle);
 
     Ok(cfg)
 }
 
 /// The (delay, max wait, cycle) of a named scanner speed.
-fn speedPreset(speed: &str) -> Option<(f64, Duration, Duration)> {
+fn speed_preset(speed: &str) -> Option<(f64, Duration, Duration)> {
     Some(match speed {
         "fastest" => (0.0, Duration::from_secs(0), Duration::from_secs(1)),
         "fast" => (1.0, Duration::from_millis(100), Duration::from_secs(60)),
@@ -150,22 +155,22 @@ fn speedPreset(speed: &str) -> Option<(f64, Duration, Duration)> {
     })
 }
 
-pub fn lookupDeprecatedScannerConfig(kvs: &config::KVS, cfg: &mut Config) -> Result<()> {
-    let mut delay = env::Get(EnvDelayLegacy, "");
+pub fn lookup_deprecated_scanner_config(kvs: &config::KVS, cfg: &mut Config) -> Result<()> {
+    let mut delay = env::get_value(ENV_DELAY_LEGACY, "");
     if delay == "" {
-        delay = env::Get(EnvDelay, &kvs.GetWithDefault(Delay, &DefaultKVS));
+        delay = env::get_value(ENV_DELAY, &kvs.get_with_default(DELAY, &DEFAULT_KVS));
     }
-    cfg.Delay = delay.parse::<f64>()?;
-    let mut maxWait = env::Get(EnvMaxWaitLegacy, "");
-    if maxWait == "" {
-        maxWait = env::Get(EnvMaxWait, &kvs.GetWithDefault(MaxWait, &DefaultKVS));
+    cfg.delay = delay.parse::<f64>()?;
+    let mut max_wait = env::get_value(ENV_MAX_WAIT_LEGACY, "");
+    if max_wait == "" {
+        max_wait = env::get_value(ENV_MAX_WAIT, &kvs.get_with_default(MAX_WAIT, &DEFAULT_KVS));
     }
     // time.ParseDuration: a negative wait is no wait (the callers compare with zero)
-    cfg.MaxWait = s3lite_time::parse_signed_duration(&maxWait)?.to_std();
-    let mut cycle = env::Get(EnvCycle, &kvs.GetWithDefault(Cycle, &DefaultKVS));
+    cfg.max_wait = s3lite_time::parse_signed_duration(&max_wait)?.to_std();
+    let mut cycle = env::get_value(ENV_CYCLE, &kvs.get_with_default(CYCLE, &DEFAULT_KVS));
     if cycle == "" {
         cycle = "1m".to_string();
     }
-    cfg.Cycle = s3lite_time::parse_signed_duration(&cycle)?.to_std();
+    cfg.cycle = s3lite_time::parse_signed_duration(&cycle)?.to_std();
     Ok(())
 }

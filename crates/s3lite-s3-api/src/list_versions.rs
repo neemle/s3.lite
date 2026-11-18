@@ -4,7 +4,7 @@ use crate::convert::{etag, non_empty, ts};
 use crate::ctx::Cx;
 use crate::list_common::{named, owner, reveal_etags, storage_class, View};
 use s3lite_ports::ports::object::ListVersionsArgs;
-use s3lite_types::reloc::xl_consts::nullVersionID;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3lite_types::cmd::{ListObjectVersionsInfo, ObjectInfo};
 use s3s::dto::{DeleteMarkerEntry, ListObjectVersionsInput, ListObjectVersionsOutput, ObjectVersion};
 use s3s::{S3Request, S3Response, S3Result};
@@ -32,49 +32,49 @@ pub(crate) async fn list_object_versions(
         bucket: &i.bucket,
         prefix: &page.view.prefix,
         marker: &page.key_marker,
-        versionMarker: &page.version_marker,
+        version_marker: &page.version_marker,
         delimiter: &page.view.delimiter,
-        maxKeys: page.view.max_keys,
+        max_keys: page.view.max_keys,
     };
-    let mut info = cx.objects.ListObjectVersions(&cx.ctx, args).await.map_err(|e| cx.fail(&e))?;
-    reveal_etags(&cx, &mut info.Objects).await?;
+    let mut info = cx.objects.list_object_versions(&cx.ctx, args).await.map_err(|e| cx.fail(&e))?;
+    reveal_etags(&cx, &mut info.objects).await?;
     Ok(S3Response::new(output(&cx, &i.bucket, &page, &info)))
 }
 
 fn output(cx: &Cx, bucket: &str, page: &Page, info: &ListObjectVersionsInfo) -> ListObjectVersionsOutput {
     let view = &page.view;
-    let (markers, versions): (Vec<&ObjectInfo>, Vec<&ObjectInfo>) = named(&info.Objects).partition(|o| o.DeleteMarker);
+    let (markers, versions): (Vec<&ObjectInfo>, Vec<&ObjectInfo>) = named(&info.objects).partition(|o| o.delete_marker);
     ListObjectVersionsOutput {
         name: Some(bucket.to_string()),
         prefix: Some(view.enc(&view.prefix)),
         key_marker: Some(view.enc(&page.key_marker)),
         version_id_marker: Some(page.version_marker.clone()),
-        next_key_marker: view.encoded(&info.NextMarker),
-        next_version_id_marker: non_empty(&info.NextVersionIDMarker),
+        next_key_marker: view.encoded(&info.next_marker),
+        next_version_id_marker: non_empty(&info.next_version_id_marker),
         delimiter: view.encoded(&view.delimiter),
         encoding_type: view.encoding_type(),
         max_keys: Some(view.max_keys),
-        is_truncated: Some(info.IsTruncated),
+        is_truncated: Some(info.is_truncated),
         versions: Some(versions.into_iter().map(|o| version_of(cx, view, o)).collect()),
         delete_markers: Some(markers.into_iter().map(|o| marker_of(view, o)).collect()),
-        common_prefixes: view.common_prefixes(&info.Prefixes),
+        common_prefixes: view.common_prefixes(&info.prefixes),
         ..Default::default()
     }
 }
 
 /// The version id a client sees: `null` for the version a non-versioned write made.
 fn version_id(o: &ObjectInfo) -> Option<String> {
-    Some(if o.VersionID.is_empty() { nullVersionID.to_string() } else { o.VersionID.clone() })
+    Some(if o.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { o.version_id.clone() })
 }
 
 fn version_of(cx: &Cx, view: &View, o: &ObjectInfo) -> ObjectVersion {
     ObjectVersion {
-        key: Some(view.enc(&o.Name)),
+        key: Some(view.enc(&o.name)),
         version_id: version_id(o),
-        is_latest: Some(o.IsLatest),
-        last_modified: Some(ts(&o.ModTime)),
-        e_tag: etag(&o.ETag),
-        size: Some(o.Size),
+        is_latest: Some(o.is_latest),
+        last_modified: Some(ts(&o.mod_time)),
+        e_tag: etag(&o.e_tag),
+        size: Some(o.size),
         storage_class: Some(storage_class(cx, o).into()),
         owner: Some(owner()),
         ..Default::default()
@@ -83,10 +83,10 @@ fn version_of(cx: &Cx, view: &View, o: &ObjectInfo) -> ObjectVersion {
 
 fn marker_of(view: &View, o: &ObjectInfo) -> DeleteMarkerEntry {
     DeleteMarkerEntry {
-        key: Some(view.enc(&o.Name)),
+        key: Some(view.enc(&o.name)),
         version_id: version_id(o),
-        is_latest: Some(o.IsLatest),
-        last_modified: Some(ts(&o.ModTime)),
+        is_latest: Some(o.is_latest),
+        last_modified: Some(ts(&o.mod_time)),
         owner: Some(owner()),
     }
 }

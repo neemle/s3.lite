@@ -16,12 +16,12 @@ pub async fn check_key_valid(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str, access_
         Err(code) => return (auth::Credentials::default(), false, code),
     };
     let (claims, code) = check_claims_from_token(auth, ctx, token, &cred);
-    if code != ErrNone {
+    if code != ERR_NONE {
         return (cred, false, code);
     }
-    cred.Claims = claims.clone().unwrap_or_default();
+    cred.claims = claims.clone().unwrap_or_default();
     match owner_of(auth, &cred, claims.as_ref()) {
-        Ok(owner) => (cred, owner, ErrNone),
+        Ok(owner) => (cred, owner, ERR_NONE),
         Err(code) => (cred, false, code),
     }
 }
@@ -29,42 +29,42 @@ pub async fn check_key_valid(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str, access_
 /// The account of an access key: the root account or an IAM account (a disabled one is not usable).
 async fn account(auth: &AuthCtx<'_>, ctx: &Ctx, access_key: &str) -> Verdict<auth::Credentials> {
     let root = auth.iam.active_cred.read().clone();
-    if root.AccessKey == access_key {
+    if root.access_key == access_key {
         return Ok(root);
     }
-    let iam = auth.iam.iam_sys.read().clone().filter(|iam| iam.Initialized()).ok_or(ErrIAMNotInitialized)?;
+    let iam = auth.iam.iam_sys.read().clone().filter(|iam| iam.initialized()).ok_or(ERR_IAM_NOT_INITIALIZED)?;
     // A server that is coming up answers 503 until its IAM is initialized, and clients retry.
-    let (user, found) = iam.CheckKey(ctx, access_key).await.map_err(|_| ErrIAMNotInitialized)?;
-    match (found, user.Credentials.Status == auth::AccountOff) {
-        (true, _) => Ok(user.Credentials),
-        (false, true) => Err(ErrAccessKeyDisabled),
-        (false, false) => Err(ErrInvalidAccessKeyID),
+    let (user, found) = iam.check_key(ctx, access_key).await.map_err(|_| ERR_IAM_NOT_INITIALIZED)?;
+    match (found, user.credentials.status == auth::ACCOUNT_OFF) {
+        (true, _) => Ok(user.credentials),
+        (false, true) => Err(ERR_ACCESS_KEY_DISABLED),
+        (false, false) => Err(ERR_INVALID_ACCESS_KEY_ID),
     }
 }
 
 /// Whether the account is the owner: the root account or one of its (non-replicator) accounts, unless a session policy
 /// narrows it. Root access may be turned off.
 fn owner_of(auth: &AuthCtx<'_>, cred: &auth::Credentials, claims: Option<&HashMap<String, serde_json::Value>>) -> Verdict<bool> {
-    let root = auth.iam.active_cred.read().AccessKey.clone();
-    let owner = cred.AccessKey == root || (cred.ParentUser == root && cred.AccessKey != siteReplicatorSvcAcc);
-    if owner && !auth.cfg.api_config.permitRootAccess() {
-        return Err(ErrAccessKeyDisabled);
+    let root = auth.iam.active_cred.read().access_key.clone();
+    let owner = cred.access_key == root || (cred.parent_user == root && cred.access_key != SITE_REPLICATOR_SVC_ACC);
+    if owner && !auth.cfg.api_config.permit_root_access() {
+        return Err(ERR_ACCESS_KEY_DISABLED);
     }
-    Ok(owner && !claims.is_some_and(|c| c.contains_key(policy::SessionPolicyName)))
+    Ok(owner && !claims.is_some_and(|c| c.contains_key(policy::SESSION_POLICY_NAME)))
 }
 
 /// The rule of the session token of an account that the token itself breaks, if any.
 fn token_rule_broken(token: &str, cred: &auth::Credentials) -> Option<APIErrorCode> {
-    let (temp, service) = (cred.IsTemp(), cred.IsServiceAccount());
-    let same = bool::from(token.as_bytes().ct_eq(cred.SessionToken.as_bytes()));
+    let (temp, service) = (cred.is_temp(), cred.is_service_account());
+    let same = bool::from(token.as_bytes().ct_eq(cred.session_token.as_bytes()));
     let rules = [
         // x-amz-security-token is not allowed for anonymous access
-        (!token.is_empty() && cred.AccessKey.is_empty(), ErrNoAccessKey),
+        (!token.is_empty() && cred.access_key.is_empty(), ERR_NO_ACCESS_KEY),
         // temporary credentials always carry their token, static credentials never do
-        (token.is_empty() && temp && !service, ErrInvalidToken),
-        (!token.is_empty() && !temp, ErrInvalidToken),
+        (token.is_empty() && temp && !service, ERR_INVALID_TOKEN),
+        (!token.is_empty() && !temp, ERR_INVALID_TOKEN),
         // the token of a temporary account must be its own
-        (!service && temp && !same, ErrInvalidToken),
+        (!service && temp && !same, ERR_INVALID_TOKEN),
     ];
     rules.into_iter().find_map(|(broken, code)| broken.then_some(code))
 }
@@ -74,15 +74,15 @@ fn token_rule_broken(token: &str, cred: &auth::Credentials) -> Option<APIErrorCo
 fn token_secret(auth: &AuthCtx<'_>, cred: &auth::Credentials) -> Result<String> {
     let (root_key, mut secret) = {
         let root = auth.iam.active_cred.read();
-        (root.AccessKey.clone(), root.SecretKey.clone())
+        (root.access_key.clone(), root.secret_key.clone())
     };
-    if auth.repl.site_replication_sys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {
-        let signing = getTokenSigningKey(auth)?;
-        if cred.ParentUser != root_key || cred.IsTemp() {
+    if auth.repl.site_replication_sys.is_enabled() && cred.access_key != SITE_REPLICATOR_SVC_ACC {
+        let signing = get_token_signing_key(auth)?;
+        if cred.parent_user != root_key || cred.is_temp() {
             secret = signing;
         }
     }
-    Ok(if cred.IsServiceAccount() { cred.SecretKey.clone() } else { secret })
+    Ok(if cred.is_service_account() { cred.secret_key.clone() } else { secret })
 }
 
 /// The claims of the session token of a request for the account, checked against the rules of the token: the claims when the
@@ -92,19 +92,19 @@ pub fn check_claims_from_token(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str, cred:
         return (None, broken);
     }
     // Expired credentials must return error right away.
-    if cred.IsTemp() && cred.IsExpired() {
-        return (None, toAPIErrorCode(ctx, anyhow::Error::new(AuthTokenError::InvalidAccessKeyID)));
+    if cred.is_temp() && cred.is_expired() {
+        return (None, to_api_error_code(ctx, anyhow::Error::new(AuthTokenError::InvalidAccessKeyID)));
     }
     let secret = match token_secret(auth, cred) {
         Ok(secret) => secret,
-        Err(err) => return (None, toAPIErrorCode(ctx, err)),
+        Err(err) => return (None, to_api_error_code(ctx, err)),
     };
-    let token = if cred.IsServiceAccount() { cred.SessionToken.as_str() } else { token };
+    let token = if cred.is_service_account() { cred.session_token.as_str() } else { token };
     if token.is_empty() {
-        return (Some(HashMap::new()), ErrNone);
+        return (Some(HashMap::new()), ERR_NONE);
     }
-    match getClaimsFromTokenWithSecretWith(auth, token, &secret) {
-        Ok(claims) => (Some(claims.Map().into_iter().collect()), ErrNone),
-        Err(err) => (None, toAPIErrorCode(ctx, err)),
+    match get_claims_from_token_with_secret_with(auth, token, &secret) {
+        Ok(claims) => (Some(claims.map().into_iter().collect()), ERR_NONE),
+        Err(err) => (None, to_api_error_code(ctx, err)),
     }
 }

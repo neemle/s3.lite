@@ -2,7 +2,7 @@
 //! .check/tls/*: Go and Rust nodes next to each other, raw wire captures and grid payloads).
 //! The fixtures under tests/fixtures/go_oracle were written by the Go oracle binary (2 node cluster, plain HTTP).
 use serde_json::Value;
-use s3lite_api::cmd::realtimeMetrics;
+use s3lite_api::cmd::RealtimeMetrics;
 use s3lite_admin_types as admin_types;
 use std::collections::BTreeSet;
 
@@ -14,21 +14,21 @@ const SYS: &str = include_str!("fixtures/go_oracle/healthinfo_sys_go.json");
 #[test]
 fn metric_type_bits_are_the_go_values() {
     let all = [
-        admin_types::MetricsScanner,
-        admin_types::MetricsDisk,
-        admin_types::MetricsOS,
-        admin_types::MetricsBatchJobs,
-        admin_types::MetricsSiteResync,
-        admin_types::MetricNet,
-        admin_types::MetricsMem,
-        admin_types::MetricsCPU,
-        admin_types::MetricsRPC,
-        admin_types::MetricsRuntime,
+        admin_types::METRICS_SCANNER,
+        admin_types::METRICS_DISK,
+        admin_types::METRICS_OS,
+        admin_types::METRICS_BATCH_JOBS,
+        admin_types::METRICS_SITE_RESYNC,
+        admin_types::METRIC_NET,
+        admin_types::METRICS_MEM,
+        admin_types::METRICS_CPU,
+        admin_types::METRICS_RPC,
+        admin_types::METRICS_RUNTIME,
     ];
     for (i, t) in all.iter().enumerate() {
         assert_eq!(t.0, 1 << i, "metric type #{i}");
     }
-    assert_eq!(admin_types::MetricsAll.0, 1023);
+    assert_eq!(admin_types::METRICS_ALL.0, 1023);
 }
 
 fn canon(v: &Value) -> Value {
@@ -63,7 +63,7 @@ fn first_diff(a: &Value, b: &Value, p: &str) -> Option<String> {
 /// ("duplicate field `aggregated`") when a Rust node merged the answer of a Rust peer.
 #[test]
 fn realtime_metrics_round_trip_a_go_payload() {
-    let m: realtimeMetrics = serde_json::from_str(METRICS).expect("Go payload decodes");
+    let m: RealtimeMetrics = serde_json::from_str(METRICS).expect("Go payload decodes");
     let out = serde_json::to_string(&m).unwrap();
     assert_eq!(out.matches("\"aggregated\":").count(), 1, "{}", &out[..200.min(out.len())]);
     let pos = |k: &str| out.find(&format!("\"{k}\":")).unwrap_or_else(|| panic!("no {k}"));
@@ -75,16 +75,16 @@ fn realtime_metrics_round_trip_a_go_payload() {
         panic!("{}", d);
     }
     // a Rust node reads what a Rust node wrote
-    let again: realtimeMetrics = serde_json::from_str(&out).expect("own payload decodes");
+    let again: RealtimeMetrics = serde_json::from_str(&out).expect("own payload decodes");
     assert_eq!(serde_json::to_string(&again).unwrap(), out);
 }
 
 /// Go sends `null` for nil slices / maps: all of them must decode.
 #[test]
 fn realtime_metrics_null_members_decode() {
-    let m: realtimeMetrics =
+    let m: RealtimeMetrics =
         serde_json::from_str(r#"{"errors":null,"hosts":null,"aggregated":{},"by_host":null,"by_disk":null}"#).unwrap();
-    assert!(m.RealtimeMetrics.Hosts.is_empty() && m.ByHost.is_empty());
+    assert!(m.realtime_metrics.hosts.is_empty() && m.by_host.is_empty());
 }
 
 /// TraceInfo.http.*.body is a Go []byte: a base64 string, not an array of numbers; header maps are written key sorted.
@@ -96,15 +96,15 @@ fn trace_info_body_is_base64_and_headers_sorted() {
         h.insert(http::HeaderName::from_static(k), http::HeaderValue::from_static("v"));
     }
     let mut http = admin_types::TraceHTTPStats::default();
-    http.RespInfo.Body = b"<BLOB>".to_vec();
-    http.RespInfo.Headers = h;
-    t.HTTP = Some(http);
+    http.resp_info.body = b"<BLOB>".to_vec();
+    http.resp_info.headers = h;
+    t.http = Some(http);
     let s = serde_json::to_string(&t).unwrap();
     assert!(s.contains("\"body\":\"PEJMT0I+\""), "{}", s);
     let (a, e, z) = (s.find("Accept-Ranges").unwrap(), s.find("Etag").unwrap(), s.find("X-Zed").unwrap());
     assert!(a < e && e < z, "{}", s);
     let back: admin_types::TraceInfo = serde_json::from_str(&s).unwrap();
-    assert_eq!(back.HTTP.unwrap().RespInfo.Body, b"<BLOB>");
+    assert_eq!(back.http.unwrap().resp_info.body, b"<BLOB>");
 }
 
 /// Key paths of a JSON value: objects add `.key`, arrays `[]`.
@@ -147,8 +147,8 @@ fn assert_same_shape(name: &str, rust: Value, optional: &[&str]) {
 /// admin_types.GetProcInfo: every key of the Go output (gopsutil process structs, mem_maps summed, status as a name).
 #[test]
 fn healthinfo_procinfo_has_the_go_shape() {
-    let p = rt().block_on(admin_types::GetProcInfo(&(), "node1:9000"));
-    assert_eq!(p.NodeCommon.Error, "");
+    let p = rt().block_on(admin_types::get_proc_info(&(), "node1:9000"));
+    assert_eq!(p.node_common.error, "");
     let v = serde_json::to_value(&p).unwrap();
     assert!(["running", "sleep"].contains(&v["status"].as_str().unwrap()), "{}", v["status"]);
     let machine_dependent = ["ppid", "children_pids", "is_background", "num_connections", "cpu_percent", "nice"];
@@ -157,16 +157,16 @@ fn healthinfo_procinfo_has_the_go_shape() {
 
 #[test]
 fn healthinfo_sysconfig_services_errors_have_the_go_shape() {
-    let c = rt().block_on(admin_types::GetSysConfig(&(), "node1:9000"));
+    let c = rt().block_on(admin_types::get_sys_config(&(), "node1:9000"));
     let s = serde_json::to_string(&c).unwrap();
     // keys sorted like Go's map encoding
     let pos: Vec<_> = ["proc-cmdline", "rlimit-max", "thp-config", "time-info"].iter().map(|k| s.find(k)).collect();
     assert!(pos.iter().all(std::option::Option::is_some) && pos.windows(2).all(|w| w[0] < w[1]), "{}", s);
     let v = serde_json::to_value(&c).unwrap();
     assert_eq!(keyset(&v["config"]["time-info"]), keyset(&go_sys("config")["config"]["time-info"]));
-    let sv = rt().block_on(admin_types::GetSysServices(&(), "node1:9000"));
+    let sv = rt().block_on(admin_types::get_sys_services(&(), "node1:9000"));
     assert_same_shape("services", serde_json::to_value(&sv).unwrap(), &[]);
-    let se = serde_json::to_value(rt().block_on(admin_types::GetSysErrors(&(), "node1:9000"))).unwrap();
+    let se = serde_json::to_value(rt().block_on(admin_types::get_sys_errors(&(), "node1:9000"))).unwrap();
     let keys = ["$.addr", "$.errors", "$.errors[]", "$.error"];
     let allowed: BTreeSet<String> = keys.iter().map(std::string::ToString::to_string).collect();
     assert!(keyset(&se).is_subset(&allowed));
@@ -175,8 +175,8 @@ fn healthinfo_sysconfig_services_errors_have_the_go_shape() {
 /// Partition keeps Go's key order and has `mount_fs_type` (statfs type name) instead of an invented `name`.
 #[test]
 fn healthinfo_partitions_have_the_go_shape() {
-    let p = rt().block_on(admin_types::GetPartitions(&(), "node1:9000"));
-    assert!(!p.Partitions.is_empty());
+    let p = rt().block_on(admin_types::get_partitions(&(), "node1:9000"));
+    assert!(!p.partitions.is_empty());
     let v = serde_json::to_value(&p).unwrap();
     let mounted = v["partitions"].as_array().unwrap().iter().find(|x| x.get("mountpoint").is_some()).unwrap();
     let got = keyset(mounted);
@@ -197,10 +197,10 @@ fn healthinfo_partitions_have_the_go_shape() {
 /// asked reports Go's `Error getting driver info for <if>: <errno>`.
 #[test]
 fn healthinfo_netinfo_reports_ethtool_errors_like_go() {
-    let n = admin_types::GetNetInfo("node1:9000", "does-not-exist0");
-    let err = &n.NodeCommon.Error;
+    let n = admin_types::get_net_info("node1:9000", "does-not-exist0");
+    let err = &n.node_common.error;
     assert!(err.starts_with("Error getting driver info for does-not-exist0: "), "{}", err);
-    assert_eq!(n.Interface, "does-not-exist0");
+    assert_eq!(n.interface, "does-not-exist0");
     let v = serde_json::to_value(&n).unwrap();
     assert_eq!(keyset(&v), ["$.addr", "$.error", "$.interface"].iter().map(std::string::ToString::to_string).collect());
 }
@@ -208,7 +208,7 @@ fn healthinfo_netinfo_reports_ethtool_errors_like_go() {
 /// DiskMetric / OSMetrics / ScannerMetrics / NetDevLine write Go's json keys (`last_minute`, `rx_bytes` ...).
 #[test]
 fn metrics_structs_use_the_go_json_names() {
-    let m: realtimeMetrics = serde_json::from_str(METRICS).unwrap();
+    let m: RealtimeMetrics = serde_json::from_str(METRICS).unwrap();
     let v = serde_json::to_value(&m).unwrap();
     let a = &v["aggregated"];
     assert!(a["disk"].get("last_minute").is_some() && a["disk"].get("LastMinute").is_none());
@@ -228,10 +228,10 @@ fn go_nil_slices_are_written_as_null() {
     let stats = admin_types::SpeedTestStats::default();
     assert_eq!(serde_json::to_value(&stats).unwrap()["servers"], Value::Null);
     let back: admin_types::SpeedTestStats = serde_json::from_value(serde_json::to_value(&stats).unwrap()).unwrap();
-    assert!(back.Servers.is_empty());
+    assert!(back.servers.is_empty());
     let kvs = s3lite_api::internal::config::KVS::default();
     assert_eq!(serde_json::to_string(&kvs).unwrap(), "null");
     let back: s3lite_api::internal::config::KVS = serde_json::from_str("null").unwrap();
     assert!(back.0.is_empty());
-    assert!(s3lite_admin_types::SubSystems.Contains("cache") && s3lite_admin_types::SubSystems.Contains("credentials"));
+    assert!(s3lite_admin_types::SUB_SYSTEMS.includes("cache") && s3lite_admin_types::SUB_SYSTEMS.includes("credentials"));
 }

@@ -9,16 +9,16 @@ use crate::delete::target;
 use crate::delete_multi_reply::answer;
 use crate::delete_multi_run::{Rules, Sweepers};
 use s3lite_services::cmd::{
-    authorizeRequestWith, checkBucketDeleteMetadata, deleteObjectAction, errorCodeMapExt, goUUIDParseErr, hasReplicationRules, newObjSweeper,
-    trimLeadingSlash, updateReqContext, validateLengthAndChecksum, AuthCtx, DeletedObject, ObjectToDelete, ObjectV,
+    authorize_request_with, check_bucket_delete_metadata, delete_object_action, ErrorCodeMapExt, go_uuid_parse_err, has_replication_rules, new_obj_sweeper,
+    trim_leading_slash, update_req_context, validate_length_and_checksum, AuthCtx, DeletedObject, ObjectToDelete, ObjectV,
 };
 use s3lite_services::internal::bucket::replication;
 use s3lite_services::internal::logger;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::{
-    errorCodes, APIError, ErrEntityTooLarge, ErrMalformedXML, ErrMissingContentLength, ErrMissingContentMD5, ErrNoSuchVersion, ErrNone,
+    ERROR_CODES, APIError, ERR_ENTITY_TOO_LARGE, ERR_MALFORMED_XML, ERR_MISSING_CONTENT_LENGTH, ERR_MISSING_CONTENT_MD5, ERR_NO_SUCH_VERSION, ERR_NONE,
 };
-use s3lite_types::reloc::xl_consts::nullVersionID;
+use s3lite_types::reloc::xl_consts::NULL_VERSION_ID;
 use s3s::dto::{Delete, DeleteObjectsInput, DeleteObjectsOutput};
 use s3s::{S3Request, S3Response, S3Result};
 use std::collections::HashMap;
@@ -62,11 +62,11 @@ pub(crate) async fn delete_objects(req: S3Request<DeleteObjectsInput>) -> S3Resu
     let mut cx = Cx::of("DeleteMultipleObjects", &req, &i.bucket, "")?;
     precheck(&cx)?;
     let requested = requested(&i.delete);
-    let names: Vec<ObjectV> = requested.iter().map(|o| o.ObjectV.clone()).collect();
-    cx.ctx = updateReqContext(&cx.ctx, &names);
+    let names: Vec<ObjectV> = requested.iter().map(|o| o.object_v.clone()).collect();
+    cx.ctx = update_req_context(&cx.ctx, &names);
     // Return Malformed XML as S3 spec if the number of objects is empty.
     if requested.is_empty() || requested.len() > MAX_OBJECTS {
-        return Err(cx.deny(ErrMalformedXML));
+        return Err(cx.deny(ERR_MALFORMED_XML));
     }
     let mut batch = Batch::open(cx, &i.bucket, requested, i.delete.quiet == Some(true)).await?;
     batch.plan().await;
@@ -78,41 +78,41 @@ pub(crate) async fn delete_objects(req: S3Request<DeleteObjectsInput>) -> S3Resu
 fn precheck(cx: &Cx) -> S3Result<()> {
     require_checksum(cx)?;
     if cx.head.content_length <= 0 {
-        return Err(cx.deny(ErrMissingContentLength));
+        return Err(cx.deny(ERR_MISSING_CONTENT_LENGTH));
     }
     if cx.head.content_length > MAX_BODY {
-        return Err(cx.deny(ErrEntityTooLarge));
+        return Err(cx.deny(ERR_ENTITY_TOO_LARGE));
     }
     Ok(())
 }
 
 /// The body of the request must come with a Content-MD5 or a checksum header.
 pub(crate) fn require_checksum(cx: &Cx) -> S3Result<()> {
-    if validateLengthAndChecksum(&mut cx.head.clone()) { Ok(()) } else { Err(cx.deny(ErrMissingContentMD5)) }
+    if validate_length_and_checksum(&mut cx.head.clone()) { Ok(()) } else { Err(cx.deny(ERR_MISSING_CONTENT_MD5)) }
 }
 
 /// The objects of the request; a name that starts with a slash is the name without it.
 fn requested(delete: &Delete) -> Vec<ObjectToDelete> {
-    let named = |o: &s3s::dto::ObjectIdentifier| target(&trimLeadingSlash(&o.key), o.version_id.as_deref().unwrap_or(""));
+    let named = |o: &s3s::dto::ObjectIdentifier| target(&trim_leading_slash(&o.key), o.version_id.as_deref().unwrap_or(""));
     delete.objects.iter().map(named).collect()
 }
 
 /// The error entry of an object that was not deleted (`message` replaces the one of the table).
 pub(crate) fn failure(api: &APIError, object: &ObjectToDelete, message: Option<String>) -> s3s::dto::Error {
     s3s::dto::Error {
-        code: Some(api.Code.clone()),
-        message: Some(message.unwrap_or_else(|| api.Description.clone())),
-        key: non_empty(&object.ObjectName),
-        version_id: non_empty(&object.VersionID),
+        code: Some(api.code.clone()),
+        message: Some(message.unwrap_or_else(|| api.description.clone())),
+        key: non_empty(&object.object_name),
+        version_id: non_empty(&object.version_id),
     }
 }
 
 impl Batch {
     async fn open(cx: Cx, bucket: &str, requested: Vec<ObjectToDelete>, quiet: bool) -> S3Result<Batch> {
-        let replicate = hasReplicationRules(&cx.state.buckets, &cx.ctx, bucket, &requested).await;
-        let (versioning, locks) = checkBucketDeleteMetadata(&cx.state.buckets, bucket).await.map_err(|e| cx.fail(&e))?;
-        let tiered = !cx.state.tiers.tier_config_mgr.Empty();
-        let rules = Rules { versioning: versioning.unwrap_or_default(), locked: locks.LockEnabled, replicate, tiered };
+        let replicate = has_replication_rules(&cx.state.buckets, &cx.ctx, bucket, &requested).await;
+        let (versioning, locks) = check_bucket_delete_metadata(&cx.state.buckets, bucket).await.map_err(|e| cx.fail(&e))?;
+        let tiered = !cx.state.tiers.tier_config_mgr.empty();
+        let rules = Rules { versioning: versioning.unwrap_or_default(), locked: locks.lock_enabled, replicate, tiered };
         let count = requested.len();
         let sweepers: Sweepers = Arc::new(Mutex::new((0..count).map(|_| None).collect()));
         Ok(Batch {
@@ -145,25 +145,25 @@ impl Batch {
         check_version(&object)?;
         // All deletes on directory objects need to be for the null version; decided before the lookup so the retention check
         // reads the version the delete removes.
-        if s3lite_kernel::domain::kernel::objnames::isDirObject(&object.ObjectName) && object.VersionID.is_empty() {
-            object.VersionID = nullVersionID.to_string();
+        if s3lite_kernel::domain::kernel::objnames::is_dir_object(&object.object_name) && object.version_id.is_empty() {
+            object.version_id = NULL_VERSION_ID.to_string();
         }
         // Every physical version delete checks the version's own protection under its mutation lock.
-        if object.VersionID.is_empty() && !self.rules.locked_null(&object) {
+        if object.version_id.is_empty() && !self.rules.locked_null(&object) {
             self.inspect(index, &mut object).await;
         }
         Ok(object)
     }
 
     async fn authorize(&self, object: &ObjectToDelete) -> Result<(), s3s::dto::Error> {
-        if let Some(info) = logger::GetReqInfo(&self.cx.ctx) {
-            info.set_object_name(object.ObjectName.clone());
-            info.set_version_id(object.VersionID.clone());
+        if let Some(info) = logger::get_req_info(&self.cx.ctx) {
+            info.set_object_name(object.object_name.clone());
+            info.set_version_id(object.version_id.clone());
         }
-        let action = deleteObjectAction(&object.VersionID);
-        match authorizeRequestWith(&AuthCtx::of(self.cx.state), &self.cx.ctx, &self.cx.head, action).await {
-            ErrNone => Ok(()),
-            code => Err(failure(&errorCodes.ToAPIErr(code), object, None)),
+        let action = delete_object_action(&object.version_id);
+        match authorize_request_with(&AuthCtx::of(self.cx.state), &self.cx.ctx, &self.cx.head, action).await {
+            ERR_NONE => Ok(()),
+            code => Err(failure(&ERROR_CODES.to_api_err(code), object, None)),
         }
     }
 
@@ -174,11 +174,11 @@ impl Batch {
             return;
         }
         let mut opts = self.rules.options(object);
-        if self.rules.tiered && object.VersionID.is_empty() && opts.VersionSuspended {
-            opts.VersionID = nullVersionID.to_string();
+        if self.rules.tiered && object.version_id.is_empty() && opts.version_suspended {
+            opts.version_id = NULL_VERSION_ID.to_string();
         }
-        let (cx, name) = (&self.cx, &object.ObjectName);
-        let (stored, gerr) = match cx.objects.GetObjectInfo(&cx.ctx, &self.bucket, name, opts.clone()).await {
+        let (cx, name) = (&self.cx, &object.object_name);
+        let (stored, gerr) = match cx.objects.get_object_info(&cx.ctx, &self.bucket, name, opts.clone()).await {
             Ok(oi) => (oi, None),
             Err(e) => (ObjectInfo::default(), Some(e)),
         };
@@ -191,9 +191,9 @@ impl Batch {
     }
 
     fn track_tier(&self, index: usize, object: &ObjectToDelete, opts: &s3lite_ports::cmd::object_api_interface::ObjectOptions, stored: &ObjectInfo) {
-        let mut sweeper = newObjSweeper(&self.bucket, &object.ObjectName);
-        sweeper.WithVersion(&opts.VersionID).WithVersioning(opts.Versioned, opts.VersionSuspended);
-        sweeper.SetTransitionState(stored.TransitionedObject.clone());
+        let mut sweeper = new_obj_sweeper(&self.bucket, &object.object_name);
+        sweeper.with_version(&opts.version_id).with_versioning(opts.versioned, opts.version_suspended);
+        sweeper.set_transition_state(stored.transitioned_object.clone());
         self.sweepers.lock().unwrap_or_else(std::sync::PoisonError::into_inner)[index] = Some(sweeper);
     }
 
@@ -204,19 +204,19 @@ impl Batch {
         opts: &s3lite_ports::cmd::object_api_interface::ObjectOptions,
         stored: (&ObjectInfo, Option<&anyhow::Error>),
     ) {
-        let scope = crate::delete_scope::Scope::new(&self.cx, &self.bucket, &object.ObjectName);
-        let probe = target(&object.ObjectName, &object.VersionID);
+        let scope = crate::delete_scope::Scope::new(&self.cx, &self.bucket, &object.object_name);
+        let probe = target(&object.object_name, &object.version_id);
         let dsc = scope.decide_for(&probe, opts, stored).await;
-        if !dsc.ReplicateAny() {
+        if !dsc.replicate_any() {
             return;
         }
-        if object.VersionID.is_empty() {
-            object.DeleteMarkerReplicationStatus = dsc.PendingStatus();
+        if object.version_id.is_empty() {
+            object.delete_marker_replication_status = dsc.pending_status();
         } else {
-            object.VersionPurgeStatus = replication::VersionPurgePending.clone();
-            object.VersionPurgeStatuses = dsc.PendingStatus();
+            object.version_purge_status = replication::VERSION_PURGE_PENDING.clone();
+            object.version_purge_statuses = dsc.pending_status();
         }
-        object.ReplicateDecisionStr = dsc.String();
+        object.replicate_decision_str = dsc.string();
     }
 
     /// An object named twice is deleted once and answered twice.
@@ -235,11 +235,11 @@ impl Batch {
 
 /// A version id must be the null version or a UUID.
 fn check_version(object: &ObjectToDelete) -> Result<(), s3s::dto::Error> {
-    let version = &object.VersionID;
-    if version.is_empty() || version == nullVersionID || uuid::Uuid::parse_str(version).is_ok() {
+    let version = &object.version_id;
+    if version.is_empty() || version == NULL_VERSION_ID || uuid::Uuid::parse_str(version).is_ok() {
         return Ok(());
     }
-    let api = errorCodes.ToAPIErr(ErrNoSuchVersion);
-    let message = format!("{} ({})", api.Description, goUUIDParseErr(version));
+    let api = ERROR_CODES.to_api_err(ERR_NO_SUCH_VERSION);
+    let message = format!("{} ({})", api.description, go_uuid_parse_err(version));
     Err(failure(&api, object, Some(message)))
 }

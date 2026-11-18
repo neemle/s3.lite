@@ -14,13 +14,13 @@ impl Rfc3339Time {
     fn key(&self) -> (i64, u32) {
         (self.secs, self.nanos)
     }
-    pub fn Equal(&self, o: &Rfc3339Time) -> bool {
+    pub fn equal(&self, o: &Rfc3339Time) -> bool {
         self.key() == o.key()
     }
-    pub fn Before(&self, o: &Rfc3339Time) -> bool {
+    pub fn before(&self, o: &Rfc3339Time) -> bool {
         self.key() < o.key()
     }
-    pub fn After(&self, o: &Rfc3339Time) -> bool {
+    pub fn after(&self, o: &Rfc3339Time) -> bool {
         self.key() > o.key()
     }
 }

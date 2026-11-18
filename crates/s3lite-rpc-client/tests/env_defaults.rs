@@ -2,7 +2,7 @@
 //! and a custom host is a value of its own (nothing is installed process-wide, so both live in this binary).
 use s3lite_ctx::Ctx;
 use s3lite_grid::internal::grid;
-use s3lite_rpc_client::cmd::{newPeerRESTClient, newPeerRestClients, newlockRESTClient};
+use s3lite_rpc_client::cmd::{new_peer_rest_client, new_peer_rest_clients, newlock_rest_client};
 use s3lite_rpc_client::{DefaultRpcClientHost, RpcClientHost};
 use std::sync::Arc;
 use std::time::Duration;
@@ -41,14 +41,14 @@ fn the_default_host_is_a_node_that_has_not_started() {
 #[tokio::test]
 async fn clients_without_a_transport_fail_with_errors_not_panics() {
     let host: Arc<dyn RpcClientHost> = Arc::new(DefaultRpcClientHost);
-    let peer = newPeerRESTClient(&s3lite_kernel::domain::kernel::net::MustParseHost("127.0.0.1:9"), "", host.clone());
-    let err = peer.CommitBinary(&gctx()).await.unwrap_err();
+    let peer = new_peer_rest_client(&s3lite_kernel::domain::kernel::net::must_parse_host("127.0.0.1:9"), "", host.clone());
+    let err = peer.commit_binary(&gctx()).await.unwrap_err();
     assert!(err.to_string().contains("internode transport is not initialized"), "{err}");
 
-    let ep = s3lite_types::cmd::NewEndpoint("http://127.0.0.1:9/disk").unwrap();
-    let lock = newlockRESTClient(ep, host.as_ref());
-    assert!(!lock.IsOnline(), "no lock grid: offline");
-    assert_eq!(lock.String(), "", "and no remote to name");
+    let ep = s3lite_types::cmd::new_endpoint("http://127.0.0.1:9/disk").unwrap();
+    let lock = newlock_rest_client(ep, host.as_ref());
+    assert!(!lock.is_online(), "no lock grid: offline");
+    assert_eq!(lock.string(), "", "and no remote to name");
 }
 
 #[test]
@@ -60,6 +60,6 @@ fn a_custom_host_is_a_value_of_its_own() {
     assert!(custom.internode_transport().is_none(), "unset methods keep their default");
     // single node: no peers whatever the endpoints are; the distributed flag is the host's
     let eps = s3lite_types::cmd::EndpointServerPools::default();
-    let (remote, all) = newPeerRestClients(&eps, default);
+    let (remote, all) = new_peer_rest_clients(&eps, default);
     assert!(remote.is_empty() && all.is_empty());
 }

@@ -4,83 +4,83 @@ use s3lite_policy::domain::policy::condition::*;
 use s3lite_policy::domain::policy::*;
 
 fn allows(body: &str, a: &Args) -> bool {
-    statement(body).IsAllowed(a)
+    statement(body).is_allowed(a)
 }
 
 const GET_IN_B: &str = r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#;
 
 #[test]
 fn allow_statement_matches_action_and_resource() {
-    assert!(allows(GET_IN_B, &args(GetObjectAction, "b", "o")));
-    assert!(allows(GET_IN_B, &args(GetObjectAction, "b", "/o")), "a leading slash of the object is not doubled");
-    assert!(allows(GET_IN_B, &args(GetObjectAction, "b", "deep/er/o")));
-    assert!(!allows(GET_IN_B, &args(GetObjectAction, "c", "o")), "other bucket");
-    assert!(!allows(GET_IN_B, &args(PutObjectAction, "b", "o")), "other action");
+    assert!(allows(GET_IN_B, &args(GET_OBJECT_ACTION, "b", "o")));
+    assert!(allows(GET_IN_B, &args(GET_OBJECT_ACTION, "b", "/o")), "a leading slash of the object is not doubled");
+    assert!(allows(GET_IN_B, &args(GET_OBJECT_ACTION, "b", "deep/er/o")));
+    assert!(!allows(GET_IN_B, &args(GET_OBJECT_ACTION, "c", "o")), "other bucket");
+    assert!(!allows(GET_IN_B, &args(PUT_OBJECT_ACTION, "b", "o")), "other action");
 }
 
 #[test]
 fn deny_statement_inverts_the_check() {
     let deny = r#"{"Effect":"Deny","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#;
-    assert!(!allows(deny, &args(GetObjectAction, "b", "o")), "matching request is denied");
-    assert!(allows(deny, &args(GetObjectAction, "c", "o")), "a deny that does not match does not deny");
-    assert!(allows(deny, &args(PutObjectAction, "b", "o")));
+    assert!(!allows(deny, &args(GET_OBJECT_ACTION, "b", "o")), "matching request is denied");
+    assert!(allows(deny, &args(GET_OBJECT_ACTION, "c", "o")), "a deny that does not match does not deny");
+    assert!(allows(deny, &args(PUT_OBJECT_ACTION, "b", "o")));
 }
 
 #[test]
 fn not_action_and_not_resource() {
     let not_action = r#"{"Effect":"Allow","NotAction":["s3:PutObject"],"Resource":["arn:aws:s3:::*"]}"#;
-    assert!(allows(not_action, &args(GetObjectAction, "b", "o")));
-    assert!(!allows(not_action, &args(PutObjectAction, "b", "o")));
+    assert!(allows(not_action, &args(GET_OBJECT_ACTION, "b", "o")));
+    assert!(!allows(not_action, &args(PUT_OBJECT_ACTION, "b", "o")));
     let not_resource = r#"{"Effect":"Allow","Action":["s3:GetObject"],"NotResource":["arn:aws:s3:::secret/*"]}"#;
-    assert!(allows(not_resource, &args(GetObjectAction, "b", "o")));
-    assert!(!allows(not_resource, &args(GetObjectAction, "secret", "o")));
+    assert!(allows(not_resource, &args(GET_OBJECT_ACTION, "b", "o")));
+    assert!(!allows(not_resource, &args(GET_OBJECT_ACTION, "secret", "o")));
     // an Allow without Resource covers every resource
     let no_resource = r#"{"Effect":"Allow","Action":["s3:GetObject"]}"#;
-    assert!(allows(no_resource, &args(GetObjectAction, "any", "thing")));
+    assert!(allows(no_resource, &args(GET_OBJECT_ACTION, "any", "thing")));
 }
 
 #[test]
 fn conditions_are_part_of_the_check() {
     let body = r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"],
         "Condition":{"IpAddress":{"aws:SourceIp":["10.0.0.0/8"]}}}"#;
-    assert!(allows(body, &args_cv(GetObjectAction, "b", "o", cv(&[("SourceIp", &["10.1.2.3"])]))));
-    assert!(!allows(body, &args_cv(GetObjectAction, "b", "o", cv(&[("SourceIp", &["192.168.0.1"])]))));
-    assert!(!allows(body, &args(GetObjectAction, "b", "o")), "no value, no match");
+    assert!(allows(body, &args_cv(GET_OBJECT_ACTION, "b", "o", cv(&[("SourceIp", &["10.1.2.3"])]))));
+    assert!(!allows(body, &args_cv(GET_OBJECT_ACTION, "b", "o", cv(&[("SourceIp", &["192.168.0.1"])]))));
+    assert!(!allows(body, &args(GET_OBJECT_ACTION, "b", "o")), "no value, no match");
 }
 
 #[test]
 fn resource_variables_use_the_request_conditions() {
     let body = r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::home/${aws:username}/*"]}"#;
-    assert!(allows(body, &args_cv(GetObjectAction, "home", "alice/f", cv(&[("username", &["alice"])]))));
-    assert!(!allows(body, &args_cv(GetObjectAction, "home", "bob/f", cv(&[("username", &["alice"])]))));
+    assert!(allows(body, &args_cv(GET_OBJECT_ACTION, "home", "alice/f", cv(&[("username", &["alice"])]))));
+    assert!(!allows(body, &args_cv(GET_OBJECT_ACTION, "home", "bob/f", cv(&[("username", &["alice"])]))));
 }
 
 #[test]
 fn bucket_level_requests_get_a_trailing_slash() {
     // ListBucket is a bucket level action: the resource "b" matches "arn:aws:s3:::b" and "arn:aws:s3:::b/*"
     let list = r#"{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::b/*"]}"#;
-    assert!(allows(list, &args(ListBucketAction, "b", "")), "the historical bucket/ form is matched");
+    assert!(allows(list, &args(LIST_BUCKET_ACTION, "b", "")), "the historical bucket/ form is matched");
     let exact = r#"{"Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::b"]}"#;
-    assert!(allows(exact, &args(ListBucketAction, "b", "")));
+    assert!(allows(exact, &args(LIST_BUCKET_ACTION, "b", "")));
     // the "/" sentinel: no bucket and no object
     let any = r#"{"Effect":"Allow","Action":["s3:ListAllMyBuckets"],"Resource":["arn:aws:s3:::*"]}"#;
-    assert!(allows(any, &args(ListAllMyBucketsAction, "", "")));
+    assert!(allows(any, &args(LIST_ALL_MY_BUCKETS_ACTION, "", "")));
 }
 
 #[test]
 fn sensitive_bucket_writes_are_not_granted_by_object_only_patterns() {
     // with the legacy shim off (the default) "bucket/*" no longer authorises PutBucketPolicy on the bucket itself
     let object_only = r#"{"Effect":"Allow","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::b/*"]}"#;
-    assert!(!allows(object_only, &args(PutBucketPolicyAction, "b", "")));
+    assert!(!allows(object_only, &args(PUT_BUCKET_POLICY_ACTION, "b", "")));
     let both = r#"{"Effect":"Allow","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::b","arn:aws:s3:::b/*"]}"#;
-    assert!(allows(both, &args(PutBucketPolicyAction, "b", "")));
+    assert!(allows(both, &args(PUT_BUCKET_POLICY_ACTION, "b", "")));
     let star = r#"{"Effect":"Allow","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::*"]}"#;
-    assert!(allows(star, &args(PutBucketPolicyAction, "b", "")));
+    assert!(allows(star, &args(PUT_BUCKET_POLICY_ACTION, "b", "")));
     // a Deny keeps the historical form: the object-only pattern still denies the bucket write
     let deny = r#"{"Effect":"Deny","Action":["s3:PutBucketPolicy"],"Resource":["arn:aws:s3:::b/*"]}"#;
-    assert!(!allows(deny, &args(PutBucketPolicyAction, "b", "")));
+    assert!(!allows(deny, &args(PUT_BUCKET_POLICY_ACTION, "b", "")));
     // object level writes are unaffected
-    assert!(allows(r#"{"Effect":"Allow","Action":["s3:PutObject"],"Resource":["arn:aws:s3:::b/*"]}"#, &args(PutObjectAction, "b", "o")));
+    assert!(allows(r#"{"Effect":"Allow","Action":["s3:PutObject"],"Resource":["arn:aws:s3:::b/*"]}"#, &args(PUT_OBJECT_ACTION, "b", "o")));
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn admin_statements_ignore_resources_unless_bucket_scoped() {
 #[test]
 fn sts_statements_ignore_resources() {
     let sts = r#"{"Effect":"Allow","Action":["sts:AssumeRole"],"Resource":["arn:aws:s3:::x/*"]}"#;
-    assert!(allows(sts, &args(AssumeRoleAction, "other", "o")));
+    assert!(allows(sts, &args(ASSUME_ROLE_ACTION, "other", "o")));
 }
 
 #[test]
@@ -116,13 +116,13 @@ fn kms_statements_use_the_slash_sentinel_and_key_resources() {
 fn table_statements_map_data_path_requests_to_table_resources() {
     let body = r#"{"Effect":"Allow","Action":["s3tables:GetTableData"],"Resource":["arn:aws:s3tables:::bucket/wh/table/*"]}"#;
     // a plain S3 read of an object below the table is implicitly covered
-    assert!(allows(body, &args(GetObjectAction, "wh", "tbl/data/part-0")));
-    assert!(!allows(body, &args(GetObjectAction, "other", "tbl/data/part-0")));
-    assert!(!allows(body, &args(GetObjectAction, "", "tbl/data")), "no bucket: cannot be a table request");
-    assert!(!allows(body, &args(GetObjectAction, "wh", "")), "no object: cannot be a table request");
-    assert!(!allows(body, &args(ListBucketAction, "wh", "")));
+    assert!(allows(body, &args(GET_OBJECT_ACTION, "wh", "tbl/data/part-0")));
+    assert!(!allows(body, &args(GET_OBJECT_ACTION, "other", "tbl/data/part-0")));
+    assert!(!allows(body, &args(GET_OBJECT_ACTION, "", "tbl/data")), "no bucket: cannot be a table request");
+    assert!(!allows(body, &args(GET_OBJECT_ACTION, "wh", "")), "no object: cannot be a table request");
+    assert!(!allows(body, &args(LIST_BUCKET_ACTION, "wh", "")));
     // a request that already names a table resource is used as is
-    assert!(allows(body, &args(GetObjectAction, "bucket", "wh/table/t1")));
+    assert!(allows(body, &args(GET_OBJECT_ACTION, "bucket", "wh/table/t1")));
     assert!(allows(body, &args(Action("s3tables:GetTableData"), "bucket", "wh/table/t1")));
 }
 
@@ -145,8 +145,8 @@ fn a_valid_statement_of_every_namespace_validates() {
         r#"{"Effect":"Allow","Action":["s3vectors:PutVectors"],"Resource":["arn:aws:s3:::vb/*"]}"#,
     ] {
         let st = statement(body);
-        assert!(st.Validate().is_ok(), "{body}: {:?}", st.Validate());
-        assert!(st.ValidateStrict().is_ok(), "{body}: {:?}", st.ValidateStrict());
+        assert!(st.ensure_valid().is_ok(), "{body}: {:?}", st.ensure_valid());
+        assert!(st.validate_strict().is_ok(), "{body}: {:?}", st.validate_strict());
     }
 }
 
@@ -196,32 +196,32 @@ fn admin_validation_errors() {
         "unsupported condition keys '[s3:prefix]' used for action 'admin:Heal'"
     );
     // a wildcard admin action is a valid action but has no condition key entry of its own: any key is unsupported
-    assert!(statement(r#"{"Effect":"Allow","Action":["admin:Hea*"]}"#).Validate().is_ok());
+    assert!(statement(r#"{"Effect":"Allow","Action":["admin:Hea*"]}"#).ensure_valid().is_ok());
     assert_eq!(
         invalid(r#"{"Effect":"Allow","Action":["admin:Hea*"],"Condition":{"StringEquals":{"aws:username":["a"]}}}"#),
         "unsupported condition keys '[aws:username]' used for action 'admin:Hea*'"
     );
-    assert!(statement(r#"{"Effect":"Allow","Action":["admin:Heal"],"Condition":{"StringEquals":{"aws:username":["a"]}}}"#).Validate().is_ok());
+    assert!(statement(r#"{"Effect":"Allow","Action":["admin:Heal"],"Condition":{"StringEquals":{"aws:username":["a"]}}}"#).ensure_valid().is_ok());
 }
 
 #[test]
 fn admin_strict_validation() {
     let both = r#"{"Effect":"Allow","Action":["admin:CreateUser"],"Resource":["arn:aws:s3:::a"],"NotResource":["arn:aws:s3:::b"]}"#;
-    assert!(statement(both).Validate().is_ok(), "the lenient path accepts it");
+    assert!(statement(both).ensure_valid().is_ok(), "the lenient path accepts it");
     assert_eq!(
-        statement(both).ValidateStrict().unwrap_err().to_string(),
+        statement(both).validate_strict().unwrap_err().to_string(),
         "Resource and NotResource cannot be specified in the same admin statement"
     );
     let bad_resource = r#"{"Effect":"Allow","Action":["admin:Heal"],"Resource":["arn:aws:s3tables:::b/*"]}"#;
-    assert!(statement(bad_resource).Validate().is_ok());
+    assert!(statement(bad_resource).ensure_valid().is_ok());
     assert_eq!(
-        statement(bad_resource).ValidateStrict().unwrap_err().to_string(),
+        statement(bad_resource).validate_strict().unwrap_err().to_string(),
         "resource 'arn:aws:s3tables:::b/*' type is not S3"
     );
     let bare = r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::"]}"#;
-    assert!(statement(bare).ValidateStrict().unwrap_err().to_string().contains("an ARN prefix with no resource"));
+    assert!(statement(bare).validate_strict().unwrap_err().to_string().contains("an ARN prefix with no resource"));
     let not_bare = r#"{"Effect":"Allow","Action":["s3:GetObject"],"NotResource":["arn:aws:s3:::"]}"#;
-    assert!(statement(not_bare).ValidateStrict().is_err());
+    assert!(statement(not_bare).validate_strict().is_err());
 }
 
 #[test]
@@ -266,52 +266,52 @@ fn table_and_vectors_validation_errors() {
 
 #[test]
 fn constructors_fill_the_matching_fields() {
-    let actions = NewActionSet(GetObjectAction);
-    let resources = NewResourceStrings(&["b/*"]);
-    let funcs = NewFunctions(());
-    let st = NewStatement(ID::from("sid"), Allow, actions.clone(), resources.clone(), funcs.clone());
-    assert_eq!((st.SID.String(), st.Effect), ("sid".to_string(), Allow));
-    assert_eq!(st.Actions, actions);
-    assert_eq!(st.Resources, resources);
-    assert!(st.NotActions.is_empty() && st.NotResources.is_empty() && st.Conditions.is_empty());
-    assert!(st.Validate().is_ok());
-    assert!(st.IsAllowed(&args(GetObjectAction, "b", "o")));
-    assert!(st.IsAllowedPtr(&args(GetObjectAction, "b", "o")));
+    let actions = new_action_set(GET_OBJECT_ACTION);
+    let resources = new_resource_strings(&["b/*"]);
+    let funcs = new_functions(());
+    let st = new_statement(ID::from("sid"), ALLOW, actions.clone(), resources.clone(), funcs.clone());
+    assert_eq!((st.sid.string(), st.effect), ("sid".to_string(), ALLOW));
+    assert_eq!(st.actions, actions);
+    assert_eq!(st.resources, resources);
+    assert!(st.not_actions.is_empty() && st.not_resources.is_empty() && st.conditions.is_empty());
+    assert!(st.ensure_valid().is_ok());
+    assert!(st.is_allowed(&args(GET_OBJECT_ACTION, "b", "o")));
+    assert!(st.is_allowed_ptr(&args(GET_OBJECT_ACTION, "b", "o")));
 
-    let nr = NewStatementWithNotResource(ID::default(), Deny, actions.clone(), resources.clone(), funcs.clone());
-    assert!(nr.NotResources == resources && nr.Resources.is_empty());
-    assert!(nr.Validate().is_ok());
-    let na = NewStatementWithNotAction(ID::default(), Allow, actions.clone(), resources, funcs);
-    assert!(na.NotActions == actions && na.Actions.is_empty());
-    assert!(na.Validate().is_ok());
+    let nr = new_statement_with_not_resource(ID::default(), DENY, actions.clone(), resources.clone(), funcs.clone());
+    assert!(nr.not_resources == resources && nr.resources.is_empty());
+    assert!(nr.ensure_valid().is_ok());
+    let na = new_statement_with_not_action(ID::default(), ALLOW, actions.clone(), resources, funcs);
+    assert!(na.not_actions == actions && na.actions.is_empty());
+    assert!(na.ensure_valid().is_ok());
 }
 
 #[test]
 fn statement_equality_and_clone() {
     let a = statement(GET_IN_B);
     let b = statement(GET_IN_B);
-    assert!(a.Equals(&b));
+    assert!(a.equals(&b));
     assert_eq!(a, b);
-    assert_eq!(a.Clone(), a);
+    assert_eq!(a.duplicate(), a);
     let other = statement(r#"{"Effect":"Allow","Action":["s3:PutObject"],"Resource":["arn:aws:s3:::b/*"]}"#);
-    assert!(!a.Equals(&other));
+    assert!(!a.equals(&other));
     let deny = statement(r#"{"Effect":"Deny","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#);
-    assert!(!a.Equals(&deny), "the effect is part of the identity");
+    assert!(!a.equals(&deny), "the effect is part of the identity");
     let with_cond = statement(
         r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"],"Condition":{"Bool":{"aws:SecureTransport":["true"]}}}"#,
     );
-    assert!(!a.Equals(&with_cond));
+    assert!(!a.equals(&with_cond));
     let not_res = statement(r#"{"Effect":"Allow","Action":["s3:GetObject"],"NotResource":["arn:aws:s3:::b/*"]}"#);
-    assert!(!a.Equals(&not_res));
+    assert!(!a.equals(&not_res));
     let not_act = statement(r#"{"Effect":"Allow","NotAction":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"]}"#);
-    assert!(!a.Equals(&not_act));
+    assert!(!a.equals(&not_act));
 }
 
 #[test]
 fn legacy_toggle_is_off_by_default() {
     // the process-wide switch is only changed by tests/legacy_shim.rs (a separate process)
     let object_only = r#"{"Effect":"Allow","Action":["s3:PutBucketVersioning"],"Resource":["arn:aws:s3:::b/*"]}"#;
-    assert!(!allows(object_only, &args(PutBucketVersioningAction, "b", "")));
+    assert!(!allows(object_only, &args(PUT_BUCKET_VERSIONING_ACTION, "b", "")));
 }
 
 #[test]
@@ -320,8 +320,8 @@ fn key_sets_of_a_statement_list_every_condition_key() {
         r#"{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::b/*"],
             "Condition":{"StringEquals":{"aws:username":["a"]},"Bool":{"aws:SecureTransport":["true"]}}}"#,
     );
-    let keys = st.Conditions.Keys();
-    assert!(keys.Contains(&AWSUsername.ToKey()));
-    assert!(keys.Contains(&AWSSecureTransport.ToKey()));
-    assert_eq!(keys.ToSlice().len(), 2);
+    let keys = st.conditions.key_list();
+    assert!(keys.includes(&AWS_USERNAME.to_key()));
+    assert!(keys.includes(&AWS_SECURE_TRANSPORT.to_key()));
+    assert_eq!(keys.to_slice().len(), 2);
 }

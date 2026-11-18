@@ -9,7 +9,7 @@ use std::io::Read;
 // (GNU AGPLv3, see original source header)
 
 /// bytes.Index
-fn bytes_Index(s: &[u8], sep: &[u8]) -> isize {
+fn bytes_index(s: &[u8], sep: &[u8]) -> isize {
     if sep.is_empty() {
         return 0;
     }
@@ -23,15 +23,15 @@ fn bytes_Index(s: &[u8], sep: &[u8]) -> isize {
 }
 
 /// recordTransform will convert records to always have newline records.
-pub(crate) struct recordTransform {
+pub(crate) struct RecordTransform {
     pub reader: Box<dyn Read + Send>,
     // recordDelimiter can be up to 2 characters.
-    pub recordDelimiter: Vec<u8>,
-    pub oneByte: Vec<u8>,
-    pub useOneByte: bool,
+    pub record_delimiter: Vec<u8>,
+    pub one_byte: Vec<u8>,
+    pub use_one_byte: bool,
 }
 
-impl Read for recordTransform {
+impl Read for RecordTransform {
     /// Read: Go's (n, err) pair maps to Ok(n) / Err(err); io.EOF is Ok(0).
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         let rr = self;
@@ -42,60 +42,60 @@ impl Read for recordTransform {
         }
 
         // Do nothing if record-delimiter is already newline.
-        if rr.recordDelimiter.as_slice() == b"\n" {
+        if rr.record_delimiter.as_slice() == b"\n" {
             return Ok(n);
         }
 
         // Change record delimiters to newline.
-        if rr.recordDelimiter.len() == 1 {
-            replaceDelimiter(p, &rr.recordDelimiter);
+        if rr.record_delimiter.len() == 1 {
+            replace_delimiter(p, &rr.record_delimiter);
             return Ok(n);
         }
 
         // 2 characters...
-        let n = collapseDelimiter(p, &rr.recordDelimiter, n);
-        Ok(rr.finishSplitDelimiter(p, n))
+        let n = collapse_delimiter(p, &rr.record_delimiter, n);
+        Ok(rr.finish_split_delimiter(p, n))
     }
 }
 
-impl recordTransform {
+impl RecordTransform {
     // reads the next bytes of the input into `p`, after the byte kept from the previous read (if any)
     fn fill(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        if !self.useOneByte {
+        if !self.use_one_byte {
             return self.reader.read(p);
         }
-        p[0] = self.oneByte[0];
-        self.useOneByte = false;
+        p[0] = self.one_byte[0];
+        self.use_one_byte = false;
         Ok(self.reader.read(&mut p[1..])? + 1)
     }
 
     // A two-byte delimiter may be cut in half at the end of the block: look at the next byte to find out.
-    fn finishSplitDelimiter(&mut self, p: &mut [u8], n: usize) -> usize {
-        if p[n - 1] != self.recordDelimiter[0] {
+    fn finish_split_delimiter(&mut self, p: &mut [u8], n: usize) -> usize {
+        if p[n - 1] != self.record_delimiter[0] {
             return n;
         }
 
-        match self.reader.read(&mut self.oneByte) {
+        match self.reader.read(&mut self.one_byte) {
             Err(_) => return n, // TODO(port): Go returns (n, err) together
             Ok(0) => return n,  // io.EOF: Go returns (n, io.EOF) together
             Ok(_) => {}
         }
 
-        if self.oneByte[0] == self.recordDelimiter[1] {
+        if self.one_byte[0] == self.record_delimiter[1] {
             p[n - 1] = b'\n';
             return n;
         }
 
-        self.useOneByte = true;
+        self.use_one_byte = true;
         n
     }
 }
 
 // every occurrence of the one-byte record delimiter becomes a newline
-fn replaceDelimiter(p: &mut [u8], delimiter: &[u8]) {
+fn replace_delimiter(p: &mut [u8], delimiter: &[u8]) {
     let mut idx: usize = 0;
     while idx < p.len() {
-        let i = bytes_Index(&p[idx..], delimiter);
+        let i = bytes_index(&p[idx..], delimiter);
         if i < 0 {
             break;
         }
@@ -106,11 +106,11 @@ fn replaceDelimiter(p: &mut [u8], delimiter: &[u8]) {
 
 // every two-byte record delimiter becomes one newline; returns the shortened length `n` of the data.
 // p = append(p[:idx+1], p[idx+2:]...) shrinks the slice in place; plen tracks len(p).
-fn collapseDelimiter(p: &mut [u8], delimiter: &[u8], mut n: usize) -> usize {
+fn collapse_delimiter(p: &mut [u8], delimiter: &[u8], mut n: usize) -> usize {
     let mut plen: usize = p.len();
     let mut idx: usize = 0;
     while idx < plen {
-        let i = bytes_Index(&p[idx..plen], delimiter);
+        let i = bytes_index(&p[idx..plen], delimiter);
         if i < 0 {
             break;
         }

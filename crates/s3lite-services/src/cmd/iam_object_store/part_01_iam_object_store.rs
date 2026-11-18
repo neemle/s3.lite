@@ -15,33 +15,33 @@ use crate::domain::kernel::pathx;
 pub struct IAMObjectStore {
     // Protect access to storage within the current server.
     // sync.RWMutex (embedded) + *iamCache (embedded): the lock owns the cache.
-    pub iamCache: Arc<parking_lot::RwLock<iamCache>>,
-    pub index: Arc<iamRevisionIndex>,
+    pub iam_cache: Arc<parking_lot::RwLock<IamCache>>,
+    pub index: Arc<IamRevisionIndex>,
 
-    pub usersSysType: UsersSysType,
+    pub users_sys_type: UsersSysType,
 
-    pub objAPI: Option<Arc<dyn ObjectLayer>>,
+    pub obj_api: Option<Arc<dyn ObjectLayer>>,
 
     pub auth: AuthCtx<'static>,
 }
 
-pub fn newIAMObjectStore(objAPI: Option<Arc<dyn ObjectLayer>>, usersSysType: UsersSysType, auth: AuthCtx<'static>) -> IAMObjectStore {
-    let mut cache = newIamCache();
-    let index = Arc::new(iamRevisionIndex::default());
+pub fn new_iam_object_store(obj_api: Option<Arc<dyn ObjectLayer>>, users_sys_type: UsersSysType, auth: AuthCtx<'static>) -> IAMObjectStore {
+    let mut cache = new_iam_cache();
+    let index = Arc::new(IamRevisionIndex::default());
     // store.revisions = &store.index
     cache.revisions = Some(index.clone());
     
     IAMObjectStore {
-        iamCache: Arc::new(parking_lot::RwLock::new(cache)),
+        iam_cache: Arc::new(parking_lot::RwLock::new(cache)),
         index: index,
-        objAPI: objAPI,
-        usersSysType: usersSysType,
+        obj_api: obj_api,
+        users_sys_type: users_sys_type,
         auth,
     }
 }
 
 // decryptData
-pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8>> {
+pub async fn decrypt_data_with(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], obj_path: &str) -> Result<Vec<u8>> {
     let sys = auth.rt.sys_dirs();
     if let Some(err) = ctx.err() {
         return Err(err.into());
@@ -50,14 +50,14 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
         return Ok(data.to_vec());
     }
 
-    let mut err = match s3lite_crypto::internal::crypto::legacy_payload::DecryptData(&auth.iam.active_cred.read().String(), std::io::Cursor::new(data.to_vec())) {
+    let mut err = match s3lite_crypto::internal::crypto::legacy_payload::decrypt_data(&auth.iam.active_cred.read().string(), std::io::Cursor::new(data.to_vec())) {
         Ok(pdata) => return Ok(pdata),
         Err(e) => e,
     };
     let gkms = auth.cfg.kms.read().clone();
     if let Some(gkms) = gkms {
-        match config::DecryptBytes(&gkms, data, &kms::Context::from([
-            (sys.meta().to_string(), pathx::join(&[sys.meta(), objPath])),
+        match config::decrypt_bytes(&gkms, data, &kms::Context::from([
+            (sys.meta().to_string(), pathx::join(&[sys.meta(), obj_path])),
         ])).await {
             Ok(pdata) => return Ok(pdata),
             Err(_) => {}
@@ -66,8 +66,8 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
         if let Some(err) = ctx.err() {
             return Err(err.into());
         }
-        match config::DecryptBytes(&gkms, data, &kms::Context::from([
-            (sys.meta().to_string(), objPath.to_string()),
+        match config::decrypt_bytes(&gkms, data, &kms::Context::from([
+            (sys.meta().to_string(), obj_path.to_string()),
         ])).await {
             Ok(pdata) => return Ok(pdata),
             Err(e) => err = e,
@@ -84,11 +84,11 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
 // The drives must not be asked about such a key: on an erasure set each one
 // fails with its own ENAMETOOLONG path error, the errors never agree, and the
 // object layer reports a read or write quorum failure instead of the length.
-pub(crate) fn iamConfigNameUnstorable(objPath: &str, sys: &SysDirs) -> bool {
-    if checkBucketAndObjectNames(&Ctx::background(), sys, sys.meta(), objPath).is_err() {
+pub(crate) fn iam_config_name_unstorable(obj_path: &str, sys: &SysDirs) -> bool {
+    if check_bucket_and_object_names(&Ctx::background(), sys, sys.meta(), obj_path).is_err() {
         return false;
     }
-    for component in objPath.split(SlashSeparator) { // strings.SplitSeq
+    for component in obj_path.split(SLASH_SEPARATOR) { // strings.SplitSeq
         if component.len() > 255 && component.chars().count() == component.len() {
             return true;
         }

@@ -8,41 +8,41 @@ use super::*;
 
 // probeHealth runs one HealthCheckFn call. A panic inside the callback counts as a failed probe: in Go the process
 // would die, here the reconnect task must not end silently, because the client would then stay offline forever.
-async fn probeHealth(c: &Arc<Client>) -> bool {
+async fn probe_health(c: &Arc<Client>) -> bool {
     use futures::FutureExt;
-    let check = c.HealthCheckFn.as_ref().unwrap().clone();
+    let check = c.health_check_fn.as_ref().unwrap().clone();
     std::panic::AssertUnwindSafe(async move { check().await }).catch_unwind().await.unwrap_or(false)
 }
 
 impl Client {
-    pub(crate) fn runHealthCheck(self: &Arc<Self>) -> bool {
+    pub(crate) fn run_health_check(self: &Arc<Self>) -> bool {
         // Start goroutine that will attempt to reconnect.
         // If server is already trying to reconnect this will have no effect.
-        if self.HealthCheckFn.is_some() && self.connected.compare_exchange(online, offline, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+        if self.health_check_fn.is_some() && self.connected.compare_exchange(ONLINE, OFFLINE, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
             let c = self.clone();
             tokio::spawn(async move {
-                let mut backOff = exponentialBackoffWait(
-                    rand::rngs::StdRng::seed_from_u64(unixNano(SystemTime::now()) as u64),
+                let mut back_off = exponential_backoff_wait(
+                    rand::rngs::StdRng::seed_from_u64(unix_nano(SystemTime::now()) as u64),
                     Duration::from_millis(200),
                     Duration::from_secs(30),
                 );
 
                 let mut attempt: u32 = 0;
                 loop {
-                    if c.connected.load(Ordering::SeqCst) == closed {
+                    if c.connected.load(Ordering::SeqCst) == CLOSED {
                         return;
                     }
-                    if probeHealth(&c).await {
-                        if c.connected.compare_exchange(offline, online, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                    if probe_health(&c).await {
+                        if c.connected.compare_exchange(OFFLINE, ONLINE, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
                             let now = SystemTime::now();
-                            let disconnected = now.duration_since(c.LastConn()).unwrap_or_default();
-                            restLogEvent(&Ctx::background(), "healthcheck", "Client '%s' re-connected in %s", &[&c.url.to_string(), &format!("{:?}", disconnected)]);
-                            c.lastConn.store(unixNano(now), Ordering::SeqCst);
+                            let disconnected = now.duration_since(c.last_conn()).unwrap_or_default();
+                            rest_log_event(&Ctx::background(), "healthcheck", "Client '%s' re-connected in %s", &[&c.url.to_string(), &format!("{:?}", disconnected)]);
+                            c.last_conn.store(unix_nano(now), Ordering::SeqCst);
                         }
                         return;
                     }
                     attempt += 1;
-                    tokio::time::sleep(backOff(attempt)).await;
+                    tokio::time::sleep(back_off(attempt)).await;
                 }
             });
             return true;
@@ -53,14 +53,14 @@ impl Client {
     /// MarkOffline - will mark a client as being offline and spawns
     /// a goroutine that will attempt to reconnect if HealthCheckFn is set.
     /// returns true if the node changed state from online to offline
-    pub fn MarkOffline(self: &Arc<Self>, err: &Error) -> bool {
+    pub fn mark_offline(self: &Arc<Self>, err: &Error) -> bool {
         {
-            let _g = self.RWMutex.write();
-            *self.lastErr.lock() = Some(err.to_string());
-            *self.lastErrTime.lock() = SystemTime::now();
-            self.lastConn.store(unixNano(SystemTime::now()), Ordering::SeqCst);
+            let _g = self.rw_mutex.write();
+            *self.last_err.lock() = Some(err.to_string());
+            *self.last_err_time.lock() = SystemTime::now();
+            self.last_conn.store(unix_nano(SystemTime::now()), Ordering::SeqCst);
         }
 
-        self.runHealthCheck()
+        self.run_health_check()
     }
 }

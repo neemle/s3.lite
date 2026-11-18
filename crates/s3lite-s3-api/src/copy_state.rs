@@ -8,25 +8,25 @@ use crate::put_lock;
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::GetObjectInfoFn;
 use s3lite_services::cmd::{
-    authorizeRequestWithTagsWith, filterReplicationStatusMetadata, newObjSweeper, objSweeper,
-    replicaStoredObjectInfo, storedObjectLockState, withScopedReqObject, AuthCtx, ObjectInfoMustReplicate, TagCtx,
+    authorize_request_with_tags_with, filter_replication_status_metadata, new_obj_sweeper, ObjSweeper,
+    replica_stored_object_info, stored_object_lock_state, with_scoped_req_object, AuthCtx, ObjectInfoMustReplicate, TagCtx,
 };
 use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::crypto;
 use s3lite_services::internal::bucket::replication;
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::ObjectInfo;
-use s3lite_types::reloc::api_errors::{APIErrorCode, ErrInvalidCopyDest};
-use s3lite_types::reloc::replication::{ObjectLockLegalHoldTimestamp, ObjectLockRetentionTimestamp, TaggingTimestamp};
-use s3lite_types::reloc::reserved::{ReservedMetadataPrefix, ReservedMetadataPrefixLower};
+use s3lite_types::reloc::api_errors::{APIErrorCode, ERR_INVALID_COPY_DEST};
+use s3lite_types::reloc::replication::{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP, OBJECT_LOCK_RETENTION_TIMESTAMP, TAGGING_TIMESTAMP};
+use s3lite_types::reloc::reserved::{RESERVED_METADATA_PREFIX, RESERVED_METADATA_PREFIX_LOWER};
 use s3s::S3Result;
 use std::sync::Arc;
 
 /// PutObject on the destination with the given tags as the request tags of the policy.
 pub(crate) async fn authorize_tags(w: &Write, tags: &str) -> APIErrorCode {
     let auth = AuthCtx::of(w.state);
-    withScopedReqObject(&w.cx.ctx, &w.bucket, &w.key, "", || {
-        authorizeRequestWithTagsWith(&auth, &w.cx.ctx, &w.head, policy::PutObjectAction, TagCtx { existing: "", request: Some(tags) })
+    with_scoped_req_object(&w.cx.ctx, &w.bucket, &w.key, "", || {
+        authorize_request_with_tags_with(&auth, &w.cx.ctx, &w.head, policy::PUT_OBJECT_ACTION, TagCtx { existing: "", request: Some(tags) })
     })
     .await
 }
@@ -37,14 +37,14 @@ fn info_fn(w: &Write, lock: &Lock) -> GetObjectInfoFn {
     Arc::new(move |_ctx, bucket, object, mut opts| {
         let (objects, ctx) = (objects.clone(), ctx.clone());
         Box::pin(async move {
-            opts.NoLock = true;
-            objects.GetObjectInfo(&ctx, &bucket, &object, opts).await
+            opts.no_lock = true;
+            objects.get_object_info(&ctx, &bucket, &object, opts).await
         })
     })
 }
 
 fn stamp_key(name: &str) -> String {
-    format!("{ReservedMetadataPrefixLower}{name}")
+    format!("{RESERVED_METADATA_PREFIX_LOWER}{name}")
 }
 
 impl Job {
@@ -53,7 +53,7 @@ impl Job {
     pub(crate) async fn state(&mut self, lock: &Lock) -> S3Result<()> {
         let info = info_fn(&self.w, lock);
         let stored = self.stored_info(&info).await?;
-        let stored_lock = storedObjectLockState(&stored.UserDefined);
+        let stored_lock = stored_object_lock_state(&stored.user_defined);
         self.metadata_and_tags(&stored).await?;
         self.apply_object_lock(&info, stored_lock).await?;
         self.apply_replication().await;
@@ -66,26 +66,26 @@ impl Job {
         if !self.w.trust.replica {
             return Ok(ObjectInfo::default());
         }
-        let (ctx, version) = (&self.w.cx.ctx, &self.dst_opts.VersionID);
-        replicaStoredObjectInfo(ctx, info, &self.w.bucket, &self.w.key, version).await.map_err(|e| self.w.fail(&e))
+        let (ctx, version) = (&self.w.cx.ctx, &self.dst_opts.version_id);
+        replica_stored_object_info(ctx, info, &self.w.bucket, &self.w.key, version).await.map_err(|e| self.w.fail(&e))
     }
 
     async fn metadata_and_tags(&mut self, stored: &ObjectInfo) -> S3Result<()> {
         let local_stamp = if self.same { stored_stamp(&self.info) } else { String::new() };
-        self.info.UserDefined = destination_metadata(&self.w, &self.info.UserDefined)?;
-        let tags = destination_tags(&self.w, &self.info.UserTags)?;
+        self.info.user_defined = destination_metadata(&self.w, &self.info.user_defined)?;
+        let tags = destination_tags(&self.w, &self.info.user_tags)?;
         let stored_stamp = stored_stamp(stored);
         let state = TagState {
             tags: &tags,
-            stored_tags: &stored.UserTags,
+            stored_tags: &stored.user_tags,
             stored_stamp: &stored_stamp,
             local_stamp: &local_stamp,
-            source_stamp: self.dst_opts.ReplicationSourceTaggingTimestamp.clone(),
+            source_stamp: self.dst_opts.replication_source_tagging_timestamp.clone(),
         };
-        stamp_tags(&mut self.info.UserDefined, self.dst_opts.ReplicationRequest, &state);
+        stamp_tags(&mut self.info.user_defined, self.dst_opts.replication_request, &state);
         self.authorize_final_tags().await?;
         // an SSE-C rotation snapshot of the reserved keys must not bring the old stamp back over the accepted state
-        self.enc_meta.remove(&stamp_key(TaggingTimestamp));
+        self.enc_meta.remove(&stamp_key(TAGGING_TIMESTAMP));
         self.clean_reserved();
         Ok(())
     }
@@ -95,8 +95,8 @@ impl Job {
         if tag_replace(&self.w.head.headers) {
             return Ok(());
         }
-        let tags = self.info.UserDefined.get(s3lite_services::internal::http::AmzObjectTagging).cloned().unwrap_or_default();
-        if tags == self.info.UserTags {
+        let tags = self.info.user_defined.get(s3lite_services::internal::http::AMZ_OBJECT_TAGGING).cloned().unwrap_or_default();
+        if tags == self.info.user_tags {
             return Ok(());
         }
         verdict(authorize_tags(&self.w, &tags).await)
@@ -105,19 +105,19 @@ impl Job {
     /// Replication status and the lock state of the source never travel with a copy; only the addressed destination and the
     /// incoming update may order a replica.
     fn clean_reserved(&mut self) {
-        let metadata = filterReplicationStatusMetadata(&self.info.UserDefined).into_owned();
-        let mut metadata = objectlock::FilterObjectLockMetadata(&metadata, true, true);
-        metadata.remove(&stamp_key(ObjectLockRetentionTimestamp));
-        metadata.remove(&stamp_key(ObjectLockLegalHoldTimestamp));
-        self.info.UserDefined = metadata;
+        let metadata = filter_replication_status_metadata(&self.info.user_defined).into_owned();
+        let mut metadata = objectlock::filter_object_lock_metadata(&metadata, true, true);
+        metadata.remove(&stamp_key(OBJECT_LOCK_RETENTION_TIMESTAMP));
+        metadata.remove(&stamp_key(OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP));
+        self.info.user_defined = metadata;
     }
 
-    async fn apply_object_lock(&mut self, info: &GetObjectInfoFn, stored_lock: s3lite_services::cmd::objectLockState) -> S3Result<()> {
+    async fn apply_object_lock(&mut self, info: &GetObjectInfoFn, stored_lock: s3lite_services::cmd::ObjectLockState) -> S3Result<()> {
         let replica = self.w.trust.replica;
         let lock = put_lock::check(&self.w, info, replica).await?;
-        let source = (self.dst_opts.ReplicationSourceRetentionTimestamp.clone(), self.dst_opts.ReplicationSourceLegalholdTimestamp.clone());
-        put_lock::apply(&mut self.info.UserDefined, stored_lock, replica, lock, source);
-        self.dst_opts.ReplicaLockReconcile = replica && !self.dst_opts.VersionID.is_empty();
+        let source = (self.dst_opts.replication_source_retention_timestamp.clone(), self.dst_opts.replication_source_legalhold_timestamp.clone());
+        put_lock::apply(&mut self.info.user_defined, stored_lock, replica, lock, source);
+        self.dst_opts.replica_lock_reconcile = replica && !self.dst_opts.version_id.is_empty();
         if replica {
             self.sync_enc_meta_stamps();
         }
@@ -126,9 +126,9 @@ impl Job {
 
     /// A trusted replica's decision is authoritative: the encryption snapshot agrees with it.
     fn sync_enc_meta_stamps(&mut self) {
-        for name in [ObjectLockRetentionTimestamp, ObjectLockLegalHoldTimestamp] {
+        for name in [OBJECT_LOCK_RETENTION_TIMESTAMP, OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP] {
             let key = stamp_key(name);
-            match self.info.UserDefined.get(&key) {
+            match self.info.user_defined.get(&key) {
                 Some(v) => self.enc_meta.insert(key, v.clone()),
                 None => self.enc_meta.remove(&key),
             };
@@ -137,58 +137,58 @@ impl Job {
 
     async fn apply_replication(&mut self) {
         if self.w.trust.replica {
-            replica_markers(&mut self.info.UserDefined);
+            replica_markers(&mut self.info.user_defined);
         }
-        let op = if self.info.metadataOnly { replication::MetadataReplicationType } else { replication::ObjectReplicationType };
-        let mopts = self.info.getMustReplicateOptions(op, &self.dst_opts);
-        put_lock::stamp_replication(&self.w, &mut self.info.UserDefined, mopts).await;
+        let op = if self.info.metadata_only { replication::METADATA_REPLICATION_TYPE } else { replication::OBJECT_REPLICATION_TYPE };
+        let mopts = self.info.get_must_replicate_options(op, &self.dst_opts);
+        put_lock::stamp_replication(&self.w, &mut self.info.user_defined, mopts).await;
     }
 
     /// The compression entries describe the bytes that are stored: the new ones when the data is rewritten, the source's
     /// when only the metadata changes; the encryption metadata is merged in and nothing sensitive is stored.
     fn apply_compression(&mut self) {
-        let metadata_only = self.info.metadataOnly && !self.info.Legacy && !self.dst_opts.WantServerSideChecksumType.IsSet();
-        let rewrites = s3lite_services::cmd::copyRewritesObjectData(metadata_only, &self.copy_src_opts(), &self.dst_opts);
-        let prefix = ReservedMetadataPrefix;
+        let metadata_only = self.info.metadata_only && !self.info.legacy && !self.dst_opts.want_server_side_checksum_type.is_set();
+        let rewrites = s3lite_services::cmd::copy_rewrites_object_data(metadata_only, &self.copy_src_opts(), &self.dst_opts);
+        let prefix = RESERVED_METADATA_PREFIX;
         if rewrites && self.compress {
-            let algorithm = s3lite_types::reloc::misc::compressionAlgorithmV2.to_string();
-            self.info.UserDefined.insert(format!("{prefix}compression"), algorithm);
-            self.info.UserDefined.insert(format!("{prefix}actual-size"), self.actual.to_string());
+            let algorithm = s3lite_types::reloc::misc::COMPRESSION_ALGORITHM_V2.to_string();
+            self.info.user_defined.insert(format!("{prefix}compression"), algorithm);
+            self.info.user_defined.insert(format!("{prefix}actual-size"), self.actual.to_string());
         } else if rewrites {
-            self.info.UserDefined.remove(&format!("{prefix}compression"));
-            self.info.UserDefined.remove(&format!("{prefix}actual-size"));
+            self.info.user_defined.remove(&format!("{prefix}compression"));
+            self.info.user_defined.remove(&format!("{prefix}actual-size"));
         } else {
-            self.info.UserDefined.extend(self.source_compression.clone());
+            self.info.user_defined.extend(self.source_compression.clone());
         }
-        self.info.UserDefined.extend(self.enc_meta.clone());
-        crypto::RemoveSensitiveEntries(&mut self.info.UserDefined);
+        self.info.user_defined.extend(self.enc_meta.clone());
+        crypto::remove_sensitive_entries(&mut self.info.user_defined);
     }
 
     /// A copy onto itself needs REPLACE (of the metadata or the tags) or a new encryption key; a legacy source and a requested
     /// server-side checksum rewrite the data.
     fn finish_checks(&mut self) -> S3Result<()> {
-        if self.info.Legacy {
-            self.info.metadataOnly = false;
+        if self.info.legacy {
+            self.info.metadata_only = false;
         }
         let h = &self.w.head.headers;
-        let changes = meta_replace(h) || tag_replace(h) || crypto::Requested(h) || crypto::IsSourceEncrypted(&self.info.UserDefined);
-        if !changes && self.info.metadataOnly && self.src_opts.VersionID.is_empty() {
-            return Err(from_code(ErrInvalidCopyDest));
+        let changes = meta_replace(h) || tag_replace(h) || crypto::requested(h) || crypto::is_source_encrypted(&self.info.user_defined);
+        if !changes && self.info.metadata_only && self.src_opts.version_id.is_empty() {
+            return Err(from_code(ERR_INVALID_COPY_DEST));
         }
-        if self.dst_opts.WantServerSideChecksumType.IsSet() {
-            self.info.metadataOnly = false;
+        if self.dst_opts.want_server_side_checksum_type.is_set() {
+            self.info.metadata_only = false;
         }
         Ok(())
     }
 
     /// The sweeper that removes the tiered copy of the version this copy replaces.
-    pub(crate) async fn sweeper(&self, lock: &Lock) -> objSweeper {
-        let mut sweeper = newObjSweeper(&self.w.bucket, &self.w.key);
-        sweeper.WithVersioning(self.dst_opts.Versioned, self.dst_opts.VersionSuspended);
-        if !self.info.metadataOnly && !self.w.state.tiers.tier_config_mgr.Empty() {
+    pub(crate) async fn sweeper(&self, lock: &Lock) -> ObjSweeper {
+        let mut sweeper = new_obj_sweeper(&self.w.bucket, &self.w.key);
+        sweeper.with_versioning(self.dst_opts.versioned, self.dst_opts.version_suspended);
+        if !self.info.metadata_only && !self.w.state.tiers.tier_config_mgr.empty() {
             let (info, ctx) = (info_fn(&self.w, lock), self.w.cx.ctx.clone());
-            if let Ok(goi) = info(ctx, self.w.bucket.clone(), self.w.key.clone(), sweeper.GetOpts()).await {
-                sweeper.SetTransitionState(goi.TransitionedObject.clone());
+            if let Ok(goi) = info(ctx, self.w.bucket.clone(), self.w.key.clone(), sweeper.get_opts()).await {
+                sweeper.set_transition_state(goi.transitioned_object.clone());
             }
         }
         sweeper

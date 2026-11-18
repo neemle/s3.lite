@@ -5,15 +5,15 @@
 #![warn(unused_must_use)]
 use crate::prelude::*;
 
-pub const SseGenericHeader: &str = "X-Amz-Server-Side-Encryption";
-pub const SseKmsKeyID: &str = "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id";
-pub const SseEncryptionContext: &str = "X-Amz-Server-Side-Encryption-Context";
-pub const SseCustomerAlgorithm: &str = "X-Amz-Server-Side-Encryption-Customer-Algorithm";
-pub const SseCustomerKey: &str = "X-Amz-Server-Side-Encryption-Customer-Key";
-pub const SseCustomerKeyMD5: &str = "X-Amz-Server-Side-Encryption-Customer-Key-Md5";
-pub const SseCopyCustomerAlgorithm: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Algorithm";
-pub const SseCopyCustomerKey: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key";
-pub const SseCopyCustomerKeyMD5: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key-Md5";
+pub const SSE_GENERIC_HEADER: &str = "X-Amz-Server-Side-Encryption";
+pub const SSE_KMS_KEY_ID: &str = "X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id";
+pub const SSE_ENCRYPTION_CONTEXT: &str = "X-Amz-Server-Side-Encryption-Context";
+pub const SSE_CUSTOMER_ALGORITHM: &str = "X-Amz-Server-Side-Encryption-Customer-Algorithm";
+pub const SSE_CUSTOMER_KEY: &str = "X-Amz-Server-Side-Encryption-Customer-Key";
+pub const SSE_CUSTOMER_KEY_MD5: &str = "X-Amz-Server-Side-Encryption-Customer-Key-Md5";
+pub const SSE_COPY_CUSTOMER_ALGORITHM: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Algorithm";
+pub const SSE_COPY_CUSTOMER_KEY: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key";
+pub const SSE_COPY_CUSTOMER_KEY_MD5: &str = "X-Amz-Copy-Source-Server-Side-Encryption-Customer-Key-Md5";
 
 // Type is the type of server-side-encryption
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,7 +27,7 @@ pub enum Type {
 }
 
 impl Type {
-    pub fn String(&self) -> &'static str {
+    pub fn string(&self) -> &'static str {
         match self {
             Type::SSEC => "SSE-C",
             Type::KMS => "KMS",
@@ -46,7 +46,7 @@ pub enum ServerSide {
     // SSE-S3 (AES256)
     S3,
     // SSE-KMS: key id (may be empty = default key) and the base64(JSON) encoded encryption context.
-    Kms { keyID: String, context: Option<String> },
+    Kms { key_id: String, context: Option<String> },
     // SSE-C: customer provided 256 bit key.
     C { key: Vec<u8> },
     // SSE-C used as the *source* of a copy operation.
@@ -55,7 +55,7 @@ pub enum ServerSide {
 
 impl ServerSide {
     // Type returns the server-side-encryption method.
-    pub fn Type(&self) -> Type {
+    pub fn type_(&self) -> Type {
         match self {
             ServerSide::S3 => Type::S3,
             ServerSide::Kms { .. } => Type::KMS,
@@ -64,48 +64,48 @@ impl ServerSide {
     }
 
     // GetKeyID returns the KMS key id.
-    pub fn GetKeyID(&self) -> String {
+    pub fn get_key_id(&self) -> String {
         match self {
-            ServerSide::Kms { keyID, .. } => keyID.clone(),
+            ServerSide::Kms { key_id, .. } => key_id.clone(),
             _ => String::new(),
         }
     }
 
     // Marshal adds encryption headers to the provided HTTP headers. It marshals encryption headers
     // for SSE-C copy-source variants using the copy-source header names.
-    pub fn Marshal(&self, h: &mut HashMap<String, String>) {
+    pub fn marshal(&self, h: &mut HashMap<String, String>) {
         match self {
             ServerSide::S3 => {
-                h.insert(SseGenericHeader.to_string(), "AES256".to_string());
+                h.insert(SSE_GENERIC_HEADER.to_string(), "AES256".to_string());
             }
-            ServerSide::Kms { keyID, context } => {
-                h.insert(SseGenericHeader.to_string(), "aws:kms".to_string());
-                if keyID != "" {
-                    h.insert(SseKmsKeyID.to_string(), keyID.clone());
+            ServerSide::Kms { key_id, context } => {
+                h.insert(SSE_GENERIC_HEADER.to_string(), "aws:kms".to_string());
+                if key_id != "" {
+                    h.insert(SSE_KMS_KEY_ID.to_string(), key_id.clone());
                 }
                 if let Some(ctx) = context {
-                    h.insert(SseEncryptionContext.to_string(), ctx.clone());
+                    h.insert(SSE_ENCRYPTION_CONTEXT.to_string(), ctx.clone());
                 }
             }
             ServerSide::C { key } => {
                 let sum = md5_sum(key);
-                h.insert(SseCustomerAlgorithm.to_string(), "AES256".to_string());
-                h.insert(SseCustomerKey.to_string(), base64::engine::general_purpose::STANDARD.encode(key));
-                h.insert(SseCustomerKeyMD5.to_string(), base64::engine::general_purpose::STANDARD.encode(sum));
+                h.insert(SSE_CUSTOMER_ALGORITHM.to_string(), "AES256".to_string());
+                h.insert(SSE_CUSTOMER_KEY.to_string(), base64::engine::general_purpose::STANDARD.encode(key));
+                h.insert(SSE_CUSTOMER_KEY_MD5.to_string(), base64::engine::general_purpose::STANDARD.encode(sum));
             }
             ServerSide::CCopy { key } => {
                 let sum = md5_sum(key);
-                h.insert(SseCopyCustomerAlgorithm.to_string(), "AES256".to_string());
-                h.insert(SseCopyCustomerKey.to_string(), base64::engine::general_purpose::STANDARD.encode(key));
-                h.insert(SseCopyCustomerKeyMD5.to_string(), base64::engine::general_purpose::STANDARD.encode(sum));
+                h.insert(SSE_COPY_CUSTOMER_ALGORITHM.to_string(), "AES256".to_string());
+                h.insert(SSE_COPY_CUSTOMER_KEY.to_string(), base64::engine::general_purpose::STANDARD.encode(key));
+                h.insert(SSE_COPY_CUSTOMER_KEY_MD5.to_string(), base64::engine::general_purpose::STANDARD.encode(sum));
             }
         }
     }
 
     // MarshalHeader is Marshal into any header-like container exposing Set(k, v).
-    pub fn MarshalTo<F: FnMut(&str, &str)>(&self, mut set: F) {
+    pub fn marshal_to<F: FnMut(&str, &str)>(&self, mut set: F) {
         let mut m = HashMap::new();
-        self.Marshal(&mut m);
+        self.marshal(&mut m);
         for (k, v) in m.iter() {
             set(k, v);
         }
@@ -120,7 +120,7 @@ fn md5_sum(data: &[u8]) -> Vec<u8> {
 }
 
 // NewSSE returns a server-side-encryption using S3 managed keys.
-pub fn NewSSE() -> ServerSide {
+pub fn new_sse() -> ServerSide {
     ServerSide::S3
 }
 
@@ -145,7 +145,7 @@ impl KMSContext for &HashMap<String, String> {
 }
 
 // NewSSEKMS returns a new server-side-encryption using SSE-KMS and the provided Key Id and context.
-pub fn NewSSEKMS<C: KMSContext>(keyID: &str, context: C) -> Result<ServerSide> {
+pub fn new_ssekms<C: KMSContext>(key_id: &str, context: C) -> Result<ServerSide> {
     let ctx = match context.into_context() {
         None => None,
         Some(m) => {
@@ -155,12 +155,12 @@ pub fn NewSSEKMS<C: KMSContext>(keyID: &str, context: C) -> Result<ServerSide> {
             Some(base64::engine::general_purpose::STANDARD.encode(b))
         }
     };
-    Ok(ServerSide::Kms { keyID: keyID.to_string(), context: ctx })
+    Ok(ServerSide::Kms { key_id: key_id.to_string(), context: ctx })
 }
 
 // NewSSEC returns a new server-side-encryption using SSE-C and the provided key.
 // The key must be 32 bytes long.
-pub fn NewSSEC(key: &[u8]) -> Result<ServerSide> {
+pub fn new_ssec(key: &[u8]) -> Result<ServerSide> {
     if key.len() != 32 {
         return Err(anyhow!("encrypt: SSE-C key must be 256 bit long"));
     }
@@ -169,7 +169,7 @@ pub fn NewSSEC(key: &[u8]) -> Result<ServerSide> {
 
 // SSECopy transforms a SSE-C encryption into a SSE-C copy encryption. This is required for SSE-C key
 // rotation or a SSE-C copy where the source and the destination should be encrypted.
-pub fn SSECopy(sse: ServerSide) -> ServerSide {
+pub fn sse_copy(sse: ServerSide) -> ServerSide {
     match sse {
         ServerSide::C { key } => ServerSide::CCopy { key },
         other => other,
@@ -178,7 +178,7 @@ pub fn SSECopy(sse: ServerSide) -> ServerSide {
 
 // SSE transforms a SSE-C copy encryption into a SSE-C encryption. It is the inverse of SSECopy(...).
 // If the provided sse is no SSE-C copy encryption, SSE returns sse unmodified.
-pub fn SSE(sse: Option<ServerSide>) -> Option<ServerSide> {
+pub fn sse(sse: Option<ServerSide>) -> Option<ServerSide> {
     match sse {
         Some(ServerSide::CCopy { key }) => Some(ServerSide::C { key }),
         other => other,
@@ -186,4 +186,4 @@ pub fn SSE(sse: Option<ServerSide>) -> Option<ServerSide> {
 }
 
 // DefaultPbkdf2Iterations is the PBKDF2 iteration count used by the client-side cbc helpers.
-pub const DefaultPbkdf2Iterations: u32 = 4096;
+pub const DEFAULT_PBKDF2_ITERATIONS: u32 = 4096;

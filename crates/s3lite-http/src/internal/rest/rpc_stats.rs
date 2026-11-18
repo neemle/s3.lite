@@ -26,41 +26,41 @@ use std::time::Instant;
 pub(crate) struct GlobalStats {
     pub errs: AtomicU64,
 
-    pub tcpDialErrs: AtomicU64,
-    pub tcpDialCount: AtomicU64,
-    pub tcpDialTotalDur: AtomicU64,
-    pub tcpTimeForFirstByteTotalDur: AtomicU64,
+    pub tcp_dial_errs: AtomicU64,
+    pub tcp_dial_count: AtomicU64,
+    pub tcp_dial_total_dur: AtomicU64,
+    pub tcp_time_for_first_byte_total_dur: AtomicU64,
 }
 
-pub(crate) static globalStats: GlobalStats = GlobalStats {
+pub(crate) static GLOBAL_STATS: GlobalStats = GlobalStats {
     errs: AtomicU64::new(0),
-    tcpDialErrs: AtomicU64::new(0),
-    tcpDialCount: AtomicU64::new(0),
-    tcpDialTotalDur: AtomicU64::new(0),
-    tcpTimeForFirstByteTotalDur: AtomicU64::new(0),
+    tcp_dial_errs: AtomicU64::new(0),
+    tcp_dial_count: AtomicU64::new(0),
+    tcp_dial_total_dur: AtomicU64::new(0),
+    tcp_time_for_first_byte_total_dur: AtomicU64::new(0),
 };
 
 /// RPCStats holds information about the DHCP/TCP metrics and errors
 #[derive(Debug, Clone, Default)]
 pub struct RPCStats {
-    pub Errs: u64,
+    pub errs: u64,
 
-    pub DialAvgDuration: u64,
-    pub TTFBAvgDuration: u64,
-    pub DialErrs: u64,
+    pub dial_avg_duration: u64,
+    pub ttfb_avg_duration: u64,
+    pub dial_errs: u64,
 }
 
 /// GetRPCStats returns RPC stats, include calls errors and dhcp/tcp metrics
-pub fn GetRPCStats() -> RPCStats {
+pub fn get_rpc_stats() -> RPCStats {
     let mut s = RPCStats {
-        Errs: globalStats.errs.load(Ordering::SeqCst),
-        DialErrs: globalStats.tcpDialErrs.load(Ordering::SeqCst),
+        errs: GLOBAL_STATS.errs.load(Ordering::SeqCst),
+        dial_errs: GLOBAL_STATS.tcp_dial_errs.load(Ordering::SeqCst),
         ..Default::default()
     };
-    let v = globalStats.tcpDialCount.load(Ordering::SeqCst);
+    let v = GLOBAL_STATS.tcp_dial_count.load(Ordering::SeqCst);
     if v > 0 {
-        s.DialAvgDuration = globalStats.tcpDialTotalDur.load(Ordering::SeqCst) / v;
-        s.TTFBAvgDuration = globalStats.tcpTimeForFirstByteTotalDur.load(Ordering::SeqCst) / v;
+        s.dial_avg_duration = GLOBAL_STATS.tcp_dial_total_dur.load(Ordering::SeqCst) / v;
+        s.ttfb_avg_duration = GLOBAL_STATS.tcp_time_for_first_byte_total_dur.load(Ordering::SeqCst) / v;
     }
     s
 }
@@ -68,36 +68,36 @@ pub fn GetRPCStats() -> RPCStats {
 /// Hooks equivalent to httptrace.ClientTrace; the transport is expected to call these.
 #[expect(dead_code, reason = "httptrace hooks are attached to the request but the transport does not call them yet")]
 pub(crate) struct ClientTrace {
-    pub GotFirstResponseByte: Box<dyn Fn() + Send + Sync>,
-    pub ConnectStart: Box<dyn Fn(&str, &str) + Send + Sync>,
-    pub ConnectDone: Box<dyn Fn(&str, &str, Option<&anyhow::Error>) + Send + Sync>,
+    pub got_first_response_byte: Box<dyn Fn() + Send + Sync>,
+    pub connect_start: Box<dyn Fn(&str, &str) + Send + Sync>,
+    pub connect_done: Box<dyn Fn(&str, &str, Option<&anyhow::Error>) + Send + Sync>,
 }
 
 /// Return a function which update the global stats related to tcp connections
-pub(crate) fn setupReqStatsUpdate(req: HttpRequest) -> (HttpRequest, Box<dyn FnOnce() + Send>) {
-    let dialStart = Arc::new(AtomicI64::new(0));
-    let dialEnd = Arc::new(AtomicI64::new(0));
+pub(crate) fn setup_req_stats_update(req: HttpRequest) -> (HttpRequest, Box<dyn FnOnce() + Send>) {
+    let dial_start = Arc::new(AtomicI64::new(0));
+    let dial_end = Arc::new(AtomicI64::new(0));
     let start = Instant::now();
-    let nowNanos = || -> i64 {
+    let now_nanos = || -> i64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos() as i64)
             .unwrap_or(0)
     };
-    let ds_c = dialStart.clone();
-    let de_c = dialEnd.clone();
+    let ds_c = dial_start.clone();
+    let de_c = dial_end.clone();
     let trace = ClientTrace {
-        GotFirstResponseByte: Box::new(move || {
-            globalStats
-                .tcpTimeForFirstByteTotalDur
+        got_first_response_byte: Box::new(move || {
+            GLOBAL_STATS
+                .tcp_time_for_first_byte_total_dur
                 .fetch_add(start.elapsed().as_nanos() as u64, Ordering::SeqCst);
         }),
-        ConnectStart: Box::new(move |_network, _addr| {
-            ds_c.store(nowNanos(), Ordering::SeqCst);
+        connect_start: Box::new(move |_network, _addr| {
+            ds_c.store(now_nanos(), Ordering::SeqCst);
         }),
-        ConnectDone: Box::new(move |_network, _addr, err| {
+        connect_done: Box::new(move |_network, _addr, err| {
             if err.is_none() {
-                de_c.store(nowNanos(), Ordering::SeqCst);
+                de_c.store(now_nanos(), Ordering::SeqCst);
             }
         }),
     };
@@ -109,15 +109,15 @@ pub(crate) fn setupReqStatsUpdate(req: HttpRequest) -> (HttpRequest, Box<dyn FnO
     (
         req,
         Box::new(move || {
-            let ds = dialStart.load(Ordering::SeqCst);
+            let ds = dial_start.load(Ordering::SeqCst);
             if ds > 0 {
-                let de = dialEnd.load(Ordering::SeqCst);
+                let de = dial_end.load(Ordering::SeqCst);
                 if de == 0 {
-                    globalStats.tcpDialErrs.fetch_add(1, Ordering::SeqCst);
+                    GLOBAL_STATS.tcp_dial_errs.fetch_add(1, Ordering::SeqCst);
                 } else if de >= ds {
-                    globalStats.tcpDialCount.fetch_add(1, Ordering::SeqCst);
-                    globalStats
-                        .tcpDialTotalDur
+                    GLOBAL_STATS.tcp_dial_count.fetch_add(1, Ordering::SeqCst);
+                    GLOBAL_STATS
+                        .tcp_dial_total_dur
                         .fetch_add((de - ds) as u64, Ordering::SeqCst);
                 }
             }

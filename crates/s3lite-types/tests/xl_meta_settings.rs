@@ -4,32 +4,32 @@ use s3lite_time::Timestamp;
 use s3lite_types::cmd::*;
 
 fn version(object: &str, vid: &str, secs: i64) -> FileInfo {
-    let mut fi = newFileInfo(object, 2, 2);
-    fi.Volume = "bucket".to_string();
-    fi.Name = object.to_string();
-    fi.VersionID = vid.to_string();
-    fi.DataDir = uuid::Uuid::new_v4().to_string();
-    fi.Size = 1000;
-    fi.ModTime = Timestamp::from_secs_nanos(secs, 0);
-    fi.Erasure.Index = 1;
-    fi.Parts = vec![ObjectPartInfo { Number: 1, Size: 1000, ActualSize: 1000, ETag: "etag".into(), ..Default::default() }];
+    let mut fi = new_file_info(object, 2, 2);
+    fi.volume = "bucket".to_string();
+    fi.name = object.to_string();
+    fi.version_id = vid.to_string();
+    fi.data_dir = uuid::Uuid::new_v4().to_string();
+    fi.size = 1000;
+    fi.mod_time = Timestamp::from_secs_nanos(secs, 0);
+    fi.erasure.index = 1;
+    fi.parts = vec![ObjectPartInfo { number: 1, size: 1000, actual_size: 1000, e_tag: "etag".into(), ..Default::default() }];
     fi
 }
 
-fn fileInfoRequest(vid: &str) -> FileInfoRequest<'_> {
-    FileInfoRequest { volume: "bucket", path: "obj", versionID: vid, inclFreeVers: false, allParts: true }
+fn file_info_request(vid: &str) -> FileInfoRequest<'_> {
+    FileInfoRequest { volume: "bucket", path: "obj", version_id: vid, incl_free_vers: false, all_parts: true }
 }
 
 fn stamp_of(buf: &[u8], vid: &str) -> u64 {
-    let mut x = xlMetaV2::default();
-    x.Load(buf).unwrap();
-    x.ToFileInfoFor(&fileInfoRequest(vid)).unwrap().WrittenByVersion
+    let mut x = XlMetaV2::default();
+    x.load(buf).unwrap();
+    x.to_file_info_for(&file_info_request(vid)).unwrap().written_by_version
 }
 
 fn written(settings: XlMetaSettings, vid: &str) -> Vec<u8> {
-    let mut x = xlMetaV2::with_settings(settings);
-    x.AddVersion(version("obj", vid, 1_700_000_000)).unwrap();
-    x.AppendTo(Vec::new()).unwrap()
+    let mut x = XlMetaV2::with_settings(settings);
+    x.add_version(version("obj", vid, 1_700_000_000)).unwrap();
+    x.append_to(Vec::new()).unwrap()
 }
 
 #[test]
@@ -50,10 +50,10 @@ fn a_version_carries_the_stamp_of_the_settings_it_was_written_with() {
 #[test]
 fn the_limit_of_versions_refuses_the_one_over_it() {
     let s = XlMetaSettings { max_versions: 2, ..Default::default() };
-    let mut x = xlMetaV2::with_settings(s);
+    let mut x = XlMetaV2::with_settings(s);
     for secs in [1_700_000_000, 1_700_000_001] {
-        x.AddVersion(version("obj", &uuid::Uuid::new_v4().to_string(), secs)).unwrap();
+        x.add_version(version("obj", &uuid::Uuid::new_v4().to_string(), secs)).unwrap();
     }
-    let err = x.AddVersion(version("obj", &uuid::Uuid::new_v4().to_string(), 1_700_000_002)).unwrap_err();
+    let err = x.add_version(version("obj", &uuid::Uuid::new_v4().to_string(), 1_700_000_002)).unwrap_err();
     assert!(s3lite_errkit::has(&err, &StorageError::MaxVersionsExceeded), "{err:#}");
 }

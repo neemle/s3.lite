@@ -5,10 +5,10 @@ use s3lite_ctx::Ctx;
 use super::*;
 
 // loadTierConfig loads remote tier configuration from objAPI.
-pub(crate) async fn loadTierConfig(app: &'static AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<TierConfigMgr> {
+pub(crate) async fn load_tier_config(app: &'static AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<TierConfigMgr> {
     // if objAPI == nil { return nil, PeerError::ServerNotInitialized } -- &dyn is never nil in Rust
 
-    let data = readConfig(ctx, &objAPI, &tierConfigPath).await?;
+    let data = read_config(ctx, &obj_api, &TIER_CONFIG_PATH).await?;
 
     if data.len() <= 4 {
         return Err(anyhow!("tierConfigInit: no data"));
@@ -17,15 +17,15 @@ pub(crate) async fn loadTierConfig(app: &'static AppState, ctx: &Ctx, objAPI: &d
     // Read header
     let format = u16::from_le_bytes([data[0], data[1]]);
     match format {
-        tierConfigFormat => {}
+        TIER_CONFIG_FORMAT => {}
         _ => return Err(anyhow!("tierConfigInit: unknown format: {format}")),
     }
 
-    let cfg = NewTierConfigMgr(app);
+    let cfg = new_tier_config_mgr(app);
     let version = u16::from_le_bytes([data[2], data[3]]);
     match version {
-        tierConfigV1 | tierConfigVersion => {
-            cfg.UnmarshalMsg(&data[4..])?;
+        TIER_CONFIG_V1 | TIER_CONFIG_VERSION => {
+            cfg.unmarshal_msg(&data[4..])?;
         }
         _ => return Err(anyhow!("tierConfigInit: unknown version: {version}")),
     }

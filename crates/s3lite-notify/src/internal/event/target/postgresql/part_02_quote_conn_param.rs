@@ -18,56 +18,56 @@ use super::*;
 // Quoting unconditionally rather than only when required keeps the two cases
 // from diverging: libpq treats 'localhost' and localhost identically, so there
 // is nothing to gain by deciding per value which form to emit.
-pub fn quoteConnParam(v: &str) -> String {
+pub fn quote_conn_param(v: &str) -> String {
     "'".to_string() + &v.replace('\\', "\\\\").replace('\'', "\\'") + "'"
 }
 
 // The libpq keyword/value connection string: the configured one, or one made of the separate settings.
-pub fn psqlConnString(args: &PostgreSQLArgs) -> String {
-    if args.ConnectionString != "" {
-        return args.ConnectionString.clone();
+pub fn psql_conn_string(args: &PostgreSQLArgs) -> String {
+    if args.connection_string != "" {
+        return args.connection_string.clone();
     }
     // libpq's keyword for the user is "user"; "username" is rejected by the server
     // as an unrecognized configuration parameter.
     let settings = [
-        ("host", if args.Host.IsEmpty() { String::new() } else { args.Host.String() }),
-        ("port", args.Port.clone()),
-        ("user", args.Username.clone()),
-        ("password", args.Password.clone()),
-        ("dbname", args.Database.clone()),
+        ("host", if args.host.is_blank() { String::new() } else { args.host.string() }),
+        ("port", args.port.clone()),
+        ("user", args.username.clone()),
+        ("password", args.password.clone()),
+        ("dbname", args.database.clone()),
     ];
     let params: Vec<String> = settings
         .iter()
         .filter(|(_, value)| !value.is_empty())
-        .map(|(key, value)| format!("{key}={}", quoteConnParam(value)))
+        .map(|(key, value)| format!("{key}={}", quote_conn_param(value)))
         .collect();
     params.join(" ")
 }
 
 // NewPostgreSQLTarget - creates new PostgreSQL target.
 #[cfg(feature = "postgres")]
-pub fn NewPostgreSQLTarget(id: &str, args: PostgreSQLArgs, loggerOnce: logger::LogOnce) -> Result<Arc<PostgreSQLTarget>> {
-    let connStr = psqlConnString(&args);
-    let queueStore = openPsqlQueueStore(id, &args)?;
+pub fn new_postgre_sql_target(id: &str, args: PostgreSQLArgs, logger_once: logger::LogOnce) -> Result<Arc<PostgreSQLTarget>> {
+    let conn_str = psql_conn_string(&args);
+    let queue_store = open_psql_queue_store(id, &args)?;
 
-    let quitCh = tokio_util::sync::CancellationToken::new();
+    let quit_ch = tokio_util::sync::CancellationToken::new();
     let target = Arc::new(PostgreSQLTarget {
-        initOnce: Default::default(),
-        id: event::TargetID { ID: id.to_string(), Name: "postgresql".to_string() },
+        init_once: Default::default(),
+        id: event::TargetID { id: id.to_string(), name: "postgresql".to_string() },
         args,
-        updateStmt: std::sync::Mutex::new(None),
-        deleteStmt: std::sync::Mutex::new(None),
-        insertStmt: std::sync::Mutex::new(None),
+        update_stmt: std::sync::Mutex::new(None),
+        delete_stmt: std::sync::Mutex::new(None),
+        insert_stmt: std::sync::Mutex::new(None),
         db: std::sync::Mutex::new(None),
-        firstPing: AtomicBool::new(false),
-        store: queueStore,
-        connString: connStr,
-        loggerOnce,
-        quitCh,
+        first_ping: AtomicBool::new(false),
+        store: queue_store,
+        conn_string: conn_str,
+        logger_once,
+        quit_ch,
     });
 
     if target.store.is_some() {
-        store::StreamItems(target.store.clone().unwrap(), target.clone(), target.quitCh.clone(), target.loggerOnce.clone());
+        store::stream_items(target.store.clone().unwrap(), target.clone(), target.quit_ch.clone(), target.logger_once.clone());
     }
 
     Ok(target)
@@ -75,24 +75,24 @@ pub fn NewPostgreSQLTarget(id: &str, args: PostgreSQLArgs, loggerOnce: logger::L
 
 // The queue store of the target; None when no queue dir is configured.
 #[cfg(feature = "postgres")]
-fn openPsqlQueueStore(id: &str, args: &PostgreSQLArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
-    if args.QueueDir.is_empty() {
+fn open_psql_queue_store(id: &str, args: &PostgreSQLArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
+    if args.queue_dir.is_empty() {
         return Ok(None);
     }
-    let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-postgresql-", id));
-    let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-    if let Err(err) = qs.Open() {
+    let queue_dir = Path::new(&args.queue_dir).join(format!("{}{}{}", STORE_PREFIX, "-postgresql-", id));
+    let qs = store::new_queue_store::<event::Event>(&queue_dir.to_string_lossy(), args.queue_limit, event::STORE_EXTENSION);
+    if let Err(err) = qs.open() {
         return Err(anyhow!("unable to initialize the queue store of PostgreSQL `{id}`: {err}"));
     }
     Ok(Some(Arc::new(qs)))
 }
 
 // var errInvalidPsqlTablename = errors.New("invalid PostgreSQL table")
-pub fn errInvalidPsqlTablename() -> Error {
+pub fn err_invalid_psql_tablename() -> Error {
     anyhow!("invalid PostgreSQL table")
 }
 
-pub fn validatePsqlTableName(name: &str) -> Result<()> {
+pub fn validate_psql_table_name(name: &str) -> Result<()> {
     // check for quoted string (string may not contain a quote)
     if regex::Regex::new("^\"[^\"]+\"$")?.is_match(name) {
         return Ok(());
@@ -123,15 +123,15 @@ pub fn validatePsqlTableName(name: &str) -> Result<()> {
         }
     }
 
-    Err(errInvalidPsqlTablename())
+    Err(err_invalid_psql_tablename())
 }
 
 #[cfg(feature = "postgres")]
 impl store::Target for PostgreSQLTarget {
-    fn Name(&self) -> String {
-        PostgreSQLTarget::Name(self)
+    fn name(&self) -> String {
+        PostgreSQLTarget::name(self)
     }
-    fn SendFromStore(&self, key: store::Key) -> Result<()> {
-        PostgreSQLTarget::SendFromStore(self, key)
+    fn send_from_store(&self, key: store::Key) -> Result<()> {
+        PostgreSQLTarget::send_from_store(self, key)
     }
 }

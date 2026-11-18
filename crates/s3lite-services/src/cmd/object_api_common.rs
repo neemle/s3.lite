@@ -14,19 +14,19 @@ use crate::domain::kernel::units;
 // so blockSizeV2 should be used for all future purposes.
 // this value is kept here to calculate the max API
 // requests based on RAM size for existing content.
-pub(crate) const blockSizeV1: i64 = 10 * units::MIB;
+pub(crate) const BLOCK_SIZE_V1: i64 = 10 * units::MIB;
 
 // Buckets meta prefix (defined in s3lite-types, next to the other storage layout constants).
-pub use s3lite_types::reloc::misc::bucketMetaPrefix;
+pub use s3lite_types::reloc::misc::BUCKET_META_PREFIX;
 
 // Deleted Buckets prefix.
-pub(crate) const deletedBucketsPrefix: &str = ".deleted";
+pub(crate) const DELETED_BUCKETS_PREFIX: &str = ".deleted";
 
 
 
 
 // storageOpts lives in s3lite-erasure (the engine opens its drives through the environment hook).
-pub use s3lite_erasure::env::storageOpts;
+pub use s3lite_erasure::env::StorageOpts;
 use s3lite_rpc_client::RpcClientHost;
 use s3lite_xl_storage::host::XlStorageHost;
 
@@ -41,14 +41,14 @@ pub(crate) struct StorageHosts<'a> {
 }
 
 /// The adapters behind `newStorageAPI` (the engine calls this through `EngineHost::new_storage_api`).
-pub(crate) fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, hosts: StorageHosts<'_>) -> Result<Arc<dyn StorageAPI>> {
-    if endpoint.IsLocal {
-        let storage = newXLStorage(endpoint, opts.cleanUp, hosts.xl, hosts.sys)?;
-        return Ok(newXLStorageDiskIDCheck(storage, opts.healthCheck));
+pub(crate) fn new_storage_api_impl(endpoint: Endpoint, opts: StorageOpts, hosts: StorageHosts<'_>) -> Result<Arc<dyn StorageAPI>> {
+    if endpoint.is_local {
+        let storage = new_xl_storage(endpoint, opts.clean_up, hosts.xl, hosts.sys)?;
+        return Ok(new_xl_storage_disk_id_check(storage, opts.health_check));
     }
 
     let gm = hosts.grid.load();
-    newStorageRESTClient(endpoint, opts.healthCheck, gm.as_deref().expect("grid manager not initialized"), hosts.rpc)
+    new_storage_rest_client(endpoint, opts.health_check, gm.as_deref().expect("grid manager not initialized"), hosts.rpc)
         .map(|c| Arc::new(c) as Arc<dyn StorageAPI>)
 }
 

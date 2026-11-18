@@ -8,26 +8,26 @@ use crate::pkg::policy;
 
 // Authorization Plugin config and env variables
 pub const URL: &str = "url";
-pub const AuthToken: &str = "auth_token";
-pub const EnableHTTP2: &str = "enable_http2";
+pub const AUTH_TOKEN: &str = "auth_token";
+pub const ENABLE_HTTP2: &str = "enable_http2";
 
 
 // DefaultKVS - default config for Authz plugin config
-pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
+pub static DEFAULT_KVS: LazyLock<config::KVS> = LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
-            Key: URL.to_string(),
-            Value: String::new(),
+            key: URL.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         config::KV {
-            Key: AuthToken.to_string(),
-            Value: String::new(),
+            key: AUTH_TOKEN.to_string(),
+            value: String::new(),
             ..Default::default()
         },
         config::KV {
-            Key: EnableHTTP2.to_string(),
-            Value: "off".to_string(),
+            key: ENABLE_HTTP2.to_string(),
+            value: "off".to_string(),
             ..Default::default()
         },
     ])
@@ -38,30 +38,30 @@ pub static DefaultKVS: LazyLock<config::KVS> = LazyLock::new(|| {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Args {
     #[serde(rename = "url")]
-    pub URL: Option<xnet::URL>,
+    pub url: Option<xnet::URL>,
     #[serde(rename = "authToken")]
-    pub AuthToken: String,
+    pub auth_token: String,
     #[serde(skip)]
-    pub Transport: Option<reqwest::Client>,
+    pub transport: Option<reqwest::Client>,
     #[serde(skip)]
-    pub CloseRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
+    pub close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>,
 }
 
 impl Args {
     // Validate - validate opa configuration params.
-    pub async fn Validate(&self) -> Result<()> {
-        let client = self.Transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
+    pub async fn ensure_valid(&self) -> Result<()> {
+        let client = self.transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
         let mut req = client
-            .post(self.URL.as_ref().ok_or_else(|| anyhow!("nil url"))?.String())
+            .post(self.url.as_ref().ok_or_else(|| anyhow!("nil url"))?.string())
             .body(Vec::<u8>::new());
 
         req = req.header("Content-Type", "application/json");
-        if self.AuthToken != "" {
-            req = req.header("Authorization", self.AuthToken.clone());
+        if self.auth_token != "" {
+            req = req.header("Authorization", self.auth_token.clone());
         }
 
         let resp = req.send().await?;
-        if let Some(f) = &self.CloseRespFn {
+        if let Some(f) = &self.close_resp_fn {
             f(resp);
         }
 
@@ -69,13 +69,13 @@ impl Args {
     }
 
     // UnmarshalJSON - decodes JSON data.
-    pub fn UnmarshalJSON(&mut self, data: &[u8]) -> Result<()> {
+    pub fn unmarshal_json(&mut self, data: &[u8]) -> Result<()> {
         // subtype to avoid recursive call to UnmarshalJSON()
-        type subArgs = Args;
-        let so: subArgs = serde_json::from_slice(data)?;
+        type SubArgs = Args;
+        let so: SubArgs = serde_json::from_slice(data)?;
 
         let oa = so;
-        if oa.URL.as_ref().is_none_or(|u| u.String() == "") {
+        if oa.url.as_ref().is_none_or(|u| u.string() == "") {
             *self = oa;
             return Ok(());
         }
@@ -92,64 +92,64 @@ pub struct AuthZPlugin {
 }
 
 // Enabled returns if AuthZPlugin is enabled.
-pub fn Enabled(kvs: &config::KVS) -> bool {
-    kvs.Get(URL) != ""
+pub fn enabled(kvs: &config::KVS) -> bool {
+    kvs.get_value(URL) != ""
 }
 
 // buildTransport - the HTTP client of the plugin.
 // Go starts from the server's default `ConnSettings` and overwrites `EnableHTTP2` from the config; the other
 // settings do not back a reqwest client, so the caller does not pass them (cut of the config::policy -> http edge).
-fn buildTransport(enableHTTP2: bool) -> Result<reqwest::Client> {
-    let mut transportBuilder = reqwest::Client::builder().connect_timeout(Duration::from_secs(60));
-    if !enableHTTP2 {
-        transportBuilder = transportBuilder.http1_only();
+fn build_transport(enable_http2: bool) -> Result<reqwest::Client> {
+    let mut transport_builder = reqwest::Client::builder().connect_timeout(Duration::from_secs(60));
+    if !enable_http2 {
+        transport_builder = transport_builder.http1_only();
     }
-    Ok(transportBuilder.build()?)
+    Ok(transport_builder.build()?)
 }
 
 // LookupConfig lookup AuthZPlugin from config, override with any ENVs.
-pub async fn LookupConfig(s: &config::Config, closeRespFn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>) -> Result<Args> {
+pub async fn lookup_config(s: &config::Config, close_resp_fn: Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>>) -> Result<Args> {
     let mut args = Args::default();
 
-    s.CheckValidKeys(config::PolicyPluginSubSys, &[])?;
+    s.check_valid_keys(config::POLICY_PLUGIN_SUB_SYS, &[])?;
 
-    let getCfg = |cfgParam: &str| -> String {
+    let get_cfg = |cfg_param: &str| -> String {
         // As parameters are already validated, we skip checking
         // if the config param was found.
-        let (val, _, _) = s.ResolveConfigParam(config::PolicyPluginSubSys, config::Default, cfgParam, false);
+        let (val, _, _) = s.resolve_config_param(config::POLICY_PLUGIN_SUB_SYS, config::DEFAULT, cfg_param, false);
         val
     };
 
-    let pluginURL = getCfg(URL);
-    if pluginURL == "" {
+    let plugin_url = get_cfg(URL);
+    if plugin_url == "" {
         return Ok(args);
     }
 
-    let u = xnet::ParseHTTPURL(&pluginURL)?;
+    let u = xnet::parse_httpurl(&plugin_url)?;
 
-    let mut enableHTTP2 = false;
-    let v = getCfg(EnableHTTP2);
+    let mut enable_http2 = false;
+    let v = get_cfg(ENABLE_HTTP2);
     if v != "" {
-        enableHTTP2 = config::ParseBool(&v)?;
+        enable_http2 = config::parse_bool(&v)?;
     }
-    let transport = buildTransport(enableHTTP2)?;
+    let transport = build_transport(enable_http2)?;
 
     args = Args {
-        URL: Some(u),
-        AuthToken: getCfg(AuthToken),
-        Transport: Some(transport),
-        CloseRespFn: closeRespFn,
+        url: Some(u),
+        auth_token: get_cfg(AUTH_TOKEN),
+        transport: Some(transport),
+        close_resp_fn: close_resp_fn,
     };
-    args.Validate().await?;
+    args.ensure_valid().await?;
     Ok(args)
 }
 
 // New - initializes Authorization Management Plugin.
-pub fn New(args: Args) -> Option<AuthZPlugin> {
-    if args.URL.as_ref().is_none_or(|u| u.Scheme == "" && args.AuthToken == "") {
+pub fn new(args: Args) -> Option<AuthZPlugin> {
+    if args.url.as_ref().is_none_or(|u| u.scheme == "" && args.auth_token == "") {
         return None;
     }
-    let client = args.Transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
+    let client = args.transport.as_ref().cloned().unwrap_or_else(reqwest::Client::new); // None: http.DefaultTransport
     Some(AuthZPlugin {
         args: args,
         client: client,
@@ -158,35 +158,35 @@ pub fn New(args: Args) -> Option<AuthZPlugin> {
 
 impl AuthZPlugin {
     // IsAllowed - checks given policy args is allowed to continue the REST API.
-    pub async fn IsAllowed(&self, args: policy::Args) -> Result<bool> {
-        self.IsAllowedContext(tokio_util::sync::CancellationToken::new(), args).await
+    pub async fn is_allowed(&self, args: policy::Args) -> Result<bool> {
+        self.is_allowed_context(tokio_util::sync::CancellationToken::new(), args).await
     }
 
     // IsAllowedContext requires an explicit decision from a successful response.
     // The timeout also bounds a server that accepts a connection but never replies.
     // (Go: nil receiver => false; here callers use Option<AuthZPlugin>.)
-    pub async fn IsAllowedContext(&self, _ctx: tokio_util::sync::CancellationToken, args: policy::Args) -> Result<bool> {
+    pub async fn is_allowed_context(&self, _ctx: tokio_util::sync::CancellationToken, args: policy::Args) -> Result<bool> {
         // TODO(port): context.WithTimeout(ctx, time.Minute) -- bounded by tokio timeout below, ctx cancellation ignored.
-        tokio::time::timeout(Duration::from_secs(60), self.isAllowedInner(args))
+        tokio::time::timeout(Duration::from_secs(60), self.is_allowed_inner(args))
             .await
             .unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
     }
 
-    async fn isAllowedInner(&self, args: policy::Args) -> Result<bool> {
+    async fn is_allowed_inner(&self, args: policy::Args) -> Result<bool> {
         // Access Management Plugin Input
         let mut body: HashMap<String, serde_json::Value> = HashMap::new();
         body.insert("input".to_string(), serde_json::to_value(&args)?);
 
-        let inputBytes = serde_json::to_vec(&body)?;
+        let input_bytes = serde_json::to_vec(&body)?;
 
         let mut req = self
             .client
-            .post(self.args.URL.as_ref().unwrap().String())
-            .body(inputBytes);
+            .post(self.args.url.as_ref().unwrap().string())
+            .body(input_bytes);
 
         req = req.header("Content-Type", "application/json");
-        if self.args.AuthToken != "" {
-            req = req.header("Authorization", self.args.AuthToken.clone());
+        if self.args.auth_token != "" {
+            req = req.header("Authorization", self.args.auth_token.clone());
         }
 
         let mut resp = req.send().await?;
@@ -197,12 +197,12 @@ impl AuthZPlugin {
             return Err(anyhow!("authorization plugin returned HTTP {}", sc));
         }
         // Bound input and reject trailing data as well as absent/null decisions.
-        decodeDecision(&readBounded(&mut resp).await?)
+        decode_decision(&read_bounded(&mut resp).await?)
     }
 }
 
 // readBounded - the body of the response, at most 1 MiB of it.
-async fn readBounded(resp: &mut reqwest::Response) -> Result<Vec<u8>> {
+async fn read_bounded(resp: &mut reqwest::Response) -> Result<Vec<u8>> {
     let mut data: Vec<u8> = Vec::new();
     while let Some(chunk) = resp.chunk().await? {
         data.extend_from_slice(&chunk);
@@ -218,26 +218,28 @@ async fn readBounded(resp: &mut reqwest::Response) -> Result<Vec<u8>> {
 }
 
 #[derive(Deserialize)]
-struct resultT {
+#[serde(rename = "resultT")]
+struct ResultT {
     #[serde(rename = "result")]
-    Result: Box<serde_json::value::RawValue>,
+    result: Box<serde_json::value::RawValue>,
 }
 
 #[derive(Deserialize)]
-struct nestedT {
+#[serde(rename = "nestedT")]
+struct NestedT {
     #[serde(rename = "allow")]
-    Allow: Option<bool>,
+    allow: Option<bool>,
 }
 
 // decodeDecision - the boolean decision of a plugin response: `{"result": true}` or `{"result": {"allow": true}}`.
-fn decodeDecision(data: &[u8]) -> Result<bool> {
-    let result: resultT = serde_json::from_slice(data)?;
+fn decode_decision(data: &[u8]) -> Result<bool> {
+    let result: ResultT = serde_json::from_slice(data)?;
     // TODO(port): needs serde_json "raw_value" feature; alternatively use serde_json::Value.
-    if let Ok(Some(allowed)) = serde_json::from_str::<Option<bool>>(result.Result.get()) {
+    if let Ok(Some(allowed)) = serde_json::from_str::<Option<bool>>(result.result.get()) {
         return Ok(allowed);
     }
-    if let Ok(nested) = serde_json::from_str::<nestedT>(result.Result.get())
-        && let Some(a) = nested.Allow
+    if let Ok(nested) = serde_json::from_str::<NestedT>(result.result.get())
+        && let Some(a) = nested.allow
     {
         return Ok(a);
     }

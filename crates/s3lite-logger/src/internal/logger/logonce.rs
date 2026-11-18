@@ -10,87 +10,87 @@ pub type LogOnce = Arc<dyn Fn(&Ctx, Option<&Error>, &str, &[&str]) + Send + Sync
 
 // NOTE(port): Err is kept as the message of the (unwrapped) error: anyhow::Error is not Clone.
 #[derive(Debug, Clone, Default)]
-pub struct onceErr {
-    pub Err: String,
-    pub Count: i64,
+pub struct OnceErr {
+    pub err: String,
+    pub count: i64,
 }
 
 // Holds a map of recently logged errors.
-pub struct logOnceType {
-    pub IDMap: parking_lot::Mutex<HashMap<String, onceErr>>,
+pub struct LogOnceType {
+    pub id_map: parking_lot::Mutex<HashMap<String, OnceErr>>,
 }
 
 // Where an error is reported from: the subsystem, the identifier of the related log messages and the error kinds.
 pub(crate) struct OnceSite<'a> {
     pub subsystem: &'a str,
     pub id: &'a str,
-    pub errKind: &'a [&'a str],
+    pub err_kind: &'a [&'a str],
 }
 
-impl logOnceType {
-    pub(crate) fn logOnceConsoleIf(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
+impl LogOnceType {
+    pub(crate) fn log_once_console_if(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
         if let Some(err) = err
-            && self.isNewError(err, site.id)
+            && self.is_new_error(err, site.id)
         {
-            consoleLogIf(ctx, site.subsystem, Some(err), site.errKind);
+            console_log_if(ctx, site.subsystem, Some(err), site.err_kind);
         }
     }
 
     // One log message per error.
-    pub(crate) fn logOnceIf(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
+    pub(crate) fn log_once_if(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
         if let Some(err) = err
-            && self.isNewError(err, site.id)
+            && self.is_new_error(err, site.id)
         {
-            logIf(ctx, site.subsystem, Some(err), site.errKind);
+            log_if_error(ctx, site.subsystem, Some(err), site.err_kind);
         }
     }
 
     // isNewError records `err` under `id`; false when the same error was recorded for `id` before (it is counted).
-    fn isNewError(&self, err: &Error, id: &str) -> bool {
-        let nerr = unwrapErrs(err);
-        let mut idMap = self.IDMap.lock();
-        let Some(prev) = idMap.get_mut(id) else {
-            idMap.insert(id.to_string(), onceErr { Err: nerr, Count: 1 });
+    fn is_new_error(&self, err: &Error, id: &str) -> bool {
+        let nerr = unwrap_errs(err);
+        let mut id_map = self.id_map.lock();
+        let Some(prev) = id_map.get_mut(id) else {
+            id_map.insert(id.to_string(), OnceErr { err: nerr, count: 1 });
             return true;
         };
-        if prev.Err != nerr {
+        if prev.err != nerr {
             return true;
         }
         // if errors are equal do not log.
-        prev.Count += 1;
+        prev.count += 1;
         false
     }
 
     // Cleanup the map every one hour so that the log message is printed again for the user to notice.
-    pub(crate) fn cleanupRoutine(&self) {
+    pub(crate) fn cleanup_routine(&self) {
         loop {
             std::thread::sleep(Duration::from_hours(1));
 
-            let mut idMap = self.IDMap.lock();
-            *idMap = HashMap::new();
+            let mut id_map = self.id_map.lock();
+            *id_map = HashMap::new();
         }
     }
 }
 
-pub const unwrapErrsDepth: i32 = 3;
+pub const UNWRAP_ERRS_DEPTH: i32 = 3;
 
 // unwrapErrs upto the point where errors.Unwrap(err) returns nil
 // (returns the message of the leaf error, see onceErr)
-pub fn unwrapErrs(err: &Error) -> String {
+pub fn unwrap_errs(err: &Error) -> String {
     let chain: Vec<String> = err.chain().map(std::string::ToString::to_string).collect();
-    let mut leafErr: String = String::new();
+    let mut leaf_err: String = String::new();
     // uerr := errors.Unwrap(err)
     let mut idx = 1usize;
     let mut uerr: Option<&String> = chain.get(idx);
     let mut depth = 1;
     while let Some(u) = uerr {
         // Save the current `uerr`
-        leafErr = u.clone();
+        leaf_err = u.clone();
         // continue to look for leaf errors underneath
         idx += 1;
         uerr = chain.get(idx);
         depth += 1;
-        if depth == unwrapErrsDepth {
+        if depth == UNWRAP_ERRS_DEPTH {
             // If we have reached enough depth we
             // do not further recurse down, this
             // is done to avoid any unnecessary
@@ -99,37 +99,37 @@ pub fn unwrapErrs(err: &Error) -> String {
         }
     }
     if uerr.is_none() {
-        leafErr = err.to_string();
+        leaf_err = err.to_string();
     }
-    leafErr
+    leaf_err
 }
 
 // Returns logOnceType
-pub(crate) fn newLogOnceType() -> Arc<logOnceType> {
-    let l = Arc::new(logOnceType { IDMap: parking_lot::Mutex::new(HashMap::new()) });
+pub(crate) fn new_log_once_type() -> Arc<LogOnceType> {
+    let l = Arc::new(LogOnceType { id_map: parking_lot::Mutex::new(HashMap::new()) });
     let l2 = l.clone();
-    std::thread::spawn(move || l2.cleanupRoutine()); // go l.cleanupRoutine()
+    std::thread::spawn(move || l2.cleanup_routine()); // go l.cleanupRoutine()
     l
 }
 
-pub static logOnce: LazyLock<Arc<logOnceType>> = LazyLock::new(newLogOnceType);
+pub static LOG_ONCE: LazyLock<Arc<LogOnceType>> = LazyLock::new(new_log_once_type);
 
 // LogOnceIf - Logs notification errors - once per error.
 // id is a unique identifier for related log messages, refer to cmd/notification.go
 // on how it is used.
-pub fn LogOnceIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str, errKind: &[&str]) {
+pub fn log_once_if(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    if logIgnoreError(err) {
+    if log_ignore_error(err) {
         return;
     }
-    logOnce.logOnceIf(ctx, err, &OnceSite { subsystem, id, errKind });
+    LOG_ONCE.log_once_if(ctx, err, &OnceSite { subsystem, id, err_kind });
 }
 
 // LogOnceConsoleIf - similar to LogOnceIf but exclusively only logs to console target.
-pub fn LogOnceConsoleIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str, errKind: &[&str]) {
+pub fn log_once_console_if(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str, err_kind: &[&str]) {
     let err = err.as_log_err();
-    if logIgnoreError(err) {
+    if log_ignore_error(err) {
         return;
     }
-    logOnce.logOnceConsoleIf(ctx, err, &OnceSite { subsystem, id, errKind });
+    LOG_ONCE.log_once_console_if(ctx, err, &OnceSite { subsystem, id, err_kind });
 }

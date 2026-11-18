@@ -6,13 +6,13 @@ use s3lite_ctx::Ctx;
 
 // markerTagVersion is the marker version.
 // Should not need to be updated unless a fundamental change is made to the marker format.
-pub const markerTagVersion: &str = "v2";
+pub const MARKER_TAG_VERSION: &str = "v2";
 
-impl listPathOptions {
+impl ListPathOptions {
     // parseMarker will parse a marker possibly encoded with encodeMarker
-    pub fn parseMarker(&mut self) {
-        let s = self.Marker.clone();
-        if !s.contains(&format!("[minio_cache:{markerTagVersion}")) {
+    pub fn parse_marker(&mut self) {
+        let s = self.marker.clone();
+        if !s.contains(&format!("[minio_cache:{MARKER_TAG_VERSION}")) {
             return;
         }
         // A marker comes from the client: an unterminated or reversed tag (`x[minio_cache:v2`, `a]b[minio_cache:v2`) is
@@ -21,15 +21,15 @@ impl listPathOptions {
             (Some(start), Some(end)) if start < end => (start, end),
             _ => return,
         };
-        self.Marker = s[..start].to_string();
+        self.marker = s[..start].to_string();
         let tag = s[start..end].trim_matches(|c| c == '[' || c == ']');
         for tag in tag.split(',') {
-            self.applyMarkerTag(tag);
+            self.apply_marker_tag(tag);
         }
     }
 
     // applyMarkerTag applies one `key:value` tag of a marker.
-    fn applyMarkerTag(&mut self, tag: &str) {
+    fn apply_marker_tag(&mut self, tag: &str) {
         let kv: Vec<&str> = tag.split(':').collect();
         if kv.len() < 2 {
             return;
@@ -37,17 +37,17 @@ impl listPathOptions {
         match kv[0] {
             // The version tag was checked by the caller, nothing to apply.
             "minio_cache" => {}
-            "id" => self.ID = kv[1].to_string(),
-            "return" => self.restartListing(),
+            "id" => self.id = kv[1].to_string(),
+            "return" => self.restart_listing(),
             // pool
             "p" => match kv[1].parse::<i64>() {
                 Ok(v) => self.pool = v as i32,
-                Err(_) => self.restartListing(),
+                Err(_) => self.restart_listing(),
             },
             // set
             "s" => match kv[1].parse::<i64>() {
                 Ok(v) => self.set = v as i32,
-                Err(_) => self.restartListing(),
+                Err(_) => self.restart_listing(),
             },
             // Ignore unknown
             _ => {}
@@ -55,21 +55,21 @@ impl listPathOptions {
     }
 
     // restartListing makes the listing a new one that creates its cache.
-    fn restartListing(&mut self) {
-        self.ID = mustGetUUID();
-        self.Create = true;
+    fn restart_listing(&mut self) {
+        self.id = must_get_uuid();
+        self.create = true;
     }
 
     // encodeMarker will encode a uuid and return it as a marker.
     // uuid cannot contain '[', ':' or ','.
-    pub fn encodeMarker(&self, marker: &str) -> String {
-        if self.ID == "" {
+    pub fn encode_marker(&self, marker: &str) -> String {
+        if self.id == "" {
             // Mark as returning listing...
-            return format!("{marker}[minio_cache:{markerTagVersion},return:]");
+            return format!("{marker}[minio_cache:{MARKER_TAG_VERSION},return:]");
         }
-        if self.ID.contains(['[', ':', ',']) {
-            internalLogIf(&Ctx::background(), Some(&anyhow!("encodeMarker: uuid {} contained invalid characters", self.ID)), &[]);
+        if self.id.contains(['[', ':', ',']) {
+            internal_log_if(&Ctx::background(), Some(&anyhow!("encodeMarker: uuid {} contained invalid characters", self.id)), &[]);
         }
-        format!("{}[minio_cache:{},id:{},p:{},s:{}]", marker, markerTagVersion, self.ID, self.pool, self.set)
+        format!("{}[minio_cache:{},id:{},p:{},s:{}]", marker, MARKER_TAG_VERSION, self.id, self.pool, self.set)
     }
 }

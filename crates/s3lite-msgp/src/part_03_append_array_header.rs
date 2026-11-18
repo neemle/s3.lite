@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use std::io::Read;
 use super::*;
 
-pub fn AppendArrayHeader(mut b: Vec<u8>, sz: u32) -> Vec<u8> {
+pub fn append_array_header(mut b: Vec<u8>, sz: u32) -> Vec<u8> {
     if sz <= 15 {
         b.push(0x90 | sz as u8);
     } else if sz <= u16::MAX as u32 {
@@ -16,7 +16,7 @@ pub fn AppendArrayHeader(mut b: Vec<u8>, sz: u32) -> Vec<u8> {
     b
 }
 
-pub fn AppendInt64(b: Vec<u8>, i: i64) -> Vec<u8> {
+pub fn append_int64(b: Vec<u8>, i: i64) -> Vec<u8> {
     if i >= 0 {
         return append_non_negative_int(b, i);
     }
@@ -58,14 +58,14 @@ fn append_negative_int(mut b: Vec<u8>, i: i64) -> Vec<u8> {
     b
 }
 
-pub fn AppendInt(b: Vec<u8>, i: i64) -> Vec<u8> {
-    AppendInt64(b, i)
+pub fn append_int(b: Vec<u8>, i: i64) -> Vec<u8> {
+    append_int64(b, i)
 }
-pub fn AppendInt32(b: Vec<u8>, i: i32) -> Vec<u8> {
-    AppendInt64(b, i as i64)
+pub fn append_int32(b: Vec<u8>, i: i32) -> Vec<u8> {
+    append_int64(b, i as i64)
 }
 
-pub fn AppendUint64(mut b: Vec<u8>, u: u64) -> Vec<u8> {
+pub fn append_uint64(mut b: Vec<u8>, u: u64) -> Vec<u8> {
     if u <= i8::MAX as u64 {
         b.push(u as u8);
     } else if u <= u8::MAX as u64 {
@@ -84,33 +84,33 @@ pub fn AppendUint64(mut b: Vec<u8>, u: u64) -> Vec<u8> {
     b
 }
 
-pub fn AppendUint(b: Vec<u8>, u: u64) -> Vec<u8> {
-    AppendUint64(b, u)
+pub fn append_uint(b: Vec<u8>, u: u64) -> Vec<u8> {
+    append_uint64(b, u)
 }
-pub fn AppendUint32(b: Vec<u8>, u: u32) -> Vec<u8> {
-    AppendUint64(b, u as u64)
+pub fn append_uint32(b: Vec<u8>, u: u32) -> Vec<u8> {
+    append_uint64(b, u as u64)
 }
-pub fn AppendUint8(b: Vec<u8>, u: u8) -> Vec<u8> {
-    AppendUint64(b, u as u64)
+pub fn append_uint8(b: Vec<u8>, u: u8) -> Vec<u8> {
+    append_uint64(b, u as u64)
 }
 
-pub fn AppendFloat64(mut b: Vec<u8>, f: f64) -> Vec<u8> {
+pub fn append_float64(mut b: Vec<u8>, f: f64) -> Vec<u8> {
     b.push(0xcb);
     b.extend_from_slice(&f.to_bits().to_be_bytes());
     b
 }
 
-pub fn AppendFloat32(mut b: Vec<u8>, f: f32) -> Vec<u8> {
+pub fn append_float32(mut b: Vec<u8>, f: f32) -> Vec<u8> {
     b.push(0xca);
     b.extend_from_slice(&f.to_bits().to_be_bytes());
     b
 }
 
-pub fn AppendDuration(b: Vec<u8>, d: i64) -> Vec<u8> {
-    AppendInt64(b, d)
+pub fn append_duration(b: Vec<u8>, d: i64) -> Vec<u8> {
+    append_int64(b, d)
 }
 
-pub fn AppendBytes(mut b: Vec<u8>, data: &[u8]) -> Vec<u8> {
+pub fn append_bytes(mut b: Vec<u8>, data: &[u8]) -> Vec<u8> {
     let sz = data.len();
     if sz <= u8::MAX as usize {
         b.push(0xc4);
@@ -126,12 +126,12 @@ pub fn AppendBytes(mut b: Vec<u8>, data: &[u8]) -> Vec<u8> {
     b
 }
 
-pub fn AppendString(b: Vec<u8>, s: &str) -> Vec<u8> {
+pub fn append_string(b: Vec<u8>, s: &str) -> Vec<u8> {
     // a String made from Go string bytes (GoStringFromBytes) goes back out as the same bytes
-    AppendStringFromBytes(b, &GoStringToBytes(s))
+    append_string_from_bytes(b, &go_string_to_bytes(s))
 }
 
-pub fn AppendStringFromBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
+pub fn append_string_from_bytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
     let sz = s.len();
     if sz < 32 {
         b.push(0xa0 | sz as u8);
@@ -149,7 +149,7 @@ pub fn AppendStringFromBytes(mut b: Vec<u8>, s: &[u8]) -> Vec<u8> {
     b
 }
 
-pub fn AppendTime(mut b: Vec<u8>, t: impl Into<Timestamp>) -> Vec<u8> {
+pub fn append_time(mut b: Vec<u8>, t: impl Into<Timestamp>) -> Vec<u8> {
     let t = t.into().0;
     b.extend_from_slice(&[0xc7, 12, 5]);
     b.extend_from_slice(&t.timestamp().to_be_bytes());
@@ -157,22 +157,22 @@ pub fn AppendTime(mut b: Vec<u8>, t: impl Into<Timestamp>) -> Vec<u8> {
     b
 }
 
-pub fn AppendMapStrStr(mut b: Vec<u8>, m: &HashMap<String, String>) -> Vec<u8> {
-    b = AppendMapHeader(b, m.len() as u32);
+pub fn append_map_str_str(mut b: Vec<u8>, m: &HashMap<String, String>) -> Vec<u8> {
+    b = append_map_header(b, m.len() as u32);
     for (k, v) in m.iter() {
-        b = AppendString(b, k);
-        b = AppendString(b, v);
+        b = append_string(b, k);
+        b = append_string(b, v);
     }
     b
 }
 
-pub fn ReadMapStrStrBytes(b: &[u8]) -> Result<(HashMap<String, String>, &[u8])> {
-    let (sz, mut rest) = ReadMapHeaderBytes(b)?;
+pub fn read_map_str_str_bytes(b: &[u8]) -> Result<(HashMap<String, String>, &[u8])> {
+    let (sz, mut rest) = read_map_header_bytes(b)?;
     // every entry takes at least two bytes: never allocate from the declared size alone
     let mut m = HashMap::with_capacity((sz as usize).min(rest.len() / 2));
     for _ in 0..sz {
-        let (k, r) = ReadStringBytes(rest)?;
-        let (v, r) = ReadStringBytes(r)?;
+        let (k, r) = read_string_bytes(rest)?;
+        let (v, r) = read_string_bytes(r)?;
         m.insert(k, v);
         rest = r;
     }
@@ -185,23 +185,23 @@ pub fn ReadMapStrStrBytes(b: &[u8]) -> Result<(HashMap<String, String>, &[u8])> 
 
 /// Marshaler is the interface implemented by types that know how to marshal themselves as MessagePack.
 pub trait Marshaler {
-    fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>>;
-    fn Msgsize(&self) -> usize;
+    fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>>;
+    fn msgsize(&self) -> usize;
 }
 
 /// Unmarshaler is the interface fulfilled by objects that know how to unmarshal themselves from a []byte.
 pub trait Unmarshaler {
-    fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]>;
+    fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]>;
 }
 
 /// Encodable is the interface fulfilled by objects that know how to write themselves to a msgp.Writer.
 pub trait Encodable {
-    fn EncodeMsg(&self, w: &mut Writer) -> Result<()>;
+    fn encode_msg(&self, w: &mut Writer) -> Result<()>;
 }
 
 /// Decodable is the interface fulfilled by objects that know how to read themselves from a msgp.Reader.
 pub trait Decodable {
-    fn DecodeMsg(&mut self, r: &mut Reader) -> Result<()>;
+    fn decode_msg(&mut self, r: &mut Reader) -> Result<()>;
 }
 
 // ---------------------------------------------------------------------------
@@ -221,13 +221,13 @@ pub struct Reader {
 }
 
 /// NewReader returns a *Reader that reads from the provided reader.
-pub fn NewReader<R: Read + Send + 'static>(r: R) -> Reader {
+pub fn new_reader<R: Read + Send + 'static>(r: R) -> Reader {
     Reader { r: Box::new(r), buf: Vec::new(), pos: 0, eof: false }
 }
 
 /// NewReaderSize is NewReader with a buffer size hint.
-pub fn NewReaderSize<R: Read + Send + 'static>(r: R, sz: usize) -> Reader {
-    let mut rd = NewReader(r);
+pub fn new_reader_size<R: Read + Send + 'static>(r: R, sz: usize) -> Reader {
+    let mut rd = new_reader(r);
     rd.buf.reserve(sz);
     rd
 }

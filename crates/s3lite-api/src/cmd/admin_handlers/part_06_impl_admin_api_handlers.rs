@@ -18,96 +18,96 @@ pub(crate) struct PerfLock {
 impl PerfLock {
     /// The context of the lock: it ends when the lock is lost.
     pub fn ctx(&self) -> Ctx {
-        self.held.Context()
+        self.held.context()
     }
 }
 
 impl Drop for PerfLock {
     fn drop(&mut self) {
-        self.lock.Unlock(self.held.clone());
+        self.lock.unlock_exclusive(self.held.clone());
     }
 }
 
 /// The duration a network speed test runs for: the `duration` parameter, at least the minimum, in whole seconds.
 pub fn net_perf_duration(raw: &str) -> Duration {
-    let duration = s3lite_time::parse_duration(raw).unwrap_or(globalNetPerfMinDuration).max(globalNetPerfMinDuration);
+    let duration = s3lite_time::parse_duration(raw).unwrap_or(GLOBAL_NET_PERF_MIN_DURATION).max(GLOBAL_NET_PERF_MIN_DURATION);
     Duration::from_secs(duration.as_secs_f64().round() as u64)
 }
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     /// Takes the namespace lock `name` of the meta bucket for a speed test; the reply of the caller when it is not free.
-    pub(crate) async fn perf_lock(&self, c: &AdminCall, objectAPI: &Arc<dyn ObjectLayer>, name: &str) -> std::result::Result<PerfLock, AdminErr> {
-        let lock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &[name]);
-        match lock.GetLock(&c.ctx, &self.app.infra.operation_timeout).await {
+    pub(crate) async fn perf_lock(&self, c: &AdminCall, object_api: &Arc<dyn ObjectLayer>, name: &str) -> std::result::Result<PerfLock, AdminErr> {
+        let lock = object_api.new_ns_lock(object_api.sys_dirs().meta(), &[name]);
+        match lock.get_lock(&c.ctx, &self.app.infra.operation_timeout).await {
             Ok(held) => Ok(PerfLock { lock, held }),
-            Err(err) => Err(c.fail(toAPIErrorCode(&c.ctx, err))),
+            Err(err) => Err(c.fail(to_api_error_code(&c.ctx, err))),
         }
     }
 
     /// Freezes the S3 API of all nodes for a speed test; it is unfrozen as soon as the context ends.
     pub(crate) async fn freeze_s3(&self, ctx: &Ctx) {
-        self.app.notify.notification_sys.ServiceFreeze(ctx, true).await;
+        self.app.notify.notification_sys.service_freeze(ctx, true).await;
         let (ctx, app) = (ctx.clone(), self.app);
         tokio::spawn(async move {
             ctx.cancelled().await;
-            app.notify.notification_sys.ServiceFreeze(&ctx, false).await;
+            app.notify.notification_sys.service_freeze(&ctx, false).await;
         });
     }
 
     // BackgroundHealStatusHandler - GET /api/v1/heal-status
-    pub async fn BackgroundHealStatusHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::HealAdminAction).await?;
-        let (state, err) = getAggregatedBackgroundHealState(self.app, &c.ctx, Some(objectAPI)).await;
+    pub async fn background_heal_status_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::HEAL_ADMIN_ACTION).await?;
+        let (state, err) = get_aggregated_background_heal_state(self.app, &c.ctx, Some(object_api)).await;
         err.map_err(|err| c.fail_err(&err))?;
         ok_json_line(&c, &state)
     }
 
     // SitePerfHandler -  measures network throughput between site replicated setups
-    pub(crate) async fn SitePerfHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::HealthInfoAdminAction).await?;
-        if !self.app.repl.site_replication_sys.isEnabled() {
-            return Err(c.fail(ErrNotImplemented));
+    pub(crate) async fn site_perf_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
+        if !self.app.repl.site_replication_sys.is_enabled() {
+            return Err(c.fail(ERR_NOT_IMPLEMENTED));
         }
-        let _lock = self.perf_lock(&c, &objectAPI, "site-net-perf").await?;
-        let duration = net_perf_duration(&c.form(peerRESTDuration));
-        let results = self.app.repl.site_replication_sys.Netperf(duration).await.map_err(|err| c.fail(toAPIErrorCode(&c.ctx, err)))?;
+        let _lock = self.perf_lock(&c, &object_api, "site-net-perf").await?;
+        let duration = net_perf_duration(&c.form(PEER_REST_DURATION));
+        let results = self.app.repl.site_replication_sys.netperf(duration).await.map_err(|err| c.fail(to_api_error_code(&c.ctx, err)))?;
         ok_json_line(&c, &results)
     }
 
     // NetperfHandler - perform mesh style network throughput test
-    pub(crate) async fn NetperfHandler(&self, c: AdminCall) -> AdminResult {
-        let (objectAPI, _) = c.auth(policy::HealthInfoAdminAction).await?;
+    pub(crate) async fn netperf_handler(&self, c: AdminCall) -> AdminResult {
+        let (object_api, _) = c.auth(policy::HEALTH_INFO_ADMIN_ACTION).await?;
         if !self.app.rt.is_dist_erasure.load(Ordering::SeqCst) {
-            return Err(c.fail(ErrNotImplemented));
+            return Err(c.fail(ERR_NOT_IMPLEMENTED));
         }
-        let lock = self.perf_lock(&c, &objectAPI, "netperf").await?;
+        let lock = self.perf_lock(&c, &object_api, "netperf").await?;
         let ctx = lock.ctx().child();
         let _cancel = scopeguard::guard(ctx.clone(), |ctx| ctx.cancel());
         // Freeze all incoming S3 API calls before running speedtest.
         self.freeze_s3(&ctx).await;
-        let duration = net_perf_duration(&c.form(peerRESTDuration));
-        let results = self.app.notify.notification_sys.Netperf(&ctx, duration).await;
-        ok_json_line(&c, &admin_types::NetperfResult { NodeResults: results, ..Default::default() })
+        let duration = net_perf_duration(&c.form(PEER_REST_DURATION));
+        let results = self.app.notify.notification_sys.netperf(&ctx, duration).await;
+        ok_json_line(&c, &admin_types::NetperfResult { node_results: results, ..Default::default() })
     }
 }
 
 /// Whether the caller may read and write the bucket: the two answers of the policy for GetObject and PutObject.
-pub(crate) async fn isAllowedRWAccess(app: &'static AppState, c: &AdminCall, cred: &auth::Credentials, bucketName: &str) -> (bool, bool) {
-    let owner = cred.AccessKey == app.iam.active_cred.read().AccessKey;
+pub(crate) async fn is_allowed_rw_access(app: &'static AppState, c: &AdminCall, cred: &auth::Credentials, bucket_name: &str) -> (bool, bool) {
+    let owner = cred.access_key == app.iam.active_cred.read().access_key;
     let allowed = async |action: policy::Action| {
-        app.iam.iam_sys.IsAllowed(policy::Args {
-            AccountName: cred.AccessKey.clone(),
-            Groups: cred.Groups.clone(),
-            Action: action,
-            BucketName: bucketName.to_string(),
-            ConditionValues: getConditionValues(&app.iam, &c.head, "", cred),
-            IsOwner: owner,
-            ObjectName: "".to_string(),
-            Claims: cred.Claims.clone(),
+        app.iam.iam_sys.is_allowed(policy::Args {
+            account_name: cred.access_key.clone(),
+            groups: cred.groups.clone(),
+            action: action,
+            bucket_name: bucket_name.to_string(),
+            condition_values: get_condition_values(&app.iam, &c.head, "", cred),
+            is_owner: owner,
+            object_name: "".to_string(),
+            claims: cred.claims.clone(),
             ..Default::default()
         }).await
     };
-    (allowed(policy::GetObjectAction).await, allowed(policy::PutObjectAction).await)
+    (allowed(policy::GET_OBJECT_ACTION).await, allowed(policy::PUT_OBJECT_ACTION).await)
 }
 
 #[cfg(test)]
@@ -116,9 +116,9 @@ mod tests {
 
     #[test]
     fn net_perf_duration_is_at_least_the_minimum_in_whole_seconds() {
-        assert_eq!(net_perf_duration(""), globalNetPerfMinDuration, "no value");
-        assert_eq!(net_perf_duration("junk"), globalNetPerfMinDuration, "not a duration");
-        assert_eq!(net_perf_duration("1s"), globalNetPerfMinDuration, "below the minimum");
+        assert_eq!(net_perf_duration(""), GLOBAL_NET_PERF_MIN_DURATION, "no value");
+        assert_eq!(net_perf_duration("junk"), GLOBAL_NET_PERF_MIN_DURATION, "not a duration");
+        assert_eq!(net_perf_duration("1s"), GLOBAL_NET_PERF_MIN_DURATION, "below the minimum");
         assert_eq!(net_perf_duration("30s"), Duration::from_secs(30));
         assert_eq!(net_perf_duration("30.4s"), Duration::from_secs(30), "rounded");
     }

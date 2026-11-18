@@ -24,11 +24,11 @@ s3lite_state::state_struct! {
         /// Sleeper values are updated when config is loaded.
         /// Keep defaults same as config defaults
         /// Was `static scannerSleeper`.
-        pub scanner_sleeper: std::sync::LazyLock<Arc<dynamicSleeper>> = std::sync::LazyLock::new(|| newDynamicSleeper(2.0, Duration::from_secs(1), true));
+        pub scanner_sleeper: std::sync::LazyLock<Arc<DynamicSleeper>> = std::sync::LazyLock::new(|| new_dynamic_sleeper(2.0, Duration::from_secs(1), true));
         /// Was `static globalScannerMetrics`.
-        pub scanner_metrics: LazyLock<scannerMetrics> = LazyLock::new(scannerMetrics::default);
+        pub scanner_metrics: LazyLock<ScannerMetrics> = LazyLock::new(ScannerMetrics::default);
         /// Was `static prefixUsageCache`.
-        pub prefix_usage_cache: std::sync::LazyLock<Arc<cachevalue::Cache<HashMap<String, u64>>>> = std::sync::LazyLock::new(cachevalue::New::<HashMap<String, u64>>);
+        pub prefix_usage_cache: std::sync::LazyLock<Arc<cachevalue::Cache<HashMap<String, u64>>>> = std::sync::LazyLock::new(cachevalue::new::<HashMap<String, u64>>);
         /// Maximum running concurrent saves on server.
         /// Was `static maxConcurrentScannerSaves`.
         pub max_concurrent_scanner_saves: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| tokio::sync::Semaphore::new(4));
@@ -37,9 +37,9 @@ s3lite_state::state_struct! {
         pub multipart_scan_slots: LazyLock<tokio::sync::Semaphore> = LazyLock::new(|| tokio::sync::Semaphore::new(2));
         /// dynamic sleeper to avoid thundering herd for trash folder expunge routine
         /// Was `static deleteCleanupSleeper`.
-        pub delete_cleanup_sleeper: LazyLock<Arc<dynamicSleeper>> = LazyLock::new(|| newDynamicSleeper(5.0, Duration::from_millis(25), false));
+        pub delete_cleanup_sleeper: LazyLock<Arc<DynamicSleeper>> = LazyLock::new(|| new_dynamic_sleeper(5.0, Duration::from_millis(25), false));
         /// dynamic sleeper for multipart expiration routine
         /// Was `static deleteMultipartCleanupSleeper`.
-        pub delete_multipart_cleanup_sleeper: LazyLock<Arc<dynamicSleeper>> = LazyLock::new(|| newDynamicSleeper(5.0, Duration::from_millis(25), false));
+        pub delete_multipart_cleanup_sleeper: LazyLock<Arc<DynamicSleeper>> = LazyLock::new(|| new_dynamic_sleeper(5.0, Duration::from_millis(25), false));
     }
 }

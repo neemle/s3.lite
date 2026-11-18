@@ -2,7 +2,7 @@
 //! (a Go map: keys sorted at every nesting level) and HMAC-SHA512 is deterministic, so crates/s3lite-auth/tests/fixtures/go_jwtclaims/cases.json
 //! (scripts/gen_go_jwtclaims.sh) holds complete tokens. The Rust claims are inserted in REVERSE key order; the port used to
 //! serialize them in insertion order, which gave a different (semantically equal) token.
-use s3lite_auth::auth::JWTSignWithAccessKey;
+use s3lite_auth::auth::jwt_sign_with_access_key;
 use serde_json::{Map, Value};
 
 const FIXTURE: &str = include_str!("../fixtures/go_jwtclaims/cases.json");
@@ -33,7 +33,7 @@ fn session_tokens_match_go() {
         let Value::Object(mut claims) = reversed(&c["claims"]) else {
             panic!("claims")
         };
-        let got = JWTSignWithAccessKey(
+        let got = jwt_sign_with_access_key(
             c["accessKey"].as_str().unwrap(),
             &mut claims,
             c["secret"].as_str().unwrap(),

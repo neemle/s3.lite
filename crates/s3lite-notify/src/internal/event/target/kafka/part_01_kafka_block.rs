@@ -7,52 +7,52 @@ use std::path::Path;
 
 
 // The producer is `s3lite-kafka` (rskafka); the target traits are blocking, so the async calls are bridged with block_on.
-pub(super) fn kafkaBlock<F: std::future::Future>(f: F) -> F::Output {
+pub(super) fn kafka_block<F: std::future::Future>(f: F) -> F::Output {
     s3lite_rt::block_on(f)
 }
 
 // Kafka input constants
-pub const KafkaBrokers: &str = "brokers";
-pub const KafkaTopic: &str = "topic";
-pub const KafkaQueueDir: &str = "queue_dir";
-pub const KafkaQueueLimit: &str = "queue_limit";
-pub const KafkaTLS: &str = "tls";
-pub const KafkaTLSSkipVerify: &str = "tls_skip_verify";
-pub const KafkaTLSClientAuth: &str = "tls_client_auth";
-pub const KafkaSASL: &str = "sasl";
-pub const KafkaSASLUsername: &str = "sasl_username";
-pub const KafkaSASLPassword: &str = "sasl_password";
-pub const KafkaSASLMechanism: &str = "sasl_mechanism";
-pub const KafkaClientTLSCert: &str = "client_tls_cert";
-pub const KafkaClientTLSKey: &str = "client_tls_key";
-pub const KafkaVersion: &str = "version";
-pub const KafkaBatchSize: &str = "batch_size";
-pub const KafkaBatchCommitTimeout: &str = "batch_commit_timeout";
-pub const KafkaCompressionCodec: &str = "compression_codec";
-pub const KafkaCompressionLevel: &str = "compression_level";
+pub const KAFKA_BROKERS: &str = "brokers";
+pub const KAFKA_TOPIC: &str = "topic";
+pub const KAFKA_QUEUE_DIR: &str = "queue_dir";
+pub const KAFKA_QUEUE_LIMIT: &str = "queue_limit";
+pub const KAFKA_TLS: &str = "tls";
+pub const KAFKA_TLS_SKIP_VERIFY: &str = "tls_skip_verify";
+pub const KAFKA_TLS_CLIENT_AUTH: &str = "tls_client_auth";
+pub const KAFKA_SASL: &str = "sasl";
+pub const KAFKA_SASL_USERNAME: &str = "sasl_username";
+pub const KAFKA_SASL_PASSWORD: &str = "sasl_password";
+pub const KAFKA_SASL_MECHANISM: &str = "sasl_mechanism";
+pub const KAFKA_CLIENT_TLS_CERT: &str = "client_tls_cert";
+pub const KAFKA_CLIENT_TLS_KEY: &str = "client_tls_key";
+pub const KAFKA_VERSION: &str = "version";
+pub const KAFKA_BATCH_SIZE: &str = "batch_size";
+pub const KAFKA_BATCH_COMMIT_TIMEOUT: &str = "batch_commit_timeout";
+pub const KAFKA_COMPRESSION_CODEC: &str = "compression_codec";
+pub const KAFKA_COMPRESSION_LEVEL: &str = "compression_level";
 
-pub const EnvKafkaEnable: &str = "S3LITE_NOTIFY_KAFKA_ENABLE";
-pub const EnvKafkaBrokers: &str = "S3LITE_NOTIFY_KAFKA_BROKERS";
-pub const EnvKafkaTopic: &str = "S3LITE_NOTIFY_KAFKA_TOPIC";
-pub const EnvKafkaQueueDir: &str = "S3LITE_NOTIFY_KAFKA_QUEUE_DIR";
-pub const EnvKafkaQueueLimit: &str = "S3LITE_NOTIFY_KAFKA_QUEUE_LIMIT";
-pub const EnvKafkaTLS: &str = "S3LITE_NOTIFY_KAFKA_TLS";
-pub const EnvKafkaTLSSkipVerify: &str = "S3LITE_NOTIFY_KAFKA_TLS_SKIP_VERIFY";
-pub const EnvKafkaTLSClientAuth: &str = "S3LITE_NOTIFY_KAFKA_TLS_CLIENT_AUTH";
-pub const EnvKafkaSASLEnable: &str = "S3LITE_NOTIFY_KAFKA_SASL";
-pub const EnvKafkaSASLUsername: &str = "S3LITE_NOTIFY_KAFKA_SASL_USERNAME";
-pub const EnvKafkaSASLPassword: &str = "S3LITE_NOTIFY_KAFKA_SASL_PASSWORD";
-pub const EnvKafkaSASLMechanism: &str = "S3LITE_NOTIFY_KAFKA_SASL_MECHANISM";
-pub const EnvKafkaClientTLSCert: &str = "S3LITE_NOTIFY_KAFKA_CLIENT_TLS_CERT";
-pub const EnvKafkaClientTLSKey: &str = "S3LITE_NOTIFY_KAFKA_CLIENT_TLS_KEY";
-pub const EnvKafkaVersion: &str = "S3LITE_NOTIFY_KAFKA_VERSION";
-pub const EnvKafkaBatchSize: &str = "S3LITE_NOTIFY_KAFKA_BATCH_SIZE";
-pub const EnvKafkaBatchCommitTimeout: &str = "S3LITE_NOTIFY_KAFKA_BATCH_COMMIT_TIMEOUT";
-pub const EnvKafkaProducerCompressionCodec: &str = "S3LITE_NOTIFY_KAFKA_PRODUCER_COMPRESSION_CODEC";
-pub const EnvKafkaProducerCompressionLevel: &str = "S3LITE_NOTIFY_KAFKA_PRODUCER_COMPRESSION_LEVEL";
+pub const ENV_KAFKA_ENABLE: &str = "S3LITE_NOTIFY_KAFKA_ENABLE";
+pub const ENV_KAFKA_BROKERS: &str = "S3LITE_NOTIFY_KAFKA_BROKERS";
+pub const ENV_KAFKA_TOPIC: &str = "S3LITE_NOTIFY_KAFKA_TOPIC";
+pub const ENV_KAFKA_QUEUE_DIR: &str = "S3LITE_NOTIFY_KAFKA_QUEUE_DIR";
+pub const ENV_KAFKA_QUEUE_LIMIT: &str = "S3LITE_NOTIFY_KAFKA_QUEUE_LIMIT";
+pub const ENV_KAFKA_TLS: &str = "S3LITE_NOTIFY_KAFKA_TLS";
+pub const ENV_KAFKA_TLS_SKIP_VERIFY: &str = "S3LITE_NOTIFY_KAFKA_TLS_SKIP_VERIFY";
+pub const ENV_KAFKA_TLS_CLIENT_AUTH: &str = "S3LITE_NOTIFY_KAFKA_TLS_CLIENT_AUTH";
+pub const ENV_KAFKA_SASL_ENABLE: &str = "S3LITE_NOTIFY_KAFKA_SASL";
+pub const ENV_KAFKA_SASL_USERNAME: &str = "S3LITE_NOTIFY_KAFKA_SASL_USERNAME";
+pub const ENV_KAFKA_SASL_PASSWORD: &str = "S3LITE_NOTIFY_KAFKA_SASL_PASSWORD";
+pub const ENV_KAFKA_SASL_MECHANISM: &str = "S3LITE_NOTIFY_KAFKA_SASL_MECHANISM";
+pub const ENV_KAFKA_CLIENT_TLS_CERT: &str = "S3LITE_NOTIFY_KAFKA_CLIENT_TLS_CERT";
+pub const ENV_KAFKA_CLIENT_TLS_KEY: &str = "S3LITE_NOTIFY_KAFKA_CLIENT_TLS_KEY";
+pub const ENV_KAFKA_VERSION: &str = "S3LITE_NOTIFY_KAFKA_VERSION";
+pub const ENV_KAFKA_BATCH_SIZE: &str = "S3LITE_NOTIFY_KAFKA_BATCH_SIZE";
+pub const ENV_KAFKA_BATCH_COMMIT_TIMEOUT: &str = "S3LITE_NOTIFY_KAFKA_BATCH_COMMIT_TIMEOUT";
+pub const ENV_KAFKA_PRODUCER_COMPRESSION_CODEC: &str = "S3LITE_NOTIFY_KAFKA_PRODUCER_COMPRESSION_CODEC";
+pub const ENV_KAFKA_PRODUCER_COMPRESSION_LEVEL: &str = "S3LITE_NOTIFY_KAFKA_PRODUCER_COMPRESSION_LEVEL";
 
 // The Kafka version setting is only validated: the producer negotiates the protocol versions with the broker.
-pub fn ParseKafkaVersion(s: &str) -> Result<()> {
+pub fn parse_kafka_version(s: &str) -> Result<()> {
     let parts: Vec<&str> = s.split('.').collect();
     if (parts.len() != 3 && parts.len() != 4) || parts.iter().any(|p| p.is_empty() || !p.chars().all(|c| c.is_ascii_digit())) {
         return Err(anyhow!("invalid version `{s}`"));
@@ -66,93 +66,93 @@ pub fn ParseKafkaVersion(s: &str) -> Result<()> {
 #[serde(default)]
 pub struct KafkaArgs {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "brokers")]
-    pub Brokers: Vec<xnet::Host>,
+    pub brokers: Vec<xnet::Host>,
     #[serde(rename = "topic")]
-    pub Topic: String,
+    pub topic: String,
     #[serde(rename = "queueDir")]
-    pub QueueDir: String,
+    pub queue_dir: String,
     #[serde(rename = "queueLimit")]
-    pub QueueLimit: u64,
+    pub queue_limit: u64,
     #[serde(rename = "version")]
-    pub Version: String,
+    pub version: String,
     #[serde(rename = "batchSize")]
-    pub BatchSize: u32,
+    pub batch_size: u32,
     #[serde(rename = "batchCommitTimeout", with = "s3lite_time::go_duration")]
-    pub BatchCommitTimeout: Duration,
+    pub batch_commit_timeout: Duration,
     #[serde(rename = "tls")]
-    pub TLS: KafkaArgsTLS,
+    pub tls: KafkaArgsTLS,
     #[serde(rename = "sasl")]
-    pub SASL: KafkaArgsSASL,
+    pub sasl: KafkaArgsSASL,
     #[serde(rename = "producer")]
-    pub Producer: KafkaArgsProducer,
+    pub producer: KafkaArgsProducer,
 }
 
 // anonymous struct in Go: TLS struct {...} `json:"tls"`
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct KafkaArgsTLS {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(skip)] // json:"-"
-    pub RootCAs: Option<Vec<u8>>, // *x509.CertPool (PEM)
+    pub root_c_as: Option<Vec<u8>>, // *x509.CertPool (PEM)
     #[serde(rename = "skipVerify")]
-    pub SkipVerify: bool,
+    pub skip_verify: bool,
     #[serde(rename = "clientAuth")]
-    pub ClientAuth: i32, // tls.ClientAuthType
+    pub client_auth: i32, // tls.ClientAuthType
     #[serde(rename = "clientTLSCert")]
-    pub ClientTLSCert: String,
+    pub client_tls_cert: String,
     #[serde(rename = "clientTLSKey")]
-    pub ClientTLSKey: String,
+    pub client_tls_key: String,
 }
 
 // anonymous struct in Go: SASL struct {...} `json:"sasl"`
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct KafkaArgsSASL {
     #[serde(rename = "enable")]
-    pub Enable: bool,
+    pub enable: bool,
     #[serde(rename = "username")]
-    pub User: String,
+    pub user: String,
     #[serde(rename = "password")]
-    pub Password: String,
+    pub password: String,
     #[serde(rename = "mechanism")]
-    pub Mechanism: String,
+    pub mechanism: String,
 }
 
 // anonymous struct in Go: Producer struct {...} `json:"producer"`
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct KafkaArgsProducer {
     #[serde(rename = "compression")]
-    pub Compression: String,
+    pub compression: String,
     #[serde(rename = "compressionLevel")]
-    pub CompressionLevel: i32,
+    pub compression_level: i32,
 }
 
 impl KafkaArgs {
     // Validate KafkaArgs fields
-    pub fn Validate(&self) -> Result<()> {
-        if !self.Enable {
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.enable {
             return Ok(());
         }
-        if self.Brokers.is_empty() {
+        if self.brokers.is_empty() {
             return Err(anyhow!("no broker address found"));
         }
-        for b in self.Brokers.iter() {
-            xnet::ParseHost(&b.String())?;
+        for b in self.brokers.iter() {
+            xnet::parse_host(&b.string())?;
         }
-        if self.QueueDir != ""
-            && !Path::new(&self.QueueDir).is_absolute() {
+        if self.queue_dir != ""
+            && !Path::new(&self.queue_dir).is_absolute() {
                 return Err(anyhow!("queueDir path should be absolute"));
             }
-        if self.Version != "" {
-            ParseKafkaVersion(&self.Version)?;
+        if self.version != "" {
+            parse_kafka_version(&self.version)?;
         }
-        if self.BatchSize > 1
-            && self.QueueDir == "" {
+        if self.batch_size > 1
+            && self.queue_dir == "" {
                 return Err(anyhow!("batch should be enabled only if queue dir is enabled"));
             }
-        if self.BatchCommitTimeout > Duration::ZERO
-            && (self.QueueDir == "" || self.BatchSize <= 1) {
+        if self.batch_commit_timeout > Duration::ZERO
+            && (self.queue_dir == "" || self.batch_size <= 1) {
                 return Err(anyhow!("batch commit timeout should be set only if queue dir is enabled and batch size > 1"));
             }
         Ok(())

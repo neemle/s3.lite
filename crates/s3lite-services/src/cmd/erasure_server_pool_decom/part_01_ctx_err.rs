@@ -9,7 +9,7 @@ use s3lite_ctx::Ctx;
 
 
 // Go ctx.Err(): the context here is a CancellationToken
-pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
+pub(super) fn context_error(ctx: &Ctx) -> Option<Error> {
     if ctx.is_cancelled() {
         Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled))
     } else {
@@ -18,7 +18,7 @@ pub(super) fn ctx_Err(ctx: &Ctx) -> Option<Error> {
 }
 
 // time.Time{}
-pub(super) fn time_Zero() -> Timestamp {
+pub(super) fn time_zero() -> Timestamp {
     Timestamp(DateTime::<Utc>::from_timestamp(-62135596800, 0).unwrap())
 }
 
@@ -27,46 +27,46 @@ pub(super) fn time_Zero() -> Timestamp {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PoolDecommissionInfo {
     #[serde(rename = "startTime")]
-    pub StartTime: Timestamp,
+    pub start_time: Timestamp,
     #[serde(rename = "startSize")]
-    pub StartSize: i64,
+    pub start_size: i64,
     #[serde(rename = "totalSize")]
-    pub TotalSize: i64,
+    pub total_size: i64,
     #[serde(rename = "currentSize")]
-    pub CurrentSize: i64,
+    pub current_size: i64,
 
     #[serde(rename = "complete")]
-    pub Complete: bool,
+    pub complete: bool,
     #[serde(rename = "failed")]
-    pub Failed: bool,
+    pub failed: bool,
     #[serde(rename = "canceled")]
-    pub Canceled: bool,
+    pub canceled: bool,
 
     // Internal information.
     #[serde(skip)] // Go: `json:"-"`
-    pub QueuedBuckets: Vec<String>,
+    pub queued_buckets: Vec<String>,
     #[serde(skip)] // Go: `json:"-"`
-    pub DecommissionedBuckets: Vec<String>,
+    pub decommissioned_buckets: Vec<String>,
 
     // Last bucket/object decommissioned.
     #[serde(skip)] // Go: `json:"-"`
-    pub Bucket: String,
+    pub bucket: String,
     // Captures prefix that is currently being
     // decommissioned inside the 'Bucket'
     #[serde(skip)] // Go: `json:"-"`
-    pub Prefix: String,
+    pub prefix: String,
     #[serde(skip)] // Go: `json:"-"`
-    pub Object: String,
+    pub object: String,
 
     // Verbose information
     #[serde(rename = "objectsDecommissioned")]
-    pub ItemsDecommissioned: i64,
+    pub items_decommissioned: i64,
     #[serde(rename = "objectsDecommissionedFailed")]
-    pub ItemsDecommissionFailed: i64,
+    pub items_decommission_failed: i64,
     #[serde(rename = "bytesDecommissioned")]
-    pub BytesDone: i64,
+    pub bytes_done: i64,
     #[serde(rename = "bytesDecommissionedFailed")]
-    pub BytesFailed: i64,
+    pub bytes_failed: i64,
 }
 
 // Go's zero time.Time is 0001-01-01T00:00:00Z (the default Time), and it is what the admin API
@@ -74,22 +74,22 @@ pub struct PoolDecommissionInfo {
 impl Default for PoolDecommissionInfo {
     fn default() -> Self {
         PoolDecommissionInfo {
-            StartTime: time_Zero(),
-            StartSize: 0,
-            TotalSize: 0,
-            CurrentSize: 0,
-            Complete: false,
-            Failed: false,
-            Canceled: false,
-            QueuedBuckets: Vec::new(),
-            DecommissionedBuckets: Vec::new(),
-            Bucket: String::new(),
-            Prefix: String::new(),
-            Object: String::new(),
-            ItemsDecommissioned: 0,
-            ItemsDecommissionFailed: 0,
-            BytesDone: 0,
-            BytesFailed: 0,
+            start_time: time_zero(),
+            start_size: 0,
+            total_size: 0,
+            current_size: 0,
+            complete: false,
+            failed: false,
+            canceled: false,
+            queued_buckets: Vec::new(),
+            decommissioned_buckets: Vec::new(),
+            bucket: String::new(),
+            prefix: String::new(),
+            object: String::new(),
+            items_decommissioned: 0,
+            items_decommission_failed: 0,
+            bytes_done: 0,
+            bytes_failed: 0,
         }
     }
 }
@@ -97,41 +97,41 @@ impl Default for PoolDecommissionInfo {
 impl PoolDecommissionInfo {
     // Clone make a copy of PoolDecommissionInfo
     // (Go tolerates a nil receiver; callers map over the Option instead)
-    pub fn Clone(&self) -> PoolDecommissionInfo {
+    pub fn duplicate(&self) -> PoolDecommissionInfo {
         PoolDecommissionInfo {
-            StartTime: self.StartTime,
-            StartSize: self.StartSize,
-            TotalSize: self.TotalSize,
-            CurrentSize: self.CurrentSize,
-            Complete: self.Complete,
-            Failed: self.Failed,
-            Canceled: self.Canceled,
-            QueuedBuckets: self.QueuedBuckets.clone(),
-            DecommissionedBuckets: self.DecommissionedBuckets.clone(),
-            Bucket: self.Bucket.clone(),
-            Prefix: self.Prefix.clone(),
-            Object: self.Object.clone(),
-            ItemsDecommissioned: self.ItemsDecommissioned,
-            ItemsDecommissionFailed: self.ItemsDecommissionFailed,
-            BytesDone: self.BytesDone,
-            BytesFailed: self.BytesFailed,
+            start_time: self.start_time,
+            start_size: self.start_size,
+            total_size: self.total_size,
+            current_size: self.current_size,
+            complete: self.complete,
+            failed: self.failed,
+            canceled: self.canceled,
+            queued_buckets: self.queued_buckets.clone(),
+            decommissioned_buckets: self.decommissioned_buckets.clone(),
+            bucket: self.bucket.clone(),
+            prefix: self.prefix.clone(),
+            object: self.object.clone(),
+            items_decommissioned: self.items_decommissioned,
+            items_decommission_failed: self.items_decommission_failed,
+            bytes_done: self.bytes_done,
+            bytes_failed: self.bytes_failed,
         }
     }
 
     // bucketPop should be called when a bucket is done decommissioning.
     // Adds the bucket to the list of decommissioned buckets and updates resume numbers.
-    pub(crate) fn bucketPop(&mut self, bucket: &str) -> bool {
-        self.DecommissionedBuckets.push(bucket.to_string());
-        for i in 0..self.QueuedBuckets.len() {
-            let b = self.QueuedBuckets[i].clone();
+    pub(crate) fn bucket_pop(&mut self, bucket: &str) -> bool {
+        self.decommissioned_buckets.push(bucket.to_string());
+        for i in 0..self.queued_buckets.len() {
+            let b = self.queued_buckets[i].clone();
             if b == bucket {
                 // Bucket is done.
-                self.QueuedBuckets.remove(i);
+                self.queued_buckets.remove(i);
                 // Clear tracker info.
-                if self.Bucket == bucket {
-                    self.Bucket = "".to_string(); // empty this out for next bucket
-                    self.Prefix = "".to_string(); // empty this out for the next bucket
-                    self.Object = "".to_string(); // empty this out for next object
+                if self.bucket == bucket {
+                    self.bucket = "".to_string(); // empty this out for next bucket
+                    self.prefix = "".to_string(); // empty this out for the next bucket
+                    self.object = "".to_string(); // empty this out for next object
                 }
                 return true;
             }
@@ -139,22 +139,22 @@ impl PoolDecommissionInfo {
         false
     }
 
-    pub(crate) fn isBucketDecommissioned(&self, bucket: &str) -> bool {
-        self.DecommissionedBuckets.iter().any(|b| b == bucket)
+    pub(crate) fn is_bucket_decommissioned(&self, bucket: &str) -> bool {
+        self.decommissioned_buckets.iter().any(|b| b == bucket)
     }
 
-    pub(crate) fn bucketPush(&mut self, bucket: &decomBucketInfo) {
-        for b in &self.QueuedBuckets {
-            if self.isBucketDecommissioned(b) {
+    pub(crate) fn bucket_push(&mut self, bucket: &DecomBucketInfo) {
+        for b in &self.queued_buckets {
+            if self.is_bucket_decommissioned(b) {
                 return;
             }
-            if *b == bucket.String() {
+            if *b == bucket.string() {
                 return;
             }
         }
-        self.QueuedBuckets.push(bucket.String());
-        self.Bucket = bucket.Name.clone();
-        self.Prefix = bucket.Prefix.clone();
+        self.queued_buckets.push(bucket.string());
+        self.bucket = bucket.name.clone();
+        self.prefix = bucket.prefix.clone();
     }
 }
 
@@ -162,170 +162,171 @@ impl PoolDecommissionInfo {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PoolStatus {
     #[serde(rename = "id")]
-    pub ID: i32,
+    pub id: i32,
     #[serde(rename = "cmdline")]
-    pub CmdLine: String,
+    pub cmd_line: String,
     #[serde(rename = "lastUpdate")]
-    pub LastUpdate: Timestamp,
+    pub last_update: Timestamp,
     #[serde(rename = "decommissionInfo", skip_serializing_if = "Option::is_none", default)]
-    pub Decommission: Option<PoolDecommissionInfo>,
+    pub decommission: Option<PoolDecommissionInfo>,
 }
 
 impl Default for PoolStatus {
     fn default() -> Self {
-        PoolStatus { ID: 0, CmdLine: String::new(), LastUpdate: time_Zero(), Decommission: None }
+        PoolStatus { id: 0, cmd_line: String::new(), last_update: time_zero(), decommission: None }
     }
 }
 
 impl PoolStatus {
     // Clone returns a copy of PoolStatus
-    pub fn Clone(&self) -> PoolStatus {
+    pub fn duplicate(&self) -> PoolStatus {
         PoolStatus {
-            ID: self.ID,
-            CmdLine: self.CmdLine.clone(),
-            LastUpdate: self.LastUpdate,
-            Decommission: self.Decommission.as_ref().map(PoolDecommissionInfo::Clone),
+            id: self.id,
+            cmd_line: self.cmd_line.clone(),
+            last_update: self.last_update,
+            decommission: self.decommission.as_ref().map(PoolDecommissionInfo::duplicate),
         }
     }
 }
 
 //go:generate msgp -file $GOFILE -unexported
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct poolMeta {
+#[serde(rename = "poolMeta")]
+pub struct PoolMeta {
     #[serde(rename = "v")]
-    pub Version: i32,
+    pub version: i32,
     #[serde(rename = "pls")]
-    pub Pools: Vec<PoolStatus>,
+    pub pools: Vec<PoolStatus>,
 
     // Value should not be saved when we have not loaded anything yet.
     #[serde(skip)]
-    pub dontSave: bool,
+    pub dont_save: bool,
 }
 
-impl poolMeta {
+impl PoolMeta {
     // A decommission resumable tells us if decommission is worth
     // resuming upon restart of a cluster.
-    pub fn returnResumablePools(&self) -> Vec<PoolStatus> {
-        let mut newPools: Vec<PoolStatus> = Vec::new();
-        for pool in &self.Pools {
-            if pool.Decommission.is_none() {
+    pub fn return_resumable_pools(&self) -> Vec<PoolStatus> {
+        let mut new_pools: Vec<PoolStatus> = Vec::new();
+        for pool in &self.pools {
+            if pool.decommission.is_none() {
                 continue;
             }
-            if pool.Decommission.as_ref().unwrap().Complete || pool.Decommission.as_ref().unwrap().Canceled {
+            if pool.decommission.as_ref().unwrap().complete || pool.decommission.as_ref().unwrap().canceled {
                 // Do not resume decommission upon startup for
                 // - decommission complete
                 // - decommission canceled
                 continue;
             } // In all other situations we need to resume
-            newPools.push(pool.clone());
+            new_pools.push(pool.clone());
         }
-        newPools
+        new_pools
     }
 
-    pub(crate) fn DecommissionComplete(&mut self, idx: usize) -> bool {
-        if self.Pools[idx].Decommission.is_some() &&
-            !self.Pools[idx].Decommission.as_ref().unwrap().Complete &&
-            !self.Pools[idx].Decommission.as_ref().unwrap().Canceled {
-            self.Pools[idx].LastUpdate = UTCNow();
-            self.Pools[idx].Decommission.as_mut().unwrap().Complete = true;
-            self.Pools[idx].Decommission.as_mut().unwrap().Failed = false;
-            self.Pools[idx].Decommission.as_mut().unwrap().Canceled = false;
+    pub(crate) fn decommission_complete(&mut self, idx: usize) -> bool {
+        if self.pools[idx].decommission.is_some() &&
+            !self.pools[idx].decommission.as_ref().unwrap().complete &&
+            !self.pools[idx].decommission.as_ref().unwrap().canceled {
+            self.pools[idx].last_update = utc_now();
+            self.pools[idx].decommission.as_mut().unwrap().complete = true;
+            self.pools[idx].decommission.as_mut().unwrap().failed = false;
+            self.pools[idx].decommission.as_mut().unwrap().canceled = false;
             return true;
         }
         false
     }
 
-    pub(crate) fn DecommissionFailed(&mut self, idx: usize) -> bool {
-        if self.Pools[idx].Decommission.is_some() &&
-            !self.Pools[idx].Decommission.as_ref().unwrap().Failed &&
-            !self.Pools[idx].Decommission.as_ref().unwrap().Canceled {
-            self.Pools[idx].LastUpdate = UTCNow();
-            self.Pools[idx].Decommission.as_mut().unwrap().StartTime = time_Zero();
-            self.Pools[idx].Decommission.as_mut().unwrap().Complete = false;
-            self.Pools[idx].Decommission.as_mut().unwrap().Failed = true;
-            self.Pools[idx].Decommission.as_mut().unwrap().Canceled = false;
+    pub(crate) fn decommission_failed(&mut self, idx: usize) -> bool {
+        if self.pools[idx].decommission.is_some() &&
+            !self.pools[idx].decommission.as_ref().unwrap().failed &&
+            !self.pools[idx].decommission.as_ref().unwrap().canceled {
+            self.pools[idx].last_update = utc_now();
+            self.pools[idx].decommission.as_mut().unwrap().start_time = time_zero();
+            self.pools[idx].decommission.as_mut().unwrap().complete = false;
+            self.pools[idx].decommission.as_mut().unwrap().failed = true;
+            self.pools[idx].decommission.as_mut().unwrap().canceled = false;
             return true;
         }
         false
     }
 
-    pub fn DecommissionCancel(&mut self, idx: usize) -> bool {
-        if self.Pools[idx].Decommission.is_some() && !self.Pools[idx].Decommission.as_ref().unwrap().Canceled {
-            self.Pools[idx].LastUpdate = UTCNow();
-            self.Pools[idx].Decommission.as_mut().unwrap().StartTime = time_Zero();
-            self.Pools[idx].Decommission.as_mut().unwrap().Complete = false;
-            self.Pools[idx].Decommission.as_mut().unwrap().Failed = false;
-            self.Pools[idx].Decommission.as_mut().unwrap().Canceled = true;
+    pub fn decommission_cancel(&mut self, idx: usize) -> bool {
+        if self.pools[idx].decommission.is_some() && !self.pools[idx].decommission.as_ref().unwrap().canceled {
+            self.pools[idx].last_update = utc_now();
+            self.pools[idx].decommission.as_mut().unwrap().start_time = time_zero();
+            self.pools[idx].decommission.as_mut().unwrap().complete = false;
+            self.pools[idx].decommission.as_mut().unwrap().failed = false;
+            self.pools[idx].decommission.as_mut().unwrap().canceled = true;
             return true;
         }
         false
     }
 
-    pub(crate) fn isBucketDecommissioned(&self, idx: usize, bucket: &str) -> bool {
-        self.Pools[idx].Decommission.as_ref().unwrap().isBucketDecommissioned(bucket)
+    pub(crate) fn is_bucket_decommissioned(&self, idx: usize, bucket: &str) -> bool {
+        self.pools[idx].decommission.as_ref().unwrap().is_bucket_decommissioned(bucket)
     }
 
-    pub(crate) fn BucketDone(&mut self, idx: usize, bucket: &decomBucketInfo) -> bool {
-        if self.Pools[idx].Decommission.is_none() {
+    pub(crate) fn bucket_done(&mut self, idx: usize, bucket: &DecomBucketInfo) -> bool {
+        if self.pools[idx].decommission.is_none() {
             // Decommission not in progress.
             return false;
         }
-        self.Pools[idx].Decommission.as_mut().unwrap().bucketPop(&bucket.String())
+        self.pools[idx].decommission.as_mut().unwrap().bucket_pop(&bucket.string())
     }
 
-    pub(crate) fn TrackCurrentBucketObject(&mut self, idx: usize, bucket: &str, object: &str) {
-        if self.Pools[idx].Decommission.is_none() {
+    pub(crate) fn track_current_bucket_object(&mut self, idx: usize, bucket: &str, object: &str) {
+        if self.pools[idx].decommission.is_none() {
             // Decommission not in progress.
             return;
         }
-        self.Pools[idx].Decommission.as_mut().unwrap().Bucket = bucket.to_string();
-        self.Pools[idx].Decommission.as_mut().unwrap().Object = object.to_string();
+        self.pools[idx].decommission.as_mut().unwrap().bucket = bucket.to_string();
+        self.pools[idx].decommission.as_mut().unwrap().object = object.to_string();
     }
 
-    pub(crate) fn PendingBuckets(&self, idx: usize) -> Vec<decomBucketInfo> {
-        if self.Pools[idx].Decommission.is_none() {
+    pub(crate) fn pending_buckets(&self, idx: usize) -> Vec<DecomBucketInfo> {
+        if self.pools[idx].decommission.is_none() {
             // Decommission not in progress.
             return Vec::new();
         }
 
-        let queued = &self.Pools[idx].Decommission.as_ref().unwrap().QueuedBuckets;
-        let mut decomBuckets: Vec<decomBucketInfo> = Vec::with_capacity(queued.len());
+        let queued = &self.pools[idx].decommission.as_ref().unwrap().queued_buckets;
+        let mut decom_buckets: Vec<DecomBucketInfo> = Vec::with_capacity(queued.len());
         for i in 0..queued.len() {
-            let (bucket, prefix) = path2BucketObject(&queued[i]);
-            decomBuckets.push(decomBucketInfo {
-                Name: bucket,
-                Prefix: prefix,
+            let (bucket, prefix) = path2_bucket_object(&queued[i]);
+            decom_buckets.push(DecomBucketInfo {
+                name: bucket,
+                prefix: prefix,
             });
         }
 
-        decomBuckets
+        decom_buckets
     }
 }
 
 //msgp:ignore decomBucketInfo
 #[derive(Clone, Debug, Default)]
-pub(crate) struct decomBucketInfo {
-    pub Name: String,
-    pub Prefix: String,
+pub(crate) struct DecomBucketInfo {
+    pub name: String,
+    pub prefix: String,
 }
 
-impl decomBucketInfo {
-    pub fn String(&self) -> String {
-        pathJoin(&[&self.Name, &self.Prefix])
+impl DecomBucketInfo {
+    pub fn string(&self) -> String {
+        path_join(&[&self.name, &self.prefix])
     }
 }
 
-impl std::fmt::Display for decomBucketInfo {
+impl std::fmt::Display for DecomBucketInfo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }
 
-impl poolMeta {
-    pub(crate) fn QueueBuckets(&mut self, idx: usize, buckets: &[decomBucketInfo]) {
+impl PoolMeta {
+    pub(crate) fn queue_buckets(&mut self, idx: usize, buckets: &[DecomBucketInfo]) {
         // add new queued buckets
         for bucket in buckets {
-            self.Pools[idx].Decommission.as_mut().unwrap().bucketPush(bucket);
+            self.pools[idx].decommission.as_mut().unwrap().bucket_push(bucket);
         }
     }
 }

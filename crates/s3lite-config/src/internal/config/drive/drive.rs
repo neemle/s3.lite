@@ -6,16 +6,16 @@ use crate::internal::config;
 use crate::pkg::env;
 
 // Drive specific timeout environment variables
-pub(crate) const EnvMaxDriveTimeout: &str = "S3LITE_DRIVE_MAX_TIMEOUT";
-pub(crate) const EnvMaxDriveTimeoutLegacy: &str = "_S3LITE_DRIVE_MAX_TIMEOUT";
-pub(crate) const EnvMaxDiskTimeoutLegacy: &str = "_S3LITE_DISK_MAX_TIMEOUT";
+pub(crate) const ENV_MAX_DRIVE_TIMEOUT: &str = "S3LITE_DRIVE_MAX_TIMEOUT";
+pub(crate) const ENV_MAX_DRIVE_TIMEOUT_LEGACY: &str = "_S3LITE_DRIVE_MAX_TIMEOUT";
+pub(crate) const ENV_MAX_DISK_TIMEOUT_LEGACY: &str = "_S3LITE_DISK_MAX_TIMEOUT";
 
 // DefaultKVS - default KVS for drive
-pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
+pub static DEFAULT_KVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::new(|| {
     config::KVS(vec![
         config::KV {
-            Key: MaxTimeout.to_string(),
-            Value: "30s".to_string(),
+            key: MAX_TIMEOUT.to_string(),
+            value: "30s".to_string(),
             ..Default::default()
         },
     ])
@@ -26,56 +26,56 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
 pub struct Config {
     // MaxTimeout - maximum timeout for a drive operation
     #[serde(rename = "maxTimeout")]
-    pub MaxTimeout: Duration,
+    pub max_timeout: Duration,
 }
 
 impl Config {
     // Update - updates the config with latest values
-    pub fn Update(&mut self, updated: Config) -> Result<()> {
-        self.MaxTimeout = getMaxTimeout(updated.MaxTimeout);
+    pub fn update(&mut self, updated: Config) -> Result<()> {
+        self.max_timeout = get_max_timeout(updated.max_timeout);
         Ok(())
     }
 
     // GetMaxTimeout - returns the per call drive operation timeout
-    pub fn GetMaxTimeout(&self) -> Duration {
-        self.GetOPTimeout()
+    pub fn get_max_timeout(&self) -> Duration {
+        self.get_op_timeout()
     }
 
     // GetOPTimeout - returns the per call drive operation timeout
-    pub fn GetOPTimeout(&self) -> Duration {
-        getMaxTimeout(self.MaxTimeout)
+    pub fn get_op_timeout(&self) -> Duration {
+        get_max_timeout(self.max_timeout)
     }
 }
 
 // LookupConfig - lookup config and override with valid environment settings if any.
-pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
+pub fn lookup_config(kvs: &config::KVS) -> Result<Config> {
     let kvs: config::KVS = kvs.clone();
     let mut cfg = Config {
-        MaxTimeout: Duration::from_secs(30),
+        max_timeout: Duration::from_secs(30),
     };
-    config::CheckValidKeys(config::DriveSubSys, &kvs, &DefaultKVS, &[])?;
+    config::check_valid_keys(config::DRIVE_SUB_SYS, &kvs, &DEFAULT_KVS, &[])?;
 
     // if not set. Get default value from environment
-    let d = env::Get(EnvMaxDriveTimeout, &env::Get(EnvMaxDriveTimeoutLegacy, &env::Get(EnvMaxDiskTimeoutLegacy, &kvs.GetWithDefault(MaxTimeout, &DefaultKVS))));
+    let d = env::get_value(ENV_MAX_DRIVE_TIMEOUT, &env::get_value(ENV_MAX_DRIVE_TIMEOUT_LEGACY, &env::get_value(ENV_MAX_DISK_TIMEOUT_LEGACY, &kvs.get_with_default(MAX_TIMEOUT, &DEFAULT_KVS))));
     if d == "" {
-        cfg.MaxTimeout = Duration::from_secs(30);
+        cfg.max_timeout = Duration::from_secs(30);
     } else {
         let dur = s3lite_time::parse_duration(&d).unwrap_or(Duration::ZERO);
         if dur < Duration::from_secs(1) {
-            cfg.MaxTimeout = Duration::from_secs(30);
+            cfg.max_timeout = Duration::from_secs(30);
         } else {
-            cfg.MaxTimeout = getMaxTimeout(dur);
+            cfg.max_timeout = get_max_timeout(dur);
         }
     }
     Ok(cfg)
 }
 
-pub fn getMaxTimeout(t: Duration) -> Duration {
+pub fn get_max_timeout(t: Duration) -> Duration {
     if t > Duration::from_secs(1) {
         return t;
     }
     // get default value
-    let d = env::Get(EnvMaxDriveTimeoutLegacy, &env::Get(EnvMaxDiskTimeoutLegacy, ""));
+    let d = env::get_value(ENV_MAX_DRIVE_TIMEOUT_LEGACY, &env::get_value(ENV_MAX_DISK_TIMEOUT_LEGACY, ""));
     if d == "" {
         return Duration::from_secs(30);
     }

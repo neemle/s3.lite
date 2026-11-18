@@ -13,32 +13,33 @@ use crate::prelude::*;
 pub struct Prefix {
     pub string: String, // embedded string
     pub set: bool,
-    pub Unused: (), // Needed for GOB compatibility
+    #[serde(rename = "Unused")]
+    pub unused: (), // Needed for GOB compatibility
 }
 
-impl xml_Unmarshaler for Prefix {
+impl XmlUnmarshaler for Prefix {
     /// UnmarshalXML - decodes XML data.
-    fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
+    fn unmarshal_xml(&mut self, d: &mut XmlDecoder, start: &XmlStartElement) -> Result<()> {
         let mut s = String::new();
-        d.DecodeElement(&mut s, start)?;
-        *self = Prefix { string: s, set: true, Unused: () };
+        d.decode_element(&mut s, start)?;
+        *self = Prefix { string: s, set: true, unused: () };
         Ok(())
     }
 }
 
-impl xml_Marshaler for Prefix {
+impl XmlMarshaler for Prefix {
     /// MarshalXML - decodes XML data.
-    fn MarshalXML(&self, e: &mut xml_Encoder, startElement: xml_StartElement) -> Result<()> {
+    fn marshal_xml(&self, e: &mut XmlEncoder, start_element: XmlStartElement) -> Result<()> {
         if !self.set {
             return Ok(());
         }
-        e.EncodeElement(&self.string, startElement)
+        e.encode_element(&self.string, start_element)
     }
 }
 
 impl Prefix {
     /// String returns the prefix string
-    pub fn String(&self) -> String {
+    pub fn string(&self) -> String {
         self.string.clone()
     }
 }

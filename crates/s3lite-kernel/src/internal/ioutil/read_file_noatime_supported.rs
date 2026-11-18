@@ -3,4 +3,4 @@
 
 
 // os.O_RDONLY | 0x40000 // read with O_NOATIME
-pub static readMode: i32 = 0 | 0x40000;
+pub static READ_MODE: i32 = 0 | 0x40000;

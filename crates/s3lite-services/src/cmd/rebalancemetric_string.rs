@@ -8,24 +8,24 @@ use super::*;
 // Re-run the stringer command to generate them again.
 // (Go: var x [1]struct{}; _ = x[<const>-<n>] checks are compile-time only.)
 
-pub(crate) const _rebalanceMetric_name: &str = "RebalanceBucketsRebalanceBucketRebalanceObjectRebalanceRemoveObjectSaveMetadata";
+pub(crate) const _REBALANCE_METRIC_NAME: &str = "RebalanceBucketsRebalanceBucketRebalanceObjectRebalanceRemoveObjectSaveMetadata";
 
-pub(crate) const _rebalanceMetric_index: [u8; 6] = [0, 16, 31, 46, 67, 79];
+pub(crate) const _REBALANCE_METRIC_INDEX: [u8; 6] = [0, 16, 31, 46, 67, 79];
 
-impl rebalanceMetric {
-    pub fn String(&self) -> String {
+impl RebalanceMetric {
+    pub fn string(&self) -> String {
         let i = self.0 as i64;
         let idx = i as i64 - 0;
-        if i < 0 || idx >= (_rebalanceMetric_index.len() as i64) - 1 {
+        if i < 0 || idx >= (_REBALANCE_METRIC_INDEX.len() as i64) - 1 {
             return "rebalanceMetric(".to_string() + &i.to_string() + ")";
         }
         let idx = idx as usize;
-        _rebalanceMetric_name[_rebalanceMetric_index[idx] as usize.._rebalanceMetric_index[idx + 1] as usize].to_string()
+        _REBALANCE_METRIC_NAME[_REBALANCE_METRIC_INDEX[idx] as usize.._REBALANCE_METRIC_INDEX[idx + 1] as usize].to_string()
     }
 }
 
-impl std::fmt::Display for rebalanceMetric {
+impl std::fmt::Display for RebalanceMetric {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.String())
+        write!(f, "{}", self.string())
     }
 }

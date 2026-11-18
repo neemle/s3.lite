@@ -3,16 +3,16 @@
 use crate::internal::config;
 
 // MaxTimeout is the max timeout for drive
-pub static MaxTimeout: &str = "max_timeout";
+pub static MAX_TIMEOUT: &str = "max_timeout";
 
 // HelpDrive is help for drive
-pub static HelpDrive: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
+pub static HELP_DRIVE: std::sync::LazyLock<config::HelpKVS> = std::sync::LazyLock::new(|| {
     config::HelpKVS(vec![
         config::HelpKV {
-            Key: MaxTimeout.to_string(),
-            Type: "string".to_string(),
-            Description: "set per call max_timeout for the drive, defaults to 30 seconds".to_string(),
-            Optional: true,
+            key: MAX_TIMEOUT.to_string(),
+            type_: "string".to_string(),
+            description: "set per call max_timeout for the drive, defaults to 30 seconds".to_string(),
+            optional: true,
             ..Default::default()
         },
     ])

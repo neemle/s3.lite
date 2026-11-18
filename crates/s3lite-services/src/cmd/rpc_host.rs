@@ -32,7 +32,7 @@ impl RpcClientHost for RootRpcClientHost {
     }
 
     fn cached_auth_token(&self) -> Box<dyn Fn() -> String + Send + Sync> {
-        newCachedAuthToken(&self.app.iam)
+        new_cached_auth_token(&self.app.iam)
     }
 
     fn meta_prefix(&self) -> MetaPrefix {
@@ -40,7 +40,7 @@ impl RpcClientHost for RootRpcClientHost {
     }
 
     fn drive_max_timeout(&self) -> Duration {
-        self.app.cfg.drive_config.read().GetMaxTimeout()
+        self.app.cfg.drive_config.read().get_max_timeout()
     }
 
     fn grid(&self) -> Option<Arc<crate::internal::grid::Manager>> {
@@ -61,6 +61,6 @@ impl RpcClientHost for RootRpcClientHost {
 }
 
 /// The host of the inter-node clients of the running server over a process state.
-pub fn rpcHostOf(app: &'static AppState) -> Arc<dyn RpcClientHost> {
+pub fn rpc_host_of(app: &'static AppState) -> Arc<dyn RpcClientHost> {
     Arc::new(RootRpcClientHost::new(app))
 }

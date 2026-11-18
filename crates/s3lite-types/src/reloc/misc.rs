@@ -3,29 +3,29 @@
 //! the internal replication state. The stems they came from re-export them.
 #![warn(unused_must_use)]
 use crate::prelude::*;
-use crate::reloc::erasure::getInternalReplicationState;
+use crate::reloc::erasure::parse_internal_replication_state;
 use crate::reloc::replication::ReplicationState;
-use crate::reloc::reserved::ReservedMetadataPrefixLower;
+use crate::reloc::reserved::RESERVED_METADATA_PREFIX_LOWER;
 use s3lite_kernel::domain::kernel::units;
 use s3lite_crypto::internal::crypto;
 use s3lite_config::internal::config::storageclass;
 use s3lite_http::internal::http as xhttp;
 use const_format::concatcp;
-use crate::reloc::erasure::VersionPurgeStatusKey;
+use crate::reloc::erasure::VERSION_PURGE_STATUS_KEY;
 
-pub const httpScheme: &str = "http";
-pub const httpsScheme: &str = "https";
+pub const HTTP_SCHEME: &str = "http";
+pub const HTTPS_SCHEME: &str = "https";
 
 // returns "https" if the tls boolean is true, "http" otherwise.
-pub fn getURLScheme(tls: bool) -> String {
+pub fn get_url_scheme(tls: bool) -> String {
     if tls {
-        return httpsScheme.to_string();
+        return HTTPS_SCHEME.to_string();
     }
-    httpScheme.to_string()
+    HTTP_SCHEME.to_string()
 }
 
 // Block size used in erasure coding version 2.
-pub const blockSizeV2: i64 = 1 * units::MIB;
+pub const BLOCK_SIZE_V2: i64 = 1 * units::MIB;
 
 // The failure of a rename. It stays a type of its own (not a bare `io::Error`) because the classification of a failed
 /// open or stat (`asPathErr`) must not treat a missing rename source like a missing path component.
@@ -39,37 +39,37 @@ pub struct RenameError {
 }
 
 // isLinkError reports whether err is (or wraps) a RenameError, the error of a rename (or link / symlink).
-pub fn isLinkError(err: &anyhow::Error) -> bool {
+pub fn is_link_error(err: &anyhow::Error) -> bool {
     s3lite_errkit::find::<_, RenameError>(err).is_some()
 }
 
 // GetInternalReplicationState is a wrapper method to fetch internal replication state from the map m
-pub fn GetInternalReplicationState(m: &HashMap<String, Vec<u8>>) -> ReplicationState {
+pub fn get_internal_replication_state(m: &HashMap<String, Vec<u8>>) -> ReplicationState {
     let mut m1: HashMap<String, String> = HashMap::with_capacity(m.len());
     for (k, v) in m.iter() {
         m1.insert(k.clone(), String::from_utf8_lossy(v).to_string());
     }
-    getInternalReplicationState(&m1)
+    parse_internal_replication_state(&m1)
 }
 // kmsKeyIDFromMetadata returns any AWS S3 KMS key ID in the
 // metadata, if any. It returns an empty ID if no key ID is
 // present.
-pub fn kmsKeyIDFromMetadata(metadata: &HashMap<String, String>) -> String {
-    const ARNPrefix: &str = crypto::ARNPrefix;
+pub fn kms_key_id_from_metadata(metadata: &HashMap<String, String>) -> String {
+    const ARN_PREFIX: &str = crypto::ARN_PREFIX;
     if metadata.len() == 0 {
         return String::new();
     }
-    let Some(kmsID) = metadata.get(crypto::MetaKeyID) else {
+    let Some(kms_id) = metadata.get(crypto::META_KEY_ID) else {
         return String::new();
     };
-    if kmsID.starts_with(ARNPrefix) {
-        return kmsID.clone();
+    if kms_id.starts_with(ARN_PREFIX) {
+        return kms_id.clone();
     }
-    format!("{}{}", ARNPrefix, kmsID)
+    format!("{}{}", ARN_PREFIX, kms_id)
 }
 
 // Extracts etag value from the metadata.
-pub fn extractETag(metadata: &HashMap<String, String>) -> String {
+pub fn extract_e_tag(metadata: &HashMap<String, String>) -> String {
     let etag = metadata
         .get("etag")
         // the md5Sum tag is kept for backward compatibility
@@ -82,53 +82,53 @@ pub fn extractETag(metadata: &HashMap<String, String>) -> String {
 
 // cleanMetadataKeys takes keyNames to be filtered
 // and returns a new map with all the entries with keyNames removed.
-pub fn cleanMetadataKeys(metadata: HashMap<String, String>, keyNames: &[&str]) -> HashMap<String, String> {
-    let mut newMeta: HashMap<String, String> = HashMap::with_capacity(metadata.len());
+pub fn clean_metadata_keys(metadata: HashMap<String, String>, key_names: &[&str]) -> HashMap<String, String> {
+    let mut new_meta: HashMap<String, String> = HashMap::with_capacity(metadata.len());
     for (k, v) in metadata.into_iter() {
-        if keyNames.contains(&k.as_str()) {
+        if key_names.contains(&k.as_str()) {
             continue;
         }
-        newMeta.insert(k, v);
+        new_meta.insert(k, v);
     }
-    newMeta
+    new_meta
 }
 
 // Filter X-Amz-Storage-Class field only if it is set to STANDARD.
 // This is done since AWS S3 doesn't return STANDARD Storage class as response header.
-pub fn removeStandardStorageClass(mut metadata: HashMap<String, String>) -> HashMap<String, String> {
-    if metadata.get(xhttp::AmzStorageClass).map(std::string::String::as_str).unwrap_or("") == storageclass::STANDARD {
-        metadata.remove(xhttp::AmzStorageClass);
+pub fn remove_standard_storage_class(mut metadata: HashMap<String, String>) -> HashMap<String, String> {
+    if metadata.get(xhttp::AMZ_STORAGE_CLASS).map(std::string::String::as_str).unwrap_or("") == storageclass::STANDARD {
+        metadata.remove(xhttp::AMZ_STORAGE_CLASS);
     }
     metadata
 }
 
 // Clean unwanted fields from metadata.
-pub fn cleanMetadata(metadata: HashMap<String, String>) -> HashMap<String, String> {
+pub fn clean_metadata(metadata: HashMap<String, String>) -> HashMap<String, String> {
     // Remove STANDARD StorageClass
-    let metadata = removeStandardStorageClass(metadata);
+    let metadata = remove_standard_storage_class(metadata);
     // Clean meta etag keys 'md5Sum', 'etag', "expires", "x-amz-tagging".
-    cleanMetadataKeys(
+    clean_metadata_keys(
         metadata,
-        &["md5Sum", "etag", "expires", xhttp::AmzObjectTagging, "last-modified", VersionPurgeStatusKey, rollbackIDKey],
+        &["md5Sum", "etag", "expires", xhttp::AMZ_OBJECT_TAGGING, "last-modified", VERSION_PURGE_STATUS_KEY, ROLLBACK_ID_KEY],
     )
 }
 
 // Keep metadata written by pre-release builds out of public object metadata.
-pub const rollbackIDKey: &str = concatcp!(ReservedMetadataPrefixLower, "rollback-id");
+pub const ROLLBACK_ID_KEY: &str = concatcp!(RESERVED_METADATA_PREFIX_LOWER, "rollback-id");
 
-pub(crate) const compressionAlgorithmV1: &str = "golang/snappy/LZ77";
-pub const compressionAlgorithmV2: &str = "klauspost/compress/s2";
+pub(crate) const COMPRESSION_ALGORITHM_V1: &str = "golang/snappy/LZ77";
+pub const COMPRESSION_ALGORITHM_V2: &str = "klauspost/compress/s2";
 
-pub const globalSrvDefaultStorageClass: &str = "STANDARD";
+pub const GLOBAL_SRV_DEFAULT_STORAGE_CLASS: &str = "STANDARD";
 
 // mustGetUUIDBytes - get a random UUID as 16 bytes unencoded.
-pub fn mustGetUUIDBytes() -> Vec<u8> {
+pub fn must_get_uuid_bytes() -> Vec<u8> {
     let u = uuid::Uuid::new_v4();
     u.as_bytes().to_vec()
 }
 
 // mustGetUUID - get a random UUID.
-pub fn mustGetUUID() -> String {
+pub fn must_get_uuid() -> String {
     // uuid.NewRandom() cannot fail here; logger.CriticalIf(GlobalContext, err) not needed.
     let u = uuid::Uuid::new_v4();
 
@@ -136,15 +136,15 @@ pub fn mustGetUUID() -> String {
 }
 
 // Buckets meta prefix.
-pub const bucketMetaPrefix: &str = "buckets";
+pub const BUCKET_META_PREFIX: &str = "buckets";
 
 // ---- meta-bucket layout names (moved from cmd::object_api_utils / config / data_usage / globals / storage_rest_client:
 // the local drive creates these volumes and the engine addresses them) ----
 
 // Multipart meta prefix.
-pub const mpartMetaPrefix: &str = "multipart";
+pub const MPART_META_PREFIX: &str = "multipart";
 // Configuration prefix below the system directory (the volume names derived from the system directory are methods of
 // `s3lite_kernel::domain::kernel::sysdirs::SysDirs`).
-pub const sysConfigPrefix: &str = "config";
+pub const SYS_CONFIG_PREFIX: &str = "config";
 // Disk ID of a drive that has no format yet.
-pub const emptyDiskID: &str = "";
+pub const EMPTY_DISK_ID: &str = "";

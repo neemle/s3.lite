@@ -8,147 +8,147 @@ use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 
-pub struct warmBackendS3 {
+pub struct WarmBackendS3 {
     pub client: s3_client::Client,
     pub core: s3_client::Core,
-    pub Bucket: String,
-    pub Prefix: String,
-    pub StorageClass: String,
+    pub bucket: String,
+    pub prefix: String,
+    pub storage_class: String,
 }
 
-impl warmBackendS3 {
-    pub(crate) fn ToObjectError(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
+impl WarmBackendS3 {
+    pub(crate) fn to_object_error(&self, err: Option<anyhow::Error>, params: &[&str]) -> Option<anyhow::Error> {
         let mut object = "";
         if !params.is_empty() {
             object = params[0];
         }
 
-        err.map(|e| ErrorRespToObjectError(e, &[&self.Bucket, &self.getDest(object)]))
+        err.map(|e| error_resp_to_object_error(e, &[&self.bucket, &self.get_dest(object)]))
     }
 
-    pub(crate) fn getDest(&self, object: &str) -> String {
-        let mut destObj = object.to_string();
-        if !self.Prefix.is_empty() {
-            destObj = format!("{}/{}", self.Prefix, object);
+    pub(crate) fn get_dest(&self, object: &str) -> String {
+        let mut dest_obj = object.to_string();
+        if !self.prefix.is_empty() {
+            dest_obj = format!("{}/{}", self.prefix, object);
         }
-        destObj
+        dest_obj
     }
 }
 
 #[async_trait]
-impl WarmBackend for warmBackendS3 {
-    async fn PutWithMeta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<remoteVersionID> {
-        let res = self.client.PutObject(&GlobalContext, &self.Bucket, &self.getDest(object), r, length, s3_client::PutObjectOptions {
-            SendContentMd5: true,
-            StorageClass: self.StorageClass.clone(),
-            UserMetadata: meta,
+impl WarmBackend for WarmBackendS3 {
+    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, meta: HashMap<String, String>) -> Result<RemoteVersionID> {
+        let res = self.client.put_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), r, length, s3_client::PutObjectOptions {
+            send_content_md5: true,
+            storage_class: self.storage_class.clone(),
+            user_metadata: meta,
             ..Default::default()
         }).await;
         match res {
-            Ok(res) => Ok(remoteVersionID(res.VersionID)),
-            Err(err) => Err(self.ToObjectError(Some(err), &[object]).unwrap()),
+            Ok(res) => Ok(RemoteVersionID(res.version_id)),
+            Err(err) => Err(self.to_object_error(Some(err), &[object]).unwrap()),
         }
     }
 
-    async fn Put(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<remoteVersionID> {
-        self.PutWithMeta(object, r, length, HashMap::new()).await
+    async fn put(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
+        self.put_with_meta(object, r, length, HashMap::new()).await
     }
 
-    async fn Get(&self, object: &str, rv: remoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
+    async fn get_value(&self, object: &str, rv: RemoteVersionID, opts: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
         let mut gopts = s3_client::GetObjectOptions::default();
 
         if !rv.0.is_empty() {
-            gopts.VersionID = rv.0.clone();
+            gopts.version_id = rv.0.clone();
         }
-        if opts.startOffset >= 0 && opts.length > 0
-            && let Err(err) = gopts.SetRange(opts.startOffset, opts.startOffset + opts.length - 1) {
-                return Err(self.ToObjectError(Some(err), &[object]).unwrap());
+        if opts.start_offset >= 0 && opts.length > 0
+            && let Err(err) = gopts.set_range(opts.start_offset, opts.start_offset + opts.length - 1) {
+                return Err(self.to_object_error(Some(err), &[object]).unwrap());
             }
-        let c = s3_client::Core { Client: self.client.clone() };
+        let c = s3_client::Core { client: self.client.clone() };
         // Important to use core primitives here to pass range get options as is.
-        match c.GetObject(&GlobalContext, &self.Bucket, &self.getDest(object), gopts).await {
+        match c.get_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), gopts).await {
             Ok((r, _, _)) => Ok(Box::new(r)),
-            Err(err) => Err(self.ToObjectError(Some(err), &[object]).unwrap()),
+            Err(err) => Err(self.to_object_error(Some(err), &[object]).unwrap()),
         }
     }
 
-    async fn Remove(&self, object: &str, rv: remoteVersionID) -> Result<()> {
+    async fn remove_entries(&self, object: &str, rv: RemoteVersionID) -> Result<()> {
         let mut ropts = s3_client::RemoveObjectOptions::default();
         if !rv.0.is_empty() {
-            ropts.VersionID = rv.0.clone();
+            ropts.version_id = rv.0.clone();
         }
-        let err = self.client.RemoveObject(&GlobalContext, &self.Bucket, &self.getDest(object), ropts).await.err();
-        self.ToObjectError(err, &[object]).map_or(Ok(()), Err)
+        let err = self.client.remove_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), ropts).await.err();
+        self.to_object_error(err, &[object]).map_or(Ok(()), Err)
     }
 
-    async fn InUse(&self) -> Result<bool> {
-        let result = match self.core.ListObjectsV2(&self.Bucket, &self.Prefix, "", "", slashSeparator, 1).await {
+    async fn in_use(&self) -> Result<bool> {
+        let result = match self.core.list_objects_v2(&self.bucket, &self.prefix, "", "", SLASH_PATH_SEPARATOR, 1).await {
             Ok(r) => r,
-            Err(err) => return Err(self.ToObjectError(Some(err), &[]).unwrap()),
+            Err(err) => return Err(self.to_object_error(Some(err), &[]).unwrap()),
         };
-        Ok(!result.CommonPrefixes.is_empty() || !result.Contents.is_empty())
+        Ok(!result.common_prefixes.is_empty() || !result.contents.is_empty())
     }
 }
 
-pub(crate) fn newWarmBackendS3(repl: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<warmBackendS3> {
-    let u = url::Url::parse(&conf.Endpoint)?;
+pub(crate) fn new_warm_backend_s3(repl: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<WarmBackendS3> {
+    let u = url::Url::parse(&conf.endpoint)?;
 
     // Validation code
-    if conf.AWSRoleWebIdentityTokenFile.is_empty() && !conf.AWSRoleARN.is_empty() || !conf.AWSRoleWebIdentityTokenFile.is_empty() && conf.AWSRoleARN.is_empty() {
+    if conf.aws_role_web_identity_token_file.is_empty() && !conf.aws_role_arn.is_empty() || !conf.aws_role_web_identity_token_file.is_empty() && conf.aws_role_arn.is_empty() {
         return Err(anyhow::anyhow!("both the token file and the role ARN are required"));
-    } else if conf.AccessKey.is_empty() && !conf.SecretKey.is_empty() || !conf.AccessKey.is_empty() && conf.SecretKey.is_empty() {
+    } else if conf.access_key.is_empty() && !conf.secret_key.is_empty() || !conf.access_key.is_empty() && conf.secret_key.is_empty() {
         return Err(anyhow::anyhow!("both the access and secret keys are required"));
-    } else if conf.AWSRole && (!conf.AWSRoleWebIdentityTokenFile.is_empty() || !conf.AWSRoleARN.is_empty() || !conf.AccessKey.is_empty() || !conf.SecretKey.is_empty()) {
+    } else if conf.aws_role && (!conf.aws_role_web_identity_token_file.is_empty() || !conf.aws_role_arn.is_empty() || !conf.access_key.is_empty() || !conf.secret_key.is_empty()) {
         return Err(anyhow::anyhow!("AWS Role cannot be activated with static credentials or the web identity token file"));
-    } else if conf.Bucket.is_empty() {
+    } else if conf.bucket.is_empty() {
         return Err(anyhow::anyhow!("no bucket name was provided"));
     }
 
     // Credentials initialization
-    let creds: credentials::Credentials = if conf.AWSRole {
-        credentials::New(Box::new(credentials::IAM {
-            Client: (),
+    let creds: credentials::Credentials = if conf.aws_role {
+        credentials::new(Box::new(credentials::IAM {
+            client: (),
             ..Default::default()
         }))
-    } else if !conf.AWSRoleWebIdentityTokenFile.is_empty() && !conf.AWSRoleARN.is_empty() {
-        let mut sessionName = conf.AWSRoleSessionName.clone();
-        if sessionName.is_empty() {
+    } else if !conf.aws_role_web_identity_token_file.is_empty() && !conf.aws_role_arn.is_empty() {
+        let mut session_name = conf.aws_role_session_name.clone();
+        if session_name.is_empty() {
             // RoleSessionName has a limited set of characters (https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html)
-            sessionName = "minio-tier-".to_string() + &mustGetUUID();
+            session_name = "minio-tier-".to_string() + &must_get_uuid();
         }
-        let s3WebIdentityIAM = credentials::IAM {
-            Client: (),
-            EKSIdentity: credentials::EKSIdentity {
-                TokenFile: conf.AWSRoleWebIdentityTokenFile.clone(),
-                RoleARN: conf.AWSRoleARN.clone(),
-                RoleSessionName: sessionName,
+        let s3_web_identity_iam = credentials::IAM {
+            client: (),
+            eks_identity: credentials::EKSIdentity {
+                token_file: conf.aws_role_web_identity_token_file.clone(),
+                role_arn: conf.aws_role_arn.clone(),
+                role_session_name: session_name,
             },
             ..Default::default()
         };
-        credentials::New(Box::new(s3WebIdentityIAM))
-    } else if !conf.AccessKey.is_empty() && !conf.SecretKey.is_empty() {
-        credentials::NewStaticV4(&conf.AccessKey, &conf.SecretKey, "")
+        credentials::new(Box::new(s3_web_identity_iam))
+    } else if !conf.access_key.is_empty() && !conf.secret_key.is_empty() {
+        credentials::new_static_v4(&conf.access_key, &conf.secret_key, "")
     } else {
         return Err(anyhow::anyhow!("insufficient parameters for S3 backend authentication"));
     };
     let opts = s3_client::Options {
-        Creds: creds,
-        Secure: u.scheme() == "https",
-        Transport: repl.remote_target_transport.clone(),
-        Region: conf.Region.clone(),
+        creds: creds,
+        secure: u.scheme() == "https",
+        transport: repl.remote_target_transport.clone(),
+        region: conf.region.clone(),
         ..Default::default()
     };
     let host = u.host_str().unwrap_or("");
     let host = u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"));
-    let client = s3_client::New(&host, opts)?;
-    client.SetAppInfo(&format!("s3-tier-{tier}"), ReleaseTag);
+    let client = s3_client::new(&host, opts)?;
+    client.set_app_info(&format!("s3-tier-{tier}"), RELEASE_TAG);
 
-    let core = s3_client::Core { Client: client.clone() };
-    Ok(warmBackendS3 {
+    let core = s3_client::Core { client: client.clone() };
+    Ok(WarmBackendS3 {
         client,
         core,
-        Bucket: conf.Bucket.clone(),
-        Prefix: conf.Prefix.trim_end_matches(slashSeparator).to_string(),
-        StorageClass: conf.StorageClass.clone(),
+        bucket: conf.bucket.clone(),
+        prefix: conf.prefix.trim_end_matches(SLASH_PATH_SEPARATOR).to_string(),
+        storage_class: conf.storage_class.clone(),
     })
 }

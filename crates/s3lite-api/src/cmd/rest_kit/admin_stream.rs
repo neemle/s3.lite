@@ -58,7 +58,7 @@ pub fn json_line<T: serde::Serialize>(v: &T) -> Option<Vec<u8>> {
 pub fn ok_json_line<T: serde::Serialize>(c: &AdminCall, v: &T) -> AdminResult {
     match json_line(v) {
         Some(line) => c.ok_bytes(line),
-        None => Err(c.fail(ErrInternalError)),
+        None => Err(c.fail(ERR_INTERNAL_ERROR)),
     }
 }
 

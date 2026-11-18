@@ -49,7 +49,7 @@ fn load_config_matches_go() {
         std::fs::write(&path, input.as_bytes()).unwrap();
         let p = path.to_str().unwrap();
         let mut cfg = Cfg::default();
-        let r = quick::LoadConfig(p, &NoEtcd::None, &mut cfg);
+        let r = quick::load_config(p, &NoEtcd::None, &mut cfg);
         let want_ok = c["ok"].as_bool().unwrap();
         match (&r, want_ok) {
             (Ok(_), true) => {
@@ -67,7 +67,7 @@ fn load_config_matches_go() {
             }
             _ => bad.push(format!("{:?}: ok rust {} go {} ({:?})", input, r.is_ok(), want_ok, r.err().map(|e| e.to_string()))),
         }
-        let v = quick::GetVersion(p, &NoEtcd::None);
+        let v = quick::get_version(p, &NoEtcd::None);
         let want_v = c["version"].as_str().unwrap_or("");
         let want_verr = c["versionErr"].as_str().unwrap_or("");
         match v {
@@ -83,8 +83,8 @@ fn load_config_matches_go() {
 #[test]
 fn missing_file_is_not_exist() {
     let mut cfg = Cfg::default();
-    let e = quick::LoadConfig("/nonexistent-dir-zz/c.json", &NoEtcd::None, &mut cfg).unwrap_err();
-    assert!(s3lite_kernel::pkg::os::IsNotExist(&e));
+    let e = quick::load_config("/nonexistent-dir-zz/c.json", &NoEtcd::None, &mut cfg).unwrap_err();
+    assert!(s3lite_kernel::pkg::os::is_not_exist(&e));
     assert_eq!(e.to_string(), "open /nonexistent-dir-zz/c.json: no such file or directory");
 }
 
@@ -106,11 +106,11 @@ fn save_config_matches_go() {
         inner: Inner { a: 3, b: Some(vec!["x".into()]) },
         m: Some([("z".to_string(), "1".to_string()), ("a".to_string(), "2".to_string())].into_iter().collect()),
     };
-    quick::SaveConfig(&c1, ps, &NoEtcd::None).unwrap();
+    quick::save_config(&c1, ps, &NoEtcd::None).unwrap();
     let first = by("first");
     assert_eq!(std::fs::read_to_string(&p).unwrap(), first["file"].as_str().unwrap());
     let c2 = Cfg { version: "34".into(), name: "second".into(), ..Default::default() };
-    quick::SaveConfig(&c2, ps, &NoEtcd::None).unwrap();
+    quick::save_config(&c2, ps, &NoEtcd::None).unwrap();
     let second = by("second");
     assert_eq!(std::fs::read_to_string(&p).unwrap(), second["file"].as_str().unwrap());
     assert_eq!(std::fs::read_to_string(format!("{}.old", ps)).unwrap(), second["old"].as_str().unwrap());
@@ -121,8 +121,8 @@ fn save_config_matches_go() {
         assert_eq!(mode(p.parent().unwrap()), first["dirMode"].as_str().unwrap());
         assert_eq!(mode(std::path::Path::new(&format!("{}.old", ps))), second["dirMode"].as_str().unwrap());
     }
-    let cfg = quick::New(&c1).unwrap();
-    assert_eq!(cfg.String(), by("string")["file"].as_str().unwrap());
+    let cfg = quick::new(&c1).unwrap();
+    assert_eq!(cfg.string(), by("string")["file"].as_str().unwrap());
 }
 
 #[test]
@@ -135,18 +135,18 @@ fn check_data_rejections_match_go() {
     let e = |r: anyhow::Result<()>| r.unwrap_err().to_string();
     let map: BTreeMap<String, String> = [("version".to_string(), "1".to_string())].into_iter().collect();
     // a map serializes to a JSON object with a version key: Go rejects it because it is not a struct, the port cannot tell
-    assert!(quick::SaveConfig(&map, &f("map"), &NoEtcd::None).is_ok());
-    assert_eq!(e(quick::SaveConfig("x", &f("string"), &NoEtcd::None)), want("string"));
-    assert_eq!(e(quick::SaveConfig(&5, &f("int"), &NoEtcd::None)), want("int"));
-    assert_eq!(e(quick::SaveConfig(&NoVer::default(), &f("nover"), &NoEtcd::None)), want("nover"));
-    assert_eq!(e(quick::SaveConfig(&BadVer { version: 3 }, &f("badver"), &NoEtcd::None)), want("badver"));
+    assert!(quick::save_config(&map, &f("map"), &NoEtcd::None).is_ok());
+    assert_eq!(e(quick::save_config("x", &f("string"), &NoEtcd::None)), want("string"));
+    assert_eq!(e(quick::save_config(&5, &f("int"), &NoEtcd::None)), want("int"));
+    assert_eq!(e(quick::save_config(&NoVer::default(), &f("nover"), &NoEtcd::None)), want("nover"));
+    assert_eq!(e(quick::save_config(&BadVer { version: 3 }, &f("badver"), &NoEtcd::None)), want("badver"));
 }
 
 #[test]
 fn format_json_syntax_error_is_go_exact() {
     // quick.FormatJSONSyntaxError with the default width (25) when the terminal width is unknown
-    assert_eq!(quick::FormatJSONSyntaxError(b"{\"a\":1,}", 8), "    1: {\"a\":1,}  <<<<");
-    assert_eq!(quick::FormatJSONSyntaxError(b"a\n\tb\n", 4), "    2:  \tb  <<<<");
+    assert_eq!(quick::format_json_syntax_error(b"{\"a\":1,}", 8), "    1: {\"a\":1,}  <<<<");
+    assert_eq!(quick::format_json_syntax_error(b"a\n\tb\n", 4), "    2:  \tb  <<<<");
 }
 
 fn tempfile_dir(tag: &str) -> std::path::PathBuf {

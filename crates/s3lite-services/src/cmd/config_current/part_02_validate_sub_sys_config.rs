@@ -22,7 +22,7 @@ use crate::internal::logger;
 use crate::pkg::env;
 
 // globalRootCertStore converts globalRootCAs (DER list) into a rustls root store.
-pub(crate) fn globalRootCertStore(rt: &RuntimeState) -> Option<Arc<rustls::RootCertStore>> {
+pub(crate) fn global_root_cert_store(rt: &RuntimeState) -> Option<Arc<rustls::RootCertStore>> {
     let cas = rt.root_c_as.read().clone()?;
     let mut store = rustls::RootCertStore::empty();
     let ders: Vec<rustls::pki_types::CertificateDer<'static>> = cas.iter().map(|d| rustls::pki_types::CertificateDer::from(d.clone())).collect();
@@ -31,12 +31,12 @@ pub(crate) fn globalRootCertStore(rt: &RuntimeState) -> Option<Arc<rustls::RootC
 }
 
 // globalRootCADers is globalRootCAs: the DER certificates of the trusted roots (what the etcd client verifies against).
-pub(crate) fn globalRootCADers(rt: &RuntimeState) -> Option<Vec<Vec<u8>>> {
+pub(crate) fn global_root_ca_ders(rt: &RuntimeState) -> Option<Vec<Vec<u8>>> {
     rt.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
 }
 
 // cfgHTTPClient is the HTTP client (Go: NewHTTPTransport()) handed to config lookups.
-pub(crate) fn cfgHTTPClient(rt: &RuntimeState) -> Option<reqwest::Client> {
+pub(crate) fn cfg_http_client(rt: &RuntimeState) -> Option<reqwest::Client> {
     let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).pool_idle_timeout(Duration::from_secs(60));
     if let Some(cas) = rt.root_c_as.read().as_ref() {
         for der in cas.iter() {
@@ -49,134 +49,134 @@ pub(crate) fn cfgHTTPClient(rt: &RuntimeState) -> Option<reqwest::Client> {
 }
 
 // drainRespFn is xhttp.DrainBody: dropping the response closes its body.
-pub(crate) fn drainRespFn() -> Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>> {
+pub(crate) fn drain_resp_fn() -> Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>> {
     Some(Arc::new(|_resp: reqwest::Response| {}))
 }
 
-pub(crate) async fn validateSubSysConfig(app: &AppState, ctx: &Ctx, s: &config::Config, subSys: &str, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
+pub(crate) async fn validate_sub_sys_config(app: &AppState, ctx: &Ctx, s: &config::Config, sub_sys: &str, obj_api: Option<&dyn ObjectLayer>) -> Result<()> {
     let (cfg, rt) = (&app.cfg, &app.rt);
-    let mut subSys = subSys;
-    match subSys {
-        config::SiteSubSys => {
-            config::LookupSite(s.kv(config::SiteSubSys, config::Default), s.kv(config::RegionSubSys, config::Default))?;
+    let mut sub_sys = sub_sys;
+    match sub_sys {
+        config::SITE_SUB_SYS => {
+            config::lookup_site(s.kv(config::SITE_SUB_SYS, config::DEFAULT), s.kv(config::REGION_SUB_SYS, config::DEFAULT))?;
         }
-        config::APISubSys => {
-            api::LookupConfig(s.kv(config::APISubSys, config::Default))?;
+        config::API_SUB_SYS => {
+            api::lookup_config(s.kv(config::API_SUB_SYS, config::DEFAULT))?;
         }
-        config::BatchSubSys => {
-            batch::LookupConfig(s.kv(config::BatchSubSys, config::Default))?;
+        config::BATCH_SUB_SYS => {
+            batch::lookup_config(s.kv(config::BATCH_SUB_SYS, config::DEFAULT))?;
         }
-        config::StorageClassSubSys => {
-            let Some(objAPI) = objAPI else {
+        config::STORAGE_CLASS_SUB_SYS => {
+            let Some(obj_api) = obj_api else {
                 return Err(PeerError::ServerNotInitialized.into());
             };
-            for setDriveCount in objAPI.SetDriveCounts() {
-                storageclass::LookupConfig(s.kv(config::StorageClassSubSys, config::Default), setDriveCount)?;
+            for set_drive_count in obj_api.set_drive_counts() {
+                storageclass::lookup_config(s.kv(config::STORAGE_CLASS_SUB_SYS, config::DEFAULT), set_drive_count)?;
             }
         }
-        config::CompressionSubSys => {
-            compress::LookupConfig(s.kv(config::CompressionSubSys, config::Default))?;
+        config::COMPRESSION_SUB_SYS => {
+            compress::lookup_config(s.kv(config::COMPRESSION_SUB_SYS, config::DEFAULT))?;
         }
-        config::HealSubSys => {
-            heal::LookupConfig(s.kv(config::HealSubSys, config::Default))?;
+        config::HEAL_SUB_SYS => {
+            heal::lookup_config(s.kv(config::HEAL_SUB_SYS, config::DEFAULT))?;
         }
-        config::ScannerSubSys => {
-            scanner::LookupConfig(s.kv(config::ScannerSubSys, config::Default))?;
+        config::SCANNER_SUB_SYS => {
+            scanner::lookup_config(s.kv(config::SCANNER_SUB_SYS, config::DEFAULT))?;
         }
-        config::EtcdSubSys => {
-            let etcdCfg = etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCADers(rt))?;
-            if etcdCfg.Enabled {
+        config::ETCD_SUB_SYS => {
+            let etcd_cfg = etcd::lookup_config(s.kv(config::ETCD_SUB_SYS, config::DEFAULT), global_root_ca_ders(rt))?;
+            if etcd_cfg.enabled {
                 // connecting is the validation; the client closes when it drops
-                let _ = etcd::New(etcdCfg).await?;
+                let _ = etcd::new(etcd_cfg).await?;
             }
         }
-        config::IdentityOpenIDSubSys => {
+        config::IDENTITY_OPEN_ID_SUB_SYS => {
             let mut sc = s.clone();
-            let region = cfg.site.read().Region();
-            openid::LookupConfig(
+            let region = cfg.site.read().region();
+            openid::lookup_config(
                 &mut sc,
-                cfgHTTPClient(rt),
+                cfg_http_client(rt),
                 Some(Arc::new(|| {})),
                 &region,
             ).await?;
         }
-        config::IdentityLDAPSubSys => {
+        config::IDENTITY_LDAP_SUB_SYS => {
             let mut sc = s.clone();
-            let (cfg, lerr) = xldap::Lookup(&mut sc, globalRootCertStore(rt));
+            let (cfg, lerr) = xldap::lookup(&mut sc, global_root_cert_store(rt));
             if let Some(e) = lerr {
                 return Err(e);
             }
-            if cfg.Enabled() {
-                let mut conn = cfg.LDAP.Connect()?;
-                let _ = conn.Close(); // Go ignores the returned error
+            if cfg.enabled() {
+                let mut conn = cfg.ldap.open_connection()?;
+                let _ = conn.close(); // Go ignores the returned error
             }
         }
-        config::IdentityTLSSubSys => {
-            xtls::Lookup(s.kv(config::IdentityTLSSubSys, config::Default))?;
+        config::IDENTITY_TLS_SUB_SYS => {
+            xtls::lookup(s.kv(config::IDENTITY_TLS_SUB_SYS, config::DEFAULT))?;
         }
-        config::IdentityPluginSubSys => {
-            let region = cfg.site.read().Region();
-            let (_, perr) = idplugin::LookupConfig(
-                s.kv(config::IdentityPluginSubSys, config::Default),
-                cfgHTTPClient(rt),
-                drainRespFn(),
+        config::IDENTITY_PLUGIN_SUB_SYS => {
+            let region = cfg.site.read().region();
+            let (_, perr) = idplugin::lookup_config(
+                s.kv(config::IDENTITY_PLUGIN_SUB_SYS, config::DEFAULT),
+                cfg_http_client(rt),
+                drain_resp_fn(),
                 &region,
             ).await;
             perr?;
         }
-        config::DriveSubSys => {
-            drive::LookupConfig(s.kv(config::DriveSubSys, config::Default))?;
+        config::DRIVE_SUB_SYS => {
+            drive::lookup_config(s.kv(config::DRIVE_SUB_SYS, config::DEFAULT))?;
         }
-        config::PolicyOPASubSys | config::PolicyPluginSubSys => {
-            if subSys == config::PolicyOPASubSys {
+        config::POLICY_OPA_SUB_SYS | config::POLICY_PLUGIN_SUB_SYS => {
+            if sub_sys == config::POLICY_OPA_SUB_SYS {
                 // In case legacy OPA config is being set, we treat it as if the
                 // AuthZPlugin is being set.
-                subSys = config::PolicyPluginSubSys;
+                sub_sys = config::POLICY_PLUGIN_SUB_SYS;
                 // fallthrough
             }
-            let ppargs = polplugin::LookupConfig(s, drainRespFn()).await?;
-            if ppargs.URL.is_none() {
+            let ppargs = polplugin::lookup_config(s, drain_resp_fn()).await?;
+            if ppargs.url.is_none() {
                 // Check if legacy opa is configured.
-                opa::LookupConfig(
-                    s.kv(config::PolicyOPASubSys, config::Default),
-                    cfgHTTPClient(rt),
-                    drainRespFn(),
+                opa::lookup_config(
+                    s.kv(config::POLICY_OPA_SUB_SYS, config::DEFAULT),
+                    cfg_http_client(rt),
+                    drain_resp_fn(),
                 ).await?;
             }
         }
         _ => {
-            if config::LoggerSubSystems.Contains(subSys) {
-                logger::ValidateSubSysConfig(ctx, s, subSys)?;
+            if config::LOGGER_SUB_SYSTEMS.includes(sub_sys) {
+                logger::validate_sub_sys_config(ctx, s, sub_sys)?;
             }
         }
     }
 
-    if config::NotifySubSystems.Contains(subSys) {
-        let ctxTargets = ctx.value::<config::TargetsFromConfig>().map(|t| t.0);
-        notify::TestSubSysNotificationTargets(&ctx.to_token(), ctxTargets, s, subSys, cfgHTTPClient(rt)).await?;
+    if config::NOTIFY_SUB_SYSTEMS.includes(sub_sys) {
+        let ctx_targets = ctx.value::<config::TargetsFromConfig>().map(|t| t.0);
+        notify::test_sub_sys_notification_targets(&ctx.to_token(), ctx_targets, s, sub_sys, cfg_http_client(rt)).await?;
     }
 
     Ok(())
 }
 
-pub async fn validateConfig(app: &AppState, ctx: &Ctx, s: &config::Config, subSys: &str) -> Result<()> {
-    let objAPI = app.infra.object_layer();
+pub async fn validate_config(app: &AppState, ctx: &Ctx, s: &config::Config, sub_sys: &str) -> Result<()> {
+    let obj_api = app.infra.object_layer();
 
     // We must have a global lock for this so nobody else modifies env while we do.
-    let _unlock = env::LockSetEnv();
+    let _unlock = env::lock_set_env();
 
     // Disable merging env values with config for validation.
-    env::SetEnvOff();
+    env::set_env_off();
 
     // Enable env values to validate KMS.
-    scopeguard::defer! { env::SetEnvOn(); }
-    if !subSys.is_empty() {
-        return validateSubSysConfig(app, ctx, s, subSys, objAPI.as_deref()).await;
+    scopeguard::defer! { env::set_env_on(); }
+    if !sub_sys.is_empty() {
+        return validate_sub_sys_config(app, ctx, s, sub_sys, obj_api.as_deref()).await;
     }
 
     // No sub-system passed. Validate all of them.
-    for ss in config::SubSystems.ToSlice() {
-        validateSubSysConfig(app, ctx, s, &ss, objAPI.as_deref()).await?;
+    for ss in config::SUB_SYSTEMS.to_slice() {
+        validate_sub_sys_config(app, ctx, s, &ss, obj_api.as_deref()).await?;
     }
 
     Ok(())

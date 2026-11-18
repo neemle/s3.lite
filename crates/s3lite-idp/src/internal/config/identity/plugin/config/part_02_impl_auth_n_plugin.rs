@@ -6,17 +6,17 @@ use crate::internal::arn;
 use super::*;
 
 // successOf - the success response of the plugin; its validity duration must be in range.
-async fn successOf(resp: reqwest::Response) -> Result<AuthNSuccessResponse> {
+async fn success_of(resp: reqwest::Response) -> Result<AuthNSuccessResponse> {
     let result: AuthNSuccessResponse = resp.json().await?;
 
-    if result.MaxValiditySeconds < minValidityDurationSeconds
-        || result.MaxValiditySeconds > maxValidityDurationSeconds
+    if result.max_validity_seconds < MIN_VALIDITY_DURATION_SECONDS
+        || result.max_validity_seconds > MAX_VALIDITY_DURATION_SECONDS
     {
         return Err(anyhow!(
             "Plugin returned an invalid validity duration ({}) - should be between {} and {}",
-            result.MaxValiditySeconds,
-            minValidityDurationSeconds,
-            maxValidityDurationSeconds
+            result.max_validity_seconds,
+            MIN_VALIDITY_DURATION_SECONDS,
+            MAX_VALIDITY_DURATION_SECONDS
         ));
     }
     Ok(result)
@@ -28,12 +28,12 @@ impl AuthNPlugin {
     // of claims.
     // NOTE: Go allows a nil receiver (returns empty AuthNResponse); callers holding
     // Option<Arc<AuthNPlugin>> must handle None the same way.
-    pub async fn Authenticate(&self, roleArn: arn::ARN, token: &str) -> Result<AuthNResponse> {
-        if roleArn != self.args.RoleARN {
-            return Err(anyhow!("Invalid role ARN value: {}", roleArn.String()));
+    pub async fn authenticate(&self, role_arn: arn::ARN, token: &str) -> Result<AuthNResponse> {
+        if role_arn != self.args.role_arn {
+            return Err(anyhow!("Invalid role ARN value: {}", role_arn.string()));
         }
 
-        let mut u = url::Url::parse(&self.args.URL.as_ref().unwrap().to_string())?;
+        let mut u = url::Url::parse(&self.args.url.as_ref().unwrap().to_string())?;
         {
             let mut q: Vec<(String, String)> = u.query_pairs().into_owned().collect();
             q.retain(|(k, _)| k != "token");
@@ -44,51 +44,51 @@ impl AuthNPlugin {
 
         let mut req = self.client.post(u.to_string()).timeout(Duration::from_secs(5));
 
-        if self.args.AuthToken != "" {
-            req = req.header("Authorization", self.args.AuthToken.clone());
+        if self.args.auth_token != "" {
+            req = req.header("Authorization", self.args.auth_token.clone());
         }
 
-        let resp = self.sendTimed(req).await?;
-        self.decodeResponse(resp).await
+        let resp = self.send_timed(req).await?;
+        self.decode_response(resp).await
     }
 
     // sendTimed - sends the request and records its round trip time in the service metrics.
-    async fn sendTimed(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {
-        let reqStartTime = Timestamp::now();
+    async fn send_timed(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+        let req_start_time = Timestamp::now();
         let t0 = std::time::Instant::now();
         let resp = match req.send().await {
             Ok(r) => r,
             Err(err) => {
-                self.serviceMetrics.accumRequestRTT(reqStartTime, 0.0, false);
+                self.service_metrics.accum_request_rtt(req_start_time, 0.0, false);
                 return Err(err.into());
             }
         };
-        let reqDurNanos = t0.elapsed().as_nanos() as i64;
-        self.serviceMetrics
-            .accumRequestRTT(reqStartTime, reqDurNanos as f64 / 1e6, true);
+        let req_dur_nanos = t0.elapsed().as_nanos() as i64;
+        self.service_metrics
+            .accum_request_rtt(req_start_time, req_dur_nanos as f64 / 1e6, true);
         Ok(resp)
     }
 
     // decodeResponse - the outcome of an authentication from the response of the plugin.
-    async fn decodeResponse(&self, resp: reqwest::Response) -> Result<AuthNResponse> {
+    async fn decode_response(&self, resp: reqwest::Response) -> Result<AuthNResponse> {
         let status = resp.status().as_u16();
         // defer o.args.CloseRespFn(resp.Body) -- body is consumed below
         match status {
             200 => {
-                let result = successOf(resp).await?;
-                Ok(AuthNResponse { Success: Some(result), Failure: None })
+                let result = success_of(resp).await?;
+                Ok(AuthNResponse { success: Some(result), failure: None })
             }
 
             403 => {
                 let result: AuthNErrorResponse = resp.json().await?;
                 Ok(AuthNResponse {
-                    Success: None,
-                    Failure: Some(result),
+                    success: None,
+                    failure: Some(result),
                 })
             }
 
             _ => {
-                if let Some(f) = &self.args.CloseRespFn {
+                if let Some(f) = &self.args.close_resp_fn {
                     f(resp);
                 }
                 Err(anyhow!("Invalid status code {} from auth plugin", status))
@@ -97,28 +97,28 @@ impl AuthNPlugin {
     }
 
     // GetRoleInfo - returns ARN to policies map.
-    pub fn GetRoleInfo(&self) -> HashMap<arn::ARN, String> {
+    pub fn get_role_info(&self) -> HashMap<arn::ARN, String> {
         let mut m = HashMap::new();
-        m.insert(self.args.RoleARN.clone(), self.args.RolePolicy.clone());
+        m.insert(self.args.role_arn.clone(), self.args.role_policy.clone());
         m
     }
 
     // checkConnectivity returns true if we are able to connect to the plugin
     // service.
-    pub async fn checkConnectivity(&self, ctx: &CancellationToken) -> bool {
+    pub async fn check_connectivity(&self, ctx: &CancellationToken) -> bool {
         // ctx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
-        let u = match url::Url::parse(&self.args.URL.as_ref().unwrap().to_string()) {
+        let u = match url::Url::parse(&self.args.url.as_ref().unwrap().to_string()) {
             Ok(u) => u,
             Err(err) => {
-                authNLogIf(ctx, err.into());
+                auth_n_log_if(ctx, err.into());
                 return false;
             }
         };
 
-        let mut req = self.client.head(u.to_string()).timeout(healthCheckTimeout);
+        let mut req = self.client.head(u.to_string()).timeout(HEALTH_CHECK_TIMEOUT);
 
-        if self.args.AuthToken != "" {
-            req = req.header("Authorization", self.args.AuthToken.clone());
+        if self.args.auth_token != "" {
+            req = req.header("Authorization", self.args.auth_token.clone());
         }
 
         let resp = tokio::select! {
@@ -126,33 +126,33 @@ impl AuthNPlugin {
             _ = ctx.cancelled() => return false,
         };
         let Ok(resp) = resp else { return false };
-        if let Some(f) = &self.args.CloseRespFn {
+        if let Some(f) = &self.args.close_resp_fn {
             f(resp);
         }
         true
     }
 }
 
-pub(crate) const healthCheckInterval: Duration = Duration::from_secs(60);
-pub(crate) const healthCheckTimeout: Duration = Duration::from_secs(5);
+pub(crate) const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+pub(crate) const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl AuthNPlugin {
-    pub async fn doPeriodicHealthCheck(&self) {
-        let mut ticker = tokio::time::interval(healthCheckInterval);
+    pub async fn do_periodic_health_check(&self) {
+        let mut ticker = tokio::time::interval(HEALTH_CHECK_INTERVAL);
         ticker.tick().await; // Go's ticker does not fire immediately
 
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
                     let now = Timestamp::now();
-                    let isConnected = self.checkConnectivity(&self.shutdownCtx).await;
-                    if isConnected {
-                        self.serviceMetrics.setConnSuccess(now);
+                    let is_connected = self.check_connectivity(&self.shutdown_ctx).await;
+                    if is_connected {
+                        self.service_metrics.set_conn_success(now);
                     } else {
-                        self.serviceMetrics.setConnFailure(now);
+                        self.service_metrics.set_conn_failure(now);
                     }
                 }
-                _ = self.shutdownCtx.cancelled() => {
+                _ = self.shutdown_ctx.cancelled() => {
                     return;
                 }
             }
@@ -163,35 +163,35 @@ impl AuthNPlugin {
 // Metrics contains metrics about the authentication plugin service.
 #[derive(Clone, Default)]
 pub struct Metrics {
-    pub LastReachableSecs: f64,
-    pub LastUnreachableSecs: f64,
+    pub last_reachable_secs: f64,
+    pub last_unreachable_secs: f64,
 
     // Last whole minute stats
-    pub TotalRequests: i64,
-    pub FailedRequests: i64,
-    pub AvgSuccRTTMs: f64,
-    pub MaxSuccRTTMs: f64,
+    pub total_requests: i64,
+    pub failed_requests: i64,
+    pub avg_succ_rtt_ms: f64,
+    pub max_succ_rtt_ms: f64,
 }
 
 impl AuthNPlugin {
     // Metrics reports metrics related to plugin service reachability and stats for the last whole minute
     // NOTE: Go returns empty Metrics for a nil receiver ("not configured"); callers with
     // Option<Arc<AuthNPlugin>> should use Metrics::default() for None.
-    pub fn Metrics(&self) -> Metrics {
-        let g = self.serviceMetrics.Mutex.lock();
-        let l = &g.lastFullMinute;
+    pub fn metrics(&self) -> Metrics {
+        let g = self.service_metrics.mutex.lock();
+        let l = &g.last_full_minute;
         let mut avg: f64 = 0.0;
-        if l.successRequestCount > 0 {
-            avg = l.rttMsSum / l.successRequestCount as f64;
+        if l.success_request_count > 0 {
+            avg = l.rtt_ms_sum / l.success_request_count as f64;
         }
         let now = Timestamp::now();
         Metrics {
-            LastReachableSecs: (now - g.LastCheckSuccess).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,
-            LastUnreachableSecs: (now - g.LastCheckFailure).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,
-            TotalRequests: l.failedRequestCount + l.successRequestCount,
-            FailedRequests: l.failedRequestCount,
-            AvgSuccRTTMs: avg,
-            MaxSuccRTTMs: l.maxRttMs,
+            last_reachable_secs: (now - g.last_check_success).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,
+            last_unreachable_secs: (now - g.last_check_failure).num_nanoseconds().unwrap_or(i64::MAX) as f64 / 1e9,
+            total_requests: l.failed_request_count + l.success_request_count,
+            failed_requests: l.failed_request_count,
+            avg_succ_rtt_ms: avg,
+            max_succ_rtt_ms: l.max_rtt_ms,
         }
     }
 }

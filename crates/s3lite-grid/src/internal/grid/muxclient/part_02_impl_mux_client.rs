@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use super::*;
 
-impl muxClient {
+impl MuxClient {
     // roundtrip performs a roundtrip, returning the first response.
     // This cannot be used concurrently.
     pub async fn roundtrip(&self, h: HandlerID, req: Vec<u8>) -> Result<Vec<u8>> {
@@ -13,21 +13,21 @@ impl muxClient {
             return Err(anyhow!("mux client already used"));
         }
         self.init.store(true, Ordering::SeqCst);
-        self.singleResp.store(true, Ordering::SeqCst);
-        let mut msg = self.requestMsg(h, req);
-        let mut chRx = self.registerRespWait()?;
+        self.single_resp.store(true, Ordering::SeqCst);
+        let mut msg = self.request_msg(h, req);
+        let mut ch_rx = self.register_resp_wait()?;
         let mut ctx = self.ctx.clone();
 
         // Add deadline if none.
         let mut cancel: Option<Ctx> = None;
-        if msg.DeadlineMS == 0 {
-            let reqTimeout = self.parent.singleRequestTimeout;
-            msg.DeadlineMS = (reqTimeout.as_millis()) as u32;
-            let c2 = ctx.with_timeout(reqTimeout); let f = c2.clone();
+        if msg.deadline_ms == 0 {
+            let req_timeout = self.parent.single_request_timeout;
+            msg.deadline_ms = (req_timeout.as_millis()) as u32;
+            let c2 = ctx.with_timeout(req_timeout); let f = c2.clone();
             ctx = c2;
             cancel = Some(f);
         }
-        let res = self.sendAndWait(&ctx, msg, &mut chRx).await;
+        let res = self.send_and_wait(&ctx, msg, &mut ch_rx).await;
         if let Some(f) = cancel {
             f.cancel();
         }
@@ -35,244 +35,244 @@ impl muxClient {
     }
 
     // The request message of a single roundtrip.
-    fn requestMsg(&self, h: HandlerID, req: Vec<u8>) -> message {
-        let mut msg = message {
-            Op: OpRequest,
-            MuxID: self.MuxID.load(Ordering::SeqCst),
-            Handler: h,
-            Flags: self.BaseFlags | FlagEOF,
-            Payload: Some(req),
-            DeadlineMS: self.deadline.lock().as_millis() as u32,
+    fn request_msg(&self, h: HandlerID, req: Vec<u8>) -> Message {
+        let mut msg = Message {
+            op: OP_REQUEST,
+            mux_id: self.mux_id.load(Ordering::SeqCst),
+            handler: h,
+            flags: self.base_flags | FLAG_EOF,
+            payload: Some(req),
+            deadline_ms: self.deadline.lock().as_millis() as u32,
             ..Default::default()
         };
         if self.subroute.lock().is_some() {
-            msg.Flags |= FlagSubroute;
+            msg.flags |= FLAG_SUBROUTE;
         }
         msg
     }
 
     // Routes the (single) response to the returned receiver.
-    fn registerRespWait(&self) -> Result<mpsc::Receiver<Response>> {
-        let (chTx, chRx) = mpsc::channel::<Response>(1);
-        let mut st = self.respMu.lock();
+    fn register_resp_wait(&self) -> Result<mpsc::Receiver<Response>> {
+        let (ch_tx, ch_rx) = mpsc::channel::<Response>(1);
+        let mut st = self.resp_mu.lock();
         if st.closed {
-            return Err(errDisconnected());
+            return Err(err_disconnected());
         }
-        st.respWait = Some(ChanTx::new(chTx));
-        Ok(chRx)
+        st.resp_wait = Some(ChanTx::new(ch_tx));
+        Ok(ch_rx)
     }
 
     // Sends the request and waits for the response, or for the context.
-    async fn sendAndWait(&self, ctx: &Ctx, msg: message, chRx: &mut mpsc::Receiver<Response>) -> Result<Vec<u8>> {
+    async fn send_and_wait(&self, ctx: &Ctx, msg: Message, ch_rx: &mut mpsc::Receiver<Response>) -> Result<Vec<u8>> {
         // Send request
         self.send(msg)?;
-        if debugReqs {
-            println!("{} {} SEND", self.MuxID.load(Ordering::SeqCst), self.parent.String());
+        if DEBUG_REQS {
+            println!("{} {} SEND", self.mux_id.load(Ordering::SeqCst), self.parent.string());
         }
         // Wait for response or context.
         tokio::select! {
-            v = chRx.recv() => self.singleResult(v),
-            _ = ctx.cancelled() => Err(self.cancelCause(ctx)),
+            v = ch_rx.recv() => self.single_result(v),
+            _ = ctx.cancelled() => Err(self.cancel_cause(ctx)),
         }
     }
 
-    fn singleResult(&self, v: Option<Response>) -> Result<Vec<u8>> {
+    fn single_result(&self, v: Option<Response>) -> Result<Vec<u8>> {
         let Some(mut v) = v else {
-            return Err(errDisconnected());
+            return Err(err_disconnected());
         };
-        if debugReqs && v.Err.is_some() {
-            let err = v.Err.take().unwrap();
-            v.Err = Some(anyhow!("{} {} RESP ERR: {}", self.MuxID.load(Ordering::SeqCst), self.parent.String(), err));
+        if DEBUG_REQS && v.err.is_some() {
+            let err = v.err.take().unwrap();
+            v.err = Some(anyhow!("{} {} RESP ERR: {}", self.mux_id.load(Ordering::SeqCst), self.parent.string(), err));
         }
-        match v.Err {
+        match v.err {
             Some(e) => Err(e),
-            None => Ok(v.Msg.unwrap_or_default()),
+            None => Ok(v.msg.unwrap_or_default()),
         }
     }
 
-    fn cancelCause(&self, ctx: &Ctx) -> Error {
+    fn cancel_cause(&self, ctx: &Ctx) -> Error {
         let cause = ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"));
-        if debugReqs {
-            return anyhow!("{} {} ERR: {}", self.MuxID.load(Ordering::SeqCst), self.parent.String(), cause);
+        if DEBUG_REQS {
+            return anyhow!("{} {} ERR: {}", self.mux_id.load(Ordering::SeqCst), self.parent.string(), cause);
         }
         cause
     }
 
     // send the message. msg.Seq and msg.MuxID will be set
-    pub fn send(&self, msg: message) -> Result<()> {
-        let mut st = self.respMu.lock();
+    pub fn send(&self, msg: Message) -> Result<()> {
+        let mut st = self.resp_mu.lock();
         if st.closed {
             return Err(anyhow!("mux client closed"));
         }
-        self.sendLocked(&mut st, msg)
+        self.send_locked(&mut st, msg)
     }
 
     // sendLocked the message. msg.Seq and msg.MuxID will be set.
     // m.respMu must be held.
-    pub(crate) fn sendLocked(&self, _st: &mut muxClientResp, mut msg: message) -> Result<()> {
-        let dst = GetByteBufferCap(msg.Msgsize());
-        msg.Seq = self.SendSeq.load(Ordering::SeqCst);
-        msg.MuxID = self.MuxID.load(Ordering::SeqCst);
-        msg.Flags |= self.BaseFlags;
-        if debugPrint {
-            println!("Client sending {} to {}", msg, self.parent.Remote);
+    pub(crate) fn send_locked(&self, _st: &mut MuxClientResp, mut msg: Message) -> Result<()> {
+        let dst = get_byte_buffer_cap(msg.msgsize());
+        msg.seq = self.send_seq.load(Ordering::SeqCst);
+        msg.mux_id = self.mux_id.load(Ordering::SeqCst);
+        msg.flags |= self.base_flags;
+        if DEBUG_PRINT {
+            println!("Client sending {} to {}", msg, self.parent.remote_host);
         }
-        self.SendSeq.fetch_add(1, Ordering::SeqCst);
+        self.send_seq.fetch_add(1, Ordering::SeqCst);
 
-        let mut dst = msg.MarshalMsg(dst)?;
-        if msg.Flags & FlagSubroute != Flags(0) {
+        let mut dst = msg.marshal_msg(dst)?;
+        if msg.flags & FLAG_SUBROUTE != Flags(0) {
             let sub = *self.subroute.lock();
             let Some(sub) = sub else { return Err(anyhow!("internal error: subroute not defined on client")) };
-            let hid = sub.withHandler(msg.Handler);
+            let hid = sub.with_handler(msg.handler);
             let before = dst.len();
             dst.extend_from_slice(&hid.0);
-            if debugPrint {
-                println!("Added subroute {} to message {} len {}", hid.String(), msg, dst.len() - before);
+            if DEBUG_PRINT {
+                println!("Added subroute {} to message {} len {}", hid.string(), msg, dst.len() - before);
             }
         }
-        if msg.Flags & FlagCRCxxh3 != Flags(0) {
+        if msg.flags & FLAG_CR_CXXH3 != Flags(0) {
             let h = xxhash_rust::xxh3::xxh3_64(&dst);
             dst.extend_from_slice(&(h as u32).to_le_bytes());
         }
-        self.parent.sendSync(&self.ctx, dst)
+        self.parent.send_sync(&self.ctx, dst)
     }
 
     // RequestStream will send a single payload request and stream back results.
     // 'requests' can be nil, in which case only req is sent as input.
     // It will however take less resources.
     // requests: (sender handed to the caller via Stream.Requests, receiver, capacity)
-    pub(crate) async fn RequestStream(self: &Arc<Self>, h: HandlerID, payload: &[u8], requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)>, responses: Option<(mpsc::Sender<Response>, mpsc::Receiver<Response>)>) -> Result<Stream> {
+    pub(crate) async fn request_stream(self: &Arc<Self>, h: HandlerID, payload: &[u8], requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)>, responses: Option<(mpsc::Sender<Response>, mpsc::Receiver<Response>)>) -> Result<Stream> {
         if self.init.load(Ordering::SeqCst) {
             return Err(anyhow!("mux client already used"));
         }
-        let Some((respTx, respRx)) = responses else { return Err(anyhow!("RequestStream: responses channel is nil")) };
+        let Some((resp_tx, resp_rx)) = responses else { return Err(anyhow!("RequestStream: responses channel is nil")) };
         self.init.store(true, Ordering::SeqCst);
-        let respTx = ChanTx::new(respTx);
-        self.routeResponses(&respTx)?;
-        self.grabInitialBlock(requests.as_ref().map(|r| r.2));
+        let resp_tx = ChanTx::new(resp_tx);
+        self.route_responses(&resp_tx)?;
+        self.grab_initial_block(requests.as_ref().map(|r| r.2));
 
         // Send...
-        self.send(self.streamConnectMsg(h, payload, requests.is_none()))?;
-        if debugPrint {
-            println!("Connecting Mux {} ,to {}", self.MuxID.load(Ordering::SeqCst), self.parent.Remote);
+        self.send(self.stream_connect_msg(h, payload, requests.is_none()))?;
+        if DEBUG_PRINT {
+            println!("Connecting Mux {} ,to {}", self.mux_id.load(Ordering::SeqCst), self.parent.remote_host);
         }
 
         // Space for one message and an error.
-        let (responseTx, responseRx) = mpsc::channel::<Response>(1);
-        let responseCh = ChanTx::new(responseTx);
+        let (response_tx, response_rx) = mpsc::channel::<Response>(1);
+        let response_ch = ChanTx::new(response_tx);
 
         // Spawn simple disconnect
-        let Some((reqTx, reqRx, _)) = requests else {
+        let Some((req_tx, req_rx, _)) = requests else {
             let m = self.clone();
-            tokio::spawn(async move { m.handleOneWayStream(responseCh, respRx).await });
-            return Ok(self.newStream(responseRx, None));
+            tokio::spawn(async move { m.handle_one_way_stream(response_ch, resp_rx).await });
+            return Ok(self.new_stream(response_rx, None));
         };
 
         // Deliver responses and send unblocks back to the server.
         let m = self.clone();
-        tokio::spawn(async move { m.handleTwowayResponses(responseCh, respRx).await });
+        tokio::spawn(async move { m.handle_twoway_responses(response_ch, resp_rx).await });
         let m = self.clone();
-        tokio::spawn(async move { m.handleTwowayRequests(respTx, reqRx).await });
+        tokio::spawn(async move { m.handle_twoway_requests(resp_tx, req_rx).await });
 
-        Ok(self.newStream(responseRx, Some(reqTx)))
+        Ok(self.new_stream(response_rx, Some(req_tx)))
     }
 
     // Route directly to output.
-    fn routeResponses(&self, respTx: &ChanTx<Response>) -> Result<()> {
-        let mut st = self.respMu.lock();
+    fn route_responses(&self, resp_tx: &ChanTx<Response>) -> Result<()> {
+        let mut st = self.resp_mu.lock();
         if st.closed {
-            return Err(errDisconnected());
+            return Err(err_disconnected());
         }
-        st.respWait = Some(respTx.clone());
+        st.resp_wait = Some(resp_tx.clone());
         Ok(())
     }
 
     // The message that opens a stream; `eof` when the caller sends no requests.
-    fn streamConnectMsg(&self, h: HandlerID, payload: &[u8], eof: bool) -> message {
-        let mut msg = message {
-            Op: OpConnectMux,
-            Handler: h,
-            Payload: Some(payload.to_vec()),
-            DeadlineMS: self.deadline.lock().as_millis() as u32,
+    fn stream_connect_msg(&self, h: HandlerID, payload: &[u8], eof: bool) -> Message {
+        let mut msg = Message {
+            op: OP_CONNECT_MUX,
+            handler: h,
+            payload: Some(payload.to_vec()),
+            deadline_ms: self.deadline.lock().as_millis() as u32,
             ..Default::default()
         };
-        msg.setZeroPayloadFlag();
+        msg.set_zero_payload_flag();
         if eof {
-            msg.Flags |= FlagEOF;
+            msg.flags |= FLAG_EOF;
         }
         if self.subroute.lock().is_some() {
-            msg.Flags |= FlagSubroute;
+            msg.flags |= FLAG_SUBROUTE;
         }
         msg
     }
 
     // Try to grab an initial block: `requestCap` is the capacity of the request channel, if there is one.
-    fn grabInitialBlock(&self, requestCap: Option<usize>) {
-        self.singleResp.store(false, Ordering::SeqCst);
-        self.RecvSeq.store(self.SendSeq.load(Ordering::SeqCst), Ordering::SeqCst); // Sync
-        if let Some(cap) = requestCap
+    fn grab_initial_block(&self, request_cap: Option<usize>) {
+        self.single_resp.store(false, Ordering::SeqCst);
+        self.recv_seq.store(self.send_seq.load(Ordering::SeqCst), Ordering::SeqCst); // Sync
+        if let Some(cap) = request_cap
             && cap > 0
         {
-            *self.outBlock.lock() = Some(Arc::new(OutBlock { sem: tokio::sync::Semaphore::new(0), cap }));
+            *self.out_block.lock() = Some(Arc::new(OutBlock { sem: tokio::sync::Semaphore::new(0), cap }));
         }
     }
 
-    fn newStream(&self, responses: mpsc::Receiver<Response>, Requests: Option<mpsc::Sender<Vec<u8>>>) -> Stream {
+    fn new_stream(&self, responses: mpsc::Receiver<Response>, requests: Option<mpsc::Sender<Vec<u8>>>) -> Stream {
         Stream {
             responses,
-            Requests,
+            requests,
             ctx: self.ctx.clone(),
-            cancel: Some(self.cancelFn.clone()),
-            muxID: self.MuxID.load(Ordering::SeqCst),
+            cancel: Some(self.cancel_fn.clone()),
+            mux_id: self.mux_id.load(Ordering::SeqCst),
         }
     }
 
-    pub(crate) fn addErrorNonBlockingClose(&self, respHandler: &ChanTx<Response>, err: Error) {
-        let mut st = self.respMu.lock();
+    pub(crate) fn add_error_non_blocking_close(&self, resp_handler: &ChanTx<Response>, err: Error) {
+        let mut st = self.resp_mu.lock();
         if st.closed {
             return;
         }
         let arc = Arc::new(err);
-        *self.respErr.lock() = Some(arc.clone());
-        deliverErrorAndClose(respHandler, Error::new(SharedErr(arc)));
-        let msg = message { Op: OpDisconnectServerMux, MuxID: self.MuxID.load(Ordering::SeqCst), ..Default::default() };
-        gridLogIf(&self.ctx, self.sendLocked(&mut st, msg));
+        *self.resp_err.lock() = Some(arc.clone());
+        deliver_error_and_close(resp_handler, Error::new(SharedErr(arc)));
+        let msg = Message { op: OP_DISCONNECT_SERVER_MUX, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() };
+        grid_log_if(&self.ctx, self.send_locked(&mut st, msg));
         st.closed = true;
     }
 
 
     // respHandler
-    pub(crate) async fn handleOneWayStream(self: Arc<Self>, respHandler: ChanTx<Response>, mut respServer: mpsc::Receiver<Response>) {
+    pub(crate) async fn handle_one_way_stream(self: Arc<Self>, resp_handler: ChanTx<Response>, mut resp_server: mpsc::Receiver<Response>) {
         let start = tokio::time::Instant::now();
-        self.handleOneWayStreamLoop(&respHandler, &mut respServer).await;
-        if debugPrint {
-            println!("Mux {} Request took {:?}", self.MuxID.load(Ordering::SeqCst), start.elapsed());
+        self.handle_one_way_stream_loop(&resp_handler, &mut resp_server).await;
+        if DEBUG_PRINT {
+            println!("Mux {} Request took {:?}", self.mux_id.load(Ordering::SeqCst), start.elapsed());
         }
         // defer m.parent.deleteMux(false, m.MuxID)
-        self.parent.deleteMux(false, self.MuxID.load(Ordering::SeqCst)).await;
+        self.parent.delete_mux(false, self.mux_id.load(Ordering::SeqCst)).await;
         // defer: addErrorNonBlockingClose will close the response channel
         // - maybe async, so we shouldn't do it here.
-        if self.respErr.lock().is_none() {
-            respHandler.Close();
+        if self.resp_err.lock().is_none() {
+            resp_handler.close();
         }
     }
 
-    pub(super) async fn handleOneWayStreamLoop(&self, respHandler: &ChanTx<Response>, respServer: &mut mpsc::Receiver<Response>) {
-        let mut pingTimer = self.startPingTimer();
+    pub(super) async fn handle_one_way_stream_loop(&self, resp_handler: &ChanTx<Response>, resp_server: &mut mpsc::Receiver<Response>) {
+        let mut ping_timer = self.start_ping_timer();
         loop {
             tokio::select! {
                 _ = self.ctx.cancelled() => {
-                    self.onStreamCancelled(respHandler);
+                    self.on_stream_cancelled(resp_handler);
                     return;
                 }
-                resp = respServer.recv() => {
+                resp = resp_server.recv() => {
                     let Some(resp) = resp else { return; };
-                    if !self.deliverResponse(respHandler, resp, &mut pingTimer).await {
+                    if !self.deliver_response(resp_handler, resp, &mut ping_timer).await {
                         return;
                     }
                 }
-                _ = tickOpt(&mut pingTimer) => {
-                    if !self.doPing(respHandler) {
+                _ = tick_opt(&mut ping_timer) => {
+                    if !self.do_ping(resp_handler) {
                         return;
                     }
                 }
@@ -281,41 +281,41 @@ impl muxClient {
     }
 
     // The ping ticker of a stream; None when its deadline is shorter than the ping interval.
-    pub(super) fn startPingTimer(&self) -> Option<tokio::time::Interval> {
+    pub(super) fn start_ping_timer(&self) -> Option<tokio::time::Interval> {
         let deadline = *self.deadline.lock();
-        if !deadline.is_zero() && deadline <= self.clientPingInterval {
+        if !deadline.is_zero() && deadline <= self.client_ping_interval {
             return None;
         }
-        self.LastPong.store(unix_nano_now(), Ordering::SeqCst);
-        Some(tokio::time::interval_at(tokio::time::Instant::now() + self.clientPingInterval, self.clientPingInterval))
+        self.last_pong.store(unix_nano_now(), Ordering::SeqCst);
+        Some(tokio::time::interval_at(tokio::time::Instant::now() + self.client_ping_interval, self.client_ping_interval))
     }
 
-    fn onStreamCancelled(&self, respHandler: &ChanTx<Response>) {
-        if debugPrint {
-            println!("Client sending disconnect to mux {}", self.MuxID.load(Ordering::SeqCst));
+    fn on_stream_cancelled(&self, resp_handler: &ChanTx<Response>) {
+        if DEBUG_PRINT {
+            println!("Client sending disconnect to mux {}", self.mux_id.load(Ordering::SeqCst));
         }
         let err = self.ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"));
         if err.to_string() != StreamError::StreamEof.to_string() {
-            self.addErrorNonBlockingClose(respHandler, err);
+            self.add_error_non_blocking_close(resp_handler, err);
         }
     }
 
     // Hands one server response to the requester and unblocks the server, pinging while the requester is slow.
     // False when the stream is over.
-    async fn deliverResponse(
+    async fn deliver_response(
         &self,
-        respHandler: &ChanTx<Response>,
+        resp_handler: &ChanTx<Response>,
         resp: Response,
-        pingTimer: &mut Option<tokio::time::Interval>,
+        ping_timer: &mut Option<tokio::time::Interval>,
     ) -> bool {
         let mut resp = Some(resp);
         // sendResp:
         loop {
             tokio::select! {
-                permit = respHandler.reserve() => {
+                permit = resp_handler.reserve() => {
                     if let Some(p) = permit {
                         p.send(resp.take().unwrap());
-                        self.unblockServer();
+                        self.unblock_server();
                     }
                     return true;
                 }
@@ -324,8 +324,8 @@ impl muxClient {
                     // Next loop will catch it.
                     return true;
                 }
-                _ = tickOpt(&mut *pingTimer) => {
-                    if !self.doPing(respHandler) {
+                _ = tick_opt(&mut *ping_timer) => {
+                    if !self.do_ping(resp_handler) {
                         return false;
                     }
                     continue; // goto sendResp
@@ -334,17 +334,17 @@ impl muxClient {
         }
     }
 
-    fn unblockServer(&self) {
-        let mut st = self.respMu.lock();
+    fn unblock_server(&self) {
+        let mut st = self.resp_mu.lock();
         if !st.closed {
-            let msg = message { Op: OpUnblockSrvMux, MuxID: self.MuxID.load(Ordering::SeqCst), ..Default::default() };
-            gridLogIf(&self.ctx, self.sendLocked(&mut st, msg));
+            let msg = Message { op: OP_UNBLOCK_SRV_MUX, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() };
+            grid_log_if(&self.ctx, self.send_locked(&mut st, msg));
         }
     }
 
     // doPing checks last ping time and sends another ping.
-    pub(crate) fn doPing(&self, respHandler: &ChanTx<Response>) -> bool {
-        let mut st = self.respMu.lock();
+    pub(crate) fn do_ping(&self, resp_handler: &ChanTx<Response>) -> bool {
+        let mut st = self.resp_mu.lock();
         if st.closed {
             // Already closed. This is not an error state;
             // we may just be delivering the last responses.
@@ -352,21 +352,21 @@ impl muxClient {
         }
 
         // Only check ping when not closed.
-        let got = Duration::from_nanos((unix_nano_now() - self.LastPong.load(Ordering::SeqCst)).max(0) as u64);
-        if got > self.clientPingInterval * 2 {
+        let got = Duration::from_nanos((unix_nano_now() - self.last_pong.load(Ordering::SeqCst)).max(0) as u64);
+        if got > self.client_ping_interval * 2 {
             drop(st);
-            if debugPrint {
-                println!("Mux {}: last pong {:?} ago, disconnecting", self.MuxID.load(Ordering::SeqCst), got);
+            if DEBUG_PRINT {
+                println!("Mux {}: last pong {:?} ago, disconnecting", self.mux_id.load(Ordering::SeqCst), got);
             }
-            self.addErrorNonBlockingClose(respHandler, errDisconnected());
+            self.add_error_non_blocking_close(resp_handler, err_disconnected());
             return false;
         }
 
         // Send new ping
-        let err = self.sendLocked(&mut st, message { Op: OpPing, MuxID: self.MuxID.load(Ordering::SeqCst), ..Default::default() });
+        let err = self.send_locked(&mut st, Message { op: OP_PING, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() });
         drop(st);
         if let Err(e) = err {
-            self.addErrorNonBlockingClose(respHandler, e);
+            self.add_error_non_blocking_close(resp_handler, e);
             return false;
         }
         true
@@ -374,40 +374,40 @@ impl muxClient {
 
     // responseCh is the channel to that goes to the requester.
     // internalResp is the channel that comes from the server.
-    pub(crate) async fn handleTwowayResponses(self: Arc<Self>, responseCh: ChanTx<Response>, mut internalResp: mpsc::Receiver<Response>) {
+    pub(crate) async fn handle_twoway_responses(self: Arc<Self>, response_ch: ChanTx<Response>, mut internal_resp: mpsc::Receiver<Response>) {
         // Cancelation and errors are handled by handleTwowayRequests below.
-        while let Some(resp) = internalResp.recv().await {
-            let _ = self.send(message { Op: OpUnblockSrvMux, MuxID: self.MuxID.load(Ordering::SeqCst), ..Default::default() });
-            if responseCh.send(resp).await.is_err() {
+        while let Some(resp) = internal_resp.recv().await {
+            let _ = self.send(Message { op: OP_UNBLOCK_SRV_MUX, mux_id: self.mux_id.load(Ordering::SeqCst), ..Default::default() });
+            if response_ch.send(resp).await.is_err() {
                 break;
             }
         }
         // defer
-        self.parent.deleteMux(false, self.MuxID.load(Ordering::SeqCst)).await;
+        self.parent.delete_mux(false, self.mux_id.load(Ordering::SeqCst)).await;
         // addErrorNonBlockingClose will close the response channel.
-        responseCh.Close();
+        response_ch.close();
     }
 
-    pub(crate) async fn handleTwowayRequests(self: Arc<Self>, errResp: ChanTx<Response>, mut requests: mpsc::Receiver<Vec<u8>>) {
+    pub(crate) async fn handle_twoway_requests(self: Arc<Self>, err_resp: ChanTx<Response>, mut requests: mpsc::Receiver<Vec<u8>>) {
         let start = tokio::time::Instant::now();
-        self.handleTwowayRequestsLoop(&errResp, &mut requests).await;
-        if debugPrint {
-            println!("Mux {} Request took {:?}", self.MuxID.load(Ordering::SeqCst), start.elapsed());
+        self.handle_twoway_requests_loop(&err_resp, &mut requests).await;
+        if DEBUG_PRINT {
+            println!("Mux {} Request took {:?}", self.mux_id.load(Ordering::SeqCst), start.elapsed());
         }
     }
 }
 
 // Delivers the error to the requester without blocking, then closes its channel.
-fn deliverErrorAndClose(respHandler: &ChanTx<Response>, sendErr: Error) {
-    match respHandler.try_send(Response { Err: Some(sendErr), Msg: None }) {
+fn deliver_error_and_close(resp_handler: &ChanTx<Response>, send_err: Error) {
+    match resp_handler.try_send(Response { err: Some(send_err), msg: None }) {
         Ok(()) => {
-            respHandler.Close();
+            resp_handler.close();
         }
         Err(r) => {
-            let rh = respHandler.clone();
+            let rh = resp_handler.clone();
             tokio::spawn(async move {
                 let _ = rh.send(r).await;
-                rh.Close();
+                rh.close();
             });
         }
     }

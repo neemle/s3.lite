@@ -6,78 +6,78 @@ use super::*;
 
 impl IAMObjectStore {
 
-    pub(crate) async fn loadMappedPolicyInternal(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool) -> (MappedPolicy, Result<()>) {
-        let iamOS = self;
+    pub(crate) async fn load_mapped_policy_internal(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool) -> (MappedPolicy, Result<()>) {
+        let iam_os = self;
         let mut p = MappedPolicy::default();
-        if let Err(err) = iamOS.loadIAMConfig(ctx, &mut p, &getMappedPolicyPath(name, userType, isGroup)).await {
+        if let Err(err) = iam_os.load_iam_config(ctx, &mut p, &get_mapped_policy_path(name, user_type, is_group)).await {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
                 return (p, Err(anyhow::Error::new(IamError::NoSuchPolicy)));
             }
             return (p, Err(err));
         }
-        if !iamOS.index.mappingAllowed(&getMappedPolicyPath(name, userType, isGroup), &p) {
+        if !iam_os.index.mapping_allowed(&get_mapped_policy_path(name, user_type, is_group), &p) {
             return (MappedPolicy::default(), Err(anyhow::Error::new(IamError::NoSuchPolicy)));
         }
         (p, Ok(()))
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
-    pub(crate) async fn loadMappedPolicyConcurrent(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, users: &[String]) -> (Vec<MappedPolicy>, Result<()>) {
-        let iamOS = self;
-        let mut mappedPolicies: Vec<MappedPolicy> = vec![MappedPolicy::default(); users.len()];
+    pub(crate) async fn load_mapped_policy_concurrent(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, users: &[String]) -> (Vec<MappedPolicy>, Result<()>) {
+        let iam_os = self;
+        let mut mapped_policies: Vec<MappedPolicy> = vec![MappedPolicy::default(); users.len()];
 
         let results = futures::future::join_all((0..users.len()).map(|index| async move {
-            let userName = users[index].strip_suffix(".json").unwrap_or(&users[index]).to_string();
-            let (userMP, err) = iamOS.loadMappedPolicyInternal(ctx, &userName, userType, isGroup).await;
+            let user_name = users[index].strip_suffix(".json").unwrap_or(&users[index]).to_string();
+            let (user_mp, err) = iam_os.load_mapped_policy_internal(ctx, &user_name, user_type, is_group).await;
             if let Err(err) = err
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return (index, userMP, Some(err.context(format!("unable to load the user policy map `{userName}`"))));
+                    return (index, user_mp, Some(err.context(format!("unable to load the user policy map `{user_name}`"))));
                 }
-            (index, userMP, None)
+            (index, user_mp, None)
         })).await;
         let mut errs: Vec<Option<Error>> = Vec::new();
-        for (index, userMP, err) in results {
+        for (index, user_mp, err) in results {
             if err.is_none() {
-                mappedPolicies[index] = userMP;
+                mapped_policies[index] = user_mp;
             }
             errs.push(err);
         }
 
         let err = s3lite_errkit::ErrorSet::join(errs);
-        (mappedPolicies, err.map_or(Ok(()), Err))
+        (mapped_policies, err.map_or(Ok(()), Err))
     }
 
-    pub async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
-        let iamOS = self;
-        let (p, err) = iamOS.loadMappedPolicyInternal(ctx, name, userType, isGroup).await;
+    pub async fn load_mapped_policy(&self, ctx: &Ctx, name: &str, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
+        let iam_os = self;
+        let (p, err) = iam_os.load_mapped_policy_internal(ctx, name, user_type, is_group).await;
         err?;
         m.insert(name.to_string(), p);
         Ok(())
     }
 
-    pub async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
-        let iamOS = self;
-        let basePath: &str;
-        if isGroup {
-            basePath = iamConfigPolicyDBGroupsPrefix;
-        } else if userType == svcUser {
-            basePath = iamConfigPolicyDBServiceAccountsPrefix;
-        } else if userType == stsUser {
-            basePath = iamConfigPolicyDBSTSUsersPrefix;
+    pub async fn load_mapped_policies(&self, ctx: &Ctx, user_type: IAMUserType, is_group: bool, m: &MappedPolicyMap) -> Result<()> {
+        let iam_os = self;
+        let base_path: &str;
+        if is_group {
+            base_path = IAM_CONFIG_POLICY_DB_GROUPS_PREFIX;
+        } else if user_type == SVC_USER {
+            base_path = IAM_CONFIG_POLICY_DB_SERVICE_ACCOUNTS_PREFIX;
+        } else if user_type == STS_USER {
+            base_path = IAM_CONFIG_POLICY_DBSTS_USERS_PREFIX;
         } else {
-            basePath = iamConfigPolicyDBUsersPrefix;
+            base_path = IAM_CONFIG_POLICY_DB_USERS_PREFIX;
         }
         let ctx = ctx.child();
         let _cancel = scopeguard::guard((), |_| ctx.cancel());
-        let mut items = listIAMConfigItems(&ctx, iamOS.objAPI.clone().unwrap(), basePath);
+        let mut items = list_iam_config_items(&ctx, iam_os.obj_api.clone().unwrap(), base_path);
         while let Some(item) = items.recv().await {
-            if let Some(err) = item.Err {
+            if let Some(err) = item.err {
                 return Err(err);
             }
 
-            let policyFile = item.Item;
-            let userOrGroupName = policyFile.strip_suffix(".json").unwrap_or(&policyFile).to_string();
-            if let Err(err) = iamOS.loadMappedPolicy(&ctx, &userOrGroupName, userType, isGroup, m).await
+            let policy_file = item.item;
+            let user_or_group_name = policy_file.strip_suffix(".json").unwrap_or(&policy_file).to_string();
+            if let Err(err) = iam_os.load_mapped_policy(&ctx, &user_or_group_name, user_type, is_group, m).await
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
                     return Err(err);
                 }
@@ -86,17 +86,17 @@ impl IAMObjectStore {
     }
 }
 
-pub(crate) const usersListKey: &str = "users/";
-pub(crate) const svcAccListKey: &str = "service-accounts/";
-pub(crate) const groupsListKey: &str = "groups/";
-pub(crate) const policiesListKey: &str = "policies/";
-pub(crate) const stsListKey: &str = "sts/";
-pub(crate) const policyDBPrefix: &str = "policydb/";
-pub(crate) const policyDBUsersListKey: &str = "policydb/users/";
-pub(crate) const policyDBSTSUsersListKey: &str = "policydb/sts-users/";
-pub(crate) const policyDBGroupsListKey: &str = "policydb/groups/";
+pub(crate) const USERS_LIST_KEY: &str = "users/";
+pub(crate) const SVC_ACC_LIST_KEY: &str = "service-accounts/";
+pub(crate) const GROUPS_LIST_KEY: &str = "groups/";
+pub(crate) const POLICIES_LIST_KEY: &str = "policies/";
+pub(crate) const STS_LIST_KEY: &str = "sts/";
+pub(crate) const POLICY_DB_PREFIX: &str = "policydb/";
+pub(crate) const POLICY_DB_USERS_LIST_KEY: &str = "policydb/users/";
+pub(crate) const POLICY_DBSTS_USERS_LIST_KEY: &str = "policydb/sts-users/";
+pub(crate) const POLICY_DB_GROUPS_LIST_KEY: &str = "policydb/groups/";
 
-pub(crate) fn findSecondIndex(s: &str, substr: &str) -> isize {
+pub(crate) fn find_second_index(s: &str, substr: &str) -> isize {
     let Some(first) = s.find(substr) else { return -1 };
     let Some(second) = s[first + 1..].find(substr) else {
         return -1;
@@ -106,10 +106,10 @@ pub(crate) fn findSecondIndex(s: &str, substr: &str) -> isize {
 
 // splitPath splits a path into a top-level directory and a child item. The
 // parent directory retains the trailing slash.
-pub(crate) fn splitPath(s: &str, secondIndex: bool) -> (String, String) {
+pub(crate) fn split_path(s: &str, second_index: bool) -> (String, String) {
     let i: isize;
-    if secondIndex {
-        i = findSecondIndex(s, "/");
+    if second_index {
+        i = find_second_index(s, "/");
     } else {
         i = match s.find('/') { Some(i) => i as isize, None => -1 };
     }
@@ -121,4 +121,4 @@ pub(crate) fn splitPath(s: &str, secondIndex: bool) -> (String, String) {
     (s[..i + 1].to_string(), s[i + 1..].to_string())
 }
 
-pub(crate) const maxIAMLoadOpTime: Duration = Duration::from_secs(5);
+pub(crate) const MAX_IAM_LOAD_OP_TIME: Duration = Duration::from_secs(5);

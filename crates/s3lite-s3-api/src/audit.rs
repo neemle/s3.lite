@@ -5,12 +5,12 @@
 use crate::call::Call;
 use crate::stats::Ended;
 use http::HeaderMap;
-use s3lite_services::cmd::{mustGetClaimsFromHeadWith, AuthCtx};
+use s3lite_services::cmd::{must_get_claims_from_head_with, AuthCtx};
 use s3lite_services::internal::logger;
 
 /// Is any audit target configured? (Nothing is built for the entry when there is none.)
 pub(crate) fn enabled() -> bool {
-    !logger::AuditTargets().is_empty()
+    !logger::audit_targets().is_empty()
 }
 
 /// Sends the entry of the finished request to the audit targets.
@@ -18,13 +18,13 @@ pub(crate) fn log(call: &Call, headers: &HeaderMap, ended: &Ended) {
     if !enabled() {
         return;
     }
-    let claims = mustGetClaimsFromHeadWith(&AuthCtx::of(call.state), &call.head);
+    let claims = must_get_claims_from_head_with(&AuthCtx::of(call.state), &call.head);
     let info = logger::ResponseInfo {
-        StatusCode: ended.status,
-        OutputBytes: ended.out_bytes as i64,
-        HeaderBytes: ended.header_bytes as i64,
-        StartTime: ended.started,
-        TTFB: ended.ttfb,
+        status_code: ended.status,
+        output_bytes: ended.out_bytes as i64,
+        header_bytes: ended.header_bytes as i64,
+        start_time: ended.started,
+        ttfb: ended.ttfb,
     };
-    logger::AuditLogWith(&call.context(), Some((&call.head, headers)), (claims, &[]), Some(info));
+    logger::audit_log_with(&call.context(), Some((&call.head, headers)), (claims, &[]), Some(info));
 }

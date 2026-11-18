@@ -6,45 +6,45 @@ use s3lite_msgp as msgp;
 
 impl AccElem {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 3);
-        o = msgp::AppendString(o, "Total");
-        o = msgp::AppendInt64(o, (*(&z.Total)) as i64);
-        o = msgp::AppendString(o, "Size");
-        o = msgp::AppendInt64(o, (*(&z.Size)) as i64);
-        o = msgp::AppendString(o, "N");
-        o = msgp::AppendInt64(o, (*(&z.N)) as i64);
+        o = msgp::append_map_header(o, 3);
+        o = msgp::append_string(o, "Total");
+        o = msgp::append_int64(o, (*(&z.total)) as i64);
+        o = msgp::append_string(o, "Size");
+        o = msgp::append_int64(o, (*(&z.size)) as i64);
+        o = msgp::append_string(o, "N");
+        o = msgp::append_int64(o, (*(&z.n)) as i64);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "Total" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Total"])?;
-                    z.Total = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["Total"])?;
+                    z.total = v as _;
                     bts = r;
                 }
                 "Size" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["Size"])?;
-                    z.Size = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["Size"])?;
+                    z.size = v as _;
                     bts = r;
                 }
                 "N" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["N"])?;
-                    z.N = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["N"])?;
+                    z.n = v as _;
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }
@@ -53,75 +53,75 @@ impl AccElem {
 }
 
 impl LastMinuteHistogram {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, self.0.len() as u32);
+        o = msgp::append_array_header(o, self.0.len() as u32);
         for zv1 in self.0.iter() {
-            o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
+            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
         }
         Ok(o)
     }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let mut bts = bts;
         {
-            let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["LastMinuteHistogram"])?;
+            let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["LastMinuteHistogram"])?;
             bts = r;
             if n as usize != self.0.len() {
-                return Err(Error::new(msgp::ArrayError { Wanted: self.0.len() as u32, Got: n }));
+                return Err(Error::new(msgp::ArrayError { wanted: self.0.len() as u32, got: n }));
             }
             for zv2 in 0..n {
-                bts = msgp::Wrap(self.0[zv2 as usize].UnmarshalMsg(bts), &["LastMinuteHistogram", &zv2.to_string()])?;
+                bts = msgp::wrap(self.0[zv2 as usize].unmarshal_msg(bts), &["LastMinuteHistogram", &zv2.to_string()])?;
             }
         }
         Ok(bts)
     }
 }
 
-impl lastMinuteLatency {
+impl LastMinuteLatency {
     /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
+    pub fn marshal_msg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;
         let mut o = b;
-        o = msgp::AppendMapHeader(o, 2);
-        o = msgp::AppendString(o, "Totals");
-        o = msgp::AppendArrayHeader(o, z.Totals.len() as u32);
-        for zv1 in z.Totals.iter() {
-            o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
+        o = msgp::append_map_header(o, 2);
+        o = msgp::append_string(o, "Totals");
+        o = msgp::append_array_header(o, z.totals.len() as u32);
+        for zv1 in z.totals.iter() {
+            o = msgp::wrap(zv1.marshal_msg(o), &[])?;
         }
-        o = msgp::AppendString(o, "LastSec");
-        o = msgp::AppendInt64(o, (*(&z.LastSec)) as i64);
+        o = msgp::append_string(o, "LastSec");
+        o = msgp::append_int64(o, (*(&z.last_sec)) as i64);
         Ok(o)
     }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub fn unmarshal_msg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
+        let (mut zb0001, mut bts) = msgp::wrap(msgp::read_map_header_bytes(bts), &[])?;
         while zb0001 > 0 {
             zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
+            let (field, rest) = msgp::wrap(msgp::read_map_key_zc(bts), &[])?;
             bts = rest;
-            match msgp::UnsafeString(field) {
+            match msgp::unsafe_string(field) {
                 "Totals" => {
                     {
-                        let (n, r) = msgp::Wrap(msgp::ReadArrayHeaderBytes(bts), &["Totals"])?;
+                        let (n, r) = msgp::wrap(msgp::read_array_header_bytes(bts), &["Totals"])?;
                         bts = r;
-                        if n as usize != z.Totals.len() {
-                            return Err(Error::new(msgp::ArrayError { Wanted: z.Totals.len() as u32, Got: n }));
+                        if n as usize != z.totals.len() {
+                            return Err(Error::new(msgp::ArrayError { wanted: z.totals.len() as u32, got: n }));
                         }
                         for zv2 in 0..n {
-                            bts = msgp::Wrap(z.Totals[zv2 as usize].UnmarshalMsg(bts), &["Totals", &zv2.to_string()])?;
+                            bts = msgp::wrap(z.totals[zv2 as usize].unmarshal_msg(bts), &["Totals", &zv2.to_string()])?;
                         }
                     }
                 }
                 "LastSec" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadInt64Bytes(bts), &["LastSec"])?;
-                    z.LastSec = v as _;
+                    let (v, r) = msgp::wrap(msgp::read_int64_bytes(bts), &["LastSec"])?;
+                    z.last_sec = v as _;
                     bts = r;
                 }
                 _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
+                    bts = msgp::wrap(msgp::skip(bts), &[])?;
                 }
             }
         }

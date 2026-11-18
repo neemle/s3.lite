@@ -5,17 +5,17 @@ use super::*;
 // One time migration code section
 
 /// SetRegion - One time migration code needed, for migrating from older config to new for server Region.
-pub fn SetRegion(c: &mut Config, name: &str) {
+pub fn set_region(c: &mut Config, name: &str) {
     if name == "" {
         return;
     }
-    c.entry(RegionSubSys.to_string())
+    c.entry(REGION_SUB_SYS.to_string())
         .or_default()
         .insert(
-            Default.to_string(),
+            DEFAULT.to_string(),
             KVS(vec![KV {
-                Key: RegionName.to_string(),
-                Value: name.to_string(),
+                key: REGION_NAME.to_string(),
+                value: name.to_string(),
                 ..std::default::Default::default()
             }]),
         );

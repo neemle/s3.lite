@@ -9,67 +9,67 @@ use crate::pkg::console;
 use crate::domain::kernel::units;
 use super::*;
 
-impl poolMeta {
-    pub fn Decommission(&mut self, idx: usize, pi: poolSpaceInfo) -> Result<()> {
+impl PoolMeta {
+    pub fn decommission(&mut self, idx: usize, pi: PoolSpaceInfo) -> Result<()> {
         // Return an error when there is decommission on going - the user needs
         // to explicitly cancel it first in order to restart decommissioning again.
-        if self.Pools[idx].Decommission.is_some() &&
-            !self.Pools[idx].Decommission.as_ref().unwrap().Complete &&
-            !self.Pools[idx].Decommission.as_ref().unwrap().Failed &&
-            !self.Pools[idx].Decommission.as_ref().unwrap().Canceled {
+        if self.pools[idx].decommission.is_some() &&
+            !self.pools[idx].decommission.as_ref().unwrap().complete &&
+            !self.pools[idx].decommission.as_ref().unwrap().failed &&
+            !self.pools[idx].decommission.as_ref().unwrap().canceled {
             return Err(anyhow::Error::new(PoolOpError::DecommissionAlreadyRunning));
         }
 
-        let now = UTCNow();
-        self.Pools[idx].LastUpdate = now;
-        self.Pools[idx].Decommission = Some(PoolDecommissionInfo {
-            StartTime: now,
-            StartSize: pi.Free,
-            CurrentSize: pi.Free,
-            TotalSize: pi.Total,
+        let now = utc_now();
+        self.pools[idx].last_update = now;
+        self.pools[idx].decommission = Some(PoolDecommissionInfo {
+            start_time: now,
+            start_size: pi.free,
+            current_size: pi.free,
+            total_size: pi.total,
             ..Default::default()
         });
         Ok(())
     }
 
-    pub(crate) fn IsSuspended(&self, idx: usize) -> bool {
-        if idx >= self.Pools.len() {
+    pub(crate) fn is_suspended(&self, idx: usize) -> bool {
+        if idx >= self.pools.len() {
             // We don't really know if the pool is suspended or not, since it doesn't exist.
             return false;
         }
-        self.Pools[idx].Decommission.is_some()
+        self.pools[idx].decommission.is_some()
     }
 
-    pub fn validate(&self, pools: &[Arc<erasureSets>]) -> Result<bool> {
+    pub fn validate(&self, pools: &[Arc<ErasureSets>]) -> Result<bool> {
         #[derive(Clone)]
-        struct poolInfo {
+        struct PoolInfo {
             position: usize,
             completed: bool,
         }
 
-        let mut rememberedPools: HashMap<String, poolInfo> = HashMap::new();
-        for (idx, pool) in self.Pools.iter().enumerate() {
+        let mut remembered_pools: HashMap<String, PoolInfo> = HashMap::new();
+        for (idx, pool) in self.pools.iter().enumerate() {
             let mut complete = false;
-            if let Some(d) = &pool.Decommission {
-                if d.Complete {
+            if let Some(d) = &pool.decommission {
+                if d.complete {
                     complete = true;
                 }
             }
-            rememberedPools.insert(pool.CmdLine.clone(), poolInfo {
+            remembered_pools.insert(pool.cmd_line.clone(), PoolInfo {
                 position: idx,
                 completed: complete,
             });
         }
 
-        let mut specifiedPools: HashMap<String, usize> = HashMap::new();
+        let mut specified_pools: HashMap<String, usize> = HashMap::new();
         for (idx, pool) in pools.iter().enumerate() {
-            specifiedPools.insert(pool.endpoints.CmdLine.clone(), idx);
+            specified_pools.insert(pool.endpoints.cmd_line.clone(), idx);
         }
 
         let mut update = false;
         // Check if specified pools need to be removed from decommissioned pool.
-        for (k, _) in &specifiedPools {
-            let pi = rememberedPools.get(k);
+        for (k, _) in &specified_pools {
+            let pi = remembered_pools.get(k);
             if pi.is_none() {
                 // we do not have the pool anymore that we previously remembered, since all
                 // the CLI checks out we can allow updates since we are mostly adding a pool here.
@@ -77,13 +77,13 @@ impl poolMeta {
             }
             if let Some(pi) = pi
                 && pi.completed {
-                    logger::LogIf(&GlobalContext, "decommission", anyhow!("pool({}) = {} is decommissioned, please remove from server command line", units::ordinal((pi.position + 1) as i64), k), &[]);
+                    logger::log_if(&GLOBAL_CONTEXT, "decommission", anyhow!("pool({}) = {} is decommissioned, please remove from server command line", units::ordinal((pi.position + 1) as i64), k), &[]);
                 }
         }
 
-        if specifiedPools.len() == rememberedPools.len() {
-            for (k, pi) in &rememberedPools {
-                if let Some(pos) = specifiedPools.get(k)
+        if specified_pools.len() == remembered_pools.len() {
+            for (k, pi) in &remembered_pools {
+                if let Some(pos) = specified_pools.get(k)
                     && *pos != pi.position {
                         update = true; // pool order is changing, its okay to allow it.
                     }
@@ -91,17 +91,17 @@ impl poolMeta {
         }
 
         if !update {
-            update = specifiedPools.len() != rememberedPools.len();
+            update = specified_pools.len() != remembered_pools.len();
         }
 
         Ok(update)
     }
 
-    pub async fn load(&mut self, ctx: &Ctx, pool: &Arc<erasureSets>, _pools: &[Arc<erasureSets>]) -> Result<()> {
-        let data = match readConfig(ctx, pool.as_ref(), poolMetaName).await {
+    pub async fn load(&mut self, ctx: &Ctx, pool: &Arc<ErasureSets>, _pools: &[Arc<ErasureSets>]) -> Result<()> {
+        let data = match read_config(ctx, pool.as_ref(), POOL_META_NAME).await {
             Ok(data) => data,
             Err(err) => {
-                if s3lite_errkit::has(&err, &ConfigError::NotFound) || isErrObjectNotFound(&err) {
+                if s3lite_errkit::has(&err, &ConfigError::NotFound) || is_err_object_not_found(&err) {
                     return Ok(());
                 }
                 return Err(err);
@@ -112,80 +112,80 @@ impl poolMeta {
             return Ok(());
         }
         if data.len() <= 4 {
-            return Err(poolMetaCorrupt("poolMeta: no data".to_string()).into());
+            return Err(PoolMetaCorrupt("poolMeta: no data".to_string()).into());
         }
         // Read header
         let format = u16::from_le_bytes([data[0], data[1]]);
         match format {
-            poolMetaFormat => {}
-            _ => return Err(poolMetaCorrupt(format!("poolMeta: unknown format: {format}")).into()),
+            POOL_META_FORMAT => {}
+            _ => return Err(PoolMetaCorrupt(format!("poolMeta: unknown format: {format}")).into()),
         }
         let version = u16::from_le_bytes([data[2], data[3]]);
-        if version as i32 != poolMetaVersion {
-            return Err(poolMetaCorrupt(format!("poolMeta: unknown version: {version}")).into());
+        if version as i32 != POOL_META_VERSION {
+            return Err(PoolMetaCorrupt(format!("poolMeta: unknown version: {version}")).into());
         }
 
         // OK, parse data.
-        if let Err(err) = msgp::DecodeGuard("poolMeta", || self.UnmarshalMsg(&data[4..]).map(|_| ())) {
-            return Err(poolMetaCorrupt(err.to_string()).into());
+        if let Err(err) = msgp::decode_guard("poolMeta", || self.unmarshal_msg(&data[4..]).map(|_| ())) {
+            return Err(PoolMetaCorrupt(err.to_string()).into());
         }
 
-        match self.Version {
-            poolMetaVersionV1 => {}
-            _ => return Err(poolMetaCorrupt(format!("unexpected pool meta version: {}", self.Version)).into()),
+        match self.version {
+            POOL_META_VERSION_V1 => {}
+            _ => return Err(PoolMetaCorrupt(format!("unexpected pool meta version: {}", self.version)).into()),
         }
 
         Ok(())
     }
 
-    pub(crate) fn CountItem(&mut self, idx: usize, size: i64, failed: bool) {
-        let pd = self.Pools[idx].Decommission.as_mut();
+    pub(crate) fn count_item(&mut self, idx: usize, size: i64, failed: bool) {
+        let pd = self.pools[idx].decommission.as_mut();
         if pd.is_none() {
             return;
         }
         let pd = pd.unwrap();
         if failed {
-            pd.ItemsDecommissionFailed += 1;
-            pd.BytesFailed += size;
+            pd.items_decommission_failed += 1;
+            pd.bytes_failed += size;
         } else {
-            pd.ItemsDecommissioned += 1;
-            pd.BytesDone += size;
+            pd.items_decommissioned += 1;
+            pd.bytes_done += size;
         }
     }
 
-    pub(crate) async fn updateAfter(&mut self, ctx: &Ctx, idx: usize, pools: &[Arc<erasureSets>], duration: Duration) -> Result<bool> {
-        if self.Pools[idx].Decommission.is_none() {
+    pub(crate) async fn update_after(&mut self, ctx: &Ctx, idx: usize, pools: &[Arc<ErasureSets>], duration: Duration) -> Result<bool> {
+        if self.pools[idx].decommission.is_none() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
-        let now = UTCNow();
-        if (now - self.Pools[idx].LastUpdate).to_std().unwrap_or_default() >= duration {
-            if *serverDebugLog {
-                console::Debugf(&format!("decommission: persisting poolMeta on drive: threshold:{:?}, poolMeta:{:?}\n", (now - self.Pools[idx].LastUpdate), self.Pools[idx]));
+        let now = utc_now();
+        if (now - self.pools[idx].last_update).to_std().unwrap_or_default() >= duration {
+            if *SERVER_DEBUG_LOG {
+                console::debugf(&format!("decommission: persisting poolMeta on drive: threshold:{:?}, poolMeta:{:?}\n", (now - self.pools[idx].last_update), self.pools[idx]));
             }
-            self.Pools[idx].LastUpdate = now;
+            self.pools[idx].last_update = now;
             self.save(ctx, pools).await?;
             return Ok(true);
         }
         Ok(false)
     }
 
-    pub async fn save(&self, ctx: &Ctx, pools: &[Arc<erasureSets>]) -> Result<()> {
-        if self.dontSave {
+    pub async fn save(&self, ctx: &Ctx, pools: &[Arc<ErasureSets>]) -> Result<()> {
+        if self.dont_save {
             return Ok(());
         }
         let mut data: Vec<u8> = vec![0u8; 4];
 
         // Initialize the header.
-        data[0..2].copy_from_slice(&(poolMetaFormat as u16).to_le_bytes());
-        data[2..4].copy_from_slice(&(poolMetaVersion as u16).to_le_bytes());
+        data[0..2].copy_from_slice(&(POOL_META_FORMAT as u16).to_le_bytes());
+        data[2..4].copy_from_slice(&(POOL_META_VERSION as u16).to_le_bytes());
 
-        let buf = self.MarshalMsg(data)?;
+        let buf = self.marshal_msg(data)?;
 
         // Saves on all pools to make sure decommissioning of first pool is allowed.
         for (i, eset) in pools.iter().enumerate() {
-            if let Err(err) = saveConfig(ctx, eset.as_ref(), poolMetaName, &buf).await {
+            if let Err(err) = save_config(ctx, eset.as_ref(), POOL_META_NAME, &buf).await {
                 if !s3lite_ctx::is_canceled(&err) {
-                    storageLogIf(ctx, Some(&anyhow!("saving pool.bin for pool index {i} failed with: {err}")), &[]);
+                    storage_log_if(ctx, Some(&anyhow!("saving pool.bin for pool index {i} failed with: {err}")), &[]);
                 }
                 return Err(err);
             }
@@ -194,100 +194,100 @@ impl poolMeta {
     }
 }
 
-pub(crate) const poolMetaName: &str = "pool.bin";
+pub(crate) const POOL_META_NAME: &str = "pool.bin";
 /// poolMetaCorrupt marks a pool.bin that is present but cannot be used (no data, unknown format or version, not
 /// decodable). A read failure of the drives is a different error and is not this one: Init degrades on this one
 /// only.
 #[derive(Debug)]
-pub(crate) struct poolMetaCorrupt(pub String);
+pub(crate) struct PoolMetaCorrupt(pub String);
 
-impl std::fmt::Display for poolMetaCorrupt {
+impl std::fmt::Display for PoolMetaCorrupt {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl std::error::Error for poolMetaCorrupt {}
+impl std::error::Error for PoolMetaCorrupt {}
 
-pub const poolMetaFormat: u16 = 1;
-pub(crate) const poolMetaVersionV1: i32 = 1;
-pub(crate) const poolMetaVersion: i32 = poolMetaVersionV1;
+pub const POOL_META_FORMAT: u16 = 1;
+pub(crate) const POOL_META_VERSION_V1: i32 = 1;
+pub(crate) const POOL_META_VERSION: i32 = POOL_META_VERSION_V1;
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // Init() initializes pools and saves additional information about them
     // in 'pool.bin', this is eventually used for decommissioning the pool.
-    pub async fn Init(&self, ctx: &Ctx) -> Result<()> {
+    pub async fn initialize(&self, ctx: &Ctx) -> Result<()> {
         let z = self.arc();
         // Load rebalance metadata if present
-        if self.loadRebalanceMeta(ctx).await.is_ok() {
+        if self.load_rebalance_meta(ctx).await.is_ok() {
             // Start rebalance routine if we can reload rebalance metadata.
-            z.StartRebalance();
+            z.start_rebalance();
         }
 
-        let mut meta = poolMeta::default();
+        let mut meta = PoolMeta::default();
         // A pool.bin that is there but unusable (damaged, written by a newer version) must not keep the server
         // from starting: continue as if there were no decommission state, log it, and leave the file as it is
         // (nothing is saved over it until an admin action writes pool state again), so it can be inspected.
         let mut degraded = false;
-        if let Err(err) = meta.load(ctx, &self.serverPools[0], &self.serverPools).await {
-            if s3lite_errkit::find::<_, poolMetaCorrupt>(&err).is_none() {
+        if let Err(err) = meta.load(ctx, &self.server_pools[0], &self.server_pools).await {
+            if s3lite_errkit::find::<_, PoolMetaCorrupt>(&err).is_none() {
                 return Err(err);
             }
-            decomLogIf(ctx, Some(&anyhow!("pool.bin is not usable, continuing without decommission state (the file is left untouched): {err}")), &[]);
-            meta = poolMeta::default();
+            decom_log_if(ctx, Some(&anyhow!("pool.bin is not usable, continuing without decommission state (the file is left untouched): {err}")), &[]);
+            meta = PoolMeta::default();
             degraded = true;
         }
 
-        let update = meta.validate(&self.serverPools)?;
+        let update = meta.validate(&self.server_pools)?;
 
         // if no update is needed return right away.
         if !update {
-            let _g = self.poolMetaMutex.write().await;
-            *self.poolMeta.write() = meta.clone();
+            let _g = self.pool_meta_mutex.write().await;
+            *self.pool_meta.write() = meta.clone();
         } else {
-            let newMeta = newPoolMeta(self, &meta);
+            let new_meta = new_pool_meta(self, &meta);
             if !degraded {
-                newMeta.save(ctx, &self.serverPools).await?;
+                new_meta.save(ctx, &self.server_pools).await?;
             }
-            let _g = self.poolMetaMutex.write().await;
-            *self.poolMeta.write() = newMeta;
+            let _g = self.pool_meta_mutex.write().await;
+            *self.pool_meta.write() = new_meta;
         }
 
-        let pools = meta.returnResumablePools();
-        let mut poolIndices: Vec<i32> = Vec::with_capacity(pools.len());
+        let pools = meta.return_resumable_pools();
+        let mut pool_indices: Vec<i32> = Vec::with_capacity(pools.len());
         for pool in &pools {
-            let idx = self.deps.rt.endpoints.read().GetPoolIdx(&pool.CmdLine);
+            let idx = self.deps.rt.endpoints.read().get_pool_idx(&pool.cmd_line);
             if idx == -1 {
-                return Err(anyhow!("unexpected state present for decommission status pool({}) not found", pool.CmdLine));
+                return Err(anyhow!("unexpected state present for decommission status pool({}) not found", pool.cmd_line));
             }
-            poolIndices.push(idx as i32);
+            pool_indices.push(idx as i32);
         }
 
-        if !poolIndices.is_empty() && self.deps.rt.endpoints.read().0[poolIndices[0] as usize].Endpoints[0].IsLocal {
+        if !pool_indices.is_empty() && self.deps.rt.endpoints.read().0[pool_indices[0] as usize].endpoints[0].is_local {
             let ctx = ctx.clone();
             spawn_supervised("decommission resume", ctx.to_token(), move || {
-              let (z, ctx, poolIndices, pools) = (z.clone(), ctx.clone(), poolIndices.clone(), pools.clone());
+              let (z, ctx, pool_indices, pools) = (z.clone(), ctx.clone(), pool_indices.clone(), pools.clone());
               async move {
                 // Resume decommissioning of pools, but wait 3 minutes for cluster to stabilize.
-                if let Err(_err) = sleepContext(&ctx, Duration::from_secs(3 * 60)).await {
+                if let Err(_err) = sleep_context(&ctx, Duration::from_secs(3 * 60)).await {
                     return;
                 }
                 loop {
-                    if let Err(err) = z.Decommission(&ctx, &poolIndices).await {
+                    if let Err(err) = z.decommission(&ctx, &pool_indices).await {
                         if s3lite_errkit::has(&err, &PoolOpError::DecommissionAlreadyRunning) {
                             // A previous decommission running found restart it.
-                            for idx in &poolIndices {
-                                z.doDecommissionInRoutine(&ctx, *idx as usize).await;
+                            for idx in &pool_indices {
+                                z.do_decommission_in_routine(&ctx, *idx as usize).await;
                             }
                             return;
                         }
-                        if configRetriableErrors(Some(&err)) {
-                            decomLogIf(&ctx, Some(&anyhow!("Unable to resume decommission of pools {pools:?}: {err}: retrying..")), &[]);
+                        if config_retriable_errors(Some(&err)) {
+                            decom_log_if(&ctx, Some(&anyhow!("Unable to resume decommission of pools {pools:?}: {err}: retrying..")), &[]);
                             let jitter = rand::rng().random::<f64>();
                             tokio::time::sleep(Duration::from_secs(1) + Duration::from_secs_f64(jitter * 5.0)).await;
                             continue;
                         }
-                        decomLogIf(&ctx, Some(&anyhow!("Unable to resume decommission of pool {pools:?}: {err}")), &[]);
+                        decom_log_if(&ctx, Some(&anyhow!("Unable to resume decommission of pool {pools:?}: {err}")), &[]);
                         return;
                     }
                 }
@@ -299,20 +299,20 @@ impl erasureServerPools {
     }
 }
 
-pub(crate) fn newPoolMeta(z: &erasureServerPools, prevMeta: &poolMeta) -> poolMeta {
-    let mut newMeta = poolMeta::default(); // to update write poolMeta fresh.
+pub(crate) fn new_pool_meta(z: &ErasureServerPools, prev_meta: &PoolMeta) -> PoolMeta {
+    let mut new_meta = PoolMeta::default(); // to update write poolMeta fresh.
     // looks like new pool was added we need to update,
     // or this is a fresh installation (or an existing
     // installation with pool removed)
-    newMeta.Version = poolMetaVersion;
-    for (idx, pool) in z.serverPools.iter().enumerate() {
+    new_meta.version = POOL_META_VERSION;
+    for (idx, pool) in z.server_pools.iter().enumerate() {
         let mut skip = false;
-        for currentPool in &prevMeta.Pools {
+        for current_pool in &prev_meta.pools {
             // Preserve any current pool status.
-            if currentPool.CmdLine == pool.endpoints.CmdLine {
-                let mut currentPool = currentPool.clone();
-                currentPool.ID = idx as i32;
-                newMeta.Pools.push(currentPool);
+            if current_pool.cmd_line == pool.endpoints.cmd_line {
+                let mut current_pool = current_pool.clone();
+                current_pool.id = idx as i32;
+                new_meta.pools.push(current_pool);
                 skip = true;
                 break;
             }
@@ -320,12 +320,12 @@ pub(crate) fn newPoolMeta(z: &erasureServerPools, prevMeta: &poolMeta) -> poolMe
         if skip {
             continue;
         }
-        newMeta.Pools.push(PoolStatus {
-            CmdLine: pool.endpoints.CmdLine.clone(),
-            ID: idx as i32,
-            LastUpdate: UTCNow(),
+        new_meta.pools.push(PoolStatus {
+            cmd_line: pool.endpoints.cmd_line.clone(),
+            id: idx as i32,
+            last_update: utc_now(),
             ..Default::default()
         });
     }
-    newMeta
+    new_meta
 }

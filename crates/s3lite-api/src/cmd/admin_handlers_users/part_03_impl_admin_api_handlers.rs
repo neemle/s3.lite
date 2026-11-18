@@ -7,128 +7,128 @@ use crate::pkg::policy;
 use crate::prelude::*;
 use super::*;
 
-impl adminAPIHandlers {
+impl AdminAPIHandlers {
     // SetGroupStatus - PUT /api/v1/groups/{group}/status?status=enabled
-    pub async fn SetGroupStatus(&self, c: AdminCall) -> AdminResult {
+    pub async fn set_group_status(&self, c: AdminCall) -> AdminResult {
         let (group, status) = (c.var("group"), c.form("status"));
-        c.auth(setGroupStatusAdminAction(&status)).await?;
+        c.auth(set_group_status_admin_action(&status)).await?;
         let enabled = match status.as_str() {
-            s if s == statusEnabled => true,
-            s if s == statusDisabled => false,
+            s if s == STATUS_ENABLED => true,
+            s if s == STATUS_DISABLED => false,
             _ => return Err(c.fail_err(&Error::new(RequestError::InvalidArgument))),
         };
-        let updatedAt = c.or_fail(self.app.iam.iam_sys.SetGroupStatus(&c.ctx, &group, enabled).await)?;
-        let updateReq = admin_types::GroupAddRemove { Group: group, Status: admin_types::GroupStatus::from(status.as_str()), IsRemove: false, ..Default::default() };
-        c.iam_hook(groupChangeItem(updateReq, updatedAt)).await;
+        let updated_at = c.or_fail(self.app.iam.iam_sys.set_group_status(&c.ctx, &group, enabled).await)?;
+        let update_req = admin_types::GroupAddRemove { group: group, status: admin_types::GroupStatus::from(status.as_str()), is_remove: false, ..Default::default() };
+        c.iam_hook(group_change_item(update_req, updated_at)).await;
         c.ok()
     }
 }
 
 // SetUserStatus - PUT /api/v1/users/{accessKey}/status?status=[enabled|disabled]
-pub fn setUserStatusAdminAction(status: &str) -> policy::AdminAction {
-    if admin_types::AccountStatus::from(status) == admin_types::AccountDisabled {
-        return policy::DisableUserAdminAction;
+pub fn set_user_status_admin_action(status: &str) -> policy::AdminAction {
+    if admin_types::AccountStatus::from(status) == admin_types::ACCOUNT_DISABLED {
+        return policy::DISABLE_USER_ADMIN_ACTION;
     }
-    policy::EnableUserAdminAction
+    policy::ENABLE_USER_ADMIN_ACTION
 }
 
-impl adminAPIHandlers {
-    pub async fn SetUserStatus(&self, c: AdminCall) -> AdminResult {
-        let (accessKey, status) = (c.var("accessKey"), c.form("status"));
-        let (_, creds) = c.auth(setUserStatusAdminAction(&status)).await?;
+impl AdminAPIHandlers {
+    pub async fn set_user_status(&self, c: AdminCall) -> AdminResult {
+        let (access_key, status) = (c.var("accessKey"), c.form("status"));
+        let (_, creds) = c.auth(set_user_status_admin_action(&status)).await?;
         // you cannot enable or disable yourself.
-        if accessKey == creds.AccessKey {
+        if access_key == creds.access_key {
             return Err(c.fail_err(&Error::new(RequestError::InvalidArgument)));
         }
         let status = admin_types::AccountStatus::from(status.as_str());
-        let updatedAt = c.or_fail(self.app.iam.iam_sys.SetUserStatus(&c.ctx, &accessKey, status.clone()).await)?;
-        let userReq = admin_types::AddOrUpdateUserReq { Status: status, ..Default::default() };
-        c.iam_hook(userChangeItem(&accessKey, Some(userReq), false, updatedAt)).await;
+        let updated_at = c.or_fail(self.app.iam.iam_sys.set_user_status(&c.ctx, &access_key, status.clone()).await)?;
+        let user_req = admin_types::AddOrUpdateUserReq { status: status, ..Default::default() };
+        c.iam_hook(user_change_item(&access_key, Some(user_req), false, updated_at)).await;
         c.ok()
     }
 
     // AddUser - PUT /api/v1/users/{accessKey}
-    pub async fn AddUser(&self, mut c: AdminCall) -> AdminResult {
-        let accessKey = c.var("accessKey");
+    pub async fn add_user(&self, mut c: AdminCall) -> AdminResult {
+        let access_key = c.var("accessKey");
         let (cred, owner) = c.signed().await?;
-        self.checkAddUserTarget(&c, &cred, &accessKey).await?;
-        let checkDenyOnly = accessKey == cred.AccessKey;
-        let action = if checkDenyOnly { policy::ChangeMyPasswordAdminAction } else { policy::CreateUserAdminAction };
+        self.check_add_user_target(&c, &cred, &access_key).await?;
+        let check_deny_only = access_key == cred.access_key;
+        let action = if check_deny_only { policy::CHANGE_MY_PASSWORD_ADMIN_ACTION } else { policy::CREATE_USER_ADMIN_ACTION };
         let mut args = c.args(&cred, owner, action);
-        args.DenyOnly = checkDenyOnly;
+        args.deny_only = check_deny_only;
         if !c.is_allowed(args).await {
-            return Err(c.fail(ErrAccessDenied));
+            return Err(c.fail(ERR_ACCESS_DENIED));
         }
-        let ureq: admin_types::AddOrUpdateUserReq = c.json_body(maxEConfigJSONSize).await?;
+        let ureq: admin_types::AddOrUpdateUserReq = c.json_body(MAX_E_CONFIG_JSON_SIZE).await?;
         // We don't allow internal user creation with LDAP enabled for now.
-        if self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
+        if self.app.iam.iam_sys.ldap_config.read().enabled() {
             return Err(c.not_allowed());
         }
-        let updatedAt = c.or_fail(self.app.iam.iam_sys.CreateUser(&c.ctx, &accessKey, ureq.clone()).await)?;
-        c.iam_hook(userChangeItem(&accessKey, Some(ureq), false, updatedAt)).await;
+        let updated_at = c.or_fail(self.app.iam.iam_sys.create_user(&c.ctx, &access_key, ureq.clone()).await)?;
+        c.iam_hook(user_change_item(&access_key, Some(ureq), false, updated_at)).await;
         c.ok()
     }
 
     /// The access key must be a name this API may add or update a user under.
-    async fn checkAddUserTarget(&self, c: &AdminCall, cred: &auth::Credentials, accessKey: &str) -> std::result::Result<(), AdminErr> {
+    async fn check_add_user_target(&self, c: &AdminCall, cred: &auth::Credentials, access_key: &str) -> std::result::Result<(), AdminErr> {
         // Not allowed to add a user with same access key as root credential
-        if accessKey == self.app.iam.active_cred.read().AccessKey {
-            return Err(c.fail(ErrAddUserInvalidArgument));
+        if access_key == self.app.iam.active_cred.read().access_key {
+            return Err(c.fail(ERR_ADD_USER_INVALID_ARGUMENT));
         }
-        let (user, exists) = self.app.iam.iam_sys.GetUser(&c.ctx, accessKey).await;
+        let (user, exists) = self.app.iam.iam_sys.get_user(&c.ctx, access_key).await;
         // Updating STS credential is not allowed, and this API does not support updating service accounts.
-        if exists && (user.Credentials.IsTemp() || user.Credentials.IsServiceAccount()) {
-            return Err(c.fail(ErrAddUserInvalidArgument));
+        if exists && (user.credentials.is_temp() || user.credentials.is_service_account()) {
+            return Err(c.fail(ERR_ADD_USER_INVALID_ARGUMENT));
         }
         // Incoming access key matches parent user then we should reject password change requests.
-        if (cred.IsTemp() || cred.IsServiceAccount()) && cred.ParentUser == accessKey {
-            return Err(c.fail(ErrAddUserInvalidArgument));
+        if (cred.is_temp() || cred.is_service_account()) && cred.parent_user == access_key {
+            return Err(c.fail(ERR_ADD_USER_INVALID_ARGUMENT));
         }
         // Check if accessKey has beginning and end space characters, this only applies to new users.
-        if !exists && hasSpaceBE(accessKey) {
-            return Err(c.fail(ErrAdminResourceInvalidArgument));
+        if !exists && has_space_be(access_key) {
+            return Err(c.fail(ERR_ADMIN_RESOURCE_INVALID_ARGUMENT));
         }
-        if !utf8_ValidString(accessKey) {
-            return Err(c.fail(ErrAddUserValidUTF));
+        if !utf8_valid_string(access_key) {
+            return Err(c.fail(ERR_ADD_USER_VALID_UTF));
         }
         Ok(())
     }
 
     // TemporaryAccountInfo - GET /api/v1/temporary-accounts/{accessKey}
-    pub(crate) async fn TemporaryAccountInfo(&self, c: AdminCall) -> AdminResult {
+    pub(crate) async fn temporary_account_info(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
-        let accessKey = c.var("accessKey");
-        if accessKey.is_empty() {
-            return Err(c.fail(ErrInvalidRequest));
+        let access_key = c.var("accessKey");
+        if access_key.is_empty() {
+            return Err(c.fail(ERR_INVALID_REQUEST));
         }
-        let args = c.args(&cred, owner, policy::ListTemporaryAccountsAdminAction);
+        let args = c.args(&cred, owner, policy::LIST_TEMPORARY_ACCOUNTS_ADMIN_ACTION);
         if !c.is_allowed(args.clone()).await {
-            return Err(c.fail(ErrAccessDenied));
+            return Err(c.fail(ERR_ACCESS_DENIED));
         }
-        let (stsAccount, sessionPolicy) = c.or_fail(self.app.iam.iam_sys.GetTemporaryAccount(&c.ctx, &accessKey).await)?;
-        let stsAccountPolicy = match &sessionPolicy {
-            Some(sessionPolicy) => sessionPolicy.clone(),
-            None => self.attachedOrClaimedPolicy(&c, &stsAccount, &args).await?,
+        let (sts_account, session_policy) = c.or_fail(self.app.iam.iam_sys.get_temporary_account(&c.ctx, &access_key).await)?;
+        let sts_account_policy = match &session_policy {
+            Some(session_policy) => session_policy.clone(),
+            None => self.attached_or_claimed_policy(&c, &sts_account, &args).await?,
         };
-        let policyJSON = c.or_fail(json_MarshalIndent(&stsAccountPolicy, "", " "))?;
-        let infoResp = admin_types::TemporaryAccountInfoResp {
-            ParentUser: stsAccount.ParentUser.clone(),
-            AccountStatus: stsAccount.Status.clone(),
-            ImpliedPolicy: sessionPolicy.is_none(),
-            Policy: String::from_utf8_lossy(&policyJSON).to_string(),
-            Expiration: Some(stsAccount.Expiration),
+        let policy_json = c.or_fail(json_marshal_indent(&sts_account_policy, "", " "))?;
+        let info_resp = admin_types::TemporaryAccountInfoResp {
+            parent_user: sts_account.parent_user.clone(),
+            account_status: sts_account.status.clone(),
+            implied_policy: session_policy.is_none(),
+            policy: String::from_utf8_lossy(&policy_json).to_string(),
+            expiration: Some(sts_account.expiration),
             ..Default::default()
         };
-        c.ok_json(&infoResp)
+        c.ok_json(&info_resp)
     }
 
     /// The policies attached to the parent user of the account and its groups, or those the claims of the caller name, combined.
-    async fn attachedOrClaimedPolicy(&self, c: &AdminCall, stsAccount: &auth::Credentials, args: &policy::Args) -> std::result::Result<policy::Policy, AdminErr> {
+    async fn attached_or_claimed_policy(&self, c: &AdminCall, sts_account: &auth::Credentials, args: &policy::Args) -> std::result::Result<policy::Policy, AdminErr> {
         let iam = &self.app.iam.iam_sys;
-        let mut policiesNames = c.or_fail(iam.PolicyDBGet(&stsAccount.ParentUser, &stsAccount.Groups).await)?;
-        if policiesNames.is_empty() {
-            policiesNames = args.GetPolicies(&iam.iamPolicyClaimNameOpenID()).0.ToSlice();
+        let mut policies_names = c.or_fail(iam.policy_db_get(&sts_account.parent_user, &sts_account.groups).await)?;
+        if policies_names.is_empty() {
+            policies_names = args.get_policies(&iam.iam_policy_claim_name_open_id()).0.to_slice();
         }
-        c.or_fail(iam.GetCombinedPolicy(&policiesNames).await)
+        c.or_fail(iam.get_combined_policy(&policies_names).await)
     }
 }

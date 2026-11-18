@@ -10,37 +10,37 @@ use crate::pkg::policy;
 use crate::pkg::workers;
 use super::*;
 
-impl std::ops::DerefMut for expireObjInfo {
+impl std::ops::DerefMut for ExpireObjInfo {
     fn deref_mut(&mut self) -> &mut ObjectInfo {
-        &mut self.ObjectInfo
+        &mut self.object_info
     }
 }
 
 // isErrObjectLocked reports a version that Object Lock protects.
-pub(crate) fn isErrObjectLocked(err: &Error) -> bool {
+pub(crate) fn is_err_object_locked(err: &Error) -> bool {
     err.chain().any(|e| s3lite_errkit::find::<_, ObjectLocked>(&e).is_some())
 }
 
 // errors.Is stand-in
-pub(super) fn errorsIs(err: &Error, target: &dyn std::fmt::Display) -> bool {
+pub(super) fn errors_is(err: &Error, target: &dyn std::fmt::Display) -> bool {
     let t = target.to_string();
     err.chain().any(|e| e.to_string() == t)
 }
 
-impl objTraceInfoer for expireObjInfo {
-    fn TraceObjName(&self) -> String {
-        self.ObjectInfo.Name.clone()
+impl ObjTraceInfoer for ExpireObjInfo {
+    fn trace_obj_name(&self) -> String {
+        self.object_info.name.clone()
     }
 
-    fn TraceVersionID(&self) -> String {
-        self.ObjectInfo.VersionID.clone()
+    fn trace_version_id(&self) -> String {
+        self.object_info.version_id.clone()
     }
 }
 
 impl BatchJobExpire {
-    pub(crate) fn tagsFiltered(&self) -> bool {
-        for rule in self.Rules.iter() {
-            if !rule.Tags.is_empty() {
+    pub(crate) fn tags_filtered(&self) -> bool {
+        for rule in self.rules.iter() {
+            if !rule.tags.is_empty() {
                 return true;
             }
         }
@@ -49,21 +49,21 @@ impl BatchJobExpire {
 
     // expireAuthzRequests are the actions the job takes on one version: it reads
     // the version, and its tags when a rule filters by them, and deletes it.
-    pub(crate) fn expireAuthzRequests(&self, name: &str, versionID: &str, userTags: &str) -> Vec<batchAuthzRequest> {
-        let mut versionID = versionID.to_string();
-        if versionID.is_empty() {
-            versionID = nullVersionID.to_string();
+    pub(crate) fn expire_authz_requests(&self, name: &str, version_id: &str, user_tags: &str) -> Vec<BatchAuthzRequest> {
+        let mut version_id = version_id.to_string();
+        if version_id.is_empty() {
+            version_id = NULL_VERSION_ID.to_string();
         }
-        let mk = |action: policy::Action| batchAuthzRequest { action, bucket: self.Bucket.clone(), object: name.to_string(), versionID: versionID.clone(), tags: userTags.to_string(), ..Default::default() };
+        let mk = |action: policy::Action| BatchAuthzRequest { action, bucket: self.bucket.clone(), object: name.to_string(), version_id: version_id.clone(), tags: user_tags.to_string(), ..Default::default() };
         let mut reqs = vec![
-            mk(policy::GetObjectAction),
-            mk(policy::GetObjectVersionAction),
-            mk(policy::DeleteObjectAction),
-            mk(policy::DeleteObjectVersionAction),
+            mk(policy::GET_OBJECT_ACTION),
+            mk(policy::GET_OBJECT_VERSION_ACTION),
+            mk(policy::DELETE_OBJECT_ACTION),
+            mk(policy::DELETE_OBJECT_VERSION_ACTION),
         ];
-        if self.tagsFiltered() {
-            reqs.push(mk(policy::GetObjectTaggingAction));
-            reqs.push(mk(policy::GetObjectVersionTaggingAction));
+        if self.tags_filtered() {
+            reqs.push(mk(policy::GET_OBJECT_TAGGING_ACTION));
+            reqs.push(mk(policy::GET_OBJECT_VERSION_TAGGING_ACTION));
         }
         reqs
     }
@@ -73,89 +73,89 @@ impl BatchJobExpire {
     // leaves a version that Object Lock protects (ObjectLocked) and refuses one
     // that the submitter may not delete (batchJobAuthzError). An unreadable
     // version is not deleted.
-    pub(crate) async fn expireVersion(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, exp: &expireObjInfo, app: &'static AppState) -> Result<()> {
-        let p = job.Submitter.principal(AuthCtx::of(app), ctx).await?;
-        let mut versionID = exp.VersionID.clone();
-        if versionID.is_empty() {
+    pub(crate) async fn expire_version(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, exp: &ExpireObjInfo, app: &'static AppState) -> Result<()> {
+        let p = job.submitter.principal(AuthCtx::of(app), ctx).await?;
+        let mut version_id = exp.version_id.clone();
+        if version_id.is_empty() {
             // An empty version ID would add a delete marker instead.
-            versionID = nullVersionID.to_string();
+            version_id = NULL_VERSION_ID.to_string();
         }
         let mut opts = ObjectOptions {
-            VersionID: versionID.clone(),
-            Versioned: vc.PrefixEnabled(&exp.Name),
-            VersionSuspended: vc.Suspended(),
+            version_id: version_id.clone(),
+            versioned: vc.prefix_enabled(&exp.name),
+            version_suspended: vc.suspended(),
             ..Default::default()
         };
         let r = self.clone();
-        let expName = exp.Name.clone();
+        let exp_name = exp.name.clone();
         let ctx2 = ctx.clone();
-        let versionID2 = versionID.clone();
-        opts.SetEvalRetentionBypassFn(Arc::new(move |goi: ObjectInfo, gerr: Option<Error>| -> BoxFuture<'static, Result<()>> {
-            let (r, p, expName, versionID, ctx) = (r.clone(), p.clone(), expName.clone(), versionID2.clone(), ctx2.clone());
+        let version_id2 = version_id.clone();
+        opts.set_eval_retention_bypass_fn(Arc::new(move |goi: ObjectInfo, gerr: Option<Error>| -> BoxFuture<'static, Result<()>> {
+            let (r, p, exp_name, version_id, ctx) = (r.clone(), p.clone(), exp_name.clone(), version_id2.clone(), ctx2.clone());
             Box::pin(async move {
                 // A delete marker reads as MethodNotAllowed; any other error,
                 // including a missing version, stops the delete.
-                let marker = gerr.as_ref().is_some_and(isErrMethodNotAllowed) && (goi.DeleteMarker || !goi.VersionPurgeStatus.Empty());
+                let marker = gerr.as_ref().is_some_and(is_err_method_not_allowed) && (goi.delete_marker || !goi.version_purge_status.empty());
                 if let Some(gerr) = gerr
                     && !marker {
                         return Err(gerr);
                     }
-                if enforceRetentionForDeletion(&ctx, &goi) {
-                    return Err(ObjectLocked { Bucket: r.Bucket.clone(), Object: expName.clone(), VersionID: versionID.clone(), ..Default::default() }.into());
+                if enforce_retention_for_deletion(&ctx, &goi) {
+                    return Err(ObjectLocked { bucket: r.bucket.clone(), object: exp_name.clone(), version_id: version_id.clone(), ..Default::default() }.into());
                 }
-                for req in r.expireAuthzRequests(&expName, &versionID, &goi.UserTags) {
+                for req in r.expire_authz_requests(&exp_name, &version_id, &goi.user_tags) {
                     p.authorize(req).await?;
                 }
                 Ok(())
             })
         }));
-        ObjectLayer::DeleteObject(&api, ctx, &self.Bucket, &exp.Name, opts).await?;
+        ObjectLayer::delete_object(&api, ctx, &self.bucket, &exp.name, opts).await?;
         Ok(())
     }
 
     // expireVersions deletes the versions of one batch entry and records the
     // outcome in res. It returns an error that ends the job.
-    pub(crate) async fn expireVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, delay: Duration, res: &mut batchCounts, app: &'static AppState) -> Result<()> {
+    pub(crate) async fn expire_versions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, vc: &versioning::Versioning, job: &BatchJobRequest, ri: BatchJobInfoRef, exp: &ExpireObjInfo, retry_attempts: i64, delay: Duration, res: &mut BatchCounts, app: &'static AppState) -> Result<()> {
         let mut attempts = 1;
-        while attempts <= retryAttempts {
+        while attempts <= retry_attempts {
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricExpire, &ri.get().JobID, attempts);
-            let result = self.expireVersion(ctx, api.clone(), vc, job, exp, app).await;
-            stopFn(exp, result.as_ref().err());
+            let stop_fn = app.batch.batch_jobs_metrics.trace(app, BATCH_JOB_METRIC_EXPIRE, &ri.get().job_id, attempts);
+            let result = self.expire_version(ctx, api.clone(), vc, job, exp, app).await;
+            stop_fn(exp, result.as_ref().err());
             match result {
                 Ok(()) => {
-                    if exp.DeleteMarker {
-                        ri.get().countRemoved(&self.Bucket, 0, 1);
+                    if exp.delete_marker {
+                        ri.get().count_removed(&self.bucket, 0, 1);
                     } else {
-                        ri.get().countRemoved(&self.Bucket, 1, 0);
+                        ri.get().count_removed(&self.bucket, 1, 0);
                     }
                     return Ok(());
                 }
                 Err(err) => {
-                    if isBatchJobStopped(&err) {
+                    if is_batch_job_stopped(&err) {
                         return Err(err);
-                    } else if isErrObjectLocked(&err) {
+                    } else if is_err_object_locked(&err) {
                         // Left in place, not retried and not a failure.
-                        res.versionsSkipped += 1;
+                        res.versions_skipped += 1;
                         return Ok(());
-                    } else if isErrVersionNotFound(&err) || isErrObjectNotFound(&err) {
+                    } else if is_err_version_not_found(&err) || is_err_object_not_found(&err) {
                         // Removed concurrently.
                         return Ok(());
                     }
-                    batchLogIf(ctx, anyhow!("Failed to expire {}/{} versionID={} due to {} (attempts={})", self.Bucket, exp.Name, exp.VersionID, err, attempts), &[]);
-                    if attempts < retryAttempts {
+                    batch_log_if(ctx, anyhow!("Failed to expire {}/{} versionID={} due to {} (attempts={})", self.bucket, exp.name, exp.version_id, err, attempts), &[]);
+                    if attempts < retry_attempts {
                         tokio::time::sleep(delay).await;
                     }
                 }
             }
             attempts += 1;
         }
-        if exp.DeleteMarker {
-            res.deleteMarkersFailed += 1;
+        if exp.delete_marker {
+            res.delete_markers_failed += 1;
         } else {
-            res.objectsFailed += 1;
+            res.objects_failed += 1;
         }
         Ok(())
     }
@@ -175,77 +175,77 @@ impl BatchJobExpire {
     // removing versions continues without spending an attempt. A key whose
     // latest version changed since the walk is not expired. It returns an error
     // that ends the job: an authorization failure or the end of ctx.
-    pub(crate) async fn expireAllVersions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, ri: batchJobInfoRef, exp: &expireObjInfo, retryAttempts: i64, res: &mut batchCounts, app: &'static AppState) -> Result<()> {
+    pub(crate) async fn expire_all_versions(&self, ctx: &Ctx, api: Arc<dyn ObjectLayer>, job: &BatchJobRequest, ri: BatchJobInfoRef, exp: &ExpireObjInfo, retry_attempts: i64, res: &mut BatchCounts, app: &'static AppState) -> Result<()> {
         let (mut objects, mut markers): (i64, i64) = (0, 0);
-        let matched = deleteAllMatch { VersionID: exp.VersionID.clone(), ModTime: exp.ModTime, ..Default::default() };
+        let matched = DeleteAllMatch { version_id: exp.version_id.clone(), mod_time: exp.mod_time, ..Default::default() };
         let mut attempts = 1;
-        while attempts <= retryAttempts {
+        while attempts <= retry_attempts {
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricExpire, &ri.get().JobID, attempts);
+            let stop_fn = app.batch.batch_jobs_metrics.trace(app, BATCH_JOB_METRIC_EXPIRE, &ri.get().job_id, attempts);
             let latest = matched.clone();
-            let purge = Arc::new(parking_lot::Mutex::new(deleteAllResult::default()));
-            let result: Result<()> = match job.Submitter.principal(AuthCtx::of(app), ctx).await {
+            let purge = Arc::new(parking_lot::Mutex::new(DeleteAllResult::default()));
+            let result: Result<()> = match job.submitter.principal(AuthCtx::of(app), ctx).await {
                 Err(e) => Err(e),
                 Ok(p) => {
-                    ObjectLayer::DeleteObject(&api, ctx, &exp.Bucket, &encodeDirObject(&exp.Name), ObjectOptions {
-                        DeleteAllVersions: true,
-                        DeleteAllLatest: Some(Arc::new(latest)),
-                        DeleteAllResult: Some(purge.clone()),
-                        deleteAllAuthorize: Some(self.expireAllAuthorize(p, &exp.Name)),
+                    ObjectLayer::delete_object(&api, ctx, &exp.bucket, &encode_dir_object(&exp.name), ObjectOptions {
+                        delete_all_versions: true,
+                        delete_all_latest: Some(Arc::new(latest)),
+                        delete_all_result: Some(purge.clone()),
+                        delete_all_authorize: Some(self.expire_all_authorize(p, &exp.name)),
                         ..Default::default()
                     }).await.map(|_| ())
                 }
             };
             let purge = purge.lock().clone();
             // Removed versions are gone for any later run: count them now.
-            if purge.Removed > 0 {
-                ri.get().countRemoved(&self.Bucket, (purge.Removed - purge.Markers) as i64, purge.Markers as i64);
-                objects += (purge.Removed - purge.Markers) as i64;
-                markers += purge.Markers as i64;
+            if purge.removed > 0 {
+                ri.get().count_removed(&self.bucket, (purge.removed - purge.markers) as i64, purge.markers as i64);
+                objects += (purge.removed - purge.markers) as i64;
+                markers += purge.markers as i64;
             }
-            stopFn(exp, result.as_ref().err());
+            stop_fn(exp, result.as_ref().err());
             match result {
                 Ok(()) => return Ok(()),
                 Err(err) => {
-                    if isBatchJobStopped(&err) {
+                    if is_batch_job_stopped(&err) {
                         return Err(err);
-                    } else if errorsIs(&err, &DeleteAllError::DeleteAllChanged) {
+                    } else if errors_is(&err, &DeleteAllError::DeleteAllChanged) {
                         // Changed since the walk matched it: not expired.
                         return Ok(());
-                    } else if isErrObjectLocked(&err) || errorsIs(&err, &DeleteAllError::DeleteAllTiered) {
+                    } else if is_err_object_locked(&err) || errors_is(&err, &DeleteAllError::DeleteAllTiered) {
                         // Refused as a whole: nothing removed, not retried and not a
                         // failure. A later run of the job checks the key again.
-                        res.keysRefused += 1;
+                        res.keys_refused += 1;
                         return Ok(());
-                    } else if errorsIs(&err, &DeleteAllError::DeleteAllBudget) && purge.Removed > 0 {
+                    } else if errors_is(&err, &DeleteAllError::DeleteAllBudget) && purge.removed > 0 {
                         // progress
                         continue;
                     }
                     if ctx.is_cancelled() {
                         return Err(anyhow!("context canceled"));
                     }
-                    batchLogIf(ctx, anyhow!("Failed to expire {}/{} due to {} (attempts={})", exp.Bucket, exp.Name, err, attempts), &[]);
+                    batch_log_if(ctx, anyhow!("Failed to expire {}/{} due to {} (attempts={})", exp.bucket, exp.name, err, attempts), &[]);
                 }
             }
             attempts += 1;
         }
-        res.expireAllFailed(exp, objects, markers);
+        res.expire_all_failed(exp, objects, markers);
         Ok(())
     }
 
     // expireAllAuthorize returns the authorization of a purge of all versions of
     // name for p: each version the purge would delete, as it holds it, needs the
     // actions of expiring it (expireAuthzRequests).
-    pub(crate) fn expireAllAuthorize(&self, p: batchJobPrincipal, name: &str) -> Arc<dyn Fn(Vec<ObjectInfo>) -> BoxFuture<'static, Result<()>> + Send + Sync> {
+    pub(crate) fn expire_all_authorize(&self, p: BatchJobPrincipal, name: &str) -> Arc<dyn Fn(Vec<ObjectInfo>) -> BoxFuture<'static, Result<()>> + Send + Sync> {
         let r = self.clone();
         let name = name.to_string();
         Arc::new(move |versions: Vec<ObjectInfo>| {
             let (r, p, name) = (r.clone(), p.clone(), name.clone());
             Box::pin(async move {
                 for v in versions.iter() {
-                    for req in r.expireAuthzRequests(&name, &v.VersionID, &v.UserTags) {
+                    for req in r.expire_authz_requests(&name, &v.version_id, &v.user_tags) {
                         p.authorize(req).await?;
                     }
                 }
@@ -255,81 +255,81 @@ impl BatchJobExpire {
     }
 }
 
-impl batchCounts {
+impl BatchCounts {
     // expireAllFailed counts the versions of info, as the walk saw them, that a
     // failed purge of all its versions did not remove: those beyond the objects
     // and markers it removed, at least one.
-    pub(crate) fn expireAllFailed(&mut self, info: &expireObjInfo, objects: i64, markers: i64) {
-        let mut failedObjects = std::cmp::max(info.NumVersions as i64 - info.DeleteMarkerCount - objects, 0);
-        let failedMarkers = std::cmp::max(info.DeleteMarkerCount - markers, 0);
-        if failedObjects + failedMarkers == 0 {
-            failedObjects = 1;
+    pub(crate) fn expire_all_failed(&mut self, info: &ExpireObjInfo, objects: i64, markers: i64) {
+        let mut failed_objects = std::cmp::max(info.num_versions as i64 - info.delete_marker_count - objects, 0);
+        let failed_markers = std::cmp::max(info.delete_marker_count - markers, 0);
+        if failed_objects + failed_markers == 0 {
+            failed_objects = 1;
         }
-        self.objectsFailed += failedObjects;
-        self.deleteMarkersFailed += failedMarkers;
+        self.objects_failed += failed_objects;
+        self.delete_markers_failed += failed_markers;
     }
 }
 
 // batchObjsForDelete expires the batches of expireCh. walkDone reports, once
 // expireCh is closed, whether the walk reached its end: only then is its last
 // key known to be complete.
-pub(crate) async fn batchObjsForDelete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Sync>, walkDone: Arc<dyn Fn() -> bool + Send + Sync>, r: Arc<BatchJobExpire>, ri: batchJobInfoRef, job: Arc<BatchJobRequest>, api: Arc<dyn ObjectLayer>, wk: Arc<workers::Workers>, mut expireCh: mpsc::Receiver<Vec<expireObjInfo>>, app: &'static AppState) {
-    let vc: Arc<versioning::Versioning> = Arc::new(app.buckets.bucket_versioning_sys.Get(&r.Bucket).await.unwrap_or_default());
-    let mut retryAttempts = job.Expire.as_ref().unwrap().Retry.Attempts;
-    if retryAttempts <= 0 {
-        retryAttempts = batchExpireJobDefaultRetries;
+pub(crate) async fn batch_objs_for_delete(ctx: Ctx, refuse: Arc<dyn Fn(Error) + Send + Sync>, walk_done: Arc<dyn Fn() -> bool + Send + Sync>, r: Arc<BatchJobExpire>, ri: BatchJobInfoRef, job: Arc<BatchJobRequest>, api: Arc<dyn ObjectLayer>, wk: Arc<workers::Workers>, mut expire_ch: mpsc::Receiver<Vec<ExpireObjInfo>>, app: &'static AppState) {
+    let vc: Arc<versioning::Versioning> = Arc::new(app.buckets.bucket_versioning_sys.get_value(&r.bucket).await.unwrap_or_default());
+    let mut retry_attempts = job.expire.as_ref().unwrap().retry.attempts;
+    if retry_attempts <= 0 {
+        retry_attempts = BATCH_EXPIRE_JOB_DEFAULT_RETRIES;
     }
-    let delayNs = job.Expire.as_ref().unwrap().Retry.Delay;
-    let delay: Duration = if delayNs <= 0 { batchExpireJobDefaultRetryDelay } else { Duration::from_nanos(delayNs as u64) };
+    let delay_ns = job.expire.as_ref().unwrap().retry.delay;
+    let delay: Duration = if delay_ns <= 0 { BATCH_EXPIRE_JOB_DEFAULT_RETRY_DELAY } else { Duration::from_nanos(delay_ns as u64) };
 
-    let progress = Arc::new(newBatchProgress(ri.0, r.Bucket.clone()));
+    let progress = Arc::new(new_batch_progress(ri.0, r.bucket.clone()));
     // for toExpire := range expireCh (a `return` inside the loop is a `break` here so that the deferred part below runs)
-    while let Some(toExpire) = expireCh.recv().await {
+    while let Some(to_expire) = expire_ch.recv().await {
         if ctx.is_cancelled() {
             break;
         }
         let seq = progress.begin();
         if seq > 0 {
-            let wait = app.batch.batch_config.read().ExpirationWait();
+            let wait = app.batch.batch_config.read().expiration_wait();
             if wait > Duration::ZERO {
                 tokio::time::sleep(wait).await;
             }
         }
-        wk.Take().await;
+        wk.take().await;
         let (ctx, api, job, ri, r, vc, progress, refuse, wk) = (ctx.clone(), api.clone(), job.clone(), ri.clone(), r.clone(), vc.clone(), progress.clone(), refuse.clone(), wk.clone());
         tokio::spawn(async move {
             // defer wk.Give()
-            let mut res = batchCounts::default();
-            let mut failedOut = false;
-            for exp in toExpire.iter() {
-                let err = if exp.ExpireAll {
-                    r.expireAllVersions(&ctx, api.clone(), &job, ri, exp, retryAttempts, &mut res, app).await
+            let mut res = BatchCounts::default();
+            let mut failed_out = false;
+            for exp in to_expire.iter() {
+                let err = if exp.expire_all {
+                    r.expire_all_versions(&ctx, api.clone(), &job, ri, exp, retry_attempts, &mut res, app).await
                 } else {
-                    r.expireVersions(&ctx, api.clone(), &vc, &job, ri, exp, retryAttempts, delay, &mut res, app).await
+                    r.expire_versions(&ctx, api.clone(), &vc, &job, ri, exp, retry_attempts, delay, &mut res, app).await
                 };
                 if let Err(err) = err {
                     // The batch is not done; a later run does it again.
-                    if isBatchJobStopped(&err) {
+                    if is_batch_job_stopped(&err) {
                         refuse(err);
                     }
-                    app.batch.batch_jobs_metrics.save(&ri.get().JobID, ri.get());
-                    failedOut = true;
+                    app.batch.batch_jobs_metrics.save(&ri.get().job_id, ri.get());
+                    failed_out = true;
                     break;
                 }
             }
-            if !failedOut {
-                let n = toExpire.len();
+            if !failed_out {
+                let n = to_expire.len();
                 if n > 0 {
-                    progress.done(seq, toExpire[n - 1].Name.clone(), res);
+                    progress.done(seq, to_expire[n - 1].name.clone(), res);
                 }
-                app.batch.batch_jobs_metrics.save(&ri.get().JobID, ri.get());
+                app.batch.batch_jobs_metrics.save(&ri.get().job_id, ri.get());
             }
-            wk.Give();
+            wk.give();
         });
     }
     // deferred:
-    wk.Wait().await;
-    if walkDone() {
+    wk.wait().await;
+    if walk_done() {
         progress.finish();
     }
 }

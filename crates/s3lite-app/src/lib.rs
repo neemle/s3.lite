@@ -19,7 +19,7 @@ pub fn main() {
     // thread of the runtime so that Handle::current() is available to it.
     let _guard = rt.enter();
     rt.block_on(async move {
-        tokio::task::spawn_blocking(move || cmd::Main(app, args)).await.expect("s3lite::cmd::Main panicked");
+        tokio::task::spawn_blocking(move || cmd::main(app, args)).await.expect("s3lite::cmd::Main panicked");
     });
 }
 

@@ -13,8 +13,8 @@ use s3lite_types::reloc::{
 };
 use s3lite_ports::cmd::*;
 use s3lite_kernel::domain::kernel::miscutil::*;
-use s3lite_kernel::domain::kernel::pathjoin::pathJoin;
-use s3lite_kernel::domain::kernel::global_context::GlobalContext;
+use s3lite_kernel::domain::kernel::pathjoin::path_join;
+use s3lite_kernel::domain::kernel::global_context::GLOBAL_CONTEXT;
 use crate::support::*;
 use crate::env::*;
 

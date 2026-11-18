@@ -17,65 +17,65 @@ static SUPPORTED_TABLE_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| s
 static SUPPORTED_VECTORS_SET: LazyLock<HashSet<&'static str>> = LazyLock::new(|| set_of(SUPPORTED_VECTORS_ACTIONS));
 
 /// SupportedActions - list of all supported actions.
-pub fn SupportedActions() -> Vec<Action> {
+pub fn supported_actions() -> Vec<Action> {
     SUPPORTED_ACTIONS.iter().map(|s| Action(s)).collect()
 }
 
 /// SupportedObjectActions - list of all supported object actions.
-pub fn SupportedObjectActions() -> Vec<Action> {
+pub fn supported_object_actions() -> Vec<Action> {
     SUPPORTED_OBJECT_ACTIONS.iter().map(|s| Action(s)).collect()
 }
 
 /// SupportedAdminActions - list of all supported admin actions.
-pub fn SupportedAdminActions() -> Vec<AdminAction> {
+pub fn supported_admin_actions() -> Vec<AdminAction> {
     SUPPORTED_ADMIN_ACTIONS.iter().map(|s| AdminAction(s)).collect()
 }
 
 /// AdminActionsWithResource - admin actions that operate on a bucket resource.
-pub fn AdminActionsWithResource() -> Vec<AdminAction> {
+pub fn admin_actions_with_resource() -> Vec<AdminAction> {
     ADMIN_ACTIONS_WITH_RESOURCE.iter().map(|s| AdminAction(s)).collect()
 }
 
 /// supportedKMSActions - list of all supported KMS actions.
-pub fn supportedKMSActions() -> Vec<KMSAction> {
+pub fn supported_kms_actions() -> Vec<KMSAction> {
     SUPPORTED_KMS_ACTIONS.iter().map(|s| AdminAction(s)).collect()
 }
 
 /// supportedSTSActions - list of all supported STS actions.
-pub fn supportedSTSActions() -> Vec<Action> {
+pub fn supported_sts_actions() -> Vec<Action> {
     SUPPORTED_STS_ACTIONS.iter().map(|s| Action(s)).collect()
 }
 
 /// SupportedTableActions - list of all supported S3 Tables actions.
-pub fn SupportedTableActions() -> Vec<Action> {
+pub fn supported_table_actions() -> Vec<Action> {
     SUPPORTED_TABLE_ACTIONS.iter().map(|s| Action(s)).collect()
 }
 
 /// SupportedVectorsActions - list of all supported S3 Vectors actions.
-pub fn SupportedVectorsActions() -> Vec<Action> {
+pub fn supported_vectors_actions() -> Vec<Action> {
     SUPPORTED_VECTORS_ACTIONS.iter().map(|s| Action(s)).collect()
 }
 
 impl Action {
     /// Match - matches action name with action patter.
-    pub fn Match(&self, a: Action) -> bool {
-        wildcard::Match(self.0, a.0)
+    pub fn match_(&self, a: Action) -> bool {
+        wildcard::match_(self.0, a.0)
     }
 
     /// IsValid - checks if action is valid or not.
-    pub fn IsValid(&self) -> bool {
-        SUPPORTED_ACTIONS.iter().any(|sup| wildcard::Match(self.0, sup))
+    pub fn is_valid(&self) -> bool {
+        SUPPORTED_ACTIONS.iter().any(|sup| wildcard::match_(self.0, sup))
     }
 
     /// IsObjectAction - returns whether action is object type or not.
-    pub fn IsObjectAction(&self) -> bool {
-        SUPPORTED_OBJECT_ACTIONS.iter().any(|sup| wildcard::Match(self.0, sup))
+    pub fn is_object_action(&self) -> bool {
+        SUPPORTED_OBJECT_ACTIONS.iter().any(|sup| wildcard::match_(self.0, sup))
     }
 
 }
 
 /// canMatchPrefix - whether a pattern whose literal head is `head` can match text that starts with `prefix`.
-fn canMatchPrefix(head: &str, prefix: &str) -> bool {
+fn can_match_prefix(head: &str, prefix: &str) -> bool {
     if head.len() > prefix.len() {
         return head.starts_with(prefix);
     }
@@ -86,38 +86,38 @@ const ADMIN_ACTION_PREFIX: &str = "admin:";
 
 impl AdminAction {
     /// Match - matches action name with action pattern.
-    pub fn Match(&self, a: AdminAction) -> bool {
-        wildcard::Match(self.0, a.0)
+    pub fn match_(&self, a: AdminAction) -> bool {
+        wildcard::match_(self.0, a.0)
     }
 
     /// HasResource - reports whether the action (or pattern) covers a bucket-scoped admin action.
-    pub fn HasResource(&self) -> bool {
+    pub fn has_resource(&self) -> bool {
         if ADMIN_WITH_RESOURCE_SET.contains(self.0) {
             return true;
         }
-        if !wildcard::Has(self.0) {
+        if !wildcard::has(self.0) {
             return false;
         }
-        ADMIN_ACTIONS_WITH_RESOURCE.iter().any(|a| wildcard::Match(self.0, a))
+        ADMIN_ACTIONS_WITH_RESOURCE.iter().any(|a| wildcard::match_(self.0, a))
     }
 
     /// IsValid - checks if action is valid or not.
-    pub fn IsValid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         if SUPPORTED_ADMIN_SET.contains(self.0) {
             return true;
         }
         let Some(star) = self.0.find(['*', '?']) else {
             return false;
         };
-        if !canMatchPrefix(&self.0[..star], ADMIN_ACTION_PREFIX) {
+        if !can_match_prefix(&self.0[..star], ADMIN_ACTION_PREFIX) {
             return false;
         }
-        SUPPORTED_ADMIN_ACTIONS.iter().any(|sup| wildcard::Match(self.0, sup))
+        SUPPORTED_ADMIN_ACTIONS.iter().any(|sup| wildcard::match_(self.0, sup))
     }
 }
 
 /// KMSActionIsValid - KMSAction.IsValid (KMSAction is an alias of AdminAction in this port).
-pub fn KMSActionIsValid(action: &str) -> bool {
+pub fn kms_action_is_valid(action: &str) -> bool {
     SUPPORTED_KMS_SET.contains(action)
 }
 
@@ -127,7 +127,7 @@ pub struct STSAction(pub Action);
 
 impl STSAction {
     /// IsValid - checks if action is valid or not.
-    pub fn IsValid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         SUPPORTED_STS_SET.contains((self.0).0)
     }
 }
@@ -138,7 +138,7 @@ pub struct TableAction(pub Action);
 
 impl TableAction {
     /// IsValid - checks if action is valid or not.
-    pub fn IsValid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         SUPPORTED_TABLE_SET.contains((self.0).0)
     }
 }
@@ -149,7 +149,7 @@ pub struct VectorsAction(pub Action);
 
 impl VectorsAction {
     /// IsValid - checks if action is valid or not.
-    pub fn IsValid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         SUPPORTED_VECTORS_SET.contains((self.0).0)
     }
 }
@@ -159,17 +159,17 @@ impl VectorsAction {
 /// keyset - the CommonKeys plus the given extra key names.
 fn keyset(extras: &[&str]) -> condition::KeySet {
     let mut set = condition::KeySet::default();
-    for k in condition::CommonKeys.iter() {
-        set.Add(k.ToKey());
+    for k in condition::COMMON_KEYS.iter() {
+        set.add_entry(k.to_key());
     }
     for e in extras {
-        set.Add(condition::KeyName::from(*e).ToKey());
+        set.add_entry(condition::KeyName::from(*e).to_key());
     }
     set
 }
 
 fn all_keys(names: &[condition::KeyName]) -> condition::KeySet {
-    condition::NewKeySet(names.iter().map(super::condition::KeyName::ToKey))
+    condition::new_key_set(names.iter().map(super::condition::KeyName::to_key))
 }
 
 /// ActionConditionKeyMap - holds mapping of supported condition key for an action.
@@ -179,11 +179,11 @@ pub struct ActionConditionKeyMap(pub BTreeMap<Action, condition::KeySet>);
 impl ActionConditionKeyMap {
     /// Lookup - looks up the action in the condition key map: the common keys plus the keys of every entry
     /// the action (taken as a pattern) matches.
-    pub fn Lookup(&self, action: Action) -> condition::KeySet {
+    pub fn lookup(&self, action: Action) -> condition::KeySet {
         let mut merged = keyset(&[]);
         for (act, ckey) in self.0.iter() {
-            if action.Match(*act) {
-                merged.Merge(ckey);
+            if action.match_(*act) {
+                merged.merge(ckey);
             }
         }
         merged
@@ -191,17 +191,17 @@ impl ActionConditionKeyMap {
 }
 
 /// IAMActionConditionKeyMap - holds mapping of supported condition key for an action.
-pub static IAMActionConditionKeyMap: LazyLock<ActionConditionKeyMap> = LazyLock::new(|| {
+pub static IAM_ACTION_CONDITION_KEY_MAP: LazyLock<ActionConditionKeyMap> = LazyLock::new(|| {
     let mut m = BTreeMap::new();
     for (act, extras) in IAM_ACTION_CONDITION_KEY_EXTRAS.iter() {
-        let set = if *act == AllActions.0 { all_keys(&condition::AllSupportedKeys) } else { keyset(extras) };
+        let set = if *act == ALL_ACTIONS.0 { all_keys(&condition::ALL_SUPPORTED_KEYS) } else { keyset(extras) };
         m.insert(Action(act), set);
     }
     ActionConditionKeyMap(m)
 });
 
 /// VectorsActionConditionKeyMap - the condition keys of each S3 Vectors action (the common keys).
-pub static VectorsActionConditionKeyMap: LazyLock<BTreeMap<Action, condition::KeySet>> = LazyLock::new(|| {
+pub static VECTORS_ACTION_CONDITION_KEY_MAP: LazyLock<BTreeMap<Action, condition::KeySet>> = LazyLock::new(|| {
     SUPPORTED_VECTORS_ACTIONS.iter().map(|a| (Action(a), keyset(&[]))).collect()
 });
 
@@ -213,7 +213,7 @@ pub(super) static TABLE_ACTION_CONDITION_KEY_MAP: LazyLock<BTreeMap<Action, cond
 /// adminActionConditionKeyMap lookup: every supported admin action accepts AllSupportedAdminKeys.
 pub fn admin_action_keys(action: &str) -> condition::KeySet {
     if SUPPORTED_ADMIN_SET.contains(action) {
-        return all_keys(&condition::AllSupportedAdminKeys);
+        return all_keys(&condition::ALL_SUPPORTED_ADMIN_KEYS);
     }
     condition::KeySet::default()
 }
@@ -221,7 +221,7 @@ pub fn admin_action_keys(action: &str) -> condition::KeySet {
 /// stsActionConditionKeyMap lookup: every supported STS action accepts AllSupportedSTSKeys.
 pub fn sts_action_keys(action: &str) -> condition::KeySet {
     if SUPPORTED_STS_SET.contains(action) {
-        return all_keys(&condition::AllSupportedSTSKeys);
+        return all_keys(&condition::ALL_SUPPORTED_STS_KEYS);
     }
     condition::KeySet::default()
 }
@@ -233,11 +233,11 @@ pub fn table_action_keys(action: Action) -> condition::KeySet {
 
 /// vectors_action_keys - VectorsActionConditionKeyMap[action] (exact action name).
 pub fn vectors_action_keys(action: Action) -> condition::KeySet {
-    VectorsActionConditionKeyMap.get(&action).cloned().unwrap_or_default()
+    VECTORS_ACTION_CONDITION_KEY_MAP.get(&action).cloned().unwrap_or_default()
 }
 
 /// isSensitiveBucketMutation - whether the action is one of the bucket configuration writes protected from
 /// object-only ("bucket/*") grants.
-pub(super) fn isSensitiveBucketMutation(action: Action) -> bool {
+pub(super) fn is_sensitive_bucket_mutation(action: Action) -> bool {
     SENSITIVE_BUCKET_MUTATION_ACTIONS.contains(&action.0)
 }

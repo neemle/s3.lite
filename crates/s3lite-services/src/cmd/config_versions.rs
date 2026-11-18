@@ -15,10 +15,11 @@ use crate::pkg::quick;
 // anonymous struct in serverConfigV33.Policy
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub(crate) struct serverConfigV33_Policy {
+#[serde(rename = "serverConfigV33_Policy")]
+pub(crate) struct ServerConfigV33Policy {
     // OPA configuration.
     #[serde(rename = "opa")]
-    pub OPA: opa::Args,
+    pub opa: opa::Args,
 
     // Add new external policy enforcements here.
 }
@@ -26,45 +27,46 @@ pub(crate) struct serverConfigV33_Policy {
 /// serverConfigV33 is just like version '32', removes clientID from NATS and MQTT, and adds queueDir, queueLimit in all notification targets.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct serverConfigV33 {
+#[serde(rename = "serverConfigV33")]
+pub struct ServerConfigV33 {
     #[serde(skip)]
-    pub Config: quick::Config, // ignore interfaces
+    pub config: quick::Config, // ignore interfaces
 
     #[serde(rename = "version")]
-    pub Version: String,
+    pub version: String,
 
     // S3 API configuration.
     #[serde(rename = "credential")]
-    pub Credential: auth::Credentials,
+    pub credential: auth::Credentials,
     #[serde(rename = "region")]
-    pub Region: String,
+    pub region: String,
     #[serde(rename = "worm")]
-    pub Worm: config::BoolFlag,
+    pub worm: config::BoolFlag,
 
     // Storage class configuration
     #[serde(rename = "storageclass")]
-    pub StorageClass: storageclass::Config,
+    pub storage_class: storageclass::Config,
 
     // Notification queue configuration.
     #[serde(rename = "notify")]
-    pub Notify: notify::Config,
+    pub notify: notify::Config,
 
     // Logger configuration
     #[serde(rename = "logger")]
-    pub Logger: logger::Config,
+    pub logger: logger::Config,
 
     // Compression configuration
     #[serde(rename = "compress")]
-    pub Compression: compress::Config,
+    pub compression: compress::Config,
 
     // OpenID configuration
     #[serde(rename = "openid", skip)] // TODO(compile): openid::Config is not (de)serializable; legacy v30 data is reset on migrate anyway
-    pub OpenID: openid::Config,
+    pub open_id: openid::Config,
 
     // External policy enforcements.
     #[serde(rename = "policy")]
-    pub(crate) Policy: serverConfigV33_Policy,
+    pub(crate) policy: ServerConfigV33Policy,
 
     #[serde(rename = "ldapserverconfig")]
-    pub LDAPServerConfig: xldap::LegacyConfig,
+    pub ldap_server_config: xldap::LegacyConfig,
 }

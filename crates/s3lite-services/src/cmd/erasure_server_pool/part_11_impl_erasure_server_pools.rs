@@ -8,65 +8,65 @@ use crate::domain::kernel::bucketname;
 use crate::internal::cachevalue;
 use super::*;
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // DeleteBucket - deletes a bucket on all serverPools simultaneously,
     // even if one of the serverPools fail to delete buckets, we proceed to
     // undo a successful operation.
-    pub async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub async fn delete_bucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         let mut ctx = ctx.clone();
         if self.sys().is_meta_bucket(bucket) {
-            return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
+            return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
         }
 
         // Verify if bucket is valid.
         if bucketname::validate(bucket).is_err() {
-            return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
+            return Err(BucketNameInvalid { bucket: bucket.to_string(), ..Default::default() }.into());
         }
 
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
-        if !opts.NoLock {
+        if !opts.no_lock {
             // Lock the bucket name before creating.
-            let lk = self.NewNSLock(self.sys().tmp(), &[&format!("{bucket}.lck")]);
-            let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
-            ctx = lkctx.Context();
+            let lk = self.new_ns_lock(self.sys().tmp(), &[&format!("{bucket}.lck")]);
+            let lkctx = lk.get_lock(&ctx, &self.deps.operation_timeout).await?;
+            ctx = lkctx.context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
         }
 
-        let res = self.DeleteBucket_locked(&ctx, bucket, opts).await;
+        let res = self.delete_bucket_locked(&ctx, bucket, opts).await;
         if let Some((lk, lkctx)) = lock {
-            lk.Unlock(lkctx);
+            lk.unlock_exclusive(lkctx);
         }
         res
     }
 
     // body of DeleteBucket after the (deferred) bucket-name lock was taken
-    pub(super) async fn DeleteBucket_locked(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
+    pub(super) async fn delete_bucket_locked(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         let mut opts = opts;
-        if !opts.Force {
-            let (results, mut resultsRx) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
+        if !opts.force {
+            let (results, mut results_rx) = tokio::sync::mpsc::channel::<ItemOrErr<ObjectInfo>>(1);
 
             // context.WithTimeout(ctx, time.Minute)
             let tctx = ctx.with_timeout(Duration::from_secs(60));
             let ctx = &tctx;
             // defer cancel()
             let verify: Result<()> = async {
-                let err = self.Walk(ctx, bucket, "", results, WalkOptions { Limit: 1, ..Default::default() }).await;
+                let err = self.walk(ctx, bucket, "", results, WalkOptions { limit: 1, ..Default::default() }).await;
                 if let Err(err) = err {
-                    s3LogIf(ctx, Some(&anyhow!("unable to verify if the bucket {bucket} is empty: {err}")), &[]);
-                    return Err(toObjectErr(err, &[bucket]));
+                    s3_log_if(ctx, Some(&anyhow!("unable to verify if the bucket {bucket} is empty: {err}")), &[]);
+                    return Err(to_object_err(err, &[bucket]));
                 }
 
                 tokio::select! {
                     _ = ctx.cancelled() => {
                         return Err(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
                     }
-                    r = resultsRx.recv() => {
+                    r = results_rx.recv() => {
                         if let Some(r) = r {
-                            if let Some(rerr) = r.Err {
-                                s3LogIf(ctx, Some(&anyhow!("unable to verify if the bucket {bucket} is empty: {rerr}")), &[]);
-                                return Err(toObjectErr(rerr, &[bucket]));
+                            if let Some(rerr) = r.err {
+                                s3_log_if(ctx, Some(&anyhow!("unable to verify if the bucket {bucket} is empty: {rerr}")), &[]);
+                                return Err(to_object_err(rerr, &[bucket]));
                             }
-                            return Err(toObjectErr(anyhow::Error::new(StorageError::VolumeNotEmpty), &[bucket]));
+                            return Err(to_object_err(anyhow::Error::new(StorageError::VolumeNotEmpty), &[bucket]));
                         }
                     }
                 }
@@ -76,23 +76,23 @@ impl erasureServerPools {
             verify?;
 
             // Always pass force to the lower level
-            opts.Force = true;
+            opts.force = true;
         }
 
         // Take the metadata writer lock before deleting anything. Failure or
         // cancellation must leave both the bucket and its metadata intact.
-        let objAPI: Arc<dyn ObjectLayer> = self.arc();
-        let (ctx, unlock) = match lockBucketMetadata(self.deps.app, ctx, &objAPI, bucket).await {
+        let obj_api: Arc<dyn ObjectLayer> = self.arc();
+        let (ctx, unlock) = match lock_bucket_metadata(self.deps.app, ctx, &obj_api, bucket).await {
             Ok(v) => v,
-            Err(err) => return Err(toObjectErr(err, &[bucket])),
+            Err(err) => return Err(to_object_err(err, &[bucket])),
         };
         // defer unlock()
 
-        let err = self.s3Peer.DeleteBucket(&ctx, bucket, opts.clone()).await;
-        if err.is_ok() || err.as_ref().err().is_some_and(isErrBucketNotFound) {
+        let err = self.s3_peer.delete_bucket(&ctx, bucket, opts.clone()).await;
+        if err.is_ok() || err.as_ref().err().is_some_and(is_err_bucket_not_found) {
             // If site replication is configured, hold on to deleted bucket state until sites sync
-            if opts.SRDeleteOp == MarkDelete {
-                let _ = self.s3Peer.MakeBucket(&Ctx::background(), &pathJoin(&[self.sys().meta(), bucketMetaPrefix, deletedBucketsPrefix, bucket]), MakeBucketOptions::default()).await;
+            if opts.sr_delete_op == MARK_DELETE {
+                let _ = self.s3_peer.make_bucket(&Ctx::background(), &path_join(&[self.sys().meta(), BUCKET_META_PREFIX, DELETED_BUCKETS_PREFIX, bucket]), MakeBucketOptions::default()).await;
             }
         }
 
@@ -100,13 +100,13 @@ impl erasureServerPools {
             // Finish cleanup after a committed delete even if the client disconnects.
             // Both the bucket-name and metadata locks remain held until return.
             // TODO(port): context.WithoutCancel(ctx) keeps values but drops cancellation
-            self.deleteAll(&Ctx::background(), self.sys().meta(), &pathJoin(&[bucketMetaPrefix, bucket])).await;
+            self.delete_all(&Ctx::background(), self.sys().meta(), &path_join(&[BUCKET_META_PREFIX, bucket])).await;
         }
 
         unlock();
         match err {
             Ok(()) => Ok(()),
-            Err(e) => Err(toObjectErr(e, &[bucket])),
+            Err(e) => Err(to_object_err(e, &[bucket])),
         }
     }
 
@@ -115,45 +115,45 @@ impl erasureServerPools {
     // Note that set distribution is ignored so it should only be used in cases where
     // data is not distributed across sets. Errors are logged but individual
     // disk failures are not returned.
-    pub async fn deleteAll(&self, _ctx: &Ctx, bucket: &str, prefix: &str) {
-        for servers in self.serverPools.iter() {
+    pub async fn delete_all(&self, _ctx: &Ctx, bucket: &str, prefix: &str) {
+        for servers in self.server_pools.iter() {
             for set in servers.sets.iter() {
-                set.deleteAll(bucket, prefix).await;
+                set.delete_all(bucket, prefix).await;
             }
         }
     }
 }
 
-pub(crate) static listBucketsCache: LazyLock<Arc<cachevalue::Cache<Vec<BucketInfo>>>> = LazyLock::new(cachevalue::New);
+pub(crate) static LIST_BUCKETS_CACHE: LazyLock<Arc<cachevalue::Cache<Vec<BucketInfo>>>> = LazyLock::new(cachevalue::new);
 
-impl erasureServerPools {
+impl ErasureServerPools {
     // List all buckets from one of the serverPools, we are not doing merge
     // sort here just for simplification. As per design it is assumed
     // that all buckets are present on all serverPools.
-    pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
-        if opts.Cached {
+    pub async fn list_buckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+        if opts.cached {
             let z = self.arc();
             let bmeta = self.deps.buckets;
             let opts2 = opts.clone();
             // The cachevalue update function is async (Go passes a context); it is awaited by GetAsync.
-            listBucketsCache.InitOnceAsync(Duration::from_secs(1),
-                cachevalue::Opts { ReturnLastGood: true, NoWait: true, ..Default::default() },
+            LIST_BUCKETS_CACHE.init_once_async(Duration::from_secs(1),
+                cachevalue::Opts { return_last_good: true, no_wait: true, ..Default::default() },
                 Arc::new(move || -> futures::future::BoxFuture<'static, Result<Vec<BucketInfo>>> {
                     let z = z.clone();
                     let opts = opts2.clone();
                     Box::pin(async move {
                         let ctx = Ctx::background();
                         // context.WithTimeout(ctx, 5*time.Second)
-                        let r = tokio::time::timeout(Duration::from_secs(5), z.s3Peer.ListBuckets(&ctx, opts.clone())).await;
+                        let r = tokio::time::timeout(Duration::from_secs(5), z.s3_peer.list_buckets(&ctx, opts.clone())).await;
                         let mut buckets = match r {
                             Err(_) => return Err(anyhow!("context deadline exceeded")),
                             Ok(Err(e)) => return Err(e),
                             Ok(Ok(b)) => b,
                         };
-                        if !opts.NoMetadata {
+                        if !opts.no_metadata {
                             for i in 0..buckets.len() {
-                                if let Ok(createdAt) = bmeta.bucket_metadata_sys.CreatedAt(&buckets[i].Name).await {
-                                    buckets[i].Created = createdAt;
+                                if let Ok(created_at) = bmeta.bucket_metadata_sys.created_at(&buckets[i].name).await {
+                                    buckets[i].created = created_at;
                                 }
                             }
                         }
@@ -162,65 +162,65 @@ impl erasureServerPools {
                 }),
             );
 
-            return listBucketsCache.GetAsync().await;
+            return LIST_BUCKETS_CACHE.get_async().await;
         }
 
-        let mut buckets = self.s3Peer.ListBuckets(ctx, opts.clone()).await?;
+        let mut buckets = self.s3_peer.list_buckets(ctx, opts.clone()).await?;
 
-        if !opts.NoMetadata {
+        if !opts.no_metadata {
             for i in 0..buckets.len() {
-                if let Ok(createdAt) = self.deps.buckets.bucket_metadata_sys.CreatedAt(&buckets[i].Name).await {
-                    buckets[i].Created = createdAt;
+                if let Ok(created_at) = self.deps.buckets.bucket_metadata_sys.created_at(&buckets[i].name).await {
+                    buckets[i].created = created_at;
                 }
             }
         }
         Ok(buckets)
     }
 
-    pub async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<admin_types::HealResultItem> {
+    pub async fn heal_format(&self, ctx: &Ctx, dry_run: bool) -> Result<admin_types::HealResultItem> {
         // Acquire lock on format.json
-        let formatLock = self.NewNSLock(self.sys().meta(), &[formatConfigFile]);
-        let lkctx = formatLock.GetLock(ctx, &self.deps.operation_timeout).await?;
-        let ctx = lkctx.Context();
+        let format_lock = self.new_ns_lock(self.sys().meta(), &[FORMAT_CONFIG_FILE]);
+        let lkctx = format_lock.get_lock(ctx, &self.deps.operation_timeout).await?;
+        let ctx = lkctx.context();
         // defer formatLock.Unlock(lkctx)
 
         let mut r = admin_types::HealResultItem {
-            Type: admin_types::HealItemMetadata,
-            Detail: "disk-format".to_string(),
+            type_: admin_types::HEAL_ITEM_METADATA,
+            detail: "disk-format".to_string(),
             ..Default::default()
         };
 
-        let mut countNoHeal = 0;
-        for pool in self.serverPools.iter() {
-            let (result, err) = pool.HealFormat(&ctx, dryRun).await;
+        let mut count_no_heal = 0;
+        for pool in self.server_pools.iter() {
+            let (result, err) = pool.heal_format(&ctx, dry_run).await;
             if let Some(err) = err {
                 if !s3lite_errkit::has(&err, &ErasureError::NoHealRequired) {
-                    healingLogOnceIf(&ctx, Some(&err), &["erasure-heal-format"]);
+                    healing_log_once_if(&ctx, Some(&err), &["erasure-heal-format"]);
                     continue;
                 }
                 // Count ErasureError::NoHealRequired across all serverPools,
                 // to return appropriate error to the caller
-                countNoHeal += 1;
+                count_no_heal += 1;
             }
-            r.DiskCount += result.DiskCount;
-            r.SetCount += result.SetCount;
-            r.Before.Drives.extend(result.Before.Drives.iter().cloned());
-            r.After.Drives.extend(result.After.Drives.iter().cloned());
+            r.disk_count += result.disk_count;
+            r.set_count += result.set_count;
+            r.before.drives.extend(result.before.drives.iter().cloned());
+            r.after.drives.extend(result.after.drives.iter().cloned());
         }
 
         // No heal returned by all serverPools, return ErasureError::NoHealRequired
-        if countNoHeal == self.serverPools.len() {
-            formatLock.Unlock(lkctx);
+        if count_no_heal == self.server_pools.len() {
+            format_lock.unlock_exclusive(lkctx);
             // TODO(port): Go returns r together with ErasureError::NoHealRequired
             return Err(anyhow::Error::new(ErasureError::NoHealRequired));
         }
 
-        formatLock.Unlock(lkctx);
+        format_lock.unlock_exclusive(lkctx);
         Ok(r)
     }
 
-    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
+    pub async fn heal_bucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         // .metadata.bin healing is not needed here, it is automatically healed via read() call.
-        self.s3Peer.HealBucket(ctx, bucket, opts).await
+        self.s3_peer.heal_bucket(ctx, bucket, opts).await
     }
 }

@@ -11,48 +11,48 @@ use crate::sio;
 use crate::domain::kernel::net;
 
 // HasPrefix - Prefix matcher, a case sensitive match.
-pub fn HasPrefix(s: &str, prefix: &str) -> bool {
+pub fn has_prefix(s: &str, prefix: &str) -> bool {
     s.starts_with(prefix)
 }
 
 // Validates if two strings are equal.
-pub(crate) fn isStringEqual(s1: &str, s2: &str) -> bool {
+pub(crate) fn is_string_equal(s1: &str, s2: &str) -> bool {
     s1 == s2
 }
 
 // Ignores all reserved bucket names or invalid bucket names.
-pub fn isReservedOrInvalidBucket(bucketEntry: &str, strict: bool, sys: &SysDirs) -> bool {
-    if bucketEntry.is_empty() {
+pub fn is_reserved_or_invalid_bucket(bucket_entry: &str, strict: bool, sys: &SysDirs) -> bool {
+    if bucket_entry.is_empty() {
         return true;
     }
 
-    let bucketEntry = bucketEntry.strip_suffix(SlashSeparator).unwrap_or(bucketEntry);
+    let bucket_entry = bucket_entry.strip_suffix(SLASH_SEPARATOR).unwrap_or(bucket_entry);
     if strict {
-        if bucketname::validate_strict(bucketEntry).is_err() {
+        if bucketname::validate_strict(bucket_entry).is_err() {
             return true;
         }
-    } else if bucketname::validate(bucketEntry).is_err() {
+    } else if bucketname::validate(bucket_entry).is_err() {
         return true;
     }
-    isSysMetaBucket(sys, bucketEntry) || isSysReservedBucket(bucketEntry)
+    is_sys_meta_bucket(sys, bucket_entry) || is_sys_reserved_bucket(bucket_entry)
 }
 
 // Returns true if input bucket is the system directory of this deployment (the reserved meta bucket).
-pub fn isSysMetaBucket(sys: &SysDirs, bucketName: &str) -> bool {
-    bucketName == sys.meta()
+pub fn is_sys_meta_bucket(sys: &SysDirs, bucket_name: &str) -> bool {
+    bucket_name == sys.meta()
 }
 
 // Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.
-pub(crate) fn isSysReservedBucket(bucketName: &str) -> bool {
-    bucketName == sysReservedBucket
+pub(crate) fn is_sys_reserved_bucket(bucket_name: &str) -> bool {
+    bucket_name == SYS_RESERVED_BUCKET
 }
 
 // returns a slice of hosts by reading a slice of DNS records
-pub fn getHostsSlice(records: &[dns::SrvRecord]) -> Vec<String> {
+pub fn get_hosts_slice(records: &[dns::SrvRecord]) -> Vec<String> {
     let mut hosts: Vec<String> = vec![String::new(); records.len()];
     for (i, r) in records.iter().enumerate() {
         // NOTE: Go does string(r.Port) (rune conversion); we use the decimal port.
-        hosts[i] = net::join_host_port(&r.Host, &r.Port.as_ref().map_or_default(std::string::ToString::to_string));
+        hosts[i] = net::join_host_port(&r.host, &r.port.as_ref().map_or_default(std::string::ToString::to_string));
     }
     hosts
 }
@@ -61,51 +61,51 @@ pub fn getHostsSlice(records: &[dns::SrvRecord]) -> Vec<String> {
 // Disabling compression for encrypted enabled requests.
 // Using compression and encryption together enables room for side channel attacks.
 // Eliminate non-compressible objects by extensions/content-types.
-pub fn isCompressible(cfg: &ConfigState, header: &::http::HeaderMap, object: &str) -> bool {
+pub fn is_compressible(cfg: &ConfigState, header: &::http::HeaderMap, object: &str) -> bool {
     let compress = {
         let _g = cfg.compress_config_mu.lock();
         cfg.compress_config.read().clone()
     };
 
-    !excludeForCompression(header, object, &compress)
+    !exclude_for_compression(header, object, &compress)
 }
 
 // Eliminate the non-compressible objects.
-pub(crate) fn excludeForCompression(header: &::http::HeaderMap, object: &str, cfg: &compress::Config) -> bool {
-    let objStr = object;
-    let contentType = header
-        .get(xhttp::ContentType)
+pub(crate) fn exclude_for_compression(header: &::http::HeaderMap, object: &str, cfg: &compress::Config) -> bool {
+    let obj_str = object;
+    let content_type = header
+        .get(xhttp::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    if !cfg.Enabled {
+    if !cfg.enabled {
         return true;
     }
 
     // SSE-C replication sends raw ciphertext without compression metadata.
     // Exclude new SSE-C data from compression; other modes follow allow_encryption.
-    if crypto::SSEC.IsRequested(header) || (crypto::Requested(header) && !cfg.AllowEncrypted) {
+    if crypto::SSEC.is_requested(header) || (crypto::requested(header) && !cfg.allow_encrypted) {
         return true;
     }
 
     // We strictly disable compression for standard extensions/content-types (`compressed`).
-    if hasStringSuffixInSlice(objStr, &standardExcludeCompressExtensions)
-        || hasPattern(&standardExcludeCompressContentTypes, contentType)
+    if has_string_suffix_in_slice(obj_str, &STANDARD_EXCLUDE_COMPRESS_EXTENSIONS)
+        || has_pattern(&STANDARD_EXCLUDE_COMPRESS_CONTENT_TYPES, content_type)
     {
         return true;
     }
 
     // Filter compression includes.
-    if cfg.Extensions.is_empty() && cfg.MimeTypes.is_empty() {
+    if cfg.extensions.is_empty() && cfg.mime_types.is_empty() {
         // Nothing to filter, include everything.
         return false;
     }
 
-    if !cfg.Extensions.is_empty() && hasStringSuffixInSlice(objStr, &cfg.Extensions) {
+    if !cfg.extensions.is_empty() && has_string_suffix_in_slice(obj_str, &cfg.extensions) {
         // Matched an extension to compress, do not exclude.
         return false;
     }
 
-    if !cfg.MimeTypes.is_empty() && hasPattern(&cfg.MimeTypes, contentType) {
+    if !cfg.mime_types.is_empty() && has_pattern(&cfg.mime_types, content_type) {
         // Matched an MIME type to compress, do not exclude.
         return false;
     }
@@ -117,7 +117,7 @@ pub(crate) fn excludeForCompression(header: &::http::HeaderMap, object: &str, cf
 // Utility which returns if a string is present in the list.
 // Comparison is case insensitive. Explicit short-circuit if
 // the list contains the wildcard "*".
-pub(crate) fn hasStringSuffixInSlice<S: AsRef<str>>(str: &str, list: &[S]) -> bool {
+pub(crate) fn has_string_suffix_in_slice<S: AsRef<str>>(str: &str, list: &[S]) -> bool {
     let str = str.to_lowercase();
     for v in list.iter() {
         let v = v.as_ref();
@@ -133,9 +133,9 @@ pub(crate) fn hasStringSuffixInSlice<S: AsRef<str>>(str: &str, list: &[S]) -> bo
 }
 
 // Returns true if any of the given wildcard patterns match the matchStr.
-pub(crate) fn hasPattern<S: AsRef<str>>(patterns: &[S], matchStr: &str) -> bool {
+pub(crate) fn has_pattern<S: AsRef<str>>(patterns: &[S], match_str: &str) -> bool {
     for pattern in patterns.iter() {
-        let ok = wildcard::MatchSimple(pattern.as_ref(), matchStr);
+        let ok = wildcard::match_simple(pattern.as_ref(), match_str);
         if ok {
             return true;
         }
@@ -144,8 +144,8 @@ pub(crate) fn hasPattern<S: AsRef<str>>(patterns: &[S], matchStr: &str) -> bool 
 }
 
 
-pub(crate) fn partNumberToRangeSpec(oi: &ObjectInfo, partNumber: i32) -> Result<Option<HTTPRangeSpec>> {
-    if oi.Size == 0 || oi.Parts.is_empty() {
+pub(crate) fn part_number_to_range_spec(oi: &ObjectInfo, part_number: i32) -> Result<Option<HTTPRangeSpec>> {
+    if oi.size == 0 || oi.parts.is_empty() {
         return Ok(None);
     }
 
@@ -154,25 +154,25 @@ pub(crate) fn partNumberToRangeSpec(oi: &ObjectInfo, partNumber: i32) -> Result<
     // written before this was normalised record the ciphertext length there.
     // The range returned here is consumed in the plaintext domain, where
     // GetDecryptedRange and DecryptedSize both use exactly this arithmetic.
-    let (_, isEncrypted) = crypto::IsEncrypted(&oi.UserDefined);
-    let deriveFromSize = isEncrypted && !oi.IsCompressed();
+    let (_, is_encrypted) = crypto::is_encrypted(&oi.user_defined);
+    let derive_from_size = is_encrypted && !oi.is_compressed();
 
     let mut start: i64 = 0;
     let mut end: i64 = -1;
     let mut i = 0usize;
-    while i < oi.Parts.len() && (i as i32) < partNumber {
-        let mut partSize = oi.Parts[i].ActualSize;
-        if deriveFromSize {
-            let Ok(decrypted) = sio::DecryptedSize(oi.Parts[i].Size as u64) else {
+    while i < oi.parts.len() && (i as i32) < part_number {
+        let mut part_size = oi.parts[i].actual_size;
+        if derive_from_size {
+            let Ok(decrypted) = sio::decrypted_size(oi.parts[i].size as u64) else {
                 return Err(anyhow::Error::new(TamperError::ObjectTampered));
             };
-            partSize = decrypted as i64;
+            part_size = decrypted as i64;
         }
         start = end + 1;
-        end = start + partSize - 1;
+        end = start + part_size - 1;
         i += 1;
     }
 
-    Ok(Some(HTTPRangeSpec { Start: start, End: end, ..Default::default() }))
+    Ok(Some(HTTPRangeSpec { start: start, end: end, ..Default::default() }))
 }
-pub use s3lite_types::reloc::misc::{cleanMetadataKeys, extractETag};
+pub use s3lite_types::reloc::misc::{clean_metadata_keys, extract_e_tag};

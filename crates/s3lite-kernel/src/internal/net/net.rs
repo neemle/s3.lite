@@ -5,14 +5,14 @@ use crate::prelude::*;
 
 // GetInterfaceNetStats - get procfs.NetDevLine by interfaceName
 // (admin_types::NetDevLine mirrors procfs.NetDevLine)
-pub fn GetInterfaceNetStats(interf: &str) -> Result<NetDevLine> {
-    netStatsOf(procfs::process::Process::myself().and_then(|p| p.dev_status()), interf)
+pub fn get_interface_net_stats(interf: &str) -> Result<NetDevLine> {
+    net_stats_of(procfs::process::Process::myself().and_then(|p| p.dev_status()), interf)
 }
 
 // netStatsOf picks one interface out of the (possibly failed) procfs read.
-pub(crate) fn netStatsOf(dev: procfs::ProcResult<std::collections::HashMap<String, procfs::net::DeviceStatus>>, interf: &str) -> Result<NetDevLine> {
-    let netDev = dev.map_err(anyhow::Error::new)?;
-    let Some(ndl) = netDev.get(interf) else {
+pub(crate) fn net_stats_of(dev: procfs::ProcResult<std::collections::HashMap<String, procfs::net::DeviceStatus>>, interf: &str) -> Result<NetDevLine> {
+    let net_dev = dev.map_err(anyhow::Error::new)?;
+    let Some(ndl) = net_dev.get(interf) else {
         return Err(anyhow!("{} interface not found", interf));
     };
     Ok(ndl.clone().into())

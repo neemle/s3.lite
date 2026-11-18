@@ -43,18 +43,18 @@ use s3lite_api::pkg::env;
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-pub(crate) fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
-    let mut v = lookupArgsEnv(config::EnvArgs);
+pub(crate) fn server_cmd_args(ctx: &StartArgs) -> Vec<String> {
+    let mut v = lookup_args_env(config::ENV_ARGS);
     if v == "" {
-        v = lookupArgsEnv(config::EnvVolumes);
+        v = lookup_args_env(config::ENV_VOLUMES);
     }
     if v == "" {
         // Fall back to older environment value S3LITE_ENDPOINTS
-        v = lookupArgsEnv(config::EnvEndpoints);
+        v = lookup_args_env(config::ENV_ENDPOINTS);
     }
     if v == "" {
         if ctx.dirs.is_empty() || ctx.dirs[0] == "help" {
-            print!("{}", cli::command_help(&cli::appBinaryName(), ctx.command));
+            print!("{}", cli::command_help(&cli::app_binary_name(), ctx.command));
             std::process::exit(1);
         }
         return ctx.dirs.clone();
@@ -63,26 +63,26 @@ pub(crate) fn serverCmdArgs(ctx: &StartArgs) -> Vec<String> {
 }
 
 /// The value of the environment variable `name` that holds the server arguments; an invalid one is reported.
-fn lookupArgsEnv(name: &str) -> String {
-    match env::LookupEnv(name) {
+fn lookup_args_env(name: &str) -> String {
+    match env::lookup_env(name) {
         Ok((v, _, _)) => v,
         Err(err) => {
-            logger::FatalIf(Some(&err), "Unable to validate passed arguments in %s:%s",
+            logger::fatal_if(Some(&err), "Unable to validate passed arguments in %s:%s",
                 &[&name, &s3lite_kernel::pkg::envname::var(name).unwrap_or_default()]);
             String::new()
         }
     }
 }
 
-pub(crate) fn configCommonToSrvCtx(cf: config::ServerConfigCommon, ctxt: &mut serverCtxt) {
-    ctxt.RootUser = cf.RootUser.clone();
-    ctxt.RootPwd = cf.RootPwd.clone();
+pub(crate) fn config_common_to_srv_ctx(cf: config::ServerConfigCommon, ctxt: &mut ServerCtxt) {
+    ctxt.root_user = cf.root_user.clone();
+    ctxt.root_pwd = cf.root_pwd.clone();
 
-    if cf.Addr != "" {
-        ctxt.Addr = cf.Addr.clone();
+    if cf.addr != "" {
+        ctxt.addr = cf.addr.clone();
     }
-    if cf.CertsDir != "" {
-        ctxt.CertsDir = cf.CertsDir.clone();
-        ctxt.certsDirSet = true;
+    if cf.certs_dir != "" {
+        ctxt.certs_dir = cf.certs_dir.clone();
+        ctxt.certs_dir_set = true;
     }
 }

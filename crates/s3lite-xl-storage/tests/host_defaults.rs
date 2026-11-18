@@ -40,8 +40,8 @@ fn the_default_trace_bus_belongs_to_the_host_and_has_no_subscribers() {
     let b = h.trace();
     assert!(Arc::ptr_eq(&a, &b), "one bus per host");
     assert!(!Arc::ptr_eq(&a, &DefaultXlStorageHost::new().trace()), "another host has its own bus");
-    assert_eq!(a.NumSubscribers(admin_types::TraceStorage), 0);
-    assert_eq!(a.NumSubscribers(admin_types::TraceOS), 0);
+    assert_eq!(a.num_subscribers(admin_types::TRACE_STORAGE), 0);
+    assert_eq!(a.num_subscribers(admin_types::TRACE_OS), 0);
 }
 
 #[test]

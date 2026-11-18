@@ -4,7 +4,7 @@ use crate::prelude::*;
 use parking_lot::RwLock as RWMutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-pub use s3lite_types::reloc::replication::{RunningStat, beta, rateMeasurementData, rateMeasurement, newRateMeasurement, exponentialMovingAverage, ActiveWorkerStat, QStat, InQueueMetric, XferStats, newXferStats, calcAvg, ReplicationMRFStats};
+pub use s3lite_types::reloc::replication::{RunningStat, BETA, RateMeasurementData, RateMeasurement, new_rate_measurement, exponential_moving_average, ActiveWorkerStat, QStat, InQueueMetric, XferStats, new_xfer_stats, calc_avg, ReplicationMRFStats};
 
 /// `update` reads the replication pool (a global), so it is an extension of `ActiveWorkerStat`, which lives in
 /// `s3lite-types`; the pure part is `ActiveWorkerStat::update_from`.
@@ -15,7 +15,7 @@ pub trait ActiveWorkerStatUpdate {
 
 impl ActiveWorkerStatUpdate for ActiveWorkerStat {
     fn update(&mut self, repl: &ReplState) {
-        let curr = repl.replication_pool.GetNonBlocking().map_or(0, |pool| pool.ActiveWorkers() as i32);
+        let curr = repl.replication_pool.get_non_blocking().map_or(0, |pool| pool.active_workers() as i32);
         self.update_from(curr);
     }
 }
@@ -27,77 +27,77 @@ impl ActiveWorkerStatUpdate for ActiveWorkerStat {
 
 // queueCacheData is the part of queueCache guarded by the embedded sync.RWMutex.
 // TODO(port): Go embeds sync.RWMutex next to the fields; Rust folds the guarded fields into the lock.
-pub(crate) struct queueCacheData {
-    pub srQueueStats: InQueueStats,
-    pub bucketStats: HashMap<String, InQueueStats>,
+pub(crate) struct QueueCacheData {
+    pub sr_queue_stats: InQueueStats,
+    pub bucket_stats: HashMap<String, InQueueStats>,
 }
 
-pub(crate) struct queueCache {
-    pub RWMutex: RWMutex<queueCacheData>, // mutex for queue stats
+pub(crate) struct QueueCache {
+    pub rw_mutex: RWMutex<QueueCacheData>, // mutex for queue stats
 }
 
-pub(crate) fn newQueueCache() -> queueCache {
-    queueCache {
-        RWMutex: RWMutex::new(queueCacheData {
-            bucketStats: HashMap::new(),
-            srQueueStats: newInQueueStats(),
+pub(crate) fn new_queue_cache() -> QueueCache {
+    QueueCache {
+        rw_mutex: RWMutex::new(QueueCacheData {
+            bucket_stats: HashMap::new(),
+            sr_queue_stats: new_in_queue_stats(),
         }),
     }
 }
 
-impl queueCache {
+impl QueueCache {
     pub fn update(&self) {
-        let q = self.RWMutex.write();
-        q.srQueueStats.update();
-        for (_, s) in q.bucketStats.iter() {
+        let q = self.rw_mutex.write();
+        q.sr_queue_stats.update();
+        for (_, s) in q.bucket_stats.iter() {
             s.update();
         }
     }
 
-    pub(crate) fn getBucketStats(&self, bucket: &str) -> InQueueMetric {
-        let q = self.RWMutex.read();
-        let Some(v) = q.bucketStats.get(bucket) else {
+    pub(crate) fn get_bucket_stats(&self, bucket: &str) -> InQueueMetric {
+        let q = self.rw_mutex.read();
+        let Some(v) = q.bucket_stats.get(bucket) else {
             return InQueueMetric::default();
         };
         InQueueMetric {
-            Curr: QStat { Bytes: v.nowBytes.load(Ordering::SeqCst) as f64, Count: v.nowCount.load(Ordering::SeqCst) as f64 },
-            Max: QStat { Bytes: v.histBytes.max(), Count: v.histCounts.max() },
-            Avg: QStat { Bytes: v.histBytes.mean(), Count: v.histCounts.mean() },
+            curr: QStat { bytes: v.now_bytes.load(Ordering::SeqCst) as f64, count: v.now_count.load(Ordering::SeqCst) as f64 },
+            max: QStat { bytes: v.hist_bytes.max(), count: v.hist_counts.max() },
+            avg: QStat { bytes: v.hist_bytes.mean(), count: v.hist_counts.mean() },
         }
     }
 
-    pub(crate) fn getSiteStats(&self) -> InQueueMetric {
-        let q = self.RWMutex.read();
-        let v = &q.srQueueStats;
+    pub(crate) fn get_site_stats(&self) -> InQueueMetric {
+        let q = self.rw_mutex.read();
+        let v = &q.sr_queue_stats;
         InQueueMetric {
-            Curr: QStat { Bytes: v.nowBytes.load(Ordering::SeqCst) as f64, Count: v.nowCount.load(Ordering::SeqCst) as f64 },
-            Max: QStat { Bytes: v.histBytes.max(), Count: v.histCounts.max() },
-            Avg: QStat { Bytes: v.histBytes.mean(), Count: v.histCounts.mean() },
+            curr: QStat { bytes: v.now_bytes.load(Ordering::SeqCst) as f64, count: v.now_count.load(Ordering::SeqCst) as f64 },
+            max: QStat { bytes: v.hist_bytes.max(), count: v.hist_counts.max() },
+            avg: QStat { bytes: v.hist_bytes.mean(), count: v.hist_counts.mean() },
         }
     }
 }
 
 // InQueueStats holds queue stats for replication
 pub(crate) struct InQueueStats {
-    pub nowBytes: AtomicI64,
-    pub nowCount: AtomicI64,
-    pub histCounts: RunningStat,
-    pub histBytes: RunningStat,
+    pub now_bytes: AtomicI64,
+    pub now_count: AtomicI64,
+    pub hist_counts: RunningStat,
+    pub hist_bytes: RunningStat,
 }
 
-pub(crate) fn newInQueueStats() -> InQueueStats {
+pub(crate) fn new_in_queue_stats() -> InQueueStats {
     InQueueStats {
-        nowBytes: AtomicI64::new(0),
-        nowCount: AtomicI64::new(0),
-        histCounts: RunningStat::default(),
-        histBytes: RunningStat::default(),
+        now_bytes: AtomicI64::new(0),
+        now_count: AtomicI64::new(0),
+        hist_counts: RunningStat::default(),
+        hist_bytes: RunningStat::default(),
     }
 }
 
 impl InQueueStats {
     pub fn update(&self) {
         let q = self;
-        q.histBytes.update(q.nowBytes.load(Ordering::SeqCst) as f64);
-        q.histCounts.update(q.nowCount.load(Ordering::SeqCst) as f64);
+        q.hist_bytes.update(q.now_bytes.load(Ordering::SeqCst) as f64);
+        q.hist_counts.update(q.now_count.load(Ordering::SeqCst) as f64);
     }
 }

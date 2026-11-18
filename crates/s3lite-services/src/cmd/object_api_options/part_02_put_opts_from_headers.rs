@@ -9,152 +9,152 @@ use crate::s3_client::pkg::encrypt;
 use s3lite_ctx::Ctx;
 use super::*;
 
-pub(crate) fn putOptsFromHeaders(_ctx: &Ctx, hdr: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
-    let (mut mtimeStr, mut retaintimeStr, mut lholdtimeStr, mut tagtimeStr, mut etag) = (String::new(), String::new(), String::new(), String::new(), String::new());
-    if trustedReplication {
-        mtimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceMTime).trim().to_string();
-        retaintimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceObjectRetentionTimestamp).trim().to_string();
-        lholdtimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceObjectLegalHoldTimestamp).trim().to_string();
-        tagtimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceTaggingTimestamp).trim().to_string();
-        etag = xhttp::hdr::get(hdr, xhttp::SrvSourceETag).trim().to_string();
+pub(crate) fn put_opts_from_headers(_ctx: &Ctx, hdr: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trusted_replication: bool) -> Result<ObjectOptions> {
+    let (mut mtime_str, mut retaintime_str, mut lholdtime_str, mut tagtime_str, mut etag) = (String::new(), String::new(), String::new(), String::new(), String::new());
+    if trusted_replication {
+        mtime_str = xhttp::hdr::get(hdr, xhttp::SRV_SOURCE_M_TIME).trim().to_string();
+        retaintime_str = xhttp::hdr::get(hdr, xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP).trim().to_string();
+        lholdtime_str = xhttp::hdr::get(hdr, xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP).trim().to_string();
+        tagtime_str = xhttp::hdr::get(hdr, xhttp::SRV_SOURCE_TAGGING_TIMESTAMP).trim().to_string();
+        etag = xhttp::hdr::get(hdr, xhttp::SRV_SOURCE_E_TAG).trim().to_string();
     }
     let mut mtime = Timestamp::default();
-    if !mtimeStr.is_empty() {
-        mtime = match parseRFC3339(&mtimeStr) {
+    if !mtime_str.is_empty() {
+        mtime = match parse_rfc3339(&mtime_str) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err)),
+            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_M_TIME, err)),
         };
     }
     let mut retaintimestmp = Timestamp::default();
-    if !retaintimeStr.is_empty() {
-        retaintimestmp = match parseRFC3339(&retaintimeStr) {
+    if !retaintime_str.is_empty() {
+        retaintimestmp = match parse_rfc3339(&retaintime_str) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceObjectRetentionTimestamp, err)),
+            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_OBJECT_RETENTION_TIMESTAMP, err)),
         };
     }
 
     let mut lholdtimestmp = Timestamp::default();
-    if !lholdtimeStr.is_empty() {
-        lholdtimestmp = match parseRFC3339(&lholdtimeStr) {
+    if !lholdtime_str.is_empty() {
+        lholdtimestmp = match parse_rfc3339(&lholdtime_str) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceObjectLegalHoldTimestamp, err)),
+            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_OBJECT_LEGAL_HOLD_TIMESTAMP, err)),
         };
     }
     let mut taggingtimestmp = Timestamp::default();
-    if !tagtimeStr.is_empty() {
-        taggingtimestmp = match parseRFC3339(&tagtimeStr) {
+    if !tagtime_str.is_empty() {
+        taggingtimestmp = match parse_rfc3339(&tagtime_str) {
             Ok(t) => t,
-            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceTaggingTimestamp, err)),
+            Err(err) => return Err(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_TAGGING_TIMESTAMP, err)),
         };
     }
 
     let metadata = metadata.unwrap_or_default();
 
-    if crypto::S3KMS.IsRequested(hdr) {
-        let (keyID, context) = crypto::S3KMS.ParseHTTP(Some(hdr))?;
+    if crypto::S3KMS.is_requested(hdr) {
+        let (key_id, context) = crypto::S3KMS.parse_http(Some(hdr))?;
         // kms.Context implements encoding.TextMarshaler, so handing it to the
         // SDK's interface{} parameter would serialize the context as a JSON
         // string, which the receiving ParseHTTP rejects; a nil Context is a
         // typed nil there and would be sent as "{}". Pass a plain map, or
         // nothing when no context was requested.
-        let mut sdkContext: Option<HashMap<String, String>> = None;
+        let mut sdk_context: Option<HashMap<String, String>> = None;
         if let Some(context) = context {
-            sdkContext = Some(context.0);
+            sdk_context = Some(context.0);
         }
-        let sseKms = encrypt::NewSSEKMS(&keyID, sdkContext)?;
+        let sse_kms = encrypt::new_ssekms(&key_id, sdk_context)?;
         let op = ObjectOptions {
-            ServerSideEncryption: Some(sseKms),
-            UserDefined: metadata,
-            MTime: mtime,
-            PreserveETag: etag,
-            ReplicationRequest: trustedReplication,
+            server_side_encryption: Some(sse_kms),
+            user_defined: metadata,
+            m_time: mtime,
+            preserve_e_tag: etag,
+            replication_request: trusted_replication,
             // These timestamps order replicated retention, legal hold and tagging
             // updates on an SSE-KMS destination.
-            ReplicationSourceLegalholdTimestamp: lholdtimestmp,
-            ReplicationSourceRetentionTimestamp: retaintimestmp,
-            ReplicationSourceTaggingTimestamp: taggingtimestmp,
+            replication_source_legalhold_timestamp: lholdtimestmp,
+            replication_source_retention_timestamp: retaintimestmp,
+            replication_source_tagging_timestamp: taggingtimestmp,
             ..Default::default()
         };
         return Ok(op);
     }
     // default case of passing encryption headers and UserDefined metadata to backend
-    let (mut opts, err) = getDefaultOpts(hdr, false, Some(metadata));
+    let (mut opts, err) = get_default_opts(hdr, false, Some(metadata));
     if let Some(err) = err {
         return Err(err);
     }
 
-    opts.MTime = mtime;
-    opts.ReplicationRequest = trustedReplication;
-    opts.ReplicationSourceLegalholdTimestamp = lholdtimestmp;
-    opts.ReplicationSourceRetentionTimestamp = retaintimestmp;
-    opts.ReplicationSourceTaggingTimestamp = taggingtimestmp;
-    opts.PreserveETag = etag;
+    opts.m_time = mtime;
+    opts.replication_request = trusted_replication;
+    opts.replication_source_legalhold_timestamp = lholdtimestmp;
+    opts.replication_source_retention_timestamp = retaintimestmp;
+    opts.replication_source_tagging_timestamp = taggingtimestmp;
+    opts.preserve_e_tag = etag;
 
     Ok(opts)
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the target side and source side metadata
-pub async fn copyDstOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
-    hash::GetContentChecksum(&r.headers)?;
-    putOptsFromReq(buckets, ctx, r, obj, metadata).await
+pub async fn copy_dst_opts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+    hash::get_content_checksum(&r.headers)?;
+    put_opts_from_req(buckets, ctx, r, obj, metadata).await
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the source side
-pub fn copySrcOpts(ctx: &Ctx, r: &ReqHead, _bucket: &str, _object: &str) -> Result<ObjectOptions> {
+pub fn copy_src_opts(ctx: &Ctx, r: &ReqHead, _bucket: &str, _object: &str) -> Result<ObjectOptions> {
     // default case of passing encryption headers to backend
-    let (mut opts, err) = getDefaultOpts(&r.headers, false, None);
+    let (mut opts, err) = get_default_opts(&r.headers, false, None);
     if let Some(err) = err {
         return Err(err);
     }
-    opts.ReplicationRequest = isReplicaTrusted(ctx);
+    opts.replication_request = is_replica_trusted(ctx);
     Ok(opts)
 }
 
 // get ObjectOptions for CompleteMultipart calls
-pub fn completeMultipartOpts(ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub fn complete_multipart_opts(ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = ObjectOptions::default();
-    let trustedReplication = isTrustedReplication(ctx);
-    let mut mtimeStr = String::new();
-    if trustedReplication {
-        mtimeStr = xhttp::hdr::get(&r.headers, xhttp::SrvSourceMTime).trim().to_string();
+    let trusted_replication = is_trusted_replication(ctx);
+    let mut mtime_str = String::new();
+    if trusted_replication {
+        mtime_str = xhttp::hdr::get(&r.headers, xhttp::SRV_SOURCE_M_TIME).trim().to_string();
     }
     let mut mtime = Timestamp::default();
-    if !mtimeStr.is_empty() {
-        mtime = match parseRFC3339(&mtimeStr) {
+    if !mtime_str.is_empty() {
+        mtime = match parse_rfc3339(&mtime_str) {
             Ok(t) => t,
             Err(err) => {
                 return Err(InvalidArgument {
-                    Bucket: bucket.to_string(),
-                    Object: object.to_string(),
-                    Err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SrvSourceMTime, err).into()), ..Default::default()
+                    bucket: bucket.to_string(),
+                    object: object.to_string(),
+                    err: Some(anyhow!("Unable to parse {}, failed with {}", xhttp::SRV_SOURCE_M_TIME, err).into()), ..Default::default()
                 }
                 .into());
             }
         };
     }
 
-    opts.wantChecksumType = xhttp::hdr::get(&r.headers, xhttp::AmzChecksumType);
-    match opts.wantChecksumType.as_str() {
-        "" | xhttp::AmzChecksumTypeComposite | xhttp::AmzChecksumTypeFullObject => {}
+    opts.want_checksum_type = xhttp::hdr::get(&r.headers, xhttp::AMZ_CHECKSUM_TYPE);
+    match opts.want_checksum_type.as_str() {
+        "" | xhttp::AMZ_CHECKSUM_TYPE_COMPOSITE | xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT => {}
         _ => {
-            return Err(hash::ErrInvalidChecksum.clone().into());
+            return Err(hash::ERR_INVALID_CHECKSUM.clone().into());
         }
     }
 
-    opts.WantChecksum = hash::GetContentChecksum(&r.headers)?;
-    opts.MTime = mtime;
-    opts.UserDefined = HashMap::new();
+    opts.want_checksum = hash::get_content_checksum(&r.headers)?;
+    opts.m_time = mtime;
+    opts.user_defined = HashMap::new();
     // Transfer SSEC key in opts.EncryptFn
-    if crypto::SSEC.IsRequested(&r.headers)
-        && let Ok(key) = ParseSSECustomerRequest(r) {
+    if crypto::SSEC.is_requested(&r.headers)
+        && let Ok(key) = parse_sse_customer_request(r) {
             // Set EncryptFn to return SSEC key
-            opts.EncryptFn = Some(Arc::new(move |_baseKey: &str, _data: &[u8]| -> Vec<u8> { key.clone() }));
+            opts.encrypt_fn = Some(Arc::new(move |_base_key: &str, _data: &[u8]| -> Vec<u8> { key.clone() }));
         }
-    if trustedReplication {
-        opts.ReplicationRequest = true;
-        opts.UserDefined.insert(format!("{ReservedMetadataPrefix}Actual-Object-Size"), xhttp::hdr::get(&r.headers, xhttp::SrvReplicationActualObjectSize));
-        if !xhttp::hdr::get(&r.headers, ReplicationSsecChecksumHeader).is_empty() {
-            opts.UserDefined.insert(ReplicationSsecChecksumHeader.to_string(), xhttp::hdr::get(&r.headers, ReplicationSsecChecksumHeader));
+    if trusted_replication {
+        opts.replication_request = true;
+        opts.user_defined.insert(format!("{RESERVED_METADATA_PREFIX}Actual-Object-Size"), xhttp::hdr::get(&r.headers, xhttp::SRV_REPLICATION_ACTUAL_OBJECT_SIZE));
+        if !xhttp::hdr::get(&r.headers, REPLICATION_SSEC_CHECKSUM_HEADER).is_empty() {
+            opts.user_defined.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), xhttp::hdr::get(&r.headers, REPLICATION_SSEC_CHECKSUM_HEADER));
         }
     }
     Ok(opts)

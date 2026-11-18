@@ -7,30 +7,30 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use crate::internal::logger;
 
-pub(crate) const auditFailedMessages: MetricName = Cow::Borrowed("failed_messages");
-pub(crate) const auditTargetQueueLength: MetricName = Cow::Borrowed("target_queue_length");
-pub(crate) const auditTotalMessages: MetricName = Cow::Borrowed("total_messages");
-pub const targetID: &str = "target_id";
+pub(crate) const AUDIT_FAILED_MESSAGES: MetricName = Cow::Borrowed("failed_messages");
+pub(crate) const AUDIT_TARGET_QUEUE_LENGTH: MetricName = Cow::Borrowed("target_queue_length");
+pub(crate) const AUDIT_TOTAL_MESSAGES: MetricName = Cow::Borrowed("total_messages");
+pub const TARGET_ID: &str = "target_id";
 
-pub(crate) static auditFailedMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(auditFailedMessages,
+pub(crate) static AUDIT_FAILED_MESSAGES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(AUDIT_FAILED_MESSAGES,
     "Total number of messages that failed to send since start",
-    &[targetID]));
-pub(crate) static auditTargetQueueLengthMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewGaugeMD(auditTargetQueueLength,
+    &[TARGET_ID]));
+pub(crate) static AUDIT_TARGET_QUEUE_LENGTH_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_gauge_md(AUDIT_TARGET_QUEUE_LENGTH,
     "Number of unsent messages in queue for target",
-    &[targetID]));
-pub(crate) static auditTotalMessagesMD: LazyLock<MetricDescriptor> = LazyLock::new(|| NewCounterMD(auditTotalMessages,
+    &[TARGET_ID]));
+pub(crate) static AUDIT_TOTAL_MESSAGES_MD: LazyLock<MetricDescriptor> = LazyLock::new(|| new_counter_md(AUDIT_TOTAL_MESSAGES,
     "Total number of messages sent since start",
-    &[targetID]));
+    &[TARGET_ID]));
 
 // loadAuditMetrics - `MetricsLoaderFn` for audit
 // such as failed messages and total messages.
-pub(crate) async fn loadAuditMetrics(_ctx: &CancellationToken, m: &mut MetricValues, _c: &metricsCache) -> Result<()> {
-    let audit = logger::CurrentStats();
+pub(crate) async fn load_audit_metrics(_ctx: &CancellationToken, m: &mut MetricValues, _c: &MetricsCache) -> Result<()> {
+    let audit = logger::current_stats();
     for (id, st) in audit.iter() {
-        let labels = [targetID, id.as_str()];
-        m.Set(auditFailedMessages, st.FailedMessages as f64, &labels);
-        m.Set(auditTargetQueueLength, st.QueueLength as f64, &labels);
-        m.Set(auditTotalMessages, st.TotalMessages as f64, &labels);
+        let labels = [TARGET_ID, id.as_str()];
+        m.set(AUDIT_FAILED_MESSAGES, st.failed_messages as f64, &labels);
+        m.set(AUDIT_TARGET_QUEUE_LENGTH, st.queue_length as f64, &labels);
+        m.set(AUDIT_TOTAL_MESSAGES, st.total_messages as f64, &labels);
     }
 
     Ok(())

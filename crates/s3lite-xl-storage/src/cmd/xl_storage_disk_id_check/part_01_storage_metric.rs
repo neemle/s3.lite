@@ -13,209 +13,209 @@ use super::*;
 //go:generate stringer -type=storageMetric -trimprefix=storageMetric $GOFILE
 
 // NOTE(port): String() lives in storagemetric_string.rs as `storageMetric_String(i64)`.
-pub(crate) type storageMetric = u8;
+pub(crate) type StorageMetric = u8;
 
-pub(crate) const storageMetricMakeVolBulk: storageMetric = 0;
-pub(crate) const storageMetricMakeVol: storageMetric = 1;
-pub(crate) const storageMetricListVols: storageMetric = 2;
-pub(crate) const storageMetricStatVol: storageMetric = 3;
-pub(crate) const storageMetricDeleteVol: storageMetric = 4;
-pub(crate) const storageMetricWalkDir: storageMetric = 5;
-pub(crate) const storageMetricListDir: storageMetric = 6;
-pub(crate) const storageMetricReadFile: storageMetric = 7;
-pub(crate) const storageMetricAppendFile: storageMetric = 8;
-pub(crate) const storageMetricCreateFile: storageMetric = 9;
-pub(crate) const storageMetricReadFileStream: storageMetric = 10;
-pub(crate) const storageMetricRenameFile: storageMetric = 11;
-pub(crate) const storageMetricRenameData: storageMetric = 12;
-pub(crate) const storageMetricCheckParts: storageMetric = 13;
-pub(crate) const storageMetricDelete: storageMetric = 14;
-pub(crate) const storageMetricDeleteVersions: storageMetric = 15;
-pub(crate) const storageMetricVerifyFile: storageMetric = 16;
-pub(crate) const storageMetricWriteAll: storageMetric = 17;
-pub(crate) const storageMetricDeleteVersion: storageMetric = 18;
-pub(crate) const storageMetricWriteMetadata: storageMetric = 19;
-pub(crate) const storageMetricUpdateMetadata: storageMetric = 20;
-pub(crate) const storageMetricReadVersion: storageMetric = 21;
-pub(crate) const storageMetricReadXL: storageMetric = 22;
-pub(crate) const storageMetricReadAll: storageMetric = 23;
-pub(crate) const storageMetricStatInfoFile: storageMetric = 24;
-pub(crate) const storageMetricDeleteAbandonedParts: storageMetric = 25;
-pub(crate) const storageMetricDiskInfo: storageMetric = 26;
-pub(crate) const storageMetricDeleteBulk: storageMetric = 27;
-pub(crate) const storageMetricRenamePart: storageMetric = 28;
-pub(crate) const storageMetricReadParts: storageMetric = 29;
+pub(crate) const STORAGE_METRIC_MAKE_VOL_BULK: StorageMetric = 0;
+pub(crate) const STORAGE_METRIC_MAKE_VOL: StorageMetric = 1;
+pub(crate) const STORAGE_METRIC_LIST_VOLS: StorageMetric = 2;
+pub(crate) const STORAGE_METRIC_STAT_VOL: StorageMetric = 3;
+pub(crate) const STORAGE_METRIC_DELETE_VOL: StorageMetric = 4;
+pub(crate) const STORAGE_METRIC_WALK_DIR: StorageMetric = 5;
+pub(crate) const STORAGE_METRIC_LIST_DIR: StorageMetric = 6;
+pub(crate) const STORAGE_METRIC_READ_FILE: StorageMetric = 7;
+pub(crate) const STORAGE_METRIC_APPEND_FILE: StorageMetric = 8;
+pub(crate) const STORAGE_METRIC_CREATE_FILE: StorageMetric = 9;
+pub(crate) const STORAGE_METRIC_READ_FILE_STREAM: StorageMetric = 10;
+pub(crate) const STORAGE_METRIC_RENAME_FILE: StorageMetric = 11;
+pub(crate) const STORAGE_METRIC_RENAME_DATA: StorageMetric = 12;
+pub(crate) const STORAGE_METRIC_CHECK_PARTS: StorageMetric = 13;
+pub(crate) const STORAGE_METRIC_DELETE: StorageMetric = 14;
+pub(crate) const STORAGE_METRIC_DELETE_VERSIONS: StorageMetric = 15;
+pub(crate) const STORAGE_METRIC_VERIFY_FILE: StorageMetric = 16;
+pub(crate) const STORAGE_METRIC_WRITE_ALL: StorageMetric = 17;
+pub(crate) const STORAGE_METRIC_DELETE_VERSION: StorageMetric = 18;
+pub(crate) const STORAGE_METRIC_WRITE_METADATA: StorageMetric = 19;
+pub(crate) const STORAGE_METRIC_UPDATE_METADATA: StorageMetric = 20;
+pub(crate) const STORAGE_METRIC_READ_VERSION: StorageMetric = 21;
+pub(crate) const STORAGE_METRIC_READ_XL: StorageMetric = 22;
+pub(crate) const STORAGE_METRIC_READ_ALL: StorageMetric = 23;
+pub(crate) const STORAGE_METRIC_STAT_INFO_FILE: StorageMetric = 24;
+pub(crate) const STORAGE_METRIC_DELETE_ABANDONED_PARTS: StorageMetric = 25;
+pub(crate) const STORAGE_METRIC_DISK_INFO: StorageMetric = 26;
+pub(crate) const STORAGE_METRIC_DELETE_BULK: StorageMetric = 27;
+pub(crate) const STORAGE_METRIC_RENAME_PART: StorageMetric = 28;
+pub(crate) const STORAGE_METRIC_READ_PARTS: StorageMetric = 29;
 
 // .... add more
 
-pub(crate) const storageMetricLast: storageMetric = 30;
+pub(crate) const STORAGE_METRIC_LAST: StorageMetric = 30;
 
 // Go `(done func(int64, *error))`; the error pointer becomes `&mut Option<Error>`.
 pub(crate) type DoneFunc<'a> = Box<dyn Fn(i64, Option<&Error>) + Send + Sync + 'a>;
 
 // the error carried by a Result, borrowed for `done` (which only reads the `*error`).
-pub(super) fn errOf<T>(r: &Result<T>) -> Option<&Error> {
+pub(super) fn err_of<T>(r: &Result<T>) -> Option<&Error> {
     r.as_ref().err()
 }
 
 // ctx.Err() as an error value (never nil here since the ctx is known to be canceled).
-pub(super) fn ctxErr(ctx: &Ctx) -> Error {
+pub(super) fn ctx_err(ctx: &Ctx) -> Error {
     anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into()
 }
 
-pub(super) fn nowNano() -> i64 {
+pub(super) fn now_nano() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as i64).unwrap_or(0)
 }
 
 // w.Run(func() error {...}) -- runs `work` under the DeadlineWorker's timeout.
-pub(super) async fn workerRun<Fut>(ctx: &Ctx, w: xioutil::DeadlineWorker, work: impl FnOnce(Ctx) -> Fut + Send + 'static) -> Result<()>
+pub(super) async fn worker_run<Fut>(ctx: &Ctx, w: xioutil::DeadlineWorker, work: impl FnOnce(Ctx) -> Fut + Send + 'static) -> Result<()>
 where
     Fut: Future<Output = Result<()>> + Send + 'static,
 {
     let c = ctx.clone();
-    xioutil::WithDeadline::<(), _, _>(ctx.to_token().clone(), w.timeout, move |_| work(c)).await
+    xioutil::with_deadline::<(), _, _>(ctx.to_token().clone(), w.timeout, move |_| work(c)).await
 }
 
 // Detects change in underlying disk.
-pub struct xlStorageDiskIDCheck {
-    pub totalWrites: AtomicU64,
-    pub totalDeletes: AtomicU64,
-    pub totalErrsAvailability: AtomicU64, // Captures all data availability errors such as faulty disk, timeout errors.
-    pub totalErrsTimeout: AtomicU64, // Captures all timeout only errors
+pub struct XlStorageDiskIDCheck {
+    pub total_writes: AtomicU64,
+    pub total_deletes: AtomicU64,
+    pub total_errs_availability: AtomicU64, // Captures all data availability errors such as faulty disk, timeout errors.
+    pub total_errs_timeout: AtomicU64, // Captures all timeout only errors
 
     // apiCalls should be placed first so alignment is guaranteed for atomic operations.
-    pub apiCalls: Arc<[AtomicU64; storageMetricLast as usize]>,
-    pub apiLatencies: Arc<[Arc<lockedLastMinuteLatency>; storageMetricLast as usize]>,
-    pub diskID: ArcSwap<String>,
-    pub storage: Arc<xlStorage>,
-    pub(crate) health: Arc<diskHealthTracker>,
-    pub healthCheck: bool,
+    pub api_calls: Arc<[AtomicU64; STORAGE_METRIC_LAST as usize]>,
+    pub api_latencies: Arc<[Arc<LockedLastMinuteLatency>; STORAGE_METRIC_LAST as usize]>,
+    pub disk_id: ArcSwap<String>,
+    pub storage: Arc<XlStorage>,
+    pub(crate) health: Arc<DiskHealthTracker>,
+    pub health_check: bool,
 
-    pub metricsCache: Arc<cachevalue::Cache<DiskMetrics>>,
-    pub diskCtx: Ctx,
-    pub diskCancel: Ctx,
+    pub metrics_cache: Arc<cachevalue::Cache<DiskMetrics>>,
+    pub disk_ctx: Ctx,
+    pub disk_cancel: Ctx,
 }
 
-impl xlStorageDiskIDCheck {
-    pub fn getMetrics(&self) -> DiskMetrics {
+impl XlStorageDiskIDCheck {
+    pub fn get_metrics(&self) -> DiskMetrics {
         let p = self;
-        let apiLatencies = p.apiLatencies.clone();
-        let apiCalls = p.apiCalls.clone();
-        p.metricsCache.InitOnce(Duration::from_secs(5),
+        let api_latencies = p.api_latencies.clone();
+        let api_calls = p.api_calls.clone();
+        p.metrics_cache.init_once(Duration::from_secs(5),
             cachevalue::Opts::default(),
             Arc::new(move || -> Result<DiskMetrics> {
-                let mut diskMetric = DiskMetrics {
-                    LastMinute: HashMap::with_capacity(apiLatencies.len()),
-                    APICalls: HashMap::with_capacity(apiCalls.len()),
+                let mut disk_metric = DiskMetrics {
+                    last_minute: HashMap::with_capacity(api_latencies.len()),
+                    api_calls: HashMap::with_capacity(api_calls.len()),
                     ..Default::default()
                 };
-                for (i, v) in apiLatencies.iter().enumerate() {
-                    diskMetric.LastMinute.insert(storageMetric_String(i as i64), v.total());
+                for (i, v) in api_latencies.iter().enumerate() {
+                    disk_metric.last_minute.insert(storage_metric_string(i as i64), v.total());
                 }
-                for i in 0..apiCalls.len() {
-                    diskMetric.APICalls.insert(storageMetric_String(i as i64), apiCalls[i].load(Ordering::SeqCst));
+                for i in 0..api_calls.len() {
+                    disk_metric.api_calls.insert(storage_metric_string(i as i64), api_calls[i].load(Ordering::SeqCst));
                 }
-                Ok(diskMetric)
+                Ok(disk_metric)
             }),
         );
 
-        let mut diskMetric = p.metricsCache.GetWithCtx().unwrap_or_default();
+        let mut disk_metric = p.metrics_cache.get_with_ctx().unwrap_or_default();
         // Do not need this value to be cached.
-        diskMetric.TotalErrorsTimeout = p.totalErrsTimeout.load(Ordering::SeqCst);
-        diskMetric.TotalErrorsAvailability = p.totalErrsAvailability.load(Ordering::SeqCst);
+        disk_metric.total_errors_timeout = p.total_errs_timeout.load(Ordering::SeqCst);
+        disk_metric.total_errors_availability = p.total_errs_availability.load(Ordering::SeqCst);
 
-        diskMetric
+        disk_metric
     }
 }
 
 /// atomically updated AccElem (Go uses atomic.*Int64 on AccElem's fields).
 #[derive(Default)]
-pub(crate) struct atomicAccElem {
-    pub Total: AtomicI64,
-    pub Size: AtomicI64,
-    pub N: AtomicI64,
+pub(crate) struct AtomicAccElem {
+    pub total: AtomicI64,
+    pub size: AtomicI64,
+    pub n: AtomicI64,
 }
 
 /// lockedLastMinuteLatency accumulates totals lockless for each second.
 #[derive(Default)]
-pub struct lockedLastMinuteLatency {
-    pub cachedSec: AtomicI64,
-    pub(crate) cached: ArcSwapOption<atomicAccElem>,
+pub struct LockedLastMinuteLatency {
+    pub cached_sec: AtomicI64,
+    pub(crate) cached: ArcSwapOption<AtomicAccElem>,
     // mu guards the embedded lastMinuteLatency (embedded struct is kept inside the mutex).
-    pub mu: parking_lot::Mutex<lastMinuteLatency>,
+    pub mu: parking_lot::Mutex<LastMinuteLatency>,
     pub init: parking_lot::Once,
 }
 
-impl lockedLastMinuteLatency {
+impl LockedLastMinuteLatency {
     pub fn add(&self, value: Duration) {
-        self.addSize(value, 0);
+        self.add_size(value, 0);
     }
 
     /// addSize will add a duration and size.
-    pub fn addSize(&self, value: Duration, sz: i64) {
+    pub fn add_size(&self, value: Duration, sz: i64) {
         let e = self;
         // alloc on every call, so we have a clean entry to swap in.
-        let t = nowNano() / 1_000_000_000;
+        let t = now_nano() / 1_000_000_000;
         e.init.call_once(|| {
-            e.cached.store(Some(Arc::new(atomicAccElem::default())));
-            e.cachedSec.store(t, Ordering::SeqCst);
+            e.cached.store(Some(Arc::new(AtomicAccElem::default())));
+            e.cached_sec.store(t, Ordering::SeqCst);
         });
         let mut acc = e.cached.load_full().unwrap();
-        let lastT = e.cachedSec.load(Ordering::SeqCst);
-        if lastT != t {
+        let last_t = e.cached_sec.load(Ordering::SeqCst);
+        if last_t != t {
             // Check if lastT was changed by someone else.
-            if e.cachedSec.compare_exchange(lastT, t, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            if e.cached_sec.compare_exchange(last_t, t, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
                 // Now we swap in a new.
-                let newAcc = Arc::new(atomicAccElem::default());
-                let old = e.cached.swap(Some(newAcc.clone())).unwrap();
+                let new_acc = Arc::new(AtomicAccElem::default());
+                let old = e.cached.swap(Some(new_acc.clone())).unwrap();
                 let mut a = AccElem::default();
-                a.Size = old.Size.load(Ordering::SeqCst);
-                a.Total = old.Total.load(Ordering::SeqCst);
-                a.N = old.N.load(Ordering::SeqCst);
-                e.mu.lock().addAll(t - 1, a);
-                acc = newAcc;
+                a.size = old.size.load(Ordering::SeqCst);
+                a.total = old.total.load(Ordering::SeqCst);
+                a.n = old.n.load(Ordering::SeqCst);
+                e.mu.lock().add_all(t - 1, a);
+                acc = new_acc;
             } else {
                 // We may be able to grab the new accumulator by yielding.
                 std::thread::yield_now();
                 acc = e.cached.load_full().unwrap();
             }
         }
-        acc.N.fetch_add(1, Ordering::SeqCst);
-        acc.Total.fetch_add(value.as_nanos() as i64, Ordering::SeqCst);
-        acc.Size.fetch_add(sz, Ordering::SeqCst);
+        acc.n.fetch_add(1, Ordering::SeqCst);
+        acc.total.fetch_add(value.as_nanos() as i64, Ordering::SeqCst);
+        acc.size.fetch_add(sz, Ordering::SeqCst);
     }
 
     /// total returns the total call count and latency for the last minute.
     pub fn total(&self) -> AccElem {
         let e = self;
         let mut g = e.mu.lock();
-        g.getTotal()
+        g.get_total()
     }
 }
 
-pub fn newXLStorageDiskIDCheck(storage: Arc<xlStorage>, healthCheck: bool) -> Arc<xlStorageDiskIDCheck> {
-    let diskCtx = Ctx::background().child(); let diskCancel = diskCtx.clone();
-    let healthCheck = healthCheck && storage.host.drive_active_monitoring();
-    let xl = xlStorageDiskIDCheck {
-        totalWrites: AtomicU64::new(storage.getWriteAttribute()),
-        totalDeletes: AtomicU64::new(storage.getDeleteAttribute()),
-        totalErrsAvailability: AtomicU64::new(0),
-        totalErrsTimeout: AtomicU64::new(0),
-        apiCalls: Arc::new(std::array::from_fn(|_| AtomicU64::new(0))),
-        apiLatencies: Arc::new(std::array::from_fn(|_| Arc::new(lockedLastMinuteLatency::default()))),
-        diskID: ArcSwap::from_pointee(emptyDiskID.to_string()), // xl.SetDiskID(emptyDiskID)
+pub fn new_xl_storage_disk_id_check(storage: Arc<XlStorage>, health_check: bool) -> Arc<XlStorageDiskIDCheck> {
+    let disk_ctx = Ctx::background().child(); let disk_cancel = disk_ctx.clone();
+    let health_check = health_check && storage.host.drive_active_monitoring();
+    let xl = XlStorageDiskIDCheck {
+        total_writes: AtomicU64::new(storage.get_write_attribute()),
+        total_deletes: AtomicU64::new(storage.get_delete_attribute()),
+        total_errs_availability: AtomicU64::new(0),
+        total_errs_timeout: AtomicU64::new(0),
+        api_calls: Arc::new(std::array::from_fn(|_| AtomicU64::new(0))),
+        api_latencies: Arc::new(std::array::from_fn(|_| Arc::new(LockedLastMinuteLatency::default()))),
+        disk_id: ArcSwap::from_pointee(EMPTY_DISK_ID.to_string()), // xl.SetDiskID(emptyDiskID)
         storage: storage,
-        health: Arc::new(newDiskHealthTracker()),
-        healthCheck: healthCheck,
-        metricsCache: cachevalue::New::<DiskMetrics>(),
-        diskCtx: diskCtx,
-        diskCancel: diskCancel,
+        health: Arc::new(new_disk_health_tracker()),
+        health_check: health_check,
+        metrics_cache: cachevalue::new::<DiskMetrics>(),
+        disk_ctx: disk_ctx,
+        disk_cancel: disk_cancel,
     };
     let xl = Arc::new(xl);
-    if xl.healthCheck {
+    if xl.health_check {
         let x = xl.clone();
-        let c = xl.diskCtx.clone();
-        spawn_supervised("monitor disk writable", c.to_token(), move || x.clone().monitorDiskWritable(c.clone()));
+        let c = xl.disk_ctx.clone();
+        spawn_supervised("monitor disk writable", c.to_token(), move || x.clone().monitor_disk_writable(c.clone()));
     }
     xl
 }

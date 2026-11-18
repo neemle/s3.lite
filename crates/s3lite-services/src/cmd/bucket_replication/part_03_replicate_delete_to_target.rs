@@ -16,128 +16,128 @@ use crate::internal::http as xhttp;
 use crate::internal::kms;
 use super::*;
 
-pub(crate) async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> replicatedTargetInfo {
+pub(crate) async fn replicate_delete_to_target(app: &'static AppState, ctx: &Ctx, dobj: &DeletedObjectReplicationInfo, tgt: &TargetClient) -> ReplicatedTargetInfo {
     let repl = &app.repl;
-    let isPurge = dobj.isVersionPurge();
-    let mut versionID = dobj.DeletedObject.DeleteMarkerVersionID.clone();
-    if versionID.is_empty() {
-        versionID = dobj.DeletedObject.VersionID.clone();
+    let is_purge = dobj.is_version_purge();
+    let mut version_id = dobj.deleted_object.delete_marker_version_id.clone();
+    if version_id.is_empty() {
+        version_id = dobj.deleted_object.version_id.clone();
     }
 
-    let mut rinfo = dobj.DeletedObject.ReplicationState.targetState(&tgt.ARN);
-    rinfo.OpType = dobj.OpType;
-    rinfo.endpoint = tgt.EndpointURL().Host;
-    rinfo.secure = tgt.EndpointURL().Scheme == "https";
+    let mut rinfo = dobj.deleted_object.replication_state.target_state(&tgt.arn);
+    rinfo.op_type = dobj.op_type;
+    rinfo.endpoint = tgt.endpoint_url().host;
+    rinfo.secure = tgt.endpoint_url().scheme == "https";
     // A purge leaves ReplicationStatus empty: the metadata writer interprets
     // that as preserving the entire creation-status block, including targets
     // outside this fan-out. Only VersionPurgeStatus records the purge outcome.
     // TODO(port): Go `defer func(){...}()` emulated by running the body in an async block and running the deferred code after it.
     async {
-        if !isPurge && rinfo.PrevReplicationStatus == *replication::Completed && dobj.OpType != replication::ExistingObjectReplicationType {
-            rinfo.ReplicationStatus = rinfo.PrevReplicationStatus.clone();
+        if !is_purge && rinfo.prev_replication_status == *replication::COMPLETED && dobj.op_type != replication::EXISTING_OBJECT_REPLICATION_TYPE {
+            rinfo.replication_status = rinfo.prev_replication_status.clone();
             return;
         }
-        if isPurge && rinfo.VersionPurgeStatus == *replication::VersionPurgeComplete {
+        if is_purge && rinfo.version_purge_status == *replication::VERSION_PURGE_COMPLETE {
             return;
         }
-        if repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
-            let e = anyhow!("remote target is offline for bucket:{} arn:{}", dobj.Bucket, tgt.ARN);
-            replLogOnceIf(ctx, &e, &format!("replication-target-offline-delete-{}", tgt.ARN), &[]);
-            rinfo.Err = Some(Arc::new(e));
-            sendEventTo(app, eventArgs {
-                BucketName: dobj.Bucket.clone(),
-                Object: ObjectInfo {
-                    Bucket: dobj.Bucket.clone(),
-                    Name: dobj.DeletedObject.ObjectName.clone(),
-                    VersionID: versionID.clone(),
-                    DeleteMarker: dobj.DeletedObject.DeleteMarker,
+        if repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
+            let e = anyhow!("remote target is offline for bucket:{} arn:{}", dobj.bucket, tgt.arn);
+            repl_log_once_if(ctx, &e, &format!("replication-target-offline-delete-{}", tgt.arn), &[]);
+            rinfo.err = Some(Arc::new(e));
+            send_event_to(app, EventArgs {
+                bucket_name: dobj.bucket.clone(),
+                object: ObjectInfo {
+                    bucket: dobj.bucket.clone(),
+                    name: dobj.deleted_object.object_name.clone(),
+                    version_id: version_id.clone(),
+                    delete_marker: dobj.deleted_object.delete_marker,
                     ..Default::default()
                 },
-                UserAgent: "Internal: [Replication]".to_string(),
-                Host: app.rt.local_node_name.read().clone(),
-                EventName: event::ObjectReplicationNotTracked,
+                user_agent: "Internal: [Replication]".to_string(),
+                host: app.rt.local_node_name.read().clone(),
+                event_name: event::OBJECT_REPLICATION_NOT_TRACKED,
                 ..Default::default()
             });
-            if isPurge {
-                rinfo.VersionPurgeStatus = replication::VersionPurgeFailed.clone();
+            if is_purge {
+                rinfo.version_purge_status = replication::VERSION_PURGE_FAILED.clone();
             } else {
-                rinfo.ReplicationStatus = replication::Failed.clone();
+                rinfo.replication_status = replication::FAILED.clone();
             }
             return;
         }
         // early return if already replicated delete marker for existing object replication/ healing delete markers
-        if !isPurge && !dobj.DeletedObject.DeleteMarkerVersionID.is_empty() {
+        if !is_purge && !dobj.deleted_object.delete_marker_version_id.is_empty() {
             // StatObjectPartial hands back the partial object info (ReplicationReady, version id, ...)
             // of a failed HEAD together with the error, like S3 client's StatObject.
-            let (toi, err) = tgt.StatObjectPartial(ctx, &tgt.Bucket, &dobj.DeletedObject.ObjectName, s3c::StatObjectOptions {
-                VersionID: versionID.clone(),
-                Internal: s3c::AdvancedGetOptions {
-                    ReplicationProxyRequest: "false".to_string(),
-                    IsReplicationReadyForDeleteMarker: true,
+            let (toi, err) = tgt.stat_object_partial(ctx, &tgt.bucket, &dobj.deleted_object.object_name, s3c::StatObjectOptions {
+                version_id: version_id.clone(),
+                internal: s3c::AdvancedGetOptions {
+                    replication_proxy_request: "false".to_string(),
+                    is_replication_ready_for_delete_marker: true,
                     ..Default::default()
                 },
                 ..Default::default()
             }).await;
-            let serr: Option<ObjectErrView> = err.as_ref().map(|e| objectErrView(e, &[&dobj.Bucket, &dobj.DeletedObject.ObjectName, &dobj.DeletedObject.VersionID]));
-            if serr.as_deref().is_some_and(isErrMethodNotAllowed) {
+            let serr: Option<ObjectErrView> = err.as_ref().map(|e| object_err_view(e, &[&dobj.bucket, &dobj.deleted_object.object_name, &dobj.deleted_object.version_id]));
+            if serr.as_deref().is_some_and(is_err_method_not_allowed) {
                 // delete marker already replicated
-                rinfo.ReplicationStatus = replication::Completed.clone();
+                rinfo.replication_status = replication::COMPLETED.clone();
                 return;
-            } else if serr.as_deref().is_some_and(isErrObjectNotFound) || serr.as_deref().is_some_and(isErrVersionNotFound) {
+            } else if serr.as_deref().is_some_and(is_err_object_not_found) || serr.as_deref().is_some_and(is_err_version_not_found) {
                 // The marker still needs to be created on the target.
-            } else if serr.as_deref().is_some_and(isErrReadQuorum) || serr.as_deref().is_some_and(isErrWriteQuorum) {
+            } else if serr.as_deref().is_some_and(is_err_read_quorum) || serr.as_deref().is_some_and(is_err_write_quorum) {
                 // destination has some quorum issues, perform removeObject() anyways
                 // to complete the operation.
             } else {
-                if err.is_some() && s3c::IsNetworkOrHostDown(err.as_ref().unwrap(), true) && !repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
-                    repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
+                if err.is_some() && s3c::is_network_or_host_down(err.as_ref().unwrap(), true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
+                    repl.bucket_target_sys.mark_offline(&tgt.endpoint_url());
                 }
                 // mark delete marker replication as failed if target cluster not ready to receive
                 // this request yet (object version not replicated yet)
-                if err.is_some() && !toi.ReplicationReady {
-                    rinfo.ReplicationStatus = replication::Failed.clone();
-                    rinfo.Err = err.map(Arc::new);
+                if err.is_some() && !toi.replication_ready {
+                    rinfo.replication_status = replication::FAILED.clone();
+                    rinfo.err = err.map(Arc::new);
                     return;
                 }
             }
         }
-        let rmErr = tgt.RemoveObject(ctx, &tgt.Bucket, &dobj.DeletedObject.ObjectName, s3c::RemoveObjectOptions {
-            VersionID: versionID.clone(),
-            Internal: s3c::AdvancedRemoveOptions {
-                ReplicationDeleteMarker: !isPurge && !dobj.DeletedObject.DeleteMarkerVersionID.is_empty(),
-                ReplicationMTime: dobj.DeletedObject.DeleteMarkerMTime.Time.unwrap_or_default(),
-                ReplicationStatus: s3c::ReplicationStatusReplica,
-                ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
+        let rm_err = tgt.remove_object(ctx, &tgt.bucket, &dobj.deleted_object.object_name, s3c::RemoveObjectOptions {
+            version_id: version_id.clone(),
+            internal: s3c::AdvancedRemoveOptions {
+                replication_delete_marker: !is_purge && !dobj.deleted_object.delete_marker_version_id.is_empty(),
+                replication_m_time: dobj.deleted_object.delete_marker_m_time.time.unwrap_or_default(),
+                replication_status: s3c::REPLICATION_STATUS_REPLICA,
+                replication_request: true, // always set this to distinguish between a mirroring client replication and serverside
                 ..Default::default()
             },
             ..Default::default()
         }).await;
-        if let Err(rmErr) = rmErr {
-            if isPurge {
-                rinfo.VersionPurgeStatus = replication::VersionPurgeFailed.clone();
+        if let Err(rm_err) = rm_err {
+            if is_purge {
+                rinfo.version_purge_status = replication::VERSION_PURGE_FAILED.clone();
             } else {
-                rinfo.ReplicationStatus = replication::Failed.clone();
+                rinfo.replication_status = replication::FAILED.clone();
             }
-            replLogIf(ctx, anyhow!("unable to replicate delete marker to {}: {}/{}({}): {}", tgt.EndpointURL(), tgt.Bucket, dobj.DeletedObject.ObjectName, versionID, rmErr), &[]);
-            if s3c::IsNetworkOrHostDown(&rmErr, true) && !repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
-                repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
+            repl_log_if(ctx, anyhow!("unable to replicate delete marker to {}: {}/{}({}): {}", tgt.endpoint_url(), tgt.bucket, dobj.deleted_object.object_name, version_id, rm_err), &[]);
+            if s3c::is_network_or_host_down(&rm_err, true) && !repl.bucket_target_sys.is_offline(&tgt.endpoint_url()) {
+                repl.bucket_target_sys.mark_offline(&tgt.endpoint_url());
             }
-            rinfo.Err = Some(Arc::new(rmErr));
-        } else if isPurge {
-            rinfo.VersionPurgeStatus = replication::VersionPurgeComplete.clone();
+            rinfo.err = Some(Arc::new(rm_err));
+        } else if is_purge {
+            rinfo.version_purge_status = replication::VERSION_PURGE_COMPLETE.clone();
         } else {
-            rinfo.ReplicationStatus = replication::Completed.clone();
+            rinfo.replication_status = replication::COMPLETED.clone();
         }
     }.await;
 
     // deferred func
-    let mut completed = rinfo.ReplicationStatus == *replication::Completed;
-    if isPurge {
-        completed = rinfo.VersionPurgeStatus == *replication::VersionPurgeComplete;
+    let mut completed = rinfo.replication_status == *replication::COMPLETED;
+    if is_purge {
+        completed = rinfo.version_purge_status == *replication::VERSION_PURGE_COMPLETE;
     }
-    if completed && !tgt.ResetID.is_empty() && dobj.OpType == replication::ExistingObjectReplicationType {
+    if completed && !tgt.reset_id.is_empty() && dobj.op_type == replication::EXISTING_OBJECT_REPLICATION_TYPE {
         // http.TimeFormat
-        rinfo.ResyncTimestamp = format!("{};{}", UTCNow().format("%a, %d %b %Y %H:%M:%S GMT"), tgt.ResetID);
+        rinfo.resync_timestamp = format!("{};{}", utc_now().format("%a, %d %b %Y %H:%M:%S GMT"), tgt.reset_id);
     }
     rinfo
 }
@@ -146,57 +146,57 @@ pub(crate) async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, d
 /// case (the object keeps `content-type`, the replication code writes `Content-Type`) goes first. HTTP header names
 /// are case-insensitive, so two spellings would be sent as two values and the target refuses the request with
 /// `duplicate header: content-type`.
-pub(super) fn setHeaderOnce(meta: &mut HashMap<String, String>, name: &str, value: String) {
+pub(super) fn set_header_once(meta: &mut HashMap<String, String>, name: &str, value: String) {
     meta.retain(|k, _| !k.eq_ignore_ascii_case(name));
     meta.insert(name.to_string(), value);
 }
 
-pub fn getCopyObjMetadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> {
+pub fn get_copy_obj_metadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> {
     let mut sc = sc.to_string();
-    let mut meta: HashMap<String, String> = HashMap::with_capacity(oi.UserDefined.len());
-    for (k, v) in oi.UserDefined.iter() {
+    let mut meta: HashMap<String, String> = HashMap::with_capacity(oi.user_defined.len());
+    for (k, v) in oi.user_defined.iter() {
         if has_internal_prefix(k) {
             continue;
         }
 
-        if equals(k, &[xhttp::AmzBucketReplicationStatus]) {
+        if equals(k, &[xhttp::AMZ_BUCKET_REPLICATION_STATUS]) {
             continue;
         }
 
         // https://github.com/google/security-research/security/advisories/GHSA-76wf-9vgp-pj7w
-        if equals(k, &[xhttp::AmzMetaUnencryptedContentLength, xhttp::AmzMetaUnencryptedContentMD5]) {
+        if equals(k, &[xhttp::AMZ_META_UNENCRYPTED_CONTENT_LENGTH, xhttp::AMZ_META_UNENCRYPTED_CONTENT_MD5]) {
             continue;
         }
         meta.insert(k.clone(), v.clone());
     }
 
-    if !oi.ContentEncoding.is_empty() {
-        setHeaderOnce(&mut meta, xhttp::ContentEncoding, oi.ContentEncoding.clone());
+    if !oi.content_encoding.is_empty() {
+        set_header_once(&mut meta, xhttp::CONTENT_ENCODING, oi.content_encoding.clone());
     }
 
-    if !oi.ContentType.is_empty() {
-        setHeaderOnce(&mut meta, xhttp::ContentType, oi.ContentType.clone());
+    if !oi.content_type.is_empty() {
+        set_header_once(&mut meta, xhttp::CONTENT_TYPE, oi.content_type.clone());
     }
 
-    setHeaderOnce(&mut meta, xhttp::AmzObjectTagging, oi.UserTags.clone());
-    setHeaderOnce(&mut meta, xhttp::AmzTagDirective, "REPLACE".to_string());
+    set_header_once(&mut meta, xhttp::AMZ_OBJECT_TAGGING, oi.user_tags.clone());
+    set_header_once(&mut meta, xhttp::AMZ_TAG_DIRECTIVE, "REPLACE".to_string());
 
     if sc.is_empty() {
-        sc = oi.StorageClass.clone();
+        sc = oi.storage_class.clone();
     }
     // drop non standard storage classes for tiering from replication
     if !sc.is_empty() && (sc == storageclass::RRS || sc == storageclass::STANDARD) {
-        setHeaderOnce(&mut meta, xhttp::AmzStorageClass, sc);
+        set_header_once(&mut meta, xhttp::AMZ_STORAGE_CLASS, sc);
     }
 
-    setHeaderOnce(&mut meta, xhttp::SrvSourceETag, oi.ETag.clone());
-    setHeaderOnce(&mut meta, xhttp::SrvSourceMTime, rfc3339Nano(&oi.ModTime));
-    setHeaderOnce(&mut meta, xhttp::AmzBucketReplicationStatus, replication::Replica.String());
+    set_header_once(&mut meta, xhttp::SRV_SOURCE_E_TAG, oi.e_tag.clone());
+    set_header_once(&mut meta, xhttp::SRV_SOURCE_M_TIME, rfc3339_nano(&oi.mod_time));
+    set_header_once(&mut meta, xhttp::AMZ_BUCKET_REPLICATION_STATUS, replication::REPLICA.string());
     meta
 }
 
 // time.RFC3339Nano formatting (UTC) helper
-pub(super) fn rfc3339Nano(t: &Timestamp) -> String {
+pub(super) fn rfc3339_nano(t: &Timestamp) -> String {
     // Go's time.RFC3339Nano: the fraction has no trailing zeros (chrono's AutoSi writes 0, 3, 6 or 9 digits)
     let s = t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
     match s.find('.') {
@@ -209,15 +209,15 @@ pub(super) fn rfc3339Nano(t: &Timestamp) -> String {
 }
 
 // time.Parse(time.RFC3339Nano, s) helper
-pub(super) fn parseRFC3339Nano(s: &str) -> Result<Timestamp> {
+pub(super) fn parse_rfc3339_nano(s: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
 }
 
-pub(crate) struct caseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
+pub(crate) struct CaseInsensitiveMap<'a>(pub &'a HashMap<String, String>);
 
-impl<'a> caseInsensitiveMap<'a> {
+impl<'a> CaseInsensitiveMap<'a> {
     /// Lookup map entry case insensitively.
-    pub fn Lookup(&self, key: &str) -> (String, bool) {
+    pub fn lookup(&self, key: &str) -> (String, bool) {
         let m = self.0;
         if m.is_empty() {
             return ("".to_string(), false);
@@ -237,160 +237,160 @@ impl<'a> caseInsensitiveMap<'a> {
 
 /// replicationTaggingTimestamp carries a recorded removal even when tags are
 /// empty. Only legacy nonempty tags use ModTime; absence is not a tombstone.
-pub(crate) fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<Timestamp> {
-    let (stamp, ok) = caseInsensitiveMap(&objInfo.UserDefined).Lookup(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}"));
+pub(crate) fn replication_tagging_timestamp(obj_info: &ObjectInfo) -> Result<Timestamp> {
+    let (stamp, ok) = CaseInsensitiveMap(&obj_info.user_defined).lookup(&format!("{RESERVED_METADATA_PREFIX_LOWER}{TAGGING_TIMESTAMP}"));
     if ok {
-        return parseRFC3339Nano(&stamp);
+        return parse_rfc3339_nano(&stamp);
     }
-    if !objInfo.UserTags.is_empty() {
-        return Ok(objInfo.ModTime);
+    if !obj_info.user_tags.is_empty() {
+        return Ok(obj_info.mod_time);
     }
     Ok(Timestamp::default())
 }
 
-pub(crate) async fn putReplicationOpts(cfg: &'static ConfigState, _ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
+pub(crate) async fn put_replication_opts(cfg: &'static ConfigState, _ctx: &Ctx, sc: &str, obj_info: &ObjectInfo) -> Result<(s3c::PutObjectOptions, bool)> {
     let mut sc = sc.to_string();
     let mut meta: HashMap<String, String> = HashMap::new();
-    let isSSEC = crypto::SSEC.IsEncrypted(&objInfo.UserDefined);
+    let is_ssec = crypto::SSEC.is_encrypted(&obj_info.user_defined);
 
     // An SSE-C object is replicated as raw ciphertext, and the replication
     // headers carry no compression state. Sending a compressed SSE-C object
     // would land a replica that decrypts to an S2 stream instead of the
     // object, so fail loudly instead of writing a wrong replica.
-    if isSSEC && objInfo.IsCompressed() {
+    if is_ssec && obj_info.is_compressed() {
         return Err(anyhow!("replication of a compressed SSE-C object is not supported: {}/{}({})",
-            objInfo.Bucket, objInfo.Name, objInfo.VersionID));
+            obj_info.bucket, obj_info.name, obj_info.version_id));
     }
 
-    for (k, v) in objInfo.UserDefined.iter() {
-        let isValidSSEHeader = validSSEReplicationHeaders.contains_key(k.as_str());
+    for (k, v) in obj_info.user_defined.iter() {
+        let is_valid_sse_header = VALID_SSE_REPLICATION_HEADERS.contains_key(k.as_str());
         // In case of SSE-C objects copy the allowed internal headers as well
-        if !isSSEC || !isValidSSEHeader {
+        if !is_ssec || !is_valid_sse_header {
             if has_internal_prefix(k) {
                 continue;
             }
-            if isStandardHeader(k) {
+            if is_standard_header(k) {
                 continue;
             }
         }
-        if isValidSSEHeader {
-            meta.insert(validSSEReplicationHeaders[k.as_str()].to_string(), v.clone());
+        if is_valid_sse_header {
+            meta.insert(VALID_SSE_REPLICATION_HEADERS[k.as_str()].to_string(), v.clone());
         } else {
             meta.insert(k.clone(), v.clone());
         }
     }
-    let mut isMP = objInfo.isMultipart();
-    if !objInfo.Checksum.is_empty() {
+    let mut is_mp = obj_info.is_multipart();
+    if !obj_info.checksum.is_empty() {
         // Add encrypted CRC to metadata for SSE-C objects.
-        if isSSEC {
-            meta.insert(ReplicationSsecChecksumHeader.to_string(), base64::engine::general_purpose::STANDARD.encode(&objInfo.Checksum));
+        if is_ssec {
+            meta.insert(REPLICATION_SSEC_CHECKSUM_HEADER.to_string(), base64::engine::general_purpose::STANDARD.encode(&obj_info.checksum));
         } else {
-            let (cs, mp) = getCRCMeta(cfg, objInfo, 0, None).await;
+            let (cs, mp) = get_crc_meta(cfg, obj_info, 0, None).await;
             // Set object checksum.
             meta.extend(cs.iter().map(|(k, v)| (k.clone(), v.clone())));
-            isMP = mp;
-            if !objInfo.isMultipart() && cs.get(xhttp::AmzChecksumType).map(std::string::String::as_str) == Some(xhttp::AmzChecksumTypeFullObject) {
+            is_mp = mp;
+            if !obj_info.is_multipart() && cs.get(xhttp::AMZ_CHECKSUM_TYPE).map(std::string::String::as_str) == Some(xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT) {
                 // For objects where checksum is full object, it will be the same.
                 // Therefore, we use the cheaper PutObject replication.
-                isMP = false;
+                is_mp = false;
             }
         }
     }
 
-    if sc.is_empty() && (objInfo.StorageClass == storageclass::STANDARD || objInfo.StorageClass == storageclass::RRS) {
-        sc = objInfo.StorageClass.clone();
+    if sc.is_empty() && (obj_info.storage_class == storageclass::STANDARD || obj_info.storage_class == storageclass::RRS) {
+        sc = obj_info.storage_class.clone();
     }
-    let mut putOpts = s3c::PutObjectOptions {
-        UserMetadata: meta,
-        ContentType: objInfo.ContentType.clone(),
-        ContentEncoding: objInfo.ContentEncoding.clone(),
-        Expires: objInfo.Expires,
-        StorageClass: sc,
-        Internal: s3c::AdvancedPutOptions {
-            SourceVersionID: objInfo.VersionID.clone(),
-            ReplicationStatus: s3c::ReplicationStatusReplica,
-            SourceMTime: objInfo.ModTime,
-            SourceETag: objInfo.ETag.clone(),
-            ReplicationRequest: true, // always set this to distinguish between a mirroring client replication and serverside
+    let mut put_opts = s3c::PutObjectOptions {
+        user_metadata: meta,
+        content_type: obj_info.content_type.clone(),
+        content_encoding: obj_info.content_encoding.clone(),
+        expires: obj_info.expires,
+        storage_class: sc,
+        internal: s3c::AdvancedPutOptions {
+            source_version_id: obj_info.version_id.clone(),
+            replication_status: s3c::REPLICATION_STATUS_REPLICA,
+            source_m_time: obj_info.mod_time,
+            source_e_tag: obj_info.e_tag.clone(),
+            replication_request: true, // always set this to distinguish between a mirroring client replication and serverside
             ..Default::default()
         },
         ..Default::default()
     };
-    if !objInfo.UserTags.is_empty()
-        && let Ok(tag) = tags::ParseObjectTags(&objInfo.UserTags) {
-            putOpts.UserTags = tag.ToMap();
+    if !obj_info.user_tags.is_empty()
+        && let Ok(tag) = tags::parse_object_tags(&obj_info.user_tags) {
+            put_opts.user_tags = tag.to_map();
         }
-    putOpts.Internal.TaggingTimestamp = replicationTaggingTimestamp(objInfo)?;
+    put_opts.internal.tagging_timestamp = replication_tagging_timestamp(obj_info)?;
 
-    let lkMap = caseInsensitiveMap(&objInfo.UserDefined);
-    let (lang, ok) = lkMap.Lookup(xhttp::ContentLanguage);
+    let lk_map = CaseInsensitiveMap(&obj_info.user_defined);
+    let (lang, ok) = lk_map.lookup(xhttp::CONTENT_LANGUAGE);
     if ok {
-        putOpts.ContentLanguage = lang;
+        put_opts.content_language = lang;
     }
-    let (disp, ok) = lkMap.Lookup(xhttp::ContentDisposition);
+    let (disp, ok) = lk_map.lookup(xhttp::CONTENT_DISPOSITION);
     if ok {
-        putOpts.ContentDisposition = disp;
+        put_opts.content_disposition = disp;
     }
-    let (cc, ok) = lkMap.Lookup(xhttp::CacheControl);
+    let (cc, ok) = lk_map.lookup(xhttp::CACHE_CONTROL);
     if ok {
-        putOpts.CacheControl = cc;
+        put_opts.cache_control = cc;
     }
-    let (mode, hasMode) = lkMap.Lookup(xhttp::AmzObjectLockMode);
-    let (retainDateStr, hasRetainDate) = lkMap.Lookup(xhttp::AmzObjectLockRetainUntilDate);
-    if hasMode {
-        putOpts.Mode = s3c::RetentionMode(mode);
+    let (mode, has_mode) = lk_map.lookup(xhttp::AMZ_OBJECT_LOCK_MODE);
+    let (retain_date_str, has_retain_date) = lk_map.lookup(xhttp::AMZ_OBJECT_LOCK_RETAIN_UNTIL_DATE);
+    if has_mode {
+        put_opts.mode = s3c::RetentionMode(mode);
     }
     // A removed retention is stored as an empty or absent mode and date; it is
     // sent as a value-less update that still carries its ordering timestamp.
-    if hasRetainDate && !retainDateStr.is_empty() {
-        let rdate = amztime::ISO8601Parse(&retainDateStr)?;
-        putOpts.RetainUntilDate = rdate;
+    if has_retain_date && !retain_date_str.is_empty() {
+        let rdate = amztime::iso8601_parse(&retain_date_str)?;
+        put_opts.retain_until_date = rdate;
     }
-    let retainTmstampStr = objInfo.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"));
-    let hasRetainTmstamp = retainTmstampStr.is_some();
-    if hasMode || hasRetainDate || hasRetainTmstamp {
+    let retain_tmstamp_str = obj_info.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_RETENTION_TIMESTAMP}"));
+    let has_retain_tmstamp = retain_tmstamp_str.is_some();
+    if has_mode || has_retain_date || has_retain_tmstamp {
         // Send the ordering timestamp whenever the version carries one, even for a
         // removal whose value keys are absent (the shape a retransmit PUT leaves),
         // so the next hop can order the removal instead of keeping obsolete
         // retention.
-        let mut retTimestamp = objInfo.ModTime;
-        if let Some(retainTmstampStr) = retainTmstampStr {
-            retTimestamp = parseRFC3339Nano(retainTmstampStr)?;
+        let mut ret_timestamp = obj_info.mod_time;
+        if let Some(retain_tmstamp_str) = retain_tmstamp_str {
+            ret_timestamp = parse_rfc3339_nano(retain_tmstamp_str)?;
         }
-        putOpts.Internal.RetentionTimestamp = retTimestamp;
+        put_opts.internal.retention_timestamp = ret_timestamp;
     }
-    let (lhold, ok) = lkMap.Lookup(xhttp::AmzObjectLockLegalHold);
+    let (lhold, ok) = lk_map.lookup(xhttp::AMZ_OBJECT_LOCK_LEGAL_HOLD);
     if ok {
-        putOpts.LegalHold = s3c::LegalHoldStatus(lhold);
+        put_opts.legal_hold = s3c::LegalHoldStatus(lhold);
         // set legalhold timestamp in opts
-        let mut lholdTimestamp = objInfo.ModTime;
-        if let Some(lholdTmstampStr) = objInfo.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}")) {
-            lholdTimestamp = parseRFC3339Nano(lholdTmstampStr)?;
+        let mut lhold_timestamp = obj_info.mod_time;
+        if let Some(lhold_tmstamp_str) = obj_info.user_defined.get(&format!("{RESERVED_METADATA_PREFIX_LOWER}{OBJECT_LOCK_LEGAL_HOLD_TIMESTAMP}")) {
+            lhold_timestamp = parse_rfc3339_nano(lhold_tmstamp_str)?;
         }
-        putOpts.Internal.LegalholdTimestamp = lholdTimestamp;
+        put_opts.internal.legalhold_timestamp = lhold_timestamp;
     }
-    if crypto::S3.IsEncrypted(&objInfo.UserDefined) {
-        putOpts.ServerSideEncryption = Some(encrypt::NewSSE());
+    if crypto::S3.is_encrypted(&obj_info.user_defined) {
+        put_opts.server_side_encryption = Some(encrypt::new_sse());
     }
 
-    if crypto::S3KMS.IsEncrypted(&objInfo.UserDefined) {
+    if crypto::S3KMS.is_encrypted(&obj_info.user_defined) {
         // If KMS key ID replication is enabled (as by default)
         // we include the object's KMS key ID. In any case, we
         // always set the SSE-KMS header. If no KMS key ID is
         // specified, s3.lite is supposed to use whatever default
         // config applies on the site or bucket.
-        let mut keyID = String::new();
-        if kms::ReplicateKeyID() {
-            keyID = objInfo.KMSKeyID();
+        let mut key_id = String::new();
+        if kms::replicate_key_id() {
+            key_id = obj_info.kms_key_id();
         }
 
-        let sseEnc = encrypt::NewSSEKMS(&keyID, None)?;
-        putOpts.ServerSideEncryption = Some(sseEnc);
+        let sse_enc = encrypt::new_ssekms(&key_id, None)?;
+        put_opts.server_side_encryption = Some(sse_enc);
     }
-    Ok((putOpts, isMP))
+    Ok((put_opts, is_mp))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub(crate) struct replicationAction(pub &'static str);
+pub(crate) struct ReplicationAction(pub &'static str);
 
-pub(crate) const replicateMetadata: replicationAction = replicationAction("metadata");
+pub(crate) const REPLICATE_METADATA: ReplicationAction = ReplicationAction("metadata");

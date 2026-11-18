@@ -3,7 +3,7 @@ use crate::common::*;
 use crate::fake::{Fake, Resp};
 use crate::memstore::MemS3;
 use s3lite_s3client::{ListArgs};
-use s3lite_s3client::{ListObjectsOptions, ObjectInfo, RemoveObjectsOptions, ToErrorResponse};
+use s3lite_s3client::{ListObjectsOptions, ObjectInfo, RemoveObjectsOptions, to_error_response};
 use tokio::sync::mpsc;
 
 async fn collect(mut rx: mpsc::Receiver<ObjectInfo>) -> Vec<ObjectInfo> {
@@ -15,7 +15,7 @@ async fn collect(mut rx: mpsc::Receiver<ObjectInfo>) -> Vec<ObjectInfo> {
 }
 
 fn keys(v: &[ObjectInfo]) -> Vec<String> {
-    v.iter().map(|o| o.Key.clone()).collect()
+    v.iter().map(|o| o.key.clone()).collect()
 }
 
 async fn populated() -> MemS3 {
@@ -31,12 +31,12 @@ async fn recursive_listing_pages_through_all_keys() {
     let s3 = populated().await;
     s3.state.lock().unwrap().page_size = 2;
     let c = client(&s3.fake);
-    let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { Recursive: true, ..Default::default() })).await;
+    let got = collect(c.list_objects(&(), "bucket", ListObjectsOptions { recursive: true, ..Default::default() })).await;
     assert_eq!(keys(&got), ["a.txt", "dir/b.txt", "dir/c.txt", "dir/sub/d.txt", "e.txt", "space key.txt", "z/"]);
-    assert!(got.iter().all(|o| o.Err.is_none()));
-    assert_eq!(got[0].Size, 5);
-    assert_eq!(got[0].StorageClass, "STANDARD");
-    assert_eq!(got[0].ETag.len(), 32);
+    assert!(got.iter().all(|o| o.err.is_none()));
+    assert_eq!(got[0].size, 5);
+    assert_eq!(got[0].storage_class, "STANDARD");
+    assert_eq!(got[0].e_tag.len(), 32);
     let requests = s3.fake.requests();
     assert_eq!(requests.len(), 4, "7 keys in pages of 2");
     assert_eq!(requests[0].q("list-type"), Some("2"));
@@ -50,15 +50,15 @@ async fn recursive_listing_pages_through_all_keys() {
 async fn non_recursive_listing_returns_common_prefixes() {
     let s3 = populated().await;
     let c = client(&s3.fake);
-    let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions::default())).await;
+    let got = collect(c.list_objects(&(), "bucket", ListObjectsOptions::default())).await;
     assert_eq!(keys(&got), ["a.txt", "e.txt", "space key.txt", "dir/", "z/"], "objects first, then the common prefixes");
     assert_eq!(s3.fake.last().q("delimiter"), Some("/"));
-    let sub = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { Prefix: "dir/".into(), MaxKeys: 10, ..Default::default() })).await;
+    let sub = collect(c.list_objects(&(), "bucket", ListObjectsOptions { prefix: "dir/".into(), max_keys: 10, ..Default::default() })).await;
     assert_eq!(keys(&sub), ["dir/b.txt", "dir/c.txt", "dir/sub/"]);
     let r = s3.fake.last();
     assert_eq!((r.q("prefix"), r.q("max-keys"), r.q("metadata")), (Some("dir/"), Some("10"), None), "no extension flag is sent");
     // start-after only on the first request
-    let after = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { Recursive: true, StartAfter: "dir/c.txt".into(), ..Default::default() })).await;
+    let after = collect(c.list_objects(&(), "bucket", ListObjectsOptions { recursive: true, start_after: "dir/c.txt".into(), ..Default::default() })).await;
     assert_eq!(keys(&after), ["dir/sub/d.txt", "e.txt", "space key.txt", "z/"]);
     assert_eq!(s3.fake.last().q("start-after"), Some("dir/c.txt"));
 }
@@ -68,7 +68,7 @@ async fn v1_listing_follows_markers() {
     let s3 = populated().await;
     s3.state.lock().unwrap().page_size = 3;
     let c = client(&s3.fake);
-    let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { UseV1: true, Recursive: true, MaxKeys: 3, StartAfter: String::new(), ..Default::default() })).await;
+    let got = collect(c.list_objects(&(), "bucket", ListObjectsOptions { use_v1: true, recursive: true, max_keys: 3, start_after: String::new(), ..Default::default() })).await;
     assert_eq!(got.len(), 7);
     let reqs = s3.fake.requests();
     assert!(reqs[0].q("list-type").is_none());
@@ -83,19 +83,19 @@ async fn versioned_listing_marks_delete_markers_and_prefixes() {
     let last = "<ListVersionsResult><IsTruncated>false</IsTruncated><Version><Key>k3</Key><VersionId>v3</VersionId></Version></ListVersionsResult>";
     let fake = Fake::start(move |r| if r.q("key-marker").is_some() { Resp::xml(200, last) } else { Resp::xml(200, body) }).await;
     let c = client(&fake);
-    let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { WithVersions: true, MaxKeys: 5, Recursive: true, ..Default::default() })).await;
+    let got = collect(c.list_objects(&(), "bucket", ListObjectsOptions { with_versions: true, max_keys: 5, recursive: true, ..Default::default() })).await;
     assert_eq!(keys(&got), ["k1", "k1", "p/", "k3"]);
-    assert_eq!((got[0].VersionID.as_str(), got[0].IsLatest, got[0].IsDeleteMarker), ("v1", true, false));
-    assert_eq!(got[0].UserMetadata.get("X-Amz-Meta-A").map(String::as_str), Some("b"));
-    assert_eq!(got[0].UserTags.get("t").map(String::as_str), Some("1"));
-    assert_eq!(got[0].ChecksumSHA256, "c");
-    assert!(got[1].IsDeleteMarker);
+    assert_eq!((got[0].version_id.as_str(), got[0].is_latest, got[0].is_delete_marker), ("v1", true, false));
+    assert_eq!(got[0].user_metadata.get("X-Amz-Meta-A").map(String::as_str), Some("b"));
+    assert_eq!(got[0].user_tags.get("t").map(String::as_str), Some("1"));
+    assert_eq!(got[0].checksum_sha256, "c");
+    assert!(got[1].is_delete_marker);
     let reqs = fake.requests();
     assert!(reqs[0].has_query("versions") && reqs[0].q("max-keys") == Some("5") && reqs[0].q("metadata").is_none());
     assert_eq!((reqs[1].q("key-marker"), reqs[1].q("version-id-marker")), (Some("k2"), Some("vm")));
     // truncated without markers stops instead of looping
     let stuck = constant(Resp::xml(200, "<ListVersionsResult><IsTruncated>true</IsTruncated><Version><Key>a</Key></Version></ListVersionsResult>")).await;
-    assert_eq!(collect(client(&stuck).ListObjects(&(), "bucket", ListObjectsOptions { WithVersions: true, ..Default::default() })).await.len(), 1);
+    assert_eq!(collect(client(&stuck).list_objects(&(), "bucket", ListObjectsOptions { with_versions: true, ..Default::default() })).await.len(), 1);
     assert_eq!(stuck.count(), 1);
 }
 
@@ -103,28 +103,28 @@ async fn versioned_listing_marks_delete_markers_and_prefixes() {
 async fn listing_errors_arrive_as_a_final_item() {
     let fake = constant(Resp::error(403, "AccessDenied", "denied")).await;
     let c = client(&fake);
-    let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions::default())).await;
+    let got = collect(c.list_objects(&(), "bucket", ListObjectsOptions::default())).await;
     assert_eq!(got.len(), 1);
-    assert_eq!(ToErrorResponse(got[0].Err.as_ref().unwrap()).Code, "AccessDenied");
-    let bad = collect(c.ListObjects(&(), "x", ListObjectsOptions::default())).await;
-    assert_eq!(ToErrorResponse(bad[0].Err.as_ref().unwrap()).Code, "InvalidBucketName");
-    let long = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { Prefix: "p".repeat(1025), ..Default::default() })).await;
-    assert!(long[0].Err.is_some());
+    assert_eq!(to_error_response(got[0].err.as_ref().unwrap()).code, "AccessDenied");
+    let bad = collect(c.list_objects(&(), "x", ListObjectsOptions::default())).await;
+    assert_eq!(to_error_response(bad[0].err.as_ref().unwrap()).code, "InvalidBucketName");
+    let long = collect(c.list_objects(&(), "bucket", ListObjectsOptions { prefix: "p".repeat(1025), ..Default::default() })).await;
+    assert!(long[0].err.is_some());
     // malformed bodies
     let junk = constant(Resp::ok().body(b"<<")).await;
-    let got = collect(client(&junk).ListObjects(&(), "bucket", ListObjectsOptions::default())).await;
-    assert!(got[0].Err.is_some());
-    let got = collect(client(&junk).ListObjects(&(), "bucket", ListObjectsOptions { WithVersions: true, ..Default::default() })).await;
-    assert!(got[0].Err.is_some());
+    let got = collect(client(&junk).list_objects(&(), "bucket", ListObjectsOptions::default())).await;
+    assert!(got[0].err.is_some());
+    let got = collect(client(&junk).list_objects(&(), "bucket", ListObjectsOptions { with_versions: true, ..Default::default() })).await;
+    assert!(got[0].err.is_some());
     // an error document with status 200
     let inline = constant(Resp::xml(200, "<Error><Code>SlowDown</Code><Message>later</Message></Error>")).await;
-    let got = collect(client(&inline).ListObjects(&(), "bucket", ListObjectsOptions::default())).await;
-    let e = ToErrorResponse(got[0].Err.as_ref().unwrap());
-    assert_eq!((e.Code.as_str(), e.StatusCode), ("SlowDown", 200));
+    let got = collect(client(&inline).list_objects(&(), "bucket", ListObjectsOptions::default())).await;
+    let e = to_error_response(got[0].err.as_ref().unwrap());
+    assert_eq!((e.code.as_str(), e.status_code), ("SlowDown", 200));
     // a truncated response body
     let cut = constant(Resp { truncate: true, ..Resp::xml(200, "<ListBucketResult>") }).await;
-    let got = collect(client(&cut).ListObjects(&(), "bucket", ListObjectsOptions::default())).await;
-    assert!(got[0].Err.is_some());
+    let got = collect(client(&cut).list_objects(&(), "bucket", ListObjectsOptions::default())).await;
+    assert!(got[0].err.is_some());
 }
 
 #[tokio::test]
@@ -132,7 +132,7 @@ async fn dropping_the_receiver_stops_the_listing_task() {
     let s3 = populated().await;
     s3.state.lock().unwrap().page_size = 1;
     let c = client(&s3.fake);
-    let mut rx = c.ListObjects(&(), "bucket", ListObjectsOptions { Recursive: true, ..Default::default() });
+    let mut rx = c.list_objects(&(), "bucket", ListObjectsOptions { recursive: true, ..Default::default() });
     assert!(rx.recv().await.is_some());
     drop(rx);
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -142,30 +142,30 @@ async fn dropping_the_receiver_stops_the_listing_task() {
 #[tokio::test]
 async fn core_listing_returns_raw_pages() {
     let s3 = populated().await;
-    let core = s3lite_s3client::NewCore(&s3.fake.host(), s3lite_s3client::Options::<()> { Creds: s3lite_s3client::credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), ..Default::default() }).unwrap();
-    let v1 = core.ListObjects("bucket", ListArgs { prefix: "dir/", marker: "", delimiter: "/", maxKeys: 2 }).await.unwrap();
-    assert_eq!(v1.Contents.len(), 2);
-    assert!(v1.IsTruncated);
-    assert_eq!(v1.NextContinuationToken, "dir/c.txt", "NextMarker of v1");
-    assert_eq!(v1.CommonPrefixes.len(), 0);
+    let core = s3lite_s3client::new_core(&s3.fake.host(), s3lite_s3client::Options::<()> { creds: s3lite_s3client::credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), ..Default::default() }).unwrap();
+    let v1 = core.list_objects("bucket", ListArgs { prefix: "dir/", marker: "", delimiter: "/", max_keys: 2 }).await.unwrap();
+    assert_eq!(v1.contents.len(), 2);
+    assert!(v1.is_truncated);
+    assert_eq!(v1.next_continuation_token, "dir/c.txt", "NextMarker of v1");
+    assert_eq!(v1.common_prefixes.len(), 0);
     let r = s3.fake.last();
     assert_eq!((r.q("prefix"), r.q("delimiter"), r.q("max-keys"), r.q("marker")), (Some("dir/"), Some("/"), Some("2"), Some("")));
-    let v2 = core.ListObjectsV2("bucket", "", "", "", "/", 0).await.unwrap();
-    assert_eq!(v2.Name, "b");
-    assert_eq!(v2.EncodingType, "url");
-    assert_eq!(v2.CommonPrefixes.iter().map(|p| p.Prefix.as_str()).collect::<Vec<_>>(), ["dir/", "z/"]);
-    let page = core.ListObjectsV2("bucket", "", "a.txt", "a.txt", "", 1).await.unwrap();
+    let v2 = core.list_objects_v2("bucket", "", "", "", "/", 0).await.unwrap();
+    assert_eq!(v2.name, "b");
+    assert_eq!(v2.encoding_type, "url");
+    assert_eq!(v2.common_prefixes.iter().map(|p| p.prefix.as_str()).collect::<Vec<_>>(), ["dir/", "z/"]);
+    let page = core.list_objects_v2("bucket", "", "a.txt", "a.txt", "", 1).await.unwrap();
     let r = s3.fake.last();
     assert_eq!((r.q("continuation-token"), r.q("start-after"), r.q("max-keys")), (Some("a.txt"), Some("a.txt"), Some("1")));
-    assert!(page.IsTruncated);
-    assert!(core.ListObjects("x", ListArgs { prefix: "", marker: "", delimiter: "", maxKeys: 0 }).await.is_err());
-    assert!(core.ListObjectsV2("x", "", "", "", "", 0).await.is_err());
+    assert!(page.is_truncated);
+    assert!(core.list_objects("x", ListArgs { prefix: "", marker: "", delimiter: "", max_keys: 0 }).await.is_err());
+    assert!(core.list_objects_v2("x", "", "", "", "", 0).await.is_err());
     // decoding of url encoded keys, v1 NextMarker fallback to the last key or prefix
     let enc = constant(Resp::xml(200, "<ListBucketResult><EncodingType>url</EncodingType><Prefix>a%2B+b</Prefix><Delimiter>%2F</Delimiter><StartAfter>s%20t</StartAfter><IsTruncated>true</IsTruncated><Contents><Key>a%20b%2Bc</Key></Contents><CommonPrefixes><Prefix>zz%2F</Prefix></CommonPrefixes></ListBucketResult>")).await;
-    let core = s3lite_s3client::NewCore(&enc.host(), s3lite_s3client::Options::<()> { Creds: s3lite_s3client::credentials::NewStaticV4(AK, SK, ""), Region: "us-east-1".into(), ..Default::default() }).unwrap();
-    let r = core.ListObjects("bucket", ListArgs { prefix: "", marker: "", delimiter: "", maxKeys: 0 }).await.unwrap();
-    assert_eq!((r.Prefix.as_str(), r.Delimiter.as_str(), r.StartAfter.as_str(), r.Contents[0].Key.as_str()), ("a+ b", "/", "s t", "a b+c"));
-    assert_eq!(r.NextContinuationToken, "zz/", "the greater of last key and last prefix");
+    let core = s3lite_s3client::new_core(&enc.host(), s3lite_s3client::Options::<()> { creds: s3lite_s3client::credentials::new_static_v4(AK, SK, ""), region: "us-east-1".into(), ..Default::default() }).unwrap();
+    let r = core.list_objects("bucket", ListArgs { prefix: "", marker: "", delimiter: "", max_keys: 0 }).await.unwrap();
+    assert_eq!((r.prefix.as_str(), r.delimiter.as_str(), r.start_after.as_str(), r.contents[0].key.as_str()), ("a+ b", "/", "s t", "a b+c"));
+    assert_eq!(r.next_continuation_token, "zz/", "the greater of last key and last prefix");
 }
 
 #[tokio::test]
@@ -174,13 +174,13 @@ async fn multi_delete_batches_keys_and_reports_per_key_errors() {
     let c = client(&s3.fake);
     let (tx, rx) = mpsc::channel(10);
     for k in ["a.txt", "fail-1", "e.txt"] {
-        tx.send(ObjectInfo { Key: k.into(), VersionID: if k == "e.txt" { "v9".into() } else { String::new() }, ..Default::default() }).await.unwrap();
+        tx.send(ObjectInfo { key: k.into(), version_id: if k == "e.txt" { "v9".into() } else { String::new() }, ..Default::default() }).await.unwrap();
     }
     drop(tx);
-    let mut errs = c.RemoveObjects(&(), "bucket", rx, RemoveObjectsOptions { GovernanceBypass: true });
+    let mut errs = c.remove_objects(&(), "bucket", rx, RemoveObjectsOptions { governance_bypass: true });
     let first = errs.recv().await.unwrap();
-    assert_eq!(first.ObjectName, "fail-1");
-    assert_eq!(ToErrorResponse(first.Err.as_ref().unwrap()).Code, "AccessDenied");
+    assert_eq!(first.object_name, "fail-1");
+    assert_eq!(to_error_response(first.err.as_ref().unwrap()).code, "AccessDenied");
     assert!(errs.recv().await.is_none());
     let r = s3.fake.last();
     assert_eq!((r.method.as_str(), r.has_query("delete"), r.header("x-amz-bypass-governance-retention")), ("POST", true, Some("true")));
@@ -190,13 +190,13 @@ async fn multi_delete_batches_keys_and_reports_per_key_errors() {
     // invalid bucket
     let (tx, rx) = mpsc::channel(1);
     drop(tx);
-    let mut errs = c.RemoveObjects(&(), "x", rx, RemoveObjectsOptions::default());
-    assert_eq!(ToErrorResponse(errs.recv().await.unwrap().Err.as_ref().unwrap()).Code, "InvalidBucketName");
+    let mut errs = c.remove_objects(&(), "x", rx, RemoveObjectsOptions::default());
+    assert_eq!(to_error_response(errs.recv().await.unwrap().err.as_ref().unwrap()).code, "InvalidBucketName");
     // an empty channel sends nothing
     let (tx, rx) = mpsc::channel(1);
     drop(tx);
     let before = s3.fake.count();
-    let mut errs = c.RemoveObjects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    let mut errs = c.remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
     assert!(errs.recv().await.is_none());
     assert_eq!(s3.fake.count(), before);
 }
@@ -207,31 +207,31 @@ async fn multi_delete_failures_are_reported_for_every_key_of_the_batch() {
     let c = client(&down);
     let (tx, rx) = mpsc::channel(4);
     for k in ["a", "b"] {
-        tx.send(ObjectInfo { Key: k.into(), ..Default::default() }).await.unwrap();
+        tx.send(ObjectInfo { key: k.into(), ..Default::default() }).await.unwrap();
     }
     drop(tx);
-    let mut errs = c.RemoveObjects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    let mut errs = c.remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
     let mut names = Vec::new();
     while let Some(e) = errs.recv().await {
-        assert!(e.Err.unwrap().to_string().contains("boom"));
-        names.push(e.ObjectName);
+        assert!(e.err.unwrap().to_string().contains("boom"));
+        names.push(e.object_name);
     }
     assert_eq!(names, ["a", "b"]);
     for (resp, what) in [(Resp::ok().body(b"<<"), "xml"), (Resp::ok().body(b""), "empty")] {
         let fake = constant(resp).await;
         let (tx, rx) = mpsc::channel(1);
-        tx.send(ObjectInfo { Key: "k".into(), ..Default::default() }).await.unwrap();
+        tx.send(ObjectInfo { key: "k".into(), ..Default::default() }).await.unwrap();
         drop(tx);
-        let mut errs = client(&fake).RemoveObjects(&(), "bucket", rx, RemoveObjectsOptions::default());
+        let mut errs = client(&fake).remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
         let got = errs.recv().await;
-        assert!(got.is_some_and(|g| g.ObjectName == "k"), "{}", what);
+        assert!(got.is_some_and(|g| g.object_name == "k"), "{}", what);
     }
     let cut = constant(Resp { truncate: true, ..Resp::xml(200, "<DeleteResult>") }).await;
     let (tx, rx) = mpsc::channel(1);
-    tx.send(ObjectInfo { Key: "k".into(), ..Default::default() }).await.unwrap();
+    tx.send(ObjectInfo { key: "k".into(), ..Default::default() }).await.unwrap();
     drop(tx);
-    let mut errs = client(&cut).RemoveObjects(&(), "bucket", rx, RemoveObjectsOptions::default());
-    assert_eq!(errs.recv().await.unwrap().ObjectName, "k");
+    let mut errs = client(&cut).remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    assert_eq!(errs.recv().await.unwrap().object_name, "k");
 }
 
 #[tokio::test]
@@ -241,10 +241,10 @@ async fn large_delete_batches_are_split_at_one_thousand_keys() {
     let (tx, rx) = mpsc::channel(64);
     let feeder = tokio::spawn(async move {
         for i in 0..1500 {
-            tx.send(ObjectInfo { Key: format!("k{i}"), ..Default::default() }).await.unwrap();
+            tx.send(ObjectInfo { key: format!("k{i}"), ..Default::default() }).await.unwrap();
         }
     });
-    let mut errs = c.RemoveObjects(&(), "bucket", rx, RemoveObjectsOptions::default());
+    let mut errs = c.remove_objects(&(), "bucket", rx, RemoveObjectsOptions::default());
     assert!(errs.recv().await.is_none());
     feeder.await.unwrap();
     let posts: Vec<_> = s3.fake.requests().into_iter().filter(|r| r.has_query("delete")).collect();

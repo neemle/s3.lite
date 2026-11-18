@@ -17,30 +17,30 @@ use crate::pkg::net as xnet;
 use crate::pkg::quick;
 use crate::domain::kernel::pathx;
 
-pub(crate) fn LoadWith<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, configFile: &str, data: &mut T) -> Result<quick::Config> {
-    quick::LoadConfig(configFile, &cfg.etcd_client.read().clone(), data)
+pub(crate) fn load_with<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, config_file: &str, data: &mut T) -> Result<quick::Config> {
+    quick::load_config(config_file, &cfg.etcd_client.read().clone(), data)
 }
 
 
-pub(crate) async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<config::Config> {
+pub(crate) async fn read_config_without_migrate_with(app: &AppState, ctx: &Ctx, obj_api: &dyn ObjectLayer) -> Result<config::Config> {
     let auth = AuthCtx::of(app);
     // Construct path to config.json for the given bucket.
-    let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
+    let config_file = pathx::join(&[SYS_CONFIG_PREFIX, SYS_CONFIG_FILE]);
 
-    let configFiles: Vec<String> = vec![
-        getConfigFile(&app.rt),
-        getConfigFile(&app.rt) + ".deprecated",
-        configFile.clone(),
+    let config_files: Vec<String> = vec![
+        get_config_file(&app.rt),
+        get_config_file(&app.rt) + ".deprecated",
+        config_file.clone(),
     ];
 
     // newServerCfg := func() (config.Config, error)
-    macro_rules! newServerCfg {
+    macro_rules! new_server_cfg {
         () => {{
             // Initialize server config.
-            let srvCfg = newServerConfig();
+            let srv_cfg = new_server_config();
 
-            return match saveServerConfigWith(&auth.cfg, ctx, objAPI, &srvCfg).await {
-                Ok(()) => Ok(srvCfg),
+            return match save_server_config_with(&auth.cfg, ctx, obj_api, &srv_cfg).await {
+                Ok(()) => Ok(srv_cfg),
                 Err(e) => Err(e),
             };
         }};
@@ -49,11 +49,11 @@ pub(crate) async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objA
     let mut data: Vec<u8> = Vec::new();
     let mut err: Option<Error> = None;
 
-    let mut cfg = serverConfigV33::default();
-    for cfgFile in configFiles.iter() {
+    let mut cfg = ServerConfigV33::default();
+    for cfg_file in config_files.iter() {
         err = None;
-        if let Err(e) = LoadWith(auth.cfg, cfgFile, &mut cfg) {
-            if !osIsNotExist(&e) && !osIsPermission(&e) {
+        if let Err(e) = load_with(auth.cfg, cfg_file, &mut cfg) {
+            if !os_is_not_exist(&e) && !os_is_permission(&e) {
                 return Err(e);
             }
             err = Some(e);
@@ -63,24 +63,24 @@ pub(crate) async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objA
         break;
     }
     if let Some(e) = &err
-        && osIsPermission(e) {
-            logger::Info(&format!("Older config found but is not readable {e}, proceeding to read config from other places"), &[]);
+        && os_is_permission(e) {
+            logger::info(&format!("Older config found but is not readable {e}, proceeding to read config from other places"), &[]);
         }
-    if err.as_ref().is_some_and(|e| osIsNotExist(e) || osIsPermission(e)) || data.is_empty() {
-        data = match readConfig(&GlobalContext, &objAPI, &configFile).await {
+    if err.as_ref().is_some_and(|e| os_is_not_exist(e) || os_is_permission(e)) || data.is_empty() {
+        data = match read_config(&GLOBAL_CONTEXT, &obj_api, &config_file).await {
             Ok(d) => d,
             Err(e) => {
                 // when config.json is not found, then we freshly initialize.
                 if s3lite_errkit::has(&e, &ConfigError::NotFound) {
-                    newServerCfg!();
+                    new_server_cfg!();
                 }
                 return Err(e);
             }
         };
 
-        data = decryptDataWith(&auth, ctx, &data, &configFile).await?;
+        data = decrypt_data_with(&auth, ctx, &data, &config_file).await?;
 
-        if let Ok(newCfg) = readServerConfigWith(app, &GlobalContext, objAPI, &data).await { return Ok(newCfg) }
+        if let Ok(new_cfg) = read_server_config_with(app, &GLOBAL_CONTEXT, obj_api, &data).await { return Ok(new_cfg) }
 
         // Read older `.minio.sys/config/config.json`, if not
         // possible just fail.
@@ -88,99 +88,99 @@ pub(crate) async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objA
         // maps as null); serde would reject it, so drop the nulls before decoding.
         let parsed = serde_json::from_slice::<serde_json::Value>(&data).and_then(|mut v| {
             strip_json_nulls(&mut v);
-            serde_json::from_value::<serverConfigV33>(v)
+            serde_json::from_value::<ServerConfigV33>(v)
         });
         match parsed {
             Ok(c) => cfg = c,
             Err(_) => {
                 // Unable to parse old JSON simply re-initialize a new one.
-                newServerCfg!();
+                new_server_cfg!();
             }
         }
     }
 
-    if !auth.iam.cred_via_env.load(Ordering::SeqCst) && cfg.Credential.IsValid() {
+    if !auth.iam.cred_via_env.load(Ordering::SeqCst) && cfg.credential.is_valid() {
         // Preserve older credential if we do not have
         // root credentials set via environment variable.
-        *auth.iam.active_cred.write() = cfg.Credential.clone();
+        *auth.iam.active_cred.write() = cfg.credential.clone();
     }
 
     // Init compression config. For future migration, Compression config needs to be copied over from previous version.
-    match cfg.Version.as_str() {
+    match cfg.version.as_str() {
         "29" => {
             // V29 -> V30
-            cfg.Compression.Enabled = false;
-            cfg.Compression.Extensions = compress::DefaultExtensions.split(config::ValueSeparator).map(std::string::ToString::to_string).collect();
-            cfg.Compression.MimeTypes = compress::DefaultMimeTypes.split(config::ValueSeparator).map(std::string::ToString::to_string).collect();
+            cfg.compression.enabled = false;
+            cfg.compression.extensions = compress::DEFAULT_EXTENSIONS.split(config::VALUE_SEPARATOR).map(std::string::ToString::to_string).collect();
+            cfg.compression.mime_types = compress::DEFAULT_MIME_TYPES.split(config::VALUE_SEPARATOR).map(std::string::ToString::to_string).collect();
         }
         "30" => {
             // V30 -> V31
-            cfg.OpenID = openid::Config::default();
-            cfg.Policy.OPA = opa::Args {
-                URL: Some(xnet::URL::default()),
-                AuthToken: String::new(),
+            cfg.open_id = openid::Config::default();
+            cfg.policy.opa = opa::Args {
+                url: Some(xnet::URL::default()),
+                auth_token: String::new(),
                 ..Default::default()
             };
         }
         "31" => {
             // V31 -> V32
-            cfg.Notify.NSQ = HashMap::new();
-            cfg.Notify.NSQ.insert("1".to_string(), target::NSQArgs::default());
+            cfg.notify.nsq = HashMap::new();
+            cfg.notify.nsq.insert("1".to_string(), target::NSQArgs::default());
         }
         _ => {}
     }
 
     // Move to latest.
-    cfg.Version = "33".to_string();
+    cfg.version = "33".to_string();
 
-    let mut newCfg = newServerConfig();
+    let mut new_cfg = new_server_config();
 
-    config::SetRegion(&mut newCfg, &cfg.Region);
-    storageclass::SetStorageClass(&mut newCfg, &cfg.StorageClass);
+    config::set_region(&mut new_cfg, &cfg.region);
+    storageclass::set_storage_class(&mut new_cfg, &cfg.storage_class);
 
-    for (k, loggerArgs) in cfg.Logger.HTTP.iter() {
-        logger::SetLoggerHTTP(&mut newCfg, k, loggerArgs.clone());
+    for (k, logger_args) in cfg.logger.http.iter() {
+        logger::set_logger_http(&mut new_cfg, k, logger_args.clone());
     }
-    for (k, auditArgs) in cfg.Logger.AuditWebhook.iter() {
-        logger::SetLoggerHTTPAudit(&mut newCfg, k, auditArgs.clone());
-    }
-
-    xldap::SetIdentityLDAP(&mut newCfg, cfg.LDAPServerConfig.clone());
-    opa::SetPolicyOPAConfig(&mut newCfg, &cfg.Policy.OPA);
-    compress::SetCompressionConfig(&mut newCfg, cfg.Compression.clone());
-
-    for (k, args) in cfg.Notify.AMQP.iter() {
-        let _ = notify::SetNotifyAMQP(&mut newCfg, k, args.clone()); // Go ignores the returned error
-    }
-    for (k, args) in cfg.Notify.Elasticsearch.iter() {
-        let _ = notify::SetNotifyES(&mut newCfg, k, args.clone()); // Go ignores the returned error
-    }
-    for (k, args) in cfg.Notify.Kafka.iter() {
-        let _ = notify::SetNotifyKafka(&mut newCfg, k, args.clone()); // Go ignores the returned error
-    }
-    for (k, args) in cfg.Notify.MQTT.iter() {
-        let _ = notify::SetNotifyMQTT(&mut newCfg, k, args.clone()); // Go ignores the returned error
-    }
-    for (k, args) in cfg.Notify.MySQL.iter() {
-        notify::SetNotifyMySQL(&mut newCfg, k, args.clone())?;
-    }
-    for (k, args) in cfg.Notify.NATS.iter() {
-        let _ = notify::SetNotifyNATS(&mut newCfg, k, args.clone()); // Go ignores the returned error
-    }
-    for (k, args) in cfg.Notify.NSQ.iter() {
-        let _ = notify::SetNotifyNSQ(&mut newCfg, k, args.clone()); // Go ignores the returned error
-    }
-    for (k, args) in cfg.Notify.PostgreSQL.iter() {
-        notify::SetNotifyPostgres(&mut newCfg, k, args.clone())?;
-    }
-    for (k, args) in cfg.Notify.Redis.iter() {
-        let _ = notify::SetNotifyRedis(&mut newCfg, k, args.clone()); // Go ignores the returned error
-    }
-    for (k, args) in cfg.Notify.Webhook.iter() {
-        let _ = notify::SetNotifyWebhook(&mut newCfg, k, args.clone()); // Go ignores the returned error
+    for (k, audit_args) in cfg.logger.audit_webhook.iter() {
+        logger::set_logger_http_audit(&mut new_cfg, k, audit_args.clone());
     }
 
-    Ok(newCfg)
+    xldap::set_identity_ldap(&mut new_cfg, cfg.ldap_server_config.clone());
+    opa::set_policy_opa_config(&mut new_cfg, &cfg.policy.opa);
+    compress::set_compression_config(&mut new_cfg, cfg.compression.clone());
+
+    for (k, args) in cfg.notify.amqp.iter() {
+        let _ = notify::set_notify_amqp(&mut new_cfg, k, args.clone()); // Go ignores the returned error
+    }
+    for (k, args) in cfg.notify.elasticsearch.iter() {
+        let _ = notify::set_notify_es(&mut new_cfg, k, args.clone()); // Go ignores the returned error
+    }
+    for (k, args) in cfg.notify.kafka.iter() {
+        let _ = notify::set_notify_kafka(&mut new_cfg, k, args.clone()); // Go ignores the returned error
+    }
+    for (k, args) in cfg.notify.mqtt.iter() {
+        let _ = notify::set_notify_mqtt(&mut new_cfg, k, args.clone()); // Go ignores the returned error
+    }
+    for (k, args) in cfg.notify.my_sql.iter() {
+        notify::set_notify_my_sql(&mut new_cfg, k, args.clone())?;
+    }
+    for (k, args) in cfg.notify.nats.iter() {
+        let _ = notify::set_notify_nats(&mut new_cfg, k, args.clone()); // Go ignores the returned error
+    }
+    for (k, args) in cfg.notify.nsq.iter() {
+        let _ = notify::set_notify_nsq(&mut new_cfg, k, args.clone()); // Go ignores the returned error
+    }
+    for (k, args) in cfg.notify.postgre_sql.iter() {
+        notify::set_notify_postgres(&mut new_cfg, k, args.clone())?;
+    }
+    for (k, args) in cfg.notify.redis.iter() {
+        let _ = notify::set_notify_redis(&mut new_cfg, k, args.clone()); // Go ignores the returned error
+    }
+    for (k, args) in cfg.notify.webhook.iter() {
+        let _ = notify::set_notify_webhook(&mut new_cfg, k, args.clone()); // Go ignores the returned error
+    }
+
+    Ok(new_cfg)
 }
 
 /// strip_json_nulls removes every `null` object member (recursively): encoding/json treats them as no-ops.

@@ -7,31 +7,31 @@ use crate::internal::config::{KV, KVS};
 use crate::internal::logger::target::http;
 
 // Legacy envs
-pub(crate) const legacyEnvAuditLoggerHTTPEndpoint: &str = "S3LITE_AUDIT_LOGGER_HTTP_ENDPOINT";
-pub(crate) const legacyEnvLoggerHTTPEndpoint: &str = "S3LITE_LOGGER_HTTP_ENDPOINT";
+pub(crate) const LEGACY_ENV_AUDIT_LOGGER_HTTP_ENDPOINT: &str = "S3LITE_AUDIT_LOGGER_HTTP_ENDPOINT";
+pub(crate) const LEGACY_ENV_LOGGER_HTTP_ENDPOINT: &str = "S3LITE_LOGGER_HTTP_ENDPOINT";
 
 // SetLoggerHTTPAudit - helper for migrating older config to newer KV format.
-pub fn SetLoggerHTTPAudit(scfg: &mut config::Config, k: &str, args: http::Config) {
-    if !args.Enabled {
+pub fn set_logger_http_audit(scfg: &mut config::Config, k: &str, args: http::Config) {
+    if !args.enabled {
         // Do not enable audit targets, if not enabled
         return;
     }
-    scfg.entry(config::AuditWebhookSubSys.to_string()).or_default().insert(
+    scfg.entry(config::AUDIT_WEBHOOK_SUB_SYS.to_string()).or_default().insert(
         k.to_string(),
         KVS(vec![
             KV {
-                Key: config::Enable.to_string(),
-                Value: config::EnableOn.to_string(),
+                key: config::ENABLE.to_string(),
+                value: config::ENABLE_ON.to_string(),
                 ..Default::default()
             },
             KV {
-                Key: Endpoint.to_string(),
-                Value: args.Endpoint.as_ref().map(s3lite_kernel::domain::kernel::net::URL::String).unwrap_or_default(),
+                key: ENDPOINT.to_string(),
+                value: args.endpoint.as_ref().map(s3lite_kernel::domain::kernel::net::URL::string).unwrap_or_default(),
                 ..Default::default()
             },
             KV {
-                Key: AuthToken.to_string(),
-                Value: args.AuthToken,
+                key: AUTH_TOKEN.to_string(),
+                value: args.auth_token,
                 ..Default::default()
             },
         ]),
@@ -39,28 +39,28 @@ pub fn SetLoggerHTTPAudit(scfg: &mut config::Config, k: &str, args: http::Config
 }
 
 // SetLoggerHTTP helper for migrating older config to newer KV format.
-pub fn SetLoggerHTTP(scfg: &mut config::Config, k: &str, args: http::Config) {
-    if !args.Enabled {
+pub fn set_logger_http(scfg: &mut config::Config, k: &str, args: http::Config) {
+    if !args.enabled {
         // Do not enable logger http targets, if not enabled
         return;
     }
 
-    scfg.entry(config::LoggerWebhookSubSys.to_string()).or_default().insert(
+    scfg.entry(config::LOGGER_WEBHOOK_SUB_SYS.to_string()).or_default().insert(
         k.to_string(),
         KVS(vec![
             KV {
-                Key: config::Enable.to_string(),
-                Value: config::EnableOn.to_string(),
+                key: config::ENABLE.to_string(),
+                value: config::ENABLE_ON.to_string(),
                 ..Default::default()
             },
             KV {
-                Key: Endpoint.to_string(),
-                Value: args.Endpoint.as_ref().map(s3lite_kernel::domain::kernel::net::URL::String).unwrap_or_default(),
+                key: ENDPOINT.to_string(),
+                value: args.endpoint.as_ref().map(s3lite_kernel::domain::kernel::net::URL::string).unwrap_or_default(),
                 ..Default::default()
             },
             KV {
-                Key: AuthToken.to_string(),
-                Value: args.AuthToken,
+                key: AUTH_TOKEN.to_string(),
+                value: args.auth_token,
                 ..Default::default()
             },
         ]),

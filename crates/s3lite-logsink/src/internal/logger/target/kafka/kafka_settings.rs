@@ -1,5 +1,4 @@
 //! The settings of the Kafka log target that are interpreted here: the SASL mechanism name and the version string.
-#![allow(non_snake_case)]
 use crate::prelude::*;
 use s3lite_kafka::SaslMechanism;
 

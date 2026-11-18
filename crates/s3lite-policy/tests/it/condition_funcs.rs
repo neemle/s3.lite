@@ -4,7 +4,7 @@ use s3lite_policy::domain::policy::condition::*;
 use std::collections::HashMap;
 
 fn strs(vals: &[&str]) -> ValueSet {
-    NewValueSet(vals.iter().map(|v| NewStringValue(v)))
+    new_value_set(vals.iter().map(|v| new_string_value(v)))
 }
 
 fn owned(vals: &[&str]) -> Vec<String> {
@@ -23,7 +23,7 @@ fn rejected(r: Result<Function, String>) -> String {
 }
 
 fn user() -> Key {
-    NewKey(AWSUsername, "")
+    new_key(AWS_USERNAME, "")
 }
 
 fn ev(f: &Function, pairs: &[(&str, &[&str])]) -> bool {
@@ -34,50 +34,50 @@ fn ev(f: &Function, pairs: &[(&str, &[&str])]) -> bool {
 
 #[test]
 fn string_equals_matches_any_value() {
-    let f = func(NewStringEqualsFunc("", user(), &owned(&["alice", "bob"])));
+    let f = func(new_string_equals_func("", user(), &owned(&["alice", "bob"])));
     assert!(ev(&f, &[("username", &["alice"])]));
     assert!(ev(&f, &[("username", &["carol", "bob"])]), "one matching request value is enough");
     assert!(!ev(&f, &[("username", &["carol"])]));
     assert!(!ev(&f, &[]), "no request value, no match");
     assert!(!ev(&f, &[("username", &["ALICE"])]), "case sensitive");
-    assert_eq!(f.name().String(), "StringEquals");
+    assert_eq!(f.name().string(), "StringEquals");
     assert_eq!(f.key(), user());
 }
 
 #[test]
 fn string_qualifiers() {
-    let all = func(NewStringEqualsFunc(forAllValues, user(), &owned(&["alice", "bob"])));
+    let all = func(new_string_equals_func(FOR_ALL_VALUES, user(), &owned(&["alice", "bob"])));
     assert!(ev(&all, &[("username", &["alice", "bob"])]));
     assert!(ev(&all, &[("username", &["alice"])]));
     assert!(!ev(&all, &[("username", &["alice", "carol"])]), "every request value has to be listed");
     assert!(ev(&all, &[]), "ForAllValues holds for an empty request set");
-    assert_eq!(all.name().String(), "ForAllValues:StringEquals");
-    let any = func(NewStringEqualsFunc(forAnyValue, user(), &owned(&["alice"])));
+    assert_eq!(all.name().string(), "ForAllValues:StringEquals");
+    let any = func(new_string_equals_func(FOR_ANY_VALUE, user(), &owned(&["alice"])));
     assert!(ev(&any, &[("username", &["alice", "carol"])]));
     assert!(!ev(&any, &[]));
-    assert!(rejected(NewStringEqualsFunc("ForSome", user(), &owned(&["a"]))).contains("set qualifier"));
+    assert!(rejected(new_string_equals_func("ForSome", user(), &owned(&["a"]))).contains("set qualifier"));
 }
 
 #[test]
 fn string_not_equals_and_ignore_case() {
-    let ne = func(NewStringNotEqualsFunc("", user(), &owned(&["alice"])));
+    let ne = func(new_string_not_equals_func("", user(), &owned(&["alice"])));
     assert!(!ev(&ne, &[("username", &["alice"])]));
     assert!(ev(&ne, &[("username", &["bob"])]));
     assert!(ev(&ne, &[]), "a missing value is not equal");
-    let ic = func(NewStringEqualsIgnoreCaseFunc("", user(), &owned(&["Alice"])));
+    let ic = func(new_string_equals_ignore_case_func("", user(), &owned(&["Alice"])));
     assert!(ev(&ic, &[("username", &["aLICE"])]));
     assert!(!ev(&ic, &[("username", &["bob"])]));
-    let nic = func(NewStringNotEqualsIgnoreCaseFunc("", user(), &owned(&["Alice"])));
+    let nic = func(new_string_not_equals_ignore_case_func("", user(), &owned(&["Alice"])));
     assert!(!ev(&nic, &[("username", &["ALICE"])]));
     assert!(ev(&nic, &[("username", &["bob"])]));
     // Go's simple lower casing: U+0130 maps to a plain 'i'
-    let dotted = func(NewStringEqualsIgnoreCaseFunc("", user(), &owned(&["\u{130}"])));
+    let dotted = func(new_string_equals_ignore_case_func("", user(), &owned(&["\u{130}"])));
     assert!(ev(&dotted, &[("username", &["i"])]));
 }
 
 #[test]
 fn string_values_may_use_policy_variables() {
-    let f = func(NewStringEqualsFunc("", NewKey(S3Prefix, ""), &owned(&["home/${aws:username}/"])));
+    let f = func(new_string_equals_func("", new_key(S3_PREFIX, ""), &owned(&["home/${aws:username}/"])));
     assert!(ev(&f, &[("prefix", &["home/alice/"]), ("username", &["alice"])]));
     assert!(!ev(&f, &[("prefix", &["home/bob/"]), ("username", &["alice"])]));
     // an empty first value and an empty list leave the variable text alone
@@ -87,93 +87,93 @@ fn string_values_may_use_policy_variables() {
 
 #[test]
 fn string_like_uses_wildcards() {
-    let like = func(NewStringLikeFunc("", NewKey(S3Prefix, ""), &owned(&["home/*", "pub?ic"])));
+    let like = func(new_string_like_func("", new_key(S3_PREFIX, ""), &owned(&["home/*", "pub?ic"])));
     assert!(ev(&like, &[("prefix", &["home/alice"])]));
     assert!(ev(&like, &[("prefix", &["public"])]));
     assert!(!ev(&like, &[("prefix", &["other"])]));
     assert!(!ev(&like, &[]));
-    let all = func(NewStringLikeFunc(forAllValues, NewKey(S3Prefix, ""), &owned(&["home/*"])));
+    let all = func(new_string_like_func(FOR_ALL_VALUES, new_key(S3_PREFIX, ""), &owned(&["home/*"])));
     assert!(ev(&all, &[("prefix", &["home/a", "home/b"])]));
     assert!(!ev(&all, &[("prefix", &["home/a", "elsewhere"])]));
     assert!(ev(&all, &[]));
-    let not_like = func(NewStringNotLikeFunc("", NewKey(S3Prefix, ""), &owned(&["home/*"])));
+    let not_like = func(new_string_not_like_func("", new_key(S3_PREFIX, ""), &owned(&["home/*"])));
     assert!(!ev(&not_like, &[("prefix", &["home/a"])]));
     assert!(ev(&not_like, &[("prefix", &["x"])]));
-    let any = func(NewStringLikeFunc(forAnyValue, NewKey(S3Prefix, ""), &owned(&["home/*"])));
+    let any = func(new_string_like_func(FOR_ANY_VALUE, new_key(S3_PREFIX, ""), &owned(&["home/*"])));
     assert!(ev(&any, &[("prefix", &["x", "home/a"])]));
 }
 
 #[test]
 fn string_constructors_from_value_sets() {
-    assert!(newStringEqualsFunc(user(), &strs(&["a"]), "").is_ok());
-    assert!(newStringNotEqualsFunc(user(), &strs(&["a"]), "").is_ok());
-    assert!(newStringEqualsIgnoreCaseFunc(user(), &strs(&["a"]), "").is_ok());
-    assert!(newStringNotEqualsIgnoreCaseFunc(user(), &strs(&["a"]), "").is_ok());
-    assert!(newStringLikeFunc(user(), &strs(&["a"]), "").is_ok());
-    assert!(newStringNotLikeFunc(user(), &strs(&["a"]), "").is_ok());
-    let ints = NewValueSet([NewIntValue(1)]);
-    assert_eq!(rejected(newStringEqualsFunc(user(), &ints, "")), "value must be a string for StringEquals condition");
-    assert_eq!(rejected(newBinaryEqualsFunc(user(), &ints, "")), "value must be a string for BinaryEquals condition");
+    assert!(parse_string_equals_func(user(), &strs(&["a"]), "").is_ok());
+    assert!(parse_string_not_equals_func(user(), &strs(&["a"]), "").is_ok());
+    assert!(parse_string_equals_ignore_case_func(user(), &strs(&["a"]), "").is_ok());
+    assert!(parse_string_not_equals_ignore_case_func(user(), &strs(&["a"]), "").is_ok());
+    assert!(parse_string_like_func(user(), &strs(&["a"]), "").is_ok());
+    assert!(parse_string_not_like_func(user(), &strs(&["a"]), "").is_ok());
+    let ints = new_value_set([new_int_value(1)]);
+    assert_eq!(rejected(parse_string_equals_func(user(), &ints, "")), "value must be a string for StringEquals condition");
+    assert_eq!(rejected(parse_binary_equals_func(user(), &ints, "")), "value must be a string for BinaryEquals condition");
 }
 
 #[test]
 fn string_value_validation_per_key() {
-    let copy = NewKey(S3XAmzCopySource, "");
-    assert!(NewStringEqualsFunc("", copy.clone(), &owned(&["bucket/object"])).is_ok());
+    let copy = new_key(S3_X_AMZ_COPY_SOURCE, "");
+    assert!(new_string_equals_func("", copy.clone(), &owned(&["bucket/object"])).is_ok());
     assert_eq!(
-        rejected(NewStringEqualsFunc("", copy.clone(), &owned(&["bucket"]))),
+        rejected(new_string_equals_func("", copy.clone(), &owned(&["bucket"]))),
         "invalid value 'bucket' for 's3:x-amz-copy-source' for StringEquals condition"
     );
-    assert_eq!(rejected(NewStringEqualsFunc("", copy.clone(), &owned(&["ab/object"]))), "Bucket name cannot be shorter than 3 characters");
-    assert!(NewStringLikeFunc("", copy.clone(), &owned(&["bucket/*"])).is_ok());
-    assert!(rejected(NewStringLikeFunc("", copy, &owned(&["bucket"]))).contains("invalid value 'bucket'"), "like still checks the copy source shape");
+    assert_eq!(rejected(new_string_equals_func("", copy.clone(), &owned(&["ab/object"]))), "Bucket name cannot be shorter than 3 characters");
+    assert!(new_string_like_func("", copy.clone(), &owned(&["bucket/*"])).is_ok());
+    assert!(rejected(new_string_like_func("", copy, &owned(&["bucket"]))).contains("invalid value 'bucket'"), "like still checks the copy source shape");
 
-    let sse_c = NewKey(S3XAmzServerSideEncryptionCustomerAlgorithm, "");
-    assert!(NewStringEqualsFunc("", sse_c.clone(), &owned(&["AES256"])).is_ok());
+    let sse_c = new_key(S3_X_AMZ_SERVER_SIDE_ENCRYPTION_CUSTOMER_ALGORITHM, "");
+    assert!(new_string_equals_func("", sse_c.clone(), &owned(&["AES256"])).is_ok());
     assert_eq!(
-        rejected(NewStringEqualsFunc("", sse_c, &owned(&["DES"]))),
+        rejected(new_string_equals_func("", sse_c, &owned(&["DES"]))),
         "invalid value 'DES' for 's3:x-amz-server-side-encryption-customer-algorithm' for StringEquals condition"
     );
-    let sse = NewKey(S3XAmzServerSideEncryption, "");
-    assert!(NewStringEqualsFunc("", sse.clone(), &owned(&["AES256", "aws:kms"])).is_ok());
-    assert!(rejected(NewStringEqualsFunc("", sse, &owned(&["rot13"]))).contains("'s3:x-amz-server-side-encryption'"));
-    let dir = NewKey(S3XAmzMetadataDirective, "");
-    assert!(NewStringEqualsFunc("", dir.clone(), &owned(&["COPY", "REPLACE"])).is_ok());
-    assert!(rejected(NewStringEqualsFunc("", dir, &owned(&["MOVE"]))).contains("'s3:x-amz-metadata-directive'"));
-    let sha = NewKey(S3XAmzContentSha256, "");
-    assert!(NewStringEqualsFunc("", sha.clone(), &owned(&["UNSIGNED-PAYLOAD"])).is_ok());
+    let sse = new_key(S3_X_AMZ_SERVER_SIDE_ENCRYPTION, "");
+    assert!(new_string_equals_func("", sse.clone(), &owned(&["AES256", "aws:kms"])).is_ok());
+    assert!(rejected(new_string_equals_func("", sse, &owned(&["rot13"]))).contains("'s3:x-amz-server-side-encryption'"));
+    let dir = new_key(S3_X_AMZ_METADATA_DIRECTIVE, "");
+    assert!(new_string_equals_func("", dir.clone(), &owned(&["COPY", "REPLACE"])).is_ok());
+    assert!(rejected(new_string_equals_func("", dir, &owned(&["MOVE"]))).contains("'s3:x-amz-metadata-directive'"));
+    let sha = new_key(S3_X_AMZ_CONTENT_SHA256, "");
+    assert!(new_string_equals_func("", sha.clone(), &owned(&["UNSIGNED-PAYLOAD"])).is_ok());
     assert_eq!(
-        rejected(NewStringEqualsFunc("", sha, &owned(&[""]))),
+        rejected(new_string_equals_func("", sha, &owned(&[""]))),
         "invalid empty value for 's3:x-amz-content-sha256' for StringEquals condition"
     );
     // wildcard operators skip the exact value checks
-    assert!(NewStringLikeFunc("", NewKey(S3XAmzServerSideEncryption, ""), &owned(&["anything*"])).is_ok());
+    assert!(new_string_like_func("", new_key(S3_X_AMZ_SERVER_SIDE_ENCRYPTION, ""), &owned(&["anything*"])).is_ok());
 }
 
 #[test]
 fn binary_equals_compares_decoded_values() {
-    let f = func(NewBinaryEqualsFunc("", user(), &owned(&["aGVsbG8="])));
+    let f = func(new_binary_equals_func("", user(), &owned(&["aGVsbG8="])));
     assert!(ev(&f, &[("username", &["hello"])]));
     assert!(!ev(&f, &[("username", &["aGVsbG8="])]));
-    assert_eq!(f.name().String(), "BinaryEquals");
+    assert_eq!(f.name().string(), "BinaryEquals");
     // the wire form is base64 again
-    assert_eq!(f.toMap()[&user()], strs(&["aGVsbG8="]));
-    assert_eq!(rejected(NewBinaryEqualsFunc("", user(), &owned(&["aGVsbG8*"]))), "illegal base64 data at input byte 7");
-    assert!(newBinaryEqualsFunc(user(), &strs(&["aGk="]), "").is_ok());
+    assert_eq!(f.to_map()[&user()], strs(&["aGVsbG8="]));
+    assert_eq!(rejected(new_binary_equals_func("", user(), &owned(&["aGVsbG8*"]))), "illegal base64 data at input byte 7");
+    assert!(parse_binary_equals_func(user(), &strs(&["aGk="]), "").is_ok());
     // bytes that are not UTF-8 become replacement characters, like a Go string conversion
-    let raw = func(NewBinaryEqualsFunc("", user(), &owned(&["/w=="])));
+    let raw = func(new_binary_equals_func("", user(), &owned(&["/w=="])));
     assert!(ev(&raw, &[("username", &["\u{FFFD}"])]));
 }
 
 // ---- IP address functions --------------------------------------------------------------------------------
 
 fn ip_key() -> Key {
-    NewKey(AWSSourceIP, "")
+    new_key(AWS_SOURCE_IP, "")
 }
 
 #[test]
 fn ip_address_matches_networks() {
-    let f = func(newIPAddressFunc(ip_key(), &strs(&["10.0.0.0/8", "2001:db8::/32", "1.2.3.4"]), ""));
+    let f = func(parse_ip_address_func(ip_key(), &strs(&["10.0.0.0/8", "2001:db8::/32", "1.2.3.4"]), ""));
     assert!(ev(&f, &[("SourceIp", &["10.2.3.4"])]));
     assert!(ev(&f, &[("SourceIp", &["2001:db8::1"])]));
     assert!(ev(&f, &[("SourceIp", &["1.2.3.4"])]), "a bare address is a /32");
@@ -183,40 +183,40 @@ fn ip_address_matches_networks() {
     assert!(!ev(&f, &[("SourceIp", &["10.2.3.4", "garbage"])]));
     assert!(!ev(&f, &[]));
     assert!(ev(&f, &[("SourceIp", &["::ffff:10.2.3.4"])]), "an IPv4-mapped address is an IPv4 address");
-    assert_eq!(f.String(), "IpAddress:aws:SourceIp:[1.2.3.4/32 10.0.0.0/8 2001:db8::/32]");
-    assert_eq!(f.toMap()[&ip_key()], strs(&["10.0.0.0/8", "2001:db8::/32", "1.2.3.4/32"]));
-    assert_eq!(f.name().String(), "IpAddress");
+    assert_eq!(f.string(), "IpAddress:aws:SourceIp:[1.2.3.4/32 10.0.0.0/8 2001:db8::/32]");
+    assert_eq!(f.to_map()[&ip_key()], strs(&["10.0.0.0/8", "2001:db8::/32", "1.2.3.4/32"]));
+    assert_eq!(f.name().string(), "IpAddress");
 }
 
 #[test]
 fn not_ip_address_negates() {
-    let f = func(newNotIPAddressFunc(ip_key(), &strs(&["10.0.0.0/8"]), ""));
+    let f = func(parse_not_ip_address_func(ip_key(), &strs(&["10.0.0.0/8"]), ""));
     assert!(!ev(&f, &[("SourceIp", &["10.2.3.4"])]));
     assert!(ev(&f, &[("SourceIp", &["11.2.3.4"])]));
     assert!(ev(&f, &[]), "no address is outside every network");
-    assert_eq!(f.name().String(), "NotIpAddress");
+    assert_eq!(f.name().string(), "NotIpAddress");
     let nets = vec![parse_cidr("10.0.0.0/8").unwrap()];
-    assert!(NewNotIPAddressFunc(ip_key(), nets.clone()).is_ok());
-    assert!(NewIPAddressFunc(ip_key(), nets).is_ok());
+    assert!(new_not_ip_address_func(ip_key(), nets.clone()).is_ok());
+    assert!(new_ip_address_func(ip_key(), nets).is_ok());
 }
 
 #[test]
 fn ip_address_construction_errors() {
     assert_eq!(
-        rejected(newIPAddressFunc(NewKey(S3Prefix, ""), &strs(&["10.0.0.0/8"]), "")),
+        rejected(parse_ip_address_func(new_key(S3_PREFIX, ""), &strs(&["10.0.0.0/8"]), "")),
         "only aws:SourceIp key is allowed for IpAddress condition"
     );
     assert_eq!(
-        rejected(newNotIPAddressFunc(NewKey(S3Prefix, ""), &strs(&["10.0.0.0/8"]), "")),
+        rejected(parse_not_ip_address_func(new_key(S3_PREFIX, ""), &strs(&["10.0.0.0/8"]), "")),
         "only aws:SourceIp key is allowed for NotIpAddress condition"
     );
     assert_eq!(
-        rejected(newIPAddressFunc(ip_key(), &NewValueSet([NewIntValue(5)]), "")),
+        rejected(parse_ip_address_func(ip_key(), &new_value_set([new_int_value(5)]), "")),
         "value 5 must be string representation of CIDR for IpAddress condition"
     );
-    assert_eq!(rejected(newIPAddressFunc(ip_key(), &strs(&["zzz"]), "")), "value zzz/32 must be CIDR string for IpAddress condition");
+    assert_eq!(rejected(parse_ip_address_func(ip_key(), &strs(&["zzz"]), "")), "value zzz/32 must be CIDR string for IpAddress condition");
     assert_eq!(
-        rejected(newNotIPAddressFunc(ip_key(), &strs(&["10.0.0.0/33"]), "")),
+        rejected(parse_not_ip_address_func(ip_key(), &strs(&["10.0.0.0/33"]), "")),
         "value 10.0.0.0/33 must be CIDR string for NotIpAddress condition"
     );
 }
@@ -226,22 +226,22 @@ fn cidr_parsing_and_networks() {
     let net = parse_cidr("10.1.2.3/8").unwrap();
     assert_eq!(net.ip, vec![10, 0, 0, 0]);
     assert_eq!(net.mask, vec![255, 0, 0, 0]);
-    assert_eq!(net.String(), "10.0.0.0/8");
-    assert!(net.Contains(&parse_ip("10.9.9.9").unwrap()));
-    assert!(!net.Contains(&parse_ip("11.0.0.1").unwrap()));
-    assert!(!net.Contains(&parse_ip("2001:db8::1").unwrap()), "families do not mix");
-    assert!(net.Contains(&[10, 1, 1, 1]), "a four byte address works too");
+    assert_eq!(net.string(), "10.0.0.0/8");
+    assert!(net.includes(&parse_ip("10.9.9.9").unwrap()));
+    assert!(!net.includes(&parse_ip("11.0.0.1").unwrap()));
+    assert!(!net.includes(&parse_ip("2001:db8::1").unwrap()), "families do not mix");
+    assert!(net.includes(&[10, 1, 1, 1]), "a four byte address works too");
     let v6 = parse_cidr("2001:db8:ffff::1/32").unwrap();
-    assert_eq!(v6.String(), "2001:db8::/32");
-    assert!(v6.Contains(&parse_ip("2001:db8:1::5").unwrap()));
-    assert!(!v6.Contains(&parse_ip("10.0.0.1").unwrap()));
-    assert_eq!(parse_cidr("0.0.0.0/0").unwrap().String(), "0.0.0.0/0");
-    assert_eq!(parse_cidr("::/0").unwrap().String(), "::/0");
-    assert_eq!(parse_cidr("1.2.3.4/32").unwrap().String(), "1.2.3.4/32");
+    assert_eq!(v6.string(), "2001:db8::/32");
+    assert!(v6.includes(&parse_ip("2001:db8:1::5").unwrap()));
+    assert!(!v6.includes(&parse_ip("10.0.0.1").unwrap()));
+    assert_eq!(parse_cidr("0.0.0.0/0").unwrap().string(), "0.0.0.0/0");
+    assert_eq!(parse_cidr("::/0").unwrap().string(), "::/0");
+    assert_eq!(parse_cidr("1.2.3.4/32").unwrap().string(), "1.2.3.4/32");
     // a network written as an IPv4-mapped IPv6 address prints and matches as IPv4
     let mapped = parse_cidr("::ffff:10.0.0.0/104").unwrap();
-    assert_eq!(mapped.String(), "10.0.0.0/8");
-    assert!(mapped.Contains(&parse_ip("10.9.9.9").unwrap()));
+    assert_eq!(mapped.string(), "10.0.0.0/8");
+    assert!(mapped.includes(&parse_ip("10.9.9.9").unwrap()));
     for bad in ["10.0.0.0", "10.0.0.0/", "10.0.0.0/33", "10.0.0.0/8x", "x/8", "::/129", "10.0.0.0/99999999", "10.0.0.0/-1"] {
         assert_eq!(parse_cidr(bad).unwrap_err(), format!("invalid CIDR address: {bad}"), "{bad}");
     }
@@ -253,43 +253,43 @@ fn cidr_parsing_and_networks() {
 #[test]
 fn malformed_networks_are_inert() {
     let broken = IpNet { ip: vec![1, 2, 3], mask: vec![255] };
-    assert_eq!(broken.String(), "<nil>");
-    assert!(!broken.Contains(&[1, 2, 3, 4]));
+    assert_eq!(broken.string(), "<nil>");
+    assert!(!broken.includes(&[1, 2, 3, 4]));
     let odd_mask = IpNet { ip: vec![10, 0, 0, 0], mask: vec![255, 255] };
-    assert_eq!(odd_mask.String(), "<nil>");
-    assert!(!odd_mask.Contains(&[10, 0, 0, 1]));
+    assert_eq!(odd_mask.string(), "<nil>");
+    assert!(!odd_mask.includes(&[10, 0, 0, 1]));
     let v6_ip = IpNet { ip: parse_ip("2001:db8::").unwrap(), mask: vec![255; 4] };
-    assert_eq!(v6_ip.String(), "<nil>");
+    assert_eq!(v6_ip.string(), "<nil>");
 }
 
 // ---- numeric functions -----------------------------------------------------------------------------------
 
 fn max_keys() -> Key {
-    NewKey(S3MaxKeys, "")
+    new_key(S3_MAX_KEYS, "")
 }
 
 #[test]
 fn numeric_values_from_value_sets() {
-    assert_eq!(func(newNumericEqualsFunc(max_keys(), &NewValueSet([NewIntValue(7)]), "")).String(), "NumericEquals:false:s3:max-keys:7");
-    assert_eq!(func(newNumericNotEqualsFunc(max_keys(), &strs(&["-7"]), "")).String(), "NumericNotEquals:false:s3:max-keys:-7");
-    assert!(newNumericLessThanFunc(max_keys(), &strs(&["1"]), "").is_ok());
-    assert!(newNumericLessThanEqualsFunc(max_keys(), &strs(&["1"]), "").is_ok());
-    assert!(newNumericGreaterThanFunc(max_keys(), &strs(&["1"]), "").is_ok());
-    assert!(newNumericGreaterThanEqualsFunc(max_keys(), &strs(&["1"]), "").is_ok());
+    assert_eq!(func(new_numeric_equals_func(max_keys(), &new_value_set([new_int_value(7)]), "")).string(), "NumericEquals:false:s3:max-keys:7");
+    assert_eq!(func(new_numeric_not_equals_func(max_keys(), &strs(&["-7"]), "")).string(), "NumericNotEquals:false:s3:max-keys:-7");
+    assert!(new_numeric_less_than_func(max_keys(), &strs(&["1"]), "").is_ok());
+    assert!(new_numeric_less_than_equals_func(max_keys(), &strs(&["1"]), "").is_ok());
+    assert!(new_numeric_greater_than_func(max_keys(), &strs(&["1"]), "").is_ok());
+    assert!(new_numeric_greater_than_equals_func(max_keys(), &strs(&["1"]), "").is_ok());
     assert_eq!(
-        rejected(newNumericEqualsFunc(max_keys(), &strs(&["x"]), "")),
+        rejected(new_numeric_equals_func(max_keys(), &strs(&["x"]), "")),
         r#"value x must be a int for NumericEquals condition: strconv.Atoi: parsing "x": invalid syntax"#
     );
     assert_eq!(
-        rejected(newNumericEqualsFunc(max_keys(), &NewValueSet([NewBoolValue(true)]), "")),
+        rejected(new_numeric_equals_func(max_keys(), &new_value_set([new_bool_value(true)]), "")),
         "value true must be a int for NumericEquals condition"
     );
     assert_eq!(
-        rejected(newNumericEqualsFunc(max_keys(), &NewValueSet([NewIntValue(1), NewIntValue(2)]), "")),
+        rejected(new_numeric_equals_func(max_keys(), &new_value_set([new_int_value(1), new_int_value(2)]), "")),
         "only one value is allowed for NumericEquals condition"
     );
     assert_eq!(
-        rejected(newNumericEqualsFunc(max_keys(), &ValueSet::default(), "")),
+        rejected(new_numeric_equals_func(max_keys(), &ValueSet::default(), "")),
         "only one value is allowed for NumericEquals condition"
     );
 }
@@ -297,7 +297,7 @@ fn numeric_values_from_value_sets() {
 // ---- date functions --------------------------------------------------------------------------------------
 
 fn now_key() -> Key {
-    NewKey(AWSCurrentTime, "")
+    new_key(AWS_CURRENT_TIME, "")
 }
 
 fn date(ctor: fn(Key, &ValueSet, &str) -> Result<Function, String>, v: &str) -> Function {
@@ -311,58 +311,58 @@ fn date_comparisons() {
     let same = [("CurrentTime", &["2020-01-01T00:00:00Z"][..])];
     let after = [("CurrentTime", &["2020-01-01T00:00:01Z"][..])];
     let cases: Vec<(&str, fn(Key, &ValueSet, &str) -> Result<Function, String>, [bool; 3])> = vec![
-        ("DateEquals", newDateEqualsFunc, [false, true, false]),
-        ("DateNotEquals", newDateNotEqualsFunc, [true, false, true]),
-        ("DateLessThan", newDateLessThanFunc, [true, false, false]),
-        ("DateLessThanEquals", newDateLessThanEqualsFunc, [true, true, false]),
-        ("DateGreaterThan", newDateGreaterThanFunc, [false, false, true]),
-        ("DateGreaterThanEquals", newDateGreaterThanEqualsFunc, [false, true, true]),
+        ("DateEquals", new_date_equals_func, [false, true, false]),
+        ("DateNotEquals", new_date_not_equals_func, [true, false, true]),
+        ("DateLessThan", new_date_less_than_func, [true, false, false]),
+        ("DateLessThanEquals", new_date_less_than_equals_func, [true, true, false]),
+        ("DateGreaterThan", new_date_greater_than_func, [false, false, true]),
+        ("DateGreaterThanEquals", new_date_greater_than_equals_func, [false, true, true]),
     ];
     for (name, ctor, [lt, eq, gt]) in cases {
         let f = date(ctor, base);
-        assert_eq!(f.name().String(), name);
+        assert_eq!(f.name().string(), name);
         assert_eq!(ev(&f, &before), lt, "{name} before");
         assert_eq!(ev(&f, &same), eq, "{name} same");
         assert_eq!(ev(&f, &after), gt, "{name} after");
         assert!(!ev(&f, &[("CurrentTime", &["not a time"])]), "{name} garbage");
         assert!(!ev(&f, &[]), "{name} absent");
-        assert_eq!(f.String(), format!("{name}:aws:CurrentTime:{base}"));
-        assert_eq!(f.toMap()[&now_key()], strs(&[base]));
+        assert_eq!(f.string(), format!("{name}:aws:CurrentTime:{base}"));
+        assert_eq!(f.to_map()[&now_key()], strs(&[base]));
     }
 }
 
 #[test]
 fn date_zones_and_fractions() {
-    let f = date(newDateEqualsFunc, "2020-01-01T00:00:00Z");
+    let f = date(new_date_equals_func, "2020-01-01T00:00:00Z");
     assert!(ev(&f, &[("CurrentTime", &["2020-01-01T01:00:00+01:00"])]), "the same instant in another zone");
     assert!(ev(&f, &[("CurrentTime", &["2019-12-31T16:30:00-07:30"])]));
     assert!(!ev(&f, &[("CurrentTime", &["2020-01-01T00:00:00.5Z"])]));
-    let gt = date(newDateGreaterThanFunc, "2020-01-01T00:00:00Z");
+    let gt = date(new_date_greater_than_func, "2020-01-01T00:00:00Z");
     assert!(ev(&gt, &[("CurrentTime", &["2020-01-01T00:00:00.000000001Z"])]));
     assert!(ev(&gt, &[("CurrentTime", &["2020-01-01T00:00:00,5Z"])]), "a comma is accepted as the decimal sign");
     assert!(ev(&gt, &[("CurrentTime", &["2020-01-01T00:00:00.123456789012Z"])]), "digits beyond nanoseconds are cut");
     assert!(ev(&gt, &[("CurrentTime", &["2020-01-01T1:02:03Z"])]), "the hour may have one digit");
     // the stored zone is kept in the text form
-    let offset = date(newDateEqualsFunc, "2020-01-01T02:00:00+02:00");
-    assert_eq!(offset.String(), "DateEquals:aws:CurrentTime:2020-01-01T02:00:00+02:00");
+    let offset = date(new_date_equals_func, "2020-01-01T02:00:00+02:00");
+    assert_eq!(offset.string(), "DateEquals:aws:CurrentTime:2020-01-01T02:00:00+02:00");
     assert!(ev(&offset, &[("CurrentTime", &["2020-01-01T00:00:00Z"])]));
-    let negative = date(newDateEqualsFunc, "2019-12-31T16:30:00-07:30");
-    assert_eq!(negative.String(), "DateEquals:aws:CurrentTime:2019-12-31T16:30:00-07:30");
+    let negative = date(new_date_equals_func, "2019-12-31T16:30:00-07:30");
+    assert_eq!(negative.string(), "DateEquals:aws:CurrentTime:2019-12-31T16:30:00-07:30");
     // leap years
-    assert!(newDateEqualsFunc(now_key(), &strs(&["2020-02-29T00:00:00Z"]), "").is_ok());
-    assert!(newDateEqualsFunc(now_key(), &strs(&["2000-02-29T00:00:00Z"]), "").is_ok());
-    assert!(newDateEqualsFunc(now_key(), &strs(&["2021-02-29T00:00:00Z"]), "").is_err());
-    assert!(newDateEqualsFunc(now_key(), &strs(&["1900-02-29T00:00:00Z"]), "").is_err());
-    assert!(newDateEqualsFunc(now_key(), &strs(&["2021-04-31T00:00:00Z"]), "").is_err());
+    assert!(new_date_equals_func(now_key(), &strs(&["2020-02-29T00:00:00Z"]), "").is_ok());
+    assert!(new_date_equals_func(now_key(), &strs(&["2000-02-29T00:00:00Z"]), "").is_ok());
+    assert!(new_date_equals_func(now_key(), &strs(&["2021-02-29T00:00:00Z"]), "").is_err());
+    assert!(new_date_equals_func(now_key(), &strs(&["1900-02-29T00:00:00Z"]), "").is_err());
+    assert!(new_date_equals_func(now_key(), &strs(&["2021-04-31T00:00:00Z"]), "").is_err());
     // dates before 1970 and years far apart order correctly
-    let old = date(newDateLessThanFunc, "1969-12-31T23:59:59Z");
+    let old = date(new_date_less_than_func, "1969-12-31T23:59:59Z");
     assert!(ev(&old, &[("CurrentTime", &["1960-06-15T12:00:00Z"])]));
     assert!(!ev(&old, &[("CurrentTime", &["1970-01-01T00:00:00Z"])]));
 }
 
 #[test]
 fn date_parse_errors_use_go_wording() {
-    let err = |v: &str| rejected(newDateEqualsFunc(now_key(), &strs(&[v]), ""));
+    let err = |v: &str| rejected(new_date_equals_func(now_key(), &strs(&[v]), ""));
     let prefix = |v: &str| format!("value {v} must be a time.Time string for DateEquals condition: parsing time ");
     for (input, needle) in [
         ("2020-13-01T00:00:00Z", "month out of range"),
@@ -401,95 +401,95 @@ fn date_parse_errors_use_go_wording() {
 #[test]
 fn date_construction_errors() {
     assert_eq!(
-        rejected(newDateEqualsFunc(now_key(), &NewValueSet([NewIntValue(5)]), "")),
+        rejected(new_date_equals_func(now_key(), &new_value_set([new_int_value(5)]), "")),
         "value 5 must be a time.Time for DateEquals condition"
     );
     assert_eq!(
-        rejected(newDateEqualsFunc(now_key(), &strs(&["2020-01-01T00:00:00Z", "2021-01-01T00:00:00Z"]), "")),
+        rejected(new_date_equals_func(now_key(), &strs(&["2020-01-01T00:00:00Z", "2021-01-01T00:00:00Z"]), "")),
         "only one value is allowed for DateEquals condition"
     );
-    assert!(newDateNotEqualsFunc(now_key(), &strs(&["2020-01-01T00:00:00Z"]), "").is_ok());
+    assert!(new_date_not_equals_func(now_key(), &strs(&["2020-01-01T00:00:00Z"]), "").is_ok());
 }
 
 // ---- Bool and Null ---------------------------------------------------------------------------------------
 
 fn secure() -> Key {
-    NewKey(AWSSecureTransport, "")
+    new_key(AWS_SECURE_TRANSPORT, "")
 }
 
 #[test]
 fn bool_function_compares_the_first_request_value_textually() {
-    let f = func(NewBoolFunc(secure(), true));
+    let f = func(new_bool_func(secure(), true));
     assert!(ev(&f, &[("SecureTransport", &["true"])]));
     assert!(!ev(&f, &[("SecureTransport", &["false"])]));
     assert!(!ev(&f, &[("SecureTransport", &["TRUE"])]), "the text has to be identical");
     assert!(!ev(&f, &[]));
-    assert_eq!(f.String(), "Bool:aws:SecureTransport:true");
-    assert_eq!(f.name().String(), "Bool");
-    assert_eq!(f.toMap()[&secure()], strs(&["true"]));
-    let from_text = func(newBooleanFunc(secure(), &strs(&["T"]), ""));
+    assert_eq!(f.string(), "Bool:aws:SecureTransport:true");
+    assert_eq!(f.name().string(), "Bool");
+    assert_eq!(f.to_map()[&secure()], strs(&["true"]));
+    let from_text = func(new_boolean_func(secure(), &strs(&["T"]), ""));
     assert!(ev(&from_text, &[("SecureTransport", &["T"])]));
     assert!(!ev(&from_text, &[("SecureTransport", &["true"])]));
-    let bogus = func(newBooleanFunc(NewKey(KeyName::from("aws:SecureTransport"), ""), &strs(&["false"]), ""));
+    let bogus = func(new_boolean_func(new_key(KeyName::from("aws:SecureTransport"), ""), &strs(&["false"]), ""));
     assert!(ev(&bogus, &[("SecureTransport", &["false"])]));
 }
 
 #[test]
 fn bool_function_construction_errors() {
-    assert_eq!(rejected(newBooleanFunc(user(), &strs(&["true"]), "")), "only aws:SecureTransport key is allowed for Bool condition");
-    assert_eq!(rejected(newBooleanFunc(secure(), &strs(&["true", "false"]), "")), "only one value is allowed for boolean condition");
-    assert_eq!(rejected(newBooleanFunc(secure(), &ValueSet::default(), "")), "only one value is allowed for boolean condition");
-    assert_eq!(rejected(newBooleanFunc(secure(), &strs(&["yes"]), "")), "value must be a boolean string for boolean condition");
-    assert_eq!(rejected(newBooleanFunc(secure(), &NewValueSet([NewIntValue(1)]), "")), "value must be a boolean for boolean condition");
-    assert!(newBooleanFunc(secure(), &NewValueSet([NewBoolValue(false)]), "").is_ok());
-    assert!(NewBoolFunc(user(), true).is_err());
+    assert_eq!(rejected(new_boolean_func(user(), &strs(&["true"]), "")), "only aws:SecureTransport key is allowed for Bool condition");
+    assert_eq!(rejected(new_boolean_func(secure(), &strs(&["true", "false"]), "")), "only one value is allowed for boolean condition");
+    assert_eq!(rejected(new_boolean_func(secure(), &ValueSet::default(), "")), "only one value is allowed for boolean condition");
+    assert_eq!(rejected(new_boolean_func(secure(), &strs(&["yes"]), "")), "value must be a boolean string for boolean condition");
+    assert_eq!(rejected(new_boolean_func(secure(), &new_value_set([new_int_value(1)]), "")), "value must be a boolean for boolean condition");
+    assert!(new_boolean_func(secure(), &new_value_set([new_bool_value(false)]), "").is_ok());
+    assert!(new_bool_func(user(), true).is_err());
 }
 
 // ---- Functions -------------------------------------------------------------------------------------------
 
 #[test]
 fn functions_are_a_conjunction() {
-    let a = func(NewStringEqualsFunc("", user(), &owned(&["alice"])));
-    let b = func(NewBoolFunc(secure(), true));
-    let all = NewFunctions([a, b]);
-    assert!(all.Evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["true"])])));
-    assert!(!all.Evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["false"])])));
-    assert!(!all.Evaluate(&cv(&[("SecureTransport", &["true"])])));
-    assert!(NewFunctions(()).Evaluate(&HashMap::new()), "no function, no restriction");
-    assert!(NewFunctions(()).IsEmpty() && NewFunctions(()).is_empty());
-    assert_eq!(all.Keys(), NewKeySet([user(), secure()]));
+    let a = func(new_string_equals_func("", user(), &owned(&["alice"])));
+    let b = func(new_bool_func(secure(), true));
+    let all = new_functions([a, b]);
+    assert!(all.evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["true"])])));
+    assert!(!all.evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["false"])])));
+    assert!(!all.evaluate(&cv(&[("SecureTransport", &["true"])])));
+    assert!(new_functions(()).evaluate(&HashMap::new()), "no function, no restriction");
+    assert!(new_functions(()).is_blank() && new_functions(()).is_empty());
+    assert_eq!(all.key_list(), new_key_set([user(), secure()]));
 }
 
 #[test]
 fn functions_constructors_and_collection_traits() {
-    let a = func(NewStringEqualsFunc("", user(), &owned(&["a"])));
-    let b = func(NewBoolFunc(secure(), true));
-    assert_eq!(NewFunctions(a.clone()).len(), 1);
-    assert_eq!(NewFunctions(vec![a.clone(), b.clone()]).len(), 2);
-    assert_eq!(NewFunctions(NewFunctions([a.clone(), b.clone()])).len(), 2);
-    let mut fs = NewFunctions(());
-    fs.Add(a.clone());
-    fs.Add(b.clone());
+    let a = func(new_string_equals_func("", user(), &owned(&["a"])));
+    let b = func(new_bool_func(secure(), true));
+    assert_eq!(new_functions(a.clone()).len(), 1);
+    assert_eq!(new_functions(vec![a.clone(), b.clone()]).len(), 2);
+    assert_eq!(new_functions(new_functions([a.clone(), b.clone()])).len(), 2);
+    let mut fs = new_functions(());
+    fs.add_entry(a.clone());
+    fs.add_entry(b.clone());
     assert_eq!(fs.len(), 2);
     
     assert_eq!((&fs).into_iter().count(), 2);
     let owned_fns: Vec<Function> = fs.clone().into_iter().collect();
     assert_eq!(owned_fns, vec![a, b]);
-    assert_eq!(fs.Clone(), fs);
+    assert_eq!(fs.duplicate(), fs);
     fs.clear(); // DerefMut
     assert!(fs.is_empty());
 }
 
 #[test]
 fn functions_equality_ignores_order() {
-    let a = func(NewStringEqualsFunc("", user(), &owned(&["a"])));
-    let b = func(NewBoolFunc(secure(), true));
-    let c = func(NewBoolFunc(secure(), false));
-    assert!(NewFunctions([a.clone(), b.clone()]).Equals(&NewFunctions([b.clone(), a.clone()])));
-    assert!(!NewFunctions([a.clone(), b.clone()]).Equals(&NewFunctions([a.clone(), c])));
-    assert!(!NewFunctions([a.clone()]).Equals(&NewFunctions([a.clone(), b.clone()])), "different sizes");
-    assert_eq!(NewFunctions([a.clone(), b.clone()]).String(), format!("[{} {}]", b.String(), a.String()), "sorted by text");
-    assert_eq!(NewFunctions([b.clone(), a.clone()]).String(), NewFunctions([a, b]).String());
+    let a = func(new_string_equals_func("", user(), &owned(&["a"])));
+    let b = func(new_bool_func(secure(), true));
+    let c = func(new_bool_func(secure(), false));
+    assert!(new_functions([a.clone(), b.clone()]).equals(&new_functions([b.clone(), a.clone()])));
+    assert!(!new_functions([a.clone(), b.clone()]).equals(&new_functions([a.clone(), c])));
+    assert!(!new_functions([a.clone()]).equals(&new_functions([a.clone(), b.clone()])), "different sizes");
+    assert_eq!(new_functions([a.clone(), b.clone()]).string(), format!("[{} {}]", b.string(), a.string()), "sorted by text");
+    assert_eq!(new_functions([b.clone(), a.clone()]).string(), new_functions([a, b]).string());
 }
 
 #[test]
@@ -512,5 +512,5 @@ fn functions_json_decoding_errors() {
     // a repeated name or key replaces the earlier entry
     let f: Functions = serde_json::from_str(r#"{"StringEquals":{"aws:username":["a"]},"StringEquals":{"aws:username":["b"]}}"#).unwrap();
     assert_eq!(f.len(), 1);
-    assert_eq!(f[0].toMap()[&user()], strs(&["b"]));
+    assert_eq!(f[0].to_map()[&user()], strs(&["b"]));
 }

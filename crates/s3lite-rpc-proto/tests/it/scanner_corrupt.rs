@@ -1,28 +1,28 @@
 //! Panic paths and error paths of the scanner message decoders: truncated or corrupt msgp must return errors, never
 //! panic (the grid feeds these decoders with bytes from the network).
 use super::common::{cache, entry, unhex};
-use s3lite_rpc_proto::cmd::{nsScannerOptions, nsScannerResp};
+use s3lite_rpc_proto::cmd::{NsScannerOptions, NsScannerResp};
 use s3lite_testkit::catch_panic;
 
-type Opts = nsScannerOptions;
-type Resp = nsScannerResp;
+type Opts = NsScannerOptions;
+type Resp = NsScannerResp;
 
 fn valid_options() -> Vec<u8> {
-    let o: Opts = nsScannerOptions { DiskID: "disk".into(), ScanMode: 2, Cache: Some(Box::new(cache("seven"))) };
-    o.MarshalMsg(Vec::new()).unwrap()
+    let o: Opts = NsScannerOptions { disk_id: "disk".into(), scan_mode: 2, cache: Some(Box::new(cache("seven"))) };
+    o.marshal_msg(Vec::new()).unwrap()
 }
 
 fn valid_response() -> Vec<u8> {
-    let r: Resp = nsScannerResp { Update: Some(Box::new(entry(1))), Final: Some(Box::new(cache("two"))) };
-    r.MarshalMsg(Vec::new()).unwrap()
+    let r: Resp = NsScannerResp { update: Some(Box::new(entry(1))), final_: Some(Box::new(cache("two"))) };
+    r.marshal_msg(Vec::new()).unwrap()
 }
 
 fn decode_options(b: &[u8]) -> Result<(), String> {
-    catch_panic(|| Opts::default().UnmarshalMsg(b).map(|_| ())).expect("decoder must not panic").map_err(|e| e.to_string())
+    catch_panic(|| Opts::default().unmarshal_msg(b).map(|_| ())).expect("decoder must not panic").map_err(|e| e.to_string())
 }
 
 fn decode_response(b: &[u8]) -> Result<(), String> {
-    catch_panic(|| Resp::default().UnmarshalMsg(b).map(|_| ())).expect("decoder must not panic").map_err(|e| e.to_string())
+    catch_panic(|| Resp::default().unmarshal_msg(b).map(|_| ())).expect("decoder must not panic").map_err(|e| e.to_string())
 }
 
 #[test]

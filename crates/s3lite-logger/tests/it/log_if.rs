@@ -1,7 +1,7 @@
 //! The `LogIf` family: which entries reach the system targets and what is in them.
 use crate::common::{ctx, env, system, MemSink, Mode};
 use anyhow::anyhow;
-use s3lite_logger::internal::logger::{self as logger, NewReqInfo, SetReqInfo};
+use s3lite_logger::internal::logger::{self as logger, new_req_info, set_req_info};
 use s3lite_testkit::catch_panic;
 use std::sync::atomic::Ordering;
 
@@ -10,19 +10,19 @@ fn an_error_becomes_one_entry_with_the_request_fields() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    let req = NewReqInfo("10.0.0.7", "mc/1.0", "dep-1", "req-1", "GetObject", "photos", "a/b.jpg");
-    let c = SetReqInfo(&ctx(), req);
-    logger::LogIf(&c, "api", anyhow!("disk failed"), &[]);
+    let req = new_req_info("10.0.0.7", "mc/1.0", "dep-1", "req-1", "GetObject", "photos", "a/b.jpg");
+    let c = set_req_info(&ctx(), req);
+    logger::log_if(&c, "api", anyhow!("disk failed"), &[]);
     let logs = sink.logs.lock();
     assert_eq!(logs.len(), 1);
     let e = &logs[0];
-    assert_eq!(e.Level, logger::ErrorKind);
-    assert_eq!((e.RemoteHost.as_str(), e.UserAgent.as_str()), ("10.0.0.7", "mc/1.0"));
-    assert_eq!((e.DeploymentID.as_str(), e.RequestID.as_str()), ("dep-1", "req-1"));
-    let api = e.API.as_ref().unwrap();
-    assert_eq!(api.Name, "GetObject", "an explicit API name wins over the subsystem");
-    let args = api.Args.as_ref().unwrap();
-    assert_eq!((args.Bucket.as_str(), args.Object.as_str()), ("photos", "a/b.jpg"));
+    assert_eq!(e.level, logger::ERROR_KIND);
+    assert_eq!((e.remote_host.as_str(), e.user_agent.as_str()), ("10.0.0.7", "mc/1.0"));
+    assert_eq!((e.deployment_id.as_str(), e.request_id.as_str()), ("dep-1", "req-1"));
+    let api = e.api.as_ref().unwrap();
+    assert_eq!(api.name, "GetObject", "an explicit API name wins over the subsystem");
+    let args = api.args.as_ref().unwrap();
+    assert_eq!((args.bucket.as_str(), args.object.as_str()), ("photos", "a/b.jpg"));
     drop(logs);
     assert!(sink.messages()[0].contains("disk failed"), "{:?}", sink.messages());
 }
@@ -32,9 +32,9 @@ fn without_request_info_the_subsystem_names_the_api() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::LogIf(&ctx(), "replication", anyhow!("boom"), &[]);
+    logger::log_if(&ctx(), "replication", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();
-    assert_eq!(logs[0].API.as_ref().unwrap().Name, "SYSTEM.replication");
+    assert_eq!(logs[0].api.as_ref().unwrap().name, "SYSTEM.replication");
 }
 
 #[test]
@@ -42,15 +42,15 @@ fn tags_of_the_request_travel_in_the_trace_variables() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    let req = NewReqInfo("", "", "", "", "PutObject", "b", "o");
-    req.AppendTags("pool", "2");
-    let c = SetReqInfo(&ctx(), req);
-    logger::LogIf(&c, "api", anyhow!("boom"), &[]);
+    let req = new_req_info("", "", "", "", "PutObject", "b", "o");
+    req.append_tags("pool", "2");
+    let c = set_req_info(&ctx(), req);
+    logger::log_if(&c, "api", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();
     // a trace is only attached when stack frames are available; the tags never leak into the plain message
-    match &logs[0].Trace {
-        Some(t) => assert_eq!(t.Variables.get("pool"), Some(&serde_json::Value::String("2".into()))),
-        None => assert!(!logs[0].Message.contains("pool")),
+    match &logs[0].trace {
+        Some(t) => assert_eq!(t.variables.get("pool"), Some(&serde_json::Value::String("2".into()))),
+        None => assert!(!logs[0].message.contains("pool")),
     }
 }
 
@@ -59,15 +59,15 @@ fn nothing_is_sent_for_no_error_for_ignored_errors_or_when_disabled() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::LogIf(&ctx(), "s", None::<&anyhow::Error>, &[]);
-    logger::LogIf(&ctx(), "s", anyhow!("context canceled"), &[]);
-    logger::LogIf(&ctx(), "s", anyhow!("http: Server closed"), &[]);
-    logger::LogIf(&ctx(), "s", anyhow!("drive not found"), &[]);
+    logger::log_if(&ctx(), "s", None::<&anyhow::Error>, &[]);
+    logger::log_if(&ctx(), "s", anyhow!("context canceled"), &[]);
+    logger::log_if(&ctx(), "s", anyhow!("http: Server closed"), &[]);
+    logger::log_if(&ctx(), "s", anyhow!("drive not found"), &[]);
     assert!(sink.logs.lock().is_empty());
-    logger::DisableLog.store(true, Ordering::SeqCst);
-    logger::LogIf(&ctx(), "s", anyhow!("real"), &[]);
-    logger::LogAlwaysIf(&ctx(), "s", anyhow!("real"), &[]);
-    logger::Event(&ctx(), "s", "hello", &[]);
+    logger::DISABLE_LOG.store(true, Ordering::SeqCst);
+    logger::log_if(&ctx(), "s", anyhow!("real"), &[]);
+    logger::log_always_if(&ctx(), "s", anyhow!("real"), &[]);
+    logger::event(&ctx(), "s", "hello", &[]);
     assert!(sink.logs.lock().is_empty(), "DisableLog silences every kind");
 }
 
@@ -76,8 +76,8 @@ fn log_always_if_logs_errors_that_log_if_ignores() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::LogAlwaysIf(&ctx(), "s", anyhow!("context canceled"), &[]);
-    logger::LogAlwaysIf(&ctx(), "s", None::<&anyhow::Error>, &[]);
+    logger::log_always_if(&ctx(), "s", anyhow!("context canceled"), &[]);
+    logger::log_always_if(&ctx(), "s", None::<&anyhow::Error>, &[]);
     assert_eq!(sink.logs.lock().len(), 1);
 }
 
@@ -86,10 +86,10 @@ fn the_error_kind_sets_the_level() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::LogIf(&ctx(), "s", anyhow!("w"), &[logger::WarningKind]);
-    logger::LogIf(&ctx(), "s", anyhow!("f"), &[logger::FatalKind]);
-    let levels: Vec<String> = sink.logs.lock().iter().map(|e| e.Level.clone()).collect();
-    assert_eq!(levels, vec![logger::WarningKind.to_string(), logger::FatalKind.to_string()]);
+    logger::log_if(&ctx(), "s", anyhow!("w"), &[logger::WARNING_KIND]);
+    logger::log_if(&ctx(), "s", anyhow!("f"), &[logger::FATAL_KIND]);
+    let levels: Vec<String> = sink.logs.lock().iter().map(|e| e.level.clone()).collect();
+    assert_eq!(levels, vec![logger::WARNING_KIND.to_string(), logger::FATAL_KIND.to_string()]);
 }
 
 #[test]
@@ -97,10 +97,10 @@ fn event_formats_the_message_and_uses_the_event_level() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::Event(&ctx(), "heal", "healed %s in %d ms", &[&"bucket1", &42]);
+    logger::event(&ctx(), "heal", "healed %s in %d ms", &[&"bucket1", &42]);
     let logs = sink.logs.lock();
-    assert_eq!(logs[0].Level, logger::EventKind);
-    assert_eq!(logs[0].Message, "healed bucket1 in 42 ms");
+    assert_eq!(logs[0].level, logger::EVENT_KIND);
+    assert_eq!(logs[0].message, "healed bucket1 in 42 ms");
 }
 
 #[test]
@@ -108,11 +108,11 @@ fn the_deployment_id_comes_from_the_hook_unless_the_request_has_one() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::SetHttpHooks(logger::HttpHooks { DeploymentID: std::sync::Arc::new(|| String::from("from-hook")), ServerVersion: std::sync::Arc::new(String::new) });
-    logger::LogIf(&ctx(), "s", anyhow!("a"), &[]);
-    let c = SetReqInfo(&ctx(), NewReqInfo("", "", "own", "", "X", "", ""));
-    logger::LogIf(&c, "s", anyhow!("b"), &[]);
-    let ids: Vec<String> = sink.logs.lock().iter().map(|e| e.DeploymentID.clone()).collect();
+    logger::set_http_hooks(logger::HttpHooks { deployment_id: std::sync::Arc::new(|| String::from("from-hook")), server_version: std::sync::Arc::new(String::new) });
+    logger::log_if(&ctx(), "s", anyhow!("a"), &[]);
+    let c = set_req_info(&ctx(), new_req_info("", "", "own", "", "X", "", ""));
+    logger::log_if(&c, "s", anyhow!("b"), &[]);
+    let ids: Vec<String> = sink.logs.lock().iter().map(|e| e.deployment_id.clone()).collect();
     assert_eq!(ids, vec!["from-hook", "own"]);
 }
 
@@ -121,28 +121,28 @@ fn anonymous_mode_hashes_the_names_and_drops_the_tag_values() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::EnableAnonymous();
-    let req = NewReqInfo("10.1.1.1", "", "", "", "GetObject", "secret-bucket", "secret/key");
-    req.AppendTags("k", "v");
-    logger::LogIf(&SetReqInfo(&ctx(), req), "s", anyhow!("boom"), &[]);
+    logger::enable_anonymous();
+    let req = new_req_info("10.1.1.1", "", "", "", "GetObject", "secret-bucket", "secret/key");
+    req.append_tags("k", "v");
+    logger::log_if(&set_req_info(&ctx(), req), "s", anyhow!("boom"), &[]);
     let logs = sink.logs.lock();
     let e = &logs[0];
-    let args = e.API.as_ref().unwrap().Args.as_ref().unwrap();
-    assert_eq!(args.Bucket, logger::HashString("secret-bucket"));
-    assert_eq!(args.Object, logger::HashString("secret/key"));
-    assert_eq!(e.RemoteHost, logger::HashString("10.1.1.1"));
-    assert!(!args.Bucket.contains("secret"));
-    assert!(e.Trace.as_ref().map(|t| t.Variables.is_empty()).unwrap_or(true));
+    let args = e.api.as_ref().unwrap().args.as_ref().unwrap();
+    assert_eq!(args.bucket, logger::hash_string("secret-bucket"));
+    assert_eq!(args.object, logger::hash_string("secret/key"));
+    assert_eq!(e.remote_host, logger::hash_string("10.1.1.1"));
+    assert!(!args.bucket.contains("secret"));
+    assert!(e.trace.as_ref().map(|t| t.variables.is_empty()).unwrap_or(true));
 }
 
 #[test]
 fn hash_string_is_a_stable_256_bit_hex_digest() {
-    let a = logger::HashString("abc");
+    let a = logger::hash_string("abc");
     assert_eq!(a.len(), 64);
     assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
-    assert_eq!(a, logger::HashString("abc"));
-    assert_ne!(a, logger::HashString("abd"));
-    assert_ne!(logger::HashString(""), a);
+    assert_eq!(a, logger::hash_string("abc"));
+    assert_ne!(a, logger::hash_string("abd"));
+    assert_ne!(logger::hash_string(""), a);
 }
 
 #[test]
@@ -153,8 +153,8 @@ fn a_failing_target_is_reported_on_the_console_target() {
     let good = MemSink::http("good");
     let console = MemSink::console();
     system(&[&bad, &good]);
-    *logger::consoleTgt.write() = Some(console.clone());
-    logger::LogIf(&ctx(), "s", anyhow!("boom"), &[]);
+    *logger::CONSOLE_TGT.write() = Some(console.clone());
+    logger::log_if(&ctx(), "s", anyhow!("boom"), &[]);
     assert_eq!(good.logs.lock().len(), 1, "the healthy target still gets the entry");
     let msgs = console.messages();
     assert_eq!(msgs.len(), 1);
@@ -168,7 +168,7 @@ fn a_failing_target_without_a_console_target_is_dropped_silently() {
     let bad = MemSink::http("bad");
     bad.set_mode(Mode::Fail);
     system(&[&bad]);
-    logger::LogIf(&ctx(), "s", anyhow!("boom"), &[]);
+    logger::log_if(&ctx(), "s", anyhow!("boom"), &[]);
     assert!(bad.logs.lock().is_empty());
 }
 
@@ -180,8 +180,8 @@ fn log_if_not_skips_the_listed_error_targets() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::LogIfNot(&ctx(), "s", Some(&anyhow!("other")), &[&Gone]);
-    logger::LogIfNot(&ctx(), "s", None, &[&Gone]);
+    logger::log_if_not(&ctx(), "s", Some(&anyhow!("other")), &[&Gone]);
+    logger::log_if_not(&ctx(), "s", None, &[&Gone]);
     assert_eq!(sink.logs.lock().len(), 1);
 }
 
@@ -190,11 +190,11 @@ fn critical_if_logs_and_then_panics_with_err_critical() {
     let _e = env();
     let sink = MemSink::http("h1");
     system(&[&sink]);
-    logger::CriticalIf(&ctx(), None::<&anyhow::Error>, &[]);
+    logger::critical_if(&ctx(), None::<&anyhow::Error>, &[]);
     assert!(sink.logs.lock().is_empty());
-    let r = std::panic::catch_unwind(|| logger::CriticalIf(&ctx(), anyhow!("fatal disk"), &[]));
+    let r = std::panic::catch_unwind(|| logger::critical_if(&ctx(), anyhow!("fatal disk"), &[]));
     let payload = r.unwrap_err();
     assert!(payload.downcast_ref::<logger::ErrCriticalT>().is_some(), "the payload is ErrCritical");
     assert_eq!(sink.logs.lock().len(), 1);
-    assert_eq!(catch_panic(|| logger::CriticalIf(&ctx(), anyhow!("x"), &[])), Err("non-string panic payload".to_string()));
+    assert_eq!(catch_panic(|| logger::critical_if(&ctx(), anyhow!("x"), &[])), Err("non-string panic payload".to_string()));
 }

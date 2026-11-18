@@ -9,7 +9,7 @@ impl Read for ObjectReadSeekCloser {
     fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         let rsc = self;
         if rsc.reader.is_none() {
-            match (rsc.segmentReader)(rsc.offset) {
+            match (rsc.segment_reader)(rsc.offset) {
                 Ok(r) => rsc.reader = Some(r),
                 Err(err) => return Err(std::io::Error::new(std::io::ErrorKind::Other, err.to_string())),
             }
@@ -22,16 +22,16 @@ impl Read for ObjectReadSeekCloser {
 /// object for reading and a subsequent Close call is required to ensure
 /// resources are freed.
 impl IoCloser for ObjectReadSeekCloser {
-    fn Close(&mut self) -> Result<()> {
+    fn close(&mut self) -> Result<()> {
         let rsc = self;
         let reader = &mut rsc.reader;
-        let closerErr = &mut rsc.closerErr;
-        rsc.closerOnce.call_once(|| {
+        let closer_err = &mut rsc.closer_err;
+        rsc.closer_once.call_once(|| {
             if let Some(mut r) = reader.take() {
-                *closerErr = r.Close().err().map(s3lite_errkit::Shared::new);
+                *closer_err = r.close().err().map(s3lite_errkit::Shared::new);
             }
         });
-        match &rsc.closerErr {
+        match &rsc.closer_err {
             None => Ok(()),
             Some(e) => Err(e.error()),
         }

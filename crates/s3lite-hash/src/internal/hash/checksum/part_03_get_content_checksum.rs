@@ -7,10 +7,10 @@ use super::*;
 
 // recordTrailerHeader records the checksum advertised by one x-amz-trailer header entry in res.
 // It reports whether that entry duplicates a checksum recorded before.
-fn recordTrailerHeader(h: &http::HeaderMap, header: &str, res: &mut Option<Checksum>) -> Result<bool> {
+fn record_trailer_header(h: &http::HeaderMap, header: &str, res: &mut Option<Checksum>) -> Result<bool> {
     let mut duplicates = false;
-    for t in BaseChecksumTypes.iter().copied() {
-        if !t.Key().eq_ignore_ascii_case(header) {
+    for t in BASE_CHECKSUM_TYPES.iter().copied() {
+        if !t.key().eq_ignore_ascii_case(header) {
             continue;
         }
         duplicates = res.is_some();
@@ -22,137 +22,137 @@ fn recordTrailerHeader(h: &http::HeaderMap, header: &str, res: &mut Option<Check
         // lists it in x-amz-trailer, so no trailer ever arrives.
         // When the value is present as a header, honor it directly
         // instead of waiting for a trailer that will never be read.
-        let v = hGet(h, &t.Key());
+        let v = h_get(h, &t.key());
         if v == "" {
-            *res = NewChecksumWithType(t | ChecksumTrailing, "");
+            *res = new_checksum_with_type(t | CHECKSUM_TRAILING, "");
             continue;
         }
-        *res = NewChecksumWithType(t, &v);
+        *res = new_checksum_with_type(t, &v);
         if res.is_none() {
             // The value is supplied in the header but does
             // not parse. A malformed client-supplied checksum
             // is an error, not a reason to skip validation.
-            return Err(Error::from(ErrInvalidChecksum.clone()));
+            return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
         }
     }
     Ok(duplicates)
 }
 
 // applyChecksumTypeHeader merges the x-amz-checksum-type header into the checksum type.
-fn applyChecksumTypeHeader(h: &http::HeaderMap, mut res: Checksum) -> Result<Checksum> {
-    let ty = hGet(h, xhttp::AmzChecksumType);
-    if ty == xhttp::AmzChecksumTypeFullObject {
-        if !res.Type.CanMerge() {
-            return Err(Error::from(ErrInvalidChecksum.clone()));
+fn apply_checksum_type_header(h: &http::HeaderMap, mut res: Checksum) -> Result<Checksum> {
+    let ty = h_get(h, xhttp::AMZ_CHECKSUM_TYPE);
+    if ty == xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT {
+        if !res.type_.can_merge() {
+            return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
         }
-        res.Type |= ChecksumFullObject;
-    } else if ty == xhttp::AmzChecksumTypeComposite {
-        if res.Type.Base().Is(ChecksumCRC64NVME) {
-            return Err(Error::from(ErrInvalidChecksum.clone()));
+        res.type_ |= CHECKSUM_FULL_OBJECT;
+    } else if ty == xhttp::AMZ_CHECKSUM_TYPE_COMPOSITE {
+        if res.type_.base().is(CHECKSUM_CRC64_NVME) {
+            return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
         }
     } else if ty != "" {
-        return Err(Error::from(ErrInvalidChecksum.clone()));
+        return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
     }
     Ok(res)
 }
 
 // trailerChecksum returns the checksum advertised by the x-amz-trailer headers, if any.
-fn trailerChecksum(h: &http::HeaderMap, trailing: &[&str]) -> Result<Option<Checksum>> {
+fn trailer_checksum(h: &http::HeaderMap, trailing: &[&str]) -> Result<Option<Checksum>> {
     let mut res: Option<Checksum> = None;
     for header in trailing.iter().flat_map(|headers| headers.split(',')) {
         let header = header.trim();
-        let duplicates = recordTrailerHeader(h, header, &mut res)?;
-        if header.to_lowercase().starts_with("x-amz-checksum-") && !isSupportedChecksumHeader(header) {
-            return Err(Error::from(ErrInvalidChecksum.clone()));
+        let duplicates = record_trailer_header(h, header, &mut res)?;
+        if header.to_lowercase().starts_with("x-amz-checksum-") && !is_supported_checksum_header(header) {
+            return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
         }
         if duplicates {
-            return Err(Error::from(ErrInvalidChecksum.clone()));
+            return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
         }
     }
-    res.map(|res| applyChecksumTypeHeader(h, res)).transpose()
+    res.map(|res| apply_checksum_type_header(h, res)).transpose()
 }
 
 // GetContentChecksum returns content checksum.
 // Returns ErrInvalidChecksum if so.
 // Returns nil, nil if no checksum.
-pub fn GetContentChecksum(h: &http::HeaderMap) -> Result<Option<Checksum>> {
-    if hasUnsupportedChecksumHeader(h) {
-        return Err(Error::from(ErrInvalidChecksum.clone()));
+pub fn get_content_checksum(h: &http::HeaderMap) -> Result<Option<Checksum>> {
+    if has_unsupported_checksum_header(h) {
+        return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
     }
-    let trailing: Vec<&str> = h.get_all(xhttp::AmzTrailer).iter().filter_map(|v| v.to_str().ok()).collect();
-    if let Some(res) = trailerChecksum(h, &trailing)? {
+    let trailing: Vec<&str> = h.get_all(xhttp::AMZ_TRAILER).iter().filter_map(|v| v.to_str().ok()).collect();
+    if let Some(res) = trailer_checksum(h, &trailing)? {
         return Ok(Some(res));
     }
-    let (t, s) = getContentChecksum(h);
-    if t == ChecksumNone {
+    let (t, s) = read_content_checksum(h);
+    if t == CHECKSUM_NONE {
         if s == "" {
             return Ok(None);
         }
-        return Err(Error::from(ErrInvalidChecksum.clone()));
+        return Err(Error::from(ERR_INVALID_CHECKSUM.clone()));
     }
-    NewChecksumWithType(t, &s)
+    new_checksum_with_type(t, &s)
         .map(Some)
-        .ok_or_else(|| Error::from(ErrInvalidChecksum.clone()))
+        .ok_or_else(|| Error::from(ERR_INVALID_CHECKSUM.clone()))
 }
 
 // algorithmChecksum returns the checksum type and value selected by the x-amz-checksum-algorithm header.
-fn algorithmChecksum(h: &http::HeaderMap) -> (ChecksumType, String) {
-    let mut t = ChecksumNone;
+fn algorithm_checksum(h: &http::HeaderMap) -> (ChecksumType, String) {
+    let mut t = CHECKSUM_NONE;
     let mut s = String::new();
-    t |= NewChecksumHeader(h);
-    if hGet(h, xhttp::AmzChecksumType) == xhttp::AmzChecksumTypeFullObject {
-        if !t.CanMerge() {
-            return (ChecksumInvalid, String::new());
+    t |= new_checksum_header(h);
+    if h_get(h, xhttp::AMZ_CHECKSUM_TYPE) == xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT {
+        if !t.can_merge() {
+            return (CHECKSUM_INVALID, String::new());
         }
-        t |= ChecksumFullObject;
+        t |= CHECKSUM_FULL_OBJECT;
     }
-    if t.IsSet() {
-        let hdr = t.Key();
-        s = hGet(h, &hdr);
+    if t.is_set() {
+        let hdr = t.key();
+        s = h_get(h, &hdr);
         if s == "" {
-            return (ChecksumNone, String::new());
+            return (CHECKSUM_NONE, String::new());
         }
     }
     (t, s)
 }
 
 // checkBaseType notes the checksum header of type c in (t, s); a second one makes the result invalid.
-fn checkBaseType(h: &http::HeaderMap, c: ChecksumType, t: &mut ChecksumType, s: &mut String) {
-    let got = hGet(h, &c.Key());
+fn check_base_type(h: &http::HeaderMap, c: ChecksumType, t: &mut ChecksumType, s: &mut String) {
+    let got = h_get(h, &c.key());
     if got == "" {
         return;
     }
     // If already set, invalid
-    if *t != ChecksumNone {
-        *t = ChecksumInvalid;
+    if *t != CHECKSUM_NONE {
+        *t = CHECKSUM_INVALID;
         *s = String::new();
     } else {
         *t = c;
         *s = got;
     }
-    if hGet(h, xhttp::AmzChecksumType) == xhttp::AmzChecksumTypeFullObject {
-        if !t.CanMerge() {
-            *t = ChecksumInvalid;
+    if h_get(h, xhttp::AMZ_CHECKSUM_TYPE) == xhttp::AMZ_CHECKSUM_TYPE_FULL_OBJECT {
+        if !t.can_merge() {
+            *t = CHECKSUM_INVALID;
             *s = String::new();
             return;
         }
-        *t |= ChecksumFullObject;
+        *t |= CHECKSUM_FULL_OBJECT;
     }
 }
 
 // getContentChecksum returns content checksum type and value.
 // Returns ChecksumInvalid if so.
-pub(crate) fn getContentChecksum(h: &http::HeaderMap) -> (ChecksumType, String) {
-    if hGet(h, xhttp::AmzChecksumAlgo) != "" {
-        return algorithmChecksum(h);
+pub(crate) fn read_content_checksum(h: &http::HeaderMap) -> (ChecksumType, String) {
+    if h_get(h, xhttp::AMZ_CHECKSUM_ALGO) != "" {
+        return algorithm_checksum(h);
     }
-    let mut t = ChecksumNone;
+    let mut t = CHECKSUM_NONE;
     let mut s = String::new();
-    for bt in BaseChecksumTypes.iter().copied() {
-        checkBaseType(h, bt, &mut t, &mut s);
+    for bt in BASE_CHECKSUM_TYPES.iter().copied() {
+        check_base_type(h, bt, &mut t, &mut s);
     }
-    if t.Base().Is(ChecksumCRC64NVME) && hGet(h, xhttp::AmzChecksumType) == xhttp::AmzChecksumTypeComposite {
-        return (ChecksumInvalid, String::new());
+    if t.base().is(CHECKSUM_CRC64_NVME) && h_get(h, xhttp::AMZ_CHECKSUM_TYPE) == xhttp::AMZ_CHECKSUM_TYPE_COMPOSITE {
+        return (CHECKSUM_INVALID, String::new());
     }
     (t, s)
 }
@@ -161,10 +161,10 @@ pub(crate) fn getContentChecksum(h: &http::HeaderMap) -> (ChecksumType, String) 
 // Rust-side hash.Hash implementations for Go's hash/crc32 and hash/crc64 (no Go counterpart here).
 // ---------------------------------------------------------------------------
 #[derive(Clone)]
-pub(crate) struct crc32IEEEHasher {
+pub(crate) struct Crc32IEEEHasher {
     pub h: crc32fast::Hasher,
 }
-impl DynDigest for crc32IEEEHasher {
+impl DynDigest for Crc32IEEEHasher {
     fn update(&mut self, data: &[u8]) {
         self.h.update(data);
     }
@@ -195,10 +195,10 @@ impl DynDigest for crc32IEEEHasher {
 }
 
 #[derive(Clone)]
-pub(crate) struct crc32CHasher {
+pub(crate) struct Crc32CHasher {
     pub state: u32,
 }
-impl DynDigest for crc32CHasher {
+impl DynDigest for Crc32CHasher {
     fn update(&mut self, data: &[u8]) {
         self.state = crc32c::crc32c_append(self.state, data);
     }
@@ -230,13 +230,13 @@ impl DynDigest for crc32CHasher {
 
 // crc64.New(crc64Table)
 #[derive(Clone)]
-pub(crate) struct crc64Hasher {
+pub(crate) struct Crc64Hasher {
     pub state: u64,
 }
-impl DynDigest for crc64Hasher {
+impl DynDigest for Crc64Hasher {
     fn update(&mut self, data: &[u8]) {
         // crc64.Update(crc, tab, p)
-        let tab = &*crc64Table;
+        let tab = &*CRC64_TABLE;
         let mut crc = !self.state;
         for &v in data {
             crc = tab[((crc as u8) ^ v) as usize] ^ (crc >> 8);

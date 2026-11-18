@@ -7,94 +7,94 @@ use s3lite_ctx::Ctx;
 use crate::internal::logger;
 use super::*;
 
-impl erasureObjects {
+impl ErasureObjects {
     // HealObject - heal the given object, automatically deletes the object if stale/corrupted if `remove` is true.
-    pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
+    pub async fn heal_object(&self, ctx: &Ctx, bucket: &str, object: &str, version_id: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let mut opts = opts;
-        let mut versionID = versionID.to_string();
+        let mut version_id = version_id.to_string();
         // Create context that also contains information about the object and bucket.
         // The top level handler might not have this information.
-        let reqInfo = logger::GetReqInfo(ctx);
-        let newReqInfo: logger::ReqInfo;
-        if let Some(reqInfo) = reqInfo {
-            newReqInfo = logger::NewReqInfo(&reqInfo.RemoteHost, &reqInfo.UserAgent, &reqInfo.DeploymentID, &reqInfo.RequestID, &reqInfo.API, bucket, object);
+        let req_info = logger::get_req_info(ctx);
+        let new_req_info: logger::ReqInfo;
+        if let Some(req_info) = req_info {
+            new_req_info = logger::new_req_info(&req_info.remote_host, &req_info.user_agent, &req_info.deployment_id, &req_info.request_id, &req_info.api, bucket, object);
         } else {
-            newReqInfo = logger::NewReqInfo("", "", &self.deps.rt.deployment_id(), "", "Heal", bucket, object);
+            new_req_info = logger::new_req_info("", "", &self.deps.rt.deployment_id(), "", "Heal", bucket, object);
         }
-        let mut healCtx = logger::SetReqInfo(&GlobalContext, newReqInfo.clone());
-        if opts.NoLock {
+        let mut heal_ctx = logger::set_req_info(&GLOBAL_CONTEXT, new_req_info.clone());
+        if opts.no_lock {
             // The caller owns the namespace lock. Stop if that lock's context is
             // canceled instead of continuing metadata writes after losing it.
-            healCtx = logger::SetReqInfo(ctx, newReqInfo.clone());
+            heal_ctx = logger::set_req_info(ctx, new_req_info.clone());
         }
 
         // Healing directories handle it separately.
-        if HasSuffix(object, SlashSeparator) {
-            let (hr, err) = self.healObjectDir(&healCtx, bucket, object, opts.DryRun, opts.Remove).await;
-            return (hr, err.map(|e| toObjectErr(e, &[bucket, object])));
+        if has_suffix(object, SLASH_SEPARATOR) {
+            let (hr, err) = self.heal_object_dir(&heal_ctx, bucket, object, opts.dry_run, opts.remove).await;
+            return (hr, err.map(|e| to_object_err(e, &[bucket, object])));
         }
 
-        let storageDisks = (self.getDisks)();
-        let storageEndpoints = (self.getEndpoints)();
+        let storage_disks = (self.get_disks)();
+        let storage_endpoints = (self.get_endpoints)();
 
         // When versionID is empty, we read directly from the `null` versionID for healing.
-        if versionID.is_empty() {
-            versionID = nullVersionID.to_string();
+        if version_id.is_empty() {
+            version_id = NULL_VERSION_ID.to_string();
         }
 
         // Perform quick read without lock.
         // This allows to quickly check if all is ok or all are missing.
-        let (_, errs) = readAllFileInfo(&healCtx, &storageDisks, "", bucket, object, &versionID, false, false).await;
-        if isAllNotFound(&errs) {
+        let (_, errs) = read_all_file_info(&heal_ctx, &storage_disks, "", bucket, object, &version_id, false, false).await;
+        if is_all_not_found(&errs) {
             let mut err: Error = StorageError::FileNotFound.into();
-            if !versionID.is_empty() {
+            if !version_id.is_empty() {
                 err = StorageError::FileVersionNotFound.into();
             }
             // Nothing to do, file is already gone.
-            return (self.defaultHealResult(&FileInfo::default(), &storageDisks, &storageEndpoints,
-                &errs, bucket, object, &versionID), Some(toObjectErr(err, &[bucket, object, &versionID])));
+            return (self.default_heal_result(&FileInfo::default(), &storage_disks, &storage_endpoints,
+                &errs, bucket, object, &version_id), Some(to_object_err(err, &[bucket, object, &version_id])));
         }
 
         // Heal the object.
-        let (mut hr, mut err) = self.healObject(&healCtx, bucket, object, &versionID, opts.clone()).await;
-        if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileCorrupt)) && opts.ScanMode != admin_types::HealDeepScan {
+        let (mut hr, mut err) = self.perform_heal_object(&heal_ctx, bucket, object, &version_id, opts.clone()).await;
+        if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileCorrupt)) && opts.scan_mode != admin_types::HEAL_DEEP_SCAN {
             // Instead of returning an error when a bitrot error is detected
             // during a normal heal scan, heal again with bitrot flag enabled.
-            opts.ScanMode = admin_types::HealDeepScan;
-            let r = self.healObject(&healCtx, bucket, object, &versionID, opts.clone()).await;
+            opts.scan_mode = admin_types::HEAL_DEEP_SCAN;
+            let r = self.perform_heal_object(&heal_ctx, bucket, object, &version_id, opts.clone()).await;
             hr = r.0;
             err = r.1;
         }
-        (hr, err.map(|e| toObjectErr(e, &[bucket, object, &versionID])))
+        (hr, err.map(|e| to_object_err(e, &[bucket, object, &version_id])))
     }
 }
 
 // healTrace sends healing results to trace output.
-pub(crate) fn healTrace(deps: &ObjectLayerDeps, funcName: healingMetric, startTime: Timestamp, bucket: &str, object: &str, opts: Option<&admin_types::HealOpts>, err: Option<&Error>, result: Option<&admin_types::HealResultItem>) {
+pub(crate) fn heal_trace(deps: &ObjectLayerDeps, func_name: HealingMetric, start_time: Timestamp, bucket: &str, object: &str, opts: Option<&admin_types::HealOpts>, err: Option<&Error>, result: Option<&admin_types::HealResultItem>) {
     let mut tr = admin_types::TraceInfo {
-        TraceType: admin_types::TraceHealing,
-        Time: startTime,
-        NodeName: deps.rt.local_node_name.read().clone(),
-        FuncName: format!("heal.{}", healingMetric_String(funcName)),
-        Duration: (Timestamp::now() - startTime).to_std().unwrap_or_default(),
-        Path: pathJoin(&[bucket, &decodeDirObject(object)]),
+        trace_type: admin_types::TRACE_HEALING,
+        time: start_time,
+        node_name: deps.rt.local_node_name.read().clone(),
+        func_name: format!("heal.{}", healing_metric_string(func_name)),
+        duration: (Timestamp::now() - start_time).to_std().unwrap_or_default(),
+        path: path_join(&[bucket, &decode_dir_object(object)]),
         ..Default::default()
     };
     if let Some(opts) = opts {
         let mut custom: HashMap<String, String> = HashMap::new();
-        custom.insert("dry".to_string(), format!("{}", opts.DryRun));
-        custom.insert("remove".to_string(), format!("{}", opts.Remove));
-        custom.insert("mode".to_string(), format!("{}", opts.ScanMode));
-        tr.Custom = custom;
+        custom.insert("dry".to_string(), format!("{}", opts.dry_run));
+        custom.insert("remove".to_string(), format!("{}", opts.remove));
+        custom.insert("mode".to_string(), format!("{}", opts.scan_mode));
+        tr.custom = custom;
         if let Some(result) = result {
-            tr.Custom.insert("version-id".to_string(), result.VersionID.clone());
-            tr.Custom.insert("disks".to_string(), (result.DiskCount as i64).to_string());
-            tr.Bytes = result.ObjectSize;
+            tr.custom.insert("version-id".to_string(), result.version_id.clone());
+            tr.custom.insert("disks".to_string(), (result.disk_count as i64).to_string());
+            tr.bytes = result.object_size;
         }
     }
     if let Some(err) = err {
-        tr.Error = err.to_string();
+        tr.error = err.to_string();
     }
-    tr.HealResult = result.cloned();
-    deps.tele.trace.Publish(tr);
+    tr.heal_result = result.cloned();
+    deps.tele.trace.publish(tr);
 }

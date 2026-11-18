@@ -9,70 +9,70 @@ use super::*;
 // host:port/drivepath, full url (http://host:port/drivepath)
 // The anonymizer map will have mappings for all these variants for efficiently replacing
 // any of these strings to the anonymized versions at the time of health report generation.
-pub(crate) fn anonymizeHost(hostAnonymizer: &mut HashMap<String, String>, endpoint: &Endpoint, poolNum: i64, srvrNum: i64) {
-    if endpoint.Host.len() == 0 {
+pub(crate) fn anonymize_host(host_anonymizer: &mut HashMap<String, String>, endpoint: &Endpoint, pool_num: i64, srvr_num: i64) {
+    if endpoint.host.len() == 0 {
         return;
     }
 
-    let currentURL = endpoint.String();
+    let current_url = endpoint.string();
 
     // mapIfNotPresent - Maps the given key to the value only if the key is not present in the map
-    let mapIfNotPresent = |m: &mut HashMap<String, String>, key: &str, val: &str| {
+    let map_if_not_present = |m: &mut HashMap<String, String>, key: &str, val: &str| {
         let found = m.contains_key(key);
         if !found {
             m.insert(key.to_string(), val.to_string());
         }
     };
 
-    let found = hostAnonymizer.contains_key(&currentURL);
+    let found = host_anonymizer.contains_key(&current_url);
     if !found {
         // In distributed setup, anonymized addr = 'poolNum.serverNum'
-        let newHost = format!("pool{}.server{}", poolNum, srvrNum);
-        let schemePfx = endpoint.Scheme.clone() + "://";
+        let new_host = format!("pool{}.server{}", pool_num, srvr_num);
+        let scheme_pfx = endpoint.scheme.clone() + "://";
 
         // Hostname
-        mapIfNotPresent(hostAnonymizer, &endpoint.Hostname(), &newHost);
+        map_if_not_present(host_anonymizer, &endpoint.hostname(), &new_host);
 
-        let mut newHostPort = newHost.clone();
-        if endpoint.Port().len() > 0 {
+        let mut new_host_port = new_host.clone();
+        if endpoint.port().len() > 0 {
             // Host + port
-            newHostPort = newHost.clone() + ":" + &endpoint.Port();
-            mapIfNotPresent(hostAnonymizer, &endpoint.Host, &newHostPort);
-            mapIfNotPresent(hostAnonymizer, &(schemePfx.clone() + &endpoint.Host), &newHostPort);
+            new_host_port = new_host.clone() + ":" + &endpoint.port();
+            map_if_not_present(host_anonymizer, &endpoint.host, &new_host_port);
+            map_if_not_present(host_anonymizer, &(scheme_pfx.clone() + &endpoint.host), &new_host_port);
         }
 
-        let mut newHostPortPath = newHostPort.clone();
-        if endpoint.Path.len() > 0 {
+        let mut new_host_port_path = new_host_port.clone();
+        if endpoint.path.len() > 0 {
             // Host + port + path
-            let currentHostPortPath = endpoint.Host.clone() + &endpoint.Path;
-            newHostPortPath = newHostPort.clone() + &endpoint.Path;
-            mapIfNotPresent(hostAnonymizer, &currentHostPortPath, &newHostPortPath);
-            mapIfNotPresent(hostAnonymizer, &(schemePfx.clone() + &currentHostPortPath), &newHostPortPath);
+            let current_host_port_path = endpoint.host.clone() + &endpoint.path;
+            new_host_port_path = new_host_port.clone() + &endpoint.path;
+            map_if_not_present(host_anonymizer, &current_host_port_path, &new_host_port_path);
+            map_if_not_present(host_anonymizer, &(scheme_pfx.clone() + &current_host_port_path), &new_host_port_path);
         }
 
         // Full url
-        hostAnonymizer.insert(currentURL, schemePfx + &newHostPortPath);
+        host_anonymizer.insert(current_url, scheme_pfx + &new_host_port_path);
     }
 }
 
 // createHostAnonymizer - Creates a map of various strings to corresponding anonymized names
-pub(crate) fn createHostAnonymizer(app: &'static AppState) -> HashMap<String, String> {
+pub(crate) fn create_host_anonymizer(app: &'static AppState) -> HashMap<String, String> {
     if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-        return createHostAnonymizerForFSMode(app);
+        return create_host_anonymizer_for_fs_mode(app);
     }
 
-    let mut hostAnonymizer: HashMap<String, String> = HashMap::new();
-    let mut hosts = set::NewStringSet();
-    let mut srvrIdx = 0;
+    let mut host_anonymizer: HashMap<String, String> = HashMap::new();
+    let mut hosts = set::new_string_set();
+    let mut srvr_idx = 0;
 
-    for (poolIdx, pool) in app.rt.endpoints.read().iter().enumerate() {
-        for endpoint in pool.Endpoints.iter() {
-            if !hosts.Contains(&endpoint.Host) {
-                hosts.Add(&endpoint.Host);
-                srvrIdx += 1;
+    for (pool_idx, pool) in app.rt.endpoints.read().iter().enumerate() {
+        for endpoint in pool.endpoints.iter() {
+            if !hosts.includes(&endpoint.host) {
+                hosts.add_entry(&endpoint.host);
+                srvr_idx += 1;
             }
-            anonymizeHost(&mut hostAnonymizer, endpoint, poolIdx as i64 + 1, srvrIdx);
+            anonymize_host(&mut host_anonymizer, endpoint, pool_idx as i64 + 1, srvr_idx);
         }
     }
-    hostAnonymizer
+    host_anonymizer
 }

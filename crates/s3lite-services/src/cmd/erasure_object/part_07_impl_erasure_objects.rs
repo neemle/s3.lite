@@ -4,27 +4,27 @@ use crate::prelude::*;
 use crate::pkg::sync::errgroup;
 use super::*;
 
-impl erasureObjects {
+impl ErasureObjects {
 
-    pub(crate) async fn deleteObjectVersion(&self, bucket: &str, object: &str, fi: &FileInfo, forceDelMarker: bool, purge: bool) -> Result<()> {
-        let disks = self.getDisks();
+    pub(crate) async fn delete_object_version(&self, bucket: &str, object: &str, fi: &FileInfo, force_del_marker: bool, purge: bool) -> Result<()> {
+        let disks = self.get_disks();
         // Assume (N/2 + 1) quorum for Delete()
         // this is a theoretical assumption such that
         // for delete's we do not need to honor storage
         // class for objects that have reduced quorum
         // due to storage class - this only needs to be honored
         // for Read() requests alone that we already do.
-        let writeQuorum = disks.len() as i64 / 2 + 1;
+        let write_quorum = disks.len() as i64 / 2 + 1;
 
-        let g = errgroup::WithNErrs(disks.len());
+        let g = errgroup::with_n_errs(disks.len());
         for index in 0..disks.len() {
             let disk = disks[index].clone();
             let (bucket, object, fi) = (bucket.to_string(), object.to_string(), fi.clone());
-            g.Go(async move {
+            g.go(async move {
                 let Some(disk) = disk else {
                     return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
-                let r = disk.DeleteVersion(&GlobalContext, StoragePath::new(bucket.clone(), object.clone()), fi.clone(), DeleteVersionOpts { forceDelMarker, opts: DeleteOptions::default() }).await;
+                let r = disk.delete_version(&GLOBAL_CONTEXT, StoragePath::new(bucket.clone(), object.clone()), fi.clone(), DeleteVersionOpts { force_del_marker, opts: DeleteOptions::default() }).await;
                 // Physical removal and reliable already-absent replies are the same
                 // outcome. Creation and metadata updates must not use this quorum.
                 if let Err(err) = &r
@@ -35,36 +35,36 @@ impl erasureObjects {
             }, index);
         }
         // return errors if any during deletion
-        match reduceWriteQuorumErrs(&GlobalContext, &mut g.Wait().await, &g14_ignoredTargets(), writeQuorum) {
+        match reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut g.wait().await, &g14_ignored_targets(), write_quorum) {
             Some(e) => Err(e),
             None => Ok(()),
         }
     }
 }
 
-impl erasureObjects {
+impl ErasureObjects {
     // DeleteObjects deletes objects/versions in bulk, this function will still automatically split objects list
     // into smaller bulks if some object names are found to be duplicated in the delete list, splitting
     // into smaller bulks will avoid holding twice the write lock of the duplicated object names.
-    pub async fn DeleteObjects(&self, bucket: &str, objects: &Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
-        if opts.DeleteAllVersions {
+    pub async fn delete_objects(&self, bucket: &str, objects: &Vec<ObjectToDelete>, opts: ObjectOptions) -> (Vec<DeletedObject>, Vec<Option<Error>>) {
+        if opts.delete_all_versions {
             let mut errs: Vec<Option<Error>> = Vec::with_capacity(objects.len());
             for _i in 0..objects.len() {
-                errs.push(Some(errDeleteAllUnsupported()));
+                errs.push(Some(err_delete_all_unsupported()));
             }
             return (vec![DeletedObject::default(); objects.len()], errs);
         }
-        if !opts.NoAuditLog {
+        if !opts.no_audit_log {
             for obj in objects.iter() {
-                auditObjectErasureSet(&GlobalContext, "DeleteObjects", &obj.ObjectName, self);
+                audit_object_erasure_set(&GLOBAL_CONTEXT, "DeleteObjects", &obj.object_name, self);
             }
         }
 
         let mut errs: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
         let mut dobjects: Vec<DeletedObject> = vec![DeletedObject::default(); objects.len()];
-        let mut writeQuorums: Vec<i64> = vec![0; objects.len()];
+        let mut write_quorums: Vec<i64> = vec![0; objects.len()];
 
-        let storageDisks = self.getDisks();
+        let storage_disks = self.get_disks();
 
         for i in 0..objects.len() {
             // Assume (N/2 + 1) quorums for all objects
@@ -73,97 +73,97 @@ impl erasureObjects {
             // class for objects which have reduced quorum
             // storage class only needs to be honored for
             // Read() requests alone which we already do.
-            writeQuorums[i] = storageDisks.len() as i64 / 2 + 1;
+            write_quorums[i] = storage_disks.len() as i64 / 2 + 1;
         }
 
-        let mut versionsMap: HashMap<String, FileInfoVersions> = HashMap::with_capacity(objects.len());
+        let mut versions_map: HashMap<String, FileInfoVersions> = HashMap::with_capacity(objects.len());
         for i in 0..objects.len() {
             // Construct the FileInfo data that needs to be preserved on the disk.
             let mut vr = FileInfo {
-                Name: objects[i].ObjectName.clone(),
-                VersionID: objects[i].VersionID.clone(),
-                ReplicationState: objects[i].ReplicationState(),
+                name: objects[i].object_name.clone(),
+                version_id: objects[i].version_id.clone(),
+                replication_state: objects[i].replication_state(),
                 // save the index to set correct error at this index.
-                Idx: i as isize,
+                idx: i as isize,
                 ..Default::default()
             };
-            vr.SetTierFreeVersionID(&mustGetUUID());
+            vr.set_tier_free_version_id(&must_get_uuid());
             // VersionID is not set means delete is not specific about
             // any version, look for if the bucket is versioned or not.
-            if objects[i].VersionID.is_empty() {
+            if objects[i].version_id.is_empty() {
                 // s3.lite extension to bucket version configuration
-                let suspended = opts.VersionSuspended;
-                let mut versioned = opts.Versioned;
-                if let Some(f) = &opts.PrefixEnabledFn {
-                    versioned = f(&objects[i].ObjectName);
+                let suspended = opts.version_suspended;
+                let mut versioned = opts.versioned;
+                if let Some(f) = &opts.prefix_enabled_fn {
+                    versioned = f(&objects[i].object_name);
                 }
                 if versioned || suspended {
                     // Bucket is versioned and no version was explicitly
                     // mentioned for deletes, create a delete marker instead.
-                    vr.ModTime = UTCNow();
-                    vr.Deleted = true;
+                    vr.mod_time = utc_now();
+                    vr.deleted = true;
                     // Versioning suspended means that we add a `null` version
                     // delete marker, if not add a new version for this delete
                     // marker.
                     if versioned {
-                        vr.VersionID = mustGetUUID();
+                        vr.version_id = must_get_uuid();
                     }
                 }
             }
             // De-dup same object name to collect multiple versions for same object.
-            let v = match versionsMap.get(&objects[i].ObjectName) {
+            let v = match versions_map.get(&objects[i].object_name) {
                 Some(v) => {
                     let mut v = v.clone();
-                    v.Versions.push(vr.clone());
+                    v.versions.push(vr.clone());
                     v
                 }
                 None => FileInfoVersions {
-                    Name: vr.Name.clone(),
-                    Versions: vec![vr.clone()],
+                    name: vr.name.clone(),
+                    versions: vec![vr.clone()],
                     ..Default::default()
                 },
             };
-            if vr.Deleted {
+            if vr.deleted {
                 dobjects[i] = DeletedObject {
-                    DeleteMarker: vr.Deleted,
-                    DeleteMarkerVersionID: vr.VersionID.clone(),
-                    DeleteMarkerMTime: DeleteMarkerMTime { Time: Some(vr.ModTime) },
-                    ObjectName: vr.Name.clone(),
-                    ReplicationState: vr.ReplicationState.clone(),
+                    delete_marker: vr.deleted,
+                    delete_marker_version_id: vr.version_id.clone(),
+                    delete_marker_m_time: DeleteMarkerMTime { time: Some(vr.mod_time) },
+                    object_name: vr.name.clone(),
+                    replication_state: vr.replication_state.clone(),
                     ..Default::default()
                 };
             } else {
                 dobjects[i] = DeletedObject {
-                    ObjectName: vr.Name.clone(),
-                    VersionID: vr.VersionID.clone(),
-                    ReplicationState: vr.ReplicationState.clone(),
+                    object_name: vr.name.clone(),
+                    version_id: vr.version_id.clone(),
+                    replication_state: vr.replication_state.clone(),
                     ..Default::default()
                 };
             }
-            versionsMap.insert(objects[i].ObjectName.clone(), v);
+            versions_map.insert(objects[i].object_name.clone(), v);
         }
 
-        let mut dedupVersions: Vec<FileInfoVersions> = Vec::with_capacity(versionsMap.len());
-        for (_, mut fivs) in versionsMap.into_iter() {
+        let mut dedup_versions: Vec<FileInfoVersions> = Vec::with_capacity(versions_map.len());
+        for (_, mut fivs) in versions_map.into_iter() {
             // Removal of existing versions and adding a delete marker in the same
             // request is supported. At the same time, we cannot allow adding
             // two delete markers on top of any object. To avoid this situation,
             // we will sort deletions to execute existing deletion first,
             // then add only one delete marker if requested
-            fivs.Versions.sort_by_key(|v| v.Deleted); // stable: !Deleted first
-            if let Some(idx) = fivs.Versions.iter().position(|fi| fi.Deleted) {
-                fivs.Versions.truncate(idx + 1);
+            fivs.versions.sort_by_key(|v| v.deleted); // stable: !Deleted first
+            if let Some(idx) = fivs.versions.iter().position(|fi| fi.deleted) {
+                fivs.versions.truncate(idx + 1);
             }
-            dedupVersions.push(fivs);
+            dedup_versions.push(fivs);
         }
 
         // Initialize list of errors.
-        let mut delObjErrs: Vec<Vec<Option<Error>>> = (0..storageDisks.len()).map(|_| Vec::new()).collect();
+        let mut del_obj_errs: Vec<Vec<Option<Error>>> = (0..storage_disks.len()).map(|_| Vec::new()).collect();
 
         let mut wg = Vec::new();
         // Remove versions in bulk for each disk
-        for (index, disk) in storageDisks.iter().enumerate() {
-            let dedupVersions = &dedupVersions;
+        for (index, disk) in storage_disks.iter().enumerate() {
+            let dedup_versions = &dedup_versions;
             wg.push(async move {
                 let mut res: Vec<Option<Error>> = (0..objects.len()).map(|_| None).collect();
                 let Some(disk) = disk else {
@@ -172,7 +172,7 @@ impl erasureObjects {
                     }
                     return (index, res);
                 };
-                let errs = disk.DeleteVersions(&GlobalContext, bucket.to_string(), dedupVersions.clone(), DeleteOptions::default()).await;
+                let errs = disk.delete_versions(&GLOBAL_CONTEXT, bucket.to_string(), dedup_versions.clone(), DeleteOptions::default()).await;
                 for (i, err) in errs.into_iter().enumerate() {
                     let Some(err) = err else {
                         continue;
@@ -183,9 +183,9 @@ impl erasureObjects {
                         // Marker creation and replication-state updates still require
                         // successful writes; absence cannot acknowledge those operations.
                         let mut physical = true;
-                        for v in dedupVersions[i].Versions.iter() {
-                            if v.Deleted || v.MarkDeleted || !v.ReplicationState.ReplicationStatusInternal.is_empty() ||
-                                !v.ReplicationState.VersionPurgeStatusInternal.is_empty() || !v.ReplicationState.ReplicaStatus.Empty() {
+                        for v in dedup_versions[i].versions.iter() {
+                            if v.deleted || v.mark_deleted || !v.replication_state.replication_status_internal.is_empty() ||
+                                !v.replication_state.version_purge_status_internal.is_empty() || !v.replication_state.replica_status.empty() {
                                 physical = false;
                                 break;
                             }
@@ -195,39 +195,39 @@ impl erasureObjects {
                         }
                     }
                     let err = s3lite_errkit::Shared::new(err);
-                    for v in dedupVersions[i].Versions.iter() {
-                        res[v.Idx as usize] = Some(err.error());
+                    for v in dedup_versions[i].versions.iter() {
+                        res[v.idx as usize] = Some(err.error());
                     }
                 }
                 (index, res)
             });
         }
         for (index, res) in futures::future::join_all(wg).await {
-            delObjErrs[index] = res;
+            del_obj_errs[index] = res;
         }
 
         // Reduce errors for each object
-        for objIndex in 0..objects.len() {
-            let mut diskErrs: Vec<Option<Error>> = (0..storageDisks.len()).map(|_| None).collect();
+        for obj_index in 0..objects.len() {
+            let mut disk_errs: Vec<Option<Error>> = (0..storage_disks.len()).map(|_| None).collect();
             // Iterate over disks to fetch the error
             // of deleting of the current object
-            for i in 0..delObjErrs.len() {
+            for i in 0..del_obj_errs.len() {
                 // delObjErrs[i] is not nil when disks[i] is also not nil
-                if !delObjErrs[i].is_empty() {
-                    diskErrs[i] = delObjErrs[i][objIndex].take();
+                if !del_obj_errs[i].is_empty() {
+                    disk_errs[i] = del_obj_errs[i][obj_index].take();
                 }
             }
-            let mut err = reduceWriteQuorumErrs(&GlobalContext, &mut diskErrs, &g14_ignoredTargets(), writeQuorums[objIndex]);
+            let mut err = reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut disk_errs, &g14_ignored_targets(), write_quorums[obj_index]);
             if err.is_none() {
-                dobjects[objIndex].found = true;
-            } else if (isErrVersionNotFound(err.as_ref().unwrap()) || isErrObjectNotFound(err.as_ref().unwrap()))
-                && !dobjects[objIndex].DeleteMarker {
+                dobjects[obj_index].found = true;
+            } else if (is_err_version_not_found(err.as_ref().unwrap()) || is_err_object_not_found(err.as_ref().unwrap()))
+                && !dobjects[obj_index].delete_marker {
                     err = None;
                 }
-            if !objects[objIndex].VersionID.is_empty() {
-                errs[objIndex] = err.map(|e| toObjectErr(e, &[bucket, &objects[objIndex].ObjectName, &objects[objIndex].VersionID]));
+            if !objects[obj_index].version_id.is_empty() {
+                errs[obj_index] = err.map(|e| to_object_err(e, &[bucket, &objects[obj_index].object_name, &objects[obj_index].version_id]));
             } else {
-                errs[objIndex] = err.map(|e| toObjectErr(e, &[bucket, &objects[objIndex].ObjectName]));
+                errs[obj_index] = err.map(|e| to_object_err(e, &[bucket, &objects[obj_index].object_name]));
             }
         }
 
@@ -235,24 +235,24 @@ impl erasureObjects {
         for (i, dobj) in dobjects.iter().enumerate() {
             // This object errored, we should attempt a heal just in case.
             if let Some(e) = &errs[i]
-                && !isErrVersionNotFound(e) && !isErrObjectNotFound(e) {
+                && !is_err_version_not_found(e) && !is_err_object_not_found(e) {
                     // all other direct versionId references we should
                     // ensure no dangling file is left over.
-                    self.addPartial(bucket, &dobj.ObjectName, &dobj.VersionID);
+                    self.add_partial(bucket, &dobj.object_name, &dobj.version_id);
                     continue;
                 }
 
             // Check if there is any offline disk and add it to the MRF list
-            for disk in storageDisks.iter() {
+            for disk in storage_disks.iter() {
                 if let Some(d) = disk
-                    && d.IsOnline() {
+                    && d.is_online() {
                         // Skip attempted heal on online disks.
                         continue;
                     }
 
                 // all other direct versionId references we should
                 // ensure no dangling file is left over.
-                self.addPartial(bucket, &dobj.ObjectName, &dobj.VersionID);
+                self.add_partial(bucket, &dobj.object_name, &dobj.version_id);
                 break;
             }
         }
@@ -260,60 +260,60 @@ impl erasureObjects {
         (dobjects, errs)
     }
 
-    pub(crate) async fn commitRenameDataDir(&self, bucket: &str, object: &str, dataDir: &str, onlineDisks: &Vec<Option<Arc<dyn StorageAPI>>>, writeQuorum: isize) -> Result<()> {
-        let writeQuorum = writeQuorum as i64;
-        if dataDir.is_empty() {
+    pub(crate) async fn commit_rename_data_dir(&self, bucket: &str, object: &str, data_dir: &str, online_disks: &Vec<Option<Arc<dyn StorageAPI>>>, write_quorum: isize) -> Result<()> {
+        let write_quorum = write_quorum as i64;
+        if data_dir.is_empty() {
             return Ok(());
         }
-        let g = errgroup::WithNErrs(onlineDisks.len());
-        for index in 0..onlineDisks.len() {
-            let disk = onlineDisks[index].clone();
-            let (bucket, path) = (bucket.to_string(), pathJoin(&[object, dataDir]));
-            g.Go(async move {
+        let g = errgroup::with_n_errs(online_disks.len());
+        for index in 0..online_disks.len() {
+            let disk = online_disks[index].clone();
+            let (bucket, path) = (bucket.to_string(), path_join(&[object, data_dir]));
+            g.go(async move {
                 let Some(disk) = disk else {
                     return Ok(());
                 };
-                disk.Delete(&GlobalContext, bucket, path, DeleteOptions {
-                    Recursive: true,
+                disk.delete(&GLOBAL_CONTEXT, bucket, path, DeleteOptions {
+                    recursive: true,
                     ..Default::default()
                 }).await
             }, index);
         }
 
-        match reduceWriteQuorumErrs(&GlobalContext, &mut g.Wait().await, &g14_ignoredTargets(), writeQuorum) {
+        match reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut g.wait().await, &g14_ignored_targets(), write_quorum) {
             Some(e) => Err(e),
             None => Ok(()),
         }
     }
 
-    pub(crate) async fn deletePrefix(&self, bucket: &str, prefix: &str) -> Result<()> {
-        let disks = self.getDisks();
+    pub(crate) async fn delete_prefix(&self, bucket: &str, prefix: &str) -> Result<()> {
+        let disks = self.get_disks();
         // Assume (N/2 + 1) quorum for Delete()
         // this is a theoretical assumption such that
         // for delete's we do not need to honor storage
         // class for objects that have reduced quorum
         // due to storage class - this only needs to be honored
         // for Read() requests alone that we already do.
-        let writeQuorum = disks.len() as i64 / 2 + 1;
+        let write_quorum = disks.len() as i64 / 2 + 1;
 
-        let g = errgroup::WithNErrs(disks.len());
+        let g = errgroup::with_n_errs(disks.len());
         for index in 0..disks.len() {
             let disk = disks[index].clone();
             let (bucket, prefix) = (bucket.to_string(), prefix.to_string());
-            g.Go(async move {
+            g.go(async move {
                 let Some(disk) = disk else {
                     return Ok(());
                 };
-                disk.Delete(&GlobalContext, bucket, prefix, DeleteOptions {
-                    Recursive: true,
-                    Immediate: true,
+                disk.delete(&GLOBAL_CONTEXT, bucket, prefix, DeleteOptions {
+                    recursive: true,
+                    immediate: true,
                     ..Default::default()
                 }).await
             }, index);
         }
 
         // return errors if any during deletion
-        match reduceWriteQuorumErrs(&GlobalContext, &mut g.Wait().await, &g14_ignoredTargets(), writeQuorum) {
+        match reduce_write_quorum_errs(&GLOBAL_CONTEXT, &mut g.wait().await, &g14_ignored_targets(), write_quorum) {
             Some(e) => Err(e),
             None => Ok(()),
         }

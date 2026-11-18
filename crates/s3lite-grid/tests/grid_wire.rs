@@ -43,31 +43,31 @@ fn id16() -> [u8; 16] {
 fn message_connect_op_all_zero_fields() {
     // 0x97 array(7); MuxID 0, Seq 0, DeadlineMS 0, Handler 0 as fixints; Op 1 (OpConnect); Flags 0;
     // Payload nil -> msgp.AppendBytes(nil) is bin8 with length 0.
-    let m = message { Op: OpConnect, ..Default::default() };
-    assert_eq!(hex(&m.MarshalMsg(Vec::new()).unwrap()), "97000000000100c400");
+    let m = Message { op: OP_CONNECT, ..Default::default() };
+    assert_eq!(hex(&m.marshal_msg(Vec::new()).unwrap()), "97000000000100c400");
     // msg_gen.go:683: 1 + Uint64Size + 2*Uint32Size + 3*Uint8Size + BytesPrefixSize + len(Payload)
-    assert_eq!(m.Msgsize(), 1 + 9 + 5 + 5 + 2 + 2 + 2 + 5);
+    assert_eq!(m.msgsize(), 1 + 9 + 5 + 5 + 2 + 2 + 2 + 5);
 }
 
 #[test]
 fn message_wide_fields_use_smallest_unsigned_width() {
     // MuxID 300 -> cd 012c; Seq 70000 -> ce 00011170; DeadlineMS 15000 -> cd 3a98; Handler 200 -> cc c8 (above 127);
     // Op 17 (OpMerged) -> fixint 11; Flags CRC|EOF = 3; Payload "hi" -> c4 02 6869.
-    let m = message { MuxID: 300, Seq: 70000, DeadlineMS: 15000, Handler: HandlerID(200), Op: OpMerged, Flags: FlagCRCxxh3 | FlagEOF, Payload: Some(b"hi".to_vec()) };
+    let m = Message { mux_id: 300, seq: 70000, deadline_ms: 15000, handler: HandlerID(200), op: OP_MERGED, flags: FLAG_CR_CXXH3 | FLAG_EOF, payload: Some(b"hi".to_vec()) };
     let want = "97 cd012c ce00011170 cd3a98 ccc8 11 03 c40268 69";
-    let b = m.MarshalMsg(Vec::new()).unwrap();
+    let b = m.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), want.replace(' ', ""));
-    let mut back = message::default();
-    let rest = back.UnmarshalMsg(&b).unwrap();
+    let mut back = Message::default();
+    let rest = back.unmarshal_msg(&b).unwrap();
     assert!(rest.is_empty());
-    assert_eq!((back.MuxID, back.Seq, back.DeadlineMS, back.Handler, back.Op, back.Flags), (300, 70000, 15000, HandlerID(200), OpMerged, FlagCRCxxh3 | FlagEOF));
-    assert_eq!(back.Payload.as_deref(), Some(&b"hi"[..]));
+    assert_eq!((back.mux_id, back.seq, back.deadline_ms, back.handler, back.op, back.flags), (300, 70000, 15000, HandlerID(200), OP_MERGED, FLAG_CR_CXXH3 | FLAG_EOF));
+    assert_eq!(back.payload.as_deref(), Some(&b"hi"[..]));
 }
 
 #[test]
 fn message_mux_id_above_u32() {
-    let m = message { MuxID: 0x1_0000_0000, Op: OpRequest, ..Default::default() };
-    let b = m.MarshalMsg(Vec::new()).unwrap();
+    let m = Message { mux_id: 0x1_0000_0000, op: OP_REQUEST, ..Default::default() };
+    let b = m.marshal_msg(Vec::new()).unwrap();
     // cf = uint64 marker
     assert_eq!(hex(&b), "97cf00000001000000000000000e00c400");
 }
@@ -75,40 +75,40 @@ fn message_mux_id_above_u32() {
 #[test]
 fn message_decode_rejects_wrong_array_length_and_bad_payload() {
     // array(6): ArrayError{Wanted: 7, Got: 6} (msg_gen.go:626-629)
-    let mut m = message::default();
-    assert!(m.UnmarshalMsg(&hx("96 00 00 00 00 01 00")).is_err());
+    let mut m = Message::default();
+    assert!(m.unmarshal_msg(&hx("96 00 00 00 00 01 00")).is_err());
     // Payload of a type that is neither bin nor str
-    assert!(m.UnmarshalMsg(&hx("97 00 00 00 00 01 00 01")).is_err());
+    assert!(m.unmarshal_msg(&hx("97 00 00 00 00 01 00 01")).is_err());
     // truncated
-    assert!(m.UnmarshalMsg(&hx("97 00 00")).is_err());
+    assert!(m.unmarshal_msg(&hx("97 00 00")).is_err());
 }
 
 #[test]
 fn message_parse_checks_the_xxh3_crc_trailer() {
     // connection.go queueMsg: marshal, then append the low 32 bits of xxh3-64 of the bytes as little endian.
-    let m = message { Op: OpRequest, MuxID: 7, Seq: 1, Handler: HandlerID(5), Flags: FlagCRCxxh3 | FlagEOF, Payload: Some(b"abc".to_vec()), ..Default::default() };
-    let mut b = m.MarshalMsg(Vec::new()).unwrap();
+    let m = Message { op: OP_REQUEST, mux_id: 7, seq: 1, handler: HandlerID(5), flags: FLAG_CR_CXXH3 | FLAG_EOF, payload: Some(b"abc".to_vec()), ..Default::default() };
+    let mut b = m.marshal_msg(Vec::new()).unwrap();
     let h = xxhash_rust::xxh3::xxh3_64(&b) as u32;
     b.extend_from_slice(&h.to_le_bytes());
-    let mut got = message::default();
+    let mut got = Message::default();
     let (sub, rest) = got.parse(&b).unwrap();
     assert!(sub.is_none());
     assert!(rest.is_empty());
-    assert_eq!((got.MuxID, got.Op, got.Handler), (7, OpRequest, HandlerID(5)));
-    assert_eq!(got.Payload.as_deref(), Some(&b"abc"[..]));
+    assert_eq!((got.mux_id, got.op, got.handler), (7, OP_REQUEST, HandlerID(5)));
+    assert_eq!(got.payload.as_deref(), Some(&b"abc"[..]));
 
     // flip a bit in the trailer
     let mut bad = b.clone();
     let n = bad.len();
     bad[n - 1] ^= 1;
-    let mut got = message::default();
+    let mut got = Message::default();
     let err = got.parse(&bad).unwrap_err().to_string();
     assert!(err.contains("crc mismatch"), "{}", err);
 
     // CRC flag set but no trailer bytes at all
-    let m2 = message { Op: OpRequest, Flags: FlagCRCxxh3, ..Default::default() };
-    let b2 = m2.MarshalMsg(Vec::new()).unwrap();
-    let mut got = message::default();
+    let m2 = Message { op: OP_REQUEST, flags: FLAG_CR_CXXH3, ..Default::default() };
+    let b2 = m2.marshal_msg(Vec::new()).unwrap();
+    let mut got = Message::default();
     assert!(got.parse(&b2).unwrap_err().to_string().contains("want crc len 4"));
 }
 
@@ -122,19 +122,19 @@ fn xxh3_known_answer_used_by_the_crc() {
 fn message_parse_extracts_the_32_byte_subroute_before_the_crc() {
     // msg.go parse: subroute (32 bytes) is the last part of the header, before the CRC. The id is sha256(route) with
     // byte 0 replaced by the handler and byte 1 zeroed (types.go makeSubHandlerID).
-    let sub = makeSubHandlerID(HandlerID(9), "pool/1");
+    let sub = make_sub_handler_id(HandlerID(9), "pool/1");
     assert_eq!(sub.0[0], 9);
     assert_eq!(sub.0[1], 0);
     use sha2::{Digest, Sha256};
     let want = Sha256::digest(b"pool/1");
     assert_eq!(&sub.0[2..], &want[2..]);
 
-    let m = message { Op: OpRequest, MuxID: 3, Handler: HandlerID(9), Flags: FlagSubroute | FlagCRCxxh3, Payload: Some(vec![1, 2, 3]), ..Default::default() };
-    let mut b = m.MarshalMsg(Vec::new()).unwrap();
+    let m = Message { op: OP_REQUEST, mux_id: 3, handler: HandlerID(9), flags: FLAG_SUBROUTE | FLAG_CR_CXXH3, payload: Some(vec![1, 2, 3]), ..Default::default() };
+    let mut b = m.marshal_msg(Vec::new()).unwrap();
     b.extend_from_slice(&sub.0);
     let h = xxhash_rust::xxh3::xxh3_64(&b) as u32;
     b.extend_from_slice(&h.to_le_bytes());
-    let mut got = message::default();
+    let mut got = Message::default();
     let (got_sub, rest) = got.parse(&b).unwrap();
     assert_eq!(got_sub, Some(sub));
     assert!(rest.is_empty());
@@ -143,17 +143,17 @@ fn message_parse_extracts_the_32_byte_subroute_before_the_crc() {
 #[test]
 fn zero_length_payload_is_distinct_from_nil_via_flag() {
     // msg.go parse: an empty payload becomes nil unless FlagPayloadIsZero is set.
-    let m = message { Op: OpResponse, Payload: Some(vec![]), Flags: FlagPayloadIsZero, ..Default::default() };
-    let b = m.MarshalMsg(Vec::new()).unwrap();
-    let mut got = message::default();
+    let m = Message { op: OP_RESPONSE, payload: Some(vec![]), flags: FLAG_PAYLOAD_IS_ZERO, ..Default::default() };
+    let b = m.marshal_msg(Vec::new()).unwrap();
+    let mut got = Message::default();
     got.parse(&b).unwrap();
-    assert_eq!(got.Payload.as_deref(), Some(&[][..]));
+    assert_eq!(got.payload.as_deref(), Some(&[][..]));
 
-    let m = message { Op: OpResponse, Payload: None, ..Default::default() };
-    let b = m.MarshalMsg(Vec::new()).unwrap();
-    let mut got = message::default();
+    let m = Message { op: OP_RESPONSE, payload: None, ..Default::default() };
+    let b = m.marshal_msg(Vec::new()).unwrap();
+    let mut got = Message::default();
     got.parse(&b).unwrap();
-    assert!(got.Payload.is_none());
+    assert!(got.payload.is_none());
 }
 
 // ---------------------------------------------------------------------------
@@ -163,20 +163,20 @@ fn zero_length_payload_is_distinct_from_nil_via_flag() {
 #[test]
 fn connect_req_is_a_map_with_bin_id_and_ext5_time() {
     // msg_gen.go:265-281. Field order ID, Host, Time, Token; ID is msgp bin (not an array of ints).
-    let req = connectReq { ID: id16(), Host: "http://h1:9000".to_string(), Time: t0(), Token: "tok".to_string() };
+    let req = ConnectReq { id: id16(), host: "http://h1:9000".to_string(), time: t0(), token: "tok".to_string() };
     let want = format!(
         "84 a249 44 c410 {} a448 6f7374 ae {} a454 696d65 {} a5546f6b656e a3 746f6b",
         hex(&id16()),
         hex(b"http://h1:9000"),
         T_EXT
     );
-    let b = req.MarshalMsg(Vec::new()).unwrap();
+    let b = req.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), want.replace(' ', ""));
 
-    let mut back = connectReq::default();
-    let rest = back.UnmarshalMsg(&b).unwrap();
+    let mut back = ConnectReq::default();
+    let rest = back.unmarshal_msg(&b).unwrap();
     assert!(rest.is_empty());
-    assert_eq!((back.ID, back.Host.as_str(), back.Time, back.Token.as_str()), (id16(), "http://h1:9000", t0(), "tok"));
+    assert_eq!((back.id, back.host.as_str(), back.time, back.token.as_str()), (id16(), "http://h1:9000", t0(), "tok"));
 }
 
 #[test]
@@ -190,10 +190,10 @@ fn connect_req_decoder_skips_unknown_keys_and_ignores_order() {
     b.extend(id16()); // ID
     b.extend(hx("a4 54696d65"));
     b.extend(hx(T_EXT)); // Time
-    let mut back = connectReq::default();
-    let rest = back.UnmarshalMsg(&b).unwrap();
+    let mut back = ConnectReq::default();
+    let rest = back.unmarshal_msg(&b).unwrap();
     assert!(rest.is_empty());
-    assert_eq!((back.Host.as_str(), back.Token.as_str(), back.Time, back.ID), ("h1", "tok", t0(), id16()));
+    assert_eq!((back.host.as_str(), back.token.as_str(), back.time, back.id), ("h1", "tok", t0(), id16()));
 }
 
 #[test]
@@ -201,79 +201,79 @@ fn connect_req_rejects_array_id_and_string_time() {
     // What the old serde stand-in wrote: ID as array of ints, Time as a string. Go refuses both.
     let mut b = hx("84 a2 4944 90"); // ID: empty array
     b.extend(hx("a4 486f7374 a0 a4 54696d65 c70c05 000000006553f100 075bcd15 a5 546f6b656e a0"));
-    assert!(connectReq::default().UnmarshalMsg(&b).is_err());
+    assert!(ConnectReq::default().unmarshal_msg(&b).is_err());
     // bin of the wrong length: msgp.ReadExactBytes -> ArrayError
     let mut b = hx("84 a2 4944 c408 0001020304050607 a4 486f7374 a0");
     b.extend(hx("a4 54696d65 c70c05 000000006553f100 075bcd15 a5 546f6b656e a0"));
-    assert!(connectReq::default().UnmarshalMsg(&b).is_err());
+    assert!(ConnectReq::default().unmarshal_msg(&b).is_err());
 }
 
 #[test]
 fn connect_resp_accepted_and_rejected() {
     // msg_gen.go:427-440: "ID" bin(16), "Accepted" bool, "RejectedReason" str
-    let ok = connectResp { ID: id16(), Accepted: true, RejectedReason: String::new() };
+    let ok = ConnectResp { id: id16(), accepted: true, rejected_reason: String::new() };
     let want = format!("83 a24944 c410 {} a8 4163636570746564 c3 ae 52656a6563746564526561736f6e a0", hex(&id16()));
-    let b = ok.MarshalMsg(Vec::new()).unwrap();
+    let b = ok.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), want.replace(' ', ""));
 
-    let rej = connectResp { ID: id16(), Accepted: false, RejectedReason: "auth token: boom".to_string() };
-    let b = rej.MarshalMsg(Vec::new()).unwrap();
-    let mut back = connectResp::default();
-    back.UnmarshalMsg(&b).unwrap();
-    assert!(!back.Accepted);
-    assert_eq!(back.RejectedReason, "auth token: boom");
+    let rej = ConnectResp { id: id16(), accepted: false, rejected_reason: "auth token: boom".to_string() };
+    let b = rej.marshal_msg(Vec::new()).unwrap();
+    let mut back = ConnectResp::default();
+    back.unmarshal_msg(&b).unwrap();
+    assert!(!back.accepted);
+    assert_eq!(back.rejected_reason, "auth token: boom");
 }
 
 #[test]
 fn mux_connect_error_ping_and_pong() {
-    let e = muxConnectError { Error: "boom".to_string() };
-    assert_eq!(hex(&e.MarshalMsg(Vec::new()).unwrap()), "81a54572726f72a4626f6f6d");
+    let e = MuxConnectError { error: "boom".to_string() };
+    assert_eq!(hex(&e.marshal_msg(Vec::new()).unwrap()), "81a54572726f72a4626f6f6d");
 
     // pingMsg: map(1) "t" -> ext5 time (msg_gen.go:842-849)
-    let p = pingMsg { T: t0() };
-    let b = p.MarshalMsg(Vec::new()).unwrap();
+    let p = PingMsg { t: t0() };
+    let b = p.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), format!("81a174{}", T_EXT.replace(' ', "")));
-    let mut back = pingMsg::default();
-    back.UnmarshalMsg(&b).unwrap();
-    assert_eq!(back.T, t0());
+    let mut back = PingMsg::default();
+    back.unmarshal_msg(&b).unwrap();
+    assert_eq!(back.t, t0());
 
     // pongMsg: map(3) "nf" bool, "e" nil or str (allownil), "t" time (msg_gen.go:996-1013)
-    let pong = pongMsg { NotFound: true, Err: None, T: t0() };
-    let b = pong.MarshalMsg(Vec::new()).unwrap();
+    let pong = PongMsg { not_found: true, err: None, t: t0() };
+    let b = pong.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), format!("83a26e66c3a165c0a174{}", T_EXT.replace(' ', "")));
-    let mut back = pongMsg::default();
-    back.UnmarshalMsg(&b).unwrap();
-    assert_eq!((back.NotFound, back.Err.clone(), back.T), (true, None, t0()));
+    let mut back = PongMsg::default();
+    back.unmarshal_msg(&b).unwrap();
+    assert_eq!((back.not_found, back.err.clone(), back.t), (true, None, t0()));
 
-    let pong = pongMsg { NotFound: false, Err: Some("x".to_string()), T: t0() };
-    let b = pong.MarshalMsg(Vec::new()).unwrap();
+    let pong = PongMsg { not_found: false, err: Some("x".to_string()), t: t0() };
+    let b = pong.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), format!("83a26e66c2a165a178a174{}", T_EXT.replace(' ', "")));
-    let mut back = pongMsg::default();
-    back.UnmarshalMsg(&b).unwrap();
-    assert_eq!(back.Err.as_deref(), Some("x"));
+    let mut back = PongMsg::default();
+    back.unmarshal_msg(&b).unwrap();
+    assert_eq!(back.err.as_deref(), Some("x"));
 }
 
 #[test]
 fn time_before_the_epoch_and_go_zero_time() {
     // time.Time{} is year 1: seconds -62135596800 = 0xFFFFFFF1886E0900 (see DOS-83 inventory), nanoseconds 0.
     // The Rust "unset" time (UNIX_EPOCH) is written as that, and read back as UNIX_EPOCH.
-    let p = pingMsg { T: SystemTime::UNIX_EPOCH };
-    let b = p.MarshalMsg(Vec::new()).unwrap();
+    let p = PingMsg { t: SystemTime::UNIX_EPOCH };
+    let b = p.marshal_msg(Vec::new()).unwrap();
     assert_eq!(hex(&b), "81a174c70c05fffffff1886e090000000000");
-    let mut back = pingMsg { T: t0() };
-    back.UnmarshalMsg(&b).unwrap();
-    assert_eq!(back.T, SystemTime::UNIX_EPOCH);
+    let mut back = PingMsg { t: t0() };
+    back.unmarshal_msg(&b).unwrap();
+    assert_eq!(back.t, SystemTime::UNIX_EPOCH);
 }
 
 #[test]
 fn uint8_newtypes_are_plain_msgp_uint8() {
     // msg_gen.go:34-38 / 86-90 / 138-142
-    assert_eq!(hex(&OpPong.MarshalMsg(Vec::new()).unwrap()), "04");
-    assert_eq!(hex(&HandlerID(200).MarshalMsg(Vec::new()).unwrap()), "ccc8");
-    assert_eq!(hex(&(FlagEOF | FlagPayloadIsErr).MarshalMsg(Vec::new()).unwrap()), "0a");
+    assert_eq!(hex(&OP_PONG.marshal_msg(Vec::new()).unwrap()), "04");
+    assert_eq!(hex(&HandlerID(200).marshal_msg(Vec::new()).unwrap()), "ccc8");
+    assert_eq!(hex(&(FLAG_EOF | FLAG_PAYLOAD_IS_ERR).marshal_msg(Vec::new()).unwrap()), "0a");
     let mut f = Flags(0);
     let bytes = hx("cc ff 01");
-    let rest = f.UnmarshalMsg(&bytes).unwrap();
+    let rest = f.unmarshal_msg(&bytes).unwrap();
     assert_eq!((f, rest), (Flags(255), &[1u8][..]));
 }
 
@@ -283,20 +283,20 @@ fn uint8_newtypes_are_plain_msgp_uint8() {
 
 #[test]
 fn ops_flags_and_routes() {
-    let ops = [OpConnect, OpConnectResponse, OpPing, OpPong, OpConnectMux, OpMuxConnectError, OpDisconnectClientMux, OpDisconnectServerMux, OpMuxClientMsg, OpMuxServerMsg, OpUnblockSrvMux, OpUnblockClMux, OpAckMux, OpRequest, OpResponse, OpDisconnect, OpMerged];
+    let ops = [OP_CONNECT, OP_CONNECT_RESPONSE, OP_PING, OP_PONG, OP_CONNECT_MUX, OP_MUX_CONNECT_ERROR, OP_DISCONNECT_CLIENT_MUX, OP_DISCONNECT_SERVER_MUX, OP_MUX_CLIENT_MSG, OP_MUX_SERVER_MSG, OP_UNBLOCK_SRV_MUX, OP_UNBLOCK_CL_MUX, OP_ACK_MUX, OP_REQUEST, OP_RESPONSE, OP_DISCONNECT, OP_MERGED];
     for (i, op) in ops.iter().enumerate() {
         assert_eq!(op.0 as usize, i + 1);
     }
-    assert_eq!((FlagCRCxxh3.0, FlagEOF.0, FlagStateless.0, FlagPayloadIsErr.0, FlagPayloadIsZero.0, FlagSubroute.0), (1, 2, 4, 8, 16, 32));
-    assert_eq!(RoutePath, "/minio/grid/v1");
-    assert_eq!(RouteLockPath, "/minio/grid/lock/v1");
-    assert_eq!(handlerTest.0, 79);
-    assert_eq!(handlerTest2.0, 80);
-    assert_eq!(handlerLast.0, 81);
-    assert_eq!(clientPingInterval, Duration::from_secs(15));
-    assert_eq!(connPingInterval, Duration::from_secs(10));
-    assert_eq!(connWriteTimeout, Duration::from_secs(3));
-    assert_eq!(defaultDialTimeout, Duration::from_secs(2));
+    assert_eq!((FLAG_CR_CXXH3.0, FLAG_EOF.0, FLAG_STATELESS.0, FLAG_PAYLOAD_IS_ERR.0, FLAG_PAYLOAD_IS_ZERO.0, FLAG_SUBROUTE.0), (1, 2, 4, 8, 16, 32));
+    assert_eq!(ROUTE_PATH, "/minio/grid/v1");
+    assert_eq!(ROUTE_LOCK_PATH, "/minio/grid/lock/v1");
+    assert_eq!(HANDLER_TEST.0, 79);
+    assert_eq!(HANDLER_TEST2.0, 80);
+    assert_eq!(HANDLER_LAST.0, 81);
+    assert_eq!(CLIENT_PING_INTERVAL, Duration::from_secs(15));
+    assert_eq!(CONN_PING_INTERVAL, Duration::from_secs(10));
+    assert_eq!(CONN_WRITE_TIMEOUT, Duration::from_secs(3));
+    assert_eq!(DEFAULT_DIAL_TIMEOUT, Duration::from_secs(2));
 }
 
 // ---------------------------------------------------------------------------
@@ -307,16 +307,16 @@ fn ops_flags_and_routes() {
 async fn server_frames_are_unmasked_and_client_frames_masked() {
     // connection.go writeStream -> wsWriter.writeMessage: one FIN binary frame per grid message, masked when the
     // local side is the websocket client. Payload of 9 bytes: header 82 09.
-    let m = message { Op: OpConnect, ..Default::default() };
-    let payload = m.MarshalMsg(Vec::new()).unwrap();
+    let m = Message { op: OP_CONNECT, ..Default::default() };
+    let payload = m.marshal_msg(Vec::new()).unwrap();
     assert_eq!(payload.len(), 9);
 
     let mut out: Vec<u8> = Vec::new();
-    wsutil::WriteMessage(&mut out, ws::StateServerSide, ws::OpBinary, payload.clone()).await.unwrap();
+    wsutil::write_message(&mut out, ws::STATE_SERVER_SIDE, ws::OP_BINARY, payload.clone()).await.unwrap();
     assert_eq!(hex(&out), "8209".to_string() + &hex(&payload));
 
     let mut out: Vec<u8> = Vec::new();
-    wsutil::WriteMessage(&mut out, ws::StateClientSide, ws::OpBinary, payload.clone()).await.unwrap();
+    wsutil::write_message(&mut out, ws::STATE_CLIENT_SIDE, ws::OP_BINARY, payload.clone()).await.unwrap();
     // 0x82, 0x80|9, 4 mask bytes, 9 masked bytes
     assert_eq!(out.len(), 2 + 4 + 9);
     assert_eq!(out[0], 0x82);
@@ -331,7 +331,7 @@ async fn frame_length_encodings() {
     // 125 -> 1 byte, 126..=65535 -> 0x7e + u16, larger -> 0x7f + u64
     for (len, hdr) in [(125usize, "827d"), (126, "827e007e"), (65535, "827effff"), (65536, "827f0000000000010000")] {
         let mut out: Vec<u8> = Vec::new();
-        wsutil::WriteMessage(&mut out, ws::StateServerSide, ws::OpBinary, vec![0xab; len]).await.unwrap();
+        wsutil::write_message(&mut out, ws::STATE_SERVER_SIDE, ws::OP_BINARY, vec![0xab; len]).await.unwrap();
         assert_eq!(hex(&out[..hdr.len() / 2]), hdr, "len {len}");
         assert_eq!(out.len(), hdr.len() / 2 + len);
     }
@@ -340,8 +340,8 @@ async fn frame_length_encodings() {
 #[tokio::test]
 async fn read_client_data_unmasks_a_hand_built_masked_frame() {
     // A client frame as gobwas/ws would write it: mask key 0x01020304 applied to the message bytes.
-    let m = message { Op: OpConnect, ..Default::default() };
-    let payload = m.MarshalMsg(Vec::new()).unwrap();
+    let m = Message { op: OP_CONNECT, ..Default::default() };
+    let payload = m.marshal_msg(Vec::new()).unwrap();
     let mask = [1u8, 2, 3, 4];
     let mut frame = hx("82 89 01020304");
     for (i, b) in payload.iter().enumerate() {
@@ -349,8 +349,8 @@ async fn read_client_data_unmasks_a_hand_built_masked_frame() {
     }
     let (mut a, mut b) = tokio::io::duplex(1024);
     tokio::io::AsyncWriteExt::write_all(&mut a, &frame).await.unwrap();
-    let (got, op) = wsutil::ReadClientData(&mut b).await.unwrap();
-    assert_eq!(op, ws::OpBinary);
+    let (got, op) = wsutil::read_client_data(&mut b).await.unwrap();
+    assert_eq!(op, ws::OP_BINARY);
     assert_eq!(got, payload);
 }
 
@@ -361,9 +361,9 @@ async fn read_data_joins_fragments_and_answers_ping_with_pong() {
     let (mut a, mut b) = tokio::io::duplex(1024);
     tokio::io::AsyncWriteExt::write_all(&mut a, &frames).await.unwrap();
     // We are the client reading from a server: the pong we send is masked.
-    let (got, op) = wsutil::ReadData(&mut b, ws::StateClientSide).await.unwrap();
+    let (got, op) = wsutil::read_data(&mut b, ws::STATE_CLIENT_SIDE).await.unwrap();
     assert_eq!(got, b"abcd");
-    assert_eq!(op, ws::OpBinary);
+    assert_eq!(op, ws::OP_BINARY);
     let mut pong = [0u8; 2 + 4 + 3];
     tokio::io::AsyncReadExt::read_exact(&mut a, &mut pong).await.unwrap();
     assert_eq!(pong[0], 0x8a);
@@ -377,28 +377,28 @@ async fn read_data_joins_fragments_and_answers_ping_with_pong() {
 fn merged_message_layout() {
     // connection.go writeStream: OpMerged message with Seq = number of messages, followed by each queued message as a
     // msgp bin (msgp.AppendBytes). readStream: m.Seq messages, each msgp.ReadBytesZC.
-    let a = message { Op: OpPing, MuxID: 1, ..Default::default() }.MarshalMsg(Vec::new()).unwrap();
-    let b = message { Op: OpPong, MuxID: 2, ..Default::default() }.MarshalMsg(Vec::new()).unwrap();
-    let head = message { Op: OpMerged, Seq: 2, ..Default::default() }.MarshalMsg(Vec::new()).unwrap();
+    let a = Message { op: OP_PING, mux_id: 1, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    let b = Message { op: OP_PONG, mux_id: 2, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
+    let head = Message { op: OP_MERGED, seq: 2, ..Default::default() }.marshal_msg(Vec::new()).unwrap();
     let mut wire = head.clone();
-    wire = msgp::AppendBytes(wire, &a);
-    wire = msgp::AppendBytes(wire, &b);
+    wire = msgp::append_bytes(wire, &a);
+    wire = msgp::append_bytes(wire, &b);
     // 97 | MuxID 0 | Seq 2 | Deadline 0 | Handler 0 | Op 0x11 | Flags 0 | nil payload
     assert_eq!(hex(&head), "97000200001100c400");
 
-    let mut m = message::default();
+    let mut m = Message::default();
     let (sub, mut rest) = m.parse(&wire).unwrap();
     assert!(sub.is_none());
-    assert_eq!((m.Op, m.Seq), (OpMerged, 2));
+    assert_eq!((m.op, m.seq), (OP_MERGED, 2));
     let mut got = vec![];
-    for _ in 0..m.Seq {
-        let (one, r) = msgp::ReadBytesZC(rest).unwrap();
+    for _ in 0..m.seq {
+        let (one, r) = msgp::read_bytes_zc(rest).unwrap();
         rest = r;
-        let mut inner = message::default();
+        let mut inner = Message::default();
         inner.parse(one).unwrap();
-        got.push((inner.Op, inner.MuxID));
+        got.push((inner.op, inner.mux_id));
     }
-    assert_eq!(got, vec![(OpPing, 1), (OpPong, 2)]);
+    assert_eq!(got, vec![(OP_PING, 1), (OP_PONG, 2)]);
     assert!(rest.is_empty());
 }
 
@@ -406,10 +406,10 @@ fn merged_message_layout() {
 fn connection_level_ping_frame() {
     // connection.go writeStream: pingFrame = message{Op: OpPing, DeadlineMS: connPingInterval (10000 ms), Payload: pingMsg}
     // without base flags (so no CRC), MuxID 0.
-    let ping = pingMsg { T: t0() }.MarshalMsg(Vec::new()).unwrap();
+    let ping = PingMsg { t: t0() }.marshal_msg(Vec::new()).unwrap();
     assert_eq!(ping.len(), 18);
-    let frame = message { Op: OpPing, DeadlineMS: connPingInterval.as_millis() as u32, Payload: Some(ping.clone()), ..Default::default() };
-    let b = frame.MarshalMsg(Vec::new()).unwrap();
+    let frame = Message { op: OP_PING, deadline_ms: CONN_PING_INTERVAL.as_millis() as u32, payload: Some(ping.clone()), ..Default::default() };
+    let b = frame.marshal_msg(Vec::new()).unwrap();
     // 97 | MuxID 00 | Seq 00 | Deadline 10000 = cd 2710 | Handler 00 | Op 03 | Flags 00 | bin8 0x12
     assert_eq!(hex(&b), format!("970000cd27100003 00c412{}", hex(&ping)).replace(' ', ""));
 }
@@ -421,16 +421,16 @@ fn connection_level_ping_frame() {
 #[test]
 fn accept_key_matches_the_rfc6455_example() {
     // RFC 6455 section 1.3
-    assert_eq!(wsAcceptKey("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
-    assert_eq!(wsNewKey().len(), wsNonceSize);
+    assert_eq!(ws_accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+    assert_eq!(ws_new_key().len(), WS_NONCE_SIZE);
 }
 
 #[test]
 fn client_request_text() {
     // grid.go ConnectWSWithRoutePath: URL = remote with http->ws + RoutePath; headers Authorization and X-Minio-Time.
-    let t = wsParseURL("ws://node1:9000/minio/grid/v1").unwrap();
-    assert_eq!((t.secure, t.address.as_str(), t.hostHeader.as_str(), t.requestURI.as_str()), (false, "node1:9000", "node1:9000", "/minio/grid/v1"));
-    let req = wsClientRequest(
+    let t = ws_parse_url("ws://node1:9000/minio/grid/v1").unwrap();
+    assert_eq!((t.secure, t.address.as_str(), t.host_header.as_str(), t.request_uri.as_str()), (false, "node1:9000", "node1:9000", "/minio/grid/v1"));
+    let req = ws_client_request(
         &t,
         "dGhlIHNhbXBsZSBub25jZQ==",
         &[("Authorization".to_string(), "Bearer abc".to_string()), ("X-Minio-Time".to_string(), "1700000000123456789".to_string())],
@@ -438,9 +438,9 @@ fn client_request_text() {
     let want = "GET /minio/grid/v1 HTTP/1.1\r\nHost: node1:9000\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer abc\r\nX-Minio-Time: 1700000000123456789\r\n\r\n";
     assert_eq!(String::from_utf8(req).unwrap(), want);
 
-    let t = wsParseURL("wss://[::1]/minio/grid/lock/v1").unwrap();
-    assert_eq!((t.secure, t.address.as_str(), t.host.as_str(), t.hostHeader.as_str()), (true, "[::1]:443", "::1", "[::1]"));
-    let t = wsParseURL("ws://10.0.0.1/minio/grid/v1").unwrap();
+    let t = ws_parse_url("wss://[::1]/minio/grid/lock/v1").unwrap();
+    assert_eq!((t.secure, t.address.as_str(), t.host.as_str(), t.host_header.as_str()), (true, "[::1]:443", "::1", "[::1]"));
+    let t = ws_parse_url("ws://10.0.0.1/minio/grid/v1").unwrap();
     assert_eq!(t.address, "10.0.0.1:80");
 }
 
@@ -449,28 +449,28 @@ fn server_reply_and_validation() {
     let key = "dGhlIHNhbXBsZSBub25jZQ==";
     let ok = |h: &[(&str, &str)]| -> HashMap<String, String> { h.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect() };
     let good = ok(&[("upgrade", "websocket"), ("connection", "keep-alive, Upgrade"), ("sec-websocket-key", key), ("sec-websocket-version", "13")]);
-    let accept = wsServerHandshake("GET", 1, 1, "node1:9000", &good).unwrap();
+    let accept = ws_server_handshake("GET", 1, 1, "node1:9000", &good).unwrap();
     assert_eq!(accept, "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
-    let hdrs = wsServerResponseHeaders(&accept);
+    let hdrs = ws_server_response_headers(&accept);
     assert_eq!(hdrs[0], ("Upgrade".to_string(), "websocket".to_string()));
     assert_eq!(hdrs[2], ("Sec-WebSocket-Accept".to_string(), accept));
 
     // status codes gobwas picks
-    assert_eq!(wsServerHandshake("POST", 1, 1, "h", &good).unwrap_err().status, 405);
-    assert_eq!(wsServerHandshake("GET", 1, 0, "h", &good).unwrap_err().status, 400);
-    assert_eq!(wsServerHandshake("GET", 1, 1, "", &good).unwrap_err().status, 400);
+    assert_eq!(ws_server_handshake("POST", 1, 1, "h", &good).unwrap_err().status, 405);
+    assert_eq!(ws_server_handshake("GET", 1, 0, "h", &good).unwrap_err().status, 400);
+    assert_eq!(ws_server_handshake("GET", 1, 1, "", &good).unwrap_err().status, 400);
     let mut h = good.clone();
     h.remove("upgrade");
-    assert_eq!(wsServerHandshake("GET", 1, 1, "h", &h).unwrap_err().status, 400);
+    assert_eq!(ws_server_handshake("GET", 1, 1, "h", &h).unwrap_err().status, 400);
     let mut h = good.clone();
     h.insert("connection".into(), "close".into());
-    assert_eq!(wsServerHandshake("GET", 1, 1, "h", &h).unwrap_err().status, 400);
+    assert_eq!(ws_server_handshake("GET", 1, 1, "h", &h).unwrap_err().status, 400);
     let mut h = good.clone();
     h.insert("sec-websocket-key".into(), "short".into());
-    assert_eq!(wsServerHandshake("GET", 1, 1, "h", &h).unwrap_err().status, 400);
+    assert_eq!(ws_server_handshake("GET", 1, 1, "h", &h).unwrap_err().status, 400);
     let mut h = good;
     h.insert("sec-websocket-version".into(), "8".into());
-    let e = wsServerHandshake("GET", 1, 1, "h", &h).unwrap_err();
+    let e = ws_server_handshake("GET", 1, 1, "h", &h).unwrap_err();
     assert_eq!(e.status, 426);
     assert_eq!(e.header, vec![("Sec-WebSocket-Version".to_string(), "13".to_string())]);
 }
@@ -479,19 +479,19 @@ fn server_reply_and_validation() {
 fn client_checks_the_server_reply() {
     let key = "dGhlIHNhbXBsZSBub25jZQ==";
     let reply = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=";
-    let head = wsParseResponseHead(reply.as_bytes()).unwrap();
+    let head = ws_parse_response_head(reply.as_bytes()).unwrap();
     assert_eq!(head.status, 101);
-    wsCheckResponse(&head, key).unwrap();
+    ws_check_response(&head, key).unwrap();
 
     // wrong accept value
     let bad = reply.replace("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "AAAAAAAAAAAAAAAAAAAAAAAAAAA=");
-    assert!(wsCheckResponse(&wsParseResponseHead(bad.as_bytes()).unwrap(), key).is_err());
+    assert!(ws_check_response(&ws_parse_response_head(bad.as_bytes()).unwrap(), key).is_err());
     // 403 from a failed auth (manager.go Handler) is surfaced with its status
-    let denied = wsParseResponseHead(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0").unwrap();
-    assert_eq!(wsCheckResponse(&denied, key).unwrap_err().to_string(), "unexpected HTTP response status: 403");
+    let denied = ws_parse_response_head(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0").unwrap();
+    assert_eq!(ws_check_response(&denied, key).unwrap_err().to_string(), "unexpected HTTP response status: 403");
     // 426 from a failed upgrade
-    let up = wsParseResponseHead(b"HTTP/1.1 426 Upgrade Required").unwrap();
-    assert!(wsCheckResponse(&up, key).unwrap_err().to_string().contains("426"));
+    let up = ws_parse_response_head(b"HTTP/1.1 426 Upgrade Required").unwrap();
+    assert!(ws_check_response(&up, key).unwrap_err().to_string().contains("426"));
 }
 
 // ---------------------------------------------------------------------------

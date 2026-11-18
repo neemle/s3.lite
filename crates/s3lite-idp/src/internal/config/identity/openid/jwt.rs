@@ -9,70 +9,70 @@ use crate::internal::jwt_v4 as jwtgo; // github.com/golang-jwt/jwt/v4
 use crate::internal::pkg::net as xnet; // pkg/net
 use crate::internal::pkg::policy; // pkg/policy
 
-pub struct publicKeys {
+pub struct PublicKeys {
     // *sync.RWMutex + map of kid to public key; shared between clones (Go map semantics)
-    pub pkMap: Arc<parking_lot::RwLock<HashMap<String, crypto_PublicKey>>>,
+    pub pk_map: Arc<parking_lot::RwLock<HashMap<String, CryptoPublicKey>>>,
 }
 
-impl Clone for publicKeys {
+impl Clone for PublicKeys {
     fn clone(&self) -> Self {
-        publicKeys { pkMap: self.pkMap.clone() }
+        PublicKeys { pk_map: self.pk_map.clone() }
     }
 }
 
-impl Default for publicKeys {
+impl Default for PublicKeys {
     fn default() -> Self {
-        publicKeys { pkMap: Arc::new(parking_lot::RwLock::new(HashMap::new())) }
+        PublicKeys { pk_map: Arc::new(parking_lot::RwLock::new(HashMap::new())) }
     }
 }
 
-impl publicKeys {
-    pub(crate) fn parseAndAdd(&self, b: impl std::io::Read) -> Result<()> {
+impl PublicKeys {
+    pub(crate) fn parse_and_add(&self, b: impl std::io::Read) -> Result<()> {
         let jwk: JWKS = serde_json::from_reader(b)?;
 
-        for key in &jwk.Keys {
-            let pkey = key.DecodePublicKey()?;
-            self.add(&key.Kid, pkey);
+        for key in &jwk.keys {
+            let pkey = key.decode_public_key()?;
+            self.add(&key.kid, pkey);
         }
 
         Ok(())
     }
 
-    pub fn add(&self, keyID: &str, key: crypto_PublicKey) {
-        let mut g = self.pkMap.write();
+    pub fn add(&self, key_id: &str, key: CryptoPublicKey) {
+        let mut g = self.pk_map.write();
 
-        g.insert(keyID.to_string(), key);
+        g.insert(key_id.to_string(), key);
     }
 
-    pub fn get(&self, kid: &str) -> Option<crypto_PublicKey> {
-        let g = self.pkMap.read();
+    pub fn get(&self, kid: &str) -> Option<CryptoPublicKey> {
+        let g = self.pk_map.read();
         g.get(kid).cloned()
     }
 }
 
 impl Config {
     /// PopulatePublicKey - populates a new publickey from the JWKS URL.
-    pub async fn PopulatePublicKey(&self, arn: arn::ARN) -> Result<()> {
+    pub async fn populate_public_key(&self, arn: arn::ARN) -> Result<()> {
         // Go indexes the map and dereferences the nil result (a panic); an unknown role is an error here.
-        let pCfg = match self.arnProviderCfgsMap.get(&arn) {
+        let p_cfg = match self.arn_provider_cfgs_map.get(&arn) {
             Some(p) => p.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
         };
-        if pCfg.JWKS.URL.as_ref().is_none_or(|u| u.String() == "") {
+        if p_cfg.jwks.url.as_ref().is_none_or(|u| u.string() == "") {
             return Ok(());
         }
 
         let client = self.transport.clone();
 
-        let resp = client.get(pCfg.JWKS.URL.as_ref().unwrap().String()).send().await?;
+        let resp = client.get(p_cfg.jwks.url.as_ref().unwrap().string()).send().await?;
         // defer r.closeRespFn(resp.Body)
         if resp.status() != reqwest::StatusCode::OK {
             return Err(anyhow!("{}", resp.status()));
         }
 
         let body = resp.bytes().await?;
-        let res = self.pubKeys.parseAndAdd(&body[..]);
-        if let Some(f) = &self.closeRespFn {
+        let res = self.pub_keys.parse_and_add(&body[..]);
+        if let Some(f) = &self.close_resp_fn {
             f();
         }
         res
@@ -84,16 +84,16 @@ impl Config {
 #[error("token expired")]
 pub struct ErrTokenExpiredT;
 
-pub fn ErrTokenExpired() -> Error {
+pub fn err_token_expired() -> Error {
     anyhow::Error::new(ErrTokenExpiredT)
 }
 
-pub fn updateClaimsExpiry(dsecs: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
-    let expStr = claims.get("exp");
+pub fn update_claims_expiry(dsecs: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
+    let exp_str = claims.get("exp");
     // Go: expStr == "" (interface compared to empty string)
-    if let Some(serde_json::Value::String(s)) = expStr
+    if let Some(serde_json::Value::String(s)) = exp_str
         && s.is_empty() {
-            return Err(ErrTokenExpired());
+            return Err(err_token_expired());
         }
 
     // No custom duration requested, the claims can be used as is.
@@ -101,24 +101,24 @@ pub fn updateClaimsExpiry(dsecs: &str, claims: &mut serde_json::Map<String, serd
         return Ok(());
     }
 
-    auth::ExpToInt64(auth::ExpAny::from(expStr.unwrap_or(&serde_json::Value::Null)))?;
+    auth::exp_to_int64(auth::ExpAny::from(exp_str.unwrap_or(&serde_json::Value::Null)))?;
 
-    let defaultExpiryDuration = GetDefaultExpiration(dsecs)?;
+    let default_expiry_duration = get_default_expiration(dsecs)?;
 
     // update with new expiry.
     claims.insert("exp".to_string(), serde_json::json!(
-        (Timestamp::now() + chrono::Duration::from_std(defaultExpiryDuration)?).timestamp()
+        (Timestamp::now() + chrono::Duration::from_std(default_expiry_duration)?).timestamp()
     ));
     Ok(())
 }
 
-pub const audClaim: &str = "aud";
-pub(crate) const azpClaim: &str = "azp";
+pub const AUD_CLAIM: &str = "aud";
+pub(crate) const AZP_CLAIM: &str = "azp";
 
 // newJwtParser - the parser of ID tokens: RSA and ECDSA signatures only.
-fn newJwtParser() -> jwtgo::Parser {
+fn new_jwt_parser() -> jwtgo::Parser {
     let mut jp = jwtgo::Parser::default();
-    jp.ValidMethods = [
+    jp.valid_methods = [
         "RS256", "RS384", "RS512",
         "ES256", "ES384", "ES512",
         "RS3256", "RS3384", "RS3512",
@@ -128,7 +128,7 @@ fn newJwtParser() -> jwtgo::Parser {
 }
 
 // checkAudience - validates that the matching clientID appears in the aud or azp claims.
-fn checkAudience(claims: &serde_json::Map<String, serde_json::Value>, clientID: &String) -> Result<()> {
+fn check_audience(claims: &serde_json::Map<String, serde_json::Value>, client_id: &String) -> Result<()> {
     // REQUIRED. Audience(s) that this ID Token is intended for.
     // It MUST contain the OAuth 2.0 client_id of the Relying Party
     // as an audience value. It MAY also contain identifiers for
@@ -136,11 +136,11 @@ fn checkAudience(claims: &serde_json::Map<String, serde_json::Value>, clientID: 
     // array of case sensitive strings. In the common special case
     // when there is one audience, the aud value MAY be a single
     // case sensitive
-    let (audValues, ok) = policy::GetValuesFromClaims(claims, audClaim);
+    let (aud_values, ok) = policy::get_values_from_claims(claims, AUD_CLAIM);
     if !ok {
         return Err(anyhow!("STS JWT Token has `aud` claim invalid, `aud` must match configured OpenID Client ID"));
     }
-    if audValues.Contains(clientID) {
+    if aud_values.includes(client_id) {
         return Ok(());
     }
     // if audience claims is missing, look for "azp" claims.
@@ -152,8 +152,8 @@ fn checkAudience(claims: &serde_json::Map<String, serde_json::Value>, clientID: 
     // be included even when the authorized party is the same
     // as the sole audience. The azp value is a case sensitive
     // string containing a StringOrURI value
-    let (azpValues, ok) = policy::GetValuesFromClaims(claims, azpClaim);
-    if !ok || !azpValues.Contains(clientID) {
+    let (azp_values, ok) = policy::get_values_from_claims(claims, AZP_CLAIM);
+    if !ok || !azp_values.includes(client_id) {
         return Err(anyhow!("STS JWT Token has `azp` claim invalid, `azp` must match configured OpenID Client ID"));
     }
     Ok(())
@@ -163,63 +163,63 @@ impl Config {
     // publicKeyOf - the JWKS key (converted to jwtgo::PublicKey) the token header names with its kid.
     // The jwt_v4 verifiers take the concrete key type (Go: *rsa.PublicKey / *ecdsa.PublicKey / ed25519.PublicKey
     // behind `any`).
-    fn publicKeyOf(&self, jwtToken: &jwtgo::Token) -> Result<jwtgo::PublicKey> {
-        let kid = match jwtToken.Header.get("kid").and_then(|v| v.as_str()) {
+    fn public_key_of(&self, jwt_token: &jwtgo::Token) -> Result<jwtgo::PublicKey> {
+        let kid = match jwt_token.header.get("kid").and_then(|v| v.as_str()) {
             Some(k) => k.to_string(),
             None => {
                 return Err(anyhow!("Invalid kid value {}",
-                    jwtToken.Header.get("kid").map(std::string::ToString::to_string).unwrap_or_else(|| "<nil>".to_string())));
+                    jwt_token.header.get("kid").map(std::string::ToString::to_string).unwrap_or_else(|| "<nil>".to_string())));
             }
         };
-        let pubkey = self.pubKeys.get(&kid);
+        let pubkey = self.pub_keys.get(&kid);
         pubkey
             .map(|k| k.to_jwt_key())
             .ok_or_else(|| anyhow!("No public key found for kid {}", kid))
     }
 
     /// Validate - validates the id_token.
-    pub async fn Validate(&self, arn: arn::ARN, token: &str, accessToken: &str, dsecs: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
-        let jp = newJwtParser();
-        let keyFuncCallback = |jwtToken: &jwtgo::Token| self.publicKeyOf(jwtToken);
+    pub async fn ensure_valid(&self, arn: arn::ARN, token: &str, access_token: &str, dsecs: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
+        let jp = new_jwt_parser();
+        let key_func_callback = |jwt_token: &jwtgo::Token| self.public_key_of(jwt_token);
 
-        let pCfg = match self.arnProviderCfgsMap.get(&arn) {
+        let p_cfg = match self.arn_provider_cfgs_map.get(&arn) {
             Some(p) => p.clone(),
             None => return Err(anyhow!("Role {} does not exist", arn)),
         };
 
         // mclaims := jwtgo.MapClaims(claims)  (same underlying map)
-        let jwtToken = match jp.ParseWithClaims(token, claims, keyFuncCallback) {
+        let jwt_token = match jp.parse_with_claims(token, claims, key_func_callback) {
             Ok(t) => t,
             Err(_) => {
                 // Re-populate the public key in-case the JWKS
                 // pubkeys are refreshed
-                self.PopulatePublicKey(arn.clone()).await?;
-                jp.ParseWithClaims(token, claims, keyFuncCallback)?
+                self.populate_public_key(arn.clone()).await?;
+                jp.parse_with_claims(token, claims, key_func_callback)?
             }
         };
 
-        if !jwtToken.Valid {
-            return Err(ErrTokenExpired());
+        if !jwt_token.valid {
+            return Err(err_token_expired());
         }
 
-        updateClaimsExpiry(dsecs, claims)?;
+        update_claims_expiry(dsecs, claims)?;
 
-        self.updateUserinfoClaims(arn.clone(), accessToken, claims).await?;
+        self.update_userinfo_claims(arn.clone(), access_token, claims).await?;
 
         // Validate that matching clientID appears in the aud or azp claims.
-        checkAudience(claims, &pCfg.ClientID)
+        check_audience(claims, &p_cfg.client_id)
     }
 
-    pub(crate) async fn updateUserinfoClaims(&self, arn: arn::ARN, accessToken: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
+    pub(crate) async fn update_userinfo_claims(&self, arn: arn::ARN, access_token: &str, claims: &mut serde_json::Map<String, serde_json::Value>) -> Result<()> {
         // If claim user info is enabled, get claims from userInfo
         // and overwrite them with the claims from JWT.
-        let Some(pCfg) = self.arnProviderCfgsMap.get(&arn).filter(|p| p.ClaimUserinfo) else {
+        let Some(p_cfg) = self.arn_provider_cfgs_map.get(&arn).filter(|p| p.claim_userinfo) else {
             return Ok(());
         };
-        if accessToken == "" {
+        if access_token == "" {
             return Err(anyhow!("access_token is mandatory if user_info claim is enabled"));
         }
-        let uclaims = pCfg.UserInfo(accessToken, Some(self.transport.clone())).await?;
+        let uclaims = p_cfg.user_info(access_token, Some(self.transport.clone())).await?;
         for (k, v) in uclaims {
             // only add to claims not update it.
             claims.entry(k).or_insert(v);
@@ -233,50 +233,50 @@ impl Config {
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 pub struct DiscoveryDoc {
     #[serde(rename = "issuer", default, skip_serializing_if = "String::is_empty")]
-    pub Issuer: String,
+    pub issuer: String,
     #[serde(rename = "authorization_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub AuthEndpoint: String,
+    pub auth_endpoint: String,
     #[serde(rename = "token_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub TokenEndpoint: String,
+    pub token_endpoint: String,
     #[serde(rename = "end_session_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub EndSessionEndpoint: String,
+    pub end_session_endpoint: String,
     #[serde(rename = "userinfo_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub UserInfoEndpoint: String,
+    pub user_info_endpoint: String,
     #[serde(rename = "revocation_endpoint", default, skip_serializing_if = "String::is_empty")]
-    pub RevocationEndpoint: String,
+    pub revocation_endpoint: String,
     #[serde(rename = "jwks_uri", default, skip_serializing_if = "String::is_empty")]
-    pub JwksURI: String,
+    pub jwks_uri: String,
     #[serde(rename = "response_types_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub ResponseTypesSupported: Vec<String>,
+    pub response_types_supported: Vec<String>,
     #[serde(rename = "subject_types_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub SubjectTypesSupported: Vec<String>,
+    pub subject_types_supported: Vec<String>,
     #[serde(rename = "id_token_signing_alg_values_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub IDTokenSigningAlgValuesSupported: Vec<String>,
+    pub id_token_signing_alg_values_supported: Vec<String>,
     #[serde(rename = "scopes_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub ScopesSupported: Vec<String>,
+    pub scopes_supported: Vec<String>,
     #[serde(rename = "token_endpoint_auth_methods_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub TokenEndpointAuthMethods: Vec<String>,
+    pub token_endpoint_auth_methods: Vec<String>,
     #[serde(rename = "claims_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub ClaimsSupported: Vec<String>,
+    pub claims_supported: Vec<String>,
     #[serde(rename = "code_challenge_methods_supported", default, skip_serializing_if = "Vec::is_empty")]
-    pub CodeChallengeMethodsSupported: Vec<String>,
+    pub code_challenge_methods_supported: Vec<String>,
 }
 
 /// closeRespFn(resp.Body) -- TODO(port): body is already drained by reqwest, callback takes no args.
 pub type CloseRespFn = Arc<dyn Fn() + Send + Sync>;
 
-pub(crate) async fn parseDiscoveryDoc(u: &xnet::URL, transport: Option<reqwest::Client>, closeRespFn: Option<CloseRespFn>) -> Result<DiscoveryDoc> {
-    let req = reqwest::Request::new(reqwest::Method::GET, reqwest::Url::parse(&u.String())?);
+pub(crate) async fn parse_discovery_doc(u: &xnet::URL, transport: Option<reqwest::Client>, close_resp_fn: Option<CloseRespFn>) -> Result<DiscoveryDoc> {
+    let req = reqwest::Request::new(reqwest::Method::GET, reqwest::Url::parse(&u.string())?);
     // http.Client{Transport: transport}; nil transport => http.DefaultTransport
     let clnt = transport.unwrap_or_default();
     let resp = clnt.execute(req).await?;
     // defer closeRespFn(resp.Body)
     if resp.status() != reqwest::StatusCode::OK {
         let status = resp.status();
-        if let Some(f) = &closeRespFn { f(); }
-        return Err(anyhow!("unexpected error returned by {} : status({})", u.String(), status));
+        if let Some(f) = &close_resp_fn { f(); }
+        return Err(anyhow!("unexpected error returned by {} : status({})", u.string(), status));
     }
     let body = resp.bytes().await?;
-    if let Some(f) = &closeRespFn { f(); }
+    if let Some(f) = &close_resp_fn { f(); }
     Ok(serde_json::from_slice(&body)?)
 }

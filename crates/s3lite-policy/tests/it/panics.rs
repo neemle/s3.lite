@@ -34,15 +34,15 @@ fn no_panic<R>(what: &str, f: impl FnOnce() -> R) {
 
 #[test]
 fn date_conditions_survive_hostile_values() {
-    let key = NewKey(AWSCurrentTime, "");
-    for ctor in [newDateEqualsFunc, newDateGreaterThanFunc, newDateLessThanEqualsFunc] {
-        let f = ctor(key.clone(), &NewValueSet([NewStringValue("2020-01-01T00:00:00Z")]), "").unwrap();
+    let key = new_key(AWS_CURRENT_TIME, "");
+    for ctor in [new_date_equals_func, new_date_greater_than_func, new_date_less_than_equals_func] {
+        let f = ctor(key.clone(), &new_value_set([new_string_value("2020-01-01T00:00:00Z")]), "").unwrap();
         for s in hostile_strings() {
             no_panic(&format!("evaluating {:?}", s.chars().take(30).collect::<String>()), || {
                 assert!(!f.evaluate(&cv(&[("CurrentTime", &[s.as_str()])])), "garbage must not satisfy a date condition");
             });
             no_panic("constructing", || {
-                let _ = ctor(key.clone(), &NewValueSet([NewStringValue(&s)]), "");
+                let _ = ctor(key.clone(), &new_value_set([new_string_value(&s)]), "");
             });
         }
     }
@@ -51,9 +51,9 @@ fn date_conditions_survive_hostile_values() {
 #[test]
 fn multibyte_zone_offsets_are_parse_errors_not_panics() {
     // regression: the offset digits were cut out of the text by byte index, which panics inside a character
-    let key = NewKey(AWSCurrentTime, "");
+    let key = new_key(AWS_CURRENT_TIME, "");
     for bad in ["2020-01-01T00:00:00\u{e9}0:00xx", "2020-01-01T00:00:00+\u{e9}:a\u{e9}", "2020-01-01T00:00:00+0\u{e9}:00"] {
-        let e = newDateEqualsFunc(key.clone(), &NewValueSet([NewStringValue(bad)]), "").unwrap_err();
+        let e = new_date_equals_func(key.clone(), &new_value_set([new_string_value(bad)]), "").unwrap_err();
         assert!(e.contains("as \"Z07:00\""), "{bad:?}: {e}");
     }
 }
@@ -62,21 +62,21 @@ fn multibyte_zone_offsets_are_parse_errors_not_panics() {
 fn empty_request_value_lists_do_not_panic_policy_variables() {
     // regression: `${aws:username}` indexed the first request value without checking that there was one
     let empty = cv(&[("username", &[])]);
-    let r = NewResource("home/${aws:username}/*");
-    no_panic("resource variable", || assert!(!r.Match("home/alice/x", &empty)));
-    assert!(r.Match("home/${aws:username}/x", &empty), "the variable stays literal");
-    let f = NewStringEqualsFunc("", NewKey(S3Prefix, ""), &["home/${aws:username}/".to_string()]).unwrap();
+    let r = new_resource("home/${aws:username}/*");
+    no_panic("resource variable", || assert!(!r.match_("home/alice/x", &empty)));
+    assert!(r.match_("home/${aws:username}/x", &empty), "the variable stays literal");
+    let f = new_string_equals_func("", new_key(S3_PREFIX, ""), &["home/${aws:username}/".to_string()]).unwrap();
     no_panic("condition variable", || {
         assert!(!f.evaluate(&cv(&[("prefix", &["home/alice/"]), ("username", &[])])));
     });
     let st = Statement {
-        Effect: Allow,
-        Actions: NewActionSet(GetObjectAction),
-        Resources: NewResourceStrings(&["home/${aws:username}/*"]),
+        effect: ALLOW,
+        actions: new_action_set(GET_OBJECT_ACTION),
+        resources: new_resource_strings(&["home/${aws:username}/*"]),
         ..Default::default()
     };
     no_panic("statement", || {
-        assert!(!st.IsAllowed(&args_cv(GetObjectAction, "home", "alice/x", empty.clone())));
+        assert!(!st.is_allowed(&args_cv(GET_OBJECT_ACTION, "home", "alice/x", empty.clone())));
     });
 }
 
@@ -84,23 +84,23 @@ fn empty_request_value_lists_do_not_panic_policy_variables() {
 fn resources_and_patterns_survive_hostile_text() {
     for s in hostile_strings() {
         no_panic("ParseResource", || {
-            let _ = ParseResource(&s);
+            let _ = parse_resource(&s);
         });
-        let r = NewResource(&s);
+        let r = new_resource(&s);
         no_panic("Resource::Match", || {
-            let _ = r.Match("bucket/object", &cv(&[("username", &["u"])]));
-            let _ = r.MatchResource(&s);
-            let _ = r.IsValid();
-            let _ = r.ValidateBucket("bucket");
-            let _ = r.String();
+            let _ = r.match_("bucket/object", &cv(&[("username", &["u"])]));
+            let _ = r.match_resource(&s);
+            let _ = r.is_valid();
+            let _ = r.validate_bucket("bucket");
+            let _ = r.string();
         });
         no_panic("Action", || {
             let a = Action::from(s.as_str());
-            let _ = (a.IsValid(), a.IsObjectAction(), AdminAction::from(s.as_str()).IsValid(), AdminAction::from(s.as_str()).HasResource());
-            let _ = NewActionSet(a).Match(GetObjectAction);
+            let _ = (a.is_valid(), a.is_object_action(), AdminAction::from(s.as_str()).is_valid(), AdminAction::from(s.as_str()).has_resource());
+            let _ = new_action_set(a).match_(GET_OBJECT_ACTION);
         });
         no_panic("Principal", || {
-            let _ = NewPrincipal(s.as_str()).Match(&s);
+            let _ = new_principal(s.as_str()).match_(&s);
         });
     }
 }
@@ -113,11 +113,11 @@ fn hostile_documents_are_rejected_without_panicking() {
     for n in 0..=bytes.len() {
         let prefix = &bytes[..n];
         no_panic("ParseConfig prefix", || {
-            let _ = ParseConfig(prefix);
-            let _ = ParseConfigStrict(prefix);
-            let _ = ParseBucketPolicyConfig(prefix, "b");
-            let _ = Policy::UnmarshalJSON(prefix);
-            let _ = BucketPolicy::UnmarshalJSON(prefix);
+            let _ = parse_config(prefix);
+            let _ = parse_config_strict(prefix);
+            let _ = parse_bucket_policy_config(prefix, "b");
+            let _ = Policy::unmarshal_json(prefix);
+            let _ = BucketPolicy::unmarshal_json(prefix);
         });
     }
     // flip every byte to a few troublesome values, including invalid UTF-8 and multi-byte lead bytes
@@ -126,9 +126,9 @@ fn hostile_documents_are_rejected_without_panicking() {
             let mut doc = bytes.to_vec();
             doc[i] = repl;
             no_panic("ParseConfig mutation", || {
-                let _ = ParseConfig(doc.as_slice());
-                let _ = ParseConfigStrict(doc.as_slice());
-                let _ = ParseBucketPolicyConfig(doc.as_slice(), "b");
+                let _ = parse_config(doc.as_slice());
+                let _ = parse_config_strict(doc.as_slice());
+                let _ = parse_bucket_policy_config(doc.as_slice(), "b");
             });
         }
     }
@@ -141,10 +141,10 @@ fn deeply_nested_documents_stay_within_a_worker_stack() {
         std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
             .spawn(move || {
-                let _ = ParseConfig(doc.as_bytes());
-                let _ = ParseConfigStrict(doc.as_bytes());
-                let _ = Policy::UnmarshalJSON(doc.as_bytes());
-                let _ = ParseBucketPolicyConfig(doc.as_bytes(), "b");
+                let _ = parse_config(doc.as_bytes());
+                let _ = parse_config_strict(doc.as_bytes());
+                let _ = Policy::unmarshal_json(doc.as_bytes());
+                let _ = parse_bucket_policy_config(doc.as_bytes(), "b");
                 let _ = serde_json::from_str::<Functions>(&doc);
             })
             .unwrap()

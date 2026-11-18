@@ -3,9 +3,9 @@
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ports::ports::storage::StorageAPI;
-use s3lite_types::cmd::{Endpoint, NewEndpoint};
-use s3lite_xl_storage::cmd::{newXLStorage, newXLStorageDiskIDCheck, xlStorage, xlStorageDiskIDCheck};
-use s3lite_xl_storage::cmd::osMetrics;
+use s3lite_types::cmd::{Endpoint, new_endpoint};
+use s3lite_xl_storage::cmd::{new_xl_storage, new_xl_storage_disk_id_check, XlStorage, XlStorageDiskIDCheck};
+use s3lite_xl_storage::cmd::OsMetrics;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, TraceBus, XlStorageHost};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,7 +20,7 @@ impl XlStorageHost for DriveHost {
     fn trace(&self) -> TraceBus {
         self.0.trace()
     }
-    fn os_metrics(&self) -> &osMetrics {
+    fn os_metrics(&self) -> &OsMetrics {
         self.0.os_metrics()
     }
 }
@@ -56,7 +56,7 @@ pub fn ctx() -> Ctx {
 /// A drive on a unique temporary directory, removed on drop.
 pub struct Drive {
     pub dir: PathBuf,
-    pub disk: Arc<xlStorageDiskIDCheck>,
+    pub disk: Arc<XlStorageDiskIDCheck>,
 }
 
 impl Drop for Drive {
@@ -86,20 +86,20 @@ fn unique_dir(tag: &str) -> PathBuf {
 
 /// The endpoint of a local directory at the given position of the pool / set / drive layout.
 pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
-    let mut ep = NewEndpoint(dir.to_str().unwrap()).expect("local endpoint");
-    ep.PoolIdx = pool;
-    ep.SetIdx = set;
-    ep.DiskIdx = disk;
+    let mut ep = new_endpoint(dir.to_str().unwrap()).expect("local endpoint");
+    ep.pool_idx = pool;
+    ep.set_idx = set;
+    ep.disk_idx = disk;
     ep
 }
 
 /// Opens an unformatted drive at position `disk` of set 0.
 pub fn open_drive(tag: &str, disk: i64) -> Drive {
     let dir = unique_dir(tag);
-    let xl = newXLStorage(endpoint(&dir, 0, 0, disk), false, drive_host(), sys()).expect("newXLStorage");
+    let xl = new_xl_storage(endpoint(&dir, 0, 0, disk), false, drive_host(), sys()).expect("newXLStorage");
     Drive {
         dir,
-        disk: newXLStorageDiskIDCheck(xl, false),
+        disk: new_xl_storage_disk_id_check(xl, false),
     }
 }
 
